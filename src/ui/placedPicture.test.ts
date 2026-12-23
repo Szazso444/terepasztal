@@ -4,9 +4,10 @@ import golden from '../art/atlasFrames.golden.json';
 import { structureFrame } from '../art/frames';
 import { TILE_W, tileToWorld } from '../engine/iso';
 import { structureScale } from '../render/assetScale';
-import { BUILDING_DEFS, buildingSpan } from '../sim/buildings';
+import { tieOffsets } from '../render/depthTies';
+import { BUILDING_DEFS, buildingFootprint, buildingSpan } from '../sim/buildings';
 import { DECOR_DEFS } from '../sim/build';
-import { STATION_DEFS, stationSpan } from '../sim/stations';
+import { STATION_DEFS, stationFootprint, stationSpan } from '../sim/stations';
 import { buildingPicture, decorPicture, stationPicture, supplyFrame } from './placedPicture';
 import { stationGhostFrame } from './toolRotation';
 
@@ -88,6 +89,54 @@ describe('a ghost is drawn from the picture the placed thing has', () => {
         [1, 3],
       ]),
     ).toBe('structures/supply_third_rail_x');
+  });
+});
+
+describe('which of two buildings that sort alike is drawn over', () => {
+  it("gives a building its footprint, and its picture sorts with the footprint's front tile", () => {
+    for (const def of STATION_DEFS)
+      for (const rot of ROTS) {
+        const pic = stationPicture(atlas, { def, x: 5, y: 7, rot, spriteLevel: 1 });
+        if (def.depot && def.trackRows) {
+          expect(pic.foot, `${def.id} sorts under the trains`).toBeUndefined();
+          continue;
+        }
+        const foot = pic.foot!;
+        const tiles = stationFootprint(def.id, 5, 7, rot);
+        expect((foot.x1 - foot.x0) * (foot.y1 - foot.y0), `${def.id} r${rot} area`).toBe(
+          tiles.length,
+        );
+        for (const t of tiles)
+          expect(t.x >= foot.x0 && t.x < foot.x1 && t.y >= foot.y0 && t.y < foot.y1).toBe(true);
+        expect(pic.x + pic.y, `${def.id} r${rot} front`).toBe(foot.x1 - 1 + foot.y1 - 1);
+      }
+    for (const def of BUILDING_DEFS.filter((d) => !d.bridge))
+      for (const rot of ROTS) {
+        const pic = buildingPicture(atlas, { id: def.id, x: 5, y: 7, rot, level: 1 });
+        const foot = pic.foot!;
+        expect((foot.x1 - foot.x0) * (foot.y1 - foot.y0), `${def.id} r${rot} area`).toBe(
+          buildingFootprint(def.id, 5, 7, rot).length,
+        );
+        expect(pic.x + pic.y, `${def.id} r${rot} front`).toBe(foot.x1 - 1 + foot.y1 - 1);
+      }
+  });
+
+  it('draws a depot over the warehouse that stands behind it, as in the art review scene', () => {
+    // a narrow depot at (79,79) and a warehouse at (80,78) sorted alike: the warehouse, placed
+    // later, was drawn over the end of the depot
+    const look = (id: string, x: number, y: number) =>
+      stationPicture(atlas, {
+        def: STATION_DEFS.find((d) => d.id === id)!,
+        x,
+        y,
+        rot: 0,
+        spriteLevel: 1,
+      });
+    const depot = look('narrow_depot', 79, 79);
+    const warehouse = look('warehouse', 80, 78);
+    expect(depot.x + depot.y).toBe(warehouse.x + warehouse.y);
+    const [d, w] = tieOffsets([depot.foot!, warehouse.foot!]);
+    expect(d).toBeGreaterThan(w);
   });
 });
 

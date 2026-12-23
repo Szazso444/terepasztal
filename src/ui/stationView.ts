@@ -31,7 +31,8 @@ import {
 } from './trainView';
 import { siteWaitsLine, upgradeHours, type UpgradeView } from './upgradeView';
 
-export type StationTab = 'overview' | 'cargo' | 'trains' | 'expansion' | 'timetable';
+/** `council` is a Townhouse's own tab, past the ones every kind has. */
+export type StationTab = 'overview' | 'cargo' | 'trains' | 'expansion' | 'timetable' | 'council';
 /** The tabs, in the order the panel has them: every kind keeps goods, takes trains and has levels. */
 export const STATION_TABS: readonly StationTab[] = [
   'overview',
@@ -800,4 +801,43 @@ export function stationTimetable(s: StationFacts, w: StationWorld): StationTimet
     share: percent(s.occupants.size, s.platforms),
     queued: rows.filter((r) => r.state === 'queued').length,
   };
+}
+
+/**
+ * What a station gained by rising from level `from` to level `to` (`s` is at `to` now): its storage
+ * and what it makes in a week, each as before and after; null where the level did not change it.
+ */
+export function levelGain(
+  s: StationFacts,
+  from: number,
+  to: number,
+): { storage: [number, number] | null; output: [number, number] | null } {
+  const a = storageAt(s, from);
+  const b = storageAt(s, to);
+  const oa = outputAt(s, from) ?? 0;
+  const ob = outputAt(s, to);
+  return {
+    storage: a === b ? null : [a, b],
+    output: ob === null || oa === ob ? null : [oa, ob],
+  };
+}
+
+/**
+ * The line for a finished upgrade: what a station at level 2 or more gained (storage, weekly
+ * output), else the plain "is now level N". `s` is null for anything that is not a station.
+ */
+export function upgradeLine(
+  s: StationFacts | null | undefined,
+  name: string,
+  level: number,
+): string {
+  if (!s || level < 2) return STR.upgrade.done(name, level);
+  const g = levelGain(s, level - 1, level);
+  const parts = [
+    ...(g.storage ? [STR.upgrade.gainStorage(...g.storage)] : []),
+    ...(g.output ? [STR.upgrade.gainOutput(...g.output)] : []),
+  ];
+  return parts.length
+    ? STR.upgrade.doneGain(name, level, parts.join(', '))
+    : STR.upgrade.done(name, level);
 }

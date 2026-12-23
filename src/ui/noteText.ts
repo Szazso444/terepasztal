@@ -1,4 +1,6 @@
+import { CARGO, cargoName } from '../sim/cargo';
 import { contractTitle } from '../sim/contracts';
+import { dataName } from '../data/content';
 import type { Station } from '../sim/stations';
 import { ENGLISH, language, STR } from '../strings';
 
@@ -32,6 +34,12 @@ function slotOf(template: (name: string) => string, note: string): string | null
   return note.slice(before.length, note.length - after.length);
 }
 
+/** A cargo named in a note by its English name, in the language on screen (else as it stands). */
+function shownCargo(name: string): string {
+  const def = CARGO.find((c) => dataName(c) === name);
+  return def ? cargoName(def.id) : name;
+}
+
 /** The world's stations, which a note can name only by what they store. */
 let stations: () => readonly Pick<Station, 'storedName' | 'name'>[] = () => [];
 /** Called once the world stands: the panels say where the stations are. */
@@ -49,6 +57,10 @@ export function noteText(note: string): string {
   if (known !== undefined) return known;
   const job = slotOf(ENGLISH.trainNote.onContract, note);
   if (job !== null) return STR.trainNote.onContract(contractTitle(job));
+  const full = slotOf(ENGLISH.trainNote.wagonsOccupied, note);
+  if (full !== null) return STR.trainNote.wagonsOccupied(shownCargo(full));
+  const back = slotOf(ENGLISH.trainNote.jobHandedBack, note);
+  if (back !== null) return STR.trainNote.jobHandedBack(shownCargo(back));
   const stop = slotOf(ENGLISH.trainNote.noPlatform, note);
   if (stop !== null) {
     const shown = stations().find((s) => s.storedName === stop)?.name;

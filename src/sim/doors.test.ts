@@ -34,6 +34,7 @@ import {
   defDoors,
   doorProblems,
   doorsOf,
+  squareDoor,
   placeSpan,
   spanProblems,
   streetDoor,
@@ -240,7 +241,9 @@ describe('the doors of every place', () => {
           // the platform door on the front, where the platform track runs, the street door behind
           expect(platforms.length, label).toBe(1);
           expect(platforms[0].side, label).toBe(FRONT[rot]);
-          expect(street.side, label).toBe(opposite(platforms[0].side));
+          // (a harbour's in an end wall: the water is behind it)
+          const behind = opposite(platforms[0].side);
+          expect(street.side, label).toBe(def.jetty ? rotateDir(platforms[0].side, 3) : behind);
           stations++;
         }
       }
@@ -250,6 +253,26 @@ describe('the doors of every place', () => {
 });
 
 // ------------------------------------------------------------------ a def without doors
+
+describe('the door a town square lies before', () => {
+  it('is the front one, and the street door once a rail runs along the front', () => {
+    const def = stationDef('town');
+    for (const rot of [0, 1, 2, 3]) {
+      const front = doorsOf(def, 20, 20, rot).find((d) => d.kind === 'platform')!;
+      const street = doorsOf(def, 20, 20, rot).find((d) => d.kind === 'street')!;
+      expect(squareDoor(def, 20, 20, rot, () => false)).toEqual(front);
+      const { w, h } = stationSpan(def, rot);
+      // a rail anywhere along the front, and none that only passes the other sides
+      const inSpan = (v: number, from: number, n: number) => v >= from && v < from + n;
+      const along = (x: number, y: number) =>
+        front.side === Dir.N || front.side === Dir.S
+          ? y === front.reach.y && inSpan(x, 20, w)
+          : x === front.reach.x && inSpan(y, 20, h);
+      expect(squareDoor(def, 20, 20, rot, along)).toEqual(street);
+      expect(squareDoor(def, 20, 20, rot, (x, y) => !along(x, y))).toEqual(front);
+    }
+  });
+});
 
 describe('a def without doors', () => {
   /** Every place def with its doors taken off, and stations of every footprint there may be. */

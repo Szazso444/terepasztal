@@ -889,6 +889,17 @@ function matches(w: World, p: LinePiece) {
     (isUnitKind(p.item.kind, p.item.cls) ? q.unit?.ax === p.x && q.unit.ay === p.y : !q.unit)
   );
 }
+/**
+ * Does track that stays stand where this piece goes? A switch beside a close line goes into its
+ * narrow block, and one that faces it there gives up the tiles its own does not need.
+ */
+function covered(w: World, { x, y, item, rot }: Extract<LinePiece, { kind: 'track' }>) {
+  const at = item.kind === 'switch' ? w.track.switchPlace(x, y, rot, item.cls) : { x, y };
+  const freed = w.builder.freedBy(x, y, item, rot);
+  return footprintOf(at.x, at.y, item.kind, rot, item.cls, 'form' in at ? at.form : undefined).some(
+    (t) => w.track.has(t.x, t.y) && !freed.some((f) => f.x === t.x && f.y === t.y),
+  );
+}
 /** The single-piece tool's own verdict on a piece. */
 const alone = (w: World, p: LinePiece) =>
   p.kind === 'track'
@@ -941,11 +952,7 @@ describe.each(GENERATORS)('lines over seeded %s', (_name, gen, seeds) => {
           expect(!!step.skip, `${at}: skipped exactly when a matching piece stands`).toBe(matching);
           if (matching) return expect(step, at).toEqual({ ok: true, cost: {}, skip: true });
           const tool = alone(twin, p);
-          const tracked =
-            p.kind === 'track' &&
-            footprintOf(p.x, p.y, p.item.kind, p.rot, p.item.cls).some((t) =>
-              twin.track.has(t.x, t.y),
-            );
+          const tracked = p.kind === 'track' && covered(twin, p);
           if (step.ok) {
             expect(tracked, `${at}: passed over track`).toBe(false);
             // paid from the world's one depot, when anything is paid

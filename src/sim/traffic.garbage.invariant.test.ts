@@ -3,7 +3,10 @@
 // (a line with switches and sidings, trains running against each other, queues, a jam with no room)
 // stepped for their whole budget, and after every tick each train's state, speed, poses, claim
 // limit, blocker and holds, every claim, every recovery lease and the counters, as exact float bits.
-// The golden was taken on the code before the garbage was cut.
+// The golden was taken on the code before the garbage was cut. The pinned twelve-train digest was
+// taken again when the jammed note gained its remedy, and again when it gained the recall: it
+// hashes each train's note, and that case jams (with the old wording the digest matched the old
+// golden exactly).
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { rules, DEFAULT_RULES } from './rules';
@@ -105,7 +108,7 @@ const CASES: { count: number; pinned: boolean; golden: string }[] = [
   {
     count: 12,
     pinned: true,
-    golden: '603eba5e00ec87830b58721ed097cf7be576a26e8e9ec2591f89a69fb61e37fb',
+    golden: 'f1dd5de6b6b6227db13ae6f79dc245cb83fc6e4e75a8fdb993beb463e3134864',
   },
 ];
 

@@ -87,6 +87,8 @@ interface TrackOp {
   now: PieceSpec | null;
   /** which way an Upgrade or Downgrade moved it */
   reclass?: ReclassDir;
+  /** a switch that gives up part of its block to the piece laid (`BuildLog.track`) */
+  aside?: boolean;
 }
 /**
  * A station's, decor's or works' `built` says which way the action went. What leaves the world
@@ -185,6 +187,8 @@ function pieceAt(track: TrackGraph, x: number, y: number): PieceSpec | null {
   return p ? { ...pieceSpec(p), health: p.wear.health } : null;
 }
 const stationLevelOf = (s: Station): StationLevel => ({ level: s.level, work: s.work });
+/** The level a station or works has, or is on its way to. */
+const reaches = (x: { level?: number; work?: Work | null }) => x.work?.to ?? x.level ?? 1;
 const worksLevelOf = (b: Building): WorksLevel => ({ level: b.level, work: b.work });
 
 /** The money an operation cost: only those that move ground or dig carry any. */
@@ -238,21 +242,21 @@ export class BuildLog {
     }
   }
 
-  /** The piece anchored at (x, y) is replaced by `now`, or lifted (null). */
-  track(x: number, y: number, now: PieceSpec | null, reclass?: ReclassDir) {
+  /**
+   * The piece anchored at (x, y) is replaced by `now`, or lifted (null). `aside`: it only makes room
+   * for the piece the player lays, which the step is named after.
+   */
+  track(x: number, y: number, now: PieceSpec | null, reclass?: ReclassDir, aside?: boolean) {
     const { track } = this.w.builder;
     const was = pieceAt(track, x, y);
-    const tiles = now ? footprintOf(x, y, now.kind, now.rot, now.cls) : track.unitTiles(x, y);
+    const tiles = now
+      ? footprintOf(x, y, now.kind, now.rot, now.cls, now.form)
+      : track.unitTiles(x, y);
     this.touch(tiles);
-    this.ops.push({
-      op: 'track',
-      x,
-      y,
-      tiles,
-      was,
-      now: now && pieceSpec(now),
-      reclass,
-    });
+    const op: TrackOp = { op: 'track', x, y, tiles, was, now: now && pieceSpec(now), reclass };
+    // it stays as worn as it was
+    if (aside) Object.assign(op, { aside }, op.now && { now: { ...op.now, health: now!.health } });
+    this.ops.push(op);
   }
   supply(x: number, y: number, now: SupplyKind | null) {
     this.touch([{ x, y }]);
@@ -510,6 +514,12 @@ export class BuildStep implements HistoryStep {
       if (op.op === 'ground' || op.op === 'dig')
         for (const c of op.changes)
           if (!c.held && b.holdsLevel(c.x, c.y)) return STR.history.builtOver;
+    // a level raised again since (the town council does) is not this step's to take back
+    for (const op of this.ops) {
+      if (op.op !== 'stationLevel' && op.op !== 'worksLevel') continue;
+      const now = op.op === 'stationLevel' ? op.station : op.building;
+      if (reaches(now) > reaches(forward ? op.was : op.now)) return STR.history.builtOver;
+    }
     const rails: Tile[] = [];
     for (const op of this.ops) {
       if (op.op === 'track' && (forward ? op.was : op.now)) rails.push(...op.tiles);
@@ -671,7 +681,7 @@ function trackLabel(ops: TrackOp[]): string {
 /** What a step is called, in the words of its tooltip and toasts. */
 export function stepLabel(ops: readonly BuildOp[]): string {
   const H = STR.history;
-  const tracks = ops.filter((op): op is TrackOp => op.op === 'track');
+  const tracks = ops.filter((op): op is TrackOp => op.op === 'track' && !op.aside);
   if (tracks.length) return trackLabel(tracks);
   const main = ops.filter((op) => op.op !== 'road' || !op.spur);
   const first = main[0] ?? ops[0];

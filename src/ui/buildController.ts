@@ -2,6 +2,7 @@ import type { ReclassDir } from '../world/reclass';
 import { sfx } from '../engine/audio';
 import { ReclassStroke } from './reclassStroke';
 import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
+import { snapSwitch, type SwitchSnap } from '../sim/switchSnap';
 import {
   elbowPath,
   extendTrail,
@@ -10,20 +11,22 @@ import {
   setOffAxis,
   settleTrail,
   turnPath,
-  type RunTile,
 } from './dragPath';
 import { planLine } from '../world/trackPlanner';
 import { layRoute, planRoute, type RoutePlan } from './routePlan';
 import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
 import {
+  CLASS_N,
   itemKey,
   footprintOf,
+  formTag,
   isUnitKind,
   pieceLinks,
   type TrackClass,
   type TrackItem,
 } from '../world/track';
+import { isNear, joinSpans, type SwitchForm } from '../world/trackGeom';
 import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
 import { arrowPolygon, diamondPolygon, edgeMiddle } from './dirArrow';
 import type { MarkPolygon } from '../render/dirMarks';
@@ -33,6 +36,7 @@ import { levelAt } from '../world/elevation';
 import type { Builder, GroundCheck, LinePiece, PlacementCheck } from '../sim/build';
 import { onRails } from '../sim/mountainTrack';
 import { MAX_FLOOR, type DigPlan } from '../sim/underground';
+import { jettyBehind, jettyFrames } from '../render/harbourView';
 import type { WorldRenderer } from '../render/worldRenderer';
 import type { Station } from '../sim/stations';
 import type { Tool } from './toolbar';
@@ -53,13 +57,15 @@ import { pickAt } from './selectPick';
 import { rules } from '../sim/rules';
 import { HarvestCells, harvestBreakdown, weeklyOutput } from '../sim/stations';
 import type { Season } from '../sim/weather';
-import { facingRotation, hasAxisPictures, nextToolRotation, toolRotations } from './toolRotation';
+import { facingRotation, nextToolRotation, toolRotations, turnsStation } from './toolRotation';
 import {
   buildingPicture,
   decorPicture,
   stationPicture,
   supplyFrame,
-  texturedBridge,
+  bridgeGhostRails,
+  bridgeGhostTiles,
+  bridgeLinePieces,
   type Picture,
 } from './placedPicture';
 import { pieceName } from './trackGroups';
@@ -79,6 +85,8 @@ import { doorReachTiles } from './roadDoors';
 
 const OK_TINT = 0x9be8ff;
 const BAD_TINT = 0xff6a5a;
+/** A bridge keeps its own colours when it can be built: only a trace of the ghost blue. */
+const BRIDGE_OK_TINT = 0xe8f4ff;
 const REPLACE_TINT = 0xffc860;
 /** the track tile a station ghost joins */
 const JOIN_TINT = 0xffc21a;
@@ -365,6 +373,8 @@ export class BuildController {
    * once a frame, null when the frame has none.
    */
   onNote: ((text: string | null, bad: boolean, x: number, y: number) => void) | null = null;
+  /** The switch that would swing its leg to the one held, as `showGhosts` lists tiles. */
+  private joined: { x: number; y: number; frame: string | null }[] = [];
   private noteNow: { text: string; bad: boolean } | null = null;
   /** the arrows this frame draws over the ghosts (`DirMarks`); none by default */
   private marks: MarkPolygon[] = [];
@@ -378,9 +388,11 @@ export class BuildController {
   update(active: boolean) {
     this.noteNow = null;
     this.marks = [];
+    this.joined = [];
     try {
       this.frame(active);
     } finally {
+      this.world.previewTrack?.(this.joined, OK_TINT);
       this.world.dirMarks?.set(this.marks);
       const n = this.noteNow as { text: string; bad: boolean } | null;
       this.onNote?.(n?.text ?? null, n?.bad ?? false, this.input.mouseX, this.input.mouseY);
@@ -426,7 +438,7 @@ export class BuildController {
       (this.tool.kind === 'decor' && decorDef(this.tool.defId).facesTrack) ||
       (this.tool.kind === 'station' &&
         inMap &&
-        hasAxisPictures(stationDef(this.tool.defId)) &&
+        turnsStation(stationDef(this.tool.defId)) &&
         this.builder.stationFacingRots(this.tool.defId, t.x, t.y).length > 0);
     if (inp.wasPressed('KeyR') && this.turns() && !turningDrag && !facing)
       this.rot = nextToolRotation(this.tool, this.rot);
@@ -601,22 +613,11 @@ export class BuildController {
       this.builder.buildings.size,
     ]);
     if (key === this.bridgeGhostKey) return true;
-    const cls = laying
-        ? (this.bridgeLine(tiles, defId).find((p) => p.kind === 'track') as
-            { item: TrackItem } | undefined)
-        : undefined,
-      drawn = this.world.setBridgeGhost(
-        tiles.map((l) =>
-          texturedBridge(
-            this.builder,
-            { id: defId, x: l.x, y: l.y, level: 1, deck: undefined },
-            laying
-              ? { links: l.rot === 1 ? [[1, 3]] : [[0, 2]], cls: cls?.item.cls ?? 'branch' }
-              : undefined,
-          ),
-        ),
-        (i) => (oks[i] ? OK_TINT : BAD_TINT),
-      );
+    const drawn = this.world.setBridgeGhost(
+      bridgeGhostTiles(this.builder, tiles, defId, laying),
+      (i) => (oks[i] ? BRIDGE_OK_TINT : BAD_TINT),
+      bridgeGhostRails(this.builder, tiles, defId, laying),
+    );
     this.bridgeGhostKey = drawn ? key : '';
     return drawn;
   }
@@ -687,9 +688,16 @@ export class BuildController {
     } else {
       for (const c of inp.clicks)
         if (c.button === 0 && inMap) {
+          const snap = snapSwitch(this.builder, t.x, t.y, item, this.rot);
+          if (snap) {
+            this.act(() => this.builder.placeLine(snap.pieces));
+            continue;
+          }
+          const waits = this.waitsForPartner(t, item);
           const placed = this.act(() => this.builder.placeTrack(t.x, t.y, item, this.rot));
           // a piece that touches no track is no mistake, but the player should know it stands alone
           if (placed && !this.touchesTrack(t, item)) this.onTip?.(STR.build.pieceAlone);
+          else if (placed && waits) this.onTip?.(STR.build.switchWaits);
         }
     }
     if (!inMap) {
@@ -700,6 +708,9 @@ export class BuildController {
       this.status('');
       return;
     }
+    // a switch held near an end it could join shows where it would join it
+    const snap = snapSwitch(this.builder, t.x, t.y, item, this.rot);
+    if (snap) return this.showSwitchSnap(snap, item);
     // a straight over a line across it previews the crossing it would lay there
     const step =
       item.kind === 'straight'
@@ -713,11 +724,7 @@ export class BuildController {
     if (isUnitKind(item.kind, item.cls)) {
       // one ghost per footprint tile
       if (this.ghost) this.ghost.visible = false;
-      const tiles = footprintOf(t.x, t.y, item.kind, this.rot, item.cls);
-      this.showGhosts(
-        tiles.map((f, i) => ({ x: f.x, y: f.y, frame: `track/${key}_${this.rot}_m${i}` })),
-        check.ok,
-      );
+      this.showGhosts(this.unitGhosts(t.x, t.y, item, this.rot, check.ok), check.ok);
     } else {
       for (const g of this.lineGhosts) g.visible = false;
       const g = this.ensureGhost(`track/${key}_${rot}`);
@@ -733,6 +740,80 @@ export class BuildController {
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
     this.status(this.pieceStatus(t, item, step ?? undefined));
+  }
+
+  /** The ghost, price and status line of a switch at the join it snapped to, straights and all. */
+  private showSwitchSnap(snap: SwitchSnap, item: TrackItem) {
+    const { x, y, check, pieces } = snap;
+    this.placement = { check, at: { x, y } };
+    if (this.ghost) this.ghost.visible = false;
+    this.showGhosts(
+      pieces.flatMap((p) => {
+        if (isUnitKind(p.item.kind, p.item.cls))
+          return this.unitGhosts(p.x, p.y, p.item, p.rot, check.ok);
+        return [{ x: p.x, y: p.y, frame: `track/${itemKey(p.item)}_${p.rot}` }];
+      }),
+      check.ok,
+    );
+    const straights = pieces.length - 1;
+    const price = straights
+      ? STR.build.lineTotal(
+          `${STR.build.runPieces(1, pieceName(item.kind))} + ${STR.build.runPieces(straights, pieceName('straight'))}`,
+          lineCost(check.cost),
+        )
+      : STR.build.cost(costRich(check.cost));
+    if (straights) this.note(check.ok ? lineCost(check.cost) : placementReason(check), !check.ok);
+    this.status(
+      [check.ok ? price : (placementReason(check) ?? ''), STR.build.rotate]
+        .filter(Boolean)
+        .join('   '),
+    );
+  }
+
+  /**
+   * The ghosts of a wide piece, one per footprint tile. A switch that can stand there shows in the
+   * form it would take, and where it would run into a switch that faces it, that one swings its leg
+   * to it as well (`joined`). Beside a close line it shows in its narrow block, and the switch it
+   * faces without the tiles it would give up.
+   */
+  private unitGhosts(x: number, y: number, item: TrackItem, rot: number, ok: boolean) {
+    const { track } = this.builder;
+    const frames = (ax: number, ay: number, r: number, form?: SwitchForm) =>
+      footprintOf(ax, ay, item.kind, r, item.cls, form).map((f, m) => ({
+        x: f.x,
+        y: f.y,
+        frame: `track/${itemKey(item)}_${r}${formTag(form)}_m${m}`,
+      }));
+    if (item.kind !== 'switch') return frames(x, y, rot);
+    // drawn when first asked for: by the time the player finds the place they are in
+    const n = CLASS_N[item.cls];
+    for (const span of joinSpans(n))
+      if (span >= n) this.world.askJoin?.({ line: item.cls, rot, span });
+    const drawn = (g: { x: number; y: number; frame: string }) => ({
+      ...g,
+      frame: this.world.drawnTrack?.(g.frame) ?? g.frame,
+    });
+    const site = track.switchPlace(x, y, rot, item.cls);
+    if (isNear(n, site.form)) {
+      const partner = ok ? track.nearPartner(x, y, rot, item.cls) : null;
+      if (partner)
+        this.joined = [
+          ...this.builder.freedBy(x, y, item, rot).map((t) => ({ ...t, frame: null })),
+          ...frames(partner.other.x, partner.other.y, partner.other.rot, partner.form).map(drawn),
+        ];
+      return frames(site.x, site.y, rot, site.form).map(drawn);
+    }
+    if (!ok) return frames(x, y, rot);
+    const other = track.joinAt(x, y, rot, item.cls);
+    if (other) this.joined = frames(other.x, other.y, other.rot, other.form);
+    return frames(x, y, rot, track.formFor(x, y, rot, item.cls)).map(drawn);
+  }
+
+  /** Would a switch laid here stand beside a close line, with no switch there to join yet? */
+  private waitsForPartner(t: Tile, item: TrackItem): boolean {
+    const { track } = this.builder;
+    if (item.kind !== 'switch' || track.nearPartner(t.x, t.y, this.rot, item.cls)) return false;
+    return isNear(CLASS_N[item.cls], track.switchPlace(t.x, t.y, this.rot, item.cls).form);
   }
 
   /** The tiles around a piece's footprint that hold track: what it would join, or does. */
@@ -1333,7 +1414,7 @@ export class BuildController {
     const def = stationDef(tool.defId);
     // a depot turns by itself to face the track beside it, as a water tower does; R turns it
     // among the sides that do (`Builder.stationFacingRots`, the rule of `sim/facing.ts`)
-    if (hasAxisPictures(def))
+    if (turnsStation(def))
       this.rot = facingRotation(
         this.builder.stationFacingRots(tool.defId, t.x, t.y),
         this.rot,
@@ -1357,7 +1438,8 @@ export class BuildController {
         check.ok,
       );
       this.lineGhosts[0].position.copyFrom(g.position);
-    } else for (const l of this.lineGhosts) l.visible = false;
+    } else if (def.jetty) this.showJettyGhost(g, check.ok);
+    else for (const l of this.lineGhosts) l.visible = false;
     const span = stationSpan(def, this.rot);
     this.world.setSpriteFrame(
       this.ghostDiamond,
@@ -1383,6 +1465,21 @@ export class BuildController {
           if (s.def.id === 'town') this.onTownPlaced?.(s);
         }
       }
+    }
+  }
+
+  /** A harbour's jetty as it will stand, before the ghost `house` or behind it. */
+  private showJettyGhost(house: Sprite, ok: boolean) {
+    const frames = jettyFrames(this.rot),
+      layer = house.parent;
+    this.showGhosts(
+      frames.map((frame) => ({ x: 0, y: 0, frame })),
+      ok,
+    );
+    for (const l of this.lineGhosts.slice(0, frames.length)) {
+      l.position.copyFrom(house.position);
+      if (jettyBehind(this.rot)) layer?.addChildAt(l, layer.getChildIndex(house));
+      else layer?.addChild(l);
     }
   }
 
@@ -1548,7 +1645,8 @@ export class BuildController {
     if (line && inp.buttonReleased.has(0)) {
       this.dragStart = null;
       for (const g of this.lineGhosts) g.visible = false;
-      if (line.length > 1) this.act(() => this.builder.placeLine(this.bridgeLine(line, defId)));
+      if (line.length > 1)
+        this.act(() => this.builder.placeLine(bridgeLinePieces(this.builder, line, defId)));
       else if (this.builder.platformAt(t.x, t.y)) {
         // raising spends resources: it takes Shift, so a plain click on a bridge just laid is safe
         if (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))
@@ -1557,7 +1655,7 @@ export class BuildController {
       return;
     }
     if (line && line.length > 1) {
-      const check = this.builder.checkLine(this.bridgeLine(line, defId)),
+      const check = this.builder.checkLine(bridgeLinePieces(this.builder, line, defId)),
         frame = structureFrame(this.world.atlas, `structures/${defId}`, 0),
         oks = line.map((_, i) => check.steps[2 * i].ok && check.steps[2 * i + 1].ok);
       this.placement = { check, at: t };
@@ -1567,7 +1665,10 @@ export class BuildController {
           line.map((l, i) => ({ ...l, frame, ok: oks[i] })),
           check.ok,
         );
-      else for (const g of this.lineGhosts) g.visible = false;
+      else {
+        for (const g of this.lineGhosts) g.visible = false;
+        this.ghostDiamond.visible = false;
+      }
       this.status(check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''));
       return;
     }
@@ -1578,22 +1679,26 @@ export class BuildController {
         : this.builder.checkBuilding(t.x, t.y, defId),
       cost = costRich(check.cost);
     this.placement = { check, at: t };
-    if (!raising) {
-      // the platform drawn as it will stand on this tile: over its track, its water, its neighbours
-      if (!this.showBridgeGhost([{ ...t, rot: 0 }], defId, [check.ok], false))
-        this.placeGhostAt(
-          this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
-          t.x,
-          t.y,
-          check.ok,
-        );
-    } else this.dropBridgeGhost();
-    this.world.setSpriteFrame(
-      this.ghostDiamond,
-      check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
-    );
-    this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
-    this.ghostDiamond.tint = 0xffffff;
+    // the platform drawn as it will stand on this tile: over its track, its water, its neighbours.
+    // The model is its own footprint, so no diamond is laid over it.
+    const meshed = !raising && this.showBridgeGhost([{ ...t, rot: 0 }], defId, [check.ok], false);
+    if (raising) this.dropBridgeGhost();
+    else if (!meshed)
+      this.placeGhostAt(
+        this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
+        t.x,
+        t.y,
+        check.ok,
+      );
+    if (meshed) this.ghostDiamond.visible = false;
+    else {
+      this.world.setSpriteFrame(
+        this.ghostDiamond,
+        check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
+      );
+      this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
+      this.ghostDiamond.tint = 0xffffff;
+    }
     const lowers = !!raising && this.builder.checkLower(t.x, t.y).ok;
     this.status(
       [
@@ -1622,23 +1727,6 @@ export class BuildController {
     if (check.reason === STR.build.raise.lowest) return false;
     this.act(() => this.builder.lowerSpan(t.x, t.y));
     return true;
-  }
-
-  /**
-   * A dragged bridge as a line: each tile's platform before the rail on it. The rail takes the
-   * line of the track it meets at either end, else Branch.
-   */
-  private bridgeLine(line: readonly RunTile[], defId: string): LinePiece[] {
-    const [a, b] = [line[0], line[line.length - 1]],
-      step = line[0].rot === 1 ? { x: 1, y: 0 } : { x: 0, y: 1 },
-      way = Math.sign(b.x - a.x + b.y - a.y),
-      before = this.builder.track.get(a.x - step.x * way, a.y - step.y * way),
-      after = this.builder.track.get(b.x + step.x * way, b.y + step.y * way),
-      item: TrackItem = { kind: 'straight', cls: before?.cls ?? after?.cls ?? 'branch' };
-    return line.flatMap((l): LinePiece[] => [
-      { kind: 'platform', x: l.x, y: l.y, defId },
-      { kind: 'track', x: l.x, y: l.y, item, rot: l.rot },
-    ]);
   }
 
   /** Whether R turns the tool in hand. */
@@ -2399,7 +2487,8 @@ export class BuildController {
     const check = this.builder.checkStation(x, y, defId, this.rot);
     return placingTip({
       name: def.name,
-      refusal: check.ok ? null : (check.reason ?? ''),
+      // goods a store is short of are chips here, as in the status line (resTokens.ts)
+      refusal: check.ok ? null : (placementReason(check) ?? ''),
       breakdown: check.ok
         ? harvestBreakdown(this.builder.map, x, y, defId, 1, season, rules)
         : null,

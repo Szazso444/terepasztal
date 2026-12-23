@@ -23,7 +23,18 @@ import {
   TILE_SIDE_PX,
   type ReliefStyle,
 } from './terrainRelief';
-import { surfaceMaterial, surfaceColor, surfaceBlend, grassDetail } from './terrainMaterials';
+import {
+  DRIFT,
+  MAX_WANDER,
+  surfaceMaterial,
+  surfaceColor,
+  SLOTS,
+  SLOT_TILE,
+  SLOT_WEIGHT,
+  surfaceBlend,
+  surfaceLocation,
+  grassDetail,
+} from './terrainMaterials';
 import { readFileSync } from 'node:fs';
 import { lineSpans, type RailBed } from '../world/railProfile';
 import { SEEDS, forAll, shrinkArray } from '../testing/property';
@@ -79,13 +90,14 @@ describe('connected illustrated terrain', () => {
         expect(detail).toBeLessThanOrEqual(1);
         expect(Math.abs(detail - grassDetail(x + 0.001, y))).toBeLessThan(0.002);
         surfaceBlend(m, x, y, weights);
-        expect(weights.slice(4, 8).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+        expect(weights.slice(SLOT_WEIGHT, SLOT_TILE).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
         const forest = weights
-          .slice(0, 4)
-          .reduce((n, t, i) => n + (t === 1 ? weights[i + 4] : 0), 0);
+          .slice(0, SLOTS)
+          .reduce((n, t, i) => n + (t === 1 ? weights[i + SLOT_WEIGHT] : 0), 0);
         if (forest > 1e-8 && forest < 1 - 1e-8) {
           softEdges++;
-          expect(Math.abs(x - 7.5)).toBeLessThan(0.45);
+          // the warp's 0.4 tile (0.45 at the seam), the borders' wander and the open ground's drift
+          expect(Math.abs(x - 7.5)).toBeLessThan(0.45 + MAX_WANDER + DRIFT);
         }
       }
     expect(light && rich).toBe(true);
@@ -356,8 +368,18 @@ describe('connected illustrated terrain', () => {
     for (let y = 0; y < 16; y++)
       for (let x = 0; x < 16; x++)
         m.terrain[y * 16 + x] = (x + y) % 2 ? Terrain.Water : Terrain.Grass;
+    // A centre is its own tile's material unless the warp and the borders' wander carry it out of
+    // the tile (surfaceLocation): the lone tiles of a checkerboard are all border.
+    let kept = 0;
     for (let y = 1; y < 15; y++)
-      for (let x = 1; x < 15; x++) expect(surfaceMaterial(m, x, y)).toBe((x + y) % 2 ? 5 : 0);
+      for (let x = 1; x < 15; x++) {
+        const [u, v] = surfaceLocation(m, x, y);
+        if (Math.abs(u - x) >= 0.49 || Math.abs(v - y) >= 0.49) continue;
+        expect(surfaceMaterial(m, x, y)).toBe((x + y) % 2 ? 5 : 0);
+        kept++;
+      }
+    // most of them stay in their tile, a quarter at least in a checkerboard
+    expect(kept).toBeGreaterThan(14 * 14 * 0.25);
   });
 });
 

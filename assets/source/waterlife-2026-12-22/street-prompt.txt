@@ -1,0 +1,13 @@
+Make one sprite sheet of small isometric street things for the grown towns of a cosy railway town game, set between 1900 and 1950.
+Image 1 is for the look only (palette, painted pixel-art finish, stone, wood, iron, plants) and for the scale: copy its style, not its objects and not its layout.
+
+Camera for every object: orthographic 2:1 isometric, no perspective; flat bases and hulls run along lines at 26.6 degrees to the horizontal. One light from the upper left: left and top faces lit, right faces in shade. Broad painted colour clusters, crisp edges, no noise, no text, no letters, no numbers.
+
+Layout: a strict grid of 4 columns by 4 rows, each object alone and centred in its own cell, wide empty gaps, nothing touching or crossing a cell border. No ground, no water surface, no ground tile, no shadow, fully transparent background.
+
+The closed inventory, row by row, left to right:
+Row 1: (1) a parked black motor car of the 1920s with a folded brown roof, its nose pointing down to the right; (2) a parked dark green motor car of the 1930s with rounded wings, its nose pointing down to the left; (3) a cream and red delivery van of the 1930s, plain sides, its nose pointing down to the right; (4) a horse-drawn cab with one brown horse, its horse pointing down to the left.
+Row 2: (5) a red telephone box with small glass panes, no letters; (6) a red round pillar letter box, no letters; (7) a small wooden newspaper stand with an awning and stacked papers, no letters; (8) a cast-iron fire hydrant, dark red.
+Row 3: (9) a round tram-stop shelter: four iron posts, a green curved roof and a bench; (10) a tall ornate double street lamp, two lanterns on one post, unlit; (11) a flower seller's cart with buckets of flowers under a striped canopy; (12) an organ grinder's barrel organ on two wheels, painted red and gold.
+Row 4: (13) a round stone horse trough with a spout; (14) a low iron railing with a gate, running from upper left down to lower right; (15) a rectangular rose bed with a low clipped edge, running from upper left down to lower right; (16) a small public water fountain of green cast iron with a dome on four slim columns.
+This list is complete; nothing else is in the picture.

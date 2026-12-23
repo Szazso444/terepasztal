@@ -166,6 +166,7 @@ function fullParts(): SaveParts {
       lingering: [],
       weatherHold: null,
     },
+    council: { list: [{ town: 1, level: 2, on: true, reserve: 100, rank: 1, met: 40 }] },
   };
 }
 
@@ -194,7 +195,8 @@ describe('the migration registry', () => {
     // station's, past the step that starts the works list, a works with no level, no work and no
     // rotation for the steps that fill a works', and past the step that builds the world
     // description, a generated world with no ground stored for the step that starts its store, and
-    // a wide straight and a transition for the step from v21 that lays the six lines.
+    // a wide straight and a transition for the step from v21 that lays the six lines, and the
+    // contract counts every game keeps for the step from v33 that starts the streak beside them.
     // A step that leaves the file as it found it must be quiet: the step from v24 fills in nothing,
     // as a file without the underground or the ground levels is a map as generated with nothing
     // dug, so there is nothing to put there.
@@ -216,6 +218,14 @@ describe('the migration registry', () => {
                 [3, 3, 'straight', 1, 'regular'],
                 [4, 3, 'transition', 1, 'regular'],
               ] as unknown as TrackTuple[],
+            }
+          : {}),
+        ...(m.from === 33
+          ? {
+              contracts: {
+                contracts: [],
+                stats: { completed: 4, failed: 1 },
+              } as unknown as SaveGame['contracts'],
             }
           : {}),
       };
@@ -246,6 +256,7 @@ describe('the migration registry', () => {
       [27, 'landmarks', block],
       [29, 'wear', block],
       [30, 'events', block],
+      [34, 'council', block],
     ];
     for (let version = SAVE_MIN_VERSION; version < SAVE_VERSION; version++) {
       const j = migrate({ ...oldestSave(), version });
@@ -322,6 +333,7 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   landmarks: true,
   events: true,
   situations: true,
+  council: true,
   loadedFrom: true,
   migrationNotes: true,
 };
@@ -5096,5 +5108,35 @@ describe('v30 to v31', () => {
 
   it('knows the events key', () => {
     expect(KNOWN_SAVE_KEYS.has('events')).toBe(true);
+  });
+});
+
+describe('v33 to v34', () => {
+  it('adds only the contract streak, as 0', () => {
+    const file = {
+      ...oldestSave(),
+      version: 33,
+      contracts: { contracts: [], stats: { completed: 4, failed: 1 } },
+    } as unknown as SaveGame;
+    const j = runStep(33, file);
+    expect(j.contracts).toEqual({ contracts: [], stats: { completed: 4, failed: 1, streak: 0 } });
+    expect(MIGRATIONS.find((m) => m.from === 33)).toBeDefined();
+  });
+
+  it('keeps a streak a file already has, and a file with no contracts block as it is', () => {
+    const had = {
+      ...oldestSave(),
+      version: 33,
+      contracts: { contracts: [], stats: { completed: 9, failed: 0, streak: 7 } },
+    } as unknown as SaveGame;
+    expect((runStep(33, had).contracts as { stats: { streak: number } }).stats.streak).toBe(7);
+    const bare = { ...oldestSave(), version: 33 } as SaveGame;
+    expect(runStep(33, bare).contracts).toEqual(bare.contracts);
+  });
+
+  it('tells the player: the fines it brings hold for the contracts the file has active', () => {
+    const j = migrate({ ...oldestSave(), version: 33 } as SaveGame);
+    expect(j.loadedFrom).toBe(33);
+    expect(j.migrationNotes?.[0]).toMatch(/deadline costs far more.*already taken/);
   });
 });

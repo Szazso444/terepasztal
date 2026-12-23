@@ -785,6 +785,36 @@ describe('landscape painter', () => {
     expect(w.workers).toHaveLength(2);
   });
 
+  it('fades the season before out over the new one, and lets its pictures go', () => {
+    const w = paintedWorld(),
+      chunks = [...inside(w.landscape).chunks.values()],
+      summer = chunks.map((c) => c.base),
+      over = () => w.landscape.root.children.length - CHUNKS.length * 2;
+    // the same season with an edit is painted over at once
+    w.edit(3, 3);
+    w.frame();
+    for (const worker of w.current()) worker.drain();
+    expect(over()).toBe(0);
+    const shown = chunks.map((c) => c.base);
+    expect(shown).not.toEqual(summer);
+    w.landscape.setTint(0xe4ebf4, 0.66);
+    w.frame();
+    // the workers paint the snow the season has
+    for (const worker of w.current())
+      expect(worker.sent.filter((m) => 'map' in m).at(-1)).toMatchObject({ snow: 0.66 });
+    for (const worker of w.current()) worker.drain();
+    expect(over()).toBe(CHUNKS.length);
+    for (const texture of shown) expect(texture.destroyed).toBe(false);
+    expect(chunks.some((c) => shown.includes(c.base))).toBe(false);
+    w.frame(500);
+    const fading = w.landscape.root.children.filter((c) => c.alpha < 1);
+    expect(fading).toHaveLength(CHUNKS.length);
+    for (let i = 0; i < 4; i++) w.frame(500);
+    expect(over()).toBe(0);
+    for (const texture of shown) expect(texture.destroyed).toBe(true);
+    for (const c of chunks) expect(c.base.destroyed).toBe(false);
+  });
+
   it('replaces the pool when a map hand-off throws in flush, and every chunk is painted', () => {
     const w = paintedWorld();
     const before = w.current();
@@ -1172,7 +1202,7 @@ describe('landscape painter', () => {
     expect(w.states()).toEqual(['loading', 'active', 'loading', 'active']);
   });
 
-  it('tells where the ground moved or was first painted, and no more', () => {
+  it('tells where the ground moved or was first painted, and the chunks round it, and no more', () => {
     const w = paintWorld();
     w.landscape.add(0, 0, 8, 8);
     w.frame();
@@ -1183,7 +1213,8 @@ describe('landscape painter', () => {
     expect(w.landscape.takeChanged()).toEqual([]);
     w.landscape.add(8, 0, 8, 8);
     settle(w);
-    expect(w.landscape.takeChanged()).toEqual([{ x0: 8, y0: 0, x1: 15, y1: 7 }]);
+    // the chunk, and the ring of chunks round it: their fallback ground may come down (`covers`)
+    expect(w.landscape.takeChanged()).toEqual([{ x0: 0, y0: -8, x1: 23, y1: 15 }]);
     // a yard repaints the picture, and the ground stays where it is
     w.landscape.repaint(3, 3);
     settle(w);
@@ -1197,6 +1228,28 @@ describe('landscape painter', () => {
     expect(w.landscape.takeChanged()).toEqual([]);
     w.lose();
     expect(w.landscape.takeChanged()).toBeNull();
+  });
+
+  it('keeps the fallback ground of a tile up until every chunk round it is painted', () => {
+    const w = paintWorld();
+    w.landscape.add(0, 0, 8, 8);
+    w.landscape.add(8, 0, 8, 8);
+    settle(w);
+    // a chunk that is not on the map is nothing to wait for
+    expect(w.landscape.isPainted(1, 1)).toBe(true);
+    expect(w.landscape.covers(1, 1)).toBe(true);
+    expect(w.landscape.covers(12, 3)).toBe(true);
+    // the chunk below is added and waits: its paint would leave the clear pixels of its neighbours'
+    // ground unanswered, so the ground of the painted chunks next to it, the corner one too, stays
+    w.landscape.add(0, 8, 8, 8);
+    expect(w.landscape.isPainted(1, 1)).toBe(true);
+    expect(w.landscape.covers(1, 1)).toBe(false);
+    expect(w.landscape.covers(12, 3)).toBe(false);
+    expect(w.landscape.covers(3, 9)).toBe(false);
+    settle(w);
+    expect(w.landscape.covers(1, 1)).toBe(true);
+    expect(w.landscape.covers(12, 3)).toBe(true);
+    expect(w.landscape.covers(3, 9)).toBe(true);
   });
 
   it('keeps no paint that comes back while the context is lost, and paints that chunk after', () => {

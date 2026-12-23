@@ -14,10 +14,10 @@ import {
 import type { Fleet } from '../sim/fleet';
 import type { Commands, CommandResult } from '../sim/commands';
 import type { Builder } from '../sim/build';
-import { cargoDef, cargoName } from '../sim/cargo';
+import { cargoDef } from '../sim/cargo';
 import { levelMul } from '../gacha/items';
 import type { AtlasRegistry } from '../engine/atlas';
-import { resIcon, setRich, withIcons } from './resIcon';
+import { chipEl, resIcon, setRich, withIcons } from './resIcon';
 import { chipToken, costRich } from './resTokens';
 import { vehicleArt } from './economyParts';
 import { TrainStops } from './scheduleEditor';
@@ -397,7 +397,7 @@ export class TrainScreen implements Screen {
   private tanksWell(t: Train): HTMLElement {
     // one reading of the tanks per run, shared by the meters
     let now: TankRow[] = [];
-    this.live.add(() => (now = tankRows(this.tankInput(t), cargoName(t.oilKind))));
+    this.live.add(() => (now = tankRows(this.tankInput(t))));
     const shown = [...now];
     // the power an electric engine draws from the wire is a row, ahead of the battery carts
     const power = t.hasElectric
@@ -478,7 +478,7 @@ export class TrainScreen implements Screen {
               amount,
               () => `${Math.round(cargoAboard(t.wagons).find(([r]) => r === res)?.[1] ?? 0)}`,
             );
-            return el('span', { class: 'dp-chip' }, this.resIcon(res), cargoDef(res).name, amount);
+            return el('span', { class: 'dp-chip' }, this.resIcon(res), amount);
           }),
         )
       : note(STR.train.runningEmpty);
@@ -692,12 +692,26 @@ export class TrainScreen implements Screen {
       cart || !holds
         ? null
         : labelValue(STR.roster.level, levelGain(w.level, m, STR.train.capacity)),
-      labelValue(STR.train.carries, STR.roster.carries[w.def.carries] ?? w.def.carries),
+      labelValue(
+        STR.train.carries,
+        el('span', {}, ...withIcons(STR.roster.carries[w.def.carries] ?? w.def.carries)),
+      ),
       labelValue(STR.train.size, STR.roster.size[w.def.size ?? 'small']),
     ];
     if (cart)
       parts.push(
-        labelValue(STR.train.refuelCart, `+${w.def.serviceCap ?? 0} ${serviceResource(cart)}`),
+        labelValue(
+          STR.train.refuelCart,
+          el(
+            'span',
+            {},
+            chipEl({
+              id: serviceResource(cart),
+              amount: `+${w.def.serviceCap ?? 0}`,
+              short: false,
+            }),
+          ),
+        ),
       );
     else if (holds) {
       parts.push(labelValue(STR.roster.capacity, `${cap} u`));

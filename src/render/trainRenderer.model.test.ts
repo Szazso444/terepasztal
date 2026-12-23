@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { Container, Graphics, Sprite, Texture, type Matrix } from 'pixi.js';
 import { CouplingSprites } from './couplingSprites';
-import { TrainRenderer } from './trainRenderer';
+import { ENGINE_NIGHT_SHARE, NIGHT_SHARE, TrainRenderer } from './trainRenderer';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
 import { spriteFacing } from './spriteFacing';
 import { facingOf, residualRotation } from '../sim/body';
-import { AtmosphereTint, multiplyTint } from './atmosphere';
-import { pitchTilt, type Ground } from './slope';
+import { AtmosphereTint, shareOf } from './atmosphere';
+import type { Ground } from './slope';
 import { tileToWorld } from '../engine/iso';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
 import type { LocoDef, WagonDef } from '../data/content';
@@ -265,20 +265,24 @@ describe('TrainRenderer with a rendered model', () => {
     expect(wheels.visible).toBe(false);
   });
 
-  it('tilts as a whole on a grade', () => {
+  it('pitches as a solid body on a grade: its picture bends, and it stays on the rail', () => {
     const train = trainOf([DIESEL], 1, 0),
-      ground = (x: number): Ground => ({ dz: -8 * x, sgx: -8, sgy: 0 }),
       { atlas } = modelAtlas(),
-      layer = new Container();
-    new TrainRenderer(atlas, layer, ground).update([train], 1);
-    const body = layer.children[0];
-    body.updateLocalTransform();
-    const m: Matrix = body.localTransform,
-      want = pitchTilt(-8, 1, 0);
-    expect(m.a).toBeCloseTo(want.a, 6);
-    expect(m.b).toBeCloseTo(want.b, 6);
-    expect(m.c).toBeCloseTo(want.c, 6);
-    expect(m.d).toBeCloseTo(want.d, 6);
+      shown = (ground?: (x: number) => Ground) => {
+        const layer = new Container();
+        new TrainRenderer(atlas, layer, ground).update([train], 1);
+        return layer.children[0] as SwingSprite;
+      };
+    const level = shown(),
+      climbing = shown((x) => ({ dz: -8 * x, sgx: -8, sgy: 0 }));
+    // the picture is not sheared or squashed as a whole
+    climbing.updateLocalTransform();
+    const m: Matrix = climbing.localTransform;
+    expect([m.a, m.b, m.c, m.d]).toEqual([1, 0, 0, 1]);
+    // level it is the picture as it is; climbing, points of it move by where they are on the body
+    expect(level.geometry.positions.length).toBe(8);
+    expect(climbing.geometry.positions.length).toBeGreaterThan(8);
+    expect(climbing.y - level.y).toBeCloseTo(-8 * train.vehiclePoses[0]!.x, 0);
   });
 
   it('is drawn once its pages are in, and only its pages are asked for', () => {
@@ -370,6 +374,19 @@ describe('TrainRenderer with a rendered model', () => {
     }
   });
 
+  it('darkens the wagons with the houses, more than the black engine ahead of them', () => {
+    const night = 0x5b6bad,
+      layer = new Container(),
+      atmosphere = new AtmosphereTint(layer),
+      renderer = new TrainRenderer(modelAtlas().atlas, layer);
+    atmosphere.apply(night);
+    renderer.update([trainOf([PLAIN_WAGON], 0)], 1);
+    const tints = layer.children.filter((c) => c instanceof Sprite).map((c) => c.tint);
+    expect(tints).toContain(shareOf(night, NIGHT_SHARE));
+    expect(tints).not.toContain(shareOf(night, ENGINE_NIGHT_SHARE));
+    expect(NIGHT_SHARE).toBeGreaterThan(ENGINE_NIGHT_SHARE);
+  });
+
   it('shows its body and wheels under the night colour, once, and its windows at their own', () => {
     const night = 0x5b6bad,
       train = trainOf([STEAM], 1),
@@ -388,7 +405,8 @@ describe('TrainRenderer with a rendered model', () => {
       lights = sprites.filter((c) => c.label === 'emissive'),
       solid = sprites.filter((c) => c.label !== 'emissive');
     expect(solid.length).toBeGreaterThanOrEqual(3);
-    for (const s of solid) expect(s.tint).toBe(multiplyTint(0xffffff, night));
+    // an engine takes only its share of the night, all of it alike
+    for (const s of solid) expect(s.tint).toBe(shareOf(night, ENGINE_NIGHT_SHARE));
     expect(lights).toHaveLength(2);
     for (const l of lights) {
       expect(lit.keyOf(l)).toContain('_lit_f');
@@ -413,6 +431,38 @@ describe('TrainRenderer with a rendered model', () => {
     const lights = layer.children.filter((c) => c.label === 'emissive');
     expect(lights.length).toBeGreaterThan(0);
     for (const l of lights) expect(l.mask).toBe(mask);
+  });
+
+  /** The depths a coupling and the bodies it joins are drawn at, on a rail heading `theta`. */
+  function couplingDepths(defs: (BodyFields & { id: string })[], theta: number) {
+    const { atlas } = modelAtlas(),
+      layer = new Container();
+    new TrainRenderer(atlas, layer).update([trainOf(defs, 1, theta)], 1);
+    const link = layer.children.find((c) => c instanceof CouplingSprites)!,
+      bodies = layer.children.filter((c) => c instanceof SwingSprite).map((c) => c.zIndex);
+    return { link: link.zIndex, far: Math.min(...bodies), near: Math.max(...bodies) };
+  }
+  /** Down and up the screen, across it both ways (x + y stands still), and between. */
+  const HEADINGS = [0, 0.3, Math.PI / 2, 2.2, Math.PI, 4.0, -Math.PI / 4, (3 * Math.PI) / 4];
+  const ACROSS = [-Math.PI / 4, (3 * Math.PI) / 4];
+
+  it('draws the drawbar of an engine and its tender under both of them', () => {
+    for (const theta of HEADINGS) {
+      const d = couplingDepths([STEAM], theta);
+      expect(d.link, `heading ${theta}`).toBeLessThan(d.far);
+    }
+  });
+
+  it('draws the coupling across a gap between cars over the farther one only, never both', () => {
+    for (const theta of HEADINGS) {
+      const d = couplingDepths([DIESEL, { ...DIESEL, id: 'two' }], theta);
+      // side by side across the screen neither body is farther: under both
+      if (ACROSS.includes(theta)) expect(d.link, `heading ${theta}`).toBeLessThan(d.far);
+      else {
+        expect(d.link, `heading ${theta}`).toBeGreaterThan(d.far);
+        expect(d.link, `heading ${theta}`).toBeLessThan(d.near);
+      }
+    }
   });
 
   it('a coupling takes its depth from a portal last, as a body and a truck do', () => {
@@ -441,7 +491,7 @@ describe('TrainRenderer with a rendered model', () => {
       look = () =>
         link.children.map((c) => [c.x, c.y, c.rotation, c.scale.x, c.scale.y].map((v) => v));
     const drawn = look();
-    expect(drawn.length).toBe(4);
+    expect(drawn.length).toBe(1);
     // standing still, frame after frame: the same sprites in the same places
     renderer.update([train], 1);
     renderer.update([train], 0.5);

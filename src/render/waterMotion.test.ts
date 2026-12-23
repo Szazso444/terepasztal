@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Dir } from '../engine/iso';
 import { emptyMap } from '../world/mapgen';
 import { Terrain, type GameMap } from '../world/tiles';
-import { WaterMotion, channelPoint, inflow, slowness, travelTimes } from './waterMotion';
+import { COAST_WANDER, MAX_WANDER } from './terrainMaterials';
+import { WaterMotion, channelPoint, inflow, shallowLag, slowness } from './waterMotion';
 
 /** A river along row 3, flowing east, with a thinner one joining it from the north at column 4. */
 function river(): GameMap {
@@ -44,9 +45,12 @@ describe('the waves on a shore', () => {
   it('finds the waterline along the shore', () => {
     const s = motionOn(coast(), { x: 1, y: 0 });
     expect(s.n).toBeGreaterThan(0);
+    // the shore between tiles 11 and 12, as far off it as the coast's warp (0.12) and the borders'
+    // wander allow
+    const off = 0.12 + COAST_WANDER * MAX_WANDER;
     for (const x of s.x) {
-      expect(x).toBeGreaterThan(11);
-      expect(x).toBeLessThan(12);
+      expect(x).toBeGreaterThan(11 - off);
+      expect(x).toBeLessThan(12 + off);
     }
   });
 
@@ -62,22 +66,30 @@ describe('swells in the shallows', () => {
     expect(slowness(1)).toBeGreaterThan(slowness(3));
   });
 
-  it('run as a plain train over deep water', () => {
-    const w = 24;
-    const t = travelTimes(new Uint8Array(w * w).fill(6), w, w, 1, 0);
-    expect(t[5 * w + 7]).toBeCloseTo(7, 5);
-    expect(t[9 * w + 7]).toBeCloseTo(7, 5);
+  it('run as a plain train over deep water, and fall behind toward a shore', () => {
+    expect(shallowLag(6)).toBe(0);
+    for (let d = 0; d < 6; d++) expect(shallowLag(d)).toBeGreaterThan(shallowLag(d + 1));
   });
 
-  it('fall behind in the shallows beside a shore, so their fronts bend', () => {
-    const w = 40;
-    const depth = new Uint8Array(w * w).fill(6);
-    // a shore along the north of the map, shallowing over five tiles
-    for (let y = 0; y < 5; y++) for (let x = 0; x < w; x++) depth[y * w + x] = y;
-    const t = travelTimes(depth, w, w, 1, 0);
-    // at one x the swell reaches the shallows later than the deep water beside them
-    expect(t[1 * w + 20]).toBeGreaterThan(t[20 * w + 20]);
-    for (const v of t) expect(Number.isFinite(v)).toBe(true);
+  it('run downwind on every side of a lake, never out from its middle', () => {
+    // the distance from land climbs by at most a tile a tile along either axis, so the lag's slope
+    // along any direction is at most sqrt(2) times its step: under 1, the swell's own slope
+    for (let d = 0; d < 6; d++)
+      expect(Math.SQRT2 * (shallowLag(d) - shallowLag(d + 1)), `depth ${d}`).toBeLessThan(0.9);
+    // a round lake, six tiles deep in the middle
+    const depth = (x: number, y: number) => Math.max(0, 6 - Math.abs(x) - Math.abs(y));
+    for (let turn = 0; turn < 32; turn++) {
+      const a = (turn / 32) * Math.PI * 2;
+      const at = (x: number, y: number) =>
+        x * Math.cos(a) + y * Math.sin(a) + shallowLag(depth(x, y));
+      for (let y = -5; y <= 5; y++)
+        for (let x = -5; x <= 5; x++) {
+          const slope =
+            ((at(x + 1, y) - at(x - 1, y)) / 2) * Math.cos(a) +
+            ((at(x, y + 1) - at(x, y - 1)) / 2) * Math.sin(a);
+          expect(slope, `wind ${turn}/32 at ${x}, ${y}`).toBeGreaterThan(0.1);
+        }
+    }
   });
 });
 

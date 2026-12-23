@@ -7,10 +7,11 @@ import { WaterMotion, type WaterWind } from './waterMotion';
 /**
  * #559: drawStreaks must keep drawing the same streaks. The test records every command still sent
  * to the Graphics (the springs and the rain rings: method, arguments, style, in order) and hashes
- * the float bits of every streak mesh after each refresh (positions, indices, tint, alpha), so a
- * changed coordinate, order or style changes the hash. The streaks moved from Graphics strokes to
- * meshes in the same change, so the goldens were re-taken then; the geometry test below ties the
- * meshes to the buckets they came from.
+ * the numbers of every streak mesh (to `STEPS`) after each refresh (positions, indices, tint, alpha), so a
+ * changed coordinate, order or style changes the hash. The foam's quads (`FoamMesh`) are recorded as
+ * they are asked for. The goldens were taken again when the streaks moved from Graphics strokes to
+ * meshes, and when the foam's streaks became painted quads; the geometry test below ties the meshes
+ * to the buckets they came from.
  */
 
 const METHODS = [
@@ -27,6 +28,12 @@ const METHODS = [
 
 const f64 = new Float64Array(1);
 const u32 = new Uint32Array(f64.buffer);
+/**
+ * Steps a unit is cut into before it is hashed: about 0.0001 px. Math.sin, exp, atan2 and tanh may
+ * differ in their last bit from one V8 to the next, so exact floats hash apart on another Node.
+ * The number is odd on purpose, so no round coordinate lies where the rounding turns.
+ */
+const STEPS = 8191.37;
 
 class Recorder {
   hash = 0x811c9dc5;
@@ -37,7 +44,7 @@ class Recorder {
     this.hash = Math.imul(this.hash ^ v, 0x01000193) >>> 0;
   }
   num(v: number) {
-    f64[0] = v;
+    f64[0] = Math.round(v * STEPS) + 0;
     this.mix(u32[0]);
     this.mix(u32[1]);
   }
@@ -104,6 +111,18 @@ function run(c: Case, map: GameMap) {
   const motion = new WaterMotion(map, elevation, () => true);
   const rec = new Recorder();
   spy(motion, rec);
+  // the foam of the waves and the white caps are quads of a mesh of their own
+  const { foam } = motion as unknown as {
+    foam: Record<'edge' | 'cap', (p: ArrayLike<number>, ...a: number[]) => void>;
+  };
+  for (const name of ['edge', 'cap'] as const) {
+    const orig = foam[name].bind(foam);
+    foam[name] = (p, ...a) => {
+      rec.record(name, [...Array.from(p), ...a]);
+      rec.filled[name] = (rec.filled[name] ?? 0) + 1;
+      orig(p, ...a);
+    };
+  }
   const rows = () => viewTileRows(c.view, 120, map.w, map.h);
   let last = 0;
   for (const clock of c.clocks) {
@@ -111,7 +130,7 @@ function run(c: Case, map: GameMap) {
     last = clock;
     hashMeshes(motion, rec);
     const lists = motion as unknown as Record<string, { n: number }[]>;
-    for (const name of ['fine', 'broad', 'falling', 'wet', 'film', 'foam', 'clots', 'caps'])
+    for (const name of ['fine', 'broad', 'falling', 'wet', 'film'])
       rec.filled[name] = (rec.filled[name] ?? 0) + lists[name].reduce((n, b) => n + b.n, 0);
   }
   return rec;
@@ -167,8 +186,11 @@ const CASES: Case[] = [
   },
 ];
 
-/** Hashes of the mesh implementation. */
-const GOLDEN: number[] = [4043637847, 3634433915, 4120665335, 2544151581, 185026079];
+/**
+ * Hashes of the mesh implementation, the numbers rounded to `STEPS`. They are taken again when the shore
+ * the streaks lie along moves (water/shore.ts, `waterline`): then the implementation is not what changed.
+ */
+const GOLDEN: number[] = [3777145914, 1590636959, 3634779968, 3753030416, 1486999712];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
   CASES.forEach((c, i) => {
@@ -189,10 +211,10 @@ describe('drawStreaks draws what it always drew (#559)', () => {
       for (const clock of c.clocks) {
         motion.update(0.04, clock, c.view, rows, map.w * map.h, c.wind, c.rain);
         const lists = motion as unknown as Record<string, { n: number }[]>;
-        const names = ['wet', 'film', 'foam', 'clots', 'foam', 'caps', 'broad', 'fine', 'falling'];
+        const names = ['wet', 'film', 'broad', 'fine', 'falling'];
         const parts = partsOf(motion);
         names.forEach((name, pass) => {
-          const width = [0, 0, 1, 1, 1, 1, 1, 1, 1][pass];
+          const width = [0, 0, 1, 1, 1][pass];
           for (let a = 0; a < parts[pass].length; a++) {
             const b = parts[pass][a].batch;
             const n = a === 0 ? 0 : lists[name][a].n / (width ? 4 : 8);
@@ -219,7 +241,7 @@ describe('drawStreaks draws what it always drew (#559)', () => {
       circles += rec.counts.circle ?? 0;
       rings += rec.counts.ellipse ?? 0;
     }
-    for (const k of ['fine', 'broad', 'falling', 'wet', 'film', 'foam', 'clots', 'caps'])
+    for (const k of ['fine', 'broad', 'falling', 'wet', 'film', 'edge', 'cap'])
       expect(total[k], k).toBeGreaterThan(100);
     expect(circles).toBeGreaterThan(0);
     expect(rings).toBeGreaterThan(100);

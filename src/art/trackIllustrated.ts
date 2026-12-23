@@ -2,11 +2,14 @@ import { AtlasBuilder, nextFrame, type AtlasImage } from '../engine/atlas';
 import type { Vec2 } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import {
+  facingSwitch,
+  joinSpan,
   linkPoints,
   unitDef,
   unitIconPaths,
   unitRailPaths,
   type SwitchForm,
+  type UnitKind,
 } from '../world/trackGeom';
 import {
   TRACK_CLASSES,
@@ -14,6 +17,7 @@ import {
   SWITCH3_ITEMS,
   WORN_STRAIGHTS,
   CLASS_N,
+  formTag,
   itemKey,
   isUnitKind,
   pieceLinks,
@@ -267,6 +271,12 @@ export function railSleepers(path: RailPath, scale = 1): number[] {
 
 /** Room over the tile in the frame being drawn, in world px: the tile's middle lies that much lower. */
 let ROOM = 0;
+/** What a frame that draws on a neighbouring tile has more on every side, in world px: a tile's step. */
+const SPILL = { x: 32, y: 16 };
+/** A tile beside the frame's own that it draws on as well, and how far in from the edge between them. */
+export interface Spill extends Vec2 {
+  deep: number;
+}
 const project = (p: Vec2) => ({ x: OX + (p.x - p.y) * 32, y: OY + ROOM + (p.x + p.y) * 16 });
 /** The painted materials the frames are drawn with (`generateIllustratedTrackAtlas`). */
 let MATERIALS: TrackMaterials = NO_MATERIALS;
@@ -391,13 +401,19 @@ const RAIL_LINES: { width: 0 | 1 | 2; dy: number }[] = [
 /**
  * A canvas for one frame at R texels per world pixel, clipped to the tile's diamond, and helpers
  * that fill a polygon and stroke a line given in tile coordinates (the tile centre is the origin).
+ * `spill` lists neighbouring tiles the frame draws on as well; the canvas then has half a tile more
+ * on every side.
  */
-function tileCanvas(room = 0) {
+function tileCanvas(room = 0, spill: readonly Spill[] = []) {
   const canvas = document.createElement('canvas');
-  canvas.width = W * R;
-  canvas.height = (H + room) * R;
+  const more = spill.length ? SPILL : { x: 0, y: 0 };
+  const w = (W + 2 * more.x) * R,
+    h = (H + room + 2 * more.y) * R;
+  canvas.width = w;
+  canvas.height = h;
   const c = canvas.getContext('2d')!;
   c.scale(R, R);
+  if (spill.length) c.translate(more.x, more.y);
   ROOM = room;
   const polygon = (points: Vec2[], color: string) => {
     c.beginPath();
@@ -422,17 +438,43 @@ function tileCanvas(room = 0) {
     c.lineJoin = 'round';
     c.stroke();
   };
+  /** Draw only on the frame's own tiles from here on, up to `up` px over the ground. */
+  const clip = (up: number) => {
+    c.beginPath();
+    const open = (x0: number, y0: number, x1: number, y1: number) => {
+      const at = (x: number, y: number) => [OX + (x - y) * 32, OY + room + (x + y) * 16];
+      const [top, right, low, left] = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+      c.moveTo(top[0], top[1] - up - 0.3);
+      c.lineTo(right[0] + 0.6, right[1] - up);
+      c.lineTo(right[0] + 0.6, right[1]);
+      c.lineTo(low[0], low[1] + 0.3);
+      c.lineTo(left[0] - 0.6, left[1]);
+      c.lineTo(left[0] - 0.6, left[1] - up);
+      c.closePath();
+    };
+    open(-0.5, -0.5, 0.5, 0.5);
+    // a neighbour as deep as the frame may draw on it, from the edge between the two
+    for (const { x, y, deep } of spill)
+      open(
+        x < 0 ? -0.5 - deep : x * 0.5 - (y ? 0.5 : 0),
+        y < 0 ? -0.5 - deep : y * 0.5 - (x ? 0.5 : 0),
+        x > 0 ? 0.5 + deep : x * 0.5 + (y ? 0.5 : 0),
+        y > 0 ? 0.5 + deep : y * 0.5 + (x ? 0.5 : 0),
+      );
+    c.clip();
+  };
   // the tile's diamond, and with `room` everything that stands on it up to that height
-  c.beginPath();
-  c.moveTo(OX, OY - 16.3);
-  c.lineTo(OX + 32.6, OY);
-  c.lineTo(OX + 32.6, OY + room);
-  c.lineTo(OX, OY + room + 16.3);
-  c.lineTo(OX - 32.6, OY + room);
-  c.lineTo(OX - 32.6, OY);
-  c.closePath();
-  c.clip();
-  return { c, polygon, line, image: () => c.getImageData(0, 0, W * R, (H + room) * R) };
+  clip(room);
+  return { c, polygon, line, clip, image: () => c.getImageData(0, 0, w, h) };
+}
+
+/** The path run on straight by `by` tiles at both ends. */
+function longer(points: Vec2[], by: number): Vec2[] {
+  const on = (from: Vec2, to: Vec2) => {
+    const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    return { x: to.x + ((to.x - from.x) / len) * by, y: to.y + ((to.y - from.y) / len) * by };
+  };
+  return [on(points[1], points[0]), ...points, on(points.at(-2)!, points.at(-1)!)];
 }
 
 /** The unit left-hand normal at each point of a path, from the chord between its neighbours. */
@@ -508,12 +550,15 @@ function distanceTo(pts: Vec2[], q: Vec2) {
 /**
  * The beams of one frame, part by part over all of them: posts, sides, tops, kerbs. Where two
  * beams meet (a crossing, a switch) they are one slab: no side and no kerb runs inside the other.
+ * Each part is held under its own height (`clip`), so the beam's far end shows nothing of what the
+ * piece has behind it, which would lie on the next tile's deck.
  */
 function drawBeam(
   c: CanvasRenderingContext2D,
   lines: { points: Vec2[]; normals: Vec2[] }[],
   beam: Beam,
   scale: number,
+  clip: (up: number) => void,
 ) {
   const parts = lines.map(({ points, normals }, i) =>
     beamParts(
@@ -525,7 +570,14 @@ function drawBeam(
       lines.filter((_, j) => j !== i).map((l) => l.points),
     ),
   );
-  for (const part of ['posts', 'lower', 'top', 'kerbs'] as const) for (const p of parts) p[part]();
+  c.save();
+  clip(beam.top * UP * scale);
+  for (const part of ['posts', 'lower', 'top'] as const) for (const p of parts) p[part]();
+  c.restore();
+  c.save();
+  clip((beam.top + beam.kerbUp) * UP * scale);
+  for (const p of parts) p.kerbs();
+  c.restore();
 }
 
 function beamParts(
@@ -677,20 +729,34 @@ function beamParts(
   return { posts, lower, top, kerbs };
 }
 
-function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
+function draw(
+  paths: RailPath[],
+  seed: number,
+  bridge = false,
+  scale = 1,
+  spill: readonly Spill[] = [],
+) {
   const standing = paths.some(({ cls }) => STYLE[cls].beam);
-  const { c, polygon, line, image } = tileCanvas(standing ? BEAM_ROOM : 0);
+  const { c, polygon, line, clip, image } = tileCanvas(standing ? BEAM_ROOM : 0, spill);
   const all = paths.map(({ points, cls, run }) => ({
     points,
     cls,
     run,
     normals: railNormals(points),
   }));
+  // a beam's shadow lies on the ground of the frame's own tiles: over them stands the next tile's beam
+  if (standing) {
+    c.save();
+    clip(0);
+  }
   // a raised line leaves only a soft shadow under it
   for (const { points, normals, cls } of all) {
     if (!STYLE[cls].raised && !STYLE[cls].beam) continue;
     // a beam's shadow falls a little to the lower right, away from the light
     const fall = STYLE[cls].beam ? { x: 0.2 * scale, y: 0.03 * scale } : { x: 0, y: 0 };
+    // it falls along the line too: longer at both ends, it leaves no gap at a tile's edge
+    const run = STYLE[cls].beam ? longer(points, 0.25 * scale) : points,
+      sides = STYLE[cls].beam ? railNormals(run) : normals;
     for (const [half, alpha] of STYLE[cls].beam
       ? [
           [0.26, 0.1],
@@ -703,14 +769,15 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
       c.globalAlpha = alpha;
       polygon(
         [
-          ...points.map((p, i) => offset(offset(p, normals[i], half * scale), fall, 1)),
-          ...points.map((p, i) => offset(offset(p, normals[i], -half * scale), fall, 1)).reverse(),
+          ...run.map((p, i) => offset(offset(p, sides[i], half * scale), fall, 1)),
+          ...run.map((p, i) => offset(offset(p, sides[i], -half * scale), fall, 1)).reverse(),
         ],
         '#1c2a16',
       );
     }
     c.globalAlpha = 1;
   }
+  if (standing) c.restore();
   const rows = all.filter(({ cls }) => !STYLE[cls].raised && !STYLE[cls].beam);
   // every road's shoulders before any road's bed: where two roads meet, no shoulder lies on a bed
   if (!bridge)
@@ -832,7 +899,8 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
   }
   // a beam stands over everything on the ground
   const standingLines = all.filter(({ cls }) => STYLE[cls].beam);
-  if (standingLines.length) drawBeam(c, standingLines, STYLE[standingLines[0].cls].beam!, scale);
+  if (standingLines.length)
+    drawBeam(c, standingLines, STYLE[standingLines[0].cls].beam!, scale, clip);
   return image();
 }
 
@@ -1017,9 +1085,18 @@ export function tilePaths(it: TrackItem, rotation: number): RailPath[] {
   return paths;
 }
 
-/** Dressed limestone setts, a little greyer than the masonry: base, lit, shadow. */
-const SETT: RGB[] = PAL.stone.map((s) => shade(mix(s, PAL.rock[0], 0.4), 0.96));
-const SETT_JOINT = shade(SETT[2], 0.66);
+/**
+ * The timber deck of a road over standard gauge: weathered oak baulks, warmer than the stone of the
+ * bed and lighter than the sleepers, so that the deck reads on the line from afar. Base, lit, shadow.
+ */
+const BAULK: RGB[] = [
+  mix(PAL.timber[1], PAL.furrow, 0.35),
+  shade(mix(PAL.timber[1], PAL.stone[0], 0.3), 1.08),
+  shade(PAL.timber[2], 1.02),
+];
+const BAULK_JOINT = shade(PAL.timber[2], 0.5);
+/** The gravel a road is ramped up to the rails with, over the shoulder of the bed (roadPaint.ts). */
+const RAMP: RGB = [176, 154, 116];
 /** Packed earth, browner and darker than a dirt road: base, lit, shadow. */
 const EARTH: RGB[] = [mix(PAL.furrow, PAL.hill[0], 0.5), PAL.hill[0], shade(PAL.furrow, 0.85)];
 /** Weathered check planks, paler than the earth they lie in: base, lit, shadow. */
@@ -1071,11 +1148,12 @@ export function railReach(cls: TrackClass, along: Vec2, side: Vec2) {
 /**
  * The deck a road lays over straight track of class `cls` at `rotation`, drawn on the straight's
  * own canvas so it lies exactly over that frame: `LEVEL_CROSSING_ACROSS` either side of the centre
- * line and `LEVEL_CROSSING_ALONG` either way along it. Regular track gets dressed setts, narrow
+ * line and `LEVEL_CROSSING_ALONG` either way along it, and the road's gravel ramped up to it over the
+ * shoulders of the bed. Regular track gets timber baulks laid beside the rails, narrow
  * packed earth with timber check planks along both sides of each rail. Neither is laid within
  * `railReach` of a rail, and last the rails' own strokes are cut out of the deck, so the track's
  * railheads show through it. In a worn look the deck has gone to dirt and weeds, and some of its
- * setts and boards are gone, showing the worn bed under them; `railSeed` is the seed of the straight
+ * boards are gone, showing the worn bed under them; `railSeed` is the seed of the straight
  * under it (`draw`), so the cut follows that straight's bent rails.
  */
 function drawLevelCrossing(
@@ -1132,7 +1210,8 @@ function drawLevelCrossing(
   const dirty = (color: RGB, a: number, b: number) =>
     LOOK ? mix(color, EARTH[2], LOOK.dirt * (0.5 + hash2(a, b, seed + 19))) : color;
   /** Is this block gone? */
-  const lost = (a: number, b: number) => !!LOOK && hash2(a, b, seed + 23) < LOOK.holes;
+  const lost = (a: number, b: number, more = 1) =>
+    !!LOOK && hash2(a, b, seed + 23) < LOOK.holes * more;
   /** What is gone from the deck, to be cut out of it once its edge is drawn. */
   const holes: [number, number, number, number][] = [];
   /** The reach of the rail on side `s` (-1 or 1) towards the centre line, or away from it. */
@@ -1140,6 +1219,38 @@ function drawLevelCrossing(
     const d = inward ? -s : s;
     return railReach(cls, t, { x: n.x * d, y: n.y * d });
   };
+  // the ramps: soft along their sides, and thin where they come off the bed on to the road's own
+  // gravel
+  const foot = STYLE[cls].shoulder + 0.06;
+  for (const s of [-1, 1])
+    for (const [w, from, to, alpha] of [
+      [1.02, across - 0.02, foot, 0.35],
+      [0.88, across - 0.02, foot - 0.02, 0.6],
+      [0.72, across - 0.02, foot - 0.05, 0.75],
+    ])
+      quad(
+        Math.min(s * from, s * to),
+        Math.max(s * from, s * to),
+        -along * w,
+        along * w,
+        LOOK ? mix(RAMP, EARTH[2], LOOK.dirt * 0.5) : RAMP,
+        alpha,
+      );
+  for (let i = 0; i < 14; i++) {
+    const s = i % 2 ? 1 : -1,
+      p = project(
+        at(
+          s * (across + hash2(i, 11, seed) * (foot - across)),
+          (hash2(i, 12, seed) - 0.5) * 1.7 * along,
+        ),
+      );
+    c.globalAlpha = 0.55;
+    c.fillStyle = css(shade(RAMP, i % 3 ? 0.78 : 1.14));
+    c.beginPath();
+    c.ellipse(p.x, p.y, 0.7, 0.45, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.globalAlpha = 1;
   c.beginPath();
   [at(-across, -along), at(across, -along), at(across, along), at(-across, along)].forEach(
     (p, i) => {
@@ -1151,34 +1262,42 @@ function drawLevelCrossing(
   c.closePath();
   c.clip();
   if (cls !== 'narrow') {
-    const joint = 0.006,
-      pitch = 0.1;
-    quad(-across, across, -along, along, SETT_JOINT);
-    // courses of setts run beside the rails, half a sett out of step with their neighbours: three
-    // between the flangeways, one of edge setts outside each rail
+    const joint = 0.007;
+    quad(-across, across, -along, along, BAULK_JOINT);
+    // baulks beside the rails, four between the flangeways and one outside each rail, each whole or
+    // of two lengths butted at a seeded place
     const zones: [number, number, number][] = [
       [-across, -rail - reach(-1, false), 1],
-      [-rail + reach(-1, true) + FLANGE, rail - reach(1, true) - FLANGE, 3],
+      [-rail + reach(-1, true) + FLANGE, rail - reach(1, true) - FLANGE, 4],
       [rail + reach(1, false), across, 1],
     ];
     let course = 0;
     for (const [from, to, count] of zones)
       for (let i = 0; i < count; i++, course++) {
-        const u0 = from + ((to - from) * i) / count + joint,
-          u1 = from + ((to - from) * (i + 1)) / count - joint;
-        for (let k = -1; k * pitch < 2 * along; k++) {
-          const start = -along + (k + (course % 2) / 2) * pitch,
-            v0 = Math.max(-along, start) + joint,
-            v1 = Math.min(along, start + pitch) - joint;
-          if (v1 - v0 < 0.015) continue;
-          if (lost(course, k)) {
-            holes.push([u0 - joint, u1 + joint, v0 - joint, v1 + joint]);
+        const u0 = from + ((to - from) * i) / count + joint / 2,
+          u1 = from + ((to - from) * (i + 1)) / count - joint / 2,
+          split = course % 2 ? null : (hash2(course, 3, seed) - 0.5) * 0.16,
+          lengths: [number, number][] =
+            split === null
+              ? [[-along, along]]
+              : [
+                  [-along, split - joint / 2],
+                  [split + joint / 2, along],
+                ];
+        for (const [k, [v0, v1]] of lengths.entries()) {
+          // a deck has few baulks, so that more of each hundred go
+          if (lost(course, k, 1.6)) {
+            holes.push([u0 - joint / 2, u1 + joint / 2, v0, v1]);
             continue;
           }
-          const pick = hash2(course, k, seed),
-            base = dirty(pick > 0.7 ? SETT[1] : pick < 0.25 ? SETT[2] : SETT[0], course, k);
+          const base = dirty(mix(BAULK[0], BAULK[2], hash2(course, k, seed) * 0.4), course, k);
           quad(u0, u1, v0, v1, base);
-          rims(u0, u1, v0, v1, 0.011, shade(base, 1.07), shade(base, 0.8));
+          rims(u0, u1, v0, v1, 0.01, BAULK[1], BAULK[2]);
+          // the grain: a pale and a dark streak along the board
+          const w = u1 - u0,
+            g = u0 + w * (0.3 + 0.3 * hash2(course, k + 4, seed));
+          quad(g, g + 0.006, v0 + 0.02, v1 - 0.03, BAULK[1], 0.45);
+          quad(g + 0.016, g + 0.021, v0 + 0.03, v1 - 0.015, BAULK[2], 0.5);
         }
       }
     for (const s of [-1, 1])
@@ -1259,16 +1378,111 @@ const STEP_MS = 6;
  */
 const PAGE_FRAMES = 32;
 
-/** What to draw: one line's worn frames, or the sound track on the ground or on a beam. */
-type TrackSet = WornSet | 'ground' | 'beam';
-const wornOf = (set?: TrackSet) => (typeof set === 'object' ? set : undefined);
+/**
+ * Two switches of one line that face each other over `join` tiles (their `join` form), at turn `rot`
+ * and the one opposite, in one state. There are many such sets (12 of a Trunk Line, 32 frames each)
+ * and few pairs, so a set is drawn when a pair first needs it.
+ */
+export interface JoinSet {
+  line: TrackClass;
+  state: WearState;
+  join: number;
+  rot: number;
+}
+/** What to draw: one line's worn frames, two joined switches, or the sound track on the ground or on a beam. */
+type TrackSet = WornSet | JoinSet | 'ground' | 'beam';
+const wornOf = (set?: TrackSet): { line: TrackClass; state: WornState } | undefined => {
+  const late = typeof set === 'object' ? set : undefined;
+  return late && late.state !== 'healthy' ? { line: late.line, state: late.state } : undefined;
+};
 /** A frame's anchor row: the tile's middle, however much room the frame has over the tile. */
 const anchorRow = (img: ImageData) => img.height - (H - OY) * R;
 
 /** One frame to draw: its name and how. */
 interface TrackJob {
   key: string;
+  /** the picture has `SPILL` more on every side */
+  spills?: boolean;
   paint: () => ImageData;
+}
+/**
+ * The tiles beside each member of a piece that its bed runs over and no switch of the pair covers.
+ * The flat S of two joined switches far apart crosses from block to block so slantwise that its
+ * shoulders pass over the tile next to the block's corner; the member beside it draws that part.
+ * Between neighbouring lines that tile is the other line's own, and the shoulder stops short of its
+ * sleepers.
+ */
+export function spillTiles(
+  kind: UnitKind,
+  cls: TrackClass,
+  rotation: number,
+  form: SwitchForm,
+): Spill[][] {
+  const n = CLASS_N[cls],
+    members = unitDef(kind, n, rotation, form).members,
+    span = joinSpan(form);
+  if (span === null) return members.map(() => []);
+  const f = facingSwitch(n, rotation, span),
+    other = unitDef(kind, n, f.rot, form).members;
+  const covered = new Set([
+    ...members.map((m) => `${m.dx},${m.dy}`),
+    ...other.map((m) => `${m.dx + f.dx},${m.dy + f.dy}`),
+  ]);
+  const lane = unitRailPaths(kind, n, rotation, form)[1],
+    // a beam's shadow falls further than its deck reaches
+    reach = STYLE[cls].beam ? 0.47 : STYLE[cls].shoulder + 0.07;
+  const touches = (x: number, y: number) =>
+    lane.some(
+      (p) =>
+        Math.hypot(Math.max(0, Math.abs(p.x - x) - 0.5), Math.max(0, Math.abs(p.y - y) - 0.5)) <
+        reach,
+    );
+  // across the line, so that of the two tiles beside the crossing each switch draws one
+  const across = rotation % 2 ? { x: 0, y: 1 } : { x: 1, y: 0 },
+    deep = span === 1 ? 0.5 - (STYLE[cls].beam ? 0.32 : 0.27) : 1;
+  return members.map((m) =>
+    [across, { x: -across.x, y: -across.y }]
+      .filter((d) => !covered.has(`${m.dx + d.x},${m.dy + d.y}`) && touches(m.dx + d.x, m.dy + d.y))
+      .map((d) => ({ ...d, deep })),
+  );
+}
+/**
+ * One frame per tile of a wide piece of line `cls`, named `key` and the tile's number. Every member
+ * draws the whole piece, shifted into its own tile and clipped to it, so rails and ballast run on
+ * across tile edges; the empty inner tile shows only the ballast that spills into it. Each road is
+ * one unbroken line, so sleepers keep their spacing and rails their direction where tiles meet.
+ */
+function memberJobs(
+  kind: UnitKind,
+  cls: TrackClass,
+  rotation: number,
+  form: SwitchForm,
+  key: (member: number) => string,
+): TrackJob[] {
+  const n = CLASS_N[cls],
+    roads = unitRailPaths(kind, n, rotation, form);
+  const over = spillTiles(kind, cls, rotation, form);
+  return unitDef(kind, n, rotation, form).members.map((own, i) => {
+    const paths = roads.map((pts) => ({
+      points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
+      cls,
+    }));
+    const spill = over[i];
+    return {
+      key: key(i),
+      spills: spill.length > 0,
+      paint: () => draw(paths, rotation * 13, false, 1, spill),
+    };
+  });
+}
+/** The frames of two joined switches (`JoinSet`). */
+function joinJobs({ line, state, join, rot }: JoinSet): TrackJob[] {
+  const form: SwitchForm = `join${join}`;
+  return [rot, facingSwitch(CLASS_N[line], rot, join).rot].flatMap((r) =>
+    memberJobs('switch', line, r, form, (i) =>
+      wornFrame(`track/switch_${line}_${r}${formTag(form)}_m${i}`, state),
+    ),
+  );
 }
 /**
  * The frames of a set, in order. A worn set lists one line in one state, a part the sound track on
@@ -1276,6 +1490,7 @@ interface TrackJob {
  * deck never comes in after the straight under it.
  */
 function trackJobs(set?: TrackSet): TrackJob[] {
+  if (typeof set === 'object' && 'join' in set) return joinJobs(set);
   const worn = wornOf(set);
   const wanted = (cls: TrackClass) =>
     worn ? cls === worn.line : !set || onBeam(cls) === (set === 'beam');
@@ -1289,28 +1504,11 @@ function trackJobs(set?: TrackSet): TrackJob[] {
       if (isUnitKind(it.kind, it.cls)) {
         const forms: SwitchForm[] = it.kind === 'switch' ? ['turn', 'parallel'] : ['turn'];
         for (const form of forms) {
-          const def = unitDef(it.kind as 'curve' | 'switch', CLASS_N[it.cls], rotation, form);
-          const tag = form === 'parallel' ? 'p' : '';
-          // every member draws the whole piece, shifted into its own tile and clipped to it, so
-          // rails and ballast run on across tile edges; the empty inner tile shows only the
-          // ballast that spills into it. Each road is one unbroken line, so sleepers keep their
-          // spacing and rails their direction where tiles meet.
-          const roads = unitRailPaths(
-            it.kind as 'curve' | 'switch',
-            CLASS_N[it.cls],
-            rotation,
-            form,
+          jobs.push(
+            ...memberJobs(it.kind as 'curve' | 'switch', it.cls, rotation, form, (i) =>
+              name(`${key}${formTag(form)}_m${i}`),
+            ),
           );
-          def.members.forEach((own, i) => {
-            const paths = roads.map((pts) => ({
-              points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
-              cls: it.cls,
-            }));
-            jobs.push({
-              key: name(`${key}${tag}_m${i}`),
-              paint: () => draw(paths, rotation * 13),
-            });
-          });
           // the toolbar icon: the whole piece, small, on one tile
           if (form === 'turn' && !worn) {
             const n = CLASS_N[it.cls];
@@ -1351,20 +1549,7 @@ function trackJobs(set?: TrackSet): TrackJob[] {
       const key = `track/${itemKey(it)}_${rotation}`;
       const n = CLASS_N[it.cls];
       const def = unitDef('switch3', n, rotation);
-      const roads = unitRailPaths('switch3', n, rotation);
-      def.members.forEach((own, i) =>
-        jobs.push({
-          key: name(`${key}_m${i}`),
-          paint: () =>
-            draw(
-              roads.map((pts) => ({
-                points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
-                cls: it.cls,
-              })),
-              rotation * 13,
-            ),
-        }),
-      );
+      jobs.push(...memberJobs('switch3', it.cls, rotation, 'turn', (i) => name(`${key}_m${i}`)));
       // the bare name is the toolbar's icon, and on a one-tile line the piece itself
       if (worn && n > 1) continue;
       const icon = unitIconPaths('switch3', n, rotation).map((points) => ({ points, cls: it.cls }));
@@ -1386,20 +1571,25 @@ export function wornPages(line: TrackClass) {
 
 /**
  * The frames of a set one by one, each `yield` a point it can stop at, and its atlas at the end. A
- * `worn` page is a picture just high enough to hold them. Run by `trackSteps`.
+ * page of a set drawn late is a picture just high enough to hold them. Run by `trackSteps`.
  */
 function* trackFrames(set?: TrackSet): Generator<void, AtlasImage, undefined> {
-  const page = wornOf(set)?.page;
+  const page = typeof set === 'object' && !('join' in set) ? set.page : undefined;
   const jobs = trackJobs(set);
   const ab = new AtlasBuilder();
-  for (const { key, paint } of page === undefined
+  for (const { key, paint, spills } of page === undefined
     ? jobs
     : jobs.slice(page * PAGE_FRAMES, (page + 1) * PAGE_FRAMES)) {
     const image = paint();
-    ab.add(key, image, OX * R, anchorRow(image));
+    const more = spills ? SPILL : { x: 0, y: 0 };
+    ab.add(key, image, (OX + more.x) * R, anchorRow(image) - more.y * R);
     yield;
   }
-  return { ...ab.build(2048, page === undefined), resolution: R };
+  // a set drawn during play is just high enough to hold its frames
+  const whole = page === undefined && !(typeof set === 'object' && 'join' in set);
+  // the beam's frames are tall: 2048 wide they came to 16384 high, which not every GPU takes
+  if (set === 'beam') return { ...ab.build(4096, false), resolution: R };
+  return { ...ab.build(2048, whole), resolution: R };
 }
 
 /**

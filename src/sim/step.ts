@@ -10,6 +10,7 @@ import { tickBuildings } from './buildings';
 import { AGE_CHECKS_PER_DAY, type AgeSnapshot } from './ages';
 import type { GameClock } from './time';
 import type { House, HouseRegistry } from './houses';
+import type { TownCouncil } from './council';
 import type { Builder } from './build';
 import type { Station } from './stations';
 import type { Fleet } from './fleet';
@@ -95,6 +96,8 @@ export function startStock(): Record<string, number> {
 export interface StepDomains {
   readonly clock: GameClock;
   readonly houses: HouseRegistry;
+  /** the town councils; absent, towns grow only by the player's hand */
+  readonly council?: TownCouncil;
   /** what is built, the roads and their level crossings among it (`builder.roads`) */
   readonly builder: Builder;
   readonly fleet: Fleet;
@@ -274,6 +277,7 @@ export class SimStep {
     const stores = builder.stores;
     stores.tickUpkeep(gdt, eaters(houses, builder));
     houses.tick(gdt, clock.time, play);
+    if (play) this.d.council?.tick(clock.time);
     if (clock.time >= this.nextCityCheck) {
       this.nextCityCheck = clock.time + CITY_CHECK_SECONDS;
       this.hooks.refreshCity?.();

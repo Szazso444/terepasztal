@@ -101,6 +101,10 @@ export class Fleet {
   gridBegin: () => void = () => {};
   /** a train entered or left service */
   onChanged: (() => void) | null = null;
+  /** a train gave a contract job back (it could not load for the cargo it carried): the contract's book decides */
+  onJobHandedBack: ((t: Train, contractId: number, held: string) => void) | null = null;
+  /** a train emptied wagons at a stop: the cargo kinds they can take again */
+  onWagonsFreed: ((t: Train, kinds: ReadonlySet<string>) => void) | null = null;
 
   constructor(
     readonly track: TrackGraph,
@@ -441,6 +445,14 @@ export class Fleet {
       info.ok = true;
     }
     return out;
+  }
+  /**
+   * The gates of a depot as the depot bar asks about them: with a stand-in engine, gate by gate,
+   * and no route asked. Nothing is changed.
+   */
+  gateCheck(depot: Station): GateInfo[] {
+    const probe = new Train([this.probeLoco(depot.def.gauge ?? 'regular')], 'probe', -1);
+    return this.gateReport(probe, depot);
   }
   /** The trains on a tile, other than `self`. */
   private occupants(x: number, y: number, self: number): Train[] {
@@ -1226,6 +1238,9 @@ export class Fleet {
     for (const t of this.trains) {
       const before = t.atStation;
       t.tick(gdt, ctx);
+      for (const h of t.takeHandedBack()) this.onJobHandedBack?.(t, h.contractId, h.held);
+      const freed = t.takeFreed();
+      if (freed) this.onWagonsFreed?.(t, freed);
       if (t.atStation && t.atStation !== before) this.onArrive?.(t, t.atStation);
       if (t.state === 'loading' && t.atStation) this.lastServed.set(t.atStation.id, now);
     }
@@ -1290,7 +1305,10 @@ export class Fleet {
           this.traffic.yielded(t, other, now);
           // giving way to the same train again before reaching its stop: the line keeps the two
           // from passing, so the jam is counted though one of them could pull aside
-          if (t.gaveWay(other)) this.traffic.deadlock(group, now);
+          if (t.gaveWay(other)) {
+            this.traffic.deadlock(group, now);
+            this.noteJam(group, now);
+          }
           this.rebuildOccupancy();
           this.rebuildReservations();
           moved = true;
@@ -1299,6 +1317,7 @@ export class Fleet {
       }
       if (!moved && group.some((t) => t.blockedTime >= MUTUAL_GRACE * 4)) {
         this.traffic.deadlock(group, now);
+        this.noteJam(group, now);
         // the trains held in it say why (an idle train in the way says so itself, `makeWay`)
         for (const t of group) {
           const head = t.poses[0];
@@ -1319,6 +1338,59 @@ export class Fleet {
    * leaves the jam.
    */
   private jams = new Map<number, { x: number; y: number; state: TrainState; was: string }>();
+  /**
+   * The jams counted lately, by the trains of each (sorted ids): where its first train's head
+   * stood and when the fleet last found it held. A jam stays here while its trains keep being
+   * held and for `JAM_KEPT` game seconds after, then it is over. Not saved: a load finds a jam
+   * again within seconds.
+   */
+  private jamLog = new Map<string, { ids: number[]; x: number; y: number; seen: number }>();
+  private noteJam(group: Train[], now: number) {
+    const ids = group.map((t) => t.id).sort((a, b) => a - b);
+    const head = group[0]?.headTile;
+    if (!head) return;
+    this.jamLog.set(ids.join(','), { ids, x: head.x, y: head.y, seen: now });
+  }
+  /**
+   * The jams in force now, for the player to be told of: the trains in each (still in the fleet
+   * and still held) and a tile of the line they block. Empty when nothing is jammed. A jam that a
+   * train joined or left stands in the log under both sets of trains for a while: it is told once,
+   * by the larger set.
+   */
+  jamGroups(): { ids: number[]; names: string[]; x: number; y: number }[] {
+    const out: { ids: number[]; names: string[]; x: number; y: number }[] = [];
+    for (const [key, jam] of this.jamLog) {
+      if (this.clockTime - jam.seen > JAM_KEPT) {
+        this.jamLog.delete(key);
+        continue;
+      }
+      const members = jam.ids
+        .map((id) => this.byId(id))
+        .filter(
+          (t): t is Train => !!t && (this.jams.has(t.id) || t.blocked || t.claimBlocker !== null),
+        );
+      if (members.length < 2) continue;
+      out.push({
+        ids: members.map((t) => t.id),
+        names: members.map((t) => t.name),
+        x: jam.x,
+        y: jam.y,
+      });
+    }
+    return out.filter(
+      (g, i) =>
+        !out.some(
+          (o, k) =>
+            k !== i &&
+            g.ids.every((id) => o.ids.includes(id)) &&
+            (o.ids.length > g.ids.length || k < i),
+        ),
+    );
+  }
+  /** Whether a train is held in a jam in force (`jamGroups`): it can work no contract until it is free. */
+  inJam(id: number): boolean {
+    return this.jamGroups().some((g) => g.ids.includes(id));
+  }
   /**
    * Keep each jammed train's note while the jam lasts. Once it ends the train gets its own note
    * back, unless it has set off from where it pulled aside, which a note of then no longer fits.
@@ -1555,6 +1627,8 @@ function backOffOrder(t: Train, track: TrackGraph) {
 const HELD_SPEED = 0.01;
 /** tiles a jammed train's head moves before its note no longer says it is jammed */
 const JAM_MOVED = 0.5;
+/** game seconds a counted jam is still told of after the fleet last found its trains held */
+const JAM_KEPT = 20;
 /** seconds an idle train in another train's way waits before looking again for a way aside */
 const ASIDE_RETRY = 2;
 /** seconds between looks at whether an idle train stands in another train's way */

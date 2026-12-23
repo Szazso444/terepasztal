@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ageName, ageProgress, ageTip, eraView, levelLine, lockTip } from './ageTooltip';
+import {
+  ageName,
+  ageProgress,
+  ageTip,
+  eraView,
+  fmtGoal,
+  levelLine,
+  lockTip,
+  needText,
+  nextNeed,
+} from './ageTooltip';
 import { decorPlace } from './buildBar';
 import { ageHint } from './ruleText';
 import { DECOR_DEFS } from '../sim/build';
@@ -8,10 +18,17 @@ import { AGE_PICTURE, ageNews, agePictureUrl } from './ageNews';
 import { DEFAULT_CONTENT } from '../data/content';
 import { DEFAULT_RULES, rules } from '../sim/rules';
 import { DEFAULT_SUPPLY, setSupplyMode } from '../sim/supply';
-import { STR } from '../strings';
+import { STR, setLanguage } from '../strings';
 import { fmtMoney } from './numberFormat';
 import { forAll } from '../testing/property';
-import { AGE_DEFS, ageStatus, goalsMet, type AgeSnapshot, type AgeStatus } from '../sim/ages';
+import {
+  AGE_DEFS,
+  GOAL_KINDS,
+  ageStatus,
+  goalsMet,
+  type AgeSnapshot,
+  type AgeStatus,
+} from '../sim/ages';
 import type { GoalKind, GoalStatus } from '../sim/ages';
 
 const goal = (kind: GoalKind, current: number, target: number, anyOf?: number): GoalStatus => ({
@@ -154,6 +171,30 @@ describe('ageTip', () => {
     const heading = met.find((b) => blockText(b) === STR.ages.anyOfMet);
     expect(heading).toMatchObject({ tone: 'good' });
     expect(met.map(blockText)).not.toContain(STR.ages.anyOf);
+  });
+  it('lists all three alternatives of the Electric and Magnetic goals, and the next-age line names the nearest', () => {
+    for (const id of ['electric', 'magnetic']) {
+      const group = AGE_DEFS.find((d) => d.id === id)!.goals.find((e) => 'anyOf' in e) as {
+        anyOf: { kind: GoalKind; target: number }[];
+      };
+      expect(group.anyOf, id).toHaveLength(3);
+      // residents are the nearest of the three
+      const near = group.anyOf.find((g) => g.kind === 'population')!;
+      const snap = { ...NO_PROGRESS, population: Math.floor(near.target * 0.75) };
+      let ages: AgeStatus[] = [];
+      for (let tier = 0; tier <= 5 && nextNeed(ages)?.age.id !== id; tier++)
+        ages = ageStatus(tier, snap);
+      expect(nextNeed(ages)?.age.id, id).toBe(id);
+      // the age card shows every alternative, under one heading
+      const lines = ageTip(ages).map(blockText);
+      for (const g of group.anyOf)
+        expect(lines.join('\n'), `${id} ${g.kind}`).toContain(STR.ages.goal[g.kind]);
+      expect(lines.filter((l) => l === STR.ages.anyOf).length, id).toBeGreaterThanOrEqual(1);
+      // the goal line's hint names one road the player can take: the nearest one
+      const hint = needText(ages);
+      expect(hint, id).toContain(STR.ages.goalUnit.population);
+      expect(hint, id).toContain(STR.ages.goalHow.population);
+    }
   });
   it('names every age of ages.json and every goal kind it uses', () => {
     const lines = ageTip(ageStatus(0, NO_PROGRESS)).map(blockText).join('\n');
@@ -441,5 +482,81 @@ describe('ageTip of an age that is ready', () => {
     expect(ageHint()).toMatch(/does not begin by itself/);
     expect(ageHint()).toMatch(/when you enter it/);
     expect(ageHint()).not.toMatch(/begins once/);
+  });
+});
+
+describe('what the next age asks for first', () => {
+  const none: AgeSnapshot = {
+    depots: 0,
+    population: 0,
+    earned: 0,
+    substations: 0,
+    wires: 0,
+    chunks: 0,
+  };
+
+  it('names the nearest unmet goal with its numbers and the action that moves it', () => {
+    const snap: AgeSnapshot = { ...none, population: 40, chunks: 1 };
+    const ages = ageStatus(0, snap);
+    expect(needText(ages)).toBe('Diesel Age: 40 / 100 residents. Build Houses.');
+    // the other alternative takes over once it is nearer
+    const land = ageStatus(0, { ...none, population: 3, chunks: 7 });
+    expect(nextNeed(land)?.goal.kind).toBe('chunks');
+    expect(needText(land)).toContain(STR.ages.goalHow.chunks);
+  });
+
+  it('is driven by the goal kinds in the data: every shown age, every kind it asks for', () => {
+    AGE_DEFS.forEach((def, i) => {
+      if (i === 0 || def.hidden) return;
+      const ages = ageStatus(i - 1, none);
+      const need = nextNeed(ages);
+      expect(need?.age.id, def.id).toBe(def.id);
+      const kinds = def.goals.flatMap((e) => ('anyOf' in e ? e.anyOf : [e])).map((g) => g.kind);
+      expect(kinds, def.id).toContain(need!.goal.kind);
+      const text = needText(ages);
+      expect(text, def.id).toContain(ageName(def.id));
+      expect(text, def.id).toContain(STR.ages.goalHow[need!.goal.kind]);
+      expect(text, def.id).toContain(STR.ages.goalUnit[need!.goal.kind]);
+      expect(text, def.id).toContain(`/ ${fmtGoal(need!.goal.kind, need!.goal.target)}`);
+    });
+  });
+
+  it('works on the goal that is nearest done, one entry at a time', () => {
+    const a = age(
+      'x',
+      [goal('depots', 3, 4), goal('earned', 10, 100), goal('wires', 0, 5)],
+      false,
+      false,
+    );
+    expect(nextNeed([a])?.goal.kind).toBe('depots');
+    const met = age('x', [goal('depots', 4, 4), goal('earned', 10, 100)], false, false);
+    expect(nextNeed([met])?.goal.kind).toBe('earned');
+  });
+
+  it('says the age is ready when every goal is met, and nothing at the last age', () => {
+    const ready = ageStatus(0, { ...none, population: 100 }, true);
+    expect(nextNeed(ready)).toBeNull();
+    expect(needText(ready)).toBe(STR.hud.ageReady(1));
+    const end = ageStatus(AGE_DEFS.length - 1, none);
+    expect(needText(end)).toBe('');
+  });
+
+  it('has a unit and an action for every goal kind, in both languages', () => {
+    for (const lang of ['en', 'hu'] as const) {
+      setLanguage(lang);
+      try {
+        for (const kind of GOAL_KINDS) {
+          expect(STR.ages.goalUnit[kind], `${lang} unit ${kind}`).toBeTruthy();
+          expect(STR.ages.goalHow[kind], `${lang} how ${kind}`).toBeTruthy();
+        }
+      } finally {
+        setLanguage('en');
+      }
+    }
+  });
+
+  it('the era tooltip carries it', () => {
+    const ages = ageStatus(0, { ...none, population: 40 });
+    expect(blockText(ageTip(ages)[1])).toBe('Diesel Age: 40 / 100 residents. Build Houses.');
   });
 });

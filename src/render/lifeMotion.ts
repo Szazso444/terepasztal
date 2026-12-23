@@ -13,8 +13,11 @@ const TAU = 2 * Math.PI;
  * travel downwind, so that a sail and a plume at one point feel the same gust at the same moment
  * and two mills do not keep step. It is the gust's shape, not its force: 0 in a calm. The wind's
  * own `gust` flutters the whole map at once; this is what spreads a gust over the map. `dir` is
- * `WindState.dir`.
+ * `WindState.dir`. The bands travel at one pace whatever the wind: were it the wind's, each change
+ * in its strength would throw them across the map by as far as they have come, and after an hour of
+ * play the trees twitched whenever the wind rose or fell.
  */
+export const GUST_PACE = 150;
 export function gustAt(
   strength: number,
   dir: { x: number; y: number },
@@ -23,7 +26,7 @@ export function gustAt(
   t: number,
 ) {
   if (strength <= 0) return 0;
-  const u = x * dir.x + y * dir.y - (40 + 200 * strength) * t,
+  const u = x * dir.x + y * dir.y - GUST_PACE * t,
     v = y * dir.x - x * dir.y,
     a = Math.sin(u / 61 + 1.3 * Math.sin(v / 173 + t * 0.21)),
     b = Math.sin(u / 37 + 1.7 + 0.9 * Math.sin(v / 97 - t * 0.17)),
@@ -138,6 +141,39 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
   larch: [0.8, 0.64],
   acacia: [0.55, 0.4],
   reeds: [2.2, 0.95],
+  // of the towns and the yards
+  tree_autumn: [0.8, 0.46],
+  tree_green: [0.8, 0.46],
+  tree_birch: [1.1, 0.58],
+  yard_tree_apple: [0.7, 0.52],
+  yard_tree_blossom: [0.7, 0.52],
+  // what grows low is all stalk: it gives more
+  flowers: [2.4, 1.15],
+  fern: [1.6, 0.9],
+  heather: [1.2, 1.2],
+  bush: [0.7, 0.9],
+  dryshrub: [0.9, 1],
+  reed_cattail: [1.7, 0.85],
+  reed_grass: [2, 0.95],
+  ferns: [1.6, 0.9],
+  shrub_pink: [0.7, 0.85],
+  shrub_white: [0.7, 0.85],
+  poppies: [2.4, 1.2],
+  cornflowers: [2.3, 1.15],
+  oxeyes: [2.4, 1.1],
+  lupins: [1.8, 0.95],
+  foxgloves: [1.8, 0.9],
+  bluebells: [2, 1.2],
+  grass_tall: [2.8, 1],
+  grass_feather: [3, 0.9],
+  dunegrass: [2.6, 1.05],
+  clover: [1.4, 1.3],
+  cotton: [2.6, 1.1],
+  anemones: [1.8, 1.25],
+  alpine_pink: [1.5, 1.3],
+  edelweiss: [1.4, 1.2],
+  thornbush: [0.6, 1],
+  raspberry: [0.9, 0.9],
 };
 
 /** One tree's own swing: its amplitude, its angular speed and its phase. */

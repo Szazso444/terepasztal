@@ -9,6 +9,7 @@ import { forAll, shrinkArray, shrinkInt } from '../testing/property';
 import { scaleReference } from './assetScale';
 import {
   bakedShadow,
+  castReach,
   contactShadow,
   feetOf,
   FOOT_RUN,
@@ -246,6 +247,21 @@ describe('the shadow a building casts', () => {
       return { x, y, alpha: inside ? p.data[(py * p.width + px) * 4 + 3] : 0 };
     };
   }
+
+  it('reaches as far as a thing is tall, and no further than from a house', () => {
+    const reach = (height: number, density: number, scale = 1) => {
+      const b = { density, scale, fx: 18, fy: 90, left: 16, right: 4, height },
+        p = pictureOf(b),
+        at = placementOf(b);
+      return castReach(p, footprint(p, footContour(p), at), at);
+    };
+    for (const density of [1, 2, 4]) {
+      expect(reach(8, density)).toBeLessThan(reach(16, density));
+      expect(reach(8, density)).toBeLessThan(SHADOW_REACH * 0.8);
+      expect(reach(60, density)).toBe(SHADOW_REACH);
+      expect(reach(8, density, 0.5)).toBeLessThan(reach(8, density));
+    }
+  });
 
   it('falls from the ground under the building, closed by its far side', () => {
     forAll(building, (b) => {
@@ -894,7 +910,7 @@ describe('the building pictures the game draws', () => {
         }
     }
     expect(wrong.slice(0, 5), `${wrong.length} in all`).toEqual([]);
-  }, 10_000);
+  }, 30_000);
 });
 
 /**

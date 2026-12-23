@@ -953,9 +953,18 @@
       },
       "frames": [
         "structures/townhouse",
+        "structures/townhouse_12",
+        "structures/townhouse_13",
         "structures/townhouse_2",
+        "structures/townhouse_22",
         "structures/townhouse_3",
+        "structures/townhouse_32",
         "structures/townhouse_4",
+        "structures/townhouse_42",
+        "structures/townhouse_5",
+        "structures/townhouse_52",
+        "structures/townhouse_6",
+        "structures/townhouse_62",
         "structures/townhouse_s0",
         "structures/townhouse_s1",
         "structures/townhouse_s2"
@@ -1449,7 +1458,7 @@
   "models": [
     {
       "id": "farm",
-      "source": "assets\\source\\models\\farm.png",
+      "source": "assets/source/models/farm.png",
       "frames": [
         "structures/farm_1",
         "structures/farm_2",
@@ -1460,7 +1469,7 @@
     },
     {
       "id": "lumber",
-      "source": "assets\\source\\models\\lumber.png",
+      "source": "assets/source/models/lumber.png",
       "frames": [
         "structures/lumber_1",
         "structures/lumber_2",
@@ -1471,7 +1480,7 @@
     },
     {
       "id": "quarry",
-      "source": "assets\\source\\models\\quarry.png",
+      "source": "assets/source/models/quarry.png",
       "frames": [
         "structures/quarry_1",
         "structures/quarry_2",
@@ -1482,7 +1491,7 @@
     },
     {
       "id": "town",
-      "source": "assets\\source\\models\\town.png",
+      "source": "assets/source/models/town.png",
       "frames": [
         "structures/town_1",
         "structures/town_2",
@@ -1493,7 +1502,7 @@
     },
     {
       "id": "warehouse",
-      "source": "assets\\source\\models\\warehouse.png",
+      "source": "assets/source/models/warehouse.png",
       "frames": [
         "structures/warehouse_1",
         "structures/warehouse_2",
@@ -1504,7 +1513,7 @@
     },
     {
       "id": "station",
-      "source": "assets\\source\\models\\station.png",
+      "source": "assets/source/models/station.png",
       "frames": [
         "structures/station_1",
         "structures/station_2",
@@ -1515,7 +1524,7 @@
     },
     {
       "id": "depot-r0",
-      "source": "assets\\source\\models\\depot-r0.png",
+      "source": "assets/source/models/depot-r0.png",
       "frames": [
         "structures/depot_r0",
         "structures/depot_r0_lv2",
@@ -1527,7 +1536,7 @@
     },
     {
       "id": "depot-r1",
-      "source": "assets\\source\\models\\depot-r1.png",
+      "source": "assets/source/models/depot-r1.png",
       "frames": [
         "structures/depot_r1",
         "structures/depot_r1_lv2",
@@ -1538,7 +1547,7 @@
     },
     {
       "id": "depot-r2",
-      "source": "assets\\source\\models\\depot-r2.png",
+      "source": "assets/source/models/depot-r2.png",
       "frames": [
         "structures/depot_r0_r2",
         "structures/depot_r0_lv2_r2",
@@ -1549,7 +1558,7 @@
     },
     {
       "id": "depot-r3",
-      "source": "assets\\source\\models\\depot-r3.png",
+      "source": "assets/source/models/depot-r3.png",
       "frames": [
         "structures/depot_r1_r3",
         "structures/depot_r1_lv2_r3",
@@ -1560,7 +1569,7 @@
     },
     {
       "id": "kiln",
-      "source": "assets\\source\\models\\kiln.png",
+      "source": "assets/source/models/kiln.png",
       "frames": [
         "structures/kiln",
         "structures/kiln_lv2",
@@ -1570,7 +1579,7 @@
     },
     {
       "id": "grinder",
-      "source": "assets\\source\\models\\grinder.png",
+      "source": "assets/source/models/grinder.png",
       "frames": [
         "structures/grinder",
         "structures/grinder_lv2",
@@ -1580,7 +1589,7 @@
     },
     {
       "id": "refinery",
-      "source": "assets\\source\\models\\refinery.png",
+      "source": "assets/source/models/refinery.png",
       "frames": [
         "structures/refinery",
         "structures/refinery_lv2",
@@ -1590,7 +1599,7 @@
     },
     {
       "id": "power_plant",
-      "source": "assets\\source\\models\\power_plant.png",
+      "source": "assets/source/models/power_plant.png",
       "frames": [
         "structures/power_plant",
         "structures/power_plant_lv2",
@@ -1600,7 +1609,7 @@
     },
     {
       "id": "substation",
-      "source": "assets\\source\\models\\substation.png",
+      "source": "assets/source/models/substation.png",
       "frames": [
         "structures/substation",
         "structures/substation_lv2",
@@ -1610,7 +1619,7 @@
     },
     {
       "id": "ironworks",
-      "source": "assets\\source\\models\\ironworks.png",
+      "source": "assets/source/models/ironworks.png",
       "frames": [
         "structures/ironworks",
         "structures/ironworks_lv2",
@@ -1620,7 +1629,7 @@
     },
     {
       "id": "diesel_refinery",
-      "source": "assets\\source\\models\\diesel_refinery.png",
+      "source": "assets/source/models/diesel_refinery.png",
       "frames": [
         "structures/diesel_refinery",
         "structures/diesel_refinery_lv2",
@@ -1630,7 +1639,7 @@
     },
     {
       "id": "wire_mill",
-      "source": "assets\\source\\models\\wire_mill.png",
+      "source": "assets/source/models/wire_mill.png",
       "frames": [
         "structures/wire_mill",
         "structures/wire_mill_lv2",
@@ -1640,91 +1649,91 @@
     },
     {
       "id": "water_tower-r0",
-      "source": "assets\\source\\models\\water_tower-r0.png",
+      "source": "assets/source/models/water_tower-r0.png",
       "frames": [
         "structures/water_tower"
       ]
     },
     {
       "id": "water_tower-r1",
-      "source": "assets\\source\\models\\water_tower-r1.png",
+      "source": "assets/source/models/water_tower-r1.png",
       "frames": [
         "structures/water_tower_r1"
       ]
     },
     {
       "id": "water_tower-r2",
-      "source": "assets\\source\\models\\water_tower-r2.png",
+      "source": "assets/source/models/water_tower-r2.png",
       "frames": [
         "structures/water_tower_r2"
       ]
     },
     {
       "id": "water_tower-r3",
-      "source": "assets\\source\\models\\water_tower-r3.png",
+      "source": "assets/source/models/water_tower-r3.png",
       "frames": [
         "structures/water_tower_r3"
       ]
     },
     {
       "id": "fuel_stop-r0",
-      "source": "assets\\source\\models\\fuel_stop-r0.png",
+      "source": "assets/source/models/fuel_stop-r0.png",
       "frames": [
         "structures/fuel_stop"
       ]
     },
     {
       "id": "fuel_stop-r1",
-      "source": "assets\\source\\models\\fuel_stop-r1.png",
+      "source": "assets/source/models/fuel_stop-r1.png",
       "frames": [
         "structures/fuel_stop_r1"
       ]
     },
     {
       "id": "fuel_stop-r2",
-      "source": "assets\\source\\models\\fuel_stop-r2.png",
+      "source": "assets/source/models/fuel_stop-r2.png",
       "frames": [
         "structures/fuel_stop_r2"
       ]
     },
     {
       "id": "fuel_stop-r3",
-      "source": "assets\\source\\models\\fuel_stop-r3.png",
+      "source": "assets/source/models/fuel_stop-r3.png",
       "frames": [
         "structures/fuel_stop_r3"
       ]
     },
     {
       "id": "fuel_pump-r0",
-      "source": "assets\\source\\models\\fuel_pump-r0.png",
+      "source": "assets/source/models/fuel_pump-r0.png",
       "frames": [
         "structures/fuel_pump"
       ]
     },
     {
       "id": "fuel_pump-r1",
-      "source": "assets\\source\\models\\fuel_pump-r1.png",
+      "source": "assets/source/models/fuel_pump-r1.png",
       "frames": [
         "structures/fuel_pump_r1"
       ]
     },
     {
       "id": "fuel_pump-r2",
-      "source": "assets\\source\\models\\fuel_pump-r2.png",
+      "source": "assets/source/models/fuel_pump-r2.png",
       "frames": [
         "structures/fuel_pump_r2"
       ]
     },
     {
       "id": "fuel_pump-r3",
-      "source": "assets\\source\\models\\fuel_pump-r3.png",
+      "source": "assets/source/models/fuel_pump-r3.png",
       "frames": [
         "structures/fuel_pump_r3"
       ]
     },
     {
       "id": "depot_narrow-r0",
-      "source": "assets\\source\\models\\depot_narrow-r0.png",
+      "source": "assets/source/models/depot_narrow-r0.png",
       "frames": [
         "structures/depot_narrow_r0",
         "structures/depot_narrow_1"
@@ -1732,42 +1741,42 @@
     },
     {
       "id": "depot_narrow-r1",
-      "source": "assets\\source\\models\\depot_narrow-r1.png",
+      "source": "assets/source/models/depot_narrow-r1.png",
       "frames": [
         "structures/depot_narrow_r1"
       ]
     },
     {
       "id": "depot_narrow-r2",
-      "source": "assets\\source\\models\\depot_narrow-r2.png",
+      "source": "assets/source/models/depot_narrow-r2.png",
       "frames": [
         "structures/depot_narrow_r0_r2"
       ]
     },
     {
       "id": "depot_narrow-r3",
-      "source": "assets\\source\\models\\depot_narrow-r3.png",
+      "source": "assets/source/models/depot_narrow-r3.png",
       "frames": [
         "structures/depot_narrow_r1_r3"
       ]
     },
     {
       "id": "depot_maglev-r0",
-      "source": "assets\\source\\models\\depot_maglev-r0.png",
+      "source": "assets/source/models/depot_maglev-r0.png",
       "frames": [
         "structures/depot_maglev_r0_r2"
       ]
     },
     {
       "id": "depot_maglev-r1",
-      "source": "assets\\source\\models\\depot_maglev-r1.png",
+      "source": "assets/source/models/depot_maglev-r1.png",
       "frames": [
         "structures/depot_maglev_r1_r3"
       ]
     },
     {
       "id": "depot_maglev-r2",
-      "source": "assets\\source\\models\\depot_maglev-r2.png",
+      "source": "assets/source/models/depot_maglev-r2.png",
       "frames": [
         "structures/depot_maglev_r0",
         "structures/depot_maglev_1"
@@ -1775,42 +1784,170 @@
     },
     {
       "id": "depot_maglev-r3",
-      "source": "assets\\source\\models\\depot_maglev-r3.png",
+      "source": "assets/source/models/depot_maglev-r3.png",
       "frames": [
         "structures/depot_maglev_r1"
       ]
     },
     {
       "id": "depot_maglev-front-r0",
-      "source": "assets\\source\\models\\depot_maglev-front-r0.png",
+      "source": "assets/source/models/depot_maglev-front-r0.png",
       "frames": [
         "structures/depot_maglev_front_r0_r2"
       ]
     },
     {
       "id": "depot_maglev-front-r1",
-      "source": "assets\\source\\models\\depot_maglev-front-r1.png",
+      "source": "assets/source/models/depot_maglev-front-r1.png",
       "frames": [
         "structures/depot_maglev_front_r1_r3"
       ]
     },
     {
       "id": "depot_maglev-front-r2",
-      "source": "assets\\source\\models\\depot_maglev-front-r2.png",
+      "source": "assets/source/models/depot_maglev-front-r2.png",
       "frames": [
         "structures/depot_maglev_front_r0"
       ]
     },
     {
       "id": "depot_maglev-front-r3",
-      "source": "assets\\source\\models\\depot_maglev-front-r3.png",
+      "source": "assets/source/models/depot_maglev-front-r3.png",
       "frames": [
         "structures/depot_maglev_front_r1"
       ]
     },
     {
+      "id": "townhouse_2",
+      "source": "assets/source/models/townhouse_2.png",
+      "frames": [
+        "structures/townhouse_2"
+      ]
+    },
+    {
+      "id": "townhouse_3",
+      "source": "assets/source/models/townhouse_3.png",
+      "frames": [
+        "structures/townhouse_3"
+      ]
+    },
+    {
+      "id": "townhouse_4",
+      "source": "assets/source/models/townhouse_4.png",
+      "frames": [
+        "structures/townhouse_4"
+      ]
+    },
+    {
+      "id": "townhouse_22",
+      "source": "assets/source/models/townhouse_22.png",
+      "frames": [
+        "structures/townhouse_22"
+      ]
+    },
+    {
+      "id": "townhouse_32",
+      "source": "assets/source/models/townhouse_32.png",
+      "frames": [
+        "structures/townhouse_32"
+      ]
+    },
+    {
+      "id": "townhouse_42",
+      "source": "assets/source/models/townhouse_42.png",
+      "frames": [
+        "structures/townhouse_42"
+      ]
+    },
+    {
+      "id": "townhouse_5",
+      "source": "assets/source/models/townhouse_5.png",
+      "frames": [
+        "structures/townhouse_5"
+      ]
+    },
+    {
+      "id": "townhouse_6",
+      "source": "assets/source/models/townhouse_6.png",
+      "frames": [
+        "structures/townhouse_6"
+      ]
+    },
+    {
+      "id": "townhouse_12",
+      "source": "assets/source/models/townhouse_12.png",
+      "frames": [
+        "structures/townhouse_12"
+      ]
+    },
+    {
+      "id": "townhouse_52",
+      "source": "assets/source/models/townhouse_52.png",
+      "frames": [
+        "structures/townhouse_52"
+      ]
+    },
+    {
+      "id": "townhouse_62",
+      "source": "assets/source/models/townhouse_62.png",
+      "frames": [
+        "structures/townhouse_62"
+      ]
+    },
+    {
+      "id": "townhouse_13",
+      "source": "assets/source/models/townhouse_13.png",
+      "frames": [
+        "structures/townhouse_13"
+      ]
+    },
+    {
+      "id": "harbour-r0",
+      "source": "assets/source/harbour-2026-12-22/harbour-r0.png",
+      "frames": [
+        "structures/harbour_1",
+        "structures/harbour_2",
+        "structures/harbour_3",
+        "structures/harbour_4",
+        "structures/harbour_5"
+      ]
+    },
+    {
+      "id": "harbour-r1",
+      "source": "assets/source/harbour-2026-12-22/harbour-r1.png",
+      "frames": [
+        "structures/harbour_1_r1",
+        "structures/harbour_2_r1",
+        "structures/harbour_3_r1",
+        "structures/harbour_4_r1",
+        "structures/harbour_5_r1"
+      ]
+    },
+    {
+      "id": "harbour-r2",
+      "source": "assets/source/harbour-2026-12-22/harbour-r2.png",
+      "frames": [
+        "structures/harbour_1_r2",
+        "structures/harbour_2_r2",
+        "structures/harbour_3_r2",
+        "structures/harbour_4_r2",
+        "structures/harbour_5_r2"
+      ]
+    },
+    {
+      "id": "harbour-r3",
+      "source": "assets/source/harbour-2026-12-22/harbour-r3.png",
+      "frames": [
+        "structures/harbour_1_r3",
+        "structures/harbour_2_r3",
+        "structures/harbour_3_r3",
+        "structures/harbour_4_r3",
+        "structures/harbour_5_r3"
+      ]
+    },
+    {
       "id": "windmill",
-      "source": "assets\\source\\windmill-2026-10-17\\windmill-a0-r0.png",
+      "source": "assets/source/windmill-2026-10-17/windmill-a0-r0.png",
       "frames": [
         "structures/windmill",
         "structures/windmill_lv2",
@@ -1820,7 +1957,7 @@
     },
     {
       "id": "windmill_sails",
-      "source": "assets\\source\\windmill-2026-10-16\\windmill-sails-front.png",
+      "source": "assets/source/windmill-2026-10-16/windmill-sails-front.png",
       "frames": [
         "structures/windmill_sails"
       ]
@@ -1829,13 +1966,13 @@
   "groups": {
     "props": {
       "frames": 79,
-      "uniqueImages": 70,
-      "width": 4064,
+      "uniqueImages": 69,
+      "width": 4078,
       "height": 308,
       "capped": {
-        "texels": 285078,
+        "texels": 285660,
         "haze": 0,
-        "solid": 285078,
+        "solid": 285660,
         "white": 224,
         "amber": 0,
         "compressed": 0
@@ -1856,16 +1993,16 @@
       }
     },
     "structures": {
-      "frames": 138,
-      "uniqueImages": 57,
-      "width": 3998,
-      "height": 2039,
+      "frames": 167,
+      "uniqueImages": 73,
+      "width": 4086,
+      "height": 2354,
       "capped": {
-        "texels": 9329316,
-        "haze": 215371,
-        "solid": 9095659,
-        "white": 66743,
-        "amber": 76473,
+        "texels": 9710979,
+        "haze": 227236,
+        "solid": 9460593,
+        "white": 73976,
+        "amber": 76767,
         "compressed": 5264
       }
     },

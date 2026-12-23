@@ -5,7 +5,7 @@ import { tileToWorld } from '../engine/iso';
 import { Rng } from '../engine/rng';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
-import { DayNight, Fog, Glows, GroundLights, insideAt, Rain, Smoke, surfaceVersions } from './fx';
+import { DayNight, Fog, Glows, GroundLights, insideAt, Smoke, surfaceVersions } from './fx';
 
 const ATLAS = {
   get: () => ({ texture: Texture.EMPTY, anchorX: 0.5, anchorY: 0.5 }),
@@ -330,6 +330,63 @@ describe('Smoke', () => {
     expect(born(diesel).puff.alpha).toBeLessThan(born(engine({})).puff.alpha);
   });
 
+  it('lays the puffs of one long frame along the way the chimney went in it', () => {
+    const layer = new Container(),
+      smoke = new Smoke(ATLAS, layer),
+      t = { ...engine({}), speed: 1 } as unknown as Train,
+      from = tileToWorld(5.24, 5).x,
+      to = tileToWorld(6.24, 5).x;
+    smoke.update([t], 0.001, true);
+    t.poses[0].x = 6;
+    smoke.update([t], 1, true);
+    const xs = layer.children.slice(1).map((c) => c.x);
+    expect(xs.length).toBeGreaterThan(4);
+    // a puff drifts a few pixels within its first second
+    expect(Math.min(...xs)).toBeLessThan(from + (to - from) * 0.4);
+    expect(Math.max(...xs)).toBeGreaterThan(from + (to - from) * 0.7);
+  });
+
+  it('rises thinly from a steam engine that stands with its fire lit, and from no other', () => {
+    const count = (part: object) => {
+      const layer = new Container(),
+        smoke = new Smoke(ATLAS, layer),
+        t = { ...engine({}), ...part } as unknown as Train;
+      for (let i = 0; i < 60; i++) smoke.update([t], 1 / 60, true);
+      return layer.children.length;
+    };
+    const stands = { state: 'loading', speed: 0 },
+      running = count({ speed: 1 });
+    expect(count({ ...stands, coal: 5 })).toBeGreaterThan(0);
+    expect(count({ ...stands, coal: 5 })).toBeLessThan(running / 2);
+    expect(count({ ...stands, coal: 0 })).toBe(0);
+    expect(count({ ...stands, hasSteam: false, hasDiesel: true })).toBe(0);
+  });
+
+  it('takes the colour of the hour, as it lies over the night', () => {
+    const layer = new Container(),
+      smoke = new Smoke(ATLAS, layer),
+      sum = () => {
+        const c = (layer.children[0] as Sprite).tint;
+        return (c >> 16) + ((c >> 8) & 255) + (c & 255);
+      };
+    smoke.update([engine({})], 0.001, true);
+    const day = sum();
+    smoke.update([], 0.001, true, undefined, 0x6e80bf);
+    expect(sum()).toBeLessThan(day * 0.7);
+    smoke.update([], 0.001, true);
+    expect(sum()).toBe(day);
+  });
+
+  it('stays within its bounds however many trains there are and however long a frame', () => {
+    const layer = new Container(),
+      smoke = new Smoke(ATLAS, layer),
+      many = Array.from({ length: 300 }, (_, id) => ({ ...engine({}), id }) as unknown as Train);
+    for (let i = 0; i < 40; i++) smoke.update(many, 0.5, true);
+    expect(layer.children.length).toBeLessThanOrEqual(720);
+    for (let i = 0; i < 20; i++) smoke.update([], 0.5, true);
+    expect(layer.children).toHaveLength(0);
+  });
+
   it('leaves any other engine ahead of its middle', () => {
     const layer = new Container();
     puff(new Smoke(ATLAS, layer), engine({}));
@@ -398,6 +455,19 @@ describe('how far the fog and the night reach', () => {
     expect(shape.contains(p.x, p.y)).toBe(true);
     expect(shape.contains(q.x, q.y)).toBe(false);
   });
+
+  it('is orange on a clear evening and never warm under rain or snow', () => {
+    const warmth = (at: number, rain: number) => {
+      const light = new DayNight();
+      light.setWorld(32, 32, 12);
+      light.update(at, true, rain);
+      return (light.color >> 16) - (light.color & 0xff);
+    };
+    // from noon to midnight
+    const evening = Array.from({ length: 49 }, (_, i) => 0.5 + i / 100);
+    expect(Math.max(...evening.map((at) => warmth(at, 0)))).toBeGreaterThan(40);
+    for (const at of evening) expect(warmth(at, 1)).toBeLessThanOrEqual(0);
+  });
 });
 
 /** Counts how often a Graphics is cleared, and what it holds each time it is. */
@@ -414,39 +484,6 @@ const dump = (g: Graphics) =>
   JSON.stringify(g.context.instructions, (k, v) =>
     k === 'texture' || k === 'uid' ? undefined : v,
   );
-
-describe('Rain clip', () => {
-  const wind = { strength: 0, dir: { x: 0 } },
-    view = { x: 10, y: 20, zoom: 1.5 };
-  const make = () => {
-    const rain = new Rain(ATLAS);
-    rain.setWorld(40, 30);
-    const clip = rain.root.children[0] as Graphics;
-    return { rain, clip, spy: spyClear(clip) };
-  };
-  it('is drawn once while the world and the view stand still', () => {
-    const { rain, clip, spy } = make();
-    rain.update(0.1, 0.5, 800, 600, wind, view);
-    const first = dump(clip);
-    for (let i = 0; i < 5; i++) rain.update(0.1, 0.5, 800, 600, wind, { ...view });
-    expect(spy.clears).toBe(1);
-    expect(dump(clip)).toBe(first);
-  });
-  it('is drawn again when the view, the screen or the world changes, to what a fresh draw gives', () => {
-    const { rain, clip, spy } = make();
-    rain.update(0.1, 0.5, 800, 600, wind, view);
-    const moved = { x: 11, y: 20, zoom: 1.5 };
-    rain.update(0.1, 0.5, 800, 600, wind, moved);
-    rain.update(0.1, 0.5, 800, 601, wind, moved);
-    rain.setWorld(41, 30);
-    rain.update(0.1, 0.5, 800, 601, wind, moved);
-    expect(spy.clears).toBe(4);
-    const fresh = new Rain(ATLAS);
-    fresh.setWorld(41, 30);
-    fresh.update(0.1, 0.5, 800, 601, wind, moved);
-    expect(dump(clip)).toBe(dump(fresh.root.children[0] as Graphics));
-  });
-});
 
 describe('Fog haze', () => {
   const wind = { strength: 0, dir: { x: 0, y: 0 } },

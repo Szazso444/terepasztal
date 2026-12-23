@@ -1,5 +1,6 @@
 import { Graphics } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tileToWorld } from '../engine/iso';
 import { Terrain } from '../world/tiles';
 import { emptyMap } from '../world/mapgen';
 import { RegionState } from '../world/regions';
@@ -9,11 +10,11 @@ import {
   balanceChips,
   overviewBalance,
   settleLabels,
-  type OverviewMarker,
   type OverviewSource,
   type OverviewStation,
   type OverviewTown,
   type OverviewTrain,
+  type OverviewView,
 } from './overviewRenderer';
 
 describe('a town on the overview', () => {
@@ -100,16 +101,20 @@ describe('labels settling around the name and chips of a town', () => {
 
 describe('the overview redrawing its shapes', () => {
   const W = 16;
+  /** the far view of the whole map, standing still */
+  const VIEW: OverviewView = { zoom: 0.5, x: 0, y: 0, farness: 1 };
   const world = () => {
     const track = [
       { x: 1, y: 1, links: [[0, 2]] as [number, number][] },
       { x: 2, y: 1, links: [[0, 2]] as [number, number][] },
     ];
+    let version = 1;
     const stations: OverviewStation[] = [{ id: 1, x: 3, y: 3, name: 'A', level: 1 }];
-    const trains: OverviewTrain[] = [{ id: 1, x: 2, y: 2, name: 'T', heading: 0 }];
+    const trains: OverviewTrain[] = [{ id: 1, x: 13, y: 2, name: 'T', tone: 'good' }];
     const towns: OverviewTown[] = [
       {
         id: 1,
+        station: 9,
         x: 8,
         y: 8,
         radius: 3,
@@ -117,22 +122,30 @@ describe('the overview redrawing its shapes', () => {
         color: 0xff0000,
         founded: true,
         population: 10,
+        rank: 'Village',
         balance: [],
       },
     ];
-    const markers: OverviewMarker[] = [{ x: 5, y: 5, kind: 'warn' }];
     const source: OverviewSource = {
       trackTiles: () => track,
+      trackVersion: () => version,
       stations: () => stations,
       trains: () => trains,
-      contracts: () => [],
-      markers: () => markers,
+      markers: () => [],
       towns: () => towns,
+      money: () => 100,
     };
     const map = emptyMap(7, W, W, Terrain.Grass);
     const regions = new RegionState(map, 9);
-    const r = new OverviewRenderer(map, regions, source);
-    return { r, track, trains, stations, markers, towns };
+    const r = new OverviewRenderer(map, regions, source, {
+      ground: tileToWorld,
+      rail: tileToWorld,
+    });
+    const lay = () => {
+      track.push({ x: 3, y: 1, links: [[0, 2]] });
+      version++;
+    };
+    return { r, lay, trains, towns };
   };
   let clears: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
@@ -148,6 +161,13 @@ describe('the overview redrawing its shapes', () => {
       }),
       getImageData: () => ({ data: new Uint8ClampedArray(4 * 64 * 64) }),
     };
+    // a sign's picture that never finishes loading
+    vi.stubGlobal(
+      'Image',
+      class {
+        decode = () => new Promise(() => {});
+      },
+    );
     vi.stubGlobal('CanvasRenderingContext2D', class {});
     vi.stubGlobal('document', {
       createElement: () => ({ width: 0, height: 0, getContext: () => ctx }),
@@ -161,40 +181,43 @@ describe('the overview redrawing its shapes', () => {
 
   it('draws nothing again for a second frame with the same inputs', () => {
     const { r } = world();
-    r.refresh();
+    r.refresh(VIEW);
     clears.mockClear();
-    r.refresh();
+    r.refresh(VIEW);
     expect(clears).not.toHaveBeenCalled();
   });
 
   it('draws again the shape whose input changed, and only that one', () => {
-    const { r, track, markers } = world();
-    r.refresh();
+    const { r, lay, towns } = world();
+    r.refresh(VIEW);
     clears.mockClear();
-    track.push({ x: 3, y: 1, links: [[0, 2]] });
-    r.refresh();
+    lay();
+    r.refresh(VIEW);
+    expect(clears).toHaveBeenCalledTimes(2); // the rails: their dark casing and the line on it
+    clears.mockClear();
+    towns[0].radius = 4;
+    r.refresh(VIEW);
     expect(clears).toHaveBeenCalledTimes(1);
-    clears.mockClear();
-    markers[0].kind = 'bad';
-    r.refresh();
-    expect(clears).toHaveBeenCalledTimes(1);
-    clears.mockClear();
-    r.hover = { kind: 'station', id: 1 };
-    r.refresh();
-    expect(clears).toHaveBeenCalledTimes(1);
-    clears.mockClear();
-    r.hover = { kind: 'train', id: 1 };
-    r.refresh();
-    expect(clears).toHaveBeenCalledTimes(2); // the station un-hovers, the train hovers
   });
 
   it('keeps a moving train drawn: it moves its node, not its shape', () => {
     const { r, trains } = world();
-    r.refresh();
+    r.refresh(VIEW);
     clears.mockClear();
-    trains[0].x = 4;
-    trains[0].heading = 1;
-    r.refresh();
+    trains[0].y = 3;
+    r.refresh(VIEW);
     expect(clears).not.toHaveBeenCalled();
+  });
+
+  it('takes the wash off a chunk the pointer left while the borders were drawn again', () => {
+    const { r } = world();
+    const wash = (r as unknown as { hoverG: Graphics }).hoverG;
+    r.refresh(VIEW);
+    r.hoverChunk = 0;
+    r.refresh(VIEW);
+    expect(wash.context.instructions.length).toBeGreaterThan(0);
+    r.hoverChunk = -1;
+    r.refresh({ ...VIEW, zoom: VIEW.zoom * 2 });
+    expect(wash.context.instructions).toHaveLength(0);
   });
 });

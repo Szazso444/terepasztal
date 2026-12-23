@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Container, Sprite } from 'pixi.js';
-import { AtmosphereTint, multiplyTint, setOwnTint, writeTint } from './atmosphere';
+import { AtmosphereTint, multiplyTint, setOwnTint, shareOf, writeTint } from './atmosphere';
 import { Rng } from '../engine/rng';
 
 const makeRng = (seed: number) => {
@@ -143,6 +143,23 @@ describe('AtmosphereTint', () => {
     expect(late.tint).toBe(multiplyTint(0xccddaa, night));
     atmosphere.apply(0xffffff);
     expect([late.tint, plain.tint]).toEqual([0xccddaa, 0x808080]);
+  });
+
+  it('gives an object with a share of the colour only that much of it, by night and by day', () => {
+    const layer = new Container(),
+      atmosphere = new AtmosphereTint(layer),
+      night = 0x5c6bad,
+      engine = layer.addChild(new Sprite());
+    expect(shareOf(night, 1)).toBe(night);
+    expect(shareOf(night, 0)).toBe(0xffffff);
+    setOwnTint(engine, 0xffffff, 0.5);
+    atmosphere.apply(night);
+    expect(engine.tint).toBe(shareOf(night, 0.5));
+    // it keeps its share when its own tint changes, and has its own tint back by day
+    setOwnTint(engine, 0xc8f0ff);
+    expect(engine.tint).toBe(multiplyTint(0xc8f0ff, shareOf(night, 0.5)));
+    atmosphere.apply(0xffffff);
+    expect(engine.tint).toBe(0xc8f0ff);
   });
 
   it('leaves the window lights at their own tint', () => {

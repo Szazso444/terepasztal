@@ -118,6 +118,26 @@
     "structures/grinder_lv2": [{ "dx": 15.55, "dy": -37.6, "work": true }],
     "structures/grinder_lv3": [{ "dx": 15.55, "dy": -37.6, "work": true }],
     "structures/grinder_lv4": [{ "dx": 15.55, "dy": -37.6, "work": true }],
+    "structures/harbour_1": [{ "dx": -16.37, "dy": -50, "work": true }],
+    "structures/harbour_1_r1": [{ "dx": 26.63, "dy": -45, "work": true }],
+    "structures/harbour_1_r2": [{ "dx": 15.5, "dy": -23.75, "work": true }],
+    "structures/harbour_1_r3": [{ "dx": -25.25, "dy": -29.25, "work": true }],
+    "structures/harbour_2": [{ "dx": -16.37, "dy": -50, "work": true }],
+    "structures/harbour_2_r1": [{ "dx": 26.63, "dy": -45, "work": true }],
+    "structures/harbour_2_r2": [{ "dx": 15.5, "dy": -23.75, "work": true }],
+    "structures/harbour_2_r3": [{ "dx": -25.25, "dy": -29.25, "work": true }],
+    "structures/harbour_3": [{ "dx": -16.37, "dy": -50, "work": true }],
+    "structures/harbour_3_r1": [{ "dx": 26.63, "dy": -45, "work": true }],
+    "structures/harbour_3_r2": [{ "dx": 15.5, "dy": -23.75, "work": true }],
+    "structures/harbour_3_r3": [{ "dx": -25.25, "dy": -29.25, "work": true }],
+    "structures/harbour_4": [{ "dx": -16.37, "dy": -50, "work": true }],
+    "structures/harbour_4_r1": [{ "dx": 26.63, "dy": -45, "work": true }],
+    "structures/harbour_4_r2": [{ "dx": 15.5, "dy": -23.75, "work": true }],
+    "structures/harbour_4_r3": [{ "dx": -25.25, "dy": -29.25, "work": true }],
+    "structures/harbour_5": [{ "dx": -16.37, "dy": -50, "work": true }],
+    "structures/harbour_5_r1": [{ "dx": 26.63, "dy": -45, "work": true }],
+    "structures/harbour_5_r2": [{ "dx": 15.5, "dy": -23.75, "work": true }],
+    "structures/harbour_5_r3": [{ "dx": -25.25, "dy": -29.25, "work": true }],
     "structures/ironworks": [{ "dx": -9.64, "dy": -33.57, "work": true }],
     "structures/ironworks_lv2": [{ "dx": -9.64, "dy": -33.57, "work": true }],
     "structures/ironworks_lv3": [{ "dx": -9.64, "dy": -33.57, "work": true }],
@@ -202,9 +222,30 @@
       { "dx": 29.18, "dy": -48.38, "work": false }
     ],
     "structures/townhouse": [{ "dx": 15.1, "dy": -49.25, "work": false }],
-    "structures/townhouse_2": [{ "dx": 15.1, "dy": -49.25, "work": false }],
-    "structures/townhouse_3": [{ "dx": 15.1, "dy": -49.25, "work": false }],
-    "structures/townhouse_4": [{ "dx": 15.1, "dy": -49.25, "work": false }],
+    "structures/townhouse_12": [{ "dx": -11.36, "dy": -41.18, "work": false }],
+    "structures/townhouse_13": [{ "dx": 15.27, "dy": -25.91, "work": false }],
+    "structures/townhouse_2": [
+      { "dx": -12.86, "dy": -50.56, "work": false },
+      { "dx": 11.95, "dy": -38.56, "work": false }
+    ],
+    "structures/townhouse_22": [{ "dx": -0.98, "dy": -46.28, "work": false }],
+    "structures/townhouse_3": [
+      { "dx": -13.48, "dy": -53.94, "work": false },
+      { "dx": 11.77, "dy": -41.44, "work": false }
+    ],
+    "structures/townhouse_32": [
+      { "dx": -14.11, "dy": -54.42, "work": false },
+      { "dx": 1.02, "dy": -49.92, "work": false }
+    ],
+    "structures/townhouse_4": [
+      { "dx": -9.3, "dy": -60.91, "work": false },
+      { "dx": 11.2, "dy": -50.66, "work": false }
+    ],
+    "structures/townhouse_42": [
+      { "dx": -14.17, "dy": -61.91, "work": false },
+      { "dx": -0.93, "dy": -55.91, "work": false },
+      { "dx": 12.2, "dy": -48.66, "work": false }
+    ],
     "structures/townhouse_s0": [{ "dx": 9.11, "dy": -32.12, "work": false }],
     "structures/townhouse_s1": [{ "dx": 10.4, "dy": -39, "work": false }],
     "structures/townhouse_s2": [{ "dx": 10.4, "dy": -39, "work": false }],

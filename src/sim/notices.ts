@@ -6,8 +6,10 @@ import { contractTitle, type ContractBoard } from './contracts';
 import { buildingDef, missingInput } from './buildings';
 import { cargoName } from './cargo';
 import { STR } from '../strings';
+import { chipToken } from './chipToken';
 import { rules } from './rules';
 import { RESOURCE_IDS } from './stores';
+import { trainToRecall, recallFactsOf } from './jamWayOut';
 import { contractAtRisk, storeStaysFull, type AlertType } from './alerts';
 
 export type NoticeKind = 'info' | 'warn' | 'bad';
@@ -78,6 +80,8 @@ export interface Notice {
   good?: boolean;
   /** small chips drawn beside the text in a toast; absent for a notice with none */
   icons?: NoticeIcon[];
+  /** a button the notice offers: recall a train (the depot's own confirmation follows) */
+  action?: { kind: 'recall'; trainId: number; label: string };
   /** wall-clock seconds; transient notices vanish after this */
   expires?: number;
 }
@@ -89,6 +93,14 @@ const BROKEN_EACH = 3;
  * Everything that deserves a marker: derived notices are recomputed from the live state every
  * refresh, transient ones (a failed contract, a purchase) are pushed with a lifetime.
  */
+/** An amount of money as a chip in a string (the UI draws its icon), thousands apart as the language writes them. */
+const moneyChip = (n: number, short = false) =>
+  chipToken({
+    id: 'money',
+    amount: Math.round(n).toLocaleString('en-US').replace(/,/g, STR.format.thousandsMark),
+    short,
+  });
+
 export class Notices {
   list: Notice[] = [];
   private transient: Notice[] = [];
@@ -142,14 +154,21 @@ export class Notices {
     power: PowerGrid;
     wear: TrackWear;
     stuck?: { id: number; since: number }[];
+    /** the jams in force (`Fleet.jamGroups`): trains that block each other with no passing loop */
+    jams?: { ids: number[]; names: string[]; x: number; y: number }[];
     /** the contract board and the game time */
-    contracts?: { board: Pick<ContractBoard, 'active' | 'offers' | 'remaining'>; now: number };
+    contracts?: {
+      board: Pick<ContractBoard, 'active' | 'offers' | 'remaining' | 'failFine' | 'fineCovered'>;
+      now: number;
+    };
     /** the funds: under `rules.lowMoneyWarn` they raise a warning */
     money?: number;
   }) {
     const now = performance.now() / 1000;
     this.transient = this.transient.filter((t) => (t.expires ?? 0) > now);
     const out: Notice[] = [...this.transient];
+    // a train in a jam has the jam's notice and its advice: no second one for being stuck
+    const jamIds = new Set((src.jams ?? []).flatMap((j) => j.ids));
     for (const t of src.trains) {
       const target = { kind: 'train' as const, id: t.id };
       if (t.state === 'noFuel')
@@ -206,7 +225,7 @@ export class Notices {
           text: STR.notice.ecoMode(t.name),
           target,
         });
-      else if (src.stuck?.some((x) => x.id === t.id))
+      else if (src.stuck?.some((x) => x.id === t.id) && !jamIds.has(t.id))
         out.push({
           key: `t${t.id}:stuck`,
           kind: 'bad',
@@ -214,7 +233,7 @@ export class Notices {
           text: STR.notice.stuck(t.name, Math.round(src.stuck.find((x) => x.id === t.id)!.since)),
           target,
         });
-      else if (t.blocked && t.blockedTime > 8)
+      else if (t.blocked && t.blockedTime > 8 && !jamIds.has(t.id))
         out.push({
           key: `t${t.id}:held`,
           kind: 'info',
@@ -222,6 +241,30 @@ export class Notices {
           text: STR.notice.held(t.name),
           target,
         });
+    }
+    // one notice per jam, made again from the fleet at every refresh, so it stands while the jam does
+    for (const j of src.jams ?? []) {
+      // the way out at once: the train whose recall costs least, named, with a button that asks
+      const members = src.trains.filter((t) => j.ids.includes(t.id));
+      const recallId = trainToRecall(members.map(recallFactsOf));
+      const recall = members.find((t) => t.id === recallId);
+      out.push({
+        key: `jam:${j.ids.join('-')}`,
+        kind: 'bad',
+        type: 'jam',
+        text: STR.notice.jam(j.names, recall?.name ?? null),
+        toast: STR.notice.jamToast(j.names, recall?.name ?? null),
+        target: { kind: 'tile', x: j.x, y: j.y },
+        ...(recall
+          ? {
+              action: {
+                kind: 'recall' as const,
+                trainId: recall.id,
+                label: STR.notice.recallTrain(recall.name),
+              },
+            }
+          : {}),
+      });
     }
     for (const s of src.builder.stations) {
       if (src.builder.isOrphaned(s))
@@ -319,14 +362,25 @@ export class Notices {
             text: STR.notice.contractAtRisk(contractTitle(c.name)),
             target: destOf(c.destId),
           });
-      for (const c of board.offers)
+      for (const c of board.offers) {
+        // what a miss would cost, said where the player is asked; and when the money cannot cover
+        // it, that it would end the game (nothing on Easy, where a miss costs nothing)
+        const fine = board.failFine(c);
+        const name = contractTitle(c.name);
+        const text =
+          fine <= 0
+            ? STR.notice.contractOffered(name)
+            : board.fineCovered(c)
+              ? STR.notice.contractOfferedFine(name, moneyChip(fine))
+              : STR.notice.contractOfferedRisk(name, moneyChip(fine, true));
         out.push({
           key: `offer:${c.id}`,
           kind: 'info',
           type: 'offer',
-          text: STR.notice.contractOffered(contractTitle(c.name)),
+          text,
           target: destOf(c.destId),
         });
+      }
     }
     if (src.money !== undefined && src.money < rules.lowMoneyWarn)
       out.push({

@@ -1,4 +1,5 @@
 import {
+  AlphaFilter,
   Assets,
   Container,
   Sprite,
@@ -31,6 +32,7 @@ import {
   type PropKind,
   idx,
   inBounds,
+  terrainAt,
 } from '../world/tiles';
 import { EDGE_STRIP_TILES } from '../world/edgeStrip';
 import type { RegionState } from '../world/regions';
@@ -38,6 +40,7 @@ import type { Camera } from '../engine/camera';
 import { MATERIAL_COLORS, Material, materialAt } from './landscapeModel';
 import { scaleReference, TREE_SCALE, isTree, type ScaleReference } from './assetScale';
 import { SurfaceAssets, fieldFrames, fieldTexture, windowSprite } from './surfaceAssets';
+import { sunLight } from './sunLight';
 import { footGround, footScatter, type Foot } from './groundFit';
 import { hash2 } from '../engine/rng';
 import { Landscape } from './landscape';
@@ -54,8 +57,17 @@ import {
 import { landmarkDef } from '../data/content';
 import { standOnGround, LEVEL_GROUND, type Ground } from './slope';
 import { clearedByPaving, scatterFor } from './scatter';
+import { ReefView } from './reefs';
+import { RiverBanks } from './riverBankView';
+import { palmAt } from './isle';
+import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
-import { WaterMotion, type WaterWind } from './waterMotion';
+import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
+import type { ShoreLight, WaterFrame } from './water/parts';
+import { lightWater } from './water/shoreLights';
+import { editedShore } from './water/shore';
+import { surge } from './water/surge';
+import { WaterMesh } from './water/waterMesh';
 import { isRiver } from './waterPaint';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import { DEFAULT_RELIEF, heightFactor, RELIEF_MAX } from './terrainRelief';
@@ -63,8 +75,10 @@ import { underPaintedWater } from './terrainMaterials';
 import { doorstepChanges, pavingDoorsteps, type PavingDoor } from './townPaving';
 import { PAL, type RGB } from '../art/palette';
 import type { WearState } from '../sim/wear';
-import type { WornState } from '../art/trackIllustrated';
-import { frameLine, tileVariant, wornFrame, type TrackClass } from '../world/track';
+import type { Season } from '../sim/weather';
+import type { WindState } from '../sim/wind';
+import type { JoinSet, WornState } from '../art/trackIllustrated';
+import { frameLine, tileVariant, joinedFrame, wornFrame, type TrackClass } from '../world/track';
 import BRIDGE_KIT_JSON from './bridgeKit.json';
 import {
   bridgeTileMeshes,
@@ -79,12 +93,14 @@ import {
   bridgeJoins,
   ACROSS,
   bridgePlan,
+  deckAtOffset,
   deckSamples,
   NARROW,
   roadDeckSamples,
   type BridgeCarries,
   type BridgeSite,
 } from './bridgeLayout';
+import { multiplyTint } from './ghostTint';
 import { HarvestHighlight } from './harvestHighlight';
 import { groundOf as groundDataOf, type FrameGround } from '../art/buildingGround';
 import { buildingYard, footprintTiles, sameYard, yardTiles, type Yard } from './buildingYard';
@@ -105,24 +121,39 @@ import { BuildingLife } from './buildingLife';
 import { DesertWind } from './desertWind';
 import { Puddles } from './puddles';
 import { TreeSway } from './treeSway';
+import { LeafFall } from './leafFall';
 import { AmbientLife } from './ambientLife';
+import { Wildlife } from './wildlife';
 import { doorSides, roadCode, roadSides } from './roadShape';
 import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
+import { straightOf, type RailTile } from './linesideRules';
 import { AtmosphereTint, setOwnTint, writeTint } from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
+import { Dressing } from './dressing';
+import type { DressingSite } from './dressingRules';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
-import { buildEdgeHaze } from './edgeHaze';
+import { CALM_TILES, COAST_TILES, paintCoast, seaCovers } from './edgeCoast';
+import { treeStands } from './treeGround';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
+import { tieOffsets, type Footprint } from './depthTies';
 import { keepOrderIncrementally } from './incrementalSort';
 import { HyperTubes, tubeDir } from './hyperTube';
 import type { ShedRail } from './shedRails';
+
+/** The alpha of the veil over an uncharted chunk beside the land: the usual, and the see-through one. */
+const VEIL_DARK = 0.62;
+const VEIL_LIGHT = 0.18;
+/** Tiles a hill or a treetop at a chunk's upper edges may stand up past it (`fogHem`). */
+const HEM_TILES = 3;
+/** The brightness of a peak's bare rock, which its light is rolled off for (sunLight.ts). */
+const ROCK_LUMA = 150;
 
 export type BridgeStyle = 'textured' | 'kit' | 'procedural';
 /** One bridge tile as the game knows it, for the textured style (setTexturedBridges). */
@@ -231,6 +262,8 @@ const PEAK_CLEAR = 2;
 
 /** What fits one building to the ground, beside its picture (`setStructure`). */
 interface GroundFitSprites {
+  /** it stands over water, whose shader throws its shade on the bottom (water/boats.ts) */
+  overWater: boolean;
   /** The soft shadow it casts, in the contact ground layer. */
   shadow: Sprite;
   /** The shade over its picture's foot, drawn right after the picture. */
@@ -239,6 +272,8 @@ interface GroundFitSprites {
   weeds: Sprite;
   /** The texture they are drawn on, the building's own; null when nothing grows. */
   weedsTexture: Texture | null;
+  /** The picture's anchor in tiles. */
+  anchor: { x: number; y: number };
   /** The picture's feet and the tile it stands on, which the weeds grow from. */
   feet: readonly Foot[];
   x: number;
@@ -310,8 +345,25 @@ function multiplyColour(a: number, b: number): number {
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
 const STANDING_TRACK = /_maglev(_|$)/;
+/** Rows of tiles from a far edge that a crest over the sea lies in, and its height, world px. */
+const CREST_TILES = 1.6,
+  CREST_DROP = 14;
 /** Where each prop and scatter picture stands, in tiles. */
 const PROP_BASE = new WeakMap<Sprite, { x: number; y: number }>();
+/** The props no taller than a wagon's wheels, and their sprites. */
+const LOW_PROPS: ReadonlySet<PropKind> = new Set([
+  'flowers',
+  'bush',
+  'stump',
+  'log',
+  'fern',
+  'mushrooms',
+  'heather',
+  'dryshrub',
+]);
+const LOW = new WeakSet<Sprite>();
+/** Tree sprites whose base lies on painted water or bare rock (treeGround.ts): never drawn. */
+const OFF_GROUND = new WeakSet<Sprite>();
 
 export class WorldRenderer {
   readonly root = new Container();
@@ -322,6 +374,8 @@ export class WorldRenderer {
    * track and under the ground lights, the harvest highlight and everything that stands.
    */
   readonly crossings = new Container();
+  /** The trains' shadows (trainShadow.ts), over the rails and under everything that stands. */
+  readonly trainShade = new Container();
   readonly platforms = new Container();
   /** Piers of bridges carried over land, standing on the ground under their decks. */
   private piers = new Container();
@@ -346,17 +400,28 @@ export class WorldRenderer {
   readonly buildingLife: BuildingLife;
   /** the trees in the wind */
   readonly treeSway = new TreeSway();
+  /** leaves, blossom and powder snow on the wind */
+  readonly leafFall = new LeafFall();
   /** birds over the forest, animals by the farms, a flag and figures on the stations */
   readonly ambient: AmbientLife;
+  /** the birds and the wild animals */
+  readonly wildlife: Wildlife;
   /** the puddles the rain leaves */
   readonly puddles: Puddles;
   /** tumbleweeds and drifting sand */
   readonly desertWind: DesertWind;
+  /** the coast along the map's edges (edgeCoast.ts), painted again when the ground there moves */
+  private readonly coast = new Graphics();
+  private coastStale = false;
   /** out-of-map void ring */
   readonly border = new Container();
   /** The edge strip behind the map, under the ground, and before it, over all that stands. */
   readonly stripBack = new Container();
   readonly stripFront = new Container();
+  /** The rocks in the strip's sea, behind the map and before it (reefs.ts), once it is there. */
+  private readonly reefBack = new Container();
+  private readonly reefFront = new Container();
+  private reefs: ReefView | null = null;
   /** The strip's blocks, each shown while the region beside it is revealed. */
   private readonly strip = new EdgeStripView(this.stripBack, this.stripFront, (region) =>
     this.regions.isRevealed(region),
@@ -372,12 +437,19 @@ export class WorldRenderer {
   readonly tubes = new HyperTubes(this.objects);
   /** The frame each track sprite shows (`setTrack`): a plain straight takes a level crossing. */
   private trackFrames = new Map<number, string>();
+  /** moves when a track or a road does: what stands along the lines follows it (dressing.ts) */
+  private lineVersion = 0;
   /** The level-crossing decks by tile, and the meshes of those on a climbing straight. */
   private decks = new Map<number, Sprite>();
   private deckMeshes = new Map<number, Mesh>();
   private structures = new Map<string, Sprite>();
   private groundSprites: Sprite[] = [];
   private fogShapes = new Map<number, Graphics>();
+  /**
+   * The veil over what stands up past a chunk's upper edges where nothing beyond them is known. It
+   * shows as the map's rim goes (`showRim`): the sea there needs no veil.
+   */
+  readonly fogHem = new Graphics({ visible: false });
   /** regions whose ground and props have been built */
   private builtRegions = new Set<number>();
   private waterSprites: { s: Sprite; base: string }[] = [];
@@ -430,8 +502,10 @@ export class WorldRenderer {
     string,
     { x: number; y: number; dx: number; dy: number; marker: boolean }
   >();
-  private surfaces = new SurfaceAssets();
+  readonly surfaces = new SurfaceAssets();
   private windowLights = new Map<string, Sprite>();
+  /** seconds until the windows by the water are looked for again */
+  private shoreLit = 0;
   /** The warm pool of light each lit building throws on the ground at night, by structure. */
   private lightPools = new Map<string, Sprite>();
   /** The landmarks as the game last handed them in (`setLandmarks`). */
@@ -445,6 +519,12 @@ export class WorldRenderer {
   private groundFits = new Map<string, GroundFitSprites>();
   /** The buildings' cast shadows: on the ground, under the track and everything that stands. */
   private contactGround = new Container({ cullableChildren: true });
+  /** The terrain dressing's flat pieces: paths and crops, over the ground and under the track. */
+  private readonly dressingGround = new Container();
+  /** Fences, hedges, paths, crops and small goods round the places (dressing.ts); picture only. */
+  readonly dressing: Dressing;
+  /** The places that are dressed, as the game has them (dressingSites.ts); the game sets it. */
+  dressingSites: () => readonly DressingSite[] = () => [];
   /** Each building's yard and plinth, keyed like its structure. */
   private footings = new Map<string, Footing>();
   /** Whether a road lies on tile (x, y) (src/sim/roads.ts): a door path runs on to it. */
@@ -479,6 +559,43 @@ export class WorldRenderer {
   private rippleRefresh = 0;
   /** Whether all water moves (the setting); off, the still water of before #365. */
   movingWater = true;
+  /** the water's own drawing; null under Node or without WebGL, where the painted water shows */
+  readonly water: WaterMesh | null = null;
+  private lags: ((i: number) => number) | null = null;
+  private readonly forWater: WaterFrame & { tint: [number, number, number] } = {
+    dt: 0,
+    clock: 0,
+    view: { x: 0, y: 0, w: 0, h: 0 },
+    zoom: 1,
+    wind: { strength: 0, tile: { x: 1, y: 0 } },
+    rain: 0,
+    night: 0,
+    tint: [1, 1, 1],
+    life: 1,
+    afloat: [],
+    afloatCount: 0,
+    standing: [],
+    standingVersion: 0,
+    lanterns: [],
+    harbours: [],
+    shoreLights: [],
+  };
+  /** The game is paused: the boats and the swans stay where they are. */
+  paused = false;
+  /**
+   * How much of the water's small life shows, 0 to 1: the far view fades it out, where a ripple is
+   * thinner than a pixel and the whole land's would be drawn at once.
+   */
+  waterLife = 1;
+  /** The veil over an uncharted chunk beside the land: dark, or (the setting) a light one. */
+  private veil = VEIL_DARK;
+  /** The chunks not yet bought show through a light veil (the setting). */
+  set chunkPreview(on: boolean) {
+    const veil = on ? VEIL_LIGHT : VEIL_DARK;
+    if (veil === this.veil) return;
+    this.veil = veil;
+    this.rebuildFog();
+  }
   /** The wind the water moves in (`Weather`); the game sets it each frame. */
   wind: WaterWind | undefined;
   /** How much rain shows, 0 to 1, for the rings on the water; the game sets it each frame. */
@@ -522,12 +639,50 @@ export class WorldRenderer {
     readonly map: GameMap,
     readonly regions: RegionState,
   ) {
-    this.landscape = new Landscape(map, this.flattened, this.railBeds);
+    if (WaterMesh.possible())
+      this.water = new WaterMesh({
+        map,
+        elevation: (x, y) => this.elevationOf(x, y),
+        revealed: (x, y) => this.isBuilt(x, y),
+        lag: (i) => (this.lags ??= lagsOf(map))(i),
+        lost: () => {
+          this.coast.renderable = true;
+          this.landscape.paintWater();
+          this.waterMotion?.drawLayers();
+          for (const f of this.groundFits.values()) if (f.overWater) f.shadow.visible = true;
+        },
+      });
+    this.landscape = new Landscape(
+      map,
+      this.flattened,
+      this.railBeds,
+      undefined,
+      this.water !== null,
+    );
     this.harvest = new HarvestHighlight(map, (x, y) => this.surfacePoint(x, y));
     this.buildingLife = new BuildingLife(this.atlas, this.objects, this.surfaces);
     this.ambient = new AmbientLife(this.atlas, this.objects, map, (x, y) => {
       const i = y * map.w + x;
       return this.trackFrames.has(i) || this.roads.has(i);
+    });
+    this.wildlife = new Wildlife(this.atlas, this.objects, map, {
+      clear: (x, y) => {
+        if (x < 0 || y < 0 || x >= map.w || y >= map.h) return false;
+        const i = idx(map, x, y);
+        return (
+          this.isBuilt(x, y) &&
+          !this.trackFrames.has(i) &&
+          !this.trackSprites.has(i) &&
+          !this.roads.has(i) &&
+          !this.landmarkCover.has(i) &&
+          !this.city.has(i) &&
+          !this.occupied(x, y) &&
+          !this.dressing.covers(x, y) &&
+          !map.props.get(i)?.some((p) => p.kind === 'wheat')
+        );
+      },
+      town: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && this.city.has(idx(map, x, y)),
+      elevation: (x, y) => this.elevationOf(x, y),
     });
     this.desertWind = new DesertWind(
       this.objects,
@@ -569,6 +724,7 @@ export class WorldRenderer {
       (x, y) => this.elevationOf(x, y),
       (x, y) => this.isBuilt(x, y),
     );
+    this.waterMotion.layered = this.water === null;
     this.wheat = new WheatFields(map.w, map.h);
     this.wheatHost = {
       site: (x, y) => this.fieldSite(x, y),
@@ -609,30 +765,41 @@ export class WorldRenderer {
     this.root.addChild(
       this.border,
       this.stripBack,
+      this.reefBack,
       this.landscape.root,
       this.ground,
+      ...(this.water ? [this.water.root] : []),
       this.waterDetails,
       this.waterMotion!.root,
+      this.dressingGround,
+      this.paintCoast(),
       this.contactGround,
       this.glassLayer,
       this.piers,
       this.platforms,
       this.track,
       this.crossings,
+      this.trainShade,
       this.glassOver,
       this.lights,
       this.harvest.layer,
       this.objects,
+      this.leafFall.root,
       this.fog,
+      this.fogHem,
       this.stripFront,
-      buildEdgeHaze(this.map.w, this.map.h),
+      ...(this.water ? [this.water.front] : []),
+      this.reefFront,
       this.overlay,
     );
+    // the water's own drawing has the coast in it
+    this.coast.renderable = !this.water?.drawn;
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
     // instead (chunkCull.ts), keeping their children, and so the depth order, as they are
     cullByChunk(this.root, [
       this.border,
       this.stripBack,
+      this.reefBack,
       this.landscape.root,
       this.ground,
       this.contactGround,
@@ -644,14 +811,89 @@ export class WorldRenderer {
       this.objects,
       this.fog,
       this.stripFront,
+      this.reefFront,
       this.overlay,
     ]);
+    this.banks = new RiverBanks({
+      atlas,
+      map,
+      objects: this.objects,
+      ground: this.contactGround,
+      lights: this.lights,
+      revealed: (x, y) => this.isBuilt(x, y),
+      context: {
+        occupied: (x, y) => this.tileTaken(x, y),
+        paved: (x, y) => this.city.has(idx(map, x, y)),
+        deck: (x, y) => {
+          const i = idx(map, x, y);
+          return (
+            map.terrain[i] === Terrain.Water && (this.trackSprites.has(i) || this.roads.has(i))
+          );
+        },
+      },
+      surface: (x, y) => this.surfacePoint(x, y),
+      tint: () => this.propTint,
+      behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
+      foams: () => this.water?.drawn === true,
+      hidden: (x, y) => this.beamOver(x, y),
+      shaded: () => (this.landscape.failed ? null : (this.water?.shore ?? null)),
+      // an island's palm fades before a train too, as the map's own trees do
+      sway: (s, kind, key) =>
+        key.startsWith('isle/palm')
+          ? this.treeSway.add(s, 'palm', (level) => this.surfaces.faded(key, atlas.get(key), level))
+          : this.treeSway.add(s, kind, null, key),
+    });
+    this.dressing = new Dressing({
+      sway: (s, kind) => this.treeSway.add(s, kind, null, `dressing/${kind}`),
+      atlas,
+      map,
+      objects: this.objects,
+      ground: this.dressingGround,
+      lights: this.lights,
+      sites: () => this.dressingSites(),
+      regrow: (x, y) => {
+        const i = idx(map, x, y);
+        this.showProps(i);
+        if (!map.props.has(i)) this.buildScatterAt(x, y);
+      },
+      env: () => ({
+        revealed: (x, y) => this.isBuilt(x, y),
+        track: (x, y) => this.trackSprites.has(idx(map, x, y)),
+        road: (x, y) => this.roads.has(idx(map, x, y)),
+        occupied: (x, y) => this.occupied(x, y),
+        landmark: (x, y) => this.landmarkCover.has(idx(map, x, y)),
+        city: (x, y) => this.city.has(idx(map, x, y)),
+      }),
+      surface: (x, y) => this.surfacePoint(x, y),
+      tints: () => ({ ground: this.groundTint, props: this.propTint }),
+      shadowOf: (frame) =>
+        atlas.has(frame) ? this.surfaces.groundFit(frame, atlas.get(frame), 1).shadow : null,
+      crossAxis: (x, y) => {
+        const i = idx(map, x, y),
+          frame = this.trackFrames.get(i);
+        return frame !== undefined && this.trackSprites.has(i) ? crossingAxis(frame) : null;
+      },
+      setCrossings: (tiles) => this.setPathCrossings(tiles),
+      setRoadJoins: (tiles) => {
+        const was = this.pathJoins;
+        this.pathJoins = tiles;
+        this.updateRoads(new Set([...was.keys(), ...tiles.keys()]));
+      },
+      lines: { version: () => this.lineVersion, rails: () => this.groundRails() },
+    });
+    if (
+      import.meta.env.DEV &&
+      typeof location !== 'undefined' &&
+      new URLSearchParams(location.search).get('dressing') === 'off'
+    )
+      this.dressing.enabled = false;
     this.buildBorder();
     this.buildGround();
     this.buildProps();
     this.rebuildFog();
   }
 
+  private readonly banks: RiverBanks;
   private city = new Set<number>();
   /** The doorsteps the painter lays (`pavingDoorsteps`), four numbers each. */
   private doorsteps: readonly number[] = [];
@@ -712,6 +954,7 @@ export class WorldRenderer {
    */
   roadChanged(x: number, y: number) {
     const { w, h } = this.map;
+    this.lineVersion++;
     if (x >= 0 && y >= 0 && x < w && y < h) {
       const k = y * w + x;
       if (this.roadAt(x, y)) this.roads.add(k);
@@ -776,9 +1019,12 @@ export class WorldRenderer {
    */
   private roadCodeAt(x: number, y: number) {
     if (!this.hasRoad(x, y)) return -1;
-    const doors = this.doorsByReach.get(idx(this.map, x, y)) ?? [],
-      sides = roadSides((rx, ry) => this.hasRoad(rx, ry), doors, x, y);
-    let pinned = doorSides(doors, x, y);
+    const i = idx(this.map, x, y),
+      doors = this.doorsByReach.get(i) ?? [],
+      // a dressing path that ends here is met as a door is
+      paths = this.pathJoins.get(i) ?? 0,
+      sides = roadSides((rx, ry) => this.hasRoad(rx, ry), doors, x, y) | paths;
+    let pinned = doorSides(doors, x, y) | paths;
     for (const d of DIRS)
       if (sides & (1 << d) && this.crossingAt(x + DIR_DX[d], y + DIR_DY[d])) pinned |= 1 << d;
     return roadCode(sides, pinned, this.crossingAt(x, y));
@@ -883,6 +1129,7 @@ export class WorldRenderer {
   private buildRegion(ri: number) {
     if (this.builtRegions.has(ri)) return;
     this.builtRegions.add(ri);
+    this.water?.reveal();
     this.marksStale = true;
     const r = this.regions.regionRect(ri);
     const { w, h } = this.map;
@@ -923,6 +1170,7 @@ export class WorldRenderer {
         const list = this.map.props.get(i);
         if (list && !this.propSprites.has(i)) this.buildPropsAt(i, list);
         else if (!list) this.buildScatterAt(x, y);
+        if (list) this.banks.build(x, y);
       }
     this.applyTintTo(r.x, r.y, x1, y1);
   }
@@ -938,7 +1186,7 @@ export class WorldRenderer {
     s.anchor.set(f.anchorX, f.anchorY);
     const p = tileToWorld(x, y);
     s.position.set(p.x, p.y);
-    s.visible = !this.landscape.active || !this.landscape.isPainted(x, y);
+    s.visible = !this.landscape.active || !this.landscape.covers(x, y);
     if (this.map.terrain[idx(this.map, x, y)] === Terrain.Water) {
       this.waterSprites.push({ s, base: frame.slice(0, -3) });
     }
@@ -947,9 +1195,15 @@ export class WorldRenderer {
 
   /** Re-texture a ground tile (after flattening a hill, etc). */
   refreshGround(x: number, y: number) {
+    if (editedShore(this.map, x, y)) {
+      this.lags = null;
+      this.water?.shoreMoved();
+      this.waterMotion?.shoreMoved();
+    }
     this.marksStale = true;
     this.landscape.invalidate(x, y, 'ground');
     this.portals.touch(x, y);
+    this.moveCoast(x, y);
     // the water painted there may have moved under a bridge: it is drawn again (animate)
     if (!this.bridgeWaterChanged && this.nearTexturedBridge(x, y)) this.bridgeWaterChanged = true;
     const i = idx(this.map, x, y);
@@ -959,7 +1213,7 @@ export class WorldRenderer {
     const f = this.atlas.get(frame);
     s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);
-    s.visible = !this.landscape.active || !this.landscape.isPainted(x, y);
+    s.visible = !this.landscape.active || !this.landscape.covers(x, y);
     const isWater = this.map.terrain[i] === Terrain.Water;
     const wi = this.waterSprites.findIndex((w) => w.s === s);
     if (isWater && wi < 0) this.waterSprites.push({ s, base: frame.slice(0, -3) });
@@ -1026,6 +1280,7 @@ export class WorldRenderer {
    */
   retileMany(tiles: readonly { x: number; y: number }[]) {
     this.noteLevels(tiles);
+    for (const t of tiles) this.dressing.touch(t.x, t.y);
     const built = tiles.filter((t) => this.isBuilt(t.x, t.y));
     for (const t of built) this.refreshGround(t.x, t.y);
     for (const { x, y } of built) {
@@ -1126,23 +1381,50 @@ export class WorldRenderer {
       const k = idx(this.map, xx, yy);
       this.showProps(k);
       for (const { s, ox, oy } of this.scatterSprites.get(k) ?? [])
-        s.visible = !this.beamOver(xx + ox, yy + oy);
+        s.visible =
+          !this.beamOver(xx + ox, yy + oy) &&
+          !this.offShore(xx + ox, yy + oy) &&
+          !OFF_GROUND.has(s);
     }
+  }
+  /**
+   * What stands at (x, y) would stand in the sea past the map: the coast covers the place, or it is
+   * the crest of a cliff that falls to one of the two far edges, whose foot the ground hides, so
+   * that a tree there grows out of the water.
+   */
+  private offShore(x: number, y: number) {
+    const { w, h } = this.map,
+      here = this.elevationOf(x, y),
+      crest =
+        (y < CREST_TILES && this.elevationOf(x, 0) - here > CREST_DROP) ||
+        (x < CREST_TILES && this.elevationOf(0, y) - here > CREST_DROP);
+    return crest || seaCovers(x, y, w, h);
   }
   private showProps(i: number, railed = this.trackSprites.has(i)) {
     const flat = this.flattened.has(i),
       road = this.roads.has(i),
-      paved = this.paved(i),
-      covered = this.landmarkCover.has(i);
+      tx = i % this.map.w,
+      ty = Math.floor(i / this.map.w),
+      paved = this.paved(i) || this.dressing.covers(tx, ty),
+      covered = this.landmarkCover.has(i),
+      felled = this.dressing.clears(tx, ty);
     for (const s of this.propSprites.get(i) ?? [])
       s.visible =
         !flat &&
         !covered &&
+        !(felled && this.trees.has(s)) &&
         !(railed && this.cutSprites.has(s)) &&
         !(road && !this.deposits.has(s)) &&
         !(paved && this.paveCleared.has(s)) &&
         !this.underBeam(s) &&
-        !this.baseCovered(s);
+        !this.baseCovered(s) &&
+        !this.inTheSea(s) &&
+        !OFF_GROUND.has(s);
+  }
+  /** A prop whose base lies under the sea of the map's coast (edgeCoast.ts) would stand in the water. */
+  private inTheSea(s: Sprite) {
+    const at = PROP_BASE.get(s);
+    return !!at && this.offShore(at.x, at.y);
   }
   /**
    * A tree's trunk would stand on the face of a bank in front of it, not on ground, when that bank
@@ -1215,12 +1497,14 @@ export class WorldRenderer {
   private readonly depositMarks = new Graphics();
   private propSprite(x: number, y: number, p: PropInstance) {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
-    const key = `props/${p.kind}_${p.variant}`;
+    // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
+    const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
+      key = isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`;
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
     const s = new Sprite(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
-    if (isTree(p.kind)) s.scale.set(TREE_SCALE);
+    if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
     if (p.kind === 'oil') {
       const q = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1409);
@@ -1231,10 +1515,13 @@ export class WorldRenderer {
     s.position.set(Math.round(wp.x), Math.round(wp.y + this.elevationOf(x + p.ox, y + p.oy)));
     s.zIndex = depthKey(x + p.ox, y + p.oy, 10);
     PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
+    // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
+    if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
     s.cullable = true;
     s.tint = this.propTint;
-    this.objects.addChild(s);
-    this.treeSway.add(s, p.kind, (level) => this.surfaces.faded(key, f, level));
+    if (LOW_PROPS.has(p.kind)) LOW.add(s);
+    this.lay(s, x, y);
+    this.treeSway.add(s, p.kind, (level) => this.surfaces.faded(key, f, level), key);
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */
@@ -1243,14 +1530,13 @@ export class WorldRenderer {
     const i = idx(this.map, x, y);
     for (const { s } of this.scatterSprites.get(i) ?? []) s.destroy();
     this.scatterSprites.delete(i);
+    this.banks.drop(i);
     if (this.behindDecks.has(i)) return;
     if (!this.isBuilt(x, y)) return;
+    this.banks.build(x, y);
     const list = scatterFor(this.map, x, y, {
-      occupied: (xx, yy) =>
-        this.trackSprites.has(idx(this.map, xx, yy)) ||
-        this.roads.has(idx(this.map, xx, yy)) ||
-        this.landmarkCover.has(idx(this.map, xx, yy)) ||
-        this.occupied(xx, yy),
+      banks: this.banks.ready,
+      occupied: (xx, yy) => this.tileTaken(xx, yy),
       city: (xx, yy) => this.city.has(idx(this.map, xx, yy)),
       // A stacked bank passes through: one neighbour a level up, another a level down.
       steep: (xx, yy) => {
@@ -1268,15 +1554,47 @@ export class WorldRenderer {
     for (const p of list) {
       const s = this.propSprite(x, y, p);
       if (!s) continue;
-      s.visible = !this.beamOver(x + p.ox, y + p.oy);
+      s.visible =
+        !this.beamOver(x + p.ox, y + p.oy) &&
+        !this.offShore(x + p.ox, y + p.oy) &&
+        !OFF_GROUND.has(s);
       sprites.push({ s, ox: p.ox, oy: p.oy });
     }
     if (sprites.length) this.scatterSprites.set(i, sprites);
+  }
+  /**
+   * Puts a prop on the map: among the standing things, or on the ground if it is low and rails run
+   * just in front of it. A long wagon is sorted by its middle, so a bush beside its front half would
+   * be drawn over its deck.
+   */
+  private lay(s: Sprite, x: number, y: number) {
+    const layer = LOW.has(s) && this.behindRails(x, y) ? this.contactGround : this.objects;
+    if (s.parent !== layer) layer.addChild(s);
+  }
+  /** Do rails run on a tile just in front of (x, y), the camera's side? */
+  private behindRails(x: number, y: number) {
+    return [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ].some(([dx, dy]) => this.trackSprites.has(idx(this.map, x + dx, y + dy)));
+  }
+  /** Track, a road, a building, a landmark or dressing stands on the tile. */
+  private tileTaken(x: number, y: number) {
+    const i = idx(this.map, x, y);
+    return (
+      this.trackSprites.has(i) ||
+      this.roads.has(i) ||
+      this.landmarkCover.has(i) ||
+      this.dressing.covers(x, y) ||
+      this.occupied(x, y)
+    );
   }
   /** Something was built or cleared near (x, y): scatter there follows. */
   private refreshScatter(x: number, y: number, radius: number) {
     // a busy neighbour thins a tile's scatter (clusters.ts), so the ring round it follows too
     radius = Math.max(radius, 1);
+    this.dressing.touch(x, y, radius);
     this.puddles.invalidate(x, y);
     this.desertWind.invalidate();
     for (let dy = -radius; dy <= radius; dy++)
@@ -1285,6 +1603,10 @@ export class WorldRenderer {
           yy = y + dy;
         if (xx >= 0 && yy >= 0 && xx < this.map.w && yy < this.map.h)
           if (!this.map.props.has(idx(this.map, xx, yy))) this.buildScatterAt(xx, yy);
+          else {
+            this.banks.build(xx, yy);
+            for (const s of this.propSprites.get(idx(this.map, xx, yy)) ?? []) this.lay(s, xx, yy);
+          }
       }
   }
 
@@ -1301,6 +1623,9 @@ export class WorldRenderer {
   rebuildFog() {
     for (const g of this.fogShapes.values()) g.destroy();
     this.fogShapes.clear();
+    this.fogHem.clear();
+    const known = (x: number, y: number) =>
+      inBounds(this.map, x, y) && this.regions.isRevealed(this.regions.regionIndex(x, y));
     for (let i = 0; i < this.regions.unlocked.length; i++) {
       if (!this.regions.isRevealed(i)) continue;
       this.buildRegion(i);
@@ -1315,11 +1640,23 @@ export class WorldRenderer {
       const g = new Graphics();
       g.poly([a.x, a.y - HALF_H, b.x, b.y - HALF_H, c.x, c.y - HALF_H, d.x, d.y - HALF_H]).fill({
         color: 0x08080c,
-        alpha: 0.62,
+        alpha: this.veil,
       });
       g.cullable = true;
       this.fog.addChild(g);
       this.fogShapes.set(i, g);
+      // straight up from an edge lies HEM_TILES off both ways, so by the top corner the hem is cut
+      // short where it would come over the chunk across it
+      const cut = known(r.x - 1, r.y - 1) ? HEM_TILES : 0;
+      const hem = (px: number, py: number, qx: number, qy: number, tx: number, ty: number) => {
+        const up = (x: number, y: number) => tileToWorld(x - HEM_TILES, y - HEM_TILES);
+        const shape = [tileToWorld(px, py), up(px, py), up(tx, ty), tileToWorld(qx, qy)];
+        this.fogHem
+          .poly(shape.flatMap((v) => [v.x, v.y - HALF_H]))
+          .fill({ color: 0x08080c, alpha: this.veil });
+      };
+      if (!known(r.x - 1, r.y)) hem(r.x, y1, r.x, r.y, r.x, r.y + cut);
+      if (!known(r.x, r.y - 1)) hem(x1, r.y, r.x, r.y, r.x + cut, r.y);
     }
     // a region just revealed brings its landmarks' pictures
     this.syncLandmarks();
@@ -1352,22 +1689,39 @@ export class WorldRenderer {
     }
     return tiles;
   }
-  /** The fallback ground shows where nothing is painted yet; a peak stands only on painted ground. */
+  /**
+   * The fallback ground shows where nothing is painted yet, and where paint leaves it a hole (see
+   * `Landscape.covers`); a peak stands only on painted ground.
+   */
   private showGround(tiles: ReadonlySet<number> | null) {
     const { w } = this.map;
     for (const i of tiles ?? this.groundSprites.keys()) {
       const s = this.groundSprites[i];
-      if (s)
-        s.visible = !this.landscape.active || !this.landscape.isPainted(i % w, Math.floor(i / w));
+      if (s) s.visible = !this.landscape.active || !this.landscape.covers(i % w, Math.floor(i / w));
     }
     if (tiles) for (const i of tiles) this.refreshSummit(i % w, Math.floor(i / w));
     else this.refreshSummits();
   }
+  private paintCoast() {
+    const lift = (x: number, y: number) => this.elevationOf(x, y);
+    const { w, h, terrain } = this.map,
+      water = (x: number, y: number) =>
+        x >= 0 && y >= 0 && x < w && y < h && terrain[y * w + x] === Terrain.Water;
+    return paintCoast(this.coast, w, h, lift, water);
+  }
+  /** The ground at (x, y) may move: if the coast lies over it, it is painted again (animate). */
+  private moveCoast(x: number, y: number) {
+    // the coast reaches COAST_TILES in from each edge at most, the calm of open water CALM_TILES
+    const n = Math.max(COAST_TILES, CALM_TILES + 1);
+    if (x < n || y < n || x >= this.map.w - n || y >= this.map.h - n) this.coastStale = true;
+  }
+
   /** The ground of `tiles` (null: of any tile) moved: what stands on it goes with it. */
   private followGround(tiles: ReadonlySet<number> | null) {
     const { w } = this.map;
     if (tiles?.size !== 0) this.marksStale = true;
     this.showGround(tiles);
+    this.water?.touch(tiles);
     this.harvest.refresh();
     for (const i of tiles ?? this.trackSprites.keys()) {
       const s = this.trackSprites.get(i);
@@ -1413,10 +1767,26 @@ export class WorldRenderer {
 
   animate(dt: number) {
     this.strip.update(dt);
+    this.reefs?.update(dt, this.waterClock, this.movingWater);
+    this.dressing.update(this.view, dt);
+    if (this.wind) surge.blow(this.view, this.wind, this.movingWater ? dt : 0);
+    this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
+    this.banks.floaters.update(
+      this.paused ? 0 : dt,
+      dt,
+      this.waterClock,
+      this.waterLife > 0,
+      this.movingWater,
+      this.view,
+    );
     this.followDug();
     this.followLines();
     this.glass?.update(this.view);
     if (this.landscape.flush()) this.followGround(this.changedTiles());
+    if (this.coastStale) {
+      this.coastStale = false;
+      this.paintCoast();
+    }
     if (this.portalsFailed !== this.landscape.failed) {
       this.portalsFailed = this.landscape.failed;
       this.marksStale = true;
@@ -1440,6 +1810,9 @@ export class WorldRenderer {
     if (this.rippleRefresh > 0.12 && this.view) {
       this.rippleRefresh = 0;
       this.waterDetails.clear();
+    }
+    this.waterDetails.alpha = this.waterLife;
+    if (this.rippleRefresh === 0 && this.waterLife > 0 && this.view) {
       const view = this.view,
         rows = viewTileRows(view, RIPPLE_MARGIN, this.map.w, this.map.h);
       for (let y = rows.y0; y <= rows.y1; y++)
@@ -1464,17 +1837,20 @@ export class WorldRenderer {
             .stroke({ color: 0xb7d1be, width: 0.6, alpha: 0.04 + 0.055 * (1 + Math.sin(phase)) });
         }
     }
+    if (this.waterMotion)
+      this.waterMotion.root.alpha = this.waterLife * (1 - 0.65 * this.forWater.night);
     this.waterMotion?.update(
       dt,
       this.waterClock,
-      this.movingWater ? this.view : null,
+      this.movingWater && this.waterLife > 0 ? this.view : null,
       () => viewTileRows(this.view!, RIPPLE_MARGIN, this.map.w, this.map.h),
       this.builtRegions.size,
       this.wind,
       this.rain,
     );
+    this.drawWater(dt);
     this.waterPhase += dt;
-    if (this.waterPhase > 0.28) {
+    if (this.waterPhase > 0.28 && this.waterLife > 0) {
       this.waterPhase = 0;
       this.waterFrame = (this.waterFrame + 1) % 4;
       for (const w of this.waterSprites) {
@@ -1482,6 +1858,63 @@ export class WorldRenderer {
       }
     }
     this.updateFields();
+  }
+
+  /** The lit windows by the water, looked for again once a second while it is dark. */
+  private lightShore(dt: number) {
+    this.shoreLit -= dt;
+    if (this.shoreLit > 0 || this.forWater.night <= 0.02) return;
+    this.shoreLit = 1;
+    const out: ShoreLight[] = [];
+    for (const [id, { texture, anchor, position, scale }] of this.windowLights) {
+      const spots = this.surfaces.windowSpots.get(texture),
+        on = this.structureAnchors.get(id);
+      if (!spots?.length || !on || !this.structures.get(id)?.visible) continue;
+      const width = texture.width * scale.x,
+        height = texture.height * scale.y;
+      lightWater(
+        this.map,
+        (x, y) => this.elevationOf(x, y),
+        {
+          left: position.x - anchor.x * width,
+          top: position.y - anchor.y * height,
+          width,
+          height,
+          ground: this.elevationOf(on.x, on.y),
+        },
+        spots,
+        out,
+      );
+    }
+    this.forWater.shoreLights = out;
+  }
+
+  /** Hands the water's shader the frame (water/parts.ts). */
+  private drawWater(dt: number) {
+    const { water, forWater: f, view } = this;
+    if (!water || !view) return;
+    // the painted ground has gone for good: the per-tile ground has its own water
+    if (this.landscape.failed) {
+      water.root.visible = false;
+      return;
+    }
+    const { floaters } = this.banks;
+    f.dt = this.movingWater ? dt : 0;
+    f.clock += f.dt;
+    f.view = view;
+    f.zoom = this.root.scale.x;
+    if (this.wind) f.wind = this.wind;
+    f.rain = this.rain;
+    f.life = this.waterLife;
+    f.afloat = floaters.afloat;
+    f.afloatCount = floaters.afloatCount;
+    f.standing = this.banks.standing;
+    f.standingVersion = this.banks.standingVersion;
+    f.lanterns = floaters.lanterns;
+    f.harbours = floaters.harbours;
+    this.lightShore(dt);
+    water.update(f);
+    floaters.drawWater(f);
   }
 
   /**
@@ -1658,11 +2091,15 @@ export class WorldRenderer {
         sp.visible = !covered;
     };
     this.strip.set(meshes);
+    this.reefs ??= new ReefView(this.atlas, this.map, this.reefBack, this.reefFront, (x, y) =>
+      this.isBuilt(x, y),
+    );
     this.reportStripReach();
   }
   /** The strip goes on from the regions in view and from no others. */
   private showEdgeStrip() {
     this.strip.refresh();
+    this.reefs?.refresh();
     this.reportStripReach();
   }
   /** Tells what stands past the map now: each region in view, out to the strip's far edge. */
@@ -1717,7 +2154,9 @@ export class WorldRenderer {
         key,
         f,
         style.summitMatch ?? 0,
-        matched ? heightFactor(levelAt(this.map, x, y), style.heightLight ?? 0) : 1,
+        matched
+          ? sunLight(heightFactor(levelAt(this.map, x, y), style.heightLight ?? 0), ROCK_LUMA)
+          : 1,
         matched ? this.groundTint : 0xffffff,
       );
     if (s) s.texture = texture;
@@ -1755,12 +2194,34 @@ export class WorldRenderer {
   private summitTint() {
     return this.landscape.style.summitMatch === undefined ? this.groundTint : 0xffffff;
   }
-  setSeasonTint(ground: number, props: number) {
+  /**
+   * `dt` seconds on for what the wind moves in `view`: trees, plants, grass and what it takes off
+   * them. 0 while the game is paused.
+   */
+  blow(
+    dt: number,
+    wind: WindState,
+    season: Season,
+    view: { x: number; y: number; w: number; h: number },
+  ) {
+    this.treeSway.update(dt, wind, view);
+    this.landscape.blow(dt, wind);
+    this.leafFall.root.visible = true;
+    this.leafFall.update(dt, wind, season, this.treeSway.inView(view));
+  }
+  /** Seen from far off nothing sways, and no leaf is seen. */
+  rest() {
+    this.leafFall.root.visible = false;
+  }
+  /** The season over the ground and what stands on it; `snow` is how much of the ground it covers. */
+  setSeasonTint(ground: number, props: number, snow = 0) {
     this.groundTint = ground;
-    this.landscape.setTint(ground);
+    this.landscape.setTint(ground, snow);
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
+    this.banks.setTint(props);
+    this.dressing.setTint(ground, props);
     for (let i = 0; i < this.groundSprites.length; i++) {
       const s = this.groundSprites[i];
       if (!s) continue;
@@ -1800,8 +2261,31 @@ export class WorldRenderer {
   wornTrackGroups:
     ((line: TrackClass, state: WornState) => { name: string; generate: AtlasGenerator }[]) | null =
     null;
+  /** The group of two joined switches (`joinTrackGroup`); the game sets it, as `wornTrackGroups`. */
+  joinTrackGroup: ((set: JoinSet) => { name: string; generate: AtlasGenerator }) | null = null;
   /** the lines and states already asked for */
   private wornAsked = new Set<string>();
+  /** The frames the track tool shows on standing track in place of its own (`previewTrack`). */
+  private trackPreview = new Map<number, string | null>();
+  /**
+   * Show standing track as it would be after the piece in the player's hand is laid: each listed
+   * tile takes `frame`, in the ghost's `tint`, until a call no longer lists it; null leaves it bare.
+   */
+  previewTrack(tiles: readonly { x: number; y: number; frame: string | null }[], tint: number) {
+    const next = new Map(tiles.map((t) => [idx(this.map, t.x, t.y), t.frame]));
+    this.previewTint = tint;
+    for (const i of [...this.trackPreview.keys()])
+      if (!next.has(i)) {
+        this.trackPreview.delete(i);
+        this.showWear(i % this.map.w, Math.floor(i / this.map.w));
+      }
+    for (const [i, frame] of next) {
+      if (this.trackPreview.get(i) === frame) continue;
+      this.trackPreview.set(i, frame);
+      this.showWear(i % this.map.w, Math.floor(i / this.map.w));
+    }
+  }
+  private previewTint = 0xffffff;
   /** The wear of the pieces on these tiles changed. */
   wearChanged(tiles: readonly { x: number; y: number }[]) {
     for (const t of tiles) this.showWear(t.x, t.y);
@@ -1809,9 +2293,14 @@ export class WorldRenderer {
   /** Tile (x, y) as its wear says: the track piece, the deck over it, and how they are tinted. */
   private showWear(x: number, y: number) {
     const i = idx(this.map, x, y),
-      frame = this.trackFrames.get(i),
+      held = this.trackPreview.get(i),
+      frame = held ?? this.trackFrames.get(i),
       s = this.trackSprites.get(i);
     if (frame === undefined || !s) return;
+    if (held === null) {
+      s.texture = Texture.EMPTY;
+      return;
+    }
     const f = this.atlas.get(this.wornOr(frame, x, y));
     s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);
@@ -1829,20 +2318,45 @@ export class WorldRenderer {
    */
   private wornOr(frame: string, x: number, y: number) {
     const state = this.trackWearAt(idx(this.map, x, y));
-    if (state === 'healthy') return frame;
+    if (state === 'healthy') return this.drawnTrack(frame);
     const worn = this.wornName(frame, state, x, y);
     if (this.atlas.has(worn)) return worn;
     const line = frameLine(frame);
-    if (this.wornTrackGroups && !this.wornAsked.has(`${line}_${state}`)) {
+    const joined = joinedFrame(frame);
+    if (joined) this.askJoin(joined, state);
+    else if (this.wornTrackGroups && !this.wornAsked.has(`${line}_${state}`)) {
       this.wornAsked.add(`${line}_${state}`);
       for (const group of this.wornTrackGroups(line, state))
         void this.atlas.drawLate(group, () => this.wornCameIn(line, state));
     }
-    return frame;
+    return this.drawnTrack(frame);
   }
-  /** A page of worn frames is in: the tiles it has a frame for and that show another turn to it. */
-  private wornCameIn(line: TrackClass, state: WornState) {
-    for (const [i, frame] of this.trackFrames) {
+  /**
+   * The sound track frame to show for `frame`: a joined switch's is drawn when one is first asked
+   * for, and until it is in the switch shows as it turns alone.
+   */
+  drawnTrack(frame: string) {
+    if (this.atlas.has(frame)) return frame;
+    const joined = joinedFrame(frame);
+    if (!joined) return frame;
+    this.askJoin(joined);
+    return joined.turn;
+  }
+  /** Have a switch of `line` at turn `rot` drawn joined to one `span` tiles over, and that one. */
+  askJoin(of: { line: TrackClass; rot: number; span: number }, state: WearState = 'healthy') {
+    // two that face each other differ by half a turn: one set, named by the lower turn
+    const { line, span } = of,
+      rot = of.rot & ~2,
+      key = `${line}_join${span}_${rot}_${state}`;
+    if (!this.joinTrackGroup || this.wornAsked.has(key)) return;
+    this.wornAsked.add(key);
+    const group = this.joinTrackGroup({ line, state, join: span, rot });
+    void this.atlas.drawLate(group, () => this.wornCameIn(line, state));
+  }
+  /** A page of late frames is in: the tiles it has a frame for and that show another turn to it. */
+  private wornCameIn(line: TrackClass, state: WearState) {
+    for (const [i, own] of this.trackFrames) {
+      const frame = this.trackPreview.get(i) ?? own;
       if (this.trackWearAt(i) !== state || frameLine(frame) !== line) continue;
       const x = i % this.map.w,
         y = Math.floor(i / this.map.w),
@@ -1866,6 +2380,7 @@ export class WorldRenderer {
   private trackColour(i: number) {
     const hl = this.trackHighlight.get(i);
     if (hl !== undefined) return hl;
+    if (this.trackPreview.has(i)) return this.previewTint;
     const colour = this.nightColour(i);
     const state = this.trackWearAt(i),
       frame = this.trackFrames.get(i);
@@ -2037,19 +2552,23 @@ export class WorldRenderer {
     if (this.bridgeSurfaces) return true;
     const base = `${import.meta.env.BASE_URL}assets/bridge-surface-`;
     try {
-      const [stoneTop, stoneWall, woodTop, woodGrain] = await Promise.all(
-        ['stone-top', 'stone-wall', 'wood-top', 'wood-grain'].map((n) =>
+      const [stoneTop, stoneWall, woodTop, woodGrain, stoneTrim] = await Promise.all(
+        ['stone-top', 'stone-wall', 'wood-top', 'wood-grain', 'stone-trim'].map((n) =>
           Assets.load<Texture>(`${base}${n}.png`),
         ),
       );
-      for (const t of [stoneTop, stoneWall, woodTop, woodGrain]) prepareSurface(t.source);
-      this.bridgeSurfaces = { stoneTop, stoneWall, woodTop, woodGrain };
+      const surfaces = { stoneTop, stoneWall, woodTop, woodGrain, stoneTrim };
+      for (const t of Object.values(surfaces)) prepareSurface(t.source);
+      this.bridgeSurfaces = surfaces;
       return true;
     } catch {
       return false;
     }
   }
-  private texturedParts = new Map<number, { key: string; under: Container; near: Container }>();
+  private texturedParts = new Map<
+    number,
+    { key: string; under: Container; near: Container; planking: Container | null }
+  >();
   /** Tiles behind a raised deck, on which nothing that grows is drawn (`setRaisedDecks`). */
   private behindDecks = new Set<number>();
   /** The top of each raised deck in world px up, by tile: what the pointer and ghosts stand on. */
@@ -2122,16 +2641,19 @@ export class WorldRenderer {
       keep.add(k);
       const old = this.texturedParts.get(k);
       if (old?.key === key) continue;
-      if (old) for (const c of [old.under, old.near]) destroyBridgeParts(c);
+      if (old) this.destroyBridgeTile(old);
       const parts = this.bridgeParts(site, j, surfaces!);
       this.texturedParts.set(k, { key, ...parts });
     }
     for (const [k, old] of this.texturedParts)
       if (!keep.has(k)) {
-        for (const c of [old.under, old.near]) destroyBridgeParts(c);
+        this.destroyBridgeTile(old);
         this.texturedParts.delete(k);
       }
     this.refreshDecks(keep);
+  }
+  private destroyBridgeTile(t: { under: Container; near: Container; planking: Container | null }) {
+    for (const c of [t.under, t.near, t.planking]) if (c) destroyBridgeParts(c);
   }
   /** The sites of bridge tiles: each tile with the deck profile it stands on (a road deck's from its run). */
   private bridgeSitesOf(tiles: readonly TexturedBridge[]) {
@@ -2158,26 +2680,44 @@ export class WorldRenderer {
           ground: (tx: number, ty: number) => this.bridgeGround(tx, ty),
           top: this.groundTop(site.x + from, site.y + from, site.x + to, site.y + to),
         },
-        bridgePlan(site, joins, site.water),
+        // stone over a valley stands on arches as it does over water
+        bridgePlan(site, joins, site.water || this.overValley(site)),
         surfaces,
       );
     parts.under.zIndex = site.x + site.y;
     parts.near.zIndex = depthKey(site.x, site.y, 35);
     this.piers.addChild(parts.under);
     this.objects.addChild(parts.near);
+    // over the track piece, under anything else a crossing lays there
+    if (parts.planking) this.crossings.addChildAt(parts.planking, 0);
     return parts;
   }
+  /** A stone span with the ground far enough under its deck for an arch. */
+  private overValley(site: BridgeSite) {
+    return (
+      site.material === 'stone' &&
+      site.axis !== null &&
+      site.deck[2] - this.bridgeGround(site.x, site.y) > 10
+    );
+  }
   private bridgeGhostParts: { under: Container; near: Container }[] = [];
+  /** The ghost's one group: its alpha is applied to the whole picture, not to each mesh. */
+  private bridgeGhostRoot: Container | null = null;
   /**
    * The ghost of bridge tiles about to be placed: drawn by the very code that draws a placed bridge
    * (`bridgeTileMeshes`), from the same `TexturedBridge` the game gives it, joined with the bridges
-   * beside it as the placed ones will be, then tinted and see-through. Returns false when bridges
-   * are not drawn as meshes (the kit and procedural styles), where the caller shows a sprite.
+   * beside it as the placed ones will be. Every mesh keeps its own face shading (`tintOf` only
+   * multiplies it, so a bridge that can be built keeps its colours and one that cannot goes red),
+   * and the whole group is blended see-through once (a filter), so overlapping faces do not show
+   * through each other. `rails` is the rail a drag lays on each tile: its straight, drawn on the
+   * deck. Returns false when bridges are not drawn as meshes (the kit and procedural styles),
+   * where the caller shows a sprite.
    */
   setBridgeGhost(
     tiles: readonly TexturedBridge[],
     tintOf: (i: number) => number,
-    alpha = 0.75,
+    rails: readonly ({ cls: string; rot: number } | null)[] = [],
+    alpha = 0.85,
   ): boolean {
     this.clearBridgeGhost();
     const surfaces = this.bridgeMode === 'textured' ? this.bridgeSurfaces : null;
@@ -2190,25 +2730,63 @@ export class WorldRenderer {
           tiles.some((g) => Math.abs(g.x - t.x) <= 1 && Math.abs(g.y - t.y) <= 1),
       ),
       sites = this.bridgeSitesOf([...tiles, ...beside]),
-      joins = bridgeJoins(sites, this.map.w);
+      joins = bridgeJoins(sites, this.map.w),
+      root = Object.assign(new Container(), { sortableChildren: true }),
+      drawn: { under: Container; near: Container; rail: Sprite | null; depth: number }[] = [];
     for (const [i, site] of sites.slice(0, tiles.length).entries()) {
-      const parts = this.bridgeParts(site, joins.get(idx(this.map, site.x, site.y))!, surfaces),
-        tint = tintOf(i);
-      for (const c of [parts.under, parts.near]) {
-        c.alpha = alpha;
-        const paint = (n: Container) => {
-          if ('tint' in n) (n as unknown as { tint: number }).tint = tint;
-          n.children.forEach((k) => paint(k as Container));
+      const parts = this.bridgeParts(site, joins.get(idx(this.map, site.x, site.y))!, surfaces);
+      // no line is laid on a deck not yet built
+      if (parts.planking) destroyBridgeParts(parts.planking);
+      const tint = tintOf(i),
+        shade = (n: Container) => {
+          if ('tint' in n) {
+            const m = n as unknown as { tint: number };
+            m.tint = multiplyTint(m.tint, tint);
+          }
+          n.children.forEach((k) => shade(k as Container));
         };
-        paint(c);
+      shade(parts.under);
+      shade(parts.near);
+      let rail: Sprite | null = null;
+      const r = rails[i];
+      if (r) {
+        const frame = `track/straight_${r.cls}_${r.rot % 2}`;
+        if (this.atlas.has(frame)) {
+          const p = tileToWorld(site.x, site.y);
+          rail = this.makeOverlaySprite(frame);
+          rail.position.set(p.x, p.y - deckAtOffset(site, 0, 0));
+          rail.tint = tint;
+        }
       }
       this.bridgeGhostParts.push(parts);
+      drawn.push({ ...parts, rail, depth: site.x + site.y });
     }
+    // Far tiles first: every deck, then the rails on them, then each tile's near parapets.
+    drawn.sort((a, b) => a.depth - b.depth);
+    // (the parts carry the zIndex the placed bridge sorts by, which would put the rails first)
+    const n = drawn.length;
+    drawn.forEach((d, k) => {
+      d.under.zIndex = k;
+      if (d.rail) d.rail.zIndex = n + k;
+      d.near.zIndex = 2 * n + k;
+      root.addChild(d.under, d.near);
+      if (d.rail) root.addChild(d.rail);
+    });
+    root.filters = [new AlphaFilter({ alpha })];
+    // Like every other ghost, over the objects (a tree beside the stretch must not hide it), but
+    // under the cursor marks the overlay already holds.
+    this.overlay.addChildAt(root, 0);
+    this.bridgeGhostRoot = root;
     return true;
   }
   clearBridgeGhost() {
     for (const p of this.bridgeGhostParts) for (const c of [p.under, p.near]) destroyBridgeParts(c);
     this.bridgeGhostParts = [];
+    if (this.bridgeGhostRoot) {
+      // the filter and the rail sprites go with the group; its meshes are already destroyed above
+      this.bridgeGhostRoot.destroy({ children: true });
+      this.bridgeGhostRoot = null;
+    }
   }
   /**
    * The edges of road deck `t` its road leaves through (N, E, S, W): its ends along its axis where
@@ -2496,8 +3074,21 @@ export class WorldRenderer {
       this.platformMasks.delete(key);
     }
   }
+  /** The straight track that lies on the ground: not on a bridge, a ramp or in a tunnel. */
+  private *groundRails(): Iterable<RailTile> {
+    for (const [i, frame] of this.trackFrames) {
+      const s = straightOf(frame);
+      if (!s) continue;
+      const x = i % this.map.w,
+        y = Math.floor(i / this.map.w);
+      if (this.deckTops?.has(i)) continue;
+      if (Math.abs(this.railAt(x, y).dz - this.elevationOf(x, y)) < 1) yield { x, y, ...s };
+    }
+  }
+
   setTrack(x: number, y: number, frame: string | null) {
     const i = idx(this.map, x, y);
+    if (this.trackFrames.get(i) !== (frame ?? undefined)) this.lineVersion++;
     let s = this.trackSprites.get(i);
     const beam =
       STANDING_TRACK.test(this.trackFrames.get(i) ?? '') || STANDING_TRACK.test(frame ?? '');
@@ -2583,6 +3174,21 @@ export class WorldRenderer {
     }
     this.updateRoads(around);
   }
+  /** The road tiles a dressing path ends at, and the sides it comes from. */
+  private pathJoins: ReadonlyMap<number, number> = new Map();
+  /** The tiles where a dressing path crosses a rail, and the axis it runs along there. */
+  private pathCross = new Map<number, 'x' | 'y'>();
+  /**
+   * The dressing's paths that cross a rail (`Dressing`): each gets the level-crossing deck a road
+   * would, so the crossing reads on the rail. A tile whose crossing came or went is drawn again.
+   */
+  private setPathCrossings(tiles: ReadonlyMap<number, 'x' | 'y'>) {
+    const was = this.pathCross,
+      w = this.map.w;
+    this.pathCross = new Map(tiles);
+    for (const k of new Set([...was.keys(), ...tiles.keys()]))
+      if (was.get(k) !== tiles.get(k)) this.refreshDeck(k % w, Math.floor(k / w));
+  }
   /**
    * The level-crossing deck on tile (x, y) (#309): its frame over a plain straight of a line with
    * level crossings where a road lies on it, at the place and with the transform of the track piece
@@ -2592,8 +3198,11 @@ export class WorldRenderer {
   private refreshDeck(x: number, y: number) {
     const i = idx(this.map, x, y),
       track = this.trackFrames.get(i),
+      // a road lies on it, or a dressing path crosses it square to the track
+      crossed =
+        this.roads.has(i) || (track !== undefined && this.pathCross.get(i) === crossingAxis(track)),
       frame =
-        this.roads.has(i) && track !== undefined && this.trackSprites.has(i)
+        crossed && track !== undefined && this.trackSprites.has(i)
           ? levelCrossingFrame(track)
           : null;
     let s = this.decks.get(i);
@@ -2632,6 +3241,7 @@ export class WorldRenderer {
       else this.railBeds.delete(k);
       this.landscape.invalidate(x, y);
       this.portals.touch(x, y);
+      this.moveCoast(x, y);
       // the relief carves a cut under its rail; an ordinary bed leaves the sheet as it is
       if (this.underground.isCut(x, y)) this.sheetMoves++;
       const s = this.trackSprites.get(k);
@@ -2660,6 +3270,10 @@ export class WorldRenderer {
       sgx: bed.axis === 'x' ? grade : 0,
       sgy: bed.axis === 'y' ? grade : 0,
     };
+  }
+  /** Whether tile position (x, y) is on a floor dug under the ground, seen or not. */
+  underHill(x: number, y: number) {
+    return this.underground.floorAt(Math.round(x), Math.round(y)) !== undefined;
   }
   /** Height of a bridge deck above the ground under it, in world pixels (0 off bridges). */
   deckLift(x: number, y: number) {
@@ -2777,9 +3391,79 @@ export class WorldRenderer {
     return this.landscape.groundAllows(x, y, need);
   }
 
+  /**
+   * The buildings that share a depth key, by key, with the tiles each stands on: they are drawn in
+   * the order of those tiles, not of the order they were placed in (depthTies.ts).
+   */
+  private readonly tieGroups = new Map<number, Map<string, Footprint>>();
+  private readonly tieKeys = new Map<string, number>();
+  /**
+   * Building `id` is sorted at `key` and stands on `foot` (none: it takes no part). The others of
+   * its key are put in order again; the depth `id` itself is drawn at is returned.
+   */
+  private sortAmongEquals(id: string, key: number, foot: Footprint | undefined): number {
+    const was = this.tieKeys.get(id);
+    if (was !== undefined && (was !== key || !foot)) {
+      this.tieKeys.delete(id);
+      const old = this.tieGroups.get(was);
+      old?.delete(id);
+      if (old?.size) this.orderTies(was, id);
+      else this.tieGroups.delete(was);
+    }
+    if (!foot) return key;
+    let group = this.tieGroups.get(key);
+    if (!group) this.tieGroups.set(key, (group = new Map()));
+    group.set(id, foot);
+    this.tieKeys.set(id, key);
+    return key + this.orderTies(key, id);
+  }
+  /** Raise each building of a depth key to its place among them; `self`'s step is returned, not applied. */
+  private orderTies(key: number, self: string | null): number {
+    const group = this.tieGroups.get(key);
+    if (!group) return 0;
+    const ids = [...group.keys()];
+    const offsets = tieOffsets([...group.values()]);
+    let own = 0;
+    ids.forEach((id, i) => {
+      if (id === self) own = offsets[i];
+      else this.raiseTo(id, key + offsets[i]);
+    });
+    return own;
+  }
+  /** Move a building's picture to depth `to`, and what is drawn with it by the same step. */
+  private raiseTo(id: string, to: number) {
+    const s = this.structures.get(id);
+    if (!s) return;
+    const by = to - s.zIndex;
+    if (by === 0) return;
+    s.zIndex = to;
+    const fit = this.groundFits.get(id);
+    for (const part of [
+      this.windowLights.get(id),
+      fit?.foot,
+      fit?.weeds,
+      this.footings.get(id)?.plinth,
+    ])
+      if (part) part.zIndex += by;
+  }
+
+  /** The harbours: their jetties and boats on the water behind them (boatView.ts). */
+  setHarbours(harbours: readonly Harbour[]) {
+    this.banks.floaters.setHarbours(harbours);
+  }
+
   /** Place or update a tall structure sprite keyed by id in the depth-sorted object layer. */
   private readonly structureOvers = new Map<string, Sprite>();
-  setStructure(id: string, x: number, y: number, frame: string, layer = 20, dy = 0, dx = 0) {
+  setStructure(
+    id: string,
+    x: number,
+    y: number,
+    frame: string,
+    layer = 20,
+    dy = 0,
+    dx = 0,
+    foot?: Footprint,
+  ) {
     const f = this.atlas.get(frame);
     const marker = layer >= MARKER_LAYER;
     this.structureAnchors.set(id, { x, y, dx, dy, marker });
@@ -2793,15 +3477,20 @@ export class WorldRenderer {
     // texture, anchor and size: a reused sprite never keeps the size of the frame it showed
     const building = this.setSpriteFrame(s, frame);
     this.seatOnRail(s, id, x, y, dx, dy);
-    s.zIndex = depthKey(x, y, layer);
+    s.zIndex = this.sortAmongEquals(id, depthKey(x, y, layer), foot);
     // only a building has window lights and a ground fit; drop those of a building shown before
     // nor has one that stands in a room inside a mountain: no ground to fit, no sky over it
-    if (!building || this.floorUnder(id, x, y) !== undefined) this.dropBuildingDressing(id);
-    else {
+    const underRock = this.floorUnder(id, x, y) !== undefined;
+    if (!building || underRock) {
+      this.dropBuildingDressing(id);
+      // a depot at its own size is a copy too, for the winter's snow on its roof (seasonCoat.ts)
+      if (!marker && !underRock && frame.startsWith('structures/depot'))
+        s.texture = this.surfaces.picture(frame, f);
+    } else {
       // a copy of its atlas frame, texel for texel, sampled without mipmaps (surfaceAssets.ts)
       s.texture = this.surfaces.picture(frame, f);
       this.buildingLife.place(id, s, frame, building.scale);
-      const art = this.fitToGround(id, s, frame, f, building.scale, x, y);
+      const art = this.fitToGround(id, s, frame, f, building.scale, x, y, dx, dy);
       this.setFooting(id, s, frame, building.scale, x, y, dx, dy, art.base ?? null);
       let light = this.windowLights.get(id);
       if (!light) {
@@ -2842,15 +3531,19 @@ export class WorldRenderer {
     scale: number,
     x: number,
     y: number,
+    dx: number,
+    dy: number,
   ) {
     const art = this.surfaces.groundFit(frame, f, scale);
     let fit = this.groundFits.get(id);
     if (!fit) {
       fit = {
+        overWater: false,
         shadow: new Sprite({ cullable: true }),
         foot: new Sprite({ cullable: true }),
         weeds: new Sprite({ cullable: true }),
         weedsTexture: null,
+        anchor: { x, y },
         feet: [],
         x: 0,
         y: 0,
@@ -2869,9 +3562,20 @@ export class WorldRenderer {
       sprite.texture = layer.texture;
       sprite.anchor.set(layer.anchorX, layer.anchorY);
     }
+    fit.overWater = /^structures\/harbour_/.test(frame);
+    if (fit.overWater && this.water?.drawn) fit.shadow.visible = false;
     fit.feet = art.feet;
     fit.x = Math.round(x);
     fit.y = Math.round(y);
+    const off = worldToTile(dx, dy);
+    fit.anchor = { x: x + off.x, y: y + off.y };
+    // a shadow is fainter on water, which throws the sky back
+    const wet = [
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ].filter(([ox, oy]) => terrainAt(this.map, fit.x + ox, fit.y + oy) === Terrain.Water);
+    fit.shadow.alpha = 1 - 0.16 * wet.length;
     this.growWeeds(fit);
     setOwnTint(fit.weeds, this.propTint);
     placeGroundFit(fit, s);
@@ -3019,13 +3723,26 @@ export class WorldRenderer {
   }
   /** Draw a building's weeds and pebbles for the ground its tile has now (none on paving). */
   private growWeeds(fit: GroundFitSprites) {
-    const { x, y, feet } = fit,
+    const { x, y } = fit,
+      feet = fit.feet,
       ground = footGround(materialAt(this.map, x, y), this.city.has(idx(this.map, x, y))),
       on = `${x},${y}|${ground}`;
     if (fit.drawn?.feet === feet && fit.drawn.on === on) return;
     fit.drawn = { feet, on };
+    // none grows along a wall that stands in the water: a harbour's quay
+    const dry = feet.filter((f) => {
+      const at = worldToTile(f.x, f.y),
+        [ox, oy] = f.right ? [0.15, 0] : [0, 0.15];
+      return (
+        terrainAt(
+          this.map,
+          Math.round(fit.anchor.x + at.x + ox),
+          Math.round(fit.anchor.y + at.y + oy),
+        ) !== Terrain.Water
+      );
+    });
     const art = this.surfaces.weeds(
-      footScatter(feet, x + this.map.originX, y + this.map.originY, ground),
+      footScatter(dry, x + this.map.originX, y + this.map.originY, ground),
       ground,
     );
     showWeeds(fit, art?.texture ?? null);
@@ -3159,6 +3876,9 @@ export class WorldRenderer {
     pool.scale.set(1.15 * s.scale.x);
   }
   setWindowNight(night: number) {
+    if (this.water) this.forWater.night = night;
+    this.dressing.setNight?.(night);
+    this.banks.setNight(night);
     for (const [id, pool] of this.lightPools) {
       const owner = this.structures.get(id);
       pool.alpha = night * 0.34;
@@ -3184,10 +3904,30 @@ export class WorldRenderer {
    * objects added since the last call are tinted (atmosphere.ts).
    */
   setAtmosphereTint(color: number) {
+    for (let c = 0; c < 3; c++) this.forWater.tint[c] = ((color >> (16 - c * 8)) & 255) / 255;
     this.atmosphere.apply(color);
     // the front of the edge strip stands over the night overlay, as the objects do; its back lies
     // under it, and the two take the same colour
+    this.leafFall.root.tint = color;
     writeTint(this.stripFront, color);
+    writeTint(this.reefFront, color);
+  }
+  /** How much of the map's own rim shows, 0 to 1: the far view hides one that lies out in the dark. */
+  showRim(alpha: number) {
+    if (this.water) this.water.rimShown = alpha;
+    for (const layer of [
+      this.border,
+      this.coast,
+      this.stripBack,
+      this.stripFront,
+      this.reefBack,
+      this.reefFront,
+    ]) {
+      layer.alpha = alpha;
+      layer.visible = alpha > 0;
+    }
+    this.fogHem.alpha = 1 - alpha;
+    this.fogHem.visible = alpha < 1;
   }
   /** A structure's window lights, ground fit, yard and plinth, which only a building has. */
   private dropBuildingDressing(id: string) {
@@ -3270,6 +4010,7 @@ export class WorldRenderer {
       }
   }
   removeStructure(id: string) {
+    this.sortAmongEquals(id, 0, undefined);
     this.setStructureOver(id, 0, 0, null);
     this.setStructureLine(id, null);
     const anchor = this.structureAnchors.get(id);

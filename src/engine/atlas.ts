@@ -1,4 +1,4 @@
-import { Texture, ImageSource, Rectangle } from 'pixi.js';
+import { Texture, ImageSource, Rectangle, type TextureSource } from 'pixi.js';
 import type { AtlasCache } from './atlasCache';
 
 /** One frame inside an atlas. Anchor is in pixels from the frame's top-left. */
@@ -42,7 +42,7 @@ interface VehiclePages {
   loading?: Promise<void>;
   lastUse: number;
   keys: string[];
-  sources: ImageSource[];
+  sources: TextureSource[];
   textures: Texture[];
   images: (HTMLCanvasElement | HTMLImageElement)[];
 }
@@ -106,9 +106,11 @@ function atlasFileUrl(base: string, group: string, ext: 'json' | 'png' | 'webp')
  */
 export class AtlasRegistry {
   private frames = new Map<string, FrameInfo>();
+  /** names whose frame came from a shipped file, not from a generator */
+  private fromFiles = new Set<string>();
   /** Counts the changes to the frames: what was worked out from `has` holds until this moves. */
   framesVersion = 0;
-  private sources: ImageSource[] = [];
+  private sources: TextureSource[] = [];
   /** vehicle pages by stem (`rolling/loco_m62`) */
   private vehicles = new Map<string, VehiclePages>();
   private lastSweep = 0;
@@ -132,7 +134,14 @@ export class AtlasRegistry {
    * Puts a picture of a group drawn late on the GPU, and settles when the next one may go; the game
    * sets it. Without it a picture goes up in the first frame that shows it, all of them at once.
    */
-  upload: ((source: ImageSource) => Promise<void>) | null = null;
+  upload: ((source: TextureSource) => Promise<void>) | null = null;
+  /**
+   * Finishes the picture of a file (`page`, its name) before its frames are drawn from it: what it
+   * returns is what they use. The game sets it, for the tone of the rolling stock and the seasons.
+   */
+  tone:
+    ((page: string, source: ImageSource, frames: AtlasImage['frames']) => TextureSource) | null =
+    null;
 
   constructor(
     /** groups whose file pair ships with the game; the build's list unless a test gives one */
@@ -222,10 +231,14 @@ export class AtlasRegistry {
 
   /** A group's file with its further pages and its index of vehicle pages. */
   private async registerFile(name: string, file: AtlasImage) {
-    this.register(file);
+    const take = (page: AtlasImage, file: string) => {
+      this.register(page, undefined, file);
+      for (const key of Object.keys(page.frames)) this.fromFiles.add(key);
+    };
+    take(file, name);
     for (const page of file.shared ?? []) {
       const p = await this.tryLoadFile(page);
-      if (typeof p !== 'string') this.register(p);
+      if (typeof p !== 'string') take(p, page);
     }
     for (const [stem, pages] of Object.entries(file.vehicles ?? {}))
       this.vehicles.set(`${name}/${stem}`, {
@@ -239,7 +252,7 @@ export class AtlasRegistry {
       });
     for (let i = 2; i <= (file.pages ?? 1); i++) {
       const page = await this.tryLoadFile(`${name}-${i}`);
-      if (typeof page !== 'string') this.register(page);
+      if (typeof page !== 'string') take(page, `${name}-${i}`);
     }
   }
 
@@ -309,15 +322,17 @@ export class AtlasRegistry {
 
   /**
    * Register an atlas' frames. For a vehicle's page (`own`), frames already present (the resident
-   * preview copies) are kept, and what it adds is recorded so it can be released again.
+   * preview copies) are kept, and what it adds is recorded so it can be released again. `file` is
+   * the name of the file it came from, none when it was generated.
    */
-  private register(atlas: AtlasImage, own?: VehiclePages) {
+  private register(atlas: AtlasImage, own?: VehiclePages, file?: string) {
     const resolution = atlas.resolution ?? 1;
-    const source = new ImageSource({
+    const image = new ImageSource({
       resource: atlas.image,
       scaleMode: resolution > 1 || atlas.smooth ? 'linear' : 'nearest',
       autoGenerateMipmaps: resolution > 1,
     });
+    const source = (file !== undefined && this.tone?.(file, image, atlas.frames)) || image;
     if (own) own.sources.push(source);
     else this.sources.push(source);
     for (const [key, f] of Object.entries(atlas.frames)) {
@@ -347,6 +362,11 @@ export class AtlasRegistry {
 
   has(key: string) {
     return this.frames.has(key);
+  }
+
+  /** Whether the frame is a shipped picture and not a generator's stand-in. */
+  painted(key: string) {
+    return this.fromFiles.has(key);
   }
 
   /**
@@ -381,10 +401,10 @@ export class AtlasRegistry {
         v.state = 'failed';
         return;
       }
-      for (const p of pages as AtlasImage[]) {
-        this.register(p, v);
+      (pages as AtlasImage[]).forEach((p, i) => {
+        this.register(p, v, v.pages[i]);
         v.images.push(p.image);
-      }
+      });
       v.state = 'ready';
     });
     return v.loading;

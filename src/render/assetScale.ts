@@ -67,6 +67,7 @@ export const MODEL_FAMILIES: ReadonlySet<string> = new Set([
   'quarry',
   'town',
   'warehouse',
+  'harbour',
   'station',
   'kiln',
   'grinder',
@@ -81,6 +82,14 @@ export const MODEL_FAMILIES: ReadonlySet<string> = new Set([
   'fuel_stop',
   'fuel_pump',
 ]);
+/**
+ * Single frames packed at the size they are drawn, in a family that is measured by its door: the
+ * house's levels and looks (HOUSE_LOOKS, sim/houses.ts) but the first cottage, with pictures of
+ * their own on its footprint (assets/source/models, `townhouse_2` to `townhouse_62`).
+ */
+export const MODEL_FRAMES: ReadonlySet<string> = new Set(
+  [12, 13, 2, 22, 3, 32, 4, 42, 5, 52, 6, 62].map((look) => `townhouse_${look}`),
+);
 /**
  * The author's size pick for a family drawn from its 3D model (2026-12-08, judged in the game): a
  * multiplier on the size its frames are packed at, for every level and turn. The Water Tower and
@@ -137,6 +146,7 @@ export function hasScaleReference(frame: string) {
 export function structureScale(frame: string, illustratedHeight?: number) {
   const name = structureFamily(frame);
   if (MODEL_FAMILIES.has(name)) return MODEL_SCALE[name] ?? 1;
+  if (MODEL_FRAMES.has(frame.replace('structures/', ''))) return 1;
   const door =
     illustratedHeight && DOOR_FRACTION[name]
       ? illustratedHeight * DOOR_FRACTION[name]

@@ -3,9 +3,9 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { biomeAt } from '../sim/biomes';
 import type { Builder } from '../sim/build';
 import { BUILDING_DEFS, buildingRecipe } from '../sim/buildings';
-import { cargoName } from '../sim/cargo';
 import { STATION_NAME_MAX, type Commands } from '../sim/commands';
 import type { ContractBoard } from '../sim/contracts';
+import type { TownCouncil } from '../sim/council';
 import type { Fleet } from '../sim/fleet';
 import { rules } from '../sim/rules';
 import { harvestBreakdown, weeklyOutput, type Station } from '../sim/stations';
@@ -17,12 +17,14 @@ import type { Season } from '../sim/weather';
 import { STR } from '../strings';
 import { buildIcon } from './buildIcons';
 import { BuildingPanel } from './buildingPanel';
+import { councilTab } from './councilTab';
+import { councilView } from './councilView';
 import { btn, el, fmtInt } from './dom';
 import { sectionHeader } from './kit';
 import type { Amount } from './outlinerRows';
 import { groundRows } from './placingTooltip';
 import { renameField } from './renameField';
-import { resIcon, withIcons } from './resIcon';
+import { resMark, withIcons } from './resIcon';
 import { namesRich } from './resTokens';
 import { spriteImg } from './spritePreview';
 import {
@@ -53,7 +55,7 @@ import { blockText, type TipDoc } from './tooltipDoc';
 import { balanceTable } from './townPanel';
 import { townBalance, type BalanceRow } from './townRates';
 import type { Chip } from './trainView';
-import { upgradeRow } from './upgradeRow';
+import { upgradeRow, upgradeTip } from './upgradeRow';
 import { upgradeView, type UpgradeView } from './upgradeView';
 
 /** How the panel draws its ground rows, and the season their yield is worked out for (#336). */
@@ -73,6 +75,8 @@ export interface StationPanelHost {
   board: ContractBoard;
   clock: GameClock;
   towns: TownRegistry;
+  /** the town councils; without them a Townhouse has no Council tab */
+  council?: TownCouncil;
   fleet: Fleet;
   stores: StoreRegistry;
   atlas: AtlasRegistry;
@@ -140,8 +144,9 @@ export class StationPanel {
 
   constructor(private readonly h: StationPanelHost) {
     const tabRow = el('div', { class: 'tp-tabs' });
-    for (const id of STATION_TABS) {
-      const b = btn(STR.stationPanel.tab[id], () => this.setTab(id), 'tp-tab');
+    for (const id of [...STATION_TABS, 'council' as const]) {
+      const label = id === 'council' ? STR.council.tab : STR.stationPanel.tab[id];
+      const b = btn(label, () => this.setTab(id), 'tp-tab');
       this.tabs.set(id, b);
       tabRow.append(b);
     }
@@ -189,6 +194,12 @@ export class StationPanel {
     // a station can go with no word to the panel: the editor's fill takes all of them
     if (!this.h.builder.stations.includes(s)) return this.close();
     if (this.held || this.renaming) return;
+    // only a Townhouse has a council, and the level editor has none
+    const governed = this.h.council && !this.h.builder.free ? this.townOf(s) : null;
+    const councilButton = this.tabs.get('council')!;
+    councilButton.style.display = governed ? '' : 'none';
+    councilButton.parentElement?.classList.toggle('six', !!governed);
+    if (this.tab === 'council' && !governed) this.tab = 'overview';
     for (const [id, b] of this.tabs) b.classList.toggle('on', id === this.tab);
     this.drawHead(s);
     this.drawFoot(s);
@@ -213,7 +224,26 @@ export class StationPanel {
         () => this.drawTimetable(v),
         () => this.writeBoard(v),
       );
-    } else this.showExpansion(s, w);
+    } else if (this.tab === 'council') this.drawCouncil(s, governed!);
+    else this.showExpansion(s, w);
+  }
+
+  private drawCouncil(s: Station, t: Town) {
+    const { council, towns, builder, commands, toast } = this.h;
+    const v = councilView(council!, towns, builder, t);
+    const then = (r: { ok: true } | { ok: false; message: string }) => {
+      if (!r.ok) toast(r.message, 'warn');
+      this.render();
+    };
+    this.drawTab(s, v, () =>
+      this.scroll.replaceChildren(
+        ...councilTab(v, {
+          buy: () => then(commands.buyCouncil(t)),
+          setOn: (on) => then(commands.setCouncilOn(t, on)),
+          setReserve: (n) => then(commands.setCouncilReserve(t, n)),
+        }),
+      ),
+    );
   }
 
   /**
@@ -350,7 +380,7 @@ export class StationPanel {
   // ---------------------------------------------------------------- parts
 
   private icon(res: string) {
-    return resIcon(this.h.atlas, res);
+    return resMark(this.h.atlas, res);
   }
   private section(title: string, right = '') {
     return sectionHeader(title, right);
@@ -412,7 +442,6 @@ export class StationPanel {
             'span',
             {},
             this.icon(p.res),
-            p.name,
             p.tiles === null ? null : el('small', { text: P.tilesAway(p.tiles) }),
             p.chip ? this.chip(p.chip) : null,
           ),
@@ -469,12 +498,7 @@ export class StationPanel {
     );
   }
   private waitingChip(g: Amount) {
-    return el(
-      'span',
-      { class: 'sp-good' },
-      this.icon(g.res),
-      `${cargoName(g.res)} ${fmtInt(g.amount)}`,
-    );
+    return el('span', { class: 'sp-good' }, this.icon(g.res), fmtInt(g.amount));
   }
 
   /**
@@ -521,7 +545,7 @@ export class StationPanel {
         el(
           'div',
           { class: cls },
-          el('span', {}, this.icon(r.res), cargoName(r.res)),
+          el('span', {}, this.icon(r.res)),
           el('b', { text: fmtInt(r.waiting) }),
           r.in === null ? null : el('b', { text: fmtInt(r.in) }),
           r.out === null ? null : el('b', { text: fmtInt(r.out) }),
@@ -539,7 +563,7 @@ export class StationPanel {
         el(
           'div',
           { class: 'sp-goods' },
-          ...v.accepts.map((c) => el('span', { class: 'sp-good' }, this.icon(c), cargoName(c))),
+          ...v.accepts.map((c) => el('span', { class: 'sp-good' }, this.icon(c))),
         ),
       );
     if (v.contracts.length) out.push(this.section(STR.station.contracts));
@@ -641,7 +665,7 @@ export class StationPanel {
   private writeUpgrade(v: UpgradeView) {
     const part = this.upgrade;
     if (!part) return;
-    if (v.kind === 'button') part.title = v.title;
+    if (v.kind === 'button') upgradeTip(part, v.title);
     if (v.kind !== 'work') return;
     part.querySelector<HTMLElement>('.bar-fill')!.style.width = `${Math.round(v.progress * 100)}%`;
     part.querySelector('.bar-label')!.textContent = v.label;

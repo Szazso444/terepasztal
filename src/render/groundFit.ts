@@ -53,6 +53,10 @@ export const HEIGHT_TIP = 0.55;
 
 /** The cast shadow: how far it reaches along the light (tiles) and how dark it starts. */
 export const SHADOW_REACH = 0.8;
+/** The least it reaches, under a thing that hardly rises. */
+const MIN_REACH = 0.16;
+/** How dark the shadow of the lowest things is, of a house's. */
+const LOW_DARK = 0.3;
 export const SHADOW_ALPHA = 0.72;
 /**
  * The light comes from the upper left, so a shadow falls toward +x and a little toward +y (in
@@ -269,8 +273,28 @@ export function footprint(p: Picture, foot: Int32Array, at: Placement) {
 }
 
 /**
+ * How far (tiles along the light) the ground under a picture throws its shadow: `SHADOW_REACH` from
+ * a house, less from a garden wall or a crate, which reaches no further than it is tall.
+ */
+export function castReach(
+  { data, width: w, height: h, density: d }: Picture,
+  ground: ReturnType<typeof footprint>,
+  at: Placement,
+): number {
+  let tall = 0;
+  for (let c = ground.first; c <= ground.last; c++)
+    for (let r = 0; r < h; r++)
+      if (data[(r * w + c) * 4 + 3] >= SOLID) {
+        tall = Math.max(tall, ground.front[c] - ((r + 0.5 - at.anchorY) * at.scale) / d);
+        break;
+      }
+  // feet with nothing solid over them say nothing of a height
+  return tall ? Math.min(SHADOW_REACH, Math.max(MIN_REACH, tall / HEIGHT_PER_TILE)) : SHADOW_REACH;
+}
+
+/**
  * The soft shadow a building casts on the ground: back along the light from each point to the
- * ground under the building (`footprint`), the nearer the darker, reaching `SHADOW_REACH` tiles;
+ * ground under the building (`footprint`), the nearer the darker, as far as `castReach`;
  * a darker seam just under each foot (more on the shaded right); blurred; and erased under the
  * picture's own pixels (whole under a `SOLID` texel), so a wall that is not quite opaque does not
  * let it through. Null when nothing stands on the ground.
@@ -310,15 +334,16 @@ export function contactShadow(p: Picture, foot: Int32Array, at: Placement): Grou
     const c = column(x);
     return c >= ground.first && c <= ground.last && y <= ground.front[c] && y >= ground.back[c];
   };
-  const steps = Math.ceil(SHADOW_REACH * Math.hypot(vx, vy) * R * 2);
+  const reach = castReach(p, ground, at),
+    steps = Math.ceil(reach * Math.hypot(vx, vy) * R * 2);
   for (let j = 0; j < height; j++)
     for (let i = 0; i < width; i++) {
       const x = left + (i + 0.5) / R,
         y = top + (j + 0.5) / R;
       for (let s = 0; s < steps; s++) {
-        const t = (s / steps) * SHADOW_REACH;
+        const t = (s / steps) * reach;
         if (!under(x - t * vx, y - t * vy)) continue;
-        A[j * width + i] = SHADOW_ALPHA * Math.pow(1 - t / SHADOW_REACH, 1.5);
+        A[j * width + i] = SHADOW_ALPHA * Math.pow(1 - t / reach, 1.5);
         break;
       }
     }
@@ -339,6 +364,9 @@ export function contactShadow(p: Picture, foot: Int32Array, at: Placement): Grou
       if (a > A[j * width + i]) A[j * width + i] = a;
     }
   }
+  // what is low hides little of the sky: under the dark of a house a garden wall would float
+  const dark = LOW_DARK + (1 - LOW_DARK) * Math.min(1, reach / SHADOW_REACH);
+  for (let n = 0; n < A.length; n++) A[n] *= dark;
   // the seam just under each foot
   for (let i = 0; i < width; i++) {
     const x = left + (i + 0.5) / R,

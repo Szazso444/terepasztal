@@ -10,6 +10,7 @@ import {
   nextToolRotation,
   stationGhostFrame,
   toolRotations,
+  turnsStation,
 } from './toolRotation';
 
 /** 0 to n - 1. */
@@ -40,7 +41,7 @@ describe('R in the build tools', () => {
     expect(STATION_DEFS.some((d) => !hasAxisPictures(d) && tiles(d) > 1)).toBe(true);
     for (const def of STATION_DEFS) {
       const tool: Tool = { kind: 'station', defId: def.id };
-      const turns = hasAxisPictures(def);
+      const turns = turnsStation(def);
       const n = turns ? BUILDING_ROTATIONS : 1;
       expect(toolRotations(tool), def.id).toBe(n);
       expect(cycle(tool), def.id).toEqual(range(n));

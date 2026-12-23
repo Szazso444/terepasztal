@@ -207,7 +207,10 @@ const GIVES: Record<SupplyMode, Record<string, [string, string][]>> = {
     grass: [['wheat', 'farm halts']],
     forest: [['wood', 'lumber yards']],
     hill: [['stone', 'quarries']],
-    water: [['water', 'water pumps']],
+    water: [
+      ['water', 'water pumps'],
+      ['food', 'harbours'],
+    ],
     rock: [['stone', 'quarries']],
     sand: [],
     // quarries and mines count mountain tiles (#377)
@@ -223,7 +226,10 @@ const GIVES: Record<SupplyMode, Record<string, [string, string][]>> = {
       ['copper_ore', 'copper mines'],
       ['coal', 'collieries'],
     ],
-    water: [['water', 'water pumps']],
+    water: [
+      ['water', 'water pumps'],
+      ['food', 'harbours'],
+    ],
     rock: [
       ['stone', 'quarries'],
       ['iron_ore', 'iron mines'],
@@ -460,7 +466,8 @@ describe('the tile tooltip on whole maps', () => {
       }
       const water = tileTip(bare(emptyMap(7, 5, 5, Terrain.Water), 2, 2));
       expect(blockText(water[0])).toBe('Water');
-      expect(water.map((b) => b.kind)).toEqual(['title', 'row', 'row', 'dim', 'text']);
+      const goods = GIVES.simple.water.map(() => 'text');
+      expect(water.map((b) => b.kind)).toEqual(['title', 'row', 'row', 'dim', ...goods]);
     } finally {
       BIOME_DEFS.forEach((d, i) => (d.snowLevel = saved[i]));
     }

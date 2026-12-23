@@ -1,5 +1,5 @@
 import { MAX_LEVEL } from '../world/elevation';
-import { footprintOf } from '../world/track';
+import { footprintOf, nearForm } from '../world/track';
 import { buildingFootprint } from './buildings';
 import { expandSave, ringsWithinBound } from './expand';
 import type { SaveGame } from './save';
@@ -35,8 +35,8 @@ export function builtNearEdge(save: Built, w: number, h: number): number[] {
   const holdAll = (tiles: readonly { x: number; y: number }[]) => {
     for (const t of tiles) hold(t.x, t.y);
   };
-  for (const [x, y, kind, rot, cls] of save.track)
-    holdAll(footprintOf(x, y, kind, rot, cls ?? 'branch'));
+  for (const [x, y, kind, rot, cls, , , near] of save.track)
+    holdAll(footprintOf(x, y, kind, rot, cls ?? 'branch', nearForm(kind, cls, near)));
   for (const s of save.stations) holdAll(stationFootprint(s.defId, s.x, s.y, s.rot ?? 0));
   for (const [x, y, id, , , , rot] of save.buildings ?? [])
     holdAll(buildingFootprint(id, x, y, rot ?? 0));

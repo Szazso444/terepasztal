@@ -97,6 +97,8 @@ export interface RenderedModelFields {
    * that box (body.ts swingMesh).
    */
   boxes?: Record<string, [number, number, number, number]>;
+  /** Where its cargo overlay sits on its own model (`LoadFit`); a wagon without one carries the generic placement. */
+  load?: LoadFit;
   /** where smoke leaves it: the part, tiles ahead of that part's centre, pixels above the rail */
   smoke?: { part: PartKind; along: number; up: number }[];
   /** its headlamps: the part, tiles ahead of and to the left of that part's centre, pixels above the rail */
@@ -287,6 +289,12 @@ export interface StationDef {
   standOn?: StandOn[];
   /** placed only with water on one of its four sides, of any biome (pumps) */
   needsWater?: boolean;
+  /**
+   * a harbour: how many tiles its jetty runs out over the water behind it. The water on the side
+   * away from its platform, as wide as its footprint and this deep, is kept free
+   * (`jettyTiles` in src/sim/harbour.ts), and its boats lie there. Its street door is at one end.
+   */
+  jetty?: number;
   /** local store: holds anything trains bring, per level */
   stockpile?: boolean;
   /** deliveries here enter the depot's store */
@@ -601,8 +609,8 @@ export interface ContractConfig {
   refreshIntervalDays: number;
   templates: ContractTemplate[];
   rarities: ContractRarityDef[];
-  /** fraction of the payout charged for cancelling an active contract */
-  cancelFine: number;
+  /** share of the missed-deadline fine charged for cancelling an active contract (0.5: half) */
+  cancelFineShare: number;
   /** fraction of the payout charged when the deadline is missed */
   failFine: number;
 }
@@ -878,6 +886,7 @@ const MODEL_FIELDS: (keyof RenderedModelFields)[] = [
   'wheels',
   'spriteFacings',
   'boxes',
+  'load',
   'smoke',
   'lamps',
 ];
@@ -1278,6 +1287,8 @@ const CHECKS: Record<ContentKey, Check> = {
         out.push(`station ${s.id}: standOn must list some of ${STAND_ON.join(', ')}`);
       if (s.needsWater !== undefined && typeof s.needsWater !== 'boolean')
         out.push(`station ${s.id}: needsWater must be true or false`);
+      if (s.jetty !== undefined && !(Number.isInteger(s.jetty) && (s.jetty as number) >= 1))
+        out.push(`station ${s.id}: jetty must be a whole number of tiles, 1 or more`);
       for (const p of spanProblems(s)) out.push(`station ${s.id}: ${p}`);
       for (const p of doorProblems(s)) out.push(`station ${s.id}: ${p}`);
     }
@@ -1886,6 +1897,22 @@ export interface WheelFit {
   integrated?: boolean;
   layer?: string;
 }
+/**
+ * How a wagon's cargo overlay sits on its rendered model. The overlay is one heap, stack or set of logs
+ * with a fixed footprint and floor height, drawn over the body: a deep wagon's heap would stand in front
+ * of its wall and a long one would show a handful in its middle.
+ */
+export interface LoadFit {
+  /** the model is closed on top (a covered hopper): no overlay, as under a roof it would float */
+  none?: boolean;
+  /** the heap is a picture of its own, made to this wagon's opening (`loadFrame`) */
+  own?: boolean;
+  /** world px the overlay is raised over a flat wagon's deck; negative in a well */
+  lift?: number;
+  /** how many overlays are laid along the body, `spacing` tiles apart centre to centre (default 1) */
+  copies?: number;
+  spacing?: number;
+}
 /** One vehicle's fit (engines and wagons): its length in tiles, whether its sprite is a rendered model, its smoke outlets. */
 export interface LocoFit {
   tiles: number;
@@ -1897,6 +1924,7 @@ export interface LocoFit {
   wheels?: Record<string, WheelFit>;
   spriteFacings?: number;
   boxes?: Record<string, [number, number, number, number]>;
+  load?: LoadFit;
 }
 /**
  * Fill each vehicle's rendered-model fields from the measured gear and fit tables (one table for
@@ -1928,6 +1956,7 @@ export function fillModels(
     set(d, 'wheels', f.wheels);
     set(d, 'spriteFacings', f.spriteFacings);
     set(d, 'boxes', f.boxes);
+    set(d, 'load', f.load);
     return f;
   };
   for (const d of b.locomotives) {

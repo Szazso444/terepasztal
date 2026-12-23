@@ -7,7 +7,6 @@ import {
   ANIMAL_NIGHT_DIM,
   AmbientLife,
   MAX_ANIMALS,
-  MAX_BIRDS,
   animalTint,
   coatOf,
   habitOf,
@@ -29,7 +28,6 @@ describe('ambient life', () => {
   });
 
   it('keeps its counts small', () => {
-    expect(MAX_BIRDS).toBeLessThanOrEqual(14);
     expect(MAX_ANIMALS).toBeLessThanOrEqual(40);
   });
 
@@ -140,9 +138,9 @@ describe('the herd', () => {
     const animals = layer.children as Sprite[];
     expect(animals.length).toBeGreaterThan(0);
     for (const s of animals) expect([1, 2]).toContain(s.scale.x);
-    life.update(0.1, { x: 0, y: 0, w: 1000, h: 1000 }, 1);
+    life.update(0.1, 1);
     for (const s of animals) expect(s.tint).toBe(animalTint(1));
-    life.update(0.1, { x: 0, y: 0, w: 1000, h: 1000 }, 0);
+    life.update(0.1, 0);
     for (const s of animals) expect(s.tint).toBe(0xffffff);
   });
 });

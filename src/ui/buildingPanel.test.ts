@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { simWorld, type SimWorld } from '../testing/simWorld';
 import { depotWith, storeWith } from '../testing/storeFixtures';
 import { STR } from '../strings';
-import { costRich } from './resTokens';
+import { costRich, namesRich } from './resTokens';
 import { LAST_AGE } from '../sim/ages';
 import { rules, DEFAULT_RULES, weekSeconds } from '../sim/rules';
 import {
@@ -14,7 +14,6 @@ import {
   type Building,
   type BuildingDef,
 } from '../sim/buildings';
-import { cargoName } from '../sim/cargo';
 import type { ResourceStore } from '../sim/stores';
 import { siteShort, startSite, startWork, upgradeSeconds } from '../sim/upgrade';
 import { TERRAIN_NAMES, type PropKind } from '../world/tiles';
@@ -122,7 +121,8 @@ describe('the status kind the works tooltip is built from', () => {
       case 'noStore':
         return STR.stores.noStoreNear(s.range);
       case 'starved':
-        return STR.building.starved(s.missing ? cargoName(s.missing) : STR.building.unknownInput);
+        // the missing good is its icon's token, not its name
+        return STR.building.starved(s.missing ? namesRich([s.missing]) : STR.building.unknownInput);
     }
   };
 

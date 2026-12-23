@@ -13,6 +13,8 @@ export interface ScatterContext {
   city(x: number, y: number): boolean;
   /** Ground too steep for rails: an exposed hill face. */
   steep(x: number, y: number): boolean;
+  /** The painted banks are there (riverBank.ts): a shore tile takes nothing from here. */
+  banks?: boolean;
 }
 
 /**
@@ -117,6 +119,7 @@ export function scatterFor(
   // Shore: reeds lean out toward the water they grow in.
   const water = N4.filter(([dx, dy]) => terrainAt(dx, dy) === Terrain.Water);
   if (water.length && t !== Terrain.Sand && b !== Biome.Desert && b !== Biome.Ocean) {
+    if (ctx.banks) return out;
     const bed = dens('reeds') * busy;
     if (r < 0.42 * bed) {
       const [dx, dy] = water[Math.floor(hash2(wx, wy, map.seed + 1321) * water.length)];
@@ -169,9 +172,10 @@ export function scatterFor(
     const drift = clusterNoise('drift', wx, wy, map.seed),
       copse = dens('thicket') * busy,
       heart = COPSE_SHARE * copse * copse;
-    if (drift > DRIFT_CORE && r < 0.5 * busy) {
+    // the painted drifts of meadow.ts leave little room for the small flower clumps
+    if (drift > DRIFT_CORE && r < (ctx.banks ? 0.12 : 0.5) * busy) {
       put('flowers', 4, 0);
-      if (r < 0.14) put('flowers', 4, 1);
+      if (r < 0.14 && !ctx.banks) put('flowers', 4, 1);
     } else if (drift > DRIFT_RIM && drift <= DRIFT_CORE && r < 0.12 * busy) put('bush', 3, 0);
     else if (r < heart)
       put(r < heart * 0.3 ? (b === Biome.Plains ? 'oak' : 'birch') : 'bush', 3, 0);

@@ -19,6 +19,7 @@ import { DEFAULT_RULES, rules } from './rules';
 import { LAST_AGE } from './ages';
 import { setSupplyMode } from './supply';
 import { STR } from '../strings';
+import { waterBehind } from '../testing/harbourGround';
 import { storeWith } from '../testing/storeFixtures';
 
 // the build rules play a sound when a piece goes down
@@ -62,6 +63,7 @@ function meetOtherRules(
     if (!def.depot) builder.track.place(X - 1, Y, 'straight', 1, 'branch');
     // water on the side away from the track, for a station that asks for it
     if (def.needsWater) map.terrain[Y * map.w + X + 1] = Terrain.Water;
+    waterBehind(map, def, X, Y);
   } else if (kind === 'works') {
     const def = BUILDING_DEFS.find((d) => d.id === id)!;
     if (def.deposit)
@@ -223,7 +225,8 @@ describe('the placement hints', () => {
       ...STATION_DEFS.filter((d) => !d.depot).map((d) => ({
         kind: 'station' as const,
         id: d.id,
-        only: d.standOn as readonly string[] | undefined,
+        // water at the foot of a hill lies too low for a harbour on it
+        only: d.jetty ? ['grass', 'forest', 'sand'] : (d.standOn as readonly string[] | undefined),
       })),
       ...BUILDING_DEFS.filter((d) => !d.bridge && !d.deposit).map((d) => ({
         kind: 'works' as const,
@@ -237,8 +240,8 @@ describe('the placement hints', () => {
       })),
     ];
     // the ones whose own ground narrows the hint, which their hints do not say: the pump (#320,
-    // its tool hint is #336's) and the colliery, held to hills
-    expect(items.filter((c) => c.only).map((c) => c.id)).toEqual(['pump', 'colliery']);
+    // its tool hint is #336's), the harbour, and the colliery, held to hills
+    expect(items.filter((c) => c.only).map((c) => c.id)).toEqual(['pump', 'harbour', 'colliery']);
     expect(items.length).toBeGreaterThan(10);
     const grounds = [Terrain.Grass, Terrain.Forest, Terrain.Sand, Terrain.Hill];
     for (const ground of grounds)

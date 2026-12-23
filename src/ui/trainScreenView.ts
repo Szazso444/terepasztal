@@ -1,4 +1,3 @@
-import { cargoWord } from '../sim/cargo';
 import { chipToken } from './resTokens';
 import { STR } from '../strings';
 import { hasGlobalStock } from '../sim/gameMode';
@@ -49,16 +48,16 @@ export interface TankRow {
 
 /**
  * The tanks a train has, in the game's order: fuel and water, oil, the battery carts. The power an
- * electric engine draws from the wire is a row, not a tank (`hasPowerRow`). `oilName` is the oil's
- * display name.
+ * electric engine draws from the wire is a row, not a tank (`hasPowerRow`). The screen puts each
+ * row's resource icon before its `label`, so a label names no resource: water and oil have none.
  */
-export function tankRows(t: TankInput, oilName: string): TankRow[] {
+export function tankRows(t: TankInput): TankRow[] {
   const rows: TankRow[] = [];
   if (t.steam) {
     rows.push({
       key: 'fuel',
       icon: 'coal',
-      label: `${STR.train.fuel} (${cargoWord('coal')})`,
+      label: STR.train.fuel,
       value: t.coal,
       cap: t.coalCap,
       tone: tankTone(t.coal, t.coalCap, t.coalRate),
@@ -66,7 +65,7 @@ export function tankRows(t: TankInput, oilName: string): TankRow[] {
     rows.push({
       key: 'water',
       icon: 'water',
-      label: STR.train.water,
+      label: '',
       value: t.water,
       cap: t.waterCap,
       tone: tankTone(t.water, t.waterCap, t.waterRate),
@@ -76,7 +75,7 @@ export function tankRows(t: TankInput, oilName: string): TankRow[] {
     rows.push({
       key: 'oil',
       icon: t.oilKind,
-      label: oilName,
+      label: '',
       value: t.oil,
       cap: t.oilCap,
       tone: tankTone(t.oil, t.oilCap, t.oilRate),

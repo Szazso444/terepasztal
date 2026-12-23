@@ -248,7 +248,7 @@ describe('the goal line carries on while a contract is active', () => {
     expect(going.detail).not.toContain('current stop');
   });
 
-  it('takes the place of the next-age handover, which comes back when the contract is gone', () => {
+  it('leaves the next-age handover to the age part while it runs, and gives it back when the contract is gone', () => {
     const over = { tip: null, nextAge: { name: 'Steam Age', percent: 40 } };
     expect(view({ ...ALL, contract: contract() }, over).text).toContain('Contract');
     expect(view({ ...ALL, contract: null }, over).text).toContain('Steam Age');
@@ -308,9 +308,75 @@ describe('the first purchase after the first contract', () => {
     expect(view(all, over).text).toBe('Buy land');
     expect(view(all, { ...over, grow: null }).text).toBe('Some tip');
   });
+  it('gives way to an offer that waits: the offer outranks the grow hint', () => {
+    const over = { grow: 'Buy land', tip: 'Some tip', nextAge: { name: 'Steam Age', percent: 40 } };
+    const waiting = view({ ...all, offers: 1 }, over);
+    expect(waiting.text).toBe(STR.goal.contractOffer('C', 'Contracts'));
+    expect(view({ ...all, offers: 0 }, over).text).toBe('Buy land');
+  });
   it('does not replace a step that is still to do', () => {
     const early = { ...all, contractTaken: false, offers: 1 };
     expect(view(early, { grow: 'Buy land', tip: null, nextAge: null }).current).toBe('contract');
     expect(view(early, { grow: 'Buy land', tip: null, nextAge: null }).text).not.toBe('Buy land');
+  });
+});
+
+describe('the next age stays on the line while a contract runs', () => {
+  const done: Partial<GoalState> = {
+    trackLaid: true,
+    harvester: true,
+    trainSent: true,
+    earned: 48,
+    contractPossible: true,
+    contractTaken: true,
+  };
+  const contract = {
+    amount: 52,
+    delivered: 12,
+    cargo: 'wheat',
+    from: 'Farm Halt',
+    to: 'Town',
+    payout: '$1,136',
+    daysLeft: 2.4,
+    train: 'T1',
+  };
+  const need = 'Diesel Age: 40 / 100 residents. Build Houses.';
+  const over: GoalHandover = { tip: null, nextAge: { name: 'Diesel Age', percent: 40, need } };
+
+  it('keeps the contract sentence and adds the age part beside it', () => {
+    const v = view({ ...done, contract }, over);
+    expect(v.text).toContain('12 / 52');
+    expect(v.progress).toBeDefined();
+    expect(v.age).toBe(need);
+    // the contract line itself is not longer for it
+    expect(v.text).not.toContain('Diesel');
+  });
+
+  it('is still there with no contract, under the advisor tip or the land purchase', () => {
+    expect(view(done, { ...over, tip: 'Do this' })).toMatchObject({ text: 'Do this', age: need });
+    expect(view(done, { ...over, grow: 'Buy land' })).toMatchObject({
+      text: 'Buy land',
+      age: need,
+    });
+  });
+
+  it('is the sentence itself when nothing else is to say, not said twice', () => {
+    const v = view(done, over);
+    expect(v.text).toBe(need);
+    expect(v.age).toBeUndefined();
+  });
+
+  it('stays out of the way of the first steps', () => {
+    expect(view({}, over).age).toBeUndefined();
+    expect(view({ trackLaid: true }, over).age).toBeUndefined();
+  });
+
+  it('falls back to the percentage when the game has no requirement to name', () => {
+    const v = view(done, { tip: null, nextAge: { name: 'Diesel Age', percent: 40 } });
+    expect(v.text).toBe(STR.goal.nextAge('Diesel Age', 40));
+  });
+
+  it('has nothing to add at the last age', () => {
+    expect(view({ ...done, contract }, NONE).age).toBeUndefined();
   });
 });

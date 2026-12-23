@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { LOCOS, WAGONS, type LocoDef, type WagonDef } from '../gacha/items';
 import { vehicleSpec } from '../sim/body';
-import { cargoName } from '../sim/cargo';
 import { STR } from '../strings';
+import { chipToken, namesRich } from './resTokens';
 import { vehicleFacts, vehicleProperties } from './vehicleProperties';
 
 /** The values a vehicle's data stores that the player should only ever read as names. */
@@ -65,7 +65,7 @@ describe('the data sheet of a vehicle', () => {
           const dropped = full.findIndex((l) => !lines.includes(l));
           expect(dropped, `${tag}: no line left out of ${full.join(' | ')}`).not.toBe(-1);
           expect(lines, tag).toEqual(full.filter((_, i) => i !== dropped));
-          for (const c of base.accepts ?? []) expect(full[dropped], tag).toContain(cargoName(c));
+          for (const c of base.accepts ?? []) expect(full[dropped], tag).toContain(namesRich([c]));
         } finally {
           WAGONS.splice(
             WAGONS.findIndex((w) => w.id === id),
@@ -136,7 +136,15 @@ describe('the data sheet of a vehicle', () => {
     for (const d of vehicles) {
       for (const f of vehicleFacts(d.id)) {
         if (f.key !== 'fuel' && f.key !== 'water') continue;
-        expect(f.line, d.id).toBe(`${STR.vehicle.fact[f.key]} ${f.value}`);
+        // the fuel line starts with its label; the water line has the water's icon after its
+        // number instead, so it names no resource beside an amount
+        const line =
+          f.key === 'fuel'
+            ? `${STR.vehicle.fact.fuel} ${f.value}`
+            : f.value.replace(/^\d+/, (cap) =>
+                chipToken({ id: 'water', amount: cap, short: false }),
+              );
+        expect(f.line, d.id).toBe(line);
       }
     }
   });

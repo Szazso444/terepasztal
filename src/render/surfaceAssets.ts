@@ -19,12 +19,44 @@ import {
   type Tuft,
 } from './groundFit';
 import { snowChannelLight, snowTint } from './terrainRelief';
+import { windowSpots, type WindowSpot } from './water/shoreLights';
 import { FIELD_RES, type FieldFrame, type FieldPicture } from './wheatField';
 
 // Reviewed regions on the packed, rectified source frames: x/y/width/height.
 // The colour selector is deliberately restricted to these windows, so blue roof
 // outlines, open warehouse bays and water-tower pipes cannot become lamps.
 const WINDOW_REGIONS: Record<string, number[][]> = {
+  // the harbour's four sides each have their own (assets/source/harbour-2026-12-22/harbour.json)
+  harbour: [
+    [0.566, 0.656, 0.031, 0.084],
+    [0.569, 0.454, 0.031, 0.087],
+    [0.681, 0.454, 0.031, 0.089],
+    [0.579, 0.309, 0.123, 0.072],
+  ],
+  harbour_r1: [
+    [0.727, 0.36, 0.031, 0.089],
+    [0.647, 0.416, 0.032, 0.087],
+    [0.329, 0.609, 0.031, 0.082],
+    [0.327, 0.405, 0.031, 0.089],
+    [0.215, 0.405, 0.031, 0.089],
+    [0.224, 0.26, 0.123, 0.072],
+  ],
+  harbour_r2: [
+    [0.621, 0.68, 0.032, 0.075],
+    [0.542, 0.634, 0.031, 0.067],
+    [0.768, 0.662, 0.033, 0.077],
+    [0.776, 0.554, 0.021, 0.033],
+    [0.285, 0.461, 0.031, 0.071],
+    [0.288, 0.29, 0.031, 0.074],
+    [0.298, 0.167, 0.123, 0.06],
+  ],
+  harbour_r3: [
+    [0.271, 0.689, 0.035, 0.08],
+    [0.277, 0.578, 0.021, 0.033],
+    [0.758, 0.481, 0.031, 0.067],
+    [0.754, 0.301, 0.031, 0.078],
+    [0.653, 0.173, 0.123, 0.064],
+  ],
   station: [
     [0.185, 0.54, 0.08, 0.16],
     [0.545, 0.68, 0.065, 0.14],
@@ -36,6 +68,154 @@ const WINDOW_REGIONS: Record<string, number[][]> = {
     [0.115, 0.535, 0.085, 0.14],
     [0.43, 0.665, 0.08, 0.14],
     [0.77, 0.47, 0.052, 0.12],
+  ],
+  // a house's levels and looks have pictures of their own (HOUSE_LOOKS, sim/houses.ts)
+  townhouse_2: [
+    [0.114, 0.636, 0.069, 0.129],
+    [0.284, 0.534, 0.069, 0.129],
+    [0.454, 0.605, 0.069, 0.129],
+    [0.744, 0.752, 0.069, 0.129],
+    [0.744, 0.578, 0.069, 0.129],
+  ],
+  townhouse_3: [
+    [0.07, 0.685, 0.155, 0.125],
+    [0.139, 0.473, 0.069, 0.131],
+    [0.433, 0.59, 0.069, 0.131],
+    [0.425, 0.425, 0.06, 0.075],
+    [0.668, 0.777, 0.069, 0.131],
+    [0.824, 0.543, 0.069, 0.131],
+  ],
+  townhouse_4: [
+    [0.09, 0.755, 0.07, 0.04],
+    [0.16, 0.785, 0.07, 0.04],
+    [0.23, 0.815, 0.07, 0.04],
+    [0.3, 0.845, 0.07, 0.04],
+    [0.114, 0.517, 0.068, 0.127],
+    [0.369, 0.61, 0.068, 0.127],
+    [0.242, 0.411, 0.068, 0.127],
+    [0.497, 0.505, 0.068, 0.127],
+    [0.311, 0.29, 0.051, 0.077],
+    [0.667, 0.656, 0.068, 0.127],
+    [0.831, 0.444, 0.068, 0.127],
+    [0.747, 0.774, 0.081, 0.132],
+  ],
+  townhouse_22: [
+    [0.324, 0.701, 0.064, 0.133],
+    [0.486, 0.774, 0.064, 0.133],
+    [0.141, 0.431, 0.064, 0.133],
+    [0.486, 0.588, 0.064, 0.133],
+    [0.748, 0.736, 0.064, 0.133],
+    [0.748, 0.549, 0.064, 0.133],
+  ],
+  townhouse_32: [
+    [0.141, 0.479, 0.065, 0.126],
+    [0.248, 0.693, 0.059, 0.124],
+    [0.374, 0.77, 0.065, 0.126],
+    [0.437, 0.795, 0.065, 0.126],
+    [0.374, 0.599, 0.065, 0.126],
+    [0.408, 0.481, 0.059, 0.088],
+    [0.826, 0.719, 0.065, 0.126],
+    [0.67, 0.609, 0.065, 0.126],
+  ],
+  townhouse_42: [
+    [0.083, 0.691, 0.064, 0.096],
+    [0.139, 0.725, 0.064, 0.082],
+    [0.197, 0.75, 0.058, 0.076],
+    [0.411, 0.809, 0.064, 0.096],
+    [0.467, 0.844, 0.064, 0.082],
+    [0.525, 0.868, 0.058, 0.076],
+    [0.1, 0.521, 0.064, 0.121],
+    [0.3, 0.594, 0.064, 0.121],
+    [0.5, 0.666, 0.064, 0.121],
+    [0.2, 0.407, 0.064, 0.121],
+    [0.4, 0.479, 0.064, 0.121],
+    [0.156, 0.269, 0.052, 0.078],
+    [0.665, 0.512, 0.064, 0.121],
+    [0.828, 0.604, 0.064, 0.121],
+    [0.745, 0.779, 0.077, 0.126],
+  ],
+  townhouse_5: [
+    [0.05, 0.669, 0.158, 0.139],
+    [0.413, 0.639, 0.158, 0.139],
+    [0.05, 0.367, 0.158, 0.139],
+    [0.413, 0.337, 0.158, 0.139],
+    [0.667, 0.655, 0.097, 0.119],
+    [0.841, 0.748, 0.097, 0.119],
+    [0.841, 0.295, 0.097, 0.119],
+    [0.265, 0.64, 0.091, 0.099],
+    [0.265, 0.568, 0.091, 0.099],
+    [0.265, 0.496, 0.091, 0.099],
+    [0.265, 0.424, 0.091, 0.099],
+    [0.265, 0.352, 0.091, 0.099],
+    [0.265, 0.28, 0.091, 0.099],
+  ],
+  townhouse_6: [
+    [0.027, 0.707, 0.062, 0.111],
+    [0.083, 0.723, 0.062, 0.111],
+    [0.139, 0.74, 0.062, 0.111],
+    [0.195, 0.756, 0.062, 0.111],
+    [0.371, 0.808, 0.062, 0.111],
+    [0.427, 0.824, 0.062, 0.111],
+    [0.483, 0.841, 0.062, 0.111],
+    [0.538, 0.857, 0.062, 0.111],
+    [0.631, 0.853, 0.074, 0.114],
+    [0.699, 0.833, 0.074, 0.114],
+    [0.767, 0.813, 0.074, 0.114],
+    [0.835, 0.793, 0.074, 0.114],
+    [0.903, 0.774, 0.074, 0.114],
+    [0.063, 0.592, 0.187, 0.134],
+    [0.377, 0.58, 0.187, 0.134],
+    [0.063, 0.384, 0.187, 0.134],
+    [0.377, 0.371, 0.187, 0.134],
+    [0.377, 0.267, 0.187, 0.134],
+    [0.665, 0.605, 0.104, 0.109],
+    [0.838, 0.45, 0.104, 0.109],
+    [0.665, 0.292, 0.104, 0.109],
+  ],
+  townhouse_12: [
+    [0.113, 0.599, 0.079, 0.136],
+    [0.45, 0.75, 0.079, 0.136],
+    [0.74, 0.723, 0.076, 0.134],
+    [0.747, 0.552, 0.062, 0.108],
+  ],
+  townhouse_52: [
+    [0.033, 0.687, 0.063, 0.108],
+    [0.113, 0.714, 0.063, 0.108],
+    [0.391, 0.664, 0.063, 0.108],
+    [0.471, 0.691, 0.063, 0.108],
+    [0.033, 0.399, 0.063, 0.108],
+    [0.113, 0.426, 0.063, 0.108],
+    [0.292, 0.313, 0.063, 0.108],
+    [0.391, 0.376, 0.063, 0.108],
+    [0.67, 0.665, 0.066, 0.109],
+    [0.834, 0.465, 0.066, 0.109],
+    [0.834, 0.754, 0.066, 0.109],
+  ],
+  townhouse_62: [
+    [0.028, 0.708, 0.077, 0.115],
+    [0.099, 0.729, 0.077, 0.115],
+    [0.17, 0.75, 0.077, 0.115],
+    [0.241, 0.771, 0.077, 0.115],
+    [0.312, 0.792, 0.077, 0.115],
+    [0.655, 0.85, 0.063, 0.111],
+    [0.712, 0.833, 0.063, 0.111],
+    [0.77, 0.816, 0.063, 0.111],
+    [0.827, 0.8, 0.063, 0.111],
+    [0.884, 0.783, 0.063, 0.111],
+    [0.046, 0.589, 0.138, 0.12],
+    [0.244, 0.543, 0.138, 0.12],
+    [0.442, 0.497, 0.138, 0.12],
+    [0.046, 0.276, 0.138, 0.12],
+    [0.244, 0.23, 0.138, 0.12],
+    [0.442, 0.705, 0.138, 0.12],
+    [0.663, 0.502, 0.104, 0.109],
+    [0.836, 0.66, 0.104, 0.109],
+    [0.836, 0.243, 0.104, 0.109],
+  ],
+  townhouse_13: [
+    [0.096, 0.507, 0.09, 0.165],
+    [0.276, 0.602, 0.09, 0.165],
+    [0.64, 0.719, 0.066, 0.152],
   ],
   town: [
     [0.12, 0.43, 0.07, 0.105],
@@ -201,8 +381,12 @@ const TERRAIN_SNOW = [234, 239, 246];
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export class SurfaceAssets {
+  /** Puts a copied picture under the season (seasonCoat.ts); the world sets it. */
+  coat: ((key: string, f: FrameInfo, copied: Texture) => Texture) | null = null;
   private pictures = new Map<string, Texture>();
   private windows = new Map<string, Texture>();
+  /** Where the windows of each lit picture are, for their light on the water. */
+  readonly windowSpots = new WeakMap<Texture, readonly WindowSpot[]>();
   private landmarkTextures = new Map<string, Texture>();
   private cranes = new Map<string, { picture: Texture; load: AnchoredTexture }>();
   private groundFits = new Map<string, GroundFitArt>();
@@ -216,15 +400,18 @@ export class SurfaceAssets {
   picture(key: string, f: FrameInfo) {
     let result = this.pictures.get(key);
     if (!result) {
-      result = texture(copy(f).canvas, f);
+      result = this.seasoned(key, f, copy(f).canvas);
       this.pictures.set(key, result);
     }
     return result;
   }
+  private seasoned(key: string, f: FrameInfo, canvas: HTMLCanvasElement) {
+    const copied = texture(canvas, f);
+    return this.coat?.(key, f, copied) ?? copied;
+  }
   /**
-   * Picture `key` with its lower part see-through: the top 40 % is kept, and from there the alpha
-   * eases down to `level` (0..1) by 60 % of the height and stays there. A tree between the eye and
-   * a train shows the train through its trunk and lower leaves, not through its crown.
+   * Picture `key` see-through at `level` (0..1), its crown a little less so than its trunk. The
+   * whole tree goes: one that kept its crown and lost its foot hung in the air.
    */
   faded(key: string, f: FrameInfo, level: number) {
     const id = `${key}|fade${level}`;
@@ -233,13 +420,12 @@ export class SurfaceAssets {
       const { canvas, ctx, pixels } = read(f),
         { width: w, height: h, data } = pixels;
       for (let y = 0; y < h; y++) {
-        const t = Math.max(0, Math.min(1, (y / h - 0.4) / 0.2)),
-          k = 1 - (1 - level) * t * t * (3 - 2 * t);
+        const k = 1 - (1 - level) * (0.72 + (0.28 * y) / h);
         for (let x = 0; x < w; x++)
           data[(y * w + x) * 4 + 3] = Math.round(data[(y * w + x) * 4 + 3] * k);
       }
       ctx.putImageData(pixels, 0, 0);
-      result = texture(canvas, f);
+      result = this.seasoned(key, f, canvas);
       this.pictures.set(id, result);
     }
     return result;
@@ -271,7 +457,7 @@ export class SurfaceAssets {
         ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
       }
       result = {
-        picture: texture(canvas, f),
+        picture: this.seasoned(key, f, canvas),
         load: {
           texture: canvasTexture(cut, width / res, height / res, false),
           anchorX: (x(crane.pivot[0]) - left) / width,
@@ -509,13 +695,23 @@ export class SurfaceAssets {
     if (!result) {
       const { canvas, ctx, pixels } = read(f),
         { width: w, height: h, data: p } = pixels;
-      const regions = WINDOW_REGIONS[family] ?? [];
+      const name = key.replace('structures/', ''),
+        regions =
+          WINDOW_REGIONS[name.replace(/_r[1-3]$/, '')] ??
+          // a family with a picture for every turn: its name and the turn, without the level
+          WINDOW_REGIONS[name.replace(/_\d+(?=(_r[1-3])?$)/, '')] ??
+          WINDOW_REGIONS[family] ??
+          [];
+      const lit = new Uint32Array(w),
+        rows = new Float64Array(w),
+        foot = new Uint32Array(w);
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4,
             r = p[i],
             g = p[i + 1],
             b = p[i + 2];
+          if (p[i + 3] > 127) foot[x] = y;
           const amber = [PAL.amber, PAL.amberDark].some(
             (c) => r === c[0] && g === c[1] && b === c[2],
           );
@@ -527,10 +723,15 @@ export class SurfaceAssets {
             p[i] = 255;
             p[i + 1] = 187;
             p[i + 2] = 91;
+            if (p[i + 3] > 127) {
+              lit[x]++;
+              rows[x] += y;
+            }
           } else p[i + 3] = 0;
         }
       ctx.putImageData(pixels, 0, 0);
       result = texture(canvas, f);
+      this.windowSpots.set(result, windowSpots(lit, rows, foot, w, h));
       this.windows.set(key, result);
     }
     return result;

@@ -33,13 +33,21 @@ Houses hold 20, 60, 140, 300, 520 and 800 residents at levels 1–6. Select a co
 and use its **Upgrade** button to pay for the next level. Its appearance progresses from house
 to apartments, high-rise and skyscraper; levels 5 and 6 keep the skyscraper. Residents fill
 available homes while food is available; the game does not construct free housing or grant free
-upgrades. A sliding 6×6 area with at least 200 town residents gains city paving and roads.
-These are cosmetic and do not replace rails.
+upgrades. Where a sliding 6×6 area holds at least 200 town residents, the ground round the houses
+above level 1, the streets and the town's square are paved; the rest keeps its grass and gardens.
+Paving is cosmetic and does not replace rails.
 
 Bring wheat from a Farm Halt to a Depot, then build a **Windmill** from Works. Its base recipe
 is one wheat to five food, at up to 60 batches per week. Levels 2–6 improve that ratio to 7,
 9, 11, 13 and 15 food; each upgrade also increases throughput by half the base rate. Residents
 and crews each use one food per week at default tuning. Food can also be bought on the Market.
+
+A **Harbour** brings in fish as food from the first age on. It stands between a rail and open
+water: the track runs along its front, and behind it the water must be three tiles deep and as
+wide as the building, two for the jetty and one for the boats to pass. It turns its back to the
+water by itself; **R** tries the other sides that fit. No bridge can cross its jetty. The boats
+that sail from it are only for show.
+
 Refineries now need two stone per batch, alongside their previous inputs.
 
 Production, consumption and market deals use seven-day weeks. Production and upkeep flow

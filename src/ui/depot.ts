@@ -1,8 +1,8 @@
 import { el, fmtMoney } from './dom';
 import { STR } from '../strings';
 import { noteText } from './noteText';
-import { setRich } from './resIcon';
-import { chipToken, namesRich } from './resTokens';
+import { setRich, withIcons } from './resIcon';
+import { chipToken, namesRich, stripRich } from './resTokens';
 import type { Screen } from './modal';
 import type { Inventory } from '../gacha/inventory';
 import { Fleet, MAX_LOCOS, MAX_WAGONS } from '../sim/fleet';
@@ -53,9 +53,15 @@ import {
   clickedCount,
   copiesLike,
   dispatchModes,
+  dockView,
+  noPassingAhead,
   draftHolds,
   foldStock,
+  gateAnswerOf,
   gateShown,
+  gateSide,
+  gateSpots,
+  gateWords,
   haulShare,
   haulTone,
   likeNotice,
@@ -72,6 +78,7 @@ import {
   loadable,
   firstLineStops,
   runsEmpty,
+  sideWord,
   stockGroups,
   stockOrder,
   stopSummary,
@@ -127,6 +134,8 @@ interface Check {
   routeMade: string[];
   /** stations on the depot's rails */
   served: number;
+  /** it would roll out onto a line a train is already out on, with no passing place between */
+  noPassing: boolean;
   /** how long the answer stands, ms */
   lifetime: number;
 }
@@ -172,6 +181,8 @@ export class DepotScreen implements Screen {
   private readonly dock = el('div', { class: 'dp-dock' });
   private readonly gateLine = el('span', { class: 'dp-gate' });
   private readonly servedLine = el('span', { class: 'k-note' });
+  /** beside Dispatch: a train is out on this line and nothing lets two pass (a warning only) */
+  private readonly jamLine = el('span', { class: 'k-note dp-jam' });
   private readonly nameField = textField({
     placeholder: STR.depot.namePlaceholder,
     maxLength: 24,
@@ -214,6 +225,8 @@ export class DepotScreen implements Screen {
   onFocusTrain: ((t: Train) => void) | null = null;
   /** the player pressed Show: the game peeks at the depot and marks the gate */
   onFocusDepot: ((d: Station, gate: { x: number; y: number } | null) => void) | null = null;
+  /** a train rolled out of Dispatch, and how many trains there are now */
+  onDispatched: ((t: Train, trainsOut: number) => void) | null = null;
   /** the player chose this depot here, as a pick in Fleet does */
   onChooseDepot: ((id: number) => void) | null = null;
   onDetails: ((t: Train) => void) | null = null;
@@ -238,7 +251,14 @@ export class DepotScreen implements Screen {
       well({ title: STR.depot.trains, right: this.count }, this.rowsBox, this.emptyBox),
     );
     this.dock.append(
-      el('div', { class: 'dp-rl dp-rl-g' }, this.gateLine, this.servedLine, this.useDepot),
+      el(
+        'div',
+        { class: 'dp-rl dp-rl-g' },
+        this.gateLine,
+        this.servedLine,
+        this.useDepot,
+        this.jamLine,
+      ),
       el(
         'div',
         { class: 'dp-rl dp-rl-n' },
@@ -252,18 +272,24 @@ export class DepotScreen implements Screen {
     );
     // the dock stands under the detail pane's scroll
     this.split.root.lastElementChild?.append(this.dock);
-    this.dockLive.text(this.gateLine, () => this.check().dock.text);
-    // a long refusal is clipped in the dock: the whole of it is the line's title
+    // the dock says where a train would leave from; why Dispatch is out of reach is said once, by
+    // the button (`dockView`)
+    this.dockLive.text(this.gateLine, () => dockView(this.check()).gate);
     this.dockLive.add(() => {
-      const t = this.check().dock.text;
+      const t = dockView(this.check()).gate;
       if (this.gateLine.title !== t) this.gateLine.title = t;
     });
     this.dockLive.tone(this.gateLine, ['ok', 'bad'], () => (this.check().dock.ok ? 'ok' : 'bad'));
     this.dockLive.text(this.servedLine, () => {
       const c = this.check();
-      return this.dockNotice() ?? (c.depot ? `· ${STR.depot.servedBy(c.served)}` : '');
+      const notice = this.dockNotice();
+      if (notice) return notice;
+      if (!c.depot) return '';
+      const served = STR.depot.servedBy(c.served);
+      return dockView(c).gate ? `· ${served}` : served;
     });
     this.dockLive.toggle(this.servedLine, 'dp-notice', () => this.dockNotice() !== null);
+    this.dockLive.text(this.jamLine, () => (this.check().noPassing ? STR.depot.noPassing : ''));
     this.dockLive.add(() => {
       const t = this.dockNotice() ?? '';
       if (this.servedLine.title !== t) this.servedLine.title = t;
@@ -369,7 +395,7 @@ export class DepotScreen implements Screen {
         },
       ],
       // what the dock already says is not said twice
-      note: why && why !== c.dock.text ? why : undefined,
+      note: dockView(c).why ?? undefined,
     };
   }
 
@@ -422,7 +448,10 @@ export class DepotScreen implements Screen {
 
   /** What the last action came to, unless the gate line says the same. */
   private dockNotice(): string | null {
-    return this.notice && this.notice !== this.check().dock.text ? this.notice : null;
+    const c = this.check();
+    return this.notice && this.notice !== c.dock.text && this.notice !== c.reason
+      ? this.notice
+      : null;
   }
 
   private pick(t: Train) {
@@ -473,6 +502,11 @@ export class DepotScreen implements Screen {
         (id) => itemDef(id).name,
       ),
     );
+  }
+
+  /** Ask whether to recall a train, as the Recall button does (a notice's button comes here). */
+  askRecall(t: Train) {
+    return this.recall(t);
   }
 
   private async recall(t: Train) {
@@ -533,6 +567,7 @@ export class DepotScreen implements Screen {
     this.clearDraft();
     // it stands on the gate now: what was asked of that gate before it went no longer holds
     if (res.depotId !== null) this.gates.delete(res.depotId);
+    this.onDispatched?.(res, this.fleet.trains.length);
     // the train it went out as is picked: Build another is a press away from here
     this.reveal = res;
     this.pick(res);
@@ -607,11 +642,12 @@ export class DepotScreen implements Screen {
   /** Each depot's gates: a new depot at once, the others one at a time as their answer runs out. */
   private askGates(depots: readonly Station[]) {
     const ask = (d: Station, now: number) => {
-      const r = this.fleet.previewSpawn([], [], d.id);
+      // the gates alone: a depot with no station yet has gates that are fine
+      const answer = gateAnswerOf(this.fleet.gateCheck(d), gateSpots(d, d.gateTiles()));
       this.gates.set(d.id, {
         at: now,
-        lifetime: checkLifetime(r),
-        reason: r.reason,
+        lifetime: checkLifetime({ gate: answer.reason === null, routeFailed: false }),
+        ...answer,
       });
     };
     const now = performance.now();
@@ -1222,7 +1258,7 @@ export class DepotScreen implements Screen {
       level: g.level,
       inline: true,
       fitted: g.inCab || (kind === 'loco' && !!locoDef(g.defId).inCab),
-      sub: [el('span', { title: stats, text: stats }), ...this.fitMark(kind, g)],
+      sub: [el('span', { title: stripRich(stats) }, ...withIcons(stats)), ...this.fitMark(kind, g)],
       // a barred model still shows why; picking it is allowed so the roll-out box can explain
       reason,
       // a refuelling cart without an engine of its type aboard only adds mass
@@ -1384,7 +1420,11 @@ export class DepotScreen implements Screen {
     const depot = chosen ?? seen.depot ?? null;
     const auto = this.fleet.autoSchedule(depot ?? undefined);
     const first = this.builder.stationById(seen.stops[0]?.stationId);
-    const refused = refusalAt(seen, chosen);
+    const side = (d: Station, g: { x: number; y: number }) => sideWord(gateSide(d, g));
+    // a refusal names a gate by its side of the depot, never by its tile
+    const words = (r: string | null, d: Station | null) =>
+      r && d ? gateWords(r, gateSpots(d, d.gateTiles())) : r;
+    const refused = words(refusalAt(seen, chosen), seen.depot ?? depot);
     const elsewhere = seen.depot && chosen && seen.depot.id !== chosen.id ? seen.depot : null;
     const dock =
       seen.gate && seen.depot && !refused
@@ -1392,13 +1432,17 @@ export class DepotScreen implements Screen {
             // a maintenance train has no first stop: it goes where the track needs it
             text:
               mode === 'maintenance'
-                ? STR.depot.gateOut(seen.depot.name, seen.gate.x, seen.gate.y)
-                : STR.depot.gateAt(seen.depot.name, seen.gate.x, seen.gate.y, first?.name ?? '?'),
+                ? STR.depot.gateOut(seen.depot.name, side(seen.depot, seen.gate))
+                : STR.depot.gateAt(
+                    seen.depot.name,
+                    side(seen.depot, seen.gate),
+                    first?.name ?? '?',
+                  ),
             ok: true,
           }
         : { text: refused ?? '', ok: false };
     const value: Check = {
-      reason: refusalAt(asked, chosen),
+      reason: words(refusalAt(asked, chosen), asked.depot ?? depot),
       dock,
       depot,
       gate: elsewhere ? null : seen.gate,
@@ -1413,6 +1457,16 @@ export class DepotScreen implements Screen {
       ],
       served: auto.length,
       lifetime: checkLifetime(seen),
+      // a warning only for a train that would roll out: Dispatch stays pressable
+      noPassing:
+        this.locoUids.length > 0 &&
+        asked.reason === null &&
+        noPassingAhead(
+          this.fleet.track,
+          seen.gate,
+          (seen.depot ?? depot)?.gateTiles() ?? [],
+          this.fleet.trains,
+        ),
     };
     this.checkCache = { key, at: now, value };
     return value;

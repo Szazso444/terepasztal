@@ -2,7 +2,6 @@ import { Container } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { Puddles, nextWetness, puddleAt, ringAt, ringCount } from './puddles';
-import { rainVelocity, streakRotation } from './fx';
 
 const SIZE = 64;
 
@@ -186,22 +185,5 @@ describe('rings on the water', () => {
     expect(rings(sea)).toBeGreaterThan(0);
     onSea.update(0.1, 0, { x: -400, y: 0, w: 800, h: 600 });
     expect(sea.children[0].visible).toBe(false);
-  });
-});
-
-describe('the rain in the wind', () => {
-  it('falls straight down in a calm, slants with the wind and falls harder as it blows', () => {
-    expect(rainVelocity(0, 1).vx).toBe(0);
-    expect(rainVelocity(0.7, 1).vx).toBeGreaterThan(0);
-    expect(rainVelocity(0.7, -1).vx).toBeLessThan(0);
-    expect(rainVelocity(1, 1).vy).toBeGreaterThan(rainVelocity(0.2, 1).vy);
-  });
-
-  it('turns the streak from its drawn slant to the way the drop falls', () => {
-    // a drop falling along the drawn slant needs no turn
-    expect(streakRotation(-1, 3)).toBeCloseTo(0, 9);
-    // a drop falling straight down: the top of the streak swings back over it
-    expect(streakRotation(0, 1)).toBeCloseTo(Math.atan2(-3, 9), 9);
-    expect(streakRotation(1, 1)).toBeLessThan(streakRotation(0, 1));
   });
 });

@@ -3,7 +3,7 @@ import { STR } from '../strings';
 import type { Builder } from '../sim/build';
 import type { Commands } from '../sim/commands';
 import type { StopPlan, Train } from '../sim/trains';
-import { cargoDef } from '../sim/cargo';
+import { withIcons } from './resIcon';
 import {
   actionButton,
   listRow,
@@ -50,7 +50,7 @@ export class ScheduleEditor {
       stationRow({
         id: st.id,
         name: st.name,
-        produces: st.producedCargo().map((x) => cargoDef(x).name),
+        produces: st.producedCargo(),
         refuelsFuel: st.refuelsFuel,
         refuelsWater: st.refuelsWater,
         hasPlatform: this.builder.platformTiles(st).length > 0,
@@ -117,7 +117,7 @@ export class ScheduleEditor {
       this.restructured();
     };
     const tags = r.tags.filter((t) => t !== STR.station.noPlatform).join(' · ');
-    const sub = el('span', {}, tags);
+    const sub = el('span', {}, ...withIcons(tags));
     if (!r.hasPlatform)
       sub.append(tags ? ' · ' : '', el('span', { class: 'k-bad', text: STR.station.noPlatform }));
     return listRow({

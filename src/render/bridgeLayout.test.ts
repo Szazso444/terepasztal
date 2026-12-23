@@ -26,7 +26,8 @@ import {
   WATERLINE,
   type BridgeSurfaces,
 } from './bridgeMeshes';
-import { paintedWater, underPaintedWater } from './terrainMaterials';
+import { editedShore } from './water/shore';
+import { REACH, SEAM, SEAM_WIDTH, paintedWater, underPaintedWater } from './terrainMaterials';
 import type { Rng } from '../engine/rng';
 import { SEEDS, forAll, shrinkArray } from '../testing/property';
 import { emptyMap } from '../world/mapgen';
@@ -334,6 +335,7 @@ describe('bridge meshes', () => {
     stoneWall: Texture.WHITE,
     woodTop: Texture.WHITE,
     woodGrain: Texture.WHITE,
+    stoneTrim: Texture.WHITE,
   };
   /** Screen points of every mesh in `c` whose label starts with `part`. */
   const points = (c: Container, part: string) =>
@@ -401,6 +403,8 @@ describe('bridge meshes', () => {
       vertices = (c: Container, part = '') =>
         c.children
           .filter((m): m is MeshSimple => m instanceof MeshSimple && m.label.startsWith(part))
+          // an abutment's wing wall stands on top of the bank, not behind it
+          .filter((m) => !m.label.startsWith('abutment:'))
           .flatMap((m) => {
             const v = m.geometry.positions,
               out: [number, number][] = [];
@@ -482,6 +486,7 @@ describe('bridge meshes over the painted waterline', () => {
     stoneWall: Texture.WHITE,
     woodTop: Texture.WHITE,
     woodGrain: Texture.WHITE,
+    stoneTrim: Texture.WHITE,
   };
   const meshes = (c: Container) =>
     c.children.filter((m): m is MeshSimple => m instanceof MeshSimple);
@@ -652,7 +657,7 @@ describe('bridge meshes over the painted waterline', () => {
     // A timber span over open water; a narrow bank ahead hides the far corner of one post's +x
     // face, though not the post's own foot point.
     const bank = (x: number, y: number) =>
-        x - y >= 0.08 && x - y <= 0.2 && x + y > 11.2 && x + y < 11.6,
+        x - y >= -0.17 && x - y <= -0.07 && x + y > 11.2 && x + y < 11.6,
       fills = (ground: (x: number, y: number) => number) => {
         const [tile] = build([span(5, 5, 1, 0, { material: 'wood', water: true })], ground),
           fade = tile.under.children.find((c): c is Graphics => c instanceof Graphics)!;
@@ -699,6 +704,17 @@ describe('bridge meshes over the painted waterline', () => {
 
   // slow because the water and the meshes of one bridge tile are read again with each tile round its
   // window flipped between water and grass: 0.33 s alone, so a limit of 30 s
+  it('keeps WATER_TILES wide enough for the most the painter moves a point', () => {
+    // A tile has weight in the blend where the moved point lies from SEAM + SEAM_WIDTH after it
+    // back to 1 - SEAM before it, and the point moves REACH at most; the box reads half a pixel
+    // below its edge too (HALF_PIXEL_DOWN, 1/64).
+    const [low, high] = GROUND_BOX,
+      first = Math.floor(low - REACH - SEAM - SEAM_WIDTH) + 1,
+      last = Math.ceil(high + 1 / 64 + REACH + 1 - SEAM) - 1;
+    expect(WATER_TILES[0]).toBeLessThanOrEqual(first);
+    expect(WATER_TILES[1]).toBeGreaterThanOrEqual(last);
+  });
+
   it('reads the water of no tile outside WATER_TILES', () => {
     // Where a tile's faces read the ground (GROUND_BOX, and half a pixel below), the water painted
     // stays the same whatever lies on the tiles round its window, and so do its meshes: the mesh
@@ -735,12 +751,15 @@ describe('bridge meshes over the painted waterline', () => {
         const k = y * W + x,
           was = m.terrain[k];
         m.terrain[k] = was === Terrain.Water ? Terrain.Grass : Terrain.Water;
+        editedShore(m, x, y);
         if (water() !== first[0] || draw() !== first[1]) changed.push(`${x},${y}`);
         m.terrain[k] = was;
+        editedShore(m, x, y);
       }
     expect(changed).toEqual([]);
     // The window's own tiles do matter: a bank right in front of the near supports hides them.
     m.terrain[(site.y + 1) * W + site.x] = Terrain.Grass;
+    editedShore(m, site.x, site.y + 1);
     expect(draw()).not.toBe(first[1]);
   }, 30_000);
 
@@ -1008,8 +1027,8 @@ describe('bridge meshes over the painted waterline', () => {
       [from, to] = WATER_TILES;
     forAll(
       (rng) => {
-        const w = rng.int(3, 9),
-          h = rng.int(3, 9),
+        const w = rng.int(3, 14),
+          h = rng.int(3, 14),
           density = rng.range(0.2, 0.9),
           x = rng.int(0, w - 1),
           y = rng.int(0, h - 1),
@@ -1057,9 +1076,11 @@ describe('bridge meshes over the painted waterline', () => {
           const was = m.terrain[tile];
           if (paving) paved[paved.has(tile) ? 'delete' : 'add'](tile);
           else m.terrain[tile] = was === Terrain.Water ? Terrain.Grass : Terrain.Water;
+          editedShore(m, tile % c.w, Math.floor(tile / c.w));
           expect(read(), `${paving ? 'paving' : 'water'} of tile ${tile}`).toBe(before);
           if (paving) paved[paved.has(tile) ? 'delete' : 'add'](tile);
           else m.terrain[tile] = was;
+          editedShore(m, tile % c.w, Math.floor(tile / c.w));
         }
       },
       {
@@ -1150,11 +1171,16 @@ describe('bridge meshes over the painted waterline', () => {
               (p) => paintedWater(m, p.x, p.y, town(Math.round(p.y) * W + Math.round(p.x))) === 0,
             )
             .map((p) => `${p.label} at ${p.x.toFixed(3)},${p.y.toFixed(3)}`);
-        expect(onBank.slice(0, 5), `${onBank.length} quarter pixels over bank`).toEqual([]);
+        // Nothing of a support shows over a bank: not at a post, and not along a trestle's braces,
+        // which are cut to the ground in front all along them.
+        expect(
+          onBank.length,
+          `${onBank.length} quarter pixels over bank: ${onBank.slice(0, 5)}`,
+        ).toBe(0);
         return shown.length > 0;
       },
       {
-        seeds: SEEDS.slice(0, 16),
+        seeds: SEEDS.slice(0, 40),
         shrink: function* (c) {
           for (const water of shrinkArray(c.water)) yield { ...c, water };
           for (const paved of shrinkArray(c.paved)) yield { ...c, paved };
@@ -1169,11 +1195,11 @@ describe('bridge meshes over the painted waterline', () => {
    * within half a pixel below their foot (the fade reaches the waterline, a face may end half a
    * pixel over it).
    */
-  const fadeOffFaces = (c: Crossing) => {
+  const fadeOffFaces = (c: Crossing, land = false) => {
     const ground = bankGround(c.banks),
       out: { tile: string; bands: number; off: string[] }[] = [];
     for (const { tile, plan } of tilesOf(c, ground)) {
-      const { under } = bridgeTileMeshes(tile, plan, surfaces),
+      const { under } = bridgeTileMeshes(land ? { ...tile, water: false } : tile, plan, surfaces),
         faces = new Set<string>();
       for (const m of meshes(under))
         if (m.label.startsWith('support:'))
@@ -1225,6 +1251,73 @@ describe('bridge meshes over the painted waterline', () => {
       overWater,
       (c) => {
         for (const { tile, off } of fadeOffFaces(c))
+          expect(off.slice(0, 5), `tile ${tile}: ${off.length} off its faces`).toEqual([]);
+      },
+      { seeds: SEEDS.slice(0, 40), shrink: shrinkCrossing },
+    );
+  }, 30_000);
+
+  it('shows a post on the shoreline as a post or not at all, never as a sliver of one face', () => {
+    // A timber span with a shore of any slant running through its posts. Where a post stands half
+    // in the bank, the rest of it is a strip narrower than a face (2.88 px), hanging in the water
+    // beside the bank like a loose stick. A bank further in front hides a post up to a height that
+    // differs by less than 3 px across it: a run of columns over 4 px tall is measured, and
+    // counts where some of it is over 8 px.
+    const face = 0.09 * 32,
+      slivers: string[] = [];
+    let shown = 0;
+    for (const axis of [0, 1] as const)
+      for (let turn = 0; turn < 16; turn++)
+        for (let off = -0.6; off <= 0.6; off += 0.03) {
+          const a = (turn / 8) * Math.PI,
+            ground = (x: number, y: number) =>
+              (x - 8) * Math.cos(a) + (y - 9) * Math.sin(a) > off ? WATERLINE : 0,
+            [{ under }] = build([span(8, 9, axis, 0, { material: 'wood', water: true })], ground),
+            tall: [number, number, number][] = [];
+          for (const m of meshes(under)) {
+            if (!m.label.startsWith('support:')) continue;
+            const v = m.geometry.positions;
+            for (let q = 0; q < v.length; q += 8) {
+              const h = Math.max(v[q + 7] - v[q + 1], v[q + 5] - v[q + 3]);
+              if (h > 4) tall.push([Math.min(v[q], v[q + 2]), Math.max(v[q], v[q + 2]), h]);
+            }
+          }
+          tall.sort((p, q) => p[0] - q[0]);
+          const runs: [number, number, number][] = [];
+          for (const [x0, x1, h] of tall) {
+            const last = runs[runs.length - 1];
+            if (last && x0 <= last[1] + 0.1) {
+              last[1] = Math.max(last[1], x1);
+              last[2] = Math.max(last[2], h);
+            } else runs.push([x0, x1, h]);
+          }
+          const posts = runs.filter((r) => r[2] > 8);
+          shown += posts.length;
+          for (const [x0, x1] of posts)
+            if (x1 - x0 < face - 0.3)
+              slivers.push(
+                `axis ${axis} turn ${turn} off ${off.toFixed(2)}: ${(x1 - x0).toFixed(2)} px`,
+              );
+        }
+    expect(shown).toBeGreaterThan(500);
+    expect(slivers.slice(0, 8), `${slivers.length} slivers`).toEqual([]);
+  }, 30_000);
+
+  it('fades a foot in painted water the same on a land tile as on a water tile', () => {
+    // A bridge's end tile is land, and the river painted over its edge still stands round a post
+    // there: its foot fades into the water as one on a water tile does, not a bare stick that ends
+    // short of the surface.
+    forAll(
+      overWater,
+      (c) => {
+        // the same plans, the tile's own flag the only difference
+        const wet = fadeOffFaces(c),
+          dry = fadeOffFaces(c, true);
+        expect(
+          dry.map((d) => [d.tile, d.bands]),
+          'bands on land tiles',
+        ).toEqual(wet.map((d) => [d.tile, d.bands]));
+        for (const { tile, off } of dry)
           expect(off.slice(0, 5), `tile ${tile}: ${off.length} off its faces`).toEqual([]);
       },
       { seeds: SEEDS.slice(0, 40), shrink: shrinkCrossing },
@@ -1477,6 +1570,41 @@ describe('bridge meshes over the painted waterline', () => {
         if (inside) yield [sx, sy] as const;
       }
   }
+});
+
+describe("a bridge's dressing", () => {
+  const surfaces: BridgeSurfaces = {
+    stoneTop: Texture.WHITE,
+    stoneWall: Texture.WHITE,
+    woodTop: Texture.WHITE,
+    woodGrain: Texture.WHITE,
+    stoneTrim: Texture.WHITE,
+  };
+  const build = (sites: Site[], ground: (x: number, y: number) => number) =>
+    plans(sites).map((t) =>
+      bridgeTileMeshes({ ...t.site, water: !!t.site.water, level: 1, ground }, t.plan, surfaces),
+    );
+  const run = (material: 'stone' | 'wood') =>
+    [3, 4, 5].map((x) => span(x, 5, 1, 0, { material, water: true }));
+  const onWater = (parts: { under: Container }[]) =>
+    parts.flatMap((t) => t.under.children.filter((c) => c.label === 'water'));
+
+  it('lays its shadow and the ripples round its feet on open water only', () => {
+    for (const material of ['stone', 'wood'] as const) {
+      expect(onWater(build(run(material), () => WATERLINE)).length).toBeGreaterThan(0);
+      expect(onWater(build(run(material), () => 0))).toEqual([]);
+    }
+  });
+
+  it('knows where a run ends, and ends nowhere inside it or under a pad', () => {
+    const [a, b, c] = plans(run('stone'));
+    expect([a.plan.ends, b.plan.ends, c.plan.ends]).toEqual([
+      { lo: true, hi: false },
+      { lo: false, hi: false },
+      { lo: false, hi: true },
+    ]);
+    expect(plans([pad(3, 5)])[0].plan.ends).toEqual({ lo: false, hi: false });
+  });
 });
 
 it('joins are symmetric', () => {

@@ -16,6 +16,7 @@ import type { Confirm } from './menu';
 import type { Inventory } from '../gacha/inventory';
 import { RARITIES, STAT_PER_LEVEL, itemDef, LEVEL_CAP, type Item, locoDef } from '../gacha/items';
 import { rarityStars, vehicleLabels } from './labels';
+import { withIcons } from './resIcon';
 import type { Fleet } from '../sim/fleet';
 import type { Commands } from '../sim/commands';
 import type { AtlasRegistry } from '../engine/atlas';
@@ -302,7 +303,8 @@ export class RosterScreen implements Screen {
       sub: vehicleLabels(d),
       body: fragment(
         el('div', { class: 'ec-era', text: c.era }),
-        el('div', { class: 'ec-lines' }, ...c.lines.map((t) => el('div', { text: t }))),
+        // a line may count a resource or name it: its icon (resTokens.ts)
+        el('div', { class: 'ec-lines' }, ...c.lines.map((t) => el('div', {}, ...withIcons(t)))),
         el('div', { class: `ec-where ${c.inService ? 'on' : ''}`.trim(), text: c.where }),
       ),
       foot: fragment(...foot),

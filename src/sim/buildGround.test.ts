@@ -12,6 +12,7 @@ import { depotSiteBlocked } from './startDepot';
 import { DEFAULT_RULES, rules } from './rules';
 import { STAND_ON } from '../data/content';
 import { STR } from '../strings';
+import { waterBehind } from '../testing/harbourGround';
 import { storeWith } from '../testing/storeFixtures';
 
 // the build rules play a sound when a piece goes down
@@ -111,10 +112,14 @@ describe('the ground each kind stands on, against the rule before the helper', (
         // the platform track on grass beside the station, and water on the far side
         builder.track.place(X - 1, Y, 'straight', 1, 'branch');
         if (def.needsWater) paint(map, [{ x: X + 1, y: Y }], Terrain.Water);
+        waterBehind(map, def, X, Y);
         const own =
-          def.standOn && !(def.standOn as string[]).includes(name(t))
-            ? STR.build.standOn[def.id]
-            : undefined;
+          // water at the foot of a hill lies too low for a harbour on it
+          def.jetty && t === Terrain.Hill
+            ? STR.build.besideWater.harbour
+            : def.standOn && !(def.standOn as string[]).includes(name(t))
+              ? STR.build.standOn[def.id]
+              : undefined;
         const c = builder.checkStation(X, Y, def.id, 0);
         expect(c.reason, `${def.id} on ${name(t)}`).toBe(expected('station', t, own));
         expect(c.ok, `${def.id} on ${name(t)}`).toBe(c.reason === undefined);
@@ -224,9 +229,14 @@ describe('the ground each kind stands on, against the rule before the helper', (
             const what = `${def.id} turned ${rot}, ${name(t)} at ${tile.x},${tile.y}`;
             const station = grassWorld();
             paint(station.map, [tile], t);
-            if (!def.depot) station.builder.track.place(X - 1, Y, 'straight', 1, 'branch');
+            waterBehind(station.map, def, X, Y, rot);
+            // (a harbour turned to r3 has its jetty on that side, so its track runs on the other)
+            const beside = def.jetty && rot === 3 ? X + 1 : X - 1;
+            if (!def.depot) station.builder.track.place(beside, Y, 'straight', 1, 'branch');
+            // the water behind a harbour lies too low where its own corner is a hill
+            const low = def.jetty && t === Terrain.Hill && tile.x === X && tile.y === Y;
             expect(station.builder.checkStation(X, Y, def.id, rot).reason, what).toBe(
-              unbuildable(t) ?? undefined,
+              unbuildable(t) ?? (low ? STR.build.besideWater.harbour : undefined),
             );
             if (!def.depot) continue;
             const start = grassWorld();

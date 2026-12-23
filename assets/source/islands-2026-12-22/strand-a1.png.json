@@ -1,0 +1,48 @@
+{
+ "at": "2026-12-22T21:34:30.355Z",
+ "model": "gemini-nano-banana-3",
+ "prompt": "Paint a sprite sheet of the small plants and finds of a warm sea island's beach for an isometric game.\nImage 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small leaf and stone clusters, their greens and creams, and the scale of detail; copy none of their layout, objects, water, train or bridge.\nCamera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.\nLayout: a strict grid of 4 columns by 4 rows, 16 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, all pieces drawn at one common scale. Every natural piece is irregular and wider than tall, with loose leaves and blades at its rim; no piece is a ball, a square or a neat garden bed.\nThe pieces, row by row, left to right. This list is complete; nothing else is in the picture.\nRow 1: (1) a full hibiscus bush with large red flowers. (2) a sprawling bougainvillea bush full of magenta blossom. (3) a broad glossy sea-grape shrub, round leaves, a few of them reddish. (4) a wide thicket of mixed green shrubs and ferns, three greens, no flowers.\nRow 2: (5) a wide tuft of tall pale green and straw-coloured dune grass bent to the right by the wind. (6) a small loose tuft of the same dune grass. (7) a flat creeping mat of beach morning glory: long runners with round leaves and open purple flowers, very low. (8) a low loose patch of yellow beach sunflowers with grey-green leaves.\nRow 3: (9) a large bleached driftwood trunk with its root plate, its length going DOWN to the RIGHT (slope 1:2). (10) three thin bleached driftwood sticks lying across each other. (11) a flat clump of washed-up brown and olive seaweed with two shells in it. (12) two green-brown fallen coconuts and one dry palm frond lying flat.\nRow 4: (13) one orange starfish and four shells of different kinds lying flat, spread out. (14) a loose scatter of nine smooth beach pebbles, grey, cream and rust, very flat. (15) one small red-orange crab. (16) two standing white and grey terns, looking to the left.\nOne warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.\nBackground: fully transparent. No ground, no sand, no water, no foam, no drop shadow, no cast shadow under any piece.",
+ "refs": [
+  {
+   "file": "ref-look.png",
+   "sha256": "50a1ba8444115a5bed61d68055f3c220312b52d9b7065f380851792383ed5935"
+  },
+  {
+   "file": "ref-shore.png",
+   "sha256": "36b6ef3b1f201582ebbb0449d5b5eb7e8f759649593c840a8aeebb5c2504036d"
+  }
+ ],
+ "size": null,
+ "aspect": "1:1",
+ "transparent": true,
+ "thinking": "minimal",
+ "width": 1024,
+ "height": 1024,
+ "usd": 0.0449,
+ "usage": {
+  "total_tokens": 4915,
+  "total_input_tokens": 2868,
+  "input_tokens_by_modality": [
+   {
+    "modality": "text",
+    "tokens": 628
+   },
+   {
+    "modality": "image",
+    "tokens": 2240
+   }
+  ],
+  "total_cached_tokens": 0,
+  "total_output_tokens": 1120,
+  "output_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_tool_use_tokens": 0,
+  "total_thought_tokens": 927,
+  "initial_input_tokens": 2868
+ },
+ "id": null
+}

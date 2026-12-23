@@ -138,6 +138,31 @@ export function streetDoor(def: PlaceDef, x: number, y: number, rot: number): Do
   return doorsOf(def, x, y, rot).find((d) => d.kind === 'street')!;
 }
 
+/**
+ * The door a town's square lies before: the front one (the platform door), where the town hall's
+ * steps are, as long as no rail runs along that side, else the street door behind.
+ */
+export function squareDoor(
+  def: PlaceDef,
+  x: number,
+  y: number,
+  rot: number,
+  rail: (x: number, y: number) => boolean,
+): Door {
+  const front = doorsOf(def, x, y, rot).find((d) => d.kind === 'platform');
+  if (front) {
+    const { w: sw, h: sh } = placeSpan(def);
+    const [w, h] = wrapRotation(rot) % 2 ? [sh, sw] : [sw, sh];
+    const { side, reach } = front;
+    const across = side === Dir.N || side === Dir.S;
+    let free = true;
+    if (across) for (let i = x; i < x + w; i++) free &&= !rail(i, reach.y);
+    else for (let i = y; i < y + h; i++) free &&= !rail(reach.x, i);
+    if (free) return front;
+  }
+  return streetDoor(def, x, y, rot);
+}
+
 /** A place where it stands: its def, its footprint's corner and its rotation. */
 export interface PlaceAt {
   def: PlaceDef;

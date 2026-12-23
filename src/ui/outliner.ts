@@ -10,7 +10,6 @@ import {
   buildingSpan,
   type Building,
 } from '../sim/buildings';
-import { cargoName } from '../sim/cargo';
 import { TRAIN_NAME_MAX, type Commands } from '../sim/commands';
 import type { ContractBoard } from '../sim/contracts';
 import type { Fleet } from '../sim/fleet';
@@ -220,8 +219,11 @@ export class Outliner {
         if (!t) return null;
         // a loading note is more to the point than the contract's; otherwise the job's progress shows
         return (
-          trainNoteOf(t, (sid) => h.builder.stationById(sid)) ??
-          this.jobNote(t.job?.contractId ?? null)
+          trainNoteOf(
+            t,
+            (sid) => h.builder.stationById(sid),
+            (tid) => h.fleet.byId(tid),
+          ) ?? this.jobNote(t.job?.contractId ?? null)
         );
       },
       selected: h.selectedTrain()?.id ?? null,
@@ -428,6 +430,16 @@ export class Outliner {
     );
   }
 
+  /** No cargo aboard: the crate of the cargo icons, struck through; the word is its tooltip. */
+  private emptyMark() {
+    const mark = buildIcon('cargo', 14);
+    mark.classList.add('ol-none');
+    mark.title = STR.outliner.empty;
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', STR.outliner.empty);
+    return mark;
+  }
+
   private trainRow(r: TrainRow) {
     const name = el('b', { class: 'ol-name', text: r.name, title: STR.outliner.renameTip });
     const stripe = ttLabel(el('i'), 'ol-stripe', `ol-stripe-${r.id}`, () => [
@@ -459,7 +471,7 @@ export class Outliner {
         el(
           'div',
           { class: 'ol-l2' },
-          ...(cargo.length ? cargo : [el('span', { text: r.work ?? STR.outliner.empty })]),
+          ...(cargo.length ? cargo : [r.work ? el('span', { text: r.work }) : this.emptyMark()]),
           route,
         ),
         r.note ? noteLine(r.note, 'ol-note') : null,
@@ -479,10 +491,7 @@ export class Outliner {
       this.bar(d.load),
     );
     for (const k of d.tanks)
-      bars.append(
-        el('span', {}, this.icon(k.res, 12), cargoName(k.res)),
-        this.bar(k.share, k.low ? 'bad' : ''),
-      );
+      bars.append(el('span', {}, this.icon(k.res, 12)), this.bar(k.share, k.low ? 'bad' : ''));
     const next = el(
       'div',
       { class: 'ol-l4' },

@@ -34,7 +34,7 @@ import {
   type Building,
 } from './buildings';
 import { bridgeCapacity } from './bridges';
-import { HouseRegistry, type House } from './houses';
+import { HOUSE_LOOKS, HouseRegistry, type House } from './houses';
 import { TownRegistry } from './towns';
 import { rules, DEFAULT_RULES, weekSeconds } from './rules';
 import { storeWith } from '../testing/storeFixtures';
@@ -359,18 +359,14 @@ describe('levels by age', () => {
       'structures/windmill_lv4',
     ]);
     const h = house(w, 20, 20);
-    const houseFrames = [1, 2, 3, 4, 5, 6].map((level) => {
-      h.level = level;
-      return w.houses.frame(h);
-    });
-    expect(houseFrames).toEqual([
-      'structures/townhouse',
-      'structures/townhouse_2',
-      'structures/townhouse_3',
-      'structures/townhouse_4',
-      'structures/townhouse_4',
-      'structures/townhouse_4',
-    ]);
+    // every level has looks of its own, all of them met over a few tiles; past the last, the last
+    for (const level of [1, 2, 3, 4, 5, 6, 7]) {
+      const met = [...Array(40).keys()].map((x) => w.houses.frame({ ...h, x, level }));
+      const looks = HOUSE_LOOKS[Math.min(level, HOUSE_LOOKS.length) - 1];
+      expect(new Set(met), `level ${level}`).toEqual(
+        new Set(looks.map((look) => `structures/townhouse${look}`)),
+      );
+    }
     const farm = new Station('farm', 10, 10);
     const sprites = [1, 2, 3, 4, 5, 6].map((level) => {
       farm.level = level;

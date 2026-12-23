@@ -38,10 +38,15 @@ export function daysUntilNextSeason(day: number) {
 }
 
 /** Multiply tints for ground / props and a production multiplier per station type. */
-export const SEASON_FX: Record<Season, { ground: number; props: number; label: string }> = {
+/** A season over the world: its colour on the ground and on what stands there, and its snow. */
+export const SEASON_FX: Record<
+  Season,
+  { ground: number; props: number; snow: number; label: string }
+> = {
   spring: {
     ground: 0xf4fff0,
     props: 0xffffff,
+    snow: 0,
     get label() {
       return STR.placing.season.spring;
     },
@@ -49,20 +54,24 @@ export const SEASON_FX: Record<Season, { ground: number; props: number; label: s
   summer: {
     ground: 0xfff4dc,
     props: 0xf8f2dc,
+    snow: 0,
     get label() {
       return STR.placing.season.summer;
     },
   },
   autumn: {
-    ground: 0xffe2bc,
-    props: 0xf0c088,
+    ground: 0xffe8c8,
+    // the leaves have their own autumn (render/seasonCoat.ts)
+    props: 0xfaeedc,
+    snow: 0,
     get label() {
       return STR.placing.season.autumn;
     },
   },
   winter: {
-    ground: 0xd8e4f0,
-    props: 0xc4d2e4,
+    ground: 0xe4ebf4,
+    props: 0xe6edf6,
+    snow: 0.66,
     get label() {
       return STR.placing.season.winter;
     },
@@ -187,8 +196,9 @@ export class Weather {
     if (this.kind === 'fog') return 1 - 0.06 * this.visible;
     return 1;
   }
-  label() {
-    return STR.hud.sky[this.kind];
+  /** What the sky does, in words: in winter what falls is snow. */
+  label(season?: Season | null) {
+    return STR.hud.sky[this.kind === 'rain' && season === 'winter' ? 'snow' : this.kind];
   }
   toJSON() {
     return {

@@ -104,8 +104,16 @@ export class BuildInfo {
   }
   /** The line that says which store pays, or why none can (its missing goods as red chips). */
   private payLine(pay: Payment) {
-    const p = el('p', { class: `bi-p ${pay.ok ? '' : 'red'}` });
-    setRich(p, pay.text);
+    const p = el('p', { class: `bi-p ${pay.ok ? 'bi-pay' : 'red'}` });
+    if (pay.ok) {
+      // the store that pays is goods in a store: the crate icon leads, the name follows
+      const mark = buildIcon('cargo', 14);
+      mark.classList.add('bi-pay-i');
+      p.append(mark);
+    }
+    const text = el('span', { class: 'bi-pay-t' });
+    setRich(text, pay.text);
+    p.append(text);
     return p;
   }
   private amounts(cost: Cost) {
@@ -138,6 +146,7 @@ export class BuildInfo {
       cost.forEach(([k, v], i) =>
         costs.append(chipEl({ id: k, amount: String(Math.ceil(v)), short: short[i] }, this.atlas)),
       );
+    const more = el('span', { class: 'bi-more', text: `\u25BC ${STR.toolbar.cardMore}` });
     const close = btn('', () => this.onClose?.(), 'panel-x');
     close.append(buildIcon('close', 14));
     const body = el(
@@ -177,8 +186,14 @@ export class BuildInfo {
         close,
       ),
       body,
-      el('div', { class: 'panel-foot', text: controlsHint(item) }),
+      el('div', { class: 'panel-foot' }, el('span', { text: controlsHint(item) }), more),
     );
+    // a body taller than the card scrolls: the cue at the foot says there is more below
+    const cue = () =>
+      more.classList.toggle('on', body.scrollTop + body.clientHeight < body.scrollHeight - 2);
+    body.addEventListener('scroll', cue);
+    cue();
+    requestAnimationFrame(cue);
     // the run being laid stands last, and nothing can scroll a card while the button is down
     if (run) body.scrollTop = body.scrollHeight;
   }

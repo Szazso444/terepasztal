@@ -107,6 +107,18 @@ describe('the notices the game pushes', () => {
     ]);
   });
 
+  it('a house upgrade is the plain line; a station not in the builder falls back to it too', () => {
+    const g = standIn({ builder: { stations: [] } });
+    g.call('onUpgraded', { kind: 'station', name: 'Halt', level: 2, x: 3, y: 4, w: 1, h: 1 });
+    g.call('onUpgraded', { kind: 'house', name: 'Oak House', level: 2, x: 5, y: 6, w: 1, h: 1 });
+    expect(g.pushed.map((n) => n.text)).toEqual([
+      STR.upgrade.done('Halt', 2),
+      STR.upgrade.done('Oak House', 2),
+    ]);
+    // the house has its halo and notice, no toast of its own
+    expect(g.toasts).toEqual([STR.upgrade.done('Halt', 2)]);
+  });
+
   describe('a train arriving', () => {
     const train = { id: 7, name: 'Rocket' };
     const station = { name: 'Halt' };
@@ -154,9 +166,9 @@ describe('the Map pin cells', () => {
   });
 });
 
-describe('the overview after an alert panned it', () => {
+describe('going out to the overview and back', () => {
   /** The fields `setView` reads. */
-  const view = {
+  const view = () => ({
     tooltip: { stack: { closeAll() {} } },
     ui: {
       overviewBanner: { classList: { toggle() {} } },
@@ -166,28 +178,57 @@ describe('the overview after an alert panned it', () => {
     },
     build: { setTool() {} },
     overview: {},
+    camera: {
+      x: 640,
+      y: 320,
+      zoomIndex: 3,
+      destination: { x: 640, y: 320, step: 3 },
+      flyOut: vi.fn(),
+      flyTo: vi.fn(),
+    },
     setHoverTrain() {},
     updateOverviewBanner() {},
-  };
-
-  it('keeps the pan on the way out, so the view blends from where it stood', () => {
-    const g = standIn({ ...view, viewTarget: 1, overviewFocus: { x: 3, y: 4 } });
-    g.call('setView', 0);
-    expect(g.game.overviewFocus).toEqual({ x: 3, y: 4 });
   });
 
-  it('recentres on its next opening', () => {
-    const g = standIn({ ...view, viewTarget: 0, overviewFocus: { x: 3, y: 4 } });
+  it('glides out to the whole land, and back to where the field was left', () => {
+    const v = view();
+    const g = standIn({ ...v, viewTarget: 0, fieldCamera: null });
     g.call('setView', 1);
-    expect(g.game.overviewFocus).toBeNull();
+    expect(v.camera.flyOut).toHaveBeenCalledTimes(1);
+    Object.assign(v.camera, { x: 0, y: 0, zoomIndex: 0 });
+    expect(g.call('savedCamera')).toEqual({ x: 640, y: 320, zoomIndex: 3 });
+    g.call('setView', 0);
+    expect(v.camera.flyTo.mock.calls).toEqual([[640, 320, { step: 3 }]]);
+    expect(g.game.viewTarget).toBe(0);
+  });
+
+  it('lands where the camera stands once the player looked elsewhere on the map', () => {
+    const v = view();
+    const g = standIn({ ...v, viewTarget: 1, fieldCamera: null });
+    g.call('setView', 0);
+    expect(v.camera.flyTo.mock.calls).toEqual([[640, 320, { step: 1 }]]);
+  });
+
+  it('glides down to a tile picked on the map, and cuts to one in the field', () => {
+    const v = view();
+    const g = standIn({ ...v, viewTarget: 1, fieldCamera: { x: 1, y: 2, step: 0 } });
+    g.call('returnToRts', 3, 4);
+    expect(v.camera.flyTo).toHaveBeenCalledTimes(1);
+    expect(g.game.viewTarget).toBe(0);
+    const centerOn = vi.fn();
+    g.game.camera = { centerOn, zoomIndex: 3, zoom: 1.5 };
+    g.call('returnToRts', 3, 4);
+    expect(centerOn).toHaveBeenCalledTimes(1);
+    expect(v.camera.flyTo).toHaveBeenCalledTimes(1);
   });
 
   it('opening it takes the camera off the train followed, and the panel down', () => {
     const follow = new FollowCamera();
     follow.start(7);
     const overview: boolean[] = [];
-    const ui = { ...view.ui, trainPanel: { setOverview: (on: boolean) => overview.push(on) } };
-    const g = standIn({ ...view, ui, viewTarget: 0, follow });
+    const v = view();
+    const ui = { ...v.ui, trainPanel: { setOverview: (on: boolean) => overview.push(on) } };
+    const g = standIn({ ...v, ui, viewTarget: 0, follow });
     g.call('setView', 1);
     expect(follow.trainId).toBeNull();
     g.call('setView', 0);
@@ -209,7 +250,6 @@ describe('looking at a notice (focusNotice)', () => {
     const g = standIn({ viewTarget: 0, returnToRts });
     g.call('focusNotice', at);
     expect(returnToRts.mock.calls).toEqual([[3, 4]]);
-    expect(g.game.overviewFocus).toBeUndefined();
   });
 
   it('takes the camera off the train followed', () => {
@@ -220,14 +260,20 @@ describe('looking at a notice (focusNotice)', () => {
     expect(follow.trainId).toBeNull();
   });
 
-  it('pans the overview and stays in it, the camera following for the way out', () => {
+  it('glides over the overview and stays in it, and the way out lands there too', () => {
     const returnToRts = vi.fn();
-    const centerCamera = vi.fn();
-    const g = standIn({ viewTarget: 1, returnToRts, centerCamera });
+    const flyTo = vi.fn();
+    const g = standIn({
+      viewTarget: 1,
+      returnToRts,
+      camera: { flyTo },
+      tooltip: { stack: { closeAll() {} } },
+      fieldCamera: { x: 1, y: 2, step: 0 },
+    });
     g.call('focusNotice', at);
     expect(returnToRts).not.toHaveBeenCalled();
-    expect(g.game.overviewFocus).toEqual({ x: 3, y: 4 });
-    expect(centerCamera).toHaveBeenCalledTimes(1);
+    expect(flyTo.mock.calls).toEqual([[-32, 112, { far: 1 }]]);
+    expect(g.game.fieldCamera).toBeNull();
   });
 
   it('does nothing for a notice with no target', () => {

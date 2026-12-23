@@ -1,0 +1,48 @@
+{
+  "at": "2026-12-22T03:15:55.016Z",
+  "model": "gemini-nano-banana-3",
+  "prompt": "Paint a sprite sheet of small meadow plants for an isometric game, in exactly the art style, leaf shapes and pixel-art finish of image 1 (its two flowering shrubs, its fern and its grasses; copy the style only). Image 2 is a second look reference: the game's painted world, copy none of its layout.\nCamera: orthographic 2:1 isometric, no perspective.\nLayout: a strict grid of 4 columns by 2 rows, 8 cells, one separate plant centred in each cell, wide empty gaps.\nThe pieces, row by row, left to right. This list is complete.\nRow 1: (1) a low round leafy bush, deep green, no flowers. (2) a wider leafy bush of two mounds, fresh mid green, no flowers. (3) a slightly taller leafy bush, olive green with a few red berries. (4) a saguaro cactus with two arms, sturdy, ribbed.\nRow 2: each a wide low clump of meadow flowers with visible green leaves, wider than tall: (5) white daisies with yellow hearts. (6) yellow buttercups. (7) pink flowers. (8) blue and purple flowers.\nOne light from the upper left: clearly lit upper left, darker lower right, so every plant reads as a volume. Broad painted colour clusters, no noise, no text.\nBackground: fully transparent, no ground, no soil, no drop shadow.",
+  "refs": [
+    {
+      "file": "G:\\DEV\\wt\\pt-art-banks\\assets\\source\\banks-2026-12-21\\sheet-a1.png",
+      "sha256": "232ef6d86a0674b2402b4bbd35cda585e5703b132c31d9b97228c2cd27835abc"
+    },
+    {
+      "file": "G:\\DEV\\wt\\playtest-1217-out\\work\\art2\\banks\\ref.png",
+      "sha256": "0805a9220d25e214c7f127f9d1b86c3bf0348ad51656a62ab06af6a8acb73517"
+    }
+  ],
+  "size": "1K",
+  "aspect": "16:9",
+  "transparent": true,
+  "thinking": "minimal",
+  "width": 1344,
+  "height": 756,
+  "usd": 0.0429,
+  "usage": {
+    "total_tokens": 4396,
+    "total_input_tokens": 2547,
+    "input_tokens_by_modality": [
+      {
+        "modality": "image",
+        "tokens": 2240
+      },
+      {
+        "modality": "text",
+        "tokens": 307
+      }
+    ],
+    "total_cached_tokens": 0,
+    "total_output_tokens": 1120,
+    "output_tokens_by_modality": [
+      {
+        "modality": "image",
+        "tokens": 1120
+      }
+    ],
+    "total_tool_use_tokens": 0,
+    "total_thought_tokens": 729,
+    "initial_input_tokens": 2547
+  },
+  "id": null
+}

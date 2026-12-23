@@ -21,9 +21,14 @@
  *   2. A 3:2 window around them, MARGIN of the larger side on every edge, taken from the source
  *      itself so the glow fades out naturally. A window larger than the canvas shrinks to it, and
  *      one that runs off an edge slides back inside.
- *   3. Box-filtered down to SIZE, quantised to 256 colours, written as an 8-bit indexed PNG.
+ *   3. Box-filtered down to SIZE.
+ *   4. The black round the vehicle is cut away (`backdropOf`), so it stands on whatever panel
+ *      shows it, in its own colours.
+ *   5. Quantised to 255 colours and one transparent, written as an 8-bit indexed PNG.
+ *
+ *   node tools/roster-portraits.mjs --cut      does steps 4 and 5 on the shipped portraits
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readPng, quantise, encodeIndexed } from './loading-pictures.mjs';
 import { isMain } from './is-main.mjs';
@@ -32,6 +37,10 @@ export const OUTPUT_DIR = 'public/assets/portraits';
 export const SIZE = { width: 240, height: 160 };
 export const BODY_LUMA = 70;
 export const MARGIN = 0.04;
+/** The backdrop's brightest channel at most: it is black but for what the filter left of a glow. */
+export const BACKDROP = 3;
+/** A closed pocket of pure black this large (pixels) is backdrop too: between a chimney's stays. */
+export const POCKET = 12;
 
 /** Vehicle id -> model image under the project folder. */
 export const SOURCES = {
@@ -213,6 +222,64 @@ export function overBlack(png) {
   return out;
 }
 
+/**
+ * Which pixels of a picture on black are its backdrop (1): what is all but black and hangs together
+ * with the border, and closed pockets of pure black. A dark engine keeps its own dark pixels.
+ */
+export function backdropOf(rgb, width, height) {
+  const out = new Uint8Array(width * height);
+  const seen = new Uint8Array(width * height);
+  const top = (p) => Math.max(rgb[p * 3], rgb[p * 3 + 1], rgb[p * 3 + 2]);
+  /** The pixels at most `limit` bright that hang together with `from`. */
+  const flood = (from, limit) => {
+    const found = [];
+    const next = from.filter((p) => !seen[p] && top(p) <= limit);
+    for (const p of next) seen[p] = 1;
+    while (next.length) {
+      const p = next.pop();
+      const x = p % width;
+      found.push(p);
+      for (const [q, on] of [
+        [p - 1, x > 0],
+        [p + 1, x < width - 1],
+        [p - width, p >= width],
+        [p + width, p < width * (height - 1)],
+      ])
+        if (on && !seen[q] && top(q) <= limit) {
+          seen[q] = 1;
+          next.push(q);
+        }
+    }
+    return found;
+  };
+  const border = [];
+  for (let p = 0; p < width * height; p++) {
+    const x = p % width;
+    if (x === 0 || x === width - 1 || p < width || p >= width * (height - 1)) border.push(p);
+  }
+  for (const p of flood(border, BACKDROP)) out[p] = 1;
+  for (let p = 0; p < width * height; p++) {
+    const pocket = flood([p], 0);
+    if (pocket.length >= POCKET) for (const q of pocket) out[q] = 1;
+  }
+  return out;
+}
+
+/** The indexed PNG of a picture on black at SIZE, its backdrop cut away. */
+export function encodeCut(rgb) {
+  const gone = backdropOf(rgb, SIZE.width, SIZE.height);
+  const { palette, indices } = quantise(rgb, 255);
+  const colours = new Uint8Array(palette.length + 3);
+  colours.set(palette);
+  const clear = palette.length / 3;
+  const alpha = new Uint8Array(clear + 1).fill(255);
+  alpha[clear] = 0;
+  gone.forEach((g, p) => {
+    if (g) indices[p] = clear;
+  });
+  return encodeIndexed(SIZE.width, SIZE.height, colours, indices, alpha);
+}
+
 /** One portrait from a decoded source PNG: { rgb, png } at SIZE. */
 export function buildPortrait(source) {
   const rgb = overBlack(source);
@@ -220,15 +287,21 @@ export function buildPortrait(source) {
   const bounds = opaqueBounds(source) ?? bodyBounds(rgb, width, height);
   const win = portraitWindow(bounds, width, height);
   const small = resample(rgb, width, height, win);
-  const { palette, indices } = quantise(small);
-  return { rgb: small, png: encodeIndexed(SIZE.width, SIZE.height, palette, indices) };
+  return { rgb: small, png: encodeCut(small) };
 }
 
 function main(argv) {
+  if (argv.includes('--cut')) {
+    for (const file of readdirSync(OUTPUT_DIR).filter((f) => f.endsWith('.png'))) {
+      const path = join(OUTPUT_DIR, file);
+      writeFileSync(path, encodeCut(overBlack(readPng(path))));
+    }
+    return 0;
+  }
   const at = argv.indexOf('--from');
   const from = at >= 0 ? argv[at + 1] : undefined;
   if (!from) {
-    console.error('usage: node tools/roster-portraits.mjs --from <project folder>');
+    console.error('usage: node tools/roster-portraits.mjs --from <project folder> | --cut');
     return 1;
   }
   mkdirSync(OUTPUT_DIR, { recursive: true });

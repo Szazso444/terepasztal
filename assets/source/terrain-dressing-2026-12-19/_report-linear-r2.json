@@ -1,0 +1,482 @@
+[
+ {
+  "name": "fence_A_r2",
+  "cell": 1,
+  "bleed": false,
+  "sheetBBox": [
+   59,
+   61,
+   170,
+   174
+  ],
+  "baseSlopeEnds": 0.48201438848920863,
+  "baseSlopeMid": 0.5042212233730697,
+  "baseSlopeLeftHalf": 0.09976333167919942,
+  "baseSlopeRightHalf": 0.899015154406993,
+  "edgeLum": 61.080695526695514,
+  "solidLum": 83.00961387691102,
+  "edgePixels": 693,
+  "scale": 0.457,
+  "texels": [
+   82,
+   84
+  ],
+  "worldPx": [
+   20.5,
+   21.0
+  ],
+  "bottomRow": 81,
+  "centreCol": 40.5,
+  "endsTexels": [
+   [
+    8.4,
+    50.4
+   ],
+   [
+    71.9,
+    81.1
+   ]
+  ],
+  "endSpanWorldPx": 15.9
+ },
+ {
+  "name": "fence_B_r2",
+  "cell": 2,
+  "bleed": false,
+  "sheetBBox": [
+   347,
+   60,
+   170,
+   175
+  ],
+  "baseSlopeEnds": -0.48201438848920863,
+  "baseSlopeMid": -0.5077193668164947,
+  "baseSlopeLeftHalf": -0.8995877390540914,
+  "baseSlopeRightHalf": -0.07781425354048213,
+  "edgeLum": 68.51036376404494,
+  "solidLum": 73.47675308884095,
+  "edgePixels": 712,
+  "scale": 0.457,
+  "texels": [
+   82,
+   84
+  ],
+  "worldPx": [
+   20.5,
+   21.0
+  ],
+  "bottomRow": 81,
+  "centreCol": 40.5,
+  "endsTexels": [
+   [
+    8.4,
+    81.5
+   ],
+   [
+    71.9,
+    50.9
+   ]
+  ],
+  "endSpanWorldPx": 15.9
+ },
+ {
+  "name": "fence_post_r2",
+  "cell": 3,
+  "bleed": false,
+  "sheetBBox": [
+   704,
+   93,
+   31,
+   106
+  ],
+  "baseSlopeEnds": 0.0,
+  "baseSlopeMid": -0.03970588235293934,
+  "baseSlopeLeftHalf": 0.5629370629370616,
+  "baseSlopeRightHalf": -0.489510489510488,
+  "edgeLum": 55.614396551724134,
+  "solidLum": 76.76385500534377,
+  "edgePixels": 232,
+  "scale": 0.457,
+  "texels": [
+   18,
+   52
+  ],
+  "worldPx": [
+   4.5,
+   13.0
+  ],
+  "bottomRow": 49,
+  "centreCol": 8.5,
+  "endsTexels": [
+   [
+    4.7,
+    48.2
+   ],
+   [
+    13.4,
+    48.2
+   ]
+  ],
+  "endSpanWorldPx": 2.2
+ },
+ {
+  "name": "fence_gate_r2",
+  "cell": 4,
+  "bleed": false,
+  "sheetBBox": [
+   885,
+   77,
+   138,
+   159
+  ],
+  "baseSlopeEnds": 0.48598130841121495,
+  "baseSlopeMid": 0.5419071976616732,
+  "baseSlopeLeftHalf": 0.1570745044429252,
+  "baseSlopeRightHalf": 0.7694121667805871,
+  "edgeLum": 58.35567220543807,
+  "solidLum": 82.88809430554235,
+  "edgePixels": 662,
+  "scale": 0.457,
+  "texels": [
+   67,
+   77
+  ],
+  "worldPx": [
+   16.8,
+   19.2
+  ],
+  "bottomRow": 74,
+  "centreCol": 33.0,
+  "endsTexels": [
+   [
+    8.9,
+    50.4
+   ],
+   [
+    57.8,
+    74.2
+   ]
+  ],
+  "endSpanWorldPx": 12.2
+ },
+ {
+  "name": "hedge_A_r2",
+  "cell": 5,
+  "bleed": false,
+  "sheetBBox": [
+   45,
+   353,
+   200,
+   167
+  ],
+  "baseSlopeEnds": 0.39669421487603307,
+  "baseSlopeMid": 0.5075713453698311,
+  "baseSlopeLeftHalf": 0.4779584462511292,
+  "baseSlopeRightHalf": -0.07815283638068489,
+  "edgeLum": 79.33472727272726,
+  "solidLum": 105.52941144624901,
+  "edgePixels": 539,
+  "scale": 0.457,
+  "texels": [
+   95,
+   80
+  ],
+  "worldPx": [
+   23.8,
+   20.0
+  ],
+  "bottomRow": 77,
+  "centreCol": 47.0,
+  "endsTexels": [
+   [
+    19.8,
+    53.6
+   ],
+   [
+    75.1,
+    75.6
+   ]
+  ],
+  "endSpanWorldPx": 13.8
+ },
+ {
+  "name": "hedge_B_r2",
+  "cell": 6,
+  "bleed": false,
+  "sheetBBox": [
+   330,
+   353,
+   201,
+   167
+  ],
+  "baseSlopeEnds": -0.39669421487603307,
+  "baseSlopeMid": -0.5153075307530737,
+  "baseSlopeLeftHalf": 0.06183778715424157,
+  "baseSlopeRightHalf": -0.47873886544772676,
+  "edgeLum": 84.59687663551402,
+  "solidLum": 103.90573029865126,
+  "edgePixels": 535,
+  "scale": 0.457,
+  "texels": [
+   96,
+   80
+  ],
+  "worldPx": [
+   24.0,
+   20.0
+  ],
+  "bottomRow": 77,
+  "centreCol": 47.5,
+  "endsTexels": [
+   [
+    20.3,
+    75.6
+   ],
+   [
+    75.6,
+    53.6
+   ]
+  ],
+  "endSpanWorldPx": 13.8
+ },
+ {
+  "name": "hedge_block_r2",
+  "cell": 7,
+  "bleed": false,
+  "sheetBBox": [
+   664,
+   373,
+   112,
+   123
+  ],
+  "baseSlopeEnds": 0.014084507042253521,
+  "baseSlopeMid": 0.005315011667098268,
+  "baseSlopeLeftHalf": 0.5003952569169964,
+  "baseSlopeRightHalf": -0.5027667984189726,
+  "edgeLum": 88.58646176470587,
+  "solidLum": 100.79148290217067,
+  "edgePixels": 340,
+  "scale": 0.457,
+  "texels": [
+   55,
+   60
+  ],
+  "worldPx": [
+   13.8,
+   15.0
+  ],
+  "bottomRow": 57,
+  "centreCol": 27.0,
+  "endsTexels": [
+   [
+    10.7,
+    50.4
+   ],
+   [
+    43.1,
+    50.9
+   ]
+  ],
+  "endSpanWorldPx": 8.1
+ },
+ {
+  "name": "hedge_end_r2",
+  "cell": 8,
+  "bleed": false,
+  "sheetBBox": [
+   952,
+   396,
+   111,
+   123
+  ],
+  "baseSlopeEnds": -0.014925373134328358,
+  "baseSlopeMid": -0.010184552289815178,
+  "baseSlopeLeftHalf": 0.4984496124031016,
+  "baseSlopeRightHalf": -0.5167019027484139,
+  "edgeLum": 73.5809646017699,
+  "solidLum": 101.08785876494024,
+  "edgePixels": 339,
+  "scale": 0.457,
+  "texels": [
+   55,
+   60
+  ],
+  "worldPx": [
+   13.8,
+   15.0
+  ],
+  "bottomRow": 57,
+  "centreCol": 27.0,
+  "endsTexels": [
+   [
+    12.1,
+    50.9
+   ],
+   [
+    42.7,
+    50.4
+   ]
+  ],
+  "endSpanWorldPx": 7.7
+ },
+ {
+  "name": "wall_A_r2",
+  "cell": 9,
+  "bleed": false,
+  "sheetBBox": [
+   50,
+   639,
+   188,
+   172
+  ],
+  "baseSlopeEnds": 0.4956521739130435,
+  "baseSlopeMid": 0.5092525195968648,
+  "baseSlopeLeftHalf": 0.5033570412517786,
+  "baseSlopeRightHalf": 0.2018207681365578,
+  "edgeLum": 96.4182472406181,
+  "solidLum": 143.11501449350112,
+  "edgePixels": 453,
+  "scale": 0.457,
+  "texels": [
+   90,
+   83
+  ],
+  "worldPx": [
+   22.5,
+   20.8
+  ],
+  "bottomRow": 80,
+  "centreCol": 44.5,
+  "endsTexels": [
+   [
+    18.5,
+    54.1
+   ],
+   [
+    71.0,
+    80.1
+   ]
+  ],
+  "endSpanWorldPx": 13.1
+ },
+ {
+  "name": "wall_B_r2",
+  "cell": 10,
+  "bleed": false,
+  "sheetBBox": [
+   337,
+   639,
+   189,
+   172
+  ],
+  "baseSlopeEnds": -0.4830508474576271,
+  "baseSlopeMid": -0.5098291370154965,
+  "baseSlopeLeftHalf": -0.21622693096377338,
+  "baseSlopeRightHalf": -0.5028434723171565,
+  "edgeLum": 96.37913626373626,
+  "solidLum": 126.7792449232038,
+  "edgePixels": 455,
+  "scale": 0.457,
+  "texels": [
+   90,
+   83
+  ],
+  "worldPx": [
+   22.5,
+   20.8
+  ],
+  "bottomRow": 80,
+  "centreCol": 44.5,
+  "endsTexels": [
+   [
+    17.5,
+    80.1
+   ],
+   [
+    71.5,
+    54.1
+   ]
+  ],
+  "endSpanWorldPx": 13.5
+ },
+ {
+  "name": "wall_pillar_r2",
+  "cell": 11,
+  "bleed": false,
+  "sheetBBox": [
+   681,
+   654,
+   79,
+   134
+  ],
+  "baseSlopeEnds": 0.0,
+  "baseSlopeMid": -0.023076923076923,
+  "baseSlopeLeftHalf": 0.4985337243401751,
+  "baseSlopeRightHalf": -0.5111803519061588,
+  "edgeLum": 93.9262802768166,
+  "solidLum": 132.1659765047838,
+  "edgePixels": 289,
+  "scale": 0.457,
+  "texels": [
+   40,
+   65
+  ],
+  "worldPx": [
+   10.0,
+   16.2
+  ],
+  "bottomRow": 62,
+  "centreCol": 19.5,
+  "endsTexels": [
+   [
+    8.4,
+    57.8
+   ],
+   [
+    31.2,
+    57.8
+   ]
+  ],
+  "endSpanWorldPx": 5.7
+ },
+ {
+  "name": "wall_end_r2",
+  "cell": 12,
+  "bleed": false,
+  "sheetBBox": [
+   917,
+   670,
+   131,
+   145
+  ],
+  "baseSlopeEnds": 0.35,
+  "baseSlopeMid": 0.5285043314894065,
+  "baseSlopeLeftHalf": 0.5427729872790914,
+  "baseSlopeRightHalf": -0.21736532058396635,
+  "edgeLum": 91.58891292875991,
+  "solidLum": 137.66804597118656,
+  "edgePixels": 379,
+  "scale": 0.457,
+  "texels": [
+   64,
+   70
+  ],
+  "worldPx": [
+   16.0,
+   17.5
+  ],
+  "bottomRow": 67,
+  "centreCol": 31.5,
+  "endsTexels": [
+   [
+    13.4,
+    51.8
+   ],
+   [
+    50.0,
+    64.6
+   ]
+  ],
+  "endSpanWorldPx": 9.1
+ }
+]

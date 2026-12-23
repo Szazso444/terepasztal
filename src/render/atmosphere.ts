@@ -21,6 +21,17 @@ export function writeTint(object: Container, rgb: number) {
 interface Tinted {
   base: number;
   applied: number;
+  /** how much of the atmosphere's colour it takes, 0..1 */
+  share: number;
+}
+
+/** The part `share` of `color` over white: all of it at 1, none at 0. */
+export function shareOf(color: number, share: number): number {
+  if (share >= 1) return color;
+  let out = 0;
+  for (let shift = 0; shift <= 16; shift += 8)
+    out |= Math.round(255 - (255 - ((color >> shift) & 255)) * Math.max(0, share)) << shift;
+  return out;
 }
 
 /**
@@ -60,18 +71,23 @@ export class AtmosphereTint {
     return this.color;
   }
 
-  /** Give `object` (a child of the layer) the tint `base` of its own, shown under the colour. */
-  tint(object: Container, base: number) {
+  /**
+   * Give `object` (a child of the layer) the tint `base` of its own, shown under the colour, or
+   * under the part `share` of it. Without a `share` it keeps the one it has.
+   */
+  tint(object: Container, base: number, share?: number) {
     if (object.label === 'emissive') {
       writeTint(object, base);
       return;
     }
-    const applied = multiplyTint(base, this.color),
-      t = this.tints.get(object);
+    const t = this.tints.get(object),
+      part = share ?? t?.share ?? 1,
+      applied = multiplyTint(base, shareOf(this.color, part));
     if (t) {
       t.base = base;
       t.applied = applied;
-    } else this.tints.set(object, { base, applied });
+      t.share = part;
+    } else this.tints.set(object, { base, applied, share: part });
     writeTint(object, applied);
   }
 
@@ -121,10 +137,10 @@ const atmospheres = new WeakMap<Container, AtmosphereTint>();
 
 /**
  * Give `object` the tint `base` of its own: under the atmosphere of the layer it is in, multiplied
- * by the colour there; in a layer without one, as it is.
+ * by the colour there, or by the part `share` of it; in a layer without one, as it is.
  */
-export function setOwnTint(object: Container, base: number) {
+export function setOwnTint(object: Container, base: number, share?: number) {
   const atmosphere = object.parent ? atmospheres.get(object.parent) : undefined;
-  if (atmosphere) atmosphere.tint(object, base);
+  if (atmosphere) atmosphere.tint(object, base, share);
   else writeTint(object, base);
 }

@@ -86,10 +86,61 @@ export const POT_GROUPS = [
   },
   // townhouses
   {
-    keys: names('townhouse', 'townhouse_2', 'townhouse_3', 'townhouse_4'),
+    keys: names('townhouse'),
     work: false,
     exact: true,
     at: [[175.5, 6]],
+  },
+  // the house's higher levels, each with a chimney at both ends of the roof
+  {
+    keys: names('townhouse_2'),
+    work: false,
+    at: [
+      [56.5, 3],
+      [153, 50],
+    ],
+  },
+  {
+    keys: names('townhouse_3'),
+    work: false,
+    at: [
+      [55, 3],
+      [156, 53],
+    ],
+  },
+  {
+    // its pots stand low against the roof behind them, so the seeds are texels inside a pot
+    keys: names('townhouse_4'),
+    work: false,
+    stack: true,
+    at: [
+      [73, 8],
+      [155, 47],
+    ],
+  },
+  // the other cottages
+  { keys: names('townhouse_12'), work: false, stack: true, at: [[48, 10]] },
+  { keys: names('townhouse_13'), work: false, stack: true, at: [[154, 37]] },
+  // the second looks
+  { keys: names('townhouse_22'), work: false, stack: true, at: [[105, 6]] },
+  {
+    keys: names('townhouse_32'),
+    work: false,
+    stack: true,
+    at: [
+      [49, 5],
+      [109, 24],
+    ],
+  },
+  {
+    keys: names('townhouse_42'),
+    work: false,
+    stack: true,
+    at: [
+      [53, 5],
+      [106, 30],
+      [158, 58],
+    ],
   },
   { keys: names('townhouse_s0'), work: false, exact: true, at: [[121.5, 4]] },
   { keys: names('townhouse_s1', 'townhouse_s2'), work: false, exact: true, at: [[142.4, 5]] },
@@ -149,6 +200,11 @@ export const POT_GROUPS = [
   { keys: names(...levels('power_plant')), work: true, stack: true, at: [[521, 27]] },
   { keys: names(...levels('ironworks')), work: true, stack: true, at: [[75, 15]] },
   { keys: names(...levels('diesel_refinery')), work: true, stack: true, at: [[182, 90]] },
+  // the harbour: the smokery's chimney, in each of its four views
+  { keys: modelFrames('harbour-r0'), work: true, stack: true, at: [[126, 17]] },
+  { keys: modelFrames('harbour-r1'), work: true, stack: true, at: [[293, 18]] },
+  { keys: modelFrames('harbour-r2'), work: true, stack: true, at: [[293, 156]] },
+  { keys: modelFrames('harbour-r3'), work: true, stack: true, at: [[126, 141]] },
   // the depot: the three stacks that rise out of its outline, in each of its four views; lit by
   // lot like a house's
   {

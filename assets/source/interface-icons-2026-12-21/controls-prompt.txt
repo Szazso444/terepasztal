@@ -1,0 +1,20 @@
+Paint a sheet of game interface icons.
+
+Image 1 is the game's own set of resource icons. It is for the look only: copy its thick dark-brown outline of even width, its clean chunky shapes, its broad painted colour areas with one soft highlight, and its light from the upper left. Copy none of its objects.
+
+Every icon is drawn very simply and boldly, because the game shows it only 18 to 30 pixels wide: few large parts, strong contrast between neighbouring parts, no thin lines, no small details, no texture noise. Each icon has the thick dark outline all the way round it, and is one connected object.
+
+The sheet is a square grid of 3 columns and 3 rows. From left to right, row by row:
+Row 1, cell 1: one steel open-ended spanner standing diagonally, its open jaw at the upper right.
+Row 1, cell 2: one heavy sledgehammer standing diagonally, a dark steel head at the upper left and a wooden handle.
+Row 1, cell 3: one thick golden triangle pointing to the right: play.
+Row 2, cell 1: two thick golden upright bars side by side, close together, joined by one dark outline: pause.
+Row 2, cell 2: one thick golden triangle pointing to the right and touching one thick golden upright bar at its right: next.
+Row 2, cell 3: one thick golden angle bracket, a chevron pointing to the right.
+Row 3, cell 1: one round green enamel medal with a brass rim and a big cream tick in it.
+Row 3, cell 2: one round dark green enamel medal with a bright golden rim and a small golden star in the middle.
+Row 3, cell 3: one round empty medal: a dull brass rim round a plain dark green face.
+
+This list is complete: nothing else is in the picture. Each icon stands alone in the middle of its cell, all are about the same size and fill about two thirds of the cell, with wide empty gaps between them. No frames, no grid lines, no labels, no letters, no numbers, no text.
+
+Background: fully transparent, no ground, no ground shadow.

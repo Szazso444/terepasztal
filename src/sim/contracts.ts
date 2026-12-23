@@ -35,9 +35,51 @@ export interface Contract {
   trainId: number | null;
 }
 
+/**
+ * What a finished contract paid, in parts (`ContractEvent.parts` of a completion): the offered
+ * payout, the bonus for being quick, the bonus for the run of on-time contracts before it, and the
+ * length of that run (the streak the bonus came from; the next completion sees one more).
+ */
+export interface PayoutParts {
+  base: number;
+  speedBonus: number;
+  streakBonus: number;
+  /** contracts completed in a row before this one (0 = this one starts a streak) */
+  streak: number;
+  total: number;
+}
+
 export interface ContractEvent {
   kind: 'completed' | 'failed' | 'accepted' | 'offered' | 'cancelled' | 'expired';
   contract: Contract;
+  /** on 'completed': how the money was made up */
+  parts?: PayoutParts;
+  /** on 'failed' and 'cancelled': the streak this ended (0 when there was none) */
+  lostStreak?: number;
+}
+
+/** What a new offer becomes by the player's policy for its rarity: taken, dropped, or left to ask. */
+export type OfferPolicy = 'accept' | 'prompt' | 'deny';
+
+/**
+ * Apply a policy to a new offer. This is the one place the rule lives: an offer is never accepted
+ * automatically when the money does not cover missing it and every contract already taken (those
+ * misses would end the game), nor while the land is full; it stays on the board to be answered by
+ * the player.
+ * Returns what became of it.
+ */
+export function answerOffer(
+  board: ContractBoard,
+  c: Contract,
+  policy: OfferPolicy,
+  now: number,
+): 'accepted' | 'declined' | 'asked' {
+  if (policy === 'deny') {
+    board.decline(c);
+    return 'declined';
+  }
+  if (policy === 'accept' && board.allFinesCovered(c) && board.accept(c, now)) return 'accepted';
+  return 'asked';
 }
 
 /** What each age up to the last rail age adds to a contract's amount, and to its pay. */
@@ -175,7 +217,10 @@ export class ContractBoard {
   private nextRefresh = 0;
   /** When an empty offer slot is next looked at (not saved: a loaded board looks at once). */
   private nextFill = 0;
-  stats = { completed: 0, failed: 0 };
+  /** `streak`: contracts completed in a row since the last failure or cancellation (saved) */
+  stats = { completed: 0, failed: 0, streak: 0 };
+  /** the game time of the last tick (saved), for a delivery that does not say when it was */
+  private lastNow = 0;
   onEvent: ((e: ContractEvent) => void) | null = null;
 
   constructor(
@@ -341,6 +386,7 @@ export class ContractBoard {
     if (c.status !== 'offer' || this.activeFull()) return false;
     c.status = 'active';
     c.acceptedAt = now;
+    this.lastNow = Math.max(this.lastNow, now);
     c.expires = now + c.duration;
     this.onEvent?.({ kind: 'accepted', contract: c });
     return true;
@@ -361,13 +407,76 @@ export class ContractBoard {
     if (!this.contracts.includes(c)) this.contracts.push(c);
   }
 
-  /** Fine for cancelling an active contract. */
+  /**
+   * Fee for cancelling an active contract: a share (half) of what missing its deadline would cost,
+   * so giving up is never the cheap way out of a failure the player sees coming. Nothing where
+   * the fine is nothing (Easy).
+   */
   cancelFine(c: Contract) {
-    return Math.round(c.payout * contractData.cancelFine);
+    return Math.round(this.failFine(c) * contractData.cancelFineShare);
+  }
+  /** The share of a payout added for being quick, when finished `elapsed` seconds after accepting. */
+  speedBonusShare(c: Contract, elapsed: number) {
+    return elapsed <= c.duration * rules.contractSpeedWithin ? rules.contractSpeedBonus : 0;
+  }
+  /** The share added for a run of `streak` on-time contracts before this one. */
+  streakBonusShare(streak: number) {
+    return Math.min(rules.contractStreakMax, Math.max(0, streak) * rules.contractStreakStep);
+  }
+  /** What completing `c` at `now` would pay, as the next completion will settle it. */
+  payoutParts(c: Contract, now: number): PayoutParts {
+    const streak = this.stats.streak;
+    const speedBonus = Math.round(c.payout * this.speedBonusShare(c, now - c.acceptedAt));
+    const streakBonus = Math.round(c.payout * this.streakBonusShare(streak));
+    return {
+      base: c.payout,
+      speedBonus,
+      streakBonus,
+      streak,
+      total: c.payout + speedBonus + streakBonus,
+    };
   }
   /** Fine for missing the deadline. */
   failFine(c: Contract) {
     return Math.round(c.payout * contractData.failFine * rules.failPenaltyMul);
+  }
+  /**
+   * Whether the money covers the fine for missing `c`'s deadline. It is charged with no check, and
+   * a charge that leaves nothing ends the game, so an offer for which this is false is a risk the
+   * player must take knowingly (never automatically, see `answerOffer`).
+   */
+  fineCovered(c: Contract) {
+    return this.economy.canAfford(this.failFine(c));
+  }
+  /**
+   * Whether the money covers missing `c` and every active contract too: several fines can be due
+   * before any of them pays, and each alone may fit where their sum does not.
+   */
+  allFinesCovered(c: Contract) {
+    const taken = this.active.filter((a) => a !== c).reduce((sum, a) => sum + this.failFine(a), 0);
+    return this.economy.canAfford(taken + this.failFine(c));
+  }
+  /**
+   * The quick-delivery window of an active contract: how long it stays open (seconds) and what
+   * finishing inside it adds. Null once it has passed, for a contract not active, or when the rule
+   * adds nothing.
+   */
+  speedWindow(c: Contract, now: number): { left: number; bonus: number } | null {
+    if (c.status !== 'active') return null;
+    // the same comparison `speedBonusShare` makes, so the window is open exactly while the bonus applies
+    const left = c.duration * rules.contractSpeedWithin - (now - c.acceptedAt);
+    const bonus = Math.round(c.payout * rules.contractSpeedBonus);
+    return left >= 0 && bonus > 0 ? { left, bonus } : null;
+  }
+  /**
+   * What an offer would add on top of its payout if it were accepted now and the player is as
+   * quick as the rule asks: the quick-delivery bonus and the streak bonus of the run so far.
+   */
+  offerBonuses(c: Contract): { quick: number; streak: number } {
+    return {
+      quick: Math.round(c.payout * rules.contractSpeedBonus),
+      streak: Math.round(c.payout * this.streakBonusShare(this.stats.streak)),
+    };
   }
 
   /**
@@ -385,8 +494,10 @@ export class ContractBoard {
   cancel(c: Contract) {
     if (!this.canCancel(c)) return false;
     c.status = 'cancelled';
+    const lostStreak = this.stats.streak;
+    this.stats.streak = 0;
     this.economy.charge(this.cancelFine(c));
-    this.onEvent?.({ kind: 'cancelled', contract: c });
+    this.onEvent?.({ kind: 'cancelled', contract: c, lostStreak });
     return true;
   }
 
@@ -397,6 +508,7 @@ export class ContractBoard {
   }
 
   tick(now: number) {
+    this.lastNow = now;
     // An empty offer slot is filled within a day of a pair being there to fill it with, so the first
     // contract does not wait for the long refresh below. Nothing is drawn while there is no pair.
     if (now >= this.nextFill) {
@@ -434,12 +546,14 @@ export class ContractBoard {
   private fail(c: Contract) {
     c.status = 'failed';
     this.stats.failed++;
+    const lostStreak = this.stats.streak;
+    this.stats.streak = 0;
     this.economy.charge(this.failFine(c));
-    this.onEvent?.({ kind: 'failed', contract: c });
+    this.onEvent?.({ kind: 'failed', contract: c, lostStreak });
   }
 
   /** Apply a delivery to matching active contracts (earliest deadline first). Returns units credited. */
-  onDelivery(e: DeliveryEvent): number {
+  onDelivery(e: DeliveryEvent, now: number = this.lastNow): number {
     let left = e.amount;
     const matches = this.active
       .filter((c) => c.cargo === e.cargo && c.destId === e.station.id && c.originId === e.origin)
@@ -451,20 +565,23 @@ export class ContractBoard {
       c.delivered += n;
       left -= n;
       if (c.delivered >= c.amount - 1e-6) {
-        this.complete(c);
-        e.paid = (e.paid ?? 0) + c.payout;
+        e.paid = (e.paid ?? 0) + this.complete(c, now);
       }
     }
     return e.amount - left;
   }
 
-  private complete(c: Contract) {
+  /** Settle a finished contract: pay base, speed and streak, extend the streak. Returns the total. */
+  private complete(c: Contract, now: number) {
     c.status = 'done';
     c.delivered = c.amount;
+    const parts = this.payoutParts(c, now);
     this.stats.completed++;
+    this.stats.streak++;
     const dest = this.builder.stationById(c.destId);
-    this.economy.earn(c.payout, 'contract', dest ? { x: dest.x, y: dest.y } : undefined);
-    this.onEvent?.({ kind: 'completed', contract: c });
+    this.economy.earn(parts.total, 'contract', dest ? { x: dest.x, y: dest.y } : undefined);
+    this.onEvent?.({ kind: 'completed', contract: c, parts });
+    return parts.total;
   }
 
   toJSON() {
@@ -473,11 +590,14 @@ export class ContractBoard {
       nextId: this.nextId,
       nextRefresh: this.nextRefresh,
       stats: this.stats,
+      now: this.lastNow,
       /** offer generator state; a save without it stays on the stream seeded from the map */
       rng: this.rng.state,
     };
   }
-  load(j: Omit<ReturnType<ContractBoard['toJSON']>, 'rng'> & { rng?: unknown }) {
+  load(
+    j: Omit<ReturnType<ContractBoard['toJSON']>, 'rng' | 'now'> & { rng?: unknown; now?: number },
+  ) {
     this.contracts = j.contracts.map((c) => ({
       ...c,
       rarity: CONTRACT_RARITIES.includes(c.rarity) ? c.rarity : 'common',
@@ -485,7 +605,8 @@ export class ContractBoard {
     }));
     this.nextId = j.nextId;
     this.nextRefresh = j.nextRefresh;
-    this.stats = j.stats;
+    this.stats = { ...j.stats, streak: j.stats.streak ?? 0 };
+    this.lastNow = typeof j.now === 'number' ? j.now : 0;
     if (typeof j.rng === 'number') this.rng.state = j.rng;
   }
 }

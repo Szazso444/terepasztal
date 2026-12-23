@@ -81,6 +81,24 @@ export function stoneGroundAt(map: LandscapeMap, tile: number): number {
   return groundMaterial(climateAtIndex(map, tile));
 }
 /**
+ * The ground between the stones of the tile with index `tile` as it is painted: the high meadow in
+ * the mountains, else its climate's ground (`stoneGroundAt`). A stream through the mountains has a
+ * climate but no height of its own, so its banks take the meadow of the mountain beside it: they
+ * stood as bright lawns in the grey of the rock.
+ */
+export function stoneFill(map: LandscapeMap, tile: number): number {
+  const { w, h, biome } = map;
+  if (biome[tile] === Biome.Mountain) return Material.Alpine;
+  if (map.terrain[tile] === Terrain.Water) {
+    const x = tile % w,
+      y = (tile - x) / w;
+    for (let ny = Math.max(0, y - 1); ny <= Math.min(h - 1, y + 1); ny++)
+      for (let nx = Math.max(0, x - 1); nx <= Math.min(w - 1, x + 1); nx++)
+        if (biome[ny * w + nx] === Biome.Mountain) return Material.Alpine;
+  }
+  return stoneGroundAt(map, tile);
+}
+/**
  * The level where snow starts to show on the tile with index `tile`: the `snowLevel` of its
  * climate (src/data/biomes.json), read from `snowLevels` indexed by biome id. The painter runs
  * in a worker that cannot read the content tables, so the table travels with the map.

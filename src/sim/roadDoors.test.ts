@@ -18,6 +18,7 @@ import { doorsOf, hasDoors, type Door, type PlaceAt, type PlaceDef } from './doo
 import { PeopleSim, OFF_ROAD_STEP, doorstep, findWalk, roadStep } from './people';
 import { ensureStartDepot } from './startDepot';
 import { forAll, shrinkArray } from '../testing/property';
+import { waterBehind } from '../testing/harbourGround';
 import { storeWith } from '../testing/storeFixtures';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -1468,6 +1469,7 @@ function groundFor(w: World, e: Entry, rot: number, corner: Tile) {
   if (wants.terrain === 'hill') w.map.terrain[k] = Terrain.Hill;
   if (wants.deposit)
     w.map.props.set(k, [{ kind: wants.deposit as PropInstance['kind'], variant: 0, ox: 0, oy: 0 }]);
+  if ('jetty' in e.def) waterBehind(w.map, e.def, corner.x, corner.y, rot);
   if (wants.needsWater) {
     const p: PlaceAt = { def: e.def, x: corner.x, y: corner.y, rot };
     const [door] = streetOf(p);

@@ -234,12 +234,17 @@ function channelDistance(legs: number, a: number, b: number): number {
   return d;
 }
 
-/** Half the river's water at world point (wx, wy): it wanders, so no two banks run parallel. */
+/**
+ * Half the river's water at world point (wx, wy): it wanders, so no two banks run parallel, and
+ * swells and narrows over a couple of tiles (pools and runs), so the river is no ribbon of one
+ * width. Never past 0.49, so the water stays on its own tile: `riverAt` is read per tile.
+ */
 function waterline(wx: number, wy: number, seed: number) {
   return (
-    0.35 +
-    (landscapeNoise(wx * 3.1 + 19, wy * 3.1 + 41, seed) - 0.5) * 0.16 +
-    (landscapeNoise(wx * 9.3 + 7, wy * 9.3 + 23, seed) - 0.5) * 0.05
+    0.33 +
+    (landscapeNoise(wx * 0.55 + 61, wy * 0.55 + 13, seed) - 0.5) * 0.18 +
+    (landscapeNoise(wx * 3.1 + 19, wy * 3.1 + 41, seed) - 0.5) * 0.1 +
+    (landscapeNoise(wx * 9.3 + 7, wy * 9.3 + 23, seed) - 0.5) * 0.04
   );
 }
 
@@ -283,6 +288,8 @@ export interface RiverPoint {
   still: number;
   /** how much of the rest is the damp bank, 0 to 1 */
   bank: number;
+  /** tiles from its waterline: positive in the river's water, negative on the bank */
+  line?: number;
 }
 /** The share of the river's water at (x, y) of river tile `i`. */
 export function riverAt(
@@ -313,24 +320,24 @@ export function riverAt(
         );
   const cap = rimCap(c, map, i, a, b, wx, wy);
   if (cap > d) d = cap;
-  let water = 1 - smooth((d + 0.03) / 0.06);
+  const water = 1 - smooth((d + 0.03) / 0.06);
   let still = 0;
   const open = c.still[i];
   if (open)
     for (let s = 0; s < 4; s++) {
       if (!(open & (1 << s))) continue;
+      // the still water's own line opens the mouth (water/shore.ts)
       const e = 0.5 - (DX[s] * a + DY[s] * b);
-      // beside a mouth no spit of bank is left between the river and the still water
-      water = Math.max(water, 1 - smooth((e - 0.27) / 0.06));
       still = Math.max(still, smooth((0.55 - e) / 0.55) * 0.9);
     }
   const n = landscapeNoise(wx * 4.1 + 3, wy * 4.1 + 77, map.seed);
   out.water = water;
+  out.line = -d;
   out.still = still;
   out.bank = (1 - smooth((d - 0.01 - 0.11 * n) / 0.09)) * (1 - smooth((ac - 0.46) / 0.05));
 }
 
-const point: RiverPoint = { water: 0, still: 0, bank: 0 };
+const point: RiverPoint = { water: 0, still: 0, bank: 0, line: 0 };
 /** How much of (x, y) on river tile `i` is water. The painter and bridges read the same line. */
 export function riverWater(c: Channels, map: LandscapeMap, i: number, x: number, y: number) {
   riverAt(c, map, i, x, y, point);
@@ -352,7 +359,13 @@ export function bankMaterial(map: LandscapeMap, i: number, x: number, y: number)
   const land = (nx: number, ny: number) =>
     nx >= 0 && ny >= 0 && nx < w && ny < h && terrain[ny * w + nx] !== Terrain.Water;
   const pick = (nx: number, ny: number) => materialAt(map, nx, ny);
-  const xFirst = Math.abs(fx) >= Math.abs(fy);
+  // the line where one bank's ground gives way to the other's is ragged, not the tile's diagonal
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    ragged =
+      (landscapeNoise(wx * 2.6, wy * 2.6, 811) - 0.5) * 0.5 +
+      (landscapeNoise(wx * 9, wy * 9, 813) - 0.5) * 0.16;
+  const xFirst = Math.abs(fx) >= Math.abs(fy) + ragged;
   if (xFirst ? land(tx + sx, ty) : land(tx, ty + sy))
     return xFirst ? pick(tx + sx, ty) : pick(tx, ty + sy);
   if (xFirst ? land(tx, ty + sy) : land(tx + sx, ty))
@@ -371,8 +384,46 @@ export function iceAt(c: Channels, map: LandscapeMap, i: number, x: number, y: n
   const wx = x + map.originX;
   const wy = y + map.originY;
   // full width: the banks of rubble lie on the tiles beside it, the edge between wandering
-  const line = 0.42 + (landscapeNoise(wx * 3.7 + 11, wy * 3.7 + 2, map.seed) - 0.5) * 0.12;
-  return 1 - smooth((channelDistance(c.legs[i], x - tx, y - ty) - line + 0.02) / 0.04);
+  const wander =
+    (landscapeNoise(wx * 3.7 + 11, wy * 3.7 + 2, map.seed) - 0.5) * 0.12 +
+    (landscapeNoise(wx * 8.9 + 5, wy * 8.9 + 31, map.seed) - 0.5) * 0.05;
+  let line = 0.42 + wander,
+    past = -9;
+  for (const f of c.fronts.get(i) ?? []) {
+    if (!f.end) continue;
+    const e = (x - f.mx) * f.dx + (y - f.my) * f.dy;
+    // toward its end the ice draws in to the rounded snout its front shows (snout)
+    line -= 0.07 * smooth((e + 0.35) / 0.35);
+    // where no front shows, from behind or over level ground, the tongue itself is rounded: the
+    // ice stopped along the tile's edge there, a flat blue diamond
+    if (f.near && f.zHi > f.zLo) continue;
+    const across = (x - f.mx) * f.dy - (y - f.my) * f.dx;
+    past = Math.max(past, e + 0.12 + 1.5 * across * across - 1.3 * wander);
+  }
+  const d = Math.max(channelDistance(c.legs[i], x - tx, y - ty) - line, past);
+  return 1 - smooth((d + 0.02) / 0.04);
+}
+
+/** Old snow on the ice, and the deep blue of a crevasse, before the height light. */
+const FIRN = [190, 200, 206];
+const CREVASSE = [84, 128, 156];
+/**
+ * What lies on the ice at world point (wx, wy), over its colour `ice`: drifts of old snow, and a few
+ * bent crevasses where the wind has swept it bare. Without them a small glacier is a sheet of blue.
+ */
+export function glaze(wx: number, wy: number, seed: number, ice: number[]) {
+  const drift =
+      0.62 * landscapeNoise(wx * 1.7 + 3, wy * 1.7 + 47, seed) +
+      0.38 * landscapeNoise(wx * 6.3 + 29, wy * 6.3 + 5, seed),
+    snow = 0.86 * smooth((drift - 0.4) / 0.14),
+    bend = landscapeNoise(wx * 2.3 + 13, wy * 2.3 + 71, seed),
+    turn = wx * 2.7 - wy * 1.6 + 2.2 * bend,
+    gap = Math.abs(turn - Math.floor(turn) - 0.5),
+    crack = (1 - smooth((gap - 0.02) / 0.05)) * smooth((0.6 - drift) / 0.12) * 0.75;
+  for (let c = 0; c < 3; c++) {
+    ice[c] += (FIRN[c] - ice[c]) * snow;
+    ice[c] += (CREVASSE[c] - ice[c]) * crack;
+  }
 }
 
 /** How much moraine lies at (x, y) of land tile `i` beside ice: the bank, thinning out away from it. */
@@ -586,6 +637,12 @@ export function fallAt(
 const CAVE_C = 0.035;
 const CAVE_HW = 0.23;
 
+/** How high the end of the ice stands `al` tiles off its middle, 0 to 1: a rounded snout, uneven. */
+function snout(al: number) {
+  const a = Math.abs(al + 0.05 * (n2(al * 5 + 2, 3.7) - 0.5)) / 0.46;
+  return Math.max(0, 1 - a ** 4) * (0.97 + 0.16 * (n2(al * 7 + 4, 8.8) - 0.5));
+}
+
 /**
  * What ice front `f` lays over map point (x, y) of surface height `z`: on the bank between the last
  * ice and its melt, the ice cliff with a broken lip and a low dark cave, its floor the meltwater,
@@ -601,17 +658,35 @@ export function frontAt(f: IceFront, x: number, y: number, z: number, read: Shee
   const depth = f.zHi - z;
   if (f.near && hF > 0.2 && depth > -0.2 && e < 0.3) {
     const half = 0.42 + 0.07 * (1 - hF / face) + 0.05 * (n2(depth * 0.4 + al * 3, 17.3) - 0.5);
-    const iw = smooth((half - Math.abs(al)) / 0.04);
+    // the glacier's end is a snout, rounded off at its sides; a step in the ice runs full width
+    const top = f.end ? face * (snout(al) + 0.02) : face;
+    const iw = smooth((half - Math.abs(al)) / 0.04) * (f.end ? smooth((top - hF) / 0.9 + 0.5) : 1);
+    if (f.end && iw < 1) {
+      // the rubble the ice has pushed up at its shoulders, over the melt's own bank
+      const lump = n2(al * 15 + 9, e * 26 + depth * 0.35 + 3.1);
+      const stone = 0.74 + 0.5 * lump - 0.3 * smooth((0.1 - Math.abs(lump - 0.5)) / 0.08) * 0.6;
+      const a = smooth((0.58 - Math.abs(al)) / 0.14) * smooth(hF / 1.5) * smooth(depth / 2.5);
+      over(o, 150 * stone, 150 * stone, 142 * stone, a * (1 - iw));
+    }
     if (iw > 0) {
       read(f.sheet, al + 0.5, depth / 16, texel);
-      const lum = texel[0] * 0.3 + texel[1] * 0.59 + texel[2] * 0.11;
+      let lum = texel[0] * 0.3 + texel[1] * 0.59 + texel[2] * 0.11;
+      if (f.end) {
+        // clear ice, not masonry: upright flutes with thin blue cracks, a little of the sheet in it
+        const flute = n2(al * 13 + 0.05 * depth, depth * 0.07 + 6.2);
+        const crack = smooth((0.055 - Math.abs(n2(al * 8 + 21, depth * 0.09 + 1.4) - 0.5)) / 0.05);
+        lum = 188 + (lum - 172) * 0.25 + (flute - 0.5) * 50 - crack * 24;
+        texel[0] = texel[1] = texel[2] = lum;
+      }
       const lc = (168 + (lum - 172) * 1.3) * (1.04 - 0.2 * (1 - hF / face));
       let r = texel[0] + (lc * 0.72 - texel[0]) * 0.88;
       let g = texel[1] + (lc * 1.0 - texel[1]) * 0.88;
       let b = texel[2] + (lc * 1.12 - texel[2]) * 0.88;
       const block = Math.floor(al * 15 + 0.6 * n2(al * 3 + 1, 5.1));
       const jag = 0.3 + 1.8 * n2(block * 7.3, 2.1);
-      if (depth < jag) {
+      // the top of the snout is snow: it runs on into the ice behind it
+      const lip = f.end ? (top - hF) * 0.4 : depth;
+      if (lip < jag) {
         const lit = 0.92 + 0.1 * n2(block * 3.1, 9.2);
         r = 214 * lit;
         g = 222 * lit;
@@ -623,8 +698,9 @@ export function frontAt(f: IceFront, x: number, y: number, z: number, read: Shee
       b += (100 - b) * dirt * 0.6;
       const cx = (al - CAVE_C) / CAVE_HW;
       if (f.end && Math.abs(cx) < 1) {
+        // a low hollow the melt has eaten out, its roof uneven
         const H =
-          face * (0.52 + 0.06 * n2(al * 7 + 2, 4.4)) * Math.sqrt(1 - cx * cx) * (1 + 0.28 * cx);
+          face * (0.24 + 0.26 * n2(al * 9 + 2, 4.4)) * (1 - cx * cx) ** 0.7 * (1 + 0.28 * cx);
         if (hF < H) {
           const q = hF / H;
           const deep = smooth((0.8 - Math.abs(cx)) / 0.5) * smooth((0.95 - q) / 0.45);

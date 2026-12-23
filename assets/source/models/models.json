@@ -653,5 +653,245 @@
    4,
    2
   ]
+ },
+ "townhouse_2": {
+  "file": "townhouse_2.png",
+  "ax": 104.93,
+  "ay": 203.26,
+  "frames": [
+   "structures/townhouse_2"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_3": {
+  "file": "townhouse_3.png",
+  "ax": 105.43,
+  "ay": 216.78,
+  "frames": [
+   "structures/townhouse_3"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_4": {
+  "file": "townhouse_4.png",
+  "ax": 110.21,
+  "ay": 244.64,
+  "frames": [
+   "structures/townhouse_4"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_22": {
+  "file": "townhouse_22.png",
+  "ax": 108.44,
+  "ay": 186.13,
+  "frames": [
+   "structures/townhouse_22"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_32": {
+  "file": "townhouse_32.png",
+  "ax": 105.43,
+  "ay": 218.69,
+  "frames": [
+   "structures/townhouse_32"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_42": {
+  "file": "townhouse_42.png",
+  "ax": 109.2,
+  "ay": 248.65,
+  "frames": [
+   "structures/townhouse_42"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_5": {
+  "file": "townhouse_5.png",
+  "ax": 98.94,
+  "ay": 247.73,
+  "frames": [
+   "structures/townhouse_5"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_6": {
+  "file": "townhouse_6.png",
+  "ax": 99.94,
+  "ay": 288.71,
+  "frames": [
+   "structures/townhouse_6"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_12": {
+  "file": "townhouse_12.png",
+  "ax": 93.43,
+  "ay": 165.73,
+  "frames": [
+   "structures/townhouse_12"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_52": {
+  "file": "townhouse_52.png",
+  "ax": 105.69,
+  "ay": 259.74,
+  "frames": [
+   "structures/townhouse_52"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_62": {
+  "file": "townhouse_62.png",
+  "ax": 100.19,
+  "ay": 289.22,
+  "frames": [
+   "structures/townhouse_62"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_13": {
+  "file": "townhouse_13.png",
+  "ax": 93.43,
+  "ay": 133.66,
+  "frames": [
+   "structures/townhouse_13"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "harbour-r0": {
+  "file": "../harbour-2026-12-22/harbour-r0.png",
+  "ax": 189,
+  "ay": 203,
+  "frames": [
+   "structures/harbour_1",
+   "structures/harbour_2",
+   "structures/harbour_3",
+   "structures/harbour_4",
+   "structures/harbour_5"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
+ },
+ "harbour-r1": {
+  "file": "../harbour-2026-12-22/harbour-r1.png",
+  "ax": 189,
+  "ay": 183,
+  "frames": [
+   "structures/harbour_1_r1",
+   "structures/harbour_2_r1",
+   "structures/harbour_3_r1",
+   "structures/harbour_4_r1",
+   "structures/harbour_5_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
+ },
+ "harbour-r2": {
+  "file": "../harbour-2026-12-22/harbour-r2.png",
+  "ax": 230,
+  "ay": 238,
+  "frames": [
+   "structures/harbour_1_r2",
+   "structures/harbour_2_r2",
+   "structures/harbour_3_r2",
+   "structures/harbour_4_r2",
+   "structures/harbour_5_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
+ },
+ "harbour-r3": {
+  "file": "../harbour-2026-12-22/harbour-r3.png",
+  "ax": 230,
+  "ay": 243,
+  "frames": [
+   "structures/harbour_1_r3",
+   "structures/harbour_2_r3",
+   "structures/harbour_3_r3",
+   "structures/harbour_4_r3",
+   "structures/harbour_5_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
  }
 }

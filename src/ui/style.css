@@ -1092,6 +1092,22 @@ html[lang='hu'] .panel-name {
   display: inline-flex;
   flex: none;
 }
+/* a painted icon (paintedIcon.ts): its size is set where it is made */
+.painted-slot {
+  display: inline-flex;
+  flex: none;
+}
+.painted-ic {
+  display: block;
+  image-rendering: auto;
+  pointer-events: none;
+}
+.btn.tb-cat .painted-slot {
+  margin: -3px -1px;
+}
+.btn.mb-entry .painted-slot {
+  margin: -2px 0;
+}
 .tb-kbd {
   flex: none;
   font-family: var(--font-mono);
@@ -1342,6 +1358,13 @@ html[lang='hu'] .tb-cats .tt-term {
 /* over the closed bar, its status line included; an open bar covers it */
 #hint {
   bottom: 78px;
+  /* it ends where the dock does, so it never runs under the survey map beside it */
+  max-width: calc(100% - 472px);
+}
+/* an open build bar or a tool card stands on the hint's place: the hint steps aside, whole */
+body:has(#toolbar.open) #hint,
+body:has(#build-info:not([style*='none'])) #hint {
+  visibility: hidden;
 }
 
 /* ---- the works and decor panels ---- */
@@ -1352,8 +1375,8 @@ html[lang='hu'] .tb-cats .tt-term {
   left: 8px;
   top: 62px;
   width: 300px;
-  /* clear of the camera keys' hint and of the build dock, whichever stands higher */
-  max-height: min(calc(100% - 170px), calc(100% - 78px - var(--dock-height, 0px)));
+  /* clear of the camera keys' hint and of the build bar; the tool card stands beside the panel, not under it */
+  max-height: min(calc(100% - 170px), calc(100% - 78px - var(--bar-height, 0px)));
   display: flex;
   flex-direction: column;
 }
@@ -2246,7 +2269,7 @@ select.text {
   position: absolute;
   left: 8px;
   top: 62px;
-  bottom: calc(var(--dock-height, 0px) + 16px);
+  bottom: calc(var(--bar-height, 0px) + 16px);
   width: 400px;
   max-height: 640px;
   display: flex;
@@ -2306,6 +2329,12 @@ select.text {
 /* Hungarian's tabs differ in length: each takes what its word needs, then a share of the rest */
 html[lang='hu'] .btn.tp-tab {
   flex: 1 1 auto;
+}
+/* a Townhouse has a sixth tab, its council's: the words close up so that all six fit */
+#station-panel .tp-tabs.six .btn.tp-tab {
+  flex: 1 1 auto;
+  padding-inline: 1px;
+  letter-spacing: 0;
 }
 .btn.tp-tab:hover {
   background: none;
@@ -2711,9 +2740,9 @@ html[lang='hu'] .btn.tp-tab {
 /* its title wraps: a track piece's name, type and all, is longer than the head in any language */
 #build-info .panel-name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
   line-height: 1.2;
 }
 /* the head grows with its wrapped name instead of clipping it, and the type badge drops to its own line */
@@ -2729,8 +2758,58 @@ html[lang='hu'] .btn.tp-tab {
   flex: 0 1 auto;
   width: 340px;
   max-width: 100%;
-  max-height: 330px;
+  /* as tall as its text, up to what the dock leaves; past that the body scrolls and the foot says so */
   min-height: 0;
+}
+/* the sign at the foot that there is more below: the edge fade alone did not say it */
+.bi-more {
+  display: none;
+  margin-left: auto;
+  flex: none;
+  color: var(--amber);
+  font-size: 11px;
+}
+.bi-more.on {
+  display: inline;
+}
+.bi-pay {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-dim);
+}
+.bi-pay-t {
+  min-width: 0;
+}
+/* a train with no cargo: the cargo crate, struck through (its word is the tooltip) */
+.ol-none {
+  position: relative;
+  opacity: 0.6;
+}
+.ol-none::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: 50%;
+  border-top: 2px solid var(--text-bad);
+  transform: rotate(-40deg);
+}
+/*
+ * The panels that open at the top left stand where the card would: the card steps to their right
+ * rather than cover their problem box or their tabs.
+ */
+body:has(#train-panel.open) #build-info,
+body:has(#station-panel.open) #build-info {
+  margin-left: 408px;
+  max-width: calc(100% - 408px);
+}
+body:has(#town-panel:not([style*='none'])) #build-info,
+body:has(#building-panel:not([style*='none'])) #build-info,
+body:has(#decor-panel:not([style*='none'])) #build-info,
+body:has(#landmark-panel:not([style*='none'])) #build-info {
+  margin-left: 316px;
+  max-width: calc(100% - 316px);
 }
 .bi-ic {
   flex: none;
@@ -2819,6 +2898,13 @@ body.editor #train-panel {
 #modal-root {
   z-index: 70;
 }
+/* a short window: the frame starts below the resource bar, so the stocks stay in view behind a dialog */
+@media (max-height: 799px) {
+  #modal-root {
+    box-sizing: border-box;
+    padding-top: 58px;
+  }
+}
 #pause-root,
 #bankrupt-root {
   background: var(--scrim);
@@ -2857,13 +2943,32 @@ input[type='range'] {
   animation: pausePulse 1.6s ease-in-out infinite;
 }
 
-/* ---- goal line: the next step of a new game, one line under the resource bar, left of the advisor ---- */
-#goal-line {
+/*
+ * The goal line and the alert pins share one strip, so text and pins can never stand on each other:
+ * the pins sit beside the line when there is room and drop under it when there is not. The strip
+ * stays clear of the advisor and the outliner on the right, whatever the window.
+ */
+#top-strip {
   position: absolute;
   top: 60px;
   left: 12px;
-  /* clear of the advisor and the outliner on the right, whatever the window */
   max-width: min(620px, calc(100% - 664px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  /* only the line and the pins take the pointer: the rest of the strip is map */
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* ---- goal line: the next step of a new game, one line under the resource bar, left of the advisor ---- */
+#goal-line {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2918,7 +3023,7 @@ input[type='range'] {
   background: var(--text-good);
   border-color: var(--text-good);
 }
-#goal-line .goal-pip.done::after {
+#goal-line .goal-pip.done:not(.painted)::after {
   content: '\2713';
   font-weight: 700;
 }
@@ -2926,9 +3031,33 @@ input[type='range'] {
   border-color: var(--amber);
   box-shadow: 0 0 0 2px rgba(224, 160, 64, 0.35);
 }
-#goal-line .goal-text {
+/* the painted medals bring their own rim and colour */
+#goal-line .goal-pip.painted {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: 20px;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+#goal-line .goal-col {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+#goal-line .goal-text {
+  min-width: 0;
+}
+/* the next age, compact, under the sentence: it stays while a contract runs */
+#goal-line .goal-age {
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--text-dim);
 }
 #goal-line .goal-x {
   flex: none;
@@ -3037,11 +3166,10 @@ input[type='range'] {
 }
 /* only the icons and the button take the pointer: the rest of the strip is map */
 #alert-bar {
-  position: absolute;
-  top: 62px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 360px;
+  /* a part of the strip it shares with the goal line (#top-strip) */
+  position: relative;
+  flex: none;
+  width: auto;
   height: 40px;
   display: flex;
   align-items: center;
@@ -3208,7 +3336,7 @@ table.market td {
   left: 8px;
   top: 62px;
   width: 260px;
-  max-height: min(calc(100% - 170px), calc(100% - 78px - var(--dock-height, 0px)));
+  max-height: min(calc(100% - 170px), calc(100% - 78px - var(--bar-height, 0px)));
   display: flex;
   flex-direction: column;
   z-index: 5;
@@ -4604,6 +4732,8 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
    that sizes itself to the picture gives nothing to measure */
 .k-spr:has(> .ec-portrait, > .ec-sprite) {
   position: relative;
+  /* lit from behind, so a black engine reads on it */
+  background: radial-gradient(ellipse at 50% 55%, #66745f, #35463a 78%);
 }
 .ec-portrait,
 .ec-sprite {
@@ -4690,9 +4820,6 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .dp-sum > .k-sec > em {
 }
 
-.ec-portrait {
-  background: #000;
-}
 .ec-count {
   margin-left: auto;
   color: var(--text-dim);
@@ -4770,6 +4897,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .ec-pay {
   align-self: center;
   color: var(--text-good);
+  font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -4777,13 +4905,94 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
   color: var(--text-dim);
   text-decoration: line-through;
 }
-.ec-route {
-  margin-left: auto;
-  padding-left: 8px;
+/* a contract as a waybill: the load between the pictures of the two stations */
+.ec-trip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, 0.9fr) minmax(0, 1fr);
+  align-items: stretch;
+  margin: 3px 0 4px;
+  background: var(--stone-dark);
+  border: 1px solid var(--border-dark);
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.4);
+}
+.ec-end,
+.ec-load {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 6px 7px;
+}
+.ec-end-pic {
+  display: grid;
+  place-items: end center;
+  height: 68px;
+}
+.ec-end-i {
+  max-width: 100%;
+  height: 68px;
+  object-fit: contain;
+  object-position: bottom;
+}
+.ec-end-n {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ec-load > b {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.ec-load-i {
+  width: 44px;
+  height: 44px;
+}
+/* the way it goes, from the left station to the right one */
+.ec-arrow {
+  position: relative;
+  width: 100%;
+  height: 9px;
+}
+.ec-arrow::before {
+  content: '';
+  position: absolute;
+  inset: 4px 5px auto 0;
+  border-top: 2px dashed var(--amber);
+}
+.ec-arrow::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: 5px solid transparent;
+  border-right-width: 0;
+  border-left: 7px solid var(--amber);
 }
 .ec-ct .k-card-s b {
   color: var(--text);
   font-weight: 600;
+}
+.ec-ct .k-card-s.ec-risk {
+  color: var(--text-bad);
+  font-weight: 600;
+  padding: 4px 6px;
+  border: 1px solid var(--red);
+  border-radius: 4px;
+  background: rgba(176, 58, 48, 0.18);
+}
+.ec-ct .k-card-s.ec-risk .chip {
+  color: var(--text-bad);
+}
+.ec-ct .k-card-s.ec-quick {
+  color: var(--text-good);
 }
 .ec-ct .k-meter {
   padding: 2px 0;
@@ -5321,11 +5530,10 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .k-page.ec-fixed .k-card > .k-spr {
   height: 96px;
 }
-/* a vehicle's portrait sits on a paper panel, not in a black box */
+/* a vehicle's portrait on a card keeps clear of the frame */
 .k-card > .k-spr:has(> .ec-portrait, > .ec-sprite) {
   box-sizing: border-box;
   padding: 8px;
-  background: #2b3a2f;
 }
 .k-card > .k-spr > .ec-portrait,
 .k-card > .k-spr > .ec-sprite {
@@ -5333,10 +5541,9 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
   width: calc(100% - 16px);
   height: calc(100% - 16px);
 }
-/* the portraits are rendered on black: screening lets the paper through wherever it is black */
+/* a black engine still reads on the panel */
 .k-card > .k-spr > .ec-portrait {
-  mix-blend-mode: screen;
-  filter: brightness(1.45) contrast(1.1);
+  filter: brightness(1.18);
 }
 .k-page.ec-fixed .k-card-f {
   flex-wrap: wrap;
@@ -6515,14 +6722,29 @@ body.title-up #topbar .now-playing:not(.held) {
  * width from 1280 up; it never waits behind a panel.
  */
 @media (min-width: 1280px) {
-  #goal-line:has(~ #train-panel.open),
-  #goal-line:has(~ #station-panel.open),
-  #goal-line:has(~ #town-panel:not([style*='none'])),
-  #goal-line:has(~ #building-panel:not([style*='none'])),
-  #goal-line:has(~ #decor-panel:not([style*='none'])),
-  #goal-line:has(~ #landmark-panel:not([style*='none'])) {
+  #top-strip:has(~ #train-panel.open),
+  #top-strip:has(~ #station-panel.open),
+  #top-strip:has(~ #town-panel:not([style*='none'])),
+  #top-strip:has(~ #building-panel:not([style*='none'])),
+  #top-strip:has(~ #decor-panel:not([style*='none'])),
+  #top-strip:has(~ #landmark-panel:not([style*='none'])) {
     left: 420px;
     max-width: min(560px, calc(100% - 760px));
+  }
+}
+/* a narrower window: the same, with the panel's own width, so the pins never lie on its title */
+@media (max-width: 1279px) {
+  #top-strip:has(~ #train-panel.open),
+  #top-strip:has(~ #station-panel.open),
+  #top-strip:has(~ #building-panel:not([style*='none'])),
+  #top-strip:has(~ #decor-panel:not([style*='none'])),
+  #top-strip:has(~ #landmark-panel:not([style*='none'])) {
+    left: 416px;
+    max-width: calc(100% - 732px);
+  }
+  #top-strip:has(~ #town-panel:not([style*='none'])) {
+    left: 276px;
+    max-width: calc(100% - 592px);
   }
 }
 
@@ -6675,12 +6897,11 @@ body.title-up #topbar .now-playing:not(.held) {
     bottom: 188px;
   }
   #hint {
-    max-width: calc(100% - 340px);
+    max-width: calc(100% - 328px);
   }
   /* the card over the map shrinks with the window: a third of its height at most */
   #build-info {
     width: 300px;
-    max-height: 34vh;
   }
 }
 @media (max-width: 1179px) {
@@ -6981,4 +7202,21 @@ body:has(#modal-root[style*='display: flex']) #minimap {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+}
+
+/* beside Dispatch: a train is out on this line and nothing lets two pass; calm, on a line of its own */
+.dp-rl > .k-note.dp-jam {
+  flex: 1 1 100%;
+  min-width: 0;
+  color: var(--amber);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+.dp-jam:empty {
+  display: none;
+}
+.dp-rl-g:has(> .dp-jam:not(:empty)) {
+  flex-wrap: wrap;
+  row-gap: 2px;
 }

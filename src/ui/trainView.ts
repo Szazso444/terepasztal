@@ -7,12 +7,12 @@ import { levelMul } from '../gacha/items';
 import { contractTitle } from '../sim/contracts';
 import { daySeconds } from '../sim/rules';
 import type { TrainState, TripStats } from '../sim/trains';
-import { STR } from '../strings';
+import { ENGLISH, STR } from '../strings';
 import { CLIMB_SPEED } from '../world/railProfile';
 import type { BuildIcon } from './buildIcons';
 import { noteText } from './noteText';
 import type { TrainNote } from './trainNote';
-import { fmtDuration, fmtMoney } from './numberFormat';
+import { fmtDecimal, fmtDuration, fmtMoney } from './numberFormat';
 
 /** A status's weight, drawn in the alert bar's `sev-` colours and the good green. */
 export type Sev = 'good' | 'info' | 'attention' | 'problem' | 'critical';
@@ -236,8 +236,17 @@ export interface Problem {
 /** Whole hours in `sec` game seconds. */
 const hoursIn = (sec: number) => Math.floor((sec / daySeconds()) * 24);
 
+/** Notes that tell of a change of way, which a train that stands stuck has not made. */
+const movedNote = (message: string) =>
+  message === ENGLISH.trainNote.rerouted || message === ENGLISH.trainNote.detouring;
+
 /** What is wrong with the train, the worst first; null with nothing wrong. */
-export function problemOf(t: TrainFacts, stuck: number | null): Problem | null {
+export function problemOf(
+  t: TrainFacts,
+  stuck: number | null,
+  /** the stop it is on its way to, when it has one: a lost route names it */
+  nextStop: string | null = null,
+): Problem | null {
   const P = STR.trainPanel.problem;
   const title = STR.depot.state[t.state];
   const note = noteText(t.lastMessage);
@@ -259,7 +268,12 @@ export function problemOf(t: TrainFacts, stuck: number | null): Problem | null {
     case 'stranded':
       return { sev: 'critical', title, text: P.stranded, actions: [] };
     case 'noRoute':
-      return { sev: 'problem', title, text: note || P.noRoute, actions: ['stops'] };
+      return {
+        sev: 'problem',
+        title,
+        text: note || (nextStop ? P.noRouteTo(nextStop) : P.noRoute),
+        actions: ['stops'],
+      };
     case 'overweight':
       return { sev: 'problem', title, text: note || P.overweight, actions: ['depot'] };
     default:
@@ -268,7 +282,8 @@ export function problemOf(t: TrainFacts, stuck: number | null): Problem | null {
     return {
       sev: 'critical',
       title: P.stuckFor(hoursIn(stuck)),
-      text: note || P.stuck,
+      // a note that says it moved ("rerouted around traffic") is false for a train that has not
+      text: (movedNote(t.lastMessage) ? '' : note) || P.stuck,
       actions: ['stops'],
     };
   if (t.hungry) return { sev: 'attention', title: P.hungry, text: STR.train.hungry, actions: [] };
@@ -281,7 +296,7 @@ export function climbSpeed(t: Pick<TrainFacts, 'maxSpeed' | 'loadFactor'>): numb
 }
 
 /** A speed as the panels print it. */
-export const fmtSpeed = (v: number) => `${v.toFixed(2)} ${STR.trainSide.tilesPerSec}`;
+export const fmtSpeed = (v: number) => `${fmtDecimal(v, 2)} ${STR.trainSide.tilesPerSec}`;
 
 /** The contract it works, with how many wait behind it; null with none. */
 export function jobLine(
@@ -361,10 +376,13 @@ export function tripLine(t: Pick<TrainFacts, 'lastTrip' | 'trip'>): TripLine | n
   const did = (s: TripStats | null | undefined): s is TripStats =>
     !!s && (s.income > 0 || s.paid > 0 || Object.values(s.delivered).some((v) => v >= 0.5));
   const last = did(t.lastTrip) ? t.lastTrip : null;
-  const trip = last ?? (did(t.trip) ? t.trip : null);
+  const now = did(t.trip) ? t.trip : null;
+  // a payment in the loop under way is shown when it happens, not when the loop closes
+  const paidNow = !!now && now.income + now.paid > 0;
+  const trip = paidNow ? now : (last ?? now);
   if (!trip) return null;
   return {
-    running: !last,
+    running: trip === now,
     goods: Object.entries(trip.delivered)
       .filter(([, v]) => v >= 0.5)
       .map(([res, v]) => ({ res, amount: Math.round(v) })),
@@ -374,7 +392,7 @@ export function tripLine(t: Pick<TrainFacts, 'lastTrip' | 'trip'>): TripLine | n
 }
 
 const fmtAmount = (v: number) =>
-  v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10);
+  v >= 10 ? String(Math.round(v)) : fmtDecimal(Math.round(v * 10) / 10);
 
 function flowLine(label: string, list: { res: string; amount: number }[] | null): FlowLine {
   return {
@@ -401,7 +419,7 @@ export function trainOverview(
     next: next === null ? null : stationName(next),
     arrival:
       arrival && STR.trainPanel.arrival(Math.ceil(arrival.tiles), fmtDuration(arrival.seconds)),
-    problem: problemOf(t, stuck),
+    problem: problemOf(t, stuck, next === null ? null : stationName(next)),
     job: jobLine(t, stationName),
     load: Math.round(loadShare(t) * 100),
     cargo: cargoOf(t).map((g) => ({
@@ -415,7 +433,7 @@ export function trainOverview(
       tiles: k.tiles,
       low: k.low,
     })),
-    electric: t.hasElectric ? `${t.powerRate.toFixed(2)} ${STR.trainSide.perTile}` : null,
+    electric: t.hasElectric ? `${fmtDecimal(t.powerRate, 2)} ${STR.trainSide.perTile}` : null,
     range:
       t.rangeTiles === Infinity
         ? STR.trainPanel.unlimited

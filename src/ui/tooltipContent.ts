@@ -275,7 +275,8 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
       : [];
   const info = resourceInfos()[s.id] ?? STR.res.info[s.id];
   return [
-    title(icon(s.id), resourceName(s.id)),
+    // the name is written beside the icon, so the icon reads as nothing
+    title(icon(s.id, ''), resourceName(s.id)),
     row(stockLabels()[s.id] ?? STR.res.have, stock),
     // power is the grid's, whichever store the bar shows
     ...(s.store && s.id !== 'power' ? [dim(STR.res.shownStore(s.store))] : []),

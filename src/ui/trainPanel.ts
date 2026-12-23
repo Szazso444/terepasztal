@@ -1,6 +1,5 @@
 import type { AtlasRegistry } from '../engine/atlas';
 import type { Builder } from '../sim/build';
-import { cargoName } from '../sim/cargo';
 import { TRAIN_NAME_MAX, type Commands } from '../sim/commands';
 import type { Fleet } from '../sim/fleet';
 import { TRAIN_COLOURS, nextTrainColour, shownTrainColour } from '../sim/trainColours';
@@ -14,10 +13,11 @@ import { vehicleLabels } from './labels';
 import { classBadge } from './lineBadge';
 import { renameField } from './renameField';
 import { TrainStops } from './scheduleEditor';
-import { resIcon } from './resIcon';
+import { resMark } from './resIcon';
 import { ttDim, ttLabel } from './tooltip';
 import { emergencyRefuel } from './trainScreen';
 import { noteLine } from './noteLine';
+import { fmtDecimal } from './numberFormat';
 import { trainNoteOf } from './trainNote';
 import {
   climbSpeed,
@@ -160,7 +160,11 @@ export class TrainPanel {
         (id) => this.h.builder.stationById(id)?.name ?? null,
         this.h.stuckFor(t.id),
       ),
-      note: trainNoteOf(t, (id) => this.h.builder.stationById(id)),
+      note: trainNoteOf(
+        t,
+        (id) => this.h.builder.stationById(id),
+        (id) => this.h.fleet.byId(id),
+      ),
     };
   }
   /** What the Stops or the Consist tab was drawn from. */
@@ -224,7 +228,7 @@ export class TrainPanel {
   // ---------------------------------------------------------------- Overview
 
   private icon(res: string) {
-    return resIcon(this.h.atlas, res);
+    return resMark(this.h.atlas, res);
   }
   private meter(percent: number, cls = '') {
     return el('span', { class: `ol-meter ${cls}` }, el('i', { style: `width:${percent}%` }));
@@ -307,7 +311,7 @@ export class TrainPanel {
           el(
             'div',
             { class: 'tp-line' },
-            el('span', {}, this.icon(c.res), cargoName(c.res)),
+            el('span', {}, this.icon(c.res)),
             el('b', { text: String(c.amount) }),
             this.meter(c.share),
           ),
@@ -319,7 +323,7 @@ export class TrainPanel {
         el(
           'div',
           { class: 'tp-line' },
-          el('span', {}, this.icon(k.res), cargoName(k.res)),
+          el('span', {}, this.icon(k.res)),
           el('b', { class: k.low ? 'red' : '', text: `${k.share}%` }),
           this.meter(k.share, k.low ? 'bad' : ''),
           k.tiles === null ? null : el('small', { text: P.tilesLeft(k.tiles) }),
@@ -410,7 +414,7 @@ export class TrainPanel {
       this.line(P.pulls, P.tons(Math.round(ph.haul))),
       this.section(P.train),
       this.line(P.wagons, String(t.wagons.length)),
-      this.line(P.length, P.tiles(Math.round(t.length * 10) / 10)),
+      this.line(P.length, P.tiles(fmtDecimal(Math.round(t.length * 10) / 10))),
       this.line(P.weight, P.tons(Math.round(t.weight)), t.weight > t.power ? 'red' : ''),
       el('p', { class: 'bi-p dim', text: P.climb(fmtSpeed(climbSpeed(t))) }),
     );

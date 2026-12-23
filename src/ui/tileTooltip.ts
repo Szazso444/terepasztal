@@ -50,6 +50,8 @@ export interface TileSnapshot {
   y: number;
   /** false: the chunk is still uncharted */
   charted: boolean;
+  /** true: the sea of the map's coast covers part of the tile, so nothing can be built on it */
+  underSea?: boolean;
   /** the kind of track piece on it, if any */
   track: string | null;
   /** the wear of the track piece on it: health in percent and its state; null without track */
@@ -174,6 +176,7 @@ export function tileTip(s: TileSnapshot): TipDoc {
   if (about) out.push(dim(...richText(about)));
   for (const g of tileGoods(terrain, s.props)) out.push(goodLine(g, s.weeklyAtLevel1));
   if (!s.charted) out.push(line(T.uncharted));
+  else if (s.underSea) out.push(line(T.underSea));
   if (s.track) out.push(line(T.track(s.track)));
   if (s.wear) out.push(line(T.wear(s.wear.percent, STR.wear.state[s.wear.state])));
   if (s.wear?.bedding) out.push(line(STR.wear.bedding(s.wear.bedding)));

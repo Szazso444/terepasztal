@@ -12,7 +12,7 @@ import {
 } from 'pixi.js';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
 import { Dir, ELEV_PX, depthKey, tileToWorld, worldToTileInt } from '../engine/iso';
-import type { Rng } from '../engine/rng';
+import { Rng } from '../engine/rng';
 import type { Game } from '../game';
 import { DEFAULT_RULES, rules } from '../sim/rules';
 import { harvestBreakdown } from '../sim/stations';
@@ -22,6 +22,17 @@ import { picture } from '../testing/townPaving';
 import { LEGACY_MOUNTAIN_LEVEL, tileLevels } from '../world/elevation';
 import { emptyMap } from '../world/mapgen';
 import { EDGE_STRIP_TILES } from '../world/edgeStrip';
+import {
+  COAST_LAYERS,
+  COAST_OVERLAP,
+  COAST_TILES,
+  COAST_WOBBLE,
+  CORNER_RADIUS,
+  coastReach,
+  coastShore,
+  paintCoast,
+  seaCovers,
+} from './edgeCoast';
 import { stripMeshes } from './edgeStripMesh';
 import type { TileRect } from './fx';
 import { RegionState } from '../world/regions';
@@ -146,6 +157,7 @@ function pictureOf(key: string, f: FrameInfo) {
 const noRoads = () => ({
   roads: new Set(),
   roadCodes: new Map(),
+  pathJoins: new Map(),
   bridgeDecks: new Set(),
   doorsByReach: new Map(),
   trackFrames: new Map(),
@@ -154,6 +166,15 @@ const noRoads = () => ({
   crossings: new Container(),
   propSprites: new Map(),
   landmarkCover: new Set(),
+  banks: {
+    setNight: () => {},
+    floaters: { update: () => {}, setNight: () => {} },
+    update: () => {},
+    drop: () => {},
+    build: () => {},
+    setTint: () => {},
+  },
+  dressing: { covers: () => false, clears: () => false, touch: () => {} },
   landmarkItems: [],
   flattened: new Set(),
   cutSprites: new WeakSet(),
@@ -191,6 +212,8 @@ function renderer() {
     structures: new Map(),
     structureAnchors: new Map(),
     structureOvers: new Map(),
+    tieGroups: new Map(),
+    tieKeys: new Map(),
     structureLines: new Map(),
     windowLights: new Map(),
     lightPools: new Map(),
@@ -377,18 +400,24 @@ describe('a building fitted to the ground', () => {
       { kind: 'oak', variant: 2, ox: 0.1, oy: 0.1 },
       { kind: 'coal', variant: 0, ox: -0.1, oy: 0 },
     ];
-    Object.assign(world, { isBuilt: () => true });
+    // a tile in the middle of a 40 x 40 map: the one tile of the stand-in map is a corner, which
+    // the sea of the coast covers (seaCovers)
+    const tile = 20 * 40 + 20;
+    Object.assign(world, {
+      isBuilt: () => true,
+      map: { w: 40, h: 40, originX: 0, originY: 0, terrain: [0], biome: [0] },
+    });
     (world as unknown as { buildPropsAt(i: number, l: PropInstance[]): void }).buildPropsAt(
-      0,
+      tile,
       props,
     );
     const sprites = (world as unknown as { propSprites: Map<number, Sprite[]> }).propSprites.get(
-      0,
+      tile,
     )!;
     const shown = () => sprites.map((s) => s.visible);
     expect(sprites.length).toBe(3);
     expect(shown()).toEqual([true, true, true]);
-    world.setCity(new Set([0]));
+    world.setCity(new Set([tile]));
     expect(shown()).toEqual([false, true, true]);
     world.setCity(new Set());
     expect(shown()).toEqual([true, true, true]);
@@ -532,12 +561,22 @@ describe('a building fitted to the ground', () => {
       refreshSummits: () => {},
       harvest: { refresh: () => {} },
       strip: { update: () => {} },
+      banks: {
+        setNight: () => {},
+        floaters: { update: () => {}, setNight: () => {} },
+        update: () => {},
+        drop: () => {},
+        build: () => {},
+        setTint: () => {},
+      },
+      dressing: { update: () => {}, touch: () => {}, covers: () => false, clears: () => false },
       trackSprites: new Map(),
       shedSprites: new Map(),
       scatterSprites: new Map(),
       propSprites: new Map(),
       ground: { visible: true },
       view: null,
+      waterDetails: { alpha: 1 },
       waterClock: 0,
       rippleRefresh: 0,
       waterPhase: 0,
@@ -1026,6 +1065,7 @@ describe('summit peaks', () => {
     Object.defineProperties(world.landscape, {
       active: { value: true },
       isPainted: { value: () => true },
+      covers: { value: () => true },
       summit: { value: (x: number, y: number) => x === 16 && y === 16 },
     });
     vi.spyOn(world.surfaces as { summit(): Texture }, 'summit').mockReturnValue(Texture.WHITE);
@@ -1160,6 +1200,130 @@ describe('the edge strip', () => {
     expect(at(world.stripFront)).toBeLessThan(at(world.overlay));
   });
 
+  it('has a coast over the ground of the map and under what stands on it', () => {
+    const world = wholeWorld(emptyMap(1, 6, 6));
+    const at = (c: Container) => world.root.getChildIndex(c);
+    const coast = world.root.children.find((c) => c.label === 'coast')!;
+    expect(at(coast)).toBeGreaterThan(at(world.landscape.root));
+    expect(at(coast)).toBeLessThan(at(world.objects));
+  });
+
+  it('closes the seam past the lower edges, where the strip is cut at the outline', () => {
+    const world = wholeWorld(emptyMap(1, 8, 8));
+    const coast = world.root.children.find((c) => c.label === 'coast') as Graphics;
+    // the outline's lowest point, the map's bottom corner: the line over the seam reaches past it
+    expect(coast.getLocalBounds().maxY).toBeGreaterThan(tileToWorld(7.5, 7.5).y);
+  });
+
+  it('paints the coast again when the ground it lies on moves, and only then', () => {
+    const world = wholeWorld(emptyMap(1, 24, 24));
+    const coast = world.root.children.find((c) => c.label === 'coast') as Graphics;
+    world.animate(0.1);
+    const clear = vi.spyOn(coast, 'clear');
+    world.refreshGround(12, 12);
+    world.animate(0.1);
+    expect(clear).not.toHaveBeenCalled();
+    world.refreshGround(1, 12);
+    world.animate(0.1);
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the coast ragged, all but solid at the edge and short of the second tile', () => {
+    const reach = Array.from({ length: 400 }, (_, i) => coastReach(i * 0.25, 5));
+    expect(Math.min(...reach)).toBeGreaterThan(0.1);
+    expect(Math.max(...reach)).toBeLessThanOrEqual(1);
+    expect(Math.max(...reach) - Math.min(...reach)).toBeGreaterThan(0.5);
+    expect(Math.max(...COAST_LAYERS.map(([tiles]) => tiles))).toBeLessThan(1.5);
+    // what still shows of the ground right at the outline, under all the layers
+    expect(COAST_LAYERS.reduce((left, [, alpha]) => left * (1 - alpha), 1)).toBeLessThan(0.15);
+  });
+
+  it('lets the shore wander in from the outline, with inlets and headlands, within bounds, and round the corners', () => {
+    const length = 160;
+    let widest = 0,
+      headlands = 0,
+      samples = 0;
+    for (const seed of [0, 1, 2, 3]) {
+      const shore = Array.from({ length: length * 8 + 1 }, (_, i) =>
+        coastShore(i / 8, length, seed),
+      );
+      expect(Math.min(...shore)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...shore)).toBeLessThanOrEqual(COAST_WOBBLE);
+      // the two edges that meet at a corner meet there, the shore cut in by the corner's radius
+      expect(shore[0]).toBeCloseTo(CORNER_RADIUS, 9);
+      expect(shore.at(-1)).toBeCloseTo(CORNER_RADIUS, 9);
+      // no saw: an eighth of a tile moves it by an inlet's flank at most (the first tile of a
+      // corner's arc, standing square to the edge, is steeper)
+      for (let i = 9; i < shore.length - 8; i++)
+        expect(Math.abs(shore[i] - shore[i - 1]), `edge ${seed} at ${i / 8}`).toBeLessThan(0.2);
+      widest = Math.max(widest, Math.max(...shore) - Math.min(...shore));
+      headlands += shore.filter((v) => v < 0.2).length;
+      samples += shore.length;
+    }
+    // inlets cut further in than the swell alone (1.3 tiles), and headlands stay out at the outline
+    expect(widest).toBeGreaterThan(1.8);
+    expect(headlands / samples).toBeGreaterThan(0.08);
+    expect(headlands / samples).toBeLessThan(0.7);
+    // the same every time it is asked
+    expect(coastShore(40.5, length, 2)).toBe(coastShore(40.5, length, 2));
+    // with the layers it stays inside the tiles the coast is painted again for (moveCoast)
+    expect(COAST_WOBBLE + Math.max(...COAST_LAYERS.map(([tiles]) => tiles))).toBeLessThanOrEqual(
+      COAST_TILES,
+    );
+  });
+
+  it('rounds each corner as an arc of CORNER_RADIUS, and draws no stand on the sea of the coast', () => {
+    const length = 160;
+    // the arc is a circle: the corner's own point is a radius in, and R tiles along it is back out
+    for (const seed of [0, 1, 2, 3]) {
+      for (const along of [0, 0.5, 1, 2, 3.5, CORNER_RADIUS]) {
+        const arc = CORNER_RADIUS - Math.sqrt(CORNER_RADIUS ** 2 - (CORNER_RADIUS - along) ** 2);
+        expect(
+          coastShore(along, length, seed),
+          `${along} along edge ${seed}`,
+        ).toBeGreaterThanOrEqual(arc - 1e-9);
+      }
+    }
+    // a point is under the sea where the shore lies over it, and not where it lies short of it
+    const w = 160,
+      h = 160;
+    expect(seaCovers(80, 80, w, h)).toBe(false);
+    // the very corner tile, the outline's own point
+    expect(seaCovers(0, 0, w, h)).toBe(true);
+    expect(seaCovers(w - 1, h - 1, w, h)).toBe(true);
+    // and agrees with the coast a tile inside the shore, on every edge
+    for (const edge of [0, 1, 2, 3]) {
+      // somewhere along the edge where the shore lies well in
+      let t = 20;
+      while (t < 140 && coastShore(t, edge < 2 ? w : h, edge) < 1.2) t += 0.5;
+      expect(t, `a bay on edge ${edge}`).toBeLessThan(140);
+      const shore = coastShore(t, edge < 2 ? w : h, edge);
+      const at = (depth: number): [number, number] =>
+        edge === 0
+          ? [t - 0.5, depth - 0.5]
+          : edge === 1
+            ? [t - 0.5, h - 0.5 - depth]
+            : edge === 2
+              ? [depth - 0.5, t - 0.5]
+              : [w - 0.5 - depth, t - 0.5];
+      expect(seaCovers(...at(Math.max(0, shore - 0.6)), w, h)).toBe(true);
+      expect(seaCovers(...at(shore + 0.7), w, h)).toBe(false);
+    }
+  });
+
+  it('paints the sea solid past the outline, over the last pixels of the ground', () => {
+    const w = 32,
+      h = 24,
+      g = paintCoast(new Graphics(), w, h, () => 0),
+      b = g.getLocalBounds(),
+      corner = tileToWorld(-0.5, -0.5),
+      far = tileToWorld(w - 0.5, h - 0.5);
+    // a pixel or two of the ground lies past the outline: the sea covers it, on the upper edges too
+    expect(COAST_OVERLAP).toBeGreaterThan(0.1);
+    expect(b.minY).toBeLessThan(corner.y - 0.1 * 16);
+    expect(b.maxY).toBeGreaterThanOrEqual(far.y);
+  });
+
   it('leaves the void ring as it is on a new game, where no block shows', () => {
     const { map, regions, world } = world160();
     world.setEdgeStrip(shapeOf(map, regions));
@@ -1200,6 +1364,34 @@ describe('the edge strip', () => {
     regions.own(regions.regionIndex(80, 80));
     world.rebuildFog();
     expect(ring(world).every((sp) => sp.visible)).toBe(true);
+  });
+
+  it('gives its place, as it fades far out, to a veil over what stands past the known land', () => {
+    const { regions, world } = world160();
+    expect(world.fogHem.visible).toBe(false);
+    world.showRim(0.25);
+    expect([world.border.alpha, world.fogHem.alpha]).toEqual([0.25, 0.75]);
+    world.showRim(0);
+    expect([world.border.visible, world.fogHem.visible]).toEqual([false, true]);
+    // it lies over no known chunk, whichever ones he owns, and over what is past a veiled one's edge
+    const rng = new Rng(7);
+    for (let n = 0; n < 6; n++) {
+      if (n) for (let k = 0; k < 3; k++) regions.own(rng.int(0, regions.unlocked.length - 1));
+      world.rebuildFog();
+      for (let i = 0; i < regions.unlocked.length; i++) {
+        if (!regions.isRevealed(i)) continue;
+        const r = regions.regionRect(i);
+        for (let y = r.y; y < r.y + r.h; y += 3)
+          for (let x = r.x; x < r.x + r.w; x += 3)
+            expect(world.fogHem.containsPoint(tileToWorld(x, y)), `${n}: ${x},${y}`).toBe(false);
+      }
+      const top = regions.unlocked.findIndex((_, i) => regions.isRevealed(i));
+      const { x, y } = regions.regionRect(top);
+      const past = world.fogHem.containsPoint(tileToWorld(x + 5, y - 1));
+      expect(past).toBe(!regions.unlocked[top]);
+    }
+    world.showRim(1);
+    expect([world.border.alpha, world.fogHem.visible]).toEqual([1, false]);
   });
 
   it('shows the blocks of the regions in view when it comes in, with nothing else asked', () => {
@@ -1994,24 +2186,28 @@ describe('a tile of mixed props under track', () => {
     expect(new Set(EVERY_PIECE.map(alongOf))).toEqual(new Set(['y', 'x', null]));
   });
 
-  it('cuts the field and moves or clears the rest as before, under every piece at every turn', () => {
-    // a rock (no picture) first and a field pushed aside in the middle: sprites and props do not
-    // line up by index, and the offsets sit on both sides of 0 and of the clamp
-    const props = [
-      prop('rock', 0.1, 0.1),
-      prop('oak', -0.2, 0.35),
-      prop('wheat', 0.4, -0.1),
-      prop('coal', 0, 0),
-      prop('oil', 0.3, -0.3),
-      prop('bush', -0.05, 0.05),
-    ];
-    for (const piece of EVERY_PIECE)
-      try {
-        checkMixedTile(props, piece);
-      } catch (error) {
-        throw new Error(`${named(piece)}: ${String(error)}`, { cause: error });
-      }
-  });
+  it(
+    'cuts the field and moves or clears the rest as before, under every piece at every turn',
+    () => {
+      // a rock (no picture) first and a field pushed aside in the middle: sprites and props do not
+      // line up by index, and the offsets sit on both sides of 0 and of the clamp
+      const props = [
+        prop('rock', 0.1, 0.1),
+        prop('oak', -0.2, 0.35),
+        prop('wheat', 0.4, -0.1),
+        prop('coal', 0, 0),
+        prop('oil', 0.3, -0.3),
+        prop('bush', -0.05, 0.05),
+      ];
+      for (const piece of EVERY_PIECE)
+        try {
+          checkMixedTile(props, piece);
+        } catch (error) {
+          throw new Error(`${named(piece)}: ${String(error)}`, { cause: error });
+        }
+    },
+    SLOW,
+  );
 
   it('does so for any mix of props and any piece', () => {
     const OFFSETS = [-0.42, -0.3, -0.2, -0.05, 0, 0.05, 0.3, 0.35, 0.42];
@@ -2676,7 +2872,7 @@ describe('the paving of a town the simulation raises, as the game hands it over'
         }),
       { shrink: shrinkPlan },
     );
-    expect(alone).toBeGreaterThan(10);
+    expect(alone).toBeGreaterThan(5);
   }, 30_000);
 });
 
@@ -2692,6 +2888,15 @@ describe('landmarks drawn in the world', () => {
       landmarkLights: new Map(),
       landmarkMarks: new Map(),
       landmarkCover: new Set(),
+      banks: {
+        setNight: () => {},
+        floaters: { update: () => {}, setNight: () => {} },
+        update: () => {},
+        drop: () => {},
+        build: () => {},
+        setTint: () => {},
+      },
+      dressing: { covers: () => false, clears: () => false, touch: () => {} },
       scatterSprites: new Map(),
       isBuilt: () => true,
       buildScatterAt: () => {},

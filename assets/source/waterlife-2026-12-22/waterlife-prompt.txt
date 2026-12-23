@@ -1,0 +1,13 @@
+Make one sprite sheet of small isometric things that float on or stand in the lakes, rivers and sea of a cosy railway town game, set between 1900 and 1950. Each floating thing ends in a clean line where the water would be; the water itself is not drawn.
+Image 1 is for the look only (palette, painted pixel-art finish, stone, wood, iron, plants) and for the scale: copy its style, not its objects and not its layout.
+
+Camera for every object: orthographic 2:1 isometric, no perspective; flat bases and hulls run along lines at 26.6 degrees to the horizontal. One light from the upper left: left and top faces lit, right faces in shade. Broad painted colour clusters, crisp edges, no noise, no text, no letters, no numbers.
+
+Layout: a strict grid of 4 columns by 4 rows, each object alone and centred in its own cell, wide empty gaps, nothing touching or crossing a cell border. No ground, no water surface, no ground tile, no shadow, fully transparent background.
+
+The closed inventory, row by row, left to right:
+Row 1: (1) a small wooden fishing boat with a mast, brown furled sail and a net, its bow pointing down to the right; (2) the same kind of fishing boat, painted blue and white, its bow pointing down to the left; (3) a small steam tug with a black hull, white cabin and a red funnel, its bow pointing down to the right; (4) a sailing dinghy with one cream sail set, its bow pointing down to the left.
+Row 2: (5) a long flat river barge of dark wood loaded with coal, its length running from upper left down to lower right; (6) a raft of eight long pine logs tied together, its length running from upper left down to lower right; (7) a red and white striped iron buoy; (8) three old wooden mooring posts tied with rope, a gull on the tallest.
+Row 3: (9) a white swan swimming, facing down to the right; (10) a white swan with three grey young, facing down to the left; (11) a loose group of five mallard ducks swimming; (12) a grey heron standing on one leg on a stone.
+Row 4: (13) a wide patch of green water-lily leaves with four white flowers; (14) a patch of yellow water-lily leaves and yellow flowers, long and narrow, running from upper left down to lower right; (15) a wooden fish weir: a short row of woven stakes with a small basket trap; (16) a small stone lighthouse, white with one red band and a glazed lantern, on a round rock.
+This list is complete; nothing else is in the picture.

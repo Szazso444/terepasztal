@@ -2,7 +2,8 @@ import { el, btn } from './dom';
 import { STR } from '../strings';
 import type { Notice } from '../sim/notices';
 import { hasGlobalStock } from '../sim/gameMode';
-import { cargoName } from '../sim/cargo';
+import { withIcons } from './resIcon';
+import { namesRich } from './resTokens';
 import { RESOURCE_IDS, type ResourceStore, type StoreRegistry } from '../sim/stores';
 
 export interface Tip {
@@ -30,7 +31,7 @@ export function fullStoreTips(stores: StoreRegistry): Tip[] {
         kind: 'info',
         text: (store.key === stores.global.key
           ? STR.advisor.tips.capFullStock
-          : STR.advisor.tips.capFull)(cargoName(id), stores.label(store)),
+          : STR.advisor.tips.capFull)(namesRich([id]), stores.label(store)),
       });
   }
   return tips;
@@ -97,7 +98,7 @@ export class Advisor {
           'div',
           { class: `tip ${t.kind}` },
           el('span', { class: 'dot' }),
-          el('span', { text: t.text }),
+          el('span', {}, ...withIcons(t.text)),
         ),
       );
   }

@@ -66,6 +66,9 @@ export interface ModeRun {
   ended: { day: number; how: string; rarity: string; amount: number; payout: number }[];
   firstOffer: { cargo: string; amount: number; payout: number; days: number } | null;
   opened: boolean;
+  /** the start depot and the first-line town station (null until it is placed) */
+  depot: Station;
+  town: () => Station | null;
 }
 
 const dayOf = (w: SimWorld) => w.clock.time / daySeconds();
@@ -76,7 +79,7 @@ export function newGame(
   seed: number,
   style: PlayStyle,
   patch: Partial<Rules> = {},
-  opts: { land?: boolean } = {},
+  opts: { land?: boolean; hook?: (r: ModeRun) => void } = {},
 ): ModeRun {
   Object.assign(rules, DEFAULT_RULES);
   setGameMode(mode);
@@ -281,6 +284,8 @@ export function newGame(
     firstOffer: null,
     ended: [],
     opened: false,
+    depot,
+    town: () => town,
     advanceTo: () => {
       throw new Error('unset');
     },
@@ -376,6 +381,7 @@ export function newGame(
       nextRepair = d + 7;
       mend(w);
     }
+    opts.hook?.(run);
   };
 
   run.advanceTo = (day: number) => {

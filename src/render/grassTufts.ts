@@ -3,6 +3,7 @@
  * is a thin quad (butt ends) so a chunk's tufts become one mesh per colour group built from typed
  * arrays, instead of a Graphics path that keeps every command as a JS object. Pure, no Pixi.
  */
+import { Material } from './landscapeModel';
 
 /** Stroke width of a tuft blade in world pixels. */
 export const TUFT_WIDTH = 0.65;
@@ -15,77 +16,84 @@ export const TUFT_BLADES: readonly (readonly [number, number, number, number])[]
   [1.1, 1.65, 0.5, 0],
 ];
 
-const BASE_COLOURS = [
-  [172, 175, 84],
-  [131, 145, 70],
-] as const;
-const GROUP_ALPHA = [0.68, 0.65] as const;
+/**
+ * The colour of the tufts on each ground (`Material`): a lighter tone of that ground. On the cool
+ * ground of the north the meadow's yellow strokes looked like marks laid over the map.
+ */
+export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number, number]])[] = [
+  [Material.Grass, [172, 175, 84]],
+  [Material.Forest, [131, 145, 70]],
+  [Material.Taiga, [139, 157, 116]],
+  [Material.Swamp, [128, 144, 88]],
+  [Material.Rock, [150, 156, 112]],
+];
+export const TUFT_ALPHA = 0.66;
 
 export interface TuftMesh {
   /** x, y pairs, 4 vertices per segment. */
   positions: Float32Array;
+  /**
+   * x, y, z per vertex, for the wind (grassWind.ts): where the tuft stands in the world, and how far
+   * up the blade the vertex is, in px.
+   */
+  sway: Float32Array;
   /** Two triangles per segment. */
   indices: Uint32Array;
-  /** 0xRRGGBB, the group's base colour times the chunk tint. */
+  /** 0xRRGGBB, the ground's tuft colour times the chunk tint. */
   colour: number;
   alpha: number;
 }
 
-/** One mesh per colour group (0 and 1) from `[sx, sy, length, group]` quads. */
-export function buildTuftMeshes(grass: ArrayLike<number>, tint: number): [TuftMesh, TuftMesh] {
-  const counts = [0, 0];
-  for (let i = 0; i + 3 < grass.length; i += 4) counts[grass[i + 3] === 1 ? 1 : 0]++;
-  const out = [0, 1].map((group) => {
-    const segments = counts[group] * TUFT_BLADES.length;
+/**
+ * One mesh per ground of `TUFT_COLOURS`, in its order, from `[sx, sy, length, ground]` quads. The
+ * picture they lie on has its corner at (left, top) in the world.
+ */
+export function buildTuftMeshes(
+  grass: ArrayLike<number>,
+  tint: number,
+  left = 0,
+  top = 0,
+): TuftMesh[] {
+  const half = TUFT_WIDTH / 2;
+  return TUFT_COLOURS.map(([ground, base]) => {
+    let tufts = 0;
+    for (let i = 0; i + 3 < grass.length; i += 4) if (grass[i + 3] === ground) tufts++;
+    const segments = tufts * TUFT_BLADES.length;
+    const positions = new Float32Array(segments * 8);
+    const sway = new Float32Array(segments * 12);
+    const indices = new Uint32Array(segments * 6);
+    let s = 0;
+    for (let i = 0; i + 3 < grass.length; i += 4) {
+      if (grass[i + 3] !== ground) continue;
+      const sx = grass[i],
+        sy = grass[i + 1],
+        length = grass[i + 2];
+      for (const [bx0, bx1, share] of TUFT_BLADES) {
+        const x0 = sx + bx0,
+          y0 = sy,
+          x1 = sx + bx1,
+          y1 = sy - length * share;
+        const dx = x1 - x0,
+          dy = y1 - y0;
+        const len = Math.hypot(dx, dy);
+        const nx = len > 0 ? (-dy / len) * half : 0,
+          ny = len > 0 ? (dx / len) * half : 0;
+        const v = s * 4;
+        positions.set(
+          [x0 + nx, y0 + ny, x0 - nx, y0 - ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny],
+          s * 8,
+        );
+        const wx = sx + left,
+          wy = sy + top,
+          up = length * share;
+        sway.set([wx, wy, 0, wx, wy, 0, wx, wy, up, wx, wy, up], s * 12);
+        indices.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], s * 6);
+        s++;
+      }
+    }
     let colour = 0;
     for (let j = 0; j < 3; j++)
-      colour |=
-        Math.round((BASE_COLOURS[group][j] * ((tint >> (16 - j * 8)) & 255)) / 255) << (16 - j * 8);
-    return {
-      positions: new Float32Array(segments * 8),
-      indices: new Uint32Array(segments * 6),
-      colour,
-      alpha: GROUP_ALPHA[group],
-    };
+      colour |= Math.round((base[j] * ((tint >> (16 - j * 8)) & 255)) / 255) << (16 - j * 8);
+    return { positions, sway, indices, colour, alpha: TUFT_ALPHA };
   });
-  const fill = [0, 0];
-  const half = TUFT_WIDTH / 2;
-  for (let i = 0; i + 3 < grass.length; i += 4) {
-    const group = grass[i + 3] === 1 ? 1 : 0;
-    // The old path drew group 0 then group 1 and skipped anything else.
-    if (grass[i + 3] !== group) continue;
-    const sx = grass[i],
-      sy = grass[i + 1],
-      length = grass[i + 2];
-    const mesh = out[group];
-    for (const [bx0, bx1, share] of TUFT_BLADES) {
-      const x0 = sx + bx0,
-        y0 = sy,
-        x1 = sx + bx1,
-        y1 = sy - length * share;
-      const dx = x1 - x0,
-        dy = y1 - y0;
-      const len = Math.hypot(dx, dy);
-      const nx = len > 0 ? (-dy / len) * half : 0,
-        ny = len > 0 ? (dx / len) * half : 0;
-      const s = fill[group]++;
-      const p = s * 8,
-        v = s * 4;
-      mesh.positions.set(
-        [x0 + nx, y0 + ny, x0 - nx, y0 - ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny],
-        p,
-      );
-      mesh.indices.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], s * 6);
-    }
-  }
-  // Tufts with a group other than 0 or 1 were counted into 0; trim any unused tail.
-  return out.map((m, g) =>
-    fill[g] === m.indices.length / 6
-      ? m
-      : {
-          ...m,
-          positions: m.positions.slice(0, fill[g] * 8),
-          indices: m.indices.slice(0, fill[g] * 6),
-        },
-  ) as [TuftMesh, TuftMesh];
 }

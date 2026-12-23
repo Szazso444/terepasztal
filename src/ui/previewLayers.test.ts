@@ -34,7 +34,10 @@ describe('item pictures', () => {
         const [layer] = previewLayers(atlas, d.id, f);
         const drawn = DRAWN_FACINGS.has(f);
         expect(layer.flip, d.id).toBe(!drawn);
-        expect(layer.key, d.id).toBe(body(d.id, 'body', drawn ? f : mirrorFacing(f)));
+        // a one-part body is drawn from the frames of its own part: `body` for most, `engine` for the Rocket
+        expect(layer.key, d.id).toBe(
+          body(d.id, spec.segments[0].part, drawn ? f : mirrorFacing(f)),
+        );
       }
     }
   });

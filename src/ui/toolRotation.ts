@@ -11,10 +11,14 @@ import { rotationCount } from '../world/track';
 export function hasAxisPictures(def: StationDef) {
   return (def.size ?? 1) > 1 || !!def.long || !!(def.depot && def.trackRows);
 }
+/** A station that can stand turned: one with a picture per axis, or a harbour. */
+export function turnsStation(def: StationDef) {
+  return hasAxisPictures(def) || !!def.jetty;
+}
 
 /**
  * How many rotations R steps the tool in hand through: a track piece and a decor as many as they
- * have, a station with a picture per axis (`hasAxisPictures`) the four building rotations. Any
+ * have, a station that turns (`turnsStation`) the four building rotations. Any
  * other station and every works do not turn for now (the author, 2026-10-27): each has one
  * picture, and a turned footprint under an unturned picture stood it wrong. A bridge platform
  * does not turn, nor does any other tool; 1 means R keeps the tool at rotation 0.
@@ -26,7 +30,7 @@ export function toolRotations(tool: Tool): number {
     case 'decor':
       return decorDef(tool.defId).rotations;
     case 'station':
-      return hasAxisPictures(stationDef(tool.defId)) ? BUILDING_ROTATIONS : 1;
+      return turnsStation(stationDef(tool.defId)) ? BUILDING_ROTATIONS : 1;
     default:
       return 1;
   }

@@ -45,7 +45,8 @@ export function pictureNode(p: GuidePicture, atlas: AtlasRegistry): Node | null 
 }
 
 function drawBlock(b: GuideBlock, atlas: AtlasRegistry): HTMLElement {
-  const parts = (p: Parameters<typeof renderParts>[0]) => renderParts(p, atlas);
+  // a guide page lists resources: each keeps its name beside its icon
+  const parts = (p: Parameters<typeof renderParts>[0]) => renderParts(p, atlas, true);
   switch (b.kind) {
     case 'head':
       return el('h3', { class: 'gd-h', text: b.text });

@@ -4,6 +4,7 @@ import { EVENT_GROUP, SOUND_GROUPS } from './audioGroups';
 import { RECIPES, SYNTH_TRIM_DB } from './sfxRecipes';
 import {
   chuffRate,
+  pickStinger,
   clackRate,
   clockFeel,
   dragPitch,
@@ -356,5 +357,24 @@ describe('the pre-rendered samples', () => {
       lowE += p[i] * p[i];
     }
     expect(lowE).toBeGreaterThan(highE);
+  });
+});
+
+describe('pickStinger', () => {
+  it('plays exactly one of the stingers that land together: the biggest', () => {
+    // the first payout: first money, 1,000 earned and the first contract land in one moment
+    expect(pickStinger([1, 6, 2])).toBe(2);
+    expect(pickStinger([1, 2])).toBe(2);
+    // a later payout that crosses a round number: that number, not the contract's
+    expect(pickStinger([2, 7])).toBe(7);
+    expect(pickStinger([9, 7])).toBe(7);
+    expect(pickStinger([6, 7, 8])).toBe(8);
+    expect(pickStinger([6, 9])).toBe(9);
+    expect(pickStinger([1, 6])).toBe(6);
+  });
+  it('is quiet when nothing landed, and takes any order', () => {
+    expect(pickStinger([])).toBeNull();
+    expect(pickStinger([2, 1])).toBe(pickStinger([1, 2]));
+    expect(pickStinger([3])).toBeNull();
   });
 });

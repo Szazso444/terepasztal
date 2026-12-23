@@ -281,6 +281,11 @@ export const HU_NAMES = {
       flavor:
         'Vizet szivattyúz a gőzmozdonyoknak és az üzemeknek. Teljesen feltölti a víztartályokat. Fűre vagy erdőbe kerül, közvetlenül a víz mellé.',
     },
+    harbour: {
+      name: 'Kikötő',
+      flavor:
+        'A hajói halat hoznak: élelmet a lakosoknak és a személyzetnek. A partra kerül, előtte sín, mögötte nyílt víz, ahová a stégje benyúlik.',
+    },
     town: {
       name: 'Városháza',
       flavor:
@@ -503,7 +508,26 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   shortPriceSlide: { label: 'Az ár visszacsúszása (hét)' },
   lowMoneyWarn: { label: 'Alacsony pénz figyelmeztetése ez alatt' },
   payoutMul: { label: 'Szerződés kifizetése x' },
-  failPenaltyMul: { label: 'Mulasztási bírság x' },
+  failPenaltyMul: {
+    label: 'Mulasztási bírság x',
+    hint: 'az elmulasztott határidő bírságát szorozza, ami a kifizetés egy hányada; a felmondás a bírság felébe kerül; 0 = nincs bírság, nincs felmondási díj',
+  },
+  contractSpeedBonus: {
+    label: 'Gyors teljesítés jutalma',
+    hint: 'a kifizetés ennyivel nő, ha a szerződés a lenti határidő-részen belül teljesül; 0 = nincs',
+  },
+  contractSpeedWithin: {
+    label: 'Gyors teljesítés határa (a határidő hányada)',
+    hint: 'az elfogadástól számítva; 0,5 = a határidő első fele',
+  },
+  contractStreakStep: {
+    label: 'Sorozatjutalom szerződésenként',
+    hint: 'minden egymás után teljesített szerződés ennyivel növeli a következők kifizetését; egy elmulasztott vagy lemondott szerződés megszakítja a sorozatot',
+  },
+  contractStreakMax: {
+    label: 'Sorozatjutalom legfeljebb',
+    hint: 'a sorozat legfeljebb ennyivel növeli a kifizetést, a kifizetés hányadában',
+  },
   deadlineMul: { label: 'Határidő hossza x' },
   contractOfferCount: {
     label: 'Nyitott ajánlatok a kezdő chunkon',
@@ -664,4 +688,5 @@ export const HU_MIGRATIONS: Record<number, string> = {
   28: 'a fa többé nem mozdonyüzemanyag: a fával fűtött gőzmozdonyok ezentúl szénnel mennek, a tartályukban ugyanannyi energiával',
   29: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
   31: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
+  33: 'a szerződések határidejét elmulasztani sokkal többe kerül, mint eddig (Normálon a kifizetés 15%-a, Nehézen 30%-a, Könnyűn semmi), a lemondás ennek a fele, és ez a már elvállalt szerződésekre is áll; az egymás után időben teljesített szerződések növekvő bónuszt adnak, ez a sorozat 0-ról indul',
 };

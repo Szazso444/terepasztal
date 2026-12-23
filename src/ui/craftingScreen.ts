@@ -33,10 +33,9 @@ import type { Economy } from '../sim/economy';
 import { cargoWord } from '../sim/cargo';
 import type { ResourceStore, StoreRegistry } from '../sim/stores';
 import { withIcons, setRich } from './resIcon';
-import { costRich, stripRich } from './resTokens';
+import { costRich, namesRich } from './resTokens';
 import type { Cost } from '../data/content';
 import type { Inventory } from '../gacha/inventory';
-import { cargoDef } from '../sim/cargo';
 import { sfx } from '../engine/audio';
 import type { AtlasRegistry } from '../engine/atlas';
 import {
@@ -377,10 +376,7 @@ export class CraftingScreen implements Screen {
       );
     } else {
       const wd = d as WagonDef;
-      lines.push(
-        wagonSizeLine(wd.capacity, wd.weight),
-        (wd.accepts ?? []).map((c) => cargoDef(c).name).join(', '),
-      );
+      lines.push(wagonSizeLine(wd.capacity, wd.weight), namesRich(wd.accepts ?? []));
     }
     const art = vehicleArt(this.atlas, id, 2);
     art.classList.add('ec-art');
@@ -402,7 +398,7 @@ export class CraftingScreen implements Screen {
         el(
           'div',
           { class: 'ec-lines' },
-          ...lines.filter(Boolean).map((t) => el('div', { text: t })),
+          ...lines.filter(Boolean).map((t) => el('div', {}, ...withIcons(t))),
         ),
         el(
           'div',
@@ -537,9 +533,9 @@ export class CraftingScreen implements Screen {
             rarityStars(d.rarity, `rarity-${d.rarity}`),
             ` ${STR.craft.quality[d.rarity] ?? d.rarity}`,
           ),
-          ` · ${props.slice(0, 2).join(' · ')}`,
+          ...withIcons(` · ${props.slice(0, 2).join(' · ')}`),
         ),
-        el('span', { text: props[2] ?? '' }),
+        el('span', {}, ...withIcons(props[2] ?? '')),
         costLine,
         copies,
         shortLine,
@@ -568,7 +564,8 @@ export class CraftingScreen implements Screen {
         setRich(shortLine, locked ? lockText : short ? text : '');
         const off = short || locked;
         if (craft.disabled !== off) craft.disabled = off;
-        const tip = locked ? lockText : short ? stripRich(text) : '';
+        // what is short already stands on the row, with its icons
+        const tip = locked ? lockText : '';
         if (craft.title !== tip) craft.title = tip;
       },
     };

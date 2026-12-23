@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_RULES, rules } from '../sim/rules';
 import type { TrainState } from '../sim/trains';
-import { STR } from '../strings';
+import { STR, setLanguage } from '../strings';
 import { trainFacts, tripWith } from '../testing/trainFacts';
 import { CLIMB_SPEED } from '../world/railProfile';
 import {
   LOW_TANK_TILES,
   arrivalOf,
   climbSpeed,
+  fmtSpeed,
   jobLine,
   lastStopId,
   loadShare,
@@ -218,6 +219,18 @@ describe('what a trip delivered and earned', () => {
     const closed = tripWith({ delivered: { coal: 9 }, worth: 180 }, 1);
     expect(tripLine({ lastTrip: closed, trip: run })?.running).toBe(false);
   });
+
+  it('shows a running trip that already holds a payment, not the last closed one', () => {
+    const closed = tripWith({ delivered: { coal: 9 }, worth: 180, paid: 67 }, 1);
+    const paying = {
+      ...tripWith({ delivered: { wheat: 5 }, worth: 74, paid: 1556 }, 0),
+      endedAt: 0,
+    };
+    const line = tripLine({ lastTrip: closed, trip: paying });
+    expect(line?.running).toBe(true);
+    expect(line?.paid).toBe(STR.format.money('1,556'));
+    expect(line?.goods).toEqual([{ res: 'wheat', amount: 5 }]);
+  });
 });
 
 describe('the arrival', () => {
@@ -367,5 +380,55 @@ describe('the Overview tab', () => {
     const v = trainOverview({ ...trainFacts(), speed: 0 }, stations, null);
     expect(v.income).toBeNull();
     expect(v.flows.every((f) => f.goods === null)).toBe(true);
+  });
+});
+
+describe('a lost route names its stop', () => {
+  it('says which stop no track leads to, and falls back when it has none', () => {
+    const t = trainFacts({ state: 'noRoute' });
+    expect(problemOf(t, null, 'Farm Halt 2')?.text).toBe('No track leads to Farm Halt 2.');
+    expect(problemOf(t, null)?.text).toBe(STR.trainPanel.problem.noRoute);
+    // what the simulation noted still goes first
+    expect(problemOf({ ...t, lastMessage: 'Birch has no platform' }, null, 'X')?.text).toBe(
+      'Birch has no platform',
+    );
+  });
+
+  it('the Overview passes the next stop on', () => {
+    const t = { ...trainFacts({ state: 'noRoute', route: [1, 2], routeIndex: 1 }), speed: 0 };
+    const v = trainOverview(t, (id) => (id === 2 ? 'Birch' : null), null);
+    expect(v.problem?.text).toContain('Birch');
+  });
+
+  it('in Hungarian too', () => {
+    setLanguage('hu');
+    try {
+      const t = trainFacts({ state: 'noRoute' });
+      expect(problemOf(t, null, 'Tanya 2')?.text).toContain('Tanya 2');
+    } finally {
+      setLanguage('en');
+    }
+  });
+});
+
+describe('numbers in the train panel use the language decimal mark', () => {
+  it('prints a speed, a power draw and a flow with the comma in Hungarian, the point in English', () => {
+    const t = { ...trainFacts({ hasElectric: true, powerRate: 1.25, maxSpeed: 0.9 }), speed: 0 };
+    const text = () => {
+      const v = trainOverview(t, () => null, null);
+      return [v.speed, v.topSpeed, v.electric ?? '', fmtSpeed(2.5)].join(' | ');
+    };
+    expect(text()).toContain('0.90');
+    expect(text()).toContain('1.25');
+    setLanguage('hu');
+    try {
+      const hu = text();
+      expect(hu).toContain('0,90');
+      expect(hu).toContain('1,25');
+      expect(hu).toContain('2,50');
+      expect(hu).not.toMatch(/\d\.\d/);
+    } finally {
+      setLanguage('en');
+    }
   });
 });

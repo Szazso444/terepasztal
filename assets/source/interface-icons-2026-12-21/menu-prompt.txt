@@ -1,0 +1,27 @@
+Paint a sheet of game interface icons.
+
+Image 1 is the game's own set of resource icons. It is for the look only: copy its thick dark-brown outline of even width, its clean chunky shapes, its broad painted colour areas with one soft highlight, and its light from the upper left. Copy none of its objects.
+
+Every icon is drawn very simply and boldly, because the game shows it only 18 to 30 pixels wide: few large parts, strong contrast between neighbouring parts, no thin lines, no small details, no texture noise. Each icon has the thick dark outline all the way round it, and is one connected object.
+
+The sheet is a square grid of 4 columns and 4 rows. From left to right, row by row:
+Row 1, cell 1: three thick horizontal wooden bars, one above the other with a gap, held together by one dark outline: a menu sign.
+Row 1, cell 2: one floppy disk, blue, with a cream label and a grey metal slide.
+Row 1, cell 3: two floppy disks, a cream one behind and a blue one in front, overlapping.
+Row 1, cell 4: one brass cogwheel with eight broad teeth and a round hole.
+Row 2, cell 1: one loudspeaker, a dark green box with a cream cone, with two thick golden sound arcs at its right.
+Row 2, cell 2: a steam locomotive seen straight from the front: a round black smokebox door with a brass rim, a golden lamp above it, a short chimney, a red buffer beam with two round buffers.
+Row 2, cell 3: a stack of four gold coins with one more gold coin leaning on it, no sign on the coins.
+Row 2, cell 4: a pair of brass and dark green binoculars seen from the front, with two large light-blue lenses.
+Row 3, cell 1: one golden bell with a dark clapper.
+Row 3, cell 2: one open book with cream pages and a red cover.
+Row 3, cell 3: one thick cream arrow that goes to the right and turns back in a half circle, its big head pointing to the left: undo.
+Row 3, cell 4: a short piece of railway track going away from the viewer: two light steel rails on four thick brown wooden sleepers.
+Row 4, cell 1: a railway station house seen from the front: cream walls, a red tiled gable roof, a round white clock under the gable, one door.
+Row 4, cell 2: a crossed spanner and screwdriver, steel with a red handle: railway tools.
+Row 4, cell 3: a red-brick factory with a saw-tooth roof, one tall chimney with one round puff of white smoke.
+Row 4, cell 4: a short piece of grey road going away from the viewer, with a broken cream centre line and green edges.
+
+This list is complete: nothing else is in the picture. Each icon stands alone in the middle of its cell, all are about the same size and fill about two thirds of the cell, with wide empty gaps between them. No frames, no grid lines, no labels, no letters, no numbers, no text.
+
+Background: fully transparent, no ground, no ground shadow.

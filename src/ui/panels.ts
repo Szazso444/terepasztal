@@ -1,6 +1,8 @@
 import { debugAccess } from '../engine/debugAccess';
 import { el, fmtMoney } from './dom';
 import { language, STR, type Language } from '../strings';
+import { nextStopId } from './trainView';
+import { dispatchLine } from './depotView';
 import { carryFields, SCREEN_FIELDS } from './uiCarry';
 import { audio, sfx } from '../engine/audio';
 import type { AtlasRegistry } from '../engine/atlas';
@@ -18,6 +20,7 @@ import type { Builder, Decor } from '../sim/build';
 import { contractTitle, type ContractBoard } from '../sim/contracts';
 import type { TradeDesk } from '../sim/trade';
 import type { Town, TownRegistry } from '../sim/towns';
+import type { TownCouncil } from '../sim/council';
 import type { HouseRegistry } from '../sim/houses';
 import type { PowerGrid } from '../sim/power';
 import type { Notice, Notices } from '../sim/notices';
@@ -140,6 +143,7 @@ export interface PlayUiDomains {
   trade: TradeDesk;
   towns: TownRegistry;
   houses: HouseRegistry;
+  council?: TownCouncil;
   power: PowerGrid;
   notices: Notices;
   atlas: AtlasRegistry;
@@ -216,8 +220,8 @@ export interface UiHost {
   pickTrain(t: Train): void;
   /** which train the camera follows */
   readonly follow: FollowCamera;
-  /** what the camera shows, in world pixels; null in the overview, which shows everything */
-  viewRect(): ViewRect | null;
+  /** what the camera shows, in world pixels */
+  viewRect(): ViewRect;
   /** where a tile point is drawn, in world pixels */
   tilePoint(x: number, y: number): { x: number; y: number };
   /** the seconds a train has stood stuck; null if it has not */
@@ -248,6 +252,8 @@ export interface UiHost {
   holdForScreen(hold: boolean): void;
   /** the clock runs again at the speed it had */
   resumeGame(): void;
+  /** the age screen entered the age: the clock gets its speed back and the world answers */
+  ageEntered(): void;
   /** apply the settings (audio, weather, signalling) and store them */
   applySettings(): void;
   /** store the settings without applying them */
@@ -404,9 +410,28 @@ export function createPlayUi(
 
   /** progress towards every age: the era widget's, and what the build bar's locks wait for */
   const ages = () => ageStatus(d.economy.tier, host.ageSnapshot(), d.economy.ageReady);
+  // the chips in strings (a cost in a toast or the cursor note) and the painted icons draw from it
+  bindResAtlas(d.atlas);
   const hud = new Hud(d.clock, ages, d.atlas, d.tooltip, audio);
   const depot = new DepotScreen(d.inventory, d.fleet, d.builder, d.atlas, d.namePrompt);
   depot.onFocusTrain = (t) => host.focusTrain(t);
+  // the second train and later: where it goes, and a way to watch it (the first has its goal step)
+  depot.onDispatched = (t, trainsOut) => {
+    const next = nextStopId(t);
+    const line = dispatchLine(
+      trainsOut,
+      t.name,
+      next === null ? null : (d.builder.stationById(next)?.name ?? null),
+    );
+    if (line)
+      d.toasts.push(line, 'info', [], {
+        label: STR.depot.follow,
+        run: () => {
+          host.focusTrain(t);
+          host.selectFieldTrain(t);
+        },
+      });
+  };
   depot.onRedraw = () => d.screens.redraw();
   depot.stuckFor = (id) => host.stuckFor(id);
   depot.onFocusDepot = (dep, gate) => {
@@ -757,6 +782,7 @@ export function createPlayUi(
     d.commands,
     d.screens,
     (message, kind) => d.toasts.push(message, kind),
+    () => host.ageEntered(),
   );
   const openAge = () => {
     if (host.mode === 'play' && !menuOpen() && d.economy.ageReady) d.screens.open(ageScreen);
@@ -764,8 +790,18 @@ export function createPlayUi(
   hud.onEnterAge = openAge;
   /** what a notice points to: a place on the map, or for the age that is ready its screen */
   const lookAtNotice = (n: Notice) => (n.target?.kind === 'age' ? openAge() : host.focusNotice(n));
+  /** the button of a notice: the Depot opens on the train and asks the recall question, as its own button would */
+  const actOnNotice = (n: Notice) => {
+    if (n.action?.kind !== 'recall') return;
+    const t = d.fleet.byId(n.action.trainId);
+    if (!t) return;
+    depot.showTrain(t);
+    d.screens.open(depot);
+    depot.askRecall(t);
+  };
   const alertBar = new AlertBar(d.atlas, d.tooltip, d.toasts);
   alertBar.onLook = lookAtNotice;
+  alertBar.onAct = actOnNotice;
   const notificationsScreen = new NotificationsScreen(
     d.settings,
     d.screens,
@@ -774,7 +810,7 @@ export function createPlayUi(
   );
   alertBar.onSettings = () => notificationsScreen.openFrom(null);
   settingsScreen.onNotifications = () => notificationsScreen.openFrom(settingsScreen);
-  const alertPopup = new AlertPopup(d.screens, () => !d.namePrompt.open, lookAtNotice);
+  const alertPopup = new AlertPopup(d.screens, () => !d.namePrompt.open, lookAtNotice, actOnNotice);
   const alerts = new AlertDesk(
     {
       settings: d.settings,
@@ -784,6 +820,7 @@ export function createPlayUi(
       popup: alertPopup,
       // a toast fired under the loading screen would never be read
       live: () => host.mode === 'play' && !menuOpen() && !document.getElementById('loading-screen'),
+      act: actOnNotice,
     },
     from?.alerts.tracker,
   );
@@ -894,6 +931,7 @@ export function createPlayUi(
     board: d.contracts,
     clock: d.clock,
     towns: d.towns,
+    council: d.council,
     fleet: d.fleet,
     stores,
     atlas: d.atlas,
@@ -908,7 +946,7 @@ export function createPlayUi(
     onRenameTown: (t) => host.renameTown(t),
     onTrain: pickTrain,
   });
-  const townPanel = new TownPanel(d.towns, d.houses, stores, d.atlas);
+  const townPanel = new TownPanel(d.towns, d.houses, stores, d.atlas, d.council);
   townPanel.onGo = (t) => {
     const st = d.towns.station(t);
     // the one stock is on the top bar already; only Hard has a store to show
@@ -964,8 +1002,6 @@ export function createPlayUi(
   // a harvest station's tool: the placing tooltip is the stack's root, the label floats over the tile
   const yieldLabel = new YieldLabel();
   // a line's or a route's price, or its refusal, beside the cursor
-  // the chips in strings (a cost in a toast or the cursor note) draw from the same atlas
-  bindResAtlas(d.atlas);
   const cursorNote = new CursorNote();
   d.build.onNote = (text, bad, x, y) => cursorNote.show(text, bad, x, y);
   d.build.placing = {
@@ -1296,7 +1332,8 @@ export function createPlayUi(
     bankruptScreen.root,
     d.screens.root,
     advisor.root,
-    goalLine.root,
+    // the goal line and the alert pins stand in one strip: never one over the other (style.css)
+    el('div', { id: 'top-strip' }, goalLine.root, alertBar.root),
     outliner.root,
     trainPanel.root,
     el('div', { class: 'vignette' }),
@@ -1306,7 +1343,6 @@ export function createPlayUi(
     hud.pausedPill,
     hud.menuBar.pane,
     resourceBar.root,
-    alertBar.root,
     minimap.root,
     debug.root,
     overviewBanner,
@@ -1410,6 +1446,8 @@ export function createPlayUi(
       placeToasts();
       // and the panels at the top left end over the dock, whatever it shows (style.css)
       d.uiRoot.style.setProperty('--dock-height', `${toolbar.root.offsetHeight}px`);
+      // the tool card steps aside of a panel: the panel only keeps clear of the bar itself
+      d.uiRoot.style.setProperty('--bar-height', `${toolbar.barRoot.offsetHeight}px`);
     });
     dockWatch.observe(toolbar.root);
     dockWatch.observe(toolbar.barRoot);

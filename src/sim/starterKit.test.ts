@@ -429,14 +429,13 @@ describe('the starter engines of a new game', () => {
       expect(verdictOf(l, 'narrow').reason, l.id).toBeNull();
       const spec = vehicleSpec(l);
       expect(spec.L, l.id).toBe(l.lengthTiles);
-      // about a tile, as a starter engine always was: they have to fit a starter network
-      expect(spec.L, l.id).toBeLessThanOrEqual(SIZE_LEN.small + 0.1);
+      // about a tile, as a starter engine always was: they have to fit a starter network (the 490
+      // is drawn life size, 7.47 m, 1.2 tiles)
+      expect(spec.L, l.id).toBeLessThanOrEqual(SIZE_LEN.small + 0.25);
     }
-    // the Rocket with its tender, the 490 a tank engine of one body
-    expect(vehicleSpec(locoDef('rocket')).segments.map((s) => s.part)).toEqual([
-      'engine',
-      'tender',
-    ]);
+    // the Rocket as its painting shows it, the engine with its coal bunker and no tender; the 490 a
+    // tank engine of one body
+    expect(vehicleSpec(locoDef('rocket')).segments.map((s) => s.part)).toEqual(['engine']);
     expect(vehicleSpec(locoDef('mav490')).segments.map((s) => s.part)).toEqual(['body']);
   });
 

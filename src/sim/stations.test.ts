@@ -21,6 +21,7 @@ import { TERRAIN_NAMES, Terrain, inBounds, terrainAt, type GameMap } from '../wo
 import { emptyMap, generateMap } from '../world/mapgen';
 import type { LevelStation } from '../world/level';
 import { Rng } from '../engine/rng';
+import { waterBehind } from '../testing/harbourGround';
 import { forAll, shrinkArray } from '../testing/property';
 import { simWorld, mapParams, line, station as placeStation } from '../testing/simWorld';
 
@@ -293,6 +294,7 @@ const COUNTS: Record<string, readonly Terrain[]> = {
   copper_mine: [Terrain.Rock, Terrain.Hill, Terrain.Mountain],
   sand_pit: [Terrain.Sand],
   pump: [Terrain.Water],
+  harbour: [Terrain.Water],
 };
 /** Every kind of station that harvests ground, of the plain and the full production chain. */
 const HARVESTERS = STATION_DEFS.filter((d) => d.terrain);
@@ -718,6 +720,7 @@ describe('a harvest breakdown', () => {
           HARVESTERS.forEach((def, k) => {
             for (const t of c.tries[k]) {
               const label = `${def.id} at ${t.x},${t.y}`;
+              waterBehind(w.map, def, t.x, t.y);
               // the preview where it cannot stand: no track beside it, or the wrong ground
               if (w.builder.checkStation(t.x, t.y, def.id).ok) continue;
               const at: HarvestSite = { ...t, defId: def.id, level: 1, season };

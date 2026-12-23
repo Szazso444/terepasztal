@@ -7,6 +7,7 @@ import { content, type Cost } from '../data/content';
 import { rules, daySeconds } from './rules';
 import { STR } from '../strings';
 import { sfx } from '../engine/audio';
+import { hash2 } from '../engine/rng';
 import {
   advanceWork,
   isSite,
@@ -22,8 +23,19 @@ import {
 
 /** Decor id of the townhouse (its tile, cost and toolbar slot stay with the decor system). */
 export const HOUSE_ID = 'townhouse';
-/** The highest level with a picture of its own (`townhouse_4`); the levels above draw that one. */
-export const HOUSE_TOP_PICTURE = 4;
+/**
+ * The looks of a finished house by level, as what follows `townhouse` in the frame's name, so that
+ * a street is no row of one house. The tile decides which one stands there, for good: nothing of
+ * it is kept in the save. A level past the last draws the last.
+ */
+export const HOUSE_LOOKS: readonly (readonly string[])[] = [
+  ['', '_12', '_13'],
+  ['_22', '_2'],
+  ['_32', '_3'],
+  ['_42', '_4'],
+  ['_52', '_5'],
+  ['_62', '_6'],
+];
 /** Houses belong to the first age: their levels open one per age from the Steam age. */
 const HOUSE_FIRST_AGE = 0;
 
@@ -42,6 +54,8 @@ export interface House {
   full: number;
   /** the upgrade under way, absent when none is: nobody moves in, the residents stay */
   work?: Work;
+  /** the town council put it up, absent for the player's */
+  council?: true;
 }
 export interface HouseJSON {
   x: number;
@@ -53,6 +67,8 @@ export interface HouseJSON {
   full?: number;
   /** v15: the upgrade under way, null for none */
   work?: Work | null;
+  /** v35: the town council put it up */
+  council?: true;
 }
 export interface HousesJSON {
   list: HouseJSON[];
@@ -103,6 +119,7 @@ export class HouseRegistry {
     private readonly towns: TownRegistry,
   ) {
     builder.houseWorks = {
+      byCouncil: (x, y) => !!this.at(x, y)?.council,
       at: (x, y) => this.at(x, y)?.work,
       set: (x, y, work) => this.setWork(x, y, work),
     };
@@ -170,12 +187,12 @@ export class HouseRegistry {
     if (this.finished(h)) return 3;
     return Math.min(2, Math.floor(h.progress * 3)) as HouseStage;
   }
-  /** Atlas frame of a house at its stage and level (above the highest picture, that one). */
+  /** Atlas frame of a house at its stage, or its level's look for its tile. */
   frame(h: House) {
     const s = this.stage(h);
     if (s < 3) return `structures/${HOUSE_ID}_s${s}`;
-    const l = Math.min(h.level, HOUSE_TOP_PICTURE);
-    return l > 1 ? `structures/${HOUSE_ID}_${l}` : `structures/${HOUSE_ID}`;
+    const looks = HOUSE_LOOKS[Math.min(h.level, HOUSE_LOOKS.length) - 1];
+    return `structures/${HOUSE_ID}${looks[Math.floor(hash2(h.x, h.y, 0x40a5e) * looks.length)]}`;
   }
   /** Frame for any decor piece: houses by stage and level, everything else by id. */
   frameFor(d: Decor) {
@@ -258,6 +275,19 @@ export class HouseRegistry {
     this.onChanged?.(h);
     return true;
   }
+  /** Start the next storey for the town council, which has chosen the house and pays for it. */
+  councilUpgrade(h: House) {
+    if (this.at(h.x, h.y) !== h || !this.finished(h) || h.work || h.level >= this.maxLevel)
+      return false;
+    const work = startWork(h.level + 1);
+    if (!work) {
+      this.levelUp(h, true);
+      return true;
+    }
+    h.work = { ...work, council: true };
+    this.onChanged?.(h);
+    return true;
+  }
   /** Advance every work under way by `gameDt` game seconds; a house whose work is done rises. */
   tickWorks(gameDt: number) {
     for (const h of [...this.houses.values()]) {
@@ -273,7 +303,7 @@ export class HouseRegistry {
       if (h.work) out.push({ x: h.x, y: h.y, w: 1, h: 1, progress: workProgress(h.work) });
     return out;
   }
-  private levelUp(h: House) {
+  private levelUp(h: House, council = h.work?.council) {
     // a new house's site, which brings the level it has, only lets its own construction begin
     if (h.work && h.work.to <= h.level) {
       delete h.work;
@@ -286,8 +316,17 @@ export class HouseRegistry {
     // The toast and the notice (`Game.onUpgraded`) read the same words, so say the name once.
     const name = decorDef(HOUSE_ID).name;
     this.onChanged?.(h);
-    this.onMessage?.(STR.upgrade.done(name, h.level), 'good');
-    this.onUpgraded?.({ kind: 'house', x: h.x, y: h.y, w: 1, h: 1, name, level: h.level });
+    if (!council) this.onMessage?.(STR.upgrade.done(name, h.level), 'good');
+    this.onUpgraded?.({
+      kind: 'house',
+      x: h.x,
+      y: h.y,
+      w: 1,
+      h: 1,
+      name,
+      level: h.level,
+      ...(council && { council }),
+    });
   }
 
   // ------------------------------------------------------------------ towns
@@ -384,7 +423,7 @@ export class HouseRegistry {
         h.progress = Math.min(1, h.progress + days / cfg.constructionDays);
         if (this.finished(h)) {
           h.residents = Math.min(this.capacity(h), cfg.startResidents);
-          this.onMessage?.(STR.house.finished, 'info');
+          if (!h.council) this.onMessage?.(STR.house.finished, 'info');
         }
         if (this.stage(h) !== before) this.onChanged?.(h);
         continue;
@@ -427,6 +466,7 @@ export class HouseRegistry {
         grow: h.grow,
         full: h.full,
         work: workToJSON(h.work),
+        ...(h.council && { council: h.council }),
       })),
       arrivals: this.arrivals.map((a) => [a.town, a.at]),
       visited: [...this.visited],
@@ -446,6 +486,7 @@ export class HouseRegistry {
       h.residents = Math.max(0, Math.min(this.capacity(h), Math.round(hj.residents) || 0));
       h.grow = hj.grow ?? 0;
       h.full = hj.full ?? 0;
+      if (hj.council === true) h.council = true;
       // only a finished house is upgraded, but a new one may still wait on its site
       const saved = workFromJSON(hj.work, h.level, this.maxLevel);
       const work =

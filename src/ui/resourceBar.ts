@@ -2,8 +2,9 @@ import { el } from './dom';
 import { STR } from '../strings';
 import { RESOURCE_IDS, type ResourceStore } from '../sim/stores';
 import type { AtlasRegistry } from '../engine/atlas';
-import { resIcon } from './resIcon';
-import { MIN_DAYS, netPerDay, netText, netTone } from './netRate';
+import { chipEl, resIcon } from './resIcon';
+import { splitRich } from './resTokens';
+import { MIN_DAYS, barNetText, netPerDay, netTone } from './netRate';
 import { netMoneyPerDay, type MoneyWindow } from '../sim/moneyLedger';
 import { ShownFlows } from '../sim/stats';
 import { supplyMode, type SupplyMode } from '../sim/supply';
@@ -47,7 +48,7 @@ export class ResourceBar {
   private nets = new Map<string, HTMLElement>();
   /** each group's wrapper, with the separator before it (none before the first) */
   private groups: { root: HTMLElement; sep: HTMLElement | null }[] = [];
-  private famine = el('span', { class: 'value red', text: STR.res.famine });
+  private famine = el('span', { class: 'value red' });
   /** the rolling weekly flows of the store shown, worked out on `refreshFlows` */
   private flows = new ShownFlows(RESOURCE_IDS);
   /** Supplied by the game: residents, and the food they and the crews eat a week. */
@@ -103,6 +104,10 @@ export class ResourceBar {
       this.cellsBox.append(group);
       this.groups.push({ root: group, sep });
     });
+    // the good's icon in the warning, from this bar's own atlas
+    this.famine.append(
+      ...splitRich(STR.res.famine).map((p) => (typeof p === 'string' ? p : chipEl(p, atlas))),
+    );
     this.cellsBox.append(this.famine);
     this.root.append(this.cellsBox);
     this.famine.style.display = 'none';
@@ -238,7 +243,7 @@ export class ResourceBar {
           // the net a day beside the funds, as beside a stock; construction is not in it
           const net = moneyWindow ? netMoneyPerDay(moneyWindow, MIN_DAYS) : null;
           const nv = this.nets.get(id)!;
-          const nt = netText(net);
+          const nt = barNetText(net);
           if (nv.textContent !== nt) {
             longer ||= nt.length !== nv.textContent?.length;
             nv.textContent = nt;
@@ -263,7 +268,7 @@ export class ResourceBar {
       const net = netPerDay(wins[id]);
       const tone = netTone(net);
       const nv = this.nets.get(id)!;
-      const nt = netText(net);
+      const nt = barNetText(net);
       if (nv.textContent !== nt) {
         longer ||= nt.length !== nv.textContent?.length;
         nv.textContent = nt;

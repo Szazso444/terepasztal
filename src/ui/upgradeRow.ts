@@ -1,6 +1,6 @@
 import { withIcons } from './resIcon';
-import { stripRich } from './resTokens';
 import { el, btn } from './dom';
+import { ttAttach, ttText } from './tooltip';
 import type { UpgradeView } from './upgradeView';
 
 /**
@@ -20,6 +20,14 @@ export function upgradeRow(v: UpgradeView, onUpgrade: () => void, cls = 'accent'
   const b = btn(v.label, onUpgrade, cls);
   b.replaceChildren(...withIcons(v.label));
   b.disabled = !v.enabled;
-  b.title = stripRich(v.title);
+  upgradeTip(b, v.title);
   return b;
+}
+
+/**
+ * The button's hover: the game's tooltip, not a native title, so that what the upgrade costs is
+ * drawn with its icons (resTokens.ts). Empty takes it away.
+ */
+export function upgradeTip(b: HTMLElement, title: string) {
+  ttAttach(b, 'upgrade', title ? () => [ttText(...withIcons(title))] : null);
 }

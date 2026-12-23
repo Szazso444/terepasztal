@@ -148,9 +148,11 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   and wagons of several kinds plus service carts (coal, fuel, battery) that stretch a matching
   engine's range.
 - **Weather and seasons**: rain and fog come and go, and wind runs from calm to storm on a curve
-  fixed by the map seed; rain makes wind likelier. Valley mist lies on water and low ground. Four
-  seasons of six days each (tuning) tint the land, shift the odds of rain and fog and change what
-  some stations produce.
+  fixed by the map seed; rain makes wind likelier. Trees, flowers and grass bend in the gusts that
+  run over the map. Valley mist lies on water and low ground. Four seasons of six days each (tuning)
+  shift the odds of rain and fog and change what some stations produce. Fruit trees blossom in
+  spring, leaves turn and blow off in autumn, and in winter it snows instead of raining, with snow
+  on the ground, the trees and the roofs.
 - **Events and situations**: ten small events ask a question with choices and a pop-up (off in
   tuning). **Situations** last days: a snowdrift, a flood or a depot strike shows a progress bar
   and several approaches you can switch between at any time, each with its own speed and price;
@@ -165,7 +167,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 | Action   | Keys                                                                                                                                |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Pan      | WASD / arrows / middle-drag / edge scroll                                                                                           |
-| Zoom     | mouse wheel (0.5x-4x); zoom out past 0.5x opens the overview                                                                        |
+| Zoom     | mouse wheel (0.5x-4x); past 0.5x it goes on out, at the same angle, to the overview of the whole known land                         |
 | Overview | `M` toggles it (Esc, scroll in or click the map to return); `R` records stops for the picked train, `Enter` finishes                |
 | Build    | `1`-`5` open a category, `1`-`9` pick an item, `Tab` / `Shift+Tab` next / previous item, `Q` `E` type, `Shift+Q` `Shift+E` category |
 | Place    | drag to lay straights, or click two tiles for a route, `R` turn, `U` / `Shift+U` upgrade / downgrade track, `[` `]` Drill floor     |

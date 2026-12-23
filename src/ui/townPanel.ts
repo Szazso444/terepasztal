@@ -2,10 +2,13 @@ import { el, btn } from './dom';
 import { STR, language } from '../strings';
 import { TOWN_COLORS, type Town, type TownRegistry } from '../sim/towns';
 import type { HouseRegistry } from '../sim/houses';
+import type { TownCouncil } from '../sim/council';
+import { townRankIndex } from '../sim/townRank';
+import { councilLine } from './councilView';
 import type { StoreRegistry } from '../sim/stores';
 import { gameMode } from '../sim/gameMode';
 import type { AtlasRegistry } from '../engine/atlas';
-import { resIcon } from './resIcon';
+import { resMark } from './resIcon';
 import { balanceCells, townBalance, type BalanceRow } from './townRates';
 
 /**
@@ -40,7 +43,7 @@ export function balanceTable(
       el(
         'div',
         { class: 'tb-row' },
-        el('span', {}, atlas ? resIcon(atlas, r.id) : null, c.label),
+        el('span', {}, atlas ? resMark(atlas, r.id) : c.label),
         el('b', { text: c.made }),
         el('b', { text: c.used }),
         el('b', { class: c.tone, text: c.net }),
@@ -67,6 +70,7 @@ export class TownPanel {
     private readonly houses: HouseRegistry | null = null,
     private readonly stores: StoreRegistry | null = null,
     private readonly atlas: AtlasRegistry | null = null,
+    private readonly council: TownCouncil | null = null,
   ) {
     this.root.append(el('div', { class: 'panel-title', text: STR.town.title }), this.body);
     this.root.style.display = 'none';
@@ -92,6 +96,13 @@ export class TownPanel {
     );
     out.push(el('div', { class: 'sub', text: T.capacityHint }));
     return out;
+  }
+  /** A founded town's rank, and who governs it. */
+  private councilLines(t: Town, residents: number, founded: boolean): HTMLElement[] {
+    if (!founded) return [];
+    const rank = STR.council.ranks[townRankIndex(residents)];
+    const who = this.council ? councilLine(this.council, t) : null;
+    return [el('div', { class: 'sub', text: who ? `${rank} · ${who}` : rank })];
   }
   /** The store line of a town that has a store. */
   private storeLines(t: Town): HTMLElement[] {
@@ -125,7 +136,8 @@ export class TownPanel {
         const bk = this.balance(t, m)
           .map((r) => `${r.id}${Math.round(r.made)}/${Math.round(r.used)}`)
           .join(',');
-        return `${language()}:${t.id}:${t.name}:${t.color}:${this.towns.population(t, m)}:${m.houses}:${m.warehouses}:${m.stations.length}:${m.buildings.length}:${hk}:${sk}:${bk}`;
+        const ck = this.council ? (councilLine(this.council, t) ?? '') : '';
+        return `${language()}:${ck}:${t.id}:${t.name}:${t.color}:${this.towns.population(t, m)}:${m.houses}:${m.warehouses}:${m.stations.length}:${m.buildings.length}:${hk}:${sk}:${bk}`;
       })
       .join('|');
     if (!force && key === this.lastKey) return;
@@ -150,6 +162,7 @@ export class TownPanel {
           el('span', { class: 'name', text: t.name }),
           el('span', { class: 'num', text: `${this.towns.population(t, m)} ${STR.town.people}` }),
         ),
+        ...this.councilLines(t, this.towns.population(t, m), founded),
         el('div', {
           class: 'sub',
           text: founded

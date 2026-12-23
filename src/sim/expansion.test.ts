@@ -200,7 +200,9 @@ describe('weekly food economy and housing', () => {
     station.passengerPopulation = 100;
     station.tick(weekSeconds());
     expect(station.stored('passengers')).toBeGreaterThan(0);
-    expect(AGE_DEFS[2].goals).toContainEqual({ kind: 'earned', target: 100000 });
+    expect(AGE_DEFS[2].goals).toContainEqual({
+      anyOf: expect.arrayContaining([{ kind: 'earned', target: 100000 }]),
+    });
   });
   it('settles and drifts markets weekly', () => {
     const desk = new TradeDesk(),

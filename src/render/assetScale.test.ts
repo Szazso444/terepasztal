@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import atlas from '../../public/assets/structures.json';
+import { HOUSE_LOOKS } from '../sim/houses';
 import { structureFrame } from '../art/frames';
 import { generateStructuresAtlas } from '../art/structures';
 import {
@@ -28,7 +29,8 @@ it("keeps a common door height across packed building levels, before the author'
   let checked = 0;
   for (const [key, frame] of Object.entries(atlas.frames) as [string, { h: number }][]) {
     const family = structureFamily(key);
-    if (!DOOR_FRACTION[family] || MODELS.has(family)) continue;
+    // a model's picture, and a house level's, is packed at its size: its door is not its measure
+    if (!DOOR_FRACTION[family] || MODELS.has(family) || LEVEL_FRAMES.includes(key)) continue;
     const height = frame.h / atlas.resolution;
     const door =
       (height * DOOR_FRACTION[family] * structureScale(key, height)) /
@@ -36,7 +38,7 @@ it("keeps a common door height across packed building levels, before the author'
     expect(door, key).toBeCloseTo(DOOR_PX, 5);
     checked++;
   }
-  expect(checked).toBeGreaterThan(6);
+  expect(checked).toBeGreaterThan(3);
 });
 
 /**
@@ -96,6 +98,7 @@ const PICK: Record<string, number> = {
  * and picks above no longer size them.
  */
 const MODELS = new Set([
+  'harbour',
   'farm',
   'lumber',
   'quarry',
@@ -122,6 +125,10 @@ const MODEL_PICK: Record<string, number> = {
   // the Charcoal Kiln, a one-tile oven, at half its size (2026-12-19)
   kiln: 0.5,
 };
+/** The house's levels with pictures of their own, packed at the size they are drawn (2026-12-22). */
+const LEVEL_FRAMES = [12, 13, 2, 22, 3, 32, 4, 42, 5, 52, 6, 62].map(
+  (n) => `structures/townhouse_${n}`,
+);
 /** The pick a frame has: its family's multiplier, else none. */
 const pickOf = (frame: string) => PICK[structureFamily(frame)] ?? 1;
 /**
@@ -140,9 +147,11 @@ const referenceScale = (frame: string, illustratedHeight?: number) => {
  * family drawn from its 3D model, the author's pick for it, else 1.
  */
 const baselineScale = (frame: string, illustratedHeight?: number) =>
-  MODELS.has(structureFamily(frame))
-    ? (MODEL_PICK[structureFamily(frame)] ?? 1)
-    : referenceScale(frame, illustratedHeight) * pickOf(frame);
+  LEVEL_FRAMES.includes(frame)
+    ? 1
+    : MODELS.has(structureFamily(frame))
+      ? (MODEL_PICK[structureFamily(frame)] ?? 1)
+      : referenceScale(frame, illustratedHeight) * pickOf(frame);
 
 describe('building scale', () => {
   /**
@@ -152,6 +161,7 @@ describe('building scale', () => {
    */
   const before = (frame: string, illustratedHeight?: number) => {
     const family = structureFamily(frame);
+    if (LEVEL_FRAMES.includes(frame)) return 1;
     if (MODELS.has(family)) return MODEL_PICK[family] ?? 1;
     const door =
       illustratedHeight && DOOR_FRACTION[family]
@@ -241,6 +251,37 @@ describe('building scale', () => {
           expect(hasScaleReference(frame), frame).toBe(true);
         }
     }
+  });
+});
+
+describe('the levels of a house', () => {
+  type Packed = { x: number; y: number; w: number; h: number; ax: number; ay: number };
+  const draw = (key: string) => {
+    const f = (atlas.frames as Record<string, Packed>)[key],
+      scale = structureScale(key, f.h / atlas.resolution) / atlas.resolution;
+    return { key, at: `${f.x},${f.y}`, w: f.w * scale, h: f.h * scale };
+  };
+  const drawn = ['structures/townhouse', ...LEVEL_FRAMES].map(draw);
+
+  it('each show a picture of their own, taller with every level in either look', () => {
+    expect(new Set(drawn.map((d) => d.at)).size).toBe(drawn.length);
+    // the first looks in one line, the second in the other: a house rises with every level
+    for (const line of [0, 1]) {
+      const heights = HOUSE_LOOKS.map((looks) => draw(`structures/townhouse${looks[line]}`).h);
+      expect(heights).toEqual([...heights].sort((a, b) => a - b));
+    }
+  });
+
+  it('are each in the atlas and in the list of frames packed at their size', () => {
+    const looks = HOUSE_LOOKS.flat().map((look) => `structures/townhouse${look}`);
+    for (const key of looks) expect(atlas.frames, key).toHaveProperty([key]);
+    expect(looks.filter((key) => key !== 'structures/townhouse').sort()).toEqual(
+      [...LEVEL_FRAMES].sort(),
+    );
+  });
+
+  it('keep to their tile', () => {
+    for (const d of drawn) expect(d.w, d.key).toBeLessThanOrEqual(64);
   });
 });
 

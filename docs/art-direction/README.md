@@ -87,7 +87,7 @@ keeps its own plot in its picture. The ocean panel's railway is a bridge, not tr
 | Desert         | Oat/ochre sand, warm rock, sparse cactus and occasional oasis palm.                | Keep sand less bright than selection indicators; no continuous high-contrast dune stripes. |
 | Taiga          | Cooler blue-green conifers, subdued lichen ground. Optional cosmetic snow accents. | Distinguish pine and spruce by shape, not just colour.                                     |
 | Swamp          | Peat greens, shallow teal pockets, reeds and occasional deadwood.                  | Shallow wet ground must remain distinct from actual unbuildable water.                     |
-| Ocean          | Quiet teal water, limited horizontal glints, sandy and rocky shores.               | Do not texture it so strongly that bridge feet or moving trains disappear.                 |
+| Ocean          | Pale aqua over sand at the shore, turquoise, teal, deep blue off a wide shelf.     | Do not texture it so strongly that bridge feet or moving trains disappear.                 |
 | Lake           | The sea's water: all still water looks the same.                                   | No lake picture and no shore ring (the author, 2026-10-12).                                |
 | River          | Own lighter current, a waterline that wanders into the ground beside it.           | Never a straight stone rim; a mouth fades into still water along no line.                  |
 | Beach          | Pale sea-shore sand with a wet band.                                               | Only on the sea shore; lakes and rivers have no beach.                                     |
@@ -151,7 +151,13 @@ Preserve three variants for tree/pine/rock/birch/spruce/oak/cactus/bush/boulder/
 mangrove/willow;
 two for palm/deadtree/reeds; four for flowers. Change silhouette as well as shade. Check
 placement near curves and signals: clearing a prop must remove its entire visual, and trunk
-anchors must remain attached to the correct tile. Seasonal recolours are optional future work.
+anchors must remain attached to the correct tile.
+
+One picture serves all four seasons: `src/render/seasonCoat.ts` turns its leaves in autumn, lays
+snow on it in winter and blossom on an apple tree in spring, by the kind it gives each frame's name
+(`coatOf`). A new plant, stone or yard piece needs a kind there, and a new building a roof in
+`public/assets/structures-snow.png` (`assets/source/season-2026-12-23/README.md`). Leaves are found
+by their colour, green or olive, so a trunk or a wall painted that green would turn with them.
 
 The game multiplies every prop by the season tint (`SEASON_FX` in `src/sim/weather.ts`), so judge a
 prop's colour after it. Wheat in summer averages a straw gold, hue about 41 degrees and saturation
@@ -287,6 +293,10 @@ Separate `bogie` frames have two axles/four wheels; `bogie3` has three axles/six
 image. Geometry stays in `vehicleSpec` and rigid-body posing: one sprite per rigid segment,
 independent bogie motion, no curved slicing or artificial hinges. Keep 48 facings and the
 existing mirrored/residual-rotation treatment. Art must not change compatibility verdicts.
+**Running gear stands on the rail gap.** The contact centre of every wheel set sits on the rail line
+of its gauge (±0.9976 m regular, ±0.499 m narrow: `RAIL_OFFSET` in `src/art/trackIllustrated.ts`);
+wheels, rods and truck frames are built at that track width, the carbody is not widened to match.
+A new model measures its wheels against these two numbers before it is rendered.
 
 | Wagon family / definitions                               | Defining visual cue                                                                        |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -318,6 +328,11 @@ pictures until they are painted (`assets/source/resource-icons-2026-10-29/README
 strong single silhouette with a selective outline, not a miniature painting. Use the same object
 meaning in tooltips, recipes, cargo and inventory.
 
+The interface's own icons (menu bar, build bar, clock, goal line) and the signs of the far map are
+painted in the same style: `tools/interface-icons.mjs` cuts them from three sheets into the group
+`signs` (`assets/source/interface-icons-2026-12-21/README.md`). The rows of the drop-down menus and the
+small status marks in the lists keep their line icons, which take the colour of the text.
+
 | Icon set                   | Proposed visual distinction                                                                            |
 | -------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Water / wheat / food       | Drop or water vessel / tied wheat ears / recognisable bread loaf. Food must never look like raw wheat. |
@@ -338,11 +353,12 @@ though they are not ordinary wagon cargo. Keep all 18 existing icon frames.
   is optional; preserve existing bounded population rendering and animation.
 - **Paths:** roads are painted into the ground by the landscape painter along a centre line
   (#329), so they have no atlas frames; `people/road_stone_*` stays as the road tool's icon, with
-  `people/path_dirt_*`. A level crossing is a deck drawn over the straight track a road crosses:
+  `people/path_dirt_*`. A worn path of the dressing ends at a road, and the road runs an arm to it
+  as it does to a street door; it lies on no road and doubles none. A level crossing is a deck drawn over the straight track a road crosses:
   `track/level_crossing_<regular|narrow>_<rot>` in the track group (`src/art/trackIllustrated.ts`),
-  anchored exactly as `track/straight_<cls>_<rot>`. Regular track gets dressed stone setts, narrow
-  track packed earth with timber check planks along both sides of each rail, and high-speed track
-  none. The deck reaches 0.1 tile outside each rail, inside the ballast bed, and 0.16 tile either
+  anchored exactly as `track/straight_<cls>_<rot>`. Regular track gets weathered oak baulks beside
+  the rails, narrow track packed earth with timber check planks along both sides of each rail, and
+  high-speed track none; the road's gravel is ramped up to the deck over the shoulders of the bed. The deck reaches 0.1 tile outside each rail, inside the ballast bed, and 0.16 tile either
   way along the track, half the road's width (`LEVEL_CROSSING_ACROSS`, `LEVEL_CROSSING_ALONG`).
   The rails' own strokes are cut out of it, so a crossing never paints out the railheads, and it
   never invents a road transport mode.

@@ -172,6 +172,7 @@ describe('where a def is listed', () => {
       'Lumber Yard',
       'Quarry',
       'Water Pump',
+      'Harbour',
     ]);
   });
   it('puts the Townhouse with what has residents, and services with the rest of the decor', () => {
@@ -341,6 +342,7 @@ describe('the full production chain', () => {
       'Lumber Yard',
       'Quarry',
       'Water Pump',
+      'Harbour',
       'Iron Mine',
       'Sand Pit',
       'Colliery',

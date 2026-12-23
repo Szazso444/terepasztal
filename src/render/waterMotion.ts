@@ -7,11 +7,12 @@ import { headwaterAt, waterfallAt } from '../world/waterfalls';
 import { landscapeNoise } from './landscapeModel';
 import { StreakBatch } from './streakMesh';
 import { paintedWater } from './terrainMaterials';
+import { BANDS, FoamMesh, paintedTexture } from './waterFoam';
 
 /**
  * Moving water over the painted ground, the art demo's Animated water (the author's decision of
  * 2026-10-12, #365; "the water animation is very good", 2026-10-16). Still water carries two layers
- * of ripples drifting apart, so patches of glints come and go; rivers carry streaks that run
+ * of ripples drifting downwind at their own pace, so patches of glints come and go; rivers carry streaks that run
  * downstream along their channel, fine ones over broad faint ones; falls carry white streaks and
  * flecks of foam; a headwater rings out. All of it follows the clock, so nothing loops or jumps.
  *
@@ -20,9 +21,13 @@ import { paintedWater } from './terrainMaterials';
  * over them, and on the shores it blows toward each wave breaks into a line of foam that runs up and
  * draws back, leaving wet sand behind it. The crests and gusts lie on the ground plane, turned to the
  * wind, so the GPU moves them and a change of wind needs no new picture. The swells lie on a mesh over
- * the view whose picture follows a travel time: they slow in the shallows, so near a shore they bunch
- * up and turn to meet it. In a hard wind white caps form and fade, and rain rings the water. In a
+ * the view whose picture follows their travel along the wind: they fall behind in the shallows, so
+ * they bunch up and turn to meet the shore they run at, and everywhere, in the smallest lake too,
+ * they run downwind and never out from the middle. In a hard wind white caps form and fade, and rain rings the water. In a
  * calm only the ripples show.
+ *
+ * Where the water has a shader (water/shader.ts) it draws all of the still water but the caps and
+ * the rain; what stands here for it is for a machine without one (`layered`).
  *
  * The streaks are drawn by alpha bucket, a path a bucket, so a screen of river is a few draws.
  */
@@ -70,7 +75,7 @@ export function channelPoint(from: number, to: number, u: number, out: number[])
 }
 
 /** A tile of ripples, the game's own short curved strokes in loose clusters. Null under Node. */
-function rippleTexture(): Texture | null {
+export function rippleTexture(): Texture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 768;
@@ -101,24 +106,6 @@ function rippleTexture(): Texture | null {
   return Texture.from(c);
 }
 
-/** A canvas of `w` x `h` filled pixel by pixel as a texture; null under Node. */
-function painted(w: number, h: number, pixel: (x: number, y: number, out: number[]) => void) {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  const image = ctx.createImageData(w, h);
-  const out = [0, 0, 0, 0];
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      pixel(x, y, out);
-      image.data.set(out, (y * w + x) * 4);
-    }
-  ctx.putImageData(image, 0, 0);
-  return Texture.from(c);
-}
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** The corner each side of a tile starts at, going round it clockwise. */
 const CORNER_X = [-0.5, 0.5, 0.5, -0.5];
@@ -130,7 +117,7 @@ const SWELL_PERIOD = 64;
 const SWELL_ROWS = 4;
 
 /** Fine crests along x, lit, with their trough just downwind: ripples of the wind. */
-function crestTexture(): Texture | null {
+export function crestTexture(): Texture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 1024;
@@ -172,11 +159,11 @@ function crestTexture(): Texture | null {
  * on its windward face and shaded in its lee, with a fine top line. Rows differ, and the picture
  * wraps both ways.
  */
-function swellTexture() {
+export function swellTexture() {
   const W = 1024;
   const H = SWELL_PERIOD * SWELL_ROWS;
   const TAU = Math.PI * 2;
-  return painted(W, H, (x, y, out) => {
+  return paintedTexture(W, H, (x, y, out) => {
     const row = Math.floor(y / SWELL_PERIOD);
     const u = (x / W) * TAU;
     // a crest wanders along its length: no swell is ruled
@@ -204,10 +191,10 @@ function swellTexture() {
 }
 
 /** Soft dark patches for the gusts, wrapping both ways. */
-function gustTexture() {
+export function gustTexture() {
   const S = 512;
   const TAU = Math.PI * 2;
-  return painted(S, S, (x, y, out) => {
+  return paintedTexture(S, S, (x, y, out) => {
     const u = (x / S) * TAU;
     const v = (y / S) * TAU;
     const g =
@@ -246,14 +233,17 @@ function swashAt(u: number, ua: number) {
 }
 /** Samples of a tile's edge of shore. */
 const EDGE_SAMPLES = 5;
+/** The widest gap between the ends of two edges, in tiles, that a wave runs on over. */
+const JOIN = 0.8;
+/** How far the foam of a wave reaches back on the water and forward over the sand, in tiles. */
+const TAIL = 0.26;
+const LIP = 0.09;
 /** How far upwind open water counts, in tiles. */
 const FETCH = 7;
 /** The widest view, in world px, that still draws the shore's waves. */
 const SHORE_VIEW = 2600;
 /** Tile distance from land past which water is deep: swells there run as a plain train. */
 const DEEP = 6;
-/** Directions of wind a travel time is worked out for, round the compass. */
-const WIND_TURNS = 64;
 /** The swell's wavelength in tiles: the picture's period, SWELL_PERIOD ground px. */
 const SWELL_TILES = SWELL_PERIOD / TILE_GROUND;
 /** The wind strength from which white caps form. */
@@ -265,47 +255,57 @@ const CAPS_FROM = 0.45;
 export function slowness(depth: number): number {
   return 1 / Math.sqrt(Math.tanh(Math.max(0.4, depth) / 1.5));
 }
+/** The most a tile of shallows holds a swell back, in tiles: under 1/sqrt(2), see `shallowLag`. */
+const MAX_LAG = 0.6;
 /**
- * Travel times of a swell over a `w` x `h` plane, by fast sweeping: where `depth` is DEEP or more
- * it is the plain train along (`tx`, `ty`), and from there it runs on into the shallows at
- * `slowness`, so its fronts bend toward the shore.
+ * How far, in tiles, a swell in water `depth` tiles from land has fallen behind one in deep water:
+ * 0 from DEEP on, growing toward the shore at `slowness`. A tile holds it back by MAX_LAG at the
+ * most, so the lag climbs by less than a tile a tile whichever way the shore lies, and a swell's
+ * place along the wind plus its lag still rises downwind everywhere: its fronts bend toward a
+ * shore, but none ever runs against the wind.
  */
-export function travelTimes(depth: Uint8Array, w: number, h: number, tx: number, ty: number) {
-  const n = w * h;
-  const t = new Float32Array(n).fill(Infinity);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) if (depth[y * w + x] >= DEEP) t[y * w + x] = x * tx + y * ty;
-  const relax = (x: number, y: number) => {
-    const i = y * w + x;
-    if (depth[i] >= DEEP) return;
-    const a = Math.min(x > 0 ? t[i - 1] : Infinity, x < w - 1 ? t[i + 1] : Infinity);
-    const b = Math.min(y > 0 ? t[i - w] : Infinity, y < h - 1 ? t[i + w] : Infinity);
-    const f = slowness(depth[i]);
-    const low = Math.min(a, b);
-    if (low === Infinity) return;
-    const s =
-      Math.abs(a - b) >= f ? low + f : (a + b + Math.sqrt(2 * f * f - (a - b) * (a - b))) / 2;
-    if (s < t[i]) t[i] = s;
-  };
-  for (let pass = 0; pass < 2; pass++) {
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) relax(x, y);
-    for (let y = 0; y < h; y++) for (let x = w - 1; x >= 0; x--) relax(x, y);
-    for (let y = h - 1; y >= 0; y--) for (let x = 0; x < w; x++) relax(x, y);
-    for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) relax(x, y);
+export function shallowLag(depth: number): number {
+  let lag = 0;
+  for (let d = Math.max(0, depth); d < DEEP; d++) lag += Math.min(MAX_LAG, slowness(d + 0.5) - 1);
+  return lag;
+}
+const LAG = Float32Array.from({ length: DEEP + 1 }, (_, d) => shallowLag(d));
+/** How far each tile lies from land, in steps along the sides, up to DEEP. */
+function depthOf(map: Pick<GameMap, 'w' | 'h' | 'terrain'>) {
+  const { w, h, terrain } = map;
+  const depth = new Uint8Array(w * h).fill(DEEP);
+  let edge: number[] = [];
+  for (let i = 0; i < w * h; i++)
+    if (terrain[i] !== Terrain.Water) {
+      depth[i] = 0;
+      edge.push(i);
+    }
+  for (let d = 1; d < DEEP && edge.length; d++) {
+    const out: number[] = [];
+    for (const i of edge)
+      for (const n of [i - 1, i + 1, i - w, i + w])
+        if (n >= 0 && n < w * h && depth[n] === DEEP) {
+          depth[n] = d;
+          out.push(n);
+        }
+    edge = out;
   }
-  // a map with no deep water has only the plain train
-  for (let i = 0; i < n; i++) if (t[i] === Infinity) t[i] = (i % w) * tx + Math.floor(i / w) * ty;
-  return t;
+  return depth;
+}
+/** How far a swell has fallen behind on each tile of `map` (`shallowLag`), for the water's shader. */
+export function lagsOf(map: Pick<GameMap, 'w' | 'h' | 'terrain'>): (i: number) => number {
+  const depth = depthOf(map);
+  return (i) => LAG[depth[i]];
 }
 
 /** The wind as the water reads it (`WindState`). */
 export type WaterWind = { strength: number; tile: { x: number; y: number } };
 const CALM: WaterWind = { strength: 0, tile: { x: 1, y: 0 } };
 
-/** The velocity, alpha and horizontal tile scale of each ripple layer. */
+/** Each ripple layer: px a second downwind and across the wind, its alpha and horizontal tile scale. */
 const DRIFTS = [
-  [2.1, 0.7, 0.9, 0.5],
-  [-1.4, 1.1, 0.65, -0.5],
+  [2.4, 0.5, 0.9, 0.5],
+  [1.3, -0.6, 0.65, -0.5],
 ];
 
 /**
@@ -354,10 +354,6 @@ class Bucket {
 const PASSES = [
   { color: 0x7a5428, width: 0, top: 0.3 },
   { color: 0xb0dad4, width: 0, top: 0.3 },
-  { color: 0xdceae6, width: 2.4, top: 0.26 },
-  { color: 0xe0ece8, width: 1.6, top: 0.55 },
-  { color: 0xe4eeea, width: 0.8, top: 0.8 },
-  { color: 0xe2ece8, width: 1.3, top: 0.75 },
   { color: STREAK, width: 1.9, top: 0.4 },
   { color: STREAK, width: 0.7, top: 0.4 },
   { color: FOAM, width: 1.1, top: 0.85 },
@@ -441,11 +437,11 @@ export class WaterMotion {
   private block = { x0: 0, y0: 0, x1: -1, y1: -1, step: 0 };
   private meshTiles = new Int32Array(0);
   private depth = new Uint8Array(0);
-  private travel = new Float32Array(0);
-  private travelFor = -1;
-  private swellDir = { x: 1, y: 0 };
+  /** The view's middle, in tiles, and how far along and across the wind the swell's picture is there. */
+  private swellMid = { x: 0, y: 0, along: 0, across: 0 };
+  /** How far each ripple layer has drifted, in px. */
+  private drifted = DRIFTS.map(() => ({ x: 0, y: 0 }));
   private gusts: TilingSprite | null = null;
-  private swellAt = 0;
   private crestAt = 0;
   private gustAt = 0;
   /** The shore: its samples in tile units, their way up the shore, and the sample after each. */
@@ -457,16 +453,24 @@ export class WaterMotion {
     ny: new Float32Array(0),
     z: new Float32Array(0),
     next: new Int32Array(0),
+    /** the way along the shore to the sample, tiles, where its chain of samples began at 0 */
+    run: new Float32Array(0),
     energy: new Float32Array(0),
   };
+  /** the sample before each on the shore, or -1 */
+  private before = new Int32Array(0);
   private energyFor = -1;
   /** The first sample of each shore edge, by `tile * 4 + side`. */
   private edges = new Map<number, number>();
   private wet = buckets();
   private film = buckets();
-  private foam = buckets();
-  private clots = buckets();
-  private caps = buckets();
+  /** the lace of the breaking waves and the white caps */
+  private readonly foam: FoamMesh;
+  /**
+   * Whether the ripples, crests, swells and gusts and the waves on the shores are drawn here; not
+   * where the water has a shader of its own, which draws them (water/surface.ts, water/surf.ts).
+   */
+  layered = true;
 
   constructor(
     private readonly map: GameMap,
@@ -491,17 +495,10 @@ export class WaterMotion {
       }
       this.parts.push(row);
     }
+    // the foam lies over the streaks
+    this.foam = new FoamMesh(this.root);
     this.root.visible = false;
-    this.lists = [
-      this.fine,
-      this.broad,
-      this.falling,
-      this.wet,
-      this.film,
-      this.foam,
-      this.clots,
-      this.caps,
-    ];
+    this.lists = [this.fine, this.broad, this.falling, this.wet, this.film];
   }
 
   /** The wind's layers, on a plane turned and squashed as the tiles are. */
@@ -577,7 +574,7 @@ export class WaterMotion {
           }
         }
       }
-    this.shore = {
+    const shore = {
       n: xs.length,
       x: Float32Array.from(xs),
       y: Float32Array.from(ys),
@@ -585,45 +582,85 @@ export class WaterMotion {
       ny: Float32Array.from(nys),
       z: Float32Array.from(zs),
       next: Int32Array.from(next),
+      run: new Float32Array(xs.length),
       energy: new Float32Array(xs.length),
     };
+    this.shore = shore;
+    this.joinShore();
     this.energyFor = -1;
-    this.rebuildDepth();
   }
 
-  /** How far each tile lies from land, up to DEEP, for the swells and the white caps. */
-  private rebuildDepth() {
-    const { w, h, terrain } = this.map;
-    const depth = new Uint8Array(w * h).fill(DEEP);
-    let edge: number[] = [];
-    for (let i = 0; i < w * h; i++)
-      if (terrain[i] !== Terrain.Water) {
-        depth[i] = 0;
-        edge.push(i);
-      }
-    for (let d = 1; d < DEEP && edge.length; d++) {
-      const out: number[] = [];
-      for (const i of edge)
-        for (const n of [i - 1, i + 1, i - w, i + w])
-          if (n >= 0 && n < w * h && depth[n] === DEEP) {
-            depth[n] = d;
-            out.push(n);
-          }
-      edge = out;
+  /**
+   * Joins the samples of neighbouring edges where the shore runs on, so a wave runs along it in one
+   * line, and rounds the line: the tiles' corners do not show in the foam.
+   */
+  private joinShore() {
+    const { shore, map } = this;
+    const { n, x, y, nx, ny, next, run } = shore;
+    const starts = new Map<number, number>();
+    const corner = (cx: number, cy: number) =>
+      Math.round(cy * 2 + 1) * (map.w * 2 + 5) + cx * 2 + 1;
+    const ways = new Map<number, number>();
+    for (const [key, first] of this.edges) {
+      const i = key >> 2;
+      const tx = i % map.w;
+      const ty = Math.floor(i / map.w);
+      const dx = DIR_DX[(key & 3) as Dir];
+      const dy = DIR_DY[(key & 3) as Dir];
+      starts.set(corner(tx + (dx + dy) / 2, ty + (dy - dx) / 2), first);
+      ways.set(first + EDGE_SAMPLES - 1, corner(tx + (dx - dy) / 2, ty + (dy + dx) / 2));
     }
-    this.depth = depth;
-    this.travelFor = -1;
+    const prev = new Int32Array(n).fill(-1);
+    for (const [last, at] of ways) {
+      const to = starts.get(at);
+      if (to !== undefined && Math.hypot(x[to] - x[last], y[to] - y[last]) < JOIN) next[last] = to;
+    }
+    for (let a = 0; a < n; a++) if (next[a] >= 0) prev[next[a]] = a;
+    for (const v of [x, y, nx, ny, x, y, nx, ny]) {
+      const was = v.slice();
+      for (let a = 0; a < n; a++) {
+        const p = prev[a] < 0 ? a : prev[a];
+        const q = next[a] < 0 ? a : next[a];
+        v[a] = (was[p] + 2 * was[a] + was[q]) / 4;
+      }
+    }
+    for (let a = 0; a < n; a++) {
+      const l = Math.hypot(nx[a], ny[a]) || 1;
+      nx[a] /= l;
+      ny[a] /= l;
+    }
+    // how far along each chain a sample lies; a chain that closes on itself starts anywhere
+    const seen = new Uint8Array(n);
+    const follow = (a: number) => {
+      for (let at = 0, b = a; ;) {
+        seen[b] = 1;
+        run[b] = at;
+        const c = next[b];
+        if (c < 0 || seen[c]) return;
+        at += Math.hypot(x[c] - x[b], y[c] - y[b]);
+        b = c;
+      }
+    };
+    for (let a = 0; a < n; a++) if (prev[a] < 0) follow(a);
+    for (let a = 0; a < n; a++) if (!seen[a]) follow(a);
+    this.before = prev;
   }
 
-  /** The swells' travel times for this wind, to the nearest of WIND_TURNS. */
-  private swellTravel(wind: WaterWind) {
-    const turn = Math.round((Math.atan2(wind.tile.y, wind.tile.x) / (Math.PI * 2)) * WIND_TURNS);
-    if (turn === this.travelFor) return;
-    this.travelFor = turn;
-    const a = (turn / WIND_TURNS) * Math.PI * 2;
-    this.swellDir = { x: Math.cos(a), y: Math.sin(a) };
-    this.travel = travelTimes(this.depth, this.map.w, this.map.h, this.swellDir.x, this.swellDir.y);
-    this.block.step = 0;
+  /**
+   * Moves the swell `run` tiles downwind. Its place is kept at the middle of the view and carried
+   * along as the view moves, so when the wind turns the crests turn about the middle of the screen
+   * instead of sweeping across it from a far corner of the map.
+   */
+  private runSwell(view: View, wind: WaterWind, run: number) {
+    const m = this.swellMid;
+    const wx = view.x + view.w / 2;
+    const wy = view.y + view.h / 2;
+    const x = wx / 64 + wy / 32;
+    const y = wy / 32 - wx / 64;
+    m.along += (x - m.x) * wind.tile.x + (y - m.y) * wind.tile.y - run;
+    m.across += (y - m.y) * wind.tile.x - (x - m.x) * wind.tile.y;
+    m.x = x;
+    m.y = y;
   }
 
   /** The block of tiles under `view`, a vertex every few tiles as it widens. */
@@ -690,22 +727,23 @@ export class WaterMotion {
     this.ripples.setChildIndex(this.mask, this.ripples.children.length - 1);
   }
 
-  /** Slides the swells' picture along their travel times. */
-  private moveSwell(alpha: number) {
+  /** Lays the swells' picture along the wind, held back in the shallows. */
+  private moveSwell(alpha: number, wind: WaterWind) {
     const mesh = this.mesh;
     if (!mesh) return;
     mesh.alpha = alpha;
     const uvs = mesh.geometry.uvs;
-    const { meshTiles, travel, swellDir, swellAt } = this;
+    const { meshTiles, depth, swellMid: m } = this;
+    const { x: tx, y: ty } = wind.tile;
     const w = this.map.w;
     const rows = SWELL_TILES * SWELL_ROWS;
     const across = TILE_GROUND / 1024;
     for (let k = 0; k < meshTiles.length; k++) {
       const i = meshTiles[k];
-      const x = i % w;
-      const y = (i - x) / w;
-      uvs[k * 2] = (-swellDir.y * x + swellDir.x * y) * across;
-      uvs[k * 2 + 1] = (travel[i] - swellAt) / rows;
+      const x = (i % w) - m.x;
+      const y = Math.floor(i / w) - m.y;
+      uvs[k * 2] = (m.across - ty * x + tx * y) * across;
+      uvs[k * 2 + 1] = (m.along + tx * x + ty * y + LAG[depth[i]]) / rows;
     }
     mesh.geometry.getBuffer('aUV').update();
   }
@@ -731,6 +769,15 @@ export class WaterMotion {
         open++;
       }
       shore.energy[p] = facing * (open / FETCH);
+    }
+    // where the shore turns out of the wind the waves die away along it
+    for (let round = 0; round < 3; round++) {
+      const was = shore.energy.slice();
+      for (let p = 0; p < shore.n; p++) {
+        const a = this.before[p] < 0 ? p : this.before[p];
+        const b = shore.next[p] < 0 ? p : shore.next[p];
+        shore.energy[p] = (was[a] + 2 * was[p] + was[b]) / 4;
+      }
     }
   }
 
@@ -768,7 +815,7 @@ export class WaterMotion {
 
   /** The waves breaking on the shores in view, the demo's drawShore at its Swell and Gentle. */
   private drawShore(clock: number, view: View, wind: WaterWind) {
-    const { shore, wet, film, foam, clots } = this;
+    const { shore, wet, film, foam } = this;
     const s = wind.strength;
     if (s < 0.05 || !shore.n || view.w > SHORE_VIEW) return;
     this.shoreEnergy(wind);
@@ -823,28 +870,34 @@ export class WaterMotion {
         const lace = smooth((landscapeNoise(along * 2.1 + m * 13.7, m * 5.31, seed) - 0.2) / 0.42);
         const fo = a1 * fk * lace;
         if (fo < 0.05) continue;
-        const bucket = Math.min(BUCKETS - 1, Math.round(fo * BUCKETS));
+        const band = Math.min(BANDS, Math.round(fo * BANDS));
+        if (band < 1) continue;
         const offA = a0 >= 0 ? a0 * R * big : a0 * B;
         const offB = b0 >= 0 ? b0 * R * big : b0 * B;
-        const ax = shore.x[a] + shore.nx[a] * offA;
-        const ay = shore.y[a] + shore.ny[a] * offA;
-        q[0] = (ax - ay) * 32;
-        q[1] = (ax + ay) * 16 + shore.z[a];
-        const bx = shore.x[b] + shore.nx[b] * offB;
-        const by = shore.y[b] + shore.ny[b] * offB;
-        q[2] = (bx - by) * 32;
-        q[3] = (bx + by) * 16 + shore.z[b];
-        foam[bucket].push4(q[0], q[1], q[2], q[3]);
-        const clot = smooth((landscapeNoise(along * 5.3 + m * 7.9, m * 3.7, seed) - 0.52) / 0.2);
-        if (clot > 0.1)
-          clots[Math.min(BUCKETS - 1, Math.round(fo * clot * BUCKETS))].push4(
-            q[0],
-            q[1],
-            q[2],
-            q[3],
-          );
+        // round from the tail at `a`: tail at `b`, then the lip at `b` and `a`
+        for (let c = 0; c < 4; c++) {
+          const at = c === 0 || c === 3 ? a : b;
+          const off = (at === a ? offA : offB) + (c < 2 ? -TAIL : LIP);
+          const px = shore.x[at] + shore.nx[at] * off;
+          const py = shore.y[at] + shore.ny[at] * off;
+          q[c * 2] = (px - py) * 32;
+          q[c * 2 + 1] = (px + py) * 16 + shore.z[at];
+        }
+        const from = shore.run[a] + m * 0.37;
+        const step = Math.hypot(shore.x[b] - shore.x[a], shore.y[b] - shore.y[a]);
+        foam.edge(q, from, from + step, band);
       }
     }
+  }
+
+  /** The water's shader cannot be had: its layers are drawn here from the next frame on. */
+  drawLayers() {
+    this.layered = true;
+    this.masked = -1;
+  }
+  /** An edit moved a shore: it is sampled again on the next frame. */
+  shoreMoved() {
+    this.masked = -1;
   }
 
   /** The still water ripples may show on, out to the painted waterline on its shores. */
@@ -888,10 +941,21 @@ export class WaterMotion {
     this.root.visible = view !== null;
     if (!view) return;
     if (tiles !== this.masked) {
-      this.rebuildShore();
-      if (this.layers.length) this.rebuildMask(tiles);
+      this.depth = depthOf(this.map);
+      if (this.layered) this.rebuildShore();
+      if (this.layered && this.layers.length) this.rebuildMask(tiles);
       this.masked = tiles;
     }
+    this.ripples.visible = this.layered;
+    if (this.layered) this.driftLayers(dt, clock, view, wind);
+    this.since += dt;
+    if (this.since < REFRESH) return;
+    this.since = 0;
+    this.drawStreaks(clock, view, rows(), wind, rain);
+  }
+
+  /** Moves the wind's layers and the ripples. */
+  private driftLayers(dt: number, clock: number, view: View, wind: WaterWind) {
     const blown = smooth(wind.strength / 0.2);
     if (this.crests && this.gusts) {
       const s = wind.strength;
@@ -901,52 +965,57 @@ export class WaterMotion {
       // a tile downwind every so many seconds, the crests slower than the swell's crests, the
       // gusts' bands fastest; each keeps its own place as the wind changes
       this.crestAt += dt * (0.08 + 0.14 * s) * TILE_GROUND;
-      this.swellAt += dt * ((1.3 + 1.1 * s) / (3.4 + 1.2 * s));
+      this.runSwell(view, wind, dt * ((1.3 + 1.1 * s) / (3.4 + 1.2 * s)));
       this.gustAt += dt * (40 + 200 * s) * 0.7;
       this.crests.tilePosition.y = this.crestAt;
       this.gusts.tilePosition.y = this.gustAt;
       this.crests.alpha = blown * (0.5 + 0.3 * s);
       if (this.swell) {
-        this.swellTravel(wind);
         this.swellMesh(view);
-        this.moveSwell(blown * (0.4 + 0.3 * s));
+        this.moveSwell(blown * (0.4 + 0.3 * s), wind);
       }
       this.gusts.alpha = blown * (0.05 + 0.06 * s);
     }
     if (this.layers.length) {
+      // the wind on the screen: even in a calm the glints drift the one way
+      const wx = wind.tile.x - wind.tile.y;
+      const wy = wind.tile.x + wind.tile.y;
+      const len = Math.hypot(wx, wy) || 1;
+      const dirX = wx / len;
+      const dirY = wy / len;
       for (let k = 0; k < this.layers.length; k++) {
         const l = this.layers[k];
         const drift = DRIFTS[k];
-        const vx = drift[0];
-        const vy = drift[1];
         const alpha = drift[2];
+        const at = this.drifted[k];
+        at.x += dt * (drift[0] * dirX - drift[1] * dirY);
+        at.y += dt * (drift[0] * dirY + drift[1] * dirX) * 0.5;
         const sx = drift[3];
         l.position.set(view.x, view.y);
         l.setSize(view.w, view.h);
         l.alpha = alpha * (1 - 0.8 * blown);
         l.tileScale.set(sx, 0.5);
         l.tilePosition.set(
-          -view.x + clock * vx,
-          -view.y + clock * vy + 1.5 * Math.sin(clock * 0.45 + alpha * 5),
+          -view.x + at.x,
+          -view.y + at.y + 1.5 * Math.sin(clock * 0.45 + alpha * 5),
         );
       }
     }
-    this.since += dt;
-    if (this.since < REFRESH) return;
-    this.since = 0;
-    this.drawStreaks(clock, view, rows(), wind, rain);
   }
 
   private drawStreaks(clock: number, view: View, rows: Rows, wind: WaterWind, rain: number) {
-    const { map, strokes: g, fine, broad, falling, wet, film, foam, clots, caps, lists } = this;
+    const { map, strokes: g, fine, broad, falling, wet, film, foam, lists } = this;
     for (let l = 0; l < lists.length; l++) {
       const list = lists[l];
       for (let k = 0; k < list.length; k++) list[k].n = 0;
     }
     g.clear();
-    this.drawShore(clock, view, wind);
+    foam.begin();
+    if (this.layered) this.drawShore(clock, view, wind);
     this.drawCaps(clock, view, rows, wind);
-    this.rainRings(clock, view, rain);
+    foam.end();
+    // the water's shader has rings of its own (water/sky.ts)
+    if (this.layered) this.rainRings(clock, view, rain);
     const { w, flowDir } = map;
     const inView = this.inView;
     inView.length = 0;
@@ -995,13 +1064,9 @@ export class WaterMotion {
     }
     this.fill(0, wet);
     this.fill(1, film);
-    this.fill(2, foam);
-    this.fill(3, clots);
-    this.fill(4, foam);
-    this.fill(5, caps);
-    this.fill(6, broad);
-    this.fill(7, fine);
-    this.fill(8, falling);
+    this.fill(2, broad);
+    this.fill(3, fine);
+    this.fill(4, falling);
   }
 
   /**
@@ -1077,7 +1142,7 @@ export class WaterMotion {
   private drawCaps(clock: number, view: View, rows: Rows, wind: WaterWind) {
     const s = wind.strength;
     if (s < CAPS_FROM || view.w > SHORE_VIEW) return;
-    const { map, caps, depth } = this;
+    const { map, foam, depth, quad: q } = this;
     const { w, terrain } = map;
     const tox = wind.tile.x;
     const toy = wind.tile.y;
@@ -1094,24 +1159,24 @@ export class WaterMotion {
         const f = c - m;
         if (f > 0.5 || hash2(wx + m, wy, 75) > odds) continue;
         const a = smooth(f / 0.07) * (1 - smooth((f - 0.1) / 0.4));
-        const bucket = Math.min(BUCKETS - 1, Math.floor(a * BUCKETS));
-        if (bucket < 1) continue;
+        const band = Math.round(a * BANDS * 0.7);
+        if (band < 1) continue;
         const along = hash2(wx, wy + m, 76) - 0.5 + 0.05 + 0.22 * f;
         const side = hash2(wx + 1, wy + m, 77) - 0.5;
         const px = x + tox * along - toy * side;
         const py = y + toy * along + tox * side;
-        const l = 0.06 + 0.05 * hash2(wx, wy + m, 78) + 0.03 * s;
-        // tileToWorld of each end, without the objects
-        const p0 = px + toy * l;
-        const p1 = py - tox * l;
-        const q0 = px - toy * l;
-        const q1 = py + tox * l;
-        caps[bucket].push4(
-          (p0 - p1) * HALF_W,
-          (p0 + p1) * HALF_H,
-          (q0 - q1) * HALF_W,
-          (q0 + q1) * HALF_H,
-        );
+        const l = 0.13 + 0.1 * hash2(wx, wy + m, 78) + 0.04 * s;
+        const deep = l * 0.8;
+        // the crest lies across the wind and leans downwind; round from its back
+        for (let c = 0; c < 4; c++) {
+          const side = c === 0 || c === 3 ? l : -l;
+          const down = c < 2 ? -deep : deep * 0.6;
+          const cx = px + toy * side + tox * down;
+          const cy = py - tox * side + toy * down;
+          q[c * 2] = (cx - cy) * HALF_W;
+          q[c * 2 + 1] = (cx + cy) * HALF_H;
+        }
+        foam.cap(q, hash2(wx, wy + m, 79), band);
       }
   }
 

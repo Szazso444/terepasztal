@@ -31,7 +31,7 @@ const AMOUNT_IN_WORDS =
   /\d+(?:[.,]\d+)?\s+(wheat|wood|stone|iron|coal|food|water|oil|diesel|sand|wire|power|crude|copper)\b/i;
 
 /** Texts that match without counting a resource: a number of power supplies, a recipe in a tip. */
-const NOT_AN_AMOUNT = new Set(['STR.ages.arrived.electric()', 'STR.res.info.wheat']);
+const NOT_AN_AMOUNT = new Set(['STR.ages.arrived.electric()']);
 
 describe('a resource with a quantity', () => {
   it('is never written as a number and a name in the tables: an amount carries its icon', () => {

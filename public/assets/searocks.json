@@ -1,0 +1,661 @@
+{
+  "resolution": 4,
+  "frames": {
+    "searocks/crag": {
+      "x": 1300,
+      "y": 4,
+      "w": 204,
+      "h": 154,
+      "ax": 102,
+      "ay": 105
+    },
+    "searocks/crag_under": {
+      "x": 172,
+      "y": 4,
+      "w": 204,
+      "h": 184,
+      "ax": 102,
+      "ay": 105
+    },
+    "searocks/crag_foam": {
+      "x": 1512,
+      "y": 4,
+      "w": 204,
+      "h": 154,
+      "ax": 102,
+      "ay": 105
+    },
+    "searocks/ridge_x": {
+      "x": 372,
+      "y": 215,
+      "w": 196,
+      "h": 140,
+      "ax": 98,
+      "ay": 82
+    },
+    "searocks/ridge_x_under": {
+      "x": 720,
+      "y": 4,
+      "w": 196,
+      "h": 170,
+      "ax": 98,
+      "ay": 82
+    },
+    "searocks/ridge_x_foam": {
+      "x": 576,
+      "y": 215,
+      "w": 196,
+      "h": 140,
+      "ax": 98,
+      "ay": 82
+    },
+    "searocks/ridge_y": {
+      "x": 1384,
+      "y": 215,
+      "w": 196,
+      "h": 132,
+      "ax": 98,
+      "ay": 78
+    },
+    "searocks/ridge_y_under": {
+      "x": 924,
+      "y": 4,
+      "w": 196,
+      "h": 162,
+      "ax": 98,
+      "ay": 78
+    },
+    "searocks/ridge_y_foam": {
+      "x": 1180,
+      "y": 215,
+      "w": 196,
+      "h": 132,
+      "ax": 98,
+      "ay": 78
+    },
+    "searocks/stack": {
+      "x": 384,
+      "y": 4,
+      "w": 160,
+      "h": 173,
+      "ax": 80,
+      "ay": 130
+    },
+    "searocks/stack_under": {
+      "x": 4,
+      "y": 4,
+      "w": 160,
+      "h": 203,
+      "ax": 80,
+      "ay": 130
+    },
+    "searocks/stack_foam": {
+      "x": 552,
+      "y": 4,
+      "w": 160,
+      "h": 173,
+      "ax": 80,
+      "ay": 130
+    },
+    "searocks/knot": {
+      "x": 1084,
+      "y": 368,
+      "w": 156,
+      "h": 115,
+      "ax": 78,
+      "ay": 73
+    },
+    "searocks/knot_under": {
+      "x": 4,
+      "y": 215,
+      "w": 156,
+      "h": 145,
+      "ax": 78,
+      "ay": 73
+    },
+    "searocks/knot_foam": {
+      "x": 920,
+      "y": 368,
+      "w": 156,
+      "h": 115,
+      "ax": 78,
+      "ay": 73
+    },
+    "searocks/lean": {
+      "x": 1396,
+      "y": 368,
+      "w": 140,
+      "h": 115,
+      "ax": 70,
+      "ay": 76
+    },
+    "searocks/lean_under": {
+      "x": 1896,
+      "y": 4,
+      "w": 140,
+      "h": 145,
+      "ax": 70,
+      "ay": 76
+    },
+    "searocks/lean_foam": {
+      "x": 1248,
+      "y": 368,
+      "w": 140,
+      "h": 115,
+      "ax": 70,
+      "ay": 76
+    },
+    "searocks/block": {
+      "x": 792,
+      "y": 503,
+      "w": 120,
+      "h": 107,
+      "ax": 60,
+      "ay": 71
+    },
+    "searocks/block_under": {
+      "x": 1052,
+      "y": 215,
+      "w": 120,
+      "h": 137,
+      "ax": 60,
+      "ay": 71
+    },
+    "searocks/block_foam": {
+      "x": 920,
+      "y": 503,
+      "w": 120,
+      "h": 107,
+      "ax": 60,
+      "ay": 71
+    },
+    "searocks/stub": {
+      "x": 1256,
+      "y": 735,
+      "w": 84,
+      "h": 66,
+      "ax": 42,
+      "ay": 37
+    },
+    "searocks/stub_under": {
+      "x": 856,
+      "y": 624,
+      "w": 84,
+      "h": 96,
+      "ax": 42,
+      "ay": 37
+    },
+    "searocks/stub_foam": {
+      "x": 1348,
+      "y": 735,
+      "w": 84,
+      "h": 66,
+      "ax": 42,
+      "ay": 37
+    },
+    "searocks/sunk_wide": {
+      "x": 312,
+      "y": 368,
+      "w": 204,
+      "h": 122,
+      "ax": 102,
+      "ay": 60
+    },
+    "searocks/sunk_loose": {
+      "x": 1544,
+      "y": 368,
+      "w": 172,
+      "h": 114,
+      "ax": 86,
+      "ay": 60
+    },
+    "searocks/sunk_slab": {
+      "x": 4,
+      "y": 624,
+      "w": 148,
+      "h": 103,
+      "ax": 74,
+      "ay": 51
+    },
+    "searocks/sunk_x": {
+      "x": 168,
+      "y": 215,
+      "w": 196,
+      "h": 141,
+      "ax": 98,
+      "ay": 73
+    },
+    "searocks/reeds_x": {
+      "x": 1724,
+      "y": 4,
+      "w": 164,
+      "h": 150,
+      "ax": 82,
+      "ay": 95
+    },
+    "searocks/reeds_y": {
+      "x": 1128,
+      "y": 4,
+      "w": 164,
+      "h": 157,
+      "ax": 82,
+      "ay": 102
+    },
+    "searocks/reeds_round": {
+      "x": 908,
+      "y": 215,
+      "w": 136,
+      "h": 139,
+      "ax": 68,
+      "ay": 103
+    },
+    "searocks/rushes": {
+      "x": 316,
+      "y": 503,
+      "w": 116,
+      "h": 112,
+      "ax": 58,
+      "ay": 75
+    },
+    "searocks/spray_0": {
+      "x": 912,
+      "y": 735,
+      "w": 132,
+      "h": 80,
+      "ax": 66,
+      "ay": 54
+    },
+    "searocks/spray_1": {
+      "x": 4,
+      "y": 368,
+      "w": 148,
+      "h": 127,
+      "ax": 74,
+      "ay": 101
+    },
+    "searocks/spray_2": {
+      "x": 1176,
+      "y": 503,
+      "w": 136,
+      "h": 106,
+      "ax": 68,
+      "ay": 81
+    },
+    "searocks/spray_3": {
+      "x": 396,
+      "y": 624,
+      "w": 124,
+      "h": 100,
+      "ax": 62,
+      "ay": 73
+    },
+    "searocks/wet_rock_s": {
+      "x": 1556,
+      "y": 735,
+      "w": 72,
+      "h": 63,
+      "ax": 36,
+      "ay": 39
+    },
+    "searocks/wet_rock_s_under": {
+      "x": 736,
+      "y": 735,
+      "w": 72,
+      "h": 81,
+      "ax": 36,
+      "ay": 39
+    },
+    "searocks/wet_rock_m": {
+      "x": 816,
+      "y": 735,
+      "w": 88,
+      "h": 81,
+      "ax": 44,
+      "ay": 54
+    },
+    "searocks/wet_rock_m_under": {
+      "x": 644,
+      "y": 624,
+      "w": 88,
+      "h": 99,
+      "ax": 44,
+      "ay": 54
+    },
+    "searocks/wet_rock_l": {
+      "x": 740,
+      "y": 624,
+      "w": 108,
+      "h": 99,
+      "ax": 54,
+      "ay": 67
+    },
+    "searocks/wet_rock_l_under": {
+      "x": 804,
+      "y": 368,
+      "w": 108,
+      "h": 117,
+      "ax": 54,
+      "ay": 67
+    },
+    "searocks/wet_run_y3": {
+      "x": 1776,
+      "y": 624,
+      "w": 120,
+      "h": 88,
+      "ax": 60,
+      "ay": 49
+    },
+    "searocks/wet_run_y3_under": {
+      "x": 1320,
+      "y": 503,
+      "w": 120,
+      "h": 106,
+      "ax": 60,
+      "ay": 49
+    },
+    "searocks/wet_run_x5": {
+      "x": 160,
+      "y": 503,
+      "w": 148,
+      "h": 113,
+      "ax": 74,
+      "ay": 67
+    },
+    "searocks/wet_run_x5_under": {
+      "x": 1744,
+      "y": 215,
+      "w": 148,
+      "h": 131,
+      "ax": 74,
+      "ay": 67
+    },
+    "searocks/wet_run_x3": {
+      "x": 1648,
+      "y": 624,
+      "w": 120,
+      "h": 88,
+      "ax": 60,
+      "ay": 49
+    },
+    "searocks/wet_run_x3_under": {
+      "x": 1048,
+      "y": 503,
+      "w": 120,
+      "h": 106,
+      "ax": 60,
+      "ay": 49
+    },
+    "searocks/wet_run_y5": {
+      "x": 4,
+      "y": 503,
+      "w": 148,
+      "h": 113,
+      "ax": 74,
+      "ay": 67
+    },
+    "searocks/wet_run_y5_under": {
+      "x": 1588,
+      "y": 215,
+      "w": 148,
+      "h": 131,
+      "ax": 74,
+      "ay": 67
+    },
+    "searocks/wet_outcrop": {
+      "x": 676,
+      "y": 368,
+      "w": 120,
+      "h": 121,
+      "ax": 60,
+      "ay": 85
+    },
+    "searocks/wet_outcrop_under": {
+      "x": 780,
+      "y": 215,
+      "w": 120,
+      "h": 139,
+      "ax": 60,
+      "ay": 85
+    },
+    "searocks/wet_pair": {
+      "x": 268,
+      "y": 735,
+      "w": 108,
+      "h": 84,
+      "ax": 54,
+      "ay": 51
+    },
+    "searocks/wet_pair_under": {
+      "x": 160,
+      "y": 624,
+      "w": 108,
+      "h": 102,
+      "ax": 54,
+      "ay": 51
+    },
+    "searocks/wet_trio": {
+      "x": 1436,
+      "y": 624,
+      "w": 112,
+      "h": 93,
+      "ax": 56,
+      "ay": 59
+    },
+    "searocks/wet_trio_under": {
+      "x": 672,
+      "y": 503,
+      "w": 112,
+      "h": 111,
+      "ax": 56,
+      "ay": 59
+    },
+    "searocks/wet_cluster": {
+      "x": 1080,
+      "y": 624,
+      "w": 116,
+      "h": 95,
+      "ax": 58,
+      "ay": 60
+    },
+    "searocks/wet_cluster_under": {
+      "x": 1724,
+      "y": 368,
+      "w": 116,
+      "h": 113,
+      "ax": 58,
+      "ay": 60
+    },
+    "searocks/wet_slab": {
+      "x": 1144,
+      "y": 735,
+      "w": 104,
+      "h": 70,
+      "ax": 52,
+      "ay": 38
+    },
+    "searocks/wet_slab_under": {
+      "x": 1904,
+      "y": 624,
+      "w": 104,
+      "h": 88,
+      "ax": 52,
+      "ay": 38
+    },
+    "searocks/wet_boulder": {
+      "x": 1052,
+      "y": 735,
+      "w": 84,
+      "h": 74,
+      "ax": 42,
+      "ay": 48
+    },
+    "searocks/wet_boulder_under": {
+      "x": 1556,
+      "y": 624,
+      "w": 84,
+      "h": 92,
+      "ax": 42,
+      "ay": 48
+    },
+    "searocks/wet_split": {
+      "x": 1204,
+      "y": 624,
+      "w": 112,
+      "h": 94,
+      "ax": 56,
+      "ay": 63
+    },
+    "searocks/wet_split_under": {
+      "x": 440,
+      "y": 503,
+      "w": 112,
+      "h": 112,
+      "ax": 56,
+      "ay": 63
+    },
+    "searocks/wet_pebbles": {
+      "x": 1440,
+      "y": 735,
+      "w": 108,
+      "h": 65,
+      "ax": 54,
+      "ay": 35
+    },
+    "searocks/wet_pebbles_under": {
+      "x": 504,
+      "y": 735,
+      "w": 108,
+      "h": 83,
+      "ax": 54,
+      "ay": 35
+    },
+    "searocks/wet_run_x4": {
+      "x": 136,
+      "y": 735,
+      "w": 124,
+      "h": 85,
+      "ax": 62,
+      "ay": 44
+    },
+    "searocks/wet_run_x4_under": {
+      "x": 1884,
+      "y": 503,
+      "w": 124,
+      "h": 103,
+      "ax": 62,
+      "ay": 44
+    },
+    "searocks/wet_run_x6": {
+      "x": 1732,
+      "y": 503,
+      "w": 144,
+      "h": 104,
+      "ax": 72,
+      "ay": 58
+    },
+    "searocks/wet_run_x6_under": {
+      "x": 524,
+      "y": 368,
+      "w": 144,
+      "h": 122,
+      "ax": 72,
+      "ay": 58
+    },
+    "searocks/wet_run_y4": {
+      "x": 4,
+      "y": 735,
+      "w": 124,
+      "h": 87,
+      "ax": 62,
+      "ay": 46
+    },
+    "searocks/wet_run_y4_under": {
+      "x": 1600,
+      "y": 503,
+      "w": 124,
+      "h": 105,
+      "ax": 62,
+      "ay": 46
+    },
+    "searocks/wet_run_y6": {
+      "x": 1448,
+      "y": 503,
+      "w": 144,
+      "h": 105,
+      "ax": 72,
+      "ay": 59
+    },
+    "searocks/wet_run_y6_under": {
+      "x": 160,
+      "y": 368,
+      "w": 144,
+      "h": 123,
+      "ax": 72,
+      "ay": 59
+    },
+    "searocks/wet_ledge": {
+      "x": 948,
+      "y": 624,
+      "w": 124,
+      "h": 95,
+      "ax": 62,
+      "ay": 55
+    },
+    "searocks/wet_ledge_under": {
+      "x": 1848,
+      "y": 368,
+      "w": 124,
+      "h": 113,
+      "ax": 62,
+      "ay": 55
+    },
+    "searocks/wet_stones_flower": {
+      "x": 620,
+      "y": 735,
+      "w": 108,
+      "h": 82,
+      "ax": 54,
+      "ay": 52
+    },
+    "searocks/wet_stones_flower_under": {
+      "x": 528,
+      "y": 624,
+      "w": 108,
+      "h": 100,
+      "ax": 54,
+      "ay": 52
+    },
+    "searocks/wet_stones_reed": {
+      "x": 1324,
+      "y": 624,
+      "w": 104,
+      "h": 94,
+      "ax": 52,
+      "ay": 65
+    },
+    "searocks/wet_stones_reed_under": {
+      "x": 560,
+      "y": 503,
+      "w": 104,
+      "h": 112,
+      "ax": 52,
+      "ay": 65
+    },
+    "searocks/wet_stones_fern": {
+      "x": 384,
+      "y": 735,
+      "w": 112,
+      "h": 84,
+      "ax": 56,
+      "ay": 53
+    },
+    "searocks/wet_stones_fern_under": {
+      "x": 276,
+      "y": 624,
+      "w": 112,
+      "h": 102,
+      "ax": 56,
+      "ay": 53
+    }
+  }
+}

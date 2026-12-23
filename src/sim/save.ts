@@ -6,6 +6,7 @@ import type { LevelData } from '../world/level';
 import type { Rules } from './rules';
 import type { TownJSON } from './towns';
 import type { HousesJSON } from './houses';
+import type { CouncilJSON } from './council';
 import type { SupplyMode } from './supply';
 import type { GameMode } from './gameMode';
 import type { SignalLevel } from './signals';
@@ -42,7 +43,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 33;
+export const SAVE_VERSION = 35;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -176,6 +177,11 @@ export interface SaveParts {
    */
   events: EventsJSON;
   situations: SituationsJSON;
+  /**
+   * v35: the town councils (`TownCouncil.toJSON`): level, switch, reserve, best rank told and
+   * last meeting per town. The step from v34 leaves it empty: no town has a council.
+   */
+  council: CouncilJSON;
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =
@@ -221,6 +227,11 @@ export interface Settings extends Volumes {
   buildingLife: boolean;
   /** the sea, lakes, rivers and falls move; off, still water with its faint glints */
   movingWater: boolean;
+  /**
+   * the chunks beside the land you own, not yet bought, show through a light veil, so you can see
+   * what a chunk holds before you pay for it; off or absent, the dark veil of before
+   */
+  chunkPreview?: boolean;
   showFps: boolean;
   weather: boolean;
   /** the language of the text, read as the page loads (`language()`) */
@@ -859,6 +870,21 @@ export const MIGRATIONS: Migration[] = [
         weatherHold: null,
       }),
   },
+  {
+    from: 33,
+    // told, not quiet: the fines grew in the same build, for the contracts the file has active too
+    note: 'missing a contract deadline costs far more than before (15% of the payout on Normal, 30% on Hard, nothing on Easy) and giving a contract up costs half of that, for the contracts already taken too; contracts finished in time one after another earn a growing bonus, and that streak starts at 0',
+    run: (j) => {
+      const stats = isRecord(j.contracts) && isRecord(j.contracts.stats) ? j.contracts.stats : null;
+      if (stats && stats.streak === undefined) stats.streak = 0;
+    },
+  },
+  {
+    from: 34,
+    quiet: true,
+    note: 'town councils arrived: no town has one until the player sets it up',
+    run: (j) => (j.council = j.council ?? { list: [] }),
+  },
 ];
 /**
  * The oldest format that loads without a word: only quiet steps (`Migration.quiet`) stand between
@@ -904,6 +930,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   landmarks: true,
   events: true,
   situations: true,
+  council: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
 type DeclaredKey<T> = keyof {
