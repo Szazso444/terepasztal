@@ -90,7 +90,7 @@ void main() {
   if (uWinter > 0.5) {
     // snow on what has nothing over it, a world px or two deep
     // clear above and up to the left: a roof's edge, not the upright side of a cab
-    float open = (1.0 - at(q + ivec2(0, -6)).a) * (1.0 - at(q + ivec2(-4, -3)).a);
+    float open = (1.0 - at(q + ivec2(0, -6)).a) * (1.0 - at(q + ivec2(-2, -6)).a);
     float snow = open * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
     c = mix(c, vec3(0.93, 0.96, 1.0) * (0.82 + 0.18 * luma), snow * 0.85);
   }
