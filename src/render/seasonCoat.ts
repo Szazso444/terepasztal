@@ -250,6 +250,24 @@ export interface CoatFrame {
   mask: readonly [x0: number, y0: number, x1: number, y1: number] | null;
 }
 
+/**
+ * Where the roofs' mask of a picture lies, 0..1 of the mask. The mask is of the shipped sheet, whose
+ * pictures have more texels than world pixels; one drawn in code stands on a sheet of its own and
+ * has none, so it takes snow along its upper rim alone.
+ */
+export function roofBox(f: {
+  w: number;
+  texture: {
+    frame: { x: number; y: number; width: number; height: number };
+    source: { width: number; height: number };
+  };
+}): CoatFrame['mask'] {
+  const r = f.texture.frame,
+    { width, height } = f.texture.source;
+  if (r.width <= f.w) return null;
+  return [r.x / width, r.y / height, (r.x + r.width) / width, (r.y + r.height) / height];
+}
+
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {
   let n = 7;
@@ -365,8 +383,6 @@ export class SeasonCoat {
     if (coat === 'none') return texture;
     const page = key.slice(0, key.indexOf('/')),
       { pixelWidth: w, pixelHeight: h } = texture.source,
-      r = f.texture.frame,
-      { width: pw, height: ph } = f.texture.source,
       source = this.dress(
         texture.source,
         [
@@ -377,9 +393,7 @@ export class SeasonCoat {
             h,
             coat,
             hue: hueOf(key),
-            mask: MASKED.has(page)
-              ? [r.x / pw, r.y / ph, (r.x + r.width) / pw, (r.y + r.height) / ph]
-              : null,
+            mask: MASKED.has(page) ? roofBox(f) : null,
           },
         ],
         page,
