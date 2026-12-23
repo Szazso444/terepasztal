@@ -724,6 +724,7 @@ export function createPlayUi(
     d.builder,
     () => d.build.selectedBuilding && d.build.selectBuilding(null),
     d.commands,
+    d.power,
   );
   const decorPanel = new DecorPanel(d.builder, d.power, d.commands, toast, () => {
     if (d.build.selectedDecor) d.build.selectDecor(null);

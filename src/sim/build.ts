@@ -88,6 +88,7 @@ import {
   RAISE_SHARE,
   spanLevel,
 } from './bridges';
+import { PYLON_GAP } from './power';
 import { climbAxes, rampReach, supportedDeck } from '../world/railProfile';
 import { sfx } from '../engine/audio';
 import { planReclass, type PieceChange, type ReclassDir } from '../world/reclass';
@@ -2231,6 +2232,56 @@ export class Builder {
     sfx('build.remove');
     return true;
   }
+  /**
+   * The pylons a drag from `from` to `to` puts up: as few as keep every span wired (`PYLON_GAP`),
+   * evenly along the straight line, moved back where a tile takes none. A pylon that stands on the
+   * line already is used as it is. `broken`: ground that takes no pylon is wider than a span, so
+   * the line comes in two.
+   */
+  planPylons(from: { x: number; y: number }, to: { x: number; y: number }) {
+    const length = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+    const tile = (i: number) => ({
+      x: from.x + Math.round(((to.x - from.x) * i) / (length || 1)),
+      y: from.y + Math.round(((to.y - from.y) * i) / (length || 1)),
+    });
+    const stands = (t: { x: number; y: number }) => {
+      const d = this.decorAt(t.x, t.y);
+      return !!d && !!decorDef(d.id).highVoltage;
+    };
+    const takes = (i: number) => {
+      const t = tile(i);
+      return stands(t) || !this.canPlaceDecor(t.x, t.y, 'pylon');
+    };
+    const chosen: number[] = [];
+    let broken = false;
+    let at = 0;
+    while (at <= length && !takes(at)) at++;
+    if (at <= length) chosen.push(at);
+    while (at < length) {
+      const spans = Math.ceil((length - at) / PYLON_GAP);
+      const ideal = at + Math.ceil((length - at) / spans);
+      let next = ideal;
+      while (next > at && !takes(next)) next--;
+      if (next === at) {
+        next = ideal + 1;
+        while (next <= length && !takes(next)) next++;
+        if (next > length) break;
+        if (next - at > PYLON_GAP) broken = true;
+      }
+      chosen.push(next);
+      at = next;
+    }
+    const tiles = chosen.map(tile).filter((t) => !stands(t));
+    return { tiles, broken };
+  }
+
+  /** Put up the pylons of a drag, each paid as one placed by itself; returns how many went up. */
+  placePylons(from: { x: number; y: number }, to: { x: number; y: number }): number {
+    let n = 0;
+    for (const t of this.planPylons(from, to).tiles) if (this.placeDecor(t.x, t.y, 'pylon', 0)) n++;
+    return n;
+  }
+
   /** Water towers, coaling stages and Fuel Pumps within their radius mark stations as supplied; towers also boost loading. */
   refreshStationBoosts() {
     for (const s of this.stations) {

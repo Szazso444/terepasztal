@@ -1,75 +1,176 @@
-import { Container, Graphics, Sprite, Texture } from 'pixi.js';
-import type { PowerGrid, PowerEdge } from '../sim/power';
-import { PAL, hex } from '../art/palette';
+import { Container, Graphics } from 'pixi.js';
+import { tileToWorld } from '../engine/iso';
+import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 
 /**
- * Wires between connected poles and plants. Static catenaries are rebuilt when the grid changes;
- * live networks get a few cyan sparks drifting along each wire every frame. The sparks are pooled
- * one-pixel sprites that only move: a Graphics redrawn each frame would rebuild its geometry every
- * frame (#559).
+ * The wires of the power network, as thin lines: two between wooden poles, six and an earth wire
+ * above them between pylons, each hanging in one curve from arm tip to arm tip. At a Power Plant or
+ * a Battery they end on a small gantry at the edge of the roof nearest the other end. Drawn when
+ * the grid changes and left alone until then.
  */
-const SPARK = hex(PAL.cyan);
+export const WIRE_LIVE = 0x3a2f28;
+export const WIRE_DEAD = 0x6a6864;
+/** how far a span hangs below the straight line between its ends, of its length */
+const SAG = 0.04;
+/** metres a tile is wide, and world pixels a metre of height takes */
+const TILE_M = 6.24;
+const M = 6.28;
+/** the pylon's three crossarms: height and half width in metres; the earth wire runs over them */
+const PYLON_ARMS = [
+  { h: 11.0, half: 2.6 },
+  { h: 13.4, half: 3.2 },
+  { h: 15.8, half: 2.2 },
+];
+const EARTH_M = 17;
+const POLE_ARM = { h: 7.6, half: 0.9 };
+/** where the pole stands beside its tile, in tiles (`decorOffset`) */
+const POLE_AT = { x: 0.3, y: -0.3 };
+/** height of the gantry the wires end on, at a plant or a Battery */
+const GANTRY_M = 6;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+export interface Wire {
+  from: Point;
+  to: Point;
+}
+/** the world-pixel point of the ground at the middle of a node's corner tile */
+export type Ground = (at: PowerNode) => Point;
+/** the axis the line through a pylon runs on, which its arms stand across */
+export type AxisOf = (pylon: PowerNode) => 'x' | 'y';
+
+const isEnd = (n: PowerNode) => n.plant || !!n.battery;
+const across = (axis: 'x' | 'y') => (axis === 'x' ? { x: 0, y: 1 } : { x: 1, y: 0 });
+const centre = (n: PowerNode) => ({
+  x: n.x + ((n.w ?? 1) - 1) / 2,
+  y: n.y + ((n.h ?? 1) - 1) / 2,
+});
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * The points the wires of one span are tied to at node `n`, the other end being `other`: in the
+ * order (arm, side), the earth wire last.
+ */
+function ties(
+  n: PowerNode,
+  other: PowerNode,
+  hv: boolean,
+  ground: Ground,
+  axisOf: AxisOf,
+): Point[] {
+  const base = ground(n);
+  // tiles from the corner tile, and metres up
+  const point = (dx: number, dy: number, h: number) => {
+    const p = tileToWorld(dx, dy);
+    return { x: base.x + p.x, y: base.y + p.y - h * M };
+  };
+  const o = centre(other);
+  const c = centre(n);
+  const spanAcross = across(Math.abs(o.x - c.x) >= Math.abs(o.y - c.y) ? 'x' : 'y');
+  const side = n.pylon ? across(axisOf(n)) : spanAcross;
+  const foot = isEnd(n)
+    ? // the edge of the footprint nearest the other end
+      {
+        x: clamp(o.x, n.x - 0.4, n.x + (n.w ?? 1) - 0.6) - n.x,
+        y: clamp(o.y, n.y - 0.4, n.y + (n.h ?? 1) - 0.6) - n.y,
+      }
+    : n.pylon
+      ? { x: 0, y: 0 }
+      : POLE_AT;
+  const at = (metres: number, h: number) =>
+    point(foot.x + (side.x * metres) / TILE_M, foot.y + (side.y * metres) / TILE_M, h);
+  const out: Point[] = [];
+  if (!hv) {
+    const half = isEnd(n) ? 0.5 : POLE_ARM.half;
+    const h = isEnd(n) ? GANTRY_M : POLE_ARM.h;
+    return [at(-half, h), at(half, h)];
+  }
+  PYLON_ARMS.forEach((arm, i) => {
+    for (const s of [-1, 1])
+      out.push(isEnd(n) ? at(s * (0.35 + 0.35 * i), GANTRY_M) : at(s * arm.half, arm.h));
+  });
+  out.push(isEnd(n) ? at(0, GANTRY_M + 1) : at(0, EARTH_M));
+  return out;
+}
+
+/** The wires of the span between two nodes of the network. */
+export function spanWires(a: PowerNode, b: PowerNode, ground: Ground, axisOf: AxisOf): Wire[] {
+  const hv = !!(a.pylon || b.pylon);
+  const from = ties(a, b, hv, ground, axisOf);
+  const to = ties(b, a, hv, ground, axisOf);
+  return from.map((p, i) => ({ from: p, to: to[i] }));
+}
+
+/** The control point of the curve a wire hangs in: its middle is `SAG` of its length down. */
+export function sagControl(w: Wire): Point {
+  const length = Math.hypot(w.to.x - w.from.x, w.to.y - w.from.y);
+  return { x: (w.from.x + w.to.x) / 2, y: (w.from.y + w.to.y) / 2 + 2 * SAG * length };
+}
+
+/** The point a share `u` of the way along a hanging wire. */
+export function wireAt(w: Wire, u: number): Point {
+  const c = sagControl(w);
+  const v = 1 - u;
+  return {
+    x: v * v * w.from.x + 2 * v * u * c.x + u * u * w.to.x,
+    y: v * v * w.from.y + 2 * v * u * c.y + u * u * w.to.y,
+  };
+}
 
 export class PowerLines {
   readonly root = new Container();
   private wires = new Graphics();
-  private sparks = new Container();
-  private edges: { a: { x: number; y: number }; b: { x: number; y: number }; live: boolean }[] = [];
-  private t = 0;
-  constructor(private readonly anchor: (n: PowerEdge['a']) => { x: number; y: number }) {
-    this.root.addChild(this.wires, this.sparks);
+  constructor(private readonly ground: Ground) {
+    this.root.addChild(this.wires);
   }
 
   rebuild(grid: PowerGrid) {
-    this.edges = grid
-      .edges()
-      .map((e) => ({ a: this.anchor(e.a), b: this.anchor(e.b), live: e.live }));
     const g = this.wires;
     g.clear();
-    for (const e of this.edges) {
-      const sag = 5 + Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) * 0.04;
-      const mx = (e.a.x + e.b.x) / 2;
-      const my = (e.a.y + e.b.y) / 2 + sag;
-      g.moveTo(e.a.x, e.a.y).quadraticCurveTo(mx, my, e.b.x, e.b.y);
-      g.stroke({ color: e.live ? 0x2a2e36 : 0x202226, width: 1, alpha: 0.95 });
-    }
-  }
-
-  update(dt: number) {
-    this.t += dt;
-    const pool = this.sparks.children as Sprite[];
-    let n = 0;
-    for (let i = 0; i < this.edges.length; i++) {
-      const e = this.edges[i];
-      if (!e.live) continue;
-      const sag = 5 + Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) * 0.04;
-      const mx = (e.a.x + e.b.x) / 2;
-      const my = (e.a.y + e.b.y) / 2 + sag;
-      for (let k = 0; k < 3; k++) {
-        const u = (this.t * 0.22 + k * 0.33 + i * 0.17) % 1;
-        // point on the quadratic curve
-        const x = (1 - u) * (1 - u) * e.a.x + 2 * (1 - u) * u * mx + u * u * e.b.x;
-        const y = (1 - u) * (1 - u) * e.a.y + 2 * (1 - u) * u * my + u * u * e.b.y;
-        let s = pool[n];
-        if (!s) {
-          s = new Sprite(Texture.WHITE);
-          s.setSize(1, 1);
-          s.tint = SPARK;
-          s.alpha = 0.9;
-          this.sparks.addChild(s);
-        }
-        s.visible = true;
-        s.position.set(Math.round(x), Math.round(y));
-        n++;
+    const edges = grid.edges();
+    // one walk of the spans for all the pylons' axes
+    const reached = new Map<PowerNode, PowerNode[]>();
+    for (const e of edges)
+      for (const [n, other] of [
+        [e.a, e.b],
+        [e.b, e.a],
+      ]) {
+        if (!n.pylon) continue;
+        const list = reached.get(n);
+        if (list) list.push(other);
+        else reached.set(n, [other]);
       }
+    const axisOf: AxisOf = (n) => lineAxis(n, reached.get(n) ?? []);
+    for (const live of [false, true]) {
+      let drawn = false;
+      for (const e of edges) {
+        if (e.live !== live) continue;
+        drawn = true;
+        const wires = spanWires(e.a, e.b, this.ground, axisOf);
+        for (const w of wires) {
+          const c = sagControl(w);
+          g.moveTo(w.from.x, w.from.y).quadraticCurveTo(c.x, c.y, w.to.x, w.to.y);
+        }
+        // the gantry: a bar under the wire ends, on two short posts
+        for (const [n, ends] of [
+          [e.a, wires.map((w) => w.from)],
+          [e.b, wires.map((w) => w.to)],
+        ] as const) {
+          if (!isEnd(n)) continue;
+          // the pair on the widest span, the earth wire left out
+          const [l, r] = e.hv ? [ends[4], ends[5]] : [ends[0], ends[1]];
+          g.moveTo(l.x, l.y + 1.5 * M)
+            .lineTo(l.x, l.y)
+            .lineTo(r.x, r.y)
+            .lineTo(r.x, r.y + 1.5 * M);
+        }
+      }
+      if (drawn) g.stroke({ color: live ? WIRE_LIVE : WIRE_DEAD, width: 1, alpha: 0.95 });
     }
-    for (let k = n; k < pool.length && pool[k].visible; k++) pool[k].visible = false;
   }
 
-  /** How many sparks show now; for tests. */
-  get sparkCount() {
-    let n = 0;
-    for (const s of this.sparks.children) if (s.visible) n++;
-    return n;
-  }
+  /** The wires hang still: nothing to do from frame to frame. */
+  update(_dt: number) {}
 }

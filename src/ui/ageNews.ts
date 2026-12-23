@@ -59,9 +59,9 @@ export interface AgeNews {
   /** bridges, which are listed with the track */
   bridges: BuildingDef[];
   stations: StationDef[];
-  /** services and town buildings: they have no age of their own and belong to the first */
+  /** services and town buildings: listed in the first age */
   decor: DecorDef[];
-  /** what stands on the track, as the bar's Tools list has it: of the first age as well */
+  /** what the bar's Tools list has: on the track, of the first age; a pylon, of the age it opens in */
   tools: DecorDef[];
   works: BuildingDef[];
   /** recipes that a level of a works opens in this age */
@@ -94,8 +94,10 @@ export function ageNews(index: number): AgeNews {
     stations: STATION_DEFS.filter(
       (d) => here(`station:${d.id}`) && inSupplyMode(d) && openStation(d),
     ),
-    decor: index === 0 ? DECOR_DEFS.filter((d) => !d.onTrack) : [],
-    tools: index === 0 ? DECOR_DEFS.filter((d) => d.onTrack) : [],
+    decor: index === 0 ? DECOR_DEFS.filter((d) => !d.onTrack && !d.highVoltage) : [],
+    tools: DECOR_DEFS.filter((d) =>
+      d.highVoltage ? here(`decor:${d.id}`) : index === 0 && d.onTrack,
+    ),
     works: works.filter((b) => !b.bridge),
     recipes: BUILDING_DEFS.filter((b) => inSupplyMode(b) && inGame(`works:${b.id}`)).flatMap((b) =>
       offeredSwitches(b)

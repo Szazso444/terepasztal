@@ -5,12 +5,15 @@ import { el, btn } from './dom';
 import { STR } from '../strings';
 import type { Builder } from '../sim/build';
 import type { Commands } from '../sim/commands';
+import type { PowerGrid } from '../sim/power';
+import { powerJoins } from './decorPanel';
 import {
   buildingAltIn,
   buildingDef,
   buildingRecipe,
   buildingRate,
   buildingLevel,
+  givesPower,
   missingInput,
   type Building,
 } from '../sim/buildings';
@@ -39,6 +42,7 @@ export class BuildingPanel {
     private readonly builder: Builder,
     private readonly onClose: () => void,
     private readonly commands: Commands,
+    private readonly grid?: PowerGrid,
   ) {
     this.root = el(
       'div',
@@ -79,6 +83,33 @@ export class BuildingPanel {
     if (b.reason === 'inputs') return { kind: 'starved', missing: missingInput(b, store) };
     return { kind: 'running' };
   }
+  /**
+   * What a Power Plant or a Battery says of its connection: what it is wired to, and for a Battery
+   * what stands behind it and how hard the trains draw on it. None for any other works, and none
+   * while it is closed.
+   */
+  static powerLines(b: Building, grid: PowerGrid, builder: Builder): string[] {
+    const def = buildingDef(b.id);
+    const link = def.substation || givesPower(b) ? grid.linkAt(b.x, b.y) : null;
+    if (!link) return [];
+    const N = STR.powerNet;
+    const wired = link.pylons + link.poles + link.plants + link.batteries > 0;
+    const out = [powerJoins(link)];
+    if (def.substation) {
+      if (!link.fed) out.push(wired ? N.noPlant : N.batteryAlone);
+      else {
+        const rate = link.sources.reduce(
+          (sum, p) => sum + (builder.buildingAt(p.x, p.y)?.rate ?? 0),
+          0,
+        );
+        out.push(N.behind(Math.round(rate * 10) / 10));
+        const sub = builder.catenary?.substations.find((s) => s.x === b.x && s.y === b.y);
+        if (sub) out.push(N.load(Math.round((sub.load / sub.throughput) * 100)));
+      }
+    } else if (!wired) out.push(N.plantAlone);
+    return out;
+  }
+
   /** One-line status of the panel, with the colour class it is shown in. */
   static status(
     b: Building,
@@ -215,6 +246,12 @@ export class BuildingPanel {
       else body.append(row(STR.building.recipe, BuildingPanel.recipeText(b.id, b)));
       if (buildingRecipe(b).out.power)
         body.append(el('p', { class: 'dim', text: STR.building.feedsGrid }));
+      if (this.grid)
+        for (const line of BuildingPanel.powerLines(b, this.grid, this.builder)) {
+          const p = el('p', { class: 'dim' });
+          setRich(p, line);
+          body.append(p);
+        }
       body.append(row(STR.building.rate, STR.station.perWeek(Math.round(b.rate * 10) / 10)));
       body.append(row(STR.building.maxRate, STR.station.perWeek(buildingRate(b))));
       body.append(row(STR.building.status, st.text, st.cls));

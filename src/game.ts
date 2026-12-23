@@ -136,7 +136,7 @@ import {
   seasonFromDate,
   type Season,
 } from './sim/weather';
-import { decorOffset, type Decor, type GroundChange } from './sim/build';
+import { type Decor, type GroundChange } from './sim/build';
 import {
   buildingPicture,
   decorPicture,
@@ -1780,12 +1780,7 @@ export class Game implements UiHost {
       this.world.surfacePoint(x, y),
     );
     this.situationBadges.onPick = () => this.openSituations();
-    this.powerLines = new PowerLines((n) => {
-      const p = this.world.surfacePoint(n.x, n.y);
-      if (n.plant) return { x: p.x - 12, y: p.y - 42 };
-      const off = decorOffset({ id: 'power_line', rot: 0 });
-      return { x: p.x + off.dx, y: p.y + off.dy - 33 };
-    });
+    this.powerLines = new PowerLines((n) => this.world.surfacePoint(n.x, n.y));
     this.world.overlay.addChild(this.powerLines.root);
     this.applySeason(true);
     this.applySettings();
@@ -2351,7 +2346,7 @@ export class Game implements UiHost {
         !this.builder.stationAt(d.x, d.y)
       )
         this.world.setFlattened(d.x, d.y, false);
-      if (d.id === 'power_line') this.rebuildPower();
+      if (decorDefOf(d.id).power || decorDefOf(d.id).highVoltage) this.rebuildPower();
       return;
     }
     const pic = decorPicture(this.atlas, d, this.houses?.frameFor(d));
@@ -2368,6 +2363,7 @@ export class Game implements UiHost {
       if (t === Terrain.Hill) this.world.setFlattened(d.x, d.y, true);
       this.world.removeProps(d.x, d.y);
       this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      if (decorDefOf(d.id).highVoltage) this.rebuildPower();
     }
   }
   private onStationOrphaned(s: Station, orphaned: boolean) {
@@ -2572,6 +2568,14 @@ export class Game implements UiHost {
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
     this.overview.rebuildPower(this.power);
     this.powerLines.rebuild(this.power);
+    // each pylon stands across the line it carries
+    for (const d of this.builder.decor.values()) {
+      if (!decorDefOf(d.id).highVoltage) continue;
+      const axis = this.power.pylonAxis(d.x, d.y);
+      const pic = decorPicture(this.atlas, d, `structures/${d.id}_${axis}`);
+      const id = `decor:${d.x},${d.y}`;
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+    }
   }
   /** Arm positions of every semaphore, stepped towards the aspect they should show. */
   private semaphoreArms = new Map<number, { m: number; d: number; frame: string }>();

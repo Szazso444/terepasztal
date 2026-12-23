@@ -518,6 +518,20 @@ const EN = {
     /** the yield label floating over the tile, in whole units a week */
     label: (n: number) => `${n}/wk`,
   },
+  /** what a Power Plant, a Battery or a pylon is wired to */
+  powerNet: {
+    joins: (list: string) => `Wired to: ${list}`,
+    joinsNothing: 'Wired to nothing',
+    pylons: (n: number) => `${n} ${n === 1 ? 'pylon' : 'pylons'}`,
+    poles: (n: number) => `${n} ${n === 1 ? 'pole' : 'poles'}`,
+    plants: (n: number) => (n === 1 ? 'a Power Plant' : `Power Plants (${n})`),
+    batteries: (n: number) => `${n} ${n === 1 ? 'Battery' : 'Batteries'}`,
+    plantAlone: 'Chain Power Line poles to the rails, or put up pylons to a Battery.',
+    batteryAlone: 'Needs pylons or Power Line poles from a Power Plant.',
+    noPlant: 'No Power Plant behind these wires: carry them on to one.',
+    behind: (rate: number) => `Its plants make ${amountOf('power', rate)} a week`,
+    load: (pct: number) => `Trains draw ${pct}% of what it can pass`,
+  },
   decorInfo: {
     reach: (r: number) => `Reach: ${r} tiles`,
     serves: (n: string) => `Serves: ${n}`,
@@ -656,6 +670,11 @@ const EN = {
   },
   minimap: { title: 'Survey' },
   build: {
+    pylonJoins: (list: string) => `Joins: ${list}.`,
+    pylonAlone:
+      'Joins nothing: a pylon reaches 8 tiles to a pylon, 4 to a Power Plant or a Battery.',
+    pylonRun: (n: number, cost: string) => `${n} ${n === 1 ? 'pylon' : 'pylons'}: ${cost}`,
+    pylonBroken: 'The line comes in two: the ground between takes no pylon.',
     offMap: 'Outside the map',
     locked: 'Uncharted region',
     /** the sea of the map's rounded corner or bay covers part of the tile */
@@ -1071,7 +1090,9 @@ const EN = {
       deposit: (k: string) =>
         `Only on a tile with ${article(k)} ${k} deposit (marked on the map). Runs from the nearest store; no track needed.`,
       plant:
-        'On a free grass, forest, sand or level hill tile. Chain Power Line poles from it to reach the rails.',
+        'On a free grass, forest, sand or level hill tile. Chain Power Line poles from it to reach the rails; from the Electric Age pylons carry its power far to a Battery.',
+      pylon:
+        'On a free grass, forest, sand or level hill tile, not on track or road. Reaches a pylon 8 tiles away, a Power Plant or a Battery 4 tiles away. Drag to put up a line.',
       reclass:
         'Click a piece or drag along the line. A piece that does not fit stays as it was, shown in red.',
       ground:
@@ -3954,6 +3975,8 @@ const EN = {
       crew: 'Each crew member eats {n} {food} a week. A train pays at the next store where it fills up; owing more than a day of food, it runs at {pct} of its speed.',
       sand: 'In this production chain every train spreads {sand} on the rails and pays for it at the next store where it fills up.',
       electricHead: 'Electric running',
+      highVoltage:
+        'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',
       electric:
         'Electric engines need live wire. Chain {pole} poles from a power source ({plant}) to a {battery}, then lay wire along the track: it is live within {radius} tiles of a powered battery.',
       colSupply: 'Supply',

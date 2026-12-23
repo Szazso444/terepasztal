@@ -657,6 +657,8 @@ export interface DecorDef {
   /** the age it opens in, for the build bar; missing: from the start */
   tier?: number;
   power?: boolean;
+  /** a high-voltage pylon (src/sim/power.ts) */
+  highVoltage?: boolean;
   /**
    * Marks a townhouse: people live here and the house registry tracks how many. The number is
    * what a house from an old save starts with.
