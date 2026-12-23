@@ -554,6 +554,8 @@ export class Smoke {
     { owed: number; drain: number; n: number; x: number; y: number }
   >();
   private light = 0xffffff;
+  /** The train, by its place in the fleet, that is served first: see `emit`. */
+  private turn = 0;
   constructor(
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
@@ -595,8 +597,15 @@ export class Smoke {
   private emit(trains: Train[], dt: number, wx: number, wy: number) {
     const inside = insideAt.get(this.layer),
       thin = Math.min(1, FULL_SMOKE / Math.max(1, trains.length));
-    for (const t of trains) {
-      const steam = t.hasSteam,
+    // At the cap the trains take turns: the next frame starts with the first one left out, so the
+    // end of the fleet smokes as much as its head. Below the cap the turn never moves.
+    const n = trains.length,
+      first = n ? this.turn % n : 0;
+    let left = false;
+    for (let j = 0; j < n; j++) {
+      const i = (first + j) % n,
+        t = trains[i],
+        steam = t.hasSteam,
         moving = t.state === 'moving' && t.speed >= 0.05,
         pose = t.poses[0];
       if (!pose || !(steam ? moving || t.coal > 0 : t.hasDiesel && moving)) continue;
@@ -614,7 +623,13 @@ export class Smoke {
       stack.owed = Math.min(stack.owed + dt * out.rate * thin, 12);
       const count = Math.floor(stack.owed);
       stack.owed -= count;
-      const hidden = inside?.(at.x, at.y);
+      const hidden = inside?.(at.x, at.y),
+        room = MAX_PUFFS - this.puffs.length;
+      if (!left && !hidden && count > room) {
+        left = true;
+        // one that got a part of its puffs has had its turn
+        this.turn = room > 0 ? i + 1 : i;
+      }
       for (let k = 1; k <= count && !hidden && this.puffs.length < MAX_PUFFS; k++) {
         // a frame that owes several lays them along the way the chimney went in it
         const f = k / count,
@@ -634,7 +649,12 @@ export class Smoke {
       Object.assign(stack, { x, y });
       if (kind !== 'steam' || t.speed >= DRAIN_SPEED || hidden) continue;
       stack.drain += dt * 7;
-      if (stack.drain < 1 || this.puffs.length >= MAX_PUFFS) continue;
+      if (stack.drain < 1) continue;
+      if (this.puffs.length >= MAX_PUFFS) {
+        if (!left) this.turn = i;
+        left = true;
+        continue;
+      }
       stack.drain = 0;
       // out of the cylinders on the viewer's side, low and away from the engine
       const side = Math.cos(dir) >= Math.sin(dir) ? 1 : -1,
