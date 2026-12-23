@@ -252,6 +252,10 @@ export const HU_NAMES = {
     },
   },
   cargo: {
+    goods: { name: 'Áru' },
+    electronics: { name: 'Elektronika' },
+    plastics: { name: 'Műanyag' },
+    luxury: { name: 'Luxuscikk' },
     water: { name: 'Víz' },
     wheat: { name: 'Búza' },
     stone: { name: 'Kő' },
@@ -323,6 +327,19 @@ export const HU_NAMES = {
     copper_mine: { name: 'Rézbánya', flavor: 'Rézércet bányászik a köves talajból a huzalműnek.' },
   },
   buildings: {
+    workshop: {
+      name: 'Műhely',
+      flavor: 'Vasból és fából kovácsol árut, amit a városok megvesznek.',
+    },
+    electronics_works: {
+      name: 'Elektronikai üzem',
+      flavor: 'Huzalból és vasból elektronikát szerel össze.',
+    },
+    plastics_works: { name: 'Műanyaggyár', flavor: 'Olajból műanyagot bont.' },
+    luxury_works: {
+      name: 'Luxuscikkgyár',
+      flavor: 'Elektronikából és műanyagból a legdrágább holmikat készíti.',
+    },
     windmill: {
       name: 'Szélmalom',
       flavor: 'Búzát őröl élelemmé. Egy búzából 5 élelem lesz, fejlesztésekkel 7, 9, 11, 13 és 15.',
@@ -689,4 +706,5 @@ export const HU_MIGRATIONS: Record<number, string> = {
   29: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
   31: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
   33: 'a szerződések határidejét elmulasztani sokkal többe kerül, mint eddig (Normálon a kifizetés 15%-a, Nehézen 30%-a, Könnyűn semmi), a lemondás ennek a fele, és ez a már elvállalt szerződésekre is áll; az egymás után időben teljesített szerződések növekvő bónuszt adnak, ez a sorozat 0-ról indul',
+  35: 'az üzemek az első receptjükön dolgoznak',
 };

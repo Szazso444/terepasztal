@@ -54,6 +54,19 @@
         "iron": 2
       }
     },
+    "switches": [
+      {
+        "id": "arc",
+        "fromLevel": 3,
+        "in": {
+          "iron_ore": 2,
+          "power": 2
+        },
+        "out": {
+          "iron": 2
+        }
+      }
+    ],
     "perWeek": 30,
     "doors": [
       {
@@ -115,6 +128,18 @@
         "diesel": 1
       }
     },
+    "switches": [
+      {
+        "id": "plastics",
+        "fromLevel": 4,
+        "in": {
+          "crude": 2
+        },
+        "out": {
+          "plastics": 1
+        }
+      }
+    ],
     "perWeek": 30,
     "span": {
       "w": 3,
