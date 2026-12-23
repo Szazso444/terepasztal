@@ -43,11 +43,16 @@ ARMS = ((11.0, 2.6), (13.4, 3.2), (15.8, 2.2))  # where a wire hangs, and how fa
 PEAK = 17.0
 STRING = 0.75  # an insulator string, from the arm's steel down to the wire
 POLE, POLE_ARM, POLE_HALF = 6.0, 5.7, 0.9
-TAKEOFF, TAKEOFF_AT = 2.5, (-1.1, 0.0, 1.1)  # the wires leave from the insulators' tips
+TAKEOFF, TAKEOFF_AT = 4.0, (-1.8, 0.0, 1.8)  # the wires leave from the insulators' tips
 STAY = 0.5  # the eye a stay is tied to
 MAST, REACH, CONTACT, CARRIER = 8.0, 3.0, 6.1, 7.3
-SHADE_REACH = {'pylon': 0.62, 'power_line': 0.34, 'mast': 0.3, 'takeoff': 0.3, 'stay_anchor': 0.2}  # tiles the shadow runs before it is gone
-CONTACT_SHADE = {'power_line': (0.085, 0.75), 'stay_anchor': (0.1, 0.8)}  # how far the dark at the foot reaches, and how dark it is
+# The shadow on the ground is the buildings' (src/render/groundFit.ts): their light, tiles along it for a
+# tile of height, colour; how dark a post's own is, and where it has faded out (tiles)
+CAST = Vector((-1, 0.3, 0)) * (45.255 * math.cos(math.radians(30)) / 34) + Vector((0, 0, 1))
+SHADE_RGB = np.array([20, 24, 28]) / 255
+SHADE = {'pylon': (0.72, 2.2), 'power_line': (0.8, 1.35), 'mast': (0.38, 1.1), 'takeoff': (0.6, 0.9), 'stay_anchor': (0.4, 0.3)}
+# under each foot: how far the dark reaches (tiles), how dark it is
+CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.085, 0.75), 'mast': (0.095, 0.7), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
 
 
 class Steel(Kit):
@@ -56,6 +61,7 @@ class Steel(Kit):
     def __init__(self, seed):
         super().__init__(seed)
         self.snow = []
+        self.feet = []  # where it stands, metres: (0, 0) when nothing is said
 
     def lies(self, *lines):
         self.snow += [(Vector(a) / TILE_M, Vector(b) / TILE_M) for a, b in lines]
@@ -86,6 +92,7 @@ def pylon():
     at = lambda c, z: (c[0] * half(z), c[1] * half(z), z)
     for c in corners:
         k.block(STONE, c[0] * half(0), c[1] * half(0), 0, 0.62, 0.62, 0.34, 0.8)
+        k.feet.append((c[0] * half(0), c[1] * half(0)))
     # the bracing of each side, then the four legs over it
     for side in range(4):
         a, b = corners[side], corners[(side + 1) % 4]
@@ -167,25 +174,41 @@ def tuft(k, count, reach, tall):
 
 
 def takeoff():
-    """The beam stands across the line, along x here."""
+    """The beam stands across the line, along x here: two lattice legs on concrete, a girder, three insulators."""
     k = Steel(34)
-    beam = TAKEOFF - 0.62
+    beam = TAKEOFF - 1.12
     for s in (-1, 1):
-        x = s * 1.38
-        k.block(STEEL_D, x, 0, 0, 0.4, 0.4, 0.07)
+        x = s * 2.25
+        k.feet.append((x, 0))
+        k.block(STONE, x, 0, 0, 0.95, 0.95, 0.34, 0.86)
         since = len(k.parts)
-        for y in (-0.12, 0.12):
-            k.bar(STEEL_L if y < 0 else STEEL, (x, y, 0.05), (x, y, beam), 0.065)
-        for i in range(5):
-            lo, hi = 0.1 + (beam - 0.15) * i / 5, 0.1 + (beam - 0.15) * (i + 1) / 5
-            k.bar(STEEL_D, (x, 0.12 if i % 2 else -0.12, lo), (x, -0.12 if i % 2 else 0.12, hi), 0.035)
+        wide = lambda z: 0.34 - 0.2 * z / beam
+        steps = np.linspace(0.3, beam, 5)
+        for lo, hi in zip(steps, steps[1:]):
+            for q in (-1, 1):
+                k.bar(STEEL_D, (x - 0.16, q * wide(lo), lo), (x - 0.16, -q * wide(hi), hi), 0.05)
+                k.bar(STEEL_D, (x - q * 0.16, -wide(lo), lo), (x + q * 0.16, -wide(hi), hi), 0.05)
         k.join(since)
-        k.bar(STEEL, (x, 0.75, 0.05), (x, 0.1, beam - 0.25), 0.055)
-    k.block(STEEL_L, 0, 0, beam, 3.06, 0.3, 0.17)
-    k.lies(((-1.5, 0, beam + 0.17), (1.5, 0, beam + 0.17)))
+        since = len(k.parts)
+        for dx in (-0.16, 0.16):
+            for q in (-1, 1):
+                k.bar(STEEL_L if q < 0 else STEEL, (x + dx, q * wide(0.3), 0.3), (x + dx, q * wide(beam), beam), 0.085)
+        k.join(since)
+    since = len(k.parts)
+    ends = np.linspace(-2.5, 2.5, 9)
+    for i, (lo, hi) in enumerate(zip(ends, ends[1:])):
+        z0, z1 = (beam, beam + 0.36) if i % 2 else (beam + 0.36, beam)
+        for y in (-0.15, 0.15):
+            k.bar(STEEL_D, (lo, y, z0), (hi, y, z1), 0.045)
+    k.join(since)
+    for z in (beam, beam + 0.36):
+        for y in (-0.15, 0.15):
+            k.block(STEEL_L if y < 0 else STEEL, 0, y, z - 0.055, 5.1, 0.11, 0.11)
+    k.block(STEEL_L, 0, 0, beam + 0.4, 5.1, 0.42, 0.06)
+    k.lies(((-2.5, 0, beam + 0.46), (2.5, 0, beam + 0.46)), ((-2.25, 0, 0.34), (-1.95, 0, 0.34)), ((1.95, 0, 0.34), (2.25, 0, 0.34)))
     for x in TAKEOFF_AT:
-        k.discs((x, 0, beam + 0.17), (x, 0, TAKEOFF - 0.06), 0.13, 4)
-        k.bar(CAP, (x, 0, TAKEOFF - 0.06), (x, 0, TAKEOFF + 0.02), 0.075, n=8)
+        k.discs((x, 0, beam + 0.46), (x, 0, TAKEOFF - 0.08), 0.22, 4)
+        k.bar(CAP, (x, 0, TAKEOFF - 0.08), (x, 0, TAKEOFF + 0.03), 0.12, n=8)
     return k
 
 
@@ -238,6 +261,7 @@ def turned(kit, angle):
     turn = Matrix.Rotation(-angle, 4, 'Z')
     yard.moved(kit, 0, turn)
     kit.snow = [(turn @ a, turn @ b) for a, b in kit.snow]
+    kit.feet = [(turn @ Vector((x, y, 0))).to_2d() for x, y in kit.feet]
     return kit
 
 
@@ -280,20 +304,27 @@ def main():
             meta[name]['snow'] = marks(kit, meta[name]['ax'], meta[name]['ay'])
             continue
         (a,), ax, ay, _ = harbour.shoot(kit, [0], o.samples, tmp)
+        # room for the shadow, which falls to the lower right
+        deep, reach = SHADE[kind]
+        out_x, out_y = math.ceil(0.7 * 32 * TEXELS * reach) + 16, math.ceil(1.3 * 16 * TEXELS * reach) + 16
+        a = np.pad(a, ((0, out_y), (0, out_x), (0, 0)))
         h, w = a.shape[:2]
-        tone, most = yard.SHADE
-        # the shadow is soft and gone a little way from the foot: a post's whole length of it would lie
-        # over the next tiles, in front of what stands there
         ys, xs = np.mgrid[0:h, 0:w].astype(float)
         sx, sy = (xs - ax) / TEXELS / 32, (ys - ay) / TEXELS / 16
-        far = np.hypot((sx + sy) / 2, (sx - sy) / 2)
+        gx, gy = (sx + sy) / 2, (sx - sy) / 2  # the ground there, in Blender's x and y
+        sun, boats.SUN = boats.SUN, CAST
         dark = yard.shadow(kit, 0, h, w, ax, ay)
-        for _ in range(3):
-            dark = (dark + np.roll(dark, 2, 0) + np.roll(dark, -2, 0) + np.roll(dark, 2, 1) + np.roll(dark, -2, 1)) / 5
-        dark = dark * most * np.clip(1 - far / SHADE_REACH[kind], 0, 1) ** 0.7
-        if kind in CONTACT_SHADE:
-            reach, deep = CONTACT_SHADE[kind]
-            dark = np.maximum(dark, deep * np.exp(-((far / reach) ** 2)))
+        boats.SUN = sun
+        dark[:14] = dark[-14:] = dark[:, :14] = dark[:, -14:] = 0  # the blur below runs round the edges
+        for _ in range(4):
+            dark = (dark + np.roll(dark, 3, 0) + np.roll(dark, -3, 0) + np.roll(dark, 3, 1) + np.roll(dark, -3, 1)) / 5
+        along = (gx - 0.3 * gy) / 1.09
+        dark = dark * deep * np.clip(1 - np.clip(along, 0, None) / reach, 0, 1) ** 0.8
+        spread, patch = CONTACT_SHADE[kind]
+        for fx, fy in kit.feet or [(0, 0)]:
+            far = np.hypot(gx - fx / TILE_M - 0.012, gy - fy / TILE_M + 0.004)
+            dark = np.maximum(dark, patch * np.exp(-((far / spread) ** 2)))
+        tone = SHADE_RGB
         top, under = a[..., 3:4], dark[..., None]
         all_ = top + under * (1 - top)
         rgb = a[..., :3] * top + tone * under * (1 - top)
