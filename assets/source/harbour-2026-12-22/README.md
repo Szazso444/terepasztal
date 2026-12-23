@@ -8,6 +8,8 @@ outside model or picture is used.
 | -------------------- | ----------------------------------------------- | ------------------------------- |
 | `harbour-r<k>.png`   | the house on its quay, every level one picture  | `tools/illustrated-sprites.mjs` |
 | `jetty-r<k>-<n>.png` | the jetty in four pieces, from the quay outward | `tools/boat-sprites.mjs`        |
+| `load-r<k>.png`      | the crate on the crane                          | `tools/boat-sprites.mjs`        |
+| `lit-r<k>-*.png`     | the light on house and jetty at night, added    | `tools/boat-sprites.mjs`        |
 | `water-r<k>.png`     | the shade and the light rim on the water        | `tools/boat-sprites.mjs`        |
 | `yard/*-r<k>.png`    | what lies on the shore beside the house         | `tools/boat-sprites.mjs`        |
 

@@ -126,6 +126,8 @@ const BURNS: Readonly<
 const GLOW = 0.95,
   POOL = 0.75;
 const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
+/** What takes more room than its foot: a yard keeps well off it. */
+const BULKY = /^isle\/(hut|shelter|wreck|boat|boat_over|nets)$/;
 /** Seconds between two looks at the foam: it breathes very slowly. */
 const FOAM_EVERY = 0.15;
 
@@ -191,7 +193,8 @@ export class RiverBanks {
         for (const p of this.tiles.get(i) ?? []) {
           if (LOW_ISLE.has(p.id) || LOW_ISLE.has(`banks/${p.id}`) || WILD_PLANTS.has(p.id))
             continue;
-          if (Math.hypot(p.x - x, p.y - y) < r + (p.stands?.r ?? 0.22)) return false;
+          if (Math.hypot(p.x - x, p.y - y) < r + (BULKY.test(p.id) ? 0.55 : (p.stands?.r ?? 0.22)))
+            return false;
         }
         for (const p of map.props.get(i) ?? [])
           if (isTree(p.kind) && Math.hypot(tx + p.ox - x, ty + p.oy - y) < r + 0.1) return false;

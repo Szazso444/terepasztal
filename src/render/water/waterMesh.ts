@@ -134,6 +134,7 @@ export class WaterMesh {
         noise: this.pictures.get('uNoise')!,
         w: this.host.map.w,
         h: this.host.map.h,
+        rim: EDGE_SEA,
         ...originOf(this.host.map),
       };
     return this.shoreNow;

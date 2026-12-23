@@ -13,8 +13,7 @@ import {
 import type { Shallows } from './boats';
 
 /**
- * What stands in the water seen upside down in it, broken by the ripples: the boats, and a
- * harbour's house where its quay faces the camera. Every picture is laid in its place each frame,
+ * What stands in the water seen upside down in it, broken by the ripples: the boats. Every picture is laid in its place each frame,
  * all those of one atlas page in one draw. A picture is a frame of the atlas turned over; which one
  * shows the thing from below is for the caller to say.
  */
@@ -182,9 +181,7 @@ export class Mirrors {
 
   /**
    * Lays `texture` upside down with its anchor at (x, y), world pixels, over map point (tx, ty): what is `t` above the anchor
-   * comes to lie `t` below it. `skew` leans it for a wall that runs off slantwise: world pixels down
-   * for each to the right. The picture shows from `from` pixels below the line through the anchor,
-   * leaned by `edge` in the same way.
+   * comes to lie `t` below it.
    */
   lay(
     texture: Texture,
@@ -195,9 +192,6 @@ export class Mirrors {
     tx: number,
     ty: number,
     cover: number,
-    skew = 0,
-    from = 0,
-    edge = 0,
   ) {
     const p = this.page(texture.source);
     if (p.used >= MOST || cover <= 0) return;
@@ -206,22 +200,23 @@ export class Mirrors {
       right = left + texture.width,
       top = anchorY * texture.height,
       bottom = top - texture.height;
+    const { rim } = this.shore!;
     let o = p.used++ * 4 * STRIDE;
     for (let k = 0; k < 4; k++) {
       const east = k === 1 || k === 2,
         south = k > 1,
         dx = east ? right : left,
-        dy = (south ? bottom : top) + skew * dx;
+        dy = south ? bottom : top;
       p.data[o++] = x + dx;
       p.data[o++] = y + dy;
       p.data[o++] = east ? x1 : x0;
       p.data[o++] = south ? y2 : y0;
       p.data[o++] = Math.min(x0, x2) + 0.5 / texture.source.width;
       p.data[o++] = Math.max(x0, x2) - 0.5 / texture.source.width;
-      p.data[o++] = dy - from - edge * dx;
+      p.data[o++] = dy;
       p.data[o++] = cover;
-      p.data[o++] = (tx + dx / 64 + dy / 32 + 0.5) / this.shore!.w;
-      p.data[o++] = (ty + dy / 32 - dx / 64 + 0.5) / this.shore!.h;
+      p.data[o++] = (tx + dx / 64 + dy / 32 + 0.5 + rim) / (this.shore!.w + 2 * rim);
+      p.data[o++] = (ty + dy / 32 - dx / 64 + 0.5 + rim) / (this.shore!.h + 2 * rim);
     }
   }
 }

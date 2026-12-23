@@ -12,12 +12,13 @@
  * `boats/wake` is one short stroke of the wake. The harbour's jetty lies here too, beside its boats:
  * `boats/jetty_r<turn>_<piece>` from the quay outward, and `boats/jetty_water_r<turn>`, the shade and
  * the light rim on the water under it and the quay (tools/asset-pipeline/harbour/render.py);
- * `boats/yard_<piece>_r<turn>` is what lies on the shore beside it (harbour/yard.py), `boats/rope` a
+ * `<boat>_<heading>_lit` and `boats/lit_r<turn>_<piece>` are the light on them at night, to be added;
+ * `boats/load_r<turn>` hangs on the crane; `boats/yard_<piece>_r<turn>` is what lies on the shore beside it (harbour/yard.py), `boats/rope` a
  * rope that hangs between a boat and its post.
  *
  * pngjs only.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { capPng } from './atlas-cap.mjs';
@@ -126,11 +127,15 @@ export function boatFrames(source = SOURCE_DIR) {
   ];
   for (const [id, { w, h, ax, ay }] of Object.entries(boats)) {
     const sheet = PNG.sync.read(readFileSync(join(source, `${id}.png`)));
+    const lit = existsSync(join(source, `${id}_lit.png`))
+      ? PNG.sync.read(readFileSync(join(source, `${id}_lit.png`)))
+      : null;
     for (let k = 0; k < HEADINGS; k++) {
       const whole = capPng(frameOf(sheet, w, h, k)).png;
       for (const [suffix, picture] of [
         ['', whole],
         ['_foam', capPng(foamOf(whole)).png],
+        ...(lit ? [['_lit', capPng(frameOf(lit, w, h, k)).png]] : []),
       ]) {
         const cut = trim(picture);
         items.push({
@@ -151,9 +156,14 @@ export function jettyFrames(source = HARBOUR_DIR) {
     items = [];
   for (const [id, { ax, ay }] of Object.entries(pictures)) {
     const [kind, turn, piece] = id.split('-');
-    if (kind !== 'jetty' && kind !== 'water') continue;
+    if (!['jetty', 'water', 'load', 'lit'].includes(kind)) continue;
     const png = PNG.sync.read(readFileSync(join(source, `${id}.png`)));
-    const key = kind === 'water' ? `jetty_water_${turn}` : `jetty_${turn}_${piece}`;
+    const key =
+      kind === 'water'
+        ? `jetty_water_${turn}`
+        : kind === 'load'
+          ? `load_${turn}`
+          : `${kind}_${turn}_${piece}`;
     items.push({ key: `boats/${key}`, png: capPng(png).png, ax, ay });
   }
   return items;

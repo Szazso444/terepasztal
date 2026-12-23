@@ -11,7 +11,6 @@ import { seaward, type Harbour } from '../sim/harbour';
 import { at } from './harbourBoats';
 import { yardOf, type YardPiece } from './harbourYard';
 import { JETTY } from './water/boats';
-import type { Mirrors } from './water/mirror';
 import type { HarbourAt, StandsInWater, WaterLamp } from './water/parts';
 
 /** Pieces of a jetty from the quay outward, where the first one's middle is, and their step. */
@@ -47,21 +46,14 @@ interface Jetty {
   pieces: Sprite[];
   water: Sprite | null;
   lamps: { light: Sprite; glimmer: Sprite }[];
+  /** the light on the house and on each piece at night, added over them */
+  lit: Sprite[];
 }
 
 /** Where a jetty's piles stand, from the quay out, in tiles (tools/asset-pipeline/harbour/render.py). */
 const PILES = Array.from({ length: JETTY.pairs }, (_, k) => JETTY.first + JETTY.step * k);
 /** Seconds between two looks at what was built where the yard's things lie. */
 const YARD_EVERY = 1.5;
-/** How much of the house shows in the still water before its quay. */
-const HOUSE_COVER = 0.5;
-
-/** The house by turn, where its quay faces the camera, and how far out its wall stands. */
-const HOUSE: Readonly<Record<number, string>> = {
-    1: 'structures/harbour_1_r1',
-    2: 'structures/harbour_1_r2',
-  },
-  WALL = 0.3;
 
 export class Jetties {
   /** its piles and its lanterns, for the water's shader; new lists when a harbour comes or goes */
@@ -85,13 +77,19 @@ export class Jetties {
 
   get count() {
     let n = this.yard.length;
-    for (const j of this.list) n += j.pieces.length + (j.water ? 1 : 0) + j.lamps.length * 2;
+    for (const j of this.list)
+      n += j.pieces.length + j.lit.length + (j.water ? 1 : 0) + j.lamps.length * 2;
     return n;
   }
 
   set(harbours: readonly Harbour[]) {
     for (const j of this.list)
-      for (const s of [...j.pieces, j.water, ...j.lamps.flatMap((l) => [l.light, l.glimmer])])
+      for (const s of [
+        ...j.pieces,
+        j.water,
+        ...j.lit,
+        ...j.lamps.flatMap((l) => [l.light, l.glimmer]),
+      ])
         s?.destroy();
     this.list = harbours.map((h) => this.build(h));
     this.piles = harbours.flatMap((h) =>
@@ -142,6 +140,27 @@ export class Jetties {
       s.zIndex = depthKey(p.x, p.y, 10);
       pieces.push(s);
     }
+    // the house's picture is one: what hangs over the water before it goes over the whole of it
+    const front = depthKey(h.x + h.w - 1, h.y + h.h - 1, 21.3),
+      load = this.sprite(`boats/load_r${h.rot}`, c.x, c.y, this.host.objects);
+    if (load) {
+      load.zIndex = jettyBehind(h.rot) ? depthKey(c.x, c.y, 0) : front;
+      pieces.push(load);
+    }
+    const lit: Sprite[] = [];
+    for (let n = -1; n < PIECES; n++) {
+      const s = this.sprite(
+        `boats/lit_r${h.rot}_${n < 0 ? 'house' : n}`,
+        c.x,
+        c.y,
+        this.host.objects,
+      );
+      if (!s) continue;
+      s.blendMode = 'add';
+      s.label = 'emissive';
+      s.zIndex = n < 0 ? front + 0.1 : (pieces[n]?.zIndex ?? 0) + 0.1;
+      lit.push(s);
+    }
     const lamps: Jetty['lamps'] = [];
     for (const { far, side, quay } of LAMPS) {
       // turned to 3, the tower hides the quay's lantern
@@ -164,13 +183,14 @@ export class Jetties {
       // the jetty's stands on the outermost piece, which can lie nearer the camera than its lamp
       light.zIndex = quay
         ? depthKey(h.x + h.w - 1, h.y + h.h - 1, 21.5)
-        : Math.max(depthKey(p.x, p.y, 11), (pieces.at(-1)?.zIndex ?? 0) + 1);
+        : Math.max(depthKey(p.x, p.y, 11), (pieces[PIECES - 1]?.zIndex ?? 0) + 1);
       lamps.push({ light, glimmer });
     }
     return {
       pieces,
       water: this.sprite(`boats/jetty_water_r${h.rot}`, c.x, c.y, this.host.ground),
       lamps,
+      lit,
     };
   }
 
@@ -201,13 +221,16 @@ export class Jetties {
       this.places.some((h) => {
         const far = (x - h.x) * h.outX + (y - h.y) * h.outY,
           side = Math.abs((y - h.y) * h.outX - (x - h.x) * h.outY);
-        return far > 0.4 && far < JETTY.end + 0.6 && side < 1.15;
+        return far > 0.4 && far < JETTY.end + 0.6 && side < 1.6;
       })
     );
   }
   /** The tiles of the harbours' water and yards. */
   *heldTiles(): Generator<{ x: number; y: number }> {
-    for (const h of this.harbours) yield* h.water;
+    for (const h of this.harbours)
+      for (const t of h.water)
+        for (let y = t.y - 1; y <= t.y + 1; y++)
+          for (let x = t.x - 1; x <= t.x + 1; x++) yield { x, y };
     for (const p of this.lying) yield* p.tiles;
   }
   /** A frame: the yard makes room for what is built, and spreads again where that goes. */
@@ -216,36 +239,6 @@ export class Jetties {
     this.sinceYard = 0;
     this.layYard();
   }
-  /**
-   * The houses in the water before them. Only a quay that faces the camera shows its house there.
-   * A point of the wall `t` over its foot is seen `t` below that foot, and the foot runs off
-   * slantwise over the screen; the quay's own edge hides the first of it.
-   */
-  mirror(into: Mirrors) {
-    if (!this.shown) return;
-    for (const h of this.harbours) {
-      const key = HOUSE[h.rot];
-      if (!key || !this.host.atlas.has(key)) continue;
-      const f = this.host.atlas.get(key),
-        c = at(h, 0, 0),
-        p = this.host.surface(c.x, c.y),
-        lean = seaward(h.rot) === Dir.E ? -1 : 1;
-      into.lay(
-        f.texture,
-        f.anchorX,
-        f.anchorY,
-        p.x,
-        p.y + WALL * 64,
-        c.x + WALL * 2,
-        c.y + WALL * 2,
-        HOUSE_COVER,
-        lean,
-        (JETTY.quay - 2 * WALL) * 32,
-        lean / 2,
-      );
-    }
-  }
-
   setTint(tint: number) {
     for (const s of this.yard) s.tint = tint;
     for (const j of this.list) for (const s of j.pieces) s.tint = tint;
@@ -254,12 +247,18 @@ export class Jetties {
   setNight(night: number) {
     this.night = night;
     const lit = this.shown && night > 0.05;
-    for (const { lamps } of this.list)
+    for (const { lamps, lit: shone } of this.list) {
+      for (const s of shone) {
+        s.visible = lit;
+        s.alpha = night;
+      }
       for (const { light, glimmer } of lamps) {
         light.visible = glimmer.visible = lit;
         light.alpha = night * LIGHT.alpha;
-        glimmer.alpha = night * GLIMMER.alpha;
+        // the water's shader draws the lamp out in the water itself
+        glimmer.alpha = night * GLIMMER.alpha * (this.shaded ? 0.35 : 1);
       }
+    }
   }
   /** `near` false (the far view) hides them; `shaded`: the water's shader draws. */
   show(near: boolean, shaded: boolean) {

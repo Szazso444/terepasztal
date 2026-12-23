@@ -78,6 +78,8 @@ interface Floater {
   phase: number;
   body: Sprite;
   foam: Sprite | null;
+  /** the light of its lantern and of the sky on it at night, added over it */
+  lit: Sprite | null;
   heading: number;
   voyage: Voyage | null;
   wake: Sprite[];
@@ -175,7 +177,8 @@ export class Floaters {
     this.stale = true;
   }
   private clear(f: Floater) {
-    for (const s of [f.body, f.foam, ...f.wake, f.lamp?.lantern, f.lamp?.glimmer]) s?.destroy();
+    for (const s of [f.body, f.foam, f.lit, ...f.wake, f.lamp?.lantern, f.lamp?.glimmer])
+      s?.destroy();
     for (const r of f.ropes) r.sprite.destroy();
     f.beam?.destroy({ children: true });
   }
@@ -249,6 +252,7 @@ export class Floaters {
       phase: hash2(wx, wy, map.seed + 2141) * Math.PI * 2,
       body,
       foam,
+      lit: null,
       heading,
       voyage: null,
       wake: [],
@@ -351,7 +355,6 @@ export class Floaters {
     const mirrors = shaded && near ? this.mirrors : null;
     if (this.mirrors) this.mirrors.root.visible = mirrors !== null;
     if (shaded) mirrors?.begin(clock, moving ? 1 : 0.4, shaded);
-    if (mirrors) this.jetties.mirror(mirrors);
     for (const f of this.all()) {
       f.shownFor = Math.min(APPEAR, f.shownFor + dt);
       this.move(f, dt, clock, near, moving, view, mirrors);
@@ -432,6 +435,7 @@ export class Floaters {
             at.y < view.y + view.h + MARGIN)),
       alpha = f.shownFor / APPEAR;
     f.body.visible = shown;
+    if (f.lit) f.lit.visible = shown;
     if (f.foam) f.foam.visible = shown && !mirrors;
     for (const s of f.wake) s.visible = shown && !mirrors;
     for (const r of f.ropes) r.sprite.visible = shown && lies;
@@ -481,6 +485,7 @@ export class Floaters {
       const key = `boats/${f.id}_${f.heading}`;
       this.wear(f.body, key);
       if (f.foam) this.wear(f.foam, `${key}_foam`);
+      if (f.lit) this.wear(f.lit, `${key}_lit`);
       f.body.rotation = swell
         ? 0.022 * Math.sin(clock * 1.05 + f.phase * 1.7) +
           SWAY.turn * f.rest * Math.sin(clock * 0.62 + f.phase)
@@ -501,11 +506,24 @@ export class Floaters {
         );
       }
     }
+    const lit = this.night > 0.05 && this.host.atlas.has(`boats/${f.id}_${f.heading}_lit`);
+    if (lit && !f.lit) {
+      f.lit = this.sprite(`boats/${f.id}_${f.heading}_lit`, this.host.objects)!;
+      f.lit.blendMode = 'add';
+      f.lit.label = 'emissive';
+    }
     f.body.position.set(px, py + (swell ? 0.7 * Math.sin(clock * 1.4 + f.phase) : 0));
     f.body.scale.x = turn;
     f.body.alpha = alpha;
     f.body.zIndex = depthKey(x, y, 10);
     if (!f.voyage || pace === 0) f.body.zIndex = Math.max(f.body.zIndex, f.over);
+    if (f.lit) {
+      f.lit.visible = lit;
+      f.lit.position.copyFrom(f.body.position);
+      f.lit.rotation = f.body.rotation;
+      f.lit.zIndex = f.body.zIndex + 0.1;
+      f.lit.alpha = alpha * this.night;
+    }
     if (lies) this.pull(f, angle, clock, moving);
     if (f.foam) {
       f.foam.position.set(px, py);
@@ -532,7 +550,7 @@ export class Floaters {
         y = f.body.y + s * end - (k ? 4.5 : 6),
         dx = post.x - x,
         dy = post.y - r.up - y,
-        slack = moving ? 0.75 + 0.35 * Math.sin(clock * 0.41 + f.phase * 2 + k * Math.PI) : 0.75;
+        slack = moving ? 1.05 + 0.3 * Math.sin(clock * 0.41 + f.phase * 2 + k * Math.PI) : 1.05;
       r.sprite.position.set(x, y);
       // the sag hangs down whichever way the rope runs
       const back = dx < 0 ? -1 : 1;
