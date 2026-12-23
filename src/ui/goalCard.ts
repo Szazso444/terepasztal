@@ -300,7 +300,9 @@ export class GoalCard {
     const goal = this.h.loop.goal;
     if (!goal) return;
     const res = this.h.loop.buildAndSend(goal);
-    // a refusal is not said again here: the card asks the gate and shows what is in the way
+    // a refusal is not said again here: the card asks the gate and shows what is in the way.
+    // A replacement's gate is not asked beforehand, so its refusal is said
+    if (res.kind === 'refused' && goal.replaces !== undefined) this.h.toast(res.reason, 'warn');
     if (res.kind === 'sent') this.h.sent(res.train, res.built);
   }
 
@@ -424,6 +426,7 @@ export class GoalCard {
     this.caption.style.display = goal ? '' : 'none';
     this.summary.style.display = goal ? '' : 'none';
     this.root.classList.toggle('proposals', !goal && !trouble);
+    this.root.classList.toggle('trouble', !!trouble);
     this.root.style.display = visible && (goal || trouble || offered.length) ? '' : 'none';
   }
 
@@ -529,7 +532,8 @@ export class GoalCard {
       ? blockerWords(goal, { blockers: [next] }, names)
       : blockerWords(goal, plan, names);
     const first = mats.rows[0];
-    const send = early ? null : this.sendNow(goal);
+    // a replacement has the old train's place on the line: the gate is not in its way
+    const send = early || swap ? null : this.sendNow(goal);
     // every line has its train and only that stands in the way: a passing loop is the other way out
     const crowded =
       !ready &&

@@ -4027,7 +4027,7 @@ const EN = {
     gainLoad: (pct: number) => `hauls ${pct}% more`,
     gainSpeed: (pct: number) => `goes ${pct}% faster`,
     gainPower: (pct: number) => `pulls ${pct}% more`,
-    gainNone: 'the same, newer',
+    gainNone: 'no better yet',
     stepTitle: (step: string, n: number, of: number) => `${step} ${n}/${of}`,
     readyToast: 'All the material is here. Your train can be built.',
     more: (n: number) => `+${n} more`,
@@ -4102,7 +4102,7 @@ const EN = {
     nothingMakes: (good: string, name: string) =>
       `Nothing makes ${good} yet. ${article(name) === 'an' ? 'An' : 'A'} ${name} would.`,
     buildAnother: (name: string, good: string) => `${name} would help with ${good}.`,
-    besideDepot: 'Beside the depot it works from the stock: no warehouse, no train to fetch.',
+    besideDepot: 'Beside the depot it needs no train.',
     slow: (good: string, name: string) => `${good} comes slowly. One more ${name} helps.`,
     canBuy: (good: string) => `${good} can be bought at the market.`,
     noMoney: (good: string) => `No money for it. Sell some ${good} first.`,

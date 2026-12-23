@@ -95,6 +95,12 @@ describe('blockerWords', () => {
   it('is silent when nothing stands in the way', () => {
     expect(words([])).toBeNull();
   });
+  it('asks for track before a station while every line has its train', () => {
+    const own: Blocker = { kind: 'stop', depotId: 4, own: true };
+    const full = blockerWords(goal, { blockers: [own] }, { ...names, needsTrack: () => true });
+    expect(full?.button?.act.kind).toBe('track');
+    expect(words([own])?.button?.act.kind).toBe('build');
+  });
   it('asks for an engine', () => {
     expect(words([], { ...goal, locos: [] })?.button?.act.kind).toBe('depot');
   });

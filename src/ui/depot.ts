@@ -19,6 +19,7 @@ import {
   wagonDef,
   levelMul,
   type WagonDef,
+  type Item,
 } from '../gacha/items';
 import { isWorksTrain, mendRate } from '../sim/mendSkills';
 import {
@@ -1331,10 +1332,18 @@ export class DepotScreen implements Screen {
     this.seekMaintenance = false;
   }
 
+  /** The vehicles the draft may take: the free ones, and those of the train it replaces. */
+  private available(kind: StockKind): Item[] {
+    const id = this.replaced()?.id ?? null;
+    return this.inventory.items.filter(
+      (i) => i.kind === kind && (i.assigned === null || i.assigned === id),
+    );
+  }
+
   /** The picks that left the free stock go from the draft: the counts and the rows show it. */
   private pruneDraft() {
     const prune = (k: StockKind, picks: number[]) => {
-      const free = this.inventory.free(k);
+      const free = this.available(k);
       const open = [...free.map((i) => i.uid), ...this.news.keys()];
       return pruneToFree(
         fillFromFree(picks, (u) => this.news.get(u), free),
@@ -1710,7 +1719,7 @@ export class DepotScreen implements Screen {
   private stockWell(kind: StockKind): HTMLElement {
     const loco = kind === 'loco';
     const picks = loco ? this.locoUids : this.wagonUids;
-    const free = this.inventory.free(kind);
+    const free = this.available(kind);
     const depot = this.chosen();
     const barred = (g: StockGroup) =>
       depot ? this.fleet.modelDeployReason(itemDef(g.defId), depot) : null;

@@ -517,3 +517,16 @@ body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
   align-self: flex-start;
   pointer-events: auto;
 }
+
+/* a trouble with no goal: the sentence and its button, the cross beside them */
+#goal-card.trouble .gc-head {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}
+#goal-card.trouble .gc-say {
+  padding-right: 26px;
+}
+#goal-card .gc-x {
+  margin-left: auto;
+}

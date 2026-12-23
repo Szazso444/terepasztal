@@ -3555,7 +3555,7 @@ export const HU: Strings = {
     gainLoad: (pct: number) => `${pct}% többet visz`,
     gainSpeed: (pct: number) => `${pct}% gyorsabb`,
     gainPower: (pct: number) => `${pct}% erősebb`,
-    gainNone: 'ugyanaz, újabban',
+    gainNone: 'még nem jobb',
     stepTitle: (step: string, n: number, of: number) => `${step} ${n}/${of}`,
     readyToast: 'Minden anyag megvan, megépítheted a vonatot.',
     more: (n: number) => `még ${n}`,
@@ -3627,7 +3627,7 @@ export const HU: Strings = {
     nothingMakes: (good: string, name: string) =>
       `Még semmi nem termel ilyet: ${good}. Ehhez kell: ${name}.`,
     buildAnother: (name: string, good: string) => `Több ${good} jön, ha építesz ilyet: ${name}.`,
-    besideDepot: 'A depó mellett a közös készletből dolgozik: nem kell raktár, sem vonat érte.',
+    besideDepot: 'A pályaudvar mellett nem kell hozzá vonat.',
     slow: (good: string, name: string) => `${good}: lassan jön. Segít még egy ${name}.`,
     canBuy: (good: string) => `${good}: a piacon megvehető.`,
     noMoney: (good: string) => `Nincs rá pénz. Előbb adj el: ${good}.`,
