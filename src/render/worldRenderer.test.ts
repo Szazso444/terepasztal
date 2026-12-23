@@ -339,8 +339,8 @@ describe('a building fitted to the ground', () => {
       const s = world.setStructure('station:1', 0, 0, frame),
         f = FRAMES[frame];
       if (frame === 'structures/power_line') {
-        // no building: the atlas frame itself, as any other sprite
-        expect(s.texture, frame).toBe(f.texture);
+        // no building, but a copy too: the winter's snow is put on it (seasonCoat.ts)
+        expect(s.texture, frame).toBe(PICTURES.get(frame)?.texture);
         continue;
       }
       expect(s.texture, frame).toBe(PICTURES.get(frame)?.texture);

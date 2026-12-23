@@ -41,7 +41,9 @@ export type Coat =
   /** what people built: snow on its roof and its upper rim */
   | 'built'
   /** an apple tree: a leaf that blooms in spring */
-  | 'bloom';
+  | 'bloom'
+  /** a post of the electric line: snow where its mask has a top, not bar by bar of a lattice */
+  | 'post';
 const COATS: readonly Coat[] = [
   'none',
   'leaf',
@@ -52,6 +54,7 @@ const COATS: readonly Coat[] = [
   'stone',
   'built',
   'bloom',
+  'post',
 ];
 
 /** The kinds by name, the first that fits: `props/oak_1` is asked as `oak`. */
@@ -88,12 +91,17 @@ const DRESSING: readonly [Coat, RegExp][] = [
   ['built', /./],
 ];
 
+/** The posts of the electric line: pylons, poles, masts, take-offs and stay anchors. */
+export function isPost(key: string) {
+  return /^structures\/((pylon|power_line|mast|takeoff)(_\w+)?|stay_anchor)$/.test(key);
+}
+
 /** What the seasons do to the picture with this key (`props/oak_1`). */
 export function coatOf(key: string): Coat {
   const slash = key.indexOf('/'),
     group = key.slice(0, slash),
     name = key.slice(slash + 1);
-  if (group === 'structures') return 'built';
+  if (group === 'structures') return isPost(key) ? 'post' : 'built';
   const list =
     group === 'dressing' ? DRESSING : group === 'props' || group === 'banks' ? PLANTS : [];
   return list.find(([, of]) => of.test(name))?.[0] ?? 'none';
@@ -213,7 +221,11 @@ void main() {
       c = mix(c, toned(vec3(0.82, 0.70, 0.46), light), dry * 0.9 * winter);
     }
     float snow, shine;
-    if (${is('built')}) {
+    if (${is('post')}) {
+      float roof = vMask.x < 0.0 ? 0.0 : texture(uMask, vMask).r;
+      snow = roof * (1.0 - at(vec2(-1.0, -4.0)));
+      shine = clamp(0.80 + 0.36 * light + 0.5 * (near - wide), 0.7, 1.0);
+    } else if (${is('built')}) {
       float roof = vMask.x < 0.0 ? 0.0 : texture(uMask, vMask).r;
       snow = clamp(1.0 - at(vec2(-2.0, -7.0)) + roof * 0.95, 0.0, 1.0);
       shine = clamp(0.62 + 0.54 * wide + 0.36 * light + 0.5 * (near - wide), 0.6, 1.0);
@@ -359,6 +371,9 @@ export class SeasonCoat {
   private step = STEPS;
   private readonly masks = new Map<string, Texture | null>();
 
+  /** Told whenever the season turns: what draws its own sheets turns with it. */
+  onTurn: ((season: Season) => void) | null = null;
+
   constructor(
     private readonly renderer: Renderer,
     private readonly base: string = import.meta.env.BASE_URL,
@@ -472,6 +487,7 @@ export class SeasonCoat {
     this.to = to;
     this.k = atOnce ? 1 : 0;
     this.step = -1;
+    this.onTurn?.(season);
     this.update(0);
   }
 

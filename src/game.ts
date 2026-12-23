@@ -1390,6 +1390,7 @@ export class Game implements UiHost {
     this.input = new Input(canvas);
     const iron = new IronTone(this.app.renderer);
     this.coat = new SeasonCoat(this.app.renderer);
+    this.coat.onTurn = (season) => iron.turn(season === 'winter');
     this.atlas.tone = (page, source, frames) =>
       isStockPage(page) ? iron.tone(page, source) : this.coat.page(page, source, frames);
     await this.atlas.load(
@@ -1791,11 +1792,11 @@ export class Game implements UiHost {
         const p = this.world.surfacePoint(n.x, n.y);
         return n.plant || n.battery || n.pylon ? p : { x: p.x + poleShift(n.x, n.y), y: p.y };
       },
-      this.atlas,
+      this.postAtlas,
     );
     this.applySeason(true);
     this.applySettings();
-    this.overhead = new OverheadLines(this.world.objects, this.atlas);
+    this.overhead = new OverheadLines(this.world.objects, this.postAtlas);
     this.overhead.view = () => this.camera.viewRect();
     this.overhead.follow(() => ({
       track: this.track,
@@ -2700,6 +2701,14 @@ export class Game implements UiHost {
     for (const st of this.builder.stations)
       st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
   }
+  /** The atlas as the posts of the electric line are drawn from it: copies under the season. */
+  private readonly postAtlas = {
+    has: (key: string) => this.atlas.has(key),
+    get: (key: string) => {
+      const f = this.atlas.get(key);
+      return { ...f, texture: this.world.surfaces.picture(key, f) };
+    },
+  };
   /**
    * The depth a wire or a mast at (x, y) stays under: that of a station or works whose footprint
    * starts just past it toward the camera, so that it is not painted on the roof.

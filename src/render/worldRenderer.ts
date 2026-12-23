@@ -139,6 +139,7 @@ import { EdgeStripView } from './edgeStripView';
 import { CALM_TILES, COAST_TILES, paintCoast, seaCovers } from './edgeCoast';
 import { treeStands } from './treeGround';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
+import { isPost } from './seasonCoat';
 import type { SupplyKind } from '../sim/catenary';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
@@ -3503,8 +3504,9 @@ export class WorldRenderer {
     const underRock = this.floorUnder(id, x, y) !== undefined;
     if (!building || underRock) {
       this.dropBuildingDressing(id);
-      // a depot at its own size is a copy too, for the winter's snow on its roof (seasonCoat.ts)
-      if (!marker && !underRock && frame.startsWith('structures/depot'))
+      // a depot at its own size is a copy too, for the winter's snow on its roof (seasonCoat.ts),
+      // and so is a pylon or a pole
+      if (!marker && !underRock && (frame.startsWith('structures/depot') || isPost(frame)))
         s.texture = this.surfaces.picture(frame, f);
     } else {
       // a copy of its atlas frame, texel for texel, sampled without mipmaps (surfaceAssets.ts)
