@@ -269,8 +269,16 @@ export class OverviewRenderer {
       if (!this.regions.unlocked[i]) {
         this.regionLayer.rect(x, y, rs, rs).fill({ color: 0x06060a, alpha: 0.72 });
         const t = new Text({
-          text: `${STR.overview.locked}\n${STR.overview.price(this.regions.price(i))}\n${STR.overview.buyHint}`,
-          style: { fontFamily: TITLE_FONT, fontSize: 22, fill: 0x8a8578, align: 'center' },
+          // one small price tag a chunk; the haloed text stays legible over the map's pixels
+          text: STR.overview.price(this.regions.price(i)),
+          style: {
+            fontFamily: BODY_FONT,
+            fontSize: 14,
+            fontWeight: 'bold',
+            fill: 0xd9d2bd,
+            align: 'center',
+            stroke: { color: 0x0a0a0c, width: 3 },
+          },
         });
         t.anchor.set(0.5);
         t.position.set(x + rs / 2, y + rs / 2);

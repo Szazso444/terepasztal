@@ -309,6 +309,27 @@ describe('Smoke', () => {
     expect(layer.children[0].y).toBeCloseTo(w.y - 20 - 10.5, 0);
   });
 
+  it('drifts downwind, and a diesel leaves a thinner puff than steam', () => {
+    type Wind = { strength: number; dir: { x: number; y: number } };
+    const born = (train: Train, wind?: Wind) => {
+      const layer = new Container();
+      const smoke = new Smoke(ATLAS, layer);
+      smoke.update([train], 0.01, true, wind);
+      return { smoke, puff: layer.children[0] };
+    };
+    // a second of drift, on steam: its puff lives longer than that whatever life it draws. A
+    // diesel's can be gone within the second, so of the diesel only its first moment is read.
+    const drift = (wind?: Wind) => {
+      const { smoke, puff } = born(engine({}), wind);
+      const x0 = puff.x;
+      for (let i = 0; i < 60; i++) smoke.update([], 1 / 60, true, wind);
+      return puff.x - x0;
+    };
+    expect(drift({ strength: 1, dir: { x: 1, y: 0 } })).toBeGreaterThan(drift() + 5);
+    const diesel = { ...engine({}), hasSteam: false, hasDiesel: true } as unknown as Train;
+    expect(born(diesel).puff.alpha).toBeLessThan(born(engine({})).puff.alpha);
+  });
+
   it('leaves any other engine ahead of its middle', () => {
     const layer = new Container();
     puff(new Smoke(ATLAS, layer), engine({}));

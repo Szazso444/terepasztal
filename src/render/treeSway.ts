@@ -8,6 +8,11 @@ const CELL = 256;
 const MARGIN = 96;
 /** How high up its height the gust that moves a tree is read. */
 const GUST_AT = 0.7;
+/** Trees this close to a train (tiles on the ground, either axis) and in front of it turn see-through. */
+const FADE_TILES = 2;
+/** How see-through they get, and how fast (per second) they ease there and back. */
+export const FADE_ALPHA = 0.55;
+const FADE_RATE = 5;
 /** A tree reads the gust once in this many of its moves: a gust is slow, and dear to read. */
 const GUST_EVERY = 4;
 
@@ -47,6 +52,8 @@ export class TreeSway {
   private t = 0;
   /** which half of the cells moves this frame, as a chequerboard */
   private even = false;
+  /** trees fading out or in, by sprite: every one of them is eased back to solid when no train is near */
+  private readonly faded = new Set<Tree>();
 
   /** Sprite `s`, already placed and scaled, is a `kind` of plant; one that does not sway is left. */
   add(s: Sprite, kind: string) {
@@ -85,6 +92,44 @@ export class TreeSway {
         const trees = this.cells.get(cellOf(x * CELL, y * CELL));
         if (trees) this.sway(trees, wind);
       }
+  }
+
+  /**
+   * Trees within FADE_TILES of a train, and in front of it where they would hide it, ease to
+   * FADE_ALPHA; the rest ease back to solid. `points` are the cars, in world px; `dt` is real seconds.
+   */
+  fadeAround(points: Iterable<{ x: number; y: number }>, dt: number) {
+    const near = new Set<Tree>(),
+      rx = FADE_TILES * 64,
+      ry = FADE_TILES * 32;
+    for (const p of points)
+      for (let cy = Math.floor((p.y - ry) / CELL); cy <= Math.floor((p.y + ry * 2) / CELL); cy++)
+        for (let cx = Math.floor((p.x - rx) / CELL); cx <= Math.floor((p.x + rx) / CELL); cx++) {
+          const trees = this.cells.get(cellOf(cx * CELL, cy * CELL));
+          if (!trees) continue;
+          for (const t of trees) {
+            const s = t.s;
+            if (s.destroyed || !s.visible) continue;
+            // the tree stands before the train when its foot is lower on the screen
+            const dx = (s.x - p.x) / rx,
+              dy = (s.y - p.y) / ry;
+            if (dy > -0.15 && dx * dx + dy * dy < 1) near.add(t);
+          }
+        }
+    for (const t of near) this.faded.add(t);
+    const k = Math.min(1, dt * FADE_RATE);
+    for (const t of this.faded) {
+      const want = near.has(t) ? FADE_ALPHA : 1;
+      if (t.s.destroyed) {
+        this.faded.delete(t);
+        continue;
+      }
+      t.s.alpha += (want - t.s.alpha) * k;
+      if (want === 1 && t.s.alpha > 0.995) {
+        t.s.alpha = 1;
+        this.faded.delete(t);
+      }
+    }
   }
 
   private sway(trees: Set<Tree>, wind: WindState) {

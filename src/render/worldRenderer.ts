@@ -103,6 +103,7 @@ import { BuildingLife } from './buildingLife';
 import { DesertWind } from './desertWind';
 import { Puddles } from './puddles';
 import { TreeSway } from './treeSway';
+import { AmbientLife } from './ambientLife';
 import { doorSides, roadCode, roadSides } from './roadShape';
 import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
@@ -342,6 +343,8 @@ export class WorldRenderer {
   readonly buildingLife: BuildingLife;
   /** the trees in the wind */
   readonly treeSway = new TreeSway();
+  /** birds over the forest, animals by the farms, a flag and figures on the stations */
+  readonly ambient: AmbientLife;
   /** the puddles the rain leaves */
   readonly puddles: Puddles;
   /** tumbleweeds and drifting sand */
@@ -424,6 +427,8 @@ export class WorldRenderer {
   >();
   private surfaces = new SurfaceAssets();
   private windowLights = new Map<string, Sprite>();
+  /** The warm pool of light each lit building throws on the ground at night, by structure. */
+  private lightPools = new Map<string, Sprite>();
   /** The landmarks as the game last handed them in (`setLandmarks`). */
   private landmarkItems: readonly DrawnLandmark[] = [];
   /** Per landmark id: its window light and its `?` marker, which the picture's structure keeps. */
@@ -515,6 +520,7 @@ export class WorldRenderer {
     this.landscape = new Landscape(map, this.flattened, this.railBeds);
     this.harvest = new HarvestHighlight(map, (x, y) => this.surfacePoint(x, y));
     this.buildingLife = new BuildingLife(this.atlas, this.objects, this.surfaces);
+    this.ambient = new AmbientLife(this.atlas, this.objects, map);
     this.desertWind = new DesertWind(
       this.objects,
       (x, y) => {
@@ -1782,11 +1788,11 @@ export class WorldRenderer {
   }
   private nightColour(i: number) {
     // ballast is light; darken it with the night so the line does not glow through the dark
-    const k = 1 - 0.55 * this.trackNight;
+    const k = 1 - 0.12 * this.trackNight;
     const local = MATERIAL_COLORS[materialAt(this.map, i % this.map.w, Math.floor(i / this.map.w))];
     const r = Math.round((225 + local[0] * 0.1) * k);
     const g = Math.round((225 + local[1] * 0.1) * k);
-    const b = Math.round((225 + local[2] * 0.1) * k + 0x10 * this.trackNight);
+    const b = Math.round((225 + local[2] * 0.1) * k + 0x28 * this.trackNight);
     return (r << 16) | (g << 8) | Math.min(255, b);
   }
   /** Darken every track sprite with the night (0 day .. 1 deep night). */
@@ -2664,7 +2670,9 @@ export class WorldRenderer {
       light.position.copyFrom(s.position);
       light.scale.copyFrom(s.scale);
       light.zIndex = s.zIndex + 0.01;
+      this.poolOf(id, s);
     }
+    if (!marker) this.ambient.place(id, s, frame);
     // Stations reach up to two tiles from their anchor; nature there clears away. Nothing gives way
     // to a marker, which stands on nothing, and the game sets its markers again every half second:
     // building the scatter round them each time drew it again at that rate.
@@ -2986,7 +2994,33 @@ export class WorldRenderer {
       mark.zIndex = s.zIndex + 26;
     }
   }
+  /** The warm pool of building `id`, whose picture is `s`: placed at its foot, made once. */
+  private poolOf(id: string, s: Sprite) {
+    let pool = this.lightPools.get(id);
+    if (!pool) {
+      if (!this.atlas.has('fx/glow')) return;
+      const f = this.atlas.get('fx/glow');
+      pool = new Sprite(f.texture);
+      pool.anchor.set(f.anchorX, f.anchorY);
+      pool.blendMode = 'add';
+      pool.tint = 0xffa347;
+      pool.cullable = true;
+      pool.eventMode = 'none';
+      pool.alpha = 0;
+      pool.visible = false;
+      this.lights.addChild(pool);
+      this.lightPools.set(id, pool);
+    }
+    pool.position.set(s.x + 6 * s.scale.x, s.y + 2);
+    pool.scale.set(1.15 * s.scale.x);
+  }
   setWindowNight(night: number) {
+    for (const [id, pool] of this.lightPools) {
+      const owner = this.structures.get(id);
+      pool.alpha = night * 0.34;
+      pool.visible = night > 0.05 && !!owner?.visible;
+      if (owner) pool.position.set(owner.x + 6 * owner.scale.x, owner.y + 2);
+    }
     for (const [id, light] of this.windowLights) {
       light.alpha = night * 0.88;
       const owner = this.structures.get(id)!;
@@ -3014,6 +3048,7 @@ export class WorldRenderer {
   /** A structure's window lights, ground fit, yard and plinth, which only a building has. */
   private dropBuildingDressing(id: string) {
     this.buildingLife.remove(id);
+    this.ambient.remove(id);
     this.dropFooting(id);
     const fit = this.groundFits.get(id);
     if (fit) {
@@ -3023,6 +3058,8 @@ export class WorldRenderer {
     this.groundFits.delete(id);
     this.windowLights.get(id)?.destroy();
     this.windowLights.delete(id);
+    this.lightPools.get(id)?.destroy();
+    this.lightPools.delete(id);
   }
   /**
    * A second picture of a structure, drawn over the trains: what stands before or over a line

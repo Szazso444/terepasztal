@@ -37,6 +37,60 @@ function smoke(r: number, seed: number): PixelBuf {
   return b;
 }
 
+/** A bird in flight seen from a little above: dark body, wings up (0) or down (1). */
+function bird(wing: 0 | 1): PixelBuf {
+  const b = new PixelBuf(11, 7);
+  const ink: RGB = [38, 40, 46];
+  b.set(5, 3, ink);
+  b.set(5, 4, ink);
+  b.set(4, 3, mix(ink, [90, 94, 104], 0.4));
+  for (let i = 1; i <= 4; i++) {
+    const dy = wing === 0 ? -Math.floor(i * 0.8) : Math.floor(i * 0.35);
+    b.set(5 - i, 3 + dy, ink);
+    b.set(5 + i, 3 + dy, ink);
+    if (i === 1) {
+      b.set(5 - i, 4 + dy, ink, 150);
+      b.set(5 + i, 4 + dy, ink, 150);
+    }
+  }
+  return b;
+}
+
+/** A grazing animal: a sheep (kind 0) of cream wool, or a cow (1) in russet and cream. */
+function animal(kind: 0 | 1, head: 0 | 1): PixelBuf {
+  const w = kind ? 13 : 11,
+    b = new PixelBuf(w, 9);
+  const coat: RGB = kind ? [150, 92, 58] : [232, 226, 208];
+  const shade = mix(coat, [40, 36, 40], 0.3);
+  const lit = mix(coat, [255, 250, 235], 0.35);
+  const skin: RGB = kind ? [236, 224, 200] : [58, 52, 52];
+  const rx = kind ? 4.6 : 3.8;
+  b.ellipse(Math.floor(w / 2) + 1, 4, rx, kind ? 2.6 : 2.8, [lit, coat, coat, shade], kind + 11);
+  b.rect(Math.floor(w / 2) - 2, 2, 4, 1, lit);
+  b.rect(Math.floor(w / 2) - 1, 6, 6, 1, shade);
+  // legs
+  for (const x of [Math.floor(w / 2) - 2, Math.floor(w / 2) + 4]) b.rect(x, 7, 1, 2, shade);
+  // head, nose down when it grazes
+  const hx = 1;
+  b.rect(hx, head ? 5 : 3, 2, 2, skin);
+  if (kind && !head) b.set(hx, 2, [220, 210, 180]);
+  return b;
+}
+
+/** A station's flag on its pole, in three waves. */
+function flag(k: number): PixelBuf {
+  const b = new PixelBuf(9, 14);
+  b.rect(1, 0, 1, 14, [92, 78, 62]);
+  b.set(1, 0, PAL.brass);
+  const cloth: RGB = [176, 58, 48];
+  const hi: RGB = [214, 96, 80];
+  for (let x = 0; x < 6; x++) {
+    const sway = Math.round(Math.sin((x + k * 2) * 0.9) * 0.9);
+    for (let y = 1; y <= 4; y++) b.set(2 + x, y + sway, y === 1 ? hi : cloth);
+  }
+  return b;
+}
+
 /** Diagonal rain streak. */
 function rainDrop(): PixelBuf {
   const b = new PixelBuf(4, 10);
@@ -202,6 +256,14 @@ export function generateFxAtlas(): AtlasImage {
     const p = smoke(3 + i * 2, 10 + i);
     ab.add(`fx/smoke_${i}`, p.toImageData(), p.w / 2, p.h / 2);
   }
+  // ambient life: birds over the forest, animals by the farms, a flag on each station
+  for (const wing of [0, 1] as const) ab.add(`fx/bird_${wing}`, bird(wing).toImageData(), 5, 5);
+  for (const kind of [0, 1] as const)
+    for (const head of [0, 1] as const) {
+      const a = animal(kind, head);
+      ab.add(`fx/${kind ? 'cow' : 'sheep'}_${head}`, a.toImageData(), a.w / 2, a.h - 1);
+    }
+  for (let k = 0; k < 3; k++) ab.add(`fx/flag_${k}`, flag(k).toImageData(), 1, 13);
   // the upgrade halo: ring and spark at their centres, the beam at its foot
   const ring = haloRing();
   ab.add('fx/halo_ring', ring.toImageData(), ring.w / 2, ring.h / 2);

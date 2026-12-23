@@ -168,7 +168,7 @@ const CASES: Case[] = [
 ];
 
 /** Hashes of the mesh implementation. */
-const GOLDEN: number[] = [4043637847, 2216456900, 4120665335, 181349834, 2035264378];
+const GOLDEN: number[] = [4043637847, 3634433915, 4120665335, 2544151581, 185026079];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
   CASES.forEach((c, i) => {

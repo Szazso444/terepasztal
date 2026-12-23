@@ -176,6 +176,12 @@ export class TrainRenderer {
     return { parts, undercarriage, bogies, load, spec };
   }
 
+  /** Where each car stands in the layer (world px), for what must not hide a train. */
+  *positions(): Iterable<{ x: number; y: number }> {
+    for (const cars of this.cars.values())
+      for (const c of cars) if (c.parts[0]?.visible) yield c.parts[0];
+  }
+
   private ensure(train: Train): VehicleSprites[] {
     let list = this.cars.get(train.id);
     const specs = train.vehicleSpecs;

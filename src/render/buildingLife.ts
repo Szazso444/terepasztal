@@ -32,6 +32,9 @@ const OVER_SMOKE = 0.04;
 const PUFF_R = 22;
 const PUFF_SIZE = 96;
 const PUFF_VARIANTS = 3;
+/** A home fire burns this share of each spell, and a spell lasts this many seconds. */
+const HEARTH_DUTY = 0.5,
+  HEARTH_SPELL = 70;
 /** A works chimney's smoke is this much darker. */
 const WORK_TINT = 0xe2e0dc;
 
@@ -48,6 +51,9 @@ interface Plume {
   pot: Pot;
   work: boolean;
   seed: number;
+  /** how big this chimney's puffs are, and where in its fire's slow on-and-off cycle it stands */
+  size: number;
+  cycle: number;
   rate: number;
   /** how far up a puff's life the plume has run, 0..1; a share of it, so a new wind keeps it */
   lead: number;
@@ -159,6 +165,8 @@ export class BuildingLife {
           pot,
           work: pot.work,
           seed: lot(x, y, 471 + i) * 97.3,
+          size: 0.72 + 0.5 * lot(x, y, 475 + i),
+          cycle: lot(x, y, 476 + i),
           rate: 0.85 + 0.3 * lot(x, y, 472 + i),
           lead: lot(x, y, 474 + i),
           owed: 0,
@@ -195,7 +203,9 @@ export class BuildingLife {
       for (const plume of site.plumes) {
         const x = body.x + plume.pot.dx * site.scale,
           y = body.y + plume.pot.dy * site.scale,
-          inView = this.enabled && seen && this.potInView(x, y, view);
+          // a home fire burns in spells, never all at once; a works chimney smokes while it runs
+          lit = plume.work || (this.t / HEARTH_SPELL + plume.cycle) % 1 < HEARTH_DUTY,
+          inView = this.enabled && seen && lit && this.potInView(x, y, view);
         turn = !turn;
         plume.owed += dt;
         if (!inView) {
@@ -325,7 +335,7 @@ export class BuildingLife {
       }
       const rise = shape.rise * (1 + 0.07 * Math.sin(j * 5.3 + seed)),
         wobble = Math.sin(t * 0.9 + j * 2.1 + seed) * 1.8 * Math.pow(age, 0.7) * (1 - 0.6 * s),
-        r = shape.radius * (0.88 + 0.24 * lot(j, seed, 473));
+        r = shape.radius * plume.size * (0.88 + 0.24 * lot(j, seed, 473));
       puff.visible = true;
       puff.texture = textures[j % PUFF_VARIANTS];
       puff.position.set(x + shape.drift * wind.dir.x + wobble, y - rise + shape.drift * wind.dir.y);

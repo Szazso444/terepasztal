@@ -40,8 +40,12 @@ function mass(
 }
 
 /** Soft ground shadow ellipse drawn after the contour so it is never outlined. */
-function groundShadow(b: PixelBuf, cx: number, cy: number, rx: number, alpha = 64) {
-  const ry = Math.max(1.5, rx * 0.45);
+function groundShadow(b: PixelBuf, cx0: number, cy: number, rx0: number, alpha0 = 64) {
+  // cast from the upper left: it lies mostly to the lower right of the foot, a little long
+  const rx = rx0 * 1.2,
+    cx = cx0 + rx0 * 0.3,
+    alpha = Math.min(110, Math.round(alpha0 * 1.2)),
+    ry = Math.max(1.5, rx * 0.45);
   for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)
     for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
       const nx = (x + 0.5 - cx) / rx;
