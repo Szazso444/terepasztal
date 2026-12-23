@@ -61,7 +61,7 @@ describe('the painted wagon loads', () => {
     ),
     // and the heaps made to one wagon's opening
     ...own.flatMap((w) =>
-      Array.from({ length: FACINGS }, (_, f) => loadFrame('heap', f, false, w.id)),
+      Array.from({ length: FACINGS }, (_, f) => loadFrame('heap', f, w.gauge === 'narrow', w.id)),
     ),
   ];
 

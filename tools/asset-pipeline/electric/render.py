@@ -1,4 +1,5 @@
-"""The posts of the electric line, modelled in code: the pylon, the wooden pole and the catenary mast.
+"""The posts of the electric line, modelled in code: the pylon, the wooden pole, the catenary mast, the
+take-off of a power plant and the anchor of a stay.
 
     python render.py --out assets/source/electric-2026-12-23 [--only pylon,mast] [--samples 48]
 
@@ -8,6 +9,8 @@ sizes and anchors, the middle of the foot on the ground:
 - power_line-x, -y       the wooden pole, the same way
 - mast-0 to mast-7       the bracket reaches k x 45 degrees from the map's +x towards its +y
 - mast_post              the mast alone, for a bracket drawn in code
+- takeoff-x, -y          the gantry a plant's wires start from, on its roof or at its wall
+- stay_anchor            the block in the ground that a mast's stay is tied to
 
 Sizes are metres and mirror src/art/electric.ts, where wires hang; no wire is in a picture. The
 frame, the camera, the light and the contours are the boats' and the harbour's.
@@ -32,15 +35,19 @@ harbour, boats, Kit, TEXELS = yard.harbour, yard.boats, yard.Kit, yard.TEXELS
 TILE_M = 6.24
 STEEL, STEEL_D, STEEL_L = '8e999c', '6b767a', 'a9b3b3'
 STONE, STONE_D = 'b3a78c', '968b73'
-TIMBER, TIMBER_D, TAR = '9a7048', '76532f', '4a3a2c'
+TIMBER, TIMBER_D = '9a7048', '76532f'
+GRASS = ('8fb03a', 'a9c848', 'c4d95c', '76962f')
 GLASS, CAP = 'd6d0bc', '5d4a3c'
 
 ARMS = ((11.0, 2.6), (13.4, 3.2), (15.8, 2.2))  # where a wire hangs, and how far out
 PEAK = 17.0
 STRING = 0.75  # an insulator string, from the arm's steel down to the wire
-POLE, POLE_ARM, POLE_HALF = 8.0, 7.6, 0.9
+POLE, POLE_ARM, POLE_HALF = 6.0, 5.7, 0.9
+TAKEOFF, TAKEOFF_AT = 2.5, (-1.1, 0.0, 1.1)  # the wires leave from the insulators' tips
+STAY = 0.5  # the eye a stay is tied to
 MAST, REACH, CONTACT, CARRIER = 7.2, 3.0, 5.3, 6.5
-SHADE_REACH = {'pylon': 0.62, 'power_line': 0.34, 'mast': 0.3}  # tiles the shadow runs before it is gone
+SHADE_REACH = {'pylon': 0.62, 'power_line': 0.34, 'mast': 0.3, 'takeoff': 0.3, 'stay_anchor': 0.2}  # tiles the shadow runs before it is gone
+CONTACT_SHADE = {'power_line': (0.085, 0.75), 'stay_anchor': (0.1, 0.8)}  # how far the dark at the foot reaches, and how dark it is
 
 
 class Steel(Kit):
@@ -111,14 +118,60 @@ def pylon():
 
 def power_line():
     k = Steel(32)
-    k.bar(TAR, (0, 0, 0), (0, 0, 0.9), 0.17, 0.165, 10)
-    k.bar(TIMBER, (0, 0, 0.9), (0, 0, POLE), 0.16, 0.115, 10)
+    k.bar(TIMBER, (0, 0, 0), (0, 0, POLE), 0.16, 0.115, 10)
     k.bar(CAP, (0, 0, POLE - 0.05), (0, 0, POLE + 0.06), 0.14, 0.05, 10)
+    tuft(k, 22, 0.36, 0.62)
     arm = POLE_ARM - 0.36
     k.block(TIMBER_D, 0, -0.16, arm, 2 * POLE_HALF + 0.3, 0.14, 0.17)
     for s in (-1, 1):
         k.bar(STEEL_D, (0, -0.2, arm - 0.85), (s * POLE_HALF * 0.72, -0.2, arm), 0.035)
         k.discs((s * POLE_HALF, -0.16, arm + 0.17), (s * POLE_HALF, -0.16, POLE_ARM + 0.03), 0.1, 2)
+    return k
+
+
+def tuft(k, count, reach, tall):
+    """Blades of grass about the foot, thickest in front."""
+    for i in range(count):
+        a = 2 * math.pi * (i + 0.6 * float(k.rng.random())) / count
+        r = reach * (0.45 + 0.55 * float(k.rng.random()))
+        h = tall * (0.55 + 0.45 * float(k.rng.random()))
+        x, y = r * math.cos(a), r * math.sin(a)
+        since = len(k.parts)
+        mid = (x * 1.25, y * 1.25, h * 0.6)
+        k.bar(GRASS[i % len(GRASS)], (x, y, 0), mid, 0.04, 0.032, 5)
+        k.bar(GRASS[i % len(GRASS)], mid, (x * 1.75, y * 1.75, h), 0.032, 0.008, 5)
+        k.join(since)
+
+
+def takeoff():
+    """The beam stands across the line, along x here."""
+    k = Steel(34)
+    beam = TAKEOFF - 0.62
+    for s in (-1, 1):
+        x = s * 1.38
+        k.block(STEEL_D, x, 0, 0, 0.4, 0.4, 0.07)
+        since = len(k.parts)
+        for y in (-0.12, 0.12):
+            k.bar(STEEL_L if y < 0 else STEEL, (x, y, 0.05), (x, y, beam), 0.065)
+        for i in range(5):
+            lo, hi = 0.1 + (beam - 0.15) * i / 5, 0.1 + (beam - 0.15) * (i + 1) / 5
+            k.bar(STEEL_D, (x, 0.12 if i % 2 else -0.12, lo), (x, -0.12 if i % 2 else 0.12, hi), 0.035)
+        k.join(since)
+        k.bar(STEEL, (x, 0.75, 0.05), (x, 0.1, beam - 0.25), 0.055)
+    k.block(STEEL_L, 0, 0, beam, 3.06, 0.3, 0.17)
+    for x in TAKEOFF_AT:
+        k.discs((x, 0, beam + 0.17), (x, 0, TAKEOFF - 0.06), 0.13, 4)
+        k.bar(CAP, (x, 0, TAKEOFF - 0.06), (x, 0, TAKEOFF + 0.02), 0.075, n=8)
+    return k
+
+
+def stay_anchor():
+    k = Steel(35)
+    k.block(STONE, 0, 0, 0, 0.95, 0.95, 0.1, 0.94)
+    k.block(STONE, 0, 0, 0.1, 0.72, 0.72, 0.24, 0.82)
+    k.bar(STEEL_D, (0, 0, 0.3), (0, 0, STAY), 0.06, n=8)
+    k.bar(STEEL_L, (-0.09, 0, STAY), (0.09, 0, STAY), 0.075, n=10)
+    tuft(k, 9, 0.62, 0.3)
     return k
 
 
@@ -160,19 +213,20 @@ def turned(kit, angle):
 
 def pictures():
     q = math.pi / 2
-    for name, make in (('pylon', pylon), ('power_line', power_line)):
+    for name, make in (('pylon', pylon), ('power_line', power_line), ('takeoff', takeoff)):
         # built with the arms along x, across a line that runs along y
         yield f'{name}-x', name, turned(make(), q)
         yield f'{name}-y', name, make()
     for i in range(8):
         yield f'mast-{i}', 'mast', turned(mast(), i * q / 2)
     yield 'mast_post', 'mast', mast(False)
+    yield 'stay_anchor', 'stay_anchor', stay_anchor()
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--out', required=True)
-    p.add_argument('--only', default='pylon,power_line,mast')
+    p.add_argument('--only', default='pylon,power_line,mast,takeoff,stay_anchor')
     p.add_argument('--samples', type=int, default=48)
     o = p.parse_args(sys.argv[1:])
     os.makedirs(o.out, exist_ok=True)
@@ -196,6 +250,9 @@ def main():
         for _ in range(3):
             dark = (dark + np.roll(dark, 2, 0) + np.roll(dark, -2, 0) + np.roll(dark, 2, 1) + np.roll(dark, -2, 1)) / 5
         dark = dark * most * np.clip(1 - far / SHADE_REACH[kind], 0, 1) ** 0.7
+        if kind in CONTACT_SHADE:
+            reach, deep = CONTACT_SHADE[kind]
+            dark = np.maximum(dark, deep * np.exp(-((far / reach) ** 2)))
         top, under = a[..., 3:4], dark[..., None]
         all_ = top + under * (1 - top)
         rgb = a[..., :3] * top + tone * under * (1 - top)

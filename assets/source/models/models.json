@@ -1024,7 +1024,7 @@
  "electric-power_line-x": {
   "file": "../electric-2026-12-23/power_line-x.png",
   "ax": 30,
-  "ay": 207,
+  "ay": 159,
   "frames": [
    "structures/power_line",
    "structures/power_line_x"
@@ -1039,7 +1039,7 @@
  "electric-power_line-y": {
   "file": "../electric-2026-12-23/power_line-y.png",
   "ax": 30,
-  "ay": 206,
+  "ay": 156,
   "frames": [
    "structures/power_line_y"
   ],
@@ -1071,6 +1071,49 @@
   "ay": 443,
   "frames": [
    "structures/pylon_y"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-stay_anchor": {
+  "file": "../electric-2026-12-23/stay_anchor.png",
+  "ax": 30,
+  "ay": 22,
+  "frames": [
+   "structures/stay_anchor"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-takeoff-x": {
+  "file": "../electric-2026-12-23/takeoff-x.png",
+  "ax": 40,
+  "ay": 79,
+  "frames": [
+   "structures/takeoff",
+   "structures/takeoff_x"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-takeoff-y": {
+  "file": "../electric-2026-12-23/takeoff-y.png",
+  "ax": 40,
+  "ay": 79,
+  "frames": [
+   "structures/takeoff_y"
   ],
   "scale": 1,
   "fit": 1,
