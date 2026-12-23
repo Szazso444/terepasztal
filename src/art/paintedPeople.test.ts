@@ -8,8 +8,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { FrameDef } from '../engine/atlas';
 import { FACINGS } from '../sim/body';
+import { content } from '../data/content';
+import cargoFull from '../data/cargo_full.json';
 import golden from './atlasFrames.golden.json';
 import { loadFrame } from './frames';
+import { PAL } from './palette';
 
 interface AtlasFile {
   resolution: number;
@@ -49,15 +52,50 @@ describe('the painted villagers', () => {
 
 describe('the painted wagon loads', () => {
   const wagons = file('wagons');
-  const keys = [false, true].flatMap((narrow) =>
-    ['heap', 'crates', 'bales', 'logs'].flatMap((kind) =>
-      Array.from({ length: FACINGS }, (_, f) => loadFrame(kind, f, narrow)),
+  const own = content.wagons.filter((w) => w.load?.own);
+  const keys = [
+    ...[false, true].flatMap((narrow) =>
+      ['heap', 'crates', 'bales', 'logs'].flatMap((kind) =>
+        Array.from({ length: FACINGS }, (_, f) => loadFrame(kind, f, narrow)),
+      ),
     ),
-  );
+    // and the heaps made to one wagon's opening
+    ...own.flatMap((w) =>
+      Array.from({ length: FACINGS }, (_, f) => loadFrame('heap', f, false, w.id)),
+    ),
+  ];
 
   it('paint every load at every heading, so none is mirrored, and nothing else', () => {
     expect(wagons.partial).toBe(true);
     expect(Object.keys(wagons.frames).sort()).toEqual([...keys].sort());
+  });
+
+  it('stand at their height over the rail, the same at every heading', () => {
+    // where the middle of the picture lies over the rail, world px: a heap up in its hopper, a
+    // bundle on a flat wagon's deck
+    const middle = (key: string) => {
+      const f = wagons.frames[key];
+      return (f.ay - f.h / 2) / wagons.resolution;
+    };
+    for (const [kind, id, over] of [
+      ['heap', undefined, 19],
+      ['heap', 'steel_hopper', 23],
+      ['heap', 'bathtub', 16],
+      ['logs', undefined, 13],
+      ['bales', undefined, 11],
+      ['crates', undefined, 12],
+    ] as const)
+      for (let f = 0; f < FACINGS; f++)
+        expect(
+          Math.abs(middle(loadFrame(kind, f, false, id)) - over),
+          `${kind} ${id ?? ''} at heading ${f}`,
+        ).toBeLessThan(3);
+  });
+
+  it('take their colour from the palette: a cargo it does not know would be white', () => {
+    for (const c of [...content.cargo, ...(cargoFull as typeof content.cargo)])
+      if (c.class === 'mineral' || c.class === 'bulk')
+        expect(Object.keys(PAL), c.id).toContain(c.color);
   });
 
   it('keep the narrow heap under the rim of the shipped mine tub', () => {

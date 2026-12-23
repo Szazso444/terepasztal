@@ -5,7 +5,7 @@ import { tileToWorld } from '../engine/iso';
 import { Rng } from '../engine/rng';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
-import { DayNight, Fog, Glows, GroundLights, insideAt, Rain, Smoke, surfaceVersions } from './fx';
+import { DayNight, Fog, Glows, GroundLights, insideAt, Smoke, surfaceVersions } from './fx';
 
 const ATLAS = {
   get: () => ({ texture: Texture.EMPTY, anchorX: 0.5, anchorY: 0.5 }),
@@ -471,39 +471,6 @@ const dump = (g: Graphics) =>
   JSON.stringify(g.context.instructions, (k, v) =>
     k === 'texture' || k === 'uid' ? undefined : v,
   );
-
-describe('Rain clip', () => {
-  const wind = { strength: 0, dir: { x: 0 } },
-    view = { x: 10, y: 20, zoom: 1.5 };
-  const make = () => {
-    const rain = new Rain(ATLAS);
-    rain.setWorld(40, 30);
-    const clip = rain.root.children[0] as Graphics;
-    return { rain, clip, spy: spyClear(clip) };
-  };
-  it('is drawn once while the world and the view stand still', () => {
-    const { rain, clip, spy } = make();
-    rain.update(0.1, 0.5, 800, 600, wind, view);
-    const first = dump(clip);
-    for (let i = 0; i < 5; i++) rain.update(0.1, 0.5, 800, 600, wind, { ...view });
-    expect(spy.clears).toBe(1);
-    expect(dump(clip)).toBe(first);
-  });
-  it('is drawn again when the view, the screen or the world changes, to what a fresh draw gives', () => {
-    const { rain, clip, spy } = make();
-    rain.update(0.1, 0.5, 800, 600, wind, view);
-    const moved = { x: 11, y: 20, zoom: 1.5 };
-    rain.update(0.1, 0.5, 800, 600, wind, moved);
-    rain.update(0.1, 0.5, 800, 601, wind, moved);
-    rain.setWorld(41, 30);
-    rain.update(0.1, 0.5, 800, 601, wind, moved);
-    expect(spy.clears).toBe(4);
-    const fresh = new Rain(ATLAS);
-    fresh.setWorld(41, 30);
-    fresh.update(0.1, 0.5, 800, 601, wind, moved);
-    expect(dump(clip)).toBe(dump(fresh.root.children[0] as Graphics));
-  });
-});
 
 describe('Fog haze', () => {
   const wind = { strength: 0, dir: { x: 0, y: 0 } },

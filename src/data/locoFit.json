@@ -1671,7 +1671,7 @@
     "truckOffsets": {},
     "load": {
       "copies": 2,
-      "spacing": 0.6
+      "spacing": 0.76
     },
     "smoke": [],
     "lamps": []
@@ -1742,7 +1742,8 @@
       "body-t1": 0
     },
     "load": {
-      "copies": 2,
+      "lift": 1.6,
+      "copies": 3,
       "spacing": 0.8
     },
     "smoke": [],
@@ -1798,9 +1799,7 @@
       "body-t1": 0
     },
     "load": {
-      "lift": 5,
-      "copies": 3,
-      "spacing": 0.7
+      "own": true
     },
     "smoke": [],
     "lamps": []
@@ -1829,8 +1828,9 @@
       "body-t1": 0
     },
     "load": {
-      "copies": 3,
-      "spacing": 0.8
+      "lift": 1.6,
+      "copies": 4,
+      "spacing": 0.78
     },
     "smoke": [],
     "lamps": []
@@ -1914,9 +1914,7 @@
       "body-t1": 0
     },
     "load": {
-      "lift": 5,
-      "copies": 2,
-      "spacing": 0.75
+      "own": true
     },
     "smoke": [],
     "lamps": []
@@ -1945,8 +1943,9 @@
       "body-t1": 0
     },
     "load": {
-      "copies": 2,
-      "spacing": 0.8
+      "lift": -4,
+      "copies": 3,
+      "spacing": 0.76
     },
     "smoke": [],
     "lamps": []

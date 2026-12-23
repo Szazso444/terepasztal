@@ -102,7 +102,8 @@ import { buildIconSvg } from './ui/buildIcons';
 import { Toasts } from './ui/toast';
 import { Inventory } from './gacha/inventory';
 import { Fleet } from './sim/fleet';
-import { IronTone } from './render/ironTone';
+import { IronTone, isStockPage } from './render/ironTone';
+import { SeasonCoat } from './render/seasonCoat';
 import { TrainRenderer } from './render/trainRenderer';
 import { TrainShadows } from './render/trainShadow';
 import { FollowCamera } from './ui/followCamera';
@@ -121,7 +122,8 @@ import { paidLine, paidOf, streakLostLine, streakNextLine } from './ui/contracts
 import { LandmarkRegistry, type LandmarkEvent, type LandmarkResult } from './sim/landmarks';
 import { placeNewLandmarks } from './engine/landmarkWiring';
 import { Rng } from './engine/rng';
-import { DayNight, Glows, Smoke, GroundLights, Rain, Fog, nightness } from './render/fx';
+import { DayNight, Glows, Smoke, GroundLights, Fog, nightness } from './render/fx';
+import { Skyfall } from './render/skyfall';
 import { Storm } from './render/storm';
 import { ValleyMist } from './render/valleyMist';
 import {
@@ -487,7 +489,8 @@ export class Game implements UiHost {
   private situationsAt: number | null = null;
   private readonly situationMap = new WorldSituationMap(() => this.builder);
   groundLights!: GroundLights;
-  rain!: Rain;
+  rain!: Skyfall;
+  coat!: SeasonCoat;
   fog!: Fog;
   private season: Season | null = null;
   private orphaned = new Set<number>();
@@ -1384,7 +1387,9 @@ export class Game implements UiHost {
     canvas.tabIndex = 0;
     this.input = new Input(canvas);
     const iron = new IronTone(this.app.renderer);
-    this.atlas.tone = (page, source) => iron.tone(page, source);
+    this.coat = new SeasonCoat(this.app.renderer);
+    this.atlas.tone = (page, source, frames) =>
+      isStockPage(page) ? iron.tone(page, source) : this.coat.page(page, source, frames);
     await this.atlas.load(
       ATLAS_GROUPS,
       (settled, total) => void onProgress?.('pictures', settled / total),
@@ -1654,6 +1659,7 @@ export class Game implements UiHost {
     };
 
     this.world = new WorldRenderer(this.atlas, this.map, this.regions);
+    this.world.surfaces.coat = (key, f, copied) => this.coat.picture(key, f, copied);
     // before any structure is placed: nothing seats them again if it comes later
     this.world.underground = this.builder.underground;
     await this.world.loadBridgeSurfaces();
@@ -1717,7 +1723,7 @@ export class Game implements UiHost {
     this.cursor = new Sprite(cur.texture);
     this.cursor.anchor.set(cur.anchorX, cur.anchorY);
     this.world.overlay.addChild(this.cursor);
-    this.rain = new Rain(this.atlas);
+    this.rain = new Skyfall();
     this.storm = new Storm();
     this.fog = new Fog(this.atlas);
     this.world.root.addChildAt(
@@ -2629,7 +2635,8 @@ export class Game implements UiHost {
     if (s === this.season && !force) return;
     this.season = s;
     const fx = SEASON_FX[s];
-    this.world.setSeasonTint(fx.ground, fx.props);
+    this.world.setSeasonTint(fx.ground, fx.props, fx.snow);
+    this.coat.turn(s, force);
     for (const st of this.builder.stations)
       st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
   }
@@ -3917,6 +3924,8 @@ export class Game implements UiHost {
       sfx('day.break');
     this.lastNight = night;
     const rainI = this.settings.weather && this.weather.kind === 'rain' ? this.weather.visible : 0;
+    // snow makes no puddles, no rings on the water and no sound
+    const wetI = this.season === 'winter' ? 0 : rainI;
     const fogI = this.settings.weather && this.weather.kind === 'fog' ? this.weather.visible : 0;
     this.dayNight.update(this.clock.dayFraction, this.settings.dayNight, rainI);
     this.rain.update(
@@ -3926,10 +3935,11 @@ export class Game implements UiHost {
       this.camera.viewH,
       this.weather.wind,
       this.camera,
+      this.season === 'winter',
     );
     this.world.puddles.update(
       dt * this.clock.speed,
-      this.viewTarget === 0 ? rainI : 0,
+      this.viewTarget === 0 ? wetI : 0,
       this.camera.viewRect(),
       this.camera.zoom,
     );
@@ -3939,6 +3949,7 @@ export class Game implements UiHost {
       this.camera.viewRect(),
       this.weather.wind,
     );
+    this.coat.update(dt);
     this.fog.update(
       dt,
       this.viewTarget === 0 ? fogI : 0,
@@ -3958,7 +3969,7 @@ export class Game implements UiHost {
     this.world.setWindowNight(night);
     this.trainRenderer.setWindowNight(night);
     audio.updateAmbience(
-      rainI,
+      wetI,
       night,
       this.settings.weather && this.weather.wind.level === 'storm' ? 1 : 0,
     );
@@ -3977,7 +3988,7 @@ export class Game implements UiHost {
     }
     this.hud.setWeather(
       this.settings.weather
-        ? STR.hud.weather(SEASON_FX[this.season ?? 'spring'].label, this.weather.label())
+        ? STR.hud.weather(SEASON_FX[this.season ?? 'spring'].label, this.weather.label(this.season))
         : '',
     );
     this.glows.update(this.builder.stations, this.fleet.trains, night);
@@ -3995,18 +4006,21 @@ export class Game implements UiHost {
       this.camera.viewRect(),
     );
     if (this.camera.farness < FAR_CALM.from)
-      this.world.treeSway.update(
+      this.world.blow(
         this.clock.speed ? dt : 0,
         this.weather.wind,
+        this.season ?? 'spring',
         this.camera.viewRect(),
       );
+    else this.world.rest();
     this.world.wind = this.weather.wind;
     // paused, the weather does not tick, so a rain that began (or a setting turned on) meanwhile
     // would stay invisible: let what shows catch up with the weather in force in real time
     if (!this.clock.speed && this.settings.weather)
       this.weather.visible +=
         (this.weather.intensity - this.weather.visible) * Math.min(1, dt * 0.6);
-    this.world.rain = this.weather.kind === 'rain' ? this.weather.visible : 0;
+    this.world.rain =
+      this.weather.kind === 'rain' && this.season !== 'winter' ? this.weather.visible : 0;
     this.world.buildingLife.update(
       this.clock.speed ? dt : 0,
       this.weather.wind,

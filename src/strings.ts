@@ -112,7 +112,7 @@ const EN = {
     /** the note when the first dispatch of a new game starts the clock */
     runningNote: (key: string) => `Time is running now. Pause it with ${key}.`,
     /** the weather words of the top bar, by `WeatherKind` */
-    sky: { clear: 'Clear', rain: 'Rain', fog: 'Fog' } as Record<string, string>,
+    sky: { clear: 'Clear', rain: 'Rain', fog: 'Fog', snow: 'Snow' } as Record<string, string>,
     weatherToggle: 'Weather',
     weatherToggleHint: 'Toggle rain, fog and seasons',
     /** the same, in a narrow top bar: the season and weather it no longer shows come first */

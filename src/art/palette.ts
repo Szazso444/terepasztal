@@ -141,15 +141,16 @@ export const PAL = {
   /** soft contour: a dark green-grey, never black */
   outline: [40, 46, 40] as RGB,
   white: [236, 228, 208] as RGB,
-  // cargo
+  // cargo: what a load's light grey picture is tinted by
   cargoGrain: [212, 180, 92] as RGB,
-  cargoWood: [148, 108, 64] as RGB,
-  cargoOre: [124, 112, 100] as RGB,
-  cargoCoal: [44, 44, 46] as RGB,
+  cargoWood: [214, 170, 112] as RGB,
+  cargoOre: [168, 112, 84] as RGB,
+  cargoCoal: [92, 94, 102] as RGB,
+  cargoIron: [150, 158, 172] as RGB,
   cargoGoods: [166, 132, 88] as RGB,
   cargoSteel: [160, 166, 176] as RGB,
   cargoOil: [44, 40, 44] as RGB,
-  cargoStone: [172, 160, 138] as RGB,
+  cargoStone: [196, 184, 160] as RGB,
 } as const;
 
 export function shade(c: RGB, f: number): RGB {
