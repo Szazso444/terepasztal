@@ -7,7 +7,8 @@ Needs the `bpy` package (Blender 5). Writes a picture for each frame and electri
 sizes and anchors, the middle of the foot on the ground, and the lines snow lies along:
 - pylon-x, pylon-y       for a line that runs along the map's x or y; the crossarms stand across it
 - power_line-x, -y       the wooden pole, the same way
-- mast-0 to mast-7       the bracket reaches k x 45 degrees from the map's +x towards its +y
+- power_line_tall-x, -y  the same pole, 11 m high, where the wires cross a wired railway
+- mast-0 to mast-15      the bracket reaches k x 22.5 degrees from the map's +x towards its +y
 - mast_post              the mast alone, for a bracket drawn in code
 - takeoff-x, -y          the gantry a plant's wires start from, on its roof or at its wall
 - stay_anchor            the block in the ground that a mast's stay is tied to
@@ -43,16 +44,21 @@ ARMS = ((11.0, 2.6), (13.4, 3.2), (15.8, 2.2))  # where a wire hangs, and how fa
 PEAK = 17.0
 STRING = 0.75  # an insulator string, from the arm's steel down to the wire
 POLE, POLE_ARM, POLE_HALF = 6.0, 5.7, 0.9
+TALL, TALL_ARM = 11.0, 10.6
 TAKEOFF, TAKEOFF_AT = 4.0, (-1.8, 0.0, 1.8)  # the wires leave from the insulators' tips
 STAY = 0.5  # the eye a stay is tied to
 MAST, REACH, CONTACT, CARRIER = 8.0, 3.0, 6.1, 7.3
+MAST_TURNS = 16
 # The shadow on the ground is the buildings' (src/render/groundFit.ts): their light, tiles along it for a
 # tile of height, colour; how dark a post's own is, and where it has faded out (tiles)
 CAST = Vector((-1, 0.3, 0)) * (45.255 * math.cos(math.radians(30)) / 34) + Vector((0, 0, 1))
 SHADE_RGB = np.array([20, 24, 28]) / 255
-SHADE = {'pylon': (0.72, 2.2), 'power_line': (0.8, 1.35), 'mast': (0.38, 1.1), 'takeoff': (0.6, 0.9), 'stay_anchor': (0.4, 0.3)}
+SHADE = {'pylon': (0.72, 2.2), 'power_line': (0.8, 1.35), 'power_line_tall': (0.8, 2.3), 'mast': (0.74, 1.7), 'takeoff': (0.6, 0.9), 'stay_anchor': (0.4, 0.3)}
+# ballast is darker and rougher than grass, so a mast's shadow is fainter there: from and to where it
+# lies, metres along the bracket, and what is left of the shadow
+BALLAST = (0.7, 5.3, 0.55)
 # under each foot: how far the dark reaches (tiles), how dark it is
-CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.085, 0.75), 'mast': (0.095, 0.7), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
+CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.085, 0.75), 'power_line_tall': (0.095, 0.75), 'mast': (0.125, 0.85), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
 
 
 class Steel(Kit):
@@ -61,6 +67,7 @@ class Steel(Kit):
     def __init__(self, seed):
         super().__init__(seed)
         self.snow = []
+        self.track = None  # the map's angle to the track it stands beside, where the picture knows it
         self.feet = []  # where it stands, metres: (0, 0) when nothing is said
 
     def lies(self, *lines):
@@ -145,17 +152,17 @@ def pylon():
     return k
 
 
-def power_line():
+def power_line(tall=POLE, wire=POLE_ARM):
     k = Steel(32)
-    k.bar(TIMBER, (0, 0, 0), (0, 0, POLE), 0.16, 0.115, 10)
-    k.bar(CAP, (0, 0, POLE - 0.05), (0, 0, POLE + 0.06), 0.14, 0.05, 10)
+    k.bar(TIMBER, (0, 0, 0), (0, 0, tall), 0.16 + (tall - POLE) * 0.006, 0.115, 10)
+    k.bar(CAP, (0, 0, tall - 0.05), (0, 0, tall + 0.06), 0.14, 0.05, 10)
     tuft(k, 22, 0.36, 0.62)
-    arm = POLE_ARM - 0.36
+    arm = wire - 0.36
     k.block(TIMBER_D, 0, -0.16, arm, 2 * POLE_HALF + 0.3, 0.14, 0.17)
-    k.lies(((-POLE_HALF - 0.15, -0.16, arm + 0.17), (POLE_HALF + 0.15, -0.16, arm + 0.17)), ((0, 0, POLE), (0, 0, POLE + 0.06)))
+    k.lies(((-POLE_HALF - 0.15, -0.16, arm + 0.17), (POLE_HALF + 0.15, -0.16, arm + 0.17)), ((0, 0, tall), (0, 0, tall + 0.06)))
     for s in (-1, 1):
         k.bar(STEEL_D, (0, -0.2, arm - 0.85), (s * POLE_HALF * 0.72, -0.2, arm), 0.035)
-        k.discs((s * POLE_HALF, -0.16, arm + 0.17), (s * POLE_HALF, -0.16, POLE_ARM + 0.03), 0.1, 2)
+        k.discs((s * POLE_HALF, -0.16, arm + 0.17), (s * POLE_HALF, -0.16, wire + 0.03), 0.1, 2)
     return k
 
 
@@ -274,20 +281,42 @@ def marks(kit, ax, ay):
 
 def pictures():
     q = math.pi / 2
-    for name, make in (('pylon', pylon), ('power_line', power_line), ('takeoff', takeoff)):
+    for name, make in (
+        ('pylon', pylon),
+        ('power_line', power_line),
+        ('power_line_tall', lambda: power_line(TALL, TALL_ARM)),
+        ('takeoff', takeoff),
+    ):
         # built with the arms along x, across a line that runs along y
         yield f'{name}-x', name, turned(make(), q)
         yield f'{name}-y', name, make()
-    for i in range(8):
-        yield f'mast-{i}', 'mast', turned(mast(), i * q / 2)
+    for i in range(MAST_TURNS):
+        angle = i * 2 * math.pi / MAST_TURNS
+        kit = turned(mast(), angle)
+        kit.track = angle
+        yield f'mast-{i}', 'mast', kit
     yield 'mast_post', 'mast', mast(False)
     yield 'stay_anchor', 'stay_anchor', stay_anchor()
+
+
+def whole(alpha):
+    """Where the picture is, without the flecks at a shadow's faded end that hang on nothing."""
+    there, seen = alpha > 0, np.pad(alpha > 0.3, 1)
+    while True:
+        grown = seen.copy()
+        for axis in (0, 1):
+            grown |= np.roll(seen, 1, axis) | np.roll(seen, -1, axis)
+        grown[1:-1, 1:-1] &= there
+        grown[[0, -1]] = grown[:, [0, -1]] = False
+        if (grown == seen).all():
+            return seen[1:-1, 1:-1]
+        seen = grown
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--out', required=True)
-    p.add_argument('--only', default='pylon,power_line,mast,takeoff,stay_anchor')
+    p.add_argument('--only', default='pylon,power_line,power_line_tall,mast,takeoff,stay_anchor')
     p.add_argument('--samples', type=int, default=48)
     p.add_argument('--marks', action='store_true', help='draw nothing: only say again where snow lies')
     o = p.parse_args(sys.argv[1:])
@@ -307,7 +336,9 @@ def main():
         # room for the shadow, which falls to the lower right
         deep, reach = SHADE[kind]
         out_x, out_y = math.ceil(0.7 * 32 * TEXELS * reach) + 16, math.ceil(1.3 * 16 * TEXELS * reach) + 16
-        a = np.pad(a, ((0, out_y), (0, out_x), (0, 0)))
+        side = math.ceil(CONTACT_SHADE[kind][0] * 32 * TEXELS * 2.4)  # and, to the left, for the dark at the foot
+        a = np.pad(a, ((0, out_y), (side, out_x), (0, 0)))
+        ax += side
         h, w = a.shape[:2]
         ys, xs = np.mgrid[0:h, 0:w].astype(float)
         sx, sy = (xs - ax) / TEXELS / 32, (ys - ay) / TEXELS / 16
@@ -320,6 +351,11 @@ def main():
             dark = (dark + np.roll(dark, 3, 0) + np.roll(dark, -3, 0) + np.roll(dark, 3, 1) + np.roll(dark, -3, 1)) / 5
         along = (gx - 0.3 * gy) / 1.09
         dark = dark * deep * np.clip(1 - np.clip(along, 0, None) / reach, 0, 1) ** 0.8
+        if kit.track is not None:
+            out_m = (gx * math.cos(kit.track) - gy * math.sin(kit.track)) * TILE_M
+            lo, hi, left = BALLAST
+            on = np.clip((out_m - lo) / 0.5 + 0.5, 0, 1) * np.clip((hi - out_m) / 0.5 + 0.5, 0, 1)
+            dark = dark * (1 - (1 - left) * on)
         spread, patch = CONTACT_SHADE[kind]
         for fx, fy in kit.feet or [(0, 0)]:
             far = np.hypot(gx - fx / TILE_M - 0.012, gy - fy / TILE_M + 0.004)
@@ -330,6 +366,7 @@ def main():
         rgb = a[..., :3] * top + tone * under * (1 - top)
         out = np.concatenate([np.where(all_ > 0, rgb / np.maximum(all_, 1e-6), 0), all_], -1)
         out[..., 3] = np.where(out[..., 3] > 0.065, out[..., 3], 0)
+        out[..., 3] *= whole(out[..., 3])
         out, x, y = harbour.trim(out, ax, ay)
         boats.save(os.path.join(o.out, f'{name}.png'), out)
         meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': x, 'ay': y, 'snow': marks(kit, x, y)}
