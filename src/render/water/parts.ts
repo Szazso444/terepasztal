@@ -34,6 +34,8 @@ export interface AfloatView {
   bend: number;
   /** tiles of its way behind it that show a wake */
   wake: number;
+  /** how far the ice has closed round it, 0 to 1 */
+  ice?: number;
 }
 /** A harbour on the water: the middle of its house, and the unit vector out along its jetty. */
 export interface HarbourAt {

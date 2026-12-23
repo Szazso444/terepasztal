@@ -404,7 +404,7 @@ export class BoatWater {
         this.put(h.x, h.y, h.outX, h.outY, -0.6, 3.4, 2.1, 0, 0, 0, 0, h.iced ? 0 : 1, 0, 0, QUAY);
       for (let k = 0; k < frame.afloatCount; k++) {
         const b = frame.afloat[k],
-          on = b.alpha * frame.life,
+          on = b.alpha * frame.life * (1 - (b.ice ?? 0)),
           c = Math.cos(b.angle),
           s = Math.sin(b.angle);
         if (b.half === 0) {

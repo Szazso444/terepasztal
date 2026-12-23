@@ -525,6 +525,7 @@ export class Floaters {
     drawn.alpha = alpha;
     drawn.beam = boat?.beam ?? 0;
     drawn.phase = f.phase;
+    drawn.ice = f.ice;
     drawn.bend = 0;
     drawn.wake = 0;
     // what lies in the ice has no wake, no foam and no shade on the bottom: its place is given up

@@ -153,6 +153,12 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   shift the odds of rain and fog and change what some stations produce. Fruit trees blossom in
   spring, leaves turn and blow off in autumn, and in winter it snows instead of raining, with snow
   on the ground, the trees and the roofs.
+- **Ice**: the frost of winter builds up day by day, faster while it snows, and closes the waters
+  one after another: ponds first, lakes from their shores inward, brooks before large rivers, the
+  taiga long before the plains, the sea only on a cold coast, and the desert never. Rivers carry
+  plates of ice, and in spring the ice breaks up and drifts off. A harbour that is frozen in lands
+  about a third of its catch and its boats wait at the jetty; from level 2 its tug breaks a way out.
+  People skate on frozen water near their houses and fish through holes by a frozen harbour.
 - **Events and situations**: ten small events ask a question with choices and a pop-up (off in
   tuning). **Situations** last days: a snowdrift, a flood or a depot strike shows a progress bar
   and several approaches you can switch between at any time, each with its own speed and price;
