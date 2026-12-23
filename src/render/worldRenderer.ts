@@ -1779,7 +1779,8 @@ export class WorldRenderer {
             .stroke({ color: 0xb7d1be, width: 0.6, alpha: 0.04 + 0.055 * (1 + Math.sin(phase)) });
         }
     }
-    if (this.waterMotion) this.waterMotion.root.alpha = this.waterLife * (1 - 0.65 * this.forWater.night);
+    if (this.waterMotion)
+      this.waterMotion.root.alpha = this.waterLife * (1 - 0.65 * this.forWater.night);
     this.waterMotion?.update(
       dt,
       this.waterClock,
