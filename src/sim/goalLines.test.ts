@@ -125,9 +125,14 @@ describe('track laid in one press', () => {
     expect(goalStop(loop, goal)).toMatchObject({ spots: [], gates: [{ x: west, y: 20 }] });
     const plan = loop.gateLine(goal)!;
     expect(plan.affordable).toBe(true);
+    // its price is told with the train's own, the station's too, and leaves it once it is laid
+    const row = (id: string) => loop.allRows({ ...goal }).find((r) => r.id === id)?.need ?? 0;
+    const [asked, own] = [row('wood'), loop.plan(goal).cost.wood ?? 0];
+    expect(asked).toBeGreaterThanOrEqual(own + (plan.cost.wood ?? 0));
     const wood = w.stores.selected!.get('wood');
     expect(loop.layGateLine(goal)).toMatchObject({ gate: { x: west, y: 20 } });
     expect(w.stores.selected!.get('wood')).toBeCloseTo(wood - (plan.cost.wood ?? 0));
+    expect(row('wood')).toBeCloseTo(asked - (plan.cost.wood ?? 0));
     expect(goalStop(loop, goal).spots.length).toBeGreaterThan(0);
   });
 

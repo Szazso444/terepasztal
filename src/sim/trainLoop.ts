@@ -26,7 +26,9 @@ import {
   type GoalPlan,
   type LoopDeps,
   type TrainGoal,
+  stationPrice,
 } from './trainGoal';
+import { goalStop } from './stopSpots';
 import { broughtPerDay, TrainRewards, type Replaced, type TrainReward } from './trainReward';
 import { quickStops } from './autoStops';
 import { gameMode } from './gameMode';
@@ -418,6 +420,39 @@ export class TrainLoop {
       const left = there(id, n);
       return (cost[id] ?? 0) > 0 && left < 1 && left <= made;
     });
+  }
+
+  private wayOf: { at: string; goal: TrainGoal; rows: GoalPlan['rows'] } | null = null;
+  /**
+   * The rows of the goal's material with what its way takes on top: the track out of its gate and
+   * the station at the end, so that neither eats what was gathered for the train.
+   */
+  allRows(goal: TrainGoal): GoalPlan['rows'] {
+    const plan = this.plan(goal);
+    if (!plan.blockers.length) return plan.rows;
+    const { track, stations } = this.deps.builder;
+    // also while the clock stands: what is laid, built or bought shows at once
+    const at = JSON.stringify([track.version, stations.length, plan.rows, plan.blockers]);
+    if (this.wayOf?.at === at && this.wayOf.goal === goal) return this.wayOf.rows;
+    const extra: Record<string, number> = {};
+    const add = (cost: Record<string, number>) => {
+      for (const [k, v] of Object.entries(cost)) extra[k] = (extra[k] ?? 0) + v;
+    };
+    const stop = plan.blockers.some((b) => b.kind === 'stop') ? goalStop(this, goal) : null;
+    if (stop) add(stationPrice(stop.defId, this.deps.builder));
+    const rails = plan.blockers.some((b) => b.kind === 'gate' || b.kind === 'room');
+    if (rails || (stop && !stop.spots.length)) add(this.gateLine(goal)?.cost ?? {});
+    const rows = plan.rows.map((r) => ({ ...r }));
+    const store = this.deps.stores.selected;
+    for (const [id, n] of Object.entries(extra)) {
+      let row = rows.find((r) => r.id === id);
+      if (!row) rows.push((row = { id, have: store?.get(id) ?? 0, need: 0, short: 0 }));
+      row.need += n;
+      row.short = Math.max(0, row.need - row.have);
+    }
+    rows.sort((a, b) => b.short / b.need - a.short / a.need || b.short - a.short);
+    this.wayOf = { at, goal, rows };
+    return rows;
   }
 
   private costOf: { at: number; goal: TrainGoal; cost: GoalPlan['cost'] } | null = null;

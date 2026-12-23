@@ -533,8 +533,9 @@ export class GoalCard {
       this.train.dataset.said = old?.said ?? '';
     }
 
-    const came = deliveries(this.have, plan.rows);
-    this.have = new Map(plan.rows.map((r) => [r.id, r.have]));
+    const all = loop.allRows(goal);
+    const came = deliveries(this.have, all);
+    this.have = new Map(all.map((r) => [r.id, r.have]));
     // a model never owned is reached step by step; the materials are the last step
     const steps = goalSteps(goal, loop.deps);
     const at = steps?.findIndex((s) => !s.done) ?? -1;
@@ -543,8 +544,8 @@ export class GoalCard {
     // the title line: what this is, and where on the way the player stands
     this.caption.textContent = this.train.dataset.said || STR.goalCard.caption;
 
-    const mats = materials(plan);
-    this.lookAt(plan.rows, visible, now);
+    const mats = materials({ rows: all });
+    this.lookAt(all, visible, now);
     const shown = [...mats.rows, ...mats.done].map((r) => {
       const p = this.parts.get(r.id) ?? this.addCell(r.id);
       const short = r.short > 0;
