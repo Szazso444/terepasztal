@@ -2747,6 +2747,7 @@
     "rolling/loco_steam_streamlined_medium_rust_tender_f5": "25x32@12,28",
     "rolling/loco_steam_streamlined_medium_rust_tender_f6": "21x32@10,28"
   },
+  "searocks": {},
   "signs": {},
   "steam": {
     "steam/puff_0": "60x60@30,30",

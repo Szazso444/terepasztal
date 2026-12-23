@@ -14,7 +14,7 @@ import { coastShore, CORNER_RADIUS } from './edgeCoast';
 import { surfaceNoise } from './terrainMaterials';
 
 export interface Reef {
-  /** its picture in the `banks` atlas group, which has its ring of foam too */
+  /** its picture in the `searocks` atlas group, which has its ring of foam too */
   id: string;
   /** where it stands, in map tiles */
   x: number;
@@ -25,9 +25,9 @@ export interface Reef {
   front: boolean;
 }
 
-/** The stones right by the land, and the lower ones further out. */
-const NEAR = ['outcrop', 'rock_l', 'cluster', 'ledge', 'split', 'trio'],
-  FAR = ['rock_m', 'pair', 'boulder', 'rock_s', 'slab', 'pebbles'];
+/** The rocks right by the land, and the lower ones further out. */
+const NEAR = ['crag', 'ridge_x', 'ridge_y', 'knot', 'stack', 'lean'],
+  FAR = ['block', 'lean', 'stub', 'stub', 'knot', 'stub'];
 /** Where the slow noise along the coast is above this, a reef lies off it. */
 const KNOT = 0.6;
 /** Of the places in a reef, those with a rock; elsewhere a lone one is rare. */
@@ -75,8 +75,6 @@ export function reefsOf(map: GameMap): Reef[] {
   return out;
 }
 
-/** Sea rock is greyer than the stones of a river. */
-const TONE = 0xc3ccce;
 /** Seconds between two looks at the foam. */
 const FOAM_EVERY = 0.15;
 
@@ -91,7 +89,7 @@ export class ReefView {
     front: Container,
     private readonly revealed: (x: number, y: number) => boolean,
   ) {
-    if (!atlas.has('banks/rock_s')) return;
+    if (!atlas.has('searocks/stub')) return;
     const place = (key: string, reef: Reef, z: number) => {
       const f = atlas.get(key),
         s = new Sprite(f.texture),
@@ -105,13 +103,12 @@ export class ReefView {
     };
     for (const layer of [back, front]) layer.sortableChildren = true;
     for (const reef of reefsOf(map)) {
-      const key = `banks/${reef.id}`;
+      const key = `searocks/${reef.id}`;
       if (!atlas.has(key)) continue;
       // all foam lies under all rock
       const z = depthKey(reef.x, reef.y, 0),
         foam = atlas.has(`${key}_foam`) ? place(`${key}_foam`, reef, z - 1e6) : null,
         body = place(key, reef, z);
-      body.tint = TONE;
       this.rocks.push({ reef, body, foam, phase: (reef.x * 1.7 + reef.y * 2.3) % (Math.PI * 2) });
     }
     this.refresh();

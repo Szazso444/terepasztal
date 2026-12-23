@@ -23,16 +23,18 @@ export interface BoatKind {
   share: number;
   /** half its length in tiles */
   half: number;
+  /** half its width at the waterline, in tiles */
+  beam: number;
   /** height of its lantern over the water in world pixels; none shows no light */
   lamp?: number;
 }
 
 export const BOATS: Readonly<Record<string, BoatKind>> = {
-  fishing_brown: { speed: 0.2, share: 0.65, half: 0.39, lamp: 21 },
-  fishing_blue: { speed: 0.2, share: 0.65, half: 0.39, lamp: 21 },
-  dinghy: { speed: 0.27, share: 0.85, half: 0.31 },
-  tug: { speed: 0.3, share: 0.85, half: 0.5, lamp: 16 },
-  barge: { speed: 0.14, share: 0.8, half: 0.66, lamp: 9 },
+  fishing_brown: { speed: 0.2, share: 0.65, half: 0.39, beam: 0.11, lamp: 21 },
+  fishing_blue: { speed: 0.2, share: 0.65, half: 0.39, beam: 0.11, lamp: 21 },
+  dinghy: { speed: 0.27, share: 0.85, half: 0.31, beam: 0.095 },
+  tug: { speed: 0.3, share: 0.85, half: 0.5, beam: 0.15, lamp: 16 },
+  barge: { speed: 0.14, share: 0.8, half: 0.66, beam: 0.15, lamp: 9 },
 };
 
 /** Water kept clear between a hull and whatever is not open water: the painted shore wanders. */
