@@ -184,6 +184,16 @@ export class Crafting {
   private useful(defId: string): boolean {
     return !this.recipes.has(defId) && lineOpen(defId, this.economy.tier);
   }
+  /**
+   * The model of the goal that the next draw of this kind and age is sure to hold: the first one
+   * without a recipe that can run now. A player who set their heart on an engine gets its card.
+   */
+  wished(kind: CraftKind, tier: number): string | null {
+    const wanted = kind === 'loco' ? this.goal?.locos : this.goal?.wagons;
+    return (
+      wanted?.find((id) => craftTier(id) === tier && !isRetired(id) && this.useful(id)) ?? null
+    );
+  }
   /** Why `draw` would give nothing, or null when it would give cards. */
   drawOff(kind: CraftKind, tier: number): DrawOff | null {
     if (this.pending) return 'pending';
@@ -204,18 +214,23 @@ export class Crafting {
   /**
    * Take a draw, with a free one when there is one, else for money. Cards are distinct, weighted
    * by rarity, with already-owned recipes weighted down; at least one is new and runs in this age
-   * (`lineOpen`), and when too few unseen recipes exist the draw fills up with owned ones. Returns
+   * (`lineOpen`), and
+   * `wish`, else the goal's own model without a recipe (`wished`), is sure to be among them; when too few unseen recipes exist the draw fills up with owned ones. Returns
    * null, taking nothing, when `drawOff` names a reason.
    */
-  draw(kind: CraftKind, tier: number): PendingDraw | null {
+  draw(kind: CraftKind, tier: number, wish?: string): PendingDraw | null {
     if (this.drawOff(kind, tier)) return null;
+    const sureId =
+      wish && craftPool(kind, tier).includes(wish) && this.useful(wish)
+        ? wish
+        : this.wished(kind, tier);
     if (this.freeDraws) this.freeDraws--;
     else if (!this.economy.spend(this.unlockPrice(kind, tier))) return null;
     const pool = craftPool(kind, tier);
     const cards = this.pickCards(pool, CRAFT_CONFIG.cardsPerDraw);
-    if (!cards.some((id) => this.useful(id))) {
+    if (sureId ? !cards.includes(sureId) : !cards.some((id) => this.useful(id))) {
       const [sure] = this.pickCards(
-        pool.filter((id) => this.useful(id)),
+        pool.filter((id) => (sureId ? id === sureId : this.useful(id))),
         1,
       );
       cards[Math.floor(this.rng.next() * cards.length)] = sure;

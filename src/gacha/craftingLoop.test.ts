@@ -119,3 +119,25 @@ describe('what the loop keeps in the save', () => {
     expect(crafting.saved).toHaveLength(MAX_SAVED);
   });
 });
+
+describe('a wished model', () => {
+  it('is always among the cards when it can run now, asked for or held by the goal', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const asked = bench(0, seed).crafting;
+      expect(asked.draw('loco', 0, 'general')!.cards).toContain('general');
+      const held = bench(0, seed).crafting;
+      held.goal = { locos: ['mav375'], wagons: ['flatbed'], depotId: null };
+      expect(held.draw('loco', 0)!.cards).toContain('mav375');
+      held.choose('mav375', new Inventory() as never);
+      expect(held.draw('wagon', 0)!.cards).toContain('flatbed');
+    }
+  });
+
+  it('changes nothing for a model that cannot run yet, or is of another kind or age', () => {
+    for (const wish of ['mallard', 'flatbed', 'sw1', 'nope']) {
+      const a = bench(0, 5).crafting.draw('loco', 0, wish)!.cards;
+      expect(a).toEqual(bench(0, 5).crafting.draw('loco', 0)!.cards);
+      expect(new Set(a).size).toBe(a.length);
+    }
+  });
+});

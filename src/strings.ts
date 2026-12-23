@@ -3998,6 +3998,10 @@ const EN = {
     want: 'Put it on a train',
     stock: 'Build one for stock',
     risk: (pct: number) => `${pct}% chance to fail`,
+    wish: (price: string) => `Draw its recipe: ${price}`,
+    wishFree: 'Draw its recipe: free',
+    wishHint: 'Three cards, this one is sure to be among them. You keep one.',
+    wishGoal: 'Make it my goal',
     drawFirst: 'Draw its recipe to build it',
     service: {
       coal: 'Extra coal for the engine',

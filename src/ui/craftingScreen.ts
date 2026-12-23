@@ -194,6 +194,8 @@ export class CraftingScreen implements Screen {
       picked: this.picked,
       untried: this.crafting.known().some((id) => !this.inventory.count(id)),
     });
+    // a picked model without a recipe has the gold button on the side: the rows' stay quiet
+    const wishing = this.picked && !!sel && !wantable(this.facts(sel)) && sel.standing.runsNow;
     const firstTime = this.crafting.stats.unlocks === 0;
 
     const headKey = JSON.stringify([tier, this.economy.tier, firstTime]);
@@ -208,13 +210,14 @@ export class CraftingScreen implements Screen {
       tier,
       this.selected,
       gold,
+      wishing,
       off,
       this.crafting.freeDraws,
       models.map((m) => [m.id, m.state, m.owned, m.standing.better, m.standing.first]),
     ]);
     if (rowsKey !== this.keys.rows) {
       this.keys.rows = rowsKey;
-      const goldKind = gold === 'draw' ? KINDS[off.findIndex((o) => o === null)] : null;
+      const goldKind = gold === 'draw' && !wishing ? KINDS[off.findIndex((o) => o === null)] : null;
       this.rowsScroll.around(() =>
         this.rows.replaceChildren(
           ...KINDS.map((kind, i) =>
@@ -237,6 +240,8 @@ export class CraftingScreen implements Screen {
       sel?.affordable,
       sel?.standing,
       gold,
+      off,
+      this.crafting.freeDraws,
       plan?.toBuild.length,
       plan?.rows.map((r) => [r.id, Math.floor(r.have), r.need]),
     ]);
@@ -532,10 +537,8 @@ export class CraftingScreen implements Screen {
       want.dataset.k = 'want';
       actions.append(want);
     } else {
-      const why = m.standing.runsNow
-        ? W.drawFirst
-        : W.waits(STR.ages.name[AGE_ORDER[this.fromAge(m)]]);
-      actions.append(el('div', { class: 'wl-nowant', text: why }));
+      const why = this.wishAction(m, actions);
+      if (why) actions.append(el('div', { class: 'wl-nowant', text: why }));
     }
     if (m.known && this.crafting.ageOpen(craftTier(m.id))) {
       const fail = Math.round(this.crafting.failChance(m.id) * 100);
@@ -563,6 +566,32 @@ export class CraftingScreen implements Screen {
     return out;
   }
 
+  /**
+   * A model without a recipe that could run now: one press draws three cards with it sure to be
+   * among them. Returns the words instead when there is nothing to press.
+   */
+  private wishAction(m: Model, into: HTMLElement): string {
+    const W = STR.workshop;
+    if (!m.standing.runsNow) return W.waits(STR.ages.name[AGE_ORDER[this.fromAge(m)]]);
+    const tier = craftTier(m.id);
+    const price = fmtMoney(this.crafting.unlockPrice(m.kind, tier));
+    const off = this.crafting.drawOff(m.kind, tier);
+    if (off === null) {
+      const label = this.crafting.freeDraws > 0 ? W.wishFree : W.wish(price);
+      const draw = actionButton(label, () => this.doDraw(m.kind, tier, m.id), {
+        cls: 'pri wl-want',
+      });
+      draw.dataset.k = 'wish';
+      into.append(draw);
+      return W.wishHint;
+    }
+    if (off !== 'funds') return W.drawFirst;
+    const goal = actionButton(W.wishGoal, () => this.onWant?.(m.id), { cls: 'pri wl-want' });
+    goal.dataset.k = 'wish';
+    into.append(goal);
+    return W.needMoney(price);
+  }
+
   private costBlock(m: Model, plan: GoalPlan): HTMLElement {
     const box = el('div', { class: 'wl-cost' });
     if (!plan.toBuild.length) {
@@ -586,8 +615,8 @@ export class CraftingScreen implements Screen {
   }
 
   // ---------------------------------------------------------------- the draw
-  private doDraw(kind: CraftKind, tier: number) {
-    if (!this.crafting.draw(kind, tier)) return;
+  private doDraw(kind: CraftKind, tier: number, wish?: string) {
+    if (!this.crafting.draw(kind, tier, wish)) return;
     sfx('gacha.pull');
     this.render();
     this.turn();

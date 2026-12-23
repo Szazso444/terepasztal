@@ -3528,6 +3528,10 @@ export const HU: Strings = {
     want: 'Tedd vonatra',
     stock: 'Építs egyet raktárra',
     risk: (pct: number) => `${pct}% selejtesély`,
+    wish: (price: string) => `Recept húzása: ${price}`,
+    wishFree: 'Recept húzása: ingyen',
+    wishHint: 'Három kártya, ez biztosan köztük lesz. Egyet tarthatsz meg.',
+    wishGoal: 'Legyen ez a célom',
     drawFirst: 'Előbb húzd ki a receptjét',
     service: {
       coal: 'Plusz szén a mozdonynak',
