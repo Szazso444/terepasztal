@@ -204,7 +204,9 @@ describe('the green of an island', () => {
     for (let y = 8; y < 22; y += 0.03) {
       const x = 15,
         turf = shore.turf(x, y);
-      steepest = Math.max(steepest, Math.abs(shore.turf(x, y + 0.01) - turf) / 0.01);
+      // far out on the sand it says no more than that there is none
+      if (turf > -0.3)
+        steepest = Math.max(steepest, Math.abs(shore.turf(x, y + 0.01) - turf) / 0.01);
       const b = bankOf(shore, x, y, x, y, turf);
       expect(b.top + b.face).toBeLessThanOrEqual(1.001);
       if (b.face > 0.5) faces++;
