@@ -26,6 +26,9 @@ import { BANDS, FoamMesh, paintedTexture } from './waterFoam';
  * they run downwind and never out from the middle. In a hard wind white caps form and fade, and rain rings the water. In a
  * calm only the ripples show.
  *
+ * Where the water has a shader (water/shader.ts) it draws all of the still water but the caps and
+ * the rain; what stands here for it is for a machine without one (`layered`).
+ *
  * The streaks are drawn by alpha bucket, a path a bucket, so a screen of river is a few draws.
  */
 
@@ -464,8 +467,8 @@ export class WaterMotion {
   /** the lace of the breaking waves and the white caps */
   private readonly foam: FoamMesh;
   /**
-   * Whether the ripples, crests, swells and gusts are drawn here; not where the water has a shader
-   * of its own, which draws them (water/surface.ts).
+   * Whether the ripples, crests, swells and gusts and the waves on the shores are drawn here; not
+   * where the water has a shader of its own, which draws them (water/surface.ts, water/surf.ts).
    */
   layered = true;
 
@@ -585,7 +588,6 @@ export class WaterMotion {
     this.shore = shore;
     this.joinShore();
     this.energyFor = -1;
-    this.depth = depthOf(map);
   }
 
   /**
@@ -939,7 +941,8 @@ export class WaterMotion {
     this.root.visible = view !== null;
     if (!view) return;
     if (tiles !== this.masked) {
-      this.rebuildShore();
+      this.depth = depthOf(this.map);
+      if (this.layered) this.rebuildShore();
       if (this.layered && this.layers.length) this.rebuildMask(tiles);
       this.masked = tiles;
     }
@@ -1008,7 +1011,7 @@ export class WaterMotion {
     }
     g.clear();
     foam.begin();
-    this.drawShore(clock, view, wind);
+    if (this.layered) this.drawShore(clock, view, wind);
     this.drawCaps(clock, view, rows, wind);
     foam.end();
     // the water's shader has rings of its own (water/sky.ts)
