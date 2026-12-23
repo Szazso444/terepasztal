@@ -852,7 +852,7 @@
         "up": 11.5
       }
     ],
-    "pantographs": [{ "at": -0.978, "roof": 3.9, "kind": "arm" }]
+    "pantographs": [{ "at": -1.15, "roof": 3.9, "kind": "arm" }]
   },
   "k4s": {
     "tiles": 4.0417,
