@@ -8,12 +8,8 @@ import { RegionState } from '../world/regions';
 import { emptyMap } from '../world/mapgen';
 import { TrackGraph } from '../world/track';
 import { Terrain } from '../world/tiles';
-import {
-  bridgeGhostRails,
-  bridgeGhostTiles,
-  bridgeLinePieces,
-  texturedBridge,
-} from './placedPicture';
+import { bridgeDrag, bridgePieces } from './bridgeDrag';
+import { bridgeGhostTiles, dragDecks, texturedBridge } from './placedPicture';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 beforeEach(() => {
@@ -65,51 +61,61 @@ const CASES = [
   { name: 'from the bank into the water', x: 13, y: 12, rot: 1 as const },
 ];
 
+/** The ghost of a drag, and the platforms it is drawn from. */
+const ghostOf = (
+  w: ReturnType<typeof world>,
+  line: ReturnType<typeof stretch>,
+  id: string,
+  lanes = 1,
+) => {
+  const tiles = bridgeDrag(w.builder, line, lanes),
+    decks = dragDecks(tiles, id);
+  return {
+    tiles,
+    decks,
+    ghost: bridgeGhostTiles(w.builder, decks),
+    pieces: bridgePieces(tiles, id),
+  };
+};
+
 describe('the Bridge tool ghost is the bridge the release places', () => {
   for (const id of ['bridge_wood', 'bridge_stone'])
     for (const c of CASES)
-      for (const len of [2, 3, 5])
-        for (const back of [false, true])
-          it(`${id}, ${c.name}, ${len} tiles${back ? ', dragged backwards' : ''}`, () => {
-            const w = world(),
-              line = stretch(c.x, c.y, len, c.rot, back),
-              ghost = bridgeGhostTiles(w.builder, line, id, true);
-            expect(ghost).toHaveLength(len);
-            expect(w.builder.placeLine(bridgeLinePieces(w.builder, line, id))).toBe(true);
-            line.forEach((l, i) => {
-              const b = w.builder.buildingAt(l.x, l.y);
-              expect(b, `platform at ${l.x},${l.y}`).toBeTruthy();
-              expect(ghost[i], `tile ${l.x},${l.y}`).toEqual(texturedBridge(w.builder, b!));
+      for (const lanes of [1, 2, 4])
+        for (const len of [2, 3, 5])
+          for (const back of [false, true])
+            it(`${id}, ${c.name}, ${len} tiles, ${lanes} tracks${back ? ', dragged backwards' : ''}`, () => {
+              const w = world(),
+                { tiles, decks, ghost, pieces } = ghostOf(
+                  w,
+                  stretch(c.x, c.y, len, c.rot, back),
+                  id,
+                  lanes,
+                );
+              expect(tiles).toHaveLength(len * lanes);
+              expect(w.builder.placeLine(pieces)).toBe(true);
+              expect(w.builder.buildings.size).toBe(decks.length);
+              decks.forEach((d, i) => {
+                const b = w.builder.buildingAt(d.x, d.y);
+                expect(b, `platform at ${d.x},${d.y}`).toBeTruthy();
+                expect(ghost[i], `tile ${d.x},${d.y}`).toEqual(texturedBridge(w.builder, b!));
+              });
+              // the rail drawn on the ghost, and on the banks, is the rail the release lays
+              for (const t of tiles) {
+                const piece = w.track.get(t.x, t.y)!;
+                expect(piece.cls, `line at ${t.x},${t.y}`).toBe(t.cls);
+                expect(piece.links.some((k) => k.includes(t.rot === 1 ? 1 : 0))).toBe(true);
+              }
             });
-          });
-
-  for (const id of ['bridge_wood', 'bridge_stone'])
-    for (const c of CASES)
-      for (const back of [false, true])
-        it(`the rail drawn on the ghost is the rail the release lays: ${id}, ${c.name}${back ? ', backwards' : ''}`, () => {
-          const w = world(),
-            line = stretch(c.x, c.y, 4, c.rot, back),
-            rails = bridgeGhostRails(w.builder, line, id, true);
-          expect(rails).toHaveLength(4);
-          expect(w.builder.placeLine(bridgeLinePieces(w.builder, line, id))).toBe(true);
-          line.forEach((l, i) => {
-            const piece = w.track.get(l.x, l.y)!;
-            expect(piece.cls, `class at ${l.x},${l.y}`).toBe(rails[i]!.cls);
-            // the straight it lays runs the way the ghost's rail is turned
-            expect(piece.links.some((k) => k.includes(rails[i]!.rot === 1 ? 1 : 0))).toBe(true);
-          });
-          // a click lays no rail
-          expect(bridgeGhostRails(w.builder, line, id, false)).toEqual(line.map(() => null));
-        });
 
   it('keeps the line of the track it meets: a narrow gauge track beyond the end narrows the ghost', () => {
     const w = world(),
       line = stretch(20, 24, 3, 1, false);
     for (const x of [18, 19]) w.track.place(x, 24, 'straight', 1, 'narrow');
-    const ghost = bridgeGhostTiles(w.builder, line, 'bridge_wood', true);
-    expect(w.builder.placeLine(bridgeLinePieces(w.builder, line, 'bridge_wood'))).toBe(true);
-    line.forEach((l, i) =>
-      expect(ghost[i]).toEqual(texturedBridge(w.builder, w.builder.buildingAt(l.x, l.y)!)),
+    const { ghost, decks, pieces } = ghostOf(w, line, 'bridge_wood');
+    expect(w.builder.placeLine(pieces)).toBe(true);
+    decks.forEach((d, i) =>
+      expect(ghost[i]).toEqual(texturedBridge(w.builder, w.builder.buildingAt(d.x, d.y)!)),
     );
     expect(ghost.every((t) => t.narrow)).toBe(true);
   });
@@ -121,24 +127,17 @@ describe('the Bridge tool ghost is the bridge the release places', () => {
     ])
       it(`a click's ghost is the bare platform it stands: ${id} on ${at.name}`, () => {
         const w = world(),
-          ghost = bridgeGhostTiles(w.builder, [{ x: at.x, y: at.y, rot: 0 }], id, false);
+          ghost = bridgeGhostTiles(w.builder, [{ x: at.x, y: at.y, defId: id, rail: null }]);
         expect(w.builder.placeBuilding(at.x, at.y, id, 0)).not.toBeNull();
         expect(ghost).toEqual([texturedBridge(w.builder, w.builder.buildingAt(at.x, at.y)!)]);
       });
 
   it('draws a span along the drag, in the material of the tool', () => {
     const w = world();
-    for (const rot of [0, 1] as const) {
-      const ghost = bridgeGhostTiles(
-        w.builder,
-        stretch(8, 12, 4, rot, false),
-        'bridge_stone',
-        true,
-      );
-      for (const t of ghost) {
+    for (const rot of [0, 1] as const)
+      for (const t of ghostOf(w, stretch(8, 12, 4, rot, false), 'bridge_stone').ghost) {
         expect(t.axis).toBe(rot);
         expect(t.material).toBe('stone');
       }
-    }
   });
 });

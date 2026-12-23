@@ -28,6 +28,7 @@ import { TrackWear } from './wear';
 import {
   content,
   dataName,
+  type BuildingDef,
   type DecorDef,
   type Cost,
   type Gauge,
@@ -80,11 +81,13 @@ import { STR } from '../strings';
 import { cargoWord } from './cargo';
 import {
   bridgeCapacity,
+  bridgeCarries,
   bridgeRefusal,
   connectedPlatforms,
   MAX_DECK_HEIGHT,
   RAISE_SHARE,
   spanLevel,
+  strongerBridge,
 } from './bridges';
 import { climbAxes, rampReach, supportedDeck } from '../world/railProfile';
 import { sfx } from '../engine/audio';
@@ -828,6 +831,42 @@ export class Builder {
    * (`tickWorks`), with `onBuildingChanged` fired so the power is rebuilt. In the editor, or when
    * upgrades take no time, the level rises at once.
    */
+  /**
+   * The platforms the panel strengthens in one go: every platform of the bridge `b` is part of
+   * that stands no higher than `b` does and has no work under way. The weakest platform sets what a
+   * bridge carries, so one alone is no use.
+   */
+  bridgeUpgrade(b: Building): PlacementCheck & { platforms: Building[] } {
+    const own = this.canUpgradeBuilding(b);
+    const platforms = connectedPlatforms(this, b).filter(
+      (p) => p === b || (!p.work && buildingLevel(p) <= buildingLevel(b)),
+    );
+    if (platforms.length === 1 || (!own.ok && !Object.keys(own.cost).length))
+      return { ...own, platforms };
+    const cost: Cost = {};
+    for (const p of platforms)
+      for (const [k, v] of Object.entries(this.canUpgradeBuilding(p).cost))
+        cost[k] = (cost[k] ?? 0) + v;
+    return { ...this.affordable(cost, b.x, b.y), platforms };
+  }
+  /** Strengthen the whole bridge `b` is part of (`bridgeUpgrade`), or, short of its cost, nothing. */
+  upgradeBridge(b: Building): boolean {
+    if (this.buildingAt(b.x, b.y) !== b) return false;
+    const { platforms, ...c } = this.bridgeUpgrade(b);
+    if (!c.ok || !this.pay(c, b.x, b.y)) return false;
+    sfx('station.upgrade');
+    for (const p of platforms) {
+      this.log?.worksLevel(p);
+      if (this.free) this.finishBuilding(p, undefined, p !== b);
+      else {
+        const work = startWork(buildingLevel(p) + 1);
+        if (work) p.work = work;
+        else this.finishBuilding(p, undefined, p !== b);
+        this.buildingChanged(p, false);
+      }
+    }
+    return true;
+  }
   upgradeBuilding(b: Building) {
     if (this.buildingAt(b.x, b.y) !== b) return false;
     const c = this.canUpgradeBuilding(b);
@@ -849,9 +888,9 @@ export class Builder {
   }
   /**
    * The building's level rises by one: it opens again, and the change is reported. A new works'
-   * site, which brings the level it has, only opens it.
+   * site, which brings the level it has, only opens it. `quiet` tells nobody of it.
    */
-  private finishBuilding(b: Building, council = b.work?.council) {
+  private finishBuilding(b: Building, council = b.work?.council, quiet = false) {
     const def = buildingDef(b.id);
     if (b.work && b.work.to <= buildingLevel(b)) {
       delete b.work;
@@ -861,6 +900,9 @@ export class Builder {
     b.level = Math.min(worksMaxLevel(b), buildingLevel(b) + 1);
     delete b.work;
     this.worksLevelChanged(b);
+    // a bridge strengthened whole is one piece of news, told by the last of its platforms
+    const more = (p: Building) => p !== b && !!p.work && p.work.to <= buildingLevel(b);
+    if (quiet || (def.bridge && connectedPlatforms(this, b).some(more))) return;
     this.onUpgraded?.({
       kind: 'works',
       x: b.x,
@@ -1629,7 +1671,7 @@ export class Builder {
   ): 'land' | 'water' | 'tunnel' | null {
     if (!inBounds(this.map, x, y) || this.track.has(x, y)) return null;
     if (terrainAt(this.map, x, y) === Terrain.Water && !this.bridgeAt(x, y))
-      return this.routeBridge(x, y) ? 'water' : null;
+      return this.routeBridge([{ x, y }], cls) ? 'water' : null;
     if (this.trackRules(x, y, { kind: 'straight', cls }, axis, false).ok) return 'land';
     // ground that stands over the rail and takes none on top: the Drill's, once its age is here
     const drill =
@@ -1667,10 +1709,28 @@ export class Builder {
       return { ok: false, reason: STR.build.routeNoTunnel, dig, rail };
     return { ok: true, dig, rail };
   }
-  /** The bridge platform a route lays on water tile (x, y): the first kind the rules allow there. */
-  routeBridge(x: number, y: number): string | null {
-    for (const id of ROUTE_BRIDGES) if (this.buildingRules(x, y, id).ok) return id;
+  /**
+   * The bridge a line of `cls` lays over `tiles` by itself, all of one kind: the kind it goes on
+   * from or lies beside, where that one carries the line, else the first of `ROUTE_BRIDGES` that
+   * does. Null where no such platform may stand on every tile.
+   */
+  routeBridge(tiles: readonly { x: number; y: number }[], cls: TrackClass): string | null {
+    const beside = tiles
+        .flatMap((t) => DIRS.map((d) => this.platformAt(t.x + DDX[d], t.y + DDY[d])))
+        .flatMap((b) => (b ? [b.id] : [])),
+      kinds = new Set([...beside, ...ROUTE_BRIDGES]);
+    for (const id of kinds)
+      if (
+        bridgeCarries(buildingDef(id).bridge, cls) &&
+        tiles.every((t) => this.buildingRules(t.x, t.y, id).ok)
+      )
+        return id;
     return null;
+  }
+  /** The tiles a piece laid at (x, y) covers, where `placeTrack` would lay it. */
+  pieceTiles(x: number, y: number, item: TrackItem, rot: number) {
+    const at = this.switchSite(x, y, item, rot);
+    return footprintOf(at.x, at.y, item.kind, rot, item.cls, at.form);
   }
   /**
    * A line laid with the Drill on (the author, 2026-12-10: one drag, not three steps): its
@@ -1752,6 +1812,9 @@ export class Builder {
     let laid = false;
     pieces.forEach((p, i) => {
       if (c.steps[i].skip) return;
+      // a bridge rebuilt gives back what its removal would
+      const old = p.kind === 'platform' ? this.platformAt(p.x, p.y) : undefined;
+      if (old) this.refund(buildingDef(old.id).cost, old.x, old.y);
       this.lay(p);
       laid = true;
     });
@@ -1779,13 +1842,37 @@ export class Builder {
       return this.trackRules(p.x, p.y, p.item, p.rot, false);
     }
     if (!buildingDef(p.defId).bridge) throw new Error(`not a bridge platform: ${p.defId}`);
-    if (inBounds(this.map, p.x, p.y) && this.buildingAt(p.x, p.y)?.id === p.defId)
-      return { ok: true, cost: {}, skip: true };
-    return this.buildingRules(p.x, p.y, p.defId);
+    const old = this.platformAt(p.x, p.y);
+    return old ? this.rebuildRules(old, p.defId) : this.buildingRules(p.x, p.y, p.defId);
   }
   private lay(p: LinePiece) {
-    if (p.kind === 'track') this.layTrack(p.x, p.y, p.item, p.rot);
+    if (p.kind === 'track') return void this.layTrack(p.x, p.y, p.item, p.rot);
+    const old = this.platformAt(p.x, p.y);
+    if (old) this.relayPlatform(old, p.defId);
     else this.layBuilding(p.x, p.y, p.defId, 0);
+  }
+  /**
+   * A platform of `defId` where the platform `old` stands: a bridge that carries more takes its
+   * place, at the new bridge's price and under whatever rail or road runs on it; one that
+   * carries no more leaves it standing, so a line joins it.
+   */
+  private rebuildRules(old: Building, defId: string): LineStep {
+    const def = buildingDef(defId);
+    if (old.id === defId || !strongerBridge(def, buildingDef(old.id)))
+      return { ok: true, cost: {}, skip: true };
+    const shut = this.defRefusal(def);
+    if (shut) return { ok: false, cost: {}, reason: shut };
+    return { ok: true, cost: this.priced(def.cost, 1) };
+  }
+  /** The stronger platform in the place of `old`: the same height, the same rail on it. */
+  private relayPlatform(old: Building, defId: string) {
+    this.log?.building(old, false);
+    this.dropSite(old.work, old.x, old.y);
+    delete old.work;
+    const b: Building = { id: defId, x: old.x, y: old.y, acc: 0, rot: 0, active: false, rate: 0 };
+    if (old.deck !== undefined) b.deck = old.deck;
+    this.log?.building(b, true);
+    this.standBuilding(b);
   }
   /**
    * A builder to judge a line on: the same map, regions, economy, stock and rules, with copies of
@@ -2230,6 +2317,12 @@ export class Builder {
     return buildingDef(defId).bridge ? this.affordable(c.cost, x, y) : this.siteCheck(c.cost, x, y);
   }
   /** `checkBuilding`'s rules and price, without asking whether the stock can pay. */
+  /** Why the age or the production chain keeps a works or a bridge from being built, or null. */
+  private defRefusal(def: BuildingDef): string | null {
+    if (this.free) return null;
+    if (def.tier > this.economy.tier) return STR.build.tierLocked(def.tier);
+    return inSupplyMode(def) && offeredInMode(def) ? null : STR.build.supplyLocked;
+  }
   private buildingRules(x: number, y: number, defId: string, rot = 0): PlacementCheck {
     const def = buildingDef(defId);
     const tiles = buildingFootprint(defId, x, y, wrapRotation(rot));
@@ -2240,10 +2333,8 @@ export class Builder {
       if (this.landmarks?.occupies(t.x, t.y))
         return { ok: false, cost: {}, reason: STR.build.landmark };
     }
-    if (!this.free && def.tier > this.economy.tier)
-      return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
-    if (!this.free && (!inSupplyMode(def) || !offeredInMode(def)))
-      return { ok: false, cost: {}, reason: STR.build.supplyLocked };
+    const shut = this.defRefusal(def);
+    if (shut) return { ok: false, cost: {}, reason: shut };
     // Inside a mountain (the author, 2026-12-09): with the Drill on, a works low enough to stand
     // under a floor's ceiling (`standsInside`) goes in a room, every tile of it dug on one floor and
     // none on a ramp. It asks nothing of the ground there: the room's floor is level and bare.

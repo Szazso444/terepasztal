@@ -208,11 +208,30 @@ describe('the Upgrade tool on a platform', () => {
     expect(w.builder.checkReclass([{ x: 10, y: ROW }], 'up').reason).toBe(WOOD_REFUSES_TRUNK);
   });
 
-  it('has no way to turn a wooden bridge into a stone one: a platform takes no other on its tile', () => {
+  it('one platform placed by itself takes no other on its tile', () => {
     const w = world();
     deck(w, 10, 'bridge_wood');
     expect(w.builder.placeBuilding(10, ROW, 'bridge_stone')).toBeNull();
     expect(w.builder.buildingAt(10, ROW)?.id).toBe('bridge_wood');
+  });
+
+  it('a line of stone platforms over a wooden bridge rebuilds it, rail and height kept', () => {
+    const w = world();
+    deck(w, 10, 'bridge_wood');
+    w.builder.buildingAt(10, ROW)!.deck = 2;
+    w.track.place(10, ROW, 'straight', 1, 'main');
+    const stone = { kind: 'platform', x: 10, y: ROW, defId: 'bridge_stone' } as const;
+    // the rail of a heavier line is judged on the bridge as rebuilt
+    expect(w.builder.checkLine([stone]).ok).toBe(true);
+    expect(w.builder.placeLine([stone])).toBe(true);
+    expect(w.builder.buildingAt(10, ROW)).toMatchObject({ id: 'bridge_stone', deck: 2 });
+    expect(w.track.get(10, ROW)?.cls).toBe('main');
+    expect(w.builder.checkReclass([{ x: 10, y: ROW }], 'up').ok).toBe(true);
+    // the weaker bridge never takes the stronger one's place
+    const wood = { ...stone, defId: 'bridge_wood' };
+    expect(w.builder.checkLine([wood]).steps[0]).toMatchObject({ ok: true, skip: true });
+    expect(w.builder.placeLine([wood])).toBe(true);
+    expect(w.builder.buildingAt(10, ROW)?.id).toBe('bridge_stone');
   });
 });
 

@@ -287,8 +287,8 @@ export const NARROW = {
   support: { pier: 0.2, trestle: 0.24, arch: 0.24 },
 } as const;
 /**
- * How far a deck reaches over its edge to the ballast of a line on the ground beside it, tiles: no
- * strip of the water painted into that tile shows between the two lines.
+ * How far a deck reaches over its edge to the ballast of a line on the ground, beside it or where
+ * its own rails run on to a bank, tiles: no strip of the water painted into that tile shows between.
  */
 const APRON = 0.14;
 /** Along offset and half thickness of the stone piers under a span over land. */
@@ -339,7 +339,7 @@ export function bridgePlan(
     across = site.narrow ? NARROW : ACROSS,
     // A deck reaches the seam along its span and where it merges or, as a pad, where rail leaves.
     edge = (d: number, along: boolean) =>
-      site.beside?.[d]
+      site.beside?.[d] || (along && !joins[d] && site.open?.[d])
         ? 0.5 + APRON
         : along || joins[d] || (site.axis === null && site.open?.[d])
           ? 0.5

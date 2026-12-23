@@ -36,6 +36,17 @@ export function bridgeCarries(bridge: BuildingDef['bridge'], cls: TrackClass): b
   return !limit || line.network !== limit.network || line.tier <= limit.tier;
 }
 
+/** Whether bridge `a` carries more than bridge `b`: heavier trains, on every line `b` carries. */
+export function strongerBridge(a: BuildingDef, b: BuildingDef): boolean {
+  const heavier = (a.bridge?.capacity ?? Infinity) > (b.bridge?.capacity ?? Infinity);
+  return (
+    heavier &&
+    (Object.keys(LINES) as TrackClass[]).every(
+      (c) => bridgeCarries(a.bridge, c) || !bridgeCarries(b.bridge, c),
+    )
+  );
+}
+
 /** The bridges that carry a line, in the order of the data. */
 export function bridgesCarrying(cls: TrackClass): BuildingDef[] {
   return BUILDING_DEFS.filter((b) => b.bridge && bridgeCarries(b.bridge, cls));
