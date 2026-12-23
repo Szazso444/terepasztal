@@ -26,7 +26,7 @@ POSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'electric
 def post(px, name):
     """The mask of a post, or None: whole where snow lies, for the post's own shape is cut out as it is drawn."""
     key = re.sub(r'^structures/', '', name)
-    key = re.sub(r'^(pylon|power_line|takeoff)$', r'\1-x', re.sub(r'^mast$', 'mast-0', re.sub(r'^(pylon|power_line|takeoff|mast)_([xy]|\d)$', r'\1-\2', key)))
+    key = re.sub(r'^(pylon|power_line|takeoff)$', r'\1-x', re.sub(r'^mast$', 'mast-0', re.sub(r'^(pylon|power_line|power_line_tall|takeoff|mast)_([xy]|\d+)$', r'\1-\2', key)))
     lines = json.load(open(POSTS)).get(key, {}).get('snow')
     if not lines:
         return None
