@@ -240,8 +240,7 @@ export class GoalCard {
       this.refusal.textContent = depot
         ? gateWords(res.reason, gateSpots(depot, depot.gateTiles()))
         : res.reason;
-    } else if (res.kind === 'failed') this.h.toast(STR.goalCard.failed, 'warn');
-    else if (res.kind === 'sent') this.h.sent(res.train, res.built);
+    } else if (res.kind === 'sent') this.h.sent(res.train, res.built);
     this.update(true);
   }
 

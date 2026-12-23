@@ -272,10 +272,6 @@
 .wl-stock .btn {
   flex: 1;
 }
-.wl-risk {
-  color: var(--amber);
-  font-size: 12px;
-}
 
 /* ---- the draw ---- */
 .wl-draw {

@@ -1831,12 +1831,8 @@ export const HU: Strings = {
     keep: 'Megtartás',
     recipeLearned: (name: string) => `Új recept: ${name}`,
     recipeRefund: (name: string, refund: string) => `${name} már ismert volt: ${refund} visszajárt`,
-    failChance: (pct: number) => `${pct}% selejtesély`,
     missing: (what: string) => `Hiányzik: ${what}`,
     crafted: (name: string) => `${name} elkészült, és bekerült a járműparkba`,
-    failed: (name: string, refund: string) =>
-      `${name} selejt lett a műhelyben: ${refund} visszanyerve`,
-    failedNothing: (name: string) => `${name} selejt lett a műhelyben; az anyag elveszett`,
     resources: (label: string) => `${label} anyagai`,
     filter: {
       all: 'Minden jármű',
@@ -3468,7 +3464,7 @@ export const HU: Strings = {
       unlock:
         'Oldj fel egy receptet: fizess {cards} kártyáért egy fajtából és korszakból, és tarts meg egyet. A már ismert kártya helyette ezt adja vissza: {refund}.',
       build:
-        'Gyártsd le: az árut a felső sávon látható készlet adja. A ritkább modell többe kerül, és a gyártás el is romolhat; ilyenkor az áru {pct}-a visszajön.',
+        'Gyártsd le: az árut a felső sávon látható készlet adja. A ritkább modell többe kerül.',
       anyAge:
         'A receptek a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le. A későbbi korszak fülén lakat és a megnyitó korszak neve látszik; a későbbi korszakból megmaradt recept arra vár, hogy az a korszak elkezdődjön. A mozdonynak attól még kell az üzemanyaga vagy a vezetéke, és olyan vonal, amely elbírja az osztályát.',
       starters: '{roster}: {key} billentyű.',
@@ -3477,7 +3473,6 @@ export const HU: Strings = {
       colWagon: 'Kocsi',
       colQuality: 'Minőség',
       colCostMul: 'Ár',
-      colFail: 'Hiba',
       colSize: 'Méret',
     },
     ages: {
@@ -3524,7 +3519,6 @@ export const HU: Strings = {
     freeCopy: (n: number) => `${n} szabadon áll, nem kell építeni`,
     want: 'Tedd vonatra',
     stock: 'Építs egyet raktárra',
-    risk: (pct: number) => `${pct}% selejtesély`,
     wish: (price: string) => `Recept húzása: ${price}`,
     wishFree: 'Recept húzása: ingyen',
     wishHint: 'Három kártya, ez biztosan köztük lesz. Egyet tarthatsz meg.',
@@ -3552,7 +3546,6 @@ export const HU: Strings = {
     ready: 'Kész',
     buildAndSend: 'Megépítés és indítás',
     readyToast: 'Minden anyag megvan, megépítheted a vonatot.',
-    failed: 'A gyártás nem sikerült. Az anyag egy része visszajött. Próbáld újra.',
     more: (n: number) => `még ${n}`,
     short: (n: number, good: string) => `Hiányzik: ${n} ${good}`,
     openDepot: 'Pályaudvar megnyitása',
@@ -3652,7 +3645,6 @@ export const HU: Strings = {
     atDepot: (depot: string) => `Innen indulhat: ${depot}`,
     nothingSpent: (why: string) => `${sentence(why)} Anyag nem fogyott.`,
     builtStands: (why: string) => `${sentence(why)} Ami elkészült, a fészerben vár.`,
-    failed: (names: string) => `Nem sikerült megépíteni: ${names}. Az anyag egy része visszajött.`,
     savedHead: 'Mentett vonatok',
     save: 'Mentés',
     saveHint: 'Elteszi ezt az összeállítást, a beírt vonatnéven, ha van',

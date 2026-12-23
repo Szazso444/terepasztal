@@ -2164,11 +2164,8 @@ const EN = {
     keep: 'Keep',
     recipeLearned: (name: string) => `Recipe learned: ${name}`,
     recipeRefund: (name: string, refund: string) => `${name} was already known: ${refund} refunded`,
-    failChance: (pct: number) => `${pct}% chance to fail`,
     missing: (what: string) => `Missing: ${what}`,
     crafted: (name: string) => `${name} built and added to the roster`,
-    failed: (name: string, refund: string) => `${name} failed on the bench: ${refund} recovered`,
-    failedNothing: (name: string) => `${name} failed on the bench; the materials are lost`,
     /** the workshop's foot: the materials of the selected store, named */
     resources: (label: string) => `Materials at ${label}`,
     filter: {
@@ -3937,7 +3934,7 @@ const EN = {
       unlock:
         'Unlock a recipe: pay money for {cards} cards of one kind and age, and keep one. A card you already know gives {refund} back instead.',
       build:
-        'Craft it: spend goods from the store shown on the resource bar. Rarer models cost more and can fail; a failure gives back {pct} of the goods.',
+        'Craft it: spend goods from the store shown on the resource bar. Rarer models cost more.',
       anyAge:
         "Recipes open with their age: you can unlock and build only those of the current age or an earlier one. A later age's tab shows a lock and the age that opens it; a recipe you already hold from a later age waits until that age begins. An engine still needs its fuel or its wire, and a line that takes its class.",
       starters: 'Key {key} opens the {roster}.',
@@ -3946,7 +3943,6 @@ const EN = {
       colWagon: 'Wagon',
       colQuality: 'Quality',
       colCostMul: 'Cost',
-      colFail: 'Fails',
       colSize: 'Size',
     },
     ages: {
@@ -3994,7 +3990,6 @@ const EN = {
     freeCopy: (n: number) => `${n} free in the shed, nothing to build`,
     want: 'Put it on a train',
     stock: 'Build one for stock',
-    risk: (pct: number) => `${pct}% chance to fail`,
     wish: (price: string) => `Draw its recipe: ${price}`,
     wishFree: 'Draw its recipe: free',
     wishHint: 'Three cards, this one is sure to be among them. You keep one.',
@@ -4023,7 +4018,6 @@ const EN = {
     ready: 'Ready',
     buildAndSend: 'Build and send out',
     readyToast: 'All the material is here. Your train can be built.',
-    failed: 'The build failed. Part of the material came back. Try again.',
     more: (n: number) => `+${n} more`,
     short: (n: number, good: string) => `${n} ${good} short`,
     openDepot: 'Open the depot',
@@ -4127,7 +4121,6 @@ const EN = {
     atDepot: (depot: string) => `Rolls out at ${depot}`,
     nothingSpent: (why: string) => `${sentence(why)} No material was used.`,
     builtStands: (why: string) => `${sentence(why)} What was built waits in the shed.`,
-    failed: (names: string) => `The build failed: ${names}. Part of the material came back.`,
     savedHead: 'Saved trains',
     save: 'Save',
     saveHint: 'Keep this consist, under the train name if one is typed',

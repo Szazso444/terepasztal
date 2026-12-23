@@ -729,7 +729,7 @@ export class DepotScreen implements Screen {
     const res = this.loop.buildAndSend(goal, { stops, mode: t.mode, keepDepot: true });
     // the draft stays as the player left it, whatever this comes to
     if (res.kind === 'sent') this.wentOut(res.train, res.built);
-    else if (res.kind !== 'notReady') this.sayOf(t, this.refusedText(res, goal.depotId));
+    else if (res.kind === 'refused') this.sayOf(t, this.refusedText(res, goal.depotId));
   }
 
   private sayOf(train: Train, text: string) {
@@ -738,13 +738,7 @@ export class DepotScreen implements Screen {
   }
 
   /** What a send that did not happen says, and what became of the material. */
-  private refusedText(
-    res:
-      { kind: 'refused'; reason: string; built: string[] } | { kind: 'failed'; failed: string[] },
-    depotId: number | null,
-  ): string {
-    if (res.kind === 'failed')
-      return STR.depotGoal.failed(res.failed.map((id) => itemDef(id).name).join(', '));
+  private refusedText(res: { reason: string; built: string[] }, depotId: number | null): string {
     // a refusal names a gate by its side of the depot, never by its tile
     const depot = this.builder.depots().find((d) => d.id === depotId) ?? this.chosen();
     const reason = depot ? gateWords(res.reason, gateSpots(depot, depot.gateTiles())) : res.reason;
@@ -824,7 +818,7 @@ export class DepotScreen implements Screen {
         this.clearDraft();
         return this.wentOut(res.train, res.built);
       }
-      if (res.kind !== 'notReady') this.notice = this.refusedText(res, goal.depotId);
+      if (res.kind === 'refused') this.notice = this.refusedText(res, goal.depotId);
       this.checkCache = null;
       this.render();
       return;
