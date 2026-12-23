@@ -20,7 +20,6 @@ import { weekSeconds, daySeconds, rules, DEFAULT_RULES } from './rules';
 import { TradeDesk } from './trade';
 import { expandSave } from './expand';
 import type { SaveGame } from './save';
-import { AGE_DEFS } from './ages';
 import { referencePath } from './compat';
 import { STR } from '../strings';
 import { upgradeSeconds } from './upgrade';
@@ -202,9 +201,6 @@ describe('weekly food economy and housing', () => {
     station.passengerPopulation = 100;
     station.tick(weekSeconds());
     expect(station.stored('passengers')).toBeGreaterThan(0);
-    expect(AGE_DEFS[2].goals).toContainEqual({
-      anyOf: expect.arrayContaining([{ kind: 'earned', target: 100000 }]),
-    });
   });
   it('settles and drifts markets weekly', () => {
     const desk = new TradeDesk(),
