@@ -159,7 +159,7 @@ describe('pylons', () => {
     expect(grid.isPowered(pole + 1, 0)).toBe(true);
     expect(grid.linkAt(16, 0)).toMatchObject({ fed: true, pylons: 1, poles: 1 });
     expect(grid.linkAt(4, 0)).toMatchObject({ fed: true, pylons: 1, plants: 1 });
-    expect(grid.pylonAxis(4, 0)).toBe('x');
+    expect(grid.postAxis(4, 0)).toBe('x');
     expect(gridOf(list.filter((t) => t !== plant)).isPowered(16, 0)).toBe(false);
   });
 

@@ -174,7 +174,7 @@ export function decorPicture(
   arms: { m: number; d: number } = { m: 3, d: 3 },
 ): Picture {
   const off = decorOffset(d);
-  // a pylon is turned by the line it stands in (`PowerGrid.pylonAxis`), which `key` names
+  // a pylon is turned by the line it stands in (`PowerGrid.postAxis`), which `key` names
   if (d.id === 'pylon') {
     const turned = key === `structures/${d.id}` ? 'structures/pylon_x' : key;
     // an atlas with no pylon picture shows the wooden pole in its place

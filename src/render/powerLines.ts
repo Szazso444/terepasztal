@@ -38,8 +38,8 @@ export interface Wire {
 }
 /** the world-pixel point of the ground at the middle of a node's corner tile */
 export type Ground = (at: PowerNode) => Point;
-/** the axis the line through a pylon runs on, which its arms stand across */
-export type AxisOf = (pylon: PowerNode) => 'x' | 'y';
+/** the axis the line through a pylon or a pole runs on, which its arms stand across */
+export type AxisOf = (post: PowerNode) => 'x' | 'y';
 
 const isEnd = (n: PowerNode) => n.plant || !!n.battery;
 const across = (axis: 'x' | 'y') => (axis === 'x' ? { x: 0, y: 1 } : { x: 1, y: 0 });
@@ -69,7 +69,7 @@ function ties(
   const o = centre(other);
   const c = centre(n);
   const spanAcross = across(Math.abs(o.x - c.x) >= Math.abs(o.y - c.y) ? 'x' : 'y');
-  const side = n.pylon ? across(axisOf(n)) : spanAcross;
+  const side = isEnd(n) ? spanAcross : across(axisOf(n));
   const foot = isEnd(n)
     ? // the edge of the footprint nearest the other end
       {

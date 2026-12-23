@@ -233,9 +233,9 @@ export class PowerGrid {
     return link;
   }
 
-  /** The axis the line through a pylon runs on. */
-  pylonAxis(x: number, y: number): 'x' | 'y' {
-    const at = this.nodes.find((n) => n.pylon && n.x === x && n.y === y);
+  /** The axis the line through a pylon or a pole runs on. */
+  postAxis(x: number, y: number): 'x' | 'y' {
+    const at = this.nodes.find((n) => !n.plant && !n.battery && n.x === x && n.y === y);
     if (!at) return 'x';
     return lineAxis(
       at,

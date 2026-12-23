@@ -2595,13 +2595,14 @@ export class Game implements UiHost {
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
     this.overview.rebuildPower(this.power);
     this.powerLines.rebuild(this.power);
-    // each pylon stands across the line it carries
+    // each pylon and pole stands across the line it carries
     for (const d of this.builder.decor.values()) {
-      if (!decorDefOf(d.id).highVoltage) continue;
-      const axis = this.power.pylonAxis(d.x, d.y);
-      const pic = decorPicture(this.atlas, d, `structures/${d.id}_${axis}`);
+      const def = decorDefOf(d.id);
+      if (!def.highVoltage && !def.power) continue;
+      const frame = `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
+      const pic = decorPicture(this.atlas, d, frame);
       const id = `decor:${d.x},${d.y}`;
-      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      this.world.setStructure(id, pic.x, pic.y, frame, pic.layer, pic.dy, pic.dx);
     }
     this.overhead?.refresh();
   }
