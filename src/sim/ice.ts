@@ -48,6 +48,9 @@ const POND = 36;
 const POND_NEED = [0.1, 0.05],
   LAKE_NEED = [0.16, 0.085],
   SEA_NEED = [0.4, 0.11];
+/** The number of the open sea, out of reach of any frost, and how often the sea's are evened out. */
+const OPEN_SEA = 1.27,
+  SEA_EVEN = 6;
 /** A river's need: a brook's, and more for every doubling of what it carries. */
 const RIVER_NEED = [0.4, 0.055],
   BROOK_FLOW = 150;
@@ -120,10 +123,15 @@ export function iceNeeds(map: GameMap): Uint8Array {
   const { w, h } = map,
     out = new Uint8Array(w * h).fill(NEVER),
     shore = nearest(w, h, (i) => !wet(map, i)),
+    /** the sea's needs, before they are evened out */
+    salt = new Map<number, number>(),
     falls = nearest(w, h, (i) => waterfallAt(map, i % w, Math.floor(i / w)) !== null),
     still = waters(map);
   for (let i = 0; i < w * h; i++) {
     if (!wet(map, i)) continue;
+    const id = still.of[i],
+      sea = id >= 0 && still.sea[id];
+    if (sea) salt.set(i, OPEN_SEA);
     // the sea has no climate of its own, and a level's map none at all: the nearest land's
     let climate = climateAtIndex(map, i);
     if (COLD[climate] === undefined && shore.at[i] >= 0) climate = climateAtIndex(map, shore.at[i]);
@@ -137,12 +145,34 @@ export function iceNeeds(map: GameMap): Uint8Array {
       need = RIVER_NEED[0] + RIVER_NEED[1] * Math.log2(carries);
       if (falls.d[i] < 3) need += 0.3;
     } else {
-      const id = still.of[i],
-        [near, more] = still.sea[id] ? SEA_NEED : still.size[id] <= POND ? POND_NEED : LAKE_NEED;
-      if (still.sea[id] && cold < SEA_COLD) continue;
+      const [near, more] = sea ? SEA_NEED : still.size[id] <= POND ? POND_NEED : LAKE_NEED;
+      if (sea && cold < SEA_COLD) continue;
       need = near + more * Math.max(0, shore.d[i] - 1);
     }
-    out[i] = Math.min(NEVER - 1, Math.round((need / cold) * ICE_STEPS));
+    if (sea) salt.set(i, Math.min(OPEN_SEA, need / cold));
+    else out[i] = Math.min(NEVER - 1, Math.round((need / cold) * ICE_STEPS));
+  }
+  // where a cold coast ends the ice thins out over a few tiles and does not stop at a line
+  if ([...salt.values()].some((need) => need < OPEN_SEA)) {
+    let from = salt;
+    for (let pass = 0; pass < SEA_EVEN; pass++) {
+      const to = new Map<number, number>();
+      for (const [i, own] of from) {
+        const x = i % w;
+        let sum = own * 2,
+          n = 2;
+        for (const k of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+          const need = from.get(k);
+          if (need === undefined) continue;
+          sum += need;
+          n++;
+        }
+        to.set(i, sum / n);
+      }
+      from = to;
+    }
+    for (const [i, need] of from)
+      if (need < OPEN_SEA - 0.02) out[i] = Math.min(NEVER - 1, Math.round(need * ICE_STEPS));
   }
   return out;
 }

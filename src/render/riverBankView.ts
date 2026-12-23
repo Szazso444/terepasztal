@@ -465,9 +465,12 @@ export class RiverBanks {
     for (const [i, list] of this.tiles)
       for (const p of list) {
         if (turned) {
-          // pads lie under the ice, and so does the foot of a stone; a raft is held in it
-          const iced = (p.loose || p.under !== null) && this.iced(i),
-            gone = p.loose && ((iced && p.rides === null) || this.lanes.has(i));
+          // pads and sunken stones lie under the ice, and so does the foot of a stone that stands
+          // out of it; a raft is held in it
+          const iced = (p.loose || p.sunken || p.under !== null) && this.iced(i),
+            gone =
+              (iced && (p.sunken || (p.loose && p.rides === null))) ||
+              (p.loose && this.lanes.has(i));
           p.held = iced;
           for (const s of spritesOf(p))
             if (s)

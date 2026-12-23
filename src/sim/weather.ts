@@ -89,8 +89,9 @@ export function productionMul(stationDefId: string, season: Season) {
 
 /**
  * What a day of this weather does to the frost, which freezes the waters (ice.ts): a clear winter
- * brings it in over half the season, falling snow twice as fast, and fog hardly at all. The first
- * cold nights come on the last day of autumn. In the last quarter of winter the sun holds it where
+ * day adds a little, falling snow nearly three times as much, and fog hardly anything, so in a dry
+ * winter the large lakes keep open water and in a snowy one they close. The first cold nights come
+ * on the last day of autumn. In the last quarter of winter the sun holds it where
  * it is, and in spring it goes in two or three days, sooner in the rain.
  */
 export function frostADay(day: number, kind: WeatherKind, intensity: number): number {
@@ -103,7 +104,7 @@ export function frostADay(day: number, kind: WeatherKind, intensity: number): nu
       return left <= 1 / SEASON_DAYS ? 0.12 * pace : -0.5 * pace;
     case 'winter':
       if (left <= 0.25) return (kind === 'clear' ? -0.06 : 0.12 * wet) * pace;
-      return (kind === 'fog' ? 0.08 : 0.24 + 0.36 * wet) * pace;
+      return (kind === 'fog' ? 0.06 : 0.14 + 0.26 * wet) * pace;
     case 'spring':
       return -(kind === 'fog' ? 0.3 : 0.42 + 0.5 * wet) * pace;
     default:
