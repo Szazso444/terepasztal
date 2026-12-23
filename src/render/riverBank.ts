@@ -294,7 +294,8 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
       const id = pick(AFLOAT, r);
       if (afloat) add(id, px, py, 0.6, true);
     }
-    if (desert || (sand && !swamp)) continue;
+    // no reed grows in the salt sand of a sea shore
+    if (desert || (sand && (sea || !swamp))) continue;
     // reeds and ferns at the water's edge
     if (green > (swamp ? 0.3 : taiga ? 0.62 : 0.47) && plants < 3) {
       const q = roll(p.x, p.y, 4),

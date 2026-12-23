@@ -24,12 +24,45 @@ export interface IslePiece extends BankPiece {
   flat?: boolean;
   /** drawn the other way round; only for a piece whose light does not show it */
   flip?: boolean;
+  /** the ground it stands on: what lies up against its foot, a drift of sand or grass */
+  foot?: 'sand' | 'turf';
+  /** world pixels it is drawn above its place: it stands on a rock, or on the turf's bank */
+  lift?: number;
+  /** it stands on this one, and goes with it */
+  on?: IslePiece;
+  /** water lies where its shadow would fall: only the part at its foot is drawn */
+  short?: boolean;
   /** the shadow alone, of a palm the map itself has here */
   shadow?: boolean;
 }
 
 /** Half the footing of a piece in tiles, for its distance from others. */
 const ROOM: Readonly<Record<string, number>> = {
+  'isle/knoll_round': 0.62,
+  'isle/knoll_x': 0.6,
+  'isle/knoll_y': 0.6,
+  'isle/knoll_cave': 0.62,
+  'isle/whale': 0.38,
+  'isle/tower': 0.34,
+  'isle/anchor': 0.22,
+  'isle/cannons': 0.28,
+  'isle/bell': 0.24,
+  'isle/tidepool': 0.32,
+  'isle/mast': 0.24,
+  'isle/standing_stones': 0.34,
+  'isle/tent': 0.36,
+  'isle/palm_brood': 0.24,
+  'isle/palm_cross': 0.24,
+  'isle/pandanus': 0.2,
+  'isle/fallen_palm': 0.32,
+  'isle/stump_palm': 0.18,
+  'isle/tussocks': 0.19,
+  'isle/tussocks_x': 0.2,
+  'isle/tussocks_y': 0.2,
+  'isle/sea_holly': 0.16,
+  'isle/silver_mat': 0.16,
+  'isle/wrack_x': 0.18,
+  'isle/wrack_y': 0.18,
   'isle/hut': 0.42,
   'isle/shelter': 0.38,
   'isle/wreck': 0.34,
@@ -64,10 +97,27 @@ const FLAT: ReadonlySet<string> = new Set([
   'isle/sticks',
   'isle/coconuts',
   'isle/morning_glory',
+  'isle/pebble_drift',
+  'isle/wrack_x',
+  'isle/wrack_y',
+  'isle/roots',
+  'isle/drag_x',
+  'isle/drag_y',
+  'isle/prints_x',
+  'isle/prints_y',
 ]);
+/** What runs along an axis of the ground and so may not be turned about. */
+const RUNS = /_[xy]$/;
 /** What may be drawn the other way round. */
 const TURNS: ReadonlySet<string> = new Set([
-  ...FLAT,
+  ...[...FLAT].filter((id) => !RUNS.test(id)),
+  'isle/tussocks',
+  'isle/grass_tuft',
+  'isle/silver_mat',
+  'isle/sea_holly',
+  'isle/ferns_low',
+  'isle/seedlings',
+  'isle/branch',
   'isle/dunegrass_wide',
   'isle/dunegrass_tuft',
   'isle/thicket',
@@ -81,10 +131,10 @@ const TURNS: ReadonlySet<string> = new Set([
 ]);
 /** What comes in sizes: plants and stones; what people made has one. */
 const SIZED =
-  /palm|almond|banana|thicket|grape|hibiscus|bougain|dunegrass|reef|crag|shelf|boulders|leaning|skerry|twins|mossy/;
+  /palm|tussock|pandanus|holly|silver|ferns|seedlings|almond|banana|thicket|grape|hibiscus|bougain|dunegrass|reef|crag|shelf|boulders|leaning|skerry|twins|mossy/;
 /** What stands out from far off: drawn in the far view too (riverBankView.ts). */
 export const FAR_ISLE =
-  /^isle\/(palm|almond|banana|hut|shelter|wreck|reef|crag|shelf|boulders|leaning|skerry|twins|mossy)/;
+  /^isle\/(knoll|tower|mast|tent|whale|palm|pandanus|fallen|almond|banana|hut|shelter|wreck|reef|crag|shelf|boulders|leaning|skerry|twins|mossy)/;
 /** The stones a wave breaks on with a burst of spray, and how high (as SPRAYED, seaRocks.ts). */
 export const ISLE_SPRAYED: Readonly<Record<string, number>> = {
   'isle/crag': 1,
@@ -97,6 +147,9 @@ export const ISLE_SPRAYED: Readonly<Record<string, number>> = {
 /** Low plants and finds: behind rails they lie on the ground (riverBankView.ts). */
 export const LOW_ISLE: ReadonlySet<string> = new Set([
   ...[...TURNS].filter((id) => id !== 'isle/skerry'),
+  ...[...FLAT].filter((id) => RUNS.test(id)),
+  'isle/tussocks_x',
+  'isle/tussocks_y',
   'isle/trunk',
   'banks/dunegrass',
   'banks/seakale',
@@ -110,54 +163,71 @@ export const LOW_ISLE: ReadonlySet<string> = new Set([
 type Odds = readonly (readonly [string, number])[];
 /** On an island's green. */
 const GREEN: Odds = [
-    ['isle/thicket', 5],
-    ['isle/seagrape', 3],
-    ['isle/hibiscus', 3],
-    ['isle/bougainvillea', 1.6],
-    ['isle/dunegrass_tuft', 3],
-    ['banks/fern', 2.4],
-    ['isle/palm_young', 1.6],
+    ['isle/thicket', 4],
+    ['isle/ferns_low', 3.4],
+    ['isle/grass_tuft', 4],
+    ['isle/seagrape', 2.6],
+    ['isle/hibiscus', 3.4],
+    ['isle/seedlings', 1.4],
+    ['isle/bougainvillea', 2.2],
+    ['isle/dunegrass_tuft', 1.6],
+    ['isle/palm_young', 1.4],
     ['isle/banana', 1.2],
-    ['isle/sunflowers', 1],
-    ['isle/mossy', 0.7],
+    ['isle/sunflowers', 0.8],
+    ['isle/stump_palm', 0.5],
     ['banks/boulder_moss', 1],
   ],
-  /** where its sand turns green, and on its dry sand */
-  VERGE: Odds = [
+  /** along the edge of any turf, on the lip and at the foot of its bank */
+  EDGE: Odds = [
+    ['isle/tussocks', 6],
     ['isle/dunegrass_wide', 3],
+    ['isle/tussocks_x', 2.6],
+    ['isle/tussocks_y', 2.6],
+    ['isle/dunegrass_tuft', 2],
+    ['isle/sea_holly', 1.2],
+    ['isle/silver_mat', 1],
+    ['isle/grass_tuft', 1.6],
+    ['isle/roots', 1.2],
+  ],
+  /** on an island's dry sand */
+  VERGE: Odds = [
     ['isle/dunegrass_tuft', 4],
-    ['isle/morning_glory', 2.2],
-    ['isle/sunflowers', 1.6],
-    ['isle/seagrape', 1],
+    ['isle/dunegrass_wide', 1.6],
+    ['isle/morning_glory', 1.8],
+    ['isle/silver_mat', 1.2],
     ['isle/coconuts', 1],
-    ['isle/shells', 1],
-    ['isle/sticks', 1],
+    ['isle/branch', 0.8],
+    ['isle/pebble_drift', 1],
+    ['isle/shells', 0.6],
   ],
   /** along the reach of the tide */
   STRAND: Odds = [
-    ['isle/seaweed', 3],
-    ['isle/shells', 3],
-    ['isle/pebbles', 2.6],
-    ['isle/sticks', 1.6],
-    ['isle/coconuts', 1],
+    ['isle/wrack_', 5],
+    ['isle/seaweed', 2],
+    ['isle/shells', 2],
+    ['isle/pebble_drift', 2],
+    ['isle/sticks', 1],
+    ['isle/coconuts', 0.8],
     ['isle/trunk', 0.8],
-    ['isle/crab', 0.8],
+    ['isle/crab', 0.6],
     ['isle/terns', 0.8],
   ],
   /** the same two on the mainland's beaches */
   BEACH_VERGE: Odds = [
-    ['isle/dunegrass_wide', 4],
     ['isle/dunegrass_tuft', 5],
-    ['banks/dunegrass', 3],
-    ['banks/seakale', 1],
-    ['isle/sticks', 1],
-    ['isle/shells', 0.6],
+    ['isle/dunegrass_wide', 3],
+    ['banks/dunegrass', 2],
+    ['banks/seakale', 0.8],
+    ['isle/silver_mat', 0.8],
+    ['isle/branch', 0.8],
+    ['isle/pebble_drift', 1],
   ],
   BEACH_STRAND: Odds = [
-    ['isle/seaweed', 3],
-    ['isle/shells', 2],
-    ['isle/pebbles', 3],
-    ['isle/sticks', 1.4],
+    ['isle/wrack_', 6],
+    ['isle/seaweed', 2],
+    ['isle/shells', 1.4],
+    ['isle/pebble_drift', 2.4],
+    ['isle/sticks', 1],
     ['isle/trunk', 0.8],
     ['banks/driftwood', 0.8],
     ['banks/rocks_weed', 1],
@@ -166,10 +236,11 @@ const GREEN: Odds = [
   ];
 /** The share of the points of a tile (SIDE x SIDE) that take something, by what grows there. */
 const IN_GREEN = 0.4,
-  ON_VERGE = 0.26,
-  ON_STRAND = 0.17,
-  BEACH_VERGE_SHARE = 0.4,
-  BEACH_STRAND_SHARE = 0.1,
+  AT_EDGE = 0.4,
+  ON_VERGE = 0.12,
+  ON_STRAND = 0.2,
+  BEACH_VERGE_SHARE = 0.34,
+  BEACH_STRAND_SHARE = 0.16,
   SIDE = 4;
 
 /** The stones on the weather side: large groups, then what stands alone. */
@@ -182,9 +253,6 @@ const REEF = 0.5,
 /** Tiles between two spots where people have been, on islands and on the mainland's beaches. */
 const SPOT_REACH = 4,
   BEACH_SPOT_REACH = 6;
-/** Tiles off the water a boat is pulled up. */
-const LANDED = 0.3;
-
 const N8 = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [dx, dy] as const));
 
 /** One of `odds` by its share, for a draw 0..1. */
@@ -245,65 +313,185 @@ function hasSpot(map: GameMap, shore: Shore, x: number, y: number, coast: 1 | 2)
   return true;
 }
 
+/** What an island may have that no other near it has. */
+const WONDERS = [
+  'whale',
+  'tower',
+  'anchor',
+  'bell',
+  'cannons',
+  'tidepool',
+  'standing_stones',
+  'mast',
+  'tent',
+] as const;
+/** The high points of islands, and where a palm grows on each: right of its middle and up, world px. */
+const KNOLLS: readonly (readonly [string, readonly (readonly [number, number])[]])[] = [
+  [
+    'isle/knoll_round',
+    [
+      [-3, 40],
+      [-22, 22],
+      [20, 26],
+    ],
+  ],
+  [
+    'isle/knoll_x',
+    [
+      [-16, 38],
+      [10, 22],
+    ],
+  ],
+  [
+    'isle/knoll_y',
+    [
+      [14, 38],
+      [-10, 22],
+    ],
+  ],
+  [
+    'isle/knoll_cave',
+    [
+      [-22, 27],
+      [23, 27],
+    ],
+  ],
+];
+
 /** The pieces of the spot at tile (x, y), wherever round it they stand. */
 function spotAt(map: GameMap, shore: Shore, x: number, y: number, coast: 1 | 2): IslePiece[] {
-  const roll = (k: number) =>
-      hash2((x + map.originX) * 3 + k, (y + map.originY) * 3 - k, map.seed + 2417 + k),
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    roll = (k: number) => hash2(wx * 3 + k, wy * 3 - k, map.seed + 2417 + k),
     out: IslePiece[] = [],
-    put = (id: string, px: number, py: number, least = 0.24) => {
-      if (-shore.line(px, py) < least) return false;
-      if (out.some((o) => Math.hypot(o.x - px, o.y - py) < roomOf(o.id) + roomOf(id))) return false;
-      out.push({ id, x: px, y: py, foam: false });
-      return true;
-    };
-  // the nearest landing, one the camera looks at if it can be
-  let best = Infinity,
-    to = { x: 0.7, y: 0.7, u: 0.6 };
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2,
-      dx = Math.cos(a),
-      dy = Math.sin(a);
-    for (let u = 0; u < 3; u += 0.1)
-      if (-shore.line(x + dx * u, y + dy * u) < LANDED) {
-        const cost = u - 0.45 * (dx + dy);
-        if (cost < best) {
-          best = cost;
-          to = { x: dx, y: dy, u: Math.max(0, u - 0.05) };
-        }
-        break;
+    /** half a piece's length along an axis for what is long, to keep all of it on dry sand */
+    put = (id: string, px: number, py: number, least = 0.24, apart = 0.1) => {
+      const half = roomOf(id) * 0.8;
+      for (const [a, b] of [
+        [0, 0],
+        [half, 0],
+        [-half, 0],
+        [0, half],
+        [0, -half],
+      ])
+        if (-shore.line(px + a, py + b) < least - (a || b ? 0.12 : 0)) return null;
+      if (coast === 2 && shore.turf(px, py) < 0 && shore.beachLine(px, py) < 0.05) return null;
+      if (
+        out.some((o) => !o.on && Math.hypot(o.x - px, o.y - py) < roomOf(o.id) + roomOf(id) + apart)
+      )
+        return null;
+      const piece: IslePiece = { id, x: px, y: py, foam: false };
+      out.push(piece);
+      return piece;
+    },
+    /** the first of the places round (px, py), near ones first, where it fits */
+    fit = (id: string, px: number, py: number, reach: number, least = 0.24) => {
+      const from = roll(id.length) * 6.283;
+      for (let k = 0; k < 26; k++) {
+        const d = reach * Math.sqrt(k / 25),
+          a = from + k * 2.4,
+          made = put(id, px + Math.cos(a) * d, py + Math.sin(a) * d, least);
+        if (made) return made;
       }
-  }
-  const side = roll(1) < 0.5 ? 1 : -1,
-    // along the shore from the spot, and toward it
-    at = (along: number, out0: number) =>
-      [x - to.y * along * side + to.x * out0, y + to.x * along * side + to.y * out0] as const,
-    room = shore.inland[y * map.w + x] >= (coast === 1 ? 1.9 : 1.4),
+      return null;
+    },
+    /** a boat is drawn up along its keel: the nearest water that way, `axis` 0 for x and 1 for y */
+    land = (id: string, axis: 0 | 1) => {
+      let best: [number, number] | null = null,
+        near = Infinity;
+      for (let a = -1.6; a <= 1.6; a += 0.2)
+        for (let u = 0; u < 2.4; u += 0.1) {
+          const px = x + (axis ? a : u),
+            py = y + (axis ? u : a);
+          if (-shore.line(px + (axis ? 0 : 0.42), py + (axis ? 0.42 : 0)) > 0.12) continue;
+          const cost = u + Math.abs(a) * 0.7;
+          if (u > 0 && cost < near) {
+            near = cost;
+            best = [px, py];
+          }
+          break;
+        }
+      const made = best && put(id, best[0], best[1], 0.3);
+      if (made)
+        out.push({
+          id: `isle/drag_${axis ? 'y' : 'x'}`,
+          x: made.x,
+          y: made.y,
+          foam: false,
+          flat: true,
+          on: made,
+        });
+      return made;
+    },
+    roomy = shore.inland[y * map.w + x],
     kind = roll(2),
-    boat = roll(3) < 0.6 ? 'isle/boat' : 'isle/boat_over';
-  if (room && kind < (coast === 1 ? 0.62 : 0.3)) {
-    put('isle/hut', ...at(0, -0.1));
-    put(boat, ...at(0.35, to.u));
-    put('isle/nets', ...at(0.72, 0.1));
-    put('isle/pots', ...at(-0.62, 0.12));
-    put('isle/fire', ...at(-0.55, 0.62));
-    put('isle/signpost', ...at(-0.2, Math.max(0.5, to.u - 0.1)));
-  } else if (room && kind < (coast === 1 ? 0.85 : 0.35)) {
-    put('isle/shelter', ...at(0, 0));
-    put(boat, ...at(-0.4, to.u));
-    put('isle/fire', ...at(0.62, 0.2));
-    put('isle/signpost', ...at(0.4, 0.55));
-  } else if (kind < 0.6) {
-    put('isle/boat', ...at(0, to.u));
-    put('isle/fire', ...at(0.55, to.u - 0.35));
-    put('isle/pots', ...at(-0.5, to.u - 0.3));
-  } else if (kind < (coast === 1 ? 0.88 : 0.95)) {
-    put('isle/boat_over', ...at(0, to.u - 0.05));
-    put('isle/nets', ...at(0.52, to.u - 0.2));
-    put('isle/pots', ...at(-0.45, to.u - 0.15));
+    boat = () =>
+      roll(3) < 0.6
+        ? (land('isle/boat', 1) ?? land('isle/boat_over', 0))
+        : (land('isle/boat_over', 0) ?? land('isle/boat', 1));
+  if (coast === 1) {
+    // the high ground at the back, what people left before it
+    if (roomy >= 1.9) {
+      const [id, perches] = KNOLLS[Math.floor(roll(5) * KNOLLS.length)],
+        knoll = put(id, x - 0.42, y - 0.42, 0.5) ?? put(id, x, y, 0.4);
+      if (knoll)
+        perches.forEach(([right, up], k) => {
+          if (k && roll(60 + k) < 0.3) return;
+          const palms =
+            right < 0
+              ? ['palm_left', 'palm_half', 'palm_tall']
+              : ['palm_old', 'palm_right', 'palm_half'];
+          out.push({
+            id: `isle/${palms[Math.floor(roll(64 + k) * palms.length)]}`,
+            // beside the rock's middle on the screen, just before it in depth
+            x: knoll.x + right / 64 + 0.02,
+            y: knoll.y - right / 64 + 0.02,
+            lift: up,
+            foam: false,
+            scale: 0.74 + 0.2 * roll(70 + k),
+            on: knoll,
+          });
+        });
+    }
+    // one thing to an island, another on each beside it
+    const mine =
+      WONDERS[(((Math.floor(wx / 7) * 2 + Math.floor(wy / 7) * 5 + (map.seed % 9)) % 9) + 9) % 9];
+    if (roomy >= 1.9 && kind < 0.55) {
+      const hut = fit(kind < 0.32 ? 'isle/hut' : 'isle/shelter', x + 0.3, y + 0.3, 1.1);
+      if (hut) {
+        boat();
+        fit('isle/nets', hut.x + 0.5, hut.y - 0.5, 0.7);
+        if (roll(6) < 0.5) fit('isle/fire', hut.x + 0.2, hut.y + 0.7, 0.6);
+        else fit('isle/pots', hut.x - 0.6, hut.y + 0.4, 0.6);
+      }
+      fit(`isle/${mine}`, x + 0.4, y + 0.4, 2.4);
+    } else {
+      fit(`isle/${mine}`, x + 0.2, y + 0.2, 1);
+      if (roll(4) < 0.7) boat();
+      if (roomy >= 1.9 && mine !== 'tent') fit('isle/fire', x + 0.4, y + 0.6, 0.9);
+    }
+    if (roomy >= 1.4 && roll(7) < 0.5) fit('isle/fallen_palm', x + 0.3, y + 0.5, 1.6);
+    return out;
+  }
+  if (roomy >= 1.4 && kind < 0.3) {
+    const hut = fit('isle/hut', x, y, 0.6);
+    boat();
+    if (hut) {
+      fit('isle/nets', hut.x + 0.6, hut.y - 0.4, 0.6);
+      fit('isle/pots', hut.x - 0.5, hut.y + 0.5, 0.6);
+    }
+  } else if (kind < 0.62) {
+    const made = boat();
+    if (made) fit('isle/fire', made.x + 0.7, made.y - 0.6, 0.5);
+  } else if (kind < 0.86) {
+    const made = boat();
+    if (made) {
+      fit('isle/nets', made.x + 0.65, made.y - 0.5, 0.5);
+      fit('isle/pots', made.x - 0.6, made.y + 0.3, 0.5);
+    }
   } else {
-    put('isle/wreck', ...at(0, to.u + 0.12), 0.08);
-    put('isle/signpost', ...at(0.5, to.u - 0.4));
-    put('isle/trunk', ...at(-0.6, to.u - 0.1));
+    fit('isle/wreck', x, y, 0.7, 0.2);
+    fit('isle/signpost', x + 0.6, y - 0.4, 0.4);
   }
   return out;
 }
@@ -353,6 +541,10 @@ export function hasOwnRocks(map: GameMap, p: BankPiece) {
   return !clearOfSpots(map, p, SEA_ROOM);
 }
 
+/** Palms by the way their crown leans on the screen. */
+const TO_LEFT = ['palm_left', 'palm_low', 'palm_left', 'palm_half'],
+  TO_RIGHT = ['palm_right', 'palm_reach', 'palm_old', 'palm_right'],
+  UPRIGHT = ['palm_tall', 'palm_half', 'palm_old', 'palm_left', 'palm_right'];
 /** The palm drawn for one the map has at (x, y): it leans out over the water it stands by. */
 export function palmAt(map: GameMap, x: number, y: number) {
   const shore = shoreOf(map),
@@ -360,15 +552,38 @@ export function palmAt(map: GameMap, x: number, y: number) {
       Math.round((x + map.originX) * 16),
       Math.round((y + map.originY) * 16),
       map.seed + 2423,
-    );
-  if (shore.inlandAt(x, y) > 0.95)
-    return r < 0.5 ? 'palm_tall' : r < 0.75 ? 'palm_left' : 'palm_right';
+    ),
+    of = (list: readonly string[]) => list[Math.min(list.length - 1, Math.floor(r * list.length))];
+  if (shore.inlandAt(x, y) > 0.95) return of(UPRIGHT);
   const to = seaward(shore, x, y),
     across = to.x - to.y;
-  if (Math.abs(across) < 0.35) return r < 0.5 ? 'palm_tall' : r < 0.75 ? 'palm_left' : 'palm_right';
-  if (across > 0) return 'palm_right';
-  return r < 0.4 ? 'palm_low' : 'palm_left';
+  return of(Math.abs(across) < 0.35 ? UPRIGHT : across > 0 ? TO_RIGHT : TO_LEFT);
 }
+/** What the turf's bank lifts a thing on it by, in world pixels (Shore.bankAt). */
+export function liftAt(map: GameMap, x: number, y: number) {
+  const shore = shoreOf(map),
+    turf =
+      shore.beachLine(x, y) > -1.6 || onIsle(map, Math.round(x), Math.round(y))
+        ? shore.turf(x, y)
+        : -1;
+  return turf > 0 ? shore.bankAt(x, y, turf) : 0;
+}
+/** Whether a cactus stands too near the sea to be one: the sand there is salt and wet. */
+export const saltAt = (map: GameMap, x: number, y: number) => {
+  const shore = shoreOf(map);
+  return shore.any && shore.inlandAt(x, y) < 1.3;
+};
+
+/** What is thin and open, so that leaves right behind it would grow out of it; and what has a crown. */
+const LEAN = /fire|nets|signpost|bell|mast|anchor/,
+  CROWN = /palm|almond|banana|pandanus/;
+/** What has a foot of its own in the picture, or bones that grass would hide. */
+const BARE = /whale|tidepool|standing|fallen/;
+/** Is `a` close behind `b` for the camera? */
+const behind = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+  const down = a.x + a.y - b.x - b.y;
+  return down <= 0.1 && down > -1.3 && Math.abs(a.x - a.y - b.x + b.y) < 0.62;
+};
 
 /** The pieces on tile (x, y), those of the water beside an island too. */
 export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
@@ -400,15 +615,45 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
       ),
     mine = (px: number, py: number) => Math.round(px) === x && Math.round(py) === y;
 
+  /** the piece with what the ground under it asks for */
+  const dressed = (p: IslePiece): IslePiece => {
+    if (p.foam) return p;
+    const lift = p.on && !p.flat ? (p.lift ?? 0) : 0,
+      base = p.on ?? p,
+      bank = liftAt(map, base.x, base.y),
+      turf = bank > 0;
+    return {
+      ...p,
+      lift: lift + bank,
+      ...(!lift && !BARE.test(p.id) && { foot: turf ? 'turf' : 'sand' }),
+      short: !p.on && CROWN.test(p.id) && shore.line(p.x + 0.5, p.y - 0.05) > -0.05,
+    };
+  };
+
   // the spot where people have been comes first; the rest keeps clear of it
   const near = spotsNear(map, shore, x, y);
-  for (const p of near)
-    if (mine(p.x, p.y) && free(p.x, p.y, Math.min(0.3, roomOf(p.id)))) out.push(p);
-  const taken: IslePiece[] = [...near];
+  const palms: { x: number; y: number }[] = [];
+  for (let b = -1; b <= 1; b++)
+    for (let a = -1; a <= 1; a++)
+      if (inside(map, x + a, y + b))
+        for (const p of map.props.get((y + b) * map.w + x + a) ?? [])
+          if (p.kind === 'palm') palms.push({ x: x + a + p.ox, y: y + b + p.oy });
+  const stands = (p: IslePiece): boolean =>
+    p.on
+      ? stands(p.on)
+      : mine(p.x, p.y) &&
+        free(p.x, p.y, Math.min(0.3, roomOf(p.id))) &&
+        // the map's own palms were there first: nothing stands in one or right under its crown
+        palms.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > roomOf(p.id) * 0.7 + 0.12) &&
+        (!LEAN.test(p.id) || palms.every((q) => !behind(q, p)));
+  for (const p of near) if (stands(p)) out.push(dressed(p));
+  const taken: IslePiece[] = near.filter((p) => !p.on);
   for (const p of map.props.get(i) ?? [])
     if (p.kind === 'palm') {
       const at = { x: x + p.ox, y: y + p.oy };
-      out.push({ id: `isle/${palmAt(map, at.x, at.y)}`, ...at, foam: false, shadow: true });
+      out.push(
+        dressed({ id: `isle/${palmAt(map, at.x, at.y)}`, ...at, foam: false, shadow: true }),
+      );
       taken.push(out[out.length - 1]);
     }
   const clear = (id: string, px: number, py: number, tight = 1) =>
@@ -416,9 +661,13 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
     // nothing that stands hides what is behind it: a hut or a boat from further off than a fire
     (FLAT.has(id) ||
       near.every((o) => {
+        // nor does a crown grow out of a fire or a rack
+        if (LEAN.test(o.id) && CROWN.test(id) && behind({ x: px, y: py }, o)) return false;
         const dx = px - o.x,
           dy = py - o.y,
-          far = /hut|shelter/.test(o.id) || (/boat|wreck/.test(o.id) && !LOW_ISLE.has(id));
+          far =
+            /hut|shelter|tower|tent|knoll/.test(o.id) ||
+            (/boat|wreck|whale/.test(o.id) && !LOW_ISLE.has(id));
         return !(
           dx + dy > 0 &&
           dx + dy < (far ? 1.35 : 1) &&
@@ -432,7 +681,7 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
     if (FLAT.has(id)) piece.flat = true;
     if (TURNS.has(id) && r < 0.5) piece.flip = true;
     if (SIZED.test(id)) piece.scale = 0.78 + 0.36 * ((r * 7.3) % 1);
-    out.push(piece);
+    out.push(dressed(piece));
     taken.push(piece);
     return true;
   };
@@ -449,18 +698,16 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
       if (-shore.line(px, py) < 0.26) continue;
       const v = roll(30),
         deep = shore.green(px, py) > 0.8 && shore.inlandAt(px, py) > 0.7,
-        id = !deep
-          ? palmAt(map, px, py)
-          : v < 0.34
-            ? 'palm_grove'
-            : v < 0.6
-              ? 'palm_pair'
-              : v < 0.78
-                ? 'almond'
-                : palmAt(map, px, py);
+        id =
+          !deep || v > 0.82
+            ? palmAt(map, px, py)
+            : ['palm_grove', 'palm_brood', 'palm_pair', 'palm_cross', 'pandanus', 'almond'][
+                Math.floor((v / 0.82) * 6)
+              ];
       if (add(`isle/${id}`, px, py, false, 1)) break;
     }
 
+  const out0 = seaward(shore, x, y);
   // the small things, point by point over the tile; a beach's grass in patches with bare sand between
   const patch = Math.max(
     0,
@@ -480,13 +727,26 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
           (surfaceNoise(wx * 0.9 + a * 0.2, wy * 0.9 + b * 0.2, map.seed + 2447) * 1.7 +
             roll(k + 3) * 0.55) %
           1;
-      if (green > 0.6) {
+      const turf = shore.turf(px, py),
+        named = (id: string) =>
+          // a wrack line lies along the shore
+          id.endsWith('_') ? `${id}${Math.abs(out0.x) > Math.abs(out0.y) ? 'y' : 'x'}` : id;
+      if (turf > -0.2 && turf < 0.2 && off > 0.3) {
+        // thick along the edge of the turf, whatever lies behind it
+        if (r < AT_EDGE) add(draw(EDGE, roll(k + 3)), px, py, false, roll(k + 4), 0.55);
+      } else if (green > 0.6) {
         if (r < IN_GREEN) add(draw(GREEN, like), px, py, false, roll(k + 4), 0.85);
-      } else if (off > 0.36) {
-        if (r < (coast === 1 ? ON_VERGE : 0.03 + BEACH_VERGE_SHARE * patch))
-          add(draw(coast === 1 ? VERGE : BEACH_VERGE, like), px, py, false, roll(k + 4), 0.75);
-      } else if (r < (coast === 1 ? ON_STRAND : BEACH_STRAND_SHARE)) {
-        const id = draw(coast === 1 ? STRAND : BEACH_STRAND, roll(k + 3));
+      } else if (turf > 0) continue;
+      else if (off > 0.36) {
+        // thinner and thinner toward the water
+        const thin = Math.max(0, 1 + turf * 0.9);
+        if (
+          r <
+          (coast === 1 ? ON_VERGE + 0.2 * thin * patch : 0.03 + BEACH_VERGE_SHARE * patch * thin)
+        )
+          add(draw(coast === 1 ? VERGE : BEACH_VERGE, like), px, py, false, roll(k + 4), 0.7);
+      } else if (off > 0.18 && r < (coast === 1 ? ON_STRAND : BEACH_STRAND_SHARE)) {
+        const id = named(draw(coast === 1 ? STRAND : BEACH_STRAND, roll(k + 3)));
         // a trunk's length stays on the sand
         if (id !== 'isle/trunk' || off > 0.24) add(id, px, py, false, roll(k + 4));
       }

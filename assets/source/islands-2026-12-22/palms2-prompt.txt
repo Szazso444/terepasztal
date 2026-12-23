@@ -1,0 +1,11 @@
+Paint a sprite sheet of more palms of a small warm sea island for an isometric game.
+Image 1 fixes the look: the same coconut palms, the same fronds, bark, colours and finish; paint new shapes and ages, copy none of its palms. Image 2 is a look reference for grass and small detail only.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 3 columns by 3 rows, 9 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, all pieces drawn at one common scale (the tallest fills about 88 percent of the height of its cell).
+Every standing palm comes out of the ground with a widened root foot, a ring of thin roots and a few grass blades round it.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) a very tall old palm, thin trunk with a double bend, small wind-torn crown blown to the RIGHT. (2) a palm leaning far out to the RIGHT, nearly lying, its crown lifted at the end. (3) a half-grown palm, short stout trunk, big full crown.
+Row 2: (4) a group of five young palms of different heights without trunks, close together. (5) three small coconut seedlings: brown nuts on the ground with two or three upright leaves each. (6) a pandanus tree on stilt roots, three heads of long sword leaves, orange fruit.
+Row 3: (7) a fallen palm trunk with its torn root plate and dry crown, lying in a line going DOWN to the RIGHT (slope 1:2). (8) a broken palm stump, splintered top, ferns at its foot, a mushroom-like bracket on it. (9) two old palms crossing each other low above the ground, one leaning LEFT, one leaning RIGHT, grass and ferns at their feet.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no water, no foam, no drop shadow, no cast shadow under any piece.

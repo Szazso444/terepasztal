@@ -64,6 +64,8 @@ interface Placed {
   foam: Sprite | null;
   /** its foot under the water (isle.ts) */
   under: Sprite | null;
+  /** the sand or the grass up against its foot */
+  footing: Sprite | null;
   /** what it burns at night: the glow of the flame, and the light round it on the ground */
   glow: Sprite | null;
   pool: Sprite | null;
@@ -122,7 +124,7 @@ const BURNS: Readonly<
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
   POOL = 0.75;
-const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
+const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.footing, p.glow, p.pool];
 /** Seconds between two looks at the foam: it breathes very slowly. */
 const FOAM_EVERY = 0.15;
 
@@ -262,7 +264,8 @@ export class RiverBanks {
 
   private place(piece: BankPiece & Partial<IslePiece>): Placed {
     const { host } = this,
-      at = host.surface(piece.x, piece.y);
+      level = host.surface(piece.x, piece.y),
+      at = { x: level.x, y: level.y - (piece.lift ?? 0) };
     const { atlas, ground } = host,
       { scale = 1, sheet = 'banks', id } = piece,
       sunken = SUNKEN.has(id),
@@ -275,6 +278,8 @@ export class RiverBanks {
     // an island's stone goes on under water only where there is water before it
     const under = isle && !piece.foam ? null : this.sprite(`${key}_under`, at, ground, scale);
     const shade = under ? null : this.sprite(`${key}_shade`, at, ground, scale);
+    // the part at the foot of a shadow that would fall on water
+    if (shade && piece.short) shade.scale.set(0.42 * scale);
     if (under) under.alpha = isle ? ISLE_UNDER : UNDER;
     const foam =
       piece.foam && !(foot && host.foams())
@@ -295,9 +300,17 @@ export class RiverBanks {
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
+    const footing =
+      body &&
+      piece.foot &&
+      this.sprite(`${key}_${piece.foot}`, at, low ? ground : host.objects, scale);
+    if (footing) {
+      footing.zIndex = depthKey(piece.x, piece.y, 10.2);
+      footing.tint = host.tint();
+    }
     if (body && key.startsWith('isle/palm')) host.sway?.(body, key);
     const far = FAR_ISLE.test(key);
-    for (const s of [body, shade, under]) if (s && far) s.visible = true;
+    for (const s of [body, shade, under, footing]) if (s && far) s.visible = true;
     const burns = BURNS[key];
     const lit = burns && { x: at.x + burns.x, y: at.y + burns.y },
       glow = lit ? this.sprite('fx/glow', lit, host.objects) : null,
@@ -344,6 +357,7 @@ export class RiverBanks {
       shade,
       foam,
       under,
+      footing: footing || null,
       glow,
       pool,
       phase,
@@ -356,7 +370,11 @@ export class RiverBanks {
   }
 
   setTint(tint: number) {
-    for (const list of this.tiles.values()) for (const p of list) if (p.body) p.body.tint = tint;
+    for (const list of this.tiles.values())
+      for (const p of list) {
+        if (p.body) p.body.tint = tint;
+        if (p.footing) p.footing.tint = tint;
+      }
     this.floaters.setTint(tint);
     this.spray.setTint(tint);
   }
