@@ -13,7 +13,7 @@ import {
   mouthsOf,
   type RockMap,
 } from './shoreFoamMap';
-import { LENGTH, surge } from './surge';
+import { BURST, LENGTH, surge } from './surge';
 
 /**
  * The water at the rocks and where the rivers come out.
@@ -168,7 +168,7 @@ void shoreFoamRock(inout Water w, float near) {
   if (w.sea < 0.02) return;
   float blow = near01(0.03, 0.45, uWind.z);
   float to = dot(w.p - uShoreFoamSurge.xy, uWind.xy) + uShoreFoamSurge.z;
-  float t = fract(-to / ${LENGTH.toFixed(2)} + (soft.r - 0.5) * 0.10);
+  float t = min(1.0, fract(-to / ${LENGTH.toFixed(2)} + (soft.r - 0.5) * 0.06) / ${BURST.toFixed(2)});
   // 1 on the side the waves come from, 0 in the lee
   float face = 0.5 - 0.5 * dot(away, uWind.xy);
   float open = near01(-0.1, 0.35, w.shore + 0.25);

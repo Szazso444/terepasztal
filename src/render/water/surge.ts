@@ -1,11 +1,13 @@
 /**
- * The waves that break on the rocks: where in its round the wave at a point is. They run down the
- * wind, a wave every LENGTH tiles, and the water's shader (shoreFoam.ts) and the bursts of spray
+ * The waves that break on the shores and the rocks: where in its round the wave at a point is. They run down the
+ * wind, a wave every LENGTH tiles, and the water's shader (surf.ts, shoreFoam.ts) and the bursts of spray
  * (spray.ts) read the same one, so the foam leaps up where the drops fly. The place is carried along
  * at the middle of the view, so nothing jumps when the wind turns.
  */
 /** Tiles from one wave to the next. */
-export const LENGTH = 5;
+export const LENGTH = 8.5;
+/** The share of a round a rock's burst takes; then the water about it is quiet. */
+export const BURST = 0.6;
 /** Tiles a second they run, in a calm and what a full wind adds. */
 const PACE = 0.95,
   PACE_WIND = 0.5;
@@ -19,6 +21,8 @@ class Surge {
   strength = 0;
   /** where the waves are at the middle, tiles along the wind, within one LENGTH */
   place = 0;
+  /** the rounds `place` has been taken back by, which tell one wave from the next */
+  rounds = 0;
 
   blow(
     view: { x: number; y: number; w: number; h: number } | null,
@@ -39,7 +43,9 @@ class Surge {
     this.wy = tile.y;
     this.strength = strength;
     this.place -= dt * (PACE + PACE_WIND * strength);
-    this.place -= Math.floor(this.place / LENGTH) * LENGTH;
+    const over = Math.floor(this.place / LENGTH);
+    this.place -= over * LENGTH;
+    this.rounds = (this.rounds + over) % 1024;
   }
   /** Seconds a round takes. */
   get round() {
