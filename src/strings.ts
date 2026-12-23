@@ -325,6 +325,9 @@ const EN = {
       enginesCount: (n: number) => `${n} engines`,
       wagonsCount: (n: number) => `${n} wagons`,
       contractsCount: (n: number) => `${n} kinds`,
+      need: 'New need: {list}',
+      needItem: (good: string, level: number) => `${good}, from house level ${level}`,
+      needsCount: (n: number) => `${n} needs`,
     },
   },
   overview: {
@@ -3427,6 +3430,7 @@ const EN = {
     growth: (perWeek: number) => `Growth: +${perWeek} people / week`,
     noGrowth: 'Growth: none (no food)',
     growthCapped: 'Growth stops at available housing capacity; food is required',
+    growthShort: (goods: string) => `Growth: none (short of ${goods})`,
     capacityHint: 'Build or upgrade Houses to increase capacity',
     fullHousing: 'Housing full; build or upgrade Houses to provide room',
     newcomers: (town: string, n: number) => `${n} newcomers moved into ${town}`,
@@ -3487,6 +3491,27 @@ const EN = {
     upgradeShort: (good: string) =>
       `Short of ${good.toLowerCase()}: all needs must be met for a full day first`,
     upgradeWait: 'All needs must be met for a full day first',
+    title: 'Needs',
+    percent: (n: number) => `${n}%`,
+    /** under a need's bar: used a week, days of stock (null with none used), what a unit brings */
+    facts: (perWeek: string, days: string | null, price: string) =>
+      `${perWeek} a week · ${days === null ? 'none used now' : `stock for ${days} days`} · pays ${price} each`,
+    weekly: (money: string) => `Residents pay about ${money} a week`,
+    since: (days: number) =>
+      days < 1 ? 'Short for under a day' : `Short for ${days} day${days === 1 ? '' : 's'}`,
+    status: (since: string, then: string) => `${since}: ${then}`,
+    stallSoon: (days: number) => `after ${days} day nobody moves in`,
+    stalled: 'nobody moves in',
+    leaveIn: (days: number) =>
+      `nobody moves in; in ${days} day${days === 1 ? '' : 's'} people start to leave`,
+    leavingNow: 'nobody moves in, and people are leaving',
+    next: (level: number, goods: string) => `House level ${level} also asks for ${goods}`,
+    goodAt: (good: string, makers: string) => (makers ? `${good} (${makers})` : good),
+    homes: (level: number) => `Homes (level ${level}+)`,
+    powered: 'The house has current',
+    /** `line` and `battery` are the names the content gives the two */
+    unpowered: (line: string, battery: string) =>
+      `No current: it needs a ${line} within one tile, or a powered ${battery} in reach`,
   },
   house: {
     level: (l: number) => `Level ${l}`,
@@ -3498,6 +3523,8 @@ const EN = {
     growth: 'Next resident',
     growthIn: (days: number) => `in ${days} day${days === 1 ? '' : 's'}`,
     growthNoFood: 'no food, nobody moves in',
+    growthNoTown: 'outside every town, so nobody moves in',
+    growthShort: (goods: string) => `short of ${goods}, nobody moves in`,
     full: 'full',
     makeRoom: 'Upgrade this House to make room for more residents',
     autoUpgrade: (days: number) => `Upgrade to provide more homes (construction: ${days} days)`,
@@ -3718,6 +3745,7 @@ const EN = {
       trains: 'Trains',
       signals: 'Signals',
       goods: 'Goods and production',
+      needs: 'What people need',
       contracts: 'Contracts',
       market: 'Market and crafting',
       ages: 'Ages',
@@ -4023,6 +4051,22 @@ const EN = {
       colCostMul: 'Cost',
       colFail: 'Fails',
       colSize: 'Size',
+    },
+    needs: {
+      intro:
+        'The people of a House use goods from the store of their town. A House of a higher level asks for everything the lower levels ask for, and more.',
+      head: ['Need', 'From house level', 'Per resident a week', 'By season'] as readonly string[],
+      rulesHead: 'When a need is not met',
+      met: (share: string) => `A need is met while the people get ${share} of what they use.`,
+      stall: (days: number) => `After ${days} day without, nobody moves into the House.`,
+      leave: (days: number, share: string) =>
+        `After ${days} days without, ${share} of the residents leave each day, at least one, down to what the level below holds.`,
+      upgrade: 'A House rises a level only after a full day with every need met.',
+      power:
+        'Power reaches a House within one tile of a live Power Line, or within reach of a powered Battery.',
+      payHead: 'Who pays',
+      pay: 'The residents pay for what they take from your stores, every game hour. With under a day of stock they pay up to {short} the base price, with five days or more {glut}. Food bought from the market is not paid for.',
+      off: 'Needs are turned off in the game tuning: people ask only for food.',
     },
     ages: {
       intro: 'Each age opens new things.',

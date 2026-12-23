@@ -7,6 +7,10 @@ import { decorDef } from '../sim/build';
 import type { PowerGrid } from '../sim/power';
 import type { House, HouseRegistry } from '../sim/houses';
 import { siteWaitsLine, upgradeView } from './upgradeView';
+import { goodsList, houseNeedsView } from './needsView';
+import { needsBlock } from './needsBlock';
+import { sectionHeader } from './kit';
+import type { AtlasRegistry } from '../engine/atlas';
 import { upgradeRow } from './upgradeRow';
 
 /** Side panel for a selected service or utility (water tower, coaling stage, signal, pole, townhouse). */
@@ -17,6 +21,8 @@ export class DecorPanel {
   decor: Decor | null = null;
   /** set by the game: townhouse state for house entries */
   houses: HouseRegistry | null = null;
+  /** set by the game: the icons of the needs */
+  atlas: AtlasRegistry | null = null;
   onSignalGuide: (() => void) | null = null;
   onSignalBlock: ((d: Decor | null) => void) | null = null;
 
@@ -84,8 +90,16 @@ export class DecorPanel {
     else if (h.residents >= cap) {
       out.push(`${H.growth}: ${H.full}`);
       if (h.level < houses.maxLevel) out.push(H.makeRoom);
-    } else out.push(`${H.growth}: ${H.growthNoFood}`);
+    } else out.push(`${H.growth}: ${DecorPanel.noGrowth(h, houses)}`);
     return out;
+  }
+
+  /** Why nobody is coming to a house with room. */
+  private static noGrowth(h: House, houses: HouseRegistry): string {
+    if (!houses.store(h)) return STR.house.growthNoTown;
+    const lacks = houses.needs.stalled(h) ? houses.needs.lacks(h) : [];
+    if (lacks.length) return STR.house.growthShort(goodsList(lacks));
+    return houses.foodOk(h) ? STR.needs.upgradeWait : STR.house.growthNoFood;
   }
 
   /** Lines shared with the hover tooltip. */
@@ -162,8 +176,12 @@ export class DecorPanel {
           }),
         ),
       );
+      // what it gets, and what the next level asks for, ahead of the button that buys it
+      const needs = houseNeedsView(houses, h);
+      if (needs) b.append(sectionHeader(STR.needs.title), needsBlock(needs, this.atlas));
+      const check = houses.canUpgrade(h);
       const view = upgradeView({
-        check: houses.canUpgrade(h),
+        check,
         level: h.level,
         work: h.work,
         instant: this.builder.free,
@@ -177,6 +195,9 @@ export class DecorPanel {
         'small',
       );
       b.append(view.kind === 'work' ? up : el('div', { class: 'row' }, up));
+      // a shut button says why in a line, not only under the pointer
+      if (view.kind === 'button' && !view.enabled && view.title === check.reason)
+        b.append(el('div', { class: 'nd-line red' }, ...withIcons(view.title)));
     }
     b.append(
       el(
