@@ -26,7 +26,8 @@ import type { GameMode } from './sim/gameMode';
 import { armDevReload, takeDevSession, reportDevTraffic } from './engine/devsession';
 import { groundPassPending, startupToasts } from './engine/saveMessages';
 import { audio } from './engine/audio';
-import { LANGUAGE, STR } from './strings';
+import { debugAccess } from './engine/debugAccess';
+import { language, STR } from './strings';
 import {
   BOOT_STAGES,
   BootProgress,
@@ -180,7 +181,7 @@ async function continueFromTitle(game: Game) {
 }
 
 async function boot() {
-  document.documentElement.lang = LANGUAGE;
+  document.documentElement.lang = language();
   // no music until loading finishes or the title screen's Play; its first track downloads
   // meanwhile, so it starts at once
   audio.hold();
@@ -287,7 +288,8 @@ async function boot() {
   const plan = start === 'menu' ? bootPlan(null) : asked;
 
   const game = new Game(spec, supply, save ?? undefined, mode);
-  window.game = game;
+  // the console handle (cheat(), the playtest scripts) follows the rule of the Cheat row and the panel
+  if (debugAccess()) window.game = game;
   // what the boot says waits for the loading screen to go
   const toasts = new BootToasts();
   game.toasts = toasts;

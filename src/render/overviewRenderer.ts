@@ -169,6 +169,8 @@ export class OverviewRenderer {
   private terrain: Sprite;
   private regionLayer = new Graphics();
   private regionLabels = new Container();
+  /** the price tags among the labels: the town names stand there too and outlive a rebuild */
+  private priceTags: Text[] = [];
   private trackG = new Graphics();
   private contractG = new Graphics();
   private stationLayer = new Container();
@@ -259,7 +261,8 @@ export class OverviewRenderer {
 
   rebuildRegions() {
     this.regionLayer.clear();
-    this.regionLabels.removeChildren().forEach((c) => c.destroy());
+    for (const t of this.priceTags) t.destroy();
+    this.priceTags = [];
     const rs = this.map.regionSize * OV_UNIT;
     for (let i = 0; i < this.regions.unlocked.length; i++) {
       const r = this.regions.regionRect(i);
@@ -286,6 +289,7 @@ export class OverviewRenderer {
         t.anchor.set(0.5);
         t.position.set(x + rs / 2, y + rs / 2);
         this.regionLabels.addChild(t);
+        this.priceTags.push(t);
       }
       this.regionLayer.rect(x, y, rs, rs).stroke({ color: 0x2a2a2e, width: 2, alpha: 0.8 });
     }

@@ -14,6 +14,7 @@ import {
   type RosterEntry,
   type RosterFilters,
 } from './rosterView';
+import { stripRich } from './resTokens';
 import { blockText, type TipDoc } from './tooltipDoc';
 
 let uid = 0;
@@ -181,7 +182,7 @@ describe('a card of the Roster', () => {
     expect(said(rosterCardTip(c))).toEqual([
       `${c.name} ${c.level}`,
       c.era,
-      ...c.lines,
+      ...c.lines.map(stripRich),
       c.where,
       c.stock,
     ]);

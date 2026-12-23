@@ -2,6 +2,8 @@ import { sfx } from '../engine/audio';
 import { STR } from '../strings';
 import { parseDecimal } from './decimal';
 import { btn, el } from './dom';
+import { withIcons } from './resIcon';
+import { hasChips } from './resTokens';
 
 /**
  * The component kit: the same pieces in every screen, one section of `style.css`. The first half
@@ -383,7 +385,9 @@ export function well(head: string | WellOptions | null, ...children: Content[]):
 
 /** A dim paragraph in a well; `cls` `bad` for a warning. */
 export function note(text: string, cls = ''): HTMLElement {
-  return el('p', { class: `k-p ${cls}`.trim(), text });
+  const cn = `k-p ${cls}`.trim();
+  // a resource amount in the text is its icon (`resTokens.ts`)
+  return hasChips(text) ? el('p', { class: cn }, ...withIcons(text)) : el('p', { class: cn, text });
 }
 
 /** A label and its value. `tone`: `good` or `bad`. */
@@ -475,7 +479,11 @@ export function choiceRows(o: {
         'span',
         { class: 'k-lab' },
         el('span', { text: opt.label }),
-        opt.hint ? el('small', { text: opt.hint }) : null,
+        opt.hint
+          ? hasChips(opt.hint)
+            ? el('small', {}, ...withIcons(opt.hint))
+            : el('small', { text: opt.hint })
+          : null,
       ),
     );
     onPress(b, () => {

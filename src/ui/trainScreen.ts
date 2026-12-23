@@ -14,10 +14,11 @@ import {
 import type { Fleet } from '../sim/fleet';
 import type { Commands, CommandResult } from '../sim/commands';
 import type { Builder } from '../sim/build';
-import { cargoDef, cargoName, cargoWord } from '../sim/cargo';
+import { cargoDef, cargoName } from '../sim/cargo';
 import { levelMul } from '../gacha/items';
 import type { AtlasRegistry } from '../engine/atlas';
-import { resIcon } from './resIcon';
+import { resIcon, setRich, withIcons } from './resIcon';
+import { chipToken, costRich } from './resTokens';
 import { vehicleArt } from './economyParts';
 import { TrainStops } from './scheduleEditor';
 import {
@@ -72,9 +73,8 @@ export function emergencyRefuel(
   toast: (m: string, k?: 'info' | 'warn' | 'good') => void,
 ) {
   const taken = fleet.emergencyRefuel(t);
-  const got = Object.entries(taken)
-    .map(([k, v]) => `${Math.round(v)} ${cargoWord(k)}`)
-    .join(', ');
+  const rounded = Object.fromEntries(Object.entries(taken).map(([k, v]) => [k, Math.round(v)]));
+  const got = Object.values(rounded).some((v) => v > 0) ? costRich(rounded) : '';
   toast(
     got
       ? STR.train.emergencyDone(got)
@@ -276,7 +276,9 @@ export class TrainScreen implements Screen {
   /** A label and a value that follows `get`; `tone` colours it. */
   private kv(label: string, get: () => string, tone?: () => string): HTMLElement {
     const row = labelValue(label, '');
-    this.live.text(row.lastElementChild as HTMLElement, get);
+    // a resource amount in the text is its icon (resTokens.ts)
+    const value = row.lastElementChild as HTMLElement;
+    this.live.add(() => setRich(value, get()));
     if (tone) this.live.tone(row, ['bad', 'good', 'warn'], tone);
     return row;
   }
@@ -566,7 +568,7 @@ export class TrainScreen implements Screen {
     });
     const wagons = t.wagons.map((w, i) => {
       const sub = el('span');
-      this.live.text(sub, () => this.wagonNow(t.wagons[i] ?? w));
+      this.live.add(() => setRich(sub, this.wagonNow(t.wagons[i] ?? w)));
       return vehicleRow(this.atlas, {
         def: w.def,
         level: w.level,
@@ -626,7 +628,7 @@ export class TrainScreen implements Screen {
     const cap = w.def.capacity * levelMul(w.level);
     if (w.def.service || w.def.capacity <= 0) return wagonStats(w.def, levelMul(w.level));
     return w.cargo
-      ? `${cargoDef(w.cargo).name} ${Math.round(w.amount)}/${Math.round(cap)} · ${(w.def.weight + w.amount * cargoDef(w.cargo).weight).toFixed(1)} t`
+      ? `${chipToken({ id: w.cargo, amount: `${Math.round(w.amount)}/${Math.round(cap)}`, short: false })} · ${(w.def.weight + w.amount * cargoDef(w.cargo).weight).toFixed(1)} t`
       : `${STR.depot.empty} · ${Math.round(cap)} u · ${w.def.weight} t`;
   }
 
@@ -664,7 +666,7 @@ export class TrainScreen implements Screen {
         labelValue(STR.depot.power, `${Math.round(l.def.power * m)} t`),
         labelValue(STR.depot.weight, `${l.def.weight} t`),
         labelValue(STR.train.crew, String(l.def.crew)),
-        labelValue(STR.train.tanks, STR.roster.fuelLine(l.def)),
+        labelValue(STR.train.tanks, el('span', {}, ...withIcons(STR.roster.fuelLine(l.def)))),
         l.def.controlClass
           ? labelValue(STR.train.controlClassLabel, l.def.controlClass.toUpperCase())
           : null,
@@ -704,7 +706,11 @@ export class TrainScreen implements Screen {
           const cur = t.wagons[i] ?? w;
           return {
             value: cur.cargo
-              ? `${cargoDef(cur.cargo).name} ${Math.round(cur.amount)} / ${cap} u`
+              ? chipToken({
+                  id: cur.cargo,
+                  amount: `${Math.round(cur.amount)} / ${cap} u`,
+                  short: false,
+                })
               : STR.depot.empty,
             share: cap > 0 ? Math.min(1, cur.amount / cap) : 0,
             tone: '',

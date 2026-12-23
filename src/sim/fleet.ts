@@ -862,7 +862,7 @@ export class Fleet {
       onStored: (e: DeliveryEvent) => this.onStored?.(e),
       landmarkWants: (s, c) => this.landmarkWants?.(s, c) ?? 0,
       landmarkCredit: (e) => this.landmarkCredit?.(e) ?? 0,
-      spend: (v: number) => this.economy.charge(v),
+      spend: (v: number) => this.economy.charge(v, 'upkeep'),
       earn: (v: number, at) => this.economy.earn(v, 'fare', at),
       occupied: (x, y, self) => this.occupied(x, y, self),
       occupants: (x, y) => this.occ.get(y * this.map.w + x) ?? [],

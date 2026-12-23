@@ -347,7 +347,7 @@ describe('the Contracts tab', () => {
 
   it('never counts time below nothing', () => {
     const [row] = contractRows([contract(1, { expires: 50 })], 100, null).rows;
-    expect(row.left).toBe('0h 00m');
+    expect(row.left).toBe('under an hour');
   });
 
   it('In view: either end of it will do', () => {

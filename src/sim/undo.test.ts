@@ -7,6 +7,8 @@ import { layRun, planRun } from '../ui/autoCrossing';
 import { buildingToJSON } from './buildings';
 import { Commands, TRAIN_NAME_MAX } from './commands';
 import type { Contract } from './contracts';
+import { fmtCostRich } from './stores';
+import { stripRich } from '../ui/resTokens';
 import { DEFAULT_RULES, daySeconds, rules } from './rules';
 import { Station } from './stations';
 import { TRAIN_COLOURS } from './trainColours';
@@ -910,7 +912,11 @@ describe('refusal', () => {
     const refund = g.stock.get('wood') - (GOODS.wood - 45);
     expect(refund).toBeGreaterThan(0);
     g.stock.amounts.set('wood', 2);
-    expectRefused(g, 'undo', STR.history.short(g.stores.label(g.stock), `${refund - 2} wood`));
+    expectRefused(
+      g,
+      'undo',
+      STR.history.short(g.stores.label(g.stock), fmtCostRich({ wood: refund - 2 })),
+    );
     g.stock.amounts.set('wood', refund);
     expect(g.history.undo()).toEqual({ ok: true });
     expect(g.stock.get('wood')).toBe(0);
@@ -928,8 +934,9 @@ describe('refusal', () => {
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.message).toContain(label);
-      expect(r.message).toContain('42 wood');
-      expect(r.message).toContain('21 stone');
+      // the amounts travel as icon tokens; read as words they are these
+      expect(stripRich(r.message)).toContain('42 wood');
+      expect(stripRich(r.message)).toContain('21 stone');
     }
     expect(state(g)).toEqual(before);
     expect(g.history.canRedo).toBe(true);

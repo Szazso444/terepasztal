@@ -28,7 +28,7 @@ import {
 import type { GameClock } from '../sim/time';
 import type { AtlasRegistry } from '../engine/atlas';
 import { cargoDef } from '../sim/cargo';
-import { fmtDuration } from './numberFormat';
+import { fmtSpanAbout } from './numberFormat';
 import { fragment, liveMeter, resIcon, ScrollKeep, setText } from './economyParts';
 import {
   activeByDeadline,
@@ -355,14 +355,14 @@ export class ContractsScreen implements Screen {
         'div',
         { class: 'k-card-s' },
         `${STR.contracts.deadline}: `,
-        el('b', { text: fmtDuration(c.duration) }),
+        el('b', { text: fmtSpanAbout(c.duration) }),
       ),
     );
     const expires = el('span', { class: 'k-note ec-grow' });
     this.live.push(() =>
       setText(
         expires,
-        STR.contracts.offerExpires(fmtDuration(Math.max(0, c.expires - this.clock.time))),
+        STR.contracts.offerExpires(fmtSpanAbout(Math.max(0, c.expires - this.clock.time))),
       ),
     );
     // the land owned caps the active contracts: past it, Accept is refused and says why
@@ -399,7 +399,7 @@ export class ContractsScreen implements Screen {
     this.live.push(() => {
       const left = Math.max(0, c.expires - this.clock.time);
       const rem = this.board.remaining(c, this.clock.time);
-      time.set(fmtDuration(left), rem, timeIsLow(rem) ? 'bad' : '');
+      time.set(fmtSpanAbout(left), rem, timeIsLow(rem) ? 'bad' : '');
       got.set(`${Math.floor(c.delivered)} / ${c.amount}`, deliveredShare(c), '');
     });
     body.push(time.root, got.root);

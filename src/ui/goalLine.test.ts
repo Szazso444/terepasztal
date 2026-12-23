@@ -214,7 +214,7 @@ describe('the goal line carries on while a contract is active', () => {
 
   it('is one short line: how far, what, where to, how long, what it pays', () => {
     const v = view({ ...ALL, contract: contract() });
-    for (const part of ['12 / 52', 'wheat', 'Szilpatak Townhouse', '2 days', '$1,136'])
+    for (const part of ['12 / 52', 'wheat', 'Szilpatak Townhouse', 'about 2 days', '$1,136'])
       expect(v.text, part).toContain(part);
     expect(v.text.length).toBeLessThan(90);
     expect(v.text).not.toMatch(/\d\.\d/);
@@ -227,7 +227,7 @@ describe('the goal line carries on while a contract is active', () => {
       'Farm Halt',
       'Szilpatak Townhouse',
       '12 of 52',
-      '2.4',
+      'about 2 days',
       '$1,136',
       'MAV 490 No. 1',
     ])

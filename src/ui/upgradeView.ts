@@ -7,7 +7,6 @@
  */
 import { STR } from '../strings';
 import type { PlacementCheck } from '../sim/build';
-import { fmtCost } from '../sim/stores';
 import { costRich } from './resTokens';
 import {
   hoursLeft,
@@ -27,7 +26,7 @@ export type UpgradeView =
   | { kind: 'top'; label: string };
 
 /** The reasons a check gives when there is no next level at all. */
-const TOP = new Set<string>([STR.station.maxed, STR.house.maxed]);
+const topReasons = () => new Set<string>([STR.station.maxed, STR.house.maxed]);
 
 /** Game hours the upgrade to `level` takes; 0 when it is instant (a depot, the editor, the rules). */
 export function upgradeHours(level: number, instant: boolean): number {
@@ -42,7 +41,7 @@ export function upgradeHours(level: number, instant: boolean): number {
 export function siteWaitsLine(w: Work | null | undefined): string | null {
   if (!w || !isSite(w)) return null;
   const short = siteShort(w);
-  return Object.keys(short).length ? STR.stores.siteWaits(fmtCost(short)) : null;
+  return Object.keys(short).length ? STR.stores.siteWaits(costRich(short)) : null;
 }
 
 /** Whether `reason` is the age keeping `level` shut (`STR.build.levelOpens`, any age). */
@@ -69,7 +68,7 @@ export function upgradeView(o: {
       progress: workProgress(w),
     };
   const { ok, cost, reason = '' } = o.check;
-  if (!ok && TOP.has(reason)) return { kind: 'top', label: reason };
+  if (!ok && topReasons().has(reason)) return { kind: 'top', label: reason };
   const next = o.level + 1;
   // nothing to pay (a depot's, the editor's, an all-zero cost): the button names no cost at all
   const price = Object.values(cost).some((v) => v > 0) ? costRich(cost) : '';

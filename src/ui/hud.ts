@@ -1,5 +1,5 @@
 import { el, btn } from './dom';
-import { LANGUAGE, LANGUAGES, LANGUAGE_NAME, STR, type Language } from '../strings';
+import { language, LANGUAGES, LANGUAGE_NAME, STR, type Language } from '../strings';
 import { SPEED_ORDER, type GameClock } from '../sim/time';
 import { shownAge, type AgeStatus } from '../sim/ages';
 import type { AtlasRegistry } from '../engine/atlas';
@@ -170,7 +170,7 @@ export class Hud {
           label: id.toUpperCase(),
           title: LANGUAGE_NAME[id],
         })),
-        value: LANGUAGE,
+        value: language(),
         onChange: (id) => this.onLanguage?.(id as Language),
         cls: 'small',
       }),

@@ -3,16 +3,7 @@ import type { IconName } from './kit';
 
 /** What the title screen's stack is made of: pure, so it is tested under Node. */
 export type TitleId =
-  | 'continue'
-  | 'newGame'
-  | 'saved'
-  | 'levels'
-  | 'settings'
-  | 'audio'
-  | 'controls'
-  | 'tuning'
-  | 'content'
-  | 'credits';
+  'continue' | 'newGame' | 'saved' | 'levels' | 'settings' | 'audio' | 'sandbox' | 'credits';
 
 export interface TitleEntry {
   id: TitleId;
@@ -20,7 +11,7 @@ export interface TitleEntry {
   icon: IconName;
   /** a count at the button's far end */
   count?: number;
-  /** a small word after the label: the content editor holds a custom table */
+  /** a small word after the label: the sandbox holds a custom content table */
   mark?: string;
   /** why it cannot be pressed; it is off with this as its tip */
   off?: string;
@@ -71,12 +62,11 @@ export function titleEntries(s: TitleState): TitleEntry[] {
     },
     { id: 'settings', label: STR.topbar.settings, icon: 'gear' },
     { id: 'audio', label: STR.settings.audio, icon: 'speaker' },
-    { id: 'controls', label: STR.menu.controls, icon: 'keys', tip: STR.menu.controlsHint },
-    { id: 'tuning', label: STR.menu.tuning, icon: 'slider' },
     {
-      id: 'content',
-      label: STR.menu.content,
-      icon: 'list',
+      id: 'sandbox',
+      label: STR.menu.sandbox,
+      icon: 'slider',
+      tip: STR.menu.sandboxTip,
       ...(s.contentModified ? { mark: STR.menu.modified } : {}),
     },
     { id: 'credits', label: STR.menu.credits, icon: 'scroll' },

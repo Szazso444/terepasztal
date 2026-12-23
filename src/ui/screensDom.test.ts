@@ -1250,9 +1250,9 @@ describe('the now-playing widget', () => {
     const { w, root } = widget(d);
     const box = root.find('np-title')!;
     const text = root.find('np-text')!;
-    d.state.title = 'Pastoral Pulse (Genshin Style)';
+    d.state.title = 'Meadow Bell';
     w.update();
-    expect(text.textContent).toBe('Pastoral Pulse (Genshin Style)');
+    expect(text.textContent).toBe('Meadow Bell');
     expect(box.className).not.toContain('roll');
   });
 

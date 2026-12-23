@@ -193,7 +193,7 @@ light, broad colour clusters and selective contours. Sound effects are synthesiz
 Audio synthesizer in `src/engine/synth.ts`. Nothing is taken from other games. Sprites and
 individual sound effects can be overridden file by file (see below).
 
-Music is the default set of eight tracks (`MUSIC_TRACKS`): Pastoral Pulse and its three variations in
+Music is the default set of eight tracks (`MUSIC_TRACKS`): Pastoral Pulse and its three arrangements (Meadow Bell, Slow Siding, Open Line) in
 `public/assets/audio/music`, and four steam-age tracks in `public/assets/audio/music/steam/`; their
 titles are in `src/engine/musicPlaylist.ts`. Pastoral Pulse opens the game once a tab, as
 `sessionStorage` remembers; after that they play in shuffled rounds. Each of the six ages can have its own set in

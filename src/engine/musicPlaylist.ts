@@ -4,9 +4,9 @@
  */
 export const MUSIC_TRACKS = [
   '/assets/audio/music/pastoral-pulse.mp3',
-  '/assets/audio/music/pastoral-pulse-genshin-style.mp3',
-  '/assets/audio/music/pastoral-pulse-chillstep.mp3',
-  '/assets/audio/music/pastoral-pulse-liquid-dnb.mp3',
+  '/assets/audio/music/meadow-bell.mp3',
+  '/assets/audio/music/slow-siding.mp3',
+  '/assets/audio/music/open-line.mp3',
   '/assets/audio/music/steam/whispering-wheel.mp3',
   '/assets/audio/music/steam/anearach-na-heireann.mp3',
   '/assets/audio/music/steam/interlocking-routes.mp3',
@@ -16,13 +16,23 @@ export const MUSIC_TRACKS = [
 /** What the player reads for each file, whose name they never see. A file added needs its line. */
 export const MUSIC_TITLES: Record<(typeof MUSIC_TRACKS)[number], string> = {
   '/assets/audio/music/pastoral-pulse.mp3': 'Pastoral Pulse',
-  '/assets/audio/music/pastoral-pulse-genshin-style.mp3': 'Pastoral Pulse (Genshin Style)',
-  '/assets/audio/music/pastoral-pulse-chillstep.mp3': 'Pastoral Pulse (Chillstep)',
-  '/assets/audio/music/pastoral-pulse-liquid-dnb.mp3': 'Pastoral Pulse (Liquid DnB)',
-  '/assets/audio/music/steam/whispering-wheel.mp3': 'Whispering Wheel',
-  '/assets/audio/music/steam/anearach-na-heireann.mp3': 'Anearach na hÉireann',
-  '/assets/audio/music/steam/interlocking-routes.mp3': 'Interlocking Routes',
+  '/assets/audio/music/meadow-bell.mp3': 'Meadow Bell',
+  '/assets/audio/music/slow-siding.mp3': 'Slow Siding',
+  '/assets/audio/music/open-line.mp3': 'Open Line',
+  '/assets/audio/music/steam/whispering-wheel.mp3': 'Whisper Wheel',
+  '/assets/audio/music/steam/anearach-na-heireann.mp3': 'Emerald Line',
+  '/assets/audio/music/steam/interlocking-routes.mp3': 'Interlocking',
   '/assets/audio/music/steam/sparse-pulse.mp3': 'Sparse Pulse',
+};
+
+/**
+ * Files that were renamed, old path to new. A path stored from before (the tab's last-played
+ * track in `sessionStorage`) is read through this, so it still names the track it was.
+ */
+export const RENAMED_TRACKS: Readonly<Record<string, string>> = {
+  '/assets/audio/music/pastoral-pulse-genshin-style.mp3': '/assets/audio/music/meadow-bell.mp3',
+  '/assets/audio/music/pastoral-pulse-chillstep.mp3': '/assets/audio/music/slow-siding.mp3',
+  '/assets/audio/music/pastoral-pulse-liquid-dnb.mp3': '/assets/audio/music/open-line.mp3',
 };
 
 /** A file's title; null for one the table does not list, whose name is not shown instead. */
@@ -54,7 +64,10 @@ function tabStore(): SessionStore | null {
  */
 export function lastPlayed(store = tabStore()): string | null {
   try {
-    return store?.getItem(LAST_PLAYED_KEY) ?? null;
+    const stored = store?.getItem(LAST_PLAYED_KEY) ?? null;
+    return stored !== null && Object.hasOwn(RENAMED_TRACKS, stored)
+      ? RENAMED_TRACKS[stored]
+      : stored;
   } catch {
     return null;
   }
