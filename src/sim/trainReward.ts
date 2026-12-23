@@ -87,13 +87,14 @@ export class TrainRewards {
       // train standing to load again must not hold the news back
       const unloading = w.rounds.length === 0 && t.state === 'loading';
       if (!brought || !worthTelling || unloading) continue;
-      const days = (now - w.sentAt) / daySeconds();
+      // a quick first trip is not a day's work: less than a day counts as one
+      const days = Math.max(1, (now - w.sentAt) / daySeconds());
       out.push({
         trainId: id,
         units,
         money,
         perDayBefore: w.perDayBefore,
-        perDayAfter: w.perDayBefore + (days > 0 ? value / days : 0),
+        perDayAfter: w.perDayBefore + value / days,
       });
       this.watching.delete(id);
       this.told.add(id);
