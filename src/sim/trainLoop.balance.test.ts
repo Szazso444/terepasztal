@@ -1,9 +1,9 @@
 // The balance of the train-building loop: what a new game can build, that a train for waiting
 // goods pays for itself, that further trains add to the haul, and that a lost train can be
-// replaced. The tempo over an hour is measured by hand with `src/testing/trainLoop.test.ts`; only
-// the first trains are held here. A player who only does what the goal card says
-// (`obedientPlayer.ts`) gets its early trains, none of them left dry; it does not keep getting them
-// for an hour, as its money is gone and the wider lines have no passing loop to lay.
+// replaced. The tempo over an hour is not held: a player who only does what the goal card says
+// (`obedientPlayer.ts`, with works beside the depot allowed: `rules.depotWorksReach` 8) gets its
+// early trains, none of them left dry, and then stops: its quarries stand on poor ground and its
+// lines have no straight left for a further passing loop. Hard stops at two trains.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { simWorld, type SimWorld } from '../testing/simWorld';
@@ -152,8 +152,8 @@ describe('the first trains of a new game', () => {
 describe('a player who does what the card says', () => {
   const games = [
     ['normal', 4242, 3],
-    ['normal', 7, 3],
-    ['normal', 1234, 3],
+    ['normal', 7, 5],
+    ['normal', 1234, 5],
     ['easy', 4242, 3],
     // Hard keeps each depot's coal apart: a second depot has none, so no engine is offered for it
     ['hard', 4242, 1],
@@ -163,7 +163,8 @@ describe('a player who does what the card says', () => {
     '%s, seed %i: %i trains of its own in 12 minutes, none left dry, money kept',
     { timeout: 60_000 },
     (mode, seed, own) => {
-      const player = new ObedientPlayer({ mode, seed });
+      const tables = { rules: { depotWorksReach: 8 } };
+      const player = new ObedientPlayer({ mode, seed, tables });
       const dry = new Map<number, number>();
       let worst = 0;
       let built = 0;
