@@ -35,7 +35,7 @@ export const MAST = { height: 8.0, reach: 3.0, contact: 6.1, carrier: 7.3 } as c
  * The gantry a plant's wires start from, on its roof or at its wall: three wires, `across` metres
  * from its middle along the beam, `at` metres over its foot.
  */
-export const TAKEOFF = { height: 2.5, at: 2.5, across: [-1.1, 0, 1.1] } as const;
+export const TAKEOFF = { height: 4.0, at: 4.0, across: [-1.8, 0, 1.8] } as const;
 /** The concrete block in the ground that a mast's stay is tied to, at its eye. */
 export const STAY_ANCHOR = { at: 0.5 } as const;
 
@@ -144,12 +144,12 @@ function mast(turn: number | null): PixelBuf {
 function takeoff(axis: LineAxis): PixelBuf {
   const b = new PixelBuf(W, H);
   const at = (across: number, along: number, z: number) => placed(axis, across, along, z);
-  const beam = TAKEOFF.at - 0.6;
+  const beam = TAKEOFF.at - 0.8;
   for (const s of [-1, 1]) {
-    bar(b, at(s * 1.4, 0.8, 0), at(s * 1.4, 0, beam), PAL.iron[2]);
-    bar(b, at(s * 1.4, 0, 0), at(s * 1.4, 0, beam), PAL.iron[0], 2);
+    bar(b, at(s * 2.25, 0.5, 0), at(s * 2.25, 0, beam), PAL.iron[2]);
+    bar(b, at(s * 2.25, -0.3, 0), at(s * 2.25, 0, beam), PAL.iron[0], 2);
   }
-  bar(b, at(-1.5, 0, beam), at(1.5, 0, beam), PAL.iron[3]);
+  bar(b, at(-2.5, 0, beam), at(2.5, 0, beam), PAL.iron[3]);
   for (const x of TAKEOFF.across) bar(b, at(x, 0, beam + 0.2), at(x, 0, TAKEOFF.at), PAL.white);
   b.outline(PAL.outline, 130);
   return b;
