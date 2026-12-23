@@ -150,6 +150,11 @@ export class Fleet {
     this.maintenance = new MaintenanceBoard(() => this.trains, builder);
   }
 
+  /** What batteries charge from. */
+  get grid(): ResourceStore {
+    return this.builder.stores.grid;
+  }
+
   /**
    * The store that supplies the tile the train's head stands on (`StoreRegistry.supplierFor`) and
    * what that draws on, where an emergency delivery comes from. While the mode has a global stock a
@@ -381,11 +386,21 @@ export class Fleet {
   }
 
   /**
+   * The longest train that another can pass on the rails from this tile: what the shortest of
+   * their sidings may be, going by the tiles of the rings they make. Unlimited where there is none.
+   */
+  passingLength(from: { x: number; y: number }): number {
+    const { count, tiles } = ringsFrom(this.track, from);
+    return count ? tiles.size / (2 * count) - 2 : Infinity;
+  }
+
+  /**
    * Whether a train sent out of this gate would block one already out, one standing at a gate
    * included: a line with passing places holds one train more than it has of them. With no place
-   * between the gate and a train's head or any stop of its the two would block each other.
+   * between the gate and a train's head or any stop of its the two would block each other. With the
+   * new train's `length` the sidings also have to be long enough for the trains.
    */
-  jamsFrom(gate: { x: number; y: number }): boolean {
+  jamsFrom(gate: { x: number; y: number }, length = 0): boolean {
     if (!this.trains.length) return false;
     const reach = this.reachableTiles([gate.y * this.map.w + gate.x]);
     const stopsOf = (t: Train) =>
@@ -404,6 +419,8 @@ export class Fleet {
     const rings = ringsFrom(this.track, gate).count;
     // also a train in the shed, whose head is on no tile
     if (onLine.length > rings) return true;
+    if (length && Math.max(length, ...onLine.map((t) => t.length)) > this.passingLength(gate) + 1)
+      return true;
     const heads = onLine.map((t) => t.headTile);
     return trainsWithoutPassingPlace(this.track, gate, heads).some((i) => {
       const ahead = stopsOf(onLine[i]);
@@ -424,6 +441,13 @@ export class Fleet {
     const report = this.gateReport(t, depot);
     if (!report.some((g) => g.cls !== null))
       return { gate: null, reason: STR.fleet.depotNoGate(depot.name), routeFailed: false };
+    // one that takes another's place keeps to that one's side of a line where no two can pass
+    const side = this.sideGate;
+    if (side && side.depot === depot.id) {
+      const own = report.find((g) => g.x === side.x && g.y === side.y);
+      if (own && !own.ok) return { gate: null, reason: own.reason ?? '', routeFailed: false };
+      if (own) report.splice(0, report.length, own);
+    }
     const usable = report.filter((g) => g.ok);
     const entries = (g: GateInfo) => {
       const out: number[] = g.entry !== null ? [g.entry] : [];
@@ -781,15 +805,24 @@ export class Fleet {
   /**
    * The tiles of straight run this consist needs out of the depot, when no gate with track its
    * vehicles may use has as much; null when one has, or none has such track at all. A train
-   * standing in the way does not count: it moves on.
+   * standing in the way does not count: it moves on. For one that takes the place of `old` only
+   * the gate of that one's side counts, where it has to keep to it (`gateOfOwn`).
    */
-  runShort(locoIds: readonly string[], wagonIds: readonly string[], depot: Station): number | null {
+  runShort(
+    locoIds: readonly string[],
+    wagonIds: readonly string[],
+    depot: Station,
+    old?: Train | null,
+  ): number | null {
     if (!locoIds.length) return null;
     const t = this.standIn(
       locoIds.map((id) => ({ uid: -1, def: locoDef(id), level: 1 })),
       wagonIds,
     );
-    const gates = this.gateReport(t, depot);
+    const side = old ? this.gateOfOwn(old) : null;
+    const gates = this.gateReport(t, depot).filter(
+      (g) => !side || side.depot !== depot.id || (g.x === side.x && g.y === side.y),
+    );
     // a train standing on the gate or out on the track ahead moves on: that is no want of track
     const busy = (g: GateInfo) =>
       this.occupied(g.x, g.y, t.id) ||
@@ -1008,6 +1041,29 @@ export class Fleet {
     return this.railLines(depot).find((l) => l.gates.some((g) => g.x === gate.x && g.y === gate.y));
   }
 
+  /**
+   * Whether a further stop at `station` would bring the train onto another's stretch of a line
+   * where nothing lets two pass: the other's stops come nearer to it. The two would only stand in
+   * each other's way.
+   */
+  crowds(t: Train, station: Station): boolean {
+    const at = this.builder.platformTiles(station)[0];
+    if (!at || this.trains.length < 2 || ringsFrom(this.track, at).count) return false;
+    const reach = this.reachableTiles([at.y * this.map.w + at.x]);
+    const near = (o: Train) =>
+      Math.min(
+        ...o.schedule.map((s) => {
+          const st = this.builder.stationById(s.stationId);
+          if (!st || st.def.depot || st === station) return st === station ? 0 : Infinity;
+          const p = this.builder.platformTiles(st)[0];
+          if (!p || !reach.has(p.y * this.map.w + p.x)) return Infinity;
+          return Math.abs(p.x - at.x) + Math.abs(p.y - at.y);
+        }),
+      );
+    const own = near(t);
+    return this.trains.some((o) => o !== t && o.mode === 'schedule' && near(o) < own);
+  }
+
   /** the track and stations `followLines` last looked at */
   private followed = '';
 
@@ -1028,7 +1084,7 @@ export class Fleet {
       const line = this.railLines(depot).find((l) =>
         l.stops.some((s) => s !== depot && named.has(s.id)),
       );
-      const fresh = line?.stops.filter((s) => !named.has(s.id)) ?? [];
+      const fresh = line?.stops.filter((s) => !named.has(s.id) && !this.crowds(t, s)) ?? [];
       if (!fresh.length) continue;
       t.schedule = pacedStops([...t.schedule, ...fresh.map((s) => this.autoStop(s))]);
     }
@@ -1138,6 +1194,46 @@ export class Fleet {
     t.idle();
   }
 
+  /** the one gate a train taking another's place may leave by, while that is asked or done */
+  private sideGate: { depot: number; x: number; y: number } | null = null;
+
+  /**
+   * The gate of its depot a train belongs to: the one that leads to most of its stops, the nearest
+   * by rail where several do. A station may have a platform on two lines, so that another gate
+   * leads to a stop too, but into the stretch of another train. Null where it makes no difference:
+   * the train is alone, or every gate leads to the same stops and trains can pass on the way.
+   */
+  gateOfOwn(t: Train): { depot: number; x: number; y: number } | null {
+    const depot = t.depotId === null ? undefined : this.builder.stationById(t.depotId);
+    if (!depot || this.trains.length < 2) return null;
+    const stops = [...new Set(t.schedule.map((s) => s.stationId))].flatMap((id) => {
+      const st = this.builder.stationById(id);
+      const tiles = st && !st.def.depot ? this.builder.platformTiles(st) : [];
+      return tiles.length ? [new Set(tiles.map((p) => p.y * this.map.w + p.x))] : [];
+    });
+    const ways = depot.gateTiles().flatMap((g) => {
+      const piece = this.builder.gateTrack(g);
+      const entry = piece && depot.gateEntry(g, piece.links);
+      if (entry === undefined) return [];
+      const reach = this.reachableTiles([g.y * this.map.w + g.x]);
+      const mine = stops.filter((tiles) => [...tiles].some((k) => reach.has(k)));
+      const far = Math.min(
+        Infinity,
+        ...mine.slice(0, 1).map((tiles) => {
+          const goal = (x: number, y: number) => tiles.has(y * this.map.w + x);
+          return findPath(this.track, { x: g.x, y: g.y, in: entry }, goal, 100000)?.length ?? 1e9;
+        }),
+      );
+      return [{ g, stops: mine.length, far, passes: ringsFrom(this.track, g).count > 0 }];
+    });
+    if (ways.length < 2) return null;
+    ways.sort((a, b) => b.stops - a.stops || a.far - b.far);
+    const [best] = ways;
+    const alike = ways.filter((w) => w.stops === best.stops);
+    if (!best.stops || (alike.length > 1 && alike.every((w) => w.passes))) return null;
+    return { depot: depot.id, x: best.g.x, y: best.g.y };
+  }
+
   /**
    * Ask something as if `t` were off the track with its vehicles back in the shed: whether another
    * train could take its place. Nothing is changed once the answer is given.
@@ -1146,12 +1242,15 @@ export class Fleet {
     const at = this.trains.indexOf(t);
     if (at < 0) return ask();
     const own = this.inventory.items.filter((i) => i.assigned === t.id);
+    const side = this.sideGate;
+    this.sideGate = this.gateOfOwn(t);
     this.trains.splice(at, 1);
     for (const i of own) i.assigned = null;
     this.rebuildOccupancy();
     try {
       return ask();
     } finally {
+      this.sideGate = side;
       this.trains.splice(at, 0, t);
       for (const i of own) i.assigned = t.id;
       this.rebuildOccupancy();
@@ -1165,8 +1264,15 @@ export class Fleet {
   swap(old: Train, create: () => Train | string): Train | string {
     const tanks = Object.assign(Object.create(Object.getPrototypeOf(old)) as Train, old);
     old.coal = old.oil = old.water = old.battery = 0;
+    const side = this.gateOfOwn(old);
     this.recall(old);
-    const next = create();
+    this.sideGate = side;
+    let next: Train | string;
+    try {
+      next = create();
+    } finally {
+      this.sideGate = null;
+    }
     if (typeof next !== 'string') tanks.handTanksTo(next);
     tanks.drainTo(this.drainStore(tanks), this.builder.stores.grid);
     return next;

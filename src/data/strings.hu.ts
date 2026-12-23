@@ -890,6 +890,7 @@ export const HU: Strings = {
     inStock: (n: string) => `Készleten: ${n}`,
     running: 'Üzemel',
     full: 'Leállt: tele a készlet',
+    goal: 'Vár: az anyagot a következő vonatodnak tartja a készlet',
     starved: (n: string) => `Erre vár: ${n}`,
     waiting: 'Erre vár: {res}',
     unknownInput: '?',
@@ -3577,6 +3578,8 @@ export const HU: Strings = {
     cardsWait: 'Várnak a lapjaid.',
     seeCards: 'Nézd a lapokat',
     recipeCost: (name: string, money: string) => `${name} receptje ${money}. Előbb adj el valamit.`,
+    oneMoreYard: (name: string) =>
+      `A hosszabb vonatnak több rakomány kell. Építs még egyet a vonala mellé: ${name}.`,
     layTrack: (line: string, depot: string) => `${depot}: fektess a kapujától sínt: ${line}.`,
     trackButton: 'Sínfektetés',
     longTrack: (tiles: number) => `Ennek a vonatnak ${tiles} csempe sín kell a kaputól.`,

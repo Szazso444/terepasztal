@@ -6,7 +6,7 @@
 import { rules, daySeconds } from './rules';
 import { gameMode } from './gameMode';
 import { pieceCost, type TrackKind } from '../world/track';
-import { tickBuildings } from './buildings';
+import { tickBuildings, type Building } from './buildings';
 import { AGE_CHECKS_PER_DAY, type AgeSnapshot } from './ages';
 import type { GameClock } from './time';
 import type { House, HouseRegistry } from './houses';
@@ -157,6 +157,8 @@ export interface StepHooks {
   tileMul?: (x: number, y: number) => number;
   /** factor on a station's output from the running events; 1 when absent */
   stationOutputMul?: (station: Station) => number;
+  /** a works that leaves its input to the player's next train for now; none when absent */
+  worksRest?: (b: Building, store: ResourceStore) => boolean;
 }
 
 /**
@@ -303,7 +305,12 @@ export class SimStep {
       const out = this.hooks.stationOutputMul;
       s.tick(out ? made * out(s) : made);
     }
-    tickBuildings(builder.buildings.values(), (b) => stores.worksStore(b), gdt);
+    tickBuildings(
+      builder.buildings.values(),
+      (b) => stores.worksStore(b),
+      gdt,
+      this.hooks.worksRest,
+    );
     if (ctx.weather) weather.tick(clock.time, clock.day, gdt);
     else weather.updateWind(clock.time, false);
     this.hooks.season?.();

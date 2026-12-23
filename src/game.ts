@@ -354,6 +354,7 @@ export class Game implements UiHost {
     tileMul: (x, y) => this.situations.tileMul(x, y, this.clock.days),
     stationOutputMul: (s) =>
       this.events.outputMul(this.clock.days, s.id, this.towns.townOfStation(s)?.id),
+    worksRest: (b, store) => !!this.trainLoop?.keepsBack(b, store),
   });
   map!: GameMap;
   regions!: RegionState;

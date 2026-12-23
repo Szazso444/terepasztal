@@ -1140,6 +1140,7 @@ const EN = {
     inStock: (n: string) => `${n} in store`,
     running: 'Running',
     full: 'Stopped: store full',
+    goal: 'Waiting: the store keeps this material for your next train',
     starved: (n: string) => `Waiting for ${n}`,
     /**
      * The same status for the works tooltip, which shows the resource as an icon with its name
@@ -4050,6 +4051,8 @@ const EN = {
     seeCards: 'See the cards',
     recipeCost: (name: string, money: string) =>
       `The recipe of ${name} costs ${money}. Sell some goods first.`,
+    oneMoreYard: (name: string) =>
+      `A longer train needs more to carry. Put one more ${name} beside its line.`,
     layTrack: (line: string, depot: string) => `Lay ${line} track from the gate of the ${depot}.`,
     trackButton: 'Lay track',
     longTrack: (tiles: number) => `This train needs ${tiles} tiles of track out of the gate.`,

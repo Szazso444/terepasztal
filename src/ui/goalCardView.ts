@@ -270,7 +270,13 @@ export interface BlockerNames {
   age(tier: number): string;
   station(id: number): { name: string; x: number; y: number } | null;
   /** how a recipe is come by now: the draw's price, or why none can be made */
-  recipe(defId: string): { off: DrawOff | null; price: number; free: boolean };
+  recipe(defId: string): {
+    off: DrawOff | null;
+    price: number;
+    free: boolean;
+    /** spare goods that would pay for it */
+    sale?: { good: string; units: number; money: number } | null;
+  };
   /** a station worth putting on the goal's line */
   stop(goal: TrainGoal): { defId: string; name: string };
   /** every line out of the depot has its train: a new one needs track out of a free gate */
@@ -287,6 +293,7 @@ const BLOCKER_ORDER: Blocker['kind'][] = [
   'gate',
   'room',
   'stop',
+  'yard',
   'heavy',
 ];
 
@@ -329,7 +336,22 @@ export function blockerWords(
       const name = itemDef(b.defId).name;
       const how = names.recipe(b.defId);
       if (how.off === 'funds')
-        return { text: S.recipeCost(name, fmtMoney(how.price)), tone: 'wait' };
+        return {
+          text: S.recipeCost(name, fmtMoney(how.price)),
+          tone: 'wait',
+          ...(how.sale
+            ? {
+                button: {
+                  label: STR.supply.sell(
+                    how.sale.units,
+                    cargoWord(how.sale.good),
+                    fmtMoney(how.sale.money),
+                  ),
+                  act: { kind: 'sell' as const, good: how.sale.good, units: how.sale.units },
+                },
+              }
+            : {}),
+        };
       const draw = how.off === null;
       return {
         text: how.off === 'pending' ? S.cardsWait : S.drawRecipe(name),
@@ -394,6 +416,17 @@ export function blockerWords(
         button: {
           label: STR.sendStep.place(stop.name),
           act: { kind: 'build', maker: 'station', defId: stop.defId },
+        },
+      };
+    }
+    case 'yard': {
+      const name = stationDef(b.defId).name;
+      return {
+        text: S.oneMoreYard(name),
+        tone: 'short',
+        button: {
+          label: STR.sendStep.place(name),
+          act: { kind: 'build', maker: 'station', defId: b.defId },
         },
       };
     }

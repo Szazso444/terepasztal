@@ -13,8 +13,9 @@ import { CLASS_LINE, classOf, consistAccess, consistGauge } from './compat';
 import type { Builder } from './build';
 import type { Economy } from './economy';
 import { Fleet, MAX_LOCOS, MAX_WAGONS } from './fleet';
-import type { Station } from './stations';
-import type { StoreRegistry } from './stores';
+import { stationDef, type Station } from './stations';
+import { rules } from './rules';
+import { scaleCost, type StoreRegistry } from './stores';
 import type { TradeDesk } from './trade';
 import { consistPhysics, defaultLocoMode, type Train } from './trains';
 
@@ -30,7 +31,10 @@ export interface TrainGoal {
    * what is new is built, and it goes out on that train's stops. Ignored once that train is gone.
    */
   replaces?: number;
-  /** stations of this kind the player has to have first, so that the train finds its load */
+  /**
+   * Stations of this kind the player has to have first, so that the train finds its load; a depot,
+   * where every line there is has its trains: the train goes out from the newest one.
+   */
   yard?: { defId: string; count: number };
 }
 
@@ -41,7 +45,13 @@ export interface TrainGoal {
 export interface LoopDeps {
   builder: Pick<
     Builder,
-    'stations' | 'buildings' | 'depotsOf' | 'stationById' | 'platformTiles' | 'kindCount'
+    | 'stations'
+    | 'buildings'
+    | 'depotsOf'
+    | 'stationById'
+    | 'platformTiles'
+    | 'kindCount'
+    | 'depotsAllowed'
   >;
   fleet: Pick<
     Fleet,
@@ -60,6 +70,9 @@ export interface LoopDeps {
     | 'previewModels'
     | 'without'
     | 'jamsFrom'
+    | 'passingLength'
+    | 'crowds'
+    | 'gateOfOwn'
   >;
   inventory: Inventory;
   crafting: Crafting;
@@ -83,7 +96,7 @@ export type Blocker =
   /** the depot has no gate track the whole consist may use */
   | { kind: 'gate'; depotId: number }
   /** no gate of the depot has the run this consist needs, in tiles */
-  | { kind: 'room'; depotId: number; tiles: number }
+  | { kind: 'room'; depotId: number; tiles: number; gate?: { x: number; y: number } }
   /** no station on the rails out of the depot: a train would have nowhere to go */
   /** `own`: the depot's lines are all taken and the next train needs one of its own */
   | { kind: 'stop'; depotId: number; own?: boolean }
@@ -228,6 +241,12 @@ export function goalDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'build
   const models = [...goal.locos, ...goal.wagons];
   const gauge = consistGauge(models.map(itemDef));
   if (gauge === 'mixed') return null;
+  if (goal.yard && stationDef(goal.yard.defId).depot) {
+    const kind = deps.builder.stations.filter((s) => s.def.id === goal.yard!.defId);
+    return kind.length < goal.yard.count
+      ? null
+      : (kind.reduce((a, s) => (s.id > a.id ? s : a)) ?? null);
+  }
   const found = deps.fleet.depotFor(gauge, goal.depotId);
   if (typeof found === 'string') return null;
   if (found.id === goal.depotId) return found;
@@ -256,7 +275,7 @@ function needsOwnLine(depot: Station, deps: Pick<GoalDeps, 'fleet' | 'builder'>)
 export function sendDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'builder'>) {
   const depot = goalDepot(goal, deps);
   const models = [...goal.locos, ...goal.wagons];
-  if (replacedTrain(goal, deps)) return depot;
+  if (replacedTrain(goal, deps) || (goal.yard && !goal.replaces)) return depot;
   if (!depot || depotRank(depot, models, deps.fleet) > 1) return depot;
   const others = deps.builder.depotsOf(depot.def.gauge ?? 'regular').filter((d) => d !== depot);
   const clear = bestDepot(others, models, deps.fleet);
@@ -271,6 +290,12 @@ export function comesWithDepot(defId: string, deps: Pick<GoalDeps, 'builder'>): 
   return (
     (BASIC_WAGONS as readonly string[]).includes(defId) && !deps.builder.depotsOf('regular').length
   );
+}
+
+/** What one more station of a kind costs on plain ground. */
+export function stationPrice(defId: string, builder: Pick<Builder, 'kindCount'>): Cost {
+  const mul = rules.buildCostMul * (1 + rules.repeatCostStep * builder.kindCount(defId));
+  return scaleCost(stationDef(defId).cost, mul);
 }
 
 export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
@@ -298,6 +323,10 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
   const cost: Cost = {};
   for (const id of toBuild)
     for (const [k, v] of Object.entries(crafting.instanceCost(id))) cost[k] = (cost[k] ?? 0) + v;
+  // the yard it asks for is part of its price until it stands
+  const yard = goal.yard && deps.builder.kindCount(goal.yard.defId) < goal.yard.count;
+  const yardCost = yard ? stationPrice(goal.yard!.defId, deps.builder) : {};
+  for (const [k, v] of Object.entries(yardCost)) cost[k] = (cost[k] ?? 0) + v;
   const store = stores.selected;
   const rows: GoalRow[] = Object.entries(cost)
     .map(([id, need]) => {
@@ -321,10 +350,15 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
     else if (!usable(depot, models, deps.fleet)) blockers.push({ kind: 'gate', depotId: depot.id });
     else {
       runs = true;
-      const tiles = deps.fleet.runShort(goal.locos, goal.wagons, depot);
-      if (tiles !== null) blockers.push({ kind: 'room', depotId: depot.id, tiles });
-      if (goal.yard && deps.builder.kindCount(goal.yard.defId) < goal.yard.count)
-        blockers.push({ kind: 'yard', depotId: depot.id, defId: goal.yard.defId });
+      const tiles = deps.fleet.runShort(goal.locos, goal.wagons, depot, old);
+      if (tiles !== null) {
+        const side = old && deps.fleet.gateOfOwn(old);
+        const gate = side ? { gate: { x: side.x, y: side.y } } : {};
+        blockers.push({ kind: 'room', depotId: depot.id, tiles, ...gate });
+      }
+      // its material is gathered first, like the train's own
+      if (yard && Object.entries(yardCost).every(([k, v]) => (store?.get(k) ?? 0) >= v))
+        blockers.push({ kind: 'yard', depotId: depot.id, defId: goal.yard!.defId });
       // a replacement has the old train's place on its line
       if (old) runs = true;
       else if (!lineFor(depot, models, deps.fleet))

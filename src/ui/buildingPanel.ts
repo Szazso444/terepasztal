@@ -75,6 +75,7 @@ export class BuildingPanel {
     const def = buildingDef(b.id);
     if (b.work && !def.bridge) return { kind: 'closed' };
     if (b.reason === 'full') return { kind: 'full' };
+    if (b.reason === 'goal') return { kind: 'goal' };
     if (b.reason === 'inputs' && !store) return { kind: 'noStore', range: rules.buildReach };
     if (b.reason === 'inputs') return { kind: 'starved', missing: missingInput(def, store) };
     return { kind: 'running' };
@@ -90,6 +91,8 @@ export class BuildingPanel {
         return { text: (b.work && siteWaitsLine(b.work)) || STR.upgrade.closed, cls: 'amber' };
       case 'full':
         return { text: STR.building.full, cls: 'amber' };
+      case 'goal':
+        return { text: STR.building.goal, cls: '' };
       case 'starved':
         return {
           text: STR.building.starved(

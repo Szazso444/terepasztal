@@ -6,6 +6,7 @@
  */
 import type { Cost } from '../data/content';
 import type { Builder } from './build';
+import { buildingRecipe, type Building } from './buildings';
 import type { Fleet } from './fleet';
 import { fittingLoop, layPassingLoop, type LoopPlan, type LoopReason } from './passingLoop';
 import {
@@ -22,11 +23,14 @@ import {
   lineFor,
   replacedTrain,
   sendDepot,
+  type GoalPlan,
   type LoopDeps,
   type TrainGoal,
 } from './trainGoal';
 import { broughtPerDay, TrainRewards, type Replaced, type TrainReward } from './trainReward';
 import { quickStops } from './autoStops';
+import { gameMode } from './gameMode';
+import { FIRST_COAL } from './suggestTrain';
 import { defaultStop, type RouteMode, type StopPlan, type Train } from './trains';
 
 export { FIRST_ROUND_DWELL, quickStops } from './autoStops';
@@ -77,6 +81,7 @@ type SendingFleet = LoopDeps['fleet'] &
     | 'jamsFrom'
     | 'depotClasses'
     | 'emergencyRefuel'
+    | 'grid'
   >;
 export type DeskDeps = Omit<LoopDeps, 'fleet' | 'builder'> &
   SupplyDeps & {
@@ -130,7 +135,14 @@ export class TrainLoop {
   refuel(): number[] {
     return this.deps.fleet.trains
       .filter((t) => t.state === 'noFuel')
-      .filter((t) => Object.keys(this.deps.fleet.emergencyRefuel(t)).length > 0)
+      .filter((t) => {
+        const { fleet, stores } = this.deps;
+        if (Object.keys(fleet.emergencyRefuel(t)).length > 0) return true;
+        // the depot by it has none: carts come from the store the player builds from
+        const store = stores.selected;
+        if (!store || (t.coalCap > 0 && store.get('coal') < 2 * t.coalCap)) return false;
+        return Object.keys(t.fillUp(store, fleet.grid, { fuel: true, water: true }, 2)).length > 0;
+      })
       .map((t) => t.id);
   }
 
@@ -168,7 +180,10 @@ export class TrainLoop {
     // a replacement takes a place on the line: it holds as many trains as it did
     if (!this.deps.fleet.trains.length || replacedTrain(goal, this.deps)) return false;
     const gate = this.gateOf(goal);
-    return !!gate && this.deps.fleet.jamsFrom(gate);
+    return (
+      !!gate &&
+      this.deps.fleet.jamsFrom(gate, this.deps.fleet.consistLength(goal.locos, goal.wagons))
+    );
   }
 
   /** The gate the goal would roll out of, else that of the line it would take. */
@@ -245,8 +260,19 @@ export class TrainLoop {
     if (typeof train === 'string') return { kind: 'refused', reason: train, built: made.built };
     if (made.built.length) for (const l of this.listeners) l.built?.(made.built);
     if (crafting.goal && sameGoal(crafting.goal, goal)) this.setGoal(null);
+    this.firstTanks(train);
     this.sentOut(train, made.built, !how.stops?.length);
     return { kind: 'sent', train, built: made.built };
+  }
+
+  /**
+   * A new train leaves with its tanks filled from the store it was built from, where its own depot
+   * has nothing to fill them with: on Hard a further depot starts empty.
+   */
+  private firstTanks(train: Train) {
+    const { stores, fleet } = this.deps;
+    if (gameMode() !== 'hard' || !stores.selected) return;
+    train.fillUp(stores.selected, fleet.grid, { fuel: true, water: true });
   }
 
   /**
@@ -327,6 +353,37 @@ export class TrainLoop {
    * depot brings the basic wagons' recipes, in a game that was going already too, and the rewards
    * that have come due are told.
    */
+  /**
+   * Whether a works leaves its input to the goal for now: it draws on the store the player builds
+   * from, and what it would take the goal needs more than what it makes. Coal for the fleet counts
+   * as needed too, so a kiln goes on while the trains have next to none.
+   */
+  keepsBack(b: Building, store: { key: string; get(id: string): number }): boolean {
+    const goal = this.goal;
+    if (!goal || store.key !== this.deps.stores.selected?.key) return false;
+    const { cost } = this.goalCost(goal);
+    const { in: inputs, out } = buildingRecipe(b);
+    // the share that is there of what is needed, 1 when nothing of it is
+    const there = (id: string, less = 0) => {
+      const need = Math.max(cost[id] ?? 0, id === 'coal' ? FIRST_COAL : 0);
+      return need > 0 ? Math.min(1, (store.get(id) - less) / need) : 1;
+    };
+    const made = Math.min(1, ...Object.keys(out).map((id) => there(id)));
+    return Object.entries(inputs).some(([id, n]) => {
+      const left = there(id, n);
+      return (cost[id] ?? 0) > 0 && left < 1 && left <= made;
+    });
+  }
+
+  private costOf: { at: number; goal: TrainGoal; cost: GoalPlan['cost'] } | null = null;
+  /** What the goal takes, looked up once a second: every works asks on every step. */
+  private goalCost(goal: TrainGoal) {
+    const at = Math.floor(this.now());
+    if (this.costOf?.at !== at || this.costOf.goal !== goal)
+      this.costOf = { at, goal, cost: this.plan(goal).cost };
+    return this.costOf;
+  }
+
   tick() {
     // the train a goal was to replace has left: the goal stands as an ordinary one. Ids are handed
     // out again after a load, so a stale one is not kept

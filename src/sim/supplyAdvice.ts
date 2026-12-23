@@ -211,6 +211,7 @@ export function carrierFor(station: Station, good: string, deps: SupplyDeps): Tr
       if (t.mode !== 'schedule' || !working(t) || t.depotId === null) return false;
       if (!t.wagons.some((w) => w.def.accepts?.includes(good))) return false;
       if (t.schedule.some((s) => s.stationId === station.id)) return false;
+      if (deps.fleet.crowds(t, station)) return false;
       const depot = deps.builder.stationById(t.depotId);
       if (!depot) return false;
       const named = new Set(t.schedule.map((s) => s.stationId));

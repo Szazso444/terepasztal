@@ -77,6 +77,8 @@ export interface StationSnapshot {
  */
 export type WorksStatus =
   | { kind: 'running' | 'full' | 'closed' }
+  /** it leaves its input to the player's next train */
+  | { kind: 'goal' }
   /** it stands out of every store's reach (`range` tiles), so nothing can feed it */
   | { kind: 'noStore'; range: number }
   | {
@@ -185,6 +187,8 @@ function statusLine(s: WorksStatus): Block {
       return line(STR.upgrade.closed);
     case 'full':
       return line(STR.building.full);
+    case 'goal':
+      return line(STR.building.goal);
     case 'running':
       return line(STR.building.running);
     case 'noStore':

@@ -13,7 +13,7 @@ import { nextGoals, suggestTrain } from '../sim/suggestTrain';
 import { goalSteps } from '../sim/goalSteps';
 import { TrainLoop } from '../sim/trainLoop';
 import { saleForMoney, type Fix, type SupplyAdvice } from '../sim/supplyAdvice';
-import { goalPlan, sendDepot, type Blocker, type TrainGoal } from '../sim/trainGoal';
+import { goalPlan, sendDepot, stationPrice, type Blocker, type TrainGoal } from '../sim/trainGoal';
 import { stepBlocker } from '../ui/goalCardView';
 import { firstLineStops } from '../ui/depotView';
 import { craftTier } from '../gacha/crafting';
@@ -99,6 +99,7 @@ export class ObedientPlayer extends LoopPlayer {
     this.turnSeconds = 10;
     const w = this.w;
     this.loop = new TrainLoop(w, () => w.clock.time);
+    this.step.hooks.worksRest = (b, store) => this.loop.keepsBack(b, store);
   }
 
   private gaveUp = -10;
@@ -366,6 +367,7 @@ export class ObedientPlayer extends LoopPlayer {
    * few sites not far off, the line run to the first of them it reaches.
    */
   private placeYard(depot: Station, id: string): string {
+    // what the build menu asks for, not a free placement
     const why = this.cannotPay(id);
     if (why) return why;
     const good = stationDef(id).produces[0].cargo;
@@ -472,6 +474,10 @@ export class ObedientPlayer extends LoopPlayer {
     const gate = this.w.fleet.freeGates(depot)[0];
     if (!gate) return 'no free gate';
     const line = this.own.find((l) => k(l.gate) === k(gate)) ?? this.newLine(depot, gate);
+    if (line.tiles.length > 5) {
+      const near = line.tiles.slice(4).flatMap((r) => DIRS.map((dir) => step(r, dir)));
+      if (near.some((t) => !this.railSet.has(k(t)) && this.tryStation(id, t))) return 'placed';
+    }
     if (line.cls !== 'narrow' && line.tiles.length < 30) {
       this.pay([['straight', 30]], line.cls);
       this.straightOn(line, 30 - line.tiles.length);
@@ -534,7 +540,9 @@ export class ObedientPlayer extends LoopPlayer {
   }
 
   private cannotPay(id: string): string | null {
-    return this.covered(id) ? null : `cannot pay for ${id}`;
+    const works = content.buildings.some((b) => b.id === id);
+    const dear = !works && !this.bank.canAfford(stationPrice(id, this.w.builder));
+    return this.covered(id) && !dear ? null : `cannot pay for ${id}`;
   }
 
   private place(maker: 'station' | 'works', defId: string): string {
@@ -552,29 +560,39 @@ export class ObedientPlayer extends LoopPlayer {
   private placeDepot(gauge: string): string {
     const def = STATION_DEFS.find((s) => s.depot && (s.gauge ?? 'regular') === gauge)!.id;
     const c = this.depot;
+    const further = this.w.builder.stations.some((s) => s.def.id === def);
     const spots = this.tiles()
       .map((t) => ({ t, d: Math.max(Math.abs(t.x - c.x), Math.abs(t.y - c.y)) }))
-      .filter((p) => p.d >= 4)
+      // a further one stands clear of the rails there are, with room for lines of its own
+      .filter((p) => p.d >= 4 && (!this.own.length || this.clearOfRails(p.t, further ? 7 : 1)))
       .sort((a, b) => a.d - b.d);
-    for (const { t } of spots)
-      for (const rot of [0, 1]) {
-        if (depotSiteBlocked(this.w.builder, def, t.x, t.y, rot) !== null) continue;
-        const gates = stationGates(def, t.x, t.y, rot);
-        // one with room for a long straight out of a gate
-        const room = gates.some((g) => {
-          const out = DIRS.find(
-            (d) => !gates.some((o) => k(o) === k(step(g, d))) && this.straight(g, d, 16),
-          );
-          return out !== undefined;
-        });
-        if (!room || gates.some((g) => this.railSet.has(k(g)))) continue;
-        const depot = grantDepot(this.w.builder, def, t.x, t.y, rot);
-        if (!depot) continue;
-        for (const g of depot.gateTiles()) this.railSet.add(k(g));
-        this.act(`placed ${def} at ${t.x},${t.y}`);
-        return 'placed';
-      }
+    for (const sides of [2, 1])
+      for (const { t } of spots)
+        for (const rot of [0, 1]) {
+          if (depotSiteBlocked(this.w.builder, def, t.x, t.y, rot) !== null) continue;
+          const gates = stationGates(def, t.x, t.y, rot);
+          // one with room for a long straight out of a gate
+          const room = gates.filter((g) => {
+            const out = DIRS.find(
+              (d) => !gates.some((o) => k(o) === k(step(g, d))) && this.straight(g, d, 16),
+            );
+            return out !== undefined;
+          });
+          // on both sides of it, where there is such ground
+          const ways = new Set(room.map((g) => (rot ? g.x : g.y)));
+          if (ways.size < sides || gates.some((g) => this.railSet.has(k(g)))) continue;
+          const depot = grantDepot(this.w.builder, def, t.x, t.y, rot);
+          if (!depot) continue;
+          for (const g of depot.gateTiles()) this.railSet.add(k(g));
+          this.act(`placed ${def} at ${t.x},${t.y}`);
+          return 'placed';
+        }
     return 'no spot for a depot';
+  }
+  private clearOfRails(t: Tile, n: number) {
+    for (let y = t.y - n; y <= t.y + n + 1; y++)
+      for (let x = t.x - n; x <= t.x + n + 1; x++) if (this.railSet.has(k({ x, y }))) return false;
+    return true;
   }
   private straight(from: Tile, d: Dir, n: number) {
     let t = from;
@@ -585,9 +603,11 @@ export class ObedientPlayer extends LoopPlayer {
     return true;
   }
 
-  private layAtGate(depotId: number, tiles: number): string {
+  private layAtGate(depotId: number, tiles: number, at?: Tile): string {
     const depot = this.w.builder.stationById(depotId)!;
-    let line = this.own.find((l) => l.depot === depot);
+    const own = at && this.own.find((l) => k(l.gate) === k(at));
+    if (own) tiles = Math.max(2, tiles - own.tiles.length);
+    let line = own ?? this.own.find((l) => l.depot === depot);
     if (!line) {
       const gate = this.gatesLeft(depot)
         .map((g) => ({ g, ok: this.straight(g, this.outward(depot, g), tiles) }))
@@ -743,7 +763,7 @@ export class ObedientPlayer extends LoopPlayer {
       case 'gate':
         return this.layAtGate(b.depotId, 8);
       case 'room':
-        return this.layAtGate(b.depotId, b.tiles + 2);
+        return this.layAtGate(b.depotId, b.tiles + 2, b.gate);
       case 'yard': {
         const why = this.cannotPay(b.defId);
         if (why) return why;
@@ -816,7 +836,7 @@ export class ObedientPlayer extends LoopPlayer {
       if (!this.free0) this.free0 = w.clock.time;
       if (w.clock.time - this.free0 < OFFER_AFTER) return;
       const all = nextGoals(w);
-      const others = all.filter((g) => !g.yard);
+      const others = all.filter((g) => !g.yard || g.replaces === undefined);
       const offered = w.clock.time < this.noYard && others.length ? others : all;
       goal = offered[this.big && offered.length > 1 ? 1 : 0];
       if (!goal) return this.say('no goal offered', '-');

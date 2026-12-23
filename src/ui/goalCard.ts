@@ -17,7 +17,7 @@ import type { TrainLoop } from '../sim/trainLoop';
 import { nextGoals } from '../sim/suggestTrain';
 import { STR } from '../strings';
 import { aboutDays, adviceWords, fuelWords, type AdviceDoer } from './adviceLine';
-import type { FuelTrouble } from '../sim/supplyAdvice';
+import { saleForMoney, type FuelTrouble } from '../sim/supplyAdvice';
 import { btn, el, fmtInt } from './dom';
 import { vehicleArt } from './economyParts';
 import {
@@ -73,10 +73,15 @@ export function goalNames(loop: TrainLoop): BlockerNames {
     recipe: (defId) => {
       const kind = itemKind(defId);
       const tier = craftTier(defId);
+      const off = crafting.drawOff(kind, tier);
+      const price = crafting.unlockPrice(kind, tier);
+      const goal = loop.goal;
       return {
-        off: crafting.drawOff(kind, tier),
-        price: crafting.unlockPrice(kind, tier),
+        off,
+        price,
         free: crafting.freeDraws > 0,
+        sale:
+          off === 'funds' ? saleForMoney(price, loop.deps, goal ? loop.plan(goal).cost : {}) : null,
       };
     },
     stop: (goal) => {
