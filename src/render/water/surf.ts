@@ -71,9 +71,9 @@ void surf(inout Water w) {
   float straight = length(w.way);
   vec2 way = w.way / max(straight, 0.25);
   vec2 foot = w.at + way * u;
-  vec2 uv = (w.p + way * u + 0.5) / uMap;
-  vec4 open = textureLod(uSurfShore, uv, 0.0);
-  float room = textureLod(uSurfShore, uv + way * 0.95 / uMap, 0.0).a;
+  // read a tile up the land, where the picture has what its shore has and says whether sand goes on
+  vec4 open = textureLod(uSurfShore, (w.p + way * (u + 0.95) + 0.5) / uMap, 0.0);
+  float room = open.a;
   float still = 1.0 - near01(0.0, 0.8, w.river);
   float e = near01(0.28, 0.95, open.r - dot(open.gb * 2.0 - 1.0, uWind.xy))
     * uSurfBeat.w * (1.0 - 0.45 * w.lake) * near01(0.15, 0.6, straight) * still;
@@ -97,32 +97,42 @@ void surf(inout Water w) {
   f -= first;
   // out from the shore a wave follows it less and less closely
   float bent = 1.2 * (stretch.g - 0.5) * near01(0.2, 2.0, u);
-  // x where the front is, y where the water's edge is, z its age, w its reach
-  vec4 wave[3];
-  vec4 size[3];
+  // the wave whose foam lies here: the newest whose front has passed, else the oldest. What the
+  // one before it left is gone by the time the new one is white
+  bool found = false;
+  float x = 0.0, age = 0.0, run = 0.0, big = 0.0, own = 0.0, faded = 1.0;
   float wet = 0.0, fresh = 0.0;
   for (int k = 0; k < waves; k++) {
     float id = mod(first - float(k), ${BEATS}.0);
-    float age = (f + float(k)) * every - ahead;
-    wave[k] = vec4(99.0);
-    // it has not come so far in yet, or it has gone and only the sand still shows it
-    if (age < -1.0 && u < 0.5 * breaks - 0.8 * e || age > last && u > 0.15) continue;
-    vec2 other = fract(vec2(id * 0.618034, id * 0.754878));
-    vec4 own = textureLod(uNoise, foot / 15.0 + other, 1.0);
-    float big = clamp(0.78 + 2.5 * (own.r - 0.5), 0.18, 1.28);
-    float run = reach * big * (1.0 + 0.7 * (own.g - 0.5) + 0.22 * (own.a - 0.5));
-    float from = breaks * (0.75 + 0.5 * own.g) + bent;
-    float q = clamp(age / up, 0.0, 1.0);
-    float x = age < 0.0 ? from - age * (0.30 + 0.30 * e) : mix(from, -run, q * (2.0 - q));
-    float back = near01(0.0, 1.0, (age - up) / ebb);
-    wave[k] = vec4(x, x + back * (run + 0.10), age, run);
-    // its size, how far it has drawn back, its own place in the noise, how much of a line it is
-    size[k] = vec4(big, back, id, near01(0.32, 0.62, own.g));
-    if (age > 0.0) {
-      float dries = mix(x, -0.25 * run, near01(up + 1.0, gone, age));
-      wet = max(wet, near01(dries - 0.05, dries + 0.07, u) * (1.0 - 0.35 * near01(4.0, gone, age)) * near01(gone, gone - 1.5, age));
-      float dulls = mix(x, 0.05, near01(up + 0.4, up + ebb + 1.0, age));
+    float a = (f + float(k)) * every - ahead;
+    vec4 shape = textureLod(uNoise, foot / 15.0 + fract(vec2(id * 0.618034, id * 0.754878)), 1.0);
+    // its size, its reach and the line where it breaks, and where its front is now
+    float size = clamp(0.78 + 2.5 * (shape.r - 0.5), 0.18, 1.28);
+    float far = reach * size * (1.0 + 0.7 * (shape.g - 0.5) + 0.22 * (shape.a - 0.5));
+    float from = breaks * (0.75 + 0.5 * shape.g) + bent;
+    float q = clamp(a / up, 0.0, 1.0);
+    float front = mix(from, -far, q * (2.0 - q)) + max(-a, 0.0) * (0.30 + 0.30 * e);
+    float past = u - front;
+    if (k == 0) {
+      // before it breaks: its dark face, its light back
+      float lift = near01(-ahead, -0.35 * ahead, a) * (1.0 - near01(-0.1, 1.0, a))
+        * near01(0.03, 0.35, e) * min(size, 1.0) * uLife * w.wet * near01(5.0, 3.8, u) * near01(0.32, 0.62, shape.g) * near01(0.66, 0.95, straight);
+      float broadly = 1.0 + 0.4 * hard;
+      float face = (past / broadly + 0.12) / 0.13, crown = (past - 0.02) / (0.05 * broadly), spine = (past / broadly - 0.22) / 0.24;
+      lay(w, vec3(0.03, 0.30, 0.38), 0.50 * lift * near01(0.7, -0.8, a) * exp(-face * face));
+      lay(w, vec3(0.42, 0.80, 0.76), (0.42 - 0.12 * hard) * lift * exp(-spine * spine));
+      lay(w, vec3(0.80, 0.95, 0.92), 0.34 * lift * exp(-crown * crown));
+    }
+    if (a > 0.0) {
+      float dries = mix(front, -0.25 * far, near01(up + 1.0, gone, a));
+      wet = max(wet, near01(dries - 0.05, dries + 0.07, u) * (1.0 - 0.35 * near01(4.0, gone, a)) * near01(gone, gone - 1.5, a));
+      float dulls = mix(front, 0.05, near01(up + 0.4, up + ebb + 1.0, a));
       fresh = max(fresh, near01(dulls - 0.02, dulls + 0.10, u));
+    }
+    if (!found) {
+      x = front; age = a; run = far; big = size; own = id;
+      found = past > -0.05 && a > -0.5;
+      if (!found) faded *= 1.0 - near01(-1.3, -0.5, a) * near01(-0.05, 0.05, past);
     }
   }
   if (u < 0.12) {
@@ -141,34 +151,13 @@ void surf(inout Water w) {
   }
   if (uLife <= 0.0) return;
   // where the waves of two shores meet neither is whole
-  float strong = mix(0.75, 1.0, near01(0.02, 0.30, e)) * uLife * still * near01(0.12, 0.48, straight);
+  float strong = mix(0.75, 1.0, near01(0.02, 0.30, e)) * uLife * still * near01(0.12, 0.48, straight) * faded;
   float brim = min(0.9, breaks * 1.3 + 0.38);
-  // the wave before it breaks: its dark face, its light back. Only the newest has not broken yet
-  float d = u - wave[0].x;
-  float lift = near01(-ahead, -0.35 * ahead, wave[0].z) * (1.0 - near01(-0.1, 1.0, wave[0].z))
-    * near01(0.03, 0.35, e) * clamp(size[0].x, 0.0, 1.0) * uLife * w.wet * near01(5.0, 3.8, u) * size[0].w * near01(0.66, 0.95, straight);
-  if (lift > 0.0) {
-    float broadly = 1.0 + 0.4 * hard;
-    float face = (d / broadly + 0.12) / 0.13, crown = (d - 0.02) / (0.05 * broadly), spine = (d / broadly - 0.22) / 0.24;
-    lay(w, vec3(0.03, 0.30, 0.38), 0.50 * lift * near01(0.7, -0.8, wave[0].z) * exp(-face * face));
-    lay(w, vec3(0.42, 0.80, 0.76), (0.42 - 0.12 * hard) * lift * exp(-spine * spine));
-    lay(w, vec3(0.80, 0.95, 0.92), 0.34 * lift * exp(-crown * crown));
-  }
-  // the foam here is that of the newest wave whose front has passed; what the one before it left
-  // is gone by the time the new one is white
-  int now = waves - 1;
-  for (int k = waves - 2; k >= 0; k--) {
-    float past = u - wave[k].x;
-    if (past < -0.05) continue;
-    if (wave[k].z > -0.5) now = k;
-    else strong *= 1.0 - near01(-1.3, -0.5, wave[k].z) * near01(-0.05, 0.05, past);
-  }
-  float age = wave[now].z, run = wave[now].w, big = size[now].x, back = size[now].y;
-  d = u - wave[now].x;
+  float d = u - x, back = near01(0.0, 1.0, (age - up) / ebb);
   float deep = laceDeep * big * (0.35 + 0.65 * near01(-0.6, 1.9, age)) * (1.0 + 0.5 * back);
   if (d < -0.06 || age < -1.0 || age > last || d > deep && u > brim) return;
   // the water on the sand, clear at its edge
-  float in01 = u - wave[now].y;
+  float in01 = d - back * (run + 0.10);
   float sheet = near01(-0.01, 0.40, in01) * near01(brim, 0.25 * brim, u) * near01(-0.3, 0.3, age)
     * mix(1.0, near01(0.55, 0.93, straight), near01(0.0, 0.3, u))
     * (1.0 - near01(up + ebb * 0.6, up + ebb * 1.2, age));
@@ -177,7 +166,7 @@ void surf(inout Water w) {
   float rest = run + 0.30;
   float lace = d - back * rest * 0.42 * near01(0.0, 1.7 * rest, d);
   lace /= 1.0 + 0.35 * near01(0.0, up, age);
-  vec2 at = foot - way * lace + vec2(0.618034, 0.754878) * mod(size[now].z, 64.0) * 5.0;
+  vec2 at = foot - way * lace + vec2(0.618034, 0.754878) * mod(own, 64.0) * 5.0;
   vec4 cloud = noiseAt(at, 7.0);
   at += (cloud.rg - 0.5) * 0.50;
   float cells = noiseAt(at, 3.3).b, froth = noiseAt(at + 2.3, 1.5).b;
