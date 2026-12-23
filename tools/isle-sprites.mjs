@@ -294,7 +294,7 @@ export function finishSheet(sheet, cells, pieces) {
     const png = capPng(sharpen(piece.kind === 'rock' ? sunned(out) : out)).png,
       ax = piece.kind === 'trunk' ? footOf(png) : png.width / 2,
       ay = png.height - PAD - Math.round(piece.foot * w),
-      frame = (suffix, f) => ({ key: `isle/${piece.id}${suffix}`, ...f });
+      frame = (suffix, f) => ({ key: `isle/${piece.id}${suffix}`, ...f, png: capPng(f.png).png });
     if (piece.kind === 'small') return [frame('', { png: capPng(grounded(png)).png, ax, ay })];
     const cast = frame('_shade', castOf(png, ax, ay));
     if (piece.kind !== 'rock') return [frame('', { png, ax, ay }), cast];
