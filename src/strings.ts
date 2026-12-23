@@ -788,6 +788,10 @@ const EN = {
     funds: 'Not enough funds',
     tierLocked: (t: number) => `Requires the ${ageLabel(t)}`,
     supplyLocked: "Not part of this game's production chain",
+    notInGame: 'Not in the game yet',
+    recipeLevel: (level: number) => `Needs level ${level}`,
+    noRecipe: 'This building has no such recipe',
+    worksGone: 'That building is no longer there',
     needDeposit: (k: string) => `Needs ${article(k)} ${k} deposit on the tile`,
     /**
      * Why nothing can be built on a terrain (`unbuildable` in src/sim/build.ts), by

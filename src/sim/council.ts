@@ -12,7 +12,13 @@ import type { Town, TownMembers, TownRegistry } from './towns';
 import { TOWN_RADIUS } from './towns';
 import type { Station } from './stations';
 import { MAX_LEVEL } from './levels';
-import { buildingDef, buildingLevel, buildingUpgradeCost, type Building } from './buildings';
+import {
+  buildingDef,
+  buildingLevel,
+  buildingUpgradeCost,
+  givesPower,
+  type Building,
+} from './buildings';
 import { findPlot, findStreet, type Plot, type Street } from './townPlots';
 import { townRankIndex } from './townRank';
 import { scaleCost, type ResourceStore } from './stores';
@@ -425,7 +431,7 @@ export class TownCouncil {
     for (const b of m.buildings) {
       const def = buildingDef(b.id);
       const cost = buildingUpgradeCost(b);
-      if (def.bridge || def.power || b.work || !cost) continue;
+      if (def.bridge || givesPower(b) || b.work || !cost) continue;
       if (!isOpen(levelKey(`works:${b.id}`, buildingLevel(b) + 1), economy)) continue;
       found.push({
         level: buildingLevel(b),

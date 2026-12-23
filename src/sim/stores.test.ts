@@ -1361,11 +1361,11 @@ describe('buying what ran out', () => {
     return () => log;
   }
   /** Normal, with the market a game has: a town on a line, and the money a game starts with. */
-  function normalWorldWithMarket() {
+  function normalWorldWithMarket(supply: 'simple' | 'full' = 'full') {
     const w = simWorld({
       terrain: 'grass',
       size: 96,
-      supply: 'full',
+      supply,
       mode: 'normal',
       market: true,
     });
@@ -1511,7 +1511,8 @@ describe('buying what ran out', () => {
   });
 
   it('runs a works on what it holds before it buys its alternative', () => {
-    const w = normalWorldWithMarket();
+    // a power plant has its alternative only where oil is made
+    const w = normalWorldWithMarket('simple');
     w.trade.autoBuy.add('coal');
     w.builder.free = true;
     const plant = w.builder.placeBuilding(24, 25, 'power_plant')!;

@@ -45,6 +45,18 @@
         "coal": 1
       }
     },
+    "switches": [
+      {
+        "id": "power",
+        "fromLevel": 3,
+        "in": {
+          "wood": 2
+        },
+        "out": {
+          "power": 1
+        }
+      }
+    ],
     "perWeek": 40,
     "doors": [
       {
@@ -103,6 +115,19 @@
         "oil": 1
       }
     },
+    "switches": [
+      {
+        "id": "plastics",
+        "fromLevel": 4,
+        "in": {
+          "coal": 3,
+          "water": 2
+        },
+        "out": {
+          "plastics": 1
+        }
+      }
+    ],
     "perWeek": 15,
     "span": {
       "w": 2,
@@ -143,6 +168,28 @@
       "water": 1
     },
     "power": true,
+    "switches": [
+      {
+        "id": "crude",
+        "fromLevel": 1,
+        "in": {
+          "crude": 1,
+          "water": 1
+        },
+        "out": {
+          "power": 1
+        },
+        "simple": {
+          "in": {
+            "oil": 1,
+            "water": 1
+          },
+          "out": {
+            "power": 1
+          }
+        }
+      }
+    ],
     "perWeek": 60,
     "span": {
       "w": 3,
@@ -250,5 +297,153 @@
       "material": "stone",
       "capacity": 650
     }
+  },
+  {
+    "id": "workshop",
+    "name": "Workshop",
+    "flavor": "Forges iron and wood into the goods a town shops for.",
+    "cost": {
+      "stone": 60,
+      "wood": 40,
+      "iron": 15
+    },
+    "crew": 6,
+    "tier": 1,
+    "recipe": {
+      "in": {
+        "iron": 1,
+        "wood": 1
+      },
+      "out": {
+        "goods": 2
+      }
+    },
+    "perWeek": 20,
+    "span": {
+      "w": 2,
+      "h": 2
+    },
+    "doors": [
+      {
+        "kind": "street",
+        "tile": [0, 1],
+        "side": "S"
+      }
+    ]
+  },
+  {
+    "id": "electronics_works",
+    "name": "Electronics Works",
+    "flavor": "Assembles electronics out of wire and iron.",
+    "cost": {
+      "stone": 120,
+      "iron": 80,
+      "wood": 30
+    },
+    "crew": 10,
+    "tier": 3,
+    "recipe": {
+      "in": {
+        "wire": 2,
+        "iron": 1
+      },
+      "out": {
+        "electronics": 2
+      }
+    },
+    "simpleRecipe": {
+      "in": {
+        "iron": 1,
+        "coal": 2
+      },
+      "out": {
+        "electronics": 2
+      }
+    },
+    "perWeek": 15,
+    "span": {
+      "w": 2,
+      "h": 2
+    },
+    "doors": [
+      {
+        "kind": "street",
+        "tile": [0, 1],
+        "side": "S"
+      }
+    ]
+  },
+  {
+    "id": "plastics_works",
+    "name": "Plastics Works",
+    "flavor": "Cracks oil into plastics.",
+    "cost": {
+      "stone": 160,
+      "iron": 120,
+      "wood": 30
+    },
+    "crew": 10,
+    "tier": 4,
+    "recipe": {
+      "in": {
+        "crude": 4
+      },
+      "out": {
+        "plastics": 2
+      }
+    },
+    "simpleRecipe": {
+      "in": {
+        "oil": 2
+      },
+      "out": {
+        "plastics": 2
+      }
+    },
+    "perWeek": 20,
+    "span": {
+      "w": 3,
+      "h": 2
+    },
+    "doors": [
+      {
+        "kind": "street",
+        "tile": [0, 1],
+        "side": "S"
+      }
+    ]
+  },
+  {
+    "id": "luxury_works",
+    "name": "Luxury Works",
+    "flavor": "Turns electronics and plastics into the finest things money buys.",
+    "cost": {
+      "stone": 200,
+      "iron": 160,
+      "wood": 60
+    },
+    "crew": 12,
+    "tier": 5,
+    "recipe": {
+      "in": {
+        "electronics": 1,
+        "plastics": 1
+      },
+      "out": {
+        "luxury": 2
+      }
+    },
+    "perWeek": 10,
+    "span": {
+      "w": 2,
+      "h": 2
+    },
+    "doors": [
+      {
+        "kind": "street",
+        "tile": [0, 1],
+        "side": "S"
+      }
+    ]
   }
 ]

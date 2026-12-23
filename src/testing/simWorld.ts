@@ -17,7 +17,7 @@ import { GameClock } from '../sim/time';
 import { Economy } from '../sim/economy';
 import { StoreRegistry } from '../sim/stores';
 import { Builder, type Decor } from '../sim/build';
-import { buildingDef, type Building } from '../sim/buildings';
+import { buildingDef, mayGivePower, type Building } from '../sim/buildings';
 import { type Station, resetStationIds } from '../sim/stations';
 import { resetTrainIds } from '../sim/trains';
 import { TownRegistry } from '../sim/towns';
@@ -202,7 +202,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
       return;
     }
     towns.refresh();
-    if (def.power || def.substation) rebuildPower();
+    if (mayGivePower(b.id) || def.substation) rebuildPower();
   };
   builder.onTrackChanged = (x, y) => {
     builder.refreshBridgeCapacity(x, y);

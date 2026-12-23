@@ -8,6 +8,7 @@ import { MAX_LEVEL, levelCap } from './levels';
 import { DEFAULT_RULES, rules } from './rules';
 import {
   conditionsOf,
+  inGame,
   isOpen,
   levelKey,
   lockReason,
@@ -30,8 +31,10 @@ describe('the table of unlocks', () => {
       expect(age, key).toBeLessThanOrEqual(LAST_AGE);
       expect(conditionsOf(key), key).toContainEqual({ kind: 'age', age });
       for (let tier = 0; tier < AGE_COUNT; tier++) {
-        expect(isOpen(key, { tier }), `${key} in age ${tier}`).toBe(tier >= age);
-        expect(lockReason(key, { tier }) === null, `${key} in age ${tier}`).toBe(tier >= age);
+        // a thing of a hidden age opens in none until the age is shown
+        const open = inGame(key) && tier >= age;
+        expect(isOpen(key, { tier }), `${key} in age ${tier}`).toBe(open);
+        expect(lockReason(key, { tier }) === null, `${key} in age ${tier}`).toBe(open);
       }
     }
   });

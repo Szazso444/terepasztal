@@ -133,9 +133,12 @@ const PAST = {
     );
     // before stations had doors (#406), and before one could cover tiles by a span of its own
     // (the Town Hall and the warehouse, 2026-10-27)
+    // and before the goods of the later ages
+    const later = ['goods', 'electronics', 'plastics', 'luxury'];
     for (const d of defs) {
       delete d.doors;
       delete d.span;
+      d.accepts = d.accepts.filter((c) => !later.includes(c));
     }
     // the pump before it had ground rules of its own (#320)
     const pump = defs.find((d) => d.id === 'pump')!;
@@ -148,7 +151,10 @@ const PAST = {
     return { levels: clone(PRE_92_STATION_LEVELS) as unknown as StationLevels, defs };
   },
   buildings: () => {
-    const list = clone(shipped.DEFAULT_CONTENT.buildings);
+    // before the works of the later goods and the recipe switches (2026-10-27)
+    const later = ['workshop', 'electronics_works', 'plastics_works', 'luxury_works'];
+    const list = clone(shipped.DEFAULT_CONTENT.buildings).filter((b) => !later.includes(b.id));
+    for (const b of list) delete b.switches;
     // before works had doors (#406), and before they could cover more than a tile (#525)
     for (const b of list) {
       delete b.doors;
@@ -285,6 +291,10 @@ describe('validateContent', () => {
       (b) => (b.stations.levels.capacity = b.stations.levels.capacity.slice(0, -1)),
       (b) => ((b.buildings[0] as unknown as Table).recipe = null),
       (b) => ((b.buildings[0].recipe as unknown as Table).in = 'coal'),
+      (b) => ((b.buildings[0] as unknown as Table).simpleRecipe = { in: {} }),
+      (b) => ((b.buildings[0] as unknown as Table).switches = [null]),
+      (b) => (b.buildings[0].switches = [{ id: 'x', fromLevel: 0, in: {}, out: {} }]),
+      (b) => (b.buildings[0].switches = [{ id: 'x', fromLevel: 1, in: {}, out: { gold: 1 } }]),
       (b) => ((b.track as unknown as Table).pieces = null),
       (b) => ((b.track.pieces as unknown as Table)[Object.keys(b.track.pieces)[0]] = null),
       (b) => ((b.contracts as unknown as Table).templates = null),

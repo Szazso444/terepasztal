@@ -11,11 +11,15 @@
  * module is the only reader of it that decides anything. The production chain (`inSupplyMode`), the
  * difficulty (`offeredInMode`) and the editor (`Builder.free`) are no unlocks: they stay with the
  * callers.
+ *
+ * A thing of a hidden age (`AgeDef.hidden`) is not in the game (`inGame`): it opens in no age until
+ * that one is shown. The levels of a building fold into the next shown age instead (`ageOfLevel`),
+ * and a recipe opens with the level it needs.
  */
 import { content, type LocoDef } from '../data/content';
 import { STR } from '../strings';
 import { BUILDABLE_CLASSES, itemAge, lineAge, type TrackClass } from '../world/track';
-import { ageDef, LAST_AGE } from './ages';
+import { ageDef, isHiddenAge, LAST_AGE } from './ages';
 import { SUPPLY_DEFS, SUPPLY_KINDS, type SupplyKind } from './catenary';
 import { MAX_LEVEL, ageOfLevel, levelCap } from './levels';
 import { rules } from './rules';
@@ -95,6 +99,11 @@ export function opensIn(key: UnlockKey): number {
       return SUPPLY_DEFS[id as SupplyKind].tier;
     case 'level':
       return ageOfLevel(...levelOf(key));
+    case 'recipe': {
+      const [works, sw] = id.split(':');
+      const d = find(content.buildings, works, key);
+      return ageOfLevel(d.tier ?? 0, find(d.switches ?? [], sw, key).fromLevel);
+    }
     default:
       throw new Error(`unlocks: nothing is called ${key}`);
   }
@@ -107,8 +116,12 @@ export function conditionsOf(key: UnlockKey): UnlockCondition[] {
 function met(c: UnlockCondition, s: UnlockState): boolean {
   return c.age <= s.tier;
 }
+/** Is the thing part of the game at all: false while the age it belongs to is hidden. */
+export function inGame(key: UnlockKey): boolean {
+  return key.startsWith('level:') || !isHiddenAge(opensIn(key));
+}
 export function isOpen(key: UnlockKey, s: UnlockState): boolean {
-  if (!key.startsWith('level:')) return opensIn(key) <= s.tier;
+  if (!key.startsWith('level:')) return inGame(key) && opensIn(key) <= s.tier;
   // a hidden age the game stands in has opened its own level already (`levelAge`)
   const [first, level] = levelOf(key);
   return level <= levelCap(first, s.tier);
@@ -123,6 +136,8 @@ function levelOf(key: UnlockKey): [first: number, level: number] {
 export function lockReason(key: UnlockKey, s: UnlockState): string | null {
   if (isOpen(key, s)) return null;
   if (key.startsWith('level:')) return levelLocked(...levelOf(key), s.tier);
+  // no text names a hidden age
+  if (!inGame(key)) return STR.build.notInGame;
   const c = conditionsOf(key).find((x) => !met(x, s))!;
   return STR.build.tierLocked(c.age);
 }
@@ -156,6 +171,9 @@ export function unlockKeys(): UnlockKey[] {
     ...content.cargo.map((d): UnlockKey => `cargo:${d.id}`),
     ...content.contracts.templates.map((d): UnlockKey => `contract:${d.id}`),
     ...SUPPLY_KINDS.map((k): UnlockKey => `supply:${k}`),
+    ...content.buildings.flatMap((d) =>
+      (d.switches ?? []).map((sw): UnlockKey => `recipe:${d.id}:${sw.id}`),
+    ),
     'tool:drill',
   ];
 }
