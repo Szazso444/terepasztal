@@ -7,6 +7,7 @@ import { itemDef, itemKind, locoDef, wagonDef } from '../gacha/items';
 import type { DrawOff } from '../gacha/crafting';
 import { consistGauge } from '../sim/compat';
 import { cargoWord } from '../sim/cargo';
+import { chipToken, linkToken } from '../sim/chipToken';
 import type { GoalStep } from '../sim/goalSteps';
 import { stationDef, STATION_DEFS } from '../sim/stations';
 import type { Blocker, GoalPlan, GoalRow, TrainGoal } from '../sim/trainGoal';
@@ -182,6 +183,15 @@ function fromWords(w: AdviceWords): CardStep {
   };
 }
 
+/** What a station would give the train to carry, and the station: "[stone] ← Quarry". */
+function stopWords(defId: string, goal?: TrainGoal): string {
+  const def = stationDef(defId);
+  const takes = goal && new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
+  const goods = def.produces.filter((p) => p.level === 1 && (!takes || takes.has(p.cargo)));
+  const icons = goods.map((p) => chipToken({ id: p.cargo, amount: '', short: false })).join(' ');
+  return STR.supply.makes(icons, linkToken('stationDef', defId, def.name));
+}
+
 /** The last step: the train can be built, what is in the way of it rolling out. */
 function sendingStep(i: CardInput): CardStep {
   const S = STR.sendStep;
@@ -210,7 +220,7 @@ function sendingStep(i: CardInput): CardStep {
       return { text: S.busy, tone: 'wait', button: { label: go, press: 'send', disabled: true } };
     case 'noStation':
       return {
-        text: S.noStation,
+        text: stopWords(i.stop.defId),
         tone: 'short',
         button: {
           label: S.place(i.stop.name),
@@ -333,7 +343,7 @@ export function blockerWords(
     case 'mixed':
       return { text: S.mixed, tone: 'short', button: depotButton };
     case 'recipe': {
-      const name = itemDef(b.defId).name;
+      const name = linkToken('vehicle', b.defId, itemDef(b.defId).name);
       const how = names.recipe(b.defId);
       if (how.off === 'funds')
         return {
@@ -365,12 +375,18 @@ export function blockerWords(
       };
     }
     case 'age':
-      return { text: S.waitsForAge(itemDef(b.defId).name, names.age(b.tier)), tone: 'wait' };
+      return {
+        text: S.waitsForAge(
+          linkToken('vehicle', b.defId, itemDef(b.defId).name),
+          names.age(b.tier),
+        ),
+        tone: 'wait',
+      };
     case 'depot': {
       const defId = depotDefId(b.gauge);
       const name = stationDef(defId).name;
       return {
-        text: S.needsDepot(name),
+        text: S.needsDepot(linkToken('stationDef', defId, name)),
         tone: 'short',
         button: {
           label: STR.supply.buildNamed(name),
@@ -385,7 +401,7 @@ export function blockerWords(
       // the smallest line of the gauge
       const cls = g === 'regular' ? 'branch' : g;
       return {
-        text: S.layTrack(names.line(cls), d?.name ?? ''),
+        text: S.layTrack(names.line(cls), d ? linkToken('station', b.depotId, d.name) : ''),
         tone: 'short',
         button: { label: S.trackButton, act: { kind: 'track', depotId: b.depotId, cls } },
       };
@@ -411,7 +427,9 @@ export function blockerWords(
       }
       const stop = names.stop(goal);
       return {
-        text: b.own ? STR.sendStep.ownLine : STR.sendStep.noStation,
+        text: b.own
+          ? `${STR.sendStep.ownLine} · ${stopWords(stop.defId, goal)}`
+          : stopWords(stop.defId, goal),
         tone: 'short',
         button: {
           label: STR.sendStep.place(stop.name),
@@ -422,7 +440,7 @@ export function blockerWords(
     case 'yard': {
       const name = stationDef(b.defId).name;
       return {
-        text: S.oneMoreYard(name),
+        text: S.oneMoreYard(linkToken('stationDef', b.defId, name)),
         tone: 'short',
         button: {
           label: STR.sendStep.place(name),

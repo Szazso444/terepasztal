@@ -901,7 +901,7 @@ export class DepotScreen implements Screen {
     const what = short.length
       ? short.join(', ')
       : blockerWords(goal, plan, goalNames(this.loop))?.text;
-    return what ? STR.sendStep.notYet(what.replace(/\.$/, '')) : undefined;
+    return what ? STR.sendStep.notYet(stripRich(what)) : undefined;
   }
 
   /** The way out of a jam: the game lays the loop where it can, else the switch tool is taken up. */

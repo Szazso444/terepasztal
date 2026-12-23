@@ -6,8 +6,9 @@
  */
 import { cargoName, cargoWord } from '../sim/cargo';
 import { STR } from '../strings';
-import { splitRich, type ResChip } from './resTokens';
+import { hasChips, splitRich, type ResChip } from './resTokens';
 import type { IconName } from './kit';
+import { linkGuide } from './richLinks';
 import { NO_CHANGE, signedPercent } from './tooltipFormat';
 
 /** A number token, shown whole in bold (its sign, % and × belong to it). */
@@ -180,8 +181,14 @@ function chipParts(c: ResChip): Inline[] {
  * a chip token keeps its icon: the digits of a token are not numbers to cut out of it.
  */
 export function richText(s: string): Inline[] {
-  if (s.includes('\uE000')) {
-    return splitRich(s).flatMap((p) => (typeof p === 'string' ? richText(p) : chipParts(p)));
+  if (hasChips(s)) {
+    return splitRich(s).flatMap((p) =>
+      typeof p === 'string'
+        ? richText(p)
+        : 'link' in p
+          ? [term(p.name, () => linkGuide()?.tip(p.link, p.to) ?? [title(p.name)])]
+          : chipParts(p),
+    );
   }
   const out: Inline[] = [];
   let at = 0;

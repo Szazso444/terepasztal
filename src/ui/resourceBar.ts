@@ -94,10 +94,7 @@ export class ResourceBar {
         const cell = el('span', { class: 'res' }, resIcon(atlas, id), v, net);
         const term = ttTerm(
           cell,
-          tipBuild(atlas, () => [
-            ...resourceTip(this.snapshot(id)),
-            ...((STOCKPILED.has(id) && this.supply?.(id)) || []),
-          ]),
+          tipBuild(atlas, () => this.tipOf(id)),
         );
         if (STOCKPILED.has(id)) term.addEventListener('click', () => onClick(id));
         this.values.set(id, v);
@@ -112,7 +109,9 @@ export class ResourceBar {
     });
     // the good's icon in the warning, from this bar's own atlas
     this.famine.append(
-      ...splitRich(STR.res.famine).map((p) => (typeof p === 'string' ? p : chipEl(p, atlas))),
+      ...splitRich(STR.res.famine).map((p) =>
+        typeof p === 'string' ? p : 'link' in p ? p.name : chipEl(p, atlas),
+      ),
     );
     this.cellsBox.append(this.famine);
     this.root.append(this.cellsBox);
@@ -150,6 +149,14 @@ export class ResourceBar {
   }
 
   /** What a cell's tooltip shows, read when it opens. */
+  /** A resource's own tooltip, wherever its icon stands. */
+  tipOf(id: string) {
+    return [
+      ...resourceTip(this.snapshot(id)),
+      ...((STOCKPILED.has(id) && this.supply?.(id)) || []),
+    ];
+  }
+
   private snapshot(id: string): ResourceSnapshot {
     const tier = this.tier;
     const st = this.store;

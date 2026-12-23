@@ -530,3 +530,9 @@ body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
 #goal-card .gc-x {
   margin-left: auto;
 }
+
+/* the card's line is read at a glance: larger pictures in it */
+.gc-say .chip-i {
+  width: 20px;
+  height: 20px;
+}

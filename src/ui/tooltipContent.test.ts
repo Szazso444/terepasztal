@@ -1022,7 +1022,7 @@ describe('the resource tooltips', () => {
     expect(text.join('\n')).not.toContain('Infinity');
     expect(text.some((l) => l.startsWith(STR.res.producedDay))).toBe(false);
     expect(text.some((l) => l.startsWith(STR.res.consumedDay))).toBe(false);
-    expect(text).toContain(STR.res.fundsHint);
+    expect(text.join('\n')).toContain(STR.res.needs.money);
   });
   it('population counts the people and the food they eat, and nothing received', () => {
     const doc = resourceTip({ id: 'population', have: 40, cap: Infinity, eats: 12, tier: 0 });

@@ -12,8 +12,11 @@ import { cargoName, cargoWord } from '../sim/cargo';
 import { STR } from '../strings';
 import { withAgeIcons } from './ageIcon';
 import { el } from './dom';
-import { amountText, costParts, splitRich, type ResChip } from './resTokens';
+import { amountText, costParts, splitRich, type ResChip, type RichLink } from './resTokens';
+import { linkGuide } from './richLinks';
 import { spriteImg } from './spritePreview';
+import { ttAttach } from './tooltip';
+import { tipBuild } from './tooltipRender';
 
 /** The atlas the strings' chips draw from: set once, where the UI is built. */
 let bound: AtlasRegistry | null = null;
@@ -88,6 +91,42 @@ export function chipEl(c: ResChip, atlas: AtlasRegistry | null = bound): HTMLEle
   return out;
 }
 
+/** An element about one resource opens that resource's tooltip, in place of the browser's title. */
+export function linkRes(node: HTMLElement, id: string) {
+  const guide = linkGuide();
+  const atlas = bound;
+  if (!guide?.knows(id) || !atlas) return;
+  for (const e of [node, ...node.querySelectorAll('[title]')]) e.removeAttribute('title');
+  ttAttach(
+    node,
+    `res:${id}`,
+    tipBuild(atlas, () => guide.res(id) ?? []),
+  );
+}
+
+/** A chip that opens its resource's tooltip, in place of the browser's own title. */
+function linked(c: ResChip, atlas: AtlasRegistry | null = bound): HTMLElement {
+  const out = chipEl(c, atlas);
+  linkRes(out, c.id);
+  return out;
+}
+
+/** A name that leads somewhere: underlined, with its tooltip, and a click goes to it. */
+function linkEl(p: RichLink): HTMLElement {
+  const out = el('span', { class: 'rich-link', text: p.name });
+  const guide = linkGuide();
+  if (!guide || !bound) return out;
+  ttAttach(
+    out,
+    `${p.link}:${p.to}`,
+    tipBuild(bound, () => guide.tip(p.link, p.to) ?? []),
+  );
+  out.addEventListener('click', (e) => {
+    if (guide.go(p.link, p.to)) e.stopPropagation();
+  });
+  return out;
+}
+
 /** The chips of a cost, in the one order costs are listed in, each red that the player is short of. */
 export function costChips(
   atlas: AtlasRegistry | null,
@@ -95,7 +134,7 @@ export function costChips(
   opts: { mul?: number; have?: (id: string) => number } = {},
 ): HTMLElement[] {
   return costParts(cost, opts).map((p) =>
-    chipEl({ id: p.id, amount: amountText(p.id, p.amount), short: p.short }, atlas),
+    linked({ id: p.id, amount: amountText(p.id, p.amount), short: p.short }, atlas),
   );
 }
 
@@ -104,7 +143,9 @@ export function costChips(
  * text. A text with no token comes out as `withAgeIcons` makes it.
  */
 export function withIcons(text: string): (Node | string)[] {
-  return splitRich(text).flatMap((p) => (typeof p === 'string' ? withAgeIcons(p) : [chipEl(p)]));
+  return splitRich(text).flatMap((p) =>
+    typeof p === 'string' ? withAgeIcons(p) : ['link' in p ? linkEl(p) : linked(p)],
+  );
 }
 
 /** Put a text, chips and all, in an element, leaving it alone when it already shows that text. */

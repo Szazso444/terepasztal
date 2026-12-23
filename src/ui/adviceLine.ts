@@ -5,14 +5,15 @@
  */
 import { buildingDef } from '../sim/buildings';
 import { cargoWord } from '../sim/cargo';
+import { chipToken, linkToken } from '../sim/chipToken';
 import { stationDef } from '../sim/stations';
 import type { Fix, FuelTrouble, Maker, SupplyAdvice } from '../sim/supplyAdvice';
 import type { TrainGoal } from '../sim/trainGoal';
 import { STR } from '../strings';
 import { btn, el } from './dom';
-import { fmtDaysAbout, fmtDecimal, fmtMoney } from './numberFormat';
+import { fmtDaysAbout, fmtDecimal, fmtInt, fmtMoney } from './numberFormat';
 import { setRich } from './resIcon';
-import { action, num, row, text, type TipDoc } from './tooltipDoc';
+import { action, num, richText, row, text, type TipDoc } from './tooltipDoc';
 
 /** What a button of an advice does; the panels carry it out (`AdviceDoer`). */
 export type AdviceAct =
@@ -111,14 +112,22 @@ export function fixButton(fix: Fix): AdviceWords['button'] {
   }
 }
 
-const goodWord = (good: string) => cargoWord(good);
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** A good in a line: its icon, which opens its tooltip. */
+const mark = (id: string) => chipToken({ id, amount: '', short: false });
+/** An amount that is short, with its icon. */
+const lacking = (id: string, n: number) =>
+  chipToken({ id, amount: fmtInt(Math.ceil(n)), short: true });
+const kindLink = (maker: 'station' | 'works', defId: string) =>
+  linkToken(maker === 'station' ? 'stationDef' : 'worksDef', defId, defName(maker, defId));
+const placeLink = (p: { id: number; name: string; kind?: 'station' | 'works' }) =>
+  linkToken(p.kind ?? 'station', p.id, p.name);
+const trainLink = (id: number, name: string) => linkToken('train', id, name);
 
-/** One sentence about the good that is short, the button that does it, and the second way. */
+/** One line about the good that is short, in icons and links, the button that does it, and the second way. */
 export function adviceWords(a: SupplyAdvice): AdviceWords {
   const S = STR.supply;
   const { fix, alternative } = a;
-  const good = goodWord(a.good);
+  const good = mark(a.good);
   const button = fixButton(fix);
   const other = alternative?.kind === 'buy' && button?.act.kind !== 'buy' ? alternative : null;
   const say = (text: string, tone: AdviceWords['tone']): AdviceWords => ({
@@ -136,11 +145,11 @@ export function adviceWords(a: SupplyAdvice): AdviceWords {
   });
   switch (fix.kind) {
     case 'serve':
-      return say(S.serve(capital(good), fix.at.name, fix.name), 'wait');
+      return say(S.serve(good, placeLink(fix.at), trainLink(fix.train, fix.name)), 'wait');
     case 'refuel':
       return say(S.refuel, 'short');
     case 'fuel': {
-      const fuel = goodWord(fix.good);
+      const fuel = mark(fix.good);
       const lead = fix.trains.length ? S.dry(fix.trains.length, fuel) : S.fuelLow(fuel);
       const { next } = fix;
       // where the button says it all, the sentence only says what is wrong
@@ -150,36 +159,34 @@ export function adviceWords(a: SupplyAdvice): AdviceWords {
         next.kind === 'more' ||
         (next.kind === 'build' && !next.lacking);
       const said = adviceWords({ ...a, good: fix.good, fix: next, alternative: undefined });
-      return say(plain ? `${lead}.` : `${lead}. ${said.text}`, 'short');
+      return say(plain ? lead : `${lead} · ${said.text}`, 'short');
     }
     case 'standing': {
-      const name = fix.at.name;
-      if (fix.why === 'input') return say(S.waitsFor(name, goodWord(fix.good!)), 'wait');
+      const name = placeLink(fix.at);
+      if (fix.why === 'input') return say(S.waitsFor(name, mark(fix.good!)), 'wait');
       if (fix.why === 'full') return say(S.full(name), 'wait');
       if (fix.why === 'noStore') return say(S.noStore(name), 'wait');
       return say(S.upgrading(name), 'wait');
     }
     case 'haul':
-      return say(S.haul(capital(good), fix.at.name), 'wait');
+      return say(S.haul(good, placeLink(fix.at)), 'wait');
     case 'build': {
-      const name = defName(fix.maker, fix.defId);
+      const name = kindLink(fix.maker, fix.defId);
       // the button does the first thing on the way to it: the sentence says what that is for
       const lack = fix.next && Object.entries(fix.lacking ?? {})[0];
-      if (lack) return say(S.needsFor(name, Math.ceil(lack[1]), goodWord(lack[0])), 'short');
-      const what = a.makers.length ? S.buildAnother(name, good) : S.nothingMakes(good, name);
-      return say(fix.store?.depot ? `${what} ${S.besideDepot}` : what, 'short');
+      if (lack) return say(S.needsFor(name, lacking(lack[0], lack[1])), 'short');
+      const what = a.makers.length ? S.makesMore(good, name) : S.makes(good, name);
+      return say(fix.store?.depot ? `${what} · ${S.besideDepot}` : what, 'short');
     }
     case 'more':
-      return say(S.slow(capital(good), defName(fix.maker, fix.defId)), 'wait');
+      return say(S.slow(good, kindLink(fix.maker, fix.defId)), 'wait');
     case 'buy':
-      return say(S.canBuy(capital(goodWord(fix.good))), 'short');
+      return say(S.canBuy(mark(fix.good)), 'short');
     case 'sell':
-      return say(S.noMoney(goodWord(fix.good)), 'short');
+      return say(S.noMoney(mark('money'), mark(fix.good)), 'short');
     case 'wait':
       return say(
-        fix.days === null
-          ? S.onItsWay(capital(good))
-          : S.enough(capital(good), aboutDays(fix.days)),
+        fix.days === null ? S.onItsWay(good) : S.enough(good, aboutDays(fix.days)),
         'good',
       );
   }
@@ -234,15 +241,15 @@ export function placeWords(
   for (const r of short) {
     if (r.short <= 0) continue;
     const a = advise(r.id, r.need);
-    const good = goodWord(r.id);
-    const needs = S.goalNeeds(Math.ceil(r.short), good);
+    const needs = S.goalNeeds(lacking(r.id, r.short));
     const { fix } = a;
     const inner = fix.kind === 'fuel' ? fix.next : fix;
     if ((inner.kind === 'haul' || inner.kind === 'serve') && place.kind === 'station') {
       if (inner.at.id === place.id) {
         const button = fixButton(inner);
-        const head = inner.kind === 'serve' ? S.canStop(inner.name) : S.noTrainHere;
-        return { text: `${head} ${needs}`, tone: 'wait', ...(button ? { button } : {}) };
+        const head =
+          inner.kind === 'serve' ? S.canStop(trainLink(inner.train, inner.name)) : S.noTrainHere;
+        return { text: `${head} · ${needs}`, tone: 'wait', ...(button ? { button } : {}) };
       }
     }
     const maker = a.makers.find((m) => m.kind === place.kind && m.id === place.id);
@@ -259,19 +266,18 @@ export function placeWords(
     switch (maker.state) {
       case 'input':
         return say(
-          `${here && fix.good ? S.hereWaits(goodWord(fix.good)) : S.hereStarved} ${needs}`,
+          `${here && fix.good ? S.hereWaits(mark(fix.good)) : S.hereStarved} · ${needs}`,
           'short',
         );
       case 'full':
-        return say(`${S.hereFull} ${needs}`, 'wait');
+        return say(`${S.hereFull} · ${needs}`, 'wait');
       case 'noStore':
-        return say(`${S.hereNoStore} ${needs}`, 'short');
+        return say(`${S.hereNoStore} · ${needs}`, 'short');
       case 'paused':
-        return say(`${S.hereUpgrading} ${needs}`, 'wait');
+        return say(`${S.hereUpgrading} · ${needs}`, 'wait');
       case 'running': {
         const days = fix.kind === 'wait' ? fix.days : a.daysLeft;
-        const head = S.helps(good, Math.ceil(r.short));
-        return say(days === null ? head : `${head} ${S.enoughShort(aboutDays(days))}`, 'good');
+        return say(days === null ? needs : `${needs} · ${S.enoughShort(aboutDays(days))}`, 'good');
       }
     }
   }
@@ -281,7 +287,7 @@ export function placeWords(
 /** An advice inside a tooltip: its sentence, its button and the second way. */
 export function adviceTip(w: AdviceWords, act: AdviceDoer): TipDoc {
   return [
-    text(w.text),
+    text(...richText(w.text)),
     ...(w.button ? [action(w.button.label, () => act(w.button!.act))] : []),
     ...(w.second ? [action(w.second.label, () => act(w.second!.act))] : []),
   ];

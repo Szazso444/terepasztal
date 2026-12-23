@@ -782,6 +782,23 @@ html[lang='hu'] .panel-name {
   border-bottom: 1px dotted var(--cyan);
   cursor: help;
 }
+/* a name in a line that opens a tooltip, and goes to what it names on a click */
+.rich-link {
+  color: var(--cyan);
+  border-bottom: 1px dotted var(--cyan);
+  cursor: pointer;
+}
+.rich-link:hover {
+  border-bottom-style: solid;
+}
+/* a resource's picture inside a tooltip opens the resource */
+.tt-term.res-link {
+  border-bottom: 0;
+}
+.tt-term.res-link:hover,
+.chip.tt-tip:hover {
+  filter: brightness(1.25);
+}
 .tt-res {
   white-space: nowrap;
 }

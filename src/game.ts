@@ -76,8 +76,10 @@ import { tipKey, type TipTarget } from './ui/tooltipStack';
 import { tipBuild } from './ui/tooltipRender';
 import { rateLabel, townBalance } from './ui/townRates';
 import { nextStopId, trainChip } from './ui/trainView';
-import type { TipDoc } from './ui/tooltipDoc';
+import { chipToken, type LinkKind } from './sim/chipToken';
+import { vehicle, type TipDoc } from './ui/tooltipDoc';
 import {
+  buildingDefTip,
   chunkTip,
   pickTip,
   stationTip,
@@ -3318,7 +3320,7 @@ export class Game implements UiHost {
       return;
     this.salePrompted = true;
     const name = cargoName(e.cargo).toLowerCase();
-    this.toasts.push(STR.sendStep.firstGoods(cargoName(e.cargo)), 'good', [], {
+    this.toasts.push(STR.sendStep.firstGoods(chipToken({ id: e.cargo, amount: '', short: false })), 'good', [], {
       label: STR.market.sellThat(name),
       run: () => {
         this.ui.marketScreen.pick(e.cargo);
@@ -4297,6 +4299,30 @@ export class Game implements UiHost {
   }
 
   // ---------------------------------------------------------------- tooltip snapshots (src/ui)
+  /** The tooltip of what a name in a text leads to (`richLinks.ts`); null once it is gone. */
+  linkTip(kind: LinkKind, to: string): TipDoc | null {
+    const n = Number(to);
+    const { tier } = this.economy;
+    if (kind === 'vehicle') return [vehicle(to)];
+    if (kind === 'stationDef')
+      return buildingDefTip({ kind: 'station', id: to, name: stationDef(to).name, tier: 0 }, tier);
+    if (kind === 'worksDef')
+      return buildingDefTip(
+        { kind: 'building', id: to, name: buildingDef(to).name, tier: 0 },
+        tier,
+      );
+    if (kind === 'train') {
+      const t = this.fleet.byId(n);
+      return t ? trainTip(this.trainSnap(t), true) : null;
+    }
+    if (kind === 'works') {
+      const b = this.builder.buildings.get(n);
+      return b ? worksTip(this.worksSnap(b)) : null;
+    }
+    const st = this.builder.stationById(n);
+    return st ? stationTip(this.stationSnap(st)) : null;
+  }
+
   private stationSnap(st: Station): StationSnapshot {
     return {
       name: st.name,

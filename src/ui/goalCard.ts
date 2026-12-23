@@ -16,7 +16,7 @@ import type { GoalPlan, TrainGoal } from '../sim/trainGoal';
 import type { TrainLoop } from '../sim/trainLoop';
 import { nextGoals } from '../sim/suggestTrain';
 import { STR } from '../strings';
-import { aboutDays, adviceWords, fuelWords, type AdviceDoer } from './adviceLine';
+import { adviceWords, fuelWords, type AdviceDoer } from './adviceLine';
 import { saleForMoney, type FuelTrouble } from '../sim/supplyAdvice';
 import { btn, el, fmtInt } from './dom';
 import { vehicleArt } from './economyParts';
@@ -36,7 +36,7 @@ import {
   type CardStep,
   type ConsistCell,
 } from './goalCardView';
-import { costChips, resIcon, setRich } from './resIcon';
+import { costChips, linkRes, resIcon, setRich } from './resIcon';
 import { loopOffer, sendStep, stopFor, type LoopOffer, type SendStep } from './sendView';
 import { ageName } from './saveSlots';
 import { ttAttach, ttText } from './tooltip';
@@ -252,8 +252,6 @@ export class GoalCard {
   private seen = new Map<string, number>();
   /** what has just come in, shown on its cell until `until` */
   private readonly came = new Map<string, { n: number; until: number }>();
-  private days = new Map<string, number | null>();
-  private daysAt = -Infinity;
   private readonly goalBody: HTMLElement;
   private readonly nextBody = el('div', { class: 'gc-body gc-nexts' });
   private readonly stepBox: HTMLElement;
@@ -313,7 +311,6 @@ export class GoalCard {
     this.sendCache = null;
     this.offerCache = null;
     this.fuelCache = null;
-    this.daysAt = -Infinity;
     this.update(true);
   }
 
@@ -407,19 +404,6 @@ export class GoalCard {
     return c && now < c.until ? `+${fmtInt(c.n)}` : '';
   }
 
-  /** "about 2 days" for each short material, where it is known. */
-  private daysLeft(rows: GoalPlan['rows'], now: number) {
-    if (now - this.daysAt < 1000 && rows.every((r) => this.days.has(r.id))) return this.days;
-    this.daysAt = now;
-    this.days = new Map(
-      rows.map((r) => {
-        const a = this.h.loop.advice(r.id, r.need);
-        return [r.id, a.fix?.kind === 'wait' ? a.fix.days : a.daysLeft];
-      }),
-    );
-    return this.days;
-  }
-
   /** Look at the goal and write what differs; `hidden` keeps the card away (not the field view). */
   update(visible: boolean) {
     const goal = this.h.loop.goal;
@@ -457,7 +441,6 @@ export class GoalCard {
     this.have.clear();
     this.seen.clear();
     this.came.clear();
-    this.days.clear();
     this.sendCache = null;
     this.root.classList.remove('ready');
   }
@@ -519,10 +502,8 @@ export class GoalCard {
         : STR.goalCard.caption);
 
     const mats = materials(plan);
-    if (early) mats.rows = [];
     this.lookAt(plan.rows, visible, now);
-    const days = this.daysLeft(mats.rows, now);
-    const shown = (early ? [] : [...mats.rows, ...mats.done]).map((r) => {
+    const shown = [...mats.rows, ...mats.done].map((r) => {
       const p = this.parts.get(r.id) ?? this.addCell(r.id);
       const short = r.short > 0;
       p.root.classList.toggle('short', short);
@@ -534,12 +515,9 @@ export class GoalCard {
       const add = this.arrival(r.id, now);
       if (add && p.added.textContent !== add) restart(p.root, 'tick');
       p.added.textContent = add;
-      const left = short ? days.get(r.id) : null;
-      const word = cargoName(r.id);
-      p.root.title = left === null || left === undefined ? word : `${word} · ${aboutDays(left)}`;
       return p.root;
     });
-    this.more.textContent = mats.more && !early ? STR.goalCard.more(mats.more) : '';
+    this.more.textContent = mats.more ? STR.goalCard.more(mats.more) : '';
     if (this.more.textContent) shown.push(this.more);
     if (
       shown.some((r, i) => this.cells.children[i] !== r) ||
@@ -552,7 +530,8 @@ export class GoalCard {
     const blocked = next
       ? blockerWords(goal, { blockers: [next] }, names)
       : blockerWords(goal, plan, names);
-    const first = mats.rows[0];
+    // on the way to a first engine the step is said, not the material
+    const first = early ? undefined : mats.rows[0];
     // a replacement has the old train's place on the line: the gate is not in its way
     const send = early || swap ? null : this.sendNow(goal);
     // every line has its train and only that stands in the way: a passing loop is the other way out
@@ -619,6 +598,7 @@ export class GoalCard {
       el('span', { class: 'gc-bar' }, fill),
       added,
     );
+    linkRes(root, id);
     const parts = { root, fill, count, added };
     this.parts.set(id, parts);
     return parts;

@@ -277,14 +277,16 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
           ),
         ]
       : [];
-  const info = resourceInfos()[s.id] ?? STR.res.info[s.id];
+  const needs = STR.res.needs[s.id];
   return [
     // the name is written beside the icon, so the icon reads as nothing
     title(icon(s.id, ''), resourceName(s.id)),
     row(stockLabels()[s.id] ?? STR.res.have, stock),
     // power is the grid's, whichever store the bar shows
     ...(s.store && s.id !== 'power' ? [dim(STR.res.shownStore(s.store))] : []),
-    ...(s.total !== undefined ? [dim(STR.res.allStores(Math.floor(s.total)))] : []),
+    ...(s.total !== undefined && Math.floor(s.total) !== Math.floor(s.have)
+      ? [dim(STR.res.allStores(Math.floor(s.total)))]
+      : []),
     ...(s.window ? rateRows(s.window) : []),
     ...(s.money ? moneyRows(s.money) : []),
     ...(s.eats !== undefined
@@ -296,7 +298,7 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
     ...links(STR.res.madeBy, makersOf(s.id)),
     ...links(STR.res.usedBy, usersOf(s.id)),
     ...links(STR.res.takenAt, takenAt(s.id)),
-    ...(info ? [line(info)] : []),
+    ...(needs ? [row(STR.res.neededFor, needs)] : []),
   ];
 }
 
@@ -322,7 +324,16 @@ export function buildingDefTip(ref: BuildRef, tier: number): TipDoc {
       : [];
   return [
     title(def.name),
-    dim(def.flavor),
+    ...('produces' in def && def.produces.length
+      ? [
+          row(
+            STR.res.makes,
+            def.produces
+              .filter((v) => v.level === 1)
+              .flatMap((v, i) => [...(i ? [' '] : []), res(v.cargo)]),
+          ),
+        ]
+      : []),
     text(...fill(STR.build.cost('{cost}'), { cost: amounts(def.cost) })),
     ...recipe,
     ...(ref.tier > tier ? [bad(STR.build.tierLocked(ref.tier))] : []),
@@ -356,12 +367,6 @@ const stockLabels = (): Record<string, string> => ({
   passengers: STR.res.waiting,
 });
 
-/** What funds and population are for; a cargo's is `STR.res.info`. */
-const resourceInfos = (): Record<string, string> => ({
-  money: STR.res.fundsHint,
-  population: STR.res.populationHint,
-});
-
 /** A linked building: its name, opening its own tooltip. */
 function buildingTerm(ref: BuildRef, tier: number): Inline {
   return term(ref.name, () => buildingDefTip(ref, tier));
@@ -385,7 +390,7 @@ function defOf(ref: BuildRef) {
  */
 export function rateRows(w: WindowFlow): Block[] {
   const net = netPerDay(w);
-  if (net === null) return [dim(STR.res.netWait)];
+  if (net === null) return [row(STR.res.netDay, '—')];
   const tone = netTone(net);
   /** a line of the breakdown: signed and coloured by which way it moves the stock */
   const line = (label: string, n: number, dir: 'in' | 'out') =>
@@ -410,7 +415,7 @@ export function rateRows(w: WindowFlow): Block[] {
  */
 export function moneyRows(w: MoneyWindow): Block[] {
   const net = netMoneyPerDay(w, MIN_DAYS);
-  if (net === null) return [dim(STR.res.netWait)];
+  if (net === null) return [row(STR.res.netDay, '—')];
   const tone = netTone(net);
   const kinds = (list: readonly LedgerKind[], dir: 'in' | 'out'): Block[] =>
     list.flatMap((k) =>

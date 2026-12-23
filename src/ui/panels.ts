@@ -56,6 +56,10 @@ import { tileToWorld } from '../engine/iso';
 import { YieldLabel } from './yieldLabel';
 import { CursorNote } from './cursorNote';
 import { bindResAtlas } from './resIcon';
+import { bindLinks } from './richLinks';
+import { RESOURCE_GROUPS } from './resourceOrder';
+import type { LinkKind } from '../sim/chipToken';
+import type { TipDoc } from './tooltipDoc';
 import { seasonOf, type Season } from '../sim/weather';
 import type { NamePrompt } from './namePrompt';
 import type { BuildController } from './buildController';
@@ -217,6 +221,8 @@ export interface UiHost {
   focusTrain(t: Train): void;
   /** the camera goes with a train, near enough to see it well; no panel opens */
   watchTrain(t: Train): void;
+  /** the tooltip of what a name in a text leads to */
+  linkTip(kind: LinkKind, to: string): TipDoc | null;
   /** look at a depot behind the dimmed screen and mark the gate a train would leave by */
   peekDepot(depot: Station, gate: { x: number; y: number } | null): void;
   /** take down the gate mark `peekDepot` put up */
@@ -1215,6 +1221,24 @@ export function createPlayUi(
     const words = trouble?.good === id ? fuelWords(trouble) : row ? adviceWords(a) : null;
     return words ? [...rows, ...adviceTip(words, advise)] : rows;
   };
+  // names and icons in the cards, the panels and inside tooltips open what they stand for
+  bindLinks({
+    knows: (id) => RESOURCE_GROUPS.some((g) => g.includes(id)),
+    res: (id) => resourceBar.tipOf(id),
+    tip: (kind, to) => host.linkTip(kind, to),
+    go: (kind, to) => {
+      const n = Number(to);
+      if (kind === 'train') {
+        const t = d.fleet.byId(n);
+        if (t) watch(t);
+        return !!t;
+      }
+      if (kind !== 'station' && kind !== 'works') return false;
+      const at = kind === 'station' ? d.builder.stationById(n) : d.builder.buildings.get(n);
+      if (at) advise({ kind: 'show', maker: kind, id: n, x: at.x, y: at.y });
+      return !!at;
+    },
+  });
   const goalCard = new GoalCard({
     loop,
     atlas: d.atlas,
