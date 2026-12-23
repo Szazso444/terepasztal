@@ -3,7 +3,7 @@ import { Dir, tileToWorld, type Vec2 } from '../engine/iso';
 import { TrackGraph, type TrackClass } from '../world/track';
 import { stationDef, stationSpan } from '../sim/stations';
 import {
-  DOOR_IN,
+  SHED_WALL,
   WALL_CARRIER_M,
   M_PX,
   MAST_REACH,
@@ -307,7 +307,7 @@ describe('the wire at an engine shed', () => {
         deep = (p: Vec2) => Math.min(p.x - x0, x0 + w - p.x, p.y - y0, y0 + h - p.y);
       expect(anchors).toHaveLength(4);
       for (const a of anchors) {
-        expect(deep(a.at)).toBeCloseTo(DOOR_IN, 6);
+        expect(deep(a.at)).toBeCloseTo(SHED_WALL.inset, 6);
         // both wires end on it, the contact wire at its own height, the carrier a little over it
         const reaches = (pts: Vec2[], p: Vec2) =>
           pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1e-6);
@@ -320,11 +320,11 @@ describe('the wire at an engine shed', () => {
           ),
         ).toBe(true);
         expect(plan.wires.some((p) => reaches(p.carrier, a.carrier))).toBe(true);
-        expect((a.contact.y - a.carrier.y) / M_PX).toBeCloseTo(WALL_CARRIER_M - WIRE_M, 6);
+        expect((a.contact.y - a.carrier.y) / M_PX).toBeCloseTo(WALL_CARRIER_M, 6);
       }
       // nothing over the roof: no wire past the wall, no mast, no bracket
       for (const p of plan.wires.flatMap((q) => q.contact))
-        expect(deep(p)).toBeLessThanOrEqual(DOOR_IN + 1e-6);
+        expect(deep(p)).toBeLessThanOrEqual(SHED_WALL.inset + 1e-6);
       for (const m of plan.masts)
         for (let u = 0; u <= 1; u += 0.05)
           expect(

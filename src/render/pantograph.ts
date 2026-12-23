@@ -19,6 +19,8 @@ import { snapTrainPixel } from './spriteFacing';
 export interface PantographFit {
   /** tiles from the vehicle's middle, towards its front */
   at: number;
+  /** tiles off its middle line, towards +y where the vehicle heads +x; 0 when missing */
+  side?: number;
   /** metres above the rail where its foot stands */
   roof: number;
   kind: 'arm' | 'diamond' | 'pole';
@@ -57,7 +59,7 @@ const EDGE = 0,
   INSULATOR = 3,
   FRAME = 4;
 // mid grey steel, lit from the upper left; the frame as dark as the roofs
-const PAINTS = [0x2b3038, 0x8793a0, 0xc4ced8, 0x8a4233, 0x3a3e45];
+const PAINTS = [0x2b3038, 0x7d8793, 0xb9c2cb, 0x5e3a33, 0x3a3e45];
 let paints: Texture | null = null;
 
 /** The insulators' and the base frame's half length and half width, metres. */
@@ -100,7 +102,7 @@ export function footOf(c: Carrier, at: number): Vec2 {
  */
 export function pantographPose(
   c: Carrier,
-  fit: Pick<PantographFit, 'at' | 'roof'>,
+  fit: Pick<PantographFit, 'at' | 'roof' | 'side'>,
   wire: Pick<Contact, 'sx' | 'sy'> | null,
   lift: number,
 ): PantographPose {
@@ -110,16 +112,17 @@ export function pantographPose(
     grade = c.ground.sgx * cos + c.ground.sgy * sin,
     ahead = tileToWorld(cos, sin),
     along = { x: ahead.x, y: ahead.y + grade },
+    across = tileToWorld(-sin, cos),
+    side = fit.side ?? 0,
     base = {
-      x: snapTrainPixel(w.x) + along.x * fit.at,
-      y: snapTrainPixel(w.y) + c.ground.dz + along.y * fit.at - fit.roof * M_PX,
+      x: snapTrainPixel(w.x) + along.x * fit.at + across.x * side,
+      y: snapTrainPixel(w.y) + c.ground.dz + along.y * fit.at + across.y * side - fit.roof * M_PX,
     },
     folded = { x: base.x, y: base.y - FOLDED_M * M_PX },
     u = wire ? lift * lift * (3 - 2 * lift) : 0,
     head = wire
       ? { x: folded.x + (wire.sx - folded.x) * u, y: folded.y + (wire.sy - folded.y) * u }
       : folded,
-    across = tileToWorld(-sin, cos),
     half = HEAD_HALF_M / TILE_M;
   return {
     base,
@@ -165,10 +168,13 @@ export function pantographStrokes(kind: PantographFit['kind'], pose: PantographP
     /** how far along the roof the knee of a single arm stands, metres */
     reach = knee * 1.6;
   shade(at(-long, 0), at(long, 0), 3.6, 0.3);
+  // the dark the frame itself casts where it stands
+  for (const l of [-wide, wide])
+    out.push({ pts: [at(-long, l), at(long, l)], width: 1.8, colour: EDGE, fade: 0.45 });
   if (kind === 'arm') shade(at(-knee * 0.4, 0), at(reach, 0), 1.4, 0.3);
   // the frame, on four insulators
   for (const f of [-long, long])
-    for (const l of [-wide, wide]) line(at(f, l), at(f, l, 0, up), 1.1, INSULATOR, 0.8);
+    for (const l of [-wide, wide]) line(at(f, l), at(f, l, 0, up), 0.9, INSULATOR, 0.7);
   for (const l of [-wide, wide]) line(at(-long, l, 0, up), at(long, l, 0, up), 0.8, FRAME);
   for (const f of [-long, long]) line(at(f, -wide, 0, up), at(f, wide, 0, up), 0.8, FRAME);
   if (kind === 'pole') {

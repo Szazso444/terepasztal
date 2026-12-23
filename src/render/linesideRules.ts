@@ -237,6 +237,15 @@ export function planLineside(
       }
     }
   }
+  /** Is tile `i` of a run, or its pole's tile or one beside that, under a contact wire? */
+  const besideWire = (r: Run, i: number) => {
+    if (!env.wired) return false;
+    const rail = beside(r, i, 0),
+      pole = beside(r, i, 1);
+    return [rail, pole, ...DIR_DX.map((dx, d) => ({ x: pole.x + dx, y: pole.y + DIR_DY[d] }))].some(
+      (t) => env.wired!(t.x, t.y),
+    );
+  };
   // a water crane by each depot and station, on the nearest line
   for (const s of [...sites].sort((a, b) => (a.key < b.key ? -1 : 1))) {
     if (s.kind !== 'depot' && s.kind !== 'station') continue;
@@ -254,18 +263,14 @@ export function planLineside(
       return hash2(t.x + map.originX, t.y + map.originY, map.seed + 951);
     };
     near.sort((a, b) => Math.abs(a.d - 2) - Math.abs(b.d - 2) || by(a) - by(b));
+    // nor under a contact wire, whose masts it would tangle with
     for (const { r, i } of near)
-      if (put(r, i, CRANE_OFF, alongAxis('water_crane', cross(r.axis)), 'crane')) break;
+      if (
+        !besideWire(r, i) &&
+        put(r, i, CRANE_OFF, alongAxis('water_crane', cross(r.axis)), 'crane')
+      )
+        break;
   }
-  /** Is tile `i` of a run, or its pole's tile or one beside that, under a contact wire? */
-  const besideWire = (r: Run, i: number) => {
-    if (!env.wired) return false;
-    const rail = beside(r, i, 0),
-      pole = beside(r, i, 1);
-    return [rail, pole, ...DIR_DX.map((dx, d) => ({ x: pole.x + dx, y: pole.y + DIR_DY[d] }))].some(
-      (t) => env.wired!(t.x, t.y),
-    );
-  };
   const wiredBetween = (r: Run, from: number, to: number) => {
     for (let i = from + 1; i < to; i++) if (besideWire(r, i)) return true;
     return false;

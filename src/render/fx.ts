@@ -151,6 +151,8 @@ export class Glows {
   update(stations: Station[], trains: Train[], night: number) {
     const seenS = new Set<number>();
     for (const st of stations) {
+      // a shed has no lamp: the glow would lie on its roof
+      if (st.def?.depot) continue;
       seenS.add(st.id);
       let s = this.stationGlows.get(st.id);
       if (!s) {

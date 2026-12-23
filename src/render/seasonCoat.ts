@@ -222,8 +222,12 @@ void main() {
     }
     float snow, shine;
     if (${is('post')}) {
-      float roof = vMask.x < 0.0 ? 0.0 : texture(uMask, vMask).r;
-      snow = roof * (1.0 - at(vec2(-1.0, -4.0)));
+      // the mask's top, laid a world px or two thicker, so that it shows from a step out
+      vec2 px = 1.0 / vec2(textureSize(uMask, 0));
+      float roof = vMask.x < 0.0 ? 0.0 : max(texture(uMask, vMask).r,
+        max(texture(uMask, vMask - vec2(0.0, 3.0 * px.y)).r,
+          texture(uMask, vMask - vec2(0.0, 6.0 * px.y)).r));
+      snow = roof * (1.0 - at(vec2(-1.0, -9.0)));
       shine = clamp(0.80 + 0.36 * light + 0.5 * (near - wide), 0.7, 1.0);
     } else if (${is('built')}) {
       float roof = vMask.x < 0.0 ? 0.0 : texture(uMask, vMask).r;

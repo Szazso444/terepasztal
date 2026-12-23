@@ -7,7 +7,7 @@
  * of the pylon: onto the take-off that stands beside the plant on the side facing the line, or onto
  * the insulators the Battery's picture has. Built when the grid changes and left alone until then.
  */
-import { Container, Sprite } from 'pixi.js';
+import { Container, Graphics, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import type { AtlasRegistry } from '../engine/atlas';
@@ -29,6 +29,8 @@ const PYLON_ARMS = [
 ];
 const EARTH_M = 17;
 const POLE_ARM = { h: 5.7, half: 0.9 };
+/** The arm of the tall pole that carries a line over the rails, clear of the contact wire. */
+export const TALL_ARM_M = 10.6;
 /** where the pole stands beside its tile, in tiles (`decorOffset`) */
 const POLE_AT = { x: 0.3, y: -0.3 };
 /** How far outside a plant's footprint its take-off stands, tiles. */
@@ -61,7 +63,9 @@ const PYLON_LAYER = 20,
   POLE_LAYER = 14,
   END_LAYER = 20;
 /** Where a house's drop is made fast: this high on the gable towards the pole. */
-const GABLE = { h: 3.6, out: 0.25 };
+const GABLE = { h: 2.7, out: 0.3 };
+/** The little insulator it ends on, under the eaves. */
+const INSULATOR = 0x7d3c30;
 /** How far from its tile a pole powers a house, tiles. */
 const DROP_REACH = 1;
 /** A lead that falls nearly straight down bellies this share of its length aside. */
@@ -86,6 +90,9 @@ export interface Wire {
 export type Ground = (at: PowerNode) => Point;
 /** the axis the line through a pylon or a pole runs on, which its arms stand across */
 export type AxisOf = (post: PowerNode) => 'x' | 'y';
+/** the height of a wooden pole's arm, metres */
+export type ArmOf = (post: PowerNode) => number;
+const low: ArmOf = () => POLE_ARM.h;
 
 /**
  * A wooden pole's picture is moved a few px sideways by its tile, so that two poles that stand one
@@ -169,10 +176,17 @@ function stand(n: PowerNode, other: PowerNode, axisOf: AxisOf) {
  * The points the wires of one span are tied to at post `n`, the other end being `other`: in the
  * order (arm, side), the earth wire last.
  */
-function ties(n: PowerNode, other: PowerNode, hv: boolean, ground: Ground, axisOf: AxisOf): Tie[] {
+function ties(
+  n: PowerNode,
+  other: PowerNode,
+  hv: boolean,
+  ground: Ground,
+  axisOf: AxisOf,
+  armOf: ArmOf = low,
+): Tie[] {
   const s = stand(n, other, axisOf),
     at = (metres: number, h: number) => tieAt(n, ground, s.at, s.side, metres, h);
-  if (!hv) return [at(-POLE_ARM.half, POLE_ARM.h), at(POLE_ARM.half, POLE_ARM.h)];
+  if (!hv) return [at(-POLE_ARM.half, armOf(n)), at(POLE_ARM.half, armOf(n))];
   const out: Tie[] = [];
   for (const arm of PYLON_ARMS) for (const side of [-1, 1]) out.push(at(side * arm.half, arm.h));
   out.push(at(0, EARTH_M));
@@ -191,6 +205,17 @@ function batteryTie(n: PowerNode, ground: Ground, p: Point): Tie {
   const c = centre(n),
     mid = over(n, ground, c, 0);
   return { p: { x: mid.p.x + p.x, y: mid.p.y + p.y }, at: c };
+}
+
+/** Does the straight line from tile a to tile b pass over rails between its ends? */
+function overRails(a: Vec2, b: Vec2, onTrack: (x: number, y: number) => boolean) {
+  const steps = Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) * 4);
+  for (let i = 1; i < steps; i++) {
+    const x = Math.round(a.x + ((b.x - a.x) * i) / steps),
+      y = Math.round(a.y + ((b.y - a.y) * i) / steps);
+    if (onTrack(x, y)) return true;
+  }
+  return false;
 }
 
 /** Do the straight chords a-b and c-d cross? */
@@ -253,7 +278,13 @@ function leads(
 }
 
 /** The wires of the span between two nodes of the network. */
-export function spanWires(a: PowerNode, b: PowerNode, ground: Ground, axisOf: AxisOf): Wire[] {
+export function spanWires(
+  a: PowerNode,
+  b: PowerNode,
+  ground: Ground,
+  axisOf: AxisOf,
+  armOf: ArmOf = low,
+): Wire[] {
   const hv = !!(a.pylon || b.pylon);
   const wire = (from: Tie, to: Tie, kind: WireKind, side: number): Wire => ({
     from: from.p,
@@ -269,7 +300,7 @@ export function spanWires(a: PowerNode, b: PowerNode, ground: Ground, axisOf: Ax
     if (hv || (isEnd(post) && !post.pylon)) {
       list = leads(post, end, ground, axisOf).map((l) => wire(l.from, l.to, 'down', l.side));
     } else {
-      const from = ties(post, end, false, ground, axisOf);
+      const from = ties(post, end, false, ground, axisOf, armOf);
       let to: Tie[];
       if (end.battery) {
         const mid = batteryTie(end, ground, { x: 6, y: -30 }).p,
@@ -286,8 +317,8 @@ export function spanWires(a: PowerNode, b: PowerNode, ground: Ground, axisOf: Ax
       ? list.map((w) => ({ ...w, from: w.to, to: w.from, at: [w.at[1], w.at[0]] }))
       : list;
   }
-  const from = ties(a, b, hv, ground, axisOf);
-  const to = ties(b, a, hv, ground, axisOf);
+  const from = ties(a, b, hv, ground, axisOf, armOf);
+  const to = ties(b, a, hv, ground, axisOf, armOf);
   // two poles whose arms stand differently: tie the far ends so that the pair does not cross
   if (!hv && crosses(from[0].p, to[0].p, from[1].p, to[1].p)) to.reverse();
   return from.map((t, i) => {
@@ -305,6 +336,7 @@ export function houseDrops(
   poles: readonly PowerNode[],
   ground: Ground,
   axisOf: AxisOf,
+  armOf: ArmOf = low,
 ): { wire: Wire; pole: PowerNode }[] {
   const at = new Map(poles.map((n) => [`${n.x},${n.y}`, n])),
     out: { wire: Wire; pole: PowerNode }[] = [];
@@ -331,7 +363,7 @@ export function houseDrops(
         { x: house.x + (dx / reach) * GABLE.out, y: house.y + (dy / reach) * GABLE.out },
         GABLE.h,
       ),
-      tips = ties(pole, pole, false, ground, axisOf),
+      tips = ties(pole, pole, false, ground, axisOf, armOf),
       from = tips.reduce((a, b) =>
         Math.hypot(b.p.x - gable.p.x, b.p.y - gable.p.y) <
         Math.hypot(a.p.x - gable.p.x, a.p.y - gable.p.y)
@@ -445,6 +477,15 @@ export class PowerLines {
     this.stale = true;
   }
 
+  /** Where rails run; a pole whose line crosses them is a tall one. */
+  onTrack: (x: number, y: number) => boolean = () => false;
+  private tall = new Set<string>();
+
+  /** Whether the pole on tile (x, y) stood tall in the last build. */
+  isTall(x: number, y: number) {
+    return this.tall.has(`${x},${y}`);
+  }
+
   /** String what `grid` joins. */
   rebuild(grid: PowerGrid) {
     this.grid = grid;
@@ -464,6 +505,13 @@ export class PowerLines {
         else reached.set(n, [other]);
       }
     const axisOf: AxisOf = (n) => lineAxis(n, reached.get(n) ?? []);
+    this.tall.clear();
+    for (const e of edges) {
+      if (e.a.pylon || e.b.pylon) continue;
+      if (overRails(centre(e.a), centre(e.b), this.onTrack))
+        for (const n of [e.a, e.b]) if (!isEnd(n)) this.tall.add(`${n.x},${n.y}`);
+    }
+    const armOf: ArmOf = (n) => (this.isTall(n.x, n.y) ? TALL_ARM_M : POLE_ARM.h);
     // what sorts at one depth in one colour is one picture: the spans that meet at a post mostly do
     const hung = new Map<string, { strokes: Stroke[]; tint: number; z: number }>(),
       hang = (strokes: Stroke[], tint: number, z: number) => {
@@ -475,17 +523,20 @@ export class PowerLines {
     const poles = new Set<PowerNode>();
     for (const e of edges)
       if (e.live) for (const n of [e.a, e.b]) if (!isEnd(n) && !n.pylon) poles.add(n);
-    for (const { wire } of houseDrops(this.houses(), [...poles], this.ground, axisOf)) {
-      const [pole, gable] = wire.at;
-      hang(
-        [stretch(wire, 0, 1)],
-        WIRE_LIVE,
+    for (const { wire } of houseDrops(this.houses(), [...poles], this.ground, axisOf, armOf)) {
+      const [pole, gable] = wire.at,
         // over whichever of the two stands nearer the camera
-        Math.max(depthKey(pole.x, pole.y, END_LAYER), depthKey(gable.x, gable.y, END_LAYER)) + 0.5,
-      );
+        over =
+          Math.max(depthKey(pole.x, pole.y, END_LAYER), depthKey(gable.x, gable.y, END_LAYER)) +
+          0.5;
+      const cup = this.layer.addChild(new Graphics({ cullable: true }));
+      cup.circle(wire.to.x, wire.to.y, 1.1).fill(INSULATOR);
+      cup.zIndex = over + 0.001;
+      this.drawn.push(cup);
+      hang([stretch(wire, 0, 1)], WIRE_LIVE, over);
     }
     for (const e of edges) {
-      const wires = spanWires(e.a, e.b, this.ground, axisOf),
+      const wires = spanWires(e.a, e.b, this.ground, axisOf, armOf),
         tint = e.live ? WIRE_LIVE : WIRE_DEAD,
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));

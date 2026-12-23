@@ -4,6 +4,7 @@ import type { PowerGrid, PowerNode } from '../sim/power';
 import {
   PowerLines,
   houseDrops,
+  TALL_ARM_M,
   poleShift,
   spanWires,
   wireAt,
@@ -148,5 +149,25 @@ describe('PowerLines', () => {
     expect(layer.children).toEqual(hung);
     lines.rebuild(grid([]));
     expect(layer.children).toHaveLength(0);
+  });
+});
+
+describe('a line over the rails', () => {
+  const grid = (edges: { a: PowerNode; b: PowerNode; live: boolean }[]) =>
+    ({ edges: () => edges.map((e) => ({ ...e, hv: false })) }) as unknown as PowerGrid;
+
+  it('stands on tall poles, and the others on low ones', () => {
+    const lines = new PowerLines(new Container(), flat);
+    lines.onTrack = (_, y) => y === 2;
+    lines.rebuild(
+      grid([
+        { a: pole(0, 1), b: pole(0, 3), live: true },
+        { a: pole(0, 3), b: pole(0, 5), live: true },
+      ]),
+    );
+    expect([1, 3, 5].map((y) => lines.isTall(0, y))).toEqual([true, true, false]);
+    const [low] = spanWires(pole(0, 1), pole(0, 3), flat, axis);
+    const [high] = spanWires(pole(0, 1), pole(0, 3), flat, axis, () => TALL_ARM_M);
+    expect((low.from.y - high.from.y) / 6.28).toBeCloseTo(TALL_ARM_M - 5.7, 6);
   });
 });

@@ -224,6 +224,7 @@ import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines, poleShift } from './render/powerLines';
 import { OverheadLines } from './render/overheadLines';
+import { LONG_SHED_WALL, SHED_WALL } from './render/overheadPlan';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
@@ -1794,6 +1795,7 @@ export class Game implements UiHost {
       },
       this.postAtlas,
     );
+    this.powerLines.onTrack = (x, y) => !!this.track.get(x, y);
     this.powerLines.follow(() =>
       [...this.builder.decor.values()].filter((d) => HouseRegistry.isHouse(d)),
     );
@@ -1807,7 +1809,8 @@ export class Game implements UiHost {
       live: (x, y) => this.catenary.isLive(x, y),
       shed: (x, y) => {
         const def = this.builder.stationAt(x, y)?.def;
-        return def?.depot === true && !def.trackRows;
+        if (def?.depot !== true || def.trackRows) return false;
+        return def.long ? LONG_SHED_WALL : SHED_WALL;
       },
       cap: (x, y) => this.builtBefore(x, y),
       rail: (x, y) => this.world.railAt(x, y).dz,
@@ -2359,6 +2362,7 @@ export class Game implements UiHost {
   }
   private onTrackChanged(x: number, y: number) {
     this.railsDirty = true;
+    this.postsStale = true;
     for (const s of this.builder.stations)
       if (s.def.depot && (s.covers(x, y) || s.gateTiles().some((g) => g.x === x && g.y === y)))
         this.world.setShedRails(s.footprint(), shedRails(s, this.track));
@@ -2621,12 +2625,22 @@ export class Game implements UiHost {
     this.power.rebuild(this.builder.decor.values(), this.builder.buildings.values());
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
     this.overview.rebuildPower(this.power);
+    this.stringPower();
+  }
+  /** Rails changed since the wires were strung: a pole's line may cross them now, or no longer. */
+  private postsStale = false;
+  private stringPower() {
+    this.postsStale = false;
     this.powerLines.rebuild(this.power);
     // each pylon and pole stands across the line it carries
     for (const d of this.builder.decor.values()) {
       const def = decorDefOf(d.id);
       if (!def.highVoltage && !def.power) continue;
-      const frame = `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
+      // a pole whose line crosses the rails is a tall one
+      const tall = d.id === 'power_line' && this.powerLines.isTall(d.x, d.y),
+        axis = this.power.postAxis(d.x, d.y),
+        high = `structures/power_line_tall_${axis}`,
+        frame = tall && this.atlas.has(high) ? high : `structures/${d.id}_${axis}`;
       const pic = decorPicture(this.atlas, d, frame);
       const id = `decor:${d.x},${d.y}`;
       const dx = d.id === 'power_line' ? pic.dx + poleShift(d.x, d.y) : pic.dx;
@@ -4009,6 +4023,7 @@ export class Game implements UiHost {
     const scale = this.camera.zoom * this.app.renderer.resolution;
     this.overhead.zoom(scale);
     this.powerLines.zoom(scale);
+    if (this.postsStale) this.stringPower();
     this.overhead.update(this.world.landscape.surfaceVersion);
     this.trainWait += dt;
     if (this.camera.farness < FAR_CALM.from || this.trainWait >= FAR_CALM.trains) {
