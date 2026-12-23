@@ -15,10 +15,15 @@ of `../cargo-loads-2026-12-20`; the narrow crates, bales and logs are still thos
   `src/art/palette.ts`. A cargo whose colour is not in the palette would be white, which a test
   refuses.
 
+- The general goods are `crates3d.py`: three piles (`CRATE_PILES` in `src/art/frames.ts`) of crates,
+  barrels, sacks and a sheeted load, in the camera, light and contours of the buildings, so that
+  they look like the crates and barrels of the scene. `loadFrame` says which pile lies where.
+
 ## Rendering
 
 ```text
-/opt/bpy/bin/python -I loads3d.py <pictures> heap,heap_n,crates,heap_steel_hopper,bales,heap_bathtub,logs
+/opt/bpy/bin/python -I loads3d.py <pictures> heap,heap_n,heap_steel_hopper,bales,heap_bathtub,logs
+/opt/bpy/bin/python crates3d.py <pictures>
 python3 -I frames.py <frames> <pictures> public/assets/wagons
 node tools/pack-atlas.mjs wagons --prefix rolling/ --src <frames> --max 2048 --replace
 ```
