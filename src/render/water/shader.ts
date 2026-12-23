@@ -183,6 +183,12 @@ Water readWater() {
 }
 `;
 
+/** What every shader of the water begins with: the shared functions, and the reading of the field. */
+export const waterHead = () =>
+  `#version 300 es\nprecision highp float;\n${declare(COMMON())}${HEADER}${READ}`;
+/** Declares uniforms in GLSL. */
+export const declared = (uniforms: Uniforms) => declare(uniforms);
+
 /** The uniforms every part can read. */
 export const COMMON = (): Uniforms => ({
   uTime: { value: 0, type: 'f32' },

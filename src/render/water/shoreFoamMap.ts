@@ -101,7 +101,8 @@ type Props = ReadonlyMap<number, readonly { kind: string; ox: number; oy: number
 export function layTrees(to: RockMap, map: LandscapeMap, props: Props, box = whole(to)) {
   const { width, pixels } = to,
     R = ROCKS_RES,
-    { w, h, terrain } = map;
+    { w, h, terrain } = map,
+    shore = shoreOf(map);
   clear(to, box, 1);
   const wet = (x: number, y: number) => x < w && y < h && terrain[y * w + x] === Terrain.Water;
   for (const [i, list] of props) {
@@ -114,6 +115,8 @@ export function layTrees(to: RockMap, map: LandscapeMap, props: Props, box = who
       if (!isTree(p.kind)) continue;
       const bx = tx + p.ox,
         by = ty + p.oy;
+      // only a tree right at the water stands in it for the eye
+      if (shore.line(bx + 0.3, by + 0.3) < -0.12) continue;
       for (let y = Math.floor((by - 0.1) * R); y <= (by + 1.9) * R; y++)
         for (let x = Math.floor((bx - 0.1) * R); x <= (bx + 1.9) * R; x++) {
           const gx = x + R / 2,

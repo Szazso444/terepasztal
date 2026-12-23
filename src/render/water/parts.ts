@@ -1,4 +1,4 @@
-import type { TextureSource, UniformData } from 'pixi.js';
+import type { Texture, TextureSource, UniformData } from 'pixi.js';
 import type { LandscapeMap } from '../landscapeModel';
 import type { WaterField } from './field';
 import { bottom } from './bottom';
@@ -52,6 +52,25 @@ export interface StandsInWater {
   foot?: readonly number[];
 }
 
+/** A picture that lies in the water, below its surface or awash: a stone, or how one goes on down. */
+export interface BelowPiece {
+  texture: Texture;
+  /** where its anchor lies, on the page of the map's sprites (world px) and in map tiles */
+  px: number;
+  py: number;
+  x: number;
+  y: number;
+  anchorX: number;
+  anchorY: number;
+  /** its size against the picture's; below 0 across: turned over */
+  scale: number;
+  flip: boolean;
+  /** how deep it lies: 0 awash to 1 where nothing of it shows */
+  deep: number;
+  /** a broad ledge of the reef under a rock: what else lies here lies on it */
+  ledge: boolean;
+}
+
 /** A lantern that hangs over the water: its foot in map tiles, its height in world pixels. */
 export interface WaterLamp {
   x: number;
@@ -91,6 +110,10 @@ export interface WaterFrame {
   /** What stands in the water on the whole map; `standingVersion` changes when it does. */
   standing: readonly StandsInWater[];
   standingVersion: number;
+  /** What of them, and of the stones on the bottom, lies in the water; new with `standingVersion`. */
+  below: readonly BelowPiece[];
+  /** the season's tint of what stands on the map */
+  season: number;
   /** The harbours' lanterns, lit at night; a new list when a harbour comes or goes. */
   lanterns: readonly WaterLamp[];
   /** The harbours themselves; a new list when one comes or goes. */

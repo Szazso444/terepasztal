@@ -13,7 +13,7 @@ import {
   type IslePiece,
 } from './isle';
 import type { BankContext } from './riverBank';
-import { seaRocksFor, SUNKEN } from './seaRocks';
+import { seaRocksFor } from './seaRocks';
 import feet from './water/isleFeet.json';
 import { shoreOf } from './water/shore';
 
@@ -107,7 +107,7 @@ describe('islands and beaches', () => {
       for (let y = 0; y < map.h; y++)
         for (let x = 0; x < map.w; x++)
           for (const p of seaRocksFor(map, x, y, open)) {
-            if (!p.foam && !SUNKEN.has(p.id)) expect(hasOwnRocks(map, p)).toBe(false);
+            if (!p.foam && p.deep === undefined) expect(hasOwnRocks(map, p)).toBe(false);
             else if ([-1, 0, 1].some((b) => [-1, 0, 1].some((a) => onIsle(map, x + a, y + b))))
               expect(hasOwnRocks(map, p), `${p.id} at ${x},${y}`).toBe(true);
             else if (!hasOwnRocks(map, p)) kept++;

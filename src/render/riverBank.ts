@@ -31,8 +31,10 @@ export interface BankPiece {
   foam: boolean;
   /** its size against the picture's; 1 when left out */
   scale?: number;
-  /** how much of it shows, of what lies below the water; 1 when left out */
-  shows?: number;
+  /** it lies in the water: 0 awash, the waves go over it, to 1 where nothing of it shows */
+  deep?: number;
+  /** turned over left to right */
+  flip?: boolean;
   /** its picture is in this atlas group and not in `banks` */
   sheet?: 'searocks';
 }
@@ -50,11 +52,18 @@ export const TALL: ReadonlySet<string> = new Set([
   'stones_reed',
   'reed_cattail',
   'reed_grass',
+  'marsh_tall',
 ]);
 
 /** Half the footing of a piece in tiles, along both axes: what must be free round its point. */
 const reach = (id: string) =>
-  id.startsWith('run_') ? 0.36 : /^(reed|fern)/.test(id) ? 0.14 : id === 'rock_s' ? 0.16 : 0.24;
+  id.startsWith('run_')
+    ? 0.36
+    : /^(reed|fern|marsh)/.test(id)
+      ? 0.14
+      : id === 'rock_s'
+        ? 0.16
+        : 0.24;
 
 /** Groups of stones, and those with plants between them, which stand on green land only. */
 const GROUPS = ['cluster', 'rock_l', 'pair', 'trio', 'slab', 'split', 'pebbles', 'ledge'];
@@ -218,6 +227,10 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
 
   // the points in an order of their own, so what stands does not start from one corner
   const order = [...points].sort((a, b) => roll(a.x, a.y, 0) - roll(b.x, b.y, 0));
+  // large mixed groups with honest empty stretches between them: most of the shore has none
+  const grove = surfaceNoise(wx * 0.21, wy * 0.21, map.seed + 2137),
+    full = grove > 0.56,
+    thick = grove > 0.62;
   let stones = 0,
     plants = 0,
     shrubs = 0;
@@ -230,7 +243,11 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     const PX = p.x + map.originX,
       PY = p.y + map.originY;
     // slow fields: clumps of rock a tile or two long with gaps between them
-    let rock = surfaceNoise(PX * 0.62, PY * 0.62, map.seed + 2111);
+    let rock =
+      surfaceNoise(PX * 0.62, PY * 0.62, map.seed + 2111) * 0.6 +
+      surfaceNoise(PX * 0.19 + 40, PY * 0.19, map.seed + 2113) * 0.4;
+    // stones lie among the plants of a group too
+    rock += full ? 0.05 : nearDeck || nearRock ? 0 : -0.05;
     if (nearRock) rock += 0.14;
     if (nearDeck) rock += 0.05;
     if (river && outerBend(channels.legs[i], p.x - x, p.y - y)) rock += 0.12;
@@ -245,7 +262,7 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     // a shore along y (land to its east or west) takes the runs along y
     const axis = Math.abs(p.nx) >= Math.abs(p.ny) ? 'y' : 'x';
 
-    if (!sea && rock > 0.55 && stones < 2) {
+    if (!sea && rock > 0.55 && stones < 3) {
       const off = -0.04,
         px = p.x + p.nx * off,
         py = p.y + p.ny * off;
@@ -295,17 +312,29 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
       if (afloat) add(id, px, py, 0.6, true);
     }
     if (desert || (sand && !swamp)) continue;
-    // reeds and ferns at the water's edge
-    if (green > (swamp ? 0.3 : taiga ? 0.62 : 0.47) && plants < 3) {
+    if (!full && !(swamp && green > 0.42)) continue;
+    // reeds and ferns at the water's edge: the tall ones behind, on the bank, the low ones before
+    if (plants < (thick ? 6 : 3) && green > (taiga ? 0.45 : 0.3)) {
       const q = roll(p.x, p.y, 4),
-        id = q < 0.3 ? 'reed_grass' : q < (taiga ? 0.6 : 0.72) ? 'reed_cattail' : 'fern',
-        d = id === 'fern' ? 0.14 : 0.04;
-      if (add(id, p.x + p.nx * d, p.y + p.ny * d, 0.36, false)) plants++;
+        // the camera sees the far bank over its water, and the near one from behind
+        far = p.nx + p.ny < 0,
+        [id, d] =
+          q < 0.2
+            ? (['reed_cattail', far ? 0.16 : -0.02] as const)
+            : q < 0.4
+              ? (['reed_grass', far ? 0.1 : -0.04] as const)
+              : q < 0.58 && !taiga
+                ? (['marsh_low', 0.02] as const)
+                : q < 0.72 && !taiga
+                  ? (['marsh_tall', far ? 0.08 : -0.04] as const)
+                  : (['fern', 0.2] as const),
+        mixed = id.startsWith('marsh');
+      if (add(id, p.x + p.nx * d, p.y + p.ny * d, mixed ? 0.42 : 0.27, false)) plants++;
     }
-    // flowering shrubs a little up the bank
-    if (!taiga && !swamp && shrubs < 1 && green < 0.56 && roll(p.x, p.y, 5) < 0.2) {
-      const px = p.x + p.nx * 0.34,
-        py = p.y + p.ny * 0.34;
+    // a flowering shrub or two at the back of the group
+    if (!taiga && !swamp && shrubs < 1 && thick && roll(p.x, p.y, 5) < 0.12) {
+      const px = p.x + p.nx * 0.4,
+        py = p.y + p.ny * 0.4;
       const id = hash2(wx, wy, map.seed + 2131) < 0.5 ? 'shrub_white' : ('shrub_pink' as const);
       if (!wetAt(map, px, py, ctx) && add(id, px, py, 0.5, false)) shrubs++;
     }
@@ -316,6 +345,9 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     y: py,
     foam,
     // no two groups of stones of one size
-    ...(/^(reed|fern|shrub)/.test(id) ? {} : { scale: 0.72 + 0.42 * roll(px, py, 7) }),
+    scale: /^(reed|fern|shrub|marsh)/.test(id)
+      ? 0.8 + 0.4 * roll(px, py, 7)
+      : 0.62 + 0.56 * roll(px, py, 7) ** 1.5,
+    ...(/^marsh/.test(id) && { sheet: 'searocks' as const }),
   }));
 }

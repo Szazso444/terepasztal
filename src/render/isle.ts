@@ -15,7 +15,6 @@ import { levelAt } from '../world/elevation';
 import { Biome, climateAtIndex, Terrain, type GameMap } from '../world/tiles';
 import type { BankContext, BankPiece } from './riverBank';
 import { onWall } from './scatter';
-import { SUNKEN } from './seaRocks';
 import { surfaceNoise } from './terrainMaterials';
 import { shoreOf, type Shore } from './water/shore';
 
@@ -345,7 +344,7 @@ const SEA_ROOM = 0.7;
 const OWN_ROCKS = 2;
 /** Whether a rock of the sea (seaRocks.ts) would stand by an island or a spot, which have their own. */
 export function hasOwnRocks(map: GameMap, p: BankPiece) {
-  if (!p.foam && !SUNKEN.has(p.id)) return false;
+  if (!p.foam && p.deep === undefined) return false;
   const x = Math.round(p.x),
     y = Math.round(p.y);
   for (let dy = -OWN_ROCKS; dy <= OWN_ROCKS; dy++)

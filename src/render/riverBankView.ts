@@ -23,9 +23,9 @@ import {
 } from './isle';
 import { meadowFor, WILD_PLANTS } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
-import type { StandsInWater } from './water/parts';
-import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
-import { Spray } from './spray';
+import type { BelowPiece, StandsInWater } from './water/parts';
+import { looseStones, seaRocksFor, SPRAYED } from './seaRocks';
+import { Spray, type SprayRock } from './spray';
 import isleFeet from './water/isleFeet.json';
 import feet from './water/stoneFeet.json';
 import { AFLOAT, waterLifeFor } from './waterLife';
@@ -49,6 +49,8 @@ export interface BankHost {
   behindRails(x: number, y: number): boolean;
   /** the water's shader draws the foam round the stones, so they bring none of their own */
   foams(): boolean;
+  /** the way from the shore to the open water, a unit vector in tiles; 0 where there is no shore */
+  outward(x: number, y: number): { x: number; y: number };
   /** a beam or the like over the point: nothing stands there */
   hidden(x: number, y: number): boolean;
   /** the water's shader draws, with its picture of the shore (waterMesh.ts) */
@@ -61,7 +63,7 @@ interface Placed {
   x: number;
   y: number;
   id: string;
-  /** null: the shadow alone, of a palm the map draws */
+  /** null: what the water's shader draws, or the shadow alone, of a palm the map draws */
   body: Sprite | null;
   shade: Sprite | null;
   foam: Sprite | null;
@@ -79,18 +81,18 @@ interface Placed {
   far: boolean;
   /** it lies below the water: a boat sails over it */
   sunken: boolean;
+  /** what of it lies in the water, for the water's shader */
+  below: BelowPiece[];
   /** what the water's shader is told of it */
   stands: StandsInWater | null;
 }
 
 const FEET: Readonly<Record<string, readonly number[]>> = { ...feet, ...isleFeet };
-/** How much of a stone shows below the water, over the water's own drawing. */
-const UNDER = 0.5,
-  ISLE_UNDER = 0.8;
-/** The foot of a stone drawn `scale` of its picture, and turned about if that is. */
-const footAt = (foot: readonly number[], scale: number, turned: boolean) =>
-  // turned about on the screen, x and y change places
-  foot.map((_, k) => foot[turned ? k ^ 1 : k] * scale);
+/** How deep the upper ledge of a reef lies. */
+const LEDGE = 0.28;
+/** How much of a stone shows below the water, where no shader draws it. */
+const UNDER = 0.7,
+  UNDER_TINT = 0x7fb5b0;
 
 /** Half the footing of a stone at the waterline, in tiles, by picture; the others are small ones. */
 const STONE_FOOT: Readonly<Record<string, number>> = {
@@ -144,6 +146,8 @@ export class RiverBanks {
 
   /** What stands in the water with foam round it, and the harbours' piles, for the water's shader. */
   readonly standing: StandsInWater[] = [];
+  /** What lies in the water, for its shader: the deepest first. */
+  below: BelowPiece[] = [];
   /** Changes when `standing` does. */
   standingVersion = 0;
   private stands = false;
@@ -226,14 +230,26 @@ export class RiverBanks {
     this.stands = true;
     this.piles = piles;
     this.standing.length = 0;
-    const rocks: { x: number; y: number; high: number }[] = [];
+    const rocks: SprayRock[] = [],
+      below: BelowPiece[] = [];
     for (const list of this.tiles.values())
       for (const p of list) {
         if (p.stands) this.standing.push(p.stands);
+        below.push(...p.below);
         const high = SPRAYED[p.id] ?? ISLE_SPRAYED[p.id];
         if (high && p.body && p.stands?.foot)
-          rocks.push({ x: p.x, y: p.y, high: high * p.body.scale.y });
+          rocks.push({
+            id: p.id.replace('isle/', 'wet_isle_'),
+            x: p.x,
+            y: p.y,
+            foot: p.stands.foot,
+            size: p.body.scale.y,
+            flip: p.body.scale.x < 0,
+            high,
+          });
       }
+    // the ledges first, the stones on them after; what lies deep under what lies high, and the nearer to the camera the later
+    this.below = below.sort((a, b) => +b.ledge - +a.ledge || b.deep - a.deep || a.py - b.py);
     this.spray.setRocks(rocks);
     this.standing.push(...piles);
     this.standingVersion++;
@@ -265,12 +281,14 @@ export class RiverBanks {
     const { context } = this.host;
     // an island's stones are its own (isle.ts), where its pictures are there
     const isle = this.host.atlas.has('isle/hut');
+    const own = isle ? isleFor(map, x, y, context) : [];
     for (const piece of [
       ...(isle && onIsle(map, x, y)
         ? []
         : bankFor(map, x, y, context).filter((p) => !isle || clearOfSpots(map, p))),
       ...meadowFor(map, x, y, context),
-      ...(isle ? isleFor(map, x, y, context) : []),
+      ...own,
+      ...own.flatMap((p) => (p.foam ? looseStones(map, p, context) : [])),
       ...waterLifeFor(map, x, y, context),
       // one family of rock to a shore: an island and the spots on a beach have their own
       ...seaRocksFor(map, x, y, context).filter((p) => !isle || !hasOwnRocks(map, p)),
@@ -300,22 +318,53 @@ export class RiverBanks {
 
   private place(piece: BankPiece & Partial<IslePiece>): Placed {
     const { host } = this,
-      at = host.surface(piece.x, piece.y);
-    const { atlas, ground } = host,
-      { scale = 1, sheet = 'banks', id } = piece,
-      sunken = SUNKEN.has(id),
-      isle = id.startsWith('isle/'),
-      // a stone of the banks that stands in water has a wet picture in the other group
-      wet = piece.foam && !isle && sheet === 'banks' && atlas.has(`searocks/wet_${id}`),
-      key = wet ? `searocks/wet_${id}` : id.includes('/') ? id : `${sheet}/${id}`,
-      at0 = piece.foam ? FEET[wet ? `wet_${id}` : id] : undefined,
-      foot = at0 && footAt(at0, scale, piece.flip === true);
-    // an island's stone goes on under water only where there is water before it
-    const under = isle && !piece.foam ? null : this.sprite(`${key}_under`, at, ground, scale);
-    const shade = under ? null : this.sprite(`${key}_shade`, at, ground, scale);
-    if (under) under.alpha = isle ? ISLE_UNDER : UNDER;
+      at = host.surface(piece.x, piece.y),
+      { atlas, ground, objects } = host,
+      { scale = 1, sheet = 'banks', id, deep, flip = false } = piece,
+      sunken = deep !== undefined && deep > 0.1,
+      // a stone of the banks or the islands that stands in water has a wet picture in `searocks`
+      wetId = `wet_${id.replace('/', '_')}`,
+      wet = piece.foam && sheet === 'banks' && atlas.has(`searocks/${wetId}`),
+      key = wet ? `searocks/${wetId}` : id.includes('/') ? id : `${sheet}/${id}`,
+      feetHere = piece.foam ? FEET[wet ? wetId : id] : undefined,
+      foot = feetHere?.map((v, k) => (flip ? feetHere[k ^ 1] : v) * scale),
+      drawn = host.foams(),
+      below: BelowPiece[] = [];
+    const inWater = (name: string, at01: number, size = 1, dx = 0, dy = 0) => {
+      const f = atlas.get(name);
+      below.push({
+        texture: f.texture,
+        px: Math.round(at.x) + (dx - dy) * 32,
+        py: Math.round(at.y) + (dx + dy) * 16,
+        x: piece.x + dx,
+        y: piece.y + dy,
+        anchorX: f.anchorX,
+        anchorY: f.anchorY,
+        scale: scale * size,
+        flip,
+        deep: at01,
+        ledge: size > 1,
+      });
+    };
+    // in water a stone goes on below it; one on the sand has only its shade
+    const goesOn = piece.foam && atlas.has(`${key}_under`);
+    if (goesOn && drawn) {
+      inWater(`${key}_under`, 0.001);
+      // a great rock is the top of a reef: broad ledges under it, toward the open water
+      if (SPRAYED[id] ?? ISLE_SPRAYED[id]) {
+        const { x: ox, y: oy } = host.outward(piece.x, piece.y);
+        inWater(`${key}_under`, LEDGE, 1.75, ox * 0.12, oy * 0.12);
+        inWater(`${key}_under`, LEDGE + 0.25, 2.7, ox * 0.34, oy * 0.34);
+      }
+    }
+    const under = goesOn && !drawn ? this.sprite(`${key}_under`, at, ground, scale) : null,
+      shade = under ?? (goesOn ? null : this.sprite(`${key}_shade`, at, ground, scale));
+    if (under) {
+      under.alpha = UNDER;
+      if (flip) under.scale.x *= -1;
+    }
     const foam =
-      piece.foam && !(foot && host.foams())
+      piece.foam && !(foot && drawn)
         ? (this.sprite(`${key}_foam`, at, ground, scale) ??
           this.sprite(`banks/${id}_foam`, at, ground, scale))
         : null;
@@ -324,15 +373,15 @@ export class RiverBanks {
     const low =
       piece.flat ||
       ((WILD_PLANTS.has(id) || LOW_ISLE.has(key)) && host.behindRails(piece.x, piece.y));
-    const body = piece.shadow
-      ? null
-      : this.sprite(key, at, low || sunken ? ground : host.objects, scale);
-    if (body) {
+    let body: Sprite | null = null;
+    if (deep !== undefined && drawn) inWater(key, deep);
+    else if (!piece.shadow) {
+      body = this.sprite(key, at, low || sunken ? ground : objects, scale)!;
       body.zIndex = depthKey(piece.x, piece.y, 10);
-      body.tint = host.tint();
-      body.alpha = piece.shows ?? 1;
+      body.tint = sunken ? UNDER_TINT : host.tint();
+      if (deep !== undefined) body.alpha = 1 - deep;
     }
-    if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
+    if (flip) for (const s of [body, foam]) if (s) s.scale.x *= -1;
     if (body && key.startsWith('isle/palm')) host.sway?.(body, key);
     const far = FAR_ISLE.test(key);
     for (const s of [body, shade, under]) if (s && far) s.visible = true;
@@ -362,8 +411,6 @@ export class RiverBanks {
       ) *
       Math.PI *
       2;
-    // no two groups of sunken stones alike
-    if (sunken && body && phase > Math.PI) body.scale.x *= -1;
     const afloat = AFLOAT.has(piece.id);
     const stands: StandsInWater | null = piece.foam
       ? {
@@ -389,12 +436,14 @@ export class RiverBanks {
       rides: afloat && body ? body.y : null,
       far,
       sunken,
+      below,
       stands,
     };
   }
 
   setTint(tint: number) {
-    for (const list of this.tiles.values()) for (const p of list) if (p.body) p.body.tint = tint;
+    for (const list of this.tiles.values())
+      for (const p of list) if (p.body && !p.sunken) p.body.tint = tint;
     this.floaters.setTint(tint);
     this.spray.setTint(tint);
   }
