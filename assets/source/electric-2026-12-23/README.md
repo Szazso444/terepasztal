@@ -13,7 +13,7 @@ python tools/asset-pipeline/electric/render.py --out assets/source/electric-2026
 | -------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
 | `pylon-x`, `pylon-y` | `structures/pylon_<axis>`    | steel lattice, 17 m; the line runs along that axis, the arms stand across it           |
 | `power_line-x`, `-y` | `structures/power_line_<..>` | wooden pole, 6 m, one crossarm, turned the same way                                    |
-| `mast-0` to `mast-7` | `structures/mast_<k>`        | mast, 7.2 m; its bracket reaches k x 45 degrees from the map's +x towards its +y       |
+| `mast-0` to `mast-7` | `structures/mast_<k>`        | mast, 8 m; its bracket reaches k x 45 degrees from the map's +x towards its +y         |
 | `mast_post`          | `structures/mast_post`       | the mast without a bracket                                                             |
 | `takeoff-x`, `-y`    | `structures/takeoff_<..>`    | steel gantry, 2.5 m, three insulators; for a plant's roof or wall, turned as the pylon |
 | `stay_anchor`        | `structures/stay_anchor`     | concrete block in the grass, its eye 0.5 m up                                          |

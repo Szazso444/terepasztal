@@ -180,7 +180,7 @@ def bales(root):
 
 
 def crates(root):
-    woods = [material(f'plank{i}', plank(k)) for i, k in enumerate((.42, .74, 1.12))]
+    woods = [material(f'plank{i}', plank(k)) for i, k in enumerate((.15, .42, 1.25))]
     c, dark, strap = material('cloth', cloth), material('gap', flat(.05)), material('strap', flat(.06)); base = 7.4 / UP
     def crate(x, y, zz, l, w, h, wood, turn=0, straps=False):
         p = woods[wood]
