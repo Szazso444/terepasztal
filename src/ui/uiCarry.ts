@@ -58,7 +58,7 @@ export function carryFields(from: object, to: object, fields: readonly string[])
  */
 export const SCREEN_FIELDS: Readonly<Record<string, readonly string[]>> = {
   market: ['tab', 'picked', 'pickInView'],
-  crafting: ['kind', 'tier', 'filter', 'search'],
+  crafting: ['tier', 'selected', 'picked'],
   contracts: ['tab', 'focused'],
   roster: ['kind', 'rarity', 'sort', 'freeOnly', 'size', 'focus'],
   guide: ['pageId', 'query'],

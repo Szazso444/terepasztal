@@ -1,0 +1,125 @@
+/**
+ * The desk of the train loop: the one place the screens set the goal, build it and send it out
+ * through, and hear of what happened. It holds no state of its own but the listeners and the trains
+ * being followed for their first reward; the goal and the counters live on `Crafting`, so a rebuilt
+ * interface (a language switch) finds everything as it was.
+ */
+import type { Fleet } from './fleet';
+import { supplyAdvice, type SupplyAdvice, type SupplyDeps } from './supplyAdvice';
+import { buildGoal, goalDepot, goalPlan, type LoopDeps, type TrainGoal } from './trainGoal';
+import { TrainRewards, type TrainReward } from './trainReward';
+import type { RouteMode, StopPlan, Train } from './trains';
+
+/** How a goal is sent out; the automatic route when nothing is said. */
+export interface SendOptions {
+  stops?: StopPlan[];
+  mode?: RouteMode;
+  name?: string;
+}
+
+export type SendResult =
+  /** it rolled out; `built` is what was made for it now */
+  | { kind: 'sent'; train: Train; built: string[] }
+  /** built, but some of it failed: what came out stands free in the shed and the goal stays */
+  | { kind: 'failed'; built: string[]; failed: string[]; refund: Record<string, number> }
+  /** nothing was built: the goal is not ready (`goalPlan` says why) */
+  | { kind: 'notReady' }
+  /** the game's own words for why it cannot roll out; `built` stands free in the shed */
+  | { kind: 'refused'; reason: string; built: string[] };
+
+/** What happens in the loop, for the screens; every field is optional and set by its owner. */
+export interface LoopEvents {
+  /** the goal was set, changed or cleared */
+  goal?: (goal: TrainGoal | null) => void;
+  /** vehicles were built for a goal, just before the train rolls out */
+  built?: (models: string[]) => void;
+  /** a train of the loop rolled out */
+  sent?: (train: Train, built: string[]) => void;
+  /** a train's first round brought something */
+  reward?: (reward: TrainReward) => void;
+}
+
+type SendingFleet = LoopDeps['fleet'] & Pick<Fleet, 'create' | 'previewSpawn'>;
+export type DeskDeps = Omit<LoopDeps, 'fleet'> & SupplyDeps & { fleet: SendingFleet };
+
+export class TrainLoop {
+  private readonly listeners = new Set<LoopEvents>();
+  private readonly rewards: TrainRewards;
+
+  constructor(
+    readonly deps: DeskDeps,
+    private readonly now: () => number,
+  ) {
+    this.rewards = new TrainRewards(deps.fleet);
+  }
+
+  /** Hear of the loop's events; the answer takes the listener off again. */
+  listen(events: LoopEvents): () => void {
+    this.listeners.add(events);
+    return () => this.listeners.delete(events);
+  }
+
+  get goal(): TrainGoal | null {
+    return this.deps.crafting.goal;
+  }
+  setGoal(goal: TrainGoal | null) {
+    const held = goal && goal.locos.length + goal.wagons.length > 0 ? goal : null;
+    this.deps.crafting.goal = held;
+    for (const l of this.listeners) l.goal?.(held);
+  }
+  plan(goal: TrainGoal) {
+    return goalPlan(goal, this.deps);
+  }
+  advice(good: string, need: number): SupplyAdvice {
+    return supplyAdvice(good, need, this.deps);
+  }
+
+  /**
+   * Build what the goal lacks and send it out. The gate is asked first, so a blocked gate or a line
+   * with nowhere to go costs no material. The goal that was reached is cleared.
+   */
+  buildAndSend(goal: TrainGoal, how: SendOptions = {}): SendResult {
+    const plan = this.plan(goal);
+    if (!plan.ready || !goal.locos.length) return { kind: 'notReady' };
+    const { fleet, crafting } = this.deps;
+    const depot = goalDepot(goal, this.deps);
+    const stops = how.stops ?? [];
+    const mode = how.mode ?? 'schedule';
+    const gate = fleet.previewSpawn(plan.useUids.locos, stops, depot?.id ?? goal.depotId, mode);
+    if (gate.reason !== null) return { kind: 'refused', reason: gate.reason, built: [] };
+    const made = buildGoal(goal, this.deps, this.now());
+    if (!made) return { kind: 'notReady' };
+    if (made.failed.length)
+      return { kind: 'failed', built: made.built, failed: made.failed, refund: made.refund };
+    const train = fleet.create(
+      made.locos,
+      made.wagons,
+      stops,
+      how.name ?? goal.name,
+      mode,
+      depot?.id ?? goal.depotId,
+    );
+    if (typeof train === 'string') return { kind: 'refused', reason: train, built: made.built };
+    if (made.built.length) for (const l of this.listeners) l.built?.(made.built);
+    if (crafting.goal && sameConsist(crafting.goal, goal)) this.setGoal(null);
+    this.sentOut(train, made.built);
+    return { kind: 'sent', train, built: made.built };
+  }
+
+  /** A train went out, also one the depot sent by itself: it is followed for its first reward. */
+  sentOut(train: Train, built: string[] = []) {
+    this.rewards.watch(train, this.now());
+    for (const l of this.listeners) l.sent?.(train, built);
+  }
+
+  /** Once in a while (a few times a second at most): tells the rewards that have come due. */
+  tick() {
+    for (const r of this.rewards.update(this.now())) for (const l of this.listeners) l.reward?.(r);
+  }
+}
+
+/** The same vehicles in number, whatever their order. */
+export function sameConsist(a: TrainGoal, b: TrainGoal): boolean {
+  const key = (g: TrainGoal) => [...g.locos].sort().join() + '|' + [...g.wagons].sort().join();
+  return key(a) === key(b);
+}

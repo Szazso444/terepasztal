@@ -33,14 +33,6 @@ function flag(k: number): PixelBuf {
   return b;
 }
 
-/** Diagonal rain streak. */
-function rainDrop(): PixelBuf {
-  const b = new PixelBuf(5, 14);
-  // 14 px long, #bcd0e0, a faint head and a strong tail
-  for (let i = 0; i < 13; i++) b.set(4 - Math.floor(i / 3.4), i, [188, 208, 224], i < 3 ? 60 : 140);
-  return b;
-}
-
 /** Soft fog blob, dithered, used in a drifting layer. */
 function fogPatch(seed: number): PixelBuf {
   const s = 96;
@@ -167,8 +159,6 @@ function spring(k: number): PixelBuf {
 
 export function generateFxAtlas(): AtlasImage {
   const ab = new AtlasBuilder();
-  const rd = rainDrop();
-  ab.add('fx/rain', rd.toImageData(), 2, 13);
   for (let k = 0; k < 4; k++) ab.add(`fx/headwater_f${k}`, spring(k).toImageData(), 11, 6);
   for (let i = 0; i < 3; i++) {
     const fp = fogPatch(20 + i);

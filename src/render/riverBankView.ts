@@ -24,6 +24,8 @@ export interface BankHost {
   /** the additive layer the boats' lanterns shine into */
   lights: Container;
   context: BankContext;
+  /** a plant of this name that the wind may move (treeSway.ts) */
+  sway?(s: Sprite, kind: string): void;
   /** the tile is in sight */
   revealed(x: number, y: number): boolean;
   surface(x: number, y: number): { x: number; y: number };
@@ -147,6 +149,7 @@ export class RiverBanks {
     const body = this.sprite(key, at, low ? this.host.ground : this.host.objects)!;
     body.zIndex = depthKey(piece.x, piece.y, 10);
     body.tint = this.host.tint();
+    this.host.sway?.(body, piece.id);
     const { map } = this.host;
     const phase =
       hash2(

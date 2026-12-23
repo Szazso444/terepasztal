@@ -1,7 +1,7 @@
 import {
   BufferImageSource,
   Container,
-  MeshSimple,
+  Mesh,
   RendererType,
   Sprite,
   Texture,
@@ -9,6 +9,8 @@ import {
   type TextureSource,
 } from 'pixi.js';
 import { buildTuftMeshes } from './grassTufts';
+import { GrassWind } from './grassWind';
+import type { WindState } from '../sim/wind';
 import { type LandscapeMap } from './landscapeModel';
 import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
@@ -187,6 +189,11 @@ type Chunk = {
   base: Texture;
   sharp: Texture | null;
   sharpVersion: number;
+  /** the season its base picture was painted in */
+  look: string;
+  /** the picture of the season before, fading out over the new one, and for how long it has (ms) */
+  before: { sprite: Sprite; texture: Texture } | null;
+  faded: number;
 };
 type View = { x: number; y: number; w: number; h: number };
 /** A caller of `whenViewPainted`, waiting for the answer; `timer` is null once it has gone off. */
@@ -210,6 +217,8 @@ export interface TileBox {
   x1: number;
   y1: number;
 }
+/** How long a chunk takes to go from one season's picture to the next (ms). */
+const SEASON_FADE_MS = 1800;
 export class Landscape {
   readonly root = new Container({ cullableChildren: true, sortableChildren: true });
   private slots: Slot[] = [];
@@ -223,7 +232,10 @@ export class Landscape {
   private view: View | null = null;
   private focusKey = '';
   private chunks = new Map<string, Chunk>();
+  private readonly grass = new GrassWind();
   private tint = 0xffffff;
+  /** how much of the ground the winter's snow covers, 0..1 */
+  private snow = 0;
   private dirtyTiles: { x: number; y: number }[] = [];
   /** Where the ground moved or was first painted since `takeChanged`; null: anywhere. */
   private changed: TileBox[] | null = null;
@@ -284,7 +296,9 @@ export class Landscape {
       this.watchers.clear();
       // Nothing will be painted for anyone still waiting.
       this.settleWaiters();
+      this.grass.destroy();
       for (const c of this.chunks.values()) {
+        c.before?.texture.destroy(true);
         if (c.base !== Texture.EMPTY) c.base.destroy(true);
         c.sharp?.destroy(true);
       }
@@ -358,6 +372,7 @@ export class Landscape {
     );
     this.contextLost = true;
     for (const [id, c] of this.chunks) {
+      this.dropBefore(c);
       if (c.base !== Texture.EMPTY) c.base.destroy(true);
       c.sharp?.destroy(true);
       c.base = Texture.EMPTY;
@@ -486,19 +501,29 @@ export class Landscape {
       this.pump();
       return;
     }
-    const old = c.base;
+    let old = c.base,
+      kept = false;
+    if (old !== Texture.EMPTY && c.look !== this.look) {
+      // a season's turn: what was shown fades out over the new picture
+      const shown = c.sprite.texture;
+      this.fadeOut(c);
+      if (shown === c.sharp) c.sharp = null;
+      else old = Texture.EMPTY;
+      if (old === Texture.EMPTY) kept = true;
+    }
+    c.look = this.look;
     c.base = texture;
     if (c.sharp && c.sharpVersion !== data.version) {
       c.sharp.destroy(true);
       c.sharp = null;
     }
     this.show(c);
-    this.setTufts(c.details, data.grass, data.tint);
+    this.setTufts(c.details, data.grass, data.tint, data.left, data.top);
     c.details.position.set(data.left, data.top);
     this.paintCount++;
     this.paintMilliseconds += data.ms;
     if (old !== Texture.EMPTY) old.destroy(true);
-    else {
+    else if (!kept) {
       this.visibilityVersion++;
       // the fallback ground under the chunks round it may go too (`covers`)
       this.changed?.push({
@@ -549,6 +574,37 @@ export class Landscape {
     this.pending.clear();
     this.sharpPending.clear();
     this.settleWaiters();
+  }
+  /** The season of the ground, as one word: its colour and its snow. */
+  private get look() {
+    return `${this.tint},${this.snow}`;
+  }
+  /** The picture chunk `c` shows goes over it and fades out; it is let go when it has. */
+  private fadeOut(c: Chunk) {
+    this.dropBefore(c);
+    const texture = c.sprite.texture,
+      before = new Sprite({ texture, cullable: true });
+    before.position.copyFrom(c.sprite.position);
+    before.scale.copyFrom(c.sprite.scale);
+    before.zIndex = c.sprite.zIndex + 0.005;
+    this.root.addChild(before);
+    c.before = { sprite: before, texture };
+    c.faded = 0;
+  }
+  private dropBefore(c: Chunk) {
+    if (!c.before) return;
+    c.before.sprite.destroy();
+    c.before.texture.destroy(true);
+    c.before = null;
+  }
+  /** `ms` later: the pictures of the season before fade on. */
+  private fade(ms: number) {
+    for (const c of this.chunks.values()) {
+      if (!c.before) continue;
+      c.faded += ms;
+      if (c.faded >= SEASON_FADE_MS) this.dropBefore(c);
+      else c.before.sprite.alpha = 1 - c.faded / SEASON_FADE_MS;
+    }
   }
   private show(c: Chunk) {
     const sharp = this.sharpShown && c.sharp;
@@ -644,6 +700,7 @@ export class Landscape {
         relief: this.relief,
         version: this.version,
         tint: this.tint,
+        snow: this.snow,
         city: [...this.city],
         doorsteps: this.doorsteps,
         yards: this.yards,
@@ -652,21 +709,27 @@ export class Landscape {
       });
   }
   /** Replaces a chunk's tufts with one mesh per colour group, or none for `null`. */
-  private setTufts(details: Container, grass: ArrayLike<number> | null, tint: number) {
-    for (const old of details.removeChildren()) old.destroy();
-    if (!grass) return;
-    for (const m of buildTuftMeshes(grass, tint)) {
-      if (m.indices.length === 0) continue;
-      const mesh = new MeshSimple({
-        texture: Texture.WHITE,
-        vertices: m.positions,
-        uvs: new Float32Array(m.positions.length),
-        indices: m.indices,
-      });
-      mesh.tint = m.colour;
-      mesh.alpha = m.alpha;
-      details.addChild(mesh);
+  private setTufts(
+    details: Container,
+    grass: ArrayLike<number> | null,
+    tint: number,
+    left = 0,
+    top = 0,
+  ) {
+    for (const old of details.removeChildren()) {
+      // its geometry is its own, the shader is not
+      const { geometry } = old as Mesh;
+      old.destroy();
+      geometry.destroy(true);
     }
+    if (!grass) return;
+    const bends = this.gpu?.type === RendererType.WEBGL && typeof document !== 'undefined';
+    for (const m of buildTuftMeshes(grass, tint, left, top))
+      if (m.indices.length) details.addChild(this.grass.mesh(m, bends));
+  }
+  /** `dt` seconds later, in this wind: the grass bends. */
+  blow(dt: number, wind: WindState) {
+    this.grass.update(dt, wind);
   }
   add(x: number, y: number, w: number, h: number) {
     const id = `${x},${y}`;
@@ -686,6 +749,9 @@ export class Landscape {
       base: Texture.EMPTY,
       sharp: null,
       sharpVersion: -1,
+      look: '',
+      before: null,
+      faded: 0,
     });
     this.pending.add(id);
     this.focusKey = '';
@@ -882,7 +948,9 @@ export class Landscape {
    */
   private watch() {
     const now = performance.now();
-    this.awake += Math.min(Math.max(0, now - this.lastFlush), FRAME_LIMIT_MS);
+    const passed = Math.min(Math.max(0, now - this.lastFlush), FRAME_LIMIT_MS);
+    this.awake += passed;
+    this.fade(passed);
     this.lastFlush = now;
     const late = this.slots.find(({ job }) => job && this.awake - job.sent > JOB_TIMEOUT_MS);
     if (late?.job)
@@ -963,9 +1031,11 @@ export class Landscape {
       }
     return true;
   }
-  setTint(tint: number) {
-    if (tint === this.tint || this.failed) return;
+  /** The season's colour over the ground, and how much of it the winter's snow covers (0..1). */
+  setTint(tint: number, snow = 0) {
+    if ((tint === this.tint && snow === this.snow) || this.failed) return;
     this.tint = tint;
+    this.snow = snow;
     this.invalid = true;
     this.allDirty = true;
   }

@@ -1,0 +1,382 @@
+/*
+ * The workshop (craftingScreen.ts): the model line on the left, the picked model on the side, and
+ * the three cards of a draw over both.
+ */
+.k-frame.wl-frame {
+  width: min(1500px, 95vw);
+  height: min(880px, 90vh);
+}
+.k-page.wl {
+  flex-direction: row;
+  overflow: hidden;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+.wl-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.k-seg.wl-ages button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  padding: 5px 12px;
+}
+.k-seg.wl-ages .wl-locked {
+  opacity: 0.6;
+}
+.wl-hint {
+  color: var(--amber);
+  font-size: 14px;
+}
+.wl-rows,
+.wl-side {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-light) transparent;
+}
+.wl-rows {
+  flex: 1;
+  padding-right: 4px;
+}
+.wl-shead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  background: var(--stone);
+}
+.wl-shead h3 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 18px;
+  color: var(--text-bright);
+}
+.wl-why {
+  flex: 1;
+  text-align: right;
+  color: var(--text-dim);
+}
+.wl-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-light) transparent;
+}
+.wl-strip > .wl-model {
+  flex: 0 0 180px;
+}
+.wl-model {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 4px 4px 6px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  background: var(--stone-dark);
+  border: 2px solid var(--border-dark);
+  cursor: pointer;
+}
+.wl-model:hover {
+  border-color: var(--border-light);
+}
+.wl-model.sel {
+  border-color: var(--amber);
+  background: var(--stone-light);
+}
+.wl-model:focus-visible {
+  outline: 2px solid var(--cyan);
+}
+/* a model's picture, lit from behind so a black engine reads on it */
+.wl-pic {
+  position: relative;
+  display: block;
+  flex: none;
+  height: clamp(84px, 13vh, 150px);
+  background: radial-gradient(ellipse at 50% 55%, #66745f, #35463a 78%);
+}
+/* not known yet: its shape only, something to look forward to */
+.hidden-model .wl-pic > *,
+.wl-pic.wl-silhouette > * {
+  filter: brightness(0.15);
+  opacity: 0.8;
+}
+.hidden-model .wl-name {
+  color: var(--text-dim);
+}
+.wl-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wl-marks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+.wl-state {
+  margin-left: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.wl-model.owned .wl-state,
+.wl-model.ready .wl-state {
+  color: var(--text-good);
+}
+.wl-model.short .wl-state {
+  color: var(--amber);
+}
+.wl-num {
+  font-size: 12px;
+  line-height: 1.3;
+}
+.wl-model > .wl-num {
+  min-height: 2.6em;
+}
+.wl-num.good,
+.wl-num.first,
+.wl-status.good {
+  color: var(--text-good);
+}
+.wl-num.mixed,
+.wl-status.wait {
+  color: var(--amber);
+}
+.wl-num.bad {
+  color: var(--text-bad);
+}
+.wl-num.same {
+  color: var(--text-dim);
+}
+
+/* ---- the side ---- */
+.wl-side {
+  flex: none;
+  width: 310px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--stone-dark);
+  border: 1px solid var(--border-dark);
+}
+.wl-side > * {
+  flex: none;
+}
+.wl-side h2 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 20px;
+  line-height: 1.15;
+}
+.wl-pic.wl-big {
+  height: 130px;
+}
+.wl-clickable {
+  cursor: pointer;
+}
+.wl-versus {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wl-versus small,
+.wl-cost small {
+  color: var(--text-dim);
+}
+.wl-versus .wl-num {
+  font-size: 17px;
+  font-weight: 700;
+}
+.wl-stats {
+  color: var(--text-dim);
+}
+.wl-cost {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wl-row .ec-res {
+  width: 18px;
+  height: 18px;
+}
+.wl-row b {
+  margin-left: auto;
+  font-size: 15px;
+  color: var(--text-good);
+}
+.wl-row.short b {
+  color: var(--text-bad);
+}
+/* the buttons stay in reach on a short window */
+.wl-side > .wl-actions {
+  position: sticky;
+  bottom: -6px;
+  margin-top: auto;
+  padding: 6px 0;
+  background: var(--stone-dark);
+}
+.wl-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.wl-actions .btn.wl-want {
+  font-size: 15px;
+  font-weight: 700;
+  padding: 9px 8px;
+}
+.wl-nowant {
+  text-align: center;
+  color: var(--amber);
+  padding: 6px 0;
+}
+.wl-stock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wl-stock .btn {
+  flex: 1;
+}
+.wl-risk {
+  color: var(--amber);
+  font-size: 12px;
+}
+
+/* ---- the draw ---- */
+.wl-draw {
+  display: none;
+}
+.wl.drawing .wl-main,
+.wl.drawing .wl-side {
+  display: none;
+}
+.wl.drawing .wl-draw {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  overflow: auto;
+}
+.wl-draw h2 {
+  margin: auto 0 8px;
+  font-family: var(--font-title);
+  color: var(--text-bright);
+}
+.wl-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 330px));
+  gap: 14px;
+  justify-content: center;
+  width: 100%;
+  margin-bottom: auto;
+  perspective: 1200px;
+}
+.wl-card {
+  position: relative;
+  transform-style: preserve-3d;
+}
+.wl-face,
+.wl-back {
+  backface-visibility: hidden;
+  border: 2px solid var(--border-light);
+  background: var(--stone-dark);
+}
+.wl-face {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 8px;
+}
+.wl-face h3 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 19px;
+}
+.wl-face .wl-pic {
+  height: 170px;
+}
+.wl-face .wl-num {
+  font-size: 15px;
+  font-weight: 700;
+}
+.wl-face .wl-actions {
+  margin-top: auto;
+}
+.wl-face .btn.wl-keep {
+  font-size: 15px;
+  padding: 8px;
+}
+.wl-face .btn.wl-keep:hover {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.wl-tag {
+  text-align: center;
+  font-weight: 700;
+  color: var(--text-good);
+}
+.wl-tag.known {
+  color: var(--text-dim);
+}
+.wl-back {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotateY(180deg);
+}
+.wl-back svg {
+  width: 72px;
+  height: 72px;
+  color: var(--amber);
+}
+.wl-draw.turning .wl-card {
+  animation: wl-turn 0.4s ease-in-out both;
+  animation-delay: calc(var(--i) * 0.35s + 0.1s);
+}
+@keyframes wl-turn {
+  from {
+    transform: rotateY(180deg);
+  }
+  to {
+    transform: rotateY(0deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl-draw.turning .wl-card {
+    animation: none;
+  }
+}

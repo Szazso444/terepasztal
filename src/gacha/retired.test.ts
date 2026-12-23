@@ -169,10 +169,10 @@ describe('recipe pools and retired models', () => {
       retiring(rest, () => {
         for (const seed of [5, 6, 7]) {
           const w = workshop(seed);
-          for (let n = 0; n < 6; n++) {
-            expect(w.crafting.draw(kind, tier)?.cards, name).toEqual([kept]);
-            expect(w.crafting.choose(kept, w.stock)?.defId, name).toBe(kept);
-          }
+          expect(w.crafting.draw(kind, tier)?.cards, name).toEqual([kept]);
+          expect(w.crafting.choose(kept, w.stock)?.defId, name).toBe(kept);
+          // with its recipe known nothing new is left to give, so no further draw is sold
+          expect(w.crafting.drawOff(kind, tier), name).toBe('noneUseful');
           expect([...w.crafting.recipes], name).toEqual([kept]);
         }
       });

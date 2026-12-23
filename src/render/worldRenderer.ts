@@ -68,6 +68,8 @@ import { underPaintedWater } from './terrainMaterials';
 import { doorstepChanges, pavingDoorsteps, type PavingDoor } from './townPaving';
 import { PAL, type RGB } from '../art/palette';
 import type { WearState } from '../sim/wear';
+import type { Season } from '../sim/weather';
+import type { WindState } from '../sim/wind';
 import type { JoinSet, WornState } from '../art/trackIllustrated';
 import { frameLine, tileVariant, joinedFrame, wornFrame, type TrackClass } from '../world/track';
 import BRIDGE_KIT_JSON from './bridgeKit.json';
@@ -112,6 +114,7 @@ import { BuildingLife } from './buildingLife';
 import { DesertWind } from './desertWind';
 import { Puddles } from './puddles';
 import { TreeSway } from './treeSway';
+import { LeafFall } from './leafFall';
 import { AmbientLife } from './ambientLife';
 import { Wildlife } from './wildlife';
 import { doorSides, roadCode, roadSides } from './roadShape';
@@ -388,6 +391,8 @@ export class WorldRenderer {
   readonly buildingLife: BuildingLife;
   /** the trees in the wind */
   readonly treeSway = new TreeSway();
+  /** leaves, blossom and powder snow on the wind */
+  readonly leafFall = new LeafFall();
   /** birds over the forest, animals by the farms, a flag and figures on the stations */
   readonly ambient: AmbientLife;
   /** the birds and the wild animals */
@@ -488,7 +493,7 @@ export class WorldRenderer {
     string,
     { x: number; y: number; dx: number; dy: number; marker: boolean }
   >();
-  private surfaces = new SurfaceAssets();
+  readonly surfaces = new SurfaceAssets();
   private windowLights = new Map<string, Sprite>();
   /** The warm pool of light each lit building throws on the ground at night, by structure. */
   private lightPools = new Map<string, Sprite>();
@@ -726,6 +731,7 @@ export class WorldRenderer {
       this.lights,
       this.harvest.layer,
       this.objects,
+      this.leafFall.root,
       this.fog,
       this.fogHem,
       this.stripFront,
@@ -753,6 +759,7 @@ export class WorldRenderer {
       this.overlay,
     ]);
     this.banks = new RiverBanks({
+      sway: (s, kind) => this.treeSway.add(s, kind, null, `banks/${kind}`),
       atlas,
       map,
       objects: this.objects,
@@ -775,6 +782,7 @@ export class WorldRenderer {
       hidden: (x, y) => this.beamOver(x, y),
     });
     this.dressing = new Dressing({
+      sway: (s, kind) => this.treeSway.add(s, kind, null, `dressing/${kind}`),
       atlas,
       map,
       objects: this.objects,
@@ -1437,7 +1445,7 @@ export class WorldRenderer {
     s.tint = this.propTint;
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
     this.lay(s, x, y);
-    this.treeSway.add(s, p.kind, (level) => this.surfaces.faded(key, f, level));
+    this.treeSway.add(s, p.kind, (level) => this.surfaces.faded(key, f, level), key);
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */
@@ -2046,9 +2054,29 @@ export class WorldRenderer {
   private summitTint() {
     return this.landscape.style.summitMatch === undefined ? this.groundTint : 0xffffff;
   }
-  setSeasonTint(ground: number, props: number) {
+  /**
+   * `dt` seconds on for what the wind moves in `view`: trees, plants, grass and what it takes off
+   * them. 0 while the game is paused.
+   */
+  blow(
+    dt: number,
+    wind: WindState,
+    season: Season,
+    view: { x: number; y: number; w: number; h: number },
+  ) {
+    this.treeSway.update(dt, wind, view);
+    this.landscape.blow(dt, wind);
+    this.leafFall.root.visible = true;
+    this.leafFall.update(dt, wind, season, this.treeSway.inView(view));
+  }
+  /** Seen from far off nothing sways, and no leaf is seen. */
+  rest() {
+    this.leafFall.root.visible = false;
+  }
+  /** The season over the ground and what stands on it; `snow` is how much of the ground it covers. */
+  setSeasonTint(ground: number, props: number, snow = 0) {
     this.groundTint = ground;
-    this.landscape.setTint(ground);
+    this.landscape.setTint(ground, snow);
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
@@ -3312,8 +3340,13 @@ export class WorldRenderer {
     s.zIndex = this.sortAmongEquals(id, depthKey(x, y, layer), foot);
     // only a building has window lights and a ground fit; drop those of a building shown before
     // nor has one that stands in a room inside a mountain: no ground to fit, no sky over it
-    if (!building || this.floorUnder(id, x, y) !== undefined) this.dropBuildingDressing(id);
-    else {
+    const underRock = this.floorUnder(id, x, y) !== undefined;
+    if (!building || underRock) {
+      this.dropBuildingDressing(id);
+      // a depot at its own size is a copy too, for the winter's snow on its roof (seasonCoat.ts)
+      if (!marker && !underRock && frame.startsWith('structures/depot'))
+        s.texture = this.surfaces.picture(frame, f);
+    } else {
       // a copy of its atlas frame, texel for texel, sampled without mipmaps (surfaceAssets.ts)
       s.texture = this.surfaces.picture(frame, f);
       this.buildingLife.place(id, s, frame, building.scale);
@@ -3730,6 +3763,7 @@ export class WorldRenderer {
     this.atmosphere.apply(color);
     // the front of the edge strip stands over the night overlay, as the objects do; its back lies
     // under it, and the two take the same colour
+    this.leafFall.root.tint = color;
     writeTint(this.stripFront, color);
     writeTint(this.reefFront, color);
   }

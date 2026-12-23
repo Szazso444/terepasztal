@@ -380,6 +380,8 @@ const TERRAIN_SNOW = [234, 239, 246];
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export class SurfaceAssets {
+  /** Puts a copied picture under the season (seasonCoat.ts); the world sets it. */
+  coat: ((key: string, f: FrameInfo, copied: Texture) => Texture) | null = null;
   private pictures = new Map<string, Texture>();
   private windows = new Map<string, Texture>();
   private landmarkTextures = new Map<string, Texture>();
@@ -395,10 +397,14 @@ export class SurfaceAssets {
   picture(key: string, f: FrameInfo) {
     let result = this.pictures.get(key);
     if (!result) {
-      result = texture(copy(f).canvas, f);
+      result = this.seasoned(key, f, copy(f).canvas);
       this.pictures.set(key, result);
     }
     return result;
+  }
+  private seasoned(key: string, f: FrameInfo, canvas: HTMLCanvasElement) {
+    const copied = texture(canvas, f);
+    return this.coat?.(key, f, copied) ?? copied;
   }
   /**
    * Picture `key` see-through at `level` (0..1), its crown a little less so than its trunk. The
@@ -416,7 +422,7 @@ export class SurfaceAssets {
           data[(y * w + x) * 4 + 3] = Math.round(data[(y * w + x) * 4 + 3] * k);
       }
       ctx.putImageData(pixels, 0, 0);
-      result = texture(canvas, f);
+      result = this.seasoned(key, f, canvas);
       this.pictures.set(id, result);
     }
     return result;
@@ -448,7 +454,7 @@ export class SurfaceAssets {
         ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
       }
       result = {
-        picture: texture(canvas, f),
+        picture: this.seasoned(key, f, canvas),
         load: {
           texture: canvasTexture(cut, width / res, height / res, false),
           anchorX: (x(crane.pivot[0]) - left) / width,

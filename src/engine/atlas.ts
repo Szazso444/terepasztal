@@ -137,9 +137,11 @@ export class AtlasRegistry {
   upload: ((source: TextureSource) => Promise<void>) | null = null;
   /**
    * Finishes the picture of a file (`page`, its name) before its frames are drawn from it: what it
-   * returns is what they use. The game sets it, for the tone of the rolling stock.
+   * returns is what they use. The game sets it, for the tone of the rolling stock and the seasons.
    */
-  tone: ((page: string, source: ImageSource) => TextureSource) | null = null;
+  tone:
+    ((page: string, source: ImageSource, frames: AtlasImage['frames']) => TextureSource) | null =
+    null;
 
   constructor(
     /** groups whose file pair ships with the game; the build's list unless a test gives one */
@@ -330,7 +332,7 @@ export class AtlasRegistry {
       scaleMode: resolution > 1 || atlas.smooth ? 'linear' : 'nearest',
       autoGenerateMipmaps: resolution > 1,
     });
-    const source = (file !== undefined && this.tone?.(file, image)) || image;
+    const source = (file !== undefined && this.tone?.(file, image, atlas.frames)) || image;
     if (own) own.sources.push(source);
     else this.sources.push(source);
     for (const [key, f] of Object.entries(atlas.frames)) {

@@ -1,0 +1,174 @@
+/**
+ * Trains the game proposes: one from what stands free in the shed (`suggestTrain`), and the next
+ * goals to build towards (`nextGoals`).
+ */
+import type { LocoDef, WagonDef } from '../data/content';
+import {
+  isRetired,
+  itemDef,
+  itemKind,
+  levelMul,
+  locoDef,
+  wagonDef,
+  type Item,
+} from '../gacha/items';
+import { cargoDef } from './cargo';
+import { gaugeOf } from './compat';
+import { MAX_WAGONS } from './fleet';
+import type { Station } from './stations';
+import { goalDepot, goalOf, goalPlan, type GoalDeps, type TrainGoal } from './trainGoal';
+
+/** Days of one stop's output a suggested train is filled to. */
+const FILL_DAYS = 1.5;
+
+/** A wagon that carries goods: no service cart, no maintenance wagon. */
+function freight(d: WagonDef) {
+  return !d.service && !d.maintenance && d.capacity > 0;
+}
+/** Tonnes of a wagon full of the heaviest thing it takes. */
+function loadedWeight(d: WagonDef, level = 1) {
+  const per = Math.max(0, ...(d.accepts ?? []).map((c) => cargoDef(c).weight));
+  return d.weight + d.capacity * levelMul(level) * per;
+}
+
+/** Units a day of each good the route's stops make and another of its stops takes. */
+function routeGoods(stops: Station[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of stops) {
+    const made = s.producedCargo();
+    for (const good of made) {
+      const taken = stops.some(
+        (o) => o !== s && (o.accepts(good) || (o.isStore && cargoDef(good).class !== 'people')),
+      );
+      if (!taken) continue;
+      // a week is seven days
+      const perDay = (s.productionPerWeek * s.productionMul) / 7 / made.length;
+      out.set(good, (out.get(good) ?? 0) + perDay);
+    }
+  }
+  return out;
+}
+
+export type SuggestDeps = GoalDeps;
+
+/**
+ * A train to send out of this depot from free stock: the strongest engine that runs from it, and
+ * wagons for what its automatic route makes, up to about a day or two of output and never more
+ * than the engine hauls fully loaded. Null when there is no engine, route or fitting wagon.
+ */
+export function suggestTrain(depot: Station, deps: SuggestDeps): TrainGoal | null {
+  const { fleet, inventory, builder } = deps;
+  const fits = (i: Item) =>
+    gaugeOf(itemDef(i.defId)) === (depot.def.gauge ?? 'regular') &&
+    !fleet.modelDeployReason(itemDef(i.defId), depot);
+  const rating = (i: Item) => locoDef(i.defId).power * levelMul(i.level);
+  // an engine with a mending skill is for maintenance trains: taken only when it is all there is
+  const loco = inventory
+    .free('loco')
+    .filter(fits)
+    .sort(
+      (a, b) =>
+        Number(!!locoDef(a.defId).mendSkill) - Number(!!locoDef(b.defId).mendSkill) ||
+        rating(b) - rating(a),
+    )[0];
+  if (!loco) return null;
+  const stops = fleet.autoSchedule(depot).flatMap((s) => builder.stationById(s.stationId) ?? []);
+  if (stops.length < 2) return null;
+  const goods = [...routeGoods(stops)].sort((a, b) => b[1] - a[1]);
+  const free = inventory
+    .free('wagon')
+    .filter((i) => fits(i) && freight(wagonDef(i.defId)))
+    .sort((a, b) => wagonDef(b.defId).capacity - wagonDef(a.defId).capacity);
+  const wagons: string[] = [];
+  const room = new Map<string, number>();
+  let haul = rating(loco);
+  // one wagon a good in turn, so every good on the route gets its share
+  for (let added = true; added && wagons.length < MAX_WAGONS;) {
+    added = false;
+    for (const [good, perDay] of goods) {
+      if ((room.get(good) ?? 0) >= Math.max(1, perDay * FILL_DAYS)) continue;
+      const at = free.findIndex((i) => {
+        const d = wagonDef(i.defId);
+        return !!d.accepts?.includes(good) && loadedWeight(d, i.level) <= haul;
+      });
+      if (at < 0 || wagons.length >= MAX_WAGONS) continue;
+      const [item] = free.splice(at, 1);
+      haul -= loadedWeight(wagonDef(item.defId), item.level);
+      room.set(good, (room.get(good) ?? 0) + wagonDef(item.defId).capacity * levelMul(item.level));
+      wagons.push(item.defId);
+      added = true;
+    }
+  }
+  if (!wagons.length) return null;
+  return { locos: [loco.defId], wagons, depotId: depot.id };
+}
+
+interface Candidate {
+  goal: TrainGoal;
+  /** what the goods to build are worth at their base price */
+  price: number;
+  /** wagon room times the slowest engine's speed: what the train can move */
+  moves: number;
+}
+
+/**
+ * Up to two different goals that can run in this age, built from known recipes, free stock and the
+ * trains in service: first the cheapest that still needs something built, then the one that moves
+ * the most (given only when it moves more than the first).
+ */
+export function nextGoals(deps: GoalDeps): TrainGoal[] {
+  const { crafting, inventory, fleet } = deps;
+  const available = (kind: 'loco' | 'wagon') => {
+    const ids = new Set(inventory.free(kind).map((i) => i.defId));
+    for (const id of crafting.recipes) if (!isRetired(id) && itemKind(id) === kind) ids.add(id);
+    // only what a goal of that vehicle alone is not blocked on
+    return [...ids].filter((id) => {
+      const alone =
+        kind === 'loco'
+          ? { locos: [id], wagons: [], depotId: null }
+          : { locos: [], wagons: [id], depotId: null };
+      return !goalPlan(alone, deps).blockers.length;
+    });
+  };
+  const locos = available('loco');
+  const wagons = available('wagon').filter((id) => freight(wagonDef(id)));
+  const longest = Math.max(0, ...fleet.trains.map((t) => t.wagons.length));
+  const cap = Math.min(MAX_WAGONS, Math.max(4, longest + 2));
+
+  const goals: TrainGoal[] = [];
+  for (const l of locos)
+    for (const w of wagons) {
+      if (gaugeOf(itemDef(l)) !== gaugeOf(itemDef(w))) continue;
+      for (let n = 1; n <= cap; n++)
+        goals.push({ locos: [l], wagons: Array<string>(n).fill(w), depotId: null });
+    }
+  for (const t of fleet.trains) {
+    const like = goalOf(t);
+    const same: TrainGoal = { locos: like.locos, wagons: like.wagons, depotId: like.depotId };
+    for (const l of locos) goals.push({ ...same, locos: [l] });
+    if (same.wagons.length < MAX_WAGONS)
+      for (const w of wagons) goals.push({ ...same, wagons: [...same.wagons, w] });
+  }
+
+  const candidates: Candidate[] = [];
+  for (const goal of goals) {
+    const engines: LocoDef[] = goal.locos.map(locoDef);
+    const cars = goal.wagons.map(wagonDef);
+    const haul = engines.reduce((a, d) => a + d.power, 0);
+    const load = cars.reduce((a, d) => a + loadedWeight(d), 0);
+    const room = cars.reduce((a, d) => a + d.capacity, 0);
+    if (!engines.length || !room || load > haul) continue;
+    const plan = goalPlan(goal, deps);
+    if (!plan.toBuild.length || plan.unlearned.length || plan.blockers.length) continue;
+    if (!goalDepot(goal, deps)) continue;
+    const price = Object.entries(plan.cost).reduce((a, [k, v]) => a + v * cargoDef(k).price, 0);
+    candidates.push({ goal, price, moves: room * Math.min(...engines.map((d) => d.speed)) });
+  }
+
+  const near = [...candidates].sort((a, b) => a.price - b.price || b.moves - a.moves)[0];
+  if (!near) return [];
+  const big = candidates
+    .filter((c) => c.moves > near.moves)
+    .sort((a, b) => b.moves - a.moves || a.price - b.price)[0];
+  return big ? [near.goal, big.goal] : [near.goal];
+}

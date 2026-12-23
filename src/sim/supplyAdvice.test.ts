@@ -1,0 +1,131 @@
+import { afterEach, describe, it, expect } from 'vitest';
+import { line, simWorld, station, type SimWorld } from '../testing/simWorld';
+import { Rng } from '../engine/rng';
+import { content } from '../data/content';
+import { GAME_MODES, supplyOfMode, type GameMode } from './gameMode';
+import { rules } from './rules';
+import { STATION_DEFS } from './stations';
+import { goalMakers, supplyAdvice, type Fix } from './supplyAdvice';
+import { emptyGoal, goalPlan } from './trainGoal';
+
+const before = { ...rules };
+afterEach(() => Object.assign(rules, before));
+
+const GOODS = ['iron', 'wood', 'stone', 'coal'];
+
+function world(mode: GameMode): SimWorld {
+  const w = simWorld({ terrain: 'grass', size: 64, mode, supply: supplyOfMode(mode) });
+  line(w, 8, 30, 50);
+  station(w, 'depot', 51, 29);
+  return w;
+}
+
+/** A fix the player can act on, or one that comes by itself. */
+function check(w: SimWorld, good: string, need: number, fix: Fix) {
+  const store = w.stores.selected!;
+  switch (fix.kind) {
+    case 'standing':
+      expect(w.builder.stations.length + w.builder.buildings.size).toBeGreaterThan(0);
+      if (fix.why === 'input') expect(fix.good).toBeTruthy();
+      break;
+    case 'haul':
+      expect(w.builder.stationById(fix.at.id)).toBeDefined();
+      break;
+    case 'build':
+    case 'more': {
+      const defs = fix.maker === 'station' ? STATION_DEFS : content.buildings;
+      const def = defs.find((d) => d.id === fix.defId)!;
+      expect(def.tier).toBeLessThanOrEqual(w.economy.tier);
+      break;
+    }
+    case 'buy':
+      expect(fix.units).toBeGreaterThanOrEqual(1);
+      expect(fix.money).toBeLessThanOrEqual(w.economy.money);
+      expect(fix.units).toBeLessThanOrEqual(store.cap(good) - store.get(good));
+      break;
+    case 'sell':
+      expect(store.get(fix.good)).toBeGreaterThanOrEqual(fix.units);
+      expect(fix.units).toBeGreaterThanOrEqual(1);
+      break;
+    case 'wait':
+      if (need <= store.get(good)) expect(fix.days).toBe(0);
+      else expect(fix.days === null || fix.days > 0).toBe(true);
+  }
+}
+
+describe('supplyAdvice: never a dead end', () => {
+  for (const mode of GAME_MODES)
+    it(`${mode}: whatever the stock and the money, the fix can be acted on`, () => {
+      const rng = new Rng(17);
+      for (let n = 0; n < 150; n++) {
+        const w = world(mode);
+        const store = w.stores.selected!;
+        w.economy.money = rng.pick([0, 1, 20, 300, 100000]);
+        const held = rng.pick([0, 1, 10, 60, 2000]);
+        for (const good of [...GOODS, 'wheat', 'water']) if (rng.chance(0.6)) store.add(good, held);
+        let x = 10;
+        for (const id of ['lumber', 'quarry', 'farm'])
+          if (rng.chance(0.3)) station(w, id, (x += 9), 29);
+        const good = rng.pick(GOODS);
+        const need = rng.int(1, 400);
+        const advice = supplyAdvice(good, need, w);
+        check(w, good, need, advice.fix);
+        // a corner with nothing to do is one with nothing to sell, no money and no maker
+        const { fix } = advice;
+        if (fix.kind === 'build' && fix.lacking && !fix.next) {
+          const spare = [...store.held()].some(([id, v]) => id !== good && v >= 1);
+          expect(spare, JSON.stringify(advice)).toBe(false);
+          expect(w.economy.money).toBeLessThan(w.trade.spotQuote(good).buy * 2);
+        }
+      }
+    });
+
+  it('asks for the trade desk or a maker when nothing makes the good', () => {
+    const w = world('normal');
+    w.economy.money = 100000;
+    expect(supplyAdvice('iron', 50, w).fix.kind).toBe('buy');
+    w.stores.selected!.add('wood', 1000);
+    w.stores.selected!.add('stone', 1000);
+    w.stores.selected!.add('iron', 10);
+    expect(supplyAdvice('iron', 500, w).fix.kind).toBe('build');
+  });
+
+  it('names the input a standing works lacks, with its own fix', () => {
+    const w = world('easy');
+    w.builder.free = true;
+    w.builder.placeBuilding(20, 34, 'grinder');
+    w.builder.free = false;
+    expect(w.builder.buildings.size).toBe(1);
+    w.economy.money = 100000;
+    const advice = supplyAdvice('iron', 50, w);
+    expect(advice.makers.map((m) => m.state)).toEqual(['input']);
+    expect(advice.fix).toMatchObject({ kind: 'standing', why: 'input', good: 'stone' });
+    expect(advice.fix.kind === 'standing' && advice.fix.next).toBeTruthy();
+  });
+
+  it('sends a train for goods that wait, where the mode needs hauling', () => {
+    for (const mode of GAME_MODES) {
+      const w = world(mode);
+      const lumber = station(w, 'lumber', 20, 29);
+      for (let i = 0; i < 20000; i++) lumber.tick(1);
+      const { fix } = supplyAdvice('wood', 500, w);
+      expect(fix.kind === 'haul', mode).toBe(mode !== 'easy');
+    }
+  });
+
+  it('counts a young window as a whole day', () => {
+    const w = world('normal');
+    const store = w.stores.selected!;
+    w.stores.tickUpkeep(1, new Map());
+    store.add('wood', 30);
+    expect(supplyAdvice('wood', 100, w).perDay).toBeCloseTo(30);
+  });
+
+  it('marks the makers of what a goal is short of', () => {
+    const w = world('normal');
+    station(w, 'lumber', 20, 29);
+    w.crafting.recipes.add('flatbed');
+    const plan = goalPlan({ ...emptyGoal(), wagons: ['flatbed'] }, w);
+    expect(goalMakers(plan, w).map((m) => m.good)).toContain('wood');
+  });
+});

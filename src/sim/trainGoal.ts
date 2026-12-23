@@ -1,0 +1,277 @@
+/**
+ * The train the player is putting together. It may hold vehicles not owned yet, and is then the
+ * player's goal: `goalPlan` says what is owned, what has to be built, what that costs and what
+ * stands in the way, and `buildGoal` builds it. Everything here is typed data, no text; the goal
+ * itself is kept on `Crafting` (`goal`, `saved`) and travels in the save's `crafting` block.
+ */
+import type { Cost, Gauge } from '../data/content';
+import { craftTier, lineOpen, type Crafting } from '../gacha/crafting';
+import type { Inventory } from '../gacha/inventory';
+import { itemDef, itemKind, locoDef, wagonDef, type Item } from '../gacha/items';
+import { lineAge } from '../world/track';
+import { CLASS_LINE, classOf, consistAccess, consistGauge } from './compat';
+import type { Builder } from './build';
+import type { Economy } from './economy';
+import { Fleet, MAX_LOCOS, MAX_WAGONS } from './fleet';
+import type { Station } from './stations';
+import type { StoreRegistry } from './stores';
+import type { TradeDesk } from './trade';
+import { consistPhysics, defaultLocoMode, type Train } from './trains';
+
+export interface TrainGoal {
+  /** model ids, one entry per vehicle, in consist order */
+  locos: string[];
+  wagons: string[];
+  /** the depot it is meant to roll out of; null picks by gauge (`Fleet.depotFor`) */
+  depotId: number | null;
+  name?: string;
+}
+
+/**
+ * What the train loop reads of a game; `Game` and `simWorld` both satisfy it. Each function of the
+ * loop names the part it needs.
+ */
+export interface LoopDeps {
+  builder: Pick<
+    Builder,
+    'stations' | 'buildings' | 'depotsOf' | 'stationById' | 'platformTiles' | 'kindCount'
+  >;
+  fleet: Pick<
+    Fleet,
+    | 'trains'
+    | 'byId'
+    | 'depotFor'
+    | 'depotClasses'
+    | 'modelDeployReason'
+    | 'autoSchedule'
+    | 'stationsServedBy'
+  >;
+  inventory: Inventory;
+  crafting: Crafting;
+  economy: Pick<Economy, 'tier' | 'money' | 'canAfford'>;
+  stores: Pick<StoreRegistry, 'selected' | 'worksStore'>;
+  trade: Pick<TradeDesk, 'spotQuote'>;
+}
+
+export type GoalDeps = Pick<
+  LoopDeps,
+  'builder' | 'fleet' | 'inventory' | 'crafting' | 'economy' | 'stores'
+>;
+
+export type Blocker =
+  /** the model has no recipe (or is retired): it cannot be built */
+  | { kind: 'recipe'; defId: string }
+  /** age `tier` has to begin first: the recipe's, or that of the line the model runs on */
+  | { kind: 'age'; defId: string; tier: number }
+  /** no depot of the consist's gauge */
+  | { kind: 'depot'; gauge: Gauge }
+  /** the depot has no gate track the whole consist may use */
+  | { kind: 'gate'; depotId: number }
+  /** vehicles of two gauges */
+  | { kind: 'mixed' }
+  /** the wagons alone weigh more than the engines haul, tonnes */
+  | { kind: 'heavy'; weight: number; haul: number };
+
+export interface GoalRow {
+  /** resource id */
+  id: string;
+  have: number;
+  need: number;
+  short: number;
+}
+
+export interface GoalPlan {
+  /** free copies the goal takes, highest level first */
+  useUids: { locos: number[]; wagons: number[] };
+  /** model ids still to be built, one entry per vehicle */
+  toBuild: string[];
+  /** the sum of what `toBuild` costs */
+  cost: Cost;
+  /** what is short first, the biggest relative gap first */
+  rows: GoalRow[];
+  /** models to build that have no recipe, each once */
+  unlearned: string[];
+  blockers: Blocker[];
+  /** the goal holds a vehicle, nothing is unlearned or blocked, and the materials are there */
+  ready: boolean;
+}
+
+export interface BuildResult {
+  /** uids for `Fleet.create`; a failed vehicle is missing from them */
+  locos: number[];
+  wagons: number[];
+  /** model ids built now */
+  built: string[];
+  /** model ids whose build failed */
+  failed: string[];
+  /** what the failed builds gave back */
+  refund: Cost;
+}
+
+export function emptyGoal(depotId: number | null = null): TrainGoal {
+  return { locos: [], wagons: [], depotId };
+}
+
+/** A goal like an existing train. */
+export function goalOf(train: Pick<Train, 'locos' | 'wagons' | 'depotId' | 'name'>): TrainGoal {
+  return {
+    locos: train.locos.map((l) => l.def.id),
+    wagons: train.wagons.map((w) => w.def.id),
+    depotId: train.depotId,
+    name: train.name,
+  };
+}
+
+/** The goal with one more of a model; the same goal when the consist has no room for it. */
+export function addToGoal(goal: TrainGoal, defId: string): TrainGoal {
+  const key = itemKind(defId) === 'loco' ? 'locos' : 'wagons';
+  const max = key === 'locos' ? MAX_LOCOS : MAX_WAGONS;
+  if (goal[key].length >= max) return goal;
+  return { ...goal, [key]: [...goal[key], defId] };
+}
+
+/** The goal with the last of a model taken out; the same goal when it holds none. */
+export function removeFromGoal(goal: TrainGoal, defId: string): TrainGoal {
+  const key = itemKind(defId) === 'loco' ? 'locos' : 'wagons';
+  const at = goal[key].lastIndexOf(defId);
+  if (at < 0) return goal;
+  return { ...goal, [key]: goal[key].filter((_, i) => i !== at) };
+}
+
+/** Whether a depot's gate track takes every vehicle of the consist. */
+function usable(depot: Station, models: readonly string[], fleet: GoalDeps['fleet']) {
+  const { classes } = consistAccess(models.map(itemDef));
+  return [...fleet.depotClasses(depot)].some((c) => classes.has(c));
+}
+
+/**
+ * The depot a goal rolls out of: the one it names when that is of its gauge, else the first of the
+ * gauge with usable track, else the first of the gauge. Null with none, or with two gauges.
+ */
+export function goalDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'builder'>) {
+  const models = [...goal.locos, ...goal.wagons];
+  const gauge = consistGauge(models.map(itemDef));
+  if (gauge === 'mixed') return null;
+  const found = deps.fleet.depotFor(gauge, goal.depotId);
+  if (typeof found === 'string') return null;
+  if (found.id === goal.depotId || usable(found, models, deps.fleet)) return found;
+  return (
+    deps.builder
+      .depotsOf(found.def.gauge ?? 'regular')
+      .find((d) => usable(d, models, deps.fleet)) ?? found
+  );
+}
+
+export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
+  const { inventory, crafting, stores, economy } = deps;
+  const taken = new Set<number>();
+  const toBuild: string[] = [];
+  const take = (defId: string): number | null => {
+    let best: Item | null = null;
+    for (const i of inventory.items)
+      if (i.defId === defId && i.assigned === null && !taken.has(i.uid))
+        if (!best || i.level > best.level) best = i;
+    if (!best) {
+      toBuild.push(defId);
+      return null;
+    }
+    taken.add(best.uid);
+    return best.uid;
+  };
+  const uids = (list: string[]) => list.map(take).filter((u): u is number => u !== null);
+  const useUids = { locos: uids(goal.locos), wagons: uids(goal.wagons) };
+
+  const cost: Cost = {};
+  for (const id of toBuild)
+    for (const [k, v] of Object.entries(crafting.instanceCost(id))) cost[k] = (cost[k] ?? 0) + v;
+  const store = stores.selected;
+  const rows: GoalRow[] = Object.entries(cost)
+    .map(([id, need]) => {
+      const have = store?.get(id) ?? 0;
+      return { id, have, need, short: Math.max(0, need - have) };
+    })
+    .sort((a, b) => b.short / b.need - a.short / a.need || b.short - a.short);
+
+  const models = [...goal.locos, ...goal.wagons];
+  const unique = [...new Set(models)];
+  const unlearned = [...new Set(toBuild)].filter(
+    (id) => !crafting.knows(id) || !!itemDef(id).retired,
+  );
+  const blockers: Blocker[] = [];
+  const gauge = consistGauge(models.map(itemDef));
+  let runs = false;
+  if (gauge === 'mixed') blockers.push({ kind: 'mixed' });
+  else if (gauge) {
+    const depot = goalDepot(goal, deps);
+    if (!depot) blockers.push({ kind: 'depot', gauge });
+    else if (!usable(depot, models, deps.fleet)) blockers.push({ kind: 'gate', depotId: depot.id });
+    else runs = true;
+  }
+  for (const defId of unlearned) blockers.push({ kind: 'recipe', defId });
+  for (const defId of unique) {
+    let tier = 0;
+    if (toBuild.includes(defId) && !crafting.ageOpen(craftTier(defId))) tier = craftTier(defId);
+    // a line still locked matters only while no track takes the consist
+    if (!runs && !lineOpen(defId, economy.tier))
+      tier = Math.max(tier, lineAge(CLASS_LINE[classOf(itemDef(defId))]));
+    if (tier > economy.tier) blockers.push({ kind: 'age', defId, tier });
+  }
+  // the empty weight alone, as `Fleet.create` asks it; vehicles still to be built are level 1
+  if (goal.locos.length && goal.wagons.length) {
+    const owned = useUids.locos.map((u) => inventory.byUid(u)!);
+    const engines = goal.locos.map((id) => {
+      const at = owned.findIndex((i) => i.defId === id);
+      const item = at >= 0 ? owned.splice(at, 1)[0] : null;
+      return { def: locoDef(id), level: item?.level ?? 1 };
+    });
+    const { haul } = consistPhysics(
+      engines.map((e, i) => ({
+        ...e,
+        mode: defaultLocoMode(i, e.def, engines[0].def),
+        engaged: true,
+      })),
+      [],
+    );
+    const weight = goal.wagons.reduce((a, id) => a + wagonDef(id).weight, 0);
+    if (weight > haul) blockers.push({ kind: 'heavy', weight, haul });
+  }
+  const paid = !toBuild.length || !!store?.canAfford(cost);
+  return {
+    useUids,
+    toBuild,
+    cost,
+    rows,
+    unlearned,
+    blockers,
+    ready: models.length > 0 && !unlearned.length && !blockers.length && paid,
+  };
+}
+
+/**
+ * Build everything the goal lacks, from the selected store: null, taking nothing, unless the plan
+ * is `ready` (so the materials are paid all or nothing). Each build keeps its chance of failing,
+ * and a failed one's share comes back to the store (`Crafting.craft`).
+ */
+export function buildGoal(goal: TrainGoal, deps: GoalDeps, now: number): BuildResult | null {
+  const plan = goalPlan(goal, deps);
+  if (!plan.ready) return null;
+  const out: BuildResult = {
+    locos: [...plan.useUids.locos],
+    wagons: [...plan.useUids.wagons],
+    built: [],
+    failed: [],
+    refund: {},
+  };
+  for (const defId of plan.toBuild) {
+    const res = deps.crafting.craft(defId, deps.stores.selected!, now);
+    if (!res) continue;
+    if (res.ok) {
+      (res.item.kind === 'loco' ? out.locos : out.wagons).push(res.item.uid);
+      out.built.push(defId);
+    } else {
+      out.failed.push(defId);
+      for (const [k, v] of Object.entries(res.refund)) out.refund[k] = (out.refund[k] ?? 0) + v;
+    }
+  }
+  return out;
+}

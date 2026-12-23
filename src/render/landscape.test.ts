@@ -785,6 +785,36 @@ describe('landscape painter', () => {
     expect(w.workers).toHaveLength(2);
   });
 
+  it('fades the season before out over the new one, and lets its pictures go', () => {
+    const w = paintedWorld(),
+      chunks = [...inside(w.landscape).chunks.values()],
+      summer = chunks.map((c) => c.base),
+      over = () => w.landscape.root.children.length - CHUNKS.length * 2;
+    // the same season with an edit is painted over at once
+    w.edit(3, 3);
+    w.frame();
+    for (const worker of w.current()) worker.drain();
+    expect(over()).toBe(0);
+    const shown = chunks.map((c) => c.base);
+    expect(shown).not.toEqual(summer);
+    w.landscape.setTint(0xe4ebf4, 0.66);
+    w.frame();
+    // the workers paint the snow the season has
+    for (const worker of w.current())
+      expect(worker.sent.filter((m) => 'map' in m).at(-1)).toMatchObject({ snow: 0.66 });
+    for (const worker of w.current()) worker.drain();
+    expect(over()).toBe(CHUNKS.length);
+    for (const texture of shown) expect(texture.destroyed).toBe(false);
+    expect(chunks.some((c) => shown.includes(c.base))).toBe(false);
+    w.frame(500);
+    const fading = w.landscape.root.children.filter((c) => c.alpha < 1);
+    expect(fading).toHaveLength(CHUNKS.length);
+    for (let i = 0; i < 4; i++) w.frame(500);
+    expect(over()).toBe(0);
+    for (const texture of shown) expect(texture.destroyed).toBe(true);
+    for (const c of chunks) expect(c.base.destroyed).toBe(false);
+  });
+
   it('replaces the pool when a map hand-off throws in flush, and every chunk is painted', () => {
     const w = paintedWorld();
     const before = w.current();

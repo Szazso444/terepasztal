@@ -112,6 +112,21 @@ describe('trees in the wind', () => {
     expect(kept.skew.x).not.toBe(0);
   });
 
+  it('are found by the view they stand in, each with its picture’s name', () => {
+    const sway = new TreeSway(),
+      one = tree(300, 200),
+      gone = tree(310, 210);
+    sway.add(one, 'oak', null, 'props/oak_1');
+    sway.add(gone, 'oak', null, 'props/oak_2');
+    sway.add(tree(5000, 5000), 'oak', null, 'props/oak_3');
+    gone.destroy();
+    const { count, pick } = sway.inView(VIEW),
+      picked = new Set(Array.from({ length: 60 }, () => pick()?.key));
+    expect(count).toBe(2);
+    expect(picked).toEqual(new Set(['props/oak_1', undefined]));
+    expect(sway.inView(FAR).pick()).toBeNull();
+  });
+
   it('stand still for a player who asked for less motion', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     try {

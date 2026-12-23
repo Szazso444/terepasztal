@@ -50,7 +50,7 @@ function pixels(key: string) {
 
 describe('fx frames', () => {
   it('keep every frame the effects renderer draws', () => {
-    const drawn = ['fx/rain'];
+    const drawn: string[] = [];
     for (let i = 0; i < 3; i++) drawn.push(`fx/fog_${i}`);
     for (const k of drawn) expect(frames[k], k).toBeDefined();
   });
