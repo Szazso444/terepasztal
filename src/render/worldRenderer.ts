@@ -63,7 +63,7 @@ import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
 import { ICE_BEARS, ICE_STEPS, icedAt, iceMoved, iceOf, NEVER } from '../sim/ice';
-import { IceLife, RINKS } from './iceLife';
+import { IceLife, RINKS, THIN_ICE, thawOf } from './iceLife';
 import type { ShoreLight, WaterFrame } from './water/parts';
 import { lightWater } from './water/shoreLights';
 import { editedShore } from './water/shore';
@@ -858,7 +858,8 @@ export class WorldRenderer {
       surface: (x, y) => this.surfacePoint(x, y),
       tint: () => this.propTint,
       bears: (x, y) => this.bears(x, y),
-      frost: () => this.frostSeen,
+      // the ice breaks up from the middle long before its frost is gone
+      frost: () => (this.forWater.ice.thaw < THIN_ICE ? this.frostSeen : 0),
     });
     this.dressing = new Dressing({
       sway: (s, kind) => this.treeSway.add(s, kind, null, `dressing/${kind}`),
@@ -1909,7 +1910,7 @@ export class WorldRenderer {
       ease = (from: number, to: number, pace: number) =>
         from + Math.max(-pace * days, Math.min(pace * days, to - from));
     ice.frost = this.water?.drawn ? frost : 0;
-    ice.thaw = ease(ice.thaw, aDay < 0 ? 1 : 0, 2);
+    ice.thaw = ease(ice.thaw, thawOf(aDay), 2);
     // the wind sweeps some of it off again, and a thaw takes it all
     ice.snow =
       ice.thaw > 0.5

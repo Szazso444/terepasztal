@@ -156,6 +156,12 @@ const GLIDE = 0.62;
 /** How far they lean into the turn, in radians; how small the children are, and how many. */
 const LEAN = 0.09,
   CHILD = { scale: 0.72, share: 0.34 };
+/**
+ * How far the ice goes into its thaw by what a day does to the frost: a sunny day late in winter
+ * leaves a few pools on it, spring takes it apart. Past THIN_ICE nobody is on it any more.
+ */
+export const thawOf = (aDay: number) => Math.min(1, Math.max(0, -aDay / 0.3));
+export const THIN_ICE = 0.25;
 /** People come at the first and leave at the second share of the night; a second or two they take. */
 const DUSK = { come: 0.35, leave: 0.55 },
   FADE = 1.6;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Harbour } from '../sim/harbour';
-import { placeOnIce, RINKS, skaterAt } from './iceLife';
+import { frostADay, seasonOf, type WeatherKind } from '../sim/weather';
+import { placeOnIce, RINKS, skaterAt, thawOf, THIN_ICE } from './iceLife';
 
 const map = { w: 60, h: 60, seed: 4242, originX: 0, originY: 0 },
   /** ice within `r` of (x, y) */
@@ -63,6 +64,16 @@ describe('people on the ice', () => {
       for (const r of rinks) expect(Math.hypot(r.x - f.x, r.y - f.y)).toBeGreaterThanOrEqual(r.r);
     }
     expect(placeOnIce(map, () => false, homes, [harbour]).fishers).toEqual([]);
+  });
+
+  it('stay all winter and leave as spring begins to take the ice apart', () => {
+    for (let day = 0; day < 48; day++)
+      for (const kind of ['clear', 'rain', 'fog'] as WeatherKind[]) {
+        const thaw = thawOf(frostADay(day, kind, 0.7)),
+          at = `day ${day}, ${kind}`;
+        if (seasonOf(day) === 'winter') expect(thaw, at).toBeLessThan(THIN_ICE);
+        if (seasonOf(day) === 'spring') expect(thaw, at).toBeGreaterThan(THIN_ICE);
+      }
   });
 
   it('stand where they stood the last time', () => {
