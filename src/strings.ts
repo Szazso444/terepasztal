@@ -110,7 +110,7 @@ const EN = {
     pausedPill: (key: string) => `Paused · press ${key}`,
     pausedPillTip: 'Time stands still. Build in peace; press Space or the play button to start it.',
     /** the note when the first dispatch of a new game starts the clock */
-    runningNote: (key: string) => `Time is running now. Pause it with ${key}.`,
+    runningNote: (key: string) => `Your first train starts the clock. Pause it with ${key}.`,
     /** the weather words of the top bar, by `WeatherKind` */
     sky: { clear: 'Clear', rain: 'Rain', fog: 'Fog' } as Record<string, string>,
     weatherToggle: 'Weather',
@@ -1597,9 +1597,9 @@ const EN = {
       noPlatform: (n: string) =>
         `${n} has no track next to it. Lay a straight piece touching the station.`,
       noTrain:
-        'Open the Depot (F), pick the locomotive and wagons and press Dispatch. The route is automatic.',
+        'Open the Depot (F), pick the locomotive and wagons and press Send out. The route is automatic.',
       idleStock: (n: number) =>
-        `${n} ${n === 1 ? 'locomotive sits' : 'locomotives sit'} idle in the depot. Dispatch ${n === 1 ? 'it' : 'them'} to earn more.`,
+        `${n} ${n === 1 ? 'locomotive sits' : 'locomotives sit'} idle in the depot. Send ${n === 1 ? 'it' : 'them'} out to earn more.`,
       lowWheat: (store: string) =>
         `Food is running low at ${store}. Bring wheat from a farm and build a Windmill, or buy food on the Market (K).`,
       famine:
@@ -1852,15 +1852,8 @@ const EN = {
     useDepot: (n: string) => `Use ${n}`,
     barredFold: (n: number) => `${n} more cannot roll out of this depot`,
     barredHide: 'Hide what cannot roll out',
-    again: 'Build another',
-    againHint:
-      'A new train like this one: the same models from the free stock, its route and depot',
-    againTitle: 'Replace the train being built?',
-    againText: (n: string) =>
-      `Build another like ${n}? What the draft holds now goes back to the stock.`,
-    againYes: 'Replace',
-    likeMissing: (list: string) => `Not free: ${list}`,
-    likeDiffers: (list: string) => `Another level or fitting: ${list}`,
+    again: 'Same again',
+    againHint: 'One press: builds what is missing and sends out a train like this one',
     inCabTag: 'In-cab',
     customShort: 'With fewer than two stops it runs the automatic route.',
     toRoster: 'Roster',
@@ -1942,7 +1935,7 @@ const EN = {
     addStop: 'Add stop',
     noStations: 'Build stations first.',
     applyRoute: 'Apply route',
-    dispatch: 'Dispatch',
+    dispatch: 'Send out',
     /** the toast after a later train is sent out: where it goes, and the button that follows it */
     onItsWay: (name: string, stop: string) => `${name} is on its way to ${stop}`,
     onItsWayBare: (name: string) => `${name} is on its way`,
@@ -4002,6 +3995,44 @@ const EN = {
       menuHead: 'In the Menu and on the title screen',
       pointerHead: 'Camera and pointer',
     },
+  },
+  /** The depot's wish list, building and sending out (src/ui/depot.ts, depotGoal.ts) */
+  depotGoal: {
+    buildAndSend: 'Build and send out',
+    makeGoal: 'Make it my goal',
+    toMap: 'Back to the map',
+    dropGoal: 'Drop the goal',
+    isGoal: 'This is your goal.',
+    nowGoal: 'Set as your goal.',
+    suggested: 'Suggested',
+    canBuild: '0 free, can be built',
+    noRecipeCount: 'No recipe',
+    ghost: 'Still to be built',
+    emptyHint: 'Add an engine below.',
+    toBuild: (n: number) => `To build: ${n}`,
+    enoughNow: 'The materials are here',
+    enoughIn: (days: number) =>
+      days < 1 ? 'Enough within a day' : `Enough in about ${Math.ceil(days)} days`,
+    notComing: (good: string) => `Nothing brings ${good} yet`,
+    short: 'Not enough materials yet.',
+    noRecipe: (names: string) => `No recipe yet: ${names}.`,
+    needsAge: (name: string, age: number) => `${name} waits for the ${ageLabel(age)}.`,
+    toolDepot: 'Depot tool',
+    toolTrack: 'Track tool',
+    toolWorkshop: 'Workshop',
+    needsDepot: (depot: string) => `Needs a ${depot}`,
+    atDepot: (depot: string) => `Rolls out at ${depot}`,
+    nothingSpent: (why: string) => `${why} No material was used.`,
+    builtStands: (why: string) => `${why} What was built waits in the shed.`,
+    failed: (names: string) => `The build failed: ${names}. Part of the material came back.`,
+    savedHead: 'Saved trains',
+    save: 'Save',
+    saveHint: 'Keep this consist, under the train name if one is typed',
+    savedName: (n: number) => `Consist ${n}`,
+    savedFull: (n: number) => `${n} are saved already: delete one first.`,
+    savedMark: (name: string) => `Saved as ${name}.`,
+    deleteSaved: (name: string) => `Delete ${name}`,
+    keepOpen: 'Keep the depot open',
   },
 } as const;
 
