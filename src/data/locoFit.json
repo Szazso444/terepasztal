@@ -3015,5 +3015,62 @@
     },
     "smoke": [],
     "lamps": []
+  },
+  "little_joe": {
+    "tiles": 4.3464,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1, 2, 3]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.115133,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.150403,
+        "integrated": true
+      },
+      "body-t2": {
+        "phases": 8,
+        "cycle": 0.150403,
+        "integrated": true
+      },
+      "body-t3": {
+        "phases": 8,
+        "cycle": 0.115133,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0,
+      "body-t2": 0,
+      "body-t3": 0
+    },
+    "smoke": [],
+    "lamps": [
+      {
+        "part": "body",
+        "along": 2.082,
+        "across": 0.0,
+        "up": 15.4
+      }
+    ],
+    "pantographs": [
+      {
+        "at": 1.051,
+        "roof": 4.66,
+        "kind": "diamond"
+      },
+      {
+        "at": -1.051,
+        "roof": 4.66,
+        "kind": "diamond"
+      }
+    ]
   }
 }

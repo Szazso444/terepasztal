@@ -6,7 +6,8 @@ crates and sacks. No picture service and no downloaded model is used. They repla
 of `../cargo-loads-2026-12-20`; the narrow crates, bales and logs are still those.
 
 - A hopper's heap is made to its own opening: `heap` for the wooden hopper, `heap_steel_hopper` and
-  `heap_bathtub` for the two deep steel ones (`LoadFit.own` in `src/data/content.ts`), `heap_n` for
+  `heap_bathtub` for the two deep steel ones and `heap_n_narrow_hopper` for the narrow one
+  (`LoadFit.own` in `src/data/content.ts`), `heap_n` for
   the mine tub. The hopper's walls stand in the scene as a hole, so they hide the heap's edge.
 - Logs, bales and crates are one bundle, 0.72 of a tile long, that a flat wagon carries two to four
   times, side by side and never over one another (`copies` and `spacing` in `src/data/locoFit.json`).
@@ -23,4 +24,4 @@ node tools/pack-atlas.mjs wagons --prefix rolling/ --src <frames> --max 2048 --r
 ```
 
 A picture takes about 2 seconds on one core. `loads3d.py` takes any part of the list, so four can run
-side by side.
+side by side. `frames.py` keeps the atlas's other pictures, so one piece can be drawn alone.
