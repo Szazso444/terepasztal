@@ -296,9 +296,10 @@ export class RiverBanks {
     }
   }
 
-  /** A stone or a reed bed that stays stands in the water of tile (x, y). */
+  /** A stone, a reed bed or a raft in the ice stands on the water of tile (x, y). */
   blocks(x: number, y: number) {
-    return this.lies(y * this.host.map.w + x) === 'fixed';
+    const i = y * this.host.map.w + x;
+    return this.lies(i) === 'fixed' || !!this.tiles.get(i)?.some((p) => p.rides !== null);
   }
   private iced(i: number) {
     const { w } = this.host.map;

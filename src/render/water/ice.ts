@@ -81,7 +81,7 @@ export const ice: WaterPart = {
     // the frost, how far a thaw has come, the snow on it
     uIce: { value: new Float32Array(3), type: 'vec3<f32>' },
     // where people skate (iceLife.ts): the middle, how far out, and how well it is swept
-    uRinks: { value: new Float32Array(4 * RINKS), type: 'vec4<f32>', size: RINKS },
+    uIceRinks: { value: new Float32Array(4 * RINKS), type: 'vec4<f32>', size: RINKS },
   }),
   textures: (): Record<string, TextureSource> => ({
     uIceNeed: picture(new Uint8Array([NEVER, 128, 128, 0]), 1, 1),
@@ -97,7 +97,7 @@ export const ice: WaterPart = {
     v[0] = frame.ice.frost;
     v[1] = frame.ice.thaw;
     v[2] = frame.ice.snow;
-    (u.uRinks as Float32Array).set(frame.ice.rinks);
+    (u.uIceRinks as Float32Array).set(frame.ice.rinks);
   },
   mutes: `${PAST}
 float iceMutes(in Water w) {
@@ -206,21 +206,26 @@ void ice(inout Water w) {
   float bank = 0.20 * near01(0.5, 0.0, w.shore) + (cloud.a - 0.5) * 0.05;
   float lies = iceDrift(q) + bank;
   // a rink is swept, and what was on it lies in a low bank round it
+  float swept = 0.0, heap = 0.0, under = 0.0, ragged = 0.44 * (cloud.g - 0.5) + 0.16 * (noiseAt(w.at, 5.0).g - 0.5);
   for (int i = 0; i < ${RINKS}; i++) {
-    float out_ = length(w.p - uRinks[i].xy) - uRinks[i].z - 0.34 + 0.5 * (cloud.g - 0.5);
-    lies = mix(lies, 0.0, near01(0.05, -0.05, out_) * uRinks[i].w);
-    lies += 0.34 * near01(0.0, 0.10, out_) * near01(0.42, 0.12, out_) * uRinks[i].w;
+    if (uIceRinks[i].w <= 0.0) continue;
+    vec2 to = w.p - uIceRinks[i].xy;
+    float past = length(to) - uIceRinks[i].z - 0.30 + ragged;
+    swept = max(swept, near01(0.02, -0.02, past) * uIceRinks[i].w);
+    heap = max(heap, near01(-0.02, 0.08, past) * near01(0.34, 0.10, past) * uIceRinks[i].w);
+    under = max(under, near01(-0.16, -0.01, past) * near01(0.0, 0.7, dot(normalize(to + 0.001), SUN)) * uIceRinks[i].w);
   }
   float want = mix(0.88, 0.40, uIce.z) + 0.42 * thaw;
   float edge = 0.008 + 0.25 * w.texel, held = near01(0.06, 0.22, past);
-  float snow = near01(want - edge, want + edge, lies) * held;
+  float snow = max(near01(want - edge, want + edge, lies), heap) * held * (1.0 - swept);
   // a hand high: it throws a little shade away from the light, and a dusting lies round it
-  float shade = near01(want - 0.01, want + 0.02, iceDrift(q + iceTurned(SUN) * 0.10) + bank) * held;
-  c = mix(c, vec3(0.80, 0.87, 0.91), near01(want - 0.13, want, lies) * held * 0.45);
+  float shade = near01(want - 0.01, want + 0.02, iceDrift(q + iceTurned(SUN) * 0.10) + bank) * held * (1.0 - swept);
+  shade = max(shade, under * swept * held);
+  c = mix(c, vec3(0.80, 0.87, 0.91), near01(want - 0.13, want, lies) * held * (0.45 + 0.1 * swept) * (1.0 - 0.7 * swept));
   c = mix(c, c * vec3(0.66, 0.76, 0.84), shade * (1.0 - snow) * 0.75 * fine);
   // the colour of the snow on the land beside it, with soft blue hollows
   vec3 white = mix(vec3(0.872, 0.892, 0.905), vec3(0.775, 0.815, 0.865), near01(0.50, 0.78, noiseAt(q + 5.0, 9.0).r) * 0.75);
-  white += clamp(bump(w.at, 5.0) * 0.35, -0.03, 0.05);
+  white += clamp(bump(w.at, 5.0) * 0.35, -0.03, 0.05) + 0.05 * heap;
   c = mix(c, white, snow);
   if (thaw > 0.0) {
     vec4 worn = noiseAt(w.at, 11.0);

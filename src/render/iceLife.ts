@@ -37,7 +37,7 @@ export const RINKS = 5;
 /** Tiles a house is from the ice its people skate on, at most. */
 const NEAR_HOME = 9;
 /** The least and the most ice a rink takes, from its middle, in tiles; and how far two are apart. */
-const RINK = { least: 1.6, most: 3.4, apart: 9, edge: 0.75 };
+const RINK = { least: 1.6, most: 3.4, apart: 9, edge: 0.6 };
 /** Skaters on a rink: at least, for each house near it, and at most. */
 const CROWD = { least: 2, aHouse: 0.5, most: 7 };
 /** Fishermen by a frozen harbour, and how near they sit to its water and to each other. */
@@ -74,7 +74,7 @@ export function placeOnIce(
       if (rinks.length >= RINKS) break;
       if (rinks.some((o) => Math.hypot(o.x - x, o.y - y) < RINK.apart)) continue;
       const houses = homes.filter((p) => Math.hypot(p.x - x, p.y - y) <= NEAR_HOME).length,
-        most = Math.min(CROWD.most, Math.floor(r * 2.4));
+        most = Math.min(CROWD.most, Math.floor(r * 3.2));
       rinks.push({
         x,
         y,
@@ -91,6 +91,8 @@ export function placeOnIce(
         for (let x = t.x - FISHERS.near; x <= t.x + FISHERS.near; x++) {
           if (own.has(y * w + x) || !bears(x, y) || spots.some((s) => s.x === x && s.y === y))
             continue;
+          // nobody cuts a hole where they skate
+          if (rinks.some((r) => Math.hypot(r.x - x, r.y - y) < r.r + 1)) continue;
           spots.push({ x, y, lot: hash2(x + map.originX, y + map.originY, map.seed + 3301) });
         }
     spots.sort((a, b) => a.lot - b.lot);
