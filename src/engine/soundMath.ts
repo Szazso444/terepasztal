@@ -21,6 +21,16 @@ export interface SfxOpts {
   streak?: number;
   /** a horn: the short toot of a departure or the long whistle of an arrival */
   mode?: HornMode;
+  /** how big the payout is for the player, 0..1 (`payoutSize`); the bus fills it in */
+  size?: number;
+  /** a contract's payout: always among the biggest sounds of the money */
+  payout?: boolean;
+  /** the player's recent income, for the size of a payout (`payoutSize`) */
+  ref?: number;
+  /** seconds to hold the sound back */
+  delay?: number;
+  /** which first it is (`milestone.first`): 0 delivery, 1 income, 2 contract, 3 purchase */
+  kind?: number;
 }
 
 // ------------------------------------------------------------------ small helpers
@@ -85,6 +95,38 @@ export const streakHasFifth = (count: number) => count >= 4;
 /** 0 under 500, 1 from 500, 2 from 5000: how big the payout sounds. */
 export function payoutTier(amount: number): 0 | 1 | 2 {
   return amount >= 5000 ? 2 : amount >= 500 ? 1 : 0;
+}
+
+/** What a payout is measured against when the player has earned nothing yet. */
+export const PAYOUT_REF_START = 120;
+/** The smallest income a payout is measured against, so a poor start does not make $20 a feast. */
+export const PAYOUT_REF_FLOOR = 60;
+
+/**
+ * How big a payout sounds, 0 to 1, continuous and never falling as the amount grows: a blend of
+ * its size on the fixed scale ($20 is 0, about $50,000 is 1) and its size against what the player
+ * has been earning lately `ref` (sixteen times the recent income, or more, is 1), so the same
+ * amount is smaller later in the game. A contract's payout is never below 0.8: it is the biggest
+ * money moment there is.
+ */
+export function payoutSize(amount: number, ref = PAYOUT_REF_START, payout = false): number {
+  const a = Math.max(1, amount);
+  const abs = clamp(Math.log10(a / 20) / 3.4, 0, 1);
+  const rel = clamp(0.5 + (0.5 * Math.log10(a / Math.max(PAYOUT_REF_FLOOR, ref))) / 1.2, 0, 1);
+  const size = 0.55 * abs + 0.45 * rel;
+  return payout ? Math.max(0.8, size) : size;
+}
+
+/** The player's recent income, as a running mean of payouts: each one moves it a fifth of the way. */
+export function nextPayoutRef(ref: number | null, amount: number): number {
+  const a = Math.max(1, amount);
+  return ref === null ? Math.max(PAYOUT_REF_FLOOR, a) : ref + 0.2 * (a - ref);
+}
+
+/** A smooth 0..1 ramp from `lo` to `hi`: the way a voice fades in as the size grows. */
+export function ramp(x: number, lo: number, hi: number): number {
+  const t = clamp((x - lo) / (hi - lo), 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 /**
@@ -192,6 +234,10 @@ export const VOICE_SPECS: Record<SoundEvent, VoiceSpec> = {
   'tier.up': { category: 'stinger', priority: 4, gapMs: 1500, lengthMs: 3500 },
   'land.buy': { category: 'stinger', priority: 4, gapMs: 1500, lengthMs: 1500 },
   'game.bankrupt': { category: 'stinger', priority: 4, gapMs: 1500, lengthMs: 3000 },
+  'contract.offer': { category: 'offer', priority: 3, gapMs: 1500, lengthMs: 700 },
+  'train.stuck': { category: 'train.stuck', priority: 1, gapMs: 2000, lengthMs: 800 },
+  'day.break': { category: 'day.break', priority: 1, gapMs: 5000, lengthMs: 3000 },
+  'milestone.first': { category: 'first', priority: 4, gapMs: 500, lengthMs: 2000 },
 };
 
 // ------------------------------------------------------------------ the level table
@@ -203,31 +249,35 @@ export const VOICE_SPECS: Record<SoundEvent, VoiceSpec> = {
  * measures it offline.
  */
 export const TARGET_RMS_DB: Record<SoundEvent, number> = {
-  'ui.click': -35,
-  'ui.tool': -35,
-  'ui.open': -34,
-  'ui.close': -35,
+  'ui.click': -30,
+  'ui.tool': -31,
+  'ui.open': -30,
+  'ui.close': -31,
   'ui.lowfunds': -31,
-  'build.place': -32,
-  'build.remove': -33,
+  'build.place': -30,
+  'build.remove': -30,
   'build.invalid': -29,
   'station.upgrade': -29,
   'upgrade.done': -27,
-  'train.dispatch': -31,
+  'train.dispatch': -30,
   'train.whistle': -30,
   'train.arrive': -31,
-  'train.load': -33,
+  'train.load': -31,
   'train.deliver': -31,
-  'cash.earn': -27,
+  'cash.earn': -28,
   'contract.accept': -29,
   'contract.done': -25,
   'contract.fail': -29,
   'gacha.pull': -33,
   'gacha.reveal': -31,
   'gacha.ssr': -26,
-  'tier.up': -23,
+  'tier.up': -20.5,
   'land.buy': -27,
   'game.bankrupt': -29,
+  'contract.offer': -31,
+  'train.stuck': -31,
+  'day.break': -31,
+  'milestone.first': -25,
 };
 
 /** The events that are a reward or a milestone: never quieter than a routine sound. */
@@ -238,6 +288,7 @@ export const REWARD_EVENTS: readonly SoundEvent[] = [
   'gacha.ssr',
   'tier.up',
   'land.buy',
+  'milestone.first',
 ];
 
 /** The loudest a routine (non-reward) sound may be, dBFS RMS. */
@@ -374,6 +425,10 @@ export type HornMode = 'depart' | 'arrive';
 
 /** Seconds one train waits between two horns. */
 export const HORN_PER_TRAIN_S = 8;
+/** Seconds before a train's arrival may sound again, or its departure toot follow it. */
+export const ARRIVE_SPACING_S = 3;
+/** Seconds the focused train's long arrival whistle is held back after the squeal. */
+export const ARRIVE_WHISTLE_DELAY_S = 1.1;
 /** Milliseconds between any two horns on the map. */
 export const HORN_GLOBAL_MS = 400;
 
@@ -383,7 +438,19 @@ export const HORN_GLOBAL_MS = 400;
  */
 export class HornGate {
   private lastByTrain = new Map<number, number>();
+  private lastArrive = new Map<number, number>();
   private lastAny = -Infinity;
+
+  /**
+   * A train came in at `now` (ms): true when its arrival may sound, false when it sounded less
+   * than ARRIVE_SPACING_S ago (an end-stop reverse looks like a second arrival).
+   */
+  arrival(trainId: number, now: number): boolean {
+    const last = this.lastArrive.get(trainId);
+    if (last !== undefined && now >= last && now - last < ARRIVE_SPACING_S * 1000) return false;
+    this.lastArrive.set(trainId, now);
+    return true;
+  }
 
   /** `now` in milliseconds. */
   allow(
@@ -394,6 +461,15 @@ export class HornGate {
   ): boolean {
     if (!ctx.audible) return false;
     if (mode === 'arrive' && !ctx.focused) return false;
+    // a departure toot right after the arrival squeal is the same trip said twice
+    const came = this.lastArrive.get(trainId);
+    if (
+      mode === 'depart' &&
+      came !== undefined &&
+      now >= came &&
+      now - came < ARRIVE_SPACING_S * 1000
+    )
+      return false;
     const last = this.lastByTrain.get(trainId);
     if (last !== undefined && now >= last && now - last < HORN_PER_TRAIN_S * 1000) return false;
     if (now >= this.lastAny && now - this.lastAny < HORN_GLOBAL_MS) return false;
@@ -404,6 +480,7 @@ export class HornGate {
 
   forget(trainId: number) {
     this.lastByTrain.delete(trainId);
+    this.lastArrive.delete(trainId);
   }
 }
 

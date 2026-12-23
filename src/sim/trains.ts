@@ -2932,6 +2932,8 @@ export class Train {
     }
     // the way an idle train wants aside is its own (`wantAside`): never a later yield's way on
     if (s !== this.state && (s === 'idle' || this.state === 'idle')) this.wantTiles = null;
+    // a train under way that finds no way on says so, quietly (the bus keeps it to once a minute)
+    if (s === 'noRoute' && this.state === 'moving') sfx('train.stuck', this.sound());
     this.state = s;
     this.stateTime = 0;
     if (s === 'noRoute' && this.consistProblem) this.lastMessage = this.consistProblem;

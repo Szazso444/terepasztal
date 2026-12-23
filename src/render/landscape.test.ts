@@ -722,7 +722,7 @@ const VIEW = { x: -600, y: -200, w: 1200, h: 900 };
  * the landscape fails.
  */
 function settleSharp(w: World) {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < Math.ceil(JOB_TIMEOUT_MS / 1000) * 5 + 100; i++) {
     w.landscape.focus(VIEW, 2);
     if (w.landscape.sharpReady || w.landscape.failed) return;
     for (const worker of w.current()) worker.drain();
@@ -743,10 +743,14 @@ function expectSharp(w: World) {
 }
 /**
  * Lets the pool in use answer everything and runs a frame a second, checking for a stall after
- * each, until the landscape is ready or failed; 100 frames is more than three watchdog limits.
+ * each, until the landscape is ready or failed; the limit is five watchdog waits and more (a slow pool is replaced several times).
  */
 function settle(w: World) {
-  for (let i = 0; i < 100 && !w.landscape.ready && !w.landscape.failed; i++) {
+  for (
+    let i = 0;
+    i < Math.ceil(JOB_TIMEOUT_MS / 1000) * 5 + 100 && !w.landscape.ready && !w.landscape.failed;
+    i++
+  ) {
     for (const worker of w.current()) worker.drain();
     expect(stall(w.landscape)).toBeNull();
     w.frame(1000);
@@ -889,6 +893,25 @@ describe('landscape painter', () => {
     expect(w.workers).toHaveLength(4);
     settle(w);
     expect(w.landscape.ready).toBe(true);
+  });
+
+  it('a slow machine: a pool that never answers is replaced three more times before the per-tile ground stands in', () => {
+    const w = paintWorld();
+    w.landscape.add(0, 0, 8, 8);
+    let pools = 1;
+    for (let round = 0; round < 4; round++) {
+      for (const worker of w.current()) worker.loseJobs = 1;
+      for (const worker of w.current()) worker.drain();
+      // each pool takes its first job and sits on it for the whole wait
+      for (let t = 0; t <= JOB_TIMEOUT_MS + 1000 && !w.landscape.failed; t += 1000) w.frame(1000);
+      if (w.landscape.failed) break;
+      pools++;
+      expect(w.landscape.status.state).toBe('active');
+    }
+    expect(pools).toBeGreaterThanOrEqual(3);
+    expect(errors.mock.calls.some((call) => String(call[0]).includes('no answer'))).toBe(true);
+    settle(w);
+    expect(w.landscape.ready || w.landscape.failed).toBe(true);
   });
 
   it(`restarts the pool when a job has had no answer for ${JOB_TIMEOUT_MS / 1000} s`, () => {
@@ -1767,7 +1790,7 @@ function lifecycle(w: World) {
     states.some((s, i) => i && ORDER.indexOf(s) <= ORDER.indexOf(states[i - 1]) && !back(i))
   )
     return `status went ${states.join(' -> ')}`;
-  if (w.workers.length > 4) return `${w.workers.length / 2} pools started`;
+  if (w.workers.length > 4 + 2 * 3) return `${w.workers.length / 2} pools started`;
   if (w.landscape.failed && inside(w.landscape).slots.length)
     return `failed with ${inside(w.landscape).slots.length} workers`;
   return null;

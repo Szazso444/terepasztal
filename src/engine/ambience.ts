@@ -4,9 +4,9 @@ import { renderPink } from './soundMath';
 const tabHidden = () => typeof document !== 'undefined' && document.hidden;
 
 /** The loudest the rain gets, as a gain on the bed: a soft wash, never a hiss of steam. */
-const RAIN_LEVEL = 0.06;
+const RAIN_LEVEL = 0.08;
 /** The wind's resting level; a storm lifts it. */
-const WIND_LEVEL = 0.07;
+const WIND_LEVEL = 0.12;
 
 /**
  * The beds of the world: a wind of two slowly breathing bands of pink noise (a storm blows it up),
@@ -184,6 +184,16 @@ export class Ambience {
     lfo.connect(lfoDepth);
     lfoDepth.connect(am.gain);
     p.pan.value = pan;
+    // a syrinx has harmonics: a second voice an octave up, a third as loud
+    const osc2 = ctx.createOscillator();
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.3;
+    osc2.frequency.setValueAtTime(from * 2, start);
+    osc2.frequency.exponentialRampToValueAtTime(to * 2, start + length);
+    osc2.connect(g2);
+    g2.connect(gain);
+    osc2.start(start);
+    osc2.stop(start + length + 0.02);
     osc.connect(gain);
     gain.connect(am);
     am.connect(p);
@@ -199,6 +209,8 @@ export class Ambience {
       p.disconnect();
       lfo.disconnect();
       lfoDepth.disconnect();
+      osc2.disconnect();
+      g2.disconnect();
     };
   }
 
@@ -207,12 +219,12 @@ export class Ambience {
     const pan = Math.random() * 1.4 - 0.7;
     const base = 0.95 + Math.random() * 0.12;
     if (Math.random() < 0.6) {
-      this.chirp(ctx, now, 2400 * base, 3300 * base, 0.1, 0.03, pan, 25);
-      this.chirp(ctx, now + 0.13, 3300 * base, 3600 * base, 0.08, 0.026, pan, 25);
-      this.chirp(ctx, now + 0.25, 3500 * base, 2800 * base, 0.12, 0.024, pan, 25);
+      this.chirp(ctx, now, 2400 * base, 3300 * base, 0.1, 0.085, pan, 25);
+      this.chirp(ctx, now + 0.13, 3300 * base, 3600 * base, 0.08, 0.075, pan, 25);
+      this.chirp(ctx, now + 0.25, 3500 * base, 2800 * base, 0.12, 0.07, pan, 25);
     } else {
-      this.chirp(ctx, now, 1700 * base, 2100 * base, 0.22, 0.03, pan, 6);
-      this.chirp(ctx, now + 0.3, 2100 * base, 1500 * base, 0.3, 0.026, pan, 6);
+      this.chirp(ctx, now, 1700 * base, 2100 * base, 0.22, 0.085, pan, 6);
+      this.chirp(ctx, now + 0.3, 2100 * base, 1500 * base, 0.3, 0.075, pan, 6);
     }
   }
 
@@ -230,7 +242,7 @@ export class Ambience {
       const t0 = now + group * 0.55;
       for (let k = 0; k < 7; k++) {
         const t = t0 + k / 18;
-        gate.gain.setValueAtTime(0.011, t);
+        gate.gain.setValueAtTime(0.03, t);
         gate.gain.setValueAtTime(0, t + 0.028);
         end = t + 0.03;
       }

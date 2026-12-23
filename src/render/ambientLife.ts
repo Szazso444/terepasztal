@@ -58,6 +58,9 @@ export class AmbientLife {
   private checkNow = false;
   private frames = 0;
   private animals = 0;
+  /** the birds' own time: it runs on while the game is paused */
+  private sky = 0;
+  private lastNow = 0;
 
   constructor(
     private readonly atlas: AtlasRegistry,
@@ -176,6 +179,11 @@ export class AmbientLife {
   update(dt: number, view: { x: number; y: number; w: number; h: number }, night: number) {
     const on = this.enabled;
     this.t += dt;
+    // the sky does not stop with the clock: a paused game's birds keep flying, or they sit on the
+    // grass like dark holes
+    const now = typeof performance === 'undefined' ? 0 : performance.now() / 1000;
+    this.sky += this.lastNow ? Math.min(0.1, now - this.lastNow) : 0;
+    this.lastNow = now;
     this.checkNow = ++this.frames % 60 === 0;
     for (const site of this.sites.values()) {
       for (const g of site.grazers) {
@@ -206,7 +214,7 @@ export class AmbientLife {
         y1 = Math.floor((view.y + view.h) / CELL) + 1;
       for (let cy = y0; cy <= y1 && n < MAX_BIRDS; cy++)
         for (let cx = x0; cx <= x1 && n < MAX_BIRDS; cx++) {
-          if (lot(cx, cy, this.map.seed % 997) > 0.6) continue;
+          if (lot(cx, cy, this.map.seed % 997) > 0.4) continue;
           const wx = (cx + 0.5) * CELL,
             wy = (cy + 0.5) * CELL,
             tile = worldToTileInt(wx, wy);
@@ -222,15 +230,15 @@ export class AmbientLife {
           // round again, each bird a little behind and beside the one before
           const size = 3 + Math.floor(lot(cx, cy, 4) * 3),
             dir = lot(cx, cy, 6) < 0.5 ? -1 : 1,
-            u = (this.t * (0.012 + 0.008 * lot(cx, cy, 8)) + lot(cx, cy, 7)) % 1;
+            u = (this.sky * (0.012 + 0.008 * lot(cx, cy, 8)) + lot(cx, cy, 7)) % 1;
           for (let b = 0; b < size && n < MAX_BIRDS; b++, n++) {
             const s = this.bird(n),
               along = (u - 0.5) * 3 * CELL * dir - b * 22 * dir;
-            s.position.set(wx + along, wy - 120 + along * 0.25 + (b % 2 ? 1 : -1) * b * 9);
+            s.position.set(wx + along, wy - 150 + along * 0.25 + (b % 2 ? 1 : -1) * b * 9);
             s.scale.x = dir > 0 ? 2 : -2;
             s.scale.y = 2;
             s.texture = this.atlas.get(
-              `fx/bird_${[0, 1, 2, 1][Math.floor(this.t * WING_HZ + b) % 4]}`,
+              `fx/bird_${[0, 1, 2, 1][Math.floor(this.sky * WING_HZ + b) % 4]}`,
             ).texture;
             s.alpha = 1 - night / 0.7;
             s.visible = true;

@@ -1,4 +1,5 @@
 import { STR } from '../strings';
+import { rules } from '../sim/rules';
 import { defaultStop, DYNAMIC_MODES, type RouteMode, type StopPlan } from '../sim/trains';
 
 /**
@@ -670,7 +671,6 @@ export function editorSignature(
 // ---------------------------------------------------------------- what the wagons carry
 
 /** What a first line leaves its stops at: half a game day, game seconds (see `firstLineStops`). */
-export const FIRST_LINE_DWELL = 120;
 
 /**
  * The goods of `made` a wagon that takes `accepts` carries, in the order they are made. An empty
@@ -701,8 +701,11 @@ export function runsEmpty(
  * day instead of a whole one, which is when a new player is watching. A stop with a limit of its own
  * keeps it, and the schedule stays the player's to edit.
  */
-export function firstLineStops(stops: readonly StopPlan[]): StopPlan[] {
+export function firstLineStops(
+  stops: readonly StopPlan[],
+  dwell = rules.firstTrainWaitSeconds,
+): StopPlan[] {
   return stops.map((s) =>
-    s.waitFull && !(s.maxDwell && s.maxDwell > 0) ? { ...s, maxDwell: FIRST_LINE_DWELL } : { ...s },
+    s.waitFull && !(s.maxDwell && s.maxDwell > 0) ? { ...s, maxDwell: dwell } : { ...s },
   );
 }
