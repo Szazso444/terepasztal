@@ -3150,5 +3150,35 @@
     },
     "smoke": [],
     "lamps": []
+  },
+  "intermodal_flat": {
+    "tiles": 3.166,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.115889,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.115889,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
+    "smoke": [],
+    "lamps": [],
+    "load": {
+      "copies": 4,
+      "spacing": 0.76
+    }
   }
 }

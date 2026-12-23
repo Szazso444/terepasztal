@@ -1426,5 +1426,20 @@
         ]
       }
     ]
+  },
+  "intermodal_flat": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.11499, 0.20618],
+          [0.79382, 0.88501]
+        ]
+      }
+    ]
   }
 }
