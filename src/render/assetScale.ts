@@ -87,6 +87,7 @@ export const MODEL_FAMILIES: ReadonlySet<string> = new Set([
   'water_tower',
   'fuel_stop',
   'fuel_pump',
+  'laboratory',
 ]);
 /**
  * Single frames packed at the size they are drawn, in a family that is measured by its door: the
