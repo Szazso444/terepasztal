@@ -1795,7 +1795,9 @@ export class Game implements UiHost {
     });
     // a shadow on a bridge stays on its deck; under the ground no light throws one
     const shadows = new TrainShadows(
-      (x, y) => this.world.deckLift(Math.round(x), Math.round(y)) > 1,
+      (x, y) =>
+        this.world.deckLift(Math.round(x), Math.round(y)) > 1 ||
+        this.world.onHighRamp(Math.round(x), Math.round(y)),
     );
     this.world.trainShade.addChild(shadows.mesh);
     this.trainRenderer.shadows = shadows;

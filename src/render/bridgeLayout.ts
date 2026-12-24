@@ -43,6 +43,8 @@ export const CORNERS: readonly Vec2[] = [
   { x: -0.5, y: 0.5 },
   { x: -0.5, y: -0.5 },
 ];
+/** How far from the middle of every track something may stand on a wide deck, tiles. */
+const ROOM = 0.68;
 /** How far from the middle of a track its deck has to reach: over the ballast to the parapet, tiles. */
 const NEEDED = 0.47;
 
@@ -95,10 +97,21 @@ export interface BridgeSite {
   below?: readonly boolean[];
   /** The corner (CORNERS) this pad goes without: its deck ends on the slant there (`trimmedDecks`). */
   cut?: number;
-  /** Per edge (N, E, S, W), whether its railing stops at the end toward +x or +y: a post stands there. */
+  /** The slant bows out between its ends: the camera sees one end of it, not its face (`trimmedDecks`). */
+  bow?: boolean;
+  /** Per edge (N, E, S, W) of a narrow deck, whether its railing ends toward +x or +y: with a post. */
   stops?: readonly boolean[];
-  /** Per edge (N, E, S, W), whether the deck across it is such a lower one: a kerb keeps it, no parapet. */
-  above?: readonly boolean[];
+  /** Per edge (N, E, S, W), whether one of `posts` stands where its railing starts, toward -x or -y. */
+  bare?: readonly boolean[];
+  /** A place on a wide deck far from every track (`trimmedDecks`), in offsets from its middle. */
+  room?: Vec2;
+  /** The posts this tile draws where walls meet at a corner or one ends in the open (`trimmedDecks`). */
+  posts?: readonly Post[];
+  /**
+   * Per edge (N, E, S, W), how far below this deck the deck or the line across it lies at the start,
+   * the middle and the end of the edge, world px, where the two part: no parapet stands there.
+   */
+  above?: readonly (readonly number[] | null)[];
   /**
    * Per edge (N, E, S, W), whether the same bridge goes on past one tile of land (`linkedDecks`):
    * its walls run on over that.
@@ -111,6 +124,32 @@ export interface BridgeSite {
   loose?: readonly boolean[];
   /** Per edge (N, E, S, W), how far off its middle a road on this deck crosses it, tiles. */
   lane?: readonly number[];
+}
+
+/** A post at a corner of the walls, in offsets from its tile's middle; `near`: in front of the trains. */
+export interface Post extends Vec2 {
+  near: boolean;
+  /** No deck lies before it: toward the camera it stands on the edge. */
+  brink: boolean;
+}
+/**
+ * World px two lines side by side may lie apart for the ballast to run down from one to the other;
+ * past that a wall holds the higher one.
+ */
+export const BALLAST_FALL = 6.5;
+/** How far out a slant bows that the camera sees from its end, tiles. */
+const BOW = 0.14;
+/**
+ * The slant of a pad without corner `cut`, `inset` tiles in from its deck's edge, as a line of
+ * offsets from the tile's middle: straight, or bowed out as the track behind it turns.
+ */
+export function slantLine(cut: number, bow = false, inset = 0): Vec2[] {
+  const c = CORNERS[cut],
+    [a, b] = [CORNERS[(cut + 3) % 4], CORNERS[(cut + 1) % 4]];
+  return (bow ? [0, 0.25, 0.5, 0.75, 1] : [0, 1]).map((k) => {
+    const out = (4 * k * (1 - k) * (bow ? BOW : 0) - inset) * Math.SQRT2;
+    return { x: a.x + (b.x - a.x) * k + c.x * out, y: a.y + (b.y - a.y) * k + c.y * out };
+  });
 }
 
 /** Per edge, in iso Dir order (N -y, E +x, S +y, W -x): it meets a bridge tile it merges with. */
@@ -207,19 +246,26 @@ export function steppedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
   const at = new Map(sites.map((s) => [s.y * w + s.x, s]));
   return sites.map((s) => {
     if (s.axis === null) return s;
-    /** How the deck across edge `d` lies: 1 higher, -1 lower, 0 level or none that belongs to this. */
+    /** How far the deck across edge `d` stands over this one; null: level, or none that belongs to it. */
     const step = [N, E, S, W].map((d) => {
       const x = s.x + DX[d],
         n = x >= 0 && x < w ? at.get((s.y + DY[d]) * w + x) : undefined;
-      if (!n || d % 2 === s.axis || n.axis !== s.axis || n.material !== s.material) return 0;
+      if (!n || d % 2 === s.axis || n.axis !== s.axis || n.material !== s.material) return null;
       const own = edgeHeights(s, d),
         rise = edgeHeights(n, (d + 2) % 4).map((h, i) => h - own[i]);
       for (const up of [1, -1])
-        if (rise.every((h) => h * up >= -MEET) && rise.some((h) => h * up > MEET)) return up;
-      return 0;
+        if (rise.every((h) => h * up >= -MEET) && rise.some((h) => h * up > MEET))
+          return { up, rise };
+      return null;
     });
     return step.some((u) => u)
-      ? { ...s, below: step.map((u) => u > 0), above: step.map((u) => u < 0) }
+      ? {
+          ...s,
+          below: step.map((u) => !!u && u.up > 0),
+          above: step.map((u, d) =>
+            u ? (u.up < 0 ? u.rise.map((h) => Math.max(0, -h)) : null) : (s.above?.[d] ?? null),
+          ),
+        }
       : s;
   });
 }
@@ -227,7 +273,8 @@ export function steppedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
 /**
  * The decks a bridge needs for its tracks: a wide piece owns the whole square of its tiles, but a
  * tile no track comes near to (NEEDED) has no deck, and one whose track keeps clear of a free corner
- * ends on the slant there (`cut`), so that a deck follows its curves. Fills in `stops` too.
+ * ends on the slant there (`cut`), so that a deck follows its curves. Fills in the posts of its walls
+ * too: one at each corner of them, whichever tiles they belong to, and one where a wall ends in the open.
  */
 export function trimmedDecks<S extends BridgeSite>(sites: readonly S[], w: number): S[] {
   const at = new Map(sites.map((s) => [s.y * w + s.x, s])),
@@ -241,15 +288,16 @@ export function trimmedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
       return own;
     },
     GRID = 8,
-    cuts = new Map<S, boolean[]>();
+    cuts = new Map<S, boolean[]>(),
+    rooms = new Map<S, Vec2 & { far: number }>();
   const kept = sites.filter((s) => {
     if (!part(s)) return true;
     const segments: [Vec2, Vec2][] = [];
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
         const n = find(s.x + dx, s.y + dy);
-        if (!n || n.axis !== null || !n.piece) continue;
-        for (const line of linesOf(n))
+        if (!n || (n.axis === null && !n.piece)) continue;
+        for (const line of n.axis === null ? linesOf(n) : [THROUGH[n.axis]])
           for (let i = 1; i < line.length; i++)
             segments.push([
               { x: line[i - 1].x + dx, y: line[i - 1].y + dy },
@@ -257,17 +305,21 @@ export function trimmedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
             ]);
       }
     const free = [true, true, true, true];
-    let any = false;
+    let any = false,
+      room = { x: 0, y: 0, far: ROOM };
     for (let i = 0; i <= GRID; i++)
       for (let j = 0; j <= GRID; j++) {
-        const q = { x: i / GRID - 0.5, y: j / GRID - 0.5 };
-        if (!segments.some(([a, b]) => distance(q, a, b) < NEEDED)) continue;
+        const q = { x: i / GRID - 0.5, y: j / GRID - 0.5 },
+          far = Math.min(...segments.map(([a, b]) => distance(q, a, b)));
+        if (far > room.far && Math.max(Math.abs(q.x), Math.abs(q.y)) < 0.3) room = { ...q, far };
+        if (far >= NEEDED) continue;
         any = true;
         CORNERS.forEach((c, k) => {
           if (q.x * c.x + q.y * c.y > 1e-6) free[k] = false;
         });
       }
     if (any) cuts.set(s, free);
+    if (room.far > ROOM) rooms.set(s, room);
     return any;
   });
   // A bare tile between others is filled again: a whole deck where three of its edges meet one, half
@@ -289,14 +341,17 @@ export function trimmedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
     }),
   );
   const joins = bridgeJoins(kept, w),
+    joinsOf = (s: S) => joins.get(s.y * w + s.x)!,
     on = new Map(kept.map((s) => [s.y * w + s.x, s])),
     walls = (s: S) =>
       [N, E, S, W].map(
         (d) =>
           (s.axis === null || d % 2 !== s.axis) &&
-          !joins.get(s.y * w + s.x)![d] &&
+          !joinsOf(s)[d] &&
           !(s.axis === null && s.open?.[d]) &&
-          !s.beside?.[d],
+          !s.beside?.[d] &&
+          !s.below?.[d] &&
+          !s.above?.[d],
       ),
     cutOf = (s: S) => {
       const free = cuts.get(s);
@@ -311,18 +366,142 @@ export function trimmedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
       const k = cut.get(s);
       return walls(s).map((r, d) => r && !(k !== undefined && (d === k || d === (k + 1) % 4)));
     };
-  return kept.map((s) => {
-    const stops = railed(s).map((r, d) => {
-      const on1 = d % 2 ? S : E;
-      if (!r || (s.axis !== null && !joins.get(s.y * w + s.x)![on1])) return false;
-      if (!joins.get(s.y * w + s.x)![on1]) return d % 2 === 0;
-      return !railed(on.get((s.y + DY[on1]) * w + s.x + DX[on1])!)[d];
-    });
+  // the walls that end at each corner of the map's tiles, each with the direction in from its deck's edge
+  const ends = new Map<string, WallEnd<S>[]>(),
+    corner = (s: S, k: number) => ({ x: s.x + CORNERS[k % 4].x, y: s.y + CORNERS[k % 4].y }),
+    name = (q: Vec2) => `${q.x},${q.y}`,
+    ending = (s: S, from: number, to: number, inward: Vec2, edge: number | null) => {
+      for (const [k, other] of [
+        [from, to],
+        [to, from],
+      ]) {
+        const [a, b] = [corner(s, k), corner(s, other)],
+          at = name(a);
+        ends.set(at, [...(ends.get(at) ?? []), { s, k: k % 4, a, b, inward, edge }]);
+      }
+    };
+  for (const s of kept) {
+    if (s.narrow) continue;
+    railed(s).forEach((r, d) => r && ending(s, d + 3, d, { x: -DX[d], y: -DY[d] }, d));
     const k = cut.get(s);
-    if (k === undefined && !stops.includes(true)) return s;
-    return { ...s, ...(k === undefined ? {} : { cut: k }), stops };
+    if (k !== undefined) {
+      const c = CORNERS[k];
+      ending(s, k + 3, k + 1, { x: -c.x * Math.SQRT2, y: -c.y * Math.SQRT2 }, null);
+    }
+  }
+  const posts = new Map<S, Post[]>(),
+    posted = new Set<string>(),
+    straight = new Set<string>();
+  for (const [at, all] of ends) {
+    const left = [...all];
+    while (left.length) {
+      const one = left.shift()!,
+        same = left.findIndex((e) => e.s === one.s),
+        two = left.length ? left.splice(Math.max(0, same), 1)[0] : null,
+        turn = two ? one.inward.x * two.inward.x + one.inward.y * two.inward.y : 0;
+      if (two && turn > 0.99) {
+        if (one.edge === null && two.edge === null) straight.add(at);
+        // one wall runs on: only the rails of a slant want a post there
+        if (one.edge !== null || two.edge !== null || one.s.material === 'stone') continue;
+      }
+      if (!two && pillared(one, joinsOf(one.s))) continue;
+      // where the middles of the two walls cross, or just inside the end of the one
+      const d = (ACROSS.deck - ACROSS.parapet) / 2,
+        len = Math.hypot(one.b.x - one.a.x, one.b.y - one.a.y),
+        sum =
+          two && turn > -0.99
+            ? {
+                x: (one.inward.x + two.inward.x) / (1 + turn),
+                y: (one.inward.y + two.inward.y) / (1 + turn),
+              }
+            : {
+                x: one.inward.x + ((one.b.x - one.a.x) / len) * 1.5,
+                y: one.inward.y + ((one.b.y - one.a.y) / len) * 1.5,
+              },
+        // drawn with the wall nearest to the camera, over both
+        near = (e: WallEnd<S>) =>
+          e.edge === null ? cut.get(e.s) === 1 : e.edge === E || e.edge === S,
+        rank = (e: WallEnd<S>) => (near(e) ? 1e6 : 0) + e.s.x + e.s.y,
+        own = two && rank(two) > rank(one) ? two : one,
+        before = on.get(Math.round(one.a.y + 0.25) * w + Math.round(one.a.x + 0.25));
+      posted.add(at);
+      posts.set(own.s, [
+        ...(posts.get(own.s) ?? []),
+        {
+          x: one.a.x + sum.x * d - own.s.x,
+          y: one.a.y + sum.y * d - own.s.y,
+          near: near(own),
+          brink: !before || cut.get(before) === 3,
+        },
+      ]);
+    }
+  }
+  // one place to a deck for something to stand on, the widest of those near each other
+  const stands = new Set<S>();
+  for (const s of [...rooms.keys()].sort((a, b) => rooms.get(b)!.far - rooms.get(a)!.far))
+    if (
+      cut.get(s) === undefined &&
+      ![...stands].some((o) => Math.abs(o.x - s.x) < 3 && Math.abs(o.y - s.y) < 3)
+    )
+      stands.add(s);
+  return kept.map((s) => {
+    const k = cut.get(s),
+      own = posts.get(s),
+      rails = railed(s),
+      more: Partial<BridgeSite> = {};
+    if (s.narrow) {
+      const stops = rails.map((r, d) => {
+        const on1 = d % 2 ? S : E;
+        if (!r || (s.axis !== null && !joinsOf(s)[on1])) return false;
+        if (!joinsOf(s)[on1]) return d % 2 === 0;
+        return !railed(on.get((s.y + DY[on1]) * w + s.x + DX[on1])!)[d];
+      });
+      if (stops.includes(true)) more.stops = stops;
+    }
+    if (k !== undefined) {
+      more.cut = k;
+      // seen from its end, and no other slant runs on from it
+      if (k % 2 === 0 && ![k + 3, k + 1].some((c) => straight.has(name(corner(s, c)))))
+        more.bow = true;
+    }
+    if (stands.has(s)) more.room = { x: rooms.get(s)!.x, y: rooms.get(s)!.y };
+    if (own) more.posts = own;
+    // (where a railing starts: at the corner toward -x or -y)
+    const bare = rails.map(
+      (r, d) => r && !s.narrow && posted.has(name(corner(s, [3, 0, 2, 3][d]))),
+    );
+    if (bare.includes(true)) more.bare = bare;
+    return Object.keys(more).length ? { ...s, ...more } : s;
   });
 }
+/** An end of a wall at a tile's corner `k` (`a`), its other end `b`, along `edge` or a slant (null). */
+interface WallEnd<S> {
+  s: S;
+  k: number;
+  a: Vec2;
+  b: Vec2;
+  /** Square to it, toward its deck. */
+  inward: Vec2;
+  edge: number | null;
+}
+/** Whether the pillar of a bridge's end closes this end of a wall. */
+function pillared({ s, k, edge }: WallEnd<BridgeSite>, joins: Joins) {
+  if (edge === null) return false;
+  // the other edge of the tile at that corner
+  const d = edge === k ? (k + 1) % 4 : k;
+  return !joins[d] && (s.axis !== null || (!!s.open?.[d] && !s.loose?.[d]));
+}
+/** The middle of a straight line across a tile, by its axis. */
+const THROUGH: readonly Vec2[][] = [
+  [
+    { x: 0, y: -0.5 },
+    { x: 0, y: 0.5 },
+  ],
+  [
+    { x: -0.5, y: 0 },
+    { x: 0.5, y: 0 },
+  ],
+];
 /** How far `q` lies from the stretch from `a` to `b`. */
 function distance(q: Vec2, a: Vec2, b: Vec2) {
   const [u, v] = [b.x - a.x, b.y - a.y],
@@ -451,17 +630,33 @@ export interface Rect {
   y0: number;
   y1: number;
 }
+export interface Parapet extends Rect {
+  near: boolean;
+  /**
+   * No parapet, as a lower deck or line lies beside it: a `beam` or a course of stones keeps the
+   * deck's edge, ballast runs down the `slope`, or a retaining `wall` holds it.
+   */
+  kerb?: 'beam' | 'slope' | 'wall';
+  /** How far below that one lies at the start, the middle and the end of it, world px. */
+  fall?: readonly number[];
+  /** A railing with a post at its +x or +y end too (`BridgeSite.stops`). */
+  stop?: boolean;
+  /** A railing whose first post is one of the bridge's corners' (`BridgeSite.bare`). */
+  bare?: boolean;
+}
 export interface BridgePlan {
   /** The deck slab: the whole tile, less what a narrow deck pulls in on its free edges. */
   deck: Rect;
   /** The corner (CORNERS) a pad's deck goes without: it ends on the slant from edge to edge. */
   cut?: number;
+  /** That slant is bowed out (`slantLine`). */
+  bow?: boolean;
   /** Low walls on the deck's free edges; `near` ones (the +x and +y sides) draw over trains. */
-  parapets: (Rect & {
-    near: boolean;
-    /** Only a kerb: a lower deck lies beside it. */ kerb?: boolean;
-    /** A railing with a post at its +x or +y end too (`BridgeSite.stops`). */ stop?: boolean;
-  })[];
+  parapets: Parapet[];
+  /** The posts at the corners of those walls. */
+  posts: readonly Post[];
+  /** Per edge (N, E, S, W), whether the bridge ends there: no tile it merges with lies across it. */
+  free: readonly boolean[];
   /** Masonry piers or square posts from the ground up to the deck's underside. */
   piers: Rect[];
   /** Timber bents along a span: a post at each end, braces and a cap, at across offset `w`. */
@@ -599,6 +794,8 @@ export function bridgePlan(
     plan: BridgePlan = {
       deck,
       parapets: [],
+      posts: site.posts ?? [],
+      free: joins.map((j) => !j),
       piers: [],
       trestles: [],
       arches: [],
@@ -612,10 +809,16 @@ export function bridgePlan(
   const side = across.deck,
     wall = across.parapet;
   const walled = (d: number) => !joins[d] && !site.beside?.[d] && !site.below?.[d];
-  const kerb = (d: number) => ({
-    ...(site.above?.[d] ? { kerb: true } : {}),
-    ...(site.stops?.[d] ? { stop: true } : {}),
-  });
+  const kerb = (d: number): Partial<Parapet> => {
+    const fall = site.above?.[d],
+      ballast = stone && !!site.line && site.carries !== 'road';
+    return {
+      ...(fall
+        ? { kerb: !ballast ? 'beam' : Math.max(...fall) > BALLAST_FALL ? 'wall' : 'slope', fall }
+        : {}),
+      ...railing(site, d),
+    };
+  };
   if (walled(far))
     plan.parapets.push({ ...spanRect(axis, -0.5, 0.5, -side, -wall), near: false, ...kerb(far) });
   if (walled(near))
@@ -637,6 +840,11 @@ export function bridgePlan(
   return plan;
 }
 
+/** The posts of the railing along edge `d`. */
+const railing = (site: BridgeSite, d: number): Partial<Parapet> => ({
+  ...(site.stops?.[d] ? { stop: true } : {}),
+  ...(site.bare?.[d] ? { bare: true } : {}),
+});
 /**
  * A pad: parapets on the edges no track crosses and nothing merges with; toward the camera those
  * edges, and one where the rail ends over water, stand on the walls a span has, arched where stone stands in water or is raised, trestles in
@@ -663,7 +871,7 @@ function padPlan(
         !site.beside?.[d] &&
         !(cut !== undefined && (d === cut || d === (cut + 1) % 4)),
     ),
-    stop = (d: number) => (site.stops?.[d] ? { stop: true } : {}),
+    stop = (d: number) => railing(site, d),
     parapets: BridgePlan['parapets'] = [];
   // Walls along x run the whole edge; walls along y stop where they meet one.
   const inner = across.parapet;
@@ -691,6 +899,8 @@ function padPlan(
       if (cut !== undefined && CORNERS[cut].x * sx > 0 && CORNERS[cut].y * sy > 0) continue;
       // the wall of a free edge carries the deck there
       if ((sx > 0 && skirted(0)) || (sy > 0 && skirted(1))) continue;
+      // nothing of it would show under the middle of a stone platform but a foot behind an arch
+      if (stone && sx > 0 && sy > 0 && joins[E] && joins[S]) continue;
       const cx = sx > 0 && joins[E] ? 0.5 : sx * across.support.pier,
         cy = sy > 0 && joins[S] ? 0.5 : sy * across.support.pier;
       piers.push({ x0: cx - h, x1: cx + h, y0: cy - h, y1: cy + h });
@@ -698,8 +908,10 @@ function padPlan(
   const ends = { lo: false, hi: false };
   return {
     deck,
-    ...(cut === undefined ? {} : { cut }),
+    ...(cut === undefined ? {} : { cut, ...(site.bow ? { bow: true } : {}) }),
     parapets,
+    posts: site.posts ?? [],
+    free: joins.map((j) => !j),
     piers,
     trestles: [],
     arches: [],

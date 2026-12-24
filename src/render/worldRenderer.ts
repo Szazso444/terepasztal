@@ -85,6 +85,7 @@ import {
   destroyBridgeParts,
   GROUND_BOX,
   prepareSurface,
+  SEAMS_FROM,
   WATER_TILES,
   WATERLINE,
   type BridgeSurfaces,
@@ -94,6 +95,7 @@ import {
   bridgeFaces,
   bridgeJoins,
   ACROSS,
+  BALLAST_FALL,
   bridgePlan,
   linkedDecks,
   steppedDecks,
@@ -1704,10 +1706,17 @@ export class WorldRenderer {
     this.showEdgeStrip();
   }
 
+  /** Whether the seams between the boards of timber bridges are wide enough to be seen. */
+  private seamsShown = true;
   /** Apply camera transform. */
   applyCamera(cam: Camera) {
     this.view = cam.viewRect();
     const z = cam.zoom;
+    if (z >= SEAMS_FROM !== this.seamsShown) {
+      this.seamsShown = z >= SEAMS_FROM;
+      for (const t of this.texturedParts.values())
+        for (const s of t.seams) s.visible = this.seamsShown;
+    }
     this.root.scale.set(z);
     this.root.position.set(
       wholePixel(cam.viewW / 2 - cam.x * z),
@@ -2701,6 +2710,10 @@ export class WorldRenderer {
           site.onward,
           site.cut,
           site.stops,
+          site.bow,
+          site.bare,
+          site.posts,
+          site.room,
           site.lane,
           site.loose,
           j,
@@ -2751,6 +2764,7 @@ export class WorldRenderer {
       return {
         ...site,
         beside: this.linesBeside(site, bridged),
+        above: this.linesBelow(site, bridged),
         loose: DIRS.map((d) => {
           const x = t.x + DIR_DX[d],
             y = t.y + DIR_DY[d];
@@ -2763,7 +2777,7 @@ export class WorldRenderer {
       };
     });
     const w = this.map.w;
-    return linkedDecks(steppedDecks(trimmedDecks(sites, w), w), w);
+    return linkedDecks(trimmedDecks(steppedDecks(sites, w), w), w);
   }
   /**
    * The edges of a bridge tile (N, E, S, W) with rail on the ground beside them at the deck's
@@ -2782,6 +2796,31 @@ export class WorldRenderer {
         (i) => Math.abs(rail[i] - site.deck[i && site.deck.length - 1]) <= 1,
       );
     });
+  }
+  /**
+   * How far below a stone deck (its edges N, E, S, W) a line on the ground beside it lies at the
+   * start, the middle and the end of the edge, where it parts from this one: it comes down to land
+   * sooner. Null: none, or one that is level or further below.
+   */
+  private linesBelow(site: BridgeSite, bridged: ReadonlySet<number>) {
+    if (site.axis === null || site.material !== 'stone' || site.carries === 'road')
+      return undefined;
+    const falls = DIRS.map((d) => {
+      const x = site.x + DIR_DX[d],
+        y = site.y + DIR_DY[d];
+      if ((site.axis === 1 ? DIR_DX[d] : DIR_DY[d]) !== 0) return null;
+      if (x < 0 || y < 0 || x >= this.map.w || y >= this.map.h) return null;
+      const k = idx(this.map, x, y);
+      if (bridged.has(k) || !this.trackFrames.has(k)) return null;
+      const rail = this.deckProfile(x, y, site.axis, false),
+        last = site.deck.length - 1;
+      if (rail.length <= last) return null;
+      const fall = [0, last / 2, last].map((i) => site.deck[i] - rail[i]);
+      return fall.every((f) => f > -1) && Math.max(...fall) > 1 && Math.min(...fall) <= BALLAST_FALL
+        ? fall.map((f) => Math.max(0, f))
+        : null;
+    });
+    return falls.some((f) => f) ? falls : undefined;
   }
   /** Whether a bridge tile stands on walls (arches, trestles) and not on piers cut to the ground. */
   private onWalls(site: BridgeSite & { water: boolean }) {
@@ -2820,6 +2859,7 @@ export class WorldRenderer {
       this.piers.addChild(parts.shadow);
     }
     for (const s of parts.snow) s.visible = this.snowy;
+    for (const s of parts.seams) s.visible = this.seamsShown;
     if (parts.cover && this.water) this.waterCover.addChild(parts.cover);
     this.objects.addChild(parts.near);
     if (parts.planking) {
@@ -3435,6 +3475,14 @@ export class WorldRenderer {
   deckLift(x: number, y: number) {
     const bed = this.railBeds.get(idx(this.map, x, y));
     return bed?.bridge ? -this.railAt(x, y).dz + this.elevationOf(x, y) : 0;
+  }
+  /** Whether the line on tile (x, y) climbs to a raised bridge, high over the ground beside it. */
+  onHighRamp(x: number, y: number) {
+    const bed = this.railBeds.get(idx(this.map, x, y));
+    if (!bed || bed.bridge) return false;
+    const top = -this.railAt(x, y).dz,
+      [dx, dy] = bed.axis === 'x' ? [0, 0.49] : [0.49, 0];
+    return [-1, 1].some((side) => top + this.elevationOf(x + side * dx, y + side * dy) > 6);
   }
   /**
    * Track rests on the rail profile; a bending or climbing piece is a mesh following it. A level
