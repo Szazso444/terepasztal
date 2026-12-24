@@ -667,7 +667,7 @@ export const HU: Strings = {
     depotLocked: (n: number) => `A következő pályaudvar ${n} saját chunknál nyílik meg`,
     /** a harvester where another of its kind owns the ground, and where no tile of it is left */
     claimed: (good, owner, id) => `${goodOf(good)} ← ${linkToken('station', id, owner)}`,
-    noGround: (good) => `${goodOf(good)} 0 csempe`,
+    noGround: (good) => `${goodOf(good)} 0 szabad csempe`,
     townTooClose: (d: number) => `A városi állomások legalább ${d} csempére legyenek egymástól`,
     needTrackHere: 'Jelző csak sínre kerülhet',
     facesTrack: 'Az elejének a sín felé kell néznie',

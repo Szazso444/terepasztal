@@ -862,7 +862,7 @@ const EN = {
     /** a harvester where another of its kind owns the ground, and where no tile of it is left */
     claimed: (good: string, owner: string, id: number) =>
       `${goodOf(good)} ← ${linkToken('station', id, owner)}`,
-    noGround: (good: string) => `${goodOf(good)} 0 tiles`,
+    noGround: (good: string) => `${goodOf(good)} 0 free tiles`,
     townTooClose: (d: number) => `Town stations keep ${d} tiles apart`,
     needTrackHere: 'Signals stand on track',
     /** a road tried on a tile that has one (src/sim/roads.ts) */

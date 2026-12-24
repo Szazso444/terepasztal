@@ -1760,13 +1760,13 @@ export class Game implements UiHost {
     this.fog = new Fog(this.atlas);
     this.world.root.addChildAt(
       this.dayNight.overlay,
-      this.world.root.getChildIndex(this.world.harvest.layer),
+      this.world.root.getChildIndex(this.world.nightFloor),
     );
     // the water's light lies over the night and under what stands
     if (this.world.water)
       this.world.root.addChildAt(
         this.world.water.light,
-        this.world.root.getChildIndex(this.world.harvest.layer),
+        this.world.root.getChildIndex(this.world.nightFloor),
       );
     this.dayNight.setWorld(this.map.w, this.map.h, WorldRenderer.BORDER);
     this.fog.setWorld(this.map.w, this.map.h, WorldRenderer.BORDER);

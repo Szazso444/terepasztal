@@ -376,9 +376,11 @@ export class WorldRenderer {
   readonly track = new Container();
   /**
    * The level-crossing decks (#309, #329) laid over the track where a road crosses it: over the
-   * track and under the ground lights, the harvest highlight and everything that stands.
+   * track and under the ground lights and everything that stands.
    */
   readonly crossings = new Container();
+  /** Empty: where the night's overlay and the water's light go, over the ground and under what stands. */
+  readonly nightFloor = new Container();
   /** The trains' shadows (trainShadow.ts), over the rails and under everything that stands. */
   readonly trainShade = new Container();
   readonly platforms = new Container();
@@ -802,9 +804,11 @@ export class WorldRenderer {
       this.trainShade,
       this.glassOver,
       this.lights,
+      this.nightFloor,
+      this.objects,
+      // over the trees: in a forest the ground they stand on is not to be seen
       this.harvest.land,
       this.harvest.layer,
-      this.objects,
       this.leafFall.root,
       this.fog,
       this.fogHem,
