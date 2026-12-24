@@ -217,14 +217,63 @@ describe('the light edge of a wire', () => {
   it('is not worked out again on a frame where nothing moved', () => {
     const { lines } = hung(),
       b = body();
+    lines.edgeMs = 1000;
     frame(lines, [b]);
     const once = lines.glints;
     for (let i = 0; i < 5; i++) frame(lines, [b]);
     expect(lines.glints).toBe(once);
-    // a vehicle on the move: told again, but not on every frame
-    for (let i = 1; i <= 9; i++) frame(lines, [{ ...b, a: { x: b.a.x + 4 * i, y: b.a.y } }]);
+    frame(lines, [{ ...b, a: { x: b.a.x + 4, y: b.a.y } }]);
     expect(lines.glints).toBeGreaterThan(once);
-    expect(lines.glints).toBeLessThanOrEqual(once + 3);
+  });
+
+  it('comes to what a full pass gives within a few frames of the trains stopping', () => {
+    type Lit = { items: Map<string, { glintFor?: string }> };
+    const told = (l: OverheadLines) =>
+        [...(l as unknown as Lit).items].flatMap(([k, i]) =>
+          i.glintFor ? [`${k} ${i.glintFor}`] : [],
+        ),
+      /** two vehicles, one on each line, running towards each other */
+      at = (step: number) =>
+        [
+          [4 + step * 0.3, 10],
+          [18 - step * 0.3, 11],
+        ].map(([x, y]) => {
+          const w = tileToWorld(x, y),
+            p = { x: w.x, y: w.y - 25 };
+          return {
+            a: p,
+            b: p,
+            z: depthKey(x, y, 15),
+            from: { x: x - 1, y },
+            to: { x: x + 1, y },
+          };
+        });
+    const run = (lines: OverheadLines, step: number) => {
+      const bodies = at(step);
+      lines.begin();
+      for (const b of bodies) lines.cover(b.from.x + 1, b.from.y, 0, 1, b.z);
+      lines.end();
+      lines.glint(bodies);
+    };
+    const { lines } = hung();
+    // one wire a frame: far behind while they run
+    lines.edgeMs = 0;
+    for (let step = 0; step <= 40; step++) {
+      const before = lines.glints;
+      run(lines, step);
+      expect(lines.glints - before).toBeLessThanOrEqual(1);
+    }
+    let frames = 0;
+    for (let last = -1; lines.glints !== last; frames++) {
+      last = lines.glints;
+      run(lines, 40);
+    }
+    expect(frames).toBeLessThan(30);
+    const full = hung().lines;
+    full.edgeMs = 1000;
+    run(full, 40);
+    expect(told(full).length).toBeGreaterThan(2);
+    expect(told(lines)).toEqual(told(full));
   });
 
   it('shows against a building’s picture behind the wire, and not against open ground', () => {
