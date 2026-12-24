@@ -9,6 +9,7 @@ import { Terrain, inBounds, terrainAt, type GameMap } from '../world/tiles';
 import type { Builder } from './build';
 import type { Rect } from './chunkHolds';
 import { offeredInMode } from './gameMode';
+import { STR } from '../strings';
 import { rules } from './rules';
 import {
   HARVEST_RADIUS,
@@ -137,7 +138,9 @@ export function bestGround(builder: Builder, defId: string): GroundSpot[] {
   const found: (GroundSpot & { score: number })[] = [];
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const n = inSquare(x, y);
+      // its own tile feeds no station
+      const here = harvests(want, terrainAt(map, x, y)) && !territory.ownerAt(x, y);
+      const n = inSquare(x, y) - Number(here);
       if (!n) continue;
       const own = regions.isTileUnlocked(x, y);
       if (!own && !regions.isRevealed(regions.regionIndex(x, y))) continue;
@@ -159,11 +162,19 @@ export function bestGround(builder: Builder, defId: string): GroundSpot[] {
     }
   found.sort((a, b) => b.score - a.score);
   const out: GroundSpot[] = [];
+  // a place may lack its track, its price and nothing else
+  const stands = (x: number, y: number) =>
+    builder.openGround(x, y) &&
+    [0, 1, 2, 3].some((rot) => {
+      const c = builder.checkStation(x, y, defId, rot);
+      const bare = c.reason === STR.build.needTrack && !builder.siteRefusal(def, x, y, rot);
+      return c.ok || bare || Object.keys(c.cost).length > 0;
+    });
   const pick = (toBuy: boolean, most: number, least: number) => {
     for (const { x, y, factor, toBuy: buy } of found) {
       if (most <= 0) return;
       if (buy !== toBuy || factor < least || !clear(x, y, same) || !clear(x, y, out)) continue;
-      if (!buy && !builder.openGround(x, y)) continue;
+      if (!buy && !stands(x, y)) continue;
       out.push({ x, y, factor, toBuy: buy });
       most--;
     }

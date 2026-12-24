@@ -528,28 +528,15 @@ describe('the good places named for a harvester', () => {
     expect(spots(['quarry', 'pump', 'harbour']).off).toEqual([]);
   }, 60_000);
 
-  // Known fault: bestGround counts the spot's own tile, which no station claims, so a farm or a
-  // lumber yard on its own ground is promised one tile too many, e.g. seed 1 at 3,8. Make this a plain `it` when it leaves that tile out.
-  it.fails(
-    'give a farm and a lumber yard the factor a station there would have',
-    () => {
-      expect(spots(['farm', 'lumber']).off).toEqual([]);
-    },
-    60_000,
-  );
+  it('give a farm and a lumber yard the factor a station there would have', () => {
+    expect(spots(['farm', 'lumber']).off).toEqual([]);
+  }, 60_000);
 
-  // Known fault: bestGround (src/sim/territory.ts) asks only for water beside the tile, not for
-  // the harbour's footprint and jetty, so it names places a harbour cannot stand, e.g. seed 1 at
-  // 1,4. Make this a plain `it` when it asks.
-  it.fails(
-    'are refused for nothing but the missing track, for a harbour',
-    () => {
-      const { named, bad } = spots(['harbour']);
-      expect(named.harbour).toBeGreaterThan(0);
-      expect(bad).toEqual([]);
-    },
-    60_000,
-  );
+  it('are refused for nothing but the missing track, for a harbour', () => {
+    const { named, bad } = spots(['harbour']);
+    expect(named.harbour).toBeGreaterThan(0);
+    expect(bad).toEqual([]);
+  }, 60_000);
 });
 
 /** The first tile the editor would let a depot stand on. */

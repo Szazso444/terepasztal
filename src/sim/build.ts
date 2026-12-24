@@ -1929,9 +1929,7 @@ export class Builder {
     if (claimed) return { ok: false, cost: {}, reason: claimed };
     if (!def.depot && !this.hasAdjacentTrack(x, y, defId, rot))
       return { ok: false, cost: {}, reason: STR.build.needTrack };
-    const own =
-      this.stationGround(def, stationFootprint(defId, x, y, rot)) ??
-      this.jettyRefusal(def, x, y, rot);
+    const own = this.siteRefusal(def, x, y, rot);
     if (own) return { ok: false, cost: {}, reason: own };
     return this.siteCheck(
       this.priced(
@@ -2031,6 +2029,13 @@ export class Builder {
   /** Output multiplier a harvesting station would get on a tile (1 for others). */
   harvestFactor(x: number, y: number, defId: string) {
     return this.harvestAt(x, y, defId, 1, 'spring', this.factorCells)?.factor ?? 1;
+  }
+  /** Why the kind's own rules refuse the place (its ground, the water it needs, its jetty), or null. */
+  siteRefusal(def: StationDef, x: number, y: number, rot: number): string | null {
+    return (
+      this.stationGround(def, stationFootprint(def.id, x, y, rot)) ??
+      this.jettyRefusal(def, x, y, rot)
+    );
   }
   /** Whether nothing stands on (x, y) and something could be built there. */
   openGround(x: number, y: number): boolean {

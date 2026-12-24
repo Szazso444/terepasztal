@@ -10,6 +10,7 @@ import { buildingDef, buildingRecipe, type Building } from './buildings';
 import type { Fleet } from './fleet';
 import { fittingLoop, layPassingLoop, type LoopPlan, type LoopReason } from './passingLoop';
 import {
+  DRY_SHARE,
   carrierFor,
   fuelTrouble,
   supplyAdvice,
@@ -157,7 +158,8 @@ export class TrainLoop {
         if (Object.keys(fleet.emergencyRefuel(t)).length > 0) return true;
         // the depot by it has none: carts come from the store the player builds from
         const store = stores.selected;
-        if (!store || (t.coalCap > 0 && store.get('coal') < 2 * t.coalCap)) return false;
+        if (!store || (t.coalCap > 0 && store.get('coal') < 2 * t.coalCap * DRY_SHARE))
+          return false;
         return Object.keys(t.fillUp(store, fleet.grid, { fuel: true, water: true }, 2)).length > 0;
       })
       .map((t) => t.id);
