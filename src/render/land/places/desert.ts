@@ -72,9 +72,9 @@ export const DESERT_PLACES: PlaceBook = {
   ],
   drifts: [
     {
-      of: ['banks/agave', 'banks/thornbush', 'banks/cactus_low'],
-      across: 7,
-      land: 0.09,
+      of: ['banks/agave', 'banks/thornbush', 'banks/cactus_low', 'banks/thornbush'],
+      across: 6,
+      land: 0.07,
       thick: 3,
       where: (s) => 0.7 - s.form * 1.4,
     },

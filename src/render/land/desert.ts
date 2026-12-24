@@ -9,9 +9,9 @@ const SAND: Ramp = [
     [252, 234, 190],
   ],
   GRAVEL: Ramp = [
-    [116, 76, 52],
-    [178, 126, 84],
-    [226, 184, 138],
+    [128, 88, 62],
+    [188, 142, 102],
+    [246, 218, 176],
   ],
   CLAY: Ramp = [
     [138, 96, 62],
@@ -66,7 +66,7 @@ export const desert: LandBook = (season) => {
           { shape: 'stalks', share: 0.03, ramp: STRAW, size: [0.6, 0.9], gather: 2 },
         ],
         finds: [
-          { shape: 'stone', share: 0.16, ramp: GRAVEL, size: [0.6, 1.2], gather: 2.4 },
+          { shape: 'stone', share: 0.1, ramp: GRAVEL, size: [0.6, 1.2], gather: 2.4 },
           { shape: 'stalks', share: 0.1 + green, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
         ],
       },

@@ -316,20 +316,24 @@ defineStroke('moss', [9, 6, 9, 5], (pen, roll, s) => {
     pen.oval(x, y, 0.55 * s, 0.4 * s, 0.4 + 0.6 * roll() - (0.03 * x) / s, 0, 0, 0, 0.3, 0.8);
   }
 });
-/** A stone with a lit top and a shaded front, its foot in the ground. */
+/** A stone with a lit top, a side in half light and one in shade, its foot in the ground. */
 function stone(pen: Pen, roll: () => number, cx: number, cy: number, w: number, h: number) {
-  const j = () => 0.85 + 0.3 * roll(),
-    l: [number, number] = [cx - w * 0.5 * j(), cy - h * 0.1],
-    tl: [number, number] = [cx - w * 0.36 * j(), cy - h * 0.76 * j()],
-    tr: [number, number] = [cx + w * 0.33 * j(), cy - h * 0.84 * j()],
-    r: [number, number] = [cx + w * 0.5 * j(), cy - h * 0.2],
-    b: [number, number] = [cx + w * 0.2 * (roll() - 0.3), cy + h * 0.26],
-    m: [number, number] = [cx + w * 0.06 * (roll() - 0.5), cy - h * 0.32 * j()];
-  pen.shade(cx + w * 0.16, cy + h * 0.12, w * 0.68, h * 0.42, 0.62);
-  pen.poly([l, tl, tr, r, b], 0.34);
-  pen.poly([l, tl, tr, m], 0.95);
-  pen.poly([l, m, b], 0.62);
-  pen.poly([m, tr, r], 0.5);
+  const at = (x: number, y: number): [number, number] => [
+      cx + w * x * (0.86 + 0.28 * roll()),
+      cy + h * y * (0.88 + 0.24 * roll()),
+    ],
+    l = at(-0.5, -0.34),
+    tl = at(-0.24, -0.84),
+    tr = at(0.27, -0.8),
+    r = at(0.5, -0.36),
+    br = at(0.42, 0.05),
+    b = at(0.04, 0.24),
+    bl = at(-0.42, 0.06),
+    m = at(0.08, -0.14);
+  pen.shade(cx + w * 0.14, cy + h * 0.14, w * 0.66, h * 0.4, 0.6);
+  pen.poly([l, tl, tr, r, br, b, bl], 0.26);
+  pen.poly([l, tl, tr, r, m], 0.96);
+  pen.poly([l, m, b, bl], 0.58);
 }
 /** A few small stones. */
 defineStroke('pebbles', [9, 5, 9, 4], (pen, roll, s) => {
