@@ -17,7 +17,7 @@ sizes and anchors, the middle of the foot on the ground, and the lines snow lies
 - mast_end-0 to -15      the last mast of a line: no bracket, both wires end on an insulator of their own, which
                          reaches k x 22.5 degrees from the map's +x towards its +y, the way the wires leave
 - mast_post              the mast alone, for a bracket drawn in code
-- takeoff-x, -y          the gantry a plant's wires start from, on its roof or at its wall
+- takeoff-x, -y, -xy, -yx  the gantry a plant's wires start from, on its roof or at its wall; its line as a pole's
 - shed_anchor-x, -y      the plate and two insulators a wire ends on, on a shed's gable; the line leaves along
                          the map's +x or +y; anchored where the contact wire meets the wall
 - service_bracket        the bracket on a house for the wire from a pole, leaving along +x; anchored where the
@@ -542,12 +542,12 @@ def pictures():
     q = math.pi / 2
     for name, make in (
         ('pylon', pylon),
-        ('takeoff', takeoff),
     ):
         # built with the arms along x, across a line that runs along y
         yield f'{name}-x', name, turned(make(), q)
         yield f'{name}-y', name, make()
     for name, make in (
+        ('takeoff', lambda side, line: takeoff()),
         ('power_line', lambda side, line: power_line(side=side)),
         ('power_line_corner', lambda side, line: power_line(side=side, double=True)),
         ('power_line_tall', lambda side, line: power_line(TALL, TALL_ARM, side, legs='along' if line == 'yx' else 'across')),

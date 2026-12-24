@@ -1821,5 +1821,33 @@
    1,
    1
   ]
+ },
+ "electric-takeoff-xy": {
+  "file": "../electric-2026-12-23/takeoff-xy.png",
+  "ax": 91,
+  "ay": 106,
+  "frames": [
+   "structures/takeoff_xy"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-takeoff-yx": {
+  "file": "../electric-2026-12-23/takeoff-yx.png",
+  "ax": 26,
+  "ay": 132,
+  "frames": [
+   "structures/takeoff_yx"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
  }
 }
