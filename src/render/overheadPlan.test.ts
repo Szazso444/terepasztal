@@ -16,6 +16,7 @@ import {
   type OverheadSource,
 } from './overheadPlan';
 import type { SupplyKind } from '../sim/catenary';
+import { MAST_END } from '../art/electric';
 
 const SIZE = 40;
 
@@ -137,6 +138,9 @@ describe('the contact wire', () => {
   });
 });
 
+/** The masts that stand beside their track; the posts past a line's ends are not. */
+const beside = (plan: OverheadPlan) => plan.masts.filter((m) => !m.end);
+
 describe('the masts', () => {
   const along = (plan: OverheadPlan) => plan.masts.map((m) => m.over.x).sort((a, b) => a - b);
 
@@ -152,7 +156,24 @@ describe('the masts', () => {
     expect(xs[0]).toBeCloseTo(1.5, 6);
     expect(xs[xs.length - 1]).toBeCloseTo(22.5, 6);
     expect(plan.masts.filter((m) => m.anchor)).toHaveLength(2);
-    for (const m of plan.masts) expect(dist(m.foot, m.over)).toBeCloseTo(MAST_REACH, 6);
+    for (const m of beside(plan)) expect(dist(m.foot, m.over)).toBeCloseTo(MAST_REACH, 6);
+    // past each end of the track a post on its line takes both wires
+    const posts = plan.masts.filter((m) => m.end);
+    expect(posts.map((m) => [m.foot.x, m.foot.y])).toEqual([
+      [0.75, 5],
+      [23.25, 5],
+    ]);
+    expect(plan.ends).toHaveLength(2);
+    // and both wires stop at the insulators that stand out from it, towards the line
+    for (const [i, e] of plan.ends!.entries()) {
+      const tie = tileToWorld(
+        i ? 23.25 - MAST_END.reach / TILE_M : 0.75 + MAST_END.reach / TILE_M,
+        5,
+      );
+      expect(e.contact[1].x).toBeCloseTo(tie.x, 6);
+      expect(e.contact[1].y).toBeCloseTo(tie.y - MAST_END.contact * M_PX, 6);
+      expect(e.carrier[1].y).toBeCloseTo(tie.y - MAST_END.carrier * M_PX, 6);
+    }
   });
 
   it('stand closer in a curve, on its outer side', () => {
@@ -180,8 +201,8 @@ describe('the masts', () => {
       for (let i = 0; i < tracks; i++) lay(t, 2, 10 + i, 16, 10 + i);
       const plan = planOverhead(source(t)),
         rails = railPoints(t);
-      expect(plan.masts.length).toBeGreaterThan(tracks * 4);
-      for (const m of plan.masts) {
+      expect(beside(plan).length).toBeGreaterThan(tracks * 3);
+      for (const m of beside(plan)) {
         const between = m.foot.y > 10 && m.foot.y < 10 + tracks - 1;
         expect(between).toBe(false);
         expect(Math.min(...rails.map((q) => dist(q, m.foot)))).toBeGreaterThan(0.4);
@@ -201,7 +222,7 @@ describe('the masts', () => {
         const plan = planOverhead(source(t, { ground: (_, y) => (y === 5 + side ? what : null) }));
         expect(plan.masts.length).toBeGreaterThan(4);
         // the foot stands 0.48 off the line: the tile behind it is what it must keep clear of
-        for (const m of plan.masts) expect(Math.sign(m.foot.y - 5)).toBe(-side);
+        for (const m of beside(plan)) expect(Math.sign(m.foot.y - 5)).toBe(-side);
       }
   });
 
@@ -217,9 +238,9 @@ describe('the masts', () => {
     expect(plan.masts).toHaveLength(open.masts.length);
     for (const m of plan.masts) expect(Math.round(m.foot.x)).not.toBe(column);
     // a building the whole length of both sides
-    expect(planOverhead(source(t, { ground: (_, y) => (y !== 10 ? 'hard' : null) })).masts).toEqual(
-      [],
-    );
+    expect(
+      beside(planOverhead(source(t, { ground: (_, y) => (y !== 10 ? 'hard' : null) }))),
+    ).toEqual([]);
     // the carrier is still hung from the supports as they moved
     for (const w of plan.wires) expect(w.carrier.length).toBeGreaterThan(1);
   });
@@ -257,7 +278,7 @@ describe('the masts', () => {
       hv = [...src.wired].map((w) => ({ ...w, kind: 'hv_catenary' as const }));
     expect(planOverhead(src).feeders).toHaveLength(0);
     const plan = planOverhead({ ...src, wired: hv });
-    expect(plan.feeders).toHaveLength(plan.masts.length - 1);
+    expect(plan.feeders).toHaveLength(beside(plan).length - 1);
   });
 
   it('string no feeder between high-voltage lines side by side', () => {

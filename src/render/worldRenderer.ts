@@ -129,7 +129,7 @@ import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
 import { straightOf, type RailTile } from './linesideRules';
-import { AtmosphereTint, setOwnTint, steelNight, writeTint } from './atmosphere';
+import { AtmosphereTint, setOwnTint, steelNight, steelShare, writeTint } from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { Dressing } from './dressing';
@@ -2431,7 +2431,7 @@ export class WorldRenderer {
     for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
     // the pylons and poles take the night as steel does
     for (const s of this.structures?.values() ?? [])
-      if (s.label === 'post') setOwnTint(s, steelNight(night));
+      if (s.label === 'post') setOwnTint(s, steelNight(night), steelShare(night));
   }
   /**
    * Piers for a bridge platform over land: each stands on the ground under it and reaches up to
@@ -3503,9 +3503,10 @@ export class WorldRenderer {
     const building = this.setSpriteFrame(s, frame);
     this.seatOnRail(s, id, x, y, dx, dy);
     s.zIndex = this.sortAmongEquals(id, depthKey(x, y, layer), foot);
-    if (isPost(frame)) {
+    // the wooden poles are no steel: they take the night as the houses do
+    if (isPost(frame) && !frame.startsWith('structures/power_line')) {
       s.label = 'post';
-      setOwnTint(s, steelNight(this.trackNight));
+      setOwnTint(s, steelNight(this.trackNight), steelShare(this.trackNight));
     }
     // only a building has window lights and a ground fit; drop those of a building shown before
     // nor has one that stands in a room inside a mountain: no ground to fit, no sky over it
@@ -3546,6 +3547,11 @@ export class WorldRenderer {
       this.wheat.near(x - 2, y - 2, x + 2, y + 2);
     }
     return s;
+  }
+  /** Draw structure `id` `k` times as high as its picture: a pole over a crossing. */
+  stretchStructure(id: string, k: number) {
+    const s = this.structures.get(id);
+    if (s) s.scale.y = Math.abs(s.scale.x) * k;
   }
   /**
    * Fit building `id`, picture `s` showing `frame` at `scale` on tile (x, y), to the ground: the
@@ -3751,12 +3757,19 @@ export class WorldRenderer {
     f.plinth?.destroy();
     this.yardsChanged(f.yard, null);
   }
+  private footSeason: Season = 'summer';
+  /** The tufts at the buildings' feet take the season's colours. */
+  setFootSeason(season: Season) {
+    if (season === this.footSeason) return;
+    this.footSeason = season;
+    for (const fit of this.groundFits.values()) this.growWeeds(fit);
+  }
   /** Draw a building's weeds and pebbles for the ground its tile has now (none on paving). */
   private growWeeds(fit: GroundFitSprites) {
     const { x, y } = fit,
       feet = fit.feet,
       ground = footGround(materialAt(this.map, x, y), this.city.has(idx(this.map, x, y))),
-      on = `${x},${y}|${ground}`;
+      on = `${x},${y}|${ground}|${this.footSeason}`;
     if (fit.drawn?.feet === feet && fit.drawn.on === on) return;
     fit.drawn = { feet, on };
     // none grows along a wall that stands in the water: a harbour's quay
@@ -3774,6 +3787,7 @@ export class WorldRenderer {
     const art = this.surfaces.weeds(
       footScatter(dry, x + this.map.originX, y + this.map.originY, ground),
       ground,
+      this.footSeason,
     );
     showWeeds(fit, art?.texture ?? null);
     fit.weeds.visible = !!art;

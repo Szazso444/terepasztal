@@ -1809,7 +1809,9 @@ export class Game implements UiHost {
       this.world.objects,
       (n) => {
         const p = this.world.surfacePoint(n.x, n.y);
-        return n.plant || n.battery || n.pylon ? p : { x: p.x + poleShift(n.x, n.y), y: p.y };
+        if (n.plant || n.battery || n.pylon) return p;
+        const off = this.powerLines.nudge(n.x, n.y);
+        return { x: p.x + poleShift(n.x, n.y) + off.x, y: p.y + off.y };
       },
       this.postAtlas,
     );
@@ -2669,8 +2671,11 @@ export class Game implements UiHost {
         frame = tall && this.atlas.has(high) ? high : `structures/${d.id}_${axis}`;
       const pic = decorPicture(this.atlas, d, frame);
       const id = `decor:${d.x},${d.y}`;
-      const dx = d.id === 'power_line' ? pic.dx + poleShift(d.x, d.y) : pic.dx;
-      this.world.setStructure(id, pic.x, pic.y, frame, pic.layer, pic.dy, dx);
+      const pole = d.id === 'power_line',
+        off = this.powerLines.nudge(d.x, d.y),
+        dx = pole ? pic.dx + poleShift(d.x, d.y) + off.x : pic.dx;
+      this.world.setStructure(id, pic.x, pic.y, frame, pic.layer, pic.dy + off.y, dx);
+      this.world.stretchStructure(id, pole ? this.powerLines.stretch(d.x, d.y) : 1);
     }
     this.overhead?.refresh();
   }
@@ -2742,6 +2747,7 @@ export class Game implements UiHost {
     const fx = SEASON_FX[s];
     this.world.setSeasonTint(fx.ground, fx.props, fx.snow);
     this.coat.turn(s, force);
+    this.world.setFootSeason(s);
     for (const st of this.builder.stations)
       st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
   }
