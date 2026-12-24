@@ -6,6 +6,7 @@ import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
 import type { Builder } from './build';
 import type { Fleet } from './fleet';
 import { wagonDef } from '../gacha/items';
+import { gaugeLine } from './compat';
 import { outward, planGateLine } from './gateLine';
 import { STATION_DEFS, stationDef, stationFootprint, stationGates, type Station } from './stations';
 import { sendDepot, type TrainGoal } from './trainGoal';
@@ -204,7 +205,7 @@ function clearOf(track: Builder['track'], x: number, y: number) {
 function openSides(builder: Builder, defId: string, x: number, y: number, rot: number): number {
   const foot = stationFootprint(defId, x, y, rot);
   const shed = { covers: (a: number, b: number) => foot.some((t) => t.x === a && t.y === b) };
-  const cls = (stationDef(defId).gauge ?? 'regular') === 'narrow' ? 'narrow' : 'branch';
+  const cls = gaugeLine(stationDef(defId).gauge ?? 'regular');
   const open = new Set<number>();
   for (const gate of stationGates(defId, x, y, rot)) {
     const d = outward(shed, gate);

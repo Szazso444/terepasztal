@@ -1140,6 +1140,13 @@ const EN = {
         'Four by four tiles: a Trunk Line splits into two. Lay a straight beside its far end and the branch bends into a parallel track. R rotates through both handings.',
       switch3_trunk:
         'Seven by four tiles: a Trunk Line splits three ways, a branch to each side of the straight. R rotates.',
+      straight_maglev:
+        'Maglev Guideway straight, for maglev sets only. It needs no wire. No road and no other line can cross it. Drag to lay a stretch of guideway.',
+      curve_maglev:
+        'Five by five tiles of level ground, radius four and a half: a curve the maglev takes at speed. The inner tiles are blocked. R rotates.',
+      switch_maglev:
+        'Maglev switch, five by five tiles: the guideway splits into two. R rotates through both handings.',
+      crossing_maglev_maglev: 'Two guideways cross without connecting.',
       switch3_maglev:
         'Maglev three-way switch: one guideway splits three ways, a branch to each side of the straight. R rotates.',
       crossing_trunk_trunk: 'Two Trunk Lines cross without connecting.',
@@ -3931,6 +3938,8 @@ const EN = {
       atomic:
         'The {loco} carries its own reactor: it needs no wire, coal, oil or water. Each one uses {n} {rod} a week from the store of its depot (the stock on Easy and Normal). With none left it stands until some arrive.',
       electricHead: 'Electric running',
+      maglev:
+        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own that no road and no other line can cross, so lay it beside your railway. Stations, Warehouses and Town Halls are served from it like from any line.',
       highVoltage:
         'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',
       electric:
