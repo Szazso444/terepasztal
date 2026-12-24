@@ -132,8 +132,10 @@ describe('building on forest', () => {
   it("keeps a lumber yard's factor when a building stands on forest in its radius", () => {
     // a lumber yard on grass at the edge of a forest patch that reaches into its radius
     const { map, builder } = world(Terrain.Grass);
-    for (let y = Y - HARVEST_RADIUS; y <= Y + HARVEST_RADIUS; y++)
-      for (let x = X + 2; x <= X + HARVEST_RADIUS; x++) {
+    // short of a full territory, so that one forest tile more or less would show
+    const rows = 3;
+    for (let y = Y - rows; y <= Y + rows; y++)
+      for (let x = X + 1; x <= X + HARVEST_RADIUS; x++) {
         map.terrain[y * map.w + x] = Terrain.Forest;
         map.props.set(y * map.w + x, [{ kind: 'tree', variant: 0, ox: 0, oy: 0 }]);
       }
@@ -141,10 +143,10 @@ describe('building on forest', () => {
     const yard = builder.placeStation(X, Y, 'lumber')!;
     expect(yard).not.toBeNull();
     const factor = yard.terrainFactor;
-    // the patch is 3 columns over the 9 rows of its square, each tile the same share
-    const patch = (HARVEST_RADIUS - 1) * (2 * HARVEST_RADIUS + 1);
+    // every tile of the patch is the same share
+    const patch = HARVEST_RADIUS * (2 * rows + 1);
+    expect(patch).toBeLessThan(territoryCap('lumber'));
     expect(factor).toBeCloseTo((patch / territoryCap('lumber')) * fullFactor('lumber'), 12);
-    // within the bounds, so one forest tile more or less would show
     expect(factor).toBeGreaterThan(0);
     expect(factor).toBeLessThan(fullFactor('lumber'));
 

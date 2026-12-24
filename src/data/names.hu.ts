@@ -783,4 +783,5 @@ export const HU_MIGRATIONS: Record<number, string> = {
   33: 'a szerződések határidejét elmulasztani sokkal többe kerül, mint eddig (Normálon a kifizetés 15%-a, Nehézen 30%-a, Könnyűn semmi), a lemondás ennek a fele, és ez a már elvállalt szerződésekre is áll; az egymás után időben teljesített szerződések növekvő bónuszt adnak, ez a sorozat 0-ról indul',
   36: 'a lakóházaknak szükségleteik lettek: az 1. szinttől szénnel fűtenek, a magasabb szintek többet kérnek, és a lakosok fizetnek azért, amit elfogyasztanak; minden ház teljesített szükségletekkel indul',
   37: 'megérkezett a kutatás: építs Laboratóriumot egy állomás mellé, és válaszd ki, min dolgozzon',
+  38: 'a kitermelő állomásé lett a föld, amelyet használ; a már álló telepek a helyükön maradnak, és sosem termelnek kevesebbet, mint eddig',
 };
