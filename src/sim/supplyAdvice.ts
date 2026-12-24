@@ -388,6 +388,8 @@ function starved(defId: string, deps: SupplyDeps): { good: string; need: number 
       demand += ((buildingRecipe(b).in[input] ?? 0) * buildingDef(b.id).perWeek) / 7;
     const supply = findMakers(input, deps).reduce((a, f) => a + f.maker.perDay, 0);
     const have = deps.stores.selected?.get(input) ?? 0;
+    // a stock that feeds it that long is feed enough: the works is what to name
+    if (have >= demand * SLOW_DAYS) continue;
     if (supply < demand * FED) return { good: input, need: have + demand * SLOW_DAYS };
   }
   return null;
