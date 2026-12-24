@@ -146,8 +146,9 @@ export function consistPhysics(
     mass += w.def.weight + (w.cargo ? w.amount * cargoDef(w.cargo).weight : 0);
     vMax = Math.min(vMax, w.def.vmax ?? PHYS.wagonVmax);
   }
+  const ceiling = leader?.accel ?? PHYS.maxAccel;
   const acceleration =
-    effort > 0 ? Math.min(PHYS.maxAccel, Math.max(0.05, effort / Math.max(1, mass))) : 0;
+    effort > 0 ? Math.min(ceiling, Math.max(0.05, effort / Math.max(1, mass))) : 0;
   return {
     effort,
     mass,
@@ -1443,6 +1444,10 @@ export class Train {
     return this.physics.mass;
   }
   /** Tiles/s² the pulling engines give the whole consist. */
+  /** How hard it brakes, tiles per second per second: the leading engine's own, else every train's. */
+  private get decel() {
+    return this.locos[0]?.def.brake ?? DECEL;
+  }
   get acceleration() {
     return this.physics.acceleration;
   }
@@ -1562,7 +1567,7 @@ export class Train {
   }
   /** Distance (tiles) the train needs to stop from its current speed. */
   get stopDistance() {
-    return (this.speed * this.speed) / (2 * DECEL);
+    return (this.speed * this.speed) / (2 * this.decel);
   }
   /** Train class: its biggest vehicle's (null for an empty consist). */
   get trainClass(): TrainClass | null {
@@ -3464,11 +3469,14 @@ export class Train {
     for (const s of this.pathAhead()) {
       const d = s.arc - this.pathPos;
       if (d < 0) continue;
-      if (d > 2 + (this.speed * this.speed) / (2 * DECEL)) break;
+      if (d > 2 + (this.speed * this.speed) / (2 * this.decel)) break;
       const limit = ctx.track.get(s.x, s.y)?.bridgeCapacity;
       if (limit && slowsOnBridge(this.mass, limit)) {
         const crossing = (vmax / bridgeFactor) * BRIDGE_SLOW_FACTOR;
-        cap = Math.min(cap, Math.sqrt(crossing * crossing + 2 * DECEL * Math.max(0, d - 0.25)));
+        cap = Math.min(
+          cap,
+          Math.sqrt(crossing * crossing + 2 * this.decel * Math.max(0, d - 0.25)),
+        );
       }
     }
     // line speed: some lines cap top speed, braking ahead of a lower cap
@@ -3481,8 +3489,8 @@ export class Train {
         limit = Math.min(limit, this.maxSpeed * rules.trackDegradedSpeed);
       if (limit === Infinity) continue;
       const d = s.arc - this.pathPos;
-      if (d > 2 + (this.speed * this.speed) / (2 * DECEL)) break;
-      cap = Math.min(cap, approachCap(limit, d, DECEL));
+      if (d > 2 + (this.speed * this.speed) / (2 * this.decel)) break;
+      cap = Math.min(cap, approachCap(limit, d, this.decel));
     }
     // on failed track it crawls until its last vehicle is off
     const failed = ctx.builder.wear.unusable;
@@ -3491,14 +3499,17 @@ export class Train {
     if (cautionArc !== null)
       cap = Math.min(
         cap,
-        Math.max(0.25, Math.sqrt(2 * DECEL * Math.max(0, cautionArc - HOLD_GAP - this.pathPos))),
+        Math.max(
+          0.25,
+          Math.sqrt(2 * this.decel * Math.max(0, cautionArc - HOLD_GAP - this.pathPos)),
+        ),
       );
-    const vStop = Math.sqrt(2 * DECEL * Math.max(0, Math.min(remaining, blockDist)));
+    const vStop = Math.sqrt(2 * this.decel * Math.max(0, Math.min(remaining, blockDist)));
     const target = Math.min(cap, vStop);
     const prevSpeed = this.speed;
     const accelerating = target > this.speed;
     if (target > this.speed) this.speed = Math.min(target, this.speed + this.acceleration * gdt);
-    else this.speed = Math.max(target, this.speed - DECEL * gdt * 1.5);
+    else this.speed = Math.max(target, this.speed - this.decel * gdt * 1.5);
     if (bridgeFactor < 1) this.speed = Math.min(this.speed, cap);
     const braking = this.speed < prevSpeed - 1e-6;
     const travel = Math.min(
@@ -3782,7 +3793,8 @@ export class Train {
     let busy = false;
     // in passenger units: Loading Cranes moves freight `cranes` times as fast, out of the same time
     const cranes = hasResearch('loading_cranes') ? 2 : 1;
-    let budget = st.loadRate * st.loadBoost * rules.loadRateMul * researchMul('track') * gdt;
+    const own = this.locos[0]?.def.loadMul ?? 1;
+    let budget = st.loadRate * st.loadBoost * rules.loadRateMul * researchMul('track') * own * gdt;
     // the job it came in with: a delivery below may finish it and start the next one
     const working = this.job;
     const fareTiles = hasResearch('distance_fares') ? 20 : 40;
