@@ -804,6 +804,7 @@
     "icons/diesel": "11x16@5,8",
     "icons/electronics": "16x16@8,8",
     "icons/food": "15x11@7,4",
+    "icons/fuel_rod": "14x15@7,7",
     "icons/goods": "14x14@7,7",
     "icons/iron": "14x10@7,5",
     "icons/iron_ore": "14x12@7,5",
@@ -816,11 +817,13 @@
     "icons/power": "10x15@5,8",
     "icons/sand": "16x11@8,3",
     "icons/stone": "14x10@7,4",
+    "icons/uranium": "14x12@7,5",
     "icons/water": "11x16@5,8",
     "icons/wheat": "11x16@5,8",
     "icons/wire": "14x15@6,7",
     "icons/wood": "14x11@6,5"
   },
+  "isle": {},
   "landmarks": {
     "landmarks/ashen_conservatory": "94x81@47,57",
     "landmarks/bellkeepers_refuge": "62x115@31,99",
@@ -840,6 +843,7 @@
     "fx/glow_small": "26x18@13,9",
     "fx/light_tile": "62x32@31,16"
   },
+  "pantograph": {},
   "people": {
     "people/farmer_back_carry_f0": "11x9@6,8",
     "people/farmer_back_carry_f1": "11x9@6,8",
