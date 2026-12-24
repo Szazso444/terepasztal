@@ -42,6 +42,8 @@ interface Tree {
   /** how far it has faded, 0 (solid) to 1 (fully faded), and the step its texture shows */
   k: number;
   shown: number;
+  /** the fine cell it is filed in (`reach`) */
+  fine: number;
 }
 interface View {
   x: number;
@@ -63,6 +65,7 @@ export class TreeSway {
   private readonly cells = new Map<number, Set<Tree>>();
   /** the same trees by the finer cells a train's reach is looked up in */
   private readonly reach = new Map<number, Set<Tree>>();
+  private readonly bySprite = new WeakMap<Sprite, Tree>();
   private readonly still =
     globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
   /** seconds this has run */
@@ -98,12 +101,34 @@ export class TreeSway {
       base: s.texture,
       k: 0,
       shown: 0,
+      fine: cellOf(s.x, s.y, FADE_CELL),
     };
     trees.add(tree);
-    const fine = cellOf(s.x, s.y, FADE_CELL),
-      beside = this.reach.get(fine);
-    if (beside) beside.add(tree);
-    else this.reach.set(fine, new Set([tree]));
+    this.bySprite.set(s, tree);
+    this.file(tree);
+  }
+
+  /** Sprite `s` was put somewhere else: whoever moves a plant after adding it says so here. */
+  moved(s: Sprite) {
+    const tree = this.bySprite.get(s);
+    if (!tree) return;
+    const fine = cellOf(s.x, s.y, FADE_CELL);
+    if (fine === tree.fine) return;
+    this.reach.get(tree.fine)?.delete(tree);
+    tree.fine = fine;
+    this.file(tree);
+  }
+
+  /** Files a tree in its fine cell. The destroyed ones there go: a rebuilt tile's trees take the
+   * places of the old, which no frame may ever look at. */
+  private file(tree: Tree) {
+    const beside = this.reach.get(tree.fine);
+    if (!beside) {
+      this.reach.set(tree.fine, new Set([tree]));
+      return;
+    }
+    for (const other of beside) if (other.s.destroyed) beside.delete(other);
+    beside.add(tree);
   }
 
   /** Move the trees in `view` (world px) `dt` seconds on: 0 while the game is paused. */
@@ -212,6 +237,7 @@ export class TreeSway {
       const sprite = tree.s;
       if (sprite.destroyed) {
         trees.delete(tree);
+        this.reach.get(tree.fine)?.delete(tree);
         continue;
       }
       if (!sprite.visible) continue;

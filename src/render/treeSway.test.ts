@@ -2,6 +2,7 @@ import { Sprite, Texture } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { WindState } from '../sim/wind';
 import { TreeSway } from './treeSway';
+import { WorldRenderer } from './worldRenderer';
 
 const wind = (strength: number, x = 1, y = 0): WindState => ({
   level: 'windy',
@@ -248,5 +249,108 @@ describe('the trees found near a train', () => {
       found += want.length;
     }
     expect(found).toBeGreaterThan(1000);
+  });
+});
+
+describe('the cells a train looks in', () => {
+  /** How many trees the fine cells hold, destroyed ones too. */
+  const held = (sway: TreeSway) => {
+    const { reach } = sway as unknown as { reach: Map<number, Set<unknown>> };
+    let n = 0;
+    for (const trees of reach.values()) n += trees.size;
+    return n;
+  };
+  const found = (sway: TreeSway) =>
+    new Set([...(sway as unknown as { near: Set<{ s: Sprite }> }).near].map((t) => t.s));
+
+  it('follow the props and the scatter the renderer moves with the ground', () => {
+    const sway = new TreeSway(),
+      prop = tree(10, 75),
+      scatter = tree(12, 75);
+    for (const s of [prop, scatter]) sway.add(s, 'oak');
+    let lift = 0;
+    const view = Object.assign(Object.create(WorldRenderer.prototype) as object, {
+      treeSway: sway,
+      map: { w: 4, h: 4, props: new Map([[0, [{ kind: 'oak', ox: 0, oy: 0 }]]]) },
+      propSprites: new Map([[0, [prop]]]),
+      scatterSprites: new Map([[0, [{ s: scatter, ox: 0, oy: 0 }]]]),
+      trackSprites: new Map(),
+      shedSprites: new Map(),
+      structureAnchors: new Map(),
+      landmarkItems: [],
+      harvest: { refresh: () => {} },
+      elevationOf: () => lift,
+      showGround: () => {},
+      showProps: () => {},
+    }) as unknown as { followGround(tiles: ReadonlySet<number>): void };
+    lift = 55;
+    view.followGround(new Set([0]));
+    expect([prop.y, scatter.y]).toEqual([55, 55]);
+    sway.fadeAround([{ x: 0, y: 15 }], 0.1);
+    expect(found(sway)).toEqual(new Set([prop, scatter]));
+  });
+
+  it('follow a tree whose ground moved', () => {
+    const sway = new TreeSway(),
+      t = tree(10, 75);
+    sway.add(t, 'oak');
+    t.y = 55;
+    sway.moved(t);
+    sway.fadeAround([{ x: 0, y: 15 }], 0.1);
+    expect(found(sway)).toEqual(new Set([t]));
+  });
+
+  it('find what a walk over every tree finds, as the ground rises and falls', () => {
+    const rx = 1.3 * 64,
+      ry = 1.3 * 32;
+    let seed = 5;
+    const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const sway = new TreeSway(),
+      trees = Array.from({ length: 2000 }, () => {
+        const s = tree(rand() * 1200, rand() * 900);
+        sway.add(s, 'oak');
+        return s;
+      });
+    for (let step = 0; step < 100; step++) {
+      for (let k = 0; k < 100; k++) {
+        const s = trees[Math.floor(rand() * trees.length)];
+        s.y += Math.round(rand() * 160 - 80);
+        sway.moved(s);
+      }
+      const cars = Array.from({ length: 8 }, () => ({ x: rand() * 1200, y: rand() * 900 }));
+      sway.fadeAround(cars, 0.05);
+      const want = trees.filter((s) =>
+        cars.some((p) => {
+          const dx = (s.x - p.x) / rx,
+            dy = (s.y - p.y) / ry;
+          return dy > -0.15 && dx * dx + dy * dy < 1;
+        }),
+      );
+      expect(found(sway)).toEqual(new Set(want));
+    }
+    expect(held(sway)).toBe(trees.length);
+  });
+
+  it('do not fill with the trees of rebuilt tiles, with no train near', () => {
+    const sway = new TreeSway();
+    let trees: Sprite[] = [];
+    for (let round = 0; round < 200; round++) {
+      for (const s of trees) s.destroy();
+      trees = Array.from({ length: 20 }, (_, i) => {
+        const s = tree(20 + i * 40, 200);
+        sway.add(s, 'oak');
+        return s;
+      });
+    }
+    expect(held(sway)).toBe(20);
+  });
+
+  it('let go of a destroyed tree that the wind finds', () => {
+    const sway = new TreeSway(),
+      t = tree();
+    sway.add(t, 'oak');
+    t.destroy();
+    for (let i = 0; i < 2; i++) sway.update(0.1, wind(1), VIEW);
+    expect(held(sway)).toBe(0);
   });
 });
