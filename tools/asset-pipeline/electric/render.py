@@ -139,18 +139,11 @@ def pylon():
                     k.bar(STEEL_D, foot.lerp(tip, t), head.lerp(tip, t - 0.2), 0.04)
             k.join(since)
             k.discs((s * out, 0, steel), (s * out, 0, z), 0.15, 5)
-    near = {(1, -1): 1, (-1, -1): 1, (1, 1): 1}
-    for i in (1, 2, 3, 4, 5, 7):
-        for a, b in zip(corners, corners[1:] + corners[:1]):
-            if a in near and b in near:
-                k.lies((at(a, levels[i]), at(b, levels[i])))
+    # snow lies on the top of the arms, on the peak and the feet; in the lattice, where the coat's shader
+    # lays it a little below its line too, it would show as flecks
     for z, out in ARMS:
-        steel = z + STRING
         for s in (-1, 1):
-            tip = (s * out, 0, steel)
-            for l in (-1, 1):
-                k.lies(((0, l * half(steel), min(steel + 0.75, PEAK)), tip), ((0, l * half(steel), steel), tip))
-            k.lies(((s * out - 0.1, 0, steel), (s * out + 0.1, 0, steel)))
+            k.lies(((0, 0, min(z + STRING + 0.75, PEAK)), (s * out, 0, z + STRING)))
     k.lies(((0, 0, PEAK - 0.5), (0, 0, PEAK)))
     for c in corners:
         k.lies(((c[0] * half(0) - 0.2, c[1] * half(0), 0.34), (c[0] * half(0) + 0.2, c[1] * half(0), 0.34)))
