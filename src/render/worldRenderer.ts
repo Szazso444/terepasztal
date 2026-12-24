@@ -146,7 +146,8 @@ import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
 import { tieOffsets, type Footprint } from './depthTies';
 import { keepOrderIncrementally } from './incrementalSort';
-import { HyperTubes, tubeDir } from './hyperTube';
+import { underTube } from '../art/tubeArt';
+import { HyperTubes, tubeCrosses, tubeDir, type TubeSite } from './hyperTube';
 import type { ShedRail } from './shedRails';
 
 /** The alpha of the veil over an uncharted chunk beside the land: the usual, and the see-through one. */
@@ -350,6 +351,8 @@ const stoodAs = new WeakMap<Sprite, string>();
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
 const STANDING_TRACK = /_maglev(_|$)/;
+/** The layer a platform station's picture lies in on its first track tile (`stationPicture`). */
+const HALL_LAYER = 8;
 /** Rows of tiles from a far edge that a crest over the sea lies in, and its height, world px. */
 const CREST_TILES = 1.6,
   CREST_DROP = 14;
@@ -440,6 +443,10 @@ export class WorldRenderer {
   private shedSprites = new Map<number, Sprite>();
   /** The Hyperloop Tube's pieces over its tiles, in the objects layer. */
   readonly tubes = new HyperTubes(this.objects);
+  /** The tube's tiles inside a terminal, and the depth of its hall's picture (`setShedRails`). */
+  private readonly tubeHalls = new Map<number, number>();
+  /** The tube a terminal shows on tiles without track of the player's: their frames. */
+  private readonly shedTubes = new Map<number, string>();
   /** The frame each track sprite shows (`setTrack`): a plain straight takes a level crossing. */
   private trackFrames = new Map<number, string>();
   /** moves when a track or a road does: what stands along the lines follows it (dressing.ts) */
@@ -1021,6 +1028,8 @@ export class WorldRenderer {
     this.showProps(idx(this.map, x, y));
     this.refreshScatter(x, y, 0);
     this.refreshDeck(x, y);
+    // no pylon stands on a road
+    if (this.tubes.has(x, y)) this.standTube(x, y);
   }
   /** Is there a road on tile (x, y), as the renderer last heard? False off the map. */
   private hasRoad(x: number, y: number) {
@@ -2244,6 +2253,7 @@ export class WorldRenderer {
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
+    this.tubes.setSnow(Math.min(1, snow * 1.5));
     this.banks.setTint(props);
     this.dressing.setTint(ground, props);
     for (let i = 0; i < this.groundSprites.length; i++) {
@@ -2342,7 +2352,7 @@ export class WorldRenderer {
    */
   private wornOr(frame: string, x: number, y: number) {
     const state = this.trackWearAt(idx(this.map, x, y));
-    if (state === 'healthy') return this.drawnTrack(frame);
+    if (state === 'healthy') return underTube(this.drawnTrack(frame));
     const worn = this.wornName(frame, state, x, y);
     if (this.atlas.has(worn)) return worn;
     const line = frameLine(frame);
@@ -2432,6 +2442,7 @@ export class WorldRenderer {
     for (const pieces of [this.trackSprites, this.trackMeshes, this.decks, this.deckMeshes])
       for (const [i, s] of pieces) s.tint = this.trackColour(i);
     for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
+    this.tubes.setNight(night);
     // the pylons and poles take the night as steel does
     for (const s of this.structures?.values() ?? [])
       if (s.label === 'post') setOwnTint(s, steelNight(night), steelShare(night));
@@ -3123,7 +3134,7 @@ export class WorldRenderer {
     if (frame) this.trackFrames.set(i, frame);
     else this.trackFrames.delete(i);
     this.refreshSummit(x, y);
-    this.tubes.set(i, x, y, this.surfacePoint(x, y), tubeDir(frame));
+    this.standTube(x, y);
     if (!frame) {
       if (s) {
         s.destroy();
@@ -3167,19 +3178,62 @@ export class WorldRenderer {
       const i = idx(this.map, x, y);
       this.shedSprites.get(i)?.destroy();
       this.shedSprites.delete(i);
+      this.shedTubes.delete(i);
+      this.tubeHalls.delete(i);
     }
     for (const { x, y, frame } of rails) {
       const i = idx(this.map, x, y),
-        f = this.atlas.get(frame),
+        f = this.atlas.get(underTube(frame)),
         s = new Sprite(f.texture);
       s.cullable = true;
       this.track.addChild(s);
       this.shedSprites.set(i, s);
+      if (tubeDir(frame) !== undefined) this.shedTubes.set(i, frame);
       s.anchor.set(f.anchorX, f.anchorY);
       s.zIndex = x + y;
       s.tint = this.nightColour(i);
       this.placeShedRail(s, x, y);
     }
+    // the tube through a terminal, laid by the player or not, stands over the hall's picture, which
+    // sorts under the trains of the first of these tiles (`stationPicture`)
+    const inHall = tiles.filter(({ x, y }) => this.tubeFrame(x, y) !== undefined);
+    if (inHall.length) {
+      const hall = Math.min(...inHall.map(({ x, y }) => depthKey(x, y, HALL_LAYER)));
+      for (const { x, y } of inHall) this.tubeHalls.set(idx(this.map, x, y), hall);
+    }
+    for (const { x, y } of tiles) this.standTube(x, y);
+  }
+  /** The tube's frame on tile (x, y), the player's or a terminal's; undefined without one. */
+  private tubeFrame(x: number, y: number) {
+    const i = idx(this.map, x, y),
+      frame = this.trackFrames.get(i) ?? this.shedTubes.get(i);
+    return tubeDir(frame) === undefined ? undefined : frame;
+  }
+  /** Stand the tube on tile (x, y) as its frame, the road and the water there ask, or take it off. */
+  private standTube(x: number, y: number) {
+    const frame = this.tubeFrame(x, y);
+    if (frame === undefined) return this.tubes.remove(x, y);
+    const i = idx(this.map, x, y),
+      site: TubeSite = {
+        dir: tubeDir(frame)!,
+        below: tubeCrosses(frame) ? 'line' : this.hasRoad(x, y) ? 'road' : undefined,
+        wet: this.map.terrain[i] === Terrain.Water,
+        hall: this.tubeHalls.get(i),
+      };
+    this.tubes.set(x, y, tileToWorld(x, y), site);
+    this.seatTube(x, y);
+  }
+  /** Hold the tube on tile (x, y) over the ground there, climbing as its line does. */
+  private seatTube(x: number, y: number) {
+    if (!this.tubes.has(x, y)) return;
+    const [dx, dy] = tubeDir(this.tubeFrame(x, y)) ? [0.499, 0] : [0, 0.499];
+    this.tubes.seat(
+      x,
+      y,
+      tileToWorld(x, y).y,
+      this.railAt(x - dx, y - dy).dz,
+      this.railAt(x + dx, y + dy).dz,
+    );
   }
   private placeShedRail(s: Sprite, x: number, y: number) {
     const p = tileToWorld(x, y);
@@ -3314,6 +3368,7 @@ export class WorldRenderer {
    */
   private placeTrackSprite(s: Sprite, x: number, y: number) {
     this.seat(s, x, y, this.trackMeshes, this.track);
+    this.seatTube(x, y);
     const deck = this.decks.get(idx(this.map, x, y));
     if (deck) this.seat(deck, x, y, this.deckMeshes, this.crossings);
   }
@@ -3523,7 +3578,11 @@ export class WorldRenderer {
       this.dropBuildingDressing(id);
       // a depot at its own size is a copy too, for the winter's snow on its roof (seasonCoat.ts),
       // and so is a pylon or a pole
-      if (!marker && !underRock && (frame.startsWith('structures/depot') || isPost(frame)))
+      if (
+        !marker &&
+        !underRock &&
+        (/^structures\/(depot|tube_terminal)/.test(frame) || isPost(frame))
+      )
         s.texture = this.surfaces.picture(frame, f);
     } else {
       // a copy of its atlas frame, texel for texel, sampled without mipmaps (surfaceAssets.ts)
