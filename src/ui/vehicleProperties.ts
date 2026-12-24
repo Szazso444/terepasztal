@@ -8,10 +8,9 @@ import { shownCargo } from './resourceOrder';
 import { itemDef, itemKind, type LocoDef, type WagonDef } from '../gacha/items';
 import { BOGIE_AXLES, vehicleSpec } from '../sim/body';
 import { runsOn } from '../sim/compat';
-import { hasResearch } from '../sim/researchEffects';
 import { STR } from '../strings';
 import { namesRich } from './resTokens';
-import { withTankCaps } from '../sim/rules';
+import { engineAsRun } from '../sim/trains';
 
 /** What a line of the sheet is about; its label is `STR.vehicle.fact[key]`. */
 export type FactKey =
@@ -45,7 +44,7 @@ export function vehicleFacts(id: string): VehicleFact[] {
   add('body', V.body(R.sizes[s.size] ?? s.size, s.L, V.plan[s.plan] ?? s.plan));
   add('weight', V.weight(d.weight));
   if (itemKind(id) === 'loco') {
-    const l = withTankCaps(d as LocoDef);
+    const l = engineAsRun(d as LocoDef);
     add('pulls', V.loco(R.type[l.type] ?? l.type, l.speed, l.power));
     add(
       'wheels',
@@ -53,13 +52,9 @@ export function vehicleFacts(id: string): VehicleFact[] {
         ? s.segments.map((p) => V.bogie(p.nb, BOGIE_AXLES[p.bogie] * 2)).join(' + ')
         : V.axles,
     );
-    // a steam engine as it runs now: Big Tender and Feedwater Heater, once they are researched
-    const steam = l.type === 'steam';
-    const tanks = steam && hasResearch('big_tender') ? 2 : 1;
-    const fuel = (l.fuelCap ?? 0) * tanks;
-    const water = (l.waterCap ?? 0) * tanks;
-    const halved = steam && hasResearch('feedwater_heater');
-    const thirst = (l.waterPerTile ?? 0) / (halved ? 2 : 1);
+    const fuel = l.fuelCap ?? 0;
+    const water = l.waterCap ?? 0;
+    const thirst = l.waterPerTile ?? 0;
     if (fuel) add('fuel', V.fuel(fuel, l.fuelPerTile), V.tank(fuel, l.fuelPerTile));
     if (water) add('water', V.water(water, thirst), V.tank(water, thirst));
   } else {

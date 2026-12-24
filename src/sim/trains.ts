@@ -24,7 +24,7 @@ import type { Builder } from './build';
 import type { Station } from './stations';
 import { cargoDef, cargoClass, cargoName } from './cargo';
 import { content } from '../data/content';
-import { rules, daySeconds, weekSeconds, tankCap } from './rules';
+import { rules, daySeconds, weekSeconds, tankCap, withTankCaps } from './rules';
 import { stateOf } from './wear';
 import { findRefugePath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
@@ -735,10 +735,31 @@ const powerPerTileOf = (l: LocoSlot) => l.def.powerPerTile ?? 0;
 const gradeSpeed = (grade: number) => (grade === CLIMB_SPEED ? climbSpeedFactor() : grade);
 /** Big Tender (research): how many times its own tanks a steam engine carries. */
 const tender = () => (hasResearch('big_tender') ? 2 : 1);
+/** Feedwater Heater (research): the share of its water a steam engine still takes. */
+const feedwater = () => (hasResearch('feedwater_heater') ? 0.5 : 1);
 /** Units of wood that fire a steam engine as far as one of coal (the Charcoal Kiln's rate). */
 export const WOOD_PER_COAL = 2;
 /** Units of the diesel engines' fuel that fire a steam engine as far as one of coal. */
 export const LIQUID_PER_COAL = 1;
+/** What a store holds to fire steam engines with, in units of coal: Wood Firing and Oil Firing count. */
+export function coalToFire(store: Pick<ResourceStore, 'get'>): number {
+  return (
+    store.get('coal') +
+    (hasResearch('wood_firing') ? store.get('wood') / WOOD_PER_COAL : 0) +
+    (hasResearch('oil_firing') ? store.get(dieselFuelId()) / LIQUID_PER_COAL : 0)
+  );
+}
+/** An engine's tanks and thirst as it runs in this game, for the lines that show them. */
+export function engineAsRun(l: LocoDef): LocoDef {
+  const now = withTankCaps(l);
+  if (l.type !== 'steam') return now;
+  return {
+    ...now,
+    fuelCap: now.fuelCap && now.fuelCap * tender(),
+    waterCap: now.waterCap && now.waterCap * tender(),
+    waterPerTile: now.waterPerTile && now.waterPerTile * feedwater(),
+  };
+}
 
 /** the point `Train.occupancyKeys` samples into, kept rather than made afresh */
 const OCCUPANCY_POINT: CarPose = { x: 0, y: 0, heading: 0 };
@@ -1678,11 +1699,10 @@ export class Train {
     );
   }
   get waterRate() {
-    const feedwater = hasResearch('feedwater_heater') ? 0.5 : 1;
     return (
       this.burnBy('steam', waterPerTileOf) *
       rules.runningCostMul *
-      feedwater *
+      feedwater() *
       researchMul('machine')
     );
   }
@@ -1941,6 +1961,15 @@ export class Train {
     next.water += water;
     next.battery += battery;
     next.oil += oil;
+    // what was fired in coal's place goes first, as it burns first, and stays what it is
+    let fired = coal;
+    for (const id in this.fired) {
+      const part = Math.min(fired, this.fired[id]);
+      fired -= part;
+      if (part > 0) next.fired[id] = (next.fired[id] ?? 0) + part;
+      if (this.fired[id] - part <= 1e-9) delete this.fired[id];
+      else this.fired[id] -= part;
+    }
     this.coal -= coal;
     this.water -= water;
     this.battery -= battery;
