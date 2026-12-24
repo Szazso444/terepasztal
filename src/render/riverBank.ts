@@ -253,6 +253,26 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     const sand = terrain === Terrain.Sand || map.biome[i] === Biome.Beach,
       list = sand ? FOOTING : [...FOOTING, 'stones_fern', 'stones_flower'];
     add(pick(list, roll(f.x, f.y, 8)), f.x, f.y, 0.5, false);
+    if (sand || terrain === Terrain.Rock) continue;
+    // and what grows beside them: reeds by the water, ferns further up the bank
+    let grown = 0;
+    for (const [dx, dy] of [
+      [0.36, 0.02],
+      [-0.36, 0.02],
+      [0.02, 0.36],
+      [0.02, -0.36],
+      [0.3, 0.3],
+    ]) {
+      const [px, py] = [f.x + dx, f.y + dy];
+      if (grown > 1 || Math.round(px) !== x || Math.round(py) !== y || wetAt(map, px, py, ctx))
+        continue;
+      const shore = [-0.22, 0.22].some(
+          (d) => wetAt(map, px + d, py, ctx) || wetAt(map, px, py + d, ctx),
+        ),
+        q = roll(px, py, 9);
+      if (add(shore ? (q < 0.55 ? 'reed_grass' : 'reed_cattail') : 'fern', px, py, 0.3, false))
+        grown++;
+    }
   }
   // the points in an order of their own, so what stands does not start from one corner
   const order = [...points].sort((a, b) => roll(a.x, a.y, 0) - roll(b.x, b.y, 0));

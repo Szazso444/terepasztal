@@ -2627,13 +2627,13 @@ export class WorldRenderer {
     if (this.bridgeSurfaces) return true;
     const base = `${import.meta.env.BASE_URL}assets/bridge-surface-`;
     try {
-      const [stoneTop, stoneWall, woodTop, woodGrain, stoneTrim, ballast] = await Promise.all(
-        ['stone-top', 'stone-wall', 'wood-top', 'wood-grain', 'stone-trim', 'ballast'].map((n) =>
-          Assets.load<Texture>(`${base}${n}.png`),
+      const [stoneTop, stoneWall, woodTop, woodGrain, stoneTrim, ballast, moss] = await Promise.all(
+        ['stone-top', 'stone-wall', 'wood-top', 'wood-grain', 'stone-trim', 'ballast', 'moss'].map(
+          (n) => Assets.load<Texture>(`${base}${n}.png`),
         ),
       );
-      const surfaces = { stoneTop, stoneWall, woodTop, woodGrain, stoneTrim, ballast };
-      for (const t of Object.values(surfaces)) prepareSurface(t.source);
+      const surfaces = { stoneTop, stoneWall, woodTop, woodGrain, stoneTrim, ballast, moss };
+      for (const t of Object.values(surfaces)) prepareSurface(t.source, t === moss);
       this.bridgeSurfaces = surfaces;
       return true;
     } catch {

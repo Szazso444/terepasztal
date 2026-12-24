@@ -1,4 +1,4 @@
-import { Texture, type Container, type MeshSimple } from 'pixi.js';
+import { Texture, type Container, MeshSimple } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { worldToTile } from '../engine/iso';
 import { emptyMap } from '../world/mapgen';
@@ -457,6 +457,37 @@ describe('an upgraded stone bridge', () => {
     }
     expect(balls.length).toBe(archRow(xs.length).count - 1);
     for (const at of piers) expect(balls.some((b) => Math.abs(b - +at) < 0.06)).toBe(true);
+  });
+});
+
+describe('moss on masonry in the water', () => {
+  it('grows on every pier up to its height over the water, and nowhere on dry land', () => {
+    const grown = (ground: number, material: 'stone' | 'wood' = 'stone') => {
+      const sites = [3, 4, 5].map((x) => span(x, 5, { material })),
+        joins = bridgeJoins(sites, W);
+      return sites.map((s) => {
+        const { under } = bridgeTileMeshes(
+          { ...s, level: 1, ground: () => ground },
+          bridgePlan(s, joins.get(s.y * W + s.x)!, true),
+          { ...surfaces, moss: WHITE },
+        );
+        return under.children.filter(
+          (c): c is MeshSimple => c instanceof MeshSimple && c.label.includes(':moss:'),
+        );
+      });
+    };
+    for (const meshes of grown(WATERLINE)) {
+      expect(meshes.length).toBeGreaterThan(0);
+      for (const m of meshes) {
+        const uv = m.geometry.uvs;
+        // clear at its upper end, which the texture's first row is
+        for (let i = 1; i < uv.length; i += 2) {
+          expect(uv[i]).toBeGreaterThan(-1e-4);
+          expect(uv[i]).toBeLessThan(1 + 1e-4);
+        }
+      }
+    }
+    expect(grown(0).flat()).toEqual([]);
   });
 });
 

@@ -45,6 +45,8 @@ export interface BridgeSurfaces {
   stoneTrim: Texture;
   /** Grey ballast that fills a stone deck from parapet to parapet, tinted to the line on it. */
   ballast: Texture;
+  /** What grows on masonry over the water, clear at its top; none: clean stone. */
+  moss?: Texture;
 }
 export interface BridgeTile extends BridgeSite {
   water: boolean;
@@ -76,6 +78,7 @@ const SCALE = {
   woodGrain: [4, 24],
   stoneTrim: [20, 4],
   ballast: [1, 0.5],
+  moss: [64, 16],
 } as const;
 /** World px along a tile edge. */
 const EDGE = Math.hypot(32, 16);
@@ -99,6 +102,8 @@ const LIGHT = {
   damp: 0xb7b2a6,
   dampTurned: 0x9f9a90,
   dampDark: 0x86817a,
+  // the top of a footing just over the water
+  ledgeWet: 0x7f8062,
   // the ballast of each line, in the colour its own painted bed is laid in (loadTrackMaterials)
   bed_narrow: 0xffdcaf,
   bed_branch: 0xeedac0,
@@ -216,7 +221,9 @@ class Painter {
   constructor(
     readonly t: BridgeTile,
     private surfaces: BridgeSurfaces,
-  ) {}
+  ) {
+    this.water = t.waterline ?? WATERLINE;
+  }
   quad(surface: Surface, light: Light | Blend, p: P[], uv: (readonly [number, number])[]) {
     const key = `${surface}:${light}`;
     let g = this.groups.get(key);
@@ -227,6 +234,7 @@ class Painter {
       g.uvs.push(uv[i][0], uv[i][1]);
     }
     g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    if (surface === 'stoneWall') this.grow(light, p, uv);
   }
   /** A flat shape of map points (offsets from the tile's middle) with as many corners as it has. */
   flat(
@@ -253,7 +261,7 @@ class Painter {
     for (const [key, g] of this.groups) {
       const [surface, light] = key.split(':') as [Surface, Light | Blend];
       const mesh = new MeshSimple({
-        texture: this.surfaces[surface],
+        texture: this.surfaces[surface]!,
         vertices: new Float32Array(g.verts),
         uvs: new Float32Array(g.uvs),
         indices: new Uint32Array(g.idx),
@@ -261,7 +269,7 @@ class Painter {
       mesh.tint = tintOf(light);
       mesh.label = `${this.part}:${key}`;
       this.target.addChild(mesh);
-      if (this.cover) {
+      if (this.cover && surface !== 'moss') {
         const base = this.cover.verts.length / 2;
         for (const v of g.verts) this.cover.verts.push(v);
         for (const i of g.idx) this.cover.idx.push(base + i);
@@ -295,6 +303,39 @@ class Painter {
   private sights = new Map<string, number>();
   /** Faces keep the foot they are given: whoever draws them has cut it to the bank. */
   uncut = false;
+  /** The height the water stands at round this tile's masonry, world px up. */
+  private readonly water: number;
+  /** Whether its masonry is overgrown at the water. */
+  get mossy() {
+    return !!this.surfaces.moss;
+  }
+  /**
+   * The moss on an upright quad of masonry (its corners as `strip` gives them: the top edge, then the
+   * bottom one back) with the uv it has as a part of a wall, which say its height.
+   */
+  grow(light: Light | Blend, p: P[], uv: (readonly [number, number])[]) {
+    if (!this.mossy) return;
+    const [su, sv] = SCALE.stoneWall,
+      [mu, high] = SCALE.moss,
+      top = this.water + high,
+      z = uv.map((q) => -q[1] * sv);
+    if (Math.min(z[2], z[3]) >= top) return;
+    const cut = (up: number, low: number): [P, readonly [number, number]] => {
+        const k = z[up] > top ? (z[up] - top) / Math.max(1e-6, z[up] - z[low]) : 0,
+          h = lerp(z[up], z[low], k);
+        return [
+          { x: lerp(p[up].x, p[low].x, k), y: lerp(p[up].y, p[low].y, k) },
+          [(uv[up][0] * su) / mu, Math.max(0, top - h) / high],
+        ];
+      },
+      own = [cut(0, 3), cut(1, 2), cut(2, 2), cut(3, 3)];
+    this.quad(
+      'moss',
+      light,
+      own.map((q) => q[0]),
+      own.map((q) => q[1]),
+    );
+  }
   private lookAhead(x: number, y: number) {
     const t = this.t,
       e = 1e-3,
@@ -436,17 +477,28 @@ function strip(
     if (ha <= 0) a = cut;
     else b = cut;
   }
-  p.quad(
-    surface,
-    light,
-    [
-      screen(a.x, a.y, a.top),
-      screen(b.x, b.y, b.top),
-      screen(b.x, b.y, b.bottom),
-      screen(a.x, a.y, a.bottom),
-    ],
-    [uv(a.s, a.top), uv(b.s, b.top), uv(b.s, b.bottom), uv(a.s, a.bottom)],
-  );
+  const corners = [
+    screen(a.x, a.y, a.top),
+    screen(b.x, b.y, b.top),
+    screen(b.x, b.y, b.bottom),
+    screen(a.x, a.y, a.bottom),
+  ];
+  p.quad(surface, light, corners, [
+    uv(a.s, a.top),
+    uv(b.s, b.top),
+    uv(b.s, b.bottom),
+    uv(a.s, a.bottom),
+  ]);
+  // the feet of an arch's ring as the wall beside them
+  if (surface === 'stoneTrim') {
+    const [su, sv] = SCALE.stoneWall;
+    p.grow(light, corners, [
+      [a.s / su, -a.top / sv],
+      [b.s / su, -b.top / sv],
+      [b.s / su, -b.bottom / sv],
+      [a.s / su, -a.bottom / sv],
+    ]);
+  }
 }
 
 /**
@@ -790,7 +842,8 @@ export function bridgeTileMeshes(
     // Each row's before the next row is drawn over it.
     const own = feet.slice(before);
     if (!own.length) continue;
-    under.addChild(waterFade(own, surface));
+    // (masonry is wet and green there instead)
+    if (t.material !== 'stone' || !p.mossy) under.addChild(waterFade(own, surface));
     const ripples = waterRings(
       p,
       own.map((f) => ({ ...f, depth: f.depth || 2 * f.half })),
@@ -1512,7 +1565,7 @@ function cutwaters(p: Painter, { axis, w, run }: Wall, underside: Z) {
       faces(low, base, wet, damp);
       p.quad(
         'stoneTrim',
-        'dampTurned',
+        p.mossy ? 'ledgeWet' : 'dampTurned',
         low.map((q) => screen(q.x, q.y, wet)),
         [
           [0, 0.5],
@@ -3888,8 +3941,10 @@ export function destroyBridgeParts(c: Container) {
 }
 
 /** Repeat addressing and smooth minification for the surfaces. */
-export function prepareSurface(source: TextureSource) {
+export function prepareSurface(source: TextureSource, once = false) {
   source.addressMode = 'repeat';
+  // one that ends at its top and its foot
+  if (once) source.style.addressModeV = 'clamp-to-edge';
   source.scaleMode = 'linear';
   source.autoGenerateMipmaps = true;
   source.updateMipmaps();

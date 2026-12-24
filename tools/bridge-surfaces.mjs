@@ -1,7 +1,7 @@
 /** Repeating bridge surfaces from the illustrated kit: the painted faces of the kit pieces,
  * flattened back to rectangles, so the procedural bridge shapes can wear the kit's stone and
  * timber. node tools/bridge-surfaces.mjs [sourceDir] [outDir]
- * Writes bridge-surface-{stone-top,stone-wall,stone-trim,ballast,wood-top,wood-grain}.png
+ * Writes bridge-surface-{stone-top,stone-wall,stone-trim,moss,ballast,wood-top,wood-grain}.png
  * (power-of-two sizes, repeating), which src/render/worldRenderer.ts loads for the textured bridges.
  * The masonry is laid by code in the colours of the loading pictures' bridges, with the painted
  * pier's grain over it; the timber is the painted one, weathered; the ballast is the painted bed of
@@ -301,6 +301,60 @@ write('stone-wall', ashlar(128, 128, 4, 3, STONE.wall, 0.12, 5));
 write('stone-trim', ashlar(128, 32, 1, 4, STONE.trim, 0.07, 11));
 // Flags of a deck that carries no rail: one repeat covers one tile.
 write('stone-top', ashlar(128, 128, 5, 3, STONE.flags, 0.06, 17));
+/** Smooth noise in 0..1 of cells `cu` by `cv` texels, repeating every `w` texels along u. */
+function soft(x, y, w, cu, cv, seed) {
+  const n = Math.round(w / cu),
+    [fx, fy] = [x / cu, y / cv],
+    [ix, iy] = [Math.floor(fx), Math.floor(fy)],
+    ease = (k) => k * k * (3 - 2 * k),
+    [u, v] = [ease(fx - ix), ease(fy - iy)],
+    at = (dx, dy) => scatter(((ix + dx) % n) + seed, iy + dy + seed * 3);
+  return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v;
+}
+/**
+ * What the water leaves on masonry that stands in it: a dark wet band at the waterline (the last
+ * row) and moss in uneven cushions over it, thinning out to nothing at the first row. One repeat is
+ * 64 x 16 world px (bridgeMeshes.ts, SCALE).
+ */
+function moss(w, h) {
+  const o = new PNG({ width: w, height: h }),
+    px = h / 16,
+    clamp = (k) => Math.max(0, Math.min(1, k)),
+    /** How much grows at a texel, over 0 where some does. */
+    grown = (x, y) => {
+      const up = (h - y) / px,
+        reach = 1 + 10 * soft(x, 0, w, 32, h, 3) ** 1.8 + 3 * soft(x, 0, w, 8, h, 5);
+      return (
+        (reach - up) / 5 +
+        0.9 * (soft(x, y, w, 8, 7, 9) - 0.5) +
+        0.6 * (soft(x, y, w, 4, 4, 13) - 0.5)
+      );
+    };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const up = (h - y - 0.5) / px,
+        g = clamp(grown(x, y) * 3) * clamp((15 - up) / 3),
+        // each cushion is lit on its upper edge
+        lit = clamp((grown(x, y) - grown(x, Math.max(0, y - 3))) * 2.2 + 0.25),
+        wet = clamp((3.4 + 1.6 * soft(x, 0, w, 16, h, 17) - up) / 2.2) * 0.5,
+        green = [
+          [70, 82, 44],
+          [132, 142, 70],
+        ],
+        a = 1 - (1 - g * 0.64) * (1 - wet),
+        i = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        const own = green[0][c] + (green[1][c] - green[0][c]) * lit,
+          dark = [52, 55, 46][c];
+        o.data[i + c] = Math.round(
+          a ? (own * g * 0.64 * (1 - wet) + dark * wet) / a : (green[0][c] + green[1][c]) / 2,
+        );
+      }
+      o.data[i + 3] = y ? Math.round(a * 255) : 0;
+    }
+  return o;
+}
+write('moss', moss(256, 64));
 // Timber grain from a trestle post, running along the texture's v.
 const post = uprightFace('wood-post', 60, 64);
 write(
