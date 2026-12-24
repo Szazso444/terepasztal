@@ -34,6 +34,12 @@ export const POWER_POLE_TALL = { height: 11, arm: { at: 10.6, half: 0.9 } } as c
 export const MAST = { height: 8.0, reach: 3.0, contact: 6.1, carrier: 7.3 } as const;
 
 /**
+ * The last mast of a line has no bracket: both wires end on an insulator that holds them `reach`
+ * metres out from the post's middle, at the heights of the open line.
+ */
+export const MAST_END = { reach: 1.0, contact: MAST.contact, carrier: MAST.carrier } as const;
+
+/**
  * The gantry a plant's wires start from, on its roof or at its wall: three wires, `across` metres
  * from its middle along the beam, `at` metres over its foot.
  */
@@ -90,6 +96,8 @@ export const MAST_TURNS = 16;
 const MAST_TURN = (Math.PI * 2) / MAST_TURNS;
 export const mastFrame = (toTrack: number) =>
   `structures/mast_${((Math.round(toTrack / MAST_TURN) % MAST_TURNS) + MAST_TURNS) % MAST_TURNS}`;
+/** A line's last mast, for wires that leave it `away` (radians from tile +x towards +y). */
+export const mastEndFrame = (away: number) => mastFrame(away).replace('mast_', 'mast_end_');
 export const pylonFrame = (axis: LineAxis) => `structures/pylon_${axis}`;
 export const takeoffFrame = (axis: LineAxis) => `structures/takeoff_${axis}`;
 /** For a line that leaves the wall towards tile +x or +y, the two ways a gable shows. */
@@ -194,6 +202,15 @@ function mast(turn: number | null): PixelBuf {
   return b;
 }
 
+function mastEnd(turn: number): PixelBuf {
+  const b = mast(null);
+  const angle = turn * MAST_TURN;
+  const at = (out: number, z: number): Point => [Math.cos(angle) * out, Math.sin(angle) * out, z];
+  for (const z of [MAST_END.contact, MAST_END.carrier])
+    bar(b, at(0.3, z), at(MAST_END.reach, z), PAL.white);
+  return b;
+}
+
 function takeoff(axis: LineAxis): PixelBuf {
   const b = new PixelBuf(W, H);
   const at = (across: number, along: number, z: number) => placed(axis, across, along, z);
@@ -255,7 +272,10 @@ export function addElectricFrames(ab: AtlasBuilder) {
     add(takeoffFrame(axis), takeoff(axis));
     add(shedAnchorFrame(axis), shedAnchor(axis));
   }
-  for (let k = 0; k < MAST_TURNS; k++) add(`structures/mast_${k}`, mast(k));
+  for (let k = 0; k < MAST_TURNS; k++) {
+    add(`structures/mast_${k}`, mast(k));
+    add(`structures/mast_end_${k}`, mastEnd(k));
+  }
   add('structures/pylon', pylon('x'));
   add('structures/power_line', powerPole('x'));
   add('structures/mast', mast(0));
