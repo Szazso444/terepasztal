@@ -7,9 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { tileToWorld, type Vec2 } from '../engine/iso';
 import { TrackGraph, type TrackClass } from '../world/track';
 import {
+  COLUMN_PX,
+  MAST_M,
   MAX_TURN,
   M_PX,
   planOverhead,
+  tileLines,
   type OverheadPlan,
   type OverheadSource,
 } from './overheadPlan';
@@ -124,6 +127,23 @@ function planned(l: Layout): OverheadPlan {
   });
 }
 
+/** Every node of track that no other piece goes on from, and the way out of the line there. */
+function deadEnds(track: TrackGraph) {
+  const lines = [...track.pieces.keys()].flatMap((k) =>
+      tileLines(track, k % SIZE, Math.floor(k / SIZE)),
+    ),
+    tips = lines.flatMap((l) => [
+      [l[0], l[1]],
+      [l[l.length - 1], l[l.length - 2]],
+    ]);
+  return tips
+    .filter(([p]) => tips.filter(([q]) => dist(p, q) < 0.05).length === 1)
+    .map(([node, inner]) => {
+      const d = dist(node, inner);
+      return { node, out: { x: (node.x - inner.x) / d, y: (node.y - inner.y) / d } };
+    });
+}
+
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** The straight stretches of one of the wires, screen px, without what has no length. */
@@ -200,12 +220,47 @@ describe('the laws of a wire', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('gives two lines that end facing each other one mast between them', () => {
-    const { plan } = all.find((x) => x.l.name === 'rows of track one tile apart end to end')!,
-      middle = plan.masts.filter((m) => m.end && Math.abs(m.foot.x - 12) < 1e-6);
-    expect(middle).toHaveLength(2);
-    for (const m of middle) expect(m.stay).toBeNull();
-    expect(plan.masts.filter((m) => m.end)).toHaveLength(4);
+  it('stands no end mast where a vehicle at another line’s end hangs over', () => {
+    const wrong: string[] = [];
+    for (const { l, plan } of all) {
+      const ends = deadEnds(l.track);
+      for (const m of plan.masts.filter((q) => q.end))
+        for (const e of ends) {
+          const dx = m.foot.x - e.node.x,
+            dy = m.foot.y - e.node.y,
+            along = dx * e.out.x + dy * e.out.y;
+          if (along > -0.05 && along < 1 && Math.abs(dx * e.out.y - dy * e.out.x) < 0.3)
+            wrong.push(`${l.name}: ${m.foot.x.toFixed(2)},${m.foot.y.toFixed(2)}`);
+        }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('stands no two masts one above the other in a column of the screen', () => {
+    const wrong: string[] = [];
+    for (const { l, plan } of all) {
+      // where two lines' masts meet; a curve that runs up the screen stacks its own, as it must
+      if (!/switch|crossing|parallel/.test(l.name)) continue;
+      for (const [i, a] of plan.masts.entries())
+        for (const b of plan.masts.slice(i + 1))
+          if (
+            Math.abs(a.base.x - b.base.x) < COLUMN_PX &&
+            Math.abs(a.base.y - b.base.y) < MAST_M * M_PX
+          )
+            wrong.push(`${l.name}: ${a.key} ${b.key}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('slides its masts away from a tall pole beside the line', () => {
+    const t = graph();
+    lay(t, 10, 10, 1, 14, 'main');
+    const open = planned({ name: 'open', track: t }),
+      mast = open.masts.find((m) => !m.end && !m.anchor && m.over.x > 13 && m.over.x < 20)!,
+      pole = { x: mast.foot.x, y: mast.foot.y + 1.4 },
+      moved = planned({ name: 'poled', track: t, over: { poles: [pole] } });
+    for (const m of moved.masts)
+      expect(Math.abs(m.base.x - tileToWorld(pole.x, pole.y).x)).toBeGreaterThanOrEqual(20);
   });
 
   it(`turns no more than ${Math.round((MAX_TURN * 180) / Math.PI)} degrees at a support`, () => {
