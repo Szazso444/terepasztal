@@ -38,7 +38,7 @@ export const FEEDER_M = MAST_M + 0.35;
 /** No two masts nearer than this, tiles, or in one screen column within this many world px. */
 export const APART = 0.5,
   COLUMN_PX = 12;
-/** A mast keeps this far from a tall pole on the screen, world px. */
+/** A mast keeps this far to the side of a tall pole on the screen, world px. */
 export const POLE_CLEAR_PX = 40;
 /** A mast's foot from the centre line of its track, tiles. */
 export const MAST_REACH = MAST.reach / TILE_M;
@@ -696,7 +696,9 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     }
     for (const q of source.poles ?? []) {
       const o = tileToWorld(q.x, q.y);
-      if (Math.hypot(o.x - w.x, o.y - w.y) < POLE_CLEAR_PX) cost += 12;
+      // a tall pole and a mast near one column overlap over their whole height
+      if (Math.abs(o.x - w.x) < POLE_CLEAR_PX && Math.abs(o.y - w.y) < 2 * MAST_M * M_PX)
+        cost += 12;
     }
     return cost;
   };

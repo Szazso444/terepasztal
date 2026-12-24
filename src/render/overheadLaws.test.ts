@@ -252,6 +252,17 @@ describe('the laws of a wire', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('slides its masts away from a tall pole beside the line', () => {
+    const t = graph();
+    lay(t, 10, 10, 1, 14, 'main');
+    const open = planned({ name: 'open', track: t }),
+      mast = open.masts.find((m) => !m.end && !m.anchor && m.over.x > 13 && m.over.x < 20)!,
+      pole = { x: mast.foot.x, y: mast.foot.y + 1.4 },
+      moved = planned({ name: 'poled', track: t, over: { poles: [pole] } });
+    for (const m of moved.masts)
+      expect(Math.abs(m.base.x - tileToWorld(pole.x, pole.y).x)).toBeGreaterThanOrEqual(20);
+  });
+
   it(`turns no more than ${Math.round((MAX_TURN * 180) / Math.PI)} degrees at a support`, () => {
     const wrong: string[] = [];
     for (const { l, plan } of all)
