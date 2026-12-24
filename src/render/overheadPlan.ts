@@ -4,7 +4,7 @@
  * line the trains run on, through curves, switches, crossings, slopes and bridges. Free of Pixi.
  */
 import { tileToWorld, type Vec2 } from '../engine/iso';
-import { MAST, MAST_TURNS, STAY_ANCHOR } from '../art/electric';
+import { MAST, MAST_END, MAST_TURNS, STAY_ANCHOR } from '../art/electric';
 import { UP_TILE_PX } from '../sim/body';
 import type { SupplyKind } from '../sim/catenary';
 import { linkPoints } from '../world/trackGeom';
@@ -20,6 +20,8 @@ export const CARRIER_M: number = MAST.carrier;
 /** The carrier hangs this far lower midway than at its supports. */
 export const CARRIER_MID_M = CARRIER_M - 0.8;
 export const MAST_M: number = MAST.height;
+/** How far out from an end post's middle its insulators hold the wires, tiles. */
+const END_TIE = MAST_END.reach / TILE_M;
 /** How far past the end of the track the post stands that the wires end on, past its buffer stop. */
 const END_OUT = 0.75,
   /** and how far past the post its stay's block lies, tiles */
@@ -757,6 +759,8 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       const { foot, o, edge } = post,
         node = run.ends[end],
         rail = (q: Vec2, m: number) => screen(q, node, m),
+        // the post's insulators stand out from it, back towards the line
+        tie = { x: foot.x - o.x * END_TIE, y: foot.y - o.y * END_TIE },
         block = { x: foot.x + o.x * END_STAY, y: foot.y + o.y * END_STAY },
         key = `${foot.x.toFixed(2)},${foot.y.toFixed(2)}`,
         cap = source.cap?.(Math.round(foot.x), Math.round(foot.y));
@@ -784,9 +788,9 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       });
       ends.push({
         key,
-        contact: [rail(node, WIRE_M), rail(foot, WIRE_M)],
-        carrier: [rail(node, CARRIER_M), rail(foot, CARRIER_M)],
-        at: { x: (node.x + foot.x) / 2, y: (node.y + foot.y) / 2 },
+        contact: [rail(node, WIRE_M), rail(tie, WIRE_M)],
+        carrier: [rail(node, CARRIER_M), rail(tie, CARRIER_M)],
+        at: { x: (node.x + tie.x) / 2, y: (node.y + tie.y) / 2 },
         foot,
         live: edge.live,
         cap,

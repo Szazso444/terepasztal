@@ -16,6 +16,7 @@ import {
   type OverheadSource,
 } from './overheadPlan';
 import type { SupplyKind } from '../sim/catenary';
+import { MAST_END } from '../art/electric';
 
 const SIZE = 40;
 
@@ -163,6 +164,16 @@ describe('the masts', () => {
       [23.25, 5],
     ]);
     expect(plan.ends).toHaveLength(2);
+    // and both wires stop at the insulators that stand out from it, towards the line
+    for (const [i, e] of plan.ends!.entries()) {
+      const tie = tileToWorld(
+        i ? 23.25 - MAST_END.reach / TILE_M : 0.75 + MAST_END.reach / TILE_M,
+        5,
+      );
+      expect(e.contact[1].x).toBeCloseTo(tie.x, 6);
+      expect(e.contact[1].y).toBeCloseTo(tie.y - MAST_END.contact * M_PX, 6);
+      expect(e.carrier[1].y).toBeCloseTo(tie.y - MAST_END.carrier * M_PX, 6);
+    }
   });
 
   it('stand closer in a curve, on its outer side', () => {

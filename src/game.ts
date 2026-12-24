@@ -2747,6 +2747,7 @@ export class Game implements UiHost {
     const fx = SEASON_FX[s];
     this.world.setSeasonTint(fx.ground, fx.props, fx.snow);
     this.coat.turn(s, force);
+    this.world.setFootSeason(s);
     for (const st of this.builder.stations)
       st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
   }

@@ -3757,12 +3757,19 @@ export class WorldRenderer {
     f.plinth?.destroy();
     this.yardsChanged(f.yard, null);
   }
+  private footSeason: Season = 'summer';
+  /** The tufts at the buildings' feet take the season's colours. */
+  setFootSeason(season: Season) {
+    if (season === this.footSeason) return;
+    this.footSeason = season;
+    for (const fit of this.groundFits.values()) this.growWeeds(fit);
+  }
   /** Draw a building's weeds and pebbles for the ground its tile has now (none on paving). */
   private growWeeds(fit: GroundFitSprites) {
     const { x, y } = fit,
       feet = fit.feet,
       ground = footGround(materialAt(this.map, x, y), this.city.has(idx(this.map, x, y))),
-      on = `${x},${y}|${ground}`;
+      on = `${x},${y}|${ground}|${this.footSeason}`;
     if (fit.drawn?.feet === feet && fit.drawn.on === on) return;
     fit.drawn = { feet, on };
     // none grows along a wall that stands in the water: a harbour's quay
@@ -3780,6 +3787,7 @@ export class WorldRenderer {
     const art = this.surfaces.weeds(
       footScatter(dry, x + this.map.originX, y + this.map.originY, ground),
       ground,
+      this.footSeason,
     );
     showWeeds(fit, art?.texture ?? null);
     fit.weeds.visible = !!art;

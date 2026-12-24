@@ -9,7 +9,13 @@ import { Container, Graphics, Rectangle, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import type { AtlasRegistry } from '../engine/atlas';
 import type { SupplyKind } from '../sim/catenary';
-import { mastFrame, MAST_TURNS, shedAnchorFrame, STAY_ANCHOR_FRAME } from '../art/electric';
+import {
+  mastEndFrame,
+  mastFrame,
+  MAST_TURNS,
+  shedAnchorFrame,
+  STAY_ANCHOR_FRAME,
+} from '../art/electric';
 import { setOwnTint, steelNight, steelShare } from './atmosphere';
 import {
   drawInsulator,
@@ -235,7 +241,9 @@ export class OverheadLines {
       const sig = JSON.stringify([e.contact, e.carrier, e.live, e.cap]);
       const item = this.keep(seen, `t:${e.key}`, sig, () => this.tail(e));
       this.file(this.byTile, item, item.at);
-      this.keep(seen, `u:${e.key}`, sig, () => this.shackles(e));
+      // the post's picture has the insulators; without it they are drawn
+      if (!this.atlas?.has(mastEndFrame(0)))
+        this.keep(seen, `u:${e.key}`, sig, () => this.shackles(e));
     }
     for (const a of plan.anchors ?? []) {
       const sig = JSON.stringify([a.contact, a.carrier, a.live, a.cap]);
@@ -311,8 +319,11 @@ export class OverheadLines {
       off = Math.abs(m.toTrack - Math.round(m.toTrack / turn) * turn),
       frame = mastFrame(m.toTrack);
     // a picture's bracket is at the open line's height
-    // the post at a line's end carries no bracket
-    if (m.end) return this.atlas?.has('structures/mast_post') ? 'structures/mast_post' : null;
+    // the post at a line's end has no bracket, only an insulator towards each wire
+    if (m.end)
+      return (
+        [mastEndFrame(m.toTrack), 'structures/mast_post'].find((f) => this.atlas?.has(f)) ?? null
+      );
     return !m.low && off < 0.2 && Math.abs(m.reach - MAST_REACH) < 0.02 && this.atlas?.has(frame)
       ? frame
       : null;
@@ -476,8 +487,7 @@ export class OverheadLines {
   /** The insulators that two wires end on, close before their mast. */
   private shackles(e: WireEnd): Omit<Item, 'sig'> {
     const g = this.layer.addChild(new Graphics({ cullable: true }));
-    for (const [from, to] of [e.contact, e.carrier])
-      drawInsulator(g, lerp(from.x, to.x, 0.82), lerp(from.y, to.y, 0.82));
+    for (const [, to] of [e.contact, e.carrier]) drawInsulator(g, to.x, to.y);
     return {
       view: g,
       z: depthKey(e.foot.x, e.foot.y, MAST_LAYER) + 0.004,
