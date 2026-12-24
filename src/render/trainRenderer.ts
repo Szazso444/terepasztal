@@ -604,7 +604,7 @@ export class TrainRenderer {
         speed,
         z: s.zIndex,
         tint,
-        share: this.share,
+        night: this.night,
       },
       this.dt,
     );

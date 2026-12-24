@@ -20,6 +20,8 @@ export const CARRIER_M: number = MAST.carrier;
 /** The carrier hangs this far lower midway than at its supports. */
 export const CARRIER_MID_M = CARRIER_M - 0.8;
 export const MAST_M: number = MAST.height;
+/** At a line's end the contact wire is made fast this far under the carrier, on the mast's top. */
+const END_DROP = 0.4;
 /** The feeder lies on an insulator this far over a mast's top. */
 export const FEEDER_M = MAST_M + 0.35;
 /** A mast's foot from the centre line of its track, tiles. */
@@ -145,6 +147,19 @@ export interface MastPlan {
   live: boolean;
 }
 
+/** Where the two wires of a line go on past its last bracket to an insulator on the mast. */
+export interface WireEnd {
+  key: string;
+  /** screen points: from the bracket to the mast, the contact wire and the carrier */
+  contact: [Vec2, Vec2];
+  carrier: [Vec2, Vec2];
+  /** the end of the line, and the mast's foot, tiles */
+  at: Vec2;
+  foot: Vec2;
+  live: boolean;
+  cap?: number;
+}
+
 /** A feeder wire strung from mast to mast (high voltage). */
 export interface Feeder {
   key: string;
@@ -177,6 +192,7 @@ export interface OverheadPlan {
   masts: MastPlan[];
   feeders: Feeder[];
   anchors?: WallAnchor[];
+  ends?: WireEnd[];
 }
 
 /** The centre lines of the rails on tile (x, y), in tile coordinates, edge to edge. */
@@ -560,9 +576,6 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     if (!place) return null;
     let { cost } = place;
     const { foot } = place;
-    // a bracket seen end-on is a stump over the mast: its two ends share a screen column
-    if (Math.abs(p.x - foot.x - (p.y - foot.y)) < 0.35 * Math.hypot(p.x - foot.x, p.y - foot.y))
-      cost += 8;
     // a mast before a switch covers it
     for (const n of switches)
       if (Math.hypot(foot.x - n.x, foot.y - n.y) < 1.3 && foot.x + foot.y > n.x + n.y) cost += 6;
@@ -678,7 +691,8 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
   }
 
   // the wires, hung from the supports as the masts left them
-  const anchors: WallAnchor[] = [];
+  const anchors: WallAnchor[] = [],
+    ends: WireEnd[] = [];
   runs.forEach((run, r) => {
     const supports = held[r],
       [inA, inB] = walls[r],
@@ -711,6 +725,21 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
             (run.ends[1].edges.length < 3 || d < run.length - AT_SWITCH),
         );
       });
+    for (const end of [0, 1] as const) {
+      const mast = standing[r][end ? supports.length - 1 : 0];
+      if (run.ends[end].edges.length !== 1 || walls[r][end] || !mast || mast.low) continue;
+      const p = onRun(run, supports[end ? supports.length - 1 : 0]).p,
+        high = (q: Vec2, m: number) => screen(q, p, m);
+      ends.push({
+        key: `${p.x.toFixed(2)},${p.y.toFixed(2)}`,
+        contact: [high(p, WIRE_M), high(mast.foot, MAST_M - END_DROP)],
+        carrier: [high(p, CARRIER_M), high(mast.foot, MAST_M)],
+        at: p,
+        foot: mast.foot,
+        live: mast.live,
+        cap: mast.cap,
+      });
+    }
     for (const { edge, back, from } of run.parts) {
       const at = arcs(edge.pts),
         along = (u: number) => from + (back ? edge.length - u : u),
@@ -851,7 +880,7 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       });
     }
   });
-  return { wires, masts, feeders, anchors };
+  return { wires, masts, feeders, anchors, ends };
 }
 
 /**
@@ -873,48 +902,52 @@ function mastFoot(
   // a bracket reaches over one neighbouring track at the most
   for (let step = 0; step < 2; step++)
     for (const side of [1, -1]) {
-      const reach = MAST_REACH + step,
-        // turned to a heading there is a mast picture for, so that its bracket ends on the wire
-        turned = Math.round(Math.atan2(-tx * side, ty * side) / MAST_STEP) * MAST_STEP,
-        nx = -Math.cos(turned),
-        ny = -Math.sin(turned),
-        foot = { x: p.x + nx * reach, y: p.y + ny * reach };
-      let cost = step * 20,
-        clear = true,
-        between = false;
-      for (const q of rails) {
-        const dx = q.x - foot.x,
-          dy = q.y - foot.y;
-        if (dx * dx + dy * dy < CLEAR * CLEAR) {
-          clear = false;
-          break;
+      // turned to a heading there is a mast picture for, so that its bracket ends on the wire
+      const nearest = Math.round(Math.atan2(-tx * side, ty * side) / MAST_STEP) * MAST_STEP,
+        // one that would be seen end-on, a plain bar, stands a picture to either side
+        endOn = Math.abs(Math.cos(nearest) - Math.sin(nearest)) < 0.35;
+      for (const turned of endOn ? [nearest + MAST_STEP, nearest - MAST_STEP] : [nearest]) {
+        const reach = MAST_REACH + step,
+          nx = -Math.cos(turned),
+          ny = -Math.sin(turned),
+          foot = { x: p.x + nx * reach, y: p.y + ny * reach };
+        let cost = step * 20,
+          clear = true,
+          between = false;
+        for (const q of rails) {
+          const dx = q.x - foot.x,
+            dy = q.y - foot.y;
+          if (dx * dx + dy * dy < CLEAR * CLEAR) {
+            clear = false;
+            break;
+          }
+          const out = dx * nx + dy * ny;
+          if (out > 0.2 && out < 1.1 && Math.abs(dx * tx + dy * ty) < 0.4) between = true;
         }
-        const out = dx * nx + dy * ny;
-        if (out > 0.2 && out < 1.1 && Math.abs(dx * tx + dy * ty) < 0.4) between = true;
-      }
-      if (!clear) continue;
-      // the foot's own tile, and the one its back stands against
-      const on = [foot, { x: foot.x + nx * BEHIND, y: foot.y + ny * BEHIND }].map((q) =>
-        source.ground(Math.round(q.x), Math.round(q.y)),
-      );
-      if (on.includes('hard')) continue;
-      // no bracket over a shed's roof
-      if (
-        [0.2, 0.4, 0.6, 0.8].some((u) =>
-          source.shed?.(Math.round(foot.x - nx * reach * u), Math.round(foot.y - ny * reach * u)),
+        if (!clear) continue;
+        // the foot's own tile, and the one its back stands against
+        const on = [foot, { x: foot.x + nx * BEHIND, y: foot.y + ny * BEHIND }].map((q) =>
+          source.ground(Math.round(q.x), Math.round(q.y)),
+        );
+        if (on.includes('hard')) continue;
+        // no bracket over a shed's roof
+        if (
+          [0.2, 0.4, 0.6, 0.8].some((u) =>
+            source.shed?.(Math.round(foot.x - nx * reach * u), Math.round(foot.y - ny * reach * u)),
+          )
         )
-      )
-        continue;
-      const wet = on.includes('water');
-      if (between) cost += 30;
-      if (wet) cost += 50;
-      // the inner side of a curve: there the wire's pull would draw off the mast
-      if (turn * side > 0.05) cost += 15;
-      // of two sides alike, the far one, where the mast does not stand before the trains
-      if (nx + ny > 0) cost += 1;
-      if (cost < least) {
-        least = cost;
-        best = { foot, wet, cost };
+          continue;
+        const wet = on.includes('water');
+        if (between) cost += 30;
+        if (wet) cost += 50;
+        // the inner side of a curve: there the wire's pull would draw off the mast
+        if (turn * side > 0.05) cost += 15;
+        // of two sides alike, the far one, where the mast does not stand before the trains
+        if (nx + ny > 0) cost += 1;
+        if (cost < least) {
+          least = cost;
+          best = { foot, wet, cost };
+        }
       }
     }
   return best;

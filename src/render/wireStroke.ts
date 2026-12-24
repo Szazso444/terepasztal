@@ -6,7 +6,7 @@
  * pixels as the pictures' are: rounded one by one, a thin strip comes out wider here and narrower
  * there, and the wire reads as dashes.
  */
-import { BufferImageSource, Mesh, MeshGeometry, Rectangle, Texture } from 'pixi.js';
+import { BufferImageSource, Mesh, MeshGeometry, Rectangle, Texture, type Graphics } from 'pixi.js';
 import type { Vec2 } from '../engine/iso';
 
 /** Widths in world px. */
@@ -27,22 +27,29 @@ export const WEIGHT = {
 } as const;
 
 /** The colour of a wire with current, a soft blue-grey brown, and of one without, plain steel. */
-export const WIRE_LIVE = 0x4a4248;
-export const WIRE_DEAD = 0x70737b;
-/** How much of the night's colour a wire is spared, so that it keeps off the grass's value. */
-export const MOONLIT = 0.85;
-/** What a wire is drawn towards in moonlight. */
-const MOON = 0x6b7796;
+// these are the colours of a wire's lit upper side; the rest of it is `SHADOW_SIDE` as bright
+export const WIRE_LIVE = 0x7b6e78;
+export const WIRE_DEAD = 0xa3a7b0;
+/** How bright a wire's lower side is against its upper: the light is upper left. */
+export const SHADOW_SIDE = 0.6;
+/** A wire's lit side in deep night: as dark a grey-blue as the masts' steel there. */
+const MOON = 0x64718a;
 
-/** The colour of a wire of colour `day` at `night` (0 day .. 1 deep night): faintly moonlit. */
+/** The colour of a wire of colour `day` at `night` (0 day .. 1 deep night). */
 export function moonlit(day: number, night: number): number {
   let out = 0;
   for (let shift = 0; shift <= 16; shift += 8) {
     const a = (day >> shift) & 255,
       b = (MOON >> shift) & 255;
-    out |= Math.round(a + (b - a) * 0.5 * night) << shift;
+    out |= Math.round(a + (b - a) * night) << shift;
   }
   return out;
+}
+
+/** An insulator, the same wherever a wire is made fast: a small ribbed one, brown under cream. */
+export function drawInsulator(g: Graphics, x: number, y: number) {
+  g.ellipse(x, y, 1, 0.7).fill(0x5b463c);
+  g.ellipse(x, y - 0.9, 0.8, 0.6).fill(0xcfc3ae);
 }
 
 /** Screen scales under this draw a line without its fine parts. */
@@ -78,19 +85,21 @@ const END_SHADE = 0.68;
 
 /**
  * A strip texture: `columns` colours side by side, and for each of `STEPS` opacities a block of
- * four rows, clear, full, full, clear, which linear filtering turns into a soft edge.
+ * four rows, clear, full, full, clear, which linear filtering turns into a soft edge. The two
+ * lower rows are `lower` as bright as the two upper.
  */
-export function stripTexture(columns: readonly number[]): Texture {
+export function stripTexture(columns: readonly number[], lower = 1): Texture {
   const w = columns.length,
     h = STEPS * ROWS,
     data = new Uint8Array(w * h * 4);
   for (let step = 0; step < STEPS; step++)
     for (let row = 0; row < ROWS; row++)
       columns.forEach((rgb, x) => {
-        const i = ((step * ROWS + row) * w + x) * 4;
-        data[i] = (rgb >> 16) & 255;
-        data[i + 1] = (rgb >> 8) & 255;
-        data[i + 2] = rgb & 255;
+        const i = ((step * ROWS + row) * w + x) * 4,
+          light = row < ROWS / 2 ? 1 : lower;
+        data[i] = Math.round(((rgb >> 16) & 255) * light);
+        data[i + 1] = Math.round(((rgb >> 8) & 255) * light);
+        data[i + 2] = Math.round((rgb & 255) * light);
         data[i + 3] = row === 0 || row === ROWS - 1 ? 0 : Math.round((255 * (step + 1)) / STEPS);
       });
   return new Texture({
@@ -105,6 +114,7 @@ function shades(): Texture {
       const v = Math.round(255 * (END_SHADE + ((1 - END_SHADE) * i) / (SHADES - 1)));
       return (v << 16) | (v << 8) | v;
     }),
+    SHADOW_SIDE,
   ));
 }
 
@@ -136,14 +146,18 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
           ? (s.colour + 0.5) / columns
           : (Math.max(0, Math.min(1, s.shade?.[i] ?? 1)) * (columns - 1) + 0.5) / columns;
     for (let i = 1; i < s.pts.length; i++) {
-      const a = s.pts[i - 1],
-        b = s.pts[i],
+      // taken left to right, so that the strip's first row is the one on top
+      const back = s.pts[i].x < s.pts[i - 1].x,
+        from = back ? i : i - 1,
+        to = back ? i - 1 : i,
+        a = s.pts[from],
+        b = s.pts[to],
         length = Math.hypot(b.x - a.x, b.y - a.y);
       if (length < 1e-4) continue;
       const dx = (b.x - a.x) / length,
         dy = (b.y - a.y) / length,
-        ha = halfAt(wide(i - 1)),
-        hb = halfAt(wide(i)),
+        ha = halfAt(wide(from)),
+        hb = halfAt(wide(to)),
         // half a soft pixel past each end, so that neighbouring segments leave no notch
         cap = Math.min(Math.min(ha, hb) * 0.3, length / 2),
         ax = a.x - dx * cap,
@@ -161,7 +175,7 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
         ax - dy * ha,
         ay + dx * ha,
       );
-      uvs.push(u(i - 1), top, u(i), top, u(i), bottom, u(i - 1), bottom);
+      uvs.push(u(from), top, u(to), top, u(to), bottom, u(from), bottom);
       indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   }
