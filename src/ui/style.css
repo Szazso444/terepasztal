@@ -2870,8 +2870,7 @@ html[lang='hu'] .btn.tp-tab {
 #build-info .panel-title {
   overflow: visible;
   flex-wrap: wrap;
-  font-size: var(--fs-m);
-  letter-spacing: 0.06em;
+  font-size: 15px;
 }
 #build-info {
   display: flex;
