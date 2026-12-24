@@ -3,7 +3,7 @@
  * only; the screens word it.
  */
 import type { Builder } from './build';
-import { hasGround, knownGround } from './territory';
+import { hasGround, landWorth } from './territory';
 import { content, type Cost } from '../data/content';
 import { itemDef, WAGONS } from '../gacha/items';
 import { buildingDef, buildingRecipe, effectiveRate, type Building } from './buildings';
@@ -388,6 +388,8 @@ function starved(defId: string, deps: SupplyDeps): { good: string; need: number 
       demand += ((buildingRecipe(b).in[input] ?? 0) * buildingDef(b.id).perWeek) / 7;
     const supply = findMakers(input, deps).reduce((a, f) => a + f.maker.perDay, 0);
     const have = deps.stores.selected?.get(input) ?? 0;
+    // a stock that feeds it that long is feed enough: the works is what to name
+    if (have >= demand * SLOW_DAYS) continue;
     if (supply < demand * FED) return { good: input, need: have + demand * SLOW_DAYS };
   }
   return null;
@@ -421,6 +423,8 @@ function sale(good: string, short: number, deps: SupplyDeps, kept: string[]): Fi
 
 /** What a sale for money leaves of the food, water and coal that trains and crews live on. */
 const LIVING_KEPT = 100;
+/** And what each train out uses of them in some three days. */
+const LIVING_PER_TRAIN = 80;
 
 /** The least a sale toward a sum brings that it does not reach: less is not worth a press. */
 const PART_SALE = 200;
@@ -433,7 +437,7 @@ const PART_SALE = 200;
  */
 export function saleForMoney(
   money: number,
-  deps: Pick<SupplyDeps, 'economy' | 'stores' | 'trade'>,
+  deps: Pick<SupplyDeps, 'economy' | 'stores' | 'trade'> & Partial<Pick<SupplyDeps, 'fleet'>>,
   cost: Record<string, number> = {},
   part = false,
 ): Extract<Fix, { kind: 'sell' }> | null {
@@ -442,9 +446,10 @@ export function saleForMoney(
   if (!store || short <= 0) return null;
   let all = 0;
   let best: { good: string; units: number; sell: number } | null = null;
+  const lives = LIVING_KEPT + LIVING_PER_TRAIN * (deps.fleet?.trains.length ?? 0);
   for (const [id, n] of store.held()) {
     if (!traded(id)) continue;
-    const living = id === 'food' || id === 'water' || id === 'coal' ? LIVING_KEPT : 0;
+    const living = id === 'food' || id === 'water' || id === 'coal' ? lives : 0;
     const kept = living + (cost[id] ?? 0);
     const units = Math.floor(n - kept);
     const { sell } = deps.trade.spotQuote(id);
@@ -536,21 +541,22 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
   const coming = days === null && onItsWay(good, found, deps);
   const builder = deps.builder as unknown as Builder;
   const barren = def?.maker === 'station' && !hasGround(builder, def.defId);
-  const land = () => barren && landFix(good, def.defId, deps);
+  // lean ground of one's own gives way to land for sale, when the money is there
+  const land = () => (def?.maker === 'station' ? landFix(good, def.defId, deps) : null);
   if (def && (affordable || barren)) {
     if (!found.length) {
-      if (!barren) return build(def);
       const fix = land();
       if (fix) return fix;
+      if (!barren) return build(def);
     }
     // one more helps only where the ones there are do: a standing one, or one no train empties,
     // is not helped by a second
     const busy = found.every((f) => f.maker.state === 'running');
     if (busy && (days === null ? coming && found.length < MAKERS_ENOUGH : days > SLOW_DAYS)) {
       const lack = def.maker === 'works' ? starved(def.defId, deps) : null;
-      if (!lack && !barren) return { kind: 'more', maker: def.maker, defId: def.defId };
       const fix = land();
       if (fix) return fix;
+      if (!lack && !barren) return { kind: 'more', maker: def.maker, defId: def.defId };
       // a further works would only stand: more of its input comes first, and from a maker, not
       // the desk
       const next = lack && deeper(lack.good, lack.need);
@@ -592,7 +598,7 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
 /** The chunk for sale with the best ground for this harvester, when its price leaves money to live on. */
 function landFix(good: string, defId: string, deps: SupplyDeps): Fix | null {
   const builder = deps.builder as unknown as Builder;
-  const at = knownGround(builder, defId).find((s) => s.toBuy);
+  const at = landWorth(builder, defId);
   if (!at) return null;
   const chunk = builder.regions.regionIndex(at.x, at.y);
   const money = builder.regions.price(chunk);
@@ -644,6 +650,8 @@ export function fuelTrouble(deps: SupplyDeps): FuelTrouble | null {
 }
 
 /** Trains that stand: fill them from store, else buy, else sell to buy, else what brings the fuel. */
+/** Share of the dry trains' tanks the store must hold for carts to go out. */
+export const DRY_SHARE = 0.35;
 function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): FuelTrouble | null {
   const trains = dry.map((t) => t.id);
   const store = deps.stores.selected;
@@ -651,7 +659,8 @@ function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): Fue
   // carts fill every tank at twice the materials
   const want = dry.reduce((a, t) => a + 2 * (good === 'coal' ? t.coalCap : t.waterCap), 0);
   let next: Fix | null = null;
-  if (have >= want) next = { kind: 'refuel', trains };
+  // a part of a tank gets a train moving again, and what it brings pays for the rest
+  if (have >= want * DRY_SHARE) next = { kind: 'refuel', trains };
   else {
     const bought = buyable(good, want - have, deps);
     if (bought && bought.units >= want - have) next = { kind: 'buy', ...bought };

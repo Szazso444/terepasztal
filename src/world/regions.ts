@@ -100,11 +100,12 @@ export class RegionState {
   }
   /**
    * Price of a chunk: the first ring beyond the start land costs `chunkCost`; each ring further
-   * adds (mul − 1) of it.
+   * adds (mul − 1) of it, and every chunk bought makes the next `chunkCostStep` dearer.
    */
   price(i: number) {
     const ring = Math.max(1, this.tiers[i] - this.startRing);
-    return Math.round(rules.chunkCost * (1 + (ring - 1) * (rules.chunkCostMul - 1)));
+    const far = 1 + (ring - 1) * (rules.chunkCostMul - 1);
+    return Math.round(rules.chunkCost * far * (1 + rules.chunkCostStep) ** (this.landCount() - 1));
   }
   /** Bounding rectangle (tiles) of every revealed chunk. */
   revealedBounds() {

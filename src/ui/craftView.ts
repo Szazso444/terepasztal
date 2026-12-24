@@ -112,10 +112,12 @@ export function ageBringingMore(s: {
   );
 }
 
-/** The goal with one more of the model; a goal of another gauge is left behind for a new one. */
+/** The goal with the model in it; a goal of another gauge is left behind for a new one. */
 export function wantGoal(goal: TrainGoal | null, defId: string): TrainGoal {
   const held = goal ? [...goal.locos, ...goal.wagons].map(itemDef) : [];
   const fits = held.length > 0 && consistGauge(held) === gaugeOf(itemDef(defId));
+  // asked for twice it is still one: more of a model are added in the depot
+  if (fits && [...goal!.locos, ...goal!.wagons].includes(defId)) return goal!;
   return addToGoal(fits ? goal! : emptyGoal(), defId);
 }
 

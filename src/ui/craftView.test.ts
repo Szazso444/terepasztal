@@ -133,6 +133,12 @@ describe('the goal Put it on a train sets', () => {
     expect(wantGoal(goal, 'mav490')).toEqual({ ...goal, locos: ['rocket', 'mav490'] });
   });
 
+  it('holds one of a model however often it is pressed', () => {
+    let goal = wantGoal(null, 'mav375');
+    for (let i = 0; i < 3; i++) goal = wantGoal(goal, 'mav375');
+    expect(goal.locos).toEqual(['mav375']);
+  });
+
   it('starts a fresh goal for another gauge', () => {
     const goal = { ...emptyGoal(3), locos: ['rocket'] };
     expect(wantGoal(goal, 'water_cart')).toEqual({ ...emptyGoal(), wagons: ['water_cart'] });

@@ -62,6 +62,8 @@ import type { LinkKind } from '../sim/chipToken';
 import type { TipDoc } from './tooltipDoc';
 import { seasonOf, type Season } from '../sim/weather';
 import type { NamePrompt } from './namePrompt';
+import { askDemolish } from './demolishAsk';
+import type { ConfirmOptions } from './kit';
 import type { BuildController } from './buildController';
 import type { KeyHost, KeyScreen } from './keymap';
 import { MainMenu, PauseMenu, type Confirm, type ContinueTarget, type SlotActions } from './menu';
@@ -826,6 +828,12 @@ export function createPlayUi(
     onClose: () => d.build.selectedLandmark && d.build.selectLandmark(null),
   });
   d.build.landmarks = host.landmarks;
+  d.build.demolishAsk = demolishAsk;
+  function demolishAsk(s: Station, go: () => void) {
+    const confirm = (title: string, text: string, o: ConfirmOptions) =>
+      d.namePrompt.confirm(title, text, o);
+    return askDemolish(s, d.fleet.trains, confirm, go);
+  }
   // a landmark is told by a toast when it is surveyed, restored or salvaged; the survey also
   // leaves a notice that points at the site
   host.onLandmarkEvent = (e) => {
@@ -1034,6 +1042,13 @@ export function createPlayUi(
     onClose: () => d.build.selected && d.build.select(null),
     onRenameTown: (t) => host.renameTown(t),
     onTrain: pickTrain,
+    demolish: (s) => {
+      const go = () => {
+        d.commands.act(() => d.builder.removeStation(s));
+        stationPanel.close();
+      };
+      if (!demolishAsk(s, go)) go();
+    },
   });
   const townPanel = new TownPanel(d.towns, d.houses, stores, d.atlas, d.council);
   townPanel.onGo = (t) => {

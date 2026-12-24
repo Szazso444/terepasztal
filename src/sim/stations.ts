@@ -160,14 +160,14 @@ export const HARVEST_RADIUS = 4;
  * The ground factor of a full territory: building materials, whose good ground is rare, and food,
  * whose grass and water are not (`StationDef.staple`). No yard claims more tiles than fill it.
  */
-export const HARVEST_FULL = 2.4;
+export const HARVEST_FULL = 3;
 export const HARVEST_FULL_STAPLE = 1.6;
 /** Tiles that fill a territory, the scarcer the ground the fewer (`StationDef.territory`). */
 const TERRITORY: Record<HarvestTerrain, number> = {
   grass: 64,
-  forest: 40,
-  rock: 30,
-  sand: 28,
+  forest: 36,
+  rock: 20,
+  sand: 20,
   water: 40,
 };
 /** Most tiles a harvest counts: every tile within the radius but the station's own. */

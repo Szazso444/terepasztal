@@ -154,6 +154,7 @@ export const HU: Strings = {
     removedThing: 'Egy elem eltávolítva',
   },
   ages: {
+    last: '★ Utolsó korszak · a vasút megy tovább',
     title: 'Korszakok',
     name: AGE_NAMES,
     short: {
@@ -286,6 +287,7 @@ export const HU: Strings = {
     holdsLand: (names: string) => `Többnyire ${names}.`,
     holdsAnd: (a: string, b: string) => `${a} és ${b}`,
     holdsWater: (percent: number) => `A terület ${percent}%-a víz.`,
+    holdsMostlyWater: (percent: number) => `Főleg víz · ${percent}%`,
     holdsOnlyWater: 'Nyílt víz: nincs mit építeni rajta.',
     growHeld:
       'A térkép akkor nő túl a szélén, ha elmented és újra betöltöd a játékot. Addig a korábbi hiba miatt semmi sem mentődik automatikusan.',
@@ -1554,6 +1556,7 @@ export const HU: Strings = {
     refuelAllHint: 'Minden vonatot feltölt, kétszeres nyersanyagáron',
     refuelViewHint: 'A nézetben lévő vonatokat tölti fel, kétszeres nyersanyagáron',
     refuelled: 'A vonatok feltöltve, kétszeres nyersanyagáron',
+    refuelLacks: (goods: string) => `${goods} hiányzik → nincs tankolás`,
     refuelShort: 'Nincs elég üzemanyag és víz ehhez a csoporthoz; nem fogyott nyersanyag',
   },
   depot: {
@@ -3079,6 +3082,8 @@ export const HU: Strings = {
     perSec: (v: number) => `${v} / mp`,
     maxed: 'Legmagasabb szint',
     demolish: 'Bontás',
+    demolishAsk: (name: string) => `${name} bontása?`,
+    demolishTrains: (names: string) => `Vonatok → ${names}`,
     rename: 'Átnevezés',
     renameTitle: 'Állomás átnevezése',
     renameHint: 'Az állomás új neve.',
@@ -3771,6 +3776,9 @@ export const HU: Strings = {
     keepOpen: 'Maradjon nyitva a pályaudvar',
   },
   sendStep: {
+    sendDry: 'Indítás üresen',
+    depotFirst: (depot: string) => `Előbb → ${depot}`,
+    dry: (tanks: string) => `${tanks} → megáll a vonalon`,
     queued: 'Indul, amint szabad a kapu',
     layLineFor: (cost: string) => `Sín lefektetése · ${cost}`,
     noStation: 'Sín → állomás',

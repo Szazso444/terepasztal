@@ -577,6 +577,7 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
     hint: 'amit minden korszak kér a belépéshez, ennyiszer; 1 = a felsorolt célok',
   },
   chunkCost: { label: 'Chunk ára (első gyűrű)' },
+  chunkCostStep: { label: 'Chunk árának emelkedése vett chunkonként' },
   chunkCostMul: { label: 'Chunk árának emelkedése gyűrűnként (×első)' },
   powerCap: { label: 'Áramakkumulátor' },
   groundCost: { label: 'Föld emelése vagy süllyesztése, csempénként és szintenként' },

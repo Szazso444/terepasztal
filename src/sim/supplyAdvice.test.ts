@@ -190,3 +190,19 @@ describe('supplyAdvice: no free ground on the land', () => {
     expect(advise(bare).kind).not.toBe('land');
   });
 });
+
+describe('supplyAdvice: coal with its works standing', () => {
+  it('names the works that makes coal while its input is in stock, not the maker of the input', () => {
+    const w = world('easy');
+    w.builder.free = true;
+    expect(w.builder.placeBuilding(44, 28, 'kiln')).not.toBeNull();
+    w.builder.free = false;
+    const store = w.stores.selected!;
+    for (const good of ['wood', 'stone', 'water']) store.add(good, 200);
+    w.economy.money = 0;
+    // a trickle has arrived: too slow, so another maker is thought of
+    store.add('coal', 1);
+    const { fix } = supplyAdvice('coal', 100, w);
+    expect(fix).toEqual({ kind: 'more', maker: 'works', defId: 'kiln' });
+  });
+});

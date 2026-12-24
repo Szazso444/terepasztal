@@ -50,7 +50,7 @@ const RESERVE = 500;
 /** game seconds after the goal is gone before the card offers the next trains */
 const OFFER_AFTER = 12;
 
-interface Line {
+export interface Line {
   depot: Station;
   gate: Tile;
   cls: 'narrow' | 'branch';
@@ -90,7 +90,7 @@ export interface ObedientOptions extends LoopOptions {
 export class ObedientPlayer extends LoopPlayer {
   readonly loop: TrainLoop;
   readonly log: LoopLog = { sent: [], said: [], acts: [] };
-  private readonly own: Line[] = [];
+  protected readonly own: Line[] = [];
   private free0 = 0;
   private readonly big: boolean;
 
@@ -140,7 +140,16 @@ export class ObedientPlayer extends LoopPlayer {
     if (rot === undefined) return false;
     const was = this.w.track.get(t.x, t.y);
     const old = was && { kind: was.kind, cls: was.cls, cls2: was.cls2, rot: was.rot };
-    if (was) this.w.builder.removeTrack(t.x, t.y);
+    if (was) {
+      // a one-tile piece goes over another; a wide one needs the tile clear, and is not begun
+      // without the material to put the old piece back
+      if (this.w.builder.placeTrack(t.x, t.y, item, rot)) return true;
+      const price = { ...pieceCost(kind, cls) };
+      for (const [id, v] of Object.entries(pieceCost(was.kind, was.cls)))
+        price[id] = (price[id] ?? 0) + 2 * v;
+      if (cls === 'narrow' || kind !== 'curve' || !this.bank.canAfford(price)) return false;
+      this.w.builder.removeTrack(t.x, t.y);
+    }
     if (this.w.builder.placeTrack(t.x, t.y, item, rot)) return true;
     // what could not be changed is left as it was
     if (old) this.w.builder.placeTrack(t.x, t.y, old as TrackItem, old.rot);
@@ -198,7 +207,7 @@ export class ObedientPlayer extends LoopPlayer {
   }
 
   /** Run the line on to beside `site`. */
-  private toward(line: Line, site: Tile) {
+  protected toward(line: Line, site: Tile) {
     if (line.cls !== 'narrow') return this.straightOn(line, 6) > 0;
     const all = [line.gate, ...line.tiles];
     const end = all[all.length - 1];
@@ -876,8 +885,23 @@ export class ObedientPlayer extends LoopPlayer {
   /** no yard could be placed: goals that ask for one are passed over until then, s */
   private noYard = 0;
 
+  private jamSince = 0;
+  /** The red notice of trains that block each other for two minutes: the one it names is recalled. */
+  private unblock(): boolean {
+    const { fleet, clock } = this.w;
+    const stuck = fleet.trains.filter((t) => fleet.jams.has(t.id));
+    if (!stuck.length) this.jamSince = clock.time;
+    if (clock.time - this.jamSince < 120) return false;
+    this.jamSince = clock.time;
+    const last = stuck[stuck.length - 1];
+    fleet.recall(last);
+    this.act(`recalled ${last.name}`);
+    return true;
+  }
+
   private card() {
     const w = this.w;
+    if (this.unblock()) return;
     const trouble = this.loop.fuelTrouble();
     if (trouble?.trains.length)
       return this.say(ObedientPlayer.label(trouble.fix), this.fix(trouble.fix));

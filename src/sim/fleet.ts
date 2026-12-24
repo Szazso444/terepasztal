@@ -1,3 +1,5 @@
+import { waitsOnDead } from './jamCause';
+import { lostStop } from './wayCut';
 import { pacedStops } from './autoStops';
 import { railGrade, type RailBed } from '../world/railProfile';
 import { blockingGroups, blockingCycles } from './recovery';
@@ -1803,6 +1805,19 @@ export class Fleet {
     for (const t of this.trains) t.capturePoses();
   }
 
+  /** What each standing train was last asked about: the rails, the stations and where it stood. */
+  private cutsAsked = new WeakMap<Train, string>();
+  private watchCuts() {
+    const rails = `${this.track.version}:${this.builder.stations.map((s) => s.id).join()}`;
+    for (const t of this.trains) {
+      const key = `${rails}:${t.state}:${t.routeIndex}`;
+      if (this.cutsAsked.get(t) === key) continue;
+      this.cutsAsked.set(t, key);
+      const standing = t.state === 'loading' || t.state === 'waiting';
+      const reach = standing ? this.railsOf(t) : null;
+      t.lostStop = reach ? lostStop(t, this.builder.stations, (s) => this.leadsTo(s, reach)) : null;
+    }
+  }
   tick(gdt: number, now: number, speedFactor = 1, tileMul?: (x: number, y: number) => number) {
     this.followLines();
     this.skipLostStops(now);
@@ -1823,6 +1838,7 @@ export class Fleet {
       if (t.atStation && t.atStation !== before) this.onArrive?.(t, t.atStation);
       if (t.state === 'loading' && t.atStation) this.lastServed.set(t.atStation.id, now);
     }
+    this.watchCuts();
     this.traffic.observe(this.trains, now, gdt);
     this.junctions.tick(this.trains, now, gdt);
     // Build the complete wait-for graph once, including queues feeding other queues. A
@@ -1916,7 +1932,7 @@ export class Fleet {
    * doing and the note it had: its note says it is jammed until it moves, does something else or
    * leaves the jam.
    */
-  private jams = new Map<number, { x: number; y: number; state: TrainState; was: string }>();
+  readonly jams = new Map<number, { x: number; y: number; state: TrainState; was: string }>();
   /**
    * The jams counted lately, by the trains of each (sorted ids): where its first train's head
    * stood and when the fleet last found it held. A jam stays here while its trains keep being
@@ -1949,6 +1965,8 @@ export class Fleet {
           (t): t is Train => !!t && (this.jams.has(t.id) || t.blocked || t.claimBlocker !== null),
         );
       if (members.length < 2) continue;
+      // behind a train that cannot run they do not block each other: that one has its own notice
+      if (members.some((t) => waitsOnDead(t, (id) => this.byId(id)))) continue;
       out.push({
         ids: members.map((t) => t.id),
         names: members.map((t) => t.name),

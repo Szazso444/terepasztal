@@ -79,6 +79,18 @@ export function planGateLine(
   return null;
 }
 
+/** The turn of a one-tile switch with its points toward `points` and its branch toward `side`. */
+function switchRot(points: Dir, side: Dir): number {
+  for (let rot = 0; rot < rotationCount('switch'); rot++) {
+    const links = pieceLinks('switch', rot);
+    if (
+      [opposite(points), side].every((d) => links.some((l) => l.includes(points) && l.includes(d)))
+    )
+      return rot;
+  }
+  return -1;
+}
+
 /** Where a line may start: a gate or an open end of rails, and the way it goes on from there. */
 export interface LineStart {
   x: number;
@@ -86,11 +98,17 @@ export interface LineStart {
   d: Dir;
   /** the gate that line belongs to */
   gate: { x: number; y: number };
+  /** set where the line leaves the middle of narrow rails: a switch goes there, its points toward this side */
+  points?: Dir;
 }
 
 /** Farthest ground a line is run to, tiles, and what a tile of way costs against the ground's factor. */
 const GROUND_FAR = 34;
-const WAY = 0.025;
+const WAY = 0.04;
+/** Ground beyond this factor makes more than one train of the first ages carries off: no reason to go far. */
+const ENOUGH_GROUND = 1.5;
+/** What a switch in rails that lie there counts for against so many tiles more. */
+const SWITCH = 3;
 /** Places tried before the search gives up. */
 const TRIES = 20;
 
@@ -127,16 +145,32 @@ export function planGroundLine(
   const def = stationDef(defId);
   if (!def.terrain || def.needsWater || def.jetty) return null;
   const sites: { x: number; y: number; from: LineStart; score: number }[] = [];
+  // starts whose ground hangs together share one flood, and a place takes the nearest of them
+  const lands: { open: Set<number>; from: LineStart[] }[] = [];
   for (const from of starts) {
-    const open = flood(builder, from);
-    for (let y = from.y - GROUND_FAR; y <= from.y + GROUND_FAR; y++)
-      for (let x = from.x - GROUND_FAR; x <= from.x + GROUND_FAR; x++) {
-        const far = Math.abs(x - from.x) + Math.abs(y - from.y);
-        if (far < 4 || far > GROUND_FAR || !builder.openGround(x, y)) continue;
-        // walled off by water, rock or other rails: no line gets there
-        if (!DIRS.some((d) => open.has((y + DIR_DY[d]) * map.w + x + DIR_DX[d]))) continue;
+    const first = (from.y + DIR_DY[from.d]) * map.w + from.x + DIR_DX[from.d];
+    const land = lands.find((l) => l.open.has(first));
+    if (land) land.from.push(from);
+    else lands.push({ open: flood(builder, from), from: [from] });
+  }
+  for (const { open, from } of lands) {
+    const seen = new Set<number>();
+    for (const k of open)
+      for (const d of DIRS) {
+        const x = (k % map.w) + DIR_DX[d];
+        const y = Math.floor(k / map.w) + DIR_DY[d];
+        const at = y * map.w + x;
+        if (seen.has(at)) continue;
+        seen.add(at);
+        if (!builder.openGround(x, y)) continue;
         const ground = builder.harvestFactor(x, y, defId);
-        if (ground >= POOR_GROUND) sites.push({ x, y, from, score: ground - WAY * far });
+        if (ground < POOR_GROUND) continue;
+        let best: { from: LineStart; far: number } | null = null;
+        for (const f of from) {
+          const far = Math.abs(x - f.x) + Math.abs(y - f.y) + (f.points === undefined ? 0 : SWITCH);
+          if (far >= 4 && far <= GROUND_FAR && (!best || far < best.far)) best = { from: f, far };
+        }
+        if (best) sites.push({ x, y, from: best.from, score: Math.min(ground, ENOUGH_GROUND) - WAY * best.far });
       }
   }
   sites.sort((a, b) => b.score - a.score);
@@ -179,6 +213,12 @@ export function planGroundLine(
       item: { kind: p.kind, cls: p.cls, cls2: p.cls },
       rot: p.rot,
     }));
+    if (s.from.points !== undefined) {
+      const rot = switchRot(s.from.points, s.from.d);
+      if (rot < 0) continue;
+      const item = { kind: 'switch', cls, cls2: cls } as const;
+      pieces.unshift({ kind: 'track', x: s.from.x, y: s.from.y, item, rot, replaces: true });
+    }
     // a gate with no rail on it yet gets its own straight first
     if (!builder.track.has(s.from.x, s.from.y))
       pieces.unshift({

@@ -182,3 +182,20 @@ describe("a town's works output", () => {
     expect(shown()[k]).toBe(0);
   });
 });
+
+describe("a station's default name", () => {
+  it('stays when another of its kind goes, and a new one takes the number left free', () => {
+    const w = simWorld({ terrain: 'grass', size: 64 });
+    line(w, 2, 40, 50);
+    const put = (x: number) => station(w, 'farm', x, 39);
+    const farms = [put(6), put(16), put(26)];
+    const names = farms.map((s) => s.storedName);
+    expect(new Set(names).size).toBe(3);
+    freely(w, () => w.builder.removeStation(farms[0]));
+    w.towns.refresh();
+    expect(farms.slice(1).map((s) => s.storedName)).toEqual(names.slice(1));
+    const next = put(36);
+    w.towns.refresh();
+    expect(next.storedName).toBe(names[0]);
+  });
+});
