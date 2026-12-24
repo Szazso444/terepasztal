@@ -579,13 +579,8 @@ function prism(
     swap = cap === 'stoneTrim' ? r.y1 - r.y0 > r.x1 - r.x0 : cap !== 'stoneTop' && t.axis === 0,
     [su, sv] = SCALE[cap],
     // trims are one course of stones however small they are: as before, a repeat a tile
-    // (and the paving of a road is as small as its carts want it)
-    [ku, kv] =
-      cap === 'stoneTrim'
-        ? [1, 1]
-        : cap === 'stoneTop' && t.carries === 'road'
-          ? [0.5, 0.5]
-          : [su, sv],
+    // (and the paving is as small as a road's carts want it)
+    [ku, kv] = cap === 'stoneTrim' ? [1, 1] : cap === 'stoneTop' ? [0.5, 0.5] : [su, sv],
     uv = (x: number, y: number) => (swap ? [y / ku, x / kv] : [x / ku, y / kv]) as [number, number];
   for (let i = 0; i < nx; i++)
     for (let j = 0; j < ny; j++) {
@@ -803,9 +798,10 @@ export function bridgeTileMeshes(
       snowField(p, axis, l0, l1, wall(false) ? -inner : w0, wall(true) ? inner : w1, deck, sides);
     } else snowField(p, 1, d.x0, d.x1, d.y0, d.y1, deck, [], plan.cut);
   }
-  // a platform with no line on it is under snow all over; a road is driven clear of it
+  // a stone platform with no line on it is under snow all over, as is one a road crosses; a road's
+  // span is driven clear of it
   const { x0, x1, y0, y1 } = plan.deck;
-  if (axis === null && !t.piece && !(stone && line))
+  if (axis === null && !t.piece && !line && (stone || t.carries === 'road'))
     snowField(p, 1, x0, x1, y0, y1, deck, [], plan.cut);
   if (axis !== null && t.carries === 'road') snowOnRoad(p, plan, deck);
   p.part = 'parapet';
@@ -850,9 +846,7 @@ export function bridgeTileMeshes(
       ? null
       : axis !== null
         ? plankedTrack(p, plan, deck)
-        : t.piece
-          ? plankedPiece(p, plan, deck, t.piece)
-          : null;
+        : plankedPiece(p, plan, deck, t.piece);
   under.cullable = near.cullable = true;
   const snow = [...p.snow.values(), ...land.snow.values()];
   return { under, near, planking, shadow, cover, approaches, snow };
@@ -1626,12 +1620,12 @@ function stretchOnTile(a: Vec2, b: Vec2): [Vec2, Vec2] | null {
  * A timber pad's running surface, over the track piece as a straight's is (`plankedTrack`): the
  * boards, and on them the sleepers and rails of the curve, switch or crossing the pad carries.
  */
-function plankedPiece(p: Painter, plan: BridgePlan, deck: Z, piece: BridgePiece) {
+function plankedPiece(p: Painter, plan: BridgePlan, deck: Z, piece?: BridgePiece) {
   const t = p.t,
     d = plan.deck,
     c = new Container(),
     at = (q: Vec2, lift = 0) => screen(t.x + q.x, t.y + q.y, deck(t.x + q.x, t.y + q.y) + lift),
-    paths = piecePaths(piece);
+    paths = piece ? piecePaths(piece) : [];
   p.target = c;
   p.part = 'planking';
   // Planks along its through line, as the walks beside a straight's: a pale and a dark one in turn.
@@ -1639,7 +1633,9 @@ function plankedPiece(p: Painter, plan: BridgePlan, deck: Z, piece: BridgePiece)
       const [a, b] = [q[0], q.at(-1)!];
       return Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) < 1e-6;
     })?.points,
-    alongX = through ? Math.abs(through[0].x - through.at(-1)!.x) > 1e-6 : piece.rot % 2 === 1,
+    alongX = through
+      ? Math.abs(through[0].x - through.at(-1)!.x) > 1e-6
+      : (piece?.rot ?? 1) % 2 === 1,
     [lo, hi, from, to] = alongX ? [d.x0, d.x1, d.y0, d.y1] : [d.y0, d.y1, d.x0, d.x1],
     count = Math.round((to - from) / PLANK),
     inset = ACROSS.deck - ACROSS.parapet,
@@ -1735,7 +1731,7 @@ const KERB = 0.9;
 const RETURN = 0.3,
   RETURN_TO = { wide: 0.29, narrow: 0.2 } as const;
 /** How far up the beach the waves wash, tiles: no loose ballast lies there. */
-const SWASH = 0.3;
+const SWASH = 0.42;
 /** How far from the tile's middle, up to APPROACH past its edge, a line of these heights runs on. */
 function lineEnd(height: (l: number) => number) {
   let l = 0.5;
@@ -2488,6 +2484,7 @@ function trestle(
     return Math.abs(foot - lo) <= 3 && hi - foot > 5;
   };
   if (hi - lo > 5) {
+    const ending = { lo: run.lo || !meets(-1), hi: run.hi || !meets(1) };
     // Braces on the near face of the post line, one rising each way, from the higher foot; a
     // raised trestle has a pair per storey, each as tall as a low one's. A girt ties each storey
     // across the whole tile, so bent runs into bent.
@@ -2505,8 +2502,8 @@ function trestle(
       brace(p, POSTS[0], across, top, POSTS[1], across, bottom, light, axis);
       // the bay across a seam: each tile draws its half, and the two halves cross at the seam
       for (const [post, e, end] of [
-        [POSTS[0], -0.5, run.lo || !meets(-1)],
-        [POSTS[1], 0.5, run.hi || !meets(1)],
+        [POSTS[0], -0.5, ending.lo],
+        [POSTS[1], 0.5, ending.hi],
       ] as const)
         if (!end) {
           brace(p, post, across, bottom, e, across, mid, light, axis);
@@ -2517,11 +2514,11 @@ function trestle(
       p.flush();
       prism(
         p,
-        // it stops at the last post of the run
+        // it stops at the last post of the run, or before a bent that stands on other ground
         box(
           axis,
-          run.lo ? POSTS[0] - post : -0.5,
-          run.hi ? POSTS[1] + post : 0.5,
+          ending.lo ? POSTS[0] - post : -0.5,
+          ending.hi ? POSTS[1] + post : 0.5,
           w - 0.02,
           w + post + 0.012,
         ),
@@ -2740,8 +2737,10 @@ function parapet(
     [s0, s1] = longX ? [r.x0, r.x1] : [r.y0, r.y1],
     mid = (s0 + s1) / 2;
   if (r.kerb) {
-    // beside a lower deck: a course of stones, or a beam, that keeps the line's bed
+    // beside a lower deck a course of stones, or a beam, keeps its edge; the ballast of a line on
+    // stone runs down to the other one's
     const stone = t.material === 'stone';
+    if (stone && t.line && t.carries !== 'road') return;
     prism(
       p,
       r,
