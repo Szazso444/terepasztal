@@ -507,12 +507,20 @@ export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantr
     way = (at: Vec2) => poleLineOf(Math.atan2(to.y - at.y, to.x - at.x));
   if (!post.pylon) return { at: stood.at, axis: stood.axis, line: way(stood.at) };
   const key = `${plant.x},${plant.y},${plant.w},${plant.h},${to.x},${to.y},${axisOf(post)}`;
+  const along = stood.axis === 'x' ? 'y' : 'x';
   let best = chosen.get(key);
-  if (best) return best;
+  // one chosen before stands as long as its place does: looking for it again is dear
+  if (
+    best &&
+    ((best.at[along] === stood.at[along] &&
+      Math.abs(best.at[stood.axis] - stood.at[stood.axis]) <= 1) ||
+      freeAt(Math.round(best.at.x), Math.round(best.at.y)))
+  )
+    return best;
+  best = undefined;
   let least = Infinity;
   const natural = way(stood.at),
-    out = stood.at[stood.axis] > plant[stood.axis] ? 1 : -1,
-    along = stood.axis === 'x' ? 'y' : 'x';
+    out = stood.at[stood.axis] > plant[stood.axis] ? 1 : -1;
   for (const step of STEPS_OUT)
     for (const slide of SLIDES_ALONG) {
       const at = { ...stood.at };
@@ -1294,9 +1302,7 @@ export class PowerLines {
   rebuild(grid: PowerGrid) {
     this.grid = grid;
     this.stale = false;
-    // what is free has changed with the world: the gantries are chosen anew
     freeAt = this.free;
-    chosen.clear();
     this.left = this.built;
     this.built = new Map();
     this.drawn = [];
