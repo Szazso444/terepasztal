@@ -246,7 +246,7 @@ export class SimStep {
     readonly d: StepDomains,
     readonly hooks: StepHooks = {},
   ) {}
-  /** the calendar day, which the needs read the season from */
+  /** the calendar day, which the needs and the market read */
   private readonly today = () => this.d.clock.day;
 
   /** Which level crossings are closed to walkers, as of the last step in play mode. */
@@ -280,6 +280,7 @@ export class SimStep {
     const { clock, houses, builder, fleet, people, weather, contracts, trade, economy } = this.d;
     const play = ctx.mode === 'play';
     houses.needs.dayOf = this.today;
+    trade.dayOf = this.today;
     // upgrades follow game time: the works under way advance first, so the rest of the step sees
     // which buildings are closed and which have just opened at their new level
     builder.tickWorks(gdt);
@@ -326,6 +327,7 @@ export class SimStep {
     const weatherSpeed = ctx.weather ? weather.speedFactor() : 1;
     const eventSpeed = this.hooks.trainSpeedMul;
     const speed = eventSpeed ? weatherSpeed * eventSpeed() : weatherSpeed;
+    fleet.market = trade;
     fleet.tick(gdt, clock.time, speed, this.hooks.tileMul);
     contracts.tick(clock.time);
     trade.tick(clock.time, stores, economy);

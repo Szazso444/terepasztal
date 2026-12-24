@@ -169,8 +169,9 @@ export function loadInventory(root = '.') {
       lastTier: d.lastTier,
       upgradeable: true,
     });
-  // the works of the later ages have their pictures from their own 3D models (assets/source/models)
-  // or their generator (src/art/ageWorks.ts): none of theirs is painted in this queue
+  // the works of the later ages and the Laboratory have their pictures from their own 3D models
+  // (assets/source/models) or their generator (src/art/ageWorks.ts): none of theirs is painted in
+  // this queue
   const drawn = new Set([
     'workshop',
     'electronics_works',
@@ -178,6 +179,7 @@ export function loadInventory(root = '.') {
     'luxury_works',
     'fuel_works',
     'reactor',
+    'laboratory',
   ]);
   for (const file of ['buildings.json', 'buildings_full.json'])
     for (const d of data(file))

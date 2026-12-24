@@ -16,7 +16,7 @@ import { STR } from '../strings';
 import { wagonSizeLine } from './depotView';
 import { namesRich } from './resTokens';
 import { dim, good, quiet, richText, text, title, vehicle, type TipDoc } from './tooltipDoc';
-import { withTankCaps } from '../sim/rules';
+import { engineAsRun } from '../sim/trains';
 
 export type KindFilter = 'all' | 'loco' | 'wagon';
 export type SortKey = 'rarity' | 'name' | 'level' | 'newest';
@@ -132,7 +132,7 @@ export function rosterCard(
     lines.push(
       `${STR.depot.speed} ${(ld.speed * m).toFixed(2)} · ${STR.depot.power} ${Math.round(ld.power * m)} t`,
       `${STR.depot.weight} ${ld.weight} t · ${STR.roster.crew} ${ld.crew}`,
-      STR.roster.fuelLine(withTankCaps(ld)),
+      STR.roster.fuelLine(engineAsRun(ld)),
     );
     if (ld.controlClass) lines.push(STR.depot.controlClass(ld.controlClass));
   } else {

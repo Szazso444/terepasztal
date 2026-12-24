@@ -15,6 +15,7 @@ export type ScreenKind = 'decision' | 'menu' | 'info';
 export const SCREEN_KINDS: Readonly<Record<string, ScreenKind>> = {
   // where money or goods are committed, or a question must be answered
   market: 'decision',
+  research: 'decision',
   contracts: 'decision',
   crafting: 'decision',
   depot: 'decision',

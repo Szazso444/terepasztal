@@ -219,14 +219,15 @@ Generic extra chimneys are not sufficient to distinguish every works upgrade.
 | Oil Derrick                             | Strong triangular pump/derrick silhouette, small tank.         | Reinforced frame and organised tank/pump assembly.                                                  |
 | Full-chain Refinery (`diesel_refinery`) | Shares refinery art today; use the same material family.       | Distinguish its UI product icon; a separate asset is optional, not required to imply new mechanics. |
 | Wire Mill                               | Drawbench/roller hall, large copper wire reels.                | Covered production line and larger neatly stacked reels.                                            |
+| Laboratory                              | Copper observatory dome over a brick tower, glass-roofed hall. | One level, kept in every age.                                                                       |
 
 Keep levels 1–4 and native anchors. Production props include piles, sacks/bales, logs, crates,
 barrels, silos, chimneys, pipes, cranes and fences embedded in building generators. Redesign
 these shared helpers once so stations and works agree. They are not all independently placeable
 buildings. Smoke is a restrained effect, never a permanent opaque cloud hiding the rail yard.
 
-Sources: `src/art/industry.ts`, `src/art/civic.ts`, `src/data/buildings.json`,
-`src/data/buildings_full.json`.
+Sources: `src/art/industry.ts`, `src/art/civic.ts`, `src/art/ageWorks.ts`,
+`src/art/laboratory.ts`, `src/data/buildings.json`, `src/data/buildings_full.json`.
 
 ## 6. Track, bridges, services and electricity
 

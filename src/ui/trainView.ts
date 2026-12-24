@@ -5,10 +5,10 @@
  */
 import { levelMul } from '../gacha/items';
 import { contractTitle } from '../sim/contracts';
+import { climbSpeedFactor } from '../sim/researchEffects';
 import { daySeconds } from '../sim/rules';
 import type { TrainState, TripStats } from '../sim/trains';
 import { ENGLISH, STR } from '../strings';
-import { CLIMB_SPEED } from '../world/railProfile';
 import type { BuildIcon } from './buildIcons';
 import { noteText } from './noteText';
 import type { TrainNote } from './trainNote';
@@ -295,7 +295,7 @@ export function problemOf(
 
 /** The top speed under its load, and what is left of it on a climb. */
 export function climbSpeed(t: Pick<TrainFacts, 'maxSpeed' | 'loadFactor'>): number {
-  return t.maxSpeed * t.loadFactor * CLIMB_SPEED;
+  return t.maxSpeed * t.loadFactor * climbSpeedFactor();
 }
 
 /** A speed as the panels print it. */

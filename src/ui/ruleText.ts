@@ -6,6 +6,7 @@ import { content, type BuildingDef } from '../data/content';
 import { AGE_CHECKS_PER_DAY } from '../sim/ages';
 import { BRIDGE_SLOW_FACTOR, BRIDGE_SLOW_SHARE, bridgeCarries } from '../sim/bridges';
 import { CARGO } from '../sim/cargo';
+import { hasResearch } from '../sim/researchEffects';
 import { rules } from '../sim/rules';
 import { HEADWAY, type SignalLevel } from '../sim/signals';
 import { inSupplyMode } from '../sim/supply';
@@ -19,7 +20,9 @@ const wholePercent = (share: number) => Math.round(share * 100);
 
 /** The engine modes, with what two engines of different kinds pull together. */
 export function modesHint() {
-  const doubled = wholePercent(content.track.physics.doubleHeadEfficiency);
+  const doubled = hasResearch('multiple_control')
+    ? 100
+    : wholePercent(content.track.physics.doubleHeadEfficiency);
   return STR.modes.hint.replace('{doubled}', String(doubled));
 }
 
@@ -36,6 +39,7 @@ export function signalHint(level: SignalLevel) {
 
 /** A bridge's capacity, and the weight from which trains cross it slowly. */
 export function bridgeLimit(capacity: number) {
+  if (hasResearch('braced_bridges')) return STR.building.bridgeFull(capacity);
   return STR.building.bridgeLimit(
     capacity,
     Math.round(capacity * BRIDGE_SLOW_SHARE),

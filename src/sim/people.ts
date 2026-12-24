@@ -3,13 +3,14 @@ import type { StationDef } from '../data/content';
 import type { Builder } from './build';
 import type { Station } from './stations';
 import { decorDef } from './build';
-import { buildingDef } from './buildings';
+import { buildingDef, buildingLevel } from './buildings';
 import type { RoadTiles } from './roads';
 import { streetDoor, type Door } from './doors';
 import { Rng } from '../engine/rng';
 import { DIR_DX, DIR_DY } from '../engine/iso';
 import type { RoadDecks } from './bridges';
 import { roadDecks } from './bridges';
+import { shutByWork } from './upgrade';
 
 /**
  * What a walker does for a living, which follows from where it lives. The ids are what the art
@@ -582,7 +583,7 @@ export class PeopleSim {
           door: streetDoor(s.def, s.x, s.y, s.rot),
         });
     for (const b of this.builder.buildings.values())
-      if (!b.work && buildingDef(b.id).crew > 0)
+      if (!shutByWork(b.work, buildingLevel(b)) && buildingDef(b.id).crew > 0)
         out.push({
           x: b.x,
           y: b.y,

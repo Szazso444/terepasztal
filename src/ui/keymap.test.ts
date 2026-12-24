@@ -167,6 +167,7 @@ const CASES: Record<KeyAction, (b: KeyBinding) => Case[]> = {
   crafting: () => screenCases('crafting'),
   roster: () => screenCases('roster'),
   market: () => screenCases('market'),
+  research: () => screenCases('research'),
   overview: () => [
     { calls: ['toggleOverview'] },
     // an open menu of the top bar closes as the other view comes up
@@ -235,7 +236,7 @@ const DIGITS = (n: number) => Array.from({ length: n }, (_, i) => `Digit${i + 1}
 const REQUIRED: [KeyContext, string, boolean?][] = [
   ...CONTEXTS.map((c): [KeyContext, string] => [c, 'Backquote']),
   ...CONTEXTS.map((c): [KeyContext, string] => [c, 'Escape']),
-  ...['KeyF', 'KeyC', 'KeyG', 'KeyV', 'KeyK', 'KeyM', 'Space'].flatMap(
+  ...['KeyF', 'KeyC', 'KeyG', 'KeyV', 'KeyK', 'KeyL', 'KeyM', 'Space'].flatMap(
     (k): [KeyContext, string][] => [
       ['play', k],
       ['overview', k],

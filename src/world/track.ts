@@ -158,6 +158,7 @@ export type TrackTuple = [
   TrackClass?,
   (TrackClass | null)?,
   number?,
+  (number | null)?,
   number?,
 ];
 /**
@@ -166,10 +167,11 @@ export type TrackTuple = [
  * Line straight on its axis. Track already in today's terms comes back as it was.
  */
 export function liftLegacyTrack(track: TrackTuple[]): TrackTuple[] {
-  return track.map(([x, y, kind, rot, cls, cls2, health, near]): TrackTuple => {
+  return track.map(([x, y, kind, rot, cls, cls2, health, near, salvage]): TrackTuple => {
     const line = legacyClass(cls);
     if ((kind as string) === 'transition') return [x, y, 'straight', rot % 2, line];
     const second = cls2 == null ? null : legacyClass(cls2);
+    if (salvage !== undefined) return [x, y, kind, rot, line, second, health, near, salvage];
     if (near !== undefined) return [x, y, kind, rot, line, second, health, near];
     if (health !== undefined) return [x, y, kind, rot, line, second, health];
     return second === null ? [x, y, kind, rot, line] : [x, y, kind, rot, line, second];
@@ -237,6 +239,11 @@ export interface PieceWear {
   health: number;
   /** game days the fresh ballast under it still lasts (`TrackWear.bed`); missing: none */
   bedding?: number;
+  /**
+   * Share of its list price that is really in the piece when it is whole; missing: all of it. An
+   * upgrade of worn track is charged the difference alone, so what was worn off stays off.
+   */
+  salvage?: number;
 }
 
 export interface TrackPiece {
@@ -985,18 +992,34 @@ export class TrackGraph {
     for (const { x, y, piece: p } of this.anchors()) {
       const health = Math.round(p.wear.health * 1e4) / 1e4;
       const near = p.kind === 'switch' && isNear(CLASS_N[p.cls], p.form) ? joinSpan(p.form) : null;
-      if (near) out.push([x, y, p.kind, p.rot, p.cls, null, health, near]);
+      const salvage = p.wear.salvage;
+      if (salvage !== undefined)
+        out.push([x, y, p.kind, p.rot, p.cls, p.cls2 ?? null, health, near, salvage]);
+      else if (near) out.push([x, y, p.kind, p.rot, p.cls, null, health, near]);
       else if (health < 1) out.push([x, y, p.kind, p.rot, p.cls, p.cls2 ?? null, health]);
       else out.push([x, y, p.kind, p.rot, p.cls, p.cls2]);
     }
     return out;
   }
   /** Place a stored piece with the health it was saved with. Returns the tiles written. */
-  placeTuple([x, y, kind, rot, cls, cls2, health, near]: TrackTuple): { x: number; y: number }[] {
-    const tiles = this.place(x, y, kind, rot, cls ?? 'branch', cls2, nearForm(kind, cls, near));
+  placeTuple([x, y, kind, rot, cls, cls2, health, near, salvage]: TrackTuple): {
+    x: number;
+    y: number;
+  }[] {
+    const tiles = this.place(
+      x,
+      y,
+      kind,
+      rot,
+      cls ?? 'branch',
+      cls2,
+      nearForm(kind, cls, near ?? undefined),
+    );
     // one object serves every tile of the piece
     if (typeof health === 'number' && Number.isFinite(health) && tiles.length)
       this.get(tiles[0].x, tiles[0].y)!.wear.health = Math.min(1, Math.max(0, health));
+    if (typeof salvage === 'number' && salvage >= 0 && salvage < 1 && tiles.length)
+      this.get(tiles[0].x, tiles[0].y)!.wear.salvage = salvage;
     return tiles;
   }
 }

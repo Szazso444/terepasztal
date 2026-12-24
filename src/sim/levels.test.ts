@@ -655,9 +655,10 @@ describe('a works with a last age', () => {
         expect(worksUpgradeMax(b), def.id).toBe(MAX_LEVEL);
       }
     }
-    // only the kiln says it ends: the rest of the works run to the sixth level
+    // only the kiln and the one-level Laboratory say they end: the rest run to the sixth level
     expect(BUILDING_DEFS.filter((d) => d.lastTier !== undefined).map((d) => d.id)).toEqual([
       'kiln',
+      'laboratory',
     ]);
   });
 });

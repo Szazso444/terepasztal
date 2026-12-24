@@ -266,6 +266,9 @@ import { decorDef as decorDefOf } from './sim/build';
 import { HouseRegistry } from './sim/houses';
 import { harboursOf } from './sim/harbour';
 import { TownCouncil } from './sim/council';
+import { Research } from './sim/research';
+import { hasResearch } from './sim/researchEffects';
+import { researchDoneLine, researchWaits } from './ui/researchView';
 import { townRankIndex } from './sim/townRank';
 import { PeopleSim } from './sim/people';
 import { ownsBorderChunk } from './sim/expand';
@@ -410,6 +413,7 @@ export class Game implements UiHost {
   power!: PowerGrid;
   houses!: HouseRegistry;
   council!: TownCouncil;
+  research!: Research;
   /** overview: train picked with a click, and a route being recorded for it */
   private ovSelected: number | null = null;
   private recording: { trainId: number; stops: number[] } | null = null;
@@ -1609,9 +1613,26 @@ export class Game implements UiHost {
     this.crafting.grantFromInventory();
     this.trainLoop = new TrainLoop(this, () => this.clock.time);
     if (this.mode === 'play') this.builder.openingHarvest = OPENING_HARVEST;
-    // landmarks are credited first; contracts see only what they leave
-    this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c);
-    this.fleet.landmarkCredit = (e) => this.landmarks.credit(e);
+    // landmarks are credited first, then research; contracts see only what they leave
+    this.research = new Research({
+      seed: () => this.seed,
+      tier: () => this.economy.tier,
+      residents: () => this.houses.residentsTotal(),
+      buildings: () => this.builder.buildings.values(),
+    });
+    // a new game starts with none, whatever the one before it knew; a save brings its own
+    this.research.load();
+    this.research.onDone = (e) => {
+      // what is kept of a rule and not asked for each time: bridge capacities, power, the harvest
+      this.builder.refreshResearch();
+      this.applySeason(true);
+      this.toasts.push(researchDoneLine(e), 'good');
+    };
+    this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c) + this.research.wants(s, c);
+    this.fleet.landmarkCredit = (e) => {
+      const n = this.landmarks.credit(e);
+      return n + (e.amount - n > 1e-6 ? this.research.credit({ ...e, amount: e.amount - n }) : 0);
+    };
     this.fleet.onStored = (e) => this.noteDelivery(e);
     this.fleet.onDelivery = (e) => this.contracts.onDelivery(e);
     this.contractJobs = new ContractDispatcher(
@@ -1958,6 +1979,7 @@ export class Game implements UiHost {
       contractJobs: this.contractJobs,
       clock: this.clock,
       landmarks: this.landmarks,
+      research: this.research,
     });
     this.build.act = (fn, stroke) => this.commands.act(fn, stroke);
     // every removal says what went, what came back and where, and that Ctrl+Z undoes it
@@ -2025,6 +2047,7 @@ export class Game implements UiHost {
       houses: this.houses,
       council: this.council,
       power: this.power,
+      research: this.research,
       notices: this.notices,
       atlas: this.atlas,
       map: this.map,
@@ -2167,6 +2190,7 @@ export class Game implements UiHost {
         wires: this.catenary.toJSON(),
         houses: this.houses.toJSON(),
         council: this.council.toJSON(),
+        research: this.research.toJSON(),
         people: this.people.toJSON(),
         roads: this.builder.roads.toJSON(),
         landmarks: this.landmarks.toJSON(),
@@ -2325,6 +2349,8 @@ export class Game implements UiHost {
     for (const b of works) this.onBuildingChanged(b, false);
     this.towns.load(j.towns);
     this.council.load(j.council);
+    this.research.load(j.research);
+    this.builder.refreshResearch();
     // every game has a depot; goods saved with no place of their own wait in it
     this.ensureDepot();
     // the stations and towns went in past the builder: the stores are derived from them, then
@@ -2958,6 +2984,8 @@ export class Game implements UiHost {
     );
     sfx('tier.up');
     audio.setAge(ageDef(shownAge(tier)).id);
+    // the age brings cards of its own to the offers that have room
+    this.research.deal();
     // an age that is ready behind this one is found at the next step, not an hour from now
     this.sim.nextAgeCheck = 0;
   }
@@ -3325,7 +3353,7 @@ export class Game implements UiHost {
   /** Tile position of a notice's object, or null. */
   private noticePos(n: Notice): { x: number; y: number } | null {
     // the age that is ready has no place: its screen opens from the alert (panels.ts)
-    if (!n.target || n.target.kind === 'age') return null;
+    if (!n.target || n.target.kind === 'age' || n.target.kind === 'research') return null;
     if (n.target.kind === 'tile' || n.target.kind === 'junction')
       return { x: n.target.x, y: n.target.y };
     const t = this.fleet.byId(n.target.id);
@@ -3827,7 +3855,8 @@ export class Game implements UiHost {
       !b.decorHas('water_tower')
     )
       tips.push({ key: 'water', kind: 'warn', text: T.noWater });
-    if (steam && (this.stores.totals().get('coal') ?? 0) < 10 && !b.buildingHas('kiln'))
+    const fired = hasResearch('wood_firing') || hasResearch('oil_firing');
+    if (steam && !fired && (this.stores.totals().get('coal') ?? 0) < 10 && !b.buildingHas('kiln'))
       tips.push({ key: 'coal', kind: 'warn', text: T.lowCoal });
     // a store full of a good
     tips.push(...fullStoreTips(this.stores));
@@ -4388,6 +4417,7 @@ export class Game implements UiHost {
         jams,
         contracts: { board: this.contracts, now: this.clock.time },
         money: this.economy.money,
+        researchWaits: researchWaits(this.research),
         shortTowns: this.houses.needs.shortTowns().flatMap(({ town, good }) => {
           const t = this.towns.byId(town);
           const hall = t && this.towns.station(t);
@@ -4599,6 +4629,7 @@ export class Game implements UiHost {
       // the recipe it runs at its level
       recipe: buildingRecipe(b),
       altIn: buildingAltIn(b) ?? undefined,
+      laboratory: def.laboratory,
       status: BuildingPanel.statusKind(b, this.stores.worksStore(b)),
       work: b.work ? workSnap(b.work) : null,
       rate: b.rate,
@@ -4653,6 +4684,7 @@ export class Game implements UiHost {
       landmark: this.landmarks.at(x, y) ?? null,
       powered: this.power.isPowered(x, y),
       trackCostFactor: this.builder.terrainMul(x, y),
+      narrowCostFactor: this.builder.terrainMul(x, y, { cls: 'narrow' }),
       weeklyAtLevel1: weeklyOutput(1, 1),
     };
   }

@@ -32,6 +32,8 @@ const RIBBON = '<path d="M5 3.5h14v17l-7-4-7 4z"/><path d="M9 8.5h6M9 12h4"/>';
 const COIN =
   '<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v11M14.8 9.4c-.6-1.2-5.6-1.4-5.6 1.3 0 2.9 5.6 1.4 5.6 4.1 0 2.6-5 2.3-5.8.9"/>';
 const UP = '<path d="M12 20V5M6 11l6-6 6 6"/>';
+const FLASK =
+  '<path d="M9.5 3h5M10.5 3v6L5 19a1.3 1.3 0 0 0 1.2 2h11.6a1.3 1.3 0 0 0 1.2-2l-5.5-10V3M7.5 15h9"/>';
 
 export const ALERT_ICON: Record<AlertType, string> = {
   nofuel: FUEL,
@@ -47,6 +49,7 @@ export const ALERT_ICON: Record<AlertType, string> = {
   jam: SIGNAL,
   trackworn: RAIL,
   slow: CLOCK,
+  research: FLASK,
   note: NOTE,
   done: SCROLL,
   offer: RIBBON,

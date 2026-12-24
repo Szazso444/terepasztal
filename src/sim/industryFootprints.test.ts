@@ -85,8 +85,8 @@ describe('the footprints the author chose', () => {
   });
 
   it('leaves every other works on its one tile', () => {
-    // the works of the later goods take spans of their own
-    const later = ['workshop', 'electronics_works', 'plastics_works', 'luxury_works'];
+    // the works of the later goods and the Laboratory take spans of their own
+    const later = ['workshop', 'electronics_works', 'plastics_works', 'luxury_works', 'laboratory'];
     later.push('fuel_works', 'reactor');
     const wide = new Set([...CASES.map((c) => c.id), ...later]);
     for (const d of content.buildings)

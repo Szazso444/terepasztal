@@ -9,7 +9,7 @@ import { inSupplyMode, supplyMode } from './supply';
 import type { ResourceStore } from './stores';
 import { rules, weekSeconds } from './rules';
 import { MAX_LEVEL, levelCap } from './levels';
-import { workFromJSON, workToJSON, type Work } from './upgrade';
+import { workFromJSON, workToJSON, type Work, shutByWork } from './upgrade';
 import { wrapRotation } from './rotation';
 import { placeSpan } from './doors';
 import type { LevelBuilding } from '../world/level';
@@ -285,9 +285,9 @@ export function effectiveInputs(
  * `StoreRegistry.worksStore`). Inputs are consumed continuously; when the primary inputs run
  * short the alternative input set is tried (power plants burn oil instead of coal), and then the
  * sets the store can buy the rest of (`ResourceStore.buys`). A works with no store does not run,
- * and one whose store is in famine runs at half its rate. A building being
- * upgraded is skipped: it takes nothing in and makes nothing. So does one that `rests` says stands
- * back for now (`TrainLoop.keepsBack`).
+ * and one whose store is in famine runs at half its rate. A building shut by a work
+ * (`shutByWork`) is skipped: it takes nothing in and makes nothing. So does one that `rests` says
+ * stands back for now (`TrainLoop.keepsBack`).
  */
 export function tickBuildings(
   buildings: Iterable<Building>,
@@ -296,7 +296,7 @@ export function tickBuildings(
   rests?: (b: Building, store: ResourceStore) => boolean,
 ) {
   for (const b of buildings) {
-    if (b.work) {
+    if (shutByWork(b.work, buildingLevel(b))) {
       b.reason = 'upgrading';
       b.active = false;
       // the estimate fades as it does over any idle tick

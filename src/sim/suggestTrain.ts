@@ -23,6 +23,7 @@ import { inSupplyMode } from './supply';
 import { fittingLoop, type LoopBuildDeps } from './passingLoop';
 import { saleForMoney } from './supplyAdvice';
 import { planGateLine } from './gateLine';
+import { coalToFire } from './trains';
 import { stopSpots, type SpotDeps } from './stopSpots';
 import { goalDepot, goalOf, goalPlan, lineFor, sendDepot } from './trainGoal';
 import type { Blocker, GoalDeps, GoalPlan, TrainGoal } from './trainGoal';
@@ -36,6 +37,14 @@ const RUNNING_SHARE = 0.5;
 /** A material in store under this is one the player is short of. */
 const SHORT_UNDER = 40;
 
+/** What the diesel engines burn a day: with Oil Firing the steam engines get what that leaves. */
+export function dieselPerDay(fleet: GoalDeps['fleet']): number {
+  return fleet.trains.reduce(
+    (a, t) => a + t.oilRate * t.maxSpeed * daySeconds() * RUNNING_SHARE,
+    0,
+  );
+}
+
 /**
  * Days the fuel in store, and in the tanks unless told otherwise, lasts the engines out; Infinity
  * when none burn it.
@@ -46,7 +55,12 @@ export function fuelDays(
   tanks = true,
 ) {
   let perDay = 0;
-  let held = deps.stores.selected?.get(good) ?? 0;
+  const store = deps.stores.selected;
+  let held = !store
+    ? 0
+    : good === 'coal'
+      ? coalToFire(store, FUEL_DAYS * dieselPerDay(deps.fleet))
+      : store.get(good);
   for (const t of deps.fleet.trains) {
     const rate = good === 'coal' ? t.coalRate : t.waterRate;
     perDay += rate * t.maxSpeed * daySeconds() * RUNNING_SHARE;
@@ -432,7 +446,7 @@ function standsDry(goal: TrainGoal, deps: GoalDeps): boolean {
   const store = deps.stores.dockOf(depot);
   // the store the train is built from fills its first tanks, and carts bring more
   const spend = deps.stores.selected;
-  const coal = Math.max(store?.get('coal') ?? 0, spend?.get('coal') ?? 0);
+  const coal = Math.max(store ? coalToFire(store) : 0, spend ? coalToFire(spend) : 0);
   return store?.key !== spend?.key && deps.fleet.tankCoal(goal.locos) > 0 && coal < 20;
 }
 
@@ -500,7 +514,8 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   const wanted = wantedGoods(deps);
   const newest = crafting.lastEngine;
   const coalShort = fuelDays('coal', deps) < FUEL_DAYS;
-  const coal = deps.stores.selected?.get('coal') ?? 0;
+  const spend = deps.stores.selected;
+  const coal = spend ? coalToFire(spend, FUEL_DAYS * dieselPerDay(fleet)) : 0;
   for (const goal of goals) {
     const engines: LocoDef[] = goal.locos.map(locoDef);
     const cars = goal.wagons.map(wagonDef);

@@ -5,6 +5,7 @@ import { el, btn } from './dom';
 import { STR } from '../strings';
 import type { Builder } from '../sim/build';
 import type { Commands } from '../sim/commands';
+import type { Research } from '../sim/research';
 import type { PowerGrid } from '../sim/power';
 import { powerJoins } from './decorPanel';
 import {
@@ -19,6 +20,7 @@ import {
   type Building,
 } from '../sim/buildings';
 import { rules } from '../sim/rules';
+import { shutByWork } from '../sim/upgrade';
 import type { ResourceStore } from '../sim/stores';
 import { setRich } from './resIcon';
 import { chipToken, costRich, namesRich } from './resTokens';
@@ -30,6 +32,7 @@ import { upgradeRow } from './upgradeRow';
 import { PlaceSlot, type AdviceDoer, type AdviceWords } from './adviceLine';
 import { bridgeCarried, bridgeLimit } from './ruleText';
 import type { WorksStatus } from './tooltipContent';
+import { labView } from './researchView';
 
 /** Side panel for a selected processing building: recipe, state and lifetime output. */
 export class BuildingPanel {
@@ -39,6 +42,10 @@ export class BuildingPanel {
   building: Building | null = null;
   /** the picker stays the same element while it says the same, so a press on it is not lost */
   private picker: { key: string; node: HTMLElement } | null = null;
+  /** research, for a Laboratory's panel, and the way to its screen */
+  research: Research | null = null;
+  onResearch: (() => void) | null = null;
+  private researchButton: HTMLButtonElement | null = null;
   /** what the player's goal needs from the works, and its button (the train loop) */
   goalWords: ((b: Building) => AdviceWords | null) | null = null;
   onAdvice: AdviceDoer | null = null;
@@ -84,7 +91,7 @@ export class BuildingPanel {
    */
   static statusKind(b: Building, store: Pick<ResourceStore, 'get'> | null): WorksStatus {
     const def = buildingDef(b.id);
-    if (b.work && !def.bridge) return { kind: 'closed' };
+    if (shutByWork(b.work, buildingLevel(b)) && !def.bridge) return { kind: 'closed' };
     if (b.reason === 'full') return { kind: 'full' };
     if (b.reason === 'goal') return { kind: 'goal' };
     if (b.reason === 'inputs' && !store) return { kind: 'noStore', range: rules.buildReach };
@@ -146,7 +153,7 @@ export class BuildingPanel {
   }
   /** The crew the panel shows: none while the works is closed for its upgrade (`crewTotal`). */
   static crew(b: Building): number {
-    return b.work ? 0 : buildingDef(b.id).crew;
+    return shutByWork(b.work, buildingLevel(b)) ? 0 : buildingDef(b.id).crew;
   }
   static recipeText(id: string, building?: Building) {
     const of = building ?? { id, level: 1 };
@@ -215,6 +222,56 @@ export class BuildingPanel {
     return node;
   }
 
+  private demolishRow(b: Building): HTMLElement {
+    return el(
+      'div',
+      { class: 'row' },
+      btn(
+        STR.station.demolish,
+        () => {
+          const { x, y } = b;
+          this.commands.act(() => this.builder.removeBuilding(x, y));
+          this.close();
+        },
+        'small',
+      ),
+    );
+  }
+
+  /** A Laboratory has one level and no recipe: what research misses, and who is near enough. */
+  private laboratory(b: Building, row: (k: string, v: string, cls?: string) => HTMLElement) {
+    const T = STR.research;
+    if (this.research) {
+      const v = labView(this.research, b, this.builder.stations);
+      this.body.append(el('div', { class: 'rs-sub', text: T.stillNeeded }));
+      for (const f of v.fields) {
+        const field = T.fields[f.field];
+        if (!('cargo' in f)) {
+          const waits = f.state === 'waiting';
+          const said = waits ? T.pickWaiting : T.nothingShort;
+          this.body.append(row(field, said, waits ? 'amber' : 'dim'));
+          continue;
+        }
+        const off = f.state === 'off';
+        const need = chipToken({ id: f.cargo, amount: String(f.missing), short: false });
+        this.body.append(
+          row(field, off ? T.offShort : need, off ? 'dim' : ''),
+          el('div', { class: 'rs-under dim', text: f.name }),
+        );
+      }
+      this.body.append(el('div', { class: 'rs-sub', text: T.near }));
+      this.body.append(
+        v.stations.length
+          ? el('p', { class: 'rs-near', text: v.stations.join(', ') })
+          : el('p', { class: 'rs-near amber', text: T.noneNear }),
+      );
+    }
+    // the same button from one redraw to the next
+    this.researchButton ??= btn(T.open, () => this.onResearch?.(), 'accent');
+    this.researchButton.textContent = T.open;
+    this.body.append(el('div', { class: 'row' }, this.researchButton), this.demolishRow(b));
+  }
+
   /** The store a works puts its goods in, when that is not the one the top bar shows. */
   private apart(b: Building) {
     const own = this.builder.stores.worksSupplier(b.x, b.y);
@@ -256,7 +313,9 @@ export class BuildingPanel {
     }
     const def = buildingDef(b.id);
     const span = def.bridge && bridgeTitle(this.builder.map, b, def.bridge.material);
-    this.title.textContent = STR.building.title(span || def.name, buildingLevel(b));
+    this.title.textContent = def.laboratory
+      ? def.name
+      : STR.building.title(span || def.name, buildingLevel(b));
     this.goalSlot.show(this.goalWords?.(b) ?? null);
     const body = this.body;
     // the row the keyboard stands on, to give it back after the redraw
@@ -283,6 +342,10 @@ export class BuildingPanel {
         row(STR.building.bridgeCapacity, bridgeLimit(capacity)),
         row(STR.building.bridgeCarries, bridgeCarried(def)),
       );
+    }
+    if (def.laboratory) {
+      this.laboratory(b, row);
+      return;
     }
     if (!def.bridge) {
       const rows = recipeRows(b, this.builder.buildingSwitches(b));
@@ -341,21 +404,7 @@ export class BuildingPanel {
         this.render();
       }),
     );
-    body.append(
-      el(
-        'div',
-        { class: 'row' },
-        btn(
-          STR.station.demolish,
-          () => {
-            const { x, y } = b;
-            this.commands.act(() => this.builder.removeBuilding(x, y));
-            this.close();
-          },
-          'small',
-        ),
-      ),
-    );
+    body.append(this.demolishRow(b));
     if (held !== undefined)
       this.picker?.node.querySelector<HTMLElement>(`[data-recipe="${held}"]`)?.focus();
   }

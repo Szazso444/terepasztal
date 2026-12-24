@@ -212,6 +212,7 @@ function partsOf(w: SimWorld, step: SimStep, camera: SaveParts['camera']): SaveP
     buildings: [...w.builder.buildings.values()].map(buildingToJSON),
     wires: w.catenary.toJSON(),
     houses: w.houses.toJSON(),
+    research: { fields: {}, done: [], passed: {} },
     council: w.council.toJSON(),
     people: w.people.toJSON(),
     roads: w.builder.roads.toJSON(),

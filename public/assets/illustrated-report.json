@@ -2644,6 +2644,34 @@
       ]
     },
     {
+      "id": "laboratory-r0",
+      "source": "assets/source/models/laboratory-r0.png",
+      "frames": [
+        "structures/laboratory"
+      ]
+    },
+    {
+      "id": "laboratory-r1",
+      "source": "assets/source/models/laboratory-r1.png",
+      "frames": [
+        "structures/laboratory_r1"
+      ]
+    },
+    {
+      "id": "laboratory-r2",
+      "source": "assets/source/models/laboratory-r2.png",
+      "frames": [
+        "structures/laboratory_r2"
+      ]
+    },
+    {
+      "id": "laboratory-r3",
+      "source": "assets/source/models/laboratory-r3.png",
+      "frames": [
+        "structures/laboratory_r3"
+      ]
+    },
+    {
       "id": "windmill",
       "source": "assets/source/windmill-2026-10-17/windmill-a0-r0.png",
       "frames": [
@@ -2691,16 +2719,16 @@
       }
     },
     "structures": {
-      "frames": 241,
-      "uniqueImages": 143,
-      "width": 4089,
-      "height": 3550,
+      "frames": 245,
+      "uniqueImages": 147,
+      "width": 4046,
+      "height": 3847,
       "capped": {
-        "texels": 10165884,
-        "haze": 379810,
-        "solid": 9627450,
-        "white": 191213,
-        "amber": 103240,
+        "texels": 10179048,
+        "haze": 386630,
+        "solid": 9633703,
+        "white": 191286,
+        "amber": 103260,
         "compressed": 5264
       }
     },
