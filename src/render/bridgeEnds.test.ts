@@ -8,8 +8,12 @@ import { unitDef } from '../world/trackGeom';
 import {
   bridgeJoins,
   bridgePlan,
+  CORNERS,
   DECK_SAMPLES,
+  linkedDecks,
+  piecePaths,
   steppedDecks,
+  trimmedDecks,
   type BridgeSite,
 } from './bridgeLayout';
 import { bridgeTileMeshes, WATERLINE, type BridgeSurfaces, type BridgeTile } from './bridgeMeshes';
@@ -85,6 +89,14 @@ describe('where a line leaves its bridge', () => {
     expect(points(dry, 'approach:stoneWall')).toEqual([]);
     // the ballast runs out behind the deck all the same
     expect(points(dry, 'approach:ballast').length).toBeGreaterThan(0);
+  });
+
+  it('has its bed end on dry land, never in the water it crosses first', () => {
+    for (let shore = 5.4; shore < 6.4; shore += 0.05) {
+      const part = approachOf(build(tiles, (x) => (x > shore ? 0 : WATERLINE))),
+        bed = points(part, 'approach:ballast').map((p) => worldToTile(p.x, p.y).x);
+      expect(Math.max(...bed)).toBeGreaterThan(shore);
+    }
   });
 
   it('is walled as long as a line coming down from a raised deck stands over the ground', () => {
@@ -248,5 +260,116 @@ describe('what a deck carries', () => {
           );
         expect(Math.max(0, ...snow.map((c) => c.getLocalBounds().width))).toBeGreaterThan(30);
       }
+  });
+});
+
+describe('the deck under a switch or a curve', () => {
+  const piece = (kind: 'switch' | 'curve', rot: 0 | 1 | 2 | 3, x = 5, y = 5) =>
+    unitDef(kind, CLASS_N.main, rot, 'turn').members.map((m, member) =>
+      span(x + m.dx, y + m.dy, {
+        axis: null,
+        deck: [0],
+        // rail crosses the edges the piece has its ends at
+        open: [0, 1, 2, 3].map((d) =>
+          piecePaths({ kind, cls: 'main', rot, form: 'turn', member }).some(({ points: q }) =>
+            [q[0], q.at(-1)!].some((e) =>
+              d % 2
+                ? Math.abs(e.x - (d === 1 ? 0.5 : -0.5)) < 1e-6 && Math.abs(e.y) < 1e-6
+                : Math.abs(e.y - (d === 2 ? 0.5 : -0.5)) < 1e-6 && Math.abs(e.x) < 1e-6,
+            ),
+          ),
+        ),
+        piece: { kind, cls: 'main', rot, form: 'turn', member },
+      }),
+    );
+  const every = (['switch', 'curve'] as const).flatMap((kind) =>
+    ([0, 1, 2, 3] as const).map((rot) => [kind, rot] as const),
+  );
+
+  it('is there wherever its track runs, sleepers and all, and nowhere else', () => {
+    for (const [kind, rot] of every) {
+      const all = piece(kind, rot),
+        kept = trimmedDecks(all, W),
+        at = new Map(kept.map((s) => [s.y * W + s.x, s])),
+        holds = (x: number, y: number) => {
+          const s = at.get(Math.round(y) * W + Math.round(x)),
+            c = s?.cut === undefined ? null : CORNERS[s.cut];
+          return !!s && (!c || (x - s.x) * c.x + (y - s.y) * c.y < 1e-6);
+        };
+      // the square of a wide piece has corners no track comes near to
+      expect(kept.length < all.length || kept.some((s) => s.cut !== undefined)).toBe(true);
+      for (const { points: line } of piecePaths({ ...all[0].piece!, member: 0 }))
+        for (let i = 1; i < line.length; i++) {
+          const [a, b] = [line[i - 1], line[i]],
+            long = Math.hypot(b.x - a.x, b.y - a.y);
+          if (long < 1e-6) continue;
+          for (const side of [-0.36, 0, 0.36]) {
+            const x = all[0].x + (a.x + b.x) / 2 - ((b.y - a.y) / long) * side,
+              y = all[0].y + (a.y + b.y) / 2 + ((b.x - a.x) / long) * side;
+            expect(holds(x, y), `${kind} ${rot} at ${x.toFixed(2)},${y.toFixed(2)}`).toBe(true);
+          }
+        }
+    }
+  });
+
+  it('leaves no notch between two of its decks: half a deck fills the crook', () => {
+    // two switches that face each other three lines apart, both ways round
+    for (const all of [
+      [...piece('switch', 0), ...piece('switch', 2, 6, 8)],
+      [...piece('switch', 1, 8, 5), ...piece('switch', 3, 5, 6)],
+    ]) {
+      const kept = new Set(trimmedDecks(all, W).map((s) => s.y * W + s.x));
+      for (const s of all) {
+        if (kept.has(s.y * W + s.x)) continue;
+        const sides = [-W, 1, W, -1].map((d) => kept.has(s.y * W + s.x + d));
+        expect(sides.some((on, d) => on && sides[(d + 1) % 4])).toBe(false);
+      }
+    }
+  });
+
+  it('ends on the bank as a straight one does, with a pillar on each free side', () => {
+    for (const material of ['stone', 'wood'] as const)
+      for (const [kind, rot] of every) {
+        const sites = trimmedDecks(
+            piece(kind, rot).map((s) => ({ ...s, material })),
+            W,
+          ),
+          joins = bridgeJoins(sites, W);
+        for (const s of sites) {
+          const plan = bridgePlan(s, joins.get(s.y * W + s.x)!, true),
+            draw = (p: typeof plan) => {
+              const { under, near } = bridgeTileMeshes(
+                { ...s, level: 1, ground: () => WATERLINE },
+                p,
+                surfaces,
+              );
+              return points(under, 'parapet').length + points(near, 'parapet').length;
+            },
+            // its walls along a line that leaves by edge k stand on the edges beside k
+            ends = plan.past.reduce((n, what, k) => {
+              if (what !== 'end') return n;
+              const along = plan.parapets.filter((r) => {
+                const [w, l] = k % 2 ? [r.y0 + r.y1, r.x0 + r.x1] : [r.x0 + r.x1, r.y0 + r.y1];
+                return Math.abs(w) > Math.abs(l);
+              });
+              return n + along.length;
+            }, 0),
+            more = draw(plan) - draw({ ...plan, past: [null, null, null, null] });
+          if (ends) expect(more).toBeGreaterThan(0);
+          else expect(more).toBe(0);
+        }
+      }
+  });
+});
+
+describe('a bridge that goes on past a tile of land', () => {
+  it('has walls that run on over it, and none over two tiles', () => {
+    const [a, b, c] = linkedDecks([span(5, 5), span(7, 5), span(10, 5)], W);
+    expect(a.onward).toEqual([false, true, false, false]);
+    expect(b.onward).toEqual([false, false, false, true]);
+    expect(c.onward).toBeUndefined();
+    // not to a bridge of another material, or to one that lies higher
+    for (const more of [{ material: 'wood' as const }, { deck: DECK_SAMPLES.map(() => 20) }])
+      expect(linkedDecks([span(5, 5), span(7, 5, more)], W).some((s) => s.onward)).toBe(false);
   });
 });
