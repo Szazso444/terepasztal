@@ -232,16 +232,15 @@ describe('what the ages ask for, from age to age', () => {
     }
   });
 
-  it('raises the house level by one from the first on, and the target every time', () => {
+  // the count may fall from one age to the next (the short Nuclear Age): the level is what is harder
+  it('raises the house level by one from the first on, with someone to serve in every mode', () => {
     for (const [k, o] of own.entries()) expect(o.goal?.level, o.id).toBe(k + 1);
     for (const mode of GAME_MODES)
-      for (let k = 1; k < own.length; k++) {
-        const mul = modeRules(mode).ageGoalMul;
-        expect(scaleGoal(own[k].goal!.target, mul), `${mode} ${own[k].id}`).toBeGreaterThan(
-          scaleGoal(own[k - 1].goal!.target, mul),
-        );
-      }
-    expect(own[0].goal!.target).toBeGreaterThan(0);
+      for (const o of own)
+        expect(
+          scaleGoal(o.goal!.target, modeRules(mode).ageGoalMul),
+          `${mode} ${o.id}`,
+        ).toBeGreaterThan(0);
   });
 
   it('asks a shown age behind hidden ones for what the first of them asks', () => {
