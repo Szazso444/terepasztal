@@ -5,7 +5,7 @@ import { depthKey } from '../engine/iso';
 import { TrackGraph } from '../world/track';
 import { OVER_VEHICLE, OverheadLines } from './overheadLines';
 import { OVERHEAD_DEAD, OVERHEAD_LIVE } from './wireStroke';
-import { planOverhead, type OverheadSource } from './overheadPlan';
+import { planOverhead, standsBehind, type OverheadSource } from './overheadPlan';
 
 /** Two parallel straights along x, at y 10 and 11. */
 function world(live = () => true): OverheadSource {
@@ -139,5 +139,54 @@ describe('mast pictures', () => {
     expect(asked).toContain('structures/mast_12');
     const items = (lines as unknown as { items: Map<string, unknown> }).items;
     expect([...items.keys()].filter((k) => k.startsWith('a:'))).toEqual([]);
+  });
+});
+
+describe('a wire before a building behind it', () => {
+  it('is drawn over it, wherever the building stands behind its own track', () => {
+    // the sprite's depth is far before the wire's own, as a long shed's front corner is
+    const front = depthKey(30, 30, 13);
+    for (const [w, h] of [
+      [1, 1],
+      [2, 3],
+      [3, 2],
+      [4, 4],
+    ])
+      for (let bx = 4; bx <= 12; bx++)
+        for (let by = 4; by <= 12; by++) {
+          const tiles = Array.from({ length: w * h }, (_, i) => ({
+              x: bx + (i % w),
+              y: by + Math.floor(i / w),
+            })),
+            // the two wired rows are 10 and 11: only a building clear of them
+            clear = tiles.every((t) => t.y !== 10 && t.y !== 11);
+          if (!clear) continue;
+          const src = world(),
+            floor = (x: number, y: number) => (standsBehind(tiles, x, y) ? front : -Infinity),
+            { lines } = hung({ ...src, floor }),
+            items = (lines as unknown as { items: Map<string, { view: Container }> }).items;
+          for (const piece of planOverhead({ ...src, floor }).wires) {
+            const item = items.get(`w:${piece.key}`);
+            if (item && standsBehind(tiles, piece.x, piece.y))
+              expect(item.view.zIndex, `${w}x${h} at ${bx},${by}: ${piece.key}`).toBeGreaterThan(
+                front - 0.001,
+              );
+          }
+        }
+  });
+
+  it('tells behind from before', () => {
+    const shed = [
+      { x: 5, y: 5 },
+      { x: 6, y: 5 },
+    ];
+    // past it towards the camera along y, and beside it along x
+    expect(standsBehind(shed, 5, 6)).toBe(true);
+    expect(standsBehind(shed, 8, 9)).toBe(true);
+    expect(standsBehind(shed, 7, 5)).toBe(true);
+    // behind it, and on the side it hides
+    expect(standsBehind(shed, 5, 4)).toBe(false);
+    expect(standsBehind(shed, 4, 5)).toBe(false);
+    expect(standsBehind(shed, 8, 3)).toBe(false);
   });
 });
