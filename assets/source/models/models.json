@@ -1877,5 +1877,61 @@
    1,
    1
   ]
+ },
+ "laboratory-r0": {
+  "file": "laboratory-r0.png",
+  "ax": 228.93,
+  "ay": 276.99,
+  "frames": [
+   "structures/laboratory"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ]
+ },
+ "laboratory-r1": {
+  "file": "laboratory-r1.png",
+  "ax": 237.36,
+  "ay": 364.13,
+  "frames": [
+   "structures/laboratory_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ]
+ },
+ "laboratory-r2": {
+  "file": "laboratory-r2.png",
+  "ax": 227.07,
+  "ay": 301.35,
+  "frames": [
+   "structures/laboratory_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ]
+ },
+ "laboratory-r3": {
+  "file": "laboratory-r3.png",
+  "ax": 245.64,
+  "ay": 293.2,
+  "frames": [
+   "structures/laboratory_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ]
  }
 }

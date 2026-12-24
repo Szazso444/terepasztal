@@ -480,6 +480,7 @@ const SAME_IN_BOTH = [
   'FPS',
   'G',
   'K',
+  'L',
   'M',
   'OK',
   'PageDown',

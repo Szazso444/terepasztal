@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { shownCargo } from './resourceOrder';
 import { LOCOS, WAGONS, type LocoDef, type WagonDef } from '../gacha/items';
 import { vehicleSpec } from '../sim/body';
+import { tankCap } from '../sim/rules';
+import { setResearchEffects } from '../sim/researchEffects';
 import { STR } from '../strings';
 import { chipToken, namesRich } from './resTokens';
 import { vehicleFacts, vehicleProperties } from './vehicleProperties';
@@ -149,5 +151,25 @@ describe('the data sheet of a vehicle', () => {
         expect(f.line, d.id).toBe(line);
       }
     }
+  });
+});
+
+describe('the data sheet once research is done', () => {
+  afterEach(() => setResearchEffects());
+  const tanks = (id: string) =>
+    vehicleFacts(id)
+      .filter((f) => f.key === 'fuel' || f.key === 'water')
+      .map((f) => f.value);
+  it('shows the tanks and the thirst a steam engine now runs with, and leaves a diesel alone', () => {
+    const V = STR.vehicle;
+    const steam = LOCOS.find((l) => l.type === 'steam' && l.waterCap)!;
+    const diesel = LOCOS.find((l) => l.type === 'diesel' && l.fuelCap)!;
+    const before = tanks(diesel.id);
+    setResearchEffects(['big_tender', 'feedwater_heater']);
+    expect(tanks(steam.id)).toEqual([
+      V.tank(tankCap(steam.fuelCap) * 2, steam.fuelPerTile),
+      V.tank(tankCap(steam.waterCap) * 2, steam.waterPerTile! / 2),
+    ]);
+    expect(tanks(diesel.id)).toEqual(before);
   });
 });

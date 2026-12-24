@@ -8,7 +8,7 @@ import { productionMul as seasonProductionMul, type Season } from './weather';
 import { biomeAt, biomeDef } from './biomes';
 import { cargoDef } from './cargo';
 import { MAX_LEVEL } from './levels';
-import { workFromJSON, workToJSON, type Work } from './upgrade';
+import { workFromJSON, workToJSON, type Work, shutByWork } from './upgrade';
 import { wrapRotation } from './rotation';
 import { scaleCost, type ResourceStore } from './stores';
 import { hasGlobalStock } from './gameMode';
@@ -135,7 +135,7 @@ export interface StationJSON {
   rot?: number;
   /** v15: the upgrade under way, null for none */
   work?: Work | null;
-  /** v38: a harvester built before territories (`Station.oldGround`) */
+  /** v39: a harvester built before territories (`Station.oldGround`) */
   oldGround?: boolean;
 }
 
@@ -464,10 +464,11 @@ export class Station {
   /**
    * Closed while it is upgraded: it makes nothing (`productionPerWeek` is 0), takes nothing in and
    * has no crew to feed, and nobody lives or gathers at it (`PeopleSim.places`). Trains still stop
-   * and load what it holds, but do not wait there for output that will not come.
+   * and load what it holds, but do not wait there for output that will not come. With the card Open
+   * During Works an upgrade closes nothing (`shutByWork`).
    */
   get closed() {
-    return !!this.work;
+    return shutByWork(this.work, this.level);
   }
   get crew() {
     return this.closed ? 0 : LEVELS.crew[this.level - 1];
@@ -614,7 +615,7 @@ export class Station {
   }
   /** ground multiplier: how much of a full territory it holds (`Territory.refresh`) */
   terrainFactor = 1;
-  /** v38: built before territories, so it never makes less than its old factor (`oldGroundFactor`) */
+  /** v39: built before territories, so it never makes less than its old factor (`oldGroundFactor`) */
   oldGround = false;
   /**
    * Units made a week at this level, under the rules and on this ground, a passenger station's

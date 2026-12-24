@@ -101,6 +101,8 @@ const LOST_RETRY = 5;
 export class Fleet {
   trains: Train[] = [];
   onDelivery: ((e: DeliveryEvent) => number) | null = null;
+  /** the market trains sell overflow to (the trade desk, set by the step); none, nothing is sold */
+  market: { sellPrice(cargo: string, today?: boolean): number } | null = null;
   /** told of goods a delivery put into a store, once per drop */
   onStored: ((e: DeliveryEvent) => void) | null = null;
   /**
@@ -1466,6 +1468,11 @@ export class Fleet {
       landmarkCredit: (e) => this.landmarkCredit?.(e) ?? 0,
       spend: (v: number) => this.economy.charge(v, 'upkeep'),
       earn: (v: number, at) => this.economy.earn(v, 'fare', at),
+      sellSurplus: (cargo, units, at) => {
+        const money = units * (this.market?.sellPrice(cargo, true) ?? 0);
+        if (money > 0) this.economy.earn(money, 'trade', at);
+        return money;
+      },
       occupied: (x, y, self) => this.occupied(x, y, self),
       occupants: (x, y) => this.occ.get(y * this.map.w + x) ?? [],
       now,

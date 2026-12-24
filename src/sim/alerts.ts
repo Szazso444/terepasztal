@@ -31,6 +31,7 @@ export const ALERT_TYPES = [
   'jam',
   'trackworn',
   'slow',
+  'research',
   'note',
   'done',
   'offer',
@@ -70,6 +71,8 @@ export const ALERT_DEFS: Record<
   jam: { severity: 'attention', start: ['icon', 'pin', 'toast'] },
   trackworn: { severity: 'attention', start: MARKED, event: true },
   slow: { severity: 'info', start: ['icon'] },
+  // a field has a card to pick: one for all fields
+  research: { severity: 'info', start: ['icon', 'toast'] },
   note: { severity: 'info', start: ['icon', 'toast'], event: true },
   done: { severity: 'info', start: ['toast'], event: true },
   offer: { severity: 'info', start: ['toast'], event: true },

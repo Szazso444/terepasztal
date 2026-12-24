@@ -82,7 +82,10 @@ export class AlertPopup implements Screen {
             { label: STR.alerts.close, onClick: () => this.screens.close() },
             ...doAct,
             {
-              label: n.target.kind === 'age' ? STR.alerts.open : STR.alerts.goTo,
+              label:
+                n.target.kind === 'age' || n.target.kind === 'research'
+                  ? STR.alerts.open
+                  : STR.alerts.goTo,
               onClick: goTo,
               primary: true,
             },

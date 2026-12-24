@@ -11,7 +11,7 @@ import type { ReclassDir } from '../world/reclass';
 export type KeyContext = 'menu' | 'play' | 'overview';
 
 /** The screens a letter key opens and closes. */
-export type KeyScreen = 'depot' | 'contracts' | 'crafting' | 'roster' | 'market';
+export type KeyScreen = 'depot' | 'contracts' | 'crafting' | 'roster' | 'market' | 'research';
 
 /** What the keys read and do. `PlayUi.keys` is the game's; a test passes a fake. */
 export interface KeyHost {
@@ -197,6 +197,7 @@ const ACTIONS: Record<KeyAction, (h: KeyHost, b: KeyBinding) => boolean> = {
   crafting: (h) => screen(h, 'crafting'),
   roster: (h) => screen(h, 'roster'),
   market: (h) => screen(h, 'market'),
+  research: (h) => screen(h, 'research'),
   // the other view comes up: an open menu of the top bar does not stay over it
   overview: (h) => {
     if (h.barMenuOpen) h.closeBarMenu();
@@ -294,6 +295,7 @@ const SCREEN_KEYS: [string, KeyScreen][] = [
   ['KeyG', 'crafting'],
   ['KeyV', 'roster'],
   ['KeyK', 'market'],
+  ['KeyL', 'research'],
 ];
 const digits = (n: number) => Array.from({ length: n }, (_, i) => `Digit${i + 1}`);
 const UNDO_KEYS: [string, 'undo' | 'redo'][] = [

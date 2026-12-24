@@ -6,6 +6,7 @@ import { rarityLabel } from './labels';
 import type { FrameTabs, Screen } from './modal';
 import {
   DYNAMIC_MODES,
+  engineAsRun,
   serviceLocoType,
   type RouteMode,
   type Train,
@@ -61,7 +62,6 @@ import {
   tankValue,
   type TankRow,
 } from './trainScreenView';
-import { withTankCaps } from '../sim/rules';
 
 /**
  * Fill a train from its supplier at twice the cost, and say what came of it. Nothing is sent when
@@ -669,7 +669,7 @@ export class TrainScreen implements Screen {
         labelValue(STR.train.crew, String(l.def.crew)),
         labelValue(
           STR.train.tanks,
-          el('span', {}, ...withIcons(STR.roster.fuelLine(withTankCaps(l.def)))),
+          el('span', {}, ...withIcons(STR.roster.fuelLine(engineAsRun(l.def)))),
         ),
         l.def.controlClass
           ? labelValue(STR.train.controlClassLabel, l.def.controlClass.toUpperCase())

@@ -30,6 +30,7 @@ import { offeredSwitches } from './recipeView';
 import { MIN_DAYS, flowText, netPerDay, netText, netTone, perDay, rateText } from './netRate';
 import { makersOf, shownCargo, takenAt, usersOf, type BuildRef } from './resourceOrder';
 import { homesFrom } from './needsView';
+import { hasResearch } from '../sim/researchEffects';
 import { rules } from '../sim/rules';
 import {
   bad,
@@ -102,6 +103,8 @@ export interface WorksSnapshot {
   /** what it turns into what (`BuildingDef.recipe`), and the inputs it falls back on (`altIn`) */
   recipe: { in: Cost; out: Cost };
   altIn?: Cost;
+  /** a Laboratory: it makes nothing, so it has no recipe, status or rate to show */
+  laboratory?: boolean;
   /** what it is doing (`BuildingPanel.statusKind`) */
   status: WorksStatus;
   work: WorkSnapshot | null;
@@ -223,7 +226,9 @@ export function stationTip(s: StationSnapshot): TipDoc {
     // a site is not closed for an upgrade: it is a place not built yet
     ...(s.work
       ? [
-          ...(s.work.unitsLeft === undefined ? [line(STR.upgrade.closed)] : []),
+          ...(s.work.unitsLeft === undefined && !hasResearch('open_during_works')
+            ? [line(STR.upgrade.closed)]
+            : []),
           ...workLines(s.work),
         ]
       : []),
@@ -240,6 +245,7 @@ export function worksTip(w: WorksSnapshot): TipDoc {
     alt: amounts(altIn ?? {}),
     output: amounts(w.recipe.out),
   };
+  if (w.laboratory) return [title(w.name), ...(w.work ? workLines(w.work) : [])];
   return [
     title(w.name),
     text(...fill(altIn ? STR.building.recipeAlt : STR.building.recipeLine, slots)),
@@ -332,7 +338,7 @@ export function buildingDefTip(ref: BuildRef, tier: number): TipDoc {
   const def = defOf(ref);
   if (!def) return [title(ref.name)];
   const recipe: Block[] = [];
-  if ('recipe' in def) {
+  if ('recipe' in def && !def.laboratory) {
     const of = { id: def.id, level: 1 };
     const first = buildingRecipe(of);
     const altIn = buildingAltIn(of);

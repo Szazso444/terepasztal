@@ -169,7 +169,8 @@ and electrification on mountain track work as on any track.
 
 Track costs 1.35× on rock and 1.65× on a mountain, times the biome's track cost: in the Mountain
 biome (×1.5), about 2.0× and 2.5×. A train whose head is in the Mountain biome runs at 0.9 of its
-speed, and climbing halves that, to 0.45.
+speed, and climbing halves that, to 0.45. With the Hill Gearing research a climb takes off half
+as much.
 
 ## Crafting and old saves
 

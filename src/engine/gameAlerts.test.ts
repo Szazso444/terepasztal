@@ -32,6 +32,7 @@ function standIn(more: Record<string, unknown> = {}) {
     halos: { spawn() {} },
     follow: new FollowCamera(),
     sim: { nextAgeCheck: 99 },
+    research: { deal() {} },
     ...more,
   });
   const call = (name: string, ...args: unknown[]) =>
