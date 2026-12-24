@@ -25,6 +25,8 @@ export interface KeyHost {
   readonly overviewSettled: boolean;
   /** a modal screen is open */
   readonly screenOpen: boolean;
+  /** an open screen holds the clock (`screenKinds.ts`): Space and + − do nothing behind it */
+  readonly screenHoldsClock: boolean;
   /** a build tool is in hand or a station is picked: Escape is the build controller's then */
   readonly building: boolean;
   /** a toolbar category is open */
@@ -239,8 +241,9 @@ const ACTIONS: Record<KeyAction, (h: KeyHost, b: KeyBinding) => boolean> = {
     if (!h.screenOpen) h.toggleDemolish();
     return false;
   },
+  // behind a screen that holds the clock it stays held, and the speed stays the player's
   pause: (h) => {
-    h.togglePause();
+    if (!h.screenHoldsClock) h.togglePause();
     return false;
   },
   // an item of the open list, else a category of the row
@@ -253,7 +256,7 @@ const ACTIONS: Record<KeyAction, (h: KeyHost, b: KeyBinding) => boolean> = {
   },
   // the level editor's clock stays stopped
   speedStep: (h, b) => {
-    if (h.mode === 'play') h.stepSpeed(SPEED_STEP.get(b.code)!);
+    if (h.mode === 'play' && !h.screenHoldsClock) h.stepSpeed(SPEED_STEP.get(b.code)!);
     return false;
   },
   record: (h) => {
