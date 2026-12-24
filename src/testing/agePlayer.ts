@@ -85,6 +85,8 @@ const MOST_YARDS = 8;
 const YARD_MONEY = 3000;
 /** most trains calling at one yard */
 const YARD_TRAINS = 3;
+/** Hard: units of a good bought at a time for the open sites */
+const SITE_BATCH = 40;
 /** most towns */
 const MAX_TOWNS = 4;
 
@@ -267,11 +269,13 @@ export class AgePlayer extends ObedientPlayer {
     const near = this.storesNear(at);
     if (!near.length) return;
     for (const [g, v] of Object.entries(lack)) {
-      const n = Math.ceil(v - near.reduce((a, st) => a + st.get(g), 0));
+      // a batch at a time, while money is twice its price: the works that eat the same goods
+      // would swallow all that the open sites want, bought at once and again every turn
+      const n = Math.ceil(Math.min(v, SITE_BATCH) - near.reduce((a, st) => a + st.get(g), 0));
       if (n <= 0) continue;
       const money = n * this.w.trade.spotQuote(g).buy;
-      if (this.w.economy.money - money < KEEP_MONEY || !this.w.economy.spend(money, 'purchase'))
-        continue;
+      if (this.w.economy.money <= 2 * money + KEEP_MONEY) continue;
+      if (!this.w.economy.spend(money, 'purchase')) continue;
       near[0].add(g, n);
       this.note2(`buy ${n} ${g} for a site`);
     }
@@ -532,7 +536,8 @@ export class AgePlayer extends ObedientPlayer {
     if (!has || depth > 3) return good;
     const store = this.storeOf(t);
     for (const g of Object.keys(buildingRecipe(has).in))
-      if (SOURCES[g] && (store?.get(g) ?? 0) + this.bank.get(g) < 5)
+      // on Hard a town runs on its own store: the depot's stock is no help to its works
+      if (SOURCES[g] && (store?.get(g) ?? 0) + (gameMode() === 'hard' ? 0 : this.bank.get(g)) < 5)
         return this.shortest(t, g, depth + 1);
     return good;
   }
