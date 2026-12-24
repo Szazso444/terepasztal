@@ -227,7 +227,7 @@ describe('startStock', () => {
     (scale, trackCost) => {
       rules.startingResourceScale = scale;
       rules.trackCostScale = trackCost;
-      const craft = { wood: 40, stone: 10, iron: 30 };
+      const craft = { wood: 120, stone: 90, iron: 5 };
       const want = (k: 'wood' | 'stone' | 'iron') =>
         Math.round(
           ((pieceCost('straight', 'branch')[k] ?? 0) * 50 +
@@ -240,10 +240,10 @@ describe('startStock', () => {
         wood: want('wood'),
         stone: want('stone'),
         iron: want('iron'),
-        water: 600,
+        water: 1200,
         wheat: 300,
         food: 600,
-        coal: 240,
+        coal: 400,
       });
     },
   );

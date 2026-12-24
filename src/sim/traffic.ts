@@ -1,3 +1,4 @@
+import { ringsFrom } from './passingPlace';
 import type { TrackGraph, TrackPiece } from '../world/track';
 import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
 import type { Builder } from './build';
@@ -315,6 +316,78 @@ export class Traffic {
       }
       this.sectionTiles.set(id, list);
     }
+    this.findBlindStretches(platform);
+  }
+  /**
+   * A depot's own line with a stop on it, from the shed to the first switch: nothing can pass in
+   * it, and the platforms cut it into sections, so without this a train could come in to the stop
+   * while another stands in the shed, and the two would face each other for good. It takes one
+   * train at a time. Tile key -> its stretch.
+   */
+  private readonly blind = new Map<number, number[]>();
+  private findBlindStretches(platform: ReadonlySet<number>) {
+    this.blind.clear();
+    const gates = new Set<number>();
+    for (const s of this.builder.stations)
+      if (s.def?.depot) for (const g of s.gateTiles()) gates.add(this.key(g.x, g.y));
+    const seen = new Set<number>();
+    for (const start of gates) {
+      const at = { x: start % this.track.w, y: Math.floor(start / this.track.w) };
+      if (seen.has(start) || !this.track.get(at.x, at.y) || this.isJunction(at)) continue;
+      seen.add(start);
+      const list = [start];
+      let stop = false;
+      let junction = false;
+      for (let i = 0; i < list.length; i++) {
+        const x = list[i] % this.track.w;
+        const y = Math.floor(list[i] / this.track.w);
+        if (platform.has(list[i]) && !gates.has(list[i])) stop = true;
+        for (const d of DIRS) {
+          if (!this.track.connected(x, y, d)) continue;
+          const next = { x: x + DIR_DX[d], y: y + DIR_DY[d] };
+          const nk = this.key(next.x, next.y);
+          if (this.isJunction(next)) junction = true;
+          else if (!seen.has(nk)) {
+            seen.add(nk);
+            list.push(nk);
+          }
+        }
+      }
+      // only where there is a loop to wait in: without one there is nowhere to hold the other
+      if (stop && junction && ringsFrom(this.track, at).count)
+        for (const k of list) this.blind.set(k, list);
+    }
+  }
+  /**
+   * The train in a blind stretch of `keys[from..to]` that `self` is not in yet, or null when there
+   * is none.
+   */
+  private blindTaken(
+    keys: ArrayLike<number>,
+    from: number,
+    to: number,
+    head: number,
+    self: number,
+  ) {
+    for (let j = from; j < to; j++) {
+      const stretch = this.blind.get(keys[j]);
+      if (!stretch || this.blind.get(head) === stretch) continue;
+      for (const k of stretch) {
+        const id = this.claims.get(k);
+        if (id !== undefined && id !== self) return id;
+      }
+    }
+    return null;
+  }
+  /** The trains in, or on their way into, the blind stretch tile (x, y) lies in. */
+  blindHolders(x: number, y: number, self: number): Set<number> {
+    if (this.track.version !== this.trackVersion) this.rebuildSections();
+    const out = new Set<number>();
+    for (const k of this.blind.get(this.key(x, y)) ?? []) {
+      const id = this.claims.get(k);
+      if (id !== undefined && id !== self) out.add(id);
+    }
+    return out;
   }
   /** Train holding a tile other than `self`, or null. */
   claimedBy(x: number, y: number, self: number): number | null {
@@ -547,6 +620,18 @@ export class Traffic {
           unclaimed = 0;
           for (let j = i; j < end; j++)
             if (this.claims.get(keys[k0 + j]) !== t.id) this.toClaim[unclaimed++] = keys[k0 + j];
+        }
+        const head0 = ahead[0];
+        const shut =
+          conflict < 0 && this.blind.size && head0
+            ? this.blindTaken(keys, k0 + i, k0 + end, this.key(head0.x, head0.y), t.id)
+            : null;
+        if (shut !== null) {
+          // wait short of the whole group: the train inside has to come out this way
+          t.claimLimit = Math.max(0, first.arc - pos);
+          t.claimBlocker = shut;
+          this.counters.waits++;
+          break;
         }
         if (conflict >= 0 && holder !== null) {
           const p = ahead[conflict];

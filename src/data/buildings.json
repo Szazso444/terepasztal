@@ -39,13 +39,13 @@
     "lastTier": 2,
     "recipe": {
       "in": {
-        "wood": 2
+        "wood": 1
       },
       "out": {
         "coal": 1
       }
     },
-    "perWeek": 40,
+    "perWeek": 70,
     "doors": [
       {
         "kind": "street",
@@ -66,13 +66,13 @@
     "tier": 0,
     "recipe": {
       "in": {
-        "stone": 10
+        "stone": 4
       },
       "out": {
-        "iron": 1
+        "iron": 3
       }
     },
-    "perWeek": 20,
+    "perWeek": 45,
     "doors": [
       {
         "kind": "street",

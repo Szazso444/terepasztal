@@ -39,14 +39,11 @@ describe('Crafting from a store', () => {
     for (const [k, v] of Object.entries(cost)) expect(rich.get(k), k).toBe(plenty[k] - v);
     expect(inventory.count(id)).toBe(1);
 
-    // a failed one gives its share back to the same store
+    // whatever the dice say, a build of any quality never fails
     crafting.rng.chance = () => true;
-    const failed = crafting.craft(id, rich, 0);
-    expect(failed?.ok).toBe(false);
-    for (const [k, v] of Object.entries(cost)) {
-      const back = Math.floor(v * CRAFT_CONFIG.failRefund);
-      expect(rich.get(k), k).toBe(plenty[k] - 2 * v + back);
-    }
+    for (const q of Object.keys(CRAFT_CONFIG.rarityCostMul))
+      expect(CRAFT_CONFIG.failChance[q as keyof typeof CRAFT_CONFIG.failChance], q).toBe(0);
+    expect(crafting.craft(id, rich, 0)?.ok).toBe(true);
     expect([...poor.held()].filter(([, n]) => n > 0)).toEqual([]);
   });
 

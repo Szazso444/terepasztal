@@ -61,6 +61,7 @@ import {
   tankValue,
   type TankRow,
 } from './trainScreenView';
+import { withTankCaps } from '../sim/rules';
 
 /**
  * Fill a train from its supplier at twice the cost, and say what came of it. Nothing is sent when
@@ -666,7 +667,10 @@ export class TrainScreen implements Screen {
         labelValue(STR.depot.power, `${Math.round(l.def.power * m)} t`),
         labelValue(STR.depot.weight, `${l.def.weight} t`),
         labelValue(STR.train.crew, String(l.def.crew)),
-        labelValue(STR.train.tanks, el('span', {}, ...withIcons(STR.roster.fuelLine(l.def)))),
+        labelValue(
+          STR.train.tanks,
+          el('span', {}, ...withIcons(STR.roster.fuelLine(withTankCaps(l.def)))),
+        ),
         l.def.controlClass
           ? labelValue(STR.train.controlClassLabel, l.def.controlClass.toUpperCase())
           : null,

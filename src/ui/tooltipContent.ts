@@ -9,7 +9,9 @@
  * (src/data), which names what makes and uses each resource.
  */
 import { content, type Cost } from '../data/content';
+import { itemDef, itemKind, locoDef, wagonDef } from '../gacha/items';
 import { cargoName } from '../sim/cargo';
+import { runsOn } from '../sim/compat';
 import {
   MONEY_IN,
   MONEY_OUT,
@@ -32,14 +34,17 @@ import {
   hint,
   icon,
   num,
+  quiet,
   res,
   richText,
   row,
   term,
   text,
   title,
+  vehicle,
   type Block,
   type Inline,
+  type Parts,
   type TipDoc,
 } from './tooltipDoc';
 
@@ -77,6 +82,8 @@ export interface StationSnapshot {
  */
 export type WorksStatus =
   | { kind: 'running' | 'full' | 'closed' }
+  /** it leaves its input to the player's next train */
+  | { kind: 'goal' }
   /** it stands out of every store's reach (`range` tiles), so nothing can feed it */
   | { kind: 'noStore'; range: number }
   | {
@@ -185,6 +192,8 @@ function statusLine(s: WorksStatus): Block {
       return line(STR.upgrade.closed);
     case 'full':
       return line(STR.building.full);
+    case 'goal':
+      return line(STR.building.goal);
     case 'running':
       return line(STR.building.running);
     case 'noStore':
@@ -273,14 +282,16 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
           ),
         ]
       : [];
-  const info = resourceInfos()[s.id] ?? STR.res.info[s.id];
+  const needs = STR.res.needs[s.id];
   return [
     // the name is written beside the icon, so the icon reads as nothing
     title(icon(s.id, ''), resourceName(s.id)),
     row(stockLabels()[s.id] ?? STR.res.have, stock),
     // power is the grid's, whichever store the bar shows
     ...(s.store && s.id !== 'power' ? [dim(STR.res.shownStore(s.store))] : []),
-    ...(s.total !== undefined ? [dim(STR.res.allStores(Math.floor(s.total)))] : []),
+    ...(s.total !== undefined && Math.floor(s.total) !== Math.floor(s.have)
+      ? [dim(STR.res.allStores(Math.floor(s.total)))]
+      : []),
     ...(s.window ? rateRows(s.window) : []),
     ...(s.money ? moneyRows(s.money) : []),
     ...(s.eats !== undefined
@@ -292,7 +303,7 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
     ...links(STR.res.madeBy, makersOf(s.id)),
     ...links(STR.res.usedBy, usersOf(s.id)),
     ...links(STR.res.takenAt, takenAt(s.id)),
-    ...(info ? [line(info)] : []),
+    ...(needs ? [row(STR.res.neededFor, needs)] : []),
   ];
 }
 
@@ -318,7 +329,16 @@ export function buildingDefTip(ref: BuildRef, tier: number): TipDoc {
       : [];
   return [
     title(def.name),
-    dim(def.flavor),
+    ...('produces' in def && def.produces.length
+      ? [
+          row(
+            STR.res.makes,
+            def.produces
+              .filter((v) => v.level === 1)
+              .flatMap((v, i) => [...(i ? [' '] : []), res(v.cargo)]),
+          ),
+        ]
+      : []),
     text(...fill(STR.build.cost('{cost}'), { cost: amounts(def.cost) })),
     ...recipe,
     ...(ref.tier > tier ? [bad(STR.build.tierLocked(ref.tier))] : []),
@@ -352,12 +372,6 @@ const stockLabels = (): Record<string, string> => ({
   passengers: STR.res.waiting,
 });
 
-/** What funds and population are for; a cargo's is `STR.res.info`. */
-const resourceInfos = (): Record<string, string> => ({
-  money: STR.res.fundsHint,
-  population: STR.res.populationHint,
-});
-
 /** A linked building: its name, opening its own tooltip. */
 function buildingTerm(ref: BuildRef, tier: number): Inline {
   return term(ref.name, () => buildingDefTip(ref, tier));
@@ -381,7 +395,7 @@ function defOf(ref: BuildRef) {
  */
 export function rateRows(w: WindowFlow): Block[] {
   const net = netPerDay(w);
-  if (net === null) return [dim(STR.res.netWait)];
+  if (net === null) return [row(STR.res.netDay, '—')];
   const tone = netTone(net);
   /** a line of the breakdown: signed and coloured by which way it moves the stock */
   const line = (label: string, n: number, dir: 'in' | 'out') =>
@@ -406,7 +420,7 @@ export function rateRows(w: WindowFlow): Block[] {
  */
 export function moneyRows(w: MoneyWindow): Block[] {
   const net = netMoneyPerDay(w, MIN_DAYS);
-  if (net === null) return [dim(STR.res.netWait)];
+  if (net === null) return [row(STR.res.netDay, '—')];
   const tone = netTone(net);
   const kinds = (list: readonly LedgerKind[], dir: 'in' | 'out'): Block[] =>
     list.flatMap((k) =>
@@ -439,4 +453,41 @@ export function amounts(cost: Cost): Inline[] {
     out.push(num(Math.ceil(v)), ' ', res(cargo));
   }
   return out.length ? out : [STR.build.free];
+}
+
+/** What an engine or a wagon does, against the best the player has of its kind. */
+export function vehicleTip(defId: string, owned: readonly string[]): TipDoc {
+  const def = itemDef(defId);
+  const mine = owned.filter((id) => itemKind(id) === itemKind(defId));
+  const against = (value: number, of: (id: string) => number): Parts => {
+    const best = Math.max(0, ...mine.map(of));
+    const pct = best > 0 ? Math.round((value / best - 1) * 100) : 0;
+    return pct ? [' ', quiet(`${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`)] : [];
+  };
+  const head: TipDoc = [vehicle(defId), title(def.name)];
+  if (itemKind(defId) === 'loco') {
+    const l = locoDef(defId);
+    return [
+      ...head,
+      row(STR.depot.speed, [
+        num(l.speed.toFixed(1)),
+        ...against(l.speed, (id) => locoDef(id).speed),
+      ]),
+      row(STR.depot.power, [num(`${l.power} t`), ...against(l.power, (id) => locoDef(id).power)]),
+      dim(runsOn(l)),
+    ];
+  }
+  const w = wagonDef(defId);
+  return [
+    ...head,
+    ...(w.capacity
+      ? [
+          row(
+            [num(w.capacity)],
+            (w.accepts ?? []).flatMap((c, i) => [...(i ? [' '] : []), res(c)]),
+          ),
+        ]
+      : []),
+    dim(runsOn(w)),
+  ];
 }

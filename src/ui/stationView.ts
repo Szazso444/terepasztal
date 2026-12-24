@@ -642,7 +642,7 @@ function storageAt(s: StationFacts, level: number): number {
 /** A week's output at a level, as `Station.tick` multiplies it; null with nothing made there. */
 function outputAt(s: StationFacts, level: number): number | null {
   if (!s.def.produces.some((p) => p.level <= level)) return null;
-  return oneDecimal(weeklyOutput(level, s.terrainFactor) * s.productionMul);
+  return oneDecimal(weeklyOutput(level, s.terrainFactor, rules, s.def.id) * s.productionMul);
 }
 
 /** The level's row: `Station.upgradeCost` for it, the tables' values, and when the age opens it. */

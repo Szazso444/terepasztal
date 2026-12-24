@@ -1,0 +1,308 @@
+/* The Depot's train loop: the wish list, what it needs, the saved consists and the build moment
+   (src/ui/depot.ts, depotGoal.ts, buildMoment.ts). Loaded after style.css. */
+
+/* a vehicle still to be built: its number is negative. Pale ground, the colours half there */
+.dp-screen .dp-car[data-uid^='-'] {
+  border: 2px dashed var(--amber);
+}
+.dp-screen .dp-car[data-uid^='-'] > .k-spr {
+  background: #b9b79a;
+}
+.dp-screen .dp-car[data-uid^='-'] > .k-spr > * {
+  opacity: 0.75;
+  filter: grayscale(0.55) brightness(1.25);
+}
+
+/* big pictures in the pick lists */
+.dp-screen .dp-stockw .dp-li > .k-spr {
+  width: 92px;
+  height: 52px;
+  flex: none;
+}
+.dp-screen .dp-stockw .dp-li {
+  padding-block: 2px;
+}
+.dp-screen .dp-stockw .dp-li .dp-vn {
+  font-size: 15px;
+}
+/* no train yet: the empty list's room goes to the new one */
+.dp-screen > .k-split.dp-solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dp-screen > .k-split.dp-solo > :first-child {
+  display: none;
+}
+.dp-screen .dp-stockw .dp-stock {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.dp-screen .dp-stock > small.dp-new-ok {
+  color: var(--amber);
+}
+
+/* the strip of the new train: the big pictures, and its own line holds the tag and Save */
+.dp-screen .dp-sum .dp-car > .k-spr {
+  width: 100px;
+  height: 58px;
+}
+@media (min-height: 800px) {
+  .dp-screen .dp-stockw .dp-li > .k-spr {
+    width: 120px;
+    height: 72px;
+  }
+  .dp-screen .dp-sum .dp-car > .k-spr {
+    width: 128px;
+    height: 76px;
+  }
+}
+.dp-sum > .dp-cars > .dp-gap {
+  flex: 1;
+}
+.dp-tag {
+  align-self: center;
+  padding: 0 6px;
+  border: 1px solid var(--amber);
+  color: var(--amber);
+  font-size: 11px;
+  font-style: normal;
+}
+.dp-screen .dp-sum {
+  min-height: 0;
+}
+
+.dp-need {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 10px 2px;
+}
+.dp-need > b {
+  color: var(--amber);
+}
+.dp-mat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.dp-mat.ok {
+  color: var(--text-good);
+}
+.dp-mat.short {
+  color: var(--text-bad);
+}
+.dp-need > small.wait {
+  color: var(--amber);
+}
+.dp-need > small.ok {
+  color: var(--text-good);
+}
+
+.dp-saved {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 6px;
+}
+.dp-save {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+}
+.dp-save-load {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 6px;
+  background: var(--stone);
+  border: 1px solid var(--border-light);
+  color: var(--text);
+  cursor: pointer;
+}
+.dp-save-load:hover {
+  border-color: var(--amber);
+}
+.dp-save-art {
+  display: flex;
+  gap: 1px;
+}
+.dp-save-art > .k-spr {
+  width: 40px;
+  height: 28px;
+}
+
+/* the dock's second part: Show, the name and the toggle */
+.dp-dock .dp-rl-n {
+  flex: 0 0 auto;
+}
+.dp-dock .dp-rl-n > .k-field {
+  flex: none;
+  width: 130px;
+}
+.dp-dock .dp-rl-n > .btn,
+.dp-dock .dp-keep {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* the jam warning takes the whole width of the dock, just over the gold button */
+.dp-dock {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.dp-dock > .dp-jam {
+  flex: 1 1 100%;
+  color: var(--amber);
+  font-size: 11px;
+  white-space: normal;
+}
+
+/* the build moment, over the whole Depot */
+.dp-screen {
+  position: relative;
+}
+.dp-moment {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: rgba(14, 21, 15, 0.94);
+  cursor: pointer;
+}
+.dp-moment-cars {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  max-width: 90%;
+}
+.dp-moment-car {
+  position: relative;
+  border: 2px solid var(--amber);
+  animation: dp-fill calc(var(--moment) * 0.4) ease-out both;
+}
+.dp-moment-car > .k-spr {
+  width: 168px;
+  height: 112px;
+}
+/* sparks and steam, three puffs a vehicle */
+.dp-moment-car > i {
+  position: absolute;
+  bottom: 80%;
+  left: 24%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff1d0, rgba(228, 213, 181, 0) 70%);
+  opacity: 0;
+  animation: dp-puff calc(var(--moment) * 0.5) ease-out both;
+  animation-delay: inherit;
+}
+.dp-moment-car > i:nth-of-type(2) {
+  left: 52%;
+  width: 26px;
+  height: 26px;
+}
+.dp-moment-car > i:nth-of-type(3) {
+  left: 76%;
+  width: 7px;
+  height: 7px;
+  background: var(--amber);
+}
+.dp-moment-name {
+  padding: 0 20px;
+  color: var(--amber);
+  font-family: var(--font-title);
+  font-size: 30px;
+  text-align: center;
+}
+@keyframes dp-fill {
+  from {
+    filter: grayscale(1) brightness(0.6);
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+  to {
+    filter: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dp-puff {
+  from {
+    opacity: 0;
+    transform: translateY(0) scale(0.4);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-46px) scale(1.8);
+  }
+}
+.dp-moment.still .dp-moment-car {
+  animation: none;
+}
+.dp-moment.still .dp-moment-car > i {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dp-moment-car {
+    animation: none;
+  }
+  .dp-moment-car > i {
+    display: none;
+  }
+}
+/* the gate line keeps its words: what the depot serves goes under it when there is no room */
+.dp-dock .dp-rl-g {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.dp-dock .dp-gate {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+/* the gate line and the footer's reason are read whole: they wrap, they are never cut */
+.dp-dock .dp-rl > .k-note,
+.dp-dock .dp-gate,
+.k-foot .k-note {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  line-height: 14px;
+}
+.dp-dock .dp-gate {
+  display: block;
+  -webkit-line-clamp: none;
+}
+
+/* a tall window: the Depot takes its height, so six vehicles and more stand in view */
+@media (min-height: 900px) {
+  .k-frame.sz-L:has(.dp-screen) {
+    width: min(1280px, 95vw);
+    height: min(1000px, 94vh);
+    max-height: 94vh;
+  }
+}
+
+/* a depot's chip: gauge, trains and gate are read whole */
+.dp-screen .dp-dep > small {
+  overflow: visible;
+  white-space: normal;
+}
+.dp-screen .dp-dep {
+  flex-basis: 330px;
+}

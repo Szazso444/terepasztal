@@ -113,7 +113,8 @@ export interface Building {
   /** total output produced over the building's life, per resource */
   made?: Record<string, number>;
   /** why the last tick did not run (empty when running) */
-  reason?: 'inputs' | 'full' | 'upgrading' | '';
+  /** `goal`: it leaves the material the player's next train needs */
+  reason?: 'inputs' | 'full' | 'upgrading' | 'goal' | '';
   /**
    * The upgrade under way (`Builder.upgradeBuilding`), absent when none is. While it runs the
    * works is closed: it processes nothing, has no crew, and gives no power and feeds no wire.
@@ -246,12 +247,14 @@ export function effectiveInputs(b: Pick<Building, 'id' | 'level'>, store: Resour
  * short the alternative input set is tried (power plants burn oil instead of coal), and then the
  * sets the store can buy the rest of (`ResourceStore.buys`). A works with no store does not run,
  * and one whose store is in famine runs at half its rate. A building being
- * upgraded is skipped: it takes nothing in and makes nothing.
+ * upgraded is skipped: it takes nothing in and makes nothing. So does one that `rests` says stands
+ * back for now (`TrainLoop.keepsBack`).
  */
 export function tickBuildings(
   buildings: Iterable<Building>,
   storeOf: (b: Building) => ResourceStore | null,
   gameDt: number,
+  rests?: (b: Building, store: ResourceStore) => boolean,
 ) {
   for (const b of buildings) {
     if (b.work) {
@@ -264,6 +267,12 @@ export function tickBuildings(
     const store = storeOf(b);
     const recipe = buildingRecipe(b);
     const { running, reason } = worksRun(b, store);
+    if (running && store && rests?.(b, store)) {
+      b.reason = 'goal';
+      b.active = false;
+      b.rate *= 0.95;
+      continue;
+    }
     const batches = (nominalRate(b, store) / weekSeconds()) * gameDt;
     const room = (st: ResourceStore) =>
       Object.entries(recipe.out).every(([k, v]) => st.get(k) + v <= st.cap(k) + 1e-6);

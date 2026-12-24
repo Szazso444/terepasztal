@@ -477,6 +477,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   wheatPerCrew: { label: 'Élelem fejenként hetente' },
   townStoreCap: { label: 'Városi készlet (városháza)' },
   buildReach: { label: 'Építés ennyi csempén belüli készletből', hint: 'csempe egy készlettől' },
+  depotWorksReach: {
+    label: 'Depó melletti műhely a közös készletből, ennyi csempén belül',
+    hint: 'normál módban, csempe a depótól; 0 = kikapcsolva',
+  },
   siteRate: { label: 'Építkezés napi anyagfelvétele', hint: 'egység anyag, nehéz módban' },
   fuelReach: {
     label: 'Pálya menti tankolás ennyi csempén belüli készletből',
@@ -561,8 +565,8 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   seasonDays: { label: 'Évszak hossza (nap)' },
   rainChanceMul: { label: 'Eső esélye x' },
   firstTrainWaitSeconds: {
-    label: 'Az első vonat várakozása (játékmásodperc)',
-    hint: 'meddig vár az új játék első vonata a teli kocsikra egy megállóban, mielőtt a meglévő rakománnyal indul; 240 egy egész nap',
+    label: 'Új vonat várakozása (játékmásodperc)',
+    hint: 'meddig vár egy automatikus útvonalra küldött vonat a teli kocsikra egy megállóban, mielőtt a meglévő rakománnyal indul (az első körben legfeljebb 45); 240 egy egész nap',
   },
   eventsAfterFirstContract: {
     label: 'Nincs esemény az első szerződésig (0 vagy 1)',
