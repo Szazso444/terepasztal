@@ -181,13 +181,51 @@ function toned(p, to, grey) {
 }
 /** Timber that has stood in the weather: the painted planks, browner and greyer. */
 const TIMBER = { deck: [152, 121, 92], grain: [143, 109, 80], grey: 0.35 };
+/**
+ * Timber without its painted knots: small dark blocks of one size, which a repeat lays out in rows
+ * like rust holes. Every pixel becomes the middle one of those along the grain within `reach`, so
+ * the boards, their butts and their long streaks stay; `keep` of what that takes off comes back
+ * where it is slight, the wood's own unevenness. The grain runs along x, or along y with `down`.
+ */
+function planed(p, reach, keep, down = false) {
+  const { width: w, height: h } = p,
+    o = new PNG({ width: w, height: h }),
+    at = (x, y) => (((y + h) % h) * w + ((x + w) % w)) * 4,
+    light = (i) => 0.3 * p.data[i] + 0.59 * p.data[i + 1] + 0.11 * p.data[i + 2];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = at(x, y),
+        run = Array.from({ length: 2 * reach + 1 }, (_, k) =>
+          down ? at(x, y + k - reach) : at(x + k - reach, y),
+        ).sort((a, b) => light(a) - light(b)),
+        m = run[reach],
+        off = light(i) - light(m),
+        // the dark line of a butt joint stays; a knot is brown, not that dark
+        joint = light(i) < 84;
+      for (let c = 0; c < 3; c++)
+        o.data[i + c] = joint
+          ? p.data[i + c]
+          : Math.max(
+              0,
+              Math.min(255, Math.round(p.data[m + c] + (Math.abs(off) < 6 ? off * keep : 0))),
+            );
+      o.data[i + 3] = 255;
+    }
+  return o;
+}
 // Deck planks: one repeat covers one tile.
-write('wood-top', toned(plankDeck(slabTop('wood-pad', 512), 128), TIMBER.deck, TIMBER.grey));
+write(
+  'wood-top',
+  planed(toned(plankDeck(slabTop('wood-pad', 512), 128), TIMBER.deck, TIMBER.grey), 11, 0.6),
+);
 /**
  * Ballast from the Main Line's painted bed: its solid rows, the last ones crossfaded into the first
- * so it repeats both ways, in grey at one mean. One repeat is a tile along and half a tile across.
+ * so it repeats both ways, in grey at one mean and lifted as the track's bed is laid (BED_LIFT in
+ * src/art/trackMaterials.ts), so the two show one gravel. One repeat is a tile along and half a tile
+ * across.
  */
-const GREY = 168;
+const GREY = 200,
+  LIFT = { share: 0.45, to: 246 };
 function ballast(w, h) {
   const bed = PNG.sync.read(readFileSync(BED)),
     fade = 22,
@@ -204,7 +242,9 @@ function ballast(w, h) {
         );
       o.data[(y * bed.width + x) * 4 + 3] = 255;
     }
-  return toned(resize(o, w, h), [GREY, GREY, GREY], 0.75);
+  for (let i = 0; i < o.data.length; i++)
+    if (i % 4 < 3) o.data[i] = Math.round(o.data[i] * (1 - LIFT.share) + LIFT.to * LIFT.share);
+  return toned(resize(o, w, h), [GREY, GREY, GREY], 0.9);
 }
 write('ballast', ballast(256, 128));
 /**
@@ -265,6 +305,11 @@ write('stone-top', ashlar(128, 128, 5, 3, STONE.flags, 0.06, 17));
 const post = uprightFace('wood-post', 60, 64);
 write(
   'wood-grain',
-  toned(resize(crop(post, 10, 60, 48, post.height - 120), 32, 256), TIMBER.grain, TIMBER.grey),
+  planed(
+    toned(resize(crop(post, 10, 60, 48, post.height - 120), 32, 256), TIMBER.grain, TIMBER.grey),
+    44,
+    0.8,
+    true,
+  ),
 );
 console.log(`bridge surfaces -> ${OUT}`);

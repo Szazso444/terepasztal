@@ -264,7 +264,8 @@ export interface BridgePlan {
   skirts: { axis: 0 | 1; w: number; run: FaceRun }[];
   /**
    * The deck's end on its +x (`e`) and +y (`s`) edge rests on the bank's abutment, so its end face
-   * is not drawn: over water, where the track leaves the bridge for a tile it does not merge with.
+   * is not drawn: over water, where the track leaves the bridge for a tile it does not merge with,
+   * or a line on the ground lies beside it.
    * The line's bed carries on there, wherever the painted water reaches past the tile.
    */
   abutments: { e: boolean; s: boolean };
@@ -274,10 +275,13 @@ export interface BridgePlan {
    */
   ends: { lo: boolean; hi: boolean };
   /**
-   * The gravel past each edge (N, E, S, W) where the line runs on over land, or another lies on
-   * the ground beside it: how far it reaches past the tile, in tiles. 0: none.
+   * What lies past each edge (N, E, S, W): the `end` where the line runs on over land, or another
+   * line on the ground `beside` it, level with the deck. Ballast fills both, whatever the painter
+   * shows there; null: neither.
    */
-  gravel: readonly number[];
+  past: readonly ('end' | 'beside' | null)[];
+  /** The long edges (N, E, S, W) where another line of the same bridge runs beside this one. */
+  seams: readonly boolean[];
 }
 
 /** Across offsets from the tile centre, all in one place: a deck's edge is the tile's. */
@@ -296,11 +300,6 @@ export const NARROW = {
   parapet: 0.24,
   support: { pier: 0.2, trestle: 0.24, arch: 0.24 },
 } as const;
-/**
- * How far a deck reaches over its edge to the ballast of a line on the ground, beside it or where
- * its own rails run on to a bank, tiles: no strip of the water painted into that tile shows between.
- */
-const APRON = 0.14;
 /** How far a timber deck's last beam, the sill it rests on in the bank, reaches over its end, tiles. */
 export const SILL = 0.06;
 /** Along offset and half thickness of the stone piers under a span over land. */
@@ -352,15 +351,18 @@ export function bridgePlan(
     // A deck reaches the seam along its span and where it merges or, as a pad, where rail leaves.
     runsOn = (d: number, along: boolean) =>
       along && !joins[d] && !!site.open?.[d] && !site.loose?.[d],
-    gravel = [N, E, S, W].map((d) =>
-      site.carries !== 'road' && (site.beside?.[d] || runsOn(d, site.axis === (d % 2 ? 1 : 0)))
-        ? APRON
-        : 0,
+    past = [N, E, S, W].map((d) =>
+      site.beside?.[d]
+        ? 'beside'
+        : runsOn(d, site.axis === null || site.axis === (d % 2 ? 1 : 0))
+          ? 'end'
+          : null,
     ),
+    seams = [N, E, S, W].map((d) => joins[d] && site.axis === (d % 2 ? 0 : 1)),
     edge = (d: number, along: boolean) =>
-      site.beside?.[d] || runsOn(d, along)
-        ? 0.5 + (stone ? APRON : site.beside?.[d] ? 0 : SILL)
-        : along || joins[d] || (site.axis === null && site.open?.[d])
+      !stone && runsOn(d, along)
+        ? 0.5 + SILL
+        : along || joins[d] || site.beside?.[d] || (site.axis === null && site.open?.[d])
           ? 0.5
           : across.deck,
     deck: Rect = {
@@ -369,9 +371,11 @@ export function bridgePlan(
       y0: -edge(N, site.axis === 0),
       y1: edge(S, site.axis === 0),
     },
-    abutment = (d: number) => water && !joins[d] && !!site.open?.[d] && !site.loose?.[d],
+    abutment = (d: number) =>
+      water && !joins[d] && (!!site.beside?.[d] || (!!site.open?.[d] && !site.loose?.[d])),
     abutments = { e: abutment(E), s: abutment(S) };
-  if (site.axis === null) return padPlan(site, joins, deck, water, faces, abutments, across);
+  if (site.axis === null)
+    return { ...padPlan(site, joins, deck, water, faces, abutments, across), past };
   const axis = site.axis,
     run = (axis === 1 ? faces.s : faces.e) ?? LONE,
     // The span's far and near sides: -y and +y along x, -x and +x along y.
@@ -386,7 +390,8 @@ export function bridgePlan(
       run,
       skirts: [],
       abutments,
-      gravel,
+      past,
+      seams,
       ends: { lo: !joins[axis === 1 ? W : N], hi: !joins[axis === 1 ? E : S] },
     };
   const side = across.deck,
@@ -469,6 +474,7 @@ function padPlan(
     skirts,
     abutments,
     ends,
-    gravel: [0, 0, 0, 0],
+    past: [null, null, null, null],
+    seams: [false, false, false, false],
   };
 }

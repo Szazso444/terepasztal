@@ -80,18 +80,23 @@ const LIGHT = {
   shade: 0x8e887f,
   // a sloped top of a cutwater
   ledge: 0xdcd8d0,
+  // a face turned half away from the light, on a round prow
+  turned: 0xc9c4bb,
   // the inside of an arch
   vault: 0x7b756d,
   // the damp foot of a pier, its lit and its shaded face
-  damp: 0xbcb7a2,
-  dampDark: 0x8b8776,
-  // the ballast of each line, in the colour of the track's own bed (public/assets/track-materials)
-  bed_narrow: 0xe2cdb0,
-  bed_branch: 0xf2dcbc,
-  bed_main: 0xdedbbc,
-  bed_trunk: 0x5b6167,
-  bed_maglev: 0xc8cdce,
-  bed_hyperloop: 0xc8cdce,
+  damp: 0xb7b2a6,
+  dampTurned: 0x9f9a90,
+  dampDark: 0x86817a,
+  // the ballast of each line, in the colour its own painted bed is laid in (loadTrackMaterials)
+  bed_narrow: 0xffdcaf,
+  bed_branch: 0xeedac0,
+  bed_main: 0xdbd9c0,
+  bed_trunk: 0xb1aea3,
+  bed_maglev: 0xa8acad,
+  bed_hyperloop: 0xa8acad,
+  // a drain between two lines
+  drain: 0x6b6964,
 } as const satisfies Record<string, number> & Record<`bed_${TrackClass}`, number>;
 /**
  * Faces are split (tile units) every GRADE, so they follow the deck's grade; every STEP where the
@@ -116,9 +121,10 @@ const SIGHT = 1.5,
   BISECT = 6;
 /**
  * Tile offsets from a bridge tile's centre, along both axes, of the box where its faces read the
- * ground: its parts stand within REACH of the centre, and the sight looks SIGHT ahead of them.
+ * ground: its parts, the walls that take it on to dry land (`approach`) among them, stand within REACH
+ * of the centre, and the sight looks SIGHT ahead of them.
  */
-const REACH = 0.7;
+const REACH = 1.52;
 export const GROUND_BOX = [-REACH, REACH + SIGHT] as const;
 /**
  * Tile offsets from a bridge tile, along both axes, of the tiles whose terrain and paving make the
@@ -133,14 +139,15 @@ const ARCH_RISE = 14.8;
 /** World px across the ring of voussoirs round an arch. */
 const RING = 3;
 /**
- * A cutwater's two stages from the water up: the block the stream runs against, under one sloped
- * cap, and the narrow pilaster that goes on to the deck. Half the width along the span and how far
- * each stands out, in tiles, and how much its top falls toward the water, world px.
+ * A cutwater from the water up: a damp footing, the round prow the stream runs against under its
+ * sloped cap, and the pilaster that goes on to the deck. Half the width along the span and how far
+ * each stands out, in tiles; the cap's height in world px.
  */
-const CUTWATER = [
-  { half: 0.155, out: 0.1, fall: 4.5 },
-  { half: 0.09, out: 0.03, fall: 0 },
-] as const;
+const CUTWATER = {
+  footing: { half: 0.145, out: 0.115 },
+  prow: { half: 0.12, out: 0.09, cap: 5 },
+  pilaster: { half: 0.075, out: 0.035 },
+} as const;
 /** Half a timber post. */
 const POST = 0.055;
 /** Where a timber bent's posts stand along the span: half a tile apart, across tile seams too. */
@@ -180,7 +187,7 @@ class Painter {
   /** Snow on the parapets, one drawing in each target that has some; hidden until it is winter. */
   readonly snow = new Map<Container, Container>();
   /** The part being drawn; meshes are labelled `<part>:<surface>:<light>`. */
-  part: 'support' | 'deck' | 'parapet' | 'abutment' | 'planking' = 'support';
+  part: 'support' | 'deck' | 'parapet' | 'abutment' | 'approach' | 'planking' = 'support';
   constructor(
     readonly t: BridgeTile,
     private surfaces: BridgeSurfaces,
@@ -450,7 +457,7 @@ function prism(
   // The top, split along the span so it follows the deck's grade; planks run along the span.
   const nx = t.axis === 1 ? Math.max(1, Math.ceil((r.x1 - r.x0) / GRADE - 1e-6)) : 1,
     ny = t.axis === 0 ? Math.max(1, Math.ceil((r.y1 - r.y0) / GRADE - 1e-6)) : 1,
-    swap = (cap === 'woodTop' || cap === 'ballast') && t.axis === 0,
+    swap = cap === 'stoneTrim' ? r.y1 - r.y0 > r.x1 - r.x0 : cap !== 'stoneTop' && t.axis === 0,
     [su, sv] = SCALE[cap],
     // trims are one course of stones however small they are: as before, a repeat a tile
     [ku, kv] = cap === 'stoneTrim' ? [1, 1] : [su, sv],
@@ -482,6 +489,11 @@ export interface BridgeParts {
   near: Container;
   planking: Container | null;
   shadow: Container | null;
+  /**
+   * What takes the line on from the bridge over each edge it leaves by, below the track there; it
+   * lies over the next tile, a step nearer to the camera than `under` (`ahead` 1) or further (-1).
+   */
+  approaches: { part: Container; ahead: 1 | -1 }[];
   /** The bare shape of all that is in `under`: what light on the water does not reach. */
   cover: Container | null;
   /** Snow on what is in `under` and in `near`; shown in winter. */
@@ -594,9 +606,10 @@ export function bridgeTileMeshes(
   // Cutwaters stand in front of the near arches, one before each pier between two of them. The
   // ripples round their feet lie on the water behind them.
   const waters = stone ? fronts.flatMap((l) => cutwaters(p, l, underside)) : [],
+    footings = stone && open && plan.arches.length ? endFootings(p, plan, underside, surface) : [],
     rings: Ring[] = [
-      ...feet.map((f) => ({ x: f.x, y: f.y, half: f.half, out: 0.02 })),
-      ...waters.map((c) => c.ring),
+      ...feet.map((f) => ({ ...f, depth: f.depth || 2 * f.half })),
+      ...[...waters, ...footings].map((c) => c.ring),
     ],
     ripples = waterRings(p, rings, surface);
   if (ripples) under.addChild(ripples);
@@ -608,8 +621,11 @@ export function bridgeTileMeshes(
     prism(p, plan.deck, deck, underside, side, 'ballast', false, ['left', 'right'], `bed_${line}`);
   else prism(p, plan.deck, deck, underside, side, top, !stone);
   p.flush();
-  if (axis !== null && t.carries !== 'road') gravel(p, plan, deck);
+  if (stone) drains(p, plan, deck);
   for (const l of fronts) stringCourse(p, l.axis, plan.deck, underside);
+  p.part = 'support';
+  for (const f of footings) f.draw();
+  p.part = 'deck';
   if (stone) under.addChild(gutters(p, plan, deck));
   if (stone && line) {
     // from wall to wall, or on to the seam where there is none; the line's own snow lies over it
@@ -625,6 +641,17 @@ export function bridgeTileMeshes(
   p.part = 'parapet';
   for (const r of plan.parapets.filter((r) => !r.near)) parapet(p, r, deck);
   if (axis !== null) endPillars(p, plan, deck, false, surface);
+  const approaches: BridgeParts['approaches'] = [],
+    land = new Painter(tile, surfaces);
+  land.cover = p.cover;
+  land.part = 'approach';
+  plan.past.forEach((what, k) => {
+    if (!what || t.carries === 'road') return;
+    land.target = new Container();
+    land.target.cullable = true;
+    approach(tile, plan, land, k, deck);
+    approaches.push({ part: land.target, ahead: k === 1 || k === 2 ? 1 : -1 });
+  });
   const shape = p.cover!,
     cover = new MeshSimple({
       texture: surfaces[side],
@@ -641,7 +668,8 @@ export function bridgeTileMeshes(
   const planking =
     !stone && axis !== null && t.carries !== 'road' ? plankedTrack(p, plan, deck) : null;
   under.cullable = near.cullable = true;
-  return { under, near, planking, shadow, cover, snow: [...p.snow.values()] };
+  const snow = [...p.snow.values(), ...land.snow.values()];
+  return { under, near, planking, shadow, cover, approaches, snow };
 }
 
 /**
@@ -855,18 +883,18 @@ function archWall(p: Painter, line: Wall, underside: Z, feet: Foot[] | null) {
   }
 }
 
-/** A round foot in the water: the middle of its front, its half side and how far out its ring runs. */
-type Ring = { x: number; y: number; half: number; out: number };
+/** A foot in the water: the middle of its +y side, half that side, and how deep it is along y. */
+type Ring = { x: number; y: number; half: number; depth: number };
 
 /**
- * The cutwater before each pier between two arches of a face whose middle lies in this tile: a wide
- * damp foot standing in the water (or on the ground), a narrower stage on it and a pilaster up to
- * the string course, each with a sloped top.
+ * The cutwater before each pier between two arches of a face whose middle lies in this tile
+ * (CUTWATER). Its prow is half an octagon in plan, which reads as round at this size.
  */
 function cutwaters(p: Painter, { axis, w, run }: Wall, underside: Z) {
   const out: { ring: Ring; draw: () => void }[] = [],
     t = p.t,
-    { count, pitch } = archRow(run.length);
+    { count, pitch } = archRow(run.length),
+    { footing, prow, pilaster } = CUTWATER;
   for (let j = 1; j < count; j++) {
     const l = j * pitch - run.at - 0.5;
     if (l < -0.5 - 1e-6 || l >= 0.5 - 1e-6) continue;
@@ -874,9 +902,7 @@ function cutwaters(p: Painter, { axis, w, run }: Wall, underside: Z) {
       base = p.ground(c.x, c.y),
       top = underside(c.x, c.y);
     if (top - base < 10) continue;
-    const stage = (i: number) =>
-        box(axis, l - CUTWATER[i].half, l + CUTWATER[i].half, w - 0.02, w + CUTWATER[i].out),
-      foot = stage(0);
+    const foot = box(axis, l - footing.half, l + footing.half, w, w + footing.out);
     // Its tops are not cut to a bank in front, so it stands only where no bank reaches its foot.
     if (
       [foot.x0, foot.x1].some((x) =>
@@ -884,27 +910,97 @@ function cutwaters(p: Painter, { axis, w, run }: Wall, underside: Z) {
       )
     )
       continue;
-    const heights = [base + Math.min(14, (top - base) * 0.6), top + 0.5];
+    // the corners of a stage from the screen's left to its right
+    const side = axis === 1 ? 1 : -1,
+      corners = ({ half, out }: { half: number; out: number }) =>
+        [
+          [-half, 0],
+          [-half * 0.42, out],
+          [half * 0.42, out],
+          [half, 0],
+        ].map(([dl, dw]) => mapPoint(t, l + side * dl, w + dw, axis)),
+      lights: readonly Light[] =
+        axis === 1 ? ['left', 'left', 'turned'] : ['turned', 'right', 'right'],
+      damp: readonly Light[] =
+        axis === 1 ? ['damp', 'damp', 'dampTurned'] : ['dampTurned', 'dampDark', 'dampDark'],
+      [su, sv] = SCALE.stoneWall,
+      /** The faces of a stage that show, from `low` up to `high`. */
+      faces = (at: P[], low: number, high: number, tints: readonly Light[]) => {
+        let s = 0;
+        for (let i = 0; i < 3; i++) {
+          const [a, b] = [at[i], at[i + 1]],
+            from = s,
+            len = Math.hypot(b.x - a.x, b.y - a.y);
+          s += len * EDGE;
+          if (screen(b.x, b.y, 0).x <= screen(a.x, a.y, 0).x) continue;
+          p.quad(
+            'stoneWall',
+            tints[i],
+            [
+              screen(a.x, a.y, high),
+              screen(b.x, b.y, high),
+              screen(b.x, b.y, low),
+              screen(a.x, a.y, low),
+            ],
+            [
+              [from / su, -high / sv],
+              [s / su, -high / sv],
+              [s / su, -low / sv],
+              [from / su, -low / sv],
+            ],
+          );
+        }
+      },
+      wet = base + 3,
+      crown = base + Math.min(15, (top - base) * 0.62);
     const draw = () => {
-      for (let i = CUTWATER.length - 1; i >= 0; i--) {
-        const { out, fall } = CUTWATER[i],
-          // highest at the wall, `fall` lower at its outer edge
-          slope: Z = (x, y) =>
-            heights[i] - (fall * ((axis === 1 ? y - t.y : x - t.x) - w + 0.02)) / (out + 0.02);
-        prism(
-          p,
-          stage(i),
-          slope,
-          () => (i ? base + 2 : -Infinity),
-          'stoneWall',
-          fall ? 'stoneTrim' : null,
-          false,
-          i ? ['left', 'right'] : ['damp', 'dampDark'],
-          'ledge',
+      const column = box(axis, l - pilaster.half, l + pilaster.half, w - 0.02, w + pilaster.out);
+      prism(
+        p,
+        column,
+        () => top + 0.5,
+        () => crown - 1,
+        'stoneWall',
+        null,
+      );
+      p.flush();
+      const low = corners(footing),
+        up = corners(prow),
+        apex = screen(c.x, c.y, crown + prow.cap);
+      faces(low, base, wet, damp);
+      p.quad(
+        'stoneTrim',
+        'dampTurned',
+        low.map((q) => screen(q.x, q.y, wet)),
+        [
+          [0, 0.5],
+          [0.1, 0.9],
+          [0.4, 0.9],
+          [0.5, 0.5],
+        ],
+      );
+      p.flush();
+      faces(up, wet, crown, lights);
+      p.flush();
+      const rim = up.map((q) => screen(q.x, q.y, crown));
+      for (let i = 0; i < 3; i++)
+        p.quad(
+          'stoneTrim',
+          axis === 1 ? (i === 2 ? 'turned' : 'ledge') : i === 0 ? 'ledge' : 'turned',
+          [rim[i], rim[i + 1], apex, apex],
+          [
+            [0.02, 0.9],
+            [0.23, 0.9],
+            [0.12, 0.1],
+            [0.12, 0.1],
+          ],
         );
-        p.flush();
-        if (fall) snowOn(p, stage(i), slope);
-      }
+      p.flush();
+      const snow = snowIn(p);
+      for (let i = 0; i < 3; i++)
+        snow
+          .poly([rim[i], rim[i + 1], apex].map((q) => ({ x: q.x, y: q.y - 0.5 })))
+          .fill(i === (axis === 1 ? 2 : 1) ? 0xd3deeb : 0xf3f7fb);
     };
     out.push({
       draw,
@@ -912,7 +1008,7 @@ function cutwaters(p: Painter, { axis, w, run }: Wall, underside: Z) {
         x: t.x + (foot.x0 + foot.x1) / 2,
         y: t.y + foot.y1,
         half: (foot.x1 - foot.x0) / 2,
-        out: 0.03,
+        depth: foot.y1 - foot.y0,
       },
     });
   }
@@ -1074,72 +1170,123 @@ function plankedTrack(p: Painter, plan: BridgePlan, deck: Z) {
   return c;
 }
 
+/** How far past the end of a bridge the wall that takes its line on to dry land may reach, tiles. */
+const APPROACH = 1;
+/** World px its kerb stands over the ballast. */
+const KERB = 0.9;
 /**
- * Where the line runs on over land: the ballast behind the end of the deck, thinning out into the
- * ground stone by stone. A timber deck ends there in a heavy beam across it, the sill it rests on.
+ * Where a line leaves the bridge over edge `k` for the bank. The painter's shore is rounder than
+ * the tiles, so the water may reach in under the line there: a masonry wall on each free side then
+ * takes it on to dry land, its kerb running out of the bridge's own wall, with ballast from kerb to
+ * kerb. On dry ground the ballast only runs out behind the deck, thinning stone by stone. Beside a
+ * line on the ground the ballast fills the strip between the two.
  */
-function gravel(p: Painter, plan: BridgePlan, deck: Z) {
-  const t = p.t,
-    stone = t.material === 'stone',
+function approach(tile: BridgeTile, plan: BridgePlan, p: Painter, k: number, deck: Z) {
+  const t = tile,
+    // cut to the ground as it is painted, not as the abutment stands
     line = t.line ?? (t.narrow ? 'narrow' : 'branch'),
-    tint = LIGHT[`bed_${line}`],
-    surface = (t.waterline ?? WATERLINE) + 2,
+    bed: Light = `bed_${line}`,
+    surface = t.waterline ?? WATERLINE,
+    out: 0 | 1 = k % 2 ? 1 : 0,
+    sign = k === 1 || k === 2 ? 1 : -1,
     { deck: d } = plan,
-    g = new Graphics();
-  let drawn = false;
-  plan.gravel.forEach((reach, k) => {
-    if (!reach) return;
-    // out over edge k: along x for E and W
-    const out: 0 | 1 = k % 2 ? 1 : 0,
-      sign = k === 1 || k === 2 ? 1 : -1,
-      [w0, w1] = out ? [d.y0, d.y1] : [d.x0, d.x1],
-      // the deck's end is level with the line that runs on
-      end = mapPoint(t, sign * 0.5, 0, out),
-      level: Z = () => deck(end.x, end.y),
-      from = out === t.axis && !stone ? 0.5 + SILL : 0.5;
-    if (!stone) {
-      const bed = box(out, sign * from, sign * (0.5 + reach), w0, w1);
-      prism(p, bed, level, level, 'stoneWall', 'ballast', false, ['left', 'right'], `bed_${line}`);
-      p.flush();
-    }
-    const seed = t.x * 13 + t.y * 29 + k * 7,
-      n = Math.round(90 * (w1 - w0));
-    for (let i = 0; i < n; i++) {
+    [w0, w1] = out ? [d.y0, d.y1] : [d.x0, d.x1],
+    rim = mapPoint(t, sign * 0.5, 0, out),
+    // the deck's end is level with the line that runs on
+    z = deck(rim.x, rim.y),
+    level: Z = () => z,
+    at = (l: number, w: number) => mapPoint(t, sign * l, w, out),
+    /** How far from the tile's middle the painted water reaches under the line at across `w`. */
+    shore = (w: number) => {
+      // only beside a deck at the water's own height: a line that climbs brings its bank along
+      if (Math.abs(z - surface + WATERLINE) > 3) return 0;
+      let last = 0;
+      for (let l = 0.53; l <= 0.5 + APPROACH; l += 1 / 16) {
+        const q = at(l, w);
+        if (p.ground(q.x, q.y) <= surface + 2) last = l;
+      }
+      return last;
+    },
+    seed = t.x * 13 + t.y * 29 + k * 7;
+  if (plan.past[k] === 'beside') {
+    const strip = box(out, sign * 0.5, sign * 0.64, w0, w1);
+    prism(p, strip, level, level, 'stoneWall', 'ballast', false, ['left', 'right'], bed);
+    p.flush();
+    return;
+  }
+  // the walls: one on each side where no other line of the bridge runs on beside this one
+  const across = t.narrow ? NARROW : ACROSS,
+    walled = (near: boolean) => t.axis === null || plan.parapets.some((r) => r.near === near);
+  let [from, to] = [w0, w1];
+  for (const near of [false, true]) {
+    if (!walled(near)) continue;
+    const side = near ? 1 : -1,
+      reach = shore(side * (across.deck - 0.02));
+    if (reach < 0.6) continue;
+    const inner = side * across.parapet,
+      wall = box(
+        out,
+        sign * 0.5,
+        sign * Math.min(0.5 + APPROACH, reach + 0.12),
+        inner,
+        side * across.deck,
+      ),
+      top: Z = () => z + KERB;
+    prism(p, wall, top, near ? () => -Infinity : level, 'stoneWall', 'stoneTrim');
+    p.flush();
+    snowOn(p, wall, top);
+    if (near) to = inner;
+    else from = inner;
+  }
+  // the ballast, its end as ragged as the strips it is laid in
+  const n = Math.max(4, Math.round((to - from) * 16)),
+    ends = Array.from({ length: n + 1 }, (_, i) => {
+      const w = lerp(from, to, i / n),
+        far = shore(w),
+        rough = speck(seed, i + 70);
+      return Math.min(0.5 + APPROACH, (far ? far + 0.12 : 0.53) + 0.07 * rough);
+    }),
+    snow = snowIn(p),
+    [su, sv] = SCALE.ballast,
+    uv = (q: P) => (out ? [q.x / su, q.y / sv] : [q.y / su, q.x / sv]) as [number, number];
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [lerp(from, to, i / n), lerp(from, to, (i + 1) / n)],
+      q = [at(0.5, a), at(ends[i], a), at(ends[i + 1], b), at(0.5, b)];
+    p.quad(
+      'ballast',
+      bed,
+      q.map((c) => screen(c.x, c.y, z)),
+      q.map(uv),
+    );
+    snow.poly(q.map((c) => screen(c.x, c.y, z + 0.3))).fill({ color: SNOW.lies, alpha: 0.9 });
+  }
+  p.flush();
+  // loose stones past it
+  const g = new Graphics(),
+    tint = LIGHT[bed];
+  for (let i = 0; i < 80 * (to - from); i++) {
+    const u = speck(seed, i + 200),
       // most of them near the ballast, a few further out
-      const far = speck(seed, i) ** 1.9 * 0.34,
-        m = mapPoint(t, sign * (0.5 + reach - 0.03 + far), lerp(w0, w1, speck(seed, i + 200)), out);
-      if (p.ground(m.x, m.y) <= surface) continue;
-      const q = screen(m.x, m.y, level(m.x, m.y)),
-        size = 0.55 + 0.75 * speck(seed, i + 400),
-        light = 0.52 + 0.3 * speck(seed, i + 600);
-      g.ellipse(q.x, q.y + 0.35, size, size * 0.62).fill({ color: 0x3a342b, alpha: 0.35 });
-      g.ellipse(q.x, q.y, size, size * 0.6).fill({ color: dimmed(tint, light) });
-      drawn = true;
-    }
-    if (!stone && out === t.axis) {
-      const lift: Z = (x, y) => level(x, y) + 0.6,
-        sill = box(out, sign * 0.5, sign * (0.5 + SILL), w0, w1);
-      prism(
-        p,
-        sill,
-        lift,
-        (x, y) => level(x, y) - DECK,
-        'woodGrain',
-        'woodTop',
-        true,
-        ['left', 'right'],
-        'board',
-      );
-      p.flush();
-      snowOn(p, sill, lift);
-    }
-  });
-  if (drawn) {
-    const c = new Container();
-    c.label = 'gravel';
-    c.addChild(g);
-    p.target.addChild(c);
-  } else g.destroy();
+      l = ends[Math.round(u * n)] - 0.02 + speck(seed, i) ** 2 * 0.22;
+    if (l > 0.5 + APPROACH) continue;
+    const m = at(l, lerp(from, to, u));
+    if (p.ground(m.x, m.y) <= surface + 2) continue;
+    const q = screen(m.x, m.y, z),
+      size = 0.35 + 0.5 * speck(seed, i + 400);
+    g.ellipse(q.x, q.y + 0.3, size, size * 0.6).fill({ color: 0x3a342b, alpha: 0.3 });
+    g.ellipse(q.x, q.y, size, size * 0.6).fill(dimmed(tint, 0.58 + 0.24 * speck(seed, i + 600)));
+    snow.ellipse(q.x, q.y - 0.1, size * 1.05, size * 0.62).fill(SNOW.lies);
+  }
+  g.label = 'pebbles';
+  p.target.addChild(g, snow.parent!);
+  // a timber deck ends on a heavy beam across it, the sill it rests on
+  if (t.material === 'wood' && t.axis !== null) {
+    const lift: Z = () => z + 0.6,
+      sill = box(out, sign * 0.5, sign * (0.5 + SILL), w0, w1);
+    prism(p, sill, lift, () => z - DECK, 'woodGrain', 'woodTop', true, ['left', 'right'], 'board');
+    p.flush();
+    snowOn(p, sill, lift);
+  }
 }
 const dimmed = (color: number, k: number) =>
   (Math.round(((color >> 16) & 255) * k) << 16) |
@@ -1189,8 +1336,8 @@ function endPillars(p: Painter, plan: BridgePlan, deck: Z, nearSide: boolean, su
     across = t.narrow ? NARROW : ACROSS,
     sign = nearSide ? 1 : -1;
   if (!plan.parapets.some((r) => r.near === nearSide)) return;
-  // a bridge of one tile is a culvert: a parapet over an arch, no gateposts
-  if (plan.ends.lo && plan.ends.hi) return;
+  // a bridge of one tile is a culvert: a low stone closes its parapet, no gatepost
+  const culvert = plan.ends.lo && plan.ends.hi && stone;
   const lift =
     (h: number): Z =>
     (x, y) =>
@@ -1200,13 +1347,12 @@ function endPillars(p: Painter, plan: BridgePlan, deck: Z, nearSide: boolean, su
     const inner = sign * (across.parapet - 0.012),
       outer = sign * (across.deck + (nearSide ? 0.06 : 0.012)),
       shaft = box(axis, e * 0.37, e * 0.5, inner, outer),
-      // it stands on the bank; over water it stops at the deck's underside, or it would hang
-      // beside the arches as a lone stick
+      // it stands on the bank; over water its foot is a pier under the deck (`footings`)
       foot = mapPoint(t, e * 0.43, outer),
       bottom: Z =
         nearSide && p.ground(foot.x, foot.y) > surface + 2 ? () => -Infinity : lift(-DECK),
       material: Surface = stone ? 'stoneWall' : 'woodGrain',
-      height = stone ? 6 : 9;
+      height = culvert ? 3.6 : stone ? 6 : 9;
     if (stone) {
       // the wing: it falls from the pillar into the bank
       const top: Z = (x, y) => {
@@ -1236,6 +1382,45 @@ function endPillars(p: Painter, plan: BridgePlan, deck: Z, nearSide: boolean, su
   }
 }
 
+/**
+ * The piers under the end pillars on the camera's side: from the deck down to the bank, or to a
+ * damp foot in the water, in front of the arches beside them.
+ */
+function endFootings(p: Painter, plan: BridgePlan, underside: Z, surface: number) {
+  const t = p.t,
+    axis = t.axis!,
+    { parapet, deck } = t.narrow ? NARROW : ACROSS;
+  return [-1, 1]
+    .filter((e) => (e < 0 ? plan.ends.lo : plan.ends.hi))
+    .map((e) => {
+      const r = box(axis, e * 0.36, e * 0.5, parapet - 0.012, deck + 0.06),
+        ring: Ring = {
+          x: t.x + (r.x0 + r.x1) / 2,
+          y: t.y + r.y1,
+          half: (r.x1 - r.x0) / 2,
+          depth: r.y1 - r.y0,
+        };
+      return {
+        ring,
+        draw: () => {
+          const damp = surface + 3;
+          prism(p, r, underside, () => -Infinity, 'stoneWall', null);
+          prism(
+            p,
+            r,
+            () => damp,
+            () => -Infinity,
+            'stoneWall',
+            null,
+            false,
+            ['damp', 'dampDark'],
+          );
+          p.flush();
+        },
+      };
+    });
+}
+
 /** Whether a point of this tile at the water's surface is open water to the camera. */
 const wet = (p: Painter, x: number, y: number, surface: number) => p.horizon(x, y) <= surface + 0.5;
 
@@ -1247,8 +1432,24 @@ function waterShadow(p: Painter, { deck }: BridgePlan, fronts: Wall[], surface: 
   const g = new Graphics(),
     n = 8;
   let drawn = false;
-  const patch = (q: P[], alpha: number) => {
-    if (!q.every((c) => wet(p, c.x, c.y, surface))) return;
+  const patch = (q: P[], alpha: number, deep = 2) => {
+    const open = q.filter((c) => wet(p, c.x, c.y, surface)).length;
+    if (!open) return;
+    if (open < 4) {
+      // the shore runs through it: its parts, down to a 32nd of a tile
+      if (!deep) return;
+      const mid = (a: P, b: P) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }),
+        [a, b, c, d] = q,
+        [ab, bc, cd, da, m] = [mid(a, b), mid(b, c), mid(c, d), mid(d, a), mid(a, c)];
+      for (const part of [
+        [a, ab, m, da],
+        [ab, b, bc, m],
+        [m, bc, c, cd],
+        [da, m, cd, d],
+      ])
+        patch(part, alpha, deep - 1);
+      return;
+    }
     g.poly(q.map((c) => screen(c.x, c.y, surface))).fill({ color: 0x0a2733, alpha });
     drawn = true;
   };
@@ -1286,6 +1487,24 @@ function waterShadow(p: Painter, { deck }: BridgePlan, fronts: Wall[], surface: 
   return c;
 }
 
+/**
+ * Between two lines of one stone bridge: this tile's half of the drain along the seam, a dark
+ * channel with a low kerb beside it. It keeps the ballasts of two lines apart.
+ */
+function drains(p: Painter, plan: BridgePlan, deck: Z) {
+  plan.seams.forEach((seam, k) => {
+    if (!seam) return;
+    const axis: 0 | 1 = k % 2 ? 0 : 1,
+      side = k === 1 || k === 2 ? 1 : -1,
+      kerb = box(axis, -0.5, 0.5, side * 0.445, side * 0.475),
+      channel = box(axis, -0.5, 0.5, side * 0.475, side * 0.5),
+      top: Z = (x, y) => deck(x, y) + KERB;
+    prism(p, channel, deck, deck, 'stoneWall', 'stoneTrim', false, ['left', 'right'], 'drain');
+    prism(p, kerb, top, deck, 'stoneTrim', 'stoneTrim', false, ['left', 'right'], 'ledge');
+    p.flush();
+  });
+}
+
 /** The dark corner where a stone deck meets each parapet on it. */
 function gutters(p: Painter, plan: BridgePlan, deck: Z) {
   const g = new Graphics(),
@@ -1315,40 +1534,52 @@ function gutters(p: Painter, plan: BridgePlan, deck: Z) {
   return c;
 }
 
-/** A light ring of broken water round each foot that stands in it. */
+/** The ripples round a foot: how far out each runs, how strong, and how much of it is broken off. */
+const RIPPLES = [
+  { out: 0.03, alpha: 0.5, broken: 0.22 },
+  { out: 0.085, alpha: 0.26, broken: 0.45 },
+] as const;
+/** Broken water round each foot that stands in it: thin arcs before its two sides that show. */
 function waterRings(p: Painter, rings: Ring[], surface: number) {
-  const g = new Graphics();
+  const g = new Graphics(),
+    // the ground is read only inside GROUND_BOX
+    reach = REACH - 1e-3,
+    seen = (q: P) =>
+      Math.abs(q.x - p.t.x) < reach && Math.abs(q.y - p.t.y) < reach && wet(p, q.x, q.y, surface);
   let drawn = false;
-  for (const r of rings) {
-    const a = r.half + r.out,
-      corners = [
-        [r.x - a, r.y - r.half],
-        [r.x - a, r.y + r.out],
-        [r.x + a, r.y + r.out],
-        [r.x + a, r.y - r.half],
-      ];
-    for (let i = 0; i + 1 < corners.length; i++) {
-      const [x0, y0] = corners[i],
-        [x1, y1] = corners[i + 1],
-        n = 3;
-      for (let k = 0; k < n; k++) {
-        const x = x0 + ((x1 - x0) * k) / n,
-          y = y0 + ((y1 - y0) * k) / n,
-          xb = x0 + ((x1 - x0) * (k + 1)) / n,
-          yb = y0 + ((y1 - y0) * (k + 1)) / n;
-        // the ground is read only inside GROUND_BOX
-        const low = GROUND_BOX[0] + 1e-3,
-          high = REACH - 1e-3;
-        if ([x - p.t.x, y - p.t.y, xb - p.t.x, yb - p.t.y].some((v) => v < low || v > high))
-          continue;
-        if (!wet(p, x, y, surface) || !wet(p, xb, yb, surface)) continue;
-        const s = screen(x, y, surface),
-          e = screen(xb, yb, surface);
-        g.moveTo(s.x, s.y).lineTo(e.x, e.y).stroke({ width: 0.8, color: 0xd4ecea, alpha: 0.6 });
+  for (const r of rings)
+    for (const [k, { out, alpha, broken }] of RIPPLES.entries()) {
+      const west = r.x - r.half,
+        east = r.x + r.half,
+        // from its far left corner round the front to its far right one, the corners round
+        corner = (cx: number, from: number, to: number) =>
+          [0, 1, 2, 3].map((i) => {
+            const a = lerp(from, to, i / 3);
+            return { x: cx + out * Math.cos(a), y: r.y + out * Math.sin(a) };
+          }),
+        line = [
+          { x: west - out, y: r.y - r.depth * 0.8 },
+          ...corner(west, Math.PI, Math.PI / 2),
+          ...[1, 2].map((i) => ({ x: lerp(west, east, i / 3), y: r.y + out })),
+          ...corner(east, Math.PI / 2, 0),
+          { x: east + out, y: r.y - r.depth * 0.5 },
+          { x: east + out, y: r.y - r.depth },
+        ],
+        seed = r.x * 31 + r.y * 57 + k * 5;
+      for (let i = 0; i + 1 < line.length; i++) {
+        if (speck(seed, i) < broken || !seen(line[i]) || !seen(line[i + 1])) continue;
+        const a = screen(line[i].x, line[i].y, surface),
+          b = screen(line[i + 1].x, line[i + 1].y, surface);
+        g.moveTo(a.x, a.y)
+          .lineTo(b.x, b.y)
+          .stroke({
+            width: 0.6,
+            color: 0xd4ecea,
+            alpha: alpha * (0.6 + 0.4 * speck(seed, i + 40)),
+          });
         drawn = true;
       }
     }
-  }
   if (!drawn) return null;
   const c = new Container();
   c.label = 'water';
@@ -1674,8 +1905,8 @@ function waterFade(feet: Foot[], surface: number) {
         b2 = screen(f.x + f.half, f.y, z - 1),
         c2 = screen(f.x + f.half, f.y - depth, z - 1);
       g.poly([a.x, a.y, b.x, b.y, c.x, c.y, c2.x, c2.y, b2.x, b2.y, a2.x, a2.y]).fill({
-        color: 0x2d6f80,
-        alpha: 0.12 + k * 0.14,
+        color: 0x173f49,
+        alpha: 0.05 + k * 0.09,
       });
     }
   }

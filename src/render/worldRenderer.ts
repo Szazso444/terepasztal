@@ -2696,6 +2696,7 @@ export class WorldRenderer {
   }
   private destroyBridgeTile(t: BridgeParts) {
     for (const c of [t.under, t.near, t.planking, t.shadow, t.cover]) if (c) destroyBridgeParts(c);
+    for (const { part } of t.approaches) destroyBridgeParts(part);
   }
   /** The sites of bridge tiles: each tile with the deck profile it stands on (a road deck's from its run). */
   private bridgeSitesOf(tiles: readonly TexturedBridge[]) {
@@ -2766,6 +2767,10 @@ export class WorldRenderer {
     parts.under.zIndex = site.x + site.y;
     parts.near.zIndex = depthKey(site.x, site.y, 35);
     this.piers.addChild(parts.under);
+    for (const { part, ahead } of parts.approaches) {
+      part.zIndex = site.x + site.y + ahead;
+      this.piers.addChild(part);
+    }
     if (parts.shadow) {
       // under every tile's piers
       parts.shadow.zIndex = -1;
@@ -2836,6 +2841,7 @@ export class WorldRenderer {
         };
       shade(parts.under);
       shade(parts.near);
+      for (const { part } of parts.approaches) shade(part);
       let rail: Sprite | null = null;
       // a timber deck carries its own rails, over the track piece
       const r = parts.planking ? null : rails[i];
@@ -2860,6 +2866,10 @@ export class WorldRenderer {
       d.under.zIndex = k;
       d.near.zIndex = 2 * n + k;
       root.addChild(d.under, d.near);
+      for (const { part, ahead } of d.approaches) {
+        part.zIndex = k + ahead * 0.5;
+        root.addChild(part);
+      }
       for (const rail of [d.rail, d.planking])
         if (rail) {
           rail.zIndex = n + k;
@@ -2932,7 +2942,7 @@ export class WorldRenderer {
   /**
    * A bridge deck's top (the rail level) in world px up at DECK_SAMPLES along its axis; one level
    * for a pad. Over water it never sinks below the waterline's deck, and it never sinks below the
-   * `height` stored for it, in levels: a raised deck with no rail on it stands there too.
+   * `height` stored for it, in levels, where no rail runs along it: a raised deck stands there too.
    */
   private deckProfile(
     x: number,
@@ -2944,10 +2954,12 @@ export class WorldRenderer {
     const tile = this.railBeds.get(idx(this.map, x, y)),
       dir = axis === 1 ? 'x' : 'y',
       bed = tile?.axis === dir ? tile : tile?.cross?.axis === dir ? tile.cross : undefined,
-      least = Math.max(water ? this.waterDeck(x, y) : -Infinity, height * this.levelPx),
+      over = water ? this.waterDeck(x, y) : -Infinity,
+      least = Math.max(over, height * this.levelPx),
       floor = (z: number) => Math.max(least, z);
     if (axis === null || !bed || this.landscape.failed) return [floor(-this.railAt(x, y).dz)];
-    return deckSamples(bed, axis === 1 ? x : y, this.levelPx).map(floor);
+    // the rail knows the stored height, and comes down from it over the bridge's last tile
+    return deckSamples(bed, axis === 1 ? x : y, this.levelPx).map((z) => Math.max(over, z));
   }
   /**
    * Ground under a bridge, world px up: the terrain, or the waterline where the landscape paints

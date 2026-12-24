@@ -1619,10 +1619,17 @@ describe("a bridge's dressing", () => {
       }
   });
 
-  it('has snow ready on its parapets, hidden until it falls', () => {
+  it('has snow ready on its deck, its parapets and its ends, hidden until it falls', () => {
     for (const material of ['stone', 'wood'] as const)
-      for (const { under, near, snow } of build(run(material), () => WATERLINE)) {
-        expect(new Set(snow.map((c) => c.parent))).toEqual(new Set([under, near]));
+      for (const t of build(
+        run(material).map((s) => ({ ...s, open: [false, true, false, true] })),
+        () => WATERLINE,
+      )) {
+        const { under, near, planking, approaches, snow } = t,
+          lies = new Set<Container | null>([under, near, ...approaches.map((a) => a.part)]);
+        // over the boards of a timber deck, which lie on the track piece
+        if (material === 'wood') lies.add(planking);
+        expect(new Set(snow.map((c) => c.parent))).toEqual(lies);
         expect(snow.some((c) => c.visible)).toBe(false);
         expect(snow.every((c) => c.getLocalBounds().width > 0)).toBe(true);
       }
