@@ -82,6 +82,80 @@ const PIECE = 4;
 const SEGMENTS = 16;
 
 export type Point = Vec2;
+/** A vehicle on the screen: its middle line from end to end in world px, and its depth. */
+export interface ScreenBody {
+  a: Point;
+  b: Point;
+  z: number;
+}
+/** How high over its middle line on the rail a vehicle's picture is, and half its thickness, px. */
+const BODY_UP = 13,
+  BODY_HALF = 13;
+/** Over a vehicle a pole's wire is this much of its weight, and this solid. */
+const VEIL_WIDTH = 0.6,
+  VEIL_FADE = 0.5;
+/** A wire is looked at every so many px for where it crosses a vehicle. */
+const VEIL_STEP = 3;
+
+/** How far p is from the picture of `body`'s middle, px. */
+function offBody(p: Point, body: ScreenBody): number {
+  const dx = body.b.x - body.a.x,
+    dy = body.b.y - body.a.y,
+    u = Math.min(
+      1,
+      Math.max(
+        0,
+        ((p.x - body.a.x) * dx + (p.y + BODY_UP - body.a.y) * dy) / (dx * dx + dy * dy || 1),
+      ),
+    );
+  return Math.hypot(p.x - body.a.x - dx * u, p.y + BODY_UP - body.a.y - dy * u);
+}
+
+/**
+ * `stroke` with its stretches over any of the `bodies` thinner and half clear; the stroke itself
+ * where it crosses none.
+ */
+export function veiled(stroke: Stroke, bodies: readonly ScreenBody[]): Stroke[] {
+  const pts: Point[] = [],
+    shade: number[] = [],
+    over: boolean[] = [];
+  let any = false;
+  const add = (p: Point, s: number) => {
+    const hit = bodies.some((b) => offBody(p, b) < BODY_HALF);
+    any ||= hit;
+    pts.push(p);
+    shade.push(s);
+    over.push(hit);
+  };
+  for (let i = 1; i < stroke.pts.length; i++) {
+    const a = stroke.pts[i - 1],
+      b = stroke.pts[i],
+      sa = stroke.shade?.[i - 1] ?? 1,
+      sb = stroke.shade?.[i] ?? 1,
+      n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / VEIL_STEP));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+      const u = k / n;
+      add({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }, sa + (sb - sa) * u);
+    }
+  }
+  if (!any) return [stroke];
+  const out: Stroke[] = [];
+  let from = 0;
+  for (let i = 1; i < pts.length; i++) {
+    // a piece between two points is over a vehicle when either of them is
+    const hit = over[i] || over[i - 1],
+      next = i + 1 < pts.length ? over[i + 1] || over[i] : !hit;
+    if (next === hit) continue;
+    out.push({
+      ...stroke,
+      pts: pts.slice(from, i + 1),
+      shade: shade.slice(from, i + 1),
+      ...(hit && { width: stroke.width * VEIL_WIDTH, fade: VEIL_FADE }),
+    });
+    from = i;
+  }
+  return out;
+}
 export type WireKind = 'pole' | 'high' | 'down' | 'earth' | 'drop';
 export interface Wire {
   from: Point;
@@ -459,17 +533,49 @@ export class PowerLines {
     for (const v of this.drawn) if (v instanceof StrokeMesh) v.rescale(scale);
   }
 
+  /** The meshes of the pole line, which thin where they cross a vehicle (`veil`). */
+  private poleLine: { mesh: StrokeMesh; strokes: Stroke[]; box: number[]; over: string }[] = [];
+
+  /** Thin the pole line's wires where they pass over one of the `bodies` on the screen. */
+  veil(bodies: readonly ScreenBody[]) {
+    for (const wire of this.poleLine) {
+      const [x0, y0, x1, y1] = wire.box,
+        z = wire.mesh.zIndex,
+        near = bodies.filter(
+          (b) =>
+            b.z < z &&
+            Math.min(b.a.x, b.b.x) - BODY_HALF < x1 &&
+            Math.max(b.a.x, b.b.x) + BODY_HALF > x0 &&
+            Math.min(b.a.y, b.b.y) - BODY_UP - BODY_HALF < y1 &&
+            Math.max(b.a.y, b.b.y) - BODY_UP + BODY_HALF > y0,
+        );
+      const over = near.length
+        ? near.map((b) => [b.a.x, b.a.y, b.b.x, b.b.y].map(Math.round).join()).join(';')
+        : '';
+      if (over === wire.over) continue;
+      wire.over = over;
+      wire.mesh.set(over ? wire.strokes.flatMap((s) => veiled(s, near)) : wire.strokes);
+    }
+  }
+
   private clear() {
+    this.poleLine = [];
     for (const v of this.drawn) v.destroy();
     this.drawn = [];
     this.takeoffs.clear();
   }
 
-  private add(strokes: Stroke[], tint: number, z: number) {
+  private add(strokes: Stroke[], tint: number, z: number, thins = false) {
     const mesh = this.layer.addChild(new StrokeMesh(strokes, this.scale));
     mesh.zIndex = z;
     setOwnTint(mesh, tint);
     this.drawn.push(mesh);
+    if (!thins) return;
+    const pts = strokes.flatMap((s) => s.pts),
+      xs = pts.map((p) => p.x),
+      ys = pts.map((p) => p.y),
+      box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    this.poleLine.push({ mesh, strokes, box, over: '' });
   }
 
   private grid: PowerGrid | null = null;
@@ -522,12 +628,12 @@ export class PowerLines {
     }
     const armOf: ArmOf = (n) => (this.isTall(n.x, n.y) ? TALL_ARM_M : POLE_ARM.h);
     // what sorts at one depth in one colour is one picture: the spans that meet at a post mostly do
-    const hung = new Map<string, { strokes: Stroke[]; tint: number; z: number }>(),
-      hang = (strokes: Stroke[], tint: number, z: number) => {
-        const key = `${z},${tint}`,
+    const hung = new Map<string, { strokes: Stroke[]; tint: number; z: number; thins: boolean }>(),
+      hang = (strokes: Stroke[], tint: number, z: number, thins: boolean) => {
+        const key = `${z},${tint},${thins}`,
           one = hung.get(key);
         if (one) one.strokes.push(...strokes);
-        else hung.set(key, { strokes, tint, z });
+        else hung.set(key, { strokes, tint, z, thins });
       };
     const poles = new Set<PowerNode>();
     for (const e of edges)
@@ -542,7 +648,7 @@ export class PowerLines {
       cup.circle(wire.to.x, wire.to.y, 1.1).fill(INSULATOR);
       cup.zIndex = over + 0.001;
       this.drawn.push(cup);
-      hang([stretch(wire, 0, 1)], WIRE_LIVE, over);
+      hang([stretch(wire, 0, 1)], WIRE_LIVE, over, true);
     }
     for (const e of edges) {
       const wires = spanWires(e.a, e.b, this.ground, axisOf, armOf),
@@ -577,11 +683,12 @@ export class PowerLines {
             list.map((w) => stretch(w, k / pieces, (k + 1) / pieces)),
             tint,
             z,
+            !(e.a.pylon || e.b.pylon),
           );
         }
       }
     }
-    for (const { strokes, tint, z } of hung.values()) this.add(strokes, tint, z);
+    for (const { strokes, tint, z, thins } of hung.values()) this.add(strokes, tint, z, thins);
   }
 
   /** The depth of what a span ends on; a plant's take-off is stood up here. */

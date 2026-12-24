@@ -26,6 +26,7 @@ import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
 import { spriteFacing, snapTrainPixel } from './spriteFacing';
 import type { ShadowBody, TrainShadows } from './trainShadow';
 import type { OverheadLines } from './overheadLines';
+import type { ScreenBody } from './powerLines';
 import { pantographsOf, Pantographs } from './pantograph';
 import {
   facingOf,
@@ -136,6 +137,8 @@ export class TrainRenderer {
   /** The overhead line (overheadLines.ts), which sorts over the trains; none when absent. */
   private lines: OverheadLines | null = null;
   private pantographs: Pantographs | null = null;
+  /** The vehicles of the last frame on the screen, for the wires that thin over them. */
+  readonly bodies: ScreenBody[] = [];
   /** Tell the trains what hangs over them; `winter` makes the collectors spark more. */
   setOverhead(lines: OverheadLines, winter: () => boolean) {
     this.lines = lines;
@@ -496,6 +499,7 @@ export class TrainRenderer {
     this.dt = dt;
     this.pantographs?.update(dt);
     this.lines?.begin();
+    this.bodies.length = 0;
     const seen = new Set<number>();
     this.shadows?.begin();
     for (const t of trains) {
@@ -543,13 +547,18 @@ export class TrainRenderer {
         const s = list[i].parts[k],
           ps = previous?.[k];
         if (!s?.visible) return;
-        this.lines!.cover(
-          ps ? lerp(ps.x, seg.x, alpha) : seg.x,
-          ps ? lerp(ps.y, seg.y, alpha) : seg.y,
-          ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle,
-          seg.L / 2,
-          s.zIndex,
-        );
+        const x = ps ? lerp(ps.x, seg.x, alpha) : seg.x,
+          y = ps ? lerp(ps.y, seg.y, alpha) : seg.y,
+          angle = ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle;
+        this.lines!.cover(x, y, angle, seg.L / 2, s.zIndex);
+        const dx = (Math.cos(angle) * seg.L) / 2,
+          dy = (Math.sin(angle) * seg.L) / 2,
+          dz = s.y - tileToWorld(x, y).y,
+          a = tileToWorld(x - dx, y - dy),
+          b = tileToWorld(x + dx, y + dy);
+        a.y += dz;
+        b.y += dz;
+        this.bodies.push({ a, b, z: s.zIndex });
       });
     }
   }
