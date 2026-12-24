@@ -37,6 +37,7 @@ import {
   moonlit,
   POLE_LIVE,
   Rescaler,
+  RIM_ALPHA,
   StrokeMesh,
   WEIGHT,
   WIRE_DEAD,
@@ -132,6 +133,11 @@ export interface ScreenBody {
   z: number;
 }
 /** How high over its middle line on the rail a vehicle's picture is, and half its thickness, px. */
+/** How far left of a wooden pole's middle the moon catches it, px, and how much of the night its wires take. */
+const RIM_OFF = 1.2,
+  POLE_NIGHT = 0.6,
+  /** brighter than the steel's: wood gives back less of the light */
+  WOOD_RIM = 0x7b88a4;
 const BODY_UP = 13,
   BODY_HALF = 13;
 /** Over a vehicle a pole's wire is this much of its weight, and this solid. */
@@ -820,8 +826,54 @@ export class PowerLines {
   setNight(night: number) {
     if (Math.abs(night - this.night) < 0.04) return;
     this.night = night;
-    for (const [mesh, day] of this.wires) setOwnTint(mesh, moonlit(day, night), 1 - night);
+    for (const [mesh, day] of this.wires) this.moonWire(mesh, day);
+    for (const rim of this.rims) this.lightRim(rim);
     for (const s of this.steel) setOwnTint(s, steelNight(night), steelShare(night));
+  }
+
+  /**
+   * The wires take the night; the thin ones of the wooden poles only in part, or the town's supply
+   * is lost in the dark.
+   */
+  private moonWire(mesh: StrokeMesh, day: number) {
+    const night = day === POLE_LIVE ? this.night * POLE_NIGHT : this.night;
+    setOwnTint(mesh, moonlit(day, night), 1 - night);
+  }
+
+  /** the cool upper-left edge of each wooden pole, which shows only at night */
+  private readonly rims = new Set<StrokeMesh>();
+
+  private lightRim(rim: StrokeMesh) {
+    rim.visible = this.night >= 0.3;
+    rim.alpha = RIM_ALPHA * this.night;
+  }
+
+  /** The moon on a wooden pole: down the left of its post and along the top of its arm. */
+  private rim(n: PowerNode, tips: readonly Point[], foot: Point, top: Point) {
+    // a tall pole stands on two legs, apart at the foot
+    const off = this.isTall(n.x, n.y) ? (POWER_POLE_TALL.legs / 2) * M + 0.4 : RIM_OFF;
+    const strokes: Stroke[] = [
+        {
+          pts: [
+            { x: foot.x - off, y: foot.y - 1 },
+            { x: top.x - RIM_OFF, y: top.y },
+          ],
+          width: 0.9,
+          fine: true,
+        },
+        { pts: tips.map((p) => ({ x: p.x, y: p.y - 0.8 })), width: 0.7, fine: true },
+      ],
+      z = depthKey(n.x, n.y, POLE_LAYER) + 0.5,
+      mesh = this.keep(`r${z},${signature(strokes)}`, () => {
+        const m = this.layer.addChild(new StrokeMesh(strokes, this.scale));
+        m.label = 'emissive';
+        m.tint = WOOD_RIM;
+        m.zIndex = z;
+        return m;
+      }) as StrokeMesh;
+    mesh.refit(this.scale);
+    this.rims.add(mesh);
+    this.lightRim(mesh);
   }
 
   /** The screen scale moved: every wire keeps at least a pixel. */
@@ -882,6 +934,7 @@ export class PowerLines {
   private drop(view: Container) {
     if (view instanceof StrokeMesh) this.wires.delete(view);
     this.steel.delete(view);
+    this.rims.delete(view as StrokeMesh);
     view.destroy();
   }
 
@@ -890,7 +943,7 @@ export class PowerLines {
     const mesh = this.keep(`w${tint},${z},${thins},${signature(strokes)}`, () => {
       const m = this.layer.addChild(new StrokeMesh(strokes, this.scale));
       m.zIndex = z;
-      setOwnTint(m, moonlit(tint, this.night), 1 - this.night);
+      this.moonWire(m, tint);
       this.wires.set(m, tint);
       made = true;
       return m;
@@ -1165,6 +1218,16 @@ export class PowerLines {
         g.zIndex = z;
         return g;
       });
+    for (const n of reached.keys()) {
+      if (n.pylon) continue;
+      const at = { x: n.x + POLE_AT.x, y: n.y + POLE_AT.y };
+      this.rim(
+        n,
+        ties(n, n, false, this.ground, axisOf, armOf).map((t) => t.p),
+        over(n, this.ground, at, 0).p,
+        over(n, this.ground, at, armOf(n)).p,
+      );
+    }
     for (const list of this.left.values()) for (const view of list) this.drop(view);
     this.left = new Map();
   }
