@@ -9,7 +9,9 @@
 // (32 bits) and then blocks until that many bytes are out. The bytes are the text's code units,
 // each written as UTF-8 writes a code point of its value. A block is the code lengths of its two
 // Huffman codes (4 bits a symbol) and its symbols up to the end symbol: a byte, or a copy of
-// bytes already out as a length and a distance back.
+// bytes already out as a length and a distance back. Every block but the last is full, and the
+// text has at most MAX_BYTES bytes: together they bound what reading a damaged or made-up text
+// costs.
 
 /** What a packed text starts with; no JSON text starts with it. The digit is the layout's. */
 const MARK = '~tz1';
@@ -19,6 +21,11 @@ const LENGTH_CHARS = 4;
 const HEAD = MARK.length + CRC_CHARS;
 const CHAR_BITS = 15;
 const CHAR_OFFSET = 0x20;
+
+/** The most bytes a packed text holds; `packText` leaves a longer text as it is. */
+const MAX_BYTES = 1 << 24;
+/** What the buffer a text is unpacked into starts at; it grows as bytes come out. */
+const FIRST_BUFFER = 1 << 16;
 
 const MIN_MATCH = 4;
 const MAX_MATCH = MIN_MATCH + 4095;
@@ -142,10 +149,17 @@ class BitWriter {
 class BitReader {
   private acc = 0;
   private held = 0;
+  private left: number;
   constructor(
     private text: string,
     private at: number,
-  ) {}
+  ) {
+    this.left = (text.length - at) * CHAR_BITS;
+  }
+  /** Have more bits been taken than the text holds? */
+  get past() {
+    return this.left < 0;
+  }
   /** The next `n` (at most 16) bits without taking them; zeros past the end. */
   peek(n: number) {
     while (this.held < n) {
@@ -159,6 +173,7 @@ class BitReader {
   skip(n: number) {
     this.acc >>>= n;
     this.held -= n;
+    this.left -= n;
   }
   take(n: number) {
     const v = this.peek(n);
@@ -216,8 +231,14 @@ function codes(lengths: Uint8Array): Uint16Array {
   return out;
 }
 
-/** A table from the next MAX_CODE bits to `symbol << 4 | length`; 0 where no code starts them. */
-function decodeTable(lengths: Uint8Array, table: Int32Array) {
+/**
+ * A table from the next MAX_CODE bits to `symbol << 4 | length`; 0 where no code starts them.
+ * False for lengths that ask for more codes than there are.
+ */
+function decodeTable(lengths: Uint8Array, table: Int32Array): boolean {
+  let taken = 0;
+  for (const l of lengths) if (l) taken += 1 << (MAX_CODE - l);
+  if (taken > table.length) return false;
   table.fill(0);
   const code = codes(lengths);
   for (let s = 0; s < lengths.length; s++) {
@@ -225,6 +246,7 @@ function decodeTable(lengths: Uint8Array, table: Int32Array) {
     if (!l) continue;
     for (let i = code[s]; i < table.length; i += 1 << l) table[i] = (s << 4) | l;
   }
+  return true;
 }
 
 /** The symbols of one block: a byte with distance 0, or a match's length and distance. */
@@ -292,10 +314,16 @@ class Block {
   }
 }
 
-/** `text` compressed, with `note` (under 65536 characters) kept readable in its head. */
+/**
+ * `text` compressed, with `note` (under 65536 characters) kept readable in its head; `text` itself
+ * when it has more than MAX_BYTES bytes.
+ */
 export function packText(text: string, note = ''): string {
+  // a code unit is at least a byte, so a longer text needs no bytes made to be told
+  if (text.length > MAX_BYTES) return text;
   const data = toBytes(text);
   const n = data.length;
+  if (n > MAX_BYTES) return text;
   const out = new BitWriter();
   out.put(n & 0xffff, 16);
   out.put(n >>> 16, 16);
@@ -365,9 +393,19 @@ function inflate(stored: string): string | null {
   if (start === null) return null;
   const bits = new BitReader(stored, start);
   const n = (bits.take(16) | (bits.take(16) << 16)) >>> 0;
-  // no character of the body stands for more than one longest match a bit
-  if (n > (stored.length - start) * CHAR_BITS * MAX_MATCH) return null;
-  const data = new Uint8Array(n);
+  if (bits.past || n > MAX_BYTES) return null;
+  let data = new Uint8Array(Math.min(n, FIRST_BUFFER));
+  let at = 0;
+  /** Make room for `more` bytes; false when the text declares no room for them. */
+  const room = (more: number) => {
+    if (at + more > n) return false;
+    if (at + more > data.length) {
+      const next = new Uint8Array(Math.min(n, Math.max(2 * data.length, at + more)));
+      next.set(data);
+      data = next;
+    }
+    return true;
+  };
   const litLen = new Uint8Array(LIT_SYMBOLS);
   const farLen = new Uint8Array(DIST_SYMBOLS);
   const lit = new Int32Array(1 << MAX_CODE);
@@ -384,18 +422,20 @@ function inflate(stored: string): string | null {
     const low = bits.take(8);
     return bucketBase(b) + low + (bits.take(extra - 8) << 8);
   };
-  let at = 0;
   do {
     for (let s = 0; s < LIT_SYMBOLS; s++) litLen[s] = bits.take(4);
     for (let s = 0; s < DIST_SYMBOLS; s++) farLen[s] = bits.take(4);
-    decodeTable(litLen, lit);
-    decodeTable(farLen, far);
-    for (;;) {
+    if (bits.past || !decodeTable(litLen, lit) || !decodeTable(farLen, far)) return null;
+    for (let count = 0; ; count++) {
       const s = symbol(lit);
-      if (s === END) break;
-      if (s < 0) return null;
+      // whatever was read from past the end is nothing the packer wrote
+      if (s < 0 || bits.past) return null;
+      if (s === END) {
+        if (at < n && count !== BLOCK_SYMBOLS) return null;
+        break;
+      }
       if (s < END) {
-        if (at >= n) return null;
+        if (!room(1)) return null;
         data[at++] = s;
         continue;
       }
@@ -403,7 +443,7 @@ function inflate(stored: string): string | null {
       const b = symbol(far);
       if (b < 0) return null;
       const distance = 1 + number(b);
-      if (distance > at || at + length > n) return null;
+      if (bits.past || distance > at || !room(length)) return null;
       for (let k = 0; k < length; k++, at++) data[at] = data[at - distance];
     }
   } while (at < n);
