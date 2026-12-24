@@ -75,6 +75,9 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   // The boats at every heading (tools/boat-sprites.mjs; src/render/boatView.ts draws them); without
   // the file no boat is on the water.
   { name: 'boats', generate: emptyAtlas },
+  // The moving pantographs (tools/pantograph-sprites.mjs; src/render/pantograph.ts sets them on the
+  // roofs); without the file an engine shows none.
+  { name: 'pantograph', generate: emptyAtlas },
 ];
 
 /** The paint of a worn state each line it draws must have. */

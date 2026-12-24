@@ -41,6 +41,32 @@ export const TAKEOFF = { height: 4.0, at: 4.0, across: [-1.8, 0, 1.8] } as const
 /** The concrete block in the ground that a mast's stay is tied to, at its eye. */
 export const STAY_ANCHOR = { at: 0.5 } as const;
 
+/**
+ * The moving pantographs (the atlas group `pantograph`), anchored on the middle of their feet on the
+ * roof. `steps` are the heights of the bow's top over the feet, metres; the bow lies right over the
+ * feet, but a single arm folds `forward` (metres, by step).
+ * Heading k looks k x 7.5 degrees from tile +x towards tile +y, its single knee to the rear; an engine
+ * whose knee points ahead shows the heading half a turn on. No base frame is in `arm` and `diamond`:
+ * they stand on the one painted on the roof, `up` metres over the feet, or on the picture `base`.
+ */
+export const PANTOGRAPH = {
+  headings: 48,
+  steps: [0.4, 0.7, 1.0, 1.3, 1.6, 1.9, 2.2, 2.5],
+  forward: [0.45, 0.52, 0.45, 0.28, 0, 0, 0, 0],
+  up: 0.17,
+  /** half the bow's width with its horns */
+  half: 0.94,
+} as const;
+const heading48 = (angle: number) =>
+  ((Math.round((angle / (Math.PI * 2)) * PANTOGRAPH.headings) % PANTOGRAPH.headings) +
+    PANTOGRAPH.headings) %
+  PANTOGRAPH.headings;
+/** The picture for a vehicle that heads `angle` (radians from tile +x towards +y), at a step. */
+export const pantographFrame = (kind: 'arm' | 'diamond', angle: number, step: number) =>
+  `pantograph/${kind}_${heading48(angle)}_${step}`;
+/** Its frame on four insulators, for a roof with none painted. */
+export const pantographBaseFrame = (angle: number) => `pantograph/base_${heading48(angle)}`;
+
 /** The line runs along tile x or tile y; the crossarms stand across it. */
 export const LINE_AXES = ['x', 'y'] as const;
 export type LineAxis = (typeof LINE_AXES)[number];
