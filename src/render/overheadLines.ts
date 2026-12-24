@@ -10,8 +10,16 @@ import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import type { AtlasRegistry } from '../engine/atlas';
 import type { SupplyKind } from '../sim/catenary';
 import { mastFrame, MAST_TURNS, STAY_ANCHOR_FRAME } from '../art/electric';
-import { setOwnTint } from './atmosphere';
-import { StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
+import { setOwnTint, steelNight } from './atmosphere';
+import {
+  FEEDER_DEAD,
+  FEEDER_LIVE,
+  StrokeMesh,
+  WEIGHT,
+  WIRE_DEAD,
+  WIRE_LIVE,
+  type Stroke,
+} from './wireStroke';
 import {
   M_PX,
   MAST_M,
@@ -21,6 +29,7 @@ import {
   type Feeder,
   type MastPlan,
   type OverheadPlan,
+  type PullOff,
   type WallAnchor,
   type WireKind,
   type WirePiece,
@@ -68,6 +77,8 @@ interface Item {
   wide: boolean;
   /** the last body it was measured against (`cover`) */
   asked?: number;
+  /** a mast's picture, which takes the night as steel does */
+  steel?: boolean;
 }
 
 /** Where the contact wire crosses a collector: its drawn point and the piece's supply. */
@@ -94,6 +105,7 @@ export class OverheadLines {
   private ghostView: Container | null = null;
   private ghostKey = '';
   private bodies = 0;
+  private night = 0;
   /** the vehicle bodies of this frame */
   private under: { x: number; y: number; cos: number; sin: number; half: number; z: number }[] = [];
   /** device px per world px */
@@ -143,6 +155,14 @@ export class OverheadLines {
     return this.scale;
   }
 
+  /** The masts' steel holds back the night's blue (`steelNight`). */
+  setNight(night: number) {
+    if (Math.abs(night - this.night) < 0.04) return;
+    this.night = night;
+    for (const item of this.items.values())
+      if (item.steel) setOwnTint(item.view, steelNight(night));
+  }
+
   /** The screen scale moved: every wire keeps at least a pixel. */
   zoom(scale: number) {
     if (scale === this.scale) return;
@@ -182,6 +202,11 @@ export class OverheadLines {
     for (const a of plan.anchors ?? []) {
       const sig = JSON.stringify([a.contact, a.carrier, a.live, a.cap]);
       this.keep(seen, `n:${a.key}`, sig, () => this.anchor(a));
+    }
+    for (const p of plan.pulls ?? []) {
+      const sig = JSON.stringify([p.points, p.live, p.cap]);
+      const item = this.keep(seen, `p:${p.key}`, sig, () => this.pull(p));
+      this.file(this.byTile, item, item.at);
     }
     for (const f of plan.feeders)
       this.keep(seen, `f:${f.key}`, JSON.stringify([f.points, f.live]), () => this.feeder(f));
@@ -256,8 +281,10 @@ export class OverheadLines {
     const view = this.layer.addChild(
       mastPicture(this.atlas, m.base, this.pictured(m) ?? 'structures/mast_post'),
     );
+    setOwnTint(view, steelNight(this.night));
     return {
       view,
+      steel: true,
       z: depthKey(m.foot.x, m.foot.y, MAST_LAYER),
       way: m.far ? 'under' : 'over',
       at: [m.over],
@@ -353,12 +380,29 @@ export class OverheadLines {
     };
   }
 
+  /** The wire that holds a bend of the line to a mast. */
+  private pull(p: PullOff): Omit<Item, 'sig'> {
+    return {
+      view: this.stroked(
+        [{ pts: p.points, width: WEIGHT.stay, fine: true }],
+        p.live ? WIRE_LIVE : WIRE_DEAD,
+      ),
+      z: depthKey(p.at.x, p.at.y, WIRE_LAYER) + 0.001,
+      way: 'over',
+      at: [p.at],
+      want: NaN,
+      tunnel: false,
+      cap: p.cap,
+      wide: true,
+    };
+  }
+
   private feeder(f: Feeder): Omit<Item, 'sig'> {
     const shade = f.points.map((_, i) => Math.sin((Math.PI * i) / (f.points.length - 1)));
     return {
       view: this.stroked(
-        [{ pts: f.points, width: WEIGHT.high, shade, fine: true }],
-        f.live ? WIRE_LIVE : WIRE_DEAD,
+        [{ pts: f.points, width: WEIGHT.feeder, shade, fine: true }],
+        f.live ? FEEDER_LIVE : FEEDER_DEAD,
       ),
       z: depthKey(f.mid.x, f.mid.y, WIRE_LAYER),
       way: 'over',
@@ -500,6 +544,7 @@ export function ghostOverhead(plan: OverheadPlan): Container {
   const g = new Container(),
     strokes: Stroke[] = [];
   for (const w of plan.wires) strokes.push(...wireStrokes(w));
+  for (const p of plan.pulls ?? []) strokes.push({ pts: p.points, width: WEIGHT.stay });
   for (const m of plan.masts) {
     strokes.push({ pts: [m.base, { x: m.base.x, y: m.base.y - MAST_M * M_PX }], width: 2 });
     for (const pts of m.arm) strokes.push({ pts, width: WEIGHT.bracket });

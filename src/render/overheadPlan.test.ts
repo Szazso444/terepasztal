@@ -7,6 +7,8 @@ import {
   WALL_CARRIER_M,
   M_PX,
   MAST_REACH,
+  CHORD,
+  TILE_M,
   TUNNEL_WIRE_M,
   WIRE_M,
   planOverhead,
@@ -74,15 +76,23 @@ function curveLine(cls: TrackClass) {
 
 describe('the contact wire', () => {
   for (const cls of ['narrow', 'branch', 'main', 'trunk'] as const)
-    it(`runs unbroken over the centre line through a ${cls} curve`, () => {
+    it(`runs unbroken in chords the bow stays under through a ${cls} curve`, () => {
       const t = curveLine(cls),
         plan = planOverhead(source(t)),
         rails = railPoints(t);
       // one run: two ends stand alone, every other end meets its neighbour
       expect(ends(plan).filter((e) => e.n === 1)).toHaveLength(2);
+      // the bow reaches 0.8 m to each side of the centre line
+      for (const w of plan.wires)
+        for (let i = 1; i < w.contact.length; i++)
+          for (let u = 0; u <= 1; u += 0.25) {
+            const a = w.contact[i - 1],
+              b = w.contact[i],
+              p = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+            expect(Math.min(...rails.map((q) => dist(p, q)))).toBeLessThan(0.8 / TILE_M);
+          }
       for (const w of plan.wires)
         for (const p of w.contact) {
-          expect(Math.min(...rails.map((q) => dist(p, q)))).toBeLessThan(0.01);
           expect(p.sx).toBeCloseTo(tileToWorld(p.x, p.y).x, 6);
           expect(p.sy).toBeCloseTo(tileToWorld(p.x, p.y).y - WIRE_M * M_PX, 6);
         }
@@ -251,6 +261,19 @@ describe('the masts', () => {
     expect(plan.feeders).toHaveLength(plan.masts.length - 1);
   });
 
+  it('carry one feeder between two high-voltage lines side by side', () => {
+    const t = graph();
+    lay(t, 2, 5, 14, 5);
+    lay(t, 2, 6, 14, 6);
+    const src = source(t),
+      plan = planOverhead({
+        ...src,
+        wired: [...src.wired].map((w) => ({ ...w, kind: 'hv_catenary' as const })),
+      });
+    expect(plan.feeders.length).toBeGreaterThan(0);
+    for (const f of plan.feeders) expect(f.mid.y).toBeLessThan(5);
+  });
+
   it('holds a switch and the lines it joins', () => {
     const t = graph();
     t.place(10, 10, 'switch', 0, 'branch');
@@ -339,6 +362,26 @@ describe('the wire at an engine shed', () => {
 });
 
 describe('the wire in a curve', () => {
+  for (const cls of ['narrow', 'branch', 'main', 'trunk'] as const)
+    it(`turns only at pull-offs no further apart than the chord, ${cls}`, () => {
+      const t = curveLine(cls),
+        pts = planOverhead(source(t))
+          .wires.filter((q) => t.memberLinks(q.x, q.y) || t.get(q.x, q.y)!.links.length)
+          .flatMap((w) => w.contact.slice(1).map((b, i) => ({ a: w.contact[i], b, angle: 0 })));
+      // each stretch of one heading is a chord: none longer than CHORD unless it is straight track
+      for (const s of pts) s.angle = Math.atan2(s.b.y - s.a.y, s.b.x - s.a.x);
+      const bent = pts.filter((s) => {
+        const a = Math.abs(Math.sin(s.angle * 2));
+        return a > 0.05;
+      });
+      for (const s of bent) {
+        const chord = bent.filter((q) => Math.abs(q.angle - s.angle) < 1e-6);
+        const all = chord.flatMap((q) => [q.a, q.b]);
+        const span = Math.max(...all.flatMap((p) => all.map((q) => dist(p, q))));
+        expect(span).toBeLessThanOrEqual(CHORD + 1e-6);
+      }
+    });
+
   it('bows as the carrier does, and the droppers stand evenly', () => {
     const t = curveLine('main'),
       plan = planOverhead(source(t)),

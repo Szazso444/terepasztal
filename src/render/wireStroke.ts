@@ -20,6 +20,8 @@ export const WEIGHT = {
   pole: 0.65,
   /** high voltage, the thinnest seen from afar */
   high: 0.5,
+  /** the high-voltage feeder from mast to mast, behind the contact wire's weight */
+  feeder: 0.36,
   down: 0.45,
   earth: 0.4,
 } as const;
@@ -27,6 +29,9 @@ export const WEIGHT = {
 /** The colour of a wire with current, a soft blue-grey brown, and of one without, plain steel. */
 export const WIRE_LIVE = 0x4a4248;
 export const WIRE_DEAD = 0x70737b;
+/** The feeder's colours, three tenths lighter than a wire's. */
+export const FEEDER_LIVE = 0x807a7f,
+  FEEDER_DEAD = 0x9b9da3;
 
 /** Screen scales under this draw a line without its fine parts. */
 export const FAR_SCALE = 1;
