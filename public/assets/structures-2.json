@@ -1,0 +1,678 @@
+{
+  "resolution": 4,
+  "partial": true,
+  "frames": {
+    "structures/reactor": {
+      "x": 4,
+      "y": 4,
+      "w": 558,
+      "h": 507,
+      "ax": 295.49,
+      "ay": 360.25
+    },
+    "structures/reactor_lv2": {
+      "x": 4,
+      "y": 4,
+      "w": 558,
+      "h": 507,
+      "ax": 295.49,
+      "ay": 360.25
+    },
+    "structures/reactor_lv3": {
+      "x": 4,
+      "y": 4,
+      "w": 558,
+      "h": 507,
+      "ax": 295.49,
+      "ay": 360.25
+    },
+    "structures/reactor_lv4": {
+      "x": 4,
+      "y": 4,
+      "w": 558,
+      "h": 507,
+      "ax": 295.49,
+      "ay": 360.25
+    },
+    "structures/reactor_r1": {
+      "x": 1628,
+      "y": 4,
+      "w": 564,
+      "h": 437,
+      "ax": 294.21,
+      "ay": 306.53
+    },
+    "structures/reactor_lv2_r1": {
+      "x": 1628,
+      "y": 4,
+      "w": 564,
+      "h": 437,
+      "ax": 294.21,
+      "ay": 306.53
+    },
+    "structures/reactor_lv3_r1": {
+      "x": 1628,
+      "y": 4,
+      "w": 564,
+      "h": 437,
+      "ax": 294.21,
+      "ay": 306.53
+    },
+    "structures/reactor_lv4_r1": {
+      "x": 1628,
+      "y": 4,
+      "w": 564,
+      "h": 437,
+      "ax": 294.21,
+      "ay": 306.53
+    },
+    "structures/reactor_r2": {
+      "x": 4,
+      "y": 519,
+      "w": 559,
+      "h": 383,
+      "ax": 263.65,
+      "ay": 247.89
+    },
+    "structures/reactor_lv2_r2": {
+      "x": 4,
+      "y": 519,
+      "w": 559,
+      "h": 383,
+      "ax": 263.65,
+      "ay": 247.89
+    },
+    "structures/reactor_lv3_r2": {
+      "x": 4,
+      "y": 519,
+      "w": 559,
+      "h": 383,
+      "ax": 263.65,
+      "ay": 247.89
+    },
+    "structures/reactor_lv4_r2": {
+      "x": 4,
+      "y": 519,
+      "w": 559,
+      "h": 383,
+      "ax": 263.65,
+      "ay": 247.89
+    },
+    "structures/reactor_r3": {
+      "x": 570,
+      "y": 4,
+      "w": 564,
+      "h": 474,
+      "ax": 269.93,
+      "ay": 331.61
+    },
+    "structures/reactor_lv2_r3": {
+      "x": 570,
+      "y": 4,
+      "w": 564,
+      "h": 474,
+      "ax": 269.93,
+      "ay": 331.61
+    },
+    "structures/reactor_lv3_r3": {
+      "x": 570,
+      "y": 4,
+      "w": 564,
+      "h": 474,
+      "ax": 269.93,
+      "ay": 331.61
+    },
+    "structures/reactor_lv4_r3": {
+      "x": 570,
+      "y": 4,
+      "w": 564,
+      "h": 474,
+      "ax": 269.93,
+      "ay": 331.61
+    },
+    "structures/fuel_works": {
+      "x": 3441,
+      "y": 519,
+      "w": 482,
+      "h": 325,
+      "ax": 236.63,
+      "ay": 209.49
+    },
+    "structures/fuel_works_lv2": {
+      "x": 3441,
+      "y": 519,
+      "w": 482,
+      "h": 325,
+      "ax": 236.63,
+      "ay": 209.49
+    },
+    "structures/fuel_works_lv3": {
+      "x": 3441,
+      "y": 519,
+      "w": 482,
+      "h": 325,
+      "ax": 236.63,
+      "ay": 209.49
+    },
+    "structures/fuel_works_lv4": {
+      "x": 3441,
+      "y": 519,
+      "w": 482,
+      "h": 325,
+      "ax": 236.63,
+      "ay": 209.49
+    },
+    "structures/fuel_works_r1": {
+      "x": 1545,
+      "y": 519,
+      "w": 476,
+      "h": 352,
+      "ax": 229.91,
+      "ay": 228.63
+    },
+    "structures/fuel_works_lv2_r1": {
+      "x": 1545,
+      "y": 519,
+      "w": 476,
+      "h": 352,
+      "ax": 229.91,
+      "ay": 228.63
+    },
+    "structures/fuel_works_lv3_r1": {
+      "x": 1545,
+      "y": 519,
+      "w": 476,
+      "h": 352,
+      "ax": 229.91,
+      "ay": 228.63
+    },
+    "structures/fuel_works_lv4_r1": {
+      "x": 1545,
+      "y": 519,
+      "w": 476,
+      "h": 352,
+      "ax": 229.91,
+      "ay": 228.63
+    },
+    "structures/fuel_works_r2": {
+      "x": 2029,
+      "y": 519,
+      "w": 482,
+      "h": 334,
+      "ax": 245.64,
+      "ay": 211.27
+    },
+    "structures/fuel_works_lv2_r2": {
+      "x": 2029,
+      "y": 519,
+      "w": 482,
+      "h": 334,
+      "ax": 245.64,
+      "ay": 211.27
+    },
+    "structures/fuel_works_lv3_r2": {
+      "x": 2029,
+      "y": 519,
+      "w": 482,
+      "h": 334,
+      "ax": 245.64,
+      "ay": 211.27
+    },
+    "structures/fuel_works_lv4_r2": {
+      "x": 2029,
+      "y": 519,
+      "w": 482,
+      "h": 334,
+      "ax": 245.64,
+      "ay": 211.27
+    },
+    "structures/fuel_works_r3": {
+      "x": 3129,
+      "y": 4,
+      "w": 476,
+      "h": 388,
+      "ax": 246.36,
+      "ay": 272.13
+    },
+    "structures/fuel_works_lv2_r3": {
+      "x": 3129,
+      "y": 4,
+      "w": 476,
+      "h": 388,
+      "ax": 246.36,
+      "ay": 272.13
+    },
+    "structures/fuel_works_lv3_r3": {
+      "x": 3129,
+      "y": 4,
+      "w": 476,
+      "h": 388,
+      "ax": 246.36,
+      "ay": 272.13
+    },
+    "structures/fuel_works_lv4_r3": {
+      "x": 3129,
+      "y": 4,
+      "w": 476,
+      "h": 388,
+      "ax": 246.36,
+      "ay": 272.13
+    },
+    "structures/uranium_mine_1": {
+      "x": 679,
+      "y": 910,
+      "w": 238,
+      "h": 294,
+      "ax": 118.14,
+      "ay": 261.31
+    },
+    "structures/uranium_mine_2": {
+      "x": 679,
+      "y": 910,
+      "w": 238,
+      "h": 294,
+      "ax": 118.14,
+      "ay": 261.31
+    },
+    "structures/uranium_mine_3": {
+      "x": 679,
+      "y": 910,
+      "w": 238,
+      "h": 294,
+      "ax": 118.14,
+      "ay": 261.31
+    },
+    "structures/uranium_mine_4": {
+      "x": 679,
+      "y": 910,
+      "w": 238,
+      "h": 294,
+      "ax": 118.14,
+      "ay": 261.31
+    },
+    "structures/uranium_mine_5": {
+      "x": 679,
+      "y": 910,
+      "w": 238,
+      "h": 294,
+      "ax": 118.14,
+      "ay": 261.31
+    },
+    "structures/uranium_mine_1_r1": {
+      "x": 491,
+      "y": 910,
+      "w": 180,
+      "h": 299,
+      "ax": 71.48,
+      "ay": 241.55
+    },
+    "structures/uranium_mine_2_r1": {
+      "x": 491,
+      "y": 910,
+      "w": 180,
+      "h": 299,
+      "ax": 71.48,
+      "ay": 241.55
+    },
+    "structures/uranium_mine_3_r1": {
+      "x": 491,
+      "y": 910,
+      "w": 180,
+      "h": 299,
+      "ax": 71.48,
+      "ay": 241.55
+    },
+    "structures/uranium_mine_4_r1": {
+      "x": 491,
+      "y": 910,
+      "w": 180,
+      "h": 299,
+      "ax": 71.48,
+      "ay": 241.55
+    },
+    "structures/uranium_mine_5_r1": {
+      "x": 491,
+      "y": 910,
+      "w": 180,
+      "h": 299,
+      "ax": 71.48,
+      "ay": 241.55
+    },
+    "structures/uranium_mine_1_r2": {
+      "x": 1113,
+      "y": 910,
+      "w": 238,
+      "h": 270,
+      "ax": 120,
+      "ay": 216.22
+    },
+    "structures/uranium_mine_2_r2": {
+      "x": 1113,
+      "y": 910,
+      "w": 238,
+      "h": 270,
+      "ax": 120,
+      "ay": 216.22
+    },
+    "structures/uranium_mine_3_r2": {
+      "x": 1113,
+      "y": 910,
+      "w": 238,
+      "h": 270,
+      "ax": 120,
+      "ay": 216.22
+    },
+    "structures/uranium_mine_4_r2": {
+      "x": 1113,
+      "y": 910,
+      "w": 238,
+      "h": 270,
+      "ax": 120,
+      "ay": 216.22
+    },
+    "structures/uranium_mine_5_r2": {
+      "x": 1113,
+      "y": 910,
+      "w": 238,
+      "h": 270,
+      "ax": 120,
+      "ay": 216.22
+    },
+    "structures/uranium_mine_1_r3": {
+      "x": 925,
+      "y": 910,
+      "w": 180,
+      "h": 293,
+      "ax": 108.66,
+      "ay": 235.98
+    },
+    "structures/uranium_mine_2_r3": {
+      "x": 925,
+      "y": 910,
+      "w": 180,
+      "h": 293,
+      "ax": 108.66,
+      "ay": 235.98
+    },
+    "structures/uranium_mine_3_r3": {
+      "x": 925,
+      "y": 910,
+      "w": 180,
+      "h": 293,
+      "ax": 108.66,
+      "ay": 235.98
+    },
+    "structures/uranium_mine_4_r3": {
+      "x": 925,
+      "y": 910,
+      "w": 180,
+      "h": 293,
+      "ax": 108.66,
+      "ay": 235.98
+    },
+    "structures/uranium_mine_5_r3": {
+      "x": 925,
+      "y": 910,
+      "w": 180,
+      "h": 293,
+      "ax": 108.66,
+      "ay": 235.98
+    },
+    "structures/workshop": {
+      "x": 1142,
+      "y": 4,
+      "w": 478,
+      "h": 444,
+      "ax": 236.14,
+      "ay": 326.65
+    },
+    "structures/workshop_lv2": {
+      "x": 1142,
+      "y": 4,
+      "w": 478,
+      "h": 444,
+      "ax": 236.14,
+      "ay": 326.65
+    },
+    "structures/workshop_lv3": {
+      "x": 1142,
+      "y": 4,
+      "w": 478,
+      "h": 444,
+      "ax": 236.14,
+      "ay": 326.65
+    },
+    "structures/workshop_lv4": {
+      "x": 1142,
+      "y": 4,
+      "w": 478,
+      "h": 444,
+      "ax": 236.14,
+      "ay": 326.65
+    },
+    "structures/workshop_r1": {
+      "x": 571,
+      "y": 519,
+      "w": 479,
+      "h": 369,
+      "ax": 236.14,
+      "ay": 250.93
+    },
+    "structures/workshop_lv2_r1": {
+      "x": 571,
+      "y": 519,
+      "w": 479,
+      "h": 369,
+      "ax": 236.14,
+      "ay": 250.93
+    },
+    "structures/workshop_lv3_r1": {
+      "x": 571,
+      "y": 519,
+      "w": 479,
+      "h": 369,
+      "ax": 236.14,
+      "ay": 250.93
+    },
+    "structures/workshop_lv4_r1": {
+      "x": 571,
+      "y": 519,
+      "w": 479,
+      "h": 369,
+      "ax": 236.14,
+      "ay": 250.93
+    },
+    "structures/workshop_r2": {
+      "x": 4,
+      "y": 910,
+      "w": 479,
+      "h": 321,
+      "ax": 242.58,
+      "ay": 202.93
+    },
+    "structures/workshop_lv2_r2": {
+      "x": 4,
+      "y": 910,
+      "w": 479,
+      "h": 321,
+      "ax": 242.58,
+      "ay": 202.93
+    },
+    "structures/workshop_lv3_r2": {
+      "x": 4,
+      "y": 910,
+      "w": 479,
+      "h": 321,
+      "ax": 242.58,
+      "ay": 202.93
+    },
+    "structures/workshop_lv4_r2": {
+      "x": 4,
+      "y": 910,
+      "w": 479,
+      "h": 321,
+      "ax": 242.58,
+      "ay": 202.93
+    },
+    "structures/workshop_r3": {
+      "x": 1058,
+      "y": 519,
+      "w": 479,
+      "h": 361,
+      "ax": 242.58,
+      "ay": 243.65
+    },
+    "structures/workshop_lv2_r3": {
+      "x": 1058,
+      "y": 519,
+      "w": 479,
+      "h": 361,
+      "ax": 242.58,
+      "ay": 243.65
+    },
+    "structures/workshop_lv3_r3": {
+      "x": 1058,
+      "y": 519,
+      "w": 479,
+      "h": 361,
+      "ax": 242.58,
+      "ay": 243.65
+    },
+    "structures/workshop_lv4_r3": {
+      "x": 1058,
+      "y": 519,
+      "w": 479,
+      "h": 361,
+      "ax": 242.58,
+      "ay": 243.65
+    },
+    "structures/electronics_works": {
+      "x": 2200,
+      "y": 4,
+      "w": 457,
+      "h": 411,
+      "ax": 226.46,
+      "ay": 306.49
+    },
+    "structures/electronics_works_lv2": {
+      "x": 2200,
+      "y": 4,
+      "w": 457,
+      "h": 411,
+      "ax": 226.46,
+      "ay": 306.49
+    },
+    "structures/electronics_works_lv3": {
+      "x": 2200,
+      "y": 4,
+      "w": 457,
+      "h": 411,
+      "ax": 226.46,
+      "ay": 306.49
+    },
+    "structures/electronics_works_lv4": {
+      "x": 2200,
+      "y": 4,
+      "w": 457,
+      "h": 411,
+      "ax": 226.46,
+      "ay": 306.49
+    },
+    "structures/electronics_works_r1": {
+      "x": 2980,
+      "y": 519,
+      "w": 453,
+      "h": 326,
+      "ax": 209.53,
+      "ay": 210.35
+    },
+    "structures/electronics_works_lv2_r1": {
+      "x": 2980,
+      "y": 519,
+      "w": 453,
+      "h": 326,
+      "ax": 209.53,
+      "ay": 210.35
+    },
+    "structures/electronics_works_lv3_r1": {
+      "x": 2980,
+      "y": 519,
+      "w": 453,
+      "h": 326,
+      "ax": 209.53,
+      "ay": 210.35
+    },
+    "structures/electronics_works_lv4_r1": {
+      "x": 2980,
+      "y": 519,
+      "w": 453,
+      "h": 326,
+      "ax": 209.53,
+      "ay": 210.35
+    },
+    "structures/electronics_works_r2": {
+      "x": 2665,
+      "y": 4,
+      "w": 456,
+      "h": 400,
+      "ax": 230.82,
+      "ay": 277.89
+    },
+    "structures/electronics_works_lv2_r2": {
+      "x": 2665,
+      "y": 4,
+      "w": 456,
+      "h": 400,
+      "ax": 230.82,
+      "ay": 277.89
+    },
+    "structures/electronics_works_lv3_r2": {
+      "x": 2665,
+      "y": 4,
+      "w": 456,
+      "h": 400,
+      "ax": 230.82,
+      "ay": 277.89
+    },
+    "structures/electronics_works_lv4_r2": {
+      "x": 2665,
+      "y": 4,
+      "w": 456,
+      "h": 400,
+      "ax": 230.82,
+      "ay": 277.89
+    },
+    "structures/electronics_works_r3": {
+      "x": 2519,
+      "y": 519,
+      "w": 453,
+      "h": 332,
+      "ax": 243.74,
+      "ay": 219.03
+    },
+    "structures/electronics_works_lv2_r3": {
+      "x": 2519,
+      "y": 519,
+      "w": 453,
+      "h": 332,
+      "ax": 243.74,
+      "ay": 219.03
+    },
+    "structures/electronics_works_lv3_r3": {
+      "x": 2519,
+      "y": 519,
+      "w": 453,
+      "h": 332,
+      "ax": 243.74,
+      "ay": 219.03
+    },
+    "structures/electronics_works_lv4_r3": {
+      "x": 2519,
+      "y": 519,
+      "w": 453,
+      "h": 332,
+      "ax": 243.74,
+      "ay": 219.03
+    }
+  }
+}

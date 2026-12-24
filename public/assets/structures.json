@@ -1,6 +1,7 @@
 {
   "resolution": 4,
   "partial": true,
+  "pages": 2,
   "frames": {
     "structures/farm_1": {
       "x": 2630,

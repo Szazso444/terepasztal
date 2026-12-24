@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import atlas from '../../public/assets/structures.json';
+import sheet from '../../public/assets/structures.json';
+import sheet2 from '../../public/assets/structures-2.json';
 import { HOUSE_LOOKS } from '../sim/houses';
 import { structureFrame } from '../art/frames';
 import { generateStructuresAtlas } from '../art/structures';
@@ -19,6 +20,9 @@ import {
   unturnedFrame,
   type FrameNames,
 } from './assetScale';
+
+/** The shipped pictures, on both their sheets. */
+const atlas = { ...sheet, frames: { ...sheet.frames, ...sheet2.frames } };
 
 it('pins the two heights: a standard door is 13.2 px and a person 9 px', () => {
   expect(DOOR_PX).toBe(13.2);
@@ -117,6 +121,12 @@ const MODELS = new Set([
   'ironworks',
   'diesel_refinery',
   'wire_mill',
+  // the works of the later ages (2026-12-24)
+  'workshop',
+  'electronics_works',
+  'fuel_works',
+  'reactor',
+  'uranium_mine',
   'windmill',
   'water_tower',
   'fuel_stop',

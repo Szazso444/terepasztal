@@ -820,18 +820,21 @@ describe('the building pictures the game draws', () => {
       vi.unstubAllGlobals();
     }
     const placed = puts.get(generated.image)!,
-      file = JSON.parse(readFileSync('public/assets/structures.json', 'utf8')) as {
-        frames: Record<string, FrameDef>;
-        resolution?: number;
-        partial?: boolean;
-      },
-      sheet = PNG.sync.read(readFileSync('public/assets/structures.png')),
-      resolution = file.resolution ?? 1,
-      names = { has: (k: string) => k in file.frames || k in generated.frames };
-    expect(file.partial, 'the shipped file layers over the generator').toBe(true);
+      // the sheet and the second one that holds the rest
+      files = ['structures', 'structures-2'].map((name) => ({
+        ...(JSON.parse(readFileSync(`public/assets/${name}.json`, 'utf8')) as {
+          frames: Record<string, FrameDef>;
+          resolution?: number;
+          partial?: boolean;
+        }),
+        sheet: PNG.sync.read(readFileSync(`public/assets/${name}.png`)),
+      })),
+      shipped = (k: string) => files.some((file) => k in file.frames),
+      names = { has: (k: string) => shipped(k) || k in generated.frames };
+    expect(files[0].partial, 'the shipped file layers over the generator').toBe(true);
     for (const [key, f] of Object.entries(generated.frames)) {
       const ref = scaleReference(names, key);
-      if (!ref || key in file.frames) continue;
+      if (!ref || shipped(key)) continue;
       const img = placed.get(`${f.x},${f.y}`)!;
       drawn.push({
         key,
@@ -840,7 +843,10 @@ describe('the building pictures the game draws', () => {
         generated: true,
       });
     }
-    for (const [key, f] of Object.entries(file.frames)) {
+    for (const [key, f, file] of files.flatMap((file) =>
+      Object.entries(file.frames).map(([key, f]) => [key, f, file] as const),
+    )) {
+      const { sheet, resolution = 1 } = file;
       const ref = scaleReference(names, key, f.h / resolution);
       if (!ref) continue;
       const data = new Uint8ClampedArray(f.w * f.h * 4);

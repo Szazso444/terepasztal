@@ -774,6 +774,17 @@ export function generateStructuresAtlas(): AtlasImage {
   // until the atlas is packed a warehouse stands in for it
   for (let l = 1; l <= 5; l++)
     addTurns(ab, `structures/harbour_${l}`, () => STATION_FAMILIES.warehouse(1), OX, OY);
+  // the Uranium Mine, the Reactor and the Fuel Works are drawn from their models too, a picture for
+  // every turn (assets/source/models); until the atlas is packed a quarry, a power plant and a wire
+  // mill stand in for them
+  for (let l = 1; l <= 5; l++)
+    addTurns(ab, `structures/uranium_mine_${l}`, () => STATION_FAMILIES.quarry(1), OX, OY);
+  for (const [id, as] of [
+    ['reactor', 'power_plant'],
+    ['fuel_works', 'wire_mill'],
+  ])
+    for (let l = 1; l <= 4; l++)
+      addTurns(ab, `structures/${id}${l > 1 ? '_lv' + l : ''}`, BUILDING_SPRITES[as], OX, OY);
   // the Maglev station's near side and roof, drawn again over the trains (painted; empty until packed)
   for (const r of [0, 1]) {
     ab.add(`structures/depot_maglev_front_r${r}`, new ImageData(2, 2), 1, 1);

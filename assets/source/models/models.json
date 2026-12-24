@@ -1877,5 +1877,369 @@
    1,
    1
   ]
+ },
+ "reactor-r0": {
+  "file": "reactor-r0.png",
+  "ax": 295.49,
+  "ay": 360.25,
+  "frames": [
+   "structures/reactor",
+   "structures/reactor_lv2",
+   "structures/reactor_lv3",
+   "structures/reactor_lv4"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   3,
+   2
+  ],
+  "page": 2
+ },
+ "reactor-r1": {
+  "file": "reactor-r1.png",
+  "ax": 294.21,
+  "ay": 306.53,
+  "frames": [
+   "structures/reactor_r1",
+   "structures/reactor_lv2_r1",
+   "structures/reactor_lv3_r1",
+   "structures/reactor_lv4_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   3,
+   2
+  ],
+  "page": 2
+ },
+ "reactor-r2": {
+  "file": "reactor-r2.png",
+  "ax": 263.65,
+  "ay": 247.89,
+  "frames": [
+   "structures/reactor_r2",
+   "structures/reactor_lv2_r2",
+   "structures/reactor_lv3_r2",
+   "structures/reactor_lv4_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   3,
+   2
+  ],
+  "page": 2
+ },
+ "reactor-r3": {
+  "file": "reactor-r3.png",
+  "ax": 269.93,
+  "ay": 331.61,
+  "frames": [
+   "structures/reactor_r3",
+   "structures/reactor_lv2_r3",
+   "structures/reactor_lv3_r3",
+   "structures/reactor_lv4_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   3,
+   2
+  ],
+  "page": 2
+ },
+ "fuel_works-r0": {
+  "file": "fuel_works-r0.png",
+  "ax": 236.63,
+  "ay": 209.49,
+  "frames": [
+   "structures/fuel_works",
+   "structures/fuel_works_lv2",
+   "structures/fuel_works_lv3",
+   "structures/fuel_works_lv4"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "fuel_works-r1": {
+  "file": "fuel_works-r1.png",
+  "ax": 229.91,
+  "ay": 228.63,
+  "frames": [
+   "structures/fuel_works_r1",
+   "structures/fuel_works_lv2_r1",
+   "structures/fuel_works_lv3_r1",
+   "structures/fuel_works_lv4_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "fuel_works-r2": {
+  "file": "fuel_works-r2.png",
+  "ax": 245.64,
+  "ay": 211.27,
+  "frames": [
+   "structures/fuel_works_r2",
+   "structures/fuel_works_lv2_r2",
+   "structures/fuel_works_lv3_r2",
+   "structures/fuel_works_lv4_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "fuel_works-r3": {
+  "file": "fuel_works-r3.png",
+  "ax": 246.36,
+  "ay": 272.13,
+  "frames": [
+   "structures/fuel_works_r3",
+   "structures/fuel_works_lv2_r3",
+   "structures/fuel_works_lv3_r3",
+   "structures/fuel_works_lv4_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "uranium_mine-r0": {
+  "file": "uranium_mine-r0.png",
+  "ax": 118.14,
+  "ay": 261.31,
+  "frames": [
+   "structures/uranium_mine_1",
+   "structures/uranium_mine_2",
+   "structures/uranium_mine_3",
+   "structures/uranium_mine_4",
+   "structures/uranium_mine_5"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ],
+  "page": 2
+ },
+ "uranium_mine-r1": {
+  "file": "uranium_mine-r1.png",
+  "ax": 71.48,
+  "ay": 241.55,
+  "frames": [
+   "structures/uranium_mine_1_r1",
+   "structures/uranium_mine_2_r1",
+   "structures/uranium_mine_3_r1",
+   "structures/uranium_mine_4_r1",
+   "structures/uranium_mine_5_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ],
+  "page": 2
+ },
+ "uranium_mine-r2": {
+  "file": "uranium_mine-r2.png",
+  "ax": 120,
+  "ay": 216.22,
+  "frames": [
+   "structures/uranium_mine_1_r2",
+   "structures/uranium_mine_2_r2",
+   "structures/uranium_mine_3_r2",
+   "structures/uranium_mine_4_r2",
+   "structures/uranium_mine_5_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ],
+  "page": 2
+ },
+ "uranium_mine-r3": {
+  "file": "uranium_mine-r3.png",
+  "ax": 108.66,
+  "ay": 235.98,
+  "frames": [
+   "structures/uranium_mine_1_r3",
+   "structures/uranium_mine_2_r3",
+   "structures/uranium_mine_3_r3",
+   "structures/uranium_mine_4_r3",
+   "structures/uranium_mine_5_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ],
+  "page": 2
+ },
+ "workshop-r0": {
+  "file": "workshop-r0.png",
+  "ax": 236.14,
+  "ay": 326.65,
+  "frames": [
+   "structures/workshop",
+   "structures/workshop_lv2",
+   "structures/workshop_lv3",
+   "structures/workshop_lv4"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "workshop-r1": {
+  "file": "workshop-r1.png",
+  "ax": 236.14,
+  "ay": 250.93,
+  "frames": [
+   "structures/workshop_r1",
+   "structures/workshop_lv2_r1",
+   "structures/workshop_lv3_r1",
+   "structures/workshop_lv4_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "workshop-r2": {
+  "file": "workshop-r2.png",
+  "ax": 242.58,
+  "ay": 202.93,
+  "frames": [
+   "structures/workshop_r2",
+   "structures/workshop_lv2_r2",
+   "structures/workshop_lv3_r2",
+   "structures/workshop_lv4_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "workshop-r3": {
+  "file": "workshop-r3.png",
+  "ax": 242.58,
+  "ay": 243.65,
+  "frames": [
+   "structures/workshop_r3",
+   "structures/workshop_lv2_r3",
+   "structures/workshop_lv3_r3",
+   "structures/workshop_lv4_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "electronics_works-r0": {
+  "file": "electronics_works-r0.png",
+  "ax": 226.46,
+  "ay": 306.49,
+  "frames": [
+   "structures/electronics_works",
+   "structures/electronics_works_lv2",
+   "structures/electronics_works_lv3",
+   "structures/electronics_works_lv4"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "electronics_works-r1": {
+  "file": "electronics_works-r1.png",
+  "ax": 209.53,
+  "ay": 210.35,
+  "frames": [
+   "structures/electronics_works_r1",
+   "structures/electronics_works_lv2_r1",
+   "structures/electronics_works_lv3_r1",
+   "structures/electronics_works_lv4_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "electronics_works-r2": {
+  "file": "electronics_works-r2.png",
+  "ax": 230.82,
+  "ay": 277.89,
+  "frames": [
+   "structures/electronics_works_r2",
+   "structures/electronics_works_lv2_r2",
+   "structures/electronics_works_lv3_r2",
+   "structures/electronics_works_lv4_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
+ },
+ "electronics_works-r3": {
+  "file": "electronics_works-r3.png",
+  "ax": 243.74,
+  "ay": 219.03,
+  "frames": [
+   "structures/electronics_works_r3",
+   "structures/electronics_works_lv2_r3",
+   "structures/electronics_works_lv3_r3",
+   "structures/electronics_works_lv4_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
  }
 }

@@ -22,8 +22,8 @@ overhangs them by 10% at most.
   ground, where the game stands every station and works: the middle of the model's plan, moved
   towards the middle of its ground plan by 15% of the span at most.
 - Every level of a building shows the same picture (`frames`). The depot has a picture per
-  rotation (`depot-r0` to `depot-r3`); no other building turns for now, though every building
-  has its four painted views outside the repository.
+  rotation (`depot-r0` to `depot-r3`), as have those named below; every other building shows one at
+  any rotation, though each has its four painted views outside the repository.
 - The house (`townhouse`) is no 3D model's picture: its levels 2 to 6 and two more cottages were
   painted over a flat block-out on the cottage's footprint (2026-12-22, four sheets), 15% larger
   than the cottage's plan (the two cottages about its size), so that a town shows how far its
@@ -31,6 +31,13 @@ overhangs them by 10% at most.
   `townhouse_22`) and the first level three, and the house's tile decides which one stands there
   (`HOUSE_LOOKS`, `src/sim/houses.ts`). They pack like the models
   (`MODEL_FRAMES` in `src/render/assetScale.ts`); level 1 keeps the cottage of `base-v1`.
+- The Reactor, the Fuel Works, the Uranium Mine, the Workshop and the Electronics Works (2026-12-24,
+  painted with Nano Banana over their own 3D models) have their four views too, `<id>-r0` to `-r3`,
+  for every level. A free colour script brought each building level with the power plant and the
+  ironworks, one setting for its four views. Beside each view lies `<id>-r<k>-snow.png`: what of the
+  model faces the sky, for the snow on its roofs (`assets/source/season-2026-12-23`).
+- `page` is the sheet a picture is packed on where the first one is full: `2` is
+  `public/assets/structures-2.*`.
 - `scale` is the factor on the model's own tile units (`fit` included); `span` the footprint the
   author chose.
 - The water tower, the coaling stage and the Fuel Pump (2026-10-31) have their four views
