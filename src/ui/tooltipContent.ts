@@ -9,6 +9,7 @@
  * (src/data), which names what makes and uses each resource.
  */
 import { content, type Cost } from '../data/content';
+import { buildingAltIn, buildingRecipe } from '../sim/buildings';
 import { itemDef, itemKind, locoDef, wagonDef } from '../gacha/items';
 import { cargoName } from '../sim/cargo';
 import { runsOn } from '../sim/compat';
@@ -25,8 +26,11 @@ import { STR } from '../strings';
 import type { Biome } from '../world/tiles';
 import { biomeTerm } from './biomeTooltip';
 import { fmtDecimal, fmtMoney } from './numberFormat';
+import { offeredSwitches } from './recipeView';
 import { MIN_DAYS, flowText, netPerDay, netText, netTone, perDay, rateText } from './netRate';
-import { makersOf, takenAt, usersOf, type BuildRef } from './resourceOrder';
+import { makersOf, shownCargo, takenAt, usersOf, type BuildRef } from './resourceOrder';
+import { homesFrom } from './needsView';
+import { rules } from '../sim/rules';
 import {
   bad,
   dim,
@@ -282,6 +286,13 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
           ),
         ]
       : [];
+  // homes use it too, from the house level that first asks for it
+  const homes = homesFrom(s.id, rules.needsMul > 0);
+  const works = usersOf(s.id).flatMap((r, i) => [...(i ? [', '] : []), buildingTerm(r, s.tier)]);
+  const users = [
+    ...works,
+    ...(homes === null ? [] : [...(works.length ? [', '] : []), STR.needs.homes(homes)]),
+  ];
   const needs = STR.res.needs[s.id];
   return [
     // the name is written beside the icon, so the icon reads as nothing
@@ -301,7 +312,7 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
       ? [row(STR.res.buying, num(fmtMoney(s.buying)), { tone: 'bad' }), dim(STR.res.buyingHint)]
       : []),
     ...links(STR.res.madeBy, makersOf(s.id)),
-    ...links(STR.res.usedBy, usersOf(s.id)),
+    ...(users.length ? [row(STR.res.usedBy, users)] : []),
     ...links(STR.res.takenAt, takenAt(s.id)),
     ...(needs ? [row(STR.res.neededFor, needs)] : []),
   ];
@@ -314,19 +325,31 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
 export function buildingDefTip(ref: BuildRef, tier: number): TipDoc {
   const def = defOf(ref);
   if (!def) return [title(ref.name)];
-  const recipe =
-    'recipe' in def
-      ? [
-          row(
-            STR.building.recipe,
-            fill(def.altIn ? STR.building.recipeAlt : STR.building.recipeLine, {
-              input: amounts(def.recipe.in),
-              alt: amounts(def.altIn ?? {}),
-              output: amounts(def.recipe.out),
-            }),
-          ),
-        ]
-      : [];
+  const recipe: Block[] = [];
+  if ('recipe' in def) {
+    const of = { id: def.id, level: 1 };
+    const first = buildingRecipe(of);
+    const altIn = buildingAltIn(of);
+    recipe.push(
+      row(
+        STR.building.recipe,
+        fill(altIn ? STR.building.recipeAlt : STR.building.recipeLine, {
+          input: amounts(first.in),
+          alt: amounts(altIn ?? {}),
+          output: amounts(first.out),
+        }),
+      ),
+      ...offeredSwitches(def).map((w) =>
+        row(
+          STR.building.recipeFrom(w.fromLevel),
+          fill(STR.building.recipeLine, {
+            input: amounts(w.recipe.in),
+            output: amounts(w.recipe.out),
+          }),
+        ),
+      ),
+    );
+  }
   return [
     title(def.name),
     ...('produces' in def && def.produces.length
@@ -484,7 +507,7 @@ export function vehicleTip(defId: string, owned: readonly string[]): TipDoc {
       ? [
           row(
             [num(w.capacity)],
-            (w.accepts ?? []).flatMap((c, i) => [...(i ? [' '] : []), res(c)]),
+            shownCargo(w.accepts ?? []).flatMap((c, i) => [...(i ? [' '] : []), res(c)]),
           ),
         ]
       : []),

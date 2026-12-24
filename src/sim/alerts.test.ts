@@ -56,7 +56,7 @@ describe('the alert rows', () => {
   it('leaves the two event rows out: the sim has no events yet', () => {
     expect(ALERT_TYPES).not.toContain('evchoice');
     expect(ALERT_TYPES).not.toContain('evnone');
-    expect(ALERT_TYPES).toHaveLength(18);
+    expect(ALERT_TYPES).toHaveLength(19);
   });
 
   it('starts every alert on the alert icon and the map pin, and a critical pause says why', () => {

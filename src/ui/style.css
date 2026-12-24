@@ -1410,6 +1410,37 @@ body:has(#build-info:not([style*='none'])) #hint {
   font-family: var(--font-mono);
   text-align: right;
 }
+/* the recipes of a works with switches: a row each, the running one marked */
+.bp-recipes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 0;
+}
+.bp-recipes-h {
+  color: var(--text-dim);
+}
+.btn.bp-recipe {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.bp-recipe.on {
+  box-shadow: inset 0 0 0 1px var(--amber);
+}
+.bp-flow {
+  font-family: var(--font-mono);
+}
+.bp-tag {
+  color: var(--text-dim);
+  font-size: 11px;
+  text-align: right;
+}
+.bp-recipe.on .bp-tag {
+  color: var(--amber);
+}
 .flavor {
   font-style: italic;
   color: var(--text-dim);
@@ -7222,4 +7253,81 @@ body:has(#modal-root[style*='display: flex']) #minimap {
 .dp-rl-g:has(> .dp-jam:not(:empty)) {
   flex-wrap: wrap;
   row-gap: 2px;
+}
+
+/* What people need: a name, a bar and a percent a row, what it means under it. */
+.nd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 6px;
+  padding-right: 4px;
+}
+/* the station panel's list runs to its edge, its headings stand in */
+#station-panel .nd {
+  padding: 0 9px;
+}
+#town-panel .nd-sub,
+#town-panel .nd-line {
+  font-size: 11px;
+}
+.nd-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 5ch;
+  align-items: center;
+  gap: 6px;
+}
+.nd-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nd-name::first-letter {
+  text-transform: uppercase;
+}
+.nd-row b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.nd-meter {
+  height: 8px;
+  background: rgb(0 0 0 / 35%);
+}
+.nd-meter i {
+  display: block;
+  height: 100%;
+}
+.nd-row.good i {
+  background: var(--green);
+}
+.nd-row.amber i {
+  background: var(--amber);
+}
+.nd-row.red i {
+  background: var(--red);
+}
+.nd-sub,
+.nd-line {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.nd-sub {
+  opacity: 0.75;
+}
+.nd-line {
+  margin-top: 3px;
+}
+.nd-sub.amber,
+.nd-row.amber b {
+  color: var(--amber);
+  opacity: 1;
+}
+.nd-sub.red,
+.nd-row.red b,
+.nd-line.red {
+  color: #e0736a;
+  opacity: 1;
+}
+.nd-line.dim {
+  opacity: 0.65;
 }

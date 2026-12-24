@@ -120,7 +120,7 @@ export class BuildInfo {
     return costChips(this.atlas, cost);
   }
   /** A recipe in icons: what goes in (or its alternative), an arrow, what comes out. */
-  private recipeLine(r: NonNullable<ToolItem['recipe']>) {
+  private recipeLine(r: Pick<NonNullable<ToolItem['recipe']>, 'in' | 'out' | 'altIn'>) {
     const line = el('div', { class: 'bi-line' }, ...this.amounts(r.in));
     if (r.altIn) line.append(STR.building.or, ...this.amounts(r.altIn));
     if (Object.keys(r.in).length) line.append('→');
@@ -163,6 +163,10 @@ export class BuildInfo {
               STR.toolbar.batches(recipeBatches(item.recipe.perWeek)),
             ),
             this.recipeLine(item.recipe),
+            ...(item.recipe.switches ?? []).flatMap((s) => [
+              sectionHeader(STR.toolbar.secAlso, STR.toolbar.fromLevel(s.fromLevel)),
+              this.recipeLine(s.recipe),
+            ]),
           ]
         : []),
       ...(item.place

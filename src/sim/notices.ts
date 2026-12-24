@@ -3,7 +3,7 @@ import type { Builder } from './build';
 import type { PowerGrid } from './power';
 import type { TrackWear } from './wear';
 import { contractTitle, type ContractBoard } from './contracts';
-import { buildingDef, missingInput } from './buildings';
+import { buildingDef, givesPower, missingInput } from './buildings';
 import { cargoName } from './cargo';
 import { STR } from '../strings';
 import { chipToken } from './chipToken';
@@ -163,12 +163,22 @@ export class Notices {
     };
     /** the funds: under `rules.lowMoneyWarn` they raise a warning */
     money?: number;
+    /** the towns short of a need for a day or more (`Needs.shortTowns`), at their town hall */
+    shortTowns?: { town: string; good: string; x: number; y: number }[];
   }) {
     const now = performance.now() / 1000;
     this.transient = this.transient.filter((t) => (t.expires ?? 0) > now);
     const out: Notice[] = [...this.transient];
     // a train in a jam has the jam's notice and its advice: no second one for being stuck
     const jamIds = new Set((src.jams ?? []).flatMap((j) => j.ids));
+    for (const s of src.shortTowns ?? [])
+      out.push({
+        key: `town${s.x},${s.y}:${s.good}`,
+        kind: 'warn',
+        type: 'townshort',
+        text: STR.needs.short(s.town, cargoName(s.good)),
+        target: { kind: 'tile', x: s.x, y: s.y },
+      });
     for (const t of src.trains) {
       const target = { kind: 'train' as const, id: t.id };
       if (t.state === 'noFuel')
@@ -288,7 +298,7 @@ export class Notices {
       if (b.work) continue;
       const def = buildingDef(b.id);
       const target = { kind: 'tile' as const, x: b.x, y: b.y };
-      if (def.power && !plantsWired.has(`${b.x},${b.y}`))
+      if (givesPower(b) && !plantsWired.has(`${b.x},${b.y}`))
         out.push({
           key: `b${b.x},${b.y}:wire`,
           kind: 'warn',
@@ -298,7 +308,7 @@ export class Notices {
         });
       else if (b.reason === 'inputs') {
         const store = src.builder.stores.worksStore(b);
-        const m = missingInput(def, store);
+        const m = missingInput(b, store);
         out.push({
           key: `b${b.x},${b.y}:in`,
           kind: 'warn',

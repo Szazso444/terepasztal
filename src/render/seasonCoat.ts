@@ -41,7 +41,9 @@ export type Coat =
   /** what people built: snow on its roof and its upper rim */
   | 'built'
   /** an apple tree: a leaf that blooms in spring */
-  | 'bloom';
+  | 'bloom'
+  /** a post of the electric line: snow where its mask has a top, not bar by bar of a lattice */
+  | 'post';
 const COATS: readonly Coat[] = [
   'none',
   'leaf',
@@ -52,6 +54,7 @@ const COATS: readonly Coat[] = [
   'stone',
   'built',
   'bloom',
+  'post',
 ];
 
 /** The kinds by name, the first that fits: `props/oak_1` is asked as `oak`. */
@@ -88,12 +91,17 @@ const DRESSING: readonly [Coat, RegExp][] = [
   ['built', /./],
 ];
 
+/** The posts of the electric line: pylons, poles, masts, take-offs and stay anchors. */
+export function isPost(key: string) {
+  return /^structures\/((pylon|power_line|mast|takeoff)(_\w+)?|stay_anchor)$/.test(key);
+}
+
 /** What the seasons do to the picture with this key (`props/oak_1`). */
 export function coatOf(key: string): Coat {
   const slash = key.indexOf('/'),
     group = key.slice(0, slash),
     name = key.slice(slash + 1);
-  if (group === 'structures') return 'built';
+  if (group === 'structures') return isPost(key) ? 'post' : 'built';
   const list =
     group === 'dressing' ? DRESSING : group === 'props' || group === 'banks' ? PLANTS : [];
   return list.find(([, of]) => of.test(name))?.[0] ?? 'none';
@@ -213,7 +221,17 @@ void main() {
       c = mix(c, toned(vec3(0.82, 0.70, 0.46), light), dry * 0.9 * winter);
     }
     float snow, shine;
-    if (${is('built')}) {
+    if (${is('post')}) {
+      // the mask's top, laid a world px thicker, so that it shows from a step out, and none on a
+      // lower rim: an arm stays dark underneath against the snow behind it
+      vec2 px = 1.0 / vec2(textureSize(uMask, 0));
+      float roof = vMask.x < 0.0 ? 0.0 : max(texture(uMask, vMask).r,
+        texture(uMask, vMask - vec2(0.0, 3.0 * px.y)).r);
+      snow = roof * (1.0 - at(vec2(-1.0, -9.0))) * at(vec2(0.0, 3.0));
+      shine = clamp(0.80 + 0.36 * light + 0.5 * (near - wide), 0.7, 1.0);
+      // the grass at its foot is frosted
+      c = mix(c, toned(vec3(0.88, 0.92, 0.95), min(light * 1.3 + 0.32, 0.9)), green * 0.85 * winter);
+    } else if (${is('built')}) {
       float roof = vMask.x < 0.0 ? 0.0 : texture(uMask, vMask).r;
       snow = clamp(1.0 - at(vec2(-2.0, -7.0)) + roof * 0.95, 0.0, 1.0);
       shine = clamp(0.62 + 0.54 * wide + 0.36 * light + 0.5 * (near - wide), 0.6, 1.0);
@@ -248,6 +266,24 @@ export interface CoatFrame {
   hue: number;
   /** its box in the mask, 0..1 of the mask's size; null without one */
   mask: readonly [x0: number, y0: number, x1: number, y1: number] | null;
+}
+
+/**
+ * Where the roofs' mask of a picture lies, 0..1 of the mask. The mask is of the shipped sheet, whose
+ * pictures have more texels than world pixels; one drawn in code stands on a sheet of its own and
+ * has none, so it takes snow along its upper rim alone.
+ */
+export function roofBox(f: {
+  w: number;
+  texture: {
+    frame: { x: number; y: number; width: number; height: number };
+    source: { width: number; height: number };
+  };
+}): CoatFrame['mask'] {
+  const r = f.texture.frame,
+    { width, height } = f.texture.source;
+  if (r.width <= f.w) return null;
+  return [r.x / width, r.y / height, (r.x + r.width) / width, (r.y + r.height) / height];
 }
 
 /** An autumn colour of its own for each picture, the same every time. */
@@ -341,6 +377,9 @@ export class SeasonCoat {
   private step = STEPS;
   private readonly masks = new Map<string, Texture | null>();
 
+  /** Told whenever the season turns: what draws its own sheets turns with it. */
+  onTurn: ((season: Season) => void) | null = null;
+
   constructor(
     private readonly renderer: Renderer,
     private readonly base: string = import.meta.env.BASE_URL,
@@ -365,8 +404,6 @@ export class SeasonCoat {
     if (coat === 'none') return texture;
     const page = key.slice(0, key.indexOf('/')),
       { pixelWidth: w, pixelHeight: h } = texture.source,
-      r = f.texture.frame,
-      { width: pw, height: ph } = f.texture.source,
       source = this.dress(
         texture.source,
         [
@@ -377,9 +414,7 @@ export class SeasonCoat {
             h,
             coat,
             hue: hueOf(key),
-            mask: MASKED.has(page)
-              ? [r.x / pw, r.y / ph, (r.x + r.width) / pw, (r.y + r.height) / ph]
-              : null,
+            mask: MASKED.has(page) ? roofBox(f) : null,
           },
         ],
         page,
@@ -458,6 +493,7 @@ export class SeasonCoat {
     this.to = to;
     this.k = atOnce ? 1 : 0;
     this.step = -1;
+    this.onTurn?.(season);
     this.update(0);
   }
 

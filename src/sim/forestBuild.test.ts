@@ -19,6 +19,7 @@ import { DEFAULT_RULES, rules } from './rules';
 import { LAST_AGE } from './ages';
 import { setSupplyMode } from './supply';
 import { STR } from '../strings';
+import { inGame } from './unlocks';
 import { waterBehind } from '../testing/harbourGround';
 import { storeWith } from '../testing/storeFixtures';
 
@@ -169,7 +170,9 @@ describe('building on forest', () => {
         expect(c.ok, `${def.id}: ${c.reason}`).toBe(true);
         out.set(`station ${def.id}`, c.cost);
       }
-      for (const def of BUILDING_DEFS.filter((d) => !d.terrain && !d.supply)) {
+      // a works of a hidden age cannot be built at all
+      const built = BUILDING_DEFS.filter((d) => !d.terrain && !d.supply && inGame(`works:${d.id}`));
+      for (const def of built) {
         const { map, builder } = world(fill, true);
         meetOtherRules(map, builder, 'works', def.id);
         const c = builder.checkBuilding(X, Y, def.id);

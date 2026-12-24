@@ -861,6 +861,62 @@
       "author": "Helo Thunder",
       "url": "https://3dwarehouse.sketchup.com/model/907999622951dfdfb37e95cad1ea93e9",
       "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["modern_coach"],
+      "title": "Osobní vůz 2. třídy Bpee",
+      "author": "Petr Š.",
+      "url": "https://3dwarehouse.sketchup.com/model/247d95cfde33c45afb596a154f0a2d9",
+      "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["container_flat"],
+      "title": "Lgjns-wk",
+      "author": "Rasmus R.",
+      "url": "https://3dwarehouse.sketchup.com/model/ae04dbe51bdafed1eb34db531a289b8e",
+      "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["sliding_van"],
+      "title": "Hbbins",
+      "author": "Rasmus R.",
+      "url": "https://3dwarehouse.sketchup.com/model/556a0b9a789abc71eb34db531a289b8e",
+      "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["mail_van"],
+      "title": "ČSD Gbkkqs-z railway mail car",
+      "author": "Petr Š.",
+      "url": "https://3dwarehouse.sketchup.com/model/1964743e3d8100aff7034dab0beb70c5",
+      "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["cement_silo"],
+      "title": "ČSD class Raj \"Rajka\" or \"onion\" to transport cement",
+      "author": "Petr Š.",
+      "url": "https://3dwarehouse.sketchup.com/model/444bba0774dabe0d1d8ef23228237d0b",
+      "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["coil_wagon"],
+      "title": "ERR - Steel Coil Transporter - Shimmns",
+      "author": "trainboy2004",
+      "url": "https://3dwarehouse.sketchup.com/model/a9c9ad88e5b800ae810c01b1498aa2b",
+      "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["sleeping_car"],
+      "title": "Sleeping carriage CIWL type Z (1926)",
+      "author": "Dominik P.",
+      "url": "https://3dwarehouse.sketchup.com/model/3ad93dc9-96ee-4d9a-a3a8-98cbea5996c9",
+      "licence": "3dw-gml"
     }
   ]
 }

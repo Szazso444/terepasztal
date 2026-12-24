@@ -3,7 +3,8 @@ import type { AgeSnapshot } from '../sim/ages';
 import { STR } from '../strings';
 import { ageNews } from './ageNews';
 import { AgeScreen } from './ageScreen';
-import { ageName, levelLine, newsLines } from './ageTooltip';
+import { ageName, fmtGoal, levelLine, newsLines } from './ageTooltip';
+import { servedGoal, serving } from '../testing/ageSnapshots';
 import { footerLayout } from './kit';
 
 // the buttons play a sound when clicked; the context that plays it is a browser's
@@ -40,15 +41,8 @@ class FakeEl {
   }
 }
 
-/** Chunks enough for the Diesel goal, no residents. */
-const DIESEL: AgeSnapshot = {
-  depots: 1,
-  population: 0,
-  earned: 0,
-  substations: 0,
-  wires: 0,
-  chunks: 17,
-};
+/** Residents enough for the Diesel goal and no more. */
+const DIESEL: AgeSnapshot = serving(1);
 
 describe('AgeScreen', () => {
   const economy = { tier: 0, ageReady: true };
@@ -103,9 +97,9 @@ describe('AgeScreen', () => {
   it('shows the goals that were met and what the age brings', () => {
     screen.onOpen();
     const text = body();
-    // of the two alternatives, the one that carries the age
-    expect(text).toContain(STR.ages.goal.chunks);
-    expect(text).not.toContain(STR.ages.goal.population);
+    const { level, target } = servedGoal(1);
+    expect(text).toContain(STR.ages.served.name(level));
+    expect(text).toContain(`${fmtGoal('served', target)} / ${fmtGoal('served', target)}`);
     expect(text).toContain(STR.ages.screen.lead);
     const lines = newsLines(ageNews(1));
     expect(lines.length).toBeGreaterThan(0);

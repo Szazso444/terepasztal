@@ -143,6 +143,17 @@ export class Catenary {
     if (this.live[k]) return true;
     return this.legacy && this.tiles.has(k) && !!this.legacyPowered?.(x, y);
   }
+  /** Is the tile inside the radius of a powered substation (a Battery), wire or not? */
+  inReach(x: number, y: number) {
+    return this.substations.some(
+      (s) =>
+        s.powered &&
+        x >= s.x - s.radius &&
+        x < s.x + s.w + s.radius &&
+        y >= s.y - s.radius &&
+        y < s.y + s.h + s.radius,
+    );
+  }
   substationAt(x: number, y: number): Substation | null {
     if (x < 0 || y < 0 || x >= this.map.w || y >= this.map.h) return null;
     const i = this.owner[this.key(x, y)];

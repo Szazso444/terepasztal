@@ -29,6 +29,8 @@ export interface LinesideEnv {
   /** any track at all on the tile */
   track(x: number, y: number): boolean;
   road?(x: number, y: number): boolean;
+  /** a contact wire hangs over the tile: its masts stand there, and no telegraph pole */
+  wired?(x: number, y: number): boolean;
 }
 
 /** Tiles between two telegraph poles, and the shortest stretch of line that gets them. */
@@ -39,6 +41,8 @@ const WIRE_MAX = 6;
 /** How far from the middle of the line each thing stands (tiles). */
 const POLE_OFF = 0.82,
   STONE_OFF = 0.62,
+  /** beyond where the masts of a wired line stand */
+  STONE_CLEAR = 1.15,
   HUT_OFF = 1.05,
   CRANE_OFF = 0.62,
   BOX_OFF = 0.8,
@@ -235,6 +239,15 @@ export function planLineside(
       }
     }
   }
+  /** Is tile `i` of a run, or its pole's tile or one beside that, under a contact wire? */
+  const besideWire = (r: Run, i: number) => {
+    if (!env.wired) return false;
+    const rail = beside(r, i, 0),
+      pole = beside(r, i, 1);
+    return [rail, pole, ...DIR_DX.map((dx, d) => ({ x: pole.x + dx, y: pole.y + DIR_DY[d] }))].some(
+      (t) => env.wired!(t.x, t.y),
+    );
+  };
   // a water crane by each depot and station, on the nearest line
   for (const s of [...sites].sort((a, b) => (a.key < b.key ? -1 : 1))) {
     if (s.kind !== 'depot' && s.kind !== 'station') continue;
@@ -252,9 +265,18 @@ export function planLineside(
       return hash2(t.x + map.originX, t.y + map.originY, map.seed + 951);
     };
     near.sort((a, b) => Math.abs(a.d - 2) - Math.abs(b.d - 2) || by(a) - by(b));
+    // nor under a contact wire, whose masts it would tangle with
     for (const { r, i } of near)
-      if (put(r, i, CRANE_OFF, alongAxis('water_crane', cross(r.axis)), 'crane')) break;
+      if (
+        !besideWire(r, i) &&
+        put(r, i, CRANE_OFF, alongAxis('water_crane', cross(r.axis)), 'crane')
+      )
+        break;
   }
+  const wiredBetween = (r: Run, from: number, to: number) => {
+    for (let i = from + 1; i < to; i++) if (besideWire(r, i)) return true;
+    return false;
+  };
   // the poles, every fourth tile or the one beside it, and a wire from each to the next; one that
   // no wire reaches is left out
   for (const r of runs) {
@@ -268,10 +290,14 @@ export function planLineside(
     for (let i = 0; i < r.n; i++) {
       if (mod(along(r, i), POLE_STEP) !== 0) continue;
       for (const k of [i, i + 1, i - 1]) {
-        if (k < 0 || k >= r.n) continue;
+        if (k < 0 || k >= r.n || besideWire(r, k)) continue;
         const p = put(r, k, POLE_OFF, alongAxis('telegraph_pole', r.axis), 'pole');
         if (!p) continue;
-        const hung: boolean = !!last && k - last.i <= WIRE_MAX && last.p.level === p.level;
+        const hung: boolean =
+          !!last &&
+          k - last.i <= WIRE_MAX &&
+          last.p.level === p.level &&
+          !wiredBetween(r, last.i, k);
         if (last && hung) {
           out.push(wire(map, r.axis, last.p, p, (t) => free(t, p.level)));
           last.hung = true;
@@ -285,8 +311,11 @@ export function planLineside(
   for (const r of runs)
     for (let i = 0; i < r.n; i++) {
       const at = along(r, i);
-      if (WIRED.has(r.cls) && mod(at, STONE_EVERY) === STONE_AT && r.n >= POLE_RUN)
-        put(r, i, -STONE_OFF, 'distance_stone', 'stone');
+      if (WIRED.has(r.cls) && mod(at, STONE_EVERY) === STONE_AT && r.n >= POLE_RUN) {
+        const rail = beside(r, i, 0),
+          off = env.wired?.(rail.x, rail.y) ? STONE_CLEAR : STONE_OFF;
+        put(r, i, -off, 'distance_stone', 'stone');
+      }
       // the platelayers' hut, and what they work with on the next tile
       if (r.n < HUT_AT || mod(at, HUT_EVERY) !== HUT_AT || i + 1 >= r.n) continue;
       const c = beside(r, i, 0),

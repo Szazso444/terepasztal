@@ -1,5 +1,7 @@
 import { AtlasBuilder, type AtlasImage } from '../engine/atlas';
 import { addBridgeFrames } from './bridges';
+import { addElectricFrames } from './electric';
+import { AGE_WORKS, ageWorks } from './ageWorks';
 import { residence, windmill, upgradedWorks, CIVIC_OX, CIVIC_OY } from './civic';
 import { PAL, shade, type RGB } from './palette';
 import { PixelBuf } from './pixels';
@@ -10,7 +12,6 @@ import {
   BUILDING_SPRITES,
   DECOR_SPRITES,
   HOUSE_SPRITES,
-  powerLine,
   ground,
   shadowRect,
   shadowEllipse,
@@ -809,6 +810,17 @@ export function generateStructuresAtlas(): AtlasImage {
     for (let l = 2; l <= 4; l++)
       addTurns(ab, `structures/${id}_lv${l}`, () => upgradedWorks(gen(), l), CIVIC_OX, CIVIC_OY);
   }
+  // these have a drawing for every rotation, so no turn of theirs is a placeholder
+  for (const id of AGE_WORKS)
+    for (let l = 1; l <= 4; l++)
+      ageWorks(id, l).forEach(({ b, ax, ay }, rot) =>
+        ab.add(
+          `structures/${id}${l > 1 ? '_lv' + l : ''}${rot ? '_r' + rot : ''}`,
+          b.toImageData(),
+          ax,
+          ay,
+        ),
+      );
   for (let l = 1; l <= 4; l++)
     addTurns(
       ab,
@@ -835,6 +847,6 @@ export function generateStructuresAtlas(): AtlasImage {
     const level = Math.min(4, look > 9 ? Math.floor(look / 10) : look);
     addTurns(ab, `structures/townhouse_${look}`, () => residence(level), CIVIC_OX, CIVIC_OY);
   }
-  ab.add('structures/power_line', powerLine().toImageData(), 8, 35);
+  addElectricFrames(ab);
   return ab.build(2048);
 }

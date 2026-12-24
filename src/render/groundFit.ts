@@ -1,4 +1,5 @@
 import { HALF_H, HALF_W } from '../engine/iso';
+import type { Season } from '../sim/weather';
 import { hash2 } from '../engine/rng';
 import { Material } from './landscapeModel';
 
@@ -522,6 +523,14 @@ export function footScatter(
 
 /** A pebble's ground shadow (at `alpha`), its body and its lit top. */
 export const PEBBLE_COLOURS = { shadow: 0x464838, alpha: 0.35, body: 0xa8a28c, top: 0xc4bea6 };
+/** What the tufts turn to with the season; in the others they keep their ground's colours. */
+export const SEASON_TUFTS: Partial<
+  Record<Season, { blade: [number, number]; highlight: [number, number] }>
+> = {
+  autumn: { blade: [0x7a6434, 0xa08846], highlight: [0x8e7a40, 0xbca65a] },
+  // frosted: nearly the snow's own value
+  winter: { blade: [0x8f9a90, 0xb4bfb4], highlight: [0xc8d0c8, 0xe6ebe6] },
+};
 /** Tuft blades in the dark (shaded) and light shade, with their highlight, by ground. */
 export const TUFT_COLOURS: Record<
   Exclude<FootGround, 'none'>,

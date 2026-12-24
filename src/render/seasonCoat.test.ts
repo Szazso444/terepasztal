@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SEASONS } from '../sim/weather';
-import { SEASON_LOOK, coatFrames, coatOf, coatVertices, hueOf } from './seasonCoat';
+import { SEASON_LOOK, coatFrames, coatOf, coatVertices, hueOf, roofBox } from './seasonCoat';
 
 type Frames = Record<string, { x: number; y: number; w: number; h: number }>;
 const page = (name: string) =>
@@ -24,6 +24,8 @@ describe('what a season does to a picture', () => {
     expect(coatOf('dressing/hedge_A')).toBe('evergreen');
     expect(coatOf('dressing/fence_A')).toBe('built');
     expect(coatOf('structures/station_1')).toBe('built');
+    for (const post of ['pylon_x', 'power_line', 'mast_6', 'mast_post', 'takeoff_y', 'stay_anchor'])
+      expect(coatOf(`structures/${post}`), post).toBe('post');
     expect(coatOf('rolling/load_logs_f0')).toBe('none');
   });
 
@@ -96,6 +98,16 @@ describe('the pass over a sheet', () => {
 });
 
 describe('the mask of the roofs', () => {
+  it('is for the shipped pictures: one drawn in code is on another sheet', () => {
+    const frame = { x: 100, y: 50, width: 80, height: 40 },
+      source = { width: 400, height: 200 };
+    expect(roofBox({ w: 20, texture: { frame, source } })).toEqual([0.25, 0.25, 0.45, 0.45]);
+    expect(roofBox({ w: 80, texture: { frame, source } })).toBeNull();
+  });
+  it('every shipped picture of a building is told from a drawn one', () => {
+    const { resolution } = JSON.parse(readFileSync('public/assets/structures.json', 'utf8'));
+    expect(resolution).toBeGreaterThan(1);
+  });
   it('was made from the sheet of buildings that ships: run roof_snow.py again when it changes', () => {
     const sheet = readFileSync('public/assets/structures.png'),
       mask = readFileSync('public/assets/structures-snow.png'),

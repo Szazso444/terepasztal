@@ -5,7 +5,7 @@ import { tileToWorld } from '../engine/iso';
 import { Rng } from '../engine/rng';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
-import { DayNight, Fog, Glows, GroundLights, insideAt, Smoke, surfaceVersions } from './fx';
+import { DayNight, Fog, Glows, GroundLights, insideAt, BEAM, Smoke, surfaceVersions } from './fx';
 
 const ATLAS = {
   get: () => ({ texture: Texture.EMPTY, anchorX: 0.5, anchorY: 0.5 }),
@@ -248,10 +248,26 @@ describe('Glows', () => {
       1,
     );
     const w = tileToWorld(5.5, 4.9);
-    expect(layer.children).toHaveLength(1);
+    // the lamp, the beam it throws on the rails ahead, and the cone that joins the two
+    expect(layer.children).toHaveLength(3);
+    const cone = layer.children[2],
+      mouth = cone.toGlobal({ x: 0, y: 0 });
+    expect(mouth.x).toBeCloseTo(layer.children[0].x, 4);
+    expect(mouth.y).toBeCloseTo(layer.children[0].y, 4);
     expect(layer.children[0].x).toBe(Math.round(w.x));
     expect(layer.children[0].y).toBe(Math.round(w.y - 6 - 10.4));
-    expect(layer.children[0].scale.x).toBe(0.6);
+    // a disc of 64 texels, 6 world px across
+    expect(layer.children[0].scale.x).toBe(6 / 64);
+    // from the nose, on the rail there, half a tile ahead of an engine without a measured length
+    const beam = layer.children[1],
+      nose = tileToWorld(5.5, 5);
+    expect(beam.x).toBeCloseTo(nose.x, 6);
+    expect(beam.y).toBeCloseTo(nose.y - 10.5, 6);
+    // and it reaches its length along the heading
+    const end = beam.toGlobal({ x: 128, y: 0 }),
+      far = tileToWorld(5.5 + BEAM.long, 5);
+    expect(end.x).toBeCloseTo(far.x, 4);
+    expect(end.y).toBeCloseTo(far.y - 10.5 - BEAM.long, 4);
   });
 
   it("keeps any other engine's lamp ahead of its middle, level without a rail height", () => {
@@ -260,7 +276,7 @@ describe('Glows', () => {
     const w = tileToWorld(5.36, 5);
     expect(layer.children[0].x).toBe(Math.round(w.x));
     expect(layer.children[0].y).toBe(Math.round(w.y) - 8);
-    expect(layer.children[0].scale.x).toBe(1);
+    expect(layer.children[0].scale.x).toBe((1.5 * 6) / 64);
   });
 });
 

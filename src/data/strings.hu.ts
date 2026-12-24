@@ -33,6 +33,8 @@ const grouped = (v: number) => Math.round(v).toLocaleString('en-US').replace(/,/
 const money = (v: number) => `${grouped(v)}\u00a0$`;
 /** A number with a decimal comma. */
 const dec = (v: number, digits = 2) => v.toFixed(digits).replace('.', ',');
+/** The article before a level read as an ordinal: "az 1.", "az 5.", else "a 2.". */
+const az = (level: number) => (level === 1 || level === 5 ? 'az' : 'a');
 /** A number as it is, with a decimal comma. */
 const comma = (v: number) => String(v).replace('.', ',');
 
@@ -192,6 +194,14 @@ export const HU: Strings = {
       wires: 'Láncolj távvezeték-oszlopokat az erőműtől a sínekig.',
       chunks: 'Vegyél földet: nyisd meg az áttekintő térképet, és kattints egy szomszédos chunkra.',
     },
+    served: {
+      name: (level: number) =>
+        level > 1 ? `Ellátott lakosok, ${level}. szintű házban` : 'Ellátott lakosok',
+      unit: (level: number) =>
+        level > 1 ? `ellátott lakos ${level}. szintű házban` : 'ellátott lakos',
+      how: (level: number, goods: string[]) =>
+        `${level > 1 ? `Fejleszd a házakat ${level}. szintre` : 'Építs lakóházakat'}, és legyen bennük mindig: ${goods.map((g) => g.toLowerCase()).join(', ')}.`,
+    },
     anyOf: 'Ezek egyike:',
     anyOfMet: 'Ezek egyike: teljesítve',
     ready: 'kész',
@@ -213,6 +223,7 @@ export const HU: Strings = {
       services: (n: number) => `${n} városi épület`,
       tools: (n: number) => `${n} eszköz`,
       works: (n: number) => `${n} üzem`,
+      recipes: (n: number) => `${n} üzemi recept`,
       electric: (n: number) => `${n} áramellátási mód`,
       engines: (n: number) => `${n} mozdonyrecept`,
       wagons: (n: number) => `${n} kocsirecept`,
@@ -221,6 +232,7 @@ export const HU: Strings = {
       where: (places: string) => `Itt találod: ${places}.`,
       place: {
         build: 'az építősáv',
+        panel: 'az üzem panelje',
         craft: 'a Gyártás (e korszak receptjei megnyílnak)',
         contracts: 'a Szerződések',
       },
@@ -229,7 +241,7 @@ export const HU: Strings = {
         `Nincs benne semmi új építeni vagy gyártani: csak az épületek fejleszthetők mostantól ${n}. szintig.`,
     },
     hint: (hours: number) =>
-      `Egy korszak akkor áll készen, ha minden hozzá tartozó cél teljesült; az „Ezek egyike” alatt egy cél is elég. A célokat ${hours === 1 ? 'óránként' : `${hours} óránként`} ellenőrzi a játék. A kész korszak nem kezdődik el magától: a dátum melletti folyamatjelző helyén gomb jelenik meg, és a korszak akkor kezdődik, ha belépsz. Ha mögötte újabb is kész, az következik. A mozdonyok és a kocsik receptjei a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le, a későbbi korszakból megmaradt recept pedig zárolva vár, amíg az a korszak el nem kezdődik. A mozdonynak viszont olyan vonal kell, amely elbírja az osztályát.`,
+      `Egy korszak akkor áll készen, ha minden hozzá tartozó cél teljesült. A célokat ${hours === 1 ? 'óránként' : `${hours} óránként`} ellenőrzi a játék. A kész korszak nem kezdődik el magától: a dátum melletti folyamatjelző helyén gomb jelenik meg, és a korszak akkor kezdődik, ha belépsz. Ha mögötte újabb is kész, az következik. A mozdonyok és a kocsik receptjei a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le, a későbbi korszakból megmaradt recept pedig zárolva vár, amíg az a korszak el nem kezdődik. A mozdonynak viszont olyan vonal kell, amely elbírja az osztályát.`,
     unlocksIn: (age: string) => `Zárolva. Feloldás: ${age}`,
     reachFirst: (age: string) => `Előbb el kell érni: ${age}.`,
     news: {
@@ -238,6 +250,7 @@ export const HU: Strings = {
       services: 'Város és szolgáltatások: {list}',
       tools: 'Eszközök: {list}',
       works: 'Művek: {list}',
+      recipes: 'Üzemi receptek: {list}',
       electric: 'Villamosítás: {list}',
       engines: 'Mozdonyreceptek: {list}',
       wagons: 'Kocsireceptek: {list}',
@@ -248,10 +261,14 @@ export const HU: Strings = {
       servicesCount: (n: number) => `${n} épületfajta`,
       toolsCount: (n: number) => `${n} eszköz`,
       worksCount: (n: number) => `${n} mű`,
+      recipesCount: (n: number) => `${n} recept`,
       electricCount: (n: number) => `${n} áramellátás`,
       enginesCount: (n: number) => `${n} mozdony`,
       wagonsCount: (n: number) => `${n} kocsi`,
       contractsCount: (n: number) => `${n} fajta`,
+      need: 'Új szükséglet: {list}',
+      needItem: (good: string, level: number) => `${good}, ${az(level)} ${level}. szintű háztól`,
+      needsCount: (n: number) => `${n} szükséglet`,
     },
   },
   overview: {
@@ -394,6 +411,21 @@ export const HU: Strings = {
     click: 'Kattints a lerakáshoz.',
     label: (n: number) => `${n}/hét`,
   },
+  powerNet: {
+    joins: (list: string) => `Vezeték köti ide: ${list}`,
+    joinsNothing: 'Nincs bekötve',
+    pylons: (n: number) => `${n} nagyfeszültségű oszlop`,
+    poles: (n: number) => `${n} villanyoszlop`,
+    plants: (n: number) => (n === 1 ? 'egy erőmű' : `erőművek (${n})`),
+    batteries: (n: number) => `${n} akkumulátor`,
+    plantAlone:
+      'Vidd el egy akkumulátorig nagyfeszültségű oszlopokkal vagy villanyoszlopokkal. Amíg nincs akkumulátor, a sín melletti villanyoszlopok táplálják a vezetéket.',
+    batteryAlone: 'Erőműtől nagyfeszültségű oszlopok vagy villanyoszlopok kellenek hozzá.',
+    noPlant: 'Ezek mögött a vezetékek mögött nincs erőmű: vezesd el őket egyig.',
+    behind: (rate: number) =>
+      `Az erőművei hetente ${amountOf('power', rate)} mennyiséget termelnek`,
+    load: (pct: number) => `A vonatok az átereszthető áram ${pct}%-át veszik fel`,
+  },
   decorInfo: {
     reach: (r: number) => `Hatósugár: ${r} csempe`,
     serves: (n: string) => `Kiszolgálja: ${n}`,
@@ -500,6 +532,11 @@ export const HU: Strings = {
   },
   minimap: { title: 'Felmérés' },
   build: {
+    pylonJoins: (list: string) => `Csatlakozik: ${list}.`,
+    pylonAlone:
+      'Semmihez sem csatlakozik: az oszlop 8 mezőre ér el másik nagyfeszültségű oszlopig, 4 mezőre erőműig vagy akkumulátorig.',
+    pylonRun: (n: number, cost: string) => `${n} oszlop: ${cost}`,
+    pylonBroken: 'A vezeték kettészakad: a közbeeső talajra nem állítható oszlop.',
     offMap: 'A térképen kívül',
     locked: 'Feltérképezetlen terület',
     underSea: 'A tenger alatt: itt nem lehet építeni',
@@ -609,6 +646,10 @@ export const HU: Strings = {
     funds: 'Nincs elég pénz',
     tierLocked: (t: number) => `Ez kell hozzá: ${ageLabel(t)}`,
     supplyLocked: 'Nem része ennek a játéknak a termelési láncában',
+    notInGame: 'Még nincs benne a játékban',
+    recipeLevel: (level: number) => `${level}. szint kell hozzá`,
+    noRecipe: 'Ennek az épületnek nincs ilyen receptje',
+    worksGone: 'Az az épület már nincs ott',
     needDeposit: (k: string) => `Lelőhely kell a csempére: ${deposit(k)}`,
     nothingOn: {
       water: 'Vízre semmi sem építhető.',
@@ -752,6 +793,8 @@ export const HU: Strings = {
     secCost: 'Költség',
     cardMore: 'Lejjebb folytatódik: görgess',
     secMakes: 'Termel',
+    secAlso: 'Vagy átállítható',
+    fromLevel: (level: number) => `${level}. szinttől`,
     secWhere: 'Hova kerülhet',
     secRun: 'A most húzott szakasz',
     batches: (n: number) => `${n} adag hetente`,
@@ -789,12 +832,15 @@ export const HU: Strings = {
       facing: (r: number) =>
         `✓ szabad csempe sín mellett, elejével a sín felé\nR → többi oldal\n≤ ${r} csempe: az állomások is ebből kapnak`,
       powerLine:
-        'Sínre vagy bármilyen szabad csempére. Az oszlopok 2 csempén belül kapcsolódnak egymáshoz és az erőműhöz; egy feszültség alatti oszloptól 1 csempén belül feszültség alá kerül a sín.',
+        'Sínre vagy bármilyen szabad csempére. Az oszlopok 2 csempén belül kapcsolódnak egymáshoz és az erőműhöz; egy feszültség alatti oszloptól 1 csempén belül feszültség alá kerül a sín. Ha már áll akkumulátor, csak az akkumulátorok hatósugarában lévő vezeték él.',
       building: '✓ fű · erdő · homok · sík domb',
       works: '✓ fű · erdő · homok · sík domb\n↔ legközelebbi készlet · sín nem kell',
       deposit: (k: string) =>
         `✓ lelőhely: ${deposit(k)}, a térképen jelölve\n↔ legközelebbi készlet · sín nem kell`,
-      plant: '✓ fű · erdő · homok · sík domb\n→ távvezeték-oszlopok → sín',
+      plant:
+        '✓ fű · erdő · homok · sík domb\n→ villanyoszlopok vagy nagyfeszültségű oszlopok → akkumulátor → sín, házak\namíg nincs akkumulátor: elég az oszlop a sín mellett',
+      pylon:
+        '✓ fű · erdő · homok · sík domb; sín és út nem\n≤ 8 csempe: másik oszlop · ≤ 4: erőmű, akkumulátor\nhúzás → egész sor',
       reclass:
         'Kattints egy elemre, vagy húzd végig a vonalon. Ami nem illeszkedik, az marad, és pirossal látszik.',
       ground:
@@ -877,6 +923,12 @@ export const HU: Strings = {
   building: {
     title: (name: string, level: number) => `${name} · ${level}. szint`,
     recipe: 'Recept',
+    recipesHead: (level: number) => `Receptek, heti mennyiség ${az(level)} ${level}. szinten`,
+    inUse: 'Ez fut',
+    use: 'Átállítás',
+    recipeFrom: (level: number) => (level > 1 ? `${level}. szinttől` : 'Vagy'),
+    recipeOpens: (level: number, recipe: string) => `A ${level}. szinten nyílik: ${recipe}`,
+    feedsGrid: 'Az áramát a villanyvezetékekbe adja.',
     rate: 'Jelenlegi ütem',
     maxRate: 'Teljes ütem',
     status: 'Állapot',
@@ -1175,6 +1227,7 @@ export const HU: Strings = {
       trackbroken: 'Tönkrement a sín',
       full: 'Megtelt a készlet',
       starved: 'Az üzemnek nincs alapanyaga',
+      townshort: 'Egy város hiányt szenved',
       contract: 'Veszélyben egy szerződés',
       jam: 'Torlódik egy csomópont',
       trackworn: 'Kopik a sín',
@@ -2754,6 +2807,7 @@ export const HU: Strings = {
       sales: 'Eladások / nap',
       contracts: 'Szerződéses kifizetések / nap',
       fares: 'Jegybevétel / nap',
+      town: 'Eladás a lakosoknak / nap',
       gains: 'Jutalmak és ajándékok / nap',
       purchases: 'Vásárolt áru / nap',
       upkeep: 'Fenntartás és javítás / nap',
@@ -2910,6 +2964,7 @@ export const HU: Strings = {
     growth: (perWeek: number) => `Növekedés: +${perWeek} fő / hét`,
     noGrowth: 'Növekedés: nincs (nincs élelem)',
     growthCapped: 'A növekedés a szabad férőhelyeknél megáll; élelem is kell hozzá',
+    growthShort: (goods: string) => `Növekedés: nincs (hiányzik: ${goods})`,
     capacityHint: 'A férőhelyekhez építs vagy fejlessz lakóházakat',
     fullHousing: 'A lakóházak megteltek; építs vagy fejlessz újakat',
     newcomers: (town: string, n: number) => `${town}: ${n} új lakos költözött be`,
@@ -2958,11 +3013,39 @@ export const HU: Strings = {
     cap: (cap: number, need: number) =>
       `A raktárba legfeljebb ${cap} fér, az ár és a tartalék ${need}: tarts vissza kevesebbet, vagy építs raktárt`,
     noPlot: 'Nincs szabad telek a közelben',
+    short: (good: string) => `Hiányzik: ${good.toLowerCase()}. Addig nem épül új ház`,
+    unready: (good: string) => `A következő házszinthez itt nincs elég ${good.toLowerCase()}`,
     ageLocked: (level: number) =>
-      `Megteltek a házak: a ${level}. házszint egy későbbi korszakban nyílik meg`,
+      `Megteltek a házak: ${az(level)} ${level}. házszint egy későbbi korszakban nyílik meg`,
     ranks: ['Tanya', 'Falu', 'Kisváros', 'Város'],
     rankUp: (town: string, rank: number) =>
       `${town} mostantól ${['tanya', 'falu', 'kisváros', 'város'][rank]}`,
+  },
+  needs: {
+    short: (town: string, good: string) => `${town}: nincs elég ${good.toLowerCase()}`,
+    leaving: (town: string, good: string) =>
+      `Elköltöznek innen: ${town}. Nincs elég ${good.toLowerCase()}`,
+    upgradeShort: (good: string) =>
+      `Nincs elég ${good.toLowerCase()}: előbb egy teljes napig minden szükséglet meglegyen`,
+    upgradeWait: 'Előbb egy teljes napig minden szükséglet meglegyen',
+    title: 'Szükségletek',
+    percent: (n: number) => `${n}%`,
+    facts: (perWeek: string, days: string | null, price: string) =>
+      `${perWeek} hetente · ${days === null ? 'most nem fogy' : `készlet ${days} napra`} · ${price} egységenként`,
+    weekly: (money: string) => `Amit a lakosok hetente fizetnek: kb. ${money}`,
+    since: (days: number) =>
+      days < 1 ? 'Kevesebb mint egy napja hiányzik' : `${days} napja hiányzik`,
+    status: (since: string, then: string) => `${since}: ${then}`,
+    stallSoon: (days: number) => `${days} nap után senki sem költözik be`,
+    stalled: 'senki sem költözik be',
+    leaveIn: (days: number) => `senki sem költözik be; ${days} nap múlva elkezdenek elköltözni`,
+    leavingNow: 'senki sem költözik be, és a lakók elköltöznek',
+    next: (level: number, goods: string) => `A ${level}. szintű ház ezt is kéri: ${goods}`,
+    goodAt: (good: string, makers: string) => (makers ? `${good} (${makers})` : good),
+    homes: (level: number) => `Otthonok (${level}. szinttől)`,
+    powered: 'A házban van áram',
+    unpowered: (line: string, battery: string) =>
+      `Nincs áram. Kell egy ${line} a háztól egy mezőn belül, vagy a közelben egy feszültség alatti ${battery}`,
   },
   house: {
     level: (l: number) => `${l}. szint`,
@@ -2974,6 +3057,8 @@ export const HU: Strings = {
     growth: 'Következő lakos',
     growthIn: (days: number) => `${days} nap múlva`,
     growthNoFood: 'nincs élelem, senki sem költözik be',
+    growthNoTown: 'egy városhoz sem tartozik, ezért senki sem költözik be',
+    growthShort: (goods: string) => `nincs elég ${goods}, senki sem költözik be`,
     full: 'tele',
     makeRoom: 'Fejleszd ezt a lakóházat, hogy több lakos férjen el',
     autoUpgrade: (days: number) => `Fejlesztés több otthonhoz (építés: ${days} nap)`,
@@ -3154,6 +3239,7 @@ export const HU: Strings = {
       trains: 'Vonatok',
       signals: 'Jelzők',
       goods: 'Áruk és termelés',
+      needs: 'Mi kell az embereknek',
       contracts: 'Szerződések',
       market: 'Piac és gyártás',
       ages: 'Korszakok',
@@ -3319,6 +3405,7 @@ export const HU: Strings = {
       colGives: 'Ad',
     },
     trains: {
+      plantFrom: (name: string, level: number) => `${name} (${level}. szinttől)`,
       consistHead: 'Szerelvények',
       build:
         'Új vonatot a {depot} képernyőn állítasz össze: megadod, melyik pályaudvarról gördüljön ki, milyen mozdonyokkal és kocsikkal, milyen útvonalon, és ha akarod, a nevét is. Az {dispatch} gomb kiküldi egy kapun.',
@@ -3348,6 +3435,8 @@ export const HU: Strings = {
       electricHead: 'Villamos üzem',
       electric:
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',
+      highVoltage:
+        'Az áramot messzire így viheted: állíts fel oszlopokat ({pylon}) az erőműtől. Egy szakasz {span} mezőt hidal át, erőműnél és akkumulátornál ({battery}) {end} mezőt. A talajon semmit sem táplálnak, és a villanyoszlopokhoz nem csatlakoznak. A vonal végén akkumulátor ({battery}) kell: onnan táplálja a vezetékeket, és a mellette álló villanyoszlopok viszik tovább.',
       colSupply: 'Áramellátás',
       colCeiling: 'Sebességkorlát, csempe/s',
       colAbout: 'Mi ez',
@@ -3387,6 +3476,8 @@ export const HU: Strings = {
         'A {windmill} minden szinttel adagonként {n} egységgel több élelmet is ad ({food}).',
       colWorks: 'Mű',
       colRecipe: 'Recept',
+      other: '; vagy {recipe}',
+      otherFrom: (level: number) => `; ${level}. szinttől: {recipe}`,
       colBatches: 'Adag hetente',
       colAge: 'Korszak',
       allHead: 'Minden áru',
@@ -3451,6 +3542,23 @@ export const HU: Strings = {
       colQuality: 'Minőség',
       colCostMul: 'Ár',
       colSize: 'Méret',
+    },
+    needs: {
+      intro:
+        'Egy Lakóház lakói a városuk raktárából fogyasztanak. A magasabb szintű ház mindent kér, amit az alacsonyabbak, és még többet.',
+      head: ['Szükséglet', 'Házszinttől', 'Lakónként hetente', 'Évszakonként'] as readonly string[],
+      rulesHead: 'Ha valami hiányzik',
+      met: (share: string) =>
+        `Egy szükséglet akkor teljesül, ha a lakók a fogyasztásuk ${share} részét megkapják.`,
+      stall: (days: number) => `${days} nap hiány után senki sem költözik a házba.`,
+      leave: (days: number, share: string) =>
+        `${days} nap hiány után naponta a lakók ${share} része elköltözik, legalább egy, amíg annyian nem maradnak, ahányan az eggyel kisebb szinten elférnek.`,
+      upgrade: 'Egy ház csak akkor fejleszthető, ha egy teljes napig minden szükséglete megvolt.',
+      power:
+        'Áram akkor jut a házba, ha egy mezőn belül feszültség alatti Távvezeték van, vagy egy feszültség alatti Akkumulátor elér hozzá.',
+      payHead: 'Ki fizet',
+      pay: 'A lakók minden játékórában fizetnek azért, amit a raktáraidból elvisznek. Egy napnál kisebb készletnél az alapár {short} részét, öt vagy több napra elég készletnél {glut} részét fizetik. A piacon vett élelemért nem fizetnek.',
+      off: 'A szükségletek ki vannak kapcsolva a játék hangolásában: az emberek csak élelmet kérnek.',
     },
     ages: {
       intro: 'Minden korszak új dolgokat nyit meg.',

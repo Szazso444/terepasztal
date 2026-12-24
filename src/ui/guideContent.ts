@@ -7,7 +7,8 @@
 import { content, type Cost } from '../data/content';
 import { CRAFT_CONFIG, CRAFT_TIERS } from '../gacha/crafting';
 import { LEVEL_CAP, STAT_PER_LEVEL } from '../gacha/items';
-import { AGE_DEFS, RAIL_AGES, scaleGoal, type GoalKind } from '../sim/ages';
+import { PYLON_END_GAP, PYLON_GAP } from '../sim/power';
+import { AGE_DEFS, RAIL_AGES, goalsOf, scaleGoal, type AgeGoal, type GoalKind } from '../sim/ages';
 import {
   BRIDGE_SLOW_FACTOR,
   BRIDGE_SLOW_SHARE,
@@ -15,7 +16,15 @@ import {
   bridgesCarrying,
 } from '../sim/bridges';
 import { Builder, DECOR_DEFS } from '../sim/build';
-import { BUILDING_DEFS, buildingRate, buildingRecipe, worksUpgradeMax } from '../sim/buildings';
+import {
+  BUILDING_DEFS,
+  buildingAltIn,
+  buildingRate,
+  buildingRecipe,
+  worksUpgradeMax,
+} from '../sim/buildings';
+import { inGame } from '../sim/unlocks';
+import { offeredSwitches } from './recipeView';
 import { CARGO } from '../sim/cargo';
 import { SUPPLY_DEFS, SUPPLY_KINDS } from '../sim/catenary';
 import { CLASS_LINE, TRAIN_CLASSES, classOf, classRunsOn, gaugeLine } from '../sim/compat';
@@ -50,8 +59,10 @@ import {
   type TrackClass,
 } from '../world/track';
 import { curveFactor } from '../world/trackGeom';
+import { shownNeeds } from './needsView';
+import { LEAVE_DAYS, MET_SHARE, STALL_DAYS, stockPriceMul, type NeedDef } from '../sim/needs';
 import { ageNews, lineOpens } from './ageNews';
-import { ageName, fmtGoal, levelLine, newsLines } from './ageTooltip';
+import { ageName, fmtGoal, goalName, levelLine, newsLines } from './ageTooltip';
 import { buildCatalog, keyLabel, visibleCategories, type CategoryId } from './buildBar';
 import type { IconName } from './kit';
 import { CATEGORY_KEYS, KEYMAP, screenKey, type KeyAction, type KeyContext } from './keymap';
@@ -405,7 +416,7 @@ function stationMakes(cargo: readonly { cargo: string }[]): Parts {
 /** Stations, depots, stores and towns. */
 function stationsPage(): GuidePage {
   const S = G.stations;
-  const defs = STATION_DEFS.filter(inSupplyMode);
+  const defs = STATION_DEFS.filter((d) => inSupplyMode(d) && inGame(`station:${d.id}`));
   const depot = stationNamed('depot');
   const narrow = stationNamed('narrow_depot');
   const townhouse = stationNamed('town');
@@ -414,7 +425,7 @@ function stationsPage(): GuidePage {
   const house = decorNamed('townhouse');
   const services = DECOR_DEFS.filter((d) => d.radius);
   // what stops rising before the last age, at the level it stops at
-  const stopping = BUILDING_DEFS.filter((b) => Number.isInteger(b.lastTier) && inSupplyMode(b));
+  const stopping = chainWorks().filter((b) => Number.isInteger(b.lastTier));
   const cfg = content.houses;
   return {
     id: 'stations',
@@ -533,6 +544,16 @@ function stationsPage(): GuidePage {
   };
 }
 
+/** What makes power: the plants, and the works that do by a switch, with the level it takes. */
+function plantNames(): string[] {
+  return chainWorks().flatMap((b) => {
+    if (b.power) return [b.name];
+    const by = offeredSwitches(b).find((s) => s.recipe.out.power);
+    if (!by) return [];
+    return [by.fromLevel > 1 ? G.trains.plantFrom(b.name, by.fromLevel) : b.name];
+  });
+}
+
 /** Consists, fuel and water, electric running, routes and schedules. */
 function trainsPage(): GuidePage {
   const S = G.trains;
@@ -543,10 +564,13 @@ function trainsPage(): GuidePage {
   const physics = content.track.physics;
   const battery = worksNamed('substation');
   const pole = decorNamed('power_line');
+  const pylon = decorNamed('pylon');
   const stops = stationNames('depot', 'warehouse', 'town');
   const modes = ['auto', 'custom', 'transport', 'contract', 'freight'];
   const cargoOf = (c: string) =>
-    CARGO.filter((x) => x.class === c && inSupplyMode(x)).map((x): Inline[] => [res(x.id)]);
+    chainCargo()
+      .filter((x) => x.class === c)
+      .map((x): Inline[] => [res(x.id)]);
   const fuel = dieselFuelId();
   return {
     id: 'trains',
@@ -613,12 +637,20 @@ function trainsPage(): GuidePage {
       ...(battery && pole
         ? [
             para(S.electric, {
-              plant: names(
-                BUILDING_DEFS.filter((b) => b.power && inSupplyMode(b)).map((b) => b.name),
-              ),
+              plant: names(plantNames()),
               pole: pole.name,
               battery: battery.name,
               radius: num(battery.substation?.radius ?? 0),
+            }),
+          ]
+        : []),
+      ...(battery && pylon
+        ? [
+            para(S.highVoltage, {
+              pylon: pylon.name,
+              battery: battery.name,
+              span: num(PYLON_GAP),
+              end: num(PYLON_END_GAP),
             }),
           ]
         : []),
@@ -697,30 +729,50 @@ function signalsPage(): GuidePage {
   };
 }
 
-/** A works' recipe as a table cell. */
+/** The works of the running chain whose age is in the game. */
+const chainWorks = () => BUILDING_DEFS.filter((b) => inSupplyMode(b) && inGame(`works:${b.id}`));
+/** The goods of the running chain whose age is in the game. */
+const chainCargo = () => CARGO.filter((c) => inSupplyMode(c) && inGame(`cargo:${c.id}`));
+/** The first recipe of a works in the running chain. */
+const firstOf = (b: (typeof BUILDING_DEFS)[number]) => buildingRecipe({ id: b.id, level: 1 });
+
+/** A works' recipe as a table cell, then each recipe it can be switched to. */
 function recipeCell(b: (typeof BUILDING_DEFS)[number]): Parts {
-  if (!Object.keys(b.recipe.in).length) return amounts(b.recipe.out);
-  const slots = {
-    input: amounts(b.recipe.in),
-    alt: amounts(b.altIn ?? {}),
-    output: amounts(b.recipe.out),
-  };
-  return fill(b.altIn ? STR.building.recipeAlt : STR.building.recipeLine, slots);
+  const first = firstOf(b);
+  const alt = buildingAltIn({ id: b.id, level: 1 });
+  const cellOf = (r: typeof first, or: typeof alt): Parts =>
+    Object.keys(r.in).length
+      ? fill(or ? STR.building.recipeAlt : STR.building.recipeLine, {
+          input: amounts(r.in),
+          alt: amounts(or ?? {}),
+          output: amounts(r.out),
+        })
+      : amounts(r.out);
+  return [
+    ...cellOf(first, alt),
+    ...offeredSwitches(b).flatMap((s) =>
+      fill(s.fromLevel > 1 ? G.goods.otherFrom(s.fromLevel) : G.goods.other, {
+        recipe: cellOf(s.recipe, null),
+      }),
+    ),
+  ];
 }
 
 /** Goods and works of the running production chain. */
 function goodsPage(): GuidePage {
   const S = G.goods;
   const mode = supplyMode();
-  const raw = STATION_DEFS.filter((d) => d.terrain && d.produces.length && inSupplyMode(d));
-  const tied = BUILDING_DEFS.filter((b) => (b.terrain || b.deposit) && inSupplyMode(b));
-  const works = BUILDING_DEFS.filter(
-    (b) => inSupplyMode(b) && !b.bridge && Object.keys(b.recipe.out).length,
+  const raw = STATION_DEFS.filter(
+    (d) => d.terrain && d.produces.length && inSupplyMode(d) && inGame(`station:${d.id}`),
   );
+  const tied = chainWorks().filter((b) => b.terrain || b.deposit);
+  const works = chainWorks().filter((b) => !b.bridge && Object.keys(firstOf(b).out).length);
   const windmill = worksNamed('windmill');
   const worksRate = works.find((b) => b.perWeek > 0);
   const goods = [
-    ...CARGO.filter((c) => inSupplyMode(c) && c.class !== 'people').map((c) => c.id),
+    ...chainCargo()
+      .filter((c) => c.class !== 'people')
+      .map((c) => c.id),
     'power',
   ];
   const ground = (b: (typeof BUILDING_DEFS)[number]) =>
@@ -744,7 +796,7 @@ function goodsPage(): GuidePage {
             cell(STR.tile.phrase[d.terrain ?? 'grass'].many),
           ]),
           ...tied.flatMap((b) =>
-            Object.keys(b.recipe.out).map((c) => [[res(c)], cell(b.name), cell(ground(b))]),
+            Object.keys(firstOf(b).out).map((c) => [[res(c)], cell(b.name), cell(ground(b))]),
           ),
         ],
       ),
@@ -803,7 +855,8 @@ function contractsPage(): GuidePage {
   const S = G.contracts;
   const C = content.contracts;
   const ends = STATION_DEFS.filter(
-    (d) => d.contracts !== false && d.accepts.length > 0 && inSupplyMode(d),
+    (d) =>
+      d.contracts !== false && d.accepts.length > 0 && inSupplyMode(d) && inGame(`station:${d.id}`),
   );
   const shut = STATION_DEFS.filter((d) => d.contracts === false).map((d) => d.name);
   const weight = C.rarities.reduce((n, r) => n + r.weight, 0);
@@ -885,7 +938,7 @@ function contractsPage(): GuidePage {
 function marketPage(): GuidePage {
   const S = G.market;
   const desk = new TradeDesk();
-  const goods = CARGO.filter((c) => inSupplyMode(c) && c.class !== 'people');
+  const goods = chainCargo().filter((c) => c.class !== 'people');
   const price = (v: number) => STR.format.money(fmtDecimal(v, 2));
   const K = CRAFT_CONFIG;
   const qualities = ['N', 'R', 'SR', 'SSR'] as const;
@@ -952,16 +1005,61 @@ function marketPage(): GuidePage {
   };
 }
 
+/** The seasons of a need that has them, as factors on what a resident uses. */
+function seasonText(n: NeedDef): string {
+  const s = n.season;
+  if (!s) return G.none;
+  return (['spring', 'summer', 'autumn', 'winter'] as const)
+    .map((k) => `${STR.placing.season[k]} ${times(s[k])}`)
+    .join(', ');
+}
+
+/** What the people of a house use, what comes of going without, and what they pay. */
+function needsPage(): GuidePage {
+  const S = G.needs;
+  const on = rules.needsMul > 0;
+  const rows = shownNeeds(on).map((n): Parts[] => [
+    n.good === 'power' ? [STR.town.power] : [res(n.good)],
+    cell(n.fromLevel),
+    cell(fmtDecimal(Math.round(rate(n) * 100) / 100)),
+    cell(seasonText(n)),
+  ]);
+  return {
+    id: 'needs',
+    title: G.pages.needs,
+    icon: 'home',
+    blocks: on
+      ? [
+          para(S.intro),
+          table(S.head, rows),
+          head(S.rulesHead),
+          list(
+            said(S.met(percent(MET_SHARE))),
+            said(S.stall(STALL_DAYS)),
+            said(S.leave(LEAVE_DAYS, percent(0.1))),
+            said(S.upgrade),
+            said(S.power),
+          ),
+          head(S.payHead),
+          para(S.pay, { short: num(times(stockPriceMul(0))), glut: num(times(stockPriceMul(99))) }),
+        ]
+      : [para(S.off)],
+  };
+}
+/** Units a resident uses a week, before the season. */
+const rate = (n: NeedDef) =>
+  n.good === 'food' ? rules.wheatPerCrew : (n.perWeek ?? 0) * rules.needsMul;
+
 /** What an age asks for, as a sentence's list: "Residents 100 or Chunks bought 8". */
 function goalParts(index: number): Parts {
   // a new game's start land is not part of what a chunk goal asks of the player
   const base = (k: GoalKind) => (k === 'chunks' ? (2 * START_RING + 1) ** 2 : 0);
-  const goal = (g: { kind: GoalKind; target: number }): Inline[] => [
-    `${STR.ages.goal[g.kind]} `,
+  const goal = (g: AgeGoal): Inline[] => [
+    `${goalName(g)} `,
     num(fmtGoal(g.kind, Math.max(0, scaleGoal(g.target, rules.ageGoalMul) - base(g.kind)))),
   ];
   return joined(
-    AGE_DEFS[index].goals.map((e) =>
+    goalsOf(index).map((e) =>
       'anyOf' in e ? e.anyOf.flatMap((g, i) => (i ? [` ${G.or} `, ...goal(g)] : goal(g))) : goal(e),
     ),
   );
@@ -1048,6 +1146,7 @@ export function guidePages(): GuidePage[] {
     trainsPage(),
     signalsPage(),
     goodsPage(),
+    needsPage(),
     contractsPage(),
     marketPage(),
     agesPage(),

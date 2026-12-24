@@ -9,7 +9,6 @@ import {
   pieceCost,
   footprintOf,
   isUnitKind,
-  itemAge,
   memberClear,
   makePiece,
   networkOf,
@@ -31,6 +30,7 @@ import {
   type DecorDef,
   type Cost,
   type Gauge,
+  type Recipe,
   type StationDef,
 } from '../data/content';
 import { daySeconds, rules } from './rules';
@@ -42,8 +42,7 @@ import {
   stationGates,
   MAX_LEVEL,
 } from './stations';
-import { ageOfLevel, levelCap } from './levels';
-import { ageDef, LAST_AGE } from './ages';
+import { isOpen, levelKey, lockReason, trackKey, type UnlockKey } from './unlocks';
 import type { Economy } from './economy';
 import { scaleCost, type ResourceStore, type StoreRegistry } from './stores';
 import type { LandmarkEffects } from './landmarks';
@@ -57,6 +56,9 @@ import {
   buildingSpan,
   BuildingMap,
   BUILDING_DEFS,
+  givesPower,
+  mayGivePower,
+  switchRecipe,
   type Building,
 } from './buildings';
 import {
@@ -86,6 +88,7 @@ import {
   RAISE_SHARE,
   spanLevel,
 } from './bridges';
+import { PYLON_GAP } from './power';
 import { climbAxes, rampReach, supportedDeck } from '../world/railProfile';
 import { sfx } from '../engine/audio';
 import { planReclass, type PieceChange, type ReclassDir } from '../world/reclass';
@@ -102,7 +105,6 @@ import {
 } from './roads';
 import { hasDoors, streetDoors, type Door, type PlaceAt } from './doors';
 import {
-  DRILL_AGE,
   RAMP_LENGTH,
   TUNNEL_COVER,
   Underground,
@@ -145,6 +147,18 @@ export function decorOffset(d: { id: string; rot: number }): { dx: number; dy: n
   return { dx: 0, dy: 0 };
 }
 
+/** A recipe switch of a placed works (`Builder.buildingSwitches`). */
+export interface SwitchOffer {
+  id: string;
+  /** the level of the works it is offered from */
+  fromLevel: number;
+  /** what a batch takes and gives in the running chain */
+  recipe: Recipe;
+  picked: boolean;
+  open: boolean;
+  /** why it cannot be picked, in the words the player reads; null when open */
+  reason: string | null;
+}
 export interface PlacementCheck {
   ok: boolean;
   cost: Cost;
@@ -256,17 +270,6 @@ export interface LineCheck extends PlacementCheck {
   at?: number;
   /** each piece's verdict, in the line's order */
   steps: LineStep[];
-}
-
-/**
- * Why the age keeps a building that appears in `firstAge` from rising to `level`, or null when it
- * may: the level opens in a later age, named in full, or no age ever opens it.
- */
-export function levelLocked(firstAge: number, level: number, age: number): string | null {
-  if (level <= levelCap(firstAge, age)) return null;
-  const opens = ageOfLevel(firstAge, level);
-  if (opens > LAST_AGE) return STR.station.maxed;
-  return STR.build.levelOpens(level, STR.ages.name[ageDef(opens).id]);
 }
 
 /** Placement rules, resource costs and refunds for track, stations, decor and buildings. */
@@ -700,7 +703,7 @@ export class Builder {
   /** A works or a platform changed: it is told; a power plant also changes the grid's cap. */
   private buildingChanged(b: Building, removed: boolean) {
     this.onBuildingChanged?.(b, removed);
-    if (buildingDef(b.id).power) this.stores.refresh();
+    if (mayGivePower(b.id)) this.stores.refresh();
   }
   /** Whether the sea of the map's coast covers part of the tile (the game sets it): see `tileUnderSea`. */
   underSea: ((x: number, y: number) => boolean) | null = null;
@@ -817,10 +820,9 @@ export class Builder {
     if (!cost) return { ok: false, cost: {}, reason: STR.station.maxed };
     if (this.free) return { ok: true, cost: {} };
     const def = buildingDef(b.id);
-    // a works the content editor left without an age belongs to the first one, as stations do
     const locked = def.bridge
       ? null
-      : levelLocked(def.tier ?? 0, buildingLevel(b) + 1, this.economy.tier);
+      : lockReason(levelKey(`works:${b.id}`, buildingLevel(b) + 1), this.economy);
     if (locked) return { ok: false, cost, reason: locked };
     return def.bridge ? this.affordable(cost, b.x, b.y) : this.siteCheck(cost, b.x, b.y);
   }
@@ -881,10 +883,49 @@ export class Builder {
     }
     this.buildingChanged(b, false);
   }
+  /**
+   * The recipe switches a works offers in this game's production chain, each open or closed and
+   * why: its age, or the works' level. None for a works that has no switch.
+   */
+  buildingSwitches(b: Building): SwitchOffer[] {
+    const out: SwitchOffer[] = [];
+    for (const sw of buildingDef(b.id).switches ?? []) {
+      const recipe = switchRecipe(sw);
+      if (!recipe) continue;
+      const reason =
+        this.shut(`recipe:${b.id}:${sw.id}`) ??
+        (buildingLevel(b) < sw.fromLevel ? STR.build.recipeLevel(sw.fromLevel) : null);
+      out.push({
+        id: sw.id,
+        fromLevel: sw.fromLevel,
+        recipe,
+        picked: b.recipe === sw.id,
+        open: !reason,
+        reason,
+      });
+    }
+    return out;
+  }
+  /**
+   * Pick the recipe a works runs: a switch of its own by id, or null for its first, which is
+   * always allowed. A works that starts or stops making power joins or leaves the grid.
+   */
+  setRecipe(b: Building, id: string | null): PlacementCheck {
+    if (id !== null) {
+      const offer = this.buildingSwitches(b).find((o) => o.id === id);
+      if (!offer) return { ok: false, cost: {}, reason: STR.build.noRecipe };
+      if (!offer.open) return { ok: false, cost: {}, reason: offer.reason! };
+    }
+    if ((b.recipe ?? null) !== id) {
+      b.recipe = id ?? undefined;
+      this.buildingChanged(b, false);
+    }
+    return { ok: true, cost: {} };
+  }
   /** Power plants at work: one being upgraded gives no power. */
   plantCount() {
     let n = 0;
-    for (const b of this.buildings.values()) if (!b.work && buildingDef(b.id).power) n++;
+    for (const b of this.buildings.values()) if (!b.work && givesPower(b)) n++;
     return n;
   }
   /**
@@ -1131,13 +1172,13 @@ export class Builder {
     const kind = item.kind;
     if (this.insideMode) {
       if (!drillLine(item)) return { ok: false, cost: {}, reason: STR.build.drillLine };
-      if (this.lineLocked(DRILL_AGE))
-        return { ok: false, cost: {}, reason: STR.build.tierLocked(DRILL_AGE) };
+      const shut = this.shut('tool:drill');
+      if (shut) return { ok: false, cost: {}, reason: shut };
     }
     if ((item.cls === 'narrow' || item.cls2 === 'narrow') && !rules.narrowUnlocked)
       return { ok: false, cost: {}, reason: STR.build.narrowLocked };
-    if (this.lineLocked(itemAge(item)))
-      return { ok: false, cost: {}, reason: STR.build.tierLocked(itemAge(item)) };
+    const early = this.shut(trackKey(item));
+    if (early) return { ok: false, cost: {}, reason: early };
     const wide = isUnitKind(kind, item.cls);
     const { x: ax, y: ay, form } = this.switchSite(x, y, item, rot);
     const tiles = footprintOf(ax, ay, kind, rot, item.cls, form);
@@ -1432,8 +1473,10 @@ export class Builder {
       left: [...sized, ...plan.changes.map(({ x, y }) => ({ x, y }))],
       reason,
     });
-    const locked = plan.changes.map(itemAge).find((age) => this.lineLocked(age));
-    if (locked !== undefined) return refused(STR.build.tierLocked(locked));
+    for (const c of plan.changes) {
+      const early = this.shut(trackKey(c));
+      if (early) return refused(early);
+    }
     // a piece of another line may cover other tiles than the one it replaces
     if (
       plan.changes.some((c) =>
@@ -1484,9 +1527,9 @@ export class Builder {
       }
     return null;
   }
-  /** Is a line of age `age` still closed? Main Line opens in the Diesel Age, Trunk Line in the Electric. */
-  private lineLocked(age: number) {
-    return !this.free && !!rules.lineAgeLocks && age > this.economy.tier;
+  /** Why a thing is still closed to the player (`unlocks.ts`); null when open, as in the editor. */
+  private shut(key: UnlockKey): string | null {
+    return this.free ? null : lockReason(key, this.economy);
   }
   /** Move the pieces on `tiles` one standard line up or down. */
   reclassTrack(
@@ -1635,7 +1678,7 @@ export class Builder {
     // ground that stands over the rail and takes none on top: the Drill's, once its age is here
     const drill =
       !this.insideMode &&
-      !this.lineLocked(DRILL_AGE) &&
+      (this.free || isOpen('tool:drill', this.economy)) &&
       drillLine({ cls }) &&
       levelAt(this.map, x, y) > 0 &&
       this.unlocked(x, y) &&
@@ -1853,8 +1896,8 @@ export class Builder {
       if (this.groundCheck && !this.groundCheck(tx, ty, 'level'))
         return { ok: false, cost: {}, reason: STR.build.notLevel };
     }
-    if (!this.free && def.tier > this.economy.tier)
-      return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
+    const shut = this.shut(`station:${def.id}`);
+    if (shut) return { ok: false, cost: {}, reason: shut };
     if (!this.free && (!inSupplyMode(def) || !offeredInMode(def)))
       return { ok: false, cost: {}, reason: STR.build.supplyLocked };
     if (def.depot && !this.free) {
@@ -2013,7 +2056,7 @@ export class Builder {
     if (s.work) return { ok: false, cost: {}, reason: STR.build.upgradingNow };
     if (s.level >= MAX_LEVEL) return { ok: false, cost: {}, reason: STR.station.maxed };
     if (this.free) return { ok: true, cost: {} };
-    const locked = levelLocked(s.firstAge, s.level + 1, this.economy.tier);
+    const locked = lockReason(levelKey(`station:${s.def.id}`, s.level + 1), this.economy);
     if (locked) return { ok: false, cost: s.upgradeCost(), reason: locked };
     // a depot's upgrade is paid at once, as it takes no time
     return s.def.depot
@@ -2209,6 +2252,56 @@ export class Builder {
     sfx('build.remove');
     return true;
   }
+  /**
+   * The pylons a drag from `from` to `to` puts up: as few as keep every span wired (`PYLON_GAP`),
+   * evenly along the straight line, moved back where a tile takes none. A pylon that stands on the
+   * line already is used as it is. `broken`: ground that takes no pylon is wider than a span, so
+   * the line comes in two.
+   */
+  planPylons(from: { x: number; y: number }, to: { x: number; y: number }) {
+    const length = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+    const tile = (i: number) => ({
+      x: from.x + Math.round(((to.x - from.x) * i) / (length || 1)),
+      y: from.y + Math.round(((to.y - from.y) * i) / (length || 1)),
+    });
+    const stands = (t: { x: number; y: number }) => {
+      const d = this.decorAt(t.x, t.y);
+      return !!d && !!decorDef(d.id).highVoltage;
+    };
+    const takes = (i: number) => {
+      const t = tile(i);
+      return stands(t) || !this.canPlaceDecor(t.x, t.y, 'pylon');
+    };
+    const chosen: number[] = [];
+    let broken = false;
+    let at = 0;
+    while (at <= length && !takes(at)) at++;
+    if (at <= length) chosen.push(at);
+    while (at < length) {
+      const spans = Math.ceil((length - at) / PYLON_GAP);
+      const ideal = at + Math.ceil((length - at) / spans);
+      let next = ideal;
+      while (next > at && !takes(next)) next--;
+      if (next === at) {
+        next = ideal + 1;
+        while (next <= length && !takes(next)) next++;
+        if (next > length) break;
+        if (next - at > PYLON_GAP) broken = true;
+      }
+      chosen.push(next);
+      at = next;
+    }
+    const tiles = chosen.map(tile).filter((t) => !stands(t));
+    return { tiles, broken };
+  }
+
+  /** Put up the pylons of a drag, each paid as one placed by itself; returns how many went up. */
+  placePylons(from: { x: number; y: number }, to: { x: number; y: number }): number {
+    let n = 0;
+    for (const t of this.planPylons(from, to).tiles) if (this.placeDecor(t.x, t.y, 'pylon', 0)) n++;
+    return n;
+  }
+
   /** Water towers, coaling stages and Fuel Pumps within their radius mark stations as supplied; towers also boost loading. */
   refreshStationBoosts() {
     for (const s of this.stations) {
@@ -2260,8 +2353,8 @@ export class Builder {
       if (this.landmarks?.occupies(t.x, t.y))
         return { ok: false, cost: {}, reason: STR.build.landmark };
     }
-    if (!this.free && def.tier > this.economy.tier)
-      return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
+    const shut = this.shut(`works:${def.id}`);
+    if (shut) return { ok: false, cost: {}, reason: shut };
     if (!this.free && (!inSupplyMode(def) || !offeredInMode(def)))
       return { ok: false, cost: {}, reason: STR.build.supplyLocked };
     // Inside a mountain (the author, 2026-12-09): with the Drill on, a works low enough to stand
@@ -2664,8 +2757,8 @@ export class Builder {
   checkSupply(x: number, y: number, kind: SupplyKind): PlacementCheck {
     if (!inBounds(this.map, x, y)) return { ok: false, cost: {}, reason: STR.build.offMap };
     if (!this.unlocked(x, y)) return { ok: false, cost: {}, reason: this.lockedReason(x, y) };
-    if (!this.free && SUPPLY_DEFS[kind].tier > this.economy.tier)
-      return { ok: false, cost: {}, reason: STR.build.tierLocked(SUPPLY_DEFS[kind].tier) };
+    const shut = this.shut(`supply:${kind}`);
+    if (shut) return { ok: false, cost: {}, reason: shut };
     if (!this.track.has(x, y)) return { ok: false, cost: {}, reason: STR.build.needTrackHere };
     // wire goes where the rail does: on a dug tile with the Drill on, else on the surface
     const inside = this.insideRefusal([{ x, y }]);

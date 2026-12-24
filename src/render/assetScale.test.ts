@@ -60,6 +60,10 @@ const BASELINE = {
     farm: 12,
     lumber: 12,
     grinder: 12,
+    workshop: 13.2,
+    electronics_works: 13.2,
+    plastics_works: 13.2,
+    luxury_works: 13.2,
   } as Record<string, number>,
   /** door aperture / illustrated frame height */
   fractions: {
@@ -345,7 +349,9 @@ it('requires an explicit calibration or declared estimate for every illustrated 
   // windmill's sails, no building but a part of one, drawn at the mill's scale (buildingLife.ts)
   for (const key of Object.keys(atlas.frames))
     if (
-      !/^structures\/(depot_(narrow_|maglev_|maglev_front_)?(r[01]|1$)|windmill_sails$)/.test(key)
+      !/^structures\/(depot_(narrow_|maglev_|maglev_front_)?(r[01]|1$)|windmill_sails$|(pylon|power_line|mast|takeoff)(_\w+)?$|stay_anchor$|shed_anchor_[xy]$|service_bracket$|lv_insulators$|plant_bracket_(small_)?[xy]$)/.test(
+        key,
+      )
     )
       expect(hasScaleReference(key.replace(/_r[1-3]$/, '')), key).toBe(true);
 });

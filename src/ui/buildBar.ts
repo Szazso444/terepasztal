@@ -6,9 +6,11 @@
 import type { BuildingDef, Cost, DecorDef, StationDef, SupplyMode } from '../data/content';
 import type { AgeStatus } from '../sim/ages';
 import { DECOR_DEFS } from '../sim/build';
-import { BUILDING_DEFS } from '../sim/buildings';
+import { BUILDING_DEFS, buildingAltIn, buildingRecipe } from '../sim/buildings';
 import { SUPPLY_DEFS, SUPPLY_KINDS, type SupplyKind } from '../sim/catenary';
-import { DRILL_AGE, DRILL_LINES } from '../sim/underground';
+import { DRILL_LINES } from '../sim/underground';
+import { inGame, opensIn, trackKey, type UnlockKey } from '../sim/unlocks';
+import { offeredSwitches, type OfferedSwitch } from './recipeView';
 import { roadCost } from '../sim/roads';
 import { rules } from '../sim/rules';
 import { STATION_DEFS } from '../sim/stations';
@@ -21,7 +23,6 @@ import {
   BUILDABLE_CLASSES,
   TRACK_ITEMS,
   SWITCH3_ITEMS,
-  itemAge,
   itemKey,
   pieceCost,
   type TrackItem,
@@ -98,7 +99,16 @@ export interface ToolItem {
   /** the words in place of a cost, for a price no table gives */
   costText?: string;
   /** what a works makes; none for a building with no output */
-  recipe?: { in: Cost; out: Cost; altIn?: Cost; perWeek: number };
+  recipe?: {
+    in: Cost;
+    out: Cost;
+    altIn?: Cost;
+    perWeek: number;
+    /** the other recipes a placed one can be switched to */
+    switches?: OfferedSwitch[];
+  };
+  /** what says whether its age is in the game at all (`inGame`); none for what belongs to no age */
+  unlock?: UnlockKey;
   /** not offered at all right now */
   hidden?: () => boolean;
   /** the type it is listed under, in a category that has types */
@@ -185,6 +195,7 @@ export function stationPlace(d: StationDef): Place {
 }
 
 export function decorPlace(d: DecorDef): Place {
+  if (d.highVoltage) return { category: 'tools', group: 'electrification' };
   if (d.onTrack) return { category: 'tools', group: d.power ? 'electrification' : 'track' };
   return { category: 'buildings', group: d.residents ? 'town' : 'services' };
 }
@@ -207,6 +218,22 @@ function ranked<T>(defs: T[], rank: (d: T) => number): T[] {
 /** The Drill's place in a line's list, after every piece. */
 const DRILL_SLOT = 100;
 
+/** What a works' card says it makes: its first recipe in the running chain, and its switches. */
+function worksRecipe(d: BuildingDef): ToolItem['recipe'] {
+  const of = { id: d.id, level: 1 };
+  const first = buildingRecipe(of);
+  if (!Object.keys(first.out).length) return undefined;
+  const altIn = buildingAltIn(of);
+  const switches = offeredSwitches(d);
+  return {
+    in: first.in,
+    out: first.out,
+    perWeek: d.perWeek,
+    ...(altIn ? { altIn } : {}),
+    ...(switches.length ? { switches } : {}),
+  };
+}
+
 /**
  * Every item the bar can offer, by category. `hasFrame` asks the atlas for a station's sprite.
  */
@@ -226,9 +253,10 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
       costNow: () => pieceCost(it.kind, it.cls, it.cls2),
       frame: `track/${k}_0`,
       desc: STR.toolbar.trackDesc[k] ?? '',
+      unlock: trackKey(it),
       // a line opens in its age (`rules.lineAgeLocks`)
       get tier() {
-        return rules.lineAgeLocks ? itemAge(it) : 0;
+        return opensIn(trackKey(it));
       },
       place: it.kind === 'bridge' ? STR.toolbar.place.bridge : STR.toolbar.place.track,
       group: trackGroupOf(it),
@@ -250,7 +278,8 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     cost: d.cost,
     frame: hasFrame(`structures/${d.art}_1`) ? `structures/${d.art}_1` : 'structures/station_1',
     desc: d.flavor,
-    tier: d.tier,
+    tier: opensIn(`station:${d.id}`),
+    unlock: `station:${d.id}`,
     supply: d.supply,
     stockpile: d.stockpile,
     place: d.depot
@@ -265,18 +294,28 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     tool: { kind: 'decor', defId: d.id },
     name: d.name,
     cost: d.cost,
-    frame: d.id === 'signal' ? 'structures/signal_green' : `structures/${d.id}`,
+    frame:
+      d.id === 'signal'
+        ? 'structures/signal_green'
+        : d.highVoltage
+          ? hasFrame('structures/pylon_x')
+            ? 'structures/pylon_x'
+            : 'structures/power_line'
+          : `structures/${d.id}`,
     desc: d.flavor,
-    tier: d.tier ?? 0,
+    tier: opensIn(`decor:${d.id}`),
+    unlock: `decor:${d.id}`,
     place: d.power
       ? STR.toolbar.place.powerLine
-      : d.onTrack
-        ? STR.toolbar.place.onTrack
-        : d.facesTrack
-          ? STR.toolbar.place.facing(d.radius ?? 0)
-          : d.radius
-            ? STR.toolbar.place.service(d.radius)
-            : STR.toolbar.place.building,
+      : d.highVoltage
+        ? STR.toolbar.place.pylon
+        : d.onTrack
+          ? STR.toolbar.place.onTrack
+          : d.facesTrack
+            ? STR.toolbar.place.facing(d.radius ?? 0)
+            : d.radius
+              ? STR.toolbar.place.service(d.radius)
+              : STR.toolbar.place.building,
     reach: d.power ? 2 : d.radius,
     group: decorPlace(d).group,
   });
@@ -287,7 +326,8 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     cost: d.cost,
     frame: `structures/${d.id}`,
     desc: d.flavor,
-    tier: d.tier,
+    tier: opensIn(`works:${d.id}`),
+    unlock: `works:${d.id}`,
     supply: d.supply,
     place: d.power
       ? STR.toolbar.place.plant
@@ -296,14 +336,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
         : STR.toolbar.place.works,
     reach: d.power ? 2 : undefined,
     group: workPlace(d).group,
-    recipe: Object.keys(d.recipe.out).length
-      ? {
-          in: d.recipe.in,
-          out: d.recipe.out,
-          perWeek: d.perWeek,
-          ...(d.altIn ? { altIn: d.altIn } : {}),
-        }
-      : undefined,
+    recipe: worksRecipe(d),
   });
   const bridgeItem = (d: BuildingDef, i: number): ToolItem => ({
     group: 'bridges',
@@ -314,7 +347,8 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     cost: d.cost,
     frame: `structures/${d.id}`,
     desc: STR.toolbar.bridgeDesc(d.bridge!.capacity, bridgeCarried(d), d.flavor),
-    tier: d.tier,
+    tier: opensIn(`works:${d.id}`),
+    unlock: `works:${d.id}`,
     place: STR.toolbar.place.bridgePlatform,
   });
   const reclassItem = (dir: ReclassDir): ToolItem => ({
@@ -364,7 +398,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     // a line's age lock is the Drill's too (`Builder.lineLocked`): listed from the start, locked
     // with the age named until DRILL_AGE
     get tier() {
-      return rules.lineAgeLocks ? DRILL_AGE : 0;
+      return opensIn('tool:drill');
     },
     group: DRILL_LINES[0],
     alsoIn: DRILL_LINES.slice(1),
@@ -376,9 +410,16 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     tool: { kind: 'supply', supply: k },
     name: STR.toolbar.supply[k],
     cost: SUPPLY_DEFS[k].cost,
-    frame: `structures/supply_${k}_ew`,
+    // a wire is shown by the mast that carries it, its bracket to either side
+    frame:
+      k === 'third_rail'
+        ? `structures/supply_${k}_ew`
+        : k === 'catenary'
+          ? 'structures/mast'
+          : 'structures/mast_2',
     desc: STR.toolbar.supplyDesc[k],
-    tier: SUPPLY_DEFS[k].tier,
+    tier: opensIn(`supply:${k}`),
+    unlock: `supply:${k}`,
     place: STR.toolbar.placeSupply,
     group: 'electrification',
   });
@@ -502,7 +543,16 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
 
 /** What a category offers in the running game: its chain's items, none of them hidden. */
 export function modeItems(c: Category): ToolItem[] {
-  return c.items.filter((i) => inSupplyMode(i) && offeredInMode(i) && !i.hidden?.());
+  return c.items.filter(
+    (i) => inSupplyMode(i) && offeredInMode(i) && !i.hidden?.() && itemInGame(i),
+  );
+}
+
+const itemInGame = (i: ToolItem) => !i.unlock || inGame(i.unlock);
+
+/** The types of a category that are in the game: one whose every item is of a hidden age is not. */
+export function typesInGame(c: Category) {
+  return c.groups?.filter((g) => c.items.some((i) => listedIn(i, g.id) && itemInGame(i)));
 }
 
 export function isLocked(item: ToolItem, tier: number) {
@@ -646,7 +696,7 @@ function costRow(item: ToolItem): Block {
 
 /** A category: its name, what it lists and its key. */
 export function categoryTip(c: Category, key: string): TipDoc {
-  const list = c.groups?.map((g) => g.label) ?? c.items.map((i) => i.name);
+  const list = typesInGame(c)?.map((g) => g.label) ?? c.items.map((i) => i.name);
   return [title(c.label), dim(list.join(', ')), keyLine(key)];
 }
 

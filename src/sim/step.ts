@@ -128,6 +128,7 @@ export function ageSnapshot(d: AgeDomains): AgeSnapshot {
     substations: d.catenary.substations.filter((s) => s.powered).length,
     wires,
     chunks: d.regions.ownedCount(),
+    served: d.houses.needs.servedByLevel(),
     start: { chunks: d.regions.startCount },
     goalMul: rules.ageGoalMul,
   };
@@ -237,10 +238,16 @@ export class SimStep {
     return next;
   }
 
+  /**
+   * Reads none of the domains yet: the game makes its step before it has made them
+   * (`Game`'s field initializers run before `init`).
+   */
   constructor(
     readonly d: StepDomains,
     readonly hooks: StepHooks = {},
   ) {}
+  /** the calendar day, which the needs read the season from */
+  private readonly today = () => this.d.clock.day;
 
   /** Which level crossings are closed to walkers, as of the last step in play mode. */
   get crossings(): CrossingWatch | null {
@@ -272,12 +279,14 @@ export class SimStep {
   run(gdt: number, ctx: StepContext): void {
     const { clock, houses, builder, fleet, people, weather, contracts, trade, economy } = this.d;
     const play = ctx.mode === 'play';
+    houses.needs.dayOf = this.today;
     // upgrades follow game time: the works under way advance first, so the rest of the step sees
     // which buildings are closed and which have just opened at their new level
     builder.tickWorks(gdt);
     houses.tickWorks(gdt);
     const stores = builder.stores;
     stores.tickUpkeep(gdt, eaters(houses, builder));
+    if (play) houses.needs.tick(gdt, clock.time, economy);
     houses.tick(gdt, clock.time, play);
     if (play) this.d.council?.tick(clock.time);
     if (clock.time >= this.nextCityCheck) {

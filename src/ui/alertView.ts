@@ -42,6 +42,7 @@ export const ALERT_ICON: Record<AlertType, string> = {
   trackbroken: RAIL,
   full: STATION,
   starved: FACTORY,
+  townshort: STATION,
   contract: SCROLL,
   jam: SIGNAL,
   trackworn: RAIL,

@@ -236,6 +236,15 @@ const EN = {
       wires: 'Chain Power Line poles from a Power Plant to the rails.',
       chunks: 'Buy land: open the overview map and click a neighbouring chunk.',
     } as Record<string, string>,
+    /** the goal of residents that go without nothing, in houses of a level and above */
+    served: {
+      name: (level: number) =>
+        level > 1 ? `Residents supplied, level ${level} houses` : 'Residents supplied',
+      unit: (level: number) =>
+        level > 1 ? `residents supplied in level ${level} houses` : 'residents supplied',
+      how: (level: number, goods: string[]) =>
+        `${level > 1 ? `Upgrade Houses to level ${level} and keep` : 'Build Houses and keep'} them in ${goods.map((g) => g.toLowerCase()).join(', ')}.`,
+    },
     /** heads the goals that are alternatives of one another */
     anyOf: 'One of these:',
     /** the same heading once one of its goals is met */
@@ -274,6 +283,7 @@ const EN = {
       services: (n: number) => `${n} town ${n === 1 ? 'building' : 'buildings'}`,
       tools: (n: number) => `${n} ${n === 1 ? 'tool' : 'tools'}`,
       works: (n: number) => `${n} works`,
+      recipes: (n: number) => `${n} works ${n === 1 ? 'recipe' : 'recipes'}`,
       electric: (n: number) => `${n} power ${n === 1 ? 'supply' : 'supplies'}`,
       engines: (n: number) => `${n} engine ${n === 1 ? 'recipe' : 'recipes'}`,
       wagons: (n: number) => `${n} wagon ${n === 1 ? 'recipe' : 'recipes'}`,
@@ -284,6 +294,7 @@ const EN = {
       where: (places: string) => `Find them in ${places}.`,
       place: {
         build: 'the build bar',
+        panel: "a works' panel",
         craft: 'Crafting (recipes of this age open)',
         contracts: 'Contracts',
       },
@@ -294,7 +305,7 @@ const EN = {
     },
     /** read through `ageHint` (src/ui/ruleText.ts), which passes the hours between two checks */
     hint: (hours: number) =>
-      `An age is ready once every goal listed for it is met; under "One of these", one goal is enough. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. A ready age does not begin by itself: a button takes the place of the progress bar beside the date, and the age begins when you enter it. An age that is ready behind it comes next. Engine and wagon recipes open with their age: you can unlock and build only those of the current age or an earlier one, and a recipe held from a later age waits, locked, until that age begins. An engine still needs a line that takes its class.`,
+      `An age is ready once every goal listed for it is met. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. A ready age does not begin by itself: a button takes the place of the progress bar beside the date, and the age begins when you enter it. An age that is ready behind it comes next. Engine and wagon recipes open with their age: you can unlock and build only those of the current age or an earlier one, and a recipe held from a later age waits, locked, until that age begins. An engine still needs a line that takes its class.`,
     /** a locked item of the build bar: the age that opens it, and the one to reach before that */
     unlocksIn: (age: string) => `Locked. Unlocks in the ${age}`,
     reachFirst: (age: string) => `Reach the ${age} first.`,
@@ -308,6 +319,7 @@ const EN = {
       services: 'Town and services: {list}',
       tools: 'Tools: {list}',
       works: 'Works: {list}',
+      recipes: 'Works recipes: {list}',
       electric: 'Electrification: {list}',
       engines: 'Engine recipes: {list}',
       wagons: 'Wagon recipes: {list}',
@@ -319,10 +331,14 @@ const EN = {
       servicesCount: (n: number) => `${n} kinds of building`,
       toolsCount: (n: number) => `${n} tools`,
       worksCount: (n: number) => `${n} works`,
+      recipesCount: (n: number) => `${n} recipes`,
       electricCount: (n: number) => `${n} supplies`,
       enginesCount: (n: number) => `${n} engines`,
       wagonsCount: (n: number) => `${n} wagons`,
       contractsCount: (n: number) => `${n} kinds`,
+      need: 'New need: {list}',
+      needItem: (good: string, level: number) => `${good}, from house level ${level}`,
+      needsCount: (n: number) => `${n} needs`,
     },
   },
   overview: {
@@ -504,6 +520,21 @@ const EN = {
     /** the yield label floating over the tile, in whole units a week */
     label: (n: number) => `${n}/wk`,
   },
+  /** what a Power Plant, a Battery or a pylon is wired to */
+  powerNet: {
+    joins: (list: string) => `Wired to: ${list}`,
+    joinsNothing: 'Wired to nothing',
+    pylons: (n: number) => `${n} ${n === 1 ? 'pylon' : 'pylons'}`,
+    poles: (n: number) => `${n} ${n === 1 ? 'pole' : 'poles'}`,
+    plants: (n: number) => (n === 1 ? 'a Power Plant' : `Power Plants (${n})`),
+    batteries: (n: number) => `${n} ${n === 1 ? 'Battery' : 'Batteries'}`,
+    plantAlone:
+      'Carry it to a Battery with pylons or Power Line poles. While no Battery stands, poles beside the rails feed the wires.',
+    batteryAlone: 'Needs pylons or Power Line poles from a Power Plant.',
+    noPlant: 'No Power Plant behind these wires: carry them on to one.',
+    behind: (rate: number) => `Its plants make ${amountOf('power', rate)} a week`,
+    load: (pct: number) => `Trains draw ${pct}% of what it can pass`,
+  },
   decorInfo: {
     reach: (r: number) => `Reach: ${r} tiles`,
     serves: (n: string) => `Serves: ${n}`,
@@ -642,6 +673,11 @@ const EN = {
   },
   minimap: { title: 'Survey' },
   build: {
+    pylonJoins: (list: string) => `Joins: ${list}.`,
+    pylonAlone:
+      'Joins nothing: a pylon reaches 8 tiles to a pylon, 4 to a Power Plant or a Battery.',
+    pylonRun: (n: number, cost: string) => `${n} ${n === 1 ? 'pylon' : 'pylons'}: ${cost}`,
+    pylonBroken: 'The line comes in two: the ground between takes no pylon.',
     offMap: 'Outside the map',
     locked: 'Uncharted region',
     /** the sea of the map's rounded corner or bay covers part of the tile */
@@ -790,6 +826,10 @@ const EN = {
     funds: 'Not enough funds',
     tierLocked: (t: number) => `Requires the ${ageLabel(t)}`,
     supplyLocked: "Not part of this game's production chain",
+    notInGame: 'Not in the game yet',
+    recipeLevel: (level: number) => `Needs level ${level}`,
+    noRecipe: 'This building has no such recipe',
+    worksGone: 'That building is no longer there',
     needDeposit: (k: string) => `Needs ${article(k)} ${k} deposit on the tile`,
     /**
      * Why nothing can be built on a terrain (`unbuildable` in src/sim/build.ts), by
@@ -994,6 +1034,9 @@ const EN = {
     /** at the foot of a tool card whose text goes on below the edge */
     cardMore: 'More below: scroll',
     secMakes: 'Makes',
+    /** above a recipe the works can be switched to */
+    secAlso: 'Or switch to',
+    fromLevel: (level: number) => `from level ${level}`,
     secWhere: 'Where it goes',
     secRun: 'The stretch you are laying',
     /** `BuildingDef.perWeek` counts runs of the recipe, not units of its output */
@@ -1041,12 +1084,15 @@ const EN = {
       facing: (r: number) =>
         `✓ free tile beside track, front to the rails\nR → other sides\n≤ ${r} tiles: stations draw on it too`,
       powerLine:
-        'On track or any free tile. Poles link within 2 tiles of each other and of a Power Plant; rails within 1 tile of a live pole are powered.',
+        'On track or any free tile. Poles link within 2 tiles of each other and of a Power Plant; rails within 1 tile of a live pole are powered. Once a Battery stands, only the wires in a Battery’s reach are.',
       building: '✓ grass · forest · sand · level hill',
       works: '✓ grass · forest · sand · level hill\n↔ nearest store · no track needed',
       deposit: (k: string) =>
         `✓ ${k} deposit, marked on the map\n↔ nearest store · no track needed`,
-      plant: '✓ grass · forest · sand · level hill\n→ Power Line poles → rails',
+      plant:
+        '✓ grass · forest · sand · level hill\n→ Power Line poles or pylons → Battery → rails, houses\nno Battery yet: poles beside the rails are enough',
+      pylon:
+        '✓ grass · forest · sand · level hill; not on track or road\n≤ 8 tiles: another pylon · ≤ 4: Power Plant, Battery\ndrag → a whole line',
       reclass:
         'Click a piece or drag along the line. A piece that does not fit stays as it was, shown in red.',
       ground:
@@ -1127,6 +1173,13 @@ const EN = {
   building: {
     title: (name: string, level: number) => `${name} · Level ${level}`,
     recipe: 'Recipe',
+    /** the picker of a works with more than one recipe; its amounts are a week's */
+    recipesHead: (level: number) => `Recipes, a week at level ${level}`,
+    inUse: 'Running',
+    use: 'Switch',
+    recipeFrom: (level: number) => (level > 1 ? `From level ${level}` : 'Or'),
+    recipeOpens: (level: number, recipe: string) => `Level ${level} opens: ${recipe}`,
+    feedsGrid: 'Its power goes into the power lines.',
     rate: 'Current rate',
     maxRate: 'Full rate',
     status: 'Status',
@@ -1462,6 +1515,7 @@ const EN = {
       trackbroken: 'Track broken',
       full: 'Storage full',
       starved: 'Works short of input',
+      townshort: 'Town short of a need',
       contract: 'Contract at risk',
       jam: 'Junction congested',
       trackworn: 'Track wearing out',
@@ -3173,6 +3227,7 @@ const EN = {
       sales: 'Sales / day',
       contracts: 'Contract payouts / day',
       fares: 'Fares / day',
+      town: 'Sold to townspeople / day',
       gains: 'Rewards and gifts / day',
       purchases: 'Goods bought / day',
       upkeep: 'Upkeep and repairs / day',
@@ -3343,6 +3398,7 @@ const EN = {
     growth: (perWeek: number) => `Growth: +${perWeek} people / week`,
     noGrowth: 'Growth: none (no food)',
     growthCapped: 'Growth stops at available housing capacity; food is required',
+    growthShort: (goods: string) => `Growth: none (short of ${goods})`,
     capacityHint: 'Build or upgrade Houses to increase capacity',
     fullHousing: 'Housing full; build or upgrade Houses to provide room',
     newcomers: (town: string, n: number) => `${n} newcomers moved into ${town}`,
@@ -3391,10 +3447,41 @@ const EN = {
     cap: (cap: number, need: number) =>
       `The store holds ${cap} at most, price and reserve need ${need}: keep less back or add a warehouse`,
     noPlot: 'No free plot in reach',
+    short: (good: string) => `People go without ${good.toLowerCase()}: no new homes until it comes`,
+    unready: (good: string) => `Not enough ${good.toLowerCase()} here for the next house level`,
     ageLocked: (level: number) => `Homes are full: house level ${level} opens in a later age`,
     ranks: ['Hamlet', 'Village', 'Town', 'City'] as readonly string[],
     rankUp: (town: string, rank: number) =>
       `${town} is a ${['hamlet', 'village', 'town', 'city'][rank]} now`,
+  },
+  needs: {
+    short: (town: string, good: string) => `${town} is short of ${good.toLowerCase()}`,
+    leaving: (town: string, good: string) =>
+      `People are leaving ${town}: not enough ${good.toLowerCase()}`,
+    upgradeShort: (good: string) =>
+      `Short of ${good.toLowerCase()}: all needs must be met for a full day first`,
+    upgradeWait: 'All needs must be met for a full day first',
+    title: 'Needs',
+    percent: (n: number) => `${n}%`,
+    /** under a need's bar: used a week, days of stock (null with none used), what a unit brings */
+    facts: (perWeek: string, days: string | null, price: string) =>
+      `${perWeek} a week · ${days === null ? 'none used now' : `stock for ${days} days`} · pays ${price} each`,
+    weekly: (money: string) => `Residents pay about ${money} a week`,
+    since: (days: number) =>
+      days < 1 ? 'Short for under a day' : `Short for ${days} day${days === 1 ? '' : 's'}`,
+    status: (since: string, then: string) => `${since}: ${then}`,
+    stallSoon: (days: number) => `after ${days} day nobody moves in`,
+    stalled: 'nobody moves in',
+    leaveIn: (days: number) =>
+      `nobody moves in; in ${days} day${days === 1 ? '' : 's'} people start to leave`,
+    leavingNow: 'nobody moves in, and people are leaving',
+    next: (level: number, goods: string) => `House level ${level} also asks for ${goods}`,
+    goodAt: (good: string, makers: string) => (makers ? `${good} (${makers})` : good),
+    homes: (level: number) => `Homes (level ${level}+)`,
+    powered: 'The house has current',
+    /** `line` and `battery` are the names the content gives the two */
+    unpowered: (line: string, battery: string) =>
+      `No current: it needs a ${line} within one tile, or a powered ${battery} in reach`,
   },
   house: {
     level: (l: number) => `Level ${l}`,
@@ -3406,6 +3493,8 @@ const EN = {
     growth: 'Next resident',
     growthIn: (days: number) => `in ${days} day${days === 1 ? '' : 's'}`,
     growthNoFood: 'no food, nobody moves in',
+    growthNoTown: 'outside every town, so nobody moves in',
+    growthShort: (goods: string) => `short of ${goods}, nobody moves in`,
     full: 'full',
     makeRoom: 'Upgrade this House to make room for more residents',
     autoUpgrade: (days: number) => `Upgrade to provide more homes (construction: ${days} days)`,
@@ -3626,6 +3715,7 @@ const EN = {
       trains: 'Trains',
       signals: 'Signals',
       goods: 'Goods and production',
+      needs: 'What people need',
       contracts: 'Contracts',
       market: 'Market and crafting',
       ages: 'Ages',
@@ -3794,6 +3884,8 @@ const EN = {
       colGives: 'Gives',
     },
     trains: {
+      /** a works that makes power from a level on */
+      plantFrom: (name: string, level: number) => `${name} (level ${level})`,
       consistHead: 'Consists',
       build:
         'A new train is put together in the {depot}: the depot it rolls out of, its engines and wagons, its route and, if you like, its name. {dispatch} sends it out through a gate.',
@@ -3820,6 +3912,8 @@ const EN = {
       crew: 'Each crew member eats {n} {food} a week. A train pays at the next store where it fills up; owing more than a day of food, it runs at {pct} of its speed.',
       sand: 'In this production chain every train spreads {sand} on the rails and pays for it at the next store where it fills up.',
       electricHead: 'Electric running',
+      highVoltage:
+        'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',
       electric:
         'Electric engines need live wire. Chain {pole} poles from a power source ({plant}) to a {battery}, then lay wire along the track: it is live within {radius} tiles of a powered battery.',
       colSupply: 'Supply',
@@ -3859,6 +3953,9 @@ const EN = {
       windmillLevels: 'A {windmill} also gets {n} more {food} out of each batch with every level.',
       colWorks: 'Works',
       colRecipe: 'Recipe',
+      /** after a works' first recipe, one it can be switched to */
+      other: '; or {recipe}',
+      otherFrom: (level: number) => `; from level ${level}: {recipe}`,
       colBatches: 'Batches a week',
       colAge: 'Age',
       allHead: 'Every good',
@@ -3923,6 +4020,22 @@ const EN = {
       colQuality: 'Quality',
       colCostMul: 'Cost',
       colSize: 'Size',
+    },
+    needs: {
+      intro:
+        'The people of a House use goods from the store of their town. A House of a higher level asks for everything the lower levels ask for, and more.',
+      head: ['Need', 'From house level', 'Per resident a week', 'By season'] as readonly string[],
+      rulesHead: 'When a need is not met',
+      met: (share: string) => `A need is met while the people get ${share} of what they use.`,
+      stall: (days: number) => `After ${days} day without, nobody moves into the House.`,
+      leave: (days: number, share: string) =>
+        `After ${days} days without, ${share} of the residents leave each day, at least one, down to what the level below holds.`,
+      upgrade: 'A House rises a level only after a full day with every need met.',
+      power:
+        'Power reaches a House within one tile of a live Power Line, or within reach of a powered Battery.',
+      payHead: 'Who pays',
+      pay: 'The residents pay for what they take from your stores, every game hour. With under a day of stock they pay up to {short} the base price, with five days or more {glut}. Food bought from the market is not paid for.',
+      off: 'Needs are turned off in the game tuning: people ask only for food.',
     },
     ages: {
       intro: 'Each age opens new things.',

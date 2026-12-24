@@ -129,8 +129,60 @@ export const HU_NAMES = {
     dmir_yellowstone: {
       era: '1941, Duluth, Missabe & Iron Range 2-8-8-4. Vasérc-szerelvényeket vontatott a Felső-tó kikötőibe.',
     },
+    little_joe: {
+      era: '1946-os General Electric 2-D+D-2, a Szovjetuniónak épült, de sosem jutott el oda. A Milwaukee Road tizenkettőt vett át, és Sztálinról nevezte el őket.',
+    },
   },
   wagons: {
+    container_flat: {
+      name: 'Konténerszállító pőrekocsi',
+      era: 'Sima rakfelület sarokzárakkal. A konténer kirakodás nélkül kerül teherautóról vonatra.',
+    },
+    sliding_van: {
+      name: 'Tolófalú fedett kocsi',
+      era: 'Az egész oldala eltolható, így a targonca minden raklapot elér.',
+    },
+    coil_wagon: {
+      name: 'Tekercsszállító kocsi',
+      era: 'A padló teknői nem engedik elgurulni a feltekert acélt.',
+    },
+    fuel_tanker: {
+      name: 'Forgóvázas tartálykocsi',
+      era: 'Hosszú hegesztett tartály két forgóvázon, vonatnyi olajhoz.',
+    },
+    modern_coach: {
+      name: 'Gyorsvonati személykocsi',
+      era: 'Acél kocsiszekrény, széles ablakok, ajtók mindkét végén.',
+    },
+    narrow_diesel_coach: {
+      name: 'Keskeny nyomtávú termes kocsi',
+      era: 'Zárt, forgóvázas termes kocsi a keskeny nyomtávra. Tizenhat ülés, huzat nélkül.',
+    },
+    narrow_hopper: {
+      name: 'Keskeny forgóvázas garatos kocsi',
+      era: 'Acél garatos kocsi forgóvázakon, a legélesebb ívben is viszi az ércet.',
+    },
+    cement_silo: { name: 'Silókocsi', era: 'Zárt siló, felülről töltik, levegővel ürítik.' },
+    intermodal_flat: {
+      name: 'Intermodális pőrekocsi',
+      era: 'Hosszú rakfelület konténereknek és közúti pótkocsiknak.',
+    },
+    heavy_tanker: {
+      name: 'Nehéz tartálykocsi',
+      era: 'A legnagyobb tartály, ami az űrszelvénybe belefér. Fővonal kell alá.',
+    },
+    sleeping_car: {
+      name: 'Hálókocsi',
+      era: 'Ággyá hajtható fülkék. Este felszállsz, reggelre megérkezel.',
+    },
+    double_deck_coach: {
+      name: 'Emeletes személykocsi',
+      era: 'Két szintnyi ülés egy kocsi hosszában.',
+    },
+    mail_van: {
+      name: 'Postakocsi',
+      era: 'Csomagok és levelek, menet közben válogatva, elsőként a peronon.',
+    },
     transrapid_car: {
       name: 'Transrapid kocsi',
       era: 'Hosszú, csendes szalonkocsi, amely sosem érinti a pályát.',
@@ -252,6 +304,10 @@ export const HU_NAMES = {
     },
   },
   cargo: {
+    goods: { name: 'Áru' },
+    electronics: { name: 'Elektronika' },
+    plastics: { name: 'Műanyag' },
+    luxury: { name: 'Luxuscikk' },
     water: { name: 'Víz' },
     wheat: { name: 'Búza' },
     stone: { name: 'Kő' },
@@ -323,6 +379,19 @@ export const HU_NAMES = {
     copper_mine: { name: 'Rézbánya', flavor: 'Rézércet bányászik a köves talajból a huzalműnek.' },
   },
   buildings: {
+    workshop: {
+      name: 'Műhely',
+      flavor: 'Vasból és fából kovácsol árut, amit a városok megvesznek.',
+    },
+    electronics_works: {
+      name: 'Elektronikai üzem',
+      flavor: 'Huzalból és vasból elektronikát szerel össze.',
+    },
+    plastics_works: { name: 'Műanyaggyár', flavor: 'Széntűz fölött olajból műanyagot bont.' },
+    luxury_works: {
+      name: 'Luxuscikkgyár',
+      flavor: 'Elektronikából és műanyagból a legdrágább holmikat készíti.',
+    },
     windmill: {
       name: 'Szélmalom',
       flavor: 'Búzát őröl élelemmé. Egy búzából 5 élelem lesz, fejlesztésekkel 7, 9, 11, 13 és 15.',
@@ -343,7 +412,7 @@ export const HU_NAMES = {
     substation: {
       name: 'Akkumulátor',
       flavor:
-        'Az oszlophálózatról vételez, és hat csempén belül táplálja a vezetékeket. Ha túl sok vonat fut alatta, mind együtt lassul.',
+        'Oszlopokról veszi az áramot, hat csempén belül táplálja a vezetékeket és a házakat. Ha túl sok vonat fut alatta, mind együtt lassul.',
     },
     hydro_plant: {
       name: 'Vízerőmű',
@@ -401,10 +470,15 @@ export const HU_NAMES = {
       flavor:
         'A sínek mentén viszi az áramot. Az oszlopokat egymás és az erőmű hatósugarán belül láncold.',
     },
+    pylon: {
+      name: 'Nagyfeszültségű oszlop',
+      flavor:
+        'Messzire viszi az áramot. Másik oszlophoz, erőműhöz és akkumulátorhoz ér el, a talajhoz nem: az áramot akkumulátor hozza le.',
+    },
     townhouse: {
       name: 'Lakóház',
       flavor:
-        '20 lakos otthona. Minden korszak egy újabb szintet nyit 60, 140, 300, 520 és 800 lakosnak; fejlesztés alatt senki sem költözik be. A népesség a szabad férőhelyeknél megáll; az élelem a szélmalmokból jön.',
+        '20 lakos otthona. Minden korszak egy újabb szintet nyit 60, 140, 300, 520 és 800 lakosnak; fejlesztés alatt senki sem költözik be. A lakóknak élelem és szén kell, magasabb szinten több is; amit elfogyasztanak, azt kifizetik, és amíg valami hiányzik, senki sem költözik be.',
     },
   },
   contractTemplates: {
@@ -475,6 +549,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   refundRate: { label: 'Visszatérítés aránya' },
   runningCostMul: { label: 'Üzemanyag-fogyasztás x' },
   wheatPerCrew: { label: 'Élelem fejenként hetente' },
+  needsMul: {
+    label: 'Lakóházak szükségletei x',
+    hint: 'amit a lakosok az élelmen felül fogyasztanak; 0 kikapcsolja',
+  },
   townStoreCap: { label: 'Városi készlet (városháza)' },
   buildReach: { label: 'Építés ennyi csempén belüli készletből', hint: 'csempe egy készlettől' },
   depotWorksReach: {
@@ -693,4 +771,5 @@ export const HU_MIGRATIONS: Record<number, string> = {
   29: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
   31: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
   33: 'a szerződések határidejét elmulasztani sokkal többe kerül, mint eddig (Normálon a kifizetés 15%-a, Nehézen 30%-a, Könnyűn semmi), a lemondás ennek a fele, és ez a már elvállalt szerződésekre is áll; az egymás után időben teljesített szerződések növekvő bónuszt adnak, ez a sorozat 0-ról indul',
+  36: 'a lakóházaknak szükségleteik lettek: az 1. szinttől szénnel fűtenek, a magasabb szintek többet kérnek, és a lakosok fizetnek azért, amit elfogyasztanak; minden ház teljesített szükségletekkel indul',
 };

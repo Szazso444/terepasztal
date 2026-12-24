@@ -46,7 +46,17 @@ describe('window light pages', () => {
         expect(wagon.has(id), stem).toBe(true);
         // people carriers and the brake van: the wagons with windows
         expect(
-          ['wooden_coach', 'steel_coach', 'pullman', 'brake_van', 'narrow_coach'],
+          [
+            'wooden_coach',
+            'steel_coach',
+            'pullman',
+            'brake_van',
+            'narrow_coach',
+            'modern_coach',
+            'sleeping_car',
+            'double_deck_coach',
+            'narrow_diesel_coach',
+          ],
           stem,
         ).toContain(id);
       }
@@ -116,8 +126,6 @@ describe('window light pages', () => {
       'loco_j94',
       'loco_k4s',
       'loco_sd40',
-      'loco_taurus',
-      'loco_tgv',
     ])
       expect(root.vehicles[stem]?.some((p) => p.includes('-lit-')) ?? false, stem).toBe(false);
   });

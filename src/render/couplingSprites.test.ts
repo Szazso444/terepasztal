@@ -7,6 +7,7 @@ import {
   ironAt,
   linkPixels,
   placeBar,
+  rows,
   type Placement,
 } from './couplingSprites';
 
@@ -35,8 +36,11 @@ describe('coupling placement', () => {
     c.set(6, 8);
     c.set(7, 1);
     expect(c.children).toEqual([link]);
-    expect(link.width).toBeCloseTo(Math.hypot(7, 1) + 2 * CAP);
-    expect(link.height).toBeCloseTo(TEXELS.across / TEXELS.perPx);
+    // the picture's far end lies the cap past the second point, on the screen as asked
+    const len = Math.hypot(7, 1);
+    link.updateLocalTransform();
+    expect(link.localTransform.apply({ x: TEXELS.along, y: 0 }).x).toBeCloseTo(7 + (CAP * 7) / len);
+    expect(link.localTransform.apply({ x: TEXELS.along, y: 0 }).y).toBeCloseTo(1 + CAP / len);
   });
 
   it('shows a drawbar as a bar, and a coupling after it in the same container as a coupling', () => {
@@ -49,14 +53,18 @@ describe('coupling placement', () => {
     expect(link.texture).toBe(screw);
   });
 
-  it('keeps its lit side up whichever way it runs', () => {
+  it('stands upright whichever way it runs: what hangs, hangs', () => {
     const c = new CouplingSprites(),
       [link] = c.children as Sprite[];
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2 + 0.05;
-      c.set(9 * Math.cos(a), 9 * Math.sin(a));
-      // where the picture's top edge points on the screen
-      expect(-Math.cos(link.rotation) * link.scale.y, `heading ${k}`).toBeLessThan(0);
+      c.set(9 * Math.cos(a), 9 * Math.sin(a), 'gangway');
+      link.updateLocalTransform();
+      const down = link.localTransform.apply({ x: 0, y: 8 }),
+        here = link.localTransform.apply({ x: 0, y: 0 });
+      expect(down.y - here.y, `heading ${k}`).toBeGreaterThan(0);
+      // sheared, not turned, but where the link runs all but up and down the screen
+      if (Math.abs(Math.cos(a)) > 0.5) expect(down.x).toBeCloseTo(here.x, 6);
     }
   });
 });
@@ -64,32 +72,42 @@ describe('coupling placement', () => {
 describe('a link’s picture', () => {
   const alpha = (data: Uint8Array, i: number, j: number) => data[(j * TEXELS.along + i) * 4 + 3];
 
-  it('is iron from end to end, with soft edges and nothing at the border it is cut from', () => {
-    for (const kind of ['screw', 'bar'] as const) {
+  it('is iron from end to end, with soft edges and nothing at the top and bottom it is cut at', () => {
+    for (const kind of ['screw', 'bar', 'gangway'] as const) {
       const data = linkPixels(kind),
-        middle = TEXELS.across / 2;
+        { high, rail } = rows(kind);
+      expect(data).toHaveLength(TEXELS.along * high * 4);
       let soft = 0;
-      for (let j = 0; j < TEXELS.across; j++)
+      for (let j = 0; j < high; j++)
         for (let i = 0; i < TEXELS.along; i++) {
           const a = alpha(data, i, j);
           if (a > 0 && a < 255) soft++;
-          if (!j || j === TEXELS.across - 1) expect(a).toBe(0);
+          if (!j || j === high - 1) expect(a).toBe(0);
         }
       expect(soft).toBeGreaterThan(80);
-      // the coupling hangs together: at every place along it there is iron somewhere
+      // the coupling hangs together: at every place along it there is iron on its row
       for (let i = 6; i < TEXELS.along - 6; i++)
         expect(
-          Math.max(...Array.from({ length: TEXELS.across }, (_, j) => alpha(data, i, j))),
+          Math.max(...Array.from({ length: 16 }, (_, j) => alpha(data, i, rail - 8 + j))),
           `${kind} ${i}`,
         ).toBeGreaterThan(200);
-      expect(alpha(data, TEXELS.along / 2, middle)).toBe(255);
+      expect(alpha(data, TEXELS.along / 2, rail)).toBe(255);
     }
   });
 
-  it('is lighter above than below', () => {
+  it('hangs a hose under a coupling and none under a drawbar, and bellows over a gangway', () => {
+    const middle = TEXELS.along / 2,
+      below = (kind: 'screw' | 'bar') => alpha(linkPixels(kind), middle, rows(kind).rail + 19);
+    expect(below('screw')).toBe(255);
+    expect(below('bar')).toBe(0);
+    expect(alpha(linkPixels('gangway'), middle, rows('gangway').rail - 50)).toBe(255);
+  });
+
+  it('is darker than the ballast behind it, lighter above than below', () => {
     const data = linkPixels('bar'),
-      row = (j: number) => data[(j * TEXELS.along + TEXELS.along / 2) * 4];
-    expect(row(9)).toBeGreaterThan(row(14) + 40);
+      red = (j: number) => data[(j * TEXELS.along + TEXELS.along / 2) * 4];
+    for (let j = 0; j < TEXELS.across; j++) expect(red(j)).toBeLessThan(170);
+    expect(red(rows('bar').rail - 3)).toBeGreaterThan(red(rows('bar').rail + 2) + 25);
   });
 
   it('has open shackles: the ground shows through them', () => {

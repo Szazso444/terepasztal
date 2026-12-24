@@ -4,6 +4,7 @@
  * Inspect 3D shows every line under its label, the crafting list the first three as plain lines.
  * DOM-free so it runs under Node.
  */
+import { shownCargo } from './resourceOrder';
 import { itemDef, itemKind, type LocoDef, type WagonDef } from '../gacha/items';
 import { BOGIE_AXLES, vehicleSpec } from '../sim/body';
 import { runsOn } from '../sim/compat';
@@ -62,7 +63,7 @@ export function vehicleFacts(id: string): VehicleFact[] {
         ? V.mends(w.mendSpeed ?? 1)
         : V.wagon(R.carries[w.carries] ?? w.carries, w.capacity),
     );
-    const accepts = namesRich(w.accepts ?? []);
+    const accepts = namesRich(shownCargo(w.accepts ?? []));
     if (accepts) add('takes', accepts);
   }
   if (d.mendSkill) add('skill', V.skill[d.mendSkill]);

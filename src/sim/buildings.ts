@@ -1,4 +1,11 @@
-import { content, type BuildingDef, type Cost } from '../data/content';
+import {
+  content,
+  type BuildingDef,
+  type Cost,
+  type Recipe,
+  type RecipeSwitch,
+} from '../data/content';
+import { inSupplyMode, supplyMode } from './supply';
 import type { ResourceStore } from './stores';
 import { rules, weekSeconds } from './rules';
 import { MAX_LEVEL, levelCap } from './levels';
@@ -120,11 +127,18 @@ export interface Building {
    * works is closed: it processes nothing, has no crew, and gives no power and feeds no wire.
    */
   work?: Work;
+  /**
+   * The id of the recipe switch the player picked (`Builder.setRecipe`); absent, the works runs
+   * its first recipe. A pick the works does not offer as it stands counts for nothing
+   * (`buildingRecipe`).
+   */
+  recipe?: string;
 }
 /**
  * A building as a save holds it (v4); the level came later, and a save without one means 1. The
  * upgrade under way came in v15, null for none; the rotation in v16, and a save without one means 0;
- * the deck height of a raised bridge platform in v25, null on anything else.
+ * the deck height of a raised bridge platform in v25, null on anything else; the picked recipe in
+ * v36, null for the first.
  */
 export type BuildingJSON = [
   x: number,
@@ -135,16 +149,29 @@ export type BuildingJSON = [
   work?: Work | null,
   rot?: number,
   deck?: number | null,
+  recipe?: string | null,
 ];
 export function buildingToJSON(b: Building): BuildingJSON {
-  return [b.x, b.y, b.id, b.acc, b.level ?? 1, workToJSON(b.work), b.rot ?? 0, b.deck ?? null];
+  return [
+    b.x,
+    b.y,
+    b.id,
+    b.acc,
+    b.level ?? 1,
+    workToJSON(b.work),
+    b.rot ?? 0,
+    b.deck ?? null,
+    b.recipe ?? null,
+  ];
 }
 /**
  * A saved building, idle until its first tick says otherwise. Its work is kept only where the game
  * could have started it: on a building it knows, towards the next level and at most the top one.
- * Its rotation is one of the four (`wrapRotation`), 0 where the save has none.
+ * Its rotation is one of the four (`wrapRotation`), 0 where the save has none. A picked recipe the
+ * works does not offer is dropped, so it runs its first.
  */
-export function buildingFromJSON([x, y, id, acc, level, work, rot, deck]: BuildingJSON): Building {
+export function buildingFromJSON(json: BuildingJSON): Building {
+  const [x, y, id, acc, level, work, rot, deck, recipe] = json;
   const lv = level ?? 1;
   const b: Building = {
     id,
@@ -159,6 +186,7 @@ export function buildingFromJSON([x, y, id, acc, level, work, rot, deck]: Buildi
   if (BUILDING_DEFS.some((d) => d.id === id)) {
     const w = workFromJSON(work, buildingLevel(b), worksMaxLevel(b));
     if (w) b.work = w;
+    if (typeof recipe === 'string' && pickedSwitch({ id, level: lv, recipe })) b.recipe = recipe;
   }
   if (typeof deck === 'number' && Number.isInteger(deck)) b.deck = deck;
   return b;
@@ -178,12 +206,16 @@ export function buildingToLevel(b: Building): LevelBuilding {
 export function buildingFromLevel([x, y, id, rot]: LevelBuilding): Building {
   return { id, x, y, acc: 0, active: false, rate: 0, rot: wrapRotation(rot) };
 }
-/** Which primary input is short at the store, if any; with no store, the first input. */
+/**
+ * Which primary input of the works' recipe is short at the store, if any; with no store, the first
+ * input. A def in place of a placed works is read at its first recipe.
+ */
 export function missingInput(
-  def: BuildingDef,
+  of: BuildingDef | Pick<Building, 'id' | 'level' | 'recipe'>,
   store: Pick<ResourceStore, 'get'> | null,
 ): string | null {
-  for (const [k, v] of Object.entries(def.recipe.in)) if (!store || store.get(k) < v) return k;
+  const recipe = 'perWeek' in of ? firstRecipe(of) : buildingRecipe(of);
+  for (const [k, v] of Object.entries(recipe.in)) if (!store || store.get(k) < v) return k;
   return null;
 }
 
@@ -192,9 +224,10 @@ export function missingInput(
  * (`StoreRegistry.worksStore`); one that does not (a hydro plant, a bridge) runs on the grid.
  */
 export function needsStore(b: Building): boolean {
-  const def = buildingDef(b.id);
   const r = buildingRecipe(b);
-  return [r.in, r.out, def.altIn ?? {}].some((c) => Object.keys(c).some((k) => k !== 'power'));
+  return [r.in, r.out, buildingAltIn(b) ?? {}].some((c) =>
+    Object.keys(c).some((k) => k !== 'power'),
+  );
 }
 
 /** What a works makes while the crews at its store starve (the step's `FAMINE_PRODUCTION_MUL`). */
@@ -204,8 +237,8 @@ const FAMINE_MUL = 0.5;
  * The input set a store can pay for: the recipe's, else the alternative (power plants burn oil),
  * and only then a set the store buys the rest of (`ResourceStore.buys`).
  */
-function worksInputs(b: Pick<Building, 'id' | 'level'>, st: ResourceStore): Cost | null {
-  const alt = buildingDef(b.id).altIn;
+function worksInputs(b: Pick<Building, 'id' | 'level' | 'recipe'>, st: ResourceStore): Cost | null {
+  const alt = buildingAltIn(b);
   const primary = buildingRecipe(b).in;
   // all the goods short at the store are ones it buys
   const bought = (c: Cost) => Object.entries(c).every(([k, v]) => st.get(k) >= v || st.buys?.(k));
@@ -216,11 +249,11 @@ function worksInputs(b: Pick<Building, 'id' | 'level'>, st: ResourceStore): Cost
   return alt && bought(alt) ? alt : null;
 }
 /** Batches per week before the works' state is weighed: level, famine and `rules.productionMul`. */
-function nominalRate(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null) {
+function nominalRate(b: Pick<Building, 'id' | 'level' | 'recipe'>, store: ResourceStore | null) {
   return buildingRate(b) * (store?.famine ? FAMINE_MUL : 1) * rules.productionMul;
 }
 /** Whether the next batch can run: a store, room for the output and inputs on hand or bought. */
-function worksRun(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null) {
+function worksRun(b: Pick<Building, 'id' | 'level' | 'recipe'>, store: ResourceStore | null) {
   const out = buildingRecipe(b).out;
   const outOk =
     !!store && Object.entries(out).every(([k, v]) => store.get(k) + v <= store.cap(k) + 1e-6);
@@ -233,11 +266,17 @@ function worksRun(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null
  * scaled by `rules.productionMul`, and 0 when it has no store, no room or short inputs. The tick
  * and the town panel both read it, so they agree.
  */
-export function effectiveRate(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null) {
+export function effectiveRate(
+  b: Pick<Building, 'id' | 'level' | 'recipe'>,
+  store: ResourceStore | null,
+) {
   return worksRun(b, store).running ? nominalRate(b, store) : 0;
 }
 /** The inputs a works draws per batch against its store (the set it would run on), or none. */
-export function effectiveInputs(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null) {
+export function effectiveInputs(
+  b: Pick<Building, 'id' | 'level' | 'recipe'>,
+  store: ResourceStore | null,
+) {
   return (store && worksInputs(b, store)) || {};
 }
 
@@ -328,9 +367,61 @@ export function buildingLevel(b: Pick<Building, 'id' | 'level'>) {
 export function buildingRate(b: Pick<Building, 'id' | 'level'>) {
   return buildingDef(b.id).perWeek * (1 + (buildingLevel(b) - 1) * 0.5);
 }
-export function buildingRecipe(b: Pick<Building, 'id' | 'level'>) {
-  const r = buildingDef(b.id).recipe;
+/** A switch's recipe in the running chain, or null when that chain does not offer it. */
+export function switchRecipe(sw: RecipeSwitch): Recipe | null {
+  const r = supplyMode() === 'simple' ? (sw.simple ?? sw) : sw;
+  return r ? { in: r.in, out: r.out } : null;
+}
+/** The switch a works runs: the picked one, while the chain and the works' level offer it. */
+function pickedSwitch(b: Pick<Building, 'id' | 'level' | 'recipe'>): Recipe | null {
+  if (!b.recipe) return null;
+  const sw = buildingDef(b.id).switches?.find((s) => s.id === b.recipe);
+  return sw && buildingLevel(b) >= sw.fromLevel ? switchRecipe(sw) : null;
+}
+/** The works' first recipe in the running chain, at its first level. */
+function firstRecipe(def: BuildingDef): Recipe {
+  return (supplyMode() === 'simple' && def.simpleRecipe) || def.recipe;
+}
+/**
+ * What one batch of this works takes and gives: the picked switch, else its first recipe in the
+ * running chain. The tick, the panels and the tooltips all read it.
+ */
+export function buildingRecipe(b: Pick<Building, 'id' | 'level' | 'recipe'>): Recipe {
+  const picked = pickedSwitch(b);
+  if (picked) return picked;
+  const r = firstRecipe(buildingDef(b.id));
   return b.id === 'windmill' ? { in: r.in, out: { food: 5 + 2 * (buildingLevel(b) - 1) } } : r;
+}
+/** Does some station or works of the running chain make this good? */
+function madeInChain(cargo: string): boolean {
+  return (
+    content.stations.defs.some(
+      (s) => inSupplyMode(s) && s.produces.some((p) => p.cargo === cargo),
+    ) || BUILDING_DEFS.some((d) => inSupplyMode(d) && !!firstRecipe(d).out[cargo])
+  );
+}
+/**
+ * The inputs a works falls back on when its recipe's run short, or null: they belong to the first
+ * recipe, and only where the chain makes all of them.
+ */
+export function buildingAltIn(b: Pick<Building, 'id' | 'level' | 'recipe'>): Cost | null {
+  const alt = buildingDef(b.id).altIn;
+  return alt && !pickedSwitch(b) && Object.keys(alt).every(madeInChain) ? alt : null;
+}
+/**
+ * Does this placed works make power: a power plant, or any works whose picked recipe puts power
+ * out. Such a works is a plant of the pole grid and counts in the grid's cap, whether or not its
+ * inputs are there.
+ */
+export function givesPower(b: Pick<Building, 'id' | 'level' | 'recipe'>): boolean {
+  return !!buildingDef(b.id).power || !!buildingRecipe(b).out.power;
+}
+/** Can a works of this kind make power at all: the grid is rebuilt when one changes. */
+export function mayGivePower(id: string): boolean {
+  const def = buildingDef(id);
+  return (
+    !!def.power || !!def.switches?.some((s) => s.out.power || (s.simple && s.simple.out.power))
+  );
 }
 export function buildingUpgradeCost(b: Building): Cost | null {
   if (buildingLevel(b) >= worksUpgradeMax(b)) return null;

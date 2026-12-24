@@ -80,7 +80,7 @@ for a, c in canon.items():
     if a != c and c in table: table[a] = dict(table[c])
 for ext in ('json', 'webp'):
     if os.path.exists(f'{A}/{SHARED}.{ext}'): shutil.copy(f'{A}/{SHARED}.{ext}', f'{bk}/{SHARED}.{ext}')
-Image.fromarray(sheet, 'RGBA').save(f'{A}/{SHARED}.webp', 'WEBP', quality=88, alpha_quality=100, method=4)
+rp.save_page(sheet, f'{A}/{SHARED}.webp')
 json.dump({'resolution': 2, 'partial': True, 'frames': dict(sorted(table.items())), 'format': 'webp'}, open(f'{A}/{SHARED}.json', 'w'), separators=(',', ':'))
 root['vehicles'] = dict(sorted(vehicles.items()))
 if SHARED not in root.get('shared', []): root['shared'] = list(root.get('shared', [])) + [SHARED]

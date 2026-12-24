@@ -17,7 +17,9 @@ import {
   ageProblems,
   SHOWN_AGES,
   ageStatus,
+  scaleGoal,
   goalsMet,
+  goalsOf,
   isHiddenAge,
   LAST_SHOWN_AGE,
   levelAge,
@@ -32,9 +34,21 @@ import { levelCap, ageOfLevel } from './levels';
 import { ageSnapshot } from './step';
 import { Builder } from './build';
 import { resetStationIds } from './stations';
-import { rules, DEFAULT_RULES } from './rules';
+import { rules, DEFAULT_RULES, modeRules } from './rules';
 import { ContractBoard, type Contract } from './contracts';
 import { storeWith } from '../testing/storeFixtures';
+import {
+  EVERYTHING,
+  HOUSE_LEVELS,
+  NOTHING,
+  servedAt,
+  servedGoal,
+  serving,
+} from '../testing/ageSnapshots';
+import { cargoDef } from './cargo';
+import { goodsAt } from './needs';
+import { isOpen, levelKey, opensIn } from './unlocks';
+import { GAME_MODES } from './gameMode';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
@@ -42,16 +56,6 @@ beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
   resetStationIds(1);
 });
-
-/** Every goal of the first three ages met, none of the new ones. */
-const AT_ELECTRIC: AgeSnapshot = {
-  depots: 3,
-  population: 150,
-  earned: 100000,
-  substations: 0,
-  wires: 0,
-  chunks: 1,
-};
 
 /**
  * What a player does about the goals: a check, then each age that is ready entered, one at a time,
@@ -62,13 +66,13 @@ function play(e: Economy, s: AgeSnapshot) {
   while (e.enterNextAge());
 }
 
-/** An economy that has just entered the Electric Age, with the age-up hook recorded. */
-function electric() {
+/** The shown ages after the first: those the player can enter. */
+const ENTERED = SHOWN_AGES.slice(1);
+/** An economy in the shown age before `index`. */
+function before(index: number) {
   const e = new Economy();
-  e.setAge(2);
-  const entered: number[] = [];
-  e.onAgeUp = (t) => entered.push(t);
-  return { e, entered };
+  e.setAge(SHOWN_AGES[SHOWN_AGES.indexOf(index) - 1]);
+  return e;
 }
 
 describe('the ages', () => {
@@ -95,51 +99,33 @@ describe('the ages', () => {
   });
 
   it('walks through the shown ages as their goals are met and the player enters them', () => {
-    const { e, entered } = electric();
-    play(e, AT_ELECTRIC);
-    expect(e.tier).toBe(2);
-
-    // Nuclear is hidden: its battery goal opens nothing, Magnetic follows Electric at its own goal
-    play(e, { ...AT_ELECTRIC, substations: 1 });
-    expect(e.tier).toBe(2);
-    play(e, { ...AT_ELECTRIC, substations: 1, earned: 149999 });
-    expect(e.tier).toBe(2);
-    play(e, { ...AT_ELECTRIC, earned: 150000 });
-    expect(e.tier).toBe(4);
-
-    // Hyper is hidden too: its goal is never asked, and the last shown age has nowhere further to go
-    play(e, {
-      depots: 1e9,
-      population: 1e9,
-      earned: 1e12,
-      substations: 1e9,
-      wires: 1e9,
-      chunks: 1e9,
-    });
-    expect(e.tier).toBe(4);
-    expect(e.ageReady).toBe(false);
-    expect(entered).toEqual([4]);
-  });
-
-  it('enters no hidden age, whatever the numbers, from any age', () => {
-    const everything: AgeSnapshot = {
-      depots: 1e9,
-      population: 1e9,
-      earned: 1e12,
-      substations: 1e9,
-      wires: 1e9,
-      chunks: 1e9,
-    };
     const e = new Economy();
     const entered: number[] = [];
     e.onAgeUp = (t) => entered.push(t);
-    play(e, everything);
-    expect(entered).toEqual([...SHOWN_AGES].slice(1));
+    for (const [k, index] of ENTERED.entries()) {
+      play(e, serving(index, -1));
+      expect(e.tier, `one short of age ${index}`).toBe(SHOWN_AGES[k]);
+      play(e, serving(index));
+      expect(e.tier, `age ${index}`).toBe(index);
+    }
+    // the last shown age has nowhere further to go: a hidden age's goal is never asked
+    play(e, EVERYTHING);
+    expect(e.tier).toBe(LAST_SHOWN_AGE);
+    expect(e.ageReady).toBe(false);
+    expect(entered).toEqual(ENTERED);
+  });
+
+  it('enters no hidden age, whatever the numbers, from any age', () => {
+    const e = new Economy();
+    const entered: number[] = [];
+    e.onAgeUp = (t) => entered.push(t);
+    play(e, EVERYTHING);
+    expect(entered).toEqual(ENTERED);
     for (const t of entered) expect(isHiddenAge(t), String(t)).toBe(false);
   });
 
   it('keeps the age a save was made in, the new ones too', () => {
-    const { e } = electric();
+    const e = new Economy();
     e.setAge(LAST_AGE);
     const back = new Economy();
     back.load(JSON.parse(JSON.stringify(e.toJSON())));
@@ -155,56 +141,63 @@ const NEW_GAME: AgeSnapshot = {
   substations: 0,
   wires: 0,
   chunks: 1,
+  served: servedAt(0, 0),
 };
 
-/** The age a Steam-age economy reaches on one check of a new game's numbers changed by `s`. */
-function ageAfter(s: Partial<AgeSnapshot>) {
-  const e = new Economy();
-  play(e, { ...NEW_GAME, ...s });
-  return e.tier;
-}
+/** Everything but the served residents, as high as it goes. */
+const RICH: AgeSnapshot = { ...EVERYTHING, served: servedAt(0, 0) };
 
-/** Depot counts around anything a goal could ever have asked of them, and a thousand. */
-const DEPOT_COUNTS = [0, 1, 2, 3, 1e3];
-
-describe('the diesel goal', () => {
-  it('opens the Diesel age at 100 residents or seventeen owned chunks, with a single depot', () => {
-    expect(ageAfter({ depots: 1, population: 100 }), '100 residents').toBe(1);
-    expect(ageAfter({ depots: 1, chunks: 17 }), '17 chunks').toBe(1);
-    expect(ageAfter({ depots: 1, population: 100, chunks: 17 }), 'both alternatives').toBe(1);
+describe('the served goal', () => {
+  it('keeps the Steam age in a new game', () => {
+    const e = new Economy();
+    play(e, NEW_GAME);
+    expect(e.tier).toBe(0);
+    expect(e.ageReady).toBe(false);
   });
 
-  it('keeps the Steam age in a new game, and short of both alternatives however many depots', () => {
-    expect(ageAfter({}), 'a new game').toBe(0);
-    for (const depots of DEPOT_COUNTS)
-      expect(ageAfter({ depots, population: 99, chunks: 16 }), `${depots} depots, short`).toBe(0);
+  it('opens each shown age exactly on its target, whatever money, land and plain residents say', () => {
+    for (const index of ENTERED) {
+      const { level, target } = servedGoal(index);
+      const opens = (served: number[]) => {
+        const e = before(index);
+        e.checkAge({ ...RICH, served });
+        return e.ageReady;
+      };
+      expect(opens(servedAt(0, 0)), `age ${index}: nobody served`).toBe(false);
+      expect(opens(servedAt(level, target - 1)), `age ${index}: one short`).toBe(false);
+      expect(opens(servedAt(level, target)), `age ${index}: on the target`).toBe(true);
+      // any number of residents in houses below the level counts for nothing
+      const low = servedAt(level - 1, 1e9);
+      low[level] = target - 1;
+      expect(opens(low), `age ${index}: houses too low`).toBe(false);
+      // houses above the level count
+      expect(opens(servedAt(HOUSE_LEVELS, target)), `age ${index}: higher houses`).toBe(true);
+    }
   });
 
-  it('opens exactly on 100 residents or seventeen chunks, whatever the depots, around every threshold', () => {
-    for (const depots of DEPOT_COUNTS)
-      for (const population of [0, 99, 100, 199])
-        for (const chunks of [1, 9, 16, 17, 18]) {
-          const opens = population >= 100 || chunks >= 17;
-          expect(
-            ageAfter({ depots, population, chunks }),
-            `${depots} depots, ${population} residents, ${chunks} chunks`,
-          ).toBe(opens ? 1 : 0);
-        }
+  it('shows one goal on the age card, with its level and how far the served residents are', () => {
+    for (const index of ENTERED) {
+      const { level, target } = servedGoal(index);
+      const card = (n: number) => ageStatus(0, serving(index, n - target))[index].goals;
+      for (const n of [0, 1, target - 1, target, target + 1])
+        expect(card(n), `age ${index}, ${n} served`).toEqual([
+          { kind: 'served', level, target, current: n, done: n >= target },
+        ]);
+    }
   });
 
-  it('shows only the two alternatives, in one group, with their progress on the age card', () => {
-    const card = (depots: number) =>
-      ageStatus(0, { ...NEW_GAME, depots, population: 40, chunks: 17 })[1].goals;
-    const goals = card(1);
-    const group = goals[0].anyOf;
-    expect(group).toBeTypeOf('number');
-    expect(goals).toEqual([
-      { kind: 'population', target: 100, current: 40, done: false, anyOf: group },
-      { kind: 'chunks', target: 17, current: 17, done: true, anyOf: group },
-    ]);
-    for (const g of goals) expect(STR.ages.goal[g.kind], g.kind).toBeTruthy();
-    // the depots change nothing the card shows
-    for (const depots of DEPOT_COUNTS) expect(card(depots), `${depots} depots`).toEqual(goals);
+  it('asks the difficulty multiplier of the target, and never of the level', () => {
+    for (const mode of GAME_MODES) {
+      const goalMul = modeRules(mode).ageGoalMul;
+      for (const index of ENTERED) {
+        const { level, target } = servedGoal(index);
+        const want = scaleGoal(target, goalMul);
+        const at = (n: number) => ({ ...NOTHING, served: servedAt(level, n), goalMul });
+        expect(goalsMet(index, at(want - 1)), `${mode} age ${index}`).toBe(false);
+        expect(goalsMet(index, at(want)), `${mode} age ${index}`).toBe(true);
+        expect(ageStatus(0, at(0))[index].goals[0]).toMatchObject({ level, target: want });
+      }
+    }
   });
 
   it('leaves a save past the Diesel age where it is, and makes the next age of a Steam save ready on its next check', () => {
@@ -219,9 +212,80 @@ describe('the diesel goal', () => {
     const steam = new Economy();
     steam.load(JSON.parse(JSON.stringify(new Economy().toJSON())));
     expect(steam.tier).toBe(0);
-    steam.checkAge({ ...NEW_GAME, depots: 1, chunks: 17 });
+    steam.checkAge(serving(ENTERED[0]));
     expect(steam.ageReady).toBe(true);
     expect(steam.tier).toBe(0);
+  });
+});
+
+describe('what the ages ask for, from age to age', () => {
+  const own = AGE_DEFS.slice(1).map((def) => {
+    const [g, ...more] = def.goals;
+    return { id: def.id, goal: g && !('anyOf' in g) ? g : null, extra: more.length };
+  });
+
+  it('asks every age but the first for served residents alone: no money, land or population', () => {
+    expect(AGE_DEFS[0].goals).toEqual([]);
+    for (const o of own) {
+      expect(o.goal?.kind, o.id).toBe('served');
+      expect(o.extra, o.id).toBe(0);
+    }
+  });
+
+  it('raises the house level by one from the first on, and the target every time', () => {
+    for (const [k, o] of own.entries()) expect(o.goal?.level, o.id).toBe(k + 1);
+    for (const mode of GAME_MODES)
+      for (let k = 1; k < own.length; k++) {
+        const mul = modeRules(mode).ageGoalMul;
+        expect(scaleGoal(own[k].goal!.target, mul), `${mode} ${own[k].id}`).toBeGreaterThan(
+          scaleGoal(own[k - 1].goal!.target, mul),
+        );
+      }
+    expect(own[0].goal!.target).toBeGreaterThan(0);
+  });
+
+  it('asks a shown age behind hidden ones for what the first of them asks', () => {
+    let behind = 0;
+    for (const [i, def] of AGE_DEFS.entries()) {
+      let first = i;
+      if (!def.hidden) while (first > 0 && AGE_DEFS[first - 1].hidden) first--;
+      if (first !== i) behind++;
+      expect(goalsOf(i), def.id).toEqual(AGE_DEFS[first].goals);
+    }
+    expect(behind, 'shown ages behind hidden ones').toBeGreaterThan(0);
+  });
+
+  it('goes back over a whole run of hidden ages, to the first', () => {
+    const flags = AGE_DEFS.map((a) => a.hidden);
+    try {
+      for (const i of [2, 3, 4]) AGE_DEFS[i].hidden = true;
+      AGE_DEFS[LAST_AGE].hidden = false;
+      expect(goalsOf(LAST_AGE)).toEqual(AGE_DEFS[2].goals);
+      // a hidden age itself keeps its own
+      for (const i of [2, 3, 4]) expect(goalsOf(i), String(i)).toEqual(AGE_DEFS[i].goals);
+    } finally {
+      AGE_DEFS.forEach((a, i) => (a.hidden = flags[i]));
+    }
+  });
+
+  it('reads an index past either end as the nearest age', () => {
+    expect(goalsOf(-1)).toEqual(AGE_DEFS[0].goals);
+    expect(goalsOf(99)).toEqual(goalsOf(LAST_AGE));
+  });
+
+  it('asks only for a house level the age before can build, and goods it has', () => {
+    for (const [k, index] of ENTERED.entries()) {
+      const prev = SHOWN_AGES[k];
+      const { level } = servedGoal(index);
+      expect(level, `age ${index}`).toBeLessThanOrEqual(levelCap(0, prev));
+      if (level > 1)
+        expect(isOpen(levelKey('house', level), { tier: prev }), `age ${index}`).toBe(true);
+      for (const good of goodsAt(level)) {
+        if (good === 'power') continue;
+        expect(cargoDef(good), good).toBeTruthy();
+        expect(opensIn(`cargo:${good}`), `age ${index}: ${good}`).toBeLessThanOrEqual(prev);
+      }
+    }
   });
 });
 
@@ -235,6 +299,11 @@ describe('the age card and the age check', () => {
         substations: rng.int(0, 2),
         wires: rng.int(0, 50),
         chunks: rng.int(1, 16),
+        // around the target of one of the ages, at its level or one below
+        served: (() => {
+          const { level, target } = servedGoal(rng.pick([...ENTERED]));
+          return servedAt(level - rng.int(0, 1), target + rng.int(-1, 1));
+        })(),
       }),
       (s) => {
         for (const a of ageStatus(0, s)) {
@@ -257,7 +326,20 @@ describe('the ages table', () => {
   it('is well formed, and every goal kind has a label', () => {
     expect(ageProblems(agesJson)).toEqual([]);
     expect(ageProblems(AGE_DEFS)).toEqual([]);
-    for (const k of GOAL_KINDS) expect(STR.ages.goal[k], k).toBeTruthy();
+    for (const k of GOAL_KINDS)
+      expect(k === 'served' ? STR.ages.served.name(1) : STR.ages.goal[k], k).toBeTruthy();
+  });
+
+  it('reports a served goal with no house level, and a level on any other goal', () => {
+    const bad = (goal: unknown) =>
+      ageProblems([
+        { id: 'steam', goals: [] },
+        { id: 'diesel', goals: [goal] },
+      ]);
+    expect(bad({ kind: 'served', level: 1, target: 5 })).toEqual([]);
+    for (const level of [undefined, 0, -1, 1.5, '2'])
+      expect(bad({ kind: 'served', level, target: 5 }), String(level)).toHaveLength(1);
+    expect(bad({ kind: 'depots', level: 1, target: 5 })).toHaveLength(1);
   });
 
   it('reports a goal no snapshot can measure and a group that can never be met', () => {
@@ -355,7 +437,7 @@ describe('an age the player enters', () => {
     e.onAgeUp = (t) => entered.push(t);
     return { e, ready, entered };
   }
-  const DIESEL = { ...NEW_GAME, depots: 1, chunks: 17 };
+  const DIESEL = serving(ENTERED[0]);
 
   it('does not begin by itself: the check only says it is ready, once', () => {
     const { e, ready, entered } = looked();
@@ -387,10 +469,20 @@ describe('an age the player enters', () => {
     expect(ready).toEqual([1]);
   });
 
+  it('stays ready when the residents go short again', () => {
+    const { e, ready } = looked();
+    e.checkAge(DIESEL);
+    e.checkAge({ ...NEW_GAME, served: servedAt(0, 0) });
+    expect(e.ageReady).toBe(true);
+    expect(e.enterNextAge()).toBe(true);
+    expect(e.tier).toBe(ENTERED[0]);
+    expect(ready).toEqual([ENTERED[0]]);
+  });
+
   it('refuses to enter an age that is not ready, changing nothing', () => {
     const { e, entered } = looked();
     expect(e.enterNextAge()).toBe(false);
-    e.checkAge({ ...NEW_GAME, population: 99, chunks: 16 });
+    e.checkAge(serving(ENTERED[0], -1));
     expect(e.enterNextAge()).toBe(false);
     expect(e.tier).toBe(0);
     expect(entered).toEqual([]);
@@ -398,7 +490,7 @@ describe('an age the player enters', () => {
 
   it('keeps the next age waiting until the one before it is entered, one at a time', () => {
     const { e, ready, entered } = looked();
-    const everything = { ...AT_ELECTRIC, substations: 1, earned: 500000, chunks: 17 };
+    const everything = EVERYTHING;
     e.checkAge(everything);
     expect(ready).toEqual([1]);
     expect(e.enterNextAge()).toBe(true);
@@ -443,14 +535,7 @@ describe('an age the player enters', () => {
   it('stops at the last age: nothing is ready past it', () => {
     const e = new Economy();
     e.setAge(LAST_AGE);
-    e.checkAge({
-      depots: 1e9,
-      population: 1e9,
-      earned: 1e12,
-      substations: 1e9,
-      wires: 1e9,
-      chunks: 1e9,
-    });
+    e.checkAge(EVERYTHING);
     expect(e.ageReady).toBe(false);
     expect(e.enterNextAge()).toBe(false);
   });
@@ -467,11 +552,10 @@ describe('an age the player enters', () => {
 describe("the progress an age shows is the player's own", () => {
   const start = 9;
   /** A game that started on `start` chunks and bought `bought` more, the rest as a new game has it. */
-  const game = (bought: number, over: Partial<AgeSnapshot> = {}): AgeSnapshot => ({
+  const game = (bought: number): AgeSnapshot => ({
     ...NEW_GAME,
     chunks: start + bought,
     start: { chunks: start },
-    ...over,
   });
 
   it('shows no progress on any goal of any age in a fresh game', () => {
@@ -479,37 +563,11 @@ describe("the progress an age shows is the player's own", () => {
       for (const g of a.goals) expect(g.current, `${a.id} ${g.kind}`).toBe(0);
   });
 
-  it('measures the chunk goal in chunks bought: the target less the start land', () => {
-    const goal = (s: AgeSnapshot) => ageStatus(0, s)[1].goals.find((g) => g.kind === 'chunks')!;
-    expect(goal(game(0))).toMatchObject({ current: 0, target: 17 - start, done: false });
-    expect(goal(game(3))).toMatchObject({ current: 3, done: false });
-    expect(goal(game(17 - start))).toMatchObject({ current: 17 - start, done: true });
-  });
-
-  it('meets the goal at exactly the state it was met in before: 17 owned chunks, however they came', () => {
-    for (let owned = 1; owned <= 30; owned++) {
-      const before: AgeSnapshot = { ...NEW_GAME, population: 0, chunks: owned };
-      const shown = game(owned - start, { population: 0 });
-      expect(goalsMet(1, shown), `${owned} owned`).toBe(goalsMet(1, before));
-      expect(goalsMet(1, shown), `${owned} owned`).toBe(owned >= 17);
-      const g = ageStatus(0, shown)[1].goals.find((x) => x.kind === 'chunks')!;
-      expect(g.done, `${owned} owned`).toBe(owned >= 17);
-      // never negative, never beyond what the player did
-      expect(g.current).toBe(Math.max(0, owned - start));
-    }
-  });
-
-  it('shows an old save that owns fewer chunks than the start land as no progress', () => {
-    const g = ageStatus(0, game(-4))[1].goals.find((x) => x.kind === 'chunks')!;
-    expect(g.current).toBe(0);
-    expect(g.done).toBe(false);
-  });
-
   it('is what the live snapshot reports for a real start land', () => {
     const regions = new RegionState(emptyMap(4242, 96, 96, Terrain.Grass), 1);
     const s = ageSnapshot({
       builder: { depotsOf: () => [] },
-      houses: { residentsTotal: () => 0 },
+      houses: { residentsTotal: () => 0, needs: { servedByLevel: () => servedAt(0, 0) } },
       economy: { earned: 0 },
       catenary: { entries: () => [], substations: [] },
       regions,
@@ -587,63 +645,10 @@ describe('hidden ages', () => {
       // it keeps the level it had and looks for the next shown age
       expect(levelAge(e.tier)).toBe(h);
       const next = nextAge(h);
-      e.checkAge({ ...NEW_GAME, earned: 1e12 });
+      e.checkAge(EVERYTHING);
       expect(e.ageReady).toBe(next !== null);
       expect(e.enterNextAge()).toBe(next !== null);
       if (next !== null) expect(e.tier).toBe(next);
     }
-  });
-});
-
-describe('no shown age hangs on money alone', () => {
-  it('gives every earned-money gate an alternative that is not money', () => {
-    // `earned` counts money made, and one rare contract can pay most of it: a gate on it alone
-    // would be a lottery, so each shown age that has one lists a second road in the same group
-    for (const def of AGE_DEFS) {
-      if (def.hidden) continue;
-      for (const entry of def.goals) {
-        const goals = 'anyOf' in entry ? entry.anyOf : [entry];
-        if (!goals.some((g) => g.kind === 'earned')) continue;
-        expect(
-          goals.some((g) => g.kind === 'population' || g.kind === 'chunks'),
-          `${def.id}: an earned gate with no other road`,
-        ).toBe(true);
-      }
-    }
-  });
-
-  it('keeps each alternative road further along in the later ages', () => {
-    const target = (id: string, kind: string) => {
-      const def = AGE_DEFS.find((d) => d.id === id)!;
-      for (const e of def.goals)
-        for (const g of 'anyOf' in e ? e.anyOf : [e]) if (g.kind === kind) return g.target;
-      return undefined;
-    };
-    for (const kind of ['population', 'chunks']) {
-      const seq = ['diesel', 'electric', 'magnetic'].map((id) => target(id, kind));
-      expect(
-        seq.every((t) => t !== undefined),
-        `${kind} on every age`,
-      ).toBe(true);
-      expect(seq[1]!, kind).toBeGreaterThan(seq[0]!);
-      expect(seq[2]!, kind).toBeGreaterThan(seq[1]!);
-    }
-  });
-});
-
-describe('the Electric and Magnetic gates have three roads', () => {
-  it('opens each on money, residents or land, any one alone, and on none of them just short', () => {
-    // Electric: $100,000 earned, 200 residents, or 19 chunks
-    expect(ageAfter({ population: 100, earned: 100000 }), 'Electric on money').toBe(2);
-    expect(ageAfter({ population: 200 }), 'Electric on residents').toBe(2);
-    expect(ageAfter({ chunks: 19 }), 'Electric on land').toBe(2);
-    expect(ageAfter({ population: 199, chunks: 18, earned: 99999 }), 'Electric just short').toBe(1);
-    // Magnetic follows (Nuclear between them is hidden): $150,000, 300 residents, or 23 chunks
-    expect(ageAfter({ population: 100, earned: 150000 }), 'Magnetic on money').toBe(4);
-    expect(ageAfter({ population: 300 }), 'Magnetic on residents').toBe(4);
-    expect(ageAfter({ chunks: 23 }), 'Magnetic on land').toBe(4);
-    expect(ageAfter({ population: 299, chunks: 22, earned: 100000 }), 'Magnetic just short').toBe(
-      2,
-    );
   });
 });

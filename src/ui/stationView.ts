@@ -3,6 +3,7 @@
  * it: DOM-free, so Node tests read it from literals. `stationPanel.ts` draws it, and compares it to
  * know when to draw again. A field the simulation has no number for is not here; nothing is made up.
  */
+import { shownCargo } from './resourceOrder';
 import type { Cost, StationDef } from '../data/content';
 import { LAST_AGE, ageDef } from '../sim/ages';
 import { cargoDef, cargoName } from '../sim/cargo';
@@ -502,7 +503,7 @@ export function stationCargo(s: StationFacts, w: StationWorld): StationCargo {
     counted: !!flows,
     storage: storageFact(s),
     carried: w.outletName && STR.stationPanel.carriedTo(w.outletName),
-    accepts: s.def.accepts.filter((c) => inSupplyMode(cargoDef(c))),
+    accepts: shownCargo(s.def.accepts.filter((c) => inSupplyMode(cargoDef(c)))),
     contracts: contractLines(s, w),
   };
 }

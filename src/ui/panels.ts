@@ -808,11 +808,13 @@ export function createPlayUi(
     d.builder,
     () => d.build.selectedBuilding && d.build.selectBuilding(null),
     d.commands,
+    d.power,
   );
   const decorPanel = new DecorPanel(d.builder, d.power, d.commands, toast, () => {
     if (d.build.selectedDecor) d.build.selectDecor(null);
   });
   decorPanel.houses = d.houses;
+  decorPanel.atlas = d.atlas;
   const landmarkPanel = new LandmarkPanel({
     landmarks: host.landmarks,
     commands: d.commands,
@@ -1016,6 +1018,7 @@ export function createPlayUi(
     clock: d.clock,
     towns: d.towns,
     council: d.council,
+    houses: d.houses,
     fleet: d.fleet,
     stores,
     atlas: d.atlas,

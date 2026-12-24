@@ -88,5 +88,45 @@
     "price": 6,
     "color": "cargoGrain",
     "weight": 0.1
+  },
+  {
+    "id": "goods",
+    "name": "Goods",
+    "class": "bulk",
+    "basic": false,
+    "tier": 1,
+    "price": 110,
+    "color": "cargoGoods",
+    "weight": 0.8
+  },
+  {
+    "id": "electronics",
+    "name": "Electronics",
+    "class": "bulk",
+    "basic": false,
+    "tier": 3,
+    "price": 160,
+    "color": "cargoElectronics",
+    "weight": 0.3
+  },
+  {
+    "id": "plastics",
+    "name": "Plastics",
+    "class": "bulk",
+    "basic": false,
+    "tier": 4,
+    "price": 150,
+    "color": "cargoPlastics",
+    "weight": 0.5
+  },
+  {
+    "id": "luxury",
+    "name": "Luxury Goods",
+    "class": "bulk",
+    "basic": false,
+    "tier": 5,
+    "price": 330,
+    "color": "cargoLuxury",
+    "weight": 0.3
   }
 ]

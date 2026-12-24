@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { shownCargo } from './resourceOrder';
 import type { AtlasRegistry } from '../engine/atlas';
 import { WAGONS } from '../gacha/items';
 import { cargoName, cargoWord } from '../sim/cargo';
@@ -136,7 +137,7 @@ describe('the goods a wagon takes', () => {
           ...rosterCard({ defId: w.id, kind: 'wagon', level: 1 }, null, 1).lines,
           ...vehicleProperties(w.id),
         ];
-        for (const id of w.accepts ?? []) {
+        for (const id of shownCargo(w.accepts ?? [])) {
           expect(lines.join('\n'), `${lang} ${w.id}`).toContain(token(id));
           // read back as words, a line names the good; as sent to the screen it does not
           expect(lines.map(stripRich).join('\n'), `${lang} ${w.id}`).toContain(cargoWord(id));

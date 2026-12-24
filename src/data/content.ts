@@ -357,7 +357,11 @@ export interface BuildingDef {
   supply?: SupplyMode;
   /** needs a deposit of this kind (a map prop, e.g. `coal` or `oil`) on the tile */
   deposit?: string;
-  recipe: { in: Cost; out: Cost };
+  recipe: Recipe;
+  /** what it runs in the simple chain in place of `recipe` (`buildingRecipe`); missing: `recipe` */
+  simpleRecipe?: Recipe;
+  /** other recipes the player may pick, each from a level of the works (`buildingSwitches`) */
+  switches?: RecipeSwitch[];
   /** alternative inputs used when the primary ones run short */
   altIn?: Cost;
   /** recipe batches per in-game week */
@@ -379,6 +383,20 @@ export interface BuildingDef {
   span?: { w: number; h: number };
   /** doors at rotation 0 (missing: a street door on its front, `defDoors` in src/sim/doors.ts) */
   doors?: DoorDef[];
+}
+/** What one batch of a works takes in and gives out. */
+export interface Recipe {
+  in: Cost;
+  out: Cost;
+}
+/** A second recipe the player may pick in a works (`Builder.setRecipe`) and leave again. */
+export interface RecipeSwitch extends Recipe {
+  /** unique within the works; a save holds it */
+  id: string;
+  /** the level of the works from which it is offered */
+  fromLevel: number;
+  /** what it takes and gives in the simple chain; missing: the same; false: not offered there */
+  simple?: Recipe | false;
 }
 /**
  * Station tables with one value per level, levels 1 to `MAX_LEVEL` (src/sim/levels.ts). How
@@ -646,6 +664,8 @@ export interface DecorDef {
   /** the age it opens in, for the build bar; missing: from the start */
   tier?: number;
   power?: boolean;
+  /** a high-voltage pylon (src/sim/power.ts) */
+  highVoltage?: boolean;
   /**
    * Marks a townhouse: people live here and the house registry tracks how many. The number is
    * what a house from an old save starts with.
@@ -1581,16 +1601,35 @@ const CHECKS: Record<ContentKey, Check> = {
       for (const p of doorProblems(bd)) out.push(`building ${bd.id}: ${p}`);
       if (bd.bridge?.maxLine !== undefined && typeof bd.bridge.maxLine !== 'string')
         out.push(`building ${bd.id}: bridge maxLine must be a line id`);
-      const r: unknown = bd.recipe;
-      if (!isObj(r) || !isObj(r.in) || !isObj(r.out)) {
-        out.push(`building ${bd.id}: recipe needs in and out`);
+      const recipe = (r: unknown, what: string) => {
+        if (!isObj(r) || !isObj(r.in) || !isObj(r.out)) {
+          out.push(`building ${bd.id}: ${what} needs in and out`);
+          return;
+        }
+        for (const k of Object.keys(r.in))
+          if (!ref.cargo.has(k) && k !== 'power')
+            out.push(`building ${bd.id}: unknown input "${k}"`);
+        for (const k of Object.keys(r.out))
+          if (!ref.cargo.has(k) && k !== 'power')
+            out.push(`building ${bd.id}: unknown output "${k}"`);
+      };
+      recipe(bd.recipe, 'recipe');
+      if (bd.simpleRecipe !== undefined) recipe(bd.simpleRecipe, 'simpleRecipe');
+      if (bd.switches === undefined) continue;
+      if (!Array.isArray(bd.switches) || !bd.switches.every(isObj)) {
+        out.push(`building ${bd.id}: switches must be a list of recipes`);
         continue;
       }
-      for (const k of Object.keys(r.in))
-        if (!ref.cargo.has(k)) out.push(`building ${bd.id}: unknown input "${k}"`);
-      for (const k of Object.keys(r.out))
-        if (!ref.cargo.has(k) && k !== 'power')
-          out.push(`building ${bd.id}: unknown output "${k}"`);
+      checkIds(bd.switches, `building ${bd.id} switch`, out);
+      for (const sw of bd.switches) {
+        recipe(sw, `switch ${sw.id}`);
+        if (sw.simple !== undefined && sw.simple !== false)
+          recipe(sw.simple, `switch ${sw.id} simple`);
+        if (!isInt(sw.fromLevel, 1, MAX_LEVEL))
+          out.push(
+            `building ${bd.id}: switch ${sw.id} fromLevel must be a whole number from 1 to ${MAX_LEVEL}`,
+          );
+      }
     }
   },
   track(t, _ref, out) {

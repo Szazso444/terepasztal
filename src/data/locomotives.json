@@ -1076,5 +1076,27 @@
     "controlClass": "emd",
     "gauge": "narrow",
     "mendSkill": "steady"
+  },
+  {
+    "id": "little_joe",
+    "class": "cruiser",
+    "name": "Milwaukee Little Joe",
+    "rarity": "SSR",
+    "type": "electric",
+    "era": "1946 General Electric 2-D+D-2, built for the Soviet Union and never sent. The Milwaukee Road took twelve and named them after Stalin.",
+    "body": "electric_box",
+    "paint": "orange",
+    "speed": 1.5,
+    "power": 380,
+    "weight": 251,
+    "crew": 2,
+    "powerPerTile": 0.24,
+    "size": "large",
+    "bogieAxles": 4,
+    "plan": "rigid",
+    "bogies": 2,
+    "controlClass": "milw",
+    "collector": "pantograph",
+    "inCab": true
   }
 ]
