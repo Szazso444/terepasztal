@@ -39,10 +39,19 @@ bigger number is not worth its place.
 1 to 1.5 hours each, Electric 2 to 2.5, Nuclear 1, Magnetic 1, Hyper the endgame), and at 60 a field
 would finish one card in the Steam Age.
 
-Measured with a simulated player whose goods arrive at once, at three times today's harvest, one
-producer given to each field: a card every 35 to 38 minutes in a field on Normal (2.5 hours, seed
-77), 16 cards in four hours on Easy (seed 4242). A player who gives research no producer of its own
-gets stuck once the town takes everything: the goods are a choice, as meant.
+Measured on 2026-12-24 with the train loop's harvest and the finished ages, with a simulated player
+whose goods arrive at once (Normal, 5 hours, seeds 4242, 77 and 9):
+
+- Research that takes its share of what is made: most cards take 40 to 55 minutes, a Town card that
+  waits for goods up to 110. Diesel opens at 1.1 to 1.2 hours, Electric at 2.7 to 3.0, the next age at
+  3.8 to 4.2; without research at 1.1 to 1.3, 2.4 to 2.9 and 3.6 to 4.1.
+- Research that comes before everything else: 35 to 50 minutes a card, but on two of the three seeds
+  the Diesel Age grew to three hours, for the same iron builds the works.
+- Research that gets only what is over a stock of 100: the ages keep their length, and the stone and
+  wood cards wait until the Electric Age.
+
+So the goods are a choice, as meant, and the ages do not need new goals for it. A real player's trains
+bring less than this one's; "Research goods x" in Game tuning moves every price.
 
 ## The first 18 cards
 
