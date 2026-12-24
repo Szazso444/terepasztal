@@ -47,6 +47,28 @@ interface VehiclePages {
   images: (HTMLCanvasElement | HTMLImageElement)[];
 }
 
+/** One loaded file of a vehicle's sheet and the picture its frames are drawn from. */
+export interface PageSource {
+  page: AtlasImage;
+  source: TextureSource;
+}
+
+/**
+ * Loads the pages of vehicles in its own order and keeps their pictures on the card as they are
+ * needed (`vehicleTextures.ts`).
+ */
+export interface PagePager {
+  /** the pages of one vehicle, or why one of them cannot be used */
+  load(
+    stem: string,
+    files: string[],
+    read: (file: string) => Promise<AtlasImage | string>,
+    make: (page: AtlasImage, file: string) => TextureSource,
+  ): Promise<PageSource[] | string>;
+  /** the vehicle's pages are released */
+  drop(stem: string): void;
+}
+
 /** How long a vehicle's pages stay after it was last shown (ms). */
 const KEEP_MS = 20000;
 export type AtlasGenerator = () => AtlasImage | Promise<AtlasImage>;
@@ -135,6 +157,11 @@ export class AtlasRegistry {
    * sets it. Without it a picture goes up in the first frame that shows it, all of them at once.
    */
   upload: ((source: TextureSource) => Promise<void>) | null = null;
+  /**
+   * Who loads the vehicle pages, one at a time, and keeps only the levels of them the screen reads;
+   * the game sets it on a WebGL renderer. Without it a vehicle's pages load together, whole.
+   */
+  pager: PagePager | null = null;
   /**
    * Finishes the picture of a file (`page`, its name) before its frames are drawn from it: what it
    * returns is what they use. The game sets it, for the tone of the rolling stock and the seasons.
@@ -325,14 +352,13 @@ export class AtlasRegistry {
    * preview copies) are kept, and what it adds is recorded so it can be released again. `file` is
    * the name of the file it came from, none when it was generated.
    */
-  private register(atlas: AtlasImage, own?: VehiclePages, file?: string) {
+  private register(
+    atlas: AtlasImage,
+    own?: VehiclePages,
+    file?: string,
+    source = this.picture(atlas, file),
+  ) {
     const resolution = atlas.resolution ?? 1;
-    const image = new ImageSource({
-      resource: atlas.image,
-      scaleMode: resolution > 1 || atlas.smooth ? 'linear' : 'nearest',
-      autoGenerateMipmaps: resolution > 1,
-    });
-    const source = (file !== undefined && this.tone?.(file, image, atlas.frames)) || image;
     if (own) own.sources.push(source);
     else this.sources.push(source);
     for (const [key, f] of Object.entries(atlas.frames)) {
@@ -358,6 +384,17 @@ export class AtlasRegistry {
       });
       this.framesVersion++;
     }
+  }
+
+  /** What an atlas' frames are drawn from: its image, finished by `tone` when it is a file's. */
+  private picture(atlas: AtlasImage, file?: string): TextureSource {
+    const resolution = atlas.resolution ?? 1;
+    const image = new ImageSource({
+      resource: atlas.image,
+      scaleMode: resolution > 1 || atlas.smooth ? 'linear' : 'nearest',
+      autoGenerateMipmaps: resolution > 1,
+    });
+    return (file !== undefined && this.tone?.(file, image, atlas.frames)) || image;
   }
 
   has(key: string) {
@@ -393,21 +430,31 @@ export class AtlasRegistry {
     if (v.state === 'ready' || v.state === 'failed') return Promise.resolve();
     if (v.loading) return v.loading;
     v.state = 'loading';
-    v.loading = Promise.all(v.pages.map((p) => this.tryLoadFile(p))).then((pages) => {
+    v.loading = this.vehiclePages(stem, v).then((pages) => {
       v.loading = undefined;
-      const failed = pages.find((p) => typeof p === 'string');
-      if (failed !== undefined) {
-        console.warn(`Atlas: pages of ${stem} missing: ${failed}`);
+      if (typeof pages === 'string') {
+        console.warn(`Atlas: pages of ${stem} missing: ${pages}`);
         v.state = 'failed';
         return;
       }
-      (pages as AtlasImage[]).forEach((p, i) => {
-        this.register(p, v, v.pages[i]);
-        v.images.push(p.image);
+      pages.forEach(({ page, source }, i) => {
+        this.register(page, v, v.pages[i], source);
+        v.images.push(page.image);
       });
       v.state = 'ready';
     });
     return v.loading;
+  }
+
+  /** A vehicle's pages with their pictures, or why one is missing. */
+  private async vehiclePages(stem: string, v: VehiclePages): Promise<PageSource[] | string> {
+    const read = (file: string) => this.tryLoadFile(file);
+    const make = (page: AtlasImage, file: string) => this.picture(page, file);
+    if (this.pager) return this.pager.load(stem, v.pages, read, make);
+    const pages = await Promise.all(v.pages.map(read));
+    const failed = pages.find((p) => typeof p === 'string');
+    if (failed !== undefined) return failed;
+    return (pages as AtlasImage[]).map((page, i) => ({ page, source: make(page, v.pages[i]) }));
   }
 
   /** Resolves once no vehicle pages are loading. */
@@ -436,6 +483,7 @@ export class AtlasRegistry {
   release(stem: string) {
     const v = this.vehicles.get(stem);
     if (!v || v.state !== 'ready') return;
+    this.pager?.drop(stem);
     for (const k of v.keys) this.frames.delete(k);
     this.framesVersion++;
     for (const t of v.textures) t.destroy(false);

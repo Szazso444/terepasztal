@@ -1,0 +1,113 @@
+import type { TextureSource, WebGLRenderer } from 'pixi.js';
+
+/**
+ * The one place that reaches into PixiJS's WebGL texture system (8.20): it exchanges the WebGL
+ * texture behind a `TextureSource` for one that starts at a coarser mipmap level. The source, its
+ * size and every texture's UVs stay as they are; the card holds fewer texels for them. Every level
+ * kept is copied texel for texel from the picture it comes from, none is made again.
+ */
+
+/** The GL texture of a source, with what is noted here on one that has been cut down. */
+interface Held {
+  texture: WebGLTexture;
+  width: number;
+  height: number;
+  target: number;
+  internalFormat: number;
+  format: number;
+  type: number;
+  /** the level of the source that is level 0 of the texture */
+  level?: number;
+}
+
+const heldBy = (renderer: WebGLRenderer, source: TextureSource) =>
+  (source._gpuData as Record<number, Held | undefined>)[renderer.uid];
+
+/** The finest level of `source` on the card; -1 when nothing of it is there. */
+export function residentLevel(renderer: WebGLRenderer, source: TextureSource): number {
+  const held = heldBy(renderer, source);
+  if (!held) return -1;
+  // an upload by PixiJS makes it whole again, and notes the size
+  return held.level !== undefined && held.width === -1 ? held.level : 0;
+}
+
+/**
+ * Let go of the framebuffer PixiJS made to draw into `source`: while one holds a texture, the card
+ * keeps its storage though the texture is deleted.
+ */
+export function releaseRenderTarget(renderer: WebGLRenderer, source: TextureSource) {
+  const system = renderer.renderTarget as unknown as {
+    _onRenderSurfaceDestroy(source: TextureSource): void;
+  };
+  system._onRenderSurfaceDestroy(source);
+}
+
+/**
+ * Put levels `level` and coarser of the picture of `from` behind `into` (they may be the same
+ * source; both are of one size). Does nothing when `from` holds no level that fine.
+ */
+export function installLevels(
+  renderer: WebGLRenderer,
+  into: TextureSource,
+  from: TextureSource,
+  level: number,
+) {
+  const gl = renderer.gl as WebGL2RenderingContext,
+    textures = renderer.texture,
+    adaptor = renderer.renderTarget.adaptor as unknown as {
+      bindFramebuffer(framebuffer: WebGLFramebuffer | null): void;
+    };
+  const read = textures.getGlSource(from) as unknown as Held;
+  const base = residentLevel(renderer, from),
+    count = from.mipLevelCount;
+  if (base > level || level >= count) return;
+  if (into === from && level === base) return;
+  const held = textures.getGlSource(into) as unknown as Held;
+  const texture = gl.createTexture()!,
+    framebuffer = gl.createFramebuffer();
+  textures.unbind(into);
+  textures.unbind(from);
+  adaptor.bindFramebuffer(framebuffer);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  let whole = true;
+  for (let l = level; l < count && whole; l++) {
+    const w = Math.max(1, from.pixelWidth >> l),
+      h = Math.max(1, from.pixelHeight >> l);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      read.texture,
+      l - base,
+    );
+    whole = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (!whole) break;
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      l - level,
+      held.internalFormat,
+      w,
+      h,
+      0,
+      held.format,
+      held.type,
+      null,
+    );
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, l - level, 0, 0, 0, 0, w, h);
+  }
+  adaptor.bindFramebuffer(null);
+  gl.deleteFramebuffer(framebuffer);
+  if (!whole) {
+    // the context is lost or the format cannot be read: the source stays as it is
+    gl.deleteTexture(texture);
+    return;
+  }
+  gl.deleteTexture(held.texture);
+  held.texture = texture;
+  held.width = held.height = -1;
+  held.level = level;
+  // the filters and wrapping of the source's style, on the new texture
+  into.emit('styleChange', into);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, count - 1 - level);
+}

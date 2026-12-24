@@ -31,7 +31,8 @@ import {
  * vents and the collectors' feet left clear.
  *
  * It is one pass over the sheet when it is loaded and when winter comes or goes, and nothing
- * between. The files keep the
+ * between; a vehicle's own sheet is also passed again when it is put back on the card in detail
+ * (`src/engine/vehicleTextures.ts`). The files keep the
  * renders as they came: to change the tone, change the numbers here.
  */
 export const SHARP = 1.7,
@@ -144,6 +145,11 @@ export class IronTone {
   /** What each toned sheet was made from, to make it again when the graphics context is lost. */
   private readonly made = new Map<RenderTexture, ImageSource>();
   private readonly season = new UniformGroup({ uWinter: { value: 0, type: 'f32' } });
+  /**
+   * Takes over a sheet that is to be drawn again, to do it in its turn; false leaves it to be done
+   * now. `lost` says the graphics context is new, so the sheet holds nothing until it is drawn.
+   */
+  defer: ((target: TextureSource, draw: () => void, lost: boolean) => boolean) | null = null;
 
   constructor(private readonly renderer: Renderer) {
     renderer.runners.contextChange.add(this);
@@ -179,15 +185,21 @@ export class IronTone {
     if (this.season.uniforms.uWinter === value) return;
     this.season.uniforms.uWinter = value;
     this.season.update();
-    for (const [target, source] of this.made) this.draw(target, source);
+    this.redrawAll(false);
   }
 
   /** Called by the renderer when it has a new graphics context: the pictures drawn are gone. */
   contextChange() {
-    if (this.made.size)
-      requestAnimationFrame(() => {
-        for (const [target, source] of this.made) this.draw(target, source);
-      });
+    if (this.made.size) requestAnimationFrame(() => this.redrawAll(true));
+  }
+
+  private redrawAll(lost: boolean) {
+    for (const [target, source] of this.made) {
+      const draw = () => {
+        if (this.made.has(target)) this.draw(target, source);
+      };
+      if (!this.defer?.(target.source, draw, lost)) draw();
+    }
   }
 
   private draw(target: RenderTexture, source: ImageSource) {

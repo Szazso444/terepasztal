@@ -4,6 +4,7 @@ import { SurfaceAssets, windowSprite } from './surfaceAssets';
 import { setOwnTint } from './atmosphere';
 import { SwingSprite } from './swingSprite';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
+import type { VehicleTextures } from '../engine/vehicleTextures';
 import { tileToWorld, depthKey } from '../engine/iso';
 import type { Train } from '../sim/trains';
 import type { TrackClass } from '../world/track';
@@ -134,6 +135,8 @@ export class TrainRenderer {
   /** train under the cursor (bright outline pulse) and the selected one (steady tint) */
   hoverId: number | null = null;
   selectedId: number | null = null;
+  /** told where each model stands, to keep its pictures on the card; none when absent */
+  textures: VehicleTextures | null = null;
   /** the shadow the trains lay on the ground (trainShadow.ts); none when absent */
   shadows: TrainShadows | null = null;
   /** whether a place is under the ground, where no light throws one */
@@ -494,6 +497,8 @@ export class TrainRenderer {
       const stem = modelStem(t, i);
       if (!stem) continue;
       this.pagesAsked = true;
+      const pose = t.vehiclePoses[i];
+      if (pose) this.textures?.see(stem, pose.x, pose.y, t.speed);
       ready = placed && this.atlas.want(stem) && ready;
     }
     return ready;
@@ -508,6 +513,7 @@ export class TrainRenderer {
     this.bodies.length = 0;
     const seen = new Set<number>();
     this.shadows?.begin();
+    this.textures?.begin();
     for (const t of trains) {
       if (!this.modelsIn(t)) continue;
       seen.add(t.id);
@@ -536,6 +542,7 @@ export class TrainRenderer {
       this.coverOverhead(t, list, alpha);
       this.throwShadow(t, list, alpha, dt);
     }
+    this.textures?.end();
     this.shadows?.end();
     this.lines?.end();
     this.lines?.glint(this.bodies);

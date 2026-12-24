@@ -1,4 +1,12 @@
-import { Application, Container, Sprite, extensions, CullerPlugin } from 'pixi.js';
+import {
+  Application,
+  Container,
+  Sprite,
+  extensions,
+  CullerPlugin,
+  RendererType,
+  type WebGLRenderer,
+} from 'pixi.js';
 import { AtlasRegistry, nextFrame } from './engine/atlas';
 import { browserAtlasCache } from './engine/atlasCache';
 import { onLeave, type LeaveSave } from './engine/leaveGuard';
@@ -108,6 +116,7 @@ import { Fleet } from './sim/fleet';
 import { IronTone, isStockPage } from './render/ironTone';
 import { SeasonCoat } from './render/seasonCoat';
 import { TrainRenderer } from './render/trainRenderer';
+import { VehicleTextures } from './engine/vehicleTextures';
 import { TrainShadows } from './render/trainShadow';
 import { FollowCamera } from './ui/followCamera';
 import { frameShift } from './ui/dockFraming';
@@ -395,6 +404,8 @@ export class Game implements UiHost {
   inventory = new Inventory();
   fleet!: Fleet;
   trainRenderer!: TrainRenderer;
+  /** how much of the vehicles' pictures the card holds; none on a renderer that is not WebGL */
+  private vehicleTextures: VehicleTextures | null = null;
   screens = new ScreenManager();
   contracts!: ContractBoard;
   /** the rare landmarks of a generated world; empty in a level. #548 sets its `onEvent` */
@@ -1419,6 +1430,12 @@ export class Game implements UiHost {
     this.coat.onTurn = (season) => iron.turn(season === 'winter');
     this.atlas.tone = (page, source, frames) =>
       isStockPage(page) ? iron.tone(page, source) : this.coat.page(page, source, frames);
+    if (this.app.renderer.type === RendererType.WEBGL) {
+      const vehicles = new VehicleTextures(this.app.renderer as WebGLRenderer);
+      this.vehicleTextures = vehicles;
+      this.atlas.pager = vehicles;
+      iron.defer = (target, draw, lost) => vehicles.defer(target, draw, lost);
+    }
     await this.atlas.load(
       ATLAS_GROUPS,
       (settled, total) => void onProgress?.('pictures', settled / total),
@@ -1921,6 +1938,7 @@ export class Game implements UiHost {
     );
     this.world.trainShade.addChild(shadows.mesh);
     this.trainRenderer.shadows = shadows;
+    this.trainRenderer.textures = this.vehicleTextures;
     this.trainRenderer.setOverhead(this.overhead, () => this.season === 'winter');
     this.trainRenderer.shadeless = (x, y) => {
       const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
@@ -4218,12 +4236,20 @@ export class Game implements UiHost {
     }
     if (this.postsStale) this.stringPower();
     this.overhead.update(this.world.landscape.surfaceVersion);
+    this.vehicleTextures?.look({
+      view: this.camera.viewRect(),
+      zoom: this.camera.zoom,
+      targetZoom: this.camera.targetZoom,
+      resolution: this.app.renderer.resolution,
+      speed: this.clock.speed,
+    });
     this.trainWait += dt;
     if (this.camera.farness < FAR_CALM.from || this.trainWait >= FAR_CALM.trains) {
       this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), this.trainWait);
       this.powerLines.veil(this.trainRenderer.bodies);
       this.trainWait = 0;
     }
+    this.vehicleTextures?.step();
     this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);
     // the tube opens round the selected pod, so it is seen where it runs
     this.world.tubes.open(this.fieldSelected?.headPos ?? null);
