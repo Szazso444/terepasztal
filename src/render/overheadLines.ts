@@ -9,7 +9,7 @@ import { Container, Graphics, Rectangle, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import type { AtlasRegistry } from '../engine/atlas';
 import type { SupplyKind } from '../sim/catenary';
-import { mastFrame, MAST_TURNS, STAY_ANCHOR_FRAME } from '../art/electric';
+import { mastFrame, MAST_TURNS, shedAnchorFrame, STAY_ANCHOR_FRAME } from '../art/electric';
 import { setOwnTint, steelNight } from './atmosphere';
 import {
   FEEDER_DEAD,
@@ -351,25 +351,38 @@ export class OverheadLines {
     };
   }
 
-  /** The end of the wires on a shed's wall: a plate, two short brackets, their insulators. */
+  /**
+   * The end of the wires on a shed's wall: its picture where the gable shows, and a drawn plate
+   * with two short brackets and their insulators behind the shed.
+   */
   private anchor(a: WallAnchor): Omit<Item, 'sig'> {
-    const group = this.layer.addChild(new Container()),
-      g = group.addChild(new Graphics());
-    const down = { x: a.contact.x, y: a.contact.y + 1.5 };
-    g.moveTo(a.carrier.x, a.carrier.y - 1.5)
-      .lineTo(down.x, down.y)
-      .stroke({ color: STEEL_DARK, width: 2.4 });
-    for (const [wall, out] of [
-      [a.contact, a.contactOut],
-      [a.carrier, a.carrierOut],
-    ]) {
-      g.moveTo(wall.x, wall.y).lineTo(out.x, out.y).stroke({ color: STEEL_DARK, width: 1 });
-      // three sheds of an insulator, along the wire
-      for (const u of [0.35, 0.65, 0.95])
-        g.ellipse(lerp(wall.x, out.x, u), lerp(wall.y, out.y, u), 1.1, 1.8).fill(PORCELAIN);
+    const axis = a.out.x > 0.5 ? 'x' : a.out.y > 0.5 ? 'y' : null,
+      frame = axis && shedAnchorFrame(axis);
+    let view: Container;
+    if (frame && this.atlas?.has(frame)) {
+      const f = this.atlas.get(frame),
+        s = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
+      s.anchor.set(f.anchorX, f.anchorY);
+      s.position.copyFrom(a.contact);
+      view = s;
+    } else {
+      view = this.layer.addChild(new Container());
+      const g = view.addChild(new Graphics());
+      g.moveTo(a.carrier.x, a.carrier.y - 1.5)
+        .lineTo(a.contact.x, a.contact.y + 1.5)
+        .stroke({ color: STEEL_DARK, width: 2.4 });
+      for (const [wall, out] of [
+        [a.contact, a.contactOut],
+        [a.carrier, a.carrierOut],
+      ]) {
+        g.moveTo(wall.x, wall.y).lineTo(out.x, out.y).stroke({ color: STEEL_DARK, width: 1 });
+        // three sheds of an insulator, along the wire
+        for (const u of [0.35, 0.65, 0.95])
+          g.ellipse(lerp(wall.x, out.x, u), lerp(wall.y, out.y, u), 1.1, 1.8).fill(PORCELAIN);
+      }
     }
     return {
-      view: group,
+      view,
       z: depthKey(a.at.x, a.at.y, WIRE_LAYER) + 0.004,
       way: 'over',
       at: [{ x: a.at.x + a.out.x * 0.5, y: a.at.y + a.out.y * 0.5 }],

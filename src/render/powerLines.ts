@@ -11,7 +11,7 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import type { AtlasRegistry } from '../engine/atlas';
-import { TAKEOFF, takeoffFrame } from '../art/electric';
+import { SERVICE_BRACKET_FRAME, TAKEOFF, takeoffFrame } from '../art/electric';
 import { setOwnTint } from './atmosphere';
 import { StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
 
@@ -646,10 +646,7 @@ export class PowerLines {
         over =
           Math.max(depthKey(pole.x, pole.y, END_LAYER), depthKey(gable.x, gable.y, END_LAYER)) +
           0.5;
-      const cup = this.layer.addChild(new Graphics({ cullable: true }));
-      cup.circle(wire.to.x, wire.to.y, 1.1).fill(INSULATOR);
-      cup.zIndex = over + 0.001;
-      this.drawn.push(cup);
+      this.bracket(wire, over + 0.001);
       hang([stretch(wire, 0, 1)], WIRE_LIVE, over, true);
     }
     for (const e of edges) {
@@ -693,6 +690,25 @@ export class PowerLines {
       }
     }
     for (const { strokes, tint, z, thins } of hung.values()) this.add(strokes, tint, z, thins);
+  }
+
+  /** What a house's drop is tied to: a bracket out of the wall, or a bare insulator. */
+  private bracket(drop: Wire, z: number) {
+    let view: Container;
+    if (this.atlas?.has(SERVICE_BRACKET_FRAME)) {
+      const f = this.atlas.get(SERVICE_BRACKET_FRAME),
+        s = new Sprite({ texture: f.texture, cullable: true });
+      s.anchor.set(f.anchorX, f.anchorY);
+      // it reaches out towards the pole, mirrored for the wall that looks to the left
+      if (drop.from.x < drop.to.x) s.scale.x = -1;
+      s.position.copyFrom(drop.to);
+      view = s;
+    } else {
+      view = new Graphics({ cullable: true }).circle(drop.to.x, drop.to.y, 1.1).fill(INSULATOR);
+    }
+    view.zIndex = z;
+    this.layer.addChild(view);
+    this.drawn.push(view);
   }
 
   /** An insulator on its pin where a lead leaves a Battery, over the Battery's picture. */
