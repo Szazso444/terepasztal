@@ -779,6 +779,10 @@ const EN = {
     /** a dragged run meets a curve or a switch: no crossing piece meets a line at an angle */
     crossAngle: 'Lines cross only at right angles',
     crossBridge: 'No crossing on a bridge: lines cross off the water',
+    /** a dragged line turns where it would have to cross another network's line */
+    crossCurve: 'A curve cannot cross a line: cross it on a straight',
+    /** why a line stops, and the tile it stops at */
+    atTile: (why: string, x: number, y: number) => `${why} (tile ${x}, ${y})`,
     /** a straight over the very crossing or straight it would lay */
     standsAlready: 'Already laid here',
     /** a dragged run meets a line of a class it has no crossing piece with */
