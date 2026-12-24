@@ -26,7 +26,7 @@ import { TOWN_RADIUS, type Town } from '../sim/towns';
 import { defaultStop } from '../sim/trains';
 import { pieceCost, type TrackItem } from '../world/track';
 import { TERRAIN_NAMES, terrainAt, inBounds } from '../world/tiles';
-import { knownGround, landWorth, POOR_GROUND } from '../sim/territory';
+import { knownGround, landWorth, POOR_GROUND, Territory } from '../sim/territory';
 import { outward, planGroundLine, type LineStart } from '../sim/gateLine';
 import { emptyGoal, type TrainGoal } from '../sim/trainGoal';
 import { DIRS, DIR_DX, DIR_DY, type Dir } from '../engine/iso';
@@ -115,6 +115,7 @@ export class AgePlayer extends ObedientPlayer {
   /** goods bought at the market to keep the stock, by good */
   readonly restocked: Record<string, number> = {};
   private nextYard: Record<string, number> = {};
+  private readonly restockedSeen: Record<string, number> = {};
   private readonly piled = new Map<number, number>();
   private nextTrain = 0;
 
@@ -563,13 +564,17 @@ export class AgePlayer extends ObedientPlayer {
       ['stone', 'quarry'],
     ] as const) {
       // iron is ground out of stone, so a lack of iron asks for quarries too
+      // what had to be bought since the last yard was short, whatever the stock holds now
+      const bought = (this.restocked[g] ?? 0) > (this.restockedSeen[g] ?? 0);
       const short =
+        bought ||
         this.bank.get(g) < FLOOR[g] ||
         new RegExp(` ${g}(,|$)`).test(this.waiting) ||
         (g === 'stone' && this.bank.get('iron') < FLOOR.iron);
       if (!short || (this.nextYard[id] ?? 0) > this.minute) continue;
       if (this.w.economy.money < YARD_MONEY || this.w.builder.kindCount(id) >= MOST_YARDS) continue;
       this.nextYard[id] = this.minute + 6;
+      this.restockedSeen[g] = this.restocked[g] ?? 0;
       this.note2(`short of ${g}`);
       if (!this.yard(t, id)) this.land(id);
     }
@@ -630,6 +635,31 @@ export class AgePlayer extends ObedientPlayer {
           const y = Math.floor(n / track.w);
           for (const d of DIRS) if (track.opensTo(x, y, d)) add(x, y, d);
         }
+        if (cls === 'narrow') out.push(...this.switchStarts(gate));
+      }
+    }
+    return out;
+  }
+
+  /** Where narrow rails out of a gate can take a switch: a plain straight clear of the platforms. */
+  private switchStarts(gate: Tile): LineStart[] {
+    const { track, builder } = this.w;
+    const out: LineStart[] = [];
+    const held = new Set(builder.stations.flatMap((s) => builder.platformTiles(s).map(k)));
+    // outward from the gate, so that the way each tile was reached is the way back to the depot
+    const seen = new Set([k(gate)]);
+    const queue: { x: number; y: number; back?: Dir; far: number }[] = [{ ...gate, far: 0 }];
+    for (const { x, y, back, far } of queue) {
+      const p = track.get(x, y);
+      const plain = p?.kind === 'straight' && p.cls === 'narrow' && (p.cls2 ?? p.cls) === 'narrow';
+      if (plain && back !== undefined && far >= 3 && !held.has(k({ x, y })))
+        for (const d of [(back + 1) % 4, (back + 3) % 4] as Dir[])
+          if (!track.has(x + DIR_DX[d], y + DIR_DY[d])) out.push({ x, y, d, gate, points: back });
+      for (const d of DIRS) {
+        const next = { x: x + DIR_DX[d], y: y + DIR_DY[d] };
+        if (seen.has(k(next)) || !track.connected(x, y, d)) continue;
+        seen.add(k(next));
+        queue.push({ ...next, back: ((d + 2) % 4) as Dir, far: far + 1 });
       }
     }
     return out;
@@ -654,28 +684,44 @@ export class AgePlayer extends ObedientPlayer {
     return this.w.fleet.trains.filter((v) => v.schedule.some((p) => p.stationId === s.id));
   }
 
-  /** Material for a train, bought where the stock lacks it. */
-  private equip(goal: TrainGoal): boolean {
-    const plan = this.loop.plan(goal);
-    for (const r of plan.rows) {
-      if (r.short <= 0) continue;
-      const n = Math.ceil(r.short);
-      const money = n * this.w.trade.spotQuote(r.id).buy;
-      if (this.w.economy.money - money < KEEP_MONEY || !this.w.economy.spend(money, 'purchase'))
-        return false;
-      this.bank.add(r.id, n);
+  /**
+   * The vehicles of a train as the Crafting and depot screens give them: free ones from the shed,
+   * the rest built from known recipes, with what the stock lacks bought. Null when not to be had.
+   */
+  private vehicles(ids: string[]): number[] | null {
+    const { crafting, inventory, trade, economy, clock } = this.w;
+    const uids: number[] = [];
+    for (const id of ids) {
+      let item = inventory.items.find(
+        (i) => i.defId === id && i.assigned === null && !uids.includes(i.uid),
+      );
+      if (!item) {
+        if (!crafting.knows(id)) return null;
+        const lack = Object.entries(crafting.instanceCost(id))
+          .map(([g, v]) => [g, Math.ceil(v - this.bank.get(g))] as const)
+          .filter(([, v]) => v > 0);
+        const money = lack.reduce((a, [g, v]) => a + v * trade.spotQuote(g).buy, 0);
+        if (money > 0) {
+          if (economy.money - money < KEEP_MONEY || !economy.spend(money, 'purchase')) return null;
+          for (const [g, v] of lack) this.bank.add(g, v);
+        }
+        const made = crafting.craft(id, this.bank, clock.time);
+        if (!made?.ok) return null;
+        item = made.item;
+      }
+      uids.push(item.uid);
     }
-    return this.loop.plan(goal).ready;
+    return uids;
   }
 
   /** A further train for a yard: out to it and back to the depot, by the warehouse on Hard. */
-  private sendTo(s: Station, depot: Station, wagons: { locos: string[]; wagons: string[] }) {
-    const goal: TrainGoal = { ...emptyGoal(depot.id), ...wagons };
-    if (!this.equip(goal)) return 'no train to be had';
+  private sendTo(s: Station, depot: Station, consist: { locos: string[]; wagons: string[] }) {
+    const goal: TrainGoal = { ...emptyGoal(depot.id), ...consist };
     if (this.loop.jams(goal)) {
       this.unjam(goal);
       if (this.loop.jams(goal)) return 'the trains could not pass';
     }
+    const { fleet } = this.w;
     const b = this.w.builder;
     const yard = { ...defaultStop(s.id), maxDwell: 90 };
     const home = { ...defaultStop(depot.id), load: 'none' as const, waitFull: false };
@@ -685,16 +731,27 @@ export class AgePlayer extends ObedientPlayer {
     // rails go there
     if (gameMode() === 'hard' && wh)
       ways.unshift([yard, { ...defaultStop(wh.id), load: 'none', waitFull: false }, home]);
-    let why = '';
+    let why = 'no way there';
     for (const stops of ways) {
-      const res = this.loop.buildAndSend(goal, { stops });
-      if (res.kind === 'sent') {
-        this.note2(`train to ${s.name}${stops.length > 2 ? ' and the warehouse' : ''}`);
-        return '';
+      const asked = fleet.previewModels(consist.locos, consist.wagons, stops, depot.id, 'schedule');
+      if (asked.reason !== null) {
+        why = asked.reason;
+        continue;
       }
-      why = res.kind === 'refused' ? res.reason : res.kind;
+      const locos = this.vehicles(consist.locos);
+      const wagons = locos && this.vehicles(consist.wagons);
+      if (!locos || !wagons) return 'no vehicles to be had';
+      const train = fleet.create(locos, wagons, stops, undefined, 'schedule', depot.id);
+      if (typeof train === 'string') return train;
+      this.note2(`train to ${s.name}${stops.length > 2 ? ' and the warehouse' : ''}`);
+      return '';
     }
     return why;
+  }
+
+  /** None of a kind stands inside another's square. */
+  private crowded(id: string, x: number, y: number) {
+    return !!Territory.blocker(this.w.builder.stations, id, [{ x, y }]);
   }
 
   private railYard(t: Town, id: string): boolean {
@@ -706,7 +763,19 @@ export class AgePlayer extends ObedientPlayer {
     for (const cls of ['narrow', 'branch'] as const) {
       const c = this.consist(cls, id);
       const length = this.w.fleet.consistLength(c.locos, c.wagons);
-      const plan = planGroundLine(b, this.lineStarts(cls), cls, length, id);
+      // the planner reads only the ground: a place where no such yard may stand counts as none
+      const def = stationDef(id);
+      const land = {
+        map: b.map,
+        track: b.track,
+        openGround: (x: number, y: number) => b.openGround(x, y),
+        checkLine: (p: Parameters<typeof b.checkLine>[0]) => b.checkLine(p),
+        harvestFactor: (x: number, y: number) =>
+          [0, 1, 2, 3].every((r) => b.siteRefusal(def, x, y, r) !== null) || this.crowded(id, x, y)
+            ? 0
+            : b.harvestFactor(x, y, id),
+      };
+      const plan = planGroundLine(land, this.lineStarts(cls), cls, length, id);
       if (
         plan &&
         (!best ||
@@ -723,10 +792,13 @@ export class AgePlayer extends ObedientPlayer {
     const depot = b.depots().find((d) => d.gateTiles().some((g) => k(g) === k(plan.gate)));
     if (!depot || !b.placeLine(plan.pieces)) return false;
     for (const p of plan.pieces) this.railSet.add(k(p));
+    // the rails may have cost more than planned (a switch, a harder tile): top the stock up
+    this.stock(b.checkStation(plan.at.x, plan.at.y, id, 0).cost, plan.at, id, true);
     let s: Station | null = null;
     for (let rot = 0; rot < 4 && !s; rot++) s = b.placeStation(plan.at.x, plan.at.y, id, rot);
     if (!s) {
-      this.note2(`rails laid for a ${id}, none stands at ${plan.at.x},${plan.at.y}`);
+      const why = [0, 1, 2, 3].map((r) => b.checkStation(plan.at.x, plan.at.y, id, r).reason);
+      this.note2(`rails laid for a ${id}, none stands at ${plan.at.x},${plan.at.y}: ${why[0]}`);
       return false;
     }
     this.note2(`${id} at ${s.x},${s.y} factor ${s.terrainFactor.toFixed(2)} on new rails`);
@@ -758,8 +830,9 @@ export class AgePlayer extends ObedientPlayer {
       const full = s.fullest() >= 0.6 * s.capacity;
       const since = full ? (this.piled.get(s.id) ?? this.minute) : this.minute;
       this.piled.set(s.id, since);
-      if (!full || this.minute - since < 6) continue;
       const callers = this.callers(s);
+      // one no train calls at gets one at once; a further one when goods pile up
+      if (callers.length && (!full || this.minute - since < 6)) continue;
       if (callers.length >= YARD_TRAINS) continue;
       const depot = b
         .depots()
@@ -1030,9 +1103,9 @@ export class AgePlayer extends ObedientPlayer {
     this.sellSurplus();
     const goal = this.goal();
     if (!goal) return;
-    this.restock();
     this.moreTrains();
     if (this.towns().length) this.rawShort(this.towns()[0]);
+    this.restock();
     this.waiting = '';
     this.wire();
     if (gameMode() === 'hard') this.feedSites();
@@ -1061,8 +1134,13 @@ export class AgePlayer extends ObedientPlayer {
       if (gameMode() === 'normal') this.haul(t);
       // an empty larder comes before everything: food bought at the market ends a game
       const larder = this.storeOf(t);
+      // on Normal the common stock feeds the town too
+      const spare = gameMode() === 'normal' ? this.bank.get('food') : 0;
       const hungry =
-        !!larder && this.houses(t).length > 0 && larder.get('food') < 30 && this.minute > 20;
+        !!larder &&
+        this.houses(t).length > 0 &&
+        larder.get('food') + spare < 30 &&
+        this.minute > 20;
       if (hungry) {
         const source = larder.get('wheat') < 10 ? 'wheat' : 'food';
         if ((this.blocked.get('hungry') ?? 0) <= this.minute) {
