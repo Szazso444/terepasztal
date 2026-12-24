@@ -1,5 +1,5 @@
 import { test } from 'vitest';
-import { encodeMap, chunkKey, buildMap } from '../../src/world/chunks';
+import { encodeMap, buildMap } from '../../src/world/chunks';
 import { generateMap } from '../../src/world/mapgen';
 test('ground text by map size', () => {
   const rows = [];

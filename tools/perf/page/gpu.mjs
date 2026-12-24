@@ -7,7 +7,7 @@
 //   __gpu.since()    draw calls, uploads and new textures since the mark, per frame drawn
 //   __gpu.list(n)    the n largest textures alive
 
-/* global window, document, requestAnimationFrame, WebGLRenderingContext, WebGL2RenderingContext */
+/* global window, requestAnimationFrame, WebGLRenderingContext, WebGL2RenderingContext */
 
 (() => {
   if (window.__gpu) return;
