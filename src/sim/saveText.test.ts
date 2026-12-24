@@ -682,6 +682,19 @@ describe('a table of named saves that cannot be used', () => {
     expect([...store.items]).toEqual([[SLOTS_KEY, damaged]]);
   });
 
+  it('is kept in the room a plain Continue gives up', () => {
+    const store = use();
+    const plain = JSON.stringify({ ...day(3), filler: 'plain '.repeat(4000) });
+    const damaged = `{oops${Array.from({ length: 3000 }, (_, i) => (i * 7919) % 9973).join()}`;
+    store.items.set(SAVE_KEY, plain);
+    store.items.set(SLOTS_KEY, damaged);
+    store.quota = plain.length + damaged.length + 100;
+    expect(writeSlot('new', day(7))).toBe(true);
+    expect(copies(store)).toEqual([damaged]);
+    expect(readSave()?.lastDay).toBe(3);
+    expect(readSlot('new')?.lastDay).toBe(7);
+  });
+
   it('is not replaced by the writes that make room', () => {
     const store = use();
     store.items.set(SLOTS_KEY, '{oops');

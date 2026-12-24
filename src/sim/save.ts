@@ -1405,13 +1405,18 @@ function readSlots(): Record<string, string> {
 }
 /**
  * Keep a damaged table's text under a key of its own (`<SLOTS_KEY>.damaged<n>`, the first that is
- * free or holds it already), packed if it must be; false when it is not stored.
+ * free or holds it already), packed if it must be, in the room a plain Continue gives up when there
+ * is no other; false when it is not stored.
  */
 function keepDamaged(raw: string) {
   for (let n = 1; ; n++) {
     const key = `${SLOTS_KEY}.damaged${n}`;
     const held = localStorage.getItem(key);
-    if (held === null) return put(key, raw) || put(key, packed(raw));
+    if (held === null) {
+      if (put(key, raw)) return true;
+      const small = packed(raw);
+      return put(key, small) || (packStoredContinue() && put(key, small));
+    }
     if (held === raw || unpackText(held) === raw) return true;
   }
 }
