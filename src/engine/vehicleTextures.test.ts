@@ -74,9 +74,9 @@ describe('the vehicle sheets on the card', () => {
     expect(made).toEqual([]);
     await frame(at);
     expect(made).toEqual(['near-1']);
-    await frame(at);
-    await frame(at);
-    await frame(at);
+    for (let i = 0; i < 2; i++) await frame(at);
+    expect(made).toEqual(['near-1', 'near-2']);
+    for (let i = 0; i < 2; i++) await frame(at);
     expect(made).toEqual(['near-1', 'near-2', 'far-1']);
     expect(levelsOf(await near)).toEqual([0, 0]);
     expect(levelsOf(await far)).toEqual([STANDIN_LEVEL]);
