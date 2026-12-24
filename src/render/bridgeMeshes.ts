@@ -2179,7 +2179,7 @@ function approach(
     return (
       wall ??
       (Math.abs(w) > BESIDE - 0.03
-        ? Math.max(Math.min(limit, own), fill[w < 0 ? 0 : 1] - 0.09 * speck(seed, i + 90))
+        ? Math.max(Math.min(limit, own), fill[w < 0 ? 0 : 1] - 0.03 * speck(seed, i + 90))
         : Math.min(limit, own))
     );
   });
@@ -2192,6 +2192,8 @@ function approach(
       l = ends[Math.round(u * n)] - 0.02 + speck(seed, i) ** 2 * 0.22,
       w = lerp(from, to, u);
     if (l > Math.max(limit, ...fill) || (held(w) !== null && Math.abs(w) > bay)) continue;
+    // (nor at the foot of a wall that rises beside it)
+    if (l > 0.8 && Math.abs(w) > 0.42) continue;
     const m = at(l, w);
     // (past a tile and a half it lies on a ramp over dry land, where the ground is not read)
     if (l <= 1.5 && p.ground(m.x, m.y) <= surface + 2) continue;
@@ -2453,7 +2455,14 @@ function waterShadow(p: Painter, plan: BridgePlan, surface: number) {
     /** How dark the `i`th of the rings past an edge is. */
     fade = (i: number) => SHADE * (1 - (i + 0.5) / rings) ** 1.4;
   let drawn = false;
-  const isWet = (q: P) => wet(p, q.x, q.y, surface),
+  /**
+   * Whether water is painted where this point of its surface shows. The painting is flat, so that is
+   * a little in front of it; a bank no higher than that hides nothing of it.
+   */
+  const lip = -WATERLINE / TILE_H,
+    isWet = (q: P) =>
+      p.ground(q.x + lip, q.y + lip) <= surface + 0.5 &&
+      p.horizon(q.x, q.y) <= surface - WATERLINE + 0.5,
     /** A patch of it, in offsets from the tile's middle: what of it lies on the water. */
     patch = (shape: Vec2[], alpha: number) => {
       if (shape.length < 3) return;
