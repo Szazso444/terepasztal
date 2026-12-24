@@ -1,12 +1,14 @@
 import { Container, Sprite } from 'pixi.js';
-import { CouplingSprites } from './couplingSprites';
+import { CouplingSprites, type LinkKind } from './couplingSprites';
 import { SurfaceAssets, windowSprite } from './surfaceAssets';
 import { setOwnTint } from './atmosphere';
 import { SwingSprite } from './swingSprite';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
 import { tileToWorld, depthKey } from '../engine/iso';
 import type { Train } from '../sim/trains';
+import type { TrackClass } from '../world/track';
 import { cargoDef } from '../sim/cargo';
+import { CLASS_LINE, classOf } from '../sim/compat';
 import type { WheelFit } from '../data/content';
 import { PAL, hex, type RGB } from '../art/palette';
 import {
@@ -1028,7 +1030,9 @@ export class TrainRenderer {
    * model has no coupling drawn: `drawn` holds nothing for it.
    */
   private couple(t: Train, drawn: DrawnEnd[][], tint: number) {
-    const pairs: [DrawnEnd[], DrawnEnd[], drawbar?: boolean][] = [];
+    const pairs: [DrawnEnd[], DrawnEnd[], kind: LinkKind][] = [];
+    // from far off a coupling is less than a pixel: none is shown
+    const tiny = !!this.lines && this.lines.screenScale < COUPLER_SEEN;
     const specs = t.vehicleSpecs;
     for (let i = 0; i < drawn.length; i++) {
       const segs = specs[i]?.segments ?? [];
@@ -1039,9 +1043,13 @@ export class TrainRenderer {
         if (!a || !b || a.hinge || b.hinge) continue;
         const parts = [a.part, b.part];
         if (parts.includes('engine') && parts.includes('tender'))
-          pairs.push([[drawn[i][k]], [drawn[i][k + 1]], true]);
+          pairs.push([[drawn[i][k]], [drawn[i][k + 1]], 'bar']);
       }
-      if (drawn[i].length && drawn[i + 1]?.length) pairs.push([drawn[i], drawn[i + 1]]);
+      if (!drawn[i].length || !drawn[i + 1]?.length) continue;
+      // a magnetic line's cars are joined inside their shells
+      if (LOOSE[CLASS_LINE[classOf(vehicleDef(t, i))]]) continue;
+      const coaches = gangwayed(t, i) && gangwayed(t, i + 1);
+      pairs.push([drawn[i], drawn[i + 1], coaches ? 'gangway' : 'screw']);
     }
     let links = this.links.get(t.id);
     if (!links) this.links.set(t.id, (links = []));
@@ -1051,8 +1059,13 @@ export class TrainRenderer {
       this.layer.addChild(g);
       links.push(g);
     }
-    pairs.forEach(([A, B, drawbar], j) => {
-      const g = links[j];
+    pairs.forEach(([A, B, kind], j) => {
+      const g = links[j],
+        drawbar = kind === 'bar';
+      if (tiny) {
+        g.visible = false;
+        return;
+      }
       // the facing ends: the nearest pair of body ends between the two
       let best: {
         ax: number;
@@ -1105,7 +1118,7 @@ export class TrainRenderer {
         [x1, y1] = screen(inward(bx, by, b));
       // the sprites are built once; a frame only places them, so nothing is rebuilt
       g.position.set(x0, y0);
-      g.set(x1 - x0, y1 - y0, drawbar ? 'bar' : 'screw');
+      g.set(x1 - x0, y1 - y0, kind);
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(g, tint, NIGHT_SHARE);
       g.visible = true;
@@ -1146,6 +1159,16 @@ const BODY_WIDTH = 0.48,
 /** A truck: its wheels and frames, under the body. */
 const TRUCK_BOX: Box = { length: 0.5, width: 0.36, height: 0.15 };
 
+/** Under this screen scale (device px per world px) no coupling is drawn. */
+const COUPLER_SEEN = 1;
+/** The lines whose cars show no coupling. */
+const LOOSE: Partial<Record<TrackClass, true>> = { maglev: true, hyperloop: true };
+/** Has the vehicle at a place in the consist a corridor connection: a coach, or the mail van? */
+function gangwayed(t: Train, i: number) {
+  if (engineAt(t, i)) return false;
+  const def = t.wagons[i - t.locos.length].def;
+  return def.carries === 'people' || def.id === 'mail_van';
+}
 /** A coupling's height over the rail, tiles of height (about 1.06 m, buffer height). */
 const COUPLER_H = 0.17;
 /** How far a coupling reaches in under each body from its end, tiles. */
