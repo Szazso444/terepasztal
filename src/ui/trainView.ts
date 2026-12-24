@@ -250,7 +250,7 @@ export function problemOf(
   nextStop: string | null = null,
 ): Problem | null {
   const P = STR.trainPanel.problem;
-  const title = STR.depot.state[t.state];
+  const title = t.outOfRods ? STR.trainNote.noRods : STR.depot.state[t.state];
   const note = noteText(t.lastMessage);
   switch (t.state) {
     case 'noFuel':

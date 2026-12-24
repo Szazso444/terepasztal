@@ -4491,6 +4491,8 @@ export class Train {
     }
     // placing the consist stopped it: the speed it had comes after
     t.state = j.state;
+    // an engine with no tank that was saved out of fuel stands for want of rods
+    t.rodsIn = !(j.state === 'noFuel' && !t.hasSteam && !t.hasDiesel);
     t.stateTime = j.stateTime;
     t.speed = j.speed;
     t.holding = j.holding;

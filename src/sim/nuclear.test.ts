@@ -122,6 +122,7 @@ describe('the atomic engine', () => {
       wear: w.builder.wear,
     });
     expect(w.notices.list.map((n) => n.text)).toContain(`${t.name}: no fuel rods`);
+    expect(Train.fromJSON(t.toJSON(), w.track).outOfRods, 'loaded').toBe(true);
     const stood = t.distance;
     w.stores.dockOf(depot)!.amounts.set(ROD, 1);
     run(w, 60);

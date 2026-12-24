@@ -28,7 +28,7 @@ import { biomeTerm } from './biomeTooltip';
 import { fmtDecimal, fmtMoney } from './numberFormat';
 import { offeredSwitches } from './recipeView';
 import { MIN_DAYS, flowText, netPerDay, netText, netTone, perDay, rateText } from './netRate';
-import { makersOf, takenAt, usersOf, type BuildRef } from './resourceOrder';
+import { makersOf, shownCargo, takenAt, usersOf, type BuildRef } from './resourceOrder';
 import { homesFrom } from './needsView';
 import { rules } from '../sim/rules';
 import {
@@ -507,7 +507,7 @@ export function vehicleTip(defId: string, owned: readonly string[]): TipDoc {
       ? [
           row(
             [num(w.capacity)],
-            (w.accepts ?? []).flatMap((c, i) => [...(i ? [' '] : []), res(c)]),
+            shownCargo(w.accepts ?? []).flatMap((c, i) => [...(i ? [' '] : []), res(c)]),
           ),
         ]
       : []),

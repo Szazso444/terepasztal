@@ -19,6 +19,7 @@ async function game(shown: boolean) {
     ...(await import('./resourceOrder')),
     ...(await import('./marketView')),
     ...(await import('./tileTooltip')),
+    ...(await import('./tooltipContent')),
     ...(await import('../world/tiles')),
     ...(await import('../sim/unlocks')),
   };
@@ -57,6 +58,9 @@ describe.each([false, true])('the Nuclear Age, shown: %s', (shown) => {
       expect(g.tradable({ id }), id).toBe(shown);
     }
     expect(g.tileGoods(g.Terrain.Rock).some((t) => t.id === 'uranium_mine')).toBe(shown);
+    const wagon =
+      JSON.stringify(g.vehicleTip('steel_hopper', [])) + JSON.stringify(g.vehicleTip('boxcar', []));
+    for (const id of ['uranium', 'fuel_rod']) expect(wagon.includes(id), id).toBe(shown);
     const words = g.guidePages().map(g.pageWords).join('\n');
     for (const name of NAMES) expect(words.includes(name.toLowerCase()), name).toBe(shown);
   });
