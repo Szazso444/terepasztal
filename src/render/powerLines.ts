@@ -33,12 +33,15 @@ import {
   drawInsulator,
   moonlit,
   POLE_LIVE,
+  Rescaler,
   StrokeMesh,
   WEIGHT,
   WIRE_DEAD,
   WIRE_LIVE,
   type Stroke,
+  type View,
 } from './wireStroke';
+import { signature } from './signature';
 
 export { WIRE_DEAD, WIRE_LIVE };
 /** how far a span hangs below the straight line between its ends, of its length */
@@ -772,6 +775,8 @@ export function withoutSecondFeeds<T extends { a: PowerNode; b: PowerNode }>(edg
   return edges.filter((e) => !drop.has(e));
 }
 
+type PoleWire = { mesh: StrokeMesh; strokes: Stroke[]; box: number[]; over: string };
+
 export class PowerLines {
   private drawn: Container[] = [];
   private night = 0;
@@ -799,57 +804,90 @@ export class PowerLines {
 
   /** The screen scale moved: every wire keeps at least a pixel. */
   zoom(scale: number) {
-    if (scale === this.scale) return;
+    if (scale === this.scale) return this.rescaler.tick(this.view);
     this.scale = scale;
-    for (const v of this.drawn) if (v instanceof StrokeMesh) v.rescale(scale);
+    this.rescaler.all(this.drawn, scale, this.view);
   }
 
+  /** the screen rectangle in world px, when known */
+  view: View = () => null;
+  private readonly rescaler = new Rescaler();
+
   /** The meshes of the pole line, which thin where they cross a vehicle (`veil`). */
-  private poleLine: { mesh: StrokeMesh; strokes: Stroke[]; box: number[]; over: string }[] = [];
+  private poleLine: PoleWire[] = [];
+  private readonly thinned = new WeakMap<StrokeMesh, PoleWire>();
 
   /** Thin the pole line's wires where they pass over one of the `bodies` on the screen. */
   veil(bodies: readonly ScreenBody[]) {
     for (const wire of this.poleLine) {
       const [x0, y0, x1, y1] = wire.box,
-        z = wire.mesh.zIndex,
-        near = bodies.filter(
-          (b) =>
-            b.z < z &&
-            Math.min(b.a.x, b.b.x) - BODY_HALF < x1 &&
-            Math.max(b.a.x, b.b.x) + BODY_HALF > x0 &&
-            Math.min(b.a.y, b.b.y) - BODY_UP - BODY_HALF < y1 &&
-            Math.max(b.a.y, b.b.y) - BODY_UP + BODY_HALF > y0,
-        );
-      const over = near.length
+        z = wire.mesh.zIndex;
+      // most wires have no vehicle near them: nothing is made for those
+      let near: ScreenBody[] | null = null;
+      for (const b of bodies)
+        if (
+          b.z < z &&
+          Math.min(b.a.x, b.b.x) - BODY_HALF < x1 &&
+          Math.max(b.a.x, b.b.x) + BODY_HALF > x0 &&
+          Math.min(b.a.y, b.b.y) - BODY_UP - BODY_HALF < y1 &&
+          Math.max(b.a.y, b.b.y) - BODY_UP + BODY_HALF > y0
+        )
+          (near ??= []).push(b);
+      const over = near
         ? near.map((b) => [b.a.x, b.a.y, b.b.x, b.b.y].map(Math.round).join()).join(';')
         : '';
       if (over === wire.over) continue;
       wire.over = over;
-      wire.mesh.set(over ? wire.strokes.flatMap((s) => veiled(s, near)) : wire.strokes);
+      wire.mesh.set(near ? wire.strokes.flatMap((s) => veiled(s, near)) : wire.strokes);
     }
   }
 
-  private clear() {
-    this.poleLine = [];
-    this.wires.clear();
-    this.steel.clear();
-    for (const v of this.drawn) v.destroy();
-    this.drawn = [];
-    this.takeoffs.clear();
+  /** The pictures by what each was built from, so that a new build keeps those that stand. */
+  private built = new Map<string, Container[]>();
+  /** during a build, what the last one left */
+  private left = new Map<string, Container[]>();
+
+  /** The picture of the last build that was made from `key`, or a new one. */
+  private keep(key: string, make: () => Container): Container {
+    const view = this.left.get(key)?.pop() ?? make(),
+      list = this.built.get(key);
+    if (list) list.push(view);
+    else this.built.set(key, [view]);
+    this.drawn.push(view);
+    return view;
+  }
+
+  private drop(view: Container) {
+    if (view instanceof StrokeMesh) this.wires.delete(view);
+    this.steel.delete(view);
+    view.destroy();
   }
 
   private add(strokes: Stroke[], tint: number, z: number, thins = false) {
-    const mesh = this.layer.addChild(new StrokeMesh(strokes, this.scale));
-    mesh.zIndex = z;
-    setOwnTint(mesh, moonlit(tint, this.night), 1 - this.night);
-    this.wires.set(mesh, tint);
-    this.drawn.push(mesh);
+    let made = false;
+    const mesh = this.keep(`w${tint},${z},${thins},${signature(strokes)}`, () => {
+      const m = this.layer.addChild(new StrokeMesh(strokes, this.scale));
+      m.zIndex = z;
+      setOwnTint(m, moonlit(tint, this.night), 1 - this.night);
+      this.wires.set(m, tint);
+      made = true;
+      return m;
+    }) as StrokeMesh;
+    if (!made) mesh.refit(this.scale);
     if (!thins) return;
+    // a kept wire keeps how it was last thinned
+    const thinned = made ? undefined : this.thinned.get(mesh);
+    if (thinned) {
+      this.poleLine.push(thinned);
+      return;
+    }
     const pts = strokes.flatMap((s) => s.pts),
       xs = pts.map((p) => p.x),
       ys = pts.map((p) => p.y),
       box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    this.poleLine.push({ mesh, strokes, box, over: '' });
+    const wire = { mesh, strokes, box, over: '' };
+    this.thinned.set(mesh, wire);
+    this.poleLine.push(wire);
   }
 
   private grid: PowerGrid | null = null;
@@ -929,7 +967,11 @@ export class PowerLines {
   rebuild(grid: PowerGrid) {
     this.grid = grid;
     this.stale = false;
-    this.clear();
+    this.left = this.built;
+    this.built = new Map();
+    this.drawn = [];
+    this.poleLine = [];
+    this.takeoffs.clear();
     const edges = withoutSecondFeeds(grid.edges());
     // one walk of the spans for all the posts' axes
     const reached = new Map<PowerNode, PowerNode[]>();
@@ -1094,31 +1136,36 @@ export class PowerLines {
       }
     }
     for (const { strokes, tint, z, thins } of hung.values()) this.add(strokes, tint, z, thins);
-    for (const { at, z } of caps.values()) {
-      const g = this.layer.addChild(new Graphics({ cullable: true }));
-      g.ellipse(at.x, at.y, 0.9, 0.7).fill(CAP);
-      g.zIndex = z;
-      this.drawn.push(g);
-    }
+    for (const { at, z } of caps.values())
+      this.keep(`c${at.x},${at.y},${z}`, () => {
+        const g = this.layer.addChild(new Graphics({ cullable: true }));
+        g.ellipse(at.x, at.y, 0.9, 0.7).fill(CAP);
+        g.zIndex = z;
+        return g;
+      });
+    for (const list of this.left.values()) for (const view of list) this.drop(view);
+    this.left = new Map();
   }
 
   /** What a house's drop is tied to: a bracket out of the wall, or a bare insulator. */
   private bracket(drop: Wire, z: number) {
-    let view: Container;
-    if (this.atlas?.has(SERVICE_BRACKET_FRAME)) {
-      const f = this.atlas.get(SERVICE_BRACKET_FRAME),
-        s = new Sprite({ texture: f.texture, cullable: true });
-      s.anchor.set(f.anchorX, f.anchorY);
-      // it reaches out towards the pole, mirrored for the wall that looks to the left
-      if (drop.from.x < drop.to.x) s.scale.x = -1;
-      s.position.copyFrom(drop.to);
-      view = s;
-    } else {
-      view = new Graphics({ cullable: true }).circle(drop.to.x, drop.to.y, 1.1).fill(INSULATOR);
-    }
-    view.zIndex = z;
-    this.layer.addChild(view);
-    this.drawn.push(view);
+    // it reaches out towards the pole, mirrored for the wall that looks to the left
+    const mirrored = drop.from.x < drop.to.x;
+    this.keep(`b${drop.to.x},${drop.to.y},${z},${mirrored}`, () => {
+      let view: Container;
+      if (this.atlas?.has(SERVICE_BRACKET_FRAME)) {
+        const f = this.atlas.get(SERVICE_BRACKET_FRAME),
+          s = new Sprite({ texture: f.texture, cullable: true });
+        s.anchor.set(f.anchorX, f.anchorY);
+        if (mirrored) s.scale.x = -1;
+        s.position.copyFrom(drop.to);
+        view = s;
+      } else {
+        view = new Graphics({ cullable: true }).circle(drop.to.x, drop.to.y, 1.1).fill(INSULATOR);
+      }
+      view.zIndex = z;
+      return this.layer.addChild(view);
+    });
   }
 
   /**
@@ -1138,23 +1185,28 @@ export class PowerLines {
       key = `lv:${at.x},${at.y}`;
     if (this.takeoffs.has(key)) return;
     this.takeoffs.add(key);
-    const f = this.atlas.get(LV_INSULATORS_FRAME),
-      s = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
-    s.anchor.set(f.anchorX, f.anchorY);
-    s.position.copyFrom(at);
-    // over the Battery's picture, under the wires that start on it
-    s.zIndex = house + 0.4;
-    this.drawn.push(s);
+    const f = this.atlas.get(LV_INSULATORS_FRAME);
+    this.keep(`${key},${house}`, () => {
+      const s = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
+      s.anchor.set(f.anchorX, f.anchorY);
+      s.position.copyFrom(at);
+      // over the Battery's picture, under the wires that start on it
+      s.zIndex = house + 0.4;
+      return s;
+    });
   }
 
   /** An insulator on its pin where a lead leaves a Battery, over the Battery's picture. */
   private insulator(at: Point, ...depths: number[]) {
-    const g = this.layer.addChild(new Graphics({ cullable: true }));
-    // on a pin out of what it stands on
-    g.rect(at.x - 0.35, at.y, 0.7, 1.6).fill(0x4a4f57);
-    drawInsulator(g, at.x, at.y);
-    g.zIndex = Math.max(...depths) + 0.6;
-    this.drawn.push(g);
+    const z = Math.max(...depths) + 0.6;
+    this.keep(`i${at.x},${at.y},${z}`, () => {
+      const g = this.layer.addChild(new Graphics({ cullable: true }));
+      // on a pin out of what it stands on
+      g.rect(at.x - 0.35, at.y, 0.7, 1.6).fill(0x4a4f57);
+      drawInsulator(g, at.x, at.y);
+      g.zIndex = z;
+      return g;
+    });
   }
 
   /** The depth of what a span ends on; a plant's take-off is stood up here. */
@@ -1189,12 +1241,15 @@ export class PowerLines {
     const frame = takeoffFrame(t.axis);
     if (!this.atlas?.has(frame)) return;
     const f = this.atlas.get(frame),
-      s = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
-    s.anchor.set(f.anchorX, f.anchorY);
-    s.scale.y = TAKEOFF_TALL;
-    s.position.copyFrom(over(n, this.ground, t.at, 0).p);
-    s.zIndex = z;
-    this.drawn.push(s);
+      at = over(n, this.ground, t.at, 0).p,
+      s = this.keep(`t${frame},${at.x},${at.y},${z}`, () => {
+        const made = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
+        made.anchor.set(f.anchorX, f.anchorY);
+        made.scale.y = TAKEOFF_TALL;
+        made.position.copyFrom(at);
+        made.zIndex = z;
+        return made;
+      });
     this.steel.add(s);
     setOwnTint(s, steelNight(this.night), steelShare(this.night));
     this.wallLeads(n, t, z);
@@ -1224,13 +1279,15 @@ export class PowerLines {
       at = spots.reduce((a, b) => (far(b) < far(a) ? b : a)),
       frame = plantBracketFrame(t.axis, wall.size);
     if (!this.atlas?.has(frame)) return;
-    const f = this.atlas.get(frame),
+    const f = this.atlas.get(frame);
+    this.keep(`p${frame},${at.x},${at.y},${z}`, () => {
       // it takes the night as the building does: the layer's own
-      bracket = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
-    bracket.anchor.set(f.anchorX, f.anchorY);
-    bracket.position.set(at.x, at.y);
-    bracket.zIndex = z + 0.005;
-    this.drawn.push(bracket);
+      const made = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
+      made.anchor.set(f.anchorX, f.anchorY);
+      made.position.set(at.x, at.y);
+      made.zIndex = z + 0.005;
+      return made;
+    });
     const side = t.axis === 'x' ? { x: 0, y: 1 } : { x: 1, y: 0 },
       strokes = plantBracketTies(t.axis, wall.size).map((tie, i): Stroke => {
         const off = tileToWorld(tie.x / TILE_M, tie.y / TILE_M),

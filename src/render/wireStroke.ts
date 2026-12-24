@@ -225,11 +225,54 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
   };
 }
 
+/** How far outside the screen a mesh is still worked out, world px. */
+const MARGIN = 64;
+
+/** The screen rectangle in world px, or null when it is not known. */
+export type View = () => { x: number; y: number; w: number; h: number } | null;
+
+/**
+ * Brings meshes to a new screen scale: those on the screen at once, the others as they come to it,
+ * so that a zoom does not rebuild the wires of a whole world.
+ */
+export class Rescaler {
+  private late = new Set<StrokeMesh>();
+
+  /** Every one of `meshes` is to be at `scale`. */
+  all(meshes: Iterable<unknown>, scale: number, view: View) {
+    this.late.clear();
+    const v = view();
+    for (const m of meshes) {
+      if (!(m instanceof StrokeMesh)) continue;
+      m.rescale(scale, !!v && !m.within(v));
+      if (m.stale) this.late.add(m);
+    }
+  }
+
+  /** Once a frame: those that have come to the screen since. */
+  tick(view: View) {
+    if (!this.late.size) return;
+    const v = view();
+    for (const m of this.late) {
+      if (!m.destroyed) {
+        if (v && !m.within(v)) continue;
+        m.catchUp();
+      }
+      this.late.delete(m);
+    }
+  }
+}
+
 export class StrokeMesh extends Mesh<MeshGeometry> {
   private strokes: readonly Stroke[] = [];
   private scaleAt = 2;
   private readonly columns: number;
   private readonly box = new Rectangle();
+  /** from this screen scale up the quads are the same at every scale; Infinity: never */
+  private steady = Infinity;
+  private fine = false;
+  /** its quads are of an older scale than `scaleAt`: it was off the screen when that changed */
+  stale = false;
 
   constructor(strokes: readonly Stroke[], scale = 2, palette?: Texture) {
     const geometry = new MeshGeometry({
@@ -251,6 +294,15 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
   /** Draw these lines; only the buffers change, so it may be done every frame. */
   set(strokes: readonly Stroke[]) {
     this.strokes = strokes;
+    this.stale = false;
+    this.steady = 0;
+    this.fine = false;
+    for (const s of strokes) {
+      const thinnest = Math.min(s.width, s.taper ?? s.width);
+      // under this the width is held to its pixels or faded, and a snapped one moves with them
+      this.steady = Math.max(this.steady, s.snap ? Infinity : Math.max(1, s.minPx ?? 1) / thinnest);
+      this.fine ||= !!s.fine;
+    }
     const g = stripGeometry(strokes, this.scaleAt, this.columns);
     this.geometry.positions = g.positions;
     this.geometry.uvs = g.uvs;
@@ -275,11 +327,41 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
     this.set(this.strokes.map((s) => ({ ...s, lit })));
   }
 
-  /** The screen scale moved: the widths are worked out again when it moved enough to show. */
-  rescale(scale: number) {
-    if (Math.abs(scale - this.scaleAt) < this.scaleAt * 0.08) return;
+  /**
+   * The screen scale moved: the widths are worked out again when it moved enough to show. With
+   * `later` the new scale is only noted, and `catchUp` draws it when the mesh is to be seen.
+   */
+  rescale(scale: number, later = false) {
+    if (Math.abs(scale - this.scaleAt) >= this.scaleAt * 0.08) {
+      const same =
+        Math.min(scale, this.scaleAt) >= this.steady &&
+        (!this.fine || scale < FAR_SCALE === this.scaleAt < FAR_SCALE);
+      this.scaleAt = scale;
+      if (!same) this.stale = true;
+    }
+    if (!later) this.catchUp();
+  }
+
+  /** Its quads at exactly `scale`, as a mesh made now would have them. */
+  refit(scale: number) {
+    if (scale === this.scaleAt && !this.stale) return;
     this.scaleAt = scale;
     this.set(this.strokes);
+  }
+
+  catchUp() {
+    if (this.stale) this.set(this.strokes);
+  }
+
+  /** Whether any of it may show in the screen rectangle `v`, world px. */
+  within(v: { x: number; y: number; w: number; h: number }): boolean {
+    const b = this.box;
+    return (
+      b.x < v.x + v.w + MARGIN &&
+      b.x + b.width > v.x - MARGIN &&
+      b.y < v.y + v.h + MARGIN &&
+      b.y + b.height > v.y - MARGIN
+    );
   }
 
   override destroy(options?: Parameters<Mesh<MeshGeometry>['destroy']>[0]) {
