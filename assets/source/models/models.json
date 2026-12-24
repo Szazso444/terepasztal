@@ -1009,7 +1009,7 @@
  },
  "electric-mast-8": {
   "file": "../electric-2026-12-23/mast-8.png",
-  "ax": 69,
+  "ax": 68,
   "ay": 222,
   "frames": [
    "structures/mast_8"
@@ -1814,6 +1814,34 @@
   "ay": 125,
   "frames": [
    "structures/takeoff_y"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-takeoff-xy": {
+  "file": "../electric-2026-12-23/takeoff-xy.png",
+  "ax": 91,
+  "ay": 106,
+  "frames": [
+   "structures/takeoff_xy"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-takeoff-yx": {
+  "file": "../electric-2026-12-23/takeoff-yx.png",
+  "ax": 26,
+  "ay": 132,
+  "frames": [
+   "structures/takeoff_yx"
   ],
   "scale": 1,
   "fit": 1,

@@ -148,7 +148,16 @@ export function pylonTapTies(away: number) {
     z: at,
   }));
 }
-export const takeoffFrame = (axis: LineAxis) => `structures/takeoff_${axis}`;
+/** The gantry for a line that leaves it along `line`, its beam across that. */
+export const takeoffFrame = (line: PoleLine) => `structures/takeoff_${line}`;
+/**
+ * Where the gantry's three wires are tied: metres along tile x and y from its foot, and up, in the
+ * order of TAKEOFF.across. The first is the farther up the screen, for `xy` the left one.
+ */
+export function takeoffTies(line: PoleLine) {
+  const across = poleAcross(line);
+  return TAKEOFF.across.map((m) => ({ x: m * across[0], y: m * across[1], z: TAKEOFF.at }));
+}
 /** For a line that leaves the wall towards tile +x or +y, the two ways a gable shows. */
 export const shedAnchorFrame = (axis: LineAxis) => `structures/shed_anchor_${axis}`;
 /**
@@ -233,6 +242,12 @@ export function poleLineOf(angle: number): PoleLine {
   const eighth = ((Math.round(angle / (Math.PI / 4)) % 4) + 4) % 4;
   return (['x', 'xy', 'y', 'yx'] as const)[eighth];
 }
+/** The unit step across a line, along its arm or beam: towards the near end on screen, for `xy` the right. */
+function poleAcross(line: PoleLine): [number, number] {
+  if (line === 'xy') return [Math.SQRT1_2, -Math.SQRT1_2];
+  const turn = POLE_TURN[line];
+  return [Math.abs(Math.sin(turn)), Math.abs(Math.cos(turn))];
+}
 /**
  * Where a pole's two wires are tied, on top of its insulators: metres along tile x and y from the
  * foot, and up. The first is the farther up the screen, or for `xy`, whose two are level, the left.
@@ -241,8 +256,7 @@ export function powerPoleTies(line: PoleLine, kind: PoleKind = 'plain') {
   const { arm } = kind === 'tall' ? POWER_POLE_TALL : POWER_POLE,
     turn = POLE_TURN[line],
     along = [Math.cos(turn), Math.sin(turn)],
-    across =
-      line === 'xy' ? [Math.SQRT1_2, -Math.SQRT1_2] : [Math.abs(along[1]), Math.abs(along[0])],
+    across = poleAcross(line),
     off = kind === 'corner' ? 0 : arm.off;
   return [-1, 1].map((s) => ({
     x: s * arm.half * across[0] + off * along[0],
@@ -378,9 +392,14 @@ function mastEnd(turn: number): PixelBuf {
   return b;
 }
 
-function takeoff(axis: LineAxis): PixelBuf {
+function takeoff(line: PoleLine): PixelBuf {
   const b = new PixelBuf(W, H);
-  const at = (across: number, along: number, z: number) => placed(axis, across, along, z);
+  const [ax, ay] = poleAcross(line);
+  const at = (across: number, along: number, z: number): Point => [
+    across * ax + along * ay,
+    across * ay + along * ax,
+    z,
+  ];
   const beam = TAKEOFF.at - 0.8;
   for (const s of [-1, 1]) {
     bar(b, at(s * 2.25, 0.5, 0), at(s * 2.25, 0, beam), PAL.iron[2]);
@@ -446,10 +465,10 @@ export function addElectricFrames(ab: AtlasBuilder) {
   const add = (key: string, b: PixelBuf) => ab.add(key, b.toImageData(), OX, OY);
   for (const axis of LINE_AXES) {
     add(pylonFrame(axis), pylon(axis));
-    add(takeoffFrame(axis), takeoff(axis));
     add(shedAnchorFrame(axis), shedAnchor(axis));
   }
   for (let k = 0; k < PYLON_TAP.turns; k++) add(`structures/pylon_tap_${k}`, pylonTap(k));
+  for (const line of POLE_LINES) add(takeoffFrame(line), takeoff(line));
   for (const line of POLE_LINES)
     for (const kind of ['plain', 'corner', 'tall'] as const)
       add(powerPoleFrame(line, kind), powerPole(line, kind));
