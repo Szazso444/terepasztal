@@ -93,6 +93,10 @@ const PYLON_LAYER = 20,
 const GABLE = { h: 1.8, out: 0.3 };
 /** The little insulator it ends on, under the eaves. */
 const INSULATOR = 0x7d3c30;
+/** The glass cap of a pole's insulator. */
+const CAP = 0xd6d0bc;
+/** How solid a wire is behind the pylon it is made fast to. */
+const REAR_FADE = 0.72;
 /** How far off its tile's place a pole beside a Battery is drawn, tiles. */
 const OFF_BATTERY = 0.35;
 /** How far inside a plant's footprint its wall stands, tiles. */
@@ -199,8 +203,61 @@ export interface Wire {
 }
 /** the world-pixel point of the ground at the middle of a node's corner tile */
 export type Ground = (at: PowerNode) => Point;
-/** the axis the line through a pylon or a pole runs on, which its arms stand across */
-export type AxisOf = (post: PowerNode) => 'x' | 'y';
+/**
+ * Which way a post's arms stand. A pylon's and a pole's `x` arms stand across a line along tile x,
+ * `y` across one along tile y; a wooden pole also has arms along the screen's horizontal (`d0`)
+ * and its vertical (`d1`).
+ */
+export type Arm = 'x' | 'y' | 'd0' | 'd1';
+export type AxisOf = (post: PowerNode) => Arm;
+const HALF = Math.SQRT1_2;
+/** The way each arm runs, on the ground. */
+export const ARM_SIDE: Record<Arm, Vec2> = {
+  x: { x: 0, y: 1 },
+  y: { x: 1, y: 0 },
+  d0: { x: HALF, y: -HALF },
+  d1: { x: HALF, y: HALF },
+};
+/** A wooden pole's insulators stand this far off the post, square to the arm, and this high over
+ * the crossarm's nominal height, metres: the tie point is the top of the insulator in the picture. */
+const INSULATOR_OFF = 0.16,
+  INSULATOR_UP = 0.03;
+
+/**
+ * The arm of a wooden pole at tile `at` wired to `others`, of those there are pictures for: on the
+ * bisector of its two spans, square to its one, and at a meeting of more the one that no span runs
+ * along.
+ */
+export function poleArm(
+  at: Vec2,
+  others: readonly Vec2[],
+  available: readonly Arm[] = ['x', 'y', 'd0', 'd1'],
+): Arm {
+  const ways = others
+    .map((o) => {
+      const d = Math.hypot(o.x - at.x, o.y - at.y) || 1;
+      return { x: (o.x - at.x) / d, y: (o.y - at.y) / d };
+    })
+    .filter((w) => w.x || w.y);
+  if (!ways.length) return available[0];
+  let want: Vec2;
+  const sum = ways.length === 2 ? { x: ways[0].x + ways[1].x, y: ways[0].y + ways[1].y } : null;
+  if (sum && Math.hypot(sum.x, sum.y) > 0.1) want = sum;
+  else if (ways.length <= 2) want = { x: -ways[0].y, y: ways[0].x };
+  else {
+    // square to the mean line, told by doubled angles so that the two ends of a line agree
+    const c = ways.reduce((n, w) => n + w.x * w.x - w.y * w.y, 0),
+      s = ways.reduce((n, w) => n + 2 * w.x * w.y, 0),
+      line = Math.atan2(s, c) / 2;
+    want = { x: -Math.sin(line), y: Math.cos(line) };
+  }
+  const size = Math.hypot(want.x, want.y),
+    near = (a: Arm) => Math.abs((ARM_SIDE[a].x * want.x + ARM_SIDE[a].y * want.y) / size),
+    clear = (a: Arm) =>
+      Math.min(...ways.map((w) => Math.abs(w.x * ARM_SIDE[a].y - w.y * ARM_SIDE[a].x))),
+    score = (a: Arm) => (ways.length > 2 ? clear(a) * 10 + near(a) : near(a) * 10 + clear(a));
+  return available.reduce((best, a) => (score(a) > score(best) + 1e-9 ? a : best));
+}
 /** the height of a wooden pole's arm, metres */
 export type ArmOf = (post: PowerNode) => number;
 const low: ArmOf = () => POLE_ARM.h;
@@ -214,7 +271,7 @@ export function poleShift(x: number, y: number): number {
 }
 
 const isEnd = (n: PowerNode) => n.plant || !!n.battery;
-const across = (axis: 'x' | 'y') => (axis === 'x' ? { x: 0, y: 1 } : { x: 1, y: 0 });
+const across = (arm: Arm) => ARM_SIDE[arm];
 const centre = (n: PowerNode) => ({
   x: n.x + ((n.w ?? 1) - 1) / 2,
   y: n.y + ((n.h ?? 1) - 1) / 2,
@@ -300,7 +357,18 @@ function ties(
 ): Tie[] {
   const s = stand(n, other, axisOf),
     at = (metres: number, h: number) => tieAt(n, ground, s.at, s.side, metres, h);
-  if (!hv) return [at(-POLE_ARM.half, armOf(n)), at(POLE_ARM.half, armOf(n))];
+  if (!hv) {
+    // a wooden pole's two insulators, or the take-off's outer two
+    const off = n.plant
+        ? { x: 0, y: 0 }
+        : {
+            x: (s.side.y * INSULATOR_OFF) / TILE_M,
+            y: (-s.side.x * INSULATOR_OFF) / TILE_M,
+          },
+      post = { x: s.at.x + off.x, y: s.at.y + off.y },
+      h = armOf(n) + (n.plant ? 0 : INSULATOR_UP);
+    return [-1, 1].map((side) => tieAt(n, ground, post, s.side, side * POLE_ARM.half, h));
+  }
   const out: Tie[] = [];
   for (const arm of PYLON_ARMS) for (const side of [-1, 1]) out.push(at(side * arm.half, arm.h));
   out.push(at(0, EARTH_M));
@@ -551,12 +619,11 @@ export function spanWires(
       return best!.p.map((t, i) => wire(t, best!.q[i], 'high', best!.side ? 1 : -1));
     }
   } else {
-    // poles: tied by their side of the span on the screen, so that the pair keeps its gap
-    const mid = (t: Tie[]) => ({ x: (t[0].p.x + t[1].p.x) / 2, y: (t[0].p.y + t[1].p.y) / 2 }),
-      p = mid(from),
-      q = mid(to),
-      side = (t: Tie) => (q.x - p.x) * (t.p.y - p.y) - (q.y - p.y) * (t.p.x - p.x);
-    if ((side(from[0]) - side(from[1])) * (side(to[0]) - side(to[1])) < 0) to.reverse();
+    // poles: each insulator is wired to the one on the same side of the span, so that the two
+    // conductors run side by side round every corner
+    const way = { x: centre(b).x - centre(a).x, y: centre(b).y - centre(a).y },
+      side = (t: Tie[]) => way.x * (t[1].at.y - t[0].at.y) - way.y * (t[1].at.x - t[0].at.x);
+    if (side(from) * side(to) < 0) to.reverse();
   }
   return from.map((t, i) => {
     const earth = hv && i === from.length - 1;
@@ -601,12 +668,17 @@ export function houseDrops(
         GABLE.h,
       ),
       tips = ties(pole, pole, false, ground, axisOf, armOf),
-      from = tips.reduce((a, b) =>
-        Math.hypot(b.p.x - gable.p.x, b.p.y - gable.p.y) <
-        Math.hypot(a.p.x - gable.p.x, a.p.y - gable.p.y)
+      // the insulator on the house's side of the line, the nearer of two alike
+      towards = (t: Tie) =>
+        (t.at.x - pole.x) * (house.x - pole.x) + (t.at.y - pole.y) * (house.y - pole.y),
+      from = tips.reduce((a, b) => {
+        const d = towards(b) - towards(a);
+        if (Math.abs(d) > 0.02) return d > 0 ? b : a;
+        return Math.hypot(b.p.x - gable.p.x, b.p.y - gable.p.y) <
+          Math.hypot(a.p.x - gable.p.x, a.p.y - gable.p.y)
           ? b
-          : a,
-      );
+          : a;
+      });
     out.push({
       wire: { from: from.p, to: gable.p, at: [from.at, gable.at], kind: 'drop', side: 0 },
       pole,
@@ -665,7 +737,7 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
     shade,
     width: WIDTHS[w.kind],
     // from far off the wires must still join the pylons
-    ...((w.kind === 'high' || w.kind === 'earth') && { minSolid: 0.85, minPx: 1.25 }),
+    ...((w.kind === 'high' || w.kind === 'earth') && { minSolid: 0.9, minPx: 1.5 }),
     // from far off one side of a pylon's line stands for both
     fine: w.kind === 'earth' || (w.kind === 'high' && w.side < 0),
   };
@@ -795,6 +867,20 @@ export class PowerLines {
   /** Where rails run; a pole whose line crosses them is a tall one. */
   onTrack: (x: number, y: number) => boolean = () => false;
   private tall = new Set<string>();
+  private arms = new Map<string, Arm>();
+
+  /** The arm the pole on (x, y) was strung with in the last build. */
+  arm(x: number, y: number): Arm {
+    return this.arms.get(`${x},${y}`) ?? 'x';
+  }
+
+  /** Where the tall poles stand, tiles: no mast of the railway stands beside one. */
+  crossings(): Vec2[] {
+    return [...this.tall].map((key) => {
+      const [x, y] = key.split(',').map(Number);
+      return { x: x + POLE_AT.x, y: y + POLE_AT.y };
+    });
+  }
 
   private heights = new Map<string, number>();
   private nudges = new Map<string, Point>();
@@ -847,7 +933,22 @@ export class PowerLines {
         if (list) list.push(other);
         else reached.set(n, [other]);
       }
-    const axisOf: AxisOf = (n) => lineAxis(n, reached.get(n) ?? []);
+    this.arms.clear();
+    const axisOf: AxisOf = (n) => {
+      const others = reached.get(n) ?? [];
+      if (n.pylon || isEnd(n)) return lineAxis(n, others);
+      const key = `${n.x},${n.y}`;
+      let arm = this.arms.get(key);
+      if (!arm) {
+        // the diagonal arms only where there are pictures of them
+        const stem = this.tall.has(key) ? 'power_line_tall' : 'power_line',
+          available: Arm[] = ['x', 'y'];
+        for (const d of ['d0', 'd1'] as const)
+          if (this.atlas?.has(`structures/${stem}_${d}`)) available.push(d);
+        this.arms.set(key, (arm = poleArm(n, others.map(centre), available)));
+      }
+      return arm;
+    };
     this.tall.clear();
     this.heights.clear();
     this.nudges.clear();
@@ -906,6 +1007,8 @@ export class PowerLines {
       this.bracket(wire, over + 0.001);
       hang([stretch(wire, 0, 1)], WIRE_LIVE, over, true);
     }
+    /** the insulator caps drawn over the wires' ends on the poles */
+    const caps = new Map<string, { at: Point; z: number }>();
     for (const e of edges) {
       const post = e.a.battery || (e.a.plant && !e.b.battery) ? e.b : e.a,
         wires = spanWires(
@@ -921,6 +1024,14 @@ export class PowerLines {
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
       clearOfEarth(wires);
+      for (const w of wires)
+        if (w.kind === 'pole')
+          for (const [i, node] of [e.a, e.b].entries())
+            if (!isEnd(node) && !node.pylon) {
+              const at = i ? w.to : w.from,
+                z = depthKey(w.at[i].x, w.at[i].y, END_LAYER) + 0.6;
+              caps.set(`${at.x.toFixed(1)},${at.y.toFixed(1)}`, { at, z });
+            }
       const ends = [this.end(e.a, e.b, axisOf), this.end(e.b, e.a, axisOf)];
       const tied = wires.filter((w) => w.kind === 'lead').map((w) => (e.a.battery ? w.from : w.to));
       if (tied.length) this.batteryInsulators(tied, e.a.battery ? ends[0].z : ends[1].z);
@@ -947,8 +1058,18 @@ export class PowerLines {
               near = tie.x + tie.y >= end.middle.x + end.middle.y;
             z = end.above || near ? Math.max(z, end.z + 0.5) : Math.min(z, end.z - 0.5);
           }
+          // what passes behind a pylon is a little lighter than what passes before it
+          const rear = (
+            [
+              [0, ends[0], e.a],
+              [pieces - 1, ends[1], e.b],
+            ] as const
+          ).some(([at, end, node]) => k === at && !!node.pylon && z < end.z);
           hang(
-            list.map((w) => stretch(w, k / pieces, (k + 1) / pieces)),
+            list.map((w) => ({
+              ...stretch(w, k / pieces, (k + 1) / pieces),
+              ...(rear && { fade: REAR_FADE }),
+            })),
             tint,
             z,
             !(e.a.pylon || e.b.pylon),
@@ -957,6 +1078,12 @@ export class PowerLines {
       }
     }
     for (const { strokes, tint, z, thins } of hung.values()) this.add(strokes, tint, z, thins);
+    for (const { at, z } of caps.values()) {
+      const g = this.layer.addChild(new Graphics({ cullable: true }));
+      g.ellipse(at.x, at.y, 0.9, 0.7).fill(CAP);
+      g.zIndex = z;
+      this.drawn.push(g);
+    }
   }
 
   /** What a house's drop is tied to: a bracket out of the wall, or a bare insulator. */

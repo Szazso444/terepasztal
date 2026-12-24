@@ -1841,6 +1841,7 @@ export class Game implements UiHost {
       cap: (x, y) => this.builtBefore(x, y),
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
+      poles: this.powerLines.crossings(),
       ground: (x, y) => {
         const { builder } = this;
         if (builder.roads.has(x, y) || builder.stationAt(x, y) || builder.jettyAt(x, y))
@@ -2666,7 +2667,8 @@ export class Game implements UiHost {
       if (!def.highVoltage && !def.power) continue;
       // a pole whose line crosses the rails is a tall one
       const tall = d.id === 'power_line' && this.powerLines.isTall(d.x, d.y),
-        axis = this.power.postAxis(d.x, d.y),
+        axis =
+          d.id === 'power_line' ? this.powerLines.arm(d.x, d.y) : this.power.postAxis(d.x, d.y),
         high = `structures/power_line_tall_${axis}`,
         frame = tall && this.atlas.has(high) ? high : `structures/${d.id}_${axis}`;
       const pic = decorPicture(this.atlas, d, frame);

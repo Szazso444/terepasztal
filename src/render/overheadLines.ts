@@ -743,7 +743,14 @@ function wireStrokes(w: WirePiece): Stroke[] {
       shade: w.contactShade,
     },
     { pts: w.carrier, width: WEIGHT.carrier, shade: w.carrierShade, fine: true },
-    ...w.droppers.map((pts) => ({ pts, width: WEIGHT.dropper, fine: true })),
+    // every dropper alike: one screen pixel wide, on the pixel grid
+    ...w.droppers.map((pts) => ({
+      pts,
+      width: WEIGHT.dropper,
+      fine: true,
+      snap: true,
+      minSolid: 1,
+    })),
   ];
 }
 

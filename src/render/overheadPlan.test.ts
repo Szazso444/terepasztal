@@ -160,21 +160,21 @@ describe('the masts', () => {
       expect(xs[i] - xs[i - 1]).toBeLessThanOrEqual(3 + 1e-6);
     }
     // the first and the last of them a span or less from the end masts
-    expect(xs[0] - 0.75).toBeLessThanOrEqual(3.2);
-    expect(23.25 - xs[xs.length - 1]).toBeLessThanOrEqual(3.2);
+    expect(xs[0] - 0.25).toBeLessThanOrEqual(3.7);
+    expect(23.75 - xs[xs.length - 1]).toBeLessThanOrEqual(3.7);
     expect(plan.masts.filter((m) => m.anchor)).toHaveLength(2);
     for (const m of beside(plan)) expect(dist(m.foot, m.over)).toBeCloseTo(MAST_REACH, 6);
     // past each end of the track a post on its line takes both wires
     const posts = plan.masts.filter((m) => m.end);
     expect(posts.map((m) => [m.foot.x, m.foot.y])).toEqual([
-      [0.75, 5],
-      [23.25, 5],
+      [0.25, 5],
+      [23.75, 5],
     ]);
     expect(plan.ends).toHaveLength(2);
     // and both wires stop at the insulators that stand out from it, towards the line
     for (const [i, e] of [...plan.ends!].sort((a, b) => a.foot.x - b.foot.x).entries()) {
       const tie = tileToWorld(
-        i ? 23.25 - MAST_END.reach / TILE_M : 0.75 + MAST_END.reach / TILE_M,
+        i ? 23.75 - MAST_END.reach / TILE_M : 0.25 + MAST_END.reach / TILE_M,
         5,
       );
       expect(e.contact.x).toBeCloseTo(tie.x, 6);

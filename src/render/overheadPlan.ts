@@ -22,19 +22,24 @@ export const CARRIER_MID_M = CARRIER_M - 0.8;
 export const MAST_M: number = MAST.height;
 /** How far out from an end post's middle its insulators hold the wires, tiles. */
 const END_TIE = MAST_END.reach / TILE_M;
-/** Two ends facing each other no farther apart than this share their mast, tiles. */
-const END_GAP = 1.6;
 /**
- * How far past the end of the track the end mast stands, tiles: past the buffer stop, or else
- * just behind it. Beside the track it stands this far out and back.
+ * How far past the end of the track the end mast stands, tiles: clear of what overhangs there, or
+ * else beside the last tile, this far out and back.
  */
-const END_OUT = [0.75, 0.45],
+const END_OUT = 1.25,
+  /** how far past a track's end the longest vehicle standing there reaches, */
+  OVERHANG = 1.2,
   END_SIDE = 0.45,
   END_BACK = 0.1,
   /** how far past the mast its stay's block lies, */
   END_STAY = 0.45;
 /** The feeder lies on an insulator this far over a mast's top. */
 export const FEEDER_M = MAST_M + 0.35;
+/** No two masts nearer than this, tiles, or in one screen column within this many world px. */
+export const APART = 0.5,
+  COLUMN_PX = 12;
+/** A mast keeps this far from a tall pole on the screen, world px. */
+export const POLE_CLEAR_PX = 40;
 /** A mast's foot from the centre line of its track, tiles. */
 export const MAST_REACH = MAST.reach / TILE_M;
 /** No mast stands closer than this to any track's centre line, tiles. */
@@ -104,6 +109,8 @@ export interface OverheadSource {
   ground(tx: number, ty: number): 'hard' | 'water' | null;
   /** an engine shed stands over the tile (true: `SHED_WALL`): the wire ends on its wall */
   shed?(x: number, y: number): boolean | typeof SHED_WALL;
+  /** tall poles of the power network that cross the railway, tiles: masts keep off them */
+  poles?: readonly Vec2[];
   /** the depth what hangs at a tile position stays under, for a building that stands before it */
   cap?(x: number, y: number): number;
 }
@@ -500,8 +507,6 @@ interface Fitting {
   wall?: typeof SHED_WALL;
   /** the foot of the end mast */
   foot?: Vec2;
-  /** the mast is one with that of a line that ends facing it, and the two balance each other */
-  shared?: boolean;
 }
 
 /**
@@ -593,7 +598,16 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       const foot = { x: node.x + o.x * by, y: node.y + o.y * by };
       return { foot, out: o, tie: { x: foot.x - o.x * END_TIE, y: foot.y - o.y * END_TIE } };
     };
-    for (const by of END_OUT) if (free(past(by).foot!)) return past(by);
+    // a vehicle standing at the end of another track must not reach it either
+    const swept = (foot: Vec2) =>
+      deadEnds.some((q) => {
+        if (Math.hypot(q.node.x - node.x, q.node.y - node.y) < 0.05) return false;
+        const dx = foot.x - q.node.x,
+          dy = foot.y - q.node.y,
+          along = dx * q.out.x + dy * q.out.y;
+        return along > -0.3 && along < OVERHANG && Math.abs(dx * q.out.y - dy * q.out.x) < 0.35;
+      });
+    if (free(past(END_OUT).foot!) && !swept(past(END_OUT).foot!)) return past(END_OUT);
     // the far side first, where the mast does not stand before the trains
     for (const side of [1, -1].sort((a, b) => a * (o.x - o.y) - b * (o.x - o.y))) {
       const nx = -o.y * side,
@@ -602,11 +616,10 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
           x: node.x - o.x * END_BACK + nx * END_SIDE,
           y: node.y - o.y * END_BACK + ny * END_SIDE,
         };
-      if (free(foot))
+      if (free(foot) && !swept(foot))
         return { foot, out: o, tie: { x: foot.x - nx * END_TIE, y: foot.y - ny * END_TIE } };
     }
-    for (const by of END_OUT) if (!onRails(past(by).foot!)) return past(by);
-    return past(END_OUT[END_OUT.length - 1]);
+    return past(END_OUT);
   };
   const deadEnds = runs.flatMap((run) =>
     ([0, 1] as const)
@@ -630,28 +643,6 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       const { edge } = onRun(run, end ? run.length : 0);
       // inside a mountain the wire has no mast, and none is seen
       if (source.tunnel(edge.x, edge.y)) return null;
-      // two lines that end facing each other across a short gap share one mast between them
-      const facing = deadEnds.find((q) => {
-        const dx = q.node.x - node.x,
-          dy = q.node.y - node.y,
-          gap = dx * o.x + dy * o.y;
-        return (
-          gap > 0.05 &&
-          gap <= END_GAP &&
-          Math.abs(dy * o.x - dx * o.y) < 0.05 &&
-          q.out.x * o.x + q.out.y * o.y < -0.9
-        );
-      });
-      if (facing) {
-        const foot = { x: (node.x + facing.node.x) / 2, y: (node.y + facing.node.y) / 2 };
-        if (free(foot))
-          return {
-            foot,
-            out: o,
-            tie: { x: foot.x - o.x * END_TIE, y: foot.y - o.y * END_TIE },
-            shared: true,
-          };
-      }
       return endMast(node, o);
     }),
   );
@@ -690,6 +681,27 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     return (WIRE_M - TUNNEL_WIRE_M) * (1 - near / RAMP);
   };
 
+  /** what a mast at `foot` would be confused with: another mast, or a crossing pole */
+  const crowded = (foot: Vec2, weight: number): number => {
+    const w = tileToWorld(foot.x, foot.y);
+    let cost = 0;
+    for (const q of standingFeet) {
+      const o = tileToWorld(q.x, q.y);
+      // one above the other in a column of the screen they read as one double mast
+      if (
+        Math.hypot(q.x - foot.x, q.y - foot.y) < APART ||
+        (Math.abs(o.x - w.x) < COLUMN_PX && Math.abs(o.y - w.y) < MAST_M * M_PX)
+      )
+        cost = weight;
+    }
+    for (const q of source.poles ?? []) {
+      const o = tileToWorld(q.x, q.y);
+      if (Math.hypot(o.x - w.x, o.y - w.y) < POLE_CLEAR_PX) cost += 12;
+    }
+    return cost;
+  };
+  const standingFeet: Vec2[] = [];
+
   /** the mast that would hold the run at arc `s`, on open line */
   const standAt = (run: Run, s: number) => {
     const { p, tx, ty, edge } = onRun(run, s);
@@ -698,7 +710,9 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       behind = onRun(run, Math.max(0, s - 0.5)),
       // positive: the line turns towards the normal (-ty, tx)
       turn = behind.tx * ahead.ty - behind.ty * ahead.tx,
-      place = mastFoot(source, railsNear(p.x, p.y), p, tx, ty, turn);
+      // at a switch, where two roads' masts meet, keeping apart outweighs the curve's outer side
+      weight = run.ends.some((e) => e.edges.length > 2) ? 25 : 10,
+      place = mastFoot(source, railsNear(p.x, p.y), p, tx, ty, turn, (f) => crowded(f, weight));
     if (!place) return null;
     let { cost } = place;
     const { foot } = place;
@@ -818,6 +832,7 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     };
     masts.push(mast);
     taken.push(p);
+    standingFeet.push(foot);
     standing[r][i] = mast;
   }
 
@@ -901,7 +916,7 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
           x: foot.x + ((foot.x - f.tie.x) / away) * END_STAY,
           y: foot.y + ((foot.y - f.tie.y) / away) * END_STAY,
         },
-        key = `${foot.x.toFixed(2)},${foot.y.toFixed(2)}${f.shared ? `:${f.out.x.toFixed(0)},${f.out.y.toFixed(0)}` : ''}`,
+        key = `${foot.x.toFixed(2)},${foot.y.toFixed(2)}`,
         cap = source.cap?.(Math.round(foot.x), Math.round(foot.y));
       masts.push({
         key,
@@ -912,14 +927,12 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
         reach: away,
         arm: [],
         anchor: true,
-        stay: f.shared
-          ? null
-          : {
-              from: screenAt(foot, MAST_M),
-              to: screenAt(block, STAY_ANCHOR.at),
-              foot: screenAt(block, 0),
-              at: block,
-            },
+        stay: {
+          from: screenAt(foot, MAST_M),
+          to: screenAt(block, STAY_ANCHOR.at),
+          foot: screenAt(block, 0),
+          at: block,
+        },
         cap,
         end: true,
         low: false,
@@ -1052,6 +1065,7 @@ function mastFoot(
   tx: number,
   ty: number,
   turn: number,
+  crowded: (foot: Vec2) => number = () => 0,
 ): { foot: Vec2; wet: boolean; cost: number } | null {
   let best: { foot: Vec2; wet: boolean; cost: number } | null = null,
     least = Infinity;
@@ -1100,6 +1114,7 @@ function mastFoot(
         if (turn * side > 0.05) cost += 15;
         // of two sides alike, the far one, where the mast does not stand before the trains
         if (nx + ny > 0) cost += 1;
+        cost += crowded(foot);
         if (cost < least) {
           least = cost;
           best = { foot, wet, cost };
