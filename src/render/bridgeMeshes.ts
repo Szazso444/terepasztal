@@ -317,11 +317,16 @@ class Painter {
     if (!this.mossy) return;
     const [su, sv] = SCALE.stoneWall,
       [mu, high] = SCALE.moss,
-      top = this.water + high,
-      z = uv.map((q) => -q[1] * sv);
-    if (Math.min(z[2], z[3]) >= top) return;
+      z = uv.map((q) => -q[1] * sv),
+      // it stands a little lower in places, half a course at most
+      tops = uv.map(([u]) => {
+        const s = u * su;
+        return this.water + high - 1.1 - 0.7 * Math.sin(s * 0.13) - 0.4 * Math.sin(s * 0.37 + 1);
+      });
+    if (Math.min(z[2], z[3]) >= this.water + high) return;
     const cut = (up: number, low: number): [P, readonly [number, number]] => {
-        const k = z[up] > top ? (z[up] - top) / Math.max(1e-6, z[up] - z[low]) : 0,
+        const top = tops[up],
+          k = z[up] > top ? Math.min(1, (z[up] - top) / Math.max(1e-6, z[up] - z[low])) : 0,
           h = lerp(z[up], z[low], k);
         return [
           { x: lerp(p[up].x, p[low].x, k), y: lerp(p[up].y, p[low].y, k) },
@@ -689,8 +694,9 @@ export interface BridgeParts {
    * What takes the line on from the bridge over each edge it leaves by, below the track there; it
    * lies over the next tile, so many steps nearer to the camera than `under` (`ahead`), or further.
    * The parapet along a slant (`BridgePlan.cut`) is one too, as it meets those of the next tiles.
+   * One that is `over` stands on boards, and lies over those of its tile (`planking`).
    */
-  approaches: { part: Container; ahead: number }[];
+  approaches: { part: Container; ahead: number; over?: boolean }[];
   /** The bare shape of all that is in `under`: what light on the water does not reach. */
   cover: Container | null;
   /** Snow on what is in `under` and in `near`; shown in winter. */
@@ -926,7 +932,7 @@ export function bridgeTileMeshes(
     p.target = new Container();
     p.target.cullable = true;
     slantParapet(p, plan, deck);
-    approaches.push({ part: p.target, ahead: 1.5 });
+    approaches.push({ part: p.target, ahead: 1.5, over: !stone });
     p.target = under;
   }
   for (const r of plan.parapets)
@@ -960,7 +966,7 @@ export function bridgeTileMeshes(
     p.target = new Container();
     p.target.cullable = true;
     for (const q of far) cornerPost(p, q, deck);
-    approaches.push({ part: p.target, ahead: 1.6 });
+    approaches.push({ part: p.target, ahead: 1.6, over: !stone });
     p.target = under;
   }
   endPillars(p, land, plan, deck, false, surface, banks);
@@ -1353,7 +1359,9 @@ function vault(p: Painter, wall: Wall, back: number, underside: Z) {
       if (za < p.horizon(a.x, a.y) || zb < p.horizon(b.x, b.y)) continue;
       const behind = (l: number) => mapPoint(p.t, l, back, wall.axis),
         a2 = behind(c + d0),
-        b2 = behind(c + d1);
+        b2 = behind(c + d1),
+        // each arch has its own stones, and its own green on them
+        from = speck(Math.round((wall.axis === 1 ? p.t.x : p.t.y) * 8 + c * 8), 17) * 4;
       p.quad(
         'stoneWall',
         'vault',
@@ -1364,10 +1372,10 @@ function vault(p: Painter, wall: Wall, back: number, underside: Z) {
           screen(a.x, a.y, za),
         ],
         [
-          [0, -zb / sv],
-          [(depth * EDGE) / su, -zb / sv],
-          [(depth * EDGE) / su, -za / sv],
-          [0, -za / sv],
+          [from, -zb / sv],
+          [from + (depth * EDGE) / su, -zb / sv],
+          [from + (depth * EDGE) / su, -za / sv],
+          [from, -za / sv],
         ],
       );
     }
@@ -1787,12 +1795,12 @@ function plankedTrack(p: Painter, plan: BridgePlan, deck: Z) {
       y: end.y + (end.y - before.y) * 4 * RAIL_LAP,
     });
   for (const side of [-rail, rail])
-    for (const { width, color, dy, on } of strokesOf(cls, rails, afar)) {
+    for (const { width, color, alpha, dy, on } of strokesOf(cls, rails, afar)) {
       const line = [-0.5, -0.25, 0, 0.25, 0.5].map((l) => at(l, side, -dy));
       const start = past(line[0], line[1]);
       on.moveTo(start.x, start.y);
       for (const q of [...line, past(line[4], line[3])]) on.lineTo(q.x, q.y);
-      on.stroke({ width, color });
+      on.stroke({ width, color, alpha });
     }
   rails.label = 'rails';
   c.addChild(rails, afar);
@@ -1804,15 +1812,8 @@ function plankedTrack(p: Painter, plan: BridgePlan, deck: Z) {
 /** What of a convex shape, in offsets from the tile's middle, lies on the tile or SLEEPER_LAP past it. */
 function onTile(shape: Vec2[]): Vec2[] {
   for (const k of ['x', 'y'] as const)
-    for (const side of [-1, 1]) {
-      const depth = (q: Vec2) => 0.5 + SLEEPER_LAP - side * q[k];
-      shape = shape.flatMap((q, i) => {
-        const from = shape[(i || shape.length) - 1],
-          [a, b] = [depth(from), depth(q)],
-          cross = { x: lerp(from.x, q.x, a / (a - b)), y: lerp(from.y, q.y, a / (a - b)) };
-        return a < 0 === b < 0 ? (b < 0 ? [] : [q]) : b < 0 ? [cross] : [cross, q];
-      });
-    }
+    for (const side of [-1, 1] as const)
+      shape = beyond(shape, k, side * (0.5 + SLEEPER_LAP), side > 0 ? -1 : 1);
   return shape;
 }
 /**
@@ -1822,12 +1823,15 @@ function onTile(shape: Vec2[]): Vec2[] {
  */
 const RAIL_LAP = 0.05,
   SLEEPER_LAP = 0.014;
-/** The strokes of a line's rails, and one as wide in their light alone for the view from afar. */
+/** The strokes of a line's rails, and a wider one in their light alone for the view from afar. */
 function strokesOf(cls: TrackClass, rails: Graphics, afar: Graphics) {
   const near = railStrokes(cls),
     wide = near.reduce((a, b) => (b.width > a.width ? b : a)),
     lit = near.reduce((a, b) => (b.width < a.width ? b : a));
-  return [...near.map((s) => ({ ...s, on: rails })), { ...lit, width: wide.width, on: afar }];
+  return [
+    ...near.map((s) => ({ ...s, on: rails, alpha: 1 })),
+    { ...lit, width: lerp(lit.width, wide.width, 0.45), on: afar, alpha: 0.82 },
+  ];
 }
 /** A line that starts and ends `by` further out. */
 function lapped(line: Vec2[], by: number): Vec2[] {
@@ -1942,7 +1946,7 @@ function plankedPiece(p: Painter, plan: BridgePlan, deck: Z, piece?: BridgePiece
   for (const path of paths) {
     const { left, right } = railLines(path);
     for (const rail of [left, right].map((r) => lapped(r, RAIL_LAP)))
-      for (const { width, color, dy, on } of strokesOf(path.cls, rails, afar)) {
+      for (const { width, color, alpha, dy, on } of strokesOf(path.cls, rails, afar)) {
         let drawn = false;
         for (let i = 1; i < rail.length; i++) {
           const part = stretchOnTile(rail[i - 1], rail[i])?.map((q) => at(q, -dy));
@@ -1951,7 +1955,7 @@ function plankedPiece(p: Painter, plan: BridgePlan, deck: Z, piece?: BridgePiece
           drawn = !!part;
           if (part && !rails.parent) c.addChild(rails, afar);
         }
-        on.stroke({ width, color });
+        on.stroke({ width, color, alpha });
       }
   }
   if (rails.parent) p.afar.push(afar);
@@ -2010,8 +2014,12 @@ interface Landfall {
    * the strip between the two, past the waves and down a ramp to the ground; 0 with a wall.
    */
   between: (side: number) => number;
-  /** Whether the other line there comes down first, so that the filled strip ends against a wall. */
-  parted: (side: number) => boolean;
+  /**
+   * Whether the other line there comes down first, so that the filled strip ends against a wall:
+   * from where on, and how far that wall holds its bed, past which the strip draws in to the line's
+   * own; else null.
+   */
+  parted: (side: number) => { from: number; to: number } | null;
   /** The height the ballast lies at `l` along the line and `w` across it, world px up. */
   bed: (l: number, w: number) => number;
   alone: (side: number) => boolean;
@@ -2092,9 +2100,16 @@ function landfall(t: BridgeTile, plan: BridgePlan, p: Painter, k: number): Landf
       return own + (leans(l, Math.sign(w)) * off) / (0.5 - BESIDE);
     },
     parted: (side) => {
-      if (!free(side)) return false;
-      for (let l = 0.5; l < RAMP; l += 1 / 8) if (neighbour(l, side) === null) return true;
-      return false;
+      if (!free(side)) return null;
+      const low = ground(1.5, side * 0.499);
+      let from: number | null = null,
+        held = 0;
+      for (let l = 0.5; l < RAMP; l += 1 / 8) {
+        if (neighbour(l, side) === null) from ??= l;
+        const q = at(l, side);
+        if (from !== null && t.rail!(q.x, q.y) - low > 4) held = l;
+      }
+      return from === null ? null : { from, to: Math.max(from, held + RETURN) };
     },
     between: (side) => {
       if (!free(side) || t.onward?.[k]) return 0;
@@ -2187,7 +2202,7 @@ function boardsEnd(p: Painter, plan: BridgePlan, k: number, deck: Z) {
 }
 function boardsEnds(p: Painter, plan: BridgePlan, deck: Z) {
   plan.past.forEach((what, k) => {
-    if (what === 'end') boardsEnd(p, plan, k, deck);
+    if (what) boardsEnd(p, plan, k, deck);
   });
 }
 /** How far each strip of ballast lies under the next, tiles: no ground shows between the two. */
@@ -2245,8 +2260,16 @@ function approach(
   function tint(w: number) {
     return road ? bed : bedTint(t, out, w);
   }
-  /** Ballast from the deck's end to `end` tiles from the middle, across `from` to `to`. */
-  function lay(from: number, to: number, end: (w: number, i: number) => number) {
+  /**
+   * Ballast from the deck's end to `end` tiles from the middle, across `from` to `to`; `loose`: from
+   * how far out on that side (-1, 1) its edge lies free there, and is uneven.
+   */
+  function lay(
+    from: number,
+    to: number,
+    end: (w: number, i: number) => number,
+    loose: (side: number) => number = () => Infinity,
+  ) {
     const n = Math.max(4, Math.round((to - from) * (road ? 32 : 16))),
       ends = Array.from({ length: n + 1 }, (_, i) => end(lerp(from, to, i / n), i)),
       snow = snowIn(p),
@@ -2267,12 +2290,19 @@ function approach(
           strip = (from: number, to: number, lap: number) =>
             (
               [
-                [l(ends[i], from), a],
-                [l(ends[i], to), a],
-                [l(ends[i + 1], to), b + lap],
-                [l(ends[i + 1], from), b + lap],
+                [l(ends[i], from), a, i === 0 ? -1 : 0],
+                [l(ends[i], to), a, i === 0 ? -1 : 0],
+                [l(ends[i + 1], to), b + lap, i === n - 1 ? 1 : 0],
+                [l(ends[i + 1], from), b + lap, i === n - 1 ? 1 : 0],
               ] as const
-            ).map(([l, w]) => ({ ...at(l, w), z: height(l, w), l, w })),
+            ).map(([l, own, rim]) => {
+              const w =
+                own +
+                (rim && l > loose(rim)
+                  ? rim * 0.035 * (speck(seed + rim, Math.round(l * 512)) - 0.6)
+                  : 0);
+              return { ...at(l, w), z: height(l, w), l, w };
+            }),
           q = strip(k, k + 1, lap);
         p.quad(
           'ballast',
@@ -2410,8 +2440,16 @@ function approach(
         off = Math.min(1, Math.max(0, (Math.abs(w) - bay) / (inner - bay)));
       return start + (RETURN - thick / 2) * Math.sqrt(1 - off * off);
     };
+  /** How far the strip toward the other line is filled at `w`: past its wall in a soft curve. */
+  const filled = (w: number) => {
+    const i = w < 0 ? 0 : 1,
+      wall = toe[i]?.to ?? Infinity;
+    if (wall >= fill[i]) return fill[i];
+    const off = Math.min(1, Math.max(0, (Math.abs(w) - BESIDE) / (0.5 - BESIDE)));
+    return wall + (fill[i] - wall) * (1 - off) ** 1.7;
+  };
   const fill = [between(-1), between(1)],
-    toe = [parted(-1), parted(1)].map((on) => (on ? 1 : 0));
+    toe = [parted(-1), parted(1)];
   // on under the bed of a line beside it at its own height, which may be filled less far than this
   for (const side of [-1, 1]) {
     const i = side < 0 ? 0 : 1,
@@ -2419,39 +2457,51 @@ function approach(
       onLand = !!t.onward?.[k] && plan.past[out ? 1 + side : 2 - side] === 'beside';
     if (!open || !(fill[i] || onLand)) continue;
     const level = [0.6, 1, 1.4].every((l) => Math.abs(height(l, side / 2) - height(l, 0)) < 0.5),
-      edge = 0.5 + (level && !toe[i] ? 0.16 : BED_LAP);
+      edge = 0.5 + (level && toe[i] === null ? 0.16 : BED_LAP);
     if (i) to = edge;
     else from = -edge;
   }
   // the ballast, its end as ragged as the strips it is laid in; none lies where the waves reach
-  const { n, ends, snow } = lay(from, to, (w, i) => {
-    if (t.onward?.[k]) return 1.02;
-    const wall = held(w),
-      wash = washed(w),
-      own =
-        Math.max(wash ? wash + 0.1 : 0.53, road ? Math.max(ramp(w), 0.62) : 0) +
-        0.07 * speck(seed, i + 70);
-    // beside the end of a platform it draws in to the line's own bed
-    const off = (Math.abs(w) - BESIDE) / (0.5 - BESIDE);
-    if (wall === null && off > 0 && alone(Math.sign(w)))
-      return lerp(0.52, Math.min(limit, own), Math.sqrt(1 - Math.min(1, off) ** 2));
-    return (
-      wall ??
-      (Math.abs(w) > BESIDE - 0.03
-        ? Math.max(
-            Math.min(limit, own),
-            // it runs out toward the seam where the other line lies on a wall by then
-            fill[w < 0 ? 0 : 1] -
-              toe[w < 0 ? 0 : 1] * Math.max(0, Math.abs(w) - 0.3) -
-              0.12 * speck(seed, i + 90),
-          )
-        : Math.min(limit, own))
-    );
-  });
+  const { n, ends, snow } = lay(
+    from,
+    to,
+    (w, i) => {
+      if (t.onward?.[k]) return 1.02;
+      const wall = held(w),
+        wash = washed(w),
+        own =
+          Math.max(wash ? wash + 0.1 : 0.53, road ? Math.max(ramp(w), 0.62) : 0) +
+          0.07 * speck(seed, i + 70);
+      // beside the end of a platform it draws in to the line's own bed
+      const off = (Math.abs(w) - BESIDE) / (0.5 - BESIDE);
+      if (wall === null && off > 0 && alone(Math.sign(w)))
+        return lerp(0.52, Math.min(limit, own), Math.sqrt(1 - Math.min(1, off) ** 2));
+      return (
+        wall ??
+        (Math.abs(w) > BESIDE - 0.03
+          ? Math.max(
+              Math.min(limit, own),
+              // it runs out toward the seam where the other line lies on a wall by then
+              filled(w) - 0.12 * speck(seed, i + 90),
+            )
+          : Math.min(limit, own))
+      );
+    },
+    (side) => toe[side < 0 ? 0 : 1]?.from ?? Infinity,
+  );
   if (walls.has(1)) raise(1, walls.get(1)!);
   // loose stones past it
   const g = new Graphics(),
-    stone = LIGHT[bed];
+    stone = LIGHT[bed],
+    loose = (l: number, w: number, i: number) => {
+      const m = at(l, w),
+        q = screen(m.x, m.y, height(l, w)),
+        size = 0.35 + 0.5 * speck(seed, i + 400);
+      g.ellipse(q.x, q.y + 0.3, size, size * 0.6).fill({ color: 0x3a342b, alpha: 0.3 });
+      g.ellipse(q.x, q.y, size, size * 0.6).fill(dimmed(stone, 0.58 + 0.24 * speck(seed, i + 600)));
+      // a cap on each, or they lie like scraps of paper where the ground has no snow
+      snow.ellipse(q.x - 0.1, q.y - 0.22, size * 0.72, size * 0.36).fill(SNOW.lies);
+    };
   for (let i = 0; i < 80 * (to - from); i++) {
     const u = speck(seed, i + 200),
       // most of them near the ballast, a few further out
@@ -2459,15 +2509,22 @@ function approach(
       w = lerp(from, to, u);
     if (l > Math.max(limit, ...fill) || (held(w) !== null && Math.abs(w) > bay)) continue;
     // (nor at the foot of a wall that rises beside it)
-    if (l > 0.8 && Math.abs(w) > 0.42) continue;
+    if (l > 0.8 && Math.abs(w) > 0.42 && !toe[w < 0 ? 0 : 1]) continue;
     const m = at(l, w);
     // (past a tile and a half it lies on a ramp over dry land, where the ground is not read)
     if (l <= 1.5 && p.ground(m.x, m.y) <= surface + 2) continue;
-    const q = screen(m.x, m.y, height(l, w)),
-      size = 0.35 + 0.5 * speck(seed, i + 400);
-    g.ellipse(q.x, q.y + 0.3, size, size * 0.6).fill({ color: 0x3a342b, alpha: 0.3 });
-    g.ellipse(q.x, q.y, size, size * 0.6).fill(dimmed(stone, 0.58 + 0.24 * speck(seed, i + 600)));
-    snow.ellipse(q.x, q.y - 0.1, size * 1.05, size * 0.62).fill(SNOW.lies);
+    loose(l, w, i);
+  }
+  // and against the foot of the wall that holds the other line
+  for (const [i, wall] of toe.entries()) {
+    if (!wall) continue;
+    const [side, last] = [i ? 1 : -1, Math.min(wall.to, fill[i])];
+    for (let j = 0; j < 34 * (last - wall.from); j++)
+      loose(
+        lerp(wall.from, last, speck(seed + side, j + 1300)),
+        side * (0.505 - 0.05 * speck(seed + side, j + 1400) ** 2),
+        j + 1500,
+      );
   }
   g.label = 'pebbles';
   p.target.addChild(g, snow.parent!);
@@ -3238,6 +3295,15 @@ export function around(whole: P[], middle: P, rim: P[]): P[][] {
     return [a, b, out(b), ...corners, out(a)];
   });
 }
+/** What of a convex shape lies on that `side` (1: more, -1: less) of where `k` is `edge`. */
+function beyond(shape: readonly Vec2[], k: 'x' | 'y', edge: number, side: 1 | -1): Vec2[] {
+  return shape.flatMap((q, i) => {
+    const from = shape[(i || shape.length) - 1],
+      [a, b] = [from, q].map((e) => side * (e[k] - edge)),
+      cross = { x: lerp(from.x, q.x, a / (a - b)), y: lerp(from.y, q.y, a / (a - b)) };
+    return a < 0 === b < 0 ? (b < 0 ? [] : [q]) : b < 0 ? [cross] : [cross, q];
+  });
+}
 /**
  * Snow over a platform: the wind has blown it thin in places, down to what it lies on, left long
  * hollows in it, and swept it up along the walls.
@@ -3264,12 +3330,12 @@ function snowOnPlatform(g: Graphics, p: Painter, plan: BridgePlan, z: Z) {
     clear = 0.3,
     /**
      * A blown shape about (x, y), `long` down the wind and `half` across it; none off the deck or
-     * on a line.
+     * on a line. `part`: only on the half of the deck toward -x or +x.
      */
-    blot = (i: number, long: number, half: number) => {
+    blot = (i: number, long: number, half: number, part = 0) => {
       const turn = 0.5 + 0.9 * (speck(seed, i + 41) - 0.5),
         [x, y] = [
-          lerp(x0 + long, x1 - long, speck(seed, i + 13)),
+          lerp((part > 0 ? 0 : x0) + long, (part < 0 ? 0 : x1) - long, speck(seed, i + 13)),
           lerp(y0 + long, y1 - long, speck(seed, i + 29)),
         ];
       if (c && (x * c.x + y * c.y) * Math.SQRT2 + long > 0) return null;
@@ -3286,12 +3352,21 @@ function snowOnPlatform(g: Graphics, p: Painter, plan: BridgePlan, z: Z) {
         });
     },
     thin = 0.1 + 0.06 * speck(seed, 9),
-    open =
-      speck(seed, 3) < 0.35
+    kind = speck(seed, 3),
+    large =
+      kind < 0.55
         ? null
         : blot(0, thin * (1.9 + speck(seed, 5)), thin) ||
           blot(1, thin * 1.6, thin * 0.8) ||
-          blot(2, thin * 1.6, thin * 0.8);
+          blot(2, thin * 1.6, thin * 0.8),
+    /** The bare places, each with the part of the deck (from, to along x) it lies in. */
+    open = large
+      ? [{ from: -1, to: 1, hole: large }]
+      : [-1, 1].map((half) => ({
+          from: half < 0 ? -1 : 0,
+          to: half < 0 ? 0 : 1,
+          hole: kind < 0.2 ? null : blot(4 + half, thin * 1.35, thin * 0.6, half),
+        }));
   // a hair over its open edges, but not under a wall and out on its other side
   const to = { x0: x0 - hair, x1: x1 + hair, y0: y0 - hair, y1: y1 + hair };
   for (const w of plan.parapets) {
@@ -3309,24 +3384,31 @@ function snowOnPlatform(g: Graphics, p: Painter, plan: BridgePlan, z: Z) {
       { x: to.x1, y: to.y1 },
       { x: to.x0, y: to.y1 },
     ],
-    whole = (c ? clipped(square, plan, under) : square).map(at);
-  if (open) {
-    const [middle] = open(0),
+    whole = c ? clipped(square, plan, under) : square;
+  for (const { from, to, hole } of open) {
+    // (the two halves a hair over each other)
+    const part = beyond(beyond(whole, 'x', from - hair, 1), 'x', to + hair, -1).map(at);
+    if (part.length < 3) continue;
+    if (!hole) {
+      g.poly(part).fill(SNOW.lies);
+      continue;
+    }
+    const [middle] = hole(0),
       fill = (shapes: P[][], alpha: number) => {
         for (const q of shapes) g.poly(q);
         g.fill({ color: SNOW.lies, alpha });
       };
-    fill(around(whole, middle, open(1)), 1);
-    // thinner and thinner toward its middle
-    const rings = 7;
+    fill(around(part, middle, hole(1)), 1);
+    // thin at its rim
+    const rings = 4;
     for (let i = 0; i < rings; i++) {
-      const [from, to] = [i, i + 1].map((k) => open(1 - (0.62 * k) / rings));
+      const [from, to] = [i, i + 1].map((k) => hole(1 - (0.32 * k) / rings));
       fill(
         from.map((q, k) => [q, from[(k + 1) % from.length], to[(k + 1) % to.length], to[k]]),
-        0.88 * (1 - i / rings),
+        0.8 * (1 - i / rings),
       );
     }
-  } else g.poly(whole).fill(SNOW.lies);
+  }
   for (let i = 0; i < 4; i++) {
     if (speck(seed, i + 50) < 0.35) continue;
     const half = 0.035 + 0.09 * speck(seed, i + 60),
@@ -3362,6 +3444,11 @@ function snowOnPlatform(g: Graphics, p: Painter, plan: BridgePlan, z: Z) {
             .reverse(),
         ].map(at),
       ).fill({ color, alpha });
+    // the wall's own shade parts them
+    const line = steps.map((k) => at(on(foot, k)));
+    g.moveTo(line[0].x, line[0].y);
+    for (const q of line.slice(1)) g.lineTo(q.x, q.y);
+    g.stroke({ width: 1.1, color: 0xa5b5c9, alpha: 0.9 });
   }
   for (const r of plan.parapets) {
     if (r.kerb) continue;
@@ -3753,6 +3840,27 @@ function parapet(
       snowIn(p)
         .poly([...out, ...inn.reverse()].map((q) => screen(q.x, q.y, up(q.x, q.y) + 0.4)))
         .fill(0xf3f7fb);
+      // it begins with an upright stone, sunk in the ballast beside it
+      for (const [l, side] of [
+        [from, 1],
+        [to, -1],
+      ]) {
+        if (Math.abs(l) >= 0.5) continue;
+        const stone = box(axis, l - side * 0.05, l + side * 0.07, 0.425, 0.512),
+          cap = box(axis, l - side * 0.062, l + side * 0.082, 0.413, 0.524);
+        prism(
+          p,
+          stone,
+          lift(1.7),
+          (x, y) => deck(x, y) - fallOf(r, along(x, y) + 0.5) - 0.2,
+          'stoneWall',
+          null,
+        );
+        p.flush();
+        prism(p, cap, lift(3), lift(1.7), 'stoneTrim', 'stoneTrim');
+        p.flush();
+        snowOn(p, cap, lift(3));
+      }
       return;
     }
     prism(

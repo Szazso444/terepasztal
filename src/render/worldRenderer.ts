@@ -2425,7 +2425,10 @@ export class WorldRenderer {
     if (!this.joinTrackGroup || this.wornAsked.has(key)) return;
     this.wornAsked.add(key);
     const group = this.joinTrackGroup({ line, state, join: span, rot });
-    void this.atlas.drawLate(group, () => this.wornCameIn(line, state));
+    // a sound one before the worn sets: until it is in, the two switches show loose ends
+    void this.atlas.drawLate(group, () => this.wornCameIn(line, state), {
+      first: state === 'healthy',
+    });
   }
   /** A page of late frames is in: the tiles it has a frame for and that show another turn to it. */
   private wornCameIn(line: TrackClass, state: WearState) {
@@ -2856,9 +2859,9 @@ export class WorldRenderer {
     parts.under.zIndex = site.x + site.y;
     parts.near.zIndex = depthKey(site.x, site.y, 35);
     this.piers.addChild(parts.under);
-    for (const { part, ahead } of parts.approaches) {
+    for (const { part, ahead, over } of parts.approaches) {
       part.zIndex = site.x + site.y + ahead;
-      this.piers.addChild(part);
+      (over ? this.plankings : this.piers).addChild(part);
     }
     if (parts.shadow) {
       // under every tile's piers
@@ -2960,8 +2963,8 @@ export class WorldRenderer {
       d.under.zIndex = k;
       d.near.zIndex = 2 * n + k;
       root.addChild(d.under, d.near);
-      for (const { part, ahead } of d.approaches) {
-        part.zIndex = k + ahead * 0.5;
+      for (const { part, ahead, over } of d.approaches) {
+        part.zIndex = (over ? n : 0) + k + ahead * 0.5;
         root.addChild(part);
       }
       for (const rail of [d.rail, d.planking])
