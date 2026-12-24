@@ -1,7 +1,7 @@
 /** The red country's ground: red sand, orange dust on the rises, dark gravel, cracked washes. */
 import { Material } from '../landscapeModel';
 import type { LandBook } from './ground';
-import type { Ramp } from './strokes';
+import { defineStroke, type Ramp } from './strokes';
 
 const SAND: Ramp = [
     [142, 70, 42],
@@ -14,15 +14,29 @@ const SAND: Ramp = [
     [240, 184, 142],
   ],
   CLAY: Ramp = [
-    [132, 74, 52],
-    [200, 126, 86],
-    [234, 170, 124],
+    [122, 60, 42],
+    [190, 112, 76],
+    [206, 130, 92],
   ],
   SAGE: Ramp = [
     [74, 82, 58],
     [136, 142, 100],
     [192, 192, 146],
   ];
+
+/** A flat plate of dried mud with a crack round it, hardly lighter than the ground. */
+defineStroke('clay', [8, 5, 8, 5], (pen, roll, s) => {
+  const turns = Array.from({ length: 5 }, (_, i): [number, number] => [
+      ((i + 0.7 * roll()) / 5) * 6.3,
+      0.8 + 0.4 * roll(),
+    ]),
+    ring = (k: number, dy: number): [number, number][] =>
+      turns.map(([a, r]) => [Math.cos(a) * r * 5.6 * k * s, (Math.sin(a) * r * 2.9 * k + dy) * s]),
+    v = 0.44 + 0.2 * roll();
+  pen.poly(ring(1.1, 0.1), 0.02, 0.85, 0);
+  pen.poly(ring(0.98, -0.1), 0.72, 1, 0);
+  pen.poly(ring(0.93, 0.16), v, 1, 0);
+});
 
 export const mesa: LandBook = () => ({
   light: 1.3,
@@ -57,12 +71,12 @@ export const mesa: LandBook = () => ({
     },
     {
       surface: Material.Sand,
-      tone: [176, 104, 70],
-      grain: 0.6,
+      tone: [150, 82, 56],
+      grain: 0.5,
       rim: -1.2,
       fray: 0.6,
-      lies: (s) => -s.form * 1.6 - s.big * 0.5 - s.grass - 1.1 - (1 - s.calm),
-      body: [{ shape: 'plates', share: 0.8, ramp: CLAY, size: [0.75, 1.1], cover: 0.9 }],
+      lies: (s) => -s.form * 1.6 - s.big * 0.5 - s.grass - 1.3 - (1 - s.calm),
+      body: [{ shape: 'clay', share: 0.95, ramp: CLAY, size: [1, 1.5] }],
     },
   ],
 });

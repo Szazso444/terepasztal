@@ -44,8 +44,8 @@ export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
   A: {
     columns: 36,
     facets: 92,
-    swing: 0.15,
-    stand: 0.13,
+    swing: 0.24,
+    stand: 0.14,
     lean: 0.3,
     swell: 0.05,
     chip: 0.03,
@@ -95,7 +95,7 @@ const TILES = 16,
   FINE = 40,
   SIDE = TILES * FINE;
 /** The most the wall's line leaves the middle between two tiles, in tiles. */
-export const MOST = 0.3;
+export const MOST = 0.36;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (v: number, n: number) => ((v % n) + n) % n;

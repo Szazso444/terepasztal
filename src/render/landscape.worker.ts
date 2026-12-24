@@ -54,6 +54,7 @@ import { BED_SINK } from './water/bed';
 import { LandPainter } from './land/ground';
 import { LANDS } from './land';
 import { MesaRock, onMesaStep } from './mesaRock';
+import { MesaWash } from './mesaWash';
 
 let map: LandscapeMap,
   relief: TerrainRelief,
@@ -82,6 +83,8 @@ let sheet: Uint8ClampedArray;
 let land: LandPainter;
 /** The mesa's cliffs (mesaRock.ts). */
 let cliffs: MesaRock;
+/** Its dry washes (mesaWash.ts). */
+let wash: MesaWash;
 const readSheet = (material: number, u: number, v: number, out: number[]) =>
   wildTexel(sheet, material, u, v, out);
 const river: RiverPoint = { water: 0, still: 0, bank: 0 };
@@ -120,6 +123,7 @@ self.onmessage = async (event: MessageEvent) => {
       winter = data.snow ?? 0;
       land = new LandPainter(map, relief.tiles, LANDS, data.season ?? 'summer');
       cliffs = new MesaRock(map, relief);
+      wash = new MesaWash(map, relief.tiles);
       paving = new TownPaving(
         map.w,
         map.h,
@@ -183,7 +187,8 @@ self.onmessage = async (event: MessageEvent) => {
       hilly ? (tx, ty) => reliefHeight(map, relief, tx, ty) : null,
       (tx, ty) => !hilly || baseShows(map, relief, tx, ty),
     );
-    cliffs.begin(width * height);
+    cliffs.begin(x, y, w, h, width * height);
+    wash.begin(x, y, w, h);
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
         const sx = left + (px + 0.5) / scale,
@@ -197,7 +202,11 @@ self.onmessage = async (event: MessageEvent) => {
         const cx = Math.floor(bx) - x + 1,
           cy = Math.floor(by) - y + 1,
           raised = hilly && !(cx >= 0 && cy >= 0 && level![cy * (w + 2) + cx]),
-          z = raised ? surfaceAlongRay(map, relief, bx, by, 10) : 0;
+          z = !raised
+            ? 0
+            : cliffs.steps
+              ? cliffs.seen(bx, by)
+              : surfaceAlongRay(map, relief, bx, by, 10);
         const tx = bx + z / 32,
           ty = by + z / 32;
         if (tx < -0.5 || ty < -0.5 || tx >= map.w - 0.5 || ty >= map.h - 0.5) continue;
@@ -213,7 +222,7 @@ self.onmessage = async (event: MessageEvent) => {
           solid = pave >= PAVING_SOLID;
         wallLight = !solid;
         // the mesa's steps have rock and light of their own
-        const red = raised && !solid && onMesaStep(relief, map.w, map.h, tx, ty);
+        const red = raised && cliffs.steps && !solid && onMesaStep(relief, map.w, map.h, tx, ty);
         color[0] = color[1] = color[2] = 0;
         // ice and the moraine that keeps snow off, as much of each as this point holds
         let ice = 0,
@@ -355,6 +364,7 @@ self.onmessage = async (event: MessageEvent) => {
         if (open > 0) {
           blade = land.strokes(py * width + px, color, open);
           form = land.lit(color, open);
+          if (wash.any && z < 1.5) wash.paint(tx, ty, color, open);
         }
         // The green of an island comes over its sand, and any green ground ends on the sand in a rim.
         const shore = shoreOf(map);

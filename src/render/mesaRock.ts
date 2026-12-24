@@ -10,33 +10,35 @@ import { reliefHeight, TILE_SIDE_PX, type TerrainRelief } from './terrainRelief'
 import type { LandscapeMap } from './landscapeModel';
 
 type RGB = readonly [number, number, number];
-const BROWN: RGB = [122, 58, 40],
-  RUST: RGB = [168, 74, 44],
-  RED: RGB = [190, 90, 54],
-  ORANGE: RGB = [212, 118, 70],
-  AMBER: RGB = [222, 146, 92],
-  CREAM: RGB = [236, 196, 150];
+const BROWN: RGB = [126, 60, 42],
+  RUST: RGB = [164, 74, 46],
+  RED: RGB = [188, 92, 56],
+  ORANGE: RGB = [208, 116, 70],
+  AMBER: RGB = [220, 142, 92],
+  CREAM: RGB = [230, 184, 138];
 /** The layers of the rock from the ground up, in world px, and over again above them. */
 const LAYERS: readonly (readonly [number, RGB])[] = [
-  [5, RUST],
-  [4, BROWN],
-  [5, RED],
-  [3, CREAM],
-  [2, ORANGE],
-  [5, RUST],
-  [5, ORANGE],
+  [6, RUST],
+  [3, BROWN],
   [4, RED],
+  [2, AMBER],
+  [3, CREAM],
+  [5, RED],
+  [2, BROWN],
+  [5, ORANGE],
+  [3, RED],
+  [4, RUST],
+  [2, CREAM],
+  [2, AMBER],
+  [6, RED],
   [2, BROWN],
   [4, ORANGE],
-  [5, CREAM],
-  [2, AMBER],
+  [4, RUST],
+  [4, CREAM],
+  [3, ORANGE],
   [5, RED],
   [3, RUST],
-  [4, ORANGE],
-  [2, CREAM],
-  [5, RED],
-  [3, BROWN],
-  [6, ORANGE],
+  [5, ORANGE],
 ];
 /** Rows of the strata to a world px. */
 const ROWS = 4;
@@ -48,6 +50,7 @@ const strata = (() => {
 /** What lies loose at the foot, the flat top, and the drawn line. */
 const RUBBLE: RGB = [186, 98, 62],
   TOP: RGB = [230, 166, 114],
+  LIP: RGB = [246, 190, 138],
   INK: RGB = [74, 32, 26];
 /** Toward the sun: from the left, a little behind the viewer's shoulder, and high. */
 const SUN = (() => {
@@ -57,7 +60,7 @@ const SUN = (() => {
 })();
 /** How the light warms and the shade cools a colour, per channel. */
 const LIT: RGB = [1.06, 1.0, 0.9],
-  SHADED: RGB = [1.0, 0.86, 0.86];
+  SHADED: RGB = [0.98, 0.86, 0.9];
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -71,7 +74,22 @@ export function onMesaStep(relief: TerrainRelief, w: number, h: number, x: numbe
   return !!(mesa[k] || mesa[k + 1] || mesa[k + w] || mesa[k + w + 1]);
 }
 
+/** Heights a tile along either axis that a chunk with cliffs is read from. */
+const FINE = 40;
+
 export class MesaRock {
+  /** whether the chunk has steps of the mesa: then its ground is read from `z` */
+  steps = false;
+  /**
+   * The surface over the chunk and what may stand before it, `FINE` points a tile, worked out where
+   * it is first asked for (below 0: not yet): a cliff is searched many times over for each pixel.
+   */
+  private heights = new Float32Array(0);
+  private hx = 0;
+  private hy = 0;
+  private cols = 0;
+  private rows = 0;
+  private ceiling = 0;
   /** how much of the point last painted is wall */
   wall = 0;
   /** per pixel of the chunk: how far down the picture's depth it lies (0: not the mesa's), and its wall */
@@ -83,8 +101,31 @@ export class MesaRock {
     private readonly relief: TerrainRelief,
   ) {}
 
-  begin(size: number) {
-    if (!this.relief.mesa) return;
+  /** Makes ready for the chunk (x, y, w, h), whose picture has `size` pixels. */
+  begin(x: number, y: number, w: number, h: number, size: number) {
+    this.steps = false;
+    const { mesa, tiles } = this.relief,
+      { w: mw, h: mh } = this.map;
+    if (!mesa || !tiles) return;
+    // a point is seen past ground up to the tallest rock's height nearer the camera
+    const far = Math.ceil(this.relief.top / 32) + 1;
+    let top = 0;
+    for (let j = Math.max(0, y - 2); j < Math.min(mh, y + h + far); j++)
+      for (let i = Math.max(0, x - 2); i < Math.min(mw, x + w + far); i++) {
+        const t = tiles[j * mw + i];
+        top = Math.max(top, t);
+        if (t && mesa[j * mw + i]) this.steps = true;
+      }
+    if (!this.steps) return;
+    this.ceiling = Math.min(this.relief.top, (top + 1) * this.relief.style.step);
+    const reach = Math.ceil(this.ceiling / 32);
+    this.hx = x - 2;
+    this.hy = y - 2;
+    this.cols = (w + reach + 4) * FINE;
+    this.rows = (h + reach + 4) * FINE;
+    if (this.heights.length < this.cols * this.rows)
+      this.heights = new Float32Array(this.cols * this.rows);
+    this.heights.fill(-1, 0, this.cols * this.rows);
     if (this.depth.length < size) {
       this.depth = new Float32Array(size);
       this.walls = new Float32Array(size);
@@ -95,17 +136,77 @@ export class MesaRock {
     this.any = false;
   }
 
+  private node(i: number, j: number) {
+    const k = j * this.cols + i,
+      z = this.heights[k];
+    if (z >= 0) return z;
+    return (this.heights[k] = reliefHeight(
+      this.map,
+      this.relief,
+      this.hx + i / FINE,
+      this.hy + j / FINE,
+    ));
+  }
+  /** The surface at map point (x, y), in world px. */
+  height(x: number, y: number) {
+    const a = (x - this.hx) * FINE,
+      b = (y - this.hy) * FINE,
+      i = Math.floor(a),
+      j = Math.floor(b);
+    if (i < 0 || j < 0 || i + 1 >= this.cols || j + 1 >= this.rows)
+      return reliefHeight(this.map, this.relief, x, y);
+    const u = a - i,
+      v = b - j;
+    return (
+      (this.node(i, j) * (1 - u) + this.node(i + 1, j) * u) * (1 - v) +
+      (this.node(i, j + 1) * (1 - u) + this.node(i + 1, j + 1) * u) * v
+    );
+  }
+  /** How high the surface is that the camera sees over ground point (bx, by) (`surfaceAlongRay`). */
+  seen(bx: number, by: number) {
+    const { map, relief } = this,
+      { tiles, style } = relief,
+      { w, h } = map;
+    let z = this.ceiling;
+    while (z > 0) {
+      const x = bx + z / 32,
+        y = by + z / 32,
+        i = Math.floor(x),
+        j = Math.floor(y);
+      if (i >= 0 && j >= 0 && i + 1 < w && j + 1 < h) {
+        const k = j * w + i,
+          cap = Math.max(tiles![k], tiles![k + 1], tiles![k + w], tiles![k + w + 1]) * style.step;
+        if (cap + 0.01 < z && !relief.rails?.size && !relief.lift) {
+          // nothing in this cell reaches the ray here: on to where it leaves the cell, or meets it
+          z = Math.max(cap, z - 32 * Math.min(x - i, y - j) - 0.01);
+          continue;
+        }
+      }
+      if (this.height(x, y) > z) break;
+      z -= 0.8;
+    }
+    if (z <= 0) return 0;
+    let lo = z,
+      hi = z + 0.8;
+    for (let n = 0; n < 4; n++) {
+      const m = (lo + hi) / 2;
+      if (this.height(bx + m / 32, by + m / 32) > m) lo = m;
+      else hi = m;
+    }
+    return (lo + hi) / 2;
+  }
+
   /**
    * Turns `color`, the ground at map point (x, y) of height `z`, into the rock there and returns
    * the light it stands in. `p` is its pixel in the chunk.
    */
   paint(p: number, x: number, y: number, z: number, color: number[]) {
-    const { map, relief } = this,
+    const { map } = this,
       wx = x + map.originX,
       wy = y + map.originY,
       d = 0.022,
-      gx = (reliefHeight(map, relief, x + d, y) - reliefHeight(map, relief, x - d, y)) / (2 * d),
-      gy = (reliefHeight(map, relief, x, y + d) - reliefHeight(map, relief, x, y - d)) / (2 * d),
+      gx = (this.height(x + d, y) - this.height(x - d, y)) / (2 * d),
+      gy = (this.height(x, y + d) - this.height(x, y - d)) / (2 * d),
       steep = Math.hypot(gx, gy) / TILE_SIDE_PX,
       wall = unit((steep - 0.75) / 0.7),
       // how much the ground falls short of an even ramp: the foot of a wall; above it: its rim
@@ -124,30 +225,50 @@ export class MesaRock {
       tone = cliffSheet(wx, wy, 2),
       fine = surfaceNoise(wx * 21, wy * 21, 4101) - 0.5,
       broad = surfaceNoise(wx * 0.6, wy * 0.6, 4103) - 0.5;
+    let cap = 0,
+      low = 0;
     if (wall > 0 || loose > 0) {
-      const at = (z + broad * 3 + (tone - 0.5) * 1.6 + fine * 0.8) * ROWS,
+      const at = (z + broad * 2.5 + (tone - 0.5) * 2.4 + fine * 0.7) * ROWS,
         n = strata.length,
         band = strata[((Math.floor(at) % n) + n) % n],
-        k = 1 + (tone - 0.5) * 0.12 + fine * 0.12;
+        k = 1 + (tone - 0.5) * 0.2 + fine * 0.14,
+        // rust that rain has carried down over the pale layers, in streaks
+        stain =
+          0.6 * unit((surfaceNoise((wx - wy) * 9, (wx + wy) * 1.3, 4107) - 0.5) / 0.22) +
+          0.12 * tone,
+        pale = band === CREAM || band === AMBER ? stain : 0;
+      cap = unit((3.4 - this.under(x, y, z)) / 1.2) * wall;
+      low = unit(foot / 14) * wall;
       for (let c = 0; c < 3; c++) {
         color[c] += (RUBBLE[c] * (1 + fine * 0.2) - color[c]) * loose * 0.75;
-        color[c] += (band[c] * k - color[c]) * Math.max(wall, loose * 0.25);
+        const own = band[c] + (ORANGE[c] - band[c]) * pale,
+          // the hard layer every wall ends in
+          top = own + (AMBER[c] - own) * 0.6 * cap;
+        color[c] += (top * k - color[c]) * Math.max(wall, loose * 0.25);
       }
     }
     // the light, and the dark of a cleft and of the wall's foot
     const level = 0.44 + 0.76 * Math.max(0, sun),
       // a wall's light goes by the way it faces: the left is lit, the right in a warm shade
       side = (gy - gx) / Math.max(1, Math.hypot(gx, gy)),
-      face = 0.86 - 0.2 * side + 0.05 * Math.max(0, -side);
+      face = 0.85 - 0.24 * side + 0.02 * Math.max(0, -side);
     let shade = level + (face - level) * wall;
-    shade *= 1 - 0.42 * cleft * cleft * wall;
-    shade *= 1 - 0.16 * unit(foot / 9);
+    shade *= 1 - 0.5 * cleft * cleft * wall;
+    shade *= (1 - 0.14 * unit(foot / 9)) * (1 - 0.12 * low);
     const warm = Math.max(-1, Math.min(1, (shade - 0.95) / 0.35));
     for (let c = 0; c < 3; c++)
       color[c] *= warm > 0 ? 1 + (LIT[c] - 1) * warm : 1 - (SHADED[c] - 1) * warm;
     return shade;
   }
 
+  /** World px from height `z` at map point (x, y) up to the level its wall climbs to. */
+  private under(x: number, y: number, z: number) {
+    const { tiles, style } = this.relief,
+      w = this.map.w,
+      k = Math.floor(y) * w + Math.floor(x),
+      t = tiles!;
+    return Math.max(t[k], t[k + 1], t[k + w], t[k + w + 1]) * style.step - z;
+  }
   private foot(x: number, y: number, z: number) {
     const { tiles, style } = this.relief,
       w = this.map.w,
@@ -187,10 +308,12 @@ export class MesaRock {
           r = depth[p + 1];
         if ((l && here - l > 0.28) || (r && here - r > 0.28)) edge = Math.max(edge, 0.7);
         if (edge) lay(p, INK, edge * (scale > 1 ? 1 : 0.7));
-        else if (walls[p] < 0.4 && p + 2 * width < depth.length) {
-          // the lit lip of a top over its own wall
-          if (walls[p + width] > 0.6 || (scale > 1 && walls[p + 2 * width] > 0.6))
-            for (let c = 0; c < 3; c++) pixels[p * 4 + c] *= 1.09;
+        else if (y + 3 < height && walls[p] < 0.5) {
+          // a top's lit lip, and the thin line where its wall begins
+          if (walls[p + width] >= 0.5 && walls[p + 2 * width] >= 0.5) lay(p, INK, 0.38);
+          else if (walls[p + 2 * width] >= 0.5 && (scale < 2 || walls[p + 3 * width] >= 0.5))
+            lay(p, LIP, 0.5);
+          else if (scale > 1 && walls[p + 3 * width] >= 0.5) lay(p, LIP, 0.3);
         }
       }
   }
