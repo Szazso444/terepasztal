@@ -1,115 +1,141 @@
 import { describe, expect, it } from 'vitest';
+import { emptyGoal } from '../sim/trainGoal';
 import { splitRich, stripRich } from './resTokens';
 import {
-  POOL_ORDER,
-  RECIPE_FILTERS,
-  filterRecipes,
-  heldChoice,
-  knownShare,
-  pickFilter,
-  poolByRarity,
+  ageBringingMore,
+  defaultModel,
+  goldAction,
+  modelState,
+  numberLine,
   stockLine,
-  unlockOff,
+  wantGoal,
+  wantable,
 } from './craftView';
 
-const recipes = [
-  { id: 'rocket', name: "Stephenson's Rocket", group: 'steam' },
-  { id: 'mav490', name: 'MÁV 490', group: 'steam' },
-  { id: 'deltic', name: 'Deltic', group: 'diesel' },
-  { id: 'tub', name: 'Mine Tub', group: 'mineral' },
-  { id: 'coach', name: 'Narrow Coach', group: 'people' },
-];
+const state = (over: Partial<Parameters<typeof modelState>[0]>) =>
+  modelState({ owned: 0, known: false, runsNow: true, affordable: false, ...over });
 
-describe('the recipe list', () => {
-  it('shows every recipe with no filter and no search, in the order it came', () => {
-    expect(filterRecipes(recipes, 'all', '').map((r) => r.id)).toEqual(recipes.map((r) => r.id));
+describe("a model card's state", () => {
+  it('says owned before anything else, even for a line not open yet', () => {
+    expect(state({ owned: 2, known: true, runsNow: false })).toBe('owned');
   });
 
-  it('filters by a locomotive type or what a wagon carries', () => {
-    expect(filterRecipes(recipes, 'steam', '').map((r) => r.id)).toEqual(['rocket', 'mav490']);
-    expect(filterRecipes(recipes, 'mineral', '').map((r) => r.id)).toEqual(['tub']);
-    expect(filterRecipes(recipes, 'electric', '')).toEqual([]);
+  it('says later for a model that cannot run yet, known or not', () => {
+    expect(state({ runsNow: false })).toBe('later');
+    expect(state({ runsNow: false, known: true, affordable: true })).toBe('later');
   });
 
-  it('searches the name, in part, whatever the case', () => {
-    expect(filterRecipes(recipes, 'all', 'MINE').map((r) => r.id)).toEqual(['tub']);
-    expect(filterRecipes(recipes, 'all', ' roc ').map((r) => r.id)).toEqual(['rocket']);
-    expect(filterRecipes(recipes, 'all', 'zzz')).toEqual([]);
+  it('tells unknown, short of material and ready to build apart', () => {
+    expect(state({})).toBe('unknown');
+    expect(state({ known: true })).toBe('short');
+    expect(state({ known: true, affordable: true })).toBe('ready');
   });
 
-  it('applies the filter and the search together', () => {
-    expect(filterRecipes(recipes, 'steam', 'máv').map((r) => r.id)).toEqual(['mav490']);
-    expect(filterRecipes(recipes, 'diesel', 'máv')).toEqual([]);
-  });
-
-  it('knows the filters it offers, and keeps the one it had for another', () => {
-    expect(RECIPE_FILTERS).toContain('liquid');
-    expect(pickFilter('bulk', 'all')).toBe('bulk');
-    expect(pickFilter('nope', 'steam')).toBe('steam');
+  it('can go on a train when one is owned or one can be built now', () => {
+    expect(wantable({ owned: 1, known: false, runsNow: false })).toBe(true);
+    expect(wantable({ owned: 0, known: true, runsNow: true })).toBe(true);
+    expect(wantable({ owned: 0, known: true, runsNow: false })).toBe(false);
+    expect(wantable({ owned: 0, known: false, runsNow: true })).toBe(false);
   });
 });
 
-describe('the pool of an age', () => {
-  const rarity: Record<string, string> = { a: 'N', b: 'SSR', c: 'N', d: 'R', e: 'L' };
+describe('the number line against the best owned', () => {
+  const better = { speedPct: 0, power: 0, capacity: 0 };
+  const line = (over: Partial<typeof better>, first = false) =>
+    numberLine({ first, better: { ...better, ...over } });
 
-  it('is grouped by rarity, the rarest first, with the order of the ids kept inside', () => {
-    expect(poolByRarity(['a', 'b', 'c', 'd', 'e'], (id) => rarity[id])).toEqual([
-      { rarity: 'L', ids: ['e'] },
-      { rarity: 'SSR', ids: ['b'] },
-      { rarity: 'R', ids: ['d'] },
-      { rarity: 'N', ids: ['a', 'c'] },
-    ]);
+  it('says first of its kind with nothing to compare with', () => {
+    expect(line({}, true)).toEqual({ tone: 'first', parts: [] });
   });
 
-  it('leaves out a rarity with no model, and an empty pool is no groups', () => {
-    expect(poolByRarity(['a'], () => 'N').map((g) => g.rarity)).toEqual(['N']);
-    expect(poolByRarity([], () => 'N')).toEqual([]);
-    expect(POOL_ORDER[0]).toBe('L');
+  it('leaves out what does not differ', () => {
+    expect(line({ power: 10 })).toEqual({ tone: 'good', parts: [{ stat: 'power', n: 10 }] });
+    expect(line({})).toEqual({ tone: 'same', parts: [] });
   });
 
-  it('counts the known share of the pool, and 0 for an empty one', () => {
-    expect(knownShare(['a', 'b', 'c', 'd'], (id) => id === 'a' || id === 'c')).toEqual({
-      known: 2,
-      total: 4,
-      share: 0.5,
+  it('is good, bad or mixed by the signs', () => {
+    expect(line({ speedPct: 11, power: 10 }).tone).toBe('good');
+    expect(line({ speedPct: -8, power: -5 }).tone).toBe('bad');
+    expect(line({ speedPct: 11, power: -5 }).tone).toBe('mixed');
+  });
+});
+
+describe('the model the side starts on', () => {
+  const m = (id: string, owned: number, known: boolean, kind: 'loco' | 'wagon' = 'loco') => ({
+    id,
+    kind,
+    owned,
+    known,
+  });
+
+  it('is one known and not owned, then the rarest owned, then the first', () => {
+    expect(defaultModel([m('a', 1, true), m('b', 0, true)])).toBe('b');
+    expect(defaultModel([m('a', 1, true), m('b', 1, true)])).toBe('b');
+    expect(defaultModel([m('a', 0, false), m('b', 0, false)])).toBe('a');
+    expect(defaultModel([])).toBeNull();
+  });
+
+  it('takes an owned engine before an owned wagon', () => {
+    expect(defaultModel([m('a', 1, true), m('w', 2, true, 'wagon')])).toBe('a');
+  });
+});
+
+describe('the one gold button', () => {
+  const gold = (over: Partial<Parameters<typeof goldAction>[0]>) =>
+    goldAction({ canDraw: true, canWant: true, picked: false, untried: false, ...over });
+
+  it('is the draw in a new game, where only owned models are known', () => {
+    expect(gold({})).toBe('draw');
+  });
+
+  it('is Put it on a train once a model is picked, waits to be built, or nothing can be drawn', () => {
+    expect(gold({ picked: true })).toBe('want');
+    expect(gold({ untried: true })).toBe('want');
+    expect(gold({ canDraw: false })).toBe('want');
+  });
+
+  it('is the draw on a model that cannot go on a train, and none when neither can be done', () => {
+    expect(gold({ canWant: false, picked: true })).toBe('draw');
+    expect(gold({ canWant: false, canDraw: false })).toBeNull();
+  });
+});
+
+describe('the age that brings more to draw', () => {
+  const pools: Record<number, string[]> = { 0: ['a', 'big'], 1: ['d'], 2: ['e'] };
+  const opens: Record<string, number> = { a: 0, big: 1, d: 1, e: 2 };
+  const ask = (tier: number, known: string[]) =>
+    ageBringingMore({
+      tier,
+      now: 0,
+      ages: [0, 1, 2],
+      pool: (t) => pools[t] ?? [],
+      knows: (id) => known.includes(id),
+      lineOpen: (id, age) => opens[id] <= age,
     });
-    expect(knownShare([], () => true)).toEqual({ known: 0, total: 0, share: 0 });
+
+  it('is the age that opens the line of a model of this pool', () => {
+    expect(ask(0, ['a'])).toBe(1);
+  });
+
+  it('is the age whose own pool holds something new, when this pool is all known', () => {
+    expect(ask(0, ['a', 'big', 'd'])).toBe(2);
+    expect(ask(0, ['a', 'big', 'd', 'e'])).toBeNull();
   });
 });
 
-describe('Unlock recipe', () => {
-  it('is off for a waiting draw first, then for an empty pool, then for want of funds', () => {
-    expect(unlockOff({ pending: true, poolSize: 0, canAfford: false })).toBe('pending');
-    expect(unlockOff({ pending: false, poolSize: 0, canAfford: false })).toBe('noPool');
-    expect(unlockOff({ pending: false, poolSize: 3, canAfford: false })).toBe('funds');
+describe('the goal Put it on a train sets', () => {
+  it('starts a goal when there is none', () => {
+    expect(wantGoal(null, 'rocket')).toEqual({ ...emptyGoal(), locos: ['rocket'] });
   });
 
-  it('is off for an age that has not begun, whatever the pool and the money', () => {
-    expect(unlockOff({ pending: false, poolSize: 3, canAfford: true, locked: true })).toBe(
-      'locked',
-    );
-    expect(unlockOff({ pending: true, poolSize: 3, canAfford: true, locked: true })).toBe(
-      'pending',
-    );
+  it('adds to a goal of the same gauge, keeping its depot', () => {
+    const goal = { ...emptyGoal(3), locos: ['rocket'] };
+    expect(wantGoal(goal, 'mav490')).toEqual({ ...goal, locos: ['rocket', 'mav490'] });
   });
 
-  it('is on with a pool and the money', () => {
-    expect(unlockOff({ pending: false, poolSize: 3, canAfford: true })).toBeNull();
-  });
-});
-
-describe('a draw waiting for its card', () => {
-  const chosen = { kind: 'loco' as const, tier: 0 };
-
-  it('holds Kind and Age at what was bought, whatever was picked since', () => {
-    expect(heldChoice({ kind: 'wagon', tier: 2 }, chosen)).toEqual({
-      choice: { kind: 'wagon', tier: 2 },
-      held: true,
-    });
-  });
-
-  it('lets the player choose with no draw waiting', () => {
-    expect(heldChoice(null, chosen)).toEqual({ choice: chosen, held: false });
+  it('starts a fresh goal for another gauge', () => {
+    const goal = { ...emptyGoal(3), locos: ['rocket'] };
+    expect(wantGoal(goal, 'water_cart')).toEqual({ ...emptyGoal(), wagons: ['water_cart'] });
   });
 });
 

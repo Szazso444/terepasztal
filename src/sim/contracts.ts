@@ -1,7 +1,7 @@
 import { content, dataName, type ContractTemplate, type ContractRarityDef } from '../data/content';
 import { rules, daySeconds, type Rules } from './rules';
 import { Rng } from '../engine/rng';
-import type { Station } from './stations';
+import { LEVELS, type Station } from './stations';
 import type { Builder } from './build';
 import type { Economy } from './economy';
 import { cargoDef } from './cargo';
@@ -141,10 +141,19 @@ export const MODEST_TRAIN = { load: 30, tilesPerSecond: 0.5, dwellSeconds: 40 } 
 /** The share of the deadline that carrying the goods may take. */
 export const HAUL_MARGIN = 0.6;
 
-/** What an origin station makes of a cargo a game day, at its level, ground and season right now. */
+/**
+ * What an origin station makes of a cargo a game day, at its level, ground and season right now,
+ * counted at the `staple` pace: the harvest of building materials runs faster so that trains can
+ * be built, and asks, deadlines and payouts stay at the size the contract templates are priced for.
+ */
 export function outputPerDay(from: Station): number {
+  const pace = from.def.staple
+    ? 1
+    : LEVELS.staple[from.level - 1] / LEVELS.production[from.level - 1];
   return (
-    (from.productionPerWeek * from.productionMul) / 7 / Math.max(1, from.producedCargo().length)
+    (from.productionPerWeek * pace * from.productionMul) /
+    7 /
+    Math.max(1, from.producedCargo().length)
   );
 }
 /**

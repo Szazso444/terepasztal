@@ -50,6 +50,8 @@ const AGE_NAMES: Record<string, string> = {
   hyper: 'Hyper Age',
 };
 export const AGE_ORDER = ['steam', 'diesel', 'electric', 'nuclear', 'magnetic', 'hyper'];
+/** A refusal that stands before another sentence ends with a stop. */
+const sentence = (s: string) => (/[.?]$/.test(s) ? s : `${s}.`);
 function ageLabel(t: number) {
   return AGE_NAMES[AGE_ORDER[t]] ?? `age ${t}`;
 }
@@ -110,7 +112,7 @@ const EN = {
     pausedPill: (key: string) => `Paused · press ${key}`,
     pausedPillTip: 'Time stands still. Build in peace; press Space or the play button to start it.',
     /** the note when the first dispatch of a new game starts the clock */
-    runningNote: (key: string) => `Time is running now. Pause it with ${key}.`,
+    runningNote: (key: string) => `Your first train starts the clock. Pause it with ${key}.`,
     /** the weather words of the top bar, by `WeatherKind` */
     sky: { clear: 'Clear', rain: 'Rain', fog: 'Fog', snow: 'Snow' } as Record<string, string>,
     weatherToggle: 'Weather',
@@ -1059,40 +1061,37 @@ const EN = {
     bridgeDesc: (capacity: number, carries: string, flavor: string) =>
       `${capacity} t capacity. Carries ${carries}. ${flavor}`,
     place: {
-      track: 'On grass, forest, sand or hill. Not on rock; water needs a bridge.',
+      track: '✓ grass · forest · sand · hill\n✗ rock\nwater → bridge',
       bridge: 'Only on a water tile, joining track on both banks.',
       bridgePlatform:
         'A Bridge over water, a Viaduct on land or once raised. Drag to lay it with its rail; click a bridge to raise it, right-click to lower it.',
-      station:
-        'On grass, forest, sand or a level hill tile with track touching one side; that track becomes the platform.',
+      station: '✓ grass · forest · sand · level hill\n+ track on one side → platform',
       /**
        * A station held to its own ground (`standOn`, `needsWater`), by `StationDef.id`; one
        * without a line here says `station`.
        */
       stationOn: {
-        pump: 'On grass or forest with water right beside it, and track touching one side; that track becomes the platform.',
+        pump: '✓ grass · forest, beside water\n+ track on one side → platform',
         harbour:
-          'On the shore: open water three tiles deep behind it for the jetty and the boats, and track touching another side; that track becomes the platform. It turns its back to the water; R tries the other sides.',
+          '✓ shore, 3 tiles of open water behind\n+ track on another side → platform\nR → other sides',
       } as Record<string, string>,
-      depot:
-        'Two by two tiles, free. R rotates: the four gates lie on two opposite sides; lay track up to them. One more depot for every nine chunks you buy.',
-      town: 'On grass, forest, sand or a level hill tile with track touching one side, at least 25 tiles from any other Townhouse.',
-      onTrack: 'On an existing track tile. R rotates.',
-      service: (r: number) => `On a free tile within ${r} tiles of the stations it should serve.`,
+      depot: '2×2 free tiles\n4 gates on two sides ← track · R turns\n9 chunks bought → +1 depot',
+      town: '✓ grass · forest · sand · level hill\n+ track on one side\n25 tiles or more from any other Townhouse',
+      onTrack: '✓ on track · R turns',
+      service: (r: number) => `✓ free tile\n≤ ${r} tiles from its stations`,
       /** a water tower, a coaling stage or a Fuel Pump (`facesTrack`) */
       facing: (r: number) =>
-        `On a free tile beside track, its front over the rails. It turns to the track; R tries the other sides. Stations within ${r} tiles draw on it too.`,
+        `✓ free tile beside track, front to the rails\nR → other sides\n≤ ${r} tiles: stations draw on it too`,
       powerLine:
         'On track or any free tile. Poles link within 2 tiles of each other and of a Power Plant; rails within 1 tile of a live pole are powered.',
-      building: 'On a free grass, forest, sand or level hill tile.',
-      works:
-        'On a free grass, forest, sand or level hill tile. Runs from the nearest store; no track needed.',
+      building: '✓ grass · forest · sand · level hill',
+      works: '✓ grass · forest · sand · level hill\n↔ nearest store · no track needed',
       deposit: (k: string) =>
-        `Only on a tile with ${article(k)} ${k} deposit (marked on the map). Runs from the nearest store; no track needed.`,
+        `✓ ${k} deposit, marked on the map\n↔ nearest store · no track needed`,
       plant:
-        'On a free grass, forest, sand or level hill tile. Chain Power Line poles from it to reach the rails; from the Electric Age pylons carry its power far to a Battery.',
+        '✓ grass · forest · sand · level hill\n→ Power Line poles → rails\n→ pylons (Electric Age) → Battery',
       pylon:
-        'On a free grass, forest, sand or level hill tile, not on track or road. Reaches a pylon 8 tiles away, a Power Plant or a Battery 4 tiles away. Drag to put up a line.',
+        '✓ grass · forest · sand · level hill; not on track or road\n≤ 8 tiles: another pylon · ≤ 4: Power Plant, Battery\ndrag → a whole line',
       reclass:
         'Click a piece or drag along the line. A piece that does not fit stays as it was, shown in red.',
       ground:
@@ -1189,6 +1188,7 @@ const EN = {
     inStock: (n: string) => `${n} in store`,
     running: 'Running',
     full: 'Stopped: store full',
+    goal: 'Waiting: the store keeps this material for your next train',
     starved: (n: string) => `Waiting for ${n}`,
     /**
      * The same status for the works tooltip, which shows the resource as an icon with its name
@@ -1563,26 +1563,19 @@ const EN = {
       town: 'Town station ready',
       contract: 'Contract accepted',
     } as Record<string, string>,
-    track: (key: string, cat: string) =>
-      `Lay track out of the depot: press ${key} (${cat}), then drag from the depot's gate.`,
-    station: (key: string, cat: string, name: string) =>
-      `Place ${article(name)} ${name} beside the track: press ${key} (${cat}), pick it and click next to the track.`,
+    track: (key: string, cat: string) => `${key} ${cat} → drag from the depot gate`,
+    station: (key: string, cat: string, name: string) => `${key} ${cat} → ${name} beside the track`,
     train: (key: string, cargo: string, dispatch: string) =>
-      `Press ${key} for the Depot: pick an engine and wagons that carry ${cargo}, then ${dispatch}.`,
-    sellWait: (key: string, market: string) =>
-      `Your train is on its way. What it brings goes into the depot store: open the ${market} (${key}) and sell it.`,
-    sellNow: (key: string, market: string) =>
-      `Goods arrived. Open the ${market} (${key}) and sell them: that is your first income.`,
+      `${key} Depot → engine + wagons for ${cargo} → ${dispatch}`,
+    sellWait: (key: string, market: string) => `Train → depot → ${market} (${key}) → money`,
+    sellNow: (key: string, market: string) => `Goods ✓ → ${market} (${key}) → money`,
     town: (key: string, cat: string, name: string) =>
-      `Contracts pay more than the market. Place ${article(name)} ${name} beside your track (${cat}, key ${key}) so goods have somewhere to go.`,
-    contractWait: 'A contract offer is on its way. It comes within a day.',
-    contractOffer: (key: string, contracts: string) =>
-      `A contract is waiting: press ${key} (${contracts}) and accept it.`,
+      `${key} ${cat} → ${name} beside the track → contracts`,
+    contractWait: 'Contract offer · within a day',
+    contractOffer: (key: string, contracts: string) => `${key} ${contracts} → accept the contract`,
     /** after the first contract: the money has a use. what to buy, where, why */
-    grow: (key: string, price: string) =>
-      `Next: grow. Press ${key}, click a neighbouring Uncharted chunk (${price}): more land, a second farm, more contracts.`,
-    nextAge: (age: string, pct: number) =>
-      `Next: the ${age}, ${pct}% there. Rest on the age in the top bar to see its goals.`,
+    grow: (key: string, price: string) => `${key} → more land · ${price}`,
+    nextAge: (age: string, pct: number) => `${age} · ${pct}%`,
     /** the accepted contract as the goal: what, from where to where, how far, how long, what it pays */
     contractNow: (c: {
       amount: number;
@@ -1649,9 +1642,9 @@ const EN = {
       noPlatform: (n: string) =>
         `${n} has no track next to it. Lay a straight piece touching the station.`,
       noTrain:
-        'Open the Depot (F), pick the locomotive and wagons and press Dispatch. The route is automatic.',
+        'Open the Depot (F), pick the locomotive and wagons and press Send out. The route is automatic.',
       idleStock: (n: number) =>
-        `${n} ${n === 1 ? 'locomotive sits' : 'locomotives sit'} idle in the depot. Dispatch ${n === 1 ? 'it' : 'them'} to earn more.`,
+        `${n} ${n === 1 ? 'locomotive sits' : 'locomotives sit'} idle in the depot. Send ${n === 1 ? 'it' : 'them'} out to earn more.`,
       lowWheat: (store: string) =>
         `Food is running low at ${store}. Bring wheat from a farm and build a Windmill, or buy food on the Market (K).`,
       famine:
@@ -1878,23 +1871,26 @@ const EN = {
     /** a wagon row, against what the route's first stop makes */
     carries: (cargo: string, station: string) => `Carries ${cargo}, which ${station} makes`,
     cannotCarry: (cargo: string) => `Cannot carry ${cargo}`,
+    pulls: (tonnes: number) => `Pulls ${tonnes} t`,
+    holds: (units: number) => `Holds ${units}`,
+    serviceFold: (n: number) => `Maintenance and service (${n})`,
+    serviceHide: 'Hide maintenance and service',
     /** the question at Dispatch when no wagon takes what the route's stops make */
     emptyTitle: 'This train would run empty',
-    emptyText: (cargo: string, station: string) =>
-      `None of its wagons can carry ${cargo}, which ${station} makes.`,
-    emptyNoWagons: (cargo: string, station: string) =>
-      `It has no wagons, and ${station} makes ${cargo}.`,
+    emptyText: (cargo: string, station: string) => `${station}: ${cargo} · no wagon for it`,
+    emptyNoWagons: (cargo: string, station: string) => `${station}: ${cargo} · no wagons`,
     /** beside Dispatch: a train is already out on this line and no loop lets two pass */
-    noPassing:
-      'A train is already out on this line and there is no passing place where they could pass: they would meet head-on and both stop. Build a passing loop the train fits in: a switch, a stretch of straight track, a switch.',
-    emptyYes: 'Dispatch anyway',
+    noPassing: 'Line taken ← passing loop',
+    emptyYes: 'Send out anyway',
+    jamTitle: 'This line is taken',
+    jamNo: 'Not now',
     emptyNo: 'Change the wagons',
     title: 'Depot',
     trains: 'Trains in service',
     consist: 'Consist',
     route: 'Route (looped)',
     newTrain: 'New train',
-    noTrains: 'No trains yet. Pick a locomotive and wagons; the route is automatic.',
+    noTrains: 'No trains · engine + wagons → Send out',
     routeAuto: 'Automatic route',
     routeCustom: 'Custom route',
     routeDynamic: 'Dynamic',
@@ -1904,22 +1900,17 @@ const EN = {
     useDepot: (n: string) => `Use ${n}`,
     barredFold: (n: number) => `${n} more cannot roll out of this depot`,
     barredHide: 'Hide what cannot roll out',
-    again: 'Build another',
-    againHint:
-      'A new train like this one: the same models from the free stock, its route and depot',
-    againTitle: 'Replace the train being built?',
-    againText: (n: string) =>
-      `Build another like ${n}? What the draft holds now goes back to the stock.`,
-    againYes: 'Replace',
-    likeMissing: (list: string) => `Not free: ${list}`,
-    likeDiffers: (list: string) => `Another level or fitting: ${list}`,
+    again: 'Same again',
+    improve: 'Improve',
+    improveHint: 'Change its engine or wagons, then swap it for the new one',
+    improveChange: 'Change the engine or the wagons first.',
+    againHint: 'One press: builds what is missing and sends out a train like this one',
     inCabTag: 'In-cab',
-    customShort: 'With fewer than two stops it runs the automatic route.',
-    toRoster: 'Roster',
+    customShort: '< 2 stops → automatic route',
     toRosterHint: 'Open this vehicle in the Roster, over the Depot; Back returns here',
     scopeHere: (n: number) => `This depot (${n})`,
     scopeAll: (n: number) => `All (${n})`,
-    noTrainsHere: 'No train has rolled out of this depot yet.',
+    noTrainsHere: 'No trains from here yet',
     noHome: 'No depot',
     gaugeName: { regular: 'Standard gauge', narrow: 'Narrow gauge', maglev: 'Maglev' } as Record<
       string,
@@ -1931,7 +1922,7 @@ const EN = {
     /** a train that has just rolled out still stands on the gate */
     gateBusyNow: 'Gate in use',
     /** under the route choice of a first train */
-    firstTrainTip: 'For a first train, Freight is the easy start: it finds the goods itself.',
+    firstTrainTip: 'First train → Freight: finds the goods itself',
     useFreight: 'Use Freight',
     stripHint: 'A click takes it off · drag or ← → moves it',
     rollOut: 'Roll-out',
@@ -1959,33 +1950,26 @@ const EN = {
       maintenance: 'Maintenance',
     } as Record<string, string>,
     routeHint: {
-      auto: 'Static: visits every station with platform track, nearest first, and empties into the depot. Edit stops, dwell times and conditions later in the train details.',
-      custom:
-        'Static: your stop list, in order. Per stop: what to load and unload, wait for full wagons, minimum and maximum dwell, refuel, departure direction. The train never changes the plan by itself.',
-      transport:
-        'Dynamic: carries passengers. Heads for the Station with the most people waiting and takes them to the nearest other town. Needs coaches. Re-plans at every stop and refuels on its own.',
-      contract:
-        'Dynamic: works contracts. Waits on its platform until a contract it can carry is accepted, is chosen for it ahead of busier trains, runs it origin to destination and returns to waiting. Refuels on its own.',
-      freight:
-        'Dynamic: heads for the fullest, biggest pile within reach, then tops up at another producer while room is left, and takes the goods to a store with room: a depot, a warehouse or a Townhouse. Never takes goods out of a depot, and a producer in a town puts its goods into the town store itself. Re-plans at every stop and refuels on its own.',
-      maintenance:
-        'Dynamic: looks after the track. Goes to the most worn piece it can reach and repairs it, paid from the nearest store that holds the price. Needs no stop, only a gate to run out through.',
+      auto: 'All stations on the line, nearest first → depot',
+      custom: 'Your stops, in your order',
+      transport: 'Most people waiting → nearest other town · needs coaches',
+      contract: 'Contract accepted → origin → destination → waits',
+      freight: 'Fullest pile in reach → depot or warehouse with room',
+      maintenance: 'Most worn track → repaired from the nearest store',
     } as Record<string, string>,
     dynamicTag: 'dynamic',
-    routeAutoHint:
-      'The train visits every station with platform track, nearest first, and empties into the depot. Change stops later in the train details.',
+    routeAutoHint: 'All stations on the line → depot',
     locate: 'Locate',
     editRoute: 'Route',
     recall: 'Recall',
     locomotive: 'Locomotive',
     wagons: 'Wagons',
-    noFreeLoco: 'No free locomotives. Recall a train or craft one in the works.',
+    noFreeLoco: 'No free engine ← recall or build one',
     noFreeWagons: 'No free wagons.',
     speed: 'Speed',
     power: 'Power',
     weight: 'Weight',
     empty: 'Empty',
-    pickLoco: 'Pick a locomotive',
     maxWagons: (n: number) => `This locomotive pulls at most ${n} wagons`,
     stops: 'Stops',
     /** the route's stop count, with the plural a count needs */
@@ -1994,7 +1978,7 @@ const EN = {
     addStop: 'Add stop',
     noStations: 'Build stations first.',
     applyRoute: 'Apply route',
-    dispatch: 'Dispatch',
+    dispatch: 'Send out',
     /** the toast after a later train is sent out: where it goes, and the button that follows it */
     onItsWay: (name: string, stop: string) => `${name} is on its way to ${stop}`,
     onItsWayBare: (name: string) => `${name} is on its way`,
@@ -2002,7 +1986,7 @@ const EN = {
     namePlaceholder: 'Train name',
     needTwoStops: 'Route needs at least two stops',
     routeApplied: (n: string) => `${n}: route updated`,
-    inService: (n: string) => `${n} is in service: recall it to change its consist.`,
+    inService: (n: string) => `${n} is out · recall it to change it`,
     wagonsCount: (n: number) => `${n} wagon${n === 1 ? '' : 's'}`,
     routeTab: 'Route',
     recallTitle: 'Recall train',
@@ -2015,10 +1999,10 @@ const EN = {
     locateHint: 'Close the Depot and follow the train on the map',
     detailsHint: 'Open the Train screen over the Depot; Back returns here',
     showHint: 'Look at the depot behind the screen and mark the gate the train would leave by',
-    nameHint: 'Train name, 24 characters. Left empty, the game names it.',
+    nameHint: 'Train name · 24 characters · empty = automatic',
     cartLine: (resource: string, cap: number) =>
       `Refuelling cart · ${amountOf(resource, cap, '+')}`,
-    dynamicPlans: 'It plans its own stops; the list applies under Schedule.',
+    dynamicPlans: 'Plans its own stops · this list: Schedule only',
     stopSum: {
       loadNone: 'loads nothing',
       unloadAll: 'unloads all',
@@ -2061,9 +2045,9 @@ const EN = {
       `Effort ${effort} · mass ${mass} t · ${accel.toFixed(2)} tiles/s² · top ${vmax.toFixed(2)} tiles/s`,
     deadWeight: (type: string) => `dead weight: no ${type.toLowerCase()} locomotive`,
     controlClass: (c: string) => `control class ${c}`,
-    scheduleHint: 'Stops, loading and departure direction are edited in the train details.',
+    scheduleHint: 'Stops · loading · direction → train details',
     scheduleLiveHint:
-      'Changes apply at once. Each stop: what to load and unload, wait for full wagons, refuel, and which way to leave.',
+      'Applies at once · per stop: load · unload · full wagons · refuel · direction',
     fuelTag: 'refuel',
     waterTag: 'water',
     opt: {
@@ -2206,10 +2190,6 @@ const EN = {
   },
   craft: {
     title: 'Crafting',
-    recipes: 'Recipes',
-    unlock: 'Unlock a recipe',
-    kind: 'Kind',
-    age: 'Age',
     quality: {
       N: 'Common',
       R: 'Uncommon',
@@ -2218,31 +2198,13 @@ const EN = {
       L: 'Legendary',
     } as Record<string, string>,
     noPool: 'No models of this kind in this age.',
-    unlockHint: (n: number) =>
-      `Pay once, choose one of ${n} recipe cards. A card you already know pays back in materials instead.`,
-    unlockBtn: (price: string) => `Unlock recipe (${price})`,
-    drawPending: 'Choose a card first',
     /** the lock on an age's recipes: bought and built from that age on */
     lockedAge: (age: string) => `Recipes of this age open in the ${age}`,
-    lockedRecipe: (age: string) => `Known, but it can be built only from the ${age} on`,
-    pickTitle: 'Choose one recipe to keep',
-    pickHint: 'The other cards are gone once you choose.',
-    ownedBadge: (refund: string) => `Known: refunds ${refund}`,
-    newBadge: 'New recipe',
     keep: 'Keep',
     recipeLearned: (name: string) => `Recipe learned: ${name}`,
     recipeRefund: (name: string, refund: string) => `${name} was already known: ${refund} refunded`,
-    cost: 'Cost',
-    failChance: (pct: number) => `${pct}% chance to fail`,
-    copies: (n: number) => `${n} in the roster`,
-    craftBtn: 'Craft',
     missing: (what: string) => `Missing: ${what}`,
-    noRecipes: 'No recipes yet. Unlock one on the left.',
     crafted: (name: string) => `${name} built and added to the roster`,
-    failed: (name: string, refund: string) => `${name} failed on the bench: ${refund} recovered`,
-    failedNothing: (name: string) => `${name} failed on the bench; the materials are lost`,
-    stats: (recipes: number, crafts: number, failures: number) =>
-      `${recipes} recipes · ${crafts} built · ${failures} failed`,
     /** the workshop's foot: the materials of the selected store, named */
     resources: (label: string) => `Materials at ${label}`,
     filter: {
@@ -2255,28 +2217,7 @@ const EN = {
       liquid: 'Tank wagons',
       people: 'Passenger coaches',
     } as Record<string, string>,
-    search: 'Find model…',
-    searchLabel: 'Find model',
     inspect: 'Inspect 3D',
-    poolKnown: 'Recipe known',
-    poolUnknown: 'Not known yet',
-    /** the filter's short labels, for the strip; the long ones above are their tooltips */
-    filterShort: {
-      all: 'All',
-      steam: 'Steam',
-      diesel: 'Diesel',
-      electric: 'Electric',
-      bulk: 'Bulk',
-      mineral: 'Mineral',
-      liquid: 'Tank',
-      people: 'Passenger',
-    } as Record<string, string>,
-    count: (n: number) => `${n} recipe${n === 1 ? '' : 's'}`,
-    countOf: (shown: number, all: number) => `${shown} of ${all} recipes`,
-    /** what the draw's head says: its kind and its age */
-    drawOf: (kind: string, age: string) => `${kind} · ${age}`,
-    heldHint: 'A draw is waiting: choose a card first',
-    recipesKnown: 'Recipes known',
   },
   vehicle: {
     body: (size: string, tiles: number, plan: string) =>
@@ -3236,10 +3177,25 @@ const EN = {
     settled: (lines: string) => `Trade deals settled: ${lines}`,
   },
   res: {
+    /** what a resource is spent on, a few words each: the tooltip's last row */
+    neededFor: 'Needed for',
+    makes: 'Makes',
+    needs: {
+      water: 'Steam engines',
+      food: 'Residents · crews',
+      stone: 'Trains · track · buildings',
+      wood: 'Trains · buildings',
+      coal: 'Trains · steam engine fuel',
+      oil: 'Diesel engine fuel',
+      iron: 'Trains · switches · signals',
+      power: 'Electric engines',
+      diesel: 'Diesel engine fuel',
+      sand: 'Grip',
+      wire: 'Electrification',
+      money: 'Recipes · land · goods',
+    } as Record<string, string>,
     power: 'Power (battery)',
     population: 'Population',
-    populationHint:
-      'Residents live within the capacity of finished Houses. Residents and crews eat food each week; Windmills turn wheat into food.',
     people: 'People',
     /** the population tooltip: food eaten, as "Eats: 12.0 food / week" */
     eats: 'Eats',
@@ -3280,7 +3236,6 @@ const EN = {
       unbuild: 'Handed back by demolition / day',
     },
     netHint: 'Made and delivered, less used and taken away. What building takes is not counted.',
-    netWait: 'The daily rate shows after the first game day.',
     /** a rate is averaged over the days there are: "the last 3.5 days" */
     netWindow: (days: string) => `Over the last ${days} game days`,
     /** the tooltip of a good being bought because it ran out: what that costs a game minute */
@@ -3292,25 +3247,6 @@ const EN = {
     usedBy: 'Used by',
     takenAt: 'Trains take it at',
     funds: 'Funds',
-    fundsHint: 'Earned by deliveries and contracts. Pays for engines and wagons.',
-    info: {
-      water: 'From Water Pumps. Steam engines drink it; the refinery and power plant use it.',
-      wheat: `From farms. In a Windmill: ${amountOf('wheat', 1)} → at least ${amountOf('food', 5)}.`,
-      food: 'Bread from Windmills and fish from harbours. Feeds residents and crews weekly; upgrades improve the wheat-to-food ratio.',
-      stone: 'From quarries. Builds track and buildings; the grinder turns it into iron.',
-      wood: 'From lumber yards. Builds almost everything; the kiln turns it into coal.',
-      coal: 'From charcoal kilns or the Market. Steam engine fuel and power plant feed.',
-      oil: 'From the refinery or the Market. Diesel engine fuel; the power plant can burn it too.',
-      iron: 'From the stone grinder or the Market. Switches, signals, power lines and works.',
-      power:
-        'From power plants, stored in the battery. Electric engines draw it while on powered rails.',
-      iron_ore: 'From iron mines on stony ground. The ironworks smelts it with coal into iron.',
-      crude: 'From oil derricks on oil seeps. The refinery distils it into diesel.',
-      diesel: 'From the refinery or the Market. What diesel engines burn.',
-      sand: 'From sand pits. Every train spreads a little on the rails for grip.',
-      copper_ore: 'From copper mines on stony ground. The wire mill draws it into wire.',
-      wire: 'From the wire mill. Electrification is strung from it.',
-    } as Record<string, string>,
   },
   /** train classes (specs/track-classes.md): the smallest track line a vehicle runs on */
   trainClass: {
@@ -3906,7 +3842,7 @@ const EN = {
       depotStore: 'Goods unloaded at a gate enter its store, which holds {cap} of each good.',
       producersHead: 'What stations make',
       harvest:
-        'A harvesting station counts its ground within {radius} tiles, nearer tiles more. At level 1 it makes {base} a week on plenty of ground; bare ground still gives {floor} of that, and a dense patch up to {ceil}.',
+        'A harvesting station counts its ground within {radius} tiles, nearer tiles more. At level 1 it makes {base} a week on plenty of ground, a Farm Halt or a Harbour {staple}; bare ground still gives {floor} of that, and a dense patch up to {ceil}.',
       placing:
         'The biome and the season change it too. The placing tooltip shows all of it before you click.',
       levelsHead: 'Levels',
@@ -4070,21 +4006,18 @@ const EN = {
       colBuy: 'Buy',
       colSell: 'Sell',
       craftHead: 'Crafting',
-      craft:
-        'The engines and wagons you own are in the {roster}. New ones come from {crafting}, in two steps.',
-      unlock:
-        'Unlock a recipe: pay money for {cards} cards of one kind and age, and keep one. A card you already know gives {refund} back instead.',
+      craft: '{crafting}: recipe → engine or wagon → {roster}',
+      unlock: '{cards} cards → keep 1 = recipe · a card you know → {refund}',
       build:
-        'Craft it: spend goods from the store shown on the resource bar. Rarer models cost more and can fail; a failure gives back {pct} of the goods.',
+        'Recipe + goods from the store → vehicle · rarer = dearer · first standard depot → 4 wagon recipes',
       anyAge:
-        "Recipes open with their age: you can unlock and build only those of the current age or an earlier one. A later age's tab shows a lock and the age that opens it; a recipe you already hold from a later age waits until that age begins. An engine still needs its fuel or its wire, and a line that takes its class.",
+        "Recipe's age: this one or earlier ✓ · later → waits for its age · engine ← fuel or wire + a line of its class",
       starters: 'Key {key} opens the {roster}.',
       colAge: 'Age',
       colEngine: 'Engine',
       colWagon: 'Wagon',
       colQuality: 'Quality',
       colCostMul: 'Cost',
-      colFail: 'Fails',
       colSize: 'Size',
     },
     needs: {
@@ -4113,6 +4046,250 @@ const EN = {
       menuHead: 'In the Menu and on the title screen',
       pointerHead: 'Camera and pointer',
     },
+  },
+  /** the workshop's model line, its side and the draw (src/ui/craftingScreen.ts) */
+  workshop: {
+    engines: 'Engines',
+    wagons: 'Wagons',
+    hint: '3 cards → keep 1 → new model',
+    drawEngine: (price: string) => `New engine recipe: ${price}`,
+    drawWagon: (price: string) => `New wagon recipe: ${price}`,
+    freeEngine: 'Free draw: engine recipe',
+    freeWagon: 'Free draw: wagon recipe',
+    needMoney: (price: string) => `You need ${price}`,
+    moreIn: (age: string) => `Nothing new to draw now. More in the ${age}`,
+    noMore: 'Nothing new left to draw here',
+    owned: (n: number) => `Owned ×${n}`,
+    ready: 'Can build now',
+    short: 'Needs material',
+    unknown: 'Not known yet',
+    later: (age: string) => `From the ${age} Age`,
+    runsNow: (line: string) => `Runs now: ${line}`,
+    runsFrom: (age: string, line: string) => `From the ${age}, on ${line}`,
+    depotFree: (depot: string) => `Needs a ${depot}: costs nothing`,
+    depotCost: (depot: string, cost: string) => `Needs a ${depot}: ${cost}`,
+    first: 'First of its kind',
+    same: 'Same as your best',
+    faster: (n: number) => `${n}% faster`,
+    slower: (n: number) => `${n}% slower`,
+    pullsMore: (n: number) => `pulls ${n} t more`,
+    pullsLess: (n: number) => `pulls ${n} t less`,
+    carriesMore: (n: number) => `carries ${n} more`,
+    carriesLess: (n: number) => `carries ${n} less`,
+    vsBest: 'Against your best',
+    cost: 'To build one',
+    freeCopy: (n: number) => `${n} free in the shed, nothing to build`,
+    want: 'Put it on a train',
+    stock: 'Build one for stock',
+    wish: (price: string) => `Draw its recipe: ${price}`,
+    wishFree: 'Draw its recipe: free',
+    wishHint: '3 cards, this one among them → keep 1',
+    wishGoal: 'Make it my goal',
+    drawFirst: 'Draw its recipe to build it',
+    service: {
+      coal: 'Extra coal for the engine',
+      fuel: 'Extra fuel for the engine',
+      battery: 'Extra charge for the engine',
+    } as Record<string, string>,
+    waits: (age: string) => `Waits for the ${age}`,
+    pick: 'Keep one',
+    goalCard: 'For your goal',
+    newCard: 'New',
+    knownCard: (refund: string) => `Known: gives ${refund}`,
+  },
+  /** the goal card under the goal line (ui/goalCard.ts) */
+  goalCard: {
+    caption: 'Your next train',
+    nextTitle: 'Next train?',
+    notNow: 'Not now',
+    drop: 'Drop this goal',
+    openHint: 'Your goal. Click to open the depot.',
+    pick: 'Make this your goal',
+    toBuild: 'to build',
+    ready: 'Ready',
+    buildAndSend: 'Build and send out',
+    buildAndSwap: 'Build and swap',
+    insteadOf: (engine: string, old: string, gain: string) => `${engine} ← ${old} · ${gain}`,
+    gainLoad: (pct: number) => `hauls ${pct}% more`,
+    gainSpeed: (pct: number) => `goes ${pct}% faster`,
+    gainPower: (pct: number) => `pulls ${pct}% more`,
+    gainNone: 'no better yet',
+    stepTitle: (step: string, n: number, of: number) => `${step} ${n}/${of}`,
+    readyToast: 'All the material is here. Your train can be built.',
+    more: (n: number) => `+${n} more`,
+    short: (n: number, good: string) => `${n} ${good} short`,
+    openDepot: 'Open the depot',
+    toWorkshop: 'Open Crafting',
+    noEngine: 'No engine yet',
+    mixed: 'Two gauges in one train',
+    noRecipe: (name: string) => `You have no recipe for ${name} yet.`,
+    waitsForAge: (name: string, age: string) => `${name} ← ${age}`,
+    needsDepot: (depot: string) => `← ${depot} · free`,
+    heavy: (weight: number, haul: number) => `Too heavy: ${weight} t / ${haul} t`,
+    newEngine: 'New engine',
+    needsRecipe: 'draw its recipe',
+    drawRecipe: (name: string) => `${name} ← recipe`,
+    drawFor: (money: string) => `Draw it · ${money}`,
+    drawFree: 'Draw it · free',
+    cardsWait: 'Cards to choose from',
+    seeCards: 'See the cards',
+    recipeCost: (name: string, money: string) => `${name} ← recipe · ${money}`,
+    oneMoreYard: (name: string) => `+1 ${name} · fills the longer train`,
+    layTrack: (line: string, depot: string) => `${depot} gate → ${line} track`,
+    trackButton: 'Lay track',
+    longTrack: (tiles: number) => `Gate → ${tiles} straight tiles of track`,
+    putStop: (name: string) => `Put a station beside that track, such as ${article(name)} ${name}.`,
+    carries: (n: number) => `Carries ${n}`,
+    carriesMore: (n: number) => `Carries ${n} more than your biggest train`,
+  },
+  /** what a new train brought (ui/rewardCard.ts) */
+  reward: {
+    brought: (name: string) => `Your ${name} brought`,
+    learned: (n: number) => `Your first Depot brought ${n} wagon recipes`,
+    aDay: 'Your fleet brings a day',
+    swapped: (name: string, old: string) => `Your ${name}, instead of ${old}, brought`,
+    before: 'before',
+    after: 'now',
+    next: 'What next?',
+    close: 'Close',
+  },
+  /** where a short good comes from and the one thing that helps (ui/adviceLine.ts) */
+  supply: {
+    aboutDays: (days: string) => `about ${days} ${days === '1' ? 'day' : 'days'}`,
+    show: 'Show',
+    sendTrain: 'Send a train',
+    addStop: 'Add the stop',
+    fillUp: 'Fill them up',
+    orBuy: (units: string, money: string) => `or buy ${units} · ${money}`,
+    needsFor: (name: string, amount: string) => `${name} ← ${amount}`,
+    canStop: (train: string) => `→ ${train}`,
+    stopAdded: (train: string, place: string) => `✓ ${train} now stops at ${place} too.`,
+    noStopNow: 'No train can take that stop now.',
+    refuelled: (n: number) => `✓ ${n} ${n === 1 ? 'train' : 'trains'} refuelled.`,
+    rolledOut: (train: string) => `✓ ${train} rolls out.`,
+    loopLaid: '✓ Passing loop laid.',
+    worksStock: 'Works with your stock',
+    takesGives: 'Takes from and gives to',
+    yourStock: 'your stock',
+    worksApart: (reach: number) => `Depot > ${reach} tiles · needs a train`,
+    worksNowhere: (range: number, reach: number) =>
+      `Stands still · Warehouse > ${range} tiles · Depot > ${reach} tiles`,
+    buildNamed: (name: string) => `Build ${article(name)} ${name}`,
+    buy: (units: string, money: string) => `Buy ${units} · ${money}`,
+    sell: (units: string, money: string) => `Sell ${units} · ${money}`,
+    waitsFor: (place: string, good: string) => `${place}: no ${good}`,
+    full: (place: string) => `${place}: full`,
+    noStore: (place: string) => `${place}: no store in reach`,
+    upgrading: (place: string) => `${place}: upgrading`,
+    haul: (good: string, place: string) => `${good} at ${place} · no train`,
+    makes: (good: string, name: string) => `${good} ← ${name}`,
+    makesMore: (good: string, name: string) => `+${good} ← ${name}`,
+    besideDepot: 'no train needed',
+    slow: (good: string, name: string) => `${good} is slow ← +1 ${name}`,
+    canBuy: (good: string) => `${good} ← Market`,
+    noMoney: (money: string, good: string) => `${money} ← ${good}`,
+    serve: (good: string, place: string, train: string) => `${good} at ${place} → ${train}`,
+    refuel: 'Store → trains',
+    dry: (n: number, good: string) => `${n} ${n === 1 ? 'train' : 'trains'}: no ${good}`,
+    fuelLow: (good: string) => `Trains: ${good} low`,
+    onItsWay: (good: string) => `${good} on its way`,
+    enough: (good: string, about: string) => `${good} in ${about}`,
+    enoughShort: (about: string) => `in ${about}`,
+    goalNeeds: (amount: string) => `Goal: ${amount}`,
+    noTrainHere: 'No train',
+    hereWaits: (good: string) => `No ${good}`,
+    hereStarved: 'No material',
+    hereFull: 'Full',
+    hereNoStore: 'No store in reach',
+    hereUpgrading: 'Upgrading',
+    tipMakers: (n: number) => `${n} places make it`,
+    aDay: (n: string) => `${n} a day`,
+    stands: 'stands still',
+    tipGoal: 'For your goal',
+    tipYours: (name: string) => `Yours: ${name}`,
+    inDays: (about: string) => `enough in ${about}`,
+    inStore: (n: number, store: string) => `${n} in ${store}`,
+    inYours: (n: number) => `${n} in your stock`,
+    carryHint: 'Train → depot → your stock',
+  },
+  /** The depot's wish list, building and sending out (src/ui/depot.ts, depotGoal.ts) */
+  depotGoal: {
+    buildAndSend: 'Build and send out',
+    makeGoal: 'Make it my goal',
+    toMap: 'Back to the map',
+    dropGoal: 'Drop the goal',
+    isGoal: 'This is your goal.',
+    nowGoal: 'Set as your goal.',
+    suggested: 'Suggested',
+    canBuild: '0 free, can be built',
+    noRecipeCount: 'No recipe',
+    withDepot: 'Comes with the Depot',
+    emptyHint: 'Add an engine below.',
+    needsWagon: 'Add a wagon below.',
+    noWagon: (name: string) => `No wagon of yours fits this engine. Draw the recipe of ${name}.`,
+    toBuild: (n: number) => `To build: ${n}`,
+    enoughNow: 'The materials are here',
+    enoughIn: (days: number) =>
+      days < 1 ? 'Enough within a day' : `Enough in about ${Math.ceil(days)} days`,
+    notComing: (good: string) => `Nothing brings ${good} yet`,
+    short: 'Not enough materials yet.',
+    noRecipe: (names: string) => `No recipe yet: ${names}.`,
+    needsAge: (name: string, age: number) => `${name} waits for the ${ageLabel(age)}.`,
+    needsDepot: (depot: string) => `Needs a ${depot}`,
+    atDepot: (depot: string) => `Rolls out at ${depot}`,
+    nothingSpent: (why: string) => `${sentence(why)} No material was used.`,
+    builtStands: (why: string) => `${sentence(why)} What was built waits in the shed.`,
+    savedHead: 'Saved trains',
+    save: 'Save',
+    saveHint: 'Keep this consist, under the train name if one is typed',
+    savedName: (n: number) => `Consist ${n}`,
+    savedFull: (n: number) => `${n} are saved already: delete one first.`,
+    savedMark: (name: string) => `Saved as ${name}.`,
+    deleteSaved: (name: string) => `Delete ${name}`,
+    keepOpen: 'Keep the depot open',
+  },
+  /** the last step of the train loop: sending it out, and what the card says on the way */
+  sendStep: {
+    queued: 'Goes when the gate clears',
+    layLineFor: (cost: string) => `Lay the track · ${cost}`,
+    noStation: 'Track → station',
+    noTrack: 'Gate → track',
+    busy: 'Gate taken · free in a moment',
+    noWay: 'No stop on that track for this train',
+    jam: 'Line taken ← passing loop',
+    layLoop: 'Lay a passing loop',
+    loopHow:
+      'Put a switch on the line, lay a second track beside it, and join it back with another switch.',
+    sendAnyway: 'Send anyway',
+    elsewhere: (depot: string) => `Leaves from ${depot}`,
+    sendFrom: (depot: string) => `Send from ${depot}`,
+    place: (name: string) => `Place ${article(name)} ${name}`,
+    notYet: (what: string) => `Not yet. ${what}. It is your goal now.`,
+    forGoal: (units: number, good: string, share: number) =>
+      `${units} ${good}, ${share} of it for your goal`,
+    firstGoods: (good: string) => `${good} ✓ → sell for money`,
+    layLoopFor: (cost: string) => `Lay a passing loop · ${cost}`,
+    ownLine: 'Free gate → new station',
+    ownTrack: 'new line',
+    /** the line is full and no loop fits: another train is put forward */
+    otherTrain: 'Suggest another train',
+    noWarehouse: (range: number) => `Stands still · Warehouse > ${range} tiles`,
+    stepName: {
+      recipe: 'Recipe',
+      depot: 'Depot',
+      track: 'Track',
+      stop: 'Station',
+      materials: 'Materials',
+    },
+    costs: 'Costs',
+    brings: (n: number, goods: string) => `Brings up to ${n} ${goods}`,
+    bringsMore: (n: number, goods: string, more: number) =>
+      `Brings up to ${n} ${goods}, ${more} more than your biggest train`,
+    or: ' or ',
+    newEngineNamed: (name: string) => `New engine: ${name}`,
+    engineNamed: (name: string) => name,
+    moreCards: 'More cards',
+    lessCards: 'Earlier cards',
   },
 } as const;
 

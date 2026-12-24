@@ -73,6 +73,8 @@ const SLOWEST = { timeout: 600_000 };
 
 beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
+  // the pinned runs were taken with fuel burnt at x1
+  rules.runningCostMul = 1;
   setSupplyMode(DEFAULT_SUPPLY);
   resetTrainIds(1);
   resetStationIds(1);

@@ -29,8 +29,10 @@ const ALL = [...cargo, ...cargoFull] as {
 }[];
 
 describe('cargo prices after the age-0 doubling', () => {
-  it('doubled the age-0 goods that were priced before', () => {
-    for (const c of ALL.filter((c) => c.tier === 0)) expect(c.price, c.id).toBe(BEFORE[c.id] * 2);
+  it('doubled the age-0 goods that were priced before, iron apart', () => {
+    // iron came back down with its output tripled: about five times stone
+    for (const c of ALL.filter((c) => c.tier === 0))
+      expect(c.price, c.id).toBe(BEFORE[c.id] * (c.id === 'iron' ? 1 : 2));
   });
 
   it('keeps the order of every pair of goods: a dearer good never becomes the cheaper', () => {

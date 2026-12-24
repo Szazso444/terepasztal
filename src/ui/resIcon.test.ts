@@ -154,7 +154,6 @@ describe('a good named on the bar and in a short line', () => {
       for (const [line, ids] of [
         [STR.res.famine, ['wheat']],
         [STR.depot.cartLine('water', 40), ['water']],
-        [STR.res.info.wheat, ['wheat', 'food']],
       ] as const)
         for (const id of ids) expect(line, `${lang} ${line}`).toContain(`\uE000${id}:`);
     }

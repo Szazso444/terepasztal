@@ -1,8 +1,6 @@
 import { STR } from '../strings';
 import { namesRich } from './resTokens';
 import { rules } from '../sim/rules';
-import type { TrackGraph } from '../world/track';
-import { trainsWithoutPassingPlace } from '../sim/passingPlace';
 import { defaultStop, DYNAMIC_MODES, type RouteMode, type StopPlan } from '../sim/trains';
 
 /**
@@ -163,46 +161,24 @@ export function stockGroups(copies: readonly StockCopy[], picks: readonly number
 }
 
 /**
- * The rows in the order they are read: what can roll out of this depot first, by name, the higher
- * level first; what cannot stands last. It does not depend on the picks, so a row stays where it
+ * The rows in the order they are read: what can roll out of this depot first, of those what suits
+ * the line (`fits`), by name, the higher level first; what cannot stands last. It does not depend on the picks, so a row stays where it
  * is as it is picked.
  */
 export function stockOrder<G extends { level: number }>(
   groups: readonly G[],
-  about: (g: G) => { name: string; barred: boolean },
+  about: (g: G) => { name: string; barred: boolean; fits?: boolean },
 ): G[] {
   return groups
     .map((g) => ({ g, ...about(g) }))
     .sort(
       (a, b) =>
         Number(a.barred) - Number(b.barred) ||
+        Number(!!b.fits) - Number(!!a.fits) ||
         a.name.localeCompare(b.name) ||
         b.g.level - a.g.level,
     )
     .map((r) => r.g);
-}
-
-/**
- * `want` copies of a group in the draft, as near as the free copies and the `max` of the list let
- * it. Those last picked go first; `full` says the list stopped it, not the copies.
- */
-export function setPicked(
-  picks: readonly number[],
-  uids: readonly number[],
-  want: number,
-  max: number,
-): { list: number[]; full: boolean } {
-  const own = new Set(uids);
-  const mine = picks.filter((u) => own.has(u));
-  const target = Math.max(0, Math.min(want, uids.length));
-  if (target <= mine.length) {
-    const off = new Set(mine.slice(target));
-    return { list: picks.filter((u) => !off.has(u)), full: false };
-  }
-  const missing = target - mine.length;
-  const room = Math.max(0, max - picks.length);
-  const fresh = uids.filter((u) => !picks.includes(u)).slice(0, Math.min(missing, room));
-  return { list: [...picks, ...fresh], full: missing > room };
 }
 
 /** A row of the stock, and why it cannot roll out of the depot chosen, if it cannot. */
@@ -229,82 +205,6 @@ export function foldStock<G extends { picked: number }>(
   };
 }
 
-/** A vehicle of a train, as another like it is looked for. */
-export interface LikeVehicle {
-  defId: string;
-  level: number;
-  inCab?: boolean;
-}
-
-/** The copies found for a train: `missing` had none free, `differ` got one not quite like it. */
-export interface LikeCopies {
-  uids: number[];
-  missing: string[];
-  differ: string[];
-}
-
-/**
- * A free copy for each vehicle of a train, to build another like it: the same model, fitted as
- * that vehicle is where such a copy is free, at the level nearest to it.
- */
-export function copiesLike(
-  vehicles: readonly LikeVehicle[],
-  free: readonly StockCopy[],
-): LikeCopies {
-  const left = [...free];
-  const out: LikeCopies = { uids: [], missing: [], differ: [] };
-  const fit = (c: { inCab?: boolean }, v: LikeVehicle) => !!c.inCab === !!v.inCab;
-  for (const v of vehicles) {
-    const best = left
-      .filter((c) => c.defId === v.defId)
-      .sort(
-        (a, b) =>
-          Number(fit(b, v)) - Number(fit(a, v)) ||
-          Math.abs(a.level - v.level) - Math.abs(b.level - v.level),
-      )[0];
-    if (!best) {
-      out.missing.push(v.defId);
-      continue;
-    }
-    out.uids.push(best.uid);
-    left.splice(left.indexOf(best), 1);
-    if (best.level !== v.level || !fit(best, v)) out.differ.push(v.defId);
-  }
-  return out;
-}
-
-/** Names with how many of each: `Mine Tub ×2, Rocket`. */
-function countedNames(ids: readonly string[], nameOf: (id: string) => string): string {
-  return [...new Set(ids)]
-    .map((id) => {
-      const n = ids.filter((x) => x === id).length;
-      return n > 1 ? `${nameOf(id)} ×${n}` : nameOf(id);
-    })
-    .join(', ');
-}
-
-/** What a train built like another did not get; null when it is alike in all. */
-export function likeNotice(
-  like: Pick<LikeCopies, 'missing' | 'differ'>,
-  nameOf: (id: string) => string,
-): string | null {
-  const parts = [
-    like.missing.length ? STR.depot.likeMissing(countedNames(like.missing, nameOf)) : '',
-    like.differ.length ? STR.depot.likeDiffers(countedNames(like.differ, nameOf)) : '',
-  ].filter(Boolean);
-  return parts.join(' · ') || null;
-}
-
-/** Does the draft hold anything a press would lose? */
-export function draftHolds(d: {
-  picks: number;
-  stops: number;
-  name: string;
-  routeMode: string;
-}): boolean {
-  return d.picks > 0 || d.stops > 0 || d.name.trim() !== '' || d.routeMode !== 'auto';
-}
-
 /**
  * The route as it will run: `create` takes a custom list of under two stops for the automatic, and
  * the automatic one of a train of maintenance machines (`isWorksTrain`) is looking after the track.
@@ -314,9 +214,12 @@ export function routeRuns(routeMode: string, stops: number, works = false): stri
   return works && runs === 'auto' ? 'maintenance' : runs;
 }
 
-/** What a click on a row asks for: one more, or with every copy picked one fewer. */
-export function clickedCount(g: Pick<StockGroup, 'uids' | 'picked'>): number {
-  return g.picked < g.uids.length ? g.picked + 1 : g.picked - 1;
+/**
+ * What a click on a row asks for: one more, or with every copy picked one fewer. A model that can
+ * be built never runs out of copies.
+ */
+export function clickedCount(g: Pick<StockGroup, 'uids' | 'picked'>, buildable = false): number {
+  return buildable || g.picked < g.uids.length ? g.picked + 1 : g.picked - 1;
 }
 
 // ---------------------------------------------------------------- the train as it stands
@@ -644,6 +547,22 @@ export function wagonStats(
     .join(' · ');
 }
 
+/** What a wagon row says in its one line while there is no stop to fit it to. */
+export function wagonShort(
+  d: {
+    capacity: number;
+    service?: 'coal' | 'fuel' | 'battery';
+    maintenance?: boolean;
+    mendSpeed?: number;
+    serviceCap?: number;
+  },
+  mul: number,
+): string {
+  if (d.service) return STR.depot.cartLine(serviceResource(d.service), d.serviceCap ?? 0);
+  if (d.maintenance) return `${STR.depot.routeMode.maintenance} ×${d.mendSpeed ?? 1}`;
+  return STR.depot.holds(Math.round(d.capacity * mul));
+}
+
 // ---------------------------------------------------------------- the stop editor
 
 /** The longest a stop's times may be, in seconds. */
@@ -830,26 +749,6 @@ export function dockView(c: { reason: string | null; dock: { text: string; ok: b
 }
 
 /**
- * Whether the train about to leave `gate` would share a line with a train already out and no
- * passing place lies between them (`trainsWithoutPassingPlace`). The trains standing at the
- * depot's own gates are in the depot, not out. A warning for the dock: Dispatch still works.
- */
-export function noPassingAhead(
-  track: TrackGraph,
-  gate: { x: number; y: number } | null,
-  depotGates: readonly { x: number; y: number }[],
-  trains: readonly { headTile: { x: number; y: number } | null }[],
-): boolean {
-  if (!gate) return false;
-  const heads = trains.map((t) =>
-    t.headTile && !depotGates.some((g) => g.x === t.headTile!.x && g.y === t.headTile!.y)
-      ? t.headTile
-      : null,
-  );
-  return heads.some((h) => h) && trainsWithoutPassingPlace(track, gate, heads).length > 0;
-}
-
-/**
  * What a train sent out says of itself, once: the second and later ones only. The first has its
  * own step on the goal line ("Train dispatched"), and the line must not be said twice. Null for
  * the first train; otherwise where it is bound, or just that it is on its way.
@@ -857,4 +756,157 @@ export function noPassingAhead(
 export function dispatchLine(trainsOut: number, name: string, stop: string | null): string | null {
   if (trainsOut <= 1) return null;
   return stop ? STR.depot.onItsWay(name, stop) : STR.depot.onItsWayBare(name);
+}
+
+// ---------------------------------------------------------------- the draft as a wish
+
+/**
+ * A vehicle of the draft that is still to be built stands in the pick lists as a negative number,
+ * so it is moved, taken off and counted like a copy; the screen keeps which model each one is.
+ */
+export const isNewPick = (uid: number) => uid < 0;
+
+/**
+ * `want` vehicles of one row in the draft: its free copies first, then the model's other free ones,
+ * then new ones to build when the model can be built. Taken off in the other order.
+ */
+export function stepDraft(o: {
+  picks: readonly number[];
+  /** the row's own free copies, and every other free copy of its model */
+  uids: readonly number[];
+  others: readonly number[];
+  /** the to-build picks this row counts */
+  news: readonly number[];
+  want: number;
+  buildable: boolean;
+  max: number;
+  /** the number of one more vehicle to build */
+  make: () => number;
+}): { list: number[]; full: boolean } {
+  let list = [...o.picks];
+  const mine = [...list.filter((u) => o.uids.includes(u)), ...o.news];
+  let count = mine.length;
+  const want = Math.max(0, o.want);
+  while (count > want) {
+    const off = mine.pop();
+    list = list.filter((u) => u !== off);
+    count--;
+  }
+  while (count < want) {
+    if (list.length >= o.max) return { list, full: true };
+    const free = [...o.uids, ...o.others].find((u) => !list.includes(u));
+    const add = free ?? (o.buildable ? o.make() : undefined);
+    if (add === undefined) break;
+    list.push(add);
+    count++;
+  }
+  return { list, full: false };
+}
+
+/**
+ * The picks with every vehicle to build that a free copy can now stand for swapped for that copy
+ * (it was built in the workshop, or a train came home).
+ */
+export function fillFromFree(
+  picks: readonly number[],
+  modelOf: (uid: number) => string | undefined,
+  free: readonly { uid: number; defId: string }[],
+): number[] {
+  const taken = new Set(picks);
+  return picks.map((u) => {
+    if (!isNewPick(u)) return u;
+    const copy = free.find((c) => c.defId === modelOf(u) && !taken.has(c.uid));
+    if (!copy) return u;
+    taken.add(copy.uid);
+    return copy.uid;
+  });
+}
+
+/** What the one gold button of the new train does. */
+export type DraftKind = 'send' | 'build' | 'goal' | 'atGoal';
+
+export interface DraftAction {
+  kind: DraftKind;
+  disabled: boolean;
+}
+
+/**
+ * The gold button by state. What only time or another action brings (materials, a depot, track at
+ * the gate, a recipe, an age) makes the draft a goal; what the draft itself has wrong, or a gate
+ * that is busy now, holds the button back with its reason beside it.
+ */
+export function draftAction(d: {
+  empty: boolean;
+  /** vehicles still to build */
+  toBuild: number;
+  /** the kinds of the plan's blockers */
+  blockers: readonly string[];
+  /** the materials are there and nothing blocks */
+  ready: boolean;
+  /** the game's words for why it cannot roll out now */
+  refusal: string | null;
+  /** this very consist is the goal */
+  isGoal: boolean;
+}): DraftAction {
+  const kind: DraftKind = d.toBuild ? 'build' : 'send';
+  if (d.empty || d.blockers.some((b) => b === 'mixed' || b === 'heavy'))
+    return { kind, disabled: true };
+  const missing =
+    d.blockers.some((b) => ['depot', 'gate', 'room', 'stop', 'recipe', 'age'].includes(b)) ||
+    (d.toBuild > 0 && !d.ready);
+  if (missing) return { kind: d.isGoal ? 'atGoal' : 'goal', disabled: false };
+  return { kind, disabled: d.refusal !== null };
+}
+
+/** The button beside the reason: where the thing that is missing is got. */
+export type WayOut = 'depot' | 'track' | 'station' | 'workshop';
+
+export function wayOut(blockers: readonly string[], noGateTrack: boolean): WayOut | null {
+  if (blockers.includes('depot')) return 'depot';
+  if (blockers.includes('gate') || blockers.includes('room') || noGateTrack) return 'track';
+  if (blockers.includes('stop')) return 'station';
+  if (blockers.includes('recipe')) return 'workshop';
+  return null;
+}
+
+/** Days until every short good is there: 0 with none short, null when one is not coming. */
+export function daysToEnough(days: readonly (number | null)[]): number | null {
+  let most = 0;
+  for (const d of days) {
+    if (d === null) return null;
+    most = Math.max(most, d);
+  }
+  return most;
+}
+
+/** While the draft is the game's suggestion, an engine chosen takes the suggested one's place. */
+export function replacesSuggested(suggested: boolean, loco: boolean, adding: boolean) {
+  return suggested && loco && adding;
+}
+
+/** How long the build moment runs, ms: shorter once it has been seen twice, a still when asked. */
+export function momentMs(seen: number, reduced: boolean): number {
+  if (reduced) return 500;
+  return seen < 2 ? 1600 : 700;
+}
+
+/**
+ * The saved consists with this one in: under a name already there it takes that one's place. Null
+ * when the list is full.
+ */
+export function keptSaved<G extends { name?: string }>(
+  saved: readonly G[],
+  goal: G,
+  max: number,
+): G[] | null {
+  const at = saved.findIndex((s) => s.name === goal.name);
+  if (at >= 0) return saved.map((s, i) => (i === at ? goal : s));
+  return saved.length >= max ? null : [...saved, goal];
+}
+
+/** The first `name(n)` no saved consist has. */
+export function freeName(saved: readonly { name?: string }[], name: (n: number) => string): string {
+  let n = 1;
+  while (saved.some((s) => s.name === name(n))) n++;
+  return name(n);
 }

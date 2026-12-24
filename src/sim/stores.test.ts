@@ -540,7 +540,11 @@ describe('works and harvesters at their store', () => {
     expect(w.stores.townStore(kiln.x, kiln.y)).toBeNull();
     tick(w, weekSeconds());
     expect(near.get('wood')).toBeLessThan(100);
-    expect(near.get('coal')).toBe((100 - near.get('wood')) / 2);
+    const { recipe } = buildingDef('kiln');
+    expect(near.get('coal')).toBeCloseTo(
+      ((100 - near.get('wood')) * recipe.out.coal) / recipe.in.wood,
+      6,
+    );
     expect(far.get('wood')).toBe(100);
     expect(far.get('coal')).toBe(0);
   });
