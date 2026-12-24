@@ -2690,6 +2690,7 @@ export class WorldRenderer {
           site.level,
           site.open,
           site.line,
+          site.piece,
           site.beside,
           site.loose,
           j,

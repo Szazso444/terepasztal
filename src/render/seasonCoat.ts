@@ -204,6 +204,11 @@ void main() {
     // a rail is its head and what lies up to seven texels under it
     float rail = max(max(head(2.5, 0.0), head(-2.5, 0.0)), head(0.0, 1.5));
     for (int i = 0; i < 8; i++) rail = max(rail, head(0.0, -float(i)));
+    // at the tile's upper edges the head over it is on the next tile: look for it further along the
+    // rail, which crosses either edge square
+    if (abs(vMask.x) / 32.0 - vMask.y / 16.0 > 0.7)
+      for (int i = 0; i < 8; i++)
+        rail = max(rail, head(vMask.x < 0.0 ? 8.0 : -8.0, 4.0 - float(i)));
     float dark = smoothstep(0.03, 0.16, wide - light),
       snow = (0.96 - 0.22 * smoothstep(0.35, 0.8, drift(vMask))) * (1.0 - 0.42 * dark);
     c = mix(c, SNOW * clamp(0.93 + 0.5 * (light - wide), 0.72, 1.0),

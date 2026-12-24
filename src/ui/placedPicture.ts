@@ -271,5 +271,16 @@ export function texturedBridge(
     raised,
     narrow,
     line: piece?.cls,
+    piece:
+      real && !span
+        ? {
+            kind: real.kind,
+            cls: real.cls,
+            cls2: real.cls2,
+            rot: real.rot,
+            form: real.form,
+            member: real.unit?.member,
+          }
+        : undefined,
   };
 }

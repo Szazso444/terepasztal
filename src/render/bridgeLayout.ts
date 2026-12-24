@@ -16,7 +16,8 @@
  * pad under curved or switched rail has no axis of its own, so it merges with rail only.
  */
 import { railLevel, type RailBed } from '../world/railProfile';
-import type { TrackClass } from '../world/track';
+import type { TrackClass, TrackItem } from '../world/track';
+import type { SwitchForm } from '../world/trackGeom';
 
 export type BridgeMaterial = 'wood' | 'stone';
 /** What a deck carries: `road` is a platform with a road and no rail on it. */
@@ -27,6 +28,12 @@ export const DECK_SAMPLES = [-0.5, -0.25, 0, 0.25, 0.5] as const;
 /** World px two deck heights may differ by and still meet. */
 const MEET = 0.5;
 
+/** A piece of track on a pad; of a wide one, `member` is the number of the tile's own part. */
+export interface BridgePiece extends TrackItem {
+  rot: number;
+  form?: SwitchForm;
+  member?: number;
+}
 export interface BridgeSite {
   x: number;
   y: number;
@@ -51,6 +58,8 @@ export interface BridgeSite {
   narrow?: boolean;
   /** The line on it; a stone deck is filled with that line's ballast. None on a bare platform. */
   line?: TrackClass;
+  /** The curve, switch or crossing on a pad (`axis` null), or the tile's part of it: a timber pad draws it. */
+  piece?: BridgePiece;
   /**
    * Per edge (N, E, S, W), whether a line on the ground runs along it, level with the deck: of two
    * lines side by side the one whose bridge starts later. No parapet stands between the two.

@@ -1,7 +1,14 @@
 import { Container, Graphics, MeshSimple, type Texture, type TextureSource } from 'pixi.js';
-import { RAIL_OFFSET, railStrokes } from '../art/trackIllustrated';
-import type { TrackClass } from '../world/track';
-import { TILE_H, tileToWorld } from '../engine/iso';
+import {
+  RAIL_OFFSET,
+  railLines,
+  railSleepers,
+  railStrokes,
+  tilePaths,
+} from '../art/trackIllustrated';
+import { CLASS_N, type TrackClass } from '../world/track';
+import { unitDef, unitRailPaths, type UnitKind } from '../world/trackGeom';
+import { TILE_H, tileToWorld, type Vec2 } from '../engine/iso';
 import {
   ACROSS,
   archRow,
@@ -12,6 +19,7 @@ import {
   spanPoint,
   STOREY,
   trestleStoreys,
+  type BridgePiece,
   type BridgePlan,
   type BridgeSite,
   type FaceRun,
@@ -642,6 +650,10 @@ export function bridgeTileMeshes(
       snowField(p, 0, d.y0, d.y1, wall(false) ? -inner : d.x0, wall(true) ? inner : d.x1, deck);
     else snowField(p, 1, d.x0, d.x1, d.y0, d.y1, deck);
   }
+  // a platform with no line on it is under snow all over; a road is driven clear of it
+  const { x0, x1, y0, y1 } = plan.deck;
+  if (axis === null && !t.piece && !(stone && line)) snowField(p, 1, x0, x1, y0, y1, deck);
+  if (axis !== null && t.carries === 'road') snowOnRoad(p, plan, deck);
   p.part = 'parapet';
   for (const r of plan.parapets.filter((r) => !r.near)) parapet(p, r, deck);
   if (axis !== null) endPillars(p, plan, deck, false, surface);
@@ -670,7 +682,13 @@ export function bridgeTileMeshes(
   if (axis !== null) endPillars(p, plan, deck, true, surface);
   // on timber the line lies on the planks: over the track's ballast, under the trains
   const planking =
-    !stone && axis !== null && t.carries !== 'road' ? plankedTrack(p, plan, deck) : null;
+    stone || t.carries === 'road'
+      ? null
+      : axis !== null
+        ? plankedTrack(p, plan, deck)
+        : t.piece
+          ? plankedPiece(p, plan, deck, t.piece)
+          : null;
   under.cullable = near.cullable = true;
   const snow = [...p.snow.values(), ...land.snow.values()];
   return { under, near, planking, shadow, cover, approaches, snow };
@@ -1121,7 +1139,9 @@ function plankedTrack(p: Painter, plan: BridgePlan, deck: Z) {
     for (let k = 0; k <= n; k++) {
       const w = lerp(from, to, k / n);
       for (let i = 0; i < 4; i++)
-        g.poly(quad(-0.5 + i / 4, -0.25 + i / 4, w - 0.01, w + 0.01)).fill(seam);
+        g.poly(
+          quad(-0.5 + i / 4, -0.25 + i / 4, Math.max(from, w - 0.01), Math.min(to, w + 0.01)),
+        ).fill(seam);
     }
   }
   // sleepers let into the boards, each with its near side in the shade
@@ -1168,12 +1188,140 @@ function plankedTrack(p: Painter, plan: BridgePlan, deck: Z) {
   for (const side of [-rail, rail])
     for (const { width, color, dy } of railStrokes(cls)) {
       for (let i = 0; i <= 4; i++) {
-        const q = at(-0.5 + i / 4, side, -dy);
+        const q = at((-0.5 + i / 4) * (1 + 2 * RAIL_LAP), side, -dy);
         if (i) rails.lineTo(q.x, q.y);
         else rails.moveTo(q.x, q.y);
       }
       rails.stroke({ width, color });
     }
+  c.addChild(rails);
+  c.cullable = true;
+  return c;
+}
+
+/** The roads of a piece as they cross its tile, or this tile of it, in offsets from the tile's middle. */
+function piecePaths({ member, ...piece }: BridgePiece) {
+  if (member === undefined) return tilePaths(piece, piece.rot);
+  const kind = piece.kind as UnitKind,
+    n = CLASS_N[piece.cls],
+    own = unitDef(kind, n, piece.rot, piece.form).members[member];
+  return unitRailPaths(kind, n, piece.rot, piece.form).map((points) => ({
+    points: points.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
+    cls: piece.cls,
+  }));
+}
+/** What of a convex shape, in offsets from the tile's middle, lies on the tile or SLEEPER_LAP past it. */
+function onTile(shape: Vec2[]): Vec2[] {
+  for (const k of ['x', 'y'] as const)
+    for (const side of [-1, 1]) {
+      const depth = (q: Vec2) => 0.5 + SLEEPER_LAP - side * q[k];
+      shape = shape.flatMap((q, i) => {
+        const from = shape[(i || shape.length) - 1],
+          [a, b] = [depth(from), depth(q)],
+          cross = { x: lerp(from.x, q.x, a / (a - b)), y: lerp(from.y, q.y, a / (a - b)) };
+        return a < 0 === b < 0 ? (b < 0 ? [] : [q]) : b < 0 ? [cross] : [cross, q];
+      });
+    }
+  return shape;
+}
+/**
+ * How far a timber deck's rails and a pad's sleepers reach over its edges, in tiles: the snow of the
+ * tile beside it does so too (`snowField`), and would cut them there. A rail's stroke ends square
+ * to it, not along the edge, so it needs the more.
+ */
+const RAIL_LAP = 0.05,
+  SLEEPER_LAP = 0.014;
+/** A line that starts and ends `by` further out. */
+function lapped(line: Vec2[], by: number): Vec2[] {
+  const out = (end: Vec2, before: Vec2) => {
+    const l = Math.hypot(end.x - before.x, end.y - before.y) || 1;
+    return { x: end.x + ((end.x - before.x) / l) * by, y: end.y + ((end.y - before.y) / l) * by };
+  };
+  return [out(line[0], line[1]), ...line, out(line.at(-1)!, line.at(-2)!)];
+}
+/** What of the stretch from `a` to `b` lies on the tile, or RAIL_LAP past it; or null. */
+function stretchOnTile(a: Vec2, b: Vec2): [Vec2, Vec2] | null {
+  let [from, to] = [0, 1];
+  for (const k of ['x', 'y'] as const)
+    for (const side of [-1, 1]) {
+      const [p, q] = [a, b].map((e) => 0.5 + RAIL_LAP - side * e[k]);
+      if (p < 0 && q < 0) return null;
+      if (p < 0) from = Math.max(from, p / (p - q));
+      else if (q < 0) to = Math.min(to, p / (p - q));
+    }
+  const on = (f: number) => ({ x: lerp(a.x, b.x, f), y: lerp(a.y, b.y, f) });
+  return from < to ? [on(from), on(to)] : null;
+}
+/**
+ * A timber pad's running surface, over the track piece as a straight's is (`plankedTrack`): the
+ * boards, and on them the sleepers and rails of the curve, switch or crossing the pad carries.
+ */
+function plankedPiece(p: Painter, plan: BridgePlan, deck: Z, piece: BridgePiece) {
+  const t = p.t,
+    d = plan.deck,
+    c = new Container(),
+    at = (q: Vec2, lift = 0) => screen(t.x + q.x, t.y + q.y, deck(t.x + q.x, t.y + q.y) + lift),
+    map = (x: number, y: number) => [t.x + x, t.y + y] as [number, number],
+    paths = piecePaths(piece);
+  p.target = c;
+  p.part = 'planking';
+  p.quad(
+    'woodTop',
+    'top',
+    [
+      at({ x: d.x0, y: d.y0 }),
+      at({ x: d.x1, y: d.y0 }),
+      at({ x: d.x1, y: d.y1 }),
+      at({ x: d.x0, y: d.y1 }),
+    ],
+    [map(d.x0, d.y0), map(d.x1, d.y0), map(d.x1, d.y1), map(d.x0, d.y1)],
+  );
+  p.flush();
+  const g = new Graphics();
+  c.addChild(g);
+  snowField(p, 1, d.x0, d.x1, d.y0, d.y1, deck);
+  const s = snowIn(p);
+  for (const path of paths) {
+    const { points, cls } = path,
+      half = cls === 'narrow' ? SLEEPER.narrow : SLEEPER.wide,
+      sleepers = railSleepers(path);
+    let gone = 0,
+      k = 0;
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1], points[i]],
+        len = Math.hypot(b.x - a.x, b.y - a.y);
+      for (; k < sleepers.length && sleepers[k] <= gone + len + 1e-9; k++) {
+        const f = (sleepers[k] - gone) / (len || 1),
+          [u, v] = [(b.x - a.x) / (len || 1), (b.y - a.y) / (len || 1)],
+          corner = (along: number, across: number) => ({
+            x: lerp(a.x, b.x, f) + u * along * SLEEPER.along - v * across * half,
+            y: lerp(a.y, b.y, f) + v * along * SLEEPER.along + u * across * half,
+          }),
+          top = onTile([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]);
+        if (top.length < 3) continue;
+        // let into the boards: a dark rim shows under its near sides
+        g.poly(top.map((q) => at(q, -0.9))).fill({ color: 0x35251a });
+        g.poly(top.map((q) => at(q))).fill({ color: k % 3 ? 0x5e4431 : 0x68503b });
+        s.poly(top.map((q) => at(q))).fill(0x978f8b);
+      }
+      gone += len;
+    }
+  }
+  const rails = new Graphics();
+  for (const path of paths) {
+    const { left, right } = railLines(path);
+    for (const rail of [left, right].map((r) => lapped(r, RAIL_LAP)))
+      for (const { width, color, dy } of railStrokes(path.cls)) {
+        let drawn = false;
+        for (let i = 1; i < rail.length; i++) {
+          const part = stretchOnTile(rail[i - 1], rail[i])?.map((q) => at(q, -dy));
+          if (part && !drawn) rails.moveTo(part[0].x, part[0].y);
+          if (part) rails.lineTo(part[1].x, part[1].y);
+          drawn = !!part;
+        }
+        rails.stroke({ width, color });
+      }
+  }
   c.addChild(rails);
   c.cullable = true;
   return c;
@@ -1724,6 +1872,16 @@ function trestle(
   }
   const lo = Math.max(...ends.map((e) => e.foot)),
     hi = Math.min(...ends.map((e) => e.head));
+  /** Whether the bent past a seam stands on the same ground, so that its braces meet these. */
+  const meets = (side: -1 | 1) => {
+    const foot = Math.max(
+      ...POSTS.map((l) => {
+        const c = mapPoint(t, l + side, w, axis);
+        return p.horizon(c.x, c.y);
+      }),
+    );
+    return Math.abs(foot - lo) <= 3 && hi - foot > 5;
+  };
   if (hi - lo > 5) {
     // Braces on the near face of the post line, one rising each way, from the higher foot; a
     // raised trestle has a pair per storey, each as tall as a low one's. A girt ties each storey
@@ -1742,8 +1900,8 @@ function trestle(
       brace(p, POSTS[0], across, top, POSTS[1], across, bottom, light, axis);
       // the bay across a seam: each tile draws its half, and the two halves cross at the seam
       for (const [post, e, end] of [
-        [POSTS[0], -0.5, run.lo],
-        [POSTS[1], 0.5, run.hi],
+        [POSTS[0], -0.5, run.lo || !meets(-1)],
+        [POSTS[1], 0.5, run.hi || !meets(1)],
       ] as const)
         if (!end) {
           brace(p, post, across, bottom, e, across, mid, light, axis);
@@ -1838,11 +1996,11 @@ function snowField(
     t = p.t,
     at = (l: number, w: number) => {
       const m = mapPoint(t, l, w, axis);
-      return screen(m.x, m.y, z(m.x, m.y) + 0.3);
+      return screen(m.x, m.y, z(m.x, m.y));
     },
     n = 4,
     rim = (w: number) => Array.from({ length: n + 1 }, (_, i) => at(lerp(l0, l1, i / n), w));
-  g.poly([...rim(w0), ...rim(w1).reverse()]).fill({ color: SNOW.lies, alpha: 0.9 });
+  g.poly([...rim(w0), ...rim(w1).reverse()]).fill(SNOW.lies);
   // each hollow is one ellipse of the ground plane, wholly inside the field
   const seed = t.x * 31 + t.y * 57 + Math.round(w0 * 100);
   for (let i = 0; i < 4; i++) {
@@ -1857,6 +2015,41 @@ function snowField(
       });
     g.poly(ring).fill({ color: SNOW.hollow, alpha: 0.35 });
   }
+}
+/**
+ * The snow on a road deck: swept up along its walls, on a dusting the wheels have cleared to both
+ * sides of a low ridge down its middle.
+ */
+function snowOnRoad(p: Painter, plan: BridgePlan, z: Z) {
+  const t = p.t,
+    g = snowIn(p),
+    axis = t.axis!,
+    centre = axis === 1 ? t.x : t.y,
+    n = 12,
+    ls = Array.from({ length: n + 1 }, (_, i) => -0.5 + i / n),
+    /** A ragged edge about `w` across, running on over the seams. */
+    edge = (w: number, k: number, by: number) =>
+      ls.map((l) => {
+        const a = centre + l,
+          m = mapPoint(
+            t,
+            l,
+            w + by * (0.6 * Math.sin(a * 5.3 + k) + 0.4 * Math.sin(a * 12.9 + k * 2)),
+          );
+        return screen(m.x, m.y, z(m.x, m.y));
+      }),
+    band = (from: Vec2[], to: Vec2[], color: number, alpha: number) =>
+      g.poly([...from, ...to.reverse()]).fill({ color, alpha });
+  for (const side of [-1, 1]) {
+    const wall = plan.parapets.some((r) => r.near === side > 0) ? ACROSS.parapet : 0.5,
+      out = edge(side * wall, 0, 0);
+    // beside a line on the same deck there is no wall for it to lie along
+    if (wall === 0.5) continue;
+    band([...out], edge(side * 0.2, side, 0.035), SNOW.lies, 0.45);
+    band([...out], edge(side * 0.27, side + 1, 0.04), SNOW.lies, 1);
+  }
+  band(edge(-0.075, 2, 0.02), edge(0.075, 4, 0.02), SNOW.lies, 0.45);
+  band(edge(-0.04, 5, 0.025), edge(0.04, 7, 0.025), SNOW.lies, 0.8);
 }
 /** A number from 0 to 1 for the `i`th of the small things of `seed`, always the same. */
 const speck = (seed: number, i: number) =>
