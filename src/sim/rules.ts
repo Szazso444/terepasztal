@@ -327,6 +327,7 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
   normal: {},
   hard: {
     startMoney: 9500,
+    startSuppliesMul: 1.5,
     payoutMul: 0.75,
     failPenaltyMul: 2,
     deadlineMul: 0.8,
