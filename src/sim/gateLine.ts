@@ -148,7 +148,13 @@ export function planGroundLine(
   const least = Math.max(4, Math.ceil(length) + 1);
   const def = stationDef(defId);
   if (!def.terrain || def.jetty || (def.needsWater && !only)) return null;
-  const sites: { x: number; y: number; from: LineStart; score: number }[] = [];
+  const sites: {
+    x: number;
+    y: number;
+    from: LineStart;
+    score: number;
+    open: ReadonlySet<number>;
+  }[] = [];
   // starts whose ground hangs together share one flood, and a place takes the nearest of them
   const lands: { open: Set<number>; from: LineStart[] }[] = [];
   for (const from of starts) {
@@ -181,6 +187,7 @@ export function planGroundLine(
             x,
             y,
             from: best.from,
+            open,
             score: Math.min(ground, ENOUGH_GROUND) - WAY * best.far,
           });
       }
@@ -194,27 +201,36 @@ export function planGroundLine(
     if (patches.has(patch)) continue;
     patches.add(patch);
     if (tries++ >= TRIES) return null;
-    let best: { tiles: PlanTile[] } | null = null;
-    for (const side of DIRS)
-      for (const way of [(side + 1) % 4, (side + 3) % 4] as Dir[]) {
+    const first = { x: s.from.x + DIR_DX[s.from.d], y: s.from.y + DIR_DY[s.from.d] };
+    const past = Math.max(1, n);
+    // the sides it can be passed on and the ways to pass it, the nearest end first
+    const passes = DIRS.flatMap((side) =>
+      ([(side + 1) % 4, (side + 3) % 4] as Dir[]).map((way) => {
         const stop = { x: s.x + DIR_DX[side], y: s.y + DIR_DY[side] };
-        const past = Math.max(1, n);
         const end = { x: stop.x + DIR_DX[way] * past, y: stop.y + DIR_DY[way] * past };
-        const first = { x: s.from.x + DIR_DX[s.from.d], y: s.from.y + DIR_DY[s.from.d] };
-        const near = (x: number, y: number) => Math.abs(x - stop.x) + Math.abs(y - stop.y) <= past;
-        const tiles = findRoute(first, end, {
-          w: map.w,
-          h: map.h,
-          n,
-          curves: LINES[cls].curves,
-          ground: (x, y) => ((x !== s.x || y !== s.y) && builder.openGround(x, y) ? 'land' : null),
-          noTurn: near,
-          leave: (d) => d === s.from.d,
-          arrive: (d) => d === way,
-        });
-        if (!tiles || !tiles.some((t) => t.x === stop.x && t.y === stop.y)) continue;
-        if (!best || tiles.length < best.tiles.length) best = { tiles };
-      }
+        return { way, stop, end, far: Math.abs(end.x - first.x) + Math.abs(end.y - first.y) };
+      }),
+    )
+      .filter(
+        ({ stop, end }) => s.open.has(stop.y * map.w + stop.x) && s.open.has(end.y * map.w + end.x),
+      )
+      .sort((a, b) => a.far - b.far);
+    let best: { tiles: PlanTile[] } | null = null;
+    for (const { way, stop, end } of passes) {
+      const tiles = findRoute(first, end, {
+        w: map.w,
+        h: map.h,
+        n,
+        curves: LINES[cls].curves,
+        ground: (x, y) => ((x !== s.x || y !== s.y) && builder.openGround(x, y) ? 'land' : null),
+        noTurn: (x, y) => Math.abs(x - stop.x) + Math.abs(y - stop.y) <= past,
+        leave: (d) => d === s.from.d,
+        arrive: (d) => d === way,
+      });
+      if (!tiles?.some((t) => t.x === stop.x && t.y === stop.y)) continue;
+      best = { tiles };
+      break;
+    }
     if (!best || best.tiles.length < least || best.tiles.length > WAY_MOST) continue;
     const plan = planLine(best.tiles, cls);
     if (!plan.ok) continue;
