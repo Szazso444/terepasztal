@@ -2,6 +2,7 @@ import type { AtlasRegistry } from '../engine/atlas';
 import type { BogieStyle, LocoDef, WagonDef } from '../data/content';
 import { cargoClass } from '../sim/cargo';
 import type { BogieKind, PartKind } from '../sim/body';
+import type { RGB } from './palette';
 
 /** Narrow-gauge stock is drawn narrower, on rails half as far apart: its frames carry `_n`. */
 function gaugeTag(def: { gauge?: string }) {
@@ -133,4 +134,16 @@ export function loadKind(def: WagonDef, cargo?: string | null): LoadKind {
   if (cls === 'mineral') return 'heap';
   if (cargo === 'wheat') return 'bales';
   return !cargo || cargo === 'wood' ? 'logs' : 'crates';
+}
+/** How much of its cargo's colour a pile of crates takes on. */
+const CRATE_TINT = 0.25;
+/**
+ * The tint of a load with a cargo of colour `col`. Heaps, logs and bales are drawn in grey and take the
+ * whole colour, as do the narrow crates; the goods of the regular wagons have colours of their own,
+ * which the full one would turn into a single brown.
+ */
+export function loadTint(kind: string, narrow: boolean, col: RGB): RGB {
+  if (kind !== 'crates' || narrow) return col;
+  const part = (v: number) => Math.round(255 - (255 - v) * CRATE_TINT);
+  return [part(col[0]), part(col[1]), part(col[2])];
 }
