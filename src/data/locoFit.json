@@ -3072,13 +3072,8 @@
     ],
     "pantographs": [
       {
-        "at": 1.051,
-        "roof": 4.66,
-        "kind": "diamond"
-      },
-      {
         "at": -1.051,
-        "roof": 4.66,
+        "roof": 4.1,
         "kind": "diamond"
       }
     ]
