@@ -212,10 +212,15 @@ interface Candidate {
   far: number;
   /** it asks for an engine while the coal does not last */
   burns: number;
+  /** it asks for a line of its own, and its wagons take nothing things are built of */
+  idle: number;
 }
 
 /** Wagons a train offered or filled by itself starts with. */
 const FIT_WAGONS = 2;
+
+/** What tracks, stations and vehicles are made of, straight from the ground. */
+const BUILT_OF = ['wood', 'stone'] as const;
 
 /** Goods the stations standing now make. */
 function madeGoods(deps: GoalDeps): Set<string> {
@@ -250,8 +255,14 @@ export function fitWagons(locoId: string, deps: GoalDeps): string[] {
     );
   const useful = (id: string) => (wagonDef(id).accepts ?? []).some((c) => made.has(c));
   const lasting = (id: string) => (wagonDef(id).accepts ?? []).some((c) => made.has(c) && grows(c));
+  // a line of its own is for what everything is built of; food needs few lines
+  const raw = (id: string) => BUILT_OF.some((c) => wagonDef(id).accepts?.includes(c) && grows(c));
   // the player's own wagon that carries nothing made yet still beats one to be drawn
   const id =
+    pools
+      .map((p) => p.filter(fits).find((w) => raw(w) && (useful(w) || !made.size)))
+      .find((x) => x) ??
+    pools.map((p) => p.filter(fits).find(raw)).find((x) => x) ??
     pools.map((p) => p.filter(fits).find(lasting)).find((x) => x) ??
     pools.map((p) => p.filter(fits).find(useful)).find((x) => x) ??
     pools.map((p) => p.filter(fits)[0]).find((x) => x);
@@ -524,6 +535,10 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
         0,
       ),
       far: Number(reachDays(plan, deps) > FAR_DAYS),
+      idle: Number(
+        plan.blockers.some(ownLine) &&
+          !BUILT_OF.some((good) => cars.some((d) => d.accepts?.includes(good))),
+      ),
       again: Number(!!newest && plan.toBuild.includes(newest)),
       // no engine the store has no coal for, and none while the fleet's coal runs out
       burns: Number(
@@ -541,6 +556,7 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     (a, b) =>
       a.burns - b.burns ||
       a.far - b.far ||
+      a.idle - b.idle ||
       b.line - a.line ||
       a.again - b.again ||
       b.serves - a.serves ||

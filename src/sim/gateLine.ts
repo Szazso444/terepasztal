@@ -92,7 +92,22 @@ export interface LineStart {
 const GROUND_FAR = 34;
 const WAY = 0.025;
 /** Places tried before the search gives up. */
-const TRIES = 14;
+const TRIES = 20;
+
+/** The tiles track could reach from the way a line starts, with no thought of its curves. */
+function flood(builder: Pick<Builder, 'map' | 'openGround'>, from: LineStart): Set<number> {
+  const { w } = builder.map;
+  const seen = new Set<number>();
+  const queue = [{ x: from.x + DIR_DX[from.d], y: from.y + DIR_DY[from.d] }];
+  for (const { x, y } of queue) {
+    const k = y * w + x;
+    if (seen.has(k) || Math.abs(x - from.x) + Math.abs(y - from.y) > GROUND_FAR + 4) continue;
+    if (!builder.openGround(x, y)) continue;
+    seen.add(k);
+    for (const d of DIRS) queue.push({ x: x + DIR_DX[d], y: y + DIR_DY[d] });
+  }
+  return seen;
+}
 
 /**
  * The line that runs from one of `starts` to good free ground for a harvester, and on past its
@@ -112,20 +127,24 @@ export function planGroundLine(
   const def = stationDef(defId);
   if (!def.terrain || def.needsWater || def.jetty) return null;
   const sites: { x: number; y: number; from: LineStart; score: number }[] = [];
-  for (const from of starts)
+  for (const from of starts) {
+    const open = flood(builder, from);
     for (let y = from.y - GROUND_FAR; y <= from.y + GROUND_FAR; y++)
       for (let x = from.x - GROUND_FAR; x <= from.x + GROUND_FAR; x++) {
         const far = Math.abs(x - from.x) + Math.abs(y - from.y);
         if (far < 4 || far > GROUND_FAR || !builder.openGround(x, y)) continue;
+        // walled off by water, rock or other rails: no line gets there
+        if (!DIRS.some((d) => open.has((y + DIR_DY[d]) * map.w + x + DIR_DX[d]))) continue;
         const ground = builder.harvestFactor(x, y, defId);
         if (ground >= POOR_GROUND) sites.push({ x, y, from, score: ground - WAY * far });
       }
+  }
   sites.sort((a, b) => b.score - a.score);
   // the best of each patch: one that cannot be reached does not stand for all
   const patches = new Set<string>();
   let tries = 0;
   for (const s of sites) {
-    const patch = [s.x >> 1, s.y >> 1, s.from.x, s.from.y].join();
+    const patch = [Math.floor(s.x / 3), Math.floor(s.y / 3), s.from.x, s.from.y].join();
     if (patches.has(patch)) continue;
     patches.add(patch);
     if (tries++ >= TRIES) return null;
