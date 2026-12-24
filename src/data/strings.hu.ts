@@ -253,9 +253,7 @@ export const HU: Strings = {
     },
   },
   overview: {
-    locked: 'FELTÉRKÉPEZETLEN',
     price: (v: number) => money(v),
-    buyHint: 'kattints a vásárláshoz',
     buyTitle: 'Chunk vásárlása',
     buyConfirm: (v: string) => `Megveszed ezt a chunkot? Ára: ${v}.`,
     bought: 'A chunk feltérképezve. A szomszédos földek mostantól láthatók.',
