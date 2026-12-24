@@ -45,8 +45,11 @@ export class StationIndex {
         configurable: true,
         writable: true,
         value: function (this: Station[], ...args: unknown[]) {
+          // marked after it too: a sort's comparator may look a station up in the middle
           written();
-          return run.apply(this, args);
+          const out = run.apply(this, args);
+          written();
+          return out;
         },
       });
     }

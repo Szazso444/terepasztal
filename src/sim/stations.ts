@@ -372,7 +372,6 @@ export function localStationName(stored: string, def: StationDef, town: string |
   return stored;
 }
 
-/** A placed station. Storage is a cargo -> units map (produced goods waiting for pickup). */
 /** How often any station has been moved or turned since the page loaded (`stationMoves`). */
 let moves = 0;
 /** Changes whenever a station moves or turns: what keeps an index over footprints compares it. */
@@ -380,6 +379,7 @@ export function stationMoves() {
   return moves;
 }
 
+/** A placed station. Storage is a cargo -> units map (produced goods waiting for pickup). */
 export class Station {
   readonly id: number;
   readonly def: StationDef;
