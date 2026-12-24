@@ -24,6 +24,7 @@ import {
   massifWander,
   sculptMountains,
 } from './mountains';
+import { MESA_STYLE, layMesa, type MesaStyle } from './mesa';
 
 export interface MapGenParams {
   w: number;
@@ -525,14 +526,16 @@ function smoothBiomes(src: Uint8Array, dst: Uint8Array, w: number, h: number, s:
  * The world of `seed`. `supply` is the production chain the game will run: the terrain, biome,
  * climate and variant planes and the decorations are the same for both, and only the full chain
  * adds oil fields and the start chunk's seeps over the props. It is an argument, not a map
- * parameter, so it never reaches the saved `MapGenParams`.
+ * parameter, so it never reaches the saved `MapGenParams`. `mesa` is how tall the mesa's rock
+ * stands (mesa.ts), or null for the world with no mesa; no game passes it.
  */
 export function generateMap(
   seed: number,
   p: Partial<MapGenParams> = {},
   supply: SupplyMode = DEFAULT_SUPPLY,
+  mesa: MesaStyle | null = MESA_STYLE,
 ): GameMap {
-  return generateMapPlanes(seed, p, supply).map;
+  return generateMapPlanes(seed, p, supply, mesa).map;
 }
 
 /**
@@ -566,6 +569,7 @@ export function generateMapPlanes(
   seed: number,
   p: Partial<MapGenParams> = {},
   supply: SupplyMode = DEFAULT_SUPPLY,
+  mesa: MesaStyle | null = MESA_STYLE,
 ): MapPlanes {
   const params = { ...DEFAULT_MAP_PARAMS, ...p };
   const map = emptyMap(seed, params.w, params.h, Terrain.Grass, params.originX, params.originY);
@@ -641,6 +645,8 @@ export function generateMapPlanes(
   };
   // an oil field reaches 2 tiles from its centre and reads the terrain under it
   const oilCentres = grow(inMap, 2);
+  // and the ground an oil field centred there may cover, where the mesa must be laid too
+  const oilGround = grow(oilCentres, 2);
   const mountains = grow(inMap, MOUNTAIN_FIELD);
   raiseMountains(field, mountains);
   // the cover reads the levels a tile around the tiles it covers
@@ -676,7 +682,24 @@ export function generateMapPlanes(
   const pass = river.map((r, i) => r | lake[i]);
   const sea = seaWater(field, pass, grow(shoreSpan, 1));
   seaShore(field, sea, shoreSpan);
-  field.biome = biomeRules(field, river, sea, inMap);
+  // the mesa takes its share of the desert, over everything the passes above made of it; the
+  // climate gets a plane of its own, as f.biome is what the field's passes read
+  const climate = f.biome.slice();
+  field.climate = climate;
+  field.biome = biomeRules(field, river, sea, oilGround);
+  if (mesa)
+    layMesa({ ...field, climate, levels }, oilGround, {
+      seed,
+      style: mesa,
+      keepOut: grow(start, rs),
+      desert: (x, y) => f.biome[y * w + x] === Biome.Desert,
+      rocky: (x, y) => {
+        f.need(x, y, ELEV);
+        return f.elev[y * w + x] > params.rockLevel;
+      },
+      massifSeed: seeds.massif,
+      raised,
+    });
   // the waterfalls of the map's tiles, read on the field, where a river tile at the map's edge has
   // the tile it runs into
   const feature = new Uint8Array(w * h);
@@ -695,7 +718,7 @@ export function generateMapPlanes(
   // crop the map out of the field
   map.terrain = cropPlane(terrain, w, mw, mh);
   map.biome = cropPlane(field.biome, w, mw, mh);
-  map.climate = cropPlane(f.biome, w, mw, mh);
+  map.climate = cropPlane(climate, w, mw, mh);
   map.generatedLevel = cropPlane(levels, w, mw, mh);
   map.waterSurface = cropPlane(water.surface, w, mw, mh);
   map.flow = cropPlane(water.flow, w, mw, mh);
