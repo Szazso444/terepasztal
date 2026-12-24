@@ -174,7 +174,10 @@ const PAST = {
     grinder.perWeek = 20;
     grinder.recipe = { in: { stone: 10 }, out: { iron: 1 } };
     // the Battery was the Substation
-    list.find((b) => b.id === 'substation')!.name = 'Substation';
+    const battery = list.find((b) => b.id === 'substation')!;
+    battery.name = 'Substation';
+    battery.flavor =
+      'Taps the pole grid and feeds the wires within six tiles. Too many trains under one and they all slow together.';
     delete list.find((b) => b.id === 'kiln')!.lastTier;
     // the wooden bridge before it carried no Trunk Line
     delete list.find((b) => b.id === 'bridge_wood')!.bridge!.maxLine;
