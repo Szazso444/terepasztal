@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { Container, Texture } from 'pixi.js';
 import { plantBracketTies, plantWalls, TAKEOFF } from '../art/electric';
 import type { AtlasRegistry } from '../engine/atlas';
-import { MAST } from '../art/electric';
+import { MAST, POLE_LINES } from '../art/electric';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import {
   PowerLines,
   houseDrops,
   TALL_ARM_M,
   poleShift,
+  gantry,
+  takeoffFaults,
   spanWires,
   veiled,
   withoutSecondFeeds,
@@ -450,5 +452,36 @@ describe('the leads at a plant wall', () => {
       );
     expect(bracket).toBeDefined();
     expect(plantBracketTies('x', wall.size)).toHaveLength(TAKEOFF.across.length);
+  });
+});
+
+describe('a plant’s gantry', () => {
+  it('turns so that its leads clear each other and, where any turn can, its legs', () => {
+    let turned = 0;
+    for (const [w, h] of [
+      [2, 2],
+      [3, 2],
+    ])
+      for (const axis of ['x', 'y'] as const)
+        for (const far of [5, 8])
+          for (let k = 0; k < 16; k++) {
+            const a = (k / 16) * Math.PI * 2,
+              home: PowerNode = { x: 20, y: 20, plant: true, w, h },
+              post = pylon(
+                Math.round(20 + (w - 1) / 2 + Math.cos(a) * far),
+                Math.round(20 + (h - 1) / 2 + Math.sin(a) * far),
+              ),
+              of = () => axis,
+              g = gantry(home, post, of),
+              faults = takeoffFaults(home, post, of, g),
+              name = `${w}x${h} ${axis} ${far} way ${k}: ${g.line}`,
+              // the four turns where it stands
+              others = POLE_LINES.map((line) => takeoffFaults(home, post, of, { ...g, line }));
+            expect(faults.crossed, name).toBe(0);
+            if (others.some((o) => !o.crossed && !o.legs)) expect(faults.legs, name).toBe(0);
+            if (others.some((o) => o.crossed || o.legs)) turned++;
+          }
+    // the choice is not empty: some turns do foul their own leads
+    expect(turned).toBeGreaterThan(0);
   });
 });

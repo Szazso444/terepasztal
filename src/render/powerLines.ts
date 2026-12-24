@@ -30,6 +30,8 @@ import {
   SERVICE_BRACKET_FRAME,
   TAKEOFF,
   takeoffFrame,
+  takeoffTies,
+  poleLineOf,
 } from '../art/electric';
 import { setOwnTint, steelNight, steelShare } from './atmosphere';
 import {
@@ -78,6 +80,8 @@ const TAKEOFF_OUT = 1,
   TAKEOFF_NEAR = 0.6,
   /** how many times its picture's height the take-off is drawn */
   TAKEOFF_TALL = 1.25,
+  /** a gantry's legs from its middle along its beam, metres, as its picture has them */
+  LEG = 2.25,
   /** the ground left between the take-off and the post it leads to */
   TAKEOFF_ROOM = 1.6;
 /**
@@ -363,7 +367,10 @@ function tieAt(n: PowerNode, ground: Ground, foot: Vec2, side: Vec2, metres: num
 
 /** Where a post or a plant's take-off stands, and which way its arms reach. */
 function stand(n: PowerNode, other: PowerNode, axisOf: AxisOf) {
-  if (n.plant) return takeoffAt(n, centre(other));
+  if (n.plant) {
+    const g = gantry(n, other, axisOf);
+    return { at: g.at, side: beamOf(g.line) };
+  }
   return {
     at: n.pylon ? { x: n.x, y: n.y } : { x: n.x + POLE_AT.x, y: n.y + POLE_AT.y },
     side: across(axisOf(n)),
@@ -405,10 +412,133 @@ function ties(
 }
 
 /** The three insulators a high-voltage line ends on at a plant or a Battery. */
-function insulators(end: PowerNode, post: PowerNode, ground: Ground, axisOf: AxisOf): Tie[] {
+function insulators(
+  end: PowerNode,
+  post: PowerNode,
+  ground: Ground,
+  axisOf: AxisOf,
+  /** a plant's gantry, where it is being chosen */
+  trial?: Gantry,
+): Tie[] {
   if (end.battery) return BATTERY.phases.map((p) => batteryTie(end, ground, p));
+  if (end.plant) {
+    const g = trial ?? gantry(end, post, axisOf);
+    return takeoffTies(g.line).map((t) => gantryPoint(end, ground, g.at, t));
+  }
   const s = stand(end, post, axisOf);
   return TAKEOFF.across.map((m) => tieAt(end, ground, s.at, s.side, m, TAKEOFF.at * TAKEOFF_TALL));
+}
+
+/** The unit step along the beam of a gantry turned `line`, tiles x and y. */
+function beamOf(line: PoleLine): Vec2 {
+  const end = takeoffTies(line)[TAKEOFF.across.length - 1],
+    far = TAKEOFF.across[TAKEOFF.across.length - 1];
+  return { x: end.x / far, y: end.y / far };
+}
+
+/**
+ * A point of the picture of the gantry standing at tile position `at`: metres along tile x and y
+ * from its foot and up. The picture is drawn `TAKEOFF_TALL` times its height, all of it.
+ */
+function gantryPoint(
+  plant: PowerNode,
+  ground: Ground,
+  at: Vec2,
+  t: { x: number; y: number; z: number },
+): Tie {
+  const foot = over(plant, ground, at, 0).p,
+    off = tileToWorld(t.x / TILE_M, t.y / TILE_M);
+  return {
+    p: { x: foot.x + off.x, y: foot.y + (off.y - t.z * M) * TAKEOFF_TALL },
+    at: { x: at.x + t.x / TILE_M, y: at.y + t.y / TILE_M },
+  };
+}
+
+const flatGround: Ground = (n) => tileToWorld(n.x, n.y);
+
+/** Where a plant's gantry stands, the side of the footprint it is on, and its turn. */
+export interface Gantry {
+  at: Vec2;
+  axis: 'x' | 'y';
+  line: PoleLine;
+}
+/** The gantries chosen, by where the plant, its line's post and that post's arm stand. */
+const chosen = new Map<string, Gantry>();
+
+/** How far further from its wall a gantry may stand, tiles, to let its leads out clear. */
+const STEPS_OUT = [0, 0.5, 1],
+  /** and no nearer the line's post than this */
+  NEAR_POST = 1.5;
+
+/**
+ * The gantry of `plant` for the line to `post`: by `takeoffAt`, its beam across the way to the
+ * post. For a pylon's line, where its three phases would then cross each other or run over one of
+ * its legs, it takes another of the four turns or stands a step further from the wall, whichever
+ * leaves them clearest; the turn that is seen end on is the last resort. Told on level ground.
+ */
+export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantry {
+  const to = centre(post),
+    stood = takeoffAt(plant, to),
+    way = (at: Vec2) => poleLineOf(Math.atan2(to.y - at.y, to.x - at.x));
+  if (!post.pylon) return { at: stood.at, axis: stood.axis, line: way(stood.at) };
+  const key = `${plant.x},${plant.y},${plant.w},${plant.h},${to.x},${to.y},${axisOf(post)}`;
+  let best = chosen.get(key);
+  if (best) return best;
+  let least = Infinity;
+  const natural = way(stood.at),
+    out = stood.at[stood.axis] > plant[stood.axis] ? 1 : -1;
+  for (const step of STEPS_OUT) {
+    const at = { ...stood.at, [stood.axis]: stood.at[stood.axis] + out * step };
+    if (step && Math.hypot(to.x - at.x, to.y - at.y) < NEAR_POST) continue;
+    for (const line of [natural, ...POLE_LINES.filter((l) => l !== natural)]) {
+      const g = { at, axis: stood.axis, line },
+        { crossed, legs } = takeoffFaults(plant, post, axisOf, g),
+        // a fault counts for most; then how it looks and how far it stands
+        cost =
+          100 * crossed +
+          10 * legs +
+          (line === 'yx' ? 5 : 0) +
+          2 * step +
+          (line === natural ? 0 : 1);
+      if (cost < least) [best, least] = [g, cost];
+    }
+  }
+  chosen.set(key, best!);
+  return best!;
+}
+
+/**
+ * What is wrong on the screen with the leads of `plant`'s gantry `g` to the pylon
+ * `post`: the pairs of wires that cross, and the wires that run over one of its legs.
+ */
+export function takeoffFaults(
+  plant: PowerNode,
+  post: PowerNode,
+  axisOf: AxisOf,
+  g: Gantry,
+): { crossed: number; legs: number } {
+  const wires = leads(post, plant, flatGround, axisOf, [], g).map((l): Wire => ({
+      from: l.from.p,
+      to: l.to.p,
+      at: [l.from.at, l.to.at],
+      kind: 'down',
+      side: l.side,
+    })),
+    beam = beamOf(g.line),
+    curve = (w: Wire) => Array.from({ length: SEGMENTS + 1 }, (_, i) => wireAt(w, i / SEGMENTS)),
+    feet = [-LEG, LEG].map((m) =>
+      [0, TAKEOFF.at - 0.8].map(
+        (z) => gantryPoint(plant, flatGround, g.at, { x: m * beam.x, y: m * beam.y, z }).p,
+      ),
+    );
+  let crossed = 0,
+    legs = 0;
+  wires.forEach((w, i) => {
+    for (const other of wires.slice(i + 1)) if (wiresCross(w, other)) crossed++;
+    const p = curve(w);
+    if (feet.some(([a, b]) => p.some((q, k) => k > 0 && crosses(p[k - 1], q, a, b)))) legs++;
+  });
+  return { crossed, legs };
 }
 
 /** The middle of a Battery's footprint on the ground, and a point of its picture from there. */
@@ -468,11 +598,12 @@ function leads(
   ground: Ground,
   axisOf: AxisOf,
   on: readonly Wire[],
+  trial?: Gantry,
 ): { from: Tie; to: Tie; side: number }[] {
   // a pylon feeds a Battery off the low arm it carries for it, on the side that faces it
   const tapped = !!(post.pylon && end.battery),
     away = tapped ? towards(post, end) : 0,
-    to = insulators(end, post, ground, axisOf),
+    to = insulators(end, post, ground, axisOf, trial),
     // a plant wired straight to a Battery leads from its own take-off
     all = isEnd(post) || tapped ? [] : ties(post, end, true, ground, axisOf),
     tap = tapped
@@ -1313,11 +1444,11 @@ export class PowerLines {
     const own = depthKey(s.at.x, s.at.y, END_LAYER),
       front = s.at.x + s.at.y > c.x + c.y || s.at.y > n.y + (n.h ?? 1) - 1,
       z = front ? Math.max(house + 0.5, own) : Math.min(house - 0.5, own);
-    const t = takeoffAt(n, centre(other)),
-      key = `${t.at.x},${t.at.y}`;
+    const g = gantry(n, other, axisOf),
+      key = `${g.at.x},${g.at.y},${g.line}`;
     if (!this.takeoffs.has(key)) {
       this.takeoffs.add(key);
-      this.takeoff(n, t, z);
+      this.takeoff(n, g, z);
     }
     // in front of the plant its leads hang over the plant's picture too
     return { above: front, middle: s.at, z };
@@ -1343,8 +1474,8 @@ export class PowerLines {
     setOwnTint(s, steelNight(this.night), steelShare(this.night));
   }
 
-  private takeoff(n: PowerNode, t: { at: Vec2; axis: 'x' | 'y' }, z: number) {
-    const frame = takeoffFrame(t.axis);
+  private takeoff(n: PowerNode, t: Gantry, z: number) {
+    const frame = takeoffFrame(t.line);
     if (!this.atlas?.has(frame)) return;
     const f = this.atlas.get(frame),
       at = over(n, this.ground, t.at, 0).p,
@@ -1369,13 +1500,12 @@ export class PowerLines {
    * The three short leads from the plant's wall to the gantry, out of the steel bracket on the
    * wall behind it, where the gantry stands before a wall that shows.
    */
-  private wallLeads(n: PowerNode, t: { at: Vec2; axis: 'x' | 'y' }, z: number) {
+  private wallLeads(n: PowerNode, t: Gantry, z: number) {
     const front = t.axis === 'x' ? t.at.x > n.x + (n.w ?? 1) - 1 : t.at.y > n.y + (n.h ?? 1) - 1,
       picture = front ? this.plantPicture(n) : null,
       wall = picture && plantWalls(picture.frame)?.[t.axis];
     if (!picture || !wall) return;
-    const height = TAKEOFF.at * TAKEOFF_TALL,
-      gantry = over(n, this.ground, t.at, height).p,
+    const gantry = over(n, this.ground, t.at, TAKEOFF.at * TAKEOFF_TALL).p,
       // of the places on the wall, the one nearest the gantry
       spots = wall.at.map((q) => ({
         x: picture.x + q.x * picture.k,
@@ -1394,15 +1524,31 @@ export class PowerLines {
       made.zIndex = z + 0.005;
       return made;
     });
-    const side = t.axis === 'x' ? { x: 0, y: 1 } : { x: 1, y: 0 },
-      strokes = plantBracketTies(t.axis, wall.size).map((tie, i): Stroke => {
-        const off = tileToWorld(tie.x / TILE_M, tie.y / TILE_M),
-          from = { x: at.x + off.x, y: at.y + off.y - tie.z * M },
-          to = tieAt(n, this.ground, t.at, side, TAKEOFF.across[i], height),
-          lead: Wire = { from, to: to.p, at: [t.at, to.at], kind: 'drop', side: 0 };
-        return { ...stretch(lead, 0, 1), width: WEIGHT.down };
-      });
-    this.add(strokes, WIRE_LIVE, z + 0.01);
+    const from = plantBracketTies(t.axis, wall.size).map((tie) => {
+        const off = tileToWorld(tie.x / TILE_M, tie.y / TILE_M);
+        return { x: at.x + off.x, y: at.y + off.y - tie.z * M };
+      }),
+      ends = takeoffTies(t.line).map((tie) => gantryPoint(n, this.ground, t.at, tie)),
+      leadsIn = (order: readonly number[]) =>
+        from.map((p, i): Wire => ({
+          from: p,
+          to: ends[order[i]].p,
+          at: [t.at, ends[order[i]].at],
+          kind: 'drop',
+          side: 0,
+        })),
+      // each insulator of the wall to the one of the beam that lets no two leads cross
+      crossings = (list: Wire[]) =>
+        list.reduce(
+          (sum, w, i) => sum + list.slice(i + 1).filter((o) => wiresCross(w, o)).length,
+          0,
+        ),
+      hung = ORDERS.map(leadsIn).reduce((a, b) => (crossings(b) < crossings(a) ? b : a));
+    this.add(
+      hung.map((w) => ({ ...stretch(w, 0, 1), width: WEIGHT.down })),
+      WIRE_LIVE,
+      z + 0.01,
+    );
   }
 
   /** The wires hang still: they are strung again only when the houses changed. */
