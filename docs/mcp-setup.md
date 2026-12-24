@@ -241,7 +241,8 @@ Groups (`ATLAS_GROUPS` in `src/art/index.ts`): `terrain`, `props`, `track` (with
 pages), `guideway`, `structures`, `rolling`, `wagons`, `fx`, `icons`, `people`, `tunnel`, `bridges`
 and `landmarks`. `public/assets/` ships atlas files for `terrain`, `props`, `structures`, `icons`,
 `bridges`, `landmarks` and `rolling`, plus one page per rendered vehicle
-(`rolling-<loco|wagon>_<id>-<n>`, with `-lit-` pages for the lit sets). The other `.json` files
+(`rolling-<loco|wagon>_<id>-<n>`, with `-lit-` pages for the lit sets). `structures` has a second
+page, `structures-2`, which the first one's `pages` announces. The other `.json` files
 there (`illustrated-report`, `terrain-surfaces`, `wild-surfaces`) are not atlases. A group with no
 file stays procedural.
 
