@@ -7080,6 +7080,10 @@ body.title-up #topbar .now-playing:not(.held) {
   #build-info {
     width: 300px;
   }
+  /* the bar's own first line says how to place it */
+  #build-info .panel-foot {
+    display: none;
+  }
 }
 @media (max-width: 1179px) {
   /* the game's name is no control: every menu keeps its button instead */
