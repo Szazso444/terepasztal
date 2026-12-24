@@ -2440,6 +2440,210 @@
       ]
     },
     {
+      "id": "reactor-r0",
+      "source": "assets/source/models/reactor-r0.png",
+      "frames": [
+        "structures/reactor",
+        "structures/reactor_lv2",
+        "structures/reactor_lv3",
+        "structures/reactor_lv4"
+      ]
+    },
+    {
+      "id": "reactor-r1",
+      "source": "assets/source/models/reactor-r1.png",
+      "frames": [
+        "structures/reactor_r1",
+        "structures/reactor_lv2_r1",
+        "structures/reactor_lv3_r1",
+        "structures/reactor_lv4_r1"
+      ]
+    },
+    {
+      "id": "reactor-r2",
+      "source": "assets/source/models/reactor-r2.png",
+      "frames": [
+        "structures/reactor_r2",
+        "structures/reactor_lv2_r2",
+        "structures/reactor_lv3_r2",
+        "structures/reactor_lv4_r2"
+      ]
+    },
+    {
+      "id": "reactor-r3",
+      "source": "assets/source/models/reactor-r3.png",
+      "frames": [
+        "structures/reactor_r3",
+        "structures/reactor_lv2_r3",
+        "structures/reactor_lv3_r3",
+        "structures/reactor_lv4_r3"
+      ]
+    },
+    {
+      "id": "fuel_works-r0",
+      "source": "assets/source/models/fuel_works-r0.png",
+      "frames": [
+        "structures/fuel_works",
+        "structures/fuel_works_lv2",
+        "structures/fuel_works_lv3",
+        "structures/fuel_works_lv4"
+      ]
+    },
+    {
+      "id": "fuel_works-r1",
+      "source": "assets/source/models/fuel_works-r1.png",
+      "frames": [
+        "structures/fuel_works_r1",
+        "structures/fuel_works_lv2_r1",
+        "structures/fuel_works_lv3_r1",
+        "structures/fuel_works_lv4_r1"
+      ]
+    },
+    {
+      "id": "fuel_works-r2",
+      "source": "assets/source/models/fuel_works-r2.png",
+      "frames": [
+        "structures/fuel_works_r2",
+        "structures/fuel_works_lv2_r2",
+        "structures/fuel_works_lv3_r2",
+        "structures/fuel_works_lv4_r2"
+      ]
+    },
+    {
+      "id": "fuel_works-r3",
+      "source": "assets/source/models/fuel_works-r3.png",
+      "frames": [
+        "structures/fuel_works_r3",
+        "structures/fuel_works_lv2_r3",
+        "structures/fuel_works_lv3_r3",
+        "structures/fuel_works_lv4_r3"
+      ]
+    },
+    {
+      "id": "uranium_mine-r0",
+      "source": "assets/source/models/uranium_mine-r0.png",
+      "frames": [
+        "structures/uranium_mine_1",
+        "structures/uranium_mine_2",
+        "structures/uranium_mine_3",
+        "structures/uranium_mine_4",
+        "structures/uranium_mine_5"
+      ]
+    },
+    {
+      "id": "uranium_mine-r1",
+      "source": "assets/source/models/uranium_mine-r1.png",
+      "frames": [
+        "structures/uranium_mine_1_r1",
+        "structures/uranium_mine_2_r1",
+        "structures/uranium_mine_3_r1",
+        "structures/uranium_mine_4_r1",
+        "structures/uranium_mine_5_r1"
+      ]
+    },
+    {
+      "id": "uranium_mine-r2",
+      "source": "assets/source/models/uranium_mine-r2.png",
+      "frames": [
+        "structures/uranium_mine_1_r2",
+        "structures/uranium_mine_2_r2",
+        "structures/uranium_mine_3_r2",
+        "structures/uranium_mine_4_r2",
+        "structures/uranium_mine_5_r2"
+      ]
+    },
+    {
+      "id": "uranium_mine-r3",
+      "source": "assets/source/models/uranium_mine-r3.png",
+      "frames": [
+        "structures/uranium_mine_1_r3",
+        "structures/uranium_mine_2_r3",
+        "structures/uranium_mine_3_r3",
+        "structures/uranium_mine_4_r3",
+        "structures/uranium_mine_5_r3"
+      ]
+    },
+    {
+      "id": "workshop-r0",
+      "source": "assets/source/models/workshop-r0.png",
+      "frames": [
+        "structures/workshop",
+        "structures/workshop_lv2",
+        "structures/workshop_lv3",
+        "structures/workshop_lv4"
+      ]
+    },
+    {
+      "id": "workshop-r1",
+      "source": "assets/source/models/workshop-r1.png",
+      "frames": [
+        "structures/workshop_r1",
+        "structures/workshop_lv2_r1",
+        "structures/workshop_lv3_r1",
+        "structures/workshop_lv4_r1"
+      ]
+    },
+    {
+      "id": "workshop-r2",
+      "source": "assets/source/models/workshop-r2.png",
+      "frames": [
+        "structures/workshop_r2",
+        "structures/workshop_lv2_r2",
+        "structures/workshop_lv3_r2",
+        "structures/workshop_lv4_r2"
+      ]
+    },
+    {
+      "id": "workshop-r3",
+      "source": "assets/source/models/workshop-r3.png",
+      "frames": [
+        "structures/workshop_r3",
+        "structures/workshop_lv2_r3",
+        "structures/workshop_lv3_r3",
+        "structures/workshop_lv4_r3"
+      ]
+    },
+    {
+      "id": "electronics_works-r0",
+      "source": "assets/source/models/electronics_works-r0.png",
+      "frames": [
+        "structures/electronics_works",
+        "structures/electronics_works_lv2",
+        "structures/electronics_works_lv3",
+        "structures/electronics_works_lv4"
+      ]
+    },
+    {
+      "id": "electronics_works-r1",
+      "source": "assets/source/models/electronics_works-r1.png",
+      "frames": [
+        "structures/electronics_works_r1",
+        "structures/electronics_works_lv2_r1",
+        "structures/electronics_works_lv3_r1",
+        "structures/electronics_works_lv4_r1"
+      ]
+    },
+    {
+      "id": "electronics_works-r2",
+      "source": "assets/source/models/electronics_works-r2.png",
+      "frames": [
+        "structures/electronics_works_r2",
+        "structures/electronics_works_lv2_r2",
+        "structures/electronics_works_lv3_r2",
+        "structures/electronics_works_lv4_r2"
+      ]
+    },
+    {
+      "id": "electronics_works-r3",
+      "source": "assets/source/models/electronics_works-r3.png",
+      "frames": [
+        "structures/electronics_works_r3",
+        "structures/electronics_works_lv2_r3",
+        "structures/electronics_works_lv3_r3",
+        "structures/electronics_works_lv4_r3"
+      ]
+    },
+    {
       "id": "windmill",
       "source": "assets/source/windmill-2026-10-17/windmill-a0-r0.png",
       "frames": [
@@ -2492,13 +2696,19 @@
       "width": 4089,
       "height": 3550,
       "capped": {
-        "texels": 9729903,
-        "haze": 229889,
-        "solid": 9476841,
-        "white": 73991,
-        "amber": 76767,
+        "texels": 10165884,
+        "haze": 379810,
+        "solid": 9627450,
+        "white": 191213,
+        "amber": 103240,
         "compressed": 5264
       }
+    },
+    "structures-2": {
+      "frames": 84,
+      "uniqueImages": 20,
+      "width": 3931,
+      "height": 1235
     },
     "icons": {
       "frames": 18,

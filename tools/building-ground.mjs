@@ -174,12 +174,17 @@ export function shippedFrames(group = GROUP, root = '.') {
   const png = join(root, 'public/assets', `${group}.png`);
   if (!existsSync(json) || !existsSync(png)) return { frames: new Map(), partial: true };
   const atlas = JSON.parse(readFileSync(json, 'utf8'));
-  const sheet = PNG.sync.read(readFileSync(png));
   const frames = new Map();
-  for (const [key, f] of Object.entries(atlas.frames)) {
-    const out = new PNG({ width: f.w, height: f.h });
-    PNG.bitblt(sheet, out, f.x, f.y, f.w, f.h, 0, 0);
-    frames.set(key, frameOf(key, f, atlas.resolution ?? 1, 'illustrated', out.data));
+  // the file's further pages (`pages`, src/engine/atlas.ts) lie over it, as the game lays them
+  for (let n = 1; n <= (atlas.pages ?? 1); n++) {
+    const file = join(root, 'public/assets', n > 1 ? `${group}-${n}` : group);
+    const page = n > 1 ? JSON.parse(readFileSync(`${file}.json`, 'utf8')) : atlas;
+    const sheet = PNG.sync.read(readFileSync(`${file}.png`));
+    for (const [key, f] of Object.entries(page.frames)) {
+      const out = new PNG({ width: f.w, height: f.h });
+      PNG.bitblt(sheet, out, f.x, f.y, f.w, f.h, 0, 0);
+      frames.set(key, frameOf(key, f, page.resolution ?? 1, 'illustrated', out.data));
+    }
   }
   return { frames, partial: atlas.partial === true };
 }

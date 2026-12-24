@@ -643,7 +643,10 @@ describe(`the ground data of the ${GROUP} frames`, () => {
     placed.delete('depot_maglev');
     const atlas = { has: (key) => frames.has(key) };
     const illustrated = new Set(
-      Object.keys(JSON.parse(readFileSync(`public/assets/${GROUP}.json`, 'utf8')).frames),
+      // the sheet and the second one that holds the rest
+      [GROUP, `${GROUP}-2`].flatMap((f) =>
+        Object.keys(JSON.parse(readFileSync(`public/assets/${f}.json`, 'utf8')).frames),
+      ),
     );
     const families = new Set();
     for (const key of frames.keys()) {

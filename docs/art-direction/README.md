@@ -156,8 +156,9 @@ anchors must remain attached to the correct tile.
 One picture serves all four seasons: `src/render/seasonCoat.ts` turns its leaves in autumn, lays
 snow on it in winter and blossom on an apple tree in spring, by the kind it gives each frame's name
 (`coatOf`). A new plant, stone or yard piece needs a kind there, and a new building a roof in
-`public/assets/structures-snow.png` (`assets/source/season-2026-12-23/README.md`). Leaves are found
-by their colour, green or olive, so a trunk or a wall painted that green would turn with them.
+the grey picture beside its sheet, `public/assets/structures-snow.png` or `structures-2-snow.png`
+(`assets/source/season-2026-12-23/README.md`). Leaves are found by their colour, green or olive, so
+a trunk or a wall painted that green would turn with them.
 
 The game multiplies every prop by the season tint (`SEASON_FX` in `src/sim/weather.ts`), so judge a
 prop's colour after it. Wheat in summer averages a straw gold, hue about 41 degrees and saturation

@@ -121,7 +121,7 @@
         }
       ],
       "accepts": [],
-      "art": "quarry",
+      "art": "uranium_mine",
       "terrain": "rock",
       "doors": [
         {
