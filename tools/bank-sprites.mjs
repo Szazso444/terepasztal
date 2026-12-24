@@ -3,7 +3,7 @@
  * Cuts the painted river bank pieces (rock groups, reeds, ferns, flowering shrubs) and the wild
  * plants of open land out of their sheets and packs them into the atlas group `banks`
  * (`public/assets/banks.{png,json}`), which src/render/riverBank.ts places along rivers and lake
- * shores and src/render/meadow.ts on meadows, at the edge of woods and on the moor.
+ * shores and src/render/land/places.ts on open land.
  *
  *   node tools/bank-sprites.mjs            # writes the banks atlas
  *   node tools/bank-sprites.mjs --check    # builds in memory, exits 1 if the shipped atlas differs
