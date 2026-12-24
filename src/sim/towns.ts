@@ -278,31 +278,34 @@ export class TownRegistry {
         });
       }
     this.towns = this.towns.filter((t) => stations.some((s) => s.id === t.stationId));
-    // names: "<town> <kind>" inside a founded town, the plain kind elsewhere
-    const wanted = new Map<number, string>();
-    const perTown = new Map<string, number>();
+    // names: "<town> <kind>" inside a founded town, the plain kind elsewhere. A station keeps the
+    // one it has while its base still fits: another of its kind going renumbers nobody, and a new
+    // one takes the lowest number free. A name the player typed stays, and holds its place.
+    const taken = new Set<string>();
+    const waiting: { s: Station; base: string }[] = [];
+    let changed = false;
     for (const s of stations) {
       const t = this.townOfStation(s);
       const inTown = t && (s.def.id === 'town' || this.founded(t));
       const kind = dataName(s.def);
       const base = inTown ? `${t.name} ${kind}` : kind;
       s.townName = inTown ? t.name : null;
-      const key = inTown ? `${t.id}:${s.def.id}` : `:${s.def.id}`;
-      const n = (perTown.get(key) ?? 0) + 1;
-      perTown.set(key, n);
-      wanted.set(s.id, n > 1 ? `${base} ${n}` : base);
-    }
-    let changed = false;
-    for (const s of stations) {
-      const w = wanted.get(s.id)!;
       const mine = this.assigned.get(s.id);
       const untouched = mine === undefined ? isDefaultName(s) : s.storedName === mine;
-      if (!untouched || s.storedName === w) {
-        if (mine === undefined && s.storedName === w) this.assigned.set(s.id, w);
+      if (untouched && !(isNumbered(s.storedName, base) && !taken.has(s.storedName))) {
+        waiting.push({ s, base });
         continue;
       }
-      s.storedName = w;
-      this.assigned.set(s.id, w);
+      taken.add(s.storedName);
+      if (untouched) this.assigned.set(s.id, s.storedName);
+    }
+    for (const { s, base } of waiting) {
+      let name = base;
+      for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
+      taken.add(name);
+      this.assigned.set(s.id, name);
+      if (s.storedName === name) continue;
+      s.storedName = name;
       changed = true;
     }
     for (const id of [...this.assigned.keys()])
@@ -323,7 +326,10 @@ export class TownRegistry {
 
 /** Whether a station still carries the name the builder gave it ("Farm Halt", "Farm Halt 2"). */
 function isDefaultName(s: Station) {
-  const kind = dataName(s.def);
-  if (s.storedName === kind) return true;
-  return s.storedName.startsWith(kind + ' ') && /^\d+$/.test(s.storedName.slice(kind.length + 1));
+  return isNumbered(s.storedName, dataName(s.def));
+}
+/** `base`, or `base` with a number after it. */
+function isNumbered(name: string, base: string) {
+  if (name === base) return true;
+  return name.startsWith(base + ' ') && /^\d+$/.test(name.slice(base.length + 1));
 }
