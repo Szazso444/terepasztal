@@ -1,0 +1,26 @@
+{
+  "sheets": [
+    {
+      "file": "air-a1.png",
+      "cells": 4,
+      "pieces": [
+        ["vulture", 17, 0, "part"],
+        ["vulture_beat", 15.5, 0, "part"],
+        ["eagle", 17, 0, "part"],
+        ["eagle_beat", 13, 0, "part"],
+        ["raven", 12, 0, "part"],
+        ["raven_beat", 9.5, 0, "part"],
+        ["heron", 16, 0, "part"],
+        ["stork", 17, 0, "part"],
+        ["lark", 7, 0, "part"],
+        ["hawk", 13, 0, "part"],
+        ["wild_goose", 15, 0, "part"],
+        ["owl", 13, 0, "part"],
+        ["butterfly_white", 5, 0, "part"],
+        ["butterfly_yellow", 5, 0, "part"],
+        ["butterfly_blue", 5, 0, "part"],
+        ["dragonfly", 5.5, 0, "part"]
+      ]
+    }
+  ]
+}

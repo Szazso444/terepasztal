@@ -1,0 +1,61 @@
+{
+  "sheets": [
+    {
+      "file": "places-a1.png",
+      "cells": 3,
+      "pieces": [
+        ["water_tower", 38, 0.24, "tall"],
+        ["windpump", 27, 0.23, "tall"],
+        ["windwheel", 25, 0, "part"],
+        ["wagon_wreck", 42, 0.24, "tall"],
+        ["mine", 50, 0.3, "tall"],
+        ["ore_cart", 27, 0.24, "small"],
+        ["camp", 36, 0.24, "small"],
+        ["telegraph", 23, 0.04, "trunk"],
+        ["faded_sign", 24, 0.24, "tall"]
+      ]
+    },
+    {
+      "file": "places-a1.png",
+      "cells": 3,
+      "pieces": [null, null, ["windvane", 4.5, 0, "part", [0.42, 0.18, 0.58, 0.315]]]
+    },
+    {
+      "file": "plants-a1.png",
+      "cells": 4,
+      "pieces": [
+        ["saguaro_old", 19, 0.05, "trunk"],
+        ["saguaro", 17, 0.05, "trunk"],
+        ["saguaro_young", 7.5, 0.1, "trunk"],
+        ["saguaro_stand", 34, 0.16, "tall"],
+        ["prickly_pear", 20, 0.12, "small"],
+        ["barrel_cacti", 15, 0.2, "small"],
+        ["ocotillo", 23, 0.04, "tall"],
+        ["yucca", 17, 0.2, "small"],
+        ["sagebrush", 22, 0.08, "small"],
+        ["sagebrush_small", 12, 0.1, "small"],
+        ["twisted_juniper", 38, 0.06, "trunk"],
+        ["bleached_juniper", 31, 0.06, "trunk"],
+        ["bunchgrass", 21, 0.12, "small"],
+        ["bunchgrass_small", 12, 0.08, "small"],
+        ["tumbleweed", 11, 0, "part"],
+        ["skull", 16, 0.18, "small"]
+      ]
+    },
+    {
+      "file": "rocks-a1.png",
+      "cells": 3,
+      "pieces": [
+        ["rockfall_x", 48, 0.3, "tall"],
+        ["rockfall_y", 48, 0.3, "tall"],
+        ["hoodoo", 34, 0.24, "tall"],
+        ["red_boulders", 34, 0.24, "tall"],
+        ["rock_arch", 66, 0.26, "tall"],
+        ["hoodoos", 58, 0.24, "tall"],
+        ["tilted_block", 38, 0.26, "tall"],
+        ["red_stones", 24, 0.25, "small"],
+        ["red_ledge", 46, 0.24, "tall"]
+      ]
+    }
+  ]
+}

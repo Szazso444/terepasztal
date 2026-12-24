@@ -1,0 +1,133 @@
+{
+  "resolution": 4,
+  "frames": {
+    "land_birds/vulture": {
+      "x": 476,
+      "y": 4,
+      "w": 92,
+      "h": 54,
+      "ax": 46,
+      "ay": 27
+    },
+    "land_birds/vulture_beat": {
+      "x": 576,
+      "y": 4,
+      "w": 86,
+      "h": 53,
+      "ax": 43,
+      "ay": 26.5
+    },
+    "land_birds/eagle": {
+      "x": 292,
+      "y": 4,
+      "w": 92,
+      "h": 55,
+      "ax": 46,
+      "ay": 27.5
+    },
+    "land_birds/eagle_beat": {
+      "x": 392,
+      "y": 4,
+      "w": 76,
+      "h": 55,
+      "ax": 38,
+      "ay": 27.5
+    },
+    "land_birds/raven": {
+      "x": 908,
+      "y": 4,
+      "w": 72,
+      "h": 48,
+      "ax": 36,
+      "ay": 24
+    },
+    "land_birds/raven_beat": {
+      "x": 754,
+      "y": 4,
+      "w": 62,
+      "h": 49,
+      "ax": 31,
+      "ay": 24.5
+    },
+    "land_birds/heron": {
+      "x": 104,
+      "y": 4,
+      "w": 88,
+      "h": 75,
+      "ax": 44,
+      "ay": 37.5
+    },
+    "land_birds/stork": {
+      "x": 4,
+      "y": 4,
+      "w": 92,
+      "h": 78,
+      "ax": 46,
+      "ay": 39
+    },
+    "land_birds/lark": {
+      "x": 988,
+      "y": 4,
+      "w": 52,
+      "h": 40,
+      "ax": 26,
+      "ay": 20
+    },
+    "land_birds/hawk": {
+      "x": 670,
+      "y": 4,
+      "w": 76,
+      "h": 50,
+      "ax": 38,
+      "ay": 25
+    },
+    "land_birds/wild_goose": {
+      "x": 200,
+      "y": 4,
+      "w": 84,
+      "h": 65,
+      "ax": 42,
+      "ay": 32.5
+    },
+    "land_birds/owl": {
+      "x": 824,
+      "y": 4,
+      "w": 76,
+      "h": 49,
+      "ax": 38,
+      "ay": 24.5
+    },
+    "land_birds/butterfly_white": {
+      "x": 1154,
+      "y": 4,
+      "w": 44,
+      "h": 38,
+      "ax": 22,
+      "ay": 19
+    },
+    "land_birds/butterfly_yellow": {
+      "x": 1206,
+      "y": 4,
+      "w": 44,
+      "h": 38,
+      "ax": 22,
+      "ay": 19
+    },
+    "land_birds/butterfly_blue": {
+      "x": 1048,
+      "y": 4,
+      "w": 44,
+      "h": 39,
+      "ax": 22,
+      "ay": 19.5
+    },
+    "land_birds/dragonfly": {
+      "x": 1100,
+      "y": 4,
+      "w": 46,
+      "h": 39,
+      "ax": 23,
+      "ay": 19.5
+    }
+  }
+}
