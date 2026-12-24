@@ -17,6 +17,7 @@ import {
   wireAt,
   type Ground,
   type Wire,
+  liesOn,
 } from './powerLines';
 import type { StrokeMesh } from './wireStroke';
 
@@ -132,9 +133,13 @@ describe('the drops to houses', () => {
       // from the arm's height down to the gable
       expect(wire.kind).toBe('drop');
       expect(wire.from.y).toBeLessThan(flat(from).y - 30);
-      // on the wall, under 2 m over the ground at its tile
-      const [, at] = wire.at;
-      expect((at.x + at.y) * 16 - wire.to.y).toBeCloseTo(1.8 * 6.28, 6);
+    }
+    // on the bare front corner, 14 px over its foot and a little onto the wall towards the pole:
+    // never where a window is
+    for (const [i, { wire }] of drops.entries()) {
+      const tile = flat({ ...houses[i], plant: false });
+      expect(wire.to.y - tile.y).toBeCloseTo(11 - 14);
+      expect(Math.abs(wire.to.x - tile.x - 5)).toBeCloseTo(2.5);
     }
   });
 
@@ -522,3 +527,29 @@ describe('from far off', () => {
   });
 });
 const wireAtMiddle = (wires: Wire[]) => wireAt(wires[0], 0.5);
+
+describe('the earth wire', () => {
+  it('never lies along a phase for a visible stretch, whichever way the span runs', () => {
+    let hung = 0;
+    for (const far of [5, 8, 12])
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2,
+          b = pylon(Math.round(Math.cos(a) * far), Math.round(Math.sin(a) * far));
+        for (const line of ['x', 'y'] as const) {
+          const wires = spanWires(pylon(0), b, flat, () => line),
+            earth = wires.find((w) => w.kind === 'earth');
+          if (!earth) continue;
+          hung++;
+          expect(
+            liesOn(
+              earth,
+              wires.filter((w) => w !== earth),
+            ),
+            `${far} way ${k} ${line}`,
+          ).toBeLessThanOrEqual(0.2);
+        }
+      }
+    // left out only where it must be
+    expect(hung).toBeGreaterThan(100);
+  });
+});

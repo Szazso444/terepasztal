@@ -110,8 +110,14 @@ const LV_TIES = [-1, 1].map((side) => {
 const PYLON_LAYER = 20,
   POLE_LAYER = 14,
   END_LAYER = 20;
-/** Where a house's drop is made fast: this high on the gable towards the pole. */
-const GABLE = { h: 1.8, out: 0.3, along: 0.22 };
+/**
+ * Where a house's drop is made fast: on the bare quoins of the front corner, `up` px over its
+ * foot, under the eaves and clear of every window, `aside` px onto the wall that faces the pole.
+ * The corner stands `x`, `y` px from the middle of the house's tile in every townhouse picture.
+ */
+const CORNER_AT = { x: 5, y: 11, up: 14, aside: 2.5 };
+/** The same place on the ground, for what sorts the wire: tiles from the house towards the pole. */
+const WALL = { out: 0.3, along: 0.22 };
 /** The little insulator it ends on, under the eaves. */
 const INSULATOR = 0x7d3c30;
 /** The glass cap of a pole's insulator. */
@@ -137,9 +143,9 @@ export interface ScreenBody {
   z: number;
 }
 /** How high over its middle line on the rail a vehicle's picture is, and half its thickness, px. */
-/** How far left of a wooden pole's middle the moon catches it, px, and how much of the night its wires take. */
+/** How far left of a wooden pole's middle the moon catches it, px, and its wires' colour at night. */
 const RIM_OFF = 1.2,
-  POLE_NIGHT = 0.6,
+  NETWORK_MOON = 0x6f7b98,
   /** brighter than the steel's: wood gives back less of the light */
   WOOD_RIM = 0x7b88a4;
 const BODY_UP = 13,
@@ -224,6 +230,8 @@ export interface Wire {
   at: [Vec2, Vec2];
   /** the side of the line it runs on: -1 or 1, 0 on top */
   side: number;
+  /** the share of its length it sags by, where not its kind's own */
+  sag?: number;
 }
 /** the world-pixel point of the ground at the middle of a node's corner tile */
 export type Ground = (at: PowerNode) => Point;
@@ -769,10 +777,56 @@ export function spanWires(
       side = (t: Tie[]) => way.x * (t[1].at.y - t[0].at.y) - way.y * (t[1].at.x - t[0].at.x);
     if (side(from) * side(to) < 0) to.reverse();
   }
-  return from.map((t, i) => {
+  const hung = from.map((t, i) => {
     const earth = hv && i === from.length - 1;
     return wire(t, to[i], earth ? 'earth' : hv ? 'high' : 'pole', earth ? 0 : i % 2 ? 1 : -1);
   });
+  return hv ? apart(hung) : hung;
+}
+
+/** The sags the earth wire may hang by, its own first: a taut wire is what it looks to be. */
+const EARTH_SAGS = [SAG / 4, 0, SAG / 2, SAG * 0.75, SAG];
+/** An earth wire this near a phase, px, lies on it; over more than `LIES` of its span it shows. */
+const NEAR_PX = 2.5,
+  LIES = 0.2,
+  EARTH_FADE = 0.55;
+
+/** The share of the middle of the span over which `w` runs within `NEAR_PX` of one of `others`. */
+export function liesOn(w: Wire, others: readonly Wire[]): number {
+  const lines = others.map((o) =>
+    Array.from({ length: SEGMENTS * 4 + 1 }, (_, i) => wireAt(o, i / (SEGMENTS * 4))),
+  );
+  let near = 0;
+  const N = 32;
+  for (let i = 0; i <= N; i++) {
+    const p = wireAt(w, 0.1 + (0.8 * i) / N);
+    if (
+      lines.some((line) =>
+        line.some((q) => (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) < NEAR_PX * NEAR_PX),
+      )
+    )
+      near++;
+  }
+  return near / (N + 1);
+}
+
+/**
+ * The span with its earth wire hung clear of the phases: by the sag that keeps it off them
+ * longest, and left out where every one of them would have it lie along a phase.
+ */
+function apart(wires: Wire[]): Wire[] {
+  const earth = wires.find((w) => w.kind === 'earth');
+  if (!earth) return wires;
+  const phases = wires.filter((w) => w !== earth);
+  let best = earth,
+    least = liesOn(earth, phases);
+  for (const sag of EARTH_SAGS.slice(1)) {
+    if (!least) break;
+    const hung = { ...earth, sag },
+      lies = liesOn(hung, phases);
+    if (lies < least) [best, least] = [hung, lies];
+  }
+  return wires.flatMap((w) => (w !== earth ? [w] : least > LIES ? [] : [best]));
 }
 
 /**
@@ -806,16 +860,18 @@ export function houseDrops(
       face = pole.x - house.x >= pole.y - house.y ? { x: 1, y: 0 } : { x: 0, y: 1 },
       // the wall's near end, towards the pole, so that the wire does not pass before the wall
       aside = face.x ? Math.sign(pole.y - house.y) || 1 : Math.sign(pole.x - house.x) || 1,
-      // under the eaves, which no chimney reaches down to
-      gable = over(
-        { x: house.x, y: house.y, plant: false },
-        ground,
-        {
-          x: house.x + face.x * GABLE.out + face.y * aside * GABLE.along,
-          y: house.y + face.y * GABLE.out + face.x * aside * GABLE.along,
+      foot = ground({ x: house.x, y: house.y, plant: false }),
+      // on the front corner: the +x wall shows right of it, the +y wall left
+      gable: Tie = {
+        p: {
+          x: foot.x + CORNER_AT.x + (face.x ? CORNER_AT.aside : -CORNER_AT.aside),
+          y: foot.y + CORNER_AT.y - CORNER_AT.up,
         },
-        GABLE.h,
-      ),
+        at: {
+          x: house.x + face.x * WALL.out + face.y * aside * WALL.along,
+          y: house.y + face.y * WALL.out + face.x * aside * WALL.along,
+        },
+      },
       tips = ties(pole, pole, false, ground, axisOf, armOf),
       // the insulator on the house's side of the line, the nearer of two alike
       towards = (t: Tie) =>
@@ -844,13 +900,15 @@ export function sagControl(w: Wire): Point {
   // a lead down to a Battery hangs tauter; the earth wire tauter still, so that it stays clear of
   // the phases under it
   const sag =
-    w.kind === 'earth'
-      ? SAG / 4
-      : w.kind === 'down' || w.kind === 'tap' || w.kind === 'drop'
-        ? SAG / 2
-        : w.kind === 'lead'
-          ? SAG * 2
-          : SAG;
+    w.sag !== undefined
+      ? w.sag
+      : w.kind === 'earth'
+        ? SAG / 4
+        : w.kind === 'down' || w.kind === 'tap' || w.kind === 'drop'
+          ? SAG / 2
+          : w.kind === 'lead'
+            ? SAG * 2
+            : SAG;
   // a lead that falls almost straight would hang like a plumb line: it bellies to its own side
   const aside =
     (w.kind === 'down' || w.kind === 'tap') && Math.abs(dx) < Math.abs(dy) * 0.35
@@ -897,11 +955,13 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
     shade,
     width: WIDTHS[w.kind],
     // from far off the wires must still join the pylons
-    ...((w.kind === 'high' || w.kind === 'earth' || w.kind === 'down') && {
+    ...((w.kind === 'high' || w.kind === 'down') && {
       minSolid: 0.9,
       minPx: 1.5,
     }),
     ...(w.kind === 'tap' && { minSolid: 0.7, minPx: 1.1 }),
+    // the earth wire carries nothing: paler than the phases
+    ...(w.kind === 'earth' && { fade: EARTH_FADE, minSolid: EARTH_FADE, minPx: 1 }),
     // from far off one side of a pylon's line stands for both
     fine: w.kind === 'earth' || (w.kind === 'high' && w.side < 0),
   };
@@ -963,12 +1023,11 @@ export class PowerLines {
   }
 
   /**
-   * The wires take the night; the thin ones of the wooden poles only in part, or the town's supply
-   * is lost in the dark.
+   * The network's wires take the night to one cool tone, lighter than the railway's: pylon, feed
+   * and pole wires alike, or the town's supply is lost against the grass.
    */
   private moonWire(mesh: StrokeMesh, day: number) {
-    const night = day === POLE_LIVE ? this.night * POLE_NIGHT : this.night;
-    setOwnTint(mesh, moonlit(day, night), 1 - night);
+    setOwnTint(mesh, moonlit(day, this.night, NETWORK_MOON), 1 - this.night);
   }
 
   /** the cool upper-left edge of each wooden pole, which shows only at night */

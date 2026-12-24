@@ -117,6 +117,29 @@ export interface OverheadSource {
   wires?: readonly (readonly Vec2[])[];
   /** the depth what hangs at a tile position stays under, for a building that stands before it */
   cap?(x: number, y: number): number;
+  /** the depth it is drawn over, for a building that stands behind it (`standsBehind`) */
+  floor?(x: number, y: number): number;
+}
+
+/**
+ * Does the building on `tiles` stand behind what is on tile (x, y)? It does when the tile is past
+ * it towards the camera along y, or past it along x beside its own rows. A wire there is drawn over
+ * the whole of it, however far forward the building's own depth puts it.
+ */
+export function standsBehind(
+  tiles: readonly { x: number; y: number }[],
+  x: number,
+  y: number,
+): boolean {
+  let x1 = -Infinity,
+    y0 = Infinity,
+    y1 = -Infinity;
+  for (const t of tiles) {
+    x1 = Math.max(x1, t.x);
+    y0 = Math.min(y0, t.y);
+    y1 = Math.max(y1, t.y);
+  }
+  return y > y1 || (x > x1 && y >= y0);
 }
 
 /** A point of a wire: its tile position, and where the contact wire is drawn. */
@@ -145,6 +168,7 @@ export interface WirePiece {
   contactShade: number[];
   carrierShade: number[];
   cap?: number;
+  floor?: number;
 }
 
 export interface MastPlan {
@@ -1149,6 +1173,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
         contactShade,
         carrierShade,
         cap: source.cap?.(edge.x, edge.y),
+        floor: source.floor?.(edge.x, edge.y),
       });
     }
   }

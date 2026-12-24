@@ -207,6 +207,7 @@ import { hallSquare } from './sim/townPlots';
 import { bridgeSpan } from './sim/bridges';
 import {
   buildingDef,
+  buildingFootprint,
   buildingFromJSON,
   buildingFromLevel,
   buildingAltIn,
@@ -229,7 +230,7 @@ import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines, poleShift } from './render/powerLines';
 import { OverheadLines } from './render/overheadLines';
-import { LONG_SHED_WALL, SHED_WALL } from './render/overheadPlan';
+import { LONG_SHED_WALL, SHED_WALL, standsBehind } from './render/overheadPlan';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { depotSpot, goalStop, wantsStop } from './sim/stopSpots';
 import { Notices, type Notice } from './sim/notices';
@@ -1847,6 +1848,7 @@ export class Game implements UiHost {
         return def.long ? LONG_SHED_WALL : SHED_WALL;
       },
       cap: (x, y) => this.builtBefore(x, y),
+      floor: (x, y) => this.builtBehind(x, y),
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
       poles: this.powerLines.crossings(),
@@ -2795,6 +2797,21 @@ export class Game implements UiHost {
         if (sprite) cap = Math.min(cap, sprite.zIndex - 0.02);
       }
     return cap;
+  }
+  /** The depth a wire on tile (x, y) stays over: the front of the buildings behind it. */
+  private builtBehind(x: number, y: number): number {
+    let floor = -Infinity;
+    for (let dy = -4; dy <= 0; dy++)
+      for (let dx = -4; dx <= 2; dx++) {
+        const s = this.builder.stationAt(x + dx, y + dy),
+          b = s ? undefined : this.builder.buildingAt(x + dx, y + dy);
+        if ((!s && !b) || (b && buildingDef(b.id).bridge)) continue;
+        const tiles = s ? s.footprint() : buildingFootprint(b!.id, b!.x, b!.y, b!.rot ?? 0);
+        if (!standsBehind(tiles, x, y)) continue;
+        const sprite = this.world.getStructure(s ? `station:${s.id}` : `building:${b!.x},${b!.y}`);
+        if (sprite) floor = Math.max(floor, sprite.zIndex + 0.02);
+      }
+    return floor;
   }
   private onStationChanged(s: Station, removed: boolean) {
     this.overhead?.refresh();

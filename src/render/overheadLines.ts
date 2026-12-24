@@ -88,6 +88,8 @@ interface Item {
   tunnel: boolean;
   /** the depth it stays under, for a building before it */
   cap?: number;
+  /** the depth it stays over, for a building behind it */
+  floor?: number;
   /** it hangs over its own line only (a post), or also before the lines behind */
   wide: boolean;
   /** the last body it was measured against (`cover`) */
@@ -333,7 +335,7 @@ export class OverheadLines {
     if (old && old.sig === sig) return old;
     if (old) this.drop(old);
     const item = { ...make(), sig };
-    item.z = Math.min(item.z, item.cap ?? Infinity);
+    item.z = Math.min(Math.max(item.z, item.floor ?? -Infinity), item.cap ?? Infinity);
     item.view.zIndex = item.z;
     item.view.renderable = !item.tunnel || this.glass;
     this.items.set(key, item);
@@ -375,6 +377,7 @@ export class OverheadLines {
       want: NaN,
       tunnel: w.tunnel,
       cap: w.cap,
+      floor: w.floor,
       wide: true,
     };
   }
@@ -733,7 +736,7 @@ function together(wires: readonly WirePiece[]): WirePiece[][] {
         : level('x')
           ? `x${a.x.toFixed(2)},${Math.floor(w.y / ALONG)}`
           : w.key,
-      key = `${line},${w.kind},${w.live},${w.tunnel},${w.cap}`;
+      key = `${line},${w.kind},${w.live},${w.tunnel},${w.cap},${w.floor}`;
     const list = groups.get(key);
     if (list) list.push(w);
     else groups.set(key, [w]);
@@ -743,7 +746,7 @@ function together(wires: readonly WirePiece[]): WirePiece[][] {
 
 /** What the picture of a group of wire pieces is built from, and a mast's. */
 const ofWires = (pieces: readonly WirePiece[]) =>
-    pieces.map((w) => [w.kind, w.live, w.tunnel, w.contact, w.carrier, w.droppers, w.cap]),
+    pieces.map((w) => [w.kind, w.live, w.tunnel, w.contact, w.carrier, w.droppers, w.cap, w.floor]),
   ofMast = (m: MastPlan) => [m.base, m.arm, m.live, m.stay, m.cap];
 
 /** Note each piece under every tile its contact wire is over. */

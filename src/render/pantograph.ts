@@ -169,6 +169,9 @@ export function shadowStrokes(pose: PantographPose, painted = false): Stroke[] {
   return [{ pts: [at(-FRAME_LONG_M), at(FRAME_LONG_M)], width: 3.6, colour: 0, fade: 0.3 }];
 }
 
+/** The tint of a raised arm in winter. */
+const WINTER_ARM = 0xb4bac6;
+
 interface Drawn {
   view: Container;
   shadow: StrokeMesh;
@@ -284,6 +287,8 @@ export class Pantographs {
       }
       if (d.stand) this.show(d.stand, pantographBaseFrame(carrier.angle), pose.base.x, pose.base.y);
       this.show(d.arms, picture.frame, picture.x, picture.y);
+      // against snow the arm is a tone darker, or it is lost
+      d.arms.tint = this.winter() ? WINTER_ARM : 0xffffff;
       d.view.visible = true;
       d.foot = foot;
       d.z = state.z + 0.012;
