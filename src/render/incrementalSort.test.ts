@@ -1,6 +1,6 @@
 import { Container, Sprite } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
-import { keepOrderIncrementally, markAll, sortMarked } from './incrementalSort';
+import { keepOrderIncrementally, markAll, sortMarked, sortQueued } from './incrementalSort';
 
 /** a small deterministic generator, so a failure replays */
 function rng(seed: number) {
@@ -37,7 +37,22 @@ function mirrored(fast: (layer: Container) => void, seed: number, steps: number)
   for (let step = 0; step < steps; step++) {
     const r = rand();
     if (r < 0.1) add();
-    else if (r < 0.2 && pa.length > 5) {
+    else if (r < 0.14 && pa.length > 5) {
+      // one leaves with its depth just changed, and another that left earlier comes back
+      const i = Math.floor(rand() * pa.length);
+      const z = zOf();
+      pa[i].zIndex = z;
+      pb[i].zIndex = z;
+      a.removeChild(pa[i]);
+      b.removeChild(pb[i]);
+      if (rand() < 0.5) {
+        a.sortChildren();
+        b.sortChildren();
+      }
+      const j = Math.floor(rand() * pa.length);
+      a.addChild(pa[j]);
+      b.addChild(pb[j]);
+    } else if (r < 0.2 && pa.length > 5) {
       const i = Math.floor(rand() * pa.length);
       pa[i].destroy();
       pb[i].destroy();
@@ -75,6 +90,41 @@ describe('keepOrderIncrementally', () => {
   it('gives the same order on the fallback path (no moved child allowed)', () => {
     for (let seed = 20; seed <= 24; seed++)
       mirrored((l) => keepOrderIncrementally(l, 0), seed, 100);
+  });
+
+  it('keeps the order of a child that leaves before a sort and comes back after it', () => {
+    const a = new Container(),
+      b = new Container();
+    a.sortableChildren = b.sortableChildren = true;
+    keepOrderIncrementally(a, 1);
+    const lists = [a, b].map((layer) =>
+      Array.from({ length: 20 }, (_, i) => {
+        const s = new Sprite();
+        s.zIndex = i;
+        return layer.addChild(s);
+      }),
+    );
+    const both = (f: (layer: Container, list: Sprite[]) => void) => {
+      f(a, lists[0]);
+      f(b, lists[1]);
+    };
+    const same = () => {
+      both((layer) => {
+        layer.sortDirty = true;
+        layer.sortChildren();
+      });
+      expect(a.children.map((c) => lists[0].indexOf(c as Sprite))).toEqual(
+        b.children.map((c) => lists[1].indexOf(c as Sprite)),
+      );
+    };
+    same();
+    both((layer, list) => {
+      list[3].zIndex = 12.5;
+      layer.removeChild(list[3]);
+    });
+    same();
+    both((layer, list) => layer.addChild(list[3]));
+    same();
   });
 
   it('keeps the order when a child already in the layer is moved, with no event to tell of it', () => {
@@ -219,5 +269,82 @@ describe('sortMarked', () => {
         expect(ids(items)).toEqual(want);
       }
     }
+  });
+});
+
+describe('sortQueued', () => {
+  type Queued = Item & { _at?: number };
+  const make = (n: number, z: (i: number) => number): Queued[] =>
+    Array.from({ length: n }, (_, i) => ({ _zIndex: z(i), id: i, _at: i }));
+
+  it('gives the stable order whatever moved, with places that drifted or are unknown', () => {
+    const paths = new Set<string>();
+    for (let seed = 1; seed <= 200; seed++) {
+      const rand = rng(seed * 104729);
+      let next = 1000;
+      const items = make(2 + Math.floor(rand() * 300), () => Math.floor(rand() * 30));
+      items.sort((a, b) => a._zIndex - b._zIndex);
+      for (let round = 0; round < 20; round++) {
+        const queued: Queued[] = [];
+        // some leave: the places the others were noted at drift
+        while (items.length > 2 && rand() < 0.4) items.splice(Math.floor(rand() * items.length), 1);
+        const k = Math.floor(rand() * rand() * 30);
+        for (let m = 0; m < k; m++) {
+          let item: Queued;
+          if (rand() < 0.25) {
+            // one joins, at the end or anywhere, with or without a noted place
+            item = { _zIndex: 0, id: next++, _at: rand() < 0.5 ? undefined : items.length + 5 };
+            items.splice(rand() < 0.7 ? items.length : Math.floor(rand() * items.length), 0, item);
+          } else item = items[Math.floor(rand() * items.length)];
+          set(item, Math.floor(rand() * 30) / (rand() < 0.2 ? 2 : 1));
+          queued.push(item);
+          if (rand() < 0.1) queued.push(item);
+        }
+        const want = sortedIds(items);
+        paths.add(sortQueued(items, queued, round % 7 === 6 ? 0 : items.length));
+        expect(ids(items)).toEqual(want);
+      }
+    }
+    expect([...paths].sort()).toEqual(['full', 'inOrder', 'merged']);
+  });
+
+  it('visits only what moved: one child in a layer of 100 000', () => {
+    let reads = 0,
+      writes = 0;
+    const items = Array.from({ length: 100_000 }, (_, i) => {
+      let z = i,
+        flag = 0;
+      return {
+        id: i,
+        _at: i,
+        get _zIndex() {
+          reads++;
+          return z;
+        },
+        set _zIndex(v) {
+          z = v;
+        },
+        get _moved() {
+          reads++;
+          return flag;
+        },
+        set _moved(v) {
+          flag = v;
+        },
+      };
+    });
+    const counted = new Proxy(items, {
+      set(target, key, value) {
+        writes++;
+        return Reflect.set(target, key, value);
+      },
+    });
+    const one = items[500];
+    set(one, 530.5);
+    expect(sortQueued(counted, [one], 10_000)).toBe('merged');
+    expect(items[530]).toBe(one);
+    // two binary searches, and the thirty it passed shifted by one
+    expect(reads).toBeLessThan(50);
+    expect(writes).toBe(31);
   });
 });
