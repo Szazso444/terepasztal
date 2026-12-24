@@ -73,9 +73,9 @@ describe('the recipes of a chain', () => {
 
   it('runs the simple chain on its own recipe where a works has one', () => {
     setSupplyMode('simple');
-    expect(buildingRecipe(block('plastics_works')).in).toEqual({ oil: 2 });
+    expect(buildingRecipe(block('plastics_works')).in).toEqual({ oil: 1, coal: 3 });
     setSupplyMode('full');
-    expect(buildingRecipe(block('plastics_works')).in).toEqual({ crude: 4 });
+    expect(buildingRecipe(block('plastics_works')).in).toEqual({ crude: 2, coal: 2 });
   });
 
   it('lets a power plant fall back on oil only where oil is made', () => {

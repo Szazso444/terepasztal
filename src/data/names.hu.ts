@@ -387,7 +387,7 @@ export const HU_NAMES = {
       name: 'Elektronikai üzem',
       flavor: 'Huzalból és vasból elektronikát szerel össze.',
     },
-    plastics_works: { name: 'Műanyaggyár', flavor: 'Olajból műanyagot bont.' },
+    plastics_works: { name: 'Műanyaggyár', flavor: 'Széntűz fölött olajból műanyagot bont.' },
     luxury_works: {
       name: 'Luxuscikkgyár',
       flavor: 'Elektronikából és műanyagból a legdrágább holmikat készíti.',

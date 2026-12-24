@@ -105,7 +105,7 @@
     "class": "bulk",
     "basic": false,
     "tier": 3,
-    "price": 420,
+    "price": 195,
     "color": "cargoElectronics",
     "weight": 0.3
   },
@@ -115,7 +115,7 @@
     "class": "bulk",
     "basic": false,
     "tier": 4,
-    "price": 260,
+    "price": 180,
     "color": "cargoPlastics",
     "weight": 0.5
   },
@@ -125,7 +125,7 @@
     "class": "bulk",
     "basic": false,
     "tier": 5,
-    "price": 700,
+    "price": 480,
     "color": "cargoLuxury",
     "weight": 0.3
   }
