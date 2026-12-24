@@ -264,6 +264,32 @@ def collar(a, ax, ay, seed, way, count, tall):
     return over(blades(True), over(post, over(blades(False), out)))
 
 
+def weathered(a, ax, ay, seed):
+    """`a`, a mast's picture before its shadow: the ground's warm light on the foot of the steel, and one or two broad
+    patches where the paint has worn, another on each picture."""
+    rng = np.random.default_rng(seed)
+    h, w = a.shape[:2]
+    ys, xs = np.mgrid[0:h, 0:w].astype(float)
+    metre = boats.TILE * math.cos(math.radians(30)) * TEXELS / TILE_M
+    up = (ay - ys) / metre
+    post = (np.abs(xs - ax) < 9) & (up > 0.32)
+    rgb = a[..., :3].copy()
+    luma = rgb @ np.array([0.299, 0.587, 0.114])
+
+    def mix(colour, much):
+        # by the paint's own light, so that lines and edges stay
+        paint = np.array(colour) / 255 * (0.35 + 1.0 * luma[..., None])
+        much = (much * post)[..., None]
+        rgb[:] = rgb * (1 - much) + paint * much
+
+    mix((196, 164, 112), 0.42 * np.exp(-((np.clip(up - 0.3, 0, None) / 1.0) ** 2)))
+    for at in rng.permutation([rng.uniform(1.7, 3.2), rng.uniform(4.2, 5.8)])[: rng.integers(1, 3)]:
+        side, tall = rng.uniform(-3, 3), rng.uniform(0.35, 0.65)
+        far = np.hypot((xs - ax - side) / 7, (up - at - 0.12 * np.sin(xs * 0.9 + seed)) / tall)
+        mix((176, 138, 104), 0.34 * np.clip((1.1 - far) / 0.5, 0, 1))
+    return np.concatenate([np.clip(rgb, 0, 1), a[..., 3:]], -1)
+
+
 def tuft(k, count, reach, tall):
     """Blades of grass about the foot, thickest in front."""
     for i in range(count):
@@ -582,6 +608,8 @@ def main():
             meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': round(x), 'ay': round(y)}
             print(name, meta[name], flush=True)
             continue
+        if kind in ('mast', 'mast_end'):
+            a = weathered(a, ax, ay, sum(map(ord, name)))
         # room for the shadow, which falls to the lower right
         deep, reach = SHADE[kind]
         out_x, out_y = math.ceil(0.7 * 32 * TEXELS * reach) + 16, math.ceil(1.3 * 16 * TEXELS * reach) + 16
