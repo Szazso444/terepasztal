@@ -135,7 +135,7 @@ describe('the categories', () => {
   });
 
   it('take no types from the mock: Battery is the name, not Substation', () => {
-    expect(names(cat('works'), 'power')).toEqual(['Power Plant', 'Hydro Plant', 'Battery']);
+    expect(names(cat('works'), 'power')).toEqual(['Power Plant', 'Hydro Plant', 'Reactor', 'Battery']);
   });
 });
 
@@ -174,6 +174,7 @@ describe('where a def is listed', () => {
       'Quarry',
       'Water Pump',
       'Harbour',
+      'Uranium Mine',
     ]);
   });
   it('puts the Townhouse with what has residents and the Laboratory, and services with the rest of the decor', () => {
@@ -354,6 +355,7 @@ describe('the full production chain', () => {
       'Colliery',
       'Oil Derrick',
       'Copper Mine',
+      'Uranium Mine',
     ]);
     expect(names(cat('works'), 'processing')).toEqual([
       'Windmill',
