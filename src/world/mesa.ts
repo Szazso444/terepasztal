@@ -60,7 +60,7 @@ export const mesaSeed = (seed: number) => 1 + Math.floor(hash2(seed, 10, 9173) *
 /** The wavelength of the noise that picks the mesa out of the desert, in tiles. */
 const PATCH_SCALE = 60;
 /** The noise above which desert is mesa: between a third and a half of all desert land. */
-export const PATCH_LINE = 0.445;
+export const PATCH_LINE = 0.42;
 /**
  * A patch is built on disks of this radius that are eligible all through (177 tiles each), so there
  * is no patch under 150 tiles and no crumb.
