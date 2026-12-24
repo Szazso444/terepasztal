@@ -438,8 +438,10 @@ function supportsOf(run: Run): number[] {
     const from = out[out.length - 1],
       to = run.length - c.to > STUB ? c.to : run.length,
       at = (i: number, n: number) => from + ((to - from) * i) / n;
-    // a quarter turn wide enough for them takes three chords, so that none ends in a hard point
-    let n = c.turn > 1 ? (to - from > 1.5 ? 3 : 2) : 1;
+    // a quarter turn wide enough for them takes three chords, so that none ends in a hard point;
+    // not at a switch, where another road's masts stand close by
+    const atSwitch = run.ends.some((e) => e.edges.length > 2);
+    let n = c.turn > 1 ? (!atSwitch && to - from > 1.5 ? 3 : 2) : 1;
     while (n < 12 && [...Array(n).keys()].some((i) => tooWide(run, at(i, n), at(i + 1, n)))) n++;
     for (let i = 1; i <= n; i++) out.push(at(i, n));
   }
