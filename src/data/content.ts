@@ -181,6 +181,13 @@ export interface LocoDef extends RenderedModelFields {
   controlClass?: string;
   /** electric: which supply it can draw from */
   collector?: Collector;
+  /**
+   * its own ceiling of acceleration and its own braking, tiles per second per second, and how many
+   * times a station's loading rate its train loads and unloads at (missing: those of every train)
+   */
+  accel?: number;
+  brake?: number;
+  loadMul?: number;
   /** fitted with in-cab signalling equipment (runs at in-cab headway where the level has it) */
   inCab?: boolean;
   /**

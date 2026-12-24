@@ -392,3 +392,62 @@ describe('luxury', () => {
     }
   });
 });
+
+/** Fares in seven game minutes of one train of six cars between two halts `len` tiles apart. */
+function fares(cls: 'hyperloop' | 'maglev', len: number) {
+  const [depot, engine, car] =
+    cls === 'hyperloop'
+      ? ['tube_terminal', 'hyperloop_pod', 'hyperloop_car']
+      : ['maglev_depot', 'scmaglev', 'scmaglev_car'];
+  const w = simWorld({ terrain: 'grass', size: len + 40 });
+  w.builder.free = true;
+  const home = station(w, depot, 4, ROW);
+  station(w, depot, 20 + len, ROW);
+  for (let x = 3; x < 30 + len; x++)
+    if (!w.track.has(x, ROW)) w.builder.placeTrack(x, ROW, { kind: 'straight', cls }, 1);
+  const halts = [12, 12 + len].map((x) => station(w, 'station', x, ROW + 1));
+  for (const s of halts) s.level = 6;
+  w.fleet.onGrid = () => true;
+  const uid = (id: string) => w.inventory.add(id, 0).uid;
+  const t = w.fleet.create(
+    [uid(engine)],
+    Array.from({ length: 6 }, () => uid(car)),
+    halts.map((s) => s.id),
+    undefined,
+    'schedule',
+    home.id,
+  );
+  if (typeof t === 'string') throw new Error(t);
+  const from = w.economy.money;
+  run(
+    w,
+    () => {
+      // as many passengers as it can carry, and current enough
+      for (const s of halts) s.store('passengers', 1000);
+      w.stores.grid.add('power', 100);
+      return false;
+    },
+    420 / GDT,
+  );
+  return {
+    earned: w.economy.money - from,
+    seats: t.wagons.reduce((n, c) => n + c.def.capacity, 0),
+  };
+}
+
+describe('the tube as the last age reward', () => {
+  it('out-earns a guideway of its length by far, seat for seat, when the line is long', () => {
+    const tube = fares('hyperloop', 120);
+    const guideway = fares('maglev', 120);
+    expect(tube.seats).toBe(guideway.seats);
+    expect(guideway.earned).toBeGreaterThan(0);
+    expect(tube.earned).toBeGreaterThan(guideway.earned * 1.5);
+  }, 30_000);
+
+  it('has its own pace of driving and loading, and changes no other train', () => {
+    for (const l of content.locomotives) {
+      const own = [l.accel, l.brake, l.loadMul].some((v) => v !== undefined);
+      expect(own, l.id).toBe(l.id === 'hyperloop_pod');
+    }
+  });
+});
