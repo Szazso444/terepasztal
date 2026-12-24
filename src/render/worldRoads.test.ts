@@ -437,18 +437,18 @@ describe('worn track', () => {
 });
 
 describe('the level-crossing deck', () => {
-  it('lies in its own layer over the track, under the lights, the harvest highlight and objects', () => {
+  it('lies in its own layer over the track, under the lights, objects and the harvest highlight', () => {
     const { world } = roadWorld();
     const at = (c: Container) => world.root.getChildIndex(c);
     expect(at(world.track)).toBeLessThan(at(world.crossings));
     expect(at(world.crossings)).toBeLessThan(at(world.lights));
-    expect(at(world.lights)).toBeLessThan(at(world.harvest.layer));
-    expect(at(world.harvest.layer)).toBeLessThan(at(world.objects));
-    // the game puts the night overlay in at the harvest layer's index: over the decks
+    expect(at(world.lights)).toBeLessThan(at(world.objects));
+    expect(at(world.objects)).toBeLessThan(at(world.harvest.layer));
+    // the game puts the night overlay in at the night floor's index: over the decks
     const night = new Container();
-    world.root.addChildAt(night, at(world.harvest.layer));
+    world.root.addChildAt(night, at(world.nightFloor));
     expect(at(world.crossings)).toBeLessThan(at(night));
-    expect(at(night)).toBeLessThan(at(world.harvest.layer));
+    expect(at(night)).toBeLessThan(at(world.objects));
   });
 
   const PIECES: { name: string; piece: TrackPiece; deck: string | null }[] = [
