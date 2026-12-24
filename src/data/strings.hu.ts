@@ -3079,6 +3079,8 @@ export const HU: Strings = {
     perSec: (v: number) => `${v} / mp`,
     maxed: 'Legmagasabb szint',
     demolish: 'Bontás',
+    demolishAsk: (name: string) => `${name} bontása?`,
+    demolishTrains: (names: string) => `Vonatok → ${names}`,
     rename: 'Átnevezés',
     renameTitle: 'Állomás átnevezése',
     renameHint: 'Az állomás új neve.',

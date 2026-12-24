@@ -2525,6 +2525,17 @@ export class BuildController {
   }
 
   removeAt(x: number, y: number): boolean {
+    // a station that trains name is asked about first; it goes, if at all, on the answer
+    const st = this.builder.stationAt(x, y);
+    const go = () => {
+      if (st && this.builder.stations.includes(st)) this.removeNow(x, y);
+    };
+    if (st && !this.outOfReach(x, y) && this.demolishAsk?.(st, go)) return true;
+    return this.removeNow(x, y);
+  }
+  /** Ask before a station goes: true when it asked, and `go` takes it down on a yes. */
+  demolishAsk: ((s: Station, go: () => void) => boolean) | null = null;
+  private removeNow(x: number, y: number): boolean {
     // what the store holds before and after is what came back: the refund share rounds down, so a
     // small piece can give nothing, and the player is told so rather than left to look at the bar
     const store = this.builder.refundStoreAt(x, y);

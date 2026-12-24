@@ -91,6 +91,8 @@ export interface StationPanelHost {
   stuckFor(id: number): number | null;
   toast(m: string, k?: 'info' | 'warn' | 'good'): void;
   onClose(): void;
+  /** Take the station down, asking first where trains name it. */
+  demolish: (s: Station) => void;
   onRenameTown(t: Town): void;
   /** a train's row: pick it, which opens its panel in this one's place */
   onTrain(t: Train): void;
@@ -377,14 +379,7 @@ export class StationPanel {
     this.footKey = key;
     this.foot.replaceChildren(
       btn(town ? STR.station.renameTown : STR.station.rename, () => this.rename(s), 'small'),
-      btn(
-        STR.station.demolish,
-        () => {
-          this.h.commands.act(() => this.h.builder.removeStation(s));
-          this.close();
-        },
-        'small',
-      ),
+      btn(STR.station.demolish, () => this.h.demolish(s), 'small'),
     );
   }
 

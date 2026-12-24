@@ -3515,6 +3515,8 @@ const EN = {
     perSec: (v: number) => `${v} / s`,
     maxed: 'Max level',
     demolish: 'Demolish',
+    demolishAsk: (name: string) => `Demolish ${name}?`,
+    demolishTrains: (names: string) => `Trains → ${names}`,
     rename: 'Rename',
     renameTitle: 'Rename station',
     renameHint: 'The new name of this station.',
