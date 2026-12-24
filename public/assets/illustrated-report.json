@@ -2117,6 +2117,27 @@
       ]
     },
     {
+      "id": "electric-shed_anchor-x",
+      "source": "assets/source/electric-2026-12-23/shed_anchor-x.png",
+      "frames": [
+        "structures/shed_anchor_x"
+      ]
+    },
+    {
+      "id": "electric-shed_anchor-y",
+      "source": "assets/source/electric-2026-12-23/shed_anchor-y.png",
+      "frames": [
+        "structures/shed_anchor_y"
+      ]
+    },
+    {
+      "id": "electric-service_bracket",
+      "source": "assets/source/electric-2026-12-23/service_bracket.png",
+      "frames": [
+        "structures/service_bracket"
+      ]
+    },
+    {
       "id": "electric-takeoff-x",
       "source": "assets/source/electric-2026-12-23/takeoff-x.png",
       "frames": [
@@ -2179,15 +2200,15 @@
       }
     },
     "structures": {
-      "frames": 197,
-      "uniqueImages": 99,
+      "frames": 200,
+      "uniqueImages": 102,
       "width": 4025,
       "height": 3095,
       "capped": {
-        "texels": 9718927,
-        "haze": 227236,
-        "solid": 9468538,
-        "white": 73979,
+        "texels": 9718879,
+        "haze": 227281,
+        "solid": 9468441,
+        "white": 73983,
         "amber": 76767,
         "compressed": 5264
       }

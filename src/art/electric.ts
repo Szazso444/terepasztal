@@ -38,6 +38,11 @@ export const MAST = { height: 8.0, reach: 3.0, contact: 6.1, carrier: 7.3 } as c
  * from its middle along the beam, `at` metres over its foot.
  */
 export const TAKEOFF = { height: 4.0, at: 4.0, across: [-1.8, 0, 1.8] } as const;
+/**
+ * Where a wire ends on a shed's gable: a plate and two insulators, `reach` metres out from the wall,
+ * the carrier's over the contact wire's. The picture is anchored where the contact wire meets the wall.
+ */
+export const SHED_ANCHOR = { reach: 0.62, carrier: 0.45 } as const;
 /** The concrete block in the ground that a mast's stay is tied to, at its eye. */
 export const STAY_ANCHOR = { at: 0.5 } as const;
 
@@ -81,6 +86,13 @@ export const mastFrame = (toTrack: number) =>
   `structures/mast_${((Math.round(toTrack / MAST_TURN) % MAST_TURNS) + MAST_TURNS) % MAST_TURNS}`;
 export const pylonFrame = (axis: LineAxis) => `structures/pylon_${axis}`;
 export const takeoffFrame = (axis: LineAxis) => `structures/takeoff_${axis}`;
+/** For a line that leaves the wall towards tile +x or +y, the two ways a gable shows. */
+export const shedAnchorFrame = (axis: LineAxis) => `structures/shed_anchor_${axis}`;
+/**
+ * The bracket a house's wire is tied to, reaching 0.5 m out of the wall towards tile +x; mirrored it
+ * serves the other visible wall. It is anchored on its insulator's top, where the wire ends.
+ */
+export const SERVICE_BRACKET_FRAME = 'structures/service_bracket';
 export const STAY_ANCHOR_FRAME = 'structures/stay_anchor';
 export const powerPoleFrame = (axis: LineAxis) => `structures/power_line_${axis}`;
 export const tallPoleFrame = (axis: LineAxis) => `structures/power_line_tall_${axis}`;
@@ -198,6 +210,23 @@ function stayAnchor(): PixelBuf {
   return b;
 }
 
+function shedAnchor(axis: LineAxis): PixelBuf {
+  const b = new PixelBuf(W, H);
+  const at = (out: number, across: number, z: number) => placed(axis, across, out, z);
+  for (const s of [-1, 0, 1]) bar(b, at(0, s * 0.2, -0.3), at(0, s * 0.2, 0.75), PAL.iron[0]);
+  for (const z of [0, SHED_ANCHOR.carrier])
+    bar(b, at(0, 0, z), at(SHED_ANCHOR.reach, 0, z), PAL.white);
+  return b;
+}
+
+function serviceBracket(): PixelBuf {
+  const b = new PixelBuf(W, H);
+  bar(b, [-0.5, 0, -0.4], [-0.5, 0, 0], PAL.iron[0]);
+  bar(b, [-0.5, 0, -0.2], [0, 0, -0.2], PAL.iron[2]);
+  bar(b, [0, 0, -0.2], [0, 0, 0], PAL.white);
+  return b;
+}
+
 /** The plain names are the first picture of each, for menus. */
 export function addElectricFrames(ab: AtlasBuilder) {
   const add = (key: string, b: PixelBuf) => ab.add(key, b.toImageData(), OX, OY);
@@ -206,6 +235,7 @@ export function addElectricFrames(ab: AtlasBuilder) {
     add(powerPoleFrame(axis), powerPole(axis));
     add(tallPoleFrame(axis), powerPole(axis, POWER_POLE_TALL));
     add(takeoffFrame(axis), takeoff(axis));
+    add(shedAnchorFrame(axis), shedAnchor(axis));
   }
   for (let k = 0; k < MAST_TURNS; k++) add(`structures/mast_${k}`, mast(k));
   add('structures/pylon', pylon('x'));
@@ -214,4 +244,5 @@ export function addElectricFrames(ab: AtlasBuilder) {
   add('structures/mast_post', mast(null));
   add('structures/takeoff', takeoff('x'));
   add(STAY_ANCHOR_FRAME, stayAnchor());
+  add(SERVICE_BRACKET_FRAME, serviceBracket());
 }

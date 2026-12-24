@@ -18,6 +18,8 @@ python tools/asset-pipeline/electric/render.py --out assets/source/electric-2026
 | `mast_post`               | `structures/mast_post`            | the mast without a bracket                                                                                               |
 | `takeoff-x`, `-y`         | `structures/takeoff_<..>`         | steel gantry on concrete, 5 m wide and 4 m high, three insulators; for a plant's roof or wall, turned as the pylon       |
 | `stay_anchor`             | `structures/stay_anchor`          | concrete block in the grass, its eye 0.5 m up                                                                            |
+| `shed_anchor-x`, `-y`     | `structures/shed_anchor_<..>`     | the plate and two insulators a wire ends on, on a shed's gable                                                           |
+| `service_bracket`         | `structures/service_bracket`      | the bracket on a house for the wire from a pole                                                                          |
 
 `structures/pylon`, `power_line`, `mast` and `takeoff` show the first picture of each.
 The shadow on the ground is in the picture, in the light and colour of the buildings' own
