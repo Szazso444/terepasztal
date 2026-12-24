@@ -157,7 +157,9 @@ describe('a player who does what the card says', () => {
   const games = [
     ['normal', 4242, 5],
     ['normal', 7, 5],
-    ['normal', 1234, 5],
+    // the poorest start land: ground for one lumber yard and two quarries. The card has land bought
+    // at minute five, and the money for it is not there for iron
+    ['normal', 1234, 3],
     ['easy', 4242, 5],
     // Hard keeps each depot's coal apart: a second depot has none, so no engine is offered for it
     ['hard', 4242, 1],

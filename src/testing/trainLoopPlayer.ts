@@ -725,8 +725,14 @@ export class LoopPlayer {
 
   protected add(id: string): boolean {
     if (!this.covered(id)) return false;
-    return content.buildings.some((b) => b.id === id) ? this.addWorks(id) : this.addStation(id);
+    if (content.buildings.some((b) => b.id === id)) return this.addWorks(id);
+    const done = this.addStation(id);
+    // its rails run where they do: what finds no free ground beside them is done without
+    if (!done && stationDef(id).terrain) this.barren.add(id);
+    return done;
   }
+  /** the harvesters with no free ground left beside the rails */
+  private readonly barren = new Set<string>();
 
   protected coalWorks() {
     if (supplyOfMode(this.opts.mode) !== 'full') return 'kiln';
@@ -987,7 +993,7 @@ export class LoopPlayer {
     this.fuelCare();
     const missing = this.base().filter((id, i, l) => {
       const before = l.slice(0, i).filter((x) => x === id).length;
-      return this.count(id) <= before;
+      return this.count(id) <= before && !this.barren.has(id);
     });
     // one thing at a time, in order; what cannot be had yet waits
     if (missing.length) {
