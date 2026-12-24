@@ -9,7 +9,7 @@
 import { BufferImageSource, Mesh, MeshGeometry, Rectangle, Texture, type Graphics } from 'pixi.js';
 import type { Vec2 } from '../engine/iso';
 
-/** Widths in world px. */
+/** Widths in world px: the contact wire heaviest, then the pylons', then the low voltage's. */
 export const WEIGHT = {
   contact: 1.05,
   carrier: 0.5,
@@ -17,13 +17,13 @@ export const WEIGHT = {
   bracket: 1,
   stay: 0.65,
   /** between wooden poles, the telegraph's weight */
-  pole: 0.65,
+  pole: 0.45,
   /** high voltage, the thinnest seen from afar */
-  high: 0.5,
+  high: 0.65,
   /** the high-voltage feeder from mast to mast, behind the contact wire's weight */
   feeder: 0.5,
-  down: 0.45,
-  earth: 0.4,
+  down: 0.65,
+  earth: 0.5,
 } as const;
 
 /** The colour of a wire with current, a soft blue-grey brown, and of one without, plain steel. */
@@ -32,6 +32,14 @@ export const WIRE_LIVE = 0x7b6e78;
 export const WIRE_DEAD = 0xa3a7b0;
 /** How bright a wire's lower side is against its upper: the light is upper left. */
 export const SHADOW_SIDE = 0.6;
+/**
+ * The tint of the overhead line's wires by day, live and dead: the pale upper side of the contact
+ * wire, the rest of them `DARK` as bright.
+ */
+export const OVERHEAD_LIVE = 0xaaa3ae,
+  OVERHEAD_DEAD = 0xd2d6de;
+/** The wooden pole line's wires, thinner and lighter than the railway's and the pylons'. */
+export const POLE_LIVE = 0x877f8a;
 /** A wire's lit side in deep night: as dark a grey-blue as the masts' steel there. */
 const MOON = 0x586580;
 
@@ -68,8 +76,14 @@ export interface Stroke {
   taper?: number;
   /** how solid it is, for a soft shadow; 1 where not given */
   fade?: number;
-  /** dark all over, without the lit upper side: a wire over pale ground */
-  flat?: boolean;
+  /**
+   * `dark` all over, a wire over pale ground; `edged` dark with a pale upper side that shows it
+   * against dark paint and ballast alike. Without it the upper side is the wire's colour and the
+   * lower a shade of it.
+   */
+  look?: 'dark' | 'edged';
+  /** shown as a plain lit wire whatever its `look`: by night */
+  lit?: boolean;
   /** never fainter than this, nor thinner than `minPx` on the screen: a wire seen from far off */
   minSolid?: number;
   minPx?: number;
@@ -89,8 +103,10 @@ const SHADES = 16,
   ROWS = 4;
 /** How dark a wire is at its insulators, against its middle. */
 const END_SHADE = 0.68;
-/** A flat wire is this much darker still than a lit wire's lower side. */
-const FLAT_DARK = 0.92;
+/** The dark of a `dark` or `edged` wire, as a share of its tint. */
+const DARK = 0.37;
+/** The blocks of the shade strip, `SHADES` columns each. */
+const BLOCKS = ['lit', 'dark', 'edged'] as const;
 
 /**
  * A strip texture: `columns` colours side by side, and for each of `STEPS` opacities a block of
@@ -122,16 +138,23 @@ export function stripTexture(
 
 let shadeStrip: Texture | null = null;
 function shades(): Texture {
-  // the shades of a wire with its upper side lit, and after them the same of a flat dark one
-  const flat = (x: number) => (x < SHADES ? 1 : SHADOW_SIDE * FLAT_DARK);
+  const column = (x: number) => BLOCKS[Math.floor(x / SHADES)];
   return (shadeStrip ??= stripTexture(
-    Array.from({ length: SHADES * 2 }, (_, i) => {
+    Array.from({ length: SHADES * BLOCKS.length }, (_, i) => {
       const v = Math.round(255 * (END_SHADE + ((1 - END_SHADE) * (i % SHADES)) / (SHADES - 1)));
       return (v << 16) | (v << 8) | v;
     }),
-    (x) => (x < SHADES ? SHADOW_SIDE : flat(x)),
-    flat,
+    (x) => (column(x) === 'lit' ? SHADOW_SIDE : DARK),
+    (x) => (column(x) === 'dark' ? DARK : 1),
   ));
+}
+
+/** Where point `i` of a stroke lies across the shade strip. */
+function uvOf(s: Stroke, i: number, columns: number): number {
+  const look = s.lit ? 'lit' : (s.look ?? 'lit'),
+    // a dark or edged wire is one colour from end to end
+    shade = look === 'lit' ? Math.max(0, Math.min(1, s.shade?.[i] ?? 1)) : 1;
+  return (BLOCKS.indexOf(look) * SHADES + shade * (SHADES - 1) + 0.5) / columns;
 }
 
 /**
@@ -158,14 +181,7 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
       top = ((step - 1) * ROWS + 0.5) / h,
       bottom = (step * ROWS - 0.5) / h,
       u = (i: number) =>
-        s.colour !== undefined
-          ? (s.colour + 0.5) / columns
-          : // the shade strip holds the lit shades and then the flat ones
-            // a flat one is one colour from end to end
-            (Math.max(0, Math.min(1, s.flat ? 1 : (s.shade?.[i] ?? 1))) * (SHADES - 1) +
-              (s.flat ? SHADES : 0) +
-              0.5) /
-            columns;
+        s.colour !== undefined ? (s.colour + 0.5) / columns : uvOf(s, i, columns);
     for (let i = 1; i < s.pts.length; i++) {
       // taken left to right, so that the strip's first row is the one on top
       const back = s.pts[i].x < s.pts[i - 1].x,
@@ -223,7 +239,7 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
     });
     geometry.batchMode = 'batch';
     super({ geometry, texture: palette ?? shades() });
-    this.columns = palette ? palette.width : SHADES * 2;
+    this.columns = palette ? palette.width : SHADES * BLOCKS.length;
     this.cullable = true;
     (this as unknown as { _roundPixels: number })._roundPixels = UNROUNDED;
     // its box, kept so that culling does not measure the vertices each frame
@@ -253,10 +269,10 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
     Object.assign(this.box, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
   }
 
-  /** Every line dark all over, or lit on its upper side. */
-  setFlat(flat: boolean) {
-    if (this.strokes.every((s) => !!s.flat === flat)) return;
-    this.set(this.strokes.map((s) => ({ ...s, flat })));
+  /** Every line a plain lit one, or as its `look` says. */
+  setLit(lit: boolean) {
+    if (this.strokes.every((s) => !!s.lit === lit)) return;
+    this.set(this.strokes.map((s) => ({ ...s, lit })));
   }
 
   /** The screen scale moved: the widths are worked out again when it moved enough to show. */

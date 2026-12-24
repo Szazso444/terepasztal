@@ -2313,6 +2313,34 @@
       ]
     },
     {
+      "id": "electric-plant_bracket-x",
+      "source": "assets/source/electric-2026-12-23/plant_bracket-x.png",
+      "frames": [
+        "structures/plant_bracket_x"
+      ]
+    },
+    {
+      "id": "electric-plant_bracket-y",
+      "source": "assets/source/electric-2026-12-23/plant_bracket-y.png",
+      "frames": [
+        "structures/plant_bracket_y"
+      ]
+    },
+    {
+      "id": "electric-plant_bracket_small-x",
+      "source": "assets/source/electric-2026-12-23/plant_bracket_small-x.png",
+      "frames": [
+        "structures/plant_bracket_small_x"
+      ]
+    },
+    {
+      "id": "electric-plant_bracket_small-y",
+      "source": "assets/source/electric-2026-12-23/plant_bracket_small-y.png",
+      "frames": [
+        "structures/plant_bracket_small_y"
+      ]
+    },
+    {
       "id": "electric-takeoff-x",
       "source": "assets/source/electric-2026-12-23/takeoff-x.png",
       "frames": [
@@ -2375,14 +2403,14 @@
       }
     },
     "structures": {
-      "frames": 225,
-      "uniqueImages": 127,
-      "width": 4076,
+      "frames": 229,
+      "uniqueImages": 131,
+      "width": 4075,
       "height": 3491,
       "capped": {
-        "texels": 9727363,
-        "haze": 229758,
-        "solid": 9474428,
+        "texels": 9727712,
+        "haze": 229889,
+        "solid": 9474646,
         "white": 74003,
         "amber": 76767,
         "compressed": 5264

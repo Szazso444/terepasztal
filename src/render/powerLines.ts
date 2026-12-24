@@ -15,6 +15,9 @@ import {
   LV_INSULATORS,
   LV_INSULATORS_FRAME,
   MAST,
+  plantBracketFrame,
+  plantBracketTies,
+  plantWalls,
   POLE_LINES,
   POWER_POLE_TALL,
   powerPoleFrame,
@@ -29,6 +32,7 @@ import { setOwnTint, steelNight, steelShare } from './atmosphere';
 import {
   drawInsulator,
   moonlit,
+  POLE_LIVE,
   StrokeMesh,
   WEIGHT,
   WIRE_DEAD,
@@ -96,7 +100,7 @@ const PYLON_LAYER = 20,
   POLE_LAYER = 14,
   END_LAYER = 20;
 /** Where a house's drop is made fast: this high on the gable towards the pole. */
-const GABLE = { h: 1.8, out: 0.3 };
+const GABLE = { h: 1.8, out: 0.3, along: 0.22 };
 /** The little insulator it ends on, under the eaves. */
 const INSULATOR = 0x7d3c30;
 /** The glass cap of a pole's insulator. */
@@ -105,8 +109,6 @@ const CAP = 0xd6d0bc;
 const REAR_FADE = 0.72;
 /** How far off its tile's place a pole beside a Battery is drawn, tiles. */
 const OFF_BATTERY = 0.35;
-/** How far inside a plant's footprint its wall stands, tiles. */
-const WALL_INSET = 0.25;
 /** How far from its tile a pole powers a house, tiles. */
 const DROP_REACH = 1;
 /** A lead that falls nearly straight down bellies this share of its length aside. */
@@ -429,34 +431,6 @@ const ORDERS = [
   [2, 1, 0],
 ];
 
-/** A wire this near another on the screen, px, reads as its ghost. */
-const DOUBLED = 3;
-/** Take out of a span the wires that run all but on its earth wire for half their length. */
-export function clearOfEarth(wires: Wire[]) {
-  const earth = wires.find((w) => w.kind === 'earth');
-  if (!earth) return;
-  const line = Array.from({ length: SEGMENTS + 1 }, (_, i) => wireAt(earth, i / SEGMENTS)),
-    off = (p: Point) =>
-      Math.min(
-        ...line.slice(1).map((b, i) => {
-          const a = line[i],
-            dx = b.x - a.x,
-            dy = b.y - a.y,
-            u = Math.min(
-              1,
-              Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)),
-            );
-          return Math.hypot(p.x - a.x - dx * u, p.y - a.y - dy * u);
-        }),
-      );
-  for (let k = wires.length - 1; k >= 0; k--)
-    if (
-      wires[k].kind === 'high' &&
-      [0.3, 0.4, 0.5, 0.6, 0.7].filter((u) => off(wireAt(wires[k], u)) < DOUBLED).length > 2
-    )
-      wires.splice(k, 1);
-}
-
 /** Do two hanging wires cross on the screen? */
 export function wiresCross(a: Wire, b: Wire): boolean {
   const curve = (w: Wire) =>
@@ -672,11 +646,16 @@ export function houseDrops(
     if (!best) continue;
     const pole = best,
       face = pole.x - house.x >= pole.y - house.y ? { x: 1, y: 0 } : { x: 0, y: 1 },
-      // under the eaves of the wall that faces the pole, which no chimney reaches down to
+      // the wall's near end, towards the pole, so that the wire does not pass before the wall
+      aside = face.x ? Math.sign(pole.y - house.y) || 1 : Math.sign(pole.x - house.x) || 1,
+      // under the eaves, which no chimney reaches down to
       gable = over(
         { x: house.x, y: house.y, plant: false },
         ground,
-        { x: house.x + face.x * GABLE.out, y: house.y + face.y * GABLE.out },
+        {
+          x: house.x + face.x * GABLE.out + face.y * aside * GABLE.along,
+          y: house.y + face.y * GABLE.out + face.x * aside * GABLE.along,
+        },
         GABLE.h,
       ),
       tips = ties(pole, pole, false, ground, axisOf, armOf),
@@ -704,8 +683,16 @@ export function sagControl(w: Wire): Point {
   const dx = w.to.x - w.from.x,
     dy = w.to.y - w.from.y,
     length = Math.hypot(dx, dy);
-  // a lead down to a Battery hangs tauter
-  const sag = w.kind === 'down' || w.kind === 'drop' ? SAG / 2 : w.kind === 'lead' ? SAG * 2 : SAG;
+  // a lead down to a Battery hangs tauter; the earth wire tauter still, so that it stays clear of
+  // the phases under it
+  const sag =
+    w.kind === 'earth'
+      ? SAG / 4
+      : w.kind === 'down' || w.kind === 'drop'
+        ? SAG / 2
+        : w.kind === 'lead'
+          ? SAG * 2
+          : SAG;
   // a lead that falls almost straight would hang like a plumb line: it bellies to its own side
   const aside =
     w.kind === 'down' && Math.abs(dx) < Math.abs(dy) * 0.35 ? (w.side || 1) * BELLY * length : 0;
@@ -749,7 +736,10 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
     shade,
     width: WIDTHS[w.kind],
     // from far off the wires must still join the pylons
-    ...((w.kind === 'high' || w.kind === 'earth') && { minSolid: 0.9, minPx: 1.5 }),
+    ...((w.kind === 'high' || w.kind === 'earth' || w.kind === 'down') && {
+      minSolid: 0.9,
+      minPx: 1.5,
+    }),
     // from far off one side of a pylon's line stands for both
     fine: w.kind === 'earth' || (w.kind === 'high' && w.side < 0),
   };
@@ -887,6 +877,11 @@ export class PowerLines {
     const key = `${x},${y}`,
       kind = this.tall.has(key) ? 'tall' : this.corners.has(key) ? 'corner' : 'plain';
     return powerPoleFrame(this.lines.get(key) ?? 'x', kind);
+  }
+
+  /** The pole line's wires as they hang, world px: no mast stands its foot under one. */
+  wireLines(): Point[][] {
+    return this.poleLine.flatMap((w) => w.strokes.map((s) => [...s.pts]));
   }
 
   /** Where the tall poles stand, tiles: no mast of the railway stands beside one. */
@@ -1027,7 +1022,7 @@ export class PowerLines {
           Math.max(depthKey(pole.x, pole.y, END_LAYER), depthKey(gable.x, gable.y, END_LAYER)) +
           0.5;
       this.bracket(wire, over + 0.001);
-      hang([stretch(wire, 0, 1)], WIRE_LIVE, over, true);
+      hang([stretch(wire, 0, 1)], POLE_LIVE, over, true);
     }
     /** the insulator caps drawn over the wires' ends on the poles */
     const caps = new Map<string, { at: Point; z: number }>();
@@ -1042,10 +1037,9 @@ export class PowerLines {
           reached.get(post),
           (n) => reached.get(n) ?? [],
         ),
-        tint = e.live ? WIRE_LIVE : WIRE_DEAD,
+        tint = !e.live ? WIRE_DEAD : e.a.pylon || e.b.pylon ? WIRE_LIVE : POLE_LIVE,
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
-      clearOfEarth(wires);
       for (const w of wires)
         if (w.kind === 'pole')
           for (const [i, node] of [e.a, e.b].entries())
@@ -1206,26 +1200,44 @@ export class PowerLines {
     this.wallLeads(n, t, z);
   }
 
+  /** A plant's picture as it stands: its frame, its anchor in world px and its scale. */
+  plantPicture: (n: PowerNode) => { frame: string; x: number; y: number; k: number } | null = () =>
+    null;
+
   /**
-   * The three short leads from the plant's wall to the gantry, on their insulators, where the
-   * gantry stands before a wall that shows.
+   * The three short leads from the plant's wall to the gantry, out of the steel bracket on the
+   * wall behind it, where the gantry stands before a wall that shows.
    */
   private wallLeads(n: PowerNode, t: { at: Vec2; axis: 'x' | 'y' }, z: number) {
-    const w = n.w ?? 1,
-      h = n.h ?? 1,
-      front = t.axis === 'x' ? t.at.x > n.x + w - 0.5 : t.at.y > n.y + h - 0.5;
-    if (!front) return;
+    const front = t.axis === 'x' ? t.at.x > n.x + (n.w ?? 1) - 1 : t.at.y > n.y + (n.h ?? 1) - 1,
+      picture = front ? this.plantPicture(n) : null,
+      wall = picture && plantWalls(picture.frame)?.[t.axis];
+    if (!picture || !wall) return;
+    const height = TAKEOFF.at * TAKEOFF_TALL,
+      gantry = over(n, this.ground, t.at, height).p,
+      // of the places on the wall, the one nearest the gantry
+      spots = wall.at.map((q) => ({
+        x: picture.x + q.x * picture.k,
+        y: picture.y + q.y * picture.k,
+      })),
+      far = (q: Point) => Math.hypot(q.x - gantry.x, q.y - gantry.y),
+      at = spots.reduce((a, b) => (far(b) < far(a) ? b : a)),
+      frame = plantBracketFrame(t.axis, wall.size);
+    if (!this.atlas?.has(frame)) return;
+    const f = this.atlas.get(frame),
+      // it takes the night as the building does: the layer's own
+      bracket = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
+    bracket.anchor.set(f.anchorX, f.anchorY);
+    bracket.position.set(at.x, at.y);
+    bracket.zIndex = z + 0.005;
+    this.drawn.push(bracket);
     const side = t.axis === 'x' ? { x: 0, y: 1 } : { x: 1, y: 0 },
-      strokes: Stroke[] = TAKEOFF.across.map((m) => {
-        const top = tieAt(n, this.ground, t.at, side, m, TAKEOFF.at * TAKEOFF_TALL),
-          wall =
-            t.axis === 'x'
-              ? { x: n.x + w - 0.5 - WALL_INSET, y: top.at.y }
-              : { x: top.at.x, y: n.y + h - 0.5 - WALL_INSET },
-          from = over(n, this.ground, wall, TAKEOFF.at - 0.3).p;
-        this.insulator(from, z + 0.01);
-        const lead: Wire = { from, to: top.p, at: [wall, top.at], kind: 'drop', side: 0 };
-        return { ...stretch(lead, 0, 1), width: WEIGHT.pole };
+      strokes = plantBracketTies(t.axis, wall.size).map((tie, i): Stroke => {
+        const off = tileToWorld(tie.x / TILE_M, tie.y / TILE_M),
+          from = { x: at.x + off.x, y: at.y + off.y - tie.z * M },
+          to = tieAt(n, this.ground, t.at, side, TAKEOFF.across[i], height),
+          lead: Wire = { from, to: to.p, at: [t.at, to.at], kind: 'drop', side: 0 };
+        return { ...stretch(lead, 0, 1), width: WEIGHT.down };
       });
     this.add(strokes, WIRE_LIVE, z + 0.01);
   }

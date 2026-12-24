@@ -98,6 +98,9 @@ function modelStem(t: Train, i: number): string | null {
   return `rolling/${engineAt(t, i) ? 'loco' : 'wagon'}_${def.id}`;
 }
 
+/** The light in an engine's cab against a coach's: dim and warm. */
+export const CAB_LIGHT = 0x7a6248;
+
 /**
  * Depth-sorted rigid segments, with independently swivelling bogies beneath the raised decks
  * and cargo overlays above loaded wagons. Bodies use 48 facings and a small residual rotation; a
@@ -872,6 +875,8 @@ export class TrainRenderer {
           placed.flip,
           this.bend,
         );
+        // a cab is lit by its instruments, a coach by its lamps
+        light.tint = key.startsWith('rolling/loco_') ? CAB_LIGHT : 0xffffff;
         light.alpha = this.night * 0.9;
         light.position.copyFrom(s.position);
         light.scale.copyFrom(s.scale);

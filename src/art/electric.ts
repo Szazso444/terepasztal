@@ -61,6 +61,14 @@ export const SHED_ANCHOR = { reach: 0.62, carrier: 0.45 } as const;
  * the post along tile y, the wires tied `up` metres over the picture's anchor, the bracket's middle.
  */
 export const LV_INSULATORS = { half: 0.6, up: 0.62 } as const;
+/**
+ * The steel on a plant's wall that its three wires start from: a beam on two brackets with an
+ * insulator at its middle and `half` metres to either side, their tops `out` metres from the wall and
+ * `up` metres over the picture's anchor, which is the beam's middle on the wall. The small one is for
+ * a narrow wall.
+ */
+export const PLANT_BRACKET = { out: 0.5, up: 0.72, half: { wide: 0.95, small: 0.52 } } as const;
+export type PlantBracketSize = keyof typeof PLANT_BRACKET.half;
 /** The concrete block in the ground that a mast's stay is tied to, at its eye. */
 export const STAY_ANCHOR = { at: 0.5 } as const;
 
@@ -115,6 +123,56 @@ export const shedAnchorFrame = (axis: LineAxis) => `structures/shed_anchor_${axi
  */
 export const SERVICE_BRACKET_FRAME = 'structures/service_bracket';
 export const LV_INSULATORS_FRAME = 'structures/lv_insulators';
+/** For wires that leave the wall towards tile +x or +y, the two walls that show. */
+export const plantBracketFrame = (axis: LineAxis, size: PlantBracketSize = 'wide') =>
+  `structures/plant_bracket_${size === 'small' ? 'small_' : ''}${axis}`;
+/**
+ * Where its three wires are tied: metres along tile x and y from the anchor, and up. In the order of
+ * TAKEOFF.across, so that wire i runs to the gantry's insulator i.
+ */
+export function plantBracketTies(axis: LineAxis, size: PlantBracketSize = 'wide') {
+  const { out, up, half } = PLANT_BRACKET;
+  return [-1, 0, 1].map((s) => {
+    const [x, y, z] = placed(axis, s * half[size], out, up);
+    return { x, y, z };
+  });
+}
+interface PlantWall {
+  size: PlantBracketSize;
+  /** where the bracket's anchor goes, world px from the building picture's anchor */
+  at: readonly { x: number; y: number }[];
+}
+/**
+ * The walls of the plants' pictures, by frame name, that take a bracket: one place on the wall
+ * towards +x; on a long wall towards +y one over each window, of which the nearest to the gantry
+ * serves. Read off the pictures: a new picture of a plant needs new places.
+ */
+export const PLANT_WALLS: Readonly<Record<string, Readonly<Record<LineAxis, PlantWall>>>> = {
+  'structures/power_plant': {
+    x: { size: 'wide', at: [{ x: 55.9, y: 3.8 }] },
+    y: {
+      size: 'wide',
+      at: [
+        { x: -63.1, y: -30.2 },
+        { x: -42.6, y: -19.9 },
+        { x: -19.6, y: -8.4 },
+      ],
+    },
+  },
+  'structures/hydro_plant': {
+    x: { size: 'small', at: [{ x: 15, y: -22.2 }] },
+    y: { size: 'wide', at: [{ x: -2, y: -24.5 }] },
+  },
+  'structures/hydro_plant_lv2': {
+    x: { size: 'small', at: [{ x: 15.5, y: -23 }] },
+    y: { size: 'wide', at: [{ x: -2, y: -25.2 }] },
+  },
+};
+/** The walls of a plant's picture; a later level without its own is drawn as the one before it. */
+export const plantWalls = (frame: string) =>
+  PLANT_WALLS[frame] ??
+  PLANT_WALLS[frame.replace(/_lv\d+$/, '_lv2')] ??
+  PLANT_WALLS[frame.replace(/_lv\d+$/, '')];
 export const STAY_ANCHOR_FRAME = 'structures/stay_anchor';
 
 /**
@@ -311,6 +369,18 @@ function serviceBracket(): PixelBuf {
   return b;
 }
 
+function plantBracket(axis: LineAxis, size: PlantBracketSize): PixelBuf {
+  const b = new PixelBuf(W, H);
+  const { out, up, half } = PLANT_BRACKET,
+    long = half[size];
+  const at = (across: number, reach: number, z: number) => placed(axis, across, reach, z);
+  for (const s of [-1, 1])
+    bar(b, at(s * long * 0.7, 0, -0.4), at(s * long * 0.7, out, 0), PAL.iron[0]);
+  bar(b, at(-long - 0.25, out, 0), at(long + 0.25, out, 0), PAL.iron[2], 2);
+  for (const s of [-1, 0, 1]) bar(b, at(s * long, out, 0.15), at(s * long, out, up), PAL.white);
+  return b;
+}
+
 function lvInsulators(): PixelBuf {
   const b = new PixelBuf(W, H);
   const { half, up } = LV_INSULATORS;
@@ -337,6 +407,9 @@ export function addElectricFrames(ab: AtlasBuilder) {
     add(`structures/mast_${k}`, mast(k));
     add(`structures/mast_end_${k}`, mastEnd(k));
   }
+  for (const axis of LINE_AXES)
+    for (const size of ['wide', 'small'] as const)
+      add(plantBracketFrame(axis, size), plantBracket(axis, size));
   add('structures/pylon', pylon('x'));
   add('structures/power_line', powerPole('x'));
   add('structures/mast', mast(0));
