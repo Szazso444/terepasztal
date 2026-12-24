@@ -5,7 +5,9 @@
 //
 //   node tools/perf/cdp.mjs nav <url>                    navigate and wait for the load event
 //   node tools/perf/cdp.mjs ready [url] [--stay]         boot to playable (navigates first if given),
-//                                                        then clicks "Click to begin" (not --stay)
+//                                                        then clicks "Click to begin" (not --stay);
+//                                                        --gpu counts textures and draw calls
+//                                                        (page/gpu.mjs), --gpu-off also drops them
 //   node tools/perf/cdp.mjs rec [ms] [--speed i] [--settle ms] [--out file.json]
 //                                                        frame times and method timers; prints the
 //                                                        headline (brief.mjs), --out keeps it all
@@ -29,7 +31,7 @@ const HARNESS = new URL('./page/harness.mjs', import.meta.url);
 const argv = process.argv.slice(2);
 const cmd = argv[0];
 /** Flags that take no value. */
-const SWITCHES = new Set(['--stay']);
+const SWITCHES = new Set(['--stay', '--gpu', '--gpu-off']);
 /** The value after `--name`, or `dflt` when the flag is absent; a flag with no value is an error. */
 const flag = (name, dflt) => {
   const i = argv.indexOf(`--${name}`);
@@ -164,6 +166,15 @@ try {
     await navigate(positional[0]);
     print({ navigated: positional[0] });
   } else if (cmd === 'ready') {
+    const off = argv.includes('--gpu-off');
+    if (off || argv.includes('--gpu')) {
+      // before the page's own scripts, so that no texture is missed
+      await send('Page.enable');
+      const source = readFileSync(new URL('./page/gpu.mjs', import.meta.url), 'utf8');
+      await send('Page.addScriptToEvaluateOnNewDocument', {
+        source: (off ? 'window.__gpuOff = true;\n' : '') + source,
+      });
+    }
     if (positional[0]) await navigate(positional[0]);
     await harness();
     const boot = await evaluate('window.__perf.ready()');

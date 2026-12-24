@@ -9,6 +9,10 @@ in the game. Nothing here is part of `npm test` or the build.
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `vite.perf.config.ts`   | the base vite config plus `/__perf/*.mjs` (served from `page/`) and the `Document-Policy: js-profiling` header, for dev and preview |
 | `page/harness.mjs`      | the in-page harness: method timers on `window.game`, frame recording, the boot probe, the scene census, the S3 network builder      |
+| `page/gpu.mjs`          | counts textures, render targets, uploads and draw calls at the WebGL calls themselves (`ready --gpu`, `--gpu-off`)                  |
+| `page/late.mjs`         | builds the scripted late game: every shown age, about 43 trains of 40 engine models, 286 houses, a harbour, a winter night          |
+| `page/soak.mjs`         | runs the game sped up and reports heap, save size, texture memory and the worst step for each game day                              |
+| `ground.perf.mjs`       | how many characters the stored ground of a map takes, by map size                                                                   |
 | `cdp.mjs`               | drives a headless Chrome over the DevTools protocol: navigate, boot probe, record, CPU profile, GC trace, screenshot, eval          |
 | `brief.mjs`             | the headline numbers of a saved recording                                                                                           |
 | `summarize.mjs`         | a CPU profile's self/total time per function, minified frames resolved through `dist/*.js.map`; writes a `.folded` file             |
@@ -23,7 +27,7 @@ the repository or under `dist/`; they are not committed.
 ## The headless scale benchmark
 
 ```
-npx vitest run --config tools/perf/vitest.perf.config.ts
+npx vitest run --config tools/perf/vitest.perf.config.ts scale
 ```
 
 It builds `simWorld` grass maps (`src/testing/simWorld.ts`) with straight single-track lines, one
@@ -231,6 +235,28 @@ The 2026-10-27 S3 ended with 68 trains, 232 signals and 249 stations. One `build
 row whose line the terrain cuts short is skipped and listed in `fails`); call it again with
 another `y0` for more. The counts depend on the terrain, so compare a before and after on the
 same build of the scenario, not against the report's counts.
+
+**Late**: the scripted late game on 352x352 tiles, deterministic for a seed and a build. The page
+must be opened with `&debug`, or a production build has no `window.game`. Nothing in these numbers
+depends on a GPU, so they can be taken on a machine without one:
+
+```
+node tools/perf/cdp.mjs nav http://localhost:4173/assets/rolling.json
+node tools/perf/cdp.mjs eval "sessionStorage.setItem('terepasztal.newGameTuning', JSON.stringify({ mapSize: 352 }))"
+node tools/perf/cdp.mjs ready "http://localhost:4173/#seed=4242&new&debug" --gpu-off
+node tools/perf/cdp.mjs eval "@tools/perf/page/late.mjs"
+node tools/perf/cdp.mjs eval "__late.build()"
+node tools/perf/cdp.mjs eval "__late.view('town'), game.clock.setSpeed(1), __gpu.mark()"
+node tools/perf/cdp.mjs rec 10000 --speed 1 --out dist/late.json
+node tools/perf/cdp.mjs eval "[__gpu.since(), __gpu.totals()]"
+node tools/perf/cdp.mjs eval "@tools/perf/page/soak.mjs"
+node tools/perf/cdp.mjs eval "__soak(60000)"
+```
+
+`--gpu` counts and draws; `--gpu-off` counts and drops the calls, so a software renderer does not
+drown the game's own main-thread time (the picture is empty, and the decoding of pictures at their
+upload is left out). Start Chrome with `--disable-features=BackForwardCache`, or pages left behind
+stay in memory.
 
 ## The 2026-10-27 numbers
 
