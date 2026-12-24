@@ -43,7 +43,7 @@ def battery(px):
 def post(px, name):
     """The mask of a post, or None: whole where snow lies, for the post's own shape is cut out as it is drawn."""
     key = re.sub(r'^structures/', '', name)
-    key = re.sub(r'^(pylon|power_line|takeoff)$', r'\1-x', re.sub(r'^mast$', 'mast-0', re.sub(r'^(pylon|pylon_tap|power_line|power_line_tall|power_line_corner|takeoff|mast|mast_end)_([xy]|xy|yx|\d+)$', r'\1-\2', key)))
+    key = re.sub(r'^(pylon|power_line|takeoff)$', r'\1-x', re.sub(r'^mast$', 'mast-0', re.sub(r'^(pylon|pylon_far|pylon_tap|power_line|power_line_tall|power_line_corner|takeoff|mast|mast_end)_([xy]|xy|yx|\d+)$', r'\1-\2', key)))
     lines = json.load(open(POSTS)).get(key, {}).get('snow')
     if not lines:
         return None
