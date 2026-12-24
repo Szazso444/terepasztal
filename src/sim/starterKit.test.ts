@@ -830,7 +830,7 @@ describe('the depot a new game starts with', () => {
 
 /** Is track of line `cls` in the gauge of depot `defId`: Narrow Gauge, or a standard line? */
 const inDepotGauge = (defId: string, cls: TrackClass) =>
-  (cls === 'narrow') === (stationDef(defId).gauge === 'narrow');
+  cls !== 'maglev' && (cls === 'narrow') === (stationDef(defId).gauge === 'narrow');
 
 describe('the site a game is granted its depot on', () => {
   /** Ground the hill allows only on `ok` tiles: elsewhere neither a shed nor a straight stands. */
