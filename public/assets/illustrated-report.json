@@ -2461,13 +2461,13 @@
     "structures": {
       "frames": 237,
       "uniqueImages": 139,
-      "width": 4075,
+      "width": 3974,
       "height": 3491,
       "capped": {
-        "texels": 9728365,
+        "texels": 9728350,
         "haze": 229889,
-        "solid": 9475299,
-        "white": 73995,
+        "solid": 9475288,
+        "white": 73991,
         "amber": 76767,
         "compressed": 5264
       }

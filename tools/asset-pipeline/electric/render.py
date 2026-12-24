@@ -383,7 +383,7 @@ def stay_anchor():
 
 def mast(bracket=True, near=False, end_on=False):
     """The bracket reaches along +x; `near`: it reaches away from the viewer, who would see the steady arm of
-    the others in line with the strut; `end_on`: it points along the view, so the post turns its laced side
+    the others in line with the strut, so its own is short and steep; `end_on`: it points along the view, so the post turns its laced side
     to the viewer and the bracket is a pair of stays, spread at the post and meeting over the wire."""
     k = Steel(33)
     k.block(STONE, 0, 0, 0, 0.72, 0.72, 0.3, 0.86)
@@ -430,13 +430,12 @@ def mast(bracket=True, near=False, end_on=False):
     k.bar(STEEL_L, (0.72, 0, low + 0.05), (REACH - 0.25, 0, CARRIER - 0.02), 0.06, n=6)
     k.lies(((0.22, 0, top + 0.05), (REACH, 0, CARRIER + 0.09)), ((0.22, 0, low + 0.08), (REACH - 0.25, 0, CARRIER + 0.02)))
     if near:
-        # it hangs from the strut's outer half down to the wire, a small insulator in it, and grips the wire
-        a, b = Vector((1.7, 0, CONTACT + 0.68)), Vector((REACH, 0, CONTACT + 0.12))
+        # seen from behind it slants down from the strut's outer half and ends in a small clip on top of the wire
+        a, b = Vector((2.15, 0, low + 0.79)), Vector((REACH - 0.04, 0, CONTACT + 0.2))
         k.lies((tuple(a), tuple(b)))
-        k.bar(STEEL_L, tuple(a), tuple(a.lerp(b, 0.62)), 0.045, n=6)
-        k.discs(tuple(a.lerp(b, 0.55)), tuple(a.lerp(b, 0.86)), 0.1, 2)
-        k.bar(STEEL_L, tuple(a.lerp(b, 0.84)), tuple(b), 0.045, n=6)
-        k.block(STEEL_D, REACH, 0, CONTACT - 0.06, 0.16, 0.22, 0.2)
+        k.bar(STEEL, tuple(a), tuple(b), 0.046, n=6)
+        k.block(STEEL_D, a.x, 0, a.z - 0.07, 0.14, 0.14, 0.14)
+        k.block(STEEL_D, REACH, 0, CONTACT + 0.06, 0.1, 0.14, 0.16)
         k.discs((REACH, 0, CARRIER - 0.1), (REACH, 0, CARRIER + 0.16), 0.11, 2)
         return k
     k.lies(((1.35, 0, low + 0.4), (REACH - 0.15, 0, low + 0.46)))

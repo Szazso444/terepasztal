@@ -1009,7 +1009,7 @@
  },
  "electric-mast-8": {
   "file": "../electric-2026-12-23/mast-8.png",
-  "ax": 69,
+  "ax": 68,
   "ay": 222,
   "frames": [
    "structures/mast_8"
