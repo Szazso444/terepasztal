@@ -11,15 +11,7 @@ import type { AtlasRegistry } from '../engine/atlas';
 import type { SupplyKind } from '../sim/catenary';
 import { mastFrame, MAST_TURNS, shedAnchorFrame, STAY_ANCHOR_FRAME } from '../art/electric';
 import { setOwnTint, steelNight } from './atmosphere';
-import {
-  FEEDER_DEAD,
-  FEEDER_LIVE,
-  StrokeMesh,
-  WEIGHT,
-  WIRE_DEAD,
-  WIRE_LIVE,
-  type Stroke,
-} from './wireStroke';
+import { moonlit, StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
 import {
   M_PX,
   MAST_M,
@@ -29,7 +21,6 @@ import {
   type Feeder,
   type MastPlan,
   type OverheadPlan,
-  type PullOff,
   type WallAnchor,
   type WireKind,
   type WirePiece,
@@ -41,6 +32,11 @@ const STEEL = 0x8a9097;
 const STEEL_DARK = 0x565c64;
 /** An insulator: brown-red porcelain. */
 const PORCELAIN = 0x7d3c30;
+/** The light upper edge of a contact wire over a vehicle: how far up, how wide, and how solid. */
+const EDGE_UP = 0.7,
+  EDGE_WIDTH = 0.4,
+  EDGE_TINT = 0xd5dbe6,
+  EDGE_ALPHA = 0.55;
 /** Tiles of straight wire drawn as one picture. */
 const ALONG = 2;
 /** A ghost of wires about to be hung. */
@@ -79,6 +75,11 @@ interface Item {
   asked?: number;
   /** a mast's picture, which takes the night as steel does */
   steel?: boolean;
+  /** a wire's colour by day */
+  wire?: number;
+  /** the upper edge of its contact wire, lit where it hangs over a vehicle */
+  edge?: Stroke[];
+  lit?: StrokeMesh;
 }
 
 /** Where the contact wire crosses a collector: its drawn point and the piece's supply. */
@@ -155,12 +156,20 @@ export class OverheadLines {
     return this.scale;
   }
 
-  /** The masts' steel holds back the night's blue (`steelNight`). */
+  /**
+   * The masts' steel holds back the night's blue (`steelNight`), and the wires take a faint
+   * moonlight, so that neither is lost in the dark grass.
+   */
   setNight(night: number) {
     if (Math.abs(night - this.night) < 0.04) return;
     this.night = night;
-    for (const item of this.items.values())
-      if (item.steel) setOwnTint(item.view, steelNight(night));
+    for (const item of this.items.values()) this.shade(item);
+  }
+
+  private shade(item: Item) {
+    if (item.steel) setOwnTint(item.view, steelNight(this.night), 1 - 0.25 * this.night);
+    if (item.wire !== undefined)
+      setOwnTint(item.view, moonlit(item.wire, this.night), 1 - this.night);
   }
 
   /** The screen scale moved: every wire keeps at least a pixel. */
@@ -203,13 +212,11 @@ export class OverheadLines {
       const sig = JSON.stringify([a.contact, a.carrier, a.live, a.cap]);
       this.keep(seen, `n:${a.key}`, sig, () => this.anchor(a));
     }
-    for (const p of plan.pulls ?? []) {
-      const sig = JSON.stringify([p.points, p.live, p.cap]);
-      const item = this.keep(seen, `p:${p.key}`, sig, () => this.pull(p));
-      this.file(this.byTile, item, item.at);
-    }
-    for (const f of plan.feeders)
+    for (const f of plan.feeders) {
       this.keep(seen, `f:${f.key}`, JSON.stringify([f.points, f.live]), () => this.feeder(f));
+      for (const [i, top] of [f.points[0], f.points[f.points.length - 1]].entries())
+        this.keep(seen, `i:${top.x},${top.y}`, '', () => this.insulator(top, f.feet[i]));
+    }
     for (const [key, item] of this.items)
       if (!seen.has(key)) {
         this.drop(item);
@@ -227,12 +234,14 @@ export class OverheadLines {
     item.view.zIndex = item.z;
     item.view.renderable = !item.tunnel || this.glass;
     this.items.set(key, item);
+    this.shade(item);
     return item;
   }
 
   private drop(item: Item) {
     this.raised.delete(item);
     this.wanted.delete(item);
+    item.lit?.destroy();
     item.view.destroy({ children: true });
   }
 
@@ -256,6 +265,12 @@ export class OverheadLines {
       };
     return {
       view: this.stroked(pieces.flatMap(wireStrokes), w.live ? WIRE_LIVE : WIRE_DEAD),
+      wire: w.live ? WIRE_LIVE : WIRE_DEAD,
+      edge: pieces.map((p) => ({
+        pts: p.contact.map((q) => ({ x: q.sx, y: q.sy - EDGE_UP })),
+        width: EDGE_WIDTH,
+        fine: true,
+      })),
       z: depthKey(mid.x, mid.y, WIRE_LAYER),
       way: 'over',
       at,
@@ -281,7 +296,6 @@ export class OverheadLines {
     const view = this.layer.addChild(
       mastPicture(this.atlas, m.base, this.pictured(m) ?? 'structures/mast_post'),
     );
-    setOwnTint(view, steelNight(this.night));
     return {
       view,
       steel: true,
@@ -393,20 +407,20 @@ export class OverheadLines {
     };
   }
 
-  /** The wire that holds a bend of the line to a mast. */
-  private pull(p: PullOff): Omit<Item, 'sig'> {
+  /** The insulator on a mast's top that the feeder lies on. */
+  private insulator(top: Vec2, foot: Vec2): Omit<Item, 'sig'> {
+    const g = this.layer.addChild(new Graphics({ cullable: true }));
+    g.rect(top.x - 0.4, top.y, 0.8, 0.35 * M_PX).fill(STEEL_DARK);
+    g.ellipse(top.x, top.y + 0.6, 1.4, 0.8).fill(PORCELAIN);
+    g.ellipse(top.x, top.y - 0.3, 1, 0.7).fill(PORCELAIN);
     return {
-      view: this.stroked(
-        [{ pts: p.points, width: WEIGHT.stay, fine: true }],
-        p.live ? WIRE_LIVE : WIRE_DEAD,
-      ),
-      z: depthKey(p.at.x, p.at.y, WIRE_LAYER) + 0.001,
+      view: g,
+      z: depthKey(foot.x, foot.y, MAST_LAYER) + 0.003,
       way: 'over',
-      at: [p.at],
+      at: [],
       want: NaN,
       tunnel: false,
-      cap: p.cap,
-      wide: true,
+      wide: false,
     };
   }
 
@@ -415,8 +429,9 @@ export class OverheadLines {
     return {
       view: this.stroked(
         [{ pts: f.points, width: WEIGHT.feeder, shade, fine: true }],
-        f.live ? FEEDER_LIVE : FEEDER_DEAD,
+        f.live ? WIRE_LIVE : WIRE_DEAD,
       ),
+      wire: f.live ? WIRE_LIVE : WIRE_DEAD,
       z: depthKey(f.mid.x, f.mid.y, WIRE_LAYER),
       way: 'over',
       at: [],
@@ -479,6 +494,8 @@ export class OverheadLines {
     for (const item of this.raised)
       if (!this.wanted.has(item)) {
         item.view.zIndex = item.z;
+        item.lit?.destroy();
+        item.lit = undefined;
         this.raised.delete(item);
       }
     for (const item of this.wanted) {
@@ -487,8 +504,20 @@ export class OverheadLines {
         item.way === 'over' ? Math.max(item.z, item.want) : Math.min(item.z, item.want),
       );
       if (item.view.zIndex !== z) item.view.zIndex = z;
+      if (item.way === 'over' && item.edge) this.light(item, z);
       this.raised.add(item);
     }
+  }
+
+  /** A thin pale upper edge on a wire that a vehicle stands under: dark paint swallows it. */
+  private light(item: Item, z: number) {
+    let lit = item.lit;
+    if (!lit) {
+      lit = item.lit = this.stroked(item.edge!, EDGE_TINT);
+      lit.alpha = EDGE_ALPHA;
+    }
+    lit.rescale(this.scale);
+    lit.zIndex = z + 0.001;
   }
 
   /** Is the tile position on screen, or nothing known of the screen? */
@@ -557,7 +586,6 @@ export function ghostOverhead(plan: OverheadPlan): Container {
   const g = new Container(),
     strokes: Stroke[] = [];
   for (const w of plan.wires) strokes.push(...wireStrokes(w));
-  for (const p of plan.pulls ?? []) strokes.push({ pts: p.points, width: WEIGHT.stay });
   for (const m of plan.masts) {
     strokes.push({ pts: [m.base, { x: m.base.x, y: m.base.y - MAST_M * M_PX }], width: 2 });
     for (const pts of m.arm) strokes.push({ pts, width: WEIGHT.bracket });

@@ -7,7 +7,6 @@ import {
   WALL_CARRIER_M,
   M_PX,
   MAST_REACH,
-  CHORD,
   TILE_M,
   TUNNEL_WIRE_M,
   WIRE_M,
@@ -261,7 +260,7 @@ describe('the masts', () => {
     expect(plan.feeders).toHaveLength(plan.masts.length - 1);
   });
 
-  it('carry one feeder between two high-voltage lines side by side', () => {
+  it('string no feeder between high-voltage lines side by side', () => {
     const t = graph();
     lay(t, 2, 5, 14, 5);
     lay(t, 2, 6, 14, 6);
@@ -270,8 +269,7 @@ describe('the masts', () => {
         ...src,
         wired: [...src.wired].map((w) => ({ ...w, kind: 'hv_catenary' as const })),
       });
-    expect(plan.feeders.length).toBeGreaterThan(0);
-    for (const f of plan.feeders) expect(f.mid.y).toBeLessThan(5);
+    expect(plan.feeders).toHaveLength(0);
   });
 
   it('holds a switch and the lines it joins', () => {
@@ -363,23 +361,26 @@ describe('the wire at an engine shed', () => {
 
 describe('the wire in a curve', () => {
   for (const cls of ['narrow', 'branch', 'main', 'trunk'] as const)
-    it(`turns only at pull-offs no further apart than the chord, ${cls}`, () => {
-      const t = curveLine(cls),
-        pts = planOverhead(source(t))
-          .wires.filter((q) => t.memberLinks(q.x, q.y) || t.get(q.x, q.y)!.links.length)
-          .flatMap((w) => w.contact.slice(1).map((b, i) => ({ a: w.contact[i], b, angle: 0 })));
-      // each stretch of one heading is a chord: none longer than CHORD unless it is straight track
-      for (const s of pts) s.angle = Math.atan2(s.b.y - s.a.y, s.b.x - s.a.x);
-      const bent = pts.filter((s) => {
-        const a = Math.abs(Math.sin(s.angle * 2));
-        return a > 0.05;
-      });
-      for (const s of bent) {
-        const chord = bent.filter((q) => Math.abs(q.angle - s.angle) < 1e-6);
-        const all = chord.flatMap((q) => [q.a, q.b]);
-        const span = Math.max(...all.flatMap((p) => all.map((q) => dist(p, q))));
-        expect(span).toBeLessThanOrEqual(CHORD + 1e-6);
-      }
+    it(`turns only where a mast holds it, through a ${cls} curve`, () => {
+      const plan = planOverhead(source(curveLine(cls))),
+        segments = plan.wires.flatMap((w) =>
+          w.contact.slice(1).map((b, i) => ({ a: w.contact[i], b })),
+        ),
+        heading = (a: Vec2, b: Vec2) => Math.atan2(b.y - a.y, b.x - a.x),
+        same = (p: Vec2, q: Vec2) => dist(p, q) < 1e-6,
+        ends = segments.flatMap((s) => [s.a, s.b]),
+        // a point two stretches of different headings meet at, whichever way each is told
+        bends = ends.filter((p, i) => {
+          if (ends.findIndex((q) => same(p, q)) !== i) return false;
+          const [first, ...rest] = segments.filter((s) => same(s.a, p) || same(s.b, p));
+          return rest.some(
+            (s) => Math.abs(Math.sin(heading(s.a, s.b) - heading(first.a, first.b))) > 1e-4,
+          );
+        });
+      // where the curve begins and ends and at its apex, each at a mast
+      expect(bends.length).toBeGreaterThanOrEqual(3);
+      for (const p of bends)
+        expect(Math.min(...plan.masts.map((m) => dist(m.over, p)))).toBeLessThan(1e-6);
     });
 
   it('bows as the carrier does, and the droppers stand evenly', () => {
