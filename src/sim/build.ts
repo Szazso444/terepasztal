@@ -79,6 +79,7 @@ import { hasGlobalStock, offeredInMode } from './gameMode';
 import { wrapRotation } from './rotation';
 import { facingRotations } from './facing';
 import { FAIRWAY, jettyTiles } from './harbour';
+import { StationIndex } from './stationIndex';
 import { STR } from '../strings';
 import { cargoWord } from './cargo';
 import {
@@ -295,6 +296,8 @@ function salvageLeft(was: TrackPiece, now: Pick<TrackPiece, 'kind' | 'cls' | 'cl
 /** Placement rules, resource costs and refunds for track, stations, decor and buildings. */
 export class Builder {
   readonly stations: Station[] = [];
+  /** `stations` looked up by id and tile (`stationById`, `stationAt`, `jettyAt`) */
+  private readonly stationIndex = new StationIndex(this.stations);
   /** signals, towers, coaling stages, power poles keyed by tile */
   readonly decor = new Map<number, Decor>();
   /**
@@ -406,10 +409,7 @@ export class Builder {
     return y * this.map.w + x;
   }
   stationAt(x: number, y: number): Station | undefined {
-    // a plain loop: the train renderer asks for every sprite, every frame
-    const list = this.stations;
-    for (let i = 0; i < list.length; i++) if (list[i].covers(x, y)) return list[i];
-    return undefined;
+    return this.stationIndex.covering(x, y);
   }
   depots() {
     return this.stations.filter((s) => s.def.depot);
@@ -431,7 +431,7 @@ export class Builder {
     return 1 + Math.floor(this.regions.landCount() / 9);
   }
   stationById(id: number) {
-    return this.stations.find((s) => s.id === id);
+    return this.stationIndex.byId(id);
   }
   decorAt(x: number, y: number): Decor | undefined {
     return this.decor.get(this.key(x, y));
@@ -2054,9 +2054,7 @@ export class Builder {
   }
   /** The harbour whose jetty lies on (x, y): nothing else is built there. */
   jettyAt(x: number, y: number): Station | undefined {
-    return this.stations.find(
-      (s) => s.def.jetty && jettyTiles(s.def, s.x, s.y, s.rot).some((t) => t.x === x && t.y === y),
-    );
+    return this.stationIndex.jettyOn(x, y);
   }
   /** Output multiplier a harvesting station would get on a tile (1 for others). */
   harvestFactor(x: number, y: number, defId: string) {
