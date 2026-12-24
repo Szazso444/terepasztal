@@ -126,6 +126,9 @@ const BURNS: Readonly<
 > = {
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
+  // the window of the forester's hut, and the mouth of the charcoal kiln
+  'land_forest/hut': { x: 11, y: -11, tint: 0xffc36a, glow: 0.3, pool: 1.7 },
+  'land_forest/kiln': { x: -10, y: -2, tint: 0xff8a3a, glow: 0.3, pool: 1.5 },
 };
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
@@ -363,7 +366,8 @@ export class RiverBanks {
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
-    if (body) host.sway?.(body, id, key);
+    // a plant of the open land is asked by its bare name
+    if (body) host.sway?.(body, id.replace(/^(banks|land_\w+)\//, ''), key);
     const far = FAR_ISLE.test(key);
     for (const s of [body, shade, under]) if (s && far) s.visible = true;
     const burns = BURNS[key];

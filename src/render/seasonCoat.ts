@@ -79,6 +79,14 @@ const PLANTS: readonly [Coat, RegExp][] = [
     /^(boulder|rock|coal|log|stump|deadtree|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
   ],
 ];
+/** The wood's own things (tools/land-sprites.mjs forest) that no name above fits. */
+const WOOD: readonly [Coat, RegExp][] = [
+  ['bloom', /^shrub_haw$/],
+  ['grass', /^bracken/],
+  ['flower', /^garlic/],
+  ['gone', /^leaf_drift/],
+  ['stone', /^(kiln|spring|woodcutter|fallen_giant|hollow_oak|hut|moss_stones|roots)/],
+];
 const DRESSING: readonly [Coat, RegExp][] = [
   [
     'none',
@@ -104,6 +112,7 @@ const LISTS: Readonly<Record<string, readonly [Coat, RegExp][]>> = {
   banks: PLANTS,
   dressing: DRESSING,
   searocks: SHORE,
+  land_forest: [...WOOD, ...PLANTS],
 };
 
 /** What the seasons do to the picture with this key (`props/oak_1`). */

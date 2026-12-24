@@ -46,6 +46,12 @@ export interface PlaceSpot {
   wood: number;
   stone: number;
   water: number;
+  /** its point of the world, and how much of the land within three tiles is wood, 0 to 1 */
+  wx: number;
+  wy: number;
+  grove: number;
+  /** no wood stands close before it, on the camera's side, that would hide a place */
+  open: boolean;
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
@@ -94,6 +100,8 @@ export interface PlaceBook {
   apart: number;
   /** the share of the spots so found that stay empty, so that they are no lattice */
   empty: number;
+  /** where one may stand at all; asked before the spots are chosen, so none is lost to a tile without room */
+  room?: (s: PlaceSpot) => boolean;
   places: readonly Place[];
   drifts: readonly Drift[];
 }
@@ -133,7 +141,7 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|kiln|spring|woodcutter|giant|hollow|oak_old/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
 const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
@@ -179,7 +187,15 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
       else if (t === Terrain.Water) s.water++;
       if (levelAt(map, x + dx, y + dy) !== level) bank = true;
     }
-  return { ...s, level, bank };
+  let trees = 0;
+  for (let dy = -3; dy <= 3; dy++)
+    for (let dx = -3; dx <= 3; dx++)
+      if (inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest)
+        trees++;
+  const open = ![1, 2].some((a) =>
+    [1, 2].some((b) => map.terrain[(y + b) * map.w + x + a] === Terrain.Forest),
+  );
+  return { ...s, open, wx: x + map.originX, wy: y + map.originY, grove: trees / 48, level, bank };
 }
 
 /** What is known of a map's places by tile: the place whose middle it is, or null. */
@@ -189,6 +205,7 @@ const known = new WeakMap<Uint8Array, Map<number, readonly IslePiece[] | null>>(
 function rankAt(map: GameMap, x: number, y: number) {
   const book = bookAt(map, x, y);
   if (!book?.places.length) return -1;
+  if (book.room && !book.room(spotOf(map, x, y))) return -1;
   return hash2(x + map.originX, y + map.originY, map.seed + 3011);
 }
 const ranks = new WeakMap<Uint8Array, Float32Array>();

@@ -45,9 +45,10 @@ export interface Spot {
   marsh: number;
   stone: number;
   water: number;
-  /** grassland, and the red country */
+  /** grassland, the red country, and of the grassland what lies open in a forest country */
   grass: number;
   mesa: number;
+  glade: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
   calm: number;
 }
@@ -142,7 +143,17 @@ const AROUND = 3;
 const MIXED = 2.2,
   TANGLE = 0.85;
 /** The kinds of land a spot is told of. */
-const KINDS = ['sand', 'wood', 'cold', 'marsh', 'stone', 'water', 'grass', 'mesa'] as const;
+const KINDS = [
+  'sand',
+  'wood',
+  'cold',
+  'marsh',
+  'stone',
+  'water',
+  'grass',
+  'mesa',
+  'glade',
+] as const;
 
 /** How much the form's light makes of a colour, and how the lit side warms and the other cools. */
 const LIGHT = 0.15,
@@ -310,7 +321,7 @@ export class LandPainter {
       this.owner = new Uint8Array(n);
       this.spots = Array.from({ length: n }, () => ({
         ...{ wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1 },
-        ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
+        ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0, glade: 0 },
       }));
     }
     // the kinds of land by tile, wide enough for the borders' wander and the look around
@@ -372,6 +383,7 @@ export class LandPainter {
         const [bx, by] = surfaceLocation(map, x, y);
         for (let q = 0; q < KINDS.length; q++)
           s[KINDS[q]] = shares[q] ? read(shares[q]!, bx, by) : 0;
+        s.grass += s.glade;
         this.owner[k] = this.ownerAt(x, y);
         if (!parts) continue;
         let best = -Infinity,
@@ -766,7 +778,7 @@ function kindOf(map: LandscapeMap, i: number) {
   if (climate === Biome.Desert || t === Terrain.Sand) return 0;
   if (climate === Biome.Taiga) return 2;
   if (climate === Biome.Swamp) return 3;
-  return t === Terrain.Forest ? 1 : 6;
+  return t === Terrain.Forest ? 1 : climate === Biome.Forest ? 8 : 6;
 }
 /**
  * The share of each of the kinds 0 to `count` - 1 in `kinds` round every tile, nearer tiles for

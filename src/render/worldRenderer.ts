@@ -27,6 +27,7 @@ import {
 import {
   Terrain,
   Biome,
+  climateAtIndex,
   isArid,
   type GameMap,
   type PropInstance,
@@ -62,6 +63,7 @@ import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
 import { lonely } from './land/places';
+import { WOOD_TREES, woodland } from './land/woods';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -1564,7 +1566,13 @@ export class WorldRenderer {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
-      key = isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`;
+      // a tree of a forest country is one of its wood's (land/woods.ts)
+      wood =
+        climateAtIndex(this.map, idx(this.map, x, y)) === Biome.Forest &&
+        this.atlas.has(WOOD_TREES[0])
+          ? woodland(x + this.map.originX, y + this.map.originY, p)
+          : { kind: p.kind, key: `props/${p.kind}_${p.variant}` },
+      key = isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : wood.key;
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
     const s = new Sprite(f.texture);
@@ -1587,7 +1595,7 @@ export class WorldRenderer {
     s.tint = this.propTint;
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
     this.lay(s, x, y);
-    this.treeSway.add(s, p.kind, (level) => this.surfaces.faded(key, f, level), key);
+    this.treeSway.add(s, wood.kind, (level) => this.surfaces.faded(key, f, level), key);
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */

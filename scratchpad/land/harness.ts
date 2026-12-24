@@ -14,6 +14,8 @@ import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
 import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
+import * as woods from '@src/render/land/woods';
+import { Biome, climateAtIndex } from '@src/world/tiles';
 
 const ASSETS = process.env.LAND_ASSETS!;
 const read = (f: string) => PNG.sync.read(fs.readFileSync(`${ASSETS}/${f}`));
@@ -323,7 +325,11 @@ async function picture(args: string[]) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
           const palm = p.kind === 'palm';
           things.push({
-            key: palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`,
+            key: palm
+              ? `isle/${palmAt(map, x + p.ox, y + p.oy)}`
+              : (woods as Any).woodland && climateAtIndex(map, y * map.w + x) === Biome.Forest
+                ? (woods as Any).woodland(x + map.originX, y + map.originY, p).key
+                : `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
             y: y + p.oy,
             s: isTree(p.kind) && !palm ? TREE_SCALE : 1,
