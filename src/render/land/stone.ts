@@ -20,7 +20,7 @@ export const stone: LandBook = (season) => ({
   layers: [
     {
       surface: Material.Alpine,
-      tone: [128, 126, 78],
+      tone: [134, 136, 78],
       grain: 0.75,
       blades: 0.3,
       body: [

@@ -909,7 +909,7 @@ let snowed = 0;
 const SNOW_CAP = [220, 225, 228];
 /** How much of red, green and blue the snow's own hollows lose, and the ground at its far edge. */
 const SNOW_SHADE = [0.2, 0.14, 0.05],
-  EDGE_SHADE = [0.42, 0.36, 0.22];
+  EDGE_SHADE = [0.32, 0.27, 0.16];
 /**
  * Ice lies high, where the height light lifts it by a quarter: its texture keeps under the cap, a
  * cool green-blue, as the art demo has it. Snow takes its light from snowChannelLight instead.

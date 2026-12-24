@@ -10,10 +10,9 @@ foundation features following the actual model silhouette.
   patches. Each patch interior shows one unblended, bilinear source sample at full
   contrast; only a warped seam of .16 patch cells blends neighbouring patches. The old
   four-offset average and the pull toward a base colour are gone.
-- Light, balanced and rich areas come from texture selection: each patch has six
-  seeded source offsets, and the slow `grassDetail` field picks the calmest, median
-  or busiest of them (block contrast of the packed art). Grass strokes also follow
-  that field. Nothing resets on tile borders or changes when the camera moves.
+- Each patch has six seeded source offsets, and the slow `grassDetail` field picks the
+  calmest, median or busiest of them (block contrast of the packed art). Nothing resets on
+  tile borders or changes when the camera moves.
 - The illustrated tiles are pixel art at about four source pixels per art pixel. The packer
   now rounds them into smooth painted contours (`tools/pixel-art.mjs`, radius 3), the
   approved "both smooth" style; see the art-direction README.
@@ -21,6 +20,7 @@ foundation features following the actual model silhouette.
   sprites; the previous scale showed about 2.2, which read as blocks once sharp.
 - Material ownership uses the approved irregular interlock. Only a .06-tile strip
   at the displaced boundary blends colours. Coast displacement is narrower.
+- What the open land is made of is set out in "The land" below.
 - Small stones are baked into the ground image. Grass strokes are cached vector
   geometry within each terrain chunk so they remain legible at high zoom without
   multiplying the size of every terrain texture. Neither creates simulation props.
@@ -65,6 +65,44 @@ foundation features following the actual model silhouette.
   soil, grass and tiny stone marks stay within roughly three world pixels of that
   contour. This replaces the two generic anchor-centred scuffs. The existing subtle
   base-pixel fade remains; it does not blur the walls or roof.
+
+## The land
+
+Grass, forest floor, sand, moss and turf come from `src/render/land/`. `ground.ts` is the
+machinery, `strokes.ts` the brush strokes, `places.ts` what gathers on the ground; each biome has a
+file of its own beside them (`plains`, `forest`, `desert`, `taiga`, `swamp`, `stone` for the high
+country and `mesa`, the red country, which waits for its biome) and a table in `places/`.
+
+- **Form.** `swells(wx, wy)` gives broad hollows and rises at three sizes (25, 8 and 2.6 tiles), a
+  function of the world's position alone. They are lit softly from the left (15 % at most), and the
+  light fades to a third beside the edge of a level: levels stay the clearest form on the ground.
+- **Layers.** A biome lays two to five grounds over each other. A layer says where it lies from a
+  `Spot`: the form there and how much sand, wood, cold land, marsh, stone and water is within three
+  tiles. Its edge breaks up (`edge`: `tongues` for what grows, `drifts` for sand, `grit` for stone)
+  and has a lit rim and a thin shade (`rim`, below 0 for a layer that lies lower). `tone` is the
+  layer's colour; the painted sheet gives it only its light and dark (`grain`).
+- **Strokes.** Clumps of grass, leaves, moss, pebbles, ripples and cracks, drawn once as light and
+  cover and laid in the layer's own colours, row by row from the back. The world's screen plane has
+  the places for them (8 x 4 px for the body, 30 x 15 px for finds), so every chunk lays the same
+  ones. `defineStroke` brings in another shape. They go under yards, roads, paving and snow, take
+  the light of a slope, and stop at the water and on rock.
+- **Borders.** Where two biomes meet each claims a point by its share of the land within two tiles
+  and by swells of its own; the stronger claim has it, and the two mesh along the tongues. Rock tiles
+  take part with their turf, never with their rock faces. Shores and rivers are as they were.
+- **Drifts and places.** `places.ts` sets out stretches of one plant with quiet ground between, and
+  small places (haystacks and a cart, a shepherd's hut and its fire, a fallen tree among ferns, a
+  cactus garden), a few tiles apart and each only where it fits. Every piece belongs to the tile its
+  foot is on and gives way to what is built there. `riverBankView.ts` draws them. The small things
+  the map strews evenly over open land (stumps, flowers, bushes) are drawn in some stretches only
+  (`lonely`); the props themselves stay.
+- **Seasons.** A biome's file is a function of the season: flowers in spring, straw in summer, fallen
+  leaves in autumn. Winter's snow lies in the hollows first, throws a thin shade at its far edge, is
+  blue where the ground turns from the light, and long blades stand out of it.
+- **Pictures of a biome's own.** `tools/land-sprites.mjs <biome>` cuts the sheets of
+  `assets/source/land-<biome>/` into the atlas group `land_<biome>`; its header says how.
+- **Looking at it.** `node scratchpad/land/paint.mjs out.png seed=777 at=12,42 zoom=1.5
+season=autumn` paints a place of a real map under Node, with what stands on it, in half a minute;
+  `--time` measures the painter on forty fixed chunks.
 
 ## Connected hills
 
@@ -151,8 +189,8 @@ cache. Exact timings depend on hardware and the number of revealed regions.
   train part and bogie stands on the surface under it, pitched along its own heading.
   Saves are unchanged: heights still derive from terrain.
 - **Scatter** (`scatter.ts`): visual-only nature placed where it belongs — reeds on shores,
-  bushes and young trees at forest edges, flower patches in meadows, boulders at steep faces
-  and mountain feet, sparse desert and taiga accents. Seeded by world position; nothing on
+  young trees at forest edges, boulders at steep faces and mountain feet; flowers and bushes
+  gather by `land/places.ts`. Seeded by world position; nothing on
   generated props, track, stations, buildings, decor or town paving. No map generation change.
 - Evidence: `scratchpad/hill-levels/renders/` (level heights, `rails-climb-z*.jpg`).
 
