@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Container, Texture } from 'pixi.js';
-import { plantBracketTies, plantWalls, TAKEOFF } from '../art/electric';
+import { depthKey } from '../engine/iso';
+import { plantBracketTies, plantWalls, pylonTapBehind, TAKEOFF } from '../art/electric';
 import type { AtlasRegistry } from '../engine/atlas';
 import { MAST, POLE_LINES } from '../art/electric';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
@@ -551,5 +552,42 @@ describe('the earth wire', () => {
       }
     // left out only where it must be
     expect(hung).toBeGreaterThan(100);
+  });
+});
+
+describe('the wires off a pylon’s low arm', () => {
+  it('hang before the whole tower, or behind it, by where the arm is, in all eight ways', () => {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2,
+        post = pylon(20, 20),
+        battery: PowerNode = {
+          x: Math.round(20 + Math.cos(a) * 5),
+          y: Math.round(20 + Math.sin(a) * 5),
+          plant: false,
+          battery: true,
+        },
+        layer = new Container(),
+        lines = new PowerLines(layer, flat);
+      lines.rebuild({
+        edges: () => [{ a: post, b: battery, live: true, hv: true }],
+      } as unknown as PowerGrid);
+      const tower = depthKey(20, 20, 20),
+        behind = pylonTapBehind(Math.atan2(battery.y - 20, battery.x - 20)),
+        ties = spanWires(post, battery, flat, axis).map((w) => w.from),
+        // every picture with a wire that starts at one of the arm's insulators
+        at = (layer.children as StrokeMesh[]).filter((c) => {
+          const q = c.geometry?.positions;
+          return (
+            !!q &&
+            ties.some((t) =>
+              q.some((v, i) => i % 2 === 0 && Math.hypot(v - t.x, q[i + 1] - t.y) < 2),
+            )
+          );
+        });
+      expect(at.length, `way ${k}`).toBeGreaterThan(0);
+      for (const mesh of at)
+        if (behind) expect(mesh.zIndex, `way ${k}: behind`).toBeLessThan(tower);
+        else expect(mesh.zIndex, `way ${k}: before`).toBeGreaterThan(tower);
+    }
   });
 });

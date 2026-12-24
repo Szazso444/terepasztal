@@ -1849,6 +1849,7 @@ export class Game implements UiHost {
       },
       cap: (x, y) => this.builtBefore(x, y),
       floor: (x, y) => this.builtBehind(x, y),
+      backdrop: (x, y) => this.builtUpScreen(x, y),
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
       poles: this.powerLines.crossings(),
@@ -2812,6 +2813,17 @@ export class Game implements UiHost {
         if (sprite) floor = Math.max(floor, sprite.zIndex + 0.02);
       }
     return floor;
+  }
+  /** Does a station or a works show behind a wire over tile (x, y): up the screen from it? */
+  private builtUpScreen(x: number, y: number): boolean {
+    for (let up = 1; up <= 3; up++)
+      for (let side = -1; side <= 1; side++) {
+        const tx = x - up + Math.max(0, side),
+          ty = y - up + Math.max(0, -side);
+        const b = this.builder.buildingAt(tx, ty);
+        if (this.builder.stationAt(tx, ty) || (b && !buildingDef(b.id).bridge)) return true;
+      }
+    return false;
   }
   private onStationChanged(s: Station, removed: boolean) {
     this.overhead?.refresh();

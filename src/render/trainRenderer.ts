@@ -538,6 +538,7 @@ export class TrainRenderer {
     }
     this.shadows?.end();
     this.lines?.end();
+    this.lines?.glint(this.bodies);
     this.pantographs?.settle();
     for (const id of [...this.cars.keys()]) if (!seen.has(id)) this.remove(id);
     // vehicles no longer shown give their pages back after a while

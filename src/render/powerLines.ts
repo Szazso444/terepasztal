@@ -124,6 +124,9 @@ const INSULATOR = 0x7d3c30;
 const CAP = 0xd6d0bc;
 /** How solid a wire is behind the pylon it is made fast to. */
 const REAR_FADE = 0.72;
+/** The wires of a pylon's far side against the near side's: thinner and lighter. */
+const FAR_WIDTH = 0.72,
+  FAR_FADE = 0.7;
 /** How far off its tile's place a pole beside a Battery is drawn, tiles. */
 const OFF_BATTERY = 0.35;
 /** How far from its tile a pole powers a house, tiles. */
@@ -168,6 +171,11 @@ function offBody(p: Point, body: ScreenBody): number {
       ),
     );
   return Math.hypot(p.x - body.a.x - dx * u, p.y + BODY_UP - body.a.y - dy * u);
+}
+
+/** Is the point `p` of the screen over the picture of `body`? */
+export function nearBody(p: Point, body: ScreenBody): boolean {
+  return offBody(p, body) < BODY_HALF;
 }
 
 /** `stroke` in the stretches that run over one of the `bodies` on the screen, and the others. */
@@ -1360,6 +1368,17 @@ export class PowerLines {
       const ends = [this.end(e.a, e.b, axisOf), this.end(e.b, e.a, axisOf)];
       const tied = wires.filter((w) => w.kind === 'lead').map((w) => (e.a.battery ? w.from : w.to));
       if (tied.length) this.batteryInsulators(tied, e.a.battery ? ends[0].z : ends[1].z);
+      // the wires off a pylon's low arm hang before the whole tower, or behind it with the arm
+      const tapped = wires.some((w) => w.kind === 'tap'),
+        tower = tapped ? (e.a.pylon ? ends[0].z : ends[1].z) : 0,
+        away = tapped
+          ? towards(...((e.a.pylon ? [e.a, e.b] : [e.b, e.a]) as [PowerNode, PowerNode]))
+          : 0,
+        under = tapped && pylonTapBehind(away),
+        /** is this wire on the pylon's far side of the line it hangs in? */
+        farSide = (w: Wire) =>
+          w.kind === 'high' &&
+          [e.a, e.b].some((n, i) => !!n.pylon && w.at[i].x + w.at[i].y < n.x + n.y - 1e-6);
       for (let k = 0; k < pieces; k++) {
         // only a piece made fast at a post has sides to sort about it; between, one picture does
         const groups =
@@ -1383,6 +1402,10 @@ export class PowerLines {
               near = tie.x + tie.y >= end.middle.x + end.middle.y;
             z = end.above || near ? Math.max(z, end.z + 0.5) : Math.min(z, end.z - 0.5);
           }
+          if (tapped && !under) z = Math.max(z, tower + 0.6);
+          // the piece at the far end still passes over what it is made fast to there
+          else if (under && (pieces === 1 || k !== (e.a.pylon ? pieces - 1 : 0)))
+            z = Math.min(z, tower - 0.6);
           // what passes behind a pylon is a little lighter than what passes before it
           const rear = (
             [
@@ -1394,6 +1417,7 @@ export class PowerLines {
             list.map((w) => ({
               ...stretch(w, k / pieces, (k + 1) / pieces),
               ...(rear && { fade: REAR_FADE }),
+              ...(farSide(w) && { width: WIDTHS[w.kind] * FAR_WIDTH, fade: FAR_FADE }),
               ...(lone && { fine: false }),
             })),
             tint,

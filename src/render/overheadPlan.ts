@@ -119,6 +119,8 @@ export interface OverheadSource {
   cap?(x: number, y: number): number;
   /** the depth it is drawn over, for a building that stands behind it (`standsBehind`) */
   floor?(x: number, y: number): number;
+  /** does a building show behind what hangs over tile (x, y)? */
+  backdrop?(x: number, y: number): boolean;
 }
 
 /**
@@ -169,6 +171,7 @@ export interface WirePiece {
   carrierShade: number[];
   cap?: number;
   floor?: number;
+  back?: boolean;
 }
 
 export interface MastPlan {
@@ -1174,6 +1177,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
         carrierShade,
         cap: source.cap?.(edge.x, edge.y),
         floor: source.floor?.(edge.x, edge.y),
+        back: source.backdrop?.(edge.x, edge.y),
       });
     }
   }

@@ -59,6 +59,15 @@ export function moonlit(day: number, night: number, moon = MOON): number {
   return out;
 }
 
+/**
+ * The light upper edge a thin dark wire takes on the stretch that has a vehicle, a building or a
+ * tower behind it, where it would be lost.
+ */
+export const GLINT = 0xd9d5ca;
+export function glintStroke(pts: readonly Vec2[]): Stroke {
+  return { pts: pts.map((p) => ({ x: p.x, y: p.y - 0.42 })), width: 0.34 };
+}
+
 /** An insulator, the same wherever a wire is made fast: a small ribbed one, brown under cream. */
 export function drawInsulator(g: Graphics, x: number, y: number) {
   g.ellipse(x, y, 1, 0.7).fill(0x5b463c);
@@ -110,9 +119,8 @@ const SHADES = 16,
 const END_SHADE = 0.68;
 /** The dark of a `dark` wire, as a share of its tint. */
 const DARK = 0.37;
-/** An `edged` wire is one mid-dark tone, its upper side a little lighter. */
-const EDGE_BODY = 0.5,
-  EDGE_LIGHT = 0.74;
+/** An `edged` wire is one mid-dark tone all over. */
+const EDGE_BODY = 0.5;
 /**
  * No strip is narrower than this either side of its line, screen px: with its soft edges that
  * covers a whole pixel wherever the line runs between them, so a thin line never breaks into dots.
@@ -159,7 +167,7 @@ function shades(): Texture {
       return (v << 16) | (v << 8) | v;
     }),
     (x) => (column(x) === 'lit' ? SHADOW_SIDE : column(x) === 'edged' ? EDGE_BODY : DARK),
-    (x) => (column(x) === 'dark' ? DARK : column(x) === 'edged' ? EDGE_LIGHT : 1),
+    (x) => (column(x) === 'dark' ? DARK : column(x) === 'edged' ? EDGE_BODY : 1),
   ));
 }
 
