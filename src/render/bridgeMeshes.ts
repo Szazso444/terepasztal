@@ -1477,8 +1477,9 @@ function approach(tile: BridgeTile, plan: BridgePlan, p: Painter, k: number, dec
   }
   g.label = 'pebbles';
   p.target.addChild(g, snow.parent!);
-  // a timber deck ends on a heavy beam across it, the sill it rests on
-  if (t.material === 'wood' && t.axis !== null) {
+  // a timber deck ends on a heavy beam across it, the sill it rests on; not where the line comes
+  // down from a raised one, away under it
+  if (t.material === 'wood' && t.axis !== null && !t.raised) {
     const lift: Z = () => z + 0.6,
       sill = box(out, sign * 0.5, sign * (0.5 + SILL), w0, w1);
     prism(p, sill, lift, () => z - DECK, 'woodGrain', 'woodTop', true, ['left', 'right'], 'board');

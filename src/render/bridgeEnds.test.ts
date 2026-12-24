@@ -5,7 +5,13 @@ import { emptyMap } from '../world/mapgen';
 import { Terrain } from '../world/tiles';
 import { CLASS_N } from '../world/track';
 import { unitDef } from '../world/trackGeom';
-import { bridgeJoins, bridgePlan, DECK_SAMPLES, type BridgeSite } from './bridgeLayout';
+import {
+  bridgeJoins,
+  bridgePlan,
+  DECK_SAMPLES,
+  steppedDecks,
+  type BridgeSite,
+} from './bridgeLayout';
 import { bridgeTileMeshes, WATERLINE, type BridgeSurfaces, type BridgeTile } from './bridgeMeshes';
 import { bankFor, bridgeFeet, wetAt } from './riverBank';
 
@@ -122,6 +128,36 @@ describe('where a line leaves its bridge', () => {
       for (const p of bankFor(map, x, y, ctx))
         if (bridgeFeet(x, y, ctx).some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 1e-6))
           expect(wetAt(map, p.x, p.y, ctx)).toBe(false);
+  });
+});
+
+describe('two decks side by side, one coming down first', () => {
+  const down = [20, 18, 15, 12, 10],
+    level = DECK_SAMPLES.map(() => 20);
+
+  it('stand with one wall between them, the higher one’s', () => {
+    for (const material of ['stone', 'wood'] as const)
+      for (const lower of [5, 6]) {
+        const sites = steppedDecks(
+            [5, 6].map((y) =>
+              span(5, y, { material, raised: true, deck: y === lower ? down : level }),
+            ),
+            W,
+          ),
+          joins = bridgeJoins(sites, W),
+          walls = (y: number) => {
+            const s = sites.find((q) => q.y === y)!;
+            return bridgePlan(s, joins.get(y * W + 5)!, true).parapets.map((r) => r.near);
+          };
+        // the outer side of each, and on the inner side only the higher one's
+        expect(walls(lower)).toEqual([lower === 6]);
+        expect(walls(lower === 5 ? 6 : 5)).toEqual([false, true]);
+      }
+  });
+
+  it('leaves decks that meet, stand apart or cross as they were', () => {
+    const sites = [span(5, 5), span(5, 6), span(9, 5), span(9, 7, { deck: down })];
+    expect(steppedDecks(sites, W)).toEqual(sites);
   });
 });
 

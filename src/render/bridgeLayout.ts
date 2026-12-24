@@ -66,6 +66,11 @@ export interface BridgeSite {
    */
   beside?: readonly boolean[];
   /**
+   * Per edge (N, E, S, W), whether the deck across it stands higher (`steppedDecks`), where one of
+   * two lines side by side comes down first. The higher one's wall is the only one between them.
+   */
+  below?: readonly boolean[];
+  /**
    * Per edge (N, E, S, W), whether the rail on it ends there over open water: a bridge that is not
    * finished yet. No bank covers that end, so it shows its face.
    */
@@ -159,6 +164,23 @@ export function bridgeJoins(sites: readonly BridgeSite[], w: number): Map<number
     out.set(s.y * w + s.x, j);
   }
   return out;
+}
+
+/** `sites` with `below` filled in: spans of one kind side by side that part where one comes down. */
+export function steppedDecks<S extends BridgeSite>(sites: readonly S[], w: number): S[] {
+  const at = new Map(sites.map((s) => [s.y * w + s.x, s]));
+  return sites.map((s) => {
+    if (s.axis === null) return s;
+    const below = [N, E, S, W].map((d) => {
+      const x = s.x + DX[d],
+        n = x >= 0 && x < w ? at.get((s.y + DY[d]) * w + x) : undefined;
+      if (!n || d % 2 === s.axis || n.axis !== s.axis || n.material !== s.material) return false;
+      const own = edgeHeights(s, d),
+        rise = edgeHeights(n, (d + 2) % 4).map((h, i) => h - own[i]);
+      return rise.every((h) => h >= -MEET) && rise.some((h) => h > MEET);
+    });
+    return below.includes(true) ? { ...s, below } : s;
+  });
 }
 
 /** Where a tile lies along a face of its bridge: its place in it and the face's length, tiles. */
@@ -369,11 +391,15 @@ export function bridgePlan(
     ),
     seams = [N, E, S, W].map((d) => joins[d] && site.axis === (d % 2 ? 0 : 1)),
     edge = (d: number, along: boolean) =>
-      !stone && runsOn(d, along)
+      // a line that comes down from a raised deck falls away under a sill
+      !stone && runsOn(d, along) && !site.raised
         ? 0.5 + SILL
-        : along || joins[d] || site.beside?.[d] || (site.axis === null && site.open?.[d])
-          ? 0.5
-          : across.deck,
+        : // under a higher deck it runs on to the wall of that one
+          site.below?.[d]
+          ? 1 - across.deck
+          : along || joins[d] || site.beside?.[d] || (site.axis === null && site.open?.[d])
+            ? 0.5
+            : across.deck,
     deck: Rect = {
       x0: -edge(W, site.axis === 1),
       x1: edge(E, site.axis === 1),
@@ -405,7 +431,7 @@ export function bridgePlan(
     };
   const side = across.deck,
     wall = across.parapet;
-  const walled = (d: number) => !joins[d] && !site.beside?.[d];
+  const walled = (d: number) => !joins[d] && !site.beside?.[d] && !site.below?.[d];
   if (walled(far)) plan.parapets.push({ ...spanRect(axis, -0.5, 0.5, -side, -wall), near: false });
   if (walled(near)) plan.parapets.push({ ...spanRect(axis, -0.5, 0.5, wall, side), near: true });
   // Support lines across the span: the outer ones of a lone bridge, and one under each merged

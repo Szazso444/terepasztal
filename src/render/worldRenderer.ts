@@ -95,6 +95,7 @@ import {
   bridgeJoins,
   ACROSS,
   bridgePlan,
+  steppedDecks,
   deckAtOffset,
   deckSamples,
   NARROW,
@@ -2455,7 +2456,8 @@ export class WorldRenderer {
     const local = MATERIAL_COLORS[materialAt(this.map, i % this.map.w, Math.floor(i / this.map.w))];
     const r = Math.round((225 + local[0] * 0.1) * k);
     const g = Math.round((225 + local[1] * 0.1) * k);
-    const b = Math.round((225 + local[2] * 0.1) * k + 0x28 * this.trackNight);
+    // the night's own light is blue enough: more here turned the lines violet beside the stone
+    const b = Math.round((225 + local[2] * 0.1) * k + 0x08 * this.trackNight);
     return (r << 16) | (g << 8) | Math.min(255, b);
   }
   /** Darken every track sprite with the night (0 day .. 1 deep night). */
@@ -2692,6 +2694,7 @@ export class WorldRenderer {
           site.line,
           site.piece,
           site.beside,
+          site.below,
           site.loose,
           j,
           faces.get(k),
@@ -2723,7 +2726,7 @@ export class WorldRenderer {
       bridged = new Set([...tiles, ...this.texturedTiles].map((t) => idx(this.map, t.x, t.y)));
     for (const t of tiles)
       if (t.carries === 'road' && t.axis !== null) roadDecks.set(idx(this.map, t.x, t.y), t);
-    return tiles.map((t) => {
+    const sites = tiles.map((t) => {
       const site = roadDecks.has(idx(this.map, t.x, t.y))
         ? { ...t, open: this.roadDeckEnds(t), deck: this.roadDeckProfile(t, roadDecks) }
         : { ...t, deck: this.deckProfile(t.x, t.y, t.axis, t.water, t.height) };
@@ -2741,6 +2744,7 @@ export class WorldRenderer {
         }),
       };
     });
+    return steppedDecks(sites, this.map.w);
   }
   /**
    * The edges of a bridge tile (N, E, S, W) with rail on the ground beside them at the deck's
