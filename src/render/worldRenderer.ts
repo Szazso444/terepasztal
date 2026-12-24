@@ -341,6 +341,9 @@ function multiplyColour(a: number, b: number): number {
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
+/** The tile and frame each structure's sprite was last stood with. */
+const stoodAs = new WeakMap<Sprite, string>();
+
 /**
  * Isometric world view. Ground tiles live in chunked static containers (culled per chunk);
  * everything with height lives in one depth-sorted object layer so trains can pass behind trees.
@@ -3493,12 +3496,16 @@ export class WorldRenderer {
     const marker = layer >= MARKER_LAYER;
     this.structureAnchors.set(id, { x, y, dx, dy, marker });
     let s = this.structures.get(id);
+    const stood = `${x},${y},${frame}`,
+      // stood again as it was, as every post is when one is added: nothing round it gives way anew
+      again = !!s && stoodAs.get(s) === stood;
     if (!s) {
       s = new Sprite();
       s.cullable = true;
       this.objects.addChild(s);
       this.structures.set(id, s);
     }
+    stoodAs.set(s, stood);
     // texture, anchor and size: a reused sprite never keeps the size of the frame it showed
     const building = this.setSpriteFrame(s, frame);
     this.seatOnRail(s, id, x, y, dx, dy);
@@ -3540,7 +3547,7 @@ export class WorldRenderer {
     // Stations reach up to two tiles from their anchor; nature there clears away. Nothing gives way
     // to a marker, which stands on nothing, and the game sets its markers again every half second:
     // building the scatter round them each time drew it again at that rate.
-    if (!marker) {
+    if (!marker && !again) {
       this.refreshScatter(x, y, 2);
       // and a field beside one ends short of it, or runs up to it
       this.fieldRuns = null;

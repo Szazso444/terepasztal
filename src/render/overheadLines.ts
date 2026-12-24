@@ -17,22 +17,26 @@ import {
   STAY_ANCHOR_FRAME,
 } from '../art/electric';
 import { setOwnTint, steelNight, steelShare } from './atmosphere';
+import { signature } from './signature';
 import {
   drawInsulator,
   moonlit,
   OVERHEAD_DEAD,
   OVERHEAD_LIVE,
+  Rescaler,
   StrokeMesh,
   WEIGHT,
   WIRE_DEAD,
   WIRE_LIVE,
   type Stroke,
+  type View,
 } from './wireStroke';
 import {
   M_PX,
   MAST_M,
   MAST_REACH,
   planOverhead,
+  planSteps,
   type OverheadSource,
   type Feeder,
   type MastPlan,
@@ -50,6 +54,9 @@ const STEEL = 0x8a9097;
 const RIM_TINT = 0x6f7f9c,
   RIM_ALPHA = 0.8;
 const STEEL_DARK = 0x565c64;
+/** Items signed between two looks at the clock, and how often a plan is begun again. */
+const SIGNED = 32,
+  RESTARTS = 4;
 /** Tiles of straight wire drawn as one picture. */
 const ALONG = 2;
 /** A ghost of wires about to be hung. */
@@ -124,8 +131,24 @@ export class OverheadLines {
   private under: { x: number; y: number; cos: number; sin: number; half: number; z: number }[] = [];
   /** device px per world px */
   private scale = 2;
+  /** a plan being worked out, a little each frame */
+  private job: Generator<void, void> | null = null;
+  /** how long a frame works at it, ms; how often it was begun again before it was done */
+  budgetMs = 3;
+  /** a line of fewer pictures than this is planned at once: it takes no longer than a frame */
+  sliceFrom = 200;
+  private restarts = 0;
+  /** nothing of this world is shown yet */
+  private fresh = true;
+  /** the signatures of a plan's items, told while it was being worked out */
+  private told = new WeakMap<object, string>();
+  private grouped = new WeakMap<
+    OverheadPlan,
+    { groups: WirePiece[][]; byTile: Map<number, WirePiece[]> }
+  >();
   /** the screen rectangle in world px, when known: nothing is worked out for what is outside it */
-  view: () => { x: number; y: number; w: number; h: number } | null = () => null;
+  view: View = () => null;
+  private readonly rescaler = new Rescaler();
 
   constructor(
     private readonly layer: Container,
@@ -136,18 +159,52 @@ export class OverheadLines {
   follow(source: () => OverheadSource) {
     this.source = source;
     this.stale = true;
+    this.fresh = true;
+    this.job = null;
   }
 
   refresh() {
     this.stale = true;
   }
 
-  /** Once a frame: build what changed since the last one. `surface` moves with the ground. */
+  /**
+   * Once a frame: build what changed since the last one. `surface` moves with the ground. A big
+   * line's plan takes several frames, and the wires stay as they were until it is done; the first
+   * one, and one the world kept changing under, is done at once.
+   */
   update(surface: number) {
-    if (!this.source || (!this.stale && surface === this.surface)) return;
-    this.stale = false;
-    this.surface = surface;
-    this.set(planOverhead(this.source()));
+    if (!this.source) return;
+    if (this.stale || surface !== this.surface) {
+      this.stale = false;
+      this.surface = surface;
+      this.restarts = this.job ? this.restarts + 1 : 0;
+      this.job = this.plan(this.source());
+    }
+    if (!this.job) return;
+    const atOnce = this.fresh || this.items.size < this.sliceFrom || this.restarts > RESTARTS,
+      until = performance.now() + this.budgetMs;
+    while (!this.job.next().done) if (!atOnce && performance.now() >= until) return;
+    this.job = null;
+    this.fresh = false;
+  }
+
+  /** Plan, sign every item, and show what changed. */
+  private *plan(source: OverheadSource): Generator<void, void> {
+    const plan = yield* planSteps(source);
+    const groups = together(plan.wires);
+    const byTile = new Map<number, WirePiece[]>();
+    let done = 0;
+    for (const pieces of groups) {
+      this.told.set(pieces[0], signature(ofWires(pieces)));
+      fileWires(byTile, pieces);
+      if (++done % SIGNED === 0) yield;
+    }
+    for (const m of plan.masts) {
+      this.told.set(m, signature(ofMast(m)));
+      if (++done % SIGNED === 0) yield;
+    }
+    this.grouped.set(plan, { groups, byTile });
+    this.set(plan);
   }
 
   /**
@@ -211,28 +268,29 @@ export class OverheadLines {
 
   /** The screen scale moved: every wire keeps at least a pixel. */
   zoom(scale: number) {
-    if (scale === this.scale) return;
+    if (scale === this.scale) return this.rescaler.tick(this.view);
     this.scale = scale;
-    for (const item of this.items.values())
-      if (item.view instanceof StrokeMesh) item.view.rescale(scale);
+    this.rescaler.all(this.views(), scale, this.view);
+  }
+
+  private *views() {
+    for (const item of this.items.values()) yield item.view;
   }
 
   /** Show `plan`; only what changed is built again. */
   set(plan: OverheadPlan) {
     const seen = new Set<string>();
     this.byTile.clear();
-    this.wireByTile.clear();
-    for (const pieces of together(plan.wires)) {
-      const sig = JSON.stringify(
-        pieces.map((w) => [w.kind, w.live, w.tunnel, w.contact, w.carrier, w.droppers, w.cap]),
-      );
+    const ready = this.grouped.get(plan);
+    this.wireByTile = ready?.byTile ?? new Map();
+    for (const pieces of ready?.groups ?? together(plan.wires)) {
+      const sig = this.told.get(pieces[0]) ?? signature(ofWires(pieces));
       const item = this.keep(seen, `w:${pieces[0].key}`, sig, () => this.wire(pieces));
       this.file(this.byTile, item, item.at);
-      for (const w of pieces)
-        for (const p of w.contact) push(this.wireByTile, tileKey(p.x, p.y), w);
+      if (!ready) fileWires(this.wireByTile, pieces);
     }
     for (const m of plan.masts) {
-      const sig = JSON.stringify([m.base, m.arm, m.live, m.stay, m.cap]);
+      const sig = this.told.get(m) ?? signature(ofMast(m));
       const post = this.keep(seen, `m:${m.key}`, sig, () => this.post(m));
       this.file(this.byTile, post, post.at);
       // a picture with its bracket needs no drawn one
@@ -248,15 +306,15 @@ export class OverheadLines {
     // the end mast's picture has the insulators; without it they are drawn
     if (!this.atlas?.has(mastEndFrame(0)))
       for (const e of plan.ends ?? [])
-        this.keep(seen, `u:${e.key}`, JSON.stringify([e.contact, e.carrier, e.cap]), () =>
+        this.keep(seen, `u:${e.key}`, signature([e.contact, e.carrier, e.cap]), () =>
           this.shackles(e),
         );
     for (const a of plan.anchors ?? []) {
-      const sig = JSON.stringify([a.contact, a.carrier, a.live, a.cap]);
+      const sig = signature([a.contact, a.carrier, a.live, a.cap]);
       this.keep(seen, `n:${a.key}`, sig, () => this.anchor(a));
     }
     for (const f of plan.feeders) {
-      this.keep(seen, `f:${f.key}`, JSON.stringify([f.points, f.live]), () => this.feeder(f));
+      this.keep(seen, `f:${f.key}`, signature([f.points, f.live]), () => this.feeder(f));
       for (const [i, top] of [f.points[0], f.points[f.points.length - 1]].entries())
         this.keep(seen, `i:${top.x},${top.y}`, '', () => this.insulator(top, f.feet[i]));
     }
@@ -536,23 +594,19 @@ export class OverheadLines {
       across = Math.abs(cos) * reach + wide,
       down = Math.abs(sin) * reach + wide;
     for (let ty = Math.round(y - down); ty <= Math.round(y + down); ty++)
-      for (let tx = Math.round(x - across); tx <= Math.round(x + across); tx++)
-        for (const item of this.byTile.get(tileKey(tx, ty)) ?? []) {
+      for (let tx = Math.round(x - across); tx <= Math.round(x + across); tx++) {
+        const items = this.byTile.get(tileKey(tx, ty));
+        if (!items) continue;
+        for (const item of items) {
           if (item.asked === body) continue;
           item.asked = body;
-          if (
-            !item.at.some(
-              (q) =>
-                beneath(q, x, y, cos, sin, reach) ||
-                (item.wide && item.way === 'over' && before(q, x, y, cos, sin, reach)),
-            )
-          )
-            continue;
+          if (!reaches(item, x, y, cos, sin, reach)) continue;
           const to = item.way === 'over' ? z + OVER_VEHICLE : z - 1.5;
           if (!this.wanted.has(item)) item.want = to;
           else item.want = item.way === 'over' ? Math.max(item.want, to) : Math.min(item.want, to);
           this.wanted.add(item);
         }
+      }
   }
 
   /**
@@ -630,6 +684,7 @@ export class OverheadLines {
   }
 
   destroy() {
+    this.job = null;
     for (const item of this.items.values()) this.drop(item);
     this.items.clear();
     this.byTile.clear();
@@ -682,6 +737,16 @@ function together(wires: readonly WirePiece[]): WirePiece[][] {
     else groups.set(key, [w]);
   }
   return [...groups.values()];
+}
+
+/** What the picture of a group of wire pieces is built from, and a mast's. */
+const ofWires = (pieces: readonly WirePiece[]) =>
+    pieces.map((w) => [w.kind, w.live, w.tunnel, w.contact, w.carrier, w.droppers, w.cap]),
+  ofMast = (m: MastPlan) => [m.base, m.arm, m.live, m.stay, m.cap];
+
+/** Note each piece under every tile its contact wire is over. */
+function fileWires(into: Map<number, WirePiece[]>, pieces: readonly WirePiece[]) {
+  for (const w of pieces) for (const p of w.contact) push(into, tileKey(p.x, p.y), w);
 }
 
 function wireStrokes(w: WirePiece): Stroke[] {
@@ -743,6 +808,15 @@ function before(q: Vec2, x: number, y: number, cos: number, sin: number, reach: 
     // how far q lies to the side of the vehicle, positive toward the camera
     side = (dy * cos - dx * sin) * (cos - sin >= 0 ? 1 : -1);
   return side > BESIDE && side <= BEFORE && Math.abs(dx * cos + dy * sin) <= reach + side;
+}
+
+/** Does a vehicle at (x, y), `reach` long either way, lie under or behind a piece of `item`? */
+function reaches(item: Item, x: number, y: number, cos: number, sin: number, reach: number) {
+  const ahead = item.wide && item.way === 'over';
+  for (const q of item.at)
+    if (beneath(q, x, y, cos, sin, reach) || (ahead && before(q, x, y, cos, sin, reach)))
+      return true;
+  return false;
 }
 
 /** Where segment a-b crosses the line through (x, y) across the heading, and how far to the side. */
