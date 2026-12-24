@@ -3,6 +3,7 @@ import { emptyMap } from '../world/mapgen';
 import { BIOME_NAMES, TERRAIN_NAMES, Terrain } from '../world/tiles';
 import { RegionState } from '../world/regions';
 import { TRACK_ITEMS, TrackGraph, pieceCost, rotationCount, type TrackItem } from '../world/track';
+import { inGame, trackKey } from './unlocks';
 import { Dir } from '../engine/iso';
 import type { Rng } from '../engine/rng';
 import { content, type Cost } from '../data/content';
@@ -246,10 +247,13 @@ interface PriceCase {
 /** The land terrains track may be laid on; water takes a bridge. */
 const LAND = [Terrain.Grass, Terrain.Sand, Terrain.Forest, Terrain.Hill];
 
+/** The palette pieces that are in the game. */
+const LAYABLE = TRACK_ITEMS.filter((i) => inGame(trackKey(i)));
+
 /** Any palette piece on land, or a bridge on water, at any rotation and build cost slider step. */
 function priceCase(rng: Rng): PriceCase {
   const bridge = rng.chance(0.15);
-  const item: TrackItem = bridge ? { kind: 'bridge', cls: 'branch' } : { ...rng.pick(TRACK_ITEMS) };
+  const item: TrackItem = bridge ? { kind: 'bridge', cls: 'branch' } : { ...rng.pick(LAYABLE) };
   return {
     terrain: bridge ? Terrain.Water : rng.pick(LAND),
     item,
