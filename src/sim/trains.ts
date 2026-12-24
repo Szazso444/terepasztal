@@ -25,7 +25,7 @@ import type { Builder } from './build';
 import type { Station } from './stations';
 import { cargoDef, cargoClass, cargoName } from './cargo';
 import { content } from '../data/content';
-import { rules, daySeconds, weekSeconds, tankCap } from './rules';
+import { DEFAULT_RULES, rules, daySeconds, weekSeconds, tankCap } from './rules';
 import { stateOf } from './wear';
 import { findRefugePath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
@@ -1690,7 +1690,9 @@ export class Train {
   private burnRods(gdt: number, ctx: TickCtx) {
     let perWeek = 0;
     for (const l of this.locos) perWeek += l.def.rodsPerWeek ?? 0;
-    const want = (perWeek * rules.runningCostMul * gdt) / weekSeconds();
+    // `rodsPerWeek` is what a Normal game uses: the fuel rule scales it from there
+    const mul = rules.runningCostMul / DEFAULT_RULES.runningCostMul;
+    const want = (perWeek * mul * gdt) / weekSeconds();
     if (want <= 0) {
       if (gdt > 0) this.rodsIn = true;
       return;

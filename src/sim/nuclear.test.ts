@@ -139,6 +139,19 @@ describe('the atomic engine', () => {
 });
 
 describe('the chain of the fuel rod', () => {
+  it('makes no wagon heavier in the sums of an earlier age', () => {
+    // the offered trains count a wagon full of the heaviest good it takes, whatever its age
+    const heaviest = (kind: string, late: boolean) =>
+      Math.max(
+        0,
+        ...content.cargo
+          .filter((c) => c.class === kind && (c.tier ?? 0) > 0 === late)
+          .map((c) => c.weight),
+      );
+    for (const kind of ['bulk', 'mineral'])
+      expect(heaviest(kind, true), kind).toBeLessThanOrEqual(heaviest(kind, false));
+  });
+
   const works = (id: string) => buildingDef(id);
 
   it('presses ten rods a week and makes the power of about five coal plants', () => {
