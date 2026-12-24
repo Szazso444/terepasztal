@@ -27,6 +27,12 @@ export const PYLON = {
   ],
 } as const;
 /**
+ * The pylon's low arm for the thinner wires to a Battery, on the side facing it: three insulators
+ * hang from a beam `out` metres from the pylon's middle, the outer two `half` metres from the one
+ * between them, their wires tied `at` metres up. `pylonTapTies` says where.
+ */
+export const PYLON_TAP = { at: 7.2, out: 2.2, half: 0.95, turns: 8 } as const;
+/**
  * The wooden pole: two wires, on the insulators of one crossarm, which is bolted `off` metres to the
  * side of the pole that faces the viewer. `powerPoleTies` says where the wires are tied.
  */
@@ -114,6 +120,34 @@ export const mastFrame = (toTrack: number) =>
 /** A line's last mast, for wires that leave it `away` (radians from tile +x towards +y). */
 export const mastEndFrame = (away: number) => mastFrame(away).replace('mast_', 'mast_end_');
 export const pylonFrame = (axis: LineAxis) => `structures/pylon_${axis}`;
+const tapTurn = (away: number) => {
+  const { turns } = PYLON_TAP;
+  return ((Math.round((away / (Math.PI * 2)) * turns) % turns) + turns) % turns;
+};
+/**
+ * The tap arm for wires that leave the pylon `away`, radians from tile +x towards +y: picture k
+ * reaches k x 45 degrees. It is anchored on the pylon's own foot and holds no tower: it goes over the
+ * pylon's picture, or under it where `pylonTapBehind`.
+ */
+export const pylonTapFrame = (away: number) => `structures/pylon_tap_${tapTurn(away)}`;
+/** Whether the arm reaches away from the viewer, behind the tower. */
+export const pylonTapBehind = (away: number) => [4, 5, 6].includes(tapTurn(away));
+/**
+ * Where the tap arm's three wires are tied: metres along tile x and y from the pylon's foot, and up.
+ * From the one on the right of who looks out along the arm on the map (x to the right, y down) to
+ * the one on the left.
+ */
+export function pylonTapTies(away: number) {
+  const { at, out, half, turns } = PYLON_TAP,
+    turn = (tapTurn(away) * Math.PI * 2) / turns,
+    cos = Math.cos(turn),
+    sin = Math.sin(turn);
+  return [1, 0, -1].map((s) => ({
+    x: out * cos - s * half * sin,
+    y: out * sin + s * half * cos,
+    z: at,
+  }));
+}
 export const takeoffFrame = (axis: LineAxis) => `structures/takeoff_${axis}`;
 /** For a line that leaves the wall towards tile +x or +y, the two ways a gable shows. */
 export const shedAnchorFrame = (axis: LineAxis) => `structures/shed_anchor_${axis}`;
@@ -271,6 +305,21 @@ function pylon(axis: LineAxis): PixelBuf {
   return b;
 }
 
+function pylonTap(k: number): PixelBuf {
+  const b = new PixelBuf(W, H);
+  const away = (k * Math.PI * 2) / PYLON_TAP.turns;
+  const [right, , left] = pylonTapTies(away);
+  const steel = PYLON_TAP.at + 0.7;
+  bar(b, [right.x, right.y, steel], [left.x, left.y, steel], PAL.iron[3]);
+  for (const t of [right, left]) {
+    bar(b, [t.x * 0.2, t.y * 0.2, steel], [t.x, t.y, steel], PAL.iron[2]);
+    bar(b, [t.x * 0.2, t.y * 0.2, steel + 0.9], [t.x, t.y, steel], PAL.iron[0]);
+  }
+  for (const t of pylonTapTies(away)) bar(b, [t.x, t.y, steel - 0.2], [t.x, t.y, t.z], PAL.white);
+  b.outline(PAL.outline, 110);
+  return b;
+}
+
 function powerPole(line: PoleLine, kind: PoleKind = 'plain'): PixelBuf {
   const b = new PixelBuf(W, H);
   const { height, arm } = kind === 'tall' ? POWER_POLE_TALL : POWER_POLE;
@@ -400,6 +449,7 @@ export function addElectricFrames(ab: AtlasBuilder) {
     add(takeoffFrame(axis), takeoff(axis));
     add(shedAnchorFrame(axis), shedAnchor(axis));
   }
+  for (let k = 0; k < PYLON_TAP.turns; k++) add(`structures/pylon_tap_${k}`, pylonTap(k));
   for (const line of POLE_LINES)
     for (const kind of ['plain', 'corner', 'tall'] as const)
       add(powerPoleFrame(line, kind), powerPole(line, kind));

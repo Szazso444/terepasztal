@@ -1555,6 +1555,118 @@
    1
   ]
  },
+ "electric-pylon_tap-0": {
+  "file": "../electric-2026-12-23/pylon_tap-0.png",
+  "ax": 4,
+  "ay": 228,
+  "frames": [
+   "structures/pylon_tap_0"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-pylon_tap-1": {
+  "file": "../electric-2026-12-23/pylon_tap-1.png",
+  "ax": 35,
+  "ay": 228,
+  "frames": [
+   "structures/pylon_tap_1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-pylon_tap-2": {
+  "file": "../electric-2026-12-23/pylon_tap-2.png",
+  "ax": 72,
+  "ay": 228,
+  "frames": [
+   "structures/pylon_tap_2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-pylon_tap-3": {
+  "file": "../electric-2026-12-23/pylon_tap-3.png",
+  "ax": 71,
+  "ay": 240,
+  "frames": [
+   "structures/pylon_tap_3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-pylon_tap-4": {
+  "file": "../electric-2026-12-23/pylon_tap-4.png",
+  "ax": 72,
+  "ay": 240,
+  "frames": [
+   "structures/pylon_tap_4"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-pylon_tap-5": {
+  "file": "../electric-2026-12-23/pylon_tap-5.png",
+  "ax": 35,
+  "ay": 238,
+  "frames": [
+   "structures/pylon_tap_5"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-pylon_tap-6": {
+  "file": "../electric-2026-12-23/pylon_tap-6.png",
+  "ax": 5,
+  "ay": 240,
+  "frames": [
+   "structures/pylon_tap_6"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-pylon_tap-7": {
+  "file": "../electric-2026-12-23/pylon_tap-7.png",
+  "ax": 4,
+  "ay": 240,
+  "frames": [
+   "structures/pylon_tap_7"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
  "electric-stay_anchor": {
   "file": "../electric-2026-12-23/stay_anchor.png",
   "ax": 29,

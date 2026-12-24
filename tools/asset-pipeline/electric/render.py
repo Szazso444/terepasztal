@@ -6,6 +6,8 @@ take-off of a power plant and the anchor of a stay.
 Needs the `bpy` package (Blender 5). Writes a picture for each frame and electric.json with their
 sizes and anchors, the middle of the foot on the ground, and the lines snow lies along:
 - pylon-x, pylon-y       for a line that runs along the map's x or y; the crossarms stand across it
+- pylon_tap-0 to -7       a low arm of the pylon for the wires to a Battery, reaching k x 45 degrees from the map's
+                         +x towards its +y; anchored on the pylon's own foot, the tower not in it
 - power_line-x, -y, -xy, -yx  the wooden pole; a line may also run on a diagonal: xy towards +x and +y, down
                          the screen, yx towards +x and -y, across it
 - power_line_corner-<..> the same with an arm on both sides, where the line turns: named by the way across
@@ -57,6 +59,8 @@ GLASS, CAP, BROWN = 'd6d0bc', '5d4a3c', '8f4f33'
 ARMS = ((11.0, 2.6), (13.4, 3.2), (15.8, 2.2))  # where a wire hangs, and how far out
 PEAK = 17.0
 STRING = 0.75  # an insulator string, from the arm's steel down to the wire
+TAP, TAP_OUT, TAP_HALF = 7.2, 2.2, 0.95  # a pylon's tap arm: where its wires are tied, how far out, the outer two apart from the middle
+TAP_TURNS = 8
 POLE, POLE_ARM, POLE_HALF = 6.0, 5.7, 0.9
 ARM_OFF = 0.16  # a pole's crossarm is bolted to its side: this far off the middle
 TALL, TALL_ARM = 11.0, 10.6
@@ -167,6 +171,29 @@ def pylon():
     # the plate that says keep off
     k.block('d8cfae', 0.0, -half(2.6) - 0.02, 2.35, 0.5, 0.05, 0.4)
     return k
+
+
+def pylon_tap(k_):
+    """A low arm of the pylon for the wires to a Battery, reaching k x 45 degrees from the map's +x: a beam across the
+    way they leave on struts from the two legs it passes, three insulators hanging from it. The tower is not in it."""
+    k = Steel(40)
+    turn = k_ * math.pi / 4
+    steel = TAP + STRING
+    half = lambda z: 1.35 - z * 0.088
+    # the legs, seen from the arm: out along it, across it
+    seen = lambda z: [(half(z) * (c * math.cos(turn) - l * math.sin(turn)), half(z) * (c * math.sin(turn) + l * math.cos(turn))) for c in (-1, 1) for l in (-1, 1)]
+    ends = lambda z: [max(((o, a) for o, a in seen(z) if o > -0.05), key=lambda q: s * q[1] + 0.01 * q[0]) for s in (-1, 1)]
+    since = len(k.parts)
+    for (o, a), (o2, a2), s in zip(ends(steel), ends(steel + 0.95), (-1, 1)):
+        k.bar(STEEL_L, (o, a, steel), (TAP_OUT, s * TAP_HALF, steel), 0.065)
+        k.bar(STEEL, (o2, a2, steel + 0.95), (TAP_OUT, s * TAP_HALF, steel), 0.055)
+        k.bar(STEEL_D, (o, a, steel), (TAP_OUT, 0, steel), 0.045)
+    k.join(since)
+    k.block(STEEL_L, TAP_OUT, 0, steel - 0.05, 0.13, 2 * TAP_HALF + 0.3, 0.13)
+    k.lies(((TAP_OUT, -TAP_HALF - 0.15, steel + 0.08), (TAP_OUT, TAP_HALF + 0.15, steel + 0.08)))
+    for a in (-TAP_HALF, 0, TAP_HALF):
+        k.discs((TAP_OUT, a, steel - 0.05), (TAP_OUT, a, TAP), 0.14, 5)
+    return turned(k, turn)
 
 
 def power_line(tall=POLE, wire=POLE_ARM, side=1, double=False, legs='across'):
@@ -530,6 +557,8 @@ def pictures():
         # which way the line runs: along x, along y, towards +x and +y (down the screen), towards +x and -y (across it)
         for line, turn, side in (('x', q, -1), ('y', 0, 1), ('xy', -q / 2, 1), ('yx', q / 2, 1)):
             yield f'{name}-{line}', name, turned(make(side, line), turn)
+    for i in range(TAP_TURNS):
+        yield f'pylon_tap-{i}', 'pylon_tap', pylon_tap(i)
     for i in range(MAST_TURNS):
         angle = i * 2 * math.pi / MAST_TURNS
         kit = turned(mast(near=7 <= i <= 13, end_on=i in END_ON), angle)
@@ -583,7 +612,7 @@ def whole(alpha):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--out', required=True)
-    p.add_argument('--only', default='pylon,power_line,power_line_corner,power_line_tall,mast,mast_end,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators,plant_bracket')
+    p.add_argument('--only', default='pylon,pylon_tap,power_line,power_line_corner,power_line_tall,mast,mast_end,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators,plant_bracket')
     p.add_argument('--samples', type=int, default=48)
     p.add_argument('--marks', action='store_true', help='draw nothing: only say again where snow lies')
     o = p.parse_args(sys.argv[1:])
@@ -610,6 +639,12 @@ def main():
             continue
         if kind in ('mast', 'mast_end'):
             a = weathered(a, ax, ay, sum(map(ord, name)))
+        if kind == 'pylon_tap':
+            out, x, y = harbour.trim(a, ax, ay)
+            boats.save(os.path.join(o.out, f'{name}.png'), out)
+            meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': round(x), 'ay': round(y), 'snow': marks(kit, x, y)}
+            print(name, meta[name], flush=True)
+            continue
         # room for the shadow, which falls to the lower right
         deep, reach = SHADE[kind]
         out_x, out_y = math.ceil(0.7 * 32 * TEXELS * reach) + 16, math.ceil(1.3 * 16 * TEXELS * reach) + 16
