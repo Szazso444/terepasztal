@@ -41,6 +41,7 @@ import {
   type WirePiece,
   type WirePoint,
 } from './overheadPlan';
+import { stretches, type ScreenBody } from './powerLines';
 
 export { WIRE_DEAD, WIRE_LIVE };
 const STEEL = 0x8a9097;
@@ -48,6 +49,11 @@ const STEEL = 0x8a9097;
 const RIM_TINT = 0x6f7f9c,
   RIM_ALPHA = 0.8;
 const STEEL_DARK = 0x565c64;
+/** The light upper edge of a contact wire over a vehicle: how far up, how wide, what colour. */
+const GLEAM_UP = 0.7,
+  GLEAM_WIDTH = 0.4,
+  GLEAM_TINT = 0xc9d1de,
+  GLEAM_ALPHA = 0.7;
 /** Tiles of straight wire drawn as one picture. */
 const ALONG = 2;
 /** A ghost of wires about to be hung. */
@@ -88,6 +94,10 @@ interface Item {
   steel?: boolean;
   /** a wire's colour by day */
   wire?: number;
+  /** the contact wire's own line, lit on top where a vehicle is behind it */
+  contact?: Stroke[];
+  gleam?: StrokeMesh;
+  gleamOn?: string;
   /** a mast's left edge and brackets, which the moon catches */
   edge?: Stroke[];
   lit?: StrokeMesh;
@@ -237,14 +247,12 @@ export class OverheadLines {
         this.file(this.byTile, stay, stay.at);
       }
     }
-    for (const e of plan.ends ?? []) {
-      const sig = JSON.stringify([e.contact, e.carrier, e.live, e.cap]);
-      const item = this.keep(seen, `t:${e.key}`, sig, () => this.tail(e));
-      this.file(this.byTile, item, item.at);
-      // the post's picture has the insulators; without it they are drawn
-      if (!this.atlas?.has(mastEndFrame(0)))
-        this.keep(seen, `u:${e.key}`, sig, () => this.shackles(e));
-    }
+    // the end mast's picture has the insulators; without it they are drawn
+    if (!this.atlas?.has(mastEndFrame(0)))
+      for (const e of plan.ends ?? [])
+        this.keep(seen, `u:${e.key}`, JSON.stringify([e.contact, e.carrier, e.cap]), () =>
+          this.shackles(e),
+        );
     for (const a of plan.anchors ?? []) {
       const sig = JSON.stringify([a.contact, a.carrier, a.live, a.cap]);
       this.keep(seen, `n:${a.key}`, sig, () => this.anchor(a));
@@ -279,6 +287,7 @@ export class OverheadLines {
     this.raised.delete(item);
     this.wanted.delete(item);
     item.lit?.destroy();
+    item.gleam?.destroy();
     item.view.destroy({ children: true });
   }
 
@@ -303,6 +312,10 @@ export class OverheadLines {
     return {
       view: this.stroked(pieces.flatMap(wireStrokes), w.live ? WIRE_LIVE : WIRE_DEAD),
       wire: w.live ? WIRE_LIVE : WIRE_DEAD,
+      contact: pieces.map((p) => ({
+        pts: p.contact.map((q) => ({ x: q.sx, y: q.sy })),
+        width: GLEAM_WIDTH,
+      })),
       z: depthKey(mid.x, mid.y, WIRE_LAYER),
       way: 'over',
       at,
@@ -462,32 +475,10 @@ export class OverheadLines {
     };
   }
 
-  /** The two wires going on from the last bracket to the mast. */
-  private tail(e: WireEnd): Omit<Item, 'sig'> {
-    const wire = e.live ? WIRE_LIVE : WIRE_DEAD;
-    return {
-      view: this.stroked(
-        [
-          { pts: e.contact, width: WEIGHT.contact },
-          { pts: e.carrier, width: WEIGHT.carrier },
-        ],
-        wire,
-      ),
-      wire,
-      z: depthKey(e.at.x, e.at.y, WIRE_LAYER) + 0.001,
-      way: 'over',
-      at: [e.at],
-      want: NaN,
-      tunnel: false,
-      cap: e.cap,
-      wide: true,
-    };
-  }
-
   /** The insulators that two wires end on, close before their mast. */
   private shackles(e: WireEnd): Omit<Item, 'sig'> {
     const g = this.layer.addChild(new Graphics({ cullable: true }));
-    for (const [, to] of [e.contact, e.carrier]) drawInsulator(g, to.x, to.y);
+    for (const to of [e.contact, e.carrier]) drawInsulator(g, to.x, to.y);
     return {
       view: g,
       z: depthKey(e.foot.x, e.foot.y, MAST_LAYER) + 0.004,
@@ -600,6 +591,50 @@ export class OverheadLines {
     }
   }
 
+  /**
+   * A contact wire is dark, and lost against a dark vehicle behind it: there, and only there, its
+   * upper edge is a pixel lighter. `bodies` are the vehicles as they were just drawn.
+   */
+  gleam(bodies: readonly ScreenBody[]) {
+    for (const item of this.items.values()) {
+      if (!item.contact) continue;
+      const z = item.view.zIndex,
+        pts = item.contact.flatMap((s) => s.pts),
+        x0 = Math.min(...pts.map((p) => p.x)),
+        x1 = Math.max(...pts.map((p) => p.x)),
+        y0 = Math.min(...pts.map((p) => p.y)),
+        y1 = Math.max(...pts.map((p) => p.y)),
+        near = bodies.filter(
+          (b) =>
+            b.z < z &&
+            Math.min(b.a.x, b.b.x) - 24 < x1 &&
+            Math.max(b.a.x, b.b.x) + 24 > x0 &&
+            Math.min(b.a.y, b.b.y) - 40 < y1 &&
+            Math.max(b.a.y, b.b.y) + 24 > y0,
+        ),
+        on = near.map((b) => [b.a.x, b.a.y, b.b.x, b.b.y].map(Math.round).join()).join(';');
+      if (on !== (item.gleamOn ?? '')) {
+        item.gleamOn = on;
+        const lit: Stroke[] = item.contact.flatMap((s) =>
+          stretches(s, near)
+            .filter((p) => p.over)
+            .map((p) => ({
+              pts: p.pts.map((q) => ({ x: q.x, y: q.y - GLEAM_UP })),
+              width: GLEAM_WIDTH,
+            })),
+        );
+        if (lit.length && !item.gleam) {
+          item.gleam = this.stroked(lit, GLEAM_TINT);
+          item.gleam.alpha = GLEAM_ALPHA;
+        } else item.gleam?.set(lit);
+      }
+      if (item.gleam) {
+        item.gleam.rescale(this.scale);
+        item.gleam.zIndex = z + 0.0007;
+      }
+    }
+  }
+
   /** Is the tile position on screen, or nothing known of the screen? */
   seen(x: number, y: number): boolean {
     const v = this.view();
@@ -666,11 +701,6 @@ export function ghostOverhead(plan: OverheadPlan): Container {
   const g = new Container(),
     strokes: Stroke[] = [];
   for (const w of plan.wires) strokes.push(...wireStrokes(w));
-  for (const e of plan.ends ?? [])
-    strokes.push(
-      { pts: e.contact, width: WEIGHT.contact },
-      { pts: e.carrier, width: WEIGHT.carrier },
-    );
   for (const m of plan.masts) {
     strokes.push({ pts: [m.base, { x: m.base.x, y: m.base.y - MAST_M * M_PX }], width: 2 });
     for (const pts of m.arm) strokes.push({ pts, width: WEIGHT.bracket });

@@ -4126,6 +4126,7 @@ export class Game implements UiHost {
     if (this.camera.farness < FAR_CALM.from || this.trainWait >= FAR_CALM.trains) {
       this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), this.trainWait);
       this.powerLines.veil(this.trainRenderer.bodies);
+      this.overhead.gleam(this.trainRenderer.bodies);
       this.trainWait = 0;
     }
     this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);
