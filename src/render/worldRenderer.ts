@@ -1709,14 +1709,17 @@ export class WorldRenderer {
 
   /** Whether the seams between the boards of timber bridges are wide enough to be seen. */
   private seamsShown = true;
+  private showSeams({ seams, afar }: BridgeParts) {
+    for (const s of seams) s.visible = this.seamsShown;
+    for (const s of afar) s.visible = !this.seamsShown;
+  }
   /** Apply camera transform. */
   applyCamera(cam: Camera) {
     this.view = cam.viewRect();
     const z = cam.zoom;
     if (z >= SEAMS_FROM !== this.seamsShown) {
       this.seamsShown = z >= SEAMS_FROM;
-      for (const t of this.texturedParts.values())
-        for (const s of t.seams) s.visible = this.seamsShown;
+      for (const t of this.texturedParts.values()) this.showSeams(t);
     }
     this.root.scale.set(z);
     this.root.position.set(
@@ -2712,6 +2715,9 @@ export class WorldRenderer {
           site.cut,
           site.stops,
           site.bow,
+          site.flanks,
+          site.turns,
+          site.mixes,
           site.bare,
           site.posts,
           site.room,
@@ -2860,7 +2866,7 @@ export class WorldRenderer {
       this.piers.addChild(parts.shadow);
     }
     for (const s of parts.snow) s.visible = this.snowy;
-    for (const s of parts.seams) s.visible = this.seamsShown;
+    this.showSeams(parts);
     if (parts.cover && this.water) this.waterCover.addChild(parts.cover);
     this.objects.addChild(parts.near);
     if (parts.planking) {

@@ -97,10 +97,23 @@ export interface BridgeSite {
   below?: readonly boolean[];
   /** The corner (CORNERS) this pad goes without: its deck ends on the slant there (`trimmedDecks`). */
   cut?: number;
-  /** The slant bows out between its ends: the camera sees one end of it, not its face (`trimmedDecks`). */
-  bow?: boolean;
+  /**
+   * The slant bows out between its ends, as the camera sees one end of it and not its face: round in
+   * stone, in timber with one bend (`trimmedDecks`).
+   */
+  bow?: Bow;
   /** Per edge, the class of the line on the deck across it where that is another one than its own. */
   mixes?: readonly (TrackClass | undefined)[];
+  /**
+   * Per edge (N, E, S, W) a line leaves the bridge by, whether on each side of it, toward -x or -y
+   * and toward +x or +y, another line runs on beside it; none: on both sides (`trimmedDecks`).
+   */
+  flanks?: readonly (readonly [boolean, boolean] | null)[];
+  /**
+   * Per edge (N, E, S, W) of a platform with a railing, whether that ends at its end toward -x or -y
+   * and at the other, with no wall there that goes on from it.
+   */
+  turns?: readonly (readonly [boolean, boolean] | null)[];
   /** Per edge (N, E, S, W) of a narrow deck, whether its railing ends toward +x or +y: with a post. */
   stops?: readonly boolean[];
   /** Per edge (N, E, S, W), whether one of `posts` stands where its railing starts, toward -x or -y. */
@@ -139,16 +152,18 @@ export interface Post extends Vec2 {
  * past that a wall holds the higher one.
  */
 export const BALLAST_FALL = 6.5;
+/** Whether a slant bows out: round, or `bent` once in its middle, as boards and rails are straight. */
+export type Bow = boolean | 'bent';
 /** How far out a slant bows that the camera sees from its end, tiles. */
 const BOW = 0.14;
 /**
  * The slant of a pad without corner `cut`, `inset` tiles in from its deck's edge, as a line of
  * offsets from the tile's middle: straight, or bowed out as the track behind it turns.
  */
-export function slantLine(cut: number, bow = false, inset = 0): Vec2[] {
+export function slantLine(cut: number, bow: Bow = false, inset = 0): Vec2[] {
   const c = CORNERS[cut],
     [a, b] = [CORNERS[(cut + 3) % 4], CORNERS[(cut + 1) % 4]];
-  return (bow ? [0, 0.25, 0.5, 0.75, 1] : [0, 1]).map((k) => {
+  return (bow === 'bent' ? [0, 0.5, 1] : bow ? [0, 0.25, 0.5, 0.75, 1] : [0, 1]).map((k) => {
     const out = (4 * k * (1 - k) * (bow ? BOW : 0) - inset) * Math.SQRT2;
     return { x: a.x + (b.x - a.x) * k + c.x * out, y: a.y + (b.y - a.y) * k + c.y * out };
   });
@@ -368,6 +383,9 @@ export function trimmedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
       const k = cut.get(s);
       return walls(s).map((r, d) => r && !(k !== undefined && (d === k || d === (k + 1) % 4)));
     };
+  /** Whether a line leaves the bridge over edge `d` of `s`. */
+  const ashore = (s: S, d: number) =>
+    !joinsOf(s)[d] && !s.loose?.[d] && (s.open ? s.open[d] : s.axis !== null && d % 2 === s.axis);
   // the walls that end at each corner of the map's tiles, each with the direction in from its deck's edge
   const ends = new Map<string, WallEnd<S>[]>(),
     corner = (s: S, k: number) => ({ x: s.x + CORNERS[k % 4].x, y: s.y + CORNERS[k % 4].y }),
@@ -463,13 +481,8 @@ export function trimmedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
     if (k !== undefined) {
       more.cut = k;
       // seen from its end, and no other slant runs on from it
-      // (rails and boards are cut straight)
-      if (
-        s.material === 'stone' &&
-        k % 2 === 0 &&
-        ![k + 3, k + 1].some((c) => straight.has(name(corner(s, c))))
-      )
-        more.bow = true;
+      if (k % 2 === 0 && ![k + 3, k + 1].some((c) => straight.has(name(corner(s, c)))))
+        more.bow = s.material === 'stone' ? true : 'bent';
     }
     if (stands.has(s)) more.room = { x: rooms.get(s)!.x, y: rooms.get(s)!.y };
     if (own) more.posts = own;
@@ -483,6 +496,25 @@ export function trimmedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
       return s.line && line !== s.line ? line : undefined;
     });
     if (mixes.some(Boolean)) more.mixes = mixes;
+    const flanks = [N, E, S, W].map((k) =>
+      ashore(s, k)
+        ? ((k % 2 ? [N, S] : [W, E]).map((d) => {
+            const o = on.get((s.y + DY[d]) * w + s.x + DX[d]);
+            // (one whose bridge ends later runs on beside it on its deck)
+            return !o || joinsOf(o)[k] || ashore(o, k) || !!s.beside?.[d];
+          }) as [boolean, boolean])
+        : null,
+    );
+    if (flanks.some((f) => f?.includes(false))) more.flanks = flanks;
+    if (s.axis === null && rails.includes(true))
+      more.turns = rails.map((r, d) =>
+        r
+          ? ((d % 2 ? [N, S] : [W, E]).map((e) => {
+              const o = on.get((s.y + DY[e]) * w + s.x + DX[e]);
+              return !rails[e] && !(o && joinsOf(s)[e] && railed(o)[d]);
+            }) as [boolean, boolean])
+          : null,
+      );
     return Object.keys(more).length ? { ...s, ...more } : s;
   });
 }
@@ -662,7 +694,7 @@ export interface BridgePlan {
   /** The corner (CORNERS) a pad's deck goes without: it ends on the slant from edge to edge. */
   cut?: number;
   /** That slant is bowed out (`slantLine`). */
-  bow?: boolean;
+  bow?: Bow;
   /** Low walls on the deck's free edges; `near` ones (the +x and +y sides) draw over trains. */
   parapets: Parapet[];
   /** The posts at the corners of those walls. */
@@ -915,7 +947,7 @@ function padPlan(
   const ends = { lo: false, hi: false };
   return {
     deck,
-    ...(cut === undefined ? {} : { cut, ...(site.bow ? { bow: true } : {}) }),
+    ...(cut === undefined ? {} : { cut, ...(site.bow ? { bow: site.bow } : {}) }),
     parapets,
     posts: site.posts ?? [],
     free: joins.map((j) => !j),

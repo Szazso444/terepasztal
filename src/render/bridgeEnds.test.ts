@@ -6,6 +6,8 @@ import { Terrain } from '../world/tiles';
 import { CLASS_N } from '../world/track';
 import { unitDef } from '../world/trackGeom';
 import {
+  archRow,
+  bridgeFaces,
   bridgeJoins,
   bridgePlan,
   BALLAST_FALL,
@@ -13,12 +15,19 @@ import {
   DECK_SAMPLES,
   linkedDecks,
   piecePaths,
+  pierSpans,
   slantLine,
   steppedDecks,
   trimmedDecks,
   type BridgeSite,
 } from './bridgeLayout';
-import { bridgeTileMeshes, WATERLINE, type BridgeSurfaces, type BridgeTile } from './bridgeMeshes';
+import {
+  around,
+  bridgeTileMeshes,
+  WATERLINE,
+  type BridgeSurfaces,
+  type BridgeTile,
+} from './bridgeMeshes';
 import { bankFor, bridgeFeet, wetAt } from './riverBank';
 
 const W = 64;
@@ -142,6 +151,44 @@ describe('where a line leaves its bridge', () => {
       for (const p of bankFor(map, x, y, ctx))
         if (bridgeFeet(x, y, ctx).some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 1e-6))
           expect(wetAt(map, p.x, p.y, ctx)).toBe(false);
+  });
+
+  it('spreads no ballast in front of a deck beside it that has no line going ashore there', () => {
+    // two lines side by side over dry land past x = 5.5; the second one's bridge is not finished
+    const reach = (loose: boolean) => {
+      const sites = trimmedDecks(
+          [3, 4, 5].flatMap((x) => [
+            span(x, 5),
+            span(x, 6, loose && x === 5 ? { loose: [false, true, false, false] } : {}),
+          ]),
+          W,
+        ),
+        tile = sites.findIndex((s) => s.x === 5 && s.y === 5),
+        bed = points(
+          build(sites, (x) => (x > 5.4 ? 0 : WATERLINE))[tile].approaches[0].part,
+          'approach:ballast',
+        ).map((q) => worldToTile(q.x, q.y));
+      // how far it reaches toward the neighbour's side
+      return Math.max(...bed.filter((q) => Math.abs(q.y - 5.42) < 0.05).map((q) => q.x));
+    };
+    // between two lines that both go ashore it fills the strip, beside a loose end it draws in
+    expect(reach(false)).toBeGreaterThan(5.8);
+    expect(reach(true)).toBeLessThan(5.7);
+  });
+
+  it('stands a timber bridge’s near end pillars on masonry, but not where the bank reaches them', () => {
+    const stones = (ground: (x: number) => number) =>
+      build(
+        [3, 4, 5].map((x) => span(x, 5, { material: 'wood' })),
+        ground,
+      )
+        .flatMap((t) => points(t.under, 'abutment:stoneWall'))
+        .map((q) => q.y);
+    const wet = stones(() => WATERLINE);
+    expect(wet.length).toBeGreaterThan(0);
+    // from under the deck down to the water, at both ends
+    expect(Math.max(...wet)).toBeGreaterThan((5.5 + 5.5) * 16 - WATERLINE - 3);
+    expect(stones((x) => (x > 5.3 || x < 2.7 ? 0 : WATERLINE))).toEqual([]);
   });
 });
 
@@ -386,6 +433,65 @@ describe('what a deck carries', () => {
           );
         expect(Math.max(0, ...snow.map((c) => c.getLocalBounds().width))).toBeGreaterThan(30);
       }
+  });
+});
+
+describe('an upgraded stone bridge', () => {
+  it('has a pillar over each pier between two arches, and none between', () => {
+    const xs = [3, 4, 5, 6, 7, 8],
+      tiles = xs.map((x) => span(x, 5)),
+      joins = bridgeJoins(tiles, W),
+      faces = bridgeFaces(tiles, joins, W),
+      balls: number[] = [],
+      piers = new Set<string>();
+    for (const s of tiles) {
+      const plan = bridgePlan(s, joins.get(s.y * W + s.x)!, true, faces.get(s.y * W + s.x)),
+        { near } = bridgeTileMeshes({ ...s, level: 3, ground: () => WATERLINE }, plan, surfaces);
+      for (const c of near.children)
+        if (c.label === 'ball') {
+          const b = c.getLocalBounds();
+          balls.push(worldToTile((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2 + 9.9).x);
+        }
+      for (const [from, to] of pierSpans(plan.run))
+        if (from > -0.5 && to < 0.5) piers.add((s.x + (from + to) / 2).toFixed(2));
+    }
+    expect(balls.length).toBe(archRow(xs.length).count - 1);
+    for (const at of piers) expect(balls.some((b) => Math.abs(b - +at) < 0.06)).toBe(true);
+  });
+});
+
+describe('snow with a hole in it', () => {
+  it('is all there round the hole, each piece sharing its corners with the next', () => {
+    const area = (q: { x: number; y: number }[]) =>
+        Math.abs(
+          q.reduce((sum, a, i) => {
+            const b = q[(i + 1) % q.length];
+            return sum + a.x * b.y - a.y * b.x;
+          }, 0) / 2,
+        ),
+      deck = [
+        { x: 0, y: -16 },
+        { x: 32, y: 0 },
+        { x: 0, y: 16 },
+        { x: -32, y: 0 },
+      ];
+    for (const [x, y] of [
+      [0, 0],
+      [9, 3],
+      [-12, -5],
+    ]) {
+      const hole = Array.from({ length: 20 }, (_, k) => ({
+          x: x + 6 * Math.cos((k * Math.PI) / 10),
+          y: y + 3 * Math.sin((k * Math.PI) / 10),
+        })),
+        pieces = around(deck, { x, y }, hole);
+      expect(pieces.reduce((sum, q) => sum + area(q), 0)).toBeCloseTo(area(deck) - area(hole), 6);
+      pieces.forEach((q, i) => {
+        const next = pieces[(i + 1) % pieces.length];
+        expect(q[1]).toEqual(next[0]);
+        expect(q[2]).toEqual(next.at(-1));
+      });
+    }
   });
 });
 
