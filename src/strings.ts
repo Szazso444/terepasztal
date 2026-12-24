@@ -1,5 +1,5 @@
 import { HU } from './data/strings.hu';
-import { chipToken } from './sim/chipToken';
+import { chipToken, linkToken } from './sim/chipToken';
 
 /** An amount and the icon of the resource it counts, as the token the UI draws (`resTokens.ts`). */
 const amountOf = (id: string, n: number | undefined, sign = '') =>
@@ -366,6 +366,7 @@ const EN = {
     growRefused:
       'The map could not grow past its edge: growing saves the game first, and the save was refused. It grows once a save goes through and the game is loaded again.',
     cannotAfford: (v: string) => `Need ${v} to buy this chunk`,
+    freeGround: 'Free ground:',
     chunkTitle: 'Uncharted chunk',
     chunkLines: (v: string) => [`Price ${v}`, 'Click to buy'],
     /** the tooltip of a station or train that left the map between the pick and the tooltip */
@@ -499,12 +500,8 @@ const EN = {
    */
   placing: {
     title: (station: string) => `${station} here`,
-    /** one row per distance with matching ground: how many tiles, of what, how far */
-    ring: '{n} {tiles} at {d}',
-    placement: 'Placement',
-    /** before a Placement held at its ceiling, or at its floor */
-    atMost: 'at most',
-    atLeast: 'at least',
+    /** tiles of its ground in reach that another station owns */
+    taken: 'Taken',
     /** the Season row, named after the season, shown only when the season changes the yield */
     season: {
       spring: 'Spring',
@@ -862,6 +859,10 @@ const EN = {
     /** a water tower, a coaling stage or a Fuel Pump turned away from the track beside it */
     facesTrack: 'Its front must face the track',
     depotLocked: (n: number) => `Next depot unlocks at ${n} owned chunks`,
+    /** a harvester where another of its kind owns the ground, and where no tile of it is left */
+    claimed: (good: string, owner: string, id: number) =>
+      `${goodOf(good)} ← ${linkToken('station', id, owner)}`,
+    noGround: (good: string) => `${goodOf(good)} 0 tiles`,
     townTooClose: (d: number) => `Town stations keep ${d} tiles apart`,
     needTrackHere: 'Signals stand on track',
     /** a road tried on a tile that has one (src/sim/roads.ts) */
@@ -3843,7 +3844,7 @@ const EN = {
       depotStore: 'Goods unloaded at a gate enter its store, which holds {cap} of each good.',
       producersHead: 'What stations make',
       harvest:
-        'A harvesting station counts its ground within {radius} tiles, nearer tiles more. At level 1 it makes {base} a week on plenty of ground, a Farm Halt or a Harbour {staple}; bare ground still gives {floor} of that, and a dense patch up to {ceil}.',
+        'A harvesting station owns the free ground within {radius} tiles: no other station uses it, and none of the same kind stands there. More tiles make more: at level 1 {base} a week on plenty of ground, a Farm Halt or a Harbour {staple}, a full territory ★ {ceil} of that. Taking the station down frees its tiles.',
       placing:
         'The biome and the season change it too. The placing tooltip shows all of it before you click.',
       levelsHead: 'Levels',

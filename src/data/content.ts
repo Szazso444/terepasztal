@@ -287,6 +287,8 @@ export interface StationDef {
   art?: string;
   /** terrain the station harvests; output scales with how much of it lies nearby */
   terrain?: 'grass' | 'forest' | 'rock' | 'water' | 'sand';
+  /** tiles of it that give the station its normal output, where the ground's own figure does not suit */
+  plenty?: number;
   /**
    * the only terrains it is placed on (missing: any ground something can be built on); where it
    * stands, not what it harvests, which is `terrain`

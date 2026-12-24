@@ -43,7 +43,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 37;
+export const SAVE_VERSION = 38;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -911,6 +911,14 @@ export const MIGRATIONS: Migration[] = [
       // an Easy or Hard game takes its difficulty's share of the needs
       if (isRecord(j.rules) && (j.mode === 'easy' || j.mode === 'hard'))
         j.rules.needsMul ??= MODE_RULES[j.mode].needsMul;
+    },
+  },
+  {
+    from: 37,
+    note: 'a harvesting station owns the ground it uses now; those already built stay where they are and never make less than they did',
+    run: (j) => {
+      for (const s of Array.isArray(j.stations) ? (j.stations as unknown[]) : [])
+        if (isRecord(s)) s.oldGround ??= true;
     },
   },
 ];

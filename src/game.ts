@@ -239,7 +239,9 @@ import { alertOn } from './sim/alerts';
 import { RouteBreaks } from './sim/routeBreak';
 import { chunkHolds } from './sim/chunkHolds';
 import { upgradeLine } from './ui/stationView';
-import { holdsLine } from './ui/chunkText';
+import { yieldLabel } from './ui/placingTooltip';
+import { freeGroundLine, holdsLine } from './ui/chunkText';
+import { freeGround, groundSource } from './sim/territory';
 import { EventSystem, ageScale, freeChoice, type EventEnv, type EventWorld } from './sim/events';
 import { DEFAULT_CONTENT } from './data/content';
 import {
@@ -1736,6 +1738,7 @@ export class Game implements UiHost {
     };
     this.builder.onGroundChanged = (changes) => this.onGroundChanged(changes);
     this.world.harvest.canStand = (x, y, id, rot) => this.builder.checkStation(x, y, id, rot).ok;
+    this.world.harvest.ground = groundSource(this.builder);
     this.overview = new OverviewRenderer(this.map, this.regions, this.overviewSource, {
       ground: (x, y) => this.world.surfacePoint(x, y),
       rail: (x, y) => {
@@ -1959,6 +1962,7 @@ export class Game implements UiHost {
     });
     this.build.act = (fn, stroke) => this.commands.act(fn, stroke);
     // every removal says what went, what came back and where, and that Ctrl+Z undoes it
+    this.build.onGroundClaimed = (s) => this.groundClaimed(s);
     this.build.onTip = (text) => this.toasts.push(text, 'info');
     this.build.onRemoved = (refund, store) => {
       const what = this.commands.history.undoLabel ?? STR.history.removedThing;
@@ -3119,7 +3123,8 @@ export class Game implements UiHost {
   private buyText(i: number, price: string) {
     const holds = holdsLine(chunkHolds(this.map, this.regions.regionRect(i)));
     const ask = STR.overview.buyConfirm(price);
-    return holds ? `${ask} ${holds}` : ask;
+    const free = freeGround(this.builder, this.regions.regionRect(i));
+    return [ask, holds, freeGroundLine(free)].filter(Boolean).join(' ');
   }
   /** The first land's stinger, or a smaller sparkle for the later ones, once sound can play. */
   private celebrateStinger() {
@@ -3461,6 +3466,16 @@ export class Game implements UiHost {
       m.position.set(s.x, s.y - lift + Math.sin(this.bobTime * 4) * 3);
       m.zIndex = depthKeyFor(p.x, p.y, 46);
     }
+  }
+  /** A harvester took its ground: the claim runs out over the tiles, and its yield rises from it. */
+  private groundClaimed(s: Station) {
+    const b = this.builder.harvestAt(s.x, s.y, s.def.id, s.level, this.season ?? 'spring');
+    if (!b) return;
+    const full = b.tiles >= b.cap;
+    this.world.harvest.claimed(s);
+    const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    this.floaters.money(s.x, s.y, `+${yieldLabel(b.perWeek, full)}`, still, full);
+    if (full) sfx('upgrade.done', { delay: 0.25 });
   }
   /**
    * A new game starts stopped, so the player can build in peace; the first train they send out
@@ -4414,6 +4429,7 @@ export class Game implements UiHost {
     if (this.junctionFlash && performance.now() / 1000 > this.junctionFlash.until)
       this.clearJunctionFlash();
     this.floaters.update(dt);
+    this.world.harvest.frame(dt);
     this.tellMoney(dt);
     this.tellGoods(dt);
     this.startPieceHalos();
@@ -4755,7 +4771,11 @@ export class Game implements UiHost {
         : buyable
           ? {
               target: { kind: 'chunk', id: hoverChunk },
-              doc: () => chunkTip({ price: this.regions.price(hoverChunk) }),
+              doc: () =>
+                chunkTip({
+                  price: this.regions.price(hoverChunk),
+                  ground: freeGround(this.builder, this.regions.regionRect(hoverChunk)),
+                }),
             }
           : null,
     );

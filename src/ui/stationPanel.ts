@@ -8,7 +8,7 @@ import type { ContractBoard } from '../sim/contracts';
 import type { TownCouncil } from '../sim/council';
 import type { Fleet } from '../sim/fleet';
 import { rules } from '../sim/rules';
-import { harvestBreakdown, weeklyOutput, type Station } from '../sim/stations';
+import { weeklyOutput, type Station } from '../sim/stations';
 import type { StoreRegistry } from '../sim/stores';
 import type { GameClock } from '../sim/time';
 import type { Town, TownRegistry } from '../sim/towns';
@@ -306,7 +306,7 @@ export class StationPanel {
   private breakdown(s: Station) {
     if (!s.def.terrain) return null;
     const season = this.h.view.season();
-    return harvestBreakdown(this.h.builder.map, s.x, s.y, s.def.id, s.level, season, rules);
+    return this.h.builder.harvestAt(s.x, s.y, s.def.id, s.level, season);
   }
   /** The harvesters and works of the map, as `reachSources` reads them. */
   private reach(s: Station): ReachSource[] {

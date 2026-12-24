@@ -1,5 +1,5 @@
 import type { Strings } from '../strings';
-import { chipToken } from '../sim/chipToken';
+import { chipToken, linkToken } from '../sim/chipToken';
 
 /** Mennyiség és a nyersanyag ikonja, ahogy a felület kirajzolja (`resTokens.ts`). */
 const amountOf = (id: string, n: number | undefined, sign = '') =>
@@ -292,6 +292,7 @@ export const HU: Strings = {
     growRefused:
       'A térkép nem tudott a szélén túlra nőni: a növekedés előbb menti a játékot, és a mentés meghiúsult. Akkor nő tovább, ha egy mentés sikerül, és újra betöltöd a játékot.',
     cannotAfford: (v: string) => `Ehhez a chunkhoz ${v} kell`,
+    freeGround: 'Szabad föld:',
     chunkTitle: 'Feltérképezetlen chunk',
     chunkLines: (v: string) => [`Ára: ${v}`, 'Kattints a vásárláshoz'],
     gone: (kind: string, id: number) => `${kind} #${id}`,
@@ -396,10 +397,7 @@ export const HU: Strings = {
   },
   placing: {
     title: (station: string) => `${station} ide`,
-    ring: '{n} {tiles} {d} csempényire',
-    placement: 'Elhelyezés',
-    atMost: 'legfeljebb',
-    atLeast: 'legalább',
+    taken: 'Foglalt',
     season: {
       spring: 'Tavasz',
       summer: 'Nyár',
@@ -667,6 +665,9 @@ export const HU: Strings = {
     jettyTaken: 'Valami útban van a stégnek',
     needTrack: 'Sínhez kell érnie',
     depotLocked: (n: number) => `A következő pályaudvar ${n} saját chunknál nyílik meg`,
+    /** a harvester where another of its kind owns the ground, and where no tile of it is left */
+    claimed: (good, owner, id) => `${goodOf(good)} ← ${linkToken('station', id, owner)}`,
+    noGround: (good) => `${goodOf(good)} 0 csempe`,
     townTooClose: (d: number) => `A városi állomások legalább ${d} csempére legyenek egymástól`,
     needTrackHere: 'Jelző csak sínre kerülhet',
     facesTrack: 'Az elejének a sín felé kell néznie',
@@ -3364,7 +3365,7 @@ export const HU: Strings = {
         'A kapunál kirakott áru a készletébe kerül, amely áruféleségenként {cap} egységet tart.',
       producersHead: 'Mit termelnek az állomások',
       harvest:
-        'A kitermelő állomás a terepét {radius} csempén belül számolja, a közelebbi csempe többet ér. Bő terepen 1. szinten hetente {base} egységet ad, a tanyai megálló és a kikötő {staple} egységet; csupasz terepen ennek {floor}-át, sűrű foltban akár {ceil}-át.',
+        'A kitermelő állomásé a szabad terep {radius} csempén belül: más állomás nem használja, ugyanolyan nem állhat ott. Több csempe többet ad: 1. szinten bő terepen hetente {base}, a tanyai megálló és a kikötő {staple}, a teli terület ★ ennek {ceil}-a. Bontáskor a csempék felszabadulnak.',
       placing:
         'A biom és az évszak is módosítja. A lerakási felugró ablak mindezt megmutatja, mielőtt kattintanál.',
       levelsHead: 'Szintek',

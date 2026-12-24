@@ -57,7 +57,7 @@ import { HALF_H } from '../engine/iso';
 import type { LandmarkItem } from '../sim/landmarks';
 import { pickAt } from './selectPick';
 import { rules } from '../sim/rules';
-import { HarvestCells, harvestBreakdown, weeklyOutput } from '../sim/stations';
+import { HarvestCells, weeklyOutput } from '../sim/stations';
 import type { Season } from '../sim/weather';
 import { facingRotation, nextToolRotation, toolRotations, turnsStation } from './toolRotation';
 import {
@@ -232,6 +232,8 @@ export class BuildController {
   private reclassStroke = 0;
   /** this frame's Escape closed the tooltip stack (the keymap reads it first): it does nothing here */
   private escapeSpent = false;
+  /** a harvester was placed and owns its ground now */
+  onGroundClaimed: ((s: Station) => void) | null = null;
   /** the placing tooltip and the yield label's way out, set by createPlayUi */
   placing: PlacingOut | null = null;
   /**
@@ -1471,6 +1473,7 @@ export class BuildController {
       if (c.button === 0) {
         const s = this.act(() => this.builder.placeStation(t.x, t.y, tool.defId, this.rot));
         if (s) {
+          if (s.def.terrain) this.onGroundClaimed?.(s);
           this.setTool({ kind: 'none' });
           // one put up for the goal: its card says what is next, no panel comes over it
           if (!this.forGoal?.()) this.select(s);
@@ -2638,7 +2641,10 @@ export class BuildController {
     // what it says follows the funds, the season and the tuning, a few times a second
     out.stack.update(at.key, build(at));
     const b = this.placingYield(at.x, at.y, defId, season);
-    out.label(b === null ? null : yieldLabel(b), b === null ? null : this.cornerOnScreen(at));
+    out.label(
+      b === null ? null : yieldLabel(b.perWeek, b.tiles >= b.cap),
+      b === null ? null : this.cornerOnScreen(at),
+    );
   }
 
   /** The placing tooltip of a `defId` on (x, y) in `season`. */
@@ -2649,19 +2655,16 @@ export class BuildController {
       name: def.name,
       // goods a store is short of are chips here, as in the status line (resTokens.ts)
       refusal: check.ok ? null : (placementReason(check) ?? ''),
-      breakdown: check.ok
-        ? harvestBreakdown(this.builder.map, x, y, defId, 1, season, rules)
-        : null,
+      breakdown: check.ok ? this.builder.harvestAt(x, y, defId, 1, season) : null,
       cargo: def.produces.filter((p) => p.level <= 1).map((p) => p.cargo),
       weeklyAtLevel1: weeklyOutput(1, 1, rules, defId),
     });
   }
 
-  /** Units a week a level 1 `defId` would make on (x, y), null where it cannot stand. */
-  private placingYield(x: number, y: number, defId: string, season: Season): number | null {
+  /** What a level 1 `defId` would make on (x, y), null where it cannot stand. */
+  private placingYield(x: number, y: number, defId: string, season: Season) {
     if (!this.builder.checkStation(x, y, defId, this.rot).ok) return null;
-    const b = harvestBreakdown(this.builder.map, x, y, defId, 1, season, rules, this.placingCells);
-    return b?.perWeek ?? null;
+    return this.builder.harvestAt(x, y, defId, 1, season, this.placingCells);
   }
 
   /** Where a tile's top corner is on the screen, in the canvas's pixels. */

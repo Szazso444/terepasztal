@@ -135,6 +135,8 @@ export type PickSnapshot =
 /** An uncharted chunk the overview points at. */
 export interface ChunkSnapshot {
   price: number;
+  /** free tiles of harvested ground on it, by the good made of them (`freeGround`) */
+  ground?: readonly { good: string; tiles: number }[];
 }
 
 /**
@@ -266,7 +268,11 @@ export function pickTip(p: PickSnapshot): TipDoc {
 
 /** An uncharted chunk in the overview: its price and how to buy it. */
 export function chunkTip(c: ChunkSnapshot): TipDoc {
-  return [title(STR.overview.chunkTitle), ...STR.overview.chunkLines(fmtMoney(c.price)).map(line)];
+  return [
+    title(STR.overview.chunkTitle),
+    ...(c.ground ?? []).map((g) => row(res(g.good), num(g.tiles))),
+    ...STR.overview.chunkLines(fmtMoney(c.price)).map(line),
+  ];
 }
 
 /**

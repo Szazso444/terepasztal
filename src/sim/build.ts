@@ -36,12 +36,17 @@ import {
 import { daySeconds, rules } from './rules';
 import {
   Station,
-  terrainFactorAt,
+  harvestBreakdown,
+  oldGroundFactor,
+  HarvestCells,
+  type HarvestBreakdown,
   stationDef,
   stationFootprint,
   stationGates,
   MAX_LEVEL,
 } from './stations';
+import { Territory } from './territory';
+import type { Season } from './weather';
 import { isOpen, levelKey, lockReason, trackKey, type UnlockKey } from './unlocks';
 import type { Economy } from './economy';
 import { scaleCost, type ResourceStore, type StoreRegistry } from './stores';
@@ -696,6 +701,7 @@ export class Builder {
    * stores are derived again, as they follow the stations (`StoreRegistry.refresh`).
    */
   private stationChanged(s: Station, removed: boolean) {
+    if (s.def.terrain) this.refreshHarvest();
     this.wear.invalidateGates();
     this.onStationChanged?.(s, removed);
     this.stores.refresh();
@@ -1864,6 +1870,7 @@ export class Builder {
     b.landmarks = this.landmarks;
     b.insideMode = this.insideMode;
     b.stations.push(...this.stations);
+    b.territory.refresh(this.map, this.stations);
     for (const [k, d] of this.decor) b.decor.set(k, d);
     for (const [k, w] of this.buildings) b.buildings.set(k, w);
     return b;
@@ -1917,6 +1924,9 @@ export class Builder {
       if (near)
         return { ok: false, cost: {}, reason: STR.build.townTooClose(Builder.TOWN_SPACING) };
     }
+    // before the track: whose ground it is shows wherever the pointer goes
+    const claimed = this.territoryRefusal(def, x, y, rot);
+    if (claimed) return { ok: false, cost: {}, reason: claimed };
     if (!def.depot && !this.hasAdjacentTrack(x, y, defId, rot))
       return { ok: false, cost: {}, reason: STR.build.needTrack };
     const own =
@@ -1988,13 +1998,69 @@ export class Builder {
       (s) => s.def.jetty && jettyTiles(s.def, s.x, s.y, s.rot).some((t) => t.x === x && t.y === y),
     );
   }
+  /** Who owns which tile of harvested ground. */
+  readonly territory = new Territory();
+  /**
+   * What a harvester of `defId` makes on (x, y) from the ground no other harvester owns; for one
+   * that stands there, what it makes. Null for a station that harvests nothing.
+   */
+  harvestAt(
+    x: number,
+    y: number,
+    defId: string,
+    level = 1,
+    season: Season = 'spring',
+    cells = new HarvestCells(),
+  ): HarvestBreakdown | null {
+    const own = this.stationAt(x, y);
+    const kept = own?.oldGround && own.def.id === defId;
+    return harvestBreakdown(
+      this.map,
+      x,
+      y,
+      defId,
+      level,
+      season,
+      rules,
+      cells,
+      this.territory.takenFrom(x, y),
+      kept ? oldGroundFactor(this.map, x, y, defId) : 0,
+    );
+  }
+  private readonly factorCells = new HarvestCells();
   /** Output multiplier a harvesting station would get on a tile (1 for others). */
   harvestFactor(x: number, y: number, defId: string) {
-    return terrainFactorAt(this.map, x, y, defId);
+    return this.harvestAt(x, y, defId, 1, 'spring', this.factorCells)?.factor ?? 1;
   }
-  /** Recompute every station's nearby-resource multiplier (after terrain edits). */
+  /** Whether nothing stands on (x, y) and something could be built there. */
+  openGround(x: number, y: number): boolean {
+    return (
+      this.unlocked(x, y) &&
+      !unbuildable(terrainAt(this.map, x, y)) &&
+      !this.landmarks?.occupies(x, y) &&
+      !this.railsOnly(x, y) &&
+      !this.track.has(x, y) &&
+      !this.stationAt(x, y) &&
+      !this.decorAt(x, y) &&
+      !this.buildingAt(x, y) &&
+      !this.roads.has(x, y) &&
+      (!this.groundCheck || !!this.groundCheck(x, y, 'level'))
+    );
+  }
+  /** Share the harvested ground out again (stations came or went, or terrain changed). */
   refreshHarvest() {
-    for (const s of this.stations) s.terrainFactor = terrainFactorAt(this.map, s.x, s.y, s.def.id);
+    this.territory.refresh(this.map, this.stations);
+  }
+  /**
+   * Why a harvester finds no ground at (x, y): another of its kind has its territory there, or no
+   * tile of its ground is left in reach. Asked when placing only: the yards of an old save stay.
+   */
+  private territoryRefusal(def: StationDef, x: number, y: number, rot: number): string | null {
+    if (!def.terrain || this.free) return null;
+    const near = Territory.blocker(this.stations, def.id, stationFootprint(def.id, x, y, rot));
+    const good = def.produces[0]?.cargo ?? '';
+    if (near) return STR.build.claimed(good, near.name, near.id);
+    return this.harvestFactor(x, y, def.id) > 0 ? null : STR.build.noGround(good);
   }
   /**
    * Place a station turned to `rot`, one of the four rotations (`BUILDING_ROTATIONS`); its
@@ -2020,7 +2086,6 @@ export class Builder {
     );
     s.rot = turn;
     if (c.site) s.work = startSite(1, c.cost);
-    s.terrainFactor = terrainFactorAt(this.map, x, y, defId);
     this.log?.station(s, true);
     if (c.site) this.log?.sited(c.cost);
     // the first station of a kind opens with a small harvest, so its first train has a load to take

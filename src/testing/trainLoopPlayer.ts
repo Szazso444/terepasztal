@@ -25,7 +25,7 @@ import { ensureStartDepot, grantDepot, depotSiteBlocked, startDepotKind } from '
 import { SimStep, startStock, type StepContext } from '../sim/step';
 import { SIM_STEP } from '../sim/time';
 import { defaultStop, type StopPlan, type Train } from '../sim/trains';
-import { Station, harvestBreakdown } from '../sim/stations';
+import { Station } from '../sim/stations';
 import { stationDef, stationGates, stationFootprint } from '../sim/stations';
 import { unbuildable } from '../sim/build';
 import { pieceLinks, pieceCost, type TrackItem } from '../world/track';
@@ -382,7 +382,7 @@ export class LoopPlayer {
   }
 
   protected factor(t: Tile, defId: string) {
-    return harvestBreakdown(this.w.map, t.x, t.y, defId, 1, 'spring')?.factor ?? 1;
+    return this.w.builder.harvestFactor(t.x, t.y, defId);
   }
 
   protected standsOn(t: Tile, defId: string) {

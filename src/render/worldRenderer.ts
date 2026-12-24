@@ -802,6 +802,7 @@ export class WorldRenderer {
       this.trainShade,
       this.glassOver,
       this.lights,
+      this.harvest.land,
       this.harvest.layer,
       this.objects,
       this.leafFall.root,

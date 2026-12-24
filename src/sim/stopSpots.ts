@@ -12,7 +12,7 @@ import { sendDepot, type TrainGoal } from './trainGoal';
 import type { TrainLoop } from './trainLoop';
 
 export interface SpotDeps {
-  builder: Pick<Builder, 'checkStation' | 'track'>;
+  builder: Pick<Builder, 'checkStation' | 'track'> & Partial<Pick<Builder, 'harvestFactor'>>;
   fleet: Pick<Fleet, 'freeGates' | 'reachableTiles'>;
 }
 
@@ -20,6 +20,8 @@ export interface SpotDeps {
 const MOST = 6;
 /** Tiles from the gate a station keeps, so that a train standing there leaves the gate clear. */
 const CLEAR = 3;
+/** Share of the best ground along the line that a marked place has at least. */
+const GOOD_SHARE = 0.75;
 
 /**
  * Places for a station of this kind on the depot's lines without one, those about `length` tiles
@@ -52,8 +54,14 @@ export function stopSpots(
       }
     }
   }
+  // a harvester goes where there is ground for it: near the best the line passes, never the poorest
+  const ground = (p: { x: number; y: number }) =>
+    stationDef(defId).terrain ? (deps.builder.harvestFactor?.(p.x, p.y, defId) ?? 1) : 1;
+  const rated = [...found.values()].map((p) => ({ ...p, ground: ground(p) }));
+  const best = Math.max(0, ...rated.map((p) => p.ground));
   return (
-    [...found.values()]
+    rated
+      .filter((p) => p.ground >= best * GOOD_SHARE)
       // with the whole train clear of the shed where the rails are long enough
       .sort((a, b) => Math.abs(a.far - length) - Math.abs(b.far - length))
       .slice(0, MOST)

@@ -9,13 +9,12 @@ import { BIOME_DEFS } from '../sim/biomes';
 import type { HarvestBreakdown } from '../sim/stations';
 import type { Biome } from '../world/tiles';
 import { biomeTerm } from './biomeTooltip';
-import { contribution, multiplier, weekly } from './tooltipFormat';
+import { multiplier, weekly } from './tooltipFormat';
 import {
   bad,
   fill,
   hint,
   num,
-  quiet,
   res,
   richText,
   row,
@@ -63,10 +62,8 @@ export function placingTip(s: PlacingSnapshot): TipDoc {
 }
 
 /**
- * What each kind of tile adds, then the multipliers, then the total: one row per distance with
- * matching ground (its raw weighted share, so the rows add up to the sum and not to Placement),
- * Placement, the biome as a term, a Season and a Game tuning row where they are not 1, and the
- * total a week.
+ * The tiles it claims of a full territory (a star when full), those another harvester owns, the
+ * biome as a term, a Season and a Game tuning row where they are not 1, and the total a week.
  */
 export function harvestRows(
   b: HarvestBreakdown,
@@ -74,26 +71,14 @@ export function harvestRows(
   weeklyAtLevel1: number,
 ): Block[] {
   const ground = STR.tile.phrase[b.terrain];
-  const out: Block[] = [];
-  for (const r of b.rings) {
-    if (r.n === 0) continue;
-    const tiles = ground ? (r.n === 1 ? ground.one : ground.many) : b.terrain;
-    out.push(
-      row(
-        fill(STR.placing.ring, { n: num(r.n), tiles, d: num(r.d) }),
-        num(contribution(r.contribution)),
-      ),
-    );
-  }
-  const held =
-    b.clamped === 'ceil' ? STR.placing.atMost : b.clamped === 'floor' ? STR.placing.atLeast : null;
-  out.push(
+  const out: Block[] = [
     row(
-      STR.placing.placement,
-      held ? [quiet(held), ' ', num(multiplier(b.factor))] : num(multiplier(b.factor)),
+      ground?.many ?? b.terrain,
+      [num(b.tiles), ' / ', num(b.cap), ...(b.tiles >= b.cap ? [' ★'] : [])],
       { tone: b.factor >= 1 ? 'good' : 'bad' },
     ),
-  );
+  ];
+  if (b.taken > 0) out.push(row(STR.placing.taken, num(b.taken), { tone: 'bad' }));
   const biome = biomeOf(b.biome);
   out.push(
     row(
@@ -129,9 +114,9 @@ export function groundRows(s: GroundSnapshot): Block[] {
   return [row(STR.station.biome, biomeTerm(s.biome, s.weeklyAtLevel1))];
 }
 
-/** The yield label over the tile: whole units a week. */
-export function yieldLabel(perWeek: number): string {
-  return STR.placing.label(Math.round(perWeek));
+/** The yield label over the tile: whole units a week, and a star over a full territory. */
+export function yieldLabel(perWeek: number, full = false): string {
+  return STR.placing.label(Math.round(perWeek)) + (full ? ' ★' : '');
 }
 
 /** Green above 1, red below, plain at 1. */

@@ -154,6 +154,7 @@
       "accepts": [],
       "art": "harbour",
       "terrain": "water",
+      "plenty": 40,
       "jetty": 2,
       "span": { "w": 2, "h": 1 },
       "doors": [

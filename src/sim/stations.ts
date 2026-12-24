@@ -135,6 +135,8 @@ export interface StationJSON {
   rot?: number;
   /** v15: the upgrade under way, null for none */
   work?: Work | null;
+  /** v38: a harvester built before territories (`Station.oldGround`) */
+  oldGround?: boolean;
 }
 
 let nextId = 1;
@@ -152,61 +154,62 @@ function wholeLevel(v: unknown): number {
   return Math.max(1, Math.min(MAX_LEVEL, Math.floor(v)));
 }
 
-/** Radius within which harvested terrain counts, and the weighted sum that means "plenty". */
+/** Radius of the square a harvester works in: its territory, where no other of its kind may stand. */
 export const HARVEST_RADIUS = 4;
-export const HARVEST_FULL = 12;
-/** The ground factor's floor (a bare site) and ceiling (a dense patch). */
-export const HARVEST_FLOOR = 0.6;
+/** The ground factor of a full territory; a yard claims no more tiles than give it. */
 export const HARVEST_CEIL = 1.6;
+/** Tiles that mean "plenty" (a factor of 1) of each ground, the scarcer the fewer (`StationDef.plenty`). */
+const PLENTY: Record<HarvestTerrain, number> = {
+  grass: 40,
+  forest: 32,
+  rock: 24,
+  sand: 20,
+  water: 24,
+};
 /** Most tiles a harvest counts: every tile within the radius but the station's own. */
 export const HARVEST_CELLS_MAX = (2 * HARVEST_RADIUS + 1) ** 2 - 1;
 
-/** The kind of ground a harvesting station counts. */
+/** The kind of ground a harvesting station claims. */
 export type HarvestTerrain = NonNullable<StationDef['terrain']>;
 
+/** The steps to every tile of the square but its middle, nearest first (by the circle, so a claim is round). */
+const REACH: readonly (readonly [number, number])[] = (() => {
+  const out: [number, number][] = [];
+  for (let dy = -HARVEST_RADIUS; dy <= HARVEST_RADIUS; dy++)
+    for (let dx = -HARVEST_RADIUS; dx <= HARVEST_RADIUS; dx++) if (dx || dy) out.push([dx, dy]);
+  // the sort is stable: tiles as far as each other stay in rows north to south, west to east
+  return out.sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2);
+})();
+
 /**
- * The tiles a harvest counted, in the order it counted them (rows north to south, each west to
- * east): tile `i < count` is (x[i], y[i]), at Chebyshev distance d[i] from the station, and adds
- * weight[i] = 1 / (1 + d[i]). Entries from `count` on are left over from earlier use. A breakdown
- * given one overwrites it, so a caller that asks every frame keeps one and allocates nothing for
- * the tiles.
+ * The tiles a harvester claims, nearest first: tile `i < count` is (x[i], y[i]). Entries from
+ * `count` on are left over from earlier use. A breakdown given one overwrites it, so a caller that
+ * asks every frame keeps one and allocates nothing for the tiles.
  */
 export class HarvestCells {
   count = 0;
   readonly x = new Int32Array(HARVEST_CELLS_MAX);
   readonly y = new Int32Array(HARVEST_CELLS_MAX);
-  readonly d = new Uint8Array(HARVEST_CELLS_MAX);
-  readonly weight = new Float64Array(HARVEST_CELLS_MAX);
 }
 
-/** The matching tiles at one distance: `n` of them, adding `contribution` = n / (1 + d). */
-export interface HarvestRing {
-  d: number;
-  n: number;
-  contribution: number;
-}
+/** Whether a tile belongs to a harvester other than the one asked about (`Territory`). */
+export type Taken = (x: number, y: number) => boolean;
 
-/**
- * What a harvesting station of a level makes a week on a tile, and why. The rings are the raw
- * weighted sum split by distance, so they add up to `sum` (bar float rounding), not to `factor`.
- */
+/** What a harvesting station of a level makes a week on a tile, and why. */
 export interface HarvestBreakdown {
   defId: string;
   terrain: HarvestTerrain;
   /** the level the yield is for, whole and within 1 to MAX_LEVEL */
   level: number;
-  /** every tile counted, with its distance and weight */
+  /** every tile claimed */
   cells: HarvestCells;
-  /** one row per distance, 1 to HARVEST_RADIUS, nearest first */
-  rings: HarvestRing[];
-  /** the weighted sum of the counted tiles, added in `cells` order */
-  sum: number;
-  /** sum / HARVEST_FULL */
-  raw: number;
-  /** raw kept within HARVEST_FLOOR and HARVEST_CEIL: the station's `terrainFactor` */
+  /** the tiles claimed, and how many make the territory full */
+  tiles: number;
+  cap: number;
+  /** tiles of its ground in the square that belong to another harvester */
+  taken: number;
+  /** tiles / plenty, HARVEST_CEIL when full: the station's `terrainFactor` */
   factor: number;
-  /** which bound `factor` was held at, null when raw lies within them */
-  clamped: 'floor' | 'ceil' | null;
   /** the biome of the station's own tile (`BiomeDef.id`), and its multiplier for this kind */
   biome: string;
   biomeMul: number;
@@ -221,6 +224,12 @@ export interface HarvestBreakdown {
    * multiplies them (`productionPerWeek` × `productionMul`), so the two agree to the last bit
    */
   perWeek: number;
+}
+
+/** How many tiles fill the territory of a harvester of this kind. */
+export function territoryCap(defId: string): number {
+  const def = stationDef(defId);
+  return def.terrain ? Math.round((def.plenty ?? PLENTY[def.terrain]) * HARVEST_CEIL) : 0;
 }
 
 /** Whether ground of terrain `t` counts for a station that harvests `want`. */
@@ -265,12 +274,13 @@ function baseOutput(level: number, defId?: string): number {
 
 /**
  * Why a harvesting station of `defId` at `level` on (x, y) makes what it does, in `season` and
- * under `tuning`: matching tiles within HARVEST_RADIUS each add 1 / (1 + distance), the sum over
- * HARVEST_FULL is held within HARVEST_FLOOR and HARVEST_CEIL, and the yield multiplies that factor
+ * under `tuning`: it claims the nearest tiles of its ground in its square that are not `taken`, up
+ * to a full territory (`territoryCap`), each worth the same, and the yield multiplies that factor
  * with the level's base, the tuning, the season and the biome of the station's own tile. Null for
  * a station that harvests nothing. Whether a station may stand there is not asked, so a preview
- * can show the yield of a tile it cannot be placed on. The counted tiles go into `cells`, which is
+ * can show the yield of a tile it cannot be placed on. The claimed tiles go into `cells`, which is
  * overwritten (emptied for a null), so a caller that asks every frame passes the same one.
+ * `atLeast` is the factor a yard of an old save keeps (`Station.keptFactor`).
  */
 export function harvestBreakdown(
   map: GameMap,
@@ -281,36 +291,28 @@ export function harvestBreakdown(
   season: Season,
   tuning: Pick<Rules, 'productionMul'> = rules,
   cells: HarvestCells = new HarvestCells(),
+  taken?: Taken,
+  atLeast = 0,
 ): HarvestBreakdown | null {
   cells.count = 0;
   const want = stationDef(defId).terrain;
   if (!want) return null;
-  let n1 = 0;
-  let n2 = 0;
-  let n3 = 0;
-  let n4 = 0;
-  let sum = 0;
-  // dy outer, dx inner, adding as it goes: the float sum every placed station's factor came from
-  for (let dy = -HARVEST_RADIUS; dy <= HARVEST_RADIUS; dy++)
-    for (let dx = -HARVEST_RADIUS; dx <= HARVEST_RADIUS; dx++) {
-      if (!dx && !dy) continue;
-      if (!inBounds(map, x + dx, y + dy)) continue;
-      if (!harvests(want, terrainAt(map, x + dx, y + dy))) continue;
-      const d = Math.max(Math.abs(dx), Math.abs(dy));
-      const w = 1 / (1 + d);
-      sum += w;
-      const i = cells.count++;
-      cells.x[i] = x + dx;
-      cells.y[i] = y + dy;
-      cells.d[i] = d;
-      cells.weight[i] = w;
-      if (d === 1) n1++;
-      else if (d === 2) n2++;
-      else if (d === 3) n3++;
-      else n4++;
+  const cap = territoryCap(defId);
+  let lost = 0;
+  for (const [dx, dy] of REACH) {
+    const tx = x + dx;
+    const ty = y + dy;
+    if (!inBounds(map, tx, ty) || !harvests(want, terrainAt(map, tx, ty))) continue;
+    if (taken?.(tx, ty)) {
+      lost++;
+      continue;
     }
-  const raw = sum / HARVEST_FULL;
-  const factor = Math.max(HARVEST_FLOOR, Math.min(HARVEST_CEIL, raw));
+    if (cells.count >= cap) continue;
+    const i = cells.count++;
+    cells.x[i] = tx;
+    cells.y[i] = ty;
+  }
+  const factor = Math.max(atLeast, (cells.count / cap) * HARVEST_CEIL);
   const whole = wholeLevel(level);
   const biome = biomeDef(biomeAt(map, x, y));
   const biomeMul = biome.production[defId] ?? 1;
@@ -320,16 +322,10 @@ export function harvestBreakdown(
     terrain: want,
     level: whole,
     cells,
-    rings: [
-      { d: 1, n: n1, contribution: n1 / 2 },
-      { d: 2, n: n2, contribution: n2 / 3 },
-      { d: 3, n: n3, contribution: n3 / 4 },
-      { d: 4, n: n4, contribution: n4 / 5 },
-    ],
-    sum,
-    raw,
+    tiles: cells.count,
+    cap,
+    taken: lost,
     factor,
-    clamped: raw < HARVEST_FLOOR ? 'floor' : raw > HARVEST_CEIL ? 'ceil' : null,
     biome: biome.id,
     biomeMul,
     season,
@@ -341,14 +337,18 @@ export function harvestBreakdown(
   };
 }
 
-/** Shared by terrainFactorAt, which reads the factor alone. */
-const FACTOR_CELLS = new HarvestCells();
 /**
- * How well a harvesting station is placed (`harvestBreakdown`'s factor): 1 = plenty; sparse
- * surroundings drop towards 0.6, a dense patch reaches 1.6. 1 for a station that harvests nothing.
+ * The factor a yard had before territories: nearer tiles counted more, nothing was claimed, and
+ * bare ground gave 0.6. A yard of an old save never makes less than it did (`Station.oldGround`).
  */
-export function terrainFactorAt(map: GameMap, x: number, y: number, defId: string): number {
-  return harvestBreakdown(map, x, y, defId, 1, 'spring', rules, FACTOR_CELLS)?.factor ?? 1;
+export function oldGroundFactor(map: GameMap, x: number, y: number, defId: string): number {
+  const want = stationDef(defId).terrain;
+  if (!want) return 1;
+  let sum = 0;
+  for (const [dx, dy] of REACH)
+    if (inBounds(map, x + dx, y + dy) && harvests(want, terrainAt(map, x + dx, y + dy)))
+      sum += 1 / (1 + Math.max(Math.abs(dx), Math.abs(dy)));
+  return Math.max(0.6, Math.min(HARVEST_CEIL, sum / 12));
 }
 
 /** The good a dock's cap is read for: ordinary goods all have the same cap. */
@@ -604,8 +604,10 @@ export class Station {
     this.storage.set(cargo, this.stored(cargo) + n);
     return n;
   }
-  /** nearby-resource multiplier, set when placed and after terrain edits */
+  /** ground multiplier: how much of a full territory it holds (`Territory.refresh`) */
   terrainFactor = 1;
+  /** v38: built before territories, so it never makes less than its old factor (`oldGroundFactor`) */
+  oldGround = false;
   /**
    * Units made a week at this level, under the rules and on this ground, a passenger station's
    * capped by the people around it; none while it is closed.
@@ -765,6 +767,7 @@ export class Station {
       market: Object.fromEntries(this.market),
       rot: this.rot,
       work: workToJSON(this.work),
+      ...(this.oldGround ? { oldGround: true } : {}),
     };
   }
   /**
@@ -782,6 +785,7 @@ export class Station {
     const work = workFromJSON(j.work, s.level, MAX_LEVEL);
     // a depot's upgrade takes no time, but a depot placed on Hard waits on its site like any
     s.work = s.def.depot && !work?.site ? null : work;
+    s.oldGround = j.oldGround === true && !!s.def.terrain;
     return s;
   }
   /** The station as a level file holds it: what it is, where, its level, name and turn. */

@@ -34,14 +34,7 @@ import { lineSpeedCap } from '../sim/lineSpeed';
 import { rules, weekSeconds, daySeconds } from '../sim/rules';
 import { HEADWAY, SIGNAL_LEVELS } from '../sim/signals';
 import { startDepotKind } from '../sim/startDepot';
-import {
-  HARVEST_CEIL,
-  HARVEST_FLOOR,
-  HARVEST_RADIUS,
-  LEVELS,
-  STATION_DEFS,
-  weeklyOutput,
-} from '../sim/stations';
+import { HARVEST_CEIL, HARVEST_RADIUS, LEVELS, STATION_DEFS, weeklyOutput } from '../sim/stations';
 import { FAMINE_PRODUCTION_MUL, PASSENGER_CATCHMENT, startStock } from '../sim/step';
 import { dieselFuelId, inSupplyMode, sandPerTile, supplyMode } from '../sim/supply';
 import { TOWN_RADIUS } from '../sim/towns';
@@ -462,7 +455,6 @@ function stationsPage(): GuidePage {
           radius: num(HARVEST_RADIUS),
           base: num(fmtInt(weeklyOutput(1, 1))),
           staple: num(fmtInt(LEVELS.staple[0] * rules.productionMul)),
-          floor: num(percent(HARVEST_FLOOR)),
           ceil: num(percent(HARVEST_CEIL)),
         }),
         said(S.placing),
