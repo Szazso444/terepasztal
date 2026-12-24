@@ -314,7 +314,7 @@ function soft(x, y, w, cu, cv, seed) {
 /**
  * What the water leaves on masonry that stands in it: a dark wet band at the waterline (the last
  * row) and moss in uneven cushions over it, thinning out to nothing at the first row. One repeat is
- * 64 x 16 world px (bridgeMeshes.ts, SCALE).
+ * 128 x 16 world px (bridgeMeshes.ts, SCALE); for a good part of it only the band shows.
  */
 function moss(w, h) {
   const o = new PNG({ width: w, height: h }),
@@ -323,7 +323,10 @@ function moss(w, h) {
     /** How much grows at a texel, over 0 where some does. */
     grown = (x, y) => {
       const up = (h - y) / px,
-        reach = 1 + 10 * soft(x, 0, w, 32, h, 3) ** 1.8 + 3 * soft(x, 0, w, 8, h, 5);
+        reach =
+          1 +
+          10 * soft(x, 0, w, 32, h, 3) ** 1.8 * (0.35 + 0.9 * soft(x, 0, w, 64, h, 29)) +
+          3 * soft(x, 0, w, 8, h, 5);
       return (
         (reach - up) / 5 +
         0.9 * (soft(x, y, w, 8, 7, 9) - 0.5) +
@@ -354,7 +357,7 @@ function moss(w, h) {
     }
   return o;
 }
-write('moss', moss(256, 64));
+write('moss', moss(512, 64));
 // Timber grain from a trestle post, running along the texture's v.
 const post = uprightFace('wood-post', 60, 64);
 write(

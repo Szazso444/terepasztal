@@ -78,7 +78,7 @@ const SCALE = {
   woodGrain: [4, 24],
   stoneTrim: [20, 4],
   ballast: [1, 0.5],
-  moss: [64, 16],
+  moss: [128, 16],
 } as const;
 /** World px along a tile edge. */
 const EDGE = Math.hypot(32, 16);
@@ -332,7 +332,11 @@ class Painter {
           h = lerp(z[up], z[low], k);
         return [
           { x: lerp(p[up].x, p[low].x, k), y: lerp(p[up].y, p[low].y, k) },
-          [(uv[up][0] * su) / mu + this.growth, Math.max(0, top - h) / high],
+          // (turned round on half of the walls)
+          [
+            ((this.growth > 0.5 ? -1 : 1) * uv[up][0] * su) / mu + this.growth,
+            Math.max(0, top - h) / high,
+          ],
         ];
       },
       own = [cut(0, 3), cut(1, 2), cut(2, 2), cut(3, 3)];
@@ -1099,7 +1103,13 @@ function slantParapet(p: Painter, cut: Slanted, deck: Z) {
         .poly(top.map((q) => ({ x: q.x + 0.8, y: q.y + 1.3 })))
         .fill(0xb9c8dc)
         .poly(top)
-        .fill(0xf3f7fb);
+        .fill(0xf3f7fb)
+        .poly(
+          [...slant(t, cut, to - 0.022), ...slant(t, cut, to).reverse()].map((q) =>
+            screen(q.x, q.y, lift(h + 0.4)(q.x, q.y)),
+          ),
+        )
+        .fill(0xc3d0e2);
     };
   if (t.material === 'stone') {
     // (a little over the deck below it and under the coping, or the water shows in the joints)
@@ -1773,6 +1783,9 @@ function plankedTrack(p: Painter, plan: BridgePlan, deck: Z) {
       [Math.sign(from + to)].filter((s) => plan.parapets.some((r) => r.near === s > 0)),
     );
   const s = snowIn(p);
+  // (on under the near railing, or it shows as a row of dots below the lower rail)
+  if (plan.parapets.some((r) => r.near && !r.kerb))
+    s.poly(quad(-0.5, 0.5, hi - 0.01, across.deck)).fill(SNOW.swept);
   for (let i = 0; i < SLEEPERS; i++) {
     const l = -0.5 + i * pitch,
       edge = pitch / 2 - SLEEPER.along,
@@ -3185,8 +3198,8 @@ function snowIn(p: Painter) {
   p.target.addChild(snow);
   return snow.children[0] as Graphics;
 }
-/** Snow that lies on a deck, as the ground's own winter snow is lit; its hollows; its edge. */
-const SNOW = { lies: 0xdee3e6, hollow: 0xb9c3cd } as const;
+/** Snow that lies on a deck, as the ground's own winter snow is lit; its hollows; its drifts. */
+const SNOW = { lies: 0xdee3e6, hollow: 0xb9c3cd, swept: 0xf4f7f9 } as const;
 /**
  * Snow over a deck from across `w0` to `w1`, the tile from end to end (`l0` to `l1`): thick, with
  * soft hollows where the wind took some, placed by the map so that they run on over the seams.
@@ -3245,7 +3258,7 @@ function snowField(
 const DRIFT = [
   [1.53, SNOW.hollow, 0.22],
   [1.24, SNOW.hollow, 0.3],
-  [1, 0xf4f7f9, 1],
+  [1, SNOW.swept, 1],
 ] as const;
 /** Snow swept up along a wall: a pale ridge `wide` tiles across with a soft shade at its foot. */
 function snowDrift(
@@ -3416,7 +3429,7 @@ function snowOnPlatform(g: Graphics, p: Painter, plan: BridgePlan, z: Z) {
     // thin at its rim
     const rings = 4;
     for (let i = 0; i < rings; i++) {
-      const [from, to] = [i, i + 1].map((k) => hole(1 - (0.32 * k) / rings));
+      const [from, to] = [i, i + 1].map((k) => hole(1 - ((large ? 0.14 : 0.32) * k) / rings));
       fill(
         from.map((q, k) => [q, from[(k + 1) % from.length], to[(k + 1) % to.length], to[k]]),
         0.8 * (1 - i / rings),
@@ -3528,9 +3541,10 @@ const speck = (seed: number, i: number) =>
 
 /**
  * Snow along the top of `r` at height `z`: a low ridge with a soft rim that hangs a little over the
- * edges the camera sees. Its rises lie on the map, so it runs on from tile to tile.
+ * edges the camera sees. Its rises lie on the map, so it runs on from tile to tile. A `thin` rail's
+ * face is all under it: what a rise left bare of that looked like scratches.
  */
-function snowOn(p: Painter, r: Rect, z: Z) {
+function snowOn(p: Painter, r: Rect, z: Z, thin = false) {
   const g = snowIn(p);
   const { x: tx, y: ty } = p.t,
     longX = r.x1 - r.x0 >= r.y1 - r.y0,
@@ -3547,7 +3561,9 @@ function snowOn(p: Painter, r: Rect, z: Z) {
     ls = Array.from({ length: n + 1 }, (_, i) => lerp(from, to, i / n)),
     back = ls.map((l) => at(l, far, 0.3 + 0.5 * swell(l, far * 5))),
     crest = ls.map((l) => at(l, near, 0.5 + 0.4 * swell(l, near * 5))),
-    hem = ls.map((l) => at(l, near, -0.3 - 1.5 * swell(l, near * 5 + 2)));
+    hem = ls.map((l) =>
+      at(l, near, (thin ? -1.4 : -0.3) - (thin ? 0.6 : 1.5) * swell(l, near * 5 + 2)),
+    );
   g.poly([...back, ...[...crest].reverse()]).fill(0xf3f7fb);
   g.poly([...crest, ...[...hem].reverse()]).fill(longX ? 0xdbe5f0 : 0xc3d0e2);
   // the end that shows, on a short piece such as a pillar's cap
@@ -3851,12 +3867,16 @@ function parapet(
         from: from + (longX ? t.x : t.y),
         ends: false,
       });
-      // (from the stone it begins with)
-      const white = (across: (l: number) => number) =>
-        ls.map((l) => {
-          const [low, high] = [from > -0.5 ? from + 0.08 : from, to < 0.5 ? to - 0.08 : to];
-          return mapPoint(t, Math.max(low, Math.min(high, l)), across(l), axis);
-        });
+      /** Where the side to the wall of the stone it begins (`side` 1) or ends with stands. */
+      const stoneAt = (l: number, side: number) => side * Math.min(0.488, side * l + 0.07),
+        // (what the stone would hide of it is left out: snow is drawn last)
+        white = (across: (l: number) => number) =>
+          ls.map((l) => {
+            const w = across(l),
+              low = from > -0.5 ? stoneAt(from, 1) + Math.max(0, w - 0.425) + 0.01 : from,
+              high = to < 0.5 ? stoneAt(to, -1) - Math.max(0, 0.512 - w) - 0.01 : to;
+            return mapPoint(t, Math.max(low, Math.min(high, l)), w, axis);
+          });
       snowIn(p)
         .poly(
           [...white(() => outer), ...white((l) => lerp(outer, inner, grown(l))).reverse()].map(
@@ -3871,17 +3891,32 @@ function parapet(
       ]) {
         if (Math.abs(l) >= 0.5) continue;
         // (on its own tile: the wall on the next one would lie over it)
-        const face = side * Math.min(0.488, side * l + 0.07),
+        const face = stoneAt(l, side),
           stone = box(axis, face - side * 0.12, face, 0.425, 0.512),
-          cap = box(axis, face - side * 0.132, face + side * 0.012, 0.413, 0.524);
-        prism(
-          p,
-          stone,
-          lift(1.7),
-          (x, y) => deck(x, y) - fallOf(r, along(x, y) + 0.5) - 0.2,
-          'stoneWall',
-          null,
-        );
+          cap = box(axis, face - side * 0.132, face + side * 0.012, 0.413, 0.524),
+          ground: Z = (x, y) => deck(x, y) - fallOf(r, along(x, y) + 0.5) - 0.2,
+          shade = new Graphics();
+        // its shadow on the ballast, away from the light
+        for (const [out, alpha] of [
+          [0.075, 0.12],
+          [0.045, 0.16],
+          [0.018, 0.22],
+        ]) {
+          const { x0, x1, y0, y1 } = stone,
+            at = (x: number, y: number) => screen(t.x + x, t.y + y, ground(t.x + x, t.y + y));
+          shade
+            .poly([
+              at(x0, y1),
+              at(x0, y1 + out * 0.6),
+              at(x1 + out, y1 + out * 0.6),
+              at(x1 + out, y0),
+              at(x1, y0),
+              at(x1, y1),
+            ])
+            .fill({ color: 0x2b2a26, alpha });
+        }
+        p.target.addChild(shade);
+        prism(p, stone, lift(1.7), ground, 'stoneWall', null);
         p.flush();
         prism(p, cap, lift(3), lift(1.7), 'stoneTrim', 'stoneTrim');
         p.flush();
@@ -3921,7 +3956,7 @@ function parapet(
       prism(p, inset, lift(z), lift(z - 1.2), 'woodGrain', 'woodTop', true);
       p.flush();
     }
-    snowOn(p, inset, lift(7));
+    snowOn(p, inset, lift(7), true);
     for (const post of [
       ...(r.bare ? [] : [sub(s0, Math.min(s1, s0 + 0.07))]),
       ...(r.stop ? [sub(s1 - 0.07, s1)] : []),
