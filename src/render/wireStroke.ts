@@ -73,6 +73,8 @@ export interface Stroke {
   /** never fainter than this, nor thinner than `minPx` on the screen: a wire seen from far off */
   minSolid?: number;
   minPx?: number;
+  /** set on whole screen pixels, and upright where it is all but upright: a dropper */
+  snap?: boolean;
 }
 
 /**
@@ -169,8 +171,10 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
       const back = s.pts[i].x < s.pts[i - 1].x,
         from = back ? i : i - 1,
         to = back ? i - 1 : i,
-        a = s.pts[from],
-        b = s.pts[to],
+        onPixel = (p: Vec2) =>
+          s.snap ? { x: (Math.floor(s.pts[0].x * scale) + 0.5) / scale, y: p.y } : p,
+        a = onPixel(s.pts[from]),
+        b = onPixel(s.pts[to]),
         length = Math.hypot(b.x - a.x, b.y - a.y);
       if (length < 1e-4) continue;
       const dx = (b.x - a.x) / length,

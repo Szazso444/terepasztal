@@ -172,8 +172,14 @@ export function shadowStrokes(
     out: Stroke[] = [];
   if (kind === 'arm')
     out.push({ pts: [at(-knee * 0.4), at(knee * 1.6)], width: 1.4, colour: 0, fade: 0.3 });
-  if (!painted)
-    out.push({ pts: [at(-FRAME_LONG_M), at(FRAME_LONG_M)], width: 3.6, colour: 0, fade: 0.3 });
+  // under the frame of a raised one, on every roof: a soft edge to the lower right
+  if (!painted || pose.raised > 0.5)
+    out.push({
+      pts: [at(-FRAME_LONG_M), at(FRAME_LONG_M)],
+      width: painted ? 2.2 : 3.6,
+      colour: 0,
+      fade: 0.3,
+    });
   return out;
 }
 
