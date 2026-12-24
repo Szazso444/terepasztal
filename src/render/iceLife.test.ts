@@ -1,7 +1,9 @@
+import { Container } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import type { Harbour } from '../sim/harbour';
 import { frostADay, seasonOf, type WeatherKind } from '../sim/weather';
-import { placeOnIce, RINKS, skaterAt, thawOf, THIN_ICE } from './iceLife';
+import type { GameMap } from '../world/tiles';
+import { IceLife, placeOnIce, RINKS, skaterAt, thawOf, THIN_ICE, type IceHost } from './iceLife';
 
 const map = { w: 60, h: 60, seed: 4242, originX: 0, originY: 0 },
   /** ice within `r` of (x, y) */
@@ -79,5 +81,85 @@ describe('people on the ice', () => {
   it('stand where they stood the last time', () => {
     const at = () => placeOnIce(map, sheet(20, 20, 7), homes, []);
     expect(at()).toEqual(at());
+  });
+});
+
+describe('building on the ice', () => {
+  const water = [{ x: 20, y: 22 }],
+    harbour: Harbour = { x: 20, y: 23, w: 2, h: 1, rot: 0, water },
+    pond = sheet(20, 18, 8);
+
+  function winter() {
+    const built = new Set<string>(),
+      bears = (x: number, y: number) => pond(x, y) && !built.has(`${x},${y}`),
+      life = new IceLife({
+        // no pictures: the parties are placed, with nobody to draw
+        atlas: { has: () => false } as unknown as IceHost['atlas'],
+        map: { ...map, props: new Map() } as unknown as GameMap,
+        objects: new Container(),
+        ground: new Container(),
+        surface: (x, y) => ({ x, y }),
+        tint: () => 0xffffff,
+        bears,
+        frost: () => 1,
+      });
+    life.homes = () => homes;
+    life.setHarbours([harbour]);
+    // long enough for a look, and for those who leave to be gone
+    const look = () => {
+      life.update(2, 0, { x: 0, y: 0, w: 0, h: 0 }, false);
+      life.update(2, 0, { x: 0, y: 0, w: 0, h: 0 }, false);
+    };
+    const rinks = () => {
+      const out = new Float32Array(RINKS * 4);
+      life.writeRinks(out);
+      return Array.from({ length: RINKS }, (_, i) => out.subarray(i * 4, i * 4 + 3)).filter(
+        ([, , r]) => r > 0,
+      );
+    };
+    const fishers = () =>
+      life.places.filter((p) => !rinks().some(([x, y]) => x === p.x && y === p.y));
+    look();
+    return { built, bears, life, look, rinks, fishers };
+  }
+
+  const onBearingIce = ({ bears, rinks, fishers }: ReturnType<typeof winter>) => {
+    for (const [x, y, r] of rinks())
+      for (let v = 0; v < map.h; v++)
+        for (let u = 0; u < map.w; u++)
+          if (Math.hypot(u - x, v - y) <= r) expect(bears(u, v), `rink over ${u},${v}`).toBe(true);
+    for (const f of fishers()) expect(bears(f.x, f.y), `hole at ${f.x},${f.y}`).toBe(true);
+  };
+
+  it('moves the skaters off a tile built on, wherever on their rink it is', () => {
+    for (const [dx, dy] of [
+      [0, 0],
+      [2, 0],
+      [0, -3],
+    ]) {
+      const ice = winter(),
+        [x, y] = ice.rinks()[0];
+      ice.built.add(`${x + dx},${y + dy}`);
+      ice.look();
+      onBearingIce(ice);
+    }
+  });
+
+  it('moves a fisher off a hole built over', () => {
+    const ice = winter(),
+      [f] = ice.fishers();
+    expect(f).toBeDefined();
+    ice.built.add(`${f.x},${f.y}`);
+    ice.look();
+    onBearingIce(ice);
+    expect(ice.fishers().length).toBeGreaterThan(0);
+  });
+
+  it('leaves everyone where they are while nothing is built on them', () => {
+    const ice = winter(),
+      before = ice.life.places;
+    ice.built.add('50,50');
+    ice.look();
+    expect(ice.life.places).toEqual(before);
   });
 });
