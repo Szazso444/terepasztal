@@ -698,12 +698,12 @@ export function bridgeTileMeshes(
       },
     });
   // a timber bridge ends on masonry in the bank
-  if (plan.trestles.length && axis !== null && !(plan.ends.lo && plan.ends.hi))
-    for (const e of [-1, 1]) {
-      if (!(e < 0 ? plan.ends.lo : plan.ends.hi)) continue;
-      const [w0, w1] = [Math.min(...plan.trestles), Math.max(...plan.trestles)],
-        far = plan.parapets.some((r) => !r.near) ? w0 - 0.03 : -0.5,
-        near = plan.parapets.some((r) => r.near) ? w1 + 0.03 : 0.5,
+  if (!stone && !(plan.ends.lo && plan.ends.hi) && (plan.trestles.length || axis === null))
+    for (const { axis, e } of bridgeEnds(t, plan)) {
+      const post = (t.narrow ? NARROW : ACROSS).support.trestle,
+        rows = plan.trestles.length ? plan.trestles : [-post, post],
+        far = parapetOn(plan, axis, -1) ? Math.min(...rows) - 0.03 : -0.5,
+        near = parapetOn(plan, axis, 1) ? Math.max(...rows) + 0.03 : 0.5,
         block = box(axis, e * 0.36, e * 0.5, far, near);
       supports.push({
         depth: t.x + t.y + (block.x0 + block.x1 + block.y0 + block.y1) / 2 + (e > 0 ? 1 : 0),
@@ -749,7 +749,10 @@ export function bridgeTileMeshes(
   // Cutwaters stand in front of the near arches, one before each pier between two of them. The
   // ripples round their feet lie on the water behind them.
   const waters = stone ? fronts.flatMap((l) => cutwaters(p, l, underside)) : [],
-    footings = stone && open && plan.arches.length ? endFootings(p, plan, underside, surface) : [],
+    footings =
+      stone && (axis === null ? plan.skirts.length : open && plan.arches.length)
+        ? endFootings(p, plan, underside, surface)
+        : [],
     ripples = waterRings(
       p,
       [...waters, ...footings].map((c) => c.ring),
@@ -819,7 +822,7 @@ export function bridgeTileMeshes(
   const land = new Painter(tile, surfaces),
     banks = plan.past.map((what, k) => (what === 'end' ? landfall(tile, plan, land, k) : null));
   land.cover = p.cover;
-  if (axis !== null) endPillars(p, land, plan, deck, false, surface, banks);
+  endPillars(p, land, plan, deck, false, surface, banks);
   land.part = 'approach';
   plan.past.forEach((what, k) => {
     if (!what || (t.carries === 'road' && what !== 'end')) return;
@@ -833,7 +836,7 @@ export function bridgeTileMeshes(
   p.target = near;
   for (const r of plan.parapets.filter((r) => r.near)) parapet(p, r, deck);
   if (plan.cut === 1) slantParapet(p, 1, deck);
-  if (axis !== null) endPillars(p, land, plan, deck, true, surface, banks, under, shape);
+  endPillars(p, land, plan, deck, true, surface, banks, under, shape);
   const cover = new MeshSimple({
     texture: surfaces[side],
     vertices: new Float32Array(shape.verts),
@@ -1787,7 +1790,7 @@ function landfall(t: BridgeTile, plan: BridgePlan, p: Painter, k: number): Landf
     walls: Landfall['walls'] = new Map();
   for (const side of [-1, 1]) {
     if (t.onward?.[k]) break;
-    if (t.axis !== null && !plan.parapets.some((r) => r.near === side > 0)) continue;
+    if (!parapetOn(plan, out, side)) continue;
     const w = side * (across.deck - 0.1),
       reach = last((l) => {
         const q = at(l, 0);
@@ -2019,12 +2022,10 @@ function approach(
   p.target.addChild(g, snow.parent!);
   // a timber deck ends on a heavy beam across it, the sill it rests on, from post to post; not
   // where the line comes down from a raised one, away under it
-  if (t.material === 'wood' && t.axis !== null && !t.raised) {
+  if (t.material === 'wood' && !t.raised) {
     const lift: Z = () => z + 0.6,
       ends = [w0, w1].map((w) =>
-        Math.abs(w) < 0.5 || plan.parapets.some((r) => r.near === w > 0)
-          ? Math.sign(w) * across.parapet
-          : w,
+        Math.abs(w) < 0.5 || parapetOn(plan, out, Math.sign(w)) ? Math.sign(w) * across.parapet : w,
       ),
       sill = box(out, sign * 0.5, sign * (0.5 + SILL), ends[0] + 0.03, ends[1] - 0.03),
       stones = new Graphics();
@@ -2083,6 +2084,26 @@ function stringCourse(p: Painter, axis: 0 | 1, deck: Rect, underside: Z) {
   p.flush();
 }
 
+/** The parapet that runs along `axis` on this side (-1, 1) of the tile, if it has one. */
+const parapetOn = (plan: BridgePlan, axis: 0 | 1, side: number) =>
+  plan.parapets.find((r) => (axis === 1 ? r.y0 + r.y1 : r.x0 + r.x1) * side > 0.5);
+
+/**
+ * Where the bridge ends in this tile: the axis of the line there and which end of the tile it is
+ * (-1, 1). A tile of a switch or a curve ends where one of its legs runs out on to the bank.
+ */
+function bridgeEnds(t: BridgeTile, plan: BridgePlan): { axis: 0 | 1; e: -1 | 1 }[] {
+  if (t.axis !== null) {
+    const axis = t.axis;
+    return ([-1, 1] as const)
+      .filter((e) => (e < 0 ? plan.ends.lo : plan.ends.hi))
+      .map((e) => ({ axis, e }));
+  }
+  return plan.past.flatMap((what, k) =>
+    what === 'end' ? [{ axis: k % 2 ? 1 : 0, e: k === 1 || k === 2 ? 1 : -1 } as const] : [],
+  );
+}
+
 /** How far a stone bridge's walls run on into the bank past its end, falling to the ground, tiles. */
 const WING = 0.34;
 /**
@@ -2102,30 +2123,29 @@ function endPillars(
   cover: Painter['cover'] = null,
 ) {
   const t = p.t,
-    axis = t.axis!,
     stone = t.material === 'stone',
     across = t.narrow ? NARROW : ACROSS,
     sign = nearSide ? 1 : -1;
-  // beside a lower deck there is a kerb, and nothing to end
-  if (!plan.parapets.some((r) => r.near === nearSide && !r.kerb)) return;
   // a bridge of one tile is a culvert: a low stone closes its parapet, no gatepost
   const culvert = plan.ends.lo && plan.ends.hi && stone;
   const lift =
     (h: number): Z =>
     (x, y) =>
       deck(x, y) + h;
-  for (const e of [-1, 1]) {
-    if (!(e < 0 ? plan.ends.lo : plan.ends.hi)) continue;
+  for (const { axis, e } of bridgeEnds(t, plan)) {
+    // beside a lower deck there is a kerb, and nothing to end
+    const wall = parapetOn(plan, axis, sign);
+    if (!wall || wall.kerb) continue;
     const inner = sign * (across.parapet - 0.012),
       outer = sign * (across.deck + (nearSide ? 0.06 : 0.012)),
       shaft = box(axis, e * 0.37, e * 0.5, inner, outer),
       // it stands on the bank; over water its foot is a pier under the deck (`footings`)
-      stand = mapPoint(t, e * 0.43, outer),
+      stand = mapPoint(t, e * 0.43, outer, axis),
       grounded = nearSide && p.ground(stand.x, stand.y) > surface + 2,
       material: Surface = stone ? 'stoneWall' : 'woodGrain',
       height = culvert ? 3.6 : stone ? 6 : 9,
       edge = axis === 1 ? (e < 0 ? 3 : 1) : e < 0 ? 0 : 2,
-      end = mapPoint(t, e * 0.5, 0),
+      end = mapPoint(t, e * 0.5, 0, axis),
       z = deck(end.x, end.y),
       line: Z = (x, y) => (t.rail ? t.rail(axis === 1 ? x : t.x, axis === 1 ? t.y : y) : z);
     // On the ground as it is painted, not as the abutment stands.
@@ -2194,11 +2214,10 @@ function endPillars(
  */
 function endFootings(p: Painter, plan: BridgePlan, underside: Z, surface: number) {
   const t = p.t,
-    axis = t.axis!,
     { parapet, deck } = t.narrow ? NARROW : ACROSS;
-  return [-1, 1]
-    .filter((e) => (e < 0 ? plan.ends.lo : plan.ends.hi))
-    .map((e) => {
+  return bridgeEnds(t, plan)
+    .filter(({ axis }) => parapetOn(plan, axis, 1))
+    .map(({ axis, e }) => {
       const r = box(axis, e * 0.36, e * 0.5, parapet - 0.012, deck + 0.06),
         ring: Ring = {
           x: t.x + (r.x0 + r.x1) / 2,
