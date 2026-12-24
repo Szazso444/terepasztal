@@ -543,17 +543,29 @@ export class AgePlayer extends ObedientPlayer {
   }
 
   // ------------------------------------------------------------------ raw materials
-  /** (c) what the stock lacks of the building materials is bought, when money is twice the price */
+  /**
+   * (c) what the stock lacks of the building materials is bought, when money is twice the price:
+   * into the common stock (or the depot's), and on Hard into each town's store too, which its
+   * works and sites run on.
+   */
   private restock() {
     // trains that run are kept in water and coal, or the yards' goods never arrive
     const floors = this.w.fleet.trains.length ? { ...FLOOR, water: 200, coal: 100 } : FLOOR;
+    this.buyUp(this.bank, floors);
+    if (gameMode() !== 'hard') return;
+    for (const t of this.towns()) {
+      const store = this.storeOf(t);
+      if (store) this.buyUp(store, FLOOR);
+    }
+  }
+  private buyUp(store: ResourceStore, floors: Record<string, number>) {
     for (const [g, floor] of Object.entries(floors)) {
-      const n = Math.floor(Math.min(floor - this.bank.get(g), this.bank.cap(g) - this.bank.get(g)));
+      const n = Math.floor(Math.min(floor - store.get(g), store.cap(g) - store.get(g)));
       if (n < floor / 2) continue;
       const money = n * this.w.trade.spotQuote(g).buy;
       if (this.w.economy.money <= 2 * money + KEEP_MONEY) continue;
       if (!this.w.economy.spend(money, 'purchase')) continue;
-      this.bank.add(g, n);
+      store.add(g, n);
       this.restocked[g] = (this.restocked[g] ?? 0) + n;
       this.note2(`short of ${g}: bought ${n}`);
     }
