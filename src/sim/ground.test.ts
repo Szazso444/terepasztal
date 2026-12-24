@@ -22,6 +22,7 @@ import {
   type SaveGame,
   type SaveParts,
 } from './save';
+import { packText, unpackText } from './saveText';
 import { expandSave, ownsBorderChunk, ringsWithinBound } from './expand';
 import {
   MAX_WORLD_CHUNKS,
@@ -340,6 +341,14 @@ describe('a save from before saves kept their ground', () => {
 });
 
 /** An in-memory `localStorage` that counts its writes and may hold at most `quota` characters. */
+/** A stored slot table with each named save unpacked (`unpackText`). */
+function unpackedSlots(raw: string): Record<string, string> {
+  const table = JSON.parse(raw) as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.entries(table).map(([n, v]) => [n, typeof v === 'string' ? unpackText(v)! : v]),
+  ) as Record<string, string>;
+}
+
 class MemoryStorage {
   items = new Map<string, string>();
   writes = 0;
@@ -395,8 +404,7 @@ describe('the saves stored when this version first runs', () => {
     store.items.set(SLOTS_KEY, JSON.stringify(slots));
     return { continued, slots };
   }
-  const slotTexts = (): Record<string, string> =>
-    JSON.parse(store.items.get(SLOTS_KEY)!) as Record<string, string>;
+  const slotTexts = (): Record<string, string> => unpackedSlots(store.items.get(SLOTS_KEY)!);
 
   // four stored saves given their ground: about 0.6 s alone
   it('each get their ground once, and nothing else of them changes', () => {
@@ -466,12 +474,18 @@ describe('the saves stored when this version first runs', () => {
   // four stored saves given their ground: about 0.5 s alone
   it('stay as they were where storage will not keep them with their ground, and are counted', () => {
     const { continued, slots } = storeSaves();
+    // every save is stored packed already, so packing frees no room for the ground
+    const held: Record<string, string> = Object.fromEntries(
+      Object.entries(slots).map(([n, raw]) => [n, packText(raw)]),
+    );
+    store.items.set(SAVE_KEY, packText(continued));
+    store.items.set(SLOTS_KEY, JSON.stringify(held));
     // what each save's ground adds to what storage holds (a named save is a text in a table)
     const grounded = (raw: string) => withGround(raw, (s) => generatorOf(s.supply))!;
     const added = (raw: string, inTable: boolean) =>
       inTable
-        ? JSON.stringify(grounded(raw)).length - JSON.stringify(raw).length
-        : grounded(raw).length - raw.length;
+        ? JSON.stringify(packText(grounded(raw))).length - JSON.stringify(packText(raw)).length
+        : packText(grounded(raw)).length - packText(raw).length;
     const first = added(slots.full, true);
     expect(added(slots.old, true)).toBeGreaterThan(10);
     let size = 0;
@@ -482,10 +496,10 @@ describe('the saves stored when this version first runs', () => {
     const report = freezeStoredSaves();
     expect(report).toEqual({ ran: true, frozen: 1, refused: 3, tooLarge: 0 });
     // Continue's save would not fit and is as it was; of the named ones, the one that fit has it
-    expect(store.items.get(SAVE_KEY)).toBe(continued);
-    const after = slotTexts();
-    expect(Object.keys(slots).filter((n) => after[n] !== slots[n])).toEqual(['full']);
-    expect(after.full).toBe(grounded(slots.full));
+    expect(store.items.get(SAVE_KEY)).toBe(packText(continued));
+    const after = JSON.parse(store.items.get(SLOTS_KEY)!) as Record<string, string>;
+    expect(Object.keys(held).filter((n) => after[n] !== held[n])).toEqual(['full']);
+    expect(unpackText(after.full)).toBe(grounded(slots.full));
     // a save left as it was still lacks its ground, and gets it when it is loaded
     expect(lacksGround(readSave()!.world as GeneratedWorld)).toBe(true);
     expect(lacksGround(readSlot('old')!.world as GeneratedWorld)).toBe(true);
@@ -1390,7 +1404,7 @@ describe('a save with a map beyond the bound', () => {
     for (const p of calls) expect(worldWithinBound({ kind: 'generated', params: p })).toBe(true);
     expect(store.items.get(GROUND_KEY)).toBe(String(SAVE_VERSION));
     expect(store.items.get(SAVE_KEY)).toBe(bad.absurd);
-    const after = JSON.parse(store.items.get(SLOTS_KEY)!) as Record<string, string>;
+    const after = unpackedSlots(store.items.get(SLOTS_KEY)!);
     for (const [name, text] of Object.entries(bad)) expect(after[name], name).toBe(text);
     expect(after.fine).not.toBe(fine);
     expect(after.atBound).not.toBe(atBound);

@@ -26,6 +26,7 @@ import { language, SETTINGS_KEY, languageOf, type Language } from '../strings';
 import { CHUNK_TILES } from './expand';
 import { generatorOf, groundOf, lacksGround, worldWithinBound } from './ground';
 import { wrapRotation } from './rotation';
+import { isPacked, packText, unpackText } from './saveText';
 import { alertSettingsFrom, defaultAlertSettings, type AlertSettings } from './alerts';
 import { DEFAULT_VOLUMES, type Volumes } from '../engine/audioGroups';
 
@@ -1077,10 +1078,16 @@ function holdsCore(j: Record<string, unknown>) {
   }
   return CORE_LISTS.every((k) => Array.isArray(j[k])) && typeof j.lastDay === 'number';
 }
-/** The save object in a text: a diagnostics bundle gives the save it carries. */
+/**
+ * The save object in a text, plain or packed (`unpackText`): a diagnostics bundle gives the save it
+ * carries.
+ */
 function openSave(
-  raw: string,
-): { file: Record<string, unknown> & { seed: number } } | { error: 'json' | 'notSave' } {
+  stored: string,
+):
+  { file: Record<string, unknown> & { seed: number } } | { error: 'json' | 'notSave' | 'damaged' } {
+  const raw = unpackText(stored);
+  if (raw === null) return { error: 'damaged' };
   let j: unknown;
   try {
     j = JSON.parse(raw);
@@ -1168,13 +1175,13 @@ function settle(file: Record<string, unknown>): SaveGame | null {
 }
 
 /**
- * Read a save text: an exported save, a stored one or a diagnostics bundle. Never refuses on
+ * Read a save text: an exported save, a stored one (plain or packed) or a diagnostics bundle. Never refuses on
  * version: older saves are upgraded step by step, newer ones are loaded as they are with a
  * warning. Station turns are repaired (`repairStationTurns`), and a world seed held as text is
  * read as the number it names (`settleSeeds`). Text that is not a whole save, or whose save could
  * not be stored again, or whose seed is not an integer or is not the seed of its world, or
  * whose generated map is larger than the game builds (`worldWithinBound`; refused before anything
- * is migrated or generated), is refused, with the reason.
+ * is migrated or generated), or that is packed and damaged, is refused, with the reason.
  */
 export function readSaveText(raw: string): { save: SaveGame } | { error: SaveRefusal } {
   const opened = openSave(raw);
@@ -1252,6 +1259,55 @@ export function migrate(j: SaveGame): SaveGame {
   return j;
 }
 
+// ------------------------------------------------------------------ storing
+// Browsers cap what a page may store at a few million characters, and a late game's save is about
+// a million. Named saves are stored packed (`packText`). The save Continue loads is stored plain,
+// which costs no time, while storage takes it, and packed when it does not. `setItem` replaces a
+// value whole or not at all, so what was stored stays until its successor is in.
+
+/** `localStorage.setItem`; false when storage refuses (full or blocked). */
+function put(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** A text as it is stored packed; itself when it is packed already or would not read back. */
+function packed(text: string) {
+  if (isPacked(text)) return text;
+  const small = packText(text);
+  return unpackText(small) === text ? small : text;
+}
+/** A slot table with every text in it packed. */
+function packedSlots(slots: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(slots).map(([name, raw]) => [name, typeof raw === 'string' ? packed(raw) : raw]),
+  );
+}
+/** Pack the stored named saves that are plain; true when that freed room. */
+function packStoredSlots() {
+  const slots = readSlots();
+  if (!Object.values(slots).some((raw) => typeof raw === 'string' && !isPacked(raw))) return false;
+  return put(SLOTS_KEY, JSON.stringify(packedSlots(slots)));
+}
+/** Pack the save Continue loads when it is stored plain; true when that freed room. */
+function packStoredContinue() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return raw !== null && !isPacked(raw) && put(SAVE_KEY, packed(raw));
+  } catch {
+    return false;
+  }
+}
+/** Store a text as the save Continue loads, making room if need be; false when it was not stored. */
+function storeContinue(text: string) {
+  if (put(SAVE_KEY, text)) return true;
+  const small = packed(text);
+  return put(SAVE_KEY, small) || (packStoredSlots() && put(SAVE_KEY, small));
+}
+
 /**
  * Store a save as the game Continue loads; false when it was not stored. A save that holds a
  * number JSON cannot (`firstNonFinite`) is not written, so the save stored before it stays: its
@@ -1260,8 +1316,7 @@ export function migrate(j: SaveGame): SaveGame {
 export function writeSave(s: SaveGame) {
   if (firstNonFinite(s) !== null) return false;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
-    return true;
+    return storeContinue(JSON.stringify(s));
   } catch {
     return false;
   }
@@ -1351,7 +1406,11 @@ const numberOr0 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ?
 function describeSave(name: string, raw: unknown, whole: boolean): SlotMeta | null {
   if (typeof raw !== 'string') return null;
   const opened = openSave(raw);
-  if ('error' in opened) return null;
+  if ('error' in opened) {
+    // a packed text that no longer unpacks was a save, so it is a damaged one
+    if (whole || opened.error !== 'damaged') return null;
+    return { name, savedAt: 0, version: 0, seed: 0, day: 0, age: 0, money: 0 };
+  }
   const { file } = opened;
   const version = numberOr0(file.version);
   const savedAt = numberOr0(file.savedAt);
@@ -1381,12 +1440,18 @@ export function continueMeta(): SlotMeta | null {
 export function hasSlot(name: string): boolean {
   return Object.prototype.hasOwnProperty.call(readSlots(), slotName(name));
 }
-function writeSlots(slots: Record<string, string>) {
+/**
+ * Store the slot table with every save in it packed, making room if need be; the table as stored,
+ * or null when it was not.
+ */
+function writeSlots(slots: Record<string, string>): Record<string, string> | null {
   try {
-    localStorage.setItem(SLOTS_KEY, JSON.stringify(slots));
-    return true;
+    const table = packedSlots(slots);
+    const text = JSON.stringify(table);
+    const stored = put(SLOTS_KEY, text) || (packStoredContinue() && put(SLOTS_KEY, text));
+    return stored ? table : null;
   } catch {
-    return false;
+    return null;
   }
 }
 /**
@@ -1410,7 +1475,7 @@ export function writeSlot(name: string, s: SaveGame) {
   if (firstNonFinite(s) !== null) return false;
   const slots = readSlots();
   slots[slotName(name)] = JSON.stringify(s);
-  return writeSlots(slots);
+  return writeSlots(slots) !== null;
 }
 /** A named save, migrated; null when there is none by that name or it is refused. */
 export function readSlot(name: string): SaveGame | null {
@@ -1427,7 +1492,7 @@ export function slotRefusal(name: string): SaveRefusal | null {
 export function deleteSlot(name: string) {
   const slots = readSlots();
   delete slots[name];
-  return writeSlots(slots);
+  return writeSlots(slots) !== null;
 }
 
 // ------------------------------------------------------------------ stored ground
@@ -1461,7 +1526,8 @@ function grounding(
   const { world } = read.save;
   if (world?.kind !== 'generated' || !lacksGround(world)) return null;
   groundOf(world, generate(read.save));
-  const parsed = JSON.parse(raw) as unknown;
+  // a text `readSaveText` took unpacks
+  const parsed = JSON.parse(unpackText(raw)!) as unknown;
   // the save inside a diagnostics bundle, as `openSave` reads it
   const file =
     isRecord(parsed) && parsed.diagnostics === 1 && isRecord(parsed.save) ? parsed.save : parsed;
@@ -1521,21 +1587,14 @@ export function freezeStoredSaves(
     }
   };
   const text = grounded(continued);
-  if (text !== null)
-    try {
-      localStorage.setItem(SAVE_KEY, text);
-      tally(true);
-    } catch {
-      tally(false);
-    }
+  if (text !== null) tally(storeContinue(text));
   let slots = readSlots();
   for (const [name, raw] of Object.entries(slots)) {
     const next = grounded(raw);
     if (next === null) continue;
-    const table = { ...slots, [name]: next };
-    const stored = writeSlots(table);
-    if (stored) slots = table;
-    tally(stored);
+    const stored = writeSlots({ ...slots, [name]: next });
+    if (stored) slots = stored;
+    tally(stored !== null);
   }
   try {
     localStorage.setItem(GROUND_KEY, String(SAVE_VERSION));
