@@ -162,8 +162,9 @@ export class TrainLoop {
         // the depot by it has none: carts come from the store the player builds from
         const store = stores.selected;
         if (!store) return false;
-        const coal = 2 * t.coalCap * cartShare();
-        if (coal > 0 && coalToFire(store, 2 * t.oilCap) < coal) return false;
+        // one that stands for water alone needs no coal to be there (`fuelTrouble` says which it is)
+        const coal = t.coal < 1 ? 2 * t.coalCap * cartShare() : 0;
+        if (coalToFire(store, 2 * t.oilCap) < coal) return false;
         return Object.keys(t.fillUp(store, fleet.grid, { fuel: true, water: true }, 2)).length > 0;
       })
       .map((t) => t.id);

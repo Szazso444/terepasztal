@@ -72,6 +72,23 @@ describe('a train standing dry', () => {
     expect(t.coal).toBeGreaterThan(0);
   });
 
+  it('of water alone is filled though the store holds no coal', () => {
+    const { w, t, loop } = dry();
+    t.coal = t.coalCap;
+    t.water = 0;
+    w.stores.global.take('coal', w.stores.global.get('coal'));
+    w.stores.global.add('water', 2000);
+    expect(fuelTrouble(w)?.fix).toMatchObject({ good: 'water', next: { kind: 'refuel' } });
+    expect(loop.refuel()).toEqual([t.id]);
+    expect(t.water).toBeCloseTo(t.waterCap, 6);
+    // half a tank of coal, and still none in store: water is what it stands for
+    t.coal = t.coalCap / 2;
+    t.water = 0;
+    expect(fuelTrouble(w)?.fix).toMatchObject({ good: 'water', next: { kind: 'refuel' } });
+    expect(loop.refuel()).toEqual([t.id]);
+    expect(t.water).toBeCloseTo(t.waterCap, 6);
+  });
+
   it('has coal bought where the store has none', () => {
     const { w } = dry();
     w.economy.money = 100000;
