@@ -8,11 +8,13 @@ import {
   effectiveInputs,
   effectiveRate,
   type Building,
+  buildingLevel,
 } from './buildings';
 import type { ResourceStore } from './stores';
 import { rules } from './rules';
 import { hash2 } from '../engine/rng';
 import { dataName } from '../data/content';
+import { shutByWork } from './upgrade';
 
 /** Chebyshev reach of a town around its civic Townhouse. */
 export const TOWN_RADIUS = 7;
@@ -197,7 +199,7 @@ export class TownRegistry {
         out[c] = (out[c] ?? 0) + (s.productionPerWeek * s.productionMul) / list.length;
     }
     for (const b of m.buildings) {
-      if (b.work) continue;
+      if (shutByWork(b.work, buildingLevel(b))) continue;
       for (const [k, v] of Object.entries(buildingRecipe(b).out))
         out[k] = (out[k] ?? 0) + v * this.worksRate(b);
     }
@@ -210,7 +212,7 @@ export class TownRegistry {
   consumption(t: Town, m = this.members(t)): Record<string, number> {
     const out: Record<string, number> = {};
     for (const b of m.buildings) {
-      if (b.work) continue;
+      if (shutByWork(b.work, buildingLevel(b))) continue;
       const inputs = this.worksStoreOf
         ? effectiveInputs(b, this.worksStoreOf(b))
         : buildingRecipe(b).in;

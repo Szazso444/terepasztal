@@ -188,7 +188,10 @@ function site(def: BuildingDef, x: number, y: number): SimWorld {
 describe('the crew a works panel shows', () => {
   it('is the change the works makes to the crew, placed, closed for its upgrade and open again', () => {
     // a works of a hidden age is not in the game, so it has no level to rise to
-    const crewed = works.filter((d) => d.crew > 0 && inGame(`works:${d.id}`));
+    const crewed = works.filter(
+      // a Laboratory has one level: there is no upgrade to close it for
+      (d) => d.crew > 0 && !d.laboratory && inGame(`works:${d.id}`),
+    );
     expect(crewed.length).toBeGreaterThan(0);
     for (const def of crewed) {
       const [x, y] = [20, 20];

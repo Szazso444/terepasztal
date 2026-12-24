@@ -8,7 +8,8 @@
 import type { GameMap } from '../world/tiles';
 import type { Cost, Collector } from '../data/content';
 import type { Building } from './buildings';
-import { buildingDef, buildingFootprint, buildingSpan } from './buildings';
+import { buildingDef, buildingFootprint, buildingSpan, buildingLevel } from './buildings';
+import { shutByWork } from './upgrade';
 import type { PowerGrid } from './power';
 
 export type SupplyKind = 'third_rail' | 'catenary' | 'hv_catenary';
@@ -115,7 +116,7 @@ export class Catenary {
         radius: def.substation.radius,
         throughput: def.substation.throughput,
         powered:
-          !b.work &&
+          !shutByWork(b.work, buildingLevel(b)) &&
           buildingFootprint(b.id, b.x, b.y, b.rot ?? 0).some((t) => power.isPowered(t.x, t.y)),
         load: 0,
         private_acc: 0,

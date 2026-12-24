@@ -4,6 +4,7 @@ import type { Builder } from './build';
 import type { BuildingDef } from '../data/content';
 import { Dir, DIR_DX, DIR_DY, DIRS, opposite } from '../engine/iso';
 import { STR } from '../strings';
+import { hasResearch } from './researchEffects';
 import { levelAt } from '../world/elevation';
 import { LINES, type TrackClass } from '../world/track';
 
@@ -20,9 +21,11 @@ export const RAISE_SHARE = 0.5;
 export const BRIDGE_SLOW_SHARE = 0.8;
 /** Speed multiplier for a consist heavier than `BRIDGE_SLOW_SHARE` of a bridge's capacity. */
 export const BRIDGE_SLOW_FACTOR = 0.5;
+/** What the card Braced Bridges multiplies a bridge's capacity by. */
+export const BRACED_CAPACITY_MUL = 1.5;
 /** Whether a consist of `mass` tonnes crosses a bridge of `capacity` tonnes at the slow factor. */
 export function slowsOnBridge(mass: number, capacity: number): boolean {
-  return mass > capacity * BRIDGE_SLOW_SHARE;
+  return !hasResearch('braced_bridges') && mass > capacity * BRIDGE_SLOW_SHARE;
 }
 /**
  * Whether a bridge carries a line of track. A bridge names the heaviest line of the standard
@@ -54,9 +57,15 @@ export function bridgeRefusal(deck: Building, lines: readonly TrackClass[]): str
   return STR.build.bridgeLine(STR.toolbar.trackClass[heavy], def.name, needs);
 }
 
+/** What a bridge of the kind carries, in tonnes, at a level; null for what is no bridge. */
+export function capacityOf(def: BuildingDef, level = 1): number | null {
+  const base = def.bridge?.capacity;
+  if (!base) return null;
+  const braced = hasResearch('braced_bridges') ? BRACED_CAPACITY_MUL : 1;
+  return base * (1 + (level - 1) * 0.25) * braced;
+}
 export function bridgeCapacity(b: Building): number | null {
-  const base = buildingDef(b.id).bridge?.capacity;
-  return base ? base * (1 + (buildingLevel(b) - 1) * 0.25) : null;
+  return capacityOf(buildingDef(b.id), buildingLevel(b));
 }
 /**
  * The span a platform belongs to: its material, its axis (1 runs east to west, 0 north to south),

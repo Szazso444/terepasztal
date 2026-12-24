@@ -879,6 +879,11 @@ export function daysToEnough(days: readonly (number | null)[]): number | null {
   return most;
 }
 
+/** The stations on a depot's rails, as its footer counts them: not the depot itself. */
+export function otherStops(depot: { id: number }, served: readonly { id: number }[]) {
+  return served.filter((s) => s.id !== depot.id).length;
+}
+
 /** While the draft is the game's suggestion, an engine chosen takes the suggested one's place. */
 export function replacesSuggested(suggested: boolean, loco: boolean, adding: boolean) {
   return suggested && loco && adding;

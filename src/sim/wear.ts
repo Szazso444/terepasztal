@@ -12,6 +12,7 @@ import { pieceCost, type TrackGraph, type TrackClass, type TrackPiece } from '..
 import type { Builder } from './build';
 import { pieceClassFor } from './compat';
 import { MEND } from './mendSkills';
+import { hasResearch } from './researchEffects';
 import { rules } from './rules';
 import { scaleCost } from './stores';
 
@@ -132,10 +133,15 @@ export class TrackWear {
       maxHp(p);
     this.lose(x, y, p, share);
   }
-  /** One game day passes: every piece loses its time wear, standing or not. */
+  /**
+   * One game day passes: every piece loses its time wear, standing or not, unless the sleepers are
+   * treated; fresh ballast grows a day older either way.
+   */
   daily(): void {
+    const timeless = hasResearch('treated_sleepers');
     for (const { x, y, piece } of this.track.anchors()) {
-      if (!this.exempt(x, y)) this.lose(x, y, piece, rules.trackTimeWear * rules.trackWearMul);
+      if (!timeless && !this.exempt(x, y))
+        this.lose(x, y, piece, rules.trackTimeWear * rules.trackWearMul);
       if (piece.wear.bedding !== undefined && --piece.wear.bedding <= 0) delete piece.wear.bedding;
     }
   }

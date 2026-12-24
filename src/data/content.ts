@@ -376,6 +376,8 @@ export interface BuildingDef {
   terrain?: 'hill' | 'grass' | 'sand' | 'forest';
   /** taps the pole grid and makes electrified track within `radius` live, passing `throughput` units per second */
   substation?: { radius: number; throughput: number };
+  /** takes in the goods of the research at work from the stations around it (`src/sim/research.ts`) */
+  laboratory?: boolean;
   /**
    * footprint in tiles at rotation 0, width along x and depth along y, whole tiles, 1 to 3 each
    * (missing: one tile; `placeSpan` in src/sim/doors.ts). A turn of an odd rotation swaps them. It

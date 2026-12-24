@@ -3,6 +3,7 @@
  * the number keys, the stepping, and what the tooltips say. `BuildBar` holds the state; toolbar.ts
  * draws it. DOM-free, so Node tests read every rule.
  */
+import { LAB_REACH } from './researchView';
 import type { BuildingDef, Cost, DecorDef, StationDef, SupplyMode } from '../data/content';
 import type { AgeStatus } from '../sim/ages';
 import { DECOR_DEFS } from '../sim/build';
@@ -12,6 +13,7 @@ import { DRILL_LINES } from '../sim/underground';
 import { inGame, opensIn, trackKey, type UnlockKey } from '../sim/unlocks';
 import { offeredSwitches, type OfferedSwitch } from './recipeView';
 import { roadCost } from '../sim/roads';
+import { hasResearch } from '../sim/researchEffects';
 import { rules } from '../sim/rules';
 import { STATION_DEFS } from '../sim/stations';
 import { inSupplyMode } from '../sim/supply';
@@ -206,6 +208,7 @@ export function decorPlace(d: DecorDef): Place {
  */
 export function workPlace(d: BuildingDef): Place {
   if (d.bridge) return { category: 'track', group: 'bridges' };
+  if (d.laboratory) return { category: 'buildings', group: 'town' };
   if (d.power || d.substation) return { category: 'works', group: 'power' };
   return { category: 'works', group: d.deposit || d.terrain ? 'raw' : 'processing' };
 }
@@ -331,10 +334,12 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     supply: d.supply,
     place: d.power
       ? STR.toolbar.place.plant
-      : d.deposit
-        ? STR.toolbar.place.deposit(d.deposit)
-        : STR.toolbar.place.works,
-    reach: d.power ? 2 : undefined,
+      : d.laboratory
+        ? STR.toolbar.place.laboratory(LAB_REACH)
+        : d.deposit
+          ? STR.toolbar.place.deposit(d.deposit)
+          : STR.toolbar.place.works,
+    reach: d.power ? 2 : d.laboratory ? LAB_REACH : undefined,
     group: workPlace(d).group,
     recipe: worksRecipe(d),
   });
@@ -479,6 +484,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
         ...ranked(stations('stations'), stationRank).map(stationItem),
         ...stations('town').map(stationItem),
         ...decor('town').map(decorItem),
+        ...works('town').map(workItem),
         ...decor('services').map(decorItem),
       ],
       groups: [
@@ -651,7 +657,7 @@ export function statusLine(
 ): { text: string; warn: boolean } {
   if (status) return { text: status, warn: false };
   if (s.demolishing && !s.categoryOpen)
-    return { text: STR.toolbar.demolishOn(s.refund), warn: true };
+    return { text: STR.toolbar.demolishOn(s.refund, hasResearch('salvaged_rail')), warn: true };
   return { text: '', warn: false };
 }
 
@@ -734,7 +740,7 @@ export function itemTip(item: ToolItem, key: string, tier: number, ages: AgeStat
 export function demolishTip(refund: number | null): TipDoc {
   return [
     title(STR.toolbar.demolish),
-    dim(STR.toolbar.demolishTip(refund)),
+    dim(STR.toolbar.demolishTip(refund, hasResearch('salvaged_rail'))),
     hint(STR.toolbar.demolishKeys),
   ];
 }

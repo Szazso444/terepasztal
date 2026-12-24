@@ -5,6 +5,7 @@ import {
   GOAL_STEPS,
   depotNetwork,
   goalView,
+  tripsDelivered,
   trackBeyondGates,
   firstTrainClock,
   holdsEvents,
@@ -378,5 +379,30 @@ describe('the next age stays on the line while a contract runs', () => {
 
   it('has nothing to add at the last age', () => {
     expect(view({ ...done, contract }, NONE).age).toBeUndefined();
+  });
+});
+
+describe('a delivery after a load', () => {
+  it("is read from either of a train's two trips", () => {
+    const none = { delivered: {} };
+    const some = { delivered: { wheat: 3 } };
+    expect(tripsDelivered([])).toBe(false);
+    expect(tripsDelivered([{ trip: none, lastTrip: null }])).toBe(false);
+    expect(tripsDelivered([{ trip: some, lastTrip: null }])).toBe(true);
+    expect(tripsDelivered([{ trip: none, lastTrip: some }])).toBe(true);
+  });
+});
+
+describe('a step whose key needs no open category', () => {
+  it('says Esc first exactly while another category is open', () => {
+    const open = (openCategory: string | null) =>
+      goalView(FRESH, { ...WORDS, openCategory }, NONE).text;
+    expect(open(null)).not.toContain('Esc');
+    expect(open('track')).toBe(open(null));
+    expect(open('works')).toBe(STR.goal.escFirst(open(null)));
+    const station = (openCategory: string) =>
+      goalView({ ...FRESH, trackLaid: true }, { ...WORDS, openCategory }, NONE).text;
+    expect(station('track')).toContain('Esc');
+    expect(station('works')).not.toContain('Esc');
   });
 });

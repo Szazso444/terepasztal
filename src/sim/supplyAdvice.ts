@@ -6,18 +6,24 @@ import type { Builder } from './build';
 import { hasGround, landWorth } from './territory';
 import { content, type Cost } from '../data/content';
 import { itemDef, WAGONS } from '../gacha/items';
-import { buildingDef, buildingRecipe, effectiveRate, type Building } from './buildings';
+import {
+  buildingDef,
+  buildingLevel,
+  buildingRecipe,
+  effectiveRate,
+  type Building,
+} from './buildings';
 import { CARGO, cargoClass, cargoDef } from './cargo';
 import { gameMode, offeredInMode } from './gameMode';
 import { gaugeOf } from './compat';
 import { STATION_DEFS, type Station } from './stations';
 import { scaleCost } from './stores';
 import { rules } from './rules';
-import { FIRST_COAL, FUEL_DAYS, fuelDays, suggestTrain } from './suggestTrain';
+import { dieselPerDay, FIRST_COAL, FUEL_DAYS, fuelDays, suggestTrain } from './suggestTrain';
 import { inSupplyMode } from './supply';
-import { isSite } from './upgrade';
+import { isSite, shutByWork } from './upgrade';
 import { goalPlan, type GoalDeps, type GoalPlan, type LoopDeps, type TrainGoal } from './trainGoal';
-import type { Train } from './trains';
+import { boilerGoods, cartShare, coalToFire, type Train } from './trains';
 
 export type SupplyDeps = Pick<
   LoopDeps,
@@ -158,8 +164,9 @@ function findMakers(good: string, deps: SupplyDeps): Found[] {
     const store = deps.stores.worksStore(b);
     let state: MakerState = 'running';
     let missing: Found['missing'];
-    const perWeek = b.work ? 0 : effectiveRate(b, store);
-    if (b.work) state = 'paused';
+    const shut = shutByWork(b.work, buildingLevel(b));
+    const perWeek = shut ? 0 : effectiveRate(b, store);
+    if (shut) state = 'paused';
     else if (!store) state = 'noStore';
     else if (!perWeek) {
       const full = Object.entries(recipe.out).some(([k, v]) => store.get(k) + v > store.cap(k));
@@ -649,13 +656,26 @@ export function fuelTrouble(deps: SupplyDeps): FuelTrouble | null {
   return lowTrouble('coal', deps) ?? lowTrouble('water', deps);
 }
 
+/**
+ * What the player's store holds for the tanks: water, or whatever fires a boiler, as coal.
+ * `liquid` is what the diesel engines take of their fuel first.
+ */
+function burnable(good: 'coal' | 'water', deps: SupplyDeps, liquid: number): number {
+  const store = deps.stores.selected;
+  if (!store) return 0;
+  return good === 'coal' ? coalToFire(store, liquid) : store.get(good);
+}
+
 /** Trains that stand: fill them from store, else buy, else sell to buy, else what brings the fuel. */
 /** Share of the dry trains' tanks the store must hold for carts to go out. */
 export const DRY_SHARE = 0.35;
 function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): FuelTrouble | null {
   const trains = dry.map((t) => t.id);
-  const store = deps.stores.selected;
-  const have = store?.get(good) ?? 0;
+  const have = burnable(
+    good,
+    deps,
+    dry.reduce((a, t) => a + 2 * t.oilCap, 0),
+  );
   // carts fill every tank at twice the materials
   const want = dry.reduce((a, t) => a + 2 * (good === 'coal' ? t.coalCap : t.waterCap), 0);
   let next: Fix | null = null;
@@ -667,8 +687,13 @@ function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): Fue
     else if (traded(good))
       next = saleForMoney((want - have) * deps.trade.spotQuote(good).buy, deps, {
         [good]: Infinity,
+        // what fires the boilers itself is not sold to buy coal with
+        ...Object.fromEntries(boilerGoods().map((id) => [id, Infinity])),
       });
   }
+  // no money for the rest: what is there runs the trains part of the way
+  if (!next && good === 'coal' && have > 0 && have >= want * cartShare())
+    next = { kind: 'refuel', trains };
   next ??= fixFor(good, want, deps, new Set());
   if (!next || next.kind === 'wait') return null;
   return { good, trains, fix: { kind: 'fuel', good, trains, next } };
@@ -682,13 +707,15 @@ function lowTrouble(good: 'coal' | 'water', deps: SupplyDeps): FuelTrouble | nul
   // the goal's engine needs coal to set off with, or it stands before it has earned anything
   const goal = deps.crafting.goal;
   const tanks = goal && good === 'coal' ? Math.min(FIRST_COAL, deps.fleet.tankCoal(goal.locos)) : 0;
-  const unfilled = tanks > 0 && have < tanks;
+  // what fires in coal's place, in units of coal
+  const other = burnable(good, deps, FUEL_DAYS * dieselPerDay(deps.fleet)) - have;
+  const unfilled = tanks > 0 && have + other < tanks;
   // a pump is cheap and water has no other source: it is wanted while the store still has some
   const days = fuelDays(good, deps, good === 'coal');
   // with nothing here that makes it, its works is wanted while there is still time to put it up
   const least = findMakers(good, deps).length ? FUEL_DAYS : EARLY_FUEL_DAYS;
   if (!unfilled && (days >= least || read(good, deps).perDay > 0)) return null;
-  const next = fixFor(good, unfilled ? tanks : have + 100, deps, new Set());
+  const next = fixFor(good, unfilled ? tanks - other : have + 100, deps, new Set());
   // the market is for a train that stands
   if (!next || next.kind === 'wait' || next.kind === 'buy' || next.kind === 'sell') return null;
   // nothing to press now: it does not stand before the goal, whose trains bring the material

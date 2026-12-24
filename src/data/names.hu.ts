@@ -419,6 +419,11 @@ export const HU_NAMES = {
       flavor:
         'Turbinák a folyóban. Nem kell üzemanyag, és kétszer annyit ad, mint egy széntüzelésű erőmű, de csak ott, ahol víz van.',
     },
+    laboratory: {
+      name: 'Laboratórium',
+      flavor:
+        'A közeli állomásra hozott árut kutatásra fordítja: új módokat talál arra, hogyan használd, amid már van.',
+    },
     bridge_wood: {
       name: 'Fahíd',
       flavor:
@@ -576,9 +581,13 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
     label: 'Korszakcélok x',
     hint: 'amit minden korszak kér a belépéshez, ennyiszer; 1 = a felsorolt célok',
   },
-  chunkCost: { label: 'Chunk ára (első gyűrű)' },
-  chunkCostStep: { label: 'Chunk árának emelkedése vett chunkonként' },
-  chunkCostMul: { label: 'Chunk árának emelkedése gyűrűnként (×első)' },
+  chunkCost: { label: 'Telek ára (első gyűrű)' },
+  chunkCostMul: { label: 'Telek árának emelkedése gyűrűnként (×első)' },
+  chunkCostStep: { label: 'Telek árának emelkedése vett telkenként' },
+  researchCostMul: {
+    label: 'Kutatás árui x',
+    hint: 'amennyi árut egy kutatás kér, ennyiszer; a már folyó kutatás ára nem változik',
+  },
   powerCap: { label: 'Áramakkumulátor' },
   groundCost: { label: 'Föld emelése vagy süllyesztése, csempénként és szintenként' },
   drillCost: { label: 'Fúró, kifúrt csempénként' },
@@ -613,11 +622,11 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   },
   deadlineMul: { label: 'Határidő hossza x' },
   contractOfferCount: {
-    label: 'Nyitott ajánlatok a kezdő chunkon',
+    label: 'Nyitott ajánlatok a kezdő telken',
     hint: 'egyben az ott tartható aktív szerződések száma; a vásárolt föld növeli; soha nem több a „Legtöbb nyitott ajánlat” értéknél, ezt a kezdőértéket is beleértve',
   },
   contractOffersPerChunk: {
-    label: 'Nyitott ajánlat vásárolt chunkonként',
+    label: 'Nyitott ajánlat vásárolt telkenként',
     hint: 'hozzáadódik az ajánlatokhoz és az aktív szerződésekhez, lefelé kerekítve; 0 = a föld nem ad többet',
   },
   contractOfferMax: {
@@ -749,7 +758,7 @@ export const HU_MIGRATIONS: Record<number, string> = {
   1: 'a szolgáltatások és jelzők listája üresen indult',
   2: 'a világ leírása a magból, alapértelmezett térképparaméterekkel újjáépítve',
   3: 'az üzemek listája üresen indult',
-  4: 'a saját chunkok az elért szintből újjáépítve: a kezdő chunktól annyi gyűrűn belül minden chunk',
+  4: 'a saját telkek az elért szintből újjáépítve: a kezdő telektől annyi gyűrűn belül minden telek',
   5: 'az 1. nap évszaka tavasz',
   6: 'a városok üresen indultak, az állomások 0 forgatással, az útvonalmódok az új nevekre átírva, a kezdőhelyre pályaudvar került (betöltéskor érvényesül)',
   7: 'a kereskedelmi pult üresen nyílt: nincs állandó ügylet, az üzemanyag alapáron; az útvonalmódok az új nevekre átírva',
@@ -763,7 +772,7 @@ export const HU_MIGRATIONS: Record<number, string> = {
   15: 'minden üzem úgy néz, ahogy rajzolták (0 forgatás); mostantól az állomások, üzemek és házak négy irány egyikében állnak, és a mentés megőrzi ezt',
   16: 'egyik vonat sem félreállás közben mentődött: a félreálló vonat a beállás helyén vár, a mozgó újratervez, a várakozó újra néz, az útban álló tétlen vonat és a beszorulás azonnal újra próbálkozik, a megjegyzések üresek; mostantól a mentés mindezt megőrzi, és minden vonat ott folytatja, ahol tartott',
   17: 'a Termelés és a Gyűjtés egy Teherfuvar móddá vált: az ilyen vonatok mostantól Teherfuvarként oda mennek, ahol a legtöbb áru áll, termelőhöz vagy raktárhoz, a termelők áruját raktárba vagy pályaudvarra, a raktárakét pályaudvarra viszik; mostantól a mentés megőrzi, hol rakott le árut a vonat',
-  18: 'a még nem tárolt talajú generált térkép talaja a szokásos módon készül el, chunkonként tárolódik, és a mentés azonnal íródik (betöltéskor érvényesül); mostantól a mentés minden chunk talaját megőrzi, így a térképgenerálás változása csak az új földekre hat',
+  18: 'a még nem tárolt talajú generált térkép talaja a szokásos módon készül el, telkenként tárolódik, és a mentés azonnal íródik (betöltéskor érvényesül); mostantól a mentés minden telek talaját megőrzi, így a térképgenerálás változása csak az új földekre hat',
   19: 'nem épült út: az útlista üresen indult',
   20: 'a közös készlet a kezdő pályaudvarra került; minden raktár megtartja a saját áruját',
   21: 'a hat vonaltípus váltotta fel a sínosztályokat: a széles és a nagysebességű sín Mellékvonal lett, az átmenetek Mellékvonal-egyenesek',
@@ -773,4 +782,5 @@ export const HU_MIGRATIONS: Record<number, string> = {
   31: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
   33: 'a szerződések határidejét elmulasztani sokkal többe kerül, mint eddig (Normálon a kifizetés 15%-a, Nehézen 30%-a, Könnyűn semmi), a lemondás ennek a fele, és ez a már elvállalt szerződésekre is áll; az egymás után időben teljesített szerződések növekvő bónuszt adnak, ez a sorozat 0-ról indul',
   36: 'a lakóházaknak szükségleteik lettek: az 1. szinttől szénnel fűtenek, a magasabb szintek többet kérnek, és a lakosok fizetnek azért, amit elfogyasztanak; minden ház teljesített szükségletekkel indul',
+  37: 'megérkezett a kutatás: építs Laboratóriumot egy állomás mellé, és válaszd ki, min dolgozzon',
 };

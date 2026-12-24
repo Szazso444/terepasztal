@@ -89,6 +89,7 @@ import {
   isNewPick,
   keptSaved,
   momentMs,
+  otherStops,
   replacesSuggested,
   stepDraft,
   wayOut,
@@ -2240,7 +2241,7 @@ export class DepotScreen implements Screen {
           seen.stops.flatMap((s) => this.builder.stationById(s.stationId)?.producedCargo() ?? []),
         ),
       ],
-      served: depot ? this.fleet.stationsServedBy(depot).length : auto.length,
+      served: depot ? otherStops(depot, this.fleet.stationsServedBy(depot)) : auto.length,
       lifetime: checkLifetime(seen),
       // a warning only for a train that would roll out: Dispatch stays pressable
       noPassing:

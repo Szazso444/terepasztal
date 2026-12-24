@@ -480,6 +480,7 @@ const SAME_IN_BOTH = [
   'FPS',
   'G',
   'K',
+  'L',
   'M',
   'OK',
   'PageDown',
@@ -510,3 +511,14 @@ const SAME_IN_BOTH = [
   '∞',
   '❚❚',
 ];
+
+describe('the Hungarian word for a piece of land', () => {
+  it('is Hungarian in every string and name', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const file of ['../data/strings.hu.ts', '../data/names.hu.ts']) {
+      const text = readFileSync(new URL(file, import.meta.url), 'utf8');
+      // the word inside quotes or a template, not the keys that carry it
+      expect(text.match(/['`][^'`\n]*(?<![{A-Za-z])chunk[^'`\n]*['`]/gi) ?? [], file).toEqual([]);
+    }
+  });
+});

@@ -169,9 +169,16 @@ export function loadInventory(root = '.') {
       lastTier: d.lastTier,
       upgradeable: true,
     });
-  // the works of the later ages are drawn by their generator at every level and rotation
-  // (src/art/ageWorks.ts): no picture of theirs is painted in this queue
-  const drawn = new Set(['workshop', 'electronics_works', 'plastics_works', 'luxury_works']);
+  // the works of the later ages are drawn by their generators at every level and rotation
+  // (src/art/ageWorks.ts), and the Laboratory came after this queue: its pictures are the painted 3D
+  // model's (assets/source/models). No picture of theirs is painted in this queue
+  const drawn = new Set([
+    'workshop',
+    'electronics_works',
+    'plastics_works',
+    'luxury_works',
+    'laboratory',
+  ]);
   for (const file of ['buildings.json', 'buildings_full.json'])
     for (const d of data(file))
       if (!d.bridge && !drawn.has(d.id))

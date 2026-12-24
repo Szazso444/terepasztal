@@ -260,6 +260,20 @@
     ]
   },
   {
+    "id": "laboratory",
+    "name": "Laboratory",
+    "flavor": "Takes the goods of the age that trains bring to a station near it and turns them into research: new ways to use what you already have.",
+    "cost": { "wood": 40, "stone": 50 },
+    "crew": 3,
+    "tier": 0,
+    "lastTier": 0,
+    "laboratory": true,
+    "recipe": { "in": {}, "out": {} },
+    "perWeek": 0,
+    "span": { "w": 2, "h": 2 },
+    "doors": [{ "kind": "street", "tile": [0, 1], "side": "S" }]
+  },
+  {
     "id": "bridge_wood",
     "name": "Wooden Bridge",
     "flavor": "Timber trusses form connected spans beneath straight rails. Build platforms on water or across a dip in the land, then lay straight track: the rail keeps the level of the higher bank. Above 80% of capacity trains cross at half speed; overweight trains find another route.",
