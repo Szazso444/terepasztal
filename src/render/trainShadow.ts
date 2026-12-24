@@ -12,6 +12,7 @@ import { Buffer, BufferUsage, Geometry, Mesh, Shader } from 'pixi.js';
 import { tileToWorld } from '../engine/iso';
 import { UP_TILE_PX } from '../sim/body';
 import { HEIGHT_PER_TILE, LIGHT, SHADOW_RGB } from './groundFit';
+import type { Ground } from './slope';
 
 /** A body that throws a shadow: its middle, heading and size in tiles, and how much of one (0..1). */
 export interface ShadowBody {
@@ -227,7 +228,7 @@ export class ShadowQuads {
   count = 0;
   private room = 16;
   private at = quads(this.room);
-  private thrown: { shade: Shade; before: Shade[]; dz: number }[] = [];
+  private thrown: { shade: Shade; before: Shade[]; ground: Ground }[] = [];
 
   constructor(private readonly onDeck: (x: number, y: number) => boolean = () => false) {}
 
@@ -239,12 +240,16 @@ export class ShadowQuads {
     this.thrown.length = 0;
   }
 
-  /** One train; `dz` holds the rail's screen offset under each body. */
-  add(bodies: readonly ShadowBody[], dz: readonly number[]) {
+  /** One train, with the rail under each body: its shadow lies along it, up a ramp and down. */
+  add(bodies: readonly ShadowBody[], grounds: readonly Ground[]) {
     const shades = shadesOf(bodies, this.onDeck);
     shades.forEach((shade, i) => {
       if (shade.strength > 0.01)
-        this.thrown.push({ shade, before: shades.slice(Math.max(0, i - BEFORE), i), dz: dz[i] });
+        this.thrown.push({
+          shade,
+          before: shades.slice(Math.max(0, i - BEFORE), i),
+          ground: grounds[i],
+        });
     });
   }
 
@@ -264,11 +269,11 @@ export class ShadowQuads {
     }
     const { data, buffer } = this.at;
     let k = 0;
-    for (const { shade, before, dz } of this.thrown)
+    for (const { shade, before, ground } of this.thrown)
       for (const [x, y] of reachOf(shade)) {
         const w = tileToWorld(x, y);
         data[k] = w.x;
-        data[k + 1] = w.y + dz;
+        data[k + 1] = w.y + ground.dz + ground.sgx * (x - shade.x) + ground.sgy * (y - shade.y);
         // tiles are counted from the body itself: far out on the map they keep their fractions
         data[k + 2] = x - shade.x;
         data[k + 3] = y - shade.y;
@@ -322,9 +327,9 @@ export class TrainShadows {
     this.quads.begin();
   }
 
-  /** One train; `dz` holds the rail's screen offset under each body. */
-  add(bodies: readonly ShadowBody[], dz: readonly number[]) {
-    this.quads.add(bodies, dz);
+  /** One train, with the rail under each body. */
+  add(bodies: readonly ShadowBody[], grounds: readonly Ground[]) {
+    this.quads.add(bodies, grounds);
   }
 
   end() {

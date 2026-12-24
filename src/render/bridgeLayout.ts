@@ -99,6 +99,8 @@ export interface BridgeSite {
   cut?: number;
   /** The slant bows out between its ends: the camera sees one end of it, not its face (`trimmedDecks`). */
   bow?: boolean;
+  /** Per edge, the class of the line on the deck across it where that is another one than its own. */
+  mixes?: readonly (TrackClass | undefined)[];
   /** Per edge (N, E, S, W) of a narrow deck, whether its railing ends toward +x or +y: with a post. */
   stops?: readonly boolean[];
   /** Per edge (N, E, S, W), whether one of `posts` stands where its railing starts, toward -x or -y. */
@@ -461,7 +463,12 @@ export function trimmedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
     if (k !== undefined) {
       more.cut = k;
       // seen from its end, and no other slant runs on from it
-      if (k % 2 === 0 && ![k + 3, k + 1].some((c) => straight.has(name(corner(s, c)))))
+      // (rails and boards are cut straight)
+      if (
+        s.material === 'stone' &&
+        k % 2 === 0 &&
+        ![k + 3, k + 1].some((c) => straight.has(name(corner(s, c))))
+      )
         more.bow = true;
     }
     if (stands.has(s)) more.room = { x: rooms.get(s)!.x, y: rooms.get(s)!.y };
@@ -471,6 +478,11 @@ export function trimmedDecks<S extends BridgeSite>(sites: readonly S[], w: numbe
       (r, d) => r && !s.narrow && posted.has(name(corner(s, [3, 0, 2, 3][d]))),
     );
     if (bare.includes(true)) more.bare = bare;
+    const mixes = DX.map((dx, d) => {
+      const line = on.get((s.y + DY[d]) * w + s.x + dx)?.line;
+      return s.line && line !== s.line ? line : undefined;
+    });
+    if (mixes.some(Boolean)) more.mixes = mixes;
     return Object.keys(more).length ? { ...s, ...more } : s;
   });
 }
@@ -708,8 +720,6 @@ export const NARROW = {
   parapet: 0.34,
   support: { pier: 0.29, trestle: 0.34, arch: 0.34 },
 } as const;
-/** How far a timber deck's last beam, the sill it rests on in the bank, reaches over its end, tiles. */
-export const SILL = 0.06;
 /** Along offset and half thickness of the stone piers under a span over land. */
 export const PIER_AT = 0.38;
 const PIER_HALF = 0.07;
@@ -767,15 +777,12 @@ export function bridgePlan(
           : null,
     ),
     edge = (d: number, along: boolean) =>
-      // a line that comes down from a raised deck falls away under a sill
-      !stone && runsOn(d, along) && !site.raised
-        ? 0.5 + SILL
-        : // under a higher deck it runs on to the wall of that one
-          site.below?.[d]
-          ? 1 - across.deck
-          : along || joins[d] || site.beside?.[d] || (site.axis === null && site.open?.[d])
-            ? 0.5
-            : across.deck,
+      // under a higher deck it runs on to the wall of that one
+      site.below?.[d]
+        ? 1 - across.deck
+        : along || joins[d] || site.beside?.[d] || (site.axis === null && site.open?.[d])
+          ? 0.5
+          : across.deck,
     deck: Rect = {
       x0: -edge(W, site.axis === 1),
       x1: edge(E, site.axis === 1),

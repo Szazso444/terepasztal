@@ -658,6 +658,7 @@ export class WorldRenderer {
       this.water = new WaterMesh({
         map,
         elevation: (x, y) => this.elevationOf(x, y),
+        line: (x, y) => this.railBeds.get(idx(map, x, y))?.axis,
         revealed: (x, y) => this.isBuilt(x, y),
         lag: (i) => (this.lags ??= lagsOf(map))(i),
         lost: () => {

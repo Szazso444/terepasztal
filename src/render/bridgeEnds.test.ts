@@ -247,6 +247,41 @@ describe('two decks side by side, one coming down first', () => {
     }
   });
 
+  it('turns the ballast of one class of line into that of the other at the seam', () => {
+    const [main, branch] = trimmedDecks([span(5, 5), span(5, 6, { line: 'branch' })], W);
+    expect(main.mixes).toEqual([undefined, undefined, 'branch', undefined]);
+    expect(branch.mixes).toEqual(['main', undefined, undefined, undefined]);
+    const tints = (parts: ReturnType<typeof build>[number]) =>
+      new Set(
+        parts.approaches.flatMap((q) =>
+          q.part.children
+            .filter((m) => m.label.startsWith('approach:ballast'))
+            .map((m) => (m as MeshSimple).tint),
+        ),
+      );
+    const [a, b] = build([main, branch], () => 0).map(tints);
+    // half of each on the seam, on both sides of it
+    expect([...a].filter((c) => b.has(c)).length).toBe(1);
+    // and one colour only beside a line of its own class
+    for (const t of build(trimmedDecks([span(5, 5), span(5, 6)], W), () => 0))
+      expect(tints(t).size).toBe(1);
+  });
+
+  it('has ballast up to a line on the ground that runs along it', () => {
+    for (const material of ['stone', 'wood'] as const)
+      for (const k of [0, 2]) {
+        const beside = [0, 1, 2, 3].map((d) => d === k),
+          [t] = build(
+            [span(5, 5, { material, beside, open: [k === 0, true, k === 2, true] })],
+            () => 0,
+          );
+        expect(
+          t.approaches.some((q) => points(q.part, 'approach:ballast').length > 0),
+          `${material}, edge ${k}`,
+        ).toBe(true);
+      }
+  });
+
   it('leaves decks that meet, stand apart or cross as they were', () => {
     const sites = [span(5, 5), span(5, 6), span(9, 5), span(9, 7, { deck: down })];
     expect(steppedDecks(sites, W)).toEqual(sites);
@@ -271,6 +306,22 @@ describe('what a deck carries', () => {
     for (const t of build(pads('wood'), water)) expect(t.planking).not.toBeNull();
     // on stone the line lies in its own ballast
     for (const t of build(pads('stone'), water)) expect(t.planking).toBeNull();
+  });
+
+  it('has the bed of the line run a little way over the last boards of a timber deck', () => {
+    const sites = [4, 5, 6].map((x) => span(x, 5, { material: 'wood' })),
+      parts = build(sites, (x) => (x > 6.5 || x < 3.5 ? 0 : WATERLINE)),
+      along = parts.map((t) =>
+        points(t.planking!, 'planking:ballast').map((p) => worldToTile(p.x, p.y).x),
+      );
+    expect(along[1]).toEqual([]);
+    expect(Math.min(...along[0])).toBeCloseTo(3.5, 2);
+    expect(Math.max(...along[2])).toBeCloseTo(6.5, 2);
+    // under a fifth of the deck, and nowhere in a straight line
+    expect(Math.max(...along[0])).toBeLessThan(3.7);
+    const inner = along[2].filter((x) => x < 6.49);
+    expect(Math.min(...inner)).toBeGreaterThan(6.3);
+    expect(Math.max(...inner) - Math.min(...inner)).toBeGreaterThan(0.06);
   });
 
   it('keeps what it draws of a wide piece on its own tile', () => {
