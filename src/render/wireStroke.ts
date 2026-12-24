@@ -49,11 +49,11 @@ export const RIM_TINT = 0x6f7f9c,
   RIM_ALPHA = 0.8;
 
 /** The colour of a wire of colour `day` at `night` (0 day .. 1 deep night). */
-export function moonlit(day: number, night: number): number {
+export function moonlit(day: number, night: number, moon = MOON): number {
   let out = 0;
   for (let shift = 0; shift <= 16; shift += 8) {
     const a = (day >> shift) & 255,
-      b = (MOON >> shift) & 255;
+      b = (moon >> shift) & 255;
     out |= Math.round(a + (b - a) * night) << shift;
   }
   return out;

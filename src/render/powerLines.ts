@@ -137,9 +137,9 @@ export interface ScreenBody {
   z: number;
 }
 /** How high over its middle line on the rail a vehicle's picture is, and half its thickness, px. */
-/** How far left of a wooden pole's middle the moon catches it, px, and how much of the night its wires take. */
+/** How far left of a wooden pole's middle the moon catches it, px, and its wires' colour at night. */
 const RIM_OFF = 1.2,
-  POLE_NIGHT = 0.6,
+  NETWORK_MOON = 0x6f7b98,
   /** brighter than the steel's: wood gives back less of the light */
   WOOD_RIM = 0x7b88a4;
 const BODY_UP = 13,
@@ -1015,12 +1015,11 @@ export class PowerLines {
   }
 
   /**
-   * The wires take the night; the thin ones of the wooden poles only in part, or the town's supply
-   * is lost in the dark.
+   * The network's wires take the night to one cool tone, lighter than the railway's: pylon, feed
+   * and pole wires alike, or the town's supply is lost against the grass.
    */
   private moonWire(mesh: StrokeMesh, day: number) {
-    const night = day === POLE_LIVE ? this.night * POLE_NIGHT : this.night;
-    setOwnTint(mesh, moonlit(day, night), 1 - night);
+    setOwnTint(mesh, moonlit(day, this.night, NETWORK_MOON), 1 - this.night);
   }
 
   /** the cool upper-left edge of each wooden pole, which shows only at night */
