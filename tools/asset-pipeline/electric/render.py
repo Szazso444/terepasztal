@@ -15,6 +15,8 @@ sizes and anchors, the middle of the foot on the ground, and the lines snow lies
                          the map's +x or +y; anchored where the contact wire meets the wall
 - service_bracket        the bracket on a house for the wire from a pole, leaving along +x; anchored where the
                          wire is tied
+- lv_insulators          the two insulators the low-voltage line leaves a Battery's post from, on a bracket along the
+                         map's y; anchored on the bracket's middle, at the post
 - stay_anchor            the block in the ground that a mast's stay is tied to
 
 Sizes are metres and mirror src/art/electric.ts, where wires hang; no wire is in a picture. The
@@ -42,7 +44,7 @@ STEEL, STEEL_D, STEEL_L = '8e999c', '6b767a', 'a9b3b3'
 STONE, STONE_D = 'b3a78c', '968b73'
 TIMBER, TIMBER_D = '9a7048', '76532f'
 GRASS = ('8fb03a', 'a9c848', 'c4d95c', '76962f')
-GLASS, CAP = 'd6d0bc', '5d4a3c'
+GLASS, CAP, BROWN = 'd6d0bc', '5d4a3c', '8f4f33'
 
 ARMS = ((11.0, 2.6), (13.4, 3.2), (15.8, 2.2))  # where a wire hangs, and how far out
 PEAK = 17.0
@@ -52,8 +54,10 @@ TALL, TALL_ARM = 11.0, 10.6
 TAKEOFF, TAKEOFF_AT = 4.0, (-1.8, 0.0, 1.8)  # the wires leave from the insulators' tips
 STAY = 0.5  # the eye a stay is tied to
 WALL_OUT, WALL_CARRIER = 0.62, 0.45  # a shed's insulators: how far they reach from the wall, the upper wire over the lower
+LV_OUT = 0.6  # a Battery's low-voltage insulators: how far each stands from the post
 MAST, REACH, CONTACT, CARRIER = 8.0, 3.0, 6.1, 7.3
 MAST_TURNS = 16
+END_ON = (2, 10)  # the bracket points at the viewer or straight away
 # The shadow on the ground is the buildings' (src/render/groundFit.ts): their light, tiles along it for a
 # tile of height, colour; how dark a post's own is, and where it has faded out (tiles)
 CAST = Vector((-1, 0.3, 0)) * (45.255 * math.cos(math.radians(30)) / 34) + Vector((0, 0, 1))
@@ -230,9 +234,10 @@ def stay_anchor():
     return k
 
 
-def mast(bracket=True, near=False):
+def mast(bracket=True, near=False, end_on=False):
     """The bracket reaches along +x; `near`: it reaches away from the viewer, who would see the steady arm of
-    the others in line with the strut."""
+    the others in line with the strut; `end_on`: it points along the view, so the post turns its laced side
+    to the viewer and the bracket is a pair of stays, spread at the post and meeting over the wire."""
     k = Steel(33)
     k.block(STONE, 0, 0, 0, 0.72, 0.72, 0.3, 0.86)
     # two channels laced together
@@ -242,16 +247,36 @@ def mast(bracket=True, near=False):
         lo, hi = 0.3 + (MAST - 0.4) * i / n, 0.3 + (MAST - 0.4) * (i + 1) / n
         for y in (-0.1, 0.1):
             a, b = (-0.15, 0.15) if i % 2 else (0.15, -0.15)
-            k.bar(STEEL_D, (a, y, lo), (b, y, hi), 0.04)
+            k.bar(STEEL_D, *(((y, a, lo), (y, b, hi)) if end_on else ((a, y, lo), (b, y, hi))), 0.04)
     k.join(since)
     for x in (-0.17, 0.17):
-        k.block(STEEL_L if x < 0 else STEEL, x, 0, 0.3, 0.1, 0.3, MAST - 0.3)
-    k.block(STEEL_D, 0, 0, MAST, 0.5, 0.36, 0.07)
+        if end_on:
+            k.block(STEEL_L if x < 0 else STEEL, 0, x, 0.3, 0.3, 0.1, MAST - 0.3)
+        else:
+            k.block(STEEL_L if x < 0 else STEEL, x, 0, 0.3, 0.1, 0.3, MAST - 0.3)
+    k.block(STEEL_D, 0, 0, MAST, *((0.36, 0.5) if end_on else (0.5, 0.36)), 0.07)
     k.lies(((-0.2, 0, MAST + 0.07), (0.2, 0, MAST + 0.07)), ((-0.3, 0, 0.3), (0.3, 0, 0.3)))
     if not bracket:
         return k
     # upper tube to the carrier wire, the strut under it, the arm that steadies the contact wire
     top, low = CARRIER + 0.25, CONTACT + 0.1
+    if end_on:
+        tip = Vector((REACH, 0, CARRIER + 0.02))
+        for z in (top, low):
+            k.block(STEEL_D, 0.2, 0, z - 0.05, 0.1, 1.7, 0.1)
+            for s in (-1, 1):
+                foot = Vector((0.25, s * 0.8, z))
+                a, b = foot.lerp(tip, 0.04), foot.lerp(tip, 0.24)
+                k.discs(tuple(a), tuple(b), 0.13, 4)
+                if z == top:
+                    k.bar(STEEL_L, tuple(b), tuple(tip), 0.06, n=6)
+                    k.lies((tuple(a), tuple(tip)))
+                else:
+                    k.bar(STEEL_L, tuple(b), (REACH, s * 0.07, CONTACT + 0.12), 0.055, n=6)
+        k.bar(STEEL, (REACH, 0, CONTACT + 0.12), tuple(tip), 0.045, n=6)
+        k.block(STEEL_D, REACH, 0, CONTACT - 0.06, 0.18, 0.24, 0.2)
+        k.discs((REACH, 0, CARRIER - 0.1), (REACH, 0, CARRIER + 0.16), 0.11, 2)
+        return k
     for z in (top, low):
         k.discs((0.22, 0, z), (0.72, 0, z + (0.05 if z == low else -0.05)), 0.13, 4)
     k.bar(STEEL_L, (0.72, 0, top - 0.05), (REACH, 0, CARRIER + 0.04), 0.055, n=6)
@@ -305,6 +330,19 @@ def service_bracket():
     return k
 
 
+def lv_insulators():
+    k = Steel(38)
+    z = LIFT
+    k.block(STEEL_D, 0, 0, z - 0.09, 0.16, 2 * LV_OUT + 0.36, 0.13)
+    k.block(STEEL, 0.12, 0, z - 0.3, 0.1, 0.3, 0.5)
+    for s in (-1, 1):
+        y = s * LV_OUT
+        k.bar(STEEL_D, (0, y, z), (0, y, z + 0.12), 0.05, n=8)
+        for h, r, c in ((0.08, 0.19, BROWN), (0.24, 0.165, BROWN), (0.4, 0.14, BROWN), (0.52, 0.1, GLASS)):
+            k.bar(c, (0, y, z + h), (0, y, z + h + 0.12), r, r * 0.8, n=12)
+    return k
+
+
 def turned(kit, angle):
     """The map's angle from +x towards +y: Blender's y is the map's -y."""
     turn = Matrix.Rotation(-angle, 4, 'Z')
@@ -334,7 +372,7 @@ def pictures():
         yield f'{name}-y', name, make()
     for i in range(MAST_TURNS):
         angle = i * 2 * math.pi / MAST_TURNS
-        kit = turned(mast(near=7 <= i <= 13), angle)
+        kit = turned(mast(near=7 <= i <= 13, end_on=i in END_ON), angle)
         kit.track = angle
         yield f'mast-{i}', 'mast', kit
     yield 'mast_post', 'mast', mast(False)
@@ -342,9 +380,10 @@ def pictures():
     yield 'shed_anchor-x', 'shed_anchor', shed_anchor()
     yield 'shed_anchor-y', 'shed_anchor', turned(shed_anchor(), q)
     yield 'service_bracket', 'service_bracket', service_bracket()
+    yield 'lv_insulators', 'lv_insulators', lv_insulators()
 
 
-ON_WALL = ('shed_anchor', 'service_bracket')
+ON_WALL = ('shed_anchor', 'service_bracket', 'lv_insulators')
 
 
 def on_wall(a):
@@ -379,7 +418,7 @@ def whole(alpha):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--out', required=True)
-    p.add_argument('--only', default='pylon,power_line,power_line_tall,mast,takeoff,stay_anchor,shed_anchor,service_bracket')
+    p.add_argument('--only', default='pylon,power_line,power_line_tall,mast,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators')
     p.add_argument('--samples', type=int, default=48)
     p.add_argument('--marks', action='store_true', help='draw nothing: only say again where snow lies')
     o = p.parse_args(sys.argv[1:])
@@ -399,7 +438,7 @@ def main():
             continue
         (a,), ax, ay, _ = harbour.shoot(kit, [0], o.samples, tmp)
         if kind in ON_WALL:
-            out, x, y = harbour.trim(on_wall(a), ax, ay - LIFT * boats.TILE * math.cos(math.radians(30)) / TILE_M * TEXELS)
+            out, x, y = harbour.trim(a if kind == 'lv_insulators' else on_wall(a), ax, ay - LIFT * boats.TILE * math.cos(math.radians(30)) / TILE_M * TEXELS)
             boats.save(os.path.join(o.out, f'{name}.png'), out)
             meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': round(x), 'ay': round(y)}
             print(name, meta[name], flush=True)

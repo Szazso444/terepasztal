@@ -926,7 +926,7 @@
  "electric-mast-2": {
   "file": "../electric-2026-12-23/mast-2.png",
   "ax": 37,
-  "ay": 210,
+  "ay": 209,
   "frames": [
    "structures/mast_2"
   ],
@@ -1267,6 +1267,20 @@
   "ay": 10,
   "frames": [
    "structures/service_bracket"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-lv_insulators": {
+  "file": "../electric-2026-12-23/lv_insulators.png",
+  "ax": 21,
+  "ay": 26,
+  "frames": [
+   "structures/lv_insulators"
   ],
   "scale": 1,
   "fit": 1,
