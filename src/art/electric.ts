@@ -43,6 +43,11 @@ export const TAKEOFF = { height: 4.0, at: 4.0, across: [-1.8, 0, 1.8] } as const
  * the carrier's over the contact wire's. The picture is anchored where the contact wire meets the wall.
  */
 export const SHED_ANCHOR = { reach: 0.62, carrier: 0.45 } as const;
+/**
+ * The two insulators the low-voltage line leaves a Battery's post from: `half` metres to either side of
+ * the post along tile y, the wires tied `up` metres over the picture's anchor, the bracket's middle.
+ */
+export const LV_INSULATORS = { half: 0.6, up: 0.62 } as const;
 /** The concrete block in the ground that a mast's stay is tied to, at its eye. */
 export const STAY_ANCHOR = { at: 0.5 } as const;
 
@@ -78,7 +83,8 @@ export type LineAxis = (typeof LINE_AXES)[number];
 /**
  * A mast has a picture for every sixteenth of a turn: in `structures/mast_<k>` the bracket reaches
  * k x 22.5 degrees from tile +x towards tile +y. The four sides of a tile are 0, 4, 8 and 12, the
- * diagonals 2, 6, 10 and 14.
+ * diagonals 2, 6, 10 and 14. At 2 and 10 the bracket lies along the view, so there it is a pair of
+ * stays, spread at the post and meeting over the wire.
  */
 export const MAST_TURNS = 16;
 const MAST_TURN = (Math.PI * 2) / MAST_TURNS;
@@ -93,6 +99,7 @@ export const shedAnchorFrame = (axis: LineAxis) => `structures/shed_anchor_${axi
  * serves the other visible wall. It is anchored on its insulator's top, where the wire ends.
  */
 export const SERVICE_BRACKET_FRAME = 'structures/service_bracket';
+export const LV_INSULATORS_FRAME = 'structures/lv_insulators';
 export const STAY_ANCHOR_FRAME = 'structures/stay_anchor';
 export const powerPoleFrame = (axis: LineAxis) => `structures/power_line_${axis}`;
 export const tallPoleFrame = (axis: LineAxis) => `structures/power_line_tall_${axis}`;
@@ -227,6 +234,17 @@ function serviceBracket(): PixelBuf {
   return b;
 }
 
+function lvInsulators(): PixelBuf {
+  const b = new PixelBuf(W, H);
+  const { half, up } = LV_INSULATORS;
+  bar(b, [0, -half, 0], [0, half, 0], PAL.iron[0]);
+  for (const s of [-1, 1]) {
+    bar(b, [0, s * half, 0.1], [0, s * half, up], PAL.timber[1], 2);
+    bar(b, [0, s * half, up], [0, s * half, up], PAL.white, 2);
+  }
+  return b;
+}
+
 /** The plain names are the first picture of each, for menus. */
 export function addElectricFrames(ab: AtlasBuilder) {
   const add = (key: string, b: PixelBuf) => ab.add(key, b.toImageData(), OX, OY);
@@ -245,4 +263,5 @@ export function addElectricFrames(ab: AtlasBuilder) {
   add('structures/takeoff', takeoff('x'));
   add(STAY_ANCHOR_FRAME, stayAnchor());
   add(SERVICE_BRACKET_FRAME, serviceBracket());
+  add(LV_INSULATORS_FRAME, lvInsulators());
 }

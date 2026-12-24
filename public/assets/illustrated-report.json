@@ -2138,6 +2138,13 @@
       ]
     },
     {
+      "id": "electric-lv_insulators",
+      "source": "assets/source/electric-2026-12-23/lv_insulators.png",
+      "frames": [
+        "structures/lv_insulators"
+      ]
+    },
+    {
       "id": "electric-takeoff-x",
       "source": "assets/source/electric-2026-12-23/takeoff-x.png",
       "frames": [
@@ -2200,15 +2207,15 @@
       }
     },
     "structures": {
-      "frames": 200,
-      "uniqueImages": 102,
+      "frames": 201,
+      "uniqueImages": 103,
       "width": 4025,
       "height": 3095,
       "capped": {
-        "texels": 9718879,
+        "texels": 9719155,
         "haze": 227281,
-        "solid": 9468441,
-        "white": 73983,
+        "solid": 9468709,
+        "white": 73991,
         "amber": 76767,
         "compressed": 5264
       }

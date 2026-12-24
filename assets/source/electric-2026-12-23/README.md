@@ -20,6 +20,7 @@ python tools/asset-pipeline/electric/render.py --out assets/source/electric-2026
 | `stay_anchor`             | `structures/stay_anchor`          | concrete block in the grass, its eye 0.5 m up                                                                            |
 | `shed_anchor-x`, `-y`     | `structures/shed_anchor_<..>`     | the plate and two insulators a wire ends on, on a shed's gable                                                           |
 | `service_bracket`         | `structures/service_bracket`      | the bracket on a house for the wire from a pole                                                                          |
+| `lv_insulators`           | `structures/lv_insulators`        | the two insulators the low-voltage line leaves a Battery's post from                                                     |
 
 `structures/pylon`, `power_line`, `mast` and `takeoff` show the first picture of each.
 The shadow on the ground is in the picture, in the light and colour of the buildings' own
