@@ -353,9 +353,15 @@ export function oldGroundFactor(map: GameMap, x: number, y: number, defId: strin
   const want = stationDef(defId).terrain;
   if (!want) return 1;
   let sum = 0;
-  for (const [dx, dy] of REACH)
-    if (inBounds(map, x + dx, y + dy) && harvests(want, terrainAt(map, x + dx, y + dy)))
-      sum += 1 / (1 + Math.max(Math.abs(dx), Math.abs(dy)));
+  // rows north to south, each west to east: the float sum those stations' factors came from
+  for (let dy = -HARVEST_RADIUS; dy <= HARVEST_RADIUS; dy++)
+    for (let dx = -HARVEST_RADIUS; dx <= HARVEST_RADIUS; dx++)
+      if (
+        (dx || dy) &&
+        inBounds(map, x + dx, y + dy) &&
+        harvests(want, terrainAt(map, x + dx, y + dy))
+      )
+        sum += 1 / (1 + Math.max(Math.abs(dx), Math.abs(dy)));
   return Math.max(0.6, Math.min(1.6, sum / 12));
 }
 

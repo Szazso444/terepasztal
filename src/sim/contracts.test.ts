@@ -7,7 +7,7 @@ import { TrackGraph } from '../world/track';
 import { Rng } from '../engine/rng';
 import { Builder } from './build';
 import { Economy } from './economy';
-import { resetStationIds } from './stations';
+import { resetStationIds, oldGroundFactor } from './stations';
 import { rules, DEFAULT_RULES, daySeconds, modeRules } from './rules';
 import { content } from '../data/content';
 import type { GameMode } from './gameMode';
@@ -39,7 +39,10 @@ vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
  * Three producers and two towns along one line: several cargo routes to draw offers from. The
  * map is three chunks by three; the player owns the start chunk.
  */
-function world() {
+/**
+ * `before`: the yards are those of a save from before territories, which keep the output they had, so that what the goldens pin is the board and not the ground.
+ */
+function world(before = false) {
   const map = emptyMap(4242, 96, 96, Terrain.Grass),
     track = new TrackGraph(96, 96),
     economy = new Economy();
@@ -60,6 +63,10 @@ function world() {
     [80, 'town'],
   ] as const)
     expect(builder.placeStation(x, 31, id)).not.toBeNull();
+  if (before) {
+    for (const s of builder.stations)
+      if (s.def.terrain) s.terrainFactor = oldGroundFactor(map, s.x, s.y, s.def.id);
+  }
   return { builder, economy, regions };
 }
 
@@ -627,7 +634,7 @@ describe('the offers of a build, held against golden values', () => {
     [1, 'a31e4fc331c40935'],
     [2, '39bb623823fa1112'],
   ])('age %i: forty offers in a row', (tier, want) => {
-    const { builder, economy } = world();
+    const { builder, economy } = world(true);
     economy.tier = tier;
     const board = new ContractBoard(new Rng(SEED), builder, economy);
     const offers = draw(board, 40, true);
@@ -638,7 +645,7 @@ describe('the offers of a build, held against golden values', () => {
   /** Sixty days of daily ticks; `fast` false switches the empty-slot fill off, leaving the long refresh. */
   const sixtyDays = (fast: boolean) => {
     resetStationIds(1);
-    const { builder, economy } = world();
+    const { builder, economy } = world(true);
     const board = new ContractBoard(new Rng(SEED), builder, economy);
     if (!fast) (board as unknown as { nextFill: number }).nextFill = Infinity;
     const seen: unknown[] = [];
