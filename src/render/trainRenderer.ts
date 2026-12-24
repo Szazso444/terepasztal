@@ -99,7 +99,7 @@ function modelStem(t: Train, i: number): string | null {
 }
 
 /** The light in an engine's cab against a coach's: dim and warm. */
-const CAB_LIGHT = 0x7a6248;
+export const CAB_LIGHT = 0x7a6248;
 
 /**
  * Depth-sorted rigid segments, with independently swivelling bogies beneath the raised decks
