@@ -1,3 +1,4 @@
+import { Terrain } from '../world/tiles';
 import { afterEach, describe, it, expect } from 'vitest';
 import { line, simWorld, station, type SimWorld } from '../testing/simWorld';
 import { Rng } from '../engine/rng';
@@ -112,6 +113,8 @@ describe('supplyAdvice: never a dead end', () => {
       // a standard engine and a wagon stand free: without them there is no train to send
       w.inventory.add('adler', 0);
       w.inventory.add('flatbed', 0);
+      // trees behind the yard: one with none in reach makes nothing
+      for (let x = 16; x <= 24; x++) w.map.terrain[27 * w.map.w + x] = Terrain.Forest;
       const lumber = station(w, 'lumber', 20, 29);
       for (let i = 0; i < 600; i++) lumber.tick(1);
       const { fix } = supplyAdvice('wood', 500, w);

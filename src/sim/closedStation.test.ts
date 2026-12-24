@@ -40,6 +40,9 @@ describe('a station closed for its upgrade, of every kind and level', () => {
     const kinds = STATION_DEFS.map((d) => d.id);
     const cargos = [...new Set(STATION_DEFS.flatMap((d) => d.produces.map((p) => p.cargo)))];
     const map = emptyMap(4242, 16, 16, Terrain.Grass);
+    // every kind of ground round the station: the work ending shares it out, and each must make some
+    const grounds = [Terrain.Grass, Terrain.Forest, Terrain.Rock, Terrain.Water, Terrain.Sand];
+    for (let i = 0; i < map.terrain.length; i++) map.terrain[i] = grounds[i % grounds.length];
     const builder = new Builder(
       map,
       new RegionState(map),
@@ -95,6 +98,8 @@ describe('a station closed for its upgrade, of every kind and level', () => {
             expect(holds(), `${label}: a tick of ${dt} s while closed`).toBe(before);
             builder.tickWorks(work!.total);
             const next = make(id, level + 1);
+            // the work ending shares the ground out again, so the ground is the one it has now
+            next.terrainFactor = s.terrainFactor;
             expect([s.closed, s.level], `${label}, done`).toEqual([false, level + 1]);
             expect(s.productionPerWeek, `${label}, done`).toBe(next.productionPerWeek);
             expect(holds(), `${label}: the work ending`).toBe(before);

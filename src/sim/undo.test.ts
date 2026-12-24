@@ -354,9 +354,10 @@ describe('demolishing', () => {
   it('keeps the order of the stations', () => {
     const g = game();
     line(g, 10, ROW, 30);
+    // farms stand outside each other's squares
     const a = g.builder.placeStation(12, ROW - 1, 'farm')!;
-    const b = g.builder.placeStation(16, ROW - 1, 'farm')!;
-    const c = g.builder.placeStation(20, ROW - 1, 'farm')!;
+    const b = g.builder.placeStation(18, ROW - 1, 'farm')!;
+    const c = g.builder.placeStation(24, ROW - 1, 'farm')!;
     g.commands.act(() => g.builder.removeStation(b));
     g.history.undo();
     expect(g.builder.stations.slice(-3)).toEqual([a, b, c]);
@@ -1320,7 +1321,7 @@ describe('a contract on a station that leaves', () => {
     const { g, c } = scene();
     g.contractJobs.release(c);
     c.trainId = null;
-    const late = g.commands.act(() => g.builder.placeStation(26, ROW - 1, 'farm'))!;
+    const late = g.commands.act(() => g.builder.placeStation(29, ROW - 1, 'farm'))!;
     c.destId = late.id;
     g.history.undo();
     g.contracts.tick(g.clock.time);

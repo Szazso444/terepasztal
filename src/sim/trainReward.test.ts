@@ -1,3 +1,4 @@
+import { Terrain } from '../world/tiles';
 import { afterEach, describe, it, expect } from 'vitest';
 import { line, simWorld, station } from '../testing/simWorld';
 import { rules } from './rules';
@@ -9,6 +10,9 @@ afterEach(() => Object.assign(rules, before));
 function world() {
   const w = simWorld({ terrain: 'grass', size: 64, mode: 'normal' });
   line(w, 8, 30, 50);
+  // trees behind the yard: one with none in reach makes nothing
+  for (let y = 25; y <= 28; y++)
+    for (let x = 10; x <= 18; x++) w.map.terrain[y * w.map.w + x] = Terrain.Forest;
   station(w, 'lumber', 14, 29);
   const depot = station(w, 'depot', 51, 29);
   w.stores.selected!.add('coal', 2000);

@@ -72,6 +72,8 @@ function run(w: SimWorld, step: SimStep, ctx: StepContext, n: number) {
 /** A flat grass world with a line along row 20 from x 10 to 30. */
 function grass(): SimWorld {
   const w = simWorld({ terrain: 'grass', size: 48 });
+  // rock behind the line, for the quarries some tests place: one with none in reach makes nothing
+  for (let x = 12; x <= 16; x++) w.map.terrain[17 * w.map.w + x] = Terrain.Rock;
   line(w, 10, 20, 30);
   return w;
 }
