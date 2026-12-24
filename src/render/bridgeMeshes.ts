@@ -305,6 +305,8 @@ class Painter {
   uncut = false;
   /** The height the water stands at round this tile's masonry, world px up. */
   private readonly water: number;
+  /** How far along the moss is on the wall being drawn: else each pier of a row had the same. */
+  growth = 0;
   /** Whether its masonry is overgrown at the water. */
   get mossy() {
     return !!this.surfaces.moss;
@@ -330,7 +332,7 @@ class Painter {
           h = lerp(z[up], z[low], k);
         return [
           { x: lerp(p[up].x, p[low].x, k), y: lerp(p[up].y, p[low].y, k) },
-          [(uv[up][0] * su) / mu, Math.max(0, top - h) / high],
+          [(uv[up][0] * su) / mu + this.growth, Math.max(0, top - h) / high],
         ];
       },
       own = [cut(0, 3), cut(1, 2), cut(2, 2), cut(3, 3)];
@@ -536,7 +538,10 @@ function face(
     },
     uv = (s: number, z: number) =>
       (along ? [-z / su, s / sv] : [s / su, -z / sv]) as [number, number];
-  return wall(p, surface, light, length, GRADE, at, uv);
+  p.growth = from === undefined ? speck(Math.round((alongX ? ay : ax) * 16), 23) : 0;
+  const highest = wall(p, surface, light, length, GRADE, at, uv);
+  p.growth = 0;
+  return highest;
 }
 
 /** How a wall is lit that looks toward (nx, ny) on the map; null: away from the camera. */
@@ -887,7 +892,7 @@ export function bridgeTileMeshes(
     if (plan.cut === 1 || plan.bow)
       bentWall(p, slant(t, plan, 0), slant(t, plan, 0.02), {
         top: deck,
-        foot: underside,
+        foot: (x, y) => underside(x, y) - 0.5,
         ledge: null,
         side,
         cap: null,
@@ -1097,8 +1102,9 @@ function slantParapet(p: Painter, cut: Slanted, deck: Z) {
         .fill(0xf3f7fb);
     };
   if (t.material === 'stone') {
-    const wall = { foot: deck, ledge: deck, side: 'stoneWall' as const, cap: null };
-    bentWall(p, slant(t, cut, 0), slant(t, cut, thick), { ...wall, top: lift(3.5) });
+    // (a little over the deck below it and under the coping, or the water shows in the joints)
+    const wall = { foot: lift(-0.5), ledge: deck, side: 'stoneWall' as const, cap: null };
+    bentWall(p, slant(t, cut, 0), slant(t, cut, thick), { ...wall, top: lift(4) });
     bentWall(p, slant(t, cut, -0.012), slant(t, cut, thick + 0.012), {
       top: lift(5.4),
       foot: lift(3.5),
@@ -2115,7 +2121,8 @@ function landfall(t: BridgeTile, plan: BridgePlan, p: Painter, k: number): Landf
       if (!free(side) || t.onward?.[k]) return 0;
       let shore = 1.45;
       for (let l = 0; l <= limit; l += 1 / 16)
-        if (ground(l, side * 0.499) <= surface + 2) shore = l + RUN_UP;
+        // (and over the middle of the next tile: a bridge that goes on past that is filled so far)
+        if (ground(l, side * 0.499) <= surface + 2) shore = Math.max(1.2, l + RUN_UP);
       // between two ramps it lies as high as they do, down to where they reach the ground
       const low = ground(1.5, side * 0.499);
       let ramp = 0;
@@ -2392,7 +2399,8 @@ function approach(
     bentWall(p, outer, inner, {
       top,
       foot,
-      ledge: run,
+      // (down behind the ballast that is laid against it)
+      ledge: (x, y) => run(x, y) - 1,
       side: 'stoneWall',
       cap: null,
       from: from0,
@@ -2500,7 +2508,7 @@ function approach(
       g.ellipse(q.x, q.y + 0.3, size, size * 0.6).fill({ color: 0x3a342b, alpha: 0.3 });
       g.ellipse(q.x, q.y, size, size * 0.6).fill(dimmed(stone, 0.58 + 0.24 * speck(seed, i + 600)));
       // a cap on each, or they lie like scraps of paper where the ground has no snow
-      snow.ellipse(q.x - 0.1, q.y - 0.22, size * 0.72, size * 0.36).fill(SNOW.lies);
+      if (!road) snow.ellipse(q.x - 0.1, q.y - 0.22, size * 0.72, size * 0.36).fill(SNOW.lies);
     };
   for (let i = 0; i < 80 * (to - from); i++) {
     const u = speck(seed, i + 200),
@@ -2643,16 +2651,15 @@ function endPillars(
     /** The outer face of what runs on past the end, from the line down to the bank. */
     const skirt = (r: Rect) => {
       if (!nearSide) return;
-      beneath(land, () =>
-        prism(
-          land,
-          r,
-          (x, y) => line(x, y) + 0.5,
-          () => -Infinity,
-          'stoneWall',
-          null,
-        ),
-      );
+      const top: Z = (x, y) => line(x, y) + 0.5,
+        foot: Z = () => -Infinity,
+        [x0, x1, y0, y1] = [t.x + r.x0, t.x + r.x1, t.y + r.y0, t.y + r.y1];
+      beneath(land, () => {
+        if (e > 0) prism(land, r, top, foot, 'stoneWall', null);
+        // (its other end stands against the pillar, which is drawn already)
+        else if (axis === 1) face(land, x0, y1, x1, y1, top, foot, 'stoneWall', 'left');
+        else face(land, x1, y1, x1, y0, top, foot, 'stoneWall', 'right');
+      });
     };
     land.target = target;
     if (t.onward?.[edge]) {
@@ -2677,7 +2684,9 @@ function endPillars(
       snowOn(land, wing, top);
     }
     // (over the top of its foot, which is drawn apart)
+    p.uncut = nearSide && afloat(p, shaft, surface);
     prism(p, shaft, lift(height), lift(-DECK - 0.8), material, stone ? null : 'woodTop');
+    p.uncut = false;
     p.flush();
     if (!stone) snowOn(p, shaft, lift(height));
     if (stone) {
@@ -2690,6 +2699,12 @@ function endPillars(
   }
 }
 
+/**
+ * Whether the camera's corner of `r` stands in open water: then all of it does. The bank is painted
+ * rounder than its tiles, and a foot cut to those would end in the air beside that corner.
+ */
+const afloat = (p: Painter, r: Rect, surface: number) =>
+  p.horizon(p.t.x + r.x1, p.t.y + r.y1) <= surface + 0.5;
 /**
  * The piers under the end pillars on the camera's side: from the deck down to the bank, or to a
  * damp foot in the water, in front of the arches beside them.
@@ -2713,18 +2728,13 @@ function endFootings(p: Painter, plan: BridgePlan, underside: Z, surface: number
       return {
         ring,
         draw: () => {
-          const damp = surface + 3;
-          prism(p, r, underside, () => -Infinity, 'stoneWall', null);
-          prism(
-            p,
-            r,
-            () => damp,
-            () => -Infinity,
-            'stoneWall',
-            null,
-            false,
-            ['damp', 'dampDark'],
-          );
+          const damp = surface + 3,
+            open = afloat(p, r, surface),
+            foot = () => (open ? surface : -Infinity);
+          p.uncut = open;
+          prism(p, r, underside, foot, 'stoneWall', null);
+          prism(p, r, () => damp, foot, 'stoneWall', null, false, ['damp', 'dampDark']);
+          p.uncut = false;
           p.flush();
         },
       };
@@ -2759,11 +2769,15 @@ function endPiers(p: Painter, plan: BridgePlan, deck: Z, surface: number) {
         draw: () => {
           // (none where the bank reaches up to the pillar)
           if (p.horizon(ring.x, ring.y) > top(ring.x, ring.y) - 1) return;
-          prism(p, r, top, () => -Infinity, 'stoneWall', null);
-          const damp = () => surface + 3;
-          prism(p, r, damp, () => -Infinity, 'stoneWall', null, false, ['damp', 'dampDark']);
+          const damp = () => surface + 3,
+            open = afloat(p, r, surface),
+            foot = () => (open ? surface : -Infinity);
+          p.uncut = open;
+          prism(p, r, top, foot, 'stoneWall', null);
+          prism(p, r, damp, foot, 'stoneWall', null, false, ['damp', 'dampDark']);
           p.flush();
           prism(p, lid, top, (x, y) => top(x, y) - 2.2, 'stoneTrim', 'stoneTrim');
+          p.uncut = false;
           p.flush();
         },
       };
@@ -3837,8 +3851,18 @@ function parapet(
         from: from + (longX ? t.x : t.y),
         ends: false,
       });
+      // (from the stone it begins with)
+      const white = (across: (l: number) => number) =>
+        ls.map((l) => {
+          const [low, high] = [from > -0.5 ? from + 0.08 : from, to < 0.5 ? to - 0.08 : to];
+          return mapPoint(t, Math.max(low, Math.min(high, l)), across(l), axis);
+        });
       snowIn(p)
-        .poly([...out, ...inn.reverse()].map((q) => screen(q.x, q.y, up(q.x, q.y) + 0.4)))
+        .poly(
+          [...white(() => outer), ...white((l) => lerp(outer, inner, grown(l))).reverse()].map(
+            (q) => screen(q.x, q.y, up(q.x, q.y) + 0.4),
+          ),
+        )
         .fill(0xf3f7fb);
       // it begins with an upright stone, sunk in the ballast beside it
       for (const [l, side] of [
@@ -3846,8 +3870,10 @@ function parapet(
         [to, -1],
       ]) {
         if (Math.abs(l) >= 0.5) continue;
-        const stone = box(axis, l - side * 0.05, l + side * 0.07, 0.425, 0.512),
-          cap = box(axis, l - side * 0.062, l + side * 0.082, 0.413, 0.524);
+        // (on its own tile: the wall on the next one would lie over it)
+        const face = side * Math.min(0.488, side * l + 0.07),
+          stone = box(axis, face - side * 0.12, face, 0.425, 0.512),
+          cap = box(axis, face - side * 0.132, face + side * 0.012, 0.413, 0.524);
         prism(
           p,
           stone,

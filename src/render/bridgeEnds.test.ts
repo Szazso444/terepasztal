@@ -294,6 +294,31 @@ describe('two decks side by side, one coming down first', () => {
     }
   });
 
+  it('draws the ballast in to its own line past the wall of one that stays up longer', () => {
+    // the far line comes down at once, the near one is up a tile further
+    const rail = (x: number, y: number) =>
+        x <= 5.5
+          ? 20
+          : Math.max(0, 20 - Math.max(0, x - (y < 5.5 ? 6.8 : 5.5)) * (y < 5.5 ? 16 : 6)),
+      pair = [5, 6].map((y) => span(5, y, { raised: true, deck: level })),
+      parts = build(pair, (x) => (x > 5.5 ? 0 : WATERLINE), { rail }),
+      bed = parts[1].approaches.flatMap((q) => points(q.part, 'approach:ballast')),
+      /** How far out it lies along a line `w` across from the near line's middle. */
+      reach = (w: number) =>
+        Math.max(
+          ...bed.flatMap((p) =>
+            [...Array(200)]
+              .map((_, k) => 5.5 + k / 40)
+              .filter((x) => {
+                const q = worldToTile(p.x, p.y + rail(x, 6));
+                return Math.abs(q.x - x) < 0.02 && Math.abs(q.y - 6 - w) < 0.05;
+              }),
+          ),
+        );
+    expect(reach(-0.2)).toBeGreaterThan(7.5);
+    expect(reach(-0.5)).toBeLessThan(reach(-0.2) - 0.3);
+  });
+
   it('turns the ballast of one class of line into that of the other at the seam', () => {
     const [main, branch] = trimmedDecks([span(5, 5), span(5, 6, { line: 'branch' })], W);
     expect(main.mixes).toEqual([undefined, undefined, 'branch', undefined]);
@@ -573,6 +598,26 @@ describe('the deck under a switch or a curve', () => {
           }
         }
     }
+  });
+
+  it('has the railing of a timber one over its boards, not under them', () => {
+    let seen = 0;
+    for (const material of ['stone', 'wood'] as const)
+      for (const [kind, rot] of every) {
+        const sites = trimmedDecks(
+            piece(kind, rot).map((s) => ({ ...s, material })),
+            W,
+          ),
+          parts = build(sites, () => WATERLINE);
+        for (const t of parts)
+          for (const a of t.approaches) {
+            if (!a.part.children.some((m) => m.label.startsWith('parapet:'))) continue;
+            seen++;
+            expect(!!a.over).toBe(material === 'wood');
+            if (material === 'wood') expect(t.planking).not.toBeNull();
+          }
+      }
+    expect(seen).toBeGreaterThan(8);
   });
 
   it('leaves no notch between two of its decks: half a deck fills the crook', () => {
