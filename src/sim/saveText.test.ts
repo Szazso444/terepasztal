@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
-import { packText, unpackText, isPacked } from './saveText';
+import { packText, unpackText, isPacked, packedNote } from './saveText';
 import {
   SAVE_KEY,
+  SAVE_VERSION,
   SLOTS_KEY,
   buildSave,
   continueMeta,
@@ -29,6 +30,19 @@ import { content } from '../data/content';
 import { mapParams, simWorld } from '../testing/simWorld';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
+
+/** How many packed texts have been unpacked in full. */
+const unpacked = vi.hoisted(() => ({ full: 0 }));
+vi.mock('./saveText', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./saveText')>();
+  return {
+    ...real,
+    unpackText: (stored: string) => {
+      if (real.isPacked(stored)) unpacked.full++;
+      return real.unpackText(stored);
+    },
+  };
+});
 
 /** An in-memory `localStorage` that counts keys and values against a quota, as a browser does. */
 class MemoryStorage {
@@ -134,6 +148,24 @@ describe('packText', () => {
         const flipped = packed.slice(0, i) + c + packed.slice(i + 1);
         expect(unpackText(flipped), `bit ${bit} of ${i}`).toBeNull();
       }
+  });
+
+  it('keeps a note in the head, read without unpacking and covered by the checksum', () => {
+    const text = JSON.stringify({ seed: 1 });
+    const note = '[38,1,"Győr"]';
+    const packed = packText(text, note);
+    unpacked.full = 0;
+    expect([packedNote(packed), packedNote(packText(text))]).toEqual([note, '']);
+    expect(unpacked.full).toBe(0);
+    expect(unpackText(packed)).toBe(text);
+    for (let i = 4; i < packed.length; i++) {
+      const flipped =
+        packed.slice(0, i) + String.fromCharCode(packed.charCodeAt(i) ^ 1) + packed.slice(i + 1);
+      expect(packedNote(flipped), `note of a flip at ${i}`).toBeNull();
+      expect(unpackText(flipped), `text of a flip at ${i}`).toBeNull();
+      expect(packedNote(packed.slice(0, i)), `note cut to ${i}`).toBeNull();
+    }
+    expect(packedNote(text)).toBeNull();
   });
 
   it('leaves a text it did not pack as it is', () => {
@@ -258,6 +290,23 @@ describe('storing late saves', () => {
     );
   }, 60_000);
 
+  it('lists packed late saves without unpacking one', () => {
+    const store = use();
+    for (let i = 0; i < 12; i++) expect(writeSlot(`save ${i}`, late)).toBe(true);
+    unpacked.full = 0;
+    expect(listSlots()).toHaveLength(12);
+    expect(listSlots().every((s) => s.day === 140 && s.money === 1234567)).toBe(true);
+    expect(unpacked.full).toBe(0);
+
+    const one = (JSON.parse(store.items.get(SLOTS_KEY)!) as Record<string, string>)['save 0'];
+    const many = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`save ${i}`, one]));
+    store.items.set(SLOTS_KEY, JSON.stringify(many));
+    const started = performance.now();
+    expect(listSlots()).toHaveLength(45);
+    console.info(`listing 45 late saves: ${(performance.now() - started).toFixed(0)} ms`);
+    expect(unpacked.full).toBe(0);
+  }, 60_000);
+
   it('reads it packed as it reads it plain, through every reader', () => {
     const read = (stored: string) => {
       const store = use();
@@ -343,6 +392,95 @@ describe('storing late saves', () => {
     expect(unpackText(store.items.get(SAVE_KEY)!) === text).toBe(true);
     expect(readSlot('a')?.lastDay).toBe(140);
   }, 30_000);
+});
+
+// ------------------------------------------------------------------ the list of saves
+
+/** A small stored game of the format `version`, with what a row shows. */
+const rowSave = (day: number, version = SAVE_VERSION, more: object = {}) =>
+  JSON.stringify({
+    version,
+    savedAt: 1000 + day,
+    seed: 40 + day,
+    clock: { time: 0, speedIndex: 1 },
+    economy: { money: 100 * day, tier: 5, reputation: 1 },
+    track: [],
+    stations: [],
+    trains: [],
+    contracts: { contracts: [] },
+    inventory: { items: [] },
+    camera: { x: 0, y: 0, zoomIndex: 0 },
+    lastDay: day,
+    ...more,
+  });
+
+describe('the list of saves', () => {
+  /** Stored texts of every kind a row can come from: current, older, refused, a bundle. */
+  const kinds: Record<string, string> = {
+    current: rowSave(1),
+    // the step from v8 caps the tier at 2, so the row differs from the file
+    old: rowSave(2, 8),
+    ancient: rowSave(3, 1),
+    newer: rowSave(4, SAVE_VERSION + 3),
+    bundle: JSON.stringify({ diagnostics: 1, save: JSON.parse(rowSave(5, 8)) as unknown }),
+    // no `lastDay`: refused by a load, and listed as it stands
+    refused: rowSave(6, 8, { lastDay: undefined }),
+    nothing: '{"hello":1}',
+    broken: '{oops',
+  };
+  const table = () => JSON.parse(localStorage.getItem(SLOTS_KEY)!) as Record<string, string>;
+
+  it('shows a packed save as it shows the plain one, without unpacking it', () => {
+    for (const [name, text] of Object.entries(kinds)) {
+      const store = use();
+      store.items.set(SLOTS_KEY, JSON.stringify({ [name]: text }));
+      store.items.set(SAVE_KEY, text);
+      const plain = [listSlots(), continueMeta()];
+      // any write of the table packs what it held
+      expect(deleteSlot('no such save')).toBe(true);
+      store.items.set(SAVE_KEY, table()[name]);
+      expect(isPacked(table()[name])).toBe(true);
+      unpacked.full = 0;
+      expect([listSlots(), continueMeta()], name).toEqual(plain);
+      // a text that holds no save has no row to keep
+      if (name !== 'nothing' && name !== 'broken') expect(unpacked.full, name).toBe(0);
+    }
+    expect(Object.keys(kinds)).toContain('old');
+  });
+
+  it('reads a save in full when its row was kept by another format version', () => {
+    const text = rowSave(2, 8);
+    const store = use();
+    store.items.set(SLOTS_KEY, JSON.stringify({ a: text }));
+    const want = listSlots();
+    for (const note of ['', JSON.stringify([SAVE_VERSION - 1, 1, 9, 9, 9, 9, 9, 9])]) {
+      store.items.set(SLOTS_KEY, JSON.stringify({ a: packText(text, note) }));
+      unpacked.full = 0;
+      expect(listSlots(), note).toEqual(want);
+      expect(unpacked.full, note).toBe(1);
+    }
+  });
+
+  it('lists a damaged packed save with nothing to show, without unpacking it', () => {
+    const store = use();
+    expect(writeSlot('a', JSON.parse(rowSave(1)) as SaveGame)).toBe(true);
+    const packed = table().a;
+    const half = packed.length >> 1;
+    const flipped =
+      packed.slice(0, half) +
+      String.fromCharCode(packed.charCodeAt(half) ^ 2) +
+      packed.slice(half + 1);
+    for (const bad of [flipped, packed.slice(0, half), packed.slice(0, 10)]) {
+      store.items.set(SLOTS_KEY, JSON.stringify({ a: bad }));
+      store.items.set(SAVE_KEY, bad);
+      unpacked.full = 0;
+      expect(listSlots()).toEqual([
+        { name: 'a', savedAt: 0, version: 0, seed: 0, day: 0, age: 0, money: 0 },
+      ]);
+      expect(continueMeta()).toBeNull();
+      expect(unpacked.full).toBe(0);
+    }
+  });
 });
 
 // ------------------------------------------------------------------ storage that throws

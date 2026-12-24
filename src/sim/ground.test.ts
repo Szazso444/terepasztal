@@ -22,7 +22,7 @@ import {
   type SaveGame,
   type SaveParts,
 } from './save';
-import { packText, unpackText } from './saveText';
+import { unpackText } from './saveText';
 import { expandSave, ownsBorderChunk, ringsWithinBound } from './expand';
 import {
   MAX_WORLD_CHUNKS,
@@ -475,17 +475,30 @@ describe('the saves stored when this version first runs', () => {
   it('stay as they were where storage will not keep them with their ground, and are counted', () => {
     const { continued, slots } = storeSaves();
     // every save is stored packed already, so packing frees no room for the ground
+    /** A save text as storage keeps a named save: what a write of the table makes of it. */
+    const asStored = (raw: string) => {
+      const current = store;
+      use(new MemoryStorage());
+      store.items.set(SLOTS_KEY, JSON.stringify({ raw }));
+      deleteSlot('none');
+      const packed = slotsAsStored().raw;
+      use(current);
+      return packed;
+    };
+    const slotsAsStored = () => JSON.parse(store.items.get(SLOTS_KEY)!) as Record<string, string>;
     const held: Record<string, string> = Object.fromEntries(
-      Object.entries(slots).map(([n, raw]) => [n, packText(raw)]),
+      Object.entries(slots).map(([n, raw]) => [n, asStored(raw)]),
     );
-    store.items.set(SAVE_KEY, packText(continued));
+    store.items.set(SAVE_KEY, asStored(continued));
     store.items.set(SLOTS_KEY, JSON.stringify(held));
     // what each save's ground adds to what storage holds (a named save is a text in a table)
     const grounded = (raw: string) => withGround(raw, (s) => generatorOf(s.supply))!;
-    const added = (raw: string, inTable: boolean) =>
-      inTable
-        ? JSON.stringify(packText(grounded(raw))).length - JSON.stringify(packText(raw)).length
-        : packText(grounded(raw)).length - packText(raw).length;
+    const added = (raw: string, inTable: boolean) => {
+      const [was, now] = [asStored(raw), asStored(grounded(raw))];
+      return inTable
+        ? JSON.stringify(now).length - JSON.stringify(was).length
+        : now.length - was.length;
+    };
     const first = added(slots.full, true);
     expect(added(slots.old, true)).toBeGreaterThan(10);
     let size = 0;
@@ -496,8 +509,8 @@ describe('the saves stored when this version first runs', () => {
     const report = freezeStoredSaves();
     expect(report).toEqual({ ran: true, frozen: 1, refused: 3, tooLarge: 0 });
     // Continue's save would not fit and is as it was; of the named ones, the one that fit has it
-    expect(store.items.get(SAVE_KEY)).toBe(packText(continued));
-    const after = JSON.parse(store.items.get(SLOTS_KEY)!) as Record<string, string>;
+    expect(store.items.get(SAVE_KEY)).toBe(asStored(continued));
+    const after = slotsAsStored();
     expect(Object.keys(held).filter((n) => after[n] !== held[n])).toEqual(['full']);
     expect(unpackText(after.full)).toBe(grounded(slots.full));
     // a save left as it was still lacks its ground, and gets it when it is loaded

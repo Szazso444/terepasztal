@@ -2,8 +2,9 @@
 // which counts characters. `packText` and `unpackText` are exact: any string comes back code unit
 // for code unit, lone surrogates included.
 //
-// A packed text is the mark, eight hex digits of a CRC-32 of what follows them, and the body:
-// characters of 15 bits each, offset by 0x20 (0x0020 to 0x801F, so no surrogate and nothing a
+// A packed text is the mark, eight hex digits of a CRC-32 of all that follows them, the head and
+// the body. The head is the length of a note in four hex digits and the note, which is read without
+// unpacking the body (`packedNote`). The body is characters of 15 bits each, offset by 0x20 (0x0020 to 0x801F, so no surrogate and nothing a
 // store may alter). The bits of the body, lowest first, are the number of bytes of the text
 // (32 bits) and then blocks until that many bytes are out. The bytes are the text's code units,
 // each written as UTF-8 writes a code point of its value. A block is the code lengths of its two
@@ -13,6 +14,9 @@
 /** What a packed text starts with; no JSON text starts with it. The digit is the layout's. */
 const MARK = '~tz1';
 const CRC_CHARS = 8;
+const LENGTH_CHARS = 4;
+/** Where the head starts. */
+const HEAD = MARK.length + CRC_CHARS;
 const CHAR_BITS = 15;
 const CHAR_OFFSET = 0x20;
 
@@ -288,8 +292,8 @@ class Block {
   }
 }
 
-/** `text` compressed. */
-export function packText(text: string): string {
+/** `text` compressed, with `note` (under 65536 characters) kept readable in its head. */
+export function packText(text: string, note = ''): string {
   const data = toBytes(text);
   const n = data.length;
   const out = new BitWriter();
@@ -346,13 +350,19 @@ export function packText(text: string): string {
   }
   block.flush();
 
-  const body = out.text();
-  return MARK + crc(body, 0) + body;
+  const rest = note.length.toString(16).padStart(LENGTH_CHARS, '0') + note + out.text();
+  return MARK + crc(rest, 0) + rest;
+}
+
+/** Where the body of a packed text starts; null when the text is not as it was packed. */
+function bodyStart(stored: string): number | null {
+  if (stored.slice(MARK.length, HEAD) !== crc(stored, HEAD)) return null;
+  return HEAD + LENGTH_CHARS + parseInt(stored.slice(HEAD, HEAD + LENGTH_CHARS), 16);
 }
 
 function inflate(stored: string): string | null {
-  const start = MARK.length + CRC_CHARS;
-  if (stored.slice(MARK.length, start) !== crc(stored, start)) return null;
+  const start = bodyStart(stored);
+  if (start === null) return null;
   const bits = new BitReader(stored, start);
   const n = (bits.take(16) | (bits.take(16) << 16)) >>> 0;
   // no character of the body stands for more than one longest match a bit
@@ -403,6 +413,16 @@ function inflate(stored: string): string | null {
 /** Is this a text `packText` made, whole or damaged? */
 export function isPacked(stored: string): boolean {
   return stored.startsWith(MARK);
+}
+
+/**
+ * The note in a packed text's head ('' for none), checked against the checksum but not unpacked;
+ * null for a text that is not packed, or is damaged or cut short.
+ */
+export function packedNote(stored: string): string | null {
+  if (!isPacked(stored)) return null;
+  const start = bodyStart(stored);
+  return start === null ? null : stored.slice(HEAD + LENGTH_CHARS, start);
 }
 
 /**

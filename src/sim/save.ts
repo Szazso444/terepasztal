@@ -26,7 +26,7 @@ import { language, SETTINGS_KEY, languageOf, type Language } from '../strings';
 import { CHUNK_TILES } from './expand';
 import { generatorOf, groundOf, lacksGround, worldWithinBound } from './ground';
 import { wrapRotation } from './rotation';
-import { isPacked, packText, unpackText } from './saveText';
+import { isPacked, packText, packedNote, unpackText } from './saveText';
 import { alertSettingsFrom, defaultAlertSettings, type AlertSettings } from './alerts';
 import { DEFAULT_VOLUMES, type Volumes } from '../engine/audioGroups';
 
@@ -1277,7 +1277,7 @@ function put(key: string, value: string) {
 /** A text as it is stored packed; itself when it is packed already or would not read back. */
 function packed(text: string) {
   if (isPacked(text)) return text;
-  const small = packText(text);
+  const small = packText(text, rowNote(text));
   return unpackText(small) === text ? small : text;
 }
 /** A slot table with every text in it packed. */
@@ -1398,28 +1398,29 @@ function slotName(name: string) {
 }
 /** A number a list can show: the file's own when it is finite, else 0. */
 const numberOr0 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+/** What a list shows of a save, but for the name it is stored under. */
+type Row = Omit<SlotMeta, 'name'>;
 /**
- * What a stored text shows in a list, or null when it holds no save. A whole save is described
- * after migrating, so an old file's tier reads as the age it became; a damaged one as it stands,
- * unless `whole` asks for whole saves only.
+ * What a stored text gives a list: its row, and whether it is a whole save; 'damaged' for a packed
+ * text that is, and null for a text that holds no save.
  */
-function describeSave(name: string, raw: unknown, whole: boolean): SlotMeta | null {
-  if (typeof raw !== 'string') return null;
+type Reading = { row: Row; whole: boolean } | 'damaged' | null;
+
+/**
+ * A stored text read in full. A whole save is described after migrating, so an old file's tier
+ * reads as the age it became; a damaged one as it stands.
+ */
+function fullReading(raw: string): Reading {
   const opened = openSave(raw);
-  if ('error' in opened) {
-    // a packed text that no longer unpacks was a save, so it is a damaged one
-    if (whole || opened.error !== 'damaged') return null;
-    return { name, savedAt: 0, version: 0, seed: 0, day: 0, age: 0, money: 0 };
-  }
+  // a packed text that no longer unpacks was a save, so it is a damaged one
+  if ('error' in opened) return opened.error === 'damaged' ? 'damaged' : null;
   const { file } = opened;
   const version = numberOr0(file.version);
   const savedAt = numberOr0(file.savedAt);
   const save = settle(file);
-  if (!save && whole) return null;
   const s: Record<string, unknown> = save ?? file;
   const economy = isRecord(s.economy) ? s.economy : {};
-  return {
-    name,
+  const row = {
     savedAt,
     version,
     seed: numberOr0(file.seed),
@@ -1427,6 +1428,43 @@ function describeSave(name: string, raw: unknown, whole: boolean): SlotMeta | nu
     age: numberOr0(economy.tier),
     money: numberOr0(economy.money),
   };
+  return { row, whole: !!save };
+}
+/**
+ * The note a text is packed with: its reading, so that a list need not unpack it, under the format
+ * version that read it; '' when it holds no save.
+ */
+function rowNote(text: string): string {
+  const read = fullReading(text);
+  if (read === null || read === 'damaged') return '';
+  const { savedAt, version, seed, day, age, money } = read.row;
+  const whole = Number(read.whole);
+  return JSON.stringify([SAVE_VERSION, whole, savedAt, version, seed, day, age, money]);
+}
+/**
+ * The reading a packed text holds in its head; null when the text has to be read in full: it is
+ * plain, it has no note, or another format version wrote the note and may have read it otherwise.
+ */
+function keptReading(stored: string): Reading {
+  if (!isPacked(stored)) return null;
+  const note = packedNote(stored);
+  if (note === null) return 'damaged';
+  if (!note) return null;
+  const [by, whole, savedAt, version, seed, day, age, money] = JSON.parse(note) as number[];
+  if (by !== SAVE_VERSION) return null;
+  return { row: { savedAt, version, seed, day, age, money }, whole: !!whole };
+}
+/**
+ * What a stored text shows in a list, or null when it holds no save; with `whole`, only a whole
+ * save shows.
+ */
+function describeSave(name: string, raw: unknown, whole: boolean): SlotMeta | null {
+  if (typeof raw !== 'string') return null;
+  const read = keptReading(raw) ?? fullReading(raw);
+  if (read === null) return null;
+  if (read === 'damaged')
+    return whole ? null : { name, savedAt: 0, version: 0, seed: 0, day: 0, age: 0, money: 0 };
+  return whole && !read.whole ? null : { name, ...read.row };
 }
 /** The save Continue loads, described like a slot (name ''); null when Continue has none to load. */
 export function continueMeta(): SlotMeta | null {
