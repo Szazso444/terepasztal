@@ -154,6 +154,7 @@ export const HU: Strings = {
     removedThing: 'Egy elem eltávolítva',
   },
   ages: {
+    last: '★ Utolsó korszak · a vasút megy tovább',
     title: 'Korszakok',
     name: AGE_NAMES,
     short: {

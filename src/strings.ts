@@ -191,6 +191,7 @@ const EN = {
     removedThing: 'Removed a piece',
   },
   ages: {
+    last: '★ Last age · the railway runs on',
     title: 'Ages',
     name: AGE_NAMES,
     // the age in one word, for a build tile's lock line

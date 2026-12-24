@@ -3,6 +3,7 @@
  * does not open: the count of each new kind, where to find them, and the building level. An age
  * with nothing but the level (Nuclear, Hyper) says exactly that. DOM-free, so Node tests read it.
  */
+import { nextAge } from '../sim/ages';
 import { STR } from '../strings';
 import { ageNews } from './ageNews';
 
@@ -36,7 +37,8 @@ export function ageNewsSentence(index: number): string {
     .join(' ');
 }
 
-/** The whole toast for the age at `index`. */
+/** The whole toast for the age at `index`; the last one says that the player got to the end. */
 export function ageUpText(index: number): string {
-  return [STR.hud.ageUp(index), ageNewsSentence(index)].filter(Boolean).join(' ');
+  const last = nextAge(index) === null ? STR.ages.last : '';
+  return [STR.hud.ageUp(index), last, ageNewsSentence(index)].filter(Boolean).join(' ');
 }

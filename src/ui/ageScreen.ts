@@ -106,6 +106,8 @@ export class AgeScreen implements Screen {
     const level = ageNews(index).level;
     // an age with nothing but the level says exactly that, and where the level is used
     if (level > 1) brings.push(note(brings.length ? levelLine(level) : S.levelOnly(level)));
+    // the end of the ages: said before the player takes the last step
+    if (nextAge(index) === null) brings.unshift(note(STR.ages.last));
     this.root.replaceChildren(
       columns(
         [

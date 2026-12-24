@@ -140,7 +140,16 @@ export class ObedientPlayer extends LoopPlayer {
     if (rot === undefined) return false;
     const was = this.w.track.get(t.x, t.y);
     const old = was && { kind: was.kind, cls: was.cls, cls2: was.cls2, rot: was.rot };
-    if (was) this.w.builder.removeTrack(t.x, t.y);
+    if (was) {
+      // a one-tile piece goes over another; a wide one needs the tile clear, and is not begun
+      // without the material to put the old piece back
+      if (this.w.builder.placeTrack(t.x, t.y, item, rot)) return true;
+      const price = { ...pieceCost(kind, cls) };
+      for (const [id, v] of Object.entries(pieceCost(was.kind, was.cls)))
+        price[id] = (price[id] ?? 0) + 2 * v;
+      if (cls === 'narrow' || kind !== 'curve' || !this.bank.canAfford(price)) return false;
+      this.w.builder.removeTrack(t.x, t.y);
+    }
     if (this.w.builder.placeTrack(t.x, t.y, item, rot)) return true;
     // what could not be changed is left as it was
     if (old) this.w.builder.placeTrack(t.x, t.y, old as TrackItem, old.rot);
