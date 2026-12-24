@@ -188,8 +188,6 @@ export function washAt(wx: number, wy: number, seed: number): boolean {
 export const FORM_CELL = 22;
 /** A form keeps this far inside its cell, so the floor between two is twice this wide or more. */
 export const FORM_INSET = 2;
-/** How many tiles of floor two forms of one cell keep between them. */
-const FORM_GAP = 3;
 /** The fewest tiles a form stands on. */
 const FORM_LEAST = 4;
 
@@ -282,8 +280,6 @@ function terraces(
 const TABLES = 0.6;
 const BUTTES = 0.22;
 const RISES = 0.14;
-/** The share of a cell's four corners that carry a butte where there is room. */
-const CORNER_BUTTES = 0.6;
 /** Where in its cell a butte is tried when the cell's own form finds no room, 0 to 1 each way. */
 const SPOTS = [
   [0.2, 0.2],
@@ -294,9 +290,8 @@ const SPOTS = [
 ] as const;
 
 /**
- * The forms cell (`cx`, `cy`), whose first tile is world tile (`x0`, `y0`), may hold. Each list is
- * one form to stand, the one it would have first and the smaller ones it takes where that does not
- * fit: the cell's own form, unless it is empty, then a butte for each corner that has one.
+ * The forms cell (`cx`, `cy`), whose first tile is world tile (`x0`, `y0`), may hold, the one it
+ * would have first and the smaller ones it takes where that does not fit. None for an empty cell.
  */
 function cellForms(
   cx: number,
@@ -305,7 +300,7 @@ function cellForms(
   y0: number,
   style: Style,
   seed: number,
-): (() => Form)[][] {
+): (() => Form)[] {
   const roll = (k: number) => hash2(cx * 16 + k, cy, seed + 11);
   // a centre for radius `rx`, `ry` that keeps the form inside the cell
   const centre = (rx: number, ry: number, tx = roll(1), ty = roll(2)) => {
@@ -329,30 +324,24 @@ function cellForms(
   const butte = (r: number, spot?: readonly [number, number]) => () =>
     form(r, r, style.butte, 1, 0.8, spot);
   const elsewhere = SPOTS.map((spot) => butte(1.7, spot));
-  const corners = SPOTS.slice(0, 4).flatMap((spot, k) =>
-    roll(7 + k) < CORNER_BUTTES ? [[butte(1.3 + 0.8 * roll(11 + k), spot)]] : [],
-  );
   const rise = (r: number) => () => form(r, r * (0.7 + 0.3 * roll(5)), [1, 1], 2, 2.4);
   const kind = roll(0);
-  const own = (): (() => Form)[] => {
-    if (kind < TABLES) {
-      const rx = 4.5 + 3.5 * roll(3);
-      const ry = 4.5 + 3.5 * roll(4);
-      const table = (k: number) => () => {
-        const ax = Math.max(4.2, rx * k);
-        const ay = Math.max(4.2, ry * k);
-        const r = Math.min(ax, ay);
-        // three terraces only where the top stays broad
-        const steps = r >= 5.8 ? style.table[roll(6) < 0.5 ? 0 : 1] : style.table[0];
-        return form(ax, ay, steps, Math.min(2, (0.55 * r) / (steps.length - 1)), 1.6);
-      };
-      return [table(1), table(0.7), ...elsewhere];
-    }
-    if (kind < TABLES + BUTTES) return [butte(1.3 + 0.9 * roll(3)), ...elsewhere];
-    if (kind < TABLES + BUTTES + RISES) return [rise(3.5 + 3 * roll(3)), ...elsewhere];
-    return [];
-  };
-  return [own(), ...corners];
+  if (kind < TABLES) {
+    const rx = 4.5 + 3.5 * roll(3);
+    const ry = 4.5 + 3.5 * roll(4);
+    const table = (k: number) => () => {
+      const ax = Math.max(4.2, rx * k);
+      const ay = Math.max(4.2, ry * k);
+      const r = Math.min(ax, ay);
+      // three terraces only where the top stays broad
+      const steps = r >= 5.8 ? style.table[roll(6) < 0.5 ? 0 : 1] : style.table[0];
+      return form(ax, ay, steps, Math.min(2, (0.55 * r) / (steps.length - 1)), 1.6);
+    };
+    return [table(1), table(0.7), ...elsewhere];
+  }
+  if (kind < TABLES + BUTTES) return [butte(1.3 + 0.9 * roll(3)), ...elsewhere];
+  if (kind < TABLES + BUTTES + RISES) return [rise(3.5 + 3 * roll(3)), ...elsewhere];
+  return [];
 }
 
 /**
@@ -377,56 +366,34 @@ export function mesaForms(
     for (let cx = Math.floor((x0 - shift) / FORM_CELL); cx * FORM_CELL + shift < x0 + w; cx++) {
       const left = cx * FORM_CELL + shift;
       const top = cy * FORM_CELL;
-      // the cell's forms so far, on its tiles
-      const stood = new Uint8Array(FORM_CELL * FORM_CELL);
-      const near = (wx: number, wy: number) => {
-        for (let dy = -FORM_GAP; dy <= FORM_GAP; dy++)
-          for (let dx = -FORM_GAP; dx <= FORM_GAP; dx++) {
-            const lx = wx + dx - left;
-            const ly = wy + dy - top;
-            if (
-              lx >= 0 &&
-              ly >= 0 &&
-              lx < FORM_CELL &&
-              ly < FORM_CELL &&
-              stood[ly * FORM_CELL + lx]
-            )
-              return true;
-          }
-        return false;
-      };
       // whether world tile (wx, wy) may rise, for this cell
-      const open = (wx: number, wy: number) =>
+      const inside = (wx: number, wy: number) =>
         wx >= left + FORM_INSET &&
         wy >= top + FORM_INSET &&
         wx < left + FORM_CELL - FORM_INSET &&
-        wy < top + FORM_CELL - FORM_INSET &&
-        !near(wx, wy) &&
-        free(wx, wy);
-      for (const choices of cellForms(cx, cy, left, top, s, seed))
-        for (const make of choices) {
-          const { x, y, size, levels } = make();
-          for (let j = 0; j < size; j++)
-            for (let i = 0; i < size; i++) {
-              const k = j * size + i;
-              if (levels[k] && !open(x + i, y + j)) levels[k] = 0;
-            }
-          trim(levels, size);
-          relax(levels, size, s.step);
-          let tiles = 0;
-          for (let k = 0; k < levels.length; k++) if (levels[k]) tiles++;
-          if (tiles < FORM_LEAST) continue;
-          for (let j = 0; j < size; j++)
-            for (let i = 0; i < size; i++) {
-              const v = levels[j * size + i];
-              if (!v) continue;
-              stood[(y + j - top) * FORM_CELL + x + i - left] = 1;
-              const ox = x + i - x0;
-              const oy = y + j - y0;
-              if (ox >= 0 && oy >= 0 && ox < w && oy < h) out[oy * w + ox] = v;
-            }
-          break;
-        }
+        wy < top + FORM_CELL - FORM_INSET;
+      for (const make of cellForms(cx, cy, left, top, s, seed)) {
+        const form = make();
+        const { x, y, size, levels } = form;
+        for (let j = 0; j < size; j++)
+          for (let i = 0; i < size; i++) {
+            const k = j * size + i;
+            if (levels[k] && !(inside(x + i, y + j) && free(x + i, y + j))) levels[k] = 0;
+          }
+        trim(levels, size);
+        relax(levels, size, s.step);
+        let tiles = 0;
+        for (let k = 0; k < levels.length; k++) if (levels[k]) tiles++;
+        if (tiles < FORM_LEAST) continue;
+        for (let j = 0; j < size; j++)
+          for (let i = 0; i < size; i++) {
+            const v = levels[j * size + i];
+            const ox = x + i - x0;
+            const oy = y + j - y0;
+            if (v && ox >= 0 && oy >= 0 && ox < w && oy < h) out[oy * w + ox] = v;
+          }
+        break;
+      }
     }
   }
   return out;
