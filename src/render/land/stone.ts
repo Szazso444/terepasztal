@@ -4,9 +4,9 @@ import type { LandBook } from './ground';
 import type { Ramp } from './strokes';
 
 const TURF: Ramp = [
-    [72, 82, 44],
-    [128, 130, 66],
-    [182, 174, 98],
+    [84, 84, 50],
+    [146, 138, 78],
+    [198, 184, 116],
   ],
   SCREE: Ramp = [
     [82, 78, 72],
@@ -20,7 +20,7 @@ export const stone: LandBook = (season) => ({
   layers: [
     {
       surface: Material.Alpine,
-      tone: [134, 136, 78],
+      tone: [152, 142, 96],
       grain: 0.75,
       blades: 0.3,
       body: [
