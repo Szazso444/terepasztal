@@ -129,7 +129,7 @@ const PAST = {
   houses: () => clone(PRE_92_HOUSES),
   stations: () => {
     const defs = clone(shipped.DEFAULT_CONTENT.stations.defs).filter(
-      (d) => !['maglev_depot', 'harbour', 'uranium_mine'].includes(d.id),
+      (d) => !['maglev_depot', 'tube_terminal', 'harbour', 'uranium_mine'].includes(d.id),
     );
     // before stations had doors (#406), and before one could cover tiles by a span of its own
     // (the Town Hall and the warehouse, 2026-10-27)

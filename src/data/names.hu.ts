@@ -107,6 +107,9 @@ export const HU_NAMES = {
     scmaglev: {
       era: '2013, Japán. Kocsihosszúságú orr egy szupravezetős vonaton, amely 603 km/h-ig jutott.',
     },
+    hyperloop_pod: {
+      era: 'Zárt kapszula egy légritkított csőben, ahol nincs, amit maga előtt tolnia kellene.',
+    },
     mk45: { era: '1958, dízel-hidraulikus mozdony Magyarország gyermek- és erdei vasútjaira.' },
     nklj_aeg: {
       era: '1921, AEG rudazatos villamos mozdony a svéd 891 mm-es Nordmark-Klarälven vonalra. Kicsi, de húzza az ércet.',
@@ -208,6 +211,14 @@ export const HU_NAMES = {
     maglev_freight: {
       name: 'Maglev teherkocsi',
       era: 'Sima, zárt kocsi sietős, könnyű áruknak.',
+    },
+    hyperloop_car: {
+      name: 'Kapszulakocsi',
+      era: 'Ülések egy ablakos héjban. A kilátás a cső belseje.',
+    },
+    hyperloop_freight: {
+      name: 'Teherkapszula',
+      era: 'Ablaktalan héj a könnyű árunak, amely nem várhat.',
     },
     water_cart: { name: 'Fa vizeskocsi', era: 'Hordó egy kereten. Csöpög, de gurul.' },
     wood_hopper: {
@@ -393,6 +404,11 @@ export const HU_NAMES = {
       name: 'Mágnesvasúti kocsiszín',
       flavor:
         'Nyitott peron íves tető alatt, a rajta átfutó pályán. Itt épülnek a mágnesvasúti szerelvények, amelyek máson nem járnak; vezeték nem kell nekik, csak áram az erőművekből.',
+    },
+    tube_terminal: {
+      name: 'Csőállomás',
+      flavor:
+        'Utascsarnok a rajta átfutó csövön. Itt lehet kapszulát venni és tartani; az elektromos hálózatra kötve az egész egyenes csőszakaszt táplálja.',
     },
     station: {
       name: 'Állomás',

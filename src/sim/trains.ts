@@ -15,6 +15,7 @@ import {
 } from './compat';
 import { drawsWire, isAtomic, ROD } from './atomic';
 import { collectorCeiling, type SupplyKind } from './catenary';
+import { tubeLive } from './tube';
 import { BRIDGE_SLOW_FACTOR, slowsOnBridge } from './bridges';
 import type { Signals } from './signals';
 import { Terrain, terrainAt, type GameMap } from '../world/tiles';
@@ -338,13 +339,15 @@ export interface PathTiles {
   w: number;
   /** tile key of every run */
   keys: Int32Array;
+  /** the key the train on the path holds a tile by (`Train.tileKey`) */
+  key: (x: number, y: number, w: number) => number;
 }
 
 /** The run each list `pathAhead` built starts at, in the grouping it came from. */
 const AHEAD_RUNS = new WeakMap<readonly AheadTile[], { tiles: PathTiles; from: number }>();
 
 /**
- * For a list `Train.pathAhead()` returned whole: the tile keys (`y * w + x`) of its path's tiles,
+ * For a list `Train.pathAhead()` returned whole: the tile keys (`Train.tileKey`) of its path's tiles,
  * `list[i]` standing on `keys[from + i]`, and the grouping they belong to (the same object for as
  * long as the train runs that path). Null for any other list.
  */
@@ -357,7 +360,7 @@ export function aheadRun(
   const tiles = run.tiles;
   if (tiles.w !== w) {
     tiles.w = w;
-    tiles.keys = Int32Array.from(tiles.tiles, (t) => t.y * w + t.x);
+    tiles.keys = Int32Array.from(tiles.tiles, (t) => tiles.key(t.x, t.y, w));
   }
   return { keys: tiles.keys, from: run.from, tiles };
 }
@@ -539,6 +542,8 @@ export interface TickCtx {
   powered: (x: number, y: number) => boolean;
   /** electrification kind on a tile (null: bare rails) */
   supplyAt: (x: number, y: number) => SupplyKind | null;
+  /** does the power poles' grid reach the tile? (missing: `powered`) */
+  onGrid?: (x: number, y: number) => boolean;
   /** share of its draw a substation can deliver to trains under it (1 = all) */
   gridFactor: (x: number, y: number) => number;
   /** a train reports what it draws, units per second */
@@ -580,7 +585,7 @@ export interface TickCtx {
   /** is a tile occupied by any train other than `self`? */
   occupied: (x: number, y: number, self: number) => boolean;
   /** ids of the trains standing on a tile */
-  occupants: (x: number, y: number) => number[];
+  occupants: (x: number, y: number, self?: number) => readonly number[];
   now: number;
   /** weather / season speed multiplier */
   speedFactor: number;
@@ -1631,7 +1636,30 @@ export class Train {
     }
     return out;
   }
-  /** Tile keys under the consist. Shared until the train moves: read only. */
+  /** A pod of the tube: it runs over what it crosses. */
+  get pod() {
+    return this.locos[0]?.def.gauge === 'hyperloop';
+  }
+  /** the track a pod runs on, for `tileKey`, and its version when the kept keys were made */
+  private graph: TrackGraph | null = null;
+  private graphVersion = -1;
+  /** Tell a pod which track it stands on, so that its keys know the overpasses. */
+  layOn(track: TrackGraph) {
+    if (!this.pod || (this.graph === track && this.graphVersion === track.version)) return;
+    this.graph = track;
+    this.graphVersion = track.version;
+    this.occupiedKept = null;
+    if (this.tilesOfPath) this.tilesOfPath.w = -1;
+  }
+  /**
+   * The key this train holds tile (x, y) by, `y * w + x` but for a pod over an overpass: there it
+   * is on a level of its own (`y` past the map), and meets nothing on the line below.
+   */
+  tileKey(x: number, y: number, w: number): number {
+    const key = y * w + x;
+    return this.graph && this.pod && this.graph.overpass(x, y) ? key + w * this.graph.h : key;
+  }
+  /** Tile keys (`tileKey`) under the consist. Shared until the train moves: read only. */
   occupancyKeys(w: number): readonly number[] {
     const trail = this.trail;
     const n = trail.length;
@@ -1653,11 +1681,11 @@ export class Train {
       const p = OCCUPANCY_POINT;
       for (let s = 0; s <= len + 1e-6; s += 0.5) {
         this.sampleTrailInto(total - Math.min(s, len), p);
-        const k = Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5);
+        const k = this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w);
         if (!keys.includes(k)) keys.push(k);
       }
       this.sampleTrailInto(total - len, p);
-      const k = Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5);
+      const k = this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w);
       if (!keys.includes(k)) keys.push(k);
     }
     this.occupiedKept = {
@@ -1848,9 +1876,18 @@ export class Train {
    */
   wireCeiling(ctx: TickCtx): number | null {
     const head = this.headTile;
+    // the tube carries its own current while a Tube Terminal on its line is on the grid
+    if (this.pod)
+      return head &&
+        tubeLive(ctx.track, ctx.builder.stations, head.x, head.y, ctx.onGrid ?? ctx.powered)
+        ? Infinity
+        : null;
     // a guideway is its own supply: no wire to hang, no ceiling
-    if (this.locoDef.gauge === 'maglev' && head && ctx.track.get(head.x, head.y)?.cls === 'maglev')
-      return Infinity;
+    // (under the tube the guideway is the second line of a crossing)
+    if (this.locoDef.gauge === 'maglev' && head) {
+      const piece = ctx.track.get(head.x, head.y);
+      if (piece?.cls === 'maglev' || piece?.cls2 === 'maglev') return Infinity;
+    }
     if (!head || !ctx.powered(head.x, head.y)) return null;
     const kind = ctx.supplyAt(head.x, head.y);
     if (!kind) return null;
@@ -1894,6 +1931,12 @@ export class Train {
       : l.def.type === 'diesel'
         ? this.oil > 1e-6
         : wired || this.battery > 1e-6;
+  }
+  /** What a train without current says: a pod's tube may be dead, else the grid is. */
+  private powerNote(ctx: TickCtx): string {
+    return this.pod && this.wireCeiling(ctx) === null
+      ? ENGLISH.trainNote.noTubePower
+      : ENGLISH.trainNote.noPower;
   }
   /** Why the train cannot move right now, or null. */
   fuelProblem(ctx: TickCtx, step: number): 'noFuel' | 'noPower' | null {
@@ -2107,6 +2150,7 @@ export class Train {
    * behind it winds (`trackBehind`).
    */
   spawnAt(track: TrackGraph, x: number, y: number, entry: Dir) {
+    this.layOn(track);
     const piece = track.get(x, y);
     if (!piece) return false;
     const exits = track.exits(x, y, entry);
@@ -2503,7 +2547,8 @@ export class Train {
       const last = s === path.length - 1;
       const upto = last ? Math.floor(pts.length / 2) + 1 : pts.length;
       let factor = curveFactor(geom.radius, trackData.curveSpeed);
-      if (seg.x !== undefined) {
+      // a pod runs in its tube, over the water and the hill
+      if (seg.x !== undefined && !this.pod) {
         const t = terrainAt(map, seg.x, seg.y);
         if (t === Terrain.Water && !track.get(seg.x, seg.y)?.bridgeCapacity)
           factor = Math.min(factor, trackData.bridgeSpeed);
@@ -2615,6 +2660,7 @@ export class Train {
       run,
       w: -1,
       keys: new Int32Array(0),
+      key: (x, y, w) => this.tileKey(x, y, w),
     };
     this.tilesOfPath = built;
     return built;
@@ -2741,6 +2787,7 @@ export class Train {
   // ------------------------------------------------------------ tick
   /** Advance by in-game seconds. */
   tick(gdt: number, ctx: TickCtx) {
+    this.layOn(ctx.track);
     if (!ctx.framed) this.capturePoses();
     // the fleet's traffic control resumes every loaded train before any of them ticks; a train
     // ticked on its own does it here
@@ -3112,7 +3159,7 @@ export class Train {
     return {
       pos: p ?? undefined,
       trainId: this.id,
-      variant: tractionOf(this.locoDef.type, this.locoDef.gauge === 'maglev'),
+      variant: tractionOf(this.locoDef.type, this.locoDef.gauge === 'maglev' || this.pod),
       mode,
       // a departure toot comes after anything the train says as it leaves a stop
       delay: mode === 'depart' ? 0.6 : undefined,
@@ -3283,18 +3330,18 @@ export class Train {
       // must be allowed to separate)
       const own = new Set<number>();
       for (const p of this.poses)
-        own.add(Math.floor(p.y + 0.5) * ctx.track.w + Math.floor(p.x + 0.5));
+        own.add(this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), ctx.track.w));
       for (let i = this.firstPointFrom(from); i < this.pathPts.length; i++) {
         const arc = this.pathCum[i];
         if (arc > to) break;
         const p = this.pathPts[i];
-        if (own.has(p.seg.y * ctx.track.w + p.seg.x)) continue;
+        if (own.has(this.tileKey(p.seg.x, p.seg.y, ctx.track.w))) continue;
         if (
           ctx.occupied(p.seg.x, p.seg.y, this.id) ||
           ctx.tokenBlocked(p.seg.x, p.seg.y, this.id)
         ) {
           blockDist = Math.max(0, arc - this.pathPos - gap);
-          blocker = ctx.occupants(p.seg.x, p.seg.y).find((id) => id !== this.id) ?? null;
+          blocker = ctx.occupants(p.seg.x, p.seg.y, this.id).find((id) => id !== this.id) ?? null;
           break;
         }
       }
@@ -3336,7 +3383,7 @@ export class Train {
           const theirs = ctx.trainPath(other);
           const head = this.headTile;
           // they are heading into us when our head tile is on their path too
-          if (head && theirs.has(head.y * ctx.track.w + head.x)) oncoming = other;
+          if (head && theirs.has(this.tileKey(head.x, head.y, ctx.track.w))) oncoming = other;
           break;
         }
       }
@@ -3411,7 +3458,7 @@ export class Train {
     if (electricPulling) {
       const ceil = this.wireCeiling(ctx);
       if (ceil !== null) cap = Math.min(cap, ceil);
-      if (headT) cap *= ctx.gridFactor(headT.x, headT.y);
+      if (headT && !this.pod) cap *= ctx.gridFactor(headT.x, headT.y);
     }
     // Brake on the approach as well as under the span; a one-tile bridge is still a speed limit.
     for (const s of this.pathAhead()) {
@@ -3470,7 +3517,7 @@ export class Train {
         ? ENGLISH.trainNote.noRods
         : problem === 'noFuel'
           ? ENGLISH.trainNote.ranDry
-          : ENGLISH.trainNote.noPower;
+          : this.powerNote(ctx);
       return;
     }
     const from = this.pathPos;
@@ -3485,7 +3532,7 @@ export class Train {
           ? ENGLISH.trainNote.noRods
           : problem === 'noFuel'
             ? ENGLISH.trainNote.outOfFuel
-            : ENGLISH.trainNote.noPower;
+            : this.powerNote(ctx);
         return;
       }
       const burn = step * ecoMul;
@@ -3516,7 +3563,8 @@ export class Train {
           // on the wire: the grid feeds the motors and tops the battery carts up
           const grid = ctx.stores.grid;
           const got = grid.take('power', need);
-          ctx.gridDraw(headT.x, headT.y, need / Math.max(1e-6, gdt));
+          // the tube is fed at its terminals, not through a substation
+          if (!this.pod) ctx.gridDraw(headT.x, headT.y, need / Math.max(1e-6, gdt));
           if (braking) grid.add('power', 0.3 * this.powerRate * step);
           if (got < need) this.battery = Math.max(0, this.battery - (need - got));
           if (this.batteryCap > 0 && this.battery < this.batteryCap - 1e-6) {
@@ -4147,7 +4195,7 @@ export class Train {
     const w = ctx.track.w;
     const standing = through
       ? (x: number, y: number) =>
-          ctx.occupants(x, y).some((id) => id !== this.id && !through.has(id))
+          ctx.occupants(x, y, this.id).some((id) => id !== this.id && !through.has(id))
       : (x: number, y: number) => ctx.occupied(x, y, this.id);
     const avoid = (x: number, y: number) => {
       if (standing(x, y) || ctx.recoveryOwner(x, y, this.id) !== null) return true;
@@ -4294,15 +4342,16 @@ export class Train {
 
   /** The tile keys `pathTileKeys` holds, in its order, each handed to `visit` (repeats included). */
   private visitPathTiles(w: number, ahead: number, visit: (key: number) => void) {
-    for (const p of this.poses) visit(Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5));
+    for (const p of this.poses)
+      visit(this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w));
     if ((this.state === 'yielding' || this.state === 'idle') && this.wantTiles)
-      for (const s of this.wantTiles) visit(s.y * w + s.x);
-    for (const s of this.shunt ?? []) visit(s.y * w + s.x);
+      for (const s of this.wantTiles) visit(this.tileKey(s.x, s.y, w));
+    for (const s of this.shunt ?? []) visit(this.tileKey(s.x, s.y, w));
     if (this.path)
       for (let i = this.firstPointFrom(this.pathPos - 0.5); i < this.pathPts.length; i++) {
         if (this.pathCum[i] > this.pathPos + ahead) break;
         const s = this.pathPts[i].seg;
-        visit(s.y * w + s.x);
+        visit(this.tileKey(s.x, s.y, w));
       }
   }
 
