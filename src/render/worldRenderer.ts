@@ -1756,8 +1756,10 @@ export class WorldRenderer {
     for (const i of tiles ?? this.scatterSprites.keys()) {
       const x = i % w,
         y = Math.floor(i / w);
-      for (const { s, ox, oy } of this.scatterSprites.get(i) ?? [])
+      for (const { s, ox, oy } of this.scatterSprites.get(i) ?? []) {
         s.y = Math.round(tileToWorld(x + ox, y + oy).y + this.elevationOf(x + ox, y + oy));
+        this.treeSway.moved(s);
+      }
     }
     for (const i of tiles ?? this.propSprites.keys()) {
       const sprites = this.propSprites.get(i);
@@ -1766,10 +1768,9 @@ export class WorldRenderer {
         y = Math.floor(i / w);
       (this.map.props.get(i) ?? []).forEach((p, j) => {
         const s = sprites[j];
-        if (s)
-          s.y = Math.round(
-            tileToWorld(x + p.ox, y + p.oy).y + this.elevationOf(x + p.ox, y + p.oy),
-          );
+        if (!s) return;
+        s.y = Math.round(tileToWorld(x + p.ox, y + p.oy).y + this.elevationOf(x + p.ox, y + p.oy));
+        this.treeSway.moved(s);
       });
       // the ground moved: a bank may now cover a trunk's base, or no longer
       this.showProps(i);

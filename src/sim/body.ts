@@ -256,7 +256,7 @@ export class Polyline {
   /** the points' coordinates as flat arrays, for `nearest` (longer than the points after `reset`) */
   private xs: Float64Array;
   private ys: Float64Array;
-  pts: Vec2[];
+  pts: readonly Vec2[];
   /**
    * `lens[i]`, when given, is `Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)`
    * already worked out (a train keeps them for its trail), so the arc lengths are the same sums.
@@ -272,7 +272,7 @@ export class Polyline {
    * Take another set of points in place, as a new Polyline over them would stand: a train poses
    * every tick, and one polyline kept for it spares the arrays.
    */
-  reset(pts: Vec2[], lens?: ArrayLike<number>) {
+  reset(pts: readonly Vec2[], lens?: ArrayLike<number>) {
     const n = pts.length;
     this.pts = pts;
     if (this.xs.length < n) {
@@ -908,9 +908,15 @@ export function poseVehicle(
     if (k < 0 || !e?.pinned || e.hinge) continue;
     coupleTender(pl, arcFront, spec, reversed, k, i, segments);
   }
-  const mid = pl.atInto(arcFront - spec.L / 2, SA);
-  const tg = pl.tangentInto(arcFront - spec.L / 2, AXIS);
-  return { x: mid.x, y: mid.y, heading: Math.atan2(tg.y, tg.x), segments };
+  const { x, y, heading } = vehicleCentre(pl, arcFront, spec.L);
+  return { x, y, heading, segments };
+}
+
+/** Where a vehicle of length `L` whose front end is at `arcFront` has its middle, and the tangent. */
+function vehicleCentre(pl: Polyline, arcFront: number, L: number) {
+  const mid = pl.atInto(arcFront - L / 2, SA);
+  const tg = pl.tangentInto(arcFront - L / 2, AXIS);
+  return { x: mid.x, y: mid.y, heading: Math.atan2(tg.y, tg.x) };
 }
 
 /**
@@ -1349,7 +1355,7 @@ export interface ConsistPoses {
  * front at the trail's end. A reversed train runs with its last vehicle first.
  */
 export function poseConsist(
-  trail: Vec2[],
+  trail: readonly Vec2[],
   lens: ArrayLike<number>,
   specs: VehicleSpec[],
   reversed: boolean,
@@ -1373,7 +1379,30 @@ export function poseConsist(
   }
   return { vehiclePoses: vposes, poses };
 }
-/** the polyline `poseConsist` lays the trail on, kept between calls */
+/**
+ * The `poses` of `poseConsist` alone: every vehicle's centre on the track, in car order, without
+ * the segments and bogies, which cost many times as much to work out.
+ */
+export function consistCentres(
+  trail: readonly Vec2[],
+  lens: ArrayLike<number>,
+  specs: VehicleSpec[],
+  reversed: boolean,
+): ConsistPoses['poses'] {
+  const n = specs.length;
+  const pl = POSED;
+  pl.reset(trail, lens);
+  const total = pl.length;
+  const poses: ConsistPoses['poses'] = new Array(n);
+  let behind = 0;
+  for (let k = 0; k < n; k++) {
+    const car = reversed ? n - 1 - k : k;
+    poses[car] = vehicleCentre(pl, total - behind, specs[car].L);
+    behind += specs[car].L + COUPLER_GAP;
+  }
+  return poses;
+}
+/** the polyline `poseConsist` and `consistCentres` lay the trail on, kept between calls */
 const POSED = new Polyline([]);
 
 /** Front arc offsets of every vehicle behind the head (vehicle 0's front is at 0). */
