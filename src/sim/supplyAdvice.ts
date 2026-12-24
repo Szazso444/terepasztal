@@ -3,7 +3,7 @@
  * only; the screens word it.
  */
 import type { Builder } from './build';
-import { hasGround, knownGround } from './territory';
+import { hasGround, landWorth } from './territory';
 import { content, type Cost } from '../data/content';
 import { itemDef, WAGONS } from '../gacha/items';
 import { buildingDef, buildingRecipe, effectiveRate, type Building } from './buildings';
@@ -536,21 +536,22 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
   const coming = days === null && onItsWay(good, found, deps);
   const builder = deps.builder as unknown as Builder;
   const barren = def?.maker === 'station' && !hasGround(builder, def.defId);
-  const land = () => barren && landFix(good, def.defId, deps);
+  // lean ground of one's own gives way to land for sale, when the money is there
+  const land = () => (def?.maker === 'station' ? landFix(good, def.defId, deps) : null);
   if (def && (affordable || barren)) {
     if (!found.length) {
-      if (!barren) return build(def);
       const fix = land();
       if (fix) return fix;
+      if (!barren) return build(def);
     }
     // one more helps only where the ones there are do: a standing one, or one no train empties,
     // is not helped by a second
     const busy = found.every((f) => f.maker.state === 'running');
     if (busy && (days === null ? coming && found.length < MAKERS_ENOUGH : days > SLOW_DAYS)) {
       const lack = def.maker === 'works' ? starved(def.defId, deps) : null;
-      if (!lack && !barren) return { kind: 'more', maker: def.maker, defId: def.defId };
       const fix = land();
       if (fix) return fix;
+      if (!lack && !barren) return { kind: 'more', maker: def.maker, defId: def.defId };
       // a further works would only stand: more of its input comes first, and from a maker, not
       // the desk
       const next = lack && deeper(lack.good, lack.need);
@@ -592,7 +593,7 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
 /** The chunk for sale with the best ground for this harvester, when its price leaves money to live on. */
 function landFix(good: string, defId: string, deps: SupplyDeps): Fix | null {
   const builder = deps.builder as unknown as Builder;
-  const at = knownGround(builder, defId).find((s) => s.toBuy);
+  const at = landWorth(builder, defId);
   if (!at) return null;
   const chunk = builder.regions.regionIndex(at.x, at.y);
   const money = builder.regions.price(chunk);

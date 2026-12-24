@@ -31,6 +31,11 @@ export interface SpotDeps {
 const MOST = 6;
 /** Tiles from the gate a station keeps, so that a train standing there leaves the gate clear. */
 const CLEAR = 3;
+/** Ground factor along the rails that is good enough not to look further, and what beats less. */
+const FAIR_GROUND = 1.2;
+const BETTER = 1.4;
+/** Least ground factor a further yard on a train's own line is asked for at. */
+const LEAN_YARD = 0.7;
 /** Share of the best ground along the line that a marked place has at least. */
 const GOOD_SHARE = 0.75;
 
@@ -165,8 +170,10 @@ export function stopAt(
   const spots = stopSpots(depot, defId, deps, length, gates);
   const gauge = depot.def.gauge ?? 'regular';
   const stop: GoalStop = { defId, spots, gates: own || spots.length ? [] : [...gates] };
-  if (!spots.length && 'openGround' in land && gauge !== 'maglev')
-    stop.line = planGroundLine(
+  const rated = (p: { x: number; y: number }) => land.harvestFactor?.(p.x, p.y, defId) ?? 1;
+  const best = Math.max(0, ...spots.map(rated));
+  if ('openGround' in land && gauge !== 'maglev' && best < FAIR_GROUND) {
+    const line = planGroundLine(
       land,
       gates.flatMap((g) => lineStarts(depot, g, deps)),
       gauge === 'narrow' ? 'narrow' : 'branch',
@@ -174,6 +181,13 @@ export function stopAt(
       own ? 0 : length - 2,
       defId,
     );
+    // lean ground beside the rails there are gives way to rich ground further on
+    if (line && (!spots.length || rated(line.at) >= best * BETTER))
+      Object.assign(stop, { spots: [], line });
+    else if (!spots.length) stop.line = null;
+  }
+  // one more yard on a line that has its train is worth its price only on fair ground
+  if (own && stop.spots.length && best < LEAN_YARD) stop.spots = [];
   known.of.set(key, stop);
   return stop;
 }
@@ -216,7 +230,12 @@ export function goalStop(loop: Pick<TrainLoop, 'plan' | 'deps'>, goal: TrainGoal
   const out = new Set<string>();
   while (!yard && canLay && !stop.spots.length && !stop.line) {
     out.add(stop.defId);
-    const next = stopFor(goal, wanted, economy.tier, (id) => !out.has(id) && hasGround(land, id));
+    const next = stopFor(
+      goal,
+      wanted,
+      economy.tier,
+      (id) => !out.has(id) && worthLine(id, land) && hasGround(land, id),
+    );
     if (out.has(next)) break;
     stop = at(next);
   }
@@ -245,6 +264,18 @@ function lineStarts(depot: Station, gate: { x: number; y: number }, deps: SpotDe
   return out;
 }
 
+/** Farms that feed the crews and houses of a young railway; a further line is for materials. */
+const FARMS = 2;
+/**
+ * Whether a depot's gate, of which there are few, is well spent on a line to a station of this
+ * kind: one that makes what everything is built of, or one of the first farms.
+ */
+function worthLine(defId: string, builder: Pick<Builder, 'kindCount'>): boolean {
+  const def = stationDef(defId);
+  if (def.produces.some((p) => p.cargo === 'wood' || p.cargo === 'stone')) return true;
+  return defId === 'farm' && builder.kindCount('farm') < FARMS;
+}
+
 /** Whether a gate with no station yet has a place for one, or ground for the track to it. */
 export function gateToUse(
   depot: Station,
@@ -267,7 +298,8 @@ export function gateToUse(
       d.tier <= deps.economy.tier &&
       inSupplyMode(d) &&
       offeredInMode(d) &&
-      d.produces.some((p) => p.level === 1 && takes.has(p.cargo)),
+      d.produces.some((p) => p.level === 1 && takes.has(p.cargo)) &&
+      worthLine(d.id, deps.builder),
   );
   if ('openGround' in deps.builder && yards.length) {
     const at = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;

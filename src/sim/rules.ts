@@ -168,6 +168,8 @@ export interface Rules {
   /** price of the first ring of chunks around the start; each ring further multiplies it */
   chunkCost: number;
   chunkCostMul: number;
+  /** share by which each chunk bought makes the next dearer */
+  chunkCostStep: number;
   /** price of moving one level of ground with Raise or Lower, per tile per level */
   groundCost: number;
   /** price of digging one tile with the Drill */
@@ -277,8 +279,9 @@ export const DEFAULT_RULES: Rules = {
   startSuppliesMul: 1,
   ageGoalMul: 1,
   powerCap: 100,
-  chunkCost: 12000,
-  chunkCostMul: 1.6,
+  chunkCost: 5000,
+  chunkCostMul: 1,
+  chunkCostStep: 0.12,
   groundCost: 100,
   drillCost: 500,
   portalCost: 2000,
@@ -318,7 +321,7 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
     runningCostMul: 0.175,
     startSuppliesMul: 2,
     ageGoalMul: 0.7,
-    chunkCost: 9000,
+    chunkCost: 3500,
     needsMul: 0.75,
   },
   normal: {},
@@ -334,7 +337,7 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
     trackRepairPrice: 0.6,
     runningCostMul: 0.3,
     ageGoalMul: 1.3,
-    chunkCost: 16000,
+    chunkCost: 6000,
     needsMul: 1.25,
   },
 };
@@ -524,6 +527,14 @@ export const RULE_META: RuleMeta[] = [
     min: 1,
     max: 4,
     step: 0.1,
+  },
+  {
+    key: 'chunkCostStep',
+    label: 'Chunk price added per chunk bought',
+    group: 'Economy',
+    min: 0,
+    max: 1,
+    step: 0.01,
   },
   { key: 'powerCap', label: 'Power battery', group: 'Economy', min: 0, max: 2000, step: 50 },
   {

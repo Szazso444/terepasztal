@@ -223,6 +223,15 @@ export function knownGround(builder: Builder, defId: string): readonly GroundSpo
   of.set(defId, { key, spots });
   return spots;
 }
+/** Ground factor under which land for sale with clearly better ground is the better way on. */
+const LEAN_GROUND = 0.9;
+/** The place on land for sale to buy for: the player's own ground for this kind is lean or gone. */
+export function landWorth(builder: Builder, defId: string): GroundSpot | null {
+  if (!stationDef(defId).terrain || !builder.territory) return null;
+  const spots = knownGround(builder, defId);
+  if (spots.some((s) => !s.toBuy && s.factor >= LEAN_GROUND)) return null;
+  return spots.find((s) => s.toBuy) ?? null;
+}
 /** Whether the player's land still has ground worth a harvester of this kind; true for any other. */
 export function hasGround(builder: Builder, defId: string): boolean {
   // a screen's stand-in for a builder knows no ground
