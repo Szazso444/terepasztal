@@ -434,7 +434,7 @@ export const HU_NAMES = {
     substation: {
       name: 'Akkumulátor',
       flavor:
-        'Az oszlophálózatról vételez, és hat csempén belül táplálja a vezetékeket. Ha túl sok vonat fut alatta, mind együtt lassul.',
+        'Oszlopokról veszi az áramot, hat csempén belül táplálja a vezetékeket és a házakat. Ha túl sok vonat fut alatta, mind együtt lassul.',
     },
     hydro_plant: {
       name: 'Vízerőmű',

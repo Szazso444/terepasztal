@@ -305,7 +305,7 @@ const EN = {
     },
     /** read through `ageHint` (src/ui/ruleText.ts), which passes the hours between two checks */
     hint: (hours: number) =>
-      `An age is ready once every goal listed for it is met; under "One of these", one goal is enough. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. A ready age does not begin by itself: a button takes the place of the progress bar beside the date, and the age begins when you enter it. An age that is ready behind it comes next. Engine and wagon recipes open with their age: you can unlock and build only those of the current age or an earlier one, and a recipe held from a later age waits, locked, until that age begins. An engine still needs a line that takes its class.`,
+      `An age is ready once every goal listed for it is met. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. A ready age does not begin by itself: a button takes the place of the progress bar beside the date, and the age begins when you enter it. An age that is ready behind it comes next. Engine and wagon recipes open with their age: you can unlock and build only those of the current age or an earlier one, and a recipe held from a later age waits, locked, until that age begins. An engine still needs a line that takes its class.`,
     /** a locked item of the build bar: the age that opens it, and the one to reach before that */
     unlocksIn: (age: string) => `Locked. Unlocks in the ${age}`,
     reachFirst: (age: string) => `Reach the ${age} first.`,
@@ -528,7 +528,8 @@ const EN = {
     poles: (n: number) => `${n} ${n === 1 ? 'pole' : 'poles'}`,
     plants: (n: number) => (n === 1 ? 'a Power Plant' : `Power Plants (${n})`),
     batteries: (n: number) => `${n} ${n === 1 ? 'Battery' : 'Batteries'}`,
-    plantAlone: 'Chain Power Line poles to the rails, or put up pylons to a Battery.',
+    plantAlone:
+      'Carry it to a Battery with pylons or Power Line poles. While no Battery stands, poles beside the rails feed the wires.',
     batteryAlone: 'Needs pylons or Power Line poles from a Power Plant.',
     noPlant: 'No Power Plant behind these wires: carry them on to one.',
     behind: (rate: number) => `Its plants make ${amountOf('power', rate)} a week`,
@@ -1084,13 +1085,13 @@ const EN = {
       facing: (r: number) =>
         `✓ free tile beside track, front to the rails\nR → other sides\n≤ ${r} tiles: stations draw on it too`,
       powerLine:
-        'On track or any free tile. Poles link within 2 tiles of each other and of a Power Plant; rails within 1 tile of a live pole are powered.',
+        'On track or any free tile. Poles link within 2 tiles of each other and of a Power Plant; rails within 1 tile of a live pole are powered. Once a Battery stands, only the wires in a Battery’s reach are.',
       building: '✓ grass · forest · sand · level hill',
       works: '✓ grass · forest · sand · level hill\n↔ nearest store · no track needed',
       deposit: (k: string) =>
         `✓ ${k} deposit, marked on the map\n↔ nearest store · no track needed`,
       plant:
-        '✓ grass · forest · sand · level hill\n→ Power Line poles → rails\n→ pylons (Electric Age) → Battery',
+        '✓ grass · forest · sand · level hill\n→ Power Line poles or pylons → Battery → rails, houses\nno Battery yet: poles beside the rails are enough',
       pylon:
         '✓ grass · forest · sand · level hill; not on track or road\n≤ 8 tiles: another pylon · ≤ 4: Power Plant, Battery\ndrag → a whole line',
       reclass:

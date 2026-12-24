@@ -8,6 +8,8 @@ import type { Rng } from '../engine/rng';
 import { forAll, shrinkArray, shrinkInt } from '../testing/property';
 import { scaleReference } from './assetScale';
 import {
+  SEASON_TUFTS,
+  TUFT_COLOURS,
   bakedShadow,
   castReach,
   contactShadow,
@@ -1068,5 +1070,17 @@ describe('the feet the weeds grow from', () => {
       },
       { shrink: shrinkBuilding },
     );
+  });
+});
+
+describe('the tufts in winter', () => {
+  it('are paler than the grass of any ground', () => {
+    const value = (c: number) => (c >> 16) + ((c >> 8) & 255) + (c & 255),
+      winter = SEASON_TUFTS.winter!;
+    for (const ground of Object.values(TUFT_COLOURS))
+      for (const shade of [0, 1]) {
+        expect(value(winter.blade[shade])).toBeGreaterThan(value(ground.blade[shade]) + 60);
+        expect(value(winter.highlight[shade])).toBeGreaterThan(value(ground.highlight[shade]) + 60);
+      }
   });
 });

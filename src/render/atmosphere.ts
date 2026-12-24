@@ -19,6 +19,14 @@ export function steelNight(night: number): number {
 }
 
 /**
+ * How much of the night's colour steel takes at `night`: it keeps a little of its own light, so
+ * that brackets and bows do not sink into the dark grass.
+ */
+export function steelShare(night: number): number {
+  return 1 - 0.3 * night;
+}
+
+/**
  * Set `object.tint` to `rgb` unless it shows that already. Pixi's setter converts the value through
  * its shared `Color` even when nothing changes, and that conversion makes garbage; reading `tint`
  * makes none (#559).

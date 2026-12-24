@@ -115,12 +115,13 @@ describe('the ages the player reads about', () => {
     expect(STR.ages.goal.population).not.toMatch(/population/i);
   });
 
-  it('heads a group of alternatives, says when it is met, and the hint names the heading', () => {
+  it('heads a group of alternatives, says when it is met, and the hint names the heading while an age has one', () => {
     const heading = STR.ages.anyOf.replace(/:\s*$/, '');
     expect(heading.trim()).not.toBe('');
     expect(STR.ages.anyOfMet).not.toBe(STR.ages.anyOf);
-    // the hint explains the heading the card shows, so a rewording of one must reach the other
-    expect(STR.ages.hint(1)).toContain(heading);
+    // the hint explains the heading only while some card shows it
+    const shown = AGE_DEFS.some((a) => a.goals.some((g) => 'anyOf' in g));
+    expect(STR.ages.hint(1).includes(heading)).toBe(shown);
   });
 });
 

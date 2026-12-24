@@ -1,3 +1,4 @@
+import type { Season } from '../sim/weather';
 import { lampMask, wornPixels } from './landmarkDraw';
 import { ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
 import type { FrameInfo } from '../engine/atlas';
@@ -12,6 +13,7 @@ import {
   footContour,
   footShade,
   PEBBLE_COLOURS,
+  SEASON_TUFTS,
   TUFT_COLOURS,
   type Foot,
   type FootGround,
@@ -622,7 +624,11 @@ export class SurfaceAssets {
    * shape drawn every frame. Each building has its own: the caller owns and destroys it. Null when
    * nothing grows.
    */
-  weeds(items: readonly (Tuft | Pebble)[], ground: FootGround): AnchoredTexture | null {
+  weeds(
+    items: readonly (Tuft | Pebble)[],
+    ground: FootGround,
+    season: Season = 'summer',
+  ): AnchoredTexture | null {
     if (!items.length || ground === 'none') return null;
     let x0 = Infinity,
       x1 = -Infinity,
@@ -639,7 +645,7 @@ export class SurfaceAssets {
     canvas.width = Math.ceil((x1 - x0) * R);
     canvas.height = Math.ceil((y1 - y0) * R);
     const ctx = canvas.getContext('2d')!,
-      { blade, highlight } = TUFT_COLOURS[ground];
+      { blade, highlight } = SEASON_TUFTS[season] ?? TUFT_COLOURS[ground];
     ctx.setTransform(R, 0, 0, R, -x0 * R, -y0 * R);
     ctx.lineCap = 'round';
     for (const it of items) {

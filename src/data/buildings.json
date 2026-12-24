@@ -206,7 +206,7 @@
   {
     "id": "substation",
     "name": "Battery",
-    "flavor": "Taps the pole grid and feeds the wires within six tiles. Too many trains under one and they all slow together.",
+    "flavor": "Takes the current from pylons or poles, feeds the wires within six tiles and lights the houses there. Too many trains under one and they all slow together.",
     "cost": {
       "iron": 24,
       "stone": 20,

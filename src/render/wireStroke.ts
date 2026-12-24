@@ -12,7 +12,7 @@ import type { Vec2 } from '../engine/iso';
 /** Widths in world px. */
 export const WEIGHT = {
   contact: 1.05,
-  carrier: 0.65,
+  carrier: 0.5,
   dropper: 0.35,
   bracket: 1,
   stay: 0.65,
@@ -33,7 +33,7 @@ export const WIRE_DEAD = 0xa3a7b0;
 /** How bright a wire's lower side is against its upper: the light is upper left. */
 export const SHADOW_SIDE = 0.6;
 /** A wire's lit side in deep night: as dark a grey-blue as the masts' steel there. */
-const MOON = 0x64718a;
+const MOON = 0x586580;
 
 /** The colour of a wire of colour `day` at `night` (0 day .. 1 deep night). */
 export function moonlit(day: number, night: number): number {
@@ -68,6 +68,11 @@ export interface Stroke {
   taper?: number;
   /** how solid it is, for a soft shadow; 1 where not given */
   fade?: number;
+  /** dark all over, without the lit upper side: a wire over pale ground */
+  flat?: boolean;
+  /** never fainter than this, nor thinner than `minPx` on the screen: a wire seen from far off */
+  minSolid?: number;
+  minPx?: number;
 }
 
 /**
@@ -82,13 +87,19 @@ const SHADES = 16,
   ROWS = 4;
 /** How dark a wire is at its insulators, against its middle. */
 const END_SHADE = 0.68;
+/** A flat wire is this much darker still than a lit wire's lower side. */
+const FLAT_DARK = 0.92;
 
 /**
  * A strip texture: `columns` colours side by side, and for each of `STEPS` opacities a block of
  * four rows, clear, full, full, clear, which linear filtering turns into a soft edge. The two
  * lower rows are `lower` as bright as the two upper.
  */
-export function stripTexture(columns: readonly number[], lower = 1): Texture {
+export function stripTexture(
+  columns: readonly number[],
+  lower: (column: number) => number = () => 1,
+  upper: (column: number) => number = () => 1,
+): Texture {
   const w = columns.length,
     h = STEPS * ROWS,
     data = new Uint8Array(w * h * 4);
@@ -96,7 +107,7 @@ export function stripTexture(columns: readonly number[], lower = 1): Texture {
     for (let row = 0; row < ROWS; row++)
       columns.forEach((rgb, x) => {
         const i = ((step * ROWS + row) * w + x) * 4,
-          light = row < ROWS / 2 ? 1 : lower;
+          light = row < ROWS / 2 ? upper(x) : lower(x);
         data[i] = Math.round(((rgb >> 16) & 255) * light);
         data[i + 1] = Math.round(((rgb >> 8) & 255) * light);
         data[i + 2] = Math.round((rgb & 255) * light);
@@ -109,12 +120,15 @@ export function stripTexture(columns: readonly number[], lower = 1): Texture {
 
 let shadeStrip: Texture | null = null;
 function shades(): Texture {
+  // the shades of a wire with its upper side lit, and after them the same of a flat dark one
+  const flat = (x: number) => (x < SHADES ? 1 : SHADOW_SIDE * FLAT_DARK);
   return (shadeStrip ??= stripTexture(
-    Array.from({ length: SHADES }, (_, i) => {
-      const v = Math.round(255 * (END_SHADE + ((1 - END_SHADE) * i) / (SHADES - 1)));
+    Array.from({ length: SHADES * 2 }, (_, i) => {
+      const v = Math.round(255 * (END_SHADE + ((1 - END_SHADE) * (i % SHADES)) / (SHADES - 1)));
       return (v << 16) | (v << 8) | v;
     }),
-    SHADOW_SIDE,
+    (x) => (x < SHADES ? SHADOW_SIDE : flat(x)),
+    flat,
   ));
 }
 
@@ -130,10 +144,10 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
   for (const s of strokes) {
     if (s.fine && scale < FAR_SCALE) continue;
     const onScreen = s.width * scale,
-      solid = Math.min(1, onScreen) * (s.fade ?? 1),
+      solid = Math.max(s.minSolid ?? 0, Math.min(1, onScreen) * (s.fade ?? 1)),
       step = Math.max(1, Math.min(STEPS, Math.ceil(solid * STEPS))),
       // the texture's soft edges take a third of the strip
-      halfAt = (width: number) => (Math.max(1, width * scale) / scale) * 0.75,
+      halfAt = (width: number) => (Math.max(s.minPx ?? 1, width * scale) / scale) * 0.75,
       // the width at point i of the stroke
       wide = (i: number) =>
         s.taper === undefined
@@ -144,7 +158,11 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
       u = (i: number) =>
         s.colour !== undefined
           ? (s.colour + 0.5) / columns
-          : (Math.max(0, Math.min(1, s.shade?.[i] ?? 1)) * (columns - 1) + 0.5) / columns;
+          : // the shade strip holds the lit shades and then the flat ones
+            (Math.max(0, Math.min(1, s.shade?.[i] ?? 1)) * (SHADES - 1) +
+              (s.flat ? SHADES : 0) +
+              0.5) /
+            columns;
     for (let i = 1; i < s.pts.length; i++) {
       // taken left to right, so that the strip's first row is the one on top
       const back = s.pts[i].x < s.pts[i - 1].x,
@@ -200,7 +218,7 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
     });
     geometry.batchMode = 'batch';
     super({ geometry, texture: palette ?? shades() });
-    this.columns = palette ? palette.width : SHADES;
+    this.columns = palette ? palette.width : SHADES * 2;
     this.cullable = true;
     (this as unknown as { _roundPixels: number })._roundPixels = UNROUNDED;
     // its box, kept so that culling does not measure the vertices each frame
@@ -228,6 +246,12 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
     }
     if (x1 < x0) x0 = x1 = y0 = y1 = 0;
     Object.assign(this.box, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+  }
+
+  /** Every line dark all over, or lit on its upper side. */
+  setFlat(flat: boolean) {
+    if (this.strokes.every((s) => !!s.flat === flat)) return;
+    this.set(this.strokes.map((s) => ({ ...s, flat })));
   }
 
   /** The screen scale moved: the widths are worked out again when it moved enough to show. */

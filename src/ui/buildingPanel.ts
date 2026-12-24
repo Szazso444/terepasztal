@@ -287,7 +287,8 @@ export class BuildingPanel {
     if (!def.bridge) {
       const rows = recipeRows(b, this.builder.buildingSwitches(b));
       if (rows.length) body.append(this.recipePicker(b, rows));
-      else body.append(row(STR.building.recipe, BuildingPanel.recipeText(b.id, b)));
+      else if (!def.substation)
+        body.append(row(STR.building.recipe, BuildingPanel.recipeText(b.id, b)));
       if (buildingRecipe(b).out.power)
         body.append(el('p', { class: 'dim', text: STR.building.feedsGrid }));
       if (this.grid)
@@ -302,15 +303,19 @@ export class BuildingPanel {
         const where = own === stores.global ? STR.supply.yourStock : own ? stores.label(own) : '';
         if (where) body.append(row(STR.supply.takesGives, where));
       }
-      body.append(row(STR.building.rate, STR.station.perWeek(Math.round(b.rate * 10) / 10)));
-      body.append(row(STR.building.maxRate, STR.station.perWeek(buildingRate(b))));
+      // a Battery makes nothing: it passes the current on
+      const makes = !def.substation;
+      if (makes) {
+        body.append(row(STR.building.rate, STR.station.perWeek(Math.round(b.rate * 10) / 10)));
+        body.append(row(STR.building.maxRate, STR.station.perWeek(buildingRate(b))));
+      }
       body.append(row(STR.building.status, st.text, st.cls));
-      body.append(row(STR.building.progress, `${Math.round(b.acc * 100)}%`));
+      if (makes) body.append(row(STR.building.progress, `${Math.round(b.acc * 100)}%`));
       body.append(row(STR.building.crew, String(BuildingPanel.crew(b))));
       const made = Object.entries(b.made ?? {})
         .map(([k, v]) => chipToken({ id: k, amount: String(Math.round(v)), short: false }))
         .join(', ');
-      body.append(row(STR.building.made, made || '-'));
+      if (makes) body.append(row(STR.building.made, made || '-'));
       for (const k of Object.keys(buildingRecipe(b).out))
         for (const [label, n] of this.held(b, k, store)) body.append(row(namesRich([k]), label(n)));
       if (this.carried(b)) body.append(el('p', { class: 'dim', text: STR.supply.carryHint }));

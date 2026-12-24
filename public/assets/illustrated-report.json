@@ -2066,6 +2066,118 @@
       ]
     },
     {
+      "id": "electric-mast_end-0",
+      "source": "assets/source/electric-2026-12-23/mast_end-0.png",
+      "frames": [
+        "structures/mast_end_0"
+      ]
+    },
+    {
+      "id": "electric-mast_end-1",
+      "source": "assets/source/electric-2026-12-23/mast_end-1.png",
+      "frames": [
+        "structures/mast_end_1"
+      ]
+    },
+    {
+      "id": "electric-mast_end-2",
+      "source": "assets/source/electric-2026-12-23/mast_end-2.png",
+      "frames": [
+        "structures/mast_end_2"
+      ]
+    },
+    {
+      "id": "electric-mast_end-3",
+      "source": "assets/source/electric-2026-12-23/mast_end-3.png",
+      "frames": [
+        "structures/mast_end_3"
+      ]
+    },
+    {
+      "id": "electric-mast_end-4",
+      "source": "assets/source/electric-2026-12-23/mast_end-4.png",
+      "frames": [
+        "structures/mast_end_4"
+      ]
+    },
+    {
+      "id": "electric-mast_end-5",
+      "source": "assets/source/electric-2026-12-23/mast_end-5.png",
+      "frames": [
+        "structures/mast_end_5"
+      ]
+    },
+    {
+      "id": "electric-mast_end-6",
+      "source": "assets/source/electric-2026-12-23/mast_end-6.png",
+      "frames": [
+        "structures/mast_end_6"
+      ]
+    },
+    {
+      "id": "electric-mast_end-7",
+      "source": "assets/source/electric-2026-12-23/mast_end-7.png",
+      "frames": [
+        "structures/mast_end_7"
+      ]
+    },
+    {
+      "id": "electric-mast_end-8",
+      "source": "assets/source/electric-2026-12-23/mast_end-8.png",
+      "frames": [
+        "structures/mast_end_8"
+      ]
+    },
+    {
+      "id": "electric-mast_end-9",
+      "source": "assets/source/electric-2026-12-23/mast_end-9.png",
+      "frames": [
+        "structures/mast_end_9"
+      ]
+    },
+    {
+      "id": "electric-mast_end-10",
+      "source": "assets/source/electric-2026-12-23/mast_end-10.png",
+      "frames": [
+        "structures/mast_end_10"
+      ]
+    },
+    {
+      "id": "electric-mast_end-11",
+      "source": "assets/source/electric-2026-12-23/mast_end-11.png",
+      "frames": [
+        "structures/mast_end_11"
+      ]
+    },
+    {
+      "id": "electric-mast_end-12",
+      "source": "assets/source/electric-2026-12-23/mast_end-12.png",
+      "frames": [
+        "structures/mast_end_12"
+      ]
+    },
+    {
+      "id": "electric-mast_end-13",
+      "source": "assets/source/electric-2026-12-23/mast_end-13.png",
+      "frames": [
+        "structures/mast_end_13"
+      ]
+    },
+    {
+      "id": "electric-mast_end-14",
+      "source": "assets/source/electric-2026-12-23/mast_end-14.png",
+      "frames": [
+        "structures/mast_end_14"
+      ]
+    },
+    {
+      "id": "electric-mast_end-15",
+      "source": "assets/source/electric-2026-12-23/mast_end-15.png",
+      "frames": [
+        "structures/mast_end_15"
+      ]
+    },
+    {
       "id": "electric-power_line-x",
       "source": "assets/source/electric-2026-12-23/power_line-x.png",
       "frames": [
@@ -2207,15 +2319,15 @@
       }
     },
     "structures": {
-      "frames": 201,
-      "uniqueImages": 103,
-      "width": 4025,
-      "height": 3095,
+      "frames": 217,
+      "uniqueImages": 119,
+      "width": 4069,
+      "height": 3409,
       "capped": {
-        "texels": 9719155,
+        "texels": 9720376,
         "haze": 227281,
-        "solid": 9468709,
-        "white": 73991,
+        "solid": 9469918,
+        "white": 74003,
         "amber": 76767,
         "compressed": 5264
       }

@@ -33,6 +33,8 @@ const grouped = (v: number) => Math.round(v).toLocaleString('en-US').replace(/,/
 const money = (v: number) => `${grouped(v)}\u00a0$`;
 /** A number with a decimal comma. */
 const dec = (v: number, digits = 2) => v.toFixed(digits).replace('.', ',');
+/** The article before a level read as an ordinal: "az 1.", "az 5.", else "a 2.". */
+const az = (level: number) => (level === 1 || level === 5 ? 'az' : 'a');
 /** A number as it is, with a decimal comma. */
 const comma = (v: number) => String(v).replace('.', ',');
 
@@ -239,7 +241,7 @@ export const HU: Strings = {
         `Nincs benne semmi új építeni vagy gyártani: csak az épületek fejleszthetők mostantól ${n}. szintig.`,
     },
     hint: (hours: number) =>
-      `Egy korszak akkor áll készen, ha minden hozzá tartozó cél teljesült; az „Ezek egyike” alatt egy cél is elég. A célokat ${hours === 1 ? 'óránként' : `${hours} óránként`} ellenőrzi a játék. A kész korszak nem kezdődik el magától: a dátum melletti folyamatjelző helyén gomb jelenik meg, és a korszak akkor kezdődik, ha belépsz. Ha mögötte újabb is kész, az következik. A mozdonyok és a kocsik receptjei a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le, a későbbi korszakból megmaradt recept pedig zárolva vár, amíg az a korszak el nem kezdődik. A mozdonynak viszont olyan vonal kell, amely elbírja az osztályát.`,
+      `Egy korszak akkor áll készen, ha minden hozzá tartozó cél teljesült. A célokat ${hours === 1 ? 'óránként' : `${hours} óránként`} ellenőrzi a játék. A kész korszak nem kezdődik el magától: a dátum melletti folyamatjelző helyén gomb jelenik meg, és a korszak akkor kezdődik, ha belépsz. Ha mögötte újabb is kész, az következik. A mozdonyok és a kocsik receptjei a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le, a későbbi korszakból megmaradt recept pedig zárolva vár, amíg az a korszak el nem kezdődik. A mozdonynak viszont olyan vonal kell, amely elbírja az osztályát.`,
     unlocksIn: (age: string) => `Zárolva. Feloldás: ${age}`,
     reachFirst: (age: string) => `Előbb el kell érni: ${age}.`,
     news: {
@@ -265,7 +267,7 @@ export const HU: Strings = {
       wagonsCount: (n: number) => `${n} kocsi`,
       contractsCount: (n: number) => `${n} fajta`,
       need: 'Új szükséglet: {list}',
-      needItem: (good: string, level: number) => `${good}, a ${level}. szintű háztól`,
+      needItem: (good: string, level: number) => `${good}, ${az(level)} ${level}. szintű háztól`,
       needsCount: (n: number) => `${n} szükséglet`,
     },
   },
@@ -417,7 +419,7 @@ export const HU: Strings = {
     plants: (n: number) => (n === 1 ? 'egy erőmű' : `erőművek (${n})`),
     batteries: (n: number) => `${n} akkumulátor`,
     plantAlone:
-      'Vezess villanyoszlopokat a sínekhez, vagy nagyfeszültségű oszlopokat egy akkumulátorhoz.',
+      'Vidd el egy akkumulátorig nagyfeszültségű oszlopokkal vagy villanyoszlopokkal. Amíg nincs akkumulátor, a sín melletti villanyoszlopok táplálják a vezetéket.',
     batteryAlone: 'Erőműtől nagyfeszültségű oszlopok vagy villanyoszlopok kellenek hozzá.',
     noPlant: 'Ezek mögött a vezetékek mögött nincs erőmű: vezesd el őket egyig.',
     behind: (rate: number) =>
@@ -831,13 +833,13 @@ export const HU: Strings = {
       facing: (r: number) =>
         `✓ szabad csempe sín mellett, elejével a sín felé\nR → többi oldal\n≤ ${r} csempe: az állomások is ebből kapnak`,
       powerLine:
-        'Sínre vagy bármilyen szabad csempére. Az oszlopok 2 csempén belül kapcsolódnak egymáshoz és az erőműhöz; egy feszültség alatti oszloptól 1 csempén belül feszültség alá kerül a sín.',
+        'Sínre vagy bármilyen szabad csempére. Az oszlopok 2 csempén belül kapcsolódnak egymáshoz és az erőműhöz; egy feszültség alatti oszloptól 1 csempén belül feszültség alá kerül a sín. Ha már áll akkumulátor, csak az akkumulátorok hatósugarában lévő vezeték él.',
       building: '✓ fű · erdő · homok · sík domb',
       works: '✓ fű · erdő · homok · sík domb\n↔ legközelebbi készlet · sín nem kell',
       deposit: (k: string) =>
         `✓ lelőhely: ${deposit(k)}, a térképen jelölve\n↔ legközelebbi készlet · sín nem kell`,
       plant:
-        '✓ fű · erdő · homok · sík domb\n→ távvezeték-oszlopok → sín\n→ nagyfeszültségű oszlopok (villamos kor) → akkumulátor',
+        '✓ fű · erdő · homok · sík domb\n→ villanyoszlopok vagy nagyfeszültségű oszlopok → akkumulátor → sín, házak\namíg nincs akkumulátor: elég az oszlop a sín mellett',
       pylon:
         '✓ fű · erdő · homok · sík domb; sín és út nem\n≤ 8 csempe: másik oszlop · ≤ 4: erőmű, akkumulátor\nhúzás → egész sor',
       reclass:
@@ -922,7 +924,7 @@ export const HU: Strings = {
   building: {
     title: (name: string, level: number) => `${name} · ${level}. szint`,
     recipe: 'Recept',
-    recipesHead: (level: number) => `Receptek, heti mennyiség a ${level}. szinten`,
+    recipesHead: (level: number) => `Receptek, heti mennyiség ${az(level)} ${level}. szinten`,
     inUse: 'Ez fut',
     use: 'Átállítás',
     recipeFrom: (level: number) => (level > 1 ? `${level}. szinttől` : 'Vagy'),
@@ -3026,7 +3028,7 @@ export const HU: Strings = {
     short: (good: string) => `Hiányzik: ${good.toLowerCase()}. Addig nem épül új ház`,
     unready: (good: string) => `A következő házszinthez itt nincs elég ${good.toLowerCase()}`,
     ageLocked: (level: number) =>
-      `Megteltek a házak: a ${level}. házszint egy későbbi korszakban nyílik meg`,
+      `Megteltek a házak: ${az(level)} ${level}. házszint egy későbbi korszakban nyílik meg`,
     ranks: ['Tanya', 'Falu', 'Kisváros', 'Város'],
     rankUp: (town: string, rank: number) =>
       `${town} mostantól ${['tanya', 'falu', 'kisváros', 'város'][rank]}`,

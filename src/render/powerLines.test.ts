@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
+import { MAST } from '../art/electric';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import {
   PowerLines,
@@ -251,5 +252,35 @@ describe('a line over the rails', () => {
     const [low] = spanWires(pole(0, 1), pole(0, 3), flat, axis);
     const [high] = spanWires(pole(0, 1), pole(0, 3), flat, axis, () => TALL_ARM_M);
     expect((low.from.y - high.from.y) / 6.28).toBeCloseTo(TALL_ARM_M - 5.7, 6);
+  });
+});
+
+describe('a pole line over a railway', () => {
+  const grid = (edges: { a: PowerNode; b: PowerNode }[]) =>
+    ({
+      edges: () => edges.map((e) => ({ ...e, hv: false, live: true })),
+    }) as unknown as PowerGrid;
+
+  it('has its arms over the carrier wire, whichever way the rails run', () => {
+    for (const way of ['x', 'y'] as const) {
+      const at = (along: number, over: number) =>
+          way === 'x' ? pole(along, over) : pole(over, along),
+        a = at(6, 4),
+        b = at(6, 6),
+        lines = new PowerLines(new Container(), flat);
+      lines.onTrack = (x, y) => (way === 'x' ? y : x) === 5;
+      lines.rebuild(grid([{ a, b }]));
+      for (const n of [a, b]) {
+        expect(lines.isTall(n.x, n.y)).toBe(true);
+        // where the pole stands on the screen, and the rail in that column
+        const px = n.x + 0.3,
+          py = n.y - 0.3,
+          column = px - py + poleShift(n.x, n.y) / 32,
+          rail = way === 'x' ? (column + 10) * 16 : (10 - column) * 16,
+          arm = (px + py) * 16 - lines.stretch(n.x, n.y) * TALL_ARM_M * 6.28,
+          carrier = rail - MAST.carrier * 6.28;
+        expect(carrier - arm, `${way} ${n.x},${n.y}`).toBeGreaterThanOrEqual(8);
+      }
+    }
   });
 });
