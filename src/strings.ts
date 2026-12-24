@@ -324,9 +324,7 @@ const EN = {
     },
   },
   overview: {
-    locked: 'UNCHARTED',
     price: (v: number) => `$${v.toLocaleString()}`,
-    buyHint: 'click to buy',
     buyTitle: 'Buy chunk',
     buyConfirm: (v: string) => `Buy this chunk for ${v}?`,
     bought: 'Chunk charted. Neighbouring land is now visible.',
