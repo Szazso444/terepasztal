@@ -1873,7 +1873,9 @@ export class Game implements UiHost {
     this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
       const rail = this.world.railAt(x, y);
       const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
-      return cls && onBeam(cls) ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX } : rail;
+      return this.trainRenderer?.onGuideway && cls && onBeam(cls)
+        ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX }
+        : rail;
     });
     // a shadow on a bridge stays on its deck; under the ground no light throws one
     const shadows = new TrainShadows(
@@ -1884,7 +1886,7 @@ export class Game implements UiHost {
     this.trainRenderer.setOverhead(this.overhead, () => this.season === 'winter');
     this.trainRenderer.shadeless = (x, y) => {
       const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
-      return (!!cls && onBeam(cls)) || this.world.underHill(x, y);
+      return (this.trainRenderer.onGuideway && !!cls && onBeam(cls)) || this.world.underHill(x, y);
     };
     // vehicles still inside an engine shed are hidden until they roll out; a car under the ground
     // is the portals' to hide (`TunnelPortals.dress`), as only they know what shows at a mouth

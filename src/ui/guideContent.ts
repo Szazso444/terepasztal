@@ -324,8 +324,12 @@ function trackPage(): GuidePage {
   };
   const standard = lines.filter((c) => c !== 'narrow');
   const crossedByNarrow = TRACK_ITEMS.filter(
-    (i) => i.kind === 'crossing' && i.cls === 'narrow' && i.cls2 && i.cls2 !== 'narrow',
-  ).map((i) => lineName(i.cls2 as TrackClass));
+    (i) =>
+      i.kind === 'crossing' &&
+      i.cls2 &&
+      i.cls !== i.cls2 &&
+      (i.cls === 'narrow' || i.cls2 === 'narrow'),
+  ).map((i) => lineName((i.cls === 'narrow' ? i.cls2 : i.cls) as TrackClass));
   const terrains = Object.entries(content.track.terrainCost);
   const bridges = BUILDING_DEFS.filter((b) => b.bridge);
   const limitedLines = lines.filter((c) => bridges.some((b) => !bridgeCarries(b.bridge, c)));

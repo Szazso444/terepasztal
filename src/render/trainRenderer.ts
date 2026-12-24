@@ -135,6 +135,11 @@ export class TrainRenderer {
   shadows: TrainShadows | null = null;
   /** whether a place is under the ground, where no light throws one */
   shadeless: ((x: number, y: number) => boolean) | null = null;
+  /**
+   * The train being drawn floats on a guideway: what `ground` and `shadeless` go by where a railway
+   * crosses one on the level, as only the maglev rides at the beam's height there.
+   */
+  onGuideway = false;
   /** How much of its shadow each body part throws now: it comes and goes softly at a portal. */
   private shade = new WeakMap<Container, number>();
   /** The overhead line (overheadLines.ts), which sorts over the trains; none when absent. */
@@ -506,6 +511,7 @@ export class TrainRenderer {
     const seen = new Set<number>();
     this.shadows?.begin();
     for (const t of trains) {
+      this.onGuideway = t.locoDef?.gauge === 'maglev';
       if (!this.modelsIn(t)) continue;
       seen.add(t.id);
       const list = this.ensure(t);
