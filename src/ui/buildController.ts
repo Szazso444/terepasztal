@@ -56,6 +56,7 @@ import type { LandmarkItem } from '../sim/landmarks';
 import { pickAt } from './selectPick';
 import { rules } from '../sim/rules';
 import { HarvestCells, harvestBreakdown, weeklyOutput } from '../sim/stations';
+import { harbourIce, iceMul } from '../sim/ice';
 import type { Season } from '../sim/weather';
 import { facingRotation, nextToolRotation, toolRotations, turnsStation } from './toolRotation';
 import {
@@ -143,6 +144,8 @@ export interface PlacingOut<C = unknown> {
   label(text: string | null, corner: Point | null): void;
   /** the season the yield is worked out for: the one production runs in */
   season(): Season;
+  /** the frost the waters freeze by, as production reads it: a harbour in the ice lands less */
+  frost(): number;
 }
 
 /**
@@ -2589,7 +2592,8 @@ export class BuildController {
           }
         : null;
     const season = out.season();
-    const build = (at: Tile) => () => out.content(this.placingDoc(at.x, at.y, defId, season));
+    const build = (at: Tile) => () =>
+      out.content(this.placingDoc(at.x, at.y, defId, season, out.frost()));
     if (onField)
       out.stack.hover(
         here?.key ?? null,
@@ -2609,12 +2613,12 @@ export class BuildController {
     }
     // what it says follows the funds, the season and the tuning, a few times a second
     out.stack.update(at.key, build(at));
-    const b = this.placingYield(at.x, at.y, defId, season);
+    const b = this.placingYield(at.x, at.y, defId, season, out.frost());
     out.label(b === null ? null : yieldLabel(b), b === null ? null : this.cornerOnScreen(at));
   }
 
   /** The placing tooltip of a `defId` on (x, y) in `season`. */
-  private placingDoc(x: number, y: number, defId: string, season: Season): TipDoc {
+  private placingDoc(x: number, y: number, defId: string, season: Season, frost: number): TipDoc {
     const def = stationDef(defId);
     const check = this.builder.checkStation(x, y, defId, this.rot);
     return placingTip({
@@ -2622,7 +2626,17 @@ export class BuildController {
       // goods a store is short of are chips here, as in the status line (resTokens.ts)
       refusal: check.ok ? null : (placementReason(check) ?? ''),
       breakdown: check.ok
-        ? harvestBreakdown(this.builder.map, x, y, defId, 1, season, rules)
+        ? harvestBreakdown(
+            this.builder.map,
+            x,
+            y,
+            defId,
+            1,
+            season,
+            rules,
+            undefined,
+            this.placingIce(x, y, defId, frost),
+          )
         : null,
       cargo: def.produces.filter((p) => p.level <= 1).map((p) => p.cargo),
       weeklyAtLevel1: weeklyOutput(1, 1),
@@ -2630,10 +2644,32 @@ export class BuildController {
   }
 
   /** Units a week a level 1 `defId` would make on (x, y), null where it cannot stand. */
-  private placingYield(x: number, y: number, defId: string, season: Season): number | null {
+  private placingYield(
+    x: number,
+    y: number,
+    defId: string,
+    season: Season,
+    frost: number,
+  ): number | null {
     if (!this.builder.checkStation(x, y, defId, this.rot).ok) return null;
-    const b = harvestBreakdown(this.builder.map, x, y, defId, 1, season, rules, this.placingCells);
+    const b = harvestBreakdown(
+      this.builder.map,
+      x,
+      y,
+      defId,
+      1,
+      season,
+      rules,
+      this.placingCells,
+      this.placingIce(x, y, defId, frost),
+    );
     return b?.perWeek ?? null;
+  }
+
+  /** What the ice would leave of a level 1 `defId` on (x, y), turned as held: 1 but for a harbour. */
+  private placingIce(x: number, y: number, defId: string, frost: number): number {
+    const site = { def: stationDef(defId), x, y, rot: this.rot };
+    return iceMul(harbourIce(this.builder.map, frost, site), 1);
   }
 
   /** Where a tile's top corner is on the screen, in the canvas's pixels. */
