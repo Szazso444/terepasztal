@@ -156,31 +156,16 @@ export function pantographPicture(
 }
 
 /**
- * The soft dark it casts on the roof, in world px from its foot: along the single arm's reach, and
- * under the base frame where none is painted.
+ * The soft dark the base frame casts to the lower right where the roof has none painted, in world
+ * px from its foot. A painted frame has its shadow in the body's picture.
  */
-export function shadowStrokes(
-  kind: PantographFit['kind'],
-  pose: PantographPose,
-  knee = -1,
-  painted = false,
-): Stroke[] {
+export function shadowStrokes(pose: PantographPose, painted = false): Stroke[] {
+  if (painted) return [];
   const at = (f: number): Vec2 => ({
-      x: (pose.along.x * f) / TILE_M + SHADOW_OFF.x,
-      y: (pose.along.y * f) / TILE_M + SHADOW_OFF.y,
-    }),
-    out: Stroke[] = [];
-  if (kind === 'arm')
-    out.push({ pts: [at(-knee * 0.4), at(knee * 1.6)], width: 1.4, colour: 0, fade: 0.3 });
-  // under the frame of a raised one, on every roof: a soft edge to the lower right
-  if (!painted || pose.raised > 0.5)
-    out.push({
-      pts: [at(-FRAME_LONG_M), at(FRAME_LONG_M)],
-      width: painted ? 2.2 : 3.6,
-      colour: 0,
-      fade: 0.3,
-    });
-  return out;
+    x: (pose.along.x * f) / TILE_M + SHADOW_OFF.x,
+    y: (pose.along.y * f) / TILE_M + SHADOW_OFF.y,
+  });
+  return [{ pts: [at(-FRAME_LONG_M), at(FRAME_LONG_M)], width: 3.6, colour: 0, fade: 0.3 }];
 }
 
 interface Drawn {
@@ -284,11 +269,10 @@ export class Pantographs {
       if (wire) d.wire = wire;
       else if (!d.lift) d.wire = null;
       const pose = pantographPose(carrier, fit, wire ?? d.wire, d.lift);
-      const knee = fit.kneeForward ? 1 : -1,
-        picture = pantographPicture(fit.kind, carrier.angle, pose, fit.kneeForward);
+      const picture = pantographPicture(fit.kind, carrier.angle, pose, fit.kneeForward);
       d.shadow.position.set(pose.base.x, pose.base.y);
       d.shadow.rescale(this.lines.screenScale);
-      d.shadow.set(shadowStrokes(fit.kind, pose, knee, fit.painted));
+      d.shadow.set(shadowStrokes(pose, fit.painted));
       if (d.stand) this.show(d.stand, pantographBaseFrame(carrier.angle), pose.base.x, pose.base.y);
       this.show(d.arms, picture.frame, picture.x, picture.y);
       d.view.visible = true;

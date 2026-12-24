@@ -291,13 +291,13 @@ describe('the laws of a wire', () => {
       }
   });
 
-  it('is one colour and opacity from end to end by day', () => {
+  it('is one colour and opacity from end to end by day, the contact wire with its pale edge', () => {
     const pts = [
       { x: 0, y: 0 },
       { x: 10, y: 0 },
       { x: 20, y: 0 },
     ];
-    const { uvs } = stripGeometry([{ pts, width: 1, flat: true, shade: [0, 0.5, 1] }], 2, 32);
+    const { uvs } = stripGeometry([{ pts, width: 1, look: 'edged', shade: [0, 0.5, 1] }], 2, 48);
     const columns = uvs.filter((_, i) => i % 2 === 0),
       rows = uvs.filter((_, i) => i % 2 === 1);
     expect(new Set(columns).size).toBe(1);
