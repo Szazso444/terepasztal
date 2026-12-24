@@ -17,6 +17,7 @@ import {
   wireAt,
   type Ground,
   type Wire,
+  liesOn,
 } from './powerLines';
 import type { StrokeMesh } from './wireStroke';
 
@@ -522,3 +523,29 @@ describe('from far off', () => {
   });
 });
 const wireAtMiddle = (wires: Wire[]) => wireAt(wires[0], 0.5);
+
+describe('the earth wire', () => {
+  it('never lies along a phase for a visible stretch, whichever way the span runs', () => {
+    let hung = 0;
+    for (const far of [5, 8, 12])
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2,
+          b = pylon(Math.round(Math.cos(a) * far), Math.round(Math.sin(a) * far));
+        for (const line of ['x', 'y'] as const) {
+          const wires = spanWires(pylon(0), b, flat, () => line),
+            earth = wires.find((w) => w.kind === 'earth');
+          if (!earth) continue;
+          hung++;
+          expect(
+            liesOn(
+              earth,
+              wires.filter((w) => w !== earth),
+            ),
+            `${far} way ${k} ${line}`,
+          ).toBeLessThanOrEqual(0.2);
+        }
+      }
+    // left out only where it must be
+    expect(hung).toBeGreaterThan(100);
+  });
+});

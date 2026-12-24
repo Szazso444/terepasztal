@@ -25,7 +25,7 @@ export const WEIGHT = {
   down: 0.65,
   /** off a pylon's low arm to a Battery: thinner than the trunk line */
   tap: 0.42,
-  earth: 0.5,
+  earth: 0.34,
 } as const;
 
 /** The colour of a wire with current, a soft blue-grey brown, and of one without, plain steel. */

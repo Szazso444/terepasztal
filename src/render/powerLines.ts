@@ -224,6 +224,8 @@ export interface Wire {
   at: [Vec2, Vec2];
   /** the side of the line it runs on: -1 or 1, 0 on top */
   side: number;
+  /** the share of its length it sags by, where not its kind's own */
+  sag?: number;
 }
 /** the world-pixel point of the ground at the middle of a node's corner tile */
 export type Ground = (at: PowerNode) => Point;
@@ -769,10 +771,56 @@ export function spanWires(
       side = (t: Tie[]) => way.x * (t[1].at.y - t[0].at.y) - way.y * (t[1].at.x - t[0].at.x);
     if (side(from) * side(to) < 0) to.reverse();
   }
-  return from.map((t, i) => {
+  const hung = from.map((t, i) => {
     const earth = hv && i === from.length - 1;
     return wire(t, to[i], earth ? 'earth' : hv ? 'high' : 'pole', earth ? 0 : i % 2 ? 1 : -1);
   });
+  return hv ? apart(hung) : hung;
+}
+
+/** The sags the earth wire may hang by, its own first: a taut wire is what it looks to be. */
+const EARTH_SAGS = [SAG / 4, 0, SAG / 2, SAG * 0.75, SAG];
+/** An earth wire this near a phase, px, lies on it; over more than `LIES` of its span it shows. */
+const NEAR_PX = 2.5,
+  LIES = 0.2,
+  EARTH_FADE = 0.55;
+
+/** The share of the middle of the span over which `w` runs within `NEAR_PX` of one of `others`. */
+export function liesOn(w: Wire, others: readonly Wire[]): number {
+  const lines = others.map((o) =>
+    Array.from({ length: SEGMENTS * 4 + 1 }, (_, i) => wireAt(o, i / (SEGMENTS * 4))),
+  );
+  let near = 0;
+  const N = 32;
+  for (let i = 0; i <= N; i++) {
+    const p = wireAt(w, 0.1 + (0.8 * i) / N);
+    if (
+      lines.some((line) =>
+        line.some((q) => (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) < NEAR_PX * NEAR_PX),
+      )
+    )
+      near++;
+  }
+  return near / (N + 1);
+}
+
+/**
+ * The span with its earth wire hung clear of the phases: by the sag that keeps it off them
+ * longest, and left out where every one of them would have it lie along a phase.
+ */
+function apart(wires: Wire[]): Wire[] {
+  const earth = wires.find((w) => w.kind === 'earth');
+  if (!earth) return wires;
+  const phases = wires.filter((w) => w !== earth);
+  let best = earth,
+    least = liesOn(earth, phases);
+  for (const sag of EARTH_SAGS.slice(1)) {
+    if (!least) break;
+    const hung = { ...earth, sag },
+      lies = liesOn(hung, phases);
+    if (lies < least) [best, least] = [hung, lies];
+  }
+  return wires.flatMap((w) => (w !== earth ? [w] : least > LIES ? [] : [best]));
 }
 
 /**
@@ -844,13 +892,15 @@ export function sagControl(w: Wire): Point {
   // a lead down to a Battery hangs tauter; the earth wire tauter still, so that it stays clear of
   // the phases under it
   const sag =
-    w.kind === 'earth'
-      ? SAG / 4
-      : w.kind === 'down' || w.kind === 'tap' || w.kind === 'drop'
-        ? SAG / 2
-        : w.kind === 'lead'
-          ? SAG * 2
-          : SAG;
+    w.sag !== undefined
+      ? w.sag
+      : w.kind === 'earth'
+        ? SAG / 4
+        : w.kind === 'down' || w.kind === 'tap' || w.kind === 'drop'
+          ? SAG / 2
+          : w.kind === 'lead'
+            ? SAG * 2
+            : SAG;
   // a lead that falls almost straight would hang like a plumb line: it bellies to its own side
   const aside =
     (w.kind === 'down' || w.kind === 'tap') && Math.abs(dx) < Math.abs(dy) * 0.35
@@ -897,11 +947,13 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
     shade,
     width: WIDTHS[w.kind],
     // from far off the wires must still join the pylons
-    ...((w.kind === 'high' || w.kind === 'earth' || w.kind === 'down') && {
+    ...((w.kind === 'high' || w.kind === 'down') && {
       minSolid: 0.9,
       minPx: 1.5,
     }),
     ...(w.kind === 'tap' && { minSolid: 0.7, minPx: 1.1 }),
+    // the earth wire carries nothing: paler than the phases
+    ...(w.kind === 'earth' && { fade: EARTH_FADE, minSolid: EARTH_FADE, minPx: 1 }),
     // from far off one side of a pylon's line stands for both
     fine: w.kind === 'earth' || (w.kind === 'high' && w.side < 0),
   };
