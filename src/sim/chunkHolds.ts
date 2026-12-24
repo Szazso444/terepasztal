@@ -47,7 +47,9 @@ export function chunkHolds(
     .filter((l) => l.share >= MIN_SHARE)
     .sort((a, b) => b.share - a.share)
     .slice(0, MAX_NAMED);
-  return { water: tiles ? Math.round((water / tiles) * 100) : 0, land };
+  // 100 is said only of a chunk with no dry tile at all
+  const percent = tiles ? Math.round((water / tiles) * 100) : 0;
+  return { water: dry ? Math.min(99, percent) : percent, land };
 }
 
 /** The names of the biomes of a chunk's land, in the language on screen; empty for a chunk with no dry land. */

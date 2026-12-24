@@ -5,6 +5,8 @@ import { holdsNames, type ChunkHolds } from '../sim/chunkHolds';
 /** A chunk's make-up in a sentence or two: its biomes and its water; empty when it has none to tell. */
 export function holdsLine(h: ChunkHolds): string {
   const O = STR.overview;
+  // more water than not: whatever the dry rest is, the chunk is not land
+  if (h.water > 50 && h.water < 100) return O.holdsMostlyWater(h.water);
   const names = holdsNames(h);
   if (!names.length) return h.water > 0 ? O.holdsOnlyWater : '';
   const land = O.holdsLand(names.length > 1 ? O.holdsAnd(names[0], names[1]) : names[0]);

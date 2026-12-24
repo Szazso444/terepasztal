@@ -286,6 +286,7 @@ export const HU: Strings = {
     holdsLand: (names: string) => `Többnyire ${names}.`,
     holdsAnd: (a: string, b: string) => `${a} és ${b}`,
     holdsWater: (percent: number) => `A terület ${percent}%-a víz.`,
+    holdsMostlyWater: (percent: number) => `Főleg víz · ${percent}%`,
     holdsOnlyWater: 'Nyílt víz: nincs mit építeni rajta.',
     growHeld:
       'A térkép akkor nő túl a szélén, ha elmented és újra betöltöd a játékot. Addig a korábbi hiba miatt semmi sem mentődik automatikusan.',

@@ -358,6 +358,7 @@ const EN = {
     holdsLand: (names: string) => `Mostly ${names}.`,
     holdsAnd: (a: string, b: string) => `${a} and ${b}`,
     holdsWater: (percent: number) => `${percent}% of it is water.`,
+    holdsMostlyWater: (percent: number) => `Mostly water · ${percent}%`,
     holdsOnlyWater: 'Open water: nothing to build on.',
     /** after a loop error the map cannot grow now, since growing stores the game first */
     growHeld:
