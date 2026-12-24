@@ -38,6 +38,8 @@ export const FEEDER_M = MAST_M + 0.35;
 /** No two masts nearer than this, tiles, or in one screen column within this many world px. */
 export const APART = 0.5,
   COLUMN_PX = 12;
+/** A pole line's wire passes no nearer a mast's foot than this on the screen, world px. */
+const WIRE_CLEAR_PX = 10;
 /** A mast keeps this far to the side of a tall pole on the screen, world px. */
 export const POLE_CLEAR_PX = 40;
 /** A mast's foot from the centre line of its track, tiles. */
@@ -111,6 +113,8 @@ export interface OverheadSource {
   shed?(x: number, y: number): boolean | typeof SHED_WALL;
   /** tall poles of the power network that cross the railway, tiles: masts keep off them */
   poles?: readonly Vec2[];
+  /** the wooden pole line's wires on the screen, world px: no mast stands its foot under one */
+  wires?: readonly (readonly Vec2[])[];
   /** the depth what hangs at a tile position stays under, for a building that stands before it */
   cap?(x: number, y: number): number;
 }
@@ -700,6 +704,13 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       if (Math.abs(o.x - w.x) < POLE_CLEAR_PX && Math.abs(o.y - w.y) < 2 * MAST_M * M_PX)
         cost += 12;
     }
+    const at = { x: w.x, y: w.y + source.rail(foot.x, foot.y) };
+    if (
+      source.wires?.some((line) =>
+        line.some((b, i) => i > 0 && offChord(at, line[i - 1], b) < WIRE_CLEAR_PX),
+      )
+    )
+      cost += 12;
     return cost;
   };
   const standingFeet: Vec2[] = [];

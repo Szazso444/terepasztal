@@ -222,12 +222,12 @@ void main() {
     }
     float snow, shine;
     if (${is('post')}) {
-      // the mask's top, laid a world px or two thicker, so that it shows from a step out
+      // the mask's top, laid a world px thicker, so that it shows from a step out, and none on a
+      // lower rim: an arm stays dark underneath against the snow behind it
       vec2 px = 1.0 / vec2(textureSize(uMask, 0));
       float roof = vMask.x < 0.0 ? 0.0 : max(texture(uMask, vMask).r,
-        max(texture(uMask, vMask - vec2(0.0, 3.0 * px.y)).r,
-          texture(uMask, vMask - vec2(0.0, 6.0 * px.y)).r));
-      snow = roof * (1.0 - at(vec2(-1.0, -9.0)));
+        texture(uMask, vMask - vec2(0.0, 3.0 * px.y)).r);
+      snow = roof * (1.0 - at(vec2(-1.0, -9.0))) * at(vec2(0.0, 3.0));
       shine = clamp(0.80 + 0.36 * light + 0.5 * (near - wide), 0.7, 1.0);
       // the grass at its foot is frosted
       c = mix(c, toned(vec3(0.88, 0.92, 0.95), min(light * 1.3 + 0.32, 0.9)), green * 0.85 * winter);
