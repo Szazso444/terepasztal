@@ -92,13 +92,17 @@ function* shrinkWorld(c: World): Iterable<World> {
 /** The ring of chunks the context world adds on every side: wider than any rule reads. */
 const RING = 32;
 
-/** The world's map, and the same world grown by a ring of chunks, as expandSave grows it. */
+/**
+ * The world's map, and the same world grown by a ring of chunks, as expandSave grows it. Without
+ * the mesa: it is laid after these rules and flattens ground they were read on (mesa.test.ts).
+ */
 function worldPlanes(c: World) {
   const chain: SupplyMode = c.full ? 'full' : 'simple';
   const small = generateMapPlanes(
     c.seed,
     { ...c.sliders, w: c.w, h: c.h, originX: c.ox, originY: c.oy },
     chain,
+    null,
   );
   const big = generateMapPlanes(
     c.seed,
@@ -110,6 +114,7 @@ function worldPlanes(c: World) {
       originY: c.oy - RING,
     },
     chain,
+    null,
   );
   return { small, big };
 }
@@ -281,6 +286,7 @@ describe('the biome ids', () => {
       'river',
       'beach',
       'mountain',
+      'mesa',
     ]);
     expect([
       Biome.Plains,
@@ -291,6 +297,8 @@ describe('the biome ids', () => {
       Biome.Ocean,
     ]).toEqual([0, 1, 2, 3, 4, 5]);
     expect([Biome.Lake, Biome.River, Biome.Beach, Biome.Mountain]).toEqual([6, 7, 8, 9]);
+    // a climate as well, after the landforms
+    expect(Biome.Mesa).toBe(10);
     expect(CLIMATES).toBe(6);
   });
 });
