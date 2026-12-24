@@ -21,7 +21,9 @@ import {
   onIsle,
   type IslePiece,
 } from './isle';
+import { mixTint, redStone, stoneTint } from './land/mesaProps';
 import { LOW_LAND, placesFor } from './land/places';
+import { blowWheel, windWheel, type WindWheel } from './land/windWheel';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
@@ -29,6 +31,7 @@ import { Spray } from './spray';
 import isleFeet from './water/isleFeet.json';
 import feet from './water/stoneFeet.json';
 import { AFLOAT, waterLifeFor } from './waterLife';
+import type { WindState } from '../sim/wind';
 import { Terrain, type GameMap } from '../world/tiles';
 
 export interface BankHost {
@@ -86,6 +89,10 @@ interface Placed {
   sunken: boolean;
   /** what the water's shader is told of it */
   stands: StandsInWater | null;
+  /** the tint of its own under the season's: the red country's stones */
+  own: number;
+  /** a windpump's wheel and vane */
+  wheel: WindWheel | null;
 }
 
 const FEET: Readonly<Record<string, readonly number[]>> = { ...feet, ...isleFeet };
@@ -126,11 +133,21 @@ const BURNS: Readonly<
 > = {
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
+  'land_mesa/camp': { x: -5, y: -5, tint: 0xff9a3c, glow: 0.42, pool: 2 },
+  'land_mesa/mine': { x: -2.5, y: -12, tint: 0xffc36a, glow: 0.2, pool: 1 },
 };
+/** What of a land's own things stays in the far view. */
+const FAR_LAND =
+  /^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|saguaro|twisted|bleached)/;
+/** A flame's light sinks by up to this share as it flickers, and how fast. */
+const FLICKER = 0.24;
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
   POOL = 0.75;
-const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
+const spritesOf = (p: Placed) =>
+  p.wheel
+    ? [p.body, p.shade, ...p.wheel.parts]
+    : [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
 /** What takes more room than its foot: a yard keeps well off it. */
 const BULKY = /^isle\/(hut|shelter|wreck|boat|boat_over|nets)$/;
 /** Seconds between two looks at the foam: it breathes very slowly. */
@@ -154,6 +171,8 @@ export class RiverBanks {
   /** Changes when `standing` does. */
   standingVersion = 0;
   private stands = false;
+  /** the windpumps' wheels, by the towers they are on */
+  private readonly wheels = new Set<WindWheel>();
   private piles: readonly StandsInWater[] = [];
 
   /** the bursts of spray where a wave meets a rock of the sea */
@@ -259,7 +278,10 @@ export class RiverBanks {
 
   drop(i: number) {
     if (this.tiles.has(i)) this.stands = false;
-    for (const p of this.tiles.get(i) ?? []) for (const s of spritesOf(p)) s?.destroy();
+    for (const p of this.tiles.get(i) ?? []) {
+      for (const s of spritesOf(p)) s?.destroy();
+      if (p.wheel) this.wheels.delete(p.wheel);
+    }
     this.tiles.delete(i);
     this.floaters.drop(i);
   }
@@ -275,7 +297,8 @@ export class RiverBanks {
     const { context } = this.host;
     // an island's stones are its own (isle.ts), where its pictures are there
     const isle = this.host.atlas.has('isle/hut');
-    for (const piece of [
+    const red = this.host.atlas.has('land_mesa/red_stones');
+    for (const wild of [
       ...(isle && onIsle(map, x, y)
         ? []
         : bankFor(map, x, y, context).filter((p) => !isle || clearOfSpots(map, p))),
@@ -285,6 +308,7 @@ export class RiverBanks {
       // one family of rock to a shore: an island and the spots on a beach have their own
       ...seaRocksFor(map, x, y, context).filter((p) => !isle || !hasOwnRocks(map, p)),
     ]) {
+      const piece = red ? redStone(map, wild) : wild;
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
       if (floats(piece.id)) this.floaters.add(i, piece);
       else if (!this.floaters.held.holds(piece.x, piece.y)) placed.push(this.place(piece));
@@ -343,6 +367,7 @@ export class RiverBanks {
     const shade = under
       ? null
       : (this.sprite(`${key}_shade`, at, ground, scale) ?? this.contact(key, at, ground));
+    const own = stoneTint(host.map, piece.x, piece.y, id);
     if (under) under.alpha = isle ? ISLE_UNDER : UNDER;
     const foam =
       piece.foam && !(foot && host.foams())
@@ -359,12 +384,20 @@ export class RiverBanks {
       : this.sprite(key, at, low || sunken ? ground : host.objects, scale);
     if (body) {
       body.zIndex = depthKey(piece.x, piece.y, 10);
-      body.tint = host.tint();
+      body.tint = mixTint(own, host.tint());
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
     if (body) host.sway?.(body, id, key);
-    const far = FAR_ISLE.test(key);
+    const far = FAR_ISLE.test(key) || FAR_LAND.test(key),
+      wheel =
+        key === 'land_mesa/windpump' && body
+          ? windWheel(atlas, host.objects, body.position, body.zIndex)
+          : null;
+    if (wheel) {
+      this.wheels.add(wheel);
+      for (const s of wheel.parts) s.tint = host.tint();
+    }
     for (const s of [body, shade, under]) if (s && far) s.visible = true;
     const burns = BURNS[key];
     const lit = burns && { x: at.x + burns.x, y: at.y + burns.y },
@@ -421,11 +454,17 @@ export class RiverBanks {
       far,
       sunken,
       stands,
+      own,
+      wheel,
     };
   }
 
   setTint(tint: number) {
-    for (const list of this.tiles.values()) for (const p of list) if (p.body) p.body.tint = tint;
+    for (const list of this.tiles.values())
+      for (const p of list) {
+        if (p.body) p.body.tint = mixTint(p.own, tint);
+        if (p.wheel) for (const s of p.wheel.parts) s.tint = tint;
+      }
     this.floaters.setTint(tint);
     this.spray.setTint(tint);
   }
@@ -440,6 +479,11 @@ export class RiverBanks {
         if (p.glow) p.glow.alpha = night * GLOW;
         if (p.pool) p.pool.alpha = night * POOL;
       }
+  }
+
+  /** The windpumps turn with the wind: `dt` seconds on, 0 while the game is paused. */
+  blow(dt: number, clock: number, wind: WindState) {
+    for (const w of this.wheels) if (w.parts[1].visible) blowWheel(w, dt, clock, wind);
   }
 
   /**
@@ -485,6 +529,13 @@ export class RiverBanks {
           for (const s of spritesOf(p))
             if (s)
               s.visible = (near || (p.far && s !== p.foam)) && !gone && !(iced && s === p.under);
+        }
+        if (p.pool && p.glow && moving && this.night > 0) {
+          const burn =
+            1 -
+            FLICKER * (0.5 + 0.28 * Math.sin(clock * 9.1 + p.phase) + 0.22 * Math.sin(clock * 5.3));
+          p.glow.alpha = this.night * GLOW * burn;
+          p.pool.alpha = this.night * POOL * burn;
         }
         if (p.foam) p.foam.alpha = moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + p.phase) : 0.9;
         if (p.rides !== null && p.body)

@@ -7,6 +7,7 @@ import { groundFrame, type BirdSpecies } from '../art/wildlife';
 import { setOwnTint } from './atmosphere';
 import { animalTint } from './ambientLife';
 import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdFlocks';
+import { Soaring, type SoarGround } from './soaring';
 import {
   FRIGHT_RADIUS,
   HOME_CELL,
@@ -37,7 +38,7 @@ export const MAX_WILD = 32;
 /** How long a group's frightened run may take before it is out of sight anyway, seconds. */
 const FLEE_LIMIT = 9;
 
-export interface WildGround {
+export interface WildGround extends Pick<SoarGround, 'shadows' | 'find'> {
   /** nothing on the tile: no track, road, building, field or landmark, and the land is known */
   clear(x: number, y: number): boolean;
   /** a town's tile */
@@ -129,6 +130,8 @@ export class Wildlife {
   enabled = true;
   readonly groups = new Map<number, Group>();
   readonly birds: BirdFlocks;
+  /** the large birds that circle over a place (soaring.ts) */
+  readonly soaring: Soaring;
   private readonly homes = new Map<number, Home | null>();
   private readonly textures = new Map<string, { t: Texture; x: number; y: number }>();
   private readonly birdArt: BirdArt;
@@ -151,6 +154,8 @@ export class Wildlife {
   ) {
     this.birdArt = new BirdArt(atlas);
     this.birds = new BirdFlocks(atlas, layer, land, ground, this.birdArt);
+    this.soaring = new Soaring(atlas, layer, land, ground);
+    this.birds.large = !this.soaring.ready;
   }
 
   // ------------------------------------------------------------------ where they may be
@@ -705,6 +710,7 @@ export class Wildlife {
       world.wind,
       this.still ? 0 : shown * Math.max(0, 1 - world.night / 0.7),
     );
+    this.soaring.update(r, view, this.still ? 0 : shown, world.night);
     if (!shown) {
       for (const g of this.groups.values()) for (const a of g.animals) a.s.visible = false;
       return;

@@ -50,7 +50,7 @@
       "ay": 136
     },
     "land_mesa/wagon_wreck_shade": {
-      "x": 1474,
+      "x": 1550,
       "y": 588,
       "w": 223,
       "h": 54,
@@ -98,7 +98,7 @@
       "ay": 197
     },
     "land_mesa/telegraph_shade": {
-      "x": 874,
+      "x": 950,
       "y": 588,
       "w": 164,
       "h": 62,
@@ -114,7 +114,7 @@
       "ay": 122
     },
     "land_mesa/faded_sign_shade": {
-      "x": 787,
+      "x": 962,
       "y": 668,
       "w": 133,
       "h": 43,
@@ -122,12 +122,12 @@
       "ay": 7
     },
     "land_mesa/windvane": {
-      "x": 928,
+      "x": 121,
       "y": 668,
-      "w": 42,
-      "h": 39,
-      "ax": 21,
-      "ay": 19.5
+      "w": 50,
+      "h": 50,
+      "ax": 25,
+      "ay": 25
     },
     "land_mesa/saguaro_old": {
       "x": 228,
@@ -138,8 +138,8 @@
       "ay": 162
     },
     "land_mesa/saguaro_old_shade": {
-      "x": 1886,
-      "y": 588,
+      "x": 4,
+      "y": 668,
       "w": 109,
       "h": 53,
       "ax": 13.820895522388057,
@@ -154,7 +154,7 @@
       "ay": 142
     },
     "land_mesa/saguaro_shade": {
-      "x": 347,
+      "x": 522,
       "y": 668,
       "w": 94,
       "h": 48,
@@ -170,7 +170,7 @@
       "ay": 87
     },
     "land_mesa/saguaro_young_shade": {
-      "x": 1098,
+      "x": 1223,
       "y": 668,
       "w": 64,
       "h": 34,
@@ -186,7 +186,7 @@
       "ay": 147
     },
     "land_mesa/saguaro_stand_shade": {
-      "x": 4,
+      "x": 179,
       "y": 668,
       "w": 162,
       "h": 49,
@@ -218,7 +218,7 @@
       "ay": 91
     },
     "land_mesa/ocotillo_shade": {
-      "x": 978,
+      "x": 1103,
       "y": 668,
       "w": 112,
       "h": 35,
@@ -258,7 +258,7 @@
       "ay": 142
     },
     "land_mesa/twisted_juniper_shade": {
-      "x": 174,
+      "x": 349,
       "y": 668,
       "w": 165,
       "h": 48,
@@ -274,7 +274,7 @@
       "ay": 136
     },
     "land_mesa/bleached_juniper_shade": {
-      "x": 622,
+      "x": 797,
       "y": 668,
       "w": 157,
       "h": 46,
@@ -312,6 +312,14 @@
       "h": 80,
       "ax": 44,
       "ay": 56
+    },
+    "land_mesa/tumbleweed_rest": {
+      "x": 874,
+      "y": 588,
+      "w": 68,
+      "h": 64,
+      "ax": 34,
+      "ay": 45
     },
     "land_mesa/rockfall_x": {
       "x": 1612,
@@ -354,7 +362,7 @@
       "ay": 190
     },
     "land_mesa/hoodoo_shade": {
-      "x": 1046,
+      "x": 1122,
       "y": 588,
       "w": 212,
       "h": 61,
@@ -370,7 +378,7 @@
       "ay": 86
     },
     "land_mesa/red_boulders_shade": {
-      "x": 449,
+      "x": 624,
       "y": 668,
       "w": 165,
       "h": 47,
@@ -418,7 +426,7 @@
       "ay": 106
     },
     "land_mesa/tilted_block_shade": {
-      "x": 1705,
+      "x": 1781,
       "y": 588,
       "w": 173,
       "h": 54,
@@ -442,7 +450,7 @@
       "ay": 73
     },
     "land_mesa/red_ledge_shade": {
-      "x": 1266,
+      "x": 1342,
       "y": 588,
       "w": 200,
       "h": 58,

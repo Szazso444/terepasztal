@@ -27,6 +27,7 @@ import type { IslePiece } from '../isle';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
+import { mesaPicture } from './mesaProps';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
@@ -49,6 +50,9 @@ export interface PlaceSpot {
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
+  /** the foot of a wall: two tiles off toward -x (toward -y) the land stands higher */
+  wallX: boolean;
+  wallY: boolean;
 }
 
 /** Plants (or stones) of a few kinds that stand together. */
@@ -87,6 +91,8 @@ export interface Place {
   /** whether it fits a tile */
   fits: (s: PlaceSpot) => boolean;
   pieces: readonly PlacePiece[];
+  /** its first so many pieces belong together: it stands only where all of them have room */
+  whole?: number;
 }
 /** What a biome's table gives. */
 export interface PlaceBook {
@@ -120,20 +126,24 @@ export const PLACE_BOOKS: Readonly<Record<string, PlaceBook>> = {
 /** The level from which the high country's table holds on a hill. */
 const HIGH = 4;
 
+/** What stands tall in a drift. */
+const UPRIGHT = /saguaro|juniper|rockfall|red_boulders/;
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
 export const LOW_LAND: ReadonlySet<string> = new Set(
-  Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
+  Object.values(PLACE_BOOKS)
+    .flatMap((b) => b.drifts.flatMap((d) => d.of))
+    .filter((id) => !UPRIGHT.test(id)),
 );
 
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
-  ...LOW_LAND,
+  ...Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.places.flatMap((p) => p.pieces.map((q) => q.id))),
 ]);
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
 const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
@@ -179,7 +189,9 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
       else if (t === Terrain.Water) s.water++;
       if (levelAt(map, x + dx, y + dy) !== level) bank = true;
     }
-  return { ...s, level, bank };
+  const wall = (dx: number, dy: number) =>
+    inside(map, x + dx, y + dy) && levelAt(map, x + dx, y + dy) - level > 1;
+  return { ...s, level, bank, wallX: wall(-2, 0), wallY: wall(0, -2) };
 }
 
 /** What is known of a map's places by tile: the place whose middle it is, or null. */
@@ -225,7 +237,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   const s = spotOf(map, x, y);
   // none on the edge of a level: a hut would hang over it
   if (s.bank) return null;
-  const fit = book.places.filter((p) => p.fits(s));
+  const fit = book.places.filter((p) => p.fits(s) && hasRoom(map, x, y, p));
   let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
   const place = fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;
@@ -239,6 +251,42 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       ...(p.scale && { scale: p.scale }),
       ...(p.flip && { flip: true }),
     }));
+}
+
+/** The nearest piece of a place within a few tiles of (x, y) whose picture is one of `what`. */
+export function pieceNear(map: GameMap, x: number, y: number, what: RegExp) {
+  let best: { x: number; y: number } | null = null,
+    least = Infinity;
+  for (let dy = -FIND; dy <= FIND; dy++)
+    for (let dx = -FIND; dx <= FIND; dx++) {
+      if (dx * dx + dy * dy >= least + 4 || !inside(map, x + dx, y + dy)) continue;
+      for (const p of placeAt(map, x + dx, y + dy) ?? []) {
+        const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+        if (d < least && what.test(p.id)) {
+          least = d;
+          best = { x: p.x, y: p.y };
+        }
+      }
+    }
+  return best;
+}
+const FIND = 7;
+
+/** Whether the pieces of place `p` that belong together have room round tile (x, y). */
+function hasRoom(map: GameMap, x: number, y: number, p: Place) {
+  const level = levelAt(map, x, y);
+  return p.pieces.slice(0, p.whole ?? 0).every((q) => {
+    const px = x + q.x,
+      py = y + q.y,
+      tx = Math.round(px),
+      ty = Math.round(py);
+    if (!bookAt(map, tx, ty) || levelAt(map, tx, ty) !== level) return false;
+    return (map.props.get(ty * map.w + tx) ?? []).every(
+      (o) =>
+        lonely(map, tx, ty, o) ||
+        Math.hypot(tx + o.ox - px, ty + o.oy - py) >= roomOf(q.id) + (isTree(o.kind) ? 0.16 : 0.08),
+    );
+  });
 }
 
 /** What the drifts and places set on tile (x, y). */
@@ -283,6 +331,19 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
   for (const p of near)
     if (Math.round(p.x) === x && Math.round(p.y) === y)
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
+  // the shadow of what the map set there, where the land has a picture of its own for it
+  for (const p of props) {
+    const own = lonely(map, x, y, p) ? null : mesaPicture(map, x, y, p);
+    if (own)
+      out.push({
+        id: own.key,
+        x: x + p.ox,
+        y: y + p.oy,
+        foam: false,
+        shadow: true,
+        scale: own.scale,
+      });
+  }
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
@@ -355,6 +416,8 @@ const STONY = /rock|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cac
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
 ]);
+/** In the red country cacti and boulders gather in the drifts too. */
+const RED: ReadonlySet<PropKind> = new Set<PropKind>(['cactus', 'boulder']);
 /** The share of them that shows, all in the same stretches. */
 const KEPT = 0.3;
 /**
@@ -362,7 +425,9 @@ const KEPT = 0.3;
  * country, so only those in some stretches show. The prop itself stays as it is.
  */
 export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
-  if (!STREWN.has(p.kind) || map.terrain[y * map.w + x] === Terrain.Forest) return false;
+  const strewn =
+    STREWN.has(p.kind) || (RED.has(p.kind) && climateAtIndex(map, y * map.w + x) === Biome.Mesa);
+  if (!strewn || map.terrain[y * map.w + x] === Terrain.Forest) return false;
   const wx = x + map.originX,
     wy = y + map.originY,
     n = surfaceNoise(wx / 7 + 3.3, wy / 7 - 8.7, map.seed + 3037);

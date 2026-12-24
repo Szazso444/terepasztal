@@ -14,6 +14,7 @@ import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
 import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
+import * as mesaProps from '@src/render/land/mesaProps';
 
 const ASSETS = process.env.LAND_ASSETS!;
 const read = (f: string) => PNG.sync.read(fs.readFileSync(`${ASSETS}/${f}`));
@@ -299,7 +300,7 @@ async function picture(args: string[]) {
       s: number;
       flip?: boolean;
       flat?: boolean;
-      a?: number;
+      tint?: number;
     }
     const things: Thing[] = [],
       railed = (x: number, y: number) =>
@@ -321,7 +322,12 @@ async function picture(args: string[]) {
           continue;
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
-          const palm = p.kind === 'palm';
+          const palm = p.kind === 'palm',
+            red = (mesaProps as Any).mesaPicture?.(map, x, y, p);
+          if (red) {
+            things.push({ key: red.key, x: x + p.ox, y: y + p.oy, s: red.scale, flip: red.flip });
+            continue;
+          }
           things.push({
             key: palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
@@ -329,13 +335,16 @@ async function picture(args: string[]) {
             s: isTree(p.kind) && !palm ? TREE_SCALE : 1,
           });
         }
-        for (const p of scatterFor(map, x, y, ctx))
+        for (const p of scatterFor(map, x, y, ctx)) {
+          const red = (mesaProps as Any).mesaPicture?.(map, x, y, p);
           things.push({
-            key: `props/${p.kind}_${p.variant}`,
+            key: red?.key ?? `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
             y: y + p.oy,
-            s: isTree(p.kind) ? TREE_SCALE : 1,
+            s: red?.scale ?? (isTree(p.kind) ? TREE_SCALE : 1),
+            flip: red?.flip,
           });
+        }
         const laid: Any[] = [
           ...(onIsle(map, x, y)
             ? []
@@ -344,7 +353,8 @@ async function picture(args: string[]) {
           ...isleFor(map, x, y, ctx),
           ...((places as Any).placesFor?.(map, x, y, ctx) ?? []),
         ];
-        for (const p of laid)
+        for (const q of laid) {
+          const p = (mesaProps as Any).redStone?.(map, q) ?? q;
           if (!p.shadow)
             things.push({
               key: p.id.includes('/') ? p.id : `banks/${p.id}`,
@@ -353,7 +363,9 @@ async function picture(args: string[]) {
               s: p.scale ?? 1,
               flip: p.flip,
               flat: p.flat,
+              tint: (mesaProps as Any).stoneTint?.(map, p.x, p.y, p.id),
             });
+        }
       }
     const draw = (key: string, q: Thing, a = 1) => {
       const f = frame(key);
@@ -383,7 +395,16 @@ async function picture(args: string[]) {
               b += f.png.data[c + 2] * w;
               al += w;
             }
-          if (al) put(l + u, tp + v, r / al, gg / al, b / al, (a * al) / (255 * S * S));
+          const c = q.tint ?? 0xffffff;
+          if (al)
+            put(
+              l + u,
+              tp + v,
+              ((r / al) * (c >> 16)) / 255,
+              ((gg / al) * ((c >> 8) & 255)) / 255,
+              ((b / al) * (c & 255)) / 255,
+              (a * al) / (255 * S * S),
+            );
         }
     };
     for (const q of things) {

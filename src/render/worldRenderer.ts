@@ -61,7 +61,9 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
-import { lonely } from './land/places';
+import { mesaPicture } from './land/mesaProps';
+import { DustDrift } from './land/dustDrift';
+import { lonely, pieceNear } from './land/places';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -431,6 +433,7 @@ export class WorldRenderer {
   readonly puddles: Puddles;
   /** tumbleweeds and drifting sand */
   readonly desertWind: DesertWind;
+  readonly dustDrift: DustDrift;
   /** the coast along the map's edges (edgeCoast.ts), painted again when the ground there moves */
   private readonly coast = new Graphics();
   private coastStale = false;
@@ -706,7 +709,27 @@ export class WorldRenderer {
       },
       town: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && this.city.has(idx(map, x, y)),
       elevation: (x, y) => this.elevationOf(x, y),
+      shadows: this.contactGround,
+      find: (what, x, y) => pieceNear(map, x, y, what),
     });
+    const red = (x: number, y: number) => {
+      const tx = Math.round(x),
+        ty = Math.round(y);
+      return inBounds(map, tx, ty) && map.biome[idx(map, tx, ty)] === Biome.Mesa;
+    };
+    this.dustDrift = new DustDrift(
+      this.objects,
+      (x, y) => {
+        const i = idx(map, Math.round(x), Math.round(y));
+        return (
+          red(x, y) &&
+          this.isBuilt(Math.round(x), Math.round(y)) &&
+          !this.occupied(Math.round(x), Math.round(y)) &&
+          map.terrain[i] !== Terrain.Water
+        );
+      },
+      (x, y) => this.surfacePoint(x, y),
+    );
     this.desertWind = new DesertWind(
       this.objects,
       (x, y) => {
@@ -725,6 +748,11 @@ export class WorldRenderer {
         );
       },
       (x, y) => this.surfacePoint(x, y),
+      () =>
+        this.atlas.has('land_mesa/tumbleweed')
+          ? this.atlas.get('land_mesa/tumbleweed').texture
+          : null,
+      (x, y) => (red(x, y) ? 0xf0bd96 : 0xffffff),
     );
     this.puddles = new Puddles(
       map,
@@ -1564,12 +1592,16 @@ export class WorldRenderer {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
-      key = isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`;
+      mesa = this.atlas.has('land_mesa/saguaro') ? mesaPicture(this.map, x, y, p) : null,
+      key =
+        mesa?.key ??
+        (isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`);
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
     const s = new Sprite(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
-    if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
+    if (mesa) s.scale.set(mesa.flip ? -mesa.scale : mesa.scale, mesa.scale);
+    else if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
     if (p.kind === 'oil') {
       const q = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1409);
@@ -2331,12 +2363,15 @@ export class WorldRenderer {
     view: { x: number; y: number; w: number; h: number },
   ) {
     this.treeSway.update(dt, wind, view);
+    this.banks.blow(dt, this.waterClock, wind);
+    this.dustDrift.update(dt, wind, view);
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;
     this.leafFall.update(dt, wind, season, this.treeSway.inView(view));
   }
   /** Seen from far off nothing sways, and no leaf is seen. */
   rest() {
+    this.dustDrift.hide();
     this.leafFall.root.visible = false;
   }
   /** The season over the ground and what stands on it; `snow` is how much of the ground it covers. */

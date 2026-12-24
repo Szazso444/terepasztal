@@ -184,6 +184,8 @@ const PLACE_SPECIES: Record<PlaceKind, BirdSpecies> = {
   gulls: 'gull',
 };
 
+const LARGE: ReadonlySet<PlaceKind> = new Set<PlaceKind>(['storks', 'buzzard', 'crows']);
+
 /** What flies round a square, from what lies under it and a roll. */
 export function placeKind(terrain: number, biome: number, town: boolean, r: number) {
   if (terrain < 0 || r > 0.62) return null;
@@ -242,6 +244,8 @@ export class BirdFlocks {
   private alpha = 1;
   /** birds drawn in the last frame */
   count = 0;
+  /** it has the large birds of the land too: storks, a buzzard, crows (else they are soaring.ts's) */
+  large = true;
 
   constructor(
     private readonly atlas: AtlasRegistry,
@@ -467,7 +471,7 @@ export class BirdFlocks {
             this.ground.town(tx, ty),
             hash2(cx, cy, seed + 47),
           );
-        if (!kind) continue;
+        if (!kind || (!this.large && LARGE.has(kind))) continue;
         const r = hash2(cx, cy, seed + 53),
           n =
             kind === 'buzzard'

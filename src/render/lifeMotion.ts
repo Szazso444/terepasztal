@@ -174,6 +174,13 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
   edelweiss: [1.4, 1.2],
   thornbush: [0.6, 1],
   raspberry: [0.9, 0.9],
+  // of the red country
+  'land_mesa/sagebrush': [0.8, 0.95],
+  'land_mesa/sagebrush_small': [1, 1.1],
+  'land_mesa/bunchgrass': [2, 1],
+  'land_mesa/bunchgrass_small': [2.4, 1.1],
+  'land_mesa/ocotillo': [0.9, 0.9],
+  'land_mesa/twisted_juniper': [0.4, 0.6],
 };
 
 /** One tree's own swing: its amplitude, its angular speed and its phase. */
