@@ -11,7 +11,13 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import type { AtlasRegistry } from '../engine/atlas';
-import { SERVICE_BRACKET_FRAME, TAKEOFF, takeoffFrame } from '../art/electric';
+import {
+  LV_INSULATORS,
+  LV_INSULATORS_FRAME,
+  SERVICE_BRACKET_FRAME,
+  TAKEOFF,
+  takeoffFrame,
+} from '../art/electric';
 import { setOwnTint, steelNight } from './atmosphere';
 import {
   drawInsulator,
@@ -60,18 +66,17 @@ const BATTERY = {
     { x: 5.9, y: -29.9 },
     { x: 14.1, y: -25.9 },
   ],
+  // where the bracket of the two low-voltage insulators sits on each outer post
   poles: {
-    // two heights on the outer post, clear of the phases and of the cabinet between
-    left: [
-      { x: -8.6, y: -37.2 },
-      { x: -8.6, y: -32 },
-    ],
-    right: [
-      { x: 20.1, y: -25.7 },
-      { x: 20.1, y: -20.5 },
-    ],
+    left: { x: -8.6, y: -30.7 },
+    right: { x: 20.1, y: -19.2 },
   },
 };
+/** The two ties of a Battery's insulators, from the anchor of their picture. */
+const LV_TIES = [-1, 1].map((side) => {
+  const at = tileToWorld(0, (side * LV_INSULATORS.half) / TILE_M);
+  return { x: at.x, y: at.y - LV_INSULATORS.up * M };
+});
 /** The layers of the posts' pictures (`decorPicture`), and of a wire over the same tile. */
 const PYLON_LAYER = 20,
   POLE_LAYER = 14,
@@ -431,8 +436,10 @@ export function spanWires(
       let to: Tie[];
       if (end.battery) {
         const mid = batteryTie(end, ground, { x: 6, y: -30 }).p,
-          where = from[0].p.x + from[1].p.x < 2 * mid.x ? 'left' : 'right';
-        to = BATTERY.poles[where].map((p) => batteryTie(end, ground, p));
+          where = from[0].p.x + from[1].p.x < 2 * mid.x ? 'left' : 'right',
+          on = BATTERY.poles[where];
+        to = LV_TIES.map((t) => batteryTie(end, ground, { x: on.x + t.x, y: on.y + t.y }));
+        if (crosses(from[0].p, to[0].p, from[1].p, to[1].p)) to.reverse();
       } else {
         const all = insulators(end, post, ground, axisOf);
         to = [all[0], all[2]];
@@ -577,7 +584,7 @@ export class PowerLines {
     private readonly ground: Ground,
     private readonly atlas?: Pick<AtlasRegistry, 'has' | 'get'>,
   ) {}
-  /** the plants' take-offs of this build, by where they stand */
+  /** the take-offs and Battery insulators of this build, by where they stand */
   private takeoffs = new Set<string>();
 
   /** The wires take a faint moonlight, as the overhead line's do. */
@@ -720,8 +727,8 @@ export class PowerLines {
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
       const ends = [this.end(e.a, e.b, axisOf), this.end(e.b, e.a, axisOf)];
-      for (const w of wires)
-        if (w.kind === 'lead') this.insulator(e.a.battery ? w.from : w.to, ends[0].z, ends[1].z);
+      const tied = wires.filter((w) => w.kind === 'lead').map((w) => (e.a.battery ? w.from : w.to));
+      if (tied.length) this.batteryInsulators(tied, e.a.battery ? ends[0].z : ends[1].z);
       for (let k = 0; k < pieces; k++) {
         // only a piece made fast at a post has sides to sort about it; between, one picture does
         const groups =
@@ -774,6 +781,32 @@ export class PowerLines {
     view.zIndex = z;
     this.layer.addChild(view);
     this.drawn.push(view);
+  }
+
+  /**
+   * The insulators two leads leave a Battery from: their one picture, under the Battery's night
+   * and season as its post is, or a drawn pin each.
+   */
+  private batteryInsulators(tied: readonly Point[], house: number) {
+    if (!this.atlas?.has(LV_INSULATORS_FRAME)) {
+      for (const at of tied) this.insulator(at, house);
+      return;
+    }
+    // midway between the two ties and as far under them as the picture's bracket is
+    const at = {
+        x: (tied[0].x + tied[1].x) / 2,
+        y: (tied[0].y + tied[1].y) / 2 + LV_INSULATORS.up * M,
+      },
+      key = `lv:${at.x},${at.y}`;
+    if (this.takeoffs.has(key)) return;
+    this.takeoffs.add(key);
+    const f = this.atlas.get(LV_INSULATORS_FRAME),
+      s = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
+    s.anchor.set(f.anchorX, f.anchorY);
+    s.position.copyFrom(at);
+    // over the Battery's picture, under the wires that start on it
+    s.zIndex = house + 0.4;
+    this.drawn.push(s);
   }
 
   /** An insulator on its pin where a lead leaves a Battery, over the Battery's picture. */
