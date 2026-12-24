@@ -37,6 +37,14 @@ const RUNNING_SHARE = 0.5;
 /** A material in store under this is one the player is short of. */
 const SHORT_UNDER = 40;
 
+/** What the diesel engines burn a day: with Oil Firing the steam engines get what that leaves. */
+export function dieselPerDay(fleet: GoalDeps['fleet']): number {
+  return fleet.trains.reduce(
+    (a, t) => a + t.oilRate * t.maxSpeed * daySeconds() * RUNNING_SHARE,
+    0,
+  );
+}
+
 /**
  * Days the fuel in store, and in the tanks unless told otherwise, lasts the engines out; Infinity
  * when none burn it.
@@ -48,7 +56,11 @@ export function fuelDays(
 ) {
   let perDay = 0;
   const store = deps.stores.selected;
-  let held = !store ? 0 : good === 'coal' ? coalToFire(store) : store.get(good);
+  let held = !store
+    ? 0
+    : good === 'coal'
+      ? coalToFire(store, FUEL_DAYS * dieselPerDay(deps.fleet))
+      : store.get(good);
   for (const t of deps.fleet.trains) {
     const rate = good === 'coal' ? t.coalRate : t.waterRate;
     perDay += rate * t.maxSpeed * daySeconds() * RUNNING_SHARE;

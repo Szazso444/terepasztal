@@ -17,11 +17,11 @@ import { gaugeOf } from './compat';
 import { STATION_DEFS, type Station } from './stations';
 import { scaleCost } from './stores';
 import { rules } from './rules';
-import { FIRST_COAL, FUEL_DAYS, fuelDays, suggestTrain } from './suggestTrain';
+import { dieselPerDay, FIRST_COAL, FUEL_DAYS, fuelDays, suggestTrain } from './suggestTrain';
 import { inSupplyMode } from './supply';
 import { isSite, shutByWork } from './upgrade';
 import { goalPlan, type GoalDeps, type GoalPlan, type LoopDeps, type TrainGoal } from './trainGoal';
-import { coalToFire, type Train } from './trains';
+import { boilerGoods, coalToFire, type Train } from './trains';
 
 export type SupplyDeps = Pick<
   LoopDeps,
@@ -626,17 +626,24 @@ export function fuelTrouble(deps: SupplyDeps): FuelTrouble | null {
   return lowTrouble('coal', deps) ?? lowTrouble('water', deps);
 }
 
-/** What the player's store holds for the tanks: water, or whatever fires a boiler, as coal. */
-function burnable(good: 'coal' | 'water', deps: SupplyDeps): number {
+/**
+ * What the player's store holds for the tanks: water, or whatever fires a boiler, as coal.
+ * `liquid` is what the diesel engines take of their fuel first.
+ */
+function burnable(good: 'coal' | 'water', deps: SupplyDeps, liquid: number): number {
   const store = deps.stores.selected;
   if (!store) return 0;
-  return good === 'coal' ? coalToFire(store) : store.get(good);
+  return good === 'coal' ? coalToFire(store, liquid) : store.get(good);
 }
 
 /** Trains that stand: fill them from store, else buy, else sell to buy, else what brings the fuel. */
 function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): FuelTrouble | null {
   const trains = dry.map((t) => t.id);
-  const have = burnable(good, deps);
+  const have = burnable(
+    good,
+    deps,
+    dry.reduce((a, t) => a + 2 * t.oilCap, 0),
+  );
   // carts fill every tank at twice the materials
   const want = dry.reduce((a, t) => a + 2 * (good === 'coal' ? t.coalCap : t.waterCap), 0);
   let next: Fix | null = null;
@@ -647,6 +654,8 @@ function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): Fue
     else if (traded(good))
       next = saleForMoney((want - have) * deps.trade.spotQuote(good).buy, deps, {
         [good]: Infinity,
+        // what fires the boilers itself is not sold to buy coal with
+        ...Object.fromEntries(boilerGoods().map((id) => [id, Infinity])),
       });
   }
   next ??= fixFor(good, want, deps, new Set());
@@ -661,7 +670,7 @@ function lowTrouble(good: 'coal' | 'water', deps: SupplyDeps): FuelTrouble | nul
   const goal = deps.crafting.goal;
   const tanks = goal && good === 'coal' ? Math.min(FIRST_COAL, deps.fleet.tankCoal(goal.locos)) : 0;
   // what fires in coal's place, in units of coal
-  const other = burnable(good, deps) - have;
+  const other = burnable(good, deps, FUEL_DAYS * dieselPerDay(deps.fleet)) - have;
   const unfilled = tanks > 0 && have + other < tanks;
   // a pump is cheap and water has no other source: it is wanted while the store still has some
   const days = fuelDays(good, deps, good === 'coal');

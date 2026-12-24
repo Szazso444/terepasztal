@@ -737,16 +737,32 @@ const gradeSpeed = (grade: number) => (grade === CLIMB_SPEED ? climbSpeedFactor(
 const tender = () => (hasResearch('big_tender') ? 2 : 1);
 /** Feedwater Heater (research): the share of its water a steam engine still takes. */
 const feedwater = () => (hasResearch('feedwater_heater') ? 0.5 : 1);
-/** Units of wood that fire a steam engine as far as one of coal (the Charcoal Kiln's rate). */
+/**
+ * Units of wood that fire a steam engine as far as one of coal: twice what a Charcoal Kiln takes for
+ * it, so that the kiln stays worth its place.
+ */
 export const WOOD_PER_COAL = 2;
 /** Units of the diesel engines' fuel that fire a steam engine as far as one of coal. */
 export const LIQUID_PER_COAL = 1;
-/** What a store holds to fire steam engines with, in units of coal: Wood Firing and Oil Firing count. */
-export function coalToFire(store: Pick<ResourceStore, 'get'>): number {
-  return (
-    store.get('coal') +
-    (hasResearch('wood_firing') ? store.get('wood') / WOOD_PER_COAL : 0) +
-    (hasResearch('oil_firing') ? store.get(dieselFuelId()) / LIQUID_PER_COAL : 0)
+/** The goods that fire a boiler in coal's place, by the cards that are done. */
+export function boilerGoods(): string[] {
+  return [
+    ...(hasResearch('wood_firing') ? ['wood'] : []),
+    ...(hasResearch('oil_firing') ? [dieselFuelId()] : []),
+  ];
+}
+/**
+ * What a store holds to fire steam engines with, in units of coal: Wood Firing and Oil Firing
+ * count. `liquid` is what the diesel engines take of their fuel first.
+ */
+export function coalToFire(store: Pick<ResourceStore, 'get'>, liquid = 0): number {
+  return boilerGoods().reduce(
+    (sum, id) =>
+      sum +
+      (id === 'wood'
+        ? store.get(id) / WOOD_PER_COAL
+        : Math.max(0, store.get(id) - liquid) / LIQUID_PER_COAL),
+    store.get('coal'),
   );
 }
 /** An engine's tanks and thirst as it runs in this game, for the lines that show them. */

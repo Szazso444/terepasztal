@@ -2,15 +2,16 @@
 // with the cards that change both, and a train that is replaced hands on what was fired as it is.
 
 import { afterEach, describe, expect, it } from 'vitest';
+import { content } from '../data/content';
 import { line, simWorld, station } from '../testing/simWorld';
 import { buildingLevel, tickBuildings } from './buildings';
 import { setResearchEffects } from './researchEffects';
 import { rules, daySeconds } from './rules';
 import { dieselFuelId } from './supply';
 import { FUEL_DAYS, fuelDays } from './suggestTrain';
-import { fuelTrouble, supplyAdvice } from './supplyAdvice';
+import { fuelTrouble, saleForMoney, supplyAdvice } from './supplyAdvice';
 import { TrainLoop } from './trainLoop';
-import { LIQUID_PER_COAL, WOOD_PER_COAL } from './trains';
+import { coalToFire, LIQUID_PER_COAL, WOOD_PER_COAL } from './trains';
 
 const before = { ...rules };
 afterEach(() => {
@@ -67,12 +68,52 @@ describe('a fleet that can fire something else than coal', () => {
       expect(fuelTrouble(w)).toBeNull();
     });
   }
+  it('is not told to sell the wood that fires the boilers', () => {
+    const { w, t } = world(0);
+    t.state = 'noFuel';
+    w.economy.money = 0;
+    // most of what carts bring a dry train, and nothing else to sell
+    w.stores.global.take('water', 2000);
+    const wood = 2 * t.coalCap * WOOD_PER_COAL - 20;
+    w.stores.global.add('wood', wood);
+    setResearchEffects(['wood_firing']);
+    // it would pay for the coal that is short, and leave less to burn than there was
+    const short = 2 * t.coalCap - coalToFire(w.stores.global);
+    const price = short * w.trade.spotQuote('coal').buy;
+    expect(saleForMoney(price, w)).toMatchObject({ kind: 'sell', good: 'wood' });
+    const next = fuelTrouble(w)?.fix.next;
+    expect(next).toBeDefined();
+    expect(next!.kind).not.toBe('sell');
+  });
+  it('counts only the oil its diesel engines leave', () => {
+    const { w, t } = world(3);
+    setResearchEffects(['oil_firing']);
+    w.stores.global.add(dieselFuelId(), 200);
+    const alone = fuelDays('coal', w);
+    expect(alone).toBeGreaterThan(FUEL_DAYS);
+    // a diesel engine that burns more than that in the days that count
+    const diesel = Object.create(t) as typeof t;
+    Object.defineProperties(diesel, {
+      coalRate: { value: 0 },
+      coal: { value: 0 },
+      oilRate: { value: t.coalRate * 1000 },
+    });
+    w.fleet.trains.push(diesel);
+    expect(fuelDays('coal', w)).toBeLessThan(FUEL_DAYS);
+    expect(coalToFire(w.stores.global, 150)).toBeCloseTo(50 / LIQUID_PER_COAL, 6);
+    expect(coalToFire(w.stores.global, 500)).toBe(0);
+  });
   it('is still told when neither coal nor the other fuel is there', () => {
     const { w, t } = world(0);
     t.state = 'noFuel';
     setResearchEffects(['wood_firing', 'oil_firing']);
     expect(fuelTrouble(w)?.fix.next).toMatchObject({ kind: 'buy', good: 'coal' });
   });
+});
+
+it('wood in a kiln goes further than wood under a boiler', () => {
+  const { in: takes, out } = content.buildings.find((b) => b.id === 'kiln')!.recipe;
+  expect(takes.wood / out.coal).toBeLessThan(WOOD_PER_COAL);
 });
 
 describe('a works being raised', () => {
