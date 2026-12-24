@@ -606,6 +606,8 @@ export const HU: Strings = {
     narrowLocked: 'A keskeny nyomtáv még nincs feloldva',
     crossAngle: 'Vonalak csak derékszögben keresztezhetik egymást',
     crossBridge: 'Hídon nincs keresztezés: a vonalak a vízen kívül keresztezhetik egymást',
+    crossCurve: 'Ívben nem lehet keresztezni: egyenes szakaszon menj át a vonalon',
+    atTile: (why: string, x: number, y: number) => `${why} (mező: ${x}, ${y})`,
     standsAlready: 'Már le van fektetve itt',
     crossApart: (run: string, line: string) =>
       `${run} nem keresztezhet ${line} vonalat: híd vagy aluljáró kell`,

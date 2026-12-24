@@ -245,8 +245,20 @@ export const ROUTE_BRIDGES = ['bridge_wood', 'bridge_stone'];
  * before it stood already, so a bridge lists each tile's platform before the rail on it.
  */
 export type LinePiece =
-  /** `replaces`: the track on the tiles the piece covers is lifted for it, and refunded */
-  | { kind: 'track'; x: number; y: number; item: TrackItem; rot: number; replaces?: boolean }
+  /**
+   * `replaces`: the track on the tiles the piece covers is lifted for it, and refunded.
+   * `over`: a one-tile piece goes over the one-tile piece there as `placeTrack` lays it: the old
+   * one is refunded, its wire and signals stay.
+   */
+  | {
+      kind: 'track';
+      x: number;
+      y: number;
+      item: TrackItem;
+      rot: number;
+      replaces?: boolean;
+      over?: boolean;
+    }
   | { kind: 'platform'; x: number; y: number; defId: string };
 
 /** A piece's verdict within a line: its own price or refusal; `skip` when it stands already. */
@@ -1637,8 +1649,8 @@ export class Builder {
   /**
    * Price and judge a line (a dragged run of track, a bridge with its rail) as a whole. Each piece
    * is judged as if the pieces before it stood already. A track piece that stands already is
-   * skipped at no cost; any other track in the way refuses the line, which never replaces or
-   * removes anything. A platform that stands already is skipped too; any other follows the rule
+   * skipped at no cost; any other track in the way refuses the line, which replaces or removes
+   * only what a piece says it does (`replaces`, `over`). A platform that stands already is skipped too; any other follows the rule
    * `checkBuilding` gives it. The line is refused for its first refused piece, or for a total the
    * stock cannot pay.
    */
@@ -1799,6 +1811,8 @@ export class Builder {
       if (c.steps[i].skip) return;
       if (p.kind === 'track' && p.replaces)
         for (const t of this.under(p)) if (this.track.has(t.x, t.y)) this.removeTrack(t.x, t.y);
+      const old = p.kind === 'track' && p.over ? this.track.get(p.x, p.y) : undefined;
+      if (old) this.refund(pieceCost(old.kind, old.cls, old.cls2), p.x, p.y);
       this.lay(p);
       laid = true;
     });
@@ -1825,7 +1839,7 @@ export class Builder {
       if (this.standing(p.x, p.y, p.item, p.rot)) return { ok: true, cost: {}, skip: true };
       // on a probe only: what the piece replaces is off before it is judged
       if (p.replaces) for (const t of this.under(p)) this.track.removeAt(t.x, t.y);
-      return this.trackRules(p.x, p.y, p.item, p.rot, false);
+      return this.trackRules(p.x, p.y, p.item, p.rot, !!p.over);
     }
     if (!buildingDef(p.defId).bridge) throw new Error(`not a bridge platform: ${p.defId}`);
     if (inBounds(this.map, p.x, p.y) && this.buildingAt(p.x, p.y)?.id === p.defId)

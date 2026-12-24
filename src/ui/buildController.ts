@@ -1,7 +1,14 @@
 import type { ReclassDir } from '../world/reclass';
 import { sfx } from '../engine/audio';
 import { ReclassStroke } from './reclassStroke';
-import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
+import {
+  checkCrossed,
+  crossingRoute,
+  layRun,
+  planRun,
+  type RunPlan,
+  type RunStep,
+} from './autoCrossing';
 import { snapSwitch, type SwitchSnap } from '../sim/switchSnap';
 import {
   elbowPath,
@@ -906,7 +913,7 @@ export class BuildController {
     if (inMap) this.dragTrail = extendTrail(this.dragTrail, t);
     const trail = settleTrail(this.dragTrail);
     const plan = planLine(trail, item.cls);
-    const pieces: LinePiece[] = plan.ok
+    let pieces: LinePiece[] = plan.ok
       ? plan.pieces.map((p) => ({
           kind: 'track',
           x: p.x,
@@ -971,13 +978,7 @@ export class BuildController {
           this.showRoute(this.routeTo(trail[0], item), trail[0], item);
           return true;
         }
-        const route = planRoute(
-          this.builder,
-          this.routeStart,
-          trail[0],
-          this.routeStart.cls ?? item.cls,
-          this.rot,
-        );
+        const route = this.planBetween(this.routeStart, trail[0], this.routeStart.cls ?? item.cls);
         this.endRoute();
         if (route?.check.ok) {
           let done = 'none';
@@ -996,18 +997,22 @@ export class BuildController {
       }
     } else if (this.routeStart && !again) this.endRoute();
     // with the Drill on a line digs its own way: cover is dug, the foot is cut, open ground is left
+    // a straight over another network's line lays the crossing there (`autoCrossing.ts`); one tile
+    // is no line over anything, and the Drill's floors are its own
+    const crossed =
+      plan.ok && !this.drilling && pieces.length > 1 ? checkCrossed(this.builder, pieces) : null;
+    if (crossed) pieces = crossed.pieces;
     const check = !plan.ok
       ? null
       : this.drilling
         ? this.builder.checkDrillLine(pieces, this.drillFloor)
-        : this.builder.checkLine(pieces);
+        : (crossed?.check ?? this.builder.checkLine(pieces));
     if (released) {
       this.endLineDrag();
       // the tool turns to the line it has just laid, so the cursor at its end offers the next
       // piece of that line and not a crossing over it
-      const end = pieces[pieces.length - 1];
-      if (check?.ok && pieces.length > 1 && end.kind === 'track' && end.item.kind === 'straight')
-        this.rot = end.rot;
+      const end = plan.ok ? plan.pieces[plan.pieces.length - 1] : null;
+      if (check?.ok && pieces.length > 1 && end?.kind === 'straight') this.rot = end.rot;
       if (check?.ok && this.drilling) {
         let done = 'none';
         this.act(() => (done = this.builder.placeDrillLine(pieces, this.drillFloor)) !== 'none');
@@ -1063,7 +1068,9 @@ export class BuildController {
       true,
     );
     const curves = plan.pieces.filter((p) => p.kind === 'curve').length;
-    const straights = plan.pieces.length - curves;
+    const laid = [...(crossed?.crossing ?? [])];
+    const straights = plan.pieces.length - curves - laid.length;
+    const crossings = laid.filter((i) => !check.steps[i].skip).length;
     // the build card reads the line as a run: what it lays, and nothing at all when it is refused
     if (pieces.length > 1)
       this.run = {
@@ -1072,12 +1079,13 @@ export class BuildController {
           x: p.x,
           y: p.y,
           item: (pieces[i] as Extract<LinePiece, { kind: 'track' }>).item,
-          rot: p.rot,
+          rot: (pieces[i] as Extract<LinePiece, { kind: 'track' }>).rot,
           stands: check.steps[i].skip,
+          crossing: crossed?.crossing.has(i) || crossed?.refused.has(i),
         })),
         end: check.ok ? pieces.length : (check.at ?? 0),
         cost: check.cost,
-        crossings: 0,
+        crossings,
         curves,
         straights,
         reason: check.ok ? undefined : check.reason,
@@ -1089,6 +1097,7 @@ export class BuildController {
       [
         STR.build.lineTotal(what, lineCost(check.cost)),
         check.ok ? '' : (placementReason(check) ?? ''),
+        check.ok && crossings ? STR.build.autoCrossings(crossings) : '',
         STR.build.lineEscape,
       ]
         .filter(Boolean)
@@ -1176,9 +1185,20 @@ export class BuildController {
     const a = this.routeStart!,
       cls = a.cls ?? item.cls;
     const key = `${a.x},${a.y}|${t.x},${t.y}|${cls}|${this.rot}`;
-    if (this.routeSeen?.key !== key)
-      this.routeSeen = { key, plan: planRoute(this.builder, a, t, cls, this.rot) };
+    if (this.routeSeen?.key !== key) this.routeSeen = { key, plan: this.planBetween(a, t, cls) };
     return this.routeSeen.plan;
+  }
+
+  /**
+   * The route between two clicks. In one row or column with another network's line between them it
+   * crosses that line (`crossingRoute`); where it may not, a way round is taken if there is one,
+   * and else the straight one stays to say why.
+   */
+  private planBetween(a: Tile, b: Tile, cls: TrackClass): RoutePlan | null {
+    const across = crossingRoute(this.builder, a, b, cls);
+    if (across?.check.ok) return across;
+    const around = planRoute(this.builder, a, b, cls, this.rot);
+    return around?.check.ok ? around : (across ?? around);
   }
 
   /**
@@ -1208,6 +1228,7 @@ export class BuildController {
     const steps: RunStep[] = [];
     const ghosts: { x: number; y: number; frame: string; ok: boolean; tint?: number }[] = [];
     let curves = 0,
+      crossings = 0,
       climbs = 0;
     // what each stretch is, told by its colour: over water, up or down a slope, or plain
     const { map } = this.builder;
@@ -1231,7 +1252,17 @@ export class BuildController {
       const ok = step.ok && (check.ok || check.at !== undefined);
       const frame = `track/${itemKey(p.item)}_${p.rot}`;
       if (p.item.kind === 'curve') curves++;
-      steps.push({ ...step, x: p.x, y: p.y, item: p.item, rot: p.rot, stands: step.skip });
+      const crossing = p.item.kind === 'crossing';
+      if (crossing && !step.skip) crossings++;
+      steps.push({
+        ...step,
+        x: p.x,
+        y: p.y,
+        item: p.item,
+        rot: p.rot,
+        stands: step.skip,
+        crossing,
+      });
       if (!isUnitKind(p.item.kind, cls)) ghosts.push({ x: p.x, y: p.y, frame, ok, tint });
       else
         footprintOf(p.x, p.y, p.item.kind, p.rot, cls).forEach((f, m) =>
@@ -1252,13 +1283,13 @@ export class BuildController {
         });
       }
     this.showGhosts(ghosts, true);
-    const straights = steps.length - curves + dug;
+    const straights = steps.filter((s) => !s.crossing && s.item.kind !== 'curve').length + dug;
     if (steps.length > 1)
       this.run = {
         steps,
         end: check.ok ? steps.length : 0,
         cost: check.cost,
-        crossings: 0,
+        crossings,
         curves,
         straights,
         reason: check.ok ? undefined : check.reason,
@@ -1277,6 +1308,7 @@ export class BuildController {
       [
         STR.build.lineTotal(what, costRich(check.cost)),
         check.ok ? STR.build.routeGoal : (placementReason(check) ?? ''),
+        check.ok && crossings ? STR.build.autoCrossings(crossings) : '',
         STR.build.routeEscape,
       ]
         .filter(Boolean)
