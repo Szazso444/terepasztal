@@ -3250,14 +3250,13 @@ function snowOnPlatform(g: Graphics, p: Painter, plan: BridgePlan, z: Z) {
     else if (w.x0 + w.x1 > 0) to.x1 = stone ? w.x0 : w.x1;
     else to.x0 = stone ? w.x1 : w.x0;
   }
-  const whole = c
-    ? clipped(slantDeck(plan), plan, under).map(at)
-    : [
-        { x: to.x0, y: to.y0 },
-        { x: to.x1, y: to.y0 },
-        { x: to.x1, y: to.y1 },
-        { x: to.x0, y: to.y1 },
-      ].map(at);
+  const square = [
+      { x: to.x0, y: to.y0 },
+      { x: to.x1, y: to.y0 },
+      { x: to.x1, y: to.y1 },
+      { x: to.x0, y: to.y1 },
+    ],
+    whole = (c ? clipped(square, plan, under) : square).map(at);
   if (open) {
     const [middle] = open(0),
       fill = (shapes: P[][], alpha: number) => {
