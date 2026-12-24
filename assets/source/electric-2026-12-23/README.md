@@ -15,6 +15,7 @@ python tools/asset-pipeline/electric/render.py --out assets/source/electric-2026
 | `power_line-x`, `-y`      | `structures/power_line_<..>`      | wooden pole, 6 m, one crossarm, turned the same way                                                                      |
 | `power_line_tall-x`, `-y` | `structures/power_line_tall_<..>` | the same pole, 11 m, for wires that cross a wired railway                                                                |
 | `mast-0` to `mast-15`     | `structures/mast_<k>`             | mast, 8 m; its bracket reaches k x 22.5 degrees from the map's +x towards its +y: the sides of a tile are 0, 4, 8 and 12 |
+| `mast_end-0` to `-15`     | `structures/mast_end_<k>`         | the last mast of a line: no bracket, an insulator for each wire's end, turned the way the wires leave                    |
 | `mast_post`               | `structures/mast_post`            | the mast without a bracket                                                                                               |
 | `takeoff-x`, `-y`         | `structures/takeoff_<..>`         | steel gantry on concrete, 5 m wide and 4 m high, three insulators; for a plant's roof or wall, turned as the pylon       |
 | `stay_anchor`             | `structures/stay_anchor`          | concrete block in the grass, its eye 0.5 m up                                                                            |

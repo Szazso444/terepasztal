@@ -9,6 +9,8 @@ sizes and anchors, the middle of the foot on the ground, and the lines snow lies
 - power_line-x, -y       the wooden pole, the same way
 - power_line_tall-x, -y  the same pole, 11 m high, where the wires cross a wired railway
 - mast-0 to mast-15      the bracket reaches k x 22.5 degrees from the map's +x towards its +y
+- mast_end-0 to -15      the last mast of a line: no bracket, both wires end on an insulator of their own, which
+                         reaches k x 22.5 degrees from the map's +x towards its +y, the way the wires leave
 - mast_post              the mast alone, for a bracket drawn in code
 - takeoff-x, -y          the gantry a plant's wires start from, on its roof or at its wall
 - shed_anchor-x, -y      the plate and two insulators a wire ends on, on a shed's gable; the line leaves along
@@ -57,17 +59,18 @@ WALL_OUT, WALL_CARRIER = 0.62, 0.45  # a shed's insulators: how far they reach f
 LV_OUT = 0.6  # a Battery's low-voltage insulators: how far each stands from the post
 MAST, REACH, CONTACT, CARRIER = 8.0, 3.0, 6.1, 7.3
 MAST_TURNS = 16
+END_REACH = 1.0  # how far from the last mast its insulators hold the wires' ends
 END_ON = (2, 10)  # the bracket points at the viewer or straight away
 # The shadow on the ground is the buildings' (src/render/groundFit.ts): their light, tiles along it for a
 # tile of height, colour; how dark a post's own is, and where it has faded out (tiles)
 CAST = Vector((-1, 0.3, 0)) * (45.255 * math.cos(math.radians(30)) / 34) + Vector((0, 0, 1))
 SHADE_RGB = np.array([20, 24, 28]) / 255
-SHADE = {'pylon': (0.72, 2.2), 'power_line': (0.8, 1.35), 'power_line_tall': (0.8, 2.3), 'mast': (0.74, 1.7), 'takeoff': (0.6, 0.9), 'stay_anchor': (0.4, 0.3)}
+SHADE = {'pylon': (0.72, 2.2), 'power_line': (0.8, 1.35), 'power_line_tall': (0.8, 2.3), 'mast': (0.74, 1.7), 'mast_end': (0.74, 1.7), 'takeoff': (0.6, 0.9), 'stay_anchor': (0.4, 0.3)}
 # ballast is darker and rougher than grass, so a mast's shadow is fainter there: from and to where it
 # lies, metres along the bracket, and what is left of the shadow
 BALLAST = (0.7, 5.3, 0.55)
 # under each foot: how far the dark reaches (tiles), how dark it is
-CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.085, 0.75), 'power_line_tall': (0.095, 0.75), 'mast': (0.125, 0.85), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
+CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.085, 0.75), 'power_line_tall': (0.095, 0.75), 'mast': (0.125, 0.85), 'mast_end': (0.125, 0.85), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
 
 
 class Steel(Kit):
@@ -343,6 +346,18 @@ def lv_insulators():
     return k
 
 
+def mast_end(sideways):
+    """The wires leave along +x. `sideways`: seen along them, so the post turns its laced side to the viewer."""
+    k = mast(False, end_on=sideways)
+    for z in (CARRIER, CONTACT):
+        k.block(STEEL_D, 0, 0, z - 0.11, 0.5, 0.42, 0.22)
+        k.bar(STEEL, (0.2, 0, z), (0.36, 0, z), 0.05, n=8)
+        k.discs((0.32, 0, z), (END_REACH - 0.1, 0, z), 0.15, 4)
+        k.bar(CAP, (END_REACH - 0.12, 0, z), (END_REACH, 0, z), 0.06, n=8)
+        k.lies(((0.2, 0, z + 0.14), (END_REACH - 0.1, 0, z + 0.14)))
+    return k
+
+
 def turned(kit, angle):
     """The map's angle from +x towards +y: Blender's y is the map's -y."""
     turn = Matrix.Rotation(-angle, 4, 'Z')
@@ -376,6 +391,8 @@ def pictures():
         kit.track = angle
         yield f'mast-{i}', 'mast', kit
     yield 'mast_post', 'mast', mast(False)
+    for i in range(MAST_TURNS):
+        yield f'mast_end-{i}', 'mast_end', turned(mast_end(i in END_ON), i * 2 * math.pi / MAST_TURNS)
     yield 'stay_anchor', 'stay_anchor', stay_anchor()
     yield 'shed_anchor-x', 'shed_anchor', shed_anchor()
     yield 'shed_anchor-y', 'shed_anchor', turned(shed_anchor(), q)
@@ -418,7 +435,7 @@ def whole(alpha):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--out', required=True)
-    p.add_argument('--only', default='pylon,power_line,power_line_tall,mast,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators')
+    p.add_argument('--only', default='pylon,power_line,power_line_tall,mast,mast_end,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators')
     p.add_argument('--samples', type=int, default=48)
     p.add_argument('--marks', action='store_true', help='draw nothing: only say again where snow lies')
     o = p.parse_args(sys.argv[1:])
