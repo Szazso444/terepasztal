@@ -45,9 +45,9 @@ function strings(v: unknown, path = ''): [string, string][] {
 }
 
 describe('the hidden ages are named nowhere', () => {
-  it('is Nuclear and Hyper, and the age list the player sees has four', () => {
-    expect(hidden.map((i) => AGE_DEFS[i].id)).toEqual(['nuclear', 'hyper']);
-    expect(startAges().map((a) => a.tier)).toEqual([0, 1, 2, 4]);
+  it('is Hyper alone, and the age list the player sees has five', () => {
+    expect(hidden.map((i) => AGE_DEFS[i].id)).toEqual(['hyper']);
+    expect(startAges().map((a) => a.tier)).toEqual([0, 1, 2, 3, 4]);
   });
 
   it('is not in the era strip, whatever age the game stands in', () => {

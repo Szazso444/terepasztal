@@ -1260,8 +1260,12 @@ describe('the rolling stock of each age', () => {
         .filter((w) => w.capacity > 0)
         .map((w) => (w.carries === 'bulk' || w.carries === 'mineral' ? 'freight' : w.carries)),
     );
-  /** the known gaps: nothing on the guideway carries liquids */
-  const missing: Record<string, string[]> = { magnetic: ['liquid'] };
+  /** the known gaps: the Nuclear Age builds freight wagons only, and nothing on the guideway
+   * carries liquids */
+  const missing: Record<string, string[]> = {
+    nuclear: ['liquid', 'people'],
+    magnetic: ['liquid'],
+  };
 
   it('offers a freight, a liquid and a passenger wagon from the Diesel Age on', () => {
     for (const age of later) {

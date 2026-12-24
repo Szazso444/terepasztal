@@ -244,14 +244,20 @@ describe('what the ages ask for, from age to age', () => {
   });
 
   it('asks a shown age behind hidden ones for what the first of them asks', () => {
-    let behind = 0;
-    for (const [i, def] of AGE_DEFS.entries()) {
-      let first = i;
-      if (!def.hidden) while (first > 0 && AGE_DEFS[first - 1].hidden) first--;
-      if (first !== i) behind++;
-      expect(goalsOf(i), def.id).toEqual(AGE_DEFS[first].goals);
+    const flags = AGE_DEFS.map((a) => a.hidden);
+    try {
+      AGE_DEFS[3].hidden = true;
+      let behind = 0;
+      for (const [i, def] of AGE_DEFS.entries()) {
+        let first = i;
+        if (!def.hidden) while (first > 0 && AGE_DEFS[first - 1].hidden) first--;
+        if (first !== i) behind++;
+        expect(goalsOf(i), def.id).toEqual(AGE_DEFS[first].goals);
+      }
+      expect(behind, 'shown ages behind hidden ones').toBeGreaterThan(0);
+    } finally {
+      AGE_DEFS.forEach((a, i) => (a.hidden = flags[i]));
     }
-    expect(behind, 'shown ages behind hidden ones').toBeGreaterThan(0);
   });
 
   it('goes back over a whole run of hidden ages, to the first', () => {
@@ -543,8 +549,9 @@ describe('an age the player enters', () => {
     const cards = (ready: boolean) => ageStatus(0, DIESEL, ready).map((a) => !!a.ready);
     expect(cards(true)).toEqual([false, true, false, false, false, false]);
     expect(cards(false)).toEqual([false, false, false, false, false, false]);
-    // the next age after Electric is Magnetic: Nuclear is hidden
-    expect(ageStatus(2, DIESEL, true).findIndex((a) => a.ready)).toBe(4);
+    // after Magnetic comes no age: Hyper is hidden
+    expect(ageStatus(2, DIESEL, true).findIndex((a) => a.ready)).toBe(3);
+    expect(ageStatus(4, DIESEL, true).findIndex((a) => a.ready)).toBe(-1);
   });
 });
 
@@ -580,11 +587,12 @@ describe('hidden ages', () => {
   const hidden = AGE_DEFS.flatMap((a, i) => (a.hidden ? [i] : []));
 
   it('are the ones the data flags, and the first age is never one of them', () => {
-    expect(hidden.map((i) => AGE_DEFS[i].id)).toEqual(['nuclear', 'hyper']);
+    expect(hidden.map((i) => AGE_DEFS[i].id)).toEqual(['hyper']);
     expect(SHOWN_AGES.map((i) => AGE_DEFS[i].id)).toEqual([
       'steam',
       'diesel',
       'electric',
+      'nuclear',
       'magnetic',
     ]);
     expect(isHiddenAge(0)).toBe(false);

@@ -97,12 +97,13 @@ describe('a thing of a hidden age', () => {
   const last = { tier: 99 };
 
   it('is not in the game and opens in no age', () => {
-    for (const key of ['works:electronics_works', 'works:luxury_works', 'cargo:luxury'] as const) {
+    for (const key of ['works:luxury_works', 'cargo:luxury'] as const) {
       expect(inGame(key), key).toBe(false);
       expect(isOpen(key, last), key).toBe(false);
       expect(lockReason(key, last), key).toBeTruthy();
     }
-    expect(isOpen('works:plastics_works', last)).toBe(true);
+    for (const key of ['works:electronics_works', 'works:reactor', 'works:plastics_works'] as const)
+      expect(isOpen(key, last), key).toBe(true);
   });
 
   it('is exactly what waits for a hidden age', () => {

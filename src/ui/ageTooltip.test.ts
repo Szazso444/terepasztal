@@ -27,6 +27,7 @@ import { cargoName } from '../sim/cargo';
 import needsJson from '../data/needs.json';
 import cargoJson from '../data/cargo.json';
 import { isHiddenAge } from '../sim/ages';
+import { isAtomic } from '../sim/atomic';
 import {
   AGE_DEFS,
   GOAL_KINDS,
@@ -268,7 +269,7 @@ describe('what each age brings', () => {
 
   it('sorts the rolling stock by its age, and leaves out what is retired', () => {
     const engines = AGE_DEFS.map((_, i) => ageNews(i).locos);
-    const type = ['steam', 'diesel', 'electric', undefined, 'electric'];
+    const type = ['steam', 'diesel', 'electric', 'electric', 'electric'];
     engines.forEach((list, i) => {
       for (const l of list) {
         expect(l.type).toBe(type[i]);
@@ -281,8 +282,8 @@ describe('what each age brings', () => {
     expect(AGE_DEFS.flatMap((_, i) => ageNews(i).wagons).length).toBe(
       data.wagons.filter((w) => !w.retired && inGame(`wagon:${w.id}`)).length,
     );
-    // the ages after Electric bring no vehicle of their own, but the Magnetic one's maglev set
-    expect(engines.slice(3, 4).flat()).toEqual([]);
+    // the Nuclear Age's one engine carries its own reactor; the hidden Hyper Age brings none
+    expect(engines[3].map((l) => isAtomic(l))).toEqual([true]);
     expect(engines[5]).toEqual([]);
   });
 
@@ -297,7 +298,7 @@ describe('what each age brings', () => {
     ]);
     expect(ageNews(2).supplies.length).toBe(3);
     expect(ageNews(1).supplies).toEqual([]);
-    // Magnetic opens the levels of the hidden ages with its own (4, 5 and 6)
+    // Magnetic opens the level of the hidden age with its own (5 and 6)
     expect(AGE_DEFS.map((_, i) => ageNews(i).level)).toEqual([1, 2, 3, 4, 6, 6]);
   });
 
@@ -349,9 +350,8 @@ describe('what each age brings', () => {
   });
 
   it('lists no card for an age with nothing but a level: it is hidden', () => {
-    expect(card(tip(), 'nuclear')).toEqual([]);
     expect(card(tip(), 'hyper')).toEqual([]);
-    // Magnetic, which opens their levels with its own, says how far the buildings rise
+    // Magnetic, which opens its level with its own, says how far the buildings rise
     const lines = card(tip(), 'magnetic').map(blockText);
     expect(lines[lines.length - 1]).toBe(levelLine(6));
   });
@@ -427,7 +427,6 @@ describe('eraView', () => {
     const last = ages.findIndex((a) => a.id === 'magnetic');
     expect(eraView(ages, last)).toEqual({ id: ages[last].id, name: ageName(ages[last].id) });
     // a save that stands in a hidden age shows as the age before it
-    expect(eraView(ages, 3).id).toBe('electric');
     expect(eraView(ages, 5).id).toBe('magnetic');
   });
   it('offers the next age once it is ready, and not before', () => {
@@ -437,8 +436,7 @@ describe('eraView', () => {
     expect(ready).toMatchObject({ id: 'diesel', percent: 100 });
     expect(ready.ready).toEqual({ id: 'electric', name: ageName('electric') });
     // the age after it is not offered: one at a time
-    // (Nuclear is hidden: Magnetic follows Electric)
-    expect(eraView(ageStatus(2, goals, true), 2).ready?.id).toBe('magnetic');
+    expect(eraView(ageStatus(2, goals, true), 2).ready?.id).toBe('nuclear');
   });
 });
 
@@ -477,8 +475,7 @@ describe('lockTip', () => {
     expect(lockTip(AGES, 1).map(blockText)).not.toContain(STR.ages.reachFirst(ageName('steam')));
   });
   it('still says what it needs for an age the list does not hold', () => {
-    // an item of a hidden age waits for the shown age that follows it
-    expect(lockTip([], 3).map(blockText)).toEqual([STR.build.tierLocked(4)]);
+    expect(lockTip([], 3).map(blockText)).toEqual([STR.build.tierLocked(3)]);
   });
   it('says the age is ready, and where to enter it, once its goals are met', () => {
     const waiting = [AGES[0], { ...AGES[1], ready: true }, AGES[2]];

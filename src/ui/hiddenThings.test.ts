@@ -41,8 +41,8 @@ describe.each(['full', 'simple'] as SupplyMode[])('nothing of a hidden age, %s c
   beforeEach(() => setSupplyMode(mode));
 
   it('has hidden things to look for', () => {
-    expect(hiddenIds('cargo')).toContain('electronics');
-    expect(hiddenIds('works')).toContain('electronics_works');
+    expect(hiddenIds('cargo')).toContain('luxury');
+    expect(hiddenIds('works')).toContain('luxury_works');
   });
 
   it('is on the build bar', () => {

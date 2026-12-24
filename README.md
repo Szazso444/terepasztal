@@ -57,11 +57,12 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   tiles founds a town; name it when placing (rename any time). Stations inside carry the town's
   name, the overview colours its reach and the left-hand panel lists population, output and use.
 - **Ages**: every game starts in the **Steam Age**. The next age is ready once its goals are met
-  (in `src/data/ages.json`, checked every in-game hour): the **Diesel Age** at 100 residents or 17
-  owned chunks, the **Electric Age** at $100,000 earned in total and the **Magnetic Age** at $150,000
-  earned. (`src/data/ages.json` also lists a Nuclear and a Hyper Age, flagged `hidden`: they have
-  nothing of their own yet, so the game neither shows nor offers them, and their building levels
-  open with the Magnetic Age. A save already in one keeps its numbers and shows as the age before.) A
+  (in `src/data/ages.json`, checked every in-game hour). Every goal counts residents whose needs are
+  met, in houses of a level or above: the **Diesel Age** 330 at level 1, the **Electric Age** 700 at
+  level 2, the **Nuclear Age** 1,300 at level 3 and the **Magnetic Age** 600 at level 4, on Normal.
+  (`src/data/ages.json` also lists a Hyper Age, flagged `hidden`: it has nothing of its own yet, so
+  the game neither shows nor offers it, and its building level opens with the Magnetic Age. A save
+  already in one keeps its numbers and shows as the age before.) A
   ready age does not begin by itself: a button beside the date ("Enter the Diesel Age") opens a
   screen with its picture and what it brings, and you enter it there. Each age unlocks its works,
   stations, station levels, contract templates and lines; the top bar shows the current age and

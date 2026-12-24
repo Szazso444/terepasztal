@@ -1,4 +1,4 @@
-// The Nuclear Age's things against both age tables: with the age hidden none of them shows
+// The Nuclear Age's things against two age tables: with the age hidden none of them shows
 // anywhere, and with every age shown all of them do (hiddenThings.test.ts covers the rest).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +10,7 @@ async function game(shown: boolean) {
   vi.doMock('../data/ages.json', async () => {
     const real = (await vi.importActual<{ default: { hidden?: boolean }[] }>('../data/ages.json'))
       .default;
-    return { default: shown ? real.map((a) => ({ ...a, hidden: false })) : real };
+    return { default: real.map((a, i) => ({ ...a, hidden: !shown && (i === 3 || a.hidden) })) };
   });
   return {
     ...(await import('./ageNews')),

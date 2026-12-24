@@ -371,11 +371,10 @@ describe('what the pages say is what the game does', () => {
   it('gives each age its own heading, picture and what it brings', () => {
     const p = page('ages');
     const heads = blocksOf(p, 'head').map((b) => b.text);
-    // Nuclear and Hyper are hidden until they have content: the guide does not name them
+    // Hyper is hidden until it has content: the guide does not name them
     const shown = AGE_DEFS.filter((a) => !a.hidden);
     expect(heads).toEqual(shown.map((a) => STR.ages.name[a.id]));
     expect(blocksOf(p, 'pictures').map((b) => b.items[0].id)).toEqual(shown.map((a) => a.id));
-    expect(pageWords(p)).not.toContain('nuclear age');
     expect(pageWords(p)).not.toContain('hyper age');
     const text = pageWords(p);
     for (const name of ['Main Line', 'Trunk Line', 'Hydro Plant', 'Battery'])

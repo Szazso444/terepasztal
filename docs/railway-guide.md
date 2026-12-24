@@ -10,7 +10,7 @@ depends on finished housing within seven tiles of the Station.
 
 Stations, works and houses gain one level per age, from the age they first appear in: nothing
 can be upgraded in the Steam Age, a Farm Halt reaches level 2 in the Diesel Age and level 6 in
-the Magnetic Age (the levels of the hidden Nuclear and Hyper Ages open with it), and a Refinery of the Diesel Age reaches level 5 at most. A building that already
+the Magnetic Age (the level of the hidden Hyper Age opens with it), and a Refinery of the Diesel Age reaches level 5 at most. A building that already
 stands above its age's level, from an old save or a level file, keeps its level and is offered
 the next one when that age comes. A building with a last age stops there: the Charcoal Kiln ends
 at level 3, in the Electric Age, and shows Max level from then on, in the editor too. A kiln that

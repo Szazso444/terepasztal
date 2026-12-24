@@ -25,7 +25,6 @@
   },
   {
     "id": "nuclear",
-    "hidden": true,
     "goals": [
       {
         "kind": "served",
