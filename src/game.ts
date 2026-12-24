@@ -4081,6 +4081,7 @@ export class Game implements UiHost {
     );
     this.groundLights.update(this.builder.stations, this.fleet.trains, night);
     this.world.setTrackNight(night);
+    this.overhead.setNight(night);
     this.world.setWindowNight(night);
     this.trainRenderer.setWindowNight(night);
     audio.updateAmbience(
