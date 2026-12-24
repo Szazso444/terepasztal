@@ -994,6 +994,8 @@ export class Train {
   poses: CarPose[] = [];
   prevPoses: CarPose[] = [];
   atStation: Station | null = null;
+  /** Standing at a station with the way on cut: what it cannot get to (`Fleet.watchCuts`; not saved). */
+  lostStop: number | null = null;
   lastMessage = '';
   /** held behind another train */
   /** free-running speed target of the last move tick (before braking for holds or the stop) */

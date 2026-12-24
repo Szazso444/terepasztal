@@ -3375,9 +3375,10 @@ export class Game implements UiHost {
       const t = this.fleet.byId(id);
       if (!t) continue;
       const stopId =
-        t.maintaining || !t.route.length
+        t.lostStop ??
+        (t.maintaining || !t.route.length
           ? undefined
-          : (t.detour ?? t.route[t.routeIndex % t.route.length]);
+          : (t.detour ?? t.route[t.routeIndex % t.route.length]));
       const stop = stopId === undefined ? undefined : this.builder.stationById(stopId);
       this.toasts.push(
         stop ? STR.notice.noRouteTo(t.name, stop.name) : STR.notice.noRoute(t.name),

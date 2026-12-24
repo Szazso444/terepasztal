@@ -359,6 +359,7 @@ const EN = {
     holdsLand: (names: string) => `Mostly ${names}.`,
     holdsAnd: (a: string, b: string) => `${a} and ${b}`,
     holdsWater: (percent: number) => `${percent}% of it is water.`,
+    holdsMostlyWater: (percent: number) => `Mostly water · ${percent}%`,
     holdsOnlyWater: 'Open water: nothing to build on.',
     /** after a loop error the map cannot grow now, since growing stores the game first */
     growHeld:
@@ -1868,6 +1869,7 @@ const EN = {
     refuelAllHint: 'Fill every train at twice the resource cost',
     refuelViewHint: 'Fill trains in view at twice the resource cost',
     refuelled: 'Trains refuelled to full at twice the resource cost',
+    refuelLacks: (goods: string) => `${goods} missing → no refuel`,
     refuelShort: 'Not enough fuel and water to fill this group; no resources spent',
   },
   depot: {
@@ -3516,6 +3518,8 @@ const EN = {
     perSec: (v: number) => `${v} / s`,
     maxed: 'Max level',
     demolish: 'Demolish',
+    demolishAsk: (name: string) => `Demolish ${name}?`,
+    demolishTrains: (names: string) => `Trains → ${names}`,
     rename: 'Rename',
     renameTitle: 'Rename station',
     renameHint: 'The new name of this station.',
@@ -4266,6 +4270,9 @@ const EN = {
     loopHow:
       'Put a switch on the line, lay a second track beside it, and join it back with another switch.',
     sendAnyway: 'Send anyway',
+    sendDry: 'Send out empty',
+    depotFirst: (depot: string) => `First → ${depot}`,
+    dry: (tanks: string) => `${tanks} → stops on the line`,
     elsewhere: (depot: string) => `Leaves from ${depot}`,
     sendFrom: (depot: string) => `Send from ${depot}`,
     place: (name: string) => `Place ${article(name)} ${name}`,
