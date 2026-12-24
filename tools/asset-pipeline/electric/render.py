@@ -34,6 +34,7 @@ import sys
 import bpy  # noqa: F401  (brings mathutils)
 import numpy as np
 from mathutils import Matrix, Vector
+from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('yard', os.path.join(HERE, '..', 'harbour', 'yard.py'))
@@ -70,7 +71,7 @@ SHADE = {'pylon': (0.72, 2.2), 'power_line': (0.8, 1.35), 'power_line_tall': (0.
 # lies, metres along the bracket, and what is left of the shadow
 BALLAST = (0.7, 5.3, 0.55)
 # under each foot: how far the dark reaches (tiles), how dark it is
-CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.085, 0.75), 'power_line_tall': (0.095, 0.75), 'mast': (0.125, 0.85), 'mast_end': (0.125, 0.85), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
+CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.075, 0.5), 'power_line_tall': (0.085, 0.5), 'mast': (0.125, 0.85), 'mast_end': (0.125, 0.85), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
 
 
 class Steel(Kit):
@@ -163,7 +164,6 @@ def power_line(tall=POLE, wire=POLE_ARM):
     k = Steel(32)
     k.bar(TIMBER, (0, 0, 0), (0, 0, tall), 0.16 + (tall - POLE) * 0.006, 0.115, 10)
     k.bar(CAP, (0, 0, tall - 0.05), (0, 0, tall + 0.06), 0.14, 0.05, 10)
-    tuft(k, 22, 0.36, 0.62)
     arm = wire - 0.36
     k.block(TIMBER_D, 0, -0.16, arm, 2 * POLE_HALF + 0.3, 0.14, 0.17)
     k.lies(((-POLE_HALF - 0.15, -0.16, arm + 0.17), (POLE_HALF + 0.15, -0.16, arm + 0.17)), ((0, 0, tall), (0, 0, tall + 0.06)))
@@ -171,6 +171,65 @@ def power_line(tall=POLE, wire=POLE_ARM):
         k.bar(STEEL_D, (0, -0.2, arm - 0.85), (s * POLE_HALF * 0.72, -0.2, arm), 0.035)
         k.discs((s * POLE_HALF, -0.16, arm + 0.17), (s * POLE_HALF, -0.16, wire + 0.03), 0.1, 2)
     return k
+
+
+# Round a pole's foot, texels: loose grass in the ground's own greens, low, thinning out on one side where a
+# little bare earth shows. Each picture has its own: a seed, the way it is open (degrees, 0 to the right,
+# 90 towards the viewer), how many blades and how tall. Drawn flat, since the contour the renders get
+# makes a dark pot of a tuft this small.
+MEADOW = ((128, 138, 48), (150, 156, 58), (106, 124, 42), (88, 108, 40))
+EARTH = (116, 98, 62)
+COLLARS = {'power_line-x': (3, 20, 24, 15), 'power_line-y': (8, 155, 20, 17), 'power_line_tall-x': (14, 100, 27, 13), 'power_line_tall-y': (21, 50, 18, 16)}
+
+
+def collar(a, ax, ay, seed, way, count, tall):
+    """`a`, a picture in 0..1, with the grass and earth about a foot at (ax, ay)."""
+    rng, n = np.random.default_rng(seed), 6
+    h, w = a.shape[:2]
+    way = math.radians(way)
+
+    def over(top, under):
+        ta, ua = top[..., 3:4], under[..., 3:4]
+        all_ = ta + ua * (1 - ta)
+        rgb = top[..., :3] * ta + under[..., :3] * ua * (1 - ta)
+        return np.concatenate([np.where(all_ > 0, rgb / np.maximum(all_, 1e-6), 0), all_], -1)
+
+    def patch(colour, x, y, rx, ry, much):
+        """A soft, uneven spot on the ground."""
+        ys, xs = np.mgrid[0:h, 0:w].astype(float)
+        turn = np.arctan2((ys - y) / ry, (xs - x) / rx)
+        edge = 1 + 0.16 * np.sin(3 * turn + seed) + 0.1 * np.sin(5 * turn + 2 * seed)
+        far = np.hypot((xs - x) / rx, (ys - y) / ry) / edge
+        alpha = much * np.clip((1.15 - far) / 0.55, 0, 1)
+        return np.concatenate([np.broadcast_to(np.array(colour) / 255, (h, w, 3)), alpha[..., None]], -1)
+
+    def blades(front):
+        size = (w * n, h * n)
+        sheet = Image.new('RGBA', size, (*MEADOW[2], 0))
+        pen = ImageDraw.Draw(sheet)
+        for at, reach, high, lean, tone in drawn:
+            x, y = ax + 17 * reach * math.cos(at), ay + 8 * reach * math.sin(at)
+            if (y >= ay) != front:
+                continue
+            path = [(x + lean * t * t, y - high * t) for t in np.linspace(0, 1, 7)]
+            for p, t in zip(zip(path, path[1:]), np.linspace(1, 0.35, 6)):
+                shade = 0.8 + 0.2 * (1 - t) / 0.65
+                pen.line([(q * n, r * n) for q, r in p], fill=(*(int(c * shade) for c in tone), 255), width=round(3.2 * t * n))
+        return np.asarray(sheet.resize((w, h), Image.LANCZOS)).astype(float) / 255
+
+    drawn = []
+    while len(drawn) < count:
+        at = rng.uniform(0, 2 * math.pi)
+        if math.cos(at - way) > 0.35:
+            continue
+        reach = rng.uniform(0.45, 1.15)
+        drawn.append((at, reach, tall * rng.uniform(0.45, 1), 7 * math.cos(at) * rng.uniform(0.3, 1), MEADOW[rng.integers(len(MEADOW))]))
+    drawn.sort(key=lambda b: math.sin(b[0]) * b[1])
+    ground = over(patch(EARTH, ax + 9 * math.cos(way), ay + 5 * math.sin(way) + 1, 15, 7, 0.75), patch(MEADOW[3], ax, ay, 25, 11, 0.4))
+    pole = np.clip((a[..., 3:4] - 0.9) / 0.1, 0, 1) * a[..., 3:4]
+    post = np.concatenate([a[..., :3], pole], -1)
+    out = over(a, ground)  # the shadow lies over the earth
+    return over(blades(True), over(post, over(blades(False), out)))
 
 
 def tuft(k, count, reach, tall):
@@ -494,6 +553,8 @@ def main():
         out = np.concatenate([np.where(all_ > 0, rgb / np.maximum(all_, 1e-6), 0), all_], -1)
         out[..., 3] = np.where(out[..., 3] > 0.065, out[..., 3], 0)
         out[..., 3] *= whole(out[..., 3])
+        if name in COLLARS:
+            out = collar(out, ax, ay, *COLLARS[name])
         out, x, y = harbour.trim(out, ax, ay)
         boats.save(os.path.join(o.out, f'{name}.png'), out)
         meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': x, 'ay': y, 'snow': marks(kit, x, y)}
