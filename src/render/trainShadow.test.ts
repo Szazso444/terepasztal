@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { tileToWorld } from '../engine/iso';
 import { LIGHT } from './groundFit';
+import { LEVEL_GROUND } from './slope';
 import {
   DECK_HALF,
   SHADE_ALPHA,
@@ -144,7 +146,7 @@ describe('a train’s shadow', () => {
     const quads = new ShadowQuads(),
       frame = (n: number) => {
         quads.begin();
-        for (let i = 0; i < n; i++) quads.add([body({ x: 10 + i * 9 })], [0]);
+        for (let i = 0; i < n; i++) quads.add([body({ x: 10 + i * 9 })], [LEVEL_GROUND]);
         const before = quads.geometry,
           old = quads.end();
         expect(old).toBe(quads.geometry === before ? null : before);
@@ -158,6 +160,20 @@ describe('a train’s shadow', () => {
     expect(frame(40)).toBe(40 * 4);
     expect(frame(1)).toBe(4);
     expect(frame(0)).toBe(0);
+  });
+
+  it('lies along the rail up a ramp', () => {
+    const quads = new ShadowQuads();
+    quads.begin();
+    quads.add([body({ x: 20, y: 7 })], [{ dz: -12, sgx: -6, sgy: 2 }]);
+    quads.end();
+    const { data } = quads.geometry.buffers[0];
+    for (let k = 0; k < 4 * STRIDE; k += STRIDE) {
+      const [u, v] = [data[k + 2], data[k + 3]],
+        flat = tileToWorld(20 + u, 7 + v);
+      expect(data[k]).toBeCloseTo(flat.x, 3);
+      expect(data[k + 1]).toBeCloseTo(flat.y - 12 - 6 * u + 2 * v, 3);
+    }
   });
 
   it('is fainter by night', () => {

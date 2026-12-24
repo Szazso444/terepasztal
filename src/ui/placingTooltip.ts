@@ -65,7 +65,7 @@ export function placingTip(s: PlacingSnapshot): TipDoc {
 /**
  * What each kind of tile adds, then the multipliers, then the total: one row per distance with
  * matching ground (its raw weighted share, so the rows add up to the sum and not to Placement),
- * Placement, the biome as a term, a Season and a Game tuning row where they are not 1, and the
+ * Placement, the biome as a term, a Season, an Ice and a Game tuning row where they are not 1, and the
  * total a week.
  */
 export function harvestRows(
@@ -110,6 +110,7 @@ export function harvestRows(
         toned(b.seasonMul),
       ),
     );
+  if (b.iceMul !== 1) out.push(row(STR.placing.ice, num(multiplier(b.iceMul)), toned(b.iceMul)));
   if (b.rulesMul !== 1)
     out.push(row(STR.placing.tuning, num(multiplier(b.rulesMul)), toned(b.rulesMul)));
   out.push(

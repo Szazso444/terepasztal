@@ -3,6 +3,7 @@ import type { LandscapeMap } from '../landscapeModel';
 import type { WaterField } from './field';
 import { bottom } from './bottom';
 import { depth } from './depth';
+import { ice } from './ice';
 import { shoreFoam } from './shoreFoam';
 import { shelter } from './shelter';
 import { sky } from './sky';
@@ -33,6 +34,8 @@ export interface AfloatView {
   bend: number;
   /** tiles of its way behind it that show a wake */
   wake: number;
+  /** how far the ice has closed round it, 0 to 1 */
+  ice?: number;
 }
 /** A harbour on the water: the middle of its house, and the unit vector out along its jetty. */
 export interface HarbourAt {
@@ -40,6 +43,8 @@ export interface HarbourAt {
   y: number;
   outX: number;
   outY: number;
+  /** its water is closed by ice */
+  iced?: boolean;
 }
 /** A thing that stands in the water: a stone with a foam ring, or a pile. Map tiles. */
 export interface StandsInWater {
@@ -95,6 +100,9 @@ export interface WaterFrame {
   lanterns: readonly WaterLamp[];
   /** The harbours themselves; a new list when one comes or goes. */
   harbours: readonly HarbourAt[];
+  /** The ice: the frost (src/sim/ice.ts), how far a thaw has come, and the snow on it, 0 to 1;
+   * and the rinks on it, four numbers each (iceLife.ts). */
+  ice: { frost: number; thaw: number; snow: number; rinks: Float32Array };
   /** The lit windows of the buildings by the water; a new list when they change. */
   shoreLights: readonly ShoreLight[];
 }
@@ -128,12 +136,21 @@ export interface WaterPart {
    * can fall on this point, told from `vPx` alone. Where no part has light nothing else is read.
    */
   readonly lit?: string;
+  /**
+   * `float <name>Mutes(in Water w)`: how much of all light over the night this part covers here, 0
+   * to 1. Read in the second pass, with the same `w` as `light`.
+   */
+  readonly mutes?: string;
   /** its uniforms, declared in GLSL by the assembly; names start with u and the part's name */
   uniforms?(): Uniforms;
   /** its pictures by sampler name; the assembly declares the samplers, the part makes them once */
   textures?(): Record<string, TextureSource>;
-  /** the map was made or its terrain changed */
-  site?(site: WaterSite, uniforms: Record<string, unknown>): void;
+  /** the map was made or its terrain changed; `pictures` are those of `textures`, by name */
+  site?(
+    site: WaterSite,
+    uniforms: Record<string, unknown>,
+    pictures: Readonly<Record<string, TextureSource>>,
+  ): void;
   update?(frame: WaterFrame, uniforms: Record<string, unknown>): void;
 }
 
@@ -146,4 +163,5 @@ export const WATER_PARTS: readonly WaterPart[] = [
   surf,
   shoreFoam,
   sky,
+  ice,
 ];

@@ -35,6 +35,9 @@ export interface FloatHost {
   /** the water's shader draws: wakes, foam and shade are its work (water/boats.ts). Its
    * picture of the shore (`near` in water/field.ts), or null while it does not */
   shaded(): Shallows | null;
+  /** the water of tile (x, y) is closed by ice; `frost` changes when that may have */
+  iced(x: number, y: number): boolean;
+  frost(): number;
   /** no stone, hut, boat or tree of the shore stands within `r` tiles of (x, y); low plants give way */
   free(x: number, y: number, r: number): boolean;
   /** what lies in the water of tile `i`: a rock or a reed bed that stays, or pads and the like */
@@ -96,6 +99,13 @@ interface Floater {
   ropes: { sprite: Sprite; x: number; y: number; up: number }[];
   /** how far it has come to rest, 0 to 1 */
   rest: number;
+  /** some of the water it sails is closed by ice: it goes home and waits there */
+  shut: boolean;
+  /** how far along its course it waits, and how much later than its hour it sails, in tiles */
+  waits: number | null;
+  late: number;
+  /** how far the ice has closed round it, 0 to 1 */
+  ice: number;
 }
 interface Port {
   harbour: Harbour;
@@ -112,6 +122,8 @@ export class Floaters {
   /** the courses are to be laid again: what floats, or what is built on the water, has changed */
   private stale = false;
   private night = 0;
+  /** the frost the courses were last looked at in */
+  private frost = 0;
   /** the water the harbours' boats sail: birds, pads and boats at anchor keep off it */
   lanes: ReadonlySet<number> = new Set();
   /** seconds sailed; it stands still while the game is paused */
@@ -264,6 +276,10 @@ export class Floaters {
       loose: !berth && id !== 'lighthouse',
       ropes: [],
       rest: 1,
+      shut: false,
+      waits: null,
+      late: 0,
+      ice: this.host.iced(Math.round(x), Math.round(y)) ? 1 : 0,
     };
     return f;
   }
@@ -325,11 +341,45 @@ export class Floaters {
     const was = f.voyage;
     if (was?.length === next?.length && was?.points[1].x === next?.points[1].x) return;
     f.voyage = next;
+    f.waits = null;
+    f.late = 0;
     f.shownFor = 0;
     for (const s of f.wake) s.destroy();
     f.wake = [];
     if (next && this.host.atlas.has('boats/wake'))
       for (let k = 0; k < WAKE * 2; k++) f.wake.push(this.sprite('boats/wake', this.host.ground)!);
+  }
+
+  /** Which courses the ice has closed, looked at again when the frost or the courses have changed. */
+  private lookAtIce(again: boolean) {
+    const frost = this.host.frost();
+    if (frost === this.frost && !again) return;
+    this.frost = frost;
+    for (const f of this.all())
+      f.shut =
+        f.voyage !== null &&
+        f.voyage.points.some((p) => this.host.iced(Math.round(p.x), Math.round(p.y)));
+    this.jetties.freeze(this.host.iced);
+  }
+  /**
+   * How far a boat with no harbour is on its round, in tiles. When ice closes some of it the boat
+   * sails on to where it set out and waits there, or where the ice shuts it in; it sails on from there.
+   */
+  private along(f: Floater, v: Voyage): { far: number; pace: number } {
+    const { speed } = BOATS[f.id],
+      due = v.start + this.sailed * speed;
+    let far = due - f.late;
+    if (f.waits !== null) {
+      if (f.shut) return { far: f.waits, pace: 0 };
+      f.late = due - f.waits;
+      far = f.waits;
+      f.waits = null;
+    } else if (f.shut) {
+      const at = voyageAt(v, far),
+        home = far - Math.floor(far / v.length) * v.length;
+      if (home < 0.2 || this.host.iced(Math.round(at.x), Math.round(at.y))) f.waits = far;
+    }
+    return { far, pace: 1 };
   }
 
   /**
@@ -345,7 +395,9 @@ export class Floaters {
     moving: boolean,
     view: { x: number; y: number; w: number; h: number } | null,
   ) {
+    const again = this.stale;
     if (this.stale) this.plan();
+    this.lookAtIce(again);
     if (moving) this.sailed += sail;
     const shaded = this.host.shaded();
     this.jetties.show(near, shaded !== null);
@@ -398,8 +450,13 @@ export class Floaters {
     const facing = PADDLE[f.id];
     if (f.voyage) {
       const { port } = f.voyage;
-      if (port) ({ far, pace } = outward(f.voyage, port, this.sailed));
-      else far = f.voyage.start + this.sailed * BOATS[f.id].speed;
+      if (port) {
+        ({ far, pace } = outward(f.voyage, port, this.sailed));
+        // it stays at the jetty until the ice is gone and its own turn comes round again
+        if (pace === 0 && f.shut) f.waits = 0;
+        else if (pace === 0) f.waits = null;
+        if (f.waits !== null) far = pace = 0;
+      } else ({ far, pace } = this.along(f, f.voyage));
       const at = voyageAt(f.voyage, far);
       x = at.x;
       y = at.y;
@@ -415,12 +472,14 @@ export class Floaters {
       // it turns about at the ends of its way
       if (facing) turn = facing * Math.max(-1, Math.min(1, Math.cos(t) * 5));
     }
-    const lies = f.id in BOATS && (!f.voyage || pace === 0);
+    const lies = f.id in BOATS && (!f.voyage || pace === 0),
+      frozen = this.host.iced(Math.round(x), Math.round(y));
+    f.ice = Math.max(0, Math.min(1, f.ice + (frozen ? dt : -dt) * 0.4));
     f.rest = Math.max(0, Math.min(1, f.rest + (lies ? dt * 0.3 : -dt)));
     if (moving && f.rest > 0 && f.id in BOATS) {
       // it swings at its rope or its anchor
-      const along = Math.sin(clock * 0.41 + f.phase * 2) * SWAY.along * f.rest,
-        side = Math.sin(clock * 0.57 + f.phase) * SWAY.side * f.rest;
+      const along = Math.sin(clock * 0.41 + f.phase * 2) * SWAY.along * f.rest * (1 - f.ice),
+        side = Math.sin(clock * 0.57 + f.phase) * SWAY.side * f.rest * (1 - f.ice);
       x += Math.cos(angle) * along - Math.sin(angle) * side;
       y += Math.sin(angle) * along + Math.cos(angle) * side;
     }
@@ -433,7 +492,8 @@ export class Floaters {
             at.x < view.x + view.w + MARGIN &&
             at.y > view.y - MARGIN &&
             at.y < view.y + view.h + MARGIN)),
-      alpha = f.shownFor / APPEAR;
+      // the birds have flown from a pond that closes
+      alpha = (f.shownFor / APPEAR) * (facing !== undefined ? 1 - f.ice : 1);
     f.body.visible = shown;
     if (f.lit) f.lit.visible = shown;
     if (f.foam) f.foam.visible = shown && !mirrors;
@@ -465,8 +525,11 @@ export class Floaters {
     drawn.alpha = alpha;
     drawn.beam = boat?.beam ?? 0;
     drawn.phase = f.phase;
+    drawn.ice = f.ice;
     drawn.bend = 0;
     drawn.wake = 0;
+    // what lies in the ice has no wake, no foam and no shade on the bottom: its place is given up
+    if (f.ice > 0.5 && f.id !== 'lighthouse') this.afloatCount--;
     if (f.voyage && boat && pace !== 0) {
       const { port } = f.voyage,
         // what it has sailed since it turned about: the water behind that is another boat's way
@@ -480,15 +543,17 @@ export class Floaters {
     }
     const px = Math.round(at.x * 4) / 4,
       py = Math.round(at.y * 4) / 4,
-      swell = f.id !== 'lighthouse' && moving;
+      swell = f.id !== 'lighthouse' && moving && f.ice < 1,
+      free = 1 - f.ice;
     if (f.id in BOATS) {
       const key = `boats/${f.id}_${f.heading}`;
       this.wear(f.body, key);
       if (f.foam) this.wear(f.foam, `${key}_foam`);
       if (f.lit) this.wear(f.lit, `${key}_lit`);
       f.body.rotation = swell
-        ? 0.022 * Math.sin(clock * 1.05 + f.phase * 1.7) +
-          SWAY.turn * f.rest * Math.sin(clock * 0.62 + f.phase)
+        ? free *
+          (0.022 * Math.sin(clock * 1.05 + f.phase * 1.7) +
+            SWAY.turn * f.rest * Math.sin(clock * 0.62 + f.phase))
         : 0;
       if (mirrors) {
         // seen from below it is the boat that heads the other way about the screen's level line
@@ -502,7 +567,7 @@ export class Floaters {
           py,
           x,
           y,
-          alpha * (MIRROR.sailing + (MIRROR.still - MIRROR.sailing) * f.rest),
+          alpha * free * (MIRROR.sailing + (MIRROR.still - MIRROR.sailing) * f.rest),
         );
       }
     }
@@ -512,7 +577,7 @@ export class Floaters {
       f.lit.blendMode = 'add';
       f.lit.label = 'emissive';
     }
-    f.body.position.set(px, py + (swell ? 0.7 * Math.sin(clock * 1.4 + f.phase) : 0));
+    f.body.position.set(px, py + (swell ? 0.7 * free * Math.sin(clock * 1.4 + f.phase) : 0));
     f.body.scale.x = turn;
     f.body.alpha = alpha;
     f.body.zIndex = depthKey(x, y, 10);

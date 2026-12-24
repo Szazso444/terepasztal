@@ -232,9 +232,10 @@ describe('bridge adjacency', () => {
         return `${((m.x0 + m.x1) / 2).toFixed(2)},${((m.y0 + m.y1) / 2).toFixed(2)}`;
       }),
     );
-    expect(piers.length).toBe(9);
-    expect(new Set(piers).size).toBe(9);
-    expect(piers).toContain('4.50,4.50');
+    expect(piers.length).toBe(8);
+    expect(new Set(piers).size).toBe(8);
+    // the one in the middle would show as a lone foot behind the arches
+    expect(piers).not.toContain('4.50,4.50');
   });
 
   it('a span running into a pad joins it, and their walls line up', () => {
@@ -336,6 +337,7 @@ describe('bridge meshes', () => {
     woodTop: Texture.WHITE,
     woodGrain: Texture.WHITE,
     stoneTrim: Texture.WHITE,
+    ballast: Texture.WHITE,
   };
   /** Screen points of every mesh in `c` whose label starts with `part`. */
   const points = (c: Container, part: string) =>
@@ -487,6 +489,7 @@ describe('bridge meshes over the painted waterline', () => {
     woodTop: Texture.WHITE,
     woodGrain: Texture.WHITE,
     stoneTrim: Texture.WHITE,
+    ballast: Texture.WHITE,
   };
   const meshes = (c: Container) =>
     c.children.filter((m): m is MeshSimple => m instanceof MeshSimple);
@@ -659,9 +662,11 @@ describe('bridge meshes over the painted waterline', () => {
     const bank = (x: number, y: number) =>
         x - y >= -0.17 && x - y <= -0.07 && x + y > 11.2 && x + y < 11.6,
       fills = (ground: (x: number, y: number) => number) => {
-        const [tile] = build([span(5, 5, 1, 0, { material: 'wood', water: true })], ground),
-          fade = tile.under.children.find((c): c is Graphics => c instanceof Graphics)!;
-        return fade.context.instructions.filter((i) => i.action === 'fill').length;
+        const [tile] = build([span(5, 5, 1, 0, { material: 'wood', water: true })], ground);
+        return tile.under.children
+          .filter((c): c is Graphics => c instanceof Graphics)
+          .flatMap((c) => c.context.instructions)
+          .filter((i) => i.action === 'fill').length;
       };
     // Four posts, six bands each.
     expect(fills(() => WATERLINE)).toBe(24);
@@ -900,7 +905,7 @@ describe('bridge meshes over the painted waterline', () => {
    */
   const supportsOf = (under: Container) => {
     const fades = under.children
-      .filter((g): g is Graphics => g instanceof Graphics)
+      .filter((g): g is Graphics => g.label === 'fade')
       .map((g) => g.context.instructions.length);
     return [
       ...meshes(under)
@@ -1207,7 +1212,7 @@ describe('bridge meshes over the painted waterline', () => {
             for (const [sx, sy] of inside(tri)) faces.add(`${sx},${sy}`);
       const off: string[] = [];
       let bands = 0;
-      for (const g of under.children.filter((g): g is Graphics => g instanceof Graphics))
+      for (const g of under.children.filter((g): g is Graphics => g.label === 'fade'))
         for (const ins of g.context.instructions) {
           bands++;
           for (const { shape } of (ins as FillInstruction).data.path.shapePath.shapePrimitives) {
@@ -1227,8 +1232,8 @@ describe('bridge meshes over the painted waterline', () => {
   };
 
   /**
-   * A crossing whose tiles all stand over water, its spans in timber (stone ones stand on arched
-   * walls, which have no feet to fade): every tile has feet in the water.
+   * A crossing whose tiles all stand over water, in timber (stone stands on arched walls, which
+   * have no posts to fade): every tile has feet in the water.
    */
   const overWater = (rng: Rng) => {
     const c = crossing(rng);
@@ -1236,7 +1241,7 @@ describe('bridge meshes over the painted waterline', () => {
       s.water = true;
       // over water a deck never sinks below the ground (worldRenderer.ts, deckProfile)
       s.deck = s.deck.map((z) => Math.max(0, z));
-      if (s.axis !== null) s.material = 'wood';
+      s.material = 'wood';
     }
     return c;
   };
@@ -1377,7 +1382,7 @@ describe('bridge meshes over the painted waterline', () => {
         b = worldToTile(last[8], last[9] + WATERLINE);
       feet.push({ x0: a.x, x1: b.x, y: a.y });
     };
-    for (const g of under.children.filter((g): g is Graphics => g instanceof Graphics))
+    for (const g of under.children.filter((g): g is Graphics => g.label === 'fade'))
       for (const ins of g.context.instructions) {
         const [{ shape }] = (ins as FillInstruction).data.path.shapePath.shapePrimitives,
           pts = (shape as unknown as { points: number[] }).points;
@@ -1535,7 +1540,7 @@ describe('bridge meshes over the painted waterline', () => {
             banks = [...c.banks, ...abutmentBanks(tile, plan)].map((b) => grown(b, NUDGE));
           // a pier stands on one foot, a timber bent on a post at each end
           expect(feet.length, `${where}: feet on open water`).toBe(
-            plan.piers.length + 2 * plan.trestles.length,
+            plan.piers.length + 2 * (plan.trestles.length + plan.skirts.length),
           );
           for (const f of feet) {
             const most = Math.max(WATERLINE, ...banks.map((b) => hidesFoot(b, f, reach)));
@@ -1572,6 +1577,23 @@ describe('bridge meshes over the painted waterline', () => {
   }
 });
 
+describe('a bridge that ends over open water', () => {
+  it('shows its end there, on a wall under a pad, and no bank covers it', () => {
+    for (const material of ['stone', 'wood'] as const)
+      for (const axis of [1, null] as const) {
+        const site = { ...span(4, 5, 1, 0, { material }), axis, open: [false, true, false, true] },
+          none: Joins = [false, false, false, false],
+          onBank = bridgePlan(site, none, true),
+          loose = bridgePlan({ ...site, loose: [false, true, false, false] }, none, true);
+        expect(onBank.abutments.e).toBe(true);
+        expect(loose.abutments.e).toBe(false);
+        expect(loose.deck.x1).toBe(0.5);
+        expect(loose.parapets).toHaveLength(2);
+        if (axis === null) expect(loose.skirts.map((k) => k.axis).sort()).toEqual([0, 1]);
+      }
+  });
+});
+
 describe("a bridge's dressing", () => {
   const surfaces: BridgeSurfaces = {
     stoneTop: Texture.WHITE,
@@ -1579,6 +1601,7 @@ describe("a bridge's dressing", () => {
     woodTop: Texture.WHITE,
     woodGrain: Texture.WHITE,
     stoneTrim: Texture.WHITE,
+    ballast: Texture.WHITE,
   };
   const build = (sites: Site[], ground: (x: number, y: number) => number) =>
     plans(sites).map((t) =>
@@ -1588,6 +1611,32 @@ describe("a bridge's dressing", () => {
     [3, 4, 5].map((x) => span(x, 5, 1, 0, { material, water: true }));
   const onWater = (parts: { under: Container }[]) =>
     parts.flatMap((t) => t.under.children.filter((c) => c.label === 'water'));
+
+  it("keeps the water's light off all that stands under the trains", () => {
+    for (const material of ['stone', 'wood'] as const)
+      for (const { under, cover } of build(run(material), () => WATERLINE)) {
+        const of = (c: Container) => (c as MeshSimple).geometry.positions,
+          solids = under.children.filter((c) => c instanceof MeshSimple).flatMap((m) => [...of(m)]);
+        expect(solids.length).toBeGreaterThan(0);
+        expect([...of(cover!)]).toEqual(solids);
+      }
+  });
+
+  it('has snow ready on its deck, its parapets and its ends, hidden until it falls', () => {
+    for (const material of ['stone', 'wood'] as const)
+      for (const t of build(
+        run(material).map((s) => ({ ...s, open: [false, true, false, true] })),
+        () => WATERLINE,
+      )) {
+        const { under, near, planking, approaches, snow } = t,
+          lies = new Set<Container | null>([under, near, ...approaches.map((a) => a.part)]);
+        // over the boards of a timber deck, which lie on the track piece
+        if (material === 'wood') lies.add(planking);
+        expect(new Set(snow.map((c) => c.parent))).toEqual(lies);
+        expect(snow.some((c) => c.visible)).toBe(false);
+        expect(snow.every((c) => c.getLocalBounds().width > 0)).toBe(true);
+      }
+  });
 
   it('lays its shadow and the ripples round its feet on open water only', () => {
     for (const material of ['stone', 'wood'] as const) {

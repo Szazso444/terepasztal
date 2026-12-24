@@ -101,7 +101,10 @@ export function cap(u: number, t: number, kind: number) {
   return Math.max(crest, torn) * ends;
 }
 
-function foamTexture() {
+/** The picture's rows of lace, then of caps, at full strength: the same for every world. */
+let rows: Float32Array[] | undefined;
+function foamRows() {
+  if (rows) return rows;
   const lines: Float32Array[] = [];
   for (let y = 0; y < LACE_H; y++)
     lines.push(
@@ -116,6 +119,11 @@ function foamTexture() {
         return y < 1 || y >= CAP_H - 1 ? 0 : cap(at % 1, y / (CAP_H - 1), Math.floor(at));
       }),
     );
+  return (rows = lines);
+}
+
+function foamTexture() {
+  const lines = foamRows();
   const texture = paintedTexture(W, H, (x, y, out) => {
     const inLace = y < BANDS * LACE_H,
       rest = inLace ? y : y - BANDS * LACE_H,

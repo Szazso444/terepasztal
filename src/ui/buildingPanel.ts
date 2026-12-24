@@ -109,7 +109,8 @@ export class BuildingPanel {
 
   render() {
     const b = this.building;
-    if (!b || !this.builder.buildingAt(b.x, b.y)) {
+    // gone, or a stronger bridge stands in its place
+    if (!b || this.builder.buildingAt(b.x, b.y) !== b) {
       if (b) this.close();
       return;
     }
@@ -156,15 +157,23 @@ export class BuildingPanel {
     } else {
       body.append(el('p', { class: 'dim', text: STR.building.bridgeHint }));
     }
+    // a bridge is strengthened whole: its weakest platform sets what it carries
+    const whole = def.bridge ? this.builder.bridgeUpgrade(b) : null;
+    if (whole && whole.platforms.length > 1)
+      body.append(
+        el('p', { class: 'dim', text: STR.building.bridgeWhole(whole.platforms.length) }),
+      );
     const view = upgradeView({
-      check: this.builder.canUpgradeBuilding(b),
+      check: whole ?? this.builder.canUpgradeBuilding(b),
       level: buildingLevel(b),
       work: b.work,
       instant: this.builder.free,
     });
     body.append(
       upgradeRow(view, () => {
-        this.commands.act(() => this.builder.upgradeBuilding(b));
+        this.commands.act(() =>
+          whole ? this.builder.upgradeBridge(b) : this.builder.upgradeBuilding(b),
+        );
         this.render();
       }),
     );

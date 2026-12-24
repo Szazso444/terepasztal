@@ -63,11 +63,13 @@ import {
   decorPicture,
   stationPicture,
   supplyFrame,
-  bridgeGhostRails,
   bridgeGhostTiles,
-  bridgeLinePieces,
+  dragDecks,
+  type GhostDeck,
   type Picture,
 } from './placedPicture';
+import { bridgeDrag, bridgePieces, foldCheck, MAX_LANES, withBridges } from './bridgeDrag';
+import { connectedPlatforms } from '../sim/bridges';
 import { pieceName } from './trackGroups';
 import { placingTip, yieldLabel } from './placingTooltip';
 import type { TipDoc } from './tooltipDoc';
@@ -111,6 +113,7 @@ const GROUND_LOOK_FRAMES = 30;
 const GROUND_POOL_SPARE = 16;
 
 type Tile = { x: number; y: number };
+const keyOf = (t: Tile) => `${t.x},${t.y}`;
 
 /**
  * The tools the Drill stays on for: those that work inside, track with its signals and wire, the
@@ -592,31 +595,25 @@ export class BuildController {
   }
 
   private bridgeGhostKey = '';
+  /** how many tracks the Bridge tool lays side by side */
+  private lanes = 1;
   /**
-   * The Bridge tool's ghost: each tile drawn as the placed bridge will be (`texturedBridge`, the
-   * description `Game` hands the renderer for every placed platform), over the track it will have
-   * (the straight a drag lays on it, else the track already there). False when bridges are not
-   * drawn as meshes, and the caller shows a sprite.
+   * The bridges the tool would lay, drawn as they will stand with the straight that goes on each.
+   * False where the world draws no such bridge: the caller shows its own ghosts then.
    */
-  private showBridgeGhost(
-    tiles: readonly { x: number; y: number; rot: number }[],
-    defId: string,
-    oks: readonly boolean[],
-    laying = true,
-  ): boolean {
+  private showBridgeGhost(decks: readonly GhostDeck[], ok: (i: number) => boolean): boolean {
+    const oks = decks.map((_, i) => ok(i));
     const key = JSON.stringify([
-      defId,
-      tiles,
+      decks,
       oks,
-      laying,
       this.builder.track.version,
       this.builder.buildings.size,
     ]);
     if (key === this.bridgeGhostKey) return true;
     const drawn = this.world.setBridgeGhost(
-      bridgeGhostTiles(this.builder, tiles, defId, laying),
+      bridgeGhostTiles(this.builder, decks),
       (i) => (oks[i] ? BRIDGE_OK_TINT : BAD_TINT),
-      bridgeGhostRails(this.builder, tiles, defId, laying),
+      decks.map((d) => d.rail),
     );
     this.bridgeGhostKey = drawn ? key : '';
     return drawn;
@@ -688,13 +685,18 @@ export class BuildController {
     } else {
       for (const c of inp.clicks)
         if (c.button === 0 && inMap) {
-          const snap = snapSwitch(this.builder, t.x, t.y, item, this.rot);
+          const snap = this.snapped(t, item);
           if (snap) {
-            this.act(() => this.builder.placeLine(snap.pieces));
+            this.act(() => this.builder.placeLine(snap.laid));
             continue;
           }
           const waits = this.waitsForPartner(t, item);
-          const placed = this.act(() => this.builder.placeTrack(t.x, t.y, item, this.rot));
+          const bridged = this.bridgedPiece(t.x, t.y, item, this.rot);
+          const placed = this.act(() =>
+            bridged
+              ? this.builder.placeLine(bridged.pieces)
+              : this.builder.placeTrack(t.x, t.y, item, this.rot),
+          );
           // a piece that touches no track is no mistake, but the player should know it stands alone
           if (placed && !this.touchesTrack(t, item)) this.onTip?.(STR.build.pieceAlone);
           else if (placed && waits) this.onTip?.(STR.build.switchWaits);
@@ -709,8 +711,14 @@ export class BuildController {
       return;
     }
     // a switch held near an end it could join shows where it would join it
-    const snap = snapSwitch(this.builder, t.x, t.y, item, this.rot);
-    if (snap) return this.showSwitchSnap(snap, item);
+    const snap = this.snapped(t, item);
+    if (snap) {
+      this.showDecks(
+        withBridges(this.builder, snap.pieces).decks.map((d) => ({ ...d, rail: null })),
+        () => snap.check.ok,
+      );
+      return this.showSwitchSnap(snap, item);
+    }
     // a straight over a line across it previews the crossing it would lay there
     const step =
       item.kind === 'straight'
@@ -718,8 +726,13 @@ export class BuildController {
         : null;
     const shown = step?.crossing ? step.item : item,
       rot = step?.crossing ? step.rot : this.rot;
-    const check = step ?? this.builder.checkTrack(t.x, t.y, item, this.rot);
+    const bridged = step?.crossing ? null : this.bridgedPiece(t.x, t.y, item, this.rot);
+    const check = bridged?.check ?? step ?? this.builder.checkTrack(t.x, t.y, item, this.rot);
     this.placement = { check, at: t };
+    this.showDecks(
+      (bridged?.decks ?? []).map((d) => ({ ...d, rail: null })),
+      () => check.ok,
+    );
     const key = itemKey(shown);
     if (isUnitKind(item.kind, item.cls)) {
       // one ghost per footprint tile
@@ -739,7 +752,42 @@ export class BuildController {
     );
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
-    this.status(this.pieceStatus(t, item, step ?? undefined));
+    this.status(
+      this.pieceStatus(
+        t,
+        item,
+        bridged ? { ...bridged.check, x: t.x, y: t.y, item, rot } : (step ?? undefined),
+      ),
+    );
+  }
+  /**
+   * The ghost of the bridge a line of track brings with it. Gives the pieces whose rail that ghost
+   * carries, so they get none of their own; none where the world draws no such bridge.
+   */
+  private showDecks(
+    decks: readonly (GhostDeck & { owner: number })[],
+    ok: (i: number) => boolean,
+  ): Set<number> {
+    if (!decks.length) {
+      this.dropBridgeGhost();
+      return new Set();
+    }
+    const shown = decks.map(({ x, y, defId, rail }) => ({ x, y, defId, rail }));
+    if (!this.showBridgeGhost(shown, ok)) return new Set();
+    return new Set(decks.filter((d) => d.rail).map((d) => d.owner));
+  }
+  /** One piece of track over water with the platforms it brings, or null where it needs none. */
+  private bridgedPiece(x: number, y: number, item: TrackItem, rot: number) {
+    if (this.drilling || item.kind === 'bridge') return null;
+    const line = withBridges(this.builder, [{ kind: 'track', x, y, item, rot }]);
+    return line.decks.length ? { ...line, check: this.builder.checkLine(line.pieces) } : null;
+  }
+
+  /** The join a switch held on `t` would make, on its own bridge where it is over water. */
+  private snapped(t: Tile, item: TrackItem) {
+    return snapSwitch(this.builder, t.x, t.y, item, this.rot, (pieces) =>
+      this.drilling ? pieces : withBridges(this.builder, pieces).pieces,
+    );
   }
 
   /** The ghost, price and status line of a switch at the join it snapped to, straights and all. */
@@ -889,9 +937,9 @@ export class BuildController {
     if (inMap) this.dragTrail = extendTrail(this.dragTrail, t);
     const trail = settleTrail(this.dragTrail);
     const plan = planLine(trail, item.cls);
-    const pieces: LinePiece[] = plan.ok
+    const pieces: Extract<LinePiece, { kind: 'track' }>[] = plan.ok
       ? plan.pieces.map((p) => ({
-          kind: 'track',
+          kind: 'track' as const,
           x: p.x,
           y: p.y,
           item: { kind: p.kind, cls: p.cls },
@@ -912,8 +960,14 @@ export class BuildController {
         lies = this.builder.track.get(x, y);
       // a rail of another line keeps the way it runs; one of the same line turns to the tool's
       const rot = lies && lies.kind === 'straight' && lies.cls !== item.cls ? lies.rot : this.rot;
-      const check = this.builder.checkTrack(x, y, item, rot);
-      if (check.ok) this.act(() => this.builder.placeTrack(x, y, item, rot));
+      const bridged = this.bridgedPiece(x, y, item, rot),
+        check = bridged?.check ?? this.builder.checkTrack(x, y, item, rot);
+      if (check.ok)
+        this.act(() =>
+          bridged
+            ? this.builder.placeLine(bridged.pieces)
+            : this.builder.placeTrack(x, y, item, rot),
+        );
       else this.status(placementReason(check) ?? '');
       return true;
     }
@@ -979,11 +1033,13 @@ export class BuildController {
       }
     } else if (this.routeStart && !again) this.endRoute();
     // with the Drill on a line digs its own way: cover is dug, the foot is cut, open ground is left
+    // over water the line brings its own bridge
+    const bridged = this.drilling ? null : withBridges(this.builder, pieces);
     const check = !plan.ok
       ? null
-      : this.drilling
-        ? this.builder.checkDrillLine(pieces, this.drillFloor)
-        : this.builder.checkLine(pieces);
+      : bridged
+        ? foldCheck(this.builder.checkLine(bridged.pieces), bridged.owner, pieces.length)
+        : this.builder.checkDrillLine(pieces, this.drillFloor);
     if (released) {
       this.endLineDrag();
       // the tool turns to the line it has just laid, so the cursor at its end offers the next
@@ -997,7 +1053,7 @@ export class BuildController {
         // the drag is over: its price and crossing note go with it (#777)
         this.status(done === 'noRail' ? STR.build.routeTunnelFailed : '');
       } else if (check?.ok) {
-        this.act(() => this.builder.placeLine(pieces));
+        this.act(() => this.builder.placeLine(bridged?.pieces ?? pieces));
         this.status('');
       } else {
         // a stretch that ends and lays nothing always says why, on the status line and as a toast
@@ -1013,6 +1069,7 @@ export class BuildController {
     }
     if (this.ghost) this.ghost.visible = false;
     if (!plan.ok || !check) {
+      this.dropBridgeGhost();
       // the path the planner refused, shown red where the cursor has been
       this.showGhosts(
         trail.map((p, i) => {
@@ -1028,12 +1085,16 @@ export class BuildController {
       return true;
     }
     const cls = item.cls;
+    // a total the stock cannot pay lays nothing: every piece shows it
+    const fine = (i: number) => check.steps[i].ok && (check.ok || check.at !== undefined);
+    const decks = bridged?.decks ?? [],
+      drawn = this.showDecks(decks, (i) => fine(decks[i].owner));
     this.showGhosts(
       plan.pieces.flatMap((p, i) => {
-        const step = check.steps[i];
-        // a total the stock cannot pay lays nothing: every piece shows it
-        const ok = step.ok && (check.ok || check.at !== undefined);
-        const piece = pieces[i] as Extract<LinePiece, { kind: 'track' }>;
+        const ok = fine(i);
+        const piece = pieces[i];
+        // the bridge's own ghost carries this rail
+        if (drawn.has(i)) return [];
         const frame = `track/${itemKey(piece.item)}_${piece.rot}`;
         if (!isUnitKind(p.kind, cls)) return [{ x: p.x, y: p.y, frame, ok }];
         return footprintOf(p.x, p.y, p.kind, piece.rot, cls).map((f, m) => ({
@@ -1054,7 +1115,7 @@ export class BuildController {
           ...check.steps[i],
           x: p.x,
           y: p.y,
-          item: (pieces[i] as Extract<LinePiece, { kind: 'track' }>).item,
+          item: pieces[i].item,
           rot: p.rot,
           stands: check.steps[i].skip,
         })),
@@ -1067,7 +1128,13 @@ export class BuildController {
       };
     if (pieces.length > 1)
       this.note(check.ok ? lineCost(check.cost) : placementReason(check), !check.ok);
-    const what = `${STR.build.runPieces(straights, pieceName('straight'))}${curves ? ` ${STR.build.runCurves(curves)}` : ''}`;
+    const what = [
+      STR.build.runPieces(straights, pieceName('straight')),
+      curves ? STR.build.runCurves(curves) : '',
+      decks.length ? STR.build.routeBridges(decks.length) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     this.status(
       [
         STR.build.lineTotal(what, lineCost(check.cost)),
@@ -1183,11 +1250,14 @@ export class BuildController {
             ],
         false,
       );
+      this.dropBridgeGhost();
       this.status([STR.build.routeNone, STR.build.routeEscape].join('   '));
       this.note(STR.build.routeNone, true);
       return;
     }
-    const { pieces, check } = route;
+    const { pieces, check, decks } = route;
+    const drawn = this.showDecks(decks, () => check.ok || check.at !== undefined),
+      underRail = new Set([...drawn].map((i) => decks.find((d) => d.owner === i)!).map(keyOf));
     const steps: RunStep[] = [];
     const ghosts: { x: number; y: number; frame: string; ok: boolean; tint?: number }[] = [];
     let curves = 0,
@@ -1215,6 +1285,7 @@ export class BuildController {
       const frame = `track/${itemKey(p.item)}_${p.rot}`;
       if (p.item.kind === 'curve') curves++;
       steps.push({ ...step, x: p.x, y: p.y, item: p.item, rot: p.rot, stands: step.skip });
+      if (underRail.has(keyOf(p))) return;
       if (!isUnitKind(p.item.kind, cls)) ghosts.push({ x: p.x, y: p.y, frame, ok, tint });
       else
         footprintOf(p.x, p.y, p.item.kind, p.rot, cls).forEach((f, m) =>
@@ -1249,7 +1320,7 @@ export class BuildController {
     const what = [
       STR.build.runPieces(straights, pieceName('straight')),
       curves ? STR.build.runCurves(curves) : '',
-      route.bridges ? STR.build.routeBridges(route.bridges) : '',
+      decks.length ? STR.build.routeBridges(decks.length) : '',
       dug ? STR.build.routeTunnels(dug) : '',
       climbs ? STR.build.routeClimbs(climbs) : '',
     ]
@@ -1633,57 +1704,116 @@ export class BuildController {
   }
 
   /**
-   * The Bridge tool: a drag lays the platforms and the rail on them in one stroke, a click on a
-   * bridge raises its span one height, and a click on a free tile stands a bare platform.
+   * The whole bridge at `t` rebuilt in the kind in hand: the pieces, what they cost and how they
+   * look. Null where that kind is no stronger than what stands.
+   */
+  private rebuiltBridge(t: Tile, defId: string) {
+    const at = this.builder.platformAt(t.x, t.y);
+    if (!at) return null;
+    const pieces = connectedPlatforms(this.builder, at).map((b): LinePiece => ({
+        kind: 'platform',
+        x: b.x,
+        y: b.y,
+        defId,
+      })),
+      check = this.builder.checkLine(pieces);
+    if (check.steps.every((s) => s.skip)) return null;
+    const decks = pieces.map(({ x, y }): GhostDeck => {
+      const p = this.builder.track.get(x, y);
+      return {
+        x,
+        y,
+        defId,
+        rail: p?.kind === 'straight' ? { cls: p.cls, rot: p.rot % 2 } : null,
+      };
+    });
+    return { pieces, check, decks };
+  }
+  /**
+   * The Bridge tool: a drag lays the platforms and the rail on them in one stroke, bank to bank and
+   * up to `MAX_LANES` tracks side by side (R; `bridgeDrag`). A click on a bridge that stands
+   * rebuilds it in a stronger kind in hand; with Shift it raises it. A click elsewhere stands one
+   * bare platform.
    */
   private updateBridgeTool(t: { x: number; y: number }, defId: string) {
     const inp = this.input;
     if (this.ghost) this.ghost.visible = false;
     this.showReach(t, 0);
     if (inp.buttonPressed.has(0)) this.dragStart = { ...this.pressTile(t) };
+    if (inp.wasPressed('KeyR')) this.lanes = (this.lanes % MAX_LANES) + 1;
+    const shift = () => inp.isDown('ShiftLeft') || inp.isDown('ShiftRight');
     const line = this.dragStart && lineTiles(this.dragStart, t);
     if (line && inp.buttonReleased.has(0)) {
       this.dragStart = null;
       for (const g of this.lineGhosts) g.visible = false;
-      if (line.length > 1)
-        this.act(() => this.builder.placeLine(bridgeLinePieces(this.builder, line, defId)));
-      else if (this.builder.platformAt(t.x, t.y)) {
+      if (line.length > 1) {
+        const pieces = bridgePieces(bridgeDrag(this.builder, line, this.lanes), defId),
+          check = this.builder.checkLine(pieces);
+        this.act(() => this.builder.placeLine(pieces));
+        // a drag that lays nothing says why, as a line of track does
+        if (!check.ok) this.onTip?.(placementReason(check) ?? STR.build.lineRefused.empty);
+      } else if (this.builder.platformAt(t.x, t.y)) {
+        const rebuilt = this.rebuiltBridge(t, defId);
         // raising spends resources: it takes Shift, so a plain click on a bridge just laid is safe
-        if (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))
-          this.act(() => this.builder.raiseSpan(t.x, t.y));
+        if (shift()) this.act(() => this.builder.raiseSpan(t.x, t.y));
+        else if (rebuilt) this.act(() => this.builder.placeLine(rebuilt.pieces));
       } else this.act(() => this.builder.placeBuilding(t.x, t.y, defId, 0));
       return;
     }
     if (line && line.length > 1) {
-      const check = this.builder.checkLine(bridgeLinePieces(this.builder, line, defId)),
+      const tiles = bridgeDrag(this.builder, line, this.lanes),
+        pieces = bridgePieces(tiles, defId),
+        check = this.builder.checkLine(pieces),
+        bad = new Set(pieces.flatMap((p, i) => (check.steps[i].ok ? [] : [keyOf(p)]))),
+        decks = dragDecks(tiles, defId),
         frame = structureFrame(this.world.atlas, `structures/${defId}`, 0),
-        oks = line.map((_, i) => check.steps[2 * i].ok && check.steps[2 * i + 1].ok);
+        // a total the stock cannot pay lays nothing: every tile shows it
+        fine = (p: Tile) => !bad.has(keyOf(p)) && (check.ok || check.at !== undefined);
       this.placement = { check, at: t };
       // each tile is drawn as the placed bridge will be, with the straight track the drag lays on it
-      if (!this.showBridgeGhost(line, defId, oks))
-        this.showGhosts(
-          line.map((l, i) => ({ ...l, frame, ok: oks[i] })),
-          check.ok,
-        );
-      else {
-        for (const g of this.lineGhosts) g.visible = false;
-        this.ghostDiamond.visible = false;
-      }
-      this.status(check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''));
+      const meshed = this.showBridgeGhost(decks, (i) => fine(decks[i]));
+      // the rail on the banks, and a plain picture of the bridge where the world draws no better
+      this.showGhosts(
+        tiles.flatMap((l) =>
+          l.deck
+            ? meshed
+              ? []
+              : [{ x: l.x, y: l.y, frame, ok: fine(l) }]
+            : l.cls
+              ? [{ x: l.x, y: l.y, frame: `track/straight_${l.cls}_${l.rot}`, ok: fine(l) }]
+              : [],
+        ),
+        check.ok,
+      );
+      this.status(
+        [
+          check.ok
+            ? STR.build.lineTotal(
+                STR.build.bridgeRun(decks.length, this.lanes),
+                costRich(check.cost),
+              )
+            : (placementReason(check) ?? ''),
+          STR.build.bridgeLanes,
+        ].join('   '),
+      );
       return;
     }
     for (const g of this.lineGhosts) g.visible = false;
     const raising = this.builder.platformAt(t.x, t.y),
-      check = raising
-        ? this.builder.checkRaise(t.x, t.y)
-        : this.builder.checkBuilding(t.x, t.y, defId),
+      // a stronger kind in hand over a bridge that stands: a click rebuilds the bridge in it
+      rebuilt = raising && !shift() ? this.rebuiltBridge(t, defId) : null,
+      check =
+        rebuilt?.check ??
+        (raising ? this.builder.checkRaise(t.x, t.y) : this.builder.checkBuilding(t.x, t.y, defId)),
       cost = costRich(check.cost);
     this.placement = { check, at: t };
     // the platform drawn as it will stand on this tile: over its track, its water, its neighbours.
     // The model is its own footprint, so no diamond is laid over it.
-    const meshed = !raising && this.showBridgeGhost([{ ...t, rot: 0 }], defId, [check.ok], false);
-    if (raising) this.dropBridgeGhost();
-    else if (!meshed)
+    const meshed = rebuilt
+      ? this.showBridgeGhost(rebuilt.decks, () => check.ok)
+      : !raising && this.showBridgeGhost([{ x: t.x, y: t.y, defId, rail: null }], () => check.ok);
+    if (raising && !rebuilt) this.dropBridgeGhost();
+    else if (!meshed && !raising)
       this.placeGhostAt(
         this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
         t.x,
@@ -1704,11 +1834,13 @@ export class BuildController {
       [
         !check.ok
           ? (placementReason(check) ?? '')
-          : raising
-            ? cost
-              ? STR.build.raiseHint(cost)
-              : STR.build.raiseFree
-            : `${STR.build.cost(cost)}   ${STR.build.bridgeDragHint}`,
+          : rebuilt
+            ? STR.build.rebuildHint(buildingDef(defId).name, cost)
+            : raising
+              ? cost
+                ? STR.build.raiseHint(cost)
+                : STR.build.raiseFree
+              : `${STR.build.cost(cost)}   ${STR.build.bridgeDragHint(this.lanes)}`,
         lowers ? STR.build.lowerHint : '',
       ]
         .filter(Boolean)
