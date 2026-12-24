@@ -1488,14 +1488,20 @@ describe('the harvest highlight in a whole world', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('lies over the ground, the track and the ground lights, and right under the objects', () => {
+  it('lies over everything that stands, under the leaves and the fog, with the night floor below', () => {
     const world = wholeWorld(emptyMap(1, 6, 6));
     const at = (c: Container) => world.root.getChildIndex(c);
     const layer = at(world.harvest.layer);
     const under = [world.border, world.landscape.root, world.ground, world.platforms, world.track];
-    for (const c of [...under, world.lights]) expect(at(c)).toBeLessThan(layer);
-    expect(at(world.objects)).toBe(layer + 1);
-    for (const c of [world.fog, world.overlay]) expect(at(c)).toBeGreaterThan(layer);
+    for (const c of [...under, world.lights]) expect(at(c)).toBeLessThan(at(world.nightFloor));
+    // where the night's overlay goes in: over the ground, under what stands
+    expect(at(world.objects)).toBe(at(world.nightFloor) + 1);
+    expect(world.nightFloor.children).toHaveLength(0);
+    // the claims of the others right under it, both over the trees
+    expect(at(world.harvest.land)).toBe(at(world.objects) + 1);
+    expect(layer).toBe(at(world.harvest.land) + 1);
+    for (const c of [world.leafFall.root, world.fog, world.overlay])
+      expect(at(c)).toBeGreaterThan(layer);
     // one Graphics, with nothing hung under it
     expect(world.harvest.layer).toBeInstanceOf(Graphics);
     expect(world.harvest.layer.children).toHaveLength(0);
