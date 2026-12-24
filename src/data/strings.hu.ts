@@ -890,12 +890,20 @@ export const HU: Strings = {
       switch3_trunk:
         '7×4 csempe: a törzsvonal három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       straight_maglev:
-        'Egyenes maglev pálya, csak mágnesvasúti szerelvényeknek. Vezeték nem kell hozzá. Sem út, sem másik vonal nem keresztezheti. Húzd egy szakasz lefektetéséhez.',
+        'Egyenes maglev pálya, csak mágnesvasúti szerelvényeknek. Vezeték nem kell hozzá. A vasút átjárás elemmel keresztezi; út nem keresztezheti. Húzd egy szakasz lefektetéséhez.',
       curve_maglev:
         'Ötször öt csempe sík talaj, négy és fél sugár: ív, amelyet a mágnesvonat lendületből vesz be. A belső csempék foglaltak. R forgatja.',
       switch_maglev:
         'Maglev váltó, ötször öt csempe: a pályatest kétfelé ágazik. R forgatja mindkét irányba.',
       crossing_maglev_maglev: 'Két maglev pálya kereszteződik, átjárás nélkül.',
+      crossing_maglev_narrow:
+        'A maglev pálya szintben keresztez egy keskeny nyomtávú vonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
+      crossing_maglev_branch:
+        'A maglev pálya szintben keresztez egy mellékvonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
+      crossing_maglev_main:
+        'A maglev pálya szintben keresztez egy fővonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
+      crossing_maglev_trunk:
+        'A maglev pálya szintben keresztez egy törzsvonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
       switch3_maglev:
         'Maglev háromirányú váltó: egy pályatest három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       crossing_trunk_trunk: 'Két törzsvonal keresztezi egymást, csatlakozás nélkül.',
@@ -3459,7 +3467,7 @@ export const HU: Strings = {
       electric:
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',
       maglev:
-        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat, amelyet sem út, sem másik vonal nem keresztezhet, ezért a vasút mellett vezesd. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
+        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. A vasutat egy sima egyenesen, átjárás elemmel keresztezi, út viszont nem keresztezheti. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
       highVoltage:
         'Az áramot messzire így viheted: állíts fel oszlopokat ({pylon}) az erőműtől. Egy szakasz {span} mezőt hidal át, erőműnél és akkumulátornál ({battery}) {end} mezőt. A talajon semmit sem táplálnak, és a villanyoszlopokhoz nem csatlakoznak. A vonal végén akkumulátor ({battery}) kell: onnan táplálja a vezetékeket, és a mellette álló villanyoszlopok viszik tovább.',
       colSupply: 'Áramellátás',

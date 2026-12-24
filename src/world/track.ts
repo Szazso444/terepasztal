@@ -208,6 +208,12 @@ export const TRACK_ITEMS: TrackItem[] = [
   { kind: 'curve', cls: 'maglev' },
   { kind: 'switch', cls: 'maglev' },
   { kind: 'crossing', cls: 'maglev', cls2: 'maglev' },
+  // the guideway over a railway, on the level: one tile, straight across, the two never joined.
+  // The guideway is the first class, so what reads `cls` alone sees a beam line that never wears
+  { kind: 'crossing', cls: 'maglev', cls2: 'narrow' },
+  { kind: 'crossing', cls: 'maglev', cls2: 'branch' },
+  { kind: 'crossing', cls: 'maglev', cls2: 'main' },
+  { kind: 'crossing', cls: 'maglev', cls2: 'trunk' },
 ];
 /**
  * The three-way switch of every line that has curves. Not in `TRACK_ITEMS` yet: that list feeds
