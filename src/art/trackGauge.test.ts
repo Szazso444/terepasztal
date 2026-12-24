@@ -22,6 +22,7 @@ import {
   LEVEL_CROSSING_CLASSES,
   LEVEL_CROSSING_MARGIN,
   RAIL_OFFSET,
+  beamGap,
   levelCrossingFrame,
   railReach,
   tilePaths,
@@ -147,4 +148,18 @@ describe('level crossing deck', () => {
         for (const p of tilePaths({ kind: 'straight', cls }, rot)) expect(p.cls).toBe(cls);
       }
   });
+});
+
+describe('a guideway across a railway', () => {
+  // half of the widest body that runs on rails, 3.2 m, in tiles of 6.24 m
+  const BODY = 0.26;
+  it.each(['narrow', 'branch', 'main', 'trunk'] as const)(
+    'stops clear of the %s bed and its trains, inside the tile',
+    (cls) => {
+      expect(beamGap(cls)).toBeGreaterThan(BED_SHOULDER[cls]);
+      expect(beamGap(cls)).toBeGreaterThan(BODY);
+      // room for the end's support, two halves of 0.045
+      expect(beamGap(cls) + 0.09).toBeLessThanOrEqual(0.5 + 1e-9);
+    },
+  );
 });
