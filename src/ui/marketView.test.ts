@@ -29,7 +29,7 @@ describe('the goods the market lists', () => {
 });
 
 describe('a trade button', () => {
-  const s = { hasStore: true, money: 100, price: 32, have: 240 };
+  const s = { hasStore: true, money: 100, price: 32, have: 240, room: 100 };
 
   it('is on when there is a store, money for one unit, and stock to sell', () => {
     expect(tradeOff('buy', s)).toBeNull();
@@ -45,6 +45,11 @@ describe('a trade button', () => {
     expect(tradeOff('buy', { ...s, money: 31.99 })).toBe('noMoney');
     expect(tradeOff('buy', { ...s, money: 32 })).toBe('noMoney');
     expect(tradeOff('buy', { ...s, money: 32.01 })).toBeNull();
+  });
+
+  it('is off to buy into a store with no room for a unit', () => {
+    expect(tradeOff('buy', { ...s, room: 0.9 })).toBe('full');
+    expect(tradeOff('sell', { ...s, room: 0 })).toBeNull();
   });
 
   it('is off to sell with less than one unit in the store', () => {

@@ -32,7 +32,7 @@ export function pickMarketTab(id: string, current: MarketTab): MarketTab {
 }
 
 export type TradeKind = 'buy' | 'sell';
-export type OffReason = 'noStore' | 'noMoney' | 'nothing';
+export type OffReason = 'noStore' | 'noMoney' | 'nothing' | 'full';
 
 export interface TradeState {
   /** a store is selected to trade with */
@@ -42,6 +42,8 @@ export interface TradeState {
   price: number;
   /** units of the good in the store */
   have: number;
+  /** units the store still takes */
+  room: number;
 }
 
 /**
@@ -51,7 +53,7 @@ export interface TradeState {
  */
 export function tradeOff(kind: TradeKind, s: TradeState): OffReason | null {
   if (!s.hasStore) return 'noStore';
-  if (kind === 'buy') return s.money <= s.price ? 'noMoney' : null;
+  if (kind === 'buy') return s.room < 1 ? 'full' : s.money <= s.price ? 'noMoney' : null;
   return s.have < 1 ? 'nothing' : null;
 }
 

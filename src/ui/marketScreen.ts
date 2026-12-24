@@ -394,6 +394,7 @@ export class MarketScreen implements Screen {
   private offTip(why: OffReason | null): string {
     if (why === 'noStore') return STR.market.noStore;
     if (why === 'noMoney') return STR.roster.noMoney;
+    if (why === 'full') return STR.market.full;
     return why === 'nothing' ? STR.market.nothingToSell : '';
   }
 
@@ -417,6 +418,7 @@ export class MarketScreen implements Screen {
         money: this.economy.money,
         price: kind === 'buy' ? buy : sell,
         have,
+        room: store ? store.cap(id) - have : 0,
       });
       if (button.disabled !== (why !== null)) button.disabled = why !== null;
       const tip = this.offTip(why);
