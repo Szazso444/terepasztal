@@ -3,12 +3,15 @@
  * every wire ends on an insulator, the two never cross, and a pole over a railway clears it.
  */
 import { describe, expect, it } from 'vitest';
+import { powerPoleTies } from '../art/electric';
+import { tileToWorld } from '../engine/iso';
 import { lineAxis, type PowerNode } from '../sim/power';
 import {
   ARM_SIDE,
   houseDrops,
   poleArm,
   spanWires,
+  turnsAt,
   wireAt,
   type AxisOf,
   type Wire,
@@ -163,6 +166,22 @@ describe('the laws of the wooden line', () => {
           if (shared && !meeting && cross(a, b)) wrong.push(`${c.name}: ${i} ${j}`);
         }
     expect(wrong).toEqual([]);
+  });
+
+  it('takes the double arm where the line turns, and only there', () => {
+    expect(turnsAt(pole(4, 0), [pole(2, 0), pole(4, 2)])).toBe(true);
+    expect(turnsAt(pole(2, 0), [pole(0, 0), pole(4, 0)])).toBe(false);
+    expect(turnsAt(pole(2, 0), [pole(0, 0)])).toBe(false);
+  });
+
+  it('ties where the pictures have their insulators', () => {
+    const a = pole(10, 10),
+      b = pole(12, 10),
+      [w] = spanWires(a, b, flat, () => 'x'),
+      [tie] = powerPoleTies('x'),
+      foot = tileToWorld(10.3 + tie.x / 6.24, 9.7 + tie.y / 6.24);
+    expect(w.from.x).toBeCloseTo(foot.x, 6);
+    expect(w.from.y).toBeCloseTo(foot.y - tie.z * 6.28, 6);
   });
 
   it('turns the arm to the bisector of a corner, and square to a straight line', () => {

@@ -15,6 +15,12 @@ import {
   LV_INSULATORS,
   LV_INSULATORS_FRAME,
   MAST,
+  POLE_LINES,
+  POWER_POLE_TALL,
+  powerPoleFrame,
+  powerPoleTies,
+  type PoleKind,
+  type PoleLine,
   SERVICE_BRACKET_FRAME,
   TAKEOFF,
   takeoffFrame,
@@ -204,35 +210,39 @@ export interface Wire {
 /** the world-pixel point of the ground at the middle of a node's corner tile */
 export type Ground = (at: PowerNode) => Point;
 /**
- * Which way a post's arms stand. A pylon's and a pole's `x` arms stand across a line along tile x,
- * `y` across one along tile y; a wooden pole also has arms along the screen's horizontal (`d0`)
- * and its vertical (`d1`).
+ * The line a post's picture is for (`powerPoleFrame`): a pylon's and a plant's take-off's is `x` or
+ * `y`, a wooden pole has the two diagonals too. Its arm stands across it. `corner`: the pole
+ * stands where its line turns, with an arm on both its sides.
  */
-export type Arm = 'x' | 'y' | 'd0' | 'd1';
-export type AxisOf = (post: PowerNode) => Arm;
+export type AxisOf = ((post: PowerNode) => PoleLine) & { corner?: (post: PowerNode) => boolean };
 const HALF = Math.SQRT1_2;
-/** The way each arm runs, on the ground. */
-export const ARM_SIDE: Record<Arm, Vec2> = {
+/** The way the arm runs on the ground, by the line of the picture. */
+export const ARM_SIDE: Record<PoleLine, Vec2> = {
   x: { x: 0, y: 1 },
   y: { x: 1, y: 0 },
-  d0: { x: HALF, y: -HALF },
-  d1: { x: HALF, y: HALF },
+  xy: { x: HALF, y: -HALF },
+  yx: { x: HALF, y: HALF },
 };
-/** A wooden pole's insulators stand this far off the post, square to the arm, and this high over
- * the crossarm's nominal height, metres: the tie point is the top of the insulator in the picture. */
-const INSULATOR_OFF = 0.16,
-  INSULATOR_UP = 0.03;
+/** A line that bends more than this at a pole takes the double arm, radians. */
+const CORNER = 0.35;
+
+/** Does a line with these two neighbours turn at tile `at`? */
+export function turnsAt(at: Vec2, others: readonly Vec2[]): boolean {
+  if (others.length !== 2) return false;
+  const [a, b] = others.map((o) => Math.atan2(o.y - at.y, o.x - at.x));
+  return Math.PI - Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) > CORNER;
+}
 
 /**
- * The arm of a wooden pole at tile `at` wired to `others`, of those there are pictures for: on the
+ * The picture of a wooden pole at tile `at` wired to `others`, of those there are: its arm on the
  * bisector of its two spans, square to its one, and at a meeting of more the one that no span runs
  * along.
  */
 export function poleArm(
   at: Vec2,
   others: readonly Vec2[],
-  available: readonly Arm[] = ['x', 'y', 'd0', 'd1'],
-): Arm {
+  available: readonly PoleLine[] = POLE_LINES,
+): PoleLine {
   const ways = others
     .map((o) => {
       const d = Math.hypot(o.x - at.x, o.y - at.y) || 1;
@@ -252,10 +262,10 @@ export function poleArm(
     want = { x: -Math.sin(line), y: Math.cos(line) };
   }
   const size = Math.hypot(want.x, want.y),
-    near = (a: Arm) => Math.abs((ARM_SIDE[a].x * want.x + ARM_SIDE[a].y * want.y) / size),
-    clear = (a: Arm) =>
+    near = (a: PoleLine) => Math.abs((ARM_SIDE[a].x * want.x + ARM_SIDE[a].y * want.y) / size),
+    clear = (a: PoleLine) =>
       Math.min(...ways.map((w) => Math.abs(w.x * ARM_SIDE[a].y - w.y * ARM_SIDE[a].x))),
-    score = (a: Arm) => (ways.length > 2 ? clear(a) * 10 + near(a) : near(a) * 10 + clear(a));
+    score = (a: PoleLine) => (ways.length > 2 ? clear(a) * 10 + near(a) : near(a) * 10 + clear(a));
   return available.reduce((best, a) => (score(a) > score(best) + 1e-9 ? a : best));
 }
 /** the height of a wooden pole's arm, metres */
@@ -271,7 +281,7 @@ export function poleShift(x: number, y: number): number {
 }
 
 const isEnd = (n: PowerNode) => n.plant || !!n.battery;
-const across = (arm: Arm) => ARM_SIDE[arm];
+const across = (line: PoleLine) => ARM_SIDE[line];
 const centre = (n: PowerNode) => ({
   x: n.x + ((n.w ?? 1) - 1) / 2,
   y: n.y + ((n.h ?? 1) - 1) / 2,
@@ -358,16 +368,18 @@ function ties(
   const s = stand(n, other, axisOf),
     at = (metres: number, h: number) => tieAt(n, ground, s.at, s.side, metres, h);
   if (!hv) {
-    // a wooden pole's two insulators, or the take-off's outer two
-    const off = n.plant
-        ? { x: 0, y: 0 }
-        : {
-            x: (s.side.y * INSULATOR_OFF) / TILE_M,
-            y: (-s.side.x * INSULATOR_OFF) / TILE_M,
-          },
-      post = { x: s.at.x + off.x, y: s.at.y + off.y },
-      h = armOf(n) + (n.plant ? 0 : INSULATOR_UP);
-    return [-1, 1].map((side) => tieAt(n, ground, post, s.side, side * POLE_ARM.half, h));
+    const h = armOf(n);
+    // a plant's take-off: its outer two
+    if (n.plant) return [-1, 1].map((side) => at(side * POLE_ARM.half, h));
+    // a pole's insulators, as its picture has them; a tall one is drawn stretched to its height
+    const kind: PoleKind = h > POLE_ARM.h ? 'tall' : axisOf.corner?.(n) ? 'corner' : 'plain',
+      k = kind === 'tall' ? h / POWER_POLE_TALL.arm.at : 1;
+    return powerPoleTies(axisOf(n), kind).map((t) => {
+      const foot = { x: s.at.x + t.x / TILE_M, y: s.at.y + t.y / TILE_M },
+        tie = over(n, ground, foot, kind === 'tall' ? h : t.z);
+      tie.p.y += tileToWorld(t.x / TILE_M, t.y / TILE_M).y * (k - 1);
+      return tie;
+    });
   }
   const out: Tie[] = [];
   for (const arm of PYLON_ARMS) for (const side of [-1, 1]) out.push(at(side * arm.half, arm.h));
@@ -867,11 +879,14 @@ export class PowerLines {
   /** Where rails run; a pole whose line crosses them is a tall one. */
   onTrack: (x: number, y: number) => boolean = () => false;
   private tall = new Set<string>();
-  private arms = new Map<string, Arm>();
+  private lines = new Map<string, PoleLine>();
+  private corners = new Set<string>();
 
-  /** The arm the pole on (x, y) was strung with in the last build. */
-  arm(x: number, y: number): Arm {
-    return this.arms.get(`${x},${y}`) ?? 'x';
+  /** The picture the pole on (x, y) was strung for in the last build. */
+  frame(x: number, y: number): string {
+    const key = `${x},${y}`,
+      kind = this.tall.has(key) ? 'tall' : this.corners.has(key) ? 'corner' : 'plain';
+    return powerPoleFrame(this.lines.get(key) ?? 'x', kind);
   }
 
   /** Where the tall poles stand, tiles: no mast of the railway stands beside one. */
@@ -933,22 +948,29 @@ export class PowerLines {
         if (list) list.push(other);
         else reached.set(n, [other]);
       }
-    this.arms.clear();
+    this.lines.clear();
+    this.corners.clear();
     const axisOf: AxisOf = (n) => {
       const others = reached.get(n) ?? [];
       if (n.pylon || isEnd(n)) return lineAxis(n, others);
       const key = `${n.x},${n.y}`;
-      let arm = this.arms.get(key);
-      if (!arm) {
-        // the diagonal arms only where there are pictures of them
-        const stem = this.tall.has(key) ? 'power_line_tall' : 'power_line',
-          available: Arm[] = ['x', 'y'];
-        for (const d of ['d0', 'd1'] as const)
-          if (this.atlas?.has(`structures/${stem}_${d}`)) available.push(d);
-        this.arms.set(key, (arm = poleArm(n, others.map(centre), available)));
+      let line = this.lines.get(key);
+      if (!line) {
+        // the diagonals only where there are pictures of them
+        const kind: PoleKind = this.tall.has(key) ? 'tall' : 'plain',
+          drawn = POLE_LINES.filter((l) => this.atlas?.has(powerPoleFrame(l, kind)));
+        line = poleArm(n, others.map(centre), drawn.length ? drawn : ['x', 'y']);
+        this.lines.set(key, line);
+        if (
+          kind === 'plain' &&
+          turnsAt(n, others.map(centre)) &&
+          this.atlas?.has(powerPoleFrame(line, 'corner'))
+        )
+          this.corners.add(key);
       }
-      return arm;
+      return line;
     };
+    axisOf.corner = (n) => (axisOf(n), this.corners.has(`${n.x},${n.y}`));
     this.tall.clear();
     this.heights.clear();
     this.nudges.clear();
