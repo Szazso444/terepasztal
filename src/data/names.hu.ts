@@ -104,6 +104,9 @@ export const HU_NAMES = {
     transrapid: {
       era: '2004, Sanghaj. Se kerék, se felsővezeték: a pályáján lebeg, és 431 km/h-val száguld.',
     },
+    scmaglev: {
+      era: '2013, Japán. Kocsihosszúságú orr egy szupravezetős vonaton, amely 603 km/h-ig jutott.',
+    },
     mk45: { era: '1958, dízel-hidraulikus mozdony Magyarország gyermek- és erdei vasútjaira.' },
     nklj_aeg: {
       era: '1921, AEG rudazatos villamos mozdony a svéd 891 mm-es Nordmark-Klarälven vonalra. Kicsi, de húzza az ércet.',
@@ -197,6 +200,14 @@ export const HU_NAMES = {
     transrapid_car: {
       name: 'Transrapid kocsi',
       era: 'Hosszú, csendes szalonkocsi, amely sosem érinti a pályát.',
+    },
+    scmaglev_car: {
+      name: 'L0 kocsi',
+      era: 'Rövid, keskeny, kis ablakos utaskocsi: előbb a sebesség, aztán a hely.',
+    },
+    maglev_freight: {
+      name: 'Mágnesvasúti teherkocsi',
+      era: 'Sima, zárt kocsi sietős, könnyű áruknak.',
     },
     water_cart: { name: 'Fa vizeskocsi', era: 'Hordó egy kereten. Csöpög, de gurul.' },
     wood_hopper: {
@@ -381,7 +392,7 @@ export const HU_NAMES = {
     maglev_depot: {
       name: 'Mágnesvasúti kocsiszín',
       flavor:
-        'Zárt csarnok a pálya végén. Mágnesvasúti szerelvényeket épít és táplál, amelyek máson nem járnak.',
+        'Nyitott peron íves tető alatt, a rajta átfutó pályán. Itt épülnek a mágnesvasúti szerelvények, amelyek máson nem járnak; vezeték nem kell nekik, csak áram az erőművekből.',
     },
     station: {
       name: 'Állomás',
@@ -409,7 +420,7 @@ export const HU_NAMES = {
       name: 'Reaktor',
       flavor: 'Fűtőrudat hasít, és öt erőműnyi áramot ad. Vizet kér hozzá, sokat.',
     },
-    plastics_works: { name: 'Műanyaggyár', flavor: 'Olajból műanyagot bont.' },
+    plastics_works: { name: 'Műanyaggyár', flavor: 'Széntűz fölött olajból műanyagot bont.' },
     luxury_works: {
       name: 'Luxuscikkgyár',
       flavor: 'Elektronikából és műanyagból a legdrágább holmikat készíti.',

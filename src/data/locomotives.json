@@ -1039,6 +1039,27 @@
     "tier": 4
   },
   {
+    "id": "scmaglev",
+    "class": "hydrofoil",
+    "name": "SCMaglev L0",
+    "rarity": "SSR",
+    "type": "electric",
+    "era": "2013, Japan. A nose as long as a coach on a superconducting train that reached 603 km/h.",
+    "body": "electric_hs",
+    "paint": "white",
+    "bogieStyle": "none",
+    "speed": 5,
+    "power": 140,
+    "weight": 50,
+    "crew": 1,
+    "powerPerTile": 0.45,
+    "size": "medium",
+    "inCab": true,
+    "pushPull": true,
+    "gauge": "maglev",
+    "tier": 4
+  },
+  {
     "id": "maint_loco_branch",
     "class": "frigate",
     "name": "Maintenance Locomotive",

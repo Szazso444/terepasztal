@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { content } from '../data/content';
+import cargoBase from '../data/cargo.json';
+import cargoFull from '../data/cargo_full.json';
+import buildingsBase from '../data/buildings.json';
+import buildingsFull from '../data/buildings_full.json';
+import { BUY_MUL, SELL_MUL } from './trade';
 import { craftTier, craftPool } from '../gacha/crafting';
 import { TRACK_ITEMS, LINES, lineAge } from '../world/track';
 import { unitDef } from '../world/trackGeom';
@@ -45,7 +50,7 @@ describe('Maglev Guideway', () => {
   });
 });
 
-describe('the Hydrofoil set', () => {
+describe('the Hydrofoil sets', () => {
   it('has the values the author chose', () => {
     expect(locoDef('transrapid')).toMatchObject({
       speed: 4,
@@ -60,8 +65,20 @@ describe('the Hydrofoil set', () => {
     expect(classOf(wagonDef('transrapid_car'))).toBe('hydrofoil');
     expect(craftTier('transrapid')).toBe(MAGNETIC);
     expect(craftTier('transrapid_car')).toBe(MAGNETIC);
-    expect(craftPool('loco', MAGNETIC)).toEqual(['transrapid']);
-    expect(craftPool('wagon', MAGNETIC)).toEqual(['transrapid_car']);
+    expect(craftPool('loco', MAGNETIC)).toEqual(['transrapid', 'scmaglev']);
+    expect(craftPool('wagon', MAGNETIC)).toEqual([
+      'transrapid_car',
+      'scmaglev_car',
+      'maglev_freight',
+    ]);
+  });
+
+  it('are two characters: the L0 is faster and dearer in power, the Transrapid pulls more', () => {
+    const [tr, l0] = [locoDef('transrapid'), locoDef('scmaglev')];
+    expect(l0.speed).toBeGreaterThan(tr.speed);
+    expect(l0.powerPerTile!).toBeGreaterThan(tr.powerPerTile!);
+    expect(tr.power).toBeGreaterThan(l0.power);
+    expect(l0.pushPull).toBe(true);
   });
 });
 
@@ -143,5 +160,29 @@ describe('the Transrapid as a push-pull set', () => {
       const mirror = (i: number) => t.vehiclePoses[i].segments[0].mirror;
       expect(mirror(3)).toBe(!mirror(0));
     }
+  });
+});
+
+describe('plastics', () => {
+  type Recipe = { in: Record<string, number>; out: Record<string, number> };
+  const price: Record<string, number> = Object.fromEntries(
+    [...cargoBase, ...cargoFull].map((c) => [c.id, c.price]),
+  );
+  const worth = (side: Record<string, number>) =>
+    Object.entries(side).reduce((a, [id, n]) => a + n * price[id], 0);
+  const recipes = [...buildingsBase, ...buildingsFull].flatMap((b) => {
+    const { recipe, simpleRecipe, switches } = b as unknown as {
+      recipe: Recipe;
+      simpleRecipe?: Recipe;
+      switches?: (Recipe & { simple?: Recipe })[];
+    };
+    const all = [recipe, simpleRecipe, ...(switches ?? []).flatMap((s) => [s, s.simple])];
+    return all.filter((r): r is Recipe => !!r?.out.plastics);
+  });
+
+  it('is never worth making from bought goods to sell again', () => {
+    expect(recipes.length).toBeGreaterThanOrEqual(4);
+    for (const r of recipes)
+      expect(worth(r.out) * SELL_MUL, JSON.stringify(r)).toBeLessThan(worth(r.in) * BUY_MUL);
   });
 });

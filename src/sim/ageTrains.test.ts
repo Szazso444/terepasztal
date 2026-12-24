@@ -115,4 +115,14 @@ describe('the rolling stock of the later ages', () => {
       const { arrived, state } = haul(loco!, wagon);
       expect(arrived, `${loco!.id} + ${wagon.id}: ${state}`).toBeGreaterThan(0);
     });
+
+  // the loop above takes the strongest engine of a class: every maglev set runs with every maglev car
+  const maglev = <T extends { gauge?: string }>(list: T[]) =>
+    list.filter((v) => v.gauge === 'maglev');
+  for (const loco of maglev(content.locomotives))
+    for (const wagon of maglev(content.wagons))
+      it(`hauls a load in the ${wagon.name} behind the ${loco.name}`, () => {
+        const { arrived, state } = haul(loco, wagon);
+        expect(arrived, state).toBeGreaterThan(0);
+      });
 });

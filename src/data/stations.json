@@ -403,7 +403,7 @@
     {
       "id": "maglev_depot",
       "name": "Maglev Depot",
-      "flavor": "Open platform under a curved roof, on a guideway that runs through it. Builds and powers maglev sets, which run on nothing else.",
+      "flavor": "Open platform under a curved roof, on a guideway that runs through it. Maglev sets are built here and run on nothing else; they need no wire, only current from your power plants.",
       "cost": {},
       "tier": 4,
       "produces": [],
