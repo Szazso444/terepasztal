@@ -1,13 +1,13 @@
 // The ground of a real map as a picture, painted under Node in seconds, without a browser.
 //
 //   node scratchpad/land/paint.mjs <out.png> [seed=4242] [at=74,71] [size=1600x900] [zoom=1.5]
-//        [season=summer] [things=1] [track=x,y,n] [flat=1]
+//        [season=summer] [things=1] [track=x,y,n] [mesa=1]
 //   node scratchpad/land/paint.mjs --time [scale=1]     # ms per chunk over the 40 fixed chunks
 //   node scratchpad/land/paint.mjs --batch shots.txt    # one line of the arguments above per picture
 //
 // `at` is the tile in the middle and `zoom` the game's own (0.75 far, 1.5 middle, 2 close). With
 // `things=1` the props, banks, wild plants and places stand on it, as the game puts them there (no
-// buildings, no wind, no season on the pictures). ROOT=<dir> paints with the code of another tree.
+// buildings, no wind, no season on the pictures). `mesa=1` puts the red country in the desert's place. ROOT=<dir> paints with the code of another tree.
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';

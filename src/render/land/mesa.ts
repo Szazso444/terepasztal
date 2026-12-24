@@ -9,9 +9,9 @@ const SAND: Ramp = [
     [238, 172, 116],
   ],
   GRAVEL: Ramp = [
-    [84, 44, 34],
-    [148, 82, 56],
-    [208, 140, 98],
+    [112, 62, 46],
+    [172, 104, 74],
+    [226, 164, 122],
   ],
   SAGE: Ramp = [
     [74, 82, 58],
@@ -25,7 +25,7 @@ export const mesa: LandBook = () => ({
   layers: [
     {
       surface: Material.Desert,
-      tone: [204, 122, 76],
+      tone: [202, 128, 86],
       grain: 0.8,
       body: [{ shape: 'ripple', share: 0.03, ramp: SAND, size: [0.6, 1], cover: 0.5, gather: 3 }],
       finds: [
@@ -35,7 +35,7 @@ export const mesa: LandBook = () => ({
     },
     {
       surface: Material.Sand,
-      tone: [230, 156, 98],
+      tone: [228, 162, 110],
       grain: 1.1,
       rim: 0.5,
       lies: (s) => s.form * 1.8 + s.small * 0.3 - 0.7,

@@ -320,11 +320,11 @@ defineStroke('moss', [9, 6, 9, 5], (pen, roll, s) => {
 function stone(pen: Pen, roll: () => number, cx: number, cy: number, w: number, h: number) {
   const j = () => 0.85 + 0.3 * roll(),
     l: [number, number] = [cx - w * 0.5 * j(), cy - h * 0.1],
-    tl: [number, number] = [cx - w * 0.28 * j(), cy - h * 0.86 * j()],
-    tr: [number, number] = [cx + w * 0.24 * j(), cy - h * 0.8 * j()],
+    tl: [number, number] = [cx - w * 0.36 * j(), cy - h * 0.76 * j()],
+    tr: [number, number] = [cx + w * 0.33 * j(), cy - h * 0.84 * j()],
     r: [number, number] = [cx + w * 0.5 * j(), cy - h * 0.2],
     b: [number, number] = [cx + w * 0.2 * (roll() - 0.3), cy + h * 0.26],
-    m: [number, number] = [cx + w * 0.06 * (roll() - 0.5), cy - h * 0.26 * j()];
+    m: [number, number] = [cx + w * 0.06 * (roll() - 0.5), cy - h * 0.32 * j()];
   pen.shade(cx + w * 0.16, cy + h * 0.12, w * 0.68, h * 0.42, 0.62);
   pen.poly([l, tl, tr, r, b], 0.34);
   pen.poly([l, tl, tr, m], 0.95);

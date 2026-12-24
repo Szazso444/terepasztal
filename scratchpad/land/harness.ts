@@ -11,6 +11,7 @@ import { bankFor } from '@src/render/riverBank';
 import * as meadow from '@src/render/meadow';
 import { scatterFor } from '@src/render/scatter';
 import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
+import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
 
@@ -130,10 +131,20 @@ await send({ url: 'terrain-surfaces.png' });
 const maps = new Map<number, Any>();
 let version = 0,
   shown = '';
-async function world(seed: number, season: keyof typeof SEASON_FX, flat: number[]) {
-  let m = maps.get(seed);
-  if (!m) maps.set(seed, (m = generateMap(seed, { w: 160, h: 160 } as Any)));
-  const key = `${seed} ${season} ${flat.length}`,
+async function world(seed: number, season: keyof typeof SEASON_FX, flat: number[], mesa = false) {
+  const own = mesa ? -seed : seed;
+  let m = maps.get(own);
+  if (!m) {
+    m = generateMap(seed, { w: 160, h: 160 } as Any);
+    // the red country in the desert's place, while the generator does not make it
+    if (mesa) {
+      (model.BIOME_MATERIAL as number[])[10] = 22;
+      for (const plane of [m.biome, m.climate])
+        for (let i = 0; i < plane.length; i++) if (plane[i] === 2) plane[i] = 10;
+    }
+    maps.set(own, m);
+  }
+  const key = `${own} ${season} ${flat.length}`,
     relief = buildRelief(m, new Set(flat));
   if (key === shown) return { map: m, relief };
   shown = key;
@@ -191,7 +202,7 @@ async function picture(args: string[]) {
     [ax, ay] = (o.at ?? '74,71').split(',').map(Number),
     scale = zoom > 1.4 ? 2 : 1,
     rail = o.track?.split(',').map(Number),
-    { map, relief } = await world(Number(o.seed ?? 4242), (o.season ?? 'summer') as Any, []),
+    { map, relief } = await world(Number(o.seed ?? 4242), (o.season ?? 'summer') as Any, [], !!o.mesa),
     cx = (ax - ay) * 32,
     cy = (ax + ay) * 16 - reliefHeight(map, relief, ax, ay),
     vw = W / zoom,
