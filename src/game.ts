@@ -1840,6 +1840,14 @@ export class Game implements UiHost {
     this.overhead.ground = this.world.trainShade;
     this.powerLines.shade = this.world.trainShade;
     this.powerLines.bed = (x, y) => onBed(this.track, x, y);
+    this.powerLines.free = (x, y) =>
+      inBounds(this.map, x, y) &&
+      terrainAt(this.map, x, y) !== Terrain.Water &&
+      !this.track.has(x, y) &&
+      !this.builder.roads.has(x, y) &&
+      !this.builder.stationAt(x, y) &&
+      !this.builder.buildingAt(x, y) &&
+      !this.builder.decorAt(x, y);
     this.powerLines.view = () => this.camera.viewRect();
     this.overhead.follow(() => ({
       track: this.track,

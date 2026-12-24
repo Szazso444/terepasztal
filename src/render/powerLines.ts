@@ -84,6 +84,8 @@ const TAKEOFF_OUT = 1,
   TAKEOFF_TALL = 1.25,
   /** a gantry's legs from its middle along its beam, metres, as its picture has them */
   LEG = 2.25,
+  /** a lead nearer than this to another's insulator runs into it, px */
+  SKIMS_PX = 5,
   /** the ground left between the take-off and the post it leads to */
   TAKEOFF_ROOM = 1.6;
 /**
@@ -482,17 +484,22 @@ export interface Gantry {
 }
 /** The gantries chosen, by where the plant, its line's post and that post's arm stand. */
 const chosen = new Map<string, Gantry>();
+/** May a gantry stand on a tile away from its wall? Told by the build it is chosen in. */
+let freeAt: (x: number, y: number) => boolean = () => true;
 
-/** How far further from its wall a gantry may stand, tiles, to let its leads out clear. */
-const STEPS_OUT = [0, 0.5, 1],
-  /** and no nearer the line's post than this */
-  NEAR_POST = 1.5;
+/** How far further from its wall, and how far along it, a gantry may stand, tiles. */
+const STEPS_OUT = [0, 0.5, 1, 1.5, 2],
+  SLIDES_ALONG = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2],
+  /** no nearer the line's post than this, and clear of its tower's column on the screen, px */
+  NEAR_POST = 1.5,
+  FAR_POST = 2.5,
+  TOWER_PX = 60;
 
 /**
- * The gantry of `plant` for the line to `post`: by `takeoffAt`, its beam across the way to the
- * post. For a pylon's line, where its three phases would then cross each other or run over one of
- * its legs, it takes another of the four turns or stands a step further from the wall, whichever
- * leaves them clearest; the turn that is seen end on is the last resort. Told on level ground.
+ * The gantry of `plant` for the line to `post`: by `takeoffAt`, its beam square across the way to
+ * the post. For a pylon's line, where its three phases would then cross each other or run over one
+ * of its legs, it moves to a free place near by where they do not, still square if one is there;
+ * else it takes another of the four turns, the one seen end on last. Told on level ground.
  */
 export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantry {
   const to = centre(post),
@@ -504,23 +511,34 @@ export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantr
   if (best) return best;
   let least = Infinity;
   const natural = way(stood.at),
-    out = stood.at[stood.axis] > plant[stood.axis] ? 1 : -1;
-  for (const step of STEPS_OUT) {
-    const at = { ...stood.at, [stood.axis]: stood.at[stood.axis] + out * step };
-    if (step && Math.hypot(to.x - at.x, to.y - at.y) < NEAR_POST) continue;
-    for (const line of [natural, ...POLE_LINES.filter((l) => l !== natural)]) {
-      const g = { at, axis: stood.axis, line },
-        { crossed, legs } = takeoffFaults(plant, post, axisOf, g),
-        // a fault counts for most; then how it looks and how far it stands
-        cost =
-          100 * crossed +
-          10 * legs +
-          (line === 'yx' ? 5 : 0) +
-          2 * step +
-          (line === natural ? 0 : 1);
-      if (cost < least) [best, least] = [g, cost];
+    out = stood.at[stood.axis] > plant[stood.axis] ? 1 : -1,
+    along = stood.axis === 'x' ? 'y' : 'x';
+  for (const step of STEPS_OUT)
+    for (const slide of SLIDES_ALONG) {
+      const at = { ...stood.at };
+      at[stood.axis] += out * step;
+      at[along] += slide;
+      const far = Math.hypot(to.x - at.x, to.y - at.y),
+        column = Math.abs(tileToWorld(to.x - at.x, to.y - at.y).x),
+        // beside its wall it may stand anywhere the plain rule allows; further off only where free
+        near = !slide && step <= 1;
+      if ((step || slide) && far < NEAR_POST) continue;
+      if (
+        !near &&
+        (far < FAR_POST || column < TOWER_PX || !freeAt(Math.round(at.x), Math.round(at.y)))
+      )
+        continue;
+      for (const line of [natural, ...POLE_LINES.filter((l) => l !== natural)]) {
+        const looks =
+          (line === 'yx' ? 20 : 0) + 2 * step + 1.5 * Math.abs(slide) + (line === natural ? 0 : 6);
+        // nothing that looks this much worse can be better
+        if (looks >= least) continue;
+        const g = { at, axis: stood.axis, line },
+          { crossed, legs, close } = takeoffFaults(plant, post, axisOf, g),
+          cost = 100 * crossed + 50 * legs + 4 * close + looks;
+        if (cost < least) [best, least] = [g, cost];
+      }
     }
-  }
   chosen.set(key, best!);
   return best!;
 }
@@ -534,7 +552,7 @@ export function takeoffFaults(
   post: PowerNode,
   axisOf: AxisOf,
   g: Gantry,
-): { crossed: number; legs: number } {
+): { crossed: number; legs: number; close: number } {
   const wires = leads(post, plant, flatGround, axisOf, [], g).map((l): Wire => ({
       from: l.from.p,
       to: l.to.p,
@@ -550,13 +568,23 @@ export function takeoffFaults(
       ),
     );
   let crossed = 0,
-    legs = 0;
+    legs = 0,
+    close = 0;
   wires.forEach((w, i) => {
     for (const other of wires.slice(i + 1)) if (wiresCross(w, other)) crossed++;
     const p = curve(w);
+    // a lead that skims the insulator another is made fast to reads as running into it
+    for (const other of wires)
+      for (const end of [other.from, other.to])
+        if (
+          other !== w &&
+          [w.from, w.to].every((q) => Math.hypot(q.x - end.x, q.y - end.y) > 1) &&
+          p.some((q) => Math.hypot(q.x - end.x, q.y - end.y) < SKIMS_PX)
+        )
+          close++;
     if (feet.some(([a, b]) => p.some((q, k) => k > 0 && crosses(p[k - 1], q, a, b)))) legs++;
   });
-  return { crossed, legs };
+  return { crossed, legs, close };
 }
 
 /** The middle of a Battery's footprint on the ground, and a point of its picture from there. */
@@ -1104,6 +1132,8 @@ export class PowerLines {
   /** the layer over the track and under all that stands, where one is given */
   shade: Container | null = null;
   private readonly casts = new Set<StrokeMesh>();
+  /** may a plant's gantry stand on a tile away from its wall? */
+  free: (x: number, y: number) => boolean = () => true;
   /** is a tile position on a track's bed? */
   bed: (tx: number, ty: number) => boolean = () => false;
   private readonly rescaler = new Rescaler();
@@ -1264,6 +1294,9 @@ export class PowerLines {
   rebuild(grid: PowerGrid) {
     this.grid = grid;
     this.stale = false;
+    // what is free has changed with the world: the gantries are chosen anew
+    freeAt = this.free;
+    chosen.clear();
     this.left = this.built;
     this.built = new Map();
     this.drawn = [];
