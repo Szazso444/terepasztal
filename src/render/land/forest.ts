@@ -97,7 +97,7 @@ export const forest: LandBook = (season) => {
         tone: autumn ? [140, 128, 52] : [116, 128, 50],
         grain: 0.65,
         blades: 0.8,
-        lies: (s) => 0.95 - s.wood * 3.2 + s.small * 0.3 + s.form * 0.25 - s.stone * 0.3,
+        lies: (s) => 1.3 - s.wood * 2.5 + s.small * 0.3 + s.form * 0.25 - s.stone * 0.3,
         body: [
           { shape: 'sward', share: 0.42, ramp: GLADE, size: [0.8, 1.2], cover: 0.9 },
           { shape: 'sward', share: 0.12, ramp: MOSS, size: [0.8, 1.1], gather: 1.2 },
@@ -122,7 +122,7 @@ export const forest: LandBook = (season) => {
         grain: 0.5,
         blades: 0.5,
         rim: 0.4,
-        lies: (s) => s.form * 1.7 + s.small * 0.3 - s.wood * 3.4 - 0.5,
+        lies: (s) => s.form * 1.7 + s.small * 0.3 - s.wood * 2.6 - 0.5,
         body: [
           { shape: 'sward', share: 0.4, ramp: GLADE, size: [0.7, 1.1], cover: 0.8 },
           {

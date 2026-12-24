@@ -71,6 +71,19 @@ export const desert: LandBook = (season) => {
         ],
       },
       {
+        // dry grass comes out over the sand from the green country beside it
+        surface: Material.Grass,
+        tone: season === 'winter' ? [186, 168, 112] : [190, 176, 92],
+        grain: 0.5,
+        fray: 1.3,
+        lies: (s) => (s.grass + s.wood + s.marsh) * 1.9 + s.small * 0.6 - s.form * 0.3 - 0.78,
+        body: [
+          { shape: 'sward', share: 0.4, ramp: STRAW, size: [0.7, 1.1] },
+          { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.7, 1] },
+        ],
+        finds: [{ shape: 'tuft', share: 0.3, ramp: STRAW, size: [0.7, 1], gather: 1.6 }],
+      },
+      {
         // a dried pan: clay in the heart of a wide hollow
         surface: Material.Sand,
         tone: [222, 188, 140],

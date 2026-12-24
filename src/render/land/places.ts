@@ -126,6 +126,12 @@ export const LOW_LAND: ReadonlySet<string> = new Set(
   Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
 );
 
+/** Every picture a table uses. */
+export const LAND_PICTURES: ReadonlySet<string> = new Set([
+  ...LOW_LAND,
+  ...Object.values(PLACE_BOOKS).flatMap((b) => b.places.flatMap((p) => p.pieces.map((q) => q.id))),
+]);
+
 /** Half the footing of a piece, tiles. */
 const WIDE =
     /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_/,

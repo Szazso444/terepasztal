@@ -22,7 +22,7 @@
 import { hash2 } from '../../engine/rng';
 import type { Season } from '../../sim/weather';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
-import { Material, stoneFill, type LandscapeMap } from '../landscapeModel';
+import { Material, materialAt, stoneFill, type LandscapeMap } from '../landscapeModel';
 import { sampleSurface, surfaceLocation, surfaceMaterial, surfaceNoise } from '../terrainMaterials';
 import { bankMaterial, isRiver } from '../waterPaint';
 import { stampsOf, VARIANTS, type Ramp, type RGB } from './strokes';
@@ -138,6 +138,9 @@ const NODES = 6,
   MARGIN = 1.5;
 /** Tiles out that the land round a point is looked at. */
 const AROUND = 3;
+/** Tiles out over which two countries mix along their border, and how far their claims swell. */
+const MIXED = 2.2,
+  TANGLE = 0.85;
 /** The kinds of land a spot is told of. */
 const KINDS = ['sand', 'wood', 'cold', 'marsh', 'stone', 'water', 'grass', 'mesa'] as const;
 
@@ -238,6 +241,16 @@ export class LandPainter {
   private light = new Float32Array(0);
   private owner = new Uint8Array(0);
   private readonly laid = new Map<number, Laid>();
+  /**
+   * Where two countries meet: how strong each one's claim to a lattice point is, by material. The
+   * strongest has the point, so a border is a line through the claims' own swells and not the edge
+   * of a tile. None while the land here is all of one kind.
+   */
+  private readonly claims = new Map<number, Float32Array>();
+  /** the claims at the point, and the two strongest */
+  private first = -1;
+  private second = -1;
+  private lead = 1;
   /** the strokes: colour times cover, and cover, four numbers a pixel; and how high up a blade it is */
   private paint = new Float32Array(0);
   private up = new Float32Array(0);
@@ -307,6 +320,7 @@ export class LandPainter {
       tw = Math.ceil(cols / NODES) + 2 * pad + 1,
       th = Math.ceil(rows / NODES) + 2 * pad + 1,
       kinds = new Uint8Array(tw * th),
+      labels = new Uint8Array(tw * th),
       calm = new Float32Array(tw * th).fill(1);
     for (let y = 0; y < th; y++)
       for (let x = 0; x < tw; x++) {
@@ -314,6 +328,7 @@ export class LandPainter {
           my = Math.max(0, Math.min(mh - 1, y + ty0)),
           i = my * mw + mx;
         kinds[y * tw + x] = kindOf(map, i);
+        labels[y * tw + x] = materialAt(map, mx, my);
         if (!levels) continue;
         for (let dy = -1; dy <= 1; dy++)
           for (let dx = -1; dx <= 1; dx++) {
@@ -322,7 +337,7 @@ export class LandPainter {
             if (levels[j] !== levels[i]) calm[y * tw + x] = 0;
           }
       }
-    const shares = around(kinds, tw, th),
+    const shares = around(kinds, tw, th, KINDS.length, AROUND),
       read = (plane: Float32Array, x: number, y: number) => {
         const fx = Math.max(0, Math.min(tw - 1.001, x - tx0)),
           fy = Math.max(0, Math.min(th - 1.001, y - ty0)),
@@ -336,6 +351,10 @@ export class LandPainter {
           (plane[k + tw] * (1 - u) + plane[k + tw + 1] * u) * v
         );
       };
+    this.claims.clear();
+    const countries = [...new Set(labels)].filter((m) => this.lands.has(m)),
+      parts = countries.length > 1 ? around(labels, tw, th, Material.Mesa + 1, MIXED) : null;
+    if (parts) for (const m of countries) this.claims.set(m, new Float32Array(n));
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
         const k = j * cols + i,
@@ -353,6 +372,23 @@ export class LandPainter {
         for (let q = 0; q < KINDS.length; q++)
           s[KINDS[q]] = shares[q] ? read(shares[q]!, bx, by) : 0;
         this.owner[k] = this.ownerAt(x, y);
+        if (!parts) continue;
+        let best = -Infinity,
+          to = -1;
+        for (const [m, plane] of this.claims) {
+          const share = read(parts[m]!, bx, by);
+          plane[k] =
+            share < 0.02
+              ? -1
+              : share +
+                (surfaceNoise(wx / 2.3 + m * 7.1, wy / 2.3 - m * 3.3, 2993) - 0.5) * TANGLE +
+                (surfaceNoise(wx / 0.8 + m * 2.9, wy / 0.8 + m * 5.7, 2999) - 0.5) * TANGLE * 0.5;
+          if (plane[k] > best) {
+            best = plane[k];
+            to = m;
+          }
+        }
+        if (to >= 0 && this.claims.has(this.owner[k])) this.owner[k] = to;
       }
     // lit from the left and a little from above: a slope that climbs to the right faces the light
     for (let j = 0; j < rows; j++)
@@ -422,10 +458,62 @@ export class LandPainter {
     const sx = Math.floor((wx - wy) * 64) & (FRAY - 1),
       sy = Math.floor((wx + wy) * 32) & (FRAY - 1);
     this.texel = sy * FRAY + sx;
+    this.first = -1;
   }
 
-  /** The colour of `material`'s ground at the point, without strokes and light, in `out`. */
+  /**
+   * The colour of `material`'s ground at the point, without strokes and light, in `out`: near a
+   * border that of the country with the stronger claim to it.
+   */
   colour(sheet: Uint8ClampedArray, material: number, wx: number, wy: number, out: number[]) {
+    if (!this.claims.has(material)) {
+      this.layers(sheet, material, wx, wy, out);
+      this.sandy = SANDY.has(material) ? 1 : 0;
+      return;
+    }
+    if (this.first < 0) this.contest();
+    this.layers(sheet, this.first, wx, wy, out);
+    this.sandy = SANDY.has(this.first) ? 1 : 0;
+    if (this.lead > 0.16 || this.second < 0) return;
+    // the two mesh along the same tongues as the layers; the first has at least half
+    const t = this.lead + this.fray * 0.3,
+      other = 1 - unit(t * 6 + 0.5);
+    if (other <= 0) return;
+    this.layers(sheet, this.second, wx, wy, guest);
+    for (let c = 0; c < 3; c++) out[c] += (guest[c] - out[c]) * other;
+    this.sandy += ((SANDY.has(this.second) ? 1 : 0) - this.sandy) * other;
+  }
+  /** How much of the ground last coloured is sand, 0 to 1. */
+  sandy = 0;
+
+  /** Finds the two strongest claims to the point. */
+  private contest() {
+    let a = -Infinity,
+      b = -Infinity;
+    this.second = -1;
+    for (const [m, plane] of this.claims) {
+      const claim = this.read(plane);
+      if (claim > a) {
+        b = a;
+        this.second = this.first;
+        a = claim;
+        this.first = m;
+      } else if (claim > b) {
+        b = claim;
+        this.second = m;
+      }
+    }
+    this.lead = a - b;
+  }
+
+  /** The layers of `material` at the point. */
+  private layers(
+    sheet: Uint8ClampedArray,
+    material: number,
+    wx: number,
+    wy: number,
+    out: number[],
+  ) {
     const { land, lies } = this.laidOf(material),
       { layers } = land;
     this.fray = frayOf(land.edge ?? 'tongues')[this.texel] - 0.5;
@@ -660,7 +748,10 @@ export class LandPainter {
       }
   }
 }
-const texel = [0, 0, 0];
+const texel = [0, 0, 0],
+  guest = [0, 0, 0];
+/** The grounds that are sand: snow, light and shade treat them so (landscape.worker.ts). */
+const SANDY: ReadonlySet<number> = new Set([Material.Desert, Material.Mesa]);
 
 /** Which of `KINDS` a tile is. */
 function kindOf(map: LandscapeMap, i: number) {
@@ -676,27 +767,30 @@ function kindOf(map: LandscapeMap, i: number) {
 }
 /** The red country's biome id (land/mesa.ts); the world has it from the day its generator makes it. */
 const MESA = 10;
-/** The share of each kind round every tile, or none where a kind is nowhere near. */
-function around(kinds: Uint8Array, w: number, h: number) {
-  const out: (Float32Array | null)[] = KINDS.map(() => null),
-    weights: [number, number, number][] = [];
+/**
+ * The share of each of the kinds 0 to `count` - 1 in `kinds` round every tile, nearer tiles for
+ * more, out to `out` tiles; none for a kind that is nowhere near.
+ */
+function around(kinds: Uint8Array, w: number, h: number, count: number, out: number) {
+  const planes = new Array<Float32Array | null>(count).fill(null),
+    weights: [number, number, number][] = [],
+    far = Math.ceil(out);
   let all = 0;
-  for (let dy = -AROUND; dy <= AROUND; dy++)
-    for (let dx = -AROUND; dx <= AROUND; dx++) {
-      const k = 1 - Math.hypot(dx, dy) / (AROUND + 0.8);
+  for (let dy = -far; dy <= far; dy++)
+    for (let dx = -far; dx <= far; dx++) {
+      const k = 1 - Math.hypot(dx, dy) / (out + 0.8);
       if (k <= 0) continue;
       weights.push([dx, dy, k]);
       all += k;
     }
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const kind = kinds[y * w + x];
-      const plane = (out[kind] ??= new Float32Array(w * h));
+      const plane = (planes[kinds[y * w + x]] ??= new Float32Array(w * h));
       for (const [dx, dy, k] of weights) {
         const a = x + dx,
           b = y + dy;
         if (a >= 0 && b >= 0 && a < w && b < h) plane[b * w + a] += k / all;
       }
     }
-  return out;
+  return planes;
 }

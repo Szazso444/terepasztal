@@ -42,7 +42,7 @@ export const swamp: LandBook = (season) => {
           { shape: 'leaves', share: 0.1, ramp: DARK, size: [0.6, 1], gather: 1.7 },
         ],
         finds: [
-          { shape: 'puddle', share: 0.12 + wet, ramp: WATER, size: [0.7, 1.1], gather: 3 },
+          { shape: 'puddle', share: 0.3 + wet, ramp: WATER, size: [0.8, 1.4], gather: 2.4 },
           { shape: 'tuft', share: 0.3, ramp: SEDGE, size: [0.8, 1.2], gather: 2 },
         ],
       },
@@ -66,7 +66,7 @@ export const swamp: LandBook = (season) => {
         tone: [72, 74, 48],
         grain: 0.3,
         rim: -0.8,
-        lies: (s) => -s.form * 1.7 + s.small * 0.5 + s.water * 0.5 + wet - 0.24,
+        lies: (s) => -s.mid * 0.9 - s.small * 0.9 + s.water * 0.3 + wet - 0.36,
         body: [
           { shape: 'leaves', share: 0.13, ramp: DARK, size: [0.6, 1], gather: 1.4 },
           { shape: 'moss', share: 0.12, ramp: MOSS, size: [0.7, 1], gather: 1.5 },
@@ -93,7 +93,7 @@ export const swamp: LandBook = (season) => {
         grain: 0.12,
         rim: -1.6,
         fray: 0.7,
-        lies: (s) => -s.form * 1.7 - s.small * 0.9 + wet - 0.82 - (1 - s.calm),
+        lies: (s) => -s.mid * 0.8 - s.small * 1.2 - s.big * 0.3 + wet - 0.8 - (1 - s.calm),
         body: [{ shape: 'puddle', share: 0.02, ramp: WATER, size: [0.6, 0.9], cover: 0.5 }],
         finds: [
           { shape: 'moss', share: 0.16, ramp: MOSS, size: [0.9, 1.4] },

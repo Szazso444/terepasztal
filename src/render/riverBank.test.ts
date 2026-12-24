@@ -3,7 +3,7 @@ import banks from '../../public/assets/banks.json';
 import { generateMap } from '../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { LOW_ISLE } from './isle';
-import { LOW_LAND } from './land/places';
+import { LAND_PICTURES } from './land/places';
 import { bankFor, TALL, wetAt, type BankContext, type BankPiece } from './riverBank';
 import { WATER_LIFE } from './waterLife';
 
@@ -96,7 +96,7 @@ describe('river banks', () => {
     const shipped = Object.keys(banks.frames).filter(
       (k) =>
         !/_(shade|foam)$/.test(k) &&
-        !LOW_LAND.has(k) &&
+        !LAND_PICTURES.has(k) &&
         !LOW_ISLE.has(k) &&
         !WATER_LIFE.has(k.slice(6)),
     );

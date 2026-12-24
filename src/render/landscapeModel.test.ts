@@ -283,10 +283,13 @@ describe('the material table against the surface sheet', () => {
         .materials;
     // the second sheet's cells follow the first's, its names hyphenated (tools/wild-surfaces.mjs)
     const sheet = [...read('terrain-surfaces'), ...read('wild-surfaces')];
-    expect(Object.keys(Material)).toHaveLength(sheet.length);
+    // the red country has no cell: it is made of the desert's (sampleSurface)
+    const { Mesa, ...cells } = Material;
+    expect(Mesa).toBe(sheet.length);
+    expect(Object.keys(cells)).toHaveLength(sheet.length);
     expect(read('wild-surfaces')).toHaveLength(WILD_CELLS);
     expect(FIRST_WILD).toBe(read('terrain-surfaces').length);
-    for (const [name, cell] of Object.entries(Material))
+    for (const [name, cell] of Object.entries(cells))
       expect(sheet[cell].replace('-', ''), `Material.${name}`).toBe(name.toLowerCase());
   });
   it('never gives a biome the city or mountain cell, which the painter sets from the map', () => {

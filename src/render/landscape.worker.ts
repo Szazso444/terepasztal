@@ -287,6 +287,7 @@ self.onmessage = async (event: MessageEvent) => {
               for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * rock;
             }
             open += weight * (1 - rock);
+            sand += weight * land.sandy * (1 - channel) * (1 - rock);
           } else surfaceColor(source, material, wx, wy, part, rock, own);
           if (map.terrain[tile] === Terrain.Ice) {
             for (let c = 0; c < 3; c++) part[c] *= RUBBLE_TONE[c];
@@ -334,17 +335,18 @@ self.onmessage = async (event: MessageEvent) => {
             const gravel = unit(under / 0.2);
             for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * gravel;
           }
-          if (SANDS.has(material))
+          if (SANDS.has(material) && !land.has(own))
             sand += weight * (1 - channel) * (1 - (EXPOSED[material] ? (steep ?? 0) : 0));
           if (material === Material.Beach) beach += weight * (1 - channel);
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
         }
         // grass, leaves and stones over it, and the light of the ground's form; none in the water
-        let blade = 0;
+        let blade = 0,
+          form = 0;
         open = Math.min(1, open) * (1 - waterWeight);
         if (open > 0) {
           blade = land.strokes(py * width + px, color, open);
-          land.lit(color, open);
+          form = land.lit(color, open);
         }
         // The green of an island comes over its sand, and any green ground ends on the sand in a rim.
         const shore = shoreOf(map);
@@ -412,15 +414,20 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // winter's snow, off the desert, the water, the wet sand of a shore and the roads' wheel
         // tracks; the grass between its patches is pale and dry
-        let fallen = 0;
+        let fallen = 0,
+          edge = 0;
         if (winter > 0 && !solid) {
           const dryBeach = beach > 0 ? Math.min(beach, sand) * beachSnow(shore, tx, ty, wx, wy) : 0;
           // it lies in the hollows first, and long blades stand out of it
+          const lie = open > 0 ? land.form() * open : 0,
+            cover = winterSnow(wx, wy, winter, lie);
+          // it has a thickness: its far edge throws a shade on the ground
+          if (cover < 0.99) edge = Math.max(0, winterSnow(wx - 0.07, wy, winter, lie) - cover);
           fallen =
-            winterSnow(wx, wy, winter, open > 0 ? land.form() * open : 0) *
+            cover *
             (1 - sand + dryBeach) *
             (1 - 0.7 * road) *
-            (1 - 0.85 * blade);
+            (1 - 0.6 * unit((blade - 0.35) / 0.5));
           const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice)),
             luma = lumaOf(color);
           for (let c = 0; c < 3; c++) color[c] += (luma * WINTER_GRASS[c] - color[c]) * dry;
@@ -508,8 +515,13 @@ self.onmessage = async (event: MessageEvent) => {
             color[c] *= shade * (keep + ((1 - keep) * ((tint >> (16 - c * 8)) & 255)) / 255);
           }
         // Snow and ice stay under the cursor's white, however high they lie.
-        if (ice > 0 || snowed > 0)
+        if (ice > 0 || snowed > 0) {
           for (let c = 0; c < 3; c++) color[c] = Math.min(color[c], SNOW_CAP[c]);
+          // snow is blue where the ground turns from the light
+          if (form < 0) for (let c = 0; c < 3; c++) color[c] *= 1 + SNOW_SHADE[c] * form * snowed;
+        }
+        if (edge > 0 && sand < 0.5)
+          for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
         // A fall's cascade and an ice front go over the lit ground: they are water and ice, the
         // light is their own.
         if (channels.any) {
@@ -895,6 +907,9 @@ const PLAIN_SNOW = [234, 239, 246];
 /** How much snow the last point took, and the brightest snow and ice may be: #DCE1E4. */
 let snowed = 0;
 const SNOW_CAP = [220, 225, 228];
+/** How much of red, green and blue the snow's own hollows lose, and the ground at its far edge. */
+const SNOW_SHADE = [0.2, 0.14, 0.05],
+  EDGE_SHADE = [0.42, 0.36, 0.22];
 /**
  * Ice lies high, where the height light lifts it by a quarter: its texture keeps under the cap, a
  * cool green-blue, as the art demo has it. Snow takes its light from snowChannelLight instead.
@@ -914,7 +929,7 @@ function winterSnow(wx: number, wy: number, cover: number, form = 0) {
     surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.32 +
     surfaceNoise(wx * 7, wy * 7, 655) * 0.18;
   // the noise gathers round its middle
-  return unit((cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form) / 0.1);
+  return unit((cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form) / 0.07);
 }
 /** How much of the snow stays on a beach at (tx, ty): none where the water reaches, all inland. */
 function beachSnow(shore: Shore, tx: number, ty: number, wx: number, wy: number) {

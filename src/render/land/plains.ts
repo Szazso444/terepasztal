@@ -56,10 +56,11 @@ export const plains: LandBook = (season) => {
       {
         // straw and thin grass on the rises, and toward dry country
         surface: Material.Grass,
-        tone: autumn ? [196, 164, 76] : [174, 166, 70],
+        tone: autumn ? [184, 162, 74] : [174, 166, 70],
         grain: 0.5,
         blades: 0.2,
-        lies: (s) => s.form * 1.7 + s.small * 0.35 + s.sand * 1.5 - s.wood * 1.4 - 0.78,
+        lies: (s) =>
+          s.form * 1.7 + s.small * 0.35 + s.sand * 1.5 - s.wood * 1.4 - s.cold * 1.6 - 0.78,
         rim: 0.4,
         body: [
           { shape: 'sward', share: 0.44, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
@@ -83,7 +84,8 @@ export const plains: LandBook = (season) => {
           s.small * 0.3 +
           s.water * 1.1 +
           s.marsh * 1.2 +
-          s.wood * 1.3 -
+          s.wood * 1.3 +
+          s.cold * 1.3 -
           s.sand * 2 -
           0.55,
         body: [
@@ -104,7 +106,7 @@ export const plains: LandBook = (season) => {
         grain: 0.34,
         rim: -0.8,
         lies: (s) =>
-          s.small * 0.9 + s.form * 0.9 + s.sand * 1.4 - s.wood * 2 - s.water - 1.4 - (1 - s.calm),
+          s.small + s.form * 0.9 + s.sand * 2.1 - s.wood * 2 - s.water - 1.34 - (1 - s.calm),
         body: [
           { shape: 'pebbles', share: 0.05, ramp: STONES, size: [0.5, 0.8] },
           { shape: 'sward', share: 0.12, ramp: STRAW, size: [0.6, 0.9] },
