@@ -3775,6 +3775,7 @@ export const HU: Strings = {
   },
   sendStep: {
     sendDry: 'Indítás üresen',
+    depotFirst: (depot: string) => `Előbb → ${depot}`,
     dry: (tanks: string) => `${tanks} → megáll a vonalon`,
     queued: 'Indul, amint szabad a kapu',
     layLineFor: (cost: string) => `Sín lefektetése · ${cost}`,

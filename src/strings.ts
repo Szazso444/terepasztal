@@ -4269,6 +4269,7 @@ const EN = {
       'Put a switch on the line, lay a second track beside it, and join it back with another switch.',
     sendAnyway: 'Send anyway',
     sendDry: 'Send out empty',
+    depotFirst: (depot: string) => `First → ${depot}`,
     dry: (tanks: string) => `${tanks} → stops on the line`,
     elsewhere: (depot: string) => `Leaves from ${depot}`,
     sendFrom: (depot: string) => `Send from ${depot}`,

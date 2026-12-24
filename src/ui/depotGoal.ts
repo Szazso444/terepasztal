@@ -8,6 +8,7 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { itemDef, itemKind, type Item } from '../gacha/items';
 import type { TrainLoop } from '../sim/trainLoop';
 import type { Blocker, GoalPlan, TrainGoal } from '../sim/trainGoal';
+import { stationDef } from '../sim/stations';
 import { STR } from '../strings';
 import { daysToEnough } from './depotView';
 import { el } from './dom';
@@ -37,6 +38,14 @@ export function depotTool(gauge: Gauge): Tool | null {
   return def ? { kind: 'station', defId: def.id } : null;
 }
 
+/** The sign that the depot of the draft's gauge comes first, or null when one stands. */
+export function depotFirst(blockers: readonly Blocker[]): string | null {
+  const b = blockers.find((b) => b.kind === 'depot');
+  if (b?.kind !== 'depot') return null;
+  const tool = depotTool(b.gauge);
+  return tool?.kind === 'station' ? STR.sendStep.depotFirst(stationDef(tool.defId).name) : null;
+}
+
 /** The words for the first thing in the way, when the game's own refusal says less. */
 export function blockerText(b: Blocker | undefined): string | null {
   if (!b) return null;
@@ -54,11 +63,14 @@ export function materialsLine(atlas: AtlasRegistry, loop: TrainLoop, plan: GoalP
   const advice = short.map((r) => ({ id: r.id, days: loop.advice(r.id, r.need).daysLeft }));
   const days = daysToEnough(advice.map((a) => a.days));
   const stuck = advice.find((a) => a.days === null);
-  const when = !short.length
-    ? STR.depotGoal.enoughNow
-    : days === null
-      ? STR.depotGoal.notComing(resName(stuck!.id))
-      : STR.depotGoal.enoughIn(days);
+  const shed = depotFirst(plan.blockers);
+  const when = shed
+    ? shed
+    : !short.length
+      ? STR.depotGoal.enoughNow
+      : days === null
+        ? STR.depotGoal.notComing(resName(stuck!.id))
+        : STR.depotGoal.enoughIn(days);
   return el(
     'div',
     { class: 'dp-need' },

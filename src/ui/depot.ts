@@ -118,7 +118,15 @@ import { currentStopIndex } from './trainScreenView';
 import { trainChip } from './trainView';
 import type { Confirm } from './menu';
 import { playBuildMoment, reducedMotion } from './buildMoment';
-import { blockerText, depotTool, ghostTip, materialsLine, newCopy, savedStrip } from './depotGoal';
+import {
+  blockerText,
+  depotFirst,
+  depotTool,
+  ghostTip,
+  materialsLine,
+  newCopy,
+  savedStrip,
+} from './depotGoal';
 import { sameConsist } from '../sim/trainLoop';
 import { goalNames, swapView } from './goalCard';
 import type { AdviceAct } from './adviceLine';
@@ -727,7 +735,7 @@ export class DepotScreen implements Screen {
         : kind
           ? STR.sendStep[kind]
           : null;
-    const change = same ? STR.depot.improveChange : null;
+    const change = same ? STR.depot.improveChange : depotFirst(plan.blockers);
     return { actions, note: change ?? said ?? dry ?? this.footNote(c, plan, a.kind) ?? undefined };
   }
 
@@ -1567,6 +1575,12 @@ export class DepotScreen implements Screen {
 
   /** The strip's Clear: the draft starts again, its route and name kept. */
   private clearConsist() {
+    // a draft that is the goal takes the goal with it: the card would go on counting it
+    const goal = this.loop.goal;
+    if (goal && sameConsist(goal, this.draft())) {
+      this.loop.setGoal(null);
+      this.seenGoal = '';
+    }
     this.replacing = null;
     this.locoUids = [];
     this.wagonUids = [];
