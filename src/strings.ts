@@ -324,9 +324,7 @@ const EN = {
     },
   },
   overview: {
-    locked: 'UNCHARTED',
     price: (v: number) => `$${v.toLocaleString()}`,
-    buyHint: 'click to buy',
     buyTitle: 'Buy chunk',
     buyConfirm: (v: string) => `Buy this chunk for ${v}?`,
     bought: 'Chunk charted. Neighbouring land is now visible.',
@@ -376,6 +374,9 @@ const EN = {
     headwater: 'Headwater',
     /** the title of a snow tile: its terrain's name, then this */
     snow: (terrain: string) => `${terrain}, snow`,
+    /** the title of water closed by ice, and the dim line under it */
+    frozen: (terrain: string) => `${terrain}, frozen`,
+    aboutFrozen: 'Boats wait for the thaw. A pump still draws from under the ice.',
     /** one dim line under the rows, by `TERRAIN_NAMES`; water has `water` below */
     about: {
       grass: 'Open ground. Most buildings and all track can go here.',
@@ -494,6 +495,8 @@ const EN = {
       autumn: 'Autumn',
       winter: 'Winter',
     } as Record<string, string>,
+    /** the row of a harbour whose water is frozen */
+    ice: 'Ice',
     /** the row of the tuning's production multiplier, shown only when it is not 1 */
     tuning: 'Game tuning',
     /** the total row's value */
@@ -874,7 +877,15 @@ const EN = {
       'Its branch ends half way to the line beside it: lay a switch there that faces this one and the two join',
     dragHint: 'drag to lay a line, or click two tiles for a route',
     /** the Bridge tool over a free tile, and over a bridge it can raise */
-    bridgeDragHint: 'drag to lay a bridge with its rail',
+    bridgeDragHint: (tracks: number) =>
+      `drag from bank to bank: ${tracks} track${tracks === 1 ? '' : 's'} · R: more tracks`,
+    /** a drag of the Bridge tool: what it lays, and the key that adds a track beside it */
+    bridgeRun: (tiles: number, tracks: number) =>
+      `${tiles} bridge tile${tiles === 1 ? '' : 's'}, ${tracks} track${tracks === 1 ? '' : 's'}`,
+    bridgeLanes: 'R: more tracks side by side',
+    /** the Bridge tool with a stronger bridge in hand over one that stands */
+    rebuildHint: (bridge: string, cost: string) =>
+      `Click: rebuild the whole bridge as ${bridge} · ${cost}   Shift+click: raise it`,
     raiseHint: (cost: string) => `Shift+click: raise this bridge one height · ${cost}`,
     raiseFree: 'Shift+click: raise this bridge one height',
     lowerHint: 'Right-click: lower it one height',
@@ -1020,7 +1031,7 @@ const EN = {
       track: 'On grass, forest, sand or hill. Not on rock; water needs a bridge.',
       bridge: 'Only on a water tile, joining track on both banks.',
       bridgePlatform:
-        'A Bridge over water, a Viaduct on land or once raised. Drag to lay it with its rail; click a bridge to raise it, right-click to lower it.',
+        'A Bridge over water, a Viaduct on land or once raised. Drag from bank to bank to lay it with its rail; R lays up to 4 tracks side by side. Shift+click a bridge to raise it, right-click to lower it. Laid over a weaker bridge it rebuilds it.',
       station:
         'On grass, forest, sand or a level hill tile with track touching one side; that track becomes the platform.',
       /**
@@ -1155,6 +1166,8 @@ const EN = {
     /** the lines a bridge platform carries (`bridgeCarried`) */
     bridgeCarries: 'Carries',
     bridgeAll: 'every line',
+    /** how many platforms the upgrade of a bridge strengthens at once */
+    bridgeWhole: (n: number) => `The upgrade strengthens the whole bridge: ${n} tiles`,
     bridgeSome: (yes: string, no: string) => `${yes}; not ${no}`,
     /** `slowPct` is `BRIDGE_SLOW_FACTOR` in src/sim/bridges.ts as a percent (`bridgeLimit`) */
     bridgeLimit: (capacity: number, slowAbove: number, slowPct: number) =>
@@ -1163,7 +1176,7 @@ const EN = {
     recipeLine: '{input} → {output}',
     recipeAlt: '{input} (or {alt}) → {output}',
     bridgeHint:
-      'Connected straight rails form a continuous span. The weakest platform sets the route limit; upgrade every platform for a heavier train. With the Bridge tool, Shift+click a bridge to raise it.',
+      'Connected straight rails form a continuous span, and the weakest platform sets the route limit: an upgrade strengthens the whole bridge. Click it with a stronger bridge in hand to rebuild it, Shift+click to raise it.',
   },
   upgrade: {
     /**
@@ -3477,6 +3490,18 @@ const EN = {
     maxed: 'Largest house',
     finished: 'A House is finished',
   },
+  /** a harbour in the ice (sim/ice.ts); `tug`: its tug breaks a way out */
+  harbour: {
+    frozen: (name: string, tug: boolean) =>
+      tug
+        ? `${name} is frozen in. Its tug breaks a way out for the boats.`
+        : `${name} is frozen in. The boats wait for the thaw, and the crew fishes through holes.`,
+    open: (name: string) => `The ice is gone at ${name}. The boats sail again.`,
+    note: (pct: number, tug: boolean) =>
+      tug
+        ? `Frozen in: the tug breaks a way out, ${pct}% of the catch`
+        : `Frozen in: fishing through holes, ${pct}% of the catch. A level 2 harbour has a tug.`,
+  },
   station: {
     depotName: 'Depot',
     renameTown: 'Rename town',
@@ -3787,14 +3812,14 @@ const EN = {
       colGround: 'Ground',
       bridgesHead: 'Bridges',
       bridges:
-        'Bridge platforms carry straight rails over water or a dip. Above {share} of its capacity a train crosses at {speed} of its speed, and a train too heavy finds another route.',
+        'Bridge platforms carry rails over water or a dip. A line of track dragged over water brings its bridge with it; the Bridge tool lays up to 4 tracks side by side (R). Above {share} of its capacity a train crosses at {speed} of its speed, and a train too heavy finds another route.',
       colBridge: 'Bridge',
       colCapacity: 'Capacity',
       colPrice: 'Cost',
       colCarries: 'Carries',
       /** a line some bridge cannot carry: it is laid only on the bridges that can */
       bridgeNeeds:
-        '{line} is laid only on the {bridges}. A lighter bridge cannot carry it, and Upgrade leaves track on a lighter bridge as it is.',
+        '{line} is laid only on the {bridges}. A lighter bridge cannot carry it, and Upgrade leaves track on a lighter bridge as it is: rebuild the bridge first, with a click of the stronger one.',
       upgradeHead: 'Upgrading a line',
       upgrade: '{name} (key {key}):',
       upgradeSize:

@@ -21,6 +21,7 @@ import { WAY_RES, FIELD_RES, buildField, sightOf, type FieldHost, type WaterFiel
 import { NOISE_SIZE, noisePixels } from './noise';
 import { WATER_PARTS, type Uniforms, type WaterFrame, type WaterPart } from './parts';
 import { COMMON, VERTEX, assemble } from './shader';
+import { REACH, keptOff, type WashHost } from './wash';
 
 /**
  * The water's own drawing: one mesh over the water of the map and the ground right beside it, on
@@ -31,10 +32,8 @@ import { COMMON, VERTEX, assemble } from './shader';
  * Where it cannot be drawn (no WebGL, or a shader the machine does not take) it says so through
  * `lost`, and the painted water shows as it did before there was a shader.
  */
-export interface WaterMeshHost {
+export interface WaterMeshHost extends WashHost {
   map: LandscapeMap;
-  /** screen offset of the ground at a map point (negative is up) */
-  elevation(x: number, y: number): number;
   /** the tile is in sight */
   revealed(x: number, y: number): boolean;
   /** tiles a swell has fallen behind on tile `i` */
@@ -43,10 +42,10 @@ export interface WaterMeshHost {
   lost(): void;
 }
 
-/** Tiles from the water the mesh reaches over the land: what a wave can wet. */
-const REACH = 2;
 /** World pixels the ground a tile may differ from the water beside it and still be its beach. */
 const LEVEL = 2;
+/** World pixels it may differ and still be drawn, as the bank of a line's bed is (wash.ts). */
+const BANK = 9;
 /** How far toward the camera a bank can hide water, in tiles, and the steps it is looked for in. */
 const SIGHT_REACH = 1.5,
   SIGHT_STEP = 0.15;
@@ -203,13 +202,14 @@ export class WaterMesh {
     let changed = false;
     const reach = Math.ceil(SIGHT_REACH);
     const again = new Set<number>();
+    // (the tile beside it lies on the line's bed as well)
     for (const i of tiles)
-      for (let y = Math.floor(i / w) - reach; y <= Math.floor(i / w); y++)
-        for (let x = (i % w) - reach; x <= i % w; x++)
+      for (let y = Math.floor(i / w) - reach; y <= Math.floor(i / w) + 1; y++)
+        for (let x = (i % w) - reach; x <= (i % w) + 1; x++)
           if (x >= 0 && y >= 0 && x < w && y < h) again.add(y * w + x);
     for (const i of tiles) this.bare ||= this.beside(i % w, Math.floor(i / w), REACH);
     for (const i of again)
-      if (this.beside(i % w, Math.floor(i / w), 1)) {
+      if (this.beside(i % w, Math.floor(i / w), REACH)) {
         sightOf(this.field, this.fieldHost, (i % w) + EDGE_SEA, Math.floor(i / w) + EDGE_SEA);
         changed = true;
       }
@@ -231,7 +231,8 @@ export class WaterMesh {
   private screened(x: number, y: number) {
     const { map, elevation } = this.host,
       { w, h } = map;
-    if (x < 0 || y < 0 || x >= w || y >= h || !this.beside(x, y, 0)) return false;
+    if (x < 0 || y < 0 || x >= w || y >= h) return false;
+    if (!this.beside(x, y, 0)) return this.dry(x, y);
     if (channelsOf(map, DEFAULT_RELIEF.step).falls.has(y * w + x)) return true;
     const own = elevation(x, y);
     for (let v = y; v <= Math.min(h - 1, y + 2); v++)
@@ -239,9 +240,18 @@ export class WaterMesh {
         if (Math.abs(u - x - v + y) <= 1 && elevation(u, v) < own - LEVEL) return true;
     return false;
   }
+  /** Whether the waves are kept off a part of the land tile (x, y) that they would reach. */
+  private dry(x: number, y: number) {
+    if (!this.beside(x, y, REACH) || this.coast(x, y)) return false;
+    for (const dy of [-0.45, 0, 0.45])
+      for (const dx of [-0.45, 0, 0.45])
+        if (keptOff(this.host, x + dx, y + dy, x, y) > 0) return true;
+    return false;
+  }
   private over(x: number, y: number) {
     const { map, elevation } = this.host,
-      own = -elevation(Math.round(x), Math.round(y));
+      [tx, ty] = [Math.round(x), Math.round(y)],
+      own = -elevation(tx, ty);
     let top = -SIGHT_DROP * SIGHT_STEP;
     for (let t = SIGHT_STEP; t <= SIGHT_REACH; t += SIGHT_STEP)
       top = Math.max(top, -elevation(x + t, y + t) - own - SIGHT_DROP * t);
@@ -251,6 +261,9 @@ export class WaterMesh {
       const away = (Math.hypot(x - f.mx, y - f.my) - FALL_NEAR) / (FALL_FAR - FALL_NEAR);
       top = Math.max(top, 8 - 12 * Math.max(0, away));
     }
+    // (the field reads it as gone from half a pixel over the water on: field.ts, shader.ts)
+    if (cx === tx && cy === ty && map.terrain[cy * map.w + cx] !== Terrain.Water)
+      top = Math.max(top, 1.7 * keptOff(this.host, x, y, tx, ty) - 1);
     return top;
   }
 
@@ -320,7 +333,8 @@ export class WaterMesh {
         const water = terrain[y * w + x] === Terrain.Water;
         // the coast first: a beach on the outline has to meet the sea past it corner for corner
         if (!water && this.coast(x, y)) main.add(x, y, shoreLift);
-        else if (near && (water || this.beach(x, y, z))) main.add(x, y, () => z);
+        else if (near && water) main.add(x, y, () => z);
+        else if (near && this.beach(x, y, z)) main.add(x, y, shoreLift);
       }
     const old = this.geometry;
     this.geometry = main.geometry();
@@ -356,11 +370,23 @@ export class WaterMesh {
     return false;
   }
   private beach(x: number, y: number, z: number) {
-    const { map, elevation } = this.host,
-      { w, h, terrain } = map;
+    const { map, elevation, line } = this.host,
+      { w, h, terrain } = map,
+      // the bed of a line that climbs away from the shore falls off beside it
+      low = line?.(x, y)
+        ? Math.max(
+            z,
+            ...[-0.49, 0.49].flatMap((a) => [
+              elevation(x + a, y - a),
+              elevation(x, y + a),
+              elevation(x + a, y),
+              elevation(x + a, y + a),
+            ]),
+          )
+        : z;
     for (let v = Math.max(0, y - REACH); v <= Math.min(h - 1, y + REACH); v++)
       for (let u = Math.max(0, x - REACH); u <= Math.min(w - 1, x + REACH); u++)
-        if (terrain[v * w + u] === Terrain.Water && Math.abs(elevation(u, v) - z) < LEVEL)
+        if (terrain[v * w + u] === Terrain.Water && Math.abs(elevation(u, v) - low) < BANK)
           return true;
     return false;
   }
@@ -370,7 +396,7 @@ export class WaterMesh {
     for (const light of lit ? [false, true] : [false]) {
       const samplers = (p: WaterPart) => this.samplers.get(p) ?? [],
         common = new UniformGroup(COMMON()),
-        used = WATER_PARTS.filter((p) => !light || p.light),
+        used = WATER_PARTS.filter((p) => !light || p.light || p.mutes),
         resources: Record<string, unknown> = {
           water: common,
           uNear: this.near,
@@ -390,7 +416,12 @@ export class WaterMesh {
       (common.uniforms.uMap as Float32Array).set([map.w, map.h]);
       (common.uniforms.uOrigin as Float32Array).set([originOf(map).originX, originOf(map).originY]);
       const site = { map, field: withoutRim(this.field!), elevation: this.host.elevation };
-      for (const { part, uniforms } of parts) part.site?.(site, uniforms);
+      for (const { part, uniforms } of parts)
+        part.site?.(
+          site,
+          uniforms,
+          Object.fromEntries(samplers(part).map((name) => [name, this.pictures.get(name)!])),
+        );
       const shader = new Shader({
           glProgram: GlProgram.from({
             vertex: VERTEX,

@@ -7,7 +7,8 @@ import { storeWith } from '../testing/storeFixtures';
 import { emptyMap } from '../world/mapgen';
 import { RegionState } from '../world/regions';
 import { Terrain } from '../world/tiles';
-import { TrackGraph } from '../world/track';
+import { CLASS_N, TrackGraph } from '../world/track';
+import { facingSwitch, joinSpans, nearAnchor } from '../world/trackGeom';
 import { STR } from '../strings';
 import { BuildController } from './buildController';
 
@@ -39,6 +40,7 @@ function harness() {
   const keys = new Set<string>();
   const input = {
     wasPressed: (k: string) => keys.has(k),
+    isDown: () => false,
     clicks: [] as { button: number }[],
     buttons: new Set<number>(),
     buttonPressed: new Set<number>(),
@@ -58,7 +60,10 @@ function harness() {
     },
     setSpriteFrame: (s: Sprite, frame: string) => frames.set(s, frame),
     surfacePoint: (x: number, y: number) => ({ x, y }),
+    floorPoint: (x: number, y: number) => ({ x, y }),
     root: { x: 0, y: 0, scale: { x: 1, y: 1 } },
+    setBridgeGhost: () => false,
+    clearBridgeGhost: () => {},
   };
   let pointer: Tile = { x: 0, y: 0 };
   const b = new BuildController(input as never, builder, world as never, () => pointer);
@@ -78,12 +83,14 @@ function harness() {
     if (o.release) {
       input.buttons.delete(0);
       input.buttonReleased.add(0);
+      input.clicks.push({ button: 0 });
     }
     if (o.r) keys.add('KeyR');
     if (o.escape) keys.add('Escape');
     b.update(o.active ?? true);
     input.buttonPressed.clear();
     input.buttonReleased.clear();
+    input.clicks.length = 0;
     keys.clear();
   };
   /** A press and release on one tile: a click. */
@@ -367,6 +374,139 @@ describe('what the route tells while it is planned', () => {
     const wet = ghosts.filter((g) => g.position.x === 10);
     expect(wet).toHaveLength(1);
     expect(ghosts.some((g) => g.tint !== wet[0].tint)).toBe(true);
+  });
+});
+
+describe('track over water brings its bridge', () => {
+  const river = (h: ReturnType<typeof harness>, x0: number, x1: number) => {
+    for (let y = 0; y < 32; y++) for (let x = x0; x <= x1; x++) h.ground(x, y, Terrain.Water);
+  };
+  it('a dragged line bridges the water it crosses, and says how many tiles', () => {
+    const h = harness();
+    river(h, 9, 11);
+    h.frame({ x: 6, y: 6 }, { press: true });
+    for (let x = 7; x <= 14; x++) h.frame({ x, y: 6 });
+    expect(h.status[h.status.length - 1]).toContain(STR.build.routeBridges(3));
+    expect(h.b.run?.steps).toHaveLength(9);
+    h.frame({ x: 14, y: 6 }, { release: true });
+    for (let x = 6; x <= 14; x++) {
+      expect(h.track.has(x, 6), `rail at ${x}`).toBe(true);
+      expect(!!h.builder.bridgeAt(x, 6), `platform at ${x}`).toBe(x >= 9 && x <= 11);
+    }
+  });
+  it('a line dragged round a corner over water stands on platforms all through its curve', () => {
+    const h = harness();
+    river(h, 9, 20);
+    h.frame({ x: 6, y: 6 }, { press: true });
+    for (let x = 7; x <= 14; x++) h.frame({ x, y: 6 });
+    for (let y = 7; y <= 14; y++) h.frame({ x: 14, y });
+    h.frame({ x: 14, y: 14 }, { release: true });
+    const laid = [...h.track.pieces.keys()].map((k) => ({ x: k % W, y: Math.floor(k / W) }));
+    expect([...h.track.pieces.values()].some((p) => p.kind === 'curve')).toBe(true);
+    for (const t of laid)
+      expect(!!h.builder.bridgeAt(t.x, t.y), `platform at ${t.x},${t.y}`).toBe(t.x >= 9);
+  });
+  it('a curve or a switch clicked on water stands on its own platforms', () => {
+    for (const kind of ['curve', 'switch'] as const) {
+      const h = harness();
+      river(h, 9, 20);
+      h.b.setTool({ kind: 'track', item: { kind, cls: 'branch' } });
+      h.click({ x: 12, y: 8 });
+      expect(h.track.pieces.size, kind).toBeGreaterThan(0);
+      for (const k of h.track.pieces.keys())
+        expect(h.builder.bridgeAt(k % W, Math.floor(k / W)), kind).toBeTruthy();
+    }
+  });
+  it('two facing switches join over water at every distance, each on its platforms', () => {
+    for (const cls of ['branch', 'main'] as const)
+      for (const d of joinSpans(CLASS_N[cls])) {
+        const h = harness(),
+          n = CLASS_N[cls],
+          f = facingSwitch(n, 0, d),
+          near = d < n,
+          first = { x: 12, y: 10 },
+          own = near ? nearAnchor(n, 0, d) : { dx: 0, dy: 0 },
+          mine = near ? nearAnchor(n, f.rot, d) : { dx: 0, dy: 0 },
+          second = {
+            x: first.x + own.dx + f.dx - mine.dx,
+            y: first.y + own.dy + f.dy - mine.dy,
+          },
+          where = `${cls} ${d} tiles apart`;
+        river(h, 1, 28);
+        h.b.setTool({ kind: 'track', item: { kind: 'switch', cls } });
+        h.click(first);
+        h.b.rot = f.rot;
+        h.click(second);
+        const pieces = [...h.track.pieces];
+        expect(new Set(pieces.map(([, p]) => p.form)), where).toEqual(new Set([`join${d}`]));
+        for (const [k] of pieces)
+          expect(h.builder.bridgeAt(k % W, Math.floor(k / W)), where).toBeTruthy();
+      }
+  });
+  it('the Drill brings no bridge: its rail stays off the water', () => {
+    const h = harness();
+    river(h, 9, 11);
+    h.b.setTool({ kind: 'track', item: { kind: 'straight', cls: 'branch' } });
+    (h.b as unknown as { drilling: boolean }).drilling = true;
+    h.frame({ x: 6, y: 6 }, { press: true });
+    for (let x = 7; x <= 14; x++) h.frame({ x, y: 6 });
+    h.frame({ x: 14, y: 6 }, { release: true });
+    expect(h.builder.bridgeAt(10, 6)).toBeUndefined();
+  });
+});
+
+describe('the Bridge tool', () => {
+  const tool = (h: ReturnType<typeof harness>, defId = 'bridge_wood') =>
+    h.b.setTool({ kind: 'building', defId });
+  const drag = (h: ReturnType<typeof harness>, a: Tile, b: Tile) => {
+    h.frame(a, { press: true });
+    h.frame(b);
+    h.frame(b, { release: true });
+  };
+  const lake = (h: ReturnType<typeof harness>) => {
+    for (let y = 4; y <= 20; y++) for (let x = 9; x <= 12; x++) h.ground(x, y, Terrain.Water);
+  };
+  it('R lays more tracks side by side, up to four and back to one', () => {
+    for (const [presses, lanes] of [
+      [0, 1],
+      [1, 2],
+      [3, 4],
+      [4, 1],
+    ]) {
+      const h = harness();
+      lake(h);
+      tool(h);
+      h.frame({ x: 7, y: 8 });
+      for (let i = 0; i < presses; i++) h.frame({ x: 7, y: 8 }, { r: true });
+      expect(h.status[h.status.length - 1]).toContain(STR.build.bridgeDragHint(lanes));
+      drag(h, { x: 7, y: 8 }, { x: 14, y: 8 });
+      for (let k = 0; k < 5; k++)
+        for (let x = 7; x <= 14; x++) {
+          expect(h.track.has(x, 8 + k), `${lanes} tracks: rail ${x},${8 + k}`).toBe(k < lanes);
+          expect(!!h.builder.bridgeAt(x, 8 + k)).toBe(k < lanes && x >= 9 && x <= 12);
+        }
+    }
+  });
+  it('a click with a stronger bridge in hand rebuilds the whole bridge under its rail', () => {
+    const h = harness();
+    lake(h);
+    tool(h);
+    h.frame({ x: 7, y: 8 }, { r: true });
+    drag(h, { x: 7, y: 8 }, { x: 14, y: 8 });
+    const rails = h.track.pieces.size;
+    tool(h, 'bridge_stone');
+    h.frame({ x: 10, y: 8 });
+    expect(h.status[h.status.length - 1]).toContain(
+      STR.build.rebuildHint('Stone Bridge', '').slice(0, 20),
+    );
+    h.click({ x: 10, y: 8 });
+    for (const y of [8, 9])
+      for (let x = 9; x <= 12; x++) expect(h.builder.bridgeAt(x, y)?.id).toBe('bridge_stone');
+    expect(h.track.pieces.size).toBe(rails);
+    // and the weaker one in hand leaves it as it is
+    tool(h);
+    h.click({ x: 10, y: 8 });
+    expect(h.builder.bridgeAt(10, 8)?.id).toBe('bridge_stone');
   });
 });
 

@@ -7,6 +7,7 @@ import type { Cost, StationDef } from '../data/content';
 import { LAST_AGE, ageDef } from '../sim/ages';
 import { cargoDef, cargoName } from '../sim/cargo';
 import { chipToken } from './resTokens';
+import { FROZEN_IN, iceMul, TUG_LEVEL } from '../sim/ice';
 import { MAX_LEVEL, ageOfLevel, levelCap } from '../sim/levels';
 import { rules } from '../sim/rules';
 import { LEVELS, weeklyOutput } from '../sim/stations';
@@ -57,6 +58,8 @@ export interface StationFacts {
   firstAge: number;
   terrainFactor: number;
   productionMul: number;
+  /** the share of a harbour's water that is closed by ice */
+  iced?: number;
   productionPerWeek: number;
   passengerPopulation: number;
   occupants: ReadonlySet<number>;
@@ -396,6 +399,11 @@ export function stationOverview(s: StationFacts, w: StationWorld): StationOvervi
   if (waits) notes.push({ cls: 'amber', text: waits });
   else if (s.closed) notes.push({ cls: 'amber', text: STR.upgrade.closed });
   if (!w.hasTrack) notes.push({ cls: 'red', text: STR.station.noPlatform });
+  if (s.iced && s.iced >= FROZEN_IN)
+    notes.push({
+      cls: 'cyan',
+      text: STR.harbour.note(Math.round(iceMul(s.iced, s.level) * 100), s.level >= TUG_LEVEL),
+    });
   if (s.loadBoost > 1)
     notes.push({ cls: 'cyan', text: STR.station.boost(Math.round((s.loadBoost - 1) * 100)) });
   const facts: StationFact[] = [

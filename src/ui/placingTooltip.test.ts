@@ -326,6 +326,29 @@ describe('the yield rows', () => {
     expect([winter.season?.tone, winter.tuning?.tone]).toEqual(['bad', 'bad']);
   });
 
+  it('give an Ice row to a harbour that is frozen in, and to no other, with the total it leaves', () => {
+    const map = mapWith(Terrain.Grass, [[1, 0]], Terrain.Water),
+      at = (ice: number) =>
+        harvestBreakdown(
+          map,
+          MID,
+          MID,
+          'harbour',
+          1,
+          'winter',
+          { productionMul: 1 },
+          undefined,
+          ice,
+        )!,
+      iceRow = (b: HarvestBreakdown) =>
+        rowsOf(rows(b)).find((r) => plain(r.label) === STR.placing.ice);
+    expect(iceRow(at(1))).toBeUndefined();
+    const row = iceRow(at(0.35))!;
+    expect(row.value).toEqual([{ num: multiplier(0.35) }]);
+    expect(row.tone).toBe('bad');
+    expect(at(0.35).perWeek).toBeCloseTo(at(1).perWeek * 0.35, 9);
+  });
+
   it('end with the total a week the breakdown gives, under a rule, after the resource', () => {
     forAll(
       site,

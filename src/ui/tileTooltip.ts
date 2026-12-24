@@ -67,6 +67,8 @@ export interface TileSnapshot {
   trackCostFactor: number;
   /** the tuned level 1 weekly output the biome's station tooltips print (`StationSnapshot`) */
   weeklyAtLevel1: number;
+  /** its water is closed by ice (`icedAt`) */
+  frozen?: boolean;
 }
 
 /**
@@ -157,7 +159,9 @@ export function tileTip(s: TileSnapshot): TipDoc {
       ? T.headwater
       : snow
         ? T.snow(terrainName)
-        : terrainName;
+        : s.frozen
+          ? T.frozen(terrainName)
+          : terrainName;
   const out: Block[] = [
     title(heading),
     row(T.biome, biomeTerm(biomeAt(map, x, y), s.weeklyAtLevel1)),
@@ -174,6 +178,7 @@ export function tileTip(s: TileSnapshot): TipDoc {
   const water = !fall && head ? T.aboutHeadwater : T.water;
   const about = terrain === Terrain.Water ? water : T.about[name];
   if (about) out.push(dim(...richText(about)));
+  if (s.frozen) out.push(dim(...richText(T.aboutFrozen)));
   for (const g of tileGoods(terrain, s.props)) out.push(goodLine(g, s.weeklyAtLevel1));
   if (!s.charted) out.push(line(T.uncharted));
   else if (s.underSea) out.push(line(T.underSea));

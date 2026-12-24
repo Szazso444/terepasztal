@@ -173,6 +173,12 @@ class AudioBus {
   private readonly stuckAt = new Map<number, number>();
   /** the game says whether nothing has been earned yet: a first delivery is then a first */
   private deliveries = 0;
+  /**
+   * whether this page's first delivery came in a game that had earned nothing yet: only then are
+   * the tenth and twenty-fifth deliveries counted here the game's own, and not a loaded game's
+   * hundredth and more (null until the first delivery)
+   */
+  private freshGame: boolean | null = null;
   noIncomeYet: (() => boolean) | null = null;
   private streak: Streak = { count: 0, at: -1e9 };
   private readonly cashTimes: number[] = [];
@@ -678,6 +684,11 @@ class AudioBus {
   holdDelivery(ms: number) {
     this.payoutUntil = performance.now() + ms;
   }
+  /** one more delivery this page has heard; the first decides whether the game is a fresh one */
+  private countDelivery() {
+    if (this.freshGame === null) this.freshGame = this.noIncomeYet?.() ?? false;
+    this.deliveries++;
+  }
 
   private playNow(name: SoundEvent, given: SfxOpts) {
     this.listen();
@@ -731,7 +742,7 @@ class AudioBus {
     // a contract paid out at this delivery: its fanfare is the one moment, the train's own
     // delivery chime and the "first delivery" stinger would be a second and a third voice on it
     if (name === 'train.deliver' && now < this.payoutUntil) {
-      this.deliveries++;
+      this.countDelivery();
       return;
     }
     if (name === 'milestone.first') {
@@ -748,9 +759,11 @@ class AudioBus {
       this.play('milestone.first', { kind: 0, delay: 1.1 });
     }
     if (name === 'train.deliver') {
-      this.deliveries++;
-      if (this.deliveries === 10) this.play('milestone.first', { kind: 4, delay: 1.1 });
-      else if (this.deliveries === 25) this.play('milestone.first', { kind: 5, delay: 1.1 });
+      this.countDelivery();
+      if (this.freshGame && this.deliveries === 10)
+        this.play('milestone.first', { kind: 4, delay: 1.1 });
+      else if (this.freshGame && this.deliveries === 25)
+        this.play('milestone.first', { kind: 5, delay: 1.1 });
     }
     if (
       name === 'train.arrive' &&
