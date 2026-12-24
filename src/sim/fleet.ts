@@ -1,3 +1,4 @@
+import { waitsOnDead } from './jamCause';
 import { lostStop } from './wayCut';
 import { pacedStops } from './autoStops';
 import { railGrade, type RailBed } from '../world/railProfile';
@@ -1964,6 +1965,8 @@ export class Fleet {
           (t): t is Train => !!t && (this.jams.has(t.id) || t.blocked || t.claimBlocker !== null),
         );
       if (members.length < 2) continue;
+      // behind a train that cannot run they do not block each other: that one has its own notice
+      if (members.some((t) => waitsOnDead(t, (id) => this.byId(id)))) continue;
       out.push({
         ids: members.map((t) => t.id),
         names: members.map((t) => t.name),
