@@ -113,10 +113,34 @@ export function near(map: GameMap, x: number, y: number, r: number): number[] | 
 }
 
 /**
+ * One search for a course, kept: every tile it asked about with the answer, the water it took and
+ * what it found. A search is decided by those answers, so while they all still hold it need not be
+ * run again.
+ */
+export interface Searched<T> {
+  asked: ReadonlyMap<number, boolean>;
+  swept: Iterable<number>;
+  found: T;
+}
+export type SearchMemo<T> = Map<string, Searched<T>>;
+
+/** Whether every tile a search asked about still answers as it did. */
+export function holds(asked: ReadonlyMap<number, boolean>, free: (i: number) => boolean) {
+  for (const [i, ok] of asked) if (free(i) !== ok) return false;
+  return true;
+}
+
+/** What of the map a course depends on besides the tiles it asks about. */
+export const frameOf = (map: GameMap) =>
+  `${map.seed},${map.originX},${map.originY},${map.w},${map.h}`;
+
+/**
  * The courses of the vessels that sail, by their place in `vessels`. `clear(x, y)` says that a tile
  * is in sight with nothing built on it, and `still` are the tiles of what stands or lies in the
  * water. The vessels choose in an order of their own (by the seed), and none takes water that an
- * earlier one sails, or that is `taken` already (by a harbour's boats).
+ * earlier one sails, or that is `taken` already (by a harbour's boats). With a `memo` kept from one
+ * plan to the next, only the vessels whose tiles answer differently are searched again; the result
+ * is the same.
  */
 export function planVoyages(
   map: GameMap,
@@ -124,6 +148,7 @@ export function planVoyages(
   still: ReadonlySet<number>,
   clear: (x: number, y: number) => boolean,
   taken = new Set<number>(),
+  memo?: SearchMemo<Voyage | null>,
 ): Map<number, Voyage> {
   const roll = (v: Vessel, k: number) =>
     hash2(
@@ -137,6 +162,7 @@ export function planVoyages(
     .map((v, n) => ({ v, n, r: roll(v, 0) }))
     .filter(({ v }) => BOATS[v.id] && roll(v, 1) < BOATS[v.id].share)
     .sort((a, b) => a.r - b.r);
+  const frame = memo && frameOf(map);
   for (const { v, n } of order) {
     const kind = BOATS[v.id],
       home = Math.round(v.y) * map.w + Math.round(v.x),
@@ -159,6 +185,17 @@ export function planVoyages(
       }
       return ok;
     };
+    const key = `${v.id},${v.x},${v.y},${frame}`,
+      known = memo?.get(key);
+    if (known && holds(known.asked, free)) {
+      for (const i of known.swept) taken.add(i);
+      if (known.found) out.set(n, known.found);
+      continue;
+    }
+    // the record is of this search alone
+    open.clear();
+    let voyage: Voyage | null = null,
+      took: Set<number> | null = null;
     const first = roll(v, 2) * 2 * Math.PI,
       swell = (roll(v, 3) - 0.5) * 0.5,
       slim = 0.34 + roll(v, 4) * 0.3,
@@ -183,9 +220,12 @@ export function planVoyages(
         )
           continue;
         for (const i of swept) taken.add(i);
-        out.set(n, { id: v.id, points, length, start: roll(v, 6) * length });
+        voyage = { id: v.id, points, length, start: roll(v, 6) * length };
+        took = swept;
+        out.set(n, voyage);
         break search;
       }
+    memo?.set(key, { asked: new Map(open), swept: took ?? [], found: voyage });
   }
   return out;
 }
