@@ -273,6 +273,11 @@ export interface BridgePlan {
    * toward +x (+y). There the bridge meets the bank and stands its end pillars. A pad has none.
    */
   ends: { lo: boolean; hi: boolean };
+  /**
+   * The gravel past each edge (N, E, S, W) where the line runs on over land, or another lies on
+   * the ground beside it: how far it reaches past the tile, in tiles. 0: none.
+   */
+  gravel: readonly number[];
 }
 
 /** Across offsets from the tile centre, all in one place: a deck's edge is the tile's. */
@@ -296,6 +301,8 @@ export const NARROW = {
  * its own rails run on to a bank, tiles: no strip of the water painted into that tile shows between.
  */
 const APRON = 0.14;
+/** How far a timber deck's last beam, the sill it rests on in the bank, reaches over its end, tiles. */
+export const SILL = 0.06;
 /** Along offset and half thickness of the stone piers under a span over land. */
 export const PIER_AT = 0.38;
 const PIER_HALF = 0.07;
@@ -343,9 +350,16 @@ export function bridgePlan(
   const stone = site.material === 'stone',
     across = site.narrow ? NARROW : ACROSS,
     // A deck reaches the seam along its span and where it merges or, as a pad, where rail leaves.
+    runsOn = (d: number, along: boolean) =>
+      along && !joins[d] && !!site.open?.[d] && !site.loose?.[d],
+    gravel = [N, E, S, W].map((d) =>
+      site.carries !== 'road' && (site.beside?.[d] || runsOn(d, site.axis === (d % 2 ? 1 : 0)))
+        ? APRON
+        : 0,
+    ),
     edge = (d: number, along: boolean) =>
-      site.beside?.[d] || (along && !joins[d] && site.open?.[d] && !site.loose?.[d])
-        ? 0.5 + APRON
+      site.beside?.[d] || runsOn(d, along)
+        ? 0.5 + (stone ? APRON : site.beside?.[d] ? 0 : SILL)
         : along || joins[d] || (site.axis === null && site.open?.[d])
           ? 0.5
           : across.deck,
@@ -372,6 +386,7 @@ export function bridgePlan(
       run,
       skirts: [],
       abutments,
+      gravel,
       ends: { lo: !joins[axis === 1 ? W : N], hi: !joins[axis === 1 ? E : S] },
     };
   const side = across.deck,
@@ -454,5 +469,6 @@ function padPlan(
     skirts,
     abutments,
     ends,
+    gravel: [0, 0, 0, 0],
   };
 }

@@ -1666,6 +1666,7 @@ export class Game implements UiHost {
       return p ? stateOf(p) : 'healthy';
     };
     this.world.wornTrackGroups = wornTrackGroups;
+    this.world.trackCoat = (key, f) => this.coat.track(key, f);
     this.world.joinTrackGroup = joinTrackGroup;
     this.atlas.upload = (source) => {
       this.app.renderer.texture.initSource(source);

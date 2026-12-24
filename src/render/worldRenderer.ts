@@ -2243,6 +2243,11 @@ export class WorldRenderer {
     this.banks.setTint(props);
     this.dressing.setTint(ground, props);
     this.snowy = snow > 0;
+    if (this.snowy && !this.trackTurns) {
+      this.trackTurns = true;
+      for (const i of this.trackFrames.keys())
+        this.showWear(i % this.map.w, Math.floor(i / this.map.w));
+    }
     for (const t of this.texturedParts.values()) for (const s of t.snow) s.visible = this.snowy;
     for (let i = 0; i < this.groundSprites.length; i++) {
       const s = this.groundSprites[i];
@@ -2285,6 +2290,18 @@ export class WorldRenderer {
     null;
   /** The group of two joined switches (`joinTrackGroup`); the game sets it, as `wornTrackGroups`. */
   joinTrackGroup: ((set: JoinSet) => { name: string; generate: AtlasGenerator }) | null = null;
+  /** A track frame under the season's snow (`SeasonCoat.track`); the game sets it. None: as drawn. */
+  trackCoat: ((key: string, f: FrameInfo) => Texture) | null = null;
+  /** It has been winter: from then on track lies in pictures that turn with the season. */
+  private trackTurns = false;
+  /** Track frame `key` as it shows on tile `i`: under the season, but for the desert, where no snow falls. */
+  private trackTexture(key: string, f: FrameInfo, i: number) {
+    const { w } = this.map;
+    if (!this.trackTurns || !this.trackCoat) return f.texture;
+    return materialAt(this.map, i % w, Math.floor(i / w)) === Material.Desert
+      ? f.texture
+      : this.trackCoat(key, f);
+  }
   /** the lines and states already asked for */
   private wornAsked = new Set<string>();
   /** The frames the track tool shows on standing track in place of its own (`previewTrack`). */
@@ -2323,8 +2340,9 @@ export class WorldRenderer {
       s.texture = Texture.EMPTY;
       return;
     }
-    const f = this.atlas.get(this.wornOr(frame, x, y));
-    s.texture = f.texture;
+    const key = this.wornOr(frame, x, y),
+      f = this.atlas.get(key);
+    s.texture = this.trackTexture(key, f, i);
     s.anchor.set(f.anchorX, f.anchorY);
     s.tint = this.trackColour(i);
     this.placeTrackSprite(s, x, y);
@@ -2385,7 +2403,7 @@ export class WorldRenderer {
         worn = this.wornName(frame, state, x, y);
       if (
         this.atlas.has(worn) &&
-        this.trackSprites.get(i)?.texture !== this.atlas.get(worn).texture
+        this.trackSprites.get(i)?.texture !== this.trackTexture(worn, this.atlas.get(worn), i)
       )
         this.showWear(x, y);
     }
@@ -3188,13 +3206,15 @@ export class WorldRenderer {
       if (beam) this.beamChanged(x, y);
       return;
     }
-    const f = this.atlas.get(this.wornOr(frame, x, y));
+    const key = this.wornOr(frame, x, y),
+      f = this.atlas.get(key),
+      texture = this.trackTexture(key, f, i);
     if (!s) {
-      s = new Sprite(f.texture);
+      s = new Sprite(texture);
       s.cullable = true;
       this.track.addChild(s);
       this.trackSprites.set(i, s);
-    } else s.texture = f.texture;
+    } else s.texture = texture;
     s.anchor.set(f.anchorX, f.anchorY);
     // nearer tiles later: a guideway beam stands over the tile behind it
     s.zIndex = x + y;

@@ -398,6 +398,14 @@ const RAIL_LINES: { width: 0 | 1 | 2; dy: number }[] = [
   { width: 2, dy: -0.5 },
 ];
 
+/** The strokes a line's rail is drawn with, bottom to top, in world px: a bridge's timber deck lays the same. */
+export const railStrokes = (cls: TrackClass) =>
+  RAIL_LINES.map(({ width, dy }) => ({
+    width: STYLE[cls].widths[width],
+    color: STYLE[cls].railColors[width],
+    dy,
+  }));
+
 /**
  * A canvas for one frame at R texels per world pixel, clipped to the tile's diamond, and helpers
  * that fill a polygon and stroke a line given in tile coordinates (the tile centre is the origin).

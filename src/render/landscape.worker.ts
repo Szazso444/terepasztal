@@ -49,7 +49,7 @@ import { ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
-import { shoreOf } from './water/shore';
+import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 
 let map: LandscapeMap,
@@ -372,11 +372,12 @@ self.onmessage = async (event: MessageEvent) => {
           const wet = waterWeight * (1 - roads.abutment(tx, ty, tileIndex));
           roads.paint(tx, ty, color, (1 - wet) * pavingFade(pave), tint, waterWeight);
         }
-        // winter's snow, off the sand, the water and the roads' wheel tracks; the grass between
-        // its patches is pale and dry
+        // winter's snow, off the desert, the water, the wet sand of a shore and the roads' wheel
+        // tracks; the grass between its patches is pale and dry
         let fallen = 0;
         if (winter > 0 && !solid) {
-          fallen = winterSnow(wx, wy, winter) * (1 - sand) * (1 - 0.7 * road);
+          const dryBeach = beach > 0 ? Math.min(beach, sand) * beachSnow(shore, tx, ty, wx, wy) : 0;
+          fallen = winterSnow(wx, wy, winter) * (1 - sand + dryBeach) * (1 - 0.7 * road);
           const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice)),
             luma = lumaOf(color);
           for (let c = 0; c < 3; c++) color[c] += (luma * WINTER_GRASS[c] - color[c]) * dry;
@@ -836,6 +837,13 @@ function winterSnow(wx: number, wy: number, cover: number) {
     surfaceNoise(wx * 7, wy * 7, 655) * 0.18;
   // the noise gathers round its middle
   return unit((cover - 0.5) * 1.4 + (0.56 - n) / 0.1);
+}
+/** How much of the snow stays on a beach at (tx, ty): none where the water reaches, all inland. */
+function beachSnow(shore: Shore, tx: number, ty: number, wx: number, wy: number) {
+  const k = unit(
+    (shore.inlandAt(tx, ty) - 0.62 + (surfaceNoise(wx * 2.3, wy * 2.3, 659) - 0.5) * 0.7) / 0.3,
+  );
+  return k * k * (3 - 2 * k);
 }
 /**
  * Snow over `color`, as much as `amount` says and none on `water`: a river stays open. See
