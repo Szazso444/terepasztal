@@ -3235,5 +3235,50 @@
     "load": {
       "own": true
     }
+  },
+  "atomic_loco": {
+    "tiles": 3.8492,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.132264,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.132264,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
+    "smoke": [],
+    "lamps": [
+      {
+        "part": "body",
+        "along": 1.668,
+        "across": 0.0,
+        "up": 26.1
+      },
+      {
+        "part": "body",
+        "along": 1.868,
+        "across": -0.152,
+        "up": 10.8
+      },
+      {
+        "part": "body",
+        "along": 1.868,
+        "across": 0.152,
+        "up": 10.8
+      }
+    ]
   }
 }
