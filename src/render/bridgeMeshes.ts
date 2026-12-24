@@ -53,6 +53,8 @@ export interface BridgeTile extends BridgeSite {
    * looked along.
    */
   top?: number;
+  /** Height of the line's rail at a map point on or past the tile, world px up; none: level. */
+  rail?: (tx: number, ty: number) => number;
 }
 
 /** World px the waterline sits under a deck at level 0; supports in water reach down to it. */
@@ -532,7 +534,9 @@ export function bridgeTileMeshes(
     });
   for (const r of plan.blocks)
     supports.push({
-      depth: t.x + t.y + (r.x0 + r.x1 + r.y0 + r.y1) / 2,
+      // by its place across the span alone: the wall on the camera's side stands before every
+      // block of its tile, also before one at the tile's end
+      depth: t.x + t.y + (t.axis === 1 ? r.y0 + r.y1 : r.x0 + r.x1) / 2,
       draw: () => void prism(p, r, underside, floor, side, null, false, ['vault', 'vault']),
     });
   // The span's near side is the outer one where nothing of the bridge stands before it: its arches
@@ -791,6 +795,8 @@ function vault(p: Painter, wall: Wall, back: number, underside: Z) {
   p.flush();
 }
 
+/** How far the parts of a wall lie over each other at their joints, tiles. */
+const LAP = 0.004;
 /**
  * A wall in a vertical plane from the ground (the waterline) up to the deck's underside, with the
  * arches of its face sprung so that their crowns stand ARCH_HEAD under the deck. Only its lit face
@@ -807,9 +813,11 @@ function archWall(p: Painter, line: Wall, underside: Z, feet: Foot[] | null) {
     along = (x: number, y: number) => (axis === 1 ? x : y) * EDGE,
     uv = (s: number, z: number) => [s / su, -z / sv] as [number, number],
     // Split every STEP, so the arches are round. Each pier is a wall of its own, so it knows where
-    // it was cut and its foot can fade into the water.
-    part = (from: number, to: number, foot: (l: number, h: ReturnType<typeof at>) => number) =>
-      wall(
+    // it was cut and its foot can fade into the water. Each reaches a hair under the next, or the
+    // water behind would shine through the joint.
+    part = (a: number, b: number, foot: (l: number, h: ReturnType<typeof at>) => number) => {
+      const [from, to] = [Math.max(-0.5, a - LAP), Math.min(0.5, b + LAP)];
+      return wall(
         p,
         'stoneWall',
         light,
@@ -822,6 +830,7 @@ function archWall(p: Painter, line: Wall, underside: Z, feet: Foot[] | null) {
         },
         uv,
       );
+    };
   for (const [from, to] of pierSpans(line.run)) {
     const cut = part(from, to, (_, h) => h.z0);
     if (!feet) continue;
@@ -1174,6 +1183,13 @@ function plankedTrack(p: Painter, plan: BridgePlan, deck: Z) {
 const APPROACH = 1;
 /** World px its kerb stands over the ballast. */
 const KERB = 0.9;
+/** How far from the tile's middle, up to APPROACH past its edge, a line of these heights runs on. */
+function lineEnd(height: (l: number) => number) {
+  let l = 0.5;
+  // a drop no rail makes: past the line's end it is the ground that is read
+  while (l < 0.5 + APPROACH && Math.abs(height(l + 1 / 16) - height(l)) < 5) l += 1 / 16;
+  return l;
+}
 /**
  * Where a line leaves the bridge over edge `k` for the bank. The painter's shore is rounder than
  * the tiles, so the water may reach in under the line there: a masonry wall on each free side then
@@ -1194,25 +1210,71 @@ function approach(tile: BridgeTile, plan: BridgePlan, p: Painter, k: number, dec
     rim = mapPoint(t, sign * 0.5, 0, out),
     // the deck's end is level with the line that runs on
     z = deck(rim.x, rim.y),
-    level: Z = () => z,
     at = (l: number, w: number) => mapPoint(t, sign * l, w, out),
-    /** How far from the tile's middle the painted water reaches under the line at across `w`. */
+    /** The line's height at a map point past the end: it may come down from a raised deck. */
+    run: Z = (x, y) => {
+      if (!t.rail) return z;
+      const l = sign * (out ? x - t.x : y - t.y);
+      if (l <= 0.5) return z;
+      const q = at(l, 0);
+      return t.rail(q.x, q.y);
+    },
+    // as far as there is a line: one that ends on the ramp breaks off
+    limit = lineEnd((l) => run(at(l, 0).x, at(l, 0).y)),
+    /**
+     * How far from the tile's middle the line needs a bank of its own beside across `w`: over the
+     * painted water, and where a line coming down from a deck still stands above the ground.
+     */
     shore = (w: number) => {
-      // only beside a deck at the water's own height: a line that climbs brings its bank along
-      if (Math.abs(z - surface + WATERLINE) > 3) return 0;
       let last = 0;
-      for (let l = 0.53; l <= 0.5 + APPROACH; l += 1 / 16) {
-        const q = at(l, w);
-        if (p.ground(q.x, q.y) <= surface + 2) last = l;
+      for (let l = 0.53; l <= limit; l += 1 / 16) {
+        const q = at(l, w),
+          o = at(l, w + Math.sign(w) * 0.08);
+        if (p.ground(q.x, q.y) <= surface + 2 || run(q.x, q.y) - p.ground(o.x, o.y) > 4) last = l;
       }
       return last;
     },
     seed = t.x * 13 + t.y * 29 + k * 7;
   if (plan.past[k] === 'beside') {
-    const strip = box(out, sign * 0.5, sign * 0.64, w0, w1);
-    prism(p, strip, level, level, 'stoneWall', 'ballast', false, ['left', 'right'], bed);
-    p.flush();
+    // a strip of ballast between the deck and the line on the ground beside it
+    lay(w0, w1, (_, i) => 0.62 + 0.08 * speck(seed, i + 70));
     return;
+  }
+  /** Ballast from the deck's end to `end` tiles from the middle, across `from` to `to`. */
+  function lay(from: number, to: number, end: (w: number, i: number) => number) {
+    const n = Math.max(4, Math.round((to - from) * 16)),
+      ends = Array.from({ length: n + 1 }, (_, i) =>
+        Math.min(limit, end(lerp(from, to, i / n), i)),
+      ),
+      snow = snowIn(p),
+      [su, sv] = SCALE.ballast,
+      uv = (q: P) => (out ? [q.x / su, q.y / sv] : [q.y / su, q.x / sv]) as [number, number];
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [lerp(from, to, i / n), lerp(from, to, (i + 1) / n)],
+        // in steps along the line, which may climb
+        steps = Math.max(1, Math.ceil((Math.max(ends[i], ends[i + 1]) - 0.5) / 0.125));
+      for (let k = 0; k < steps; k++) {
+        const l = (e: number, k: number) => lerp(0.5, e, k / steps),
+          q = [
+            at(l(ends[i], k), a),
+            at(l(ends[i], k + 1), a),
+            at(l(ends[i + 1], k + 1), b),
+            at(l(ends[i + 1], k), b),
+          ];
+        p.quad(
+          'ballast',
+          bed,
+          q.map((c) => screen(c.x, c.y, run(c.x, c.y))),
+          q.map(uv),
+        );
+        snow
+          .poly(q.map((c) => screen(c.x, c.y, run(c.x, c.y) + 0.3)))
+          .fill({ color: SNOW.lies, alpha: 0.9 });
+      }
+    }
+    p.flush();
+    p.target.addChild(snow.parent!);
+    return { n, ends, snow };
   }
   // the walls: one on each side where no other line of the bridge runs on beside this one
   const across = t.narrow ? NARROW : ACROSS,
@@ -1224,43 +1286,30 @@ function approach(tile: BridgeTile, plan: BridgePlan, p: Painter, k: number, dec
       reach = shore(side * (across.deck - 0.02));
     if (reach < 0.6) continue;
     const inner = side * across.parapet,
-      wall = box(
-        out,
-        sign * 0.5,
-        sign * Math.min(0.5 + APPROACH, reach + 0.12),
-        inner,
-        side * across.deck,
-      ),
-      top: Z = () => z + KERB;
-    prism(p, wall, top, near ? () => -Infinity : level, 'stoneWall', 'stoneTrim');
+      end = Math.min(limit, reach + 0.12),
+      wall = box(out, sign * 0.5, sign * end, inner, side * across.deck),
+      tip = at(end, side * (across.deck + 0.06)),
+      // where it stops short of level ground it falls to it, as a wing does
+      fall = Math.max(0, run(tip.x, tip.y) - p.ground(tip.x, tip.y) - 2),
+      top: Z = (x, y) => {
+        const l = sign * (out ? x - t.x : y - t.y);
+        return run(x, y) + KERB - fall * Math.min(1, Math.max(0, (l - end) / 0.4 + 1)) ** 1.4;
+      };
+    prism(p, wall, top, near ? () => -Infinity : run, 'stoneWall', 'stoneTrim');
+    if (near) {
+      const damp: Z = () => surface + 3;
+      prism(p, wall, damp, () => -Infinity, 'stoneWall', null, false, ['damp', 'dampDark']);
+    }
     p.flush();
     snowOn(p, wall, top);
     if (near) to = inner;
     else from = inner;
   }
   // the ballast, its end as ragged as the strips it is laid in
-  const n = Math.max(4, Math.round((to - from) * 16)),
-    ends = Array.from({ length: n + 1 }, (_, i) => {
-      const w = lerp(from, to, i / n),
-        far = shore(w),
-        rough = speck(seed, i + 70);
-      return Math.min(0.5 + APPROACH, (far ? far + 0.12 : 0.53) + 0.07 * rough);
-    }),
-    snow = snowIn(p),
-    [su, sv] = SCALE.ballast,
-    uv = (q: P) => (out ? [q.x / su, q.y / sv] : [q.y / su, q.x / sv]) as [number, number];
-  for (let i = 0; i < n; i++) {
-    const [a, b] = [lerp(from, to, i / n), lerp(from, to, (i + 1) / n)],
-      q = [at(0.5, a), at(ends[i], a), at(ends[i + 1], b), at(0.5, b)];
-    p.quad(
-      'ballast',
-      bed,
-      q.map((c) => screen(c.x, c.y, z)),
-      q.map(uv),
-    );
-    snow.poly(q.map((c) => screen(c.x, c.y, z + 0.3))).fill({ color: SNOW.lies, alpha: 0.9 });
-  }
-  p.flush();
+  const { n, ends, snow } = lay(from, to, (w, i) => {
+    const far = shore(w);
+    return (far ? far + 0.12 : 0.53) + 0.07 * speck(seed, i + 70);
+  });
   // loose stones past it
   const g = new Graphics(),
     tint = LIGHT[bed];
@@ -1268,10 +1317,10 @@ function approach(tile: BridgeTile, plan: BridgePlan, p: Painter, k: number, dec
     const u = speck(seed, i + 200),
       // most of them near the ballast, a few further out
       l = ends[Math.round(u * n)] - 0.02 + speck(seed, i) ** 2 * 0.22;
-    if (l > 0.5 + APPROACH) continue;
+    if (l > limit) continue;
     const m = at(l, lerp(from, to, u));
     if (p.ground(m.x, m.y) <= surface + 2) continue;
-    const q = screen(m.x, m.y, z),
+    const q = screen(m.x, m.y, run(m.x, m.y)),
       size = 0.35 + 0.5 * speck(seed, i + 400);
     g.ellipse(q.x, q.y + 0.3, size, size * 0.6).fill({ color: 0x3a342b, alpha: 0.3 });
     g.ellipse(q.x, q.y, size, size * 0.6).fill(dimmed(tint, 0.58 + 0.24 * speck(seed, i + 600)));
@@ -1348,23 +1397,28 @@ function endPillars(p: Painter, plan: BridgePlan, deck: Z, nearSide: boolean, su
       outer = sign * (across.deck + (nearSide ? 0.06 : 0.012)),
       shaft = box(axis, e * 0.37, e * 0.5, inner, outer),
       // it stands on the bank; over water its foot is a pier under the deck (`footings`)
-      foot = mapPoint(t, e * 0.43, outer),
+      stand = mapPoint(t, e * 0.43, outer),
       bottom: Z =
-        nearSide && p.ground(foot.x, foot.y) > surface + 2 ? () => -Infinity : lift(-DECK),
+        nearSide && p.ground(stand.x, stand.y) > surface + 2 ? () => -Infinity : lift(-DECK),
       material: Surface = stone ? 'stoneWall' : 'woodGrain',
       height = culvert ? 3.6 : stone ? 6 : 9;
     if (stone) {
-      // the wing: it falls from the pillar into the bank
+      // the wing: it falls from the pillar into the bank, along the line where that comes down
+      const foot: Z = (x, y) =>
+        t.rail ? t.rail(axis === 1 ? x : t.x, axis === 1 ? t.y : y) : deck(end.x, end.y);
       const top: Z = (x, y) => {
         const l = (axis === 1 ? x - t.x : y - t.y) * e,
           end = mapPoint(t, e * 0.5, 0);
-        return deck(end.x, end.y) + 5.5 - Math.min(1, Math.max(0, (l - 0.5) / WING)) ** 1.4 * 4.8;
+        return (
+          Math.min(deck(end.x, end.y), foot(x, y)) +
+          5.5 -
+          Math.min(1, Math.max(0, (l - 0.5) / WING)) ** 1.4 * 4.8
+        );
       };
       const wing = box(axis, e * 0.5, e * (0.5 + WING), inner, sign * across.deck),
-        end = mapPoint(t, e * 0.5, 0),
-        level = deck(end.x, end.y);
+        end = mapPoint(t, e * 0.5, 0);
       p.part = 'abutment';
-      prism(p, wing, top, () => level, 'stoneWall', 'stoneTrim');
+      prism(p, wing, top, foot, 'stoneWall', 'stoneTrim');
       p.flush();
       snowOn(p, wing, top);
       p.part = 'parapet';
@@ -1768,8 +1822,18 @@ const SNOW = { lies: 0xe3e9f0, hollow: 0xc6d1df } as const;
  * Snow over a deck from across `w0` to `w1`, the tile from end to end (`l0` to `l1`): thick, with
  * soft hollows where the wind took some, placed by the map so that they run on over the seams.
  */
-function snowField(p: Painter, axis: 0 | 1, l0: number, l1: number, w0: number, w1: number, z: Z) {
-  if (w1 - w0 < 0.02) return;
+function snowField(
+  p: Painter,
+  axis: 0 | 1,
+  start: number,
+  end: number,
+  left: number,
+  right: number,
+  z: Z,
+) {
+  if (right - left < 0.02) return;
+  // a hair over its edges, or the boards show as a dotted line where two tiles meet
+  const [l0, l1, w0, w1] = [start - 0.01, end + 0.01, left - 0.01, right + 0.01];
   const g = snowIn(p),
     t = p.t,
     at = (l: number, w: number) => {

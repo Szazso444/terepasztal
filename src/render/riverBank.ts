@@ -248,11 +248,11 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
 
   // the blocks at the foot of a bridge's end: pale ones on a river, a few low ones on sand
   for (const f of feet) {
-    const foam = wetAt(map, f.x, f.y, ctx) && wetAt(map, f.x + 0.13, f.y + 0.13, ctx),
-      sand = terrain === Terrain.Sand || map.biome[i] === Biome.Beach,
-      v = roll(f.x, f.y, 8),
-      list = foam || sand ? FOOTING : [...FOOTING, 'stones_fern', 'stones_flower'];
-    add(pick(list, v), f.x, f.y, 0.5, foam);
+    // on the bank only: in the water the pier stands alone
+    if (wetAt(map, f.x, f.y, ctx) || wetAt(map, f.x + 0.13, f.y + 0.13, ctx)) continue;
+    const sand = terrain === Terrain.Sand || map.biome[i] === Biome.Beach,
+      list = sand ? FOOTING : [...FOOTING, 'stones_fern', 'stones_flower'];
+    add(pick(list, roll(f.x, f.y, 8)), f.x, f.y, 0.5, false);
   }
   // the points in an order of their own, so what stands does not start from one corner
   const order = [...points].sort((a, b) => roll(a.x, a.y, 0) - roll(b.x, b.y, 0));

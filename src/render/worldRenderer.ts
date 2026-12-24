@@ -1082,6 +1082,10 @@ export class WorldRenderer {
     for (const k of new Set([...old, ...decks]))
       if (old.has(k) !== decks.has(k) && !this.trackSprites.has(k) && !this.roads.has(k))
         this.refreshScatter(k % w, Math.floor(k / w), 1);
+    for (const k of new Set([...old, ...decks]))
+      if (old.has(k) !== decks.has(k))
+        for (const n of [k - 1, k + 1, k - w, k + w])
+          if (this.trackSprites.has(n) && this.propSprites.has(n)) this.showProps(n);
     for (const k of this.roads) {
       if (old.has(k) === decks.has(k)) continue;
       const x = k % w,
@@ -1438,7 +1442,21 @@ export class WorldRenderer {
         !this.underBeam(s) &&
         !this.baseCovered(s) &&
         !this.inTheSea(s) &&
+        !(railed && this.besideDeck(s, tx, ty)) &&
         !OFF_GROUND.has(s);
+  }
+  /**
+   * What a line pushed to the side of its tile (tx, ty) (displaceProps) has no room there when the
+   * tile on that side carries a bridge deck: it would stand in the ballast between the two.
+   */
+  private besideDeck(s: Sprite, tx: number, ty: number) {
+    const at = PROP_BASE.get(s);
+    if (!at) return false;
+    const side = (d: number) => (Math.abs(d) > 0.3 ? Math.sign(d) : 0),
+      x = tx + side(at.x - tx),
+      y = ty + side(at.y - ty);
+    if (x < 0 || y < 0 || x >= this.map.w || y >= this.map.h) return false;
+    return this.bridgeDecks.has(idx(this.map, x, ty)) || this.bridgeDecks.has(idx(this.map, tx, y));
   }
   /** A prop whose base lies under the sea of the map's coast (edgeCoast.ts) would stand in the water. */
   private inTheSea(s: Sprite) {
@@ -2759,6 +2777,7 @@ export class WorldRenderer {
           waterline: this.waterDeck(site.x, site.y) + WATERLINE,
           ground: (tx: number, ty: number) => this.bridgeGround(tx, ty),
           top: this.groundTop(site.x + from, site.y + from, site.x + to, site.y + to),
+          rail: (tx: number, ty: number) => -this.railAt(tx, ty).dz,
         },
         // stone over a valley stands on arches as it does over water
         bridgePlan(site, joins, site.water || this.overValley(site), faces),
