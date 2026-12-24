@@ -1141,12 +1141,20 @@ const EN = {
       switch3_trunk:
         'Seven by four tiles: a Trunk Line splits three ways, a branch to each side of the straight. R rotates.',
       straight_maglev:
-        'Maglev Guideway straight, for maglev sets only. It needs no wire. No road and no other line can cross it. Drag to lay a stretch of guideway.',
+        'Maglev Guideway straight, for maglev sets only. It needs no wire. A railway crosses it at a crossing piece; no road can cross it. Drag to lay a stretch of guideway.',
       curve_maglev:
         'Five by five tiles of level ground, radius four and a half: a curve the maglev takes at speed. The inner tiles are blocked. R rotates.',
       switch_maglev:
         'Maglev switch, five by five tiles: the guideway splits into two. R rotates through both handings.',
       crossing_maglev_maglev: 'Two guideways cross without connecting.',
+      crossing_maglev_narrow:
+        'Maglev Guideway crosses a Narrow Gauge line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+      crossing_maglev_branch:
+        'Maglev Guideway crosses a Branch Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+      crossing_maglev_main:
+        'Maglev Guideway crosses a Main Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+      crossing_maglev_trunk:
+        'Maglev Guideway crosses a Trunk Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
       switch3_maglev:
         'Maglev three-way switch: one guideway splits three ways, a branch to each side of the straight. R rotates.',
       crossing_trunk_trunk: 'Two Trunk Lines cross without connecting.',
@@ -3939,7 +3947,7 @@ const EN = {
         'The {loco} carries its own reactor: it needs no wire, coal, oil or water. Each one uses {n} {rod} a week from the store of its depot (the stock on Easy and Normal). With none left it stands until some arrive.',
       electricHead: 'Electric running',
       maglev:
-        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own that no road and no other line can cross, so lay it beside your railway. Stations, Warehouses and Town Halls are served from it like from any line.',
+        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. It crosses a railway on a plain straight with a crossing piece, but no road can cross it. Stations, Warehouses and Town Halls are served from it like from any line.',
       highVoltage:
         'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',
       electric:

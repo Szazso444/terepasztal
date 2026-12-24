@@ -22,7 +22,8 @@ describe('Maglev Guideway', () => {
     expect(lineAge('maglev')).toBe(MAGNETIC);
     expect(LINES.maglev.roadCrossing).toBe(false);
     const kinds = TRACK_ITEMS.filter((i) => i.cls === 'maglev').map((i) => i.kind);
-    expect(kinds).toEqual(['straight', 'curve', 'switch', 'crossing']);
+    // its own crossing, then one over each of the four rail lines
+    expect(kinds).toEqual(['straight', 'curve', 'switch', ...Array(5).fill('crossing')]);
     expect(TRACK_ITEMS.some((i) => i.cls !== 'maglev' && i.cls2 === 'maglev')).toBe(false);
   });
 
