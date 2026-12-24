@@ -200,6 +200,14 @@ describe('the laws of a wire', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('gives two lines that end facing each other one mast between them', () => {
+    const { plan } = all.find((x) => x.l.name === 'rows of track one tile apart end to end')!,
+      middle = plan.masts.filter((m) => m.end && Math.abs(m.foot.x - 12) < 1e-6);
+    expect(middle).toHaveLength(2);
+    for (const m of middle) expect(m.stay).toBeNull();
+    expect(plan.masts.filter((m) => m.end)).toHaveLength(4);
+  });
+
   it(`turns no more than ${Math.round((MAX_TURN * 180) / Math.PI)} degrees at a support`, () => {
     const wrong: string[] = [];
     for (const { l, plan } of all)

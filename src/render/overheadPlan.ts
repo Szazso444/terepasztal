@@ -22,6 +22,8 @@ export const CARRIER_MID_M = CARRIER_M - 0.8;
 export const MAST_M: number = MAST.height;
 /** How far out from an end post's middle its insulators hold the wires, tiles. */
 const END_TIE = MAST_END.reach / TILE_M;
+/** Two ends facing each other no farther apart than this share their mast, tiles. */
+const END_GAP = 1.6;
 /**
  * How far past the end of the track the end mast stands, tiles: past the buffer stop, or else
  * just behind it. Beside the track it stands this far out and back.
@@ -498,6 +500,8 @@ interface Fitting {
   wall?: typeof SHED_WALL;
   /** the foot of the end mast */
   foot?: Vec2;
+  /** the mast is one with that of a line that ends facing it, and the two balance each other */
+  shared?: boolean;
 }
 
 /**
@@ -604,6 +608,11 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     for (const by of END_OUT) if (!onRails(past(by).foot!)) return past(by);
     return past(END_OUT[END_OUT.length - 1]);
   };
+  const deadEnds = runs.flatMap((run) =>
+    ([0, 1] as const)
+      .filter((end) => run.ends[end].edges.length === 1)
+      .map((end) => ({ node: run.ends[end] as Vec2, out: outward(run, end) })),
+  );
   const fittings = runs.map((run) =>
     ([0, 1] as const).map((end): Fitting | null => {
       const node = run.ends[end];
@@ -620,7 +629,30 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       }
       const { edge } = onRun(run, end ? run.length : 0);
       // inside a mountain the wire has no mast, and none is seen
-      return source.tunnel(edge.x, edge.y) ? null : endMast(node, o);
+      if (source.tunnel(edge.x, edge.y)) return null;
+      // two lines that end facing each other across a short gap share one mast between them
+      const facing = deadEnds.find((q) => {
+        const dx = q.node.x - node.x,
+          dy = q.node.y - node.y,
+          gap = dx * o.x + dy * o.y;
+        return (
+          gap > 0.05 &&
+          gap <= END_GAP &&
+          Math.abs(dy * o.x - dx * o.y) < 0.05 &&
+          q.out.x * o.x + q.out.y * o.y < -0.9
+        );
+      });
+      if (facing) {
+        const foot = { x: (node.x + facing.node.x) / 2, y: (node.y + facing.node.y) / 2 };
+        if (free(foot))
+          return {
+            foot,
+            out: o,
+            tie: { x: foot.x - o.x * END_TIE, y: foot.y - o.y * END_TIE },
+            shared: true,
+          };
+      }
+      return endMast(node, o);
     }),
   );
   // a wire runs straight on into its fitting: the run is lengthened to reach it
@@ -869,7 +901,7 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
           x: foot.x + ((foot.x - f.tie.x) / away) * END_STAY,
           y: foot.y + ((foot.y - f.tie.y) / away) * END_STAY,
         },
-        key = `${foot.x.toFixed(2)},${foot.y.toFixed(2)}`,
+        key = `${foot.x.toFixed(2)},${foot.y.toFixed(2)}${f.shared ? `:${f.out.x.toFixed(0)},${f.out.y.toFixed(0)}` : ''}`,
         cap = source.cap?.(Math.round(foot.x), Math.round(foot.y));
       masts.push({
         key,
@@ -880,12 +912,14 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
         reach: away,
         arm: [],
         anchor: true,
-        stay: {
-          from: screenAt(foot, MAST_M),
-          to: screenAt(block, STAY_ANCHOR.at),
-          foot: screenAt(block, 0),
-          at: block,
-        },
+        stay: f.shared
+          ? null
+          : {
+              from: screenAt(foot, MAST_M),
+              to: screenAt(block, STAY_ANCHOR.at),
+              foot: screenAt(block, 0),
+              at: block,
+            },
         cap,
         end: true,
         low: false,
