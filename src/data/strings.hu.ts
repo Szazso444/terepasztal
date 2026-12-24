@@ -409,6 +409,7 @@ export const HU: Strings = {
     tuning: 'Játékhangolás',
     perWeek: '{amount} hetente',
     click: 'Kattints a lerakáshoz.',
+    clickTrack: (cost: string) => `Kattintás: sín ${cost} + lerakás`,
     label: (n: number) => `${n}/hét`,
   },
   powerNet: {
@@ -668,8 +669,8 @@ export const HU: Strings = {
     needTrack: 'Sínhez kell érnie',
     depotLocked: (n: number) => `A következő pályaudvar ${n} saját teleknél nyílik meg`,
     /** a harvester where another of its kind owns the ground, and where no tile of it is left */
-    claimed: (good, owner, id) => `${goodOf(good)} ← ${linkToken('station', id, owner)}`,
-    noGround: (good) => `${goodOf(good)} 0 szabad csempe`,
+    claimed: (good, owner, id) => `Foglalt ${goodOf(good)} ← ${linkToken('station', id, owner)}`,
+    noGround: (tiles) => `0 szabad ${tiles}`,
     townTooClose: (d: number) => `A városi állomások legalább ${d} csempére legyenek egymástól`,
     needTrackHere: 'Jelző csak sínre kerülhet',
     facesTrack: 'Az elejének a sín felé kell néznie',

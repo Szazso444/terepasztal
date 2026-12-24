@@ -320,6 +320,35 @@ export function gateToUse(
   return stopSpots(depot, 'quarry', spots).length > 0;
 }
 
+/**
+ * The rails that would reach a place marked for a harvester, out of a free gate, on from the open
+ * end of a line or off narrow rails by a switch: the shortest of them. Null where none does.
+ */
+export function trackTo(
+  deps: SpotDeps,
+  defId: string,
+  at: { x: number; y: number },
+): GateLinePlan | null {
+  const land = deps.builder as unknown as Builder;
+  let best: GateLinePlan | null = null;
+  for (const depot of land.depots()) {
+    const gauge = depot.def.gauge ?? 'regular';
+    if (gauge === 'maglev') continue;
+    for (const gate of depot.gateTiles()) {
+      const line = planGroundLine(
+        land,
+        lineStarts(depot, gate, deps, true),
+        gauge === 'narrow' ? 'narrow' : 'branch',
+        0,
+        defId,
+        at,
+      );
+      if (line && (!best || line.pieces.length < best.pieces.length)) best = line;
+    }
+  }
+  return best;
+}
+
 /** Where narrow rails out of the gate can take a switch: every plain straight clear of gate and platforms. */
 function branches(gate: { x: number; y: number }, deps: SpotDeps): LineStart[] {
   const { track } = deps.builder;

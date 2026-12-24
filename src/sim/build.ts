@@ -2135,7 +2135,9 @@ export class Builder {
     const near = Territory.blocker(this.stations, def.id, stationFootprint(def.id, x, y, rot));
     const good = def.produces[0]?.cargo ?? '';
     if (near) return STR.build.claimed(good, near.name, near.id);
-    return this.harvestFactor(x, y, def.id) > 0 ? null : STR.build.noGround(good);
+    return this.harvestFactor(x, y, def.id) > 0
+      ? null
+      : STR.build.noGround(STR.tile.phrase[def.terrain]?.many ?? def.terrain);
   }
   /**
    * Place a station turned to `rot`, one of the four rotations (`BUILDING_ROTATIONS`); its

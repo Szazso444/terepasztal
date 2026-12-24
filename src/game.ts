@@ -234,7 +234,7 @@ import { pylonFarFrame } from './art/electric';
 import { OverheadLines } from './render/overheadLines';
 import { LONG_SHED_WALL, onBed, SHED_WALL, standsBehind } from './render/overheadPlan';
 import { buildingDef as buildingDefOf } from './sim/buildings';
-import { depotSpot, goalStop, wantsStop } from './sim/stopSpots';
+import { depotSpot, goalStop, trackTo, wantsStop } from './sim/stopSpots';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
 import { RouteBreaks } from './sim/routeBreak';
@@ -1759,7 +1759,8 @@ export class Game implements UiHost {
         this.bridgesDirty = true;
     };
     this.builder.onGroundChanged = (changes) => this.onGroundChanged(changes);
-    this.world.harvest.canStand = (x, y, id, rot) => this.builder.checkStation(x, y, id, rot).ok;
+    this.world.harvest.canStand = (x, y, id, rot) =>
+      this.builder.checkStation(x, y, id, rot).ok || this.build.fitsWithTrack(id, { x, y }, rot);
     this.world.harvest.ground = groundSource(this.builder);
     this.overview = new OverviewRenderer(this.map, this.regions, this.overviewSource, {
       ground: (x, y) => this.world.surfacePoint(x, y),
@@ -1985,6 +1986,10 @@ export class Game implements UiHost {
     });
     this.build.act = (fn, stroke) => this.commands.act(fn, stroke);
     // every removal says what went, what came back and where, and that Ctrl+Z undoes it
+    this.build.trackFor = (defId, at) =>
+      this.world.harvest.ground?.best(defId).some((s) => !s.toBuy && s.x === at.x && s.y === at.y)
+        ? trackTo({ builder: this.builder, fleet: this.fleet }, defId, at)
+        : null;
     this.build.onGroundClaimed = (s) => this.groundClaimed(s);
     this.build.onTip = (text) => this.toasts.push(text, 'info');
     this.build.onRemoved = (refund, store) => {

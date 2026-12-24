@@ -89,6 +89,8 @@ export class HarvestHighlight {
   private readonly owned = new Graphics();
   private readonly labels = new Container();
   private readonly wave = new Graphics();
+  private readonly way = new Graphics();
+  private wayShown: readonly { x: number; y: number }[] | null = null;
   /** set by the game; without it nothing is owned and no place is marked */
   ground: GroundSource | null = null;
   private landKey = '';
@@ -116,7 +118,7 @@ export class HarvestHighlight {
     this.layer.label = 'harvest-highlight';
     this.layer.visible = false;
     this.land.label = 'territories';
-    this.land.addChild(this.owned, this.labels, this.wave);
+    this.land.addChild(this.owned, this.way, this.labels, this.wave);
   }
 
   /** The diamond of a tile's top face, for `poly`. */
@@ -144,6 +146,15 @@ export class HarvestHighlight {
         if (o && o.x === s.x && o.y === s.y) tiles.push({ x, y });
       }
     this.claim = { x: s.x, y: s.y, tiles, t: 0 };
+  }
+
+  /** The tiles of the track a click would lay to a marked place; none for null. */
+  showWay(tiles: readonly { x: number; y: number }[] | null) {
+    if (tiles === this.wayShown) return;
+    this.wayShown = tiles;
+    const g = this.way.clear();
+    for (const t of tiles ?? [])
+      g.poly(this.diamond(t.x, t.y)).fill({ color: SPOT.buy, alpha: 0.5 });
   }
 
   /** Move the running claim on; every frame, in real seconds. */
@@ -189,6 +200,15 @@ export class HarvestHighlight {
         for (const d of STRAIGHT)
           if (!mine(t.x + DIR_DX[d], t.y + DIR_DY[d])) this.side(g, t.x, t.y, d);
       g.stroke({ color: OWNED.line, width: 3, alpha: 0.95 });
+      if (s.def.id !== defId) continue;
+      // the square none of its kind may stand in
+      const R = HARVEST_RADIUS;
+      for (let i = -R; i <= R; i++)
+        for (const d of STRAIGHT) {
+          const along = DIR_DX[d] === 0;
+          this.side(g, s.x + (along ? i : DIR_DX[d] * R), s.y + (along ? DIR_DY[d] * R : i), d);
+        }
+      g.stroke({ color: OWNED.line, width: 1.5, alpha: 0.6 });
     }
     for (const p of src.best(defId)) {
       const color = p.toBuy ? SPOT.buy : SPOT.own;

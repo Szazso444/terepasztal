@@ -33,6 +33,8 @@ export interface PlacingSnapshot {
   refusal: string | null;
   /** what a level 1 station would make there; read only where it can stand */
   breakdown: HarvestBreakdown | null;
+  /** the price of the track the click lays first, at a marked place no track touches */
+  track?: string;
   /** what it makes, by cargo id */
   cargo: readonly string[];
   /** the tuned level 1 weekly output the biome's station tooltips print (`StationSnapshot`) */
@@ -58,7 +60,8 @@ export function placingTip(s: PlacingSnapshot): TipDoc {
   const head = title(STR.placing.title(s.name));
   if (s.refusal !== null) return [head, bad(...richText(s.refusal))];
   if (!s.breakdown) return [head, hint(STR.placing.click)];
-  return [head, ...harvestRows(s.breakdown, s.cargo, s.weeklyAtLevel1), hint(STR.placing.click)];
+  const click = s.track === undefined ? STR.placing.click : STR.placing.clickTrack(s.track);
+  return [head, ...harvestRows(s.breakdown, s.cargo, s.weeklyAtLevel1), hint(...richText(click))];
 }
 
 /**

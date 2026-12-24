@@ -208,11 +208,12 @@ export function marksOf(loop: Pick<TrainLoop, 'goal' | 'plan' | 'deps'>): GoalMa
   if (wantsStop(loop, goal)) {
     const stop = goalStop(loop, goal);
     const good = stationDef(stop.defId).produces[0]?.cargo;
-    // with no rails for it yet, the gates they can start from
+    // with no rails for it yet, the place they would run to, else the gates they can start from
+    const places = stop.spots.length ? stop.spots : stop.line ? [stop.line.at] : [];
     if (good)
-      (stop.spots.length ? stop.spots : stop.gates).forEach((p, i) =>
+      (places.length ? places : stop.gates).forEach((p, i) =>
         sources.push({
-          good: stop.spots.length ? good : '',
+          good: places.length ? good : '',
           kind: 'station',
           id: -1 - i,
           cx: p.x,

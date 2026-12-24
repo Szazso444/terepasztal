@@ -140,12 +140,14 @@ export function planGroundLine(
   cls: TrackClass,
   length: number,
   defId: string,
+  /** the place asked for, whatever its ground; without it the best one that can be reached */
+  only?: { x: number; y: number },
 ): (GateLinePlan & { at: { x: number; y: number } }) | null {
   const { map } = builder;
   const n = CLASS_N[cls];
   const least = Math.max(4, Math.ceil(length) + 1);
   const def = stationDef(defId);
-  if (!def.terrain || def.needsWater || def.jetty) return null;
+  if (!def.terrain || def.jetty || (def.needsWater && !only)) return null;
   const sites: { x: number; y: number; from: LineStart; score: number }[] = [];
   // starts whose ground hangs together share one flood, and a place takes the nearest of them
   const lands: { open: Set<number>; from: LineStart[] }[] = [];
@@ -164,13 +166,15 @@ export function planGroundLine(
         const at = y * map.w + x;
         if (seen.has(at)) continue;
         seen.add(at);
+        if (only && (x !== only.x || y !== only.y)) continue;
         if (!builder.openGround(x, y)) continue;
-        const ground = builder.harvestFactor(x, y, defId);
+        const ground = only ? 1 : builder.harvestFactor(x, y, defId);
         if (ground < POOR_GROUND) continue;
         let best: { from: LineStart; far: number } | null = null;
         for (const f of from) {
           const far = Math.abs(x - f.x) + Math.abs(y - f.y) + (f.points === undefined ? 0 : SWITCH);
-          if (far >= 4 && far <= GROUND_FAR && (!best || far < best.far)) best = { from: f, far };
+          if ((only || far >= 4) && far <= GROUND_FAR && (!best || far < best.far))
+            best = { from: f, far };
         }
         if (best)
           sites.push({

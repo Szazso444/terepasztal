@@ -1,4 +1,5 @@
 import type { ReclassDir } from '../world/reclass';
+import type { GateLinePlan } from '../sim/gateLine';
 import { sfx } from '../engine/audio';
 import { ReclassStroke } from './reclassStroke';
 import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
@@ -239,6 +240,31 @@ export class BuildController {
   private reclassStroke = 0;
   /** this frame's Escape closed the tooltip stack (the keymap reads it first): it does nothing here */
   private escapeSpent = false;
+  /** the rails to a place marked for a harvester (`trackTo`); null when it is none, or none get there */
+  trackFor: ((defId: string, at: Point) => GateLinePlan | null) | null = null;
+  private wayHeld: { key: string; plan: GateLinePlan | null } | null = null;
+  /** The track a click at `at` lays before the station, worked out once a place. */
+  private wayTo(defId: string, at: Point, check: PlacementCheck): GateLinePlan | null {
+    if (check.ok || check.reason !== STR.build.needTrack || !this.trackFor) return null;
+    const key = [defId, at.x, at.y, this.builder.track.version].join();
+    if (this.wayHeld?.key !== key) this.wayHeld = { key, plan: this.trackFor(defId, at) };
+    // what cannot be paid is not offered: the place says it needs track, as any other
+    return this.wayHeld.plan?.affordable ? this.wayHeld.plan : null;
+  }
+  /** Whether a click at `at` would lay the track that is missing there and place the station. */
+  fitsWithTrack(defId: string, at: Point, rot: number): boolean {
+    return !!this.wayTo(defId, at, this.builder.checkStation(at.x, at.y, defId, rot));
+  }
+  /** Lay the track to a marked place and put the station up there, as one step to undo. */
+  private placeWithTrack(defId: string, at: Point, plan: GateLinePlan): Station | null {
+    return this.act(() => {
+      if (!this.builder.placeLine(plan.pieces)) return null;
+      const rot = [this.rot, 0, 1, 2, 3].find(
+        (r) => this.builder.checkStation(at.x, at.y, defId, r).ok,
+      );
+      return rot === undefined ? null : this.builder.placeStation(at.x, at.y, defId, rot);
+    });
+  }
   /** a harvester was placed and owns its ground now */
   onGroundClaimed: ((s: Station) => void) | null = null;
   /** the placing tooltip and the yield label's way out, set by createPlayUi */
@@ -1445,6 +1471,8 @@ export class BuildController {
       );
     const check = this.builder.checkStation(t.x, t.y, tool.defId, this.rot);
     this.placement = { check, at: t };
+    const way = this.wayTo(tool.defId, t, check);
+    const fits = check.ok || !!way;
     // the ghost is the placed station's own picture (`stationPicture`, which `Game` draws from)
     const pic = stationPicture(this.world.atlas, {
       def,
@@ -1453,35 +1481,31 @@ export class BuildController {
       rot: this.rot,
       spriteLevel: 1,
     });
-    const g = this.ghostOfPicture(pic, check.ok);
+    const g = this.ghostOfPicture(pic, fits);
     // a station on a line that runs through it has its near side drawn over the trains too
     if (pic.over) {
-      this.showGhosts(
-        [{ x: pic.over.x, y: pic.over.y, frame: pic.over.frame, ok: check.ok }],
-        check.ok,
-      );
+      this.showGhosts([{ x: pic.over.x, y: pic.over.y, frame: pic.over.frame, ok: fits }], fits);
       this.lineGhosts[0].position.copyFrom(g.position);
-    } else if (def.jetty) this.showJettyGhost(g, check.ok);
+    } else if (def.jetty) this.showJettyGhost(g, fits);
     else for (const l of this.lineGhosts) l.visible = false;
     const span = stationSpan(def, this.rot);
-    this.world.setSpriteFrame(
-      this.ghostDiamond,
-      check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
-    );
+    this.world.setSpriteFrame(this.ghostDiamond, fits ? 'terrain/ghost_ok' : 'terrain/ghost_bad');
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
     // the tile diamond shows under a one-tile station only; a wider one's picture covers its tiles
     this.ghostDiamond.visible = false;
-    this.showFootMarks(t, span, check.ok);
+    this.showFootMarks(t, span, fits);
     // what a harvest station would make is the placing tooltip's (updatePlacing), not the line's
-    const parts = [
-      check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
-    ];
+    const parts = [fits ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? '')];
+    this.world.harvest.showWay(way?.pieces ?? null);
+    if (way) parts[0] = STR.placing.clickTrack(costRich(way.cost));
     if (this.turns()) parts.push(STR.build.rotate);
     this.status(parts.join('   '));
     for (const c of this.input.clicks) {
       if (c.button === 0) {
-        const s = this.act(() => this.builder.placeStation(t.x, t.y, tool.defId, this.rot));
+        const s = way
+          ? this.placeWithTrack(tool.defId, t, way)
+          : this.act(() => this.builder.placeStation(t.x, t.y, tool.defId, this.rot));
         if (s) {
           if (s.def.terrain) this.onGroundClaimed?.(s);
           this.setTool({ kind: 'none' });
@@ -2676,11 +2700,13 @@ export class BuildController {
   private placingDoc(x: number, y: number, defId: string, season: Season): TipDoc {
     const def = stationDef(defId);
     const check = this.builder.checkStation(x, y, defId, this.rot);
+    const way = this.wayTo(defId, { x, y }, check);
     return placingTip({
       name: def.name,
+      ...(way ? { track: costRich(way.cost) } : {}),
       // goods a store is short of are chips here, as in the status line (resTokens.ts)
-      refusal: check.ok ? null : (placementReason(check) ?? ''),
-      breakdown: check.ok ? this.builder.harvestAt(x, y, defId, 1, season) : null,
+      refusal: check.ok || way ? null : (placementReason(check) ?? ''),
+      breakdown: check.ok || way ? this.builder.harvestAt(x, y, defId, 1, season) : null,
       cargo: def.produces.filter((p) => p.level <= 1).map((p) => p.cargo),
       weeklyAtLevel1: weeklyOutput(1, 1, rules, defId),
     });
@@ -2688,7 +2714,8 @@ export class BuildController {
 
   /** What a level 1 `defId` would make on (x, y), null where it cannot stand. */
   private placingYield(x: number, y: number, defId: string, season: Season) {
-    if (!this.builder.checkStation(x, y, defId, this.rot).ok) return null;
+    const check = this.builder.checkStation(x, y, defId, this.rot);
+    if (!check.ok && !this.wayTo(defId, { x, y }, check)) return null;
     return this.builder.harvestAt(x, y, defId, 1, season, this.placingCells);
   }
 
@@ -2701,6 +2728,7 @@ export class BuildController {
 
   /** A tool put down: the placing tooltip goes with it, and so does the label. */
   private dropPlacing() {
+    this.world.harvest.showWay(null);
     if (this.placingRoot || this.placingHeld) this.placing?.stack.closeAll();
     this.placingRoot = null;
     this.placingHeld = null;

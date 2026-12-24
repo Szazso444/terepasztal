@@ -518,6 +518,8 @@ const EN = {
     /** the total row's value */
     perWeek: '{amount} a week',
     click: 'Click to place.',
+    /** at a marked place no track touches yet: the click lays it too */
+    clickTrack: (cost: string) => `Click: track ${cost} + place`,
     /** the yield label floating over the tile, in whole units a week */
     label: (n: number) => `${n}/wk`,
   },
@@ -865,8 +867,8 @@ const EN = {
     depotLocked: (n: number) => `Next depot unlocks at ${n} owned chunks`,
     /** a harvester where another of its kind owns the ground, and where no tile of it is left */
     claimed: (good: string, owner: string, id: number) =>
-      `${goodOf(good)} ← ${linkToken('station', id, owner)}`,
-    noGround: (good: string) => `${goodOf(good)} 0 free tiles`,
+      `Taken ${goodOf(good)} ← ${linkToken('station', id, owner)}`,
+    noGround: (tiles: string) => `0 free ${tiles}`,
     townTooClose: (d: number) => `Town stations keep ${d} tiles apart`,
     needTrackHere: 'Signals stand on track',
     /** a road tried on a tile that has one (src/sim/roads.ts) */
