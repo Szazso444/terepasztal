@@ -17,7 +17,8 @@ import {
   STAY_ANCHOR_FRAME,
 } from '../art/electric';
 import { setOwnTint, steelNight, steelShare } from './atmosphere';
-import { nearBody, stretches, type ScreenBody } from './powerLines';
+import { BLEND_PX, edgeStrokes, outside, type Behind } from './glint';
+import { bodyBox, outsideBody, type ScreenBody } from './powerLines';
 import { signature } from './signature';
 import {
   drawInsulator,
@@ -25,7 +26,6 @@ import {
   OVERHEAD_DEAD,
   OVERHEAD_LIVE,
   GLINT,
-  glintStroke,
   Rescaler,
   SHADOW_DEEPEN,
   trackShadow,
@@ -59,6 +59,12 @@ import {
 export { WIRE_DEAD, WIRE_LIVE };
 const STEEL = 0x8a9097;
 const STEEL_DARK = 0x565c64;
+/** The tiles round a vehicle a wire's edge can reach into. */
+const REACH = 3;
+/** How far a vehicle moves before the wires' edges are told again, world px. */
+const MOVE_PX = 2,
+  /** and how many frames pass at the least between two tellings */
+  EVERY = 3;
 /** Items signed between two looks at the clock, and how often a plan is begun again. */
 const SIGNED = 32,
   RESTARTS = 4;
@@ -112,8 +118,10 @@ interface Item {
   castFor?: string;
   /** a wire's lines, which take a light edge where something is behind them */
   edged?: readonly Stroke[];
-  /** a building is behind it, all along */
-  back?: boolean;
+  /** the screen box of `edged` */
+  bounds?: Behind['box'];
+  /** the buildings behind it */
+  back?: readonly Behind[];
   /** the light edge as it is drawn, and what it was drawn for */
   glint?: StrokeMesh;
   glintFor?: string;
@@ -283,25 +291,26 @@ export class OverheadLines {
     }
     this.rim(item);
     if (item.cast) item.cast.alpha = SHADOW_DEEPEN.alpha * (1 - this.night);
-    if (item.back) this.lightEdge(item, item.edged!, 'all');
+    this.edgesStale = true;
   }
 
   /**
-   * Draw the light edge of `item` along `lines`, or take it away; `told` names what for, so that
-   * it is built again only when that changes. At night the wires are light themselves.
+   * Draw the light edge of `item` for what is behind it, or take it away; it is built again only
+   * when what it would show has changed. At night the wires are light themselves.
    */
-  private lightEdge(item: Item, lines: readonly Stroke[], told: string) {
-    if (!lines.length || this.night >= 0.5) {
+  private lightEdge(item: Item, vehicles: readonly Behind[]) {
+    const things = item.back ? [...item.back, ...vehicles] : vehicles,
+      { strokes, told } =
+        this.night >= 0.5
+          ? { strokes: [], told: '' }
+          : edgeStrokes(item.edged!, things, BLEND_PX / this.scale);
+    if (!strokes.length) {
       item.glint?.destroy();
       item.glint = item.glintFor = undefined;
       return;
     }
-    if (!item.glint) {
-      item.glint = this.stroked(
-        lines.map((s) => glintStroke(s.pts)),
-        GLINT,
-      );
-    } else if (item.glintFor !== told) item.glint.set(lines.map((s) => glintStroke(s.pts)));
+    if (!item.glint) item.glint = this.stroked(strokes, GLINT);
+    else if (item.glintFor !== told) item.glint.set(strokes);
     item.glintFor = told;
     item.glint.zIndex = item.view.zIndex + 0.001;
     item.glint.renderable = item.view.renderable;
@@ -312,37 +321,119 @@ export class OverheadLines {
   private track: OverheadSource['track'] | null = null;
   /** the layer over the track and under all that stands, where one is given */
   ground: Container | null = null;
+  /** the pictures of the buildings, which a wire before one is lit against */
+  buildings: () => Iterable<Container> = () => [];
   private edgedNow = new Set<Item>();
+  /** the pictures changed, or the night or the scale: every edge is told again */
+  private edgesStale = true;
+  private edgesAt = 0;
+  private frames = 0;
+  private workedAt = 0;
+  private counted = 0;
+  /** How many times the edges have been worked out; for tests and measures. */
+  glints = 0;
 
   /**
-   * Once the frame's vehicles are in (`cover`, `end`): the wires over one take their light edge on
-   * the stretch it is behind. Only the wires near a vehicle are looked at.
+   * Once the frame's vehicles are in (`cover`, `end`): the wires take their light edge where one is
+   * behind them. Nothing is worked out on a frame where no vehicle moved and nothing else changed;
+   * only the wires near a vehicle are looked at.
    */
   glint(bodies: readonly ScreenBody[]) {
     this.screen = bodies;
+    let moved = bodies.length * 7919 + this.scale * 31 + (this.night >= 0.5 ? 1 : 0);
+    // a vehicle has moved when it is a step of the blend further: the edge looks the same before
+    for (let i = 0; i < bodies.length; i++) {
+      const { a, b } = bodies[i];
+      moved = (moved * 31 + at(a.x) * 137 + at(a.y) * 53 + at(b.x) * 31 + at(b.y)) % 1000000007;
+    }
+    this.frames++;
+    // nor more often than every few frames while the trains run: the blend hides the lag
+    const soon = bodies.length === this.counted && this.frames - this.workedAt < EVERY;
+    if (!this.edgesStale && (moved === this.edgesAt || soon)) return;
+    this.counted = bodies.length;
+    this.workedAt = this.frames;
+    this.glints++;
+    this.edgesAt = moved;
+    if (this.edgesStale) this.findBackdrops();
+    this.edgesStale = false;
+    const near = new Map<Item, Behind[]>();
+    for (const b of bodies) this.vehiclesNear(b, near);
     for (const item of this.edgedNow)
-      if (!this.wanted.has(item)) {
+      if (!near.has(item)) {
         this.edgedNow.delete(item);
-        if (!item.back) this.lightEdge(item, [], '');
+        this.lightEdge(item, []);
       }
-    for (const item of this.wanted) {
-      if (!item.edged || item.back) continue;
-      const near = bodies.filter((b) => b.z < item.view.zIndex),
-        lines: Stroke[] = [];
-      for (const stroke of item.edged)
-        for (const part of stretches(stroke, near))
-          if (part.over) lines.push({ pts: part.pts, width: stroke.width });
-      const told = lines
-        .map((s) => `${Math.round(s.pts[0].x)},${Math.round(s.pts[s.pts.length - 1].x)}`)
-        .join(';');
-      this.lightEdge(item, lines, told);
+    for (const [item, vehicles] of near) {
+      this.lightEdge(item, vehicles);
       if (item.glint) this.edgedNow.add(item);
+    }
+  }
+
+  /** Note `body` with every wire near enough for its edge to reach, and whose track it is on. */
+  private vehiclesNear(body: ScreenBody, into: Map<Item, Behind[]>) {
+    const { from, to } = body;
+    if (!from || !to) return;
+    const box = bodyBox(body),
+      away = (p: Vec2) => outsideBody(p, body),
+      dx = to.x - from.x,
+      dy = to.y - from.y,
+      long = Math.hypot(dx, dy) || 1,
+      seen = new Set<Item>();
+    for (
+      let y = Math.round(Math.min(from.y, to.y)) - REACH;
+      y <= Math.max(from.y, to.y) + REACH;
+      y++
+    )
+      for (
+        let x = Math.round(Math.min(from.x, to.x)) - REACH;
+        x <= Math.max(from.x, to.x) + REACH;
+        x++
+      )
+        for (const item of this.byTile.get(tileKey(x, y)) ?? []) {
+          if (!item.edged || seen.has(item) || !(body.z < item.view.zIndex)) continue;
+          seen.add(item);
+          // only what comes within the blend of the vehicle's picture
+          const b = (item.bounds ??= boundsOf(item.edged)),
+            ramp = BLEND_PX / this.scale;
+          if (
+            b.x0 > box.x1 + ramp ||
+            b.x1 < box.x0 - ramp ||
+            b.y0 > box.y1 + ramp ||
+            b.y1 < box.y0 - ramp
+          )
+            continue;
+          const own = item.at.some(
+              (q) => Math.abs((q.x - from.x) * dy - (q.y - from.y) * dx) / long < BESIDE,
+            ),
+            list = into.get(item),
+            thing = { away, box, other: !own };
+          if (list) list.push(thing);
+          else into.set(item, [thing]);
+        }
+  }
+
+  /** Tell each wire the buildings behind it. */
+  private findBackdrops() {
+    const built: (Behind & { z: number })[] = [];
+    for (const sprite of this.buildings()) built.push(outlineOf(sprite as Sprite));
+    for (const item of this.items.values()) {
+      if (!item.edged) continue;
+      let back: Behind[] | undefined;
+      for (const b of built)
+        if (b.z < item.z && item.edged.some((s) => s.pts.some((p) => b.away(p) === 0)))
+          (back ??= []).push(b);
+      const had = !!item.back;
+      item.back = back;
+      if (back || had) {
+        this.lightEdge(item, []);
+        if (item.glint) this.edgedNow.add(item);
+      }
     }
   }
 
   /** Is something behind a thing high over tile (x, y) at screen point `at`, drawn at depth `z`? */
   behind(at: Vec2, z: number): boolean {
-    return this.screen.some((b) => b.z < z - 0.5 && nearBody(at, b));
+    return this.screen.some((b) => b.z < z - 0.5 && outsideBody(at, b) === 0);
   }
 
   /** The screen scale moved: every wire keeps at least a pixel. */
@@ -363,6 +454,8 @@ export class OverheadLines {
 
   /** Show `plan`; only what changed is built again. */
   set(plan: OverheadPlan) {
+    // the buildings may be others too
+    this.edgesStale = true;
     const seen = new Set<string>();
     this.byTile.clear();
     const ready = this.grouped.get(plan);
@@ -457,7 +550,6 @@ export class OverheadLines {
       wire: w.live ? WIRE_LIVE : WIRE_DEAD,
       // the two wires, not the droppers between them
       edged: pieces.flatMap((p) => wireStrokes(p).slice(0, 2)).filter((s) => s.pts.length > 1),
-      back: pieces.some((p) => p.back),
       z: depthKey(mid.x, mid.y, WIRE_LAYER),
       way: 'over',
       at,
@@ -851,18 +943,49 @@ function together(wires: readonly WirePiece[]): WirePiece[][] {
 
 /** What the picture of a group of wire pieces is built from, and a mast's. */
 const ofWires = (pieces: readonly WirePiece[]) =>
-    pieces.map((w) => [
-      w.kind,
-      w.live,
-      w.tunnel,
-      w.contact,
-      w.carrier,
-      w.droppers,
-      w.cap,
-      w.floor,
-      w.back,
-    ]),
+    pieces.map((w) => [w.kind, w.live, w.tunnel, w.contact, w.carrier, w.droppers, w.cap, w.floor]),
   ofMast = (m: MastPlan) => [m.base, m.arm, m.live, m.stay, m.cap];
+
+/**
+ * The outline of a building's picture on the screen, as such a building stands: its frame with the
+ * corners over the roof and under the walls cut off, so that no edge is lit against the grass
+ * beside it.
+ */
+function outlineOf(s: Sprite): Behind & { z: number } {
+  const w = s.texture.orig.width * Math.abs(s.scale.x),
+    h = s.texture.orig.height * Math.abs(s.scale.y),
+    x0 = s.x - s.anchor.x * w,
+    y0 = s.y - s.anchor.y * h,
+    x1 = x0 + w,
+    y1 = y0 + h,
+    cx = (x0 + x1) / 2,
+    cut = Math.min(w / 4, h / 3),
+    pts = [
+      { x: cx, y: y0 },
+      { x: x1, y: y0 + cut },
+      { x: x1, y: y1 - cut },
+      { x: cx, y: y1 },
+      { x: x0, y: y1 - cut },
+      { x: x0, y: y0 + cut },
+    ];
+  return { away: (p) => outside(p, pts), box: { x0, y0, x1, y1 }, z: s.zIndex };
+}
+
+/** The screen box of the points of `strokes`. */
+function boundsOf(strokes: readonly Stroke[]) {
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const s of strokes)
+    for (const p of s.pts) {
+      box.x0 = Math.min(box.x0, p.x);
+      box.y0 = Math.min(box.y0, p.y);
+      box.x1 = Math.max(box.x1, p.x);
+      box.y1 = Math.max(box.y1, p.y);
+    }
+  return box;
+}
+
+/** A vehicle's place on the screen to the nearest `MOVE_PX`, as a count of them. */
+const at = (v: number) => Math.round(v / MOVE_PX);
 
 /** Note each piece under every tile its contact wire is over. */
 function fileWires(into: Map<number, WirePiece[]>, pieces: readonly WirePiece[]) {

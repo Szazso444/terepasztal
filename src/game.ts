@@ -1842,6 +1842,7 @@ export class Game implements UiHost {
     this.overhead = new OverheadLines(this.world.objects, this.postAtlas);
     this.overhead.view = () => this.camera.viewRect();
     this.overhead.ground = this.world.trainShade;
+    this.overhead.buildings = () => this.builtPictures();
     this.powerLines.shade = this.world.trainShade;
     this.powerLines.bed = (x, y) => onBed(this.track, x, y);
     this.powerLines.free = (x, y) =>
@@ -1864,7 +1865,6 @@ export class Game implements UiHost {
       },
       cap: (x, y) => this.builtBefore(x, y),
       floor: (x, y) => this.builtBehind(x, y),
-      backdrop: (x, y) => this.builtUpScreen(x, y),
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
       poles: this.powerLines.crossings(),
@@ -2833,16 +2833,16 @@ export class Game implements UiHost {
       }
     return floor;
   }
-  /** Does a station or a works show behind a wire over tile (x, y): up the screen from it? */
-  private builtUpScreen(x: number, y: number): boolean {
-    for (let up = 1; up <= 3; up++)
-      for (let side = -1; side <= 1; side++) {
-        const tx = x - up + Math.max(0, side),
-          ty = y - up + Math.max(0, -side);
-        const b = this.builder.buildingAt(tx, ty);
-        if (this.builder.stationAt(tx, ty) || (b && !buildingDef(b.id).bridge)) return true;
-      }
-    return false;
+  /** The pictures of the stations and works, which the wires before them are lit against. */
+  private *builtPictures() {
+    for (const s of this.builder.stations) {
+      const sprite = this.world.getStructure(`station:${s.id}`);
+      if (sprite) yield sprite;
+    }
+    for (const b of this.builder.buildings.values()) {
+      const sprite = !buildingDef(b.id).bridge && this.world.getStructure(`building:${b.x},${b.y}`);
+      if (sprite) yield sprite;
+    }
   }
   private onStationChanged(s: Station, removed: boolean) {
     this.overhead?.refresh();

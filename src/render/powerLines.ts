@@ -148,11 +148,14 @@ export interface ScreenBody {
   a: Point;
   b: Point;
   z: number;
+  /** the ends of its middle line, tiles; where known */
+  from?: Vec2;
+  to?: Vec2;
 }
 /** How high over its middle line on the rail a vehicle's picture is, and half its thickness, px. */
 /** How far left of a wooden pole's middle the moon catches it, px, and its wires' colour at night. */
 const RIM_OFF = 1.2,
-  NETWORK_MOON = 0x6f7b98,
+  NETWORK_MOON = 0x5e6981,
   /** brighter than the steel's: wood gives back less of the light */
   WOOD_RIM = 0x7b88a4;
 const BODY_UP = 13,
@@ -174,12 +177,25 @@ function offBody(p: Point, body: ScreenBody): number {
         ((p.x - body.a.x) * dx + (p.y + BODY_UP - body.a.y) * dy) / (dx * dx + dy * dy || 1),
       ),
     );
-  return Math.hypot(p.x - body.a.x - dx * u, p.y + BODY_UP - body.a.y - dy * u);
+  const x = p.x - body.a.x - dx * u,
+    y = p.y + BODY_UP - body.a.y - dy * u;
+  // asked very often: a plain root, which is much the quicker
+  return Math.sqrt(x * x + y * y);
 }
 
-/** Is the point `p` of the screen over the picture of `body`? */
-export function nearBody(p: Point, body: ScreenBody): boolean {
-  return offBody(p, body) < BODY_HALF;
+/** How far the point `p` of the screen is outside the picture of `body`, px; 0 over it. */
+export function outsideBody(p: Point, body: ScreenBody): number {
+  return Math.max(0, offBody(p, body) - BODY_HALF);
+}
+
+/** The screen box of the picture of `body`. */
+export function bodyBox(body: ScreenBody) {
+  return {
+    x0: Math.min(body.a.x, body.b.x) - BODY_HALF,
+    x1: Math.max(body.a.x, body.b.x) + BODY_HALF,
+    y0: Math.min(body.a.y, body.b.y) - BODY_UP - BODY_HALF,
+    y1: Math.max(body.a.y, body.b.y) - BODY_UP + BODY_HALF,
+  };
 }
 
 /** `stroke` in the stretches that run over one of the `bodies` on the screen, and the others. */
@@ -319,6 +335,19 @@ export function poleShift(x: number, y: number): number {
 }
 
 const isEnd = (n: PowerNode) => n.plant || !!n.battery;
+/** A drop this near the way of one of its pole's spans on the screen runs beside it. */
+const BESIDE_COS = Math.cos((30 * Math.PI) / 180),
+  BESIDE_COST = 1000;
+/** Would a drop from pole `n` to `house` run beside one of the spans to `others`? */
+function besideLine(n: PowerNode, house: Vec2, others: readonly PowerNode[]) {
+  const d = tileToWorld(house.x - n.x, house.y - n.y);
+  return others.some((o) => {
+    const way = tileToWorld(o.x - n.x, o.y - n.y);
+    return (
+      (d.x * way.x + d.y * way.y) / (Math.hypot(d.x, d.y) * Math.hypot(way.x, way.y)) > BESIDE_COS
+    );
+  });
+}
 /** The way from post `n` to the middle of `end`, radians from tile +x towards +y. */
 const towards = (n: PowerNode, end: PowerNode) =>
   Math.atan2(centre(end).y - n.y, centre(end).x - n.x);
@@ -885,6 +914,8 @@ export function houseDrops(
   ground: Ground,
   axisOf: AxisOf,
   armOf: ArmOf = low,
+  /** what each pole is wired to, so that no drop runs beside its line */
+  wired: (n: PowerNode) => readonly PowerNode[] = () => [],
 ): { wire: Wire; pole: PowerNode }[] {
   const at = new Map(poles.map((n) => [`${n.x},${n.y}`, n])),
     out: { wire: Wire; pole: PowerNode }[] = [];
@@ -894,7 +925,11 @@ export function houseDrops(
     for (let dy = -DROP_REACH; dy <= DROP_REACH; dy++)
       for (let dx = -DROP_REACH; dx <= DROP_REACH; dx++) {
         const n = at.get(`${house.x + dx},${house.y + dy}`),
-          far = dx * dx + dy * dy;
+          // as the eye sees it: across the screen, not over the ground
+          away = tileToWorld(dx, dy),
+          far = n
+            ? Math.hypot(away.x, away.y) + (besideLine(n, house, wired(n)) ? BESIDE_COST : 0)
+            : Infinity;
         // the walls a house shows look towards +x and +y: a pole behind it has no wall to go to
         if (n && far < least && Math.max(n.x - house.x, n.y - house.y) > 0) {
           least = far;
@@ -1392,7 +1427,14 @@ export class PowerLines {
     const poles = new Set<PowerNode>();
     for (const e of edges)
       if (e.live) for (const n of [e.a, e.b]) if (!isEnd(n) && !n.pylon) poles.add(n);
-    const drops = houseDrops(this.houses(), [...poles], this.ground, axisOf, armOf);
+    const drops = houseDrops(
+      this.houses(),
+      [...poles],
+      this.ground,
+      axisOf,
+      armOf,
+      (n) => reached.get(n) ?? [],
+    );
     for (const { wire } of drops) {
       const [pole, gable] = wire.at,
         // over whichever of the two stands nearer the camera
