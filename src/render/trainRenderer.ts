@@ -749,7 +749,7 @@ export class TrainRenderer {
           // always just under its own body: the depth key is by position, and a bogie
           // ahead of the body centre (towards the camera) would otherwise paint over it
           bs.zIndex = s.zIndex - 1;
-          bs.tint = tint;
+          setOwnTint(bs, tint, this.share);
         }
       if (c.load && si === 0) {
         const w = t.wagons[i - t.locos.length];
@@ -949,7 +949,7 @@ export class TrainRenderer {
           // always just under its own body: the depth key is by position, and a bogie
           // ahead of the body centre (towards the camera) would otherwise paint over it
           bs.zIndex = s.zIndex - 1;
-          bs.tint = tint;
+          setOwnTint(bs, tint, this.share);
           if (mine) {
             const ws = this.turnWheels(
               bs,
