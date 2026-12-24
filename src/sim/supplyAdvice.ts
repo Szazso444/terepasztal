@@ -423,6 +423,8 @@ function sale(good: string, short: number, deps: SupplyDeps, kept: string[]): Fi
 
 /** What a sale for money leaves of the food, water and coal that trains and crews live on. */
 const LIVING_KEPT = 100;
+/** And what each train out uses of them in some three days. */
+const LIVING_PER_TRAIN = 80;
 
 /** The least a sale toward a sum brings that it does not reach: less is not worth a press. */
 const PART_SALE = 200;
@@ -435,7 +437,7 @@ const PART_SALE = 200;
  */
 export function saleForMoney(
   money: number,
-  deps: Pick<SupplyDeps, 'economy' | 'stores' | 'trade'>,
+  deps: Pick<SupplyDeps, 'economy' | 'stores' | 'trade'> & Partial<Pick<SupplyDeps, 'fleet'>>,
   cost: Record<string, number> = {},
   part = false,
 ): Extract<Fix, { kind: 'sell' }> | null {
@@ -444,9 +446,10 @@ export function saleForMoney(
   if (!store || short <= 0) return null;
   let all = 0;
   let best: { good: string; units: number; sell: number } | null = null;
+  const lives = LIVING_KEPT + LIVING_PER_TRAIN * (deps.fleet?.trains.length ?? 0);
   for (const [id, n] of store.held()) {
     if (!traded(id)) continue;
-    const living = id === 'food' || id === 'water' || id === 'coal' ? LIVING_KEPT : 0;
+    const living = id === 'food' || id === 'water' || id === 'coal' ? lives : 0;
     const kept = living + (cost[id] ?? 0);
     const units = Math.floor(n - kept);
     const { sell } = deps.trade.spotQuote(id);

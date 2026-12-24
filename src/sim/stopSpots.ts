@@ -175,7 +175,7 @@ export function stopAt(
   if ('openGround' in land && gauge !== 'maglev' && best < FAIR_GROUND) {
     const line = planGroundLine(
       land,
-      gates.flatMap((g) => lineStarts(depot, g, deps)),
+      gates.flatMap((g) => lineStarts(depot, g, deps, !!own)),
       gauge === 'narrow' ? 'narrow' : 'branch',
       // a train there already has its length of rails
       own ? 0 : length - 2,
@@ -244,7 +244,12 @@ export function goalStop(loop: Pick<TrainLoop, 'plan' | 'deps'>, goal: TrainGoal
 }
 
 /** Where rails out of this gate can go on: the gate itself, or the open ends of what lies there. */
-function lineStarts(depot: Station, gate: { x: number; y: number }, deps: SpotDeps): LineStart[] {
+function lineStarts(
+  depot: Station,
+  gate: { x: number; y: number },
+  deps: SpotDeps,
+  branch = false,
+): LineStart[] {
   const { track } = deps.builder;
   const out: LineStart[] = [];
   const add = (x: number, y: number, d: Dir) => {
@@ -261,6 +266,7 @@ function lineStarts(depot: Station, gate: { x: number; y: number }, deps: SpotDe
     const y = Math.floor(k / track.w);
     for (const d of DIRS) if (track.opensTo(x, y, d)) add(x, y, d);
   }
+  if (branch) out.push(...branches(gate, deps));
   return out;
 }
 
@@ -312,6 +318,33 @@ export function gateToUse(
   if (planGateLine(builder, depot, gates, cls, length)) return true;
   const spots = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;
   return stopSpots(depot, 'quarry', spots).length > 0;
+}
+
+/** Where narrow rails out of the gate can take a switch: every plain straight clear of gate and platforms. */
+function branches(gate: { x: number; y: number }, deps: SpotDeps): LineStart[] {
+  const { track } = deps.builder;
+  const land = deps.builder as unknown as Builder;
+  const out: LineStart[] = [];
+  const held = new Set(
+    land.stations.flatMap((s) => land.platformTiles(s).map((p) => p.y * track.w + p.x)),
+  );
+  // outward from the gate, so that the way each tile was reached is the way back to the depot
+  const seen = new Set([gate.y * track.w + gate.x]);
+  const queue: { x: number; y: number; back?: Dir; far: number }[] = [{ ...gate, far: 0 }];
+  for (const { x, y, back, far } of queue) {
+    const p = track.get(x, y);
+    const plain = p?.kind === 'straight' && p.cls === 'narrow' && (p.cls2 ?? p.cls) === 'narrow';
+    if (plain && back !== undefined && far >= CLEAR && !held.has(y * track.w + x))
+      for (const d of [(back + 1) % 4, (back + 3) % 4] as Dir[])
+        if (!track.has(x + DIR_DX[d], y + DIR_DY[d])) out.push({ x, y, d, gate, points: back });
+    for (const d of DIRS) {
+      const k = (y + DIR_DY[d]) * track.w + x + DIR_DX[d];
+      if (seen.has(k) || !track.connected(x, y, d)) continue;
+      seen.add(k);
+      queue.push({ x: x + DIR_DX[d], y: y + DIR_DY[d], back: ((d + 2) % 4) as Dir, far: far + 1 });
+    }
+  }
+  return out;
 }
 
 export interface DepotSpot {
