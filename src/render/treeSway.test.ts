@@ -207,3 +207,46 @@ describe('trees in front of a train', () => {
     expect(t.s.texture).toBe(t.base);
   });
 });
+
+describe('the trees found near a train', () => {
+  it('are those a walk over every tree finds', () => {
+    // FADE_TILES of 64 by 32 world px: the reach, as the class has it
+    const rx = 1.3 * 64,
+      ry = 1.3 * 32;
+    let seed = 1;
+    const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const at = () => ({ x: rand() * 1600 - 800, y: rand() * 1200 - 600 });
+    const sway = new TreeSway(),
+      trees = Array.from({ length: 4000 }, () => {
+        const s = new Sprite(Texture.EMPTY);
+        s.position.copyFrom(at());
+        sway.add(s, 'oak');
+        return s;
+      });
+    let found = 0;
+    for (let step = 0; step < 100; step++) {
+      for (let k = 0; k < 10; k++) {
+        const s = trees[Math.floor(rand() * trees.length)];
+        if (s.destroyed) continue;
+        if (rand() < 0.1) s.destroy();
+        else s.visible = !s.visible;
+      }
+      const cars = Array.from({ length: 12 }, at);
+      sway.fadeAround(cars, 0.05);
+      const near = (sway as unknown as { near: Set<{ s: Sprite }> }).near;
+      const want = trees.filter(
+        (s) =>
+          !s.destroyed &&
+          s.visible &&
+          cars.some((p) => {
+            const dx = (s.x - p.x) / rx,
+              dy = (s.y - p.y) / ry;
+            return dy > -0.15 && dx * dx + dy * dy < 1;
+          }),
+      );
+      expect(new Set([...near].map((t) => t.s))).toEqual(new Set(want));
+      found += want.length;
+    }
+    expect(found).toBeGreaterThan(1000);
+  });
+});

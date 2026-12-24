@@ -5,6 +5,11 @@ import { TREE_SWAY, gustAt, lot, treeLean } from './lifeMotion';
 
 /** Trees are kept in cells of this many world px, so a frame looks only at those in view. */
 const CELL = 256;
+/** The cells a train's reach is looked up in, much finer: a reach is some 170 by 50 world px. */
+const FADE_CELL = 64;
+/** How far above a car's place on screen a tree's foot may be, as a share of the reach, and still
+ * stand before it. */
+const BEHIND = 0.15;
 /** World px kept round the view: a tree's foot may stand this far outside it and still show. */
 const MARGIN = 96;
 /** How high up its height the gust that moves a tree is read. */
@@ -45,8 +50,8 @@ interface View {
   h: number;
 }
 
-const cellOf = (x: number, y: number) =>
-  (Math.floor(y / CELL) + 0x8000) * 0x10000 + Math.floor(x / CELL) + 0x8000;
+const cellOf = (x: number, y: number, size = CELL) =>
+  (Math.floor(y / size) + 0x8000) * 0x10000 + Math.floor(x / size) + 0x8000;
 
 /**
  * Trees lean and sway in the game's own wind (#515), more in a gust. A tree is sheared about its
@@ -56,6 +61,8 @@ const cellOf = (x: number, y: number) =>
  */
 export class TreeSway {
   private readonly cells = new Map<number, Set<Tree>>();
+  /** the same trees by the finer cells a train's reach is looked up in */
+  private readonly reach = new Map<number, Set<Tree>>();
   private readonly still =
     globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
   /** seconds this has run */
@@ -77,7 +84,7 @@ export class TreeSway {
       cell = cellOf(s.x, s.y);
     let trees = this.cells.get(cell);
     if (!trees) this.cells.set(cell, (trees = new Set()));
-    trees.add({
+    const tree: Tree = {
       s,
       key,
       height: s.height,
@@ -91,7 +98,12 @@ export class TreeSway {
       base: s.texture,
       k: 0,
       shown: 0,
-    });
+    };
+    trees.add(tree);
+    const fine = cellOf(s.x, s.y, FADE_CELL),
+      beside = this.reach.get(fine);
+    if (beside) beside.add(tree);
+    else this.reach.set(fine, new Set([tree]));
   }
 
   /** Move the trees in `view` (world px) `dt` seconds on: 0 while the game is paused. */
@@ -150,17 +162,29 @@ export class TreeSway {
       ry = FADE_TILES * 32;
     near.clear();
     for (const p of points)
-      for (let cy = Math.floor((p.y - ry) / CELL); cy <= Math.floor((p.y + ry * 2) / CELL); cy++)
-        for (let cx = Math.floor((p.x - rx) / CELL); cx <= Math.floor((p.x + rx) / CELL); cx++) {
-          const trees = this.cells.get(cellOf(cx * CELL, cy * CELL));
+      for (
+        let cy = Math.floor((p.y - ry * BEHIND - 1) / FADE_CELL);
+        cy <= Math.floor((p.y + ry + 1) / FADE_CELL);
+        cy++
+      )
+        for (
+          let cx = Math.floor((p.x - rx) / FADE_CELL);
+          cx <= Math.floor((p.x + rx) / FADE_CELL);
+          cx++
+        ) {
+          const trees = this.reach.get(cellOf(cx * FADE_CELL, cy * FADE_CELL, FADE_CELL));
           if (!trees) continue;
           for (const t of trees) {
             const s = t.s;
-            if (s.destroyed || !s.visible) continue;
+            if (s.destroyed) {
+              trees.delete(t);
+              continue;
+            }
+            if (!s.visible) continue;
             // the tree stands before the train when its foot is lower on the screen
             const dx = (s.x - p.x) / rx,
               dy = (s.y - p.y) / ry;
-            if (dy > -0.15 && dx * dx + dy * dy < 1) near.add(t);
+            if (dy > -BEHIND && dx * dx + dy * dy < 1) near.add(t);
           }
         }
     for (const t of near) this.faded.add(t);
