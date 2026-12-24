@@ -1516,5 +1516,38 @@
         ]
       }
     ]
+  },
+  "scmaglev": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0
+      }
+    ]
+  },
+  "scmaglev_car": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0
+      }
+    ]
+  },
+  "maglev_freight": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0
+      }
+    ]
   }
 }

@@ -119,9 +119,9 @@ export const MAGLEV_BEAM: Beam = {
   cap: 0.17,
   capDepth: 0.06,
 };
-/** Does this line run on a beam over the ground (no bed, no sleepers, a taller frame)? */
 /** How high over the ground a train rides a beam, in tiles: the beam's top less the skirts' depth. */
 export const BEAM_RIDE = MAGLEV_BEAM.top - 0.13;
+/** Does this line run on a beam over the ground (no bed, no sleepers, a taller frame)? */
 export const onBeam = (cls: TrackClass) => !!STYLE[cls].beam;
 /** Screen px of one tile of height, in the game's 2:1 projection. */
 const UP = 39.19;
@@ -190,6 +190,11 @@ const STYLE: Record<TrackClass, LineStyle> = {
 
 const perClass = <T>(pick: (style: (typeof STYLE)[TrackClass]) => T) =>
   Object.fromEntries(TRACK_CLASSES.map((c) => [c, pick(STYLE[c])])) as Record<TrackClass, T>;
+/**
+ * Where a guideway crosses a railway on the level the beam stops this far from the middle of the
+ * tile on either side, in tiles: clear of the line's bed and of a train's body.
+ */
+export const beamGap = (cls: TrackClass) => Math.max(0.36, STYLE[cls].shoulder + 0.03);
 /** Each rail's offset from the centre line, per class, in tiles: half the gauge. */
 export const RAIL_OFFSET: Readonly<Record<TrackClass, number>> = perClass((s) => s.rail);
 /** How far the ballast bed reaches from the centre line, per class, in tiles. */
@@ -468,13 +473,28 @@ function tileCanvas(room = 0, spill: readonly Spill[] = []) {
   return { c, polygon, line, clip, image: () => c.getImageData(0, 0, w, h) };
 }
 
-/** The path run on straight by `by` tiles at both ends. */
-function longer(points: Vec2[], by: number): Vec2[] {
+/** Half a support's size along the line under the end of a beam that stops at a railway, tiles. */
+const END_PIER = 0.045;
+/** The two pieces of a straight path that lie `gap` or more from its middle, each towards the gap. */
+function stubs(points: Vec2[], gap: number): Vec2[][] {
+  const a = points[0],
+    b = points.at(-1)!,
+    len = Math.hypot(b.x - a.x, b.y - a.y),
+    d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len },
+    mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  return [
+    [a, { x: mid.x - d.x * gap, y: mid.y - d.y * gap }],
+    [b, { x: mid.x + d.x * gap, y: mid.y + d.y * gap }],
+  ].sort((p, q) => p[0].x + p[0].y - q[0].x - q[0].y);
+}
+/** The path run on straight by `by` tiles at both ends, or at its first alone. */
+function longer(points: Vec2[], by: number, first = false): Vec2[] {
   const on = (from: Vec2, to: Vec2) => {
     const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
     return { x: to.x + ((to.x - from.x) / len) * by, y: to.y + ((to.y - from.y) / len) * by };
   };
-  return [on(points[1], points[0]), ...points, on(points.at(-2)!, points.at(-1)!)];
+  const from = [on(points[1], points[0]), ...points];
+  return first ? from : [...from, on(points.at(-2)!, points.at(-1)!)];
 }
 
 /** The unit left-hand normal at each point of a path, from the chord between its neighbours. */
@@ -521,6 +541,7 @@ const CONCRETE = {
   webLit: '#8f8b82',
   webShade: '#66635f',
   ledgeLit: '#a29d8f',
+  end: '#cfc8bd',
   postLit: '#c2bcb2',
   postShade: '#8f8b84',
 };
@@ -555,19 +576,20 @@ function distanceTo(pts: Vec2[], q: Vec2) {
  */
 function drawBeam(
   c: CanvasRenderingContext2D,
-  lines: { points: Vec2[]; normals: Vec2[] }[],
+  lines: { points: Vec2[]; normals: Vec2[]; cut?: boolean }[],
   beam: Beam,
   scale: number,
   clip: (up: number) => void,
 ) {
-  const parts = lines.map(({ points, normals }, i) =>
+  const parts = lines.map(({ points, normals, cut }, i) =>
     beamParts(
       c,
       points,
       normals,
       beam,
       scale,
-      lines.filter((_, j) => j !== i).map((l) => l.points),
+      cut ? [] : lines.filter((_, j) => j !== i).map((l) => l.points),
+      cut,
     ),
   );
   c.save();
@@ -587,6 +609,7 @@ function beamParts(
   beam: Beam,
   scale: number,
   others: Vec2[][],
+  cut = false,
 ) {
   /** Inside another beam of the frame, nearer than `lim` to its middle. */
   const inside = (a: Vec2, b: Vec2, lim: number) => {
@@ -649,7 +672,17 @@ function beamParts(
       );
     }
   };
+  // a beam cut short of a railway: where it ends, which way that end looks, its support under it
+  const end = points.at(-1)!,
+    n = normals.at(-1)!,
+    out = { x: n.y, y: -n.x };
   const posts = () => {
+    if (cut) {
+      const p = offset(end, out, -END_PIER * scale);
+      block(p, n, beam.cap, END_PIER, 0, zPost);
+      block(p, n, beam.half * 0.85, END_PIER, zPost - beam.capDepth, zPost);
+      return;
+    }
     for (const { p, n } of marks) {
       block(p, n, beam.post, beam.post, 0, zPost);
       block(p, n, beam.cap, beam.post, zPost - beam.capDepth, zPost);
@@ -671,6 +704,20 @@ function beamParts(
     sides(beam.ledgeHalf, zPost, zWeb, CONCRETE.webShade, CONCRETE.ledgeLit);
     sides(beam.webHalf, zWeb, zFlange, CONCRETE.webShade, CONCRETE.webLit);
     sides(beam.half, zFlange, beam.top, CONCRETE.shade, CONCRETE.lit);
+    if (!cut || out.x + out.y <= 0) return;
+    // the clean end of the slab: its whole section, a shade darker down to the ledge
+    for (const [half, z0, z1] of [
+      [beam.ledgeHalf, zPost, zWeb],
+      [beam.webHalf, zWeb, zFlange],
+      [beam.half, zFlange, beam.top],
+    ]) {
+      const a = offset(end, n, -half * scale),
+        b = offset(end, n, half * scale);
+      fill(
+        [at(a, z0), at(b, z0), at(b, z1), at(a, z1)],
+        between(CONCRETE.shade, CONCRETE.end, faceLight(out) * (z1 === beam.top ? 1 : 0.55)),
+      );
+    }
   };
   const edge = (d: number, z: number) =>
     points.map((p, i) => at(offset(p, normals[i], d * scale), z));
@@ -738,24 +785,29 @@ function draw(
 ) {
   const standing = paths.some(({ cls }) => STYLE[cls].beam);
   const { c, polygon, line, clip, image } = tileCanvas(standing ? BEAM_ROOM : 0, spill);
-  const all = paths.map(({ points, cls, run }) => ({
-    points,
-    cls,
-    run,
-    normals: railNormals(points),
-  }));
+  // on the level across a railway the beam stops short of the rails on both sides
+  const rail = standing && paths.find(({ cls }) => !STYLE[cls].beam && !STYLE[cls].raised);
+  const all = paths.flatMap(({ points, cls, run }) =>
+    (rail && STYLE[cls].beam ? stubs(points, beamGap(rail.cls) * scale) : [points]).map((pts) => ({
+      points: pts,
+      cls,
+      run,
+      cut: !!rail && !!STYLE[cls].beam,
+      normals: railNormals(pts),
+    })),
+  );
   // a beam's shadow lies on the ground of the frame's own tiles: over them stands the next tile's beam
   if (standing) {
     c.save();
     clip(0);
   }
   // a raised line leaves only a soft shadow under it
-  for (const { points, normals, cls } of all) {
+  for (const { points, normals, cls, cut } of all) {
     if (!STYLE[cls].raised && !STYLE[cls].beam) continue;
     // a beam's shadow falls a little to the lower right, away from the light
     const fall = STYLE[cls].beam ? { x: 0.2 * scale, y: 0.03 * scale } : { x: 0, y: 0 };
     // it falls along the line too: longer at both ends, it leaves no gap at a tile's edge
-    const run = STYLE[cls].beam ? longer(points, 0.25 * scale) : points,
+    const run = STYLE[cls].beam ? longer(points, 0.25 * scale, cut) : points,
       sides = STYLE[cls].beam ? railNormals(run) : normals;
     for (const [half, alpha] of STYLE[cls].beam
       ? [

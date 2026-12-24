@@ -3335,5 +3335,48 @@
     },
     "smoke": [],
     "lamps": []
+  },
+  "scmaglev": {
+    "tiles": 3.3681,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {},
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": [
+      {
+        "part": "body",
+        "along": 1.476,
+        "across": -0.128,
+        "up": 8.3
+      },
+      {
+        "part": "body",
+        "along": 1.476,
+        "across": 0.128,
+        "up": 8.3
+      }
+    ]
+  },
+  "scmaglev_car": {
+    "tiles": 2.4058,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {},
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
+  },
+  "maglev_freight": {
+    "tiles": 2.4058,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {},
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
   }
 }
