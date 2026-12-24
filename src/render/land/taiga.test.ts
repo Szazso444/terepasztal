@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import atlas from '../../../public/assets/land_taiga.json';
+import { SEASONS } from '../../sim/weather';
+import { Biome, Terrain } from '../../world/tiles';
+import { Material } from '../landscapeModel';
+import { coatOf } from '../seasonCoat';
+import { BODY_PX, PAINTED, habitatsAt, type Land, type Member } from '../wildlifeRules';
+import { swells, type Spot } from './ground';
+import { taiga } from './taiga';
+
+const frames: Record<string, { w: number }> = atlas.frames;
+const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
+  wx,
+  wy,
+  ...swells(wx, wy),
+  ...{ sand: 0, wood: 0, cold: 1, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
+  ...{ calm: 1, slope: 0 },
+  ...more,
+});
+const STILL: number[] = [Material.River, Material.Ice];
+
+describe('the cold country', () => {
+  it('has small pools, in every season, none at the edge of a level or by real water', () => {
+    for (const season of SEASONS) {
+      const pool = taiga(season).layers.find((l) => STILL.includes(l.surface))!.lies!,
+        n = 240,
+        step = 0.5,
+        wet = new Uint8Array(n * n);
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++) {
+          const at = [x * step, y * step] as const;
+          if (pool(spot(...at)) <= 0) continue;
+          wet[y * n + x] = 1;
+          expect(pool(spot(...at, { calm: 0.5 }))).toBeLessThan(0);
+          expect(pool(spot(...at, { water: 0.2 }))).toBeLessThan(0);
+        }
+      // the largest of them, by what hangs together
+      let most = 0,
+        all = 0;
+      for (let i = 0; i < wet.length; i++) {
+        if (!wet[i]) continue;
+        let size = 0;
+        const open = [i];
+        wet[i] = 0;
+        while (open.length) {
+          const k = open.pop()!;
+          size++;
+          for (const j of [k - 1, k + 1, k - n, k + n])
+            if (wet[j]) {
+              wet[j] = 0;
+              open.push(j);
+            }
+        }
+        most = Math.max(most, size);
+        all += size;
+      }
+      expect(all, season).toBeGreaterThan(0);
+      expect(all / (n * n), season).toBeLessThan(0.05);
+      // tiles: far from the size of a lake one builds round
+      expect(most * step * step, season).toBeLessThan(6);
+    }
+  });
+
+  it('lies under its own snow in winter only', () => {
+    for (const season of SEASONS) expect(!!taiga(season).snow).toBe(season === 'winter');
+  });
+
+  it('has every painted animal, its steps and its true width', () => {
+    for (const [who, key] of Object.entries(PAINTED)) {
+      for (const suffix of ['', '_walk0', '_walk1', '_walk2', '_walk3'])
+        expect(frames, key + suffix).toHaveProperty([key + suffix]);
+      // 12 clear texels on either side of the picture
+      expect((frames[key].w - 24) / atlas.resolution).toBeCloseTo(BODY_PX[who as Member], 0);
+      expect(coatOf(key)).toBe('none');
+    }
+  });
+
+  it('is where elk, reindeer and bears live, and nowhere else', () => {
+    const land = (biome: number): Land => ({
+      ...{ w: 9, h: 9, seed: 1, originX: 0, originY: 0 },
+      terrain: new Uint8Array(81).fill(Terrain.Grass),
+      biome: new Uint8Array(81).fill(biome),
+    });
+    expect(habitatsAt(land(Biome.Taiga), 4, 4)).toEqual(
+      expect.arrayContaining(['elk', 'reindeer', 'bear']),
+    );
+    for (const kind of habitatsAt(land(Biome.Plains), 4, 4))
+      expect(['elk', 'reindeer', 'bear']).not.toContain(kind);
+  });
+});

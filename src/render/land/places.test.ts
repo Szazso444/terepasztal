@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import banks from '../../../public/assets/banks.json';
 import dressing from '../../../public/assets/dressing.json';
 import isle from '../../../public/assets/isle.json';
+import landTaiga from '../../../public/assets/land_taiga.json';
 import props from '../../../public/assets/props.json';
 import { levelAt } from '../../world/elevation';
 import { generateMap } from '../../world/mapgen';
@@ -31,6 +32,7 @@ describe('the places and drifts of open land', () => {
       ...banks.frames,
       ...dressing.frames,
       ...isle.frames,
+      ...landTaiga.frames,
       ...props.frames,
     };
     for (const id of LAND_PICTURES) expect(shipped, id).toHaveProperty([id]);

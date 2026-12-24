@@ -10,6 +10,7 @@ import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdF
 import {
   FRIGHT_RADIUS,
   HOME_CELL,
+  PAINTED,
   WALK_SLOPE,
   apart,
   groundAt,
@@ -58,6 +59,9 @@ export interface WildWorld {
 
 /** Tiles a second: a stroll and a flight. */
 const PACE: Record<Member, readonly [number, number]> = {
+  elk: [0.3, 1.9],
+  reindeer: [0.26, 1.8],
+  bear: [0.34, 1.6],
   stag: [0.35, 2.4],
   hind: [0.35, 2.4],
   fawn: [0.35, 2.3],
@@ -645,6 +649,25 @@ export class Wildlife {
     return wader && a.act === 'lie' ? 'up' : a.act;
   }
 
+  /**
+   * An animal painted in one stance: it stands in it, or walks through its four steps, and is
+   * mirrored to look the other way (the picture looks left).
+   */
+  private showPainted(g: Group, a: Animal, base: string) {
+    const pose = this.pose(g, a),
+      steps = /^(walk|run)/.test(pose)
+        ? `_walk${Math.floor(a.age * (pose[0] === 'r' ? 9 : 3.4)) % 4}`
+        : '',
+      key = this.atlas.has(base + steps) ? base + steps : base;
+    if (key !== a.shown && this.atlas.has(key)) {
+      const f = this.atlas.get(key);
+      a.s.texture = f.texture;
+      a.s.anchor.set(f.anchorX, f.anchorY);
+      a.shown = key;
+    }
+    a.s.scale.x = Math.abs(a.s.scale.x) * (a.facing === 'r' ? -1 : 1);
+  }
+
   private show(g: Group, a: Animal, alpha: number) {
     const x = a.x - this.land.originX,
       y = a.y - this.land.originY,
@@ -655,8 +678,10 @@ export class Wildlife {
     if (!ok) return;
     const wings = a.air > 1 ? WINGS[a.who] : undefined,
       wx = (x - y) * (TILE_W / 2),
-      wy = (x + y) * (TILE_H / 2) + this.ground.elevation(x, y) - a.air;
-    if (wings) {
+      wy = (x + y) * (TILE_H / 2) + this.ground.elevation(x, y) - a.air,
+      painted = PAINTED[a.who];
+    if (painted) this.showPainted(g, a, painted);
+    else if (wings) {
       let dx = a.tx - a.x,
         dy = a.ty - a.y;
       if (a.hop >= 0) {

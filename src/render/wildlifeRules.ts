@@ -15,8 +15,27 @@ export const HOME_CELL = 15;
 const HOME_SHARE = 0.62;
 
 export type GroupKind =
-  'deer' | 'boar' | 'fox' | 'hare' | 'chamois' | 'heron' | 'stork' | 'frogs' | 'ducks';
-export type Member = GroundSpecies | 'heron' | 'stork' | 'frog' | 'drake' | 'duck';
+  | 'reindeer'
+  | 'elk'
+  | 'bear'
+  | 'deer'
+  | 'boar'
+  | 'fox'
+  | 'hare'
+  | 'chamois'
+  | 'heron'
+  | 'stork'
+  | 'frogs'
+  | 'ducks';
+/** The animals of the cold country, painted in one stance with four steps (tools/land-sprites.mjs). */
+export type Painted = 'elk' | 'reindeer' | 'bear';
+export const PAINTED: Readonly<Partial<Record<Member, string>>> = {
+  elk: 'land_taiga/elk',
+  // two of them to a picture
+  reindeer: 'land_taiga/reindeer',
+  bear: 'land_taiga/bear',
+};
+export type Member = Painted | GroundSpecies | 'heron' | 'stork' | 'frog' | 'drake' | 'duck';
 
 /** The generated ground, in the map's own tiles. */
 export interface Land {
@@ -57,6 +76,11 @@ function near(land: Land, x: number, y: number, r: number, terrain: number) {
   return false;
 }
 
+/** Who lives in the cold country, in its woods and on its open ground. */
+const COLD: Readonly<Record<'wood' | 'open', GroupKind[]>> = {
+  wood: ['elk', 'elk', 'bear'],
+  open: ['reindeer', 'reindeer', 'reindeer', 'elk', 'elk', 'bear', 'fox', 'hare'],
+};
 /** Who could live on tile (x, y); an entry that appears twice is twice as likely. */
 export function habitatsAt(land: Land, x: number, y: number): GroupKind[] {
   const t = groundAt(land, x, y),
@@ -72,6 +96,7 @@ export function habitatsAt(land: Land, x: number, y: number): GroupKind[] {
       ].every(([dx, dy]) => groundAt(land, x + dx, y + dy) === Terrain.Water)
       ? ['ducks']
       : [];
+  if (b === Biome.Taiga && t !== Terrain.Rock) return COLD[t === Terrain.Forest ? 'wood' : 'open'];
   if (t === Terrain.Hill || t === Terrain.Rock)
     return near(land, x, y, 3, Terrain.Rock) || b === Biome.Mountain ? ['chamois'] : ['fox'];
   if (t === Terrain.Forest)
@@ -121,6 +146,12 @@ export function membersOf(kind: GroupKind, seed: number): Member[] {
   const roll = (i: number, n: number) => Math.floor(hash2(seed, i, 71) * n),
     many = (who: Member, n: number) => Array.from({ length: n }, () => who);
   switch (kind) {
+    case 'reindeer':
+      return many('reindeer', 2 + roll(1, 2));
+    case 'elk':
+      return many('elk', 1 + roll(1, 2));
+    case 'bear':
+      return ['bear'];
     case 'deer':
       return [
         ...many('stag', roll(1, 4) ? 1 : 0),
@@ -148,6 +179,9 @@ export function membersOf(kind: GroupKind, seed: number): Member[] {
 
 /** An animal's length on screen, world px. */
 export const BODY_PX: Record<Member, number> = {
+  elk: 27,
+  reindeer: 32,
+  bear: 23,
   stag: 22,
   hind: 20,
   fawn: 13,

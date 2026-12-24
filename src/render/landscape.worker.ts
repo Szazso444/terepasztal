@@ -248,8 +248,11 @@ self.onmessage = async (event: MessageEvent) => {
         // how much of the point is sand: the beach's and the desert's, less the rock that shows in it
         let sand = 0,
           beach = 0,
-          // how much of it is ground laid by land/ground.ts, less the rock that shows in it
-          open = 0;
+          // how much of it is ground laid by land/ground.ts, less the rock that shows in it, how much
+          // of a bank's shade that takes, and how much of it is a winter ground of its own
+          open = 0,
+          shades = 1,
+          snowy = 0;
         if (!solid) land.at(wx, wy);
         for (let m = 0; m < SLOTS && !solid; m++) {
           const weight = blend[m + SLOT_WEIGHT];
@@ -287,6 +290,8 @@ self.onmessage = async (event: MessageEvent) => {
               for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * rock;
             }
             open += weight * (1 - rock);
+            shades += (land.shade - 1) * weight * (1 - rock);
+            snowy += land.snowy * weight * (1 - channel) * (1 - rock);
             sand += weight * land.sandy * (1 - channel) * (1 - rock);
           } else surfaceColor(source, material, wx, wy, part, rock, own);
           if (map.terrain[tile] === Terrain.Ice) {
@@ -426,16 +431,18 @@ self.onmessage = async (event: MessageEvent) => {
           fallen =
             cover *
             (1 - sand + dryBeach) *
+            (1 - snowy) *
             (1 - 0.7 * road) *
             (1 - 0.6 * unit((blade - 0.35) / 0.5));
-          const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice)),
+          const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice, snowy)),
             luma = lumaOf(color);
           for (let c = 0; c < 3; c++) color[c] += (luma * WINTER_GRASS[c] - color[c]) * dry;
         }
         let shade = 1,
           // how much of a slope's shade this ground takes (groundShade)
           takes = 1;
-        if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
+        if (raised && !solid)
+          takes = shades * groundShade(color, terrain === Terrain.Forest, steep ?? 0);
         if (raised && relief.style.faces) {
           shade = faceShade(tx, ty);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
@@ -481,6 +488,11 @@ self.onmessage = async (event: MessageEvent) => {
             source,
             fallen,
           );
+          if (snowy > 0) {
+            snowed = Math.max(snowed, snowy);
+            for (let c = 0; c < 3; c++)
+              color[c] *= 1 + (snowChannelLight(shade, c) / shade - 1) * snowy;
+          }
           // the light of a slope lies on the ground in tongues, on sand in streaks, not as a haze
           if (open > 0) shade = 1 + (shade - 1) * (1 + 1.1 * land.breaks() * open);
           shade = duneLight(color, shade, sand * (1 - Math.max(waterWeight, ice, snowed)));
@@ -490,6 +502,7 @@ self.onmessage = async (event: MessageEvent) => {
               (sunLight(shade, lumaOf(color)) - shade) * (1 - Math.max(waterWeight, ice, snowed));
         } else if (fallen > 0 && waterWeight < 1)
           laySnow(fallen, wx, wy, shade, 1, color, waterWeight, source);
+        if (snowy > 0) snowed = Math.max(snowed, snowy);
         if (pave > -PAVING_FRINGE) {
           // The ground under the season's tint, then the paving, or the packed earth just outside
           // it, over its land: neither reaches into water.
@@ -521,7 +534,8 @@ self.onmessage = async (event: MessageEvent) => {
           if (form < 0) for (let c = 0; c < 3; c++) color[c] *= 1 + SNOW_SHADE[c] * form * snowed;
         }
         if (edge > 0 && sand < 0.5)
-          for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
+          for (let c = 0; c < 3; c++)
+            color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight) * (1 - snowy);
         // A fall's cascade and an ice front go over the lit ground: they are water and ice, the
         // light is their own.
         if (channels.any) {
@@ -580,7 +594,9 @@ self.onmessage = async (event: MessageEvent) => {
         let material = surfaceMaterial(map, tx, ty);
         if (material === Material.Beach && shoreOf(map).green(tx, ty) > 0.7) material = 0;
         if (![0, 1, 3, 4, 7].includes(material)) continue;
-        if (land.has(material) && hash2(ix, iy, 241) > land.blades(tx, ty)) continue;
+        // the turf of a hill is that of the land round it
+        if ((land.has(material) || material === 7) && hash2(ix, iy, 241) > land.blades(tx, ty))
+          continue;
         if (material === 7 && rockExposure(tx + ox, ty + oy) > 0.45) continue;
         // no grass grows through snow
         const tile = Math.round(ty) * map.w + Math.round(tx);

@@ -126,6 +126,8 @@ const BURNS: Readonly<
 > = {
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
+  // the window of the trapper's hut
+  'land_taiga/hut': { x: -14, y: -4, tint: 0xffb45a, glow: 0.3, pool: 1.5 },
 };
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
