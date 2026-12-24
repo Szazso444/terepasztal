@@ -164,8 +164,6 @@ def power_line(tall=POLE, wire=POLE_ARM):
     k.bar(TIMBER, (0, 0, 0), (0, 0, tall), 0.16 + (tall - POLE) * 0.006, 0.115, 10)
     k.bar(CAP, (0, 0, tall - 0.05), (0, 0, tall + 0.06), 0.14, 0.05, 10)
     tuft(k, 22, 0.36, 0.62)
-    # the grass at the foot is white with frost in winter; low over the ground, on the side towards the viewer
-    frost(k, 0.5, (0.08, 0.38))
     arm = wire - 0.36
     k.block(TIMBER_D, 0, -0.16, arm, 2 * POLE_HALF + 0.3, 0.14, 0.17)
     k.lies(((-POLE_HALF - 0.15, -0.16, arm + 0.17), (POLE_HALF + 0.15, -0.16, arm + 0.17)), ((0, 0, tall), (0, 0, tall + 0.06)))
@@ -187,12 +185,6 @@ def tuft(k, count, reach, tall):
         k.bar(GRASS[i % len(GRASS)], (x, y, 0), mid, 0.04, 0.032, 5)
         k.bar(GRASS[i % len(GRASS)], mid, (x * 1.75, y * 1.75, h), 0.032, 0.008, 5)
         k.join(since)
-
-
-def frost(k, reach, heights):
-    # across the screen, whichever way the post is turned
-    for z in heights:
-        k.lies(((-reach, -reach, z), (reach, reach, z)), ((-reach, reach, z), (reach, -reach, z)))
 
 
 def takeoff():
@@ -242,7 +234,6 @@ def stay_anchor():
     k.lies(((-0.25, 0, 0.34), (0.25, 0, 0.34)))
     k.bar(STEEL_L, (-0.09, 0, STAY), (0.09, 0, STAY), 0.075, n=10)
     tuft(k, 9, 0.62, 0.3)
-    frost(k, 0.7, (0.02,))
     return k
 
 
