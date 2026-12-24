@@ -3358,5 +3358,15 @@
         "up": 8.3
       }
     ]
+  },
+  "scmaglev_car": {
+    "tiles": 2.4058,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {},
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
   }
 }
