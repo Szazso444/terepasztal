@@ -13,7 +13,15 @@ import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import type { AtlasRegistry } from '../engine/atlas';
 import { SERVICE_BRACKET_FRAME, TAKEOFF, takeoffFrame } from '../art/electric';
 import { setOwnTint, steelNight } from './atmosphere';
-import { moonlit, StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
+import {
+  drawInsulator,
+  moonlit,
+  StrokeMesh,
+  WEIGHT,
+  WIRE_DEAD,
+  WIRE_LIVE,
+  type Stroke,
+} from './wireStroke';
 
 export { WIRE_DEAD, WIRE_LIVE };
 /** how far a span hangs below the straight line between its ends, of its length */
@@ -771,11 +779,9 @@ export class PowerLines {
   /** An insulator on its pin where a lead leaves a Battery, over the Battery's picture. */
   private insulator(at: Point, ...depths: number[]) {
     const g = this.layer.addChild(new Graphics({ cullable: true }));
-    // a pin out of the post, two sheds of porcelain and the light on the upper one
-    g.rect(at.x - 0.4, at.y, 0.8, 2).fill(0x4a4f57);
-    g.ellipse(at.x, at.y, 1.5, 0.9).fill(INSULATOR);
-    g.ellipse(at.x, at.y - 1.4, 1.1, 0.8).fill(INSULATOR);
-    g.circle(at.x - 0.4, at.y - 1.7, 0.45).fill(0xd8cfc4);
+    // on a pin out of what it stands on
+    g.rect(at.x - 0.35, at.y, 0.7, 1.6).fill(0x4a4f57);
+    drawInsulator(g, at.x, at.y);
     g.zIndex = Math.max(...depths) + 0.6;
     this.drawn.push(g);
   }

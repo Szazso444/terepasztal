@@ -6,7 +6,7 @@
  * pixels as the pictures' are: rounded one by one, a thin strip comes out wider here and narrower
  * there, and the wire reads as dashes.
  */
-import { BufferImageSource, Mesh, MeshGeometry, Rectangle, Texture } from 'pixi.js';
+import { BufferImageSource, Mesh, MeshGeometry, Rectangle, Texture, type Graphics } from 'pixi.js';
 import type { Vec2 } from '../engine/iso';
 
 /** Widths in world px. */
@@ -33,7 +33,7 @@ export const WIRE_DEAD = 0xa3a7b0;
 /** How bright a wire's lower side is against its upper: the light is upper left. */
 export const SHADOW_SIDE = 0.6;
 /** A wire's lit side in deep night: as dark a grey-blue as the masts' steel there. */
-const MOON = 0x475366;
+const MOON = 0x566379;
 
 /** The colour of a wire of colour `day` at `night` (0 day .. 1 deep night). */
 export function moonlit(day: number, night: number): number {
@@ -44,6 +44,12 @@ export function moonlit(day: number, night: number): number {
     out |= Math.round(a + (b - a) * night) << shift;
   }
   return out;
+}
+
+/** An insulator, the same wherever a wire is made fast: a small ribbed one, brown under cream. */
+export function drawInsulator(g: Graphics, x: number, y: number) {
+  g.ellipse(x, y, 1, 0.7).fill(0x5b463c);
+  g.ellipse(x, y - 0.9, 0.8, 0.6).fill(0xcfc3ae);
 }
 
 /** Screen scales under this draw a line without its fine parts. */

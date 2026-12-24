@@ -11,7 +11,15 @@ import type { AtlasRegistry } from '../engine/atlas';
 import type { SupplyKind } from '../sim/catenary';
 import { mastFrame, MAST_TURNS, shedAnchorFrame, STAY_ANCHOR_FRAME } from '../art/electric';
 import { setOwnTint, steelNight } from './atmosphere';
-import { moonlit, StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
+import {
+  drawInsulator,
+  moonlit,
+  StrokeMesh,
+  WEIGHT,
+  WIRE_DEAD,
+  WIRE_LIVE,
+  type Stroke,
+} from './wireStroke';
 import {
   M_PX,
   MAST_M,
@@ -31,8 +39,6 @@ import {
 export { WIRE_DEAD, WIRE_LIVE };
 const STEEL = 0x8a9097;
 const STEEL_DARK = 0x565c64;
-/** An insulator: brown-red porcelain. */
-const PORCELAIN = 0x7d3c30;
 /** Tiles of straight wire drawn as one picture. */
 const ALONG = 2;
 /** A ghost of wires about to be hung. */
@@ -382,9 +388,7 @@ export class OverheadLines {
         [a.carrier, a.carrierOut],
       ]) {
         g.moveTo(wall.x, wall.y).lineTo(out.x, out.y).stroke({ color: STEEL_DARK, width: 1 });
-        // three sheds of an insulator, along the wire
-        for (const u of [0.35, 0.65, 0.95])
-          g.ellipse(lerp(wall.x, out.x, u), lerp(wall.y, out.y, u), 1.1, 1.8).fill(PORCELAIN);
+        drawInsulator(g, lerp(wall.x, out.x, 0.7), lerp(wall.y, out.y, 0.7));
       }
     }
     return {
@@ -426,8 +430,7 @@ export class OverheadLines {
   private shackles(e: WireEnd): Omit<Item, 'sig'> {
     const g = this.layer.addChild(new Graphics({ cullable: true }));
     for (const [from, to] of [e.contact, e.carrier])
-      for (const u of [0.66, 0.82])
-        g.ellipse(lerp(from.x, to.x, u), lerp(from.y, to.y, u), 1, 1.4).fill(PORCELAIN);
+      drawInsulator(g, lerp(from.x, to.x, 0.75), lerp(from.y, to.y, 0.75));
     return {
       view: g,
       z: depthKey(e.foot.x, e.foot.y, MAST_LAYER) + 0.004,
@@ -444,8 +447,7 @@ export class OverheadLines {
   private insulator(top: Vec2, foot: Vec2): Omit<Item, 'sig'> {
     const g = this.layer.addChild(new Graphics({ cullable: true }));
     g.rect(top.x - 0.4, top.y, 0.8, 0.35 * M_PX).fill(STEEL_DARK);
-    g.ellipse(top.x, top.y + 0.6, 1.4, 0.8).fill(PORCELAIN);
-    g.ellipse(top.x, top.y - 0.3, 1, 0.7).fill(PORCELAIN);
+    drawInsulator(g, top.x, top.y + 0.4);
     return {
       view: g,
       z: depthKey(foot.x, foot.y, MAST_LAYER) + 0.003,
