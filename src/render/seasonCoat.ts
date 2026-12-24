@@ -229,6 +229,8 @@ void main() {
           texture(uMask, vMask - vec2(0.0, 6.0 * px.y)).r));
       snow = roof * (1.0 - at(vec2(-1.0, -9.0)));
       shine = clamp(0.80 + 0.36 * light + 0.5 * (near - wide), 0.7, 1.0);
+      // the grass at its foot is frosted
+      c = mix(c, toned(vec3(0.88, 0.92, 0.95), min(light * 1.3 + 0.32, 0.9)), green * 0.85 * winter);
     } else if (${is('built')}) {
       float roof = vMask.x < 0.0 ? 0.0 : texture(uMask, vMask).r;
       snow = clamp(1.0 - at(vec2(-2.0, -7.0)) + roof * 0.95, 0.0, 1.0);

@@ -27,8 +27,8 @@ import {
  * smaller one, which would halve the detail it has left.
  *
  * In winter the pass also lays snow on the roofs: a rim along the upper edge of what it draws, and
- * below it, on what is broad enough to be a roof and not a wheel or a bar, patches that follow the
- * picture's own light, which falls from above.
+ * below it, on what is broad enough to be a roof and not a wheel or a bar, one cover with a soft,
+ * broken lower edge.
  *
  * It is one pass over the sheet when it is loaded and when winter comes or goes, and nothing
  * between. The files keep the
@@ -108,21 +108,22 @@ void main() {
     // clear above and up to the left: a roof's edge, not the upright side of a cab
     float open = (1.0 - at(q + ivec2(0, -6)).a) * (1.0 - at(q + ivec2(-2, -6)).a);
     float snow = open * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
-    // the roof behind that edge: sky a little way up, the body going on below and to both sides
-    float near = 1.0 - min(min(at(q + ivec2(0, -8)).a, at(q + ivec2(0, -13)).a),
-      at(q + ivec2(0, -18)).a);
-    float broad = at(q + ivec2(-7, 0)).a * at(q + ivec2(7, 0)).a * at(q + ivec2(0, 12)).a;
-    // what is lighter than the paint round it faces the sky
-    float facing = smoothstep(-0.035, 0.05,
-      luma - dot(round4.rgb / max(round4.a, 0.001), vec3(0.299, 0.587, 0.114)));
-    // in a few broad patches with a clear edge: flecks read as dirt, a thin wash as a pink roof
-    float cover = 0.85 * grain(vec2(q) * vec2(0.034, 0.068)) + 0.2 * facing;
-    float patches = smoothstep(0.42, 0.5, cover);
-    float lying = near * broad * patches * 0.92 * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
-    // the edge's snow lies in the same patches, fuller where they are
-    snow = max(snow * (0.45 + 0.45 * patches), lying);
-    // thinner towards its edge, where it takes the sky's blue
-    vec3 white = mix(vec3(0.66, 0.77, 0.95), vec3(0.93, 0.96, 1.0), smoothstep(0.5, 0.66, cover));
+    // one cover over the roof behind that edge: what has sky within a roof's depth above it, its
+    // lower edge soft and broken
+    float depth = 11.0 + 12.0 * grain(vec2(q) * vec2(0.11, 0.11));
+    float under = 0.0;
+    for (int i = 0; i < 3; i++) {
+      float d = depth * (0.8 + 0.2 * float(i));
+      float sky = 1.0 - min(min(at(q + ivec2(0, -int(d * 0.35))).a, at(q + ivec2(0, -int(d * 0.65))).a),
+        at(q + ivec2(0, -int(d))).a);
+      under += sky / 3.0;
+    }
+    // a roof is broad and has the body under it: not a wheel, a bar or a rail
+    float broad = at(q + ivec2(-5, 0)).a * at(q + ivec2(5, 0)).a * at(q + ivec2(0, 12)).a;
+    float lying = under * broad * 0.93 * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
+    snow = max(snow * 0.8, lying);
+    // its thin edge takes a little of the sky's blue
+    vec3 white = mix(vec3(0.8, 0.85, 0.93), vec3(0.93, 0.96, 1.0), smoothstep(0.3, 0.8, snow));
     c = mix(c, white * (0.78 + 0.22 * luma), snow);
   }
   finalColor = vec4(c * p.a, p.a);

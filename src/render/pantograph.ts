@@ -290,7 +290,8 @@ export class Pantographs {
       d.view.zIndex = d.z;
       // a portal cuts the pantograph as it cuts the body under it
       if (d.view.mask !== owner.mask) d.view.mask = owner.mask;
-      setOwnTint(d.view, state.tint, state.share);
+      // it takes less of the night than the body: polished steel catches the moon
+      setOwnTint(d.view, state.tint, state.share * 0.6);
       if (usable && d.lift === 1 && state.speed > 0.05) {
         const rate = this.winter() ? WINTER_SPARKS : SPARKS;
         if (this.random() < rate * dt) this.spark(pose.head, state.z + OVER_VEHICLE + 0.1);
@@ -330,6 +331,16 @@ export class Pantographs {
         colour: 0,
       },
     ];
+    // the glow round it, which shows at night
+    strokes.unshift({
+      pts: [
+        { x: -3, y: 0 },
+        { x: 3, y: 0 },
+      ],
+      width: 8,
+      colour: 1,
+      fade: 0.25,
+    });
     const turn = this.random() * Math.PI;
     for (let i = 0; i < 5; i++) {
       const a = turn + (i * Math.PI * 2) / 5,

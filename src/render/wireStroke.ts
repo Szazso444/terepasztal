@@ -21,7 +21,7 @@ export const WEIGHT = {
   /** high voltage, the thinnest seen from afar */
   high: 0.5,
   /** the high-voltage feeder from mast to mast, behind the contact wire's weight */
-  feeder: 0.36,
+  feeder: 0.5,
   down: 0.45,
   earth: 0.4,
 } as const;
@@ -29,9 +29,21 @@ export const WEIGHT = {
 /** The colour of a wire with current, a soft blue-grey brown, and of one without, plain steel. */
 export const WIRE_LIVE = 0x4a4248;
 export const WIRE_DEAD = 0x70737b;
-/** The feeder's colours, three tenths lighter than a wire's. */
-export const FEEDER_LIVE = 0x807a7f,
-  FEEDER_DEAD = 0x9b9da3;
+/** How much of the night's colour a wire is spared, so that it keeps off the grass's value. */
+export const MOONLIT = 0.85;
+/** What a wire is drawn towards in moonlight. */
+const MOON = 0x6b7796;
+
+/** The colour of a wire of colour `day` at `night` (0 day .. 1 deep night): faintly moonlit. */
+export function moonlit(day: number, night: number): number {
+  let out = 0;
+  for (let shift = 0; shift <= 16; shift += 8) {
+    const a = (day >> shift) & 255,
+      b = (MOON >> shift) & 255;
+    out |= Math.round(a + (b - a) * 0.5 * night) << shift;
+  }
+  return out;
+}
 
 /** Screen scales under this draw a line without its fine parts. */
 export const FAR_SCALE = 1;

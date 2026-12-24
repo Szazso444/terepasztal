@@ -13,7 +13,15 @@ import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import type { AtlasRegistry } from '../engine/atlas';
 import { SERVICE_BRACKET_FRAME, TAKEOFF, takeoffFrame } from '../art/electric';
 import { setOwnTint } from './atmosphere';
-import { StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
+import {
+  moonlit,
+  MOONLIT,
+  StrokeMesh,
+  WEIGHT,
+  WIRE_DEAD,
+  WIRE_LIVE,
+  type Stroke,
+} from './wireStroke';
 
 export { WIRE_DEAD, WIRE_LIVE };
 /** how far a span hangs below the straight line between its ends, of its length */
@@ -69,7 +77,7 @@ const PYLON_LAYER = 20,
   POLE_LAYER = 14,
   END_LAYER = 20;
 /** Where a house's drop is made fast: this high on the gable towards the pole. */
-const GABLE = { h: 2.7, out: 0.3 };
+const GABLE = { h: 1.8, out: 0.3 };
 /** The little insulator it ends on, under the eaves. */
 const INSULATOR = 0x7d3c30;
 /** How far from its tile a pole powers a house, tiles. */
@@ -317,15 +325,28 @@ const ORDERS = [
   [2, 1, 0],
 ];
 
+/** Do two hanging wires cross on the screen? */
+export function wiresCross(a: Wire, b: Wire): boolean {
+  const curve = (w: Wire) =>
+      Array.from({ length: SEGMENTS + 1 }, (_, i) => wireAt(w, i / SEGMENTS)),
+    p = curve(a),
+    q = curve(b);
+  for (let i = 1; i < p.length; i++)
+    for (let j = 1; j < q.length; j++) if (crosses(p[i - 1], p[i], q[j - 1], q[j])) return true;
+  return false;
+}
+
 /**
- * The three leads from a post down to a plant or a Battery: from the one side of it that faces
- * that end, each to the insulator that lets no two cross.
+ * The three leads from a post down to a plant or a Battery: from one side of it, the one that
+ * faces that end where nothing is in the way, each to the insulator that lets no two cross, and
+ * none across the wires `on` that leave the post for elsewhere.
  */
 function leads(
   post: PowerNode,
   end: PowerNode,
   ground: Ground,
   axisOf: AxisOf,
+  on: readonly Wire[],
 ): { from: Tie; to: Tie; side: number }[] {
   const to = insulators(end, post, ground, axisOf),
     // a plant wired straight to a Battery leads from its own take-off
@@ -343,21 +364,35 @@ function leads(
         t.reduce((sum, q) => sum + q.at.x + q.at.y, 0) * 0.01
       );
     },
-    side = reach(0) < reach(1) ? 0 : 1,
-    from = sideOf(side);
-  let best = ORDERS[0],
+    nearer = reach(0) < reach(1) ? 0 : 1;
+  let best: { from: Tie; to: Tie; side: number }[] = [],
     least = Infinity;
-  for (const order of ORDERS) {
-    let n = 0;
-    for (let i = 0; i < 3; i++)
-      for (let j = i + 1; j < 3; j++)
-        if (crosses(from[i].p, to[order[i]].p, from[j].p, to[order[j]].p)) n++;
-    if (n < least) {
-      least = n;
-      best = order;
+  for (const side of [nearer, 1 - nearer])
+    for (const order of ORDERS) {
+      const list = sideOf(side).map((t, i) => ({ from: t, to: to[order[i]], side: side ? 1 : -1 })),
+        hung = list.map((l): Wire => ({
+          from: l.from.p,
+          to: l.to.p,
+          at: [l.from.at, l.to.at],
+          kind: 'down',
+          side: l.side,
+        }));
+      let n = 0;
+      hung.forEach((w, i) => {
+        // among themselves neither the hanging wires nor the straight ways between their ends
+        for (const other of hung.slice(i + 1))
+          n +=
+            // a Battery's leads run nearly straight, a take-off's hang in long curves
+            (wiresCross(w, other) ? (end.battery ? 2 : 4) : 0) +
+            (crosses(w.from, w.to, other.from, other.to) ? (end.battery ? 4 : 2) : 0);
+        for (const other of on) if (wiresCross(w, other)) n++;
+      });
+      if (n < least) {
+        least = n;
+        best = list;
+      }
     }
-  }
-  return from.map((t, i) => ({ from: t, to: to[best[i]], side: side ? 1 : -1 }));
+  return best;
 }
 
 /** The wires of the span between two nodes of the network. */
@@ -367,6 +402,8 @@ export function spanWires(
   ground: Ground,
   axisOf: AxisOf,
   armOf: ArmOf = low,
+  /** what else the post of a span that ends at a plant or a Battery is wired to */
+  others: readonly PowerNode[] = [],
 ): Wire[] {
   const hv = !!(a.pylon || b.pylon);
   const wire = (from: Tie, to: Tie, kind: WireKind, side: number): Wire => ({
@@ -381,7 +418,12 @@ export function spanWires(
     const [end, post] = a.battery || (a.plant && !b.battery) ? [a, b] : [b, a];
     let list: Wire[];
     if (hv || (isEnd(post) && !post.pylon)) {
-      list = leads(post, end, ground, axisOf).map((l) => wire(l.from, l.to, 'down', l.side));
+      const on = others
+        .filter((o) => o !== end && !isEnd(o))
+        .flatMap((o) => spanWires(post, o, ground, axisOf, armOf))
+        // what leaves the post starts where a lead does: not a crossing
+        .filter((w) => w.kind !== 'earth');
+      list = leads(post, end, ground, axisOf, on).map((l) => wire(l.from, l.to, 'down', l.side));
     } else {
       const from = ties(post, end, false, ground, axisOf, armOf);
       let to: Tie[];
@@ -421,9 +463,9 @@ export function houseDrops(
   ground: Ground,
   axisOf: AxisOf,
   armOf: ArmOf = low,
-): { wire: Wire; pole: PowerNode }[] {
+): { wire: Wire; pole: PowerNode; behind: boolean }[] {
   const at = new Map(poles.map((n) => [`${n.x},${n.y}`, n])),
-    out: { wire: Wire; pole: PowerNode }[] = [];
+    out: { wire: Wire; pole: PowerNode; behind: boolean }[] = [];
   for (const house of houses) {
     let best: PowerNode | null = null,
       least = Infinity;
@@ -440,13 +482,16 @@ export function houseDrops(
     const pole = best,
       dx = pole.x - house.x,
       dy = pole.y - house.y,
+      // the two walls a house shows look towards +x and +y
+      face = dx >= dy ? { x: 1, y: 0 } : { x: 0, y: 1 },
+      behind = Math.max(dx, dy) <= 0,
       reach = Math.hypot(dx, dy) || 1,
-      gable = over(
-        { x: house.x, y: house.y, plant: false },
-        ground,
-        { x: house.x + (dx / reach) * GABLE.out, y: house.y + (dy / reach) * GABLE.out },
-        GABLE.h,
-      ),
+      // under the eaves of the wall that faces the pole, which no chimney reaches down to; from a
+      // pole behind the house the wire goes in behind it
+      tie = behind
+        ? { x: house.x + (dx / reach) * 0.05, y: house.y + (dy / reach) * 0.05 }
+        : { x: house.x + face.x * GABLE.out, y: house.y + face.y * GABLE.out },
+      gable = over({ x: house.x, y: house.y, plant: false }, ground, tie, GABLE.h),
       tips = ties(pole, pole, false, ground, axisOf, armOf),
       from = tips.reduce((a, b) =>
         Math.hypot(b.p.x - gable.p.x, b.p.y - gable.p.y) <
@@ -457,6 +502,7 @@ export function houseDrops(
     out.push({
       wire: { from: from.p, to: gable.p, at: [from.at, gable.at], kind: 'drop', side: 0 },
       pole,
+      behind,
     });
   }
   return out;
@@ -518,6 +564,9 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
 
 export class PowerLines {
   private drawn: Container[] = [];
+  private night = 0;
+  /** every wire's mesh and its colour by day */
+  private readonly wires = new Map<StrokeMesh, number>();
   private scale = 2;
 
   constructor(
@@ -527,6 +576,14 @@ export class PowerLines {
   ) {}
   /** the plants' take-offs of this build, by where they stand */
   private takeoffs = new Set<string>();
+
+  /** The wires take a faint moonlight, as the overhead line's do. */
+  setNight(night: number) {
+    if (Math.abs(night - this.night) < 0.04) return;
+    this.night = night;
+    for (const [mesh, day] of this.wires)
+      setOwnTint(mesh, moonlit(day, night), 1 - MOONLIT * night);
+  }
 
   /** The screen scale moved: every wire keeps at least a pixel. */
   zoom(scale: number) {
@@ -562,6 +619,7 @@ export class PowerLines {
 
   private clear() {
     this.poleLine = [];
+    this.wires.clear();
     for (const v of this.drawn) v.destroy();
     this.drawn = [];
     this.takeoffs.clear();
@@ -570,7 +628,8 @@ export class PowerLines {
   private add(strokes: Stroke[], tint: number, z: number, thins = false) {
     const mesh = this.layer.addChild(new StrokeMesh(strokes, this.scale));
     mesh.zIndex = z;
-    setOwnTint(mesh, tint);
+    setOwnTint(mesh, moonlit(tint, this.night), 1 - MOONLIT * this.night);
+    this.wires.set(mesh, tint);
     this.drawn.push(mesh);
     if (!thins) return;
     const pts = strokes.flatMap((s) => s.pts),
@@ -640,17 +699,21 @@ export class PowerLines {
     const poles = new Set<PowerNode>();
     for (const e of edges)
       if (e.live) for (const n of [e.a, e.b]) if (!isEnd(n) && !n.pylon) poles.add(n);
-    for (const { wire } of houseDrops(this.houses(), [...poles], this.ground, axisOf, armOf)) {
+    const drops = houseDrops(this.houses(), [...poles], this.ground, axisOf, armOf);
+    for (const { wire, behind } of drops) {
       const [pole, gable] = wire.at,
-        // over whichever of the two stands nearer the camera
-        over =
-          Math.max(depthKey(pole.x, pole.y, END_LAYER), depthKey(gable.x, gable.y, END_LAYER)) +
-          0.5;
-      this.bracket(wire, over + 0.001);
+        house = depthKey(Math.round(gable.x), Math.round(gable.y), 0),
+        // over whichever of the two stands nearer the camera; behind the house where the pole is
+        over = behind
+          ? house - 0.5
+          : Math.max(depthKey(pole.x, pole.y, END_LAYER), depthKey(gable.x, gable.y, END_LAYER)) +
+            0.5;
+      if (!behind) this.bracket(wire, over + 0.001);
       hang([stretch(wire, 0, 1)], WIRE_LIVE, over, true);
     }
     for (const e of edges) {
-      const wires = spanWires(e.a, e.b, this.ground, axisOf, armOf),
+      const post = e.a.battery || (e.a.plant && !e.b.battery) ? e.b : e.a,
+        wires = spanWires(e.a, e.b, this.ground, axisOf, armOf, reached.get(post)),
         tint = e.live ? WIRE_LIVE : WIRE_DEAD,
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
