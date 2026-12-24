@@ -1286,6 +1286,8 @@ export class PowerLines {
           (n) => reached.get(n) ?? [],
         ),
         tint = !e.live ? WIRE_DEAD : e.a.pylon || e.b.pylon ? WIRE_LIVE : POLE_LIVE,
+        // a span hung on one side only, as where a line branches off, is all of that line
+        lone = !wires.some((w) => w.kind === 'high' && w.side > 0),
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
       for (const w of wires)
@@ -1333,6 +1335,7 @@ export class PowerLines {
             list.map((w) => ({
               ...stretch(w, k / pieces, (k + 1) / pieces),
               ...(rear && { fade: REAR_FADE }),
+              ...(lone && { fine: false }),
             })),
             tint,
             z,

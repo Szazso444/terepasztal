@@ -273,7 +273,10 @@ export class OverheadLines {
   }
 
   private *views() {
-    for (const item of this.items.values()) yield item.view;
+    for (const item of this.items.values()) {
+      yield item.view;
+      if (item.lit) yield item.lit;
+    }
   }
 
   /** Show `plan`; only what changed is built again. */
