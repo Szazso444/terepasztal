@@ -17,7 +17,15 @@ import { Jetties, jettyBehind } from './harbourView';
 import { Mirrors } from './water/mirror';
 import { BoatWater, type Shallows } from './water/boats';
 import type { AfloatView, WaterFrame } from './water/parts';
-import { BOATS, BOAT_HEADINGS, headingOf, planVoyages, voyageAt, type Voyage } from './sailing';
+import {
+  BOATS,
+  BOAT_HEADINGS,
+  headingOf,
+  planVoyages,
+  voyageAt,
+  type SearchMemo,
+  type Voyage,
+} from './sailing';
 import { setOwnTint } from './atmosphere';
 
 export interface FloatHost {
@@ -115,6 +123,11 @@ export class Floaters {
   private night = 0;
   /** the water the harbours' boats sail: birds, pads and boats at anchor keep off it */
   lanes: ReadonlySet<number> = new Set();
+  /** how often the courses have been laid */
+  plans = 0;
+  /** the searches of the last plans, so that a plan searches again only where the water changed */
+  private readonly rounds: SearchMemo<Map<number, Voyage>> = new Map();
+  private readonly courses: SearchMemo<Voyage | null> = new Map();
   /** seconds sailed; it stands still while the game is paused */
   private sailed = 0;
   /** what floats in view, for the water's shader: the first `afloatCount` of the list */
@@ -295,6 +308,7 @@ export class Floaters {
   /** Gives every boat its course, or none. One that keeps its course sails on without a jump. */
   private plan() {
     this.stale = false;
+    this.plans++;
     const { map, clear, lies } = this.host,
       boats: Floater[] = [],
       still = new Set<number>(),
@@ -306,20 +320,27 @@ export class Floaters {
           still.add(i);
           if (f.id === 'lighthouse') towers.add(i);
         }
+    // what is built on a tile is asked once a plan: the host's answer is dear
+    const built = new Map<number, boolean>();
     const open = (loose: boolean) => (x: number, y: number) => {
-      const lying = lies(y * map.w + x);
-      return clear(x, y) && lying !== 'fixed' && (loose || !lying);
+      const i = y * map.w + x,
+        lying = lies(i);
+      let ok = built.get(i);
+      if (ok === undefined) built.set(i, (ok = clear(x, y)));
+      return ok && lying !== 'fixed' && (loose || !lying);
     };
     // a harbour's boats have the first choice of the water before it
     const taken = new Set<number>();
     for (const { harbour, boats: own } of this.ports.values()) {
-      const plan = planHarbour(map, harbour, towers, taken, open(true));
+      const plan = planHarbour(map, harbour, towers, taken, open(true), this.rounds);
       own.forEach((f, n) => this.send(f, plan.get(n) ?? null));
     }
-    this.lanes = new Set(taken);
+    // the same set while the same water is sailed, so that nothing is hidden over again
+    if (taken.size !== this.lanes.size || [...taken].some((i) => !this.lanes.has(i)))
+      this.lanes = new Set(taken);
     for (const { harbour } of this.ports.values())
       for (const t of harbour.water) still.add(t.y * map.w + t.x);
-    const plan = planVoyages(map, boats, still, open(false), taken);
+    const plan = planVoyages(map, boats, still, open(false), taken, this.courses);
     boats.forEach((f, n) => this.send(f, plan.get(n) ?? null));
   }
   private send(f: Floater, next: Voyage | null) {

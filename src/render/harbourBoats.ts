@@ -13,7 +13,17 @@ import { seaward, type Harbour } from '../sim/harbour';
 import { levelAt } from '../world/elevation';
 import { Terrain, type GameMap } from '../world/tiles';
 import { JETTY } from './water/boats';
-import { BERTH, BOATS, PER_TILE, near, voyageAt, type Voyage } from './sailing';
+import {
+  BERTH,
+  BOATS,
+  PER_TILE,
+  frameOf,
+  holds,
+  near,
+  voyageAt,
+  type SearchMemo,
+  type Voyage,
+} from './sailing';
 
 /** A boat's place at the jetty, from the middle of the footprint: tiles out and to one side. */
 interface Place {
@@ -207,7 +217,8 @@ const underWay = (length: number, p: Pick<Port, 'astern' | 'slow'>, speed: numbe
 /**
  * The rounds of a harbour's boats by their place in `BERTHS`, for those that find one: over water of
  * one level where `clear` says nothing stands, clear of `still` and of the water `taken` by others,
- * which it adds its own to. The jetty's tiles are theirs, whatever `clear` says of them.
+ * which it adds its own to. The jetty's tiles are theirs, whatever `clear` says of them. A `memo`
+ * gives the rounds found before while every tile they asked about answers as it did.
  */
 export function planHarbour(
   map: GameMap,
@@ -215,17 +226,30 @@ export function planHarbour(
   still: ReadonlySet<number>,
   taken: Set<number>,
   clear: (x: number, y: number) => boolean,
+  memo?: SearchMemo<Map<number, Voyage>>,
 ): Map<number, Voyage> {
   const quay = at(h, 1, 0.5),
     level = levelAt(map, Math.round(quay.x), Math.round(quay.y)),
     own = new Set(h.water.map((t) => t.y * map.w + t.x)),
-    free = (i: number) =>
+    open = (i: number) =>
       own.has(i) ||
       (map.terrain[i] === Terrain.Water &&
         levelAt(map, i % map.w, Math.floor(i / map.w)) === level &&
         !taken.has(i) &&
         !still.has(i) &&
         clear(i % map.w, Math.floor(i / map.w))),
+    key = memo && `${h.x},${h.y},${h.w},${h.h},${h.rot},${[...own].join()},${frameOf(map)}`,
+    known = memo?.get(key!);
+  if (known && holds(known.asked, open)) {
+    for (const i of known.swept) taken.add(i);
+    return known.found;
+  }
+  const asked = new Map<number, boolean>(),
+    free = (i: number) => {
+      const ok = open(i);
+      asked.set(i, ok);
+      return ok;
+    },
     found = new Map<number, Voyage>(),
     mine = new Set<number>();
   BERTHS.forEach((b, n) => {
@@ -290,6 +314,7 @@ export function planHarbour(
   const [one, two] = found.values();
   if (one) one.start = cycle * first;
   if (one && two) two.start = one.start + cycle * apart(one, two, cycle);
+  memo?.set(key!, { asked, swept: mine, found });
   return found;
 }
 
