@@ -477,9 +477,18 @@ const TIMED: [number, [number, number][]][] = [
     ],
   ],
 ];
+// ONLY=<seed>:<x>,<y>;... times those chunks alone
+if (process.env.ONLY) {
+  TIMED.length = 0;
+  for (const part of process.env.ONLY.split(' ')) {
+    const [seed, list] = part.split(':');
+    TIMED.push([Number(seed), list.split(';').map((c) => c.split(',').map(Number))]);
+  }
+}
 async function time(scale: number, season: Any) {
-  const all: number[] = [];
-  for (let pass = 0; pass < 3; pass++) {
+  const all: number[] = [],
+    least = new Map<string, number>();
+  for (let pass = 0; pass < (process.env.ONLY ? 9 : 3); pass++) {
     let sum = 0;
     for (const [seed, list] of TIMED) {
       await world(seed, season, []);
@@ -490,11 +499,13 @@ async function time(scale: number, season: Any) {
         await chunk(x, y, scale);
         const ms = (process.cpuUsage().user - from) / 1000;
         sum += ms;
-        if (process.env.EACH && pass === 1) console.log(seed, x, y, ms.toFixed(0));
+        const own = `${seed}:${x},${y}`;
+        least.set(own, Math.min(ms, least.get(own) ?? Infinity));
       }
     }
-    all.push(sum / 40);
+    all.push(sum / TIMED.reduce((n, [, list]) => n + list.length, 0));
   }
+  if (process.env.EACH) for (const [own, ms] of least) console.log(own, ms.toFixed(0));
   console.log(
     `scale ${scale} ${season}: ms per chunk`,
     all.map((v) => v.toFixed(1)).join(' '),
@@ -504,7 +515,18 @@ async function time(scale: number, season: Any) {
 }
 
 const argv = process.argv.slice(2);
-if (argv[0] === '--time') {
+if (argv[0] === '--sums') {
+  // a number per timed chunk that changes with any pixel of it: did a change of the code change the picture?
+  for (const [seed, list] of TIMED) {
+    await world(seed, (argv[2] ?? 'summer') as Any, []);
+    for (const [x, y] of list) {
+      let sum = 7;
+      const { pixels } = await chunk(x, y, Number(argv[1] ?? 1));
+      for (let i = 0; i < pixels.length; i++) sum = (Math.imul(sum, 31) + pixels[i]) | 0;
+      console.log(seed, x, y, sum);
+    }
+  }
+} else if (argv[0] === '--time') {
   for (const s of (argv[1] ?? '1,2').split(',')) await time(Number(s), argv[2] ?? 'summer');
 } else if (argv[0] === '--batch') {
   for (const line of fs.readFileSync(argv[1], 'utf8').split('\n'))

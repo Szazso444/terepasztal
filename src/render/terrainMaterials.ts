@@ -869,3 +869,41 @@ export function surfaceColor(
   out[1] += (g - out[1]) * exposure;
   out[2] += (b - out[2]) * exposure;
 }
+
+/** Tiles round a point that hold no still water and no beach where the blend may leave them out. */
+const DRY = 4;
+/**
+ * The one material that tile (x, y) and all its picture reads is of, or -1 where two may meet in it:
+ * over such a tile `surfaceBlend` gives that material whole at every point, so the painter need not
+ * ask. Most open country is such ground.
+ */
+export function plainTile(map: LandscapeMap, x: number, y: number) {
+  const { w, h } = map,
+    shore = shoreOf(map);
+  for (let ty = Math.max(0, y - DRY); ty <= Math.min(h - 1, y + DRY); ty++)
+    for (let tx = Math.max(0, x - DRY); tx <= Math.min(w - 1, x + DRY); tx++) {
+      const i = ty * w + tx;
+      if (shore.sand[i] || (map.terrain[i] === Terrain.Water && !isRiver(map, i))) return -1;
+    }
+  // where the borders' wander leads the points of the tile: measured at 25 of them, and as far again
+  // as it can go between two (an eighth of a tile, at under two tiles a tile) and in its fine warp
+  let u0 = Infinity,
+    v0 = Infinity,
+    u1 = -Infinity,
+    v1 = -Infinity;
+  for (let j = 0; j <= 4; j++)
+    for (let i = 0; i <= 4; i++) {
+      const [u, v] = surfaceLocation(map, x - 0.5 + i / 4, y - 0.5 + j / 4);
+      u0 = Math.min(u0, u);
+      v0 = Math.min(v0, v);
+      u1 = Math.max(u1, u);
+      v1 = Math.max(v1, v);
+    }
+  const slack = 0.5,
+    own = materialAt(map, Math.floor(u0 - slack), Math.floor(v0 - slack));
+  if (own === Material.Water) return -1;
+  for (let ty = Math.floor(v0 - slack); ty <= Math.floor(v1 + slack) + 1; ty++)
+    for (let tx = Math.floor(u0 - slack); tx <= Math.floor(u1 + slack) + 1; tx++)
+      if (materialAt(map, tx, ty) !== own) return -1;
+  return own;
+}

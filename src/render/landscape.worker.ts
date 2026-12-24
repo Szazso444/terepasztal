@@ -20,6 +20,7 @@ import {
   grassDetail,
   hasWildSheet,
   paintedWater,
+  plainTile,
   rockExposure,
   shareSurfaceDetail,
   shareWildSheet,
@@ -179,6 +180,13 @@ self.onmessage = async (event: MessageEvent) => {
       hilly ? (tx, ty) => reliefHeight(map, relief, tx, ty) : null,
       (tx, ty) => !hilly || baseShows(map, relief, tx, ty),
     );
+    // the tiles of open land with one ground all through: nothing has to be blended there
+    const plain = new Int16Array((w + 2) * (h + 2));
+    for (let ty = 0; ty < h + 2; ty++)
+      for (let tx = 0; tx < w + 2; tx++) {
+        const own = plainTile(map, x + tx - 1, y + ty - 1);
+        plain[ty * (w + 2) + tx] = STONES.has(own) || !land.has(own) ? -1 : own;
+      }
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
         const sx = left + (px + 0.5) / scale,
@@ -214,9 +222,16 @@ self.onmessage = async (event: MessageEvent) => {
         // Water keeps its colours under the season's tint, and so does the paving (below). The
         // water's share is the waterline bridges cut their supports to (paintedWater): none on a
         // town's tile, which is paved over its water too.
-        const waterWeight = solid ? 0 : paintedWater(map, tx, ty, paved, blend, sink);
+        const one = plain[(Math.round(ty) - y + 1) * (w + 2) + Math.round(tx) - x + 1];
+        if (one >= 0)
+          for (let m = 0; m < SLOTS; m++) {
+            blend[m] = one;
+            blend[m + SLOT_WEIGHT] = m ? 0 : 1;
+            blend[m + SLOT_TILE] = tileIndex;
+          }
+        const waterWeight = solid || one >= 0 ? 0 : paintedWater(map, tx, ty, paved, blend, sink);
         // how far under the still water the bottom is that is painted here
-        const under = sink > 0 && !solid ? shoreOf(map).line(tx, ty) : 0;
+        const under = sink > 0 && !solid && one < 0 ? shoreOf(map).line(tx, ty) : 0;
         // Tile-face style: rock shows where the slope is steep, not in random islands.
         let steep: number | undefined = hilly && !raised && relief.style.faces ? 0 : undefined,
           slope = 0,
@@ -372,7 +387,7 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
         // not one carpet (render only: the terrain and biome planes are untouched)
-        if (!solid && waterWeight < 1) {
+        if (!solid && waterWeight < 1 && (open < 1 || beach > 0)) {
           // value noise stays near the middle, so it is stretched to use the whole range; sand takes a
           // fifth of it, as the whole of it turns a yellow plain to grey
           const takes = (1 - 0.8 * sand) * (1 - open),
