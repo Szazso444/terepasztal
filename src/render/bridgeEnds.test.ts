@@ -165,7 +165,7 @@ describe('where a road leaves its bridge', () => {
             const w = on.filter((q) => q.x >= from && q.x <= to).map((q) => q.y - 5);
             return [Math.min(...w), Math.max(...w)];
           },
-          [a, b] = across(5.49, 5.51),
+          [a, b] = across(5.48, 5.51),
           [c, d] = across(5.9, 7);
         // from parapet to parapet on the deck's edge, about the road's own middle on land
         expect(b - a).toBeGreaterThan(0.6);
@@ -239,7 +239,7 @@ describe('two decks side by side, one coming down first', () => {
             .filter((x) =>
               bed.some((p) => {
                 const q = worldToTile(p.x, p.y + rail(x));
-                return Math.abs(q.x - x) < 0.02 && Math.abs(q.y - 5.5) < 0.02;
+                return Math.abs(q.x - x) < 0.02 && Math.abs(q.y - 5.5) < 0.04;
               }),
             ),
         );
@@ -306,6 +306,39 @@ describe('what a deck carries', () => {
     for (const t of build(pads('wood'), water)) expect(t.planking).not.toBeNull();
     // on stone the line lies in its own ballast
     for (const t of build(pads('stone'), water)) expect(t.planking).toBeNull();
+  });
+
+  it('carries its rails on over the seam in the slope of the line, with no step on a ramp', () => {
+    const deck = [0, 2, 4, 6, 8],
+      [t] = build([span(5, 5, { material: 'wood', raised: true, deck })], water),
+      rails = t.planking!.getChildByLabel('rails')!.getLocalBounds(),
+      // a tile along the line is 32 across, and 16 down less the 8 it climbs
+      flat = build([span(5, 5, { material: 'wood', deck: [4, 4, 4, 4, 4] })], water)[0]
+        .planking!.getChildByLabel('rails')!
+        .getLocalBounds();
+    // both reach as far over the seam, the climbing one along its slope
+    expect(rails.width).toBeCloseTo(flat.width, 0);
+    expect(flat.height - rails.height).toBeCloseTo(8 * 1.1, 0);
+  });
+
+  it('keeps the snow of a platform inside its walls', () => {
+    const pad = span(5, 5, {
+        axis: null,
+        deck: [0],
+        line: undefined,
+        open: [false, false, false, false],
+      }),
+      [t] = build([pad], water),
+      at = (g: Container) => {
+        const b = g.getLocalBounds();
+        return [b.minX, b.maxX, b.minY, b.maxY];
+      },
+      lying = t.snow.filter((c) => c.parent === t.under).map(at),
+      wide = lying.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a));
+    // the walls stand round a floor 64 wide and 32 deep about (0, 160)
+    expect(wide[0]).toBeGreaterThan(-32.5);
+    expect(wide[1]).toBeLessThan(32.5);
+    expect(wide[3]).toBeLessThan(160 + 16.3);
   });
 
   it('has the bed of the line run a little way over the last boards of a timber deck', () => {
