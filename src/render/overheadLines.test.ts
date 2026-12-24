@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Container, Texture } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
-import { depthKey } from '../engine/iso';
+import { depthKey, tileToWorld } from '../engine/iso';
 import { TrackGraph } from '../world/track';
 import { OVER_VEHICLE, OverheadLines } from './overheadLines';
 import { OVERHEAD_DEAD, OVERHEAD_LIVE } from './wireStroke';
@@ -188,5 +188,32 @@ describe('a wire before a building behind it', () => {
     expect(standsBehind(shed, 5, 4)).toBe(false);
     expect(standsBehind(shed, 4, 5)).toBe(false);
     expect(standsBehind(shed, 8, 3)).toBe(false);
+  });
+});
+
+describe('the light edge of a wire', () => {
+  it('shows only where a vehicle or a building is behind it, and goes when the vehicle does', () => {
+    const { layer, lines } = hung(),
+      plain = layer.children.length,
+      z = depthKey(10, 10, 15),
+      body = tileToWorld(10, 10),
+      // a picture right behind the near line's wires: they hang about this high over the rail
+      at = { x: body.x, y: body.y - 25 },
+      frame = (over: boolean) => {
+        lines.begin();
+        if (over) lines.cover(10, 10, 0, 2, z);
+        lines.end();
+        lines.glint(over ? [{ a: at, b: at, z }] : []);
+      };
+    frame(true);
+    const lit = layer.children.length - plain;
+    expect(lit).toBeGreaterThan(0);
+    expect(lit).toBeLessThan(6);
+    frame(false);
+    expect(layer.children).toHaveLength(plain);
+    // a building behind: the edge is there with no train at all
+    const src = world(),
+      built = hung({ ...src, backdrop: () => true });
+    expect(built.layer.children.length).toBeGreaterThan(plain);
   });
 });

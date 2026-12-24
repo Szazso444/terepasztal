@@ -17,7 +17,7 @@ import { M_PX, TILE_M } from './overheadPlan';
 import { OVER_VEHICLE, type Contact, type OverheadLines } from './overheadLines';
 import { signature } from './signature';
 import type { Ground } from './slope';
-import { StrokeMesh, stripTexture, type Stroke } from './wireStroke';
+import { GLINT, glintStroke, StrokeMesh, stripTexture, type Stroke } from './wireStroke';
 import { snapTrainPixel } from './spriteFacing';
 
 export interface PantographFit {
@@ -169,6 +169,8 @@ export function shadowStrokes(pose: PantographPose, painted = false): Stroke[] {
   return [{ pts: [at(-FRAME_LONG_M), at(FRAME_LONG_M)], width: 3.6, colour: 0, fade: 0.3 }];
 }
 
+/** Half the width of a pantograph's bow that takes the light, tiles. */
+const BOW = 0.1;
 /** The tint of a raised arm in winter. */
 const WINTER_ARM = 0xb4bac6;
 
@@ -177,6 +179,9 @@ interface Drawn {
   shadow: StrokeMesh;
   /** the signature of the strokes `shadow` holds */
   cast: string;
+  /** the light edge of the head, and the signature of its line */
+  glint?: StrokeMesh;
+  glinted?: string;
   /** the frame on its insulators, for a roof with none painted */
   stand: Sprite | null;
   arms: Sprite;
@@ -291,6 +296,31 @@ export class Pantographs {
       d.arms.tint = this.winter() ? WINTER_ARM : 0xffffff;
       d.view.visible = true;
       d.foot = foot;
+      // the head takes a light edge along its bow where something is behind it
+      const backed = d.lift > 0.5 && this.lines.behind(pose.head, state.z);
+      if (backed && !d.glint) {
+        d.glint = d.view.addChild(new StrokeMesh([], this.lines.screenScale));
+        d.glint.tint = GLINT;
+      }
+      if (d.glint) {
+        d.glint.visible = backed;
+        if (backed) {
+          const bow = tileToWorld(-Math.sin(carrier.angle) * BOW, Math.cos(carrier.angle) * BOW);
+          d.glint.position.set(pose.head.x, pose.head.y);
+          const lines = [
+            glintStroke([
+              { x: -bow.x, y: -bow.y },
+              { x: bow.x, y: bow.y },
+            ]),
+          ];
+          const told = signature(lines);
+          d.glint.rescale(this.lines.screenScale);
+          if (told !== d.glinted) {
+            d.glinted = told;
+            d.glint.set(lines);
+          }
+        }
+      }
       d.z = state.z + 0.012;
       d.view.zIndex = d.z;
       // a portal cuts the pantograph as it cuts the body under it

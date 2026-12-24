@@ -119,6 +119,8 @@ export interface OverheadSource {
   cap?(x: number, y: number): number;
   /** the depth it is drawn over, for a building that stands behind it (`standsBehind`) */
   floor?(x: number, y: number): number;
+  /** does a building show behind what hangs over tile (x, y)? */
+  backdrop?(x: number, y: number): boolean;
 }
 
 /**
@@ -169,6 +171,7 @@ export interface WirePiece {
   carrierShade: number[];
   cap?: number;
   floor?: number;
+  back?: boolean;
 }
 
 export interface MastPlan {
@@ -276,6 +279,16 @@ export function tileLines(track: TrackGraph, x: number, y: number): Vec2[][] {
   }
   linesOf.set(p, { was, links: p.links, lines: out });
   return out;
+}
+
+/** How far a track's bed reaches from its centre line, tiles. */
+const BED = 0.3;
+
+/** Is the tile position (tx, ty) on a track's ballast and sleepers? */
+export function onBed(track: TrackGraph, tx: number, ty: number): boolean {
+  return tileLines(track, Math.round(tx), Math.round(ty)).some((line) =>
+    line.some((q) => Math.hypot(q.x - tx, q.y - ty) < BED),
+  );
 }
 
 /** Points along a polyline no further apart than `step`, its two ends kept. */
@@ -551,11 +564,9 @@ function supportsOf(run: Run): number[] {
     const from = out[out.length - 1],
       to = run.length - c.to > STUB ? c.to : run.length,
       at = (i: number, n: number) => from + ((to - from) * i) / n;
-    // a quarter turn wide enough for them takes four chords, so that no corner is hard and a
-    // support holds its apex, with no flat bar across it; not at a switch, where another road's
-    // masts stand close by
-    const atSwitch = run.ends.some((e) => e.edges.length > 2);
-    let n = c.turn > 1 ? (!atSwitch && to - from > 1.5 ? 4 : 2) : 1;
+    // a quarter turn takes two spans, three masts: the contact wire is drawn as one arc through
+    // them, so nothing bends hard and no fence of masts is needed
+    let n = c.turn > 1 ? 2 : 1;
     n = Math.max(n, Math.ceil(c.turn / MAX_TURN - 0.01));
     while (n < 12 && [...Array(n).keys()].some((i) => tooWide(run, at(i, n), at(i + 1, n)))) n++;
     for (let i = 1; i <= n; i++) out.push(at(i, n));
@@ -572,6 +583,19 @@ function onChord(points: readonly Vec2[], supports: readonly number[], s: number
     a = points[i - 1],
     b = points[i];
   return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+}
+
+/** The point `rail` of a curve, moved as the supports at the two ends of its span hold the wire. */
+function bend(
+  rail: Vec2,
+  a: Vec2,
+  b: Vec2,
+  supports: readonly number[],
+  span: number,
+  s: number,
+): Vec2 {
+  const u = clamp01((s - supports[span - 1]) / (supports[span] - supports[span - 1] || 1));
+  return { x: rail.x + a.x + (b.x - a.x) * u, y: rail.y + a.y + (b.y - a.y) * u };
 }
 
 /** Parts a run is made longer by, past its ends; their edges are numbered from here. */
@@ -1012,6 +1036,25 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       supports.push(s);
       points.push(fitting?.tie ?? mast?.over ?? p);
     });
+    /** which spans, by the support each ends at, lie on a curve */
+    // not into a switch, where two roads' wires are held to one another
+    const plain = !run.ends.some((e) => e.edges.length > 2),
+      // nor in a span that runs on past the track to a mast or a wall
+      bowed = supports.slice(1).map((to, i) => {
+        const from = supports[i],
+          past = run.parts.some(
+            (p) =>
+              p.edge.index >= EXTENSION &&
+              p.from < to - 0.05 &&
+              p.from + p.edge.length > from + 0.05,
+          );
+        return plain && !past && curvedIn(run, from + 0.05, to - 0.05);
+      });
+    /** how far each support holds the wire off the track, where masts share a point */
+    const off = supports.map((s, i) => {
+      const { p } = onRun(run, s);
+      return { x: points[i].x - p.x, y: points[i].y - p.y };
+    });
     const [inA, inB] = fittings[r].map((f) => f?.wall),
       // a span that comes down to a wall sags little, to stay over the contact wire
       taut = tautOf(run, supports).map((t, i) =>
@@ -1123,7 +1166,11 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
         /** the wires' points over arc `u` of the edge: on the chord, at the rail's height */
         hang = (u: number) => {
           const rail = level ?? pointAt(edge.pts, at, u),
-            p = onChord(points, supports, along(u)),
+            span = spanAt(supports, along(u)),
+            // on a curve the wires follow the track in one arc through their supports
+            p = bowed[span - 1]
+              ? bend(rail, off[span - 1], off[span], supports, span, along(u))
+              : onChord(points, supports, along(u)),
             drop = dropAt(rail),
             low = screen(p, rail, WIRE_M - drop - lower(along(u)));
           return {
@@ -1174,6 +1221,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
         carrierShade,
         cap: source.cap?.(edge.x, edge.y),
         floor: source.floor?.(edge.x, edge.y),
+        back: source.backdrop?.(edge.x, edge.y),
       });
     }
   }

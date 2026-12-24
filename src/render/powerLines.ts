@@ -39,6 +39,8 @@ import {
   moonlit,
   POLE_LIVE,
   Rescaler,
+  SHADOW_DEEPEN,
+  trackShadow,
   RIM_ALPHA,
   StrokeMesh,
   WEIGHT,
@@ -82,6 +84,8 @@ const TAKEOFF_OUT = 1,
   TAKEOFF_TALL = 1.25,
   /** a gantry's legs from its middle along its beam, metres, as its picture has them */
   LEG = 2.25,
+  /** a lead nearer than this to another's insulator runs into it, px */
+  SKIMS_PX = 5,
   /** the ground left between the take-off and the post it leads to */
   TAKEOFF_ROOM = 1.6;
 /**
@@ -124,6 +128,9 @@ const INSULATOR = 0x7d3c30;
 const CAP = 0xd6d0bc;
 /** How solid a wire is behind the pylon it is made fast to. */
 const REAR_FADE = 0.72;
+/** The wires of a pylon's far side against the near side's: thinner and lighter. */
+const FAR_WIDTH = 0.72,
+  FAR_FADE = 0.7;
 /** How far off its tile's place a pole beside a Battery is drawn, tiles. */
 const OFF_BATTERY = 0.35;
 /** How far from its tile a pole powers a house, tiles. */
@@ -168,6 +175,11 @@ function offBody(p: Point, body: ScreenBody): number {
       ),
     );
   return Math.hypot(p.x - body.a.x - dx * u, p.y + BODY_UP - body.a.y - dy * u);
+}
+
+/** Is the point `p` of the screen over the picture of `body`? */
+export function nearBody(p: Point, body: ScreenBody): boolean {
+  return offBody(p, body) < BODY_HALF;
 }
 
 /** `stroke` in the stretches that run over one of the `bodies` on the screen, and the others. */
@@ -472,17 +484,22 @@ export interface Gantry {
 }
 /** The gantries chosen, by where the plant, its line's post and that post's arm stand. */
 const chosen = new Map<string, Gantry>();
+/** May a gantry stand on a tile away from its wall? Told by the build it is chosen in. */
+let freeAt: (x: number, y: number) => boolean = () => true;
 
-/** How far further from its wall a gantry may stand, tiles, to let its leads out clear. */
-const STEPS_OUT = [0, 0.5, 1],
-  /** and no nearer the line's post than this */
-  NEAR_POST = 1.5;
+/** How far further from its wall, and how far along it, a gantry may stand, tiles. */
+const STEPS_OUT = [0, 0.5, 1, 1.5, 2],
+  SLIDES_ALONG = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2],
+  /** no nearer the line's post than this, and clear of its tower's column on the screen, px */
+  NEAR_POST = 1.5,
+  FAR_POST = 2.5,
+  TOWER_PX = 60;
 
 /**
- * The gantry of `plant` for the line to `post`: by `takeoffAt`, its beam across the way to the
- * post. For a pylon's line, where its three phases would then cross each other or run over one of
- * its legs, it takes another of the four turns or stands a step further from the wall, whichever
- * leaves them clearest; the turn that is seen end on is the last resort. Told on level ground.
+ * The gantry of `plant` for the line to `post`: by `takeoffAt`, its beam square across the way to
+ * the post. For a pylon's line, where its three phases would then cross each other or run over one
+ * of its legs, it moves to a free place near by where they do not, still square if one is there;
+ * else it takes another of the four turns, the one seen end on last. Told on level ground.
  */
 export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantry {
   const to = centre(post),
@@ -490,27 +507,46 @@ export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantr
     way = (at: Vec2) => poleLineOf(Math.atan2(to.y - at.y, to.x - at.x));
   if (!post.pylon) return { at: stood.at, axis: stood.axis, line: way(stood.at) };
   const key = `${plant.x},${plant.y},${plant.w},${plant.h},${to.x},${to.y},${axisOf(post)}`;
+  const along = stood.axis === 'x' ? 'y' : 'x';
   let best = chosen.get(key);
-  if (best) return best;
+  // one chosen before stands as long as its place does: looking for it again is dear
+  if (
+    best &&
+    ((best.at[along] === stood.at[along] &&
+      Math.abs(best.at[stood.axis] - stood.at[stood.axis]) <= 1) ||
+      freeAt(Math.round(best.at.x), Math.round(best.at.y)))
+  )
+    return best;
+  best = undefined;
   let least = Infinity;
   const natural = way(stood.at),
     out = stood.at[stood.axis] > plant[stood.axis] ? 1 : -1;
-  for (const step of STEPS_OUT) {
-    const at = { ...stood.at, [stood.axis]: stood.at[stood.axis] + out * step };
-    if (step && Math.hypot(to.x - at.x, to.y - at.y) < NEAR_POST) continue;
-    for (const line of [natural, ...POLE_LINES.filter((l) => l !== natural)]) {
-      const g = { at, axis: stood.axis, line },
-        { crossed, legs } = takeoffFaults(plant, post, axisOf, g),
-        // a fault counts for most; then how it looks and how far it stands
-        cost =
-          100 * crossed +
-          10 * legs +
-          (line === 'yx' ? 5 : 0) +
-          2 * step +
-          (line === natural ? 0 : 1);
-      if (cost < least) [best, least] = [g, cost];
+  for (const step of STEPS_OUT)
+    for (const slide of SLIDES_ALONG) {
+      const at = { ...stood.at };
+      at[stood.axis] += out * step;
+      at[along] += slide;
+      const far = Math.hypot(to.x - at.x, to.y - at.y),
+        column = Math.abs(tileToWorld(to.x - at.x, to.y - at.y).x),
+        // beside its wall it may stand anywhere the plain rule allows; further off only where free
+        near = !slide && step <= 1;
+      if ((step || slide) && far < NEAR_POST) continue;
+      if (
+        !near &&
+        (far < FAR_POST || column < TOWER_PX || !freeAt(Math.round(at.x), Math.round(at.y)))
+      )
+        continue;
+      for (const line of [natural, ...POLE_LINES.filter((l) => l !== natural)]) {
+        const looks =
+          (line === 'yx' ? 20 : 0) + 2 * step + 1.5 * Math.abs(slide) + (line === natural ? 0 : 6);
+        // nothing that looks this much worse can be better
+        if (looks >= least) continue;
+        const g = { at, axis: stood.axis, line },
+          { crossed, legs, close } = takeoffFaults(plant, post, axisOf, g),
+          cost = 100 * crossed + 50 * legs + 4 * close + looks;
+        if (cost < least) [best, least] = [g, cost];
+      }
     }
-  }
   chosen.set(key, best!);
   return best!;
 }
@@ -524,7 +560,7 @@ export function takeoffFaults(
   post: PowerNode,
   axisOf: AxisOf,
   g: Gantry,
-): { crossed: number; legs: number } {
+): { crossed: number; legs: number; close: number } {
   const wires = leads(post, plant, flatGround, axisOf, [], g).map((l): Wire => ({
       from: l.from.p,
       to: l.to.p,
@@ -540,13 +576,23 @@ export function takeoffFaults(
       ),
     );
   let crossed = 0,
-    legs = 0;
+    legs = 0,
+    close = 0;
   wires.forEach((w, i) => {
     for (const other of wires.slice(i + 1)) if (wiresCross(w, other)) crossed++;
     const p = curve(w);
+    // a lead that skims the insulator another is made fast to reads as running into it
+    for (const other of wires)
+      for (const end of [other.from, other.to])
+        if (
+          other !== w &&
+          [w.from, w.to].every((q) => Math.hypot(q.x - end.x, q.y - end.y) > 1) &&
+          p.some((q) => Math.hypot(q.x - end.x, q.y - end.y) < SKIMS_PX)
+        )
+          close++;
     if (feet.some(([a, b]) => p.some((q, k) => k > 0 && crosses(p[k - 1], q, a, b)))) legs++;
   });
-  return { crossed, legs };
+  return { crossed, legs, close };
 }
 
 /** The middle of a Battery's footprint on the ground, and a point of its picture from there. */
@@ -1019,6 +1065,7 @@ export class PowerLines {
     this.night = night;
     for (const [mesh, day] of this.wires) this.moonWire(mesh, day);
     for (const rim of this.rims) this.lightRim(rim);
+    for (const cast of this.casts) cast.alpha = SHADOW_DEEPEN.alpha * (1 - night);
     for (const s of this.steel) setOwnTint(s, steelNight(night), steelShare(night));
   }
 
@@ -1066,6 +1113,21 @@ export class PowerLines {
     this.lightRim(mesh);
   }
 
+  /** Lay a wooden pole's shadow once more where it crosses the rails. */
+  private deepen(foot: Point) {
+    const layer = this.shade,
+      strokes = layer ? trackShadow(foot, this.bed) : [];
+    if (!layer || !strokes.length) return;
+    const mesh = this.keep(`s${signature(strokes)}`, () => {
+      const m = layer.addChild(new StrokeMesh(strokes, this.scale));
+      m.tint = SHADOW_DEEPEN.colour;
+      return m;
+    }) as StrokeMesh;
+    mesh.refit(this.scale);
+    mesh.alpha = SHADOW_DEEPEN.alpha * (1 - this.night);
+    this.casts.add(mesh);
+  }
+
   /** The screen scale moved: every wire keeps at least a pixel. */
   zoom(scale: number) {
     if (scale === this.scale) return this.rescaler.tick(this.view);
@@ -1075,6 +1137,13 @@ export class PowerLines {
 
   /** the screen rectangle in world px, when known */
   view: View = () => null;
+  /** the layer over the track and under all that stands, where one is given */
+  shade: Container | null = null;
+  private readonly casts = new Set<StrokeMesh>();
+  /** may a plant's gantry stand on a tile away from its wall? */
+  free: (x: number, y: number) => boolean = () => true;
+  /** is a tile position on a track's bed? */
+  bed: (tx: number, ty: number) => boolean = () => false;
   private readonly rescaler = new Rescaler();
 
   /** The meshes of the pole line, which thin where they cross a vehicle (`veil`). */
@@ -1124,6 +1193,7 @@ export class PowerLines {
   private drop(view: Container) {
     if (view instanceof StrokeMesh) this.wires.delete(view);
     this.steel.delete(view);
+    this.casts.delete(view as StrokeMesh);
     this.rims.delete(view as StrokeMesh);
     view.destroy();
   }
@@ -1232,6 +1302,7 @@ export class PowerLines {
   rebuild(grid: PowerGrid) {
     this.grid = grid;
     this.stale = false;
+    freeAt = this.free;
     this.left = this.built;
     this.built = new Map();
     this.drawn = [];
@@ -1360,6 +1431,17 @@ export class PowerLines {
       const ends = [this.end(e.a, e.b, axisOf), this.end(e.b, e.a, axisOf)];
       const tied = wires.filter((w) => w.kind === 'lead').map((w) => (e.a.battery ? w.from : w.to));
       if (tied.length) this.batteryInsulators(tied, e.a.battery ? ends[0].z : ends[1].z);
+      // the wires off a pylon's low arm hang before the whole tower, or behind it with the arm
+      const tapped = wires.some((w) => w.kind === 'tap'),
+        tower = tapped ? (e.a.pylon ? ends[0].z : ends[1].z) : 0,
+        away = tapped
+          ? towards(...((e.a.pylon ? [e.a, e.b] : [e.b, e.a]) as [PowerNode, PowerNode]))
+          : 0,
+        under = tapped && pylonTapBehind(away),
+        /** is this wire on the pylon's far side of the line it hangs in? */
+        farSide = (w: Wire) =>
+          w.kind === 'high' &&
+          [e.a, e.b].some((n, i) => !!n.pylon && w.at[i].x + w.at[i].y < n.x + n.y - 1e-6);
       for (let k = 0; k < pieces; k++) {
         // only a piece made fast at a post has sides to sort about it; between, one picture does
         const groups =
@@ -1383,6 +1465,10 @@ export class PowerLines {
               near = tie.x + tie.y >= end.middle.x + end.middle.y;
             z = end.above || near ? Math.max(z, end.z + 0.5) : Math.min(z, end.z - 0.5);
           }
+          if (tapped && !under) z = Math.max(z, tower + 0.6);
+          // the piece at the far end still passes over what it is made fast to there
+          else if (under && (pieces === 1 || k !== (e.a.pylon ? pieces - 1 : 0)))
+            z = Math.min(z, tower - 0.6);
           // what passes behind a pylon is a little lighter than what passes before it
           const rear = (
             [
@@ -1394,6 +1480,7 @@ export class PowerLines {
             list.map((w) => ({
               ...stretch(w, k / pieces, (k + 1) / pieces),
               ...(rear && { fade: REAR_FADE }),
+              ...(farSide(w) && { width: WIDTHS[w.kind] * FAR_WIDTH, fade: FAR_FADE }),
               ...(lone && { fine: false }),
             })),
             tint,
@@ -1414,6 +1501,7 @@ export class PowerLines {
     for (const n of reached.keys()) {
       if (n.pylon) continue;
       const at = { x: n.x + POLE_AT.x, y: n.y + POLE_AT.y };
+      this.deepen(over(n, this.ground, at, 0).p);
       this.rim(
         n,
         ties(n, n, false, this.ground, axisOf, armOf).map((t) => t.p),

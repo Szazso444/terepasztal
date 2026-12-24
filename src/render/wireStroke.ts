@@ -7,7 +7,7 @@
  * there, and the wire reads as dashes.
  */
 import { BufferImageSource, Mesh, MeshGeometry, Rectangle, Texture, type Graphics } from 'pixi.js';
-import type { Vec2 } from '../engine/iso';
+import { worldToTile, type Vec2 } from '../engine/iso';
 
 /** Widths in world px: the contact wire heaviest, then the pylons', then the low voltage's. */
 export const WEIGHT = {
@@ -58,6 +58,47 @@ export function moonlit(day: number, night: number, moon = MOON): number {
   }
   return out;
 }
+
+/**
+ * The light upper edge a thin dark wire takes on the stretch that has a vehicle, a building or a
+ * tower behind it, where it would be lost.
+ */
+export const GLINT = 0xd9d5ca;
+export function glintStroke(pts: readonly Vec2[]): Stroke {
+  return { pts: pts.map((p) => ({ x: p.x, y: p.y - 0.42 })), width: 0.34 };
+}
+
+/**
+ * A post's cast shadow is in its picture and reads on grass, but on pale ballast and the barred
+ * sleepers it is lost: where it falls over a track it is laid once more, under all that stands.
+ * The offset of its far end from the post's foot, world px, as the pictures throw it.
+ */
+export const SHADOW_THROW = { x: 37, y: 32 };
+export const SHADOW_DEEPEN = { colour: 0x0d1008, alpha: 0.3, width: 2.6 };
+/**
+ * The stretches of that shadow from `foot` that lie on a track's bed, by `onBed` (tile positions):
+ * one straight stroke each, so that its soft edges overlap nowhere.
+ */
+export function trackShadow(foot: Vec2, onBed: (tx: number, ty: number) => boolean): Stroke[] {
+  const out: Stroke[] = [],
+    at = (i: number) => ({
+      x: foot.x + (SHADOW_THROW.x * i) / CASTS,
+      y: foot.y + (SHADOW_THROW.y * i) / CASTS,
+    });
+  let from = -1;
+  for (let i = 0; i <= CASTS + 1; i++) {
+    const t = i <= CASTS ? worldToTile(at(i).x, at(i).y) : null;
+    if (t && onBed(t.x, t.y)) {
+      if (from < 0) from = i;
+    } else if (from >= 0) {
+      if (i - 1 > from) out.push({ pts: [at(from), at(i - 1)], width: SHADOW_DEEPEN.width });
+      from = -1;
+    }
+  }
+  return out;
+}
+/** The steps a shadow is walked in to find the bed. */
+const CASTS = 32;
 
 /** An insulator, the same wherever a wire is made fast: a small ribbed one, brown under cream. */
 export function drawInsulator(g: Graphics, x: number, y: number) {
@@ -110,9 +151,8 @@ const SHADES = 16,
 const END_SHADE = 0.68;
 /** The dark of a `dark` wire, as a share of its tint. */
 const DARK = 0.37;
-/** An `edged` wire is one mid-dark tone, its upper side a little lighter. */
-const EDGE_BODY = 0.5,
-  EDGE_LIGHT = 0.74;
+/** An `edged` wire is one mid-dark tone all over. */
+const EDGE_BODY = 0.5;
 /**
  * No strip is narrower than this either side of its line, screen px: with its soft edges that
  * covers a whole pixel wherever the line runs between them, so a thin line never breaks into dots.
@@ -159,7 +199,7 @@ function shades(): Texture {
       return (v << 16) | (v << 8) | v;
     }),
     (x) => (column(x) === 'lit' ? SHADOW_SIDE : column(x) === 'edged' ? EDGE_BODY : DARK),
-    (x) => (column(x) === 'dark' ? DARK : column(x) === 'edged' ? EDGE_LIGHT : 1),
+    (x) => (column(x) === 'dark' ? DARK : column(x) === 'edged' ? EDGE_BODY : 1),
   ));
 }
 
