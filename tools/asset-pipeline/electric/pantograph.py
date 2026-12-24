@@ -47,7 +47,7 @@ def bow(k, x, top):
     neck = z - POST
     joined(k, *[(ARM, (x, s * 0.05, neck), (x, s * 0.42, z), 0.034, 0.028, 6) for s in (-1, 1)])
     since = len(k.parts)
-    bend = [(0.0, 0.0), (0.62, 0.0), (0.76, -0.05), (0.88, -0.17), (0.94, -0.32)]
+    bend = [(0.0, 0.0), (0.68, 0.0), (0.8, -0.03), (0.89, -0.1), (0.94, -0.19)]
     for s in (-1, 1):
         for (a, u), (b, v) in zip(bend, bend[1:]):
             k.bar(BOW, (x, s * a, z + u), (x, s * b, z + v), 0.05, 0.05 if b < 0.7 else 0.042, 8)
