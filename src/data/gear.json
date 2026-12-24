@@ -1471,5 +1471,47 @@
         ]
       }
     ]
+  },
+  "atomic_loco": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.11458, 0.19167, 0.26875],
+          [0.73125, 0.80833, 0.88542]
+        ]
+      }
+    ]
+  },
+  "flask_wagon": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.16165, 0.83835]
+      }
+    ]
+  },
+  "reactor_cask_wagon": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.105, 0.22833],
+          [0.77167, 0.895]
+        ]
+      }
+    ]
   }
 }

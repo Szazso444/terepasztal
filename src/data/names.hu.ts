@@ -133,7 +133,7 @@ export const HU_NAMES = {
       era: '1946-os General Electric 2-D+D-2, a Szovjetuniónak épült, de sosem jutott el oda. A Milwaukee Road tizenkettőt vett át, és Sztálinról nevezte el őket.',
     },
     atomic_loco: {
-      era: '1954, Utah: a saját reaktora köré rajzolt atommozdony, amely sosem épült meg. Maga termeli az áramát: nem kell neki vezeték, szén, víz, csak fűtőrúd.',
+      era: 'Az 1950-es évek, Szovjetunió: a saját reaktora köré tervezett mozdony, sosem épült meg. Maga termeli az áramát: nem kell neki vezeték, szén, víz, csak fűtőrúd.',
     },
   },
   wagons: {

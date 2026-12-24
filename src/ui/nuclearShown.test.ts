@@ -34,7 +34,7 @@ const KEYS = [
   'cargo:uranium',
   'cargo:fuel_rod',
 ] as const;
-const NAMES = ['Uranium Mine', 'Fuel Works', 'Reactor', 'X-12', 'Fuel Rods', 'Atomic engines'];
+const NAMES = ['Uranium Mine', 'Fuel Works', 'Reactor', 'Atomovoz', 'Fuel Rods', 'Atomic engines'];
 
 describe.each([false, true])('the Nuclear Age, shown: %s', (shown) => {
   it(`${shown ? 'offers' : 'keeps back'} all its things`, async () => {
