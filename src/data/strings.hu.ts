@@ -1554,6 +1554,7 @@ export const HU: Strings = {
     refuelAllHint: 'Minden vonatot feltölt, kétszeres nyersanyagáron',
     refuelViewHint: 'A nézetben lévő vonatokat tölti fel, kétszeres nyersanyagáron',
     refuelled: 'A vonatok feltöltve, kétszeres nyersanyagáron',
+    refuelLacks: (goods: string) => `${goods} hiányzik → nincs tankolás`,
     refuelShort: 'Nincs elég üzemanyag és víz ehhez a csoporthoz; nem fogyott nyersanyag',
   },
   depot: {
@@ -3773,6 +3774,8 @@ export const HU: Strings = {
     keepOpen: 'Maradjon nyitva a pályaudvar',
   },
   sendStep: {
+    sendDry: 'Indítás üresen',
+    dry: (tanks: string) => `${tanks} → megáll a vonalon`,
     queued: 'Indul, amint szabad a kapu',
     layLineFor: (cost: string) => `Sín lefektetése · ${cost}`,
     noStation: 'Sín → állomás',

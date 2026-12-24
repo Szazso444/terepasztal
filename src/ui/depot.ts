@@ -1,3 +1,5 @@
+import { dryTanks } from './dryTanks';
+import { gameMode } from '../sim/gameMode';
 import { el, fmtMoney } from './dom';
 import { STR } from '../strings';
 import { noteText } from './noteText';
@@ -524,6 +526,8 @@ export class DepotScreen implements Screen {
   frameFooter(): FootSpec {
     const t = this.editing;
     if (t && this.jammed === t) return this.jamFooter(t);
+    const home = t && this.builder.stationById(this.homes.get(t) ?? -1);
+    const dry = t ? this.drySign(goalOf(t).locos, home ?? this.chosen(), null) : null;
     if (t)
       return {
         actions: [
@@ -551,14 +555,14 @@ export class DepotScreen implements Screen {
             onClick: () => this.improve(t),
           },
           {
-            label: STR.depot.again,
+            label: dry ? STR.sendStep.sendDry : STR.depot.again,
             icon: 'copy',
             primary: true,
             title: STR.depot.againHint,
             onClick: () => void this.sameAgain(t),
           },
         ],
-        note: this.said?.train === t ? this.said.text : undefined,
+        note: this.said?.train === t ? this.said.text : (dry ?? undefined),
       };
     return this.draftFooter();
   }
@@ -658,11 +662,22 @@ export class DepotScreen implements Screen {
       });
     }
     const step = empty ? null : this.step();
-    if (step?.kind === 'jam' && (a.kind === 'send' || a.kind === 'build')) {
+    const sends = a.kind === 'send' || a.kind === 'build';
+    const dry = sends
+      ? this.drySign(
+          this.draft().locos,
+          step?.depot ?? goalDepot(this.draft(), this.loop.deps),
+          old,
+        )
+      : null;
+    if (step?.kind === 'jam' && sends) {
       // the gold button is the way out; going all the same is the small one beside it
       // a crowded depot holds the plan back itself: there is nothing to send past it then
       if (!a.disabled)
-        actions.push({ label: STR.sendStep.sendAnyway, onClick: () => void this.press() });
+        actions.push({
+          label: dry ? STR.sendStep.sendDry : STR.sendStep.sendAnyway,
+          onClick: () => void this.press(),
+        });
       const { other, depot, cls } = step;
       if (other)
         actions.push({
@@ -675,7 +690,7 @@ export class DepotScreen implements Screen {
           },
         });
       else actions.push(this.loopAction(this.draft(), depot.id, cls, () => this.draftChanged()));
-      return { actions, note: this.footNote(c, plan, a.kind) ?? undefined };
+      return { actions, note: dry ?? this.footNote(c, plan, a.kind) ?? undefined };
     }
     const refused = step && step.kind !== 'ready' ? step : null;
     if (!way && (refused?.kind === 'noTrack' || refused?.kind === 'noWay'))
@@ -687,7 +702,12 @@ export class DepotScreen implements Screen {
       ? gateWords(refused.report, gateSpots(refused.depot, refused.depot.gateTiles()))
       : c.reason;
     actions.push({
-      label: old && (a.kind === 'send' || a.kind === 'build') ? STR.goalCard.buildAndSwap : gold,
+      label:
+        dry && !a.disabled && !same
+          ? STR.sendStep.sendDry
+          : old && sends
+            ? STR.goalCard.buildAndSwap
+            : gold,
       icon: 'play',
       primary: true,
       disabled: a.disabled || same,
@@ -708,7 +728,26 @@ export class DepotScreen implements Screen {
           ? STR.sendStep[kind]
           : null;
     const change = same ? STR.depot.improveChange : null;
-    return { actions, note: change ?? said ?? this.footNote(c, plan, a.kind) ?? undefined };
+    return { actions, note: change ?? said ?? dry ?? this.footNote(c, plan, a.kind) ?? undefined };
+  }
+
+  /**
+   * The sign of a train that would leave with a tank empty (`dryTanks`), or null. A train it takes
+   * the place of hands its tanks over.
+   */
+  private drySign(
+    locos: readonly string[],
+    depot: Station | null | undefined,
+    old: Train | null,
+  ): string | null {
+    if (!depot) return null;
+    const { stores, economy } = this.loop.deps;
+    const spare = gameMode() === 'hard' ? stores.selected : null;
+    let dry = dryTanks(locos, [stores.dockOf(depot), spare], economy.canAfford(1));
+    if (old)
+      dry = dry.filter((g) => (g === 'coal' ? old.coal : g === 'water' ? old.water : old.oil) <= 0);
+    if (!dry.length) return null;
+    return STR.sendStep.dry(dry.map((id) => chipToken({ id, amount: '0', short: true })).join(' '));
   }
 
   /** Why it cannot go; what the dock already says is not said twice. */
@@ -855,8 +894,12 @@ export class DepotScreen implements Screen {
   private jamFooter(t: Train): FootSpec {
     const like = goalOf(t);
     const depot = this.builder.stationById(this.homes.get(t) ?? -1) ?? this.chosen();
+    const dry = this.drySign(like.locos, depot, null);
     const actions: FootAction[] = [
-      { label: STR.sendStep.sendAnyway, onClick: () => void this.sameAgain(t) },
+      {
+        label: dry ? STR.sendStep.sendDry : STR.sendStep.sendAnyway,
+        onClick: () => void this.sameAgain(t),
+      },
     ];
     if (depot)
       actions.push(
@@ -871,7 +914,7 @@ export class DepotScreen implements Screen {
           },
         ),
       );
-    return { actions, note: STR.sendStep.jam };
+    return { actions, note: dry ?? STR.sendStep.jam };
   }
 
   private sayOf(train: Train, text: string) {

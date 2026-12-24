@@ -1867,6 +1867,7 @@ const EN = {
     refuelAllHint: 'Fill every train at twice the resource cost',
     refuelViewHint: 'Fill trains in view at twice the resource cost',
     refuelled: 'Trains refuelled to full at twice the resource cost',
+    refuelLacks: (goods: string) => `${goods} missing → no refuel`,
     refuelShort: 'Not enough fuel and water to fill this group; no resources spent',
   },
   depot: {
@@ -4267,6 +4268,8 @@ const EN = {
     loopHow:
       'Put a switch on the line, lay a second track beside it, and join it back with another switch.',
     sendAnyway: 'Send anyway',
+    sendDry: 'Send out empty',
+    dry: (tanks: string) => `${tanks} → stops on the line`,
     elsewhere: (depot: string) => `Leaves from ${depot}`,
     sendFrom: (depot: string) => `Send from ${depot}`,
     place: (name: string) => `Place ${article(name)} ${name}`,

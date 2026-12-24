@@ -1,3 +1,5 @@
+import { refuelLacks } from './refuelLacks';
+import { costRich } from './resTokens';
 import { el, btn } from './dom';
 import { sfx } from '../engine/audio';
 import type { AtlasRegistry } from '../engine/atlas';
@@ -668,7 +670,12 @@ export class Outliner {
 
   private refuelShown() {
     const ok = this.h.fleet.refuelAll(this.shown);
-    this.h.toast(ok ? STR.trainSide.refuelled : STR.trainSide.refuelShort, ok ? 'good' : 'warn');
+    const { fleet } = this.h;
+    const lacks = ok ? {} : refuelLacks(this.shown, (t) => fleet.supplierOf(t));
+    const why = Object.keys(lacks).length
+      ? STR.trainSide.refuelLacks(costRich(lacks, { have: () => -1 }))
+      : STR.trainSide.refuelShort;
+    this.h.toast(ok ? STR.trainSide.refuelled : why, ok ? 'good' : 'warn');
     this.update(0, true);
   }
 }
