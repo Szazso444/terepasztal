@@ -174,7 +174,7 @@ export const HU: Strings = {
       earned: 'Összes bevétel',
       substations: 'Táplált akkumulátorok',
       wires: 'Feszültség alatti villamosított csempék',
-      chunks: 'Megvásárolt chunkok',
+      chunks: 'Megvett telkek',
     },
     need: (age: string, current: string, target: string, unit: string, how: string) =>
       `${age}: ${current} / ${target} ${unit}. ${how}`,
@@ -184,7 +184,7 @@ export const HU: Strings = {
       earned: 'bevétel',
       substations: 'táplált akkumulátor',
       wires: 'feszültség alatti villamosított csempe',
-      chunks: 'megvett chunk',
+      chunks: 'megvett telek',
     },
     goalHow: {
       depots: 'Építs még egy pályaudvart.',
@@ -192,7 +192,7 @@ export const HU: Strings = {
       earned: 'Adj el árut, és teljesíts szerződéseket.',
       substations: 'Építs akkumulátort, és kösd erőműhöz.',
       wires: 'Láncolj távvezeték-oszlopokat az erőműtől a sínekig.',
-      chunks: 'Vegyél földet: nyisd meg az áttekintő térképet, és kattints egy szomszédos chunkra.',
+      chunks: 'Vegyél földet: nyisd meg az áttekintő térképet, és kattints egy szomszédos telekre.',
     },
     served: {
       name: (level: number) =>
@@ -275,14 +275,13 @@ export const HU: Strings = {
     locked: 'FELTÉRKÉPEZETLEN',
     price: (v: number) => money(v),
     buyHint: 'kattints a vásárláshoz',
-    buyTitle: 'Chunk vásárlása',
-    buyConfirm: (v: string) => `Megveszed ezt a chunkot? Ára: ${v}.`,
-    bought: 'A chunk feltérképezve. A szomszédos földek mostantól láthatók.',
+    buyTitle: 'Telek vásárlása',
+    buyConfirm: (v: string) => `Megveszed ezt a telket? Ára: ${v}.`,
+    bought: 'A telek feltérképezve. A szomszédos földek mostantól láthatók.',
     growing: 'Új földek feltérképezése a térkép szélén túl…',
     surveying: 'Új földek felmérése…',
-    landOwned: 'Új föld a tiéd! A szomszédos chunkok már látszanak.',
-    landOwnedWith: (holds: string) =>
-      `Új föld a tiéd! ${holds} A szomszédos chunkok már látszanak.`,
+    landOwned: 'Új föld a tiéd! A szomszédos telkek már látszanak.',
+    landOwnedWith: (holds: string) => `Új föld a tiéd! ${holds} A szomszédos telkek már látszanak.`,
     holdsLand: (names: string) => `Többnyire ${names}.`,
     holdsAnd: (a: string, b: string) => `${a} és ${b}`,
     holdsWater: (percent: number) => `A terület ${percent}%-a víz.`,
@@ -292,9 +291,9 @@ export const HU: Strings = {
       'A térkép akkor nő túl a szélén, ha elmented és újra betöltöd a játékot. Addig a korábbi hiba miatt semmi sem mentődik automatikusan.',
     growRefused:
       'A térkép nem tudott a szélén túlra nőni: a növekedés előbb menti a játékot, és a mentés meghiúsult. Akkor nő tovább, ha egy mentés sikerül, és újra betöltöd a játékot.',
-    cannotAfford: (v: string) => `Ehhez a chunkhoz ${v} kell`,
+    cannotAfford: (v: string) => `Ehhez a telekhez ${v} kell`,
     freeGround: 'Szabad föld:',
-    chunkTitle: 'Feltérképezetlen chunk',
+    chunkTitle: 'Feltérképezetlen telek',
     chunkLines: (v: string) => [`Ára: ${v}`, 'Kattints a vásárláshoz'],
     gone: (kind: string, id: number) => `${kind} #${id}`,
     recordHint: 'R: új útvonal rögzítése a kijelölt vonatnak',
@@ -372,7 +371,7 @@ export const HU: Strings = {
       heather: 'hanga',
       dryshrub: 'száraz cserje',
     },
-    uncharted: 'Feltérképezetlen: vedd meg a chunkot az áttekintő térképen (M)',
+    uncharted: 'Feltérképezetlen: vedd meg a telket az áttekintő térképen (M)',
     underSea: 'A tenger ennek a csempének egy részét elfedi: itt nem lehet építeni',
     track: (k: string) => `Sín: ${k}`,
     powered: 'Feszültség alatti sín',
@@ -665,7 +664,7 @@ export const HU: Strings = {
     },
     jettyTaken: 'Valami útban van a stégnek',
     needTrack: 'Sínhez kell érnie',
-    depotLocked: (n: number) => `A következő pályaudvar ${n} saját chunknál nyílik meg`,
+    depotLocked: (n: number) => `A következő pályaudvar ${n} saját teleknél nyílik meg`,
     /** a harvester where another of its kind owns the ground, and where no tile of it is left */
     claimed: (good, owner, id) => `${goodOf(good)} ← ${linkToken('station', id, owner)}`,
     noGround: (good) => `${goodOf(good)} 0 csempe`,
@@ -827,7 +826,7 @@ export const HU: Strings = {
           '✓ part, mögötte 3 csempe nyílt víz\n+ sín egy másik oldalán → peron\nR → többi oldal',
       },
       depot:
-        '2×2 szabad csempe\n4 kapu két oldalon ← sín · R forgat\n9 megvett chunk → +1 pályaudvar',
+        '2×2 szabad csempe\n4 kapu két oldalon ← sín · R forgat\n9 megvett telek → +1 pályaudvar',
       town: '✓ fű · erdő · homok · sík domb\n+ sín az egyik oldalán\nlegalább 25 csempe a többi városházától',
       onTrack: '✓ sínre · R forgat',
       service: (r: number) => `✓ szabad csempe\n≤ ${r} csempe az állomásaitól`,
@@ -1362,7 +1361,7 @@ export const HU: Strings = {
       noPower: (n: string) =>
         `${n}: feszültség alatti sín kell neki. Építs erőművet és távvezeték-oszlopokat az útvonala mentén.`,
       chunk: (v: string) =>
-        `Megengedhetsz magadnak egy új chunkot (${v}). Nyomd meg az M-et, és kattints egy feltérképezetlen chunkra a terjeszkedéshez.`,
+        `Megengedhetsz magadnak egy új telket (${v}). Nyomd meg az M-et, és kattints egy feltérképezetlen telekre a terjeszkedéshez.`,
       offers: (n: number) => `${n} szerződésajánlat vár a Szerződéseknél (C).`,
       failed: (n: string) =>
         `Nem teljesült a szerződés: „${n}”. Csak olyat vállalj, amely útba esik a vonataidnak, és figyeld a határidőt.`,
@@ -2061,9 +2060,9 @@ export const HU: Strings = {
     buildingLifeHint: 'Kéményfüst, a kőbánya darúja és a szélmalom vitorlái',
     movingWater: 'Mozgó víz',
     movingWaterHint: 'A tenger, a tavak, a folyók és a vízesések',
-    chunkPreview: 'Átlátszó feltérképezetlen chunkok',
+    chunkPreview: 'Átlátszó feltérképezetlen telkek',
     chunkPreviewHint:
-      'A birtokod melletti chunkok könnyű fátyolon át látszanak, így vétel előtt látod, mi van bennük',
+      'A birtokod melletti telkek könnyű fátyolon át látszanak, így vétel előtt látod, mi van bennük',
     weather: 'Időjárás és évszakok',
     showFps: 'FPS kijelzése',
     controls: 'Irányítás',
@@ -2242,7 +2241,7 @@ export const HU: Strings = {
     pruned: (list: string, refund: string) =>
       `Ez a mentés olyat tartalmazott, ami már nincs a játékban. Eltávolítva: ${list}.${refund ? ` Visszatérítve: ${refund}.` : ''}`,
     groundUnreadable: (n: number) =>
-      `A térkép ${n} chunkjának tárolt talaja nem olvasható. Azt a földet ebben a játékban újragenerálta a játék, így eltérhet attól, amire építettél; a tárolt talaj megmarad.`,
+      `A térkép ${n} telkének tárolt talaja nem olvasható. Azt a földet ebben a játékban újragenerálta a játék, így eltérhet attól, amire építettél; a tárolt talaj megmarad.`,
     groundUnsaved:
       'Nem sikerült tárolni az imént generált föld talaját. A következő sikeres mentéssel tárolódik.',
     groundRefused: (n: number) =>
@@ -2328,7 +2327,7 @@ export const HU: Strings = {
         'A vonatok 30%-kal kevesebb üzemanyagot égetnek.',
         'Minden korszak 30%-kal kevesebbet kér a belépéshez.',
         'Nincs bírság az elmulasztott határidőért, felmondásért sem.',
-        'Föld: 9 000 $ chunkonként, kintebb drágább.',
+        'Föld: 9 000 $ telkenként, kintebb drágább.',
       ],
       build: 'Közös készlet',
       chain: 'Egyszerű láncok',
@@ -2349,7 +2348,7 @@ export const HU: Strings = {
         'A sín a szokásos ütemben kopik; a javítás az építési ár 40%-a.',
         'Az üzemanyag és a korszakcélok a felsoroltak szerint.',
         'Elmulasztott határidő: a kifizetés 15%-a; felmondás: fele.',
-        'Föld: 12 000 $ chunkonként, kintebb drágább.',
+        'Föld: 12 000 $ telkenként, kintebb drágább.',
       ],
       build: 'Közös készlet',
       chain: 'Teljes láncok',
@@ -2371,7 +2370,7 @@ export const HU: Strings = {
         'A vonatok 20%-kal több üzemanyagot égetnek.',
         'Minden korszak 30%-kal többet kér a belépéshez.',
         'Elmulasztott határidő: a kifizetés 30%-a; felmondás: fele.',
-        'Föld: 16 000 $ chunkonként, kintebb drágább.',
+        'Föld: 16 000 $ telkenként, kintebb drágább.',
       ],
       build: 'Készletek 24 csempén belül',
       chain: 'Teljes láncok',
@@ -3300,7 +3299,7 @@ export const HU: Strings = {
         'Pénzt a {market}, az utasok és a {contracts} hoznak. A készletben álló áru addig nem keres semmit, amíg el nem adod.',
       reach: 'Az építkezést egy {reach} csempén belüli készlet fizeti.',
       food: 'A személyzet és a lakosok minden héten élelmet esznek ({food}). A {windmill} búzából készíti ({wheat}).',
-      land: 'Nyisd meg az áttekintő térképet ({key} billentyű), és kattints egy feltérképezetlen chunkra a földed mellett: így veheted meg. Az első gyűrű ára {price}.',
+      land: 'Nyisd meg az áttekintő térképet ({key} billentyű), és kattints egy feltérképezetlen telekre a földed mellett: így veheted meg. Az első gyűrű ára {price}.',
       age: 'Vidd a mutatót a dátum melletti korszakra: megmutatja, hogy az egyes korszakok mit kérnek, és mit hoznak. A korszak nem kezdődik el magától: ha a céljai teljesültek, a dátum melletti gombbal léphetsz be.',
       advisor: 'A {advisor} ({view} menü) megmondja, mi legyen a következő lépés.',
     },
@@ -3365,7 +3364,7 @@ export const HU: Strings = {
       depots:
         'A vonatok pályaudvaron épülnek, és a kapuin gördülnek ki. A {depot} normál vonatokat épít, a {narrow} keskenyeket.',
       depotCount:
-        'Hogy hány pályaudvarod lehet, a földedtől függ: több chunk többet enged, és nyomtávonként külön számít.',
+        'Hogy hány pályaudvarod lehet, a földedtől függ: több telek többet enged, és nyomtávonként külön számít.',
       depotStore:
         'A kapunál kirakott áru a készletébe kerül, amely áruféleségenként {cap} egységet tart.',
       producersHead: 'Mit termelnek az állomások',
@@ -3499,7 +3498,7 @@ export const HU: Strings = {
         'A szerződés azt kéri, hogy vigyél el egy áruból adott mennyiséget egyik állomásról a másikra határidőre, díjazásért. Az ajánlatok a táblán várnak, amíg el nem fogadod őket, vagy le nem járnak.',
       ends: 'Az ajánlatok abból születnek, amit az állomásaid termelnek, és amit egy másik állomás átvesz; mindkettőnek peronvágány kell. Szerződés végpontja csak {ends} lehet; {shut} sosem.',
       limit:
-        'A földed egyformán korlátozza a nyitott ajánlatokat és az aktív szerződéseket: a kezdő földön {base}, minden megvett chunk +{per}, lefelé kerekítve, legfeljebb {max}.',
+        'A földed egyformán korlátozza a nyitott ajánlatokat és az aktív szerződéseket: a kezdő földön {base}, minden megvett telek +{per}, lefelé kerekítve, legfeljebb {max}.',
       timing: 'A tábla {days} naponként keres új ajánlatot. Egy ajánlat {life} napig marad.',
       trains:
         'Elfogadáskor a játék a legjobb helyzetben lévő vonatra bízza a szerződést, és a Szerződés útvonalú vonat elsőbbséget kap. Utána visszatér a munkájához.',
