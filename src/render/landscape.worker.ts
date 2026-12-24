@@ -481,8 +481,8 @@ self.onmessage = async (event: MessageEvent) => {
             source,
             fallen,
           );
-          // the light of a dune lies in streaks along the wind, not as a haze
-          if (sand > 0 && open > 0) shade = 1 + (shade - 1) * (1 + 1.1 * land.breaks() * sand);
+          // the light of a slope lies on the ground in tongues, on sand in streaks, not as a haze
+          if (open > 0) shade = 1 + (shade - 1) * (1 + 1.1 * land.breaks() * open);
           shade = duneLight(color, shade, sand * (1 - Math.max(waterWeight, ice, snowed)));
           // water, ice and snow have a light of their own, and paving that of its level
           if (pave <= 0)

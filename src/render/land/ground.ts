@@ -616,12 +616,14 @@ export class LandPainter {
   ) {
     const { left, top, width, height, scale } = picture,
       { originX: ox, originY: oy } = this.map;
-    if (this.up.length !== width * height) {
-      this.paint = new Float32Array(width * height * 4);
-      this.up = new Float32Array(width * height);
+    // the buffers stay as large as the largest picture so far: sharp and plain chunks take turns
+    const size = width * height;
+    if (this.up.length < size) {
+      this.paint = new Float32Array(size * 4);
+      this.up = new Float32Array(size);
     } else {
-      this.paint.fill(0);
-      this.up.fill(0);
+      this.paint.fill(0, 0, size * 4);
+      this.up.fill(0, 0, size);
     }
     // the world's own screen plane, so that every chunk has the same places for them
     const shiftX = (ox - oy) * 32,

@@ -52,12 +52,12 @@ export const PLAINS_PLACES: PlaceBook = {
       weight: 1,
       fits: (s) => s.wood < 3,
       pieces: [
-        { id: 'props/oak_1', x: -0.55, y: -0.55, scale: 1.5 },
+        { id: 'props/oak_1', x: -0.95, y: 0.1, scale: 1.5 },
         { id: 'dressing/shrine', x: 0.05, y: 0.05 },
         { id: 'dressing/bench_A', x: 0.62, y: -0.28, odds: 0.7 },
         { id: 'banks/oxeyes', x: -0.32, y: 0.4 },
         { id: 'banks/cornflowers', x: 0.36, y: 0.42 },
-        { id: 'props/bush_0', x: -0.95, y: 0.1 },
+        { id: 'props/bush_0', x: -0.35, y: -0.6 },
       ],
     },
     {
