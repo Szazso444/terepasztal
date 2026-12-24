@@ -373,6 +373,13 @@ export function localStationName(stored: string, def: StationDef, town: string |
 }
 
 /** A placed station. Storage is a cargo -> units map (produced goods waiting for pickup). */
+/** How often any station has been moved or turned since the page loaded (`stationMoves`). */
+let moves = 0;
+/** Changes whenever a station moves or turns: what keeps an index over footprints compares it. */
+export function stationMoves() {
+  return moves;
+}
+
 export class Station {
   readonly id: number;
   readonly def: StationDef;
@@ -487,14 +494,34 @@ export class Station {
    * footprint and gates follow its axis alone (depot: 0 and 2 gates west and east, 1 and 3 north
    * and south).
    */
-  rot = 0;
-  constructor(
-    defId: string,
-    public x: number,
-    public y: number,
-    name?: string,
-    id?: number,
-  ) {
+  get rot() {
+    return this.turn;
+  }
+  set rot(rot: number) {
+    if (rot !== this.turn) moves++;
+    this.turn = rot;
+  }
+  private turn = 0;
+  /** the anchor tile, the footprint's top-left corner */
+  get x() {
+    return this.left;
+  }
+  set x(x: number) {
+    if (x !== this.left) moves++;
+    this.left = x;
+  }
+  get y() {
+    return this.top;
+  }
+  set y(y: number) {
+    if (y !== this.top) moves++;
+    this.top = y;
+  }
+  private left: number;
+  private top: number;
+  constructor(defId: string, x: number, y: number, name?: string, id?: number) {
+    this.left = x;
+    this.top = y;
     this.def = stationDef(defId);
     this.id = id ?? nextId++;
     if (id !== undefined) nextId = Math.max(nextId, id + 1);

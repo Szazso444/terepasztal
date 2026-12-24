@@ -30,6 +30,7 @@ import { findRefugePath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
 import {
   poseConsist,
+  consistCentres,
   turnedSpec,
   vehicleSpec,
   consistLength,
@@ -780,6 +781,32 @@ export function engineAsRun(l: LocoDef): LocoDef {
     waterCap: now.waterCap && now.waterCap * tender(),
     waterPerTile: now.waterPerTile && now.waterPerTile * feedwater(),
   };
+}
+
+/** What `poseConsist` needs, held as it was: the trail's own arrays move on with the train. */
+interface PosingInput {
+  trail: readonly TrailPoint[];
+  lens: readonly number[];
+  specs: VehicleSpec[];
+  reversed: boolean;
+}
+
+/** A consist's segment and bogie poses, or what they follow from until somebody reads them. */
+class PosedBodies {
+  private made: VehiclePose[] | null = null;
+  private from: PosingInput | null = null;
+  constructor(of: VehiclePose[] | PosingInput) {
+    if (Array.isArray(of)) this.made = of;
+    else this.from = of;
+  }
+  read(): VehiclePose[] {
+    if (!this.made) {
+      const { trail, lens, specs, reversed } = this.from!;
+      this.made = poseConsist(trail, lens, specs, reversed).vehiclePoses;
+      this.from = null;
+    }
+    return this.made;
+  }
 }
 
 /** the point `Train.occupancyKeys` samples into, kept rather than made afresh */
@@ -1536,8 +1563,18 @@ export class Train {
     this.bodiesOf = built;
     return built;
   }
-  /** Poses of every body segment and bogie, in car order (loco first). */
-  vehiclePoses: VehiclePose[] = [];
+  /**
+   * Poses of every body segment and bogie, in car order (loco first). Worked out on the first read
+   * after `updatePoses`, as they stood then: the simulation itself reads only `poses`, and between
+   * two drawn frames several steps may pass.
+   */
+  get vehiclePoses(): VehiclePose[] {
+    return this.bodiesNow.read();
+  }
+  set vehiclePoses(poses: VehiclePose[]) {
+    this.bodiesNow = new PosedBodies(poses);
+  }
+  private bodiesNow = new PosedBodies([]);
   private accessCache: { of: object; access: ConsistAccess; cls: TrainClass | null } | null = null;
   private consistInfo() {
     // kept with the bodies: the same record means the same vehicles
@@ -1591,7 +1628,13 @@ export class Train {
   ) {
     return findPath(track, start, isTarget, maxCost, avoid, this.canUse, this.tollOf);
   }
-  prevVehiclePoses: VehiclePose[] = [];
+  get prevVehiclePoses(): VehiclePose[] {
+    return this.bodiesBefore.read();
+  }
+  set prevVehiclePoses(poses: VehiclePose[]) {
+    this.bodiesBefore = new PosedBodies(poses);
+  }
+  private bodiesBefore = new PosedBodies([]);
   /** Points along the consist every half tile from head to tail: what the train stands on. */
   occupancyPoints(): Vec2[] {
     const out: Vec2[] = [];
@@ -2138,7 +2181,7 @@ export class Train {
   /** Take the current poses as the ones the renderer interpolates from. */
   capturePoses() {
     this.prevPoses = this.poses.map((p) => ({ ...p }));
-    this.prevVehiclePoses = this.vehiclePoses;
+    this.bodiesBefore = this.bodiesNow;
   }
 
   private pushTrail(p: TrailPoint) {
@@ -2226,9 +2269,13 @@ export class Train {
       );
       this.trailLenOf = trail;
     }
-    const posed = poseConsist(trail, this.trailLen, specs, this.reversed);
-    this.vehiclePoses = posed.vehiclePoses;
-    this.poses = posed.poses;
+    this.poses = consistCentres(trail, this.trailLen, specs, this.reversed);
+    this.bodiesNow = new PosedBodies({
+      trail: trail.slice(),
+      lens: this.trailLen.slice(),
+      specs,
+      reversed: this.reversed,
+    });
     this.posedFor = {
       trail,
       n: trail.length,
