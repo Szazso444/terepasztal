@@ -905,7 +905,7 @@ describe('bridge meshes over the painted waterline', () => {
    */
   const supportsOf = (under: Container) => {
     const fades = under.children
-      .filter((g): g is Graphics => g instanceof Graphics)
+      .filter((g): g is Graphics => g.label === 'fade')
       .map((g) => g.context.instructions.length);
     return [
       ...meshes(under)
@@ -1212,7 +1212,7 @@ describe('bridge meshes over the painted waterline', () => {
             for (const [sx, sy] of inside(tri)) faces.add(`${sx},${sy}`);
       const off: string[] = [];
       let bands = 0;
-      for (const g of under.children.filter((g): g is Graphics => g instanceof Graphics))
+      for (const g of under.children.filter((g): g is Graphics => g.label === 'fade'))
         for (const ins of g.context.instructions) {
           bands++;
           for (const { shape } of (ins as FillInstruction).data.path.shapePath.shapePrimitives) {
@@ -1382,7 +1382,7 @@ describe('bridge meshes over the painted waterline', () => {
         b = worldToTile(last[8], last[9] + WATERLINE);
       feet.push({ x0: a.x, x1: b.x, y: a.y });
     };
-    for (const g of under.children.filter((g): g is Graphics => g instanceof Graphics))
+    for (const g of under.children.filter((g): g is Graphics => g.label === 'fade'))
       for (const ins of g.context.instructions) {
         const [{ shape }] = (ins as FillInstruction).data.path.shapePath.shapePrimitives,
           pts = (shape as unknown as { points: number[] }).points;
