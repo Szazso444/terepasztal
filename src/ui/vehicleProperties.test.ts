@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { shownCargo } from './resourceOrder';
 import { LOCOS, WAGONS, type LocoDef, type WagonDef } from '../gacha/items';
 import { vehicleSpec } from '../sim/body';
+import { tankCap } from '../sim/rules';
 import { setResearchEffects } from '../sim/researchEffects';
 import { STR } from '../strings';
 import { chipToken, namesRich } from './resTokens';
@@ -166,8 +167,8 @@ describe('the data sheet once research is done', () => {
     const before = tanks(diesel.id);
     setResearchEffects(['big_tender', 'feedwater_heater']);
     expect(tanks(steam.id)).toEqual([
-      V.tank(steam.fuelCap! * 2, steam.fuelPerTile),
-      V.tank(steam.waterCap! * 2, steam.waterPerTile! / 2),
+      V.tank(tankCap(steam.fuelCap) * 2, steam.fuelPerTile),
+      V.tank(tankCap(steam.waterCap) * 2, steam.waterPerTile! / 2),
     ]);
     expect(tanks(diesel.id)).toEqual(before);
   });

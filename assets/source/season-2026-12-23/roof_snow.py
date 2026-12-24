@@ -13,13 +13,15 @@ SCALE = 4
 FLAT = [(.06, .16), (.47, .035), (.93, .235), (.53, .35)]
 GREEN = [(.05, .115), (.42, .02), (.95, .185), (.62, .285)]
 # What the rule below does not see, by frame: 'none' has no roof; 'tile' and 'sheet' are roofs of
-# red tiles and of blue-green iron; 'dark' takes slate nearly black; a list of points (shares of the
+# red tiles and of blue-green iron; 'dark' takes slate nearly black; 'glass' leaves out the greener
+# panes of windows that touch the roof; a list of points (shares of the
 # picture's width and height) is a flat roof, on whose light ground alone the snow lies, or, after
 # 'all', on everything in it.
 OWN = [
     (r'townhouse_12$', ('tile', None)), (r'townhouse_52?$', ('flat', FLAT)), (r'townhouse_62?$', ('all', GREEN)),
     (r'fuel_pump_r1$|water_tower', ('none', None)),
     (r'ironworks', ('sheet', None)), (r'quarry|grinder|colliery', ('dark', None)),
+    (r'laboratory', ('glass', None)),
 ]
 # The posts of the electric line: snow lies along the lines their own list gives, texels of the picture.
 POSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'electric-2026-12-23', 'electric.json')
@@ -68,6 +70,8 @@ def roof(px, name=''):
         return nd.gaussian_filter(m.astype(np.float32), 2.2) * a
     # slate: blue at least as strong as red, green in between, neither light nor black
     m = a & (b - r > -.012) & (b - r < .24) & (g - r > -.03) & (g - r < .15) & (b - g > -.012) & (l > (.05 if kind == 'dark' else .11)) & (l < .66)
+    if kind == 'glass':
+        m &= g - r < .062
     if kind == 'tile':
         m = a & (r - g > .13) & (l < .62)
     if kind == 'sheet':
