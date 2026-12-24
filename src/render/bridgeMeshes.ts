@@ -25,6 +25,7 @@ import {
   type FaceRun,
   type Rect,
 } from './bridgeLayout';
+import { ROAD_HALF } from './roadShape';
 
 /**
  * Procedural bridges wearing the illustrated kit's surfaces (tools/bridge-surfaces.mjs): every
@@ -105,6 +106,9 @@ const LIGHT = {
   bed_trunk: 0xb1aea3,
   bed_maglev: 0xa8acad,
   bed_hyperloop: 0xa8acad,
+  // a road's gravel and the soil at its rim, as they are painted on land (roadPaint.ts)
+  bed_road: 0xeed4a6,
+  bed_soil: 0xc7af7c,
   // a drain between two lines
   drain: 0x6b6964,
 } as const satisfies Record<string, number> & Record<`bed_${TrackClass}`, number>;
@@ -662,7 +666,7 @@ export function bridgeTileMeshes(
   land.cover = p.cover;
   land.part = 'approach';
   plan.past.forEach((what, k) => {
-    if (!what || t.carries === 'road') return;
+    if (!what || (t.carries === 'road' && what !== 'end')) return;
     land.target = new Container();
     land.target.cullable = true;
     approach(tile, plan, land, k, deck);
@@ -1330,6 +1334,8 @@ function plankedPiece(p: Painter, plan: BridgePlan, deck: Z, piece: BridgePiece)
 
 /** How far past the end of a bridge the wall that takes its line on to dry land may reach, tiles. */
 const APPROACH = 1;
+/** How far past the end of its bridge a road is as narrow as on land, tiles. */
+const ROAD_RAMP = 0.42;
 /** World px its kerb stands over the ballast. */
 const KERB = 0.9;
 /** How far from the tile's middle, up to APPROACH past its edge, a line of these heights runs on. */
@@ -1344,13 +1350,16 @@ function lineEnd(height: (l: number) => number) {
  * the tiles, so the water may reach in under the line there: a masonry wall on each free side then
  * takes it on to dry land, its kerb running out of the bridge's own wall, with ballast from kerb to
  * kerb. On dry ground the ballast only runs out behind the deck, thinning stone by stone. Beside a
- * line on the ground the ballast fills the strip between the two.
+ * line on the ground the ballast fills the strip between the two. A road comes off the deck as wide
+ * as that and narrows to its width on land, trodden soil on both sides of the gravel.
  */
 function approach(tile: BridgeTile, plan: BridgePlan, p: Painter, k: number, deck: Z) {
   const t = tile,
     // cut to the ground as it is painted, not as the abutment stands
+    road = t.carries === 'road',
     line = t.line ?? (t.narrow ? 'narrow' : 'branch'),
-    bed: Light = `bed_${line}`,
+    bed: Light = road ? 'bed_road' : `bed_${line}`,
+    lane = t.lane?.[k] ?? 0,
     surface = t.waterline ?? WATERLINE,
     out: 0 | 1 = k % 2 ? 1 : 0,
     sign = k === 1 || k === 2 ? 1 : -1,
@@ -1391,7 +1400,7 @@ function approach(tile: BridgeTile, plan: BridgePlan, p: Painter, k: number, dec
   }
   /** Ballast from the deck's end to `end` tiles from the middle, across `from` to `to`. */
   function lay(from: number, to: number, end: (w: number, i: number) => number) {
-    const n = Math.max(4, Math.round((to - from) * 16)),
+    const n = Math.max(4, Math.round((to - from) * (road ? 32 : 16))),
       ends = Array.from({ length: n + 1 }, (_, i) =>
         Math.min(limit, end(lerp(from, to, i / n), i)),
       ),
@@ -1400,6 +1409,7 @@ function approach(tile: BridgeTile, plan: BridgePlan, p: Painter, k: number, dec
       uv = (q: P) => (out ? [q.x / su, q.y / sv] : [q.y / su, q.x / sv]) as [number, number];
     for (let i = 0; i < n; i++) {
       const [a, b] = [lerp(from, to, i / n), lerp(from, to, (i + 1) / n)],
+        soil = road && Math.abs((a + b) / 2 - lane) > ROAD_HALF - 0.05,
         // in steps along the line, which may climb
         steps = Math.max(1, Math.ceil((Math.max(ends[i], ends[i + 1]) - 0.5) / 0.125));
       for (let k = 0; k < steps; k++) {
@@ -1412,13 +1422,15 @@ function approach(tile: BridgeTile, plan: BridgePlan, p: Painter, k: number, dec
           ];
         p.quad(
           'ballast',
-          bed,
+          soil ? 'bed_soil' : bed,
           q.map((c) => screen(c.x, c.y, run(c.x, c.y))),
           q.map(uv),
         );
-        snow
-          .poly(q.map((c) => screen(c.x, c.y, run(c.x, c.y) + 0.3)))
-          .fill({ color: SNOW.lies, alpha: 0.9 });
+        // a road is driven clear of it
+        if (soil || !road)
+          snow
+            .poly(q.map((c) => screen(c.x, c.y, run(c.x, c.y) + 0.3)))
+            .fill({ color: SNOW.lies, alpha: 0.9 });
       }
     }
     p.flush();
@@ -1454,10 +1466,18 @@ function approach(tile: BridgeTile, plan: BridgePlan, p: Painter, k: number, dec
     if (near) to = inner;
     else from = inner;
   }
+  /** How far out a road's ramp reaches at `w` across, narrowing in a soft curve. */
+  const ramp = (w: number) => {
+    const off = (Math.abs(w - lane) - ROAD_HALF) / (across.parapet - ROAD_HALF);
+    return 0.5 + (off <= 0 ? ROAD_RAMP + 0.1 : ROAD_RAMP * (1 - Math.min(1, off)) ** 1.6);
+  };
   // the ballast, its end as ragged as the strips it is laid in
   const { n, ends, snow } = lay(from, to, (w, i) => {
     const far = shore(w);
-    return (far ? far + 0.12 : 0.53) + 0.07 * speck(seed, i + 70);
+    return (
+      Math.max(far ? far + 0.12 : 0.53, road ? Math.max(ramp(w), 0.62) : 0) +
+      0.07 * speck(seed, i + 70)
+    );
   });
   // loose stones past it
   const g = new Graphics(),

@@ -75,6 +75,8 @@ export interface BridgeSite {
    * finished yet. No bank covers that end, so it shows its face.
    */
   loose?: readonly boolean[];
+  /** Per edge (N, E, S, W), how far off its middle a road on this deck crosses it, tiles. */
+  lane?: readonly number[];
 }
 
 /** Per edge, in iso Dir order (N -y, E +x, S +y, W -x): it meets a bridge tile it merges with. */

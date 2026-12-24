@@ -131,6 +131,44 @@ describe('where a line leaves its bridge', () => {
   });
 });
 
+describe('where a road leaves its bridge', () => {
+  const road = (x: number, more: Partial<Site> = {}) =>
+    span(x, 5, {
+      carries: 'road',
+      line: undefined,
+      open: [false, x === 5, false, x === 4],
+      ...more,
+    });
+
+  it('runs out as wide as the deck and narrows to the road on land', () => {
+    for (const material of ['stone', 'wood'] as const)
+      for (const lane of [-0.1, 0, 0.1]) {
+        const bank = approachOf(
+            build([road(4, { material }), road(5, { material, lane: [0, lane, 0, 0] })], () => 0),
+          ),
+          on = points(bank, 'approach:ballast').map((q) => worldToTile(q.x, q.y)),
+          across = (from: number, to: number) => {
+            const w = on.filter((q) => q.x >= from && q.x <= to).map((q) => q.y - 5);
+            return [Math.min(...w), Math.max(...w)];
+          },
+          [a, b] = across(5.49, 5.51),
+          [c, d] = across(5.9, 7);
+        // from parapet to parapet on the deck's edge, about the road's own middle on land
+        expect(b - a).toBeGreaterThan(0.6);
+        expect(d - c).toBeLessThan(0.45);
+        expect(Math.abs((c + d) / 2 - lane)).toBeLessThan(0.05);
+      }
+  });
+
+  it('has none where the bridge ends over open water', () => {
+    const parts = build(
+      [road(4), road(5, { loose: [false, true, false, false] })],
+      () => WATERLINE,
+    );
+    expect(parts.flatMap((t) => t.approaches.filter((q) => q.ahead === 1))).toEqual([]);
+  });
+});
+
 describe('two decks side by side, one coming down first', () => {
   const down = [20, 18, 15, 12, 10],
     level = DECK_SAMPLES.map(() => 20);

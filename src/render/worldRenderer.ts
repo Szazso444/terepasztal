@@ -129,7 +129,7 @@ import { TreeSway } from './treeSway';
 import { LeafFall } from './leafFall';
 import { AmbientLife } from './ambientLife';
 import { Wildlife } from './wildlife';
-import { doorSides, roadCode, roadSides } from './roadShape';
+import { doorSides, edgeOffset, roadCode, roadSides } from './roadShape';
 import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
@@ -2695,6 +2695,7 @@ export class WorldRenderer {
           site.piece,
           site.beside,
           site.below,
+          site.lane,
           site.loose,
           j,
           faces.get(k),
@@ -2728,7 +2729,18 @@ export class WorldRenderer {
       if (t.carries === 'road' && t.axis !== null) roadDecks.set(idx(this.map, t.x, t.y), t);
     const sites = tiles.map((t) => {
       const site = roadDecks.has(idx(this.map, t.x, t.y))
-        ? { ...t, open: this.roadDeckEnds(t), deck: this.roadDeckProfile(t, roadDecks) }
+        ? {
+            ...t,
+            open: this.roadDeckEnds(t),
+            deck: this.roadDeckProfile(t, roadDecks),
+            lane: DIRS.map((d) =>
+              edgeOffset(
+                t.x + this.map.originX + DIR_DX[d] / 2,
+                t.y + this.map.originY + DIR_DY[d] / 2,
+                DIR_DX[d] !== 0,
+              ),
+            ),
+          }
         : { ...t, deck: this.deckProfile(t.x, t.y, t.axis, t.water, t.height) };
       return {
         ...site,
