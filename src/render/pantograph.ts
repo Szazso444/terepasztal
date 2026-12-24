@@ -15,6 +15,7 @@ import { collectorCeiling } from '../sim/catenary';
 import { multiplyTint, setOwnTint, steelNight, steelShare } from './atmosphere';
 import { M_PX, TILE_M } from './overheadPlan';
 import { OVER_VEHICLE, type Contact, type OverheadLines } from './overheadLines';
+import { signature } from './signature';
 import type { Ground } from './slope';
 import { StrokeMesh, stripTexture, type Stroke } from './wireStroke';
 import { snapTrainPixel } from './spriteFacing';
@@ -171,6 +172,8 @@ export function shadowStrokes(pose: PantographPose, painted = false): Stroke[] {
 interface Drawn {
   view: Container;
   shadow: StrokeMesh;
+  /** the signature of the strokes `shadow` holds */
+  cast: string;
   /** the frame on its insulators, for a roof with none painted */
   stand: Sprite | null;
   arms: Sprite;
@@ -223,7 +226,7 @@ export class Pantographs {
       shadow = view.addChild(new StrokeMesh([], this.lines.screenScale, shadowPaint)),
       stand = fit.painted ? null : view.addChild(new Sprite()),
       arms = view.addChild(new Sprite());
-    return { view, shadow, stand, arms, foot: { x: 0, y: 0 }, z: 0, lift: 0, wire: null };
+    return { view, shadow, cast: '', stand, arms, foot: { x: 0, y: 0 }, z: 0, lift: 0, wire: null };
   }
 
   /** Show `frame` on `s` with its anchor at (x, y); nothing where the atlas lacks it. */
@@ -272,7 +275,13 @@ export class Pantographs {
       const picture = pantographPicture(fit.kind, carrier.angle, pose, fit.kneeForward);
       d.shadow.position.set(pose.base.x, pose.base.y);
       d.shadow.rescale(this.lines.screenScale);
-      d.shadow.set(shadowStrokes(pose, fit.painted));
+      // the shadow is told from the pose's own middle: it mostly stands as it did
+      const cast = shadowStrokes(pose, fit.painted),
+        told = signature(cast);
+      if (told !== d.cast) {
+        d.cast = told;
+        d.shadow.set(cast);
+      }
       if (d.stand) this.show(d.stand, pantographBaseFrame(carrier.angle), pose.base.x, pose.base.y);
       this.show(d.arms, picture.frame, picture.x, picture.y);
       d.view.visible = true;

@@ -1836,6 +1836,7 @@ export class Game implements UiHost {
     this.applySettings();
     this.overhead = new OverheadLines(this.world.objects, this.postAtlas);
     this.overhead.view = () => this.camera.viewRect();
+    this.powerLines.view = () => this.camera.viewRect();
     this.overhead.follow(() => ({
       track: this.track,
       wired: this.catenary.entries(),
