@@ -1,5 +1,6 @@
 import { el } from './dom';
 import { withIcons } from './resIcon';
+import { toUi, uiWindow } from './uiScale';
 
 /** The note's distance from the pointer (style.css), and the same again as room at the edge. */
 const GAP = 14;
@@ -42,10 +43,10 @@ export class CursorNote {
     if (bad !== this.bad || this.shown === null) this.root.classList.toggle('bad', bad);
     this.shown = text;
     this.bad = bad;
-    const left = noteTurnsLeft(x, this.width, window.innerWidth);
+    const left = noteTurnsLeft(toUi(x), this.width, uiWindow().w);
     if (left !== this.left) this.root.classList.toggle('left', left);
     this.left = left;
-    this.root.style.left = `${Math.round(x)}px`;
-    this.root.style.top = `${Math.round(y)}px`;
+    this.root.style.left = `${Math.round(toUi(x))}px`;
+    this.root.style.top = `${Math.round(toUi(y))}px`;
   }
 }

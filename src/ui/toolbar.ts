@@ -60,7 +60,7 @@ const PAINTED: Partial<Record<CategoryId, PaintedIcon>> = {
   works: 'works',
   roads: 'roads',
 };
-const CAT_ICON = 24;
+const CAT_ICON = 28;
 /** The arrow of a step to the one before or the one after. */
 const step = (to: 'left' | 'right') =>
   paintedIcon(to, 14, () => buildIcon(to === 'left' ? 'chevl' : 'chevr', 14));

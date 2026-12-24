@@ -17,6 +17,7 @@ import {
   type Point,
   type TipView,
 } from './tooltipStack';
+import { toUi, uiWindow } from './uiScale';
 
 /** What a tooltip of the stack shows: nodes made with the helpers below, and plain text. */
 export type TipContent = (Node | string)[];
@@ -52,8 +53,9 @@ export class Tooltip {
     this.root.classList.add('show');
     const w = this.root.offsetWidth;
     const h = this.root.offsetHeight;
-    const px = Math.min(window.innerWidth - w - 8, x + 14);
-    const py = Math.min(window.innerHeight - h - 8, y + 14);
+    const win = uiWindow();
+    const px = Math.min(win.w - w - 8, toUi(x) + 14);
+    const py = Math.min(win.h - h - 8, toUi(y) + 14);
     this.root.style.left = `${px}px`;
     this.root.style.top = `${py}px`;
   }
@@ -453,9 +455,9 @@ class TooltipLayer implements TipView<TipContent> {
     d.box.style.left = '0px';
     d.box.style.top = '0px';
     const at = placeTip(
-      d.anchor,
+      { x: toUi(d.anchor.x), y: toUi(d.anchor.y) },
       { w: d.box.offsetWidth, h: d.box.offsetHeight },
-      { w: window.innerWidth, h: window.innerHeight },
+      uiWindow(),
     );
     d.box.style.left = `${at.x}px`;
     d.box.style.top = `${at.y}px`;
