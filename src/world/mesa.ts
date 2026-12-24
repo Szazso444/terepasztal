@@ -1,0 +1,522 @@
+import { hash2 } from '../engine/rng';
+import { MASSIF_LINE, massifAt } from './mountains';
+import { fbm, valueNoise } from './noise';
+import type { Rect as Span } from './rivers';
+import { Biome, Terrain } from './tiles';
+
+/**
+ * The mesa: a country of its own cut out of the desert climate, with table mountains, buttes, low
+ * rises, the canyons between them and dry washes.
+ *
+ * Everything here reads world tiles. Where the mesa lies depends on the climate, the world's mesa
+ * seed and the start chunk; what stands on a tile depends on the cell of the form grid it lies in
+ * and the ground inside that cell. So a map that grows keeps the mesa it had.
+ *
+ * Only tiles of the mesa region change: nothing else of a world moves.
+ */
+
+/** How tall the rock stands: calm (A), middle (B) or bold (C). A choice of the code, not saved. */
+export type MesaStyle = 'calm' | 'middle' | 'bold';
+export const MESA_STYLE: MesaStyle = 'middle';
+
+interface Style {
+  /** the terraces of a table mountain, each a list of step heights from the foot up */
+  table: readonly (readonly number[])[];
+  /** a butte's foot and core */
+  butte: readonly [number, number];
+  /** the most two neighbouring tiles of a form differ */
+  step: number;
+}
+export const MESA_STYLES: Readonly<Record<MesaStyle, Style>> = {
+  calm: {
+    table: [
+      [2, 2],
+      [1, 1, 1],
+    ],
+    butte: [2, 2],
+    step: 2,
+  },
+  middle: {
+    table: [
+      [3, 3],
+      [2, 2, 2],
+    ],
+    butte: [3, 3],
+    step: 3,
+  },
+  bold: {
+    table: [
+      [4, 4],
+      [3, 3, 3],
+    ],
+    butte: [4, 4],
+    step: 4,
+  },
+};
+
+/** The seed of a world's mesa: a hash of the world seed, so no draw of generation's rng moves. */
+export const mesaSeed = (seed: number) => 1 + Math.floor(hash2(seed, 10, 9173) * 1e6);
+
+/** The wavelength of the noise that picks the mesa out of the desert, in tiles. */
+const PATCH_SCALE = 60;
+/** The noise above which desert is mesa: between a third and a half of all desert land. */
+export const PATCH_LINE = 0.42;
+/**
+ * A patch is built on disks of this radius that are eligible all through (177 tiles each), so there
+ * is no patch under 150 tiles and no crumb.
+ */
+export const PATCH_RADIUS = 7.5;
+/** How many tiles a patch reaches from its disks into the narrow desert joined to it. */
+const PATCH_SPREAD = 5;
+/** How far mesaRegion reads around the tiles it answers for. */
+export const REGION_REACH = 2 * Math.floor(PATCH_RADIUS) + PATCH_SPREAD;
+
+/** Whether desert world tile (`wx`, `wy`) may be mesa, by the noise alone. */
+export const mesaNoise = (wx: number, wy: number, seed: number) =>
+  fbm(wx / PATCH_SCALE, wy / PATCH_SCALE, seed, 3) > PATCH_LINE;
+
+/** The disk's half width on each of its rows, from the top. */
+const DISK: readonly number[] = Array.from({ length: 2 * Math.floor(PATCH_RADIUS) + 1 }, (_, k) => {
+  const dy = k - Math.floor(PATCH_RADIUS);
+  return Math.floor(Math.sqrt(PATCH_RADIUS * PATCH_RADIUS - dy * dy));
+});
+
+/**
+ * The mesa region on the tiles of `span` of a `w` x `h` plane, as 1s: the union of every disk of
+ * PATCH_RADIUS whose tiles are all `eligible`, and the eligible tiles PATCH_SPREAD steps or fewer
+ * from it, across tile sides over eligible tiles. Reads `eligible` REGION_REACH tiles around
+ * `span`, which the plane must hold.
+ */
+export function mesaRegion(
+  w: number,
+  h: number,
+  span: Span,
+  eligible: (x: number, y: number) => boolean,
+): Uint8Array {
+  const r = Math.floor(PATCH_RADIUS);
+  const x0 = Math.max(0, span.x0 - REGION_REACH);
+  const y0 = Math.max(0, span.y0 - REGION_REACH);
+  const x1 = Math.min(w, span.x1 + REGION_REACH);
+  const y1 = Math.min(h, span.y1 + REGION_REACH);
+  const bw = x1 - x0;
+  const bh = y1 - y0;
+  const out = new Uint8Array(w * h);
+  if (bw <= 0 || bh <= 0) return out;
+  // prefix sums along each row
+  const sums = new Int32Array((bw + 1) * bh);
+  let any = 0;
+  for (let y = 0; y < bh; y++)
+    for (let x = 0, at = y * (bw + 1); x < bw; x++, at++) {
+      const v = eligible(x + x0, y + y0) ? 1 : 0;
+      any |= v;
+      sums[at + 1] = sums[at] + v;
+    }
+  if (!any) return out;
+  const is = (i: number) => {
+    const at = Math.floor(i / bw) * (bw + 1) + (i % bw);
+    return sums[at + 1] > sums[at];
+  };
+  // the disks that are eligible all through, filled into `part`
+  const part = new Uint8Array(bw * bh);
+  for (let y = r; y < bh - r; y++)
+    for (let x = r; x < bw - r; x++) {
+      let all = true;
+      for (let k = 0; all && k < DISK.length; k++) {
+        const row = (y + k - r) * (bw + 1);
+        all = sums[row + x + DISK[k] + 1] - sums[row + x - DISK[k]] === 2 * DISK[k] + 1;
+      }
+      if (!all) continue;
+      for (let k = 0; k < DISK.length; k++) {
+        const at = (y + k - r) * bw + x;
+        part.fill(1, at - DISK[k], at + DISK[k] + 1);
+      }
+    }
+  // then outward, a step at a time
+  let front: number[] = [];
+  for (let i = 0; i < part.length; i++) if (part[i]) front.push(i);
+  for (let step = 0; step < PATCH_SPREAD; step++) {
+    const next: number[] = [];
+    const go = (n: number) => {
+      if (!part[n] && is(n)) {
+        part[n] = 1;
+        next.push(n);
+      }
+    };
+    for (const i of front) {
+      const x = i % bw;
+      if (x > 0) go(i - 1);
+      if (x < bw - 1) go(i + 1);
+      if (i >= bw) go(i - bw);
+      if (i < bw * (bh - 1)) go(i + bw);
+    }
+    front = next;
+  }
+  for (let y = Math.max(y0, span.y0); y < Math.min(y1, span.y1); y++)
+    for (let x = Math.max(x0, span.x0); x < Math.min(x1, span.x1); x++)
+      if (part[(y - y0) * bw + x - x0]) out[y * w + x] = 1;
+  return out;
+}
+
+/** The washes run this far apart, in tiles. */
+const WASH_GAP = 48;
+/** How far a wash swings to either side of its course, at most. */
+const WASH_SWING = 14;
+
+/** The row wash `k` runs through at world column `wx`. */
+function washRow(k: number, wx: number, seed: number) {
+  const broad = fbm(wx / 26, k * 7.31, seed + 5, 3) - 0.5;
+  const fine = valueNoise(wx / 5, k * 3.17, seed + 6) - 0.5;
+  return Math.round(k * WASH_GAP + WASH_GAP / 2 + 2 * WASH_SWING * broad + 2.5 * fine);
+}
+
+/**
+ * Whether the dry wash of the world with mesa seed `seed` (mesaSeed) runs through world tile
+ * (`wx`, `wy`): a wandering line of tiles, joined side to side, for the painter. It is drawn on
+ * mesa sand at level 0; no rock of a mesa form stands on it or beside it.
+ */
+export function washAt(wx: number, wy: number, seed: number): boolean {
+  const near = Math.floor(wy / WASH_GAP);
+  for (let k = near - 1; k <= near + 1; k++) {
+    const a = washRow(k, wx, seed);
+    const b = washRow(k, wx + 1, seed);
+    if (wy >= Math.min(a, b) && wy <= Math.max(a, b)) return true;
+  }
+  return false;
+}
+
+/** The edge of a cell of the form grid, in tiles; every other row of cells is half a cell along. */
+export const FORM_CELL = 22;
+/** A form keeps this far inside its cell, so the floor between two is twice this wide or more. */
+export const FORM_INSET = 2;
+/** The fewest tiles a form stands on. */
+const FORM_LEAST = 4;
+
+/** A form as levels over a square of `size` tiles from (`x`, `y`) of the world. */
+interface Form {
+  x: number;
+  y: number;
+  size: number;
+  levels: Uint8Array;
+}
+
+/**
+ * Lowers what is thinner than two tiles: each tile stands no higher than the highest 2 x 2 block
+ * of the form that holds it stands all through.
+ */
+function trim(levels: Uint8Array, size: number) {
+  const low = new Uint8Array(size * size);
+  for (let y = 0; y < size - 1; y++)
+    for (let x = 0, i = y * size; x < size - 1; x++, i++)
+      low[i] = Math.min(levels[i], levels[i + 1], levels[i + size], levels[i + size + 1]);
+  for (let y = 0; y < size; y++)
+    for (let x = 0, i = y * size; x < size; x++, i++) {
+      const block = Math.max(
+        low[i],
+        x > 0 ? low[i - 1] : 0,
+        y > 0 ? low[i - size] : 0,
+        x > 0 && y > 0 ? low[i - size - 1] : 0,
+      );
+      levels[i] = Math.min(levels[i], block);
+    }
+}
+
+/** No tile more than `step` above a side of it, the outside of the form being 0. */
+function relax(levels: Uint8Array, size: number, step: number) {
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let y = 0; y < size; y++)
+      for (let x = 0, i = y * size; x < size; x++, i++) {
+        const low = Math.min(
+          x > 0 ? levels[i - 1] : 0,
+          x < size - 1 ? levels[i + 1] : 0,
+          y > 0 ? levels[i - size] : 0,
+          y < size - 1 ? levels[i + size] : 0,
+        );
+        if (levels[i] > low + step) {
+          levels[i] = low + step;
+          changed = true;
+        }
+      }
+  }
+}
+
+/**
+ * A terraced hill of rock with radius `rx`, `ry` around (`cx`, `cy`): an outline with straight
+ * sides and round corners, roughened by a noise, and a terrace for each step, `ledge` tiles in from
+ * the one below.
+ */
+function terraces(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  steps: readonly number[],
+  ledge: number,
+  rough: number,
+  seed: number,
+): Form {
+  const x = Math.floor(cx - rx - 1);
+  const y = Math.floor(cy - ry - 1);
+  const size = Math.ceil(2 * Math.max(rx, ry)) + 3;
+  const levels = new Uint8Array(size * size);
+  const radius = Math.min(rx, ry);
+  for (let j = 0; j < size; j++)
+    for (let i = 0; i < size; i++) {
+      const wx = x + i;
+      const wy = y + j;
+      const dx = Math.abs(wx + 0.5 - cx) / rx;
+      const dy = Math.abs(wy + 0.5 - cy) / ry;
+      const d = (dx ** 3 + dy ** 3) ** (1 / 3);
+      // tiles inside the outline
+      const depth = (1 - d) * radius + rough * (fbm(wx / 3.3, wy / 3.3, seed, 2) - 0.5);
+      let level = 0;
+      for (let k = 0; k < steps.length; k++) if (depth >= k * ledge) level += steps[k];
+      levels[j * size + i] = level;
+    }
+  return { x, y, size, levels };
+}
+
+/** The kinds of form a cell holds, and the share of cells with each; the rest hold none. */
+const TABLES = 0.72;
+const BUTTES = 0.18;
+const RISES = 0.1;
+/** Where in its cell a butte is tried when the cell's own form finds no room, 0 to 1 each way. */
+const SPOTS = [
+  [0.2, 0.2],
+  [0.8, 0.2],
+  [0.2, 0.8],
+  [0.8, 0.8],
+  [0.5, 0.5],
+] as const;
+
+/**
+ * The forms cell (`cx`, `cy`), whose first tile is world tile (`x0`, `y0`), may hold, the one it
+ * would have first and the smaller ones it takes where that does not fit. None for an empty cell.
+ */
+function cellForms(
+  cx: number,
+  cy: number,
+  x0: number,
+  y0: number,
+  style: Style,
+  seed: number,
+): (() => Form)[] {
+  const roll = (k: number) => hash2(cx * 16 + k, cy, seed + 11);
+  // a centre for radius `rx`, `ry` that keeps the form inside the cell
+  const centre = (rx: number, ry: number, tx = roll(1), ty = roll(2)) => {
+    const at = (r: number, t: number) => {
+      const low = FORM_INSET + r + 0.5;
+      return low + t * Math.max(0, FORM_CELL - 2 * low);
+    };
+    return [x0 + at(rx, tx), y0 + at(ry, ty)] as const;
+  };
+  const form = (
+    rx: number,
+    ry: number,
+    steps: readonly number[],
+    ledge: number,
+    rough: number,
+    spot?: readonly [number, number],
+  ): Form => {
+    const [px, py] = centre(rx, ry, spot?.[0], spot?.[1]);
+    return terraces(px, py, rx, ry, steps, ledge, rough, seed + 12);
+  };
+  const butte = (r: number, spot?: readonly [number, number]) => () =>
+    form(r, r, style.butte, 1, 0.8, spot);
+  const elsewhere = SPOTS.map((spot) => butte(1.7, spot));
+  const rise = (r: number) => () => form(r, r * (0.7 + 0.3 * roll(5)), [1, 1], 2, 2.4);
+  const kind = roll(0);
+  if (kind < TABLES) {
+    const rx = 4.5 + 3.5 * roll(3);
+    const ry = 4.5 + 3.5 * roll(4);
+    const table = (k: number) => () => {
+      const ax = Math.max(4.2, rx * k);
+      const ay = Math.max(4.2, ry * k);
+      const r = Math.min(ax, ay);
+      // three terraces only where the top stays broad
+      const steps = r >= 5.8 ? style.table[roll(6) < 0.5 ? 0 : 1] : style.table[0];
+      return form(ax, ay, steps, Math.min(2, (0.55 * r) / (steps.length - 1)), 1.6);
+    };
+    return [table(1), table(0.7), ...elsewhere];
+  }
+  if (kind < TABLES + BUTTES) return [butte(1.3 + 0.9 * roll(3)), ...elsewhere];
+  if (kind < TABLES + BUTTES + RISES) return [rise(3.5 + 3 * roll(3)), ...elsewhere];
+  return [];
+}
+
+/**
+ * The levels of the mesa forms on the world tiles of the `w` x `h` rectangle from (`x0`, `y0`):
+ * 0 where the floor is. A form is cut to the tiles `free` allows, so a canyon wall runs along a
+ * river or the mesa's edge, and stands where FORM_LEAST tiles of it are left; `free` is asked of
+ * tiles up to FORM_CELL outside the rectangle.
+ */
+export function mesaForms(
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  seed: number,
+  style: MesaStyle,
+  free: (wx: number, wy: number) => boolean,
+): Uint8Array {
+  const out = new Uint8Array(w * h);
+  const s = MESA_STYLES[style];
+  for (let cy = Math.floor(y0 / FORM_CELL); cy * FORM_CELL < y0 + h; cy++) {
+    const shift = cy & 1 ? FORM_CELL / 2 : 0;
+    for (let cx = Math.floor((x0 - shift) / FORM_CELL); cx * FORM_CELL + shift < x0 + w; cx++) {
+      const left = cx * FORM_CELL + shift;
+      const top = cy * FORM_CELL;
+      // whether world tile (wx, wy) may rise, for this cell
+      const inside = (wx: number, wy: number) =>
+        wx >= left + FORM_INSET &&
+        wy >= top + FORM_INSET &&
+        wx < left + FORM_CELL - FORM_INSET &&
+        wy < top + FORM_CELL - FORM_INSET;
+      for (const make of cellForms(cx, cy, left, top, s, seed)) {
+        const form = make();
+        const { x, y, size, levels } = form;
+        for (let j = 0; j < size; j++)
+          for (let i = 0; i < size; i++) {
+            const k = j * size + i;
+            if (levels[k] && !(inside(x + i, y + j) && free(x + i, y + j))) levels[k] = 0;
+          }
+        trim(levels, size);
+        relax(levels, size, s.step);
+        let tiles = 0;
+        for (let k = 0; k < levels.length; k++) if (levels[k]) tiles++;
+        if (tiles < FORM_LEAST) continue;
+        for (let j = 0; j < size; j++)
+          for (let i = 0; i < size; i++) {
+            const v = levels[j * size + i];
+            const ox = x + i - x0;
+            const oy = y + j - y0;
+            if (v && ox >= 0 && oy >= 0 && ox < w && oy < h) out[oy * w + ox] = v;
+          }
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** The planes of generation's field layMesa reads and writes. */
+export interface MesaField {
+  w: number;
+  h: number;
+  /** world tile of the field's tile (0, 0) */
+  originX: number;
+  originY: number;
+  terrain: Uint8Array;
+  /** the biomes after the landform rules, and the climate under them */
+  biome: Uint8Array;
+  climate: Uint8Array;
+  /** the generated levels */
+  levels: Uint8Array;
+}
+
+/** What layMesa asks of the field besides its planes. */
+export interface MesaGround {
+  seed: number;
+  style: MesaStyle;
+  /** the tiles no mesa comes into: the start chunk and the ring of chunks round it */
+  keepOut: Span;
+  /** the desert climate, before anything here, known REGION_REACH and more around the span */
+  desert: (x: number, y: number) => boolean;
+  /** the ground's height noise against the Rock line: above it no form stands */
+  rocky: (x: number, y: number) => boolean;
+  /** the seed of the world's massifs, whose ground keeps its shape */
+  massifSeed: number;
+  /** the mountains' levels: where one is above 0 the ground keeps its shape */
+  raised: Uint8Array;
+}
+
+/** How far from water the ground keeps its shape, in tiles along either axis. */
+export const MESA_DRY = 2;
+
+/**
+ * Lays the mesa over the tiles of `span` of generation's field:
+ *
+ * - the climate of every tile of the region (mesaRegion over the desert) becomes Mesa, and its
+ *   biome with it where the biome was Desert: water, beach and mountain keep theirs;
+ * - the floor is Sand at level 0, but for water and the ground MESA_DRY tiles from it, and the
+ *   massifs' raised ground and mountains, which keep their terrain and level;
+ * - the forms (mesaForms) rise from it: Rock where a neighbour is lower, Sand on the flat tops.
+ *
+ * Tiles outside the region are not touched. The planes must be true FORM_CELL + MESA_DRY tiles
+ * around `span`, and `desert` REGION_REACH tiles further.
+ */
+export function layMesa(f: MesaField, span: Span, g: MesaGround) {
+  const { w, h, originX, originY, terrain, biome, climate, levels } = f;
+  const seed = mesaSeed(g.seed);
+  const reach = grow(span, FORM_CELL);
+  const region = mesaRegion(w, h, grow(reach, MESA_DRY), (x, y) => {
+    const k = g.keepOut;
+    if (x >= k.x0 && y >= k.y0 && x < k.x1 && y < k.y1) return false;
+    return g.desert(x, y) && mesaNoise(x + originX, y + originY, seed);
+  });
+  let any = false;
+  for (let y = span.y0; y < span.y1 && !any; y++)
+    for (let x = span.x0; x < span.x1 && !any; x++) any = region[y * w + x] === 1;
+  if (!any) return;
+  const wet = (x: number, y: number) => {
+    for (let dy = -MESA_DRY; dy <= MESA_DRY; dy++)
+      for (let dx = -MESA_DRY; dx <= MESA_DRY; dx++)
+        if (terrain[(y + dy) * w + x + dx] === Terrain.Water) return true;
+    return false;
+  };
+  const massif = (wx: number, wy: number) => massifAt(wx, wy, g.massifSeed) > MASSIF_LINE;
+  const free = (wx: number, wy: number) => {
+    const x = wx - originX;
+    const y = wy - originY;
+    // the tile and its neighbours in the region: floor lies between a form and the desert
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!region[(y + dy) * w + x + dx]) return false;
+        if (washAt(wx + dx, wy + dy, seed)) return false;
+      }
+    if (wet(x, y) || g.rocky(x, y)) return false;
+    return !(
+      massif(wx, wy) ||
+      massif(wx - 2, wy) ||
+      massif(wx + 2, wy) ||
+      massif(wx, wy - 2) ||
+      massif(wx, wy + 2)
+    );
+  };
+  // the forms on the span and one tile around it, which the rims read
+  const fw = span.x1 - span.x0 + 2;
+  const fh = span.y1 - span.y0 + 2;
+  const fx = span.x0 - 1;
+  const fy = span.y0 - 1;
+  const forms = mesaForms(fx + originX, fy + originY, fw, fh, seed, g.style, free);
+  for (let y = span.y0; y < span.y1; y++)
+    for (let x = span.x0; x < span.x1; x++) {
+      const i = y * w + x;
+      if (!region[i]) continue;
+      climate[i] = Biome.Mesa;
+      if (biome[i] === Biome.Desert) biome[i] = Biome.Mesa;
+      const j = (y - fy) * fw + x - fx;
+      const v = forms[j];
+      if (v) {
+        let rim = false;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) if (forms[j + dy * fw + dx] < v) rim = true;
+        terrain[i] = rim ? Terrain.Rock : Terrain.Sand;
+        levels[i] = v;
+        continue;
+      }
+      const t = terrain[i];
+      if (t === Terrain.Water || t === Terrain.Mountain || t === Terrain.Ice) continue;
+      if (biome[i] !== Biome.Mesa || g.raised[i] || wet(x, y)) continue;
+      terrain[i] = Terrain.Sand;
+      levels[i] = 0;
+    }
+}
+
+/** `s` grown by `d` tiles on every side. */
+const grow = (s: Span, d: number): Span => ({
+  x0: s.x0 - d,
+  y0: s.y0 - d,
+  x1: s.x1 + d,
+  y1: s.y1 + d,
+});

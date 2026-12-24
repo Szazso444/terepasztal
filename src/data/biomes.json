@@ -98,5 +98,15 @@
     "waterUseMul": 1,
     "speedMul": 0.9,
     "snowLevel": 14
+  },
+  {
+    "id": "mesa",
+    "name": "Mesa",
+    "desc": "Red rock country of table mountains and canyons. Quarries dig well, pumps find very little water, steam engines drink more.",
+    "production": { "quarry": 1.4, "pump": 0.4, "farm": 0.5 },
+    "trackCostMul": 1,
+    "waterUseMul": 1.5,
+    "speedMul": 1,
+    "snowLevel": 16
   }
 ]

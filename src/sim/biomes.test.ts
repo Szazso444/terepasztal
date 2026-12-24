@@ -142,10 +142,11 @@ describe('the biome table', () => {
       river: 14,
       beach: 14,
       mountain: 14,
+      mesa: 16,
     });
   });
 
-  it('appends Lake, River, Beach and Mountain with their approved effects', () => {
+  it('appends Lake, River, Beach, Mountain and Mesa with their approved effects', () => {
     const effects = BIOME_DEFS.slice(6).map((d) => ({
       id: d.id,
       production: Object.entries(d.production),
@@ -176,8 +177,25 @@ describe('the biome table', () => {
         waterUseMul: 1,
         speedMul: 0.9,
       },
+      {
+        id: 'mesa',
+        production: [
+          ['quarry', 1.4],
+          ['pump', 0.4],
+          ['farm', 0.5],
+        ],
+        trackCostMul: 1,
+        waterUseMul: 1.5,
+        speedMul: 1,
+      },
     ]);
-    expect(BIOME_DEFS.slice(6).map((d) => d.name)).toEqual(['Lake', 'River', 'Beach', 'Mountain']);
+    expect(BIOME_DEFS.slice(6).map((d) => d.name)).toEqual([
+      'Lake',
+      'River',
+      'Beach',
+      'Mountain',
+      'Mesa',
+    ]);
   });
 });
 

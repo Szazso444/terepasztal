@@ -17,7 +17,7 @@ import {
   type LandmarkSite,
 } from './landmarks';
 import { generateMap } from './mapgen';
-import { Biome, BIOME_NAMES, Terrain, climateAtIndex, type GameMap } from './tiles';
+import { Biome, BIOME_NAMES, Terrain, climateAtIndex, isArid, type GameMap } from './tiles';
 
 // The twelve sites as the data has them; the world code takes the rows as they are.
 const SITES = raw as unknown as LandmarkSite[];
@@ -269,6 +269,12 @@ describe('order independence', () => {
 });
 
 /** The rule of a site, checked on whole-map arrays the way the measure script does. */
+/** A tile's climate by the name a site rule asks for: the mesa is desert country to a site. */
+const siteClimate = (map: GameMap, k: number) => {
+  const c = climateAtIndex(map, k);
+  return BIOME_NAMES[isArid(c) ? Biome.Desert : c];
+};
+
 function ruleHolds(map: GameMap, lv: Uint8Array, s: LandmarkSite, x: number, y: number): boolean {
   const { w, d, rule: r } = s;
   const at = (i: number, j: number) => j * map.w + i;
@@ -283,7 +289,7 @@ function ruleHolds(map: GameMap, lv: Uint8Array, s: LandmarkSite, x: number, y: 
     case 'none':
       return true;
     case 'climateAll':
-      return win(0, (k) => BIOME_NAMES[climateAtIndex(map, k)] !== r.climate) === 0;
+      return win(0, (k) => siteClimate(map, k) !== r.climate) === 0;
     case 'near':
       return (
         win(r.r, (k) =>
@@ -292,7 +298,7 @@ function ruleHolds(map: GameMap, lv: Uint8Array, s: LandmarkSite, x: number, y: 
             : r.what === 'lake'
               ? map.biome[k] === Biome.Lake
               : r.what === 'desert'
-                ? climateAtIndex(map, k) === Biome.Desert
+                ? isArid(climateAtIndex(map, k))
                 : map.terrain[k] === Terrain.Rock || map.terrain[k] === Terrain.Mountain,
         ) > 0
       );
@@ -303,9 +309,7 @@ function ruleHolds(map: GameMap, lv: Uint8Array, s: LandmarkSite, x: number, y: 
     case 'cliff':
       return win(r.r, (k) => lv[k] >= lv[at(x, y)] + r.levels) > 0;
     case 'fourClimates':
-      return r.climates.every(
-        (c) => win(r.r, (k) => BIOME_NAMES[climateAtIndex(map, k)] === c) > 0,
-      );
+      return r.climates.every((c) => win(r.r, (k) => siteClimate(map, k) === c) > 0);
   }
 }
 
@@ -467,7 +471,7 @@ function hasBoth(map: GameMap, cx: number, cy: number): boolean {
   for (let y = 0; y < C; y++)
     for (let x = 0; x < C; x++) {
       const c = climateAtIndex(map, (cy * C - map.originY + y) * map.w + cx * C - map.originX + x);
-      desert ||= c === Biome.Desert;
+      desert ||= isArid(c);
       taiga ||= c === Biome.Taiga;
     }
   return desert && taiga;

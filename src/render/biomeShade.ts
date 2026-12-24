@@ -1,5 +1,13 @@
+const MESA: Readonly<Partial<Record<number, string>>> = {
+  2: '#a85a36',
+  4: '#8a3f2a',
+  5: '#c4764a',
+};
+
 /** Cool taiga, muddy swamp, pale desert: tint the terrain colour by biome (grass/forest only). */
 export function biomeShade(css: string, biome: number, terrain: number): string {
+  // the mesa: red on its sand (5), its rock (4) and the hills it took over (2)
+  if (biome === 10) return MESA[terrain] ?? css;
   if (terrain !== 0 && terrain !== 1) return css;
   const m = /^#([0-9a-f]{6})$/i.exec(css);
   if (!m) return css;

@@ -24,6 +24,7 @@ import {
   massifWander,
   sculptMountains,
 } from './mountains';
+import { MESA_STYLE, layMesa, type MesaStyle } from './mesa';
 
 export interface MapGenParams {
   w: number;
@@ -525,14 +526,16 @@ function smoothBiomes(src: Uint8Array, dst: Uint8Array, w: number, h: number, s:
  * The world of `seed`. `supply` is the production chain the game will run: the terrain, biome,
  * climate and variant planes and the decorations are the same for both, and only the full chain
  * adds oil fields and the start chunk's seeps over the props. It is an argument, not a map
- * parameter, so it never reaches the saved `MapGenParams`.
+ * parameter, so it never reaches the saved `MapGenParams`. `mesa` is how tall the mesa's rock
+ * stands (mesa.ts), or null for the world with no mesa; no game passes it.
  */
 export function generateMap(
   seed: number,
   p: Partial<MapGenParams> = {},
   supply: SupplyMode = DEFAULT_SUPPLY,
+  mesa: MesaStyle | null = MESA_STYLE,
 ): GameMap {
-  return generateMapPlanes(seed, p, supply).map;
+  return generateMapPlanes(seed, p, supply, mesa).map;
 }
 
 /**
@@ -566,6 +569,7 @@ export function generateMapPlanes(
   seed: number,
   p: Partial<MapGenParams> = {},
   supply: SupplyMode = DEFAULT_SUPPLY,
+  mesa: MesaStyle | null = MESA_STYLE,
 ): MapPlanes {
   const params = { ...DEFAULT_MAP_PARAMS, ...p };
   const map = emptyMap(seed, params.w, params.h, Terrain.Grass, params.originX, params.originY);
@@ -676,7 +680,26 @@ export function generateMapPlanes(
   const pass = river.map((r, i) => r | lake[i]);
   const sea = seaWater(field, pass, grow(shoreSpan, 1));
   seaShore(field, sea, shoreSpan);
+  // the mesa takes its share of the desert, over everything the passes above made of it; the
+  // climate gets a plane of its own, as f.biome is what the field's passes read
+  const climate = f.biome.slice();
+  field.climate = climate;
   field.biome = biomeRules(field, river, sea, inMap);
+  // the ground before the mesa, which the oil below is laid on
+  const before = mesa ? terrain.slice() : terrain;
+  if (mesa)
+    layMesa({ ...field, climate, levels }, inMap, {
+      seed,
+      style: mesa,
+      keepOut: grow(start, rs),
+      desert: (x, y) => f.biome[y * w + x] === Biome.Desert,
+      rocky: (x, y) => {
+        f.need(x, y, ELEV);
+        return f.elev[y * w + x] > params.rockLevel;
+      },
+      massifSeed: seeds.massif,
+      raised,
+    });
   // the waterfalls of the map's tiles, read on the field, where a river tile at the map's edge has
   // the tile it runs into
   const feature = new Uint8Array(w * h);
@@ -695,7 +718,7 @@ export function generateMapPlanes(
   // crop the map out of the field
   map.terrain = cropPlane(terrain, w, mw, mh);
   map.biome = cropPlane(field.biome, w, mw, mh);
-  map.climate = cropPlane(f.biome, w, mw, mh);
+  map.climate = cropPlane(climate, w, mw, mh);
   map.generatedLevel = cropPlane(levels, w, mw, mh);
   map.waterSurface = cropPlane(water.surface, w, mw, mh);
   map.flow = cropPlane(water.flow, w, mw, mh);
@@ -707,9 +730,14 @@ export function generateMapPlanes(
   // field (decorations are never wheat or oil). The oil is worked out first, as the full chain
   // lays it, for the wheat to keep off in either chain: oil never cuts a field, and both chains
   // grow the same wheat.
-  const oil: GameMap = { ...field, props: new Map() };
+  // (a field centred on the mesa reaches tiles beyond it, so the oil reads the ground as it was
+  // before the mesa, and gives way where the mesa stood rock on it)
+  const oil: GameMap = { ...field, terrain: before, props: new Map() };
   oilFields(oil, seed, oilCentres, 'full');
   startDeposits(oil, start, 'full');
+  if (mesa)
+    for (const i of oil.props.keys())
+      if (terrain[i] === Terrain.Rock && before[i] !== Terrain.Rock) oil.props.delete(i);
   wheatFields(field, seed, oilCentres, scx, scy, oil.props);
   if (supply === 'full') for (const [i, list] of oil.props) field.props.set(i, list);
   for (const [i, list] of field.props) {
@@ -1693,6 +1721,7 @@ export function decorateProps(
           else if (b === Biome.Plains)
             kind = pick < 0.12 ? 'maple' : a > 0.6 ? 'oak' : a > 0.3 ? 'tree' : 'birch';
           else if (b === Biome.Desert) kind = pick < 0.6 ? 'acacia' : 'deadtree';
+          else if (b === Biome.Mesa) kind = 'deadtree';
           else if (pick < 0.24) kind = 'beech';
           else if (pick < 0.34) kind = 'maple';
           else kind = a > 0.7 ? 'pine' : a > 0.45 ? 'oak' : a > 0.2 ? 'tree' : 'birch';
@@ -1720,7 +1749,13 @@ export function decorateProps(
         tree = hash2(wx, wy, seed + 23);
       let kind: PropKind | null = null;
       let variants = 3;
-      if (t === Terrain.Grass) {
+      if (b === Biome.Mesa) {
+        // cactus, dry shrub, boulder and dead tree, on sand as on grass
+        if (r > 0.9) {
+          kind = r > 0.98 ? 'deadtree' : r > 0.955 ? 'boulder' : r > 0.93 ? 'cactus' : 'dryshrub';
+          if (kind === 'deadtree' || kind === 'dryshrub') variants = 2;
+        }
+      } else if (t === Terrain.Grass) {
         if (b === Biome.Swamp) {
           if (r > 0.86) {
             kind = r > 0.97 ? 'deadtree' : 'reeds';

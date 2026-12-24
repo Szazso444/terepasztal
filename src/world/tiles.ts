@@ -25,7 +25,8 @@ export const TERRAIN_NAMES = [
  * Ids are stored in saves (src/world/chunks.ts), so they are appended and never renumbered. Plains
  * to Ocean are climates: generation picks one for every tile. Lake, River, Beach and Mountain are
  * landforms a tile's climate is relabelled to (generateMap's biome rules); the climate stays
- * readable under them (climateAt).
+ * readable under them (climateAt). Mesa is a climate too, cut out of the desert after those rules
+ * (mesa.ts).
  */
 export const enum Biome {
   Plains = 0,
@@ -42,6 +43,8 @@ export const enum Biome {
   Beach = 8,
   /** a mountain and the rock of its field */
   Mountain = 9,
+  /** dry red country of table mountains and canyons, in the desert (mesa.ts) */
+  Mesa = 10,
 }
 export const BIOME_NAMES = [
   'plains',
@@ -54,17 +57,29 @@ export const BIOME_NAMES = [
   'river',
   'beach',
   'mountain',
+  'mesa',
 ] as const;
-/** The climates, ids 0 to CLIMATES - 1: the biomes generation picks before any landform rule. */
+/**
+ * Ids 0 to CLIMATES - 1 are the climates generation picks and smooths before any landform rule.
+ * Mesa is a climate as well, with its id after the landforms' (isClimate).
+ */
 export const CLIMATES = 6;
+/** Whether `b` can stand on the climate plane. */
+export function isClimate(b: number): boolean {
+  return (b >= 0 && b < CLIMATES) || b === Biome.Mesa;
+}
+/** Dry country, desert or mesa: what has no rule of its own for the mesa asks this. */
+export function isArid(b: number): boolean {
+  return b === Biome.Desert || b === Biome.Mesa;
+}
 
 /**
  * What climate `b` makes of low land, `wooded` where it has the trees for a forest: sand in the
- * desert, grass in a swamp and on an island, grass or forest elsewhere. Map generation asks it of
+ * desert and the mesa, grass in a swamp and on an island, grass or forest elsewhere. Map generation asks it of
  * the ground below the hills (Field.genGround) and of the low part of a massif (coverMountains).
  */
 export function lowGround(b: Biome, wooded: boolean): Terrain {
-  if (b === Biome.Desert) return Terrain.Sand;
+  if (isArid(b)) return Terrain.Sand;
   if (b === Biome.Swamp || b === Biome.Ocean) return Terrain.Grass;
   return wooded ? Terrain.Forest : Terrain.Grass;
 }

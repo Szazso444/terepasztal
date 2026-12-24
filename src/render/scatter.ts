@@ -1,5 +1,12 @@
 import { hash2 } from '../engine/rng';
-import { Biome, Terrain, type GameMap, type PropInstance, type PropKind } from '../world/tiles';
+import {
+  Biome,
+  isArid,
+  Terrain,
+  type GameMap,
+  type PropInstance,
+  type PropKind,
+} from '../world/tiles';
 import { levelAt } from '../world/elevation';
 import { isTree } from './assetScale';
 import { clusterDensity, clusterNoise, clustersOn, type ClusterFamily } from './clusters';
@@ -81,7 +88,7 @@ export function scatterFor(
   const t = map.terrain[i] as Terrain;
   if (t !== Terrain.Grass && t !== Terrain.Hill && t !== Terrain.Sand) return [];
   if (map.props.has(i) || ctx.occupied(x, y) || ctx.city(x, y) || onWall(map, x, y)) return [];
-  const b = map.biome[i] as Biome,
+  const b = (isArid(map.biome[i]) ? Biome.Desert : map.biome[i]) as Biome,
     wx = x + map.originX,
     wy = y + map.originY,
     r = hash2(wx, wy, map.seed + 1301),

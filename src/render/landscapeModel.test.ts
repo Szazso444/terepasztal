@@ -129,6 +129,7 @@ describe('the biome to material table', () => {
       'river',
       'beach',
       'mountain',
+      'mesa',
     ]);
   });
   it('maps lake and river to water, beach to sand and mountain to rock', () => {
@@ -139,7 +140,7 @@ describe('the biome to material table', () => {
     expect([Material.Water, Material.Sand, Material.Rock]).toEqual([5, 6, 7]);
   });
   it('gives an id it does not know plains grass, not the material with the same number', () => {
-    for (const id of [10, 11, 99, 255, -1, 0.5, NaN]) {
+    for (const id of [11, 12, 99, 255, -1, 0.5, NaN]) {
       expect(biomeMaterial(id)).toBe(Material.Grass);
       expect(groundMaterial(id)).toBe(Material.Grass);
     }
@@ -271,7 +272,7 @@ describe('the snow line and the ground between stones', () => {
   });
   it('start from the snow levels the content had when this was written', () => {
     expect(SNOW_LEVELS.slice(0, 6)).toEqual([14, 14, 16, 12, 14, 14]);
-    expect(SNOW_LEVELS.slice(6)).toEqual([14, 14, 14, 14]);
+    expect(SNOW_LEVELS.slice(6)).toEqual([14, 14, 14, 14, 16]);
   });
 });
 
@@ -299,7 +300,7 @@ describe('the material table against the surface sheet', () => {
   });
   it('keeps the first five biomes on their own cell and ocean on plains grass', () => {
     expect(BIOME_MATERIAL.slice(0, 6)).toEqual([0, 1, 2, 3, 4, 0]);
-    expect(BIOME_MATERIAL.slice(6)).toEqual([5, 5, 6, 7]);
+    expect(BIOME_MATERIAL.slice(6)).toEqual([5, 5, 6, 7, 2]);
   });
 });
 
@@ -330,7 +331,7 @@ const build = (m: Mixed): LandscapeMap => ({
 /** Seeds 1 to 400: a case is a handful of tiles, cheap enough to run hundreds. */
 const MIXED_SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
 /** Biome ids the content does not define, which a map from a later version could still hold. */
-const STRAY_IDS = [10, 11, 99, 255];
+const STRAY_IDS = [11, 12, 99, 255];
 
 /** Tiles of random terrain and biome (a stray id now and then), and a climate plane half the time. */
 function genMixed(rng: Rng, strays: boolean): Mixed {

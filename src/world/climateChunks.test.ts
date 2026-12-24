@@ -12,7 +12,7 @@ import {
 } from './chunks';
 import { generateMap, type MapGenParams } from './mapgen';
 import { oldChunkText, textOf } from './oldChunkTexts';
-import { Biome, CLIMATES, climateAt, type GameMap } from './tiles';
+import { Biome, CLIMATES, climateAt, isClimate, type GameMap } from './tiles';
 
 // The climate plane in stored chunks (#354, with #339's chunk rule): chunks stored before the
 // plane keep their biomes and read their climate as their biome; chunks generated after store the
@@ -176,7 +176,7 @@ describe('a world stored before the climate plane', () => {
       expect(loaded.added).toEqual([]);
       expect(loaded.chunks).toEqual(old);
       expect([...loaded.map.biome]).toEqual([...made.map.biome]);
-      expect(loaded.map.biome.every((b) => b < CLIMATES)).toBe(true);
+      expect(loaded.map.biome.every(isClimate)).toBe(true);
       expect([...loaded.map.climate!]).toEqual([...loaded.map.biome]);
       // grown by a ring under today's generation: the old chunks as they were, the new ones today's
       const grown = { w: 160, h: 160, originX: -32, originY: -32 };
@@ -238,7 +238,7 @@ describe('the climate plane in a save', () => {
     let landforms = 0;
     for (const text of Object.values(chunks)) {
       const c = decodeChunk(text)!;
-      expect(c.climate.every((v) => v < CLIMATES)).toBe(true);
+      expect(c.climate.every(isClimate)).toBe(true);
       landforms += c.biome.filter((b) => b >= Biome.Lake).length;
     }
     // while the biome plane beside it holds landforms
