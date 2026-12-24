@@ -272,8 +272,7 @@ export function sortQueued(items: Child[], queued: readonly Child[], maxMoved: n
   // Outside the ranges nothing changes place, and each range keeps its own items: those that stood
   // in it (`first`..`end` by where they stood) are those that go into it (the same by depth).
   for (let s = 0, first = 0; s < spans.length; s += 2) {
-    const a = spans[s],
-      b = spans[s + 1];
+    const b = spans[s + 1];
     let end = first;
     while (end < k && stood[end] <= b) end++;
     // close the kept items up to the front of the range
