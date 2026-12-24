@@ -370,6 +370,38 @@
     "gauge": "maglev"
   },
   {
+    "id": "scmaglev_car",
+    "class": "hydrofoil",
+    "name": "L0 Car",
+    "rarity": "SR",
+    "era": "A short, narrow saloon with small windows, built for speed before room.",
+    "body": "coach",
+    "paint": "iron",
+    "bogieStyle": "none",
+    "carries": "people",
+    "capacity": 32,
+    "weight": 8,
+    "tier": 4,
+    "size": "small",
+    "gauge": "maglev"
+  },
+  {
+    "id": "maglev_freight",
+    "class": "hydrofoil",
+    "name": "Maglev Freight Car",
+    "rarity": "SR",
+    "era": "A smooth closed van for light goods that are in a hurry.",
+    "body": "box",
+    "paint": "iron",
+    "bogieStyle": "none",
+    "carries": "bulk",
+    "capacity": 40,
+    "weight": 8,
+    "tier": 4,
+    "size": "medium",
+    "gauge": "maglev"
+  },
+  {
     "id": "maint_wagon_narrow",
     "class": "corvette",
     "name": "Narrow Maintenance Wagon",

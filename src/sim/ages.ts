@@ -18,7 +18,7 @@
  *
  * What each age opens is worked out from the data (`ageNews` in src/ui/ageNews.ts), not listed here.
  * Today Nuclear and Hyper open nothing but the next building level; Magnetic opens the maglev
- * guideway, its depot and one engine and wagon recipe each, besides the level. Every age asks
+ * guideway, its depot and its two sets with their cars, the Plastics Works and the level. Every age asks
  * for `served` residents, at one house level more than the age before; the other goal kinds exist
  * for `ages.json` but no age uses them. Code that picks amounts or
  * payouts by the age number reads it through `railAge`, which stops at Electric.
