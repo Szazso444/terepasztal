@@ -14,11 +14,12 @@ import type { AtlasRegistry } from '../engine/atlas';
 import {
   LV_INSULATORS,
   LV_INSULATORS_FRAME,
+  MAST,
   SERVICE_BRACKET_FRAME,
   TAKEOFF,
   takeoffFrame,
 } from '../art/electric';
-import { setOwnTint, steelNight } from './atmosphere';
+import { setOwnTint, steelNight, steelShare } from './atmosphere';
 import {
   drawInsulator,
   moonlit,
@@ -45,14 +46,21 @@ const EARTH_M = 17;
 const POLE_ARM = { h: 5.7, half: 0.9 };
 /** The arm of the tall pole that carries a line over the rails, clear of the contact wire. */
 export const TALL_ARM_M = 10.6;
+/** The highest a pole is drawn; its picture is stretched from `TALL_ARM_M`. */
+const HIGHEST_ARM_M = 17.5;
+/** The carrier wire over the rail, metres, and the clear strip a pole's arm leaves above it, px. */
+const CARRIER_M = MAST.carrier,
+  CLEAR_PX = 11;
 /** where the pole stands beside its tile, in tiles (`decorOffset`) */
 const POLE_AT = { x: 0.3, y: -0.3 };
 /**
  * How far outside a plant's footprint its take-off stands, tiles: clear of the front and its doors
  * where the line leaves room, and at least `TAKEOFF_NEAR`.
  */
-const TAKEOFF_OUT = 0.7,
-  TAKEOFF_NEAR = 0.2,
+const TAKEOFF_OUT = 1,
+  TAKEOFF_NEAR = 0.6,
+  /** how many times its picture's height the take-off is drawn */
+  TAKEOFF_TALL = 1.25,
   /** the ground left between the take-off and the post it leads to */
   TAKEOFF_ROOM = 1.6;
 /**
@@ -85,6 +93,8 @@ const PYLON_LAYER = 20,
 const GABLE = { h: 1.8, out: 0.3 };
 /** The little insulator it ends on, under the eaves. */
 const INSULATOR = 0x7d3c30;
+/** How far off its tile's place a pole beside a Battery is drawn, tiles. */
+const OFF_BATTERY = 0.35;
 /** How far inside a plant's footprint its wall stands, tiles. */
 const WALL_INSET = 0.25;
 /** How far from its tile a pole powers a house, tiles. */
@@ -295,7 +305,7 @@ function ties(
 function insulators(end: PowerNode, post: PowerNode, ground: Ground, axisOf: AxisOf): Tie[] {
   if (end.battery) return BATTERY.phases.map((p) => batteryTie(end, ground, p));
   const s = stand(end, post, axisOf);
-  return TAKEOFF.across.map((m) => tieAt(end, ground, s.at, s.side, m, TAKEOFF.at));
+  return TAKEOFF.across.map((m) => tieAt(end, ground, s.at, s.side, m, TAKEOFF.at * TAKEOFF_TALL));
 }
 
 /** The middle of a Battery's footprint on the ground, and a point of its picture from there. */
@@ -305,15 +315,16 @@ function batteryTie(n: PowerNode, ground: Ground, p: Point): Tie {
   return { p: { x: mid.p.x + p.x, y: mid.p.y + p.y }, at: c };
 }
 
-/** Does the straight line from tile a to tile b pass over rails between its ends? */
-function overRails(a: Vec2, b: Vec2, onTrack: (x: number, y: number) => boolean) {
+/** The tiles of rail the straight line from tile a to tile b passes over between its ends. */
+function overRails(a: Vec2, b: Vec2, onTrack: (x: number, y: number) => boolean): Vec2[] | null {
+  const rails: Vec2[] = [];
   const steps = Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) * 4);
   for (let i = 1; i < steps; i++) {
     const x = Math.round(a.x + ((b.x - a.x) * i) / steps),
       y = Math.round(a.y + ((b.y - a.y) * i) / steps);
-    if (onTrack(x, y)) return true;
+    if (onTrack(x, y) && !rails.some((r) => r.x === x && r.y === y)) rails.push({ x, y });
   }
-  return false;
+  return rails.length ? rails : null;
 }
 
 /** Do the straight chords a-b and c-d cross? */
@@ -562,6 +573,8 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
     pts,
     shade,
     width: WIDTHS[w.kind],
+    // from far off the three phases left must still join the pylons
+    ...(w.kind === 'high' && { minSolid: 0.85, minPx: 1.25 }),
     // the earth wire is the palest, and the phases beyond the pylon paler than the near ones
     ...(w.kind === 'earth' && { fade: 0.6 }),
     ...(w.kind === 'high' && w.side < 0 && { fade: 0.8 }),
@@ -592,7 +605,7 @@ export class PowerLines {
     if (Math.abs(night - this.night) < 0.04) return;
     this.night = night;
     for (const [mesh, day] of this.wires) setOwnTint(mesh, moonlit(day, night), 1 - night);
-    for (const s of this.steel) setOwnTint(s, steelNight(night));
+    for (const s of this.steel) setOwnTint(s, steelNight(night), steelShare(night));
   }
 
   /** The screen scale moved: every wire keeps at least a pixel. */
@@ -668,6 +681,34 @@ export class PowerLines {
   onTrack: (x: number, y: number) => boolean = () => false;
   private tall = new Set<string>();
 
+  private heights = new Map<string, number>();
+  private nudges = new Map<string, Point>();
+
+  /** How many times its picture's height the tall pole on (x, y) is drawn. */
+  stretch(x: number, y: number) {
+    return (this.heights.get(`${x},${y}`) ?? TALL_ARM_M) / TALL_ARM_M;
+  }
+
+  /** How far the pole on (x, y) is drawn from its place, px: clear of a Battery beside it. */
+  nudge(x: number, y: number): Point {
+    return this.nudges.get(`${x},${y}`) ?? { x: 0, y: 0 };
+  }
+
+  /**
+   * The arm a tall pole on (x, y) needs, metres, to stay over the wires of the rails on the tile
+   * (rx, ry) of its line: a rail behind the pole is higher on the screen, and its wires with it.
+   */
+  private armOver(x: number, y: number, rx: number, ry: number): number {
+    const px = x + POLE_AT.x,
+      py = y + POLE_AT.y,
+      column = px - py + (poleShift(x, y) + this.nudge(x, y).x) / 32,
+      along = this.onTrack(rx - 1, ry) || this.onTrack(rx + 1, ry),
+      // the screen height of that rail in the pole's column of the screen
+      rail = along ? (column + 2 * ry) * 16 : (2 * rx - column) * 16,
+      foot = (px + py) * 16 + this.nudge(x, y).y;
+    return Math.min(HIGHEST_ARM_M, (foot - rail + CARRIER_M * M + CLEAR_PX) / M);
+  }
+
   /** Whether the pole on tile (x, y) stood tall in the last build. */
   isTall(x: number, y: number) {
     return this.tall.has(`${x},${y}`);
@@ -693,12 +734,42 @@ export class PowerLines {
       }
     const axisOf: AxisOf = (n) => lineAxis(n, reached.get(n) ?? []);
     this.tall.clear();
+    this.heights.clear();
+    this.nudges.clear();
+    // a pole right beside a Battery is drawn a little off it, clear of its gantry
+    for (const e of edges)
+      for (const [end, n] of [
+        [e.a, e.b],
+        [e.b, e.a],
+      ]) {
+        if (!end.battery || isEnd(n) || n.pylon) continue;
+        const c = centre(end),
+          dx = n.x - c.x,
+          dy = n.y - c.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) > 1.6) continue;
+        const d = Math.hypot(dx, dy) || 1;
+        this.nudges.set(
+          `${n.x},${n.y}`,
+          tileToWorld((dx / d) * OFF_BATTERY, (dy / d) * OFF_BATTERY),
+        );
+      }
     for (const e of edges) {
       if (e.a.pylon || e.b.pylon) continue;
-      if (overRails(centre(e.a), centre(e.b), this.onTrack))
-        for (const n of [e.a, e.b]) if (!isEnd(n)) this.tall.add(`${n.x},${n.y}`);
+      const crossed = overRails(centre(e.a), centre(e.b), this.onTrack);
+      if (!crossed) continue;
+      for (const n of [e.a, e.b]) {
+        if (isEnd(n)) continue;
+        const key = `${n.x},${n.y}`;
+        this.tall.add(key);
+        for (const rail of crossed)
+          this.heights.set(
+            key,
+            Math.max(this.heights.get(key) ?? TALL_ARM_M, this.armOver(n.x, n.y, rail.x, rail.y)),
+          );
+      }
     }
-    const armOf: ArmOf = (n) => (this.isTall(n.x, n.y) ? TALL_ARM_M : POLE_ARM.h);
+    const armOf: ArmOf = (n) =>
+      this.isTall(n.x, n.y) ? (this.heights.get(`${n.x},${n.y}`) ?? TALL_ARM_M) : POLE_ARM.h;
     // what sorts at one depth in one colour is one picture: the spans that meet at a post mostly do
     const hung = new Map<string, { strokes: Stroke[]; tint: number; z: number; thins: boolean }>(),
       hang = (strokes: Stroke[], tint: number, z: number, thins: boolean) => {
@@ -853,11 +924,12 @@ export class PowerLines {
     const f = this.atlas.get(frame),
       s = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
     s.anchor.set(f.anchorX, f.anchorY);
+    s.scale.y = TAKEOFF_TALL;
     s.position.copyFrom(over(n, this.ground, t.at, 0).p);
     s.zIndex = z;
     this.drawn.push(s);
     this.steel.add(s);
-    setOwnTint(s, steelNight(this.night));
+    setOwnTint(s, steelNight(this.night), steelShare(this.night));
     this.wallLeads(n, t, z);
   }
 
@@ -872,7 +944,7 @@ export class PowerLines {
     if (!front) return;
     const side = t.axis === 'x' ? { x: 0, y: 1 } : { x: 1, y: 0 },
       strokes: Stroke[] = TAKEOFF.across.map((m) => {
-        const top = tieAt(n, this.ground, t.at, side, m, TAKEOFF.at),
+        const top = tieAt(n, this.ground, t.at, side, m, TAKEOFF.at * TAKEOFF_TALL),
           wall =
             t.axis === 'x'
               ? { x: n.x + w - 0.5 - WALL_INSET, y: top.at.y }

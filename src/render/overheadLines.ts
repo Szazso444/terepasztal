@@ -10,7 +10,7 @@ import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import type { AtlasRegistry } from '../engine/atlas';
 import type { SupplyKind } from '../sim/catenary';
 import { mastFrame, MAST_TURNS, shedAnchorFrame, STAY_ANCHOR_FRAME } from '../art/electric';
-import { setOwnTint, steelNight } from './atmosphere';
+import { setOwnTint, steelNight, steelShare } from './atmosphere';
 import {
   drawInsulator,
   moonlit,
@@ -38,6 +38,9 @@ import {
 
 export { WIRE_DEAD, WIRE_LIVE };
 const STEEL = 0x8a9097;
+/** The moonlight on a mast's edge, and how solid at deep night. */
+const RIM_TINT = 0x6f7f9c,
+  RIM_ALPHA = 0.8;
 const STEEL_DARK = 0x565c64;
 /** Tiles of straight wire drawn as one picture. */
 const ALONG = 2;
@@ -79,6 +82,9 @@ interface Item {
   steel?: boolean;
   /** a wire's colour by day */
   wire?: number;
+  /** a mast's left edge and brackets, which the moon catches */
+  edge?: Stroke[];
+  lit?: StrokeMesh;
 }
 
 /** Where the contact wire crosses a collector: its drawn point and the piece's supply. */
@@ -162,10 +168,31 @@ export class OverheadLines {
     for (const item of this.items.values()) this.shade(item);
   }
 
+  /** At night a mast's left edge and brackets take the wires' cool light. */
+  private rim(item: Item) {
+    if (!item.edge) return;
+    if (this.night < 0.3) {
+      item.lit?.destroy();
+      item.lit = undefined;
+      return;
+    }
+    if (!item.lit) {
+      item.lit = this.stroked(item.edge, RIM_TINT);
+      item.lit.label = 'emissive';
+      item.lit.tint = RIM_TINT;
+    }
+    item.lit.alpha = RIM_ALPHA * this.night;
+    item.lit.zIndex = item.view.zIndex + 0.0005;
+  }
+
   private shade(item: Item) {
-    if (item.steel) setOwnTint(item.view, steelNight(this.night));
-    if (item.wire !== undefined)
+    if (item.steel) setOwnTint(item.view, steelNight(this.night), steelShare(this.night));
+    if (item.wire !== undefined) {
       setOwnTint(item.view, moonlit(item.wire, this.night), 1 - this.night);
+      // dark over the pale ballast by day; by night lit from above like every wire
+      if (item.view instanceof StrokeMesh) item.view.setFlat(this.night < 0.5);
+    }
+    this.rim(item);
   }
 
   /** The screen scale moved: every wire keeps at least a pixel. */
@@ -243,6 +270,7 @@ export class OverheadLines {
   private drop(item: Item) {
     this.raised.delete(item);
     this.wanted.delete(item);
+    item.lit?.destroy();
     item.view.destroy({ children: true });
   }
 
@@ -283,6 +311,8 @@ export class OverheadLines {
       off = Math.abs(m.toTrack - Math.round(m.toTrack / turn) * turn),
       frame = mastFrame(m.toTrack);
     // a picture's bracket is at the open line's height
+    // the post at a line's end carries no bracket
+    if (m.end) return this.atlas?.has('structures/mast_post') ? 'structures/mast_post' : null;
     return !m.low && off < 0.2 && Math.abs(m.reach - MAST_REACH) < 0.02 && this.atlas?.has(frame)
       ? frame
       : null;
@@ -292,9 +322,26 @@ export class OverheadLines {
     const view = this.layer.addChild(
       mastPicture(this.atlas, m.base, this.pictured(m) ?? 'structures/mast_post'),
     );
+    const left = m.base.x - 1.3,
+      post: Stroke = {
+        pts: [
+          { x: left, y: m.base.y - 1 },
+          { x: left, y: m.base.y - MAST_M * M_PX },
+        ],
+        width: 0.6,
+        fine: true,
+      };
     return {
       view,
       steel: true,
+      edge: [
+        post,
+        ...m.arm.slice(1, 3).map((pts) => ({
+          pts: pts.map((p) => ({ x: p.x, y: p.y - 0.7 })),
+          width: 0.5,
+          fine: true,
+        })),
+      ],
       z: depthKey(m.foot.x, m.foot.y, MAST_LAYER),
       way: m.far ? 'under' : 'over',
       at: [m.over],
@@ -430,7 +477,7 @@ export class OverheadLines {
   private shackles(e: WireEnd): Omit<Item, 'sig'> {
     const g = this.layer.addChild(new Graphics({ cullable: true }));
     for (const [from, to] of [e.contact, e.carrier])
-      drawInsulator(g, lerp(from.x, to.x, 0.75), lerp(from.y, to.y, 0.75));
+      drawInsulator(g, lerp(from.x, to.x, 0.82), lerp(from.y, to.y, 0.82));
     return {
       view: g,
       z: depthKey(e.foot.x, e.foot.y, MAST_LAYER) + 0.004,
@@ -529,6 +576,7 @@ export class OverheadLines {
     for (const item of this.raised)
       if (!this.wanted.has(item)) {
         item.view.zIndex = item.z;
+        if (item.lit) item.lit.zIndex = item.z + 0.0005;
         this.raised.delete(item);
       }
     for (const item of this.wanted) {
@@ -537,6 +585,7 @@ export class OverheadLines {
         item.way === 'over' ? Math.max(item.z, item.want) : Math.min(item.z, item.want),
       );
       if (item.view.zIndex !== z) item.view.zIndex = z;
+      if (item.lit) item.lit.zIndex = z + 0.0005;
       this.raised.add(item);
     }
   }

@@ -20,8 +20,10 @@ export const CARRIER_M: number = MAST.carrier;
 /** The carrier hangs this far lower midway than at its supports. */
 export const CARRIER_MID_M = CARRIER_M - 0.8;
 export const MAST_M: number = MAST.height;
-/** At a line's end the contact wire is made fast this far under the carrier, on the mast's top. */
-const END_DROP = 0.4;
+/** How far past the end of the track the post stands that the wires end on, past its buffer stop. */
+const END_OUT = 0.75,
+  /** and how far past the post its stay's block lies, tiles */
+  END_STAY = 0.45;
 /** The feeder lies on an insulator this far over a mast's top. */
 export const FEEDER_M = MAST_M + 0.35;
 /** A mast's foot from the centre line of its track, tiles. */
@@ -135,6 +137,8 @@ export interface MastPlan {
   reach: number;
   /** the bracket and what hangs from it, screen polylines */
   arm: Vec2[][];
+  /** the post beyond the end of the track that both wires run straight to: no bracket */
+  end?: boolean;
   /** at a line's end: the stay to the ground, and the block it is made fast to */
   anchor: boolean;
   stay: { from: Vec2; to: Vec2; foot: Vec2; at: Vec2 } | null;
@@ -147,10 +151,10 @@ export interface MastPlan {
   live: boolean;
 }
 
-/** Where the two wires of a line go on past its last bracket to an insulator on the mast. */
+/** The last stretch of a line, past the end of its track to the insulators on the end post. */
 export interface WireEnd {
   key: string;
-  /** screen points: from the bracket to the mast, the contact wire and the carrier */
+  /** screen points: from the end of the track to the post, the contact wire and the carrier */
   contact: [Vec2, Vec2];
   carrier: [Vec2, Vec2];
   /** the end of the line, and the mast's foot, tiles */
@@ -434,7 +438,8 @@ function supportsOf(run: Run): number[] {
     const from = out[out.length - 1],
       to = run.length - c.to > STUB ? c.to : run.length,
       at = (i: number, n: number) => from + ((to - from) * i) / n;
-    let n = c.turn > 1 ? 2 : 1;
+    // a quarter turn wide enough for them takes three chords, so that none ends in a hard point
+    let n = c.turn > 1 ? (to - from > 1.5 ? 3 : 2) : 1;
     while (n < 12 && [...Array(n).keys()].some((i) => tooWide(run, at(i, n), at(i + 1, n)))) n++;
     for (let i = 1; i <= n; i++) out.push(at(i, n));
   }
@@ -583,12 +588,31 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
   };
   const switches = [...new Set(runs.flatMap((run) => run.ends))].filter((n) => n.edges.length > 2);
 
+  /** where a post past the end of the track takes both wires, where the ground there is free */
+  const beyond = runs.map((run, r) =>
+    ([0, 1] as const).map((end) => {
+      const node = run.ends[end],
+        o = outward(run, end),
+        foot = { x: node.x + o.x * END_OUT, y: node.y + o.y * END_OUT },
+        tx = Math.round(foot.x),
+        ty = Math.round(foot.y);
+      if (node.edges.length !== 1 || walls[r][end]) return null;
+      const { edge } = onRun(run, end ? run.length : 0);
+      if (source.tunnel(edge.x, edge.y) || source.ground(tx, ty) || source.shed?.(tx, ty))
+        return null;
+      if (railsNear(foot.x, foot.y).some((q) => Math.hypot(q.x - foot.x, q.y - foot.y) < CLEAR))
+        return null;
+      return { foot, o, edge };
+    }),
+  );
+
   // masts: line ends first, so that a shared support is the anchor
   const wanted: { run: number; i: number; anchor: number; bent: boolean }[] = [];
   runs.forEach((run, r) => {
     held[r].forEach((_, i) => {
-      // the wall holds a wire that goes into a shed
+      // the wall holds a wire that goes into a shed, and a post past the track's end another
       if ((i === 0 && walls[r][0]) || (i === held[r].length - 1 && walls[r][1])) return;
+      if ((i === 0 && beyond[r][0]) || (i === held[r].length - 1 && beyond[r][1])) return;
       const end = i === 0 ? run.ends[0] : i === held[r].length - 1 ? run.ends[1] : null;
       const anchor = end && end.edges.length === 1 ? (i === 0 ? -1 : 1) : 0;
       wanted.push({ run: r, i, anchor, bent: bentAt(run, held[r][i]) });
@@ -726,18 +750,44 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
         );
       });
     for (const end of [0, 1] as const) {
-      const mast = standing[r][end ? supports.length - 1 : 0];
-      if (run.ends[end].edges.length !== 1 || walls[r][end] || !mast || mast.low) continue;
-      const p = onRun(run, supports[end ? supports.length - 1 : 0]).p,
-        high = (q: Vec2, m: number) => screen(q, p, m);
+      const post = beyond[r][end];
+      if (!post) continue;
+      const { foot, o, edge } = post,
+        node = run.ends[end],
+        rail = (q: Vec2, m: number) => screen(q, node, m),
+        block = { x: foot.x + o.x * END_STAY, y: foot.y + o.y * END_STAY },
+        key = `${foot.x.toFixed(2)},${foot.y.toFixed(2)}`,
+        cap = source.cap?.(Math.round(foot.x), Math.round(foot.y));
+      masts.push({
+        key,
+        foot,
+        over: { x: node.x, y: node.y },
+        base: rail(foot, 0),
+        toTrack: Math.atan2(-o.y, -o.x),
+        reach: END_OUT,
+        arm: [],
+        anchor: true,
+        stay: {
+          from: rail(foot, MAST_M),
+          to: rail(block, STAY_ANCHOR.at),
+          foot: rail(block, 0),
+          at: block,
+        },
+        cap,
+        end: true,
+        low: false,
+        far: o.x + o.y < 0,
+        hv: edge.kind === 'hv_catenary',
+        live: edge.live,
+      });
       ends.push({
-        key: `${p.x.toFixed(2)},${p.y.toFixed(2)}`,
-        contact: [high(p, WIRE_M), high(mast.foot, MAST_M - END_DROP)],
-        carrier: [high(p, CARRIER_M), high(mast.foot, MAST_M)],
-        at: p,
-        foot: mast.foot,
-        live: mast.live,
-        cap: mast.cap,
+        key,
+        contact: [rail(node, WIRE_M), rail(foot, WIRE_M)],
+        carrier: [rail(node, CARRIER_M), rail(foot, CARRIER_M)],
+        at: { x: (node.x + foot.x) / 2, y: (node.y + foot.y) / 2 },
+        foot,
+        live: edge.live,
+        cap,
       });
     }
     for (const { edge, back, from } of run.parts) {
