@@ -68,8 +68,8 @@ describe('a fleet that can fire something else than coal', () => {
       expect(fuelTrouble(w)).toBeNull();
     });
   }
-  it('is not told to sell the wood that fires the boilers', () => {
-    const { w, t } = world(0);
+  it('burns the wood there is, and is not told to sell it for coal', () => {
+    const { w, t, loop } = world(0);
     t.state = 'noFuel';
     w.economy.money = 0;
     // most of what carts bring a dry train, and nothing else to sell
@@ -81,9 +81,17 @@ describe('a fleet that can fire something else than coal', () => {
     const short = 2 * t.coalCap - coalToFire(w.stores.global);
     const price = short * w.trade.spotQuote('coal').buy;
     expect(saleForMoney(price, w)).toMatchObject({ kind: 'sell', good: 'wood' });
-    const next = fuelTrouble(w)?.fix.next;
-    expect(next).toBeDefined();
-    expect(next!.kind).not.toBe('sell');
+    expect(fuelTrouble(w)?.fix.next).toMatchObject({ kind: 'refuel', trains: [t.id] });
+    expect(loop.refuel()).toEqual([t.id]);
+    expect(t.coal).toBeCloseTo(wood / WOOD_PER_COAL / 2, 6);
+  });
+  it('without the cards a dry train still waits for all of its coal', () => {
+    const { w, t, loop } = world(0);
+    t.state = 'noFuel';
+    w.economy.money = 0;
+    w.stores.global.add('coal', 2 * t.coalCap - 1);
+    expect(fuelTrouble(w)?.fix.next.kind).not.toBe('refuel');
+    expect(loop.refuel()).toEqual([]);
   });
   it('counts only the oil its diesel engines leave', () => {
     const { w, t } = world(3);

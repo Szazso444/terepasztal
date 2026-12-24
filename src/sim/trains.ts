@@ -765,6 +765,11 @@ export function coalToFire(store: Pick<ResourceStore, 'get'>, liquid = 0): numbe
     store.get('coal'),
   );
 }
+/**
+ * The share of a dry train's coal without which no cart sets out: all of it, or half where wood or
+ * oil fires boilers too, since what is there would else be sold for the coal that is short.
+ */
+export const cartShare = () => (boilerGoods().length ? 0.5 : 1);
 /** An engine's tanks and thirst as it runs in this game, for the lines that show them. */
 export function engineAsRun(l: LocoDef): LocoDef {
   const now = withTankCaps(l);

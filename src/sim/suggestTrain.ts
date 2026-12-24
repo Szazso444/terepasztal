@@ -513,7 +513,7 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   const newest = crafting.lastEngine;
   const coalShort = fuelDays('coal', deps) < FUEL_DAYS;
   const spend = deps.stores.selected;
-  const coal = spend ? coalToFire(spend) : 0;
+  const coal = spend ? coalToFire(spend, FUEL_DAYS * dieselPerDay(fleet)) : 0;
   for (const goal of goals) {
     const engines: LocoDef[] = goal.locos.map(locoDef);
     const cars = goal.wagons.map(wagonDef);

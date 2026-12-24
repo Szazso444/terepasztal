@@ -21,7 +21,7 @@ import { dieselPerDay, FIRST_COAL, FUEL_DAYS, fuelDays, suggestTrain } from './s
 import { inSupplyMode } from './supply';
 import { isSite, shutByWork } from './upgrade';
 import { goalPlan, type GoalDeps, type GoalPlan, type LoopDeps, type TrainGoal } from './trainGoal';
-import { boilerGoods, coalToFire, type Train } from './trains';
+import { boilerGoods, cartShare, coalToFire, type Train } from './trains';
 
 export type SupplyDeps = Pick<
   LoopDeps,
@@ -658,6 +658,9 @@ function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): Fue
         ...Object.fromEntries(boilerGoods().map((id) => [id, Infinity])),
       });
   }
+  // no money for the rest: what is there runs the trains part of the way
+  if (!next && good === 'coal' && have > 0 && have >= want * cartShare())
+    next = { kind: 'refuel', trains };
   next ??= fixFor(good, want, deps, new Set());
   if (!next || next.kind === 'wait') return null;
   return { good, trains, fix: { kind: 'fuel', good, trains, next } };

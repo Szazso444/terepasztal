@@ -36,7 +36,14 @@ import { consistGauge } from './compat';
 import { planGateLine, type GateLinePlan } from './gateLine';
 import { itemDef } from '../gacha/items';
 import { FIRST_COAL } from './suggestTrain';
-import { coalToFire, defaultStop, type RouteMode, type StopPlan, type Train } from './trains';
+import {
+  cartShare,
+  coalToFire,
+  defaultStop,
+  type RouteMode,
+  type StopPlan,
+  type Train,
+} from './trains';
 
 export { FIRST_ROUND_DWELL, quickStops } from './autoStops';
 
@@ -154,8 +161,9 @@ export class TrainLoop {
         if (Object.keys(fleet.emergencyRefuel(t)).length > 0) return true;
         // the depot by it has none: carts come from the store the player builds from
         const store = stores.selected;
-        if (!store || (t.coalCap > 0 && coalToFire(store, 2 * t.oilCap) < 2 * t.coalCap))
-          return false;
+        if (!store) return false;
+        const coal = 2 * t.coalCap * cartShare();
+        if (coal > 0 && coalToFire(store, 2 * t.oilCap) < coal) return false;
         return Object.keys(t.fillUp(store, fleet.grid, { fuel: true, water: true }, 2)).length > 0;
       })
       .map((t) => t.id);
