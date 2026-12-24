@@ -96,8 +96,16 @@
     "fx/spark": "7x7@3.5,3.5"
   },
   "guideway": {
+    "track/crossing_maglev_branch_0": "1x1@144,184",
+    "track/crossing_maglev_branch_1": "1x1@144,184",
     "track/crossing_maglev_maglev_0": "1x1@144,184",
     "track/crossing_maglev_maglev_1": "1x1@144,184",
+    "track/crossing_maglev_main_0": "1x1@144,184",
+    "track/crossing_maglev_main_1": "1x1@144,184",
+    "track/crossing_maglev_narrow_0": "1x1@144,184",
+    "track/crossing_maglev_narrow_1": "1x1@144,184",
+    "track/crossing_maglev_trunk_0": "1x1@144,184",
+    "track/crossing_maglev_trunk_1": "1x1@144,184",
     "track/curve_maglev_0": "1x1@144,184",
     "track/curve_maglev_0_m0": "1x1@144,184",
     "track/curve_maglev_0_m1": "1x1@144,184",

@@ -402,7 +402,8 @@ export class Builder {
   depotForTrack(x: number, y: number): Station | undefined {
     const piece = this.track.get(x, y);
     if (!piece) return undefined;
-    const gauge = networkOf(piece.cls) === 'narrow' ? 'narrow' : 'regular';
+    const net = networkOf(piece.cls);
+    const gauge = net === 'narrow' || net === 'maglev' ? net : 'regular';
     const near = this.depotsOf(gauge).sort((a, b) => a.distTo(x, y) - b.distTo(x, y));
     return near[0];
   }
