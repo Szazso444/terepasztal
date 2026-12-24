@@ -16,8 +16,11 @@ export default async (a)=>{
     // draws a frame without advancing anything (the same time stamp, so dt is 0). The swaying things and the smoke step
     // once per call whatever dt is, and how many of these draws a wait takes differs from run to run: held for them
     // (the rain is held with them; a draw has no time to move it anyway)
-    window.__draw=()=>{const v=window.game,held=[v.world.treeSway,v.world.desertWind,v.world.buildingLife,v.smoke,v.rain].filter(Boolean);
-      for(const h of held)h.update=()=>{};v.loop.last=window.__T;v.loop.tick(window.__T);for(const h of held)delete h.update};return 1})()`);
+    // the birds and the ambient figures step by the wall clock (performance.now) on their own: they read the hand-ticked
+    // clock instead (12-24: the control differed in most pictures by the birds and their ground shadows)
+    for(const o of [window.game.world.wildlife,window.game.world.ambient].filter(Boolean)){const u=o.update.bind(o);o.update=(...r)=>{const pn=performance.now;performance.now=()=>window.__T;try{return u(...r)}finally{performance.now=pn}}}
+    window.__draw=()=>{const v=window.game,held=[v.world.treeSway,v.world.desertWind,v.world.buildingLife,v.world.wildlife,v.world.ambient,v.smoke,v.rain].filter(Boolean);
+      const own=held.map(h=>Object.hasOwn(h,'update')?h.update:null);for(const h of held)h.update=()=>{};v.loop.last=window.__T;v.loop.tick(window.__T);held.forEach((h,i)=>{if(own[i])h.update=own[i];else delete h.update})};return 1})()`);
   a.log('webgl2',await a.ev(`(()=>{const g=document.createElement('canvas').getContext('webgl2');if(!g)return 'MISSING';const e=g.getExtension('WEBGL_debug_renderer_info');return e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):'yes'})()`));
   // until the landscape workers have painted every chunk of the view
   const settle=async(n)=>{for(let i=0;i<1500;i++){if(await a.ev('__draw();(()=>{const L=game.world.landscape;return !L.active||L.sharpReady})()'))return;await a.sleep(200)}a.log('NOT PAINTED after 5 min: '+n)};
