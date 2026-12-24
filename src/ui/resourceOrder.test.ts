@@ -25,7 +25,16 @@ describe('resource bar order', () => {
       'copper_ore',
       'wire',
     ]);
-    expect(RESOURCE_GROUPS[2]).toEqual(['coal', 'water', 'crude', 'oil', 'diesel', 'power']);
+    expect(RESOURCE_GROUPS[2]).toEqual([
+      'coal',
+      'water',
+      'crude',
+      'oil',
+      'diesel',
+      'uranium',
+      'fuel_rod',
+      'power',
+    ]);
     expect(RESOURCE_GROUPS[3]).toEqual(['wheat', 'food']);
     expect(RESOURCE_GROUPS[4]).toEqual(['goods', 'electronics', 'plastics', 'luxury']);
     expect(RESOURCE_GROUPS[5]).toEqual(['passengers', 'population']);

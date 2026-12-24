@@ -13,6 +13,7 @@ import {
   trainClassOf,
   type ConsistAccess,
 } from './compat';
+import { drawsWire, isAtomic, ROD } from './atomic';
 import { collectorCeiling, type SupplyKind } from './catenary';
 import { BRIDGE_SLOW_FACTOR, slowsOnBridge } from './bridges';
 import type { Signals } from './signals';
@@ -1388,7 +1389,9 @@ export class Train {
   cartMatched(w: WagonSlot) {
     const svc = w.def.service;
     if (!svc) return true;
-    return this.locos.some((l) => l.def.type === serviceLocoType(svc));
+    const type = serviceLocoType(svc);
+    // a battery cart has nothing to give an engine that draws no current from outside
+    return this.locos.some((l) => l.def.type === type && (type !== 'electric' || drawsWire(l.def)));
   }
   /** Capacity of the refuelling carts of a kind with a matching engine aboard. */
   private cartCap(kind: 'coal' | 'fuel' | 'battery') {
@@ -1662,7 +1665,39 @@ export class Train {
     return this.oilCap > 0;
   }
   get hasElectric() {
-    return this.locos.some((l) => l.def.type === 'electric');
+    return this.locos.some((l) => drawsWire(l.def));
+  }
+  // ------------------------------------------------------------ fuel rods
+  /** whether the last draw found rods (not saved: the next tick draws again) */
+  private rodsIn = true;
+  /** An atomic engine of the consist stands for want of fuel rods. */
+  get outOfRods() {
+    return !this.rodsIn && this.locos.some((l) => isAtomic(l.def));
+  }
+  /**
+   * The store the rods come from: the home depot's and what it draws on. A train with no depot
+   * (a map built without one) takes them from the store the player looks at.
+   */
+  private rodStore(ctx: TickCtx): ResourceStore | null {
+    const stores = ctx.stores;
+    const depot = this.depotId === null ? undefined : ctx.builder.stationById(this.depotId);
+    return stores.drawsFrom((depot && stores.dockOf(depot)) || stores.selected);
+  }
+  /**
+   * Every atomic engine of the train uses its rods evenly over the week, pulling or standing. With
+   * none left it has no power until some arrive.
+   */
+  private burnRods(gdt: number, ctx: TickCtx) {
+    let perWeek = 0;
+    for (const l of this.locos) perWeek += l.def.rodsPerWeek ?? 0;
+    const want = (perWeek * rules.runningCostMul * gdt) / weekSeconds();
+    if (want <= 0) {
+      if (gdt > 0) this.rodsIn = true;
+      return;
+    }
+    const got = this.rodStore(ctx)?.take(ROD, want) ?? 0;
+    this.rodsIn = got > want / 2;
+    if (got > 0) bump(this.trip.fuel, ROD, got);
   }
   /** Lowest tank as a fraction of its capacity (1 for pure electric). */
   get tankFraction() {
@@ -1738,7 +1773,7 @@ export class Train {
     if (!kind) return null;
     let best: number | null = null;
     for (const l of this.locos) {
-      if (l.def.type !== 'electric') continue;
+      if (!drawsWire(l.def)) continue;
       const c = collectorCeiling(l.def.collector, kind);
       if (c !== null && (best === null || c > best)) best = c;
     }
@@ -1770,6 +1805,7 @@ export class Train {
   }
   /** Does the unit have what it burns: fuel and water, oil, or the wire or a charged battery? */
   private hasPowerFor(l: LocoSlot, wired: boolean) {
+    if (isAtomic(l.def)) return this.rodsIn;
     return l.def.type === 'steam'
       ? this.coal > 1e-6 && this.water > 1e-6
       : l.def.type === 'diesel'
@@ -1782,7 +1818,7 @@ export class Train {
     if (this.eco) step *= ECO_MUL;
     let engaged = false;
     for (const l of this.locos) engaged ||= l.engaged;
-    if (!engaged) return this.locoDef.type === 'electric' ? 'noPower' : 'noFuel';
+    if (!engaged) return drawsWire(this.locoDef) ? 'noPower' : 'noFuel';
     if (this.coalRate > 0 && this.coal < this.coalRate * step) return 'noFuel';
     if (this.waterRate > 0 && this.water < this.waterRate * step) return 'noFuel';
     if (this.oilRate > 0 && this.oil < this.oilRate * step) return 'noFuel';
@@ -2574,6 +2610,7 @@ export class Train {
     this.stateTime += gdt;
     // the crew eats wherever the train is: it pays at the next store it fills up at
     this.owed.food += (this.dailyFood * gdt) / daySeconds();
+    this.burnRods(gdt, ctx);
     this.refreshModes(ctx);
     if (this.resumePending) {
       // the contract closed under way or with no route to it: head for the program's next stop
@@ -2675,6 +2712,7 @@ export class Train {
           this.stateTime = 0;
           if (this.state === 'overweight' && this.weight > this.power) break;
           if (this.state !== 'overweight' && this.fuelProblem(ctx, 0.05)) break;
+          if (this.lastMessage === ENGLISH.trainNote.noRods) this.lastMessage = '';
           // it gave its job up when it stopped: it looks again
           if (this.goingToWork && !this.maint && !this.parkAt) this.nextWork(ctx);
           else if (this.path) this.setState('moving');
@@ -3229,7 +3267,7 @@ export class Train {
     this.freeSpeed = vmax;
     let cap = vmax;
     // electric traction: the wire's ceiling for the collectors, and the substation's share
-    const electricPulling = this.locos.some((l) => l.engaged && l.def.type === 'electric');
+    const electricPulling = this.locos.some((l) => l.engaged && drawsWire(l.def));
     if (electricPulling) {
       const ceil = this.wireCeiling(ctx);
       if (ceil !== null) cap = Math.min(cap, ceil);
@@ -3288,8 +3326,11 @@ export class Train {
     if (step > 0 && problem) {
       this.speed = 0;
       this.setState(problem);
-      this.lastMessage =
-        problem === 'noFuel' ? ENGLISH.trainNote.ranDry : ENGLISH.trainNote.noPower;
+      this.lastMessage = this.outOfRods
+        ? ENGLISH.trainNote.noRods
+        : problem === 'noFuel'
+          ? ENGLISH.trainNote.ranDry
+          : ENGLISH.trainNote.noPower;
       return;
     }
     const from = this.pathPos;
@@ -3300,8 +3341,11 @@ export class Train {
       if (problem) {
         this.speed = 0;
         this.setState(problem);
-        this.lastMessage =
-          problem === 'noFuel' ? ENGLISH.trainNote.outOfFuel : ENGLISH.trainNote.noPower;
+        this.lastMessage = this.outOfRods
+          ? ENGLISH.trainNote.noRods
+          : problem === 'noFuel'
+            ? ENGLISH.trainNote.outOfFuel
+            : ENGLISH.trainNote.noPower;
         return;
       }
       const burn = step * ecoMul;

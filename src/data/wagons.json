@@ -684,6 +684,34 @@
     "size": "medium"
   },
   {
+    "id": "flask_wagon",
+    "class": "carrier",
+    "name": "Flask Wagon",
+    "rarity": "SR",
+    "era": "Uranium in sealed flasks, chained down and counted twice.",
+    "body": "hopper",
+    "paint": "yellow",
+    "carries": "mineral",
+    "capacity": 60,
+    "weight": 18,
+    "tier": 3,
+    "size": "medium"
+  },
+  {
+    "id": "reactor_cask_wagon",
+    "class": "carrier",
+    "name": "Reactor Cask Wagon",
+    "rarity": "SSR",
+    "era": "One thick steel cask for fuel rods. Most of the weight is the wall.",
+    "body": "box",
+    "paint": "silver",
+    "carries": "bulk",
+    "capacity": 24,
+    "weight": 30,
+    "tier": 3,
+    "size": "medium"
+  },
+  {
     "id": "sleeping_car",
     "class": "destroyer",
     "name": "Sleeping Car",

@@ -505,6 +505,7 @@ export const HU: Strings = {
     parked: 'leállt: nincs út a választott megállóhoz',
     detouring: 'kerülőt tesz egy szemből jövő vonat miatt',
     rerouted: 'a forgalom miatt új útvonalon',
+    noRods: 'Nincs fűtőrúd',
     ranDry: 'Kifogyott az üzemanyag vagy a víz',
     outOfFuel: 'kifogyott az üzemanyag vagy a víz',
     noPower: 'nincs áram ezen a vonalon',
@@ -972,6 +973,7 @@ export const HU: Strings = {
   notice: {
     more: (n: number) => `+${n} további`,
     outOfFuel: (n: string) => `${n}: kifogyott az üzemanyag vagy a víz`,
+    noRods: (n: string) => `${n}: nincs fűtőrúd`,
     noPower: (n: string) => `${n}: nincs áram ezen a vonalon`,
     overweight: (n: string) => `${n}: túl nehéz a mozdonyoknak`,
     noRoute: (n: string) => `${n}: nincs útvonal a következő megállóhoz`,
@@ -1354,6 +1356,8 @@ export const HU: Strings = {
         'Nincs vízforrás. Építs vízszivattyút vagy víztornyot, hogy a gőzmozdonyok vizet vehessenek.',
       unwired: (n: string) =>
         `${n}: nincs bekötve. Láncolj távvezeték-oszlopokat belőle a sínekig (Eszközök).`,
+      noRods: (n: string) =>
+        `${n}: nincs fűtőrúdja. Vigyél a fűtőelemgyárból a remízének készletébe, vagy vedd meg a Piacon (K).`,
       noPower: (n: string) =>
         `${n}: feszültség alatti sín kell neki. Építs erőművet és távvezeték-oszlopokat az útvonala mentén.`,
       chunk: (v: string) =>
@@ -1467,6 +1471,7 @@ export const HU: Strings = {
     openDepot: 'Pályaudvar megnyitása',
     editStops: 'Megállók',
     problem: {
+      noRods: 'Elfogyott a reaktorához való fűtőrúd. Magától indul tovább, ha érkezik.',
       noFuel: 'Kifogyott az üzemanyag a pályán.',
       noPower:
         'Nem jut áram az alatta lévő vonalra. Építs erőművet, és láncolj távvezeték-oszlopokat belőle a sínekig (Eszközök).',
@@ -1892,6 +1897,7 @@ export const HU: Strings = {
     axles: '2 tengely · 4 kerék',
     fuel: (cap: number, perTile?: number) => `Üzemanyag ${cap} · ${perTile} csempénként`,
     water: (cap: number, perTile?: number) => `${amountOf('water', cap)} · ${perTile} csempénként`,
+    rods: (perWeek: number) => `${amountOf('fuel_rod', perWeek)} hetente, saját reaktorhoz`,
     tank: (cap: number, perTile?: number) => `${cap} · ${perTile} csempénként`,
     fact: {
       body: 'Test',
@@ -1900,6 +1906,7 @@ export const HU: Strings = {
       wheels: 'Kerekek',
       fuel: 'Üzemanyag',
       water: 'Víz',
+      reactor: 'Reaktor',
       carries: 'Szállít',
       takes: 'Fogad',
       skill: 'Képesség',
@@ -1977,7 +1984,7 @@ export const HU: Strings = {
     leveled: (name: string, level: number) => `${name} most Sz. ${level}`,
     capacity: 'Kapacitás',
     crew: 'személyzet',
-    type: { steam: 'Gőz', diesel: 'Dízel', electric: 'Villamos' },
+    type: { steam: 'Gőz', diesel: 'Dízel', electric: 'Villamos', atomic: 'Atommeghajtású' },
     carries: {
       liquid: `Folyadék (${goodOf('water')}, ${goodOf('oil')}, ${goodOf('diesel')})`,
       mineral: `Ásvány (${goodOf('coal')}, ${goodOf('stone')}, ${goodOf('iron')}, ércek, ${goodOf('sand')})`,
@@ -1991,12 +1998,15 @@ export const HU: Strings = {
       waterCap?: number;
       waterPerTile?: number;
       powerPerTile?: number;
+      rodsPerWeek?: number;
     }) =>
-      l.type === 'steam'
-        ? `Gőz · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} csempénként`
-        : l.type === 'diesel'
-          ? `Dízel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} csempénként`
-          : `Villamos · ${amountOf('power', l.powerPerTile)} csempénként`,
+      l.rodsPerWeek
+        ? `Atommeghajtású · ${amountOf('fuel_rod', l.rodsPerWeek)} hetente`
+        : l.type === 'steam'
+          ? `Gőz · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} csempénként`
+          : l.type === 'diesel'
+            ? `Dízel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} csempénként`
+            : `Villamos · ${amountOf('power', l.powerPerTile)} csempénként`,
     serviceLine: (service: string, cap: number) =>
       `Tankolókocsi: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, kocsinként 10%-kal kisebb fogyasztás (csak ${service === 'coal' ? 'gőz' : service === 'fuel' ? 'dízel' : 'villamos'}mozdonyoknak)`,
     maxLevel: 'Legmagasabb szint',
@@ -2780,6 +2790,8 @@ export const HU: Strings = {
       diesel: 'Dízelmozdonyok hajtása',
       sand: 'Tapadás',
       wire: 'Villamosítás',
+      uranium: 'Fűtőrudak',
+      fuel_rod: 'Reaktorok · atommozdonyok',
       money: 'Receptek · föld · áru',
     },
     power: 'Áram (akkumulátor)',
@@ -3092,6 +3104,7 @@ export const HU: Strings = {
       harbour: 'kikötők',
       mine: 'vasbányák',
       sand_pit: 'homokbányák',
+      uranium_mine: 'uránbányák',
       copper_mine: 'rézbányák',
       colliery: 'szénbányák',
       oil_derrick: 'olajkutak',
@@ -3430,6 +3443,9 @@ export const HU: Strings = {
       emergency: '{name}:',
       crew: 'A személyzet minden tagja hetente {n} egység élelmet ({food}) eszik. A vonat a következő készletnél fizet, ahol tankol; ha több mint egy napi élelemmel tartozik, a sebessége {pct}-ával megy.',
       sand: 'Ebben a termelési láncban minden vonat homokot szór a sínre ({sand}); az árát a következő készletnél fizeti, ahol tankol.',
+      atomicHead: 'Atommozdonyok',
+      atomic:
+        '{loco}: saját reaktort visz, nem kell neki vezeték, szén, olaj, sem víz. Mindegyik hetente {n} darabot használ el ebből: {rod}, a remízének készletéből (Könnyű és Normál fokozaton a közös készletből). Ha elfogy, áll, amíg nem érkezik.',
       electricHead: 'Villamos üzem',
       electric:
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',

@@ -1,4 +1,5 @@
 import { el, fmtMoney } from './dom';
+import { tractionKey } from '../sim/atomic';
 import { STR } from '../strings';
 import { hasGlobalStock } from '../sim/gameMode';
 import { noteText } from './noteText';
@@ -557,7 +558,7 @@ export class TrainScreen implements Screen {
         def: l.def,
         level: l.level,
         sub: [
-          `${STR.roster.type[l.def.type]} · ${Math.round(l.def.power * levelMul(l.level))} t`,
+          `${STR.roster.type[tractionKey(l.def)]} · ${Math.round(l.def.power * levelMul(l.level))} t`,
           mode,
         ],
         card: copyTip(this.fleet, l.uid),
@@ -661,7 +662,7 @@ export class TrainScreen implements Screen {
         labelValue(STR.roster.level, levelGain(l.level, m, STR.train.speedAndPower)),
         labelValue(
           STR.train.type,
-          `${STR.roster.type[l.def.type]} · ${STR.roster.size[l.def.size ?? 'small']}`,
+          `${STR.roster.type[tractionKey(l.def)]} · ${STR.roster.size[l.def.size ?? 'small']}`,
         ),
         labelValue(STR.depot.speed, `${(l.def.speed * m).toFixed(2)} ${STR.train.tilesPerSecond}`),
         labelValue(STR.depot.power, `${Math.round(l.def.power * m)} t`),

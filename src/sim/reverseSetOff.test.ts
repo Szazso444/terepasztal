@@ -4,6 +4,7 @@
 // seeded cases: lines winding either way through curves of either gauge, run with ticks of random
 // length, cut short or run to the stop and back, with the rear end put on each tile edge behind
 // the head and just either side of it.
+import { isAtomic } from './atomic';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Dir, DIRS, DIR_DX, DIR_DY, opposite, rotateDir } from '../engine/iso';
 import { Rng } from '../engine/rng';
@@ -229,6 +230,8 @@ function board(
   t.coal = t.coalCap;
   t.water = t.waterCap;
   t.battery = t.batteryCap;
+  // an atomic engine has no tank, and not every layout here has a store: it runs on no rods
+  rules.runningCostMul = isAtomic(t.locoDef) ? 0 : DEFAULT_RULES.runningCostMul;
   t.mode = 'schedule';
   t.schedule = [{ ...defaultStop(stopId), waitFull: false, load: 'none' }];
   w.fleet.trains.push(t);

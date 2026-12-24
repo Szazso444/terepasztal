@@ -44,7 +44,13 @@ import { STR } from '../strings';
 import { scaleCost } from '../sim/stores';
 import { costRich, moneyRich, placementReason } from './resTokens';
 import type { Cost } from '../data/content';
-import { buildingDef, needsStore, standsInside, type Building } from '../sim/buildings';
+import {
+  buildingArt,
+  buildingDef,
+  needsStore,
+  standsInside,
+  type Building,
+} from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
 import type { Decor } from '../sim/build';
 import { decorDef } from '../sim/build';
@@ -1816,7 +1822,7 @@ export class BuildController {
     }
     if (line && line.length > 1) {
       const check = this.builder.checkLine(bridgeLinePieces(this.builder, line, defId)),
-        frame = structureFrame(this.world.atlas, `structures/${defId}`, 0),
+        frame = structureFrame(this.world.atlas, `structures/${buildingArt(defId)}`, 0),
         oks = line.map((_, i) => check.steps[2 * i].ok && check.steps[2 * i + 1].ok);
       this.placement = { check, at: t };
       // each tile is drawn as the placed bridge will be, with the straight track the drag lays on it
@@ -1845,7 +1851,7 @@ export class BuildController {
     if (raising) this.dropBridgeGhost();
     else if (!meshed)
       this.placeGhostAt(
-        this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
+        this.ensureGhost(structureFrame(this.world.atlas, `structures/${buildingArt(defId)}`, 0)),
         t.x,
         t.y,
         check.ok,

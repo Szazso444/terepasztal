@@ -3709,7 +3709,12 @@ export class Game implements UiHost {
     for (const n of this.notices.list) {
       if (n.kind !== 'bad' && n.kind !== 'warn') continue;
       const t = n.target?.kind === 'train' ? this.fleet.byId(n.target.id) : null;
-      if (t?.state === 'noFuel') tips.push({ key: n.key, kind: 'bad', text: T.outOfFuel(t.name) });
+      if (t?.state === 'noFuel')
+        tips.push({
+          key: n.key,
+          kind: 'bad',
+          text: t.outOfRods ? T.noRods(t.name) : T.outOfFuel(t.name),
+        });
       else if (t?.state === 'noPower')
         tips.push({ key: n.key, kind: 'bad', text: T.noPower(t.name) });
       else if (n.key.endsWith(':wire'))

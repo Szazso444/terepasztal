@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { tractionKey } from '../sim/atomic';
 import { shownCargo } from './resourceOrder';
 import { LOCOS, WAGONS, type LocoDef, type WagonDef } from '../gacha/items';
 import { vehicleSpec } from '../sim/body';
@@ -99,7 +100,7 @@ describe('the data sheet of a vehicle', () => {
       expect(body, d.id).toContain(STR.vehicle.plan[s.plan]);
       expect(what, d.id).toContain(
         'type' in d
-          ? STR.roster.type[d.type]
+          ? STR.roster.type[tractionKey(d)]
           : // a maintenance wagon carries nothing: how fast it mends stands there
             d.maintenance
             ? STR.vehicle.mends(d.mendSpeed ?? 1)
