@@ -170,7 +170,13 @@ export function planGroundLine(
           const far = Math.abs(x - f.x) + Math.abs(y - f.y) + (f.points === undefined ? 0 : SWITCH);
           if (far >= 4 && far <= GROUND_FAR && (!best || far < best.far)) best = { from: f, far };
         }
-        if (best) sites.push({ x, y, from: best.from, score: Math.min(ground, ENOUGH_GROUND) - WAY * best.far });
+        if (best)
+          sites.push({
+            x,
+            y,
+            from: best.from,
+            score: Math.min(ground, ENOUGH_GROUND) - WAY * best.far,
+          });
       }
   }
   sites.sort((a, b) => b.score - a.score);

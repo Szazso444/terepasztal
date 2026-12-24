@@ -674,6 +674,8 @@ function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): Fue
   return { good, trains, fix: { kind: 'fuel', good, trains, next } };
 }
 
+/** Days of fuel at which its first works is put up: some three to build it, the rest to spare. */
+const EARLY_FUEL_DAYS = 8;
 /** Fuel that lasts fewer than `FUEL_DAYS` with none measured coming in: its source is the step. */
 function lowTrouble(good: 'coal' | 'water', deps: SupplyDeps): FuelTrouble | null {
   const have = deps.stores.selected?.get(good) ?? 0;
@@ -683,7 +685,9 @@ function lowTrouble(good: 'coal' | 'water', deps: SupplyDeps): FuelTrouble | nul
   const unfilled = tanks > 0 && have < tanks;
   // a pump is cheap and water has no other source: it is wanted while the store still has some
   const days = fuelDays(good, deps, good === 'coal');
-  if (!unfilled && (days >= FUEL_DAYS || read(good, deps).perDay > 0)) return null;
+  // with nothing here that makes it, its works is wanted while there is still time to put it up
+  const least = findMakers(good, deps).length ? FUEL_DAYS : EARLY_FUEL_DAYS;
+  if (!unfilled && (days >= least || read(good, deps).perDay > 0)) return null;
   const next = fixFor(good, unfilled ? tanks : have + 100, deps, new Set());
   // the market is for a train that stands
   if (!next || next.kind === 'wait' || next.kind === 'buy' || next.kind === 'sell') return null;
