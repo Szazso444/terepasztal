@@ -2278,6 +2278,20 @@
       ]
     },
     {
+      "id": "electric-pylon_far-x",
+      "source": "assets/source/electric-2026-12-23/pylon_far-x.png",
+      "frames": [
+        "structures/pylon_far_x"
+      ]
+    },
+    {
+      "id": "electric-pylon_far-y",
+      "source": "assets/source/electric-2026-12-23/pylon_far-y.png",
+      "frames": [
+        "structures/pylon_far_y"
+      ]
+    },
+    {
       "id": "electric-pylon_tap-0",
       "source": "assets/source/electric-2026-12-23/pylon_tap-0.png",
       "frames": [
@@ -2473,14 +2487,14 @@
       }
     },
     "structures": {
-      "frames": 239,
-      "uniqueImages": 141,
+      "frames": 241,
+      "uniqueImages": 143,
       "width": 4089,
-      "height": 3539,
+      "height": 3550,
       "capped": {
-        "texels": 9728542,
+        "texels": 9729903,
         "haze": 229889,
-        "solid": 9475480,
+        "solid": 9476841,
         "white": 73991,
         "amber": 76767,
         "compressed": 5264

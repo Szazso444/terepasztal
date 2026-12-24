@@ -120,6 +120,11 @@ export const mastFrame = (toTrack: number) =>
 /** A line's last mast, for wires that leave it `away` (radians from tile +x towards +y). */
 export const mastEndFrame = (away: number) => mastFrame(away).replace('mast_', 'mast_end_');
 export const pylonFrame = (axis: LineAxis) => `structures/pylon_${axis}`;
+/**
+ * The same pylon for zoom 0.75 and farther out, where the lattice would turn to specks: stout legs and
+ * few, soft braces. Its foot, its arms and its wires' places are those of `pylonFrame`.
+ */
+export const pylonFarFrame = (axis: LineAxis) => `structures/pylon_far_${axis}`;
 const tapTurn = (away: number) => {
   const { turns } = PYLON_TAP;
   return ((Math.round((away / (Math.PI * 2)) * turns) % turns) + turns) % turns;
@@ -283,12 +288,12 @@ function bar(b: PixelBuf, a: Point, c: Point, colour: RGB, thick = 1) {
 const placed = (axis: LineAxis, across: number, along: number, z: number): Point =>
   axis === 'x' ? [along, across, z] : [across, along, z];
 
-function pylon(axis: LineAxis): PixelBuf {
+function pylon(axis: LineAxis, far = false): PixelBuf {
   const b = new PixelBuf(W, H);
   const at = (across: number, along: number, z: number) => placed(axis, across, along, z);
   /** half the width of the body at a height */
   const half = (z: number) => (z < 10 ? 1.3 - z * 0.085 : 0.45 - (z - 10) * 0.05);
-  const levels = [0, 2.8, 5.4, 7.8, 10, 11.7, 14.1, 16.4];
+  const levels = far ? [0, 5.4, 10, 16.4] : [0, 2.8, 5.4, 7.8, 10, 11.7, 14.1, 16.4];
   for (const [i, z] of levels.slice(0, -1).entries()) {
     const up = levels[i + 1];
     for (const s of [-1, 1]) {
@@ -465,6 +470,7 @@ export function addElectricFrames(ab: AtlasBuilder) {
   const add = (key: string, b: PixelBuf) => ab.add(key, b.toImageData(), OX, OY);
   for (const axis of LINE_AXES) {
     add(pylonFrame(axis), pylon(axis));
+    add(pylonFarFrame(axis), pylon(axis, true));
     add(shedAnchorFrame(axis), shedAnchor(axis));
   }
   for (let k = 0; k < PYLON_TAP.turns; k++) add(`structures/pylon_tap_${k}`, pylonTap(k));
