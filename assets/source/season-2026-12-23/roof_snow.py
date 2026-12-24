@@ -23,6 +23,13 @@ OWN = [
     (r'ironworks', ('sheet', None)), (r'quarry|grinder|colliery', ('dark', None)),
     (r'laboratory', ('glass', None)),
 ]
+# What stands before a roof and would be closed over with it, as a shape in texels of the picture: the
+# Laboratory's dome with its telescope, where the main roof is behind it.
+BARE = {
+    'structures/laboratory_r3': [(182, 146), (184, 130), (192, 114), (206, 100), (220, 93), (238, 85), (248, 86),
+                                 (264, 93), (278, 104), (287, 116), (299, 110), (306, 110), (311, 118), (308, 126),
+                                 (298, 130), (300, 146)],
+}
 # The posts of the electric line: snow lies along the lines their own list gives, texels of the picture.
 POSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'electric-2026-12-23', 'electric.json')
 # The Battery has no roof: caps of snow on its tank, its cabinets, the feet of its gantry and the front edge of
@@ -92,6 +99,9 @@ def roof(px, name=''):
         c = hl[s] == i
         if c.sum() < 1100: keep[s] |= c
     keep = nd.binary_closing(np.pad(keep, 12), disc(8))[12:-12, 12:-12] & a
+    if name in BARE:
+        im = Image.new('L', (l.shape[1], l.shape[0])); ImageDraw.Draw(im).polygon(BARE[name], fill=255)
+        keep &= np.asarray(im) == 0
     return nd.gaussian_filter(keep.astype(np.float32), 1.6) * a
 if __name__ == '__main__':
     p = sys.argv[1]; j = json.load(open(p + '.json')); im = np.asarray(Image.open(p + '.png').convert('RGBA')).astype(np.float32) / 255
