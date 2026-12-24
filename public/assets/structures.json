@@ -1730,8 +1730,72 @@
       "ax": 82,
       "ay": 443
     },
+    "structures/pylon_tap_0": {
+      "x": 2888,
+      "y": 3276,
+      "w": 76,
+      "h": 84,
+      "ax": 4,
+      "ay": 228
+    },
+    "structures/pylon_tap_1": {
+      "x": 2972,
+      "y": 3276,
+      "w": 70,
+      "h": 83,
+      "ax": 35,
+      "ay": 228
+    },
+    "structures/pylon_tap_2": {
+      "x": 2804,
+      "y": 3276,
+      "w": 76,
+      "h": 84,
+      "ax": 72,
+      "ay": 228
+    },
+    "structures/pylon_tap_3": {
+      "x": 3133,
+      "y": 3276,
+      "w": 75,
+      "h": 77,
+      "ax": 71,
+      "ay": 240
+    },
+    "structures/pylon_tap_4": {
+      "x": 3571,
+      "y": 3276,
+      "w": 76,
+      "h": 51,
+      "ax": 72,
+      "ay": 240
+    },
+    "structures/pylon_tap_5": {
+      "x": 3733,
+      "y": 3276,
+      "w": 70,
+      "h": 43,
+      "ax": 35,
+      "ay": 238
+    },
+    "structures/pylon_tap_6": {
+      "x": 3486,
+      "y": 3276,
+      "w": 77,
+      "h": 51,
+      "ax": 5,
+      "ay": 240
+    },
+    "structures/pylon_tap_7": {
+      "x": 3050,
+      "y": 3276,
+      "w": 75,
+      "h": 77,
+      "ax": 4,
+      "ay": 240
+    },
     "structures/stay_anchor": {
-      "x": 3202,
+      "x": 3861,
       "y": 3276,
       "w": 61,
       "h": 40,
@@ -1739,7 +1803,7 @@
       "ay": 22
     },
     "structures/shed_anchor_x": {
-      "x": 3113,
+      "x": 3694,
       "y": 3276,
       "w": 31,
       "h": 46,
@@ -1747,7 +1811,7 @@
       "ay": 25
     },
     "structures/shed_anchor_y": {
-      "x": 3074,
+      "x": 3655,
       "y": 3276,
       "w": 31,
       "h": 46,
@@ -1755,7 +1819,7 @@
       "ay": 25
     },
     "structures/service_bracket": {
-      "x": 3271,
+      "x": 3930,
       "y": 3276,
       "w": 28,
       "h": 27,
@@ -1763,7 +1827,7 @@
       "ay": 10
     },
     "structures/lv_insulators": {
-      "x": 3152,
+      "x": 3811,
       "y": 3276,
       "w": 42,
       "h": 41,
@@ -1771,7 +1835,7 @@
       "ay": 26
     },
     "structures/plant_bracket_x": {
-      "x": 2804,
+      "x": 3216,
       "y": 3276,
       "w": 69,
       "h": 62,
@@ -1779,7 +1843,7 @@
       "ay": 28
     },
     "structures/plant_bracket_y": {
-      "x": 2881,
+      "x": 3293,
       "y": 3276,
       "w": 69,
       "h": 62,
@@ -1787,7 +1851,7 @@
       "ay": 28
     },
     "structures/plant_bracket_small_x": {
-      "x": 2958,
+      "x": 3370,
       "y": 3276,
       "w": 50,
       "h": 53,
@@ -1795,7 +1859,7 @@
       "ay": 24
     },
     "structures/plant_bracket_small_y": {
-      "x": 3016,
+      "x": 3428,
       "y": 3276,
       "w": 50,
       "h": 53,

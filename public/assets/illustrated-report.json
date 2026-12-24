@@ -2278,6 +2278,62 @@
       ]
     },
     {
+      "id": "electric-pylon_tap-0",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-0.png",
+      "frames": [
+        "structures/pylon_tap_0"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-1",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-1.png",
+      "frames": [
+        "structures/pylon_tap_1"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-2",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-2.png",
+      "frames": [
+        "structures/pylon_tap_2"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-3",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-3.png",
+      "frames": [
+        "structures/pylon_tap_3"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-4",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-4.png",
+      "frames": [
+        "structures/pylon_tap_4"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-5",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-5.png",
+      "frames": [
+        "structures/pylon_tap_5"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-6",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-6.png",
+      "frames": [
+        "structures/pylon_tap_6"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-7",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-7.png",
+      "frames": [
+        "structures/pylon_tap_7"
+      ]
+    },
+    {
       "id": "electric-stay_anchor",
       "source": "assets/source/electric-2026-12-23/stay_anchor.png",
       "frames": [
@@ -2403,15 +2459,15 @@
       }
     },
     "structures": {
-      "frames": 229,
-      "uniqueImages": 131,
+      "frames": 237,
+      "uniqueImages": 139,
       "width": 4075,
       "height": 3491,
       "capped": {
-        "texels": 9727712,
+        "texels": 9728365,
         "haze": 229889,
-        "solid": 9474646,
-        "white": 74003,
+        "solid": 9475299,
+        "white": 73995,
         "amber": 76767,
         "compressed": 5264
       }
