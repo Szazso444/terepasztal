@@ -248,8 +248,12 @@ describe('Glows', () => {
       1,
     );
     const w = tileToWorld(5.5, 4.9);
-    // the lamp, and the beam it throws on the rails ahead
-    expect(layer.children).toHaveLength(2);
+    // the lamp, the beam it throws on the rails ahead, and the cone that joins the two
+    expect(layer.children).toHaveLength(3);
+    const cone = layer.children[2],
+      mouth = cone.toGlobal({ x: 0, y: 0 });
+    expect(mouth.x).toBeCloseTo(layer.children[0].x, 4);
+    expect(mouth.y).toBeCloseTo(layer.children[0].y, 4);
     expect(layer.children[0].x).toBe(Math.round(w.x));
     expect(layer.children[0].y).toBe(Math.round(w.y - 6 - 10.4));
     // a disc of 64 texels, 6 world px across
