@@ -1649,6 +1649,9 @@ describe('the Depot', () => {
     for (const id of [ROCKET, ROCKET, TUB, TUB, TUB]) inventory.add(id, 0);
     const crafting = new Crafting(new Rng(1), inventory, economy);
     const stores = builder.stores;
+    // tanks to fill: an engine sent out of a store with no coal says so on its button
+    stores.selected!.add('coal', 999);
+    stores.selected!.add('water', 999);
     const trade = new TradeDesk();
     const loop = new TrainLoop(
       { builder, fleet, inventory, crafting, economy, stores, trade },
@@ -1723,6 +1726,14 @@ describe('the Depot', () => {
     expect(action(o, STR.depot.again)).toBeDefined();
     expect(fake(page.scrolledTo).text()).toContain(t.name);
     expect(fake(page.scrolledTo).classList.contains('on')).toBe(true);
+  });
+
+  it('says on the send button that the tanks would be empty, and why beside it', () => {
+    const o = open(false, (w) => void w.stores.selected!.take('coal', 999));
+    plus(o.root, "Stephenson's Rocket").fire('click');
+    plus(o.root, 'Mine Tub').fire('click');
+    expect(action(o, STR.sendStep.sendDry)).toBeDefined();
+    expect(o.screen.frameFooter().note).toContain('coal');
   });
 
   it('suggests a first train, which one press sends out', () => {

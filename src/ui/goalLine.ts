@@ -41,6 +41,18 @@ export function trackBeyondGates(network: ReadonlySet<number>, gates: ReadonlySe
   return false;
 }
 
+type Trip = { delivered: Record<string, number> } | null;
+
+/**
+ * Whether the trains' own books show goods brought to a store. They are saved, so a game loaded
+ * knows it has had a delivery; the game's note of the first one is not.
+ */
+export function tripsDelivered(trains: readonly { trip: Trip; lastTrip: Trip }[]) {
+  return trains.some((t) =>
+    [t.trip, t.lastTrip].some((r) => Object.values(r?.delivered ?? {}).some((n) => n > 0)),
+  );
+}
+
 /** What the game holds, as far as the steps care. */
 export interface GoalState {
   /** a stretch of track joined to a depot's rails, long enough for a station beside it, lies beyond its gates */
@@ -98,6 +110,8 @@ export interface GoalWords {
   marketName: string;
   contractsName: string;
   dispatchLabel: string;
+  /** the build category open now: inside one a digit picks its item, not another category */
+  openCategory?: string | null;
 }
 
 /** What follows the last step: the advisor's first tip, else the next age. */
@@ -145,6 +159,13 @@ export function stepsDone(s: GoalState): GoalStepId[] {
   return GOAL_STEPS.filter((_, i) => i <= latest);
 }
 
+/** The steps whose sentence starts with a build category's key. */
+const STEP_CATEGORY: Partial<Record<GoalStepId, string>> = {
+  track: 'track',
+  station: 'works',
+  town: 'buildings',
+};
+
 export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalView {
   const G = STR.goal;
   const done = stepsDone(s);
@@ -180,6 +201,9 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
           ? G.contractOffer(w.keys.contracts, w.contractsName)
           : (over.grow ?? over.tip ?? ageLine);
   }
+  // the step's key opens a category only with none open: another open one is left first
+  const wanted = current && STEP_CATEGORY[current];
+  if (wanted && w.openCategory && w.openCategory !== wanted) text = G.escFirst(text);
   // the steps are done: the next age stays in view, unless the sentence is already about it
   return { done, current, text, ...(current === null && text !== ageLine ? ageOf(ageLine) : {}) };
 }

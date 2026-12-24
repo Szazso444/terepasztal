@@ -28,12 +28,12 @@ type Confirm = (title: string, text: string, o: ConfirmOptions) => Promise<boole
 export function askDemolish(
   s: Station,
   trains: readonly Train[],
-  confirm: Confirm,
+  question: Confirm,
   remove: () => void,
 ): boolean {
   const named = trainsNaming(s, trains);
   if (!named.length) return false;
-  void confirm(
+  void question(
     STR.station.demolishAsk(s.name),
     STR.station.demolishTrains(named.map((t) => t.name).join(' · ')),
     { yes: STR.station.demolish, danger: true },

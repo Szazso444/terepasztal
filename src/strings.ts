@@ -1546,6 +1546,7 @@ const EN = {
   },
   /** The goal line under the top bar: the next step of a new game, one line (src/ui/goalLine.ts) */
   goal: {
+    escFirst: (step: string) => `Esc → ${step}`,
     hide: 'Hide this line. View > Goal line brings it back.',
     menu: 'Goal line',
     menuHint: 'The next step of the game, as one line under the top bar',

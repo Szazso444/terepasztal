@@ -830,9 +830,9 @@ export function createPlayUi(
   d.build.landmarks = host.landmarks;
   d.build.demolishAsk = demolishAsk;
   function demolishAsk(s: Station, go: () => void) {
-    const confirm = (title: string, text: string, o: ConfirmOptions) =>
-      d.namePrompt.confirm(title, text, o);
-    return askDemolish(s, d.fleet.trains, confirm, go);
+    const ask = async (title: string, text: string, o: ConfirmOptions) =>
+      await d.namePrompt.confirm(title, text, o);
+    return askDemolish(s, d.fleet.trains, ask, go);
   }
   // a landmark is told by a toast when it is surveyed, restored or salvaged; the survey also
   // leaves a notice that points at the site

@@ -55,6 +55,7 @@ import {
   type GateAnswer,
   type StationInput,
   type TrainRowInput,
+  otherStops,
 } from './depotView';
 
 // the kit's controls play a sound when pressed; the context that plays it is a browser's
@@ -932,5 +933,13 @@ describe('a click on a stock row', () => {
     expect(clickedCount({ uids: [1, 2], picked: 1 })).toBe(2);
     expect(clickedCount({ uids: [1, 2], picked: 2 })).toBe(1);
     expect(clickedCount({ uids: [1, 2], picked: 2 }, true)).toBe(3);
+  });
+});
+
+describe("the stations on a depot's rails", () => {
+  it('are counted without the depot itself', () => {
+    const depot = { id: 1 };
+    expect(otherStops(depot, [depot, { id: 2 }, { id: 3 }])).toBe(2);
+    expect(otherStops(depot, [depot])).toBe(0);
   });
 });

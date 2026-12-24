@@ -196,6 +196,7 @@ import {
   type GoalContract,
   type GoalState,
   type GoalWords,
+  tripsDelivered,
 } from './ui/goalLine';
 import { goalKeys } from './ui/guideContent';
 import { ageName, eraView, needText } from './ui/ageTooltip';
@@ -3623,7 +3624,7 @@ export class Game implements UiHost {
       trackLaid,
       harvester,
       trainSent,
-      delivered: this.deliveredGoods,
+      delivered: this.deliveredGoods || tripsDelivered(this.fleet.trains),
       earned: this.economy.earned,
       // the step asks for a town station with a platform; two passenger stations make contracts
       // possible too, but they are not what the line asked for
@@ -3761,6 +3762,7 @@ export class Game implements UiHost {
       marketName: STR.topbar.market,
       contractsName: STR.topbar.contracts,
       dispatchLabel: STR.depot.dispatch,
+      openCategory: this.ui.toolbar.open,
     };
     const ages = ageStatus(this.economy.tier, this.ageSnapshot());
     const era = eraView(ages, this.economy.tier);
