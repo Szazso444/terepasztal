@@ -8,10 +8,12 @@ import { unitDef } from '../world/trackGeom';
 import {
   bridgeJoins,
   bridgePlan,
+  BALLAST_FALL,
   CORNERS,
   DECK_SAMPLES,
   linkedDecks,
   piecePaths,
+  slantLine,
   steppedDecks,
   trimmedDecks,
   type BridgeSite,
@@ -205,6 +207,46 @@ describe('two decks side by side, one coming down first', () => {
       }
   });
 
+  it('has ballast running down to a deck a little lower, and a wall over one far below', () => {
+    for (const fall of [2, 4, 6, 8, 14]) {
+      const lower = DECK_SAMPLES.map((_, i) => 20 - (fall * i) / (DECK_SAMPLES.length - 1)),
+        parted = steppedDecks(
+          [span(5, 5, { raised: true, deck: level }), span(5, 6, { raised: true, deck: lower })],
+          W,
+        );
+      const high = parted.find((s) => s.y === 5)!,
+        near = bridgePlan(high, bridgeJoins(parted, W).get(5 * W + 5)!, true).parapets.find(
+          (r) => r.near,
+        )!;
+      expect(near.fall).toEqual([0, fall / 2, fall]);
+      expect(near.kerb).toBe(fall > BALLAST_FALL ? 'wall' : 'slope');
+      // no gatepost stands between the two
+      const { near: front } = build(parted, () => WATERLINE)[0];
+      expect(points(front, 'pillar')).toEqual([]);
+    }
+  });
+
+  it('leaves no water between two ramps: ballast fills the gap down to the ground', () => {
+    const rail = (x: number) => (x <= 5.5 ? 20 : Math.max(0, 20 - (x - 5.5) * 8)),
+      pair = [5, 6].map((y) => span(5, y, { raised: true, deck: level })),
+      parts = build(pair, (x) => (x > 5.5 ? 0 : WATERLINE), { rail });
+    for (const i of [0, 1]) {
+      const bed = parts[i].approaches.flatMap((q) => points(q.part, 'approach:ballast')),
+        // the furthest point of it on the seam between the two lines
+        far = Math.max(
+          ...[...Array(101)]
+            .map((_, k) => 5.5 + k / 40)
+            .filter((x) =>
+              bed.some((p) => {
+                const q = worldToTile(p.x, p.y + rail(x));
+                return Math.abs(q.x - x) < 0.02 && Math.abs(q.y - 5.5) < 0.02;
+              }),
+            ),
+        );
+      expect(rail(far)).toBeLessThan(3);
+    }
+  });
+
   it('leaves decks that meet, stand apart or cross as they were', () => {
     const sites = [span(5, 5), span(5, 6), span(9, 5), span(9, 7, { deck: down })];
     expect(steppedDecks(sites, W)).toEqual(sites);
@@ -323,6 +365,92 @@ describe('the deck under a switch or a curve', () => {
         if (kept.has(s.y * W + s.x)) continue;
         const sides = [-W, 1, W, -1].map((d) => kept.has(s.y * W + s.x + d));
         expect(sides.some((on, d) => on && sides[(d + 1) % 4])).toBe(false);
+      }
+    }
+  });
+
+  it('has one post at each corner of its walls, and none where a wall runs straight on', () => {
+    const turns = (sites: Site[]) => {
+      const joins = bridgeJoins(sites, W),
+        ends = new Map<string, { x: number; y: number }[]>(),
+        add = (s: Site, a: { x: number; y: number }, b: { x: number; y: number }) => {
+          for (const [p, q] of [
+            [a, b],
+            [b, a],
+          ]) {
+            const at = `${s.x + p.x},${s.y + p.y}`,
+              long = Math.hypot(q.x - p.x, q.y - p.y);
+            ends.set(at, [
+              ...(ends.get(at) ?? []),
+              { x: (q.x - p.x) / long, y: (q.y - p.y) / long },
+            ]);
+          }
+        };
+      for (const s of sites) {
+        const plan = bridgePlan(s, joins.get(s.y * W + s.x)!, true);
+        for (const r of plan.parapets) {
+          const long = r.x1 - r.x0 > r.y1 - r.y0,
+            side = Math.sign(long ? r.y0 + r.y1 : r.x0 + r.x1) / 2;
+          if (long) add(s, { x: -0.5, y: side }, { x: 0.5, y: side });
+          else add(s, { x: side, y: -0.5 }, { x: side, y: 0.5 });
+        }
+        if (s.cut !== undefined) {
+          const line = slantLine(s.cut);
+          add(s, line[0], line.at(-1)!);
+        }
+      }
+      return [...ends].flatMap(([at, q]) =>
+        q.length === 2 && q[0].x * q[1].x + q[0].y * q[1].y > -0.99
+          ? [at.split(',').map(Number)]
+          : [],
+      );
+    };
+    const platform = (['stone', 'wood'] as const).map((material) =>
+      [0, 1, 2, 3, 4, 5].map((i) =>
+        span(5 + (i % 3), 5 + Math.floor(i / 3), {
+          material,
+          axis: null,
+          deck: [0],
+          line: undefined,
+          open: [false, false, false, false],
+        }),
+      ),
+    );
+    for (const all of [...platform, ...every.map(([kind, rot]) => piece(kind, rot))]) {
+      const sites = trimmedDecks(all, W),
+        posts = sites.flatMap((s) => (s.posts ?? []).map((q) => ({ x: s.x + q.x, y: s.y + q.y }))),
+        corners = turns(sites);
+      expect(corners.length).toBeGreaterThan(1);
+      for (const [x, y] of corners)
+        expect(posts.filter((q) => Math.hypot(q.x - x, q.y - y) < 0.12).length).toBe(1);
+      for (const [i, a] of posts.entries())
+        for (const b of posts.slice(i + 1))
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.4);
+    }
+    expect(trimmedDecks(platform[0], W).flatMap((s) => s.posts ?? []).length).toBe(4);
+  });
+
+  it('puts one thing at most on a deck, clear of every train on it', () => {
+    for (const all of [
+      [...piece('switch', 0), ...piece('switch', 2, 6, 8)],
+      ...every.map(([kind, rot]) => piece(kind, rot)),
+    ]) {
+      const sites = trimmedDecks(all, W),
+        lines = all
+          .filter((s) => s.piece!.member === 0)
+          .flatMap((s) => piecePaths(s.piece!).map(({ points: q }) => ({ s, q })));
+      for (const s of sites) {
+        if (!s.room) continue;
+        for (const { s: from, q } of lines)
+          for (const p of q)
+            expect(
+              Math.hypot(from.x + p.x - s.x - s.room.x, from.y + p.y - s.y - s.room.y),
+            ).toBeGreaterThan(0.6);
+        expect(
+          sites.filter(
+            (o) => o !== s && o.room && Math.max(Math.abs(o.x - s.x), Math.abs(o.y - s.y)) < 3,
+          ),
+        ).toEqual([]);
       }
     }
   });

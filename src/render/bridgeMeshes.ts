@@ -813,7 +813,7 @@ export function bridgeTileMeshes(
   else prism(p, plan.deck, deck, underside, side, top, !stone);
   p.flush();
   const held = plan.parapets.find((r) => r.near && r.kerb === 'wall');
-  if (held) retaining(p, held, deck, underside);
+  if (held) retaining(p, held, deck);
   else for (const l of fronts) stringCourse(p, l.axis, plan.deck, underside);
   p.part = 'support';
   for (const f of footings) f.draw();
@@ -1949,6 +1949,12 @@ function landfall(t: BridgeTile, plan: BridgePlan, p: Painter, k: number): Landf
         own = run(at(l, 0).x, at(l, 0).y),
         other = t.rail?.(q.x, q.y) ?? own;
       return Math.abs(other - own) <= BALLAST_FALL ? other : null;
+    },
+    /** How far up to that height the ballast rises at the seam: less the further they part. */
+    leans = (l: number, side: number) => {
+      const own = run(at(l, 0).x, at(l, 0).y),
+        by = (neighbour(l, side) ?? own) - own;
+      return (by / 2) * Math.min(1, Math.max(0, (BALLAST_FALL - Math.abs(by)) / 2));
     };
   return {
     at,
@@ -1960,7 +1966,7 @@ function landfall(t: BridgeTile, plan: BridgePlan, p: Painter, k: number): Landf
         own = run(c.x, c.y),
         off = Math.abs(w) - BESIDE;
       if (off <= 0 || l <= 0.5 || !free(Math.sign(w))) return own;
-      return lerp(own, neighbour(l, Math.sign(w)) ?? own, (0.5 * off) / (0.5 - BESIDE));
+      return own + (leans(l, Math.sign(w)) * off) / (0.5 - BESIDE);
     },
     between: (side) => {
       if (!free(side) || t.onward?.[k]) return 0;
@@ -2372,7 +2378,8 @@ function endPillars(
       land.flush();
       snowOn(land, wing, top);
     }
-    prism(p, shaft, lift(height), lift(-DECK), material, stone ? null : 'woodTop');
+    // (over the top of its foot, which is drawn apart)
+    prism(p, shaft, lift(height), lift(-DECK - 0.8), material, stone ? null : 'woodTop');
     p.flush();
     if (!stone) snowOn(p, shaft, lift(height));
     if (stone) {
@@ -3146,36 +3153,19 @@ function ballastSlope(p: Painter, r: Parapet, deck: Z) {
 
 /**
  * The wall that holds this deck over a lower line beside it: plain masonry from the kerb down, with
- * no arch in it, out of a block where the two lines have parted far enough for one.
+ * no arch in it. It comes out of the ballast slope where the two lines have parted far enough.
  */
-function retaining(p: Painter, r: Parapet, deck: Z, underside: Z) {
+function retaining(p: Painter, r: Parapet, deck: Z) {
   const axis: 0 | 1 = r.x1 - r.x0 >= r.y1 - r.y0 ? 1 : 0;
-  prism(p, box(axis, -0.5, 0.5, 0.44, 0.5), underside, () => -Infinity, 'stoneWall', null);
+  prism(
+    p,
+    box(axis, -0.5, 0.5, 0.44, 0.5),
+    (x, y) => deck(x, y) - 0.6,
+    () => -Infinity,
+    'stoneWall',
+    null,
+  );
   p.flush();
-  const fall = r.fall!;
-  for (const [e, own] of [
-    [-1, fall[0]],
-    [1, fall.at(-1)!],
-  ] as const) {
-    if (own > BALLAST_FALL) continue;
-    const lift =
-        (h: number): Z =>
-        (x, y) =>
-          deck(x, y) + h,
-      block = box(axis, e * 0.4, e * 0.5, 0.42, 0.53);
-    prism(p, block, lift(KERB + 1), () => -Infinity, 'stoneWall', null);
-    p.flush();
-    prism(
-      p,
-      box(axis, e * 0.39, e * 0.5, 0.41, 0.54),
-      lift(KERB + 2.4),
-      lift(KERB + 1),
-      'stoneTrim',
-      'stoneTrim',
-    );
-    p.flush();
-    snowOn(p, block, lift(KERB + 2.4));
-  }
 }
 
 function parapet(p: Painter, r: Rect & Partial<Parapet>, deck: Z, foot: Z = deck) {
@@ -3191,11 +3181,25 @@ function parapet(p: Painter, r: Rect & Partial<Parapet>, deck: Z, foot: Z = deck
   if (r.kerb) {
     // beside a lower deck a course of stones, or a beam, keeps its edge
     if (r.kerb === 'slope') return;
-    const stone = t.material === 'stone',
-      up = r.kerb === 'wall' ? KERB : 0.3;
-    prism(p, r, lift(up), foot, stone ? 'stoneTrim' : 'woodGrain', stone ? 'stoneTrim' : 'woodTop');
+    const stone = t.material === 'stone';
+    if (r.kerb === 'wall') {
+      // the coping of the wall below it, down over the top of that
+      const cap = longX ? { ...r, y1: r.y1 + 0.012 } : { ...r, x1: r.x1 + 0.012 };
+      prism(p, cap, lift(KERB), lift(KERB - 2), 'stoneTrim', 'stoneTrim');
+      p.flush();
+      snowOn(p, cap, lift(KERB));
+      return;
+    }
+    prism(
+      p,
+      r,
+      lift(0.3),
+      foot,
+      stone ? 'stoneTrim' : 'woodGrain',
+      stone ? 'stoneTrim' : 'woodTop',
+    );
     p.flush();
-    snowOn(p, r, lift(up));
+    snowOn(p, r, lift(0.3));
     return;
   }
   if (t.material === 'stone') {

@@ -232,9 +232,10 @@ describe('bridge adjacency', () => {
         return `${((m.x0 + m.x1) / 2).toFixed(2)},${((m.y0 + m.y1) / 2).toFixed(2)}`;
       }),
     );
-    expect(piers.length).toBe(9);
-    expect(new Set(piers).size).toBe(9);
-    expect(piers).toContain('4.50,4.50');
+    expect(piers.length).toBe(8);
+    expect(new Set(piers).size).toBe(8);
+    // the one in the middle would show as a lone foot behind the arches
+    expect(piers).not.toContain('4.50,4.50');
   });
 
   it('a span running into a pad joins it, and their walls line up', () => {
