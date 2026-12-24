@@ -3,6 +3,7 @@
  * goals to build towards (`nextGoals`).
  */
 import type { LocoDef, WagonDef } from '../data/content';
+import type { Train } from './trains';
 import {
   isRetired,
   itemDef,
@@ -15,15 +16,17 @@ import {
 import { cargoDef } from './cargo';
 import { daySeconds, rules } from './rules';
 import { BASIC_WAGONS, craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../gacha/crafting';
-import { consistGauge, consistAccess, gaugeOf } from './compat';
+import { consistAccess, gaugeOf } from './compat';
 import { gameMode, offeredInMode } from './gameMode';
 import { MAX_WAGONS } from './fleet';
 import { STATION_DEFS, weeklyOutput, type Station } from './stations';
 import { inSupplyMode } from './supply';
 import { fittingLoop, type LoopBuildDeps } from './passingLoop';
 import { saleForMoney } from './supplyAdvice';
+import type { Builder } from './build';
 import { planGateLine } from './gateLine';
-import { stopSpots, type SpotDeps } from './stopSpots';
+import { hasGround } from './territory';
+import { gateToUse, stopAt, type SpotDeps } from './stopSpots';
 import { goalDepot, goalOf, goalPlan, lineFor, sendDepot } from './trainGoal';
 import type { Blocker, GoalDeps, GoalPlan, TrainGoal } from './trainGoal';
 
@@ -239,9 +242,17 @@ export function fitWagons(locoId: string, deps: GoalDeps): string[] {
     BASIC_WAGONS.filter(open),
     CRAFT_TIERS.flatMap((t) => craftPool('wagon', t)).filter(open),
   ];
+  // what a station with free ground makes comes before what is made only where none is left
+  const land = deps.builder as unknown as Builder;
+  const grows = (good: string) =>
+    STATION_DEFS.some(
+      (d) => d.terrain && d.produces.some((p) => p.cargo === good) && hasGround(land, d.id),
+    );
   const useful = (id: string) => (wagonDef(id).accepts ?? []).some((c) => made.has(c));
+  const lasting = (id: string) => (wagonDef(id).accepts ?? []).some((c) => made.has(c) && grows(c));
   // the player's own wagon that carries nothing made yet still beats one to be drawn
   const id =
+    pools.map((p) => p.filter(fits).find(lasting)).find((x) => x) ??
     pools.map((p) => p.filter(fits).find(useful)).find((x) => x) ??
     pools.map((p) => p.filter(fits)[0]).find((x) => x);
   if (!id) return [];
@@ -354,19 +365,6 @@ function roomFor(goal: TrainGoal, deps: GoalDeps, seen: Map<string, 'free' | 'lo
   }
   seen.set(key, room);
   return room;
-}
-
-/** Whether a gate with no station yet has a place for one, or ground for the track to it. */
-function gateToUse(depot: Station, length: number, goal: TrainGoal, deps: GoalDeps): boolean {
-  const gates = deps.fleet.freeGates(depot);
-  if (!gates.length) return false;
-  // a builder that cannot lay track (a screen's stand-in) answers for none
-  if (!('checkLine' in deps.builder)) return true;
-  const builder = deps.builder as unknown as LoopBuildDeps['builder'];
-  const cls = consistGauge(goal.locos.map(itemDef)) === 'narrow' ? 'narrow' : 'branch';
-  if (planGateLine(builder, depot, gates, cls, length)) return true;
-  const spots = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;
-  return stopSpots(depot, 'quarry', spots).length > 0;
 }
 
 function drawPayable(goal: TrainGoal, deps: GoalDeps): boolean {
@@ -679,7 +677,8 @@ function yards(deps: GoalDeps): Yard[] {
       !d.depot &&
       d.tier <= deps.economy.tier &&
       inSupplyMode(d) &&
-      offeredInMode(d),
+      offeredInMode(d) &&
+      hasGround(deps.builder as unknown as Builder, d.id),
   )
     .flatMap((d) => d.produces.filter((p) => p.level === 1).map((p) => ({ d, good: p.cargo })))
     .filter((y) => y.good === 'wood' || y.good === 'stone')
@@ -740,6 +739,15 @@ function lineDemand(stops: Station[]): Map<string, number> {
   return out;
 }
 
+/** Whether this train's line passes free ground for a yard of the kind, or its rails can run on to some. */
+function yardFits(t: Train, home: Station, defId: string, deps: GoalDeps): boolean {
+  if (!('openGround' in deps.builder)) return true;
+  const gate = deps.fleet.gateOfOwn(t);
+  const at = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;
+  const stop = stopAt(home, defId, at, Math.ceil(t.length) + 3, gate ? [gate] : home.gateTiles());
+  return stop.spots.length > 0 || !!stop.line;
+}
+
 /**
  * The steps up for the running trains, never down: a stronger engine for the weakest train or a
  * faster one for the slowest (no weaker and no slower than the one it has, so none comes back), more
@@ -782,6 +790,7 @@ function replacements(
     const home = t.depotId === null ? undefined : builder.stationById(t.depotId);
     if (!home?.def.depot) continue;
     const demand = lineDemand(t.program.flatMap((s) => builder.stationById(s.stationId) ?? []));
+    if (yard && !yardFits(t, home, yard.defId, deps)) continue;
     if (yard) demand.set(yard.good, (demand.get(yard.good) ?? 0) + yard.perDay * FILL_DAYS);
     const cars = t.wagons.map((w) => ({ def: w.def, level: w.level }));
     const was = filled(cars, demand) * speedOf(engines);

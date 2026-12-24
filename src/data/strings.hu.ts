@@ -3707,6 +3707,8 @@ export const HU: Strings = {
     makesMore: (good: string, name: string) => `+${good} ← ${name}`,
     besideDepot: 'nem kell vonat',
     slow: (good: string, name: string) => `${good} lassan jön ← +1 ${name}`,
+    noFreeGround: (good) => `${good} ← új föld`,
+    buyLand: (price) => `Föld vétele ${price}`,
     canBuy: (good: string) => `${good} ← Piac`,
     noMoney: (money: string, good: string) => `${money} ← ${good}`,
     serve: (good: string, place: string, train: string) => `${good} itt: ${place} → ${train}`,

@@ -4188,6 +4188,8 @@ const EN = {
     makesMore: (good: string, name: string) => `+${good} ← ${name}`,
     besideDepot: 'no train needed',
     slow: (good: string, name: string) => `${good} is slow ← +1 ${name}`,
+    noFreeGround: (good: string) => `${good} ← new land`,
+    buyLand: (price: string) => `Buy land ${price}`,
     canBuy: (good: string) => `${good} ← Market`,
     noMoney: (money: string, good: string) => `${money} ← ${good}`,
     serve: (good: string, place: string, train: string) => `${good} at ${place} → ${train}`,

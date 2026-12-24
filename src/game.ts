@@ -2037,6 +2037,7 @@ export class Game implements UiHost {
       screens: this.screens,
       namePrompt: this.namePrompt,
       commands: this.commands,
+      buyChunk: (i) => this.buyChunk(i),
       build: this.build,
       tooltip: this.tooltip,
       uiRoot: this.uiRoot,

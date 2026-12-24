@@ -156,15 +156,19 @@ function wholeLevel(v: unknown): number {
 
 /** Radius of the square a harvester works in: its territory, where no other of its kind may stand. */
 export const HARVEST_RADIUS = 4;
-/** The ground factor of a full territory; a yard claims no more tiles than give it. */
-export const HARVEST_CEIL = 1.6;
-/** Tiles that mean "plenty" (a factor of 1) of each ground, the scarcer the fewer (`StationDef.plenty`). */
-const PLENTY: Record<HarvestTerrain, number> = {
-  grass: 40,
-  forest: 32,
-  rock: 24,
-  sand: 20,
-  water: 24,
+/**
+ * The ground factor of a full territory: building materials, whose good ground is rare, and food,
+ * whose grass and water are not (`StationDef.staple`). No yard claims more tiles than fill it.
+ */
+export const HARVEST_FULL = 2.4;
+export const HARVEST_FULL_STAPLE = 1.6;
+/** Tiles that fill a territory, the scarcer the ground the fewer (`StationDef.territory`). */
+const TERRITORY: Record<HarvestTerrain, number> = {
+  grass: 64,
+  forest: 40,
+  rock: 30,
+  sand: 28,
+  water: 40,
 };
 /** Most tiles a harvest counts: every tile within the radius but the station's own. */
 export const HARVEST_CELLS_MAX = (2 * HARVEST_RADIUS + 1) ** 2 - 1;
@@ -208,7 +212,7 @@ export interface HarvestBreakdown {
   cap: number;
   /** tiles of its ground in the square that belong to another harvester */
   taken: number;
-  /** tiles / plenty, HARVEST_CEIL when full: the station's `terrainFactor` */
+  /** the share of a full territory times its factor (`fullFactor`): the station's `terrainFactor` */
   factor: number;
   /** the biome of the station's own tile (`BiomeDef.id`), and its multiplier for this kind */
   biome: string;
@@ -226,10 +230,14 @@ export interface HarvestBreakdown {
   perWeek: number;
 }
 
-/** How many tiles fill the territory of a harvester of this kind. */
+/** How many tiles fill the territory of a harvester of this kind; 0 for any other station. */
 export function territoryCap(defId: string): number {
   const def = stationDef(defId);
-  return def.terrain ? Math.round((def.plenty ?? PLENTY[def.terrain]) * HARVEST_CEIL) : 0;
+  return def.terrain ? (def.territory ?? TERRITORY[def.terrain]) : 0;
+}
+/** The ground factor of a full territory of this kind. */
+export function fullFactor(defId: string): number {
+  return stationDef(defId).staple ? HARVEST_FULL_STAPLE : HARVEST_FULL;
 }
 
 /** Whether ground of terrain `t` counts for a station that harvests `want`. */
@@ -312,7 +320,7 @@ export function harvestBreakdown(
     cells.x[i] = tx;
     cells.y[i] = ty;
   }
-  const factor = Math.max(atLeast, (cells.count / cap) * HARVEST_CEIL);
+  const factor = Math.max(atLeast, (cells.count / cap) * fullFactor(defId));
   const whole = wholeLevel(level);
   const biome = biomeDef(biomeAt(map, x, y));
   const biomeMul = biome.production[defId] ?? 1;
@@ -348,7 +356,7 @@ export function oldGroundFactor(map: GameMap, x: number, y: number, defId: strin
   for (const [dx, dy] of REACH)
     if (inBounds(map, x + dx, y + dy) && harvests(want, terrainAt(map, x + dx, y + dy)))
       sum += 1 / (1 + Math.max(Math.abs(dx), Math.abs(dy)));
-  return Math.max(0.6, Math.min(HARVEST_CEIL, sum / 12));
+  return Math.max(0.6, Math.min(1.6, sum / 12));
 }
 
 /** The good a dock's cap is read for: ordinary goods all have the same cap. */

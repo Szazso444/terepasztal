@@ -11,10 +11,10 @@ import type { Rect } from './chunkHolds';
 import { offeredInMode } from './gameMode';
 import { rules } from './rules';
 import {
-  HARVEST_CEIL,
   HARVEST_RADIUS,
   HarvestCells,
   STATION_DEFS,
+  fullFactor,
   harvestBreakdown,
   harvests,
   oldGroundFactor,
@@ -24,6 +24,9 @@ import {
   type Station,
 } from './stations';
 import { inSupplyMode } from './supply';
+
+/** Under this ground factor a place is not worth a harvester: the game's own advice names none. */
+export const POOR_GROUND = 0.4;
 
 const CELLS = new HarvestCells();
 
@@ -126,6 +129,7 @@ export function bestGround(builder: Builder, defId: string): GroundSpot[] {
     return at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0);
   };
   const cap = territoryCap(defId);
+  const full = fullFactor(defId);
   const depots = builder.depots();
   const same = builder.stations.filter((s) => s.def.id === defId);
   const clear = (x: number, y: number, of: readonly { x: number; y: number }[]) =>
@@ -148,10 +152,10 @@ export function bestGround(builder: Builder, defId: string): GroundSpot[] {
         )
       )
         continue;
-      const factor = (Math.min(n, cap) / cap) * HARVEST_CEIL;
+      const factor = (Math.min(n, cap) / cap) * full;
       let far = depots.length ? Infinity : 0;
       for (const d of depots) far = Math.min(far, Math.abs(d.x - x) + Math.abs(d.y - y));
-      found.push({ x, y, factor, toBuy: !own, score: factor / HARVEST_CEIL - far / FAR });
+      found.push({ x, y, factor, toBuy: !own, score: factor / full - far / FAR });
     }
   found.sort((a, b) => b.score - a.score);
   const out: GroundSpot[] = [];
@@ -164,7 +168,7 @@ export function bestGround(builder: Builder, defId: string): GroundSpot[] {
       most--;
     }
   };
-  pick(false, SPOTS, 0.25);
+  pick(false, SPOTS, POOR_GROUND / 2);
   const best = Math.max(0, ...out.map((s) => s.factor));
   if (best < 1) pick(true, 1, Math.max(0.5, best * 1.3));
   return out;
@@ -192,8 +196,6 @@ export function freeGround(builder: Builder, rect: Rect): { good: string; tiles:
 
 /** The builder as the map's territory layer reads it; the good places are worked out when asked anew. */
 export function groundSource(builder: Builder) {
-  let key = '';
-  let spots: GroundSpot[] = [];
   const bestKey = () =>
     [builder.territory.version, builder.regions.ownedCount(), builder.track.version].join();
   return {
@@ -201,13 +203,29 @@ export function groundSource(builder: Builder) {
     territory: builder.territory,
     harvestAt: builder.harvestAt.bind(builder),
     bestKey,
-    best(defId: string) {
-      const now = `${defId},${bestKey()}`;
-      if (now !== key) {
-        key = now;
-        spots = bestGround(builder, defId);
-      }
-      return spots;
-    },
+    best: (defId: string) => knownGround(builder, defId),
   };
+}
+
+const known = new WeakMap<Builder, Map<string, { key: string; spots: GroundSpot[] }>>();
+/** `bestGround`, worked out again only when stations, land or track changed. */
+export function knownGround(builder: Builder, defId: string): readonly GroundSpot[] {
+  let of = known.get(builder);
+  if (!of) known.set(builder, (of = new Map()));
+  const key = [
+    builder.territory.version,
+    builder.regions.ownedCount(),
+    builder.track.version,
+  ].join();
+  const was = of.get(defId);
+  if (was?.key === key) return was.spots;
+  const spots = bestGround(builder, defId);
+  of.set(defId, { key, spots });
+  return spots;
+}
+/** Whether the player's land still has ground worth a harvester of this kind; true for any other. */
+export function hasGround(builder: Builder, defId: string): boolean {
+  // a screen's stand-in for a builder knows no ground
+  if (!stationDef(defId).terrain || !builder.territory) return true;
+  return knownGround(builder, defId).some((s) => !s.toBuy && s.factor >= POOR_GROUND);
 }

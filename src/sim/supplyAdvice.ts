@@ -2,6 +2,8 @@
  * Where a good the player is short of comes from, and the one thing that would help. Typed data
  * only; the screens word it.
  */
+import type { Builder } from './build';
+import { hasGround, knownGround } from './territory';
 import { content, type Cost } from '../data/content';
 import { itemDef, WAGONS } from '../gacha/items';
 import { buildingDef, buildingRecipe, effectiveRate, type Building } from './buildings';
@@ -90,6 +92,8 @@ export type Fix =
     }
   /** it is made, but too slowly: one more of this */
   | { kind: 'more'; maker: 'station' | 'works'; defId: string }
+  /** the player's land has no free ground left for its maker: this chunk has, and `at` is the place */
+  | { kind: 'land'; good: string; chunk: number; at: { x: number; y: number }; money: number }
   /** buy at the trade desk; fewer than short when the money or the room covers no more */
   | { kind: 'buy'; good: string; units: number; money: number }
   /** comes by itself; null when no rate is known yet (goods on their way) */
@@ -530,17 +534,26 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
   // what has arrived, not what a works could make
   const days = perDay > 0 ? short / perDay : null;
   const coming = days === null && onItsWay(good, found, deps);
-  if (def && affordable) {
-    if (!found.length) return build(def);
+  const builder = deps.builder as unknown as Builder;
+  const barren = def?.maker === 'station' && !hasGround(builder, def.defId);
+  const land = () => barren && landFix(good, def.defId, deps);
+  if (def && (affordable || barren)) {
+    if (!found.length) {
+      if (!barren) return build(def);
+      const fix = land();
+      if (fix) return fix;
+    }
     // one more helps only where the ones there are do: a standing one, or one no train empties,
     // is not helped by a second
     const busy = found.every((f) => f.maker.state === 'running');
     if (busy && (days === null ? coming && found.length < MAKERS_ENOUGH : days > SLOW_DAYS)) {
       const lack = def.maker === 'works' ? starved(def.defId, deps) : null;
-      if (!lack) return { kind: 'more', maker: def.maker, defId: def.defId };
+      if (!lack && !barren) return { kind: 'more', maker: def.maker, defId: def.defId };
+      const fix = land();
+      if (fix) return fix;
       // a further works would only stand: more of its input comes first, and from a maker, not
       // the desk
-      const next = deeper(lack.good, lack.need);
+      const next = lack && deeper(lack.good, lack.need);
       if (next && next.kind !== 'wait' && next.kind !== 'buy' && next.kind !== 'sell') return next;
     }
   }
@@ -574,6 +587,17 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
     (bought ? { kind: 'buy', ...bought } : null) ??
     sale(good, short, deps, [])
   );
+}
+
+/** The chunk for sale with the best ground for this harvester, when its price leaves money to live on. */
+function landFix(good: string, defId: string, deps: SupplyDeps): Fix | null {
+  const builder = deps.builder as unknown as Builder;
+  const at = knownGround(builder, defId).find((s) => s.toBuy);
+  if (!at) return null;
+  const chunk = builder.regions.regionIndex(at.x, at.y);
+  const money = builder.regions.price(chunk);
+  if (deps.economy.money - money < MONEY_KEPT) return null;
+  return { kind: 'land', good, chunk, at: { x: at.x, y: at.y }, money };
 }
 
 /** Where a new works goes: beside the depot where `rules.depotWorksReach` says it may. */

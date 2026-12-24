@@ -2,13 +2,24 @@
  * Where a station would give the goal's train a line: free ground beside the rails that lead out of
  * a gate with no station yet. The card sends the player there and the map marks the places.
  */
-import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
+import { DIRS, DIR_DX, DIR_DY, type Dir } from '../engine/iso';
+import type { StationDef } from '../data/content';
 import type { Builder } from './build';
 import type { Fleet } from './fleet';
-import { wagonDef } from '../gacha/items';
-import { outward, planGateLine } from './gateLine';
+import { itemDef, wagonDef } from '../gacha/items';
+import {
+  outward,
+  planGateLine,
+  planGroundLine,
+  type GateLinePlan,
+  type LineStart,
+} from './gateLine';
+import { POOR_GROUND, hasGround } from './territory';
 import { STATION_DEFS, stationDef, stationFootprint, stationGates, type Station } from './stations';
-import { sendDepot, type TrainGoal } from './trainGoal';
+import { offeredInMode } from './gameMode';
+import { consistGauge } from './compat';
+import { inSupplyMode } from './supply';
+import { sendDepot, type GoalDeps, type TrainGoal } from './trainGoal';
 import type { TrainLoop } from './trainLoop';
 
 export interface SpotDeps {
@@ -59,6 +70,8 @@ export function stopSpots(
     stationDef(defId).terrain ? (deps.builder.harvestFactor?.(p.x, p.y, defId) ?? 1) : 1;
   const rated = [...found.values()].map((p) => ({ ...p, ground: ground(p) }));
   const best = Math.max(0, ...rated.map((p) => p.ground));
+  // no ground worth it along these rails: they have to be run to some
+  if (best < POOR_GROUND) return [];
   return (
     rated
       .filter((p) => p.ground >= best * GOOD_SHARE)
@@ -79,17 +92,25 @@ function placeable(at: { x: number; y: number }, defId: string, rot: number, dep
  * The station to put on a line that has none: one that makes what the goal is short of and the
  * wagons carry, else a Farm Halt, else one that makes what they carry.
  */
-export function stopFor(goal: TrainGoal, short: readonly string[], tier: number): string {
+export function stopFor(
+  goal: TrainGoal,
+  short: readonly string[],
+  tier: number,
+  ground: (defId: string) => boolean = () => true,
+): string {
   const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
   const open = STATION_DEFS.filter((d) => !d.depot && d.tier <= tier);
-  const makes = (good: string) => open.find((d) => d.produces.some((p) => p.cargo === good));
+  const makes = (good: string) =>
+    open.find((d) => d.produces.some((p) => p.cargo === good) && ground(d.id));
   for (const good of short) {
     const def = takes.has(good) && makes(good);
     if (def) return def.id;
   }
   const farm = open.find((d) => d.id === 'farm');
   if (farm && farm.produces.some((p) => takes.has(p.cargo))) return farm.id;
-  return (open.find((d) => d.produces.some((p) => takes.has(p.cargo))) ?? farm ?? open[0]).id;
+  const takesIt = (d: StationDef) => d.produces.some((p) => takes.has(p.cargo));
+  const def = open.find((d) => takesIt(d) && ground(d.id)) ?? open.find(takesIt) ?? farm ?? open[0];
+  return def.id;
 }
 
 /** What the goal is short of, then what trains are built of, the good the store has least of first. */
@@ -105,6 +126,8 @@ export interface GoalStop {
   spots: { x: number; y: number }[];
   /** the gates such rails can start from, where there are none */
   gates: { x: number; y: number }[];
+  /** rails to good ground for it, where the ones there are pass none */
+  line?: GateLinePlan | null;
 }
 
 /** The further yard a goal waits for; a depot has a place of its own (`depotSpot`). */
@@ -118,13 +141,50 @@ export function wantsStop(loop: Pick<TrainLoop, 'plan'>, goal: TrainGoal): boole
   return !!goalYard(loop, goal) || loop.plan(goal).blockers.some((b) => b.kind === 'stop');
 }
 
+const stops = new WeakMap<object, { land: string; of: Map<string, GoalStop> }>();
+/**
+ * Where a station of this kind would stand on the depot's free gates' lines (or on those out of
+ * `own`), and, where they pass no ground for it, the rails that would run to some. Remembered until
+ * stations, track or land change.
+ */
+export function stopAt(
+  depot: Station,
+  defId: string,
+  deps: SpotDeps,
+  length: number,
+  own?: readonly { x: number; y: number }[],
+): GoalStop {
+  const land = deps.builder as unknown as Builder;
+  const version = [land.track.version, land.territory?.version, land.regions?.ownedCount()].join();
+  let known = stops.get(land);
+  if (known?.land !== version) stops.set(land, (known = { land: version, of: new Map() }));
+  const gates = own ?? deps.fleet.freeGates(depot);
+  const key = [depot.id, defId, length, !!own, ...gates.map((g) => `${g.x},${g.y}`)].join();
+  const was = known.of.get(key);
+  if (was) return was;
+  const spots = stopSpots(depot, defId, deps, length, gates);
+  const gauge = depot.def.gauge ?? 'regular';
+  const stop: GoalStop = { defId, spots, gates: own || spots.length ? [] : [...gates] };
+  if (!spots.length && 'openGround' in land && gauge !== 'maglev')
+    stop.line = planGroundLine(
+      land,
+      gates.flatMap((g) => lineStarts(depot, g, deps)),
+      gauge === 'narrow' ? 'narrow' : 'branch',
+      // a train there already has its length of rails
+      own ? 0 : length - 2,
+      defId,
+    );
+  known.of.set(key, stop);
+  return stop;
+}
+
 const held = new WeakMap<object, { key: string; stop: GoalStop }>();
 
 /** The station the goal's line wants next and the places for it, worked out again as rails change. */
 export function goalStop(loop: Pick<TrainLoop, 'plan' | 'deps'>, goal: TrainGoal): GoalStop {
   const { builder, economy, fleet } = loop.deps;
   const yard = goalYard(loop, goal);
-  const defId = yard ?? stopFor(goal, wantedGoods(loop, goal), economy.tier);
+  const land = builder as unknown as Builder;
   const old = yard && goal.replaces !== undefined ? fleet.byId(goal.replaces) : undefined;
   const depot =
     (old && old.depotId !== null && builder.stationById(old.depotId)) || sendDepot(goal, loop.deps);
@@ -132,22 +192,94 @@ export function goalStop(loop: Pick<TrainLoop, 'plan' | 'deps'>, goal: TrainGoal
   const side = old && fleet.gateOfOwn(old);
   const own = old && depot ? (side ? [side] : depot.gateTiles()) : undefined;
   const track = (builder as unknown as SpotDeps['builder']).track;
+  // the good that comes first with ground for it on the player's land, before it is known whether
+  // rails get there
+  const wanted = wantedGoods(loop, goal);
+  const first = yard ?? stopFor(goal, wanted, economy.tier, (id) => hasGround(land, id));
   const key = [
-    defId,
+    first,
     depot?.id,
     track?.version,
     builder.stations.length,
     own?.map((g) => `${g.x},${g.y}`),
+    land.regions?.ownedCount(),
   ].join();
   const was = held.get(loop);
   if (was?.key === key) return was.stop;
   const deps = { builder, fleet } as unknown as SpotDeps;
   const length = Math.ceil(fleet.consistLength(goal.locos, goal.wagons)) + 3;
-  const spots = depot && track ? stopSpots(depot, defId, deps, length, own) : [];
-  const gates = depot && !own && !spots.length ? fleet.freeGates(depot) : [];
-  const stop = { defId, spots, gates };
+  const canLay = !!depot && !!track && 'openGround' in builder && depot.def.gauge !== 'maglev';
+  const at = (defId: string) =>
+    depot && track ? stopAt(depot, defId, deps, length, own) : { defId, spots: [], gates: [] };
+  let stop = at(first);
+  // no way to its ground from here: the next good, and in the end the farm any grass will do for
+  const out = new Set<string>();
+  while (!yard && canLay && !stop.spots.length && !stop.line) {
+    out.add(stop.defId);
+    const next = stopFor(goal, wanted, economy.tier, (id) => !out.has(id) && hasGround(land, id));
+    if (out.has(next)) break;
+    stop = at(next);
+  }
   held.set(loop, { key, stop });
   return stop;
+}
+
+/** Where rails out of this gate can go on: the gate itself, or the open ends of what lies there. */
+function lineStarts(depot: Station, gate: { x: number; y: number }, deps: SpotDeps): LineStart[] {
+  const { track } = deps.builder;
+  const out: LineStart[] = [];
+  const add = (x: number, y: number, d: Dir) => {
+    if (!track.has(x + DIR_DX[d], y + DIR_DY[d]) && !depot.covers(x + DIR_DX[d], y + DIR_DY[d]))
+      out.push({ x, y, d, gate });
+  };
+  if (!track.has(gate.x, gate.y)) {
+    const d = outward(depot, gate);
+    if (d !== undefined) add(gate.x, gate.y, d);
+    return out;
+  }
+  for (const k of deps.fleet.reachableTiles([gate.y * track.w + gate.x])) {
+    const x = k % track.w;
+    const y = Math.floor(k / track.w);
+    for (const d of DIRS) if (track.opensTo(x, y, d)) add(x, y, d);
+  }
+  return out;
+}
+
+/** Whether a gate with no station yet has a place for one, or ground for the track to it. */
+export function gateToUse(
+  depot: Station,
+  length: number,
+  goal: Pick<TrainGoal, 'locos' | 'wagons'>,
+  deps: Pick<GoalDeps, 'fleet' | 'builder' | 'economy'>,
+): boolean {
+  const gates = deps.fleet.freeGates(depot);
+  if (!gates.length) return false;
+  // a builder that cannot lay track (a screen's stand-in) answers for none
+  if (!('checkLine' in deps.builder)) return true;
+  const builder = deps.builder as unknown as Builder;
+  const cls = consistGauge(goal.locos.map(itemDef)) === 'narrow' ? 'narrow' : 'branch';
+  const land = deps.builder as unknown as Builder;
+  // what its wagons take has to be made somewhere those rails can reach
+  const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
+  const yards = STATION_DEFS.filter(
+    (d) =>
+      d.terrain &&
+      d.tier <= deps.economy.tier &&
+      inSupplyMode(d) &&
+      offeredInMode(d) &&
+      d.produces.some((p) => p.level === 1 && takes.has(p.cargo)),
+  );
+  if ('openGround' in deps.builder && yards.length) {
+    const at = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;
+    return yards.some((d) => {
+      if (!hasGround(land, d.id)) return false;
+      const stop = stopAt(depot, d.id, at, Math.ceil(length) + 3);
+      return stop.spots.length > 0 || !!stop.line;
+    });
+  }
+  if (planGateLine(builder, depot, gates, cls, length)) return true;
+  const spots = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;
+  return stopSpots(depot, 'quarry', spots).length > 0;
 }
 
 export interface DepotSpot {
