@@ -20,6 +20,7 @@ import {
   type Pebble,
   type Tuft,
 } from './groundFit';
+import { isPost } from './seasonCoat';
 import { snowChannelLight, snowTint } from './terrainRelief';
 import { windowSpots, type WindowSpot } from './water/shoreLights';
 import { FIELD_RES, type FieldFrame, type FieldPicture } from './wheatField';
@@ -243,8 +244,8 @@ const WINDOW_REGIONS: Record<string, number[][]> = {
 };
 
 /** Frame `f`'s size in world px over `canvas`, filtered linearly with no mipmaps. */
-function texture(canvas: HTMLCanvasElement, f: FrameInfo) {
-  return canvasTexture(canvas, f.w, f.h, false);
+function texture(canvas: HTMLCanvasElement, f: FrameInfo, mipmaps = false) {
+  return canvasTexture(canvas, f.w, f.h, mipmaps);
 }
 /** Frame `f`'s texels copied one to one onto a canvas of their own. */
 function copy(f: FrameInfo) {
@@ -408,7 +409,8 @@ export class SurfaceAssets {
     return result;
   }
   private seasoned(key: string, f: FrameInfo, canvas: HTMLCanvasElement) {
-    const copied = texture(canvas, f);
+    // a lattice seen from far off has many texels to a pixel: unaveraged, its bars turn to specks
+    const copied = texture(canvas, f, isPost(key));
     return this.coat?.(key, f, copied) ?? copied;
   }
   /**

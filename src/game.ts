@@ -229,6 +229,7 @@ import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines, poleShift } from './render/powerLines';
+import { pylonFarFrame } from './art/electric';
 import { OverheadLines } from './render/overheadLines';
 import { LONG_SHED_WALL, onBed, SHED_WALL, standsBehind } from './render/overheadPlan';
 import { buildingDef as buildingDefOf } from './sim/buildings';
@@ -341,6 +342,9 @@ const LIVE_TIPS: ReadonlySet<TipTarget['kind']> = new Set(['station', 'works', '
  * Top-level orchestrator: owns renderer, camera, sim clock and the RTS/overview state machine. The
  * panels, menus and hotkeys are src/ui's (`createPlayUi`, `handlePlayKeys`); the game is their host.
  */
+/** At this zoom and farther out a pylon's braces would turn to specks. */
+const FAR_POSTS = 0.75;
+
 export class Game implements UiHost {
   app!: Application;
   /** generated groups come from the cache this build and content bundle drew them into last boot */
@@ -2681,6 +2685,8 @@ export class Game implements UiHost {
   }
   /** Rails changed since the wires were strung: a pole's line may cross them now, or no longer. */
   private postsStale = false;
+  /** are the pylons shown as they are seen from far off? */
+  private farPosts = false;
   private stringPower() {
     this.postsStale = false;
     this.powerLines.rebuild(this.power);
@@ -2692,7 +2698,9 @@ export class Game implements UiHost {
       const frame =
         d.id === 'power_line'
           ? this.powerLines.frame(d.x, d.y)
-          : `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
+          : d.id === 'pylon' && this.farPosts && this.atlas.has(pylonFarFrame('x'))
+            ? pylonFarFrame(this.power.postAxis(d.x, d.y))
+            : `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
       const pic = decorPicture(this.atlas, d, frame);
       const id = `decor:${d.x},${d.y}`;
       const pole = d.id === 'power_line',
@@ -4173,6 +4181,12 @@ export class Game implements UiHost {
     const scale = this.camera.zoom * this.app.renderer.resolution;
     this.overhead.zoom(scale);
     this.powerLines.zoom(scale);
+    // from the far zoom steps the pylons show a plainer picture of themselves
+    const farPosts = this.camera.zoom <= FAR_POSTS;
+    if (farPosts !== this.farPosts) {
+      this.farPosts = farPosts;
+      this.postsStale = true;
+    }
     if (this.postsStale) this.stringPower();
     this.overhead.update(this.world.landscape.surfaceVersion);
     this.trainWait += dt;
