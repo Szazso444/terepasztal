@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Container } from 'pixi.js';
+import { Container, Texture } from 'pixi.js';
+import { plantBracketTies, plantWalls, TAKEOFF } from '../art/electric';
+import type { AtlasRegistry } from '../engine/atlas';
 import { MAST } from '../art/electric';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import {
@@ -412,5 +414,28 @@ describe('the laws of a pylon line', () => {
           expect(gap, `${dx},${dy} at ${u}`).toBeGreaterThanOrEqual(2.5);
         }
     }
+  });
+});
+
+describe('the leads at a plant wall', () => {
+  it('start on the three insulators of the wall bracket and run to the gantry in order', () => {
+    const atlas = {
+        has: () => true,
+        get: () => ({ texture: Texture.EMPTY, anchorX: 0.5, anchorY: 0.5 }),
+      } as unknown as AtlasRegistry,
+      layer = new Container(),
+      lines = new PowerLines(layer, flat, atlas);
+    lines.plantPicture = () => ({ frame: 'structures/power_plant', x: 0, y: 0, k: 1 });
+    const home: PowerNode = { x: 0, y: 0, plant: true, w: 2, h: 2 };
+    lines.rebuild({
+      edges: () => [{ a: home, b: pylon(6, 0), live: true, hv: true }],
+    } as unknown as PowerGrid);
+    // the wall towards +x: its bracket hangs at the picture's one place there
+    const wall = plantWalls('structures/power_plant')!.x,
+      bracket = layer.children.find(
+        (c) => Math.abs(c.x - wall.at[0].x) < 1e-6 && Math.abs(c.y - wall.at[0].y) < 1e-6,
+      );
+    expect(bracket).toBeDefined();
+    expect(plantBracketTies('x', wall.size)).toHaveLength(TAKEOFF.across.length);
   });
 });

@@ -15,6 +15,9 @@ import {
   LV_INSULATORS,
   LV_INSULATORS_FRAME,
   MAST,
+  plantBracketFrame,
+  plantBracketTies,
+  plantWalls,
   POLE_LINES,
   POWER_POLE_TALL,
   powerPoleFrame,
@@ -106,8 +109,6 @@ const CAP = 0xd6d0bc;
 const REAR_FADE = 0.72;
 /** How far off its tile's place a pole beside a Battery is drawn, tiles. */
 const OFF_BATTERY = 0.35;
-/** How far inside a plant's footprint its wall stands, tiles. */
-const WALL_INSET = 0.25;
 /** How far from its tile a pole powers a house, tiles. */
 const DROP_REACH = 1;
 /** A lead that falls nearly straight down bellies this share of its length aside. */
@@ -1199,26 +1200,44 @@ export class PowerLines {
     this.wallLeads(n, t, z);
   }
 
+  /** A plant's picture as it stands: its frame, its anchor in world px and its scale. */
+  plantPicture: (n: PowerNode) => { frame: string; x: number; y: number; k: number } | null = () =>
+    null;
+
   /**
-   * The three short leads from the plant's wall to the gantry, on their insulators, where the
-   * gantry stands before a wall that shows.
+   * The three short leads from the plant's wall to the gantry, out of the steel bracket on the
+   * wall behind it, where the gantry stands before a wall that shows.
    */
   private wallLeads(n: PowerNode, t: { at: Vec2; axis: 'x' | 'y' }, z: number) {
-    const w = n.w ?? 1,
-      h = n.h ?? 1,
-      front = t.axis === 'x' ? t.at.x > n.x + w - 0.5 : t.at.y > n.y + h - 0.5;
-    if (!front) return;
+    const front = t.axis === 'x' ? t.at.x > n.x + (n.w ?? 1) - 1 : t.at.y > n.y + (n.h ?? 1) - 1,
+      picture = front ? this.plantPicture(n) : null,
+      wall = picture && plantWalls(picture.frame)?.[t.axis];
+    if (!picture || !wall) return;
+    const height = TAKEOFF.at * TAKEOFF_TALL,
+      gantry = over(n, this.ground, t.at, height).p,
+      // of the places on the wall, the one nearest the gantry
+      spots = wall.at.map((q) => ({
+        x: picture.x + q.x * picture.k,
+        y: picture.y + q.y * picture.k,
+      })),
+      far = (q: Point) => Math.hypot(q.x - gantry.x, q.y - gantry.y),
+      at = spots.reduce((a, b) => (far(b) < far(a) ? b : a)),
+      frame = plantBracketFrame(t.axis, wall.size);
+    if (!this.atlas?.has(frame)) return;
+    const f = this.atlas.get(frame),
+      // it takes the night as the building does: the layer's own
+      bracket = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
+    bracket.anchor.set(f.anchorX, f.anchorY);
+    bracket.position.set(at.x, at.y);
+    bracket.zIndex = z + 0.005;
+    this.drawn.push(bracket);
     const side = t.axis === 'x' ? { x: 0, y: 1 } : { x: 1, y: 0 },
-      strokes: Stroke[] = TAKEOFF.across.map((m) => {
-        const top = tieAt(n, this.ground, t.at, side, m, TAKEOFF.at * TAKEOFF_TALL),
-          wall =
-            t.axis === 'x'
-              ? { x: n.x + w - 0.5 - WALL_INSET, y: top.at.y }
-              : { x: top.at.x, y: n.y + h - 0.5 - WALL_INSET },
-          from = over(n, this.ground, wall, TAKEOFF.at - 0.3).p;
-        this.insulator(from, z + 0.01);
-        const lead: Wire = { from, to: top.p, at: [wall, top.at], kind: 'drop', side: 0 };
-        return { ...stretch(lead, 0, 1), width: WEIGHT.pole };
+      strokes = plantBracketTies(t.axis, wall.size).map((tie, i): Stroke => {
+        const off = tileToWorld(tie.x / TILE_M, tie.y / TILE_M),
+          from = { x: at.x + off.x, y: at.y + off.y - tie.z * M },
+          to = tieAt(n, this.ground, t.at, side, TAKEOFF.across[i], height),
+          lead: Wire = { from, to: to.p, at: [t.at, to.at], kind: 'drop', side: 0 };
+        return { ...stretch(lead, 0, 1), width: WEIGHT.down };
       });
     this.add(strokes, WIRE_LIVE, z + 0.01);
   }

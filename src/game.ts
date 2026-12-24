@@ -1816,6 +1816,13 @@ export class Game implements UiHost {
       this.postAtlas,
     );
     this.powerLines.onTrack = (x, y) => !!this.track.get(x, y);
+    this.powerLines.plantPicture = (n) => {
+      const s = this.world.getStructure(`building:${n.x},${n.y}`),
+        b = this.builder.buildingAt(n.x, n.y);
+      if (!s || !b) return null;
+      const { frame } = buildingPicture(this.atlas, b);
+      return { frame, x: s.x, y: s.y, k: Math.abs(s.scale.x) };
+    };
     this.powerLines.follow(() =>
       [...this.builder.decor.values()].filter((d) => HouseRegistry.isHouse(d)),
     );
