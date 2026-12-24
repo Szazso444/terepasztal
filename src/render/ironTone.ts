@@ -115,12 +115,15 @@ void main() {
     // what is lighter than the paint round it faces the sky
     float facing = smoothstep(-0.035, 0.05,
       luma - dot(round4.rgb / max(round4.a, 0.001), vec3(0.299, 0.587, 0.114)));
-    // in patches with a clear edge: a thin wash of white would read as a pink roof
-    float patches = smoothstep(0.36, 0.52, 0.65 * grain(vec2(q) * vec2(0.14, 0.26)) + 0.45 * facing);
+    // in a few broad patches with a clear edge: flecks read as dirt, a thin wash as a pink roof
+    float cover = 0.85 * grain(vec2(q) * vec2(0.034, 0.068)) + 0.2 * facing;
+    float patches = smoothstep(0.42, 0.5, cover);
     float lying = near * broad * patches * 0.92 * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
     // the edge's snow lies in the same patches, fuller where they are
     snow = max(snow * (0.45 + 0.45 * patches), lying);
-    c = mix(c, vec3(0.93, 0.96, 1.0) * (0.78 + 0.22 * luma), snow);
+    // thinner towards its edge, where it takes the sky's blue
+    vec3 white = mix(vec3(0.66, 0.77, 0.95), vec3(0.93, 0.96, 1.0), smoothstep(0.5, 0.66, cover));
+    c = mix(c, white * (0.78 + 0.22 * luma), snow);
   }
   finalColor = vec4(c * p.a, p.a);
 }`;

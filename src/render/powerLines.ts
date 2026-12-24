@@ -156,7 +156,7 @@ export function veiled(stroke: Stroke, bodies: readonly ScreenBody[]): Stroke[] 
   }
   return out;
 }
-export type WireKind = 'pole' | 'high' | 'down' | 'earth' | 'drop';
+export type WireKind = 'pole' | 'high' | 'down' | 'earth' | 'drop' | 'lead';
 export interface Wire {
   from: Point;
   to: Point;
@@ -393,7 +393,8 @@ export function spanWires(
         const all = insulators(end, post, ground, axisOf);
         to = [all[0], all[2]];
       }
-      list = from.map((t, i) => wire(t, to[i], 'pole', i ? 1 : -1));
+      // off a Battery's insulators the two leads hang slack
+      list = from.map((t, i) => wire(t, to[i], end.battery ? 'lead' : 'pole', i ? 1 : -1));
     }
     // told from `a` to `b` like every other span
     return a === end
@@ -467,7 +468,7 @@ export function sagControl(w: Wire): Point {
     dy = w.to.y - w.from.y,
     length = Math.hypot(dx, dy);
   // a lead down to a Battery hangs tauter
-  const sag = w.kind === 'down' || w.kind === 'drop' ? SAG / 2 : SAG;
+  const sag = w.kind === 'down' || w.kind === 'drop' ? SAG / 2 : w.kind === 'lead' ? SAG * 2 : SAG;
   // a lead that falls almost straight would hang like a plumb line: it bellies to its own side
   const aside =
     w.kind === 'down' && Math.abs(dx) < Math.abs(dy) * 0.35 ? (w.side || 1) * BELLY * length : 0;
@@ -493,6 +494,7 @@ const WIDTHS: Record<WireKind, number> = {
   down: WEIGHT.down,
   earth: WEIGHT.earth,
   drop: WEIGHT.dropper,
+  lead: WEIGHT.pole,
 };
 
 /** One wire between the shares `u0` and `u1` of its span, as a stroke. */
@@ -656,6 +658,8 @@ export class PowerLines {
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
       const ends = [this.end(e.a, e.b, axisOf), this.end(e.b, e.a, axisOf)];
+      for (const w of wires)
+        if (w.kind === 'lead') this.insulator(e.a.battery ? w.from : w.to, ends[0].z, ends[1].z);
       for (let k = 0; k < pieces; k++) {
         // only a piece made fast at a post has sides to sort about it; between, one picture does
         const groups =
@@ -689,6 +693,17 @@ export class PowerLines {
       }
     }
     for (const { strokes, tint, z, thins } of hung.values()) this.add(strokes, tint, z, thins);
+  }
+
+  /** An insulator on its pin where a lead leaves a Battery, over the Battery's picture. */
+  private insulator(at: Point, ...depths: number[]) {
+    const g = this.layer.addChild(new Graphics({ cullable: true }));
+    g.rect(at.x - 0.6, at.y, 1.2, 4).fill(0x4a4f57);
+    g.ellipse(at.x, at.y, 2.2, 1.6).fill(INSULATOR);
+    g.ellipse(at.x, at.y - 2, 1.6, 1.3).fill(INSULATOR);
+    g.circle(at.x - 0.6, at.y - 2.4, 0.6).fill(0xd8cfc4);
+    g.zIndex = Math.max(...depths) + 0.6;
+    this.drawn.push(g);
   }
 
   /** The depth of what a span ends on; a plant's take-off is stood up here. */
