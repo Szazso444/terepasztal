@@ -334,7 +334,9 @@ describe('where a harvester is refused', () => {
           expect(check.reason, label).toBe(STR.build.claimed(good, near.name, near.id));
         } else if (free === 0) {
           seen.noGround++;
-          expect(check.reason, label).toBe(STR.build.noGround(good));
+          expect(check.reason, label).toBe(
+            STR.build.noGround(STR.tile.phrase[stationDef(defId).terrain!].many),
+          );
         } else {
           seen.ok++;
           expect(check.ok, `${label}: ${check.reason}`).toBe(true);

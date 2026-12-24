@@ -799,6 +799,8 @@ export const HU: Strings = {
     secMakes: 'Termel',
     secAlso: 'Vagy átállítható',
     fromLevel: (level: number) => `${level}. szinttől`,
+    secBest: 'Legjobb szabad föld',
+    noBest: 'Ezen a földön nincs több szabad hely',
     secWhere: 'Hova kerülhet',
     secRun: 'A most húzott szakasz',
     batches: (n: number) => `${n} adag hetente`,

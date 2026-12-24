@@ -9,6 +9,7 @@ import type { RunPlan } from './autoCrossing';
 import type { Placement } from './buildController';
 import type { Builder } from '../sim/build';
 import { rules } from '../sim/rules';
+import { stationDef } from '../sim/stations';
 import { hasGlobalStock } from '../sim/gameMode';
 import { STR } from '../strings';
 import { footprintOf } from '../world/track';
@@ -50,6 +51,17 @@ export function paymentOf(builder: Builder, p: Placement | null): Payment | null
   return { ok: false, text: placementReason(paid) ?? '', short };
 }
 
+/** A good free place for a harvester, and what one of level 1 would make there a week. */
+export interface BestPlace {
+  x: number;
+  y: number;
+  perWeek: number;
+  toBuy: boolean;
+}
+export function placeLabel(p: BestPlace): string {
+  return `${p.toBuy ? '$ ' : ''}+${Math.round(p.perWeek)} →`;
+}
+
 /** What the card says of a run being dragged. */
 export interface RunView {
   /** the tiles it lays on: a curve counts its footprint */
@@ -87,6 +99,9 @@ export class BuildInfo {
   private itemKey = '';
   /** the close mark: put the tool down */
   onClose: (() => void) | null = null;
+  /** the best free places for the harvester in hand, and the way to one: the map shows only those in view */
+  places: ((defId: string) => readonly BestPlace[]) | null = null;
+  onPlace: ((p: BestPlace) => void) | null = null;
   constructor(
     private readonly atlas: AtlasRegistry,
     private readonly builder: Builder,
@@ -127,7 +142,18 @@ export class BuildInfo {
     line.append(...this.amounts(r.out));
     return line;
   }
+  /** A button for each place: what a station there would make a week, "$" where the land is for sale. */
+  private placeButtons(places: readonly BestPlace[]) {
+    return el(
+      'div',
+      { class: 'bi-line' },
+      ...places.map((p) => btn(placeLabel(p), () => this.onPlace?.(p), 'bi-place')),
+    );
+  }
   private renderItem(item: ToolItem, force: boolean) {
+    const harvester = item.tool.kind === 'station' && !!stationDef(item.tool.defId).terrain;
+    const places =
+      harvester && item.tool.kind === 'station' ? (this.places?.(item.tool.defId) ?? []) : [];
     const cost = Object.entries(item.costNow ? item.costNow() : item.cost).filter(([, v]) => v > 0);
     // red: what the store that would pay lacks; off the field, what the selected store lacks
     const pay = paymentOf(this.builder, this.placement());
@@ -135,7 +161,7 @@ export class BuildInfo {
     const short = cost.map(([k, v]) => (pay ? pay.short.includes(k) : (held?.get(k) ?? 0) < v));
     const plan = this.run();
     const run = plan && runView(plan);
-    const key = JSON.stringify([item.key, cost, short, pay?.ok, pay?.text, run]);
+    const key = JSON.stringify([item.key, cost, short, pay?.ok, pay?.text, run, places]);
     if (!force && key === this.itemKey) return;
     this.itemKey = key;
     this.root.style.display = '';
@@ -153,6 +179,14 @@ export class BuildInfo {
       'div',
       { class: 'panel-body bi-scroll' },
       item.desc ? el('p', { class: 'bi-p', text: item.desc }) : '',
+      ...(harvester
+        ? [
+            sectionHeader(STR.toolbar.secBest),
+            places.length
+              ? this.placeButtons(places)
+              : el('p', { class: 'bi-p', text: STR.toolbar.noBest }),
+          ]
+        : []),
       // the button and its tooltip already give the price: the card names it only when the store
       // that would pay falls short (red), or when it is words rather than amounts
       ...(short.some(Boolean) || item.costText ? [sectionHeader(STR.toolbar.secCost), costs] : []),

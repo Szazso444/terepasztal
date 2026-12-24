@@ -499,7 +499,10 @@ describe('a rules block, through the chain', () => {
         const rules = j.rules as Record<string, unknown>;
         for (const [k, v] of Object.entries(c.held)) expect(rules[k], k).toEqual(v);
         const added = Object.keys(rules).filter((k) => !(k in c.held) && !(k in c.offers));
-        expect(added, 'keys no one put in the block').toEqual([]);
+        // land keeps its price in an older game: the v39 step says so in the block
+        expect(added, 'keys no one put in the block').toEqual(
+          'chunkCostStep' in c.held ? [] : ['chunkCostStep'],
+        );
       },
       {
         shrink: function* (c) {
@@ -854,7 +857,11 @@ describe('v10 to v11', () => {
       version: 10,
       rules: { contractRefreshDays: 1.5, contractOfferCount: 3 },
     });
-    expect(tuned.rules).toEqual({ contractRefreshDays: 21, contractOfferCount: 1 });
+    expect(tuned.rules).toEqual({
+      chunkCostStep: 0,
+      contractRefreshDays: 21,
+      contractOfferCount: 1,
+    });
 
     const byHand = migrate({
       ...oldestSave(),
@@ -932,7 +939,12 @@ describe('v11 to v12', () => {
       version: 11,
       rules: { contractRefreshDays: 6, contractOfferCount: 2, ...held } as Partial<Rules>,
     });
-    expect(j.rules).toEqual({ contractRefreshDays: 21, contractOfferCount: 1, ...held });
+    expect(j.rules).toEqual({
+      chunkCostStep: 0,
+      contractRefreshDays: 21,
+      contractOfferCount: 1,
+      ...held,
+    });
   });
 });
 

@@ -1,3 +1,4 @@
+import { knownGround } from '../sim/territory';
 import { debugAccess } from '../engine/debugAccess';
 import { el, fmtMoney } from './dom';
 import { language, STR, type Language } from '../strings';
@@ -1048,6 +1049,14 @@ export function createPlayUi(
     () => d.build.placement,
     () => d.build.run,
   );
+  buildInfo.places = (defId) =>
+    knownGround(d.builder, defId).map(({ x, y, toBuy }) => ({
+      x,
+      y,
+      toBuy,
+      perWeek: d.builder.harvestAt(x, y, defId, 1, season())?.perWeek ?? 0,
+    }));
+  buildInfo.onPlace = (p) => lookAt(p.x, p.y);
   buildInfo.onClose = () => toolbar.select({ kind: 'none' });
   toolbar.root.prepend(buildInfo.root);
   const stationPanel = new StationPanel({

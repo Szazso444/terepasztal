@@ -1045,6 +1045,8 @@ const EN = {
     /** above a recipe the works can be switched to */
     secAlso: 'Or switch to',
     fromLevel: (level: number) => `from level ${level}`,
+    secBest: 'Best free ground',
+    noBest: 'No free ground left on this land',
     secWhere: 'Where it goes',
     secRun: 'The stretch you are laying',
     /** `BuildingDef.perWeek` counts runs of the recipe, not units of its output */

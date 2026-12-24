@@ -178,24 +178,37 @@ export function picture(texture: Texture | null, svg: string, size: number, ink:
 }
 
 /** A price on a chunk for sale: gold while the money is there, grey while it is not. */
-export function priceTag(text: string, afford: boolean): Container {
+export function priceTag(
+  text: string,
+  afford: boolean,
+  goods: readonly { texture: Texture; count: number }[] = [],
+): Container {
   const box = new Container();
-  const t = new Text({
-    text,
-    style: {
-      fontFamily: BODY_FONT,
-      fontSize: 12,
-      fontWeight: 'bold',
-      fill: afford ? SKIN.gold : SKIN.dim,
-    },
-  });
+  const style = { fontFamily: BODY_FONT, fontSize: 12, fontWeight: 'bold' } as const;
+  const t = new Text({ text, style: { ...style, fill: afford ? SKIN.gold : SKIN.dim } });
   t.anchor.set(0.5);
-  const w = Math.ceil(t.width) + 18;
+  // what free ground it holds, under the price
+  const row = new Container();
+  let at = 0;
+  for (const { texture, count } of goods) {
+    const icon = new Sprite(texture);
+    icon.scale.set(15 / Math.max(texture.width, texture.height));
+    icon.anchor.set(0, 0.5);
+    icon.x = at;
+    const n = new Text({ text: String(count), style: { ...style, fontSize: 11, fill: SKIN.ink } });
+    n.anchor.set(0, 0.5);
+    n.x = at + 17;
+    row.addChild(icon, n);
+    at = n.x + Math.ceil(n.width) + 7;
+  }
+  const w = Math.max(Math.ceil(t.width), at) + 18;
+  const low = goods.length ? 27 : 11;
+  row.position.set(-(at - 7) / 2, 17);
   const g = new Graphics();
-  g.roundRect(-w / 2 - 1, -12, w + 2, 24, 12).fill({ color: SKIN.dark, alpha: 0.7 });
-  g.roundRect(-w / 2, -11, w, 22, 11)
+  g.roundRect(-w / 2 - 1, -12, w + 2, low + 13, 12).fill({ color: SKIN.dark, alpha: 0.7 });
+  g.roundRect(-w / 2, -11, w, low + 11, 11)
     .fill({ color: SKIN.panel, alpha: 0.94 })
     .stroke({ color: afford ? SKIN.gold : SKIN.edge, width: 1.2, alpha: 0.9 });
-  box.addChild(g, t);
+  box.addChild(g, t, row);
   return box;
 }

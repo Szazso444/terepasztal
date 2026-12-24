@@ -28,6 +28,8 @@ import {
 import type { BadgeAt } from './situationBadges';
 import { SituationMarkers } from './situationMarkers';
 
+/** Free tiles of a ground under which a chunk's tag does not name it. */
+const LEAST_GROUND = 8;
 /** A chip's colours, as the UI's. */
 const TONE = { bad: SKIN.bad, good: SKIN.good, dim: SKIN.dim };
 
@@ -151,6 +153,8 @@ export interface OverviewSource {
   landmarks?(): OverviewLandmark[];
   /** the money in hand, which a chunk's price is held against */
   money(): number;
+  /** the free ground of a chunk for sale, by the good made of it, the most first */
+  ground?(chunk: number): readonly { good: string; tiles: number }[];
 }
 
 /** What the glyph of a station without a good of its own shows. */
@@ -467,6 +471,19 @@ export class OverviewRenderer {
     });
   }
 
+  private readonly grounds = new Map<number, readonly { good: string; tiles: number }[]>();
+  /** The two goods a chunk has the most free ground for; read once, as nobody builds on land for sale. */
+  private groundOf(i: number) {
+    let g = this.grounds.get(i);
+    if (!g) {
+      g = (this.source.ground?.(i) ?? [])
+        .filter((v) => v.tiles >= LEAST_GROUND && this.atlas?.has(`icons/${v.good}`))
+        .slice(0, 2);
+      this.grounds.set(i, g);
+    }
+    return g;
+  }
+
   /** The chunks for sale: a price on each, and a wash over the one under the pointer. */
   private drawChunks() {
     if (this.drawnHover !== this.hoverChunk) {
@@ -493,11 +510,19 @@ export class OverviewRenderer {
       }
       const price = this.regions.price(i);
       const afford = money >= price;
-      const sig = `${price}${afford}`;
+      const ground = this.groundOf(i);
+      const sig = `${price}${afford}${ground.map((g) => g.good + g.tiles).join()}`;
       let tag = old?.tag;
       if (!tag || old!.sig !== sig) {
         tag?.destroy({ children: true });
-        tag = priceTag(STR.overview.price(price), afford);
+        tag = priceTag(
+          STR.overview.price(price),
+          afford,
+          ground.map((g) => ({
+            texture: this.atlas!.get(`icons/${g.good}`).texture,
+            count: g.tiles,
+          })),
+        );
         this.priceLayer.addChild(tag);
         this.prices.set(i, { tag, sig });
       }

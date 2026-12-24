@@ -557,6 +557,7 @@ export class Game implements UiHost {
     { day: number; key: string; rows: OverviewTown['balance'] }
   >();
   private overviewSource: OverviewSource = {
+    ground: (i) => freeGround(this.builder, this.regions.regionRect(i)),
     landmarks: () =>
       this.landmarks.items
         .filter((i) => i.stage === 'spotted')

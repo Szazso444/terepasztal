@@ -32,6 +32,8 @@ export type SupplyDeps = Pick<
 
 /** A good made longer than this from now is worth a further maker. */
 const SLOW_DAYS = 3;
+/** Units a day by which a good runs down before it counts as one that is not coming. */
+const DRAINED = 5;
 /** The share of what the works would take that has to come in for one more to be worth it. */
 const FED = 0.75;
 /** How many inputs down a standing works or an unaffordable maker is followed. */
@@ -545,7 +547,8 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
   const affordable = !!def && !!spend?.canAfford(def.cost);
   // what has arrived, not what a works could make
   const days = perDay > 0 ? short / perDay : null;
-  const coming = days === null && onItsWay(good, found, deps);
+  // what the player's own trains and works use up faster than it is made does not come by waiting
+  const coming = days === null && perDay > -DRAINED && onItsWay(good, found, deps);
   const builder = deps.builder as unknown as Builder;
   const barren = def?.maker === 'station' && !hasGround(builder, def.defId);
   // lean ground of one's own gives way to land for sale, when the money is there
