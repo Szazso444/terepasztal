@@ -2,7 +2,7 @@ import type { TextureSource, WebGLRenderer } from 'pixi.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AtlasImage, PageSource } from './atlas';
 import { DROP_AFTER_MS, STANDIN_LEVEL } from './residency';
-import { VehicleTextures } from './vehicleTextures';
+import { APPLY_BUDGET_MS, SHEETS_AHEAD, VehicleTextures } from './vehicleTextures';
 
 /** the finest level each source has on the card */
 const levels = new Map<TextureSource, number>();
@@ -16,19 +16,45 @@ vi.mock('./mipLevels', () => ({
 
 beforeEach(() => levels.clear());
 
-function setup() {
+/** How the sheets of a test are made: what one costs, how it is blended and how large it is. */
+interface Sheets {
+  cost?: number;
+  filter?: 'nearest' | 'linear';
+  width?: number;
+  height?: number;
+}
+
+function setup({
+  cost = APPLY_BUDGET_MS + 1,
+  filter = 'nearest',
+  width = 4096,
+  height = 4096,
+}: Sheets = {}) {
   let time = 0;
   const renderer = {
     texture: { initSource: (s: TextureSource) => levels.set(s, levels.get(s) ?? 0) },
   } as unknown as WebGLRenderer;
   const textures = new VehicleTextures(renderer, () => time);
-  const made: string[] = [];
-  const read = async (file: string): Promise<AtlasImage> =>
-    ({ image: {}, frames: {}, resolution: 2, file }) as unknown as AtlasImage;
+  const made: string[] = [],
+    asked: string[] = [];
+  /** reads held back until released, when a test holds them */
+  const held: (() => void)[] = [];
+  let holding = false;
+  const read = (file: string) => {
+    asked.push(file);
+    const picture = { image: {}, frames: {}, resolution: 2 } as unknown as AtlasImage;
+    return new Promise<AtlasImage>((done) => {
+      if (holding) held.push(() => done(picture));
+      else done(picture);
+    });
+  };
   const make = (_: AtlasImage, file: string) => {
     made.push(file);
+    time += cost;
     const source = {
-      style: { mipmapFilter: 'nearest' },
+      style: { mipmapFilter: filter },
+      pixelWidth: width,
+      pixelHeight: height,
       destroyed: false,
       destroy() {
         this.destroyed = true;
@@ -36,6 +62,7 @@ function setup() {
     };
     return source as unknown as TextureSource;
   };
+  const settled = () => new Promise((done) => setTimeout(done));
   /** A frame with the camera at (x, 0) and the vehicles where `at` puts them. */
   const frame = async (at: Record<string, number>, x = 0, zoom = 2) => {
     time += 16;
@@ -50,13 +77,20 @@ function setup() {
     for (const [stem, tile] of Object.entries(at)) textures.see(tile, -tile, 0, stem);
     textures.end();
     textures.step();
-    await new Promise((done) => setTimeout(done));
+    await settled();
   };
   return {
     textures,
     made,
+    asked,
     frame,
     load: (stem: string, files: string[]) => textures.load(stem, files, read, make),
+    hold: () => (holding = true),
+    release: async () => {
+      holding = false;
+      for (const done of held.splice(0)) done();
+      await settled();
+    },
     wait: (ms: number) => (time += ms),
   };
 }
@@ -64,61 +98,159 @@ function setup() {
 const levelsOf = (pages: PageSource[] | string) =>
   (pages as PageSource[]).map((p) => levels.get(p.source));
 
-describe('the vehicle sheets on the card', () => {
-  it('load one page at a time, those in view first, each to the level wanted', async () => {
-    const { made, frame, load } = setup();
+const files = (stem: string, n: number) => Array.from({ length: n }, (_, i) => `${stem}-${i + 1}`);
+
+describe('the loading of vehicle sheets', () => {
+  it('fetches several at once and applies one a frame, those in view first', async () => {
+    const { made, asked, frame, load } = setup();
     const far = load('far', ['far-1']),
       near = load('near', ['near-1', 'near-2']);
     const at = { far: 500, near: 0 };
     await frame(at);
+    expect(asked).toEqual(['near-1', 'near-2', 'far-1']);
     expect(made).toEqual([]);
-    await frame(at);
-    expect(made).toEqual(['near-1']);
-    for (let i = 0; i < 2; i++) await frame(at);
-    expect(made).toEqual(['near-1', 'near-2']);
-    for (let i = 0; i < 2; i++) await frame(at);
-    expect(made).toEqual(['near-1', 'near-2', 'far-1']);
+    for (const done of [['near-1'], ['near-1', 'near-2'], ['near-1', 'near-2', 'far-1']]) {
+      await frame(at);
+      expect(made).toEqual(done);
+    }
     expect(levelsOf(await near)).toEqual([0, 0]);
     expect(levelsOf(await far)).toEqual([STANDIN_LEVEL]);
   });
 
-  it('are cut a while after they leave the view and made again when they are back', async () => {
-    const { made, frame, load, wait } = setup();
-    const pages = load('a', ['a-1']);
-    for (let i = 0; i < 3; i++) await frame({ a: 0 });
+  it('applies in one frame as many as fit its time', async () => {
+    const { made, frame, load } = setup({ cost: APPLY_BUDGET_MS / 3 });
+    void load('a', files('a', 5));
+    await frame({ a: 0 });
+    await frame({ a: 0 });
+    expect(made).toHaveLength(3);
+  });
+
+  it('holds only so many prepared, and as many again for what comes into view', async () => {
+    const { made, asked, frame, load, hold } = setup();
+    hold();
+    void load('far', files('far', SHEETS_AHEAD + 3));
+    await frame({ far: 500 });
+    await frame({ far: 500 });
+    expect(asked).toHaveLength(SHEETS_AHEAD);
+    void load('near', files('near', SHEETS_AHEAD + 3));
+    await frame({ far: 500, near: 0 });
+    await frame({ far: 500, near: 0 });
+    expect(asked.slice(SHEETS_AHEAD)).toEqual(files('near', SHEETS_AHEAD));
+    expect(made).toEqual([]);
+  });
+
+  it('goes by what is urgent when a sheet is applied, not when it was asked for', async () => {
+    const { made, frame, load } = setup();
+    void load('a', ['a-1']);
+    void load('b', ['b-1']);
+    await frame({ a: 0, b: 500 });
+    await frame({ a: 0, b: 500 }, 32000);
+    expect(made).toEqual(['b-1']);
+  });
+
+  it('gives up a load whole when one of its files cannot be read', async () => {
+    const { textures, frame, made } = setup();
+    const read = async (file: string) =>
+      file === 'a-2'
+        ? 'missing'
+        : ({ image: {}, frames: {}, resolution: 2 } as unknown as AtlasImage);
+    const make = vi.fn(() => ({ style: {}, destroy: vi.fn() }) as unknown as TextureSource);
+    const result = textures.load('a', files('a', 4), read, make);
+    for (let i = 0; i < 8; i++) await frame({});
+    expect(await result).toBe('missing');
+    expect(make.mock.calls.length).toBeLessThan(2);
+    expect(made).toEqual([]);
+  });
+});
+
+describe('the vehicle sheets on the card', () => {
+  /** A vehicle's one sheet, loaded in view and whole on the card. */
+  async function loaded(sheets?: Sheets) {
+    const world = setup(sheets);
+    const pages = world.load('a', ['a-1']);
+    for (let i = 0; i < 3; i++) await world.frame({ a: 0 });
+    return { ...world, source: ((await pages) as PageSource[])[0].source, pages };
+  }
+  /** Frames until the camera, gone away, has had the sheet cut to the stand-in. */
+  async function leave({ frame, wait }: Awaited<ReturnType<typeof loaded>>) {
     await frame({ a: 0 }, 5000);
-    expect(levelsOf(await pages)).toEqual([0]);
     wait(DROP_AFTER_MS);
     await frame({ a: 0 }, 5000);
-    expect(levelsOf(await pages)).toEqual([STANDIN_LEVEL]);
+  }
+
+  it('are cut a while after they leave the view and made again when they are back', async () => {
+    const world = await loaded(),
+      { made, frame, source } = world;
+    expect(levels.get(source)).toBe(0);
+    await frame({ a: 0 }, 5000);
+    expect(levels.get(source)).toBe(0);
+    await leave(world);
+    expect(levels.get(source)).toBe(STANDIN_LEVEL);
     for (let i = 0; i < 3; i++) await frame({ a: 0 });
-    expect(levelsOf(await pages)).toEqual([0]);
+    expect(levels.get(source)).toBe(0);
     expect(made).toEqual(['a-1', 'a-1']);
   });
 
-  it('are drawn again one a frame for a new season, the resident sheets first', async () => {
-    const { textures, made, frame, load } = setup();
-    const pages = load('a', ['a-1']);
-    for (let i = 0; i < 3; i++) await frame({ a: 0 });
-    const resident = { destroyed: false } as TextureSource,
-      draw = vi.fn();
-    // a lost context's resident sheets are drawn at once by the caller
-    expect(textures.defer(resident, draw, true)).toBe(false);
-    expect(textures.defer(resident, draw, false)).toBe(true);
-    expect(textures.defer(((await pages) as PageSource[])[0].source, draw, false)).toBe(true);
+  it('are not made again for a view that has gone by the time they are prepared', async () => {
+    const world = await loaded(),
+      { made, frame, source } = world;
+    await leave(world);
     await frame({ a: 0 });
-    expect(draw).toHaveBeenCalledTimes(1);
+    await frame({ a: 0 }, 5000);
+    await frame({ a: 0 }, 5000);
     expect(made).toEqual(['a-1']);
-    await frame({ a: 0 });
-    await frame({ a: 0 });
-    expect(made).toEqual(['a-1', 'a-1']);
-    expect(draw).toHaveBeenCalledTimes(1);
+    expect(levels.get(source)).toBe(STANDIN_LEVEL);
   });
 
-  it('give up a load whole when one of its pages cannot be read', async () => {
-    const { textures, frame } = setup();
-    const result = textures.load('a', ['a-1'], async () => 'missing', vi.fn());
-    for (let i = 0; i < 3; i++) await frame({});
-    expect(await result).toBe('missing');
+  it('are left alone when their vehicle is released while they are prepared', async () => {
+    for (const release of ['drop', 'destroy'] as const) {
+      levels.clear();
+      const world = await loaded(),
+        { textures, made, frame, source } = world;
+      await leave(world);
+      await frame({ a: 0 });
+      if (release === 'drop') textures.drop('a');
+      else source.destroy();
+      for (let i = 0; i < 3; i++) await frame({ a: 0 });
+      expect(made, release).toEqual(['a-1']);
+    }
+  });
+
+  it('are drawn once, in the new season, when it turns while they are prepared', async () => {
+    const { textures, made, frame, source } = await loaded();
+    const draw = vi.fn();
+    expect(textures.defer(source, draw, false)).toBe(true);
+    await frame({ a: 0 });
+    expect(textures.defer(source, draw, false)).toBe(true);
+    for (let i = 0; i < 4; i++) await frame({ a: 0 });
+    expect(made).toEqual(['a-1', 'a-1']);
+    expect(draw).not.toHaveBeenCalled();
+  });
+
+  it('draw the resident sheets again one a frame', async () => {
+    const { textures, frame, wait } = await loaded();
+    const resident = () => ({ destroyed: false }) as TextureSource;
+    const draw = vi.fn(() => void wait(APPLY_BUDGET_MS + 1));
+    // a lost context's resident sheets are drawn at once by the caller
+    expect(textures.defer(resident(), draw, true)).toBe(false);
+    textures.defer(resident(), draw, false);
+    textures.defer(resident(), draw, false);
+    await frame({ a: 0 });
+    expect(draw).toHaveBeenCalledTimes(1);
+    await frame({ a: 0 });
+    expect(draw).toHaveBeenCalledTimes(2);
+  });
+
+  it('keep a blended sheet in view at a level that divides its size', async () => {
+    for (const [height, level] of [
+      [4096, 1],
+      [31, 0],
+    ]) {
+      levels.clear();
+      const { frame, load } = setup({ filter: 'linear', height });
+      const pages = load('a', ['a-1']);
+      for (let i = 0; i < 3; i++) await frame({ a: 0 }, 0, 0.5);
+      expect(levelsOf(await pages)).toEqual([level]);
+    }
   });
 });

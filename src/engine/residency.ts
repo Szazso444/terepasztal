@@ -34,6 +34,16 @@ export function levelFor(scale: number, blended: boolean): number {
   return Math.max(0, Math.min(STANDIN_LEVEL, level || 0));
 }
 
+/**
+ * The coarsest level up to `level` that divides a `width` x `height` sheet exactly. A card works out
+ * which level to read from the size of the one it holds: where a size was rounded down, the mix of
+ * two blended levels comes out a shade different from the whole sheet's.
+ */
+export function exactLevel(level: number, width: number, height: number): number {
+  while (level > 0 && (width % 2 ** level || height % 2 ** level)) level--;
+  return level;
+}
+
 export interface Rect {
   x: number;
   y: number;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STANDIN_LEVEL,
   VIEW_MARGIN,
+  exactLevel,
   levelFor,
   nearer,
   nextWork,
@@ -34,6 +35,16 @@ describe('the level of a sheet kept', () => {
     expect(at(1)).toEqual([1, 0]);
     expect(at(0.5)).toEqual([2, 1]);
     expect(at(0.01)).toEqual([STANDIN_LEVEL, STANDIN_LEVEL]);
+  });
+});
+
+describe('the level of a blended sheet', () => {
+  it('divides its size exactly, else is the next finer one that does', () => {
+    expect(exactLevel(3, 4096, 4096)).toBe(3);
+    expect(exactLevel(3, 4096, 2044)).toBe(2);
+    expect(exactLevel(2, 4090, 512)).toBe(1);
+    expect(exactLevel(2, 4096, 31)).toBe(0);
+    expect(exactLevel(0, 7, 7)).toBe(0);
   });
 });
 

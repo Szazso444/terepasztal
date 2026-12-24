@@ -5,6 +5,7 @@ import { installLevels, releaseRenderTarget, residentLevel } from './mipLevels';
 import {
   DROP_AFTER_MS,
   STANDIN_LEVEL,
+  exactLevel,
   levelFor,
   nearer,
   nextWork,
@@ -16,6 +17,13 @@ import {
   type Sighting,
 } from './residency';
 
+/**
+ * Sheets fetched and decoded ahead of their apply: so many of all the work, and so many again of the
+ * work in view, which never waits for the rest. No more decoded sheets than twice this stand waiting.
+ */
+export const SHEETS_AHEAD = 6;
+/** The time of a frame given to applying prepared sheets; one is applied however long it takes (ms). */
+export const APPLY_BUDGET_MS = 6;
 /** Cuts of sheets that are finer than needed done in one frame; a cut is a copy on the card. */
 const CUTS_A_FRAME = 4;
 
@@ -32,23 +40,35 @@ interface Page {
   stale: boolean;
   /** since when the card has held it finer than needed */
   spareSince: number | null;
+  /** its image is being decoded or waits to be applied */
+  preparing: boolean;
+  /** it could not be drawn again: left as it is */
+  broken: boolean;
 }
 
-/** A vehicle whose sheets are being loaded, one at a time. */
+/** A vehicle whose sheets are being loaded. */
 interface Load {
   stem: string;
   files: string[];
   read: (file: string) => Promise<AtlasImage | string>;
   make: (page: AtlasImage, file: string) => TextureSource;
-  pages: Page[];
+  /** by the place of their file; null until it is applied */
+  pages: (Page | null)[];
+  /** files taken up so far, in their order */
+  taken: number;
   done: (result: PageSource[] | string) => void;
 }
 
-type Job = Candidate & {
-  prepare: () => Promise<unknown>;
-  apply: (prepared: unknown) => void;
-  failed: (error: unknown) => void;
-};
+/** One sheet of work: file `index` of a load, or a page to be drawn again. */
+type Job = { load: Load; index: number; page?: undefined } | { page: Page; load?: undefined };
+
+/** A job under way: `ready` once its picture is fetched and decoded. */
+interface Item {
+  job: Job;
+  ready: boolean;
+  /** the file's picture, or why it cannot be used */
+  picture?: AtlasImage | string;
+}
 
 /** Where the camera is, as the game tells it each frame. */
 export interface Eye {
@@ -64,8 +84,8 @@ export interface Eye {
 /**
  * Keeps on the graphics card as much of each vehicle's sheets as the screen reads of them
  * (`residency.ts`): the whole levels for the vehicles in view, a stand-in for the rest. Sheets are
- * loaded and made finer one at a time, those in view first; a frame does at most one of these and a
- * few cuts.
+ * loaded and made finer with those in view first: several are fetched and decoded at once, and a
+ * frame applies what fits its budget, one at least, and makes a few cuts.
  */
 export class VehicleTextures implements PagePager {
   private readonly pages = new Set<Page>();
@@ -79,8 +99,8 @@ export class VehicleTextures implements PagePager {
   private scale = 1;
   private speed = 0;
   private last: { x: number; y: number; time: number } | null = null;
-  /** the one sheet under way: its apply waits for a frame once it is prepared */
-  private working: { ready: (() => void) | null } | null = null;
+  /** the sheets being prepared or waiting to be applied */
+  private readonly items = new Set<Item>();
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -136,7 +156,8 @@ export class VehicleTextures implements PagePager {
     make: Load['make'],
   ): Promise<PageSource[] | string> {
     return new Promise((done) => {
-      this.loads.add({ stem, files, read, make, pages: [], done });
+      const pages = files.map(() => null);
+      this.loads.add({ stem, files, read, make, pages, taken: 0, done });
     });
   }
 
@@ -156,7 +177,7 @@ export class VehicleTextures implements PagePager {
       }
     for (const load of this.loads)
       for (const p of load.pages)
-        if (p.source === target) {
+        if (p?.source === target) {
           p.stale = true;
           return true;
         }
@@ -168,42 +189,114 @@ export class VehicleTextures implements PagePager {
   /** One frame's work. */
   step() {
     this.cut();
-    if (this.working) {
-      this.working.ready?.();
-      return;
-    }
-    for (const [target, draw] of this.redraws) {
-      this.redraws.delete(target);
-      if (!target.destroyed) draw();
-      return;
-    }
-    const job = nextWork(this.jobs());
-    if (job) this.start(job);
+    const until = this.now() + APPLY_BUDGET_MS;
+    while (this.applyNext() && this.now() < until);
+    this.fetchAhead();
   }
 
-  private start(job: Job) {
-    const working: NonNullable<VehicleTextures['working']> = { ready: null };
-    this.working = working;
-    const settle = (act: () => void) => {
-      working.ready = () => {
-        this.working = null;
-        try {
-          act();
-        } catch (error) {
-          job.failed(error);
-        }
-      };
+  /** Draw a waiting resident sheet, or apply the most urgent prepared one; false when none. */
+  private applyNext(): boolean {
+    for (const [target, draw] of this.redraws) {
+      this.redraws.delete(target);
+      if (target.destroyed) continue;
+      draw();
+      return true;
+    }
+    const ready: (Candidate & { item: Item })[] = [];
+    for (const item of this.items) {
+      if (!item.ready) continue;
+      // how urgent it is, and whether it is still wanted at all, as things stand now
+      const now = this.standing(item.job);
+      if (now) ready.push({ ...now, item });
+      else this.settle(item);
+    }
+    const next = nextWork(ready);
+    if (!next) return false;
+    this.settle(next.item);
+    this.apply(next.item);
+    return true;
+  }
+
+  private settle(item: Item) {
+    this.items.delete(item);
+    if (item.job.page) item.job.page.preparing = false;
+  }
+
+  /** How urgent a job is now; null when its vehicle or the need for it is gone. */
+  private standing({ load, page }: Job): Candidate | null {
+    if (load) return this.loads.has(load) ? this.candidate(load.stem, 'load') : null;
+    if (!this.pages.has(page) || page.source.destroyed || page.broken) return null;
+    const have = residentLevel(this.renderer, page.source);
+    const soft = have > this.wanted(page.stem, page.source, page.picture);
+    if (!soft && !page.stale) return null;
+    return this.candidate(page.stem, soft ? 'refine' : 'redraw');
+  }
+
+  private candidate(stem: string, work: Candidate['work']): Candidate {
+    const at = this.seen.get(stem);
+    return { work, inView: !!at?.inView, distance: at?.distance ?? Infinity };
+  }
+
+  /** Take up the most urgent jobs that are not under way, as far as there is room for them. */
+  private fetchAhead() {
+    const waiting: (Candidate & { job: Job })[] = [];
+    for (const load of this.loads)
+      for (let index = load.taken; index < load.files.length; index++)
+        waiting.push({ ...this.candidate(load.stem, 'load'), job: { load, index } });
+    for (const page of this.pages) {
+      if (page.preparing) continue;
+      const now = this.standing({ page });
+      if (now) waiting.push({ ...now, job: { page } });
+    }
+    let inView = 0;
+    for (const { job } of this.items)
+      if (this.seen.get((job.load ?? job.page).stem)?.inView) inView++;
+    for (let next = nextWork(waiting); next; next = nextWork(waiting)) {
+      if ((next.inView ? inView : this.items.size) >= SHEETS_AHEAD) return;
+      waiting.splice(waiting.indexOf(next), 1);
+      if (next.inView) inView++;
+      this.prepare(next.job);
+    }
+  }
+
+  /** Fetch and decode a job's picture, off the main thread. */
+  private prepare(job: Job) {
+    const item: Item = { job, ready: false };
+    this.items.add(item);
+    const ready = (picture?: AtlasImage | string) => {
+      item.picture = picture;
+      item.ready = true;
     };
-    job.prepare().then(
-      (prepared) => settle(() => job.apply(prepared)),
-      (error) => settle(() => job.failed(error)),
-    );
+    if (job.load) {
+      job.load.taken++;
+      job.load.read(job.load.files[job.index]).then(
+        (picture) =>
+          typeof picture === 'string' ? ready(picture) : decode(picture).then(() => ready(picture)),
+        (error) => ready(String(error)),
+      );
+    } else {
+      job.page.preparing = true;
+      void decode(job.page.picture).then(() => ready());
+    }
+  }
+
+  private apply({ job, picture }: Item) {
+    try {
+      if (job.load) this.add(job.load, job.index, picture!);
+      else this.renew(job.page);
+    } catch (error) {
+      if (job.load) return this.fail(job.load, String(error));
+      console.warn(`Atlas: ${job.page.file} was not drawn again: ${String(error)}`);
+      job.page.broken = true;
+    }
   }
 
   /** The level a sheet is wanted at, from where its vehicle is. */
   private wanted(stem: string, source: TextureSource, picture: AtlasImage) {
     if (!this.seen.get(stem)?.inView) return STANDIN_LEVEL;
-    return levelFor(this.scale / (picture.resolution ?? 1), source.style.mipmapFilter === 'linear');
+    const blended = source.style.mipmapFilter === 'linear';
+    const level = levelFor(this.scale / (picture.resolution ?? 1), blended);
+    return blended ? exactLevel(level, source.pixelWidth, source.pixelHeight) : level;
   }
 
   /** Cut down the sheets that have been finer than needed for a while. */
@@ -225,53 +318,14 @@ export class VehicleTextures implements PagePager {
     }
   }
 
-  private *jobs(): Generator<Job> {
-    for (const load of this.loads) {
-      const at = this.seen.get(load.stem);
-      yield {
-        work: 'load',
-        inView: !!at?.inView,
-        distance: at?.distance ?? Infinity,
-        prepare: () => this.fetch(load),
-        apply: (picture) => this.add(load, picture as AtlasImage | string),
-        failed: (error) => this.fail(load, String(error)),
-      };
-    }
-    for (const p of this.pages) {
-      const have = residentLevel(this.renderer, p.source);
-      const want = this.wanted(p.stem, p.source, p.picture);
-      const soft = have > want;
-      if (!soft && !p.stale) continue;
-      const at = this.seen.get(p.stem);
-      yield {
-        work: soft ? 'refine' : 'redraw',
-        inView: !!at?.inView,
-        distance: at?.distance ?? Infinity,
-        prepare: () => decode(p.picture),
-        apply: () => this.renew(p),
-        failed: (error) => {
-          console.warn(`Atlas: ${p.file} was not drawn again: ${String(error)}`);
-          p.stale = false;
-        },
-      };
-    }
-  }
-
-  /** The next file of a load, its picture decoded off the main thread. */
-  private async fetch(load: Load) {
-    const picture = await load.read(load.files[load.pages.length]);
-    if (typeof picture !== 'string') await decode(picture);
-    return picture;
-  }
-
   /** Make one sheet of a load and cut it to what is wanted; the last one finishes the load. */
-  private add(load: Load, picture: AtlasImage | string) {
+  private add(load: Load, index: number, picture: AtlasImage | string) {
     if (typeof picture === 'string') return this.fail(load, picture);
-    const file = load.files[load.pages.length];
+    const file = load.files[index];
     const make = () => load.make(picture, file);
     const source = make();
     source.autoGarbageCollect = false;
-    const page: Page = {
+    load.pages[index] = {
       stem: load.stem,
       file,
       picture,
@@ -279,27 +333,28 @@ export class VehicleTextures implements PagePager {
       make,
       stale: false,
       spareSince: null,
+      preparing: false,
+      broken: false,
     };
-    load.pages.push(page);
     // whole on the card first, its mipmaps made; then cut to the level
     this.renderer.texture.initSource(source);
     releaseRenderTarget(this.renderer, source);
     installLevels(this.renderer, source, source, this.wanted(load.stem, source, picture));
-    if (load.pages.length < load.files.length) return;
+    const pages = load.pages.filter((p) => p !== null);
+    if (pages.length < load.files.length) return;
     this.loads.delete(load);
-    for (const p of load.pages) this.pages.add(p);
-    load.done(load.pages.map((p) => ({ page: p.picture, source: p.source })));
+    for (const p of pages) this.pages.add(p);
+    load.done(pages.map((p) => ({ page: p.picture, source: p.source })));
   }
 
   private fail(load: Load, why: string) {
     this.loads.delete(load);
-    for (const p of load.pages) p.source.destroy();
+    for (const p of load.pages) p?.source.destroy();
     load.done(why);
   }
 
   /** Draw a sheet again from its image and put the wanted levels behind its source. */
   private renew(p: Page) {
-    if (p.source.destroyed) return;
     const whole = p.make();
     this.renderer.texture.initSource(whole);
     installLevels(this.renderer, p.source, whole, this.wanted(p.stem, p.source, p.picture));
@@ -308,7 +363,10 @@ export class VehicleTextures implements PagePager {
   }
 }
 
-/** Decode a file's picture ahead of its upload, where it is one that can be. */
+/**
+ * Decode a file's picture ahead of its upload, where it is one that can be. A browser that will not
+ * decode it ahead does so at the upload.
+ */
 async function decode(picture: AtlasImage) {
-  await (picture.image as Partial<HTMLImageElement>).decode?.();
+  await (picture.image as Partial<HTMLImageElement>).decode?.().catch(() => {});
 }
