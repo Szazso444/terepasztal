@@ -11,7 +11,7 @@ import type { Vec2 } from '../engine/iso';
 
 /** Widths in world px: the contact wire heaviest, then the pylons', then the low voltage's. */
 export const WEIGHT = {
-  contact: 1.05,
+  contact: 0.72,
   carrier: 0.5,
   dropper: 0.35,
   bracket: 1,
@@ -108,8 +108,17 @@ const SHADES = 16,
   ROWS = 4;
 /** How dark a wire is at its insulators, against its middle. */
 const END_SHADE = 0.68;
-/** The dark of a `dark` or `edged` wire, as a share of its tint. */
+/** The dark of a `dark` wire, as a share of its tint. */
 const DARK = 0.37;
+/** An `edged` wire is one mid-dark tone, its upper side a little lighter. */
+const EDGE_BODY = 0.5,
+  EDGE_LIGHT = 0.74;
+/**
+ * No strip is narrower than this either side of its line, screen px: with its soft edges that
+ * covers a whole pixel wherever the line runs between them, so a thin line never breaks into dots.
+ * A line thinner than a pixel fades instead.
+ */
+const MIN_HALF = 1.15;
 /** The blocks of the shade strip, `SHADES` columns each. */
 const BLOCKS = ['lit', 'dark', 'edged'] as const;
 
@@ -149,8 +158,8 @@ function shades(): Texture {
       const v = Math.round(255 * (END_SHADE + ((1 - END_SHADE) * (i % SHADES)) / (SHADES - 1)));
       return (v << 16) | (v << 8) | v;
     }),
-    (x) => (column(x) === 'lit' ? SHADOW_SIDE : DARK),
-    (x) => (column(x) === 'dark' ? DARK : 1),
+    (x) => (column(x) === 'lit' ? SHADOW_SIDE : column(x) === 'edged' ? EDGE_BODY : DARK),
+    (x) => (column(x) === 'dark' ? DARK : column(x) === 'edged' ? EDGE_LIGHT : 1),
   ));
 }
 
@@ -177,7 +186,8 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
       solid = Math.max(s.minSolid ?? 0, Math.min(1, onScreen) * (s.fade ?? 1)),
       step = Math.max(1, Math.min(STEPS, Math.ceil(solid * STEPS))),
       // the texture's soft edges take a third of the strip
-      halfAt = (width: number) => (Math.max(s.minPx ?? 1, width * scale) / scale) * 0.75,
+      halfAt = (width: number) =>
+        Math.max(MIN_HALF, Math.max(s.minPx ?? 1, width * scale) * 0.75) / scale,
       // the width at point i of the stroke
       wide = (i: number) =>
         s.taper === undefined
@@ -307,7 +317,10 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
     for (const s of strokes) {
       const thinnest = Math.min(s.width, s.taper ?? s.width);
       // under this the width is held to its pixels or faded, and a snapped one moves with them
-      this.steady = Math.max(this.steady, s.snap ? Infinity : Math.max(1, s.minPx ?? 1) / thinnest);
+      this.steady = Math.max(
+        this.steady,
+        s.snap ? Infinity : Math.max(MIN_HALF / 0.75, s.minPx ?? 1) / thinnest,
+      );
       this.fine ||= !!s.fine;
     }
     const g = stripGeometry(strokes, this.scaleAt, this.columns);
