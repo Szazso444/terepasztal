@@ -991,7 +991,7 @@ const EN = {
     roadDesc:
       'Walkers prefer roads and go faster along them. A street door near a road is joined to it for free. Drag to lay a stretch of road.',
     cycleHint: '1–9 item · Shift+Q / E category · Tab next · R turn · Esc close',
-    typeHint: '1–9 piece · Q / E type · Shift+Q / E category · Tab next · R turn · Esc close',
+    typeHint: 'Tab next · R turn · Esc close',
     /** the last line of a tooltip of the bar */
     keyHint: (key: string) => `Key ${key}`,
     typeKeys: 'Q / E',
@@ -1946,7 +1946,7 @@ const EN = {
     power: 'Power',
     weight: 'Weight',
     empty: 'Empty',
-    pickLoco: 'Pick a locomotive',
+    pickLoco: 'Start with a locomotive: press + beside one in the list below',
     maxWagons: (n: number) => `This locomotive pulls at most ${n} wagons`,
     stops: 'Stops',
     /** the route's stop count, with the plural a count needs */
@@ -2891,7 +2891,10 @@ const EN = {
     source: 'Source',
     licence: 'Licence',
     /** a credit's kind, as `src/data/credits.json` names it */
-    kind: { '3D model': '3D model', Music: 'Music', Icons: 'Icons' } as Record<string, string>,
+    kind: { '3D model': '3D model', Music: 'Music', Icons: 'Icons', Fonts: 'Fonts' } as Record<
+      string,
+      string
+    >,
   },
   prompt: {
     ok: 'OK',

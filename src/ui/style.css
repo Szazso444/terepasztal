@@ -110,7 +110,7 @@
   --line-trunk-rail: #f0f3f4;
   --line-trunk-edge: #8f989e;
   /* rarity: one colour each, for models and contracts alike */
-  --rarity-common: #a3a3a0;
+  --rarity-common: #cfc9b6;
   --rarity-uncommon: #5ee04f;
   --rarity-rare: #4f9fff;
   --rarity-epic: #b96bf5;
@@ -782,7 +782,7 @@ html[lang='hu'] .panel-name {
 #debug {
   position: absolute;
   left: 416px;
-  top: 110px;
+  top: calc(var(--hud-top) + 48px);
   width: 220px;
   max-height: calc(100% - 126px - var(--dock-height, 0px));
   display: none;
@@ -977,7 +977,7 @@ html[lang='hu'] .panel-name {
 /* ---- overview banner ---- */
 #overview-banner {
   position: absolute;
-  top: 108px;
+  top: calc(var(--hud-top) + 46px);
   left: 50%;
   transform: translateX(-50%);
   width: 520px;
@@ -1194,7 +1194,7 @@ html[lang='hu'] .panel-name {
   align-items: flex-start;
   gap: 6px;
   /* under the two top bars */
-  max-height: calc(100% - 70px);
+  max-height: calc(100% - var(--hud-top) - 8px);
   pointer-events: none;
 }
 #build-dock > * {
@@ -1497,10 +1497,10 @@ body:has(#build-info:not([style*='none'])) #hint {
 #landmark-panel {
   position: absolute;
   left: 8px;
-  top: 62px;
+  top: var(--hud-top);
   width: 300px;
   /* clear of the camera keys' hint and of the build bar; the tool card stands beside the panel, not under it */
-  max-height: min(calc(100% - 170px), calc(100% - 78px - var(--bar-height, 0px)));
+  max-height: min(calc(100% - 184px), calc(100% - var(--hud-top) - 16px - var(--bar-height, 0px)));
   display: flex;
   flex-direction: column;
 }
@@ -1908,7 +1908,7 @@ body:has(#build-info:not([style*='none'])) #hint {
 }
 #situation-chips {
   position: absolute;
-  top: 106px;
+  top: calc(var(--hud-top) + 44px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -2107,14 +2107,13 @@ select.text {
 #outliner {
   position: absolute;
   right: 8px;
-  /* never down to the survey map, 252 px tall on its 8 */
-  bottom: 268px;
+  top: var(--hud-top);
   width: 300px;
-  max-height: 560px;
+  /* as tall as its list, and never down to the survey map, 252 px tall on its 8 */
+  max-height: min(560px, calc(100% - var(--hud-top) - 268px));
   display: flex;
   flex-direction: column;
   z-index: 5;
-  top: var(--hud-top);
 }
 .ol-tabs {
   flex: none;
@@ -3004,7 +3003,7 @@ select.text {
 #editor-panel {
   position: absolute;
   right: 8px;
-  top: 62px;
+  top: var(--hud-top);
   width: 300px;
   /* never down to the survey map */
   max-height: calc(100% - 330px);
@@ -3024,7 +3023,7 @@ body.editor #train-panel {
 @media (max-height: 799px) {
   #modal-root {
     box-sizing: border-box;
-    padding-top: 58px;
+    padding-top: calc(var(--hud-top) - 4px);
   }
 }
 #pause-root,
@@ -3380,7 +3379,7 @@ input[type='range'] {
 }
 #advisor {
   position: absolute;
-  top: 62px;
+  top: var(--hud-top);
   /* left of the outliner */
   right: 316px;
   width: 320px;
@@ -3392,7 +3391,7 @@ input[type='range'] {
 /* the alert bar stands in the middle: a narrower window puts the advisor under it */
 @media (max-width: 1639px) {
   #advisor {
-    top: 110px;
+    top: calc(var(--hud-top) + 48px);
   }
 }
 .badge {
@@ -3428,8 +3427,8 @@ input[type='range'] {
   font-variant-numeric: tabular-nums;
 }
 #resbar .res-icon {
-  width: 17px;
-  height: 17px;
+  width: 22px;
+  height: 22px;
 }
 .res-icon {
   width: 14px;
@@ -3462,9 +3461,9 @@ table.market td {
 #town-panel {
   position: absolute;
   left: 8px;
-  top: 62px;
+  top: var(--hud-top);
   width: 260px;
-  max-height: min(calc(100% - 170px), calc(100% - 78px - var(--bar-height, 0px)));
+  max-height: min(calc(100% - 184px), calc(100% - var(--hud-top) - 16px - var(--bar-height, 0px)));
   display: flex;
   flex-direction: column;
   z-index: 5;
@@ -3781,6 +3780,14 @@ table.market td {
   color: var(--text-dim);
   font-size: var(--fs-xs);
   line-height: 1.5;
+}
+/* what the forward action waits for, while it is off */
+.k-foot:has(.k-fr .btn.pri:disabled) .k-note {
+  color: var(--amber);
+  font-size: var(--fs-s);
+}
+.dp-sum-empty > .k-p {
+  font-size: var(--fs-m);
 }
 .k-p.bad {
   color: var(--text-bad);
@@ -4938,6 +4945,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .dp-sum-empty {
   display: flex;
   align-items: center;
+  justify-content: center;
 }
 .dp-fit {
   color: var(--text-good);
@@ -6083,7 +6091,7 @@ body.title-up #topbar .now-playing:not(.held) {
   margin: 4px 0;
 }
 .dp-dep {
-  flex: 0 1 270px;
+  flex: 0 1 310px;
   min-width: 262px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -6900,7 +6908,6 @@ body.title-up #topbar .now-playing:not(.held) {
   flex: 1 1 auto;
   padding-left: 3px;
   padding-right: 3px;
-  letter-spacing: 0.03em;
   white-space: nowrap;
 }
 
@@ -7027,10 +7034,47 @@ body.title-up #topbar .now-playing:not(.held) {
   }
   #outliner {
     width: 264px;
-    bottom: 188px;
+    max-height: calc(100% - var(--hud-top) - 188px);
   }
   #hint {
     max-width: calc(100% - 328px);
+  }
+  /* smaller tiles, and a locked line by its badge alone: the open bar leaves most of the map free */
+  .tb-items {
+    gap: 4px;
+    padding: 6px 8px 7px;
+  }
+  .tb-items .tt-term {
+    flex-basis: 92px;
+    max-width: 92px;
+  }
+  .btn.tb-item,
+  html[lang='hu'] .btn.tb-item {
+    min-height: 82px;
+    padding: 5px 3px 4px;
+  }
+  .tb-icon {
+    width: 46px;
+    height: 28px;
+  }
+  .tb-cost {
+    gap: 4px;
+  }
+  .btn.tb-type.lock > .tb-type-name,
+  .tb-hint {
+    display: none;
+  }
+  .tb-types {
+    padding: 6px 8px 0;
+  }
+  /* the step's words, on one or two lines; what is done already gives way to them */
+  #goal-line .goal-pips {
+    display: none;
+  }
+  /* beside the tool card, not on it */
+  body:has(#toolbar.open) #top-strip {
+    left: 316px;
+    max-width: calc(100% - 596px);
   }
   /* the card over the map shrinks with the window: a third of its height at most */
   #build-info {
@@ -7038,6 +7082,14 @@ body.title-up #topbar .now-playing:not(.held) {
   }
 }
 @media (max-width: 1179px) {
+  /* the game's name is no control: every menu keeps its button instead */
+  #topbar .title,
+  #topbar .now-playing .tt-term:first-child {
+    display: none;
+  }
+  #topbar .datespeed {
+    width: auto;
+  }
   #topbar .now-playing {
     width: auto;
   }

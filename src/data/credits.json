@@ -25,6 +25,16 @@
       "url": "https://opensource.org/license/mit",
       "required": true
     },
+    "ofl-1.1": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org/open-font-license-official-text/",
+      "required": true
+    },
+    "gust": {
+      "name": "GUST Font License",
+      "url": "https://www.gust.org.pl/projects/e-foundry/licenses",
+      "required": true
+    },
     "isc": {
       "name": "ISC License",
       "url": "https://opensource.org/license/isc-license-txt",
@@ -861,6 +871,20 @@
       "author": "Helo Thunder",
       "url": "https://3dwarehouse.sketchup.com/model/907999622951dfdfb37e95cad1ea93e9",
       "licence": "3dw-gml"
+    },
+    {
+      "kind": "Fonts",
+      "title": "PT Sans",
+      "author": "ParaType",
+      "url": "https://fonts.google.com/specimen/PT+Sans",
+      "licence": "ofl-1.1"
+    },
+    {
+      "kind": "Fonts",
+      "title": "TeX Gyre Pagella (subset)",
+      "author": "GUST e-foundry",
+      "url": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/pagella",
+      "licence": "gust"
     }
   ]
 }

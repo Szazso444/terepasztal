@@ -267,7 +267,7 @@ export class Toolbar {
           lock === null
             ? btn(g.label, () => this.bar.setGroup(g.id), 'tb-type')
             : lockedButton('tb-type');
-        if (lock !== null) b.textContent = g.label;
+        if (lock !== null) b.replaceChildren(el('span', { class: 'tb-type-name', text: g.label }));
         if (g.id in LINES) b.prepend(lineBadge(g.id as TrackClass));
         if (lock !== null) b.prepend(lockMark(lock));
         b.classList.toggle('active', g.id === shown);
