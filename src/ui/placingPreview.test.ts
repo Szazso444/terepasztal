@@ -3,14 +3,16 @@ import { Sprite } from 'pixi.js';
 import { HALF_H, tileToWorld } from '../engine/iso';
 import { DECOR_DEFS } from '../sim/build';
 import { BUILDING_DEFS } from '../sim/buildings';
+import { harbourIce, iceMoved, iceMul } from '../sim/ice';
 import { DEFAULT_RULES, rules } from '../sim/rules';
-import { STATION_DEFS, harvestBreakdown, type Station } from '../sim/stations';
+import { STATION_DEFS, harvestBreakdown, stationDef, type Station } from '../sim/stations';
 import { costRich as fmtCost } from './resTokens';
 import { seasonOf, setSeasonOffset } from '../sim/weather';
 import { waterBehind } from '../testing/harbourGround';
 import { line, simWorld, station as placeStation, type SimWorld } from '../testing/simWorld';
 import { STR } from '../strings';
 import { TRACK_ITEMS } from '../world/track';
+import { Biome } from '../world/tiles';
 import { BuildController } from './buildController';
 import { placingTip, yieldLabel } from './placingTooltip';
 import type { Tool } from './toolbar';
@@ -106,11 +108,13 @@ function harness(w: SimWorld) {
   const label: { text: string | null; corner: Point | null } = { text: null, corner: null };
   const status: string[] = [];
   b.onStatus = (t) => status.push(t);
+  const weather = { frost: 0 };
   b.placing = {
     stack,
     content: (doc) => doc,
     label: (text, corner) => Object.assign(label, { text, corner }),
     season: () => seasonOf(w.clock.day),
+    frost: () => weather.frost,
   };
   /** The game's frames over `ms`, the pointer on `t` (over the field when `active`). */
   const frames = (t: Tile, ms: number, active = true) => {
@@ -127,7 +131,7 @@ function harness(w: SimWorld) {
     const p = surface(t.x, t.y);
     return { x: root.x + p.x * root.scale.x, y: root.y + (p.y - HALF_H) * root.scale.y };
   };
-  return { b, input, view, stack, label, status, frames, corner };
+  return { b, input, view, stack, label, status, frames, corner, weather };
 }
 
 /** Spread-out tiles to try: track goes in beside each, so a station can stand on it. */
@@ -196,6 +200,33 @@ describe("a harvest station's tool", () => {
       }
     for (const def of HARVESTERS) expect(placed.get(def.id), `${def.id} placed`).toBeGreaterThan(0);
   }, 20_000);
+
+  it('counts the ice on a harbour site, as a level 1 harbour there would land', () => {
+    const w = simWorld({ seed: 4242, size: 48 });
+    const h = harness(w);
+    h.b.setTool({ kind: 'station', defId: 'harbour' });
+    const [at] = sites(w, 'harbour', 1);
+    // a climate cold enough for any water to freeze
+    (w.map.climate ?? w.map.biome).fill(Biome.Taiga);
+    iceMoved(w.map);
+    h.weather.frost = 1;
+    h.frames(at, ROOT_DELAY_MS + FRAME);
+
+    const site = { def: stationDef('harbour'), x: at.x, y: at.y, rot: 0 };
+    const left = iceMul(harbourIce(w.map, 1, site), 1);
+    expect(left, 'its water is iced').toBeLessThan(1);
+    const open = harvestBreakdown(w.map, at.x, at.y, 'harbour', 1, seasonOf(w.clock.day), rules)!;
+    expect(h.label.text).toBe(yieldLabel(open.perWeek * left));
+    const rows = said(h.view.shown[0]).join('\n');
+    expect(rows).toContain(STR.placing.ice);
+    expect(rows).toContain((open.perWeek * left).toFixed(1));
+
+    // a thaw puts the whole catch back
+    h.weather.frost = 0;
+    h.frames(at, UPDATE_MS + FRAME);
+    expect(h.label.text).toBe(yieldLabel(open.perWeek));
+    expect(said(h.view.shown[0]).join('\n')).not.toContain(STR.placing.ice);
+  });
 
   it('says only why, in red, where the station cannot stand, and puts up no label', () => {
     const w = simWorld({ seed: 4242, size: 48 });

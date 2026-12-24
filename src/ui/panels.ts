@@ -212,8 +212,8 @@ export interface UiHost {
   readonly selectedTrain: Train | null;
   /** the rare landmarks the panel reads (a game with none has an empty registry) */
   readonly landmarks: LandmarkRegistry;
-  /** the weather the landmark panel reads the storm from */
-  readonly weather: { readonly wind: { readonly level: WindLevel } };
+  /** the weather the landmark panel reads the storm from, and the placing tooltip the frost */
+  readonly weather: { readonly wind: { readonly level: WindLevel }; readonly frost: number };
   /** the registry tells the game what happened to a landmark; the panels toast it (#548) */
   onLandmarkEvent: ((e: LandmarkEvent) => void) | null;
   /** pick a train from anywhere, the overview too, and go to it */
@@ -1009,6 +1009,7 @@ export function createPlayUi(
     content: (doc) => renderTip(doc, d.atlas),
     label: (text, corner) => yieldLabel.show(text, corner),
     season,
+    frost: () => (d.settings.weather ? host.weather.frost : 0),
   };
   toolbar.onFloor = (dir) => d.build.stepDrillFloor(dir);
   toolbar.onRampMode = (on) => d.build.setRampMode(on);
