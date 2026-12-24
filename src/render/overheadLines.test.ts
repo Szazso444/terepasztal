@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Container, Texture } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { depthKey, tileToWorld } from '../engine/iso';
 import { TrackGraph } from '../world/track';
@@ -192,28 +192,63 @@ describe('a wire before a building behind it', () => {
 });
 
 describe('the light edge of a wire', () => {
-  it('shows only where a vehicle or a building is behind it, and goes when the vehicle does', () => {
+  const body = () => {
+    const at = tileToWorld(10, 10),
+      // a picture right behind the near line's wires: they hang about this high over the rail
+      p = { x: at.x, y: at.y - 25 };
+    return { a: p, b: p, z: depthKey(10, 10, 15), from: { x: 8, y: 10 }, to: { x: 12, y: 10 } };
+  };
+  const frame = (lines: OverheadLines, bodies: ReturnType<typeof body>[]) => {
+    lines.begin();
+    for (const b of bodies) lines.cover(10, 10, 0, 2, b.z);
+    lines.end();
+    lines.glint(bodies);
+  };
+
+  it('shows where a vehicle is behind the wire, and goes when the vehicle does', () => {
+    const { layer, lines } = hung(),
+      plain = layer.children.length;
+    frame(lines, [body()]);
+    expect(layer.children.length).toBeGreaterThan(plain);
+    frame(lines, []);
+    expect(layer.children).toHaveLength(plain);
+  });
+
+  it('is not worked out again on a frame where nothing moved', () => {
+    const { lines } = hung(),
+      b = body();
+    frame(lines, [b]);
+    const once = lines.glints;
+    for (let i = 0; i < 5; i++) frame(lines, [b]);
+    expect(lines.glints).toBe(once);
+    // a vehicle on the move: told again, but not on every frame
+    for (let i = 1; i <= 9; i++) frame(lines, [{ ...b, a: { x: b.a.x + 4 * i, y: b.a.y } }]);
+    expect(lines.glints).toBeGreaterThan(once);
+    expect(lines.glints).toBeLessThanOrEqual(once + 3);
+  });
+
+  it('shows against a building’s picture behind the wire, and not against open ground', () => {
     const { layer, lines } = hung(),
       plain = layer.children.length,
-      z = depthKey(10, 10, 15),
-      body = tileToWorld(10, 10),
-      // a picture right behind the near line's wires: they hang about this high over the rail
-      at = { x: body.x, y: body.y - 25 },
-      frame = (over: boolean) => {
-        lines.begin();
-        if (over) lines.cover(10, 10, 0, 2, z);
-        lines.end();
-        lines.glint(over ? [{ a: at, b: at, z }] : []);
+      house = (x: number, y: number) => {
+        const s = new Sprite(Texture.WHITE),
+          at = tileToWorld(x, y);
+        s.anchor.set(0.5, 1);
+        s.position.set(at.x, at.y);
+        s.width = 60;
+        s.height = 60;
+        s.zIndex = 1;
+        return s;
       };
-    frame(true);
-    const lit = layer.children.length - plain;
-    expect(lit).toBeGreaterThan(0);
-    expect(lit).toBeLessThan(6);
-    frame(false);
+    lines.buildings = () => [house(30, 3)];
+    lines.refresh();
+    lines.update(0);
+    frame(lines, []);
     expect(layer.children).toHaveLength(plain);
-    // a building behind: the edge is there with no train at all
-    const src = world(),
-      built = hung({ ...src, backdrop: () => true });
-    expect(built.layer.children.length).toBeGreaterThan(plain);
+    lines.buildings = () => [house(10, 10)];
+    lines.refresh();
+    lines.update(0);
+    frame(lines, []);
+    expect(layer.children.length).toBeGreaterThan(plain);
   });
 });

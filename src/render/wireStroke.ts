@@ -43,7 +43,7 @@ export const OVERHEAD_LIVE = 0xaaa3ae,
 /** The wooden pole line's wires, thinner and lighter than the railway's and the pylons'. */
 export const POLE_LIVE = 0x877f8a;
 /** A wire's lit side in deep night: as dark a grey-blue as the masts' steel there. */
-const MOON = 0x586580;
+const MOON = 0x4b566d;
 /** The moonlight on an edge of a post, and how solid it is at deep night. */
 export const RIM_TINT = 0x6f7f9c,
   RIM_ALPHA = 0.8;

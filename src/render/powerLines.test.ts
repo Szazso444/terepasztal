@@ -591,3 +591,13 @@ describe('the wires off a pylon’s low arm', () => {
     }
   });
 });
+
+describe('a drop beside the pole line', () => {
+  it('is not strung: the house takes the pole whose drop leaves the line', () => {
+    // the line runs along +y; the house is as near to the middle pole as to the last
+    const poles = [pole(5, 0), pole(5, 2), pole(5, 4)],
+      wired = (n: PowerNode) => poles.filter((o) => Math.abs(o.y - n.y) === 2),
+      [drop] = houseDrops([{ x: 4, y: 3 }], poles, flat, axis, undefined, wired);
+    expect(drop.pole).toEqual(pole(5, 4));
+  });
+});

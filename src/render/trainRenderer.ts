@@ -561,11 +561,13 @@ export class TrainRenderer {
         const dx = (Math.cos(angle) * seg.L) / 2,
           dy = (Math.sin(angle) * seg.L) / 2,
           dz = s.y - tileToWorld(x, y).y,
-          a = tileToWorld(x - dx, y - dy),
-          b = tileToWorld(x + dx, y + dy);
+          from = { x: x - dx, y: y - dy },
+          to = { x: x + dx, y: y + dy },
+          a = tileToWorld(from.x, from.y),
+          b = tileToWorld(to.x, to.y);
         a.y += dz;
         b.y += dz;
-        this.bodies.push({ a, b, z: s.zIndex });
+        this.bodies.push({ a, b, z: s.zIndex, from, to });
       });
     }
   }
