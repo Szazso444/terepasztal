@@ -205,12 +205,13 @@ export class Notices {
           text: STR.notice.overweight(t.name),
           target,
         });
-      else if (t.state === 'noRoute' || t.state === 'stranded') {
+      else if (t.state === 'noRoute' || t.state === 'stranded' || t.lostStop != null) {
         // the stop it cannot reach, named, when it has one (a maintenance train has none)
         const id =
-          t.maintaining || !t.route.length
+          t.lostStop ??
+          (t.maintaining || !t.route.length
             ? undefined
-            : (t.detour ?? t.route[t.routeIndex % t.route.length]);
+            : (t.detour ?? t.route[t.routeIndex % t.route.length]));
         const stop = id === undefined ? undefined : src.builder.stationById(id);
         out.push({
           key: `t${t.id}:route`,

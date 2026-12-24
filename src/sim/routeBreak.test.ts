@@ -35,3 +35,11 @@ describe('RouteBreaks', () => {
     expect(b.update(at('noRoute'), 3)).toEqual([1]);
   });
 });
+
+describe('RouteBreaks and a standing train', () => {
+  it('tells a cut way once, and the same break when it then leaves with no route', () => {
+    const b = new RouteBreaks();
+    expect(b.update([{ id: 1, state: 'loading', lostStop: 4 }], 0)).toEqual([1]);
+    expect(b.update([{ id: 1, state: 'noRoute', lostStop: null }], 1)).toEqual([]);
+  });
+});

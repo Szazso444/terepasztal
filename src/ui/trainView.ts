@@ -31,6 +31,8 @@ export interface TrainFacts {
   route: readonly number[];
   routeIndex: number;
   detour: number | null;
+  /** standing with its way cut (`Train.lostStop`) */
+  lostStop?: number | null;
   wagons: readonly {
     cargo: string | null;
     amount: number;
@@ -250,6 +252,13 @@ export function problemOf(
   const P = STR.trainPanel.problem;
   const title = STR.depot.state[t.state];
   const note = noteText(t.lastMessage);
+  if (t.lostStop != null)
+    return {
+      sev: 'problem',
+      title: STR.depot.state.noRoute,
+      text: nextStop ? P.noRouteTo(nextStop) : P.noRoute,
+      actions: ['stops'],
+    };
   switch (t.state) {
     case 'noFuel':
       return {
@@ -408,6 +417,7 @@ export function trainOverview(
   stuck: number | null,
 ): TrainOverview {
   const next = nextStopId(t);
+  const lost = t.lostStop ?? null;
   const arrival = arrivalOf(t);
   const cap = capacityOf(t);
   const trip = t.lastTrip;
@@ -419,7 +429,11 @@ export function trainOverview(
     next: next === null ? null : stationName(next),
     arrival:
       arrival && STR.trainPanel.arrival(Math.ceil(arrival.tiles), fmtDuration(arrival.seconds)),
-    problem: problemOf(t, stuck, next === null ? null : stationName(next)),
+    problem: problemOf(
+      t,
+      stuck,
+      lost !== null ? stationName(lost) : next === null ? null : stationName(next),
+    ),
     job: jobLine(t, stationName),
     load: Math.round(loadShare(t) * 100),
     cargo: cargoOf(t).map((g) => ({

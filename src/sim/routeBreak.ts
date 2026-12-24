@@ -9,6 +9,8 @@ export const BREAK_CLEAR_SECONDS = 20;
 export interface RouteFacts {
   id: number;
   state: string;
+  /** a standing train's way is cut (`Train.lostStop`) */
+  lostStop?: number | null;
 }
 
 export class RouteBreaks {
@@ -26,7 +28,7 @@ export class RouteBreaks {
     for (const t of trains) {
       live.add(t.id);
       const away = this.broken.get(t.id);
-      if (t.state === 'noRoute') {
+      if (t.state === 'noRoute' || t.lostStop != null) {
         if (away === undefined) fresh.push(t.id);
         this.broken.set(t.id, null);
       } else if (away !== undefined) {
