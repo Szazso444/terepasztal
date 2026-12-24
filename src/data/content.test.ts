@@ -129,12 +129,12 @@ const PAST = {
   houses: () => clone(PRE_92_HOUSES),
   stations: () => {
     const defs = clone(shipped.DEFAULT_CONTENT.stations.defs).filter(
-      (d) => d.id !== 'maglev_depot' && d.id !== 'harbour',
+      (d) => !['maglev_depot', 'harbour', 'uranium_mine'].includes(d.id),
     );
     // before stations had doors (#406), and before one could cover tiles by a span of its own
     // (the Town Hall and the warehouse, 2026-10-27)
     // and before the goods of the later ages
-    const later = ['goods', 'electronics', 'plastics', 'luxury'];
+    const later = ['goods', 'electronics', 'plastics', 'luxury', 'uranium', 'fuel_rod'];
     for (const d of defs) {
       delete d.doors;
       delete d.span;
@@ -153,6 +153,7 @@ const PAST = {
   buildings: () => {
     // before the works of the later goods and the recipe switches (2026-10-27)
     const later = ['workshop', 'electronics_works', 'plastics_works', 'luxury_works'];
+    later.push('fuel_works', 'reactor');
     const list = clone(shipped.DEFAULT_CONTENT.buildings).filter((b) => !later.includes(b.id));
     for (const b of list) delete b.switches;
     // before works had doors (#406), and before they could cover more than a tile (#525)

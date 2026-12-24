@@ -1,9 +1,10 @@
 // Each later age's wagons and coaches run behind an engine of that age on the line of their class:
 // loaded at one stop, unloaded at the next, over the simulation's own step.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { content, type LocoDef, type WagonDef } from '../data/content';
 import { simWorld, station } from '../testing/simWorld';
 import { Dir } from '../engine/iso';
+import { drawsWire, isAtomic, ROD } from './atomic';
 import { CLASS_LINE, classRunsOn, classOf } from './compat';
 import { DEFAULT_RULES, daySeconds, rules } from './rules';
 import { SimStep } from './step';
@@ -18,6 +19,12 @@ afterEach(() => {
 const ROW = 31;
 const FROM = 2;
 const TO = 60;
+
+// the stock of an age still hidden is tried too: ages.json with every age shown
+vi.mock('../data/ages.json', async (original) => {
+  const real = (await original<{ default: { hidden?: boolean }[] }>()).default;
+  return { default: real.map((a) => ({ ...a, hidden: false })) };
+});
 
 const PEOPLE = 'passengers';
 
@@ -43,7 +50,7 @@ function haul(loco: LocoDef, wagon: WagonDef) {
   const kind = good === PEOPLE ? 'station' : 'town';
   const a = station(w, kind, 14, ROW - 1);
   const b = station(w, kind, 48, ROW - 1);
-  if (loco.type === 'electric') {
+  if (drawsWire(loco)) {
     for (let x = FROM; x <= TO; x++)
       if (!builder.placeSupply(x, ROW, 'catenary')) throw new Error(`no wire at ${x}`);
     for (let x = 6; x <= 58; x += 10) {
@@ -56,6 +63,8 @@ function haul(loco: LocoDef, wagon: WagonDef) {
   builder.free = false;
   w.towns.refresh();
   w.stores.refresh();
+  // with no depot here, an atomic engine takes its rods from the store the player looks at
+  if (isAtomic(loco)) w.stores.selected!.add(ROD, 5);
   if (good === PEOPLE) a.store(PEOPLE, 100);
   else w.stores.dockOf(a)!.amounts.set(good, 200);
   const t = new Train([{ uid: 1, level: 1, def: loco }]);

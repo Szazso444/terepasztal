@@ -1098,5 +1098,26 @@
     "controlClass": "milw",
     "collector": "pantograph",
     "inCab": true
+  },
+  {
+    "id": "atomic_loco",
+    "class": "carrier",
+    "name": "X-12",
+    "rarity": "SSR",
+    "type": "electric",
+    "era": "1954, Utah: the atomic locomotive drawn around its own reactor and never built. It makes its own current: no wire, no coal, no water, only fuel rods.",
+    "body": "electric_box",
+    "paint": "orange",
+    "speed": 1.6,
+    "power": 530,
+    "weight": 320,
+    "crew": 3,
+    "rodsPerWeek": 1,
+    "size": "large",
+    "bogieAxles": 4,
+    "plan": "rigid",
+    "bogies": 2,
+    "inCab": true,
+    "tier": 3
   }
 ]

@@ -60,7 +60,7 @@ function world(age = 0) {
   // the builder pays from a depot by the works, and so do the houses: the registry has no towns,
   // so the depot stands in for every house's town store
   const { stores, depot: stock } = storeWith(
-    { wood: 1e6, stone: 1e6, iron: 1e6 },
+    { wood: 1e6, stone: 1e6, iron: 1e6, goods: 1e6 },
     { x: 10, y: 10 },
   );
   stores.townStore = () => stock;
@@ -438,7 +438,7 @@ const expectedTop = (id: string, lastTier: unknown) =>
 describe('a works with a last age', () => {
   /** The stock a refused upgrade must leave alone. */
   const purse = (w: ReturnType<typeof world>) =>
-    ['wood', 'stone', 'iron'].map((k) => w.stock.get(k));
+    ['wood', 'stone', 'iron', 'goods'].map((k) => w.stock.get(k));
 
   /** A saved works standing in the builder, the way a load puts one there. */
   function loaded(w: ReturnType<typeof world>, json: Parameters<typeof buildingFromJSON>[0]) {
@@ -931,7 +931,7 @@ describe('a works through ages, saves and the editor', () => {
           top = oracle.top(def),
           heldMax = def.bridge ? BRIDGE_MAX_LEVEL : MAX_LEVEL,
           key = 10 * w.map.w + 10,
-          purse = () => ['wood', 'stone', 'iron'].map((k) => w.stock.get(k)),
+          purse = () => ['wood', 'stone', 'iron', 'goods'].map((k) => w.stock.get(k)),
           reported: number[] = [];
         w.builder.onUpgraded = (e) => reported.push(e.level);
         const put = (json: Parameters<typeof buildingFromJSON>[0]) => {

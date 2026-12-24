@@ -103,6 +103,38 @@
       ]
     },
     {
+      "id": "uranium_mine",
+      "name": "Uranium Mine",
+      "flavor": "Digs uranium out of stony ground for the fuel works.",
+      "cost": {
+        "wood": 80,
+        "stone": 60,
+        "iron": 30
+      },
+      "tier": 3,
+      "produces": [
+        {
+          "cargo": "uranium",
+          "level": 1
+        }
+      ],
+      "accepts": [],
+      "art": "quarry",
+      "terrain": "rock",
+      "doors": [
+        {
+          "kind": "platform",
+          "tile": [0, 0],
+          "side": "S"
+        },
+        {
+          "kind": "street",
+          "tile": [0, 0],
+          "side": "N"
+        }
+      ]
+    },
+    {
       "id": "pump",
       "name": "Water Pump",
       "flavor": "Pumps water for steam engines and the works. Fills water tanks completely. Stands on grass or forest with water right beside it.",
@@ -140,7 +172,10 @@
       "id": "harbour",
       "name": "Harbour",
       "flavor": "Its boats bring in fish: food for the residents and the crews. It stands on the shore, rails before it and open water behind, where its jetty runs out.",
-      "cost": { "wood": 60, "stone": 45 },
+      "cost": {
+        "wood": 60,
+        "stone": 45
+      },
       "tier": 0,
       "produces": [
         {
@@ -152,7 +187,10 @@
       "art": "harbour",
       "terrain": "water",
       "jetty": 2,
-      "span": { "w": 2, "h": 1 },
+      "span": {
+        "w": 2,
+        "h": 1
+      },
       "doors": [
         {
           "kind": "platform",
@@ -192,6 +230,8 @@
         "wire",
         "goods",
         "electronics",
+        "uranium",
+        "fuel_rod",
         "plastics",
         "luxury",
         "food"
@@ -240,6 +280,8 @@
         "wire",
         "goods",
         "electronics",
+        "uranium",
+        "fuel_rod",
         "plastics",
         "luxury",
         "food"
@@ -289,6 +331,8 @@
         "wire",
         "goods",
         "electronics",
+        "uranium",
+        "fuel_rod",
         "plastics",
         "luxury",
         "food"
@@ -331,6 +375,8 @@
         "wire",
         "goods",
         "electronics",
+        "uranium",
+        "fuel_rod",
         "plastics",
         "luxury",
         "food"
@@ -374,12 +420,17 @@
         "wire",
         "goods",
         "electronics",
+        "uranium",
+        "fuel_rod",
         "plastics",
         "luxury",
         "food"
       ],
       "art": "depot_maglev",
-      "span": { "w": 4, "h": 2 },
+      "span": {
+        "w": 4,
+        "h": 2
+      },
       "trackRows": [0],
       "gauge": "maglev",
       "pool": true,

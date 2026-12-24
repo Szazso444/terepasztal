@@ -145,6 +145,11 @@ export interface LocoDef extends RenderedModelFields {
   waterPerTile?: number;
   /** electric only: power units per tile */
   powerPerTile?: number;
+  /**
+   * an atomic engine (`src/sim/atomic.ts`): fuel rods it uses a week, in place of the wire and
+   * of any tank
+   */
+  rodsPerWeek?: number;
   starter?: boolean;
   /**
    * Withdrawn from the game: neither the starter kit nor the workshop hands out a new one. The
@@ -361,6 +366,8 @@ export interface BuildingDef {
   altIn?: Cost;
   /** recipe batches per in-game week */
   perWeek: number;
+  /** the works whose pictures it wears, where it has none of its own (`buildingArt`) */
+  art?: string;
   /** feeds the power network */
   power?: boolean;
   /** must stand next to water (hydro plants) */
@@ -1255,7 +1262,7 @@ const CHECKS: Record<ContentKey, Check> = {
         out.push(`locomotive ${l.id}: needs fuelCap and fuelPerTile`);
       if (l.type === 'steam' && !(l.waterCap && l.waterPerTile))
         out.push(`locomotive ${l.id}: needs waterCap and waterPerTile`);
-      if (l.type === 'electric' && !l.powerPerTile)
+      if (l.type === 'electric' && !l.powerPerTile && !l.rodsPerWeek)
         out.push(`locomotive ${l.id}: needs powerPerTile`);
       checkLength(l, 'locomotive', out);
     }

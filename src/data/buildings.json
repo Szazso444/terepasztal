@@ -374,6 +374,75 @@
     ]
   },
   {
+    "id": "fuel_works",
+    "name": "Fuel Works",
+    "flavor": "Presses uranium into fuel rods.",
+    "cost": {
+      "stone": 160,
+      "iron": 120,
+      "wood": 40
+    },
+    "crew": 12,
+    "tier": 3,
+    "recipe": {
+      "in": {
+        "uranium": 3,
+        "power": 1
+      },
+      "out": {
+        "fuel_rod": 1
+      }
+    },
+    "perWeek": 10,
+    "art": "electronics_works",
+    "span": {
+      "w": 2,
+      "h": 2
+    },
+    "doors": [
+      {
+        "kind": "street",
+        "tile": [0, 1],
+        "side": "S"
+      }
+    ]
+  },
+  {
+    "id": "reactor",
+    "name": "Reactor",
+    "flavor": "Splits fuel rods for as much power as five plants. It wants water, and plenty of it.",
+    "cost": {
+      "stone": 300,
+      "iron": 200,
+      "goods": 40
+    },
+    "crew": 16,
+    "tier": 3,
+    "recipe": {
+      "in": {
+        "fuel_rod": 1,
+        "water": 10
+      },
+      "out": {
+        "power": 40
+      }
+    },
+    "power": true,
+    "perWeek": 8,
+    "art": "power_plant",
+    "span": {
+      "w": 3,
+      "h": 2
+    },
+    "doors": [
+      {
+        "kind": "street",
+        "tile": [1, 1],
+        "side": "S"
+      }
+    ]
+  },
+  {
     "id": "plastics_works",
     "name": "Plastics Works",
     "flavor": "Cracks oil into plastics.",

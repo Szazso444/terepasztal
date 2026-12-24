@@ -132,6 +132,9 @@ export const HU_NAMES = {
     little_joe: {
       era: '1946-os General Electric 2-D+D-2, a Szovjetuniónak épült, de sosem jutott el oda. A Milwaukee Road tizenkettőt vett át, és Sztálinról nevezte el őket.',
     },
+    atomic_loco: {
+      era: '1954, Utah: a saját reaktora köré rajzolt atommozdony, amely sosem épült meg. Maga termeli az áramát: nem kell neki vezeték, szén, víz, csak fűtőrúd.',
+    },
   },
   wagons: {
     container_flat: {
@@ -170,6 +173,14 @@ export const HU_NAMES = {
     heavy_tanker: {
       name: 'Nehéz tartálykocsi',
       era: 'A legnagyobb tartály, ami az űrszelvénybe belefér. Fővonal kell alá.',
+    },
+    flask_wagon: {
+      name: 'Urántartályos kocsi',
+      era: 'Urán lezárt tartályokban, leláncolva és kétszer megszámolva.',
+    },
+    reactor_cask_wagon: {
+      name: 'Fűtőelem-szállító kocsi',
+      era: 'Egyetlen vastag acéltartály a fűtőrudaknak. A súlya nagy része a fal.',
     },
     sleeping_car: {
       name: 'Hálókocsi',
@@ -306,6 +317,8 @@ export const HU_NAMES = {
   cargo: {
     goods: { name: 'Áru' },
     electronics: { name: 'Elektronika' },
+    uranium: { name: 'Urán' },
+    fuel_rod: { name: 'Fűtőrúd' },
     plastics: { name: 'Műanyag' },
     luxury: { name: 'Luxuscikk' },
     water: { name: 'Víz' },
@@ -332,6 +345,10 @@ export const HU_NAMES = {
     },
     lumber: { name: 'Fatelep', flavor: 'Fát vág építkezéshez és faszénhez.' },
     quarry: { name: 'Kőfejtő', flavor: 'Követ fejt építkezéshez és vashoz.' },
+    uranium_mine: {
+      name: 'Uránbánya',
+      flavor: 'Uránt bányászik a köves talajból a fűtőelemgyárnak.',
+    },
     pump: {
       name: 'Vízszivattyú',
       flavor:
@@ -386,6 +403,11 @@ export const HU_NAMES = {
     electronics_works: {
       name: 'Elektronikai üzem',
       flavor: 'Huzalból és vasból elektronikát szerel össze.',
+    },
+    fuel_works: { name: 'Fűtőelemgyár', flavor: 'Fűtőrúddá préseli az uránt.' },
+    reactor: {
+      name: 'Reaktor',
+      flavor: 'Fűtőrudat hasít, és öt erőműnyi áramot ad. Vizet kér hozzá, sokat.',
     },
     plastics_works: { name: 'Műanyaggyár', flavor: 'Olajból műanyagot bont.' },
     luxury_works: {

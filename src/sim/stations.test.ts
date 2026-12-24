@@ -292,6 +292,7 @@ const COUNTS: Record<string, readonly Terrain[]> = {
   quarry: [Terrain.Rock, Terrain.Hill, Terrain.Mountain],
   mine: [Terrain.Rock, Terrain.Hill, Terrain.Mountain],
   copper_mine: [Terrain.Rock, Terrain.Hill, Terrain.Mountain],
+  uranium_mine: [Terrain.Rock, Terrain.Hill, Terrain.Mountain],
   sand_pit: [Terrain.Sand],
   pump: [Terrain.Water],
   harbour: [Terrain.Water],

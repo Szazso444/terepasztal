@@ -629,6 +629,7 @@ const EN = {
     parked: 'parked: no way to the chosen stop',
     detouring: 'detouring around an oncoming train',
     rerouted: 'rerouted around traffic',
+    noRods: 'No fuel rods',
     ranDry: 'Out of fuel or water',
     outOfFuel: 'out of fuel or water',
     noPower: 'no power on this line',
@@ -1239,6 +1240,7 @@ const EN = {
   notice: {
     more: (n: number) => `+${n} more`,
     outOfFuel: (n: string) => `${n}: out of fuel or water`,
+    noRods: (n: string) => `${n}: no fuel rods`,
     noPower: (n: string) => `${n}: no power on this line`,
     overweight: (n: string) => `${n}: too heavy for its engines`,
     noRoute: (n: string) => `${n}: no route to its next stop`,
@@ -1664,6 +1666,8 @@ const EN = {
         'No water source. Build a Water Pump station or a Water Tower so steam engines can refill.',
       unwired: (n: string) =>
         `${n} is not connected. Chain Power Line poles from it to the rails (Tools).`,
+      noRods: (n: string) =>
+        `${n} has no fuel rods. Bring some from a Fuel Works to the store of its depot, or buy them on the Market (K).`,
       noPower: (n: string) =>
         `${n} needs powered rails: build a Power Plant and Power Line poles along its route.`,
       chunk: (v: string) =>
@@ -1783,6 +1787,7 @@ const EN = {
     openDepot: 'Open the Depot',
     editStops: 'Edit stops',
     problem: {
+      noRods: 'No fuel rods are left for its reactor. It goes on by itself when some arrive.',
       noFuel: 'Its tanks ran dry on the line.',
       noPower:
         'No power reaches the line under it. Build a Power Plant and chain Power Line poles to the rails (Tools).',
@@ -2288,6 +2293,7 @@ const EN = {
     axles: '2 axles · 4 wheels',
     fuel: (cap: number, perTile?: number) => `Fuel ${cap} · ${perTile} per tile`,
     water: (cap: number, perTile?: number) => `${amountOf('water', cap)} · ${perTile} per tile`,
+    rods: (perWeek: number) => `${amountOf('fuel_rod', perWeek)} a week, from its own reactor`,
     /** what the fuel and water lines say after their label, for a row that has the label itself */
     tank: (cap: number, perTile?: number) => `${cap} · ${perTile} per tile`,
     /** the labels of the data sheet's rows, by what the row is */
@@ -2297,6 +2303,7 @@ const EN = {
       pulls: 'Pulls',
       wheels: 'Wheels',
       fuel: 'Fuel',
+      reactor: 'Reactor',
       water: 'Water',
       carries: 'Carries',
       takes: 'Takes',
@@ -2381,7 +2388,10 @@ const EN = {
     leveled: (name: string, level: number) => `${name} is now Lv ${level}`,
     capacity: 'Capacity',
     crew: 'crew',
-    type: { steam: 'Steam', diesel: 'Diesel', electric: 'Electric' } as Record<string, string>,
+    type: { steam: 'Steam', diesel: 'Diesel', electric: 'Electric', atomic: 'Atomic' } as Record<
+      string,
+      string
+    >,
     carries: {
       liquid: `Liquids (${goodOf('water')}, ${goodOf('oil')}, ${goodOf('diesel')})`,
       mineral: `Minerals (${goodOf('coal')}, ${goodOf('stone')}, ${goodOf('iron')}, ores, ${goodOf('sand')})`,
@@ -2395,12 +2405,15 @@ const EN = {
       waterCap?: number;
       waterPerTile?: number;
       powerPerTile?: number;
+      rodsPerWeek?: number;
     }) =>
-      l.type === 'steam'
-        ? `Steam · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} per tile`
-        : l.type === 'diesel'
-          ? `Diesel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} per tile`
-          : `Electric · ${amountOf('power', l.powerPerTile)} per tile`,
+      l.rodsPerWeek
+        ? `Atomic · ${amountOf('fuel_rod', l.rodsPerWeek)} a week`
+        : l.type === 'steam'
+          ? `Steam · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} per tile`
+          : l.type === 'diesel'
+            ? `Diesel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} per tile`
+            : `Electric · ${amountOf('power', l.powerPerTile)} per tile`,
     serviceLine: (service: string, cap: number) =>
       `Refuelling cart: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, 10% less use per cart (${service === 'coal' ? 'steam' : service === 'fuel' ? 'diesel' : 'electric'} engines only)`,
     maxLevel: 'Max level',
@@ -3309,6 +3322,8 @@ const EN = {
       diesel: 'From the refinery or the Market. What diesel engines burn.',
       sand: 'From sand pits. Every train spreads a little on the rails for grip.',
       copper_ore: 'From copper mines on stony ground. The wire mill draws it into wire.',
+      uranium: 'From uranium mines on stony ground. The fuel works presses it into fuel rods.',
+      fuel_rod: 'From the fuel works or the Market. Reactors and atomic engines live on it.',
       wire: 'From the wire mill. Electrification is strung from it.',
     } as Record<string, string>,
   },
@@ -3598,6 +3613,7 @@ const EN = {
       harbour: 'harbours',
       mine: 'iron mines',
       sand_pit: 'sand pits',
+      uranium_mine: 'uranium mines',
       copper_mine: 'copper mines',
       colliery: 'collieries',
       oil_derrick: 'oil derricks',
@@ -3974,6 +3990,9 @@ const EN = {
       emergency: '{name}:',
       crew: 'Each crew member eats {n} {food} a week. A train pays at the next store where it fills up; owing more than a day of food, it runs at {pct} of its speed.',
       sand: 'In this production chain every train spreads {sand} on the rails and pays for it at the next store where it fills up.',
+      atomicHead: 'Atomic engines',
+      atomic:
+        'The {loco} carries its own reactor: it needs no wire, coal, oil or water. Each one uses {n} {rod} a week from the store of its depot (the stock on Easy and Normal). With none left it stands until some arrive.',
       electricHead: 'Electric running',
       highVoltage:
         'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',
