@@ -1731,7 +1731,7 @@
       "ay": 443
     },
     "structures/stay_anchor": {
-      "x": 2932,
+      "x": 3202,
       "y": 3276,
       "w": 61,
       "h": 40,
@@ -1739,7 +1739,7 @@
       "ay": 22
     },
     "structures/shed_anchor_x": {
-      "x": 2843,
+      "x": 3113,
       "y": 3276,
       "w": 31,
       "h": 46,
@@ -1747,7 +1747,7 @@
       "ay": 25
     },
     "structures/shed_anchor_y": {
-      "x": 2804,
+      "x": 3074,
       "y": 3276,
       "w": 31,
       "h": 46,
@@ -1755,7 +1755,7 @@
       "ay": 25
     },
     "structures/service_bracket": {
-      "x": 3001,
+      "x": 3271,
       "y": 3276,
       "w": 28,
       "h": 27,
@@ -1763,12 +1763,44 @@
       "ay": 10
     },
     "structures/lv_insulators": {
-      "x": 2882,
+      "x": 3152,
       "y": 3276,
       "w": 42,
       "h": 41,
       "ax": 21,
       "ay": 26
+    },
+    "structures/plant_bracket_x": {
+      "x": 2804,
+      "y": 3276,
+      "w": 69,
+      "h": 62,
+      "ax": 22,
+      "ay": 28
+    },
+    "structures/plant_bracket_y": {
+      "x": 2881,
+      "y": 3276,
+      "w": 69,
+      "h": 62,
+      "ax": 43,
+      "ay": 28
+    },
+    "structures/plant_bracket_small_x": {
+      "x": 2958,
+      "y": 3276,
+      "w": 50,
+      "h": 53,
+      "ax": 14,
+      "ay": 24
+    },
+    "structures/plant_bracket_small_y": {
+      "x": 3016,
+      "y": 3276,
+      "w": 50,
+      "h": 53,
+      "ax": 34,
+      "ay": 24
     },
     "structures/takeoff": {
       "x": 1067,

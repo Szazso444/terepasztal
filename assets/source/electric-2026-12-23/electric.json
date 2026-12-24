@@ -1133,6 +1133,30 @@
       ]
     ]
   },
+  "plant_bracket-x": {
+    "w": 69,
+    "h": 62,
+    "ax": 22,
+    "ay": 28
+  },
+  "plant_bracket-y": {
+    "w": 69,
+    "h": 62,
+    "ax": 43,
+    "ay": 28
+  },
+  "plant_bracket_small-x": {
+    "w": 50,
+    "h": 53,
+    "ax": 14,
+    "ay": 24
+  },
+  "plant_bracket_small-y": {
+    "w": 50,
+    "h": 53,
+    "ax": 34,
+    "ay": 24
+  },
   "power_line-x": {
     "w": 151,
     "h": 258,
