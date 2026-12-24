@@ -408,7 +408,7 @@ export const HU_NAMES = {
     tube_terminal: {
       name: 'Csőállomás',
       flavor:
-        'Utascsarnok a rajta átfutó csövön. Itt lehet kapszulát venni és tartani; az elektromos hálózatra kötve az egész egyenes csőszakaszt táplálja.',
+        'Hosszú csarnok, amelyen átfut a cső. Itt lehet kapszulát venni és tartani, és innen rakodnak könnyű árut; az elektromos hálózatra kötve az egész egyenes csőszakaszt táplálja. Az utasok a cső melletti állomáson szállnak be.',
     },
     station: {
       name: 'Állomás',

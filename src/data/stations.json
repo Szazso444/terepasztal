@@ -452,7 +452,7 @@
     {
       "id": "tube_terminal",
       "name": "Tube Terminal",
-      "flavor": "Passengers' hall on a tube that runs through it. Pods are bought and kept here; on the power grid it feeds the whole straight stretch of tube.",
+      "flavor": "A long hall with the tube running through it. Pods are bought and kept here and load light goods; on the power grid it feeds the whole straight stretch of tube. Passengers board at a Station beside the tube.",
       "cost": {
         "stone": 150,
         "iron": 100,

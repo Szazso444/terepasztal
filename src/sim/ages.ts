@@ -16,13 +16,7 @@
  * appear in (`levelCap` in src/sim/levels.ts).
  *
  * What each age opens is worked out from the data (`ageNews` in src/ui/ageNews.ts), not listed here.
-<<<<<<< HEAD
- * Today Hyper opens nothing but the next building level. Every age asks
-=======
- * Today Nuclear opens nothing but the next building level; Magnetic opens the maglev guideway,
- * its depot and its two sets with their cars, the Plastics Works and the level; Hyper (hidden) has
- * the tube, its terminal and pods and the Luxury Works. Every age asks
->>>>>>> gameplay/tube-1
+ * Hyper (hidden) has the tube, its terminal and its pods, and the Luxury Works. Every age asks
  * for `served` residents, at one house level more than the age before; the other goal kinds exist
  * for `ages.json` but no age uses them. Code that picks amounts or
  * payouts by the age number reads it through `railAge`, which stops at Electric.
