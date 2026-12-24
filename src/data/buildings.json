@@ -455,8 +455,8 @@
     "tier": 4,
     "recipe": {
       "in": {
-        "crude": 2,
-        "coal": 2
+        "crude": 1,
+        "coal": 3
       },
       "out": {
         "plastics": 2

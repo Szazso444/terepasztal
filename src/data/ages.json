@@ -51,7 +51,7 @@
       {
         "kind": "served",
         "level": 5,
-        "target": 3600
+        "target": 400
       }
     ]
   }
