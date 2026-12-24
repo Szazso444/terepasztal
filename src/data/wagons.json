@@ -365,6 +365,7 @@
     "carries": "people",
     "capacity": 48,
     "weight": 12,
+    "vmax": 4,
     "tier": 4,
     "size": "medium",
     "gauge": "maglev"
@@ -381,6 +382,7 @@
     "carries": "people",
     "capacity": 32,
     "weight": 8,
+    "vmax": 5,
     "tier": 4,
     "size": "small",
     "gauge": "maglev"
@@ -397,6 +399,7 @@
     "carries": "bulk",
     "capacity": 40,
     "weight": 8,
+    "vmax": 5,
     "tier": 4,
     "size": "medium",
     "gauge": "maglev"

@@ -32,6 +32,17 @@ describe('Maglev Guideway', () => {
     expect(unitDef('curve', LINES.maglev.n, 0).n).toBe(5);
   });
 
+  it('has a coach and a freight car for each engine that let it reach its own speed', () => {
+    const maglev = <T extends { gauge?: string }>(list: T[]) =>
+      list.filter((d) => d.gauge === 'maglev');
+    for (const loco of maglev(content.locomotives))
+      for (const carries of ['people', 'bulk'])
+        expect(
+          maglev(content.wagons).some((w) => w.carries === carries && (w.vmax ?? 0) >= loco.speed),
+          `${loco.id} with ${carries}`,
+        ).toBe(true);
+  });
+
   it('runs only the Hydrofoil class, which runs nowhere else', () => {
     for (const cls of Object.keys(LINES) as (keyof typeof LINES)[])
       expect(classRunsOn('hydrofoil', cls), cls).toBe(cls === 'maglev');
