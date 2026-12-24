@@ -159,7 +159,8 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
         s.colour !== undefined
           ? (s.colour + 0.5) / columns
           : // the shade strip holds the lit shades and then the flat ones
-            (Math.max(0, Math.min(1, s.shade?.[i] ?? 1)) * (SHADES - 1) +
+            // a flat one is one colour from end to end
+            (Math.max(0, Math.min(1, s.flat ? 1 : (s.shade?.[i] ?? 1))) * (SHADES - 1) +
               (s.flat ? SHADES : 0) +
               0.5) /
             columns;

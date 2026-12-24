@@ -9,13 +9,13 @@ export function multiplyTint(base: number, color: number): number {
 }
 
 /**
- * The tint of galvanised steel at `night` (0 day .. 1 deep night): the night's colour is blue and
- * grey steel under it reads violet beside the green, so a third of its blue is held back.
+ * The tint of galvanised steel at `night` (0 day .. 1 deep night): the cool blue-grey the wires
+ * have then, so it holds back a little of its red and no blue.
  */
 export function steelNight(night: number): number {
-  const g = Math.round(255 * (1 - 0.04 * night)),
-    b = Math.round(255 * (1 - 0.33 * night));
-  return 0xff0000 | (g << 8) | b;
+  const r = Math.round(255 * (1 - 0.1 * night)),
+    g = Math.round(255 * (1 - 0.04 * night));
+  return (r << 16) | (g << 8) | 0xff;
 }
 
 /**
