@@ -39,6 +39,8 @@ import {
   moonlit,
   POLE_LIVE,
   Rescaler,
+  SHADOW_DEEPEN,
+  trackShadow,
   RIM_ALPHA,
   StrokeMesh,
   WEIGHT,
@@ -82,6 +84,8 @@ const TAKEOFF_OUT = 1,
   TAKEOFF_TALL = 1.25,
   /** a gantry's legs from its middle along its beam, metres, as its picture has them */
   LEG = 2.25,
+  /** a lead nearer than this to another's insulator runs into it, px */
+  SKIMS_PX = 5,
   /** the ground left between the take-off and the post it leads to */
   TAKEOFF_ROOM = 1.6;
 /**
@@ -110,14 +114,23 @@ const LV_TIES = [-1, 1].map((side) => {
 const PYLON_LAYER = 20,
   POLE_LAYER = 14,
   END_LAYER = 20;
-/** Where a house's drop is made fast: this high on the gable towards the pole. */
-const GABLE = { h: 1.8, out: 0.3, along: 0.22 };
+/**
+ * Where a house's drop is made fast: on the bare quoins of the front corner, `up` px over its
+ * foot, under the eaves and clear of every window, `aside` px onto the wall that faces the pole.
+ * The corner stands `x`, `y` px from the middle of the house's tile in every townhouse picture.
+ */
+const CORNER_AT = { x: 5, y: 11, up: 14, aside: 2.5 };
+/** The same place on the ground, for what sorts the wire: tiles from the house towards the pole. */
+const WALL = { out: 0.3, along: 0.22 };
 /** The little insulator it ends on, under the eaves. */
 const INSULATOR = 0x7d3c30;
 /** The glass cap of a pole's insulator. */
 const CAP = 0xd6d0bc;
 /** How solid a wire is behind the pylon it is made fast to. */
 const REAR_FADE = 0.72;
+/** The wires of a pylon's far side against the near side's: thinner and lighter. */
+const FAR_WIDTH = 0.72,
+  FAR_FADE = 0.7;
 /** How far off its tile's place a pole beside a Battery is drawn, tiles. */
 const OFF_BATTERY = 0.35;
 /** How far from its tile a pole powers a house, tiles. */
@@ -135,11 +148,14 @@ export interface ScreenBody {
   a: Point;
   b: Point;
   z: number;
+  /** the ends of its middle line, tiles; where known */
+  from?: Vec2;
+  to?: Vec2;
 }
 /** How high over its middle line on the rail a vehicle's picture is, and half its thickness, px. */
-/** How far left of a wooden pole's middle the moon catches it, px, and how much of the night its wires take. */
+/** How far left of a wooden pole's middle the moon catches it, px, and its wires' colour at night. */
 const RIM_OFF = 1.2,
-  POLE_NIGHT = 0.6,
+  NETWORK_MOON = 0x5e6981,
   /** brighter than the steel's: wood gives back less of the light */
   WOOD_RIM = 0x7b88a4;
 const BODY_UP = 13,
@@ -161,7 +177,25 @@ function offBody(p: Point, body: ScreenBody): number {
         ((p.x - body.a.x) * dx + (p.y + BODY_UP - body.a.y) * dy) / (dx * dx + dy * dy || 1),
       ),
     );
-  return Math.hypot(p.x - body.a.x - dx * u, p.y + BODY_UP - body.a.y - dy * u);
+  const x = p.x - body.a.x - dx * u,
+    y = p.y + BODY_UP - body.a.y - dy * u;
+  // asked very often: a plain root, which is much the quicker
+  return Math.sqrt(x * x + y * y);
+}
+
+/** How far the point `p` of the screen is outside the picture of `body`, px; 0 over it. */
+export function outsideBody(p: Point, body: ScreenBody): number {
+  return Math.max(0, offBody(p, body) - BODY_HALF);
+}
+
+/** The screen box of the picture of `body`. */
+export function bodyBox(body: ScreenBody) {
+  return {
+    x0: Math.min(body.a.x, body.b.x) - BODY_HALF,
+    x1: Math.max(body.a.x, body.b.x) + BODY_HALF,
+    y0: Math.min(body.a.y, body.b.y) - BODY_UP - BODY_HALF,
+    y1: Math.max(body.a.y, body.b.y) - BODY_UP + BODY_HALF,
+  };
 }
 
 /** `stroke` in the stretches that run over one of the `bodies` on the screen, and the others. */
@@ -224,6 +258,8 @@ export interface Wire {
   at: [Vec2, Vec2];
   /** the side of the line it runs on: -1 or 1, 0 on top */
   side: number;
+  /** the share of its length it sags by, where not its kind's own */
+  sag?: number;
 }
 /** the world-pixel point of the ground at the middle of a node's corner tile */
 export type Ground = (at: PowerNode) => Point;
@@ -299,6 +335,19 @@ export function poleShift(x: number, y: number): number {
 }
 
 const isEnd = (n: PowerNode) => n.plant || !!n.battery;
+/** A drop this near the way of one of its pole's spans on the screen runs beside it. */
+const BESIDE_COS = Math.cos((30 * Math.PI) / 180),
+  BESIDE_COST = 1000;
+/** Would a drop from pole `n` to `house` run beside one of the spans to `others`? */
+function besideLine(n: PowerNode, house: Vec2, others: readonly PowerNode[]) {
+  const d = tileToWorld(house.x - n.x, house.y - n.y);
+  return others.some((o) => {
+    const way = tileToWorld(o.x - n.x, o.y - n.y);
+    return (
+      (d.x * way.x + d.y * way.y) / (Math.hypot(d.x, d.y) * Math.hypot(way.x, way.y)) > BESIDE_COS
+    );
+  });
+}
 /** The way from post `n` to the middle of `end`, radians from tile +x towards +y. */
 const towards = (n: PowerNode, end: PowerNode) =>
   Math.atan2(centre(end).y - n.y, centre(end).x - n.x);
@@ -464,17 +513,22 @@ export interface Gantry {
 }
 /** The gantries chosen, by where the plant, its line's post and that post's arm stand. */
 const chosen = new Map<string, Gantry>();
+/** May a gantry stand on a tile away from its wall? Told by the build it is chosen in. */
+let freeAt: (x: number, y: number) => boolean = () => true;
 
-/** How far further from its wall a gantry may stand, tiles, to let its leads out clear. */
-const STEPS_OUT = [0, 0.5, 1],
-  /** and no nearer the line's post than this */
-  NEAR_POST = 1.5;
+/** How far further from its wall, and how far along it, a gantry may stand, tiles. */
+const STEPS_OUT = [0, 0.5, 1, 1.5, 2],
+  SLIDES_ALONG = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2],
+  /** no nearer the line's post than this, and clear of its tower's column on the screen, px */
+  NEAR_POST = 1.5,
+  FAR_POST = 2.5,
+  TOWER_PX = 60;
 
 /**
- * The gantry of `plant` for the line to `post`: by `takeoffAt`, its beam across the way to the
- * post. For a pylon's line, where its three phases would then cross each other or run over one of
- * its legs, it takes another of the four turns or stands a step further from the wall, whichever
- * leaves them clearest; the turn that is seen end on is the last resort. Told on level ground.
+ * The gantry of `plant` for the line to `post`: by `takeoffAt`, its beam square across the way to
+ * the post. For a pylon's line, where its three phases would then cross each other or run over one
+ * of its legs, it moves to a free place near by where they do not, still square if one is there;
+ * else it takes another of the four turns, the one seen end on last. Told on level ground.
  */
 export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantry {
   const to = centre(post),
@@ -482,27 +536,46 @@ export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantr
     way = (at: Vec2) => poleLineOf(Math.atan2(to.y - at.y, to.x - at.x));
   if (!post.pylon) return { at: stood.at, axis: stood.axis, line: way(stood.at) };
   const key = `${plant.x},${plant.y},${plant.w},${plant.h},${to.x},${to.y},${axisOf(post)}`;
+  const along = stood.axis === 'x' ? 'y' : 'x';
   let best = chosen.get(key);
-  if (best) return best;
+  // one chosen before stands as long as its place does: looking for it again is dear
+  if (
+    best &&
+    ((best.at[along] === stood.at[along] &&
+      Math.abs(best.at[stood.axis] - stood.at[stood.axis]) <= 1) ||
+      freeAt(Math.round(best.at.x), Math.round(best.at.y)))
+  )
+    return best;
+  best = undefined;
   let least = Infinity;
   const natural = way(stood.at),
     out = stood.at[stood.axis] > plant[stood.axis] ? 1 : -1;
-  for (const step of STEPS_OUT) {
-    const at = { ...stood.at, [stood.axis]: stood.at[stood.axis] + out * step };
-    if (step && Math.hypot(to.x - at.x, to.y - at.y) < NEAR_POST) continue;
-    for (const line of [natural, ...POLE_LINES.filter((l) => l !== natural)]) {
-      const g = { at, axis: stood.axis, line },
-        { crossed, legs } = takeoffFaults(plant, post, axisOf, g),
-        // a fault counts for most; then how it looks and how far it stands
-        cost =
-          100 * crossed +
-          10 * legs +
-          (line === 'yx' ? 5 : 0) +
-          2 * step +
-          (line === natural ? 0 : 1);
-      if (cost < least) [best, least] = [g, cost];
+  for (const step of STEPS_OUT)
+    for (const slide of SLIDES_ALONG) {
+      const at = { ...stood.at };
+      at[stood.axis] += out * step;
+      at[along] += slide;
+      const far = Math.hypot(to.x - at.x, to.y - at.y),
+        column = Math.abs(tileToWorld(to.x - at.x, to.y - at.y).x),
+        // beside its wall it may stand anywhere the plain rule allows; further off only where free
+        near = !slide && step <= 1;
+      if ((step || slide) && far < NEAR_POST) continue;
+      if (
+        !near &&
+        (far < FAR_POST || column < TOWER_PX || !freeAt(Math.round(at.x), Math.round(at.y)))
+      )
+        continue;
+      for (const line of [natural, ...POLE_LINES.filter((l) => l !== natural)]) {
+        const looks =
+          (line === 'yx' ? 20 : 0) + 2 * step + 1.5 * Math.abs(slide) + (line === natural ? 0 : 6);
+        // nothing that looks this much worse can be better
+        if (looks >= least) continue;
+        const g = { at, axis: stood.axis, line },
+          { crossed, legs, close } = takeoffFaults(plant, post, axisOf, g),
+          cost = 100 * crossed + 50 * legs + 4 * close + looks;
+        if (cost < least) [best, least] = [g, cost];
+      }
     }
-  }
   chosen.set(key, best!);
   return best!;
 }
@@ -516,7 +589,7 @@ export function takeoffFaults(
   post: PowerNode,
   axisOf: AxisOf,
   g: Gantry,
-): { crossed: number; legs: number } {
+): { crossed: number; legs: number; close: number } {
   const wires = leads(post, plant, flatGround, axisOf, [], g).map((l): Wire => ({
       from: l.from.p,
       to: l.to.p,
@@ -532,13 +605,23 @@ export function takeoffFaults(
       ),
     );
   let crossed = 0,
-    legs = 0;
+    legs = 0,
+    close = 0;
   wires.forEach((w, i) => {
     for (const other of wires.slice(i + 1)) if (wiresCross(w, other)) crossed++;
     const p = curve(w);
+    // a lead that skims the insulator another is made fast to reads as running into it
+    for (const other of wires)
+      for (const end of [other.from, other.to])
+        if (
+          other !== w &&
+          [w.from, w.to].every((q) => Math.hypot(q.x - end.x, q.y - end.y) > 1) &&
+          p.some((q) => Math.hypot(q.x - end.x, q.y - end.y) < SKIMS_PX)
+        )
+          close++;
     if (feet.some(([a, b]) => p.some((q, k) => k > 0 && crosses(p[k - 1], q, a, b)))) legs++;
   });
-  return { crossed, legs };
+  return { crossed, legs, close };
 }
 
 /** The middle of a Battery's footprint on the ground, and a point of its picture from there. */
@@ -769,10 +852,56 @@ export function spanWires(
       side = (t: Tie[]) => way.x * (t[1].at.y - t[0].at.y) - way.y * (t[1].at.x - t[0].at.x);
     if (side(from) * side(to) < 0) to.reverse();
   }
-  return from.map((t, i) => {
+  const hung = from.map((t, i) => {
     const earth = hv && i === from.length - 1;
     return wire(t, to[i], earth ? 'earth' : hv ? 'high' : 'pole', earth ? 0 : i % 2 ? 1 : -1);
   });
+  return hv ? apart(hung) : hung;
+}
+
+/** The sags the earth wire may hang by, its own first: a taut wire is what it looks to be. */
+const EARTH_SAGS = [SAG / 4, 0, SAG / 2, SAG * 0.75, SAG];
+/** An earth wire this near a phase, px, lies on it; over more than `LIES` of its span it shows. */
+const NEAR_PX = 2.5,
+  LIES = 0.2,
+  EARTH_FADE = 0.55;
+
+/** The share of the middle of the span over which `w` runs within `NEAR_PX` of one of `others`. */
+export function liesOn(w: Wire, others: readonly Wire[]): number {
+  const lines = others.map((o) =>
+    Array.from({ length: SEGMENTS * 4 + 1 }, (_, i) => wireAt(o, i / (SEGMENTS * 4))),
+  );
+  let near = 0;
+  const N = 32;
+  for (let i = 0; i <= N; i++) {
+    const p = wireAt(w, 0.1 + (0.8 * i) / N);
+    if (
+      lines.some((line) =>
+        line.some((q) => (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) < NEAR_PX * NEAR_PX),
+      )
+    )
+      near++;
+  }
+  return near / (N + 1);
+}
+
+/**
+ * The span with its earth wire hung clear of the phases: by the sag that keeps it off them
+ * longest, and left out where every one of them would have it lie along a phase.
+ */
+function apart(wires: Wire[]): Wire[] {
+  const earth = wires.find((w) => w.kind === 'earth');
+  if (!earth) return wires;
+  const phases = wires.filter((w) => w !== earth);
+  let best = earth,
+    least = liesOn(earth, phases);
+  for (const sag of EARTH_SAGS.slice(1)) {
+    if (!least) break;
+    const hung = { ...earth, sag },
+      lies = liesOn(hung, phases);
+    if (lies < least) [best, least] = [hung, lies];
+  }
+  return wires.flatMap((w) => (w !== earth ? [w] : least > LIES ? [] : [best]));
 }
 
 /**
@@ -785,6 +914,8 @@ export function houseDrops(
   ground: Ground,
   axisOf: AxisOf,
   armOf: ArmOf = low,
+  /** what each pole is wired to, so that no drop runs beside its line */
+  wired: (n: PowerNode) => readonly PowerNode[] = () => [],
 ): { wire: Wire; pole: PowerNode }[] {
   const at = new Map(poles.map((n) => [`${n.x},${n.y}`, n])),
     out: { wire: Wire; pole: PowerNode }[] = [];
@@ -794,7 +925,11 @@ export function houseDrops(
     for (let dy = -DROP_REACH; dy <= DROP_REACH; dy++)
       for (let dx = -DROP_REACH; dx <= DROP_REACH; dx++) {
         const n = at.get(`${house.x + dx},${house.y + dy}`),
-          far = dx * dx + dy * dy;
+          // as the eye sees it: across the screen, not over the ground
+          away = tileToWorld(dx, dy),
+          far = n
+            ? Math.hypot(away.x, away.y) + (besideLine(n, house, wired(n)) ? BESIDE_COST : 0)
+            : Infinity;
         // the walls a house shows look towards +x and +y: a pole behind it has no wall to go to
         if (n && far < least && Math.max(n.x - house.x, n.y - house.y) > 0) {
           least = far;
@@ -806,16 +941,18 @@ export function houseDrops(
       face = pole.x - house.x >= pole.y - house.y ? { x: 1, y: 0 } : { x: 0, y: 1 },
       // the wall's near end, towards the pole, so that the wire does not pass before the wall
       aside = face.x ? Math.sign(pole.y - house.y) || 1 : Math.sign(pole.x - house.x) || 1,
-      // under the eaves, which no chimney reaches down to
-      gable = over(
-        { x: house.x, y: house.y, plant: false },
-        ground,
-        {
-          x: house.x + face.x * GABLE.out + face.y * aside * GABLE.along,
-          y: house.y + face.y * GABLE.out + face.x * aside * GABLE.along,
+      foot = ground({ x: house.x, y: house.y, plant: false }),
+      // on the front corner: the +x wall shows right of it, the +y wall left
+      gable: Tie = {
+        p: {
+          x: foot.x + CORNER_AT.x + (face.x ? CORNER_AT.aside : -CORNER_AT.aside),
+          y: foot.y + CORNER_AT.y - CORNER_AT.up,
         },
-        GABLE.h,
-      ),
+        at: {
+          x: house.x + face.x * WALL.out + face.y * aside * WALL.along,
+          y: house.y + face.y * WALL.out + face.x * aside * WALL.along,
+        },
+      },
       tips = ties(pole, pole, false, ground, axisOf, armOf),
       // the insulator on the house's side of the line, the nearer of two alike
       towards = (t: Tie) =>
@@ -844,13 +981,15 @@ export function sagControl(w: Wire): Point {
   // a lead down to a Battery hangs tauter; the earth wire tauter still, so that it stays clear of
   // the phases under it
   const sag =
-    w.kind === 'earth'
-      ? SAG / 4
-      : w.kind === 'down' || w.kind === 'tap' || w.kind === 'drop'
-        ? SAG / 2
-        : w.kind === 'lead'
-          ? SAG * 2
-          : SAG;
+    w.sag !== undefined
+      ? w.sag
+      : w.kind === 'earth'
+        ? SAG / 4
+        : w.kind === 'down' || w.kind === 'tap' || w.kind === 'drop'
+          ? SAG / 2
+          : w.kind === 'lead'
+            ? SAG * 2
+            : SAG;
   // a lead that falls almost straight would hang like a plumb line: it bellies to its own side
   const aside =
     (w.kind === 'down' || w.kind === 'tap') && Math.abs(dx) < Math.abs(dy) * 0.35
@@ -897,11 +1036,13 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
     shade,
     width: WIDTHS[w.kind],
     // from far off the wires must still join the pylons
-    ...((w.kind === 'high' || w.kind === 'earth' || w.kind === 'down') && {
+    ...((w.kind === 'high' || w.kind === 'down') && {
       minSolid: 0.9,
       minPx: 1.5,
     }),
     ...(w.kind === 'tap' && { minSolid: 0.7, minPx: 1.1 }),
+    // the earth wire carries nothing: paler than the phases
+    ...(w.kind === 'earth' && { fade: EARTH_FADE, minSolid: EARTH_FADE, minPx: 1 }),
     // from far off one side of a pylon's line stands for both
     fine: w.kind === 'earth' || (w.kind === 'high' && w.side < 0),
   };
@@ -959,16 +1100,16 @@ export class PowerLines {
     this.night = night;
     for (const [mesh, day] of this.wires) this.moonWire(mesh, day);
     for (const rim of this.rims) this.lightRim(rim);
+    for (const cast of this.casts) cast.alpha = SHADOW_DEEPEN.alpha * (1 - night);
     for (const s of this.steel) setOwnTint(s, steelNight(night), steelShare(night));
   }
 
   /**
-   * The wires take the night; the thin ones of the wooden poles only in part, or the town's supply
-   * is lost in the dark.
+   * The network's wires take the night to one cool tone, lighter than the railway's: pylon, feed
+   * and pole wires alike, or the town's supply is lost against the grass.
    */
   private moonWire(mesh: StrokeMesh, day: number) {
-    const night = day === POLE_LIVE ? this.night * POLE_NIGHT : this.night;
-    setOwnTint(mesh, moonlit(day, night), 1 - night);
+    setOwnTint(mesh, moonlit(day, this.night, NETWORK_MOON), 1 - this.night);
   }
 
   /** the cool upper-left edge of each wooden pole, which shows only at night */
@@ -1007,6 +1148,21 @@ export class PowerLines {
     this.lightRim(mesh);
   }
 
+  /** Lay a wooden pole's shadow once more where it crosses the rails. */
+  private deepen(foot: Point) {
+    const layer = this.shade,
+      strokes = layer ? trackShadow(foot, this.bed) : [];
+    if (!layer || !strokes.length) return;
+    const mesh = this.keep(`s${signature(strokes)}`, () => {
+      const m = layer.addChild(new StrokeMesh(strokes, this.scale));
+      m.tint = SHADOW_DEEPEN.colour;
+      return m;
+    }) as StrokeMesh;
+    mesh.refit(this.scale);
+    mesh.alpha = SHADOW_DEEPEN.alpha * (1 - this.night);
+    this.casts.add(mesh);
+  }
+
   /** The screen scale moved: every wire keeps at least a pixel. */
   zoom(scale: number) {
     if (scale === this.scale) return this.rescaler.tick(this.view);
@@ -1016,6 +1172,13 @@ export class PowerLines {
 
   /** the screen rectangle in world px, when known */
   view: View = () => null;
+  /** the layer over the track and under all that stands, where one is given */
+  shade: Container | null = null;
+  private readonly casts = new Set<StrokeMesh>();
+  /** may a plant's gantry stand on a tile away from its wall? */
+  free: (x: number, y: number) => boolean = () => true;
+  /** is a tile position on a track's bed? */
+  bed: (tx: number, ty: number) => boolean = () => false;
   private readonly rescaler = new Rescaler();
 
   /** The meshes of the pole line, which thin where they cross a vehicle (`veil`). */
@@ -1065,6 +1228,7 @@ export class PowerLines {
   private drop(view: Container) {
     if (view instanceof StrokeMesh) this.wires.delete(view);
     this.steel.delete(view);
+    this.casts.delete(view as StrokeMesh);
     this.rims.delete(view as StrokeMesh);
     view.destroy();
   }
@@ -1173,6 +1337,7 @@ export class PowerLines {
   rebuild(grid: PowerGrid) {
     this.grid = grid;
     this.stale = false;
+    freeAt = this.free;
     this.left = this.built;
     this.built = new Map();
     this.drawn = [];
@@ -1262,7 +1427,14 @@ export class PowerLines {
     const poles = new Set<PowerNode>();
     for (const e of edges)
       if (e.live) for (const n of [e.a, e.b]) if (!isEnd(n) && !n.pylon) poles.add(n);
-    const drops = houseDrops(this.houses(), [...poles], this.ground, axisOf, armOf);
+    const drops = houseDrops(
+      this.houses(),
+      [...poles],
+      this.ground,
+      axisOf,
+      armOf,
+      (n) => reached.get(n) ?? [],
+    );
     for (const { wire } of drops) {
       const [pole, gable] = wire.at,
         // over whichever of the two stands nearer the camera
@@ -1301,6 +1473,17 @@ export class PowerLines {
       const ends = [this.end(e.a, e.b, axisOf), this.end(e.b, e.a, axisOf)];
       const tied = wires.filter((w) => w.kind === 'lead').map((w) => (e.a.battery ? w.from : w.to));
       if (tied.length) this.batteryInsulators(tied, e.a.battery ? ends[0].z : ends[1].z);
+      // the wires off a pylon's low arm hang before the whole tower, or behind it with the arm
+      const tapped = wires.some((w) => w.kind === 'tap'),
+        tower = tapped ? (e.a.pylon ? ends[0].z : ends[1].z) : 0,
+        away = tapped
+          ? towards(...((e.a.pylon ? [e.a, e.b] : [e.b, e.a]) as [PowerNode, PowerNode]))
+          : 0,
+        under = tapped && pylonTapBehind(away),
+        /** is this wire on the pylon's far side of the line it hangs in? */
+        farSide = (w: Wire) =>
+          w.kind === 'high' &&
+          [e.a, e.b].some((n, i) => !!n.pylon && w.at[i].x + w.at[i].y < n.x + n.y - 1e-6);
       for (let k = 0; k < pieces; k++) {
         // only a piece made fast at a post has sides to sort about it; between, one picture does
         const groups =
@@ -1324,6 +1507,10 @@ export class PowerLines {
               near = tie.x + tie.y >= end.middle.x + end.middle.y;
             z = end.above || near ? Math.max(z, end.z + 0.5) : Math.min(z, end.z - 0.5);
           }
+          if (tapped && !under) z = Math.max(z, tower + 0.6);
+          // the piece at the far end still passes over what it is made fast to there
+          else if (under && (pieces === 1 || k !== (e.a.pylon ? pieces - 1 : 0)))
+            z = Math.min(z, tower - 0.6);
           // what passes behind a pylon is a little lighter than what passes before it
           const rear = (
             [
@@ -1335,6 +1522,7 @@ export class PowerLines {
             list.map((w) => ({
               ...stretch(w, k / pieces, (k + 1) / pieces),
               ...(rear && { fade: REAR_FADE }),
+              ...(farSide(w) && { width: WIDTHS[w.kind] * FAR_WIDTH, fade: FAR_FADE }),
               ...(lone && { fine: false }),
             })),
             tint,
@@ -1355,6 +1543,7 @@ export class PowerLines {
     for (const n of reached.keys()) {
       if (n.pylon) continue;
       const at = { x: n.x + POLE_AT.x, y: n.y + POLE_AT.y };
+      this.deepen(over(n, this.ground, at, 0).p);
       this.rim(
         n,
         ties(n, n, false, this.ground, axisOf, armOf).map((t) => t.p),

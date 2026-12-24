@@ -26,9 +26,9 @@ import {
  * darkened (`RIM`), as the art direction asks of everything that stands. Between zooms a sheet is read from the one nearest size, not blended with the next
  * smaller one, which would halve the detail it has left.
  *
- * In winter the pass also lays snow on the roofs: a rim along the upper edge of what it draws, and
- * below it, on what is broad enough to be a roof and not a wheel or a bar, one cover with a soft,
- * broken lower edge.
+ * In winter the pass also lays snow on the roofs: white along the upper edge of what is broad
+ * enough to be a roof and not a wheel or a bar, and below it large patches with a clean edge, the
+ * vents and the collectors' feet left clear.
  *
  * It is one pass over the sheet when it is loaded and when winter comes or goes, and nothing
  * between. The files keep the
@@ -73,6 +73,8 @@ float grain(vec2 p) {
     dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
   return mix(mix(n.x, n.y, f.x), mix(n.z, n.w, f.x), f.y);
 }
+/** how deep a roof is under its far edge, texels */
+const int ROOF = 22;
 void main() {
   vec4 p = texture(uTexture, vUV);
   if (p.a < 0.004) {
@@ -104,34 +106,31 @@ void main() {
   c *= 1.0 + ${f(CONTRAST)} * solid * (tone * tone * (3.0 - 2.0 * tone) - tone) / max(tone, 0.08);
   c = clamp(c * (1.0 - ${f(RIM)} * rim), 0.0, 1.0);
   if (uWinter > 0.5) {
-    // snow on what has nothing over it, a world px or two deep
-    // clear above and up to the left: a roof's edge, not the upright side of a cab
-    float open = (1.0 - at(q + ivec2(0, -6)).a) * (1.0 - at(q + ivec2(-2, -6)).a);
-    float snow = open * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
-    // one cover over the roof behind that edge: what has sky within a roof's depth above it, its
-    // lower edge soft and broken
-    float depth = 11.0 + 12.0 * grain(vec2(q) * vec2(0.11, 0.11));
-    float under = 0.0;
-    for (int i = 0; i < 3; i++) {
-      float d = depth * (0.8 + 0.2 * float(i));
-      float sky = 1.0 - min(min(at(q + ivec2(0, -int(d * 0.35))).a, at(q + ivec2(0, -int(d * 0.65))).a),
-        at(q + ivec2(0, -int(d))).a);
-      under += sky / 3.0;
-    }
-    // a roof is broad and has the body under it: not a wheel, a bar or a rail
+    // the roof top: broad, with the body under it (not a wheel, a bar or a rail) and the sky
+    // within a roof's depth above it; its lower edge runs clean along the roof's own
     float broad = at(q + ivec2(-5, 0)).a * at(q + ivec2(5, 0)).a * at(q + ivec2(0, 12)).a;
-    float lying = under * broad * 0.93 * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
-    snow = max(snow * 0.8, lying);
-    // fittings stand clear of it: where the paint changes sharply nothing lies
+    float solid1 = clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
+    float roof = step(at(q + ivec2(0, -ROOF)).a, 0.5) * step(0.5, broad);
+    // fittings stand clear of it, with a little bare roof round them: vents, a collector's feet
     vec3 grey = vec3(0.299, 0.587, 0.114);
-    float busy = max(
-      abs(dot(at(q + ivec2(-2, 0)).rgb - at(q + ivec2(2, 0)).rgb, grey)),
-      abs(dot(at(q + ivec2(0, -2)).rgb - at(q + ivec2(0, 2)).rgb, grey)));
-    snow *= 1.0 - smoothstep(0.14, 0.3, busy);
-    // a patch with a clear edge, its thin border in the sky's blue
-    float cover = smoothstep(0.4, 0.5, snow);
-    vec3 white = mix(vec3(0.76, 0.82, 0.92), vec3(0.94, 0.97, 1.0), smoothstep(0.62, 0.7, snow));
-    c = mix(c, white * (0.88 + 0.12 * luma), cover);
+    float busy = 0.0;
+    // averaged over a patch round the texel, so that what is left bare has a smooth edge and no
+    // specks
+    for (int i = -2; i <= 2; i++)
+      for (int j = -1; j <= 1; j++) {
+        ivec2 o = q + ivec2(i * 2, j * 2);
+        busy += max(abs(dot(at(o + ivec2(-2, 0)).rgb - at(o + ivec2(2, 0)).rgb, grey)),
+          abs(dot(at(o + ivec2(0, -2)).rgb - at(o + ivec2(0, 2)).rgb, grey))) / 15.0;
+      }
+    float bare = smoothstep(0.17, 0.2, busy);
+    // large calm patches over about two thirds of it; the far edge is white all along
+    float patches = smoothstep(0.34, 0.38, grain(vec2(q) * vec2(0.045, 0.07)));
+    float edge = step(at(q + ivec2(0, -7)).a, 0.5) * step(0.5, broad);
+    float cover = max(edge, roof * patches) * (1.0 - bare * (1.0 - edge)) * solid1;
+    // its thin lower border in the sky's blue
+    vec3 white = mix(vec3(0.94, 0.97, 1.0), vec3(0.76, 0.82, 0.92),
+      step(0.5, at(q + ivec2(0, -ROOF + 3)).a) * (1.0 - edge));
+    c = mix(c, white * (0.88 + 0.12 * luma), cover * 0.96);
   }
   finalColor = vec4(c * p.a, p.a);
 }`;

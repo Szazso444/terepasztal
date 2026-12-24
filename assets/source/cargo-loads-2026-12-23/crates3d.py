@@ -3,8 +3,8 @@
   /opt/bpy/bin/python crates3d.py <out folder> [--piles 1,2,3] [--headings 0,6,12] [--samples 32]
 
 Run from the repository's root. The camera, the light and the contours are those of the buildings and the
-boats (tools/asset-pipeline/harbour/render.py), so the goods look like the barrels and crates of the scene. Paint is
-light: the renderer tints a load with its cargo's colour. One unit is one tile, x along the wagon.
+boats (tools/asset-pipeline/harbour/render.py), so the goods look like the barrels and crates of the scene. The goods have
+colours of their own, of which the cargo's colour changes little. One unit is one tile, x along the wagon.
 """
 import argparse, importlib.util, math, os, sys
 import bpy  # noqa: F401
@@ -16,8 +16,10 @@ yard = importlib.util.module_from_spec(spec); spec.loader.exec_module(yard)
 harbour, boats, Kit = yard.harbour, yard.boats, yard.Kit
 FACINGS, RES = 48, 2
 DECK = 7.4 / (32 * math.sqrt(2) * math.sqrt(3) / 2)       # a flat wagon's deck over the rail
-PALE, MID, DARK = ('fff8e6', 'ecdcbe'), ('e2c79c', 'bda47c'), ('b69d7e', '8a7660')
-SACK, STRAP, IRON, SHEET, SHEET_D = ('fff8e6', 'efe3c6'), '3f3a34', '77787c', 'b9cbd0', '92a6ac'
+# three hues that hold apart: bare timber (light and dark), boxes and a sheet painted a dull teal, oat canvas; the
+# renderer lays only a little of the cargo's colour over them (`loadTint` in src/art/frames.ts)
+PAINT, MID, DARK = ('5f9490', '3b625f'), ('dba969', '8a6236'), ('9c6a41', '5b3a22')
+SACK, STRAP, IRON, SHEET, SHEET_D = ('e3d2a4', 'c9b080'), '2b2826', '4f5357', '587f86', '3b5c63'
 
 
 class Goods(Kit):
@@ -68,17 +70,17 @@ class Goods(Kit):
 
 def pile1():
     k = Goods(41)
-    k.crate(-.2, 0, 0, .24, .29, .19, PALE, straps=2); k.crate(-.23, .045, .19, .13, .14, .12, DARK, .16)
-    k.crate(.03, .085, 0, .17, .15, .15, MID); k.crate(.03, -.085, 0, .17, .15, .11, DARK); k.crate(.035, .08, .15, .12, .11, .09, PALE, -.2)
+    k.crate(-.2, 0, 0, .24, .29, .19, PAINT, straps=2); k.crate(-.23, .045, .19, .13, .14, .12, DARK, .16)
+    k.crate(.03, .085, 0, .17, .15, .15, MID); k.crate(.03, -.085, 0, .17, .15, .11, DARK); k.crate(.035, .08, .15, .12, .11, .09, PAINT, -.2)
     for i, (x, y, z, t) in enumerate(((.25, .09, 0, .12), (.26, -.03, 0, -.08), (.25, -.14, 0, .2), (.255, .03, .078, .35))): k.sack(x, y, z, t, i % 2)
     return k
 
 
 def pile2():
     k = Goods(42)
-    for i, (x, y) in enumerate(((-.29, -.09), (-.29, .05), (-.16, -.09), (-.16, .05), (-.225, .15))): k.cask(x, y, 0, (MID, PALE, PALE, DARK, MID)[i])
-    k.cask(-.22, -.02, .15, PALE, .056, .14, lying=.1)
-    k.crate(.05, -.02, 0, .2, .28, .13, MID); k.crate(.03, .05, .13, .14, .13, .11, PALE, .12); k.crate(.06, -.1, .13, .11, .1, .08, DARK, -.15)
+    for i, (x, y) in enumerate(((-.29, -.09), (-.29, .05), (-.16, -.09), (-.16, .05), (-.225, .15))): k.cask(x, y, 0, (MID, DARK, MID, DARK, MID)[i])
+    k.cask(-.22, -.02, .15, DARK, .056, .14, lying=.1)
+    k.crate(.05, -.02, 0, .2, .28, .13, MID); k.crate(.03, .05, .13, .14, .13, .11, PAINT, .12); k.crate(.06, -.1, .13, .11, .1, .08, DARK, -.15)
     k.crate(.265, .04, 0, .15, .2, .17, DARK); k.sack(.265, -.13, 0, .05); k.sack(.265, .04, .17, 1.3, 1)
     return k
 
@@ -95,8 +97,8 @@ def pile3():
         x = x0 + q; pts = [(x, -w / 2 - .016, z), (x, -w / 2 - .004, z + h * .62), (x, -w / 2 + .057, z + h * 1.01), (x, 0, z + h * 1.14), (x, w / 2 - .057, z + h * 1.01), (x, w / 2 + .004, z + h * .62), (x, w / 2 + .016, z)]
         n = len(k.parts); [k.rod(STRAP, a, b, .0065, None, 6) for a, b in zip(pts, pts[1:])]; k.join(n)
     for sy in (-1, 1): k.box(SHEET_D, x0, sy * (w / 2 + .01), z, l + .03, .012, .026)
-    k.crate(.17, .07, 0, .16, .17, .16, PALE, straps=1); k.crate(.17, -.1, 0, .16, .13, .12, MID); k.crate(.175, .06, .16, .11, .11, .08, DARK, .25)
-    k.cask(.3, -.09, 0, PALE); k.cask(.305, .05, 0, MID); k.sack(.17, -.1, .12, .15)
+    k.crate(.17, .07, 0, .16, .17, .16, PAINT, straps=1); k.crate(.17, -.1, 0, .16, .13, .12, MID); k.crate(.175, .06, .16, .11, .11, .08, DARK, .25)
+    k.cask(.3, -.09, 0, DARK); k.cask(.305, .05, 0, MID); k.sack(.17, -.1, .12, .15)
     return k
 
 

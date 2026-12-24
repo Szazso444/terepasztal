@@ -207,6 +207,7 @@ import { hallSquare } from './sim/townPlots';
 import { bridgeSpan } from './sim/bridges';
 import {
   buildingDef,
+  buildingFootprint,
   buildingFromJSON,
   buildingFromLevel,
   buildingAltIn,
@@ -228,8 +229,9 @@ import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines, poleShift } from './render/powerLines';
+import { pylonFarFrame } from './art/electric';
 import { OverheadLines } from './render/overheadLines';
-import { LONG_SHED_WALL, SHED_WALL } from './render/overheadPlan';
+import { LONG_SHED_WALL, onBed, SHED_WALL, standsBehind } from './render/overheadPlan';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { depotSpot, goalStop, wantsStop } from './sim/stopSpots';
 import { Notices, type Notice } from './sim/notices';
@@ -340,6 +342,9 @@ const LIVE_TIPS: ReadonlySet<TipTarget['kind']> = new Set(['station', 'works', '
  * Top-level orchestrator: owns renderer, camera, sim clock and the RTS/overview state machine. The
  * panels, menus and hotkeys are src/ui's (`createPlayUi`, `handlePlayKeys`); the game is their host.
  */
+/** At this zoom and farther out a pylon's braces would turn to specks. */
+const FAR_POSTS = 0.75;
+
 export class Game implements UiHost {
   app!: Application;
   /** generated groups come from the cache this build and content bundle drew them into last boot */
@@ -1836,6 +1841,18 @@ export class Game implements UiHost {
     this.applySettings();
     this.overhead = new OverheadLines(this.world.objects, this.postAtlas);
     this.overhead.view = () => this.camera.viewRect();
+    this.overhead.ground = this.world.trainShade;
+    this.overhead.buildings = () => this.builtPictures();
+    this.powerLines.shade = this.world.trainShade;
+    this.powerLines.bed = (x, y) => onBed(this.track, x, y);
+    this.powerLines.free = (x, y) =>
+      inBounds(this.map, x, y) &&
+      terrainAt(this.map, x, y) !== Terrain.Water &&
+      !this.track.has(x, y) &&
+      !this.builder.roads.has(x, y) &&
+      !this.builder.stationAt(x, y) &&
+      !this.builder.buildingAt(x, y) &&
+      !this.builder.decorAt(x, y);
     this.powerLines.view = () => this.camera.viewRect();
     this.overhead.follow(() => ({
       track: this.track,
@@ -1847,6 +1864,7 @@ export class Game implements UiHost {
         return def.long ? LONG_SHED_WALL : SHED_WALL;
       },
       cap: (x, y) => this.builtBefore(x, y),
+      floor: (x, y) => this.builtBehind(x, y),
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
       poles: this.powerLines.crossings(),
@@ -2669,6 +2687,8 @@ export class Game implements UiHost {
   }
   /** Rails changed since the wires were strung: a pole's line may cross them now, or no longer. */
   private postsStale = false;
+  /** are the pylons shown as they are seen from far off? */
+  private farPosts = false;
   private stringPower() {
     this.postsStale = false;
     this.powerLines.rebuild(this.power);
@@ -2680,7 +2700,9 @@ export class Game implements UiHost {
       const frame =
         d.id === 'power_line'
           ? this.powerLines.frame(d.x, d.y)
-          : `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
+          : d.id === 'pylon' && this.farPosts && this.atlas.has(pylonFarFrame('x'))
+            ? pylonFarFrame(this.power.postAxis(d.x, d.y))
+            : `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
       const pic = decorPicture(this.atlas, d, frame);
       const id = `decor:${d.x},${d.y}`;
       const pole = d.id === 'power_line',
@@ -2797,6 +2819,32 @@ export class Game implements UiHost {
         if (sprite) cap = Math.min(cap, sprite.zIndex - 0.02);
       }
     return cap;
+  }
+  /** The depth a wire on tile (x, y) stays over: the front of the buildings behind it. */
+  private builtBehind(x: number, y: number): number {
+    let floor = -Infinity;
+    for (let dy = -4; dy <= 0; dy++)
+      for (let dx = -4; dx <= 2; dx++) {
+        const s = this.builder.stationAt(x + dx, y + dy),
+          b = s ? undefined : this.builder.buildingAt(x + dx, y + dy);
+        if ((!s && !b) || (b && buildingDef(b.id).bridge)) continue;
+        const tiles = s ? s.footprint() : buildingFootprint(b!.id, b!.x, b!.y, b!.rot ?? 0);
+        if (!standsBehind(tiles, x, y)) continue;
+        const sprite = this.world.getStructure(s ? `station:${s.id}` : `building:${b!.x},${b!.y}`);
+        if (sprite) floor = Math.max(floor, sprite.zIndex + 0.02);
+      }
+    return floor;
+  }
+  /** The pictures of the stations and works, which the wires before them are lit against. */
+  private *builtPictures() {
+    for (const s of this.builder.stations) {
+      const sprite = this.world.getStructure(`station:${s.id}`);
+      if (sprite) yield sprite;
+    }
+    for (const b of this.builder.buildings.values()) {
+      const sprite = !buildingDef(b.id).bridge && this.world.getStructure(`building:${b.x},${b.y}`);
+      if (sprite) yield sprite;
+    }
   }
   private onStationChanged(s: Station, removed: boolean) {
     this.overhead?.refresh();
@@ -4140,6 +4188,12 @@ export class Game implements UiHost {
     const scale = this.camera.zoom * this.app.renderer.resolution;
     this.overhead.zoom(scale);
     this.powerLines.zoom(scale);
+    // from the far zoom steps the pylons show a plainer picture of themselves
+    const farPosts = this.camera.zoom <= FAR_POSTS;
+    if (farPosts !== this.farPosts) {
+      this.farPosts = farPosts;
+      this.postsStale = true;
+    }
     if (this.postsStale) this.stringPower();
     this.overhead.update(this.world.landscape.surfaceVersion);
     this.trainWait += dt;

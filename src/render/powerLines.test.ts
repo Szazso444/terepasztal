@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Container, Texture } from 'pixi.js';
-import { plantBracketTies, plantWalls, TAKEOFF } from '../art/electric';
+import { depthKey } from '../engine/iso';
+import { plantBracketTies, plantWalls, pylonTapBehind, TAKEOFF } from '../art/electric';
 import type { AtlasRegistry } from '../engine/atlas';
 import { MAST, POLE_LINES } from '../art/electric';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
@@ -17,6 +18,7 @@ import {
   wireAt,
   type Ground,
   type Wire,
+  liesOn,
 } from './powerLines';
 import type { StrokeMesh } from './wireStroke';
 
@@ -132,9 +134,13 @@ describe('the drops to houses', () => {
       // from the arm's height down to the gable
       expect(wire.kind).toBe('drop');
       expect(wire.from.y).toBeLessThan(flat(from).y - 30);
-      // on the wall, under 2 m over the ground at its tile
-      const [, at] = wire.at;
-      expect((at.x + at.y) * 16 - wire.to.y).toBeCloseTo(1.8 * 6.28, 6);
+    }
+    // on the bare front corner, 14 px over its foot and a little onto the wall towards the pole:
+    // never where a window is
+    for (const [i, { wire }] of drops.entries()) {
+      const tile = flat({ ...houses[i], plant: false });
+      expect(wire.to.y - tile.y).toBeCloseTo(11 - 14);
+      expect(Math.abs(wire.to.x - tile.x - 5)).toBeCloseTo(2.5);
     }
   });
 
@@ -522,3 +528,76 @@ describe('from far off', () => {
   });
 });
 const wireAtMiddle = (wires: Wire[]) => wireAt(wires[0], 0.5);
+
+describe('the earth wire', () => {
+  it('never lies along a phase for a visible stretch, whichever way the span runs', () => {
+    let hung = 0;
+    for (const far of [5, 8, 12])
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2,
+          b = pylon(Math.round(Math.cos(a) * far), Math.round(Math.sin(a) * far));
+        for (const line of ['x', 'y'] as const) {
+          const wires = spanWires(pylon(0), b, flat, () => line),
+            earth = wires.find((w) => w.kind === 'earth');
+          if (!earth) continue;
+          hung++;
+          expect(
+            liesOn(
+              earth,
+              wires.filter((w) => w !== earth),
+            ),
+            `${far} way ${k} ${line}`,
+          ).toBeLessThanOrEqual(0.2);
+        }
+      }
+    // left out only where it must be
+    expect(hung).toBeGreaterThan(100);
+  });
+});
+
+describe('the wires off a pylon’s low arm', () => {
+  it('hang before the whole tower, or behind it, by where the arm is, in all eight ways', () => {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2,
+        post = pylon(20, 20),
+        battery: PowerNode = {
+          x: Math.round(20 + Math.cos(a) * 5),
+          y: Math.round(20 + Math.sin(a) * 5),
+          plant: false,
+          battery: true,
+        },
+        layer = new Container(),
+        lines = new PowerLines(layer, flat);
+      lines.rebuild({
+        edges: () => [{ a: post, b: battery, live: true, hv: true }],
+      } as unknown as PowerGrid);
+      const tower = depthKey(20, 20, 20),
+        behind = pylonTapBehind(Math.atan2(battery.y - 20, battery.x - 20)),
+        ties = spanWires(post, battery, flat, axis).map((w) => w.from),
+        // every picture with a wire that starts at one of the arm's insulators
+        at = (layer.children as StrokeMesh[]).filter((c) => {
+          const q = c.geometry?.positions;
+          return (
+            !!q &&
+            ties.some((t) =>
+              q.some((v, i) => i % 2 === 0 && Math.hypot(v - t.x, q[i + 1] - t.y) < 2),
+            )
+          );
+        });
+      expect(at.length, `way ${k}`).toBeGreaterThan(0);
+      for (const mesh of at)
+        if (behind) expect(mesh.zIndex, `way ${k}: behind`).toBeLessThan(tower);
+        else expect(mesh.zIndex, `way ${k}: before`).toBeGreaterThan(tower);
+    }
+  });
+});
+
+describe('a drop beside the pole line', () => {
+  it('is not strung: the house takes the pole whose drop leaves the line', () => {
+    // the line runs along +y; the house is as near to the middle pole as to the last
+    const poles = [pole(5, 0), pole(5, 2), pole(5, 4)],
+      wired = (n: PowerNode) => poles.filter((o) => Math.abs(o.y - n.y) === 2),
+      [drop] = houseDrops([{ x: 4, y: 3 }], poles, flat, axis, undefined, wired);
+    expect(drop.pole).toEqual(pole(5, 4));
+  });
+});

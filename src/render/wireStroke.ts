@@ -7,11 +7,11 @@
  * there, and the wire reads as dashes.
  */
 import { BufferImageSource, Mesh, MeshGeometry, Rectangle, Texture, type Graphics } from 'pixi.js';
-import type { Vec2 } from '../engine/iso';
+import { worldToTile, type Vec2 } from '../engine/iso';
 
 /** Widths in world px: the contact wire heaviest, then the pylons', then the low voltage's. */
 export const WEIGHT = {
-  contact: 1.05,
+  contact: 0.72,
   carrier: 0.5,
   dropper: 0.35,
   bracket: 1,
@@ -25,7 +25,7 @@ export const WEIGHT = {
   down: 0.65,
   /** off a pylon's low arm to a Battery: thinner than the trunk line */
   tap: 0.42,
-  earth: 0.5,
+  earth: 0.34,
 } as const;
 
 /** The colour of a wire with current, a soft blue-grey brown, and of one without, plain steel. */
@@ -43,21 +43,62 @@ export const OVERHEAD_LIVE = 0xaaa3ae,
 /** The wooden pole line's wires, thinner and lighter than the railway's and the pylons'. */
 export const POLE_LIVE = 0x877f8a;
 /** A wire's lit side in deep night: as dark a grey-blue as the masts' steel there. */
-const MOON = 0x586580;
+const MOON = 0x4b566d;
 /** The moonlight on an edge of a post, and how solid it is at deep night. */
 export const RIM_TINT = 0x6f7f9c,
   RIM_ALPHA = 0.8;
 
 /** The colour of a wire of colour `day` at `night` (0 day .. 1 deep night). */
-export function moonlit(day: number, night: number): number {
+export function moonlit(day: number, night: number, moon = MOON): number {
   let out = 0;
   for (let shift = 0; shift <= 16; shift += 8) {
     const a = (day >> shift) & 255,
-      b = (MOON >> shift) & 255;
+      b = (moon >> shift) & 255;
     out |= Math.round(a + (b - a) * night) << shift;
   }
   return out;
 }
+
+/**
+ * The light upper edge a thin dark wire takes on the stretch that has a vehicle, a building or a
+ * tower behind it, where it would be lost.
+ */
+export const GLINT = 0xd9d5ca;
+export function glintStroke(pts: readonly Vec2[]): Stroke {
+  return { pts: pts.map((p) => ({ x: p.x, y: p.y - 0.42 })), width: 0.34 };
+}
+
+/**
+ * A post's cast shadow is in its picture and reads on grass, but on pale ballast and the barred
+ * sleepers it is lost: where it falls over a track it is laid once more, under all that stands.
+ * The offset of its far end from the post's foot, world px, as the pictures throw it.
+ */
+export const SHADOW_THROW = { x: 37, y: 32 };
+export const SHADOW_DEEPEN = { colour: 0x0d1008, alpha: 0.3, width: 2.6 };
+/**
+ * The stretches of that shadow from `foot` that lie on a track's bed, by `onBed` (tile positions):
+ * one straight stroke each, so that its soft edges overlap nowhere.
+ */
+export function trackShadow(foot: Vec2, onBed: (tx: number, ty: number) => boolean): Stroke[] {
+  const out: Stroke[] = [],
+    at = (i: number) => ({
+      x: foot.x + (SHADOW_THROW.x * i) / CASTS,
+      y: foot.y + (SHADOW_THROW.y * i) / CASTS,
+    });
+  let from = -1;
+  for (let i = 0; i <= CASTS + 1; i++) {
+    const t = i <= CASTS ? worldToTile(at(i).x, at(i).y) : null;
+    if (t && onBed(t.x, t.y)) {
+      if (from < 0) from = i;
+    } else if (from >= 0) {
+      if (i - 1 > from) out.push({ pts: [at(from), at(i - 1)], width: SHADOW_DEEPEN.width });
+      from = -1;
+    }
+  }
+  return out;
+}
+/** The steps a shadow is walked in to find the bed. */
+const CASTS = 32;
 
 /** An insulator, the same wherever a wire is made fast: a small ribbed one, brown under cream. */
 export function drawInsulator(g: Graphics, x: number, y: number) {
@@ -108,8 +149,16 @@ const SHADES = 16,
   ROWS = 4;
 /** How dark a wire is at its insulators, against its middle. */
 const END_SHADE = 0.68;
-/** The dark of a `dark` or `edged` wire, as a share of its tint. */
+/** The dark of a `dark` wire, as a share of its tint. */
 const DARK = 0.37;
+/** An `edged` wire is one mid-dark tone all over. */
+const EDGE_BODY = 0.5;
+/**
+ * No strip is narrower than this either side of its line, screen px: with its soft edges that
+ * covers a whole pixel wherever the line runs between them, so a thin line never breaks into dots.
+ * A line thinner than a pixel fades instead.
+ */
+const MIN_HALF = 1.15;
 /** The blocks of the shade strip, `SHADES` columns each. */
 const BLOCKS = ['lit', 'dark', 'edged'] as const;
 
@@ -149,8 +198,8 @@ function shades(): Texture {
       const v = Math.round(255 * (END_SHADE + ((1 - END_SHADE) * (i % SHADES)) / (SHADES - 1)));
       return (v << 16) | (v << 8) | v;
     }),
-    (x) => (column(x) === 'lit' ? SHADOW_SIDE : DARK),
-    (x) => (column(x) === 'dark' ? DARK : 1),
+    (x) => (column(x) === 'lit' ? SHADOW_SIDE : column(x) === 'edged' ? EDGE_BODY : DARK),
+    (x) => (column(x) === 'dark' ? DARK : column(x) === 'edged' ? EDGE_BODY : 1),
   ));
 }
 
@@ -177,7 +226,8 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
       solid = Math.max(s.minSolid ?? 0, Math.min(1, onScreen) * (s.fade ?? 1)),
       step = Math.max(1, Math.min(STEPS, Math.ceil(solid * STEPS))),
       // the texture's soft edges take a third of the strip
-      halfAt = (width: number) => (Math.max(s.minPx ?? 1, width * scale) / scale) * 0.75,
+      halfAt = (width: number) =>
+        Math.max(MIN_HALF, Math.max(s.minPx ?? 1, width * scale) * 0.75) / scale,
       // the width at point i of the stroke
       wide = (i: number) =>
         s.taper === undefined
@@ -307,7 +357,10 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
     for (const s of strokes) {
       const thinnest = Math.min(s.width, s.taper ?? s.width);
       // under this the width is held to its pixels or faded, and a snapped one moves with them
-      this.steady = Math.max(this.steady, s.snap ? Infinity : Math.max(1, s.minPx ?? 1) / thinnest);
+      this.steady = Math.max(
+        this.steady,
+        s.snap ? Infinity : Math.max(MIN_HALF / 0.75, s.minPx ?? 1) / thinnest,
+      );
       this.fine ||= !!s.fine;
     }
     const g = stripGeometry(strokes, this.scaleAt, this.columns);

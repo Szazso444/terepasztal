@@ -3164,6 +3164,8 @@
     "structures/pump_5_r2": "55x56@25,43",
     "structures/pump_5_r3": "55x56@30,43",
     "structures/pylon": "35x119@17,110",
+    "structures/pylon_far_x": "35x119@17,110",
+    "structures/pylon_far_y": "35x119@17,110",
     "structures/pylon_tap_0": "18x21@0,56",
     "structures/pylon_tap_1": "17x20@8,55",
     "structures/pylon_tap_2": "18x21@17,56",
