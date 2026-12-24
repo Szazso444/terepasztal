@@ -389,26 +389,21 @@ describe('the wire at an engine shed', () => {
 
 describe('the wire in a curve', () => {
   for (const cls of ['narrow', 'branch', 'main', 'trunk'] as const)
-    it(`turns only where a mast holds it, through a ${cls} curve`, () => {
+    it(`turns softly through a ${cls} curve`, () => {
       const plan = planOverhead(source(curveLine(cls))),
         segments = plan.wires.flatMap((w) =>
           w.contact.slice(1).map((b, i) => ({ a: w.contact[i], b })),
         ),
         heading = (a: Vec2, b: Vec2) => Math.atan2(b.y - a.y, b.x - a.x),
-        same = (p: Vec2, q: Vec2) => dist(p, q) < 1e-6,
-        ends = segments.flatMap((s) => [s.a, s.b]),
-        // a point two stretches of different headings meet at, whichever way each is told
-        bends = ends.filter((p, i) => {
-          if (ends.findIndex((q) => same(p, q)) !== i) return false;
-          const [first, ...rest] = segments.filter((s) => same(s.a, p) || same(s.b, p));
-          return rest.some(
-            (s) => Math.abs(Math.sin(heading(s.a, s.b) - heading(first.a, first.b))) > 1e-4,
-          );
-        });
-      // where the curve begins and ends and at its apex, each at a mast
-      expect(bends.length).toBeGreaterThanOrEqual(3);
-      for (const p of bends)
-        expect(Math.min(...plan.masts.map((m) => dist(m.over, p)))).toBeLessThan(1e-6);
+        same = (p: Vec2, q: Vec2) => dist(p, q) < 1e-6;
+      // no corner an eye would catch: an arc's steps, or a mast holds it
+      for (const s of segments)
+        for (const next of segments.filter((n) => n !== s && same(n.a, s.b))) {
+          const bent = Math.abs(Math.sin(heading(next.a, next.b) - heading(s.a, s.b)));
+          if (bent > (cls === 'narrow' ? 0.35 : 0.2))
+            expect(Math.min(...plan.masts.map((m) => dist(m.over, s.b)))).toBeLessThan(1e-6);
+        }
+      expect(segments.length).toBeGreaterThan(20);
     });
 
   it('bows as the carrier does, and the droppers stand evenly', () => {

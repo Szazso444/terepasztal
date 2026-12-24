@@ -177,6 +177,8 @@ function joints(segments: [Vec2, Vec2][]) {
 }
 
 /** How far a wire turns going on from the way `a` to the way `b`. */
+/** The most a wire turns at a point nothing holds, radians on the screen: an arc's steps. */
+const SOFT = 0.3;
 const turn = (a: number, b: number) =>
   Math.abs(Math.atan2(Math.sin(b - a - Math.PI), Math.cos(b - a - Math.PI)));
 
@@ -188,7 +190,8 @@ describe('the laws of a wire', () => {
 
   it('are tried on many layouts', () => expect(all.length).toBeGreaterThan(120));
 
-  it('turns only where a mast or a wall holds it', () => {
+  // on a curve the contact wire is drawn as an arc, so only a hard corner needs something there
+  it('turns hard only where a mast or a wall holds it', () => {
     const wrong: string[] = [];
     for (const { l, plan } of all) {
       const holds = [...plan.masts.map((m) => m.over), ...(plan.anchors ?? []).map((a) => a.at)];
@@ -196,7 +199,7 @@ describe('the laws of a wire', () => {
         for (const j of joints(stretches(plan, wire))) {
           const [first, ...rest] = j.ways;
           // the carrier sags: only its way over the ground counts, its screen column
-          const bent = wire === 'contact' && rest.some((w) => turn(first, w) > 0.02);
+          const bent = wire === 'contact' && rest.some((w) => turn(first, w) > SOFT);
           // the height of a wall or a tunnel does not move a point across the screen
           if (bent && !holds.some((h) => above(j.p, h) < 0.6))
             wrong.push(`${l.name}: ${wire} at ${j.p.x.toFixed(0)},${j.p.y.toFixed(0)}`);
