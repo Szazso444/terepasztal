@@ -124,11 +124,13 @@ function swell(n: number, wx: number, wy: number) {
     b = (wy * c - wx * s) / size - bend;
   return reach(surfaceNoise(a, b, seed));
 }
-/** The ground's form at world point (wx, wy), -1 to 1. */
-export function formAt(wx: number, wy: number) {
-  let sum = 0;
-  for (let n = 0; n < FORMS.length; n++) sum += FORMS[n].share * swell(n, wx, wy);
-  return Math.max(-1, Math.min(1, sum * 1.25));
+/** The ground's form at world point (wx, wy), -1 to 1, and its three swells. */
+export function swells(wx: number, wy: number) {
+  const big = swell(0, wx, wy),
+    mid = swell(1, wx, wy),
+    small = swell(2, wx, wy),
+    sum = FORMS[0].share * big + FORMS[1].share * mid + FORMS[2].share * small;
+  return { form: Math.max(-1, Math.min(1, sum * 1.25)), big, mid, small };
 }
 
 /** Lattice points a tile, and tiles of it round a chunk. */
@@ -344,16 +346,7 @@ export class LandPainter {
           y = wy - oy;
         s.wx = wx;
         s.wy = wy;
-        s.big = swell(0, wx, wy);
-        s.mid = swell(1, wx, wy);
-        s.small = swell(2, wx, wy);
-        s.form = Math.max(
-          -1,
-          Math.min(
-            1,
-            (FORMS[0].share * s.big + FORMS[1].share * s.mid + FORMS[2].share * s.small) * 1.25,
-          ),
-        );
+        Object.assign(s, swells(wx, wy));
         s.calm = read(calm, x, y);
         // the land around, read where the borders' wander leads to, so it follows the painted border
         const [bx, by] = surfaceLocation(map, x, y);

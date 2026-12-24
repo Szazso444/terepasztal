@@ -60,6 +60,7 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
+import { lonely } from './land/places';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -1580,6 +1581,7 @@ export class WorldRenderer {
     PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
     // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
     if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
+    if (this.banks?.ready && lonely(this.map, x, y, p)) OFF_GROUND.add(s);
     s.cullable = true;
     s.tint = this.propTint;
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
@@ -2337,9 +2339,9 @@ export class WorldRenderer {
     this.leafFall.root.visible = false;
   }
   /** The season over the ground and what stands on it; `snow` is how much of the ground it covers. */
-  setSeasonTint(ground: number, props: number, snow = 0) {
+  setSeasonTint(ground: number, props: number, snow = 0, season: Season = 'summer') {
     this.groundTint = ground;
-    this.landscape.setTint(ground, snow);
+    this.landscape.setTint(ground, snow, season);
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;

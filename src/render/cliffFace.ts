@@ -56,6 +56,15 @@ export function tuftShows(map: LandscapeMap, relief: TerrainRelief, x: number, y
   return seen - z <= TUFT_HIDDEN;
 }
 
+/**
+ * Whether the ground at (x, y) is what the camera sees there, however steep it is: a stroke of the
+ * painted ground lies on a bank too, but not one whose foot a taller bank hides.
+ */
+export function baseShows(map: LandscapeMap, relief: TerrainRelief, x: number, y: number) {
+  const z = reliefHeight(map, relief, x, y);
+  return surfaceAlongRay(map, relief, x - z / 32, y - z / 32, 8) - z <= TUFT_HIDDEN;
+}
+
 /** World pixels a bank may stand in front of a thing's base before the base counts as hidden. */
 export const BASE_HIDDEN = 6;
 

@@ -141,7 +141,7 @@ export function scatterFor(
   }
 
   if (t === Terrain.Sand) {
-    if (b === Biome.Desert && r < 0.05) put('boulder', 3, 0);
+    if (b === Biome.Desert && !ctx.banks && r < 0.05) put('boulder', 3, 0);
     return out;
   }
 
@@ -149,6 +149,8 @@ export function scatterFor(
   const nearForest = N4.some(([dx, dy]) => terrainAt(dx, dy) === Terrain.Forest);
   if (nearForest) {
     const edge = dens('bushes') * busy;
+    // the plants there are those of land/places.ts: only the young trees are left to it
+    if (ctx.banks && r >= 0.1 * edge) return out;
     if (b === Biome.Taiga) {
       if (r < 0.3 * edge) put(r < 0.1 * edge ? 'spruce' : 'bush', 3, 0);
     } else if (b === Biome.Swamp) {
@@ -168,19 +170,24 @@ export function scatterFor(
       } else if (patch > 0.58 && patch <= 0.64 && r < 0.12) put('bush', 3, 0);
       return out;
     }
+    if (ctx.banks) {
+      // flowers and bushes gather by land/places.ts; a young tree stands here and there
+      const heart = COPSE_SHARE * (dens('thicket') * busy) ** 2;
+      if (r < heart * 0.3) put(b === Biome.Plains ? 'oak' : 'birch', 3, 0);
+      return out;
+    }
     // a drift of flowers with a bush at its rim, and a copse of bushes and young trees elsewhere
     const drift = clusterNoise('drift', wx, wy, map.seed),
       copse = dens('thicket') * busy,
       heart = COPSE_SHARE * copse * copse;
-    // the painted drifts of meadow.ts leave little room for the small flower clumps
-    if (drift > DRIFT_CORE && r < (ctx.banks ? 0.12 : 0.5) * busy) {
+    if (drift > DRIFT_CORE && r < 0.5 * busy) {
       put('flowers', 4, 0);
-      if (r < 0.14 && !ctx.banks) put('flowers', 4, 1);
+      if (r < 0.14) put('flowers', 4, 1);
     } else if (drift > DRIFT_RIM && drift <= DRIFT_CORE && r < 0.12 * busy) put('bush', 3, 0);
     else if (r < heart)
       put(r < heart * 0.3 ? (b === Biome.Plains ? 'oak' : 'birch') : 'bush', 3, 0);
     return out;
   }
-  if (b === Biome.Taiga && r < 0.03) put(r < 0.012 ? 'deadtree' : 'boulder', 2, 0);
+  if (b === Biome.Taiga && !ctx.banks && r < 0.03) put(r < 0.012 ? 'deadtree' : 'boulder', 2, 0);
   return out;
 }

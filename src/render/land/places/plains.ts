@@ -1,0 +1,151 @@
+/** What gathers on the grassland. */
+import type { PlaceBook } from '../places';
+
+export const PLAINS_PLACES: PlaceBook = {
+  apart: 4,
+  empty: 0.2,
+  places: [
+    {
+      name: 'haystacks',
+      weight: 2,
+      fits: (s) => s.wood < 2 && s.form > -0.35,
+      pieces: [
+        { id: 'dressing/haystack_round', x: -0.1, y: -0.15 },
+        { id: 'dressing/haystack_pole', x: 0.62, y: -0.42, odds: 0.8 },
+        { id: 'dressing/hay_cart_A', x: 0.38, y: 0.5, odds: 0.6 },
+        { id: 'dressing/hay_rick', x: -0.72, y: 0.42, odds: 0.7 },
+        { id: 'banks/grass_feather', x: 1.05, y: 0.2 },
+        { id: 'banks/poppies', x: -0.5, y: -0.75 },
+      ],
+    },
+    {
+      name: 'shepherd',
+      weight: 1.4,
+      fits: (s) => s.wood < 5,
+      pieces: [
+        { id: 'dressing/shepherd_hut_A', x: 0, y: 0 },
+        { id: 'isle/fire', x: 0.85, y: 0.35 },
+        { id: 'dressing/log_trough_A', x: -0.35, y: 0.85, odds: 0.7 },
+        { id: 'dressing/woodpile', x: -0.55, y: -0.4 },
+        { id: 'banks/shrub_white', x: 0.35, y: -0.85 },
+        { id: 'banks/grass_tall', x: -0.95, y: 0.15 },
+        { id: 'props/bush_1', x: -1, y: -0.75, odds: 0.7 },
+      ],
+    },
+    {
+      name: 'old wall',
+      weight: 1.6,
+      fits: () => true,
+      pieces: [
+        { id: 'dressing/wall_A', x: -0.72, y: 0 },
+        { id: 'dressing/wall_gap_A', x: 0, y: 0 },
+        { id: 'dressing/wall_end', x: 0.68, y: 0.02 },
+        { id: 'banks/foxgloves', x: -0.45, y: 0.4 },
+        { id: 'banks/stones_flower', x: 0.42, y: 0.5 },
+        { id: 'banks/shrub_white', x: -1, y: -0.5 },
+        { id: 'banks/grass_tall', x: 0.2, y: -0.45 },
+        { id: 'banks/oxeyes', x: 0.95, y: 0.6 },
+      ],
+    },
+    {
+      name: 'shrine',
+      weight: 1,
+      fits: (s) => s.wood < 3,
+      pieces: [
+        { id: 'props/oak_1', x: -0.55, y: -0.55, scale: 1.5 },
+        { id: 'dressing/shrine', x: 0.05, y: 0.05 },
+        { id: 'dressing/bench_A', x: 0.62, y: -0.28, odds: 0.7 },
+        { id: 'banks/oxeyes', x: -0.32, y: 0.4 },
+        { id: 'banks/cornflowers', x: 0.36, y: 0.42 },
+        { id: 'props/bush_0', x: -0.95, y: 0.1 },
+      ],
+    },
+    {
+      name: 'beehives',
+      weight: 1.1,
+      fits: (s) => s.wood < 6 && s.form < 0.4,
+      pieces: [
+        { id: 'dressing/beehives_A', x: 0, y: 0 },
+        { id: 'props/apple_1', x: -0.7, y: -0.35, scale: 1.4 },
+        { id: 'props/apple_0', x: 0.25, y: -0.95, scale: 1.4 },
+        { id: 'banks/clover', x: 0.5, y: 0.35 },
+        { id: 'banks/cornflowers', x: 0.05, y: 0.62 },
+        { id: 'banks/clover', x: 0.95, y: -0.1 },
+        { id: 'banks/oxeyes', x: -0.4, y: 0.5 },
+      ],
+    },
+    {
+      name: 'stones',
+      weight: 3,
+      fits: () => true,
+      pieces: [
+        { id: 'banks/cluster', x: 0, y: 0 },
+        { id: 'banks/boulder', x: 0.5, y: 0.12 },
+        { id: 'banks/stones_flower', x: -0.42, y: 0.38 },
+        { id: 'banks/grass_tall', x: 0.12, y: 0.45 },
+        { id: 'props/bush_1', x: -0.45, y: -0.35 },
+        { id: 'banks/shrub_pink', x: 0.35, y: -0.5, odds: 0.7 },
+        { id: 'banks/rock_s', x: 0.8, y: 0.55, odds: 0.7 },
+      ],
+    },
+    {
+      name: 'thicket',
+      weight: 3.2,
+      fits: () => true,
+      pieces: [
+        { id: 'props/bush_0', x: 0, y: 0, scale: 1.2 },
+        { id: 'props/bush_1', x: 0.42, y: -0.18, scale: 1.25 },
+        { id: 'props/oak_0', x: -0.25, y: -0.5, scale: 1.5, odds: 0.7 },
+        { id: 'banks/shrub_white', x: -0.45, y: 0.2 },
+        { id: 'props/bush_2', x: 0.3, y: 0.4 },
+        { id: 'banks/raspberry', x: 0.82, y: 0.2 },
+        { id: 'banks/grass_tall', x: -0.12, y: 0.55 },
+        { id: 'banks/foxgloves', x: -0.82, y: -0.12, odds: 0.6 },
+      ],
+    },
+  ],
+  drifts: [
+    {
+      of: ['banks/poppies', 'banks/cornflowers', 'banks/oxeyes', 'banks/clover', 'banks/lupins'],
+      across: 7,
+      land: 0.13,
+      thick: 4.9,
+      where: (s) => 1 - s.wood * 0.25,
+    },
+    // long grass: green in the hollows, feathered and pale on the rises
+    { of: ['banks/grass_tall'], across: 7, land: 0.07, thick: 3.8, where: (s) => 0.6 - s.form * 2 },
+    { of: ['banks/grass_feather'], across: 8, land: 0.06, thick: 4.1, where: (s) => s.form * 2.4 },
+    // the edge of a wood: what grows in half shade
+    {
+      of: [
+        'banks/ferns',
+        'banks/bluebells',
+        'banks/anemones',
+        'banks/foxgloves',
+        'banks/raspberry',
+      ],
+      across: 5,
+      land: 0.4,
+      thick: 2.4,
+      where: (s) => (s.wood ? 0.8 : 0),
+    },
+    {
+      of: ['props/bush_0', 'props/bush_1', 'banks/shrub_white', 'props/bush_2'],
+      mixed: true,
+      across: 6,
+      land: 0.22,
+      thick: 1.5,
+      size: [0.9, 1.3],
+      where: (s) => (s.wood ? 0.8 : 0),
+    },
+    // stones at the foot of rock
+    {
+      of: ['banks/rock_s', 'banks/boulder', 'banks/pair', 'banks/stones_flower'],
+      mixed: true,
+      across: 5,
+      land: 0.4,
+      thick: 1.8,
+      where: (s) => (s.stone ? 1 : 0),
+    },
+  ],
+};

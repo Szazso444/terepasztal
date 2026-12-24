@@ -45,7 +45,7 @@ import {
 import { FRINGE_EARTH, PAVING_FAR, PAVING_FRINGE, PAVING_SOLID, TownPaving } from './townPaving';
 import { BuildingYards } from './buildingYard';
 import { pavingFade, RoadPaint } from './roadPaint';
-import { ledgeAt, tuftShows } from './cliffFace';
+import { baseShows, ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
@@ -177,7 +177,7 @@ self.onmessage = async (event: MessageEvent) => {
       { x, y, w, h },
       { left, top, width, height, scale },
       hilly ? (tx, ty) => reliefHeight(map, relief, tx, ty) : null,
-      (tx, ty) => !hilly || tuftShows(map, relief, tx, ty),
+      (tx, ty) => !hilly || baseShows(map, relief, tx, ty),
     );
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {

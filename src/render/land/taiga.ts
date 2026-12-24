@@ -4,14 +4,14 @@ import type { LandBook } from './ground';
 import type { Ramp } from './strokes';
 
 const HEATH: Ramp = [
-    [58, 72, 42],
-    [116, 122, 64],
-    [172, 168, 92],
+    [48, 68, 50],
+    [102, 118, 74],
+    [158, 164, 108],
   ],
   LICHEN: Ramp = [
-    [106, 112, 86],
-    [176, 178, 142],
-    [226, 224, 190],
+    [88, 100, 84],
+    [156, 164, 138],
+    [214, 216, 190],
   ],
   BILBERRY: Ramp = [
     [26, 50, 40],
@@ -43,7 +43,7 @@ export const taiga: LandBook = (season) => {
     layers: [
       {
         surface: Material.Swamp,
-        tone: autumn ? [136, 116, 60] : [112, 120, 66],
+        tone: autumn ? [134, 114, 64] : [100, 114, 74],
         grain: 0.5,
         blades: 0.45,
         body: [
@@ -55,7 +55,7 @@ export const taiga: LandBook = (season) => {
           { shape: 'stone', share: 0.05, ramp: STONES, size: [0.7, 1.3], gather: 3 },
           {
             shape: 'blossom',
-            share: season === 'spring' ? 0.05 : 0.2,
+            share: season === 'spring' ? 0.08 : 0.3,
             ramp: [
               [52, 46, 44],
               [92, 96, 62],
@@ -70,10 +70,10 @@ export const taiga: LandBook = (season) => {
       {
         // reindeer lichen and stone on the dry backs
         surface: Material.Moraine,
-        tone: [164, 164, 122],
+        tone: [142, 148, 118],
         grain: 0.28,
         rim: 0.5,
-        lies: (s) => s.form * 1.8 + s.small * 0.45 + s.stone * 0.7 - s.wood * 1.2 - 0.74,
+        lies: (s) => s.form * 1.8 + s.small * 0.45 + s.stone * 0.7 - s.wood * 1.2 - 0.98,
         body: [
           { shape: 'moss', share: 0.24, ramp: LICHEN, size: [0.6, 1], cover: 0.9 },
           { shape: 'sward', share: 0.16, ramp: HEATH, size: [0.6, 0.9] },

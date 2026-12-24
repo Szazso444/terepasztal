@@ -1,0 +1,120 @@
+/** What gathers on the open ground of a forest country. */
+import type { PlaceBook } from '../places';
+
+export const FOREST_PLACES: PlaceBook = {
+  apart: 4,
+  empty: 0.15,
+  places: [
+    {
+      name: 'woodcutters',
+      weight: 1.6,
+      fits: (s) => s.wood > 0,
+      pieces: [
+        { id: 'dressing/log_stack_A', x: 0, y: 0 },
+        { id: 'dressing/log_sledge_A', x: 0.72, y: 0.18 },
+        { id: 'props/stump_0', x: -0.4, y: 0.42 },
+        { id: 'props/stump_1', x: 0.25, y: 0.68 },
+        { id: 'dressing/woodpile', x: -0.7, y: -0.1 },
+        { id: 'props/stump_0', x: 0.9, y: -0.5, odds: 0.7 },
+        { id: 'banks/ferns', x: -0.35, y: -0.6 },
+      ],
+    },
+    {
+      name: 'fallen tree',
+      weight: 3,
+      fits: () => true,
+      pieces: [
+        { id: 'dressing/fallen_tree_A', x: 0, y: 0 },
+        { id: 'banks/ferns', x: -0.4, y: 0.3 },
+        { id: 'banks/toadstools', x: 0.32, y: 0.36 },
+        { id: 'banks/stump_moss', x: 0.62, y: -0.42 },
+        { id: 'banks/bilberry', x: -0.55, y: -0.35 },
+        { id: 'banks/ferns', x: 0.1, y: -0.6, scale: 0.85 },
+      ],
+    },
+    {
+      name: 'mossy boulders',
+      weight: 3,
+      fits: () => true,
+      pieces: [
+        { id: 'banks/boulder_moss', x: 0, y: 0, scale: 1.25 },
+        { id: 'banks/boulder_moss', x: 0.55, y: -0.15, scale: 0.9 },
+        { id: 'banks/stones_fern', x: -0.4, y: 0.35 },
+        { id: 'banks/ferns', x: 0.3, y: 0.45 },
+        { id: 'banks/bluebells', x: -0.62, y: -0.2 },
+        { id: 'props/bush_1', x: 0.05, y: -0.62 },
+      ],
+    },
+    {
+      name: 'high seat',
+      weight: 1,
+      fits: (s) => s.wood > 0 && s.wood < 6,
+      pieces: [
+        { id: 'dressing/high_seat', x: 0, y: 0 },
+        { id: 'props/bush_0', x: -0.42, y: 0.12 },
+        { id: 'banks/ferns', x: 0.36, y: 0.24 },
+        { id: 'banks/grass_tall', x: 0.7, y: 0.6 },
+      ],
+    },
+    {
+      name: 'glade fire',
+      weight: 0.8,
+      fits: (s) => s.wood < 6,
+      pieces: [
+        { id: 'isle/fire', x: 0, y: 0 },
+        { id: 'dressing/woodpile', x: -0.6, y: -0.25 },
+        { id: 'props/log_0', x: 0.2, y: 0.55 },
+        { id: 'banks/foxgloves', x: 0.7, y: -0.5 },
+        { id: 'props/bush_1', x: -0.35, y: -0.75 },
+      ],
+    },
+    {
+      name: 'thicket',
+      weight: 3,
+      fits: () => true,
+      pieces: [
+        { id: 'props/bush_1', x: 0, y: 0, scale: 1.3 },
+        { id: 'props/birch_1', x: -0.3, y: -0.42, scale: 1.5, odds: 0.7 },
+        { id: 'banks/raspberry', x: 0.45, y: 0.05 },
+        { id: 'banks/ferns', x: -0.45, y: 0.22 },
+        { id: 'props/bush_2', x: 0.12, y: 0.45 },
+        { id: 'banks/foxgloves', x: 0.6, y: -0.4 },
+      ],
+    },
+  ],
+  drifts: [
+    {
+      of: ['banks/ferns', 'banks/bilberry', 'banks/ferns', 'banks/raspberry'],
+      across: 5,
+      land: 0.34,
+      thick: 4.1,
+      where: (s) => (s.wood ? 0.9 : 0.15),
+    },
+    {
+      of: ['banks/bluebells', 'banks/anemones', 'banks/foxgloves', 'banks/lupins', 'banks/oxeyes'],
+      across: 7,
+      land: 0.13,
+      thick: 4.5,
+      where: (s) => 0.9 - s.form,
+    },
+    { of: ['banks/grass_tall', 'banks/grass_feather'], across: 6, land: 0.09, thick: 3.8 },
+    {
+      of: ['props/bush_0', 'props/bush_1', 'props/bush_2'],
+      mixed: true,
+      across: 5,
+      land: 0.24,
+      thick: 1.5,
+      size: [0.9, 1.35],
+      where: (s) => (s.wood ? 0.9 : 0),
+    },
+    {
+      of: ['banks/boulder_moss', 'banks/stones_fern', 'banks/boulder'],
+      mixed: true,
+      across: 6,
+      land: 0.2,
+      thick: 1.5,
+      where: (s) => (s.stone ? 1 : s.wood ? 0.3 : 0),
+    },
+    { of: ['banks/toadstools'], across: 5, land: 0.05, thick: 2.1, where: (s) => (s.wood ? 1 : 0) },
+  ],
+};

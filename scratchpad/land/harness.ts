@@ -8,7 +8,7 @@ import { BIOME_DEFS } from '@src/sim/biomes';
 import { SEASON_FX } from '@src/sim/weather';
 import { levelAt } from '@src/world/elevation';
 import { bankFor } from '@src/render/riverBank';
-import { meadowFor } from '@src/render/meadow';
+import * as meadow from '@src/render/meadow';
 import { scatterFor } from '@src/render/scatter';
 import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
@@ -282,6 +282,7 @@ async function picture(args: string[]) {
           sy = (x + y) * 16 - levelAt(map, x, y) * 10;
         if (sx < x0 - 32 * M || sx > x0 + vw + 32 * M || sy < y0 - 16 * M || sy > y0 + vh + 32 * M) continue;
         for (const p of map.props.get(y * map.w + x) ?? []) {
+          if ((places as Any).lonely?.(map, x, y, p)) continue;
           const palm = p.kind === 'palm';
           things.push({
             key: palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`,
@@ -294,7 +295,7 @@ async function picture(args: string[]) {
           things.push({ key: `props/${p.kind}_${p.variant}`, x: x + p.ox, y: y + p.oy, s: isTree(p.kind) ? TREE_SCALE : 1 });
         const laid: Any[] = [
           ...(onIsle(map, x, y) ? [] : bankFor(map, x, y, ctx).filter((p: Any) => clearOfSpots(map, p))),
-          ...meadowFor(map, x, y, ctx),
+          ...((meadow as Any).meadowFor?.(map, x, y, ctx) ?? []),
           ...isleFor(map, x, y, ctx),
           ...((places as Any).placesFor?.(map, x, y, ctx) ?? []),
         ];
@@ -332,7 +333,11 @@ async function picture(args: string[]) {
           if (al) put(l + u, tp + v, r / al, gg / al, b / al, (a * al) / (255 * S * S));
         }
     };
-    for (const q of things) draw(`${q.key}_shade`, q);
+    for (const q of things) {
+      draw(`${q.key}_shade`, q);
+      if (q.key.startsWith('dressing/') && frame(q.key))
+        draw('dressing/shadow_soft', { ...q, s: frame(q.key).w / frame('dressing/shadow_soft').w });
+    }
     things.sort((a, b) => Number(!!b.flat) - Number(!!a.flat) || a.x + a.y - b.x - b.y);
     for (const q of things) draw(q.key, q);
   }

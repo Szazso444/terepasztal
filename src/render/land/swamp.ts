@@ -9,9 +9,9 @@ const MOSS: Ramp = [
     [168, 162, 76],
   ],
   SEDGE: Ramp = [
-    [70, 74, 34],
-    [146, 138, 62],
-    [208, 190, 100],
+    [64, 74, 34],
+    [134, 136, 60],
+    [196, 186, 98],
   ],
   DARK: Ramp = [
     [24, 40, 34],
@@ -49,11 +49,11 @@ export const swamp: LandBook = (season) => {
       {
         // sedge and cotton grass on the humps
         surface: Material.Grass,
-        tone: [146, 138, 60],
+        tone: [134, 134, 60],
         grain: 0.6,
         blades: 0.9,
         rim: 0.8,
-        lies: (s) => s.form * 1.7 + s.small * 0.5 - s.water * 0.6 - 0.62,
+        lies: (s) => s.form * 1.7 + s.small * 0.5 - s.water * 0.6 - 0.8,
         body: [
           { shape: 'sward', share: 0.36, ramp: SEDGE, size: [0.8, 1.2] },
           { shape: 'stalks', share: 0.12, ramp: SEDGE, size: [0.7, 1.1], gather: 1.4 },
@@ -66,7 +66,7 @@ export const swamp: LandBook = (season) => {
         tone: [72, 74, 48],
         grain: 0.3,
         rim: -0.8,
-        lies: (s) => -s.form * 1.7 + s.small * 0.5 + s.water * 0.5 + wet - 0.48,
+        lies: (s) => -s.form * 1.7 + s.small * 0.5 + s.water * 0.5 + wet - 0.24,
         body: [
           { shape: 'leaves', share: 0.13, ramp: DARK, size: [0.6, 1], gather: 1.4 },
           { shape: 'moss', share: 0.12, ramp: MOSS, size: [0.7, 1], gather: 1.5 },
@@ -93,7 +93,7 @@ export const swamp: LandBook = (season) => {
         grain: 0.12,
         rim: -1.6,
         fray: 0.7,
-        lies: (s) => -s.form * 1.7 - s.small * 0.6 + wet - 1.02 - (1 - s.calm),
+        lies: (s) => -s.form * 1.7 - s.small * 0.9 + wet - 0.82 - (1 - s.calm),
         body: [{ shape: 'puddle', share: 0.02, ramp: WATER, size: [0.6, 0.9], cover: 0.5 }],
         finds: [
           { shape: 'moss', share: 0.16, ramp: MOSS, size: [0.9, 1.4] },

@@ -1,5 +1,5 @@
 /**
- * The sprites of the river banks (riverBank.ts), of open land (meadow.ts) and of islands and beaches
+ * The sprites of the river banks (riverBank.ts), of open land (land/places.ts) and of islands and beaches
  * (isle.ts): stones and plants among the things that stand on the map, sorted by depth with them;
  * their foam and shadow lie on the ground under them. What goes
  * about on the water, and the lighthouse, is drawn by boatView.ts.
@@ -21,7 +21,7 @@ import {
   onIsle,
   type IslePiece,
 } from './isle';
-import { meadowFor, WILD_PLANTS } from './meadow';
+import { LOW_LAND, placesFor } from './land/places';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
@@ -201,8 +201,7 @@ export class RiverBanks {
       for (let tx = Math.round(x) - 1; tx <= Math.round(x) + 1; tx++) {
         const i = ty * map.w + tx;
         for (const p of this.tiles.get(i) ?? []) {
-          if (LOW_ISLE.has(p.id) || LOW_ISLE.has(`banks/${p.id}`) || WILD_PLANTS.has(p.id))
-            continue;
+          if (LOW_ISLE.has(p.id) || LOW_ISLE.has(`banks/${p.id}`) || LOW_LAND.has(p.id)) continue;
           if (Math.hypot(p.x - x, p.y - y) < r + (BULKY.test(p.id) ? 0.55 : (p.stands?.r ?? 0.22)))
             return false;
         }
@@ -280,7 +279,7 @@ export class RiverBanks {
       ...(isle && onIsle(map, x, y)
         ? []
         : bankFor(map, x, y, context).filter((p) => !isle || clearOfSpots(map, p))),
-      ...meadowFor(map, x, y, context),
+      ...placesFor(map, x, y, context),
       ...(isle ? isleFor(map, x, y, context) : []),
       ...waterLifeFor(map, x, y, context),
       // one family of rock to a shore: an island and the spots on a beach have their own
@@ -318,6 +317,15 @@ export class RiverBanks {
     return s;
   }
 
+  /** The soft shadow under a thing of the `dressing` group, which has none in its picture. */
+  private contact(key: string, at: { x: number; y: number }, ground: Container) {
+    if (!key.startsWith('dressing/') || !this.host.atlas.has('dressing/shadow_soft')) return null;
+    const wide =
+      this.host.atlas.get(key).texture.width /
+      this.host.atlas.get('dressing/shadow_soft').texture.width;
+    return this.sprite('dressing/shadow_soft', at, ground, wide);
+  }
+
   private place(piece: BankPiece & Partial<IslePiece>): Placed {
     const { host } = this,
       at = host.surface(piece.x, piece.y);
@@ -332,7 +340,9 @@ export class RiverBanks {
       foot = at0 && footAt(at0, scale, piece.flip === true);
     // an island's stone goes on under water only where there is water before it
     const under = isle && !piece.foam ? null : this.sprite(`${key}_under`, at, ground, scale);
-    const shade = under ? null : this.sprite(`${key}_shade`, at, ground, scale);
+    const shade = under
+      ? null
+      : (this.sprite(`${key}_shade`, at, ground, scale) ?? this.contact(key, at, ground));
     if (under) under.alpha = isle ? ISLE_UNDER : UNDER;
     const foam =
       piece.foam && !(foot && host.foams())
@@ -343,7 +353,7 @@ export class RiverBanks {
     // plants beside its front half would be drawn over it
     const low =
       piece.flat ||
-      ((WILD_PLANTS.has(id) || LOW_ISLE.has(key)) && host.behindRails(piece.x, piece.y));
+      ((LOW_LAND.has(key) || LOW_ISLE.has(key)) && host.behindRails(piece.x, piece.y));
     const body = piece.shadow
       ? null
       : this.sprite(key, at, low || sunken ? ground : host.objects, scale);
