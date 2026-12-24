@@ -6,7 +6,7 @@ import { Economy } from '../sim/economy';
 import { storeWith } from '../testing/storeFixtures';
 import { RegionState } from '../world/regions';
 import { emptyMap } from '../world/mapgen';
-import { TrackGraph } from '../world/track';
+import { CLASS_N, TrackGraph } from '../world/track';
 import { Terrain } from '../world/tiles';
 import { bridgeDrag, bridgePieces } from './bridgeDrag';
 import { bridgeGhostTiles, dragDecks, texturedBridge } from './placedPicture';
@@ -131,6 +131,31 @@ describe('the Bridge tool ghost is the bridge the release places', () => {
         expect(w.builder.placeBuilding(at.x, at.y, id, 0)).not.toBeNull();
         expect(ghost).toEqual([texturedBridge(w.builder, w.builder.buildingAt(at.x, at.y)!)]);
       });
+
+  it('names the piece on a pad, tile by tile, and none on a straight span', () => {
+    const w = world(),
+      n = CLASS_N.main,
+      square = Array.from({ length: n * n }, (_, i) => ({
+        x: 10 + (i % n),
+        y: 10 + Math.floor(i / n),
+      }));
+    for (const at of [...square, { x: 10, y: 10 + n }])
+      expect(w.builder.placeBuilding(at.x, at.y, 'bridge_wood', 0)).not.toBeNull();
+    w.track.place(10, 10, 'switch', 0, 'main');
+    w.track.place(10, 10 + n, 'straight', 0, 'main');
+    const pieceAt = (x: number, y: number) =>
+      texturedBridge(w.builder, w.builder.buildingAt(x, y)!).piece;
+    const members = square.filter(({ x, y }) => w.track.get(x, y));
+    expect(members.length).toBeGreaterThan(n);
+    for (const { x, y } of members)
+      expect(pieceAt(x, y)).toMatchObject({
+        kind: 'switch',
+        cls: 'main',
+        rot: 0,
+        member: w.track.get(x, y)!.unit!.member,
+      });
+    expect(pieceAt(10, 10 + n)).toBeUndefined();
+  });
 
   it('draws a span along the drag, in the material of the tool', () => {
     const w = world();

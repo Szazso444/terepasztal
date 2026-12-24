@@ -1278,7 +1278,6 @@ function plankedPiece(p: Painter, plan: BridgePlan, deck: Z, piece: BridgePiece)
   );
   p.flush();
   const g = new Graphics();
-  c.addChild(g);
   snowField(p, 1, d.x0, d.x1, d.y0, d.y1, deck);
   const s = snowIn(p);
   for (const path of paths) {
@@ -1299,6 +1298,8 @@ function plankedPiece(p: Painter, plan: BridgePlan, deck: Z, piece: BridgePiece)
           }),
           top = onTile([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]);
         if (top.length < 3) continue;
+        // under the snow; a tile of a wide piece may have none
+        if (!g.parent) c.addChildAt(g, c.getChildIndex(s.parent!));
         // let into the boards: a dark rim shows under its near sides
         g.poly(top.map((q) => at(q, -0.9))).fill({ color: 0x35251a });
         g.poly(top.map((q) => at(q))).fill({ color: k % 3 ? 0x5e4431 : 0x68503b });
@@ -1318,11 +1319,11 @@ function plankedPiece(p: Painter, plan: BridgePlan, deck: Z, piece: BridgePiece)
           if (part && !drawn) rails.moveTo(part[0].x, part[0].y);
           if (part) rails.lineTo(part[1].x, part[1].y);
           drawn = !!part;
+          if (part && !rails.parent) c.addChild(rails);
         }
         rails.stroke({ width, color });
       }
   }
-  c.addChild(rails);
   c.cullable = true;
   return c;
 }
