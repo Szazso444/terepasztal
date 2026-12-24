@@ -35,7 +35,7 @@ import {
 } from './ground';
 import { Builder } from './build';
 import { BUILDING_DEFS } from './buildings';
-import { Station, territoryCap } from './stations';
+import { Station, territoryCap, fullFactor } from './stations';
 import { Economy } from './economy';
 import { DEFAULT_RULES, rules, rulesFrom } from './rules';
 import { DEFAULT_SUPPLY, setSupplyMode, supplyMode, type SupplyMode } from './supply';
@@ -1884,7 +1884,10 @@ describe('Raise and Lower', () => {
         if (t === Terrain.Rock || t === Terrain.Hill || t === Terrain.Mountain) stone++;
       }
     const cap = territoryCap('quarry');
-    expect(quarry.terrainFactor).toBeCloseTo((Math.min(cap, stone) / cap) * 1.6, 12);
+    expect(quarry.terrainFactor).toBeCloseTo(
+      (Math.min(cap, stone) / cap) * fullFactor('quarry'),
+      12,
+    );
   });
 
   it('tells who redraws which tiles', () => {

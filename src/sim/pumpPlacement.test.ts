@@ -20,7 +20,7 @@ import { Builder, unbuildable } from './build';
 import { BIOME_DEFS } from './biomes';
 import { Economy } from './economy';
 import {
-  HARVEST_CEIL,
+  fullFactor,
   STATION_DEFS,
   Station,
   stationDef,
@@ -191,7 +191,7 @@ describe('where a water pump stands', () => {
     const s = builder.placeStation(X, Y, 'pump');
     expect(s).not.toBeNull();
     // one tile of water beside it: one share of its territory
-    expect(s!.terrainFactor).toBeCloseTo(HARVEST_CEIL / territoryCap('pump'), 12);
+    expect(s!.terrainFactor).toBeCloseTo(fullFactor('pump') / territoryCap('pump'), 12);
     const refused = site(Terrain.Sand, DIRS[3]);
     expect(refused.builder.placeStation(X, Y, 'pump')).toBeNull();
     expect(refused.builder.stations).toEqual([]);

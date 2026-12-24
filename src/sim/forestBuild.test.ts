@@ -8,7 +8,7 @@ import { Builder, DECOR_DEFS } from './build';
 import { BUILDING_DEFS } from './buildings';
 import { Economy } from './economy';
 import {
-  HARVEST_CEIL,
+  fullFactor,
   HARVEST_RADIUS,
   STATION_DEFS,
   stationFootprint,
@@ -143,10 +143,10 @@ describe('building on forest', () => {
     const factor = yard.terrainFactor;
     // the patch is 4 columns over the 9 rows of its square, each tile the same share
     const patch = HARVEST_RADIUS * (2 * HARVEST_RADIUS + 1);
-    expect(factor).toBeCloseTo((patch / territoryCap('lumber')) * HARVEST_CEIL, 12);
+    expect(factor).toBeCloseTo((patch / territoryCap('lumber')) * fullFactor('lumber'), 12);
     // within the bounds, so one forest tile more or less would show
     expect(factor).toBeGreaterThan(0);
-    expect(factor).toBeLessThan(HARVEST_CEIL);
+    expect(factor).toBeLessThan(fullFactor('lumber'));
 
     // a farm, a works and a decor on forest tiles within its radius, the trees cleared under them
     // as the game clears them

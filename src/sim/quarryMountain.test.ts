@@ -7,6 +7,7 @@ import {
   harvestBreakdown,
   stationDef,
   territoryCap,
+  fullFactor,
 } from './stations';
 
 // Quarries and mines count mountain tiles (#377): Terrain.Mountain marks the raised heart of a
@@ -45,7 +46,7 @@ describe('quarries and mines count mountain tiles', () => {
     const after = harvestBreakdown(map, X, Y, id, 1, 'spring')!;
     expect(after.tiles).toBe(1);
     expect([after.cells.count, after.cells.x[0], after.cells.y[0]]).toEqual([1, X + 1, Y]);
-    expect(after.factor).toBeCloseTo(1.6 / territoryCap(id), 12);
+    expect(after.factor).toBeCloseTo(fullFactor(id) / territoryCap(id), 12);
   });
 
   it.each(ROCK_IDS)('%s counts glacier ice for nothing', (id) => {

@@ -5,7 +5,7 @@ import { Rng } from '../engine/rng';
 import { content } from '../data/content';
 import { GAME_MODES, supplyOfMode, type GameMode } from './gameMode';
 import { rules } from './rules';
-import { STATION_DEFS } from './stations';
+import { STATION_DEFS, resetStationIds } from './stations';
 import { goalMakers, supplyAdvice, type Fix } from './supplyAdvice';
 import { emptyGoal, goalPlan } from './trainGoal';
 
@@ -136,5 +136,57 @@ describe('supplyAdvice: never a dead end', () => {
     w.crafting.recipes.add('flatbed');
     const plan = goalPlan({ ...emptyGoal(), wagons: ['flatbed'] }, w);
     expect(goalMakers(plan, w).map((m) => m.good)).toContain('wood');
+  });
+});
+
+describe('supplyAdvice: no free ground on the land', () => {
+  /** A game whose own land has no tree, with a wood in the first chunk for sale. */
+  function treeless() {
+    resetStationIds(1);
+    const w = world('normal');
+    const { regions } = w;
+    const chunk = regions.unlocked.findIndex((u, i) => !u && regions.isRevealed(i));
+    const r = regions.regionRect(chunk);
+    for (let y = r.y + 4; y < r.y + 14; y++)
+      for (let x = r.x + 4; x < r.x + 14; x++) w.map.terrain[y * w.map.w + x] = Terrain.Forest;
+    w.economy.money = 1e6;
+    // a lumber yard can be paid for, with the good itself still short
+    w.stores.selected!.add('wood', 100);
+    w.stores.selected!.add('stone', 100);
+    return { w, chunk };
+  }
+  const advise = (w: SimWorld) => supplyAdvice('wood', 500, w).fix;
+
+  it('names the chunk for sale that has it, its price, and a place on it', () => {
+    const { w, chunk } = treeless();
+    const fix = advise(w);
+    expect(fix).toMatchObject({ kind: 'land', good: 'wood', chunk, money: w.regions.price(chunk) });
+    if (fix.kind !== 'land') return;
+    expect(w.regions.regionIndex(fix.at.x, fix.at.y)).toBe(chunk);
+    expect(w.regions.unlocked[chunk]).toBe(false);
+    expect(w.builder.harvestFactor(fix.at.x, fix.at.y, 'lumber')).toBeGreaterThan(0);
+    // bought, the advice moves on to building the yard there
+    w.regions.own(chunk);
+    expect(advise(w)).toMatchObject({ kind: 'build', defId: 'lumber' });
+  });
+
+  it('keeps money to live on: not where the price would leave under 500', () => {
+    const { w, chunk } = treeless();
+    const price = w.regions.price(chunk);
+    w.economy.money = price + 499;
+    expect(advise(w).kind).not.toBe('land');
+    w.economy.money = price + 500;
+    expect(advise(w).kind).toBe('land');
+  });
+
+  it('is not said while the land has free ground, nor where none is for sale', () => {
+    const { w } = treeless();
+    for (let y = 24; y < 28; y++)
+      for (let x = 16; x < 24; x++) w.map.terrain[y * w.map.w + x] = Terrain.Forest;
+    expect(w.regions.isTileUnlocked(20, 26)).toBe(true);
+    expect(advise(w)).toMatchObject({ kind: 'build', defId: 'lumber' });
+    const bare = world('normal');
+    bare.economy.money = 1e6;
+    expect(advise(bare).kind).not.toBe('land');
   });
 });

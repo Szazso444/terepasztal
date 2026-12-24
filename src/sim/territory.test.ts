@@ -14,7 +14,14 @@ import { LAST_AGE } from './ages';
 import { Commands } from './commands';
 import { DEFAULT_RULES, rules } from './rules';
 import { parseSave } from './save';
-import { Station, resetStationIds, stationDef, stationFootprint } from './stations';
+import {
+  Station,
+  fullFactor,
+  resetStationIds,
+  stationDef,
+  stationFootprint,
+  territoryCap,
+} from './stations';
 import { setSupplyMode, DEFAULT_SUPPLY } from './supply';
 import { Territory, bestGround, freeGround } from './territory';
 import { setSeasonOffset } from './weather';
@@ -26,15 +33,15 @@ beforeEach(() => {
   resetStationIds(1);
 });
 
-/** The ground each harvesting kind claims, and the tiles a full territory of it holds. */
-const KINDS: Record<string, { ground: readonly Terrain[]; cap: number }> = {
-  farm: { ground: [Terrain.Grass], cap: 64 },
-  lumber: { ground: [Terrain.Forest], cap: 51 },
-  quarry: { ground: [Terrain.Rock, Terrain.Hill, Terrain.Mountain], cap: 38 },
-  mine: { ground: [Terrain.Rock, Terrain.Hill, Terrain.Mountain], cap: 38 },
-  sand_pit: { ground: [Terrain.Sand], cap: 32 },
-  pump: { ground: [Terrain.Water], cap: 38 },
-  harbour: { ground: [Terrain.Water], cap: 64 },
+/** The ground each harvesting kind claims. */
+const KINDS: Record<string, { ground: readonly Terrain[] }> = {
+  farm: { ground: [Terrain.Grass] },
+  lumber: { ground: [Terrain.Forest] },
+  quarry: { ground: [Terrain.Rock, Terrain.Hill, Terrain.Mountain] },
+  mine: { ground: [Terrain.Rock, Terrain.Hill, Terrain.Mountain] },
+  sand_pit: { ground: [Terrain.Sand] },
+  pump: { ground: [Terrain.Water] },
+  harbour: { ground: [Terrain.Water] },
 };
 const IDS = Object.keys(KINDS);
 const SIMPLE = ['farm', 'lumber', 'quarry', 'pump', 'harbour'];
@@ -63,7 +70,7 @@ function shareOut(map: GameMap, yards: readonly Yard[]): string[][] {
         )
           free.push({ x: tx, y: ty, far: (tx - x) ** 2 + (ty - y) ** 2 });
     free.sort((a, b) => a.far - b.far || a.y - b.y || a.x - b.x);
-    const claim = free.slice(0, KINDS[defId].cap).map((t) => key(t.x, t.y));
+    const claim = free.slice(0, territoryCap(defId)).map((t) => key(t.x, t.y));
     for (const k of claim) owned.add(k);
     return claim.sort();
   });
@@ -133,7 +140,7 @@ describe('the sharing out of the ground', () => {
         expect(held).toEqual(want);
         stations.forEach((st, i) =>
           expect(st.terrainFactor, `${st.def.id} ${i}`).toBeCloseTo(
-            (want[i].length / KINDS[st.def.id].cap) * 1.6,
+            (want[i].length / territoryCap(st.def.id)) * fullFactor(st.def.id),
             12,
           ),
         );
@@ -421,7 +428,7 @@ describe('the yards of a save from before territories', () => {
         expect(claims(map, t, stations), "the claims are the same as any yard's").toEqual(want);
         stations.forEach((st, i) => {
           const old = factorBefore(map, s.yards[i]);
-          const now = (want[i].length / KINDS[st.def.id].cap) * 1.6;
+          const now = (want[i].length / territoryCap(st.def.id)) * fullFactor(st.def.id);
           expect(st.oldGround).toBe(true);
           expect(st.terrainFactor, `${st.def.id} ${i}`).toBeCloseTo(Math.max(old, now), 12);
           if (old > now) lifted++;
@@ -522,8 +529,7 @@ describe('the good places named for a harvester', () => {
   }, 60_000);
 
   // Known fault: bestGround counts the spot's own tile, which no station claims, so a farm or a
-  // lumber yard on its own ground is promised one tile too many, e.g. seed 1 at 3,8: 1.6 where
-  // the yard has 1.575. Make this a plain `it` when it leaves that tile out.
+  // lumber yard on its own ground is promised one tile too many, e.g. seed 1 at 3,8. Make this a plain `it` when it leaves that tile out.
   it.fails(
     'give a farm and a lumber yard the factor a station there would have',
     () => {

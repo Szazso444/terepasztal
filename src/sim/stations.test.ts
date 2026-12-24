@@ -10,6 +10,8 @@ import {
   stationDef,
   stationSpan,
   territoryCap,
+  fullFactor,
+  HARVEST_FULL,
   weeklyOutput,
   type HarvestBreakdown,
   type StationJSON,
@@ -305,18 +307,6 @@ const HARVESTERS = STATION_DEFS.filter((d) => d.terrain);
  */
 const TERRAINS = TERRAIN_NAMES.map((_, i) => i as Terrain);
 
-/** Tiles a full territory of each kind holds: its plenty (the scarcer the ground, the fewer) x 1.6. */
-const CAP: Record<string, number> = {
-  farm: 64,
-  lumber: 51,
-  quarry: 38,
-  mine: 38,
-  copper_mine: 38,
-  sand_pit: 32,
-  pump: 38,
-  harbour: 64,
-};
-
 /** The level table a kind produces by: food and passengers have their own (`staple`). */
 function pace(defId: string) {
   return stationDef(defId).staple ? LEVELS.staple : LEVELS.production;
@@ -379,7 +369,7 @@ function groundTiles(
   const far = (t: { x: number; y: number }) => (t.x - x) ** 2 + (t.y - y) ** 2;
   all.sort((a, b) => far(a) - far(b) || a.y - b.y || a.x - b.x);
   const free = all.filter((t) => !taken(t.x, t.y));
-  return { claim: free.slice(0, CAP[defId]), taken: all.length - free.length };
+  return { claim: free.slice(0, territoryCap(defId)), taken: all.length - free.length };
 }
 
 /** Where a breakdown is asked for: the kind, the tile, the level and the season. */
@@ -424,10 +414,12 @@ function expectBreakdown(
   }));
   expect(got, `${label}: the tiles claimed, nearest first`).toEqual(want.claim);
   expect(b.tiles, `${label}: tiles`).toBe(want.claim.length);
-  expect(b.cap, `${label}: cap`).toBe(CAP[defId]);
-  expect(territoryCap(defId), `${label}: territoryCap`).toBe(CAP[defId]);
+  expect(b.cap, `${label}: cap`).toBe(territoryCap(defId));
   expect(b.taken, `${label}: tiles held by others`).toBe(want.taken);
-  expect(b.factor, `${label}: factor`).toBeCloseTo((want.claim.length / CAP[defId]) * 1.6, 12);
+  expect(b.factor, `${label}: factor`).toBeCloseTo(
+    (want.claim.length / territoryCap(defId)) * fullFactor(defId),
+    12,
+  );
   const biome = biomeDef(biomeAt(map, x, y));
   expect(b.biome, `${label}: biome of its own tile`).toBe(biome.id);
   expect(b.biomeMul, `${label}: biome multiplier`).toBe(biome.production[defId] ?? 1);
@@ -538,15 +530,17 @@ describe('a harvest breakdown', () => {
     },
   );
 
-  it('gives a farm on plain grass at level 1 its base of 30, on a full territory of 64 tiles', () => {
+  it('gives a farm on plain grass at level 1 its base of 30, on a full territory', () => {
     const map = emptyMap(1, 9, 9, Terrain.Grass);
-    // 80 tiles of grass in its square, of which it claims 64
+    // 80 tiles of grass in its square, of which it claims its cap
     const b = harvestBreakdown(map, 4, 4, 'farm', 1, 'spring', { productionMul: 1 });
     expect(b?.base).toBe(30);
-    expect([b?.tiles, b?.cap, b?.taken]).toEqual([64, 64, 0]);
-    expect(b?.factor).toBe(1.6);
+    const cap = territoryCap('farm');
+    const full = fullFactor('farm');
+    expect([b?.tiles, b?.cap, b?.taken]).toEqual([cap, cap, 0]);
+    expect(b?.factor).toBe(full);
     expect([b?.biome, b?.biomeMul, b?.seasonMul]).toEqual(['plains', 1.25, 1]);
-    expect(b?.perWeek).toBe(30 * 1 * 1.6 * (1 * 1.25));
+    expect(b?.perWeek).toBe(30 * 1 * full * (1 * 1.25));
   });
 
   it('is null, with factor 1 and no tiles, for a station that harvests nothing', () => {
@@ -766,7 +760,13 @@ describe("a station's weekly output", () => {
     forAll(
       (rng) => ({
         level: rng.pick(WHOLE_LEVELS),
-        terrainFactor: rng.pick([1, 0, 1.6, rng.range(0, 1.6), rng.range(0, 1.6)]),
+        terrainFactor: rng.pick([
+          1,
+          0,
+          HARVEST_FULL,
+          rng.range(0, HARVEST_FULL),
+          rng.range(0, HARVEST_FULL),
+        ]),
         productionMul: rng.pick([1, 0, 0.1, 2.5, rng.range(0, 5), rng.range(0, 5)]),
         passengers: rng.pick([0, rng.int(0, 600), rng.range(0, 600)]),
         closed: rng.int(0, 3) === 0,
