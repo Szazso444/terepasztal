@@ -41,6 +41,18 @@ export function trackBeyondGates(network: ReadonlySet<number>, gates: ReadonlySe
   return false;
 }
 
+type Trip = { delivered: Record<string, number> } | null;
+
+/**
+ * Whether the trains' own books show goods brought to a store. They are saved, so a game loaded
+ * knows it has had a delivery; the game's note of the first one is not.
+ */
+export function tripsDelivered(trains: readonly { trip: Trip; lastTrip: Trip }[]) {
+  return trains.some((t) =>
+    [t.trip, t.lastTrip].some((r) => Object.values(r?.delivered ?? {}).some((n) => n > 0)),
+  );
+}
+
 /** What the game holds, as far as the steps care. */
 export interface GoalState {
   /** a stretch of track joined to a depot's rails, long enough for a station beside it, lies beyond its gates */

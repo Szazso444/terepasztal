@@ -5,6 +5,7 @@ import {
   GOAL_STEPS,
   depotNetwork,
   goalView,
+  tripsDelivered,
   trackBeyondGates,
   firstTrainClock,
   holdsEvents,
@@ -378,6 +379,17 @@ describe('the next age stays on the line while a contract runs', () => {
 
   it('has nothing to add at the last age', () => {
     expect(view({ ...done, contract }, NONE).age).toBeUndefined();
+  });
+});
+
+describe('a delivery after a load', () => {
+  it("is read from either of a train's two trips", () => {
+    const none = { delivered: {} };
+    const some = { delivered: { wheat: 3 } };
+    expect(tripsDelivered([])).toBe(false);
+    expect(tripsDelivered([{ trip: none, lastTrip: null }])).toBe(false);
+    expect(tripsDelivered([{ trip: some, lastTrip: null }])).toBe(true);
+    expect(tripsDelivered([{ trip: none, lastTrip: some }])).toBe(true);
   });
 });
 
