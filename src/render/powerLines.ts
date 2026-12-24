@@ -12,16 +12,8 @@ import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import type { AtlasRegistry } from '../engine/atlas';
 import { SERVICE_BRACKET_FRAME, TAKEOFF, takeoffFrame } from '../art/electric';
-import { setOwnTint } from './atmosphere';
-import {
-  moonlit,
-  MOONLIT,
-  StrokeMesh,
-  WEIGHT,
-  WIRE_DEAD,
-  WIRE_LIVE,
-  type Stroke,
-} from './wireStroke';
+import { setOwnTint, steelNight } from './atmosphere';
+import { moonlit, StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
 
 export { WIRE_DEAD, WIRE_LIVE };
 /** how far a span hangs below the straight line between its ends, of its length */
@@ -80,6 +72,8 @@ const PYLON_LAYER = 20,
 const GABLE = { h: 1.8, out: 0.3 };
 /** The little insulator it ends on, under the eaves. */
 const INSULATOR = 0x7d3c30;
+/** How far inside a plant's footprint its wall stands, tiles. */
+const WALL_INSET = 0.25;
 /** How far from its tile a pole powers a house, tiles. */
 const DROP_REACH = 1;
 /** A lead that falls nearly straight down bellies this share of its length aside. */
@@ -463,9 +457,9 @@ export function houseDrops(
   ground: Ground,
   axisOf: AxisOf,
   armOf: ArmOf = low,
-): { wire: Wire; pole: PowerNode; behind: boolean }[] {
+): { wire: Wire; pole: PowerNode }[] {
   const at = new Map(poles.map((n) => [`${n.x},${n.y}`, n])),
-    out: { wire: Wire; pole: PowerNode; behind: boolean }[] = [];
+    out: { wire: Wire; pole: PowerNode }[] = [];
   for (const house of houses) {
     let best: PowerNode | null = null,
       least = Infinity;
@@ -473,25 +467,22 @@ export function houseDrops(
       for (let dx = -DROP_REACH; dx <= DROP_REACH; dx++) {
         const n = at.get(`${house.x + dx},${house.y + dy}`),
           far = dx * dx + dy * dy;
-        if (n && far < least) {
+        // the walls a house shows look towards +x and +y: a pole behind it has no wall to go to
+        if (n && far < least && Math.max(n.x - house.x, n.y - house.y) > 0) {
           least = far;
           best = n;
         }
       }
     if (!best) continue;
     const pole = best,
-      dx = pole.x - house.x,
-      dy = pole.y - house.y,
-      // the two walls a house shows look towards +x and +y
-      face = dx >= dy ? { x: 1, y: 0 } : { x: 0, y: 1 },
-      behind = Math.max(dx, dy) <= 0,
-      reach = Math.hypot(dx, dy) || 1,
-      // under the eaves of the wall that faces the pole, which no chimney reaches down to; from a
-      // pole behind the house the wire goes in behind it
-      tie = behind
-        ? { x: house.x + (dx / reach) * 0.05, y: house.y + (dy / reach) * 0.05 }
-        : { x: house.x + face.x * GABLE.out, y: house.y + face.y * GABLE.out },
-      gable = over({ x: house.x, y: house.y, plant: false }, ground, tie, GABLE.h),
+      face = pole.x - house.x >= pole.y - house.y ? { x: 1, y: 0 } : { x: 0, y: 1 },
+      // under the eaves of the wall that faces the pole, which no chimney reaches down to
+      gable = over(
+        { x: house.x, y: house.y, plant: false },
+        ground,
+        { x: house.x + face.x * GABLE.out, y: house.y + face.y * GABLE.out },
+        GABLE.h,
+      ),
       tips = ties(pole, pole, false, ground, axisOf, armOf),
       from = tips.reduce((a, b) =>
         Math.hypot(b.p.x - gable.p.x, b.p.y - gable.p.y) <
@@ -502,7 +493,6 @@ export function houseDrops(
     out.push({
       wire: { from: from.p, to: gable.p, at: [from.at, gable.at], kind: 'drop', side: 0 },
       pole,
-      behind,
     });
   }
   return out;
@@ -557,6 +547,9 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
     pts,
     shade,
     width: WIDTHS[w.kind],
+    // the earth wire is the palest, and the phases beyond the pylon paler than the near ones
+    ...(w.kind === 'earth' && { fade: 0.6 }),
+    ...(w.kind === 'high' && w.side < 0 && { fade: 0.72 }),
     // from far off one side of a pylon's line stands for both
     fine: w.kind === 'earth' || (w.kind === 'high' && w.side < 0),
   };
@@ -567,6 +560,8 @@ export class PowerLines {
   private night = 0;
   /** every wire's mesh and its colour by day */
   private readonly wires = new Map<StrokeMesh, number>();
+  /** the gantries standing by the plants */
+  private readonly steel = new Set<Container>();
   private scale = 2;
 
   constructor(
@@ -581,8 +576,8 @@ export class PowerLines {
   setNight(night: number) {
     if (Math.abs(night - this.night) < 0.04) return;
     this.night = night;
-    for (const [mesh, day] of this.wires)
-      setOwnTint(mesh, moonlit(day, night), 1 - MOONLIT * night);
+    for (const [mesh, day] of this.wires) setOwnTint(mesh, moonlit(day, night), 1 - night);
+    for (const s of this.steel) setOwnTint(s, steelNight(night));
   }
 
   /** The screen scale moved: every wire keeps at least a pixel. */
@@ -620,6 +615,7 @@ export class PowerLines {
   private clear() {
     this.poleLine = [];
     this.wires.clear();
+    this.steel.clear();
     for (const v of this.drawn) v.destroy();
     this.drawn = [];
     this.takeoffs.clear();
@@ -628,7 +624,7 @@ export class PowerLines {
   private add(strokes: Stroke[], tint: number, z: number, thins = false) {
     const mesh = this.layer.addChild(new StrokeMesh(strokes, this.scale));
     mesh.zIndex = z;
-    setOwnTint(mesh, moonlit(tint, this.night), 1 - MOONLIT * this.night);
+    setOwnTint(mesh, moonlit(tint, this.night), 1 - this.night);
     this.wires.set(mesh, tint);
     this.drawn.push(mesh);
     if (!thins) return;
@@ -700,15 +696,13 @@ export class PowerLines {
     for (const e of edges)
       if (e.live) for (const n of [e.a, e.b]) if (!isEnd(n) && !n.pylon) poles.add(n);
     const drops = houseDrops(this.houses(), [...poles], this.ground, axisOf, armOf);
-    for (const { wire, behind } of drops) {
+    for (const { wire } of drops) {
       const [pole, gable] = wire.at,
-        house = depthKey(Math.round(gable.x), Math.round(gable.y), 0),
-        // over whichever of the two stands nearer the camera; behind the house where the pole is
-        over = behind
-          ? house - 0.5
-          : Math.max(depthKey(pole.x, pole.y, END_LAYER), depthKey(gable.x, gable.y, END_LAYER)) +
-            0.5;
-      if (!behind) this.bracket(wire, over + 0.001);
+        // over whichever of the two stands nearer the camera
+        over =
+          Math.max(depthKey(pole.x, pole.y, END_LAYER), depthKey(gable.x, gable.y, END_LAYER)) +
+          0.5;
+      this.bracket(wire, over + 0.001);
       hang([stretch(wire, 0, 1)], WIRE_LIVE, over, true);
     }
     for (const e of edges) {
@@ -823,6 +817,33 @@ export class PowerLines {
     s.position.copyFrom(over(n, this.ground, t.at, 0).p);
     s.zIndex = z;
     this.drawn.push(s);
+    this.steel.add(s);
+    setOwnTint(s, steelNight(this.night));
+    this.wallLeads(n, t, z);
+  }
+
+  /**
+   * The three short leads from the plant's wall to the gantry, on their insulators, where the
+   * gantry stands before a wall that shows.
+   */
+  private wallLeads(n: PowerNode, t: { at: Vec2; axis: 'x' | 'y' }, z: number) {
+    const w = n.w ?? 1,
+      h = n.h ?? 1,
+      front = t.axis === 'x' ? t.at.x > n.x + w - 0.5 : t.at.y > n.y + h - 0.5;
+    if (!front) return;
+    const side = t.axis === 'x' ? { x: 0, y: 1 } : { x: 1, y: 0 },
+      strokes: Stroke[] = TAKEOFF.across.map((m) => {
+        const top = tieAt(n, this.ground, t.at, side, m, TAKEOFF.at),
+          wall =
+            t.axis === 'x'
+              ? { x: n.x + w - 0.5 - WALL_INSET, y: top.at.y }
+              : { x: top.at.x, y: n.y + h - 0.5 - WALL_INSET },
+          from = over(n, this.ground, wall, TAKEOFF.at - 0.3).p;
+        this.insulator(from, z + 0.01);
+        const lead: Wire = { from, to: top.p, at: [wall, top.at], kind: 'drop', side: 0 };
+        return { ...stretch(lead, 0, 1), width: WEIGHT.pole };
+      });
+    this.add(strokes, WIRE_LIVE, z + 0.01);
   }
 
   /** The wires hang still: they are strung again only when the houses changed. */

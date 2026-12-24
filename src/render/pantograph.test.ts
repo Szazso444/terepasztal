@@ -127,7 +127,6 @@ describe('the pantograph', () => {
         speed: 1,
         z: 2015,
         tint: 0xffffff,
-        share: 1,
       },
       run = (seconds: number, over: Partial<typeof state> | { collector: 'shoe' } = {}) => {
         for (let i = 0; i < Math.round(seconds * 20); i++)
@@ -170,7 +169,7 @@ describe('the pantograph', () => {
           body,
           carrier,
           [FIT],
-          { collector: 'multi', visible: true, speed, z: 2015, tint: 0xffffff, share: 1 },
+          { collector: 'multi', visible: true, speed, z: 2015, tint: 0xffffff },
           0.05,
         );
         const now = layer.children.filter((c) => c.label === 'emissive' && c.visible).length;

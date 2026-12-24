@@ -104,12 +104,15 @@ describe('the drops to houses', () => {
 
   it('go from the nearest pole within reach to each house, one each', () => {
     const drops = houseDrops(houses, [pole(0), pole(2), pole(4, 1)], flat, axis);
-    expect(drops.map((d) => d.pole)).toEqual([pole(0), pole(2)]);
+    // a pole behind a house gives it none: its wall there does not show
+    expect(drops.map((d) => d.pole)).toEqual([pole(2), pole(4, 1)]);
     for (const { wire, pole: from } of drops) {
       // from the arm's height down to the gable
       expect(wire.kind).toBe('drop');
       expect(wire.from.y).toBeLessThan(flat(from).y - 30);
-      expect(wire.to.y).toBeGreaterThan(wire.from.y);
+      // on the wall, under 2 m over the ground at its tile
+      const [, at] = wire.at;
+      expect((at.x + at.y) * 16 - wire.to.y).toBeCloseTo(1.8 * 6.28, 6);
     }
   });
 

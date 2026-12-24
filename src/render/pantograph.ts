@@ -12,7 +12,7 @@ import { tileToWorld, type Vec2 } from '../engine/iso';
 import locoFitJson from '../data/locoFit.json';
 import type { Collector } from '../data/content';
 import { collectorCeiling } from '../sim/catenary';
-import { setOwnTint } from './atmosphere';
+import { multiplyTint, setOwnTint, steelNight } from './atmosphere';
 import { M_PX, TILE_M } from './overheadPlan';
 import { OVER_VEHICLE, type Contact, type OverheadLines } from './overheadLines';
 import type { Ground } from './slope';
@@ -205,7 +205,8 @@ export interface PantographState {
   /** the depth of the body it stands on */
   z: number;
   tint: number;
-  share: number;
+  /** 0 by day .. 1 in deep night */
+  night?: number;
 }
 
 export class Pantographs {
@@ -290,8 +291,8 @@ export class Pantographs {
       d.view.zIndex = d.z;
       // a portal cuts the pantograph as it cuts the body under it
       if (d.view.mask !== owner.mask) d.view.mask = owner.mask;
-      // it takes less of the night than the body: polished steel catches the moon
-      setOwnTint(d.view, state.tint, state.share * 0.6);
+      // steel takes the night as the masts do (`steelNight`)
+      setOwnTint(d.view, multiplyTint(state.tint, steelNight(state.night ?? 0)), 1);
       if (usable && d.lift === 1 && state.speed > 0.05) {
         const rate = this.winter() ? WINTER_SPARKS : SPARKS;
         if (this.random() < rate * dt) this.spark(pose.head, state.z + OVER_VEHICLE + 0.1);
