@@ -136,21 +136,18 @@ function offBody(p: Point, body: ScreenBody): number {
   return Math.hypot(p.x - body.a.x - dx * u, p.y + BODY_UP - body.a.y - dy * u);
 }
 
-/**
- * `stroke` with its stretches over any of the `bodies` thinner and half clear; the stroke itself
- * where it crosses none.
- */
-export function veiled(stroke: Stroke, bodies: readonly ScreenBody[]): Stroke[] {
+/** `stroke` in the stretches that run over one of the `bodies` on the screen, and the others. */
+export function stretches(
+  stroke: Stroke,
+  bodies: readonly ScreenBody[],
+): { pts: Point[]; shade: number[]; over: boolean }[] {
   const pts: Point[] = [],
     shade: number[] = [],
     over: boolean[] = [];
-  let any = false;
   const add = (p: Point, s: number) => {
-    const hit = bodies.some((b) => offBody(p, b) < BODY_HALF);
-    any ||= hit;
     pts.push(p);
     shade.push(s);
-    over.push(hit);
+    over.push(bodies.some((b) => offBody(p, b) < BODY_HALF));
   };
   for (let i = 1; i < stroke.pts.length; i++) {
     const a = stroke.pts[i - 1],
@@ -163,23 +160,32 @@ export function veiled(stroke: Stroke, bodies: readonly ScreenBody[]): Stroke[] 
       add({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }, sa + (sb - sa) * u);
     }
   }
-  if (!any) return [stroke];
-  const out: Stroke[] = [];
+  const out: { pts: Point[]; shade: number[]; over: boolean }[] = [];
   let from = 0;
   for (let i = 1; i < pts.length; i++) {
     // a piece between two points is over a vehicle when either of them is
     const hit = over[i] || over[i - 1],
       next = i + 1 < pts.length ? over[i + 1] || over[i] : !hit;
     if (next === hit) continue;
-    out.push({
-      ...stroke,
-      pts: pts.slice(from, i + 1),
-      shade: shade.slice(from, i + 1),
-      ...(hit && { width: stroke.width * VEIL_WIDTH, fade: VEIL_FADE }),
-    });
+    out.push({ pts: pts.slice(from, i + 1), shade: shade.slice(from, i + 1), over: hit });
     from = i;
   }
   return out;
+}
+
+/**
+ * `stroke` with its stretches over any of the `bodies` thinner and half clear; the stroke itself
+ * where it crosses none.
+ */
+export function veiled(stroke: Stroke, bodies: readonly ScreenBody[]): Stroke[] {
+  const parts = stretches(stroke, bodies);
+  if (!parts.some((p) => p.over)) return [stroke];
+  return parts.map(({ pts, shade, over }) => ({
+    ...stroke,
+    pts,
+    shade,
+    ...(over && { width: stroke.width * VEIL_WIDTH, fade: VEIL_FADE }),
+  }));
 }
 export type WireKind = 'pole' | 'high' | 'down' | 'earth' | 'drop' | 'lead';
 export interface Wire {
@@ -343,6 +349,34 @@ const ORDERS = [
   [2, 1, 0],
 ];
 
+/** A wire this near another on the screen, px, reads as its ghost. */
+const DOUBLED = 3;
+/** Take out of a span the wires that run all but on its earth wire for half their length. */
+export function clearOfEarth(wires: Wire[]) {
+  const earth = wires.find((w) => w.kind === 'earth');
+  if (!earth) return;
+  const line = Array.from({ length: SEGMENTS + 1 }, (_, i) => wireAt(earth, i / SEGMENTS)),
+    off = (p: Point) =>
+      Math.min(
+        ...line.slice(1).map((b, i) => {
+          const a = line[i],
+            dx = b.x - a.x,
+            dy = b.y - a.y,
+            u = Math.min(
+              1,
+              Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)),
+            );
+          return Math.hypot(p.x - a.x - dx * u, p.y - a.y - dy * u);
+        }),
+      );
+  for (let k = wires.length - 1; k >= 0; k--)
+    if (
+      wires[k].kind === 'high' &&
+      [0.3, 0.4, 0.5, 0.6, 0.7].filter((u) => off(wireAt(wires[k], u)) < DOUBLED).length > 2
+    )
+      wires.splice(k, 1);
+}
+
 /** Do two hanging wires cross on the screen? */
 export function wiresCross(a: Wire, b: Wire): boolean {
   const curve = (w: Wire) =>
@@ -382,7 +416,10 @@ function leads(
         t.reduce((sum, q) => sum + q.at.x + q.at.y, 0) * 0.01
       );
     },
-    nearer = reach(0) < reach(1) ? 0 : 1;
+    // the side of the arms that faces that end, where one does
+    arms = isEnd(post) ? null : across(axisOf(post)),
+    facing = arms ? (centre(end).x - post.x) * arms.x + (centre(end).y - post.y) * arms.y : 0,
+    nearer = Math.abs(facing) > 0.5 ? (facing > 0 ? 1 : 0) : reach(0) < reach(1) ? 0 : 1;
   let best: { from: Tie; to: Tie; side: number }[] = [],
     least = Infinity;
   for (const side of [nearer, 1 - nearer])
@@ -395,7 +432,8 @@ function leads(
           kind: 'down',
           side: l.side,
         }));
-      let n = 0;
+      // the far side of the tower is not left without a reason
+      let n = side === nearer ? 0 : 0.5;
       hung.forEach((w, i) => {
         // among themselves neither the hanging wires nor the straight ways between their ends
         for (const other of hung.slice(i + 1))
@@ -413,6 +451,24 @@ function leads(
   return best;
 }
 
+/**
+ * The side of pylon `n` the line to `other` leaves from, where it branches off: it goes out to the
+ * side of the arms from a pylon that already has a line on either hand. Null on a through line.
+ */
+function branchSide(
+  n: PowerNode,
+  other: PowerNode,
+  axisOf: AxisOf,
+  wired: (n: PowerNode) => readonly PowerNode[],
+): number | null {
+  if (!n.pylon || wired(n).filter((o) => o.pylon).length < 3) return null;
+  const arms = across(axisOf(n)),
+    c = centre(other),
+    aside = (c.x - n.x) * arms.x + (c.y - n.y) * arms.y,
+    along = (c.x - n.x) * arms.y + (c.y - n.y) * arms.x;
+  return Math.abs(aside) > Math.abs(along) ? (aside > 0 ? 1 : 0) : null;
+}
+
 /** The wires of the span between two nodes of the network. */
 export function spanWires(
   a: PowerNode,
@@ -422,6 +478,8 @@ export function spanWires(
   armOf: ArmOf = low,
   /** what else the post of a span that ends at a plant or a Battery is wired to */
   others: readonly PowerNode[] = [],
+  /** what each pylon is wired to, for the lines that branch off */
+  wired: (n: PowerNode) => readonly PowerNode[] = () => [],
 ): Wire[] {
   const hv = !!(a.pylon || b.pylon);
   const wire = (from: Tie, to: Tie, kind: WireKind, side: number): Wire => ({
@@ -465,8 +523,41 @@ export function spanWires(
   }
   const from = ties(a, b, hv, ground, axisOf, armOf);
   const to = ties(b, a, hv, ground, axisOf, armOf);
-  // two poles whose arms stand differently: tie the far ends so that the pair does not cross
-  if (!hv && crosses(from[0].p, to[0].p, from[1].p, to[1].p)) to.reverse();
+  if (hv) {
+    const atA = branchSide(a, b, axisOf, wired),
+      atB = branchSide(b, a, axisOf, wired);
+    // a line that branches off takes one side's three insulators and leaves the earth wire
+    if (atA !== null || atB !== null) {
+      const three = (t: Tie[], side: number) => [0, 1, 2].map((arm) => t[arm * 2 + side]),
+        cost = (p: Tie[], q: Tie[]) => {
+          let n = 0;
+          for (let i = 0; i < 3; i++)
+            for (let j = i + 1; j < 3; j++) if (crosses(p[i].p, q[i].p, p[j].p, q[j].p)) n++;
+          return n;
+        };
+      let best: { side: number; p: Tie[]; q: Tie[] } | null = null,
+        least = Infinity;
+      for (const sa of atA === null ? [0, 1] : [atA])
+        for (const sb of atB === null ? [0, 1] : [atB]) {
+          const p = three(from, sa),
+            q = three(to, sb),
+            n = cost(p, q);
+          if (n < least) {
+            least = n;
+            // told by the side at the branching pylon, which is behind it or before it
+            best = { side: (atA ?? atB)!, p, q };
+          }
+        }
+      return best!.p.map((t, i) => wire(t, best!.q[i], 'high', best!.side ? 1 : -1));
+    }
+  } else {
+    // poles: tied by their side of the span on the screen, so that the pair keeps its gap
+    const mid = (t: Tie[]) => ({ x: (t[0].p.x + t[1].p.x) / 2, y: (t[0].p.y + t[1].p.y) / 2 }),
+      p = mid(from),
+      q = mid(to),
+      side = (t: Tie) => (q.x - p.x) * (t.p.y - p.y) - (q.y - p.y) * (t.p.x - p.x);
+    if ((side(from[0]) - side(from[1])) * (side(to[0]) - side(to[1])) < 0) to.reverse();
+  }
   return from.map((t, i) => {
     const earth = hv && i === from.length - 1;
     return wire(t, to[i], earth ? 'earth' : hv ? 'high' : 'pole', earth ? 0 : i % 2 ? 1 : -1);
@@ -573,14 +664,38 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
     pts,
     shade,
     width: WIDTHS[w.kind],
-    // from far off the three phases left must still join the pylons
-    ...(w.kind === 'high' && { minSolid: 0.85, minPx: 1.25 }),
-    // the earth wire is the palest, and the phases beyond the pylon paler than the near ones
-    ...(w.kind === 'earth' && { fade: 0.6 }),
-    ...(w.kind === 'high' && w.side < 0 && { fade: 0.8 }),
+    // from far off the wires must still join the pylons
+    ...((w.kind === 'high' || w.kind === 'earth') && { minSolid: 0.85, minPx: 1.25 }),
     // from far off one side of a pylon's line stands for both
     fine: w.kind === 'earth' || (w.kind === 'high' && w.side < 0),
   };
+}
+
+/**
+ * The spans to draw: of two poles that are wired to each other and both to one Battery, only the
+ * nearer one's lead is strung, so that the pairs do not run over each other.
+ */
+export function withoutSecondFeeds<T extends { a: PowerNode; b: PowerNode }>(edges: T[]): T[] {
+  const lead = (e: T) =>
+      e.a.battery && !isEnd(e.b) && !e.b.pylon
+        ? { battery: e.a, pole: e.b }
+        : e.b.battery && !isEnd(e.a) && !e.a.pylon
+          ? { battery: e.b, pole: e.a }
+          : null,
+    far = (battery: PowerNode, pole: PowerNode) =>
+      Math.hypot(centre(battery).x - pole.x, centre(battery).y - pole.y),
+    joined = (p: PowerNode, q: PowerNode) =>
+      edges.some((e) => (e.a === p && e.b === q) || (e.a === q && e.b === p)),
+    kept: { battery: PowerNode; pole: PowerNode }[] = [],
+    drop = new Set<T>();
+  const feeds = edges
+    .map((e) => ({ e, f: lead(e) }))
+    .filter((x) => x.f)
+    .sort((p, q) => far(p.f!.battery, p.f!.pole) - far(q.f!.battery, q.f!.pole));
+  for (const { e, f } of feeds)
+    if (kept.some((k) => k.battery === f!.battery && joined(k.pole, f!.pole))) drop.add(e);
+    else kept.push(f!);
+  return edges.filter((e) => !drop.has(e));
 }
 
 export class PowerLines {
@@ -719,7 +834,7 @@ export class PowerLines {
     this.grid = grid;
     this.stale = false;
     this.clear();
-    const edges = grid.edges();
+    const edges = withoutSecondFeeds(grid.edges());
     // one walk of the spans for all the posts' axes
     const reached = new Map<PowerNode, PowerNode[]>();
     for (const e of edges)
@@ -793,10 +908,19 @@ export class PowerLines {
     }
     for (const e of edges) {
       const post = e.a.battery || (e.a.plant && !e.b.battery) ? e.b : e.a,
-        wires = spanWires(e.a, e.b, this.ground, axisOf, armOf, reached.get(post)),
+        wires = spanWires(
+          e.a,
+          e.b,
+          this.ground,
+          axisOf,
+          armOf,
+          reached.get(post),
+          (n) => reached.get(n) ?? [],
+        ),
         tint = e.live ? WIRE_LIVE : WIRE_DEAD,
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
+      clearOfEarth(wires);
       const ends = [this.end(e.a, e.b, axisOf), this.end(e.b, e.a, axisOf)];
       const tied = wires.filter((w) => w.kind === 'lead').map((w) => (e.a.battery ? w.from : w.to));
       if (tied.length) this.batteryInsulators(tied, e.a.battery ? ends[0].z : ends[1].z);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Container, Texture } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
-import { depthKey } from '../engine/iso';
+import { depthKey, tileToWorld } from '../engine/iso';
 import { TrackGraph } from '../world/track';
 import { OVER_VEHICLE, OverheadLines, WIRE_DEAD, WIRE_LIVE } from './overheadLines';
 import { planOverhead, type OverheadSource } from './overheadPlan';
@@ -56,6 +56,25 @@ describe('the overhead line on screen', () => {
     expect(depths(layer)).toEqual(before);
   });
 
+  it('lights the top of a contact wire only where a vehicle is behind it', () => {
+    const { layer, lines } = hung(),
+      before = layer.children.length,
+      mid = tileToWorld(10, 10),
+      // a vehicle on a farther line, its picture under the wire's on the screen
+      body = { a: { x: mid.x - 20, y: mid.y - 25 }, b: { x: mid.x + 20, y: mid.y - 5 }, z: 0 };
+    lines.gleam([body]);
+    const lit = layer.children.slice(before);
+    expect(lit.length).toBeGreaterThan(0);
+    for (const l of lit) {
+      const b = l.getLocalBounds();
+      expect(b.x).toBeGreaterThan(body.a.x - 30);
+      expect(b.x + b.width).toBeLessThan(body.b.x + 30);
+    }
+    // a vehicle in front of the wire lights nothing
+    lines.gleam([{ ...body, z: 1e9 }]);
+    for (const l of layer.children.slice(before)) expect(l.getLocalBounds().width).toBe(0);
+  });
+
   it('puts a mast behind its track under the vehicle beside it', () => {
     const { lines, plan } = hung(),
       mast = plan.masts.find((m) => m.far && m.over.x > 6 && m.over.x < 14)!,
@@ -80,7 +99,7 @@ describe('the overhead line on screen', () => {
     expect(c.x).toBeCloseTo(7.3, 6);
     expect(c.y).toBeCloseTo(10, 6);
     expect(c.live).toBe(true);
-    expect(plan.wires.length).toBe(38);
+    expect(plan.wires.filter((w) => !/:[89]$/.test(w.key))).toHaveLength(38);
     expect(lines.wireAt(7, 14, 1, 0)).toBeNull();
   });
 

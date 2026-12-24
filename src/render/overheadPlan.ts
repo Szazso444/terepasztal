@@ -22,9 +22,16 @@ export const CARRIER_MID_M = CARRIER_M - 0.8;
 export const MAST_M: number = MAST.height;
 /** How far out from an end post's middle its insulators hold the wires, tiles. */
 const END_TIE = MAST_END.reach / TILE_M;
-/** How far past the end of the track the post stands that the wires end on, past its buffer stop. */
-const END_OUT = 0.75,
-  /** and how far past the post its stay's block lies, tiles */
+/** Two ends facing each other no farther apart than this share their mast, tiles. */
+const END_GAP = 1.6;
+/**
+ * How far past the end of the track the end mast stands, tiles: past the buffer stop, or else
+ * just behind it. Beside the track it stands this far out and back.
+ */
+const END_OUT = [0.75, 0.45],
+  END_SIDE = 0.45,
+  END_BACK = 0.1,
+  /** how far past the mast its stay's block lies, */
   END_STAY = 0.45;
 /** The feeder lies on an insulator this far over a mast's top. */
 export const FEEDER_M = MAST_M + 0.35;
@@ -73,6 +80,8 @@ export const CHORD = 1.3,
   CHORD_OFF = 0.12;
 /** Two supports on a curve share a mast only when they are all but one point, tiles. */
 const SAME = 0.3;
+/** The most a wire turns at one support, radians. */
+export const MAX_TURN = (50 * Math.PI) / 180;
 /** A curve this near a run's end or the next curve has no support of its own there, tiles. */
 const STUB = 0.7;
 /** Droppers stand this far apart or nearly, tiles, and no nearer a switch than `AT_SWITCH`. */
@@ -153,13 +162,13 @@ export interface MastPlan {
   live: boolean;
 }
 
-/** The last stretch of a line, past the end of its track to the insulators on the end post. */
+/** Where the two wires of a line end on the insulators of its last mast. */
 export interface WireEnd {
   key: string;
-  /** screen points: from the end of the track to the post, the contact wire and the carrier */
-  contact: [Vec2, Vec2];
-  carrier: [Vec2, Vec2];
-  /** the end of the line, and the mast's foot, tiles */
+  /** screen points: the contact wire's end and the carrier's */
+  contact: Vec2;
+  carrier: Vec2;
+  /** the point under them, and the mast's foot, tiles */
   at: Vec2;
   foot: Vec2;
   live: boolean;
@@ -444,6 +453,7 @@ function supportsOf(run: Run): number[] {
     // not at a switch, where another road's masts stand close by
     const atSwitch = run.ends.some((e) => e.edges.length > 2);
     let n = c.turn > 1 ? (!atSwitch && to - from > 1.5 ? 3 : 2) : 1;
+    n = Math.max(n, Math.ceil(c.turn / MAX_TURN - 0.01));
     while (n < 12 && [...Array(n).keys()].some((i) => tooWide(run, at(i, n), at(i + 1, n)))) n++;
     for (let i = 1; i <= n; i++) out.push(at(i, n));
   }
@@ -451,15 +461,47 @@ function supportsOf(run: Run): number[] {
   return out;
 }
 
-/** The point at arc `s` on the chords between the supports of a run. */
-function onChord(run: Run, supports: readonly number[], s: number): Vec2 {
+/** The point at arc `s` on the straight chords between the points the supports hold. */
+function onChord(points: readonly Vec2[], supports: readonly number[], s: number): Vec2 {
   let i = 1;
   while (i < supports.length - 1 && supports[i] < s) i++;
   const span = supports[i] - supports[i - 1],
     u = span ? clamp01((s - supports[i - 1]) / span) : 0,
-    a = onRun(run, supports[i - 1]).p,
-    b = onRun(run, supports[i]).p;
+    a = points[i - 1],
+    b = points[i];
   return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+}
+
+/** Parts a run is made longer by, past its ends; their edges are numbered from here. */
+const EXTENSION = 8;
+
+/** Lengthen `run` at end `end` by a straight part to `to`. */
+function extend(run: Run, end: 0 | 1, to: Vec2) {
+  const part = run.parts[end ? run.parts.length - 1 : 0],
+    node = run.ends[end],
+    pts = resample(end ? [node, to] : [to, node], STEP),
+    length = arcs(pts)[pts.length - 1],
+    edge: Edge = { ...part.edge, index: EXTENSION + end, pts, length };
+  if (length < 1e-6) return;
+  if (end) run.parts.push({ edge, back: false, from: run.length });
+  else {
+    for (const q of run.parts) q.from += length;
+    run.parts.unshift({ edge, back: false, from: 0 });
+  }
+  run.length += length;
+}
+
+/** What a line's dead end is made fast to: a shed's wall, or a mast's strain insulators. */
+interface Fitting {
+  /** where both wires end, tiles */
+  tie: Vec2;
+  /** the direction out of the line there */
+  out: Vec2;
+  wall?: typeof SHED_WALL;
+  /** the foot of the end mast */
+  foot?: Vec2;
+  /** the mast is one with that of a line that ends facing it, and the two balance each other */
+  shared?: boolean;
 }
 
 /**
@@ -528,24 +570,99 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     return out;
   };
 
-  const held = runs.map(supportsOf);
-
   /** the direction a run's end points in, away from the run */
   const outward = (run: Run, end: 0 | 1): Vec2 => {
     const a = onRun(run, end ? run.length : 0);
     return { x: end ? a.tx : -a.tx, y: end ? a.ty : -a.ty };
   };
-  /** the wall each end of each run goes into, where it goes into a shed */
-  const walls = runs.map((run) =>
-    ([0, 1] as const).map((end) => {
-      const node = run.ends[end],
-        o = outward(run, end),
-        shed =
-          node.edges.length === 1 &&
-          source.shed?.(Math.round(node.x + o.x * 0.1), Math.round(node.y + o.y * 0.1));
-      return shed === true ? SHED_WALL : shed || null;
+  const onRails = (q: Vec2) =>
+    railsNear(q.x, q.y).some((r) => Math.hypot(r.x - q.x, r.y - q.y) < CLEAR);
+  /** may an end mast stand at `foot`: not on rails, nor on what holds the tile */
+  const free = (foot: Vec2) => {
+    const tx = Math.round(foot.x),
+      ty = Math.round(foot.y);
+    return !onRails(foot) && source.ground(tx, ty) !== 'hard' && !source.shed?.(tx, ty);
+  };
+  /**
+   * The end mast of a dead end: past the end of the track on its line, else close behind it, else
+   * beside the last tile with its insulators towards the track. With all of them taken it stands
+   * past the end all the same: a wire cannot end on nothing.
+   */
+  const endMast = (node: Vec2, o: Vec2): Fitting => {
+    const past = (by: number): Fitting => {
+      const foot = { x: node.x + o.x * by, y: node.y + o.y * by };
+      return { foot, out: o, tie: { x: foot.x - o.x * END_TIE, y: foot.y - o.y * END_TIE } };
+    };
+    for (const by of END_OUT) if (free(past(by).foot!)) return past(by);
+    // the far side first, where the mast does not stand before the trains
+    for (const side of [1, -1].sort((a, b) => a * (o.x - o.y) - b * (o.x - o.y))) {
+      const nx = -o.y * side,
+        ny = o.x * side,
+        foot = {
+          x: node.x - o.x * END_BACK + nx * END_SIDE,
+          y: node.y - o.y * END_BACK + ny * END_SIDE,
+        };
+      if (free(foot))
+        return { foot, out: o, tie: { x: foot.x - nx * END_TIE, y: foot.y - ny * END_TIE } };
+    }
+    for (const by of END_OUT) if (!onRails(past(by).foot!)) return past(by);
+    return past(END_OUT[END_OUT.length - 1]);
+  };
+  const deadEnds = runs.flatMap((run) =>
+    ([0, 1] as const)
+      .filter((end) => run.ends[end].edges.length === 1)
+      .map((end) => ({ node: run.ends[end] as Vec2, out: outward(run, end) })),
+  );
+  const fittings = runs.map((run) =>
+    ([0, 1] as const).map((end): Fitting | null => {
+      const node = run.ends[end];
+      if (node.edges.length !== 1) return null;
+      const o = outward(run, end),
+        shed = source.shed?.(Math.round(node.x + o.x * 0.1), Math.round(node.y + o.y * 0.1));
+      if (shed) {
+        const wall = shed === true ? SHED_WALL : shed;
+        return {
+          wall,
+          out: o,
+          tie: { x: node.x + o.x * wall.inset, y: node.y + o.y * wall.inset },
+        };
+      }
+      const { edge } = onRun(run, end ? run.length : 0);
+      // inside a mountain the wire has no mast, and none is seen
+      if (source.tunnel(edge.x, edge.y)) return null;
+      // two lines that end facing each other across a short gap share one mast between them
+      const facing = deadEnds.find((q) => {
+        const dx = q.node.x - node.x,
+          dy = q.node.y - node.y,
+          gap = dx * o.x + dy * o.y;
+        return (
+          gap > 0.05 &&
+          gap <= END_GAP &&
+          Math.abs(dy * o.x - dx * o.y) < 0.05 &&
+          q.out.x * o.x + q.out.y * o.y < -0.9
+        );
+      });
+      if (facing) {
+        const foot = { x: (node.x + facing.node.x) / 2, y: (node.y + facing.node.y) / 2 };
+        if (free(foot))
+          return {
+            foot,
+            out: o,
+            tie: { x: foot.x - o.x * END_TIE, y: foot.y - o.y * END_TIE },
+            shared: true,
+          };
+      }
+      return endMast(node, o);
     }),
   );
+  // a wire runs straight on into its fitting: the run is lengthened to reach it
+  runs.forEach((run, r) => {
+    for (const end of [0, 1] as const) {
+      const f = fittings[r][end];
+      if (f) extend(run, end, f.tie);
+    }
+  });
+  const held = runs.map(supportsOf);
 
   /** the tunnel tiles round each tile, asked once: most have none */
   const tunnels = new Map<number, Vec2[]>(),
@@ -592,31 +709,12 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
   };
   const switches = [...new Set(runs.flatMap((run) => run.ends))].filter((n) => n.edges.length > 2);
 
-  /** where a post past the end of the track takes both wires, where the ground there is free */
-  const beyond = runs.map((run, r) =>
-    ([0, 1] as const).map((end) => {
-      const node = run.ends[end],
-        o = outward(run, end),
-        foot = { x: node.x + o.x * END_OUT, y: node.y + o.y * END_OUT },
-        tx = Math.round(foot.x),
-        ty = Math.round(foot.y);
-      if (node.edges.length !== 1 || walls[r][end]) return null;
-      const { edge } = onRun(run, end ? run.length : 0);
-      if (source.tunnel(edge.x, edge.y) || source.ground(tx, ty) || source.shed?.(tx, ty))
-        return null;
-      if (railsNear(foot.x, foot.y).some((q) => Math.hypot(q.x - foot.x, q.y - foot.y) < CLEAR))
-        return null;
-      return { foot, o, edge };
-    }),
-  );
-
   // masts: line ends first, so that a shared support is the anchor
   const wanted: { run: number; i: number; anchor: number; bent: boolean }[] = [];
   runs.forEach((run, r) => {
     held[r].forEach((_, i) => {
-      // the wall holds a wire that goes into a shed, and a post past the track's end another
-      if ((i === 0 && walls[r][0]) || (i === held[r].length - 1 && walls[r][1])) return;
-      if ((i === 0 && beyond[r][0]) || (i === held[r].length - 1 && beyond[r][1])) return;
+      // a fitting holds a dead end: a wall, or the end mast
+      if ((i === 0 && fittings[r][0]) || (i === held[r].length - 1 && fittings[r][1])) return;
       const end = i === 0 ? run.ends[0] : i === held[r].length - 1 ? run.ends[1] : null;
       const anchor = end && end.edges.length === 1 ? (i === 0 ? -1 : 1) : 0;
       wanted.push({ run: r, i, anchor, bent: bentAt(run, held[r][i]) });
@@ -632,7 +730,11 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       list = held[r],
       at0 = onRun(run, list[i]);
     if (source.tunnel(at0.edge.x, at0.edge.y)) continue;
-    const near = bent ? SAME : SHARE,
+    // where lines meet, all of them are held at one point
+    const meet =
+        (i === 0 && run.ends[0].edges.length > 2) ||
+        (i === list.length - 1 && run.ends[1].edges.length > 2),
+      near = bent || meet ? SAME : SHARE,
       shared = taken.findIndex((q) => Math.hypot(q.x - at0.p.x, q.y - at0.p.y) < near);
     if (shared >= 0) {
       standing[r][i] = masts[shared];
@@ -642,7 +744,8 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     let found: ReturnType<typeof standAt> = null,
       least = Infinity;
     // a mast that holds a bend stands at it
-    for (const move of bent ? [0] : MOVES) {
+    // nor does one move off the node where lines meet
+    for (const move of bent || meet ? [0] : MOVES) {
       const s = list[i] + move;
       // an end of the line only moves inwards, and no support closes on its neighbour
       if (move < 0 && (i === 0 || s - list[i - 1] < SHARE)) continue;
@@ -722,8 +825,20 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
   const anchors: WallAnchor[] = [],
     ends: WireEnd[] = [];
   runs.forEach((run, r) => {
-    const supports = held[r],
-      [inA, inB] = walls[r],
+    // the points the wires run straight between: a fitting's, a mast's, or a tunnel's track; a
+    // support that found no mast holds nothing and is dropped
+    const supports: number[] = [],
+      points: Vec2[] = [],
+      last = held[r].length - 1;
+    held[r].forEach((s, i) => {
+      const fitting = i === 0 ? fittings[r][0] : i === last ? fittings[r][1] : null,
+        { p, edge } = onRun(run, s),
+        mast = standing[r][i];
+      if (!fitting && !mast && i > 0 && i < last && !source.tunnel(edge.x, edge.y)) return;
+      supports.push(s);
+      points.push(fitting?.tie ?? mast?.over ?? p);
+    });
+    const [inA, inB] = fittings[r].map((f) => f?.wall),
       // a span that comes down to a wall sags little, to stay over the contact wire
       taut = tautOf(run, supports).map((t, i) =>
         (inA && i === 0) || (inB && i === supports.length - 2) ? Math.min(t, CURVE_SAG) : t,
@@ -753,59 +868,88 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
             (run.ends[1].edges.length < 3 || d < run.length - AT_SWITCH),
         );
       });
+
     for (const end of [0, 1] as const) {
-      const post = beyond[r][end];
-      if (!post) continue;
-      const { foot, o, edge } = post,
-        node = run.ends[end],
-        rail = (q: Vec2, m: number) => screen(q, node, m),
-        // the post's insulators stand out from it, back towards the line
-        tie = { x: foot.x - o.x * END_TIE, y: foot.y - o.y * END_TIE },
-        block = { x: foot.x + o.x * END_STAY, y: foot.y + o.y * END_STAY },
-        key = `${foot.x.toFixed(2)},${foot.y.toFixed(2)}`,
+      const f = fittings[r][end];
+      if (!f) continue;
+      const node = run.ends[end],
+        s = end ? run.length : 0,
+        { edge } = onRun(run, s),
+        screenAt = (q: Vec2, m: number) => screen(q, node, m),
+        drop = dropAt(node);
+      if (f.wall) {
+        const low = f.wall.m - drop,
+          top = low + WALL_CARRIER_M,
+          out = { x: f.tie.x - f.out.x * 0.1, y: f.tie.y - f.out.y * 0.1 };
+        anchors.push({
+          key: `${f.tie.x.toFixed(2)},${f.tie.y.toFixed(2)}`,
+          at: f.tie,
+          out: { x: -f.out.x, y: -f.out.y },
+          contact: screenAt(f.tie, low),
+          carrier: screenAt(f.tie, top),
+          contactOut: screenAt(out, low),
+          carrierOut: screenAt(out, top),
+          live: edge.live,
+          cap: source.cap?.(edge.x, edge.y),
+        });
+        continue;
+      }
+      const foot = f.foot!,
+        // the stay pulls against the wires, past the mast
+        away = Math.hypot(foot.x - f.tie.x, foot.y - f.tie.y),
+        block = {
+          x: foot.x + ((foot.x - f.tie.x) / away) * END_STAY,
+          y: foot.y + ((foot.y - f.tie.y) / away) * END_STAY,
+        },
+        key = `${foot.x.toFixed(2)},${foot.y.toFixed(2)}${f.shared ? `:${f.out.x.toFixed(0)},${f.out.y.toFixed(0)}` : ''}`,
         cap = source.cap?.(Math.round(foot.x), Math.round(foot.y));
       masts.push({
         key,
         foot,
-        over: { x: node.x, y: node.y },
-        base: rail(foot, 0),
-        toTrack: Math.atan2(-o.y, -o.x),
-        reach: END_OUT,
+        over: f.tie,
+        base: screenAt(foot, 0),
+        toTrack: Math.atan2(f.tie.y - foot.y, f.tie.x - foot.x),
+        reach: away,
         arm: [],
         anchor: true,
-        stay: {
-          from: rail(foot, MAST_M),
-          to: rail(block, STAY_ANCHOR.at),
-          foot: rail(block, 0),
-          at: block,
-        },
+        stay: f.shared
+          ? null
+          : {
+              from: screenAt(foot, MAST_M),
+              to: screenAt(block, STAY_ANCHOR.at),
+              foot: screenAt(block, 0),
+              at: block,
+            },
         cap,
         end: true,
         low: false,
-        far: o.x + o.y < 0,
+        far: foot.x + foot.y < f.tie.x + f.tie.y,
         hv: edge.kind === 'hv_catenary',
         live: edge.live,
       });
       ends.push({
         key,
-        contact: [rail(node, WIRE_M), rail(tie, WIRE_M)],
-        carrier: [rail(node, CARRIER_M), rail(tie, CARRIER_M)],
-        at: { x: (node.x + tie.x) / 2, y: (node.y + tie.y) / 2 },
+        contact: screenAt(f.tie, WIRE_M - drop),
+        carrier: screenAt(f.tie, CARRIER_M - drop),
+        at: f.tie,
         foot,
         live: edge.live,
         cap,
       });
     }
+
     for (const { edge, back, from } of run.parts) {
       const at = arcs(edge.pts),
         along = (u: number) => from + (back ? edge.length - u : u),
         local = (s: number) => (back ? edge.length - (s - from) : s - from),
         inside = (u: number) => u > 1e-6 && u < edge.length - 1e-6,
         tunnel = source.tunnel(edge.x, edge.y),
+        // past a run's end the rail is the one at its end
+        level = edge.index >= EXTENSION ? run.ends[edge.index - EXTENSION] : null,
         /** the wires' points over arc `u` of the edge: on the chord, at the rail's height */
         hang = (u: number) => {
-          const rail = pointAt(edge.pts, at, u),
-            p = onChord(run, supports, along(u)),
+          const rail = level ?? pointAt(edge.pts, at, u),
+            p = onChord(points, supports, along(u)),
             drop = dropAt(rail),
             low = screen(p, rail, WIRE_M - drop - lower(along(u)));
           return {
@@ -817,11 +961,6 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       // the wire breaks at a support, inside the tile too
       const us = [...at, ...supports.map(local).filter(inside)].sort((a, b) => a - b);
       const contact = us.map((u) => hang(u).wire);
-      // the run's ends this piece reaches that go on to the face of a wall
-      const walled = ([0, 1] as const).filter(
-        (end) => walls[r][end] && Math.abs(end ? from + edge.length - run.length : from) < 1e-6,
-      );
-
       const carrier: Vec2[] = [],
         carrierShade: number[] = [],
         contactShade = us.map((u) => shadeAt(supports, along(u))),
@@ -836,49 +975,6 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
           const h = hang(local(s));
           droppers.push([h.top, h.low]);
         }
-      }
-      for (const end of walled) {
-        const o = outward(run, end),
-          node = run.ends[end],
-          spec = walls[r][end]!,
-          face = { x: node.x + o.x * spec.inset, y: node.y + o.y * spec.inset },
-          out = { x: face.x - o.x * 0.1, y: face.y - o.y * 0.1 },
-          low = spec.m - dropAt(node),
-          top = low + WALL_CARRIER_M,
-          rail = (p: Vec2, m: number) => screen(p, node, m),
-          wall: WirePoint = {
-            ...face,
-            sx: rail(face, low).x,
-            sy: rail(face, low).y,
-          },
-          // whether this end is the piece's first point or its last
-          first = Math.hypot(edge.pts[0].x - node.x, edge.pts[0].y - node.y) < 0.06;
-        if (first) {
-          contact.unshift(wall);
-          contactShade.unshift(0);
-          if (!tunnel) {
-            carrier.unshift(rail(face, top));
-            carrierShade.unshift(0);
-          }
-        } else {
-          contact.push(wall);
-          contactShade.push(0);
-          if (!tunnel) {
-            carrier.push(rail(face, top));
-            carrierShade.push(0);
-          }
-        }
-        anchors.push({
-          key: `${face.x.toFixed(2)},${face.y.toFixed(2)}`,
-          at: face,
-          out: { x: -o.x, y: -o.y },
-          contact: { x: wall.sx, y: wall.sy },
-          carrier: rail(face, top),
-          contactOut: rail(out, low),
-          carrierOut: rail(out, top),
-          live: edge.live,
-          cap: source.cap?.(edge.x, edge.y),
-        });
       }
       wires.push({
         key: `${edge.x},${edge.y}:${edge.index}`,
@@ -896,6 +992,10 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       });
     }
   });
+
+  // the parts past the runs' ends come after the tiles' own
+  const beyondEnd = (w: WirePiece) => +(Number(w.key.slice(w.key.indexOf(':') + 1)) >= EXTENSION);
+  wires.sort((a, b) => beyondEnd(a) - beyondEnd(b));
 
   /** whether another track lies beside the span from a to b */
   const beside = (a: Vec2, b: Vec2) => {
