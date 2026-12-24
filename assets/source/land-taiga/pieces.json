@@ -1,0 +1,76 @@
+{
+  "sheets": [
+    {
+      "file": "places-a1.png",
+      "cells": 3,
+      "boxes": {
+        "hut": [15, 45, 390, 355],
+        "cache": [420, 25, 665, 355],
+        "skins": [725, 60, 1000, 345],
+        "sledge": [30, 420, 325, 650],
+        "stumps": [345, 415, 722, 685],
+        "scratched": [765, 370, 965, 690],
+        "elk": [30, 710, 300, 995],
+        "reindeer": [335, 735, 700, 990],
+        "bear": [740, 770, 995, 985]
+      },
+      "pieces": [
+        ["hut", 47, 0.27, "tall"],
+        ["cache", 27, 0.16, "tall"],
+        ["skins", 24, 0.2, "tall"],
+        ["sledge", 24, 0.22, "small"],
+        ["stumps", 38, 0.3, "small"],
+        ["scratched", 18, 0.12, "tall"],
+        ["elk", 27, 0.08, "small"],
+        ["reindeer", 32, 0.1, "small"],
+        ["bear", 23, 0.12, "small"]
+      ]
+    },
+    {
+      "file": "plants-a1.png",
+      "cells": 4,
+      "pieces": [
+        ["spruce_tall", 24, 0.03, "trunk"],
+        ["spruce_group", 40, 0.1, "tall"],
+        ["larch_thin", 28, 0.03, "trunk"],
+        ["deadtree", 22, 0.03, "trunk"],
+        ["birch_dwarf", 18, 0.12, "small"],
+        ["bilberry_red", 17, 0.18, "small"],
+        ["cloudberry", 14, 0.2, "small"],
+        ["heather_tea", 14, 0.18, "small"],
+        ["lichen", 17, 0.24, "small"],
+        ["hummock", 19, 0.24, "small"],
+        ["cotton_wide", 17, 0.22, "small"],
+        ["log_lichen", 29, 0.22, "small"],
+        ["boulders", 25, 0.24, "small"],
+        ["slab_split", 27, 0.26, "small"],
+        ["root_plate", 26, 0.24, "small"],
+        ["snow_old", 25, 0.28, "small"]
+      ]
+    }
+  ],
+  "legs": {
+    "elk": [
+      [0.39, 0.51, 0.66],
+      [0.51, 0.63, 0.66],
+      [0.76, 0.885, 0.7],
+      [0.885, 1, 0.68]
+    ],
+    "reindeer": [
+      [0.22, 0.33, 0.62],
+      [0.34, 0.41, 0.66],
+      [0.42, 0.52, 0.62],
+      [0.53, 0.6, 0.62],
+      [0.6, 0.665, 0.64],
+      [0.665, 0.75, 0.64],
+      [0.8, 0.9, 0.66],
+      [0.9, 1, 0.64]
+    ],
+    "bear": [
+      [0.03, 0.22, 0.68],
+      [0.3, 0.53, 0.68],
+      [0.54, 0.74, 0.72],
+      [0.8, 1, 0.66]
+    ]
+  }
+}

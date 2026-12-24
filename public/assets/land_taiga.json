@@ -1,0 +1,365 @@
+{
+  "resolution": 4,
+  "frames": {
+    "land_taiga/hut": {
+      "x": 588,
+      "y": 4,
+      "w": 212,
+      "h": 179,
+      "ax": 106,
+      "ay": 116
+    },
+    "land_taiga/hut_shade": {
+      "x": 1072,
+      "y": 381,
+      "w": 218,
+      "h": 65,
+      "ax": 93,
+      "ay": 7
+    },
+    "land_taiga/cache": {
+      "x": 808,
+      "y": 4,
+      "w": 132,
+      "h": 172,
+      "ax": 66,
+      "ay": 143
+    },
+    "land_taiga/cache_shade": {
+      "x": 4,
+      "y": 486,
+      "w": 150,
+      "h": 49,
+      "ax": 41,
+      "ay": 7
+    },
+    "land_taiga/skins": {
+      "x": 4,
+      "y": 248,
+      "w": 120,
+      "h": 125,
+      "ax": 60,
+      "ay": 94
+    },
+    "land_taiga/skins_shade": {
+      "x": 298,
+      "y": 486,
+      "w": 116,
+      "h": 36,
+      "ax": 46,
+      "ay": 7
+    },
+    "land_taiga/sledge": {
+      "x": 4,
+      "y": 381,
+      "w": 120,
+      "h": 97,
+      "ax": 60,
+      "ay": 64
+    },
+    "land_taiga/stumps": {
+      "x": 1752,
+      "y": 4,
+      "w": 176,
+      "h": 128,
+      "ax": 88,
+      "ay": 70
+    },
+    "land_taiga/scratched": {
+      "x": 948,
+      "y": 4,
+      "w": 96,
+      "h": 155,
+      "ax": 48,
+      "ay": 134
+    },
+    "land_taiga/scratched_shade": {
+      "x": 162,
+      "y": 486,
+      "w": 128,
+      "h": 46,
+      "ax": 39,
+      "ay": 7
+    },
+    "land_taiga/elk": {
+      "x": 1472,
+      "y": 4,
+      "w": 132,
+      "h": 140,
+      "ax": 66,
+      "ay": 119
+    },
+    "land_taiga/reindeer": {
+      "x": 452,
+      "y": 248,
+      "w": 152,
+      "h": 114,
+      "ax": 76,
+      "ay": 89
+    },
+    "land_taiga/bear": {
+      "x": 1216,
+      "y": 248,
+      "w": 116,
+      "h": 101,
+      "ax": 58,
+      "ay": 78
+    },
+    "land_taiga/spruce_tall": {
+      "x": 4,
+      "y": 4,
+      "w": 120,
+      "h": 236,
+      "ax": 60.297872340425535,
+      "ay": 221
+    },
+    "land_taiga/spruce_tall_shade": {
+      "x": 608,
+      "y": 381,
+      "w": 148,
+      "h": 67,
+      "ax": 37.29787234042553,
+      "ay": 7
+    },
+    "land_taiga/spruce_group": {
+      "x": 132,
+      "y": 4,
+      "w": 184,
+      "h": 233,
+      "ax": 92,
+      "ay": 205
+    },
+    "land_taiga/spruce_group_shade": {
+      "x": 1298,
+      "y": 381,
+      "w": 197,
+      "h": 63,
+      "ax": 77,
+      "ay": 7
+    },
+    "land_taiga/larch_thin": {
+      "x": 324,
+      "y": 4,
+      "w": 136,
+      "h": 220,
+      "ax": 68.12244897959184,
+      "ay": 205
+    },
+    "land_taiga/larch_thin_shade": {
+      "x": 1503,
+      "y": 381,
+      "w": 147,
+      "h": 63,
+      "ax": 34.12244897959184,
+      "ay": 7
+    },
+    "land_taiga/deadtree": {
+      "x": 468,
+      "y": 4,
+      "w": 112,
+      "h": 184,
+      "ax": 56.870370370370374,
+      "ay": 169
+    },
+    "land_taiga/deadtree_shade": {
+      "x": 1834,
+      "y": 381,
+      "w": 121,
+      "h": 54,
+      "ax": 25.87037037037038,
+      "ay": 7
+    },
+    "land_taiga/birch_dwarf": {
+      "x": 504,
+      "y": 381,
+      "w": 96,
+      "h": 73,
+      "ax": 48,
+      "ay": 52
+    },
+    "land_taiga/bilberry_red": {
+      "x": 864,
+      "y": 381,
+      "w": 92,
+      "h": 66,
+      "ax": 46,
+      "ay": 42
+    },
+    "land_taiga/cloudberry": {
+      "x": 1746,
+      "y": 381,
+      "w": 80,
+      "h": 56,
+      "ax": 40,
+      "ay": 33
+    },
+    "land_taiga/heather_tea": {
+      "x": 1658,
+      "y": 381,
+      "w": 80,
+      "h": 60,
+      "ax": 40,
+      "ay": 38
+    },
+    "land_taiga/lichen": {
+      "x": 764,
+      "y": 381,
+      "w": 92,
+      "h": 66,
+      "ax": 46,
+      "ay": 38
+    },
+    "land_taiga/hummock": {
+      "x": 964,
+      "y": 381,
+      "w": 100,
+      "h": 65,
+      "ax": 50,
+      "ay": 35
+    },
+    "land_taiga/cotton_wide": {
+      "x": 272,
+      "y": 381,
+      "w": 92,
+      "h": 76,
+      "ax": 46,
+      "ay": 49
+    },
+    "land_taiga/log_lichen": {
+      "x": 1068,
+      "y": 248,
+      "w": 140,
+      "h": 107,
+      "ax": 70,
+      "ay": 69
+    },
+    "land_taiga/boulders": {
+      "x": 1836,
+      "y": 248,
+      "w": 124,
+      "h": 100,
+      "ax": 62,
+      "ay": 64
+    },
+    "land_taiga/slab_split": {
+      "x": 132,
+      "y": 381,
+      "w": 132,
+      "h": 87,
+      "ax": 66,
+      "ay": 47
+    },
+    "land_taiga/root_plate": {
+      "x": 932,
+      "y": 248,
+      "w": 128,
+      "h": 110,
+      "ax": 64,
+      "ay": 73
+    },
+    "land_taiga/snow_old": {
+      "x": 372,
+      "y": 381,
+      "w": 124,
+      "h": 74,
+      "ax": 62,
+      "ay": 34
+    },
+    "land_taiga/elk_walk0": {
+      "x": 1052,
+      "y": 4,
+      "w": 132,
+      "h": 140,
+      "ax": 66,
+      "ay": 119
+    },
+    "land_taiga/elk_walk1": {
+      "x": 1612,
+      "y": 4,
+      "w": 132,
+      "h": 140,
+      "ax": 66,
+      "ay": 119
+    },
+    "land_taiga/elk_walk2": {
+      "x": 1332,
+      "y": 4,
+      "w": 132,
+      "h": 140,
+      "ax": 66,
+      "ay": 119
+    },
+    "land_taiga/elk_walk3": {
+      "x": 1192,
+      "y": 4,
+      "w": 132,
+      "h": 140,
+      "ax": 66,
+      "ay": 119
+    },
+    "land_taiga/reindeer_walk0": {
+      "x": 292,
+      "y": 248,
+      "w": 152,
+      "h": 114,
+      "ax": 76,
+      "ay": 89
+    },
+    "land_taiga/reindeer_walk1": {
+      "x": 612,
+      "y": 248,
+      "w": 152,
+      "h": 114,
+      "ax": 76,
+      "ay": 89
+    },
+    "land_taiga/reindeer_walk2": {
+      "x": 132,
+      "y": 248,
+      "w": 152,
+      "h": 114,
+      "ax": 76,
+      "ay": 89
+    },
+    "land_taiga/reindeer_walk3": {
+      "x": 772,
+      "y": 248,
+      "w": 152,
+      "h": 114,
+      "ax": 76,
+      "ay": 89
+    },
+    "land_taiga/bear_walk0": {
+      "x": 1340,
+      "y": 248,
+      "w": 116,
+      "h": 101,
+      "ax": 58,
+      "ay": 78
+    },
+    "land_taiga/bear_walk1": {
+      "x": 1588,
+      "y": 248,
+      "w": 116,
+      "h": 101,
+      "ax": 58,
+      "ay": 78
+    },
+    "land_taiga/bear_walk2": {
+      "x": 1464,
+      "y": 248,
+      "w": 116,
+      "h": 101,
+      "ax": 58,
+      "ay": 78
+    },
+    "land_taiga/bear_walk3": {
+      "x": 1712,
+      "y": 248,
+      "w": 116,
+      "h": 101,
+      "ax": 58,
+      "ay": 78
+    }
+  }
+}
