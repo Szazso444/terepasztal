@@ -277,9 +277,9 @@ function terraces(
 }
 
 /** The kinds of form a cell holds, and the share of cells with each; the rest hold none. */
-const TABLES = 0.6;
-const BUTTES = 0.22;
-const RISES = 0.14;
+const TABLES = 0.72;
+const BUTTES = 0.18;
+const RISES = 0.1;
 /** Where in its cell a butte is tried when the cell's own form finds no room, 0 to 1 each way. */
 const SPOTS = [
   [0.2, 0.2],
