@@ -380,3 +380,17 @@ describe('the next age stays on the line while a contract runs', () => {
     expect(view({ ...done, contract }, NONE).age).toBeUndefined();
   });
 });
+
+describe('a step whose key needs no open category', () => {
+  it('says Esc first exactly while another category is open', () => {
+    const open = (openCategory: string | null) =>
+      goalView(FRESH, { ...WORDS, openCategory }, NONE).text;
+    expect(open(null)).not.toContain('Esc');
+    expect(open('track')).toBe(open(null));
+    expect(open('works')).toBe(STR.goal.escFirst(open(null)));
+    const station = (openCategory: string) =>
+      goalView({ ...FRESH, trackLaid: true }, { ...WORDS, openCategory }, NONE).text;
+    expect(station('track')).toContain('Esc');
+    expect(station('works')).not.toContain('Esc');
+  });
+});

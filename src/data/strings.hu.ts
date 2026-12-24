@@ -1256,6 +1256,7 @@ export const HU: Strings = {
     },
   },
   goal: {
+    escFirst: (step: string) => `Esc → ${step}`,
     hide: 'A sor elrejtése. A Nézet > Célsor visszahozza.',
     menu: 'Célsor',
     menuHint: 'A játék következő lépése egy sorban, a felső sáv alatt',

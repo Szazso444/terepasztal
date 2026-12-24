@@ -3761,6 +3761,7 @@ export class Game implements UiHost {
       marketName: STR.topbar.market,
       contractsName: STR.topbar.contracts,
       dispatchLabel: STR.depot.dispatch,
+      openCategory: this.ui.toolbar.open,
     };
     const ages = ageStatus(this.economy.tier, this.ageSnapshot());
     const era = eraView(ages, this.economy.tier);

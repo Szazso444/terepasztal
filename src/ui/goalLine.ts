@@ -98,6 +98,8 @@ export interface GoalWords {
   marketName: string;
   contractsName: string;
   dispatchLabel: string;
+  /** the build category open now: inside one a digit picks its item, not another category */
+  openCategory?: string | null;
 }
 
 /** What follows the last step: the advisor's first tip, else the next age. */
@@ -145,6 +147,13 @@ export function stepsDone(s: GoalState): GoalStepId[] {
   return GOAL_STEPS.filter((_, i) => i <= latest);
 }
 
+/** The steps whose sentence starts with a build category's key. */
+const STEP_CATEGORY: Partial<Record<GoalStepId, string>> = {
+  track: 'track',
+  station: 'works',
+  town: 'buildings',
+};
+
 export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalView {
   const G = STR.goal;
   const done = stepsDone(s);
@@ -180,6 +189,9 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
           ? G.contractOffer(w.keys.contracts, w.contractsName)
           : (over.grow ?? over.tip ?? ageLine);
   }
+  // the step's key opens a category only with none open: another open one is left first
+  const wanted = current && STEP_CATEGORY[current];
+  if (wanted && w.openCategory && w.openCategory !== wanted) text = G.escFirst(text);
   // the steps are done: the next age stays in view, unless the sentence is already about it
   return { done, current, text, ...(current === null && text !== ageLine ? ageOf(ageLine) : {}) };
 }
