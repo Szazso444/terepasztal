@@ -9,6 +9,7 @@ import {
   poleShift,
   spanWires,
   veiled,
+  withoutSecondFeeds,
   wireAt,
   type Ground,
   type Wire,
@@ -282,5 +283,64 @@ describe('a pole line over a railway', () => {
         expect(carrier - arm, `${way} ${n.x},${n.y}`).toBeGreaterThanOrEqual(8);
       }
     }
+  });
+});
+
+describe('a pylon where a line branches off', () => {
+  const home = pylon(10, 10),
+    west = pylon(2, 10),
+    east = pylon(18, 10),
+    south = pylon(10, 18),
+    around = (n: PowerNode) => (n === home ? [west, east, south] : [home]),
+    axisOf = (n: PowerNode) => lineAxis(n, around(n));
+
+  it('gives the branch three wires from the side that faces it, and keeps the through line', () => {
+    const branch = spanWires(home, south, flat, axisOf, undefined, [], around),
+      through = spanWires(home, east, flat, axisOf, undefined, [], around);
+    expect(through).toHaveLength(7);
+    expect(branch).toHaveLength(3);
+    // all three from one side of the arms, towards the branch
+    for (const w of branch) expect(w.at[0].y).toBeGreaterThan(home.y);
+  });
+});
+
+describe('two wires between two poles', () => {
+  it('keep their sides: neither the straight chords nor the hanging wires meet', () => {
+    for (const [x, y] of [
+      [2, 0],
+      [0, 2],
+      [-2, 0],
+      [0, -2],
+    ]) {
+      const [p, q] = spanWires(pole(10, 10), pole(10 + x, 10 + y), flat, (n) =>
+        lineAxis(n, [n.x === 10 && n.y === 10 ? pole(10 + x, 10 + y) : pole(10, 10)]),
+      );
+      for (let i = 0; i <= 8; i++) {
+        const a = wireAt(p, i / 8),
+          gap = Math.min(
+            ...Array.from({ length: 33 }, (_, k) => {
+              const b = wireAt(q, k / 32);
+              return Math.hypot(a.x - b.x, a.y - b.y);
+            }),
+          );
+        expect(gap, `${x},${y}`).toBeGreaterThanOrEqual(4);
+      }
+    }
+  });
+});
+
+describe('two poles that feed one Battery', () => {
+  it('leave the nearer lead alone where they are wired to each other', () => {
+    const battery: PowerNode = { x: 6, y: 6, plant: false, battery: true },
+      near = pole(8, 6),
+      far = pole(8, 7),
+      edges = [
+        { a: battery, b: far },
+        { a: near, b: battery },
+        { a: near, b: far },
+      ];
+    expect(withoutSecondFeeds(edges)).toEqual([edges[1], edges[2]]);
+    // two separate poles keep both
+    expect(withoutSecondFeeds(edges.slice(0, 2))).toHaveLength(2);
   });
 });

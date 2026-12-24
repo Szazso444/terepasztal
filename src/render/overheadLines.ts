@@ -41,6 +41,7 @@ import {
   type WirePiece,
   type WirePoint,
 } from './overheadPlan';
+import { stretches, type ScreenBody } from './powerLines';
 
 export { WIRE_DEAD, WIRE_LIVE };
 const STEEL = 0x8a9097;
@@ -48,6 +49,11 @@ const STEEL = 0x8a9097;
 const RIM_TINT = 0x6f7f9c,
   RIM_ALPHA = 0.8;
 const STEEL_DARK = 0x565c64;
+/** The light upper edge of a contact wire over a vehicle: how far up, how wide, what colour. */
+const GLEAM_UP = 0.7,
+  GLEAM_WIDTH = 0.4,
+  GLEAM_TINT = 0xc9d1de,
+  GLEAM_ALPHA = 0.7;
 /** Tiles of straight wire drawn as one picture. */
 const ALONG = 2;
 /** A ghost of wires about to be hung. */
@@ -88,6 +94,10 @@ interface Item {
   steel?: boolean;
   /** a wire's colour by day */
   wire?: number;
+  /** the contact wire's own line, lit on top where a vehicle is behind it */
+  contact?: Stroke[];
+  gleam?: StrokeMesh;
+  gleamOn?: string;
   /** a mast's left edge and brackets, which the moon catches */
   edge?: Stroke[];
   lit?: StrokeMesh;
@@ -277,6 +287,7 @@ export class OverheadLines {
     this.raised.delete(item);
     this.wanted.delete(item);
     item.lit?.destroy();
+    item.gleam?.destroy();
     item.view.destroy({ children: true });
   }
 
@@ -301,6 +312,10 @@ export class OverheadLines {
     return {
       view: this.stroked(pieces.flatMap(wireStrokes), w.live ? WIRE_LIVE : WIRE_DEAD),
       wire: w.live ? WIRE_LIVE : WIRE_DEAD,
+      contact: pieces.map((p) => ({
+        pts: p.contact.map((q) => ({ x: q.sx, y: q.sy })),
+        width: GLEAM_WIDTH,
+      })),
       z: depthKey(mid.x, mid.y, WIRE_LAYER),
       way: 'over',
       at,
@@ -573,6 +588,50 @@ export class OverheadLines {
       if (item.view.zIndex !== z) item.view.zIndex = z;
       if (item.lit) item.lit.zIndex = z + 0.0005;
       this.raised.add(item);
+    }
+  }
+
+  /**
+   * A contact wire is dark, and lost against a dark vehicle behind it: there, and only there, its
+   * upper edge is a pixel lighter. `bodies` are the vehicles as they were just drawn.
+   */
+  gleam(bodies: readonly ScreenBody[]) {
+    for (const item of this.items.values()) {
+      if (!item.contact) continue;
+      const z = item.view.zIndex,
+        pts = item.contact.flatMap((s) => s.pts),
+        x0 = Math.min(...pts.map((p) => p.x)),
+        x1 = Math.max(...pts.map((p) => p.x)),
+        y0 = Math.min(...pts.map((p) => p.y)),
+        y1 = Math.max(...pts.map((p) => p.y)),
+        near = bodies.filter(
+          (b) =>
+            b.z < z &&
+            Math.min(b.a.x, b.b.x) - 24 < x1 &&
+            Math.max(b.a.x, b.b.x) + 24 > x0 &&
+            Math.min(b.a.y, b.b.y) - 40 < y1 &&
+            Math.max(b.a.y, b.b.y) + 24 > y0,
+        ),
+        on = near.map((b) => [b.a.x, b.a.y, b.b.x, b.b.y].map(Math.round).join()).join(';');
+      if (on !== (item.gleamOn ?? '')) {
+        item.gleamOn = on;
+        const lit: Stroke[] = item.contact.flatMap((s) =>
+          stretches(s, near)
+            .filter((p) => p.over)
+            .map((p) => ({
+              pts: p.pts.map((q) => ({ x: q.x, y: q.y - GLEAM_UP })),
+              width: GLEAM_WIDTH,
+            })),
+        );
+        if (lit.length && !item.gleam) {
+          item.gleam = this.stroked(lit, GLEAM_TINT);
+          item.gleam.alpha = GLEAM_ALPHA;
+        } else item.gleam?.set(lit);
+      }
+      if (item.gleam) {
+        item.gleam.rescale(this.scale);
+        item.gleam.zIndex = z + 0.0007;
+      }
     }
   }
 
