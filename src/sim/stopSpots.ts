@@ -132,7 +132,7 @@ export interface GoalStop {
   /** the gates such rails can start from, where there are none */
   gates: { x: number; y: number }[];
   /** rails to good ground for it, where the ones there are pass none */
-  line?: GateLinePlan | null;
+  line?: (GateLinePlan & { at: { x: number; y: number } }) | null;
 }
 
 /** The further yard a goal waits for; a depot has a place of its own (`depotSpot`). */

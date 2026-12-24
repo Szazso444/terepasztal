@@ -16,7 +16,7 @@ import { saleForMoney, type Fix, type SupplyAdvice } from '../sim/supplyAdvice';
 import { goalPlan, sendDepot, stationPrice, type Blocker, type TrainGoal } from '../sim/trainGoal';
 import { stepBlocker } from '../ui/goalCardView';
 import { firstLineStops } from '../ui/depotView';
-import { depotSpot, goalStop } from '../sim/stopSpots';
+import { depotSpot, goalStop, stopAt } from '../sim/stopSpots';
 import { craftTier } from '../gacha/crafting';
 import { itemKind } from '../gacha/items';
 import { STATION_DEFS, stationDef, stationGates, type Station } from '../sim/stations';
@@ -417,9 +417,44 @@ export class ObedientPlayer extends LoopPlayer {
     return done || `no spot for ${id}`;
   }
 
+  /**
+   * A yard on the good ground the game marks, from the rails a train runs on already: beside them,
+   * or at the end of a branch, as a player lays one with a switch.
+   */
+  private branchTo(id: string): boolean {
+    const { builder, fleet } = this.w;
+    const ways = this.w.fleet.trains.flatMap((t) => {
+      const depot = t.depotId === null ? undefined : builder.stationById(t.depotId);
+      const gate = depot && fleet.gateOfOwn(t);
+      if (!depot || !gate) return [];
+      const stop = stopAt(depot, id, { builder, fleet }, Math.ceil(t.length) + 3, [gate]);
+      const at = stop.spots[0] ?? stop.line?.at;
+      return at ? [{ stop, at, ground: this.factor(at, id) }] : [];
+    });
+    ways.sort((a, b) => b.ground - a.ground);
+    for (const { stop, at } of ways.slice(0, 2)) {
+      if (!stop.line) {
+        if (stop.spots.some((v) => this.tryStation(id, v))) return true;
+        continue;
+      }
+      for (const [good, v] of Object.entries(stop.line.cost)) {
+        const lack = Math.ceil(v - this.bank.get(good));
+        if (lack > 0) this.purchase(good, lack);
+      }
+      if (!builder.placeLine(stop.line.pieces)) continue;
+      for (const t of stop.line.pieces) this.railSet.add(k(t));
+      this.act(`branched off with ${stop.line.pieces.length} track`);
+      if (this.tryStation(id, at)) return true;
+    }
+    return false;
+  }
+
   /** A station beside the track, on the best ground; the track is run out to better ground. */
   private placeStationNear(id: string): string {
     if (stationDef(id).terrain && stationDef(id).produces.length && !stationDef(id).staple) {
+      const why = this.cannotPay(id);
+      if (why) return why;
+      if (this.branchTo(id)) return 'laid track and placed';
       const done = this.placeYard(this.depot, id);
       if (done.endsWith('placed')) return done;
     }

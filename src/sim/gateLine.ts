@@ -109,6 +109,8 @@ const WAY = 0.04;
 const ENOUGH_GROUND = 1.5;
 /** What a switch in rails that lie there counts for against so many tiles more. */
 const SWITCH = 3;
+/** The longest line laid in one step, tiles: round a lake it is a good deal more than the distance. */
+const WAY_MOST = 42;
 /** Places tried before the search gives up. */
 const TRIES = 20;
 
@@ -209,7 +211,7 @@ export function planGroundLine(
         if (!tiles || !tiles.some((t) => t.x === stop.x && t.y === stop.y)) continue;
         if (!best || tiles.length < best.tiles.length) best = { tiles };
       }
-    if (!best || best.tiles.length < least || best.tiles.length > GROUND_FAR + least) continue;
+    if (!best || best.tiles.length < least || best.tiles.length > WAY_MOST) continue;
     const plan = planLine(best.tiles, cls);
     if (!plan.ok) continue;
     const pieces: LinePiece[] = plan.pieces.map((p) => ({
