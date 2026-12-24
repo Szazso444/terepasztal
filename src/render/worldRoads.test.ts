@@ -4,6 +4,7 @@
  * hands it every road; the level-crossing deck it lays over track, in its own layer; and the
  * nature it hides under a road and shows again when the road goes.
  */
+import { lonely } from './land/places';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Container, Mesh, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
@@ -914,9 +915,11 @@ function runOps(ops: Op[]) {
     for (const k of propTiles)
       for (const s of inside.propSprites.get(k) ?? []) {
         const kind = kindOf.get(s)!,
-          railed = scene.track.has(k) && kind === 'wheat';
+          railed = scene.track.has(k) && kind === 'wheat',
+          // a small thing strewn over open land shows in some stretches only
+          alone = lonely(w.map, k % SIZE, Math.floor(k / SIZE), { kind } as PropInstance);
         expect(s.visible, `${kind} on ${at(k)} ${where}`).toBe(
-          !railed && (!scene.roads.has(k) || DEPOSITS.has(kind)),
+          !railed && !alone && (!scene.roads.has(k) || DEPOSITS.has(kind)),
         );
       }
     // (the ground beside road or track is thinned, see clusters.ts: a neighbour of one may lose

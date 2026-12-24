@@ -10,6 +10,7 @@ import {
 } from 'pixi.js';
 import { buildTuftMeshes } from './grassTufts';
 import { GrassWind } from './grassWind';
+import type { Season } from '../sim/weather';
 import type { WindState } from '../sim/wind';
 import { type LandscapeMap } from './landscapeModel';
 import { hiddenBy } from './cliffFace';
@@ -236,6 +237,8 @@ export class Landscape {
   private tint = 0xffffff;
   /** how much of the ground the winter's snow covers, 0..1 */
   private snow = 0;
+  /** what grows and lies on the ground follows it (land/ground.ts) */
+  private season: Season = 'summer';
   private dirtyTiles: { x: number; y: number }[] = [];
   /** Where the ground moved or was first painted since `takeChanged`; null: anywhere. */
   private changed: TileBox[] | null = null;
@@ -582,7 +585,7 @@ export class Landscape {
   }
   /** The season of the ground, as one word: its colour and its snow. */
   private get look() {
-    return `${this.tint},${this.snow}`;
+    return `${this.tint},${this.snow},${this.season}`;
   }
   /** The picture chunk `c` shows goes over it and fades out; it is let go when it has. */
   private fadeOut(c: Chunk) {
@@ -706,6 +709,7 @@ export class Landscape {
         version: this.version,
         tint: this.tint,
         snow: this.snow,
+        season: this.season,
         city: [...this.city],
         doorsteps: this.doorsteps,
         yards: this.yards,
@@ -1044,8 +1048,10 @@ export class Landscape {
     return true;
   }
   /** The season's colour over the ground, and how much of it the winter's snow covers (0..1). */
-  setTint(tint: number, snow = 0) {
-    if ((tint === this.tint && snow === this.snow) || this.failed) return;
+  setTint(tint: number, snow = 0, season: Season = this.season) {
+    if (tint === this.tint && snow === this.snow && season === this.season) return;
+    if (this.failed) return;
+    this.season = season;
     this.tint = tint;
     this.snow = snow;
     this.invalid = true;

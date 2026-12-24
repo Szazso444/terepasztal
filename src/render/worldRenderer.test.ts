@@ -1,4 +1,5 @@
 import { onBeam } from '../art/trackIllustrated';
+import { lonely } from './land/places';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   Container,
@@ -1878,7 +1879,11 @@ function checkMixedTile(props: PropInstance[], piece: TrackPiece) {
     for (const [kind, f] of MIXED_FRAMES) {
       // under a guideway beam nothing on the tile shows: it would show through the beam
       const want = inMap.filter(
-        (p) => p.kind === kind && !(railed && (kind === 'wheat' || beamed)),
+        (p) =>
+          p.kind === kind &&
+          !(railed && (kind === 'wheat' || beamed)) &&
+          // a small thing strewn over open land shows in some stretches only (land/places.ts)
+          !lonely(world.map, TILE.x, TILE.y, p),
       );
       expect(drawn(world, f.texture).map(whereIs).sort(byText), `${stage}: ${kind} drawn`).toEqual(
         want.map((p) => placed(world, p.ox, p.oy)).sort(byText),

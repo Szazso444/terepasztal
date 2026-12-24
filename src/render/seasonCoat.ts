@@ -114,11 +114,15 @@ export function coatOf(key: string): Coat {
   if (group === 'structures') return 'built';
   // the boards of a level crossing are swept with the road
   if (group === 'track') return name.startsWith('level_crossing') ? 'none' : 'track';
-  return (LISTS[group] ?? []).find(([, of]) => of.test(name))?.[0] ?? 'none';
+  // a biome's own pictures (tools/land-sprites.mjs) are asked as the wild plants are
+  const list = LISTS[group] ?? (group.startsWith(LAND) ? PLANTS : []);
+  return list.find(([, of]) => of.test(name))?.[0] ?? 'none';
 }
 
 /** The pages whose frames are drawn from the page itself. */
 const PAGES = new Set(['props', 'dressing', 'banks', 'searocks']);
+/** What the names of the biomes' own groups start with. */
+const LAND = 'land_';
 /** The pages with a mask of the roofs (assets/source/season-2026-12-23). */
 const MASKED = new Set(['structures']);
 
@@ -417,7 +421,7 @@ export class SeasonCoat {
     source: TextureSource,
     frames: Record<string, { x: number; y: number; w: number; h: number }>,
   ): TextureSource {
-    if (!PAGES.has(page)) return source;
+    if (!PAGES.has(page) && !page.startsWith(LAND)) return source;
     const { pixelWidth: w, pixelHeight: h } = source;
     return this.dress(source, coatFrames(frames, w, h, MASKED.has(page)), page);
   }

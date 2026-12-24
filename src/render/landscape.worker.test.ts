@@ -568,12 +568,10 @@ describe('the painter with a town on the flat, on a hill and above the snow line
         }
       }
     }
-    // the map with no town has scatter where the paving lies (606 tufts, 37 stones), and the town
-    // keeps what is beyond it (1054 and 50)
-    expect(taken.tuft, 'tufts the paving takes').toBeGreaterThan(300);
-    expect(taken.stone, 'stones the paving takes').toBeGreaterThan(15);
-    expect(kept.tuft, 'tufts beyond the fringe').toBeGreaterThan(500);
-    expect(kept.stone, 'stones beyond the fringe').toBeGreaterThan(20);
+    // the map with no town has scatter where the paving lies, and the town keeps what is beyond it;
+    // the stones of open land are strokes of the ground (land/ground.ts), which the paving covers
+    expect(taken.tuft, 'tufts the paving takes').toBeGreaterThan(100);
+    expect(kept.tuft, 'tufts beyond the fringe').toBeGreaterThan(200);
   });
 });
 
@@ -1120,8 +1118,8 @@ describe('the painter with roads', () => {
         expect(painter.onCore(tx, ty, Math.round(ty) * map.w + Math.round(tx))).toBe(false);
       }
     }
-    expect(taken).toBeGreaterThan(20);
-    expect(kept).toBeGreaterThan(300);
+    expect(taken).toBeGreaterThan(10);
+    expect(kept).toBeGreaterThan(200);
     // tufts may stand on the soft edge
     expect(edge).toBeGreaterThan(0);
   }, 30_000);

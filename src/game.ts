@@ -2646,7 +2646,7 @@ export class Game implements UiHost {
     if (s === this.season && !force) return;
     this.season = s;
     const fx = SEASON_FX[s];
-    this.world.setSeasonTint(fx.ground, fx.props, fx.snow);
+    this.world.setSeasonTint(fx.ground, fx.props, fx.snow, s);
     this.coat.turn(s, force);
     for (const st of this.builder.stations) this.yieldNow(st);
   }

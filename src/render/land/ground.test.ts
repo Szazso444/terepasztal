@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { emptyMap } from '../../world/mapgen';
+import { Biome, Terrain, type GameMap } from '../../world/tiles';
+import { Material } from '../landscapeModel';
+import { SEASONS } from '../../sim/weather';
+import { FORMS, LandPainter, swells, type Spot } from './ground';
+import { LANDS } from './index';
+import { stampsOf } from './strokes';
+
+/** A flat land, grass to the left and desert to the right of a border along the world's x = 24. */
+function world(originX = 0, originY = 0): GameMap {
+  const map = emptyMap(5, 48, 40, Terrain.Grass, originX, originY);
+  for (let y = 0; y < map.h; y++)
+    for (let x = 24 - originX; x < map.w; x++) {
+      const i = y * map.w + x;
+      map.biome[i] = Biome.Desert;
+      map.terrain[i] = Terrain.Sand;
+    }
+  return map;
+}
+/** A sheet of ten plain cells, each of one colour. */
+const CELL = 16,
+  sheet = new Uint8ClampedArray(CELL * CELL * 10 * 4);
+for (let m = 0; m < 10; m++)
+  for (let k = 0; k < CELL * CELL; k++)
+    sheet.set([20 * m, 200 - 15 * m, 90, 255], (m * CELL * CELL + k) * 4);
+
+/** Lays out a chunk and gives its strokes and colours at world pixels. */
+function lay(map: GameMap, x: number, y: number, w = 8, h = 8) {
+  const land = new LandPainter(map, undefined, LANDS, 'summer'),
+    left = (x - y - h) * 32 - 4,
+    top = (x + y - 1) * 16 - 5,
+    width = (w + h) * 32 + 8,
+    height = (w + h) * 16 + 12;
+  land.begin({ x, y, w, h }, { left, top, width, height, scale: 1 }, null, () => true);
+  return {
+    land,
+    at(px: number, py: number) {
+      const tx = (px + 0.5) / 64 + (py + 0.5) / 32,
+        ty = (py + 0.5) / 32 - (px + 0.5) / 64,
+        wx = tx + map.originX,
+        wy = ty + map.originY,
+        color = [0, 0, 0];
+      land.at(wx, wy);
+      land.colour(sheet, wx < 24 ? Material.Grass : Material.Desert, wx, wy, color);
+      const blade = land.strokes((py - top) * width + px - left, color, 1);
+      return [...color, blade];
+    },
+  };
+}
+
+describe('the ground of the open land', () => {
+  it('has a form between -1 and 1 that uses its range, at three sizes, the same each time', () => {
+    let low = 1,
+      high = -1;
+    for (let k = 0; k < 4000; k++) {
+      const x = (k % 80) * 3.1 - 90,
+        y = Math.floor(k / 80) * 3.7 - 60,
+        s = swells(x, y);
+      expect(Math.abs(s.form)).toBeLessThanOrEqual(1);
+      expect(swells(x, y)).toEqual(s);
+      low = Math.min(low, s.form);
+      high = Math.max(high, s.form);
+    }
+    expect(low).toBeLessThan(-0.6);
+    expect(high).toBeGreaterThan(0.6);
+    expect(FORMS.reduce((sum, f) => sum + f.share, 0)).toBeCloseTo(1);
+  });
+
+  it('gives every biome two to four grounds in every season, each with rules and strokes that exist', () => {
+    const spot: Spot = {
+      ...{ wx: 3, wy: 4, form: 0, big: 0, mid: 0, small: 0, calm: 1 },
+      ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0 },
+    };
+    for (const [material, book] of LANDS)
+      for (const season of SEASONS) {
+        const { layers } = book(season);
+        expect(layers.length, `${material}`).toBeGreaterThanOrEqual(2);
+        expect(layers.length, `${material}`).toBeLessThanOrEqual(5);
+        layers.forEach((layer, q) => {
+          if (q) expect(Number.isFinite(layer.lies?.(spot)), `${material} ${q}`).toBe(true);
+          for (const uses of [layer.body ?? [], layer.finds ?? []]) {
+            let sum = 0;
+            for (const use of uses) {
+              expect(stampsOf(use.shape, 1, 1).length).toBeGreaterThan(0);
+              sum += typeof use.share === 'number' ? use.share : use.share(spot);
+            }
+            // a gathered stroke is thicker in its stretch: leave room for the others
+            expect(sum, `${material} ${q}`).toBeLessThanOrEqual(1.1);
+          }
+        });
+      }
+  });
+
+  it('paints two chunks alike where they meet, strokes too', () => {
+    const map = world(-9, 9),
+      a = lay(map, 16, 16),
+      b = lay(map, 24, 16);
+    // along the line x = 23.5 of the map, between the two
+    let strokes = 0;
+    for (let y = 16.5; y < 22.5; y += 0.09) {
+      const px = Math.floor((23.5 - y) * 32),
+        py = Math.floor((23.5 + y) * 16),
+        here = a.at(px, py),
+        there = b.at(px, py);
+      here.forEach((v, c) => expect(v).toBeCloseTo(there[c], 3));
+      if (here[3] > 0) strokes++;
+    }
+    expect(strokes).toBeGreaterThan(5);
+  });
+
+  it('paints a place in the world the same whatever the map starts at', () => {
+    const a = lay(world(0, 0), 8, 8),
+      b = lay(world(-8, -8), 16, 16);
+    for (let k = 0; k < 200; k++) {
+      const x = 9 + ((k * 7) % 60) / 10,
+        y = 9 + ((k * 13) % 60) / 10,
+        one = a.at(Math.floor((x - y) * 32), Math.floor((x + y) * 16)),
+        // the second map starts 8 tiles further left and up: 256 pixels down its own picture
+        two = b.at(Math.floor((x - y) * 32), Math.floor((x + y) * 16) + 256);
+      one.forEach((v, c) => expect(v).toBeCloseTo(two[c], 3));
+    }
+  });
+
+  it('knits two countries together: the border wanders over more than a tile and no further than three', () => {
+    const map = world(),
+      { land, at } = lay(map, 20, 8, 8, 24);
+    const where: number[] = [];
+    for (let y = 10; y < 30; y += 0.5) {
+      let last = 0;
+      for (let x = 20.5; x < 27.4; x += 0.1) {
+        at(Math.floor((x - y) * 32), Math.floor((x + y) * 16));
+        if (land.sandy < 0.5) last = x;
+      }
+      where.push(last);
+    }
+    expect(Math.max(...where) - Math.min(...where)).toBeGreaterThan(1);
+    for (const x of where) expect(Math.abs(x - 23.5)).toBeLessThan(6.6);
+  });
+});

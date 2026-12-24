@@ -283,18 +283,22 @@ function sunned(png) {
   return png;
 }
 
-/** The finished frames of one sheet, { key, png, ax, ay }. */
-export function finishSheet(sheet, cells, pieces) {
+/** The finished frames of one sheet, { key, png, ax, ay }; `group` starts their keys. */
+export function finishSheet(sheet, cells, pieces, group = 'isle') {
   return pieces.flatMap((piece, i) => {
     const cut = cutCell(cell(sheet, cells, cells, i)),
       w = piece.width * RESOLUTION,
       h = Math.round((cut.height * w) / cut.width),
       out = blank(w + 2 * PAD, h + 2 * PAD);
     PNG.bitblt(lanczos(cut, w, h), out, 0, 0, w, h, PAD, PAD);
-    const png = capPng(sharpen(piece.kind === 'rock' ? sunned(out) : out)).png,
+    const png = capPng(sharpen(piece.kind === 'rock' && group === 'isle' ? sunned(out) : out)).png,
       ax = piece.kind === 'trunk' ? footOf(png) : png.width / 2,
       ay = png.height - PAD - Math.round(piece.foot * w),
-      frame = (suffix, f) => ({ key: `isle/${piece.id}${suffix}`, ...f, png: capPng(f.png).png });
+      frame = (suffix, f) => ({
+        key: `${group}/${piece.id}${suffix}`,
+        ...f,
+        png: capPng(f.png).png,
+      });
     if (piece.kind === 'small') return [frame('', { png: capPng(grounded(png)).png, ax, ay })];
     const cast = frame('_shade', castOf(png, ax, ay));
     if (piece.kind !== 'rock') return [frame('', { png, ax, ay }), cast];

@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import banks from '../../../public/assets/banks.json';
+import dressing from '../../../public/assets/dressing.json';
+import isle from '../../../public/assets/isle.json';
+import props from '../../../public/assets/props.json';
+import { levelAt } from '../../world/elevation';
+import { generateMap } from '../../world/mapgen';
+import { Biome, Terrain, type GameMap } from '../../world/tiles';
+import type { IslePiece } from '../isle';
+import type { BankContext } from '../riverBank';
+import { LAND_PICTURES, PLACE_BOOKS, lonely, placeAt, placesFor } from './places';
+
+const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
+const OPEN: number[] = [Terrain.Grass, Terrain.Hill, Terrain.Sand];
+type Set1 = IslePiece & { tx: number; ty: number };
+
+function all(map: GameMap, ctx = open) {
+  const out: Set1[] = [];
+  for (let ty = 0; ty < map.h; ty++)
+    for (let tx = 0; tx < map.w; tx++)
+      for (const p of placesFor(map, tx, ty, ctx)) out.push({ ...p, tx, ty });
+  return out;
+}
+
+describe('the places and drifts of open land', () => {
+  const maps = [4242, 7, 91].map((seed) => generateMap(seed, { w: 96, h: 96 }));
+  const set = maps.map((map) => all(map));
+
+  it('has a picture for every piece of every table', () => {
+    const shipped: Record<string, unknown> = {
+      ...banks.frames,
+      ...dressing.frames,
+      ...isle.frames,
+      ...props.frames,
+    };
+    for (const id of LAND_PICTURES) expect(shipped, id).toHaveProperty([id]);
+  });
+
+  it('keeps every piece of a place within two tiles of its middle', () => {
+    // a tile looks two tiles round for the places it holds a part of
+    for (const [name, book] of Object.entries(PLACE_BOOKS))
+      for (const place of book.places)
+        for (const p of place.pieces)
+          expect(
+            Math.max(Math.abs(p.x), Math.abs(p.y)),
+            `${name} ${place.name} ${p.id}`,
+          ).toBeLessThan(1.5);
+  });
+
+  it('stands on open dry land, each piece on its own tile, and leaves most of it bare', () => {
+    maps.forEach((map, m) => {
+      let land = 0;
+      for (const t of map.terrain) if (OPEN.includes(t)) land++;
+      const tiles = new Set(set[m].map((p) => p.ty * map.w + p.tx));
+      expect(tiles.size).toBeGreaterThan(land * 0.04);
+      expect(tiles.size).toBeLessThan(land * 0.35);
+      for (const p of set[m]) {
+        const i = p.ty * map.w + p.tx;
+        expect(OPEN).toContain(map.terrain[i]);
+        expect(map.biome[i], p.id).not.toBe(Biome.Beach);
+        // clearing the tile clears the piece
+        expect([Math.round(p.x) + 0, Math.round(p.y) + 0]).toEqual([p.tx, p.ty]);
+      }
+    });
+  });
+
+  it('is the same however often and in whatever order it is asked, and after the world grew', () => {
+    const [map] = maps,
+      again = generateMap(4242, { w: 96, h: 96 });
+    for (let y = map.h - 1; y >= 0; y--)
+      for (let x = map.w - 1; x >= 0; x--) placesFor(again, x, y, open);
+    expect(all(again)).toEqual(set[0]);
+    // the same land with a rim of 16 tiles more on two sides: what stood keeps its place in the world
+    const wide = 16,
+      w = map.w + wide,
+      h = map.h + wide,
+      grown: GameMap = {
+        ...map,
+        w,
+        h,
+        originX: map.originX - wide,
+        originY: map.originY - wide,
+        props: new Map(),
+      };
+    const planes = ['terrain', 'biome', 'climate', 'generatedLevel'] as const;
+    for (const plane of planes) {
+      const from = map[plane];
+      if (!from) continue;
+      const to = new (from.constructor as Uint8ArrayConstructor)(w * h);
+      for (let y = 0; y < map.h; y++)
+        for (let x = 0; x < map.w; x++) to[(y + wide) * w + x + wide] = from[y * map.w + x];
+      grown[plane] = to as never;
+    }
+    for (const [i, list] of map.props)
+      grown.props.set((Math.floor(i / map.w) + wide) * w + (i % map.w) + wide, list);
+    for (let y = 12; y < map.h - 12; y++)
+      for (let x = 12; x < map.w - 12; x++) {
+        const was = placesFor(map, x, y, open),
+          is = placesFor(grown, x + wide, y + wide, open);
+        expect(is.map((p) => [p.id, +(p.x - wide).toFixed(6), +(p.y - wide).toFixed(6)])).toEqual(
+          was.map((p) => [p.id, +p.x.toFixed(6), +p.y.toFixed(6)]),
+        );
+      }
+  });
+
+  it('gives way to whatever is built, paved or decked, a place too', () => {
+    maps.forEach((map, m) => {
+      const p = set[m][Math.floor(set[m].length / 2)];
+      for (const rule of ['occupied', 'paved', 'deck'] as const) {
+        const ctx = { ...open, [rule]: (x: number, y: number) => x === p.tx && y === p.ty };
+        expect(placesFor(map, p.tx, p.ty, ctx)).toEqual([]);
+        for (const q of all(map, ctx))
+          expect([Math.round(q.x), Math.round(q.y)]).not.toEqual([p.tx, p.ty]);
+      }
+    });
+  });
+
+  it('keeps two places apart and none on the edge of a level', () => {
+    for (const map of maps) {
+      const middles: [number, number][] = [];
+      for (let y = 0; y < map.h; y++)
+        for (let x = 0; x < map.w; x++)
+          if (placeAt(map, x, y)) {
+            middles.push([x, y]);
+            for (const [dx, dy] of [
+              [1, 0],
+              [0, 1],
+              [-1, 0],
+              [0, -1],
+            ])
+              expect(levelAt(map, x + dx, y + dy)).toBe(levelAt(map, x, y));
+          }
+      expect(middles.length).toBeGreaterThan(5);
+      const least = Math.min(...Object.values(PLACE_BOOKS).map((b) => b.apart));
+      middles.forEach(([ax, ay], n) => {
+        for (const [bx, by] of middles.slice(n + 1))
+          expect(Math.max(Math.abs(ax - bx), Math.abs(ay - by))).toBeGreaterThan(least);
+      });
+    }
+  });
+
+  it('gathers: a tile beside one with a drift has one far more often than any tile', () => {
+    maps.forEach((map, m) => {
+      const drift = set[m].filter((p) => /grass|flower|pop|ox|corn|clov|lup|heath|fern/.test(p.id)),
+        tiles = new Set(drift.map((p) => p.ty * map.w + p.tx)),
+        share = tiles.size / (map.w * map.h);
+      let beside = 0;
+      for (const i of tiles) if (tiles.has(i + 1)) beside++;
+      expect(beside / tiles.size).toBeGreaterThan(share * 3);
+    });
+  });
+
+  it('hides small things of the map on open land only, and never a tree or a deposit', () => {
+    for (const map of maps)
+      for (const [i, list] of map.props)
+        for (const p of list)
+          if (lonely(map, i % map.w, Math.floor(i / map.w), p)) {
+            expect(map.terrain[i]).not.toBe(Terrain.Forest);
+            expect([
+              'stump',
+              'log',
+              'fern',
+              'mushrooms',
+              'heather',
+              'dryshrub',
+              'flowers',
+              'bush',
+            ]).toContain(p.kind);
+          }
+  });
+});

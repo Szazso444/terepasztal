@@ -608,8 +608,12 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     d =
       (inside ? tiles[k + w + 1] : levelOf(tiles, w, h, fx + 1, fy + 1)) +
       (lift ? lift[k + w + 1] : 0),
-    edges = lift ? relief.narrow! : undefined,
-    // the levels the cell's softness is read from, without the glacier banks' lift
+    edges = lift ? relief.narrow! : undefined;
+  // most of a map is level: nothing to work out where the four tiles agree and no rail lies there
+  if (a === b && b === c && c === d && !relief.peaks?.size)
+    if (!relief.rails?.size || !relief.rails.has(Math.round(y) * w + Math.round(x)))
+      return relief.style.step * a;
+  const // the levels the cell's softness is read from, without the glacier banks' lift
     la = inside ? tiles[k] : levelOf(tiles, w, h, fx, fy),
     lb = inside ? tiles[k + 1] : levelOf(tiles, w, h, fx + 1, fy),
     lc = inside ? tiles[k + w] : levelOf(tiles, w, h, fx, fy + 1),
