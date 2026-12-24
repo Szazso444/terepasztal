@@ -328,7 +328,8 @@ export class LandPainter {
           my = Math.max(0, Math.min(mh - 1, y + ty0)),
           i = my * mw + mx;
         kinds[y * tw + x] = kindOf(map, i);
-        labels[y * tw + x] = materialAt(map, mx, my);
+        const own = materialAt(map, mx, my);
+        labels[y * tw + x] = own === Material.Rock ? stoneFill(map, i) : own;
         if (!levels) continue;
         for (let dy = -1; dy <= 1; dy++)
           for (let dx = -1; dx <= 1; dx++) {
