@@ -3,7 +3,16 @@ import { Container } from 'pixi.js';
 import { tileToWorld, type Vec2 } from '../engine/iso';
 import { OverheadLines } from './overheadLines';
 import { M_PX, WIRE_M, type OverheadPlan, type WirePoint } from './overheadPlan';
-import { FOLDED_M, Pantographs, footOf, pantographPose, type PantographFit } from './pantograph';
+import { PANTOGRAPH } from '../art/electric';
+import {
+  FOLDED_M,
+  Pantographs,
+  footOf,
+  pantographPicture,
+  pantographPose,
+  stepOf,
+  type PantographFit,
+} from './pantograph';
 import type { Ground } from './slope';
 
 const FIT: PantographFit = { at: -0.95, roof: 3.9, kind: 'arm' };
@@ -62,6 +71,12 @@ describe('the pantograph', () => {
           over = tileToWorld(wire.x, wire.y).y + rail(wire.x, wire.y) - WIRE_M * M_PX;
         expect(Math.abs(pose.head.y - over)).toBeLessThan(0.5);
         expect(Math.abs(pose.head.x - tileToWorld(wire.x, wire.y).x)).toBeLessThan(0.5);
+        // the picture's bow stands its step's height over the feet it is put at
+        const picture = pantographPicture(FIT.kind, angle, pose),
+          bow = picture.y - PANTOGRAPH.steps[picture.step] * M_PX;
+        expect(Math.abs(bow - over)).toBeLessThan(0.5);
+        // and the shift off the roof is no more than half a step
+        expect(Math.abs(picture.y - pose.base.y)).toBeLessThan(0.2 * M_PX);
       }
   });
 
@@ -80,6 +95,24 @@ describe('the pantograph', () => {
       ).toBeLessThan(0.1);
       expect(pose.base.y - pose.head.y).toBeCloseTo(FOLDED_M * M_PX, 6);
     }
+  });
+
+  it('rises through the steps and stands on the roof folded', () => {
+    const carrier = { x: 10, y: 10, angle: 0, ground: { dz: 0, sgx: 0, sgy: 0 } },
+      foot = footOf(carrier, FIT.at),
+      w = tileToWorld(foot.x, foot.y),
+      wire = { sx: w.x, sy: w.y - WIRE_M * M_PX },
+      steps = [0, 0.2, 0.4, 0.6, 0.8, 1].map(
+        (u) => pantographPicture('arm', 0, pantographPose(carrier, FIT, wire, u)).step,
+      ),
+      folded = pantographPose(carrier, FIT, wire, 0),
+      picture = pantographPicture('arm', 0, folded);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(steps[0]).toBe(0);
+    expect(steps.at(-1)).toBe(stepOf(WIRE_M - FIT.roof));
+    expect([picture.x, picture.y]).toEqual([folded.base.x, folded.base.y]);
+    // a knee to the front is the picture of the other way round
+    expect(pantographPicture('arm', 0, folded, true).frame).toBe('pantograph/arm_24_0');
   });
 
   it('rises in about a second under a wire it can use, and folds without one', () => {

@@ -1,10 +1,13 @@
 /**
- * The pantographs of electric engines, drawn in code over their pictures: the foot stands on the
- * roof (`pantographs` in locoFit.json), the head meets the contact wire of overheadLines.ts. It
- * rises in about a second where the engine can draw from the wire over it and folds where it
- * cannot. Running, it throws a small spark now and then, more of them in winter.
+ * The pantographs of electric engines, their rendered pictures (the atlas group `pantograph`) over
+ * the engines' own: the feet stand on the roof (`pantographs` in locoFit.json), the bow's top meets
+ * the contact wire of overheadLines.ts. It rises in about a second where the engine can draw from
+ * the wire over it, through the pictures' heights, and folds where it cannot. Running, it throws a
+ * small spark now and then, more of them in winter.
  */
-import { Container, type Texture } from 'pixi.js';
+import { Container, Sprite, type Texture } from 'pixi.js';
+import { PANTOGRAPH, pantographBaseFrame, pantographFrame } from '../art/electric';
+import type { AtlasRegistry } from '../engine/atlas';
 import { tileToWorld, type Vec2 } from '../engine/iso';
 import locoFitJson from '../data/locoFit.json';
 import type { Collector } from '../data/content';
@@ -25,7 +28,7 @@ export interface PantographFit {
   painted?: boolean;
   /** metres above the rail where its foot stands */
   roof: number;
-  kind: 'arm' | 'diamond' | 'pole';
+  kind: 'arm' | 'diamond';
   /** a single arm's knee points ahead instead of to the rear */
   kneeForward?: boolean;
 }
@@ -50,9 +53,6 @@ export function pantographsOf(id: string): readonly PantographFit[] {
 export const FOLDED_M = 0.35;
 /** Seconds to rise or fold. */
 export const RISE_S = 1;
-/** Half the bow's width and how far its bent horns reach past it, metres. */
-const HEAD_HALF_M = 0.8,
-  HORN_M = 0.32;
 /** Sparks a second while running, and in winter. */
 const SPARKS = 0.6,
   WINTER_SPARKS = 2.5;
@@ -60,33 +60,23 @@ const SPARK_S = 0.09;
 const SPARK_PAINTS = [0xffffff, 0x8fc8ff];
 let sparkPaints: Texture | null = null;
 
-/** Its paints, the columns of one strip texture. */
-const EDGE = 0,
-  STEEL = 1,
-  LIT = 2,
-  INSULATOR = 3,
-  FRAME = 4;
-// mid grey steel, lit from the upper left; the frame as dark as the roofs
-const PAINTS = [0x2b3038, 0x7d8793, 0xb9c2cb, 0x5e3a33, 0x3a3e45];
-let paints: Texture | null = null;
-
-/** The insulators' and the base frame's half length and half width, metres. */
-const FRAME_M = { long: 0.5, wide: 0.34, up: 0.17 };
-/** Where the frame's shadow lies from it on the roof, world px: the light is upper left. */
+/** The dark of the shadow it casts on the roof. */
+let shadowPaint: Texture | null = null;
+/** The half length of the base frame and of its shadow, metres. */
+const FRAME_LONG_M = 0.5;
+/** Where the shadow lies from what casts it, world px: the light is upper left. */
 const SHADOW_OFF = { x: 1.8, y: 1.1 };
 
 /** Where one pantograph is drawn, in world px. */
 export interface PantographPose {
   /** the foot, on the roof */
   base: Vec2;
-  /** the middle of the head */
+  /** where the bow's top is to be */
   head: Vec2;
-  /** the ends of the head bar */
-  bar: [Vec2, Vec2];
   /** screen px of one tile towards the vehicle's front, on its roof */
   along: Vec2;
-  /** and of one tile across it */
-  across: Vec2;
+  /** how far it has risen, 0 to 1, eased */
+  raised: number;
 }
 
 /** The engine's place this frame. */
@@ -130,100 +120,69 @@ export function pantographPose(
     u = wire ? lift * lift * (3 - 2 * lift) : 0,
     head = wire
       ? { x: folded.x + (wire.sx - folded.x) * u, y: folded.y + (wire.sy - folded.y) * u }
-      : folded,
-    half = HEAD_HALF_M / TILE_M;
+      : folded;
+  return { base, head, along, raised: u };
+}
+
+/** The step whose height is nearest to `m` metres over the feet. */
+export function stepOf(m: number): number {
+  let best = 0;
+  PANTOGRAPH.steps.forEach((h, i) => {
+    if (Math.abs(h - m) < Math.abs(PANTOGRAPH.steps[best] - m)) best = i;
+  });
+  return best;
+}
+
+/**
+ * The picture of a pantograph on a vehicle heading `angle` and where its feet are put: on the roof
+ * while folded, and as it rises shifted so that the bow's top, at the height of the nearest step,
+ * comes to the pose's head. A knee to the front is the picture half a turn on.
+ */
+export function pantographPicture(
+  kind: PantographFit['kind'],
+  angle: number,
+  pose: PantographPose,
+  kneeForward = false,
+) {
+  const { base, head, raised } = pose,
+    step = stepOf((base.y - head.y) / M_PX),
+    top = base.y - PANTOGRAPH.steps[step] * M_PX;
   return {
-    base,
-    head,
-    bar: [
-      { x: head.x - across.x * half, y: head.y - across.y * half },
-      { x: head.x + across.x * half, y: head.y + across.y * half },
-    ],
-    along,
-    across,
+    frame: pantographFrame(kind, kneeForward ? angle + Math.PI : angle, step),
+    step,
+    x: base.x + (head.x - base.x) * raised,
+    y: base.y + (head.y - top) * raised,
   };
 }
 
 /**
- * The lines of a pantograph in world px from its foot: its soft shadow on the roof, the base frame
- * on its insulators, the arms through their knee, and the head square across the track with its
- * horns turned down, its middle where the wire is. The arms are steel bars that taper, each with a
- * dark lower edge and a lit upper one.
+ * The soft dark it casts on the roof, in world px from its foot: along the single arm's reach, and
+ * under the base frame where none is painted.
  */
-export function pantographStrokes(
+export function shadowStrokes(
   kind: PantographFit['kind'],
   pose: PantographPose,
   knee = -1,
   painted = false,
-) {
-  const { base, head, along, across } = pose,
-    top = { x: head.x - base.x, y: head.y - base.y },
-    /** `f` metres ahead of the foot, `l` across, `up` of the way to the head, `h` metres over it */
-    at = (f: number, l = 0, up = 0, h = 0): Vec2 => ({
-      x: (along.x * f + across.x * l) / TILE_M + top.x * up,
-      y: (along.y * f + across.y * l) / TILE_M + top.y * up - h * M_PX,
+): Stroke[] {
+  const at = (f: number): Vec2 => ({
+      x: (pose.along.x * f) / TILE_M + SHADOW_OFF.x,
+      y: (pose.along.y * f) / TILE_M + SHADOW_OFF.y,
     }),
-    out: Stroke[] = [],
-    line = (a: Vec2, b: Vec2, width: number, colour: number, taper = width) =>
-      out.push({ pts: [a, b], width, colour, taper }),
-    /** a steel bar from `from` px wide to `to` px: dark edge below, lit edge up and left */
-    bar = (a: Vec2, b: Vec2, from: number, to = from) => {
-      const off = (p: Vec2, d: number) => ({ x: p.x + d * 0.5, y: p.y + d });
-      line(off(a, from * 0.35), off(b, to * 0.35), from, EDGE, to);
-      line(a, b, from * 0.75, STEEL, to * 0.75);
-      line(off(a, -from * 0.25), off(b, -to * 0.25), from * 0.35, LIT, to * 0.35);
-    },
-    shade = (a: Vec2, b: Vec2, width: number, fade: number) => {
-      const on = (p: Vec2) => ({ x: p.x + SHADOW_OFF.x, y: p.y + SHADOW_OFF.y });
-      out.push({ pts: [on(a), on(b)], width, colour: EDGE, fade });
-    },
-    { long, wide, up } = FRAME_M,
-    /** how far along the roof the knee of a single arm stands, metres */
-    reach = knee * 1.6;
-  if (kind === 'arm') shade(at(-knee * 0.4, 0), at(reach, 0), 1.4, 0.3);
-  // the frame on its four insulators, and the dark it casts where it stands
-  if (!painted) {
-    shade(at(-long, 0), at(long, 0), 3.6, 0.3);
-    for (const l of [-wide, wide])
-      out.push({ pts: [at(-long, l), at(long, l)], width: 1.8, colour: EDGE, fade: 0.45 });
-    for (const f of [-long, long])
-      for (const l of [-wide, wide]) line(at(f, l), at(f, l, 0, up), 0.9, INSULATOR, 0.7);
-    for (const l of [-wide, wide]) line(at(-long, l, 0, up), at(long, l, 0, up), 0.8, FRAME);
-    for (const f of [-long, long]) line(at(f, -wide, 0, up), at(f, wide, 0, up), 0.8, FRAME);
-  }
-  if (kind === 'pole') {
-    bar(at(-long, 0, 0, up), at(0, 0, 1), 1.3, 0.8);
-  } else if (kind === 'arm') {
-    // the lower arm runs back to a knee well behind the frame, the upper one forward to the bow:
-    // an open triangle against whatever stands behind
-    const joint = at(reach, 0, 0.52);
-    line(at(-knee * 0.1, 0, 0, up), at(reach * 0.8, 0, 0.45), 0.45, EDGE);
-    bar(at(-knee * 0.4, 0, 0, up), joint, 1.6, 1.15);
-    bar(joint, at(0, 0, 1), 1, 0.7);
-    line(at(reach, -0.14, 0.52), at(reach, 0.14, 0.52), 1.5, FRAME);
-  } else {
-    // a rhombus on edge along the track: two arms out to their knees, two back to the bow
-    for (const side of [-1, 1]) {
-      const joint = at(side * 1.35, 0, 0.52);
-      bar(at(side * 0.15, 0, 0, up), joint, 1.25, 0.95);
-      bar(joint, at(0, 0, 1), 0.9, 0.7);
-    }
-  }
-  // the bow square across the track, its horns bent out and down
-  const a = at(0, -HEAD_HALF_M, 1),
-    b = at(0, HEAD_HALF_M, 1);
-  bar(a, b, 1.15);
-  for (const side of [-1, 1]) {
-    const end = side < 0 ? a : b,
-      bend = at(0, side * (HEAD_HALF_M + HORN_M * 0.6), 1, -0.07);
-    line(end, bend, 0.75, STEEL);
-    line(bend, at(0, side * (HEAD_HALF_M + HORN_M), 1, -0.34), 0.75, EDGE, 0.55);
-  }
+    out: Stroke[] = [];
+  if (kind === 'arm')
+    out.push({ pts: [at(-knee * 0.4), at(knee * 1.6)], width: 1.4, colour: 0, fade: 0.3 });
+  if (!painted)
+    out.push({ pts: [at(-FRAME_LONG_M), at(FRAME_LONG_M)], width: 3.6, colour: 0, fade: 0.3 });
   return out;
 }
 
 interface Drawn {
-  view: StrokeMesh;
+  view: Container;
+  shadow: StrokeMesh;
+  /** the frame on its insulators, for a roof with none painted */
+  stand: Sprite | null;
+  arms: Sprite;
   /** its foot and its depth by the body it stands on, this frame */
   foot: Vec2;
   z: number;
@@ -258,6 +217,7 @@ export class Pantographs {
   constructor(
     private readonly layer: Container,
     private readonly lines: OverheadLines,
+    private readonly atlas?: Pick<AtlasRegistry, 'has' | 'get'>,
   ) {}
 
   private random() {
@@ -265,10 +225,25 @@ export class Pantographs {
     return this.seed / 2147483647;
   }
 
-  private make(): Drawn {
-    paints ??= stripTexture(PAINTS);
-    const view = this.layer.addChild(new StrokeMesh([], this.lines.screenScale, paints));
-    return { view, foot: { x: 0, y: 0 }, z: 0, lift: 0, wire: null };
+  private make(fit: PantographFit): Drawn {
+    shadowPaint ??= stripTexture([0x2b3038]);
+    const view = this.layer.addChild(new Container({ cullable: true })),
+      shadow = view.addChild(new StrokeMesh([], this.lines.screenScale, shadowPaint)),
+      stand = fit.painted ? null : view.addChild(new Sprite()),
+      arms = view.addChild(new Sprite());
+    return { view, shadow, stand, arms, foot: { x: 0, y: 0 }, z: 0, lift: 0, wire: null };
+  }
+
+  /** Show `frame` on `s` with its anchor at (x, y); nothing where the atlas lacks it. */
+  private show(s: Sprite, frame: string, x: number, y: number) {
+    s.visible = !!this.atlas?.has(frame);
+    if (!s.visible) return;
+    const f = this.atlas!.get(frame);
+    if (s.texture !== f.texture) {
+      s.texture = f.texture;
+      s.anchor.set(f.anchorX, f.anchorY);
+    }
+    s.position.set(x, y);
   }
 
   /** Draw the pantographs of the engine whose body sprite is `owner`. */
@@ -280,7 +255,7 @@ export class Pantographs {
     dt: number,
   ) {
     let list = this.drawn.get(owner);
-    if (!list) this.drawn.set(owner, (list = fits.map(() => this.make())));
+    if (!list) this.drawn.set(owner, (list = fits.map((f) => this.make(f))));
     fits.forEach((fit, i) => {
       const d = list[i];
       if (!d) return;
@@ -302,9 +277,13 @@ export class Pantographs {
       if (wire) d.wire = wire;
       else if (!d.lift) d.wire = null;
       const pose = pantographPose(carrier, fit, wire ?? d.wire, d.lift);
-      d.view.position.set(pose.base.x, pose.base.y);
-      d.view.rescale(this.lines.screenScale);
-      d.view.set(pantographStrokes(fit.kind, pose, fit.kneeForward ? 1 : -1, fit.painted));
+      const knee = fit.kneeForward ? 1 : -1,
+        picture = pantographPicture(fit.kind, carrier.angle, pose, fit.kneeForward);
+      d.shadow.position.set(pose.base.x, pose.base.y);
+      d.shadow.rescale(this.lines.screenScale);
+      d.shadow.set(shadowStrokes(fit.kind, pose, knee, fit.painted));
+      if (d.stand) this.show(d.stand, pantographBaseFrame(carrier.angle), pose.base.x, pose.base.y);
+      this.show(d.arms, picture.frame, picture.x, picture.y);
       d.view.visible = true;
       d.foot = foot;
       d.z = state.z + 0.012;
@@ -386,7 +365,7 @@ export class Pantographs {
   }
 
   drop(owner: Container) {
-    for (const d of this.drawn.get(owner) ?? []) d.view.destroy();
+    for (const d of this.drawn.get(owner) ?? []) d.view.destroy({ children: true });
     this.drawn.delete(owner);
   }
 }

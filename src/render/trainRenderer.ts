@@ -142,7 +142,7 @@ export class TrainRenderer {
   /** Tell the trains what hangs over them; `winter` makes the collectors spark more. */
   setOverhead(lines: OverheadLines, winter: () => boolean) {
     this.lines = lines;
-    this.pantographs = new Pantographs(this.layer, lines);
+    this.pantographs = new Pantographs(this.layer, lines, this.atlas);
     this.pantographs.winter = winter;
   }
   /** seconds since the last draw, for what moves by its own time */
