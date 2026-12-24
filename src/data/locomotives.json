@@ -1060,6 +1060,27 @@
     "tier": 4
   },
   {
+    "id": "hyperloop_pod",
+    "class": "submarine",
+    "name": "Hyperloop Pod",
+    "rarity": "SSR",
+    "type": "electric",
+    "era": "A sealed pod that rides in a pumped-out tube, with nothing to push through.",
+    "body": "electric_hs",
+    "paint": "white",
+    "bogieStyle": "none",
+    "speed": 10,
+    "power": 160,
+    "weight": 30,
+    "crew": 1,
+    "powerPerTile": 0.6,
+    "size": "medium",
+    "inCab": true,
+    "pushPull": true,
+    "gauge": "hyperloop",
+    "tier": 5
+  },
+  {
     "id": "maint_loco_branch",
     "class": "frigate",
     "name": "Maintenance Locomotive",

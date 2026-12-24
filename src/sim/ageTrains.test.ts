@@ -50,7 +50,12 @@ function haul(loco: LocoDef, wagon: WagonDef) {
   const kind = good === PEOPLE ? 'station' : 'town';
   const a = station(w, kind, 14, ROW - 1);
   const b = station(w, kind, 48, ROW - 1);
-  if (drawsWire(loco)) {
+  if (loco.gauge === 'hyperloop') {
+    // the tube takes no wire: a terminal on the line, on the grid, feeds it
+    station(w, 'tube_terminal', 52, ROW);
+    w.fleet.onGrid = () => true;
+    w.stores.grid.amounts.set('power', 10_000);
+  } else if (drawsWire(loco)) {
     for (let x = FROM; x <= TO; x++)
       if (!builder.placeSupply(x, ROW, 'catenary')) throw new Error(`no wire at ${x}`);
     for (let x = 6; x <= 58; x += 10) {

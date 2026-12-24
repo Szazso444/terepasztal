@@ -50,7 +50,7 @@ export type CargoClass = 'liquid' | 'mineral' | 'bulk' | 'people';
 export type LocoType = 'steam' | 'diesel' | 'electric';
 export type VehicleSize = 'tiny' | 'small' | 'medium' | 'large';
 /** Track gauge: narrow stock runs on narrow track only, regular stock never does. */
-export type Gauge = 'regular' | 'narrow' | 'maglev';
+export type Gauge = 'regular' | 'narrow' | 'maglev' | 'hyperloop';
 /**
  * Train class: the smallest track line a vehicle runs on (specs/track-classes.md). Corvette on
  * Narrow Gauge; Frigate, Destroyer and Cruiser on Branch, Main and Trunk Line and every bigger one
@@ -204,6 +204,8 @@ export interface WagonDef extends RenderedModelFields {
   paint: string;
   /** which cargo class the wagon carries; `accepts` is derived from it at load */
   carries: CargoClass;
+  /** of its class, the only cargo it takes (missing: all of the class) */
+  only?: string[];
   accepts?: string[];
   capacity: number;
   weight: number;
@@ -2031,7 +2033,9 @@ function finalize(b: ContentBundle): ContentBundle {
     locoFitJson as unknown as Record<string, LocoFit>,
   );
   for (const w of b.wagons)
-    w.accepts = b.cargo.filter((c) => c.class === w.carries).map((c) => c.id);
+    w.accepts = b.cargo
+      .filter((c) => c.class === w.carries && (!w.only || w.only.includes(c.id)))
+      .map((c) => c.id);
   return b;
 }
 

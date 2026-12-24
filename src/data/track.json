@@ -54,6 +54,12 @@
       "rotations": 2
     }
   },
+  "lineCost": {
+    "hyperloop": {
+      "straight": { "iron": 2, "electronics": 0.25 },
+      "crossing": { "iron": 3, "electronics": 0.25 }
+    }
+  },
   "terrainCost": {
     "grass": 1,
     "sand": 1.1,

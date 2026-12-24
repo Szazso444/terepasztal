@@ -2,18 +2,23 @@ import { content } from '../data/content';
 import {
   BUILDABLE_CLASSES,
   LINES,
+  TRACK_CLASSES,
   type TrackClass,
   type TrackItem,
   type TrackKind,
 } from '../world/track';
 import { STR } from '../strings';
+import { inGame } from '../sim/unlocks';
 
 /**
  * The toolbar lists track by type. One type is open at a time; inside it each shape has a fixed
  * slot (the number key that picks it), so a key means the same shape in every type.
  */
 export type TrackGroupId = TrackClass | 'bridges';
-export const TRACK_GROUPS: TrackGroupId[] = [...BUILDABLE_CLASSES, 'bridges'];
+export const TRACK_GROUPS: TrackGroupId[] = [
+  ...BUILDABLE_CLASSES.filter((c) => inGame(`line:${c}`)),
+  'bridges',
+];
 
 /** A bigger standard line, or a separate network, claims the pieces it shares with a smaller line. */
 const rank = (cls: TrackClass) => (LINES[cls].network === 'standard' ? LINES[cls].tier : 10);
@@ -34,7 +39,8 @@ const SHAPE_SLOT: Partial<Record<TrackItem['kind'], number>> = {
  * Slot in its type: 0 straight, 1 curve, 2 switch, 3 its own crossing, then its crossings with
  * the smaller lines, Branch Line first (4) and Main Line next (5). The three-way switch comes
  * after them (6). Maglev Guideway crosses every rail line, Narrow Gauge (4) to Trunk Line (7),
- * so its three-way switch comes after those (8).
+ * so its three-way switch comes after those (8). The Hyperloop Tube has no curves: its crossings
+ * over Narrow Gauge (1) to Maglev Guideway (5) follow its straight.
  */
 export function trackSlot(item: TrackItem): number {
   const maglev = trackGroupOf(item) === 'maglev';
@@ -42,6 +48,7 @@ export function trackSlot(item: TrackItem): number {
   const shape = SHAPE_SLOT[item.kind];
   if (shape !== undefined) return shape;
   const other = item.cls2 ?? item.cls;
+  if (item.kind === 'crossing' && item.cls === 'hyperloop') return 1 + TRACK_CLASSES.indexOf(other);
   if (item.kind !== 'crossing') return 4;
   if (other === item.cls) return 3;
   const group = trackGroupOf(item);

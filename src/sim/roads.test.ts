@@ -847,7 +847,8 @@ function broken(w: ReturnType<typeof site>): string {
     const d = builder.decorAt(x, y);
     if (d && !decorDef(d.id).onTrack) return `${at} on a ${d.id}`;
     const p = track.get(x, y);
-    if (!p) continue;
+    // the tube stands over a road: it is no crossing, and the road may run along under it
+    if (!p || (p.kind === 'straight' && p.cls === 'hyperloop')) continue;
     if (!takesARoad(p)) return `${at} on a ${p.kind} ${p.cls}`;
     for (const d of p.links[0])
       if (roads.has(x + DIR_DX[d], y + DIR_DY[d])) return `${at} along its track`;

@@ -35,7 +35,7 @@ import {
   buildingRecipe,
   worksUpgradeMax,
 } from '../sim/buildings';
-import { inGame } from '../sim/unlocks';
+import { inGame, trackKey } from '../sim/unlocks';
 import { offeredSwitches } from './recipeView';
 import { CARGO } from '../sim/cargo';
 import { SUPPLY_DEFS, SUPPLY_KINDS } from '../sim/catenary';
@@ -328,7 +328,9 @@ function classesOf(c: TrackClass): string {
 /** Track classes, gauges, curves, slopes and upgrades. */
 function trackPage(): GuidePage {
   const S = G.track;
-  const lines = BUILDABLE_CLASSES.filter((c) => c !== 'narrow' || !!rules.narrowUnlocked);
+  const lines = BUILDABLE_CLASSES.filter(
+    (c) => (c !== 'narrow' || !!rules.narrowUnlocked) && inGame(`line:${c}`),
+  );
   const cap = (c: TrackClass) => {
     const v = lineSpeedCap(c);
     return v === Infinity ? S.noLimit : fmtDecimal(v);
@@ -339,7 +341,8 @@ function trackPage(): GuidePage {
       i.kind === 'crossing' &&
       i.cls2 &&
       i.cls !== i.cls2 &&
-      (i.cls === 'narrow' || i.cls2 === 'narrow'),
+      (i.cls === 'narrow' || i.cls2 === 'narrow') &&
+      inGame(trackKey(i)),
   ).map((i) => lineName((i.cls === 'narrow' ? i.cls2 : i.cls) as TrackClass));
   const terrains = Object.entries(content.track.terrainCost);
   const bridges = BUILDING_DEFS.filter((b) => b.bridge);
@@ -896,7 +899,9 @@ function contractsPage(): GuidePage {
     (d) =>
       d.contracts !== false && d.accepts.length > 0 && inSupplyMode(d) && inGame(`station:${d.id}`),
   );
-  const shut = STATION_DEFS.filter((d) => d.contracts === false).map((d) => d.name);
+  const shut = STATION_DEFS.filter((d) => d.contracts === false && inGame(`station:${d.id}`)).map(
+    (d) => d.name,
+  );
   const weight = C.rarities.reduce((n, r) => n + r.weight, 0);
   // rarity shortens only the deadlines of the kinds that say so
   const hurried = C.templates.filter((t) => t.rarityDeadline).map((t) => t.name);

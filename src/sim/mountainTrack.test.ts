@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { inGame, trackKey } from './unlocks';
 import { emptyMap, generateMap } from '../world/mapgen';
 import { Terrain, TERRAIN_NAMES, type GameMap } from '../world/tiles';
 import { RegionState } from '../world/regions';
@@ -137,7 +138,7 @@ function joinEveryEnd(w: Field, x: number, y: number, item: TrackItem, rot: numb
   }
 }
 /** Every piece of the palette (`TRACK_ITEMS`, which has no bridge piece), at every turn. */
-const PIECES = TRACK_ITEMS.flatMap((item) =>
+const PIECES = TRACK_ITEMS.filter((item) => inGame(trackKey(item))).flatMap((item) =>
   Array.from({ length: rotationCount(item.kind) }, (_, rot) => ({ item, rot })),
 );
 const what = (item: TrackItem, rot: number) =>

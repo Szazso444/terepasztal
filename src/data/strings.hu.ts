@@ -512,6 +512,8 @@ export const HU: Strings = {
     ranDry: 'Kifogyott az üzemanyag vagy a víz',
     outOfFuel: 'kifogyott az üzemanyag vagy a víz',
     noPower: 'nincs áram ezen a vonalon',
+    noTubePower:
+      'nincs áram a csőben: köss be egy csőállomást ezen a vonalon az elektromos hálózatba',
     tooHeavy: 'túl nehéz a mozdonyoknak',
     movingAway: 'félreáll az útból',
   },
@@ -588,6 +590,8 @@ export const HU: Strings = {
       'Bekapcsolt Fúróval az üzem kifúrt terembe kerül: fúrj egyet a Termekkel, vagy kapcsold ki a Fúrót',
     tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
     roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
+    tubeAcross: 'Cső nem keresztez csövet',
+    tubeNoWire: 'A cső maga viszi az áramot: nem kell rá felsővezeték',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
     groundStays: 'Itt nem mozdul semmi',
     groundRefused: (tiles: number, reason: string) =>
@@ -911,6 +915,18 @@ export const HU: Strings = {
         'A maglev pálya szintben keresztez egy törzsvonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
       switch3_maglev:
         'Maglev háromirányú váltó: egy pályatest három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
+      straight_hyperloop:
+        'Hyperloop cső magas pillérekon, csak kapszuláknak. Egyenesen fut: nincs íve, nincs váltója. Híd nélkül megy át vízen, és átível utakon, vezetékeken, más vonalakon. Húzással egész csőszakasz rakható le.',
+      crossing_hyperloop_narrow:
+        'A cső a pillérein átível egy keskeny nyomtávú vonal fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
+      crossing_hyperloop_branch:
+        'A cső a pillérein átível egy mellékvonal fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
+      crossing_hyperloop_main:
+        'A cső a pillérein átível egy fővonal fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
+      crossing_hyperloop_trunk:
+        'A cső a pillérein átível egy törzsvonal fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
+      crossing_hyperloop_maglev:
+        'A cső a pillérein átível egy maglev pálya fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
       crossing_trunk_trunk: 'Két törzsvonal keresztezi egymást, csatlakozás nélkül.',
       crossing_branch_trunk:
         'Mellékvonal keresztez egy törzsvonalat, csatlakozás nélkül. R megcseréli, melyik vonal merre fut.',
@@ -1629,6 +1645,7 @@ export const HU: Strings = {
       regular: 'Normál nyomtáv',
       narrow: 'Keskeny nyomtáv',
       maglev: 'Mágnesvasút',
+      hyperloop: 'Hyperloop cső',
     } as Record<string, string>,
     trainCount: (n: number) => `${n} vonat`,
     gateOpen: 'Kapu szabad',
@@ -2922,6 +2939,7 @@ export const HU: Strings = {
     noNarrowDepot: 'Előbb építs keskeny pályaudvart: a keskeny nyomtávú vonatok onnan gördülnek ki',
     noMaglevDepot:
       'Előbb építs mágnesvasúti kocsiszínt: a mágnesvasúti szerelvények onnan gördülnek ki',
+    noTubeTerminal: 'Előbb építs csőállomást: onnan indulnak a kapszulák',
     depotBusy: (n: string) => `${n}: minden kapuban vonat áll`,
     depotNoGate: (n: string) => `${n}: nincs sín a kapuknál`,
     depotNoRoute: (d: string, s: string) =>
