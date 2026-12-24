@@ -486,22 +486,27 @@ export class TrainRenderer {
   }
 
   /**
-   * Whether a train's rendered models can be drawn. Their pages load on demand: this asks for
-   * them, and a train whose models are not all in yet is not drawn (its sprites, if any, go) until
-   * they are, a frame or a few later. A model train not on the map yet asks for nothing.
+   * Whether a train is to be drawn. Its rendered models' pages load on demand: this asks for them,
+   * and a train whose models are not all in yet is not drawn (its sprites, if any, go) until they
+   * are, a frame or a few later. A model train not on the map yet asks for nothing.
+   *
+   * With `textures`, a train with no vehicle in or near the view is not drawn either, and only its
+   * vehicles' centres are read: the bodies (`vehiclePoses`) are worked out for drawn trains alone.
    */
-  private modelsIn(t: Train) {
-    const placed = t.vehiclePoses.some(Boolean);
+  private drawable(t: Train) {
+    const textures = this.textures;
+    const placed = textures ? t.poses.length > 0 : t.vehiclePoses.some(Boolean);
     let ready = true;
+    let inView = !textures;
     for (let i = 0; i < t.vehicleSpecs.length; i++) {
       const stem = modelStem(t, i);
+      const at = textures && t.poses[i];
+      if (at && textures.see(at.x, at.y, t.speed, stem)) inView = true;
       if (!stem) continue;
       this.pagesAsked = true;
-      const pose = t.vehiclePoses[i];
-      if (pose) this.textures?.see(stem, pose.x, pose.y, t.speed);
       ready = placed && this.atlas.want(stem) && ready;
     }
-    return ready;
+    return ready && inView;
   }
 
   /** Update sprites; alpha interpolates between the last two sim poses. */
@@ -515,7 +520,7 @@ export class TrainRenderer {
     this.shadows?.begin();
     this.textures?.begin();
     for (const t of trains) {
-      if (!this.modelsIn(t)) continue;
+      if (!this.drawable(t)) continue;
       seen.add(t.id);
       const list = this.ensure(t);
       // a hovered train flashes bright for a moment; the selected one stays lit

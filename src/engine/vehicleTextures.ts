@@ -110,13 +110,19 @@ export class VehicleTextures implements PagePager {
     this.seeing = new Map();
   }
 
-  /** A vehicle of model `stem` stands on tile (x, y), its train at `speed` tiles a second. */
-  see(stem: string, x: number, y: number, speed: number) {
+  /**
+   * A vehicle stands on tile (x, y), its train at `speed` tiles a second; `stem` is its model, or
+   * null for one without sheets of its own. Returns whether it is in or near the view.
+   */
+  see(x: number, y: number, speed: number, stem: string | null): boolean {
     const at = tileToWorld(x, y);
     const s = sight(at.x, at.y, speed * this.speed, this.area);
-    this.seeing.set(stem, nearer(this.seeing.get(stem), s));
-    // a load asked for while this drawing is under way goes by what is known of it now
-    if (!this.seen.has(stem)) this.seen.set(stem, s);
+    if (stem) {
+      this.seeing.set(stem, nearer(this.seeing.get(stem), s));
+      // a load asked for while this drawing is under way goes by what is known of it now
+      if (!this.seen.has(stem)) this.seen.set(stem, s);
+    }
+    return s.inView;
   }
 
   end() {
