@@ -45,7 +45,7 @@ await build({
     },
   ],
 });
-const r = spawnSync('node', [out, ...process.argv.slice(2)], {
+const r = spawnSync('node', [...(process.env.NODE_ARGS?.split(' ') ?? []), out, ...process.argv.slice(2)], {
   stdio: 'inherit',
   env: { ...process.env, LAND_ASSETS: resolve(root, 'public/assets') },
 });

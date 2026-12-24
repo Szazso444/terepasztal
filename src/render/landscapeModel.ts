@@ -39,6 +39,8 @@ export const Material = {
   Moraine: 19,
   CliffLit: 20,
   CliffShade: 21,
+  /** the red country's ground; it has no picture of its own and is made of the desert's (land/mesa.ts) */
+  Mesa: 22,
 } as const;
 /** The first material of the wild sheet, and how many it holds. */
 export const FIRST_WILD = Material.River;
@@ -46,7 +48,8 @@ export const WILD_CELLS = 12;
 /**
  * The material each biome stands for, by biome id. Ids are appended and never renumbered
  * (src/sim/biomes.ts), so a biome added later needs its entry here: an id with none paints as
- * plains grass, never as the material that happens to share its number.
+ * plains grass, never as the material that happens to share its number. The red country (id 10) takes
+ * `Material.Mesa` here in the change that adds the biome.
  */
 export const BIOME_MATERIAL: readonly number[] = [
   Material.Grass, // 0 plains
@@ -129,6 +132,7 @@ export const MATERIAL_COLORS = [
   [120, 114, 104],
   [170, 186, 196],
   [150, 166, 178],
+  [204, 122, 76],
 ] as const;
 const clamp = (n: number, hi: number) => Math.max(0, Math.min(hi, n));
 const smooth = (n: number) => n * n * (3 - 2 * n);
@@ -155,7 +159,7 @@ export function materialAt(map: LandscapeMap, x: number, y: number) {
   if (t === Terrain.Water) return Material.Water;
   if (t === Terrain.Sand) {
     if (map.biome[k] === Biome.Beach) return Material.Beach;
-    return own === Material.Desert ? Material.Desert : Material.Sand;
+    return own === Material.Desert || own === Material.Mesa ? own : Material.Sand;
   }
   if (t === Terrain.Ice) return Material.Moraine;
   if (t === Terrain.Rock || t === Terrain.Mountain) return Material.Rock;

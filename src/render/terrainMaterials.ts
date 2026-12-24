@@ -783,13 +783,15 @@ function broadOf(sheet: Uint8ClampedArray, cell: number, size: number) {
 }
 const broad = [0, 0, 0];
 
-function sampleSurface(
+/** The painted picture of `material` at world point (x, y), in `out`. */
+export function sampleSurface(
   samples: Uint8ClampedArray,
   material: number,
   x: number,
   y: number,
   out: number[],
 ) {
+  if (material === Material.Mesa) material = Material.Desert;
   const wild = material >= FIRST_WILD;
   if (wild && !wildSheets.has(samples)) {
     sampleSurface(samples, WILD_FALLBACK[material - FIRST_WILD], x, y, out);

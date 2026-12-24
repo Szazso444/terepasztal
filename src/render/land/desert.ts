@@ -1,0 +1,85 @@
+/** The desert's ground: blown sand, pale crests, red gravel in the hollows, cracked clay in the deepest. */
+import { Material } from '../landscapeModel';
+import type { LandBook } from './ground';
+import type { Ramp } from './strokes';
+
+const SAND: Ramp = [
+    [192, 148, 98],
+    [230, 196, 140],
+    [252, 234, 190],
+  ],
+  GRAVEL: Ramp = [
+    [116, 76, 52],
+    [178, 126, 84],
+    [226, 184, 138],
+  ],
+  CLAY: Ramp = [
+    [138, 96, 62],
+    [196, 152, 104],
+    [240, 208, 160],
+  ],
+  STRAW: Ramp = [
+    [138, 112, 56],
+    [198, 168, 88],
+    [236, 212, 132],
+  ];
+
+export const desert: LandBook = (season) => {
+  const green = season === 'spring' ? 0.12 : 0.03;
+  return {
+    light: 1.3,
+    edge: 'drifts',
+    layers: [
+      {
+        surface: Material.Desert,
+        tone: [230, 198, 144],
+        grain: 0.7,
+        body: [
+          { shape: 'ripple', share: 0.035, ramp: SAND, size: [0.6, 1], cover: 0.5, gather: 3.4 },
+        ],
+        finds: [
+          { shape: 'ripple', share: 0.3, ramp: SAND, size: [1, 1.5], cover: 0.6, gather: 5 },
+          { shape: 'stalks', share: green, ramp: STRAW, size: [0.8, 1.1], gather: 3 },
+        ],
+      },
+      {
+        // the crests: pale, dry, swept clean
+        surface: Material.Sand,
+        tone: [246, 222, 174],
+        grain: 1.1,
+        rim: 0.55,
+        lies: (s) => s.form * 1.8 + s.small * 0.25 - s.water * 1.5 - s.grass * 0.8 - 0.7,
+        body: [
+          { shape: 'ripple', share: 0.05, ramp: SAND, size: [0.7, 1.1], cover: 0.55, gather: 3 },
+        ],
+        finds: [{ shape: 'ripple', share: 0.4, ramp: SAND, size: [1, 1.5], cover: 0.7, gather: 4 }],
+      },
+      {
+        // gravel where the wind has taken the sand
+        surface: Material.Desert,
+        tone: [208, 166, 120],
+        grain: 1,
+        rim: -0.6,
+        lies: (s) => -s.form * 1.8 + s.small * 0.45 + s.stone * 1.2 - 0.66,
+        body: [
+          { shape: 'pebbles', share: 0.13, ramp: GRAVEL, size: [0.4, 0.8], gather: 1.7 },
+          { shape: 'stalks', share: 0.03, ramp: STRAW, size: [0.6, 0.9], gather: 2 },
+        ],
+        finds: [
+          { shape: 'stone', share: 0.16, ramp: GRAVEL, size: [0.6, 1.2], gather: 2.4 },
+          { shape: 'stalks', share: 0.1 + green, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
+        ],
+      },
+      {
+        // a dried pan: clay in the heart of a wide hollow
+        surface: Material.Sand,
+        tone: [222, 188, 140],
+        grain: 0.6,
+        rim: -1.2,
+        fray: 0.6,
+        lies: (s) => -s.form * 1.5 - s.big * 0.5 - s.grass - 1.12 - (1 - s.calm),
+        body: [{ shape: 'cracks', share: 0.3, ramp: CLAY, size: [0.7, 1], cover: 0.8 }],
+      },
+    ],
+  };
+};

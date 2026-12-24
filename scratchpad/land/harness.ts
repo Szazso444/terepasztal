@@ -371,7 +371,14 @@ async function time(scale: number, season: Any) {
     for (const [seed, list] of TIMED) {
       await world(seed, season, []);
       chunks.clear();
-      for (const [x, y] of list) sum += (await chunk(x, y, scale)).ms;
+      for (const [x, y] of list) {
+        // the processor's time, not the clock's: other work on the machine does not count
+        const from = process.cpuUsage().user;
+        await chunk(x, y, scale);
+        const ms = (process.cpuUsage().user - from) / 1000;
+        sum += ms;
+        if (process.env.EACH && pass === 1) console.log(seed, x, y, ms.toFixed(0));
+      }
     }
     all.push(sum / 40);
   }
