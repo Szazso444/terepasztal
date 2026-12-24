@@ -1,8 +1,7 @@
 /**
  * Ages. The table holds six ages: Steam, Diesel, Electric, Nuclear, Magnetic and Hyper; the player
- * is shown and offered four of them, Steam, Diesel, Electric and Magnetic, because Nuclear and Hyper
- * carry `"hidden": true` in `src/data/ages.json` until they have content of their own (today a
- * level cap each). Ages are known by their index everywhere, in content and in saves, so a hidden
+ * is shown and offered all but Hyper, which carries `"hidden": true` in `src/data/ages.json` until
+ * it has content of its own (today a level cap). Ages are known by their index everywhere, in content and in saves, so a hidden
  * age keeps its number; `nextAge`, `shownAge` and `unlockAge` are the only places that know the
  * difference. What a hidden age unlocks (its building level) opens with the shown age that follows
  * it (the last shown age takes the ones after it); a save in a hidden age keeps its number, shows as
@@ -17,8 +16,7 @@
  * appear in (`levelCap` in src/sim/levels.ts).
  *
  * What each age opens is worked out from the data (`ageNews` in src/ui/ageNews.ts), not listed here.
- * Today Nuclear and Hyper open nothing but the next building level; Magnetic opens the maglev
- * guideway, its depot and its two sets with their cars, the Plastics Works and the level. Every age asks
+ * Today Hyper opens nothing but the next building level. Every age asks
  * for `served` residents, at one house level more than the age before; the other goal kinds exist
  * for `ages.json` but no age uses them. Code that picks amounts or
  * payouts by the age number reads it through `railAge`, which stops at Electric.
@@ -128,7 +126,7 @@ export function unlockAge(index: number): number {
 /**
  * The age whose building level a game in `tier` has reached: the age itself, or further when the
  * hidden ages that fold into the shown age it is in have opened their levels with it (Magnetic
- * opens the levels of Nuclear and Hyper too). A game that stands in a hidden age keeps its own.
+ * opens the level of Hyper too). A game that stands in a hidden age keeps its own.
  */
 export function levelAge(tier: number): number {
   let at = Math.max(0, tier);
