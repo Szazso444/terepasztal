@@ -87,6 +87,40 @@ export function productionMul(stationDefId: string, season: Season) {
   return row ? row[SEASONS.indexOf(season)] : 1;
 }
 
+/**
+ * What a day of this weather does to the frost, which freezes the waters (ice.ts): a clear winter
+ * day adds a little, falling snow nearly three times as much, and fog hardly anything, so in a dry
+ * winter the large lakes keep open water and in a snowy one they close. The first cold nights come
+ * on the last day of autumn. In the last quarter of winter the sun holds it where it is, and in
+ * spring it goes in two or three days, sooner in the rain.
+ */
+export function frostADay(day: number, kind: WeatherKind, intensity: number): number {
+  const wet = kind === 'rain' ? intensity : 0,
+    left = daysUntilNextSeason(day) / rules.seasonDays,
+    /** a season of six days sets the pace: a longer one takes as much longer to freeze */
+    pace = SEASON_DAYS / rules.seasonDays;
+  switch (seasonOf(day)) {
+    case 'autumn':
+      return left <= 1 / SEASON_DAYS ? 0.12 * pace : -0.5 * pace;
+    case 'winter':
+      if (left <= 0.25) return (kind === 'clear' ? -0.06 : 0.12 * wet) * pace;
+      return (kind === 'fog' ? 0.06 : 0.14 + 0.26 * wet) * pace;
+    case 'spring':
+      return -(kind === 'fog' ? 0.3 : 0.42 + 0.5 * wet) * pace;
+    default:
+      return -1.5 * pace;
+  }
+}
+
+export interface WeatherJSON {
+  kind: WeatherKind;
+  intensity: number;
+  nextChangeAt: number;
+  rng: number;
+  /** left out at 0 */
+  frost?: number;
+}
+
 /** Slow-changing weather driven by a seeded RNG; the season biases the odds. */
 export class Weather {
   /** what the weather's own stream rolled; it advances the same with or without a hold */
@@ -132,6 +166,8 @@ export class Weather {
   /** smoothed strength used by renderers */
   visible = 0;
   private nextChangeAt = 0;
+  /** How hard it has frozen, 0 to 1: what the waters' ice goes by (ice.ts). */
+  frost = 0;
   /**
    * The wind goes with the weather (wind.ts): a function of the world, the time and the rain and
    * fog showing, evaluated each tick and kept here for the renderers. None of it is saved; the
@@ -165,6 +201,10 @@ export class Weather {
    */
   tick(now: number, day: number, dt: number) {
     if (this.held && now >= this.held.until) this.held = null;
+    this.frost = Math.max(
+      0,
+      Math.min(1, this.frost + (frostADay(day, this.kind, this.visible) * dt) / daySeconds()),
+    );
     if (now >= this.nextChangeAt) {
       const s = seasonOf(day);
       const r = this.rng.next();
@@ -200,15 +240,18 @@ export class Weather {
   label(season?: Season | null) {
     return STR.hud.sky[this.kind === 'rain' && season === 'winter' ? 'snow' : this.kind];
   }
-  toJSON() {
+  toJSON(): WeatherJSON {
     return {
       kind: this.ownKind,
       intensity: this.ownIntensity,
       nextChangeAt: this.nextChangeAt,
       rng: this.rng.state,
+      // only while it freezes; a save from before the ice has none, and its winter begins to freeze
+      ...(this.frost > 0 && { frost: Math.round(this.frost * 1e4) / 1e4 }),
     };
   }
-  load(j: ReturnType<Weather['toJSON']>) {
+  load(j: WeatherJSON) {
+    this.frost = Math.max(0, Math.min(1, j.frost ?? 0));
     this.ownKind = j.kind;
     this.ownIntensity = j.intensity;
     this.visible = j.intensity;

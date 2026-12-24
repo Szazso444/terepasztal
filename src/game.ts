@@ -129,6 +129,7 @@ import { ValleyMist } from './render/valleyMist';
 import {
   Weather,
   SEASON_FX,
+  frostADay,
   seasonOf,
   productionMul,
   setSeasonOffset,
@@ -253,6 +254,7 @@ import { biomeDef, biomeAt } from './sim/biomes';
 import { decorDef as decorDefOf } from './sim/build';
 import { HouseRegistry } from './sim/houses';
 import { harboursOf } from './sim/harbour';
+import { FROZEN_IN, harbourIce, iceMul, icedAt, TUG_LEVEL } from './sim/ice';
 import { TownCouncil } from './sim/council';
 import { townRankIndex } from './sim/townRank';
 import { PeopleSim } from './sim/people';
@@ -341,7 +343,10 @@ export class Game implements UiHost {
    */
   readonly sim = new SimStep(this, {
     refreshCity: () => this.refreshCity(),
-    season: () => this.applySeason(),
+    season: () => {
+      this.applySeason();
+      this.freezeHarbours();
+    },
     eventHour: () => this.eventHour(),
     trainSpeedMul: () => this.events.speedMul(this.clock.days),
     situationHour: () => this.situationHour(),
@@ -1655,6 +1660,7 @@ export class Game implements UiHost {
     };
 
     this.world = new WorldRenderer(this.atlas, this.map, this.regions);
+    this.world.iceLife.homes = () => this.houses.houses.values();
     this.world.surfaces.coat = (key, f, copied) => this.coat.picture(key, f, copied);
     // before any structure is placed: nothing seats them again if it comes later
     this.world.underground = this.builder.underground;
@@ -2022,6 +2028,7 @@ export class Game implements UiHost {
     if (this.world) {
       this.world.buildingLife.enabled = this.settings.buildingLife;
       this.world.ambient.enabled = this.settings.buildingLife;
+      this.world.iceLife.enabled = this.settings.buildingLife;
       this.world.wildlife.enabled = this.settings.buildingLife;
       this.world.movingWater = this.settings.movingWater;
       this.world.chunkPreview = !!this.settings.chunkPreview;
@@ -2641,8 +2648,36 @@ export class Game implements UiHost {
     const fx = SEASON_FX[s];
     this.world.setSeasonTint(fx.ground, fx.props, fx.snow);
     this.coat.turn(s, force);
-    for (const st of this.builder.stations)
-      st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
+    for (const st of this.builder.stations) this.yieldNow(st);
+  }
+  /** What the season, the ground and the ice make of a station's output. */
+  private yieldNow(s: Station) {
+    s.iced = harbourIce(this.map, this.frost(), s);
+    s.productionMul =
+      productionMul(s.def.id, this.season ?? 'spring') *
+      this.biomeProduction(s) *
+      iceMul(s.iced, s.level);
+  }
+  /** The frost the waters freeze by; none with the weather off. */
+  private frost() {
+    return this.settings.weather ? this.weather.frost : 0;
+  }
+  /** The frost the harbours' waters were last looked at in. */
+  private frozeAt = 0;
+  /** As the frost comes and goes, harbours freeze in and open again (sim/ice.ts). */
+  private freezeHarbours() {
+    const frost = this.frost();
+    if (Math.abs(frost - this.frozeAt) < 0.01 && (frost > 0 || this.frozeAt === 0)) return;
+    this.frozeAt = frost;
+    for (const s of this.builder.stations) {
+      if (!s.def.jetty) continue;
+      const was = s.iced;
+      this.yieldNow(s);
+      const shut = s.iced >= FROZEN_IN;
+      if (shut === was >= FROZEN_IN || !alertOn(this.settings.alerts, 'event', 'toast')) continue;
+      if (shut) this.toasts.push(STR.harbour.frozen(s.name, s.level >= TUG_LEVEL), 'info');
+      else this.toasts.push(STR.harbour.open(s.name), 'good');
+    }
   }
   private onStationChanged(s: Station, removed: boolean) {
     if (s.def.depot) this.fleet.settleHomes();
@@ -2655,7 +2690,7 @@ export class Game implements UiHost {
         if (terrainAt(this.map, f.x, f.y) === Terrain.Hill && !this.track.has(f.x, f.y))
           this.world.setFlattened(f.x, f.y, false);
     } else {
-      s.productionMul = productionMul(s.def.id, this.season ?? 'spring') * this.biomeProduction(s);
+      this.yieldNow(s);
       for (const f of s.footprint()) {
         if (terrainAt(this.map, f.x, f.y) === Terrain.Hill) this.world.setFlattened(f.x, f.y, true);
         this.world.removeProps(f.x, f.y);
@@ -4020,6 +4055,13 @@ export class Game implements UiHost {
       );
     else this.world.rest();
     this.world.wind = this.weather.wind;
+    const cold = this.settings.weather;
+    this.world.setFrost(
+      cold ? this.weather.frost : 0,
+      cold ? frostADay(this.clock.day, this.weather.kind, this.weather.visible) : 0,
+      this.season === 'winter' && this.weather.kind === 'rain' ? this.weather.visible : 0,
+      (dt * this.clock.speed) / daySeconds(),
+    );
     // paused, the weather does not tick, so a rain that began (or a setting turned on) meanwhile
     // would stay invisible: let what shows catch up with the weather in force in real time
     if (!this.clock.speed && this.settings.weather)
@@ -4034,6 +4076,12 @@ export class Game implements UiHost {
     );
     const dusk = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
     this.world.ambient.update(this.clock.speed ? dt : 0, dusk);
+    this.world.iceLife.update(
+      this.clock.speed ? dt : 0,
+      dusk,
+      this.camera.viewRect(),
+      this.camera.farness < FAR_CALM.from,
+    );
     this.world.wildlife.update(this.clock.speed ? dt : 0, this.camera.viewRect(), {
       wind: this.weather.wind,
       night: dusk,
@@ -4325,6 +4373,7 @@ export class Game implements UiHost {
       powered: this.power.isPowered(x, y),
       trackCostFactor: this.builder.terrainMul(x, y),
       weeklyAtLevel1: weeklyOutput(1, 1),
+      frozen: icedAt(this.map, this.frost(), x, y),
     };
   }
   /** What the overview picked, as it is now; a station or a train since gone says so. */

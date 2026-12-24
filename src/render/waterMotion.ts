@@ -928,6 +928,9 @@ export class WaterMotion {
     mask.fill(0xffffff);
   }
 
+  /** The river of tile (x, y) is closed by ice down to its middle: nothing runs there to be seen. */
+  iced: (x: number, y: number) => boolean = () => false;
+
   /** One frame: `view` null hides it all. `tiles` counts the built tiles, for the mask. */
   update(
     dt: number,
@@ -1022,7 +1025,13 @@ export class WaterMotion {
     for (let y = rows.y0; y <= rows.y1; y++)
       for (let x = rows.x0(y), x1 = rows.x1(y); x <= x1; x++) {
         const side = flowDir?.[y * w + x];
-        if (side && map.terrain[y * w + x] === Terrain.Water && this.built(x, y)) inView.push(x, y);
+        if (
+          side &&
+          map.terrain[y * w + x] === Terrain.Water &&
+          this.built(x, y) &&
+          !this.iced(x, y)
+        )
+          inView.push(x, y);
       }
     const busy = inView.length / 2 > BUSY_TILES;
     const margin = 24;

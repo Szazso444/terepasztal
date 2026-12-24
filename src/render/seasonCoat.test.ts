@@ -21,6 +21,10 @@ describe('what a season does to a picture', () => {
     expect(coatOf('props/cactus_0')).toBe('none');
     expect(coatOf('banks/reed_grass')).toBe('grass');
     expect(coatOf('banks/lilies_white')).toBe('gone');
+    expect(coatOf('searocks/reeds_x')).toBe('grass');
+    expect(coatOf('searocks/wet_run_x3')).toBe('stone');
+    expect(coatOf('searocks/wet_run_x3_under')).toBe('none');
+    expect(coatOf('searocks/stack')).toBe('none');
     expect(coatOf('dressing/hedge_A')).toBe('evergreen');
     expect(coatOf('dressing/fence_A')).toBe('built');
     expect(coatOf('structures/station_1')).toBe('built');
@@ -62,7 +66,7 @@ describe('the pass over a sheet', () => {
   });
 
   it('no two boxes of a sheet overlap, so none draws over another', () => {
-    for (const name of ['props', 'banks', 'dressing']) {
+    for (const name of ['props', 'banks', 'dressing', 'searocks']) {
       const { w, h } = sizeOf(name),
         used = new Uint8Array(w * h);
       for (const f of coatFrames(page(name), w, h, false))

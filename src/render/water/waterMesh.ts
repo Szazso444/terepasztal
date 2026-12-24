@@ -396,7 +396,7 @@ export class WaterMesh {
     for (const light of lit ? [false, true] : [false]) {
       const samplers = (p: WaterPart) => this.samplers.get(p) ?? [],
         common = new UniformGroup(COMMON()),
-        used = WATER_PARTS.filter((p) => !light || p.light),
+        used = WATER_PARTS.filter((p) => !light || p.light || p.mutes),
         resources: Record<string, unknown> = {
           water: common,
           uNear: this.near,
@@ -416,7 +416,12 @@ export class WaterMesh {
       (common.uniforms.uMap as Float32Array).set([map.w, map.h]);
       (common.uniforms.uOrigin as Float32Array).set([originOf(map).originX, originOf(map).originY]);
       const site = { map, field: withoutRim(this.field!), elevation: this.host.elevation };
-      for (const { part, uniforms } of parts) part.site?.(site, uniforms);
+      for (const { part, uniforms } of parts)
+        part.site?.(
+          site,
+          uniforms,
+          Object.fromEntries(samplers(part).map((name) => [name, this.pictures.get(name)!])),
+        );
       const shader = new Shader({
           glProgram: GlProgram.from({
             vertex: VERTEX,

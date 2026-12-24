@@ -63,7 +63,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   // of the desert and the shore, where no snow falls, and of the water; shades and foam
   [
     'none',
-    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles)|_(shade|foam)$/,
+    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles)|_(shade|foam|under)$/,
   ],
   ['bloom', /^apple/],
   ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],
@@ -92,6 +92,20 @@ const DRESSING: readonly [Coat, RegExp][] = [
   ['built', /./],
 ];
 
+/** The shore's stones and reeds (tools/searock-sprites.mjs); the rocks out at sea stay bare. */
+const SHORE: readonly [Coat, RegExp][] = [
+  ['none', /_under$/],
+  ['grass', /^(reeds_|rushes)/],
+  ['stone', /^wet_/],
+];
+
+const LISTS: Readonly<Record<string, readonly [Coat, RegExp][]>> = {
+  props: PLANTS,
+  banks: PLANTS,
+  dressing: DRESSING,
+  searocks: SHORE,
+};
+
 /** What the seasons do to the picture with this key (`props/oak_1`). */
 export function coatOf(key: string): Coat {
   const slash = key.indexOf('/'),
@@ -100,13 +114,11 @@ export function coatOf(key: string): Coat {
   if (group === 'structures') return 'built';
   // the boards of a level crossing are swept with the road
   if (group === 'track') return name.startsWith('level_crossing') ? 'none' : 'track';
-  const list =
-    group === 'dressing' ? DRESSING : group === 'props' || group === 'banks' ? PLANTS : [];
-  return list.find(([, of]) => of.test(name))?.[0] ?? 'none';
+  return (LISTS[group] ?? []).find(([, of]) => of.test(name))?.[0] ?? 'none';
 }
 
 /** The pages whose frames are drawn from the page itself. */
-const PAGES = new Set(['props', 'dressing', 'banks']);
+const PAGES = new Set(['props', 'dressing', 'banks', 'searocks']);
 /** The pages with a mask of the roofs (assets/source/season-2026-12-23). */
 const MASKED = new Set(['structures']);
 

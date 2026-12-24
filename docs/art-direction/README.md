@@ -450,6 +450,11 @@ finished and packed by `tools/wild-surfaces.mjs` from `assets/source/water-2026-
 `waterfall_*` frames and `fx/headwater_f*` are the fallback while painting loads. A waterfall is a steep
 cascade of white water down the rounded bank, in the river's line, with no cliff in the relief.
 
+Winter's ice is painted by the water's own shader (`src/render/water/ice.ts`), not by frames. Plates
+start small off the shore, grow and fit together; closed ice is clear and dark while it is thin and
+pale when it is thick, with cracks across it and snow in broad drifts that have a shaded side. A thaw
+takes the snow first, then pools of melt stand on the ice, and it breaks into plates again.
+
 ## Style consistency: both smooth (approved 2026-09-26)
 
 Nature was pixel art with stair-stepped edges while trains, buildings and

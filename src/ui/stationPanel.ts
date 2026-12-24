@@ -7,6 +7,7 @@ import { STATION_NAME_MAX, type Commands } from '../sim/commands';
 import type { ContractBoard } from '../sim/contracts';
 import type { TownCouncil } from '../sim/council';
 import type { Fleet } from '../sim/fleet';
+import { iceMul } from '../sim/ice';
 import { rules } from '../sim/rules';
 import { harvestBreakdown, weeklyOutput, type Station } from '../sim/stations';
 import type { StoreRegistry } from '../sim/stores';
@@ -295,7 +296,18 @@ export class StationPanel {
   private breakdown(s: Station) {
     if (!s.def.terrain) return null;
     const season = this.h.view.season();
-    return harvestBreakdown(this.h.builder.map, s.x, s.y, s.def.id, s.level, season, rules);
+    const ice = iceMul(s.iced, s.level);
+    return harvestBreakdown(
+      this.h.builder.map,
+      s.x,
+      s.y,
+      s.def.id,
+      s.level,
+      season,
+      rules,
+      undefined,
+      ice,
+    );
   }
   /** The harvesters and works of the map, as `reachSources` reads them. */
   private reach(s: Station): ReachSource[] {
