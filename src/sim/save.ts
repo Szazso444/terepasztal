@@ -1383,13 +1383,49 @@ export interface SlotMeta {
   age: number;
   money: number;
 }
+/** A table of named saves with no prototype, so that every name is a name like any other. */
+const emptySlots = () => Object.create(null) as Record<string, string>;
+/** The table a stored text holds; null when it holds none. */
+function slotsIn(raw: string): Record<string, string> | null {
+  try {
+    const table: unknown = JSON.parse(raw);
+    return isRecord(table) ? Object.assign(emptySlots(), table as Record<string, string>) : null;
+  } catch {
+    return null;
+  }
+}
+/** The named saves to read; none when storage cannot be read or the table is damaged. */
 function readSlots(): Record<string, string> {
   try {
     const raw = localStorage.getItem(SLOTS_KEY);
-    const slots: unknown = raw ? JSON.parse(raw) : {};
-    return isRecord(slots) ? (slots as Record<string, string>) : {};
+    return (raw ? slotsIn(raw) : null) ?? emptySlots();
   } catch {
-    return {};
+    return emptySlots();
+  }
+}
+/**
+ * Keep a damaged table's text under a key of its own (`<SLOTS_KEY>.damaged<n>`, the first that is
+ * free or holds it already), packed if it must be; false when it is not stored.
+ */
+function keepDamaged(raw: string) {
+  for (let n = 1; ; n++) {
+    const key = `${SLOTS_KEY}.damaged${n}`;
+    const held = localStorage.getItem(key);
+    if (held === null) return put(key, raw) || put(key, packed(raw));
+    if (held === raw || unpackText(held) === raw) return true;
+  }
+}
+/**
+ * The named saves a write may start from, so that it replaces nothing unseen: null when storage
+ * cannot be read, and for a damaged table whose text could not be kept first (`keepDamaged`).
+ */
+function slotsToWrite(): Record<string, string> | null {
+  try {
+    const raw = localStorage.getItem(SLOTS_KEY);
+    if (!raw) return emptySlots();
+    return slotsIn(raw) ?? (keepDamaged(raw) ? emptySlots() : null);
+  } catch {
+    return null;
   }
 }
 /** The name a slot is stored under: trimmed, at most 32 characters. */
@@ -1441,6 +1477,17 @@ function rowNote(text: string): string {
   const whole = Number(read.whole);
   return JSON.stringify([SAVE_VERSION, whole, savedAt, version, seed, day, age, money]);
 }
+/** The numbers of a note as `rowNote` writes one; null for any other text. */
+function noteFields(note: string): number[] | null {
+  try {
+    const fields: unknown = JSON.parse(note);
+    return Array.isArray(fields) && fields.length === 8 && fields.every((f) => Number.isFinite(f))
+      ? (fields as number[])
+      : null;
+  } catch {
+    return null;
+  }
+}
 /**
  * The reading a packed text holds in its head; null when the text has to be read in full: it is
  * plain, it has no note, or another format version wrote the note and may have read it otherwise.
@@ -1449,8 +1496,9 @@ function keptReading(stored: string): Reading {
   if (!isPacked(stored)) return null;
   const note = packedNote(stored);
   if (note === null) return 'damaged';
-  if (!note) return null;
-  const [by, whole, savedAt, version, seed, day, age, money] = JSON.parse(note) as number[];
+  const fields = noteFields(note);
+  if (!fields) return null;
+  const [by, whole, savedAt, version, seed, day, age, money] = fields;
   if (by !== SAVE_VERSION) return null;
   return { row: { savedAt, version, seed, day, age, money }, whole: !!whole };
 }
@@ -1511,7 +1559,8 @@ export function listSlots(): SlotMeta[] {
  */
 export function writeSlot(name: string, s: SaveGame) {
   if (firstNonFinite(s) !== null) return false;
-  const slots = readSlots();
+  const slots = slotsToWrite();
+  if (!slots) return false;
   slots[slotName(name)] = JSON.stringify(s);
   return writeSlots(slots) !== null;
 }
@@ -1528,7 +1577,8 @@ export function slotRefusal(name: string): SaveRefusal | null {
   return 'error' in read ? read.error : null;
 }
 export function deleteSlot(name: string) {
-  const slots = readSlots();
+  const slots = slotsToWrite();
+  if (!slots) return false;
   delete slots[name];
   return writeSlots(slots) !== null;
 }
@@ -1584,8 +1634,8 @@ export interface FreezeReport {
   /** stored saves that lack it still: storage would not keep them with it (full or blocked) */
   refused: number;
   /**
-   * stored saves whose map is larger than the game builds (`worldWithinBound`): left byte for
-   * byte, and refused when loaded
+   * stored saves whose map is larger than the game builds (`worldWithinBound`): their text left as
+   * it is, and refused when loaded
    */
   tooLarge: number;
 }
@@ -1595,10 +1645,11 @@ export interface FreezeReport {
  * generator of this build makes it: the save Continue loads and every named save, each once.
  * Runs once (`GROUND_KEY`): saves written since keep their ground, and a save that comes in later
  * without it (an import) gets it when it is loaded. A save storage will not keep with its ground
- * stays stored as it was, is counted in `refused`, and gets its ground when it is next loaded.
- * A save whose map is larger than the game builds (`worldWithinBound`) stays stored as it was
- * without a map made for it, is counted in `tooLarge`, and is refused when loaded. Named saves are
- * written one at a time, so a full storage keeps every one it can.
+ * keeps the text it had, is counted in `refused`, and gets its ground when it is next loaded.
+ * A save whose map is larger than the game builds (`worldWithinBound`) keeps its text without a
+ * map made for it, is counted in `tooLarge`, and is refused when loaded. A text kept may still be
+ * stored packed from here on, when a write here packs it. Named saves are written one at a time,
+ * so a full storage keeps every one it can.
  */
 export function freezeStoredSaves(
   generate: (save: SaveGame) => MapGenerator = (s) => generatorOf(s.supply),

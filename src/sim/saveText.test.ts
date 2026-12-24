@@ -8,6 +8,7 @@ import {
   continueMeta,
   deleteSlot,
   freezeStoredSaves,
+  hasSlot,
   listSlots,
   readSave,
   readSaveText,
@@ -23,7 +24,9 @@ import { Train } from './trains';
 import { generatorOf, groundOf } from './ground';
 import { findPath, type PathSegment } from '../world/pathfinding';
 import type { TrackGraph } from '../world/track';
-import type { GameMap } from '../world/tiles';
+import { Terrain, type GameMap } from '../world/tiles';
+import { DEFAULT_MAP_PARAMS, emptyMap } from '../world/mapgen';
+import type { MapGenerator } from '../world/chunks';
 import { Dir } from '../engine/iso';
 import { Rng } from '../engine/rng';
 import { content } from '../data/content';
@@ -172,6 +175,106 @@ describe('packText', () => {
     expect(unpackText('{"seed":1}')).toBe('{"seed":1}');
     expect(unpackText('')).toBe('');
   });
+});
+
+// ------------------------------------------------------------------ texts no packer made
+
+/** A packed text whose body holds these numbers, each in so many bits, and a right checksum. */
+function forged(fields: [value: number, bits: number][], padding = 0): string {
+  const chars: number[] = [];
+  let acc = 0;
+  let held = 0;
+  for (const [value, bits] of fields) {
+    acc += value * 2 ** held;
+    held += bits;
+    while (held >= 15) {
+      chars.push(acc % 0x8000);
+      acc = Math.floor(acc / 0x8000);
+      held -= 15;
+    }
+  }
+  if (held) chars.push(acc);
+  for (let i = 0; i < padding; i++) chars.push(0);
+  const rest = '0000' + chars.map((c) => String.fromCharCode(c + 0x20)).join('');
+  let crc = -1;
+  for (let i = 0; i < rest.length; i++)
+    for (const byte of [rest.charCodeAt(i) & 0xff, rest.charCodeAt(i) >>> 8]) {
+      crc ^= byte;
+      for (let k = 0; k < 8; k++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+    }
+  return '~tz1' + ((crc ^ -1) >>> 0).toString(16).padStart(8, '0') + rest;
+}
+/** The declared number of bytes. */
+const declared = (n: number): [number, number][] => [
+  [n % 0x10000, 16],
+  [Math.floor(n / 0x10000), 16],
+];
+/** A block header giving each of these symbols a code of one bit; no distance has one. */
+function header(...symbols: number[]): [number, number][] {
+  return Array.from({ length: 281 + 36 }, (_, s) => [symbols.includes(s) ? 1 : 0, 4]);
+}
+const [A, B, END] = [97, 98, 256];
+const bit = (v: number): [number, number] => [v, 1];
+/** The most bytes a packed text may declare. */
+const CEILING = 1 << 24;
+
+describe('a packed text no packer made', () => {
+  it('is read when it is well made', () => {
+    // 'a' is the code 0 and the end symbol the code 1
+    const text = forged([...declared(2), ...header(A, END), bit(0), bit(0), bit(1)]);
+    expect(unpackText(text)).toBe('aa');
+  });
+
+  it('is refused above the ceiling, whatever its length would allow', () => {
+    for (const n of [CEILING + 1, 5e8, 0xffffffff]) {
+      const text = forged([...declared(n), ...header(A, END)], 9000);
+      expect(unpackText(text), `${n} bytes`).toBeNull();
+    }
+  });
+
+  it('is refused where its body ends, not read on as zeros', () => {
+    for (const n of [100, 1 << 20, CEILING])
+      expect(unpackText(forged([...declared(n), ...header(A, END)])), `${n} bytes`).toBeNull();
+    // cut inside the number of bytes and inside a header
+    expect(unpackText(forged([[5, 16]]))).toBeNull();
+    expect(unpackText(forged([...declared(5), ...header(A, END).slice(0, 50)]))).toBeNull();
+  });
+
+  it('is refused when only the zeros past its end would finish it', () => {
+    // the end symbol is the code 0 and 'a' the code 01: ten of them fill the last character
+    const lengths = Array.from({ length: 281 + 36 }, (_, s): [number, number] => [
+      s === END ? 1 : s === A || s === B ? 2 : 0,
+      4,
+    ]);
+    const ten = Array.from({ length: 10 }, (): [number, number] => [1, 2]);
+    expect(unpackText(forged([...declared(10), ...lengths, ...ten, bit(0)]))).toBe('a'.repeat(10));
+    expect(unpackText(forged([...declared(10), ...lengths, ...ten]))).toBeNull();
+  });
+
+  it('is refused for code lengths no code has', () => {
+    // three codes of one bit: read by a lenient table, this is 'bb'
+    const text = forged([...declared(2), ...header(A, B, END), bit(1), bit(1), bit(0)]);
+    expect(unpackText(text)).toBeNull();
+  });
+
+  it('is refused for a block that ends early with more to come', () => {
+    // only the last block may be short of full: else each few characters cost a header's work
+    const block: [number, number][] = [...header(A, END), bit(0), bit(1)];
+    expect(unpackText(forged([...declared(2), ...block, ...block]))).toBeNull();
+    const empty: [number, number][] = [...header(A, END), bit(1)];
+    const many = Array.from({ length: 200 }, () => empty).flat();
+    expect(unpackText(forged([...declared(1000), ...many]))).toBeNull();
+  });
+
+  it('is never made by packText: a text above the ceiling stays as it is', () => {
+    const most = 'x'.repeat(CEILING);
+    roundTrip(most, 'at the ceiling');
+    for (const text of [most + 'x', '\uffff'.repeat(CEILING / 3 + 1)]) {
+      const stored = packText(text);
+      expect(stored === text).toBe(true);
+      expect(unpackText(stored) === text).toBe(true);
+    }
+  }, 60_000);
 });
 
 // ------------------------------------------------------------------ a late game's save
@@ -461,6 +564,23 @@ describe('the list of saves', () => {
     }
   });
 
+  it('reads a save in full when its note is not the row it should be', () => {
+    const text = rowSave(2, 8);
+    const store = use();
+    store.items.set(SLOTS_KEY, JSON.stringify({ a: text }));
+    store.items.set(SAVE_KEY, text);
+    const want = [listSlots(), continueMeta()];
+    const row = [SAVE_VERSION, 1, 9, 9, 9, 9, 9, 9];
+    const notes = ['x', 'null', '5', '{}', '[]', `[${SAVE_VERSION}]`, '[', '"a"'];
+    notes.push(JSON.stringify([...row.slice(0, 7), 'a']), JSON.stringify([...row, 9]));
+    for (const note of notes) {
+      const stored = packText(text, note);
+      store.items.set(SLOTS_KEY, JSON.stringify({ a: stored }));
+      store.items.set(SAVE_KEY, stored);
+      expect([listSlots(), continueMeta()], note).toEqual(want);
+    }
+  });
+
   it('lists a damaged packed save with nothing to show, without unpacking it', () => {
     const store = use();
     expect(writeSlot('a', JSON.parse(rowSave(1)) as SaveGame)).toBe(true);
@@ -479,6 +599,133 @@ describe('the list of saves', () => {
       ]);
       expect(continueMeta()).toBeNull();
       expect(unpacked.full).toBe(0);
+    }
+  });
+});
+
+// ------------------------------------------------------------------ names and tables
+
+describe('a named save under any name', () => {
+  const day = (n: number) => JSON.parse(rowSave(n)) as SaveGame;
+
+  it('is stored, listed, loaded and deleted', () => {
+    const names = ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf'];
+    const store = use();
+    for (const name of names) {
+      expect([hasSlot(name), readSlot(name), slotRefusal(name)], name).toEqual([false, null, null]);
+    }
+    names.forEach((name, i) => expect(writeSlot(name, day(i + 1)), name).toBe(true));
+    expect(listSlots().map((s) => s.name)).toEqual([...names].reverse());
+    names.forEach((name, i) => {
+      expect([hasSlot(name), readSlot(name)?.lastDay], name).toEqual([true, i + 1]);
+    });
+    // a write that makes room rewrites the table: every name stays
+    store.quota = store.used() + 100;
+    expect(writeSave(day(9))).toBe(false);
+    expect(listSlots()).toHaveLength(names.length);
+    store.quota = Infinity;
+    for (const name of names) {
+      expect(deleteSlot(name), name).toBe(true);
+      expect(hasSlot(name), name).toBe(false);
+    }
+    expect(listSlots()).toEqual([]);
+  });
+});
+
+describe('a table of named saves that cannot be used', () => {
+  const day = (n: number) => JSON.parse(rowSave(n)) as SaveGame;
+  /** A real table cut short, and texts that are JSON but no table. */
+  const DAMAGED = [`{"a":${JSON.stringify(rowSave(1))},"b":"{`, '{oops', '[1]', 'null', '5'];
+  /** What the keys other than the table's hold, unpacked. */
+  const copies = (store: MemoryStorage) =>
+    [...store.items].filter(([k]) => k.startsWith(`${SLOTS_KEY}.`)).map(([, v]) => unpackText(v));
+
+  it('is left alone when storage cannot be read', () => {
+    const store = use();
+    expect(writeSlot('a', day(1))).toBe(true);
+    const before = new Map(store.items);
+    const calls = store.calls;
+    store.getItem = () => {
+      throw new Error('blocked');
+    };
+    expect(writeSlot('b', day(2))).toBe(false);
+    expect(deleteSlot('a')).toBe(false);
+    expect(store.calls).toBe(calls);
+    expect(store.items).toEqual(before);
+  });
+
+  it.each(DAMAGED)('is copied under a key of its own before it is replaced: %s', (damaged) => {
+    for (const write of [() => writeSlot('new', day(7)), () => deleteSlot('new')]) {
+      const store = use();
+      store.items.set(SLOTS_KEY, damaged);
+      expect(write()).toBe(true);
+      expect(copies(store)).toEqual([damaged]);
+    }
+  });
+
+  it('keeps every damaged table it replaces', () => {
+    const store = use();
+    for (const damaged of ['{first', '{second', '{first']) {
+      store.items.set(SLOTS_KEY, damaged);
+      expect(writeSlot('new', day(7))).toBe(true);
+    }
+    expect(copies(store).sort()).toEqual(['{first', '{second']);
+  });
+
+  it('is not replaced when storage will not keep the copy', () => {
+    const damaged = DAMAGED[0];
+    const store = use();
+    store.items.set(SLOTS_KEY, damaged);
+    store.fails = () => true;
+    expect(writeSlot('new', day(7))).toBe(false);
+    expect(deleteSlot('a')).toBe(false);
+    expect([...store.items]).toEqual([[SLOTS_KEY, damaged]]);
+  });
+
+  it('is not replaced by the writes that make room', () => {
+    const store = use();
+    store.items.set(SLOTS_KEY, '{oops');
+    store.quota = 40;
+    expect(writeSave(day(7))).toBe(false);
+    freezeStoredSaves();
+    expect(store.items.get(SLOTS_KEY)).toBe('{oops');
+  });
+});
+
+// ------------------------------------------------------------------ the start-up pass, full storage
+
+describe('the start-up pass on full storage', () => {
+  /** A save from before saves kept their ground, with much that packs well. */
+  const lacking = (seed: number) =>
+    JSON.stringify({
+      ...(JSON.parse(rowSave(seed, 18)) as object),
+      seed,
+      world: { kind: 'generated', seed, params: { ...DEFAULT_MAP_PARAMS, w: 64, h: 64 } },
+      notes: 'a train waits at the signal. '.repeat(2000),
+    });
+  const flat: MapGenerator = (seed, p) => {
+    const q = { ...DEFAULT_MAP_PARAMS, ...p };
+    return emptyMap(seed, q.w, q.h, Terrain.Grass, q.originX ?? 0, q.originY ?? 0);
+  };
+
+  it('gives plain stored saves their ground with no room to spare, and keeps all else', () => {
+    const texts = { continue: lacking(1), a: lacking(2), b: lacking(3) };
+    for (const fails of [-1, 0, 1, 2, 3]) {
+      const store = use();
+      store.items.set(SAVE_KEY, texts.continue);
+      store.items.set(SLOTS_KEY, JSON.stringify({ a: texts.a, b: texts.b }));
+      store.quota = store.used() + 20;
+      store.fails = (call) => call === fails;
+      const report = freezeStoredSaves(() => flat);
+      if (fails < 0) expect(report).toEqual({ ran: true, frozen: 3, refused: 0, tooLarge: 0 });
+      const slots = JSON.parse(store.items.get(SLOTS_KEY)!) as Record<string, string>;
+      const after: Record<string, string> = { continue: store.items.get(SAVE_KEY)!, ...slots };
+      for (const name of ['continue', 'a', 'b'] as const) {
+        const now = JSON.parse(unpackText(after[name])!) as { world: { chunks?: object } };
+        if (fails < 0) expect(now.world.chunks, name).toBeDefined();
+        delete now.world.chunks;
+        expect(now, `${name}, call ${fails} refused`).toEqual(JSON.parse(texts[name]));
+      }
     }
   });
 });

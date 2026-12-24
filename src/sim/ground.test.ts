@@ -340,7 +340,6 @@ describe('a save from before saves kept their ground', () => {
   });
 });
 
-/** An in-memory `localStorage` that counts its writes and may hold at most `quota` characters. */
 /** A stored slot table with each named save unpacked (`unpackText`). */
 function unpackedSlots(raw: string): Record<string, string> {
   const table = JSON.parse(raw) as Record<string, unknown>;
@@ -349,6 +348,7 @@ function unpackedSlots(raw: string): Record<string, string> {
   ) as Record<string, string>;
 }
 
+/** An in-memory `localStorage` that counts its writes and may hold at most `quota` characters. */
 class MemoryStorage {
   items = new Map<string, string>();
   writes = 0;
