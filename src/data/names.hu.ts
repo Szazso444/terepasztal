@@ -206,7 +206,7 @@ export const HU_NAMES = {
       era: 'Rövid, keskeny, kis ablakos utaskocsi: előbb a sebesség, aztán a hely.',
     },
     maglev_freight: {
-      name: 'Mágnesvasúti teherkocsi',
+      name: 'Maglev teherkocsi',
       era: 'Sima, zárt kocsi sietős, könnyű áruknak.',
     },
     water_cart: { name: 'Fa vizeskocsi', era: 'Hordó egy kereten. Csöpög, de gurul.' },
