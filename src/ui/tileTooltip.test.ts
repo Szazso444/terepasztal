@@ -598,7 +598,7 @@ describe('what each terrain description says is true of the rules', () => {
       for (const d of harvesters) {
         if (!STR.tile.about[t].toLowerCase().includes(STR.station.plural[d.id])) continue;
         const b = harvestBreakdown(field, 7, 7, d.id, 1, 'spring', { productionMul: 1 });
-        expect(b?.sum ?? 0, `${d.id} counts ${t}`).toBeGreaterThan(0);
+        expect(b?.tiles ?? 0, `${d.id} counts ${t}`).toBeGreaterThan(0);
         checked++;
       }
     }

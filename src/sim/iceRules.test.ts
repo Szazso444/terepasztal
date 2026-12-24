@@ -92,7 +92,7 @@ describe('glacier ice takes nothing', () => {
     const { map } = world(Terrain.Ice);
     for (const def of STATION_DEFS.filter((d) => d.terrain)) {
       const b = harvestBreakdown(map, X, Y, def.id, 1, 'spring');
-      expect(b?.sum ?? 0, def.id).toBe(0);
+      expect(b?.tiles ?? 0, def.id).toBe(0);
     }
   });
 
