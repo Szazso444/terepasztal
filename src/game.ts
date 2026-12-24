@@ -619,7 +619,8 @@ export class Game implements UiHost {
             x,
             y,
             name: t.name,
-            frame: `signs/${t.locoDef.gauge === 'maglev' ? 'maglev' : t.locoDef.type}`,
+            // a pod floats as a maglev set does, and wears its sign
+            frame: `signs/${t.locoDef.gauge === 'maglev' || t.pod ? 'maglev' : t.locoDef.type}`,
             // painted running to the right, where tile x grows and y falls
             flip: Math.cos(along) - Math.sin(along) < 0,
             tone: sev === 'good' || sev === 'info' ? 'good' : sev === 'attention' ? 'wait' : 'bad',
@@ -1574,6 +1575,7 @@ export class Game implements UiHost {
     this.inventory.seedStarter(0);
     this.fleet = new Fleet(this.track, this.builder, this.map, this.inventory, this.economy);
     this.fleet.powered = (x, y) => this.catenary.isLive(x, y);
+    this.fleet.onGrid = (x, y) => this.power.isPowered(x, y);
     this.fleet.supplyAt = (x, y) => this.catenary.supplyAt(x, y);
     this.fleet.gridFactor = (x, y) => this.catenary.loadFactor(x, y);
     this.fleet.gridDraw = (x, y, u) => this.catenary.addDraw(x, y, u);

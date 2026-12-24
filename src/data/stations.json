@@ -450,6 +450,59 @@
       ]
     },
     {
+      "id": "tube_terminal",
+      "name": "Tube Terminal",
+      "flavor": "Passengers' hall on a tube that runs through it. Pods are bought and kept here; on the power grid it feeds the whole straight stretch of tube.",
+      "cost": {
+        "stone": 150,
+        "iron": 100,
+        "electronics": 20
+      },
+      "tier": 5,
+      "produces": [],
+      "accepts": [
+        "water",
+        "wheat",
+        "stone",
+        "wood",
+        "coal",
+        "oil",
+        "iron",
+        "iron_ore",
+        "crude",
+        "diesel",
+        "sand",
+        "copper_ore",
+        "wire",
+        "goods",
+        "electronics",
+        "uranium",
+        "fuel_rod",
+        "plastics",
+        "luxury",
+        "food"
+      ],
+      "art": "tube_terminal",
+      "span": {
+        "w": 4,
+        "h": 2
+      },
+      "trackRows": [0],
+      "gauge": "hyperloop",
+      "pool": true,
+      "depot": true,
+      "fuel": false,
+      "water": false,
+      "contracts": false,
+      "doors": [
+        {
+          "kind": "street",
+          "tile": [3, 1],
+          "side": "S"
+        }
+      ]
+    },
+    {
       "id": "station",
       "staple": true,
       "name": "Station",

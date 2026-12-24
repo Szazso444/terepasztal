@@ -24,7 +24,9 @@ describe('Maglev Guideway', () => {
     const kinds = TRACK_ITEMS.filter((i) => i.cls === 'maglev').map((i) => i.kind);
     // its own crossing, then one over each of the four rail lines
     expect(kinds).toEqual(['straight', 'curve', 'switch', ...Array(5).fill('crossing')]);
-    expect(TRACK_ITEMS.some((i) => i.cls !== 'maglev' && i.cls2 === 'maglev')).toBe(false);
+    // only the tube passes over it
+    const over = TRACK_ITEMS.filter((i) => i.cls !== 'maglev' && i.cls2 === 'maglev');
+    expect(over.map((i) => i.cls)).toEqual(['hyperloop']);
   });
 
   it('curves over 5x5 tiles', () => {

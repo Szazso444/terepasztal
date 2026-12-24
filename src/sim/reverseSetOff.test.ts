@@ -143,7 +143,9 @@ const STANDARD_LINES: readonly StandardLine[] = ['branch', 'main', 'trunk'];
  * with the tightest curves it may take (a Destroyer runs on Main Line, a Cruiser on Trunk Line).
  */
 /** The engines that run on rails: this file lays no guideway. */
-const RAIL_LOCOS = content.locomotives.filter((d) => d.gauge !== 'maglev');
+const RAIL_LOCOS = content.locomotives.filter(
+  (d) => d.gauge !== 'maglev' && d.gauge !== 'hyperloop',
+);
 const LAYOUTS: Partial<Record<TrackClass, Layout[]>> = {
   narrow: [straight('narrow'), ...GAPS.map(narrowSteps)],
 };
@@ -570,7 +572,9 @@ function stockOf(narrow: boolean) {
   return {
     locos: RAIL_LOCOS.filter((d) => (d.gauge === 'narrow') === narrow).map((d) => d.id),
     wagons: content.wagons
-      .filter((d) => d.gauge !== 'maglev' && (d.gauge === 'narrow') === narrow)
+      .filter(
+        (d) => d.gauge !== 'maglev' && d.gauge !== 'hyperloop' && (d.gauge === 'narrow') === narrow,
+      )
       .map((d) => d.id),
   };
 }

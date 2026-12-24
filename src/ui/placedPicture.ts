@@ -77,7 +77,9 @@ export function stationPicture(atlas: FrameNames, s: StationLook): StationPictur
     const tiles = depotTrackTiles(def, s.x, s.y, s.rot);
     const first = tiles.reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a));
     const off = tileToWorld(s.x + (w - 1) / 2 - first.x, s.y + (h - 1) / 2 - first.y);
-    const art = `structures/${def.art}`;
+    // until the atlas holds its own picture, a platform station wears the Maglev Depot's
+    const own = `structures/${def.art}`;
+    const art = atlas.has(`${own}_r0`) ? own : 'structures/depot_maglev';
     return {
       frame: structureFrame(atlas, `${art}_r${axis}`, s.rot),
       x: first.x,

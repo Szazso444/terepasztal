@@ -899,6 +899,7 @@ const STOCK: Record<Gauge, ReturnType<typeof stockOf>> = {
   regular: stockOf('regular'),
   narrow: stockOf('narrow'),
   maglev: stockOf('maglev'),
+  hyperloop: stockOf('hyperloop'),
 };
 
 /** A consist of the gauge's stock, up to the most units and wagons a train may have, often the most. */

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { inGame } from '../sim/unlocks';
+import { inGame, trackKey } from '../sim/unlocks';
 import stationsFull from '../data/stations_full.json';
 import buildingsFull from '../data/buildings_full.json';
 import type { BuildingDef, DecorDef, StationDef } from '../data/content';
@@ -271,9 +271,9 @@ describe('where a def is listed', () => {
 describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
   /** What the old toolbar offered in this mode, by item key. */
   const offered = () => [
-    ...[...TRACK_ITEMS, ...SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))].map(
-      (i) => `track:${itemKey(i)}`,
-    ),
+    ...[...TRACK_ITEMS, ...SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))]
+      .filter((i) => inGame(trackKey(i)))
+      .map((i) => `track:${itemKey(i)}`),
     ...STATION_DEFS.filter((d) => inSupplyMode(d) && inGame(`station:${d.id}`)).map(
       (d) => `station:${d.id}`,
     ),

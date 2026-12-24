@@ -118,7 +118,12 @@ function met(c: UnlockCondition, s: UnlockState): boolean {
 }
 /** Is the thing part of the game at all: false while the age it belongs to is hidden. */
 export function inGame(key: UnlockKey): boolean {
-  return key.startsWith('level:') || !isHiddenAge(opensIn(key));
+  if (key.startsWith('level:')) return true;
+  // a line of a hidden age stays out with the line age locks off too
+  const age = key.startsWith('line:')
+    ? lineAge(key.slice('line:'.length) as TrackClass)
+    : opensIn(key);
+  return !isHiddenAge(age);
 }
 export function isOpen(key: UnlockKey, s: UnlockState): boolean {
   if (!key.startsWith('level:')) return inGame(key) && opensIn(key) <= s.tier;

@@ -89,7 +89,9 @@ export function ageNews(index: number): AgeNews {
   const works = BUILDING_DEFS.filter((b) => here(`works:${b.id}`) && inSupplyMode(b));
   return {
     id: AGE_DEFS[index]?.id ?? '',
-    lines: BUILDABLE_CLASSES.filter((c) => lineOpens(c) === index && openLine(c)),
+    lines: BUILDABLE_CLASSES.filter(
+      (c) => lineOpens(c) === index && openLine(c) && inGame(`line:${c}`),
+    ),
     bridges: works.filter((b) => b.bridge),
     stations: STATION_DEFS.filter(
       (d) => here(`station:${d.id}`) && inSupplyMode(d) && openStation(d),

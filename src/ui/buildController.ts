@@ -25,6 +25,7 @@ import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
 import {
   CLASS_N,
+  LINES,
   itemKey,
   footprintOf,
   formTag,
@@ -1362,7 +1363,8 @@ export class BuildController {
    */
   private runTiles(a: { x: number; y: number }, b: { x: number; y: number }, item: TrackItem) {
     const line =
-      item.kind === 'straight' && this.dragAxis
+      // a line with no curves is dragged straight
+      item.kind === 'straight' && this.dragAxis && LINES[item.cls].curves
         ? turnPath(a, b, this.dragAxis, item.cls)
         : lineTiles(a, b);
     return line.length === 1 ? [{ x: b.x, y: b.y, rot: this.rot }] : line;

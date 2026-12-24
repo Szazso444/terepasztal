@@ -638,6 +638,7 @@ const EN = {
     ranDry: 'Out of fuel or water',
     outOfFuel: 'out of fuel or water',
     noPower: 'no power on this line',
+    noTubePower: 'no current in the tube: put a Tube Terminal of this line on the power grid',
     tooHeavy: 'too heavy for the engines',
     movingAway: 'moving out of the way',
   },
@@ -758,6 +759,9 @@ const EN = {
     tooTallInside: 'Too tall to stand inside a mountain',
     /** a works over two floors of a mountain, or on a ramp */
     roomLevel: 'A works inside stands on one floor, off the ramps',
+    /** a piece of tube laid over another tube line */
+    tubeAcross: 'A tube does not cross a tube',
+    tubeNoWire: 'The tube carries its own current: it takes no wire',
     /** Maglev or Hyperloop track tried with the Drill on */
     drillLine: 'The Drill lays Narrow Gauge, Branch, Main and Trunk Line',
     /** Raise or Lower over ground that stays where it is */
@@ -1167,6 +1171,18 @@ const EN = {
       switch3_maglev:
         'Maglev three-way switch: one guideway splits three ways, a branch to each side of the straight. R rotates.',
       crossing_trunk_trunk: 'Two Trunk Lines cross without connecting.',
+      straight_hyperloop:
+        'Hyperloop Tube on high pylons, for pods only. It runs straight: no curve, no switch. It passes over water without a bridge, over roads, wires and other lines. Drag to lay a stretch of tube.',
+      crossing_hyperloop_narrow:
+        'The tube passes over a Narrow Gauge line on its pylons. Neither waits for the other. R swaps which line runs which way.',
+      crossing_hyperloop_branch:
+        'The tube passes over a Branch Line on its pylons. Neither waits for the other. R swaps which line runs which way.',
+      crossing_hyperloop_main:
+        'The tube passes over a Main Line on its pylons. Neither waits for the other. R swaps which line runs which way.',
+      crossing_hyperloop_trunk:
+        'The tube passes over a Trunk Line on its pylons. Neither waits for the other. R swaps which line runs which way.',
+      crossing_hyperloop_maglev:
+        'The tube passes over a Maglev Guideway on its pylons. Neither waits for the other. R swaps which line runs which way.',
       crossing_branch_trunk:
         'A Branch Line crosses a Trunk Line without connecting. R swaps which line runs which way.',
       crossing_main_trunk:
@@ -1945,10 +1961,12 @@ const EN = {
     scopeAll: (n: number) => `All (${n})`,
     noTrainsHere: 'No trains from here yet',
     noHome: 'No depot',
-    gaugeName: { regular: 'Standard gauge', narrow: 'Narrow gauge', maglev: 'Maglev' } as Record<
-      string,
-      string
-    >,
+    gaugeName: {
+      regular: 'Standard gauge',
+      narrow: 'Narrow gauge',
+      maglev: 'Maglev',
+      hyperloop: 'Hyperloop',
+    } as Record<string, string>,
     trainCount: (n: number) => `${n} train${n === 1 ? '' : 's'}`,
     gateOpen: 'Gate free',
     gateShut: 'Gate busy',
@@ -3354,6 +3372,7 @@ const EN = {
     wrongDepot: (name: string) => `${name} builds only trains of its own gauge.`,
     noNarrowDepot: 'Build a Narrow Depot first: Narrow Gauge trains roll out of one',
     noMaglevDepot: 'Build a Maglev Depot first: maglev sets roll out of one',
+    noTubeTerminal: 'Build a Tube Terminal first: pods roll out of one',
     depotBusy: (n: string) => `Every gate at ${n} has a train on it`,
     depotNoGate: (n: string) => `${n} has no track at its gates`,
     depotNoRoute: (d: string, s: string) =>

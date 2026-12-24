@@ -341,7 +341,8 @@ export class TrainVoices {
       if (!s) {
         if (!plan.add.includes(c.id)) continue;
         const def = c.t.locoDef;
-        const traction: Traction = def.gauge === 'maglev' ? 'magnetic' : def.type;
+        const traction: Traction =
+          def.gauge === 'maglev' || def.gauge === 'hyperloop' ? 'magnetic' : def.type;
         s = this.acquire(c.t, traction);
         this.slots.set(c.id, s);
       }
