@@ -156,7 +156,7 @@ function wholeLevel(v: unknown): number {
 export const HARVEST_RADIUS = 4;
 export const HARVEST_FULL = 12;
 /** The ground factor's floor (a bare site) and ceiling (a dense patch). */
-export const HARVEST_FLOOR = 0.15;
+export const HARVEST_FLOOR = 0.6;
 export const HARVEST_CEIL = 1.6;
 /** Most tiles a harvest counts: every tile within the radius but the station's own. */
 export const HARVEST_CELLS_MAX = (2 * HARVEST_RADIUS + 1) ** 2 - 1;
@@ -249,8 +249,18 @@ export function weeklyOutput(
   level: number,
   factor: number,
   tuning: Pick<Rules, 'productionMul'> = rules,
+  defId?: string,
 ): number {
-  return LEVELS.production[level - 1] * tuning.productionMul * factor;
+  return baseOutput(level, defId) * tuning.productionMul * factor;
+}
+
+/**
+ * Units a week of a level before every multiplier: a `staple` station (food, passengers) has its
+ * own pace, the harvest of building materials the other (`LEVELS`).
+ */
+function baseOutput(level: number, defId?: string): number {
+  const table = defId && stationDef(defId).staple ? LEVELS.staple : LEVELS.production;
+  return table[level - 1];
 }
 
 /**
@@ -325,9 +335,9 @@ export function harvestBreakdown(
     season,
     seasonMul,
     rulesMul: tuning.productionMul,
-    base: LEVELS.production[whole - 1],
+    base: baseOutput(whole, defId),
     // grouped as the station multiplies them: productionPerWeek × (season × biome)
-    perWeek: weeklyOutput(whole, factor, tuning) * (seasonMul * biomeMul),
+    perWeek: weeklyOutput(whole, factor, tuning, defId) * (seasonMul * biomeMul),
   };
 }
 
@@ -335,7 +345,7 @@ export function harvestBreakdown(
 const FACTOR_CELLS = new HarvestCells();
 /**
  * How well a harvesting station is placed (`harvestBreakdown`'s factor): 1 = plenty; sparse
- * surroundings drop towards 0.15, a dense patch reaches 1.6. 1 for a station that harvests nothing.
+ * surroundings drop towards 0.6, a dense patch reaches 1.6. 1 for a station that harvests nothing.
  */
 export function terrainFactorAt(map: GameMap, x: number, y: number, defId: string): number {
   return harvestBreakdown(map, x, y, defId, 1, 'spring', rules, FACTOR_CELLS)?.factor ?? 1;
@@ -603,7 +613,7 @@ export class Station {
    */
   get productionPerWeek() {
     if (this.closed) return 0;
-    const rate = weeklyOutput(this.level, this.terrainFactor);
+    const rate = weeklyOutput(this.level, this.terrainFactor, rules, this.def.id);
     return this.def.id === 'station' ? Math.min(rate, this.passengerPopulation * 0.4) : rate;
   }
   /** Picture of the level (`spriteByLevel`): levels above the highest picture repeat it. */

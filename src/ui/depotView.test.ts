@@ -14,15 +14,21 @@ import {
   appendStop,
   checkLifetime,
   clickedCount,
-  copiesLike,
+  daysToEnough,
+  draftAction,
+  fillFromFree,
+  freeName,
+  keptSaved,
+  momentMs,
+  replacesSuggested,
+  stepDraft,
+  wayOut,
   dispatchModes,
-  draftHolds,
   editorSignature,
   foldStock,
   gateShown,
   haulShare,
   haulTone,
-  likeNotice,
   locoStats,
   moveStopUp,
   movedPick,
@@ -32,7 +38,6 @@ import {
   routeRuns,
   routeText,
   serviceResource,
-  setPicked,
   staleGate,
   stateText,
   stateTone,
@@ -244,99 +249,6 @@ describe('what cannot roll out of this depot', () => {
   });
 });
 
-describe('building a train like another', () => {
-  const tub = (uid: number, level = 1) => ({ uid, defId: 'mine_tub', level });
-  const wanted = (level: number) => ({ defId: 'mine_tub', level });
-  const engine = (uid: number, level: number, inCab = false) => ({
-    uid,
-    defId: 'f7',
-    level,
-    inCab,
-  });
-
-  it('finds a free copy of each vehicle, in the order of the train', () => {
-    const free = [{ uid: 1, defId: 'rocket', level: 1 }, tub(2)];
-    expect(copiesLike([wanted(1), { defId: 'rocket', level: 1 }], free)).toEqual({
-      uids: [2, 1],
-      missing: [],
-      differ: [],
-    });
-  });
-
-  it('uses each copy once, and names the vehicles it found none for', () => {
-    const r = copiesLike([wanted(1), wanted(1), wanted(1)], [tub(1), tub(2)]);
-    expect(r.uids).toEqual([1, 2]);
-    expect(r.missing).toEqual(['mine_tub']);
-  });
-
-  it('takes the copy nearest in level, and says when it is not the same', () => {
-    expect(copiesLike([wanted(3)], [tub(1, 1), tub(2, 4), tub(3, 3)])).toMatchObject({
-      uids: [3],
-      differ: [],
-    });
-    expect(copiesLike([wanted(3)], [tub(1, 1), tub(2, 4)])).toMatchObject({
-      uids: [2],
-      differ: ['mine_tub'],
-    });
-  });
-
-  it('keeps the in-cab fitting where a fitted copy is free, ahead of the level', () => {
-    const fitted = { defId: 'f7', level: 3, inCab: true };
-    const r = copiesLike([fitted], [engine(1, 3), engine(2, 1, true)]);
-    expect(r.uids).toEqual([2]);
-    // the fitting is kept, the level is not: it says so
-    expect(r.differ).toEqual(['f7']);
-  });
-
-  it('says so when no fitted copy is free', () => {
-    const r = copiesLike([{ defId: 'f7', level: 1, inCab: true }], [engine(1, 1)]);
-    expect(r).toMatchObject({ uids: [1], differ: ['f7'], missing: [] });
-  });
-
-  it('does not spend a fitted copy on a train that has none', () => {
-    const r = copiesLike([{ defId: 'f7', level: 1 }], [engine(1, 1, true), engine(2, 1)]);
-    expect(r).toMatchObject({ uids: [2], differ: [] });
-  });
-
-  it('never takes another model', () => {
-    const r = copiesLike([wanted(1)], [{ uid: 1, defId: 'rocket', level: 1 }]);
-    expect(r).toMatchObject({ uids: [], missing: ['mine_tub'] });
-  });
-
-  const names: Record<string, string> = { mine_tub: 'Mine Tub', f7: 'EMD F7' };
-  const nameOf = (id: string) => names[id];
-
-  it('says which vehicles are not free, and how many of each', () => {
-    const said = likeNotice({ missing: ['mine_tub', 'f7', 'mine_tub'], differ: [] }, nameOf);
-    expect(said).toBe(STR.depot.likeMissing('Mine Tub ×2, EMD F7'));
-  });
-
-  it('says which vehicles differ, beside those not free', () => {
-    const said = likeNotice({ missing: ['mine_tub'], differ: ['f7'] }, nameOf);
-    expect(said).toBe(`${STR.depot.likeMissing('Mine Tub')} · ${STR.depot.likeDiffers('EMD F7')}`);
-  });
-
-  it('says nothing of a train that came out alike', () => {
-    expect(likeNotice({ missing: [], differ: [] }, nameOf)).toBeNull();
-  });
-});
-
-describe('whether a press would lose the draft', () => {
-  const empty = { picks: 0, stops: 0, name: '', routeMode: 'auto' };
-
-  it('holds nothing as it stands after a dispatch', () => {
-    expect(draftHolds(empty)).toBe(false);
-    expect(draftHolds({ ...empty, name: '   ' })).toBe(false);
-  });
-
-  it('holds anything the player has set', () => {
-    expect(draftHolds({ ...empty, picks: 1 })).toBe(true);
-    expect(draftHolds({ ...empty, stops: 2 })).toBe(true);
-    expect(draftHolds({ ...empty, name: 'Coal' })).toBe(true);
-    expect(draftHolds({ ...empty, routeMode: 'freight' })).toBe(true);
-  });
-});
-
 describe('the route as it will run', () => {
   it('is the automatic one for a custom list of under two stops', () => {
     expect(routeRuns('custom', 0)).toBe('auto');
@@ -358,48 +270,6 @@ describe('the route as it will run', () => {
     // a list of stops, or a mode picked by hand, stands
     expect(routeRuns('custom', 2, true)).toBe('custom');
     expect(routeRuns('freight', 0, true)).toBe('freight');
-  });
-});
-
-describe('the stepper of a stock row', () => {
-  const uids = [10, 11, 12];
-
-  it('adds the next free copy, after what is already picked', () => {
-    expect(setPicked([5], uids, 1, 4)).toEqual({ list: [5, 10], full: false });
-    expect(setPicked([5, 10], uids, 2, 4)).toEqual({ list: [5, 10, 11], full: false });
-  });
-
-  it('takes the copy picked last off first, and keeps the order of the rest', () => {
-    expect(setPicked([10, 5, 12, 11], uids, 1, 16)).toEqual({ list: [10, 5], full: false });
-    expect(setPicked([10, 5], uids, 0, 16)).toEqual({ list: [5], full: false });
-  });
-
-  it('stops at the free copies, without calling the list full', () => {
-    expect(setPicked([10, 11, 12], uids, 9, 16)).toEqual({ list: [10, 11, 12], full: false });
-    expect(setPicked([], uids, 9, 16)).toEqual({ list: [10, 11, 12], full: false });
-    expect(setPicked([10], uids, -3, 16)).toEqual({ list: [], full: false });
-  });
-
-  it('stops at the limit of the list, and says it was full', () => {
-    expect(setPicked([1, 2, 3], uids, 2, 4)).toEqual({ list: [1, 2, 3, 10], full: true });
-    expect(setPicked([1, 2, 3, 4], uids, 1, 4)).toEqual({ list: [1, 2, 3, 4], full: true });
-    // a pick can always come off a full list
-    expect(setPicked([1, 2, 3, 10], uids, 0, 4)).toEqual({ list: [1, 2, 3], full: false });
-  });
-
-  it('does not change the list it is given', () => {
-    const list = [10];
-    setPicked(list, uids, 3, 16);
-    setPicked(list, uids, 0, 16);
-    expect(list).toEqual([10]);
-  });
-
-  it('takes a click on a row for one more, and one fewer once every copy is picked', () => {
-    expect(clickedCount({ uids, picked: 0 })).toBe(1);
-    expect(clickedCount({ uids, picked: 2 })).toBe(3);
-    expect(clickedCount({ uids, picked: 3 })).toBe(2);
-    // the single copy a row used to toggle still does
-    expect(clickedCount({ uids: [1], picked: 1 })).toBe(0);
   });
 });
 
@@ -937,5 +807,130 @@ describe('dispatchLine: a later train says where it goes, the first leaves that 
     const { dispatchLine } = await import('./depotView');
     expect(dispatchLine(2, 'T2', 'Farm Halt')).toBe(STR.depot.onItsWay('T2', 'Farm Halt'));
     expect(dispatchLine(5, 'T5', null)).toBe(STR.depot.onItsWayBare('T5'));
+  });
+});
+
+describe('the stepper of a row that may build', () => {
+  let n = 0;
+  const step = (o: Partial<Parameters<typeof stepDraft>[0]>) =>
+    stepDraft({
+      picks: [],
+      uids: [10, 11],
+      others: [],
+      news: [],
+      want: 0,
+      buildable: true,
+      max: 8,
+      make: () => --n,
+      ...o,
+    });
+
+  it('takes the free copies first, then adds vehicles to build', () => {
+    n = 0;
+    expect(step({ want: 3 })).toEqual({ list: [10, 11, -1], full: false });
+  });
+
+  it("takes another level's free copy before it builds", () => {
+    n = 0;
+    expect(step({ picks: [10, 11], want: 3, others: [12] }).list).toEqual([10, 11, 12]);
+  });
+
+  it('adds none to build for a model without a recipe', () => {
+    expect(step({ want: 5, buildable: false })).toEqual({ list: [10, 11], full: false });
+  });
+
+  it('takes the ones to build off first', () => {
+    expect(step({ picks: [5, 10, 11, -1], news: [-1], want: 1 }).list).toEqual([5, 10]);
+  });
+
+  it('stops at the limit of the list and says so', () => {
+    n = 0;
+    expect(step({ picks: [5], want: 4, max: 3 })).toEqual({ list: [5, 10, 11], full: true });
+  });
+});
+
+describe('a vehicle to build that a free copy can stand for', () => {
+  it('is swapped for it, one copy each', () => {
+    const free = [{ uid: 7, defId: 'mine_tub' }];
+    const model = () => 'mine_tub';
+    expect(fillFromFree([-1, -2], model, free)).toEqual([7, -2]);
+    expect(fillFromFree([7, -1], model, free)).toEqual([7, -1]);
+  });
+});
+
+describe('the gold button of a new train', () => {
+  const base = {
+    empty: false,
+    toBuild: 0,
+    blockers: [] as string[],
+    ready: true,
+    refusal: null,
+    isGoal: false,
+  };
+
+  it('sends what is owned, and builds first what is not', () => {
+    expect(draftAction(base)).toEqual({ kind: 'send', disabled: false });
+    expect(draftAction({ ...base, toBuild: 1 })).toEqual({ kind: 'build', disabled: false });
+  });
+
+  it('makes a goal of what is short or missing', () => {
+    expect(draftAction({ ...base, toBuild: 1, ready: false }).kind).toBe('goal');
+    for (const b of ['depot', 'gate', 'recipe', 'age'])
+      expect(draftAction({ ...base, blockers: [b], refusal: 'x' }).kind).toBe('goal');
+  });
+
+  it('leads back to the map when that is the goal already', () => {
+    expect(draftAction({ ...base, toBuild: 1, ready: false, isGoal: true }).kind).toBe('atGoal');
+  });
+
+  it('holds back on a busy gate, an empty draft and a train that could never run', () => {
+    expect(draftAction({ ...base, refusal: 'gate busy' }).disabled).toBe(true);
+    expect(draftAction({ ...base, empty: true }).disabled).toBe(true);
+    for (const b of ['mixed', 'heavy'])
+      expect(draftAction({ ...base, toBuild: 1, blockers: [b] }).disabled).toBe(true);
+  });
+});
+
+describe('the way out beside the reason', () => {
+  it('is the first thing to get', () => {
+    expect(wayOut(['depot', 'recipe'], false)).toBe('depot');
+    expect(wayOut(['recipe'], true)).toBe('track');
+    expect(wayOut(['gate'], false)).toBe('track');
+    expect(wayOut(['recipe'], false)).toBe('workshop');
+    expect(wayOut(['age'], false)).toBeNull();
+  });
+});
+
+describe('the small rules of the loop', () => {
+  it('waits for the slowest good, and says nothing comes when one does not', () => {
+    expect(daysToEnough([])).toBe(0);
+    expect(daysToEnough([1, 4])).toBe(4);
+    expect(daysToEnough([1, null])).toBeNull();
+  });
+
+  it('lets an engine take the place of the suggested one only while adding', () => {
+    expect(replacesSuggested(true, true, true)).toBe(true);
+    expect(replacesSuggested(true, false, true)).toBe(false);
+    expect(replacesSuggested(false, true, true)).toBe(false);
+  });
+
+  it('shortens the build moment from the third on, and stills it when asked', () => {
+    expect([momentMs(0, false), momentMs(1, false), momentMs(2, false)]).toEqual([1600, 1600, 700]);
+    expect(momentMs(0, true)).toBe(500);
+  });
+
+  it('saves a consist under its name, up to the limit', () => {
+    const a = { name: 'A', n: 1 };
+    expect(keptSaved([a], { name: 'A', n: 2 }, 1)).toEqual([{ name: 'A', n: 2 }]);
+    expect(keptSaved([a], { name: 'B', n: 1 }, 1)).toBeNull();
+    expect(freeName([{ name: 'T 1' }], (i) => `T ${i}`)).toBe('T 2');
+  });
+});
+
+describe('a click on a stock row', () => {
+  it('adds one, and with every free copy picked takes one off unless more can be built', () => {
+    expect(clickedCount({ uids: [1, 2], picked: 1 })).toBe(2);
+    expect(clickedCount({ uids: [1, 2], picked: 2 })).toBe(1);
+    expect(clickedCount({ uids: [1, 2], picked: 2 }, true)).toBe(3);
   });
 });

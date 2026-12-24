@@ -164,3 +164,46 @@ export function trainsWithoutPassingPlace(
   });
   return out;
 }
+
+/** What the rails from `gate` hold of rings: how many, and the tiles that lie on one. */
+export function ringsFrom(track: TrackGraph, gate: TilePoint) {
+  const adj = portGraph(track);
+  const seen = new Set<number>();
+  const stack = DIRS.map((d) => (gate.y * track.w + gate.x) * 4 + d).filter((p) => adj.has(p));
+  let parts = 0;
+  // a wide switch's two routes share their first tile: one edge, not a ring
+  const edges = new Set<string>();
+  for (const root of stack) {
+    if (seen.has(root)) continue;
+    parts++;
+    seen.add(root);
+    const queue = [root];
+    while (queue.length) {
+      const v = queue.pop()!;
+      for (const [w] of adj.get(v)!) {
+        edges.add(v < w ? `${v},${w}` : `${w},${v}`);
+        if (seen.has(w)) continue;
+        seen.add(w);
+        queue.push(w);
+      }
+    }
+  }
+  const single = new Map<number, [number, number][]>();
+  let id = 0;
+  for (const e of edges) {
+    const [a, b] = e.split(',').map(Number);
+    for (const [p, q] of [
+      [a, b],
+      [b, a],
+    ])
+      (single.get(p) ?? single.set(p, []).get(p)!).push([q, id]);
+    id++;
+  }
+  const open = bridges(single);
+  const tiles = new Set<number>();
+  for (const [p, l] of single)
+    for (const [q, e] of l) {
+      if (!open.has(e) && p >> 2 === q >> 2) tiles.add(p >> 2);
+    }
+  return { count: seen.size ? edges.size - seen.size + parts : 0, tiles };
+}

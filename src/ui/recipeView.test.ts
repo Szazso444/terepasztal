@@ -41,7 +41,7 @@ describe('the picker of a works with a switch', () => {
       [null, true, null],
       ['power', false, null],
     ]);
-    expect(rows[0].in).toEqual({ wood: 2 * rate });
+    expect(rows[0].in).toEqual({ wood: rate });
     expect(rows[1].out).toEqual({ power: rate });
   });
 

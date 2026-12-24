@@ -24,7 +24,7 @@ import type { TownCouncil } from '../sim/council';
 import type { HouseRegistry } from '../sim/houses';
 import type { PowerGrid } from '../sim/power';
 import type { Notice, Notices } from '../sim/notices';
-import type { Station } from '../sim/stations';
+import { stationDef, type Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import type { Commands } from '../sim/commands';
 import type { Research } from '../sim/research';
@@ -57,6 +57,10 @@ import { tileToWorld } from '../engine/iso';
 import { YieldLabel } from './yieldLabel';
 import { CursorNote } from './cursorNote';
 import { bindResAtlas } from './resIcon';
+import { bindLinks } from './richLinks';
+import { RESOURCE_GROUPS } from './resourceOrder';
+import type { LinkKind } from '../sim/chipToken';
+import type { TipDoc } from './tooltipDoc';
 import { seasonOf, type Season } from '../sim/weather';
 import type { NamePrompt } from './namePrompt';
 import type { BuildController } from './buildController';
@@ -80,6 +84,7 @@ import { CreditsScreen } from './creditsScreen';
 import { GuideScreen } from './guideScreen';
 import { SandboxScreen } from './sandboxScreen';
 import { CraftingScreen } from './craftingScreen';
+import { wantGoal } from './craftView';
 import { RosterScreen } from './rosterScreen';
 import { InspectScreen } from './inspectScreen';
 import { ContractsScreen } from './contractsScreen';
@@ -104,12 +109,30 @@ import { AgeScreen } from './ageScreen';
 import { NotificationsScreen } from './notificationsScreen';
 import { Advisor } from './advisor';
 import { GoalLine } from './goalLine';
+import {
+  adviceTip,
+  adviceWords,
+  fuelWords,
+  placeWords,
+  supplyRows,
+  type AdviceAct,
+  type Place,
+} from './adviceLine';
+import { depotReach } from './worksSite';
+import { GoalCard } from './goalCard';
+import { playBuildMoment, reducedMotion } from './buildMoment';
+import { momentMs } from './depotView';
+import { itemKind } from '../gacha/items';
+import { fitEngine, fitWagons } from '../sim/suggestTrain';
+import { craftTier } from '../gacha/crafting';
+import { RewardCard } from './rewardCard';
 import { BuildInfo } from './buildInfo';
 import { noteStationsFrom } from './noteText';
 import { Outliner } from './outliner';
 import type { ViewRect } from './outlinerRows';
 import { TrainPanel } from './trainPanel';
 import type { FollowCamera } from './followCamera';
+import type { TrainLoop } from '../sim/trainLoop';
 import { StationPanel } from './stationPanel';
 import { TownPanel } from './townPanel';
 import { SignalGuideScreen } from './signalGuide';
@@ -143,6 +166,8 @@ export interface PlayUiDomains {
   builder: Builder;
   contracts: ContractBoard;
   crafting: Crafting;
+  /** the goal of the train loop, and building and sending it out */
+  trainLoop: TrainLoop;
   trade: TradeDesk;
   towns: TownRegistry;
   houses: HouseRegistry;
@@ -198,6 +223,10 @@ export interface UiHost {
   // ------------------------------------------------------------ camera and view
   /** close the screens and look at the train */
   focusTrain(t: Train): void;
+  /** the camera goes with a train, near enough to see it well; no panel opens */
+  watchTrain(t: Train): void;
+  /** the tooltip of what a name in a text leads to */
+  linkTip(kind: LinkKind, to: string): TipDoc | null;
   /** look at a depot behind the dimmed screen and mark the gate a train would leave by */
   peekDepot(depot: Station, gate: { x: number; y: number } | null): void;
   /** take down the gate mark `peekDepot` put up */
@@ -334,6 +363,8 @@ export interface PlayUi {
   readonly advisor: Advisor;
   /** the next step of a new game, one line under the top bar */
   readonly goalLine: GoalLine;
+  /** the train loop's goal and reward cards, looked at a few times a second */
+  updateLoop(): void;
   readonly buildInfo: BuildInfo;
   readonly stationPanel: StationPanel;
   readonly townPanel: TownPanel;
@@ -404,6 +435,8 @@ export function createPlayUi(
   say: (text: string) => string | null = (t) => t,
 ): PlayUi {
   const toast = (m: string, k?: 'info' | 'warn' | 'good') => d.toasts.push(m, k);
+  /** taken off when this UI is replaced (a language switch builds it anew) */
+  const loopOff: (() => void)[] = [];
   let placeToasts = () => {};
   /**
    * The season production runs in, as `Game.applySeason` sets it on the stations: the calendar's
@@ -417,7 +450,41 @@ export function createPlayUi(
   // the chips in strings (a cost in a toast or the cursor note) and the painted icons draw from it
   bindResAtlas(d.atlas);
   const hud = new Hud(d.clock, ages, d.atlas, d.tooltip, audio);
-  const depot = new DepotScreen(d.inventory, d.fleet, d.builder, d.atlas, d.namePrompt);
+  const depot = new DepotScreen(
+    d.inventory,
+    d.fleet,
+    d.builder,
+    d.atlas,
+    d.namePrompt,
+    d.trainLoop,
+  );
+  // a train sent out: the Depot goes, the camera stands at the gate and follows, and time runs
+  // the camera goes with a train just sent out; its panel waits for a click on it
+  const watch = (t: Train) => {
+    d.screens.close();
+    if (d.clock.speedIndex === 0) d.clock.setSpeed(1);
+    host.watchTrain(t);
+  };
+  depot.onLeave = watch;
+  depot.onDraw = (defId) => advise({ kind: 'draw', defId });
+  depot.onLayTrack = (depotId, cls) => advise({ kind: 'track', depotId, cls });
+  depot.onBack = () => d.screens.close();
+  depot.onGoalSet = (why) => {
+    d.screens.close();
+    // Same again that could not go says at once what is missing
+    toast(why ?? STR.depotGoal.nowGoal, why ? 'warn' : 'good');
+  };
+  depot.onOwnLine = (act) => {
+    d.screens.close();
+    advise(act);
+  };
+  depot.onPassingLoop = (depotId, cls) => advise({ kind: 'loop', depotId, cls });
+  depot.onPickTool = (tool) => {
+    d.screens.close();
+    if (tool === 'track') toolbar.bar.openAt(0);
+    else toolbar.select(tool);
+  };
+  depot.onWorkshop = () => d.screens.push(craftingScreen);
   depot.onFocusTrain = (t) => host.focusTrain(t);
   // the second train and later: where it goes, and a way to watch it (the first has its goal step)
   depot.onDispatched = (t, trainsOut) => {
@@ -427,16 +494,17 @@ export function createPlayUi(
       t.name,
       next === null ? null : (d.builder.stationById(next)?.name ?? null),
     );
-    if (line)
+    if (line && d.crafting.keepDepotOpen)
       d.toasts.push(line, 'info', [], {
         label: STR.depot.follow,
-        run: () => {
-          host.focusTrain(t);
-          host.selectFieldTrain(t);
-        },
+        run: () => host.watchTrain(t),
       });
   };
-  depot.onRedraw = () => d.screens.redraw();
+  depot.onRedraw = () => {
+    d.screens.redraw();
+    // the footer's buttons have changed: a toast in the footer must not stand over them
+    placeToasts();
+  };
   depot.stuckFor = (id) => host.stuckFor(id);
   depot.onFocusDepot = (dep, gate) => {
     // peek at the shed behind the dimmed screen and mark the gate the train would take
@@ -597,7 +665,23 @@ export function createPlayUi(
     () => d.clock.time,
     toast,
     d.atlas,
+    d.builder,
+    (goal) => d.trainLoop.plan(goal),
   );
+  // "Put it on a train": the model joins the goal, and the depot opens on it
+  craftingScreen.onWant = (defId) => {
+    const goal = wantGoal(d.trainLoop.goal, defId);
+    // half a train is no train: the other half comes with it
+    const { deps } = d.trainLoop;
+    let whole = goal;
+    if (!goal.wagons.length) whole = { ...goal, wagons: fitWagons(goal.locos[0], deps) };
+    else if (!goal.locos.length) {
+      const engine = fitEngine(goal.wagons[0], deps);
+      if (engine) whole = { ...goal, locos: [engine] };
+    }
+    d.trainLoop.setGoal(whole);
+    d.screens.open(depot);
+  };
   const rosterScreen = new RosterScreen(
     d.inventory,
     d.fleet,
@@ -1060,6 +1144,182 @@ export function createPlayUi(
     if (t.kind !== 'none') host.follow.note('tool');
   };
 
+  // ---------------------------------------------------------------- the train loop
+  const loop = d.trainLoop;
+  // a recipe drawn for the goal: once its card is kept the player is back on the map
+  craftingScreen.onKept = (defId) => {
+    if (
+      craftingScreen.forGoal &&
+      [...(loop.goal?.locos ?? []), ...(loop.goal?.wagons ?? [])].includes(defId)
+    )
+      d.screens.close();
+  };
+  /** the one button of an advice, wherever it stands */
+  const advise = (act: AdviceAct) => {
+    if (act.kind === 'show') {
+      d.build.setTool({ kind: 'none' });
+      lookAt(act.x + 0.5, act.y + 0.5);
+      const works = act.maker === 'works' ? d.builder.buildings.get(act.id) : undefined;
+      d.build.selectDecor(null);
+      d.build.selectLandmark(null);
+      d.build.select((act.maker === 'station' && d.builder.stationById(act.id)) || null);
+      if (works) d.build.selectBuilding(works);
+    } else if (act.kind === 'build') {
+      d.screens.close();
+      if (act.at) lookAt(act.at.x + 0.5, act.at.y + 0.5);
+      toolbar.select({ kind: act.maker === 'station' ? 'station' : 'building', defId: act.defId });
+      if (act.rot !== undefined) d.build.turnTo(act.rot);
+    } else if (act.kind === 'draw') {
+      const drawn = d.crafting.draw(itemKind(act.defId), craftTier(act.defId), act.defId);
+      if (drawn) sfx('gacha.pull');
+      d.screens.open(craftingScreen);
+      craftingScreen.forGoal = true;
+    } else if (act.kind === 'track') {
+      d.screens.close();
+      const dep = d.builder.stationById(act.depotId);
+      if (dep) lookAt(dep.cx + 0.5, dep.cy + 0.5);
+      toolbar.bar.openCategory('track');
+      toolbar.bar.setGroup(act.cls);
+    } else if (act.kind === 'layLine') {
+      const { goal } = loop;
+      const line = goal && d.commands.act(() => loop.layGateLine(goal));
+      if (!line) return;
+      sfx('build.place');
+      lookAt(line.gate.x + 0.5, line.gate.y + 0.5);
+    } else if (act.kind === 'loop') {
+      d.screens.close();
+      const dep = d.builder.stationById(act.depotId);
+      if (dep) lookAt(dep.cx + 0.5, dep.cy + 0.5);
+      toolbar.bar.openCategory('track');
+      toolbar.bar.setGroup(act.cls);
+      const piece = toolbar.categories
+        .flatMap((c) => c.items)
+        .find(
+          (i) =>
+            i.tool.kind === 'track' && i.tool.item.kind === 'switch' && i.tool.item.cls === act.cls,
+        );
+      if (piece) toolbar.select(piece.tool);
+      toast(STR.sendStep.loopHow);
+    } else if (act.kind === 'serve') {
+      const train = loop.serve({ id: act.station });
+      const place = d.builder.stationById(act.station)?.name ?? '';
+      if (!train) return toast(STR.supply.noStopNow, 'warn');
+      sfx('train.goods');
+      toast(STR.supply.stopAdded(train.name, place), 'good');
+      stationPanel.render();
+    } else if (act.kind === 'refuel') {
+      const filled = loop.refuel();
+      if (!filled.length) return;
+      sfx('cash.earn');
+      toast(STR.supply.refuelled(filled.length), 'good');
+    } else if (act.kind === 'send') {
+      // only what stands free goes by one press; anything to build is looked at in the depot
+      const free = !loop.plan(act.goal).toBuild.length;
+      const res = free ? loop.buildAndSend(act.goal, { keepDepot: true }) : null;
+      if (res?.kind !== 'sent') return d.screens.open(depot);
+      if (d.clock.speedIndex === 0) d.clock.setSpeed(1);
+      sfx('train.dispatch');
+      toast(STR.supply.rolledOut(res.train.name), 'good');
+    } else if (act.kind === 'depot') d.screens.open(depot);
+    else if (act.kind === 'workshop') d.screens.open(craftingScreen);
+    else {
+      const store = stores.selected;
+      if (!store) return;
+      const done = d.commands[act.kind === 'buy' ? 'spotBuy' : 'spotSell'](
+        act.good,
+        act.units,
+        store,
+      );
+      if (!done.ok) toast(done.message, 'warn');
+      else sfx('cash.earn');
+    }
+  };
+  const short = () => (loop.goal ? loop.plan(loop.goal).rows.filter((r) => r.short > 0) : []);
+  const notes = (place: Place) =>
+    placeWords(place, short(), (g, n) => loop.advice(g, n), loop.fuelTrouble());
+  stationPanel.goalWords = (s) => notes({ kind: 'station', id: s.id });
+  stationPanel.onAdvice = advise;
+  buildingPanel.goalWords = (b) => {
+    // a works with no store in reach stands still whatever the goal: the fix is a warehouse
+    if (!d.builder.stores.worksStore(b))
+      return {
+        text: depotReach()
+          ? STR.supply.worksNowhere(rules.buildReach, depotReach())
+          : STR.sendStep.noWarehouse(rules.buildReach),
+        tone: 'short',
+        button: {
+          label: STR.sendStep.place(stationDef('warehouse').name),
+          act: { kind: 'build', maker: 'station', defId: 'warehouse' },
+        },
+      };
+    for (const [id, works] of d.builder.buildings)
+      if (works === b) return notes({ kind: 'works', id });
+    return null;
+  };
+  buildingPanel.onAdvice = advise;
+  resourceBar.supply = (id) => {
+    const row = short().find((r) => r.id === id);
+    const a = loop.advice(id, row?.need ?? 0);
+    const rows = a.makers.length || row ? supplyRows(a, !!row) : [];
+    const trouble = loop.fuelTrouble();
+    const words = trouble?.good === id ? fuelWords(trouble) : row ? adviceWords(a) : null;
+    return words ? [...rows, ...adviceTip(words, advise)] : rows;
+  };
+  // names and icons in the cards, the panels and inside tooltips open what they stand for
+  bindLinks({
+    knows: (id) => RESOURCE_GROUPS.some((g) => g.includes(id)),
+    res: (id) => resourceBar.tipOf(id),
+    tip: (kind, to) => host.linkTip(kind, to),
+    go: (kind, to) => {
+      const n = Number(to);
+      if (kind === 'train') {
+        const t = d.fleet.byId(n);
+        if (t) watch(t);
+        return !!t;
+      }
+      if (kind !== 'station' && kind !== 'works') return false;
+      const at = kind === 'station' ? d.builder.stationById(n) : d.builder.buildings.get(n);
+      if (at) advise({ kind: 'show', maker: kind, id: n, x: at.x, y: at.y });
+      return !!at;
+    },
+  });
+  const goalCard = new GoalCard({
+    loop,
+    atlas: d.atlas,
+    act: advise,
+    toast,
+    run: (fn) => d.commands.act(fn),
+    sent: (train, built) => {
+      if (!built.length) return watch(train);
+      const still = reducedMotion();
+      const ms = momentMs(d.crafting.moments++, still);
+      playBuildMoment(
+        document.getElementById('ui-root')!,
+        { atlas: d.atlas, models: built, ms, still },
+        () => watch(train),
+      );
+    },
+  });
+  const rewardCard = new RewardCard({ loop, atlas: d.atlas, next: goalCard.next });
+  const updateLoop = () => {
+    const field = host.mode === 'play' && host.viewTarget === 0 && !menuOpen();
+    // the build menu and its card take the left side of the field: the reward waits for them
+    const building = !!document.querySelector('#toolbar.open, #build-info:not([style*="none"])');
+    rewardCard.update(field && !d.screens.current && !building);
+    // the reward names the next trains itself; a goal's card stays beside it
+    goalCard.update(field && (building || !!loop.goal || !rewardCard.active));
+  };
+  loopOff.push(
+    loop.listen({
+      goal: () => updateLoop(),
+      reward: (r) => rewardCard.push(r),
+      learned: (models) => {
+        rewardCard.learned(models);
+        sfx('milestone.first');
+      },
+    }),
+  );
+
   // ---------------------------------------------------------------- undo
   /** One step back or forward: then what was picked may have gone, and the panels may be stale. */
   const historyStep = (way: HistoryWay) => {
@@ -1365,7 +1625,13 @@ export function createPlayUi(
     d.screens.root,
     advisor.root,
     // the goal line and the alert pins stand in one strip: never one over the other (style.css)
-    el('div', { id: 'top-strip' }, goalLine.root, alertBar.root),
+    el(
+      'div',
+      { id: 'top-strip' },
+      goalLine.root,
+      alertBar.root,
+      el('div', { id: 'loop-cards' }, goalCard.root, rewardCard.root),
+    ),
     outliner.root,
     trainPanel.root,
     el('div', { class: 'vignette' }),
@@ -1679,6 +1945,7 @@ export function createPlayUi(
     },
     dispose() {
       dockWatch?.disconnect();
+      for (const off of loopOff) off();
     },
     marketScreen,
     resourceBar,
@@ -1700,6 +1967,7 @@ export function createPlayUi(
     alerts,
     advisor,
     goalLine,
+    updateLoop,
     wearAlert,
     buildInfo,
     stationPanel,

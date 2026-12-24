@@ -129,7 +129,7 @@ import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
 import { straightOf, type RailTile } from './linesideRules';
-import { AtmosphereTint, setOwnTint, writeTint } from './atmosphere';
+import { AtmosphereTint, setOwnTint, steelNight, steelShare, writeTint } from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { Dressing } from './dressing';
@@ -139,6 +139,7 @@ import { EdgeStripView } from './edgeStripView';
 import { CALM_TILES, COAST_TILES, paintCoast, seaCovers } from './edgeCoast';
 import { treeStands } from './treeGround';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
+import { isPost } from './seasonCoat';
 import type { SupplyKind } from '../sim/catenary';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
@@ -340,6 +341,9 @@ function multiplyColour(a: number, b: number): number {
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
+/** The tile and frame each structure's sprite was last stood with. */
+const stoodAs = new WeakMap<Sprite, string>();
+
 /**
  * Isometric world view. Ground tiles live in chunked static containers (culled per chunk);
  * everything with height lives in one depth-sorted object layer so trains can pass behind trees.
@@ -488,6 +492,12 @@ export class WorldRenderer {
   /** Whether the Drill's glass shows the mountains now. */
   get glassShown() {
     return this.glassOn;
+  }
+  /** Whether a contact wire hangs over tile (x, y): no telegraph pole stands beside it. */
+  wired: (x: number, y: number) => boolean = () => false;
+  /** A wire was hung or taken down: what stands along the lines is planned again. */
+  wiresChanged() {
+    this.lineVersion++;
   }
   /**
    * The ghost of the wire tool: the wires and masts a drag would hang over `tiles`, none for an
@@ -889,7 +899,11 @@ export class WorldRenderer {
         this.pathJoins = tiles;
         this.updateRoads(new Set([...was.keys(), ...tiles.keys()]));
       },
-      lines: { version: () => this.lineVersion, rails: () => this.groundRails() },
+      lines: {
+        version: () => this.lineVersion,
+        rails: () => this.groundRails(),
+        wired: (x, y) => this.wired(x, y),
+      },
     });
     if (
       import.meta.env.DEV &&
@@ -2402,12 +2416,13 @@ export class WorldRenderer {
       : multiplyColour(colour, WEAR_TINT[state]);
   }
   private nightColour(i: number) {
-    // ballast is light; darken it with the night so the line does not glow through the dark
+    // ballast is light; darken it with the night so the line does not glow through the dark, and
+    // hold back its blue: grey stone and steel under the night's colour read violet in the grass
     const k = 1 - 0.12 * this.trackNight;
     const local = MATERIAL_COLORS[materialAt(this.map, i % this.map.w, Math.floor(i / this.map.w))];
     const r = Math.round((225 + local[0] * 0.1) * k);
     const g = Math.round((225 + local[1] * 0.1) * k);
-    const b = Math.round((225 + local[2] * 0.1) * k + 0x28 * this.trackNight);
+    const b = Math.round((225 + local[2] * 0.1) * k - 0x28 * this.trackNight);
     return (r << 16) | (g << 8) | Math.min(255, b);
   }
   /** Darken every track sprite with the night (0 day .. 1 deep night). */
@@ -2417,6 +2432,9 @@ export class WorldRenderer {
     for (const pieces of [this.trackSprites, this.trackMeshes, this.decks, this.deckMeshes])
       for (const [i, s] of pieces) s.tint = this.trackColour(i);
     for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
+    // the pylons and poles take the night as steel does
+    for (const s of this.structures?.values() ?? [])
+      if (s.label === 'post') setOwnTint(s, steelNight(night), steelShare(night));
   }
   /**
    * Piers for a bridge platform over land: each stands on the ground under it and reaches up to
@@ -3478,23 +3496,34 @@ export class WorldRenderer {
     const marker = layer >= MARKER_LAYER;
     this.structureAnchors.set(id, { x, y, dx, dy, marker });
     let s = this.structures.get(id);
+    // (a pylon seen from far off shows another picture of itself: nothing round it gives way anew)
+    const stood = `${x},${y},${frame.replace('pylon_far_', 'pylon_')}`,
+      // stood again as it was, as every post is when one is added: nothing round it gives way anew
+      again = !!s && stoodAs.get(s) === stood;
     if (!s) {
       s = new Sprite();
       s.cullable = true;
       this.objects.addChild(s);
       this.structures.set(id, s);
     }
+    stoodAs.set(s, stood);
     // texture, anchor and size: a reused sprite never keeps the size of the frame it showed
     const building = this.setSpriteFrame(s, frame);
     this.seatOnRail(s, id, x, y, dx, dy);
     s.zIndex = this.sortAmongEquals(id, depthKey(x, y, layer), foot);
+    // the wooden poles are no steel: they take the night as the houses do
+    if (isPost(frame) && !frame.startsWith('structures/power_line')) {
+      s.label = 'post';
+      setOwnTint(s, steelNight(this.trackNight), steelShare(this.trackNight));
+    }
     // only a building has window lights and a ground fit; drop those of a building shown before
     // nor has one that stands in a room inside a mountain: no ground to fit, no sky over it
     const underRock = this.floorUnder(id, x, y) !== undefined;
     if (!building || underRock) {
       this.dropBuildingDressing(id);
-      // a depot at its own size is a copy too, for the winter's snow on its roof (seasonCoat.ts)
-      if (!marker && !underRock && frame.startsWith('structures/depot'))
+      // a depot at its own size is a copy too, for the winter's snow on its roof (seasonCoat.ts),
+      // and so is a pylon or a pole
+      if (!marker && !underRock && (frame.startsWith('structures/depot') || isPost(frame)))
         s.texture = this.surfaces.picture(frame, f);
     } else {
       // a copy of its atlas frame, texel for texel, sampled without mipmaps (surfaceAssets.ts)
@@ -3519,13 +3548,18 @@ export class WorldRenderer {
     // Stations reach up to two tiles from their anchor; nature there clears away. Nothing gives way
     // to a marker, which stands on nothing, and the game sets its markers again every half second:
     // building the scatter round them each time drew it again at that rate.
-    if (!marker) {
+    if (!marker && !again) {
       this.refreshScatter(x, y, 2);
       // and a field beside one ends short of it, or runs up to it
       this.fieldRuns = null;
       this.wheat.near(x - 2, y - 2, x + 2, y + 2);
     }
     return s;
+  }
+  /** Draw structure `id` `k` times as high as its picture: a pole over a crossing. */
+  stretchStructure(id: string, k: number) {
+    const s = this.structures.get(id);
+    if (s) s.scale.y = Math.abs(s.scale.x) * k;
   }
   /**
    * Fit building `id`, picture `s` showing `frame` at `scale` on tile (x, y), to the ground: the
@@ -3731,12 +3765,19 @@ export class WorldRenderer {
     f.plinth?.destroy();
     this.yardsChanged(f.yard, null);
   }
+  private footSeason: Season = 'summer';
+  /** The tufts at the buildings' feet take the season's colours. */
+  setFootSeason(season: Season) {
+    if (season === this.footSeason) return;
+    this.footSeason = season;
+    for (const fit of this.groundFits.values()) this.growWeeds(fit);
+  }
   /** Draw a building's weeds and pebbles for the ground its tile has now (none on paving). */
   private growWeeds(fit: GroundFitSprites) {
     const { x, y } = fit,
       feet = fit.feet,
       ground = footGround(materialAt(this.map, x, y), this.city.has(idx(this.map, x, y))),
-      on = `${x},${y}|${ground}`;
+      on = `${x},${y}|${ground}|${this.footSeason}`;
     if (fit.drawn?.feet === feet && fit.drawn.on === on) return;
     fit.drawn = { feet, on };
     // none grows along a wall that stands in the water: a harbour's quay
@@ -3754,6 +3795,7 @@ export class WorldRenderer {
     const art = this.surfaces.weeds(
       footScatter(dry, x + this.map.originX, y + this.map.originY, ground),
       ground,
+      this.footSeason,
     );
     showWeeds(fit, art?.texture ?? null);
     fit.weeds.visible = !!art;

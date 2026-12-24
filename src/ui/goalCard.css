@@ -1,0 +1,548 @@
+/* the goal card, the reward card and the advice line (goalCard.ts, rewardCard.ts, adviceLine.ts) */
+/* a row of its own in the strip, under the goal line and the alert pins */
+#loop-cards {
+  flex: 0 0 100%;
+}
+#goal-card,
+#reward-card {
+  position: relative;
+  width: 340px;
+  max-width: 100%;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px 8px;
+  white-space: normal;
+}
+#goal-card.ready {
+  outline: 2px solid var(--amber);
+  box-shadow: 0 0 14px rgba(232, 170, 72, 0.55);
+}
+#goal-card.arrived {
+  animation: gc-arrived 0.7s ease-out 3;
+}
+@keyframes gc-arrived {
+  50% {
+    box-shadow: 0 0 28px 6px rgba(246, 208, 138, 0.9);
+  }
+}
+.gc-head,
+.rw-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.gc-train {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.gc-train:hover,
+.gc-train:focus-visible {
+  border-color: var(--amber);
+}
+.gc-caption {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.gc-train {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.gc-title {
+  flex: 1;
+  font-family: var(--font-title);
+  font-size: 15px;
+  color: var(--amber);
+}
+.gc-x {
+  flex: none;
+  cursor: pointer;
+}
+.gc-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+}
+.gc-car {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 42px;
+  /* the pictures are dark iron and wood: a pale ground so their shapes read */
+  background: #6f7d63;
+  border: 1px solid var(--border-light);
+}
+.gc-car > :first-child {
+  max-width: 56px;
+  max-height: 40px;
+  object-fit: contain;
+}
+.gc-car.ghost {
+  border: 1px dashed var(--amber);
+  background: #b9b79a;
+}
+.gc-car.ghost > :first-child {
+  opacity: 0.75;
+  filter: grayscale(0.55) brightness(1.25);
+}
+.gc-car > b {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-size: 11px;
+  text-shadow: 0 1px 2px #000;
+}
+.gc-summary {
+  flex: none;
+  display: none;
+  align-items: center;
+  gap: 3px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.gc-summary.short {
+  color: var(--text-bad);
+}
+.gc-summary.wait {
+  color: var(--amber);
+}
+.gc-summary.good {
+  color: var(--text-good);
+}
+.gc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+/* the materials: a small cell each, with what is there and how much it takes */
+.gc-cells {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.gc-cell {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px auto;
+  column-gap: 5px;
+  align-items: center;
+  padding: 3px 7px 3px 4px;
+  background: var(--stone-dark);
+  border: 1px solid var(--text-good);
+}
+.gc-cell.short {
+  border-color: var(--border-light);
+}
+.gc-cell > :first-child {
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+}
+.gc-count {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--text-good);
+  font-variant-numeric: tabular-nums;
+}
+.gc-cell.short .gc-count {
+  color: inherit;
+}
+.gc-bar {
+  flex: 1;
+  height: 9px;
+  background: var(--stone-dark);
+  border: 1px solid var(--border-dark);
+}
+.gc-cell > .gc-bar {
+  height: 3px;
+}
+.gc-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+  transition: width 0.4s;
+}
+.gc-cell:not(.short) .gc-bar {
+  display: none;
+}
+.gc-added {
+  position: absolute;
+  right: -2px;
+  top: -10px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text-good);
+  text-shadow:
+    0 1px 2px #000,
+    0 0 4px #000;
+}
+.gc-cell.tick {
+  animation: gc-tick 0.6s ease-out 2;
+}
+@keyframes gc-tick {
+  40% {
+    box-shadow: 0 0 9px 2px var(--text-good);
+  }
+}
+.gc-more {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.gc-cells:empty,
+.gc-body:has(> .gc-cells:empty),
+.gc-say:empty,
+.advice-slot:empty {
+  display: none;
+}
+/* the one sentence, its button and the small second way */
+.gc-step {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+.gc-say {
+  line-height: 17px;
+  color: var(--amber);
+}
+.gc-say.good {
+  color: var(--text-good);
+}
+.gc-say.short {
+  color: var(--text);
+}
+.gc-step .btn.gc-second {
+  align-self: center;
+}
+.gc-step .btn.gc-gold:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.gc-step .btn.gc-gold {
+  font-family: var(--font-title);
+  font-size: 16px;
+  padding: 7px 10px;
+  color: #241a08;
+  background: var(--amber);
+  box-shadow:
+    inset 1px 1px 0 var(--amber-hi),
+    inset -1px -1px 0 var(--amber-lo);
+}
+.gc-step .btn.gc-gold:hover,
+.gc-step .btn.gc-gold:focus-visible {
+  background: var(--amber-hi);
+  color: #241a08;
+}
+
+/* the train a goal takes the place of, small, before the new one */
+.gc-old {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.gc-old .gc-car {
+  width: 40px;
+  height: 28px;
+}
+.gc-old .gc-car > :first-child {
+  max-width: 38px;
+  max-height: 26px;
+}
+.gc-arrow {
+  color: var(--amber);
+  font-size: 18px;
+}
+
+/* one sentence and its button */
+.advice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 5px 7px;
+  border-left: 3px solid var(--amber);
+  background: var(--stone-dark);
+  line-height: 17px;
+  white-space: normal;
+}
+.advice.good {
+  border-left-color: var(--text-good);
+}
+.advice.short {
+  border-left-color: var(--text-bad);
+}
+.advice-text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.btn.advice-btn {
+  flex: none;
+  margin-left: auto;
+}
+.panel > .advice-slot {
+  flex: none;
+  margin: 0 4px 4px;
+}
+
+/* the proposed trains */
+.gc-nexts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.btn.gc-next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  padding: 5px 6px;
+  text-align: left;
+  white-space: normal;
+}
+.gc-price {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.gc-price .res-icon,
+.rw-got .res-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
+.gc-change {
+  font-size: 12px;
+  color: var(--text-good);
+}
+
+/* the reward */
+#reward-card {
+  outline: 2px solid var(--text-good);
+  gap: 6px;
+  padding-bottom: 10px;
+}
+.rw-goal {
+  color: var(--text-good);
+}
+.rw-learned {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.rw-new {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 52px;
+  background: #6f7d63;
+  border: 1px solid var(--amber);
+}
+.rw-new > * {
+  max-width: 74px;
+  max-height: 50px;
+  object-fit: contain;
+}
+.rw-picture {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 84px;
+}
+.rw-picture > * {
+  max-width: 128px;
+  max-height: 84px;
+  object-fit: contain;
+}
+.rw-said {
+  flex: 1;
+  font-family: var(--font-title);
+  font-size: 15px;
+}
+.rw-got {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 18px;
+  font-size: 34px;
+  line-height: 40px;
+  font-weight: 700;
+}
+.rw-got .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.rw-got .res-icon {
+  width: 34px;
+  height: 34px;
+}
+.rw-money {
+  color: var(--text-good);
+}
+.rw-day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rw-label,
+.rw-next {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.rw-bar {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.rw-bar > b {
+  min-width: 56px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+.rw-bar.before .gc-bar > i {
+  background: var(--border-light);
+}
+.rw-bar.after .gc-bar > i {
+  background: var(--text-good);
+  animation: rw-grow 1.2s ease-out;
+}
+@keyframes rw-grow {
+  from {
+    width: 0;
+  }
+}
+.gc-timer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--text-good);
+}
+
+/*
+ * Folded to its first line while a panel or the tool card stands open: the panels take the left side
+ * and the strip moves beside them (style.css).
+ */
+#top-strip:has(~ #train-panel.open) #goal-card,
+#top-strip:has(~ #station-panel.open) #goal-card,
+#top-strip:has(~ #town-panel:not([style*='none'])) #goal-card,
+#top-strip:has(~ #building-panel:not([style*='none'])) #goal-card,
+#top-strip:has(~ #decor-panel:not([style*='none'])) #goal-card,
+#top-strip:has(~ #landmark-panel:not([style*='none'])) #goal-card,
+body:has(#build-info:not([style*='none'])) #goal-card,
+body:has(#toolbar.open) #goal-card {
+  padding-block: 4px;
+  & .gc-body,
+  & .gc-step,
+  & .gc-caption {
+    display: none !important;
+  }
+  & .gc-summary {
+    display: flex;
+  }
+  & .gc-old {
+    display: none;
+  }
+  /* a train that can be built is one press away, whatever stands open */
+  &.ready .gc-step {
+    display: block !important;
+  }
+  & .gc-car {
+    width: 36px;
+    height: 24px;
+  }
+  & .gc-car > :first-child {
+    max-width: 34px;
+    max-height: 22px;
+  }
+}
+/* the proposals have nothing to say in one line: they step aside whole */
+body:has(#build-info:not([style*='none'])) #goal-card.proposals,
+body:has(#toolbar.open) #goal-card.proposals,
+body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
+  display: none !important;
+}
+@media (max-height: 799px) {
+  .btn.gc-next {
+    padding: 3px 5px;
+  }
+  .gc-nexts .gc-car {
+    width: 56px;
+    height: 36px;
+  }
+  .gc-nexts .gc-car > :first-child {
+    max-width: 54px;
+    max-height: 34px;
+  }
+}
+
+.gc-engine {
+  font-weight: 700;
+}
+.gc-price > span:first-child {
+  color: var(--text-dim);
+}
+#reward-card.has-goal .rw-next,
+#reward-card.has-goal .gc-nexts {
+  display: none;
+}
+
+.advice .btn.advice-second {
+  flex-basis: 100%;
+  margin-left: 0;
+}
+
+.tt-action {
+  margin-top: 4px;
+  align-self: flex-start;
+  pointer-events: auto;
+}
+
+/* a trouble with no goal: the sentence and its button, the cross beside them */
+#goal-card.trouble .gc-head {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}
+#goal-card.trouble .gc-say {
+  padding-right: 26px;
+}
+#goal-card .gc-x {
+  margin-left: auto;
+}
+
+/* the card's line is read at a glance: larger pictures in it */
+.gc-say .chip-i {
+  width: 20px;
+  height: 20px;
+}
+
+/* what a proposal takes besides material */
+.gc-needs {
+  color: var(--amber);
+  font-size: 12px;
+}

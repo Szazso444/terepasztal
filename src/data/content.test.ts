@@ -139,7 +139,11 @@ const PAST = {
       delete d.doors;
       delete d.span;
       d.accepts = d.accepts.filter((c) => !later.includes(c));
+      // before food and passengers had a pace of their own (the train-building balance)
+      delete d.staple;
     }
+    // the quarry before the train-building balance
+    defs.find((d) => d.id === 'quarry')!.cost.wood = 40;
     // the pump before it had ground rules of its own (#320)
     const pump = defs.find((d) => d.id === 'pump')!;
     delete pump.standOn;
@@ -160,8 +164,20 @@ const PAST = {
       delete b.doors;
       delete b.span;
     }
+    // before the train-building balance: slower works and a dearer grinder
+    list.find((b) => b.id === 'kiln')!.perWeek = 40;
+    list.find((b) => b.id === 'kiln')!.recipe.in = { wood: 2 };
+    list.find((b) => b.id === 'colliery')!.perWeek = 40;
+    list.find((b) => b.id === 'ironworks')!.perWeek = 30;
+    list.find((b) => b.id === 'ironworks')!.recipe.out = { iron: 2 };
+    const grinder = list.find((b) => b.id === 'grinder')!;
+    grinder.perWeek = 20;
+    grinder.recipe = { in: { stone: 10 }, out: { iron: 1 } };
     // the Battery was the Substation
-    list.find((b) => b.id === 'substation')!.name = 'Substation';
+    const battery = list.find((b) => b.id === 'substation')!;
+    battery.name = 'Substation';
+    battery.flavor =
+      'Taps the pole grid and feeds the wires within six tiles. Too many trains under one and they all slow together.';
     delete list.find((b) => b.id === 'kiln')!.lastTier;
     // the wooden bridge before it carried no Trunk Line
     delete list.find((b) => b.id === 'bridge_wood')!.bridge!.maxLine;

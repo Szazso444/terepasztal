@@ -7,6 +7,7 @@ import { Sprite, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { depthKey } from '../engine/iso';
 import { surge } from './water/surge';
+import { setOwnTint } from './atmosphere';
 
 export interface SprayRock {
   x: number;
@@ -60,7 +61,7 @@ export class Spray {
       grey = (c[0] + c[1] + c[2]) / 3;
     const [r, g, b] = c.map((v) => Math.min(255, Math.round((grey * 0.75 + v * 0.25) * 1.28)));
     this.tint = (r << 16) | (g << 8) | b;
-    for (const burst of this.bursts) burst.s.tint = this.tint;
+    for (const burst of this.bursts) setOwnTint(burst.s, this.tint);
   }
 
   /** `view` null hides it all. */
@@ -98,7 +99,7 @@ export class Spray {
     if (!b) {
       if (this.bursts.length >= MOST) return;
       b = { s: new Sprite(), age: 0, x: 0, y: 0, px: 0, py: 0, size: 1, turned: false };
-      b.s.tint = this.tint;
+      setOwnTint(b.s, this.tint);
       this.parent.addChild(b.s);
       this.bursts.push(b);
     }

@@ -12,6 +12,7 @@ import { at } from './harbourBoats';
 import { yardOf, type YardPiece } from './harbourYard';
 import { JETTY } from './water/boats';
 import type { HarbourAt, StandsInWater, WaterLamp } from './water/parts';
+import { setOwnTint } from './atmosphere';
 
 /** Pieces of a jetty from the quay outward, where the first one's middle is, and their step. */
 const PIECES = 4,
@@ -210,7 +211,7 @@ export class Jetties {
       const s = this.sprite(`boats/yard_${p.id}_r${p.rot}`, p.x, p.y, this.host.objects);
       if (!s) continue;
       s.zIndex = depthKey(p.x, p.y, 10);
-      s.tint = this.host.tint();
+      setOwnTint(s, this.host.tint());
       this.yard.push(s);
     }
   }
@@ -240,8 +241,8 @@ export class Jetties {
     this.layYard();
   }
   setTint(tint: number) {
-    for (const s of this.yard) s.tint = tint;
-    for (const j of this.list) for (const s of j.pieces) s.tint = tint;
+    for (const s of this.yard) setOwnTint(s, tint);
+    for (const j of this.list) for (const s of j.pieces) setOwnTint(s, tint);
   }
   /** The night, 0 day to 1 deep night. */
   setNight(night: number) {

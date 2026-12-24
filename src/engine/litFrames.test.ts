@@ -54,6 +54,8 @@ describe('window light pages', () => {
             'narrow_coach',
             'modern_coach',
             'sleeping_car',
+            'double_deck_coach',
+            'narrow_diesel_coach',
           ],
           stem,
         ).toContain(id);
@@ -124,8 +126,6 @@ describe('window light pages', () => {
       'loco_j94',
       'loco_k4s',
       'loco_sd40',
-      'loco_taurus',
-      'loco_tgv',
     ])
       expect(root.vehicles[stem]?.some((p) => p.includes('-lit-')) ?? false, stem).toBe(false);
   });

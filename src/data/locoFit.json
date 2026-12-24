@@ -444,8 +444,8 @@
       }
     ],
     "pantographs": [
-      { "at": 0.626, "roof": 4.25, "kind": "diamond" },
-      { "at": -0.627, "roof": 4.25, "kind": "diamond" }
+      { "at": 0.63, "roof": 4.03, "kind": "diamond" },
+      { "at": -0.618, "roof": 4.03, "kind": "diamond" }
     ]
   },
   "sw1": {
@@ -852,7 +852,7 @@
         "up": 11.5
       }
     ],
-    "pantographs": [{ "at": -0.978, "roof": 3.92, "kind": "arm" }]
+    "pantographs": [{ "at": -1.15, "roof": 3.9, "kind": "arm" }]
   },
   "k4s": {
     "tiles": 4.0417,
@@ -1055,7 +1055,7 @@
         "up": 10.1
       }
     ],
-    "pantographs": [{ "at": -0.85, "roof": 4.15, "kind": "arm" }]
+    "pantographs": [{ "at": -0.85, "roof": 4.09, "kind": "arm" }]
   },
   "taurus": {
     "tiles": 3.0922,
@@ -1095,7 +1095,7 @@
         "up": 10.1
       }
     ],
-    "pantographs": [{ "at": -0.786, "roof": 4.3, "kind": "arm" }]
+    "pantographs": [{ "at": -0.775, "roof": 3.98, "kind": "arm" }]
   },
   "tgv": {
     "tiles": 3.5525,
@@ -1135,7 +1135,7 @@
         "up": 10.8
       }
     ],
-    "pantographs": [{ "at": -1.427, "roof": 3.85, "kind": "arm" }]
+    "pantographs": [{ "at": -1.439, "roof": 3.58, "kind": "arm" }]
   },
   "v63": {
     "tiles": 3.1339,
@@ -1181,7 +1181,7 @@
         "up": 10.9
       }
     ],
-    "pantographs": [{ "at": -0.858, "roof": 4.2, "kind": "diamond" }]
+    "pantographs": [{ "at": -0.855, "roof": 3.96, "kind": "diamond" }]
   },
   "daylight": {
     "tiles": 3.8922,
@@ -1311,7 +1311,7 @@
         "up": 20.7
       }
     ],
-    "pantographs": [{ "at": -1.306, "roof": 4.62, "kind": "diamond" }]
+    "pantographs": [{ "at": -1.302, "roof": 4.39, "kind": "diamond" }]
   },
   "mav424": {
     "tiles": 3.3761,
@@ -2074,7 +2074,7 @@
         "up": 7.9
       }
     ],
-    "pantographs": [{ "at": -0.438, "roof": 3.83, "kind": "diamond" }]
+    "pantographs": [{ "at": -0.434, "roof": 3.87, "kind": "diamond" }]
   },
   "sd70ace": {
     "tiles": 3.6247,
@@ -2240,7 +2240,7 @@
         "up": 11.6
       }
     ],
-    "pantographs": [{ "at": 0.664, "roof": 4.15, "kind": "diamond" }]
+    "pantographs": [{ "at": 0.664, "roof": 4.01, "kind": "diamond" }]
   },
   "aem7": {
     "tiles": 2.502,
@@ -2286,7 +2286,7 @@
         "up": 12.6
       }
     ],
-    "pantographs": [{ "at": 0.81, "roof": 4.3, "kind": "arm" }]
+    "pantographs": [{ "at": 0.81, "roof": 4.13, "side": 0.008, "kind": "arm" }]
   },
   "dmir_yellowstone": {
     "tiles": 6.2486,
@@ -2395,7 +2395,7 @@
         "up": 8.8
       }
     ],
-    "pantographs": [{ "at": -0.677, "roof": 4.1, "kind": "diamond" }]
+    "pantographs": [{ "at": -0.674, "roof": 3.87, "side": -0.01, "kind": "diamond" }]
   },
   "br45": {
     "tiles": 4.5915,
@@ -2886,16 +2886,26 @@
   "container_flat": {
     "tiles": 2.4763,
     "sprite": true,
-    "trucks": {},
+    "trucks": {
+      "body": [0, 1]
+    },
     "wheels": {
-      "body": {
+      "body-t0": {
         "phases": 8,
         "cycle": 0.107701,
-        "layer": "body-w"
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.107701,
+        "integrated": true
       }
     },
     "spriteFacings": 192,
-    "truckOffsets": {},
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
     "smoke": [],
     "lamps": [],
     "load": {
@@ -3062,15 +3072,173 @@
     ],
     "pantographs": [
       {
-        "at": 1.051,
-        "roof": 4.66,
-        "kind": "diamond"
-      },
-      {
         "at": -1.051,
-        "roof": 4.66,
+        "roof": 4.1,
         "kind": "diamond"
       }
     ]
+  },
+  "double_deck_coach": {
+    "tiles": 4.2342,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.115889,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.115889,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
+    "smoke": [],
+    "lamps": []
+  },
+  "heavy_tanker": {
+    "tiles": 2.9832,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.122187,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.122187,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
+    "smoke": [],
+    "lamps": []
+  },
+  "fuel_tanker": {
+    "tiles": 2.3897,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.115889,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.115889,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
+    "smoke": [],
+    "lamps": []
+  },
+  "intermodal_flat": {
+    "tiles": 3.166,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.115889,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.115889,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
+    "smoke": [],
+    "lamps": [],
+    "load": {
+      "copies": 4,
+      "spacing": 0.76
+    }
+  },
+  "narrow_diesel_coach": {
+    "tiles": 1.5718,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.078099,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.078099,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
+    "smoke": [],
+    "lamps": []
+  },
+  "narrow_hopper": {
+    "tiles": 1.1067,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.070541,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.070541,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
+    "smoke": [],
+    "lamps": [],
+    "load": {
+      "own": true
+    }
   }
 }

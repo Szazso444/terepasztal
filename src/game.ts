@@ -23,7 +23,7 @@ import {
   purchaseGrows,
   type Said,
 } from './engine/saveMessages';
-import { worldToTileInt, tileToWorld } from './engine/iso';
+import { worldToTile, worldToTileInt, tileToWorld } from './engine/iso';
 import { ATLAS_GROUPS, joinTrackGroup, wornTrackGroups } from './art/index';
 import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
@@ -76,12 +76,15 @@ import { tipKey, type TipTarget } from './ui/tooltipStack';
 import { tipBuild } from './ui/tooltipRender';
 import { rateLabel, townBalance } from './ui/townRates';
 import { nextStopId, trainChip } from './ui/trainView';
+import { chipToken, type LinkKind } from './sim/chipToken';
 import type { TipDoc } from './ui/tooltipDoc';
 import {
+  buildingDefTip,
   chunkTip,
   pickTip,
   stationTip,
   trainTip,
+  vehicleTip,
   worksTip,
   type PickSnapshot,
   type StationSnapshot,
@@ -172,6 +175,8 @@ import {
   type Settings,
 } from './sim/save';
 import { pruneUnknownContent, type PruneReport } from './sim/saveContent';
+import { TrainLoop } from './sim/trainLoop';
+import { GoalMarksLayer, marksOf } from './render/goalMarks';
 import { ContractDispatcher } from './sim/contractDispatch';
 import { Station, resetStationIds, stationDef, stationGates, weeklyOutput } from './sim/stations';
 import { ensureStartDepot, startDepotKind } from './sim/startDepot';
@@ -202,6 +207,7 @@ import { hallSquare } from './sim/townPlots';
 import { bridgeSpan } from './sim/bridges';
 import {
   buildingDef,
+  buildingFootprint,
   buildingFromJSON,
   buildingFromLevel,
   buildingAltIn,
@@ -215,16 +221,19 @@ import { BuildingPanel } from './ui/buildingPanel';
 import { Floaters } from './render/floaters';
 import { MoneyFeed, spendIsShown } from './ui/moneyFeed';
 import { MoneyFloaters } from './ui/moneyFloaters';
-import { Halos } from './render/halo';
+import { Halos, buildingHeight } from './render/halo';
 import { WorkBars } from './render/workBars';
 import { SituationBadges } from './render/situationBadges';
 import { shedRails } from './render/shedRails';
 import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
-import { PowerLines } from './render/powerLines';
+import { PowerLines, poleShift } from './render/powerLines';
+import { pylonFarFrame } from './art/electric';
 import { OverheadLines } from './render/overheadLines';
+import { LONG_SHED_WALL, onBed, SHED_WALL, standsBehind } from './render/overheadPlan';
 import { buildingDef as buildingDefOf } from './sim/buildings';
+import { depotSpot, goalStop, wantsStop } from './sim/stopSpots';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
 import { RouteBreaks } from './sim/routeBreak';
@@ -289,6 +298,8 @@ import {
 import { trackListeners } from './ui/uiCarry';
 import { handlePlayKeys } from './ui/keymap';
 
+/** What the first station of each kind holds as it opens: a narrow wagon's load and a little more. */
+const OPENING_HARVEST = 10;
 /** Loop ticks per real second: one tick runs `clock.speed` steps of SIM_STEP game seconds. */
 const SIM_HZ = 1 / SIM_STEP;
 const EDGE_MARGIN = 14;
@@ -315,6 +326,8 @@ const PAYOUT_MOMENT_MS = 1500;
 const STINGER_MERGE_MS = 900;
 const MOMENT_QUIET_S = 12;
 const LAND_PAN_SECONDS = 1.6;
+/** The zoom step a train just sent out is watched at (`ZOOM_STEPS`). */
+const WATCH_ZOOM = 4;
 /** Relaid track pieces that start their shimmer in one frame; a long stroke's others follow. */
 const PIECE_HALOS_PER_FRAME = 12;
 /** real seconds a "train arrived" notice lasts, for the player who turned that row on */
@@ -332,6 +345,9 @@ const LIVE_TIPS: ReadonlySet<TipTarget['kind']> = new Set(['station', 'works', '
  * Top-level orchestrator: owns renderer, camera, sim clock and the RTS/overview state machine. The
  * panels, menus and hotkeys are src/ui's (`createPlayUi`, `handlePlayKeys`); the game is their host.
  */
+/** At this zoom and farther out a pylon's braces would turn to specks. */
+const FAR_POSTS = 0.75;
+
 export class Game implements UiHost {
   app!: Application;
   /** generated groups come from the cache this build and content bundle drew them into last boot */
@@ -354,6 +370,7 @@ export class Game implements UiHost {
     tileMul: (x, y) => this.situations.tileMul(x, y, this.clock.days),
     stationOutputMul: (s) =>
       this.events.outputMul(this.clock.days, s.id, this.towns.townOfStation(s)?.id),
+    worksRest: (b, store) => !!this.trainLoop?.keepsBack(b, store),
   });
   map!: GameMap;
   regions!: RegionState;
@@ -387,6 +404,10 @@ export class Game implements UiHost {
   /** hands accepted contracts to trains */
   contractJobs!: ContractDispatcher;
   crafting!: Crafting;
+  /** the desk of the train loop: the goal, building it, sending it out (src/sim/trainLoop.ts) */
+  trainLoop!: TrainLoop;
+  /** marks over what makes the goal's short goods */
+  private goalMarks!: GoalMarksLayer;
   /** every town's, depot's and warehouse's goods; building pays from them */
   stores = new StoreRegistry();
   power!: PowerGrid;
@@ -1257,6 +1278,7 @@ export class Game implements UiHost {
   // ---------------------------------------------------------------- editor
   enterEditor(level: LevelData) {
     this.mode = 'editor';
+    this.builder.openingHarvest = 0;
     document.body.classList.add('editor');
     this.builder.free = true;
     this.stores.market = null;
@@ -1394,6 +1416,7 @@ export class Game implements UiHost {
     this.input = new Input(canvas);
     const iron = new IronTone(this.app.renderer);
     this.coat = new SeasonCoat(this.app.renderer);
+    this.coat.onTurn = (season) => iron.turn(season === 'winter');
     this.atlas.tone = (page, source, frames) =>
       isStockPage(page) ? iron.tone(page, source) : this.coat.page(page, source, frames);
     await this.atlas.load(
@@ -1527,6 +1550,7 @@ export class Game implements UiHost {
     this.landmarks.onEffectsChanged = () => this.builder.refreshStationBoosts();
     this.landmarks.onEvent = (e) => {
       this.world.setLandmarks(this.landmarks.items);
+      this.overhead?.refresh();
       this.onLandmarkEvent?.(e);
     };
     this.economy.onMessage = (m, k) => {
@@ -1587,6 +1611,8 @@ export class Game implements UiHost {
     this.contracts = new ContractBoard(new Rng(this.seed ^ 0x5eed), this.builder, this.economy);
     this.crafting = new Crafting(new Rng(this.seed ^ 0xc4af7), this.inventory, this.economy);
     this.crafting.grantFromInventory();
+    this.trainLoop = new TrainLoop(this, () => this.clock.time);
+    if (this.mode === 'play') this.builder.openingHarvest = OPENING_HARVEST;
     // landmarks are credited first, then research; contracts see only what they leave
     this.research = new Research({
       seed: () => this.seed,
@@ -1805,20 +1831,70 @@ export class Game implements UiHost {
       this.world.surfacePoint(x, y),
     );
     this.situationBadges.onPick = () => this.openSituations();
-    this.powerLines = new PowerLines((n) => this.world.surfacePoint(n.x, n.y));
-    this.world.overlay.addChild(this.powerLines.root);
+    this.powerLines = new PowerLines(
+      this.world.objects,
+      (n) => {
+        const p = this.world.surfacePoint(n.x, n.y);
+        if (n.plant || n.battery || n.pylon) return p;
+        const off = this.powerLines.nudge(n.x, n.y);
+        return { x: p.x + poleShift(n.x, n.y) + off.x, y: p.y + off.y };
+      },
+      this.postAtlas,
+    );
+    this.powerLines.onTrack = (x, y) => !!this.track.get(x, y);
+    this.powerLines.plantPicture = (n) => {
+      const s = this.world.getStructure(`building:${n.x},${n.y}`),
+        b = this.builder.buildingAt(n.x, n.y);
+      if (!s || !b) return null;
+      const { frame } = buildingPicture(this.atlas, b);
+      return { frame, x: s.x, y: s.y, k: Math.abs(s.scale.x) };
+    };
+    this.powerLines.follow(() =>
+      [...this.builder.decor.values()].filter((d) => HouseRegistry.isHouse(d)),
+    );
+    this.goalMarks = new GoalMarksLayer(
+      this.world.overlay,
+      this.atlas,
+      (x, y) => this.world.surfacePoint(x, y),
+      buildingHeight,
+    );
     this.applySeason(true);
     this.applySettings();
-    this.overhead = new OverheadLines(this.world.objects, this.atlas);
+    this.overhead = new OverheadLines(this.world.objects, this.postAtlas);
     this.overhead.view = () => this.camera.viewRect();
+    this.overhead.ground = this.world.trainShade;
+    this.overhead.buildings = () => this.builtPictures();
+    this.powerLines.shade = this.world.trainShade;
+    this.powerLines.bed = (x, y) => onBed(this.track, x, y);
+    this.powerLines.free = (x, y) =>
+      inBounds(this.map, x, y) &&
+      terrainAt(this.map, x, y) !== Terrain.Water &&
+      !this.track.has(x, y) &&
+      !this.builder.roads.has(x, y) &&
+      !this.builder.stationAt(x, y) &&
+      !this.builder.buildingAt(x, y) &&
+      !this.builder.decorAt(x, y);
+    this.powerLines.view = () => this.camera.viewRect();
     this.overhead.follow(() => ({
       track: this.track,
       wired: this.catenary.entries(),
       live: (x, y) => this.catenary.isLive(x, y),
+      shed: (x, y) => {
+        const def = this.builder.stationAt(x, y)?.def;
+        if (def?.depot !== true || def.trackRows) return false;
+        return def.long ? LONG_SHED_WALL : SHED_WALL;
+      },
+      cap: (x, y) => this.builtBefore(x, y),
+      floor: (x, y) => this.builtBehind(x, y),
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
+      poles: this.powerLines.crossings(),
+      wires: this.powerLines.wireLines(),
       ground: (x, y) => {
-        if (this.builder.roads.has(x, y) || this.builder.stationAt(x, y)) return 'hard';
+        const { builder } = this;
+        if (builder.roads.has(x, y) || builder.stationAt(x, y) || builder.jettyAt(x, y))
+          return 'hard';
+        if (this.landmarks.occupies(x, y)) return 'hard';
         const b = this.builder.buildingAt(x, y);
         if ((b && !buildingDef(b.id).bridge) || this.builder.decorAt(x, y)) return 'hard';
         return inBounds(this.map, x, y) && terrainAt(this.map, x, y) === Terrain.Water
@@ -1826,6 +1902,11 @@ export class Game implements UiHost {
           : null;
       },
     }));
+    // no telegraph pole stands beside a wired line
+    this.world.wired = (x, y) => {
+      const kind = this.catenary.supplyAt(x, y);
+      return kind === 'catenary' || kind === 'hv_catenary';
+    };
     this.world.wireGhost = (tiles, kind) =>
       this.overhead.ghost(this.world.overlay, kind === 'third_rail' ? [] : tiles, kind);
     // a train on a beam line rides the beam's top, its skirts down the sides
@@ -1882,6 +1963,7 @@ export class Game implements UiHost {
     this.build = new BuildController(this.input, this.builder, this.world, (at) =>
       this.tileUnderMouse(at),
     );
+    this.build.forGoal = () => !!this.trainLoop.goal;
     this.commands = new Commands({
       fleet: this.fleet,
       builder: this.builder,
@@ -1957,6 +2039,7 @@ export class Game implements UiHost {
       builder: this.builder,
       contracts: this.contracts,
       crafting: this.crafting,
+      trainLoop: this.trainLoop,
       trade: this.trade,
       towns: this.towns,
       houses: this.houses,
@@ -2361,6 +2444,7 @@ export class Game implements UiHost {
   }
   private onTrackChanged(x: number, y: number) {
     this.railsDirty = true;
+    this.postsStale = true;
     for (const s of this.builder.stations)
       if (s.def.depot && (s.covers(x, y) || s.gateTiles().some((g) => g.x === x && g.y === y)))
         this.world.setShedRails(s.footprint(), shedRails(s, this.track));
@@ -2387,6 +2471,7 @@ export class Game implements UiHost {
     if (d.id === 'signal') this.fleet.signals.rebuild(this.builder.decor.values());
     this.houses?.sync(d, removed);
     this.towns?.refresh();
+    if (HouseRegistry.isHouse(d)) this.powerLines.refresh();
     if (removed) {
       this.world.removeStructure(id);
       this.signalAspect.delete(d.y * this.map.w + d.x);
@@ -2403,7 +2488,8 @@ export class Game implements UiHost {
     }
     const pic = decorPicture(this.atlas, d, this.houses?.frameFor(d));
     if (d.id === 'power_line') {
-      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      const dx = pic.dx + poleShift(d.x, d.y);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, dx);
       this.rebuildPower();
       return;
     }
@@ -2606,6 +2692,7 @@ export class Game implements UiHost {
     } else this.world.removeStructure(id);
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
     this.overhead?.refresh();
+    this.world.wiresChanged();
   }
   private fillLegacySupply() {
     this.legacySupplyPending = false;
@@ -2620,15 +2707,41 @@ export class Game implements UiHost {
     this.power.rebuild(this.builder.decor.values(), this.builder.buildings.values());
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
     this.overview.rebuildPower(this.power);
+    this.stringPower();
+  }
+  /** Rails changed since the wires were strung: a pole's line may cross them now, or no longer. */
+  private postsStale = false;
+  /** are the pylons shown as they are seen from far off? */
+  private farPosts = false;
+  private stringPower() {
+    this.postsStale = false;
     this.powerLines.rebuild(this.power);
     // each pylon and pole stands across the line it carries
     for (const d of this.builder.decor.values()) {
       const def = decorDefOf(d.id);
       if (!def.highVoltage && !def.power) continue;
-      const frame = `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
+      // a pole whose line crosses the rails is a tall one
+      const frame =
+        d.id === 'power_line'
+          ? this.powerLines.frame(d.x, d.y)
+          : d.id === 'pylon' && this.farPosts && this.atlas.has(pylonFarFrame('x'))
+            ? pylonFarFrame(this.power.postAxis(d.x, d.y))
+            : `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
       const pic = decorPicture(this.atlas, d, frame);
       const id = `decor:${d.x},${d.y}`;
-      this.world.setStructure(id, pic.x, pic.y, frame, pic.layer, pic.dy, pic.dx);
+      const pole = d.id === 'power_line',
+        off = this.powerLines.nudge(d.x, d.y),
+        dx = pole ? pic.dx + poleShift(d.x, d.y) + off.x : pic.dx;
+      this.world.setStructure(
+        id,
+        pic.x,
+        pic.y,
+        this.atlas.has(frame) ? frame : pic.frame,
+        pic.layer,
+        pic.dy + off.y,
+        dx,
+      );
+      this.world.stretchStructure(id, pole ? this.powerLines.stretch(d.x, d.y) : 1);
     }
     this.overhead?.refresh();
   }
@@ -2700,10 +2813,65 @@ export class Game implements UiHost {
     const fx = SEASON_FX[s];
     this.world.setSeasonTint(fx.ground, fx.props, fx.snow);
     this.coat.turn(s, force);
+    this.world.setFootSeason(s);
     for (const st of this.builder.stations)
       st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
   }
+  /** The atlas as the posts of the electric line are drawn from it: copies under the season. */
+  private readonly postAtlas = {
+    has: (key: string) => this.atlas.has(key),
+    get: (key: string) => {
+      const f = this.atlas.get(key);
+      return { ...f, texture: this.world.surfaces.picture(key, f) };
+    },
+  };
+  /**
+   * The depth a wire or a mast at (x, y) stays under: that of a station or works whose footprint
+   * starts just past it toward the camera, so that it is not painted on the roof.
+   */
+  private builtBefore(x: number, y: number): number {
+    let cap = Infinity;
+    for (let dy = 0; dy <= 2; dy++)
+      for (let dx = 0; dx <= 2; dx++) {
+        if (!dx && !dy) continue;
+        const s = this.builder.stationAt(x + dx, y + dy),
+          b = s ? undefined : this.builder.buildingAt(x + dx, y + dy);
+        // only what stands wholly in front of the tile
+        const corner = s ?? b;
+        if (!corner || (b && buildingDef(b.id).bridge) || !(corner.x > x || corner.y > y)) continue;
+        const sprite = this.world.getStructure(s ? `station:${s.id}` : `building:${b!.x},${b!.y}`);
+        if (sprite) cap = Math.min(cap, sprite.zIndex - 0.02);
+      }
+    return cap;
+  }
+  /** The depth a wire on tile (x, y) stays over: the front of the buildings behind it. */
+  private builtBehind(x: number, y: number): number {
+    let floor = -Infinity;
+    for (let dy = -4; dy <= 0; dy++)
+      for (let dx = -4; dx <= 2; dx++) {
+        const s = this.builder.stationAt(x + dx, y + dy),
+          b = s ? undefined : this.builder.buildingAt(x + dx, y + dy);
+        if ((!s && !b) || (b && buildingDef(b.id).bridge)) continue;
+        const tiles = s ? s.footprint() : buildingFootprint(b!.id, b!.x, b!.y, b!.rot ?? 0);
+        if (!standsBehind(tiles, x, y)) continue;
+        const sprite = this.world.getStructure(s ? `station:${s.id}` : `building:${b!.x},${b!.y}`);
+        if (sprite) floor = Math.max(floor, sprite.zIndex + 0.02);
+      }
+    return floor;
+  }
+  /** The pictures of the stations and works, which the wires before them are lit against. */
+  private *builtPictures() {
+    for (const s of this.builder.stations) {
+      const sprite = this.world.getStructure(`station:${s.id}`);
+      if (sprite) yield sprite;
+    }
+    for (const b of this.builder.buildings.values()) {
+      const sprite = !buildingDef(b.id).bridge && this.world.getStructure(`building:${b.x},${b.y}`);
+      if (sprite) yield sprite;
+    }
+  }
   private onStationChanged(s: Station, removed: boolean) {
+    this.overhead?.refresh();
     if (s.def.depot) this.fleet.settleHomes();
     const id = `station:${s.id}`;
     if (removed) {
@@ -2805,6 +2973,7 @@ export class Game implements UiHost {
   /** A new age begins: its works, stations and rolling stock unlock. */
   private onAgeUp(tier: number) {
     this.holdMoment();
+    this.crafting?.onAgeEntered(tier);
     this.toolbar.refresh();
     const text = ageUpText(tier);
     this.notices?.push(
@@ -3360,14 +3529,18 @@ export class Game implements UiHost {
       return;
     this.salePrompted = true;
     const name = cargoName(e.cargo).toLowerCase();
-    // the goal line says what to do: the toast is only its button
-    this.toasts.push('', 'good', [], {
-      label: STR.market.sellThat(name),
-      run: () => {
-        this.ui.marketScreen.pick(e.cargo);
-        this.screens.open(this.ui.marketScreen);
+    this.toasts.push(
+      STR.sendStep.firstGoods(chipToken({ id: e.cargo, amount: '', short: false })),
+      'good',
+      [],
+      {
+        label: STR.market.sellThat(name),
+        run: () => {
+          this.ui.marketScreen.pick(e.cargo);
+          this.screens.open(this.ui.marketScreen);
+        },
       },
-    });
+    );
   }
 
   /** What the goal line's steps read of the game (`goalLine.ts`). */
@@ -3393,6 +3566,24 @@ export class Game implements UiHost {
         far = d;
         end = { x, y };
       }
+    }
+    // the train being put together has a place of its own for its station
+    const { goal } = this.trainLoop;
+    // a works needs no rails: it goes by the depot nearest to what is on screen
+    if (this.build.tool.kind === 'building') {
+      const mid = worldToTile(this.camera.x, this.camera.y);
+      const near = b.depots().sort((p, q) => p.distTo(mid.x, mid.y) - q.distTo(mid.x, mid.y))[0];
+      if (near) [end, far] = [{ x: near.x, y: near.y }, 2];
+    } else if (
+      goal &&
+      this.build.tool.kind === 'station' &&
+      stationDef(this.build.tool.defId).depot
+    ) {
+      const at = depotSpot(this.trainLoop, this.build.tool.defId);
+      if (at) [end, far] = [at, 2];
+    } else if (goal && wantsStop(this.trainLoop, goal)) {
+      const [at] = goalStop(this.trainLoop, goal).spots;
+      if (at) [end, far] = [at, 2];
     }
     const canvas = this.app.canvas;
     const dock = document.getElementById('build-dock');
@@ -3750,6 +3941,25 @@ export class Game implements UiHost {
     inp.buttons.delete(0);
     inp.clicks = inp.clicks.filter((c) => c.button !== 0);
   }
+  /**
+   * A place marked for the goal's station takes the press on it while the track tool, or none, is
+   * in hand: the station comes to hand there, and the next click builds it.
+   */
+  private claimSpotClick(active: boolean) {
+    const inp = this.input;
+    const { goal } = this.trainLoop;
+    const kind = this.build.tool.kind;
+    if (!active || !goal || !inp.buttonPressed.has(0) || (kind !== 'none' && kind !== 'track'))
+      return;
+    if (!wantsStop(this.trainLoop, goal)) return;
+    const t = this.hoverTile;
+    const stop = goalStop(this.trainLoop, goal);
+    if (!stop.spots.some((p) => p.x === t.x && p.y === t.y)) return;
+    this.build.setTool({ kind: 'station', defId: stop.defId });
+    inp.buttonPressed.delete(0);
+    inp.buttons.delete(0);
+    inp.clicks = inp.clicks.filter((c) => c.button !== 0);
+  }
   private updateFieldTrains(active: boolean, dt: number) {
     if (this.fieldSelected && !this.fleet.byId(this.fieldSelected.id)) this.selectFieldTrain(null);
     const canPick = active && this.build.tool.kind === 'none';
@@ -3862,6 +4072,24 @@ export class Game implements UiHost {
     this.screens.close();
     this.returnToRts(p.x, p.y);
     if (following) this.follow.start(t.id);
+  }
+  /**
+   * Go with a train just sent out: near enough to see it well, its gate in view. No panel opens; a
+   * click on the train opens it as ever.
+   */
+  watchTrain(t: Train) {
+    const p = t.poses[0];
+    if (!p) return;
+    this.screens.close();
+    this.selectFieldTrain(null);
+    this.returnToRts(p.x, p.y);
+    if (this.camera.farLevel === 0) {
+      this.camera.zoomIndex = WATCH_ZOOM;
+      this.camera.zoom = ZOOM_STEPS[WATCH_ZOOM];
+      const at = this.tilePoint(p.x, p.y);
+      this.camera.centerOn(at.x, at.y);
+    }
+    this.follow.start(t.id);
   }
   /** Look at a depot behind the dimmed screen and mark the gate a train would leave by. */
   peekDepot(depot: Station, gate: { x: number; y: number } | null) {
@@ -3978,10 +4206,22 @@ export class Game implements UiHost {
     }
     this.updateCursor();
     this.overhead.setGlass(this.world.glassShown);
+    // the wires keep a pixel on screen at every zoom
+    const scale = this.camera.zoom * this.app.renderer.resolution;
+    this.overhead.zoom(scale);
+    this.powerLines.zoom(scale);
+    // from the far zoom steps the pylons show a plainer picture of themselves
+    const farPosts = this.camera.zoom <= FAR_POSTS;
+    if (farPosts !== this.farPosts) {
+      this.farPosts = farPosts;
+      this.postsStale = true;
+    }
+    if (this.postsStale) this.stringPower();
     this.overhead.update(this.world.landscape.surfaceVersion);
     this.trainWait += dt;
     if (this.camera.farness < FAR_CALM.from || this.trainWait >= FAR_CALM.trains) {
       this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), this.trainWait);
+      this.powerLines.veil(this.trainRenderer.bodies);
       this.trainWait = 0;
     }
     this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);
@@ -4035,6 +4275,8 @@ export class Game implements UiHost {
     );
     this.groundLights.update(this.builder.stations, this.fleet.trains, night);
     this.world.setTrackNight(night);
+    this.overhead.setNight(night);
+    this.powerLines.setNight(night);
     this.world.setWindowNight(night);
     this.trainRenderer.setWindowNight(night);
     audio.updateAmbience(
@@ -4111,6 +4353,7 @@ export class Game implements UiHost {
       !this.screens.current &&
       !this.menuOpen;
     this.claimBadgeClick(fieldActive);
+    this.claimSpotClick(fieldActive);
     this.updateFieldTrains(fieldActive, dt);
     this.build.update(fieldActive);
     this.world.setGlassFloor(this.build.drillFloor);
@@ -4184,10 +4427,20 @@ export class Game implements UiHost {
       const tips = this.computeTips();
       this.advisor.update(tips, this.notices.list);
       this.updateGoalLine(tips);
+      if (this.mode === 'play') {
+        this.trainLoop.tick();
+        this.goalMarks.set(marksOf(this.trainLoop));
+      }
+      this.ui.updateLoop();
       this.syncNoticeMarkers();
       this.syncContractMarker();
     }
     this.positionTrainMarkers();
+    this.goalMarks.frame(
+      this.bobTime,
+      this.camera.zoom,
+      this.viewTarget === 0 && this.viewBlend === 0,
+    );
     if (this.junctionFlash && performance.now() / 1000 > this.junctionFlash.until)
       this.clearJunctionFlash();
     this.floaters.update(dt);
@@ -4284,6 +4537,8 @@ export class Game implements UiHost {
   private hoverTip(tip: HoverTip | null) {
     const stack = this.tooltip.stack;
     const inp = this.input;
+    // under a screen or a menu the map has no tooltips: the pointer may rest where it was
+    if (this.screens.current || this.menuOpen) return;
     if (inp.overTips) {
       // in a locked tooltip: the stack has the pointer
     } else if (inp.overUi || !inp.mouseInside) stack.leave();
@@ -4321,6 +4576,34 @@ export class Game implements UiHost {
   }
 
   // ---------------------------------------------------------------- tooltip snapshots (src/ui)
+  /** The tooltip of what a name in a text leads to (`richLinks.ts`); null once it is gone. */
+  linkTip(kind: LinkKind, to: string): TipDoc | null {
+    const n = Number(to);
+    const { tier } = this.economy;
+    if (kind === 'vehicle')
+      return vehicleTip(
+        to,
+        this.inventory.items.map((i) => i.defId),
+      );
+    if (kind === 'stationDef')
+      return buildingDefTip({ kind: 'station', id: to, name: stationDef(to).name, tier: 0 }, tier);
+    if (kind === 'worksDef')
+      return buildingDefTip(
+        { kind: 'building', id: to, name: buildingDef(to).name, tier: 0 },
+        tier,
+      );
+    if (kind === 'train') {
+      const t = this.fleet.byId(n);
+      return t ? trainTip(this.trainSnap(t), true) : null;
+    }
+    if (kind === 'works') {
+      const b = this.builder.buildings.get(n);
+      return b ? worksTip(this.worksSnap(b)) : null;
+    }
+    const st = this.builder.stationById(n);
+    return st ? stationTip(this.stationSnap(st)) : null;
+  }
+
   private stationSnap(st: Station): StationSnapshot {
     return {
       name: st.name,
@@ -4329,7 +4612,7 @@ export class Game implements UiHost {
       stored: st.shownStored(),
       capacity: st.capacity,
       biome: biomeAt(this.map, st.x, st.y),
-      weeklyAtLevel1: weeklyOutput(1, 1),
+      weeklyAtLevel1: weeklyOutput(1, 1, rules, st.def.id),
     };
   }
   private worksSnap(b: Building): WorksSnapshot {

@@ -6,8 +6,9 @@
  */
 import { cargoName, cargoWord } from '../sim/cargo';
 import { STR } from '../strings';
-import { splitRich, type ResChip } from './resTokens';
+import { hasChips, splitRich, type ResChip } from './resTokens';
 import type { IconName } from './kit';
+import { linkGuide } from './richLinks';
 import { NO_CHANGE, signedPercent } from './tooltipFormat';
 
 /** A number token, shown whole in bold (its sign, % and × belong to it). */
@@ -66,6 +67,8 @@ export type Block =
       /** set in from the left, under the line it belongs to */
       readonly indent?: boolean;
     }
+  /** a button: a press does `run` */
+  | { readonly kind: 'action'; readonly parts: Parts; readonly run: () => void }
   /** a vehicle's picture and labels, as a Roster card has them; it reads as no text */
   | { readonly kind: 'vehicle'; readonly defId: string; readonly parts: Parts }
   /**
@@ -132,6 +135,9 @@ export function dim(...parts: Inline[]): Block {
 export function hint(...parts: Inline[]): Block {
   return { kind: 'hint', parts };
 }
+export function action(label: string, run: () => void): Block {
+  return { kind: 'action', parts: richText(label), run };
+}
 export function vehicle(defId: string): Block {
   return { kind: 'vehicle', defId, parts: [] };
 }
@@ -175,8 +181,14 @@ function chipParts(c: ResChip): Inline[] {
  * a chip token keeps its icon: the digits of a token are not numbers to cut out of it.
  */
 export function richText(s: string): Inline[] {
-  if (s.includes('\uE000')) {
-    return splitRich(s).flatMap((p) => (typeof p === 'string' ? richText(p) : chipParts(p)));
+  if (hasChips(s)) {
+    return splitRich(s).flatMap((p) =>
+      typeof p === 'string'
+        ? richText(p)
+        : 'link' in p
+          ? [term(p.name, () => linkGuide()?.tip(p.link, p.to) ?? [title(p.name)])]
+          : chipParts(p),
+    );
   }
   const out: Inline[] = [];
   let at = 0;

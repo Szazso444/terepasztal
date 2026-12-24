@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { BufferImageSource, Container, Graphics, Matrix, Sprite, Texture } from 'pixi.js';
 import { STEAM_PUFFS, steamFrame } from '../art/steam';
 import type { AtlasRegistry } from '../engine/atlas';
 import { tileToWorld } from '../engine/iso';
@@ -88,10 +88,75 @@ export class DayNight {
   }
 }
 
+/** A headlamp's light: pale warm white. */
+export const LAMP_TINT = 0xfff0cc;
+/** The beam a headlamp throws along the rails from the nose: its length and far width, tiles. */
+export const BEAM = { long: 2.8, wide: 1.7, alpha: 0.55 };
+/** The cone of air from the lamps down to the rails: how far ahead of the nose it lands, tiles. */
+const CONE = { reach: 1.3, wide: 0.9, alpha: 0.32 };
+/** The beam's warm light, and its picture's size. */
+const BEAM_TINT = 0xffd9a0;
+const BEAM_TEXELS = { long: 128, wide: 64 };
+let beamTexture: Texture | null = null;
+/** A white beam from the left edge: narrow at the lamp, widening and fading, soft all round. */
+function softBeam(): Texture {
+  if (beamTexture) return beamTexture;
+  const { long, wide } = BEAM_TEXELS,
+    data = new Uint8Array(long * wide * 4);
+  for (let y = 0; y < wide; y++)
+    for (let x = 0; x < long; x++) {
+      const u = (x + 0.5) / long,
+        v = Math.abs((y + 0.5) / wide - 0.5) * 2,
+        side = v / (0.4 + 0.6 * u),
+        a = Math.round(
+          255 * Math.min(1, u * 24) * (1 - u) ** 1.2 * Math.max(0, 1 - side * side) ** 1.5,
+        );
+      // premultiplied white
+      data.fill(a, (y * long + x) * 4, (y * long + x) * 4 + 4);
+    }
+  return (beamTexture = new Texture({
+    source: new BufferImageSource({
+      resource: data,
+      width: long,
+      height: wide,
+      scaleMode: 'linear',
+      alphaMode: 'premultiplied-alpha',
+    }),
+  }));
+}
+/** The side of the lamp's soft disc, texels. */
+const DISC = 64;
+let disc: Texture | null = null;
+/** A white disc, soft to its edge. */
+function softDisc(): Texture {
+  if (disc) return disc;
+  const data = new Uint8Array(DISC * DISC * 4);
+  for (let y = 0; y < DISC; y++)
+    for (let x = 0; x < DISC; x++) {
+      const r = Math.hypot(x + 0.5 - DISC / 2, y + 0.5 - DISC / 2) / (DISC / 2),
+        a = Math.round(255 * Math.max(0, 1 - r) ** 1.6);
+      // premultiplied white
+      data.fill(a, (y * DISC + x) * 4, (y * DISC + x) * 4 + 4);
+    }
+  return (disc = new Texture({
+    source: new BufferImageSource({
+      resource: data,
+      width: DISC,
+      height: DISC,
+      scaleMode: 'linear',
+      alphaMode: 'premultiplied-alpha',
+    }),
+  }));
+}
+
 /** Additive lantern glows on stations and locomotive headlamps, visible at night. */
 export class Glows {
   private stationGlows = new Map<number, Sprite>();
   private trainGlows = new Map<number, Sprite[]>();
+  /** the beam of each train's headlamps on the rails ahead */
+  private pools = new Map<number, Sprite>();
+  /** and the cone that joins it to the lamps */
+  private cones = new Map<number, Sprite>();
   constructor(
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
@@ -99,6 +164,15 @@ export class Glows {
     /** screen offset of the rail under a tile position (negative is up); level when absent */
     private readonly railDz: (x: number, y: number) => number = () => 0,
   ) {}
+  private lamp() {
+    const s = new Sprite(softDisc());
+    s.anchor.set(0.5);
+    s.tint = LAMP_TINT;
+    s.blendMode = 'add';
+    s.cullable = true;
+    this.layer.addChild(s);
+    return s;
+  }
   private make(frame: string) {
     const f = this.atlas.get(frame);
     const s = new Sprite(f.texture);
@@ -111,6 +185,8 @@ export class Glows {
   update(stations: Station[], trains: Train[], night: number) {
     const seenS = new Set<number>();
     for (const st of stations) {
+      // a shed has no lamp: the glow would lie on its roof
+      if (st.def?.depot) continue;
       seenS.add(st.id);
       let s = this.stationGlows.get(st.id);
       if (!s) {
@@ -149,7 +225,7 @@ export class Glows {
           x: seg.x + c * lamp.along + sn * lamp.across,
           y: seg.y + sn * lamp.along - c * lamp.across,
           up: lamp.up,
-          size: 0.6,
+          size: 1,
           // a lamp is on the nose: seen while the nose points at the viewer's half
           front: Math.min(1, Math.max(0, (c + sn) * 2.5 + 0.5)),
         });
@@ -159,12 +235,20 @@ export class Glows {
           x: pose.x + Math.cos(dir) * 0.36,
           y: pose.y + Math.sin(dir) * 0.36,
           up: 8,
-          size: 1,
+          size: 1.5,
           front: 1,
         });
       let glows = this.trainGlows.get(t.id);
       if (!glows) this.trainGlows.set(t.id, (glows = []));
-      while (glows.length < spots.length) glows.push(this.make('fx/glow_small'));
+      while (glows.length < spots.length) glows.push(this.lamp());
+      // the beam starts at the nose of the head, where a rendered model's length puts it
+      const reach = t.locos[0]?.def.spriteGear ? (t.vehicleSpecs[lead]?.L ?? 1) / 2 : 0.5,
+        nose = { x: pose.x + Math.cos(dir) * reach, y: pose.y + Math.sin(dir) * reach };
+      this.beam(t.id, nose, dir, night, inside);
+      // where the lamps that are seen shine from, on the screen
+      let sx = 0,
+        sy = 0,
+        seen = 0;
       glows.forEach((s, i) => {
         const spot = spots[i];
         if (!spot) {
@@ -173,16 +257,103 @@ export class Glows {
         }
         const w = tileToWorld(spot.x, spot.y);
         s.position.set(Math.round(w.x), Math.round(w.y - spot.up + this.railDz(spot.x, spot.y)));
-        s.scale.set(spot.size);
-        s.alpha = night * 0.9 * spot.front;
+        // 6 world px across at size 1
+        s.scale.set((spot.size * 6) / DISC);
+        s.alpha = night * 0.95 * spot.front;
         s.visible = night > 0.02 && spot.front > 0 && !inside?.(spot.x, spot.y);
+        sx += s.x * spot.front;
+        sy += s.y * spot.front;
+        seen += spot.front;
       });
+      this.cone(t.id, nose, dir, night, seen ? { x: sx / seen, y: sy / seen } : null, seen, inside);
     }
     for (const [id, glows] of this.trainGlows)
       if (!seenT.has(id)) {
         for (const s of glows) s.destroy();
         this.trainGlows.delete(id);
+        this.pools.get(id)?.destroy();
+        this.pools.delete(id);
+        this.cones.get(id)?.destroy();
+        this.cones.delete(id);
       }
+  }
+  private wedge(into: Map<number, Sprite>, id: number) {
+    let s = into.get(id);
+    if (!s) {
+      s = new Sprite(softBeam());
+      s.anchor.set(0, 0.5);
+      s.tint = BEAM_TINT;
+      s.blendMode = 'add';
+      s.cullable = true;
+      this.layer.addChild(s);
+      into.set(id, s);
+    }
+    return s;
+  }
+  /**
+   * From the lamps at screen point `from` down to the rails a little ahead of the nose: it fades
+   * out as the nose turns away, where the engine's own body would be in its way.
+   */
+  private cone(
+    id: number,
+    nose: { x: number; y: number },
+    dir: number,
+    night: number,
+    from: { x: number; y: number } | null,
+    front: number,
+    inside: ((x: number, y: number) => boolean) | undefined,
+  ) {
+    const s = this.wedge(this.cones, id);
+    s.visible = !!from && night > 0.02 && !inside?.(nose.x, nose.y);
+    if (!s.visible) return;
+    const x = nose.x + Math.cos(dir) * CONE.reach,
+      y = nose.y + Math.sin(dir) * CONE.reach,
+      to = tileToWorld(x, y),
+      across = tileToWorld(-Math.sin(dir), Math.cos(dir)),
+      wide = CONE.wide / BEAM_TEXELS.wide;
+    s.setFromMatrix(
+      new Matrix(
+        (to.x - from!.x) / BEAM_TEXELS.long,
+        (to.y + this.railDz(x, y) - from!.y) / BEAM_TEXELS.long,
+        across.x * wide,
+        across.y * wide,
+        from!.x,
+        from!.y,
+      ),
+    );
+    s.alpha = night * CONE.alpha * Math.min(1, front);
+  }
+  /** The beam on the rails ahead of the leading end's nose, along the way the head points. */
+  private beam(
+    id: number,
+    nose: { x: number; y: number },
+    dir: number,
+    night: number,
+    inside: ((x: number, y: number) => boolean) | undefined,
+  ) {
+    const s = this.wedge(this.pools, id);
+    const cos = Math.cos(dir),
+      sin = Math.sin(dir),
+      // the beam lies on the ground: its length and width are tiles, seen as the ground is
+      ahead = tileToWorld(cos, sin),
+      across = tileToWorld(-sin, cos),
+      at = tileToWorld(nose.x, nose.y),
+      middle = this.railDz(nose.x + cos * (BEAM.long / 2), nose.y + sin * (BEAM.long / 2)),
+      foot = this.railDz(nose.x, nose.y),
+      long = BEAM.long / BEAM_TEXELS.long,
+      wide = BEAM.wide / BEAM_TEXELS.wide;
+    s.setFromMatrix(
+      new Matrix(
+        ahead.x * long,
+        ahead.y * long + ((middle - foot) * 2) / BEAM_TEXELS.long,
+        across.x * wide,
+        across.y * wide,
+        at.x,
+        at.y + foot,
+      ),
+    );
+    s.alpha = night * BEAM.alpha;
+    s.visible = night > 0.02 && !inside?.(nose.x, nose.y);
   }
 }
 

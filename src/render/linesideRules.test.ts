@@ -18,7 +18,13 @@ function line(axis: 'x' | 'y', x: number, y: number, n: number, cls: RailTile['c
 }
 function plan(
   rails: RailTile[],
-  o: { roads?: string[]; sites?: DressingSite[]; more?: string[]; map?: typeof map } = {},
+  o: {
+    roads?: string[];
+    sites?: DressingSite[];
+    more?: string[];
+    map?: typeof map;
+    wired?: (x: number, y: number) => boolean;
+  } = {},
 ) {
   const at = new Set([...rails.map((r) => `${r.x},${r.y}`), ...(o.more ?? [])]),
     roads = new Set(o.roads ?? []);
@@ -28,6 +34,7 @@ function plan(
       rails,
       track: (x, y) => at.has(`${x},${y}`),
       road: (x, y) => roads.has(`${x},${y}`),
+      wired: o.wired,
     },
     o.sites ?? [],
     [],
@@ -77,6 +84,36 @@ describe('what stands along a line', () => {
     const pieces = plan(line('x', 20, 20, 25), { more: ['28,19', '29,19', '27,19'] });
     for (const p of named(pieces, 'telegraph_pole'))
       expect(pieces.some((w) => w.wire && w.tiles.some((t) => t.x === p.tiles[0].x))).toBe(true);
+  });
+
+  it('stands no telegraph pole beside a wired tile, and brings it back with the wire gone', () => {
+    const rails = line('x', 20, 20, 33),
+      plain = named(plan(rails), 'telegraph_pole'),
+      // the eastern half is wired
+      wired = (x: number, y: number) => y === 20 && x >= 36,
+      pieces = plan(rails, { wired }),
+      poles = named(pieces, 'telegraph_pole');
+    expect(poles.length).toBeGreaterThan(1);
+    expect(poles.length).toBeLessThan(plain.length);
+    for (const p of poles) expect(p.tiles[0].x).toBeLessThan(36);
+    for (const w of pieces.filter((q) => q.wire))
+      for (const t of w.tiles) expect(t.x).toBeLessThan(36);
+    // a parallel line's poles keep off the wired one too
+    expect(named(plan(line('x', 20, 22, 33), { wired }), 'telegraph_pole').length).toBeLessThan(
+      plain.length,
+    );
+    expect(named(plan(rails, { wired: () => false }), 'telegraph_pole')).toEqual(plain);
+  });
+
+  it('sets a distance stone beyond where a wired line’s masts stand', () => {
+    const rails = line('x', 20, 20, 40),
+      stones = (wired?: () => boolean) => named(plan(rails, { wired }), 'distance_stone'),
+      bare = stones(),
+      under = stones(() => true);
+    expect(under).toHaveLength(bare.length);
+    for (const p of bare) expect(p.ty - 20).toBeCloseTo(0.62);
+    // a mast's foot is under half a tile from the rail: the stone stands well past it
+    for (const p of under) expect(p.ty - 20).toBeGreaterThan(1);
   });
 
   it('puts nothing tall in front of a line, nor over a wagon behind it in the order', () => {

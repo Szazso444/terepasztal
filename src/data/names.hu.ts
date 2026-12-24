@@ -387,7 +387,7 @@ export const HU_NAMES = {
       name: 'Elektronikai üzem',
       flavor: 'Huzalból és vasból elektronikát szerel össze.',
     },
-    plastics_works: { name: 'Műanyaggyár', flavor: 'Olajból műanyagot bont.' },
+    plastics_works: { name: 'Műanyaggyár', flavor: 'Széntűz fölött olajból műanyagot bont.' },
     luxury_works: {
       name: 'Luxuscikkgyár',
       flavor: 'Elektronikából és műanyagból a legdrágább holmikat készíti.',
@@ -412,7 +412,7 @@ export const HU_NAMES = {
     substation: {
       name: 'Akkumulátor',
       flavor:
-        'Az oszlophálózatról vételez, és hat csempén belül táplálja a vezetékeket. Ha túl sok vonat fut alatta, mind együtt lassul.',
+        'Oszlopokról veszi az áramot, hat csempén belül táplálja a vezetékeket és a házakat. Ha túl sok vonat fut alatta, mind együtt lassul.',
     },
     hydro_plant: {
       name: 'Vízerőmű',
@@ -560,6 +560,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   },
   townStoreCap: { label: 'Városi készlet (városháza)' },
   buildReach: { label: 'Építés ennyi csempén belüli készletből', hint: 'csempe egy készlettől' },
+  depotWorksReach: {
+    label: 'Depó melletti műhely a közös készletből, ennyi csempén belül',
+    hint: 'normál módban, csempe a depótól; 0 = kikapcsolva',
+  },
   siteRate: { label: 'Építkezés napi anyagfelvétele', hint: 'egység anyag, nehéz módban' },
   fuelReach: {
     label: 'Pálya menti tankolás ennyi csempén belüli készletből',
@@ -648,8 +652,8 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   seasonDays: { label: 'Évszak hossza (nap)' },
   rainChanceMul: { label: 'Eső esélye x' },
   firstTrainWaitSeconds: {
-    label: 'Az első vonat várakozása (játékmásodperc)',
-    hint: 'meddig vár az új játék első vonata a teli kocsikra egy megállóban, mielőtt a meglévő rakománnyal indul; 240 egy egész nap',
+    label: 'Új vonat várakozása (játékmásodperc)',
+    hint: 'meddig vár egy automatikus útvonalra küldött vonat a teli kocsikra egy megállóban, mielőtt a meglévő rakománnyal indul (az első körben legfeljebb 45); 240 egy egész nap',
   },
   eventsAfterFirstContract: {
     label: 'Nincs esemény az első szerződésig (0 vagy 1)',

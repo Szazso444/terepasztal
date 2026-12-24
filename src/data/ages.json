@@ -9,7 +9,7 @@
       {
         "kind": "served",
         "level": 1,
-        "target": 260
+        "target": 330
       }
     ]
   },
@@ -19,7 +19,7 @@
       {
         "kind": "served",
         "level": 2,
-        "target": 550
+        "target": 700
       }
     ]
   },
@@ -30,7 +30,7 @@
       {
         "kind": "served",
         "level": 3,
-        "target": 1400
+        "target": 1300
       }
     ]
   },

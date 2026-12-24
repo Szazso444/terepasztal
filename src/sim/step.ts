@@ -6,7 +6,7 @@
 import { rules, daySeconds } from './rules';
 import { gameMode } from './gameMode';
 import { pieceCost, type TrackKind } from '../world/track';
-import { tickBuildings } from './buildings';
+import { tickBuildings, type Building } from './buildings';
 import { AGE_CHECKS_PER_DAY, type AgeSnapshot } from './ages';
 import type { GameClock } from './time';
 import type { House, HouseRegistry } from './houses';
@@ -50,13 +50,13 @@ export const START_TRACK: readonly (readonly [TrackKind, number])[] = [
   ['curve', 6],
   ['switch', 1],
 ];
-/** Wood, stone and iron on top of the track for crafting one locomotive and four wagons. */
-export const START_CRAFT = { wood: 40, stone: 10, iron: 30 } as const;
+/** Wood, stone and iron on top of the track: the first stations and works, and two small trains. */
+export const START_CRAFT = { wood: 120, stone: 90, iron: 5 } as const;
 /**
  * Supplies a new game starts with, not scaled by `rules.startingResourceScale` (coal and water by
  * `rules.startSuppliesMul`).
  */
-export const START_SUPPLIES = { water: 600, wheat: 300, food: 600, coal: 240 } as const;
+export const START_SUPPLIES = { water: 1200, wheat: 300, food: 600, coal: 400 } as const;
 
 /**
  * Starting goods for a brand-new game, before `rules.startStock` scaling. Wood, stone and
@@ -158,6 +158,8 @@ export interface StepHooks {
   tileMul?: (x: number, y: number) => number;
   /** factor on a station's output from the running events; 1 when absent */
   stationOutputMul?: (station: Station) => number;
+  /** a works that leaves its input to the player's next train for now; none when absent */
+  worksRest?: (b: Building, store: ResourceStore) => boolean;
 }
 
 /**
@@ -313,7 +315,12 @@ export class SimStep {
       const out = this.hooks.stationOutputMul;
       s.tick(out ? made * out(s) : made);
     }
-    tickBuildings(builder.buildings.values(), (b) => stores.worksStore(b), gdt);
+    tickBuildings(
+      builder.buildings.values(),
+      (b) => stores.worksStore(b),
+      gdt,
+      this.hooks.worksRest,
+    );
     if (ctx.weather) weather.tick(clock.time, clock.day, gdt);
     else weather.updateWind(clock.time, false);
     this.hooks.season?.();

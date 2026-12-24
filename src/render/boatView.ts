@@ -18,6 +18,7 @@ import { Mirrors } from './water/mirror';
 import { BoatWater, type Shallows } from './water/boats';
 import type { AfloatView, WaterFrame } from './water/parts';
 import { BOATS, BOAT_HEADINGS, headingOf, planVoyages, voyageAt, type Voyage } from './sailing';
+import { setOwnTint } from './atmosphere';
 
 export interface FloatHost {
   atlas: AtlasRegistry;
@@ -242,7 +243,7 @@ export class Floaters {
     if (!this.host.atlas.has(key)) return null;
     const foam = this.sprite(`${key}_foam`, this.host.ground);
     const body = this.sprite(key, this.host.objects)!;
-    body.tint = this.host.tint();
+    setOwnTint(body, this.host.tint());
     const wx = Math.round((x + map.originX) * 16),
       wy = Math.round((y + map.originY) * 16);
     const f: Floater = {
@@ -282,7 +283,7 @@ export class Floaters {
   }
 
   setTint(tint: number) {
-    for (const f of this.all()) f.body.tint = tint;
+    for (const f of this.all()) setOwnTint(f.body, tint);
     this.jetties.setTint(tint);
   }
   /** The night, 0 day to 1 deep night. */
@@ -558,7 +559,7 @@ export class Floaters {
       r.sprite.rotation = Math.atan2(dy * back, dx * back);
       r.sprite.zIndex = f.body.zIndex + 0.5;
       r.sprite.alpha = f.body.alpha * f.rest;
-      r.sprite.tint = f.body.tint;
+      setOwnTint(r.sprite, this.host.tint());
     });
   }
 

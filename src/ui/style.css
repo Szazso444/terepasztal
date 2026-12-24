@@ -782,6 +782,23 @@ html[lang='hu'] .panel-name {
   border-bottom: 1px dotted var(--cyan);
   cursor: help;
 }
+/* a name in a line that opens a tooltip, and goes to what it names on a click */
+.rich-link {
+  color: var(--cyan);
+  border-bottom: 1px dotted var(--cyan);
+  cursor: pointer;
+}
+.rich-link:hover {
+  border-bottom-style: solid;
+}
+/* a resource's picture inside a tooltip opens the resource */
+.tt-term.res-link {
+  border-bottom: 0;
+}
+.tt-term.res-link:hover,
+.chip.tt-tip:hover {
+  filter: brightness(1.25);
+}
 .tt-res {
   white-space: nowrap;
 }
@@ -2863,6 +2880,7 @@ body:has(#landmark-panel:not([style*='none'])) #build-info {
   color: var(--text-dim);
 }
 .bi-p {
+  white-space: pre-line;
   margin: 0;
   padding: 2px 10px 6px;
   font-size: 12px;
@@ -4725,10 +4743,6 @@ table.market td {
 .dp-li .k-li-m > small {
   white-space: nowrap;
 }
-/* a train's third line runs longer in Hungarian: it wraps rather than lose its end */
-html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
-  white-space: normal;
-}
 .dp-li .k-li-m > small .k-bad {
   white-space: normal;
 }
@@ -4836,10 +4850,6 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
    */
   min-height: 94px;
   box-sizing: border-box;
-}
-.dp-sum-empty {
-  display: flex;
-  align-items: center;
 }
 .dp-fit {
   color: var(--text-good);
@@ -6166,13 +6176,6 @@ body.title-up #topbar .now-playing:not(.held) {
 }
 .dp-cars > .btn {
   align-self: center;
-}
-.dp-hint {
-  flex: 1 0 auto;
-  align-self: center;
-  color: var(--text-dim);
-  font-size: 11px;
-  text-align: right;
 }
 .dp-pickt {
   display: inline-flex;

@@ -9,6 +9,24 @@ export function multiplyTint(base: number, color: number): number {
 }
 
 /**
+ * The tint of galvanised steel at `night` (0 day .. 1 deep night): the cool blue-grey the wires
+ * have then, so it holds back a little of its red and no blue.
+ */
+export function steelNight(night: number): number {
+  const r = Math.round(255 * (1 - 0.1 * night)),
+    g = Math.round(255 * (1 - 0.04 * night));
+  return (r << 16) | (g << 8) | 0xff;
+}
+
+/**
+ * How much of the night's colour steel takes at `night`: it keeps a little of its own light, so
+ * that brackets and bows do not sink into the dark grass.
+ */
+export function steelShare(night: number): number {
+  return 1 - 0.3 * night;
+}
+
+/**
  * Set `object.tint` to `rgb` unless it shows that already. Pixi's setter converts the value through
  * its shared `Color` even when nothing changes, and that conversion makes garbage; reading `tint`
  * makes none (#559).

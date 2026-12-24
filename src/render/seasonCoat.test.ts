@@ -24,6 +24,8 @@ describe('what a season does to a picture', () => {
     expect(coatOf('dressing/hedge_A')).toBe('evergreen');
     expect(coatOf('dressing/fence_A')).toBe('built');
     expect(coatOf('structures/station_1')).toBe('built');
+    for (const post of ['pylon_x', 'power_line', 'mast_6', 'mast_post', 'takeoff_y', 'stay_anchor'])
+      expect(coatOf(`structures/${post}`), post).toBe('post');
     expect(coatOf('rolling/load_logs_f0')).toBe('none');
   });
 

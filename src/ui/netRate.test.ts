@@ -88,7 +88,7 @@ describe('the resource tooltip rates', () => {
   it('says there is no rate yet before the first game day', () => {
     const rows = rateRows(flow({ days: 0.4, produced: 9 }));
     expect(rows).toHaveLength(1);
-    expect(blockText(rows[0])).toContain('first game day');
+    expect(blockText(rows[0])).toMatch(/—$/);
   });
 
   it('lists net, what makes it up, and what building took today apart from it', () => {

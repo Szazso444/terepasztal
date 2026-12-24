@@ -1292,7 +1292,10 @@
         "part": "body",
         "from": 0.0,
         "to": 1.0,
-        "rigid": [0.20127, 0.79876]
+        "trucks": [
+          [0.1114, 0.23446],
+          [0.76554, 0.8886]
+        ]
       }
     ]
   },
@@ -1378,6 +1381,96 @@
           [0.2417, 0.30627, 0.37085, 0.43542],
           [0.56458, 0.62915, 0.69373, 0.7583],
           [0.84502, 0.91144]
+        ]
+      }
+    ]
+  },
+  "double_deck_coach": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.08712, 0.18182],
+          [0.81818, 0.91288]
+        ]
+      }
+    ]
+  },
+  "heavy_tanker": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.10753, 0.2043],
+          [0.7957, 0.89247]
+        ]
+      }
+    ]
+  },
+  "fuel_tanker": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.13423, 0.25503],
+          [0.74497, 0.86577]
+        ]
+      }
+    ]
+  },
+  "intermodal_flat": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.11499, 0.20618],
+          [0.79382, 0.88501]
+        ]
+      }
+    ]
+  },
+  "narrow_diesel_coach": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.14796, 0.2602],
+          [0.7398, 0.85204]
+        ]
+      }
+    ]
+  },
+  "narrow_hopper": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.11594, 0.24638],
+          [0.75362, 0.88406]
         ]
       }
     ]

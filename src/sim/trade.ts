@@ -9,7 +9,7 @@ import type { Economy } from './economy';
 export const BUY_MUL = 1.6;
 export const SELL_MUL = 0.6;
 /** Standing deals get a little better rate than one-off spot trades. */
-const DEAL_BONUS = 0.9;
+export const DEAL_BONUS = 0.9;
 /** Fuels whose market price drifts: a slow random walk, one step per week, within ±40 %. */
 export const DRIFTING = ['oil', 'diesel', 'crude'];
 const DRIFT_MIN = 0.6;

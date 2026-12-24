@@ -274,10 +274,10 @@ describe('levels by age', () => {
     for (const s of [fromFile, fromSave]) {
       placed(w, s);
       expect(s.level).toBe(3);
-      expect(s.productionPerWeek).toBe(LEVELS.production[2]);
+      expect(s.productionPerWeek).toBe(LEVELS.staple[2]);
       expect(s.capacity).toBe(LEVELS.capacity[2]);
       s.tick(weekSeconds());
-      expect(s.stored('wheat')).toBeCloseTo(LEVELS.production[2]);
+      expect(s.stored('wheat')).toBeCloseTo(LEVELS.staple[2]);
       const c = w.builder.canUpgrade(s);
       expect(c.ok).toBe(false);
       // level 4 belongs to Nuclear, which is hidden: Magnetic opens it
@@ -382,7 +382,8 @@ describe('levels by age', () => {
       capacity: [60, 120, 200, 320, 500, 750],
       loadRate: [4, 6, 9, 13, 18, 24],
       platforms: [1, 1, 2, 2, 3, 3],
-      production: [30, 50, 80, 120, 170, 230],
+      production: [90, 140, 210, 300, 400, 500],
+      staple: [30, 50, 80, 120, 170, 230],
       crew: [2, 3, 5, 8, 12, 16],
       upgradeCostMul: [0, 0.8, 1.2, 1.8, 2.6, 3.6],
       spriteByLevel: [1, 2, 3, 4, 5, 5],

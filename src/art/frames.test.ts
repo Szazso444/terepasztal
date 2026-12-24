@@ -7,6 +7,7 @@ import {
   wagonFrame,
   loadFrame,
   loadKind,
+  loadTint,
   structureFrame,
 } from './frames';
 import { pieceFrame, makePiece, TrackGraph } from '../world/track';
@@ -91,6 +92,16 @@ describe('narrow stock frames', () => {
     expect(loadFrame('heap', 3, true)).toBe('rolling/load_heap_n_f3');
     expect(loadFrame('heap', 3, false)).toBe('rolling/load_heap_f3');
     expect(loadFrame('heap', 3, false, 'bathtub')).toBe('rolling/load_heap_bathtub_f3');
+    // crates lie in different piles along a wagon, and start over; nothing else does
+    const piles = [0, 1, 2, 3].map((k) => loadFrame('crates', 3, false, undefined, k));
+    expect(piles).toEqual([
+      'rolling/load_crates_f3',
+      'rolling/load_crates_2_f3',
+      'rolling/load_crates_3_f3',
+      'rolling/load_crates_f3',
+    ]);
+    expect(loadFrame('crates', 3, true, undefined, 1)).toBe('rolling/load_crates_n_f3');
+    expect(loadFrame('logs', 3, false, undefined, 1)).toBe('rolling/load_logs_f3');
   });
 });
 
@@ -162,5 +173,23 @@ describe('structure frames', () => {
     expect(structureFrame(turned, key, -3)).toBe(`${key}_r1`);
     expect(structureFrame(turned, key, -4)).toBe(key);
     expect(structureFrame(atlas(), key, -1)).toBe(key);
+  });
+});
+
+describe('load tint', () => {
+  const coal: [number, number, number] = [40, 38, 44];
+  it('gives the grey loads the whole colour of their cargo', () => {
+    for (const kind of ['heap', 'logs', 'bales']) {
+      for (const narrow of [false, true]) expect(loadTint(kind, narrow, coal)).toEqual(coal);
+    }
+    expect(loadTint('crates', true, coal)).toEqual(coal);
+  });
+  it('leaves the painted goods their own colours, and still tells the cargoes apart', () => {
+    const tint = loadTint('crates', false, coal);
+    for (const v of tint) expect(v).toBeGreaterThanOrEqual(190);
+    expect(loadTint('crates', false, [255, 0, 0])).not.toEqual(
+      loadTint('crates', false, [0, 0, 255]),
+    );
+    expect(loadTint('crates', false, [255, 255, 255])).toEqual([255, 255, 255]);
   });
 });

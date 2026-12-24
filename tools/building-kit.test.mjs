@@ -56,7 +56,7 @@ describe('building inventory', () => {
         if (!d.bridge && !drawn.includes(d.id))
           expected.push({ family: d.id, ...d, upgradeable: true });
     for (const d of data('decor.json'))
-      if (!(d.onTrack || d.power || d.id === 'fuel_pump'))
+      if (!(d.onTrack || d.power || d.highVoltage || d.id === 'fuel_pump'))
         expected.push({ family: d.id, ...d, upgradeable: !!d.residents });
     // a family's ages run from its tier to the last age, or to its own lastTier
     const agesOf = (d) => (d.upgradeable ? (d.lastTier ?? AGES.length - 1) - (d.tier ?? 0) + 1 : 1);

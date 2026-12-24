@@ -16,6 +16,7 @@ import {
   buildingLevel,
   givesPower,
   missingInput,
+  needsStore,
   type Building,
 } from '../sim/buildings';
 import { rules } from '../sim/rules';
@@ -28,6 +29,7 @@ import { fmtDecimal } from './numberFormat';
 import { opensNextLevel, recipeRows, recipeWords, type RecipeRow } from './recipeView';
 import { siteWaitsLine, upgradeView } from './upgradeView';
 import { upgradeRow } from './upgradeRow';
+import { PlaceSlot, type AdviceDoer, type AdviceWords } from './adviceLine';
 import { bridgeCarried, bridgeLimit } from './ruleText';
 import type { WorksStatus } from './tooltipContent';
 import { labView } from './researchView';
@@ -44,6 +46,10 @@ export class BuildingPanel {
   research: Research | null = null;
   onResearch: (() => void) | null = null;
   private researchButton: HTMLButtonElement | null = null;
+  /** what the player's goal needs from the works, and its button (the train loop) */
+  goalWords: ((b: Building) => AdviceWords | null) | null = null;
+  onAdvice: AdviceDoer | null = null;
+  private readonly goalSlot = new PlaceSlot((a) => this.onAdvice?.(a));
 
   constructor(
     private readonly builder: Builder,
@@ -60,6 +66,7 @@ export class BuildingPanel {
         this.title,
         btn('×', () => this.close(), 'panel-x'),
       ),
+      this.goalSlot.root,
       this.body,
     );
     this.root.style.display = 'none';
@@ -86,6 +93,7 @@ export class BuildingPanel {
     const def = buildingDef(b.id);
     if (shutByWork(b.work, buildingLevel(b)) && !def.bridge) return { kind: 'closed' };
     if (b.reason === 'full') return { kind: 'full' };
+    if (b.reason === 'goal') return { kind: 'goal' };
     if (b.reason === 'inputs' && !store) return { kind: 'noStore', range: rules.buildReach };
     if (b.reason === 'inputs') return { kind: 'starved', missing: missingInput(b, store) };
     return { kind: 'running' };
@@ -128,6 +136,8 @@ export class BuildingPanel {
         return { text: (b.work && siteWaitsLine(b.work)) || STR.upgrade.closed, cls: 'amber' };
       case 'full':
         return { text: STR.building.full, cls: 'amber' };
+      case 'goal':
+        return { text: STR.building.goal, cls: '' };
       case 'starved':
         return {
           text: STR.building.starved(
@@ -262,6 +272,39 @@ export class BuildingPanel {
     this.body.append(el('div', { class: 'row' }, this.researchButton), this.demolishRow(b));
   }
 
+  /** The store a works puts its goods in, when that is not the one the top bar shows. */
+  private apart(b: Building) {
+    const own = this.builder.stores.worksSupplier(b.x, b.y);
+    const mine = this.builder.stores.selected;
+    return own && mine && own.key !== mine.key ? own : null;
+  }
+  private carried(b: Building) {
+    const own = this.apart(b);
+    return (
+      !!own && Object.keys(buildingRecipe(b).out).some((k) => k !== 'power' && own.get(k) >= 1)
+    );
+  }
+  /**
+   * Where a made good lies, in words that hold next to the top bar: what is in the works' own store
+   * (named) and what is in the player's stock. Power is the grid's, as the works sees it.
+   */
+  private held(
+    b: Building,
+    good: string,
+    store: ResourceStore | null,
+  ): [(n: number) => string, number][] {
+    const { stores } = this.builder;
+    const mine = stores.selected;
+    const own = good === 'power' ? null : this.apart(b);
+    const yours: [(n: number) => string, number] = [
+      STR.supply.inYours,
+      Math.floor((good === 'power' ? store : mine)?.get(good) ?? 0),
+    ];
+    if (!own) return [yours];
+    const there = (n: number) => STR.supply.inStore(n, stores.label(own));
+    return [[there, Math.floor(own.get(good))], yours];
+  }
+
   render() {
     const b = this.building;
     if (!b || !this.builder.buildingAt(b.x, b.y)) {
@@ -273,6 +316,7 @@ export class BuildingPanel {
     this.title.textContent = def.laboratory
       ? def.name
       : STR.building.title(span || def.name, buildingLevel(b));
+    this.goalSlot.show(this.goalWords?.(b) ?? null);
     const body = this.body;
     // the row the keyboard stands on, to give it back after the redraw
     const held = this.picker?.node.contains(document.activeElement)
@@ -306,7 +350,8 @@ export class BuildingPanel {
     if (!def.bridge) {
       const rows = recipeRows(b, this.builder.buildingSwitches(b));
       if (rows.length) body.append(this.recipePicker(b, rows));
-      else body.append(row(STR.building.recipe, BuildingPanel.recipeText(b.id, b)));
+      else if (!def.substation)
+        body.append(row(STR.building.recipe, BuildingPanel.recipeText(b.id, b)));
       if (buildingRecipe(b).out.power)
         body.append(el('p', { class: 'dim', text: STR.building.feedsGrid }));
       if (this.grid)
@@ -315,19 +360,28 @@ export class BuildingPanel {
           setRich(p, line);
           body.append(p);
         }
-      body.append(row(STR.building.rate, STR.station.perWeek(Math.round(b.rate * 10) / 10)));
-      body.append(row(STR.building.maxRate, STR.station.perWeek(buildingRate(b))));
+      if (needsStore(b) && store) {
+        const { stores } = this.builder;
+        const own = stores.worksSupplier(b.x, b.y);
+        const where = own === stores.global ? STR.supply.yourStock : own ? stores.label(own) : '';
+        if (where) body.append(row(STR.supply.takesGives, where));
+      }
+      // a Battery makes nothing: it passes the current on
+      const makes = !def.substation;
+      if (makes) {
+        body.append(row(STR.building.rate, STR.station.perWeek(Math.round(b.rate * 10) / 10)));
+        body.append(row(STR.building.maxRate, STR.station.perWeek(buildingRate(b))));
+      }
       body.append(row(STR.building.status, st.text, st.cls));
-      body.append(row(STR.building.progress, `${Math.round(b.acc * 100)}%`));
+      if (makes) body.append(row(STR.building.progress, `${Math.round(b.acc * 100)}%`));
       body.append(row(STR.building.crew, String(BuildingPanel.crew(b))));
       const made = Object.entries(b.made ?? {})
         .map(([k, v]) => chipToken({ id: k, amount: String(Math.round(v)), short: false }))
         .join(', ');
-      body.append(row(STR.building.made, made || '-'));
+      if (makes) body.append(row(STR.building.made, made || '-'));
       for (const k of Object.keys(buildingRecipe(b).out))
-        body.append(
-          row(STR.building.inStock(namesRich([k])), String(Math.floor(store?.get(k) ?? 0))),
-        );
+        for (const [label, n] of this.held(b, k, store)) body.append(row(namesRich([k]), label(n)));
+      if (this.carried(b)) body.append(el('p', { class: 'dim', text: STR.supply.carryHint }));
     } else {
       body.append(el('p', { class: 'dim', text: STR.building.bridgeHint }));
     }

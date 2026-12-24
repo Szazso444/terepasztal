@@ -1,3 +1,4 @@
+import type { Season } from '../sim/weather';
 import { lampMask, wornPixels } from './landmarkDraw';
 import { ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
 import type { FrameInfo } from '../engine/atlas';
@@ -12,12 +13,14 @@ import {
   footContour,
   footShade,
   PEBBLE_COLOURS,
+  SEASON_TUFTS,
   TUFT_COLOURS,
   type Foot,
   type FootGround,
   type Pebble,
   type Tuft,
 } from './groundFit';
+import { isPost } from './seasonCoat';
 import { snowChannelLight, snowTint } from './terrainRelief';
 import { windowSpots, type WindowSpot } from './water/shoreLights';
 import { FIELD_RES, type FieldFrame, type FieldPicture } from './wheatField';
@@ -241,8 +244,8 @@ const WINDOW_REGIONS: Record<string, number[][]> = {
 };
 
 /** Frame `f`'s size in world px over `canvas`, filtered linearly with no mipmaps. */
-function texture(canvas: HTMLCanvasElement, f: FrameInfo) {
-  return canvasTexture(canvas, f.w, f.h, false);
+function texture(canvas: HTMLCanvasElement, f: FrameInfo, mipmaps = false) {
+  return canvasTexture(canvas, f.w, f.h, mipmaps);
 }
 /** Frame `f`'s texels copied one to one onto a canvas of their own. */
 function copy(f: FrameInfo) {
@@ -406,7 +409,8 @@ export class SurfaceAssets {
     return result;
   }
   private seasoned(key: string, f: FrameInfo, canvas: HTMLCanvasElement) {
-    const copied = texture(canvas, f);
+    // a lattice seen from far off has many texels to a pixel: unaveraged, its bars turn to specks
+    const copied = texture(canvas, f, isPost(key));
     return this.coat?.(key, f, copied) ?? copied;
   }
   /**
@@ -622,7 +626,11 @@ export class SurfaceAssets {
    * shape drawn every frame. Each building has its own: the caller owns and destroys it. Null when
    * nothing grows.
    */
-  weeds(items: readonly (Tuft | Pebble)[], ground: FootGround): AnchoredTexture | null {
+  weeds(
+    items: readonly (Tuft | Pebble)[],
+    ground: FootGround,
+    season: Season = 'summer',
+  ): AnchoredTexture | null {
     if (!items.length || ground === 'none') return null;
     let x0 = Infinity,
       x1 = -Infinity,
@@ -639,7 +647,7 @@ export class SurfaceAssets {
     canvas.width = Math.ceil((x1 - x0) * R);
     canvas.height = Math.ceil((y1 - y0) * R);
     const ctx = canvas.getContext('2d')!,
-      { blade, highlight } = TUFT_COLOURS[ground];
+      { blade, highlight } = SEASON_TUFTS[season] ?? TUFT_COLOURS[ground];
     ctx.setTransform(R, 0, 0, R, -x0 * R, -y0 * R);
     ctx.lineCap = 'round';
     for (const it of items) {

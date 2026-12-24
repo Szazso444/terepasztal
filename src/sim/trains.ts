@@ -24,7 +24,7 @@ import type { Builder } from './build';
 import type { Station } from './stations';
 import { cargoDef, cargoClass, cargoName } from './cargo';
 import { content } from '../data/content';
-import { rules, daySeconds, weekSeconds } from './rules';
+import { rules, daySeconds, weekSeconds, tankCap } from './rules';
 import { stateOf } from './wear';
 import { findRefugePath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
@@ -181,6 +181,11 @@ export interface StopPlan {
   minDwell?: number;
   /** leave after this long at the latest (game seconds; 0 = the default limit) */
   maxDwell?: number;
+  /**
+   * On the train's first round only: leave after this long with what it has, once that is at least
+   * one unit (game seconds; 0 or absent = `maxDwell` alone). A train just sent out sets it.
+   */
+  firstDwell?: number;
 }
 /**
  * The store a train fills its tanks from at a station: its dock (a depot's or a warehouse's own, a
@@ -720,8 +725,8 @@ export function resetTrainIds(v = 1) {
 }
 
 // what a unit holds and burns, named once so the fuel getters, read many times a tick, make no closure
-const fuelCapOf = (l: LocoSlot) => (l.def.fuelCap ?? 0) * levelMul(l.level);
-const waterCapOf = (l: LocoSlot) => (l.def.waterCap ?? 0) * levelMul(l.level);
+const fuelCapOf = (l: LocoSlot) => tankCap(l.def.fuelCap) * levelMul(l.level);
+const waterCapOf = (l: LocoSlot) => tankCap(l.def.waterCap) * levelMul(l.level);
 const fuelPerTileOf = (l: LocoSlot) => l.def.fuelPerTile ?? 0;
 const waterPerTileOf = (l: LocoSlot) => l.def.waterPerTile ?? 0;
 const powerPerTileOf = (l: LocoSlot) => l.def.powerPerTile ?? 0;
@@ -1076,6 +1081,8 @@ export class Train {
    * (`Fleet.chooseNext`).
    */
   mode: RouteMode = 'schedule';
+  /** sent with the automatic route: stations built on its line later join it (`Fleet.followLines`) */
+  autoRoute = false;
   /** true for every mode that picks stops on the fly */
   get dynamic() {
     return this.mode !== 'schedule';
@@ -1923,6 +1930,22 @@ export class Train {
    * Give the tanks' contents back (recall): fuel and water to the store, up to its caps, the
    * battery to the grid. What does not fit is lost.
    */
+  /** Pour what is in this train's tanks into another's, as far as they take it. */
+  handTanksTo(next: Train) {
+    const coal = Math.max(0, Math.min(this.coal, next.coalCap - next.coal));
+    const water = Math.max(0, Math.min(this.water, next.waterCap - next.water));
+    const battery = Math.max(0, Math.min(this.battery, next.batteryCap - next.battery));
+    const oil =
+      next.oilKind === this.oilKind ? Math.max(0, Math.min(this.oil, next.oilCap - next.oil)) : 0;
+    next.coal += coal;
+    next.water += water;
+    next.battery += battery;
+    next.oil += oil;
+    this.coal -= coal;
+    this.water -= water;
+    this.battery -= battery;
+    this.oil -= oil;
+  }
   drainTo(store: ResourceStore | null, grid: ResourceStore) {
     if (store) {
       let coal = this.coal;
@@ -3797,7 +3820,14 @@ export class Train {
     const maxDwell =
       stop.maxDwell && stop.maxDwell > 0 ? stop.maxDwell : waitFull ? MAX_DWELL_FULL : MAX_DWELL;
     const minDwell = Math.max(MIN_DWELL, stop.minDwell ?? 0);
-    if ((!busy && this.stateTime >= minDwell) || this.stateTime >= maxDwell) this.depart(ctx);
+    // the first round of a train just sent out: what it has goes, so that something arrives soon
+    const firstDue =
+      !this.lastTrip &&
+      !!stop.firstDwell &&
+      this.stateTime >= stop.firstDwell &&
+      (!waitFull || this.totalCargo() >= 1);
+    if ((!busy && this.stateTime >= minDwell) || this.stateTime >= maxDwell || firstDue)
+      this.depart(ctx);
   }
 
   private depart(ctx: TickCtx) {
@@ -4407,6 +4437,7 @@ export class Train {
       routeIndex: this.routeIndex,
       detour: this.detour,
       mode: this.mode,
+      ...(this.autoRoute ? { autoRoute: true } : {}),
       jobs: this.jobs,
       job: this.job,
       jobPhase: this.jobPhase,
@@ -4510,6 +4541,7 @@ export class Train {
       : null;
     // the migration steps map the old mode names to the current ones and fill the battery
     t.mode = DYNAMIC_MODES.includes(j.mode) || j.mode === 'maintenance' ? j.mode : 'schedule';
+    t.autoRoute = !!j.autoRoute;
     t.coal = j.tanks.coal;
     t.oil = j.tanks.oil;
     t.water = j.tanks.water;
