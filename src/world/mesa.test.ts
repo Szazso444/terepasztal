@@ -77,6 +77,18 @@ describe('the mesa in a generated world', () => {
     }
   }, 60_000);
 
+  it('moves no oil off the mesa in the full production chain', () => {
+    // seed 92 has an oil field centred on a mesa tile that reaches past the mesa's edge
+    const before = generateMap(92, SIZE, 'full', null);
+    const after = generateMap(92, SIZE, 'full');
+    let oil = 0;
+    for (let i = 0; i < after.w * after.h; i++) {
+      if (after.props.get(i)?.some((p) => p.kind === 'oil')) oil++;
+      if (!isMesa(after, i)) expect(props(after, i), `tile ${i}`).toBe(props(before, i));
+    }
+    expect(oil).toBeGreaterThan(0);
+  }, 60_000);
+
   it('keeps the water, its levels and its flow on the mesa too', () => {
     for (const seed of SEEDS) {
       const before = world(seed, null);

@@ -645,8 +645,6 @@ export function generateMapPlanes(
   };
   // an oil field reaches 2 tiles from its centre and reads the terrain under it
   const oilCentres = grow(inMap, 2);
-  // and the ground an oil field centred there may cover, where the mesa must be laid too
-  const oilGround = grow(oilCentres, 2);
   const mountains = grow(inMap, MOUNTAIN_FIELD);
   raiseMountains(field, mountains);
   // the cover reads the levels a tile around the tiles it covers
@@ -686,9 +684,11 @@ export function generateMapPlanes(
   // climate gets a plane of its own, as f.biome is what the field's passes read
   const climate = f.biome.slice();
   field.climate = climate;
-  field.biome = biomeRules(field, river, sea, oilGround);
+  field.biome = biomeRules(field, river, sea, inMap);
+  // the ground before the mesa, which the oil below is laid on
+  const before = mesa ? terrain.slice() : terrain;
   if (mesa)
-    layMesa({ ...field, climate, levels }, oilGround, {
+    layMesa({ ...field, climate, levels }, inMap, {
       seed,
       style: mesa,
       keepOut: grow(start, rs),
@@ -730,9 +730,14 @@ export function generateMapPlanes(
   // field (decorations are never wheat or oil). The oil is worked out first, as the full chain
   // lays it, for the wheat to keep off in either chain: oil never cuts a field, and both chains
   // grow the same wheat.
-  const oil: GameMap = { ...field, props: new Map() };
+  // (a field centred on the mesa reaches tiles beyond it, so the oil reads the ground as it was
+  // before the mesa, and gives way where the mesa stood rock on it)
+  const oil: GameMap = { ...field, terrain: before, props: new Map() };
   oilFields(oil, seed, oilCentres, 'full');
   startDeposits(oil, start, 'full');
+  if (mesa)
+    for (const i of oil.props.keys())
+      if (terrain[i] === Terrain.Rock && before[i] !== Terrain.Rock) oil.props.delete(i);
   wheatFields(field, seed, oilCentres, scx, scy, oil.props);
   if (supply === 'full') for (const [i, list] of oil.props) field.props.set(i, list);
   for (const [i, list] of field.props) {
