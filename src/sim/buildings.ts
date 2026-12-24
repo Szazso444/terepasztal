@@ -432,14 +432,10 @@ export function buildingUpgradeCost(b: Building): Cost | null {
     ]),
   );
 }
-/** The name of the pictures a works wears: its own id, unless it borrows another's. */
-export function buildingArt(defId: string): string {
-  return BUILDING_DEFS.find((d) => d.id === defId)?.art ?? defId;
-}
 /** Atlas frame of a building: its level's picture, or the highest there is for the levels above. */
 export function buildingFrame(b: Building) {
   const l = Math.min(buildingLevel(b), WORKS_TOP_PICTURE);
-  return 'structures/' + buildingArt(b.id) + (l > 1 ? '_lv' + l : '');
+  return 'structures/' + b.id + (l > 1 ? '_lv' + l : '');
 }
 
 /**

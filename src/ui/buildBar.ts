@@ -7,7 +7,7 @@ import { LAB_REACH } from './researchView';
 import type { BuildingDef, Cost, DecorDef, StationDef, SupplyMode } from '../data/content';
 import type { AgeStatus } from '../sim/ages';
 import { DECOR_DEFS } from '../sim/build';
-import { BUILDING_DEFS, buildingAltIn, buildingRecipe, buildingArt } from '../sim/buildings';
+import { BUILDING_DEFS, buildingAltIn, buildingRecipe } from '../sim/buildings';
 import { SUPPLY_DEFS, SUPPLY_KINDS, type SupplyKind } from '../sim/catenary';
 import { DRILL_LINES } from '../sim/underground';
 import { inGame, opensIn, trackKey, type UnlockKey } from '../sim/unlocks';
@@ -327,7 +327,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     tool: { kind: 'building', defId: d.id },
     name: d.name,
     cost: d.cost,
-    frame: `structures/${buildingArt(d.id)}`,
+    frame: `structures/${d.id}`,
     desc: d.flavor,
     tier: opensIn(`works:${d.id}`),
     unlock: `works:${d.id}`,

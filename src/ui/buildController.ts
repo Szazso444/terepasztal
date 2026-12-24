@@ -53,7 +53,6 @@ import { costRich, moneyRich, placementReason } from './resTokens';
 import type { Cost } from '../data/content';
 import { LAB_REACH } from './researchView';
 import {
-  buildingArt,
   buildingDef,
   buildingSpan,
   needsStore,
@@ -1863,7 +1862,7 @@ export class BuildController {
     }
     if (line && line.length > 1) {
       const check = this.builder.checkLine(bridgeLinePieces(this.builder, line, defId)),
-        frame = structureFrame(this.world.atlas, `structures/${buildingArt(defId)}`, 0),
+        frame = structureFrame(this.world.atlas, `structures/${defId}`, 0),
         oks = line.map((_, i) => check.steps[2 * i].ok && check.steps[2 * i + 1].ok);
       this.placement = { check, at: t };
       // each tile is drawn as the placed bridge will be, with the straight track the drag lays on it
@@ -1892,7 +1891,7 @@ export class BuildController {
     if (raising) this.dropBridgeGhost();
     else if (!meshed)
       this.placeGhostAt(
-        this.ensureGhost(structureFrame(this.world.atlas, `structures/${buildingArt(defId)}`, 0)),
+        this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
         t.x,
         t.y,
         check.ok,

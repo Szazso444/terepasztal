@@ -371,8 +371,6 @@ export interface BuildingDef {
   altIn?: Cost;
   /** recipe batches per in-game week */
   perWeek: number;
-  /** the works whose pictures it wears, where it has none of its own (`buildingArt`) */
-  art?: string;
   /** feeds the power network */
   power?: boolean;
   /** must stand next to water (hydro plants) */
