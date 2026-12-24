@@ -16,6 +16,7 @@ import {
   wagonFrame,
   loadKind,
   loadFrame,
+  loadTint,
   bogieFrame,
   bogieStyleOf,
 } from '../art/frames';
@@ -773,7 +774,7 @@ export class TrainRenderer {
             seg.L / 2,
           );
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
-          setOwnTint(c.load, hex(col), this.share);
+          setOwnTint(c.load, hex(loadTint(kind, thin, col)), this.share);
         } else c.load.visible = false;
         for (const m of c.loadMore) m.visible = false;
       }
@@ -1007,7 +1008,7 @@ export class TrainRenderer {
             // every copy takes the depth of the wagon's middle: placed by its own position the far ones
             // would be drawn under the body they lie on
             sprite.zIndex = depthKey(x, y, 16);
-            setOwnTint(sprite, hex(col), this.share);
+            setOwnTint(sprite, hex(loadTint(kind, thin, col)), this.share);
           });
         } else {
           c.load.visible = false;
