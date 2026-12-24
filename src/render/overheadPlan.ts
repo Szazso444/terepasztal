@@ -54,6 +54,15 @@ export const LONG_SHED_WALL = { m: 4.9, inset: 0.08 };
 export const WALL_CARRIER_M = 0.45;
 /** On a curve the carrier hangs nearly taut, so that it bows as the contact wire under it does. */
 const CURVE_SAG = 0.15;
+/**
+ * On a curve both wires are straight chords from one pull-off to the next, no longer than
+ * `CHORD` and never further than `CHORD_OFF` from the centre line, so that the pantograph's bow,
+ * 0.8 m to each side, stays under the contact wire. Tiles.
+ */
+export const CHORD = 1.3,
+  CHORD_OFF = 0.11;
+/** A mast this near a pull-off without one of its own holds it by a wire, tiles. */
+const PULL = 1.7;
 /** Droppers stand this far apart or nearly, tiles, and no nearer a switch than `AT_SWITCH`. */
 const DROPPER = 0.6,
   AT_SWITCH = 0.5;
@@ -139,6 +148,17 @@ export interface Feeder {
   live: boolean;
 }
 
+/** The wire that draws a bend of the line out to a mast, where no mast stands at the bend. */
+export interface PullOff {
+  key: string;
+  /** from the mast to the bend, screen space */
+  points: [Vec2, Vec2];
+  /** the bend, tiles */
+  at: Vec2;
+  live: boolean;
+  cap?: number;
+}
+
 /** Where the two wires end on a shed's wall. */
 export interface WallAnchor {
   key: string;
@@ -160,6 +180,7 @@ export interface OverheadPlan {
   masts: MastPlan[];
   feeders: Feeder[];
   anchors?: WallAnchor[];
+  pulls?: PullOff[];
 }
 
 /** The centre lines of the rails on tile (x, y), in tile coordinates, edge to edge. */
@@ -395,6 +416,48 @@ function tautOf(run: Run, supports: readonly number[]): number[] {
   });
 }
 
+/** How far q lies from the segment a-b. */
+function offChord(q: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    u = clamp01(((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1));
+  return Math.hypot(q.x - a.x - dx * u, q.y - a.y - dy * u);
+}
+
+/**
+ * The arcs of a run where its wires turn: the supports, and between two of them as many pull-offs
+ * as a bend needs for chords within `CHORD` and `CHORD_OFF`.
+ */
+function bendsOf(run: Run, supports: readonly number[]): number[] {
+  const out = [supports[0]];
+  const split = (from: number, to: number) => {
+    const a = onRun(run, from).p,
+      b = onRun(run, to).p;
+    let off = 0;
+    for (let s = from + 0.05; s < to; s += 0.05)
+      off = Math.max(off, offChord(onRun(run, s).p, a, b));
+    // straight track is its own chord, however long
+    const bent = off > 0.005 && (off > CHORD_OFF || Math.hypot(b.x - a.x, b.y - a.y) > CHORD);
+    if (bent && to - from > 0.2) {
+      split(from, (from + to) / 2);
+      split((from + to) / 2, to);
+    } else out.push(to);
+  };
+  for (let i = 1; i < supports.length; i++) split(supports[i - 1], supports[i]);
+  return out;
+}
+
+/** The point at arc `s` on the chords between the `bends` of a run. */
+function onChord(run: Run, bends: readonly number[], s: number): Vec2 {
+  let i = 1;
+  while (i < bends.length - 1 && bends[i] < s) i++;
+  const span = bends[i] - bends[i - 1],
+    u = span ? clamp01((s - bends[i - 1]) / span) : 0,
+    a = onRun(run, bends[i - 1]).p,
+    b = onRun(run, bends[i]).p;
+  return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+}
+
 /** How far from its supports the wire at arc `s` is, 0 to 1 in mid-span. */
 function shadeAt(supports: readonly number[], s: number): number {
   let i = 1;
@@ -591,9 +654,11 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
   }
 
   // the wires, hung from the supports as the masts left them
-  const anchors: WallAnchor[] = [];
+  const anchors: WallAnchor[] = [],
+    pulls: PullOff[] = [];
   runs.forEach((run, r) => {
     const supports = held[r],
+      bends = bendsOf(run, supports),
       [inA, inB] = walls[r],
       // a span that comes down to a wall sags little, to stay over the contact wire
       taut = tautOf(run, supports).map((t, i) =>
@@ -624,23 +689,51 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
             (run.ends[1].edges.length < 3 || d < run.length - AT_SWITCH),
         );
       });
+    // a bend without a mast is drawn out to the nearest one
+    for (const s of bends) {
+      if (supports.some((q) => Math.abs(q - s) < 1e-6)) continue;
+      const { p, edge } = onRun(run, s);
+      if (source.tunnel(edge.x, edge.y)) continue;
+      let mast: MastPlan | undefined,
+        least = PULL;
+      for (const m of masts) {
+        const d = Math.hypot(m.foot.x - p.x, m.foot.y - p.y);
+        if (d < least) {
+          least = d;
+          mast = m;
+        }
+      }
+      if (!mast) continue;
+      const height = WIRE_M - dropAt(p) - lower(s);
+      pulls.push({
+        key: `${p.x.toFixed(2)},${p.y.toFixed(2)}`,
+        points: [screen(mast.foot, p, height + 0.3), screen(p, p, height)],
+        at: p,
+        live: edge.live,
+        cap: mast.cap,
+      });
+    }
     for (const { edge, back, from } of run.parts) {
       const at = arcs(edge.pts),
         along = (u: number) => from + (back ? edge.length - u : u),
         local = (s: number) => (back ? edge.length - (s - from) : s - from),
+        inside = (u: number) => u > 1e-6 && u < edge.length - 1e-6,
         tunnel = source.tunnel(edge.x, edge.y),
+        /** the wires' points over arc `u` of the edge: on the chord, at the rail's height */
         hang = (u: number) => {
-          const p = pointAt(edge.pts, at, u),
-            drop = dropAt(p);
+          const rail = pointAt(edge.pts, at, u),
+            p = onChord(run, bends, along(u)),
+            drop = dropAt(rail),
+            low = screen(p, rail, WIRE_M - drop - lower(along(u)));
           return {
-            top: screen(p, p, carrierAt(supports, along(u), taut, high) - drop),
-            low: screen(p, p, WIRE_M - drop - lower(along(u))),
+            top: screen(p, rail, carrierAt(supports, along(u), taut, high) - drop),
+            low,
+            wire: { x: p.x, y: p.y, sx: low.x, sy: low.y },
           };
         };
-      const contact = edge.pts.map((p, i) => {
-        const s = screen(p, p, WIRE_M - dropAt(p) - lower(along(at[i])));
-        return { x: p.x, y: p.y, sx: s.x, sy: s.y };
-      });
+      // the wire breaks where it bends, inside the tile too
+      const us = [...at, ...bends.map(local).filter(inside)].sort((a, b) => a - b);
+      const contact = us.map((u) => hang(u).wire);
       // the run's ends this piece reaches that go on to the face of a wall
       const walled = ([0, 1] as const).filter(
         (end) => walls[r][end] && Math.abs(end ? from + edge.length - run.length : from) < 1e-6,
@@ -648,16 +741,9 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
 
       const carrier: Vec2[] = [],
         carrierShade: number[] = [],
-        contactShade = at.map((u) => shadeAt(supports, along(u))),
+        contactShade = us.map((u) => shadeAt(supports, along(u))),
         droppers: [Vec2, Vec2][] = [];
       if (!tunnel) {
-        const us = [...at];
-        // the carrier breaks its curve at a support inside the tile
-        for (const s of supports) {
-          const u = local(s);
-          if (u > 1e-6 && u < edge.length - 1e-6) us.push(u);
-        }
-        us.sort((a, b) => a - b);
         for (const u of us) {
           carrier.push(hang(u).top);
           carrierShade.push(shadeAt(supports, along(u)));
@@ -728,12 +814,26 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     }
   });
 
+  /** a near mast whose track has a second high-voltage line behind it */
+  const paired = (m: MastPlan) => {
+    if (m.far) return false;
+    const nx = (m.over.x - m.foot.x) / m.reach,
+      ny = (m.over.y - m.foot.y) / m.reach;
+    return masts.some((q) => {
+      const dx = q.over.x - m.over.x,
+        dy = q.over.y - m.over.y,
+        side = dx * nx + dy * ny;
+      return q.hv && q.far && side > 0.5 && side < 1.6 && Math.abs(dy * nx - dx * ny) < 1.6;
+    });
+  };
   const feeders: Feeder[] = [];
   standing.forEach((list, r) => {
     for (let i = 1; i < held[r].length; i++) {
       const a = list[i - 1],
         b = list[i];
       if (!a?.hv || !b?.hv || a === b) continue;
+      // two lines side by side carry one feeder between them, on the far masts
+      if (paired(a) && paired(b)) continue;
       const from = { x: a.base.x, y: a.base.y - MAST_M * M_PX },
         to = { x: b.base.x, y: b.base.y - MAST_M * M_PX },
         points: Vec2[] = [];
@@ -752,7 +852,7 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       });
     }
   });
-  return { wires, masts, feeders, anchors };
+  return { wires, masts, feeders, anchors, pulls };
 }
 
 /**

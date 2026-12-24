@@ -995,7 +995,7 @@
  },
  "electric-mast-7": {
   "file": "../electric-2026-12-23/mast-7.png",
-  "ax": 86,
+  "ax": 87,
   "ay": 210,
   "frames": [
    "structures/mast_7"
@@ -1009,8 +1009,8 @@
  },
  "electric-mast-8": {
   "file": "../electric-2026-12-23/mast-8.png",
-  "ax": 67,
-  "ay": 221,
+  "ax": 69,
+  "ay": 222,
   "frames": [
    "structures/mast_8"
   ],
@@ -1023,8 +1023,8 @@
  },
  "electric-mast-9": {
   "file": "../electric-2026-12-23/mast-9.png",
-  "ax": 39,
-  "ay": 230,
+  "ax": 40,
+  "ay": 232,
   "frames": [
    "structures/mast_9"
   ],
@@ -1038,7 +1038,7 @@
  "electric-mast-10": {
   "file": "../electric-2026-12-23/mast-10.png",
   "ax": 37,
-  "ay": 234,
+  "ay": 235,
   "frames": [
    "structures/mast_10"
   ],
@@ -1052,7 +1052,7 @@
  "electric-mast-11": {
   "file": "../electric-2026-12-23/mast-11.png",
   "ax": 37,
-  "ay": 230,
+  "ay": 232,
   "frames": [
    "structures/mast_11"
   ],
@@ -1066,7 +1066,7 @@
  "electric-mast-12": {
   "file": "../electric-2026-12-23/mast-12.png",
   "ax": 37,
-  "ay": 221,
+  "ay": 222,
   "frames": [
    "structures/mast_12"
   ],
@@ -1225,6 +1225,48 @@
   "ay": 22,
   "frames": [
    "structures/stay_anchor"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-shed_anchor-x": {
+  "file": "../electric-2026-12-23/shed_anchor-x.png",
+  "ax": 9,
+  "ay": 25,
+  "frames": [
+   "structures/shed_anchor_x"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-shed_anchor-y": {
+  "file": "../electric-2026-12-23/shed_anchor-y.png",
+  "ax": 18,
+  "ay": 25,
+  "frames": [
+   "structures/shed_anchor_y"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-service_bracket": {
+  "file": "../electric-2026-12-23/service_bracket.png",
+  "ax": 17,
+  "ay": 10,
+  "frames": [
+   "structures/service_bracket"
   ],
   "scale": 1,
   "fit": 1,

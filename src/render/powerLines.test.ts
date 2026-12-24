@@ -7,6 +7,7 @@ import {
   TALL_ARM_M,
   poleShift,
   spanWires,
+  veiled,
   wireAt,
   type Ground,
   type Wire,
@@ -128,6 +129,32 @@ describe('the drops to houses', () => {
           turn(q.from, q.to, p.from) * turn(q.from, q.to, p.to) < 0,
       ).toBe(false);
     }
+  });
+});
+
+describe('a wire over a vehicle', () => {
+  const body = { a: { x: 40, y: 13 }, b: { x: 60, y: 13 }, z: 0 };
+  const stroke = {
+    pts: [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+    ],
+    width: 1,
+  };
+
+  it('is thinner and half clear over it, and unbroken', () => {
+    const cut = veiled(stroke, [body]);
+    expect(cut.map((s) => s.width)).toEqual([1, 0.6, 1]);
+    expect(cut[1].fade).toBe(0.5);
+    for (let i = 1; i < cut.length; i++) expect(cut[i].pts[0]).toEqual(cut[i - 1].pts.at(-1));
+    expect(cut[0].pts[0]).toEqual(stroke.pts[0]);
+    expect(cut[2].pts.at(-1)).toEqual(stroke.pts[1]);
+  });
+
+  it('is left as it was where it crosses none', () => {
+    expect(veiled(stroke, [{ ...body, a: { x: 40, y: 200 }, b: { x: 60, y: 200 } }])).toEqual([
+      stroke,
+    ]);
   });
 });
 

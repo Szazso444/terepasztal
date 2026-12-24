@@ -129,7 +129,7 @@ import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
 import { straightOf, type RailTile } from './linesideRules';
-import { AtmosphereTint, setOwnTint, writeTint } from './atmosphere';
+import { AtmosphereTint, setOwnTint, steelNight, writeTint } from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { Dressing } from './dressing';
@@ -2413,12 +2413,13 @@ export class WorldRenderer {
       : multiplyColour(colour, WEAR_TINT[state]);
   }
   private nightColour(i: number) {
-    // ballast is light; darken it with the night so the line does not glow through the dark
+    // ballast is light; darken it with the night so the line does not glow through the dark, and
+    // hold back its blue: grey stone and steel under the night's colour read violet in the grass
     const k = 1 - 0.12 * this.trackNight;
     const local = MATERIAL_COLORS[materialAt(this.map, i % this.map.w, Math.floor(i / this.map.w))];
     const r = Math.round((225 + local[0] * 0.1) * k);
     const g = Math.round((225 + local[1] * 0.1) * k);
-    const b = Math.round((225 + local[2] * 0.1) * k + 0x28 * this.trackNight);
+    const b = Math.round((225 + local[2] * 0.1) * k - 0x28 * this.trackNight);
     return (r << 16) | (g << 8) | Math.min(255, b);
   }
   /** Darken every track sprite with the night (0 day .. 1 deep night). */
@@ -2428,6 +2429,9 @@ export class WorldRenderer {
     for (const pieces of [this.trackSprites, this.trackMeshes, this.decks, this.deckMeshes])
       for (const [i, s] of pieces) s.tint = this.trackColour(i);
     for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
+    // the pylons and poles take the night as steel does
+    for (const s of this.structures?.values() ?? [])
+      if (s.label === 'post') setOwnTint(s, steelNight(night));
   }
   /**
    * Piers for a bridge platform over land: each stands on the ground under it and reaches up to
@@ -3499,6 +3503,10 @@ export class WorldRenderer {
     const building = this.setSpriteFrame(s, frame);
     this.seatOnRail(s, id, x, y, dx, dy);
     s.zIndex = this.sortAmongEquals(id, depthKey(x, y, layer), foot);
+    if (isPost(frame)) {
+      s.label = 'post';
+      setOwnTint(s, steelNight(this.trackNight));
+    }
     // only a building has window lights and a ground fit; drop those of a building shown before
     // nor has one that stands in a room inside a mountain: no ground to fit, no sky over it
     const underRock = this.floorUnder(id, x, y) !== undefined;

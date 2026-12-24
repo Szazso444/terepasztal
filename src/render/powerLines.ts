@@ -11,7 +11,7 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import type { AtlasRegistry } from '../engine/atlas';
-import { TAKEOFF, takeoffFrame } from '../art/electric';
+import { SERVICE_BRACKET_FRAME, TAKEOFF, takeoffFrame } from '../art/electric';
 import { setOwnTint } from './atmosphere';
 import { StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
 
@@ -82,7 +82,81 @@ const PIECE = 4;
 const SEGMENTS = 16;
 
 export type Point = Vec2;
-export type WireKind = 'pole' | 'high' | 'down' | 'earth' | 'drop';
+/** A vehicle on the screen: its middle line from end to end in world px, and its depth. */
+export interface ScreenBody {
+  a: Point;
+  b: Point;
+  z: number;
+}
+/** How high over its middle line on the rail a vehicle's picture is, and half its thickness, px. */
+const BODY_UP = 13,
+  BODY_HALF = 13;
+/** Over a vehicle a pole's wire is this much of its weight, and this solid. */
+const VEIL_WIDTH = 0.6,
+  VEIL_FADE = 0.5;
+/** A wire is looked at every so many px for where it crosses a vehicle. */
+const VEIL_STEP = 3;
+
+/** How far p is from the picture of `body`'s middle, px. */
+function offBody(p: Point, body: ScreenBody): number {
+  const dx = body.b.x - body.a.x,
+    dy = body.b.y - body.a.y,
+    u = Math.min(
+      1,
+      Math.max(
+        0,
+        ((p.x - body.a.x) * dx + (p.y + BODY_UP - body.a.y) * dy) / (dx * dx + dy * dy || 1),
+      ),
+    );
+  return Math.hypot(p.x - body.a.x - dx * u, p.y + BODY_UP - body.a.y - dy * u);
+}
+
+/**
+ * `stroke` with its stretches over any of the `bodies` thinner and half clear; the stroke itself
+ * where it crosses none.
+ */
+export function veiled(stroke: Stroke, bodies: readonly ScreenBody[]): Stroke[] {
+  const pts: Point[] = [],
+    shade: number[] = [],
+    over: boolean[] = [];
+  let any = false;
+  const add = (p: Point, s: number) => {
+    const hit = bodies.some((b) => offBody(p, b) < BODY_HALF);
+    any ||= hit;
+    pts.push(p);
+    shade.push(s);
+    over.push(hit);
+  };
+  for (let i = 1; i < stroke.pts.length; i++) {
+    const a = stroke.pts[i - 1],
+      b = stroke.pts[i],
+      sa = stroke.shade?.[i - 1] ?? 1,
+      sb = stroke.shade?.[i] ?? 1,
+      n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / VEIL_STEP));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+      const u = k / n;
+      add({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }, sa + (sb - sa) * u);
+    }
+  }
+  if (!any) return [stroke];
+  const out: Stroke[] = [];
+  let from = 0;
+  for (let i = 1; i < pts.length; i++) {
+    // a piece between two points is over a vehicle when either of them is
+    const hit = over[i] || over[i - 1],
+      next = i + 1 < pts.length ? over[i + 1] || over[i] : !hit;
+    if (next === hit) continue;
+    out.push({
+      ...stroke,
+      pts: pts.slice(from, i + 1),
+      shade: shade.slice(from, i + 1),
+      ...(hit && { width: stroke.width * VEIL_WIDTH, fade: VEIL_FADE }),
+    });
+    from = i;
+  }
+  return out;
+}
+export type WireKind = 'pole' | 'high' | 'down' | 'earth' | 'drop' | 'lead';
 export interface Wire {
   from: Point;
   to: Point;
@@ -319,7 +393,8 @@ export function spanWires(
         const all = insulators(end, post, ground, axisOf);
         to = [all[0], all[2]];
       }
-      list = from.map((t, i) => wire(t, to[i], 'pole', i ? 1 : -1));
+      // off a Battery's insulators the two leads hang slack
+      list = from.map((t, i) => wire(t, to[i], end.battery ? 'lead' : 'pole', i ? 1 : -1));
     }
     // told from `a` to `b` like every other span
     return a === end
@@ -393,7 +468,7 @@ export function sagControl(w: Wire): Point {
     dy = w.to.y - w.from.y,
     length = Math.hypot(dx, dy);
   // a lead down to a Battery hangs tauter
-  const sag = w.kind === 'down' || w.kind === 'drop' ? SAG / 2 : SAG;
+  const sag = w.kind === 'down' || w.kind === 'drop' ? SAG / 2 : w.kind === 'lead' ? SAG * 2 : SAG;
   // a lead that falls almost straight would hang like a plumb line: it bellies to its own side
   const aside =
     w.kind === 'down' && Math.abs(dx) < Math.abs(dy) * 0.35 ? (w.side || 1) * BELLY * length : 0;
@@ -419,6 +494,7 @@ const WIDTHS: Record<WireKind, number> = {
   down: WEIGHT.down,
   earth: WEIGHT.earth,
   drop: WEIGHT.dropper,
+  lead: WEIGHT.pole,
 };
 
 /** One wire between the shares `u0` and `u1` of its span, as a stroke. */
@@ -459,17 +535,49 @@ export class PowerLines {
     for (const v of this.drawn) if (v instanceof StrokeMesh) v.rescale(scale);
   }
 
+  /** The meshes of the pole line, which thin where they cross a vehicle (`veil`). */
+  private poleLine: { mesh: StrokeMesh; strokes: Stroke[]; box: number[]; over: string }[] = [];
+
+  /** Thin the pole line's wires where they pass over one of the `bodies` on the screen. */
+  veil(bodies: readonly ScreenBody[]) {
+    for (const wire of this.poleLine) {
+      const [x0, y0, x1, y1] = wire.box,
+        z = wire.mesh.zIndex,
+        near = bodies.filter(
+          (b) =>
+            b.z < z &&
+            Math.min(b.a.x, b.b.x) - BODY_HALF < x1 &&
+            Math.max(b.a.x, b.b.x) + BODY_HALF > x0 &&
+            Math.min(b.a.y, b.b.y) - BODY_UP - BODY_HALF < y1 &&
+            Math.max(b.a.y, b.b.y) - BODY_UP + BODY_HALF > y0,
+        );
+      const over = near.length
+        ? near.map((b) => [b.a.x, b.a.y, b.b.x, b.b.y].map(Math.round).join()).join(';')
+        : '';
+      if (over === wire.over) continue;
+      wire.over = over;
+      wire.mesh.set(over ? wire.strokes.flatMap((s) => veiled(s, near)) : wire.strokes);
+    }
+  }
+
   private clear() {
+    this.poleLine = [];
     for (const v of this.drawn) v.destroy();
     this.drawn = [];
     this.takeoffs.clear();
   }
 
-  private add(strokes: Stroke[], tint: number, z: number) {
+  private add(strokes: Stroke[], tint: number, z: number, thins = false) {
     const mesh = this.layer.addChild(new StrokeMesh(strokes, this.scale));
     mesh.zIndex = z;
     setOwnTint(mesh, tint);
     this.drawn.push(mesh);
+    if (!thins) return;
+    const pts = strokes.flatMap((s) => s.pts),
+      xs = pts.map((p) => p.x),
+      ys = pts.map((p) => p.y),
+      box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    this.poleLine.push({ mesh, strokes, box, over: '' });
   }
 
   private grid: PowerGrid | null = null;
@@ -522,12 +630,12 @@ export class PowerLines {
     }
     const armOf: ArmOf = (n) => (this.isTall(n.x, n.y) ? TALL_ARM_M : POLE_ARM.h);
     // what sorts at one depth in one colour is one picture: the spans that meet at a post mostly do
-    const hung = new Map<string, { strokes: Stroke[]; tint: number; z: number }>(),
-      hang = (strokes: Stroke[], tint: number, z: number) => {
-        const key = `${z},${tint}`,
+    const hung = new Map<string, { strokes: Stroke[]; tint: number; z: number; thins: boolean }>(),
+      hang = (strokes: Stroke[], tint: number, z: number, thins: boolean) => {
+        const key = `${z},${tint},${thins}`,
           one = hung.get(key);
         if (one) one.strokes.push(...strokes);
-        else hung.set(key, { strokes, tint, z });
+        else hung.set(key, { strokes, tint, z, thins });
       };
     const poles = new Set<PowerNode>();
     for (const e of edges)
@@ -538,11 +646,8 @@ export class PowerLines {
         over =
           Math.max(depthKey(pole.x, pole.y, END_LAYER), depthKey(gable.x, gable.y, END_LAYER)) +
           0.5;
-      const cup = this.layer.addChild(new Graphics({ cullable: true }));
-      cup.circle(wire.to.x, wire.to.y, 1.1).fill(INSULATOR);
-      cup.zIndex = over + 0.001;
-      this.drawn.push(cup);
-      hang([stretch(wire, 0, 1)], WIRE_LIVE, over);
+      this.bracket(wire, over + 0.001);
+      hang([stretch(wire, 0, 1)], WIRE_LIVE, over, true);
     }
     for (const e of edges) {
       const wires = spanWires(e.a, e.b, this.ground, axisOf, armOf),
@@ -550,6 +655,8 @@ export class PowerLines {
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
       const ends = [this.end(e.a, e.b, axisOf), this.end(e.b, e.a, axisOf)];
+      for (const w of wires)
+        if (w.kind === 'lead') this.insulator(e.a.battery ? w.from : w.to, ends[0].z, ends[1].z);
       for (let k = 0; k < pieces; k++) {
         // only a piece made fast at a post has sides to sort about it; between, one picture does
         const groups =
@@ -577,11 +684,43 @@ export class PowerLines {
             list.map((w) => stretch(w, k / pieces, (k + 1) / pieces)),
             tint,
             z,
+            !(e.a.pylon || e.b.pylon),
           );
         }
       }
     }
-    for (const { strokes, tint, z } of hung.values()) this.add(strokes, tint, z);
+    for (const { strokes, tint, z, thins } of hung.values()) this.add(strokes, tint, z, thins);
+  }
+
+  /** What a house's drop is tied to: a bracket out of the wall, or a bare insulator. */
+  private bracket(drop: Wire, z: number) {
+    let view: Container;
+    if (this.atlas?.has(SERVICE_BRACKET_FRAME)) {
+      const f = this.atlas.get(SERVICE_BRACKET_FRAME),
+        s = new Sprite({ texture: f.texture, cullable: true });
+      s.anchor.set(f.anchorX, f.anchorY);
+      // it reaches out towards the pole, mirrored for the wall that looks to the left
+      if (drop.from.x < drop.to.x) s.scale.x = -1;
+      s.position.copyFrom(drop.to);
+      view = s;
+    } else {
+      view = new Graphics({ cullable: true }).circle(drop.to.x, drop.to.y, 1.1).fill(INSULATOR);
+    }
+    view.zIndex = z;
+    this.layer.addChild(view);
+    this.drawn.push(view);
+  }
+
+  /** An insulator on its pin where a lead leaves a Battery, over the Battery's picture. */
+  private insulator(at: Point, ...depths: number[]) {
+    const g = this.layer.addChild(new Graphics({ cullable: true }));
+    // a pin out of the post, two sheds of porcelain and the light on the upper one
+    g.rect(at.x - 0.4, at.y, 0.8, 2).fill(0x4a4f57);
+    g.ellipse(at.x, at.y, 1.5, 0.9).fill(INSULATOR);
+    g.ellipse(at.x, at.y - 1.4, 1.1, 0.8).fill(INSULATOR);
+    g.circle(at.x - 0.4, at.y - 1.7, 0.45).fill(0xd8cfc4);
+    g.zIndex = Math.max(...depths) + 0.6;
+    this.drawn.push(g);
   }
 
   /** The depth of what a span ends on; a plant's take-off is stood up here. */

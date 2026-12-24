@@ -11,6 +11,10 @@ sizes and anchors, the middle of the foot on the ground, and the lines snow lies
 - mast-0 to mast-15      the bracket reaches k x 22.5 degrees from the map's +x towards its +y
 - mast_post              the mast alone, for a bracket drawn in code
 - takeoff-x, -y          the gantry a plant's wires start from, on its roof or at its wall
+- shed_anchor-x, -y      the plate and two insulators a wire ends on, on a shed's gable; the line leaves along
+                         the map's +x or +y; anchored where the contact wire meets the wall
+- service_bracket        the bracket on a house for the wire from a pole, leaving along +x; anchored where the
+                         wire is tied
 - stay_anchor            the block in the ground that a mast's stay is tied to
 
 Sizes are metres and mirror src/art/electric.ts, where wires hang; no wire is in a picture. The
@@ -47,6 +51,7 @@ POLE, POLE_ARM, POLE_HALF = 6.0, 5.7, 0.9
 TALL, TALL_ARM = 11.0, 10.6
 TAKEOFF, TAKEOFF_AT = 4.0, (-1.8, 0.0, 1.8)  # the wires leave from the insulators' tips
 STAY = 0.5  # the eye a stay is tied to
+WALL_OUT, WALL_CARRIER = 0.62, 0.45  # a shed's insulators: how far they reach from the wall, the upper wire over the lower
 MAST, REACH, CONTACT, CARRIER = 8.0, 3.0, 6.1, 7.3
 MAST_TURNS = 16
 # The shadow on the ground is the buildings' (src/render/groundFit.ts): their light, tiles along it for a
@@ -122,11 +127,13 @@ def pylon():
         for s in (-1, 1):
             since = len(k.parts)
             tip = Vector((s * out, 0, steel))
-            top = Vector((0, 0, steel + 0.75))
+            # the topmost arm hangs from the peak itself, the others from the body as far over them
+            up = min(steel + 0.75, PEAK - 0.02)
             for l in (-1, 1):
                 foot = Vector((s * half(steel), l * half(steel), steel))
                 k.bar(STEEL_L, foot, tip, 0.065)
-                head = Vector((s * half(steel + 0.75), l * half(steel + 0.75), steel + 0.75))
+                near = half(up) if up < 16.5 else half(16.5) * (PEAK - up) / (PEAK - 16.5)
+                head = Vector((s * near, l * near, up))
                 k.bar(STEEL_L, head, tip, 0.06)
                 for t in (0.33, 0.66):
                     k.bar(STEEL_D, foot.lerp(tip, t), head.lerp(tip, t - 0.2), 0.04)
@@ -142,7 +149,7 @@ def pylon():
         for s in (-1, 1):
             tip = (s * out, 0, steel)
             for l in (-1, 1):
-                k.lies(((0, l * half(steel), steel + 0.75), tip), ((0, l * half(steel), steel), tip))
+                k.lies(((0, l * half(steel), min(steel + 0.75, PEAK)), tip), ((0, l * half(steel), steel), tip))
             k.lies(((s * out - 0.1, 0, steel), (s * out + 0.1, 0, steel)))
     k.lies(((0, 0, PEAK - 0.5), (0, 0, PEAK)))
     for c in corners:
@@ -157,6 +164,8 @@ def power_line(tall=POLE, wire=POLE_ARM):
     k.bar(TIMBER, (0, 0, 0), (0, 0, tall), 0.16 + (tall - POLE) * 0.006, 0.115, 10)
     k.bar(CAP, (0, 0, tall - 0.05), (0, 0, tall + 0.06), 0.14, 0.05, 10)
     tuft(k, 22, 0.36, 0.62)
+    # the grass at the foot is white with frost in winter; low over the ground, on the side towards the viewer
+    frost(k, 0.5, (0.08, 0.38))
     arm = wire - 0.36
     k.block(TIMBER_D, 0, -0.16, arm, 2 * POLE_HALF + 0.3, 0.14, 0.17)
     k.lies(((-POLE_HALF - 0.15, -0.16, arm + 0.17), (POLE_HALF + 0.15, -0.16, arm + 0.17)), ((0, 0, tall), (0, 0, tall + 0.06)))
@@ -178,6 +187,12 @@ def tuft(k, count, reach, tall):
         k.bar(GRASS[i % len(GRASS)], (x, y, 0), mid, 0.04, 0.032, 5)
         k.bar(GRASS[i % len(GRASS)], mid, (x * 1.75, y * 1.75, h), 0.032, 0.008, 5)
         k.join(since)
+
+
+def frost(k, reach, heights):
+    # across the screen, whichever way the post is turned
+    for z in heights:
+        k.lies(((-reach, -reach, z), (reach, reach, z)), ((-reach, reach, z), (reach, -reach, z)))
 
 
 def takeoff():
@@ -227,11 +242,13 @@ def stay_anchor():
     k.lies(((-0.25, 0, 0.34), (0.25, 0, 0.34)))
     k.bar(STEEL_L, (-0.09, 0, STAY), (0.09, 0, STAY), 0.075, n=10)
     tuft(k, 9, 0.62, 0.3)
+    frost(k, 0.7, (0.02,))
     return k
 
 
-def mast(bracket=True):
-    """The bracket reaches along +x."""
+def mast(bracket=True, near=False):
+    """The bracket reaches along +x; `near`: it reaches away from the viewer, who would see the steady arm of
+    the others in line with the strut."""
     k = Steel(33)
     k.block(STONE, 0, 0, 0, 0.72, 0.72, 0.3, 0.86)
     # two channels laced together
@@ -256,10 +273,51 @@ def mast(bracket=True):
     k.bar(STEEL_L, (0.72, 0, top - 0.05), (REACH, 0, CARRIER + 0.04), 0.055, n=6)
     k.bar(STEEL_L, (0.72, 0, low + 0.05), (REACH - 0.25, 0, CARRIER - 0.02), 0.06, n=6)
     k.lies(((0.22, 0, top + 0.05), (REACH, 0, CARRIER + 0.09)), ((0.22, 0, low + 0.08), (REACH - 0.25, 0, CARRIER + 0.02)))
+    if near:
+        # it hangs from the strut's outer half down to the wire, a small insulator in it, and grips the wire
+        a, b = Vector((1.7, 0, CONTACT + 0.68)), Vector((REACH, 0, CONTACT + 0.12))
+        k.lies((tuple(a), tuple(b)))
+        k.bar(STEEL_L, tuple(a), tuple(a.lerp(b, 0.62)), 0.045, n=6)
+        k.discs(tuple(a.lerp(b, 0.55)), tuple(a.lerp(b, 0.86)), 0.1, 2)
+        k.bar(STEEL_L, tuple(a.lerp(b, 0.84)), tuple(b), 0.045, n=6)
+        k.block(STEEL_D, REACH, 0, CONTACT - 0.06, 0.16, 0.22, 0.2)
+        k.discs((REACH, 0, CARRIER - 0.1), (REACH, 0, CARRIER + 0.16), 0.11, 2)
+        return k
     k.lies(((1.35, 0, low + 0.4), (REACH - 0.15, 0, low + 0.46)))
     k.bar(STEEL, (1.35, 0, low + 0.36), (REACH - 0.15, 0, low + 0.42), 0.042, n=6)
     k.bar(STEEL_D, (REACH - 0.75, 0, low + 0.41), (REACH, 0, CONTACT + 0.03), 0.04, n=6)
     k.bar(GLASS, (REACH, 0, CARRIER - 0.06), (REACH, 0, CARRIER + 0.1), 0.075, n=8)
+    return k
+
+
+LIFT = 2.0  # what hangs on a wall is modelled this far up, for the camera
+
+
+def shed_anchor():
+    """The wall stands across the line, which leaves along +x."""
+    k = Steel(36)
+    z = LIFT
+    k.block(STEEL_D, 0.03, 0, z - 0.3, 0.06, 0.5, 1.05)
+    k.block(STEEL, 0.07, 0, z - 0.24, 0.05, 0.26, 0.93)
+    for h in (0, WALL_CARRIER):
+        k.bar(STEEL_L, (0.08, 0, z + h), (0.2, 0, z + h), 0.05, n=8)
+        k.discs((0.17, 0, z + h), (WALL_OUT - 0.06, 0, z + h), 0.115, 3)
+        k.bar(CAP, (WALL_OUT - 0.08, 0, z + h), (WALL_OUT, 0, z + h), 0.05, n=8)
+    for y in (-0.19, 0.19):
+        for h in (-0.22, 0.67):
+            k.bar(STEEL_L, (0.06, y, z + h), (0.1, y, z + h), 0.035, n=6)
+    return k
+
+
+def service_bracket():
+    k = Steel(37)
+    z, out = LIFT, 0.5
+    k.block(STEEL_D, 0.03 - out, 0, z - 0.42, 0.06, 0.26, 0.42)
+    since = len(k.parts)
+    k.bar(STEEL, (0.05 - out, 0, z - 0.2), (0.04, 0, z - 0.2), 0.045, n=6)
+    k.bar(STEEL, (0.05 - out, 0, z - 0.4), (-0.12, 0, z - 0.2), 0.03, n=6)
+    k.join(since)
+    k.bar(GLASS, (0, 0, z - 0.2), (0, 0, z), 0.1, 0.075, n=8)
     return k
 
 
@@ -292,11 +350,32 @@ def pictures():
         yield f'{name}-y', name, make()
     for i in range(MAST_TURNS):
         angle = i * 2 * math.pi / MAST_TURNS
-        kit = turned(mast(), angle)
+        kit = turned(mast(near=7 <= i <= 13), angle)
         kit.track = angle
         yield f'mast-{i}', 'mast', kit
     yield 'mast_post', 'mast', mast(False)
     yield 'stay_anchor', 'stay_anchor', stay_anchor()
+    yield 'shed_anchor-x', 'shed_anchor', shed_anchor()
+    yield 'shed_anchor-y', 'shed_anchor', turned(shed_anchor(), q)
+    yield 'service_bracket', 'service_bracket', service_bracket()
+
+
+ON_WALL = ('shed_anchor', 'service_bracket')
+
+
+def on_wall(a):
+    """With the shadow it casts close by on its wall, to the lower right, the light being upper left."""
+    dark = np.zeros(a.shape[:2])
+    dx, dy = round(1.0 * TEXELS), round(1.3 * TEXELS)
+    dark[dy:, dx:] = a[:-dy, :-dx, 3]
+    dark = np.maximum(dark, a[..., 3])
+    for _ in range(3):
+        dark = (dark + np.roll(dark, 1, 0) + np.roll(dark, -1, 0) + np.roll(dark, 1, 1) + np.roll(dark, -1, 1)) / 5
+    dark = np.where(dark > 0.1, dark * 0.5, 0)[..., None]
+    top = a[..., 3:4]
+    all_ = top + dark * (1 - top)
+    rgb = a[..., :3] * top + SHADE_RGB * dark * (1 - top)
+    return np.concatenate([np.where(all_ > 0, rgb / np.maximum(all_, 1e-6), 0), all_], -1)
 
 
 def whole(alpha):
@@ -316,7 +395,7 @@ def whole(alpha):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--out', required=True)
-    p.add_argument('--only', default='pylon,power_line,power_line_tall,mast,takeoff,stay_anchor')
+    p.add_argument('--only', default='pylon,power_line,power_line_tall,mast,takeoff,stay_anchor,shed_anchor,service_bracket')
     p.add_argument('--samples', type=int, default=48)
     p.add_argument('--marks', action='store_true', help='draw nothing: only say again where snow lies')
     o = p.parse_args(sys.argv[1:])
@@ -330,9 +409,17 @@ def main():
         if kind not in o.only.split(','):
             continue
         if o.marks:
+            if kind in ON_WALL:
+                continue
             meta[name]['snow'] = marks(kit, meta[name]['ax'], meta[name]['ay'])
             continue
         (a,), ax, ay, _ = harbour.shoot(kit, [0], o.samples, tmp)
+        if kind in ON_WALL:
+            out, x, y = harbour.trim(on_wall(a), ax, ay - LIFT * boats.TILE * math.cos(math.radians(30)) / TILE_M * TEXELS)
+            boats.save(os.path.join(o.out, f'{name}.png'), out)
+            meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': round(x), 'ay': round(y)}
+            print(name, meta[name], flush=True)
+            continue
         # room for the shadow, which falls to the lower right
         deep, reach = SHADE[kind]
         out_x, out_y = math.ceil(0.7 * 32 * TEXELS * reach) + 16, math.ceil(1.3 * 16 * TEXELS * reach) + 16
