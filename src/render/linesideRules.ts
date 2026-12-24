@@ -41,6 +41,8 @@ const WIRE_MAX = 6;
 /** How far from the middle of the line each thing stands (tiles). */
 const POLE_OFF = 0.82,
   STONE_OFF = 0.62,
+  /** beyond where the masts of a wired line stand */
+  STONE_CLEAR = 1.15,
   HUT_OFF = 1.05,
   CRANE_OFF = 0.62,
   BOX_OFF = 0.8,
@@ -310,7 +312,11 @@ export function planLineside(
     for (let i = 0; i < r.n; i++) {
       const at = along(r, i);
       if (WIRED.has(r.cls) && mod(at, STONE_EVERY) === STONE_AT && r.n >= POLE_RUN)
-        put(r, i, -STONE_OFF, 'distance_stone', 'stone');
+      {
+        const rail = beside(r, i, 0),
+          off = env.wired?.(rail.x, rail.y) ? STONE_CLEAR : STONE_OFF;
+        put(r, i, -off, 'distance_stone', 'stone');
+      }
       // the platelayers' hut, and what they work with on the next tile
       if (r.n < HUT_AT || mod(at, HUT_EVERY) !== HUT_AT || i + 1 >= r.n) continue;
       const c = beside(r, i, 0),

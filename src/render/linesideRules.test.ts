@@ -105,6 +105,17 @@ describe('what stands along a line', () => {
     expect(named(plan(rails, { wired: () => false }), 'telegraph_pole')).toEqual(plain);
   });
 
+  it('sets a distance stone beyond where a wired line’s masts stand', () => {
+    const rails = line('x', 20, 20, 40),
+      stones = (wired?: () => boolean) => named(plan(rails, { wired }), 'distance_stone'),
+      bare = stones(),
+      under = stones(() => true);
+    expect(under).toHaveLength(bare.length);
+    for (const p of bare) expect(p.ty - 20).toBeCloseTo(0.62);
+    // a mast's foot is under half a tile from the rail: the stone stands well past it
+    for (const p of under) expect(p.ty - 20).toBeGreaterThan(1);
+  });
+
   it('puts nothing tall in front of a line, nor over a wagon behind it in the order', () => {
     const rails = line('x', 20, 20, 40),
       pieces = plan(rails, { roads: ['30,19', '30,20', '30,21'], sites: [depot] });

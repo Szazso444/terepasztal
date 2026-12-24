@@ -2412,6 +2412,20 @@
       ]
     },
     {
+      "id": "electric-takeoff-xy",
+      "source": "assets/source/electric-2026-12-23/takeoff-xy.png",
+      "frames": [
+        "structures/takeoff_xy"
+      ]
+    },
+    {
+      "id": "electric-takeoff-yx",
+      "source": "assets/source/electric-2026-12-23/takeoff-yx.png",
+      "frames": [
+        "structures/takeoff_yx"
+      ]
+    },
+    {
       "id": "windmill",
       "source": "assets/source/windmill-2026-10-17/windmill-a0-r0.png",
       "frames": [
@@ -2459,15 +2473,15 @@
       }
     },
     "structures": {
-      "frames": 237,
-      "uniqueImages": 139,
-      "width": 4075,
-      "height": 3491,
+      "frames": 239,
+      "uniqueImages": 141,
+      "width": 4089,
+      "height": 3539,
       "capped": {
-        "texels": 9728365,
+        "texels": 9728542,
         "haze": 229889,
-        "solid": 9475299,
-        "white": 73995,
+        "solid": 9475480,
+        "white": 73991,
         "amber": 76767,
         "compressed": 5264
       }

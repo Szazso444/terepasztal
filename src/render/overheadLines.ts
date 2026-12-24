@@ -24,6 +24,8 @@ import {
   OVERHEAD_DEAD,
   OVERHEAD_LIVE,
   Rescaler,
+  RIM_ALPHA,
+  RIM_TINT,
   StrokeMesh,
   WEIGHT,
   WIRE_DEAD,
@@ -50,9 +52,6 @@ import {
 
 export { WIRE_DEAD, WIRE_LIVE };
 const STEEL = 0x8a9097;
-/** The moonlight on a mast's edge, and how solid at deep night. */
-const RIM_TINT = 0x6f7f9c,
-  RIM_ALPHA = 0.8;
 const STEEL_DARK = 0x565c64;
 /** Items signed between two looks at the clock, and how often a plan is begun again. */
 const SIGNED = 32,

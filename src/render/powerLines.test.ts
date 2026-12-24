@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { Container, Texture } from 'pixi.js';
 import { plantBracketTies, plantWalls, TAKEOFF } from '../art/electric';
 import type { AtlasRegistry } from '../engine/atlas';
-import { MAST } from '../art/electric';
+import { MAST, POLE_LINES } from '../art/electric';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import {
   PowerLines,
   houseDrops,
   TALL_ARM_M,
   poleShift,
+  gantry,
+  takeoffFaults,
   spanWires,
   veiled,
   withoutSecondFeeds,
@@ -75,6 +77,19 @@ describe('wires of a span', () => {
       expect(spanWires(battery, pylon(x, y), flat, axis).map((w) => w.from)).toEqual(
         wires.map((w) => w.to),
       );
+    }
+  });
+
+  it('takes the wires to a Battery off the low arm on its side, thinner than the trunk', () => {
+    const battery: PowerNode = { x: 6, y: 6, plant: false, battery: true },
+      post = pylon(1, 6),
+      wires = spanWires(post, battery, flat, axis),
+      lowest = Math.min(...spanWires(post, pylon(9, 6), flat, axis).map((w) => -w.from.y));
+    for (const w of wires) {
+      expect(w.kind).toBe('tap');
+      // tied out towards the Battery, and well under the lowest trunk wire
+      expect(w.at[0].x).toBeGreaterThan(post.x);
+      expect(flat(post).y - w.from.y).toBeLessThan(lowest + flat(post).y);
     }
   });
 
@@ -437,5 +452,36 @@ describe('the leads at a plant wall', () => {
       );
     expect(bracket).toBeDefined();
     expect(plantBracketTies('x', wall.size)).toHaveLength(TAKEOFF.across.length);
+  });
+});
+
+describe('a plant’s gantry', () => {
+  it('turns so that its leads clear each other and, where any turn can, its legs', () => {
+    let turned = 0;
+    for (const [w, h] of [
+      [2, 2],
+      [3, 2],
+    ])
+      for (const axis of ['x', 'y'] as const)
+        for (const far of [5, 8])
+          for (let k = 0; k < 16; k++) {
+            const a = (k / 16) * Math.PI * 2,
+              home: PowerNode = { x: 20, y: 20, plant: true, w, h },
+              post = pylon(
+                Math.round(20 + (w - 1) / 2 + Math.cos(a) * far),
+                Math.round(20 + (h - 1) / 2 + Math.sin(a) * far),
+              ),
+              of = () => axis,
+              g = gantry(home, post, of),
+              faults = takeoffFaults(home, post, of, g),
+              name = `${w}x${h} ${axis} ${far} way ${k}: ${g.line}`,
+              // the four turns where it stands
+              others = POLE_LINES.map((line) => takeoffFaults(home, post, of, { ...g, line }));
+            expect(faults.crossed, name).toBe(0);
+            if (others.some((o) => !o.crossed && !o.legs)) expect(faults.legs, name).toBe(0);
+            if (others.some((o) => o.crossed || o.legs)) turned++;
+          }
+    // the choice is not empty: some turns do foul their own leads
+    expect(turned).toBeGreaterThan(0);
   });
 });
