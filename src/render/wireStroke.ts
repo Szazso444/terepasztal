@@ -232,6 +232,8 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
 
 /** How far outside the screen a mesh is still worked out, world px. */
 const MARGIN = 64;
+/** How far past its points a mesh's box reaches: a pixel's width at the farthest zoom, world px. */
+const PAD = 8;
 
 /** The screen rectangle in world px, or null when it is not known. */
 export type View = () => { x: number; y: number; w: number; h: number } | null;
@@ -312,15 +314,27 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
     this.geometry.positions = g.positions;
     this.geometry.uvs = g.uvs;
     this.geometry.indices = g.indices;
+    this.bound(strokes);
+  }
+
+  /**
+   * The box of all its lines, whatever the screen scale draws of them: it is what culling and
+   * `within` go by, so a mesh whose fine lines are left out from far off, or all of them, is still
+   * found where they will be when the camera comes near.
+   */
+  private bound(strokes: readonly Stroke[]) {
     let x0 = Infinity,
       y0 = Infinity,
       x1 = -Infinity,
       y1 = -Infinity;
-    for (let i = 0; i < g.positions.length; i += 2) {
-      x0 = Math.min(x0, g.positions[i]);
-      x1 = Math.max(x1, g.positions[i]);
-      y0 = Math.min(y0, g.positions[i + 1]);
-      y1 = Math.max(y1, g.positions[i + 1]);
+    for (const s of strokes) {
+      const pad = Math.max(s.width, s.taper ?? 0) + PAD;
+      for (const p of s.pts) {
+        x0 = Math.min(x0, p.x - pad);
+        y0 = Math.min(y0, p.y - pad);
+        x1 = Math.max(x1, p.x + pad);
+        y1 = Math.max(y1, p.y + pad);
+      }
     }
     if (x1 < x0) x0 = x1 = y0 = y1 = 0;
     Object.assign(this.box, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 });

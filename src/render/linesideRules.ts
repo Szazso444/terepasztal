@@ -311,8 +311,7 @@ export function planLineside(
   for (const r of runs)
     for (let i = 0; i < r.n; i++) {
       const at = along(r, i);
-      if (WIRED.has(r.cls) && mod(at, STONE_EVERY) === STONE_AT && r.n >= POLE_RUN)
-      {
+      if (WIRED.has(r.cls) && mod(at, STONE_EVERY) === STONE_AT && r.n >= POLE_RUN) {
         const rail = beside(r, i, 0),
           off = env.wired?.(rail.x, rail.y) ? STONE_CLEAR : STONE_OFF;
         put(r, i, -off, 'distance_stone', 'stone');

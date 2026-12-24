@@ -18,6 +18,7 @@ import {
   type Ground,
   type Wire,
 } from './powerLines';
+import type { StrokeMesh } from './wireStroke';
 
 const flat: Ground = (n) => ({ x: (n.x - n.y) * 32, y: (n.x + n.y) * 16 });
 const axis = () => 'x' as const;
@@ -485,3 +486,39 @@ describe('a plant’s gantry', () => {
     expect(turned).toBeGreaterThan(0);
   });
 });
+
+describe('from far off', () => {
+  it('keeps at least one side of every span, a line that branches off among them', () => {
+    const at = (x: number, y: number) => pylon(x, y),
+      trunk = [at(0, 0), at(8, 0), at(16, 0)];
+    // the branch leaves the middle pylon to either side
+    for (const off of [
+      [8, 8],
+      [8, -8],
+      [12, 8],
+      [4, -8],
+    ]) {
+      const branch = at(off[0], off[1]),
+        edges = [
+          [trunk[0], trunk[1]],
+          [trunk[1], trunk[2]],
+          [trunk[1], branch],
+        ].map(([a, b]) => ({ a, b, live: true, hv: true })),
+        layer = new Container(),
+        lines = new PowerLines(layer, flat);
+      lines.zoom(0.5);
+      lines.rebuild({ edges: () => edges } as unknown as PowerGrid);
+      const drawn = layer.children.flatMap((c) =>
+          'geometry' in c ? [...(c as StrokeMesh).geometry.positions] : [],
+        ),
+        middle = wireAtMiddle(spanWires(trunk[1], branch, flat, axis));
+      expect(
+        drawn.some(
+          (_, i) => i % 2 === 0 && Math.hypot(drawn[i] - middle.x, drawn[i + 1] - middle.y) < 60,
+        ),
+        `${off}`,
+      ).toBe(true);
+    }
+  });
+});
+const wireAtMiddle = (wires: Wire[]) => wireAt(wires[0], 0.5);
