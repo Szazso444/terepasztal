@@ -50,7 +50,7 @@ const RESERVE = 500;
 /** game seconds after the goal is gone before the card offers the next trains */
 const OFFER_AFTER = 12;
 
-interface Line {
+export interface Line {
   depot: Station;
   gate: Tile;
   cls: 'narrow' | 'branch';
@@ -90,7 +90,7 @@ export interface ObedientOptions extends LoopOptions {
 export class ObedientPlayer extends LoopPlayer {
   readonly loop: TrainLoop;
   readonly log: LoopLog = { sent: [], said: [], acts: [] };
-  private readonly own: Line[] = [];
+  protected readonly own: Line[] = [];
   private free0 = 0;
   private readonly big: boolean;
 
@@ -207,7 +207,7 @@ export class ObedientPlayer extends LoopPlayer {
   }
 
   /** Run the line on to beside `site`. */
-  private toward(line: Line, site: Tile) {
+  protected toward(line: Line, site: Tile) {
     if (line.cls !== 'narrow') return this.straightOn(line, 6) > 0;
     const all = [line.gate, ...line.tiles];
     const end = all[all.length - 1];
