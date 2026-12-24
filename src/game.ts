@@ -1842,6 +1842,7 @@ export class Game implements UiHost {
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
       poles: this.powerLines.crossings(),
+      wires: this.powerLines.wireLines(),
       ground: (x, y) => {
         const { builder } = this;
         if (builder.roads.has(x, y) || builder.stationAt(x, y) || builder.jettyAt(x, y))
@@ -4130,7 +4131,6 @@ export class Game implements UiHost {
     if (this.camera.farness < FAR_CALM.from || this.trainWait >= FAR_CALM.trains) {
       this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), this.trainWait);
       this.powerLines.veil(this.trainRenderer.bodies);
-      this.overhead.gleam(this.trainRenderer.bodies);
       this.trainWait = 0;
     }
     this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);

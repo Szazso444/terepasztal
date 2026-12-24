@@ -31,8 +31,10 @@ describe('wires of a span', () => {
 
   it('sags 4 % of its length in the middle and meets its ends', () => {
     for (const w of spanWires(pylon(0), pylon(8, 3), flat, axis)) {
+      // the earth wire hangs tauter than the phases
+      const sag = w.kind === 'earth' ? 0.01 : 0.04;
       const length = Math.hypot(w.to.x - w.from.x, w.to.y - w.from.y);
-      expect(wireAt(w, 0.5).y - (w.from.y + w.to.y) / 2).toBeCloseTo(0.04 * length);
+      expect(wireAt(w, 0.5).y - (w.from.y + w.to.y) / 2).toBeCloseTo(sag * length);
       expect(wireAt(w, 0)).toEqual(w.from);
       expect(wireAt(w, 1)).toEqual(w.to);
     }
@@ -342,5 +344,73 @@ describe('two poles that feed one Battery', () => {
     expect(withoutSecondFeeds(edges)).toEqual([edges[1], edges[2]]);
     // two separate poles keep both
     expect(withoutSecondFeeds(edges.slice(0, 2))).toHaveLength(2);
+  });
+});
+
+describe('the laws of a pylon line', () => {
+  const ways = [
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+  ];
+  const home: PowerNode = { x: 0, y: 0, plant: true, w: 2, h: 2 };
+  /** A plant, its first pylon one of eight ways off, and two more in a row. */
+  const line = (dx: number, dy: number) => {
+    const first = pylon(dx * 5 + (dx > 0 ? 1 : 0), dy * 5 + (dy > 0 ? 1 : 0)),
+      second = pylon(first.x + dx * 8, first.y + dy * 8),
+      third = pylon(second.x + dx * 8, second.y + dy * 8),
+      around = new Map<PowerNode, PowerNode[]>([
+        [first, [home, second]],
+        [second, [first, third]],
+        [third, [second]],
+      ]),
+      wired = (n: PowerNode) => around.get(n) ?? [],
+      axisOf = (n: PowerNode) => lineAxis(n, wired(n)),
+      span = (a: PowerNode, b: PowerNode) =>
+        spanWires(a, b, flat, axisOf, undefined, wired(a.plant ? b : a), wired);
+    return {
+      down: span(first, home),
+      spans: [span(first, second), span(second, third)],
+      first,
+    };
+  };
+  const same = (a: Wire['from'], b: Wire['from']) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
+
+  it('takes on every wire that comes in, insulator by insulator', () => {
+    for (const [dx, dy] of ways) {
+      const { down, spans } = line(dx, dy);
+      for (const s of spans) expect(s, `${dx},${dy}`).toHaveLength(7);
+      // what arrives at the middle pylon leaves it
+      for (const w of spans[0])
+        expect(
+          spans[1].some((v) => same(v.from, w.to)),
+          `${dx},${dy}`,
+        ).toBe(true);
+      // and every lead from the plant ends on the very point a wire goes on from
+      for (const lead of down)
+        expect(
+          spans[0].some((v) => same(v.from, lead.from)),
+          `${dx},${dy}`,
+        ).toBe(true);
+    }
+  });
+
+  it('keeps the earth wire and the phases apart on the screen', () => {
+    for (const [dx, dy] of ways) {
+      const [span] = line(dx, dy).spans,
+        earth = span.find((w) => w.kind === 'earth')!,
+        curve = Array.from({ length: 65 }, (_, i) => wireAt(earth, i / 64));
+      for (const w of span.filter((q) => q !== earth))
+        for (const u of [0.3, 0.5, 0.7]) {
+          const p = wireAt(w, u),
+            gap = Math.min(...curve.map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
+          expect(gap, `${dx},${dy} at ${u}`).toBeGreaterThanOrEqual(2.5);
+        }
+    }
   });
 });
