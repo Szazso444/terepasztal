@@ -557,7 +557,7 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
     width: WIDTHS[w.kind],
     // the earth wire is the palest, and the phases beyond the pylon paler than the near ones
     ...(w.kind === 'earth' && { fade: 0.6 }),
-    ...(w.kind === 'high' && w.side < 0 && { fade: 0.72 }),
+    ...(w.kind === 'high' && w.side < 0 && { fade: 0.8 }),
     // from far off one side of a pylon's line stands for both
     fine: w.kind === 'earth' || (w.kind === 'high' && w.side < 0),
   };

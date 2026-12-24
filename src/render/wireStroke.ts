@@ -33,7 +33,7 @@ export const WIRE_DEAD = 0xa3a7b0;
 /** How bright a wire's lower side is against its upper: the light is upper left. */
 export const SHADOW_SIDE = 0.6;
 /** A wire's lit side in deep night: as dark a grey-blue as the masts' steel there. */
-const MOON = 0x566379;
+const MOON = 0x64718a;
 
 /** The colour of a wire of colour `day` at `night` (0 day .. 1 deep night). */
 export function moonlit(day: number, night: number): number {
