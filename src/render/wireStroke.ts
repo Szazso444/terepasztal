@@ -23,6 +23,8 @@ export const WEIGHT = {
   /** the high-voltage feeder from mast to mast, behind the contact wire's weight */
   feeder: 0.5,
   down: 0.65,
+  /** off a pylon's low arm to a Battery: thinner than the trunk line */
+  tap: 0.42,
   earth: 0.5,
 } as const;
 
@@ -42,6 +44,9 @@ export const OVERHEAD_LIVE = 0xaaa3ae,
 export const POLE_LIVE = 0x877f8a;
 /** A wire's lit side in deep night: as dark a grey-blue as the masts' steel there. */
 const MOON = 0x586580;
+/** The moonlight on an edge of a post, and how solid it is at deep night. */
+export const RIM_TINT = 0x6f7f9c,
+  RIM_ALPHA = 0.8;
 
 /** The colour of a wire of colour `day` at `night` (0 day .. 1 deep night). */
 export function moonlit(day: number, night: number): number {

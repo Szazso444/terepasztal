@@ -91,7 +91,9 @@ export class DayNight {
 /** A headlamp's light: pale warm white. */
 export const LAMP_TINT = 0xfff0cc;
 /** The beam a headlamp throws along the rails from the nose: its length and far width, tiles. */
-export const BEAM = { long: 2.6, wide: 1, alpha: 0.55 };
+export const BEAM = { long: 2.8, wide: 1.7, alpha: 0.55 };
+/** The cone of air from the lamps down to the rails: how far ahead of the nose it lands, tiles. */
+const CONE = { reach: 1.3, wide: 0.9, alpha: 0.32 };
 /** The beam's warm light, and its picture's size. */
 const BEAM_TINT = 0xffd9a0;
 const BEAM_TEXELS = { long: 128, wide: 64 };
@@ -105,9 +107,9 @@ function softBeam(): Texture {
     for (let x = 0; x < long; x++) {
       const u = (x + 0.5) / long,
         v = Math.abs((y + 0.5) / wide - 0.5) * 2,
-        side = v / (0.35 + 0.65 * u),
+        side = v / (0.4 + 0.6 * u),
         a = Math.round(
-          255 * Math.min(1, u * 10) * (1 - u) ** 1.2 * Math.max(0, 1 - side * side) ** 1.5,
+          255 * Math.min(1, u * 24) * (1 - u) ** 1.2 * Math.max(0, 1 - side * side) ** 1.5,
         );
       // premultiplied white
       data.fill(a, (y * long + x) * 4, (y * long + x) * 4 + 4);
@@ -153,6 +155,8 @@ export class Glows {
   private trainGlows = new Map<number, Sprite[]>();
   /** the beam of each train's headlamps on the rails ahead */
   private pools = new Map<number, Sprite>();
+  /** and the cone that joins it to the lamps */
+  private cones = new Map<number, Sprite>();
   constructor(
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
@@ -241,6 +245,10 @@ export class Glows {
       const reach = t.locos[0]?.def.spriteGear ? (t.vehicleSpecs[lead]?.L ?? 1) / 2 : 0.5,
         nose = { x: pose.x + Math.cos(dir) * reach, y: pose.y + Math.sin(dir) * reach };
       this.beam(t.id, nose, dir, night, inside);
+      // where the lamps that are seen shine from, on the screen
+      let sx = 0,
+        sy = 0,
+        seen = 0;
       glows.forEach((s, i) => {
         const spot = spots[i];
         if (!spot) {
@@ -253,7 +261,11 @@ export class Glows {
         s.scale.set((spot.size * 6) / DISC);
         s.alpha = night * 0.95 * spot.front;
         s.visible = night > 0.02 && spot.front > 0 && !inside?.(spot.x, spot.y);
+        sx += s.x * spot.front;
+        sy += s.y * spot.front;
+        seen += spot.front;
       });
+      this.cone(t.id, nose, dir, night, seen ? { x: sx / seen, y: sy / seen } : null, seen, inside);
     }
     for (const [id, glows] of this.trainGlows)
       if (!seenT.has(id)) {
@@ -261,7 +273,55 @@ export class Glows {
         this.trainGlows.delete(id);
         this.pools.get(id)?.destroy();
         this.pools.delete(id);
+        this.cones.get(id)?.destroy();
+        this.cones.delete(id);
       }
+  }
+  private wedge(into: Map<number, Sprite>, id: number) {
+    let s = into.get(id);
+    if (!s) {
+      s = new Sprite(softBeam());
+      s.anchor.set(0, 0.5);
+      s.tint = BEAM_TINT;
+      s.blendMode = 'add';
+      s.cullable = true;
+      this.layer.addChild(s);
+      into.set(id, s);
+    }
+    return s;
+  }
+  /**
+   * From the lamps at screen point `from` down to the rails a little ahead of the nose: it fades
+   * out as the nose turns away, where the engine's own body would be in its way.
+   */
+  private cone(
+    id: number,
+    nose: { x: number; y: number },
+    dir: number,
+    night: number,
+    from: { x: number; y: number } | null,
+    front: number,
+    inside: ((x: number, y: number) => boolean) | undefined,
+  ) {
+    const s = this.wedge(this.cones, id);
+    s.visible = !!from && night > 0.02 && !inside?.(nose.x, nose.y);
+    if (!s.visible) return;
+    const x = nose.x + Math.cos(dir) * CONE.reach,
+      y = nose.y + Math.sin(dir) * CONE.reach,
+      to = tileToWorld(x, y),
+      across = tileToWorld(-Math.sin(dir), Math.cos(dir)),
+      wide = CONE.wide / BEAM_TEXELS.wide;
+    s.setFromMatrix(
+      new Matrix(
+        (to.x - from!.x) / BEAM_TEXELS.long,
+        (to.y + this.railDz(x, y) - from!.y) / BEAM_TEXELS.long,
+        across.x * wide,
+        across.y * wide,
+        from!.x,
+        from!.y,
+      ),
+    );
+    s.alpha = night * CONE.alpha * Math.min(1, front);
   }
   /** The beam on the rails ahead of the leading end's nose, along the way the head points. */
   private beam(
@@ -271,16 +331,7 @@ export class Glows {
     night: number,
     inside: ((x: number, y: number) => boolean) | undefined,
   ) {
-    let s = this.pools.get(id);
-    if (!s) {
-      s = new Sprite(softBeam());
-      s.anchor.set(0, 0.5);
-      s.tint = BEAM_TINT;
-      s.blendMode = 'add';
-      s.cullable = true;
-      this.layer.addChild(s);
-      this.pools.set(id, s);
-    }
+    const s = this.wedge(this.pools, id);
     const cos = Math.cos(dir),
       sin = Math.sin(dir),
       // the beam lies on the ground: its length and width are tiles, seen as the ground is

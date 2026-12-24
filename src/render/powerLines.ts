@@ -18,6 +18,9 @@ import {
   plantBracketFrame,
   plantBracketTies,
   plantWalls,
+  pylonTapBehind,
+  pylonTapFrame,
+  pylonTapTies,
   POLE_LINES,
   POWER_POLE_TALL,
   powerPoleFrame,
@@ -34,6 +37,7 @@ import {
   moonlit,
   POLE_LIVE,
   Rescaler,
+  RIM_ALPHA,
   StrokeMesh,
   WEIGHT,
   WIRE_DEAD,
@@ -129,6 +133,11 @@ export interface ScreenBody {
   z: number;
 }
 /** How high over its middle line on the rail a vehicle's picture is, and half its thickness, px. */
+/** How far left of a wooden pole's middle the moon catches it, px, and how much of the night its wires take. */
+const RIM_OFF = 1.2,
+  POLE_NIGHT = 0.6,
+  /** brighter than the steel's: wood gives back less of the light */
+  WOOD_RIM = 0x7b88a4;
 const BODY_UP = 13,
   BODY_HALF = 13;
 /** Over a vehicle a pole's wire is this much of its weight, and this solid. */
@@ -202,7 +211,7 @@ export function veiled(stroke: Stroke, bodies: readonly ScreenBody[]): Stroke[] 
     ...(over && { width: stroke.width * VEIL_WIDTH, fade: VEIL_FADE }),
   }));
 }
-export type WireKind = 'pole' | 'high' | 'down' | 'earth' | 'drop' | 'lead';
+export type WireKind = 'pole' | 'high' | 'down' | 'tap' | 'earth' | 'drop' | 'lead';
 export interface Wire {
   from: Point;
   to: Point;
@@ -286,6 +295,9 @@ export function poleShift(x: number, y: number): number {
 }
 
 const isEnd = (n: PowerNode) => n.plant || !!n.battery;
+/** The way from post `n` to the middle of `end`, radians from tile +x towards +y. */
+const towards = (n: PowerNode, end: PowerNode) =>
+  Math.atan2(centre(end).y - n.y, centre(end).x - n.x);
 const across = (line: PoleLine) => ARM_SIDE[line];
 const centre = (n: PowerNode) => ({
   x: n.x + ((n.w ?? 1) - 1) / 2,
@@ -457,14 +469,23 @@ function leads(
   axisOf: AxisOf,
   on: readonly Wire[],
 ): { from: Tie; to: Tie; side: number }[] {
-  const to = insulators(end, post, ground, axisOf),
+  // a pylon feeds a Battery off the low arm it carries for it, on the side that faces it
+  const tapped = !!(post.pylon && end.battery),
+    away = tapped ? towards(post, end) : 0,
+    to = insulators(end, post, ground, axisOf),
     // a plant wired straight to a Battery leads from its own take-off
-    all = isEnd(post) ? [] : ties(post, end, true, ground, axisOf),
+    all = isEnd(post) || tapped ? [] : ties(post, end, true, ground, axisOf),
+    tap = tapped
+      ? pylonTapTies(away).map((t) =>
+          over(post, ground, { x: post.x + t.x / TILE_M, y: post.y + t.y / TILE_M }, t.z),
+        )
+      : null,
     mid = to[1].p,
     sideOf = (side: number) =>
-      all.length
+      tap ??
+      (all.length
         ? [0, 1, 2].map((arm) => all[arm * 2 + side])
-        : insulators(post, end, ground, axisOf),
+        : insulators(post, end, ground, axisOf)),
     // the side whose tips stand nearer the end on screen, the near one of two alike
     reach = (side: number) => {
       const t = sideOf(side);
@@ -479,7 +500,9 @@ function leads(
     nearer = Math.abs(facing) > 0.5 ? (facing > 0 ? 1 : 0) : reach(0) < reach(1) ? 0 : 1;
   let best: { from: Tie; to: Tie; side: number }[] = [],
     least = Infinity;
-  for (const side of [nearer, 1 - nearer])
+  // the low arm has one set of insulators: its side says only whether it is behind the tower
+  const sides = tap ? [pylonTapBehind(away) ? 0 : 1] : [nearer, 1 - nearer];
+  for (const side of sides)
     for (const order of ORDERS) {
       const list = sideOf(side).map((t, i) => ({ from: t, to: to[order[i]], side: side ? 1 : -1 })),
         hung = list.map((l): Wire => ({
@@ -490,7 +513,7 @@ function leads(
           side: l.side,
         }));
       // the far side of the tower is not left without a reason
-      let n = side === nearer ? 0 : 0.5;
+      let n = tap || side === nearer ? 0 : 0.5;
       hung.forEach((w, i) => {
         // among themselves neither the hanging wires nor the straight ways between their ends
         for (const other of hung.slice(i + 1))
@@ -556,7 +579,8 @@ export function spanWires(
         .flatMap((o) => spanWires(post, o, ground, axisOf, armOf))
         // what leaves the post starts where a lead does: not a crossing
         .filter((w) => w.kind !== 'earth');
-      list = leads(post, end, ground, axisOf, on).map((l) => wire(l.from, l.to, 'down', l.side));
+      const kind = post.pylon && end.battery ? 'tap' : 'down';
+      list = leads(post, end, ground, axisOf, on).map((l) => wire(l.from, l.to, kind, l.side));
     } else {
       const from = ties(post, end, false, ground, axisOf, armOf);
       let to: Tie[];
@@ -691,14 +715,16 @@ export function sagControl(w: Wire): Point {
   const sag =
     w.kind === 'earth'
       ? SAG / 4
-      : w.kind === 'down' || w.kind === 'drop'
+      : w.kind === 'down' || w.kind === 'tap' || w.kind === 'drop'
         ? SAG / 2
         : w.kind === 'lead'
           ? SAG * 2
           : SAG;
   // a lead that falls almost straight would hang like a plumb line: it bellies to its own side
   const aside =
-    w.kind === 'down' && Math.abs(dx) < Math.abs(dy) * 0.35 ? (w.side || 1) * BELLY * length : 0;
+    (w.kind === 'down' || w.kind === 'tap') && Math.abs(dx) < Math.abs(dy) * 0.35
+      ? (w.side || 1) * BELLY * length
+      : 0;
   return {
     x: (w.from.x + w.to.x) / 2 + 2 * aside,
     y: (w.from.y + w.to.y) / 2 + 2 * sag * length,
@@ -719,6 +745,7 @@ const WIDTHS: Record<WireKind, number> = {
   pole: WEIGHT.pole,
   high: WEIGHT.high,
   down: WEIGHT.down,
+  tap: WEIGHT.tap,
   earth: WEIGHT.earth,
   drop: WEIGHT.dropper,
   lead: WEIGHT.pole,
@@ -743,6 +770,7 @@ function stretch(w: Wire, u0: number, u1: number): Stroke {
       minSolid: 0.9,
       minPx: 1.5,
     }),
+    ...(w.kind === 'tap' && { minSolid: 0.7, minPx: 1.1 }),
     // from far off one side of a pylon's line stands for both
     fine: w.kind === 'earth' || (w.kind === 'high' && w.side < 0),
   };
@@ -798,8 +826,54 @@ export class PowerLines {
   setNight(night: number) {
     if (Math.abs(night - this.night) < 0.04) return;
     this.night = night;
-    for (const [mesh, day] of this.wires) setOwnTint(mesh, moonlit(day, night), 1 - night);
+    for (const [mesh, day] of this.wires) this.moonWire(mesh, day);
+    for (const rim of this.rims) this.lightRim(rim);
     for (const s of this.steel) setOwnTint(s, steelNight(night), steelShare(night));
+  }
+
+  /**
+   * The wires take the night; the thin ones of the wooden poles only in part, or the town's supply
+   * is lost in the dark.
+   */
+  private moonWire(mesh: StrokeMesh, day: number) {
+    const night = day === POLE_LIVE ? this.night * POLE_NIGHT : this.night;
+    setOwnTint(mesh, moonlit(day, night), 1 - night);
+  }
+
+  /** the cool upper-left edge of each wooden pole, which shows only at night */
+  private readonly rims = new Set<StrokeMesh>();
+
+  private lightRim(rim: StrokeMesh) {
+    rim.visible = this.night >= 0.3;
+    rim.alpha = RIM_ALPHA * this.night;
+  }
+
+  /** The moon on a wooden pole: down the left of its post and along the top of its arm. */
+  private rim(n: PowerNode, tips: readonly Point[], foot: Point, top: Point) {
+    // a tall pole stands on two legs, apart at the foot
+    const off = this.isTall(n.x, n.y) ? (POWER_POLE_TALL.legs / 2) * M + 0.4 : RIM_OFF;
+    const strokes: Stroke[] = [
+        {
+          pts: [
+            { x: foot.x - off, y: foot.y - 1 },
+            { x: top.x - RIM_OFF, y: top.y },
+          ],
+          width: 0.9,
+          fine: true,
+        },
+        { pts: tips.map((p) => ({ x: p.x, y: p.y - 0.8 })), width: 0.7, fine: true },
+      ],
+      z = depthKey(n.x, n.y, POLE_LAYER) + 0.5,
+      mesh = this.keep(`r${z},${signature(strokes)}`, () => {
+        const m = this.layer.addChild(new StrokeMesh(strokes, this.scale));
+        m.label = 'emissive';
+        m.tint = WOOD_RIM;
+        m.zIndex = z;
+        return m;
+      }) as StrokeMesh;
+    mesh.refit(this.scale);
+    this.rims.add(mesh);
+    this.lightRim(mesh);
   }
 
   /** The screen scale moved: every wire keeps at least a pixel. */
@@ -860,6 +934,7 @@ export class PowerLines {
   private drop(view: Container) {
     if (view instanceof StrokeMesh) this.wires.delete(view);
     this.steel.delete(view);
+    this.rims.delete(view as StrokeMesh);
     view.destroy();
   }
 
@@ -868,7 +943,7 @@ export class PowerLines {
     const mesh = this.keep(`w${tint},${z},${thins},${signature(strokes)}`, () => {
       const m = this.layer.addChild(new StrokeMesh(strokes, this.scale));
       m.zIndex = z;
-      setOwnTint(m, moonlit(tint, this.night), 1 - this.night);
+      this.moonWire(m, tint);
       this.wires.set(m, tint);
       made = true;
       return m;
@@ -1143,6 +1218,16 @@ export class PowerLines {
         g.zIndex = z;
         return g;
       });
+    for (const n of reached.keys()) {
+      if (n.pylon) continue;
+      const at = { x: n.x + POLE_AT.x, y: n.y + POLE_AT.y };
+      this.rim(
+        n,
+        ties(n, n, false, this.ground, axisOf, armOf).map((t) => t.p),
+        over(n, this.ground, at, 0).p,
+        over(n, this.ground, at, armOf(n)).p,
+      );
+    }
     for (const list of this.left.values()) for (const view of list) this.drop(view);
     this.left = new Map();
   }
@@ -1217,6 +1302,7 @@ export class PowerLines {
     // over the Battery's picture
     if (n.battery) return { above: true, middle: c, z: house };
     const s = stand(n, other, axisOf);
+    if (n.pylon && other.battery) this.tapArm(n, towards(n, other));
     if (!n.plant)
       return {
         above: false,
@@ -1235,6 +1321,26 @@ export class PowerLines {
     }
     // in front of the plant its leads hang over the plant's picture too
     return { above: front, middle: s.at, z };
+  }
+
+  /** The low arm a pylon carries for its wires to a Battery, over the tower or behind it. */
+  private tapArm(n: PowerNode, away: number) {
+    const frame = pylonTapFrame(away),
+      key = `tap:${n.x},${n.y},${frame}`;
+    if (this.takeoffs.has(key) || !this.atlas?.has(frame)) return;
+    this.takeoffs.add(key);
+    const f = this.atlas.get(frame),
+      at = this.ground(n),
+      z = depthKey(n.x, n.y, PYLON_LAYER) + (pylonTapBehind(away) ? -0.05 : 0.05),
+      s = this.keep(`${key},${at.x},${at.y}`, () => {
+        const made = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
+        made.anchor.set(f.anchorX, f.anchorY);
+        made.position.copyFrom(at);
+        made.zIndex = z;
+        return made;
+      });
+    this.steel.add(s);
+    setOwnTint(s, steelNight(this.night), steelShare(this.night));
   }
 
   private takeoff(n: PowerNode, t: { at: Vec2; axis: 'x' | 'y' }, z: number) {

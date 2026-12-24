@@ -78,6 +78,19 @@ describe('wires of a span', () => {
     }
   });
 
+  it('takes the wires to a Battery off the low arm on its side, thinner than the trunk', () => {
+    const battery: PowerNode = { x: 6, y: 6, plant: false, battery: true },
+      post = pylon(1, 6),
+      wires = spanWires(post, battery, flat, axis),
+      lowest = Math.min(...spanWires(post, pylon(9, 6), flat, axis).map((w) => -w.from.y));
+    for (const w of wires) {
+      expect(w.kind).toBe('tap');
+      // tied out towards the Battery, and well under the lowest trunk wire
+      expect(w.at[0].x).toBeGreaterThan(post.x);
+      expect(flat(post).y - w.from.y).toBeLessThan(lowest + flat(post).y);
+    }
+  });
+
   it('brings three leads down to a plant’s take-off, on the side that faces the line', () => {
     for (const post of [pylon(2), pylon(16), pylon(10, 8)]) {
       const wires = spanWires(post, plant(9), flat, axis);
