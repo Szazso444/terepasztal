@@ -22,6 +22,8 @@ sizes and anchors, the middle of the foot on the ground, and the lines snow lies
                          wire is tied
 - lv_insulators          the two insulators the low-voltage line leaves a Battery's post from, on a bracket along the
                          map's y; anchored on the bracket's middle, at the post
+- plant_bracket-x, -y    the steel on a plant's wall its three wires start from; the line leaves along the map's +x
+  plant_bracket_small-<> or +y; anchored on the wall, at the beam
 - stay_anchor            the block in the ground that a mast's stay is tied to
 
 Sizes are metres and mirror src/art/electric.ts, where wires hang; no wire is in a picture. The
@@ -62,6 +64,8 @@ LEGS = 0.95  # the tall pole's feet, to either side of its middle
 TAKEOFF, TAKEOFF_AT = 4.0, (-1.8, 0.0, 1.8)  # the wires leave from the insulators' tips
 STAY = 0.5  # the eye a stay is tied to
 WALL_OUT, WALL_CARRIER = 0.62, 0.45  # a shed's insulators: how far they reach from the wall, the upper wire over the lower
+PLANT_OUT, PLANT_UP = 0.5, 0.72  # a plant's wall bracket: its insulators' tops, out from the wall and over the beam
+PLANT_HALF = {'plant_bracket': 0.95, 'plant_bracket_small': 0.52}  # and how far the outer two stand from the middle
 LV_OUT = 0.6  # a Battery's low-voltage insulators: how far each stands from the post
 MAST, REACH, CONTACT, CARRIER = 8.0, 3.0, 6.1, 7.3
 MAST_TURNS = 16
@@ -420,6 +424,27 @@ def service_bracket():
     return k
 
 
+def plant_bracket(half):
+    """The steel on a plant's wall its wires start from, on three insulators like the gantry's: the wall stands across
+    the line, which leaves along +x. Anchored on the wall at the beam's height."""
+    k = Steel(39)
+    z, out = LIFT, PLANT_OUT
+    arms = (-half * 0.72, half * 0.72)
+    for y in arms:
+        k.block(STEEL_D, 0.03, y, z - 0.62, 0.06, 0.24, 0.8)
+        since = len(k.parts)
+        k.bar(STEEL, (0.05, y, z - 0.5), (out - 0.02, y, z - 0.06), 0.05, n=6)
+        k.block(STEEL, out / 2, y, z - 0.09, out, 0.12, 0.12)
+        k.join(since)
+    long = 2 * half + 0.5
+    k.block(STEEL, out, 0, z - 0.1, 0.13, long, 0.2)
+    k.block(STEEL_L, out, 0, z + 0.1, 0.34, long, 0.06)
+    for y in (-half, 0, half):
+        k.discs((out, y, z + 0.16), (out, y, z + PLANT_UP - 0.08), 0.2, 4)
+        k.bar(CAP, (out, y, z + PLANT_UP - 0.08), (out, y, z + PLANT_UP + 0.03), 0.11, n=8)
+    return k
+
+
 def lv_insulators():
     k = Steel(38)
     z = LIFT
@@ -492,15 +517,18 @@ def pictures():
     yield 'shed_anchor-y', 'shed_anchor', turned(shed_anchor(), q)
     yield 'service_bracket', 'service_bracket', service_bracket()
     yield 'lv_insulators', 'lv_insulators', lv_insulators()
+    for name, half in PLANT_HALF.items():
+        yield f'{name}-x', 'plant_bracket', plant_bracket(half)
+        yield f'{name}-y', 'plant_bracket', turned(plant_bracket(half), q)
 
 
-ON_WALL = ('shed_anchor', 'service_bracket', 'lv_insulators')
+ON_WALL = ('shed_anchor', 'service_bracket', 'lv_insulators', 'plant_bracket')
 
 
-def on_wall(a):
+def on_wall(a, near=1.0):
     """With the shadow it casts close by on its wall, to the lower right, the light being upper left."""
     dark = np.zeros(a.shape[:2])
-    dx, dy = round(1.0 * TEXELS), round(1.3 * TEXELS)
+    dx, dy = round(1.0 * near * TEXELS), round(1.3 * near * TEXELS)
     dark[dy:, dx:] = a[:-dy, :-dx, 3]
     dark = np.maximum(dark, a[..., 3])
     for _ in range(3):
@@ -529,7 +557,7 @@ def whole(alpha):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--out', required=True)
-    p.add_argument('--only', default='pylon,power_line,power_line_corner,power_line_tall,mast,mast_end,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators')
+    p.add_argument('--only', default='pylon,power_line,power_line_corner,power_line_tall,mast,mast_end,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators,plant_bracket')
     p.add_argument('--samples', type=int, default=48)
     p.add_argument('--marks', action='store_true', help='draw nothing: only say again where snow lies')
     o = p.parse_args(sys.argv[1:])
@@ -549,7 +577,7 @@ def main():
             continue
         (a,), ax, ay, _ = harbour.shoot(kit, [0], o.samples, tmp)
         if kind in ON_WALL:
-            out, x, y = harbour.trim(a if kind == 'lv_insulators' else on_wall(a), ax, ay - LIFT * boats.TILE * math.cos(math.radians(30)) / TILE_M * TEXELS)
+            out, x, y = harbour.trim(a if kind == 'lv_insulators' else on_wall(a, 0.5 if 'small' in name else 1.0), ax, ay - LIFT * boats.TILE * math.cos(math.radians(30)) / TILE_M * TEXELS)
             boats.save(os.path.join(o.out, f'{name}.png'), out)
             meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': round(x), 'ay': round(y)}
             print(name, meta[name], flush=True)

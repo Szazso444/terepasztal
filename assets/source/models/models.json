@@ -1625,6 +1625,62 @@
    1
   ]
  },
+ "electric-plant_bracket-x": {
+  "file": "../electric-2026-12-23/plant_bracket-x.png",
+  "ax": 22,
+  "ay": 28,
+  "frames": [
+   "structures/plant_bracket_x"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-plant_bracket-y": {
+  "file": "../electric-2026-12-23/plant_bracket-y.png",
+  "ax": 43,
+  "ay": 28,
+  "frames": [
+   "structures/plant_bracket_y"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-plant_bracket_small-x": {
+  "file": "../electric-2026-12-23/plant_bracket_small-x.png",
+  "ax": 14,
+  "ay": 24,
+  "frames": [
+   "structures/plant_bracket_small_x"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-plant_bracket_small-y": {
+  "file": "../electric-2026-12-23/plant_bracket_small-y.png",
+  "ax": 34,
+  "ay": 24,
+  "frames": [
+   "structures/plant_bracket_small_y"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
  "electric-takeoff-x": {
   "file": "../electric-2026-12-23/takeoff-x.png",
   "ax": 72,
