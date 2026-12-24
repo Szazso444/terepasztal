@@ -1,0 +1,386 @@
+// Runs the ground painter (landscape.worker.ts) under Node and writes what it paints as a PNG; see
+// paint.mjs, which bundles this file and says how to call it.
+import { PNG } from 'pngjs';
+import fs from 'node:fs';
+import { generateMap } from '@src/world/mapgen';
+import { buildRelief, reliefHeight } from '@src/render/terrainRelief';
+import { BIOME_DEFS } from '@src/sim/biomes';
+import { SEASON_FX } from '@src/sim/weather';
+import { levelAt } from '@src/world/elevation';
+import { bankFor } from '@src/render/riverBank';
+import { meadowFor } from '@src/render/meadow';
+import { scatterFor } from '@src/render/scatter';
+import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
+import { isTree, TREE_SCALE } from '@src/render/assetScale';
+import * as places from '@src/render/land/places';
+
+const ASSETS = process.env.LAND_ASSETS!;
+const read = (f: string) => PNG.sync.read(fs.readFileSync(`${ASSETS}/${f}`));
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** As much of a canvas as the painter uses: ovals and polygons over what is there. */
+class Ctx {
+  data = new Uint8ClampedArray(0);
+  fillStyle = '';
+  globalCompositeOperation = '';
+  k = 1;
+  path: number[] = [];
+  constructor(
+    readonly w: number,
+    readonly h: number,
+    readonly sheet: Uint8ClampedArray,
+  ) {}
+  drawImage() {}
+  getImageData() {
+    return { data: this.data.length ? this.data : new Uint8ClampedArray(this.sheet) };
+  }
+  putImageData(img: { data: Uint8ClampedArray }) {
+    this.data = img.data;
+  }
+  setTransform(k: number) {
+    this.k = k;
+  }
+  beginPath() {
+    this.path = [];
+  }
+  ellipse(x: number, y: number, a: number, b: number, turn: number) {
+    for (let i = 0; i < 14; i++) {
+      const t = (i / 14) * Math.PI * 2,
+        u = Math.cos(t) * a,
+        v = Math.sin(t) * b;
+      this.path.push(x + u * Math.cos(turn) - v * Math.sin(turn));
+      this.path.push(y + u * Math.sin(turn) + v * Math.cos(turn));
+    }
+  }
+  moveTo(x: number, y: number) {
+    this.path.push(x, y);
+  }
+  lineTo(x: number, y: number) {
+    this.path.push(x, y);
+  }
+  closePath() {}
+  fill() {
+    const p = this.path.map((v) => v * this.k),
+      [r, g, b, a] = this.fillStyle.match(/[\d.]+/g)!.map(Number),
+      xs = p.filter((_, i) => i % 2 === 0),
+      ys = p.filter((_, i) => i % 2 === 1);
+    for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= Math.min(this.h - 1, Math.max(...ys)); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= Math.min(this.w - 1, Math.max(...xs)); x++) {
+        let hit = 0;
+        for (const [ox, oy] of [
+          [0.25, 0.25],
+          [0.75, 0.25],
+          [0.25, 0.75],
+          [0.75, 0.75],
+        ]) {
+          let ins = false;
+          for (let i = 0, j = xs.length - 1; i < xs.length; j = i++)
+            if (
+              ys[i] > y + oy !== ys[j] > y + oy &&
+              x + ox < ((xs[j] - xs[i]) * (y + oy - ys[i])) / (ys[j] - ys[i]) + xs[i]
+            )
+              ins = !ins;
+          if (ins) hit += 0.25;
+        }
+        const k = (y * this.w + x) * 4,
+          s = hit * a;
+        if (!s || !this.data[k + 3]) continue;
+        this.data[k] += (r - this.data[k]) * s;
+        this.data[k + 1] += (g - this.data[k + 1]) * s;
+        this.data[k + 2] += (b - this.data[k + 2]) * s;
+      }
+  }
+}
+const sheets: Record<string, PNG> = {
+  terrain: read('terrain-surfaces.png'),
+  wild: read('wild-surfaces.png'),
+};
+let loading = sheets.terrain;
+const g = globalThis as Any;
+g.OffscreenCanvas = class {
+  ctx: Ctx;
+  constructor(
+    public width: number,
+    public height: number,
+  ) {
+    this.ctx = new Ctx(width, height, loading.data as Any);
+  }
+  getContext() {
+    return this.ctx;
+  }
+};
+g.ImageData = class {
+  constructor(
+    public data: Uint8ClampedArray,
+    public width: number,
+    public height: number,
+  ) {}
+};
+g.fetch = async (url: string) => {
+  loading = url.includes('wild') ? sheets.wild : sheets.terrain;
+  return { ok: true, blob: async () => null };
+};
+g.createImageBitmap = async () => ({ width: loading.width, height: loading.height, close() {} });
+const replies: Any[] = [];
+g.self = { postMessage: (m: Any) => replies.push(m) };
+await import('@src/render/landscape.worker');
+const send = (data: Any) => g.self.onmessage({ data });
+await send({ url: 'terrain-surfaces.png' });
+
+const maps = new Map<number, Any>();
+let version = 0,
+  shown = '';
+async function world(seed: number, season: keyof typeof SEASON_FX, flat: number[]) {
+  let m = maps.get(seed);
+  if (!m) maps.set(seed, (m = generateMap(seed, { w: 160, h: 160 } as Any)));
+  const key = `${seed} ${season} ${flat.length}`,
+    relief = buildRelief(m, new Set(flat));
+  if (key === shown) return { map: m, relief };
+  shown = key;
+  const fx = SEASON_FX[season];
+  await send({
+    map: { ...m, props: undefined },
+    relief,
+    version: ++version,
+    tint: fx.ground,
+    snow: fx.snow,
+    season,
+    city: [],
+    bed: false,
+    snowLevels: BIOME_DEFS.map((d) => d.snowLevel),
+  });
+  return { map: m, relief };
+}
+const chunks = new Map<string, Any>();
+async function chunk(x: number, y: number, scale: number) {
+  const key = `${shown} ${x} ${y} ${scale}`;
+  let r = chunks.get(key);
+  if (r) return r;
+  replies.length = 0;
+  await send({ id: 'c', x, y, w: 8, h: 8, version, scale });
+  r = replies[0];
+  if (r.error) throw Error(r.error + '\n' + r.stack);
+  chunks.set(key, r);
+  return r;
+}
+
+const atlases = new Map<string, { png: PNG; frames: Any; res: number }>();
+function frame(key: string) {
+  const group = key.split('/')[0];
+  if (!atlases.has(group)) {
+    if (!fs.existsSync(`${ASSETS}/${group}.json`)) return null;
+    const j = JSON.parse(fs.readFileSync(`${ASSETS}/${group}.json`, 'utf8'));
+    atlases.set(group, { png: read(`${group}.png`), frames: j.frames, res: j.resolution ?? 1 });
+  }
+  const a = atlases.get(group)!;
+  return a.frames[key] ? { ...a.frames[key], png: a.png, res: a.res } : null;
+}
+
+const TUFT: Record<number, number[]> = { 0: [172, 175, 84], 1: [131, 145, 70], 3: [139, 157, 116], 4: [128, 144, 88], 7: [150, 156, 112] };
+
+async function picture(args: string[]) {
+  const o: Record<string, string> = {};
+  let out = 'land.png';
+  for (const a of args) {
+    const i = a.indexOf('=');
+    if (i < 0) out = a;
+    else o[a.slice(0, i)] = a.slice(i + 1);
+  }
+  const zoom = Number(o.zoom ?? 1.5),
+    [W, H] = (o.size ?? '1600x900').split('x').map(Number),
+    [ax, ay] = (o.at ?? '74,71').split(',').map(Number),
+    scale = zoom > 1.4 ? 2 : 1,
+    rail = o.track?.split(',').map(Number),
+    { map, relief } = await world(Number(o.seed ?? 4242), (o.season ?? 'summer') as Any, []),
+    cx = (ax - ay) * 32,
+    cy = (ax + ay) * 16 - reliefHeight(map, relief, ax, ay),
+    vw = W / zoom,
+    vh = H / zoom,
+    x0 = Math.floor(cx - vw / 2),
+    y0 = Math.floor(cy - vh / 2),
+    bw = Math.ceil(vw) * scale,
+    bh = Math.ceil(vh) * scale,
+    buf = new Float32Array(bw * bh * 3);
+  const t = performance.now();
+  let n = 0,
+    ms = 0;
+  const tufts: number[][] = [];
+  for (let y = 0; y < map.h; y += 8)
+    for (let x = 0; x < map.w; x += 8) {
+      const left = (x - y - 8) * 32 - 4,
+        top = (x + y - 1) * 16 - 70;
+      if (left > x0 + vw || left + 520 < x0 || top > y0 + vh || top + 340 < y0) continue;
+      const c = await chunk(x, y, scale);
+      n++;
+      ms += c.ms;
+      const dx = (c.left - x0) * scale,
+        dy = (c.top - y0) * scale;
+      for (let v = Math.max(0, -dy); v < c.height && v + dy < bh; v++)
+        for (let u = Math.max(0, -dx); u < c.width && u + dx < bw; u++) {
+          const k = (v * c.width + u) * 4;
+          if (!c.pixels[k + 3]) continue;
+          const j = ((v + dy) * bw + u + dx) * 3;
+          buf[j] = c.pixels[k];
+          buf[j + 1] = c.pixels[k + 1];
+          buf[j + 2] = c.pixels[k + 2];
+        }
+      for (let i = 0; i < c.grass.length; i += 4)
+        tufts.push([c.grass[i] + c.left, c.grass[i + 1] + c.top, c.grass[i + 2], c.grass[i + 3], c.tint]);
+    }
+  const put = (x: number, y: number, r: number, gg: number, b: number, a: number) => {
+    if (x < 0 || y < 0 || x >= bw || y >= bh) return;
+    const j = (y * bw + x) * 3;
+    buf[j] += (r - buf[j]) * a;
+    buf[j + 1] += (gg - buf[j + 1]) * a;
+    buf[j + 2] += (b - buf[j + 2]) * a;
+  };
+  for (const [sx, sy, len, m] of tufts) {
+    const c = TUFT[m] ?? [170, 170, 90];
+    for (const [b0, b1, s] of [
+      [-1.2, -1.5, 0.65],
+      [-0.35, -0.45, 1],
+      [0.45, 0.7, 0.82],
+      [1.1, 1.65, 0.5],
+    ])
+      for (let q = 0; q <= len * s * scale; q++) {
+        const f = q / Math.max(1, len * s * scale);
+        put(
+          Math.round((sx - x0 + b0 + (b1 - b0) * f) * scale),
+          Math.round((sy - y0) * scale - q),
+          c[0],
+          c[1],
+          c[2],
+          0.5,
+        );
+      }
+  }
+  if (o.things !== '0') {
+    const up = (x: number, y: number) => reliefHeight(map, relief, x, y);
+    interface Thing {
+      key: string;
+      x: number;
+      y: number;
+      s: number;
+      flip?: boolean;
+      flat?: boolean;
+      a?: number;
+    }
+    const things: Thing[] = [],
+      railed = (x: number, y: number) => !!rail && y === rail[1] && x >= rail[0] && x < rail[0] + rail[2],
+      ctx = {
+        occupied: railed,
+        paved: () => false,
+        deck: () => false,
+        city: () => false,
+        steep: () => false,
+        banks: true,
+      };
+    const M = 6;
+    for (let y = 0; y < map.h; y++)
+      for (let x = 0; x < map.w; x++) {
+        const sx = (x - y) * 32,
+          sy = (x + y) * 16 - levelAt(map, x, y) * 10;
+        if (sx < x0 - 32 * M || sx > x0 + vw + 32 * M || sy < y0 - 16 * M || sy > y0 + vh + 32 * M) continue;
+        for (const p of map.props.get(y * map.w + x) ?? []) {
+          const palm = p.kind === 'palm';
+          things.push({
+            key: palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`,
+            x: x + p.ox,
+            y: y + p.oy,
+            s: isTree(p.kind) && !palm ? TREE_SCALE : 1,
+          });
+        }
+        for (const p of scatterFor(map, x, y, ctx))
+          things.push({ key: `props/${p.kind}_${p.variant}`, x: x + p.ox, y: y + p.oy, s: isTree(p.kind) ? TREE_SCALE : 1 });
+        const laid: Any[] = [
+          ...(onIsle(map, x, y) ? [] : bankFor(map, x, y, ctx).filter((p: Any) => clearOfSpots(map, p))),
+          ...meadowFor(map, x, y, ctx),
+          ...isleFor(map, x, y, ctx),
+          ...((places as Any).placesFor?.(map, x, y, ctx) ?? []),
+        ];
+        for (const p of laid)
+          if (!p.shadow) things.push({ key: p.id.includes('/') ? p.id : `banks/${p.id}`, x: p.x, y: p.y, s: p.scale ?? 1, flip: p.flip, flat: p.flat });
+      }
+    const draw = (key: string, q: Thing, a = 1) => {
+      const f = frame(key);
+      if (!f) return;
+      const px = Math.round((q.x - q.y) * 32) - x0,
+        py = Math.round((q.x + q.y) * 16 - up(q.x, q.y)) - y0,
+        k = (q.s * scale) / f.res,
+        l = Math.floor(px * scale - (q.flip ? f.w - f.ax : f.ax) * k),
+        tp = Math.floor(py * scale - f.ay * k),
+        S = Math.max(1, Math.round(1 / k));
+      for (let v = 0; v <= f.h * k; v++)
+        for (let u = 0; u <= f.w * k; u++) {
+          let r = 0,
+            gg = 0,
+            b = 0,
+            al = 0;
+          for (let j = 0; j < S; j++)
+            for (let i = 0; i < S; i++) {
+              let fx = Math.floor((u + (i + 0.5) / S) / k);
+              const fy = Math.floor((v + (j + 0.5) / S) / k);
+              if (q.flip) fx = f.w - 1 - fx;
+              if (fx < 0 || fy < 0 || fx >= f.w || fy >= f.h) continue;
+              const c = ((f.y + fy) * f.png.width + f.x + fx) * 4,
+                w = f.png.data[c + 3];
+              r += f.png.data[c] * w;
+              gg += f.png.data[c + 1] * w;
+              b += f.png.data[c + 2] * w;
+              al += w;
+            }
+          if (al) put(l + u, tp + v, r / al, gg / al, b / al, (a * al) / (255 * S * S));
+        }
+    };
+    for (const q of things) draw(`${q.key}_shade`, q);
+    things.sort((a, b) => Number(!!b.flat) - Number(!!a.flat) || a.x + a.y - b.x - b.y);
+    for (const q of things) draw(q.key, q);
+  }
+  const png = new PNG({ width: W, height: H }),
+    k = scale / zoom;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const u = Math.max(0, Math.min(bw - 1.001, (x + 0.5) * k - 0.5)),
+        v = Math.max(0, Math.min(bh - 1.001, (y + 0.5) * k - 0.5)),
+        i = Math.floor(u),
+        j = Math.floor(v),
+        fu = u - i,
+        fv = v - j,
+        at = (j * bw + i) * 3,
+        to = (y * W + x) * 4;
+      for (let c = 0; c < 3; c++)
+        png.data[to + c] =
+          (buf[at + c] * (1 - fu) + buf[at + 3 + c] * fu) * (1 - fv) +
+          (buf[at + bw * 3 + c] * (1 - fu) + buf[at + bw * 3 + 3 + c] * fu) * fv;
+      png.data[to + 3] = 255;
+    }
+  fs.writeFileSync(out, PNG.sync.write(png));
+  console.log(out, `${n} chunks, ${(ms / Math.max(1, n)).toFixed(0)} ms each, ${((performance.now() - t) / 1000).toFixed(1)} s`);
+}
+
+/** The forty chunks the painter is timed on: every biome of the three seeds, hills, shores, open land. */
+const TIMED: [number, [number, number][]][] = [
+  [4242, [[72, 64], [80, 72], [64, 64], [56, 88], [64, 96], [104, 80], [96, 80], [104, 96], [40, 48], [64, 88], [96, 40], [24, 24], [8, 88], [80, 96]]],
+  [777, [[8, 40], [16, 40], [8, 64], [16, 56], [112, 16], [120, 16], [104, 8], [120, 88], [104, 88], [40, 16], [48, 24], [32, 56], [88, 120], [104, 104]]],
+  [31337, [[72, 72], [56, 56], [136, 88], [72, 104], [24, 48], [16, 16], [48, 56], [80, 80], [112, 56], [96, 64], [40, 80], [64, 112]]],
+];
+async function time(scale: number, season: Any) {
+  const all: number[] = [];
+  for (let pass = 0; pass < 3; pass++) {
+    let sum = 0;
+    for (const [seed, list] of TIMED) {
+      await world(seed, season, []);
+      chunks.clear();
+      for (const [x, y] of list) sum += (await chunk(x, y, scale)).ms;
+    }
+    all.push(sum / 40);
+  }
+  console.log(`scale ${scale} ${season}: ms per chunk`, all.map((v) => v.toFixed(1)).join(' '), 'best', Math.min(...all).toFixed(1));
+}
+
+const argv = process.argv.slice(2);
+if (argv[0] === '--time') {
+  for (const s of (argv[1] ?? '1,2').split(',')) await time(Number(s), argv[2] ?? 'summer');
+} else if (argv[0] === '--batch') {
+  for (const line of fs.readFileSync(argv[1], 'utf8').split('\n')) if (line.trim()) await picture(line.trim().split(/\s+/));
+} else await picture(argv);
