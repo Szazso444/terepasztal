@@ -6,6 +6,7 @@ take-off of a power plant and the anchor of a stay.
 Needs the `bpy` package (Blender 5). Writes a picture for each frame and electric.json with their
 sizes and anchors, the middle of the foot on the ground, and the lines snow lies along:
 - pylon-x, pylon-y       for a line that runs along the map's x or y; the crossarms stand across it
+- pylon_far-x, -y        the same for a far zoom, where the lattice would turn to specks: stout legs, few and soft braces
 - pylon_tap-0 to -7       a low arm of the pylon for the wires to a Battery, reaching k x 45 degrees from the map's
                          +x towards its +y; anchored on the pylon's own foot, the tower not in it
 - power_line-x, -y, -xy, -yx  the wooden pole; a line may also run on a diagonal: xy towards +x and +y, down
@@ -79,12 +80,12 @@ END_ON = (2, 10)  # the bracket points at the viewer or straight away
 # tile of height, colour; how dark a post's own is, and where it has faded out (tiles)
 CAST = Vector((-1, 0.3, 0)) * (45.255 * math.cos(math.radians(30)) / 34) + Vector((0, 0, 1))
 SHADE_RGB = np.array([20, 24, 28]) / 255
-SHADE = {'pylon': (0.72, 2.2), 'power_line': (0.8, 1.35), 'power_line_corner': (0.8, 1.35), 'power_line_tall': (0.8, 2.3), 'mast': (0.74, 1.7), 'mast_end': (0.74, 1.7), 'takeoff': (0.6, 0.9), 'stay_anchor': (0.4, 0.3)}
+SHADE = {'pylon': (0.72, 2.2), 'pylon_far': (0.72, 2.2), 'power_line': (0.8, 1.35), 'power_line_corner': (0.8, 1.35), 'power_line_tall': (0.8, 2.3), 'mast': (0.74, 1.7), 'mast_end': (0.74, 1.7), 'takeoff': (0.6, 0.9), 'stay_anchor': (0.4, 0.3)}
 # ballast is darker and rougher than grass, so a mast's shadow is fainter there: from and to where it
 # lies, metres along the bracket, and what is left of the shadow
 BALLAST = (0.7, 5.3, 0.55)
 # under each foot: how far the dark reaches (tiles), how dark it is
-CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.075, 0.5), 'power_line_corner': (0.075, 0.5), 'power_line_tall': (0.085, 0.5), 'mast': (0.125, 0.85), 'mast_end': (0.125, 0.85), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
+CONTACT_SHADE = {'pylon': (0.09, 0.78), 'pylon_far': (0.09, 0.78), 'power_line': (0.075, 0.5), 'power_line_corner': (0.075, 0.5), 'power_line_tall': (0.085, 0.5), 'mast': (0.125, 0.85), 'mast_end': (0.125, 0.85), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
 
 
 class Steel(Kit):
@@ -171,6 +172,57 @@ def pylon():
     # the plate that says keep off
     k.block('d8cfae', 0.0, -half(2.6) - 0.02, 2.35, 0.5, 0.05, 0.4)
     return k
+
+
+def pylon_far(near):
+    """The pylon as it is drawn from far off, eight texels to a pixel: the same feet, arms and insulators, legs that stay
+    a whole pixel, and one brace a panel on the two sides that face the viewer (`near`), thin enough to fade into the ground."""
+    k = Steel(31)
+    half = lambda z: 1.35 - z * 0.088 if z < 10 else 0.47 - (z - 10) * 0.047
+    corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+    at = lambda c, z: (c[0] * half(z), c[1] * half(z), z)
+    for c in corners:
+        k.block(STONE, c[0] * half(0), c[1] * half(0), 0, 0.62, 0.62, 0.34, 0.8)
+        k.feet.append((c[0] * half(0), c[1] * half(0)))
+    # all steel is one part: contours between its bars would be the specks again
+    since = len(k.parts)
+    levels = [0.25, 3.9, 6.8, 9.2, 11.3]
+    for i, side in enumerate(near):
+        a, b = corners[side], corners[(side + 1) % 4]
+        for j, (lo, hi) in enumerate(zip(levels, levels[1:])):
+            # the braces of both sides meet on the leg between them
+            p, q = (a, b) if (i + j) % 2 else (b, a)
+            k.bar(STEEL, at(p, lo), at(q, hi), 0.075)
+            k.bar(STEEL, at(a, hi), at(b, hi), 0.065)
+    for c in corners:
+        k.bar(STEEL_L, at(c, 0.25), at(c, 10.0), 0.155, 0.13)
+        k.bar(STEEL_L, at(c, 10.0), at(c, 16.5), 0.11, 0.09)
+        k.bar(STEEL_L, at(c, 16.5), (0, 0, PEAK), 0.08)
+    k.block(STEEL_D, 0, 0, 11.3, 2 * half(11.3), 2 * half(11.3), 5.2, half(16.5) / half(11.3))
+    for z, out in ARMS:
+        steel = z + STRING
+        up = min(steel + 0.75, PEAK - 0.02)
+        for s in (-1, 1):
+            k.bar(STEEL_L, (s * half(steel), 0, steel), (s * out, 0, steel), 0.09)
+            k.bar(STEEL_L, (s * half(up) * 0.5, 0, up), (s * out, 0, steel), 0.085)
+    k.join(since)
+    for z, out in ARMS:
+        for s in (-1, 1):
+            k.bar(GLASS, (s * out, 0, z + STRING), (s * out, 0, z), 0.13, n=8)
+            k.lies(((0, 0, min(z + STRING + 0.75, PEAK)), (s * out, 0, z + STRING)))
+    k.lies(((0, 0, PEAK - 0.5), (0, 0, PEAK)))
+    for c in corners:
+        k.lies(((c[0] * half(0) - 0.2, c[1] * half(0), 0.34), (c[0] * half(0) + 0.2, c[1] * half(0), 0.34)))
+    return k
+
+
+def softened(a):
+    """The contours as dark steel, not ink: eight texels to a pixel, ink would be half of what is seen."""
+    light = a[..., :3] @ np.array([0.299, 0.587, 0.114])
+    ink = np.clip((0.42 - light) / 0.2, 0, 1)[..., None] * 0.6
+    out = a.copy()
+    out[..., :3] = a[..., :3] * (1 - ink) + np.array([84, 94, 99]) / 255 * ink
+    return out
 
 
 def pylon_tap(k_):
@@ -546,6 +598,8 @@ def pictures():
         # built with the arms along x, across a line that runs along y
         yield f'{name}-x', name, turned(make(), q)
         yield f'{name}-y', name, make()
+    yield 'pylon_far-x', 'pylon_far', turned(pylon_far((1, 2)), q)
+    yield 'pylon_far-y', 'pylon_far', pylon_far((0, 1))
     for name, make in (
         ('takeoff', lambda side, line: takeoff()),
         ('power_line', lambda side, line: power_line(side=side)),
@@ -611,7 +665,7 @@ def whole(alpha):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--out', required=True)
-    p.add_argument('--only', default='pylon,pylon_tap,power_line,power_line_corner,power_line_tall,mast,mast_end,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators,plant_bracket')
+    p.add_argument('--only', default='pylon,pylon_far,pylon_tap,power_line,power_line_corner,power_line_tall,mast,mast_end,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators,plant_bracket')
     p.add_argument('--samples', type=int, default=48)
     p.add_argument('--marks', action='store_true', help='draw nothing: only say again where snow lies')
     o = p.parse_args(sys.argv[1:])
@@ -636,6 +690,8 @@ def main():
             meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': round(x), 'ay': round(y)}
             print(name, meta[name], flush=True)
             continue
+        if kind == 'pylon_far':
+            a = softened(a)
         if kind in ('mast', 'mast_end'):
             a = weathered(a, ax, ay, sum(map(ord, name)))
         if kind == 'pylon_tap':
