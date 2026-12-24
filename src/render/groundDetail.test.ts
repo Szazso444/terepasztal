@@ -1,0 +1,261 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Texture, type TextureSource } from 'pixi.js';
+import { forAll, SEEDS, shrinkArray } from '../testing/property';
+import type { Rng } from '../engine/rng';
+import { canCopy, packPixels, unpackPixels, type Unpacker } from './groundCopy';
+import { DROP_AFTER_MS, GroundDetail, RESTORES_A_FRAME, type GroundCard } from './groundDetail';
+import { BUDGET, levelBytes, neededLevel } from './groundLevels';
+
+afterEach(() => vi.restoreAllMocks());
+
+/** The places of the painted pictures of a map `size` tiles square. */
+function pictures(size: number) {
+  const out: { left: number; top: number; width: number; height: number }[] = [];
+  for (let y = 0; y < size; y += 8)
+    for (let x = 0; x < size; x += 8)
+      out.push({
+        left: (x - y - 8) * 32 - 4,
+        top: (x + y - 1) * 16 - 205,
+        width: 520,
+        height: 468,
+      });
+  return out;
+}
+
+/** A texture source stand-in of a chunk's size, holding what picture it is of. */
+type Fake = { pixelWidth: number; pixelHeight: number; of: number; destroy(): void };
+const source = (of: number): Fake => ({ pixelWidth: 520, pixelHeight: 468, of, destroy() {} });
+type FakeTexture = { source: Fake; destroyed: boolean };
+
+/** A card that notes what level of which picture is behind each source. */
+function fakeCard() {
+  const on = new Map<Fake, { level: number; of: number }>();
+  let uploads = 0;
+  const card: GroundCard = {
+    level: (s) => on.get(s as unknown as Fake)?.level ?? -1,
+    install: (into, from, level) => {
+      const read = on.get(from as unknown as Fake)!;
+      expect(read.level).toBeLessThanOrEqual(level);
+      on.set(into as unknown as Fake, { level, of: read.of });
+    },
+    upload: (s) => {
+      uploads++;
+      const fake = s as unknown as Fake;
+      on.set(fake, { level: 0, of: fake.of });
+    },
+  };
+  return { card, on, uploads: () => uploads };
+}
+
+/** An unpacker answering when the test says; a copy is its picture's number. */
+function slowUnpacker() {
+  const waiting: (() => void)[] = [];
+  const unpacker: Unpacker = {
+    unpack: (copy) =>
+      new Promise((resolve) => {
+        waiting.push(() =>
+          resolve(new Int32Array([(copy as unknown as { of: number }).of]).buffer),
+        );
+      }),
+    destroy() {},
+  };
+  return {
+    unpacker,
+    async answer(count = waiting.length) {
+      for (const one of waiting.splice(0, count)) one();
+      await Promise.resolve();
+    },
+  };
+}
+
+function world(size: number, copies = true) {
+  const card = fakeCard(),
+    slow = slowUnpacker(),
+    detail = new GroundDetail(
+      (pixels) => source(new Int32Array(pixels.buffer)[0]) as unknown as TextureSource,
+      slow.unpacker,
+    );
+  detail.attach({ type: 1, texture: { initSource() {} }, ground: card.card });
+  const places = pictures(size);
+  let painted = 0;
+  const textures: FakeTexture[] = [];
+  /** Paints (or paints again) chunk `i`: a new texture over the old one. */
+  const paint = (i: number) => {
+    const fake: FakeTexture = { source: source(++painted), destroyed: false };
+    if (textures[i]) textures[i].destroyed = true;
+    textures[i] = fake;
+    card.card.upload(fake.source as unknown as TextureSource);
+    const copy = copies ? ({ of: painted } as unknown as Blob) : null;
+    detail.track(`${i}`, fake as unknown as Texture, places[i].left, places[i].top, copy);
+  };
+  return { card, slow, detail, places, textures, paint };
+}
+
+/** What the live textures take on the card. */
+const onCard = (w: ReturnType<typeof world>) =>
+  w.textures.reduce(
+    (sum, t) => (t.destroyed ? sum : sum + levelBytes(520, 468, w.card.on.get(t.source)!.level)),
+    0,
+  );
+const viewAt = (x: number, y: number, zoom: number) => ({
+  x: x - 960 / zoom,
+  y: y - 540 / zoom,
+  w: 1920 / zoom,
+  h: 1080 / zoom,
+});
+
+async function run(w: ReturnType<typeof world>, view: ReturnType<typeof viewAt>, zoom: number) {
+  let time = 10 * DROP_AFTER_MS;
+  for (let frame = 0; frame < 200; frame++) {
+    w.detail.step(view, zoom, (time += 100));
+    await w.slow.answer();
+    if (w.detail.settled(view)) return frame;
+  }
+  throw new Error('never settled');
+}
+
+type Step =
+  | { do: 'look'; x: number; y: number; zoom: number }
+  | { do: 'frames'; count: number }
+  | { do: 'answer'; count: number }
+  | { do: 'paint'; chunk: number };
+
+const ZOOMS = [0.1, 0.19, 0.37, 0.5, 0.62, 0.75, 1, 2, 4];
+function step(rng: Rng): Step {
+  const pick = Math.floor(rng.next() * 4);
+  if (pick === 0)
+    return {
+      do: 'look',
+      x: (rng.next() - 0.5) * 8000,
+      y: rng.next() * 5000,
+      zoom: ZOOMS[Math.floor(rng.next() * ZOOMS.length)],
+    };
+  if (pick === 1) return { do: 'frames', count: 1 + Math.floor(rng.next() * 8) };
+  if (pick === 2) return { do: 'answer', count: 1 + Math.floor(rng.next() * 12) };
+  return { do: 'paint', chunk: Math.floor(rng.next() * 144) };
+}
+
+describe('ground detail', () => {
+  it('holds no more than the budget, restores few a frame, and never an old picture', async () => {
+    const script = (rng: Rng) => Array.from({ length: 30 }, () => step(rng));
+    const cases: Step[][] = [];
+    forAll(script, (steps) => void cases.push(steps), {
+      seeds: SEEDS.slice(0, 4),
+      shrink: (s) => shrinkArray(s),
+    });
+    for (const steps of cases) {
+      const w = world(352);
+      let view = viewAt(0, 5600, 1),
+        zoom = 1,
+        time = 0;
+      w.detail.step(view, zoom, time);
+      for (let i = 0; i < w.places.length; i++) {
+        w.paint(i);
+        expect(w.detail.held).toBeLessThanOrEqual(BUDGET);
+      }
+      for (const s of steps) {
+        if (s.do === 'look') view = viewAt(s.x, s.y, (zoom = s.zoom));
+        else if (s.do === 'answer') await w.slow.answer(s.count);
+        else if (s.do === 'paint') w.paint(s.chunk);
+        for (let f = 0; f < (s.do === 'frames' ? s.count : 1); f++) {
+          const before = w.detail.restores;
+          w.detail.step(view, zoom, (time += 400));
+          expect(w.detail.restores - before).toBeLessThanOrEqual(RESTORES_A_FRAME);
+          expect(w.detail.held).toBeLessThanOrEqual(BUDGET);
+        }
+        expect(w.detail.held).toBe(onCard(w));
+        for (const t of w.textures)
+          if (!t.destroyed) expect(w.card.on.get(t.source)!.of).toBe(t.source.of);
+      }
+    }
+  }, 60_000);
+
+  it('brings every picture in view to the level the zoom reads', async () => {
+    const w = world(160);
+    w.detail.step(viewAt(0, 2500, 0.1), 0.1, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    for (const zoom of [0.1, 1, 0.5, 4, 0.26, 0.75]) {
+      for (const [x, y] of [
+        [0, 2500],
+        [-3000, 2000],
+        [2000, 3800],
+      ]) {
+        const view = viewAt(x, y, zoom);
+        await run(w, view, zoom);
+        w.places.forEach((p, i) => {
+          const seen =
+            p.left < view.x + view.w &&
+            p.left + p.width > view.x &&
+            p.top < view.y + view.h &&
+            p.top + p.height > view.y;
+          if (seen)
+            expect(w.card.on.get(w.textures[i].source)!.level).toBeLessThanOrEqual(
+              neededLevel(zoom, p),
+            );
+        });
+      }
+    }
+  });
+
+  it('drops what was unpacked for a picture painted over meanwhile', async () => {
+    const w = world(16);
+    w.detail.step(viewAt(0, 100, 1), 1, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    // cut them all by looking far away
+    w.detail.step(viewAt(90000, 90000, 1), 1, 10);
+    w.detail.step(viewAt(90000, 90000, 1), 1, 10 + DROP_AFTER_MS);
+    w.detail.step(viewAt(0, 100, 1), 1, 20 + DROP_AFTER_MS);
+    for (let i = 0; i < w.places.length; i++) w.paint(i);
+    const uploads = w.card.uploads();
+    await w.slow.answer();
+    w.detail.step(viewAt(0, 100, 1), 1, 30 + DROP_AFTER_MS);
+    expect(w.card.uploads()).toBe(uploads);
+    for (const t of w.textures) expect(w.card.on.get(t.source)!.of).toBe(t.source.of);
+  });
+
+  it('asks for a new paint of a picture without a copy', () => {
+    const w = world(16, false);
+    w.detail.step(viewAt(90000, 90000, 0.1), 0.1, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    w.detail.step(viewAt(90000, 90000, 0.1), 0.1, 10);
+    w.detail.step(viewAt(90000, 90000, 0.1), 0.1, 10 + DROP_AFTER_MS);
+    w.detail.step(viewAt(0, 100, 1), 1, 20 + DROP_AFTER_MS);
+    expect([...w.detail.repaints.keys()].sort()).toEqual(['0', '1', '2', '3']);
+    w.places.forEach((_, i) => w.paint(i));
+    expect(w.detail.repaints.size).toBe(0);
+  });
+
+  it('releases everything with its pictures and itself', async () => {
+    const w = world(160);
+    w.detail.step(viewAt(0, 2500, 1), 1, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    for (const t of w.textures) t.destroyed = true;
+    w.detail.step(viewAt(0, 2500, 1), 1, 16);
+    expect(w.detail.held).toBe(0);
+    w.places.forEach((_, i) => w.paint(i));
+    w.detail.destroy();
+    expect(w.detail.held).toBe(0);
+    await w.slow.answer();
+    expect(w.detail.held).toBe(0);
+  });
+
+  it('keeps nothing where the renderer is not WebGL', () => {
+    const detail = new GroundDetail(() => source(0) as unknown as TextureSource);
+    detail.attach({ type: 4, texture: { initSource() {} } });
+    detail.track('0,0', Texture.EMPTY, 0, 0, null);
+    expect(detail.held).toBe(0);
+    expect(detail.wanted).toBe(false);
+  });
+});
+
+describe('a ground copy', () => {
+  it('gives back the painted pixels byte for byte, those behind clear alpha too', async () => {
+    expect(canCopy()).toBe(true);
+    const pixels = new Uint8ClampedArray(520 * 16 * 4);
+    for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 7 + (i >> 9)) & 255;
+    pixels.fill(0, 3, 4);
+    const copy = await packPixels(pixels);
+    expect(copy.size).toBeLessThan(pixels.length);
+    expect(new Uint8ClampedArray(await unpackPixels(copy))).toEqual(pixels);
+  });
+});
