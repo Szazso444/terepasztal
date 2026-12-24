@@ -135,7 +135,12 @@ describe('the categories', () => {
   });
 
   it('take no types from the mock: Battery is the name, not Substation', () => {
-    expect(names(cat('works'), 'power')).toEqual(['Power Plant', 'Hydro Plant', 'Reactor', 'Battery']);
+    expect(names(cat('works'), 'power')).toEqual([
+      'Power Plant',
+      'Hydro Plant',
+      'Reactor',
+      'Battery',
+    ]);
   });
 });
 
@@ -362,6 +367,8 @@ describe('the full production chain', () => {
       'Charcoal Kiln',
       'Stone Grinder',
       'Workshop',
+      'Electronics Works',
+      'Fuel Works',
       'Plastics Works',
       'Ironworks',
       'Refinery',
