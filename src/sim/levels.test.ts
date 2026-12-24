@@ -100,8 +100,7 @@ function house(w: ReturnType<typeof world>, x: number, y: number): House {
 
 describe('levels by age', () => {
   it('gives one level per age from the age a building appears in', () => {
-    // Nuclear and Hyper are hidden: their levels (4 and 6) open with Magnetic, the age that follows
-    // Nuclear and the last one shown. A save that already stands in Nuclear keeps its level 4.
+    // Hyper is hidden: its level (6) opens with Magnetic, the last age shown
     expect([0, 1, 2, 3, 4, 5].map((a) => levelCap(0, a))).toEqual([1, 2, 3, 4, 6, 6]);
     expect([1, 2, 3, 4, 5].map((a) => levelCap(1, a))).toEqual([1, 2, 3, 5, 5]);
     expect(levelCap(2, 5)).toBe(4);
@@ -174,16 +173,19 @@ describe('levels by age', () => {
       }
   });
 
-  it('gives a level that opens in a hidden age to the shown age after it', () => {
-    // a Farm Halt (first age 0) reaches level 4 in Nuclear, which is hidden: Magnetic opens it
+  it('gives a level that opens in a hidden age to a shown one', () => {
+    // a Farm Halt (first age 0) reaches level 4 in Nuclear, and 6 in Hyper, which is hidden:
+    // Magnetic opens it
     const w = world(0);
     const s = new Station('farm', 10, 10);
     s.level = 3;
     w.economy.tier = 2;
-    expect(w.builder.canUpgrade(s).reason).toBe(STR.build.levelOpens(4, ageName(4)));
-    w.economy.tier = 4;
+    expect(w.builder.canUpgrade(s).reason).toBe(STR.build.levelOpens(4, ageName(3)));
+    w.economy.tier = 3;
     expect(w.builder.canUpgrade(s).ok).toBe(true);
     s.level = 5;
+    expect(w.builder.canUpgrade(s).reason).toBe(STR.build.levelOpens(6, ageName(4)));
+    w.economy.tier = 4;
     expect(w.builder.canUpgrade(s).ok).toBe(true);
   });
 
@@ -280,8 +282,7 @@ describe('levels by age', () => {
       expect(s.stored('wheat')).toBeCloseTo(LEVELS.staple[2]);
       const c = w.builder.canUpgrade(s);
       expect(c.ok).toBe(false);
-      // level 4 belongs to Nuclear, which is hidden: Magnetic opens it
-      expect(c.reason).toBe(STR.build.levelOpens(4, ageName(4)));
+      expect(c.reason).toBe(STR.build.levelOpens(4, ageName(3)));
       expect(w.builder.upgradeStation(s)).toBe(false);
       expect(s.level).toBe(3);
     }

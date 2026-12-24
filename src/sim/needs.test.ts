@@ -115,6 +115,7 @@ describe('the needs table', () => {
       'heating',
       'goods',
       'power',
+      'electronics',
       'plastics',
     ]);
   });

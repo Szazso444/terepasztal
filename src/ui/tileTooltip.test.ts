@@ -207,15 +207,24 @@ const GIVES: Record<SupplyMode, Record<string, [string, string][]>> = {
   simple: {
     grass: [['wheat', 'farm halts']],
     forest: [['wood', 'lumber yards']],
-    hill: [['stone', 'quarries']],
+    hill: [
+      ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
+    ],
     water: [
       ['water', 'water pumps'],
       ['food', 'harbours'],
     ],
-    rock: [['stone', 'quarries']],
+    rock: [
+      ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
+    ],
     sand: [],
     // quarries and mines count mountain tiles (#377)
-    mountain: [['stone', 'quarries']],
+    mountain: [
+      ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
+    ],
     ice: [],
   },
   full: {
@@ -223,6 +232,7 @@ const GIVES: Record<SupplyMode, Record<string, [string, string][]>> = {
     forest: [['wood', 'lumber yards']],
     hill: [
       ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
       ['iron_ore', 'iron mines'],
       ['copper_ore', 'copper mines'],
       ['coal', 'collieries'],
@@ -233,12 +243,14 @@ const GIVES: Record<SupplyMode, Record<string, [string, string][]>> = {
     ],
     rock: [
       ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
       ['iron_ore', 'iron mines'],
       ['copper_ore', 'copper mines'],
     ],
     sand: [['sand', 'sand pits']],
     mountain: [
       ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
       ['iron_ore', 'iron mines'],
       ['copper_ore', 'copper mines'],
     ],
@@ -305,6 +317,7 @@ describe('what a tile gives', () => {
     );
     expect(terms.map((t) => blockText(t.tip()[0]))).toEqual([
       'Quarry',
+      'Uranium Mine',
       'Iron Mine',
       'Copper Mine',
       'Colliery',
