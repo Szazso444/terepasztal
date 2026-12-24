@@ -36,7 +36,7 @@ function world() {
   for (let i = 0; i < regions.unlocked.length; i++) regions.own(i);
   const builder = new Builder(map, regions, track, economy, stores);
   for (const k of ['wood', 'stone', 'iron']) stock.amounts.set(k, 10000);
-  return { map, track, builder, economy };
+  return { map, track, builder, economy, stock };
 }
 type World = ReturnType<typeof world>;
 
@@ -208,11 +208,66 @@ describe('the Upgrade tool on a platform', () => {
     expect(w.builder.checkReclass([{ x: 10, y: ROW }], 'up').reason).toBe(WOOD_REFUSES_TRUNK);
   });
 
-  it('has no way to turn a wooden bridge into a stone one: a platform takes no other on its tile', () => {
+  it('one platform placed by itself takes the place of a weaker one, of no other', () => {
     const w = world();
     deck(w, 10, 'bridge_wood');
-    expect(w.builder.placeBuilding(10, ROW, 'bridge_stone')).toBeNull();
-    expect(w.builder.buildingAt(10, ROW)?.id).toBe('bridge_wood');
+    expect(w.builder.placeBuilding(10, ROW, 'bridge_wood')).toBeNull();
+    expect(w.builder.placeBuilding(10, ROW, 'bridge_stone')).not.toBeNull();
+    expect(w.builder.buildingAt(10, ROW)?.id).toBe('bridge_stone');
+    expect(w.builder.placeBuilding(10, ROW, 'bridge_wood')).toBeNull();
+    expect(w.builder.buildingAt(10, ROW)?.id).toBe('bridge_stone');
+  });
+
+  it('a line of stone platforms over a wooden bridge rebuilds it, rail and height kept', () => {
+    const w = world();
+    deck(w, 10, 'bridge_wood');
+    w.builder.buildingAt(10, ROW)!.deck = 2;
+    w.track.place(10, ROW, 'straight', 1, 'main');
+    const stone = { kind: 'platform', x: 10, y: ROW, defId: 'bridge_stone' } as const;
+    // the rail of a heavier line is judged on the bridge as rebuilt
+    expect(w.builder.checkLine([stone]).ok).toBe(true);
+    expect(w.builder.placeLine([stone])).toBe(true);
+    expect(w.builder.buildingAt(10, ROW)).toMatchObject({ id: 'bridge_stone', deck: 2 });
+    expect(w.track.get(10, ROW)?.cls).toBe('main');
+    expect(w.builder.checkReclass([{ x: 10, y: ROW }], 'up').ok).toBe(true);
+    // the weaker bridge never takes the stronger one's place
+    const wood = { ...stone, defId: 'bridge_wood' };
+    expect(w.builder.checkLine([wood]).steps[0]).toMatchObject({ ok: true, skip: true });
+    expect(w.builder.placeLine([wood])).toBe(true);
+    expect(w.builder.buildingAt(10, ROW)?.id).toBe('bridge_stone');
+  });
+});
+
+describe('strengthening a bridge', () => {
+  it('strengthens every platform that is connected, for the price of all of them', () => {
+    const w = world();
+    for (const x of [10, 11, 12, 15]) deck(w, x, 'bridge_wood');
+    const b = w.builder.bridgeAt(11, ROW)!,
+      one = w.builder.canUpgradeBuilding(b).cost,
+      all = w.builder.bridgeUpgrade(b);
+    expect(all.platforms.map((p) => p.x).sort()).toEqual([10, 11, 12]);
+    expect(Object.keys(one).length).toBeGreaterThan(0);
+    for (const [k, v] of Object.entries(one)) expect(all.cost[k], k).toBe(v * 3);
+    expect(w.builder.upgradeBridge(b)).toBe(true);
+    expect([10, 11, 12, 15].map((x) => !!w.builder.bridgeAt(x, ROW)!.work)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it('strengthens none of it when the stock is short of the whole', () => {
+    const w = world();
+    for (const x of [10, 11, 12]) deck(w, x, 'bridge_wood');
+    const b = w.builder.bridgeAt(11, ROW)!,
+      one = w.builder.canUpgradeBuilding(b).cost,
+      k = Object.keys(one)[0];
+    w.stock.amounts.set(k, one[k] * 2);
+    expect(w.builder.canUpgradeBuilding(b).ok).toBe(true);
+    expect(w.builder.bridgeUpgrade(b).ok).toBe(false);
+    expect(w.builder.upgradeBridge(b)).toBe(false);
+    expect([10, 11, 12].some((x) => w.builder.bridgeAt(x, ROW)!.work)).toBe(false);
   });
 });
 

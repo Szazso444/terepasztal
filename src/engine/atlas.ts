@@ -128,6 +128,9 @@ export class AtlasRegistry {
   private warned = new Set<string>();
   /** the groups `drawLate` was asked for */
   private late = new Set<string>();
+  /** those of them that wait for their turn, the `first` ones before the others */
+  private waiting: { name: string; generate: AtlasGenerator; ready: () => void; first: boolean }[] =
+    [];
   /** settles when the last group asked of `drawLate` is drawn */
   private lateTurn: Promise<void> = Promise.resolve();
   /**
@@ -176,26 +179,36 @@ export class AtlasRegistry {
    * Draw a group the first time it is wanted, during play, instead of in the load: it comes from
    * its file, the cache or its generator as any group does. Groups take turns, so that one is under
    * way at a time and goes to the GPU (`upload`) on its own, and `ready` hears when it is in and up.
-   * One that fails stays out, and whoever wanted it goes without. Settles when its turn is over.
+   * One that fails stays out, and whoever wanted it goes without. A `first` one goes before those
+   * that are not: what stands in for it looks broken, not only plain. Settles when as many turns are
+   * over as were asked for by then, its own among them.
    */
-  drawLate(group: { name: string; generate: AtlasGenerator }, ready: () => void) {
+  drawLate(
+    group: { name: string; generate: AtlasGenerator },
+    ready: () => void,
+    { first = false } = {},
+  ) {
     if (this.late.has(group.name)) return this.lateTurn;
     this.late.add(group.name);
-    this.lateTurn = this.lateTurn.then(async () => {
-      try {
-        const before = this.sources.length;
-        const drawn = await this.loadGroup(group.name, group.generate);
-        if (drawn) {
-          const kept = this.keepGenerated([[group.name, drawn]]);
-          this.cacheWrites = Promise.all([this.cacheWrites, kept]).then(() => {});
-        }
-        for (const source of this.sources.slice(before)) await this.upload?.(source);
-        ready();
-      } catch (err) {
-        console.warn(`Atlas: ${group.name} was not drawn: ${String(err)}`);
-      }
-    });
+    const behind = first ? this.waiting.findIndex((w) => !w.first) : -1;
+    this.waiting.splice(behind < 0 ? this.waiting.length : behind, 0, { ...group, ready, first });
+    this.lateTurn = this.lateTurn.then(() => this.drawNext());
     return this.lateTurn;
+  }
+  private async drawNext() {
+    const { name, generate, ready } = this.waiting.shift()!;
+    try {
+      const before = this.sources.length;
+      const drawn = await this.loadGroup(name, generate);
+      if (drawn) {
+        const kept = this.keepGenerated([[name, drawn]]);
+        this.cacheWrites = Promise.all([this.cacheWrites, kept]).then(() => {});
+      }
+      for (const source of this.sources.slice(before)) await this.upload?.(source);
+      ready();
+    } catch (err) {
+      console.warn(`Atlas: ${name} was not drawn: ${String(err)}`);
+    }
   }
 
   /** Loads one group; returns what its generator drew in this load, for the cache to keep. */

@@ -1,6 +1,7 @@
 import {
   Geometry,
   Mesh,
+  type Rectangle,
   RendererType,
   RenderTexture,
   Shader,
@@ -41,7 +42,9 @@ export type Coat =
   /** what people built: snow on its roof and its upper rim */
   | 'built'
   /** an apple tree: a leaf that blooms in spring */
-  | 'bloom';
+  | 'bloom'
+  /** a line: snow on its bed, thinner on the sleepers, and its rails run clear */
+  | 'track';
 const COATS: readonly Coat[] = [
   'none',
   'leaf',
@@ -52,6 +55,7 @@ const COATS: readonly Coat[] = [
   'stone',
   'built',
   'bloom',
+  'track',
 ];
 
 /** The kinds by name, the first that fits: `props/oak_1` is asked as `oak`. */
@@ -108,6 +112,8 @@ export function coatOf(key: string): Coat {
     group = key.slice(0, slash),
     name = key.slice(slash + 1);
   if (group === 'structures') return 'built';
+  // the boards of a level crossing are swept with the road
+  if (group === 'track') return name.startsWith('level_crossing') ? 'none' : 'track';
   return (LISTS[group] ?? []).find(([, of]) => of.test(name))?.[0] ?? 'none';
 }
 
@@ -175,6 +181,22 @@ float at(vec2 d) {
     ? 0.0
     : textureLod(uTexture, p, 0.0).a;
 }
+// the lit head of a rail, (x, y) texels from here: the one thing of a line both pale and warm
+float head(float x, float y) {
+  vec2 p = clamp(vUV + vec2(x, y) / vec2(textureSize(uTexture, 0)), vBox.xy, vBox.zw);
+  vec4 q = textureLod(uTexture, p, 0.0);
+  float warm = q.r - q.b;
+  return smoothstep(0.76, 0.84, dot(q.rgb, LUMA)) * smoothstep(0.07, 0.10, warm)
+    // rusted, on a worn line
+    + smoothstep(0.50, 0.56, dot(q.rgb, LUMA)) * smoothstep(0.24, 0.29, warm);
+}
+// a line's bed at (x, y) world px from the middle of its tile: how thick the snow lies, the same
+// on both sides of every tile's edge
+float drift(vec2 at) {
+  vec2 t = vec2(at.y / 32.0 + at.x / 64.0, at.y / 32.0 - at.x / 64.0) * 6.2831853;
+  return 0.5 + 0.2 * sin(t.x + 2.0 * t.y) + 0.17 * sin(2.0 * t.x - t.y + 1.7)
+    + 0.13 * sin(5.0 * t.x + 3.0 * t.y + 0.6);
+}
 vec3 toned(vec3 paint, float light) {
   return paint * light / dot(paint, LUMA);
 }
@@ -190,6 +212,22 @@ void main() {
   }
   vec3 c = p.rgb / p.a;
   float light = dot(c, LUMA), near = around(1.0), wide = around(5.0);
+  if (${is('track')}) {
+    // a rail is its head and what lies up to seven texels under it
+    float rail = max(max(head(2.5, 0.0), head(-2.5, 0.0)), head(0.0, 1.5));
+    for (int i = 0; i < 8; i++) rail = max(rail, head(0.0, -float(i)));
+    // at the tile's upper edges the head over it is on the next tile: look for it further along the
+    // rail, which crosses either edge square
+    if (abs(vMask.x) / 32.0 - vMask.y / 16.0 > 0.7)
+      for (int i = 0; i < 8; i++)
+        rail = max(rail, head(vMask.x < 0.0 ? 8.0 : -8.0, 4.0 - float(i)));
+    float dark = smoothstep(0.03, 0.16, wide - light),
+      snow = (0.96 - 0.22 * smoothstep(0.35, 0.8, drift(vMask))) * (1.0 - 0.42 * dark);
+    c = mix(c, SNOW * clamp(0.93 + 0.5 * (light - wide), 0.72, 1.0),
+      snow * (1.0 - clamp(rail, 0.0, 1.0)) * winter);
+    finalColor = vec4(c * p.a, p.a);
+    return;
+  }
   // leaves: green or olive, never a trunk's brown
   // nor a birch's bark, which has next to no colour
   float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
@@ -258,7 +296,10 @@ export interface CoatFrame {
   coat: Coat;
   /** which of the autumn colours it takes, 0..3 */
   hue: number;
-  /** its box in the mask, 0..1 of the mask's size; null without one */
+  /**
+   * its box in the mask, 0..1 of the mask's size; null without one. A piece of track: its box in
+   * world px from the middle of its tile.
+   */
   mask: readonly [x0: number, y0: number, x1: number, y1: number] | null;
 }
 
@@ -295,8 +336,16 @@ export function coatFrames(
   return out;
 }
 
-/** The quads of `frames` on a sheet `w` x `h`: 12 numbers a corner. */
-export function coatVertices(frames: readonly CoatFrame[], w: number, h: number) {
+/**
+ * The quads of `frames` on a sheet `w` x `h`: 12 numbers a corner. Drawn where they lie on the
+ * sheet, or as far from the corner `from`.
+ */
+export function coatVertices(
+  frames: readonly CoatFrame[],
+  w: number,
+  h: number,
+  from: { x: number; y: number } = { x: 0, y: 0 },
+) {
   const vertices = new Float32Array(frames.length * 4 * 12),
     indices = new Uint32Array(frames.length * 6);
   frames.forEach((f, i) => {
@@ -308,8 +357,8 @@ export function coatVertices(frames: readonly CoatFrame[], w: number, h: number)
         m = f.mask;
       vertices.set(
         [
-          x,
-          y,
+          x - from.x,
+          y - from.y,
           x / w,
           y / h,
           f.x / w,
@@ -336,6 +385,8 @@ export function coatVertices(frames: readonly CoatFrame[], w: number, h: number)
 interface Sheet {
   target: RenderTexture;
   source: TextureSource;
+  /** others draw from the source as well: it is neither unloaded nor destroyed here */
+  shared: boolean;
   mesh: Mesh<Geometry, Shader>;
   /** the page its roofs' mask belongs to */
   page: string | null;
@@ -400,9 +451,49 @@ export class SeasonCoat {
     return new Texture({ source, orig: texture.orig });
   }
 
-  private dress(source: TextureSource, frames: CoatFrame[], page: string): TextureSource {
+  /** Each piece of track under the season, by its own texture, for as long as the game runs. */
+  private readonly tracks = new Map<Texture, Texture>();
+  /**
+   * Track frame `key` under the season: a picture of its own, as its page holds the frames of every
+   * line and a map shows a few dozen of them.
+   */
+  track(key: string, f: FrameInfo): Texture {
+    const known = this.tracks.get(f.texture);
+    if (known) return known;
+    const coat = coatOf(key),
+      { source, frame: r, orig } = f.texture;
+    let own = f.texture;
+    if (coat !== 'none' && this.renderer.type === RendererType.WEBGL) {
+      // world px from the middle of the tile, for the drifts (`drift`)
+      const px = orig.width / r.width,
+        x0 = -f.anchorX * orig.width,
+        y0 = -f.anchorY * orig.height,
+        frame: CoatFrame = {
+          x: r.x,
+          y: r.y,
+          w: r.width,
+          h: r.height,
+          coat,
+          hue: 0,
+          mask: [x0, y0, x0 + r.width * px, y0 + r.height * px],
+        };
+      own = new Texture({ source: this.dress(source, [frame], 'track', r), orig });
+    }
+    this.tracks.set(f.texture, own);
+    return own;
+  }
+
+  /** `part` draws that box of the source alone, on a target of its size; the source is shared then. */
+  private dress(
+    source: TextureSource,
+    frames: CoatFrame[],
+    page: string,
+    part?: Rectangle,
+  ): TextureSource {
     if (this.renderer.type !== RendererType.WEBGL) return source;
-    const { pixelWidth: w, pixelHeight: h } = source,
+    const { pixelWidth: sw, pixelHeight: sh } = source,
+      w = part?.width ?? sw,
+      h = part?.height ?? sh,
       target = RenderTexture.create({
         width: w,
         height: h,
@@ -410,7 +501,7 @@ export class SeasonCoat {
         scaleMode: source.scaleMode,
         autoGenerateMipmaps: source.autoGenerateMipmaps,
       }),
-      { vertices, indices } = coatVertices(frames, w, h),
+      { vertices, indices } = coatVertices(frames, sw, sh, part),
       attribute = (at: number, format: 'float32x2' | 'float32x4') => ({
         buffer: vertices,
         format,
@@ -426,6 +517,7 @@ export class SeasonCoat {
     const sheet: Sheet = {
       target,
       source,
+      shared: !!part,
       page: MASKED.has(page) ? page : null,
       mesh: new Mesh({
         geometry: new Geometry({
@@ -451,13 +543,13 @@ export class SeasonCoat {
     };
     this.sheets.set(target.source, sheet);
     this.draw(sheet);
-    if (this.step === STEPS) source.unload();
+    if (this.step === STEPS && !part) source.unload();
     target.source.once('destroy', () => {
       this.sheets.delete(target.source);
       sheet.mesh.geometry.destroy(true);
       sheet.mesh.shader?.destroy();
       sheet.mesh.destroy();
-      source.destroy();
+      if (!part) source.destroy();
     });
     return target.source;
   }
@@ -486,7 +578,7 @@ export class SeasonCoat {
       if (sheet.page) sheet.mesh.shader!.resources.uMask = this.mask(sheet.page).source;
       this.draw(sheet);
       // between turns only the picture is kept, not its copy on the GPU
-      if (step === STEPS) sheet.source.unload();
+      if (step === STEPS && !sheet.shared) sheet.source.unload();
     }
   }
 

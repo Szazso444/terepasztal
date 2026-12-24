@@ -101,9 +101,10 @@ describe('the run being dragged', () => {
     const buttonReleased = new Set<number>();
     const input = { wasPressed: () => false, buttons, buttonPressed, buttonReleased, clicks: [] };
     const builder = {
-      map: { w: 16, h: 16 },
+      map: emptyMap(7, 16, 16, Terrain.Grass),
       stationAt: () => undefined,
       buildingAt: () => undefined,
+      platformAt: () => undefined,
       track: { get: () => undefined },
       checkTrack: () => ({ ok: true, cost: { wood: 2 } }),
       placeTrack: () => true,

@@ -656,7 +656,11 @@ export const HU: Strings = {
     switchWaits:
       'Az ága félúton véget ér a szomszéd vonal felé: tegyél oda egy felé néző váltót, és a kettő összeér',
     dragHint: 'húzd a vonal lefektetéséhez, vagy kattints két csempére az útvonalhoz',
-    bridgeDragHint: 'húzd a híd sínnel együtt lefektetéséhez',
+    bridgeDragHint: (tracks: number) => `húzd parttól partig: ${tracks} vágány · R: több vágány`,
+    bridgeRun: (tiles: number, tracks: number) => `${tiles} hídcsempe, ${tracks} vágány`,
+    bridgeLanes: 'R: több vágány egymás mellett',
+    rebuildHint: (bridge: string, cost: string) =>
+      `Kattintás: az egész híd átépítése (${bridge}) · ${cost}   Shift+kattintás: megemeled`,
     raiseHint: (cost: string) => `Shift+kattintás: a híd egy szinttel feljebb · ${cost}`,
     raiseFree: 'Shift+kattintás: a híd egy szinttel feljebb',
     lowerHint: 'Jobb klikk: egy szinttel lejjebb',
@@ -773,7 +777,7 @@ export const HU: Strings = {
       track: 'Fűre, erdőbe, homokra vagy dombra. Sziklára nem; vízhez híd kell.',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
       bridgePlatform:
-        'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd, és sínnel együtt fekszik le; a hídra kattintva megemeled, jobb klikkel leengeded.',
+        'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd parttól partig, és sínnel együtt fekszik le; az R billentyűvel legfeljebb 4 vágány egymás mellett. A hídra Shift+kattintva megemeled, jobb klikkel leengeded. Gyengébb hídra téve átépíti azt.',
       station:
         'Fűre, erdőbe, homokra vagy sík dombcsempére, egyik oldalán sínnel; az a sín lesz a peron.',
       stationOn: {
@@ -899,13 +903,14 @@ export const HU: Strings = {
     bridgeCapacity: 'Híd teherbírása',
     bridgeCarries: 'Elbírja',
     bridgeAll: 'minden vonalat',
+    bridgeWhole: (n: number) => `A fejlesztés az egész hidat erősíti: ${n} csempe`,
     bridgeSome: (yes: string, no: string) => `${yes}; nem bírja: ${no}`,
     bridgeLimit: (capacity: number, slowAbove: number, slowPct: number) =>
       `${capacity} t · ${slowAbove} t fölött ${slowPct}% sebesség`,
     recipeLine: '{input} → {output}',
     recipeAlt: '{input} (vagy {alt}) → {output}',
     bridgeHint:
-      'Az összefüggő egyenes sínek folytonos hidat alkotnak. A leggyengébb hídpálya szabja meg az útvonal határát; nehezebb vonathoz minden hídpályát fejlessz. A híd eszközzel a hídra Shift+kattintva megemeled.',
+      'Az összefüggő egyenes sínek folytonos hidat alkotnak, és a leggyengébb hídpálya szabja meg az útvonal határát: a fejlesztés az egész hidat erősíti. Erősebb híddal a kézben kattints rá az átépítéshez, Shift+kattintással megemeled.',
   },
   upgrade: {
     button: (level: number, cost: string, hours: number) =>
@@ -3325,13 +3330,13 @@ export const HU: Strings = {
       colGround: 'Terep',
       bridgesHead: 'Hidak',
       bridges:
-        'A hídpálya egyenes sínt visz át vízen vagy mélyedésen. A teherbírás {share}-a fölött a vonat a sebessége {speed}-ával megy át, a túl nehéz vonat pedig más útvonalat keres.',
+        'A hídpálya sínt visz át vízen vagy mélyedésen. A víz fölé húzott sín magával hozza a hidat, a Híd eszköz pedig legfeljebb 4 vágányt fektet egymás mellé (R). A teherbírás {share}-a fölött a vonat a sebessége {speed}-ával megy át, a túl nehéz vonat pedig más útvonalat keres.',
       colBridge: 'Híd',
       colCapacity: 'Teherbírás',
       colPrice: 'Ár',
       colCarries: 'Elbírja',
       bridgeNeeds:
-        '{line} csak ide fektethető: {bridges}. A könnyebb híd nem bírja el, és a Fejlesztés sem emeli magasabb vonalra a rajta lévő sínt.',
+        '{line} csak ide fektethető: {bridges}. A könnyebb híd nem bírja el, és a Fejlesztés sem emeli magasabb vonalra a rajta lévő sínt: előbb építsd át a hidat, az erősebb híddal rákattintva.',
       upgradeHead: 'Vonal fejlesztése',
       upgrade: '{name} ({key} billentyű):',
       upgradeSize:

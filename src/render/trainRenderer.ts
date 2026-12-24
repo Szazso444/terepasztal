@@ -516,7 +516,7 @@ export class TrainRenderer {
   private throwShadow(t: Train, list: VehicleSprites[], alpha: number, dt: number) {
     if (!this.shadows) return;
     const bodies: ShadowBody[] = [],
-      lifts: number[] = [];
+      grounds: Ground[] = [];
     list.forEach((c, i) => {
       const cur = t.vehiclePoses[i],
         previous = t.prevVehiclePoses[i]?.segments,
@@ -541,10 +541,10 @@ export class TrainRenderer {
           height: box?.height ?? (narrow ? 0.4 : 0.55),
           strength,
         });
-        lifts.push(this.bodyGround(seg, ps, alpha, x, y).dz);
+        grounds.push(this.bodyGround(seg, ps, alpha, x, y));
       });
     });
-    this.shadows.add(bodies, lifts);
+    this.shadows.add(bodies, grounds);
   }
 
   /** Draw vehicle `i` of a train, one without a rendered model. */

@@ -12,6 +12,7 @@ import { STR } from '../strings';
 import { findRoute } from '../world/routeFinder';
 import { CLASS_N, LINES, footprintOf, isUnitKind, type TrackClass } from '../world/track';
 import { planLine } from '../world/trackPlanner';
+import { withBridges, type AutoDeck } from './bridgeDrag';
 
 interface Tile {
   x: number;
@@ -24,8 +25,8 @@ export interface RoutePlan {
   /** what it lays, in order: each water tile's platform before the rail on it */
   pieces: LinePiece[];
   check: LineCheck;
-  /** platforms among the pieces */
-  bridges: number;
+  /** the platforms among the pieces */
+  decks: AutoDeck[];
   /**
    * The tunnels the route digs by itself, each a straight run through ground the rail cannot
    * climb, with the rail that goes on its tiles once they are dug. They are not among `pieces`:
@@ -166,10 +167,7 @@ export function planRoute(
       else if (!close()) continue search;
     }
     if (!close()) continue search;
-    const pieces: LinePiece[] = [];
-    // the path tile each piece answers for when the rules refuse it
-    const owner: Tile[] = [];
-    let bridges = 0;
+    const track: Extract<LinePiece, { kind: 'track' }>[] = [];
     for (const p of plan.pieces) {
       const joins = (from && at(a, p.x, p.y)) || (to && at(b, p.x, p.y));
       if (joins && p.kind === 'straight') continue;
@@ -179,15 +177,9 @@ export function planRoute(
         tunnel.rail.push({ kind: 'track', x: p.x, y: p.y, item, rot: p.rot });
         continue;
       }
-      const defId = p.kind === 'straight' ? waterBridge(builder, p.x, p.y) : null;
-      if (defId) {
-        pieces.push({ kind: 'platform', x: p.x, y: p.y, defId });
-        owner.push(p);
-        bridges++;
-      }
-      pieces.push({ kind: 'track', x: p.x, y: p.y, item, rot: path.length === 1 ? rot : p.rot });
-      owner.push(p);
+      track.push({ kind: 'track', x: p.x, y: p.y, item, rot: path.length === 1 ? rot : p.rot });
     }
+    const { pieces, owner, decks } = withBridges(builder, track);
     const open = builder.checkLine(pieces);
     // the whole route's price: the line on open ground, the digs (money) and the rail inside
     const cost: Cost = { ...open.cost };
@@ -213,13 +205,13 @@ export function planRoute(
       path,
       pieces,
       check,
-      bridges,
+      decks,
       tunnels: tunnels.map(({ tiles, rail }) => ({ tiles, rail })),
     };
     // laid as it is, or refused only by the stock: no other route would be cheaper
     if (check.ok || check.at === undefined) return last;
     const bad = pieces[check.at],
-      tile = owner[check.at];
+      tile = track[owner[check.at]];
     if (bad.kind === 'track' && isUnitKind(bad.item.kind, bad.item.cls)) {
       // a curve the ground refuses: no turn on the path tiles its block takes
       const block = footprintOf(bad.x, bad.y, bad.item.kind, bad.rot, bad.item.cls);
@@ -237,10 +229,4 @@ export function planRoute(
     }
   }
   return last;
-}
-
-/** The platform a route lays under its rail on (x, y): none on land or where a bridge stands. */
-function waterBridge(builder: Builder, x: number, y: number): string | null {
-  if (builder.bridgeAt(x, y)) return null;
-  return builder.routeGround(x, y, 'branch', 0) === 'water' ? builder.routeBridge(x, y) : null;
 }

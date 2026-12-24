@@ -60,6 +60,8 @@ const reach = (id: string) =>
 const GROUPS = ['cluster', 'rock_l', 'pair', 'trio', 'slab', 'split', 'pebbles', 'ledge'];
 const OVERGROWN = ['stones_flower', 'stones_reed', 'stones_fern'];
 const SINGLES = ['rock_s', 'rock_m', 'boulder', 'pebbles'];
+/** Blocks at the foot of a bridge: none tall enough to hide what crosses it. */
+const FOOTING = ['trio', 'pair', 'cluster', 'boulder', 'rock_m'];
 const AFLOAT = ['rock_s', 'rock_s', 'boulder', 'pair', 'slab', 'pebbles'];
 const pick = (list: readonly string[], r: number) => list[Math.floor(r * list.length)];
 
@@ -155,6 +157,22 @@ export function rockiness(x: number, y: number, seed: number): number {
   return 0.49 + (0.68 * slow + 0.32 * quick - 0.5) * 1.55;
 }
 
+/**
+ * The outer corners at the feet of the bridges just behind tile (x, y), on the camera's side: where
+ * the last pillar of a deck stands and its line runs on over land. A bridge has blocks of stone
+ * lying there, as in the loading pictures.
+ */
+export function bridgeFeet(x: number, y: number, ctx: Pick<BankContext, 'deck' | 'occupied'>) {
+  const out: { x: number; y: number }[] = [];
+  for (const s of [-1, 1]) {
+    const ends = (bx: number, by: number, dx: number, dy: number) =>
+      ctx.deck(bx, by) && !ctx.deck(bx + dx, by + dy) && ctx.occupied(bx + dx, by + dy);
+    if (ends(x, y - 1, s, 0)) out.push({ x: x + s * 0.27, y: y - 0.24 });
+    if (ends(x - 1, y, 0, s)) out.push({ x: x - 0.24, y: y + s * 0.27 });
+  }
+  return out;
+}
+
 /** The pieces standing on tile (x, y). */
 export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): BankPiece[] {
   if (!inside(map, x, y) || !byWater(map, x, y)) return [];
@@ -166,8 +184,9 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     return [];
   const channels = channelsOf(map, 1);
   if (channels.falls.has(i)) return [];
-  const points = shorePoints(map, x, y, ctx);
-  if (!points.length) return [];
+  const points = shorePoints(map, x, y, ctx),
+    feet = bridgeFeet(x, y, ctx);
+  if (!points.length && !feet.length) return [];
 
   const wx = x + map.originX,
     wy = y + map.originY;
@@ -227,6 +246,34 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     return true;
   };
 
+  // the blocks at the foot of a bridge's end: pale ones on a river, a few low ones on sand
+  for (const f of feet) {
+    // on the bank only: in the water the pier stands alone
+    if (wetAt(map, f.x, f.y, ctx) || wetAt(map, f.x + 0.13, f.y + 0.13, ctx)) continue;
+    const sand = terrain === Terrain.Sand || map.biome[i] === Biome.Beach,
+      list = sand ? FOOTING : [...FOOTING, 'stones_fern', 'stones_flower'];
+    add(pick(list, roll(f.x, f.y, 8)), f.x, f.y, 0.5, false);
+    if (sand || terrain === Terrain.Rock) continue;
+    // and what grows beside them: reeds by the water, ferns further up the bank
+    let grown = 0;
+    for (const [dx, dy] of [
+      [0.36, 0.02],
+      [-0.36, 0.02],
+      [0.02, 0.36],
+      [0.02, -0.36],
+      [0.3, 0.3],
+    ]) {
+      const [px, py] = [f.x + dx, f.y + dy];
+      if (grown > 1 || Math.round(px) !== x || Math.round(py) !== y || wetAt(map, px, py, ctx))
+        continue;
+      const shore = [-0.22, 0.22].some(
+          (d) => wetAt(map, px + d, py, ctx) || wetAt(map, px, py + d, ctx),
+        ),
+        q = roll(px, py, 9);
+      if (add(shore ? (q < 0.55 ? 'reed_grass' : 'reed_cattail') : 'fern', px, py, 0.3, false))
+        grown++;
+    }
+  }
   // the points in an order of their own, so what stands does not start from one corner
   const order = [...points].sort((a, b) => roll(a.x, a.y, 0) - roll(b.x, b.y, 0));
   let stones = 0,
