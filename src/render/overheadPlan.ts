@@ -281,6 +281,16 @@ export function tileLines(track: TrackGraph, x: number, y: number): Vec2[][] {
   return out;
 }
 
+/** How far a track's bed reaches from its centre line, tiles. */
+const BED = 0.3;
+
+/** Is the tile position (tx, ty) on a track's ballast and sleepers? */
+export function onBed(track: TrackGraph, tx: number, ty: number): boolean {
+  return tileLines(track, Math.round(tx), Math.round(ty)).some((line) =>
+    line.some((q) => Math.hypot(q.x - tx, q.y - ty) < BED),
+  );
+}
+
 /** Points along a polyline no further apart than `step`, its two ends kept. */
 function resample(pts: readonly Vec2[], step: number): Vec2[] {
   const at = arcs(pts),

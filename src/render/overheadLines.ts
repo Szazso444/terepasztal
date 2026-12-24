@@ -27,6 +27,8 @@ import {
   GLINT,
   glintStroke,
   Rescaler,
+  SHADOW_DEEPEN,
+  trackShadow,
   RIM_ALPHA,
   RIM_TINT,
   StrokeMesh,
@@ -42,6 +44,7 @@ import {
   MAST_REACH,
   planOverhead,
   planSteps,
+  onBed,
   type OverheadSource,
   type Feeder,
   type MastPlan,
@@ -104,6 +107,9 @@ interface Item {
   /** a mast's left edge and brackets, which the moon catches */
   edge?: Stroke[];
   lit?: StrokeMesh;
+  /** a mast's shadow where it falls over a track */
+  cast?: StrokeMesh;
+  castFor?: string;
   /** a wire's lines, which take a light edge where something is behind them */
   edged?: readonly Stroke[];
   /** a building is behind it, all along */
@@ -201,6 +207,7 @@ export class OverheadLines {
 
   /** Plan, sign every item, and show what changed. */
   private *plan(source: OverheadSource): Generator<void, void> {
+    this.track = source.track;
     const plan = yield* planSteps(source);
     const groups = together(plan.wires);
     const byTile = new Map<number, WirePiece[]>();
@@ -275,6 +282,7 @@ export class OverheadLines {
       if (item.view instanceof StrokeMesh) item.view.setLit(!day);
     }
     this.rim(item);
+    if (item.cast) item.cast.alpha = SHADOW_DEEPEN.alpha * (1 - this.night);
     if (item.back) this.lightEdge(item, item.edged!, 'all');
   }
 
@@ -301,6 +309,9 @@ export class OverheadLines {
 
   /** the vehicles of the last frame on the screen */
   private screen: readonly ScreenBody[] = [];
+  private track: OverheadSource['track'] | null = null;
+  /** the layer over the track and under all that stands, where one is given */
+  ground: Container | null = null;
   private edgedNow = new Set<Item>();
 
   /**
@@ -346,6 +357,7 @@ export class OverheadLines {
       yield item.view;
       if (item.lit) yield item.lit;
       if (item.glint) yield item.glint;
+      if (item.cast) yield item.cast;
     }
   }
 
@@ -364,6 +376,7 @@ export class OverheadLines {
     for (const m of plan.masts) {
       const sig = this.told.get(m) ?? signature(ofMast(m));
       const post = this.keep(seen, `m:${m.key}`, sig, () => this.post(m));
+      this.deepen(post, m.base);
       this.file(this.byTile, post, post.at);
       // a picture with its bracket needs no drawn one
       if (!this.pictured(m)) {
@@ -416,6 +429,7 @@ export class OverheadLines {
     this.wanted.delete(item);
     item.lit?.destroy();
     item.glint?.destroy();
+    item.cast?.destroy();
     this.edgedNow.delete(item);
     item.view.destroy({ children: true });
   }
@@ -469,6 +483,22 @@ export class OverheadLines {
     return !m.low && off < 0.2 && Math.abs(m.reach - MAST_REACH) < 0.02 && this.atlas?.has(frame)
       ? frame
       : null;
+  }
+
+  /** Lay a mast's shadow once more where it crosses the rails. */
+  private deepen(post: Item, foot: Vec2) {
+    const track = this.track;
+    if (!this.ground || !track) return;
+    const strokes = trackShadow(foot, (x, y) => onBed(track, x, y)),
+      told = strokes.map((s) => `${s.pts[0].x},${s.pts[s.pts.length - 1].x}`).join(';');
+    if (post.castFor === told) return;
+    post.castFor = told;
+    post.cast?.destroy();
+    post.cast = undefined;
+    if (!strokes.length) return;
+    post.cast = this.ground.addChild(new StrokeMesh(strokes, this.scale));
+    post.cast.tint = SHADOW_DEEPEN.colour;
+    post.cast.alpha = SHADOW_DEEPEN.alpha * (1 - this.night);
   }
 
   private post(m: MastPlan): Omit<Item, 'sig'> {

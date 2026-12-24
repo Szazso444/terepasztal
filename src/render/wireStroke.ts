@@ -7,7 +7,7 @@
  * there, and the wire reads as dashes.
  */
 import { BufferImageSource, Mesh, MeshGeometry, Rectangle, Texture, type Graphics } from 'pixi.js';
-import type { Vec2 } from '../engine/iso';
+import { worldToTile, type Vec2 } from '../engine/iso';
 
 /** Widths in world px: the contact wire heaviest, then the pylons', then the low voltage's. */
 export const WEIGHT = {
@@ -67,6 +67,38 @@ export const GLINT = 0xd9d5ca;
 export function glintStroke(pts: readonly Vec2[]): Stroke {
   return { pts: pts.map((p) => ({ x: p.x, y: p.y - 0.42 })), width: 0.34 };
 }
+
+/**
+ * A post's cast shadow is in its picture and reads on grass, but on pale ballast and the barred
+ * sleepers it is lost: where it falls over a track it is laid once more, under all that stands.
+ * The offset of its far end from the post's foot, world px, as the pictures throw it.
+ */
+export const SHADOW_THROW = { x: 37, y: 32 };
+export const SHADOW_DEEPEN = { colour: 0x0d1008, alpha: 0.3, width: 2.6 };
+/**
+ * The stretches of that shadow from `foot` that lie on a track's bed, by `onBed` (tile positions):
+ * one straight stroke each, so that its soft edges overlap nowhere.
+ */
+export function trackShadow(foot: Vec2, onBed: (tx: number, ty: number) => boolean): Stroke[] {
+  const out: Stroke[] = [],
+    at = (i: number) => ({
+      x: foot.x + (SHADOW_THROW.x * i) / CASTS,
+      y: foot.y + (SHADOW_THROW.y * i) / CASTS,
+    });
+  let from = -1;
+  for (let i = 0; i <= CASTS + 1; i++) {
+    const t = i <= CASTS ? worldToTile(at(i).x, at(i).y) : null;
+    if (t && onBed(t.x, t.y)) {
+      if (from < 0) from = i;
+    } else if (from >= 0) {
+      if (i - 1 > from) out.push({ pts: [at(from), at(i - 1)], width: SHADOW_DEEPEN.width });
+      from = -1;
+    }
+  }
+  return out;
+}
+/** The steps a shadow is walked in to find the bed. */
+const CASTS = 32;
 
 /** An insulator, the same wherever a wire is made fast: a small ribbed one, brown under cream. */
 export function drawInsulator(g: Graphics, x: number, y: number) {

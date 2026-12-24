@@ -230,7 +230,7 @@ import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines, poleShift } from './render/powerLines';
 import { OverheadLines } from './render/overheadLines';
-import { LONG_SHED_WALL, SHED_WALL, standsBehind } from './render/overheadPlan';
+import { LONG_SHED_WALL, onBed, SHED_WALL, standsBehind } from './render/overheadPlan';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { depotSpot, goalStop, wantsStop } from './sim/stopSpots';
 import { Notices, type Notice } from './sim/notices';
@@ -1837,6 +1837,9 @@ export class Game implements UiHost {
     this.applySettings();
     this.overhead = new OverheadLines(this.world.objects, this.postAtlas);
     this.overhead.view = () => this.camera.viewRect();
+    this.overhead.ground = this.world.trainShade;
+    this.powerLines.shade = this.world.trainShade;
+    this.powerLines.bed = (x, y) => onBed(this.track, x, y);
     this.powerLines.view = () => this.camera.viewRect();
     this.overhead.follow(() => ({
       track: this.track,

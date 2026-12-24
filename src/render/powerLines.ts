@@ -39,6 +39,8 @@ import {
   moonlit,
   POLE_LIVE,
   Rescaler,
+  SHADOW_DEEPEN,
+  trackShadow,
   RIM_ALPHA,
   StrokeMesh,
   WEIGHT,
@@ -1027,6 +1029,7 @@ export class PowerLines {
     this.night = night;
     for (const [mesh, day] of this.wires) this.moonWire(mesh, day);
     for (const rim of this.rims) this.lightRim(rim);
+    for (const cast of this.casts) cast.alpha = SHADOW_DEEPEN.alpha * (1 - night);
     for (const s of this.steel) setOwnTint(s, steelNight(night), steelShare(night));
   }
 
@@ -1074,6 +1077,21 @@ export class PowerLines {
     this.lightRim(mesh);
   }
 
+  /** Lay a wooden pole's shadow once more where it crosses the rails. */
+  private deepen(foot: Point) {
+    const layer = this.shade,
+      strokes = layer ? trackShadow(foot, this.bed) : [];
+    if (!layer || !strokes.length) return;
+    const mesh = this.keep(`s${signature(strokes)}`, () => {
+      const m = layer.addChild(new StrokeMesh(strokes, this.scale));
+      m.tint = SHADOW_DEEPEN.colour;
+      return m;
+    }) as StrokeMesh;
+    mesh.refit(this.scale);
+    mesh.alpha = SHADOW_DEEPEN.alpha * (1 - this.night);
+    this.casts.add(mesh);
+  }
+
   /** The screen scale moved: every wire keeps at least a pixel. */
   zoom(scale: number) {
     if (scale === this.scale) return this.rescaler.tick(this.view);
@@ -1083,6 +1101,11 @@ export class PowerLines {
 
   /** the screen rectangle in world px, when known */
   view: View = () => null;
+  /** the layer over the track and under all that stands, where one is given */
+  shade: Container | null = null;
+  private readonly casts = new Set<StrokeMesh>();
+  /** is a tile position on a track's bed? */
+  bed: (tx: number, ty: number) => boolean = () => false;
   private readonly rescaler = new Rescaler();
 
   /** The meshes of the pole line, which thin where they cross a vehicle (`veil`). */
@@ -1132,6 +1155,7 @@ export class PowerLines {
   private drop(view: Container) {
     if (view instanceof StrokeMesh) this.wires.delete(view);
     this.steel.delete(view);
+    this.casts.delete(view as StrokeMesh);
     this.rims.delete(view as StrokeMesh);
     view.destroy();
   }
@@ -1438,6 +1462,7 @@ export class PowerLines {
     for (const n of reached.keys()) {
       if (n.pylon) continue;
       const at = { x: n.x + POLE_AT.x, y: n.y + POLE_AT.y };
+      this.deepen(over(n, this.ground, at, 0).p);
       this.rim(
         n,
         ties(n, n, false, this.ground, axisOf, armOf).map((t) => t.p),
