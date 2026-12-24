@@ -698,10 +698,11 @@ export class PowerLines {
   /** An insulator on its pin where a lead leaves a Battery, over the Battery's picture. */
   private insulator(at: Point, ...depths: number[]) {
     const g = this.layer.addChild(new Graphics({ cullable: true }));
-    g.rect(at.x - 0.6, at.y, 1.2, 4).fill(0x4a4f57);
-    g.ellipse(at.x, at.y, 2.2, 1.6).fill(INSULATOR);
-    g.ellipse(at.x, at.y - 2, 1.6, 1.3).fill(INSULATOR);
-    g.circle(at.x - 0.6, at.y - 2.4, 0.6).fill(0xd8cfc4);
+    // a pin out of the post, two sheds of porcelain and the light on the upper one
+    g.rect(at.x - 0.4, at.y, 0.8, 2).fill(0x4a4f57);
+    g.ellipse(at.x, at.y, 1.5, 0.9).fill(INSULATOR);
+    g.ellipse(at.x, at.y - 1.4, 1.1, 0.8).fill(INSULATOR);
+    g.circle(at.x - 0.4, at.y - 1.7, 0.45).fill(0xd8cfc4);
     g.zIndex = Math.max(...depths) + 0.6;
     this.drawn.push(g);
   }
