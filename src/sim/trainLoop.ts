@@ -6,13 +6,14 @@
  */
 import type { Cost } from '../data/content';
 import type { Builder } from './build';
-import { buildingRecipe, type Building } from './buildings';
+import { buildingDef, buildingRecipe, type Building } from './buildings';
 import type { Fleet } from './fleet';
 import { fittingLoop, layPassingLoop, type LoopPlan, type LoopReason } from './passingLoop';
 import {
   carrierFor,
   fuelTrouble,
   supplyAdvice,
+  type Fix,
   type FuelTrouble,
   type SupplyAdvice,
   type SupplyDeps,
@@ -29,6 +30,8 @@ import {
   stationPrice,
 } from './trainGoal';
 import { goalStop, wantsStop } from './stopSpots';
+import { rules } from './rules';
+import { scaleCost } from './stores';
 import { broughtPerDay, TrainRewards, type Replaced, type TrainReward } from './trainReward';
 import { quickStops } from './autoStops';
 import { gameMode } from './gameMode';
@@ -414,8 +417,11 @@ export class TrainLoop {
    */
   keepsBack(b: Building, store: { key: string; get(id: string): number }): boolean {
     const goal = this.goal;
-    if (!goal || store.key !== this.deps.stores.selected?.key) return false;
-    const { cost } = this.goalCost(goal);
+    if (store.key !== this.deps.stores.selected?.key) return false;
+    const fuel = this.fuelCost();
+    if (!goal && !fuel) return false;
+    const cost: Record<string, number> = { ...(goal ? this.goalCost(goal).cost : {}) };
+    for (const [id, n] of Object.entries(fuel ?? {})) cost[id] = Math.max(cost[id] ?? 0, n);
     const { in: inputs, out } = buildingRecipe(b);
     // the share that is there of what is needed, 1 when nothing of it is
     const there = (id: string, less = 0) => {
@@ -460,6 +466,27 @@ export class TrainLoop {
     rows.sort((a, b) => b.short / b.need - a.short / a.need || b.short - a.short);
     this.wayOf = { at, goal, rows };
     return rows;
+  }
+
+  private fuelOf: { at: number; cost: Cost | null } | null = null;
+  /**
+   * What the works costs that the fleet's fuel waits for, null while it waits for none: with the
+   * trains dry nothing else may take that material. Looked up once a second.
+   */
+  private fuelCost(): Cost | null {
+    const at = Math.floor(this.now());
+    if (this.fuelOf?.at === at) return this.fuelOf.cost;
+    let fix: Fix | undefined = this.fuelTrouble()?.fix;
+    while (fix && fix.kind === 'fuel') fix = fix.next;
+    const works = fix?.kind === 'build' && fix.maker === 'works' && fix.lacking ? fix.defId : null;
+    const cost = works
+      ? scaleCost(
+          buildingDef(works).cost,
+          rules.buildCostMul * (1 + rules.repeatCostStep * this.deps.builder.kindCount(works)),
+        )
+      : null;
+    this.fuelOf = { at, cost };
+    return cost;
   }
 
   private costOf: { at: number; goal: TrainGoal; cost: GoalPlan['cost'] } | null = null;

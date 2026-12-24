@@ -1916,7 +1916,7 @@ export class Fleet {
    * doing and the note it had: its note says it is jammed until it moves, does something else or
    * leaves the jam.
    */
-  private jams = new Map<number, { x: number; y: number; state: TrainState; was: string }>();
+  readonly jams = new Map<number, { x: number; y: number; state: TrainState; was: string }>();
   /**
    * The jams counted lately, by the trains of each (sorted ids): where its first train's head
    * stood and when the fleet last found it held. A jam stays here while its trains keep being

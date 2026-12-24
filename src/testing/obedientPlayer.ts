@@ -876,8 +876,23 @@ export class ObedientPlayer extends LoopPlayer {
   /** no yard could be placed: goals that ask for one are passed over until then, s */
   private noYard = 0;
 
+  private jamSince = 0;
+  /** The red notice of trains that block each other for two minutes: the one it names is recalled. */
+  private unblock(): boolean {
+    const { fleet, clock } = this.w;
+    const stuck = fleet.trains.filter((t) => fleet.jams.has(t.id));
+    if (!stuck.length) this.jamSince = clock.time;
+    if (clock.time - this.jamSince < 120) return false;
+    this.jamSince = clock.time;
+    const last = stuck[stuck.length - 1];
+    fleet.recall(last);
+    this.act(`recalled ${last.name}`);
+    return true;
+  }
+
   private card() {
     const w = this.w;
+    if (this.unblock()) return;
     const trouble = this.loop.fuelTrouble();
     if (trouble?.trains.length)
       return this.say(ObedientPlayer.label(trouble.fix), this.fix(trouble.fix));
