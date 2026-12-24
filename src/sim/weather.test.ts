@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { Weather, setSeasonOffset } from './weather';
+import { Weather, seasonOf, setSeasonOffset, type WeatherKind } from './weather';
 import { rules, DEFAULT_RULES, daySeconds } from './rules';
 import { SIM_STEP } from './time';
 import { Rng } from '../engine/rng';
@@ -143,5 +143,79 @@ describe('Weather kind and intensity setters', () => {
     expect(w.kind).toBe('rain');
     w.release();
     expect(w.kind).toBe('fog');
+  });
+});
+
+describe('The frost that freezes the waters', () => {
+  /** Days `from` to `to` under one weather; the frost at the end of each. */
+  const live = (weather: Weather, from: number, to: number, kind: WeatherKind, k = 0) => {
+    const out: number[] = [];
+    // the stream's own weather would change it: hold it
+    if (kind !== 'clear') weather.hold(kind, k, Infinity);
+    for (let day = from; day <= to; day++) {
+      for (let h = 0; h < 24; h++) {
+        if (kind === 'clear') {
+          weather.kind = 'clear';
+          weather.intensity = 0;
+        }
+        weather.tick((day - 1 + h / 24) * daySeconds(), day, daySeconds() / 24);
+      }
+      out.push(weather.frost);
+    }
+    weather.release();
+    return out;
+  };
+  const days = (season: string) => {
+    const out: number[] = [];
+    for (let day = 1; day <= 4 * rules.seasonDays; day++)
+      if (seasonOf(day) === season) out.push(day);
+    return out;
+  };
+
+  it('is none until the end of autumn, comes in winter and is gone before summer', () => {
+    const weather = new Weather(new Rng(5));
+    expect(Math.max(...live(weather, 1, days('summer').at(-1)!, 'clear'))).toBe(0);
+    const autumn = days('autumn');
+    expect(live(weather, autumn[0], autumn.at(-2)!, 'clear').at(-1)).toBe(0);
+    expect(live(weather, autumn.at(-1)!, autumn.at(-1)!, 'clear')[0]).toBeGreaterThan(0);
+    const winter = days('winter'),
+      cold = live(weather, winter[0], winter.at(-1)!, 'clear');
+    expect(Math.max(...cold)).toBeGreaterThan(0.7);
+    expect(cold.at(-1)).toBeGreaterThan(0.5);
+    const year = 4 * rules.seasonDays;
+    const thaw = live(weather, year + 1, year + rules.seasonDays, 'clear');
+    for (let i = 1; i < thaw.length; i++) expect(thaw[i]).toBeLessThanOrEqual(thaw[i - 1]);
+    expect(thaw.at(-1)).toBe(0);
+  });
+
+  it('comes sooner when it snows, and hardly in fog', () => {
+    const [first, second] = days('winter'),
+      after = (kind: WeatherKind) => live(new Weather(new Rng(5)), first, second, kind, 1).at(-1)!;
+    expect(after('rain')).toBeGreaterThan(after('clear'));
+    expect(after('clear')).toBeGreaterThan(after('fog'));
+  });
+
+  it('comes at the same pace of the season however long a season is', () => {
+    const half = () => {
+      const [first] = days('winter');
+      return live(new Weather(new Rng(5)), first, first + rules.seasonDays / 2 - 1, 'clear').at(
+        -1,
+      )!;
+    };
+    const short = half();
+    rules.seasonDays = 12;
+    expect(half()).toBeCloseTo(short, 5);
+  });
+
+  it('goes with the save, and an older save has none', () => {
+    const weather = new Weather(new Rng(5));
+    weather.frost = 0.42;
+    const saved = JSON.parse(JSON.stringify(weather.toJSON())),
+      back = new Weather(new Rng(1));
+    back.load(saved);
+    expect(back.frost).toBeCloseTo(0.42);
+    delete saved.frost;
+    back.load(saved);
+    expect(back.frost).toBe(0);
   });
 });

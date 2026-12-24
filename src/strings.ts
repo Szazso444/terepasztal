@@ -374,6 +374,9 @@ const EN = {
     headwater: 'Headwater',
     /** the title of a snow tile: its terrain's name, then this */
     snow: (terrain: string) => `${terrain}, snow`,
+    /** the title of water closed by ice, and the dim line under it */
+    frozen: (terrain: string) => `${terrain}, frozen`,
+    aboutFrozen: 'Boats wait for the thaw. A pump still draws from under the ice.',
     /** one dim line under the rows, by `TERRAIN_NAMES`; water has `water` below */
     about: {
       grass: 'Open ground. Most buildings and all track can go here.',
@@ -492,6 +495,8 @@ const EN = {
       autumn: 'Autumn',
       winter: 'Winter',
     } as Record<string, string>,
+    /** the row of a harbour whose water is frozen */
+    ice: 'Ice',
     /** the row of the tuning's production multiplier, shown only when it is not 1 */
     tuning: 'Game tuning',
     /** the total row's value */
@@ -3474,6 +3479,18 @@ const EN = {
     autoUpgrade: (days: number) => `Upgrade to provide more homes (construction: ${days} days)`,
     maxed: 'Largest house',
     finished: 'A House is finished',
+  },
+  /** a harbour in the ice (sim/ice.ts); `tug`: its tug breaks a way out */
+  harbour: {
+    frozen: (name: string, tug: boolean) =>
+      tug
+        ? `${name} is frozen in. Its tug breaks a way out for the boats.`
+        : `${name} is frozen in. The boats wait for the thaw, and the crew fishes through holes.`,
+    open: (name: string) => `The ice is gone at ${name}. The boats sail again.`,
+    note: (pct: number, tug: boolean) =>
+      tug
+        ? `Frozen in: the tug breaks a way out, ${pct}% of the catch`
+        : `Frozen in: fishing through holes, ${pct}% of the catch. A level 2 harbour has a tug.`,
   },
   station: {
     depotName: 'Depot',

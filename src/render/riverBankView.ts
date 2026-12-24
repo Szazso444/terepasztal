@@ -53,6 +53,9 @@ export interface BankHost {
   hidden(x: number, y: number): boolean;
   /** the water's shader draws, with its picture of the shore (waterMesh.ts) */
   shaded?(): ReturnType<FloatHost['shaded']>;
+  /** the water of tile (x, y) is closed by ice, and the frost it was last asked in (boatView.ts) */
+  iced?(x: number, y: number): boolean;
+  frost?(): number;
   /** a plant of this name, drawn with picture `key`, that the wind may move (treeSway.ts) */
   sway?(s: Sprite, kind: string, key: string): void;
 }
@@ -73,6 +76,8 @@ interface Placed {
   phase: number;
   /** it gives way to a harbour's boats: pads and what rides the swell */
   loose: boolean;
+  /** the ice holds it */
+  held: boolean;
   /** where it rides, if it rides the swell */
   rides: number | null;
   /** it stays in the far view */
@@ -138,6 +143,8 @@ export class RiverBanks {
   /** the lanes of the harbours' boats the pieces were last hidden for */
   private lanes: ReadonlySet<number> | null = null;
   private night = 0;
+  /** the frost the ice was last looked at in */
+  private frost = 0;
 
   /** what goes about on the water */
   readonly floaters: Floaters;
@@ -172,18 +179,21 @@ export class RiverBanks {
       surface: host.surface,
       tint: host.tint,
       shaded: () => host.shaded?.() ?? null,
+      iced: (x, y) => host.iced?.(x, y) ?? false,
+      frost: () => host.frost?.() ?? 0,
       clear,
       free: (x, y, r) => this.free(x, y, r),
-      lies: (i) => {
-        if (host.map.terrain[i] !== Terrain.Water) return null;
-        const list = this.tiles.get(i);
-        if (!list) return null;
-        if (list.every((p) => p.sunken)) return null;
-        return list.every((p) => p.loose || p.sunken) ? 'loose' : 'fixed';
-      },
+      lies: (i) => this.lies(i),
     });
   }
 
+  /** What lies in the water of tile `i` (`FloatHost.lies`). */
+  private lies(i: number): 'fixed' | 'loose' | null {
+    if (this.host.map.terrain[i] !== Terrain.Water) return null;
+    const list = this.tiles.get(i);
+    if (!list || list.every((p) => p.sunken)) return null;
+    return list.every((p) => p.loose || p.sunken) ? 'loose' : 'fixed';
+  }
   /** Whether nothing of the shore that stays put stands within `r` tiles of (x, y). */
   private free(x: number, y: number, r: number) {
     const { map } = this.host;
@@ -226,12 +236,13 @@ export class RiverBanks {
     this.stands = true;
     this.piles = piles;
     this.standing.length = 0;
-    const rocks: { x: number; y: number; high: number }[] = [];
+    const { w } = this.host.map,
+      rocks: { x: number; y: number; high: number }[] = [];
     for (const list of this.tiles.values())
       for (const p of list) {
         if (p.stands) this.standing.push(p.stands);
         const high = SPRAYED[p.id] ?? ISLE_SPRAYED[p.id];
-        if (high && p.body && p.stands?.foot)
+        if (high && p.body && p.stands?.foot && !this.iced(Math.round(p.y) * w + Math.round(p.x)))
           rocks.push({ x: p.x, y: p.y, high: high * p.body.scale.y });
       }
     this.spray.setRocks(rocks);
@@ -285,6 +296,15 @@ export class RiverBanks {
     }
   }
 
+  /** A stone, a reed bed or a raft in the ice stands on the water of tile (x, y). */
+  blocks(x: number, y: number) {
+    const i = y * this.host.map.w + x;
+    return this.lies(i) === 'fixed' || !!this.tiles.get(i)?.some((p) => p.rides !== null);
+  }
+  private iced(i: number) {
+    const { w } = this.host.map;
+    return this.host.iced?.(i % w, Math.floor(i / w)) ?? false;
+  }
   private sprite(key: string, at: { x: number; y: number }, parent: Container, scale = 1) {
     if (!this.host.atlas.has(key)) return null;
     const f = this.host.atlas.get(key);
@@ -387,6 +407,7 @@ export class RiverBanks {
       phase,
       loose: afloat || piece.id.startsWith('lilies'),
       rides: afloat && body ? body.y : null,
+      held: false,
       far,
       sunken,
       stands,
@@ -431,7 +452,11 @@ export class RiverBanks {
     this.makeRoom();
     this.listStanding();
     this.spray.update(moving ? dt : 0, near && moving ? view : null);
-    const turned = near !== this.shown || this.lanes !== this.floaters.lanes;
+    const frost = this.host.frost?.() ?? 0;
+    const turned =
+      near !== this.shown || this.lanes !== this.floaters.lanes || frost !== this.frost;
+    if (frost !== this.frost) this.stands = false;
+    this.frost = frost;
     this.shown = near;
     this.lanes = this.floaters.lanes;
     this.since += dt;
@@ -439,12 +464,21 @@ export class RiverBanks {
     this.since = 0;
     for (const [i, list] of this.tiles)
       for (const p of list) {
-        if (turned)
+        if (turned) {
+          // pads and sunken stones lie under the ice, and so does the foot of a stone that stands
+          // out of it; a raft is held in it
+          const iced = (p.loose || p.sunken || p.under !== null) && this.iced(i),
+            gone =
+              (iced && (p.sunken || (p.loose && p.rides === null))) ||
+              (p.loose && this.lanes.has(i));
+          p.held = iced;
           for (const s of spritesOf(p))
-            if (s) s.visible = (near || (p.far && s !== p.foam)) && !(p.loose && this.lanes.has(i));
+            if (s)
+              s.visible = (near || (p.far && s !== p.foam)) && !gone && !(iced && s === p.under);
+        }
         if (p.foam) p.foam.alpha = moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + p.phase) : 0.9;
         if (p.rides !== null && p.body)
-          p.body.y = p.rides + (moving ? 0.7 * Math.sin(clock * 1.4 + p.phase) : 0);
+          p.body.y = p.rides + (moving && !p.held ? 0.7 * Math.sin(clock * 1.4 + p.phase) : 0);
       }
   }
 }
