@@ -133,9 +133,13 @@ describe('the drops to houses', () => {
       // from the arm's height down to the gable
       expect(wire.kind).toBe('drop');
       expect(wire.from.y).toBeLessThan(flat(from).y - 30);
-      // on the wall, under 2 m over the ground at its tile
-      const [, at] = wire.at;
-      expect((at.x + at.y) * 16 - wire.to.y).toBeCloseTo(1.8 * 6.28, 6);
+    }
+    // on the bare front corner, 14 px over its foot and a little onto the wall towards the pole:
+    // never where a window is
+    for (const [i, { wire }] of drops.entries()) {
+      const tile = flat({ ...houses[i], plant: false });
+      expect(wire.to.y - tile.y).toBeCloseTo(11 - 14);
+      expect(Math.abs(wire.to.x - tile.x - 5)).toBeCloseTo(2.5);
     }
   });
 

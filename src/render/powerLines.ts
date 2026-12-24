@@ -110,8 +110,14 @@ const LV_TIES = [-1, 1].map((side) => {
 const PYLON_LAYER = 20,
   POLE_LAYER = 14,
   END_LAYER = 20;
-/** Where a house's drop is made fast: this high on the gable towards the pole. */
-const GABLE = { h: 1.8, out: 0.3, along: 0.22 };
+/**
+ * Where a house's drop is made fast: on the bare quoins of the front corner, `up` px over its
+ * foot, under the eaves and clear of every window, `aside` px onto the wall that faces the pole.
+ * The corner stands `x`, `y` px from the middle of the house's tile in every townhouse picture.
+ */
+const CORNER_AT = { x: 5, y: 11, up: 14, aside: 2.5 };
+/** The same place on the ground, for what sorts the wire: tiles from the house towards the pole. */
+const WALL = { out: 0.3, along: 0.22 };
 /** The little insulator it ends on, under the eaves. */
 const INSULATOR = 0x7d3c30;
 /** The glass cap of a pole's insulator. */
@@ -854,16 +860,18 @@ export function houseDrops(
       face = pole.x - house.x >= pole.y - house.y ? { x: 1, y: 0 } : { x: 0, y: 1 },
       // the wall's near end, towards the pole, so that the wire does not pass before the wall
       aside = face.x ? Math.sign(pole.y - house.y) || 1 : Math.sign(pole.x - house.x) || 1,
-      // under the eaves, which no chimney reaches down to
-      gable = over(
-        { x: house.x, y: house.y, plant: false },
-        ground,
-        {
-          x: house.x + face.x * GABLE.out + face.y * aside * GABLE.along,
-          y: house.y + face.y * GABLE.out + face.x * aside * GABLE.along,
+      foot = ground({ x: house.x, y: house.y, plant: false }),
+      // on the front corner: the +x wall shows right of it, the +y wall left
+      gable: Tie = {
+        p: {
+          x: foot.x + CORNER_AT.x + (face.x ? CORNER_AT.aside : -CORNER_AT.aside),
+          y: foot.y + CORNER_AT.y - CORNER_AT.up,
         },
-        GABLE.h,
-      ),
+        at: {
+          x: house.x + face.x * WALL.out + face.y * aside * WALL.along,
+          y: house.y + face.y * WALL.out + face.x * aside * WALL.along,
+        },
+      },
       tips = ties(pole, pole, false, ground, axisOf, armOf),
       // the insulator on the house's side of the line, the nearer of two alike
       towards = (t: Tie) =>
