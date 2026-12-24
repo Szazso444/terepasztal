@@ -661,9 +661,11 @@ describe('bridge meshes over the painted waterline', () => {
     const bank = (x: number, y: number) =>
         x - y >= -0.17 && x - y <= -0.07 && x + y > 11.2 && x + y < 11.6,
       fills = (ground: (x: number, y: number) => number) => {
-        const [tile] = build([span(5, 5, 1, 0, { material: 'wood', water: true })], ground),
-          fade = tile.under.children.find((c): c is Graphics => c instanceof Graphics)!;
-        return fade.context.instructions.filter((i) => i.action === 'fill').length;
+        const [tile] = build([span(5, 5, 1, 0, { material: 'wood', water: true })], ground);
+        return tile.under.children
+          .filter((c): c is Graphics => c instanceof Graphics)
+          .flatMap((c) => c.context.instructions)
+          .filter((i) => i.action === 'fill').length;
       };
     // Four posts, six bands each.
     expect(fills(() => WATERLINE)).toBe(24);

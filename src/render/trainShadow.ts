@@ -68,7 +68,8 @@ export function shadesOf(
       reach = (b.height * UP_TILE_PX) / HEIGHT_PER_TILE;
     let along = reach * (cos * LIGHT.x + sin * LIGHT.y),
       across = reach * (cos * LIGHT.y - sin * LIGHT.x);
-    if (onDeck(b.x, b.y)) {
+    // one end over the deck is enough: beside it the shadow would fall down the bridge's wall
+    if ([0, 0.5, -0.5].some((k) => onDeck(b.x + k * b.length * cos, b.y + k * b.length * sin))) {
       const room = Math.max(0, DECK_HALF - wide - FAR_EDGE - FOOT),
         k = Math.min(1, room / Math.max(1e-6, Math.abs(across)));
       along *= k;

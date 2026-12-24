@@ -95,7 +95,9 @@ import {
   bridgeJoins,
   ACROSS,
   bridgePlan,
+  linkedDecks,
   steppedDecks,
+  trimmedDecks,
   deckAtOffset,
   deckSamples,
   NARROW,
@@ -2695,6 +2697,10 @@ export class WorldRenderer {
           site.piece,
           site.beside,
           site.below,
+          site.above,
+          site.onward,
+          site.cut,
+          site.stops,
           site.lane,
           site.loose,
           j,
@@ -2756,7 +2762,8 @@ export class WorldRenderer {
         }),
       };
     });
-    return steppedDecks(sites, this.map.w);
+    const w = this.map.w;
+    return linkedDecks(steppedDecks(trimmedDecks(sites, w), w), w);
   }
   /**
    * The edges of a bridge tile (N, E, S, W) with rail on the ground beside them at the deck's
@@ -2864,9 +2871,13 @@ export class WorldRenderer {
       faces = bridgeFaces(sites, joins, this.map.w, (s) => this.onWalls(s)),
       root = Object.assign(new Container(), { sortableChildren: true }),
       drawn: (BridgeParts & { rail: Sprite | null; depth: number })[] = [];
-    for (const [i, site] of sites.slice(0, tiles.length).entries()) {
+    // a tile no track needs has no deck, so the sites are found by their place
+    const own = new Map(tiles.map((t, i) => [idx(this.map, t.x, t.y), i]));
+    for (const site of sites) {
       const k = idx(this.map, site.x, site.y),
-        parts = this.bridgeParts(site, joins.get(k)!, faces.get(k)!, surfaces);
+        i = own.get(k);
+      if (i === undefined) continue;
+      const parts = this.bridgeParts(site, joins.get(k)!, faces.get(k)!, surfaces);
       const tint = tintOf(i),
         shade = (n: Container) => {
           if ('tint' in n) {
