@@ -27,6 +27,7 @@ import {
   moneyTone,
   pickMarketTab,
   signedMoney,
+  spotSale,
   tradeOff,
   tradable,
   tradedGoods,
@@ -412,7 +413,7 @@ export class MarketScreen implements Screen {
     const moves = this.trade.drifts(id) || drift !== 1;
     setText(row.trend, moves ? STR.market.driftPct(Math.round((drift - 1) * 100)) : '-');
     row.trend.className = `r num ${moves ? driftTone(drift) : 'dim'}`;
-    for (const { kind, button } of row.buttons) {
+    for (const { kind, n, button } of row.buttons) {
       const why = tradeOff(kind, {
         hasStore: !!store,
         money: this.economy.money,
@@ -423,6 +424,12 @@ export class MarketScreen implements Screen {
       if (button.disabled !== (why !== null)) button.disabled = why !== null;
       const tip = this.offTip(why);
       if (button.title !== tip) button.title = tip;
+      // a sale says what it pays before the press: the listed unit price is rounded
+      if (kind === 'sell') {
+        const { units, money } = spotSale(n, have, sell);
+        const label = `${STR.market.sell} ${n}`;
+        setText(button, units ? `${label} → ${fmtMoney(Math.round(money))}` : label);
+      }
     }
   }
 

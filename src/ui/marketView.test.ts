@@ -10,6 +10,7 @@ import {
   moneyTone,
   pickMarketTab,
   signedMoney,
+  spotSale,
   tradeOff,
   tradedGoods,
 } from './marketView';
@@ -50,6 +51,12 @@ describe('a trade button', () => {
   it('is off to buy into a store with no room for a unit', () => {
     expect(tradeOff('buy', { ...s, room: 0.9 })).toBe('full');
     expect(tradeOff('sell', { ...s, room: 0 })).toBeNull();
+  });
+
+  it('says a sale pays for what is held, at the unrounded price', () => {
+    expect(spotSale(100, 500, 9.6)).toEqual({ units: 100, money: 960 });
+    expect(spotSale(100, 7.9, 2)).toEqual({ units: 7, money: 14 });
+    expect(spotSale(10, 0.5, 2)).toEqual({ units: 0, money: 0 });
   });
 
   it('is off to sell with less than one unit in the store', () => {

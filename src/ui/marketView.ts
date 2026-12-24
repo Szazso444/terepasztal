@@ -46,6 +46,12 @@ export interface TradeState {
   room: number;
 }
 
+/** What a press of a sell button moves and pays: as many as asked for, or as many as are held. */
+export function spotSale(n: number, have: number, price: number) {
+  const units = Math.max(0, Math.min(n, Math.floor(have)));
+  return { units, money: units * price };
+}
+
 /**
  * Why a trade button is off, or null when it is on. Buying needs the money for one unit (the
  * trade itself takes what fits under the cap and the money pays for); selling needs a unit
