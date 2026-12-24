@@ -375,7 +375,7 @@ describe("the water pump's check, against a plain station's and the ground aroun
               dy = Math.abs(Math.floor(i / c.w) - c.y);
             return t === Terrain.Water && (dx || dy) && Math.max(dx, dy) <= 4;
           });
-        const none = STR.build.noGround(pump.produces[0].cargo);
+        const none = STR.build.noGround(STR.tile.phrase.water.many);
         if (dry && (base.reason === STR.build.needTrack || !base.reason || priced(base.reason))) {
           seen.dry++;
           expect(got).toMatchObject({ ok: false, reason: none });

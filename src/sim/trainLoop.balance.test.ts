@@ -160,7 +160,8 @@ describe('a player who does what the card says', () => {
     // the poorest start land: ground for one lumber yard and two quarries. The card has land bought
     // at minute five, and the money for it is not there for iron
     ['normal', 1234, 3],
-    ['easy', 4242, 5],
+    // four by minute 12, and then more in the hour than before yards owned their ground
+    ['easy', 4242, 4],
     // Hard keeps each depot's coal apart: a second depot has none, so no engine is offered for it
     ['hard', 4242, 1],
   ] as const;
