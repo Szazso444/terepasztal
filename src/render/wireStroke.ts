@@ -23,6 +23,8 @@ export const WEIGHT = {
   /** the high-voltage feeder from mast to mast, behind the contact wire's weight */
   feeder: 0.5,
   down: 0.65,
+  /** off a pylon's low arm to a Battery: thinner than the trunk line */
+  tap: 0.42,
   earth: 0.5,
 } as const;
 
