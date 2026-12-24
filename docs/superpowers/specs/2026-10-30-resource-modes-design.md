@@ -67,6 +67,9 @@ up from stores. Scheduled routes can do the same by hand, and can carry goods ou
 - Building, upgrades and crafting: the global stock, anywhere. The 24-tile reach does not apply.
 - Houses and works: their town's store first. What it lacks comes at once from the global stock,
   with no fee or limit.
+- A works outside every town and within `rules.depotWorksReach` tiles of a depot (8; 0 is off):
+  the global stock, and what it makes joins it at once. Decided by the author on 2026-12-23, so
+  that iron and coal need no second train. Raw goods still reach the stock only by train.
 - Train fuel: the global stock, at any depot or fuel stop.
 - Emergency refuel: the store that supplies the train, then the global stock. If they cannot fill it,
   it takes nothing, and the engine stands until it is refuelled.

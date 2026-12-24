@@ -812,7 +812,7 @@ describe('the station tooltip a biome opens', () => {
 
   it('prints the weekly figure it is given and the radius from the harvest radius', () => {
     // 30 at the data's tuning, 45 with the output raised by half: what the game will do
-    const tuned = (productionMul: number) => weeklyOutput(1, 1, { productionMul });
+    const tuned = (productionMul: number) => weeklyOutput(1, 1, { productionMul }, 'farm');
     expect(tuned(1)).toBe(30);
     expect(tuned(1.5)).toBe(45);
     expect(bold('farm', tuned(1))).toEqual(['30', '1', String(HARVEST_RADIUS)]);
@@ -1022,7 +1022,7 @@ describe('the resource tooltips', () => {
     expect(text.join('\n')).not.toContain('Infinity');
     expect(text.some((l) => l.startsWith(STR.res.producedDay))).toBe(false);
     expect(text.some((l) => l.startsWith(STR.res.consumedDay))).toBe(false);
-    expect(text).toContain(STR.res.fundsHint);
+    expect(text.join('\n')).toContain(STR.res.needs.money);
   });
   it('population counts the people and the food they eat, and nothing received', () => {
     const doc = resourceTip({ id: 'population', have: 40, cap: Infinity, eats: 12, tier: 0 });

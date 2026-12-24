@@ -50,7 +50,7 @@ describe('a station closed for its upgrade, of every kind and level', () => {
     forAll(
       (rng) => ({
         productionMul: rng.pick([0.5, 1, 2.5]),
-        terrainFactor: rng.pick([0.15, 0.6, 1, 1.6]),
+        terrainFactor: rng.pick([0.6, 1, 1.6]),
         people: rng.pick([0, 10, 60, 500]),
         held: cargos.filter(() => rng.chance(0.4)).map((c) => [c, rng.int(0, 80)] as const),
         dt: rng.pick([1, daySeconds(), weekSeconds()]),

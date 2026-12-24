@@ -10,6 +10,7 @@ import { BOGIE_AXLES, vehicleSpec } from '../sim/body';
 import { runsOn } from '../sim/compat';
 import { STR } from '../strings';
 import { namesRich } from './resTokens';
+import { withTankCaps } from '../sim/rules';
 
 /** What a line of the sheet is about; its label is `STR.vehicle.fact[key]`. */
 export type FactKey =
@@ -43,7 +44,7 @@ export function vehicleFacts(id: string): VehicleFact[] {
   add('body', V.body(R.sizes[s.size] ?? s.size, s.L, V.plan[s.plan] ?? s.plan));
   add('weight', V.weight(d.weight));
   if (itemKind(id) === 'loco') {
-    const l = d as LocoDef;
+    const l = withTankCaps(d as LocoDef);
     add('pulls', V.loco(R.type[l.type] ?? l.type, l.speed, l.power));
     add(
       'wheels',

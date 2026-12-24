@@ -2886,16 +2886,26 @@
   "container_flat": {
     "tiles": 2.4763,
     "sprite": true,
-    "trucks": {},
+    "trucks": {
+      "body": [0, 1]
+    },
     "wheels": {
-      "body": {
+      "body-t0": {
         "phases": 8,
         "cycle": 0.107701,
-        "layer": "body-w"
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.107701,
+        "integrated": true
       }
     },
     "spriteFacings": 192,
-    "truckOffsets": {},
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
     "smoke": [],
     "lamps": [],
     "load": {

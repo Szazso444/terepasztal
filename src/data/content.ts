@@ -277,6 +277,11 @@ export interface StationDef {
   /** only placeable in this production-chain mode (missing: both) */
   supply?: SupplyMode;
   produces: { cargo: string; level: number }[];
+  /**
+   * makes food or passengers, which keep their own pace (`StationLevels.staple`) rather than the
+   * harvest of building materials
+   */
+  staple?: boolean;
   accepts: string[];
   /** which station sprite family to draw */
   art?: string;
@@ -403,6 +408,8 @@ export interface StationLevels {
   loadRate: number[];
   platforms: number[];
   production: number[];
+  /** units a week of a `staple` station */
+  staple: number[];
   /** share of the station's build cost that lifts it to this level (the first is never paid) */
   upgradeCostMul: number[];
   /** the picture each level draws: levels above today's highest picture repeat it */
@@ -1087,6 +1094,7 @@ const PER_LEVEL = [
   'loadRate',
   'platforms',
   'production',
+  'staple',
   'upgradeCostMul',
   'spriteByLevel',
   'crew',
@@ -1305,6 +1313,8 @@ const CHECKS: Record<ContentKey, Check> = {
         )
       )
         out.push(`station ${s.id}: standOn must list some of ${STAND_ON.join(', ')}`);
+      if (s.staple !== undefined && typeof s.staple !== 'boolean')
+        out.push(`station ${s.id}: staple must be true or false`);
       if (s.needsWater !== undefined && typeof s.needsWater !== 'boolean')
         out.push(`station ${s.id}: needsWater must be true or false`);
       if (s.jetty !== undefined && !(Number.isInteger(s.jetty) && (s.jetty as number) >= 1))

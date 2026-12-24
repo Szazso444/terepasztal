@@ -44,7 +44,7 @@ import { STR } from '../strings';
 import { scaleCost } from '../sim/stores';
 import { costRich, moneyRich, placementReason } from './resTokens';
 import type { Cost } from '../data/content';
-import { buildingDef, standsInside, type Building } from '../sim/buildings';
+import { buildingDef, needsStore, standsInside, type Building } from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
 import type { Decor } from '../sim/build';
 import { decorDef } from '../sim/build';
@@ -71,6 +71,7 @@ import {
   type Picture,
 } from './placedPicture';
 import { pieceName } from './trackGroups';
+import { depotReach, nearestDepot, worksSiteWords } from './worksSite';
 import { placingTip, yieldLabel } from './placingTooltip';
 import type { TipDoc } from './tooltipDoc';
 import { tipKey, type Point, type TooltipStack } from './tooltipStack';
@@ -168,6 +169,8 @@ function lineCost(cost: Cost): string {
 export class BuildController {
   tool: Tool = { kind: 'none' };
   rot = 0;
+  /** whether the train goal's card leads what is built now (the game sets it) */
+  forGoal: (() => boolean) | null = null;
   private ghost: Sprite | null = null;
   private ghostDiamond: Sprite;
   private lineGhosts: Sprite[] = [];
@@ -279,6 +282,10 @@ export class BuildController {
     this.selectSprite.visible = false;
   }
 
+  /** Turn what is in hand, as the turn key does. */
+  turnTo(rot: number) {
+    this.rot = rot;
+  }
   setTool(t: Tool) {
     // the same shape in another type (Q / E) keeps its turn
     const sameShape =
@@ -1465,7 +1472,8 @@ export class BuildController {
         const s = this.act(() => this.builder.placeStation(t.x, t.y, tool.defId, this.rot));
         if (s) {
           this.setTool({ kind: 'none' });
-          this.select(s);
+          // one put up for the goal: its card says what is next, no panel comes over it
+          if (!this.forGoal?.()) this.select(s);
           if (s.def.id === 'town') this.onTownPlaced?.(s);
         }
       }
@@ -1739,7 +1747,13 @@ export class BuildController {
     }
     const def = buildingDef(tool.defId);
     if (def.bridge) return this.updateBridgeTool(t, tool.defId);
-    this.showReach(t, def.power ? 2 : 0);
+    // a works that wants a store: the depot's reach, as a service's is shown
+    const depot =
+      needsStore({ id: tool.defId } as Building) && depotReach()
+        ? nearestDepot(this.builder, t.x, t.y)
+        : null;
+    if (depot) this.showReach(depot, depotReach());
+    else this.showReach(t, def.power ? 2 : 0);
     // a bridge platform does not turn: it stays at rotation 0
     const rot = this.turns() ? this.rot : 0;
     const check = this.builder.checkBuilding(t.x, t.y, tool.defId, rot);
@@ -1759,6 +1773,19 @@ export class BuildController {
     const parts = [
       check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
     ];
+    // said before it is paid for: with no store in reach the works would only stand there
+    if (check.ok && needsStore({ id: tool.defId } as Building)) {
+      const site =
+        worksSiteWords(this.builder, t.x, t.y) ??
+        (this.builder.stores.worksSupplier(t.x, t.y)
+          ? null
+          : { text: STR.sendStep.noWarehouse(rules.buildReach), warn: true });
+      if (site) {
+        parts.unshift(site.text);
+        this.note(site.text, site.warn);
+        if (site.warn) this.ghostDiamond.tint = 0xffb040;
+      }
+    }
     if (this.turns()) parts.push(STR.build.rotate);
     this.status(parts.join('   '));
     for (const c of this.input.clicks)
@@ -2626,7 +2653,7 @@ export class BuildController {
         ? harvestBreakdown(this.builder.map, x, y, defId, 1, season, rules)
         : null,
       cargo: def.produces.filter((p) => p.level <= 1).map((p) => p.cargo),
-      weeklyAtLevel1: weeklyOutput(1, 1),
+      weeklyAtLevel1: weeklyOutput(1, 1, rules, defId),
     });
   }
 

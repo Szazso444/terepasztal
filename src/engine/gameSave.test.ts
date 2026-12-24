@@ -1621,7 +1621,7 @@ describe('stores through Game.snapshot and Game.applySave', () => {
     const depot = w.builder.depots()[0];
     expect(depot, 'the start depot').toBeDefined();
     const dock = w.stores.dockOf(depot)!;
-    expect(dock.get('water')).toBe(600 * rules.startStock);
+    expect(dock.get('water')).toBe(1200 * rules.startStock);
     for (const [id, n] of Object.entries(startStock()))
       expect(dock.get(id), id).toBe(Math.round(n * rules.startStock));
   });

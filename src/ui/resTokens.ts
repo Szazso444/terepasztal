@@ -11,7 +11,14 @@
  */
 import type { Cost } from '../data/content';
 import { cargoWord } from '../sim/cargo';
-import { CHIP_CLOSE, CHIP_OPEN, chipToken } from '../sim/chipToken';
+import {
+  CHIP_CLOSE,
+  CHIP_OPEN,
+  chipToken,
+  LINK_CLOSE,
+  LINK_OPEN,
+  type LinkKind,
+} from '../sim/chipToken';
 import { STR } from '../strings';
 import { fmtInt } from './numberFormat';
 import { RESOURCE_GROUPS } from './resourceOrder';
@@ -28,11 +35,39 @@ export interface ResChip {
   short: boolean;
 }
 
-export type RichPart = string | ResChip;
+/** A name that leads somewhere (`linkToken`). */
+export interface RichLink {
+  link: LinkKind;
+  /** the thing it names */
+  to: string;
+  name: string;
+}
 
-/** A text cut into its plain pieces and its chips, in order; a half-written token stays plain. */
+export type RichPart = string | ResChip | RichLink;
+
+const LINKS = new RegExp(`${LINK_OPEN}([a-zA-Z]+):([^:]*):([^${LINK_CLOSE}]*)${LINK_CLOSE}`, 'g');
+
+/** A piece between chips, cut at its links. */
+function cutLinks(text: string): (string | RichLink)[] {
+  if (!text.includes(LINK_OPEN)) return [text];
+  const out: (string | RichLink)[] = [];
+  let at = 0;
+  for (const m of text.matchAll(LINKS)) {
+    if (m.index > at) out.push(text.slice(at, m.index));
+    out.push({ link: m[1] as LinkKind, to: m[2], name: m[3] });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
+/** A text cut into its plain pieces, chips and links, in order; a half-written token stays plain. */
 export function splitRich(text: string): RichPart[] {
-  const out: RichPart[] = [];
+  return cutChips(text).flatMap<RichPart>((p) => (typeof p === 'string' ? cutLinks(p) : [p]));
+}
+
+function cutChips(text: string): (string | ResChip)[] {
+  const out: (string | ResChip)[] = [];
   let at = 0;
   while (at < text.length) {
     const open = text.indexOf(CHIP_OPEN, at);
@@ -54,7 +89,7 @@ export function splitRich(text: string): RichPart[] {
 }
 
 /** Whether a text carries a chip. */
-export const hasChips = (text: string) => text.includes(CHIP_OPEN);
+export const hasChips = (text: string) => text.includes(CHIP_OPEN) || text.includes(LINK_OPEN);
 
 /** A chip as words: "30 wood". Money is its amount alone, as `fmtMoney` prints it. */
 export function chipWords(c: ResChip): string {
@@ -66,7 +101,7 @@ export function chipWords(c: ResChip): string {
 export function stripRich(text: string): string {
   return hasChips(text)
     ? splitRich(text)
-        .map((p) => (typeof p === 'string' ? p : chipWords(p)))
+        .map((p) => (typeof p === 'string' ? p : 'link' in p ? p.name : chipWords(p)))
         .join('')
     : text;
 }
