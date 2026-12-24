@@ -13,6 +13,11 @@ const SAND: Ramp = [
     [172, 104, 74],
     [240, 184, 142],
   ],
+  CLAY: Ramp = [
+    [132, 74, 52],
+    [200, 126, 86],
+    [234, 170, 124],
+  ],
   SAGE: Ramp = [
     [74, 82, 58],
     [136, 142, 100],
@@ -52,12 +57,12 @@ export const mesa: LandBook = () => ({
     },
     {
       surface: Material.Sand,
-      tone: [214, 136, 92],
+      tone: [176, 104, 70],
       grain: 0.6,
       rim: -1.2,
       fray: 0.6,
       lies: (s) => -s.form * 1.6 - s.big * 0.5 - s.grass - 1.1 - (1 - s.calm),
-      body: [{ shape: 'cracks', share: 0.3, ramp: GRAVEL, size: [0.7, 1], cover: 0.8 }],
+      body: [{ shape: 'plates', share: 0.8, ramp: CLAY, size: [0.75, 1.1], cover: 0.9 }],
     },
   ],
 });

@@ -14,9 +14,9 @@ const SAND: Ramp = [
     [246, 218, 176],
   ],
   CLAY: Ramp = [
-    [160, 118, 80],
-    [206, 166, 118],
-    [242, 214, 168],
+    [156, 114, 78],
+    [216, 178, 130],
+    [244, 216, 170],
   ],
   STRAW: Ramp = [
     [138, 112, 56],
@@ -86,12 +86,12 @@ export const desert: LandBook = (season) => {
       {
         // a dried pan: clay in the heart of a wide hollow
         surface: Material.Sand,
-        tone: [222, 188, 140],
+        tone: [196, 154, 108],
         grain: 0.6,
         rim: -1.2,
         fray: 0.6,
         lies: (s) => -s.form * 1.5 - s.big * 0.5 - s.grass - 1.12 - (1 - s.calm),
-        body: [{ shape: 'cracks', share: 0.3, ramp: CLAY, size: [0.7, 1], cover: 0.8 }],
+        body: [{ shape: 'plates', share: 0.8, ramp: CLAY, size: [0.75, 1.1], cover: 0.9 }],
       },
     ],
   };

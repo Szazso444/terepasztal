@@ -1,5 +1,5 @@
 /**
- * The brush strokes the ground is made of: clumps of grass, leaves, moss, pebbles, ripples, cracks.
+ * The brush strokes the ground is made of: clumps of grass, leaves, moss, pebbles, ripples, dried mud.
  * A shape is drawn once, in a few variants, as light and cover and not as colour: how lit each
  * texel is (0 its shaded colour, 1 its lit one), how much it covers, how far up a blade it is and
  * how much of it is blossom. A ground (ground.ts) lays them down in its own colours.
@@ -384,27 +384,21 @@ defineStroke('ripple', [17, 5, 17, 5], (pen, roll, s) => {
     pen.oval(x, y - w * 0.35, half / steps + 0.5 * s, w * 0.75, 0.95, 0, 0.16, 0, 0, 0.75);
   }
 });
-/** Cracks of a dried bed: a few cells of clay with curled, lit edges. */
-defineStroke('cracks', [13, 7, 13, 7], (pen, roll, s) => {
-  const legs = 4 + Math.floor(roll() * 2),
-    first = roll() * 6.3;
-  for (let i = 0; i < legs; i++) {
-    let x = 0,
-      y = 0,
-      a = first + (i / legs) * 6.3 + (roll() - 0.5) * 0.5;
-    for (let k = 0; k < 3; k++) {
-      const l = (3 + roll() * 2.4) * s,
-        nx = x + Math.cos(a) * l,
-        ny = y + Math.sin(a) * l * 0.5,
-        wide = (1.15 - k * 0.3) * s;
-      if (Math.abs(nx) > 12 * s || Math.abs(ny) > 6 * s) break;
-      pen.blade(x, y + 0.7 * s, nx, ny + 0.7 * s, wide, 0.95, 0.9);
-      pen.blade(x, y, nx, ny, wide * 1.5, 0.05, 0.15);
-      x = nx;
-      y = ny;
-      a += (roll() - 0.5) * 1.3;
-    }
-  }
+/** Plates of dried mud, curled up at their edges, with dark gaps between. */
+defineStroke('plates', [8, 5, 8, 5], (pen, roll, s) => {
+  const ring = (k: number, dx: number, dy: number): [number, number][] =>
+      turns.map(([a, r]) => [
+        (Math.cos(a) * r * 5.4 * k + dx) * s,
+        (Math.sin(a) * r * 2.9 * k + dy) * s,
+      ]),
+    turns = Array.from({ length: 6 }, (_, i): [number, number] => [
+      ((i + 0.5 * roll()) / 6) * 6.3,
+      0.82 + 0.3 * roll(),
+    ]),
+    v = 0.42 + 0.2 * roll();
+  pen.poly(ring(1.12, 0.25, 0.3), 0.02, 0.9, 0);
+  pen.poly(ring(1, 0, 0), 0.82, 1, 0);
+  pen.poly(ring(0.88, 0.35, 0.3), v, 1, 0);
 });
 /** A small pool: still dark water with a bright edge of sky on its near side. */
 defineStroke('puddle', [15, 7, 15, 7], (pen, roll, s) => {

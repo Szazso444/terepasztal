@@ -81,7 +81,7 @@ country and `mesa`, the red country, which waits for its biome) and a table in `
   tiles. Its edge breaks up (`edge`: `tongues` for what grows, `drifts` for sand, `grit` for stone)
   and has a lit rim and a thin shade (`rim`, below 0 for a layer that lies lower). `tone` is the
   layer's colour; the painted sheet gives it only its light and dark (`grain`).
-- **Strokes.** Clumps of grass, leaves, moss, pebbles, ripples and cracks, drawn once as light and
+- **Strokes.** Clumps of grass, leaves, moss, pebbles, ripples and plates of dried mud, drawn once as light and
   cover and laid in the layer's own colours, row by row from the back. The world's screen plane has
   the places for them (8 x 4 px for the body, 30 x 15 px for finds), so every chunk lays the same
   ones. `defineStroke` brings in another shape. They go under yards, roads, paving and snow, take
