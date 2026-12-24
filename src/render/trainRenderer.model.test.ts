@@ -12,6 +12,7 @@ import { tileToWorld } from '../engine/iso';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
 import type { LocoDef, WagonDef } from '../data/content';
 import type { Train } from '../sim/trains';
+import type { VehicleTextures } from '../engine/vehicleTextures';
 import { Polyline, poseVehicle, vehicleSpec, type BodyFields, type VehiclePose } from '../sim/body';
 
 /** A diesel on two trucks of its own, whose frames turn its wheels. */
@@ -142,6 +143,50 @@ function trainOf(defs: (BodyFields & { id: string })[], locos: number, theta = 0
 
 /** The undercarriage of the first vehicle: its bogies are the sprites in it. */
 const trucksOf = (layer: Container) => layer.children.find((c) => c.sortableChildren)!;
+
+describe('TrainRenderer told where the view is', () => {
+  /** A train with its vehicles' centres, whose bodies must not be read unless `posed`. */
+  const unposed = () => {
+    const train = trainOf([DIESEL], 1) as unknown as Record<string, unknown>;
+    train.poses = [{ x: 3, y: 4, heading: 0 }];
+    for (const key of ['vehiclePoses', 'prevVehiclePoses'])
+      Object.defineProperty(train, key, {
+        get: () => {
+          throw new Error(`${key} read`);
+        },
+      });
+    return train as unknown as Train;
+  };
+
+  it('neither draws nor poses a train out of view, and still asks for its pages', () => {
+    const { atlas } = modelAtlas(),
+      layer = new Container(),
+      wanted: string[] = [],
+      seen: unknown[] = [],
+      renderer = new TrainRenderer(atlas, layer);
+    atlas.want = (stem) => wanted.push(stem!) > 0;
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      see: (...at: unknown[]) => (seen.push(at), false),
+    } as unknown as VehicleTextures;
+    renderer.update([unposed()], 1);
+    expect(layer.children).toHaveLength(0);
+    expect(wanted).toEqual(['rolling/loco_dsl']);
+    expect(seen).toEqual([[3, 4, undefined, 'rolling/loco_dsl']]);
+  });
+
+  it('takes a train with a vehicle in view as it takes any train', () => {
+    const { atlas } = modelAtlas(),
+      renderer = new TrainRenderer(atlas, new Container());
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      see: () => true,
+    } as unknown as VehicleTextures;
+    expect(() => renderer.update([unposed()], 1)).toThrow(/vehiclePoses read/i);
+  });
+});
 
 describe('TrainRenderer with a rendered model', () => {
   it('shows its own frames at its own number of headings, trucks and wheels included', () => {
