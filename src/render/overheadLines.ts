@@ -11,7 +11,15 @@ import type { AtlasRegistry } from '../engine/atlas';
 import type { SupplyKind } from '../sim/catenary';
 import { mastFrame, MAST_TURNS, shedAnchorFrame, STAY_ANCHOR_FRAME } from '../art/electric';
 import { setOwnTint, steelNight } from './atmosphere';
-import { moonlit, StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
+import {
+  moonlit,
+  MOONLIT,
+  StrokeMesh,
+  WEIGHT,
+  WIRE_DEAD,
+  WIRE_LIVE,
+  type Stroke,
+} from './wireStroke';
 import {
   M_PX,
   MAST_M,
@@ -33,10 +41,10 @@ const STEEL_DARK = 0x565c64;
 /** An insulator: brown-red porcelain. */
 const PORCELAIN = 0x7d3c30;
 /** The light upper edge of a contact wire over a vehicle: how far up, how wide, and how solid. */
-const EDGE_UP = 0.7,
-  EDGE_WIDTH = 0.4,
+const EDGE_UP = 0.95,
+  EDGE_WIDTH = 0.55,
   EDGE_TINT = 0xd5dbe6,
-  EDGE_ALPHA = 0.55;
+  EDGE_ALPHA = 0.75;
 /** Tiles of straight wire drawn as one picture. */
 const ALONG = 2;
 /** A ghost of wires about to be hung. */
@@ -169,7 +177,7 @@ export class OverheadLines {
   private shade(item: Item) {
     if (item.steel) setOwnTint(item.view, steelNight(this.night), 1 - 0.25 * this.night);
     if (item.wire !== undefined)
-      setOwnTint(item.view, moonlit(item.wire, this.night), 1 - this.night);
+      setOwnTint(item.view, moonlit(item.wire, this.night), 1 - MOONLIT * this.night);
   }
 
   /** The screen scale moved: every wire keeps at least a pixel. */

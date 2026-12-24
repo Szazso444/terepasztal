@@ -29,6 +29,8 @@ export const WEIGHT = {
 /** The colour of a wire with current, a soft blue-grey brown, and of one without, plain steel. */
 export const WIRE_LIVE = 0x4a4248;
 export const WIRE_DEAD = 0x70737b;
+/** How much of the night's colour a wire is spared, so that it keeps off the grass's value. */
+export const MOONLIT = 0.85;
 /** What a wire is drawn towards in moonlight. */
 const MOON = 0x6b7796;
 
@@ -38,7 +40,7 @@ export function moonlit(day: number, night: number): number {
   for (let shift = 0; shift <= 16; shift += 8) {
     const a = (day >> shift) & 255,
       b = (MOON >> shift) & 255;
-    out |= Math.round(a + (b - a) * 0.6 * night) << shift;
+    out |= Math.round(a + (b - a) * 0.5 * night) << shift;
   }
   return out;
 }

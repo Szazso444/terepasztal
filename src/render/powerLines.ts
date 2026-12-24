@@ -13,7 +13,15 @@ import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import type { AtlasRegistry } from '../engine/atlas';
 import { SERVICE_BRACKET_FRAME, TAKEOFF, takeoffFrame } from '../art/electric';
 import { setOwnTint } from './atmosphere';
-import { moonlit, StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
+import {
+  moonlit,
+  MOONLIT,
+  StrokeMesh,
+  WEIGHT,
+  WIRE_DEAD,
+  WIRE_LIVE,
+  type Stroke,
+} from './wireStroke';
 
 export { WIRE_DEAD, WIRE_LIVE };
 /** how far a span hangs below the straight line between its ends, of its length */
@@ -573,7 +581,8 @@ export class PowerLines {
   setNight(night: number) {
     if (Math.abs(night - this.night) < 0.04) return;
     this.night = night;
-    for (const [mesh, day] of this.wires) setOwnTint(mesh, moonlit(day, night), 1 - night);
+    for (const [mesh, day] of this.wires)
+      setOwnTint(mesh, moonlit(day, night), 1 - MOONLIT * night);
   }
 
   /** The screen scale moved: every wire keeps at least a pixel. */
@@ -619,7 +628,7 @@ export class PowerLines {
   private add(strokes: Stroke[], tint: number, z: number, thins = false) {
     const mesh = this.layer.addChild(new StrokeMesh(strokes, this.scale));
     mesh.zIndex = z;
-    setOwnTint(mesh, moonlit(tint, this.night), 1 - this.night);
+    setOwnTint(mesh, moonlit(tint, this.night), 1 - MOONLIT * this.night);
     this.wires.set(mesh, tint);
     this.drawn.push(mesh);
     if (!thins) return;
