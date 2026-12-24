@@ -1693,6 +1693,7 @@ export function decorateProps(
           else if (b === Biome.Plains)
             kind = pick < 0.12 ? 'maple' : a > 0.6 ? 'oak' : a > 0.3 ? 'tree' : 'birch';
           else if (b === Biome.Desert) kind = pick < 0.6 ? 'acacia' : 'deadtree';
+          else if (b === Biome.Mesa) kind = 'deadtree';
           else if (pick < 0.24) kind = 'beech';
           else if (pick < 0.34) kind = 'maple';
           else kind = a > 0.7 ? 'pine' : a > 0.45 ? 'oak' : a > 0.2 ? 'tree' : 'birch';
@@ -1720,7 +1721,13 @@ export function decorateProps(
         tree = hash2(wx, wy, seed + 23);
       let kind: PropKind | null = null;
       let variants = 3;
-      if (t === Terrain.Grass) {
+      if (b === Biome.Mesa) {
+        // cactus, dry shrub, boulder and dead tree, on sand as on grass
+        if (r > 0.9) {
+          kind = r > 0.98 ? 'deadtree' : r > 0.955 ? 'boulder' : r > 0.93 ? 'cactus' : 'dryshrub';
+          if (kind === 'deadtree' || kind === 'dryshrub') variants = 2;
+        }
+      } else if (t === Terrain.Grass) {
         if (b === Biome.Swamp) {
           if (r > 0.86) {
             kind = r > 0.97 ? 'deadtree' : 'reeds';

@@ -11,7 +11,7 @@
 import { BIOME_DEFS } from '../sim/biomes';
 import { hash2 } from '../engine/rng';
 import { levelAt } from '../world/elevation';
-import { Biome, climateAtIndex, Terrain, type GameMap } from '../world/tiles';
+import { Biome, climateAtIndex, isArid, Terrain, type GameMap } from '../world/tiles';
 import { clusterDensity, clusterNoise } from './clusters';
 import { surfaceNoise } from './terrainMaterials';
 import type { BankContext, BankPiece } from './riverBank';
@@ -82,7 +82,7 @@ export function meadowFor(map: GameMap, x: number, y: number, ctx: BankContext):
   const terrain = map.terrain[i] as Terrain;
   if (terrain !== Terrain.Grass && terrain !== Terrain.Hill && terrain !== Terrain.Sand) return [];
   const climate = climateAtIndex(map, i),
-    biome = climate as Biome;
+    biome = isArid(climate) ? Biome.Desert : (climate as Biome);
   const dry = biome === Biome.Desert;
   if (map.biome[i] === Biome.Beach) return [];
   if (!dry && (terrain === Terrain.Sand || !DRIFTS[biome])) return [];

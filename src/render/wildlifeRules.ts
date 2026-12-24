@@ -1,6 +1,6 @@
 import { TILE_H, TILE_W } from '../engine/iso';
 import { hash2 } from '../engine/rng';
-import { Biome, Terrain } from '../world/tiles';
+import { Biome, isArid, Terrain } from '../world/tiles';
 import type { GroundSpecies } from '../art/wildlife';
 
 /**
@@ -61,7 +61,7 @@ function near(land: Land, x: number, y: number, r: number, terrain: number) {
 export function habitatsAt(land: Land, x: number, y: number): GroupKind[] {
   const t = groundAt(land, x, y),
     b = biomeOf(land, x, y);
-  if (t < 0 || b === Biome.Desert) return [];
+  if (t < 0 || isArid(b)) return [];
   if (t === Terrain.Water)
     return (b === Biome.Lake || b === Biome.Swamp) &&
       [

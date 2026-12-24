@@ -6,7 +6,7 @@
  */
 import { hash2 } from '../engine/rng';
 import { levelAt } from '../world/elevation';
-import { Biome, Terrain, type GameMap } from '../world/tiles';
+import { Biome, isArid, Terrain, type GameMap } from '../world/tiles';
 import { onWall } from './scatter';
 import { onSea } from './seaRocks';
 import { paintedWater, surfaceNoise } from './terrainMaterials';
@@ -281,7 +281,7 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     shrubs = 0;
   for (const p of order) {
     const { biome, terrain: ground } = groundOf(map, p);
-    const desert = biome === Biome.Desert,
+    const desert = isArid(biome),
       sand = desert || ground === Terrain.Sand || biome === Biome.Beach,
       taiga = biome === Biome.Taiga,
       swamp = biome === Biome.Swamp;

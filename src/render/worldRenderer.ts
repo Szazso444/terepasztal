@@ -27,6 +27,7 @@ import {
 import {
   Terrain,
   Biome,
+  isArid,
   type GameMap,
   type PropInstance,
   type PropKind,
@@ -713,7 +714,7 @@ export class WorldRenderer {
         if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return false;
         const i = idx(map, tx, ty);
         return (
-          map.biome[i] === Biome.Desert &&
+          isArid(map.biome[i]) &&
           map.terrain[i] === Terrain.Sand &&
           this.isBuilt(tx, ty) &&
           !map.props.has(i) &&
@@ -1138,7 +1139,7 @@ export class WorldRenderer {
             ? `terrain/taiga_${v}`
             : b === Biome.Swamp
               ? `terrain/swamp_${v}`
-              : b === Biome.Desert
+              : isArid(b)
                 ? `terrain/desert_${v}`
                 : `terrain/grass_${v}`;
       case Terrain.Forest:
@@ -1152,7 +1153,7 @@ export class WorldRenderer {
       case Terrain.Mountain:
         return `terrain/mountain_${v % 3}`;
       case Terrain.Sand:
-        return b === Biome.Desert
+        return isArid(b)
           ? `terrain/desert_${v}`
           : b === Biome.Beach
             ? `terrain/beach_${v}`

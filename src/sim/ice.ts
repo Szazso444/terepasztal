@@ -34,6 +34,7 @@ const COLD: Readonly<Partial<Record<Biome, number>>> = {
   [Biome.Plains]: 1,
   [Biome.Forest]: 1,
   [Biome.Desert]: 0,
+  [Biome.Mesa]: 0,
   [Biome.Taiga]: 1.6,
   [Biome.Swamp]: 0.8,
   [Biome.Mountain]: 1.35,

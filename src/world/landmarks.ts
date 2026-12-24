@@ -1,7 +1,15 @@
 import { hash2, hashString } from '../engine/rng';
 import { CHUNK_TILES, chunkOf, parseChunkKey } from './chunks';
 import { NO_LEVEL, tileLevels } from './elevation';
-import { BIOME_NAMES, Biome, Terrain, climateAtIndex, startRegion, type GameMap } from './tiles';
+import {
+  BIOME_NAMES,
+  Biome,
+  Terrain,
+  climateAtIndex,
+  isArid,
+  startRegion,
+  type GameMap,
+} from './tiles';
 
 /**
  * Where rare landmarks stand (spec 2026-10-18-rare-landmarks-design.md, sections 1 and 2). A pure
@@ -256,7 +264,9 @@ function meets(g: Ground, s: LandmarkSite, x: number, y: number): boolean {
       return true;
     case 'climateAll': {
       const id = NAME_ID.get(r.climate);
-      return !countWindow(x, y, w, d, 0, (k) => g.climate[k] !== id);
+      // the mesa is desert country to a site
+      const is = (c: number) => c === id || (id === Biome.Desert && c === Biome.Mesa);
+      return !countWindow(x, y, w, d, 0, (k) => !is(g.climate[k]));
     }
     case 'near':
       switch (r.what) {
@@ -272,7 +282,7 @@ function meets(g: Ground, s: LandmarkSite, x: number, y: number): boolean {
         case 'lake':
           return countWindow(x, y, w, d, r.r, (k) => g.biome[k] === Biome.Lake);
         case 'desert':
-          return countWindow(x, y, w, d, r.r, (k) => g.climate[k] === Biome.Desert);
+          return countWindow(x, y, w, d, r.r, (k) => isArid(g.climate[k]));
         case 'rock':
           return countWindow(
             x,
@@ -294,7 +304,10 @@ function meets(g: Ground, s: LandmarkSite, x: number, y: number): boolean {
     }
     case 'fourClimates': {
       const seen = new Set<number>();
-      countWindow(x, y, w, d, r.r, (k) => (seen.add(g.climate[k]), false));
+      countWindow(x, y, w, d, r.r, (k) => {
+        seen.add(isArid(g.climate[k]) ? Biome.Desert : g.climate[k]);
+        return false;
+      });
       return r.climates.every((c) => seen.has(NAME_ID.get(c) ?? -1));
     }
   }

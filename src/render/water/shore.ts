@@ -1,6 +1,6 @@
 import { hash2 } from '../../engine/rng';
 import { levelAt } from '../../world/elevation';
-import { Biome, climateAtIndex, Terrain } from '../../world/tiles';
+import { Biome, climateAtIndex, isArid, Terrain } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 
 /**
@@ -238,7 +238,7 @@ export class Shore {
         if (this.kind[i] !== STILL) continue;
         // the sand of the water's own shore; a desert is sand everywhere and has no beach
         this.round(x, y, BEACH_REACH, (k) => {
-          if (terrain[k] === Terrain.Sand && map.biome[k] !== Biome.Desert)
+          if (terrain[k] === Terrain.Sand && !isArid(map.biome[k]))
             this.sand[k] = Math.max(this.sand[k], this.body[i]);
         });
       }

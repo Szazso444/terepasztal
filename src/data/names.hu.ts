@@ -461,6 +461,10 @@ export const HU_NAMES = {
       name: 'Hegység',
       desc: 'Csupasz szikla, odafent hó és gleccserjég. A kőfejtők többet fejtenek; a sín drágább, a vonatok lassabban kapaszkodnak; a szivattyúk keveset találnak.',
     },
+    mesa: {
+      name: 'Táblahegyek',
+      desc: 'Vörös sziklás vidék táblahegyekkel és szurdokokkal. A kőfejtők jól fejtenek, a szivattyúk alig találnak vizet, a gőzmozdonyok többet isznak.',
+    },
   },
 } as const satisfies Record<string, Record<string, Partial<Record<string, string>>>>;
 

@@ -59,6 +59,7 @@ export const BIOME_MATERIAL: readonly number[] = [
   Material.Water, // 7 river
   Material.Sand, // 8 beach
   Material.Rock, // 9 mountain
+  Material.Desert, // 10 mesa: reads as desert until it has a material of its own
 ];
 /** The material of a biome id; plains grass for an id the table does not know. */
 export function biomeMaterial(biome: number): number {

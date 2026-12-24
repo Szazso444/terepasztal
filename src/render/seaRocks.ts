@@ -9,7 +9,7 @@
  */
 import { hash2 } from '../engine/rng';
 import { levelAt } from '../world/elevation';
-import { Biome, Terrain, type GameMap } from '../world/tiles';
+import { Biome, isArid, Terrain, type GameMap } from '../world/tiles';
 import type { BankContext, BankPiece } from './riverBank';
 import { surfaceNoise } from './terrainMaterials';
 import { shoreOf, type Shore } from './water/shore';
@@ -239,7 +239,7 @@ function cellPieces(map: GameMap, shore: Shore, cx: number, cy: number): BankPie
   /** A bed of reeds along a lake's shore, lilies before it. */
   function reeds(x: number, y: number, inland: number) {
     const climate = inland < 0 ? Biome.Plains : (map.climate?.[inland] ?? map.biome[inland]),
-      dry = climate === Biome.Desert,
+      dry = isArid(climate),
       cold = climate === Biome.Taiga;
     if (roll(1) > (dry ? 0.5 : cold ? 0.45 : 0.85)) return;
     let px = x,
