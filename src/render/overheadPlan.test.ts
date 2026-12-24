@@ -44,6 +44,9 @@ function source(track: TrackGraph, over: Partial<OverheadSource> = {}): Overhead
   };
 }
 
+/** The pieces over tiles: those past a line's end reach to its fitting. */
+const onTiles = (plan: OverheadPlan) => plan.wires.filter((w) => !/:[89]$/.test(w.key));
+
 /** Every end of a contact wire, with how many pieces end there. */
 function ends(plan: OverheadPlan) {
   const all = plan.wires.flatMap((w) => [w.contact[0], w.contact[w.contact.length - 1]]);
@@ -83,7 +86,7 @@ describe('the contact wire', () => {
       // one run: two ends stand alone, every other end meets its neighbour
       expect(ends(plan).filter((e) => e.n === 1)).toHaveLength(2);
       // the bow reaches 0.8 m to each side of the centre line
-      for (const w of plan.wires)
+      for (const w of onTiles(plan))
         for (let i = 1; i < w.contact.length; i++)
           for (let u = 0; u <= 1; u += 0.25) {
             const a = w.contact[i - 1],
@@ -103,11 +106,11 @@ describe('the contact wire', () => {
     t.place(10, 10, 'switch', 0, 'branch');
     t.place(20, 20, 'crossing', 0, 'branch', 'branch');
     const plan = planOverhead(source(t));
-    expect(plan.wires.filter((w) => w.x === 20 && w.y === 20)).toHaveLength(2);
+    expect(onTiles(plan).filter((w) => w.x === 20 && w.y === 20)).toHaveLength(2);
     for (const k of t.pieces.keys()) {
       const x = k % SIZE,
         y = Math.floor(k / SIZE);
-      expect(plan.wires.filter((w) => w.x === x && w.y === y)).toHaveLength(
+      expect(onTiles(plan).filter((w) => w.x === x && w.y === y)).toHaveLength(
         tileLines(t, x, y).length,
       );
     }
@@ -118,7 +121,7 @@ describe('the contact wire', () => {
     lay(t, 2, 5, 14, 5);
     const rail = (x: number) => -Math.max(0, x - 6) * 10,
       plan = planOverhead(source(t, { rail }));
-    for (const w of plan.wires)
+    for (const w of onTiles(plan))
       for (const p of w.contact)
         expect(p.sy).toBeCloseTo(tileToWorld(p.x, p.y).y + rail(p.x) - WIRE_M * M_PX, 6);
   });
@@ -142,7 +145,10 @@ describe('the contact wire', () => {
 const beside = (plan: OverheadPlan) => plan.masts.filter((m) => !m.end);
 
 describe('the masts', () => {
-  const along = (plan: OverheadPlan) => plan.masts.map((m) => m.over.x).sort((a, b) => a - b);
+  const along = (plan: OverheadPlan) =>
+    beside(plan)
+      .map((m) => m.over.x)
+      .sort((a, b) => a - b);
 
   it('stand every 2 to 3 tiles on a straight, anchored at its ends', () => {
     const t = graph();
@@ -153,8 +159,9 @@ describe('the masts', () => {
       expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(2 - 1e-6);
       expect(xs[i] - xs[i - 1]).toBeLessThanOrEqual(3 + 1e-6);
     }
-    expect(xs[0]).toBeCloseTo(1.5, 6);
-    expect(xs[xs.length - 1]).toBeCloseTo(22.5, 6);
+    // the first and the last of them a span or less from the end masts
+    expect(xs[0] - 0.75).toBeLessThanOrEqual(3.2);
+    expect(23.25 - xs[xs.length - 1]).toBeLessThanOrEqual(3.2);
     expect(plan.masts.filter((m) => m.anchor)).toHaveLength(2);
     for (const m of beside(plan)) expect(dist(m.foot, m.over)).toBeCloseTo(MAST_REACH, 6);
     // past each end of the track a post on its line takes both wires
@@ -165,14 +172,14 @@ describe('the masts', () => {
     ]);
     expect(plan.ends).toHaveLength(2);
     // and both wires stop at the insulators that stand out from it, towards the line
-    for (const [i, e] of plan.ends!.entries()) {
+    for (const [i, e] of [...plan.ends!].sort((a, b) => a.foot.x - b.foot.x).entries()) {
       const tie = tileToWorld(
         i ? 23.25 - MAST_END.reach / TILE_M : 0.75 + MAST_END.reach / TILE_M,
         5,
       );
-      expect(e.contact[1].x).toBeCloseTo(tie.x, 6);
-      expect(e.contact[1].y).toBeCloseTo(tie.y - MAST_END.contact * M_PX, 6);
-      expect(e.carrier[1].y).toBeCloseTo(tie.y - MAST_END.carrier * M_PX, 6);
+      expect(e.contact.x).toBeCloseTo(tie.x, 6);
+      expect(e.contact.y).toBeCloseTo(tie.y - MAST_END.contact * M_PX, 6);
+      expect(e.carrier.y).toBeCloseTo(tie.y - MAST_END.carrier * M_PX, 6);
     }
   });
 

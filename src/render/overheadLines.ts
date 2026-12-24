@@ -237,14 +237,12 @@ export class OverheadLines {
         this.file(this.byTile, stay, stay.at);
       }
     }
-    for (const e of plan.ends ?? []) {
-      const sig = JSON.stringify([e.contact, e.carrier, e.live, e.cap]);
-      const item = this.keep(seen, `t:${e.key}`, sig, () => this.tail(e));
-      this.file(this.byTile, item, item.at);
-      // the post's picture has the insulators; without it they are drawn
-      if (!this.atlas?.has(mastEndFrame(0)))
-        this.keep(seen, `u:${e.key}`, sig, () => this.shackles(e));
-    }
+    // the end mast's picture has the insulators; without it they are drawn
+    if (!this.atlas?.has(mastEndFrame(0)))
+      for (const e of plan.ends ?? [])
+        this.keep(seen, `u:${e.key}`, JSON.stringify([e.contact, e.carrier, e.cap]), () =>
+          this.shackles(e),
+        );
     for (const a of plan.anchors ?? []) {
       const sig = JSON.stringify([a.contact, a.carrier, a.live, a.cap]);
       this.keep(seen, `n:${a.key}`, sig, () => this.anchor(a));
@@ -462,32 +460,10 @@ export class OverheadLines {
     };
   }
 
-  /** The two wires going on from the last bracket to the mast. */
-  private tail(e: WireEnd): Omit<Item, 'sig'> {
-    const wire = e.live ? WIRE_LIVE : WIRE_DEAD;
-    return {
-      view: this.stroked(
-        [
-          { pts: e.contact, width: WEIGHT.contact },
-          { pts: e.carrier, width: WEIGHT.carrier },
-        ],
-        wire,
-      ),
-      wire,
-      z: depthKey(e.at.x, e.at.y, WIRE_LAYER) + 0.001,
-      way: 'over',
-      at: [e.at],
-      want: NaN,
-      tunnel: false,
-      cap: e.cap,
-      wide: true,
-    };
-  }
-
   /** The insulators that two wires end on, close before their mast. */
   private shackles(e: WireEnd): Omit<Item, 'sig'> {
     const g = this.layer.addChild(new Graphics({ cullable: true }));
-    for (const [, to] of [e.contact, e.carrier]) drawInsulator(g, to.x, to.y);
+    for (const to of [e.contact, e.carrier]) drawInsulator(g, to.x, to.y);
     return {
       view: g,
       z: depthKey(e.foot.x, e.foot.y, MAST_LAYER) + 0.004,
@@ -666,11 +642,6 @@ export function ghostOverhead(plan: OverheadPlan): Container {
   const g = new Container(),
     strokes: Stroke[] = [];
   for (const w of plan.wires) strokes.push(...wireStrokes(w));
-  for (const e of plan.ends ?? [])
-    strokes.push(
-      { pts: e.contact, width: WEIGHT.contact },
-      { pts: e.carrier, width: WEIGHT.carrier },
-    );
   for (const m of plan.masts) {
     strokes.push({ pts: [m.base, { x: m.base.x, y: m.base.y - MAST_M * M_PX }], width: 2 });
     for (const pts of m.arm) strokes.push({ pts, width: WEIGHT.bracket });
