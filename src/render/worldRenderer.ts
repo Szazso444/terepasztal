@@ -3503,7 +3503,8 @@ export class WorldRenderer {
     const building = this.setSpriteFrame(s, frame);
     this.seatOnRail(s, id, x, y, dx, dy);
     s.zIndex = this.sortAmongEquals(id, depthKey(x, y, layer), foot);
-    if (isPost(frame)) {
+    // the wooden poles are no steel: they take the night as the houses do
+    if (isPost(frame) && !frame.startsWith('structures/power_line')) {
       s.label = 'post';
       setOwnTint(s, steelNight(this.trackNight), steelShare(this.trackNight));
     }
