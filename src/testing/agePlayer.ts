@@ -72,6 +72,8 @@ const RESERVES: Record<string, number> = {
 };
 /** makers of a building material a town goes to while it waits for it */
 const MATERIAL_MAKERS = 6;
+/** trains that call at a town's warehouse */
+const HAULERS = 2;
 /** most towns */
 const MAX_TOWNS = 4;
 
@@ -618,9 +620,15 @@ export class AgePlayer extends ObedientPlayer {
         }
       }
     }
+    // two trains carry the town's goods: with more of them the goods are mostly on the road
+    let hauling = this.w.fleet.trains.filter((v) =>
+      v.schedule.some((p) => p.stationId === wh.id),
+    ).length;
     for (const l of lines)
       for (const train of trainsOn(l.tiles)) {
+        if (hauling >= HAULERS) return;
         if (train.schedule.some((p) => p.stationId === wh.id)) continue;
+        hauling++;
         const depot = train.schedule.filter((p) => b.stationById(p.stationId)?.def.depot);
         const yards = train.schedule.filter((p) => !depot.includes(p));
         const stop = { ...defaultStop(wh.id), unload: 'none' as const, waitFull: false };
@@ -868,6 +876,24 @@ export class AgePlayer extends ObedientPlayer {
           .join(' ');
       })
       .join(' / ');
+  }
+  /** The open sites and what they still want, for a report. */
+  siteWants(): string {
+    const b = this.w.builder;
+    const out: string[] = [];
+    for (const [name, work] of [
+      ...b.stations.map((v) => [v.def.id, v.work] as const),
+      ...[...b.buildings.values()].map((v) => [v.id, v.work] as const),
+      ...[...this.w.houses.houses.values()].map((v) => ['house', v.work] as const),
+    ]) {
+      if (!work?.site) continue;
+      const want = Object.entries(work.site.need)
+        .map(([g, v]) => [g, Math.ceil(v - (work.site!.got[g] ?? 0))] as const)
+        .filter(([, v]) => v > 0)
+        .map(([g, v]) => `${v} ${g}`);
+      out.push(`${name}(${want.join(' ') || 'building'})`);
+    }
+    return out.join(' ');
   }
   /** The global stock (or the depot's), for a report. */
   bankStocks(): string {

@@ -43,6 +43,7 @@ it('plays for the ages', () => {
       (goal ? `served ${served[goal.level]}/${goal.target} (level ${goal.level}+) ` : '') +
       `served by level ${served.slice(1, 5).join('/')} houses ${JSON.stringify(levels)} ` +
       `residents ${w.houses.residentsTotal()} trains ${w.fleet.trains.length} towns ${p.townCount}\n` +
+      `  sites ${p.siteWants() || 'none'}\n` +
       `  lacking ${JSON.stringify(p.lacking())} waiting "${p.waiting}"\n` +
       `  town ${p.townStocks()}\n  depot ${p.bankStocks()} delivered ${Math.round(p.res.delivered.at(-1) ?? 0)} town sales ${Math.round(p.soldFor)}\n  ${p.census()}`
     );
