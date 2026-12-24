@@ -500,6 +500,19 @@ export function blockerWords(
     }
     case 'yard': {
       const name = stationDef(b.defId).name;
+      const gauge = consistGauge([...goal.locos, ...goal.wagons].map(itemDef));
+      const cls = gauge === 'narrow' || gauge === 'maglev' ? gauge : 'branch';
+      // no ground for it along these rails: they are run on to some
+      const rails =
+        !stationDef(b.defId).depot && names.needsTrack?.(goal)
+          ? trackButton(goal, b.depotId, cls, names)
+          : null;
+      if (rails)
+        return {
+          text: S.oneMoreYard(linkToken('stationDef', b.defId, name)),
+          tone: 'short',
+          button: rails,
+        };
       return {
         text: S.oneMoreYard(linkToken('stationDef', b.defId, name)),
         tone: 'short',

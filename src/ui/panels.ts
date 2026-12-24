@@ -183,6 +183,8 @@ export interface PlayUiDomains {
   namePrompt: NamePrompt;
   /** the simulation commands panels change trains, stations, signals, trade and pulls through */
   commands: Commands;
+  /** the buy box of a chunk for sale */
+  buyChunk(i: number): unknown;
   /** the build controller the toolbar and the selection panels drive */
   build: BuildController;
   tooltip: Tooltip;
@@ -1151,6 +1153,10 @@ export function createPlayUi(
       if (dep) lookAt(dep.cx + 0.5, dep.cy + 0.5);
       toolbar.bar.openCategory('track');
       toolbar.bar.setGroup(act.cls);
+    } else if (act.kind === 'land') {
+      d.screens.close();
+      lookAt(act.at.x + 0.5, act.at.y + 0.5);
+      d.buyChunk(act.chunk);
     } else if (act.kind === 'layLine') {
       const { goal } = loop;
       const line = goal && d.commands.act(() => loop.layGateLine(goal));

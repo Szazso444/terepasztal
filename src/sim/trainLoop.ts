@@ -28,7 +28,7 @@ import {
   type TrainGoal,
   stationPrice,
 } from './trainGoal';
-import { goalStop } from './stopSpots';
+import { goalStop, wantsStop } from './stopSpots';
 import { broughtPerDay, TrainRewards, type Replaced, type TrainReward } from './trainReward';
 import { quickStops } from './autoStops';
 import { gameMode } from './gameMode';
@@ -260,7 +260,14 @@ export class TrainLoop {
     const length = fleet.consistLength(goal.locos, goal.wagons);
     const cls = gauge === 'narrow' ? 'narrow' : 'branch';
     // a longer train in an old one's place: the rails of its own gate run on
-    const room = this.plan(goal).blockers.find((b) => b.kind === 'room');
+    const { blockers } = this.plan(goal);
+    const room = blockers.find((b) => b.kind === 'room');
+    // rails that pass good ground for the station it needs come before a plain straight
+    if (!room && wantsStop(this, goal)) {
+      const line = goalStop(this, goal).line;
+      if (line) return line;
+    }
+    if (!room && blockers.some((b) => b.kind === 'yard')) return null;
     const gates =
       room?.kind === 'room'
         ? room.gate

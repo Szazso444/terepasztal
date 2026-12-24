@@ -325,6 +325,8 @@ export class ObedientPlayer extends LoopPlayer {
   private tryStation(id: string, t: Tile) {
     const b = this.w.builder;
     if (!this.standsOn(t, id)) return false;
+    // the number at the pointer says it: nobody puts down a yard that makes next to nothing
+    if (stationDef(id).terrain && this.factor(t, id) < 0.25) return false;
     for (const rot of [0, 1, 2, 3]) {
       if (!b.checkStation(t.x, t.y, id, rot).ok) continue;
       const s = b.placeStation(t.x, t.y, id, rot);
@@ -602,6 +604,13 @@ export class ObedientPlayer extends LoopPlayer {
   }
   /** The card's one press: the track the game lays for the goal out of a gate. */
   private layOut(goal: TrainGoal, depotId: number): boolean {
+    // the card names the price of the rails: what is short is bought, as for any track
+    const planned = this.loop.gateLine(goal);
+    if (planned && !planned.affordable)
+      for (const [id, v] of Object.entries(planned.cost)) {
+        const lack = Math.ceil(v - this.bank.get(id));
+        if (lack > 0) this.purchase(id, lack);
+      }
     const laid = this.loop.layGateLine(goal);
     if (!laid) return false;
     const depot = this.w.builder.stationById(depotId)!;
@@ -732,6 +741,14 @@ export class ObedientPlayer extends LoopPlayer {
         return fix.next ? this.fix(fix.next) : this.place(fix.maker, fix.defId);
       case 'more':
         return this.place(fix.maker, fix.defId);
+      case 'land': {
+        const { regions, economy } = this.w;
+        const price = regions.price(fix.chunk);
+        if (!economy.spend(price)) return 'no money for land';
+        regions.own(fix.chunk);
+        this.act(`bought land for ${Math.round(price)}`);
+        return 'bought land';
+      }
       case 'buy':
       case 'sell': {
         const { trade, economy } = this.w;
@@ -756,7 +773,7 @@ export class ObedientPlayer extends LoopPlayer {
               ? 'refuel'
               : fix.kind === 'build' || fix.kind === 'more'
                 ? `${fix.kind} ${fix.defId}`
-                : fix.kind === 'buy' || fix.kind === 'sell'
+                : fix.kind === 'land' || fix.kind === 'buy' || fix.kind === 'sell'
                   ? `${fix.kind} ${fix.good}`
                   : 'wait';
     if (fix.kind === 'fuel') return own;
@@ -805,6 +822,7 @@ export class ObedientPlayer extends LoopPlayer {
         const marked = goalStop(this.loop, goal);
         if (marked.defId === b.defId && marked.spots.some((t) => this.tryStation(b.defId, t)))
           return 'placed';
+        if (this.layOut(goal, b.depotId)) return 'laid track';
         const depot = this.w.builder.stationById(b.depotId)!;
         // beside the rails there are, else at the end of new ones
         const beside = this.own
@@ -851,6 +869,10 @@ export class ObedientPlayer extends LoopPlayer {
     return true;
   }
 
+  private scarcest(goal: TrainGoal) {
+    return this.loop.allRows(goal).find((r) => r.short > 0);
+  }
+
   /** no yard could be placed: goals that ask for one are passed over until then, s */
   private noYard = 0;
 
@@ -892,7 +914,14 @@ export class ObedientPlayer extends LoopPlayer {
     const b =
       early ??
       [...plan.blockers].sort((x, y) => BLOCKERS.indexOf(x.kind) - BLOCKERS.indexOf(y.kind))[0];
-    if (b) return this.say(`step: ${b.kind} ${'defId' in b ? b.defId : ''}`, this.blocker(b, goal));
+    if (b) {
+      const did = this.blocker(b, goal);
+      this.say(`step: ${b.kind} ${'defId' in b ? b.defId : ''}`, did);
+      // what cannot be paid yet: the card names the scarcest of what the way takes, and its source
+      const lack = did.startsWith('cannot') && this.loop.goal === goal && this.scarcest(goal);
+      if (lack) this.fix(this.loop.advice(lack.id, lack.need).fix);
+      return;
+    }
     const row = plan.rows.find((r) => r.short > 0);
     if (!row) return this.say('nothing short, not ready', '-');
     const advice: SupplyAdvice = this.loop.advice(row.id, row.need);

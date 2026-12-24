@@ -28,6 +28,8 @@ export type AdviceAct =
     }
   | { kind: 'buy'; good: string; units: number }
   | { kind: 'sell'; good: string; units: number }
+  /** buy this chunk; the camera goes to `at` on it */
+  | { kind: 'land'; chunk: number; at: { x: number; y: number } }
   | { kind: 'depot' }
   | { kind: 'workshop' }
   /** give a running train the stop at this station (`TrainLoop.serve`) */
@@ -117,6 +119,11 @@ export function fixButton(fix: Fix): AdviceWords['button'] {
         label: STR.supply.sell(unitsOf(fix.good, fix.units), fmtMoney(fix.money)),
         act: { kind: 'sell', good: fix.good, units: fix.units },
       };
+    case 'land':
+      return {
+        label: STR.supply.buyLand(fmtMoney(fix.money)),
+        act: { kind: 'land', chunk: fix.chunk, at: fix.at },
+      };
     case 'fuel':
       return fixButton(fix.next);
     case 'wait':
@@ -192,6 +199,8 @@ export function adviceWords(a: SupplyAdvice): AdviceWords {
     }
     case 'more':
       return say(S.slow(good, kindLink(fix.maker, fix.defId)), 'wait');
+    case 'land':
+      return say(S.noFreeGround(good), 'short');
     case 'buy':
       return say(S.canBuy(mark(fix.good)), 'short');
     case 'sell':

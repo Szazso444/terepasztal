@@ -4,6 +4,7 @@
  * stands in the way, and `buildGoal` builds it. Everything here is typed data, no text; the goal
  * itself is kept on `Crafting` (`goal`, `saved`) and travels in the save's `crafting` block.
  */
+import { gateToUse } from './stopSpots';
 import type { Cost, Gauge } from '../data/content';
 import { BASIC_WAGONS, craftTier, lineOpen, type Crafting } from '../gacha/crafting';
 import type { Inventory } from '../gacha/inventory';
@@ -367,7 +368,17 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
       if (old) runs = true;
       else if (!lineFor(depot, models, deps.fleet))
         blockers.push({ kind: 'stop', depotId: depot.id });
-      else if (needsOwnLine(depot, deps))
+      else if (
+        needsOwnLine(depot, deps) &&
+        // with no ground such a line could reach, a passing loop is the way (`TrainLoop.passingLoop`)
+        (!goal.locos.length ||
+          gateToUse(
+            depot,
+            Math.ceil(deps.fleet.consistLength(goal.locos, goal.wagons)),
+            goal,
+            deps,
+          ))
+      )
         blockers.push({ kind: 'stop', depotId: depot.id, own: true });
     }
   }

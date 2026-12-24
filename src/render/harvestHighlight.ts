@@ -17,9 +17,9 @@ import type { GameMap } from '../world/tiles';
 /** A counted tile's fill: the UI's cyan (`--cyan` in src/ui/style.css). */
 export const LIT_COLOR = 0x66ccd6;
 /** How strongly a tile the station would claim is lit. */
-export const LIT_ALPHA = 0.42;
+export const LIT_ALPHA = 0.36;
 /** Ground that belongs to another harvester: the fill, and the line round each territory. */
-export const OWNED = { fill: 0xb4622d, alpha: 0.4, line: 0xf0a35a } as const;
+export const OWNED = { fill: 0xd9702a, alpha: 0.34, line: 0xf0a35a } as const;
 /** A good free place: the mark on its tile, on the player's land and on land for sale. */
 export const SPOT = { own: 0x66ccd6, buy: 0xf2c84b } as const;
 /** The claim running over the tiles as a station is placed: seconds a tile step and a tile's glow. */
@@ -79,9 +79,8 @@ const STRAIGHT = DIRS.filter((d) => (DIR_DX[d] === 0) !== (DIR_DY[d] === 0));
  * own tile's top face. With a harvester's tool in hand `land` shows, under them, the ground other
  * harvesters own, a line round each territory, and marks on the best free places with what a
  * station there would make a week. The station's own tile never counts,
- * so it is never lit. The layer sits between the night overlay and the objects, so the night does
- * not darken it and objects, trains, stations and the hover outline draw over it. It is drawn
- * again only when the tile it lights changes.
+ * so it is never lit. The layers lie over everything that stands, as trees hide the ground of a
+ * forest, and over the night. They are drawn again only when what they show changes.
  */
 export class HarvestHighlight {
   readonly layer = new Graphics();
@@ -189,7 +188,7 @@ export class HarvestHighlight {
       for (const t of tiles)
         for (const d of STRAIGHT)
           if (!mine(t.x + DIR_DX[d], t.y + DIR_DY[d])) this.side(g, t.x, t.y, d);
-      g.stroke({ color: OWNED.line, width: 2, alpha: 0.9 });
+      g.stroke({ color: OWNED.line, width: 3, alpha: 0.95 });
     }
     for (const p of src.best(defId)) {
       const color = p.toBuy ? SPOT.buy : SPOT.own;
