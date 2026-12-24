@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { Rng } from '../engine/rng';
+import { hash2, type Rng } from '../engine/rng';
 import { STR } from '../strings';
 import { BIOME_DEFS, biomeDef } from '../sim/biomes';
 import {
-  HARVEST_FLOOR,
   HARVEST_RADIUS,
   MAX_LEVEL,
   STATION_DEFS,
   harvestBreakdown,
+  territoryCap,
   weeklyOutput,
   type HarvestBreakdown,
 } from '../sim/stations';
@@ -23,17 +23,16 @@ import {
   plain,
   richText,
   type Block,
-  type DimPart,
   type Inline,
   type Parts,
   type TermPart,
 } from './tooltipDoc';
-import { contribution, multiplier, weekly } from './tooltipFormat';
+import { multiplier, weekly } from './tooltipFormat';
 
 /** Every station that harvests, the Full chain's included. */
 const HARVESTERS = STATION_DEFS.filter((d) => d.terrain);
 const WEEKLY = weeklyOutput(1, 1, { productionMul: 1 });
-/** The station sits in the middle, so every ring lies on the map. */
+/** The station sits in the middle, so its whole square lies on the map. */
 const SIDE = 2 * HARVEST_RADIUS + 3;
 const MID = HARVEST_RADIUS + 1;
 
@@ -46,7 +45,6 @@ const biomeId = (id: string) => {
 
 type Row = Extract<Block, { kind: 'row' }>;
 const isNum = (p: Inline): p is { num: string } => typeof p !== 'string' && 'num' in p;
-const isDim = (p: Inline): p is DimPart => typeof p !== 'string' && 'dim' in p;
 const isTerm = (p: Inline): p is TermPart => typeof p !== 'string' && 'term' in p;
 const nums = (parts: Parts) => parts.filter(isNum).map((p) => p.num);
 const rowsOf = (doc: readonly Block[]) => doc.filter((b): b is Row => b.kind === 'row');
@@ -76,8 +74,10 @@ function breakdown(
   season: Season = 'spring',
   productionMul = 1,
   level = 1,
+  taken?: (x: number, y: number) => boolean,
 ): HarvestBreakdown {
-  const b = harvestBreakdown(map, MID, MID, defId, level, season, { productionMul });
+  const rules = { productionMul };
+  const b = harvestBreakdown(map, MID, MID, defId, level, season, rules, undefined, taken);
   expect(b, `${defId} harvests`).not.toBeNull();
   return b!;
 }
@@ -87,16 +87,14 @@ const cargoOf = (defId: string) =>
 const rows = (b: HarvestBreakdown) => harvestRows(b, cargoOf(b.defId), WEEKLY);
 
 /**
- * The rows, read back in the order they must come in: one per ring with matching ground, then
- * Placement, the biome, the Season and Game tuning rows where present, and the total. Fails on a
- * row out of its place.
+ * The rows, read back in the order they must come in: the ground, the Taken, biome, Season and
+ * Game tuning rows where present, and the total. Fails on a row out of its place.
  */
 function read(doc: readonly Block[]) {
   const all = rowsOf(doc);
   let i = 0;
-  const ring: Row[] = [];
-  while (i < all.length && plain(all[i].label) !== STR.placing.placement) ring.push(all[i++]);
-  const placement = all[i++];
+  const ground = all[i++];
+  const taken = plain(all[i]?.label ?? []) === STR.placing.taken ? all[i++] : null;
   const biome = all[i++];
   const season = Object.values(STR.placing.season).includes(plain(all[i]?.label ?? []))
     ? all[i++]
@@ -104,13 +102,13 @@ function read(doc: readonly Block[]) {
   const tuning = plain(all[i]?.label ?? []) === STR.placing.tuning ? all[i++] : null;
   const total = all[i++];
   expect(i, 'no rows after the total').toBe(all.length);
-  return { ring, placement, biome, season, tuning, total };
+  return { ground, taken, biome, season, tuning, total };
 }
 
 /** A random site: ground of every kind in random places, a random biome, season and tuning. */
 function site(rng: Rng) {
   const def = rng.pick(HARVESTERS);
-  // one terrain is common, so a site may be sparse, dense or held at a bound
+  // one terrain is common, so a site may be sparse, part or full
   const common = rng.int(0, 6);
   const density = rng.pick([0, 0.1, 0.5, 0.9, 1]);
   const map = emptyMap(1, SIDE, SIDE, Terrain.Water);
@@ -123,8 +121,14 @@ function site(rng: Rng) {
     season: rng.pick(SEASONS),
     productionMul: rng.pick([1, 1, 0.5, 2, rng.range(0.1, 5)]),
     level: rng.int(1, MAX_LEVEL),
+    // another harvester holds this share of the ground, picked tile by tile
+    held: rng.pick([0, 0, 0.3, 1]),
+    heldSeed: rng.int(0, 0xffff),
   };
 }
+const takenOf = (s: Site) => (x: number, y: number) => hash2(x, y, s.heldSeed) < s.held;
+const ofSite = (s: Site) =>
+  breakdown(s.map, s.defId, s.season, s.productionMul, s.level, takenOf(s));
 type Site = ReturnType<typeof site>;
 const format = (s: Site) =>
   JSON.stringify({
@@ -195,90 +199,47 @@ describe('the placing tooltip', () => {
 });
 
 describe('the yield rows', () => {
-  it('give one row per distance with matching ground, nearest first, its count and share', () => {
+  it('give the tiles claimed of a full territory, green from plenty up, a star when full', () => {
+    let stars = 0;
     forAll(
       site,
       (s) => {
-        const b = breakdown(s.map, s.defId, s.season, s.productionMul, s.level);
-        const { ring } = read(rows(b));
-        const counted = b.rings.filter((r) => r.n > 0);
-        expect(ring).toHaveLength(counted.length);
-        const phrase = STR.tile.phrase[b.terrain];
-        ring.forEach((r, i) => {
-          const { n, d, contribution: c } = counted[i];
-          expect(nums(r.label), 'the count, then the distance').toEqual([String(n), String(d)]);
-          // one tile is named in the singular, more in the plural
-          expect(r.label).toContain(n === 1 ? phrase.one : phrase.many);
-          expect(r.label).not.toContain(n === 1 ? phrase.many : phrase.one);
-          expect(r.value).toEqual([{ num: contribution(c) }]);
-          expect(r.tone, 'a ring row has no colour').toBeUndefined();
-        });
+        const b = ofSite(s);
+        const { ground } = read(rows(b));
+        expect(plain(ground.label)).toBe(STR.tile.phrase[b.terrain].many);
+        expect(nums(ground.value), 'tiles, then the cap').toEqual([
+          String(b.tiles),
+          String(territoryCap(s.defId)),
+        ]);
+        expect(ground.value.includes(' ★')).toBe(b.tiles === b.cap);
+        expect(ground.tone).toBe(b.factor >= 1 ? 'good' : 'bad');
+        if (b.tiles === b.cap) stars++;
       },
       { format },
     );
+    expect(stars, 'some territory was full').toBeGreaterThan(0);
   });
 
-  it('name a single tile in the singular and several in the plural', () => {
-    // one grass tile beside the farm, three two away
-    const b = breakdown(
-      mapWith(
-        Terrain.Water,
-        [
-          [1, 0],
-          [2, 0],
-          [0, 2],
-          [-2, -2],
-        ],
-        Terrain.Grass,
-      ),
-    );
-    const { ring } = read(rows(b));
-    expect(ring.map((r) => plain(r.label))).toEqual([
-      STR.placing.ring
-        .replace('{n}', '1')
-        .replace('{tiles}', STR.tile.phrase.grass.one)
-        .replace('{d}', '1'),
-      STR.placing.ring
-        .replace('{n}', '3')
-        .replace('{tiles}', STR.tile.phrase.grass.many)
-        .replace('{d}', '2'),
-    ]);
-    expect(ring.map((r) => nums(r.value))).toEqual([['+0.50'], ['+1.00']]);
-  });
-
-  it('show Placement green from 1 up and red below, and say when it is held at a bound', () => {
+  it('name the tiles another harvester holds in red, only when there are any', () => {
+    const seen = { some: 0, none: 0 };
     forAll(
       site,
       (s) => {
-        const b = breakdown(s.map, s.defId, s.season, s.productionMul);
-        const { placement } = read(rows(b));
-        expect(plain(placement.label)).toBe(STR.placing.placement);
-        expect(placement.tone).toBe(b.factor >= 1 ? 'good' : 'bad');
-        expect(nums(placement.value)).toEqual([multiplier(b.factor)]);
-        const held = placement.value.filter(isDim).map((p) => p.dim);
-        expect(held).toEqual(
-          b.clamped === 'ceil'
-            ? [STR.placing.atMost]
-            : b.clamped === 'floor'
-              ? [STR.placing.atLeast]
-              : [],
-        );
+        const b = ofSite(s);
+        const { taken } = read(rows(b));
+        if (b.taken === 0) {
+          seen.none++;
+          expect(taken).toBeNull();
+        } else {
+          seen.some++;
+          expect(nums(taken!.value)).toEqual([String(b.taken)]);
+          expect(taken!.tone).toBe('bad');
+        }
       },
       { format },
     );
-  });
-
-  it('hold Placement at its ceiling on dense ground and at its floor on none', () => {
-    const dense = read(rows(breakdown(mapWith(Terrain.Grass, [], Terrain.Grass)))).placement;
-    expect(dense.value).toEqual([{ dim: STR.placing.atMost }, ' ', { num: '×1.60' }]);
-    expect(dense.tone).toBe('good');
-    const none = read(rows(breakdown(mapWith(Terrain.Water, [], Terrain.Grass)))).placement;
-    expect(none.value).toEqual([
-      { dim: STR.placing.atLeast },
-      ' ',
-      { num: `×${HARVEST_FLOOR.toFixed(2)}` },
-    ]);
-    expect(none.tone).toBe('bad');
+    expect(seen.some).toBeGreaterThan(0);
+    expect(seen.none).toBeGreaterThan(0);
   });
 
   it('name the biome of the station tile as a term, green above 1, red below, plain at 1', () => {
@@ -335,7 +296,7 @@ describe('the yield rows', () => {
     forAll(
       site,
       (s) => {
-        const b = breakdown(s.map, s.defId, s.season, s.productionMul, s.level);
+        const b = ofSite(s);
         const { total } = read(rows(b));
         expect(total.total).toBe(true);
         expect(nums(total.value)).toEqual([weekly(b.perWeek)]);
@@ -364,6 +325,11 @@ describe('the yield rows', () => {
 });
 
 describe('the yield label', () => {
+  it('stars a full territory and no other', () => {
+    expect(yieldLabel(37.4, true)).toBe(`${yieldLabel(37.4)} ★`);
+    expect(yieldLabel(37.4)).not.toContain('★');
+  });
+
   it('is the weekly yield in whole units', () => {
     forAll(
       (rng) => rng.pick([0, 0.49, 0.5, 4.5, 37.5, rng.range(0, 400), rng.range(0, 400)]),

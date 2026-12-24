@@ -1,3 +1,4 @@
+import { Terrain } from '../world/tiles';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
 import { rules, DEFAULT_RULES, daySeconds, weekSeconds } from './rules';
@@ -1558,6 +1559,8 @@ describe('on Easy', () => {
     line(w, 2, 30, 90);
     const hall = station(w, 'town', 20, 29);
     const depot = station(w, 'depot', 6, 24);
+    // trees behind each lumber yard: one with none in reach makes nothing
+    for (const x of [24, 80]) w.map.terrain[27 * w.map.w + x] = Terrain.Forest;
     const inTown = station(w, 'lumber', 24, 29);
     const outside = station(w, 'lumber', 80, 29);
     w.towns.refresh();

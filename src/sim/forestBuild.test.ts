@@ -8,12 +8,11 @@ import { Builder, DECOR_DEFS } from './build';
 import { BUILDING_DEFS } from './buildings';
 import { Economy } from './economy';
 import {
-  HARVEST_CEIL,
-  HARVEST_FLOOR,
+  fullFactor,
   HARVEST_RADIUS,
   STATION_DEFS,
   stationFootprint,
-  terrainFactorAt,
+  territoryCap,
 } from './stations';
 import { DEFAULT_RULES, rules } from './rules';
 import { LAST_AGE } from './ages';
@@ -52,6 +51,13 @@ function world(fill: Terrain, game = false) {
 }
 const at = (map: GameMap, x: number, y: number) => map.terrain[y * map.w + x] as Terrain;
 
+const GROUND_OF = {
+  grass: Terrain.Grass,
+  forest: Terrain.Forest,
+  rock: Terrain.Rock,
+  sand: Terrain.Sand,
+} as const;
+
 /** Everything a station, works or decor needs besides the ground, laid around (X, Y). */
 function meetOtherRules(
   map: GameMap,
@@ -65,6 +71,9 @@ function meetOtherRules(
     // water on the side away from the track, for a station that asks for it
     if (def.needsWater) map.terrain[Y * map.w + X + 1] = Terrain.Water;
     waterBehind(map, def, X, Y);
+    // a harvester is refused with no tile of its ground in reach: one, clear of what is built
+    const ground = def.terrain && def.terrain !== 'water' ? GROUND_OF[def.terrain] : null;
+    if (ground !== null) map.terrain[(Y - 3) * map.w + X - 3] = ground;
   } else if (kind === 'works') {
     const def = BUILDING_DEFS.find((d) => d.id === id)!;
     if (def.deposit)
@@ -132,10 +141,12 @@ describe('building on forest', () => {
     const yard = builder.placeStation(X, Y, 'lumber')!;
     expect(yard).not.toBeNull();
     const factor = yard.terrainFactor;
-    expect(factor).toBe(terrainFactorAt(map, X, Y, 'lumber'));
+    // the patch is 4 columns over the 9 rows of its square, each tile the same share
+    const patch = HARVEST_RADIUS * (2 * HARVEST_RADIUS + 1);
+    expect(factor).toBeCloseTo((patch / territoryCap('lumber')) * fullFactor('lumber'), 12);
     // within the bounds, so one forest tile more or less would show
-    expect(factor).toBeGreaterThan(HARVEST_FLOOR);
-    expect(factor).toBeLessThan(HARVEST_CEIL);
+    expect(factor).toBeGreaterThan(0);
+    expect(factor).toBeLessThan(fullFactor('lumber'));
 
     // a farm, a works and a decor on forest tiles within its radius, the trees cleared under them
     // as the game clears them
@@ -157,7 +168,7 @@ describe('building on forest', () => {
     }
     builder.refreshHarvest();
     expect(yard.terrainFactor).toBe(factor);
-    expect(terrainFactorAt(map, X, Y, 'lumber')).toBe(factor);
+    expect(builder.harvestFactor(X, Y, 'lumber')).toBe(factor);
   });
 
   it('prices as before: a station pays the clearing, a works and a decor pay what they do on grass', () => {

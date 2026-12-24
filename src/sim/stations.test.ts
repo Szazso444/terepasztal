@@ -9,12 +9,14 @@ import {
   resetStationIds,
   stationDef,
   stationSpan,
-  terrainFactorAt,
+  territoryCap,
+  fullFactor,
+  HARVEST_FULL,
   weeklyOutput,
   type HarvestBreakdown,
   type StationJSON,
-  HARVEST_FLOOR,
 } from './stations';
+import { Territory } from './territory';
 import { rules, DEFAULT_RULES, weekSeconds } from './rules';
 import { SEASONS, productionMul, seasonOf, setSeasonOffset, type Season } from './weather';
 import { biomeAt, biomeDef } from './biomes';
@@ -305,36 +307,6 @@ const HARVESTERS = STATION_DEFS.filter((d) => d.terrain);
  */
 const TERRAINS = TERRAIN_NAMES.map((_, i) => i as Terrain);
 
-/**
- * terrainFactorAt as it stood before the harvest breakdown, kept as the oracle: every placed
- * station, and every save on load, got its factor from it. The one change since is #377's: rock
- * stations count mountain tiles too.
- */
-function factorBefore(map: GameMap, x: number, y: number, defId: string): number {
-  const want = stationDef(defId).terrain;
-  if (!want) return 1;
-  const match = (t: Terrain) =>
-    want === 'grass'
-      ? t === Terrain.Grass
-      : want === 'forest'
-        ? t === Terrain.Forest
-        : want === 'rock'
-          ? t === Terrain.Rock || t === Terrain.Hill || t === Terrain.Mountain
-          : want === 'sand'
-            ? t === Terrain.Sand
-            : t === Terrain.Water;
-  let sum = 0;
-  for (let dy = -4; dy <= 4; dy++)
-    for (let dx = -4; dx <= 4; dx++) {
-      if (!dx && !dy) continue;
-      if (!inBounds(map, x + dx, y + dy)) continue;
-      if (!match(terrainAt(map, x + dx, y + dy))) continue;
-      const d = Math.max(Math.abs(dx), Math.abs(dy));
-      sum += 1 / (1 + d);
-    }
-  return Math.max(HARVEST_FLOOR, Math.min(1.6, sum / 12));
-}
-
 /** The level table a kind produces by: food and passengers have their own (`staple`). */
 function pace(defId: string) {
   return stationDef(defId).staple ? LEVELS.staple : LEVELS.production;
@@ -361,7 +333,7 @@ function rowsOf(b: HarvestBreakdown | null): Partial<HarvestBreakdown> | null {
 function tilesOf(b: HarvestBreakdown | null) {
   if (!b) return null;
   const c = b.cells;
-  return Array.from({ length: c.count }, (_, i) => [c.x[i], c.y[i], c.d[i], c.weight[i]]);
+  return Array.from({ length: c.count }, (_, i) => [c.x[i], c.y[i]]);
 }
 /** Copies of a failing case with one field set back to a plain value; none equal to the case. */
 function plainer<T extends object>(c: T, plain: Partial<T>): T[] {
@@ -376,16 +348,28 @@ const NUMBER_LEVELS = [
   ...ODD_LEVELS.filter((v): v is number => typeof v === 'number'),
 ];
 
-/** The tiles a harvest at (x, y) must count, rows north to south, each west to east. */
-function countedTiles(map: GameMap, x: number, y: number, defId: string) {
-  const out: { x: number; y: number; d: number }[] = [];
+/**
+ * The tiles of its ground a `defId` on (x, y) can have, nearest first (by the circle; equally far
+ * ones north to south, then west to east), split by whether another harvester holds them.
+ */
+function groundTiles(
+  map: GameMap,
+  x: number,
+  y: number,
+  defId: string,
+  taken: (x: number, y: number) => boolean = () => false,
+) {
+  const all: { x: number; y: number }[] = [];
   for (let ty = y - 4; ty <= y + 4; ty++)
     for (let tx = x - 4; tx <= x + 4; tx++) {
       if ((tx === x && ty === y) || !inBounds(map, tx, ty)) continue;
       if (!COUNTS[defId].includes(terrainAt(map, tx, ty))) continue;
-      out.push({ x: tx, y: ty, d: Math.max(Math.abs(tx - x), Math.abs(ty - y)) });
+      all.push({ x: tx, y: ty });
     }
-  return out;
+  const far = (t: { x: number; y: number }) => (t.x - x) ** 2 + (t.y - y) ** 2;
+  all.sort((a, b) => far(a) - far(b) || a.y - b.y || a.x - b.x);
+  const free = all.filter((t) => !taken(t.x, t.y));
+  return { claim: free.slice(0, territoryCap(defId)), taken: all.length - free.length };
 }
 
 /** Where a breakdown is asked for: the kind, the tile, the level and the season. */
@@ -402,10 +386,10 @@ interface HarvestSite {
  * the live rules: its own productionPerWeek times the season and biome multiplier Game gives it
  * on placing (`Game.onStationChanged`).
  */
-function stationOutput(map: GameMap, at: HarvestSite) {
+function stationOutput(map: GameMap, at: HarvestSite, factor: number) {
   const s = new Station(at.defId, at.x, at.y);
   s.level = at.level;
-  s.terrainFactor = terrainFactorAt(map, at.x, at.y, at.defId);
+  s.terrainFactor = factor;
   s.productionMul =
     productionMul(at.defId, at.season) *
     (biomeDef(biomeAt(map, at.x, at.y)).production[at.defId] ?? 1);
@@ -413,42 +397,29 @@ function stationOutput(map: GameMap, at: HarvestSite) {
 }
 
 /** Every row of a breakdown, each read again from the map apart from the code that made it. */
-function expectBreakdown(b: HarvestBreakdown | null, map: GameMap, at: HarvestSite, label: string) {
+function expectBreakdown(
+  b: HarvestBreakdown | null,
+  map: GameMap,
+  at: HarvestSite,
+  label: string,
+  taken?: (x: number, y: number) => boolean,
+) {
   const { x, y, defId, level, season } = at;
   expect(b, `${label}: a harvesting station has a breakdown`).not.toBeNull();
   if (!b) return;
-  const want = countedTiles(map, x, y, defId);
+  const want = groundTiles(map, x, y, defId, taken);
   const got = Array.from({ length: b.cells.count }, (_, i) => ({
     x: b.cells.x[i],
     y: b.cells.y[i],
-    d: b.cells.d[i],
   }));
-  expect(got, `${label}: the tiles counted, in order`).toEqual(want);
-  let sum = 0;
-  for (let i = 0; i < b.cells.count; i++) {
-    expect(b.cells.weight[i], `${label}: weight of tile ${i}`).toBe(1 / (1 + b.cells.d[i]));
-    sum += b.cells.weight[i];
-  }
-  expect(b.sum, `${label}: the sum of the weights, in order`).toBe(sum);
-  expect(
-    b.rings.map((r) => r.d),
-    `${label}: one ring per distance`,
-  ).toEqual([1, 2, 3, 4]);
-  let fromRings = 0;
-  for (const r of b.rings) {
-    expect(r.n, `${label}: tiles at ${r.d}`).toBe(want.filter((c) => c.d === r.d).length);
-    expect(r.contribution, `${label}: ring ${r.d}`).toBe(r.n / (1 + r.d));
-    fromRings += r.contribution;
-  }
-  expect(Math.abs(fromRings - b.sum), `${label}: the rings add up to the sum`).toBeLessThan(1e-12);
-  expect(b.raw, `${label}: raw`).toBe(b.sum / 12);
-  const clamped = b.raw < HARVEST_FLOOR ? 'floor' : b.raw > 1.6 ? 'ceil' : null;
-  expect(b.clamped, `${label}: clamped`).toBe(clamped);
-  expect(b.factor, `${label}: factor`).toBe(
-    clamped === 'floor' ? HARVEST_FLOOR : clamped === 'ceil' ? 1.6 : b.raw,
+  expect(got, `${label}: the tiles claimed, nearest first`).toEqual(want.claim);
+  expect(b.tiles, `${label}: tiles`).toBe(want.claim.length);
+  expect(b.cap, `${label}: cap`).toBe(territoryCap(defId));
+  expect(b.taken, `${label}: tiles held by others`).toBe(want.taken);
+  expect(b.factor, `${label}: factor`).toBeCloseTo(
+    (want.claim.length / territoryCap(defId)) * fullFactor(defId),
+    12,
   );
-  expect(b.factor, `${label}: the factor stations always got`).toBe(factorBefore(map, x, y, defId));
-  expect(terrainFactorAt(map, x, y, defId), `${label}: terrainFactorAt`).toBe(b.factor);
   const biome = biomeDef(biomeAt(map, x, y));
   expect(b.biome, `${label}: biome of its own tile`).toBe(biome.id);
   expect(b.biomeMul, `${label}: biome multiplier`).toBe(biome.production[defId] ?? 1);
@@ -463,7 +434,9 @@ function expectBreakdown(b: HarvestBreakdown | null, map: GameMap, at: HarvestSi
     Math.abs(b.perWeek - product),
     `${label}: per week is the product of the rows`,
   ).toBeLessThanOrEqual(1e-12 * Math.max(1, product));
-  expect(b.perWeek, `${label}: per week is what the station makes`).toBe(stationOutput(map, at));
+  expect(b.perWeek, `${label}: per week is what the station makes`).toBe(
+    stationOutput(map, at, b.factor),
+  );
 }
 
 /**
@@ -510,10 +483,10 @@ describe('a harvest breakdown', () => {
   // a map per seed (the generated ones of a few worlds) and 24 sites read again tile by tile:
   // about two seconds alone
   it(
-    'counts each tile at its weight, gives the rows the demo shows, and the factor and yield stations always got',
+    'claims the nearest tiles of its ground up to its cap, every tile the same, and yields by their share',
     SLOW,
     () => {
-      const seen = { floor: 0, ceil: 0, within: 0 };
+      const seen = { none: 0, full: 0, partial: 0 };
       forAll(
         (rng) => {
           const size = rng.pick([12, 24, 40]);
@@ -543,30 +516,31 @@ describe('a harvest breakdown', () => {
             const b = harvestBreakdown(map, t.x, t.y, c.defId, c.level, c.season, rules, cells);
             expectBreakdown(b, map, at, `${c.defId} at ${t.x},${t.y}`);
             expect(b?.cells, 'the tiles go into the buffer given').toBe(cells);
-            if (b?.clamped === 'floor') seen.floor++;
-            else if (b?.clamped === 'ceil') seen.ceil++;
-            else seen.within++;
+            if (b?.tiles === 0) seen.none++;
+            else if (b?.tiles === b?.cap) seen.full++;
+            else seen.partial++;
           }
         },
         { shrink: (c) => [...shrinkArray(c.tiles)].map((tiles) => ({ ...c, tiles })) },
       );
-      // not vacuous: sparse, plain and crowded sites all came up
-      expect(seen.floor).toBeGreaterThan(0);
-      expect(seen.ceil).toBeGreaterThan(0);
-      expect(seen.within).toBeGreaterThan(0);
+      // not vacuous: bare, part and full territories all came up
+      expect(seen.none).toBeGreaterThan(0);
+      expect(seen.full).toBeGreaterThan(0);
+      expect(seen.partial).toBeGreaterThan(0);
     },
   );
 
-  it('gives a farm on plain grass at level 1 its base of 30, its ground held at the ceiling', () => {
+  it('gives a farm on plain grass at level 1 its base of 30, on a full territory', () => {
     const map = emptyMap(1, 9, 9, Terrain.Grass);
-    // every tile within the radius is grass: 8/2 + 16/3 + 24/4 + 32/5 = 21.73, raw 1.81
+    // 80 tiles of grass in its square, of which it claims its cap
     const b = harvestBreakdown(map, 4, 4, 'farm', 1, 'spring', { productionMul: 1 });
     expect(b?.base).toBe(30);
-    expect(b?.rings.map((r) => r.n)).toEqual([8, 16, 24, 32]);
-    expect(b?.clamped).toBe('ceil');
-    expect(b?.factor).toBe(1.6);
+    const cap = territoryCap('farm');
+    const full = fullFactor('farm');
+    expect([b?.tiles, b?.cap, b?.taken]).toEqual([cap, cap, 0]);
+    expect(b?.factor).toBe(full);
     expect([b?.biome, b?.biomeMul, b?.seasonMul]).toEqual(['plains', 1.25, 1]);
-    expect(b?.perWeek).toBe(30 * 1 * 1.6 * (1 * 1.25));
+    expect(b?.perWeek).toBe(30 * 1 * full * (1 * 1.25));
   });
 
   it('is null, with factor 1 and no tiles, for a station that harvests nothing', () => {
@@ -578,7 +552,9 @@ describe('a harvest breakdown', () => {
       expect(cells.count).toBeGreaterThan(0);
       expect(harvestBreakdown(map, 8, 8, def.id, 1, 'summer', rules, cells), def.id).toBeNull();
       expect(cells.count, `${def.id}: no tiles`).toBe(0);
-      expect(terrainFactorAt(map, 8, 8, def.id), def.id).toBe(1);
+      const s = new Station(def.id, 8, 8);
+      new Territory().refresh(map, [s]);
+      expect(s.terrainFactor, def.id).toBe(1);
     }
   });
 
@@ -593,7 +569,7 @@ describe('a harvest breakdown', () => {
     expectBreakdown(second, map, at, 'second');
   });
 
-  it("leaves a caller's tiles alone: a call without a buffer, or terrainFactorAt, writes elsewhere", () => {
+  it("leaves a caller's tiles alone: a call without a buffer, or a claim, writes elsewhere", () => {
     forAll(
       (rng) => {
         const site = () => ({
@@ -605,21 +581,24 @@ describe('a harvest breakdown', () => {
       },
       (c) => {
         const map = mapOf({ kind: 'patchwork', seed: c.seed, size: 24 });
+        // what a placement or a terrain edit does between two frames
+        const claim = (s: { x: number; y: number; defId: string }) =>
+          new Territory().refresh(map, [new Station(s.defId, s.x, s.y)]);
         const ask = (s: { x: number; y: number; defId: string }, buffer?: HarvestCells) =>
           harvestBreakdown(map, s.x, s.y, s.defId, 1, 'spring', rules, buffer);
         const cells = new HarvestCells();
-        // the hover's buffer, then terrainFactorAt straight after it (a placement, a terrain edit)
+        // the hover's buffer, then a claim straight after it
         const held = ask(c.held, cells);
         const heldTiles = tilesOf(held);
-        for (const s of c.later) terrainFactorAt(map, s.x, s.y, s.defId);
-        expect(tilesOf(held), 'the buffer given, after terrainFactorAt').toEqual(heldTiles);
+        for (const s of c.later) claim(s);
+        expect(tilesOf(held), 'the buffer given, after a claim').toEqual(heldTiles);
         // a breakdown that was given none, then more of both
         const own = ask(c.own);
         expect(own?.cells, 'a buffer of its own').not.toBe(cells);
         const ownTiles = tilesOf(own);
         for (const s of c.later) {
           ask(s);
-          terrainFactorAt(map, s.x, s.y, s.defId);
+          claim(s);
         }
         expect(tilesOf(held), 'the buffer given').toEqual(heldTiles);
         expect(tilesOf(own), 'the buffer made for a call').toEqual(ownTiles);
@@ -724,11 +703,15 @@ describe('a harvest breakdown', () => {
             for (const t of c.tries[k]) {
               const label = `${def.id} at ${t.x},${t.y}`;
               waterBehind(w.map, def, t.x, t.y);
+              // ground changed by hand: the claims of those standing are worked out again
+              w.builder.refreshHarvest();
               // the preview where it cannot stand: no track beside it, or the wrong ground
               if (w.builder.checkStation(t.x, t.y, def.id).ok) continue;
               const at: HarvestSite = { ...t, defId: def.id, level: 1, season };
-              const before = harvestBreakdown(w.map, t.x, t.y, def.id, 1, season, rules);
-              expectBreakdown(before, w.map, at, `${label}, before`);
+              // the ground the stations placed before it hold is not on offer
+              const before = w.builder.harvestAt(t.x, t.y, def.id, 1, season);
+              const held = w.builder.territory.takenFrom(t.x, t.y);
+              expectBreakdown(before, w.map, at, `${label}, before`, held);
               try {
                 line(w, t.x, t.y + 1, t.x);
                 placeStation(w, def.id, t.x, t.y);
@@ -744,7 +727,7 @@ describe('a harvest breakdown', () => {
               rules.capacityMul = 1e6;
               for (const level of WHOLE_LEVELS) {
                 s.level = level;
-                const b = harvestBreakdown(w.map, s.x, s.y, def.id, level, season, rules);
+                const b = w.builder.harvestAt(s.x, s.y, def.id, level, season);
                 expect(b?.factor, `${label}: factor`).toBe(s.terrainFactor);
                 const perWeek = b?.perWeek ?? NaN;
                 expect(perWeek, `${label} at level ${level}`).toBe(
@@ -779,10 +762,10 @@ describe("a station's weekly output", () => {
         level: rng.pick(WHOLE_LEVELS),
         terrainFactor: rng.pick([
           1,
-          HARVEST_FLOOR,
-          1.6,
-          rng.range(HARVEST_FLOOR, 1.6),
-          rng.range(HARVEST_FLOOR, 1.6),
+          0,
+          HARVEST_FULL,
+          rng.range(0, HARVEST_FULL),
+          rng.range(0, HARVEST_FULL),
         ]),
         productionMul: rng.pick([1, 0, 0.1, 2.5, rng.range(0, 5), rng.range(0, 5)]),
         passengers: rng.pick([0, rng.int(0, 600), rng.range(0, 600)]),

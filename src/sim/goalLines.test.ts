@@ -2,6 +2,7 @@
 // successor stays on its own side, a yard is part of a goal's price, works leave a goal its
 // material, and spare goods pay for a recipe.
 
+import { Terrain } from '../world/tiles';
 import { describe, expect, it } from 'vitest';
 import { simWorld, station, type SimWorld } from '../testing/simWorld';
 import { craftResources } from '../gacha/crafting';
@@ -29,6 +30,8 @@ function twoLines() {
     w.builder.placeTrack(east + i, 20, narrow, 1);
     w.builder.placeTrack(west - i, 20, narrow, 1);
   }
+  // hills along the west line: a quarry is refused where none is in reach
+  for (let x = west - 12; x <= west; x++) w.map.terrain[17 * w.map.w + x] = Terrain.Hill;
   const farm = station(w, 'farm', east + 5, 19);
   const quarry = station(w, 'quarry', west - 5, 19);
   w.builder.free = false;

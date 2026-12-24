@@ -35,7 +35,7 @@ import {
 } from './ground';
 import { Builder } from './build';
 import { BUILDING_DEFS } from './buildings';
-import { Station, terrainFactorAt } from './stations';
+import { Station, territoryCap, fullFactor } from './stations';
 import { Economy } from './economy';
 import { DEFAULT_RULES, rules, rulesFrom } from './rules';
 import { DEFAULT_SUPPLY, setSupplyMode, supplyMode, type SupplyMode } from './supply';
@@ -1876,7 +1876,18 @@ describe('Raise and Lower', () => {
     expect(builder.reshapeGround(block, -1)).toBe(true);
     expect(map.terrain[8 * SIZE + 6]).toBe(Terrain.Grass);
     expect(quarry.terrainFactor).toBeLessThan(before);
-    expect(quarry.terrainFactor).toBe(terrainFactorAt(map, 4, 8, 'quarry'));
+    let stone = 0;
+    for (let y = 8 - 4; y <= 8 + 4; y++)
+      for (let x = 4 - 4; x <= 4 + 4; x++) {
+        if ((x === 4 && y === 8) || x < 0 || y < 0 || x >= SIZE || y >= SIZE) continue;
+        const t = map.terrain[y * SIZE + x];
+        if (t === Terrain.Rock || t === Terrain.Hill || t === Terrain.Mountain) stone++;
+      }
+    const cap = territoryCap('quarry');
+    expect(quarry.terrainFactor).toBeCloseTo(
+      (Math.min(cap, stone) / cap) * fullFactor('quarry'),
+      12,
+    );
   });
 
   it('tells who redraws which tiles', () => {

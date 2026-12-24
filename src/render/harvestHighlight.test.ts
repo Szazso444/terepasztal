@@ -10,6 +10,7 @@ import {
   harvestBreakdown,
   stationDef,
   stationFootprint,
+  territoryCap,
 } from '../sim/stations';
 import { SEASONS, type Season } from '../sim/weather';
 import { forAll, shrinkArray, shrinkInt } from '../testing/property';
@@ -17,6 +18,7 @@ import { emptyMap } from '../world/mapgen';
 import { Terrain, type GameMap } from '../world/tiles';
 import {
   HarvestHighlight,
+  LIT_ALPHA,
   LIT_COLOR,
   OUTLINE,
   litTiles,
@@ -24,15 +26,13 @@ import {
   type LitTile,
 } from './harvestHighlight';
 
-/** One counted tile at each distance 1 to 4, east of a station at (10, 10). */
+/** One claimed tile at each distance 1 to 4, east of a station at (10, 10). */
 function fixture() {
   const cells = new HarvestCells();
   for (let d = 1; d <= 4; d++) {
     const i = cells.count++;
     cells.x[i] = 10 + d;
     cells.y[i] = 10;
-    cells.d[i] = d;
-    cells.weight[i] = 1 / (1 + d);
   }
   return { cells };
 }
@@ -64,7 +64,7 @@ function layer(map: GameMap = emptyMap(1, 24, 24, Terrain.Grass)) {
 }
 
 describe('litTiles', () => {
-  it('lights the four distances at 0.48, 0.38, 0.33 and 0.30, in the cells order', () => {
+  it('lights every claimed tile the same, however far, in the cells order', () => {
     const lit = litTiles(fixture());
     expect(lit.map((t) => [t.x, t.y])).toEqual([
       [11, 10],
@@ -72,8 +72,8 @@ describe('litTiles', () => {
       [13, 10],
       [14, 10],
     ]);
-    const want = [0.48, 0.38, 0.33, 0.3];
-    lit.forEach((t, i) => expect(t.alpha, `d ${i + 1}`).toBeCloseTo(want[i], 12));
+    expect(LIT_ALPHA).toBeGreaterThan(0);
+    expect(lit.map((t) => t.alpha)).toEqual([LIT_ALPHA, LIT_ALPHA, LIT_ALPHA, LIT_ALPHA]);
   });
 
   it('lights nothing for a station that harvests nothing', () => {
@@ -83,7 +83,7 @@ describe('litTiles', () => {
     expect(litTiles({ cells })).toEqual([]);
   });
 
-  it('lights each counted tile once, never the station, nearer ones brighter', () => {
+  it('lights each claimed tile once, never the station, all of its ground within reach', () => {
     // a ragged patch, so some distances count fewer tiles than others
     const map = emptyMap(3, 20, 20, Terrain.Grass);
     for (let i = 0; i < map.terrain.length; i += 3) map.terrain[i] = Terrain.Forest;
@@ -103,10 +103,8 @@ describe('litTiles', () => {
         expect(at(t)).toBeGreaterThanOrEqual(1);
         expect(at(t)).toBeLessThanOrEqual(HARVEST_RADIUS);
         expect(map.terrain[t.y * map.w + t.x]).toBe(Terrain.Grass);
-        expect(t.alpha).toBeCloseTo(0.18 + 0.6 / (1 + at(t)), 12);
+        expect(t.alpha).toBe(LIT_ALPHA);
       }
-      for (const a of lit)
-        for (const b2 of lit) if (at(a) < at(b2)) expect(a.alpha).toBeGreaterThan(b2.alpha);
     }
   });
 });
@@ -177,7 +175,7 @@ describe('the harvest highlight layer', () => {
     const lit = layer(map);
     lit.h.follow({ x: 0, y: 0 }, selecting(12, 5, 'lumber'), 'autumn');
     expect(lit.h.layer.visible).toBe(true);
-    expect(lit.asked.length).toBe(80);
+    expect(lit.asked.length).toBe(territoryCap('lumber'));
     expect(lit.asked.map(key)).not.toContain('12,5');
     expect(lit.h.outline).toBe(OUTLINE.plain);
     // Escape or a right click with no tool deselects
@@ -251,21 +249,25 @@ const COUNTS: Record<string, readonly number[]> = {
 };
 
 /**
- * The obvious picture: every tile of the map within HARVEST_RADIUS of (x, y), but that one, whose
- * ground a `defId` counts, lit at 0.18 + 0.6 / (1 + d); nothing for a kind that harvests nothing.
+ * The obvious picture: of the tiles within HARVEST_RADIUS of (x, y), but that one, whose ground a
+ * `defId` counts, the nearest ones (by the circle, then row by row) up to its cap, all lit alike;
+ * nothing for a kind that harvests nothing.
  */
 function oracle(map: GameMap, x: number, y: number, defId: string): LitTile[] {
   const want = stationDef(defId).terrain;
-  const out: LitTile[] = [];
-  if (!want) return out;
+  if (!want) return [];
+  const all: Tile[] = [];
   for (let ty = 0; ty < map.h; ty++)
     for (let tx = 0; tx < map.w; tx++) {
       const d = Math.max(Math.abs(tx - x), Math.abs(ty - y));
       if (d === 0 || d > HARVEST_RADIUS || !COUNTS[want].includes(map.terrain[ty * map.w + tx]))
         continue;
-      out.push({ x: tx, y: ty, alpha: 0.18 + 0.6 / (1 + d) });
+      all.push({ x: tx, y: ty });
     }
-  return out;
+  const far = (t: Tile) => (t.x - x) ** 2 + (t.y - y) ** 2;
+  // the sort is stable, and `all` is in rows north to south, each west to east
+  all.sort((a, b) => far(a) - far(b));
+  return all.slice(0, territoryCap(defId)).map((t) => ({ ...t, alpha: LIT_ALPHA }));
 }
 
 /** A small map: each tile's terrain, and how far its top face is lifted, in px. */
@@ -536,7 +538,7 @@ describe('the harvest highlight, for any map, tool, selection and pointer', () =
     );
   });
 
-  it('reads only the counted cells of a reused buffer, in order, at 0.18 + 0.6 x weight', () => {
+  it('reads only the claimed cells of a reused buffer, in order', () => {
     forAll(
       (rng) => ({
         count: rng.int(0, HARVEST_CELLS_MAX),
@@ -544,7 +546,6 @@ describe('the harvest highlight, for any map, tool, selection and pointer', () =
         cells: Array.from({ length: HARVEST_CELLS_MAX }, () => ({
           x: rng.int(-50, 50),
           y: rng.int(-50, 50),
-          weight: rng.next(),
         })),
       }),
       (c) => {
@@ -552,14 +553,13 @@ describe('the harvest highlight, for any map, tool, selection and pointer', () =
         c.cells.forEach((v, i) => {
           cells.x[i] = v.x;
           cells.y[i] = v.y;
-          cells.weight[i] = v.weight;
         });
         cells.count = c.count;
         const lit = litTiles({ cells });
         expect(lit).toHaveLength(c.count);
         lit.forEach((t, i) => {
           expect(key(t), `cell ${i}`).toBe(key(c.cells[i]));
-          expect(t.alpha, `cell ${i}`).toBeCloseTo(0.18 + 0.6 * c.cells[i].weight, 12);
+          expect(t.alpha, `cell ${i}`).toBe(LIT_ALPHA);
         });
       },
       {

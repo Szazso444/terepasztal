@@ -20,12 +20,12 @@ import { Builder, unbuildable } from './build';
 import { BIOME_DEFS } from './biomes';
 import { Economy } from './economy';
 import {
-  HARVEST_FLOOR,
+  fullFactor,
   STATION_DEFS,
   Station,
   stationDef,
   stationFootprint,
-  terrainFactorAt,
+  territoryCap,
 } from './stations';
 import { SAVE_MIN_VERSION, SAVE_VERSION, parseSave, type SaveGame } from './save';
 import { pruneUnknownContent } from './saveContent';
@@ -171,7 +171,9 @@ describe('where a water pump stands', () => {
       [Terrain.Sand, DIRS[0], GROUND],
       [Terrain.Grass, null, WATER],
     ] as const) {
-      const { builder } = site(ground, water);
+      const { map, builder } = site(ground, water);
+      // water in its square but not beside it: without any, the refusal is for its ground
+      paint(map, X + 3, Y + 3, Terrain.Water);
       // a game, not the editor, with nothing in the stock
       builder.free = false;
       expect(builder.checkStation(X, Y, 'pump').reason).toBe(want);
@@ -185,10 +187,11 @@ describe('where a water pump stands', () => {
   });
 
   it('places as checked, with the ground factor its harvest gives it', () => {
-    const { builder, map } = site(Terrain.Forest, DIRS[3]);
+    const { builder } = site(Terrain.Forest, DIRS[3]);
     const s = builder.placeStation(X, Y, 'pump');
     expect(s).not.toBeNull();
-    expect(s!.terrainFactor).toBe(terrainFactorAt(map, X, Y, 'pump'));
+    // one tile of water beside it: one share of its territory
+    expect(s!.terrainFactor).toBeCloseTo(fullFactor('pump') / territoryCap('pump'), 12);
     const refused = site(Terrain.Sand, DIRS[3]);
     expect(refused.builder.placeStation(X, Y, 'pump')).toBeNull();
     expect(refused.builder.stations).toEqual([]);
@@ -340,6 +343,8 @@ describe("the water pump's check, against a plain station's and the ground aroun
   const pump = stationDef('pump');
   const plain = STATION_DEFS.find(
     (d) =>
+      // no harvester: one is refused for its own ground, which is no rule of the pump's
+      !d.terrain &&
       !d.standOn &&
       !d.needsWater &&
       !d.depot &&
@@ -350,9 +355,9 @@ describe("the water pump's check, against a plain station's and the ground aroun
       [0, 1].every((rot) => stationFootprint(d.id, 0, 0, rot).length === 1),
   ) as StationDef;
 
-  it('is refused first for what refuses a plain station, then ground, then water, then price', () => {
+  it('is refused first for what refuses a plain station, then its ground, footing, water, price', () => {
     expect(plain, 'a plain one-tile station to hold the pump against').toBeDefined();
-    const seen = { general: 0, ground: 0, water: 0, ok: 0, price: 0 };
+    const seen = { general: 0, dry: 0, ground: 0, water: 0, ok: 0, price: 0 };
     const priced = (r: string | undefined) =>
       !!r?.startsWith(STR.build.noStoreInReach(rules.buildReach, ''));
     forAll(
@@ -362,6 +367,20 @@ describe("the water pump's check, against a plain station's and the ground aroun
         const base = builder.checkStation(c.x, c.y, plain.id);
         const got = builder.checkStation(c.x, c.y, 'pump');
         // a refusal every station keeps comes first, whatever the ground around
+        // in a game, no water anywhere in its square: told before the track and the ground
+        const dry =
+          c.game &&
+          !c.terrain.some((t, i) => {
+            const dx = Math.abs((i % c.w) - c.x),
+              dy = Math.abs(Math.floor(i / c.w) - c.y);
+            return t === Terrain.Water && (dx || dy) && Math.max(dx, dy) <= 4;
+          });
+        const none = STR.build.noGround(pump.produces[0].cargo);
+        if (dry && (base.reason === STR.build.needTrack || !base.reason || priced(base.reason))) {
+          seen.dry++;
+          expect(got).toMatchObject({ ok: false, reason: none });
+          return;
+        }
         if (base.reason !== undefined && !priced(base.reason)) {
           seen.general++;
           expect(got.reason, `as ${plain.id}`).toBe(base.reason);
@@ -392,7 +411,10 @@ describe("the water pump's check, against a plain station's and the ground aroun
       { seeds: SEEDS_400, shrink: shrinkPumpCase, format: formatPumpCase },
     );
     // every branch was reached, so the property is not empty
-    for (const [branch, n] of Object.entries(seen)) expect(n, branch).toBeGreaterThan(4);
+    // a case with no water in the whole square is rare among these
+    const { dry, ...branches } = seen;
+    expect(dry, 'dry').toBeGreaterThan(0);
+    for (const [branch, n] of Object.entries(branches)) expect(n, branch).toBeGreaterThan(4);
   });
 
   it('holds any station the content gives the fields to, on every tile and on every side', () => {
@@ -542,12 +564,13 @@ describe('a pump a save holds where it may no longer be placed', () => {
   }
 
   it('loads on sand far from water, and makes water on the ground factor it had', () => {
-    for (const version of [SAVE_MIN_VERSION, SAVE_VERSION]) {
+    // the versions from before territories: their yards keep the old floor of 0.6
+    for (const version of [SAVE_MIN_VERSION, SAVE_VERSION - 1]) {
       // sand everywhere, no water within reach: what an older build placed it on
       const { map, builder } = grassWorld();
       map.terrain.fill(Terrain.Sand);
-      const placed = terrainFactorAt(map, X, Y, 'pump');
-      expect(placed).toBe(HARVEST_FLOOR);
+      const placed = 0.6;
+      expect(builder.harvestFactor(X, Y, 'pump')).toBe(0);
 
       // the load as Game.applySave runs it: content pruned, built ground repaired, stations
       // restored, the harvest refreshed
