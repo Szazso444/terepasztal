@@ -317,15 +317,28 @@ const ORDERS = [
   [2, 1, 0],
 ];
 
+/** Do two hanging wires cross on the screen? */
+export function wiresCross(a: Wire, b: Wire): boolean {
+  const curve = (w: Wire) =>
+      Array.from({ length: SEGMENTS + 1 }, (_, i) => wireAt(w, i / SEGMENTS)),
+    p = curve(a),
+    q = curve(b);
+  for (let i = 1; i < p.length; i++)
+    for (let j = 1; j < q.length; j++) if (crosses(p[i - 1], p[i], q[j - 1], q[j])) return true;
+  return false;
+}
+
 /**
- * The three leads from a post down to a plant or a Battery: from the one side of it that faces
- * that end, each to the insulator that lets no two cross.
+ * The three leads from a post down to a plant or a Battery: from one side of it, the one that
+ * faces that end where nothing is in the way, each to the insulator that lets no two cross, and
+ * none across the wires `on` that leave the post for elsewhere.
  */
 function leads(
   post: PowerNode,
   end: PowerNode,
   ground: Ground,
   axisOf: AxisOf,
+  on: readonly Wire[],
 ): { from: Tie; to: Tie; side: number }[] {
   const to = insulators(end, post, ground, axisOf),
     // a plant wired straight to a Battery leads from its own take-off
@@ -343,21 +356,35 @@ function leads(
         t.reduce((sum, q) => sum + q.at.x + q.at.y, 0) * 0.01
       );
     },
-    side = reach(0) < reach(1) ? 0 : 1,
-    from = sideOf(side);
-  let best = ORDERS[0],
+    nearer = reach(0) < reach(1) ? 0 : 1;
+  let best: { from: Tie; to: Tie; side: number }[] = [],
     least = Infinity;
-  for (const order of ORDERS) {
-    let n = 0;
-    for (let i = 0; i < 3; i++)
-      for (let j = i + 1; j < 3; j++)
-        if (crosses(from[i].p, to[order[i]].p, from[j].p, to[order[j]].p)) n++;
-    if (n < least) {
-      least = n;
-      best = order;
+  for (const side of [nearer, 1 - nearer])
+    for (const order of ORDERS) {
+      const list = sideOf(side).map((t, i) => ({ from: t, to: to[order[i]], side: side ? 1 : -1 })),
+        hung = list.map((l): Wire => ({
+          from: l.from.p,
+          to: l.to.p,
+          at: [l.from.at, l.to.at],
+          kind: 'down',
+          side: l.side,
+        }));
+      let n = 0;
+      hung.forEach((w, i) => {
+        // among themselves neither the hanging wires nor the straight ways between their ends
+        for (const other of hung.slice(i + 1))
+          n +=
+            // a Battery's leads run nearly straight, a take-off's hang in long curves
+            (wiresCross(w, other) ? (end.battery ? 2 : 4) : 0) +
+            (crosses(w.from, w.to, other.from, other.to) ? (end.battery ? 4 : 2) : 0);
+        for (const other of on) if (wiresCross(w, other)) n++;
+      });
+      if (n < least) {
+        least = n;
+        best = list;
+      }
     }
-  }
-  return from.map((t, i) => ({ from: t, to: to[best[i]], side: side ? 1 : -1 }));
+  return best;
 }
 
 /** The wires of the span between two nodes of the network. */
@@ -367,6 +394,8 @@ export function spanWires(
   ground: Ground,
   axisOf: AxisOf,
   armOf: ArmOf = low,
+  /** what else the post of a span that ends at a plant or a Battery is wired to */
+  others: readonly PowerNode[] = [],
 ): Wire[] {
   const hv = !!(a.pylon || b.pylon);
   const wire = (from: Tie, to: Tie, kind: WireKind, side: number): Wire => ({
@@ -381,7 +410,12 @@ export function spanWires(
     const [end, post] = a.battery || (a.plant && !b.battery) ? [a, b] : [b, a];
     let list: Wire[];
     if (hv || (isEnd(post) && !post.pylon)) {
-      list = leads(post, end, ground, axisOf).map((l) => wire(l.from, l.to, 'down', l.side));
+      const on = others
+        .filter((o) => o !== end && !isEnd(o))
+        .flatMap((o) => spanWires(post, o, ground, axisOf, armOf))
+        // what leaves the post starts where a lead does: not a crossing
+        .filter((w) => w.kind !== 'earth');
+      list = leads(post, end, ground, axisOf, on).map((l) => wire(l.from, l.to, 'down', l.side));
     } else {
       const from = ties(post, end, false, ground, axisOf, armOf);
       let to: Tie[];
@@ -650,7 +684,8 @@ export class PowerLines {
       hang([stretch(wire, 0, 1)], WIRE_LIVE, over, true);
     }
     for (const e of edges) {
-      const wires = spanWires(e.a, e.b, this.ground, axisOf, armOf),
+      const post = e.a.battery || (e.a.plant && !e.b.battery) ? e.b : e.a,
+        wires = spanWires(e.a, e.b, this.ground, axisOf, armOf, reached.get(post)),
         tint = e.live ? WIRE_LIVE : WIRE_DEAD,
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));

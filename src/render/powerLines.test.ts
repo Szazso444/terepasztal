@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
-import type { PowerGrid, PowerNode } from '../sim/power';
+import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import {
   PowerLines,
   houseDrops,
@@ -129,6 +129,58 @@ describe('the drops to houses', () => {
           turn(q.from, q.to, p.from) * turn(q.from, q.to, p.to) < 0,
       ).toBe(false);
     }
+  });
+});
+
+describe('the leads at a plant', () => {
+  /** Where two hanging wires cross on the screen. */
+  const crossings = (a: Wire, b: Wire) => {
+    const curve = (w: Wire) => Array.from({ length: 33 }, (_, i) => wireAt(w, i / 32)),
+      turn = (p: Wire['from'], q: Wire['from'], r: Wire['from']) =>
+        Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)),
+      p = curve(a),
+      q = curve(b),
+      out: Wire['from'][] = [];
+    for (let i = 1; i < p.length; i++)
+      for (let j = 1; j < q.length; j++)
+        if (
+          turn(p[i - 1], p[i], q[j - 1]) * turn(p[i - 1], p[i], q[j]) < 0 &&
+          turn(q[j - 1], q[j], p[i - 1]) * turn(q[j - 1], q[j], p[i]) < 0
+        )
+          out.push(p[i]);
+    return out;
+  };
+  const ways = [
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+  ];
+
+  it('cross neither each other nor the line going on, with the pylon any of eight ways', () => {
+    const home: PowerNode = { x: 0, y: 0, plant: true, w: 2, h: 2 };
+    for (const [dx, dy] of ways)
+      for (const far of [4, 6]) {
+        const post = pylon(dx * far + (dx > 0 ? 1 : 0), dy * far + (dy > 0 ? 1 : 0)),
+          next = pylon(post.x + dx * 8, post.y + dy * 8),
+          axisOf = (n: PowerNode) => lineAxis(n, n === post ? [home, next] : [post]),
+          leads = spanWires(post, home, flat, axisOf, undefined, [home, next]),
+          on = spanWires(post, next, flat, axisOf),
+          middle = flat(post);
+        expect(leads).toHaveLength(3);
+        for (const lead of leads) {
+          for (const other of leads)
+            if (other !== lead) expect(crossings(lead, other), `${dx},${dy} at ${far}`).toEqual([]);
+          // within the pylon's own crossarms a lead passes under the wires of the arms above
+          for (const wire of on)
+            for (const at of crossings(lead, wire))
+              expect(Math.abs(at.x - middle.x), `${dx},${dy} at ${far}`).toBeLessThan(21);
+        }
+      }
   });
 });
 
