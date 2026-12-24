@@ -73,6 +73,7 @@ const IDS = [
   'contracts',
   'market',
   'ages',
+  'research',
   'keys',
 ];
 

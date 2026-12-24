@@ -166,6 +166,7 @@ function fullParts(): SaveParts {
       lingering: [],
       weatherHold: null,
     },
+    research: { fields: {}, done: [], passed: {} },
     council: { list: [{ town: 1, level: 2, on: true, reserve: 100, rank: 1, met: 40 }] },
   };
 }
@@ -344,6 +345,7 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   events: true,
   situations: true,
   council: true,
+  research: true,
   loadedFrom: true,
   migrationNotes: true,
 };

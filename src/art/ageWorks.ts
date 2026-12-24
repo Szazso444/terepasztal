@@ -6,7 +6,8 @@ import { Scene, type Picture, type Rect, type Tex } from './solids';
  * The works of the later ages: the Workshop, the Electronics Works, the Plastics Works and the
  * Luxury Works. Each fills its footprint, as the painted works do, stands on it with its own
  * picture at every rotation, and grows by a part of its own at levels 2, 3 and 4. A door is
- * `DOOR_H` px tall and stands on the front (south) wall of the tile its def names.
+ * `DOOR_H` px tall and stands on the front (south) wall of the tile its def names. The Laboratory
+ * (laboratory.ts) is built of the same materials and fittings.
  */
 
 /** A door's height: `DOOR_REFERENCE_PX` in render/assetScale.ts holds the same for these works. */
@@ -21,8 +22,8 @@ const BRICK: RGB[] = [
   [182, 104, 72],
   [156, 82, 56],
 ];
-const TRIM: RGB = [212, 196, 164];
-const GREEN: RGB = [44, 78, 70];
+export const TRIM: RGB = [212, 196, 164];
+export const GREEN: RGB = [44, 78, 70];
 const PALE: RGB[] = [
   [222, 217, 203],
   [228, 223, 208],
@@ -33,12 +34,12 @@ const PANEL: RGB[] = [
   [194, 204, 206],
   [178, 188, 190],
 ];
-const MARBLE: RGB[] = [
+export const MARBLE: RGB[] = [
   [224, 206, 172],
   [230, 214, 182],
   [212, 193, 158],
 ];
-const SLATE: RGB[] = [PAL.roofSlate[0], [104, 113, 114], [92, 101, 102]];
+export const SLATE: RGB[] = [PAL.roofSlate[0], [104, 113, 114], [92, 101, 102]];
 const TANK: RGB[] = [
   [216, 214, 204],
   [222, 220, 211],
@@ -49,7 +50,7 @@ const GLASS: RGB[] = [
   [70, 104, 116],
   [48, 74, 86],
 ];
-const CLEAR: RGB[] = [
+export const CLEAR: RGB[] = [
   [128, 172, 176],
   [146, 188, 190],
   [110, 154, 160],
@@ -59,12 +60,12 @@ const DECK: RGB[] = [
   [158, 160, 156],
   [142, 144, 141],
 ];
-const YARD: RGB[] = [
+export const YARD: RGB[] = [
   [168, 158, 138],
   [176, 166, 146],
   [158, 148, 129],
 ];
-const LAWN: RGB[] = [
+export const LAWN: RGB[] = [
   [104, 140, 68],
   [114, 150, 75],
   [95, 129, 62],
@@ -93,7 +94,7 @@ const PELLETS: RGB[][] = [
 // ------------------------------------------------------------------ textures
 
 /** A quiet mix of a material's shades: broad patches, and hardly any grain in them. */
-function flat(shades: RGB[], seed: number): (u: number, v: number) => RGB {
+export function flat(shades: RGB[], seed: number): (u: number, v: number) => RGB {
   const tones = shades.map((c) => mix(shades[0], c, 0.7));
   return (u, v) => {
     const patch = hash2(Math.floor(u / 8), Math.floor(v / 7), seed);
@@ -105,7 +106,7 @@ function flat(shades: RGB[], seed: number): (u: number, v: number) => RGB {
 const darker = (shades: RGB[], f: number) => shades.map((c) => shade(c, f));
 
 /** Brickwork: courses three px apart, seen as a slightly darker joint, on a stone plinth. */
-function brick(seed: number): Tex {
+export function brick(seed: number): Tex {
   const base = flat(BRICK, seed);
   const joint = flat(darker(BRICK, 0.9), seed);
   const plinth = shade(TRIM, 0.82);
@@ -121,14 +122,14 @@ function clad(shades: RGB[], step: number, seed: number): Tex {
 }
 
 /** Slates or sheets laid in rows down a slope. */
-function rows(shades: RGB[], step: number, seed: number): Tex {
+export function rows(shades: RGB[], step: number, seed: number): Tex {
   const base = flat(shades, seed);
   const lap = flat(darker(shades, 0.87), seed);
   return (u, v) => (v % step < 0.7 ? lap(u, v) : base(u, v));
 }
 
 /** A flat roof with a pale parapet round it; `w` and `d` are its sides in tiles. */
-function deck(w: number, d: number, seed: number, rim: RGB = TRIM): Tex {
+export function deck(w: number, d: number, seed: number, rim: RGB = TRIM): Tex {
   const base = flat(DECK, seed);
   return (u, v) =>
     u < 1.8 || v < 1.8 || u > w * 32 - 1.8 || v > d * 32 - 1.8
@@ -148,7 +149,7 @@ interface Fitting {
 }
 
 /** A wall with its fittings; the last one that covers a point is seen. */
-function wall(base: Tex, fittings: Fitting[]): Tex {
+export function wall(base: Tex, fittings: Fitting[]): Tex {
   return (u, v) => {
     for (let i = fittings.length - 1; i >= 0; i--) {
       const f = fittings[i];
@@ -174,13 +175,20 @@ function panes(w: number, h: number, cols: number, tiers: number, lamp: boolean,
   };
 }
 
-function win(u: number, v: number, w: number, h: number, lamp = false, bar: RGB = TRIM): Fitting {
+export function win(
+  u: number,
+  v: number,
+  w: number,
+  h: number,
+  lamp = false,
+  bar: RGB = TRIM,
+): Fitting {
   const cols = Math.max(1, Math.round(w / 3.4));
   return { u, v, w, h, tex: panes(w, h, cols, h > 7 ? 2 : 1, lamp, bar) };
 }
 
 /** A window with a round head. */
-function arch(u: number, v: number, w: number, h: number, lamp: boolean, bar: RGB): Fitting {
+export function arch(u: number, v: number, w: number, h: number, lamp: boolean, bar: RGB): Fitting {
   const inner = panes(w, h, Math.max(2, Math.round(w / 3.4)), 2, lamp, bar);
   const r = w / 2;
   return {
@@ -196,7 +204,7 @@ function arch(u: number, v: number, w: number, h: number, lamp: boolean, bar: RG
 }
 
 /** The street door: a dark leaf in a pale frame, `at` tiles along the wall from its left end. */
-function door(at: number, leaf: RGB, frame: RGB): Fitting {
+export function door(at: number, leaf: RGB, frame: RGB): Fitting {
   const w = DOOR_W;
   return {
     u: at * 32 - w / 2 - 1,
@@ -208,7 +216,7 @@ function door(at: number, leaf: RGB, frame: RGB): Fitting {
 }
 
 /** A gate wide enough for a lorry, in slats. */
-function gate(at: number, w: number, h: number, leaf: RGB, frame: RGB): Fitting {
+export function gate(at: number, w: number, h: number, leaf: RGB, frame: RGB): Fitting {
   return {
     u: at * 32 - w / 2,
     v: 0,
@@ -220,16 +228,16 @@ function gate(at: number, w: number, h: number, leaf: RGB, frame: RGB): Fitting 
 }
 
 /** A band of colour across a wall. */
-function band(v: number, h: number, w: number, c: RGB): Fitting {
+export function band(v: number, h: number, w: number, c: RGB): Fitting {
   return { u: 0, v, w, h, tex: () => c };
 }
 
-const plain =
+export const plain =
   (c: RGB): Tex =>
   () =>
     c;
 
-const ground = (shades: RGB[], seed: number) => (px: number, py: number) =>
+export const ground = (shades: RGB[], seed: number) => (px: number, py: number) =>
   shades[
     Math.floor(
       (hash2(px >> 3, py >> 2, seed) * 0.6 + hash2(px >> 1, py >> 1, seed + 1) * 0.4) *
@@ -240,7 +248,7 @@ const ground = (shades: RGB[], seed: number) => (px: number, py: number) =>
 // ------------------------------------------------------------------ yard goods
 
 /** A wooden crate with a lighter frame, `s` tiles wide. */
-function crate(sc: Scene, x: number, y: number, s = 0.17, z = 0, wood: RGB = PAL.timber[0]) {
+export function crate(sc: Scene, x: number, y: number, s = 0.17, z = 0, wood: RGB = PAL.timber[0]) {
   const w = s * 32;
   const side: Tex = (u, v) =>
     u < 0.9 || v < 0.9 || u > w - 0.9 || v > w * 0.9 - 0.9 ? shade(wood, 1.18) : wood;
@@ -278,7 +286,7 @@ function tree(sc: Scene, x: number, y: number, r: number, seed: number) {
 }
 
 /** A clipped hedge. */
-function hedge(sc: Scene, r: Rect, h: number, seed: number) {
+export function hedge(sc: Scene, r: Rect, h: number, seed: number) {
   const leaf = ground(PAL.leaf.slice(0, 3), seed);
   sc.box(
     r,

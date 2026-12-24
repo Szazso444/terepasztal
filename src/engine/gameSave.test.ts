@@ -18,6 +18,9 @@ import { groundLevelFromJSON } from '../sim/underground';
 import { Commands } from '../sim/commands';
 import { Economy } from '../sim/economy';
 import { LandmarkRegistry } from '../sim/landmarks';
+import { Research } from '../sim/research';
+import { hasResearch, setResearchEffects } from '../sim/researchEffects';
+import { BRACED_CAPACITY_MUL } from '../sim/bridges';
 import type { HistoryStep } from '../sim/history';
 import { INTENT_KEY, type Intent } from '../intent';
 import { bootPlan } from './boot';
@@ -1137,6 +1140,13 @@ function gameOn(w: SimWorld): Game {
     windLevel: () => w.weather.wind.level,
   });
   w.builder.landmarks = landmarks;
+  const research = new Research({
+    seed: () => w.seed,
+    tier: () => w.economy.tier,
+    residents: () => w.houses.residentsTotal(),
+    buildings: () => w.builder.buildings.values(),
+  });
+  research.load();
   Object.assign(host, {
     seed: w.seed,
     spec: { kind: 'generated', seed: w.seed, params: mapParams(w.map.w) },
@@ -1149,6 +1159,7 @@ function gameOn(w: SimWorld): Game {
     towns: w.towns,
     houses: w.houses,
     council: w.council,
+    research,
     power: w.power,
     catenary: w.catenary,
     weather: w.weather,
@@ -1704,6 +1715,41 @@ describe('stores through Game.snapshot and Game.applySave', () => {
 
 // The landmarks go through `Game.snapshot` and `Game.applySave` with the rest. Where a generated
 // chunk gets its landmark is `placeNewLandmarks` (landmarkWiring.test.ts); these pin the save side.
+describe('research through Game.snapshot and Game.applySave', () => {
+  afterEach(() => setResearchEffects());
+  const fresh = () => simWorld({ seed: 11, size: 64, terrain: 'grass' });
+
+  it('a load brings the cards back and puts them to work, a bridge that stands included', () => {
+    const w = fresh();
+    const game = gameOn(w);
+    w.map.terrain[20 * w.map.w + 20] = Terrain.Water;
+    w.builder.free = true;
+    expect(w.builder.placeBuilding(20, 20, 'bridge_wood')).toBeTruthy();
+    w.builder.placeTrack(20, 20, { kind: 'straight', cls: 'branch' }, 1);
+    const capacity = (b: SimWorld) => b.track.get(20, 20)?.bridgeCapacity ?? 0;
+    const plain = capacity(w);
+    expect(plain).toBeGreaterThan(0);
+    game.research.done.push('braced_bridges');
+    const saved = game.snapshot();
+    expect(saved.research?.done).toEqual(['braced_bridges']);
+
+    const back = fresh();
+    const again = gameOn(back);
+    // the decks' pictures need a renderer
+    Object.assign(again, { refreshBridges() {} });
+    expect(hasResearch('braced_bridges')).toBe(false);
+    again.applySave(structuredClone(saved));
+    expect(again.research.toJSON()).toEqual(saved.research);
+    expect(hasResearch('braced_bridges')).toBe(true);
+    expect(capacity(back)).toBeCloseTo(plain * BRACED_CAPACITY_MUL);
+
+    // and the next game over it, of a save without any, knows none of it
+    const none = gameOn(fresh()).snapshot();
+    again.applySave(structuredClone(none));
+    expect(hasResearch('braced_bridges')).toBe(false);
+  });
+});
+
 describe('landmarks through Game.snapshot and Game.applySave', () => {
   const fresh = () => simWorld({ seed: 11, size: 64, terrain: 'grass' });
   beforeEach(() => {

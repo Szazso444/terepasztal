@@ -2,6 +2,7 @@ import { AtlasBuilder, type AtlasImage } from '../engine/atlas';
 import { addBridgeFrames } from './bridges';
 import { addElectricFrames } from './electric';
 import { AGE_WORKS, ageWorks } from './ageWorks';
+import { laboratory } from './laboratory';
 import { residence, windmill, upgradedWorks, CIVIC_OX, CIVIC_OY } from './civic';
 import { PAL, shade, type RGB } from './palette';
 import { PixelBuf } from './pixels';
@@ -821,6 +822,9 @@ export function generateStructuresAtlas(): AtlasImage {
           ay,
         ),
       );
+  laboratory().forEach(({ b, ax, ay }, rot) =>
+    ab.add(`structures/laboratory${rot ? '_r' + rot : ''}`, b.toImageData(), ax, ay),
+  );
   for (let l = 1; l <= 4; l++)
     addTurns(
       ab,

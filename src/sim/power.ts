@@ -2,7 +2,8 @@ import type { GameMap } from '../world/tiles';
 import type { Decor } from './build';
 import type { Building } from './buildings';
 import { decorDef } from './build';
-import { buildingDef, buildingSpan, givesPower } from './buildings';
+import { buildingDef, buildingSpan, givesPower, buildingLevel } from './buildings';
+import { shutByWork } from './upgrade';
 
 /**
  * Electric network, at two voltages. Poles (power-line decor), pylons, power plants and Batteries
@@ -62,7 +63,7 @@ export function powerNodes(decor: Iterable<Decor>, buildings: Iterable<Building>
     else if (def.highVoltage) nodes.push({ x: d.x, y: d.y, plant: false, pylon: true });
   }
   for (const b of buildings) {
-    if (b.work) continue;
+    if (shutByWork(b.work, buildingLevel(b))) continue;
     const def = buildingDef(b.id);
     const { w, h } = buildingSpan(def, b.rot ?? 0);
     if (givesPower(b)) nodes.push({ x: b.x, y: b.y, plant: true, battery: !!def.substation, w, h });

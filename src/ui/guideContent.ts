@@ -4,6 +4,8 @@
  * words around them come from `STR.guide`, so a page says what the game does today. `guideScreen.ts`
  * draws the pages; a test walks them for both production chains and both languages. DOM-free.
  */
+import { RESEARCH_FIELDS } from '../sim/researchEffects';
+import { LAB_REACH } from './researchView';
 import { content, type Cost } from '../data/content';
 import { CRAFT_CONFIG, CRAFT_TIERS } from '../gacha/crafting';
 import { LEVEL_CAP, STAT_PER_LEVEL } from '../gacha/items';
@@ -12,6 +14,7 @@ import { AGE_DEFS, RAIL_AGES, goalsOf, scaleGoal, type AgeGoal, type GoalKind } 
 import {
   BRIDGE_SLOW_FACTOR,
   BRIDGE_SLOW_SHARE,
+  capacityOf,
   bridgeCarries,
   bridgesCarrying,
 } from '../sim/bridges';
@@ -31,6 +34,7 @@ import { CLASS_LINE, TRAIN_CLASSES, classOf, classRunsOn, gaugeLine } from '../s
 import { AMOUNT_PER_AGE, PAY_PER_AGE } from '../sim/contracts';
 import { MAX_LOCOS, MAX_WAGONS } from '../sim/fleet';
 import { lineSpeedCap } from '../sim/lineSpeed';
+import { hasResearch } from '../sim/researchEffects';
 import { rules, weekSeconds, daySeconds } from '../sim/rules';
 import { HEADWAY, SIGNAL_LEVELS } from '../sim/signals';
 import { startDepotKind } from '../sim/startDepot';
@@ -60,7 +64,14 @@ import {
 } from '../world/track';
 import { curveFactor } from '../world/trackGeom';
 import { shownNeeds } from './needsView';
-import { LEAVE_DAYS, MET_SHARE, STALL_DAYS, stockPriceMul, type NeedDef } from '../sim/needs';
+import {
+  LEAVE_DAYS,
+  MET_SHARE,
+  STALL_DAYS,
+  seasonUse,
+  stockPriceMul,
+  type NeedDef,
+} from '../sim/needs';
 import { ageNews, lineOpens } from './ageNews';
 import { ageName, fmtGoal, goalName, levelLine, newsLines } from './ageTooltip';
 import { buildCatalog, keyLabel, visibleCategories, type CategoryId } from './buildBar';
@@ -361,15 +372,17 @@ function trackPage(): GuidePage {
         terrains.map(([t, m]) => [cell(STR.tile.terrain[t] ?? t), cell(times(m))]),
       ),
       head(S.bridgesHead),
-      para(S.bridges, {
-        share: num(percent(BRIDGE_SLOW_SHARE)),
-        speed: num(percent(BRIDGE_SLOW_FACTOR)),
-      }),
+      hasResearch('braced_bridges')
+        ? para(S.bridgesBraced)
+        : para(S.bridges, {
+            share: num(percent(BRIDGE_SLOW_SHARE)),
+            speed: num(percent(BRIDGE_SLOW_FACTOR)),
+          }),
       table(
         [S.colBridge, S.colCapacity, S.colPrice, S.colCarries],
         bridges.map((b) => [
           cell(b.name),
-          cell(`${fmtInt(b.bridge?.capacity ?? 0)} t`),
+          cell(`${fmtInt(capacityOf(b) ?? 0)} t`),
           costCell(b.cost),
           cell(bridgeCarried(b)),
         ]),
@@ -468,7 +481,7 @@ function stationsPage(): GuidePage {
         said(S.placing),
       ),
       head(S.levelsHead),
-      para(S.levels),
+      para(hasResearch('open_during_works') ? S.levelsOpen : S.levels),
       ...(stopping.length
         ? [
             para(S.stopsAt, {
@@ -1010,7 +1023,7 @@ function seasonText(n: NeedDef): string {
   const s = n.season;
   if (!s) return G.none;
   return (['spring', 'summer', 'autumn', 'winter'] as const)
-    .map((k) => `${STR.placing.season[k]} ${times(s[k])}`)
+    .map((k) => `${STR.placing.season[k]} ${times(seasonUse(n, k))}`)
     .join(', ');
 }
 
@@ -1104,6 +1117,29 @@ function keyRows(context: KeyContext): GuideKey[] {
   return out;
 }
 
+/** The Laboratory and the three fields. */
+function researchPage(): GuidePage {
+  const S = G.research;
+  const fields = RESEARCH_FIELDS.map((f) => STR.research.fields[f]);
+  return {
+    id: 'research',
+    title: G.pages.research,
+    icon: 'flask',
+    blocks: [
+      para(S.intro, { reach: num(LAB_REACH) }),
+      list(
+        said(S.bring),
+        fill(S.fields, { list: names(fields) }),
+        said(S.pick),
+        said(S.kept),
+        said(S.off),
+        said(S.done),
+        fill(S.open, { key: num(screenKey('research') ?? ''), menu: STR.topbar.economy }),
+      ),
+    ],
+  };
+}
+
 /** Every key the keymap has, by where it works, then the keys that live with the camera. */
 function keysPage(): GuidePage {
   const S = G.keys;
@@ -1150,6 +1186,7 @@ export function guidePages(): GuidePage[] {
     contractsPage(),
     marketPage(),
     agesPage(),
+    researchPage(),
     keysPage(),
   ];
 }

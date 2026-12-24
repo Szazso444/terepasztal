@@ -27,6 +27,7 @@ import type { Notice, Notices } from '../sim/notices';
 import { stationDef, type Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import type { Commands } from '../sim/commands';
+import type { Research } from '../sim/research';
 import { chipToken } from './resTokens';
 import { listRulePresets, rules, stageNewGameTuning } from '../sim/rules';
 import { gameMode, hasGlobalStock, type GameMode } from '../sim/gameMode';
@@ -71,6 +72,8 @@ import { stepHistory, type HistoryWay } from './historyControls';
 import { DepotScreen } from './depot';
 import { TrainScreen } from './trainScreen';
 import { MarketScreen } from './marketScreen';
+import { ResearchScreen } from './researchScreen';
+import { buildCatalog, keyLabel, visibleCategories } from './buildBar';
 import { ResourceBar } from './resourceBar';
 import { TuningScreen } from './tuningScreen';
 import { ContentScreen } from './contentScreen';
@@ -170,6 +173,7 @@ export interface PlayUiDomains {
   houses: HouseRegistry;
   council?: TownCouncil;
   power: PowerGrid;
+  research: Research;
   notices: Notices;
   atlas: AtlasRegistry;
   map: GameMap;
@@ -592,6 +596,24 @@ export function createPlayUi(
     host.reloadToMenu();
   }, d.namePrompt);
   contentScreen.redraw = () => d.screens.redraw();
+  const researchScreen = new ResearchScreen(
+    d.research,
+    () => d.builder.stations,
+    d.commands,
+    d.atlas,
+    // the Laboratory stands with the town of the Buildings category
+    () => {
+      const cats = visibleCategories(
+        buildCatalog(() => true),
+        false,
+      );
+      const at = cats.findIndex((c) => c.id === 'buildings');
+      return STR.research.where(cats[at].label, keyLabel(at), STR.toolbar.town);
+    },
+  );
+  const openResearch = () => {
+    if (host.mode === 'play' && !menuOpen()) d.screens.open(researchScreen);
+  };
   const creditsScreen = new CreditsScreen();
   // Game tuning and the Content editor under one entry, each opened over it so Back returns to it
   const sandboxScreen = new SandboxScreen(
@@ -718,6 +740,7 @@ export function createPlayUi(
     },
     market: () => d.screens.toggle(marketScreen),
     crafting: () => d.screens.toggle(craftingScreen),
+    research: () => d.screens.toggle(researchScreen),
     cheat: () => host.cheat(),
     overview: () => host.toggleOverview(),
     weather: () => {
@@ -810,6 +833,8 @@ export function createPlayUi(
     d.commands,
     d.power,
   );
+  buildingPanel.research = d.research;
+  buildingPanel.onResearch = openResearch;
   const decorPanel = new DecorPanel(d.builder, d.power, d.commands, toast, () => {
     if (d.build.selectedDecor) d.build.selectDecor(null);
   });
@@ -875,7 +900,11 @@ export function createPlayUi(
   };
   hud.onEnterAge = openAge;
   /** what a notice points to: a place on the map, or for the age that is ready its screen */
-  const lookAtNotice = (n: Notice) => (n.target?.kind === 'age' ? openAge() : host.focusNotice(n));
+  const lookAtNotice = (n: Notice) => {
+    if (n.target?.kind === 'age') openAge();
+    else if (n.target?.kind === 'research') openResearch();
+    else host.focusNotice(n);
+  };
   /** the button of a notice: the Depot opens on the train and asks the recall question, as its own button would */
   const actOnNotice = (n: Notice) => {
     if (n.action?.kind !== 'recall') return;
@@ -1731,6 +1760,7 @@ export function createPlayUi(
     crafting: craftingScreen,
     roster: rosterScreen,
     market: marketScreen,
+    research: researchScreen,
   };
   const keys: KeyHost = {
     get menuOpen() {
@@ -1823,6 +1853,7 @@ export function createPlayUi(
     depot,
     trainScreen,
     marketScreen,
+    researchScreen,
     tuningScreen,
     contentScreen,
     creditsScreen,

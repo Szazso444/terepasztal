@@ -121,6 +121,7 @@ const MODELS = new Set([
   'water_tower',
   'fuel_stop',
   'fuel_pump',
+  'laboratory',
 ]);
 /** The author's size pick for model families (2026-12-08), pinned apart from `MODEL_SCALE`. */
 const MODEL_PICK: Record<string, number> = {

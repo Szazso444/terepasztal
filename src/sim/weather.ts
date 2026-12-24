@@ -1,5 +1,6 @@
 import type { Rng } from '../engine/rng';
 import { STR } from '../strings';
+import { hasResearch } from './researchEffects';
 import { rules, daySeconds } from './rules';
 import { windAt, windSeedOf, type WindState } from './wind';
 
@@ -84,7 +85,10 @@ const PRODUCTION: Record<string, [number, number, number, number]> = {
 };
 export function productionMul(stationDefId: string, season: Season) {
   const row = PRODUCTION[stationDefId];
-  return row ? row[SEASONS.indexOf(season)] : 1;
+  if (!row) return 1;
+  // the card: in winter the harvest comes in as it does in spring
+  const at = season === 'winter' && hasResearch('winter_crops') ? 'spring' : season;
+  return row[SEASONS.indexOf(at)];
 }
 
 /** Slow-changing weather driven by a seeded RNG; the season biases the odds. */
@@ -192,6 +196,7 @@ export class Weather {
   }
   /** Train speed multiplier from the weather. */
   speedFactor() {
+    if (hasResearch('ballast')) return 1;
     if (this.kind === 'rain') return 1 - 0.12 * this.visible;
     if (this.kind === 'fog') return 1 - 0.06 * this.visible;
     return 1;
