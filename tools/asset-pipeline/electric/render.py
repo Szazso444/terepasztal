@@ -6,8 +6,11 @@ take-off of a power plant and the anchor of a stay.
 Needs the `bpy` package (Blender 5). Writes a picture for each frame and electric.json with their
 sizes and anchors, the middle of the foot on the ground, and the lines snow lies along:
 - pylon-x, pylon-y       for a line that runs along the map's x or y; the crossarms stand across it
-- power_line-x, -y       the wooden pole, the same way
-- power_line_tall-x, -y  the same pole, 11 m high, where the wires cross a wired railway
+- power_line-x, -y, -xy, -yx  the wooden pole; a line may also run on a diagonal: xy towards +x and +y, down
+                         the screen, yx towards +x and -y, across it
+- power_line_corner-<..> the same with an arm on both sides, where the line turns: named by the way across
+                         the bisector the arm lies on
+- power_line_tall-<..>   the pole on two legs, 11 m high, where the wires cross a wired railway
 - mast-0 to mast-15      the bracket reaches k x 22.5 degrees from the map's +x towards its +y
 - mast_end-0 to -15      the last mast of a line: no bracket, both wires end on an insulator of their own, which
                          reaches k x 22.5 degrees from the map's +x towards its +y, the way the wires leave
@@ -34,6 +37,7 @@ import sys
 import bpy  # noqa: F401  (brings mathutils)
 import numpy as np
 from mathutils import Matrix, Vector
+from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('yard', os.path.join(HERE, '..', 'harbour', 'yard.py'))
@@ -52,7 +56,9 @@ ARMS = ((11.0, 2.6), (13.4, 3.2), (15.8, 2.2))  # where a wire hangs, and how fa
 PEAK = 17.0
 STRING = 0.75  # an insulator string, from the arm's steel down to the wire
 POLE, POLE_ARM, POLE_HALF = 6.0, 5.7, 0.9
+ARM_OFF = 0.16  # a pole's crossarm is bolted to its side: this far off the middle
 TALL, TALL_ARM = 11.0, 10.6
+LEGS = 0.95  # the tall pole's feet, to either side of its middle
 TAKEOFF, TAKEOFF_AT = 4.0, (-1.8, 0.0, 1.8)  # the wires leave from the insulators' tips
 STAY = 0.5  # the eye a stay is tied to
 WALL_OUT, WALL_CARRIER = 0.62, 0.45  # a shed's insulators: how far they reach from the wall, the upper wire over the lower
@@ -65,12 +71,12 @@ END_ON = (2, 10)  # the bracket points at the viewer or straight away
 # tile of height, colour; how dark a post's own is, and where it has faded out (tiles)
 CAST = Vector((-1, 0.3, 0)) * (45.255 * math.cos(math.radians(30)) / 34) + Vector((0, 0, 1))
 SHADE_RGB = np.array([20, 24, 28]) / 255
-SHADE = {'pylon': (0.72, 2.2), 'power_line': (0.8, 1.35), 'power_line_tall': (0.8, 2.3), 'mast': (0.74, 1.7), 'mast_end': (0.74, 1.7), 'takeoff': (0.6, 0.9), 'stay_anchor': (0.4, 0.3)}
+SHADE = {'pylon': (0.72, 2.2), 'power_line': (0.8, 1.35), 'power_line_corner': (0.8, 1.35), 'power_line_tall': (0.8, 2.3), 'mast': (0.74, 1.7), 'mast_end': (0.74, 1.7), 'takeoff': (0.6, 0.9), 'stay_anchor': (0.4, 0.3)}
 # ballast is darker and rougher than grass, so a mast's shadow is fainter there: from and to where it
 # lies, metres along the bracket, and what is left of the shadow
 BALLAST = (0.7, 5.3, 0.55)
 # under each foot: how far the dark reaches (tiles), how dark it is
-CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.085, 0.75), 'power_line_tall': (0.095, 0.75), 'mast': (0.125, 0.85), 'mast_end': (0.125, 0.85), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
+CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.075, 0.5), 'power_line_corner': (0.075, 0.5), 'power_line_tall': (0.085, 0.5), 'mast': (0.125, 0.85), 'mast_end': (0.125, 0.85), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
 
 
 class Steel(Kit):
@@ -159,18 +165,99 @@ def pylon():
     return k
 
 
-def power_line(tall=POLE, wire=POLE_ARM):
+def power_line(tall=POLE, wire=POLE_ARM, side=1, double=False, legs='across'):
+    """The arm stands ARM_OFF off the pole's middle, on the `side` of it that faces the viewer; `double`: one on
+    each, a block across their ends under each insulator. The tall pole stands on two legs, spread `across`
+    the line or `along` it."""
     k = Steel(32)
-    k.bar(TIMBER, (0, 0, 0), (0, 0, tall), 0.16 + (tall - POLE) * 0.006, 0.115, 10)
+    if tall > POLE:
+        join = tall - 1.5
+        at = (lambda u, v, z: (u, -side * v, z)) if legs == 'across' else (lambda u, v, z: (v, u, z))
+        for s in (-1, 1):
+            k.bar(TIMBER, at(s * LEGS, 0, 0), at(s * 0.09, 0, join), 0.17, 0.125, 10)
+            k.feet.append(at(s * LEGS, 0, 0)[:2])
+        k.bar(TIMBER, (0, 0, join - 0.7), (0, 0, tall), 0.15, 0.125, 10)
+        for z in (0.3, 0.62):
+            half = LEGS + (0.09 - LEGS) * z + 0.1
+            k.block(TIMBER_D, *at(0, 0.14, join * z), *((2 * half, 0.13) if legs == 'across' else (0.13, 2 * half)), 0.2)
+    else:
+        k.bar(TIMBER, (0, 0, 0), (0, 0, tall), 0.16, 0.115, 10)
     k.bar(CAP, (0, 0, tall - 0.05), (0, 0, tall + 0.06), 0.14, 0.05, 10)
-    tuft(k, 22, 0.36, 0.62)
-    arm = wire - 0.36
-    k.block(TIMBER_D, 0, -0.16, arm, 2 * POLE_HALF + 0.3, 0.14, 0.17)
-    k.lies(((-POLE_HALF - 0.15, -0.16, arm + 0.17), (POLE_HALF + 0.15, -0.16, arm + 0.17)), ((0, 0, tall), (0, 0, tall + 0.06)))
+    arm, tie = wire - 0.36, 0 if double else -side * ARM_OFF
+    k.lies(((0, 0, tall), (0, 0, tall + 0.06)))
+    for y in (-ARM_OFF, ARM_OFF) if double else (tie,):
+        k.block(TIMBER_D, 0, y, arm, 2 * POLE_HALF + 0.3, 0.14, 0.17)
+        k.lies(((-POLE_HALF - 0.15, y, arm + 0.17), (POLE_HALF + 0.15, y, arm + 0.17)))
     for s in (-1, 1):
-        k.bar(STEEL_D, (0, -0.2, arm - 0.85), (s * POLE_HALF * 0.72, -0.2, arm), 0.035)
-        k.discs((s * POLE_HALF, -0.16, arm + 0.17), (s * POLE_HALF, -0.16, wire + 0.03), 0.1, 2)
+        k.bar(STEEL_D, (0, -side * 0.2, arm - 0.85), (s * POLE_HALF * 0.72, -side * 0.2, arm), 0.035)
+        if double:
+            k.block(STEEL_D, s * POLE_HALF, 0, arm + 0.13, 0.2, 2 * ARM_OFF + 0.14, 0.06)
+        k.discs((s * POLE_HALF, tie, arm + 0.17), (s * POLE_HALF, tie, wire + 0.03), 0.115, 2)
     return k
+
+
+# Round a pole's foot, texels: loose grass in the ground's own greens, low, thinning out on one side where a
+# little bare earth shows. Each picture has its own: a seed, the way it is open (degrees, 0 to the right,
+# 90 towards the viewer), how many blades and how tall. Drawn flat, since the contour the renders get
+# makes a dark pot of a tuft this small.
+MEADOW = ((128, 138, 48), (150, 156, 58), (106, 124, 42), (88, 108, 40))
+EARTH = (116, 98, 62)
+COLLARS = {
+    'power_line-x': [(3, 20, 24, 15)], 'power_line-y': [(8, 155, 20, 17)], 'power_line-xy': [(5, 75, 22, 14)], 'power_line-yx': [(11, 190, 25, 16)],
+    'power_line_corner-x': [(17, 130, 21, 15)], 'power_line_corner-y': [(23, 35, 26, 14)], 'power_line_corner-xy': [(29, 170, 20, 16)], 'power_line_corner-yx': [(31, 5, 23, 15)],
+    'power_line_tall-x': [(14, 100, 20, 13), (15, 30, 16, 15)], 'power_line_tall-y': [(21, 50, 18, 16), (22, 160, 17, 13)],
+    'power_line_tall-xy': [(25, 170, 18, 15), (26, 60, 20, 13)], 'power_line_tall-yx': [(33, 20, 15, 13), (34, 150, 20, 15)],
+}
+
+
+def collar(a, ax, ay, seed, way, count, tall):
+    """`a`, a picture in 0..1, with the grass and earth about a foot at (ax, ay)."""
+    rng, n = np.random.default_rng(seed), 6
+    h, w = a.shape[:2]
+    way = math.radians(way)
+
+    def over(top, under):
+        ta, ua = top[..., 3:4], under[..., 3:4]
+        all_ = ta + ua * (1 - ta)
+        rgb = top[..., :3] * ta + under[..., :3] * ua * (1 - ta)
+        return np.concatenate([np.where(all_ > 0, rgb / np.maximum(all_, 1e-6), 0), all_], -1)
+
+    def patch(colour, x, y, rx, ry, much):
+        """A soft, uneven spot on the ground."""
+        ys, xs = np.mgrid[0:h, 0:w].astype(float)
+        turn = np.arctan2((ys - y) / ry, (xs - x) / rx)
+        edge = 1 + 0.16 * np.sin(3 * turn + seed) + 0.1 * np.sin(5 * turn + 2 * seed)
+        far = np.hypot((xs - x) / rx, (ys - y) / ry) / edge
+        alpha = much * np.clip((1.15 - far) / 0.55, 0, 1)
+        return np.concatenate([np.broadcast_to(np.array(colour) / 255, (h, w, 3)), alpha[..., None]], -1)
+
+    def blades(front):
+        size = (w * n, h * n)
+        sheet = Image.new('RGBA', size, (*MEADOW[2], 0))
+        pen = ImageDraw.Draw(sheet)
+        for at, reach, high, lean, tone in drawn:
+            x, y = ax + 17 * reach * math.cos(at), ay + 8 * reach * math.sin(at)
+            if (y >= ay) != front:
+                continue
+            path = [(x + lean * t * t, y - high * t) for t in np.linspace(0, 1, 7)]
+            for p, t in zip(zip(path, path[1:]), np.linspace(1, 0.35, 6)):
+                shade = 0.8 + 0.2 * (1 - t) / 0.65
+                pen.line([(q * n, r * n) for q, r in p], fill=(*(int(c * shade) for c in tone), 255), width=round(3.2 * t * n))
+        return np.asarray(sheet.resize((w, h), Image.LANCZOS)).astype(float) / 255
+
+    drawn = []
+    while len(drawn) < count:
+        at = rng.uniform(0, 2 * math.pi)
+        if math.cos(at - way) > 0.35:
+            continue
+        reach = rng.uniform(0.45, 1.15)
+        drawn.append((at, reach, tall * rng.uniform(0.45, 1), 7 * math.cos(at) * rng.uniform(0.3, 1), MEADOW[rng.integers(len(MEADOW))]))
+    drawn.sort(key=lambda b: math.sin(b[0]) * b[1])
+    ground = over(patch(EARTH, ax + 9 * math.cos(way), ay + 5 * math.sin(way) + 1, 15, 7, 0.75), patch(MEADOW[3], ax, ay, 25, 11, 0.4))
+    pole = np.clip((a[..., 3:4] - 0.9) / 0.1, 0, 1) * a[..., 3:4]
+    post = np.concatenate([a[..., :3], pole], -1)
+    out = over(a, ground)  # the shadow lies over the earth
+    return over(blades(True), over(post, over(blades(False), out)))
 
 
 def tuft(k, count, reach, tall):
@@ -378,13 +465,20 @@ def pictures():
     q = math.pi / 2
     for name, make in (
         ('pylon', pylon),
-        ('power_line', power_line),
-        ('power_line_tall', lambda: power_line(TALL, TALL_ARM)),
         ('takeoff', takeoff),
     ):
         # built with the arms along x, across a line that runs along y
         yield f'{name}-x', name, turned(make(), q)
         yield f'{name}-y', name, make()
+    for name, make in (
+        ('power_line', lambda side, line: power_line(side=side)),
+        ('power_line_corner', lambda side, line: power_line(side=side, double=True)),
+        ('power_line_tall', lambda side, line: power_line(TALL, TALL_ARM, side, legs='along' if line == 'yx' else 'across')),
+    ):
+        # (where the line runs across the screen, legs spread across it would stand in line with the view)
+        # which way the line runs: along x, along y, towards +x and +y (down the screen), towards +x and -y (across it)
+        for line, turn, side in (('x', q, -1), ('y', 0, 1), ('xy', -q / 2, 1), ('yx', q / 2, 1)):
+            yield f'{name}-{line}', name, turned(make(side, line), turn)
     for i in range(MAST_TURNS):
         angle = i * 2 * math.pi / MAST_TURNS
         kit = turned(mast(near=7 <= i <= 13, end_on=i in END_ON), angle)
@@ -435,7 +529,7 @@ def whole(alpha):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--out', required=True)
-    p.add_argument('--only', default='pylon,power_line,power_line_tall,mast,mast_end,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators')
+    p.add_argument('--only', default='pylon,power_line,power_line_corner,power_line_tall,mast,mast_end,takeoff,stay_anchor,shed_anchor,service_bracket,lv_insulators')
     p.add_argument('--samples', type=int, default=48)
     p.add_argument('--marks', action='store_true', help='draw nothing: only say again where snow lies')
     o = p.parse_args(sys.argv[1:])
@@ -494,6 +588,10 @@ def main():
         out = np.concatenate([np.where(all_ > 0, rgb / np.maximum(all_, 1e-6), 0), all_], -1)
         out[..., 3] = np.where(out[..., 3] > 0.065, out[..., 3], 0)
         out[..., 3] *= whole(out[..., 3])
+        if name in COLLARS:
+            # the farther foot first
+            for (fx, fy), grass in zip(sorted(kit.feet or [(0, 0)], key=lambda f: f[0] - f[1]), COLLARS[name]):
+                out = collar(out, ax + (fx + fy) * 32 * TEXELS / TILE_M, ay + (fx - fy) * 16 * TEXELS / TILE_M, *grass)
         out, x, y = harbour.trim(out, ax, ay)
         boats.save(os.path.join(o.out, f'{name}.png'), out)
         meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': x, 'ay': y, 'snow': marks(kit, x, y)}

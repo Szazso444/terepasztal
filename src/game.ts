@@ -1841,6 +1841,7 @@ export class Game implements UiHost {
       cap: (x, y) => this.builtBefore(x, y),
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
+      poles: this.powerLines.crossings(),
       ground: (x, y) => {
         const { builder } = this;
         if (builder.roads.has(x, y) || builder.stationAt(x, y) || builder.jettyAt(x, y))
@@ -2665,16 +2666,24 @@ export class Game implements UiHost {
       const def = decorDefOf(d.id);
       if (!def.highVoltage && !def.power) continue;
       // a pole whose line crosses the rails is a tall one
-      const tall = d.id === 'power_line' && this.powerLines.isTall(d.x, d.y),
-        axis = this.power.postAxis(d.x, d.y),
-        high = `structures/power_line_tall_${axis}`,
-        frame = tall && this.atlas.has(high) ? high : `structures/${d.id}_${axis}`;
+      const frame =
+        d.id === 'power_line'
+          ? this.powerLines.frame(d.x, d.y)
+          : `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
       const pic = decorPicture(this.atlas, d, frame);
       const id = `decor:${d.x},${d.y}`;
       const pole = d.id === 'power_line',
         off = this.powerLines.nudge(d.x, d.y),
         dx = pole ? pic.dx + poleShift(d.x, d.y) + off.x : pic.dx;
-      this.world.setStructure(id, pic.x, pic.y, frame, pic.layer, pic.dy + off.y, dx);
+      this.world.setStructure(
+        id,
+        pic.x,
+        pic.y,
+        this.atlas.has(frame) ? frame : pic.frame,
+        pic.layer,
+        pic.dy + off.y,
+        dx,
+      );
       this.world.stretchStructure(id, pole ? this.powerLines.stretch(d.x, d.y) : 1);
     }
     this.overhead?.refresh();

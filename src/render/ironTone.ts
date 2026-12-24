@@ -122,9 +122,16 @@ void main() {
     float broad = at(q + ivec2(-5, 0)).a * at(q + ivec2(5, 0)).a * at(q + ivec2(0, 12)).a;
     float lying = under * broad * 0.93 * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
     snow = max(snow * 0.8, lying);
-    // its thin edge takes a little of the sky's blue
-    vec3 white = mix(vec3(0.8, 0.85, 0.93), vec3(0.93, 0.96, 1.0), smoothstep(0.3, 0.8, snow));
-    c = mix(c, white * (0.78 + 0.22 * luma), snow);
+    // fittings stand clear of it: where the paint changes sharply nothing lies
+    vec3 grey = vec3(0.299, 0.587, 0.114);
+    float busy = max(
+      abs(dot(at(q + ivec2(-2, 0)).rgb - at(q + ivec2(2, 0)).rgb, grey)),
+      abs(dot(at(q + ivec2(0, -2)).rgb - at(q + ivec2(0, 2)).rgb, grey)));
+    snow *= 1.0 - smoothstep(0.14, 0.3, busy);
+    // a patch with a clear edge, its thin border in the sky's blue
+    float cover = smoothstep(0.4, 0.5, snow);
+    vec3 white = mix(vec3(0.76, 0.82, 0.92), vec3(0.94, 0.97, 1.0), smoothstep(0.62, 0.7, snow));
+    c = mix(c, white * (0.88 + 0.12 * luma), cover);
   }
   finalColor = vec4(c * p.a, p.a);
 }`;

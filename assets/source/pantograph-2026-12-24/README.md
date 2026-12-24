@@ -11,5 +11,6 @@ python tools/asset-pipeline/electric/pantograph.py --out <folder>
 node tools/pantograph-sprites.mjs --from <folder>
 ```
 
-The second command lays the pictures into these sheets and packs `public/assets/pantograph.{png,json}`.
+The second command lays the pictures into these sheets and packs `public/assets/pantograph.{png,json}`,
+giving each its dark lower contour and light upper rim on the way (`edged`).
 `PANTOGRAPH` in `src/art/electric.ts` says what headings and heights the frames are.

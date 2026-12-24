@@ -2186,10 +2186,52 @@
       ]
     },
     {
+      "id": "electric-power_line-xy",
+      "source": "assets/source/electric-2026-12-23/power_line-xy.png",
+      "frames": [
+        "structures/power_line_xy"
+      ]
+    },
+    {
       "id": "electric-power_line-y",
       "source": "assets/source/electric-2026-12-23/power_line-y.png",
       "frames": [
         "structures/power_line_y"
+      ]
+    },
+    {
+      "id": "electric-power_line-yx",
+      "source": "assets/source/electric-2026-12-23/power_line-yx.png",
+      "frames": [
+        "structures/power_line_yx"
+      ]
+    },
+    {
+      "id": "electric-power_line_corner-x",
+      "source": "assets/source/electric-2026-12-23/power_line_corner-x.png",
+      "frames": [
+        "structures/power_line_corner_x"
+      ]
+    },
+    {
+      "id": "electric-power_line_corner-xy",
+      "source": "assets/source/electric-2026-12-23/power_line_corner-xy.png",
+      "frames": [
+        "structures/power_line_corner_xy"
+      ]
+    },
+    {
+      "id": "electric-power_line_corner-y",
+      "source": "assets/source/electric-2026-12-23/power_line_corner-y.png",
+      "frames": [
+        "structures/power_line_corner_y"
+      ]
+    },
+    {
+      "id": "electric-power_line_corner-yx",
+      "source": "assets/source/electric-2026-12-23/power_line_corner-yx.png",
+      "frames": [
+        "structures/power_line_corner_yx"
       ]
     },
     {
@@ -2200,10 +2242,24 @@
       ]
     },
     {
+      "id": "electric-power_line_tall-xy",
+      "source": "assets/source/electric-2026-12-23/power_line_tall-xy.png",
+      "frames": [
+        "structures/power_line_tall_xy"
+      ]
+    },
+    {
       "id": "electric-power_line_tall-y",
       "source": "assets/source/electric-2026-12-23/power_line_tall-y.png",
       "frames": [
         "structures/power_line_tall_y"
+      ]
+    },
+    {
+      "id": "electric-power_line_tall-yx",
+      "source": "assets/source/electric-2026-12-23/power_line_tall-yx.png",
+      "frames": [
+        "structures/power_line_tall_yx"
       ]
     },
     {
@@ -2319,14 +2375,14 @@
       }
     },
     "structures": {
-      "frames": 217,
-      "uniqueImages": 119,
-      "width": 4069,
-      "height": 3409,
+      "frames": 225,
+      "uniqueImages": 127,
+      "width": 4076,
+      "height": 3491,
       "capped": {
-        "texels": 9720376,
-        "haze": 227281,
-        "solid": 9469918,
+        "texels": 9727363,
+        "haze": 229758,
+        "solid": 9474428,
         "white": 74003,
         "amber": 76767,
         "compressed": 5264

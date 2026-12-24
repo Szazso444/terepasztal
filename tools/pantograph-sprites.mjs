@@ -12,6 +12,9 @@
  * the middle of its feet; PANTOGRAPH in src/art/electric.ts says what headings and steps are. The
  * diamond and the base look the same from both ends: their second half turn is the first again.
  *
+ * On the way each picture gets its edges (`edged`): a dark contour below and to the right, a light rim
+ * towards the upper-left light, so that thin bars read against grass and roofs alike.
+ *
  * pngjs only.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -46,6 +49,43 @@ export function gather(from, to = SOURCE_DIR) {
   }
 }
 
+/** The contour's dark and the rim's light, and how much of each an edge texel takes. */
+const CONTOUR = [30, 34, 40],
+  RIM = [206, 216, 222],
+  CONTOUR_SHARE = 0.85,
+  RIM_SHARE = 0.6;
+
+/** `png` with a dark lower and right contour and a light upper and left rim on its metal. */
+export function edged(png) {
+  const { width, height, data } = png,
+    out = new PNG({ width, height }),
+    solid = (x, y) =>
+      x >= 0 && y >= 0 && x < width && y < height && data[(y * width + x) * 4 + 3] > 110;
+  data.copy(out.data);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      if (!solid(x, y)) continue;
+      if (solid(x, y + 1) && solid(x, y - 1) && solid(x + 1, y) && solid(x - 1, y)) continue;
+      // which way the edge faces, off a patch round it: a slanted bar's steps then agree
+      let nx = 0,
+        ny = 0;
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++)
+          if (!solid(x + dx, y + dy)) {
+            nx += dx;
+            ny += dy;
+          }
+      const light = -(nx * 0.5 + ny * 0.87),
+        i = (y * width + x) * 4;
+      // the red insulators keep their own upper edge
+      if (light > 0 && data[i] - data[i + 2] >= 24) continue;
+      const [paint, share] = light > 0 ? [RIM, RIM_SHARE] : [CONTOUR, CONTOUR_SHARE];
+      for (let c = 0; c < 3; c++)
+        out.data[i + c] = Math.round(data[i + c] * (1 - share) + paint[c] * share);
+    }
+  return out;
+}
+
 /** Every frame of the atlas, { key, png, ax, ay }. */
 export function pantographFrames(source = SOURCE_DIR) {
   const items = [];
@@ -55,7 +95,7 @@ export function pantographFrames(source = SOURCE_DIR) {
     for (const [name, { x, y, w, h, ax, ay }] of Object.entries(frames)) {
       const cut = new PNG({ width: w, height: h });
       PNG.bitblt(sheet, cut, x, y, w, h, 0, 0);
-      const { png } = capPng(cut);
+      const { png } = capPng(edged(cut));
       const [heading, step] = name.split('-').map(Number);
       const turns = kind === 'arm' ? [heading] : [heading, heading + HEADINGS / 2];
       for (const k of turns)

@@ -26,10 +26,17 @@ export const PYLON = {
     { at: 15.8, half: 2.2 },
   ],
 } as const;
-/** The wooden pole: two wires, on the insulators of one crossarm. */
-export const POWER_POLE = { height: 6, arm: { at: 5.7, half: 0.9 } } as const;
-/** The same pole where its wires cross a wired railway: they pass well over the carrier wire. */
-export const POWER_POLE_TALL = { height: 11, arm: { at: 10.6, half: 0.9 } } as const;
+/**
+ * The wooden pole: two wires, on the insulators of one crossarm, which is bolted `off` metres to the
+ * side of the pole that faces the viewer. `powerPoleTies` says where the wires are tied.
+ */
+export const POWER_POLE = { height: 6, arm: { at: 5.7, half: 0.9, off: 0.16 } } as const;
+/** On two legs where its wires cross a wired railway: they pass well over the carrier wire. */
+export const POWER_POLE_TALL = {
+  height: 11,
+  legs: 0.95,
+  arm: { ...POWER_POLE.arm, at: 10.6 },
+} as const;
 /** The catenary mast: its bracket holds both wires `reach` metres out, over the track's middle. */
 export const MAST = { height: 8.0, reach: 3.0, contact: 6.1, carrier: 7.3 } as const;
 
@@ -109,8 +116,48 @@ export const shedAnchorFrame = (axis: LineAxis) => `structures/shed_anchor_${axi
 export const SERVICE_BRACKET_FRAME = 'structures/service_bracket';
 export const LV_INSULATORS_FRAME = 'structures/lv_insulators';
 export const STAY_ANCHOR_FRAME = 'structures/stay_anchor';
-export const powerPoleFrame = (axis: LineAxis) => `structures/power_line_${axis}`;
-export const tallPoleFrame = (axis: LineAxis) => `structures/power_line_tall_${axis}`;
+
+/**
+ * The ways a pole line runs: along tile x or y, `xy` towards +x and +y (down the screen) and `yx`
+ * towards +x and -y (across it). The crossarm stands across the line; where the line turns, across
+ * the bisector of its two spans.
+ */
+export const POLE_LINES = ['x', 'y', 'xy', 'yx'] as const;
+export type PoleLine = (typeof POLE_LINES)[number];
+/** A pole in the open, one with an arm on both sides where the line turns, and the one on two legs. */
+export type PoleKind = 'plain' | 'corner' | 'tall';
+export const powerPoleFrame = (line: PoleLine, kind: PoleKind = 'plain') =>
+  `structures/power_line_${kind === 'plain' ? '' : `${kind}_`}${line}`;
+export const tallPoleFrame = (line: PoleLine) => powerPoleFrame(line, 'tall');
+/** The way a line runs, radians from tile +x towards +y. */
+const POLE_TURN: Record<PoleLine, number> = {
+  x: 0,
+  y: Math.PI / 2,
+  xy: Math.PI / 4,
+  yx: (Math.PI * 3) / 4,
+};
+/** The picture for a line that runs `angle`, radians from tile +x towards +y, either way. */
+export function poleLineOf(angle: number): PoleLine {
+  const eighth = ((Math.round(angle / (Math.PI / 4)) % 4) + 4) % 4;
+  return (['x', 'xy', 'y', 'yx'] as const)[eighth];
+}
+/**
+ * Where a pole's two wires are tied, on top of its insulators: metres along tile x and y from the
+ * foot, and up. The first is the farther up the screen, or for `xy`, whose two are level, the left.
+ */
+export function powerPoleTies(line: PoleLine, kind: PoleKind = 'plain') {
+  const { arm } = kind === 'tall' ? POWER_POLE_TALL : POWER_POLE,
+    turn = POLE_TURN[line],
+    along = [Math.cos(turn), Math.sin(turn)],
+    across =
+      line === 'xy' ? [Math.SQRT1_2, -Math.SQRT1_2] : [Math.abs(along[1]), Math.abs(along[0])],
+    off = kind === 'corner' ? 0 : arm.off;
+  return [-1, 1].map((s) => ({
+    x: s * arm.half * across[0] + off * along[0],
+    y: s * arm.half * across[1] + off * along[1],
+    z: arm.at,
+  }));
+}
 
 const W = 96;
 const H = 124;
@@ -166,19 +213,32 @@ function pylon(axis: LineAxis): PixelBuf {
   return b;
 }
 
-function powerPole(
-  axis: LineAxis,
-  { height, arm }: typeof POWER_POLE | typeof POWER_POLE_TALL = POWER_POLE,
-): PixelBuf {
+function powerPole(line: PoleLine, kind: PoleKind = 'plain'): PixelBuf {
   const b = new PixelBuf(W, H);
-  const at = (across: number, z: number) => placed(axis, across, 0, z);
-  const { at: wire, half } = arm;
-  bar(b, at(0, 0), at(0, height), PAL.timber[2], 2);
-  bar(b, at(0, 0.2), at(0, height), PAL.timber[0]);
-  bar(b, at(-half, wire - 0.3), at(half, wire - 0.3), PAL.timber[1]);
+  const { height, arm } = kind === 'tall' ? POWER_POLE_TALL : POWER_POLE;
+  const [far, near] = powerPoleTies(line, kind);
+  /** on the arm, -1 at the far insulator to 1 at the near one */
+  const on = (s: number, z: number): Point => [
+    (far.x * (1 - s) + near.x * (1 + s)) * 0.5,
+    (far.y * (1 - s) + near.y * (1 + s)) * 0.5,
+    z,
+  ];
+  if (kind === 'tall') {
+    // across the line; seen along that, spread along it
+    const turn = POLE_TURN[line] + (line === 'yx' ? 0 : Math.PI / 2);
+    for (const s of [-1, 1]) {
+      const r = s * POWER_POLE_TALL.legs;
+      const foot: Point = [Math.cos(turn) * r, Math.sin(turn) * r, 0];
+      bar(b, foot, [0, 0, height - 1.5], PAL.timber[2], 2);
+    }
+  }
+  const from = kind === 'tall' ? height - 2 : 0;
+  bar(b, [0, 0, from], [0, 0, height], PAL.timber[2], 2);
+  bar(b, [0, 0, from + 0.2], [0, 0, height], PAL.timber[0]);
+  bar(b, on(-1, arm.at - 0.3), on(1, arm.at - 0.3), PAL.timber[1]);
   for (const s of [-1, 1]) {
-    bar(b, at(0, wire - 1.3), at(s * half * 0.7, wire - 0.4), PAL.iron[0]);
-    bar(b, at(s * half, wire - 0.1), at(s * half, wire), PAL.white);
+    bar(b, [0, 0, arm.at - 1.3], on(s * 0.7, arm.at - 0.4), PAL.iron[0]);
+    bar(b, on(s, arm.at - 0.1), on(s, arm.at), PAL.white);
   }
   b.outline(PAL.outline, 170);
   return b;
@@ -267,11 +327,12 @@ export function addElectricFrames(ab: AtlasBuilder) {
   const add = (key: string, b: PixelBuf) => ab.add(key, b.toImageData(), OX, OY);
   for (const axis of LINE_AXES) {
     add(pylonFrame(axis), pylon(axis));
-    add(powerPoleFrame(axis), powerPole(axis));
-    add(tallPoleFrame(axis), powerPole(axis, POWER_POLE_TALL));
     add(takeoffFrame(axis), takeoff(axis));
     add(shedAnchorFrame(axis), shedAnchor(axis));
   }
+  for (const line of POLE_LINES)
+    for (const kind of ['plain', 'corner', 'tall'] as const)
+      add(powerPoleFrame(line, kind), powerPole(line, kind));
   for (let k = 0; k < MAST_TURNS; k++) {
     add(`structures/mast_${k}`, mast(k));
     add(`structures/mast_end_${k}`, mastEnd(k));
