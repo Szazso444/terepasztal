@@ -80,7 +80,7 @@ export function makerOutput(cargo: string, age: number): number {
     const level = levelCap(s.tier ?? 0, age);
     if (!s.terrain || (s.tier ?? 0) > age || !inSupplyMode(s)) continue;
     if (s.produces.some((p) => p.cargo === cargo && p.level <= level))
-      best = Math.max(best, weeklyOutput(level, 1));
+      best = Math.max(best, weeklyOutput(level, 1, rules, s.id));
   }
   for (const d of BUILDING_DEFS) {
     if (!d.perWeek || (d.tier ?? 0) > age || !inSupplyMode(d)) continue;

@@ -22,7 +22,8 @@ import { shownAge } from './ages';
 import { DEFAULT_RULES, rules, weekSeconds } from './rules';
 import { setSupplyMode } from './supply';
 import type { Building } from './buildings';
-import type { Station } from './stations';
+import { STATION_DEFS, weeklyOutput, type Station } from './stations';
+import { levelCap } from './levels';
 import type { Train, DeliveryEvent } from './trains';
 
 const lab = (x = 10, y = 10, more: Partial<Building> = {}) =>
@@ -83,6 +84,20 @@ describe('the research table', () => {
           expect(makerOutput(id, age), `${id} in age ${age}, ${mode}`).toBeGreaterThan(0);
         }
       });
+  });
+});
+
+describe("a good's best maker", () => {
+  it('is counted at the pace its own station has in the game', () => {
+    for (const cargo of ['stone', 'wheat']) {
+      const makers = STATION_DEFS.filter(
+        (d) => d.terrain && !d.tier && d.produces.some((p) => p.cargo === cargo && p.level === 1),
+      );
+      expect(makers.length, cargo).toBeGreaterThan(0);
+      const level = levelCap(0, 0);
+      const best = Math.max(...makers.map((d) => weeklyOutput(level, 1, rules, d.id)));
+      expect(makerOutput(cargo, 0), cargo).toBe(best);
+    }
   });
 });
 
