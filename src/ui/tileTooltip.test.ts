@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { inGame } from '../sim/unlocks';
 import { content } from '../data/content';
 import { forAll, shrinkArray } from '../testing/property';
 import { mapParams, simWorld } from '../testing/simWorld';
@@ -284,8 +285,8 @@ describe('what a tile gives', () => {
     };
     const tied = (mode: SupplyMode) =>
       [
-        ...STATION_DEFS.filter((d) => d.terrain && d.produces.length),
-        ...BUILDING_DEFS.filter((b) => b.terrain),
+        ...STATION_DEFS.filter((d) => d.terrain && d.produces.length && inGame(`station:${d.id}`)),
+        ...BUILDING_DEFS.filter((b) => b.terrain && inGame(`works:${b.id}`)),
       ]
         .filter((d) => !d.supply || d.supply === mode)
         .map((d) => d.id)

@@ -268,7 +268,9 @@ describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
     ...[...TRACK_ITEMS, ...SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))].map(
       (i) => `track:${itemKey(i)}`,
     ),
-    ...STATION_DEFS.filter(inSupplyMode).map((d) => `station:${d.id}`),
+    ...STATION_DEFS.filter((d) => inSupplyMode(d) && inGame(`station:${d.id}`)).map(
+      (d) => `station:${d.id}`,
+    ),
     ...DECOR_DEFS.map((d) => `decor:${d.id}`),
     ...BUILDING_DEFS.filter((d) => inSupplyMode(d) && inGame(`works:${d.id}`)).map(
       (d) => `building:${d.id}`,

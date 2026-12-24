@@ -4,11 +4,20 @@
  * words around them come from `STR.guide`, so a page says what the game does today. `guideScreen.ts`
  * draws the pages; a test walks them for both production chains and both languages. DOM-free.
  */
+import { isAtomic, ROD } from '../sim/atomic';
 import { content, type Cost } from '../data/content';
 import { CRAFT_CONFIG, CRAFT_TIERS } from '../gacha/crafting';
 import { LEVEL_CAP, STAT_PER_LEVEL } from '../gacha/items';
 import { PYLON_END_GAP, PYLON_GAP } from '../sim/power';
-import { AGE_DEFS, RAIL_AGES, goalsOf, scaleGoal, type AgeGoal, type GoalKind } from '../sim/ages';
+import {
+  AGE_DEFS,
+  RAIL_AGES,
+  goalsOf,
+  scaleGoal,
+  type AgeGoal,
+  type GoalKind,
+  isHiddenAge,
+} from '../sim/ages';
 import {
   BRIDGE_SLOW_FACTOR,
   BRIDGE_SLOW_SHARE,
@@ -290,9 +299,15 @@ function firstPage(): GuidePage {
   };
 }
 
+/** The vehicles a player can come by: not withdrawn, and of an age that is in the game. */
+const shownStock = () => [
+  ...content.locomotives.filter((l) => !l.retired && inGame(`loco:${l.id}`)),
+  ...content.wagons.filter((w) => !w.retired && inGame(`wagon:${w.id}`)),
+];
+
 /** The line a class of trains starts at, for the table of lines. */
 function classesOf(c: TrackClass): string {
-  const stock = [...content.locomotives, ...content.wagons].filter((v) => !v.retired);
+  const stock = shownStock();
   const shown = TRAIN_CLASSES.filter(
     (t) => CLASS_LINE[t] === c && stock.some((v) => classOf(v) === t),
   );
@@ -556,9 +571,7 @@ function plantNames(): string[] {
 /** Consists, fuel and water, electric running, routes and schedules. */
 function trainsPage(): GuidePage {
   const S = G.trains;
-  const classes = TRAIN_CLASSES.filter((t) =>
-    [...content.locomotives, ...content.wagons].some((v) => !v.retired && classOf(v) === t),
-  );
+  const classes = TRAIN_CLASSES.filter((t) => shownStock().some((v) => classOf(v) === t));
   const wagonClasses = ['bulk', 'mineral', 'liquid', 'people'] as const;
   const physics = content.track.physics;
   const battery = worksNamed('substation');
@@ -665,6 +678,13 @@ function trainsPage(): GuidePage {
           ];
         }),
       ),
+      // only where the age of an atomic engine is in the game
+      ...content.locomotives
+        .filter((l) => isAtomic(l) && !l.retired && inGame(`loco:${l.id}`))
+        .flatMap((l) => [
+          head(S.atomicHead),
+          para(S.atomic, { loco: l.name, n: num(l.rodsPerWeek ?? 0), rod: res(ROD) }),
+        ]),
       head(S.routesHead),
       para(S.routes),
       table(
@@ -982,7 +1002,7 @@ function marketPage(): GuidePage {
       ),
       table(
         [S.colAge, S.colEngine, S.colWagon],
-        CRAFT_TIERS.map((t) => [
+        CRAFT_TIERS.filter((t) => !isHiddenAge(t)).map((t) => [
           cell(ageName(AGE_DEFS[t].id)),
           cell(fmtMoney(K.unlockPrice.loco[t])),
           cell(fmtMoney(K.unlockPrice.wagon[t])),

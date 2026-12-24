@@ -1,4 +1,5 @@
 import type { AtlasRegistry } from '../engine/atlas';
+import { buildingArt } from '../sim/buildings';
 import { stationDef } from '../sim/stations';
 import { supplyMode } from '../sim/supply';
 import { STR } from '../strings';
@@ -38,7 +39,7 @@ export function pictureNode(p: GuidePicture, atlas: AtlasRegistry): Node | null 
     case 'station':
       return spriteImg(atlas, `structures/${stationDef(p.id).art}_1`, 1, 'gd-img');
     case 'works':
-      return spriteImg(atlas, `structures/${p.id}`, 1, 'gd-img');
+      return spriteImg(atlas, `structures/${buildingArt(p.id)}`, 1, 'gd-img');
     case 'age':
       return agePicture(p.id, agePictureUrl(p.id), 64);
   }

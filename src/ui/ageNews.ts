@@ -105,8 +105,12 @@ export function ageNews(index: number): AgeNews {
         .map((s) => ({ ...s, works: b })),
     ),
     supplies: SUPPLY_KINDS.filter((k) => here(`supply:${k}`)),
-    locos: craftPool('loco', index).map(locoDef),
-    wagons: craftPool('wagon', index).map(wagonDef),
+    locos: craftPool('loco', index)
+      .filter((id) => inGame(`loco:${id}`))
+      .map(locoDef),
+    wagons: craftPool('wagon', index)
+      .filter((id) => inGame(`wagon:${id}`))
+      .map(wagonDef),
     contracts: content.contracts.templates.filter((t) => here(`contract:${t.id}`)),
     needs: shownNeeds(rules.needsMul > 0).filter((d) => needAge(d) === index),
     level: levelCap(0, index),

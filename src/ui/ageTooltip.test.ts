@@ -254,7 +254,9 @@ describe('what each age brings', () => {
       setSupplyMode(mode);
       AGE_DEFS.forEach((a, i) => {
         const n = ageNews(i);
-        const stations = data.stations.defs.filter((d) => d.tier === i).filter(inChain(mode));
+        const stations = data.stations.defs
+          .filter((d) => d.tier === i && inGame(`station:${d.id}`))
+          .filter(inChain(mode));
         const works = data.buildings
           .filter((d) => d.tier === i && inGame(`works:${d.id}`))
           .filter(inChain(mode));
@@ -273,9 +275,11 @@ describe('what each age brings', () => {
         expect(l.retired, l.id).toBeFalsy();
       }
     });
-    expect(engines.flat().length).toBe(data.locomotives.filter((l) => !l.retired).length);
+    expect(engines.flat().length).toBe(
+      data.locomotives.filter((l) => !l.retired && inGame(`loco:${l.id}`)).length,
+    );
     expect(AGE_DEFS.flatMap((_, i) => ageNews(i).wagons).length).toBe(
-      data.wagons.filter((w) => !w.retired).length,
+      data.wagons.filter((w) => !w.retired && inGame(`wagon:${w.id}`)).length,
     );
     // the ages after Electric bring no vehicle of their own, but the Magnetic one's maglev set
     expect(engines.slice(3, 4).flat()).toEqual([]);
