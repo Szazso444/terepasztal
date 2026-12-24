@@ -1,0 +1,10 @@
+Paint a sprite sheet of the signs of people and animals on a wide open meadow for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 3 columns by 3 rows, 9 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Straight edges of made things run along lines at 26.6 degrees to the horizontal.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) a sheepfold of woven wooden hurdles, square, one hurdle open towards the LOWER LEFT, four white sheep inside. (2) five white sheep and one black sheep grazing, loosely spread. (3) a huge lone old lime tree with a round plank bench built round its trunk.
+Row 2: (4) two brown horses, one grazing, one with its head up, looking to the left. (5) three red and white cows, one lying, two grazing. (6) a wooden stile with two steps over a short piece of old split-rail fence, its length going DOWN to the RIGHT.
+Row 3: (7) an abandoned iron plough overgrown with grass and poppies. (8) a picnic: a red checked cloth, a basket, a bottle, two bicycles lying beside it. (9) two brown hares, one sitting up, one running to the left.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.

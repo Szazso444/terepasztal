@@ -1,0 +1,11 @@
+Paint a sprite sheet of the plants and stones of a cold northern forest without snow for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 4 columns by 4 rows, 16 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Every natural piece is irregular, with loose leaves, blades or splinters at its rim; no piece is a ball, a square or a neat garden bed.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) a tall very narrow dark spruce with short hanging branches. (2) a dense group of three narrow dark spruces of different heights. (3) a thin open larch with light green needles and a visible pale trunk. (4) a dead silver-grey spruce trunk with short broken branches.
+Row 2: (5) a crooked low dwarf birch with small round leaves. (6) a wide patch of bilberry shrubs turned deep red. (7) a low patch of cloudberry plants with orange berries. (8) a low shrub of Labrador tea with white flower heads.
+Row 3: (9) a wide cushion of pale cream-grey reindeer lichen. (10) a rounded green and rust moss hummock. (11) a hummock with white cotton grass. (12) a fallen grey trunk covered with lichen and moss, its length going DOWN to the RIGHT.
+Row 4: (13) a group of three grey granite boulders with orange and pale green lichen. (14) a flat granite slab split by frost into four angular pieces. (15) an upturned root plate of a fallen tree with earth and moss. (16) a small dirty patch of old melting snow, flat, with needles on it.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-grey shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.

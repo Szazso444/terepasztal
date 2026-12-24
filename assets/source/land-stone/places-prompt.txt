@@ -1,0 +1,10 @@
+Paint a sprite sheet of the signs of people and animals high in the mountains for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 3 columns by 3 rows, 9 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Straight edges of made things run along lines at 26.6 degrees to the horizontal.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) a summit cross of weathered timber held by a pile of stones. (2) a shepherd's hut of dry grey stones with a slab roof, a low door in its lower LEFT wall, a milk can by it. (3) a mine adit: a timber portal with black darkness inside set in a heap of pale grey rock, opening towards the LOWER LEFT, a short plank and a wheelbarrow.
+Row 2: (4) a mountain spring: water running out of a cleft between pale rocks over a small mossy step. (5) a low round fold of dry stone walling, half fallen. (6) a trail mark: a post with a red and white painted ring and a pile of stones.
+Row 3: (7) two mountain goats with curved horns, one on a boulder, looking to the left. (8) a golden eagle sitting on a rock, wings closed. (9) two marmots, one standing upright, one lying on a flat stone.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-grey shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.

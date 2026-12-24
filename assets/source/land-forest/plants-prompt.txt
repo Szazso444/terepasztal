@@ -1,0 +1,11 @@
+Paint a sprite sheet of the trees and undergrowth of an old broadleaf wood for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 4 columns by 4 rows, 16 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Every natural piece is irregular, with loose leaves, blades or splinters at its rim; no piece is a ball, a square or a neat garden bed.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) an ancient broad oak with a thick short trunk and a wide crown of many separate leaf masses. (2) a slender group of three birches with white trunks and light yellow-green crowns. (3) a tall beech with a smooth grey trunk and layered light green crown. (4) a young thin maple tree, light and open.
+Row 2: (5) a many-stemmed hazel shrub. (6) a hawthorn shrub full of white blossom, for the edge of a wood. (7) an elder shrub with flat cream flower heads. (8) a wide low bramble thicket with dark berries.
+Row 3: (9) a wide belt of bracken fern, some fronds turning rust. (10) a patch of wild garlic: broad leaves with white star flowers. (11) a low cushion of bright moss over two buried stones. (12) a flat drift of copper and ochre fallen leaves, irregular.
+Row 4: (13) a rotten mossy stump with shelf fungi. (14) a mossy log with ivy, its length going DOWN to the LEFT. (15) a patch of small brown and yellow mushrooms in moss. (16) a flat tangle of bare tree roots with moss.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.

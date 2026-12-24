@@ -1,0 +1,11 @@
+Paint a sprite sheet of the plants and dead wood of a dark swamp for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 4 columns by 4 rows, 16 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Every natural piece is irregular, with loose leaves, blades or splinters at its rim; no piece is a ball, a square or a neat garden bed.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) an old alder tree standing on a tangle of stilt roots, dark green crown. (2) a dead grey tree with bare forked branches and long hanging moss. (3) a swamp cypress with a swollen ribbed foot, small root knees round it and a thin olive crown. (4) a low broad grey willow bush.
+Row 2: (5) a long dense belt of tall reeds with brown plumes, its length going DOWN to the RIGHT. (6) a long dense belt of tall reeds with brown plumes, its length going DOWN to the LEFT. (7) a wide clump of cattails. (8) a small loose clump of cattails.
+Row 3: (9) a high tussock of sedge, a shaggy mop of narrow drooping blades on a dark foot. (10) a small low tussock of sedge. (11) a clump of yellow flag iris. (12) a clump of marsh marigold, glossy leaves, golden flowers.
+Row 4: (13) a rotting black trunk with moss and pale fungi, its length going DOWN to the RIGHT. (14) a broken rotten stump with orange shelf fungi. (15) a tangle of bare dark roots. (16) a floating mat of bright duckweed and small round leaves, very flat, ragged rim.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.

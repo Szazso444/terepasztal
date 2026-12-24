@@ -1,0 +1,10 @@
+Paint a sprite sheet of the things and signs of people in a wide sand desert for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 3 columns by 3 rows, 9 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Straight edges of made things run along lines at 26.6 degrees to the horizontal.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) an old stone well: a low round rim of pale stones, two crooked posts with a crossbar, a rope and a leather bucket. (2) a black and brown striped nomad tent, low and wide, its front open to the LOWER LEFT, a red patterned carpet and a brass pot before it. (3) a lying camel with a red saddle cloth and packs, looking to the left.
+Row 2: (4) two standing camels, one behind the other, loaded with packs, looking DOWN to the LEFT. (5) a ruin: three broken pale stone columns of different heights, one fallen drum, a piece of carved lintel. (6) a broken mud-brick wall with a pointed arch in it, half gone, its length going DOWN to the RIGHT.
+Row 3: (7) a heap of caravan goods: rolled carpets, two clay jars, a sack, a wooden chest. (8) the bleached rib cage and skull of a large animal, half gone. (9) a way mark: a tall pile of flat stones with a thin pole and a torn red cloth.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in warm ochre-brown shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.

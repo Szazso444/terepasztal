@@ -1,0 +1,11 @@
+Paint a sprite sheet of the flying animals of a wide landscape, every one alone in the air and seen from almost straight above, its head pointing to the TOP of the picture, wings spread evenly to both sides for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 4 columns by 4 rows, 16 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Symmetric, clear silhouettes.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) a turkey vulture gliding, dark brown wings with silvery trailing feathers, small red head. (2) the same vulture with its wing tips bent back. (3) a golden eagle gliding, golden nape. (4) the same eagle with its wings half closed.
+Row 2: (5) a black raven gliding. (6) the same raven with its wings drawn in for the beat. (7) a grey heron flying, neck folded, long legs behind. (8) a white stork flying, black wing tips, red legs behind.
+Row 3: (9) a small brown lark gliding. (10) a brown hawk gliding, barred tail. (11) a wild goose gliding, long neck. (12) a brown owl gliding, broad round wings.
+Row 4: (13) a white butterfly, wings open flat. (14) a yellow butterfly, wings open flat. (15) a blue butterfly, wings open flat. (16) a blue-green dragonfly, four clear wings.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cooler shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.

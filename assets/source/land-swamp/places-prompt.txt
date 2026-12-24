@@ -1,0 +1,10 @@
+Paint a sprite sheet of the signs of people and animals in a dark swamp for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 3 columns by 3 rows, 9 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Straight edges of made things run along lines at 26.6 degrees to the horizontal.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) a small grey plank hut on tall crooked stilts with a reed roof, a ladder, a lit window, its door in the lower LEFT wall. (2) a straight piece of narrow old plank walk on short posts, its length going DOWN to the RIGHT (slope 1:2), two boards missing. (3) a straight piece of narrow old plank walk on short posts, its length going DOWN to the LEFT (slope 1:2), one board missing.
+Row 2: (4) the upper half of a sunken flat wooden boat, bow up, green with weed. (5) a leaning post with an iron lantern with a warm light and a coil of rope. (6) a heron's nest of sticks on top of a bare dead tree, one grey heron standing in it.
+Row 3: (7) three woven eel traps and a paddle leaning on a stake. (8) a green frog sitting on a broad lily leaf. (9) a brown otter with a fish on a short log, looking to the left.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.

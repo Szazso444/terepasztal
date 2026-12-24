@@ -1,0 +1,10 @@
+Paint a sprite sheet of the signs of people and animals in an old broadleaf wood for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 3 columns by 3 rows, 9 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Straight edges of made things run along lines at 26.6 degrees to the horizontal.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) a charcoal burner's kiln: a round low dome of earth and turf with a small smoke hole, a ring of stacked wood round its foot, a rake. (2) a spring: clear water out of mossy stones into a hollowed log trough. (3) a woodcutter's place: a saw horse with a log on it, a long stack of split wood, an axe in a chopping block.
+Row 2: (4) a fallen giant: a huge mossy broken trunk with orange bracket fungi and ferns, its length going DOWN to the RIGHT. (5) an ancient hollow oak stump, tall as a man, with a dark opening and young green shoots. (6) a small forester's hut of dark boards with a mossy shingle roof, its door in the lower LEFT wall, antlers over it.
+Row 3: (7) a red deer stag with antlers, standing, looking to the left. (8) a doe and a spotted fawn, looking to the left. (9) a wild boar sow with three striped piglets, walking to the left.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.

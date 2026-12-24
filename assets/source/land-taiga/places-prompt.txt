@@ -1,0 +1,10 @@
+Paint a sprite sheet of the signs of people and animals in a cold northern forest for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 3 columns by 3 rows, 9 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Straight edges of made things run along lines at 26.6 degrees to the horizontal.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) a trapper's low log hut with a turf roof, a stone chimney, one small window with warm light, its door in the lower LEFT wall, a pair of snowshoes on the wall. (2) a hunter's store: a tiny log box with a bark roof high on two cut tree trunks, a ladder leaning on it. (3) a wooden rack with three stretched pelts hung up to dry.
+Row 2: (4) a wooden dog sledge with a load under brown canvas, its length going DOWN to the LEFT. (5) a felled strip: five fresh pale tree stumps, two cut logs and a bow saw. (6) a bear's scratch tree: a thick broken spruce trunk without a top, long deep pale claw marks in its bark.
+Row 3: (7) a bull elk with broad antlers, standing, looking to the left. (8) two reindeer, one grazing, one with its head up, looking to the left. (9) a brown bear walking to the left.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-grey shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.

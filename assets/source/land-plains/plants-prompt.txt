@@ -1,0 +1,11 @@
+Paint a sprite sheet of the grasses, hedges and flowers of a wide open meadow for an isometric railway game set between 1900 and 1950.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small clusters, their warm light and the scale of detail; copy none of their layout, objects, water, train, track or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 4 columns by 4 rows, 16 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, nothing fills more than 80 percent of its cell. Every natural piece is irregular, with loose leaves, blades or splinters at its rim; no piece is a ball, a square or a neat garden bed.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) a long wild hedge of mixed shrubs with white blossom, its length going DOWN to the RIGHT (slope 1:2). (2) a long wild hedge of mixed shrubs with white blossom, its length going DOWN to the LEFT (slope 1:2). (3) a dog rose shrub with pale pink flowers, arching branches. (4) a broom shrub full of yellow flowers.
+Row 2: (5) a long belt of tall seeding meadow grass, pale gold over green, bent to the right by the wind, its length going DOWN to the RIGHT. (6) the same kind of grass belt, its length going DOWN to the LEFT. (7) a wide tuft of rust-red sorrel and grass. (8) a wide tuft of pale silvery feather grass.
+Row 3: (9) a loose drift of yellow buttercups, wide and low. (10) a loose drift of white yarrow, wide and low. (11) a loose drift of violet meadow sage, wide and low. (12) a group of tall purple thistles.
+Row 4: (13) a loose group of three field stones with grass round them. (14) four small brown molehills. (15) a low round willow shrub. (16) a lone young tree, light green, slightly bent by the wind to the right.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no grass plate, no water, no drop shadow, no cast shadow under any piece.
