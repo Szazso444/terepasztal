@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { simWorld, line, station } from '../testing/simWorld';
+import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
 import { depotWith } from '../testing/storeFixtures';
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import { setSupplyMode } from '../sim/supply';
@@ -15,6 +15,11 @@ beforeEach(() => {
   setSupplyMode('simple');
 });
 
+/** A tree in reach of the site: a lumber yard with none is refused, whatever it could pay. */
+function plantInReach(w: SimWorld, at: { x: number; y: number }) {
+  w.map.terrain[(at.y - 3) * w.map.w + at.x] = Terrain.Forest;
+}
+
 /**
  * A lumber yard's site on forest beside a line, where placing it costs more than its listed price:
  * a near depot holding the listed price exactly, and a farther one, still in reach, holding plenty.
@@ -25,6 +30,7 @@ function forestSite() {
   line(w, 2, 30, 90);
   const at = { x: 40, y: 29 };
   w.map.terrain[at.y * w.map.w + at.x] = Terrain.Forest;
+  plantInReach(w, at);
   const listed = stationDef('lumber').cost;
   const near = depotWith(w, { ...listed }, { x: 36, y: 22 });
   const far = depotWith(w, { wood: 500, stone: 500 }, { x: 60, y: 22 });
@@ -84,6 +90,7 @@ describe("the build card's payment with a global stock", () => {
     // the depot gives the stock its room, and puts it on the registry's list
     station(w, 'depot', 6, 24);
     const at = { x: 40, y: 29 };
+    plantInReach(w, at);
     for (const [id, n] of Object.entries(stock)) w.stores.global.amounts.set(id, n);
     return { w, at };
   }

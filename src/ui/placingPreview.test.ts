@@ -153,13 +153,18 @@ function sites(w: SimWorld, defId: string, want = 4): Tile[] {
     );
     if (w.builder.checkStation(at.x, at.y, defId, 0).ok) out.push(at);
   }
+  // ground changed by hand: the claims of those standing are worked out again
+  w.builder.refreshHarvest();
   return out;
 }
 
-/** What the yield label says for a level 1 `defId` on `t`, from its breakdown. */
+/**
+ * What the yield label says for a level 1 `defId` on `t`: from the ground no other harvester
+ * owns, with a star over a full territory.
+ */
 function labelFor(w: SimWorld, t: Tile, defId: string) {
-  const b = harvestBreakdown(w.map, t.x, t.y, defId, 1, seasonOf(w.clock.day), rules);
-  return yieldLabel(b!.perWeek);
+  const b = w.builder.harvestAt(t.x, t.y, defId, 1, seasonOf(w.clock.day))!;
+  return yieldLabel(b.perWeek, b.tiles >= b.cap);
 }
 
 const said = (doc: TipDoc | undefined) => (doc ?? []).map(blockText);
@@ -190,7 +195,10 @@ describe("a harvest station's tool", () => {
             placed.set(def.id, (placed.get(def.id) ?? 0) + 1);
             // what it makes a week once placed: its rate, times its season and biome
             const made = Math.round(s.productionPerWeek * s.productionMul);
-            expect(h.label.text, `${what}: what it makes`).toBe(STR.placing.label(made));
+            const held = w.builder.harvestAt(at.x, at.y, def.id)!;
+            expect(h.label.text, `${what}: what it makes`).toBe(
+              yieldLabel(made, held.tiles >= held.cap),
+            );
           }
         }
       }
@@ -227,7 +235,7 @@ describe("a harvest station's tool", () => {
         placingTip({
           name: STATION_DEFS.find((d) => d.id === 'farm')!.name,
           refusal: null,
-          breakdown: harvestBreakdown(w.map, t.x, t.y, 'farm', 1, seasonOf(w.clock.day), rules),
+          breakdown: w.builder.harvestAt(t.x, t.y, 'farm', 1, seasonOf(w.clock.day)),
           cargo: ['wheat'],
           weeklyAtLevel1: 0,
         }),

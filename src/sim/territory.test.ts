@@ -13,7 +13,7 @@ import { content } from '../data/content';
 import { LAST_AGE } from './ages';
 import { Commands } from './commands';
 import { DEFAULT_RULES, rules } from './rules';
-import { parseSave } from './save';
+import { SAVE_VERSION, parseSave } from './save';
 import {
   Station,
   fullFactor,
@@ -401,7 +401,7 @@ function saveOf(version: number, stations: unknown[]): string {
 }
 
 describe('the yards of a save from before territories', () => {
-  it('load through the v37 step with every yard making at least what it made', () => {
+  it('load through the migration with every yard making at least what it made', () => {
     let lifted = 0;
     let bettered = 0;
     forAll(
@@ -458,7 +458,7 @@ describe('the yards of a save from before territories', () => {
     const old = parseSave(saveOf(37, [depot]))!;
     expect(Station.fromJSON(old.stations[0]).oldGround).toBe(false);
     const quarry = { ...depot, defId: 'quarry' };
-    const now = parseSave(saveOf(38, [quarry]))!;
+    const now = parseSave(saveOf(SAVE_VERSION, [quarry]))!;
     const s = Station.fromJSON(now.stations[0]);
     new Territory().refresh(emptyMap(1, 9, 9, Terrain.Grass), [s]);
     expect([s.oldGround, s.terrainFactor]).toEqual([false, 0]);

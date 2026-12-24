@@ -527,9 +527,11 @@ describe('Game.buyChunk', () => {
       const b = buying(options);
       refuse(b);
       const i = b.inner[0];
+      // asked before: every chunk bought makes the next one dearer
+      const price = b.regions.price(i);
       expect(b.game.buyChunk(i, true), why).toBe(true);
       expect(b.regions.unlocked[i], why).toBe(true);
-      expect(b.economy.money, why).toBe(MONEY - b.regions.price(i));
+      expect(b.economy.money, why).toBe(MONEY - price);
       expect(store.items.size, why).toBe(0);
       expect(b.toasts, why).toEqual([bought]);
       expect(warn, why).not.toHaveBeenCalled();
@@ -1632,7 +1634,7 @@ describe('stores through Game.snapshot and Game.applySave', () => {
     const depot = w.builder.depots()[0];
     expect(depot, 'the start depot').toBeDefined();
     const dock = w.stores.dockOf(depot)!;
-    expect(dock.get('water')).toBe(1200 * rules.startStock);
+    expect(dock.get('water')).toBe(1200 * rules.startSuppliesMul * rules.startStock);
     for (const [id, n] of Object.entries(startStock()))
       expect(dock.get(id), id).toBe(Math.round(n * rules.startStock));
   });
