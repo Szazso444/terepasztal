@@ -98,7 +98,7 @@ function draw(at: Float32Array, tile: number) {
         own = hash2(big.id, 3, 4407) - 0.5,
         slant = big.dx * Math.cos(turn) + big.dy * Math.sin(turn),
         // one block in six has come down: the line is notched there
-        fallen = hash2(big.id, 6, 4407) < 0.17 ? 1 : 0,
+        fallen = hash2(big.id, 6, 4407) < 0.24 ? 1 : 0,
         joint = 1 - unit(big.edge / 0.09),
         tone = hash2(big.id, 7, 4407),
         less = find(x - by, y + bx, 43, 4409),
@@ -116,7 +116,7 @@ function draw(at: Float32Array, tile: number) {
       at[k + TONE] = 0.7 * tone + 0.3 * few;
       at[k + STONES] =
         stone > 0.55 ? unit((r.edge - 0.06) / 0.2) * (0.35 + 1.45 * (stone - 0.55)) : 0;
-      at[k + DRIFT] = 0.5 + 0.95 * swell(x, y, 5, 4421) + 0.5 * swell(x, y, 12, 4423);
+      at[k + DRIFT] = 0.5 + 1.05 * swell(x, y, 8, 4421) + 0.5 * swell(x, y, 19, 4423);
     }
 }
 function need(at: Float32Array, i: number, j: number) {
@@ -152,7 +152,7 @@ export function sandSheet(wx: number, wy: number, c: number) {
 /** How deep the wall lies under a drift at world point (wx, wy): 0 free, 1 buried. */
 export const buried = (wx: number, wy: number) => unit((sandSheet(wx, wy, DRIFT) - 0.76) / 0.1);
 /** How far a drift that does not bury the wall has climbed it: 0 to 1, long before it is `buried`. */
-const climbs = (wx: number, wy: number) => unit((sandSheet(wx, wy, DRIFT) - 0.37) / 0.36);
+export const climbs = (wx: number, wy: number) => unit((sandSheet(wx, wy, DRIFT) - 0.37) / 0.36);
 
 /**
  * The height, in world px, at (u, v) of the cell between the centres of four tiles of levels `a`

@@ -75,9 +75,9 @@ export function crestAt(rows: Rows, n: number, b: number, power: number, out: Cr
     // stretched, so that a ridge is whole in its middle and gone between two
     raw = (h0 + (h1 - h0) * s) * 1.9 - 0.42,
     // what the wind has not heaped up well is no ridge at all: there are no scraps of one
-    full = Math.min(1, raw) * power * 1.3 - 0.3,
+    full = Math.min(1, raw) * power * 1.55 - 0.55,
     height = Math.max(0, full),
-    rise = raw < 1 && full > 0 ? (h1 - h0) * ds * 2.47 * power : 0,
+    rise = raw < 1 && full > 0 ? (h1 - h0) * ds * 2.95 * power : 0,
     p = b / (along * 1.35) + hash2(n, 1, seed) * 8,
     j = Math.floor(p),
     r = p - j,

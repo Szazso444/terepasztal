@@ -6,7 +6,7 @@
  */
 import type { LandscapeMap } from './landscapeModel';
 import type { GreyFace } from './greyRock';
-import { CRACK, STONES, TONE, buried, sandSheet } from './sandCliff';
+import { CRACK, STONES, TONE, buried, climbs, sandSheet } from './sandCliff';
 import type { TerrainRelief } from './terrainRelief';
 import { surfaceNoise } from './terrainMaterials';
 
@@ -92,7 +92,7 @@ export function readStep(
       layer = f < 0.38 ? BASE : f < 0.63 ? SOFT : CAP,
       // the shade under the cap and the line between base and soft layer
       hollow =
-        Math.max(1 - Math.abs(f - 0.585) / 0.07, 0.6 * (1 - Math.abs(f - 0.385) / 0.045), 0) *
+        Math.max(1 - Math.abs(f - 0.585) / 0.07, 0.42 * (1 - Math.abs(f - 0.385) / 0.075), 0) *
         (0.55 + 0.6 * tone),
       dark = Math.min(1, Math.max(crack * 0.85, hollow * 0.62)),
       lip = (1 - unit((crown - 0.5) / 0.9)) * (0.45 + 0.55 * unit(side + 1)) * (1 - crack);
@@ -111,7 +111,10 @@ export function readStep(
       // the bare cap along an edge, broken off here and wide there
       wide = unit((Math.max(front, behind) - (0.22 + 0.5 * tone) * step) / (0.14 * step)),
       // stones that lie in the sand at the foot
-      stone = unit((sandSheet(wx, wy, STONES) - 0.18) / 0.1) * unit((steep - 0.45) / 0.35);
+      stone =
+        unit((sandSheet(wx, wy, STONES) - 0.18) / 0.1) *
+        unit((steep - 0.45) / 0.35) *
+        (1 - climbs(wx, wy));
     out.contact = unit((back - 0.3 * step) / (0.35 * step)) * out.share * (1 - wall);
     out.brow = unit((Math.max(front, behind) - 0.3 * step) / (0.3 * step)) * out.share * (1 - wall);
     const flat = Math.max(wide * unit((0.86 - tone) / 0.05), front < 0.3 * step ? stone : 0);

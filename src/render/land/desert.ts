@@ -223,7 +223,7 @@ function forms(season: Season): Forms {
       const d = at(s),
         free = open(s);
       // no scrap of a dune on a small flat between steps
-      out[DUNES] = d.dunes * free * step((s.room - 0.36) / 0.2);
+      out[DUNES] = d.dunes * free * step((s.room - 0.4) / 0.2);
       out[BEND] = bendAt(s.wx, s.wy);
       // it runs out in the green land and before a level
       out[WADI] = d.wadi;

@@ -109,10 +109,10 @@ function veilCanvas(variant: number) {
       for (let q = 0; q < 9; q++) {
         const from = 10 + 20 * lot(q, variant, 701),
           mid = from - u * (3 + 9 * lot(q, variant, 702)) + 1.6 * Math.sin(u * 9 + q * 2.1),
-          wide = 1 + u * 4.4 * (0.5 + lot(q, variant, 703)),
+          wide = 1.7 + u * 6 * (0.5 + lot(q, variant, 703)),
           far = 0.45 + 0.55 * lot(q, variant, 704),
           d = (y - mid) / wide;
-        if (u < far) a += Math.exp(-d * d) * (1 - u / far) ** 1.2 * 0.5;
+        if (u < far) a += Math.exp(-d * d) * (1 - u / far) ** 1.2 * 0.34;
       }
       const k = (y * w + x) * 4;
       image.data.set([255, 255, 255, 255 * Math.min(1, a) * Math.min(1, x / 5)], k);
