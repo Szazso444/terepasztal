@@ -148,7 +148,7 @@ export const MESA_SITES: readonly Site[] = [
     whole: 1,
     pieces: [
       m('juniper_tall', 0, -0.1),
-      m('juniper_low', 0.95, -0.35, { flip: true }),
+      m('juniper_low', 0.95, -0.35),
       m('scrub_c', -0.75, 0.4),
       m('straw_d', 0.45, 0.65),
     ],
@@ -183,6 +183,8 @@ export const MESA_SITES: readonly Site[] = [
 ];
 
 const unit = (t: number) => Math.max(0, Math.min(1, t));
+/** Every thicket is there both ways round. */
+const mirrored = (...names: string[]) => [...names, ...names.map((n) => `${n}_m`)];
 const drift = (names: readonly string[], more: Omit<Drift, 'of'>): Drift => ({
   of: names.map((n) => `land_mesa/${n}`),
   ...more,
@@ -199,8 +201,8 @@ export const MESA_PLACES: PlaceBook = {
       apart: true,
       across: 5,
       land: 1,
-      thick: 1.6,
-      size: [0.85, 1.15],
+      thick: 1.2,
+      size: [0.9, 1.15],
       where: (s) => unit((s.lush - 0.18) / 0.3),
     }),
     // what fell off a wall lies along its foot
@@ -237,7 +239,7 @@ export const MESA_PLACES: PlaceBook = {
         where: (s) => (s.rim ? 0 : unit((s.lush - 0.2) / 0.25)),
       },
     ),
-    drift(['scrub_a', 'scrub_b', 'scrub_c', 'scrub_d', 'scrub_e'], {
+    drift([...mirrored('scrub_a', 'scrub_b', 'scrub_c', 'scrub_d', 'scrub_e')], {
       apart: true,
       // sage in one stretch of a thicket, straw and cactus in the next
       across: 4,
@@ -246,14 +248,17 @@ export const MESA_PLACES: PlaceBook = {
       size: [0.72, 1.05],
       where: (s) => unit((s.lush - 0.42) / 0.25),
     }),
-    drift(['straw_a', 'straw_b', 'cacti_a', 'straw_c', 'cacti_c', 'straw_d', 'cacti_b'], {
-      apart: true,
-      across: 6,
-      land: 1,
-      thick: 0.8,
-      size: [0.72, 1.08],
-      where: (s) => unit((s.lush - 0.24) / 0.25),
-    }),
+    drift(
+      [...mirrored('straw_a', 'straw_b', 'cacti_a', 'straw_c', 'cacti_c', 'straw_d', 'cacti_b')],
+      {
+        apart: true,
+        across: 6,
+        land: 1,
+        thick: 0.8,
+        size: [0.72, 1.08],
+        where: (s) => unit((s.lush - 0.24) / 0.25),
+      },
+    ),
     // the bed of a wash: what the last flood left, and a little that dares to grow
     {
       of: [

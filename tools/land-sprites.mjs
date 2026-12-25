@@ -45,7 +45,7 @@ import { capPng } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { cell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
-import { finishSheet, grounded, RESOLUTION } from './isle-sprites.mjs';
+import { finishSheet, grounded, RESOLUTION, trimmed } from './isle-sprites.mjs';
 
 const KINDS = ['small', 'tall', 'trunk', 'part'];
 /** Fewer texels than this that hang together, and the alpha a texel counts from: a speck. */
@@ -136,6 +136,21 @@ function withContact(png, ay) {
   lay(out, png, 0, 0);
   return out;
 }
+/** How high a piece may stand over its foot and count as low, world px, its clear rim of 3 with it. */
+const LOW = 27;
+/** The picture `f` laid over its shadow `shade`, as one, without a clear margin. */
+function under(f, shade) {
+  const left = Math.ceil(Math.max(f.ax, shade.ax)) + 1,
+    top = Math.ceil(Math.max(f.ay, shade.ay)) + 1,
+    png = new PNG({
+      width: left + Math.ceil(Math.max(f.png.width - f.ax, shade.png.width - shade.ax)) + 1,
+      height: top + Math.ceil(Math.max(f.png.height - f.ay, shade.png.height - shade.ay)) + 1,
+    });
+  png.data.fill(0);
+  for (const q of [shade, f]) lay(png, q.png, Math.round(left - q.ax), Math.round(top - q.ay));
+  return trimmed(capPng(png).png, left, top);
+}
+
 /** How far up a foot goes, world px. */
 const CONTACT_HIGH = 5;
 
@@ -435,6 +450,9 @@ export function matOf(group, id, { wide, high, seed, tones }) {
   return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
 }
 
+/** A finished frame without its clear margin. */
+const tight = (f) => ({ ...f, ...trimmed(f.png, f.ax, f.ay) });
+
 /** A line between the tops of two poles: `from` and `to` in world px from the first one's foot, sagging. */
 export function wireOf(group, id, { spans, sag, tone }) {
   const xs = spans.flat().filter((_, k) => k % 2 === 0),
@@ -534,7 +552,17 @@ export function run(
       if (own) f.png = capPng(withContact(f.png, f.ay)).png;
     }
   for (const [id, of] of Object.entries(groups)) items.push(...groupOf(items, group, id, of));
-  for (const [id, of] of Object.entries(mats)) items.push(matOf(group, id, of));
+  if (cast) {
+    // what is low has its short shadow in its own picture: one sprite, and half the texels drawn
+    const low = items.filter((f) => !f.key.endsWith('_shade') && f.ay <= LOW * RESOLUTION);
+    for (const f of low) {
+      const k = items.findIndex((q) => q.key === `${f.key}_shade`);
+      if (k < 0) continue;
+      Object.assign(f, under(f, items[k]));
+      items.splice(k, 1);
+    }
+  }
+  for (const [id, of] of Object.entries(mats)) items.push(tight(matOf(group, id, of)));
   for (const [id, of] of Object.entries(wires)) items.push(wireOf(group, id, of));
   const { sheet, frames } = packFrames(items, 2048),
     text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',

@@ -48,6 +48,11 @@ const OPEN: Readonly<Partial<Record<PropInstance['kind'], readonly Choice[]>>> =
     ['grass_tall', 1, true, 0.85, 1.15],
   ],
 };
+/**
+ * What may be drawn the other way round: what throws a shadow that is a picture of its own. The low
+ * things have theirs in the picture, and it falls to the right.
+ */
+export const TURNS = /^land_mesa\/(saguaro(?!_young)|twisted|juniper_tall|bleached_juniper)/;
 /** Its woods are junipers, a dead one here and there. */
 const WOOD: readonly Choice[] = [
   ['twisted_juniper', 0.28, true, 0.75, 1.1],
@@ -75,7 +80,7 @@ export function mesaPicture(
   return {
     key: `land_mesa/${id}`,
     scale: low + (high - low) * hash2(b, a, map.seed + 3089),
-    flip: flips && hash2(a, b, map.seed + 3091) < 0.5,
+    flip: flips && TURNS.test(`land_mesa/${id}`) && hash2(a, b, map.seed + 3091) < 0.5,
   };
 }
 

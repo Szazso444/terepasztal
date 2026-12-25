@@ -174,7 +174,7 @@ export function castOf(png, ax, ay) {
 }
 
 /** The picture without its clear margin, its anchor moved along. */
-function trimmed(png, ax, ay) {
+export function trimmed(png, ax, ay) {
   let x0 = png.width,
     y0 = png.height,
     x1 = 0,

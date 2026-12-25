@@ -30,7 +30,7 @@ import { surfaceNoise } from '../terrainMaterials';
 import { treeStands } from '../treeGround';
 import { swells } from './ground';
 import { atFoot, inMesa, inWash, lushAt, wallsBehind, washBeside } from './mesaLush';
-import { mesaPicture } from './mesaProps';
+import { TURNS, mesaPicture } from './mesaProps';
 import { siteAt, tiedTo, type Site } from './mesaSites';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
@@ -490,7 +490,13 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       if (shore && !treeStands(map as LandscapeMap, px, py)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };
-      if (!MADE.test(id) && !STONY.test(id) && roll(at + 5) < 0.5) piece.flip = true;
+      if (
+        !MADE.test(id) &&
+        !STONY.test(id) &&
+        (TURNS.test(id) || !id.startsWith('land_mesa/')) &&
+        roll(at + 5) < 0.5
+      )
+        piece.flip = true;
       if (flat) piece.flat = true;
       else taken.push(piece);
       out.push(piece);

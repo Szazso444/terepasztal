@@ -187,6 +187,7 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
   ...Object.fromEntries(
     ['scrub_a', 'scrub_b', 'scrub_c', 'scrub_d', 'scrub_e', 'straw_a', 'straw_b', 'straw_c']
       .concat('straw_d', 'sage_wide', 'sage_tall', 'sage_dry', 'grass_wide', 'grass_tall')
+      .flatMap((id) => [id, `${id}_m`])
       .map((id) => [`land_mesa/${id}`, [0.7, 0.9] as const]),
   ),
   // these stand still; they are here because what hides a train turns see-through (treeSway.ts)

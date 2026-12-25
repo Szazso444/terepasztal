@@ -78,6 +78,8 @@ export function siteAt(map: GameMap, sites: readonly Site[], x: number, y: numbe
 export function tiedTo(map: GameMap, sites: readonly Site[], x: number, y: number) {
   return inMesa(map, x, y) ? (squareAt(map, sites, x, y).ties.get(y * map.w + x) ?? NONE) : NONE;
 }
+/** What faces another way against a wall that does. */
+const TURNED = /\/(mine|ore_cart)$/;
 const NONE: readonly number[] = [];
 
 /** Level dry floor that nothing of the map's own stands on in the way. */
@@ -232,7 +234,7 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
     pieces.forEach((p, k) => {
       if (roll(100 + q * 20 + k) >= (p.odds ?? 1)) return;
       put(x, y, {
-        piece: turned ? { ...p, x: p.y, y: p.x, flip: !p.flip } : p,
+        piece: turned ? { ...p, x: p.y, y: p.x, flip: TURNED.test(p.id) } : p,
       });
     });
   });
