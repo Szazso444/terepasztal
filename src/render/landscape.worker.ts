@@ -48,7 +48,7 @@ import { pavingFade, RoadPaint } from './roadPaint';
 import { TUFT_HIDDEN, baseShows, ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
-import { Biome, Terrain, climateAtIndex } from '../world/tiles';
+import { Terrain } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { LandPainter, highGround } from './land/ground';
@@ -95,9 +95,8 @@ const bank: Bank = { on: 0, face: 0, crest: 0, foot: 0 },
   outcrops = new Outcrops();
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
-/** The painted rock's mean brightness, and the grit of a slope of scree. */
-const ROCK_LUMA = 118,
-  SCREE_TONE = [160, 151, 138];
+/** The painted rock's mean brightness. */
+const ROCK_LUMA = 118;
 /** How much of the broad light of a slope a grassy bank keeps. */
 const BROAD = 0.4;
 const river: RiverPoint = { water: 0, still: 0, bank: 0 };
@@ -208,14 +207,7 @@ self.onmessage = async (event: MessageEvent) => {
     );
     outcrops.any = false;
     if (hilly && relief.style.crags && relief.style.rockFaces !== false)
-      outcrops.begin(
-        map,
-        relief,
-        { x, y, w, h },
-        { left, top, width, height, scale },
-        heightAt,
-        bareTile,
-      );
+      outcrops.begin(map, relief, { x, y, w, h }, { left, top, width, height, scale }, bareTile);
     wash.begin(x, y, w, h);
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
@@ -265,7 +257,7 @@ self.onmessage = async (event: MessageEvent) => {
         let blocks = false,
           // whether it is a stone of the steps, and what the turf before and over them is lit by
           block = false,
-          veg = 1;
+          veg = 0;
         let steep: number | undefined =
             red > 0 || (hilly && !raised && relief.style.faces) ? 0 : undefined,
           slope = 0,
@@ -284,35 +276,8 @@ self.onmessage = async (event: MessageEvent) => {
             slope = unit((levels - 0.3) / 0.7);
             steep = 0;
             if (nearEdge(tileIndex)) {
+              // the rock of a step is laid apart (land/outcrop.ts); without it a wall is plain rock
               if (!relief.style.crags) steep = wallness(tx, ty, levels, terrain);
-              else if (levels > 1.2 && climateAtIndex(map, tileIndex) !== Biome.Desert) {
-                // where a tall step carries no rock it is a slope of scree and turf
-                blocks = true;
-                // (none on a slope that falls away from the camera: a hair wide, it drew a crack)
-                const scree =
-                  gradient[0] + gradient[1] < 0
-                    ? unit((levels - 1.2) / 0.8) * unit((levelSpan(tx, ty) - 1.8) / 0.4)
-                    : 0;
-                if (scree > 0) {
-                  // grit in the runnels of the slope, turf on its ribs, less of it the higher it lies
-                  const n = surfaceNoise((wx - wy) * 0.9, (wx + wy) * 0.42, 5151) - 0.5,
-                    fine = surfaceNoise((wx - wy) * 5, (wx + wy) * 3, 5153) - 0.5;
-                  steep = scree * unit((n + 0.5 * fine + (0.035 * z) / relief.style.step) / 0.05);
-                  if (steep > 0) {
-                    surfaceColor(
-                      source,
-                      Material.HighRock,
-                      (wx - wy) / 1.2,
-                      (wx + wy) / 2.4 - z / 38,
-                      wet,
-                      1,
-                    );
-                    const luma = 0.6 * (lumaOf(wet) - ROCK_LUMA);
-                    for (let c = 0; c < 3; c++)
-                      blockTone[c] = SCREE_TONE[c] * (0.95 + 0.25 * fine) + luma;
-                  }
-                }
-              }
             }
             const p = py * width + px;
             if (outcrops.rock(p)) {
@@ -327,16 +292,18 @@ self.onmessage = async (event: MessageEvent) => {
                 wet,
                 1,
               );
-              const grain = 1 + ((lumaOf(wet) - ROCK_LUMA) / ROCK_LUMA) * 0.42;
+              const grain = 1 + ((lumaOf(wet) - ROCK_LUMA) / ROCK_LUMA) * 0.2;
               for (let c = 0; c < 3; c++) blockTone[c] *= grain;
               steep = 1;
-            } else veg = outcrops.light(p);
-            if (veg !== 1) steep = 0;
+            } else veg = outcrops.turf(p);
+            if (veg > 0) steep = 0;
           } else
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
         }
         // how much of the point is sand: the beach's and the desert's, less the rock that shows in it
         let sand = 0,
+          // and how much is a river's water, which runs over the rock
+          flow = 0,
           beach = 0,
           // how much of it is ground laid by land/ground.ts, less the rock that shows in it
           open = 0;
@@ -436,8 +403,13 @@ self.onmessage = async (event: MessageEvent) => {
           if (SANDS.has(material) && !land.has(own))
             sand += weight * (1 - channel) * (1 - (EXPOSED[material] ? (steep ?? 0) : 0));
           if (material === Material.Beach) beach += weight * (1 - channel);
+          flow += weight * channel;
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
         }
+        // rock is rock, whatever grounds meet under it
+        if (block)
+          for (let c = 0; c < 3; c++)
+            color[c] += (blockTone[c] - color[c]) * (1 - Math.min(1, flow));
         // grass, leaves and stones over it, and the light of the ground's form; none in the water
         let blade = 0,
           form = 0;
@@ -474,7 +446,7 @@ self.onmessage = async (event: MessageEvent) => {
         if (!solid && waterWeight < 1) {
           // value noise stays near the middle, so it is stretched to use the whole range; sand takes a
           // fifth of it, as the whole of it turns a yellow plain to grey
-          const takes = (1 - 0.8 * sand) * (1 - open),
+          const takes = block ? 0 : (1 - 0.8 * sand) * (1 - open),
             n =
               surfaceNoise(tx / 12, ty / 12, 711) * 0.65 + surfaceNoise(tx / 5, ty / 5, 713) * 0.35,
             k =
@@ -543,7 +515,8 @@ self.onmessage = async (event: MessageEvent) => {
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
-          if (nearEdge(tileIndex)) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
+          if (veg === 0 && nearEdge(tileIndex))
+            bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           lightBank(
             color,
@@ -558,7 +531,8 @@ self.onmessage = async (event: MessageEvent) => {
           // a stone has the light of its sides in its own colour
           if (block) takes = 0;
           else if (blocks) takes *= 1 - 0.5 * (steep ?? 0);
-          if (veg !== 1) for (let c = 0; c < 3; c++) color[c] *= veg;
+          // turf on and before the rock lies level
+          if (veg > 0) for (let c = 0; c < 3; c++) color[c] *= veg;
         }
         let rock = 0;
         if (red > 0) {
@@ -569,7 +543,7 @@ self.onmessage = async (event: MessageEvent) => {
           shade = rock;
           for (let c = 0; c < 3; c++) color[c] = stone[c];
         } else if (raised && relief.style.faces) {
-          shade = block ? 1 : faceShade(tx, ty);
+          shade = block || veg > 0 ? 1 : faceShade(tx, ty);
           // turf that looks to the sun is little brighter than the meadow it lies in
           if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.35 + 0.65 * sand);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
