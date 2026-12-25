@@ -1109,6 +1109,63 @@ describe('landscape painter', () => {
     expect(w.workers).toHaveLength(2);
   });
 
+  /** A painted world whose one pool of shade a test moves: the x it is handed out with is its mark. */
+  function shadedWorld() {
+    const w = paintedWorld(),
+      at = { x: 1 };
+    w.landscape.shade = () => new Float32Array([at.x, 0, 1, 1, 1, 1, 1, 1]);
+    const change = (x: number) => {
+        at.x = x;
+        w.landscape.shadeChanged(0, 0);
+      },
+      copies = () => w.handed.filter((m) => m.id === '0,0' && m.scale === 2),
+      markOf = (m: Record<string, unknown>) => (m.pools as Float32Array)[0];
+    w.landscape.focus(VIEW, 2);
+    expect(copies(), 'the copy of the first chunk is being painted').toHaveLength(1);
+    return { w, change, copies, markOf };
+  }
+
+  it('paints a copy again whose shade changed while the first one was being painted', () => {
+    const { w, change, copies, markOf } = shadedWorld();
+    expect(inside(w.landscape).chunks.get('0,0')!.sharp).toBeNull();
+    change(2);
+    settleSharp(w);
+    settle(w);
+    expect(copies().map(markOf)).toEqual([1, 2]);
+  });
+
+  it('paints a copy again whose shade changed while a later one was being painted', () => {
+    const { w, change, copies, markOf } = shadedWorld();
+    settleSharp(w);
+    change(2);
+    expect(copies().map(markOf)).toEqual([1, 2]);
+    change(3);
+    // the worker that is on something else is done first, and asks what there is to paint
+    w.current()
+      .find((worker, i) => inside(w.landscape).slots[i].job?.scale === 1)!
+      .drain();
+    settleSharp(w);
+    settle(w);
+    expect(copies().map(markOf)).toEqual([1, 2, 3]);
+  });
+
+  it('paints a copy once more however often its shade changed meanwhile, and then rests', () => {
+    const { w, change, copies, markOf } = shadedWorld();
+    for (let x = 2; x < 40; x++) change(x);
+    settleSharp(w);
+    settle(w);
+    expect(copies().map(markOf)).toEqual([1, 39]);
+    // changed and back to what it is painted with: nothing to paint
+    const sent = w.handed.length;
+    w.landscape.shadeChanged(0, 0);
+    for (let i = 0; i < 20; i++) {
+      w.landscape.focus({ ...VIEW, x: VIEW.x - i }, 2);
+      for (const worker of w.current()) worker.drain();
+      w.frame();
+    }
+    expect(w.handed).toHaveLength(sent);
+  });
+
   it('asks again for the close-view copies the old pool was painting, after a restart', () => {
     const w = paintedWorld();
     w.landscape.focus(VIEW, 2);
