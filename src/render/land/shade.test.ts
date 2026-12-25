@@ -27,6 +27,34 @@ describe('the pools of shade in the painted ground', () => {
     for (let x = 60; x < 150; x += 7) expect(a(x, 58)).toEqual(b(x, 58));
   });
 
+  it('keep each its own colour on one chunk, in whatever order they come, and fade into another', () => {
+    const wood = [70, 60, 30, 16, 0.4, 0.45, 0.5, 0.68],
+      meadow = [110, 62, 30, 16, 0.7, 0.8, 0.6, 0.54],
+      far = [160, 30, 20, 10, 0.7, 0.8, 0.6, 0.54],
+      at = { left: 0, top: 0, width: 200, height: 120, scale: 1 },
+      paint = (...pools: number[][]) => {
+        const p = new ShadePainter();
+        p.begin(pools.flat(), at);
+        return (x: number, y: number) => {
+          const c = [100, 100, 100];
+          p.lay(y * 200 + x, c, 1, 0);
+          return c;
+        };
+      },
+      all = paint(wood, meadow, far),
+      alone = paint(far),
+      woodAlone = paint(wood);
+    all(160, 30).forEach((v, c) => expect(v).toBeCloseTo(alone(160, 30)[c], 4));
+    all(50, 60).forEach((v, c) => expect(v).toBeCloseTo(woodAlone(50, 60)[c], 4));
+    for (const other of [paint(far, meadow, wood), paint(meadow, wood, far)])
+      for (let y = 10; y < 80; y += 3)
+        for (let x = 35; x < 185; x += 3) expect(other(x, y)).toEqual(all(x, y));
+    // no line where the one meets the other: no pixel is far from the one before it
+    for (let y = 48; y < 76; y++)
+      for (let x = 41; x < 145; x++)
+        all(x, y).forEach((v, c) => expect(Math.abs(v - all(x - 1, y)[c])).toBeLessThan(9));
+  });
+
   it('forget the last picture, and cost nothing on one without', () => {
     const p = new ShadePainter(),
       at = { left: 0, top: 0, width: 200, height: 120, scale: 1 };
