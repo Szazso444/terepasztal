@@ -37,18 +37,21 @@ import { TAIGA_PLACES } from './places/taiga';
 
 /** What a table's rules are told of a tile. */
 export interface PlaceSpot {
+  /** the world's seed, and the tile in it */
+  seed: number;
+  wx: number;
+  wy: number;
   /** the ground's form as ground.ts has it: -1 in a hollow, 1 on a rise, and its three swells */
   form: number;
   big: number;
   mid: number;
   small: number;
-  /** the tile in the world */
-  wx: number;
-  wy: number;
   /** how many of the eight tiles round it are wood, stone (rock or mountain) and water */
   wood: number;
   stone: number;
   water: number;
+  /** and how many of them have a tree of the map's own on open ground */
+  trees: number;
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
@@ -79,6 +82,13 @@ export interface PlacePiece {
   y: number;
   scale?: number;
   flip?: boolean;
+  /** it is ground (a trodden patch) and lies under everything */
+  flat?: boolean;
+  /**
+   * of a `plan`: the feet, in world tiles, of the pieces beside it in a row (a hedge). Where one of
+   * them gives way this one is the end, and smaller
+   */
+  row?: readonly (readonly [number, number])[];
   /** how often it is there, 1 when left out */
   odds?: number;
 }
@@ -98,7 +108,18 @@ export interface PlaceBook {
   /** the share of the spots so found that stay empty, so that they are no lattice */
   empty: number;
   places: readonly Place[];
+  /** clear tiles that its places and its plan leave round whatever is built or laid; none when left out */
+  clear?: number;
+  /** neighbouring stretches of country choose from other thirds of `places` */
+  varied?: boolean;
   drifts: readonly Drift[];
+  /**
+   * What the biome sets out by a plan of its own (hedges round a parcel): the pieces whose feet are on
+   * world tile (wx, wy), in world tiles. They come before the drifts and after the places.
+   */
+  plan?: (seed: number, wx: number, wy: number) => readonly PlacePiece[];
+  /** every picture `plan` uses */
+  planned?: readonly string[];
 }
 
 /** The tables by the climate of the tile; high ground has its own whatever the climate. */
@@ -125,12 +146,17 @@ const HIGH = 4;
 
 /** What stands tall in a drift. */
 const UPRIGHT = /^land_swamp\/(alder|willow_grey)/;
+/** Long pieces that join into one line. */
+const BELT = /^land_swamp\/reeds_/;
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
 export const LOW_LAND: ReadonlySet<string> = new Set(
   Object.values(PLACE_BOOKS)
-    .flatMap((b) => b.drifts.flatMap((d) => d.of))
+    .flatMap((b) => [...b.drifts.flatMap((d) => d.of), ...(b.planned ?? [])])
     .filter((id) => !UPRIGHT.test(id)),
 );
+
+/** What stands out from far off: drawn in the far view too (riverBankView.ts). */
+export const FAR_LAND = /^land_plains\/(hedge|lime|willow|tree_young|fold)/;
 
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
@@ -145,6 +171,8 @@ const WIDE =
 /** What people made has one way round and one size. */
 const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
 
+/** Tiles across a stretch that has its own third of a `varied` table. */
+const VARIED = 11;
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
 const inside = (map: GameMap, x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
@@ -176,7 +204,7 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
 function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
   const wx = x + map.originX,
     wy = y + map.originY,
-    s = { ...swells(wx, wy), wx, wy, wood: 0, stone: 0, water: 0 },
+    s = { ...swells(wx, wy), seed: map.seed, wx, wy, wood: 0, stone: 0, water: 0, trees: 0 },
     level = levelAt(map, x, y);
   let bank = false;
   for (let dy = -1; dy <= 1; dy++)
@@ -186,6 +214,11 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
       if (t === Terrain.Forest) s.wood++;
       else if (t === Terrain.Rock || t === Terrain.Mountain) s.stone++;
       else if (t === Terrain.Water) s.water++;
+      if (
+        t === Terrain.Grass &&
+        map.props.get((y + dy) * map.w + x + dx)?.some((p) => isTree(p.kind))
+      )
+        s.trees++;
       if (levelAt(map, x + dx, y + dy) !== level) bank = true;
     }
   return { ...s, level, bank };
@@ -234,7 +267,14 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   const s = spotOf(map, x, y);
   // none on the edge of a level: a hut would hang over it
   if (s.bank) return null;
-  const fit = book.places.filter((p) => p.fits(s));
+  let fit = book.places.filter((p) => p.fits(s));
+  if (book.varied) {
+    // a third of the table to a stretch, another in the next, so that no place has its like in sight
+    const turn =
+        Math.floor((x + map.originX) / VARIED) + 2 * Math.floor((y + map.originY) / VARIED),
+      own = fit.filter((p) => (((book.places.indexOf(p) + turn) % 3) + 3) % 3 === 0);
+    if (own.length) fit = own;
+  }
   let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
   const place = fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;
@@ -247,7 +287,25 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       foam: false,
       ...(p.scale && { scale: p.scale }),
       ...(p.flip && { flip: true }),
+      ...(p.flat && { flat: true }),
     }));
+}
+
+/** Per map, whether a place has its middle near a tile: 0 not yet asked, 1 no, 2 yes. */
+const settled = new WeakMap<Uint8Array, Uint8Array>();
+/** Whether a place lies within three tiles of tile (x, y): wild animals keep off. */
+export function placeNear(map: GameMap, x: number, y: number) {
+  if (!inside(map, x, y)) return false;
+  let list = settled.get(map.terrain);
+  if (!list) settled.set(map.terrain, (list = new Uint8Array(map.w * map.h)));
+  const i = y * map.w + x;
+  if (!list[i]) {
+    list[i] = 1;
+    for (let dy = -3; dy <= 3; dy++)
+      for (let dx = -3; dx <= 3; dx++)
+        if (inside(map, x + dx, y + dy) && placeAt(map, x + dx, y + dy)) list[i] = 2;
+  }
+  return list[i] === 2;
 }
 
 /** What the drifts and places set on tile (x, y). */
@@ -275,7 +333,8 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       ),
     clear = (id: string, px: number, py: number, list: readonly IslePiece[]) =>
       list.every(
-        (o) => o === undefined || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
+        (o) =>
+          o === undefined || o.flat || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
       ) &&
       props.every((p) => {
         if (lonely(map, x, y, p)) return true;
@@ -284,14 +343,61 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         );
       });
 
+  // whether something is built, laid or paved within the table's clear ground round a tile
+  const reach = book.clear ?? 0,
+    crowded = (tx: number, ty: number) => {
+      for (let dy = -reach; dy <= reach; dy++)
+        for (let dx = -reach; dx <= reach; dx++) {
+          const nx = tx + dx,
+            ny = ty + dy;
+          if (!inside(map, nx, ny)) continue;
+          if (ctx.occupied(nx, ny) || ctx.paved(nx, ny) || ctx.deck(nx, ny)) return true;
+        }
+      return false;
+    };
   // the places first: the drifts keep clear of them
   const near: IslePiece[] = [];
   for (let dy = -REACH; dy <= REACH; dy++)
-    for (let dx = -REACH; dx <= REACH; dx++)
-      if (inside(map, x + dx, y + dy)) near.push(...(placeAt(map, x + dx, y + dy) ?? []));
+    for (let dx = -REACH; dx <= REACH; dx++) {
+      if (!inside(map, x + dx, y + dy)) continue;
+      const place = placeAt(map, x + dx, y + dy);
+      // a place goes as one: half of it beside a line would tell nothing
+      if (place && !(reach && place.some((p) => crowded(Math.round(p.x), Math.round(p.y)))))
+        near.push(...place);
+    }
   for (const p of near)
     if (Math.round(p.x) === x && Math.round(p.y) === y)
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
+  const plan = book.plan?.(map.seed, x + map.originX, y + map.originY);
+  if (plan?.length && !crowded(x, y)) {
+    // where the row of a hedge breaks off: at what is built, at water, at a wood or a bank
+    const broken = ([wx, wy]: readonly [number, number]) => {
+      const tx = Math.round(wx - map.originX),
+        ty = Math.round(wy - map.originY);
+      return (
+        !inside(map, tx, ty) ||
+        bookAt(map, tx, ty) !== book ||
+        levelAt(map, tx, ty) !== level ||
+        crowded(tx, ty)
+      );
+    };
+    for (const p of plan) {
+      const px = p.x - map.originX,
+        py = p.y - map.originY;
+      if (!free(px, py, 0.05) || (!p.flat && !clear(p.id, px, py, near))) continue;
+      const { id, flip, flat } = p,
+        scale = (p.scale ?? 1) * (p.row?.some(broken) ? 0.66 : 1);
+      out.push({
+        id,
+        x: px,
+        y: py,
+        foam: false,
+        scale,
+        ...(flip && { flip }),
+        ...(flat && { flat }),
+      });
+    }
+  }
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
@@ -299,7 +405,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     wx = x + map.originX,
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
-    taken = [...near];
+    taken = [...near, ...out];
   book.drifts.forEach((d, q) => {
     const own = map.seed + 3061 + q * 17,
       n =
@@ -330,7 +436,9 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       if (!clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };
-      if (!MADE.test(id) && !STONY.test(id) && roll(at + 5) < 0.5) piece.flip = true;
+      // a belt of reeds runs one way all along
+      const turn = BELT.test(id) ? surfaceNoise(wx / 6, wy / 6, own + 4) : roll(at + 5);
+      if (!MADE.test(id) && !STONY.test(id) && turn < 0.5) piece.flip = true;
       out.push(piece);
       taken.push(piece);
     }

@@ -18,6 +18,18 @@ export type GroupKind =
   'deer' | 'boar' | 'fox' | 'hare' | 'chamois' | 'heron' | 'stork' | 'frogs' | 'ducks';
 export type Member = GroundSpecies | 'heron' | 'stork' | 'frog' | 'drake' | 'duck';
 
+/**
+ * The animals painted in one stance (tools/land-sprites.mjs forest), looking left; null for one that is
+ * in the picture of its mother. Without the picture they are drawn as the others are.
+ */
+export const PAINTED: Readonly<Partial<Record<Member, string | null>>> = {
+  stag: 'land_forest/stag',
+  hind: 'land_forest/doe',
+  fawn: null,
+  boar: 'land_forest/boars',
+  piglet: null,
+};
+
 /** The generated ground, in the map's own tiles. */
 export interface Land {
   w: number;

@@ -12,6 +12,7 @@ import { marshPicture } from './places/swamp';
 import { swamp } from './swamp';
 
 const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
+  seed: 5,
   wx,
   wy,
   ...swells(wx, wy),
