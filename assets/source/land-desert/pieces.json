@@ -8,8 +8,8 @@
         ["tent", 50, 0.3, "tall"],
         ["camel_lying", 24, 0.2, "small"],
         ["camels", 40, 0.24, "tall"],
-        ["columns", 44, 0.26, "tall"],
-        ["arch", 50, 0.26, "tall"],
+        null,
+        null,
         ["goods", 25, 0.24, "small"],
         ["bones", 31, 0.2, "small"],
         ["waymark", 19, 0.24, "tall"]
@@ -38,13 +38,13 @@
       ]
     },
     {
-      "file": "drifts.png",
+      "file": "sunken.png",
       "cells": 2,
       "pieces": [
-        ["sand_drift", 40, 0.2, "part"],
-        ["sand_drift_low", 34, 0.2, "part"],
-        ["trodden", 68, 0.2, "part"],
-        ["trodden_small", 66, 0.2, "part"]
+        ["columns", 44, 0.26, "tall"],
+        ["arch", 50, 0.26, "tall"],
+        ["trodden", 64, 0.2, "part"],
+        ["trodden_small", 64, 0.2, "part"]
       ]
     }
   ]

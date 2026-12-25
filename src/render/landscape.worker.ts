@@ -716,7 +716,9 @@ self.onmessage = async (event: MessageEvent) => {
         let material = surfaceMaterial(map, tx, ty);
         if (material === Material.Beach && shoreOf(map).green(tx, ty) > 0.7) material = 0;
         if (![0, 1, 3, 4, 7].includes(material)) continue;
-        if (land.has(material) && hash2(ix, iy, 241) > land.blades(tx, ty)) continue;
+        // the turf of a hill is that of the land round it
+        if ((land.has(material) || material === 7) && hash2(ix, iy, 241) > land.blades(tx, ty))
+          continue;
         if (material === 7 && rockExposure(tx + ox, ty + oy) > 0.45) continue;
         // no grass grows through snow
         const tile = Math.round(ty) * map.w + Math.round(tx);

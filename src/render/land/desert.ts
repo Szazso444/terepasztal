@@ -80,8 +80,8 @@ const WARM: Sand = {
     frost: 0,
   },
   COLD: Sand = {
-    deep: [150, 124, 108],
-    shade: [184, 154, 126],
+    deep: [154, 128, 104],
+    shade: [186, 158, 124],
     flat: [220, 194, 152],
     lit: [242, 224, 186],
     crest: [250, 240, 214],
@@ -160,7 +160,7 @@ const SILT: RGB = [240, 220, 180],
   CUT: RGB = [166, 116, 74],
   LIP: RGB = [255, 238, 194],
   CRACK: RGB = [138, 98, 66],
-  FROST: RGB = [226, 230, 236];
+  FROST: RGB = [222, 224, 220];
 
 /** What is kept a lattice point. */
 const DUNES = 0,
@@ -210,7 +210,7 @@ function forms(season: Season): Forms {
           wide = GAP * (0.5 + unit(v[PAN] * 0.9)),
           shift = 1 + (((own * 7.31) % 1) - 0.5) * 0.075 * k;
         for (let c = 0; c < 3; c++) color[c] *= shift;
-        if (gap < wide) toward(color, CRACK, k * 0.8 * step((wide - gap) / wide / 0.6));
+        if (gap < wide) toward(color, CRACK, k * 0.62 * step((wide - gap) / wide / 0.6));
         else if (gap < wide * 2.2) toward(color, LIP, k * 0.3);
       }
       // the wadi: a pale bed of silt in threads, a cut bank on its far side
