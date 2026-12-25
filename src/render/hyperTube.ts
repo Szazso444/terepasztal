@@ -55,6 +55,20 @@ export function onPylon(x: number, y: number, site: TubeSite) {
   return site.below === undefined && site.hall === undefined && (site.dir ? x : y) % 2 === 0;
 }
 
+/**
+ * How far a terminal's picture lies over the depth of its first track tile. It stands over what grows
+ * behind it and under what grows in front, and its pods and tube over it (`TubeSite.hall`): higher
+ * where the track runs through the row away from the camera (`far`), which starts a row further back.
+ */
+export const hallLayer = (far: boolean) => (far ? 200 : 100);
+/** Of a terminal's picture, by its frame: turns 0 and 3 have the track in the far row. */
+export function terminalLayer(frame: string): number | undefined {
+  const m = /^structures\/tube_terminal_r([01])(?:_r([23]))?$/.exec(frame);
+  if (!m) return undefined;
+  const turn = Number(m[2] ?? m[1]);
+  return hallLayer(turn === 0 || turn === 3);
+}
+
 const W = 72,
   FOOT = 24,
   OY = Math.ceil(TUBE_TOP_PX) + 20,
@@ -163,7 +177,10 @@ export class HyperTubes {
       far = base + OVER_FAR;
       near = base + OVER_NEAR;
     } else if (before?.below === 'line' && before.dir === dir) far = base - 100 + OVER_FAR;
-    if (hall !== undefined) far = Math.max(far, hall + 1);
+    if (hall !== undefined) {
+      far = Math.max(far, hall + 1);
+      near = Math.max(near, hall + 2);
+    }
     return { farZ: far, nearZ: near };
   }
   /** Sort the piece after (x, y) along the line anew: a crossing came or went here. */

@@ -147,7 +147,14 @@ import { layerPortals, TunnelPortals } from './tunnelPortals';
 import { tieOffsets, type Footprint } from './depthTies';
 import { keepOrderIncrementally } from './incrementalSort';
 import { underTube } from '../art/tubeArt';
-import { HyperTubes, tubeCrosses, tubeDir, type TubeSite } from './hyperTube';
+import {
+  HyperTubes,
+  tubeCrosses,
+  tubeDir,
+  hallLayer,
+  terminalLayer,
+  type TubeSite,
+} from './hyperTube';
 import type { ShedRail } from './shedRails';
 
 /** The alpha of the veil over an uncharted chunk beside the land: the usual, and the see-through one. */
@@ -351,8 +358,6 @@ const stoodAs = new WeakMap<Sprite, string>();
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
 const STANDING_TRACK = /_maglev(_|$)/;
-/** The layer a platform station's picture lies in on its first track tile (`stationPicture`). */
-const HALL_LAYER = 8;
 /** Rows of tiles from a far edge that a crest over the sea lies in, and its height, world px. */
 const CREST_TILES = 1.6,
   CREST_DROP = 14;
@@ -1029,7 +1034,7 @@ export class WorldRenderer {
     this.refreshScatter(x, y, 0);
     this.refreshDeck(x, y);
     // no pylon stands on a road
-    if (this.tubes.has(x, y)) this.standTube(x, y);
+    if (this.tubes?.has(x, y)) this.standTube(x, y);
   }
   /** Is there a road on tile (x, y), as the renderer last heard? False off the map. */
   private hasRoad(x: number, y: number) {
@@ -3195,10 +3200,12 @@ export class WorldRenderer {
       this.placeShedRail(s, x, y);
     }
     // the tube through a terminal, laid by the player or not, stands over the hall's picture, which
-    // sorts under the trains of the first of these tiles (`stationPicture`)
+    // is sorted from the first of these tiles (`terminalLayer`)
     const inHall = tiles.filter(({ x, y }) => this.tubeFrame(x, y) !== undefined);
     if (inHall.length) {
-      const hall = Math.min(...inHall.map(({ x, y }) => depthKey(x, y, HALL_LAYER)));
+      const first = (of: readonly { x: number; y: number }[]) =>
+        Math.min(...of.map(({ x, y }) => depthKey(x, y)));
+      const hall = first(inHall) + hallLayer(first(inHall) === first(tiles));
       for (const { x, y } of inHall) this.tubeHalls.set(idx(this.map, x, y), hall);
     }
     for (const { x, y } of tiles) this.standTube(x, y);
@@ -3565,7 +3572,7 @@ export class WorldRenderer {
     // texture, anchor and size: a reused sprite never keeps the size of the frame it showed
     const building = this.setSpriteFrame(s, frame);
     this.seatOnRail(s, id, x, y, dx, dy);
-    s.zIndex = this.sortAmongEquals(id, depthKey(x, y, layer), foot);
+    s.zIndex = this.sortAmongEquals(id, depthKey(x, y, terminalLayer(frame) ?? layer), foot);
     // the wooden poles are no steel: they take the night as the houses do
     if (isPost(frame) && !frame.startsWith('structures/power_line')) {
       s.label = 'post';

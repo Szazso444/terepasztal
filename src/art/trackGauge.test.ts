@@ -38,9 +38,9 @@ const STRAIGHTS = [
 ];
 
 describe('rail offsets', () => {
-  // Maglev and Hyperloop have no pieces yet and take Branch's look (hyperloop is n = 1 but 0.16)
   it('are 0.16 for regular and high speed lines and 0.08 for narrow', () => {
-    for (const cls of BUILDABLE_CLASSES)
+    // the Hyperloop Tube has no rails (tubeArt.ts)
+    for (const cls of BUILDABLE_CLASSES.filter((c) => c !== 'hyperloop'))
       expect(RAIL_OFFSET[cls], cls).toBeCloseTo(CLASS_N[cls] === 1 ? 0.08 : 0.16, 12);
     expect(RAIL_OFFSET.narrow).toBeCloseTo(RAIL_OFFSET.branch / 2, 12);
   });

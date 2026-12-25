@@ -7,10 +7,12 @@ import { depthKey } from '../engine/iso';
 import {
   FADE_TO,
   HyperTubes,
+  hallLayer,
   nearAlpha,
   onPylon,
   OPEN_FROM,
   tubeCrosses,
+  terminalLayer,
   tubeDir,
   type TubeSite,
 } from './hyperTube';
@@ -54,6 +56,29 @@ describe('the Hyperloop Tube', () => {
     expect(on(4, { below: 'road' })).toBe(false);
     expect(on(4, { hall: 0 })).toBe(false);
     expect(on(4, { wet: true })).toBe(true);
+  });
+});
+
+describe('the picture of a terminal', () => {
+  it('stands over a tree behind it and under one in front, whichever way it is turned', () => {
+    // 4 x 2 tiles from (10, 20), turned: the first track tile
+    const turns: [frame: string, first: [number, number], w: number, h: number][] = [
+      ['structures/tube_terminal_r0', [10, 20], 4, 2],
+      ['structures/tube_terminal_r1', [11, 20], 2, 4],
+      ['structures/tube_terminal_r0_r2', [10, 21], 4, 2],
+      ['structures/tube_terminal_r1_r3', [10, 20], 2, 4],
+    ];
+    for (const [frame, [x, y], w, h] of turns) {
+      const z = depthKey(x, y, terminalLayer(frame));
+      // the last tile of the row behind ties with the first of the row in front: only that one loses
+      for (let k = 0; k < Math.max(w, h) - 1; k++)
+        expect(z, frame).toBeGreaterThan(w > h ? depthKey(10 + k, 19, 0) : depthKey(9, 20 + k, 0));
+      for (let k = 0; k < Math.max(w, h); k++)
+        expect(z, frame).toBeLessThan(w > h ? depthKey(10 + k, 22, 20) : depthKey(12, 20 + k, 20));
+    }
+    expect(terminalLayer('structures/tube_terminal_front_r0')).toBeUndefined();
+    expect(terminalLayer('structures/depot_maglev_r0')).toBeUndefined();
+    expect(hallLayer(true)).toBeGreaterThan(hallLayer(false));
   });
 });
 
