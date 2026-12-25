@@ -1,0 +1,140 @@
+/**
+ * Which wood grows where: stretches of some fifteen tiles of oak, birch, beech or a mixed wood. The
+ * ground (forest.ts), what grows on it (places/forest.ts) and the pictures of the map's own trees
+ * (`woodland`) all ask here, so a birch wood has its light grass and a beech wood its copper leaves.
+ * A function of the world's position alone, and picture only: the map's trees stay what they are.
+ */
+import { hash2 } from '../../engine/rng';
+import {
+  Biome,
+  Terrain,
+  climateAtIndex,
+  type GameMap,
+  type PropInstance,
+  type PropKind,
+} from '../../world/tiles';
+import { surfaceNoise } from '../terrainMaterials';
+
+export type Wood = 'oak' | 'birch' | 'beech' | 'mixed';
+
+/** Tiles across a stretch of birch and of beech. */
+const BIRCH_ACROSS = 15,
+  BEECH_ACROSS = 18;
+const spread = (n: number) => Math.max(-1, Math.min(1, (n - 0.5) * 3.4));
+
+/** How far into a birch and into a beech wood a point of the world lies: above 0 it is in one, to 1. */
+export function woodsAt(wx: number, wy: number) {
+  const bend = (surfaceNoise(wx / 5, wy / 5, 3319) - 0.5) * 0.3,
+    birch = spread(surfaceNoise(wx / BIRCH_ACROSS + bend, wy / BIRCH_ACROSS - bend, 3301)) - 0.24,
+    beech = spread(surfaceNoise(wx / BEECH_ACROSS - bend, wy / BEECH_ACROSS + bend, 3307)) - 0.22;
+  // where both would grow the birch has the ground
+  return { birch, beech: Math.min(beech, -birch * 1.5) };
+}
+export function woodAt(wx: number, wy: number): Wood {
+  const { birch, beech } = woodsAt(wx, wy);
+  if (birch > 0) return 'birch';
+  if (beech > 0) return 'beech';
+  return surfaceNoise(wx / 12 + 3.7, wy / 12 + 8.1, 3313) > 0.47 ? 'oak' : 'mixed';
+}
+
+const own = (...names: string[]) => names.map((name) => `land_forest/${name}`);
+const OAK = own('oak_old', 'oak_b', 'oak_c'),
+  BEECH = own('beech_tall', 'beech_b', 'beech_c'),
+  BIRCH = own('birch_group', 'birch_b', 'birch_c'),
+  MAPLE = own('maple_young', 'maple_b');
+/** What each wood grows, by its share: all of it painted by one hand, each tree in several shapes. */
+const GROWS: Record<Wood, readonly [number, readonly string[]][]> = {
+  oak: [
+    [0.8, OAK],
+    [0.9, BEECH],
+    [1, MAPLE],
+  ],
+  birch: [
+    [0.84, BIRCH],
+    [0.94, MAPLE],
+    [1, OAK],
+  ],
+  beech: [
+    [0.82, BEECH],
+    [0.92, OAK],
+    [1, BIRCH],
+  ],
+  mixed: [
+    [0.36, OAK],
+    [0.64, BEECH],
+    [0.86, BIRCH],
+    [1, MAPLE],
+  ],
+};
+/** The same trees as they stand behind others, in their shade. */
+const SHADED: Readonly<Record<string, string>> = {
+  oak: 'land_forest/oak_d',
+  beech: 'land_forest/beech_d',
+  birch: 'land_forest/birch_d',
+};
+const SHRUBS = own('shrub_hazel', 'shrub_haw', 'shrub_hazel_b', 'shrub_bramble');
+const TREES: ReadonlySet<PropKind> = new Set<PropKind>([
+  ...(['oak', 'tree', 'birch', 'pine', 'beech', 'maple', 'poplar'] as const),
+]);
+/** Every painted picture of its own a wood shows for something of the map's. */
+export const WOOD_TREES = [
+  ...new Set([
+    ...Object.values(GROWS).flatMap((l) => l.flatMap(([, names]) => names)),
+    ...Object.values(SHADED),
+    ...SHRUBS,
+    ...own('moss_stones'),
+  ]),
+];
+
+/** How something of the map's own looks in a wood: its kind and picture, its size, turned about or not. */
+export interface Grown {
+  kind: string;
+  key: string;
+  size: number;
+  flip: boolean;
+}
+/**
+ * What tree, bush or boulder `p` on world tile (wx, wy) of a forest country looks like: one of its
+ * wood's. `behind` says that wood stands before it on the camera's side. Anything else keeps its own.
+ */
+export function woodland(wx: number, wy: number, p: PropInstance, behind = false): Grown {
+  const roll = (k: number) =>
+    hash2(Math.round(wx * 7 + p.ox * 50) + k * 13, Math.round(wy * 7 + p.oy * 50) - k * 5, 3323);
+  if (TREES.has(p.kind)) {
+    const r = roll(0),
+      names = GROWS[woodAt(wx, wy)].find(([share]) => r < share)![1],
+      name = names[Math.floor(roll(1) * names.length)],
+      kind = name.slice(12).split('_')[0],
+      dark = behind && SHADED[kind] && roll(2) < 0.55;
+    return {
+      kind,
+      key: dark ? SHADED[kind] : name,
+      size: 0.76 + 0.36 * roll(3),
+      // a birch's light is even: it may stand the other way about
+      flip: kind === 'birch' && roll(4) < 0.5,
+    };
+  }
+  const plain = { size: 1, flip: false };
+  if (p.kind === 'bush')
+    return {
+      kind: 'bush',
+      key: SHRUBS[Math.floor(roll(1) * SHRUBS.length)],
+      size: 0.62 + 0.4 * roll(3),
+      flip: roll(4) < 0.5,
+    };
+  if (p.kind === 'boulder')
+    return { ...plain, kind: p.kind, key: 'land_forest/moss_stones', size: 0.8 + 0.4 * roll(3) };
+  return { ...plain, kind: p.kind, key: `props/${p.kind}_${p.variant}` };
+}
+
+/** The countries whose woods are these. A forest country has them on its open ground too. */
+const WOODED: ReadonlySet<number> = new Set([Biome.Plains, Biome.Mountain, Biome.Ocean]);
+/** What `p` on map tile (x, y) looks like in a wood, or null where the map's own picture stays. */
+export function woodlandAt(map: GameMap, x: number, y: number, p: PropInstance): Grown | null {
+  const i = y * map.w + x,
+    climate: number = climateAtIndex(map, i);
+  if (climate !== Biome.Forest && !(map.terrain[i] === Terrain.Forest && WOODED.has(climate)))
+    return null;
+  const behind = x + 1 < map.w && map.terrain[i + map.w + 1] === Terrain.Forest;
+  return woodland(x + map.originX, y + map.originY, p, behind);
+}

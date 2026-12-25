@@ -401,9 +401,9 @@ const MOSS: Ramp = [
     [84, 107, 86],
   ],
   MAT_RUST: Ramp = [
-    [84, 64, 38],
-    [118, 90, 50],
-    [148, 118, 66],
+    [84, 70, 42],
+    [122, 100, 56],
+    [158, 134, 78],
   ],
   HEATH: Ramp = [
     [38, 56, 50],
@@ -743,7 +743,8 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         { shape: 'moss mound', share: 0.17, ramp: RUST, size: [0.4, 1.1], gather: 2.8 },
         { shape: 'moss mound', share: 0.1, ramp: GOLD, size: [0.4, 0.9], gather: 2.4 },
         { shape: 'tuft', share: 0.14, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
-        { shape: 'mat', share: 0.3, ramp: MAT_RUST, size: [0.7, 1.1], gather: 2.6 },
+        { shape: 'mat', share: 0.2, ramp: MAT_RUST, size: [0.6, 1.1], gather: 2.6 },
+        { shape: 'mat', share: 0.1, ramp: MAT, size: [0.6, 1], gather: 2.2 },
         {
           shape: 'leaf pad',
           share: (s) => 0.12 * ashore(s) * inside(s.small * 3),

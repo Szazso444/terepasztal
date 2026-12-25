@@ -24,6 +24,7 @@ import {
 import { isTree } from '../assetScale';
 import type { BankContext } from '../riverBank';
 import type { IslePiece } from '../isle';
+import type { LandscapeMap } from '../landscapeModel';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
@@ -52,8 +53,12 @@ export interface PlaceSpot {
   water: number;
   /** and how many of them have a tree of the map's own on open ground */
   trees: number;
+  /** how much of the land within three tiles is wood, 0 to 1 */
+  grove: number;
   /** no wood stands close before it, on the camera's side, that would hide a place */
   open: boolean;
+  /** its climate goes on for three tiles on every side, so its ground is all its own */
+  deep: boolean;
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
@@ -109,6 +114,8 @@ export interface PlaceBook {
   apart: number;
   /** the share of the spots so found that stay empty, so that they are no lattice */
   empty: number;
+  /** where one may stand at all; asked before the spots are chosen, so none is lost to a tile without room */
+  room?: (s: PlaceSpot) => boolean;
   places: readonly Place[];
   /** clear tiles that its places and its plan leave round whatever is built or laid; none when left out */
   clear?: number;
@@ -168,7 +175,7 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|tree_young|props\/(tree|birch|apple)/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|kiln|spring|woodcutter|giant|hollow|oak_old|tree_young|props\/(tree|birch|apple)/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
 const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
@@ -205,6 +212,8 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
 
 /** The tiles before one whose trees reach up over it on the screen. */
 const BEFORE = [
+  [1, 0],
+  [0, 1],
   [1, 1],
   [2, 1],
   [1, 2],
@@ -233,11 +242,31 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
         s.trees++;
       if (levelAt(map, x + dx, y + dy) !== level) bank = true;
     }
+  let trees = 0;
+  for (let dy = -3; dy <= 3; dy++)
+    for (let dx = -3; dx <= 3; dx++)
+      if (inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest)
+        trees++;
   const open = !BEFORE.some(
     ([dx, dy]) =>
       inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest,
   );
-  return { ...s, open, level, bank };
+  const own = climateAtIndex(map, y * map.w + x),
+    deep = [-3, 3].every(
+      (d) =>
+        inside(map, x + d, y) &&
+        inside(map, x, y + d) &&
+        climateAtIndex(map, y * map.w + x + d) === own &&
+        climateAtIndex(map, (y + d) * map.w + x) === own,
+    );
+  return {
+    ...s,
+    open,
+    deep,
+    grove: trees / 48,
+    level,
+    bank,
+  };
 }
 
 /** What is known of a map's places by tile: the place whose middle it is, or null. */
@@ -247,6 +276,7 @@ const known = new WeakMap<Uint8Array, Map<number, readonly IslePiece[] | null>>(
 function rankAt(map: GameMap, x: number, y: number) {
   const book = bookAt(map, x, y);
   if (!book?.places.length) return -1;
+  if (book.room && !book.room(spotOf(map, x, y))) return -1;
   return hash2(x + map.originX, y + map.originY, map.seed + 3011);
 }
 const ranks = new WeakMap<Uint8Array, Float32Array>();
@@ -310,6 +340,31 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
 /** The cold country's places, and what tells that people live at one. */
 const WILD = /^land_taiga\//,
   LIVED = /^(isle\/fire|land_taiga\/hut)$/;
+/** What people use, and how far round it, in tiles, the ground is worn. */
+const WORN: readonly [RegExp, number][] = [
+  [/kiln|\/hut/, 1.15],
+  [/woodcutter|spring|log_stack/, 0.95],
+  [/woodpile|bench|high_seat|sledge|handcart/, 0.7],
+];
+/**
+ * For the ground's painter: what has worn it, by the tile a place is the middle of. It has the
+ * tiles' levels apart from the map, in `levels`.
+ */
+export function wornBy(map: LandscapeMap, levels?: Uint8Array) {
+  const land = {
+    ...map,
+    props: new Map(),
+    ...(levels && { generatedLevel: levels }),
+  } as unknown as GameMap;
+  return (x: number, y: number) => {
+    if (climateAtIndex(land, y * land.w + x) !== Biome.Forest) return [];
+    return (placeAt(land, x, y) ?? []).flatMap((p) => {
+      const r = WORN.find(([of]) => of.test(p.id))?.[1];
+      return r ? [{ x: p.x, y: p.y, r }] : [];
+    });
+  };
+}
+
 /** Per map, whether a place has its middle near a tile: 0 not yet asked, 1 no, 2 yes. */
 const settled = new WeakMap<Uint8Array, Uint8Array>();
 /** Whether a place lies within three tiles of tile (x, y): wild animals keep off. */
@@ -506,6 +561,9 @@ function above(land: number) {
 /** Its light shows which way round it is. */
 const STONY = /rock|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
 
+/** Whether tile (x, y) is of the grassland's climate. */
+const plainsAt = (map: GameMap, x: number, y: number) =>
+  climateAtIndex(map, y * map.w + x) === Biome.Plains;
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
@@ -525,6 +583,10 @@ export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
     TAIGA_PLACES.wet!(x + p.ox + map.originX, y + p.oy + map.originY)
   )
     return true;
+  // what scatter.ts strews at the foot of rock, tile by tile: on grassland most of it stays away, as
+  // stones lie in heaps there
+  if ((p.kind === 'rock' || p.kind === 'boulder') && plainsAt(map, x, y))
+    return hash2(x + map.originX, y + map.originY, map.seed + 3049) > 0.3;
   if (!STREWN.has(p.kind) || map.terrain[y * map.w + x] === Terrain.Forest) return false;
   const wx = x + map.originX,
     wy = y + map.originY,

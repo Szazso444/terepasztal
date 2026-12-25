@@ -14,6 +14,7 @@ import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
 import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
+import * as woods from '@src/render/land/woods';
 import * as under from '@src/render/land/under';
 import * as coldAir from '@src/render/land/coldAir';
 import * as fieldTrees from '@src/render/land/fieldTrees';
@@ -326,33 +327,40 @@ async function picture(args: string[]) {
           sy = (x + y) * 16 - levelAt(map, x, y) * 10;
         if (sx < x0 - 32 * M || sx > x0 + vw + 32 * M || sy < y0 - 16 * M || sy > y0 + vh + 32 * M)
           continue;
+        const grownAt = (p: Any) => (woods as Any).woodlandAt?.(map, x, y, p) ?? null;
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
           const palm = p.kind === 'palm',
-            field = (fieldTrees as Any).fieldTree?.(map, x, y, p);
-          const cold = (coldAir as Any).coldPicture?.(map, x, y, p);
+            cold = (coldAir as Any).coldPicture?.(map, x, y, p),
+            wood = palm || cold ? null : grownAt(p),
+            field = wood || cold ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           if (cold) {
             things.push({ key: cold.key, x: x + p.ox, y: y + p.oy, s: cold.scale });
             continue;
           }
-          if (field) {
-            things.push({ key: field.key, x: x + p.ox, y: y + p.oy, s: field.sy });
-            continue;
-          }
           things.push({
-            key: palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`,
+            key:
+              field?.key ??
+              wood?.key ??
+              (palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`),
             x: x + p.ox,
             y: y + p.oy,
-            s: isTree(p.kind) && !palm ? TREE_SCALE : 1,
+            s: field?.sy ?? (isTree(p.kind) && !palm ? TREE_SCALE : 1) * (wood?.size ?? 1),
+            flip: wood?.flip,
           });
         }
-        for (const p of scatterFor(map, x, y, ctx))
+        for (const p of scatterFor(map, x, y, ctx)) {
+          if ((places as Any).lonely?.(map, x, y, p)) continue;
+          const wood = grownAt(p),
+            field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           things.push({
-            key: `props/${p.kind}_${p.variant}`,
+            key: field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
             y: y + p.oy,
-            s: isTree(p.kind) ? TREE_SCALE : 1,
+            s: field?.sy ?? (isTree(p.kind) ? TREE_SCALE : 1) * (wood?.size ?? 1),
+            flip: wood?.flip,
           });
+        }
         const laid: Any[] = [
           ...(onIsle(map, x, y)
             ? []
@@ -444,7 +452,7 @@ async function picture(args: string[]) {
     things.push(...grown.map((t) => ({ ...t, x: t.x + 1e-4 })));
     for (const q of things) {
       if (q.key.startsWith('land_under')) continue;
-      if (!q.key.includes('lime')) draw(`${q.key}_shade`, q);
+      if (!/lime|_forest.(oak|beech|birch|maple)/.test(q.key)) draw(`${q.key}_shade`, q);
       if (q.key.startsWith('dressing/') && frame(q.key))
         draw('dressing/shadow_soft', { ...q, s: frame(q.key).w / frame('dressing/shadow_soft').w });
     }

@@ -1,0 +1,485 @@
+{
+  "resolution": 4,
+  "frames": {
+    "land_forest/kiln": {
+      "x": 1332,
+      "y": 239,
+      "w": 224,
+      "h": 167,
+      "ax": 112,
+      "ay": 111
+    },
+    "land_forest/kiln_shade": {
+      "x": 1305,
+      "y": 707,
+      "w": 227,
+      "h": 58,
+      "ax": 101,
+      "ay": 7
+    },
+    "land_forest/spring": {
+      "x": 1732,
+      "y": 239,
+      "w": 192,
+      "h": 148,
+      "ax": 96,
+      "ay": 96
+    },
+    "land_forest/woodcutter": {
+      "x": 4,
+      "y": 454,
+      "w": 200,
+      "h": 142,
+      "ax": 100,
+      "ay": 88
+    },
+    "land_forest/woodcutter_shade": {
+      "x": 1713,
+      "y": 707,
+      "w": 189,
+      "h": 57,
+      "ax": 90,
+      "ay": 7
+    },
+    "land_forest/fallen_giant": {
+      "x": 1032,
+      "y": 4,
+      "w": 264,
+      "h": 210,
+      "ax": 132,
+      "ay": 126
+    },
+    "land_forest/hollow_oak": {
+      "x": 1564,
+      "y": 239,
+      "w": 160,
+      "h": 164,
+      "ax": 80,
+      "ay": 133
+    },
+    "land_forest/hollow_oak_shade": {
+      "x": 873,
+      "y": 777,
+      "w": 180,
+      "h": 46,
+      "ax": 72,
+      "ay": 7
+    },
+    "land_forest/hut": {
+      "x": 1476,
+      "y": 4,
+      "w": 208,
+      "h": 209,
+      "ax": 104,
+      "ay": 145
+    },
+    "land_forest/hut_shade": {
+      "x": 924,
+      "y": 604,
+      "w": 216,
+      "h": 66,
+      "ax": 88,
+      "ay": 7
+    },
+    "land_forest/stag": {
+      "x": 212,
+      "y": 454,
+      "w": 108,
+      "h": 138,
+      "ax": 54,
+      "ay": 118
+    },
+    "land_forest/doe": {
+      "x": 1368,
+      "y": 454,
+      "w": 108,
+      "h": 108,
+      "ax": 54,
+      "ay": 86
+    },
+    "land_forest/boars": {
+      "x": 4,
+      "y": 604,
+      "w": 124,
+      "h": 95,
+      "ax": 62,
+      "ay": 63
+    },
+    "land_forest/oak_old": {
+      "x": 408,
+      "y": 4,
+      "w": 232,
+      "h": 222,
+      "ax": 112.46753246753246,
+      "ay": 198
+    },
+    "land_forest/oak_old_shade": {
+      "x": 1679,
+      "y": 604,
+      "w": 233,
+      "h": 62,
+      "ax": 70.46753246753246,
+      "ay": 7
+    },
+    "land_forest/birch_group": {
+      "x": 1304,
+      "y": 4,
+      "w": 164,
+      "h": 209,
+      "ax": 81.48192771084338,
+      "ay": 191
+    },
+    "land_forest/birch_group_shade": {
+      "x": 521,
+      "y": 707,
+      "w": 172,
+      "h": 60,
+      "ax": 37.48192771084338,
+      "ay": 7
+    },
+    "land_forest/beech_tall": {
+      "x": 4,
+      "y": 4,
+      "w": 204,
+      "h": 227,
+      "ax": 99.74242424242425,
+      "ay": 208
+    },
+    "land_forest/beech_tall_shade": {
+      "x": 1358,
+      "y": 604,
+      "w": 217,
+      "h": 65,
+      "ax": 59.74242424242425,
+      "ay": 7
+    },
+    "land_forest/maple_young": {
+      "x": 864,
+      "y": 4,
+      "w": 160,
+      "h": 212,
+      "ax": 81,
+      "ay": 196
+    },
+    "land_forest/maple_young_shade": {
+      "x": 4,
+      "y": 707,
+      "w": 164,
+      "h": 62,
+      "ax": 34,
+      "ay": 7
+    },
+    "land_forest/shrub_hazel": {
+      "x": 900,
+      "y": 454,
+      "w": 136,
+      "h": 122,
+      "ax": 68,
+      "ay": 101
+    },
+    "land_forest/shrub_haw": {
+      "x": 752,
+      "y": 454,
+      "w": 140,
+      "h": 122,
+      "ax": 70,
+      "ay": 101
+    },
+    "land_forest/shrub_elder": {
+      "x": 460,
+      "y": 454,
+      "w": 144,
+      "h": 124,
+      "ax": 72,
+      "ay": 102
+    },
+    "land_forest/shrub_bramble": {
+      "x": 1208,
+      "y": 454,
+      "w": 152,
+      "h": 112,
+      "ax": 76,
+      "ay": 82
+    },
+    "land_forest/bracken_rust": {
+      "x": 1812,
+      "y": 454,
+      "w": 140,
+      "h": 100,
+      "ax": 70,
+      "ay": 60
+    },
+    "land_forest/garlic": {
+      "x": 808,
+      "y": 604,
+      "w": 108,
+      "h": 74,
+      "ax": 54,
+      "ay": 42
+    },
+    "land_forest/moss_stones": {
+      "x": 668,
+      "y": 604,
+      "w": 132,
+      "h": 81,
+      "ax": 66,
+      "ay": 45
+    },
+    "land_forest/leaf_drift": {
+      "x": 528,
+      "y": 604,
+      "w": 132,
+      "h": 82,
+      "ax": 66,
+      "ay": 42
+    },
+    "land_forest/stump_moss": {
+      "x": 412,
+      "y": 604,
+      "w": 108,
+      "h": 86,
+      "ax": 54,
+      "ay": 57
+    },
+    "land_forest/log_ivy": {
+      "x": 1044,
+      "y": 454,
+      "w": 156,
+      "h": 117,
+      "ax": 78,
+      "ay": 71
+    },
+    "land_forest/mushrooms": {
+      "x": 379,
+      "y": 777,
+      "w": 80,
+      "h": 55,
+      "ax": 40,
+      "ay": 28
+    },
+    "land_forest/roots": {
+      "x": 136,
+      "y": 604,
+      "w": 144,
+      "h": 92,
+      "ax": 72,
+      "ay": 49
+    },
+    "land_forest/bracken": {
+      "x": 1664,
+      "y": 454,
+      "w": 140,
+      "h": 100,
+      "ax": 70,
+      "ay": 60
+    },
+    "land_forest/oak_b": {
+      "x": 648,
+      "y": 4,
+      "w": 208,
+      "h": 218,
+      "ax": 94.44,
+      "ay": 195
+    },
+    "land_forest/oak_b_shade": {
+      "x": 176,
+      "y": 707,
+      "w": 217,
+      "h": 62,
+      "ax": 64.44,
+      "ay": 7
+    },
+    "land_forest/oak_c": {
+      "x": 380,
+      "y": 239,
+      "w": 228,
+      "h": 194,
+      "ax": 114.9875,
+      "ay": 170
+    },
+    "land_forest/oak_c_shade": {
+      "x": 467,
+      "y": 777,
+      "w": 221,
+      "h": 55,
+      "ax": 76.9875,
+      "ay": 7
+    },
+    "land_forest/oak_d": {
+      "x": 4,
+      "y": 239,
+      "w": 216,
+      "h": 207,
+      "ax": 100.6103896103896,
+      "ay": 183
+    },
+    "land_forest/oak_d_shade": {
+      "x": 1075,
+      "y": 707,
+      "w": 222,
+      "h": 59,
+      "ax": 67.6103896103896,
+      "ay": 7
+    },
+    "land_forest/beech_b": {
+      "x": 216,
+      "y": 4,
+      "w": 184,
+      "h": 226,
+      "ax": 85.45205479452055,
+      "ay": 208
+    },
+    "land_forest/beech_b_shade": {
+      "x": 1148,
+      "y": 604,
+      "w": 202,
+      "h": 65,
+      "ax": 53.45205479452055,
+      "ay": 7
+    },
+    "land_forest/beech_c": {
+      "x": 936,
+      "y": 239,
+      "w": 208,
+      "h": 189,
+      "ax": 107.91304347826087,
+      "ay": 170
+    },
+    "land_forest/beech_c_shade": {
+      "x": 4,
+      "y": 777,
+      "w": 209,
+      "h": 56,
+      "ax": 68.91304347826087,
+      "ay": 7
+    },
+    "land_forest/beech_d": {
+      "x": 1692,
+      "y": 4,
+      "w": 192,
+      "h": 208,
+      "ax": 95.69444444444444,
+      "ay": 189
+    },
+    "land_forest/beech_d_shade": {
+      "x": 701,
+      "y": 707,
+      "w": 197,
+      "h": 60,
+      "ax": 59.69444444444444,
+      "ay": 7
+    },
+    "land_forest/birch_b": {
+      "x": 228,
+      "y": 239,
+      "w": 144,
+      "h": 206,
+      "ax": 68.04705882352941,
+      "ay": 189
+    },
+    "land_forest/birch_b_shade": {
+      "x": 906,
+      "y": 707,
+      "w": 161,
+      "h": 60,
+      "ax": 30.04705882352941,
+      "ay": 7
+    },
+    "land_forest/birch_c": {
+      "x": 1152,
+      "y": 239,
+      "w": 172,
+      "h": 183,
+      "ax": 94.59036144578313,
+      "ay": 165
+    },
+    "land_forest/birch_c_shade": {
+      "x": 696,
+      "y": 777,
+      "w": 169,
+      "h": 54,
+      "ax": 48.59036144578313,
+      "ay": 7
+    },
+    "land_forest/birch_d": {
+      "x": 616,
+      "y": 239,
+      "w": 156,
+      "h": 193,
+      "ax": 75.63855421686748,
+      "ay": 176
+    },
+    "land_forest/birch_d_shade": {
+      "x": 1540,
+      "y": 707,
+      "w": 165,
+      "h": 57,
+      "ax": 38.638554216867476,
+      "ay": 7
+    },
+    "land_forest/maple_b": {
+      "x": 780,
+      "y": 239,
+      "w": 148,
+      "h": 189,
+      "ax": 70.08333333333333,
+      "ay": 173
+    },
+    "land_forest/maple_b_shade": {
+      "x": 221,
+      "y": 777,
+      "w": 150,
+      "h": 56,
+      "ax": 28.08333333333333,
+      "ay": 7
+    },
+    "land_forest/garlic_b": {
+      "x": 1583,
+      "y": 604,
+      "w": 88,
+      "h": 64,
+      "ax": 44,
+      "ay": 37
+    },
+    "land_forest/garlic_c": {
+      "x": 401,
+      "y": 707,
+      "w": 112,
+      "h": 61,
+      "ax": 56,
+      "ay": 28
+    },
+    "land_forest/shrub_hazel_b": {
+      "x": 328,
+      "y": 454,
+      "w": 124,
+      "h": 128,
+      "ax": 62,
+      "ay": 108
+    },
+    "land_forest/shrub_bramble_b": {
+      "x": 1484,
+      "y": 454,
+      "w": 172,
+      "h": 108,
+      "ax": 86,
+      "ay": 75
+    },
+    "land_forest/bracken_b": {
+      "x": 288,
+      "y": 604,
+      "w": 116,
+      "h": 87,
+      "ax": 58,
+      "ay": 53
+    },
+    "land_forest/shrub_haw_b": {
+      "x": 612,
+      "y": 454,
+      "w": 132,
+      "h": 123,
+      "ax": 66,
+      "ay": 102
+    }
+  }
+}

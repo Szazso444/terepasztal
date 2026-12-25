@@ -18,7 +18,7 @@ const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
   wy,
   ...swells(wx, wy),
   ...{ sand: 0, wood: 0, cold: 1, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
-  ...{ calm: 1, slope: 0 },
+  ...{ calm: 1, slope: 0, trod: 0, crown: 0, glade: 0 },
   ...more,
 });
 const STILL: number[] = [Material.River, Material.Ice];

@@ -38,6 +38,13 @@ export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
     autumn: { pool: 0x3a3626, cover: 0.52, blades: 0x7c6c42, bare: 0.5 },
     winter: { pool: 0x7f97bd, cover: 0.45, blades: 0xa8a08c, bare: 0.8 },
   },
+  // a wood's shade is cool, and what grows over a foot there is dark
+  [Biome.Forest]: {
+    spring: { pool: 0x3f5230, cover: 0.66, blades: 0x7c9a46 },
+    summer: { pool: 0x3c4a2c, cover: 0.68, blades: 0x748c40 },
+    autumn: { pool: 0x4c4028, cover: 0.62, blades: 0xa08444 },
+    winter: { pool: 0x7d8ca6, cover: 0.4, blades: 0xa89468 },
+  },
 };
 
 /** How a picture stands: the widths of its pool and of its blades against its own, or 0 for none. */
@@ -66,6 +73,18 @@ const ROOTED: readonly Foot[] = [
   { of: /^land_taiga\/(spruce|larch|scratched|deadtree)/, pool: 1.15, blades: 0.5 },
   { of: /^land_taiga\/(hut|cache)/, pool: 1.25, blades: 0 },
   { of: /^land_taiga\/(boulders|slab_|root_plate)/, pool: 1.2, blades: 0.95, skirt: true },
+  // of the wood
+  { of: /^land_forest\/(oak_|beech_)/, pool: 1.12, blades: 0.52 },
+  { of: /^land_forest\/(birch_|maple_)/, pool: 1.15, blades: 0.44 },
+  { of: /^land_forest\/shrub_/, pool: 1.3, blades: 0.92, skirt: true },
+  {
+    of: /^land_forest\/(moss_stones|stump_moss|hollow_oak|log_ivy)/,
+    pool: 1.2,
+    blades: 0.85,
+    skirt: true,
+  },
+  { of: /^land_forest\/(fallen_giant|kiln|hut|spring|woodcutter)/, pool: 1.12, blades: 0 },
+  { of: /^land_forest\/(bracken|garlic)/, pool: 1.12, blades: 0 },
   { of: /^land_plains\/hedge/, pool: 1.05, blades: 0 },
   { of: /^dressing\/hay(stack|_rick)/, pool: 1.5, blades: 1, skirt: true },
   { of: /^dressing\/(shepherd_hut|beehives)/, pool: 1.2, blades: 0 },

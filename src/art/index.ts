@@ -71,6 +71,8 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   { name: 'isle', generate: emptyAtlas },
   // The cold country's own things and animals (tools/land-sprites.mjs taiga; src/render/land/places).
   { name: 'land_taiga', generate: emptyAtlas },
+  // The wood's own trees, shrubs and places (tools/land-sprites.mjs forest; src/render/land/places/forest.ts).
+  { name: 'land_forest', generate: emptyAtlas },
   // Dark sea rocks, sunken stones, reed beds and spray (tools/searock-sprites.mjs;
   // src/render/seaRocks.ts places them); without the file the sea has none.
   { name: 'searocks', generate: emptyAtlas },

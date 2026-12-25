@@ -133,12 +133,15 @@ const BURNS: Readonly<
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
   // the window of the trapper's hut
   'land_taiga/hut': { x: -14, y: -4, tint: 0xffb45a, glow: 0.3, pool: 1.5 },
+  // the window of the forester's hut, and the mouth of the charcoal kiln
+  'land_forest/hut': { x: 11, y: -11, tint: 0xffc36a, glow: 0.3, pool: 1.7 },
+  'land_forest/kiln': { x: -10, y: -2, tint: 0xff8a3a, glow: 0.3, pool: 1.5 },
 };
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
   POOL = 0.75;
 /** What has a pool of shade in the grass (land/under.ts) in the place of a shadow of its own. */
-const POOLED = /^land_plains\/lime/;
+const POOLED = /^land_(plains\/lime|forest\/(oak|beech|birch|maple))/;
 const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
 /** What takes more room than its foot: a yard keeps well off it. */
 const BULKY = /^isle\/(hut|shelter|wreck|boat|boat_over|nets)$/;
@@ -266,6 +269,14 @@ export class RiverBanks {
     for (const list of this.tiles.values())
       for (const p of list) for (const s of spritesOf(p)) if (s) n++;
     return n;
+  }
+
+  /** Where the pieces with this picture stand now, world px. */
+  standingOf(id: string) {
+    const out: { x: number; y: number }[] = [];
+    for (const list of this.tiles.values())
+      for (const p of list) if (p.id === id && p.body) out.push({ x: p.body.x, y: p.body.y });
+    return out;
   }
 
   drop(i: number) {
@@ -403,7 +414,7 @@ export class RiverBanks {
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
-    if (body) host.sway?.(body, id, key);
+    if (body) host.sway?.(body, id.startsWith('banks/') ? id.slice(6) : id, key);
     if (body && !low) host.under?.(body, key, piece.x, piece.y);
     const far = FAR_ISLE.test(key) || FAR_LAND.test(key);
     for (const s of [body, shade, under]) if (s && far) s.visible = true;

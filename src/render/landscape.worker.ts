@@ -55,6 +55,7 @@ import { BED_SINK } from './water/bed';
 import { TALL_FROM, TALL_GRASS } from './grassTufts';
 import { LandPainter } from './land/ground';
 import { LANDS } from './land';
+import { wornBy } from './land/places';
 
 let map: LandscapeMap,
   relief: TerrainRelief,
@@ -118,6 +119,7 @@ self.onmessage = async (event: MessageEvent) => {
       sink = data.bed ? BED_SINK : 0;
       winter = data.snow ?? 0;
       land = new LandPainter(map, relief.tiles, LANDS, data.season ?? 'summer');
+      land.trodden = wornBy(map, relief.tiles);
       paving = new TownPaving(
         map.w,
         map.h,

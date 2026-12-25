@@ -1,0 +1,70 @@
+{
+  "sheets": [
+    {
+      "file": "cut-places.png",
+      "cells": 3,
+      "pieces": [
+        ["kiln", 50, 0.22, "tall"],
+        ["spring", 42, 0.24, "small"],
+        ["woodcutter", 44, 0.24, "tall"],
+        ["fallen_giant", 60, 0.3, "small"],
+        ["hollow_oak", 34, 0.14, "tall"],
+        ["hut", 46, 0.28, "tall"],
+        ["stag", 21, 0.1, "small"],
+        ["doe", 21, 0.12, "small"],
+        ["boars", 25, 0.2, "small"]
+      ]
+    },
+    {
+      "file": "cut-plants.png",
+      "cells": 4,
+      "pieces": [
+        ["oak_old", 52, 0.06, "trunk"],
+        ["birch_group", 35, 0.04, "trunk"],
+        ["beech_tall", 45, 0.04, "trunk"],
+        ["maple_young", 34, 0.03, "trunk"],
+        ["shrub_hazel", 28, 0.08, "small"],
+        ["shrub_haw", 29, 0.08, "small"],
+        ["shrub_elder", 30, 0.08, "small"],
+        ["shrub_bramble", 32, 0.14, "small"],
+        ["bracken_rust", 29, 0.24, "small"],
+        ["garlic", 21, 0.24, "small"],
+        ["moss_stones", 27, 0.22, "small"],
+        ["leaf_drift", 27, 0.26, "small"],
+        ["stump_moss", 21, 0.2, "small"],
+        ["log_ivy", 33, 0.26, "small"],
+        ["mushrooms", 14, 0.26, "small"],
+        ["roots", 30, 0.26, "small"]
+      ]
+    },
+    {
+      "file": "cut-more.png",
+      "cells": 1,
+      "pieces": [
+        ["bracken", 29, 0.24, "small"]
+      ]
+    },
+    {
+      "file": "cut-trees.png",
+      "cells": 4,
+      "pieces": [
+        ["oak_b", 46, 0.06, "trunk"],
+        ["oak_c", 51, 0.06, "trunk"],
+        ["oak_d", 48, 0.06, "trunk"],
+        ["beech_b", 40, 0.04, "trunk"],
+        ["beech_c", 46, 0.04, "trunk"],
+        ["beech_d", 42, 0.04, "trunk"],
+        ["birch_b", 30, 0.04, "trunk"],
+        ["birch_c", 37, 0.04, "trunk"],
+        ["birch_d", 33, 0.04, "trunk"],
+        ["maple_b", 31, 0.03, "trunk"],
+        ["garlic_b", 16, 0.24, "small"],
+        ["garlic_c", 22, 0.24, "small"],
+        ["shrub_hazel_b", 25, 0.08, "small"],
+        ["shrub_bramble_b", 37, 0.14, "small"],
+        ["bracken_b", 23, 0.24, "small"],
+        ["shrub_haw_b", 27, 0.08, "small"]
+      ]
+    }
+  ]
+}

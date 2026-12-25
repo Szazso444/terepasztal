@@ -47,9 +47,14 @@ export interface Spot {
   marsh: number;
   stone: number;
   water: number;
-  /** grassland, and the red country */
+  /** grassland, the red country, and of the grassland what lies open in a forest country */
   grass: number;
   mesa: number;
+  glade: number;
+  /** how deep under the crowns of a wood it lies: 1 inside, about 0.3 at their edge, 0 in the open */
+  crown: number;
+  /** how trodden the ground is where people have set something up, 1 in the middle of it */
+  trod: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
   calm: number;
   /** how steep it is: 0 on the flat, 1 in the middle of a bank of one level */
@@ -148,11 +153,23 @@ const NODES = 6,
   MARGIN = 1.5;
 /** Tiles out that the land round a point is looked at. */
 const AROUND = 3;
+/** Tiles out that a wood's crowns shade the ground. */
+const CROWNS = 1.2;
 /** Tiles out over which two countries mix along their border, and how far their claims swell. */
 const MIXED = 2.2,
   TANGLE = 0.85;
 /** The kinds of land a spot is told of. */
-const KINDS = ['sand', 'wood', 'cold', 'marsh', 'stone', 'water', 'grass', 'mesa'] as const;
+const KINDS = [
+  'sand',
+  'wood',
+  'cold',
+  'marsh',
+  'stone',
+  'water',
+  'grass',
+  'mesa',
+  'glade',
+] as const;
 
 /** How much the form's light makes of a colour, and how the lit side warms and the other cools. */
 const LIGHT = 0.15,
@@ -325,6 +342,7 @@ export class LandPainter {
       this.owner = new Uint8Array(n);
       this.spots = Array.from({ length: n }, () => ({
         ...{ seed: 0, wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
+        ...{ trod: 0, crown: 0, glade: 0 },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
       }));
     }
@@ -367,6 +385,15 @@ export class LandPainter {
           (plane[k + tw] * (1 - u) + plane[k + tw + 1] * u) * v
         );
       };
+    const crowns = kinds.includes(1)
+      ? around(
+          kinds.map((k) => (k === 1 ? 1 : 0)),
+          tw,
+          th,
+          2,
+          CROWNS,
+        )[1]
+      : null;
     this.claims.clear();
     const countries = [...new Set(labels)].filter((m) => this.lands.has(m)),
       parts = countries.length > 1 ? around(labels, tw, th, Material.Mesa + 1, MIXED) : null;
@@ -398,6 +425,10 @@ export class LandPainter {
         const [bx, by] = surfaceLocation(map, x, y);
         for (let q = 0; q < KINDS.length; q++)
           s[KINDS[q]] = shares[q] ? read(shares[q]!, bx, by) : 0;
+        s.grass += s.glade;
+        s.trod = 0;
+        // of the trees where they stand, not of the border's wander
+        s.crown = crowns ? read(crowns, x, y) : 0;
         this.owner[k] = this.ownerAt(x, y);
         if (!parts) continue;
         let best = -Infinity,
@@ -417,6 +448,7 @@ export class LandPainter {
         }
         if (to >= 0 && this.claims.has(this.owner[k])) this.owner[k] = to;
       }
+    this.tread();
     // lit from the left and a little from above: a slope that climbs to the right faces the light
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
@@ -430,6 +462,27 @@ export class LandPainter {
         this.light[j * cols + i] =
           Math.max(-1, Math.min(1, climb * 2.1 + s.form * 0.22)) * (0.35 + 0.65 * s.calm);
       }
+  }
+
+  /** What stands about map tile (x, y) that has worn the ground: its foot in map tiles, and how far out. */
+  trodden: ((x: number, y: number) => readonly { x: number; y: number; r: number }[]) | null = null;
+  private tread() {
+    const { trodden, map, cols, rows, spots } = this;
+    if (!trodden) return;
+    const x0 = Math.floor(this.i0 / NODES) - map.originX - 3,
+      y0 = Math.floor(this.j0 / NODES) - map.originY - 3;
+    for (let y = Math.max(0, y0); y <= Math.min(map.h - 1, y0 + rows / NODES + 6); y++)
+      for (let x = Math.max(0, x0); x <= Math.min(map.w - 1, x0 + cols / NODES + 6); x++)
+        for (const p of trodden(x, y)) {
+          const ci = (p.x + map.originX) * NODES - this.i0,
+            cj = (p.y + map.originY) * NODES - this.j0,
+            r = p.r * NODES;
+          for (let j = Math.max(0, Math.ceil(cj - r)); j <= Math.min(rows - 1, cj + r); j++)
+            for (let i = Math.max(0, Math.ceil(ci - r)); i <= Math.min(cols - 1, ci + r); i++) {
+              const s = spots[j * cols + i];
+              s.trod = Math.max(s.trod, 1 - Math.hypot(i - ci, j - cj) / r);
+            }
+        }
   }
 
   /** The ground at map point (x, y): on a river's tile that of its bank, between stones the turf. */
@@ -836,7 +889,7 @@ function kindOf(map: LandscapeMap, i: number) {
   if (climate === Biome.Desert || t === Terrain.Sand) return 0;
   if (climate === Biome.Taiga) return t === Terrain.Forest ? 1 : 2;
   if (climate === Biome.Swamp) return 3;
-  return t === Terrain.Forest ? 1 : 6;
+  return t === Terrain.Forest ? 1 : climate === Biome.Forest ? 8 : 6;
 }
 /**
  * The share of each of the kinds 0 to `count` - 1 in `kinds` round every tile, nearer tiles for
