@@ -46,6 +46,7 @@ function harness(stone = 100) {
   const sprites: Sprite[] = [];
   const frames = new Map<Sprite, string>();
   const world = {
+    harvest: { showWay: () => undefined },
     atlas: { has: () => false },
     makeOverlaySprite: (frame: string) => {
       const s = new Sprite();

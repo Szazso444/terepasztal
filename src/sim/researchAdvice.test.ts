@@ -77,10 +77,12 @@ describe('a fleet that can fire something else than coal', () => {
     const wood = 2 * t.coalCap * WOOD_PER_COAL - 20;
     w.stores.global.add('wood', wood);
     setResearchEffects(['wood_firing']);
-    // it would pay for the coal that is short, and leave less to burn than there was
+    // sold beyond what is kept to build with, it would pay for coal and leave less to burn
     const short = 2 * t.coalCap - coalToFire(w.stores.global);
     const price = short * w.trade.spotQuote('coal').buy;
+    w.stores.global.add('wood', 200);
     expect(saleForMoney(price, w)).toMatchObject({ kind: 'sell', good: 'wood' });
+    w.stores.global.take('wood', 200);
     expect(fuelTrouble(w)?.fix.next).toMatchObject({ kind: 'refuel', trains: [t.id] });
     expect(loop.refuel()).toEqual([t.id]);
     expect(t.coal).toBeCloseTo(wood / WOOD_PER_COAL / 2, 6);

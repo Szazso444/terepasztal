@@ -72,6 +72,7 @@ function harness(o: { store?: boolean } = {}) {
     sprites: Sprite[] = [],
     glass: { on: boolean; preview: readonly Tile[] }[] = [];
   const world = {
+    harvest: { showWay: () => undefined },
     atlas: { has: () => false },
     makeOverlaySprite: (frame: string) => {
       const s = new Sprite();

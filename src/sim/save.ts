@@ -931,7 +931,7 @@ export const MIGRATIONS: Migration[] = [
       for (const s of Array.isArray(j.stations) ? (j.stations as unknown[]) : [])
         if (isRecord(s)) s.oldGround ??= true;
       // land keeps the price it was saved with: each chunk bought makes the next dearer in new games
-      if (isRecord(j.rules)) j.rules.chunkCostStep ??= 0;
+      if (isRecord(j.rules) && !('chunkCostStep' in j.rules)) j.rules.chunkCostStep = 0;
     },
   },
 ];

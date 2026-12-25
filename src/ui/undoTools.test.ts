@@ -41,6 +41,7 @@ function harness() {
     mouseInside: true,
   };
   const world = {
+    harvest: { showWay: () => undefined },
     atlas: { has: () => false },
     makeOverlaySprite: () => new Sprite(),
     setSpriteFrame: () => {},

@@ -86,6 +86,7 @@ function harness(w: SimWorld) {
   };
   const root = { x: 37, y: -11, scale: { x: 1.5, y: 1.5 } };
   const world = {
+    harvest: { showWay: () => undefined },
     atlas: { has: () => false },
     makeOverlaySprite: () => new Sprite(),
     setSpriteFrame: () => {},

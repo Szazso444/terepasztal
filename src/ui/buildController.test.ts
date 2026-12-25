@@ -35,7 +35,11 @@ interface Frame {
 function controller(pressed: Set<string>) {
   const input = { wasPressed: (code: string) => pressed.has(code) };
   const builder = { map: { w: 8, h: 8 }, stationAt: () => undefined, buildingAt: () => undefined };
-  const world = { makeOverlaySprite: () => new Sprite(), surfacePoint: () => ({ x: 0, y: 0 }) };
+  const world = {
+    harvest: { showWay: () => undefined },
+    makeOverlaySprite: () => new Sprite(),
+    surfacePoint: () => ({ x: 0, y: 0 }),
+  };
   return new BuildController(input as never, builder as never, world as never, () => ({
     x: 1,
     y: 1,
@@ -115,6 +119,7 @@ describe('the run being dragged', () => {
       placeLine: () => true,
     };
     const world = {
+      harvest: { showWay: () => undefined },
       makeOverlaySprite: () => new Sprite(),
       surfacePoint: () => ({ x: 0, y: 0 }),
       setSpriteFrame: () => {},
@@ -216,6 +221,7 @@ describe('the Raise and Lower tools', () => {
     const frames = new Map<Sprite, string>();
     const surfacePoint = vi.fn((x: number, y: number) => ({ x, y }));
     const world = {
+      harvest: { showWay: () => undefined },
       makeOverlaySprite: () => made[made.push(new Sprite()) - 1],
       // a sprite's position is the tile it stands on
       surfacePoint,

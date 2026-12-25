@@ -47,6 +47,8 @@ const BLOCKERS: Blocker['kind'][] = [
 const LOOP = 5;
 /** money the player does not spend at the market */
 const RESERVE = 500;
+/** A purchase up to this price is made out of the reserve, as long as as much again is left. */
+const SMALL_BUY = 150;
 /** game seconds after the goal is gone before the card offers the next trains */
 const OFFER_AFTER = 12;
 
@@ -797,7 +799,12 @@ export class ObedientPlayer extends LoopPlayer {
       case 'sell': {
         const { trade, economy } = this.w;
         const q = trade.spotQuote(fix.good);
-        if (fix.kind === 'buy') return this.purchase(fix.good, fix.units) ? 'buy' : 'no money';
+        // nobody keeps the last of the money when the card asks for a few pieces more
+        const small = fix.units * q.buy <= SMALL_BUY;
+        if (fix.kind === 'buy')
+          return this.purchase(fix.good, fix.units, small ? SMALL_BUY : RESERVE)
+            ? 'buy'
+            : 'no money';
         economy.earn(this.bank.take(fix.good, fix.units) * q.sell, 'trade');
         this.act(`${fix.kind} ${fix.units} ${fix.good}`);
         return fix.kind;

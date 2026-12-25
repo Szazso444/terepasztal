@@ -868,7 +868,11 @@ describe('v10 to v11', () => {
       version: 10,
       rules: { contractRefreshDays: 4, contractOfferCount: 5 },
     });
-    expect(byHand.rules).toEqual({ contractRefreshDays: 4, contractOfferCount: 5 });
+    expect(byHand.rules).toEqual({
+      chunkCostStep: 0,
+      contractRefreshDays: 4,
+      contractOfferCount: 5,
+    });
   });
 
   it('copes with a save that has no rules block', () => {
