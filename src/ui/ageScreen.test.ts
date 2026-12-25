@@ -114,21 +114,18 @@ describe('AgeScreen', () => {
     expect(body()).toContain(levelLine(ageNews(2).level));
   });
 
-  it('offers no hidden age: after the last shown age nothing waits, from any tier', () => {
-    for (const tier of [4, 5]) {
-      economy.tier = tier;
-      screen.onOpen();
-      expect(screen.title).not.toBe(ageName('hyper'));
-    }
-    economy.tier = 4;
+  it('offers nothing after the last age: the game goes on in it', () => {
+    economy.tier = 5;
+    screen.onOpen();
     expect(screen.frameFooter().actions).toEqual([]);
   });
 
-  it('says how far the buildings rise in Magnetic, where it opens the level of the hidden age', () => {
-    economy.tier = 3;
+  it('offers the Hyper Age after Magnetic, and how far the buildings rise in it', () => {
+    economy.tier = 4;
     screen.onOpen();
-    expect(body()).toContain(levelLine(ageNews(4).level));
-    expect(ageNews(4).level).toBe(6);
+    expect(screen.title).toBe(ageName('hyper'));
+    expect(body()).toContain(levelLine(ageNews(5).level));
+    expect(ageNews(5).level).toBe(6);
   });
 
   it('puts the focus on its primary action, so Enter enters the age', () => {

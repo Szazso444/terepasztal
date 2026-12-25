@@ -50,6 +50,12 @@ import { goodsAt } from './needs';
 import { isOpen, levelKey, opensIn } from './unlocks';
 import { GAME_MODES } from './gameMode';
 
+// the hiding machinery, tried with the Hyper Age hidden
+vi.mock('../data/ages.json', async (original) => {
+  const real = (await original<{ default: { id: string }[] }>()).default;
+  return { default: real.map((a) => (a.id === 'hyper' ? { ...a, hidden: true } : a)) };
+});
+
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
 beforeEach(() => {

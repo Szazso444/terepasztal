@@ -1,7 +1,7 @@
 /**
  * The toast after the player enters an age, made from `ageNews` so it cannot promise what the age
  * does not open: the count of each new kind, where to find them, and the building level. An age
- * with nothing but the level (Nuclear, Hyper) says exactly that. DOM-free, so Node tests read it.
+ * with nothing but the level says exactly that. DOM-free, so Node tests read it.
  */
 import { STR } from '../strings';
 import { ageNews } from './ageNews';

@@ -59,10 +59,9 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 - **Ages**: every game starts in the **Steam Age**. The next age is ready once its goals are met
   (in `src/data/ages.json`, checked every in-game hour). Every goal counts residents whose needs are
   met, in houses of a level or above: the **Diesel Age** 330 at level 1, the **Electric Age** 700 at
-  level 2, the **Nuclear Age** 1,300 at level 3 and the **Magnetic Age** 600 at level 4, on Normal.
-  (`src/data/ages.json` also lists a Hyper Age, flagged `hidden`: it has nothing of its own yet, so
-  the game neither shows nor offers it, and its building level opens with the Magnetic Age. A save
-  already in one keeps its numbers and shows as the age before.) A
+  level 2, the **Nuclear Age** 1,300 at level 3, the **Magnetic Age** 600 at level 4 and the
+  **Hyper Age** 400 at level 5, on Normal. The Hyper Age is the last one, and the game goes on in
+  it: there is no final goal and no end screen. A
   ready age does not begin by itself: a button beside the date ("Enter the Diesel Age") opens a
   screen with its picture and what it brings, and you enter it there. Each age unlocks its works,
   stations, station levels, contract templates and lines; the top bar shows the current age and
@@ -113,9 +112,17 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   narrow. **Branch**, **Main** and **Trunk Line** make up the standard network (curve and switch
   footprints 2×2, 3×3, 4×4) and are built from the Steam, Diesel and Electric Age; track upgrades
   one line at a time (`U`, `Shift+U`). **Maglev Guideway** (Magnetic Age) and **Hyperloop Tube**
-  (the hidden Hyper Age; not offered yet) are networks of their own. Cost multipliers run 0.6, 1, 1.5, 2.5, 4
+  (Hyper Age) are networks of their own. Cost multipliers run 0.6, 1, 1.5, 2.5, 4
   and 4 (`LINES` in `src/world/track.ts`). Every footprint, radius and cost derives from the
   line's number `n`.
+- **Hyperloop** (Hyper Age): the tube stands on high pylons and runs straight only. It passes over
+  other lines, roads and water without a bridge, and what runs below never waits for a pod. Pods
+  are bought and kept in **Tube Terminals**, which also feed their straight stretch from the power
+  grid; pods take no wire, carry people and light goods, and passengers board at Stations beside
+  the tube. Two such Stations at least 40 tiles apart get long-distance travellers, three times
+  their passengers, as far as the people living around them go.
+- **Luxury** (Hyper Age): the Luxury Works makes luxury goods of electronics and plastics, which
+  the people of a level 6 House ask for.
 - **Track planner**: drag lays straights; clicking the Track tool on one tile and then another
   lays the cheapest route between them, with the line's curves, a bridge where it meets water and
   a tunnel through ground it cannot climb. The ghost prices the whole, which is laid whole or not

@@ -3498,6 +3498,13 @@ export const HU: Strings = {
         'A {narrow} külön hálózat. Csak keskeny vonatok járnak rajta, és más vonalhoz nem csatlakozik. Keresztezőelemmel mehet át ezen: {crossed}.',
       standard: 'Egy hálózat, és közvetlenül csatlakoznak egymáshoz: {lines}.',
       classes: 'A vonat az osztályának megfelelő vonalon és a hálózat minden nagyobb vonalán jár.',
+      alone: 'Külön hálózat, amely nem kapcsolódik más vonalhoz: {lines}.',
+      tubeLaid:
+        'A cső magas pilléreken áll, és egyetlen egyenes húzással rakható le: nincs íve és nincs váltója. Híd nélkül megy át más vonalak, utak, vezetékek és víz fölött, és ami alatta jár, sosem vár a kapszulára. Másik csövet, épületet és a csőállomáson kívül más állomást nem keresztez.',
+      tubeTerminal:
+        'A csőállomás a vonalon áll, a végein vagy bárhol közben. Itt lehet kapszulát venni és tartani, és külön raktára van. Egy egyenes szakasz addig van feszültség alatt, amíg valamelyik állomása az elektromos hálózatra van kötve.',
+      tubeRiders:
+        'A kapszula utast és könnyű árut visz: élelmet, árut, elektronikát, műanyagot és luxuscikket. Az utasok a cső melletti állomáson szállnak be.',
       curvesHead: 'Ívek és váltók',
       curves:
         'Az ív és a váltó egy négyzetnyi csempét foglal, a méretük a táblázatban áll. Az ív belső csempéi foglaltak maradnak. A széles ívet gyorsabban veszi a vonat: a táblázat azt mutatja, a sebessége hány százalékát tartja meg.',

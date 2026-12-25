@@ -169,6 +169,7 @@ describe('where a def is listed', () => {
       'Depot',
       'Narrow Depot',
       'Maglev Depot',
+      'Tube Terminal',
       'Warehouse',
     ]);
   });
@@ -370,6 +371,7 @@ describe('the full production chain', () => {
       'Electronics Works',
       'Fuel Works',
       'Plastics Works',
+      'Luxury Works',
       'Ironworks',
       'Refinery',
       'Wire Mill',

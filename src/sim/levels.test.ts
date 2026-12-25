@@ -39,6 +39,12 @@ import { TownRegistry } from './towns';
 import { rules, DEFAULT_RULES, weekSeconds } from './rules';
 import { storeWith } from '../testing/storeFixtures';
 
+// the hiding machinery, tried with the Hyper Age hidden
+vi.mock('../data/ages.json', async (original) => {
+  const real = (await original<{ default: { id: string }[] }>()).default;
+  return { default: real.map((a) => (a.id === 'hyper' ? { ...a, hidden: true } : a)) };
+});
+
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
 beforeEach(() => {

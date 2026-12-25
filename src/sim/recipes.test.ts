@@ -20,6 +20,12 @@ import { inGame, isOpen, lockReason, opensIn, unlockKeys } from './unlocks';
 import { inSupplyMode, setSupplyMode, SUPPLY_MODES, type SupplyMode } from './supply';
 import { resetRules } from './rules';
 
+// the hiding machinery, tried with the Hyper Age hidden
+vi.mock('../data/ages.json', async (original) => {
+  const real = (await original<{ default: { id: string }[] }>()).default;
+  return { default: real.map((a) => (a.id === 'hyper' ? { ...a, hidden: true } : a)) };
+});
+
 afterEach(() => {
   resetRules();
   setSupplyMode('simple');

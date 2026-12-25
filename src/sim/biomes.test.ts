@@ -23,7 +23,7 @@ import { rules, DEFAULT_RULES } from './rules';
 import { storeWith } from '../testing/storeFixtures';
 
 /** An economy in the Electric Age: Main and Trunk Line are open. */
-const allLinesOpen = () => Object.assign(new Economy(), { tier: 4 });
+const allLinesOpen = () => Object.assign(new Economy(), { tier: 5 });
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 beforeEach(() => {
