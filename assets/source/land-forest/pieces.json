@@ -40,9 +40,7 @@
     {
       "file": "cut-more.png",
       "cells": 1,
-      "pieces": [
-        ["bracken", 29, 0.24, "small"]
-      ]
+      "pieces": [["bracken", 29, 0.24, "small"]]
     },
     {
       "file": "cut-trees.png",
