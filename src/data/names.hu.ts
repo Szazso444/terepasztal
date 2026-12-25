@@ -408,7 +408,7 @@ export const HU_NAMES = {
     tube_terminal: {
       name: 'Csőállomás',
       flavor:
-        'Hosszú csarnok, amelyen átfut a cső. Itt lehet kapszulát venni és tartani, és innen rakodnak könnyű árut; az elektromos hálózatra kötve az egész egyenes csőszakaszt táplálja. Az utasok a cső melletti állomáson szállnak be.',
+        'Hosszú csarnok, amelyen átfut a cső. Itt lehet kapszulát venni és tartani, és innen rakodnak könnyű árut; az elektromos hálózatra kötve az egész egyenes csőszakaszt táplálja. Az utasok a cső melletti állomáson szállnak be; a feszültség alatti csövön legalább 40 csempére lévő két ilyen állomás távolsági utasokat kap, háromszor annyit.',
     },
     station: {
       name: 'Állomás',

@@ -65,6 +65,7 @@ function station(defId: string, more: Partial<StationFacts> = {}): StationFacts 
     platforms: 1,
     crew: 2,
     loadBoost: 1,
+    travellerMul: 1,
     firstAge: def.tier ?? 0,
     terrainFactor: 1,
     productionMul: 1,

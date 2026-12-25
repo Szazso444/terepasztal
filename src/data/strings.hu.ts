@@ -916,7 +916,7 @@ export const HU: Strings = {
       switch3_maglev:
         'Maglev háromirányú váltó: egy pályatest három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       straight_hyperloop:
-        'Hyperloop cső magas pilléreken, csak kapszuláknak. Egyenesen fut: nincs íve, nincs váltója. Híd nélkül megy át vízen, és átível utakon, vezetékeken, más vonalakon. Húzással egész csőszakasz rakható le.',
+        'Hyperloop cső magas pilléreken, csak kapszuláknak. Egyenesen fut: nincs íve, nincs váltója. Híd nélkül megy át vízen, és átível utakon, vezetékeken, más vonalakon. A legalább 40 csempére lévő két állomást összekötő, feszültség alatti cső mindkettőnek háromszor annyi utast hoz. Húzással egész csőszakasz rakható le.',
       crossing_hyperloop_narrow:
         'A cső a pillérein átível egy keskeny nyomtávú vonal fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
       crossing_hyperloop_branch:
@@ -3233,6 +3233,8 @@ export const HU: Strings = {
     finished: 'Elkészült egy lakóház',
   },
   station: {
+    longDistance:
+      'Távolsági utasok: háromszor annyi utas, ha a cső legalább 40 csempére lévő másik állomással köti össze.',
     depotName: 'Pályaudvar',
     renameTown: 'Város átnevezése',
     town: 'Város',
@@ -3626,6 +3628,7 @@ export const HU: Strings = {
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',
       maglev:
         'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. A vasutat egy sima egyenesen, átjárás elemmel keresztezi, út viszont nem keresztezheti. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
+      tube: 'Távolsági utasok: a feszültség alatti cső melletti állomáson hetente háromszor annyi utas van, ha a cső legalább 40 csempére lévő másik ilyen állomással köti össze, de ott sem több, mint amennyit a környék lakói adnak. A kapszulának nem kell vezeték: a hálózatra kötött csőállomás az egész egyenes szakaszt táplálja.',
       highVoltage:
         'Az áramot messzire így viheted: állíts fel oszlopokat ({pylon}) az erőműtől. Egy szakasz {span} mezőt hidal át, erőműnél és akkumulátornál ({battery}) {end} mezőt. A talajon semmit sem táplálnak, és a villanyoszlopokhoz nem csatlakoznak. A vonal végén akkumulátor ({battery}) kell: onnan táplálja a vezetékeket, és a mellette álló villanyoszlopok viszik tovább.',
       colSupply: 'Áramellátás',

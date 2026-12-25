@@ -688,6 +688,7 @@ function trainsPage(): GuidePage {
           ]
         : []),
       ...(battery && inGame('line:maglev') ? [para(S.maglev, { battery: battery.name })] : []),
+      ...(inGame('line:hyperloop') ? [para(S.tube, {})] : []),
       table(
         [S.colSupply, G.track.colPrice, S.colCeiling, S.colAbout],
         SUPPLY_KINDS.map((k) => {

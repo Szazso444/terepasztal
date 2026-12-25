@@ -1073,7 +1073,7 @@
     "power": 300,
     "weight": 30,
     "crew": 1,
-    "powerPerTile": 0.6,
+    "powerPerTile": 0.3,
     "accel": 2,
     "brake": 2,
     "loadMul": 3,
