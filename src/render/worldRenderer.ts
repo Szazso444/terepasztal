@@ -63,7 +63,7 @@ import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
 import { mesaPicture } from './land/mesaProps';
 import { DustDrift } from './land/dustDrift';
-import { HIDE_REACH, lonely, pieceNear } from './land/places';
+import { HIDE_REACH, lonely, pieceNear, tiedToTile } from './land/places';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -379,7 +379,7 @@ const LOW_PROPS: ReadonlySet<PropKind> = new Set([
 const LOW = new WeakSet<Sprite>();
 /** What stands tall among a land's own things: it fades before a train as a tree does. */
 const TALL_LAND =
-  /^land_mesa\/(saguaro|twisted|bleached|hoodoo|rock_arch|rockfall|tilted|water|windp)/;
+  /^land_mesa\/(saguaro|twisted|juniper|bleached|hoodoo|towers|rock_arch|rockfall|tilted|water|windp)/;
 /** Tree sprites whose base lies on painted water or bare rock (treeGround.ts): never drawn. */
 const OFF_GROUND = new WeakSet<Sprite>();
 
@@ -1713,6 +1713,8 @@ export class WorldRenderer {
             for (const s of this.propSprites.get(idx(this.map, xx, yy)) ?? []) this.lay(s, xx, yy);
           }
       }
+    for (const i of tiedToTile(this.map, x, y))
+      this.banks.build(i % this.map.w, Math.floor(i / this.map.w));
     // a tower of rock further before it gives way too, or comes back
     for (let yy = y + 1; yy <= Math.min(this.map.h - 1, y + HIDE_REACH); yy++)
       for (let xx = x + 1; xx <= Math.min(this.map.w - 1, x + HIDE_REACH); xx++)

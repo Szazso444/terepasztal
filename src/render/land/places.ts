@@ -21,14 +21,17 @@ import {
   type PropInstance,
   type PropKind,
 } from '../../world/tiles';
-import { mesaSeed, washAt } from '../../world/mesa';
 import { isTree } from '../assetScale';
+import type { LandscapeMap } from '../landscapeModel';
 import type { BankContext } from '../riverBank';
 import type { IslePiece } from '../isle';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
+import { treeStands } from '../treeGround';
 import { swells } from './ground';
+import { atFoot, inMesa, inWash, lushAt, wallsBehind, washBeside } from './mesaLush';
 import { mesaPicture } from './mesaProps';
+import { siteAt, tiedTo, type Site } from './mesaSites';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
@@ -54,14 +57,22 @@ export interface PlaceSpot {
   /** the foot of a wall: two tiles off toward -x (toward -y) the land stands higher */
   wallX: boolean;
   wallY: boolean;
-  /** the bed of a dry wash */
+  /** the bed of a dry wash, and a tile beside one */
   wash: boolean;
+  rim: boolean;
+  /** how much grows there in the red country, 0 to 1 (mesaLush.ts); 0 elsewhere */
+  lush: number;
 }
 
 /** Plants (or stones) of a few kinds that stand together. */
 export interface Drift {
   /** pictures, `<atlas group>/<name>`: a stretch has one of them, and a few strays of the next */
   of: readonly string[];
+  /**
+   * no gaps within a stretch, and the kinds go round from tile to tile, so that no two neighbours are
+   * the same picture
+   */
+  apart?: true;
   /** all of them mixed instead of one kind to a stretch */
   mixed?: boolean;
   /** tiles across a stretch and the gap to the next */
@@ -104,6 +115,8 @@ export interface PlaceBook {
   /** the share of the spots so found that stay empty, so that they are no lattice */
   empty: number;
   places: readonly Place[];
+  /** places set out a square of country at a time instead (mesaSites.ts) */
+  sites?: readonly Site[];
   drifts: readonly Drift[];
 }
 
@@ -142,12 +155,20 @@ export const LOW_LAND: ReadonlySet<string> = new Set(
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.places.flatMap((p) => p.pieces.map((q) => q.id))),
+  ...MESA_PLACES.sites!.flatMap((p) => [p.pieces, ...(p.or ?? [])].flat().map((q) => q.id)),
 ]);
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
     /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower/,
-  roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
+  roomOf = (id: string) =>
+    WIDE.test(id)
+      ? 0.27
+      : /\/(scrub|straw|cacti|towers)_/.test(id)
+        ? 0.24
+        : LOW_LAND.has(id)
+          ? 0.1
+          : 0.17;
 /** What people made has one way round and one size. */
 const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
 
@@ -179,15 +200,6 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
     : BOOKS[climate];
 }
 
-/** Whether the dry wash of the red country runs through tile (x, y) (world/mesa.ts). */
-function inWash(map: GameMap, x: number, y: number) {
-  return (
-    climateAtIndex(map, y * map.w + x) === Biome.Mesa &&
-    levelAt(map, x, y) === 0 &&
-    washAt(x + map.originX, y + map.originY, mesaSeed(map.seed))
-  );
-}
-
 function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
   const s = { ...swells(x + map.originX, y + map.originY), wood: 0, stone: 0, water: 0 },
     level = levelAt(map, x, y);
@@ -203,7 +215,10 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
     }
   const wall = (dx: number, dy: number) =>
     inside(map, x + dx, y + dy) && levelAt(map, x + dx, y + dy) - level > 1;
-  return { ...s, level, bank, wallX: wall(-2, 0), wallY: wall(0, -2), wash: inWash(map, x, y) };
+  return {
+    ...{ ...s, level, bank, wallX: wall(-2, 0), wallY: wall(0, -2) },
+    ...{ wash: inWash(map, x, y), rim: washBeside(map, x, y), lush: lushAt(map, x, y) },
+  };
 }
 
 /** What is known of a map's places by tile: the place whose middle it is, or null. */
@@ -229,6 +244,20 @@ export function placeAt(map: GameMap, x: number, y: number): readonly IslePiece[
   if (!list) known.set(map.terrain, (list = new Map()));
   const i = y * map.w + x;
   let place = list.get(i);
+  if (place === undefined && inMesa(map, x, y))
+    list.set(
+      i,
+      (place =
+        siteAt(map, MESA_PLACES.sites!, x, y)?.map(({ piece: p, needs }) => ({
+          id: p.id,
+          x: x + p.x,
+          y: y + p.y,
+          foam: false,
+          ...(p.scale && { scale: p.scale }),
+          ...(p.flip && { flip: true }),
+          ...(needs && { needs }),
+        })) ?? null),
+    );
   if (place === undefined) list.set(i, (place = layOut(map, x, y)));
   return place;
 }
@@ -303,9 +332,9 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
 
 /** What is tall and broad enough to hide a track behind it. */
 const HIDES =
-  /^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|wagon|saguaro_stand|twisted)/;
+  /^land_mesa\/(hoodoo|towers|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|wagon|saguaro_stand|twisted|juniper)/;
 /** What reaches over a second tile as well (worldRenderer.ts looks two tiles on for it: `HIDE_REACH`). */
-const TOWERS = /^land_mesa\/(hoodoo|rock_arch|water_tower|windpump)/;
+const TOWERS = /^land_mesa\/(hoodoo|towers|rock_arch|water_tower|windpump)/;
 const BEHIND = [
     [-1, 0],
     [0, -1],
@@ -319,9 +348,32 @@ const BEHIND = [
 /** How many tiles before a building or a track something stands that may have to give way to it. */
 export const HIDE_REACH = 2;
 
+const N8 = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => [a, b] as const));
+const builtOn = (i: number, w: number, ctx: BankContext) =>
+  ctx.occupied(i % w, Math.floor(i / w)) || ctx.paved(i % w, Math.floor(i / w));
+/** Pictures of a whole thicket, what stands for one beside a track, and grass flat on the ground. */
+const BROAD = /^land_mesa\/(scrub|straw|cacti|mat)_/,
+  TUFTS = ['land_mesa/bunchgrass_small', 'land_mesa/sagebrush_small', 'land_mesa/grass_tall'],
+  MAT = /^land_mesa\/mat_/;
+/** Open red ground right at the water, where the river's own bank has only stones. */
+const besideWater = (map: GameMap, x: number, y: number) =>
+  inMesa(map, x, y) &&
+  map.terrain[y * map.w + x] === Terrain.Sand &&
+  !onWall(map, x, y) &&
+  N8.some(
+    ([dx, dy]) =>
+      inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Water,
+  );
+/** The tiles of the red country whose things are tied to tile (x, y): a wire over it (mesaSites.ts). */
+export const tiedToTile = (map: GameMap, x: number, y: number) =>
+  tiedTo(map, MESA_PLACES.sites!, x, y);
+
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
-  const book = bookAt(map, x, y);
+  // the foot of the red country's walls and its shores are thick with growth, clear of rock and water
+  const foot = atFoot(map, x, y),
+    shore = !foot && besideWater(map, x, y),
+    book = bookAt(map, x, y) ?? (foot || shore ? MESA_PLACES : undefined);
   if (!book) return [];
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
   const i = y * map.w + x,
@@ -366,8 +418,16 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     hides = (id: string) => (behind && HIDES.test(id)) || (TOWERS.test(id) && built(FURTHER));
   for (const p of near)
     // a wash that runs carries off what stands in it
-    if (!s.wash && !hides(p.id) && Math.round(p.x) === x && Math.round(p.y) === y)
-      if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
+    if (
+      Math.round(p.x) === x &&
+      Math.round(p.y) === y &&
+      !s.wash &&
+      !hides(p.id) &&
+      !p.needs?.some((n) => builtOn(n, map.w, ctx)) &&
+      free(p.x, p.y, foot ? 0.02 : Math.min(0.24, roomOf(p.id))) &&
+      (p.needs || clear(p.id, p.x, p.y, []))
+    )
+      out.push(p);
   // the shadow of what the map set there, where the land has a picture of its own for it
   for (const p of props) {
     const own = lonely(map, x, y, p) ? null : mesaPicture(map, x, y, p);
@@ -381,6 +441,8 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         scale: own.scale,
       });
   }
+  // a broad thicket would lie over what is built beside it: a tuft stands there instead
+  const crowded = N8.some(([dx, dy]) => ctx.occupied(x + dx, y + dy));
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
@@ -405,23 +467,33 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         ),
       ) * d.of.length,
     );
+    const back = foot ? wallsBehind(map, x, y) : null,
+      flat = MAT.test(d.of[0]);
     for (let k = 0; k < Math.ceil(d.thick); k++) {
       const at = 20 + q * 40 + k * 7;
       if (roll(at) >= (deep * d.thick) / Math.ceil(d.thick)) continue;
       const stray = d.mixed ? Math.floor(roll(at + 1) * d.of.length) : roll(at + 1) < 0.1 ? 1 : 0,
-        id = d.of[(kind + stray) % d.of.length],
-        px = x + (roll(at + 2) - 0.5) * 0.92,
-        py = y + (roll(at + 3) - 0.5) * 0.92;
+        // one further on each tile to the right and two on the next row: neighbours always differ
+        turn = d.apart ? wx + 2 * wy + 4 * k + q : kind + stray,
+        px = x + (back?.x ? roll(at + 2) * 0.42 : (roll(at + 2) - 0.5) * 0.92),
+        py = y + (back?.y ? roll(at + 3) * 0.42 : (roll(at + 3) - 0.5) * 0.92);
+      let id = d.of[((turn % d.of.length) + d.of.length) % d.of.length];
+      if (crowded && BROAD.test(id)) id = TUFTS[Math.floor(roll(at + 1) * TUFTS.length)];
       // they stand in clumps within the stretch, not each as far from the next
-      if (surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46)
+      if (
+        !d.apart &&
+        surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46
+      )
         continue;
-      if (hides(id)) continue;
-      if (!clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
+      if (hides(id) || (!flat && !clear(id, px, py, taken)) || !free(px, py, foot ? 0.02 : 0.08))
+        continue;
+      if (shore && !treeStands(map as LandscapeMap, px, py)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };
       if (!MADE.test(id) && !STONY.test(id) && roll(at + 5) < 0.5) piece.flip = true;
+      if (flat) piece.flat = true;
+      else taken.push(piece);
       out.push(piece);
-      taken.push(piece);
     }
   });
   return out;
@@ -453,8 +525,8 @@ const STONY = /rock|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cac
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
 ]);
-/** In the red country cacti and boulders gather in the drifts too. */
-const RED: ReadonlySet<PropKind> = new Set<PropKind>(['cactus', 'boulder']);
+/** And in the red country these. */
+const RED: ReadonlySet<PropKind> = new Set<PropKind>(['cactus', 'boulder', 'deadtree']);
 /** The share of them that shows, all in the same stretches. */
 const KEPT = 0.3;
 /**
@@ -462,9 +534,17 @@ const KEPT = 0.3;
  * country, so only those in some stretches show. The prop itself stays as it is.
  */
 export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
-  const strewn =
-    STREWN.has(p.kind) || (RED.has(p.kind) && climateAtIndex(map, y * map.w + x) === Biome.Mesa);
-  if (!strewn || map.terrain[y * map.w + x] === Terrain.Forest) return false;
+  // in the red country what the map strews shows only where something grows, and nothing of it in a
+  // wash or on its rim, where the next flood would take it
+  if (inMesa(map, x, y))
+    return (
+      (STREWN.has(p.kind) || RED.has(p.kind)) &&
+      map.terrain[y * map.w + x] !== Terrain.Forest &&
+      (lushAt(map, x, y) < (p.kind === 'boulder' ? 0.12 : 0.3) ||
+        inWash(map, x, y) ||
+        washBeside(map, x, y))
+    );
+  if (!STREWN.has(p.kind) || map.terrain[y * map.w + x] === Terrain.Forest) return false;
   const wx = x + map.originX,
     wy = y + map.originY,
     n = surfaceNoise(wx / 7 + 3.3, wy / 7 - 8.7, map.seed + 3037);

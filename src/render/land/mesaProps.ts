@@ -17,34 +17,42 @@ type Choice = readonly [id: string, share: number, flips: boolean, low: number, 
 
 const OPEN: Readonly<Partial<Record<PropInstance['kind'], readonly Choice[]>>> = {
   cactus: [
-    ['saguaro', 0.34, true, 0.8, 1.1],
-    ['saguaro_old', 0.62, true, 0.85, 1.12],
-    ['saguaro_young', 0.76, true, 0.8, 1.2],
-    ['prickly_pear', 0.9, true, 0.85, 1.1],
-    ['barrel_cacti', 1, false, 0.85, 1.1],
+    ['saguaro', 0.2, true, 0.8, 1.1],
+    ['saguaro_old', 0.38, true, 0.85, 1.12],
+    ['saguaro_tall', 0.52, true, 0.8, 1.05],
+    ['saguaro_bent', 0.66, true, 0.85, 1.1],
+    ['saguaro_thick', 0.76, true, 0.8, 1.1],
+    ['cacti_a', 0.88, true, 0.8, 1],
+    ['cacti_c', 1, true, 0.8, 1],
   ],
   boulder: [
-    ['red_boulders', 0.4, false, 0.6, 0.9],
-    ['tilted_block', 0.65, false, 0.6, 0.85],
+    ['red_boulders', 0.35, false, 0.55, 0.9],
+    ['tilted_block', 0.6, false, 0.55, 0.85],
     ['red_stones', 1, false, 0.8, 1.15],
   ],
   rock: [['red_stones', 1, false, 0.8, 1.15]],
   deadtree: [
-    ['bleached_juniper', 0.55, true, 0.8, 1.05],
+    ['bleached_juniper', 0.25, true, 0.8, 1.05],
+    ['bleached_low', 0.45, true, 0.85, 1.05],
+    ['juniper_low', 0.68, true, 0.8, 1.05],
+    ['juniper_tall', 0.86, true, 0.8, 1.05],
     ['twisted_juniper', 1, true, 0.8, 1.05],
   ],
   // where a wood of another land ends at its edge
-  birch: [['twisted_juniper', 1, true, 0.55, 0.8]],
-  oak: [['twisted_juniper', 1, true, 0.55, 0.8]],
-  bush: [['sagebrush', 1, true, 0.8, 1.1]],
+  birch: [['juniper_low', 1, true, 0.6, 0.85]],
+  oak: [['juniper_tall', 1, true, 0.55, 0.8]],
+  bush: [['sage_wide', 1, true, 0.8, 1.1]],
   dryshrub: [
-    ['sagebrush_small', 0.5, true, 0.9, 1.2],
-    ['bunchgrass_small', 1, true, 0.9, 1.2],
+    ['sage_dry', 0.35, true, 0.8, 1.1],
+    ['straw_d', 0.7, true, 0.75, 1],
+    ['grass_tall', 1, true, 0.85, 1.15],
   ],
 };
 /** Its woods are junipers, a dead one here and there. */
 const WOOD: readonly Choice[] = [
-  ['twisted_juniper', 0.8, true, 0.75, 1.1],
+  ['twisted_juniper', 0.28, true, 0.75, 1.1],
+  ['juniper_tall', 0.56, true, 0.75, 1.1],
+  ['juniper_low', 0.84, true, 0.75, 1.1],
   ['bleached_juniper', 1, true, 0.75, 1],
 ];
 

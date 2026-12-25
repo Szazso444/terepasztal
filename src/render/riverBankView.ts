@@ -138,7 +138,7 @@ const BURNS: Readonly<
 };
 /** What of a land's own things stays in the far view. */
 const FAR_LAND =
-  /^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|saguaro|twisted|bleached)/;
+  /^land_mesa\/(hoodoo|towers|scrub|juniper|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|saguaro|twisted|bleached)/;
 /** A flame's light sinks by up to this share as it flickers, and how fast. */
 const FLICKER = 0.24;
 /** How bright the two are at deep night. */
@@ -418,6 +418,8 @@ export class RiverBanks {
       pool.scale.set(burns.pool);
       glow.alpha = this.night * GLOW;
       pool.alpha = this.night * POOL;
+      // unseen by day, and then no sprite of another blending breaks a batch
+      glow.renderable = pool.renderable = this.night > 0;
     }
     const { map } = this.host;
     const phase =
@@ -481,6 +483,8 @@ export class RiverBanks {
       for (const p of list) {
         if (p.glow) p.glow.alpha = night * GLOW;
         if (p.pool) p.pool.alpha = night * POOL;
+        if (p.glow) p.glow.renderable = night > 0;
+        if (p.pool) p.pool.renderable = night > 0;
       }
   }
 
