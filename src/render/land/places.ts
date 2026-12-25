@@ -387,10 +387,10 @@ export function placeNear(map: GameMap, x: number, y: number) {
   return list[i] === 2;
 }
 
-/** Whether the cold country begins within two tiles of (x, y): as far as its ground may wander. */
-export function coldBy(map: GameMap, x: number, y: number) {
-  for (let dy = -2; dy <= 2; dy++)
-    for (let dx = -2; dx <= 2; dx++)
+/** Whether the cold country begins within `far` tiles of (x, y); its ground may wander out two. */
+export function coldBy(map: GameMap, x: number, y: number, far = 2) {
+  for (let dy = -far; dy <= far; dy++)
+    for (let dx = -far; dx <= far; dx++)
       if (
         inside(map, x + dx, y + dy) &&
         climateAtIndex(map, (y + dy) * map.w + x + dx) === Biome.Taiga

@@ -76,7 +76,7 @@ describe('what stands in the cold country', () => {
           cold++;
           expect(own, p.kind).not.toBeNull();
         }
-        if (!taiga && !coldBy(map, x, y)) expect(own).toBeNull();
+        if (!taiga && !coldBy(map, x, y, 4)) expect(own).toBeNull();
       }
     expect(cold).toBeGreaterThan(100);
   });

@@ -63,7 +63,7 @@ export function coldPicture(map: GameMap, x: number, y: number, p: PropInstance)
   const list = COLD_PROPS[p.kind];
   if (!list) return null;
   const climate: number = climateAtIndex(map, y * map.w + x);
-  if (climate !== Biome.Taiga && !(climate === Biome.Plains && coldBy(map, x, y))) return null;
+  if (climate !== Biome.Taiga && !(climate === Biome.Plains && coldBy(map, x, y, 4))) return null;
   const a = Math.round((x + map.originX + p.ox) * 16),
     b = Math.round((y + map.originY + p.oy) * 16),
     r = hash2(a, b, map.seed + 3121),

@@ -744,7 +744,6 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         { shape: 'moss mound', share: 0.1, ramp: GOLD, size: [0.4, 0.9], gather: 2.4 },
         { shape: 'tuft', share: 0.14, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
         { shape: 'mat', share: 0.2, ramp: MAT_RUST, size: [0.6, 1.1], gather: 2.6 },
-        { shape: 'mat', share: 0.1, ramp: MAT, size: [0.6, 1], gather: 2.2 },
         {
           shape: 'leaf pad',
           share: (s) => 0.12 * ashore(s) * inside(s.small * 3),
