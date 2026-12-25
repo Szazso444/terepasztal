@@ -14,8 +14,8 @@ const RAMP: readonly RGB[] = [
   [70, 65, 72],
   [108, 104, 112],
   [152, 144, 138],
-  [196, 184, 164],
-  [226, 215, 192],
+  [188, 177, 158],
+  [218, 207, 185],
 ];
 /** Where the surface is read for its slope, for a wall beside the point, and for one a little off. */
 const SLOPE = 0.028,

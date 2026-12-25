@@ -17,7 +17,7 @@ function sheet() {
 }
 const map = emptyMap(3, 24, 24);
 const wall = (over: Partial<Wall> = {}): Wall => ({
-  ...{ steep: 0, near: 1, far: 1, tall: 3, face: 1, share: 1 },
+  ...{ steep: 0, near: 1, far: 1, tall: 3, face: 1, share: 1, scree: 0 },
   ...over,
 });
 /** The cover of a picture by its world pixel. */

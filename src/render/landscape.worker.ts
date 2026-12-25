@@ -94,7 +94,7 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
 const bank: Bank = { on: 0, face: 0, crest: 0, foot: 0 },
   blockTone = [0, 0, 0],
   rocks = new RockPainter(),
-  wall: Wall = { steep: 0, near: 0, far: 0, tall: 0, face: 0, share: 0 };
+  wall: Wall = { steep: 0, near: 0, far: 0, tall: 0, face: 0, share: 0, scree: 0 };
 /** The face of rock at the point being painted (greyRock.ts), and the painted rock's light and dark. */
 const face = greyFace(),
   grain = [0, 0, 0],
@@ -315,8 +315,9 @@ self.onmessage = async (event: MessageEvent) => {
                 // grit in the runnels of the slope, turf on its ribs
                 const n = surfaceNoise((wx - wy) * 0.9, (wx + wy) * 0.42, 5151) - 0.5,
                   fine = surfaceNoise((wx - wy) * 5, (wx + wy) * 3, 5153) - 0.5;
-                steep = scree * unit((n + 0.35 * fine + 0.1) / 0.1);
-                for (let c = 0; c < 3; c++) blockTone[c] = SCREE_TONE[c] + luma * 1.5;
+                steep = scree * unit((n + 0.5 * fine + 0.14) / 0.05);
+                for (let c = 0; c < 3; c++)
+                  blockTone[c] = SCREE_TONE[c] * (0.95 + 0.25 * fine) + luma * 3;
               }
               if (face.cover > 0) {
                 for (let c = 0; c < 3; c++) blockTone[c] = face.color[c];
@@ -1093,11 +1094,13 @@ function wallAt(sx: number, sy: number): Wall | null {
   wall.tall = far;
   wall.face = Math.max(-1, Math.min(1, at(0.3, 0) - at(-0.3, 0) - at(0, 0.3) + at(0, -0.3)));
   // the stones came out of the face above them: they lie where one runs
+  wall.scree = unit((levelSpan(x, y) - 1.8) / 0.4) * unit((wall.steep - 0.8) / 0.6);
   wall.share = Math.max(
     greyShare(map, relief, x, y),
     greyShare(map, relief, x - 0.45, y),
     greyShare(map, relief, x, y - 0.45),
   );
+  wall.scree *= 1 - greyShare(map, relief, x, y);
   return wall;
 }
 /** Smoothstep of t clamped to 0..1. */
