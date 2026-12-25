@@ -155,7 +155,7 @@ export function duneAt(rows: Rows, a: number, b: number, power: number, out: Dun
     // dark right under the crest, lighter downward, and no line where it runs out; none at the ends
     out.light =
       toSun(down * LEE, side * LEE) *
-      Math.max(0, Math.min(1, (behind.height - 0.25) * 2.2)) *
+      Math.max(0, Math.min(1, (behind.height - 0.34) * 2.4)) *
       (1.2 - 1.12 * k * Math.sqrt(k)) *
       // the edge itself is as wide as a pixel, so it is a line and no stair
       Math.min(1, d / EDGE);

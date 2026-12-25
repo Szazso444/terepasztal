@@ -139,6 +139,8 @@ export interface Shedding {
 
 export class LeafFall {
   readonly root = new Container({ label: 'leaf-fall' });
+  /** whether world point (x, y) is bare sand: a green leaf there is a speck and no leaf */
+  barren: (x: number, y: number) => boolean = () => false;
   private readonly items: { p: Flake; s: Sprite; size: number }[] = [];
   private readonly spare: Sprite[] = [];
   private art: Record<Drift, Texture> | null = null;
@@ -188,7 +190,10 @@ export class LeafFall {
     }
     for (let i = this.items.length - 1; i >= 0; i--) {
       const { p, s: sprite, size } = this.items[i];
-      if (!drift(p, dt, s, gustAt(s, dir, p.x, p.y - p.z, this.t), dir)) {
+      if (
+        !drift(p, dt, s, gustAt(s, dir, p.x, p.y - p.z, this.t), dir) ||
+        (p.kind === 'leaf' && this.barren(p.x, p.y))
+      ) {
         sprite.visible = false;
         this.spare.push(sprite);
         this.items[i] = this.items[this.items.length - 1];

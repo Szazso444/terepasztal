@@ -801,11 +801,18 @@ export class WorldRenderer {
       },
       (x, y) => this.surfacePoint(x, y),
       () =>
-        this.atlas.has('land_mesa/tumbleweed')
-          ? this.atlas.get('land_mesa/tumbleweed').texture
-          : null,
+        // straw in the sand desert, brown wood in the red country
+        [map.climate?.includes(Biome.Mesa) ? 'land_mesa' : 'land_desert', 'land_mesa']
+          .map((g) => `${g}/tumbleweed`)
+          .filter((k) => this.atlas.has(k))
+          .map((k) => this.atlas.get(k).texture)[0] ?? null,
       (x, y) => (red(x, y) ? 0xf0bd96 : 0xffffff),
     );
+    this.leafFall.barren = (x, y) => {
+      const t = worldToTile(x, y),
+        i = Math.round(t.y) * map.w + Math.round(t.x);
+      return climateAtIndex(map, i) === Biome.Desert;
+    };
     this.forestLife = new ForestLife({
       map,
       clear: (x, y) => this.isBuilt(x, y) && !this.tileTaken(x, y),

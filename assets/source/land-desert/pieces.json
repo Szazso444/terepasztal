@@ -51,8 +51,29 @@
         ["heap_1", 58, 0.2, "part"],
         ["heap_2", 58, 0.2, "part"]
       ]
+    },
+    {
+      "file": "../land-mesa/plants-a1.png",
+      "cells": 4,
+      "pieces": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        ["tumbleweed", 11, 0, "part"]
+      ]
     }
   ],
   "shade": "whole",
-  "sandstone": ["carved_rock", "dark_boulders", "dark_stones"]
+  "sandstone": ["carved_rock", "dark_boulders", "dark_stones", "tumbleweed"]
 }
