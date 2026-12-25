@@ -12,6 +12,7 @@ import { hash2 } from '../../engine/rng';
 import type { Season } from '../../sim/weather';
 import { climateAtIndex, Biome, Terrain, type GameMap } from '../../world/tiles';
 import { animalTint } from '../ambientLife';
+import { isTree } from '../assetScale';
 import { setOwnTint } from '../atmosphere';
 import { bloomAt, edgeOf, parcelsIn, pathAt, type Parcel } from './meadows';
 
@@ -35,7 +36,7 @@ export interface MeadowGround {
   elevation(x: number, y: number): number;
 }
 export type Land = Pick<GameMap, 'w' | 'h' | 'seed' | 'originX' | 'originY' | 'terrain'> &
-  Partial<Pick<GameMap, 'biome' | 'climate'>>;
+  Partial<Pick<GameMap, 'biome' | 'climate' | 'props'>>;
 
 type Kind = 'sheep' | 'cow' | 'horse';
 /** Each kind's pictures: grazing, head up, and lying where there is one. */
@@ -122,6 +123,21 @@ export class MeadowLife {
       this.ground.clear(tx, ty)
     );
   }
+  /** A tree on the tile of world point (x, y) or just before it, toward the camera, would hide it. */
+  private hidden(x: number, y: number) {
+    const { props, w, originX, originY } = this.land,
+      tx = Math.round(x) - originX,
+      ty = Math.round(y) - originY;
+    for (let dy = 0; dy <= 2; dy++)
+      for (let dx = 0; dx <= 2; dx++)
+        if (
+          Math.abs(dx - dy) < 2 &&
+          tx + dx < w &&
+          props?.get((ty + dy) * w + tx + dx)?.some((p) => isTree(p.kind))
+        )
+          return true;
+    return false;
+  }
   private at(x: number, y: number) {
     const tx = x - this.land.originX,
       ty = y - this.land.originY;
@@ -195,9 +211,13 @@ export class MeadowLife {
   private gather(p: Parcel, kind: Kind, count: number) {
     const list: Beast[] = [],
       roll = (k: number, n: number) => hash2(p.own + k, n, 5503),
-      // they keep together in one part of the parcel
-      cx = p.x0 + 1.6 + roll(0, 1) * (p.x1 - p.x0 - 4.2),
-      cy = p.y0 + 1.6 + roll(0, 2) * (p.y1 - p.y0 - 4.2);
+      // they keep together in one part of the parcel, in the open
+      middle = (n: number) => ({
+        x: p.x0 + 1.6 + roll(n, 1) * (p.x1 - p.x0 - 4.2),
+        y: p.y0 + 1.6 + roll(n, 2) * (p.y1 - p.y0 - 4.2),
+      }),
+      spots = [900, 901, 902, 903, 904, 905].map(middle),
+      { x: cx, y: cy } = spots.find((q) => this.room(p, q.x, q.y, [])) ?? spots[0];
     for (let k = 1; k <= count; k++)
       for (let t = 0; t < 6; t++) {
         const x = cx + (roll(k, 10 + t) - 0.5) * 4,
@@ -222,6 +242,7 @@ export class MeadowLife {
     return (
       edgeOf(p, x, y) > 0.8 &&
       this.open(x, y) &&
+      !this.hidden(x, y) &&
       herd.every((b) => b === but || Math.hypot(b.tx - x, b.ty - y) > 0.5)
     );
   }

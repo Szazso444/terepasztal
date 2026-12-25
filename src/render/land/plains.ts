@@ -175,7 +175,7 @@ export const plains: LandBook = (season) => {
         surface: Material.Grass,
         tone: [134, 146, 56],
         grain: 0.55,
-        blades: 0.4,
+        blades: 0.32,
         body: [
           { shape: 'sward', share: 0.44, ramp: MEADOW, size: [0.8, 1.2], cover: 0.85 },
           { shape: 'sward', share: 0.16, ramp: LUSH, size: [0.8, 1.1], gather: 1.3, cover: 0.7 },
@@ -210,8 +210,8 @@ export const plains: LandBook = (season) => {
         surface: Material.Grass,
         tone: autumn ? [100, 112, 48] : [74, 110, 48],
         grain: 0.7,
-        blades: 0.8,
-        long: 1.3,
+        blades: 0.1,
+        long: 1.4,
         lies: (s) =>
           -s.form * 2 +
           s.small * 0.2 +
