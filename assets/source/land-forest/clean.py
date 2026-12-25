@@ -54,6 +54,10 @@ Image.fromarray(places).save(HERE / 'cut-places.png', optimize=True)
 plants, s = clean('plants-a1.png', 4)
 at = lambda i: plants[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s]
 at(5)[:] = green(at(5), lambda c: (c.min(-1) > 118) | (c[..., 2] > c[..., 1] * 0.86) & (c.sum(-1) > 260))
+# the drift of leaves is last year's: brown, not fresh from the tree
+leaves = at(11)[..., :3].astype(float)
+grey = (leaves @ [0.299, 0.587, 0.114])[..., None]
+at(11)[..., :3] = np.clip((grey + (leaves - grey) * 0.58) * 0.94, 0, 255)
 Image.fromarray(plants).save(HERE / 'cut-plants.png', optimize=True)
 
 rust = at(8).copy()

@@ -267,7 +267,7 @@ export const forest: LandBook = (season) => {
       : [
           {
             shape: 'shade',
-            share: (s) => 0.3 * under(s),
+            share: (s) => 0.2 * under(s),
             ramp: DARK,
             size: [0.8, 1.3],
             cover: 0.6,
