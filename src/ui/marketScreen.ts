@@ -57,6 +57,10 @@ interface DealRow {
   money: HTMLElement;
 }
 
+/** What a spot button does, whole: its face shows the amount alone. */
+const tradeLabel = (kind: TradeKind, n: number) =>
+  `${kind === 'buy' ? STR.market.buy : STR.market.sell} ${n}`;
+
 /**
  * Buy and sell resources for money, into and out of the selected store (the top bar's), and set
  * the standing deals that settle with it. Oil is normally bought here until a refinery runs. The
@@ -202,9 +206,10 @@ export class MarketScreen implements Screen {
       for (const kind of ['buy', 'sell'] as const)
         for (const n of SPOT_AMOUNTS) {
           const button = actionButton(
-            `${kind === 'buy' ? STR.market.buy : STR.market.sell} ${n}`,
+            // the column's head says which way; the title says it whole
+            String(n),
             () => this.spotTrade(good, kind, n),
-            { cls: 'small' },
+            { cls: 'small', title: tradeLabel(kind, n) },
           );
           buttons.push({ kind, n, button });
           cells[kind].append(button);
@@ -410,7 +415,7 @@ export class MarketScreen implements Screen {
     const moves = this.trade.drifts(id) || drift !== 1;
     setText(row.trend, moves ? STR.market.driftPct(Math.round((drift - 1) * 100)) : '-');
     row.trend.className = `r num ${moves ? driftTone(drift) : 'dim'}`;
-    for (const { kind, button } of row.buttons) {
+    for (const { kind, n, button } of row.buttons) {
       const why = tradeOff(kind, {
         hasStore: !!store,
         money: this.economy.money,
@@ -418,7 +423,7 @@ export class MarketScreen implements Screen {
         have,
       });
       if (button.disabled !== (why !== null)) button.disabled = why !== null;
-      const tip = this.offTip(why);
+      const tip = this.offTip(why) || tradeLabel(kind, n);
       if (button.title !== tip) button.title = tip;
     }
   }

@@ -679,7 +679,13 @@ export class OverviewRenderer {
       if (!node) {
         const label = new Text({
           text: s.name,
-          style: { fontFamily: BODY_FONT, fontSize: 11, fill: SKIN.ink, stroke: halo() },
+          style: {
+            fontFamily: BODY_FONT,
+            fontSize: 13,
+            fontWeight: 'bold',
+            fill: SKIN.ink,
+            stroke: halo(),
+          },
         });
         label.anchor.set(0.5, 0);
         const seal = new Graphics();

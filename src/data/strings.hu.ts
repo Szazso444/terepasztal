@@ -745,8 +745,7 @@ export const HU: Strings = {
     roadDesc:
       'A gyalogosok az utat választják, és gyorsabban haladnak rajta. Az út közelében lévő utcai ajtó ingyen csatlakozik hozzá. Húzd a szakasz lefektetéséhez.',
     cycleHint: '1–9 elem · Shift+Q / E kategória · Tab következő · R forgat · Esc bezár',
-    typeHint:
-      '1–9 elem · Q / E típus · Shift+Q / E kategória · Tab következő · R forgat · Esc bezár',
+    typeHint: 'Tab: következő · R: forgatás · Esc: bezárás',
     keyHint: (key: string) => `Billentyű: ${key}`,
     typeKeys: 'Q / E',
     prevType: 'Előző típus',
@@ -1622,7 +1621,7 @@ export const HU: Strings = {
     power: 'Erő',
     weight: 'Tömeg',
     empty: 'Üres',
-    pickLoco: 'Válassz mozdonyt',
+    pickLoco: 'Kezdd egy mozdonnyal: a lenti listában nyomd meg mellette a + gombot',
     maxWagons: (n: number) => `Ez a mozdony legfeljebb ${n} kocsit húz`,
     stops: 'Megállók',
     /** after a number Hungarian counts in the singular */
@@ -2317,6 +2316,7 @@ export const HU: Strings = {
     playing: (name: string) => `Nehézség: ${name}`,
     subtitle: 'A mentésed része marad, később nem változtatható.',
     recommended: 'Javasolt',
+    pick: 'Ezt választom',
     buildFrom: 'Építés innen',
     production: 'Termelés',
     changesTitle: 'Mit változtat',
@@ -2500,7 +2500,7 @@ export const HU: Strings = {
     usedFor: (names: string) => `A játékban: ${names}`,
     source: 'Forrás',
     licence: 'Licenc',
-    kind: { '3D model': '3D-modell', Music: 'Zene', Icons: 'Ikonok' },
+    kind: { '3D model': '3D-modell', Music: 'Zene', Icons: 'Ikonok', Fonts: 'Betűtípusok' },
   },
   prompt: {
     ok: 'OK',

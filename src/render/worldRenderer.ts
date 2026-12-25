@@ -157,6 +157,7 @@ import { tieOffsets, type Footprint } from './depthTies';
 import { keepOrderIncrementally } from './incrementalSort';
 import { HyperTubes, tubeDir } from './hyperTube';
 import type { ShedRail } from './shedRails';
+import { TITLE_FONT } from './mapMarkers';
 
 /** The alpha of the veil over an uncharted chunk beside the land: the usual, and the see-through one. */
 const VEIL_DARK = 0.62;
@@ -257,7 +258,7 @@ function questionMark() {
   );
   const glyph = new Text({
     text: '?',
-    style: { fontFamily: 'Georgia, serif', fontSize: 14, fontWeight: 'bold', fill: 0xf2d27a },
+    style: { fontFamily: TITLE_FONT, fontSize: 14, fontWeight: 'bold', fill: 0xf2d27a },
   });
   glyph.anchor.set(0.5);
   c.addChild(glyph);

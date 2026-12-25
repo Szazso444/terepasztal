@@ -31,9 +31,10 @@ describe('the music in the top bar', () => {
   });
 
   it('leaves the top bar free of every frame: they stop at 90vh of 720, 36 px from the top', () => {
-    const frame = rule(css, '.k-frame');
-    expect(frame).toContain('max-height: 90vh');
-    expect(rule(css, '#topbar')).toContain('height: 30px');
+    // the window's 90vh, whatever size the interface is drawn at
+    expect(rule(css, '.k-frame')).toContain('max-height: calc(90vh / var(--ui-scale, 1))');
+    expect(rule(css, '#topbar')).toContain('height: var(--topbar-h)');
+    expect(Number(/--topbar-h: (\d+)px/.exec(css)?.[1])).toBeLessThanOrEqual(36);
   });
 });
 
@@ -56,8 +57,11 @@ describe("the player's saved layout (lwn17qbj)", () => {
   it('ends the outliner over the survey map and the build bar short of it', () => {
     const map = rule(css, '#minimap');
     const outliner = rule(css, '#outliner');
-    expect(px(outliner, 'bottom')).toBeGreaterThan(px(map, 'bottom') + px(map, 'height'));
-    expect(px(outliner, 'max-height')).toBe(560);
+    // as tall as its list: 560 at most, and short of the map
+    const most = /max-height: min\(560px, calc\(100% - var\(--hud-top\) - (\d+)px\)\)/.exec(
+      outliner,
+    );
+    expect(Number(most?.[1])).toBeGreaterThan(px(map, 'bottom') + px(map, 'height'));
     const dock = rule(css, '#build-dock');
     expect(px(dock, 'right')).toBeGreaterThan(px(map, 'right') + px(map, 'width'));
   });
@@ -70,6 +74,7 @@ describe("the player's saved layout (lwn17qbj)", () => {
     expect(px(advisor, 'max-height')).toBe(120);
     expect(px(rule(css, '#toasts'), 'bottom')).toBe(TOAST_FLOOR);
     const side = rule(css, '#train-panel,\n#station-panel');
-    expect([px(side, 'left'), px(side, 'top'), px(side, 'width')]).toEqual([8, 62, 400]);
+    expect([px(side, 'left'), px(side, 'width')]).toEqual([8, 400]);
+    expect(side).toContain('top: var(--hud-top)');
   });
 });
