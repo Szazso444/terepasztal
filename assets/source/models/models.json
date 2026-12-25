@@ -2418,5 +2418,41 @@
    2
   ],
   "page": 2
+ },
+ "plastics_works": {
+  "file": "plastics_works.png",
+  "ax": 301.89,
+  "ay": 401.96,
+  "frames": [
+   "structures/plastics_works",
+   "structures/plastics_works_lv2",
+   "structures/plastics_works_lv3",
+   "structures/plastics_works_lv4"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   3,
+   2
+  ],
+  "page": 2
+ },
+ "luxury_works": {
+  "file": "luxury_works.png",
+  "ax": 219.86,
+  "ay": 243.59,
+  "frames": [
+   "structures/luxury_works",
+   "structures/luxury_works_lv2",
+   "structures/luxury_works_lv3",
+   "structures/luxury_works_lv4"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   2
+  ],
+  "page": 2
  }
 }

@@ -40,6 +40,8 @@ overhangs them by 10% at most.
   four views in two layers, `tube_terminal-r<k>` under the pods and `tube_terminal-front-r<k>` over
   them, its glass see-through. The game draws the tube through it (`src/art/tubeArt.ts`: the model
   carries the same axis height and radius, so change both together).
+- The Plastics Works and the Luxury Works (2026-12-25, painted the same way) have one view, for every
+  level and rotation, with its `-snow.png` beside it.
 - `page` is the sheet a picture is packed on where the first one is full: `2` is
   `public/assets/structures-2.*`.
 - `scale` is the factor on the model's own tile units (`fit` included); `span` the footprint the

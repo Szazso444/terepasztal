@@ -6048,7 +6048,7 @@
       "doors": []
     },
     "structures/luxury_works": {
-      "source": "generated",
+      "source": "illustrated",
       "rot": 0,
       "footprint": [
         [0, 0],
@@ -6057,35 +6057,25 @@
         [1, 1]
       ],
       "foot": [
-        [4.98, -25.88],
-        [59, 1.13],
-        [0.02, 30.62],
-        [-54, 3.61]
+        [3.81, -28.76],
+        [55.79, 0.35],
+        [-0.24, 30.04],
+        [-52.21, 0.93]
       ],
       "fit": "walls",
-      "baked": 0,
+      "baked": 1,
       "front": {
         "side": "S",
         "edge": [
-          [-54, 3.61],
-          [0.02, 30.62]
+          [-52.21, 0.93],
+          [-0.24, 30.04]
         ],
         "visible": true
       },
-      "doors": [
-        {
-          "kind": "street",
-          "tile": [0, 1],
-          "side": "S",
-          "reach": [0, 2],
-          "point": [-38, 9.86],
-          "width": 6,
-          "offset": 0.09
-        }
-      ]
+      "doors": []
     },
     "structures/luxury_works_lv2": {
-      "source": "generated",
+      "source": "illustrated",
       "rot": 0,
       "footprint": [
         [0, 0],
@@ -6094,32 +6084,22 @@
         [1, 1]
       ],
       "foot": [
-        [4.98, -25.88],
-        [59, 1.13],
-        [0.02, 30.62],
-        [-54, 3.61]
+        [3.81, -28.76],
+        [55.79, 0.35],
+        [-0.24, 30.04],
+        [-52.21, 0.93]
       ],
       "fit": "walls",
-      "baked": 0,
+      "baked": 1,
       "front": {
         "side": "S",
         "edge": [
-          [-54, 3.61],
-          [0.02, 30.62]
+          [-52.21, 0.93],
+          [-0.24, 30.04]
         ],
         "visible": true
       },
-      "doors": [
-        {
-          "kind": "street",
-          "tile": [0, 1],
-          "side": "S",
-          "reach": [0, 2],
-          "point": [-38, 9.86],
-          "width": 6,
-          "offset": 0.09
-        }
-      ]
+      "doors": []
     },
     "structures/luxury_works_lv2_r1": {
       "source": "generated",
@@ -6213,7 +6193,7 @@
       ]
     },
     "structures/luxury_works_lv3": {
-      "source": "generated",
+      "source": "illustrated",
       "rot": 0,
       "footprint": [
         [0, 0],
@@ -6222,32 +6202,22 @@
         [1, 1]
       ],
       "foot": [
-        [5.21, -26.27],
-        [59, 1.17],
-        [-0.21, 30.77],
-        [-54, 3.34]
+        [3.81, -28.76],
+        [55.79, 0.35],
+        [-0.24, 30.04],
+        [-52.21, 0.93]
       ],
       "fit": "walls",
-      "baked": 0,
+      "baked": 1,
       "front": {
         "side": "S",
         "edge": [
-          [-54, 3.34],
-          [-0.21, 30.77]
+          [-52.21, 0.93],
+          [-0.24, 30.04]
         ],
         "visible": true
       },
-      "doors": [
-        {
-          "kind": "street",
-          "tile": [0, 1],
-          "side": "S",
-          "reach": [0, 2],
-          "point": [-38.5, 9.5],
-          "width": 7,
-          "offset": 0.08
-        }
-      ]
+      "doors": []
     },
     "structures/luxury_works_lv3_r1": {
       "source": "generated",
@@ -6341,7 +6311,7 @@
       ]
     },
     "structures/luxury_works_lv4": {
-      "source": "generated",
+      "source": "illustrated",
       "rot": 0,
       "footprint": [
         [0, 0],
@@ -6350,32 +6320,22 @@
         [1, 1]
       ],
       "foot": [
-        [5.04, -25.83],
-        [59, 1.15],
-        [-0.04, 30.67],
-        [-54, 3.69]
+        [3.81, -28.76],
+        [55.79, 0.35],
+        [-0.24, 30.04],
+        [-52.21, 0.93]
       ],
       "fit": "walls",
-      "baked": 0,
+      "baked": 1,
       "front": {
         "side": "S",
         "edge": [
-          [-54, 3.69],
-          [-0.04, 30.67]
+          [-52.21, 0.93],
+          [-0.24, 30.04]
         ],
         "visible": true
       },
-      "doors": [
-        {
-          "kind": "street",
-          "tile": [0, 1],
-          "side": "S",
-          "reach": [0, 2],
-          "point": [-38, 9.94],
-          "width": 6,
-          "offset": 0.09
-        }
-      ]
+      "doors": []
     },
     "structures/luxury_works_lv4_r1": {
       "source": "generated",
@@ -6990,7 +6950,7 @@
       "doors": []
     },
     "structures/plastics_works": {
-      "source": "generated",
+      "source": "illustrated",
       "rot": 0,
       "footprint": [
         [0, 0],
@@ -7001,35 +6961,25 @@
         [2, 1]
       ],
       "foot": [
-        [-15.43, -31.21],
-        [69, 11],
-        [17.43, 37.82],
-        [-67, -4.4]
+        [-21.54, -33.09],
+        [68.28, 11.82],
+        [16.59, 37.66],
+        [-73.22, -7.25]
       ],
       "fit": "walls",
-      "baked": 1,
+      "baked": 0,
       "front": {
         "side": "S",
         "edge": [
-          [-67, -4.4],
-          [17.43, 37.82]
+          [-73.22, -7.25],
+          [16.59, 37.66]
         ],
         "visible": true
       },
-      "doors": [
-        {
-          "kind": "street",
-          "tile": [1, 1],
-          "side": "S",
-          "reach": [1, 2],
-          "point": [-22.5, 18.1],
-          "width": 5,
-          "offset": 0.08
-        }
-      ]
+      "doors": []
     },
     "structures/plastics_works_lv2": {
-      "source": "generated",
+      "source": "illustrated",
       "rot": 0,
       "footprint": [
         [0, 0],
@@ -7040,32 +6990,22 @@
         [2, 1]
       ],
       "foot": [
-        [-15.45, -31.2],
-        [69, 11.02],
-        [17.45, 37.83],
-        [-67, -4.4]
+        [-21.54, -33.09],
+        [68.28, 11.82],
+        [16.59, 37.66],
+        [-73.22, -7.25]
       ],
       "fit": "walls",
-      "baked": 1,
+      "baked": 0,
       "front": {
         "side": "S",
         "edge": [
-          [-67, -4.4],
-          [17.45, 37.83]
+          [-73.22, -7.25],
+          [16.59, 37.66]
         ],
         "visible": true
       },
-      "doors": [
-        {
-          "kind": "street",
-          "tile": [1, 1],
-          "side": "S",
-          "reach": [1, 2],
-          "point": [-22.5, 18.1],
-          "width": 5,
-          "offset": 0.08
-        }
-      ]
+      "doors": []
     },
     "structures/plastics_works_lv2_r1": {
       "source": "generated",
@@ -7165,7 +7105,7 @@
       ]
     },
     "structures/plastics_works_lv3": {
-      "source": "generated",
+      "source": "illustrated",
       "rot": 0,
       "footprint": [
         [0, 0],
@@ -7176,32 +7116,22 @@
         [2, 1]
       ],
       "foot": [
-        [-15.39, -31.17],
-        [69, 11.02],
-        [17.39, 37.86],
-        [-67, -4.34]
+        [-21.54, -33.09],
+        [68.28, 11.82],
+        [16.59, 37.66],
+        [-73.22, -7.25]
       ],
       "fit": "walls",
-      "baked": 1,
+      "baked": 0,
       "front": {
         "side": "S",
         "edge": [
-          [-67, -4.34],
-          [17.39, 37.86]
+          [-73.22, -7.25],
+          [16.59, 37.66]
         ],
         "visible": true
       },
-      "doors": [
-        {
-          "kind": "street",
-          "tile": [1, 1],
-          "side": "S",
-          "reach": [1, 2],
-          "point": [-22.5, 18.16],
-          "width": 5,
-          "offset": 0.08
-        }
-      ]
+      "doors": []
     },
     "structures/plastics_works_lv3_r1": {
       "source": "generated",
@@ -7301,7 +7231,7 @@
       ]
     },
     "structures/plastics_works_lv4": {
-      "source": "generated",
+      "source": "illustrated",
       "rot": 0,
       "footprint": [
         [0, 0],
@@ -7312,32 +7242,22 @@
         [2, 1]
       ],
       "foot": [
-        [-15.39, -31.17],
-        [69, 11.02],
-        [17.39, 37.86],
-        [-67, -4.34]
+        [-21.54, -33.09],
+        [68.28, 11.82],
+        [16.59, 37.66],
+        [-73.22, -7.25]
       ],
       "fit": "walls",
-      "baked": 1,
+      "baked": 0,
       "front": {
         "side": "S",
         "edge": [
-          [-67, -4.34],
-          [17.39, 37.86]
+          [-73.22, -7.25],
+          [16.59, 37.66]
         ],
         "visible": true
       },
-      "doors": [
-        {
-          "kind": "street",
-          "tile": [1, 1],
-          "side": "S",
-          "reach": [1, 2],
-          "point": [-22.5, 18.16],
-          "width": 5,
-          "offset": 0.08
-        }
-      ]
+      "doors": []
     },
     "structures/plastics_works_lv4_r1": {
       "source": "generated",
