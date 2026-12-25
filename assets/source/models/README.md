@@ -42,6 +42,9 @@ overhangs them by 10% at most.
   carries the same axis height and radius, so change both together).
 - The Plastics Works and the Luxury Works (2026-12-25, painted the same way) have one view, for every
   level and rotation, with its `-snow.png` beside it.
+- Of all these from our own models (the seven works and the Terminal) the glass is known too:
+  `src/art/buildingWindows.json` holds its panes in every picture, for the light in the windows at
+  night. A new picture needs new ones; `src/art/buildingWindows.test.ts` tells.
 - `page` is the sheet a picture is packed on where the first one is full: `2` is
   `public/assets/structures-2.*`.
 - `scale` is the factor on the model's own tile units (`fit` included); `span` the footprint the

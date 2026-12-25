@@ -103,6 +103,7 @@ import {
 import { multiplyTint } from './ghostTint';
 import { HarvestHighlight } from './harvestHighlight';
 import { groundOf as groundDataOf, type FrameGround } from '../art/buildingGround';
+import { windowPanes } from '../art/buildingWindows';
 import { buildingYard, footprintTiles, sameYard, yardTiles, type Yard } from './buildingYard';
 import { plinthColour, plinthOf, plinthShapes } from './plinth';
 import {
@@ -3591,23 +3592,15 @@ export class WorldRenderer {
         (/^structures\/(depot|tube_terminal)/.test(frame) || isPost(frame))
       )
         s.texture = this.surfaces.picture(frame, f);
+      // the Tube Terminal's hall is glass: lit like a building's windows
+      if (!marker && !underRock && windowPanes(frame)) this.lightWindows(id, s, frame, f);
     } else {
       // a copy of its atlas frame, texel for texel, sampled without mipmaps (surfaceAssets.ts)
       s.texture = this.surfaces.picture(frame, f);
       this.buildingLife.place(id, s, frame, building.scale);
       const art = this.fitToGround(id, s, frame, f, building.scale, x, y, dx, dy);
       this.setFooting(id, s, frame, building.scale, x, y, dx, dy, art.base ?? null);
-      let light = this.windowLights.get(id);
-      if (!light) {
-        light = windowSprite();
-        this.objects.addChild(light);
-        this.windowLights.set(id, light);
-      }
-      light.texture = this.surfaces.window(frame, f, !illustrated(f), building.family);
-      light.anchor.set(f.anchorX, f.anchorY);
-      light.position.copyFrom(s.position);
-      light.scale.copyFrom(s.scale);
-      light.zIndex = s.zIndex + 0.01;
+      this.lightWindows(id, s, frame, f, building.family);
       this.poolOf(id, s);
     }
     if (!marker) this.ambient.place(id, s, frame);
@@ -3621,6 +3614,21 @@ export class WorldRenderer {
       this.wheat.near(x - 2, y - 2, x + 2, y + 2);
     }
     return s;
+  }
+  /** Lay the light of its windows over structure `id`, whose picture `s` shows `frame`. */
+  private lightWindows(id: string, s: Sprite, frame: string, f: FrameInfo, family?: string) {
+    let light = this.windowLights.get(id);
+    if (!light) {
+      light = windowSprite();
+      this.objects.addChild(light);
+      this.windowLights.set(id, light);
+    }
+    light.texture = this.surfaces.window(frame, f, !illustrated(f), family);
+    light.blendMode = illustrated(f) && windowPanes(frame) ? 'normal' : 'add';
+    light.anchor.set(f.anchorX, f.anchorY);
+    light.position.copyFrom(s.position);
+    light.scale.copyFrom(s.scale);
+    light.zIndex = s.zIndex + 0.01;
   }
   /** Draw structure `id` `k` times as high as its picture: a pole over a crossing. */
   stretchStructure(id: string, k: number) {
