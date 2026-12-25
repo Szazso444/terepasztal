@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
 import { buildRelief } from '../terrainRelief';
-import { bankAt, lightBank, type Bank } from './bank';
+import { bankAt, lightBank, lightSnow, type Bank } from './bank';
 
 /** Level ground with a plateau one level up in the middle of it. */
 function plateau() {
@@ -62,5 +62,12 @@ describe('the light of a one-level bank', () => {
       expect(turned).toBeGreaterThan(0.68);
       expect(crest).toBeGreaterThan(1.08);
     }
+  });
+
+  it('shows under snow too, blue and not grey', () => {
+    const c = [214, 220, 228];
+    lightSnow(c, { on: 1, face: -1, crest: 0, foot: 0 }, 1);
+    expect(c[0]).toBeLessThan(214 * 0.85);
+    expect(c[2]).toBeGreaterThan(c[0] + 25);
   });
 });

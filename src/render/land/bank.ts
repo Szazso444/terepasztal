@@ -95,3 +95,15 @@ export function lightBank(color: number[], bank: Bank, share: number, sand: numb
     color[c] = Math.min(lit, Math.max(color[c], PALE));
   }
 }
+
+/** What a bank makes of snow: blue where it turns from the light, and a blue line along every foot. */
+const SNOW_TURNED = [-0.27, -0.19, -0.08],
+  SNOW_FOOT = [-0.2, -0.14, -0.06];
+
+/** Lays the light of `bank` over snow, lit and capped already; `share` of the ground is snow. */
+export function lightSnow(color: number[], bank: Bank, share: number) {
+  const { on, face, crest, foot } = bank,
+    turned = face < 0 ? on * Math.min(1, -face * 1.4) * (1 - crest) : 0;
+  for (let c = 0; c < 3; c++)
+    color[c] *= 1 + share * (SNOW_TURNED[c] * turned + SNOW_FOOT[c] * foot * (1 - turned));
+}

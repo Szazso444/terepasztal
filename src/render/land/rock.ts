@@ -38,7 +38,7 @@ interface Stamp {
   top: Uint8Array;
 }
 /** World px a block is wide, in steps; and how much taller than painted it may be. */
-const SIZES = [9, 12, 15, 19, 24, 30, 38, 48] as const,
+const SIZES = [9, 12, 15, 19, 24, 30, 38, 48, 60] as const,
   STRETCH = [0.88, 1, 1.18] as const;
 
 /** The colour the painted rock is brought to: the grey-cream of the boulders on the land. */
@@ -150,11 +150,11 @@ export class RockPainter {
       shiftX = (map.originX - map.originY) * 32,
       shiftY = (map.originX + map.originY) * 16,
       { list } = this,
-      out = 34;
+      out = 44;
     list.length = 0;
     ROUNDS.forEach(({ across, down, seed }, round) => {
       const i1 = Math.ceil((left + shiftX + width / scale + out) / across),
-        j1 = Math.ceil((top + shiftY + height / scale + 80) / down);
+        j1 = Math.ceil((top + shiftY + height / scale + 100) / down);
       for (let j = Math.floor((top + shiftY - 8) / down); j <= j1; j++)
         for (let i = Math.floor((left + shiftX - out) / across); i <= i1; i++) {
           const X = (i + (j & 1 ? 0.5 : 0) + (hash2(i, j, seed) - 0.5) * 0.8) * across,
@@ -177,9 +177,12 @@ export class RockPainter {
               if (wall.tall < 2.4) continue;
               const swell = surfaceNoise(X / 120, Y / 120, 5131);
               if (swell < 0.36) continue;
-              size = swell > 0.52 && wall.tall > 3.4 && pick < 0.6 ? 7 : pick < 0.8 ? 6 : 5;
+              const broad = swell > 0.48 && wall.tall > 3.4;
+              size = broad && pick < 0.35 ? 8 : broad && pick < 0.75 ? 7 : pick < 0.8 ? 6 : 5;
               cell = kind < 0.5 ? CRAG : kind < 0.8 ? heap : SLAB;
             } else {
+              // few small ones on a tall wall: they fill the clefts between its crags
+              if (wall.tall > 3 && hash2(i, j, seed + 7) < 0.4) continue;
               size = Math.min(wall.tall > 1.6 ? 5 : 4, 1 + Math.floor(pick * 5));
               cell =
                 kind < 0.34
@@ -268,9 +271,9 @@ export class RockPainter {
 const LIT = [0.04, 0.03, 0],
   TURNED = [-0.2, -0.17, -0.1];
 /** What the broad stains of a cliff make of them, one way and the other. */
-const STAIN = [0.08, 0.06, 0.03];
+const STAIN = [0.13, 0.11, 0.07];
 /** What the plain rock picture keeps of its light behind the blocks of a wall. */
-const DEEP = 0.72;
+const DEEP = 0.62;
 /** Makes of plain rock in `out` the rock behind blocks, on a wall that looks to the light (1) or not (-1). */
 export function rockBehind(face: number, out: number[]) {
   const side = face > 0 ? LIT : TURNED,

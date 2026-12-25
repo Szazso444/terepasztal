@@ -53,7 +53,7 @@ import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { LandPainter } from './land/ground';
 import { LANDS } from './land';
-import { bankAt, lightBank, type Bank } from './land/bank';
+import { bankAt, lightBank, lightSnow, type Bank } from './land/bank';
 import { ROCK_SHEET, RockPainter, rockBehind, type Wall } from './land/rock';
 
 let map: LandscapeMap,
@@ -266,7 +266,7 @@ self.onmessage = async (event: MessageEvent) => {
               if (cover > 0) {
                 // warm and pale here, cool and deep there, over a few tiles
                 const mass =
-                    (surfaceNoise((wx - wy) / 2.6, (wx + wy) / 2.6 - z / 60, 5141) - 0.5) * 4,
+                    (surfaceNoise((wx - wy) / 4.5, (wx + wy) / 4.5 - z / 110, 5141) - 0.5) * 5,
                   over = behind > 0 ? cover : 1;
                 rocks.colour(p, Math.max(-1, Math.min(1, mass)), wet);
                 for (let c = 0; c < 3; c++) stone[c] += (wet[c] - stone[c]) * over;
@@ -453,15 +453,17 @@ self.onmessage = async (event: MessageEvent) => {
           const dryBeach = beach > 0 ? Math.min(beach, sand) * beachSnow(shore, tx, ty, wx, wy) : 0;
           // it lies in the hollows first, and long blades stand out of it
           const lie = open > 0 ? land.form() * open : 0,
-            cover = winterSnow(wx, wy, winter, lie);
+            // and more of it the higher the ground
+            deep = Math.min(1, winter * (1 + (0.07 * z) / relief.style.step)),
+            cover = winterSnow(wx, wy, deep, lie);
           // it has a thickness: its far edge throws a shade on the ground
-          if (cover < 0.99) edge = Math.max(0, winterSnow(wx - 0.07, wy, winter, lie) - cover);
+          if (cover < 0.99) edge = Math.max(0, winterSnow(wx - 0.07, wy, deep, lie) - cover);
           fallen =
             cover *
             (1 - sand + dryBeach) *
             (1 - 0.7 * road) *
             (1 - 0.6 * unit((blade - 0.35) / 0.5));
-          const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice)),
+          const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice, steep ?? 0)),
             luma = lumaOf(color);
           for (let c = 0; c < 3; c++) color[c] += (luma * WINTER_GRASS[c] - color[c]) * dry;
         }
@@ -529,7 +531,7 @@ self.onmessage = async (event: MessageEvent) => {
             source,
             fallen,
             // on rock it lies on the flat tops of the blocks
-            blocks && steep ? 1 - steep * (rocks.top(py * width + px) ? 0.1 : 0.88) : -1,
+            blocks && steep ? 1 - steep * (rocks.top(py * width + px) ? 0.06 : 0.8) : -1,
           );
           // the light of a slope lies on the ground in tongues, on sand in streaks, not as a haze
           if (open > 0) shade = 1 + (shade - 1) * (1 + 1.1 * land.breaks() * open);
@@ -570,6 +572,7 @@ self.onmessage = async (event: MessageEvent) => {
           // snow is blue where the ground turns from the light
           if (form < 0) for (let c = 0; c < 3; c++) color[c] *= 1 + SNOW_SHADE[c] * form * snowed;
         }
+        if (turned && snowed > 0) lightSnow(color, bank, snowed * (1 - (steep ?? 0)));
         if (edge > 0 && sand < 0.5)
           for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
         // A fall's cascade and an ice front go over the lit ground: they are water and ice, the

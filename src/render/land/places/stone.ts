@@ -4,13 +4,14 @@ import type { PlaceBook } from '../places';
 const own = (id: string) => `land_stone/${id}`;
 
 export const STONE_PLACES: PlaceBook = {
-  apart: 5,
+  apart: 4,
   empty: 0.15,
   places: [
     {
       name: 'summit cross',
+      edge: true,
       weight: 5,
-      fits: (s) => s.level >= 5 && s.form > 0,
+      fits: (s) => s.level >= 5,
       pieces: [
         { id: own('summit_cross'), x: 0, y: 0 },
         { id: own('stones'), x: 0.34, y: 0.3, scale: 0.7 },
@@ -55,6 +56,7 @@ export const STONE_PLACES: PlaceBook = {
     },
     {
       name: 'ibex',
+      edge: true,
       weight: 4,
       fits: (s) => s.level >= 2,
       pieces: [
@@ -66,6 +68,7 @@ export const STONE_PLACES: PlaceBook = {
     },
     {
       name: 'marmots',
+      edge: true,
       weight: 4,
       fits: () => true,
       pieces: [
@@ -77,6 +80,7 @@ export const STONE_PLACES: PlaceBook = {
     },
     {
       name: 'eyrie',
+      edge: true,
       weight: 3,
       fits: (s) => s.level >= 4,
       pieces: [
@@ -87,6 +91,7 @@ export const STONE_PLACES: PlaceBook = {
     },
     {
       name: 'trail',
+      edge: true,
       weight: 3,
       fits: () => true,
       pieces: [
@@ -97,6 +102,7 @@ export const STONE_PLACES: PlaceBook = {
     },
     {
       name: 'wind-bent pines',
+      edge: true,
       weight: 5,
       fits: (s) => s.level < 9,
       pieces: [
@@ -109,8 +115,9 @@ export const STONE_PLACES: PlaceBook = {
     },
     {
       name: 'old snow',
+      edge: true,
       weight: 4,
-      fits: (s) => s.level >= 6 && s.form < 0.3,
+      fits: (s) => s.level >= 6,
       pieces: [
         { id: own('old_snow'), x: 0, y: 0 },
         { id: own('blocks'), x: -0.6, y: -0.25, scale: 0.8 },

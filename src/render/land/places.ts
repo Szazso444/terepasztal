@@ -84,6 +84,8 @@ export interface Place {
   name: string;
   /** how often it is chosen against the others that fit */
   weight: number;
+  /** it may stand on the edge of a level: a post, a cairn, an animal */
+  edge?: boolean;
   /** whether it fits a tile */
   fits: (s: PlaceSpot) => boolean;
   pieces: readonly PlacePiece[];
@@ -193,7 +195,9 @@ const known = new WeakMap<Uint8Array, Map<number, readonly IslePiece[] | null>>(
 function rankAt(map: GameMap, x: number, y: number) {
   const book = bookAt(map, x, y);
   if (!book?.places.length) return -1;
-  return hash2(x + map.originX, y + map.originY, map.seed + 3011);
+  const roll = hash2(x + map.originX, y + map.originY, map.seed + 3011);
+  // high ground is mostly edges: what level spots it has come first there, then the edges
+  return book === STONE_PLACES && !spotOf(map, x, y).bank ? 1 + roll : roll;
 }
 const ranks = new WeakMap<Uint8Array, Float32Array>();
 function rankOf(map: GameMap, x: number, y: number) {
@@ -227,9 +231,8 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     hash2((x + map.originX) * 3 + k, (y + map.originY) * 3 - k, map.seed + 3023 + k);
   if (roll(1) < book.empty) return null;
   const s = spotOf(map, x, y);
-  // none on the edge of a level: a hut would hang over it
-  if (s.bank) return null;
-  const fit = book.places.filter((p) => p.fits(s));
+  // none on the edge of a level, where a hut would hang over it, but for what needs no room
+  const fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s));
   let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
   const place = fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;

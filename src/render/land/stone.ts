@@ -74,12 +74,19 @@ export const stone: LandBook = (season) => {
     layers: [
       {
         surface: Material.Grass,
-        tone: autumn ? [142, 128, 68] : [118, 130, 70],
+        tone: autumn ? [142, 138, 66] : [128, 136, 66],
         grain: 0.8,
         blades: 0.35,
         body: [
-          { shape: 'sward', share: 0.4, ramp: autumn ? STRAW : TURF, size: [0.65, 1], cover: 0.85 },
-          { shape: 'sward', share: 0.12, ramp: STRAW, size: [0.6, 0.9], gather: 1.4, cover: 0.8 },
+          { shape: 'sward', share: 0.4, ramp: TURF, size: [0.65, 1], cover: 0.85 },
+          {
+            shape: 'sward',
+            share: autumn ? 0.24 : 0.12,
+            ramp: STRAW,
+            size: [0.6, 0.9],
+            gather: 1.4,
+            cover: 0.8,
+          },
           { shape: 'pebbles', share: 0.03, ramp: SCREE, size: [0.5, 0.8], gather: 2 },
         ],
         finds: [
@@ -110,7 +117,7 @@ export const stone: LandBook = (season) => {
       {
         // deeper green in the hollows and beside water
         surface: Material.Grass,
-        tone: autumn ? [116, 114, 60] : [88, 114, 62],
+        tone: autumn ? [106, 118, 56] : [92, 118, 56],
         grain: 0.85,
         blades: 0.6,
         lies: (s) => -s.form * 1.8 + s.small * 0.35 + s.water * 1.2 + s.cold * 0.4 - 0.7 - bare(s),
