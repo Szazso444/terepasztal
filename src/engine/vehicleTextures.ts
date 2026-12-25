@@ -24,8 +24,13 @@ import {
  * many decoded pictures stand waiting.
  */
 export const SHEETS_AHEAD = 4;
-/** The time of a frame given to applying prepared sheets; one is applied however long it takes (ms). */
-export const APPLY_BUDGET_MS = 6;
+/**
+ * The time of a frame given to applying prepared sheets; one step is taken however long it takes
+ * (ms). A step is a sheet, or a strip of one.
+ */
+export const APPLY_BUDGET_MS = 8;
+/** The same while the sheet in hand is of a vehicle in view, which the player waits for (ms). */
+export const IN_VIEW_BUDGET_MS = 32;
 /** Cuts of sheets that are finer than needed done in one frame; a cut is a copy on the card. */
 const CUTS_A_FRAME = 4;
 
@@ -91,7 +96,7 @@ export interface Eye {
  * Keeps on the graphics card as much of each vehicle's sheets as the screen reads of them
  * (`residency.ts`): the whole levels for the vehicles in view, a stand-in for the rest. Sheets are
  * loaded and made finer with those in view first: several files are fetched at once, and a frame
- * applies what fits its budget, one at least, and makes a few cuts.
+ * takes the steps that fit its budget, one at least, and makes a few cuts.
  *
  * With `bitmaps`, a sheet is decoded off the main thread and goes up from the bitmap, a strip at a
  * time (`bitmapSheets.ts`); one sheet is on its way at once, and is finished before the next. Without, the upload of its image element decodes it, in the apply.
@@ -218,30 +223,35 @@ export class VehicleTextures implements PagePager {
   /** One frame's work. */
   step() {
     this.cut();
-    const until = this.now() + APPLY_BUDGET_MS;
-    while (this.applyNext() && this.now() < until);
+    const start = this.now();
+    for (let inView = this.applyNext(); inView !== null; inView = this.applyNext())
+      if (this.now() - start >= (inView ? IN_VIEW_BUDGET_MS : APPLY_BUDGET_MS)) break;
     this.fetchAhead();
   }
 
-  /** Draw a waiting resident sheet, or apply the most urgent prepared one; false when none. */
-  private applyNext(): boolean {
+  /**
+   * Draw a waiting resident sheet, or take a step with the most urgent prepared one. Returns whether
+   * that one's vehicle is in view, or null when there was nothing to do.
+   */
+  private applyNext(): boolean | null {
     for (const [target, draw] of this.redraws) {
       this.redraws.delete(target);
       if (target.destroyed) continue;
       draw();
-      return true;
+      return false;
     }
     const item = this.uploading ?? this.nextReady();
-    if (!item) return false;
-    if (!this.standing(item.job)) {
-      // gone while its strips went up
+    if (!item) return null;
+    const now = this.standing(item.job);
+    // gone while its strips went up
+    if (!now) {
       this.settle(item);
-      return true;
+      return false;
     }
-    if (item.bitmap && this.bitmaps && !this.putUp(item)) return true;
+    if (item.bitmap && this.bitmaps && !this.putUp(item)) return now.inView;
     this.apply(item);
     this.settle(item);
-    return true;
+    return now.inView;
   }
 
   /** The most urgent of the prepared sheets still wanted; the others are given up. */
