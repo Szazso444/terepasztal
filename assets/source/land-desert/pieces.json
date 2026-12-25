@@ -42,7 +42,9 @@
       "cells": 2,
       "pieces": [
         ["sand_drift", 40, 0.2, "part"],
-        ["sand_drift_low", 34, 0.2, "part"]
+        ["sand_drift_low", 34, 0.2, "part"],
+        ["trodden", 68, 0.2, "part"],
+        ["trodden_small", 66, 0.2, "part"]
       ]
     }
   ]

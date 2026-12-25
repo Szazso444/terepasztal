@@ -8,10 +8,14 @@ import { hash2 } from '../../engine/rng';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
+import { desertAt, newSpot } from './desertLand';
 
-/** No two oases are nearer than this, tiles; and the land round one that has to be level. */
+const spot = newSpot();
+
+/** No two oases are nearer than this, tiles; the land round one that has to be dry; and level. */
 const APART = 8,
-  ROUND = 2;
+  ROUND = 3,
+  LEVEL = 2;
 
 interface Known {
   /** the land as it was made: what the player digs moves no oasis */
@@ -34,7 +38,8 @@ function fitsAt(map: LandscapeMap, k: Known, x: number, y: number) {
   const i = y * map.w + x;
   let fits = k.fits.get(i);
   if (fits !== undefined) return fits;
-  fits = desert(map, i);
+  // it lies between the dunes, not among them
+  fits = desert(map, i) && desertAt(x + map.originX, y + map.originY, 9, spot).dunes < 0.35;
   if (fits) {
     const level = levelAt(k.land, x, y);
     for (let dy = -ROUND; dy <= ROUND && fits; dy++)
@@ -44,7 +49,8 @@ function fitsAt(map: LandscapeMap, k: Known, x: number, y: number) {
         fits =
           desert(map, j) &&
           (t === Terrain.Sand || t === Terrain.Grass || t === Terrain.Hill) &&
-          levelAt(k.land, x + dx, y + dy) === level;
+          (Math.max(Math.abs(dx), Math.abs(dy)) > LEVEL ||
+            levelAt(k.land, x + dx, y + dy) === level);
       }
   }
   k.fits.set(i, fits);

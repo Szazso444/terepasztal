@@ -65,16 +65,18 @@ export function crestNear(
     across = b + shift,
     n = Math.round((a + bendAt(wx, wy)) / GREAT.gap);
   let at = a,
-    height = 0;
+    height = 0,
+    off = 0;
   // the rows are bent, so the crest is closed in on
   for (let k = 0; k < 4; k++) {
     const [cx, cy] = fromWind(at, across),
       power = desertAt(cx, cy, 9, spot).dunes;
     crestAt(GREAT, n, across, power, crest);
     height = crest.height;
+    off = Math.abs(crest.at - bendAt(cx, cy) - at);
     at = crest.at - bendAt(cx, cy);
   }
-  if (height < HIGH) return null;
+  if (height < HIGH || off > 0.05) return null;
   const [cx, cy] = fromWind(at, across);
   return { x: cx - origin.x, y: cy - origin.y, height };
 }

@@ -95,10 +95,11 @@ const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t),
     return k * k * (3 - 2 * k);
   };
 const lies = newSpot();
-/** How far a spot is from all that ends the desert: 1 in the open, 0 beside green land, water or a level. */
-const open = (s: Spot) =>
-  unit(1.3 - (s.grass + s.wood + s.marsh + s.cold) * 2.2 - s.water * 2.4 - s.stone * 1.4) *
-  unit(s.calm * 1.3 - 0.15);
+/** How far a spot is from all that ends the desert: 1 in the open, 0 beside green land or water. */
+const bare = (s: Spot) =>
+  unit(1.3 - (s.grass + s.wood + s.marsh + s.cold) * 2.2 - s.water * 2.4 - s.stone * 1.4);
+/** The same, and off the edge of a level: where there is room for the wide forms. */
+const open = (s: Spot) => bare(s) * unit(s.calm * 1.3 - 0.15);
 const at = (s: Spot) => desertAt(s.wx, s.wy, s.oasis, lies);
 
 /** Cracks: tiles across a plate of clay, and how wide the gap is. */
@@ -153,6 +154,8 @@ const great = newPoint(),
 const toward = (out: number[], to: RGB, k: number) => {
   for (let c = 0; c < 3; c++) out[c] += (to[c] - out[c]) * k;
 };
+/** How much darker packed sand is, by channel. */
+const PACKED: RGB = [0.06, 0.1, 0.16];
 const SILT: RGB = [240, 220, 180],
   CUT: RGB = [166, 116, 74],
   LIP: RGB = [255, 238, 194],
@@ -167,12 +170,13 @@ const DUNES = 0,
   PAN = 4,
   RIPPLES = 5,
   SWAY = 6,
-  BEDS = 7;
+  BEDS = 7,
+  TONE = 8;
 
 function forms(season: Season): Forms {
   const sand = sandOf(season);
   return {
-    planes: 8,
+    planes: 9,
     under: 3,
     survey(s, out) {
       const d = at(s),
@@ -187,12 +191,18 @@ function forms(season: Season): Forms {
       out[RIPPLES] =
         step((surfaceNoise(s.wx / 2.6, s.wy / 2.6, 4143) - 0.46) / 0.2) *
         unit(1 - d.stony) *
-        unit(free * 2);
+        unit(bare(s) * 2);
+      out[TONE] = s.mid * 0.75 + s.small * 0.35 + (s.big > 0 ? 0.1 : -0.05);
       out[SWAY] = (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 4145) - 0.5) * 0.9;
     },
     paint(v, wx, wy, fray, sheet, color) {
       const [a, b] = alongWind(wx, wy),
         along = a + v[BEND];
+      // broad sheets of packed and of freshly blown sand, their edges drawn out along the wind
+      const packed = step((v[TONE] - 0.22 + fray * 0.5) * 5),
+        blown = step((-v[TONE] - 0.3 + fray * 0.5) * 5);
+      if (packed > 0) for (let c = 0; c < 3; c++) color[c] *= 1 - PACKED[c] * packed;
+      else if (blown > 0) toward(color, sand.lit, 0.4 * blown);
       // the clay's plates, each a shade of its own, the crack dark and its far lip lit
       if (v[PAN] > 0) {
         const k = step(v[PAN] * 1.6 + fray * 0.6),
@@ -317,7 +327,7 @@ export const desert: LandBook = (season) => {
         tone: cold ? [190, 160, 126] : [206, 160, 108],
         grain: 1.1,
         rim: -0.5,
-        lies: (s) => Math.min(at(s).stony, open(s) * 2 - 0.5) + s.small * 0.3,
+        lies: (s) => Math.min(at(s).stony, bare(s) * 2 - 0.5) + s.small * 0.35 + (1 - s.calm) * 0.6,
         body: [
           { shape: 'pebbles', share: 0.07, ramp: GRAVEL, size: [0.35, 0.7], gather: 1.3 },
           { shape: 'pebbles', share: 0.05, ramp: VARNISH, size: [0.4, 0.8], gather: 2.1 },
@@ -353,12 +363,20 @@ export const desert: LandBook = (season) => {
       {
         // the green of wet ground
         surface: Material.Grass,
-        tone: cold ? [150, 150, 84] : spring ? [138, 160, 62] : [146, 156, 64],
+        tone: cold ? [150, 150, 84] : spring ? [116, 140, 52] : [124, 138, 54],
         grain: 0.8,
         fray: 1.4,
         lies: wet,
         blades: 0.5,
-        body: [{ shape: 'sward', share: 0.45, ramp: GREEN, size: [0.8, 1.2] }],
+        // close in its heart, open at its rim
+        body: [
+          {
+            shape: 'sward',
+            share: (s) => 0.22 + 0.7 * unit(wet(s) * 1.1),
+            ramp: GREEN,
+            size: [0.8, 1.2],
+          },
+        ],
         finds: [
           { shape: 'leaves', share: 0.2, ramp: GREEN, size: [0.8, 1.2], gather: 1.4 },
           { shape: 'tuft', share: 0.25, ramp: GREEN, size: [0.8, 1.2] },

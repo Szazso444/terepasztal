@@ -91,6 +91,8 @@ export interface PlacePiece {
   y: number;
   scale?: number;
   flip?: boolean;
+  /** it lies flat on the ground, under all that stands there */
+  flat?: boolean;
   /** how often it is there, 1 when left out */
   odds?: number;
 }
@@ -239,10 +241,12 @@ const known = new WeakMap<Uint8Array, Map<number, readonly IslePiece[] | null>>(
 function rankAt(map: GameMap, x: number, y: number) {
   const book = bookAt(map, x, y);
   if (!book?.places.length) return -1;
-  if (book.set?.(map, x, y)) return 2;
+  if (book.set?.(map, x, y)) return 3;
   const roll = hash2(x + map.originX, y + map.originY, map.seed + 3011);
-  // high ground is mostly edges: what level spots it has come first there, then the edges
-  return book === STONE_PLACES && !spotOf(map, x, y).bank ? 1 + roll : roll;
+  // high ground and the desert's terraces are mostly edges: what level spots they have come first there, then the edges
+  return (book === STONE_PLACES || book === DESERT_PLACES) && !spotOf(map, x, y).bank
+    ? 1 + roll
+    : roll;
 }
 const ranks = new WeakMap<Uint8Array, Float32Array>();
 function rankOf(map: GameMap, x: number, y: number) {
@@ -292,6 +296,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       foam: false,
       ...(p.scale && { scale: p.scale }),
       ...(p.flip && { flip: true }),
+      ...(p.flat && { flat: true }),
     }));
 }
 
@@ -322,7 +327,12 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
       py = y + q.y,
       tx = Math.round(px),
       ty = Math.round(py);
-    if (!bookAt(map, tx, ty) || inWash(map, tx, ty) || levelAt(map, tx, ty) !== level) return false;
+    if (
+      bookAt(map, tx, ty) !== bookAt(map, x, y) ||
+      inWash(map, tx, ty) ||
+      levelAt(map, tx, ty) !== level
+    )
+      return false;
     return (map.props.get(ty * map.w + tx) ?? []).every(
       (o) =>
         lonely(map, tx, ty, o) ||
