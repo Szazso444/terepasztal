@@ -124,6 +124,9 @@ export const MAGLEV_BEAM: Beam = {
 export const BEAM_RIDE = MAGLEV_BEAM.top - 0.13;
 /** Does this line run on a beam over the ground (no bed, no sleepers, a taller frame)? */
 export const onBeam = (cls: TrackClass) => !!STYLE[cls].beam;
+/** Does a piece carry such a line, under a tube or over a railway as well as alone? */
+export const carriesBeam = (p: { cls: TrackClass; cls2?: TrackClass } | null | undefined) =>
+  !!p && (onBeam(p.cls) || (!!p.cls2 && onBeam(p.cls2)));
 /** Screen px of one tile of height, in the game's 2:1 projection. */
 const UP = 39.19;
 /** Room over a frame's tile for a beam that stands on it, in world px. */

@@ -25,7 +25,7 @@ import {
 } from './engine/saveMessages';
 import { worldToTile, worldToTileInt, tileToWorld } from './engine/iso';
 import { ATLAS_GROUPS, joinTrackGroup, wornTrackGroups } from './art/index';
-import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
+import { BEAM_RIDE, carriesBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, applyModeRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
@@ -1914,8 +1914,8 @@ export class Game implements UiHost {
     // a train on a beam line rides the beam's top, its skirts down the sides
     this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
       const rail = this.world.railAt(x, y);
-      const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
-      return this.trainRenderer?.onGuideway && cls && onBeam(cls)
+      return this.trainRenderer?.onGuideway &&
+        carriesBeam(this.track.get(Math.round(x), Math.round(y)))
         ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX }
         : rail;
     });
@@ -1927,8 +1927,8 @@ export class Game implements UiHost {
     this.trainRenderer.shadows = shadows;
     this.trainRenderer.setOverhead(this.overhead, () => this.season === 'winter');
     this.trainRenderer.shadeless = (x, y) => {
-      const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
-      return (this.trainRenderer.onGuideway && !!cls && onBeam(cls)) || this.world.underHill(x, y);
+      const piece = this.track.get(Math.round(x), Math.round(y));
+      return (this.trainRenderer.onGuideway && carriesBeam(piece)) || this.world.underHill(x, y);
     };
     // vehicles still inside an engine shed are hidden until they roll out; a car under the ground
     // is the portals' to hide (`TunnelPortals.dress`), as only they know what shows at a mouth

@@ -23,6 +23,7 @@ import {
   LEVEL_CROSSING_MARGIN,
   RAIL_OFFSET,
   beamGap,
+  carriesBeam,
   levelCrossingFrame,
   railReach,
   tilePaths,
@@ -162,4 +163,14 @@ describe('a guideway across a railway', () => {
       expect(beamGap(cls) + 0.09).toBeLessThanOrEqual(0.5 + 1e-9);
     },
   );
+});
+
+describe('a piece with a guideway', () => {
+  it('holds a maglev at the height of its beam whatever else crosses there', () => {
+    for (const it of TRACK_ITEMS)
+      expect(carriesBeam(it), JSON.stringify(it)).toBe(it.cls === 'maglev' || it.cls2 === 'maglev');
+    // the tube is the first line of the piece, the guideway the second
+    expect(carriesBeam({ cls: 'hyperloop', cls2: 'maglev' })).toBe(true);
+    expect(carriesBeam(undefined)).toBe(false);
+  });
 });
