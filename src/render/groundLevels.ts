@@ -105,10 +105,11 @@ export interface Wish {
 
 /**
  * The level each picture is to be held from, never adding up to more than the screen's budget
- * (`budgetFor`), unless the floor alone does. Detail is handed out in turn, nearest the middle of where the view is going
- * first: the view and the edge it is moving into, one level short and then at the level read; what
- * the next step out would show; a wider margin and the way ahead; and, with what is left, the view
- * one level finer for the next step in.
+ * (`budgetFor`), unless the floor alone does. Detail is handed out in turn, nearest the middle of
+ * where the view is going first: the view and the edge it is moving into, one level short and then
+ * at the level read; the way ahead and, coarser, what the next step out would show; the rest of the
+ * map a level above the floor; what that step would read, and the margin of a camera at rest; and,
+ * with what is left, the view one level finer for the next step in.
  */
 export function planLevels(pictures: readonly Picture[], gaze: Gaze, base = BUDGET): Wish[] {
   const { view, scale, panX, panY } = gaze,
@@ -153,11 +154,11 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, base = BUDG
     // starts from the coarsest
     stepOut: Tier = [next, () => VIEW_CAP + 1],
     margin: Tier = [near, (p) => neededLevel(scale, p)],
-    wider: Tier[] = [
-      [wide, (p) => Math.min(VIEW_CAP, neededLevel(scale / NEXT_STEP_OUT, p) + 1)],
-      [wide, (p) => neededLevel(scale / NEXT_STEP_OUT, p)],
-    ],
-    moving = panX !== 0 || panY !== 0;
+    widerRough: Tier = [wide, (p) => Math.min(VIEW_CAP, neededLevel(scale / NEXT_STEP_OUT, p) + 1)],
+    widerNeed: Tier = [wide, (p) => neededLevel(scale / NEXT_STEP_OUT, p)],
+    moving = panX !== 0 || panY !== 0,
+    // with what is left, the view one level finer for the next step in
+    stepIn: Tier = [view, (p) => Math.max(0, neededLevel(scale, p) - 1)];
   const tiers: Tier[] = [
     [view, rough],
     [edge, rough],
@@ -165,22 +166,32 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, base = BUDG
     // a camera on the move needs the edge sharp first, one at rest may step out next
     moving ? ahead : stepOut,
     moving ? stepOut : ahead,
-    // what a step out would show, and the margin with the way ahead: the one the camera is on
-    // its way to first
-    ...(moving ? [margin, ...wider] : [...wider, margin]),
-    [view, (p) => Math.max(0, neededLevel(scale, p) - 1)],
   ];
   let rank = 0;
-  for (const [area, levelIn] of tiers)
-    for (const { p, i } of order) {
-      if (!overlaps(p, area)) continue;
-      const level = levelIn(p),
-        have = wishes[i].level;
-      if (level >= have) continue;
-      const more = levelBytes(p.width, p.height, level) - levelBytes(p.width, p.height, have);
-      if (spent + more > budget) continue;
-      spent += more;
-      wishes[i] = { level, rank: Math.min(wishes[i].rank, rank++) };
-    }
+  const grant = (p: Picture, i: number, level: number) => {
+    const have = wishes[i].level;
+    if (level >= have) return;
+    const more = levelBytes(p.width, p.height, level) - levelBytes(p.width, p.height, have);
+    if (spent + more > budget) return;
+    spent += more;
+    wishes[i] = { level, rank: Math.min(wishes[i].rank, rank++) };
+  };
+  const hand = ([area, levelIn]: Tier) => {
+    for (const { p, i } of order) if (overlaps(p, area)) grant(p, i, levelIn(p));
+  };
+  tiers.forEach(hand);
+  // what a step out would show and the margin on the way come in two goes, a cheap one first
+  if (moving) hand(margin);
+  hand(widerRough);
+  // (whole pictures for the step out would take what the rest of the map needs; halves do not)
+  const cheap = neededLevel(scale / NEXT_STEP_OUT, first) > 0;
+  if (cheap) hand(widerNeed);
+  // Then the whole map a level above a big map's floor, as far as there is room: a flight out to
+  // the far view starts from it, and there it differs by at most a shade from the level read. In
+  // the map's own order, so a camera on the move does not change which pictures get it.
+  pictures.forEach((p, i) => grant(p, i, VIEW_CAP + 1));
+  if (!cheap) hand(widerNeed);
+  if (!moving) hand(margin);
+  hand(stepIn);
   return wishes;
 }

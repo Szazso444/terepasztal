@@ -159,6 +159,13 @@ describe('planLevels', () => {
     );
   });
 
+  it('keeps the whole of a big map above its floor for a flight out, from the field', () => {
+    const all = pictures(352);
+    for (const zoom of [0.75, 1, 2, 4])
+      for (const w of planLevels(all, gazeAt(0, 5600, zoom)))
+        expect(w.level).toBeLessThanOrEqual(VIEW_CAP + 1);
+  });
+
   it('keeps every picture: none is planned coarser than the floor', () => {
     for (const size of [160, 352, 480]) {
       const all = pictures(size),
