@@ -56,6 +56,7 @@ export interface StationFacts {
   platforms: number;
   crew: number;
   loadBoost: number;
+  travellerMul: number;
   firstAge: number;
   terrainFactor: number;
   productionMul: number;
@@ -400,6 +401,7 @@ export function stationOverview(s: StationFacts, w: StationWorld): StationOvervi
   if (!w.hasTrack) notes.push({ cls: 'red', text: STR.station.noPlatform });
   if (s.loadBoost > 1)
     notes.push({ cls: 'cyan', text: STR.station.boost(Math.round((s.loadBoost - 1) * 100)) });
+  if (s.travellerMul > 1) notes.push({ cls: 'cyan', text: STR.station.longDistance });
   const facts: StationFact[] = [
     {
       label: STR.station.platforms,
@@ -649,7 +651,8 @@ function storageAt(s: StationFacts, level: number): number {
 /** A week's output at a level, as `Station.tick` multiplies it; null with nothing made there. */
 function outputAt(s: StationFacts, level: number): number | null {
   if (!s.def.produces.some((p) => p.level <= level)) return null;
-  return oneDecimal(weeklyOutput(level, s.terrainFactor, rules, s.def.id) * s.productionMul);
+  const rate = weeklyOutput(level, s.terrainFactor, rules, s.def.id) * s.travellerMul;
+  return oneDecimal(rate * s.productionMul);
 }
 
 /** The level's row: `Station.upgradeCost` for it, the tables' values, and when the age opens it. */

@@ -1172,7 +1172,7 @@ const EN = {
         'Maglev three-way switch: one guideway splits three ways, a branch to each side of the straight. R rotates.',
       crossing_trunk_trunk: 'Two Trunk Lines cross without connecting.',
       straight_hyperloop:
-        'Hyperloop Tube on high pylons, for pods only. It runs straight: no curve, no switch. It passes over water without a bridge, over roads, wires and other lines. Drag to lay a stretch of tube.',
+        'Hyperloop Tube on high pylons, for pods only. It runs straight: no curve, no switch. It passes over water without a bridge, over roads, wires and other lines. A live tube joining two Stations at least 40 tiles apart gives each three times the passengers. Drag to lay a stretch of tube.',
       crossing_hyperloop_narrow:
         'The tube passes over a Narrow Gauge line on its pylons. Neither waits for the other. R swaps which line runs which way.',
       crossing_hyperloop_branch:
@@ -3676,6 +3676,9 @@ const EN = {
     finished: 'A House is finished',
   },
   station: {
+    /** a passenger Station's long-distance travellers, on its panel */
+    longDistance:
+      'Long-distance travellers: three times the passengers while the tube joins it to another station at least 40 tiles away.',
     depotName: 'Depot',
     renameTown: 'Rename town',
     town: 'Town',
@@ -4111,6 +4114,7 @@ const EN = {
       electricHead: 'Electric running',
       maglev:
         'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. It crosses a railway on a plain straight with a crossing piece, but no road can cross it. Stations, Warehouses and Town Halls are served from it like from any line.',
+      tube: 'Long-distance travellers: a Station beside a live tube that joins it to another such Station at least 40 tiles away has three times the passengers a week, though still no more than the people around it give. Pods need no wire: a Tube Terminal on the power grid feeds its whole straight stretch.',
       highVoltage:
         'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',
       electric:

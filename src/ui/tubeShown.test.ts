@@ -28,7 +28,22 @@ const KEYS = [
   'wagon:hyperloop_car',
   'wagon:hyperloop_freight',
 ] as const;
-const NAMES = ['hyperloop tube', 'tube terminal', 'pod car'];
+const NAMES = ['hyperloop tube', 'tube terminal', 'pod car', 'long-distance'];
+
+it('brings no long-distance travellers while hidden', async () => {
+  const g = await game(false);
+  const { boostTravellers } = await import('../sim/tube');
+  const { simWorld, station } = await import('../testing/simWorld');
+  const w = simWorld({ terrain: 'grass', size: 96 });
+  w.builder.free = true;
+  station(w, 'tube_terminal', 4, 20);
+  for (let x = 3; x < 80; x++)
+    w.builder.placeTrack(x, 20, { kind: 'straight', cls: 'hyperloop' }, 1);
+  const halts = [12, 70].map((x) => station(w, 'station', x, 21));
+  boostTravellers(w.track, w.builder.stations, () => true);
+  expect(halts.map((s) => s.travellerMul)).toEqual([1, 1]);
+  expect(g.inGame('line:hyperloop')).toBe(false);
+});
 
 describe.each([false, true])('the Tube, shown: %s', (shown) => {
   it(`${shown ? 'offers' : 'keeps back'} all its things`, async () => {
