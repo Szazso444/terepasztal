@@ -105,6 +105,12 @@ const MEADOW: Ramp = [
     [146, 160, 62],
     [188, 190, 86],
   ],
+  /** the same where a herd has cropped it down */
+  CROPPED: Ramp = [
+    [150, 156, 66],
+    [172, 170, 76],
+    [192, 186, 92],
+  ],
   DOCK: Ramp = [
     [34, 64, 40],
     [68, 106, 52],
@@ -355,16 +361,19 @@ export const plains: LandBook = (season) => {
         tone: summer ? [180, 176, 84] : autumn ? [170, 164, 76] : [122, 152, 58],
         grain: 0.5,
         fray: 1.2,
-        rim: summer ? 0.8 : 0.4,
+        rim: 0.4,
         lies: (s) => Math.min(rowAt(s), open(s)),
         body: summer
           ? [
               { shape: 'hay', share: (s) => (grazed(s) ? 0 : 0.8), ramp: STRAW, size: [0.7, 0.9] },
+              // cropped to the ground: broad quiet grass, a few clumps they leave
               {
-                shape: 'sward',
-                share: (s) => (grazed(s) ? 0.8 : 0),
-                ramp: SHORT,
-                size: [0.45, 0.65],
+                ...{ shape: 'sward', ramp: CROPPED, size: [0.5, 0.75], cover: 0.8 },
+                share: (s) => (grazed(s) ? 0.55 : 0),
+              },
+              {
+                ...{ shape: 'sward', ramp: SHORT, size: [0.6, 0.95], gather: 1.5, cover: 0.8 },
+                share: (s) => (grazed(s) ? 0.3 : 0),
               },
             ]
           : [{ shape: 'sward', share: 0.4, ramp: SHORT, size: [0.5, 0.7] }],

@@ -432,7 +432,7 @@ function balkAt(map: GameMap, x: number, y: number): IslePiece[] {
       const other = BALK_OTHER[Math.floor(roll(15 + k) * 14)];
       out.push({
         ...{ id: other ?? BALK, foam: false, x: ax + dx * off, y: ay + dy * off },
-        scale: (0.42 + 0.9 * (n - 0.44) + 0.42 * roll(9 + k)) * (other ? 1.1 : 1),
+        scale: (0.36 + 0.8 * (n - 0.44) + 0.3 * roll(9 + k)) * (other ? 1.1 : 1),
         ...(roll(12 + k) < 0.5 && { flip: true }),
         ...(side > 1 && { flat: true }),
       });
