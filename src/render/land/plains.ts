@@ -175,7 +175,7 @@ export const plains: LandBook = (season) => {
         surface: Material.Grass,
         tone: [134, 146, 56],
         grain: 0.55,
-        blades: 0.32,
+        blades: 0.16,
         body: [
           { shape: 'sward', share: 0.44, ramp: MEADOW, size: [0.8, 1.2], cover: 0.85 },
           { shape: 'sward', share: 0.16, ramp: LUSH, size: [0.8, 1.1], gather: 1.3, cover: 0.7 },
@@ -191,7 +191,7 @@ export const plains: LandBook = (season) => {
         surface: Material.Grass,
         tone: autumn ? [172, 156, 76] : [172, 168, 74],
         grain: 0.5,
-        blades: 0.15,
+        blades: 0.12,
         lies: (s) =>
           s.form * 1.9 + s.small * 0.3 + s.sand * 1.5 - s.wood * 1.4 - s.cold * 1.6 - 0.95,
         rim: 0.7,
@@ -235,7 +235,7 @@ export const plains: LandBook = (season) => {
       {
         // mown or grazed short: an even, brighter green
         surface: Material.Grass,
-        tone: autumn ? [152, 154, 64] : [144, 158, 62],
+        tone: autumn ? [150, 152, 64] : [138, 150, 60],
         grain: 0.4,
         fray: 1.4,
         rim: 0,
@@ -245,8 +245,15 @@ export const plains: LandBook = (season) => {
             shortAt(s) * 1.6 - 0.2 + (surfaceNoise(s.wx / 1.7, s.wy / 1.7, 5453) - 0.5) * 1.5,
             open(s),
           ),
-        body: [{ shape: 'sward', share: 0.5, ramp: SHORT, size: [0.5, 0.7], cover: 0.8 }],
-        finds: [{ shape: 'tuft', share: 0.05, ramp: LUSH, size: [0.6, 0.8], gather: 2 }],
+        body: [
+          { shape: 'sward', share: 0.5, ramp: SHORT, size: [0.55, 0.8], cover: 0.9 },
+          { shape: 'sward', share: 0.16, ramp: MEADOW, size: [0.6, 0.9], gather: 1.2, cover: 0.8 },
+          { shape: 'leaves', share: 0.07, ramp: DOCK, size: [0.4, 0.6], gather: 1.6, cover: 0.7 },
+        ],
+        finds: [
+          { shape: 'tuft', share: 0.07, ramp: LUSH, size: [0.6, 0.8], gather: 2 },
+          { shape: 'flowers', share: stray * 1.4, ramp: heads([238, 232, 214]), gather: 2.6 },
+        ],
       },
       {
         // the hay in its rows
@@ -265,7 +272,7 @@ export const plains: LandBook = (season) => {
         surface: Material.Grass,
         tone: autumn ? [150, 142, 60] : [104, 132, 54],
         grain: 0.6,
-        blades: 0.35,
+        blades: 0.1,
         fray: 1.3,
         rim: 0.4,
         lies: (s) => Math.min(bloomAt(s.seed, s.wx, s.wy).deep * 3, open(s)),

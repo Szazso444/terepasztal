@@ -93,7 +93,7 @@ export const PLAINS_PLACES: PlaceBook = {
     },
     {
       name: 'picnic',
-      weight: 0.8,
+      weight: 0.5,
       fits: (s) => !s.wood && s.form < 0.5 && (wayside(s) || roomy(s)),
       pieces: [
         { id: 'props/oak_1', x: -0.8, y: -0.5, scale: 1.5 },

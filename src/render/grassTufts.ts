@@ -16,6 +16,11 @@ export const TUFT_BLADES: readonly (readonly [number, number, number, number])[]
   [1.1, 1.65, 0.5, 0],
 ];
 
+/** The ground of the blades in tall grass gone to seed (land/plains.ts), beside the `Material`s: ripe. */
+export const TALL_GRASS = 100;
+/** Blades longer than this against a meadow's are those of tall grass. */
+export const TALL_FROM = 2;
+
 /**
  * The colour of the tufts on each ground (`Material`): a lighter tone of that ground. On the cool
  * ground of the north the meadow's yellow strokes looked like marks laid over the map.
@@ -26,6 +31,7 @@ export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number,
   [Material.Taiga, [139, 157, 116]],
   [Material.Swamp, [128, 144, 88]],
   [Material.Rock, [150, 156, 112]],
+  [TALL_GRASS, [158, 146, 84]],
 ];
 export const TUFT_ALPHA = 0.66;
 

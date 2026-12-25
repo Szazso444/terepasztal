@@ -52,6 +52,7 @@ import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
+import { TALL_FROM, TALL_GRASS } from './grassTufts';
 import { LandPainter } from './land/ground';
 import { LANDS } from './land';
 
@@ -606,9 +607,10 @@ self.onmessage = async (event: MessageEvent) => {
         if (hilly && !tuftShows(map, relief, tx, ty)) continue;
         const sx = (tx - ty) * 32 - left,
           sy = (tx + ty) * 16 - reliefHeight(map, relief, tx, ty) - top;
-        const length = (1.6 + hash2(ix, iy, 17) * 1.5) * land.long(tx, ty);
+        const long = land.long(tx, ty),
+          length = (1.6 + hash2(ix, iy, 17) * 1.5) * long;
         if (tx >= x - 0.5 && ty >= y - 0.5 && tx < x + w - 0.5 && ty < y + h - 0.5)
-          tufts.push(sx, sy, length, material);
+          tufts.push(sx, sy, length, long > TALL_FROM ? TALL_GRASS : material);
       }
     // Small stones are baked into the same terrain image, never spawned as objects.
     for (let iy = Math.floor((y + oy - 0.7) / 0.4); iy <= Math.ceil((y + h + oy + 0.7) / 0.4); iy++)
