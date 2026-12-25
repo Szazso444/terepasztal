@@ -75,8 +75,8 @@ export const mesa: LandBook = () => ({
       grain: 0.5,
       rim: -1.2,
       fray: 0.6,
-      lies: (s) => -s.form * 1.6 - s.big * 0.5 - s.grass - 1.3 - (1 - s.calm),
-      body: [{ shape: 'clay', share: 0.95, ramp: CLAY, size: [1, 1.5] }],
+      lies: (s) => -s.form * 1.6 - s.big * 0.5 - s.grass - 1.42 - (1 - s.calm),
+      body: [{ shape: 'clay', share: 0.62, ramp: CLAY, size: [1, 1.6], gather: 4 }],
     },
   ],
 });

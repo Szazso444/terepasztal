@@ -672,8 +672,7 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     sv = smoothstep((v - 0.5) / (left + (right - left) * u) + 0.5),
     step = relief.style.step,
     red = relief.mesa && inside ? mesaShare(relief.mesa, k, w, u, v) : 0,
-    even =
-      red < 1 ? step * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv) : 0,
+    even = red < 1 ? step * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv) : 0,
     terrace =
       (red > 0
         ? even * (1 - red) +

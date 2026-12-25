@@ -91,6 +91,8 @@ export function stoneGroundAt(map: LandscapeMap, tile: number): number {
  */
 export function stoneFill(map: LandscapeMap, tile: number): number {
   const { w, h, biome } = map;
+  // the red country's massifs are of its own rock: no meadow lies on them
+  if (climateAtIndex(map, tile) === Biome.Mesa) return Material.Mesa;
   if (biome[tile] === Biome.Mountain) return Material.Alpine;
   if (map.terrain[tile] === Terrain.Water) {
     const x = tile % w,

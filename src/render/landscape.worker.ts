@@ -53,7 +53,7 @@ import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { LandPainter } from './land/ground';
 import { LANDS } from './land';
-import { MesaRock, onMesaStep } from './mesaRock';
+import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
 
 let map: LandscapeMap,
@@ -222,7 +222,7 @@ self.onmessage = async (event: MessageEvent) => {
           solid = pave >= PAVING_SOLID;
         wallLight = !solid;
         // the mesa's steps have rock and light of their own
-        const red = raised && cliffs.steps && !solid && onMesaStep(relief, map.w, map.h, tx, ty);
+        const red = raised && cliffs.steps && !solid ? redShare(relief, map.w, map.h, tx, ty) : 0;
         color[0] = color[1] = color[2] = 0;
         // ice and the moraine that keeps snow off, as much of each as this point holds
         let ice = 0,
@@ -235,11 +235,17 @@ self.onmessage = async (event: MessageEvent) => {
         const under = sink > 0 && !solid ? shoreOf(map).line(tx, ty) : 0;
         // Tile-face style: rock shows where the slope is steep, not in random islands.
         let steep: number | undefined =
-            red || (hilly && !raised && relief.style.faces) ? 0 : undefined,
+            red > 0 || (hilly && !raised && relief.style.faces) ? 0 : undefined,
           slope = 0,
           // levels the surface climbs per tile here, once read
           levels = -1;
-        if (!solid && relief.style.faces && relief.style.rockFaces !== false && raised && !red) {
+        if (
+          !solid &&
+          relief.style.faces &&
+          relief.style.rockFaces !== false &&
+          raised &&
+          !(red > 0)
+        ) {
           faceGradient(tx, ty);
           levels = Math.hypot(gradient[0], gradient[1]) / relief.style.step;
           if (relief.tiles && !relief.style.everyBankRock) {
@@ -454,8 +460,15 @@ self.onmessage = async (event: MessageEvent) => {
           // how much of a slope's shade this ground takes (groundShade)
           takes = 1;
         if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
-        if (red) shade = cliffs.paint(py * width + px, tx, ty, z, color);
-        else if (raised && relief.style.faces) {
+        let rock = 0;
+        if (red > 0) {
+          for (let c = 0; c < 3; c++) stone[c] = color[c];
+          rock = cliffs.paint(py * width + px, tx, ty, z, stone, Math.min(1, sand));
+        }
+        if (red === 1) {
+          shade = rock;
+          for (let c = 0; c < 3; c++) color[c] = stone[c];
+        } else if (raised && relief.style.faces) {
           shade = faceShade(tx, ty);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
         } else if (raised) {
@@ -470,7 +483,7 @@ self.onmessage = async (event: MessageEvent) => {
         snowed = 0;
         // The paving is lit by its level like the ground, the solid middle too, so the line from
         // which the ground under it is not painted shows no step; snow goes on painted ground only.
-        if (raised && !red && waterWeight < 1) {
+        if (raised && red < 1 && waterWeight < 1) {
           // Grass on a slope reads a shade apart from grass on the flat.
           const bankGrass = relief.style.bankGrass;
           if (bankGrass && slope > 0) {
@@ -507,8 +520,13 @@ self.onmessage = async (event: MessageEvent) => {
           if (pave <= 0)
             shade +=
               (sunLight(shade, lumaOf(color)) - shade) * (1 - Math.max(waterWeight, ice, snowed));
-        } else if (fallen > 0 && waterWeight < 1 && !red)
+        } else if (fallen > 0 && waterWeight < 1 && !(red > 0))
           laySnow(fallen, wx, wy, shade, 1, color, waterWeight, source);
+        // where the red country ends its rock gives way to the other land's bank
+        if (red > 0 && red < 1) {
+          for (let c = 0; c < 3; c++)
+            color[c] = color[c] * (1 - red) + ((stone[c] * rock) / shade) * red;
+        }
         if (pave > -PAVING_FRINGE) {
           // The ground under the season's tint, then the paving, or the packed earth just outside
           // it, over its land: neither reaches into water.
@@ -922,6 +940,8 @@ const BANK_TONES = {
   lush: [0.9, 1.02, 0.86],
 };
 const snowColor = [0, 0, 0];
+/** The mesa's rock at the point, while it is mixed with another land's ground. */
+const stone = [0, 0, 0];
 /** Snow where the snow picture is missing. */
 const PLAIN_SNOW = [234, 239, 246];
 /** How much snow the last point took, and the brightest snow and ice may be: #DCE1E4. */

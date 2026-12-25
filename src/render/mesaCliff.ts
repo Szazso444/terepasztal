@@ -20,9 +20,12 @@ export type MesaLook = 'A' | 'B' | 'C';
 export const MESA_LOOK: MesaLook = 'A';
 
 export interface CliffForm {
-  /** columns a TILES-wide stretch holds, and the small facets on them */
+  /** what a TILES-wide stretch holds: great buttresses, columns in them, small facets on those */
+  blocks: number;
   columns: number;
   facets: number;
+  /** tiles a buttress stands out or back, and the cleft beside it cuts in */
+  bulk: number;
   /** tiles the wall's line swings, and a column stands out or back, leans, and swells */
   swing: number;
   stand: number;
@@ -42,10 +45,12 @@ export interface CliffForm {
 }
 export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
   A: {
-    columns: 36,
+    blocks: 15,
+    bulk: 0.15,
+    columns: 38,
     facets: 92,
-    swing: 0.24,
-    stand: 0.14,
+    swing: 0.27,
+    stand: 0.11,
     lean: 0.3,
     swell: 0.05,
     chip: 0.03,
@@ -57,6 +62,8 @@ export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
     rubble: 3.4,
   },
   B: {
+    blocks: 11,
+    bulk: 0.1,
     columns: 24,
     facets: 70,
     swing: 0.2,
@@ -72,6 +79,8 @@ export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
     rubble: 2.4,
   },
   C: {
+    blocks: 18,
+    bulk: 0.08,
     columns: 60,
     facets: 120,
     swing: 0.14,
@@ -95,7 +104,7 @@ const TILES = 16,
   FINE = 40,
   SIDE = TILES * FINE;
 /** The most the wall's line leaves the middle between two tiles, in tiles. */
-export const MOST = 0.36;
+export const MOST = 0.34;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (v: number, n: number) => ((v % n) + n) % n;
@@ -151,12 +160,19 @@ function draw() {
         y = j / FINE,
         k = (j * SIDE + i) * 4,
         line = f.swing * 2 * (0.7 * swell(x, y, 6, 4001) + 0.5 * swell(x, y, 13, 4003)),
+        // the buttresses are bent, so that none is a straight-sided block
+        g = cells(x + 0.5 * swell(x, y, 24, 4005), y + 0.5 * swell(x, y, 24, 4007), f.blocks, 4006),
+        great = 1 - unit((g.d2 - g.d1) / (1.1 * f.gap)),
+        bulk = f.bulk * ((hash2(g.id, 7, 4008) - 0.5) * 2 - great),
+        // some buttresses are one smooth face, others all columns
+        broken = 0.4 + 0.6 * unit((hash2(g.id, 8, 4009) - 0.2) / 0.4),
         c = cells(x, y, f.columns, 4010),
         edge = c.d2 - c.d1,
-        cleft = 1 - unit(edge / (2 * f.gap)),
+        small = (1 - unit(edge / (2 * f.gap))) * broken,
+        cleft = Math.max(great, 0.8 * small),
         turn = hash2(c.id, 5, 4013) * Math.PI * 2,
         column =
-          f.stand * (hash2(c.id, 1, 4011) - 0.5) * 2 +
+          f.stand * (hash2(c.id, 1, 4011) - 0.5) * 2 * broken +
           f.lean * wide * (c.dx * Math.cos(turn) + c.dy * Math.sin(turn)) +
           f.swell * (unit(edge / 0.7) - 0.6),
         tone = hash2(c.id, 2, 4012),
@@ -164,7 +180,7 @@ function draw() {
         chip = f.chip * (hash2(s.id, 3, 4021) - 0.5) * 2,
         r = cells(x, y, 78, 4030),
         stone = hash2(r.id, 4, 4031);
-      out[k] = Math.max(-MOST, Math.min(MOST, line + column + chip - f.cut * cleft));
+      out[k] = Math.max(-MOST, Math.min(MOST, line + bulk + column + chip - f.cut * small));
       out[k + 1] = cleft;
       out[k + 2] = tone;
       // a stone in two of five places, its top falling a little to one side
@@ -192,6 +208,10 @@ export function cliffSheet(wx: number, wy: number, c: number) {
     (at[(j1 + i0) * 4 + c] * (1 - u) + at[(j1 + i1) * 4 + c] * u) * v
   );
 }
+
+/** World px an even ramp has to stand over the ground before fallen stone lies there: its skirt frays. */
+export const skirtFrom = (wx: number, wy: number) =>
+  Math.max(0, 4 + 14 * cliffSheet(wx * 0.45 + 3.3, wy * 0.45 + 8.1, 0));
 
 /**
  * The height, in world px, at (u, v) of the cell between the centres of four tiles of levels `a`
@@ -236,7 +256,9 @@ export function cliffHeight(
   }
   const wall = (lo + sum) * step,
     // what is missing to an even ramp: some at the foot of the wall, none at a centre
-    short = (a * p + b * q + c * r + d * s) * step - wall;
+    ramp = (a * p + b * q + c * r + d * s) * step - wall;
+  if (ramp <= 0) return wall;
+  const short = ramp - skirtFrom(wx, wy);
   if (short <= 0) return wall;
   const lies = Math.min(1, short / 5);
   return (

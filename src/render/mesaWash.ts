@@ -110,7 +110,7 @@ export class MesaWash {
         const wx = px + ox,
           wy = py + oy;
         this.field[j * this.cols + i] =
-          (sum / all - 0.3) * 2.1 +
+          (sum / all - 0.39) * 2.1 +
           (surfaceNoise(wx * 0.9, wy * 0.9, 4201) - 0.5) * 0.34 +
           (surfaceNoise(wx * 2.7, wy * 2.7, 4203) - 0.5) * 0.17;
       }
@@ -148,8 +148,7 @@ export class MesaWash {
       // the dry edge: a worn lip, lit where the ground falls toward the light
       const d = this.at(x + 0.12, y - 0.04) - this.at(x - 0.12, y + 0.04),
         lip = unit(1 + here / 0.07) * share;
-      for (let c = 0; c < 3; c++)
-        color[c] += (LIP[c] - color[c]) * lip * (d < 0 ? 0.5 : 0.28);
+      for (let c = 0; c < 3; c++) color[c] += (LIP[c] - color[c]) * lip * (d < 0 ? 0.5 : 0.28);
       return;
     }
     // the bank behind: how many world px up the picture its edge is
@@ -175,7 +174,7 @@ export class MesaWash {
     const deep = unit(here / 0.4),
       // flood sand in long tongues down the middle, gravel along the banks
       flow = surfaceNoise(wx * 1.1 + wy * 0.4, wy * 2.6, 4207) - 0.5,
-      silt = unit((deep - 0.45 + flow * 1.3) / 0.35),
+      silt = unit((deep - 0.42 + flow * 1.5) / 0.3),
       grit = surfaceNoise(wx * 26, wy * 26, 4209) - 0.5,
       shade = 1 - 0.2 * unit(1 - (up - tall) / 3) * (up > tall && here < 0.12 ? 1 : 0);
     const g = 1 + grit * (0.24 - 0.14 * silt);
@@ -200,7 +199,7 @@ function cobble(wx: number, wy: number, n: number, seed: number, silt: number) {
     i = Math.floor(a),
     j = Math.floor(b),
     roll = hash2(i, j, seed);
-  if (roll > 0.62 - 0.52 * silt) return;
+  if (roll > 0.52 - 0.44 * silt) return;
   // on the picture's own axes, so that a stone is as wide as it is there and half as high
   const size = 0.24 + 0.24 * hash2(i, j, seed + 1),
     p = a - i - 0.5 - (0.5 - size) * (hash2(i, j, seed + 2) * 2 - 1),

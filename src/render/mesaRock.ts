@@ -5,7 +5,7 @@
  * raised ground of the mesa only; no other land's rock is touched.
  */
 import { surfaceNoise } from './terrainMaterials';
-import { cliffSheet } from './mesaCliff';
+import { cliffSheet, skirtFrom } from './mesaCliff';
 import { reliefHeight, TILE_SIDE_PX, type TerrainRelief } from './terrainRelief';
 import type { LandscapeMap } from './landscapeModel';
 
@@ -49,7 +49,7 @@ const strata = (() => {
 })();
 /** What lies loose at the foot, the flat top, and the drawn line. */
 const RUBBLE: RGB = [186, 98, 62],
-  TOP: RGB = [230, 166, 114],
+  TOP: RGB = [234, 174, 122],
   LIP: RGB = [246, 190, 138],
   INK: RGB = [74, 32, 26];
 /** Toward the sun: from the left, a little behind the viewer's shoulder, and high. */
@@ -64,14 +64,21 @@ const LIT: RGB = [1.06, 1.0, 0.9],
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-/** Whether map point (x, y) lies on or beside a step of the mesa. */
-export function onMesaStep(relief: TerrainRelief, w: number, h: number, x: number, y: number) {
+/** How much of map point (x, y) is the red country's: 1 between its tiles, falling to 0 beside them. */
+export function redShare(relief: TerrainRelief, w: number, h: number, x: number, y: number) {
   const { mesa, tiles } = relief,
     i = Math.floor(x),
     j = Math.floor(y);
-  if (!mesa || !tiles || i < 0 || j < 0 || i + 1 >= w || j + 1 >= h) return false;
-  const k = j * w + i;
-  return !!(mesa[k] || mesa[k + 1] || mesa[k + w] || mesa[k + w + 1]);
+  if (!mesa || !tiles || i < 0 || j < 0 || i + 1 >= w || j + 1 >= h) return 0;
+  const k = j * w + i,
+    a = mesa[k],
+    b = mesa[k + 1],
+    c = mesa[k + w],
+    d = mesa[k + w + 1];
+  if (a === b && b === c && c === d) return a;
+  const u = x - i,
+    v = y - j;
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
 
 /** Heights a tile along either axis that a chunk with cliffs is read from. */
@@ -198,9 +205,9 @@ export class MesaRock {
 
   /**
    * Turns `color`, the ground at map point (x, y) of height `z`, into the rock there and returns
-   * the light it stands in. `p` is its pixel in the chunk.
+   * the light it stands in. `p` is its pixel in the chunk, `red` how much of the ground is red sand.
    */
-  paint(p: number, x: number, y: number, z: number, color: number[]) {
+  paint(p: number, x: number, y: number, z: number, color: number[], red: number) {
     const { map } = this,
       wx = x + map.originX,
       wy = y + map.originY,
@@ -218,8 +225,8 @@ export class MesaRock {
     this.depth[p] = x + y + 8;
     this.walls[p] = wall;
     // level ground high up is pale; the skirt is loose red stone
-    const top = 0.55 * unit((z - 4) / 8) * (1 - unit(foot / 3)),
-      loose = unit(foot / 4) * (1 - wall);
+    const loose = foot > 0 ? unit((foot - 0.6 * skirtFrom(wx, wy)) / 3) * (1 - wall) : 0,
+      top = 0.62 * red * unit((z - 4) / 8) * (1 - loose);
     for (let c = 0; c < 3; c++) color[c] += (TOP[c] - color[c]) * top;
     const cleft = cliffSheet(wx, wy, 1),
       tone = cliffSheet(wx, wy, 2),
@@ -251,10 +258,10 @@ export class MesaRock {
     const level = 0.44 + 0.76 * Math.max(0, sun),
       // a wall's light goes by the way it faces: the left is lit, the right in a warm shade
       side = (gy - gx) / Math.max(1, Math.hypot(gx, gy)),
-      face = 0.85 - 0.24 * side + 0.02 * Math.max(0, -side);
+      face = 0.88 - 0.26 * side + 0.02 * Math.max(0, -side);
     let shade = level + (face - level) * wall;
     shade *= 1 - 0.5 * cleft * cleft * wall;
-    shade *= (1 - 0.14 * unit(foot / 9)) * (1 - 0.12 * low);
+    shade *= (1 - 0.2 * loose * unit(foot / 9)) * (1 - 0.12 * low);
     const warm = Math.max(-1, Math.min(1, (shade - 0.95) / 0.35));
     for (let c = 0; c < 3; c++)
       color[c] *= warm > 0 ? 1 + (LIT[c] - 1) * warm : 1 - (SHADED[c] - 1) * warm;
@@ -300,14 +307,15 @@ export class MesaRock {
         if (!here) continue;
         // something far behind shows just above this pixel, or beside it
         let edge = 0;
-        for (let n = 1; n <= thick; n++) {
-          const over = depth[p - n * width];
-          if (over && here - over > 0.28) edge = Math.max(edge, n === 1 ? 0.8 : 0.5);
-        }
-        const l = depth[p - 1],
-          r = depth[p + 1];
-        if ((l && here - l > 0.28) || (r && here - r > 0.28)) edge = Math.max(edge, 0.7);
-        if (edge) lay(p, INK, edge * (scale > 1 ? 1 : 0.7));
+        const jump = (over: number, a: number) => {
+          // the line is as strong as the fall behind it is deep
+          if (over && here - over > 0.28)
+            edge = Math.max(edge, a * Math.min(1, 0.4 + 0.4 * (here - over)));
+        };
+        for (let n = 1; n <= thick; n++) jump(depth[p - n * width], n === 1 ? 0.85 : 0.5);
+        jump(depth[p - 1], 0.7);
+        jump(depth[p + 1], 0.7);
+        if (edge) lay(p, INK, edge * (scale > 1 ? 1 : 0.75));
         else if (y + 3 < height && walls[p] < 0.5) {
           // a top's lit lip, and the thin line where its wall begins
           if (walls[p + width] >= 0.5 && walls[p + 2 * width] >= 0.5) lay(p, INK, 0.38);
