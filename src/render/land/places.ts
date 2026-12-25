@@ -82,6 +82,8 @@ export interface PlacePiece {
   y: number;
   scale?: number;
   flip?: boolean;
+  /** it is ground (a trodden patch) and lies under everything */
+  flat?: boolean;
   /** how often it is there, 1 when left out */
   odds?: number;
 }
@@ -101,6 +103,8 @@ export interface PlaceBook {
   /** the share of the spots so found that stay empty, so that they are no lattice */
   empty: number;
   places: readonly Place[];
+  /** neighbouring stretches of country choose from other thirds of `places` */
+  varied?: boolean;
   drifts: readonly Drift[];
   /**
    * What the biome sets out by a plan of its own (hedges round a parcel): the pieces whose feet are on
@@ -157,6 +161,8 @@ const WIDE =
 /** What people made has one way round and one size. */
 const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
 
+/** Tiles across a stretch that has its own third of a `varied` table. */
+const VARIED = 11;
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
 const inside = (map: GameMap, x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
@@ -251,7 +257,14 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   const s = spotOf(map, x, y);
   // none on the edge of a level: a hut would hang over it
   if (s.bank) return null;
-  const fit = book.places.filter((p) => p.fits(s));
+  let fit = book.places.filter((p) => p.fits(s));
+  if (book.varied) {
+    // a third of the table to a stretch, another in the next, so that no place has its like in sight
+    const turn =
+        Math.floor((x + map.originX) / VARIED) + 2 * Math.floor((y + map.originY) / VARIED),
+      own = fit.filter((p) => (((book.places.indexOf(p) + turn) % 3) + 3) % 3 === 0);
+    if (own.length) fit = own;
+  }
   let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
   const place = fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;
@@ -264,6 +277,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       foam: false,
       ...(p.scale && { scale: p.scale }),
       ...(p.flip && { flip: true }),
+      ...(p.flat && { flat: true }),
     }));
 }
 

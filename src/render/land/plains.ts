@@ -151,23 +151,23 @@ export const plains: LandBook = (season) => {
     summer = season === 'summer',
     autumn = season === 'autumn',
     // how much of a flower meadow is in flower
-    flower = spring ? 0.42 : summer ? 0.52 : autumn ? 0.1 : 0,
+    flower = spring ? 0.52 : summer ? 0.6 : autumn ? 0.12 : 0,
     stray = spring ? 0.2 : summer ? 0.12 : 0,
     tall = spring ? TALL_GREEN : summer ? TALL_GREEN : autumn ? TALL_RIPE : TALL_DRY,
-    bloom = FLOWERS.map(([shape, colour], kind): StrokeUse => ({
-      shape,
-      // thick in the heart, thin at the rim
-      share: (s) => {
-        const at = bloomAt(s.seed, s.wx, s.wy);
-        return at.bloom === kind
-          ? flower *
-              Math.max(0, Math.min(1, 0.3 + at.deep * 1.2)) *
-              (0.2 + 1.2 * unit((surfaceNoise(s.wx / 1.5, s.wy / 1.5, 5441) - 0.32) / 0.34))
-          : 0;
-      },
-      ramp: heads(colour),
-      size: [0.75, 1.05],
-    }));
+    // a heart where they stand close, a rim where they thin out; two tones and three sizes of each
+    bloom = FLOWERS.flatMap(([shape, colour], kind): StrokeUse[] =>
+      [0.68, 0.32].map((part, tone) => ({
+        shape,
+        share: (s) => {
+          const at = bloomAt(s.seed, s.wx, s.wy);
+          if (at.bloom !== kind) return 0;
+          const clump = surfaceNoise(s.wx / 1.5, s.wy / 1.5, 5441) - 0.5;
+          return part * flower * unit(0.12 + at.deep * 1.7 + clump * 1.9);
+        },
+        ramp: heads(tone ? (colour.map((c) => c * 0.82) as unknown as RGB) : colour),
+        size: tone ? [0.6, 0.9] : [0.75, 1.25],
+      })),
+    );
   return {
     light: 2,
     layers: [

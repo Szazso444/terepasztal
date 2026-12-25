@@ -44,6 +44,7 @@ const over = (kind: number, of: string, thick: number): Drift => ({
 export const PLAINS_PLACES: PlaceBook = {
   apart: 4,
   empty: 0.12,
+  varied: true,
   planned: Object.values(BOUND),
   plan: (seed, wx, wy) => {
     const p = parcelAt(seed, wx, wy);
@@ -59,6 +60,7 @@ export const PLAINS_PLACES: PlaceBook = {
       weight: 2.4,
       fits: (s) => !s.wood && !s.trees && s.form > -0.2 && (wayside(s) || roomy(s)),
       pieces: [
+        { id: 'land_plains/worn_ring', x: 0.08, y: 0.08, scale: 1.15, flat: true },
         { id: 'land_plains/lime', x: 0, y: 0, scale: 1.12 },
         { id: 'banks/oxeyes', x: 0.75, y: 0.1 },
         { id: 'land_plains/buttercups', x: -0.2, y: 0.85 },
@@ -70,6 +72,7 @@ export const PLAINS_PLACES: PlaceBook = {
       weight: 1.6,
       fits: (s) => !s.wood && !s.trees && s.form < 0.5 && roomy(s),
       pieces: [
+        { id: 'land_plains/worn_yard', x: 0.25, y: 0.35, scale: 1.2, flat: true },
         { id: 'land_plains/fold', x: 0, y: 0, scale: 1.12 },
         { id: 'land_plains/sheep_graze', x: -0.55, y: 1.15 },
         { id: 'land_plains/sheep_black', x: 0.2, y: 1.3, odds: 0.8 },
@@ -83,6 +86,7 @@ export const PLAINS_PLACES: PlaceBook = {
       weight: 0.7,
       fits: (s) => s.wood < 3 && roomy(s),
       pieces: [
+        { id: 'land_plains/worn_yard_b', x: 0.4, y: 0.2, flat: true },
         { id: 'dressing/shepherd_hut_A', x: 0, y: 0 },
         { id: 'isle/fire', x: 0.85, y: 0.35 },
         { id: 'dressing/woodpile', x: -0.55, y: -0.4 },
@@ -96,6 +100,7 @@ export const PLAINS_PLACES: PlaceBook = {
       weight: 0.5,
       fits: (s) => !s.wood && s.form < 0.5 && (wayside(s) || roomy(s)),
       pieces: [
+        { id: 'land_plains/worn_spot', x: -0.8, y: -0.5, flat: true },
         { id: 'props/oak_1', x: -0.8, y: -0.5, scale: 1.5 },
         { id: 'land_plains/picnic', x: 0.05, y: 0.1 },
         { id: 'land_plains/buttercups', x: 0.85, y: -0.3 },
@@ -108,6 +113,7 @@ export const PLAINS_PLACES: PlaceBook = {
       weight: 1,
       fits: roomy,
       pieces: [
+        { id: 'land_plains/worn_spot', x: 0.1, y: 0.1, scale: 1.1, flat: true },
         { id: 'land_plains/plough', x: 0, y: 0 },
         { id: 'land_plains/thistle', x: 0.7, y: -0.3 },
         { id: 'land_plains/grass_sorrel', x: -0.6, y: -0.35 },
@@ -120,6 +126,7 @@ export const PLAINS_PLACES: PlaceBook = {
       weight: 1.1,
       fits: roomy,
       pieces: [
+        { id: 'land_plains/worn_spot', x: 0, y: 0.15, flat: true },
         { id: 'dressing/wall_A', x: -0.72, y: 0 },
         { id: 'dressing/wall_gap_A', x: 0, y: 0 },
         { id: 'dressing/wall_end', x: 0.68, y: 0.02 },
@@ -135,6 +142,7 @@ export const PLAINS_PLACES: PlaceBook = {
       weight: 1.1,
       fits: (s) => s.wood < 5 && s.form < 0.4 && !parcelAt(s.seed, s.wx, s.wy, 1.6),
       pieces: [
+        { id: 'land_plains/worn_spot', x: 0.1, y: 0.15, scale: 1.25, flat: true },
         { id: 'dressing/beehives_A', x: 0, y: 0 },
         { id: 'props/apple_1', x: -0.7, y: -0.35, scale: 1.4 },
         { id: 'props/apple_0', x: 0.25, y: -0.95, scale: 1.4 },

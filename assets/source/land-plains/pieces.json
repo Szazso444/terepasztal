@@ -103,6 +103,16 @@
         ["butterfly_blue", 4, 0, "part"],
         null
       ]
+    },
+    {
+      "file": "worn-a1.png",
+      "cells": 2,
+      "pieces": [
+        ["worn_ring", 44, 0, "part"],
+        ["worn_yard", 56, 0, "part"],
+        ["worn_spot", 24, 0, "part"],
+        ["worn_yard_b", 56, 0, "part"]
+      ]
     }
   ]
 }
