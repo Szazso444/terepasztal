@@ -76,7 +76,7 @@ country and `mesa`, the red country, which waits for its biome) and a table in `
 - **Form.** `swells(wx, wy)` gives broad hollows and rises at three sizes (25, 8 and 2.6 tiles), a
   function of the world's position alone. They are lit softly from the left (15 % at most), and the
   light fades to a third beside the edge of a level: levels stay the clearest form on the ground.
-- **Layers.** A biome lays two to eight grounds over each other. A layer says where it lies from a
+- **Layers.** A biome lays two to ten grounds over each other. A layer says where it lies from a
   `Spot`: the form there and how much sand, wood, cold land, marsh, stone and water is within three
   tiles. Its edge breaks up (`edge`: `tongues` for what grows, `drifts` for sand, `grit` for stone)
   and has a lit rim and a thin shade (`rim`, below 0 for a layer that lies lower). `tone` is the

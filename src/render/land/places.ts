@@ -52,6 +52,8 @@ export interface PlaceSpot {
   water: number;
   /** and how many of them have a tree of the map's own on open ground */
   trees: number;
+  /** no wood stands close before it, on the camera's side, that would hide a place */
+  open: boolean;
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
@@ -168,7 +170,7 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|tree_young|props\/(tree|birch|apple)/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
 const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
@@ -203,6 +205,16 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
     : BOOKS[climate];
 }
 
+/** The tiles before one whose trees reach up over it on the screen. */
+const BEFORE = [
+  [1, 1],
+  [2, 1],
+  [1, 2],
+  [2, 2],
+  [3, 2],
+  [2, 3],
+  [3, 3],
+] as const;
 function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
   const wx = x + map.originX,
     wy = y + map.originY,
@@ -223,7 +235,11 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
         s.trees++;
       if (levelAt(map, x + dx, y + dy) !== level) bank = true;
     }
-  return { ...s, level, bank };
+  const open = !BEFORE.some(
+    ([dx, dy]) =>
+      inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest,
+  );
+  return { ...s, open, level, bank };
 }
 
 /** What is known of a map's places by tile: the place whose middle it is, or null. */
@@ -478,6 +494,9 @@ function above(land: number) {
 /** Its light shows which way round it is. */
 const STONY = /rock|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
 
+/** Whether tile (x, y) is of the grassland's climate. */
+const plainsAt = (map: GameMap, x: number, y: number) =>
+  climateAtIndex(map, y * map.w + x) === Biome.Plains;
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
@@ -489,6 +508,10 @@ const KEPT = 0.3;
  * country, so only those in some stretches show. The prop itself stays as it is.
  */
 export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
+  // what scatter.ts strews at the foot of rock, tile by tile: on grassland most of it stays away, as
+  // stones lie in heaps there
+  if ((p.kind === 'rock' || p.kind === 'boulder') && plainsAt(map, x, y))
+    return hash2(x + map.originX, y + map.originY, map.seed + 3049) > 0.3;
   if (!STREWN.has(p.kind) || map.terrain[y * map.w + x] === Terrain.Forest) return false;
   const wx = x + map.originX,
     wy = y + map.originY,

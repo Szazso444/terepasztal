@@ -2,7 +2,7 @@
  * Which tree a tree of the map's own is on open grassland. The map strews the same few over the whole
  * country, half of them poplars; here a stretch of country has its own kinds, mostly broad field trees
  * of many sizes, and a poplar is seldom. Only the picture is another: the prop, and what may be built
- * on its tile, stay as they are.
+ * on its tile, stay as they are. A stone is one of the fields', half sunk in the grass.
  */
 import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex, type GameMap, type PropInstance } from '../../world/tiles';
@@ -28,7 +28,8 @@ const SWAPPED = new Set(['poplar', 'oak', 'tree', 'beech', 'maple', 'birch']);
 
 /** The picture of prop `p` on tile (x, y), or null where the map's own stays. */
 export function fieldTree(map: GameMap, x: number, y: number, p: PropInstance): TreePicture | null {
-  if (!SWAPPED.has(p.kind)) return null;
+  const stone = p.kind === 'rock' || p.kind === 'boulder';
+  if (!stone && !SWAPPED.has(p.kind)) return null;
   const i = y * map.w + x;
   if (map.terrain[i] === Terrain.Forest || climateAtIndex(map, i) !== Biome.Plains) return null;
   const wx = x + map.originX,
@@ -38,6 +39,10 @@ export function fieldTree(map: GameMap, x: number, y: number, p: PropInstance): 
     n = (surfaceNoise(wx / 11 + 2.3, wy / 11 - 7.1, map.seed + 5711) - 0.2) / 0.6,
     own = STRETCHES[Math.max(0, Math.min(STRETCHES.length - 1, Math.floor(n * STRETCHES.length)))],
     r = roll(1);
+  if (stone) {
+    const size = 0.6 + 0.6 * r;
+    return { key: 'land_plains/fieldstones', kind: p.kind, sx: size, sy: size };
+  }
   let id: string = r < 0.42 ? own[0] : r < 0.68 ? own[1] : r < 0.88 ? own[2] : own[3];
   if (p.kind === 'poplar' && roll(2) < 0.12) id = `poplar_${p.variant}`;
   // a wide spread of ages, more young than old ones, and none quite the shape of the next

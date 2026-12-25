@@ -258,7 +258,8 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
       const u = 1.4 + (k % 4) * 1.7,
         v = 1.5 + Math.floor(k / 4) * 1.9 + (hash2(p.own, k, 5413) - 0.5) * 0.3,
         [x, y] = p.along ? [p.x0 + u, p.y0 + v] : [p.x0 + v, p.y0 + u];
-      if (edgeOf(p, x, y) > 0.8 && hash2(p.own, k, 5417) < 0.8) put({ id: 'stack', x, y });
+      if (edgeOf(p, x, y) > 0.8 && pathAt(seed, x, y) > 0.55 && hash2(p.own, k, 5417) < 0.8)
+        put({ id: 'stack', x, y });
     }
   bounds.set(p, out);
   return out;
