@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import props from '../../../public/assets/props.json';
 import wood from '../../../public/assets/land_forest.json';
-import { generateMap } from '../../world/mapgen';
-import { Biome, climateAtIndex } from '../../world/tiles';
+import { emptyMap, generateMap } from '../../world/mapgen';
+import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { isTree } from '../assetScale';
-import { WOOD_TREES, woodAt, woodland, woodsAt } from './woods';
+import { WOOD_TREES, atRim, woodAt, woodland, woodsAt } from './woods';
 
 describe('the woods', () => {
   it('stand in stretches: a tile beside one of a wood is nearly always of the same', () => {
@@ -50,5 +50,16 @@ describe('the woods', () => {
       }
     }
     expect(trees).toBeGreaterThan(50);
+  });
+
+  it('shows no stump where a wood ends, on either side, and those within and far out', () => {
+    const map = emptyMap(3, 12, 12, Terrain.Grass),
+      stump = { kind: 'stump' as const, variant: 0, ox: 0, oy: 0 };
+    for (let y = 0; y < 12; y++)
+      for (let x = 0; x < 6; x++) map.terrain[y * 12 + x] = Terrain.Forest;
+    expect([2, 4, 5, 6, 7, 9].map((x) => atRim(map, x, 5, stump))).toEqual([
+      ...[false, false, true, true, false, false],
+    ]);
+    expect(atRim(map, 5, 5, { ...stump, kind: 'fern' })).toBe(false);
   });
 });

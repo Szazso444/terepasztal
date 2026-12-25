@@ -8,6 +8,7 @@ import { Sprite, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
+import { standing } from './cutout';
 import { isTree } from './assetScale';
 import { Floaters, floats, type FloatHost } from './boatView';
 import { seaCovers } from './edgeCoast';
@@ -131,6 +132,8 @@ const BURNS: Readonly<
   // the window of the forester's hut, and the mouth of the charcoal kiln
   'land_forest/hut': { x: 11, y: -11, tint: 0xffc36a, glow: 0.3, pool: 1.7 },
   'land_forest/kiln': { x: -10, y: -2, tint: 0xff8a3a, glow: 0.3, pool: 1.5 },
+  'land_stone/stone_hut': { x: -9, y: -7, tint: 0xffc36a, glow: 0.2, pool: 1 },
+  'land_stone/adit': { x: 1, y: -12, tint: 0xffb257, glow: 0.2, pool: 0.9 },
 };
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
@@ -350,8 +353,7 @@ export class RiverBanks {
   private sprite(key: string, at: { x: number; y: number }, parent: Container, scale = 1) {
     if (!this.host.atlas.has(key)) return null;
     const f = this.host.atlas.get(key);
-    const s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
+    const s = standing(f);
     s.position.set(Math.round(at.x), Math.round(at.y));
     if (scale !== 1) s.scale.set(scale);
     s.cullable = true;

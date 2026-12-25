@@ -84,6 +84,20 @@ const ROOTED: readonly Foot[] = [
     skirt: true,
   },
 ];
+/** The grass a pool's colour was chosen on, by season: what of its light the shade leaves is worked out from it. */
+const LIT: Readonly<Record<Season, readonly [number, number, number]>> = {
+  spring: [122, 144, 58],
+  summer: [130, 140, 58],
+  autumn: [148, 138, 62],
+  winter: [214, 220, 226],
+};
+/** What the shade `tone` leaves of red, green and blue. */
+export const leftBy = (season: Season, tone: number) =>
+  LIT[season].map((v, c) => Math.min(1, (0.86 * ((tone >> (16 - c * 8)) & 255)) / v));
+
+/** Every picture of a tree the open land shows (fieldTrees.ts, woods.ts): one in a mown parcel keeps a ring of grass. */
+export const TREE =
+  /^(props\/(oak|tree|beech|maple|apple|poplar|birch)|land_forest\/(oak_|beech_|birch_|maple_))/;
 /** Widths of the pictures, world px (assets/source/land-under/pieces.json). */
 const POOL = 60,
   COLLAR = 40,
@@ -101,6 +115,8 @@ export interface UnderPiece {
   alpha: number;
   /** it lies on the ground; else it stands just before what it belongs to */
   flat: boolean;
+  /** a pool of shade, which the ground's painter lays down (shade.ts): half its width and height, world px */
+  pool?: readonly [number, number];
 }
 
 /**
@@ -144,7 +160,7 @@ export function underOf(
     roll = (k: number) => hash2(wx + k, wy - k * 3, map.seed + 5601),
     out: UnderPiece[] = [];
   // a tree in a meadow under the scythe keeps the grass at its foot
-  const tree = /^props\/(oak|tree|beech|maple|apple|poplar|birch)/.test(key),
+  const tree = TREE.test(key),
     ring = tree && !!parcelAt(map.seed, x + map.originX, y + map.originY, -0.4);
   if (even && foot.pool) {
     const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1));
@@ -157,6 +173,7 @@ export function underOf(
       tint: tone.pool,
       alpha: tone.cover,
       flat: true,
+      pool: [k * POOL * 0.5, k * POOL * 0.29],
     });
   }
   if (ring) {

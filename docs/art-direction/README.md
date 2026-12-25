@@ -98,6 +98,11 @@ Cover all terrain frame families: `grass`, `forest`, `rock`, `hillcut`, `sand`, 
 and three hill/mountain/void variants present in the catalog.
 
 - **Rock / mountain:** rock is low exposed stone; mountains have unmistakable raised mass.
+  A step that breaks out in rock is built of separate stones drawn by code
+  (`src/render/land/outcrop.ts`): light top, half-lit face, dark face, dark joints, turf hanging over and grass at the
+  foot. On green hills rock is an accent, on mountains the rule, and it never changes a height. A
+  turf bank runs through the middle of the tiles' zigzag, inside the bank's width
+  (`src/render/softBank.ts`), in tones near the meadow's own (`land/bank.ts`).
   Preserve impassability and elevation anchors. Hillcut is flattened earth, not a second hill.
 - **Shore joins:** redesign with shared edge coordinates. Blend masks are a proposed renderer
   extension, not a reason to paint arbitrary coastlines into every water tile. Test all neighbour

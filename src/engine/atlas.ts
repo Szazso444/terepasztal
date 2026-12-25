@@ -9,6 +9,8 @@ export interface FrameDef {
   h: number;
   ax: number;
   ay: number;
+  /** see `FrameInfo` */
+  cut?: readonly number[];
 }
 export interface AtlasImage {
   image: HTMLCanvasElement | HTMLImageElement;
@@ -65,6 +67,8 @@ export interface FrameInfo {
   anchorY: number;
   w: number;
   h: number;
+  /** how far its paint reaches left and right, in bands from top to bottom (render/cutout.ts) */
+  cut?: readonly number[];
 }
 
 /**
@@ -368,6 +372,7 @@ export class AtlasRegistry {
         anchorY: f.ay / f.h,
         w: f.w / resolution,
         h: f.h / resolution,
+        ...(f.cut && { cut: f.cut }),
       });
       this.framesVersion++;
     }

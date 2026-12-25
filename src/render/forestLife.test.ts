@@ -4,11 +4,10 @@ import { Biome, Terrain, climateAtIndex } from '../world/tiles';
 import { clearing, puffAt, shaftLight } from './forestLife';
 
 describe('the light in the woods', () => {
-  it('is gone at night, faint at noon and strongest while the sun is low', () => {
-    for (const h of [0, 2, 4, 21.5, 23]) expect(shaftLight(h), `${h}`).toBe(0);
-    expect(shaftLight(12)).toBeGreaterThan(0);
-    expect(shaftLight(18.4)).toBeGreaterThan(shaftLight(12) * 3);
-    expect(shaftLight(6.6)).toBeGreaterThan(shaftLight(12) * 3);
+  it('is there while the sun is low, and neither at night nor at noon', () => {
+    for (const h of [0, 2, 4, 11, 12, 14, 21.5, 23]) expect(shaftLight(h), `${h}`).toBe(0);
+    expect(shaftLight(18.4)).toBeGreaterThan(0.9);
+    expect(shaftLight(6.6)).toBeGreaterThan(0.7);
     for (let h = 0; h < 24; h += 0.05) {
       expect(shaftLight(h)).toBeLessThanOrEqual(1);
       expect(Math.abs(shaftLight(h + 0.05) - shaftLight(h))).toBeLessThan(0.21);
