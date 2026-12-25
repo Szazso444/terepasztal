@@ -28,9 +28,10 @@ const RAMP: readonly RGB[] = [
   [234, 223, 200],
 ];
 
-/** The share of the steps, by how many levels they are, that break out in rock: on stony land, else. */
+/** The share of the steps, by how many levels they are, that break out in rock: on stony land, else.
+ * The noise they are held against has tails, so a share near 0 leaves a few of them. */
 const STONY = [0, 0.24, 0.7, 0.86, 0.93],
-  GREEN = [0, 0.06, 0.45, 0.94, 1.1];
+  GREEN = [0, -0.04, 0.45, 0.94, 1.1];
 /** Tiles across a run of rock and the gap to the next, about. */
 const RUN = 5;
 /** How far out and how far back (tiles from the line between two tiles) the rock of a step reaches. */
@@ -332,7 +333,7 @@ export class Outcrops {
       const at = b.front ?? b.plan,
         x = at.reduce((q, p) => q + p[0], 0) / at.length,
         y = at.reduce((q, p) => q + p[1], 0) / at.length;
-      this.items.push({ depth: x + y, order, draw: () => this.draw(b, map) });
+      this.items.push({ depth: x + y, order, draw: () => this.draw(b) });
     };
     // between the shared points it is broken into planes: some stand out, and here and there a deep
     // crack runs down between two of them
@@ -589,7 +590,7 @@ export class Outcrops {
   }
 
   /** Draws a body: the turf's contact, its sides that are seen, its top, and the grass at its foot. */
-  private draw(b: Body, map: LandscapeMap) {
+  private draw(b: Body) {
     const { z0, seed } = b,
       // the way round that has the way out on its right
       turns = b.plan.reduce((sum, [x, y], i) => {

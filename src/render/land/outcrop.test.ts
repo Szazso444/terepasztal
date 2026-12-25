@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
-import { buildRelief, reliefHeight } from '../terrainRelief';
+import { buildRelief } from '../terrainRelief';
 import { Outcrops, rockiness } from './outcrop';
 
 /** A stony plateau `rise` levels up in the middle of level ground. */
-function plateau(rise: number, biome: Biome = Biome.Mountain): GameMap {
-  const map = emptyMap(5, 40, 40);
+function plateau(rise: number, biome: Biome = Biome.Mountain, seed = 5): GameMap {
+  const map = emptyMap(seed, 40, 40);
   map.generatedLevel = new Uint8Array(40 * 40);
   for (let y = 10; y < 30; y++)
     for (let x = 10; x < 30; x++) {
@@ -26,17 +26,10 @@ function paint(map: GameMap, x: number, y: number, free = (_: number) => true) {
     width = 16 * 32 + 8,
     height = 16 * 16 + 112,
     out = [0, 0, 0];
-  stones.begin(
-    map,
-    relief,
-    { x, y, w: 8, h: 8 },
-    { left, top, width, height, scale: 1 },
-    (a, b) => reliefHeight(map, relief, a, b),
-    free,
-  );
+  stones.begin(map, relief, { x, y, w: 8, h: 8 }, { left, top, width, height, scale: 1 }, free);
   const at = (X: number, Y: number) => {
     const p = (Y - top) * width + X - left;
-    if (!stones.rock(p)) return `${stones.light(p)}`;
+    if (!stones.rock(p)) return `${stones.turf(p)} ${stones.green(p)}`;
     stones.colour(p, out);
     return out.join();
   };
@@ -52,7 +45,7 @@ const steps = (map: GameMap) => {
       [29, n, 0],
       [n, 29, 1],
     ] as const)
-      out.push(rockiness(map, levels, { x, y, axis, lo: 0, hi: 0 }));
+      out.push(rockiness(map, levels[y * 40 + x], { x, y, axis }));
   return out;
 };
 
@@ -79,13 +72,16 @@ describe('the stones of a step', () => {
   });
 
   it('stand on most tall steps of a mountain, on few low ones, and seldom on a green hill', () => {
-    const share = (map: GameMap) => {
-      const list = steps(map);
+    // rock comes in runs, so one plateau has few of them: the share is that of a dozen worlds
+    const share = (rise: number, biome?: Biome) => {
+      const list = Array.from({ length: 12 }, (_, seed) =>
+        steps(plateau(rise, biome, seed)),
+      ).flat();
       return list.filter((v) => v > 0).length / list.length;
     };
-    const tall = share(plateau(3)),
-      low = share(plateau(1)),
-      green = share(plateau(1, Biome.Plains));
+    const tall = share(3),
+      low = share(1),
+      green = share(1, Biome.Plains);
     expect(tall).toBeGreaterThan(0.6);
     expect(low).toBeLessThan(tall);
     expect(green).toBeLessThan(0.2);
@@ -99,6 +95,27 @@ describe('the stones of a step', () => {
     }
     expect(paint(plateau(3), 24, 16).rock).toBeGreaterThan(500);
     expect(paint(plateau(3), 24, 16, () => false).rock).toBe(0);
+  });
+
+  it('leave the ice alone, and are bare where it has cut into them', () => {
+    const map = plateau(2);
+    for (let n = 9; n < 31; n++) map.terrain[n * 40 + 29] = Terrain.Ice;
+    expect(rockiness(map, 2, { x: 28, y: 20, axis: 0 })).toBeGreaterThan(0);
+    expect(rockiness(map, 2, { x: 29, y: 29, axis: 1 })).toBeLessThan(0);
+  });
+
+  it('are broken by turf: it hangs over the edge and grows on the ledges', () => {
+    const { at, left, top, width, height } = paint(plateau(3), 24, 24);
+    let green = 0,
+      rock = 0;
+    for (let Y = top; Y < top + height; Y++)
+      for (let X = left; X < left + width; X++) {
+        const c = at(X, Y);
+        if (c.includes(',')) rock++;
+        else if (c.endsWith('true')) green++;
+      }
+    expect(green / (rock + green)).toBeGreaterThan(0.12);
+    expect(green / (rock + green)).toBeLessThan(0.6);
   });
 
   it('have a light top, a face in half light and a dark one', () => {
