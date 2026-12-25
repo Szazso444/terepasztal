@@ -147,13 +147,13 @@ const heads = (bloom: RGB, green: RGB = [112, 134, 54]): Ramp => [
   [172, 176, 80],
   bloom,
 ];
-/** The flowers of a meadow by `BLOOMS` (meadows.ts): their stroke and their colour. */
-const FLOWERS: readonly (readonly [string, RGB])[] = [
-  ['bloom', [240, 206, 74]],
-  ['bloom', [240, 238, 222]],
-  ['spires', [142, 112, 188]],
-  ['bloom', [204, 84, 58]],
-  ['bloom', [122, 142, 200]],
+/** The flowers of a meadow by `BLOOMS` (meadows.ts): their stroke, their colour and how thick they stand. */
+const FLOWERS: readonly (readonly [string, RGB, number])[] = [
+  ['bloom', [232, 198, 72], 1],
+  ['bloom', [224, 222, 200], 0.7],
+  ['spires', [142, 112, 188], 1],
+  ['bloom', [204, 84, 58], 1],
+  ['bloom', [122, 142, 200], 1],
 ];
 const TALL_GREEN: Ramp = [
     [52, 76, 34],
@@ -220,20 +220,34 @@ export const plains: LandBook = (season) => {
     flower = spring ? 0.52 : summer ? 0.6 : autumn ? 0.12 : 0,
     stray = spring ? 0.2 : summer ? 0.12 : 0,
     tall = spring ? TALL_GREEN : summer ? TALL_GREEN : autumn ? TALL_RIPE : TALL_DRY,
-    // a heart where they stand close, a rim where they thin out; two tones and three sizes of each
-    bloom = FLOWERS.flatMap(([shape, colour], kind): StrokeUse[] =>
-      [0.68, 0.32].map((part, tone) => ({
+    // drifts with green between, close in the heart; two tones and three sizes of each
+    drift = (s: Spot) =>
+      (surfaceNoise(s.wx / 2.1 + s.wy / 6, s.wy / 1.1, 5441) - 0.5) * 2.7 +
+      (surfaceNoise(s.wx / 0.7, s.wy / 0.7, 5443) - 0.5) * 0.9,
+    bloom = FLOWERS.flatMap(([shape, colour, thick], kind): StrokeUse[] =>
+      [0.62, 0.38].map((part, tone) => ({
         shape,
         share: (s) => {
           const at = bloomAt(s.seed, s.wx, s.wy);
           if (at.bloom !== kind) return 0;
-          const clump = surfaceNoise(s.wx / 1.5, s.wy / 1.5, 5441) - 0.5;
-          return part * flower * unit(0.12 + at.deep * 1.7 + clump * 1.9);
+          return part * flower * thick * unit(0.02 + at.deep * 1.25 + drift(s));
         },
-        ramp: heads(tone ? (colour.map((c) => c * 0.82) as unknown as RGB) : colour),
+        ramp: heads(tone ? (colour.map((c) => c * 0.8) as unknown as RGB) : colour),
         size: tone ? [0.6, 0.9] : [0.75, 1.25],
       })),
-    );
+    ),
+    // single ones run out into the grass round a meadow
+    strays = FLOWERS.map(([shape, colour, thick], kind): StrokeUse => ({
+      shape,
+      share: (s) => {
+        const at = bloomAt(s.seed, s.wx, s.wy);
+        return at.bloom !== kind || at.deep < -0.7
+          ? 0
+          : 0.2 * flower * thick * unit(0.75 + at.deep * 1.5 + drift(s) * 0.6);
+      },
+      ramp: heads(colour),
+      size: [0.6, 0.95],
+    }));
   return {
     light: 2,
     layers: [
@@ -243,6 +257,7 @@ export const plains: LandBook = (season) => {
         grain: 0.55,
         blades: 0.16,
         body: [
+          ...strays,
           { shape: 'sward', share: 0.44, ramp: MEADOW, size: [0.8, 1.2], cover: 0.85 },
           { shape: 'sward', share: 0.16, ramp: LUSH, size: [0.8, 1.1], gather: 1.3, cover: 0.7 },
           { shape: 'sward', share: 0.12, ramp: STRAW, size: [0.8, 1], gather: 1.1, cover: 0.75 },
@@ -370,7 +385,7 @@ export const plains: LandBook = (season) => {
       {
         // a meadow in flower, one kind to a meadow
         surface: Material.Grass,
-        tone: autumn ? [150, 142, 60] : [104, 132, 54],
+        tone: autumn ? [150, 142, 60] : [118, 139, 55],
         grain: 0.6,
         blades: 0.1,
         fray: 1.3,

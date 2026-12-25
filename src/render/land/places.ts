@@ -168,6 +168,7 @@ export const FAR_LAND = /^land_plains\/(hedge|lime|willow|tree_young|fold)/;
 
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
+  'land_under/uncut',
   ...LOW_LAND,
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.places.flatMap((p) => p.pieces.map((q) => q.id))),
 ]);
@@ -381,6 +382,44 @@ export function placeNear(map: GameMap, x: number, y: number) {
   return list[i] === 2;
 }
 
+/** The grass a plough leaves round a field, with stalks of grain gone astray in it. */
+const BALK = 'land_under/uncut';
+const grain = (map: GameMap, x: number, y: number) =>
+  inside(map, x, y) && !!map.props.get(y * map.w + x)?.some((p) => p.kind === 'wheat');
+/**
+ * What hides the steps of a grain field's tiles and the bare ground under its edge: uncut grass along
+ * every side of tile (x, y) that ends the field, standing before it on the camera's sides.
+ */
+function balkAt(map: GameMap, x: number, y: number): IslePiece[] {
+  const out: IslePiece[] = [];
+  if (!grain(map, x, y)) return out;
+  const wx = x + map.originX,
+    wy = y + map.originY;
+  [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ].forEach(([dx, dy], side) => {
+    if (grain(map, x + dx, y + dy)) return;
+    const roll = (k: number) => hash2(wx * 5 + k, wy * 5 - k, map.seed + 3089 + side);
+    for (let k = 0; k < 2; k++) {
+      // now and then the grain itself comes to the edge
+      if (roll(k) < 0.14) continue;
+      const along = (k - 0.5) * 0.52 + (roll(3 + k) - 0.5) * 0.3,
+        off = 0.36 + 0.13 * roll(6 + k);
+      out.push({
+        ...{ id: BALK, foam: false, scale: 0.55 + 0.4 * roll(9 + k) },
+        x: x + dx * off + (dx ? 0 : along),
+        y: y + dy * off + (dy ? 0 : along),
+        ...(roll(12 + k) < 0.5 && { flip: true }),
+        ...(side > 1 && { flat: true }),
+      });
+    }
+  });
+  return out;
+}
+
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   const book = bookAt(map, x, y);
@@ -471,6 +510,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       });
     }
   }
+  for (const p of balkAt(map, x, y)) if (free(p.x, p.y, 0.02)) out.push(p);
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
