@@ -98,7 +98,9 @@ describe('river banks', () => {
         !/_(shade|foam)$/.test(k) &&
         !LAND_PICTURES.has(k) &&
         !LOW_ISLE.has(k) &&
-        !WATER_LIFE.has(k.slice(6)),
+        !WATER_LIFE.has(k.slice(6)) &&
+        // the desert has its own pictures now (land_desert); these are left in the atlas
+        !/_low$|agave|thornbush|sandstone/.test(k),
     );
     const unused = shipped.filter((k) => !used.has(k.slice(6)));
     expect(unused).toEqual([]);

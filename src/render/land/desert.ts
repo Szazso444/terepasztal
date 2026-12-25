@@ -390,7 +390,7 @@ export const desert: LandBook = (season) => {
         grain: 0.7,
         rim: -0.9,
         fray: 0.5,
-        lies: (s) => Math.min((0.62 - at(s).oasis) * 2.4, open(s) * 3 - 1.4),
+        lies: (s) => (0.62 - at(s).oasis) * 2.4,
         finds: [{ shape: 'glint', share: 0.5, ramp: GLINT, size: [0.7, 1.1] }],
       },
     ],
