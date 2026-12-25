@@ -58,6 +58,11 @@ const SUN = (() => {
     l = Math.hypot(...v);
   return v.map((n) => n / l);
 })();
+/** The light on ground, by how far it faces the sun; that on level ground, and how warm it is. */
+const levelLight = (sun: number) => 0.44 + 0.76 * Math.max(0, sun),
+  warmth = (shade: number) => Math.max(-1, Math.min(1, (shade - 0.95) / 0.35)),
+  LEVEL = levelLight(SUN[2]),
+  WARM_LEVEL = warmth(LEVEL);
 /** How the light warms and the shade cools a colour, per channel. */
 const LIT: RGB = [1.06, 1.0, 0.9],
   SHADED: RGB = [0.98, 0.86, 0.9];
@@ -97,8 +102,6 @@ export class MesaRock {
   private cols = 0;
   private rows = 0;
   private ceiling = 0;
-  /** how much of the point last painted is wall */
-  wall = 0;
   /** per pixel of the chunk: how far down the picture's depth it lies (0: not the mesa's), and its wall */
   private depth = new Float32Array(0);
   private walls = new Float32Array(0);
@@ -174,22 +177,44 @@ export class MesaRock {
     const { map, relief } = this,
       { tiles, style } = relief,
       { w, h } = map;
+    const plain = !relief.rails?.size && !relief.lift;
     let z = this.ceiling;
     while (z > 0) {
       const x = bx + z / 32,
         y = by + z / 32,
         i = Math.floor(x),
         j = Math.floor(y);
-      if (i >= 0 && j >= 0 && i + 1 < w && j + 1 < h) {
+      if (plain && i >= 0 && j >= 0 && i + 1 < w && j + 1 < h) {
         const k = j * w + i,
-          cap = Math.max(tiles![k], tiles![k + 1], tiles![k + w], tiles![k + w + 1]) * style.step;
-        if (cap + 0.01 < z && !relief.rails?.size && !relief.lift) {
-          // nothing in this cell reaches the ray here: on to where it leaves the cell, or meets it
-          z = Math.max(cap, z - 32 * Math.min(x - i, y - j) - 0.01);
+          a = tiles![k],
+          b = tiles![k + 1],
+          c = tiles![k + w],
+          d = tiles![k + w + 1],
+          cap = Math.max(a, b, c, d) * style.step,
+          // the ray leaves the cell this far down
+          out = z - 32 * Math.min(x - i, y - j) - 0.01;
+        if (a === b && b === c && c === d) {
+          // level ground: met at its height, or not in this cell
+          if (cap > out) return Math.min(cap, z);
+          z = out;
+          continue;
+        }
+        if (cap + 0.01 < z) {
+          z = Math.max(cap, out);
           continue;
         }
       }
-      if (this.height(x, y) > z) break;
+      // the nearest point tells whether the wall is near enough to be looked at closely
+      const col = Math.round((x - this.hx) * FINE),
+        row = Math.round((y - this.hy) * FINE);
+      if (
+        col < 0 ||
+        row < 0 ||
+        col >= this.cols ||
+        row >= this.rows ||
+        this.node(col, row) > z - 3
+      )
+        if (this.height(x, y) > z) break;
       z -= 0.8;
     }
     if (z <= 0) return 0;
@@ -208,6 +233,15 @@ export class MesaRock {
    * the light it stands in. `p` is its pixel in the chunk, `red` how much of the ground is red sand.
    */
   paint(p: number, x: number, y: number, z: number, color: number[], red: number) {
+    this.any = true;
+    this.depth[p] = x + y + 8;
+    if (this.level(x, y)) {
+      this.walls[p] = 0;
+      const top = 0.62 * red * unit((z - 4) / 8);
+      for (let c = 0; c < 3; c++)
+        color[c] = (color[c] + (TOP[c] - color[c]) * top) * (1 + (LIT[c] - 1) * WARM_LEVEL);
+      return LEVEL;
+    }
     const { map } = this,
       wx = x + map.originX,
       wy = y + map.originY,
@@ -220,9 +254,6 @@ export class MesaRock {
       foot = this.foot(x, y, z),
       l = Math.hypot(gx, gy, TILE_SIDE_PX),
       sun = (-gx * SUN[0] - gy * SUN[1] + TILE_SIDE_PX * SUN[2]) / l;
-    this.wall = wall;
-    this.any = true;
-    this.depth[p] = x + y + 8;
     this.walls[p] = wall;
     // level ground high up is pale; the skirt is loose red stone
     const loose = foot > 0 ? unit((foot - 0.6 * skirtFrom(wx, wy)) / 3) * (1 - wall) : 0,
@@ -255,19 +286,28 @@ export class MesaRock {
       }
     }
     // the light, and the dark of a cleft and of the wall's foot
-    const level = 0.44 + 0.76 * Math.max(0, sun),
+    const level = levelLight(sun),
       // a wall's light goes by the way it faces: the left is lit, the right in a warm shade
       side = (gy - gx) / Math.max(1, Math.hypot(gx, gy)),
       face = 0.88 - 0.26 * side + 0.02 * Math.max(0, -side);
     let shade = level + (face - level) * wall;
     shade *= 1 - 0.5 * cleft * cleft * wall;
     shade *= (1 - 0.2 * loose * unit(foot / 9)) * (1 - 0.12 * low);
-    const warm = Math.max(-1, Math.min(1, (shade - 0.95) / 0.35));
+    const warm = warmth(shade);
     for (let c = 0; c < 3; c++)
       color[c] *= warm > 0 ? 1 + (LIT[c] - 1) * warm : 1 - (SHADED[c] - 1) * warm;
     return shade;
   }
 
+  /** Whether all the ground between the four tiles round map point (x, y) is level. */
+  private level(x: number, y: number) {
+    const { tiles, rails, lift } = this.relief,
+      w = this.map.w,
+      k = Math.floor(y) * w + Math.floor(x),
+      t = tiles!;
+    if (rails?.size || lift) return false;
+    return t[k] === t[k + 1] && t[k] === t[k + w] && t[k] === t[k + w + 1];
+  }
   /** World px from height `z` at map point (x, y) up to the level its wall climbs to. */
   private under(x: number, y: number, z: number) {
     const { tiles, style } = this.relief,
