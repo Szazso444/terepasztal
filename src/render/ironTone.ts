@@ -4,7 +4,6 @@ import {
   RendererType,
   RenderTexture,
   Shader,
-  type ImageSource,
   type Renderer,
   type TextureSource,
   UniformGroup,
@@ -143,7 +142,7 @@ export function isStockPage(page: string) {
 
 export class IronTone {
   /** What each toned sheet was made from, to make it again when the graphics context is lost. */
-  private readonly made = new Map<RenderTexture, ImageSource>();
+  private readonly made = new Map<RenderTexture, TextureSource>();
   private readonly season = new UniformGroup({ uWinter: { value: 0, type: 'f32' } });
   /**
    * Takes over a sheet that is to be drawn again, to do it in its turn; false leaves it to be done
@@ -156,7 +155,7 @@ export class IronTone {
   }
 
   /** The sheet to draw `page` from: toned when it holds vehicles, `source` itself when not. */
-  tone(page: string, source: ImageSource): TextureSource {
+  tone(page: string, source: TextureSource): TextureSource {
     if (!isStockPage(page) || this.renderer.type !== RendererType.WEBGL) return source;
     const target = RenderTexture.create({
       width: source.pixelWidth,
@@ -202,7 +201,7 @@ export class IronTone {
     }
   }
 
-  private draw(target: RenderTexture, source: ImageSource) {
+  private draw(target: RenderTexture, source: TextureSource) {
     const { width: w, height: h } = target;
     const shader = Shader.from({
       gl: { vertex: VERTEX, fragment: FRAGMENT, name: 'iron-tone' },

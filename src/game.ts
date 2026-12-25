@@ -119,6 +119,7 @@ import { SeasonCoat } from './render/seasonCoat';
 import { TrainRenderer } from './render/trainRenderer';
 import { VehicleTextures } from './engine/vehicleTextures';
 import { canCutLevels } from './engine/mipLevels';
+import { BitmapSheets } from './engine/bitmapSheets';
 import { TrainShadows } from './render/trainShadow';
 import { FollowCamera } from './ui/followCamera';
 import { frameShift } from './ui/dockFraming';
@@ -1439,6 +1440,8 @@ export class Game implements UiHost {
       const vehicles = new VehicleTextures(this.app.renderer as WebGLRenderer);
       this.vehicleTextures = vehicles;
       this.atlas.pager = vehicles;
+      const bitmaps = new BitmapSheets(this.app.renderer as WebGLRenderer);
+      if (await bitmaps.matchesElement().catch(() => false)) vehicles.bitmaps = bitmaps;
       iron.defer = (target, draw, lost) => vehicles.defer(target, draw, lost);
     }
     await this.atlas.load(

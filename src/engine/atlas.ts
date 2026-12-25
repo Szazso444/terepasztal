@@ -54,6 +54,12 @@ export interface PageSource {
 }
 
 /**
+ * Makes the finished picture of a page. `from` holds its texels already (premultiplied, as the
+ * image's upload would give them), to use in place of the image.
+ */
+export type MakePicture = (page: AtlasImage, file: string, from?: TextureSource) => TextureSource;
+
+/**
  * Loads the pages of vehicles in its own order, several at once, and keeps their pictures on the card as they are
  * needed (`vehicleTextures.ts`).
  */
@@ -63,7 +69,7 @@ export interface PagePager {
     stem: string,
     files: string[],
     read: (file: string) => Promise<AtlasImage | string>,
-    make: (page: AtlasImage, file: string) => TextureSource,
+    make: MakePicture,
   ): Promise<PageSource[] | string>;
   /** the vehicle's pages are released */
   drop(stem: string): void;
@@ -168,7 +174,7 @@ export class AtlasRegistry {
    * returns is what they use. The game sets it, for the tone of the rolling stock and the seasons.
    */
   tone:
-    ((page: string, source: ImageSource, frames: AtlasImage['frames']) => TextureSource) | null =
+    ((page: string, source: TextureSource, frames: AtlasImage['frames']) => TextureSource) | null =
     null;
 
   constructor(
@@ -388,13 +394,15 @@ export class AtlasRegistry {
   }
 
   /** What an atlas' frames are drawn from: its image, finished by `tone` when it is a file's. */
-  private picture(atlas: AtlasImage, file?: string): TextureSource {
+  private picture(atlas: AtlasImage, file?: string, from?: TextureSource): TextureSource {
     const resolution = atlas.resolution ?? 1;
-    const image = new ImageSource({
-      resource: atlas.image,
-      scaleMode: resolution > 1 || atlas.smooth ? 'linear' : 'nearest',
-      autoGenerateMipmaps: resolution > 1,
-    });
+    const image =
+      from ??
+      new ImageSource({
+        resource: atlas.image,
+        scaleMode: resolution > 1 || atlas.smooth ? 'linear' : 'nearest',
+        autoGenerateMipmaps: resolution > 1,
+      });
     return (file !== undefined && this.tone?.(file, image, atlas.frames)) || image;
   }
 
@@ -450,7 +458,7 @@ export class AtlasRegistry {
   /** A vehicle's pages with their pictures, or why one is missing. */
   private async vehiclePages(stem: string, v: VehiclePages): Promise<PageSource[] | string> {
     const read = (file: string) => this.tryLoadFile(file);
-    const make = (page: AtlasImage, file: string) => this.picture(page, file);
+    const make: MakePicture = (page, file, from) => this.picture(page, file, from);
     if (this.pager) return this.pager.load(stem, v.pages, read, make);
     const pages = await Promise.all(v.pages.map(read));
     const failed = pages.find((p) => typeof p === 'string');

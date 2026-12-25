@@ -1,6 +1,7 @@
 import type { TextureSource, WebGLRenderer } from 'pixi.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AtlasImage, PageSource } from './atlas';
+import type { BitmapSheets } from './bitmapSheets';
 import { DROP_AFTER_MS, STANDIN_LEVEL, VIEW_MARGIN } from './residency';
 import { APPLY_BUDGET_MS, SHEETS_AHEAD, VehicleTextures } from './vehicleTextures';
 
@@ -160,6 +161,68 @@ describe('the loading of vehicle sheets', () => {
     expect(await result).toBe('missing');
     expect(make.mock.calls.length).toBeLessThan(2);
     expect(made).toEqual([]);
+  });
+});
+
+describe('sheets that go up from bitmaps', () => {
+  function bitmapWorld({ fails = false } = {}) {
+    const world = setup();
+    const closed: number[] = [],
+      drawn: number[] = [];
+    let n = 0;
+    world.textures.bitmaps = {
+      decode: async () => {
+        if (fails) throw new Error('no');
+        const id = ++n;
+        return { id, close: () => closed.push(id) } as unknown as ImageBitmap;
+      },
+      draw: (bitmap: ImageBitmap) => {
+        const id = (bitmap as unknown as { id: number }).id;
+        drawn.push(id);
+        const source = { destroyed: false, updateMipmaps: () => {}, destroy: () => {} };
+        levels.set(source as unknown as TextureSource, 0);
+        return source as unknown as TextureSource;
+      },
+    } as unknown as BitmapSheets;
+    return { ...world, closed, drawn };
+  }
+
+  it('are drawn from the bitmap decoded ahead, which is closed once used', async () => {
+    const { frame, load, closed, drawn, made } = bitmapWorld();
+    void load('a', ['a-1']);
+    await frame({ a: 0 });
+    expect([drawn, closed]).toEqual([[], []]);
+    await frame({ a: 0 });
+    expect([drawn, closed, made]).toEqual([[1], [1], ['a-1']]);
+  });
+
+  it('close the bitmap of a sheet given up before its turn', async () => {
+    const { frame, load, closed, drawn, textures } = bitmapWorld();
+    const pages = load('a', ['a-1']);
+    for (let i = 0; i < 3; i++) await frame({ a: 0 });
+    const source = ((await pages) as PageSource[])[0].source;
+    textures.defer(source, () => {}, false);
+    await frame({ a: 0 });
+    textures.drop('a');
+    await frame({ a: 0 });
+    expect(drawn).toEqual([1]);
+    expect(closed).toEqual([1, 2]);
+  });
+
+  it('go up from their image when a file does not decode', async () => {
+    const { frame, load, drawn, made } = bitmapWorld({ fails: true });
+    void load('a', ['a-1']);
+    for (let i = 0; i < 3; i++) await frame({ a: 0 });
+    expect([drawn, made]).toEqual([[], ['a-1']]);
+  });
+
+  it('are all drawn again after a new graphics context', async () => {
+    const { frame, load, textures, drawn } = bitmapWorld();
+    void load('a', ['a-1']);
+    for (let i = 0; i < 3; i++) await frame({ a: 0 });
+    textures.contextChange();
+    for (let i = 0; i < 3; i++) await frame({ a: 0 });
+    expect(drawn).toEqual([1, 2]);
   });
 });
 
