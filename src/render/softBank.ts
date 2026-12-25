@@ -14,7 +14,7 @@ const OWN = 0.16,
   SHARED = 0.4;
 /** Half the span of the smoothed mask over which the ground climbs. */
 const SPAN = 0.21,
-  STEEP = 0.1;
+  STEEP = 0.13;
 /** How far the edge wanders, in the mask's own measure. */
 const WANDER = 0.28;
 
