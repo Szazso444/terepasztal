@@ -230,9 +230,10 @@ export function hummock(px: number, py: number) {
       if (hash2(cx, cy, 2939) < 0.14) continue;
       const r = 0.36 + 0.3 * hash2(cx, cy, 2937),
         a = wx / HUMP - cx - 0.12 - 0.76 * hash2(cx, cy, 2931),
-        b = wy / HUMP - cy - 0.12 - 0.76 * hash2(cx, cy, 2933),
-        // longer one way than the other, each its own way
-        t = hash2(cx, cy, 2935) * 3.14,
+        b = wy / HUMP - cy - 0.12 - 0.76 * hash2(cx, cy, 2933);
+      if (a * a + b * b >= r * r) continue;
+      // longer one way than the other, each its own way
+      const t = hash2(cx, cy, 2935) * 3.14,
         c = Math.cos(t),
         s = Math.sin(t),
         d = Math.hypot(a * c + b * s, (b * c - a * s) * 1.4) / r;
@@ -259,29 +260,49 @@ export const wellDepth = (well: number, wx: number, wy: number) =>
 const SHORE = 0.3,
   WANDER = 0.34;
 /**
+ * What the rules ask again and again of one point of the painter's lattice, worked out once: how far up a
+ * hummock it lies, and the noise in its bank by a shore, in its border and in the broad light.
+ */
+const SIDE = 128,
+  at = new Float64Array(SIDE * SIDE * 2).fill(NaN),
+  facts = new Float64Array(SIDE * SIDE * 4);
+function factsOf({ wx, wy }: Spot) {
+  const k = (Math.round(wy * 6) & (SIDE - 1)) * SIDE + (Math.round(wx * 6) & (SIDE - 1)),
+    f = k * 4;
+  if (at[k * 2] === wx && at[k * 2 + 1] === wy) return f;
+  at[k * 2] = wx;
+  at[k * 2 + 1] = wy;
+  facts[f] = hummock(wx, wy);
+  facts[f + 1] = surfaceNoise(wx / 0.7, wy / 0.7, 2943);
+  facts[f + 2] = surfaceNoise(wx / 0.8, wy / 0.8, 2945);
+  facts[f + 3] = surfaceNoise(wx / 5, wy / 5, 2947);
+  return f;
+}
+const hump = (s: Spot) => facts[factsOf(s)];
+
+/**
  * The water in the ground's own rules: none by real water and none on the edge of a level. `strip`
  * is how much farther than the water its mud reaches toward those.
  */
-const open = (s: Spot, more: number, strip = 0) =>
-  Math.min(
-    (Math.max(depth(s, s.wx, s.wy), wellDepth(s.well, s.wx, s.wy)) + more) * 2,
+const open = (s: Spot, more: number, strip = 0) => {
+  const border = s.marsh + s.well * 0.5 - 0.42 + strip;
+  // well outside the marsh nothing more is asked
+  if (border < -0.6) return border * 4;
+  const f = factsOf(s);
+  return Math.min(
+    (Math.max(low(s) - facts[f] * 1.3, wellDepth(s.well, s.wx, s.wy)) + more) * 2,
     // a tree of the wood stands on its own ground
     (0.42 - s.grove + strip) * 4,
     (s.calm - 0.72 + strip) * 5,
-    (SHORE + s.well * 0.3 - s.shore - WANDER * surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2943) + strip) *
-      4,
-    (s.marsh +
-      s.well * 0.5 -
-      0.42 +
-      strip +
-      (surfaceNoise(s.wx / 0.8, s.wy / 0.8, 2945) - 0.5) * 0.3) *
-      4,
+    (SHORE + s.well * 0.3 - s.shore - WANDER * facts[f + 1] + strip) * 4,
+    (border + (facts[f + 2] - 0.5) * 0.3) * 4,
   );
+};
 /** Where a raft of duckweed floats. */
 const raft = (s: Spot) => s.mid * 0.8 - s.small * 0.7;
 /** The broad light: 1 in a wide stretch that lies to the sun, -1 in one of calm shade, some five tiles each. */
 const sunny = (s: Spot) =>
-  Math.max(-1, Math.min(1, (surfaceNoise(s.wx / 5, s.wy / 5, 2947) - 0.52) * 3.4 + s.mid * 0.3));
+  Math.max(-1, Math.min(1, (facts[factsOf(s) + 3] - 0.52) * 3.4 + s.mid * 0.3));
 const inside = (t: number) => Math.max(0, Math.min(1, t));
 
 /** What the bank between two levels wears: thick moss, so that the step shows. */
@@ -439,7 +460,7 @@ const WHITE: readonly Layer[] = [
     grain: 0.4,
     fray: 1.7,
     rim: -0.5,
-    lies: (s) => hummock(s.wx, s.wy) * 1.2 + s.small * 0.5 + s.form * 0.4 - 1.05,
+    lies: (s) => hump(s) * 1.2 + s.small * 0.5 + s.form * 0.4 - 1.05,
     body: [
       { shape: 'sward', share: 0.32, ramp: STRAW, size: [0.8, 1.2] },
       { shape: 'moss', share: 0.2, ramp: SNOW, size: [0.7, 1.1], gather: 1.2 },
@@ -472,7 +493,7 @@ const WHITE: readonly Layer[] = [
 ];
 
 /** The hummocks in the light. */
-const raise = (s: Spot) => hummock(s.wx, s.wy) * 0.8 * s.calm;
+const raise = (s: Spot) => hump(s) * 0.8 * s.calm;
 /** The rises lie to the sun, the pools' country in one calm shade. */
 const broad = (s: Spot) => sunny(s) * 0.55 * s.calm;
 
