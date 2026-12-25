@@ -226,14 +226,15 @@ const RUSSET: Ramp = [
     [50, 54, 40],
   ];
 const heads = (bloom: RGB): Ramp => [[34, 60, 34], [76, 106, 48], [136, 154, 70], bloom];
+/** How much open grass of another country is near: the wood gives way to it well before the border. */
+const abroad = (s: Spot) => s.grass - s.glade;
 /** A path the deer have trodden, 1 on it: along it moss and grass give way to leaves and earth. */
-const trail = (s: Spot) =>
-  s.glade < 0.2
-    ? 0
-    : Math.max(
-        0,
-        1 - Math.abs(surfaceNoise(s.wx / 8.5 + 2.1, s.wy / 8.5 - 6.3, 3331) - 0.5) / 0.032,
-      );
+const trail = (s: Spot) => {
+  const own = Math.max(0, Math.min(1, 1.3 - abroad(s) * 5));
+  if (!own) return 0;
+  const n = surfaceNoise(s.wx / 8.5 + 2.1, s.wy / 8.5 - 6.3, 3331);
+  return own * Math.max(0, 1 - Math.abs(n - 0.5) / 0.032);
+};
 /** How far out in the open it lies, 0 at the foot of a wood to 1 three tiles from it. */
 const out = (s: Spot) => Math.max(0, 1 - s.wood * 5);
 /** How much of the point lies under trees, 0 to 1. */
@@ -377,7 +378,7 @@ export const forest: LandBook = (season) => {
           const open = 1 - s.glade * 1.05 - s.wood * 1.35 - s.stone * 0.5 - s.marsh - s.water,
             glade = s.form * 1.3 + s.mid * 0.4 - s.wood * 3 - 0.56;
           return (
-            Math.max(open * 2.2 - 0.46, (s.grass - s.glade) * 2.1 - 0.42, glade) +
+            Math.max(open * 2.2 - 0.46, abroad(s) * 3.2 - 0.4, glade) +
             s.small * 0.3 -
             trail(s) * 0.9
           );
