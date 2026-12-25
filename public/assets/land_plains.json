@@ -1,0 +1,301 @@
+{
+  "resolution": 4,
+  "frames": {
+    "land_plains/fold": {
+      "x": 316,
+      "y": 4,
+      "w": 256,
+      "h": 185,
+      "ax": 128,
+      "ay": 110
+    },
+    "land_plains/fold_shade": {
+      "x": 1129,
+      "y": 309,
+      "w": 261,
+      "h": 77,
+      "ax": 121,
+      "ay": 7
+    },
+    "land_plains/lime": {
+      "x": 4,
+      "y": 4,
+      "w": 304,
+      "h": 297,
+      "ax": 156.9655172413793,
+      "ay": 271
+    },
+    "land_plains/lime_shade": {
+      "x": 592,
+      "y": 309,
+      "w": 297,
+      "h": 81,
+      "ax": 88.9655172413793,
+      "ay": 7
+    },
+    "land_plains/stile": {
+      "x": 136,
+      "y": 309,
+      "w": 124,
+      "h": 96,
+      "ax": 62,
+      "ay": 60
+    },
+    "land_plains/plough": {
+      "x": 4,
+      "y": 309,
+      "w": 124,
+      "h": 98,
+      "ax": 62,
+      "ay": 61
+    },
+    "land_plains/picnic": {
+      "x": 268,
+      "y": 309,
+      "w": 124,
+      "h": 93,
+      "ax": 62,
+      "ay": 51
+    },
+    "land_plains/sheep_graze": {
+      "x": 544,
+      "y": 415,
+      "w": 58,
+      "h": 54,
+      "ax": 29,
+      "ay": 39
+    },
+    "land_plains/horse_graze": {
+      "x": 496,
+      "y": 309,
+      "w": 88,
+      "h": 84,
+      "ax": 44,
+      "ay": 66
+    },
+    "land_plains/cow_lie": {
+      "x": 610,
+      "y": 415,
+      "w": 80,
+      "h": 54,
+      "ax": 40,
+      "ay": 33
+    },
+    "land_plains/sheep_up": {
+      "x": 698,
+      "y": 415,
+      "w": 58,
+      "h": 52,
+      "ax": 29,
+      "ay": 37
+    },
+    "land_plains/horse_up": {
+      "x": 400,
+      "y": 309,
+      "w": 88,
+      "h": 86,
+      "ax": 44,
+      "ay": 68
+    },
+    "land_plains/cow_up": {
+      "x": 204,
+      "y": 415,
+      "w": 82,
+      "h": 67,
+      "ax": 41,
+      "ay": 49
+    },
+    "land_plains/sheep_black": {
+      "x": 390,
+      "y": 415,
+      "w": 58,
+      "h": 56,
+      "ax": 29,
+      "ay": 41
+    },
+    "land_plains/cow_graze": {
+      "x": 1502,
+      "y": 309,
+      "w": 82,
+      "h": 75,
+      "ax": 41,
+      "ay": 57
+    },
+    "land_plains/hedge_y": {
+      "x": 1412,
+      "y": 4,
+      "w": 172,
+      "h": 129,
+      "ax": 86,
+      "ay": 73
+    },
+    "land_plains/hedge_x": {
+      "x": 1232,
+      "y": 4,
+      "w": 172,
+      "h": 129,
+      "ax": 86,
+      "ay": 73
+    },
+    "land_plains/rose": {
+      "x": 1398,
+      "y": 309,
+      "w": 96,
+      "h": 75,
+      "ax": 48,
+      "ay": 54
+    },
+    "land_plains/broom": {
+      "x": 897,
+      "y": 309,
+      "w": 96,
+      "h": 80,
+      "ax": 48,
+      "ay": 59
+    },
+    "land_plains/grass_sorrel": {
+      "x": 1668,
+      "y": 309,
+      "w": 92,
+      "h": 72,
+      "ax": 46,
+      "ay": 46
+    },
+    "land_plains/grass_silver": {
+      "x": 1768,
+      "y": 309,
+      "w": 92,
+      "h": 72,
+      "ax": 46,
+      "ay": 46
+    },
+    "land_plains/buttercups": {
+      "x": 1868,
+      "y": 309,
+      "w": 96,
+      "h": 70,
+      "ax": 48,
+      "ay": 40
+    },
+    "land_plains/yarrow": {
+      "x": 294,
+      "y": 415,
+      "w": 88,
+      "h": 67,
+      "ax": 44,
+      "ay": 41
+    },
+    "land_plains/sage": {
+      "x": 108,
+      "y": 415,
+      "w": 88,
+      "h": 68,
+      "ax": 44,
+      "ay": 43
+    },
+    "land_plains/thistle": {
+      "x": 1592,
+      "y": 309,
+      "w": 68,
+      "h": 74,
+      "ax": 34,
+      "ay": 57
+    },
+    "land_plains/fieldstones": {
+      "x": 4,
+      "y": 415,
+      "w": 96,
+      "h": 68,
+      "ax": 48,
+      "ay": 40
+    },
+    "land_plains/molehills": {
+      "x": 456,
+      "y": 415,
+      "w": 80,
+      "h": 54,
+      "ax": 40,
+      "ay": 25
+    },
+    "land_plains/willow": {
+      "x": 1800,
+      "y": 4,
+      "w": 132,
+      "h": 105,
+      "ax": 66,
+      "ay": 84
+    },
+    "land_plains/tree_young": {
+      "x": 836,
+      "y": 4,
+      "w": 132,
+      "h": 162,
+      "ax": 66,
+      "ay": 147
+    },
+    "land_plains/lark": {
+      "x": 764,
+      "y": 415,
+      "w": 48,
+      "h": 38,
+      "ax": 24,
+      "ay": 19
+    },
+    "land_plains/butterfly_white": {
+      "x": 916,
+      "y": 415,
+      "w": 40,
+      "h": 35,
+      "ax": 20,
+      "ay": 17.5
+    },
+    "land_plains/butterfly_yellow": {
+      "x": 868,
+      "y": 415,
+      "w": 40,
+      "h": 35,
+      "ax": 20,
+      "ay": 17.5
+    },
+    "land_plains/butterfly_blue": {
+      "x": 820,
+      "y": 415,
+      "w": 40,
+      "h": 36,
+      "ax": 20,
+      "ay": 18
+    },
+    "land_plains/worn_ring": {
+      "x": 1592,
+      "y": 4,
+      "w": 200,
+      "h": 124,
+      "ax": 100,
+      "ay": 62
+    },
+    "land_plains/worn_yard": {
+      "x": 580,
+      "y": 4,
+      "w": 248,
+      "h": 168,
+      "ax": 124,
+      "ay": 84
+    },
+    "land_plains/worn_spot": {
+      "x": 1001,
+      "y": 309,
+      "w": 120,
+      "h": 80,
+      "ax": 60,
+      "ay": 40
+    },
+    "land_plains/worn_yard_b": {
+      "x": 976,
+      "y": 4,
+      "w": 248,
+      "h": 135,
+      "ax": 124,
+      "ay": 67.5
+    }
+  }
+}

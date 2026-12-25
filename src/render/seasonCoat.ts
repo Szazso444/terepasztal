@@ -70,6 +70,15 @@ const PLANTS: readonly [Coat, RegExp][] = [
   // the cold country's own (tools/land-sprites.mjs taiga): cushions and turf hold snow as stones do
   ['stone', /^(bilberry_(red|low|turn)|heather_tea|lichen|hummock|root_plate|hut|cache|scratched)/],
   ['built', /^(sledge|skins)$/],
+  // the grassland's own (tools/land-sprites.mjs plains)
+  ['none', /^(sheep|cow|horse|butterfly|lark|molehills)/],
+  ['leaf', /^(hedge|lime|rose|broom)/],
+  ['grass', /^worn/],
+  ['flower', /^thistle/],
+  // under the snow, not domes of dry stalks on it
+  ['gone', /^(picnic|buttercups|yarrow|sage)/],
+  ['built', /^(fold|stile|plough)/],
+  ['stone', /^fieldstones/],
   ['bloom', /^apple/],
   ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],
   ['evergreen', /^(pine|spruce|juniper|dwarf_pine|mangrove|bilberry)/],

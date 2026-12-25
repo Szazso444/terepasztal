@@ -31,10 +31,9 @@ export function coldPicture(map: GameMap, x: number, y: number, p: PropInstance)
 
 /** What of the places is tall enough to hide an animal behind it. */
 const TALL = /^land_taiga\/(spruce|larch|hut|cache)/,
-  PEOPLE = /^(isle\/fire|land_taiga\/(hut|cache|sledge|skins))$/,
   NOTHING: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
 const hiding = new WeakMap<Uint8Array, Map<number, boolean>>();
-/** Whether an animal keeps off tile (x, y): something tall stands there or close before it, or people live by it. */
+/** Whether something tall of the cold country stands on tile (x, y) or close before it. */
 export function hidesAt(map: GameMap, x: number, y: number) {
   let known = hiding.get(map.terrain);
   if (!known) hiding.set(map.terrain, (known = new Map()));
@@ -51,10 +50,6 @@ export function hidesAt(map: GameMap, x: number, y: number) {
       hides ||=
         placesFor(map, x + dx, y + dy, NOTHING).some((p) => TALL.test(p.id)) ||
         !!map.props.get(i + dy * map.w + dx)?.some((p) => isTree(p.kind));
-    // and none by a fire or a door
-    for (let dy = -2; dy <= 2; dy++)
-      for (let dx = -2; dx <= 2; dx++)
-        hides ||= placesFor(map, x + dx, y + dy, NOTHING).some((p) => PEOPLE.test(p.id));
     known.set(i, hides);
   }
   return hides;

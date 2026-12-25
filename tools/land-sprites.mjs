@@ -8,10 +8,14 @@
  *     { "sheets": [{ "file": "a1.png", "cells": 4,
  *                    "pieces": [["skull", 9, 0.24, "small"], ["windpump", 34, 0.05, "tall"]] }] }
  *
- * A piece is its id, its width in world px, how far above its lowest point the middle of its footing
+ * A piece is its id, its width in world px (whole quarters), how far above its lowest point the middle of its footing
  * lies (a share of the width), and its kind: `small` (its contact shadow is in the picture), `tall`
- * (it throws a shadow, `_shade`) or `trunk` (tall, standing on the foot of its trunk). Sheets are
- * `cells` x `cells`, row by row, on a flat backdrop, as tools/isle-sprites.mjs takes them.
+ * (it throws a shadow, `_shade`), `trunk` (tall, standing on the foot of its trunk) or `part` (no
+ * shadow, held by its middle: a wheel, a bird in the air). A piece of null leaves a cell out. A fifth
+ * value `[x0, y0, x1, y1]` takes only that part of the cell (shares of it); four more numbers
+ * leave a part of that out again. Sheets are `cells` x
+ * `cells`, row by row, on a flat backdrop, as tools/isle-sprites.mjs takes them; the loose specks a
+ * painted sheet has between its pieces are left out.
  *
  *   node tools/land-sprites.mjs <biome>            # writes the atlas
  *   node tools/land-sprites.mjs <biome> --check    # exits 1 if the shipped atlas differs
@@ -35,10 +39,81 @@ import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { capPng } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
+import { cell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
 
-const KINDS = ['small', 'tall', 'trunk'];
+const KINDS = ['small', 'tall', 'trunk', 'part'];
+/** Fewer texels than this that hang together, and the alpha a texel counts from: a speck. */
+const SPECK = 70,
+  SPECK_ALPHA = 40;
+
+/** The sheet without its specks: loose crumbs of paint between and round the pieces. */
+export function withoutSpecks(png) {
+  const { width: w, height: h, data } = png,
+    seen = new Uint8Array(w * h),
+    out = new PNG({ width: w, height: h });
+  data.copy(out.data);
+  const stack = [];
+  for (let s = 0; s < w * h; s++) {
+    if (seen[s]) continue;
+    seen[s] = 1;
+    if (data[s * 4 + 3] < SPECK_ALPHA) {
+      out.data[s * 4 + 3] = 0;
+      continue;
+    }
+    const part = [s];
+    stack.push(s);
+    while (stack.length) {
+      const p = stack.pop(),
+        x = p % w;
+      for (const n of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w])
+        if (n >= 0 && n < w * h && !seen[n] && data[n * 4 + 3] >= SPECK_ALPHA) {
+          seen[n] = 1;
+          stack.push(n);
+          part.push(n);
+        }
+    }
+    if (part.length < SPECK) for (const p of part) out.data[p * 4 + 3] = 0;
+  }
+  return out;
+}
+
+/** The part [x0, y0, x1, y1] (shares of a cell) of cell `i` without [a0, b0, a1, b1], the rest of it cleared. */
+function trim(png, cells, i, [x0, y0, x1, y1, a0 = 2, b0 = 2, a1 = 2, b1 = 2]) {
+  const side = png.width / cells,
+    left = (i % cells) * side,
+    top = Math.floor(i / cells) * side;
+  for (let y = Math.ceil(top); y < top + side; y++)
+    for (let x = Math.ceil(left); x < left + side; x++) {
+      const u = (x - left) / side,
+        v = (y - top) / side;
+      if (u < x0 || u >= x1 || v < y0 || v >= y1 || (u >= a0 && u < a1 && v >= b0 && v < b1))
+        png.data[(y * png.width + x) * 4 + 3] = 0;
+    }
+}
+
+/** The finished frames of one sheet of a biome. */
+function framesOf(path, cells, pieces, group, biome) {
+  const png = withoutSpecks(PNG.sync.read(readFileSync(path)));
+  return pieces.flatMap((piece, i) => {
+    if (!piece) return [];
+    const [id, width, foot, kind, part] = piece;
+    if (!KINDS.includes(kind)) throw Error(`${biome}/${id}: no kind '${kind}'`);
+    const from = part ? new PNG({ width: png.width, height: png.height }) : png;
+    if (part) {
+      png.data.copy(from.data);
+      trim(from, cells, i, part);
+    }
+    // finishSheet reads the cell of a piece's place in the list
+    const held = kind === 'part',
+      list = [{ id, width, foot: held ? 0.2 : foot, kind: held ? 'tall' : kind }],
+      frames = finishSheet(cell(from, cells, cells, i), 1, list, group);
+    return held
+      ? [{ ...frames[0], ax: frames[0].png.width / 2, ay: frames[0].png.height / 2 }]
+      : frames;
+  });
+}
 
 /** Clear texels finishSheet leaves round a picture, and how far a foot swings, a share of the width. */
 const PAD = 12,
@@ -230,18 +305,15 @@ export function run(
       variants = {},
       trodden = {},
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const items = sheets.flatMap(({ file, cells, boxes = {}, pieces }) => {
-    const painted = PNG.sync.read(readFileSync(join(dir, file))),
-      all = pieces.map(([id, width, foot, kind]) => {
-        if (!KINDS.includes(kind)) throw Error(`${biome}/${id}: no kind '${kind}'`);
-        return { id, width, foot, kind };
-      });
-    if (!all.some((p) => boxes[p.id])) return finishSheet(painted, cells, all, group);
-    return all.flatMap((piece) => {
-      const [x0, y0, x1, y1] = boxes[piece.id],
+  const items = sheets.flatMap(({ file, cells, boxes, pieces }) => {
+    if (!boxes) return framesOf(join(dir, file), cells, pieces, group, biome);
+    const painted = PNG.sync.read(readFileSync(join(dir, file)));
+    return pieces.flatMap(([id, width, foot, kind]) => {
+      if (!KINDS.includes(kind)) throw Error(`${biome}/${id}: no kind '${kind}'`);
+      const [x0, y0, x1, y1] = boxes[id],
         own = new PNG({ width: x1 - x0, height: y1 - y0 });
       PNG.bitblt(painted, own, x0, y0, x1 - x0, y1 - y0, 0, 0);
-      return finishSheet(own, 1, [piece], group);
+      return finishSheet(own, 1, [{ id, width, foot, kind }], group);
     });
   });
   for (const [id, of] of Object.entries(legs))

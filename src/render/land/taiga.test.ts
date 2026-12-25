@@ -13,6 +13,7 @@ import { taiga, wetAt } from './taiga';
 
 const frames: Record<string, { w: number }> = atlas.frames;
 const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
+  seed: 5,
   wx,
   wy,
   ...swells(wx, wy),
@@ -95,6 +96,7 @@ describe('the cold country', () => {
 
   it('has every painted animal, its steps and its true width', () => {
     for (const [who, key] of Object.entries(PAINTED)) {
+      if (!key?.startsWith('land_taiga/')) continue;
       for (const suffix of ['', '_walk0', '_walk1', '_walk2', '_walk3'])
         expect(frames, key + suffix).toHaveProperty([key + suffix]);
       // 12 clear texels on either side of the picture

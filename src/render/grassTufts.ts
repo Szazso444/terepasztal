@@ -3,6 +3,7 @@
  * is a thin quad (butt ends) so a chunk's tufts become one mesh per colour group built from typed
  * arrays, instead of a Graphics path that keeps every command as a JS object. Pure, no Pixi.
  */
+import { hash2 } from '../engine/rng';
 import { Material } from './landscapeModel';
 
 /** Stroke width of a tuft blade in world pixels. */
@@ -16,16 +17,22 @@ export const TUFT_BLADES: readonly (readonly [number, number, number, number])[]
   [1.1, 1.65, 0.5, 0],
 ];
 
+/** The ground of the blades in tall grass gone to seed (land/plains.ts), beside the `Material`s: ripe. */
+export const TALL_GRASS = 100;
+/** Blades longer than this against a meadow's are those of tall grass. */
+export const TALL_FROM = 2;
+
 /**
  * The colour of the tufts on each ground (`Material`): a lighter tone of that ground. On the cool
  * ground of the north the meadow's yellow strokes looked like marks laid over the map.
  */
 export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number, number]])[] = [
-  [Material.Grass, [172, 175, 84]],
+  [Material.Grass, [152, 162, 70]],
   [Material.Forest, [131, 145, 70]],
   [Material.Taiga, [139, 157, 116]],
   [Material.Swamp, [128, 144, 88]],
   [Material.Rock, [150, 156, 112]],
+  [TALL_GRASS, [158, 146, 84]],
 ];
 export const TUFT_ALPHA = 0.66;
 
@@ -34,7 +41,7 @@ export interface TuftMesh {
   positions: Float32Array;
   /**
    * x, y, z per vertex, for the wind (grassWind.ts): where the tuft stands in the world, and how far
-   * up the blade the vertex is, in px.
+   * up the blade the vertex is, in px (less for a stiff one).
    */
   sway: Float32Array;
   /** Two triangles per segment. */
@@ -67,11 +74,18 @@ export function buildTuftMeshes(
       if (grass[i + 3] !== ground) continue;
       const sx = grass[i],
         sy = grass[i + 1],
-        length = grass[i + 2];
-      for (const [bx0, bx1, share] of TUFT_BLADES) {
-        const x0 = sx + bx0,
+        length = grass[i + 2],
+        // no two tufts alike: turned about, leaning, one blade or another short
+        own = hash2(Math.round((sx + left) * 4), Math.round((sy + top) * 4), 4703),
+        turn = own < 0.5 ? -1 : 1,
+        lean = ((own * 7) % 1) - 0.4,
+        wide = 0.7 + 0.8 * ((own * 13) % 1);
+      let blade = 0;
+      for (const [bx0, bx1, full] of TUFT_BLADES) {
+        const share = full * (0.35 + 0.65 * ((own * 29 + 0.37 * blade++) % 1)),
+          x0 = sx + bx0 * turn * wide,
           y0 = sy,
-          x1 = sx + bx1,
+          x1 = sx + bx1 * turn * wide + lean * length * share,
           y1 = sy - length * share;
         const dx = x1 - x0,
           dy = y1 - y0;
@@ -85,7 +99,8 @@ export function buildTuftMeshes(
         );
         const wx = sx + left,
           wy = sy + top,
-          up = length * share;
+          // a tall blade is stiff at its foot: its tip goes no further than half of its height would
+          up = length * share * (ground === TALL_GRASS ? 0.45 : 1);
         sway.set([wx, wy, 0, wx, wy, 0, wx, wy, up, wx, wy, up], s * 12);
         indices.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], s * 6);
         s++;

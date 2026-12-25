@@ -18,6 +18,7 @@ const SPRUCE = own('spruce_tall'),
 
 export const TAIGA_PLACES: PlaceBook = {
   wet: wetAt,
+  clear: 1,
   apart: 2,
   empty: 0.15,
   places: [

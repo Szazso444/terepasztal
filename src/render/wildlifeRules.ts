@@ -29,13 +29,23 @@ export type GroupKind =
   | 'ducks';
 /** The animals of the cold country, painted in one stance with four steps (tools/land-sprites.mjs). */
 export type Painted = 'elk' | 'reindeer' | 'bear';
-export const PAINTED: Readonly<Partial<Record<Member, string>>> = {
+export type Member = Painted | GroundSpecies | 'heron' | 'stork' | 'frog' | 'drake' | 'duck';
+
+/**
+ * The animals painted in one stance (tools/land-sprites.mjs forest, taiga), looking left; null for one that is
+ * in the picture of its mother. Without the picture they are drawn as the others are.
+ */
+export const PAINTED: Readonly<Partial<Record<Member, string | null>>> = {
   elk: 'land_taiga/elk',
   // two of them to a picture
   reindeer: 'land_taiga/reindeer',
   bear: 'land_taiga/bear',
+  stag: 'land_forest/stag',
+  hind: 'land_forest/doe',
+  fawn: null,
+  boar: 'land_forest/boars',
+  piglet: null,
 };
-export type Member = Painted | GroundSpecies | 'heron' | 'stork' | 'frog' | 'drake' | 'duck';
 
 /** The generated ground, in the map's own tiles. */
 export interface Land {

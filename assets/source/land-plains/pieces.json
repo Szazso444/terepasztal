@@ -1,0 +1,118 @@
+{
+  "sheets": [
+    {
+      "file": "places-a1.png",
+      "cells": 3,
+      "pieces": [
+        ["fold", 58, 0.27, "tall"],
+        null,
+        ["lime", 70, 0.05, "trunk"],
+        null,
+        null,
+        ["stile", 25, 0.24, "small"],
+        ["plough", 25, 0.25, "small"],
+        ["picnic", 25, 0.3, "small"],
+        null
+      ]
+    },
+    {
+      "file": "places-a1.png",
+      "cells": 3,
+      "pieces": [
+        null,
+        ["sheep_graze", 8.5, 0.1, "small", [0.151, 0.281, 0.389, 0.51]],
+        null,
+        ["horse_graze", 16, 0.1, "small", [0.117, 0.418, 0.557, 0.846, 0.5, 0.4, 0.57, 0.48]],
+        ["cow_lie", 14, 0.16, "small", [0.096, 0.497, 0.477, 0.705]],
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "file": "places-a1.png",
+      "cells": 3,
+      "pieces": [
+        null,
+        ["sheep_up", 8.5, 0.1, "small", [0.553, 0.229, 0.811, 0.457]],
+        null,
+        ["horse_up", 16, 0.1, "small", [0.419, 0.225, 0.87, 0.67, 0.419, 0.424, 0.56, 0.67]],
+        ["cow_up", 14.5, 0.1, "small", [0.31, 0.195, 0.729, 0.506]],
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "file": "places-a1.png",
+      "cells": 3,
+      "pieces": [
+        null,
+        ["sheep_black", 8.5, 0.1, "small", [0.392, 0.431, 0.629, 0.653]],
+        null,
+        null,
+        ["cow_graze", 14.5, 0.1, "small", [0.485, 0.456, 0.904, 0.828, 0.485, 0.456, 0.708, 0.523]],
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "file": "plants-a1.png",
+      "cells": 4,
+      "pieces": [
+        ["hedge_y", 37, 0.3, "small"],
+        ["hedge_x", 37, 0.3, "small"],
+        ["rose", 18, 0.12, "small"],
+        ["broom", 18, 0.12, "small"],
+        null,
+        null,
+        ["grass_sorrel", 17, 0.2, "small"],
+        ["grass_silver", 17, 0.2, "small"],
+        ["buttercups", 18, 0.25, "small"],
+        ["yarrow", 16, 0.22, "small"],
+        ["sage", 16, 0.2, "small"],
+        ["thistle", 11, 0.12, "small"],
+        ["fieldstones", 18, 0.22, "small"],
+        ["molehills", 14, 0.3, "small"],
+        ["willow", 27, 0.08, "small"],
+        ["tree_young", 27, 0.03, "small"]
+      ]
+    },
+    {
+      "file": "../land-birds/air-a1.png",
+      "cells": 4,
+      "pieces": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        ["lark", 6, 0, "part"],
+        null,
+        null,
+        null,
+        ["butterfly_white", 4, 0, "part"],
+        ["butterfly_yellow", 4, 0, "part"],
+        ["butterfly_blue", 4, 0, "part"],
+        null
+      ]
+    },
+    {
+      "file": "worn-a1.png",
+      "cells": 2,
+      "pieces": [
+        ["worn_ring", 44, 0, "part"],
+        ["worn_yard", 56, 0, "part"],
+        ["worn_spot", 24, 0, "part"],
+        ["worn_yard_b", 56, 0, "part"]
+      ]
+    }
+  ]
+}

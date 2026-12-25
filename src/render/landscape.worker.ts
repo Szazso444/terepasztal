@@ -20,6 +20,7 @@ import {
   grassDetail,
   hasWildSheet,
   paintedWater,
+  plainTile,
   rockExposure,
   shareSurfaceDetail,
   shareWildSheet,
@@ -51,6 +52,7 @@ import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
+import { TALL_FROM, TALL_GRASS } from './grassTufts';
 import { LandPainter } from './land/ground';
 import { LANDS } from './land';
 
@@ -179,6 +181,13 @@ self.onmessage = async (event: MessageEvent) => {
       hilly ? (tx, ty) => reliefHeight(map, relief, tx, ty) : null,
       (tx, ty) => !hilly || baseShows(map, relief, tx, ty),
     );
+    // the tiles of open land with one ground all through: nothing has to be blended there
+    const plain = new Int16Array((w + 2) * (h + 2));
+    for (let ty = 0; ty < h + 2; ty++)
+      for (let tx = 0; tx < w + 2; tx++) {
+        const own = plainTile(map, x + tx - 1, y + ty - 1);
+        plain[ty * (w + 2) + tx] = STONES.has(own) || !land.has(own) ? -1 : own;
+      }
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
         const sx = left + (px + 0.5) / scale,
@@ -214,9 +223,16 @@ self.onmessage = async (event: MessageEvent) => {
         // Water keeps its colours under the season's tint, and so does the paving (below). The
         // water's share is the waterline bridges cut their supports to (paintedWater): none on a
         // town's tile, which is paved over its water too.
-        const waterWeight = solid ? 0 : paintedWater(map, tx, ty, paved, blend, sink);
+        const one = plain[(Math.round(ty) - y + 1) * (w + 2) + Math.round(tx) - x + 1];
+        if (one >= 0)
+          for (let m = 0; m < SLOTS; m++) {
+            blend[m] = one;
+            blend[m + SLOT_WEIGHT] = m ? 0 : 1;
+            blend[m + SLOT_TILE] = tileIndex;
+          }
+        const waterWeight = solid || one >= 0 ? 0 : paintedWater(map, tx, ty, paved, blend, sink);
         // how far under the still water the bottom is that is painted here
-        const under = sink > 0 && !solid ? shoreOf(map).line(tx, ty) : 0;
+        const under = sink > 0 && !solid && one < 0 ? shoreOf(map).line(tx, ty) : 0;
         // Tile-face style: rock shows where the slope is steep, not in random islands.
         let steep: number | undefined = hilly && !raised && relief.style.faces ? 0 : undefined,
           slope = 0,
@@ -377,7 +393,7 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
         // not one carpet (render only: the terrain and biome planes are untouched)
-        if (!solid && waterWeight < 1) {
+        if (!solid && waterWeight < 1 && (open < 1 || beach > 0)) {
           // value noise stays near the middle, so it is stretched to use the whole range; sand takes a
           // fifth of it, as the whole of it turns a yellow plain to grey
           const takes = (1 - 0.8 * sand) * (1 - open),
@@ -425,9 +441,12 @@ self.onmessage = async (event: MessageEvent) => {
           const dryBeach = beach > 0 ? Math.min(beach, sand) * beachSnow(shore, tx, ty, wx, wy) : 0;
           // it lies in the hollows first, and long blades stand out of it
           const lie = open > 0 ? land.form() * open : 0,
-            cover = winterSnow(wx, wy, winter, lie);
+            // its edge breaks up over the grass as every edge of the land does
+            torn = open > 0 ? land.breaks() * open : 0,
+            cover = winterSnow(wx, wy, winter, lie, torn);
           // it has a thickness: its far edge throws a shade on the ground
-          if (cover < 0.99) edge = Math.max(0, winterSnow(wx - 0.07, wy, winter, lie) - cover);
+          if (cover < 0.99)
+            edge = Math.max(0, winterSnow(wx - 0.08, wy, winter, lie, torn) - cover);
           fallen =
             cover *
             (1 - sand + dryBeach) *
@@ -584,7 +603,12 @@ self.onmessage = async (event: MessageEvent) => {
           tuftShare = grassDetail(ix * 0.18, iy * 0.18) * 0.34;
         // clumps and gaps (clusters.ts): the cheap test first, the field only for the few that pass
         if (tuftRoll > tuftShare * PEAK) continue;
-        if (tuftRoll > tuftShare * clusterDensity('tuft', ix * 0.18, iy * 0.18, map.seed)) continue;
+        // tall grass stands close everywhere: it is what shows a gust run
+        if (
+          land.long(ix * 0.18 - ox, iy * 0.18 - oy) <= TALL_FROM &&
+          tuftRoll > tuftShare * clusterDensity('tuft', ix * 0.18, iy * 0.18, map.seed)
+        )
+          continue;
         const tx = ix * 0.18 - ox + (hash2(ix, iy, 111) - 0.5) * 0.15,
           ty = iy * 0.18 - oy + (hash2(ix, iy, 114) - 0.5) * 0.15;
         if (tx < -0.5 || ty < -0.5 || tx >= map.w - 0.5 || ty >= map.h - 0.5) continue;
@@ -607,9 +631,10 @@ self.onmessage = async (event: MessageEvent) => {
         if (hilly && !tuftShows(map, relief, tx, ty)) continue;
         const sx = (tx - ty) * 32 - left,
           sy = (tx + ty) * 16 - reliefHeight(map, relief, tx, ty) - top;
-        const length = 1.6 + hash2(ix, iy, 17) * 1.5;
+        const long = land.long(tx, ty),
+          length = (1.6 + hash2(ix, iy, 17) * 1.5) * long;
         if (tx >= x - 0.5 && ty >= y - 0.5 && tx < x + w - 0.5 && ty < y + h - 0.5)
-          tufts.push(sx, sy, length, material);
+          tufts.push(sx, sy, length, long > TALL_FROM ? TALL_GRASS : material);
       }
     // Small stones are baked into the same terrain image, never spawned as objects.
     for (let iy = Math.floor((y + oy - 0.7) / 0.4); iy <= Math.ceil((y + h + oy + 0.7) / 0.4); iy++)
@@ -925,7 +950,7 @@ let snowed = 0;
 const SNOW_CAP = [220, 225, 228];
 /** How much of red, green and blue the snow's own hollows lose, and the ground at its far edge. */
 const SNOW_SHADE = [0.2, 0.14, 0.05],
-  EDGE_SHADE = [0.32, 0.27, 0.16];
+  EDGE_SHADE = [0.4, 0.34, 0.2];
 /**
  * Ice lies high, where the height light lifts it by a quarter: its texture keeps under the cap, a
  * cool green-blue, as the art demo has it. Snow takes its light from snowChannelLight instead.
@@ -939,13 +964,13 @@ const WINTER_GRASS = [1.1, 1.0, 0.72];
  * How much of the ground at world point (wx, wy) winter's snow covers when it covers the share
  * `cover` of all ground: drifts some two tiles wide with ragged, soft edges.
  */
-function winterSnow(wx: number, wy: number, cover: number, form = 0) {
+function winterSnow(wx: number, wy: number, cover: number, form = 0, torn = 0) {
   const n =
     surfaceNoise(wx * 0.42, wy * 0.42, 651) * 0.5 +
     surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.32 +
     surfaceNoise(wx * 7, wy * 7, 655) * 0.18;
   // the noise gathers round its middle
-  return unit((cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form) / 0.07);
+  return unit((cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form - 0.075 * torn) / (torn ? 0.03 : 0.07));
 }
 /** How much of the snow stays on a beach at (tx, ty): none where the water reaches, all inland. */
 function beachSnow(shore: Shore, tx: number, ty: number, wx: number, wy: number) {

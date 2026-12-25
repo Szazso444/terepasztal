@@ -6,6 +6,7 @@ import { Terrain } from '../world/tiles';
 import { groundFrame, type BirdSpecies } from '../art/wildlife';
 import { setOwnTint } from './atmosphere';
 import { animalTint } from './ambientLife';
+import { MeadowLife } from './land/meadowLife';
 import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdFlocks';
 import {
   FRIGHT_RADIUS,
@@ -39,6 +40,8 @@ export const MAX_WILD = 32;
 const FLEE_LIMIT = 9;
 
 export interface WildGround {
+  /** people have set something up close by: a hut, a fold, a fire. No wild animal goes there */
+  people?(x: number, y: number): boolean;
   /** nothing on the tile: no track, road, building, field or landmark, and the land is known */
   clear(x: number, y: number): boolean;
   /** something tall stands on the tile or close before it, and would hide an animal there */
@@ -135,6 +138,8 @@ export class Wildlife {
   enabled = true;
   readonly groups = new Map<number, Group>();
   readonly birds: BirdFlocks;
+  /** the grazed parcels' beasts, and butterflies */
+  readonly meadow: MeadowLife;
   private readonly homes = new Map<number, Home | null>();
   private readonly textures = new Map<string, { t: Texture; x: number; y: number }>();
   private readonly birdArt: BirdArt;
@@ -157,6 +162,7 @@ export class Wildlife {
   ) {
     this.birdArt = new BirdArt(atlas);
     this.birds = new BirdFlocks(atlas, layer, land, ground, this.birdArt);
+    this.meadow = new MeadowLife(atlas, layer, land, ground);
   }
 
   // ------------------------------------------------------------------ where they may be
@@ -180,6 +186,7 @@ export class Wildlife {
     return (
       walkable(this.land, kind, tx, ty) &&
       this.ground.clear(tx, ty) &&
+      !this.ground.people?.(tx, ty) &&
       (kind === 'ducks' || this.level(x - this.land.originX, y - this.land.originY))
     );
   }
@@ -695,7 +702,12 @@ export class Wildlife {
     const wings = a.air > 1 ? WINGS[a.who] : undefined,
       wx = (x - y) * (TILE_W / 2),
       wy = (x + y) * (TILE_H / 2) + this.ground.elevation(x, y) - a.air,
-      painted = PAINTED[a.who];
+      own = PAINTED[a.who],
+      painted = this.atlas.has(own ?? 'land_forest/stag') ? own : undefined;
+    if (painted === null) {
+      a.s.visible = false;
+      return;
+    }
     if (painted) this.showPainted(g, a, painted);
     else if (wings) {
       let dx = a.tx - a.x,
@@ -746,6 +758,7 @@ export class Wildlife {
       world.wind,
       this.still ? 0 : shown * Math.max(0, 1 - world.night / 0.7),
     );
+    this.meadow.update(dt, view, shown, world.night, world.wind.strength, this.still);
     if (!shown) {
       for (const g of this.groups.values()) for (const a of g.animals) a.s.visible = false;
       return;

@@ -39,6 +39,12 @@ const PLACES = 4;
 const PLACE_BIRDS = 9;
 export const MAX_FLYERS = 56;
 const BIRD_Z = 1e7;
+/** World px from one bird of a V to the next, along its course and across it: each is seen by itself. */
+const BEHIND = 23,
+  BESIDE = 26;
+/** Where a bird's shadow lies from it, world px: close by, so that each is read with its own. */
+const SHADE_X = 9,
+  SHADE_Y = 15;
 /** A square of world px that may hold birds of its own. */
 const CELL = 560;
 
@@ -217,8 +223,8 @@ export function flightAt(
     out.y = Math.sin(angle) * radius * SLANT + Math.cos(t * 0.037 + a * 6) * 40;
   } else if (kind === 'crows') {
     const c = t * 0.16 + hash2(seed, 0, 11) * 6;
-    out.x = Math.sin(c) * 190 * turn + (a - 0.5) * 80 + Math.sin(t * 0.9 + i) * 9;
-    out.y = Math.sin(c * 2) * 55 + (b - 0.5) * 44 + Math.cos(t * 1.1 + i * 2) * 5;
+    out.x = Math.sin(c) * 190 * turn + (a - 0.5) * 170 + Math.sin(t * 0.9 + i) * 9;
+    out.y = Math.sin(c * 2) * 55 + (b - 0.5) * 110 + Math.cos(t * 1.1 + i * 2) * 5;
   } else {
     const c = t * (0.8 + a * 0.3) * turn + b * 6;
     out.x = Math.sin(c) * (80 + b * 60) + Math.sin(c * 2.3 + i) * 24;
@@ -314,12 +320,10 @@ export class BirdFlocks {
   ) {
     const sx = gx,
       sy = gy - height;
-    // the light is up to the left, so the shadow lies down to the right of the bird
-    const hx = gx + height * 0.3,
-      tx = hx / TILE_W + gy / TILE_H,
-      ty = gy / TILE_H - hx / TILE_W,
-      onLand = tx >= 0 && ty >= 0 && tx < this.land.w - 1 && ty < this.land.h - 1,
-      hy = gy + (onLand ? this.ground.elevation(tx, ty) : 0),
+    // the light is up to the left, so the shadow lies down to the right of the bird; not where the
+    // height would throw it, as a flock's shadows so far off read as marks on the ground
+    const hx = sx + SHADE_X,
+      hy = sy + SHADE_Y,
       seen =
         sx > view.x - 24 &&
         sx < view.x + view.w + 24 &&
@@ -333,18 +337,13 @@ export class BirdFlocks {
       this.count++;
     }
     const shade =
-      onLand &&
-      height > 24 &&
-      hx > view.x &&
-      hx < view.x + view.w &&
-      hy > view.y &&
-      hy < view.y + view.h;
+      height > 24 && hx > view.x && hx < view.x + view.w && hy > view.y && hy < view.y + view.h;
     b.shadow.visible = shade;
     if (shade) {
       b.shadow.position.set(hx, hy);
-      b.shadow.scale.set(SHADOW_SIZE[species] * 1.5);
+      b.shadow.scale.set(SHADOW_SIZE[species] * 1.2);
       // (a bird this high up blurs it: darker, a flock looked like soot on a wall)
-      b.shadow.alpha = 0.2 * this.alpha;
+      b.shadow.alpha = 0.26 * this.alpha;
     }
   }
 
@@ -375,8 +374,8 @@ export class BirdFlocks {
     this.hide(f.birds);
     f.birds.forEach((b, i) => {
       const p = f.places[i] ?? f.places[0];
-      b.back = p.back * 13;
-      b.side = p.side * 9;
+      b.back = p.back * BEHIND;
+      b.side = p.side * BESIDE;
       b.phase = roll(20 + i) * 9;
       b.rate = BEAT[f.species] * (0.9 + roll(40 + i) * 0.2);
     });
@@ -415,8 +414,8 @@ export class BirdFlocks {
     for (let i = 0; i < f.n; i++) {
       const b = f.birds[f.order[i]],
         p = f.places[i];
-      b.back += (p.back * 13 - b.back) * ease;
-      b.side += (p.side * 9 - b.side) * ease;
+      b.back += (p.back * BEHIND - b.back) * ease;
+      b.side += (p.side * BESIDE - b.side) * ease;
       b.phase += b.rate * dt;
       const k = f.order[i],
         along = -b.back + Math.sin(this.t * 0.7 + k * 1.9) * 2.5,
