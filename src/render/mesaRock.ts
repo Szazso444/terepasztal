@@ -165,7 +165,7 @@ export class MesaRock {
     if (!this.steps) return;
     // no finer than the picture's own pixels, but for the mesa's thin layers
     this.stride = red ? 0.8 : 2;
-    this.fine = red ? FINE : scale > 1 ? 32 : 16;
+    this.fine = red ? FINE : scale > 1 ? 24 : 16;
     this.ceiling = Math.min(this.relief.top, (top + 1) * this.relief.style.step);
     const reach = Math.ceil(this.ceiling / 32);
     this.hx = x - 2;
@@ -235,6 +235,8 @@ export class MesaRock {
         y = by + z / 32,
         i = Math.floor(x),
         j = Math.floor(y);
+      // it has gone by the chunk: whatever it meets from here on is another chunk's
+      if (x < this.hx + 1 || y < this.hy + 1) return z;
       if (plain && i >= 0 && j >= 0 && i + 1 < w && j + 1 < h) {
         const k = j * w + i,
           a = tiles![k],

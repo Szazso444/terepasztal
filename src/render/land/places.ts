@@ -33,6 +33,7 @@ import { swells } from './ground';
 import { ownPicture, waterNear } from './desertProps';
 import { onSlipFace } from './desertLand';
 import { oasesIn, toOasis } from './oases';
+import { rockiness } from './outcrop';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
@@ -204,6 +205,13 @@ const MADE =
 
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
+/** What a plant may stand on. */
+const OPEN_LAND: ReadonlySet<number> = new Set([
+  Terrain.Grass,
+  Terrain.Hill,
+  Terrain.Rock,
+  Terrain.Mountain,
+]);
 const inside = (map: GameMap, x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -467,14 +475,79 @@ export function placeNear(map: GameMap, x: number, y: number) {
   return list[i] === 2;
 }
 
+/** What grows at the foot of a cliff and along its top, by the climate; the high country's own up high. */
+const CLIFF_GREEN: Readonly<Record<number, readonly string[]>> = {
+    [Biome.Taiga]: ['banks/juniper', 'props/fern_1', 'banks/heather', 'props/bush_2'],
+  },
+  CLIFF_PLAIN = [
+    'banks/thornbush',
+    'banks/grass_tall',
+    'banks/ferns',
+    'props/bush_2',
+    'banks/shrub_white',
+  ],
+  CLIFF_HIGH = [
+    'land_stone/dwarf_pine',
+    'land_stone/alpine_rose',
+    'banks/fern',
+    'land_stone/pale_grass',
+  ];
+/** The plants of tile (x, y) beside a cliff (outcrop.ts): they stand clear of the rock itself. */
+function cliffPlants(map: GameMap, x: number, y: number): IslePiece[] {
+  const out: IslePiece[] = [],
+    level = levelAt(map, x, y),
+    climate = climateAtIndex(map, y * map.w + x),
+    wx = x + map.originX,
+    wy = y + map.originY,
+    list = level >= HIGH ? CLIFF_HIGH : (CLIFF_GREEN[climate] ?? CLIFF_PLAIN);
+  // nothing grows in the snow
+  if (level >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 1.5) return out;
+  for (const axis of [0, 1] as const)
+    for (const below of [true, false]) {
+      // the step above this tile, and the one before it
+      const sx = x - (below && !axis ? 1 : 0),
+        sy = y - (below && axis ? 1 : 0);
+      if (!inside(map, sx, sy) || !inside(map, sx + 1 - axis, sy + axis)) continue;
+      const rise = levelAt(map, sx, sy) - levelAt(map, sx + 1 - axis, sy + axis);
+      if (rise < 1 || rockiness(map, rise, { x: sx, y: sy, axis }) <= 0) continue;
+      const roll = (n: number) =>
+          hash2(wx * 5 + axis * 2 + n, wy * 5 + (below ? 1 : 0) - n, map.seed + 3091 + n),
+        many =
+          (below ? (rise > 1 ? 0.95 : 0.55) : rise > 1 ? 0.6 : 0.3) * (level >= HIGH ? 0.6 : 1);
+      for (let i = 0; i < 2; i++) {
+        if (roll(i) > many * (i ? 0.55 : 1)) continue;
+        const t = (roll(2 + i) - 0.5) * 0.8,
+          o = below ? -0.27 + 0.2 * roll(4 + i) : 0.06 + 0.12 * roll(4 + i);
+        out.push({
+          id: list[Math.floor(roll(6 + i) ** 1.4 * list.length)],
+          x: x + (axis ? t : o),
+          y: y + (axis ? o : t),
+          foam: false,
+          scale: 0.75 + 0.4 * roll(8 + i),
+          ...(roll(10 + i) < 0.5 && { flip: true }),
+        });
+      }
+    }
+  return out;
+}
+
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
-  const book = bookAt(map, x, y);
-  if (!book) return [];
+  return setOn(map, x, y, ctx).map(twinned);
+}
+function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
+  const book = bookAt(map, x, y),
+    green = OPEN_LAND.has(map.terrain[y * map.w + x]) ? cliffPlants(map, x, y) : [];
+  if (map.terrain[y * map.w + x] !== Terrain.Forest && !thinned(map, x, y))
+    for (const p of map.props.get(y * map.w + x) ?? []) {
+      const stone = stoneOf(map, x, y, p);
+      if (stone) green.push({ ...stone, x: x + p.ox, y: y + p.oy, foam: false });
+    }
+  if (!book) return green;
   const i = y * map.w + x,
     level = levelAt(map, x, y),
-    out: IslePiece[] = [],
+    out: IslePiece[] = green,
     props = map.props.get(i) ?? [],
     free = (px: number, py: number, r: number) =>
       [-r, r].every((a) =>
@@ -656,6 +729,34 @@ const STONY =
 /** Whether tile (x, y) is of the grassland's climate. */
 const plainsAt = (map: GameMap, x: number, y: number) =>
   climateAtIndex(map, y * map.w + x) === Biome.Plains;
+/** The land's own stones in place of the map's rocks and boulders, whose stone is another. */
+const STONES: Partial<Record<PropKind, readonly string[]>> = {
+  rock: ['land_stone/stones', 'land_stone/mossy', 'land_stone/stones'],
+  boulder: ['land_stone/blocks', 'land_stone/crag', 'land_stone/mossy'],
+};
+function stoneOf(map: GameMap, x: number, y: number, p: PropInstance) {
+  const list = STONES[p.kind],
+    climate = climateAtIndex(map, y * map.w + x);
+  if (!list || climate === Biome.Desert || climate === Biome.Mesa) return;
+  const roll = hash2(
+    Math.round((x + map.originX + p.ox) * 16),
+    Math.round((y + map.originY + p.oy) * 16),
+    map.seed + 3067,
+  );
+  return { id: list[Math.floor(roll * list.length)], scale: 0.42 + 0.22 * ((roll * 7) % 1) };
+}
+
+/** The same for the river's stones in the tables of the open land: by a river they stay as they are. */
+const TWIN: Readonly<Record<string, readonly [string, number]>> = {
+  'banks/boulder': ['land_stone/crag', 0.5],
+  'banks/pair': ['land_stone/blocks', 0.52],
+  'banks/rock_s': ['land_stone/stones', 0.5],
+};
+function twinned(p: IslePiece): IslePiece {
+  const own = TWIN[p.id];
+  return own ? { ...p, id: own[0], scale: (p.scale ?? 1) * own[1] } : p;
+}
+
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
@@ -673,7 +774,9 @@ export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
   // what scatter.ts strews at the foot of rock, tile by tile: on grassland most of it stays away, as
   // stones lie in heaps there
   if ((p.kind === 'rock' || p.kind === 'boulder') && plainsAt(map, x, y))
-    return hash2(x + map.originX, y + map.originY, map.seed + 3049) > 0.3;
+    return (
+      !!stoneOf(map, x, y, p) || hash2(x + map.originX, y + map.originY, map.seed + 3049) > 0.3
+    );
   const climate = climateAtIndex(map, y * map.w + x),
     strewn = STREWN.has(p.kind) || (RED.has(p.kind) && isArid(climate));
   // an oasis has its own things about its water
@@ -682,6 +785,11 @@ export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
     if (onSlipFace(x + p.ox + map.originX, y + p.oy + map.originY, 9)) return true;
   }
   if (!strewn || map.terrain[y * map.w + x] === Terrain.Forest) return false;
+  if (stoneOf(map, x, y, p)) return true;
+  return thinned(map, x, y);
+}
+/** Whether the stretch round tile (x, y) keeps the map's own small things to itself. */
+function thinned(map: GameMap, x: number, y: number) {
   const wx = x + map.originX,
     wy = y + map.originY,
     n = surfaceNoise(wx / 7 + 3.3, wy / 7 - 8.7, map.seed + 3037);
