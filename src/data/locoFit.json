@@ -3382,7 +3382,10 @@
     "spriteFacings": 192,
     "truckOffsets": {},
     "smoke": [],
-    "lamps": []
+    "lamps": [
+      { "part": "body", "along": 0.8, "across": -0.06, "up": 3.5 },
+      { "part": "body", "along": 0.8, "across": 0.06, "up": 3.5 }
+    ]
   },
   "hyperloop_freight": {
     "tiles": 1.9246,
