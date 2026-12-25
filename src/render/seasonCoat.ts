@@ -63,7 +63,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   // of the desert and the shore, where no snow falls, and of the water; shades and foam
   [
     'none',
-    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles)|_(shade|foam|under)$/,
+    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles)|_(shade|foam|under|wet)$/,
   ],
   // the grassland's own (tools/land-sprites.mjs plains)
   ['none', /^(sheep|cow|horse|butterfly|lark|molehills)/],

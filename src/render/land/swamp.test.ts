@@ -9,7 +9,7 @@ import { Material } from '../landscapeModel';
 import { swells, type Spot } from './ground';
 import { MarshAir, MOST, flightOf, mistOf, poolOn, type MarshNow } from './marshAir';
 import { placesFor } from './places';
-import { marshPicture } from './places/swamp';
+import { marshPicture, wetAt } from './places/swamp';
 import { swamp } from './swamp';
 
 const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
@@ -18,7 +18,7 @@ const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
   wy,
   ...swells(wx, wy),
   ...{ sand: 0, wood: 0, cold: 0, marsh: 1, stone: 0, water: 0, grass: 0, mesa: 0 },
-  ...{ calm: 1, slope: 0 },
+  ...{ calm: 1, slope: 0, shore: 0 },
   ...more,
 });
 const STILL: number[] = [Material.River, Material.Ice];
@@ -57,7 +57,7 @@ describe('the marsh', () => {
         const at = [(k % 30) * 1.7, Math.floor(k / 30) * 1.3] as const,
           { lies } = water(season);
         expect(lies!(spot(...at, { calm: 0.6 }))).toBeLessThan(0);
-        expect(lies!(spot(...at, { water: 0.45 }))).toBeLessThan(0);
+        expect(lies!(spot(...at, { shore: 0.5 }))).toBeLessThan(0);
         expect(lies!(spot(...at, { marsh: 0.2 }))).toBeLessThan(0);
       }
   });
@@ -84,7 +84,8 @@ describe('what stands in the marsh', () => {
     for (let y = 1; y < map.h; y++)
       for (let x = 1; x < map.w; x++) {
         const count = (occupied: (a: number, b: number) => boolean) =>
-          placesFor(map, x, y, { ...none, occupied }).filter((p) => tall.test(p.id)).length;
+          placesFor(map, x, y, { ...none, occupied }).filter((p) => !p.shadow && tall.test(p.id))
+            .length;
         open += count(() => false);
         expect(count((a, b) => a === x && b === y - 1)).toBe(0);
         expect(count((a, b) => a === x - 1 && b === y)).toBe(0);
@@ -137,7 +138,7 @@ describe('what moves in the marsh', () => {
     expect(a.run(now({ hour: 0, night: 1 }))[2]).toBeGreaterThan(2);
     expect(a.run(now({ hour: 0, night: 1 }), false)).toEqual([0, 0, 0]);
     expect(a.count()).toBeLessThanOrEqual(
-      MOST.mist * 2 + MOST.rings * 3 + MOST.flies * 2 + MOST.wisps * 3,
+      MOST.mist * 2 + MOST.rings * 3 + MOST.flies * 2 + MOST.wisps * 3 + MOST.lamps * 3,
     );
     expect(air(() => false).run(now({ hour: 0, night: 1 }))).toEqual([0, 0, 0]);
     for (const season of SEASONS) {
@@ -170,5 +171,34 @@ describe('what moves in the marsh', () => {
         expect(atlasFile.frames).toHaveProperty([own.key]);
       }
     expect(n).toBeGreaterThan(3);
+  });
+});
+
+describe("the marsh's pictures", () => {
+  const keys = Object.keys(atlasFile.frames);
+
+  it('has a reflection for each thing whose foot is sunk, wider than the thing itself', () => {
+    const wet = keys.filter((k) => k.endsWith('_wet')),
+      frames: Record<string, { w: number }> = atlasFile.frames;
+    expect(wet.length).toBeGreaterThan(5);
+    for (const k of wet) {
+      expect(keys).toContain(k.slice(0, -4));
+      expect(frames[k].w).toBeGreaterThan(frames[k.slice(0, -4)].w);
+    }
+  });
+
+  it('is wet only on open marsh, off real water', () => {
+    const map = generateMap(777, { w: 128, h: 128 });
+    let n = 0;
+    for (let y = 0; y < map.h; y++)
+      for (let x = 0; x < map.w; x++) {
+        if (!wetAt(map, x, y)) continue;
+        n++;
+        const i = y * map.w + x;
+        expect(climateAtIndex(map, i)).toBe(Biome.Swamp);
+        for (const j of [i - 1, i + 1, i - map.w, i + map.w])
+          expect(map.terrain[j]).not.toBe(Terrain.Water);
+      }
+    expect(n).toBeGreaterThan(20);
   });
 });

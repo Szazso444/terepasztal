@@ -9,16 +9,24 @@
       "ax": 92,
       "ay": 187
     },
+    "land_swamp/hut_wet": {
+      "x": 884,
+      "y": 4,
+      "w": 219,
+      "h": 148,
+      "ax": 109,
+      "ay": 60
+    },
     "land_swamp/hut_shade": {
-      "x": 1525,
-      "y": 259,
+      "x": 1074,
+      "y": 380,
       "w": 228,
       "h": 61,
       "ax": 84,
       "ay": 7
     },
     "land_swamp/walk_x": {
-      "x": 4,
+      "x": 316,
       "y": 259,
       "w": 148,
       "h": 107,
@@ -26,23 +34,39 @@
       "ay": 58
     },
     "land_swamp/walk_y": {
-      "x": 1752,
-      "y": 4,
+      "x": 160,
+      "y": 259,
       "w": 148,
       "h": 107,
       "ax": 74,
       "ay": 58
     },
     "land_swamp/boat": {
-      "x": 1288,
+      "x": 1651,
       "y": 4,
       "w": 144,
       "h": 120,
       "ax": 72,
       "ay": 72
     },
+    "land_swamp/boat_wet": {
+      "x": 687,
+      "y": 259,
+      "w": 201,
+      "h": 101,
+      "ax": 100,
+      "ay": 40
+    },
+    "land_swamp/boat_shade": {
+      "x": 1782,
+      "y": 380,
+      "w": 161,
+      "h": 50,
+      "ax": 66,
+      "ay": 7
+    },
     "land_swamp/lantern": {
-      "x": 1052,
+      "x": 1483,
       "y": 4,
       "w": 72,
       "h": 128,
@@ -50,8 +74,8 @@
       "ay": 114
     },
     "land_swamp/lantern_shade": {
-      "x": 347,
-      "y": 374,
+      "x": 346,
+      "y": 466,
       "w": 90,
       "h": 41,
       "ax": 10,
@@ -65,16 +89,24 @@
       "ax": 58.301886792452834,
       "ay": 133
     },
+    "land_swamp/nest_wet": {
+      "x": 546,
+      "y": 380,
+      "w": 91,
+      "h": 68,
+      "ax": 41.301886792452834,
+      "ay": 11
+    },
     "land_swamp/nest_shade": {
-      "x": 216,
-      "y": 374,
+      "x": 76,
+      "y": 466,
       "w": 123,
       "h": 46,
       "ax": 20.301886792452834,
       "ay": 7
     },
     "land_swamp/traps": {
-      "x": 268,
+      "x": 1004,
       "y": 259,
       "w": 100,
       "h": 97,
@@ -82,16 +114,16 @@
       "ay": 70
     },
     "land_swamp/frog": {
-      "x": 144,
-      "y": 374,
+      "x": 4,
+      "y": 466,
       "w": 64,
       "h": 49,
       "ax": 32,
       "ay": 25
     },
     "land_swamp/otter": {
-      "x": 1000,
-      "y": 259,
+      "x": 450,
+      "y": 380,
       "w": 88,
       "h": 68,
       "ax": 44,
@@ -105,9 +137,17 @@
       "ax": 100,
       "ay": 212
     },
-    "land_swamp/alder_shade": {
-      "x": 1096,
+    "land_swamp/alder_wet": {
+      "x": 1344,
       "y": 259,
+      "w": 221,
+      "h": 89,
+      "ax": 110,
+      "ay": 22
+    },
+    "land_swamp/alder_shade": {
+      "x": 645,
+      "y": 380,
       "w": 224,
       "h": 66,
       "ax": 68,
@@ -121,9 +161,17 @@
       "ax": 88,
       "ay": 176
     },
+    "land_swamp/deadtree_moss_wet": {
+      "x": 297,
+      "y": 380,
+      "w": 145,
+      "h": 72,
+      "ax": 72,
+      "ay": 13
+    },
     "land_swamp/deadtree_moss_shade": {
-      "x": 1837,
-      "y": 259,
+      "x": 1517,
+      "y": 380,
       "w": 185,
       "h": 56,
       "ax": 53,
@@ -137,48 +185,40 @@
       "ax": 78,
       "ay": 193
     },
-    "land_swamp/cypress_shade": {
-      "x": 1328,
+    "land_swamp/cypress_wet": {
+      "x": 1749,
       "y": 259,
+      "w": 189,
+      "h": 80,
+      "ax": 94,
+      "ay": 19
+    },
+    "land_swamp/cypress_shade": {
+      "x": 877,
+      "y": 380,
       "w": 189,
       "h": 61,
       "ax": 56,
       "ay": 7
     },
     "land_swamp/willow_grey": {
-      "x": 1596,
-      "y": 4,
+      "x": 4,
+      "y": 259,
       "w": 148,
       "h": 113,
       "ax": 74,
       "ay": 89
     },
     "land_swamp/willow_grey_shade": {
-      "x": 445,
-      "y": 374,
+      "x": 444,
+      "y": 466,
       "w": 147,
       "h": 34,
       "ax": 65,
       "ay": 7
     },
-    "land_swamp/reeds_belt": {
-      "x": 1132,
-      "y": 4,
-      "w": 148,
-      "h": 128,
-      "ax": 74,
-      "ay": 86
-    },
-    "land_swamp/reeds_long": {
-      "x": 884,
-      "y": 4,
-      "w": 160,
-      "h": 134,
-      "ax": 80,
-      "ay": 89
-    },
     "land_swamp/cattail_wide": {
-      "x": 496,
+      "x": 1232,
       "y": 259,
       "w": 104,
       "h": 91,
@@ -186,7 +226,7 @@
       "ay": 68
     },
     "land_swamp/cattail": {
-      "x": 704,
+      "x": 1669,
       "y": 259,
       "w": 72,
       "h": 84,
@@ -194,7 +234,7 @@
       "ay": 66
     },
     "land_swamp/sedge": {
-      "x": 608,
+      "x": 1573,
       "y": 259,
       "w": 88,
       "h": 85,
@@ -202,15 +242,15 @@
       "ay": 60
     },
     "land_swamp/sedge_small": {
-      "x": 1761,
-      "y": 259,
+      "x": 1441,
+      "y": 380,
       "w": 68,
       "h": 57,
       "ax": 34,
       "ay": 36
     },
     "land_swamp/iris": {
-      "x": 784,
+      "x": 1946,
       "y": 259,
       "w": 80,
       "h": 78,
@@ -218,56 +258,144 @@
       "ay": 59
     },
     "land_swamp/marigold": {
-      "x": 4,
-      "y": 374,
+      "x": 1710,
+      "y": 380,
       "w": 64,
       "h": 56,
       "ax": 32,
       "ay": 37
     },
     "land_swamp/log_rotten": {
-      "x": 1440,
+      "x": 1803,
       "y": 4,
       "w": 148,
       "h": 114,
       "ax": 74,
       "ay": 70
     },
+    "land_swamp/log_rotten_wet": {
+      "x": 472,
+      "y": 259,
+      "w": 207,
+      "h": 102,
+      "ax": 103,
+      "ay": 41
+    },
+    "land_swamp/log_rotten_shade": {
+      "x": 207,
+      "y": 466,
+      "w": 131,
+      "h": 46,
+      "ax": 63,
+      "ay": 7
+    },
     "land_swamp/stump_fungi": {
-      "x": 160,
+      "x": 896,
       "y": 259,
       "w": 100,
       "h": 99,
       "ax": 50,
       "ay": 72
     },
+    "land_swamp/stump_fungi_wet": {
+      "x": 1310,
+      "y": 380,
+      "w": 123,
+      "h": 61,
+      "ax": 61,
+      "ay": 12
+    },
+    "land_swamp/stump_fungi_shade": {
+      "x": 706,
+      "y": 466,
+      "w": 91,
+      "h": 30,
+      "ax": 44,
+      "ay": 7
+    },
     "land_swamp/roots": {
-      "x": 376,
+      "x": 1112,
       "y": 259,
       "w": 112,
       "h": 95,
       "ax": 56,
       "ay": 62
     },
+    "land_swamp/roots_wet": {
+      "x": 4,
+      "y": 380,
+      "w": 157,
+      "h": 78,
+      "ax": 78,
+      "ay": 27
+    },
+    "land_swamp/roots_shade": {
+      "x": 599,
+      "y": 466,
+      "w": 99,
+      "h": 33,
+      "ax": 48,
+      "ay": 7
+    },
+    "land_swamp/reeds_a": {
+      "x": 1207,
+      "y": 4,
+      "w": 84,
+      "h": 131,
+      "ax": 42,
+      "ay": 113
+    },
+    "land_swamp/reeds_b": {
+      "x": 1383,
+      "y": 4,
+      "w": 92,
+      "h": 128,
+      "ax": 46,
+      "ay": 109
+    },
+    "land_swamp/reeds_c": {
+      "x": 1299,
+      "y": 4,
+      "w": 76,
+      "h": 130,
+      "ax": 38,
+      "ay": 113
+    },
+    "land_swamp/reeds_d": {
+      "x": 1563,
+      "y": 4,
+      "w": 80,
+      "h": 123,
+      "ax": 40,
+      "ay": 105
+    },
+    "land_swamp/reeds_e": {
+      "x": 1111,
+      "y": 4,
+      "w": 88,
+      "h": 144,
+      "ax": 44,
+      "ay": 126
+    },
     "land_swamp/duckweed": {
-      "x": 872,
-      "y": 259,
+      "x": 169,
+      "y": 380,
       "w": 120,
       "h": 77,
       "ax": 60,
       "ay": 40
     },
     "land_swamp/dragonfly": {
-      "x": 76,
-      "y": 374,
+      "x": 1951,
+      "y": 380,
       "w": 60,
       "h": 49,
       "ax": 30,
       "ay": 23
     },
     "land_swamp/dragonfly_shade": {
-      "x": 600,
-      "y": 374,
+      "x": 805,
+      "y": 466,
       "w": 52,
       "h": 27,
       "ax": 23,

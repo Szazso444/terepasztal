@@ -12,6 +12,7 @@ import type { Season } from '../../sim/weather';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import { parcelAt } from './meadows';
+import { wetAt } from './places/swamp';
 
 export interface UnderTone {
   /** the grass in the shade, and how much of it covers */
@@ -45,6 +46,8 @@ interface Foot {
   /** a collar for a trunk, a skirt for what is as wide at its foot as above */
   blades: number;
   skirt?: true;
+  /** none of it where it stands in the marsh's water */
+  dry?: true;
 }
 const ROOTED: readonly Foot[] = [
   { of: /^props\/poplar/, pool: 1.5, blades: 0.95 },
@@ -53,10 +56,10 @@ const ROOTED: readonly Foot[] = [
   { of: /^props\/(oak|tree|beech|maple|apple)/, pool: 1.02, blades: 0.56 },
   { of: /^props\/bush/, pool: 1.45, blades: 0.95, skirt: true },
   // of the marsh: the roots of its trees stand open in the water
-  { of: /^land_swamp\/(alder|cypress|deadtree)/, pool: 1.05, blades: 0 },
+  { of: /^land_swamp\/(alder|cypress|deadtree)/, pool: 1.05, blades: 0.75, dry: true },
   { of: /^land_swamp\/willow_grey/, pool: 1.2, blades: 0.8, skirt: true },
-  { of: /^land_swamp\/(nest|stump_fungi)/, pool: 1.2, blades: 0.7 },
-  { of: /^land_swamp\/hut$/, pool: 1.15, blades: 0 },
+  { of: /^land_swamp\/(nest|stump_fungi)/, pool: 1.2, blades: 0.7, dry: true },
+  { of: /^land_swamp\/hut$/, pool: 1.15, blades: 0, dry: true },
   // the seat round it has worn earth under it
   { of: /^land_plains\/lime/, pool: 1.05, blades: 0 },
   { of: /^land_plains\/tree_young/, pool: 1.1, blades: 0.45 },
@@ -113,7 +116,7 @@ export function underOf(
   const i = ty * map.w + tx,
     tone = UNDER[climateAtIndex(map, i)]?.[season],
     foot = tone && ROOTED.find((f) => f.of.test(key));
-  if (!tone || !foot) return [];
+  if (!tone || !foot || (foot.dry && wetAt(map, x, y))) return [];
   let wood = 0,
     even = true;
   const level = levelAt(map, tx, ty);

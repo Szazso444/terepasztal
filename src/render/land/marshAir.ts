@@ -12,6 +12,7 @@ import type { Season } from '../../sim/weather';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import { setOwnTint } from '../atmosphere';
 import { swells } from './ground';
+import { placeAt } from './places';
 import { depth, low } from './swamp';
 
 const at = (id: string) => `land_swamp/${id}`;
@@ -81,11 +82,13 @@ export interface MarshNow {
 }
 
 /** The most of each that are drawn. */
-export const MOST = { mist: 40, rings: 12, flies: 14, wisps: 20 } as const;
+export const MOST = { mist: 24, rings: 12, flies: 14, wisps: 20, lamps: 8 } as const;
 type Kind = keyof typeof MOST;
+/** What is drawn by lot, one to a pool or a tile; the lamps stand where a hut or a lantern does. */
+type Drawn = Exclude<Kind, 'lamps'>;
 /** The share of the pools that have one. */
-const SHARE: Readonly<Record<Kind, number>> = { mist: 0.8, rings: 0.45, flies: 0.5, wisps: 0.32 };
-const KINDS = ['mist', 'rings', 'flies', 'wisps'] as const;
+const SHARE: Readonly<Record<Drawn, number>> = { mist: 0.8, rings: 0.45, flies: 0.5, wisps: 0.32 };
+const DRAWN = ['mist', 'rings', 'flies', 'wisps'] as const;
 /** Seconds between two looks at what is in view. */
 const LOOK = 0.6;
 /** A wisp's colours: its heart, its halo and the light it throws on the water. */
@@ -93,13 +96,27 @@ const HEART = 0xeafff8,
   HALO = 0x7ff0d8,
   GLEAM = 0x3fcfb4;
 
-/** Soft white pictures, drawn once: a round light, and a bank of mist, long and uneven, with no edge. */
-const soft: Partial<Record<'light' | 'bank', Texture>> = {};
-function softPicture(kind: 'light' | 'bank') {
+/** The lights of people: the hut's window and the lantern, from the foot in world px, and how far they reach. */
+const LAMPS: Readonly<Record<string, { x: number; y: number; wide: number; streak: number }>> = {
+  [at('hut')]: { x: 9, y: -17, wide: 3.1, streak: 12 },
+  [at('lantern')]: { x: -3.4, y: -16.5, wide: 2.3, streak: 9 },
+};
+const LAMP = 0xffa648,
+  LAMP_SOFT = 0xff9a3e;
+/** How far into the evening (0 day, 1 deep night) they are full. */
+const LIT = 0.32;
+
+/**
+ * Soft white pictures, drawn once: a round light, a bank of mist, long and uneven, with no edge, and
+ * the broken streak a light throws on still water, its top at the light.
+ */
+type Soft = 'light' | 'bank' | 'streak';
+const soft: Partial<Record<Soft, Texture>> = {};
+function softPicture(kind: Soft) {
   if (soft[kind]) return soft[kind];
   if (typeof document === 'undefined') return Texture.EMPTY;
-  const w = kind === 'bank' ? 128 : 64,
-    h = 32,
+  const w = kind === 'bank' ? 128 : kind === 'streak' ? 24 : 64,
+    h = kind === 'streak' ? 64 : 32,
     canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -121,7 +138,18 @@ function softPicture(kind: 'light' | 'bank') {
         const d = Math.hypot(((x + 0.5) / w - cx) / rx, ((y + 0.5) / h - cy) / ry);
         clear *= 1 - ease(1 - d) * (kind === 'light' ? 1 : 0.62);
       }
-      image.data.set([255, 255, 255, Math.round(255 * (1 - clear))], (y * w + x) * 4);
+      let a = 1 - clear;
+      if (kind === 'streak') {
+        // flat dashes, each its own way across, thinner and farther apart as they go down
+        const row = Math.floor(y / 4),
+          cx = w / 2 + (hash2(row, 1, 3167) - 0.5) * (3 + row * 0.5),
+          half = (2 + 8 * hash2(row, 2, 3167)) * (1 - (0.4 * y) / h);
+        a =
+          y % 4 < 2.5 && hash2(row, 3, 3167) > (0.75 * y) / h
+            ? ease((half - Math.abs(x - cx)) / 3 + 0.4) * (1 - y / h)
+            : 0;
+      }
+      image.data.set([255, 255, 255, Math.round(255 * a)], (y * w + x) * 4);
     }
   g.putImageData(image, 0, 0);
   return (soft[kind] = new Texture({
@@ -137,6 +165,7 @@ interface Spot {
   /** its own draw, 0 to 1 */
   lot: number;
   parts: (Sprite | Graphics)[];
+  lamp?: (typeof LAMPS)[string];
 }
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -160,7 +189,13 @@ export function flightOf(lot: number, t: number) {
 }
 
 export class MarshAir {
-  private readonly spots: Record<Kind, Spot[]> = { mist: [], rings: [], flies: [], wisps: [] };
+  private readonly spots: Record<Kind, Spot[]> = {
+    mist: [],
+    rings: [],
+    flies: [],
+    wisps: [],
+    lamps: [],
+  };
   private since = LOOK;
   private clock = 0;
   private shown = false;
@@ -182,8 +217,8 @@ export class MarshAir {
     return s;
   }
   /** A light: the night does not darken it. */
-  private glow(parent: Container, tint: number) {
-    const s = new Sprite(softPicture('light'));
+  private glow(parent: Container, tint: number, kind: Soft = 'light') {
+    const s = new Sprite(softPicture(kind));
     s.anchor.set(0.5);
     s.visible = false;
     s.blendMode = 'add';
@@ -205,13 +240,18 @@ export class MarshAir {
       });
     if (kind === 'flies')
       return [this.sprite(at('dragonfly'), objects), this.sprite(at('dragonfly_shade'), ground)];
+    if (kind === 'lamps') {
+      const streak = this.glow(lights, LAMP, 'streak');
+      streak.anchor.set(0.5, 0);
+      return [this.glow(lights, LAMP), streak, this.glow(objects, LAMP_SOFT)];
+    }
     return [this.glow(objects, HALO), this.glow(objects, HEART), this.glow(lights, GLEAM)];
   }
 
   /** Finds the pools in view and gives each its mist, its frog, its dragonfly or its light. */
   private look(view: MarshView) {
     const { map, surface, clear } = this.host,
-      count = { mist: 0, rings: 0, flies: 0, wisps: 0 },
+      count = { mist: 0, rings: 0, flies: 0, wisps: 0, lamps: 0 },
       v0 = Math.floor(view.y / (TILE_H / 2)),
       v1 = Math.ceil((view.y + view.h + 60) / (TILE_H / 2)),
       u0 = Math.floor(view.x / (TILE_W / 2)),
@@ -223,12 +263,26 @@ export class MarshAir {
         if (x < 0 || y < 0 || x >= map.w || y >= map.h) continue;
         const i = y * map.w + x;
         if (climateAtIndex(map, i) !== Biome.Swamp || map.terrain[i] !== Terrain.Grass) continue;
+        for (const p of placeAt(map, x, y) ?? []) {
+          const lamp = LAMPS[p.id];
+          if (!lamp || count.lamps >= MOST.lamps) continue;
+          const tx = Math.round(p.x),
+            ty = Math.round(p.y);
+          if (!clear(tx, ty)) continue;
+          const n = count.lamps++;
+          this.spots.lamps[n] ??= { key: -1, x: 0, y: 0, lot: 0, parts: this.make('lamps') };
+          const s = this.spots.lamps[n],
+            foot = surface(p.x, p.y);
+          if (s.key === i && s.x === foot.x) continue;
+          Object.assign(s, { key: i, lot: hash2(tx, ty, 3169), ...foot, lamp });
+          s.parts[2].zIndex = depthKey(p.x, p.y, 16) + 40;
+        }
         const wx = x + map.originX,
           wy = y + map.originY,
           misty = low(swells(wx, wy)) > 0.1,
           pool = this.poolAt(i, x, y);
         if ((!misty && !pool) || !clear(x, y)) continue;
-        KINDS.forEach((kind, q) => {
+        DRAWN.forEach((kind, q) => {
           if (count[kind] >= MOST[kind] || !(kind === 'mist' ? misty : pool)) return;
           const lot = hash2(wx, wy, map.seed + 3151 + q);
           if (lot > SHARE[kind]) return;
@@ -242,7 +296,7 @@ export class MarshAir {
           for (const part of s.parts) part.zIndex = depthKey(p.x, p.y, kind === 'mist' ? 14 : 12);
         });
       }
-    for (const kind of KINDS)
+    for (const kind of [...DRAWN, 'lamps'] as const)
       for (let k = count[kind]; k < this.spots[kind].length; k++) this.spots[kind][k].key = -1;
   }
   /** The pools by tile, found once: the ground under a tile does not change. */
@@ -309,6 +363,28 @@ export class MarshAir {
       body.alpha = fly;
       shade.position.set(s.x + at.x + 4, s.y + at.y + 1);
       shade.alpha = fly * 0.7;
+    }
+    const lamps = near ? ease(night / LIT) : 0;
+    for (const s of this.spots.lamps) {
+      const on = s.key >= 0 && lamps > 0.02,
+        [pool, streak, air] = s.parts,
+        lamp = s.lamp;
+      for (const p of s.parts) p.visible = on;
+      if (!on || !lamp) continue;
+      const burn =
+          lamps * (0.92 + 0.05 * Math.sin(t * 5.3 + s.lot * 9) + 0.03 * Math.sin(t * 11.7)),
+        x = s.x + lamp.x,
+        y = s.y + lamp.y;
+      // round it on the ground and the water, over the reeds and the boards, and down the water
+      pool.position.set(x, s.y + 5);
+      pool.scale.set(lamp.wide, lamp.wide * 0.95);
+      pool.alpha = 0.85 * burn;
+      air.position.set(x, y + 5);
+      air.scale.set(lamp.wide * 0.8, lamp.wide * 1.15);
+      air.alpha = 0.34 * burn;
+      streak.position.set(x + Math.sin(t * 1.3 + s.lot * 7) * 0.5, s.y + 5);
+      streak.scale.set(lamp.streak / 24, 0.62 + 0.05 * Math.sin(t * 2.1 + s.lot * 5));
+      streak.alpha = 0.95 * burn;
     }
     for (const s of this.spots.wisps) {
       const on = s.key >= 0 && light > 0.02,

@@ -25,6 +25,9 @@
  *
  * `"light": [red, green, blue]` brightens a sheet that was painted darker than the others.
  *
+ * `"sunk": { "alder": [0.3, 0.04] }` sinks a foot, half so wide and deep (shares of the picture's width), to
+ * the waterline and adds `<id>_wet`; `"clumps"` cuts a clump out of a painted belt (waterline.mjs).
+ *
  * `"legs": { "elk": [[0.39, 0.51, 0.66], ...] }` in pieces.json gives an animal its steps, `<id>_walk0` to
  * `_walk3`: per leg where it stands in the picture (from, to across, and where it begins from the top,
  * as shares of the picture), and each leg swings about that height.
@@ -40,6 +43,7 @@ import { packFrames } from './illustrated-sprites.mjs';
 import { cell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
+import { clumpOf, sunk } from './waterline.mjs';
 
 const KINDS = ['small', 'tall', 'trunk', 'part'];
 /** Fewer texels than this that hang together, and the alpha a texel counts from: a speck. */
@@ -174,23 +178,33 @@ export function run(
 ) {
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
-    { sheets, legs = {} } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const items = sheets.flatMap(({ file, cells, boxes = {}, light, pieces }) => {
+    {
+      sheets,
+      legs = {},
+      sunk: feet = {},
+    } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
+  const items = sheets.flatMap(({ file, cells, boxes = {}, clumps = {}, light, pieces }) => {
     const painted = lit(PNG.sync.read(readFileSync(join(dir, file))), light),
       all = pieces.map((piece) => {
         const [id, width, foot, kind] = piece ?? [];
         if (piece && !KINDS.includes(kind)) throw Error(`${biome}/${id}: no kind '${kind}'`);
         return { id, width, foot, kind };
       });
-    if (!all.some((p) => boxes[p.id]))
+    if (!all.some((p) => boxes[p.id] || clumps[p.id]))
       return framesOf(join(dir, file), cells, pieces, group, biome);
     return all.flatMap((piece) => {
+      if (clumps[piece.id])
+        return finishSheet(clumpOf(painted, clumps[piece.id]), 1, [piece], group);
       const [x0, y0, x1, y1] = boxes[piece.id],
         own = new PNG({ width: x1 - x0, height: y1 - y0 });
       PNG.bitblt(painted, own, x0, y0, x1 - x0, y1 - y0, 0, 0);
       return finishSheet(own, 1, [piece], group);
     });
   });
+  for (const [id, foot] of Object.entries(feet)) {
+    const i = items.findIndex((f) => f.key === `${group}/${id}`);
+    items.splice(i, 1, ...sunk(items[i], foot));
+  }
   for (const [id, of] of Object.entries(legs))
     items.push(
       ...stepsOf(

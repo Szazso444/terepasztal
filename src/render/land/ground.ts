@@ -47,6 +47,8 @@ export interface Spot {
   marsh: number;
   stone: number;
   water: number;
+  /** how near real water is: 1 on it, a half on the tile beside it, 0 from the second on */
+  shore: number;
   /** grassland, and the red country */
   grass: number;
   mesa: number;
@@ -73,6 +75,8 @@ export interface StrokeUse {
 
 /** One ground of a biome. */
 export interface Layer {
+  /** water: the colour of its bank that shows in it, broken, just below that bank */
+  mirror?: RGB;
   /** the painted picture its matter comes from (`Material`) */
   surface: number;
   /** its colour */
@@ -103,6 +107,8 @@ export interface Land {
   layers: readonly Layer[];
   /** how strong the light of the form is, 1 when left out */
   light?: number;
+  /** broad light over it, -1 to 1: wide stretches that lie to the sun and others that lie away */
+  sun?: (s: Spot) => number;
   /** what stands up out of the form in its light, in the form's own measure: hummocks, say */
   raise?: (s: Spot) => number;
   /** how much of the shade of a bank turned from the light it takes, 1 when left out */
@@ -330,6 +336,7 @@ export class LandPainter {
       this.spots = Array.from({ length: n }, () => ({
         ...{ seed: 0, wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
+        shore: 0,
       }));
     }
     // the kinds of land by tile, wide enough for the borders' wander and the look around
@@ -357,6 +364,10 @@ export class LandPainter {
             if (levels[j] !== levels[i]) calm[y * tw + x] = 0;
           }
       }
+    const banks = new Float32Array(tw * th);
+    for (let k = 0; k < tw * th; k++)
+      banks[k] =
+        kinds[k] === 5 ? 1 : [k - 1, k + 1, k - tw, k + tw].some((q) => kinds[q] === 5) ? 0.5 : 0;
     const shares = around(kinds, tw, th, KINDS.length, AROUND),
       read = (plane: Float32Array, x: number, y: number) => {
         const fx = Math.max(0, Math.min(tw - 1.001, x - tx0)),
@@ -388,6 +399,7 @@ export class LandPainter {
         s.wy = wy;
         Object.assign(s, swells(wx, wy));
         s.calm = read(calm, x, y);
+        s.shore = read(banks, x, y);
         s.slope =
           lift && s.calm < 0.99
             ? Math.min(
@@ -435,7 +447,16 @@ export class LandPainter {
           climb = (at(2, 0) - at(-2, 0)) * 1.0 - (at(0, 2) - at(0, -2)) * 0.45,
           s = this.spots[j * cols + i];
         this.light[j * cols + i] =
-          Math.max(-1, Math.min(1, climb * 2.1 + s.form * 0.22)) * (0.35 + 0.65 * s.calm);
+          Math.max(
+            -1,
+            Math.min(
+              1,
+              climb * 2.1 +
+                s.form * 0.22 +
+                (this.lands.get(this.owner[j * cols + i])?.sun?.(s) ?? 0),
+            ),
+          ) *
+          (0.35 + 0.65 * s.calm);
       }
   }
 
@@ -596,7 +617,8 @@ export class LandPainter {
       if (!(some & (1 << q))) continue;
       const layer = layers[q];
       let a = 1,
-        far = 0;
+        far = 0,
+        shine = 0;
       if (q) {
         const at = this.read(lies[q]) + this.fray * RAGGED * (layer.fray ?? 1);
         a = unit(at * 5 + 0.5);
@@ -610,6 +632,16 @@ export class LandPainter {
         }
         if (a <= 0) continue;
         if (layer.deep) far = unit(at);
+        if (layer.mirror && this.k > this.cols) {
+          // the bank a little up the screen shows in it upside down, in broken flat streaks
+          const over = this.read(lies[q], this.k - this.cols - 1);
+          if (over < 0.35)
+            shine =
+              unit((0.35 - over) * 1.6) *
+              unit((frayOf('drifts')[this.texel] - 0.42) * 6) *
+              unit(at * 5) *
+              0.55;
+        }
       }
       sampleSurface(sheet, layer.surface, wx, wy, texel);
       const mean = meanOf(sheet, layer.surface),
@@ -620,6 +652,12 @@ export class LandPainter {
       r += w * (tone[0] + (deep[0] - tone[0]) * far + (texel[0] - mean[0]) * grain);
       g += w * (tone[1] + (deep[1] - tone[1]) * far + (texel[1] - mean[1]) * grain);
       b += w * (tone[2] + (deep[2] - tone[2]) * far + (texel[2] - mean[2]) * grain);
+      if (shine > 0) {
+        const tint = layer.mirror!;
+        r += w * shine * (tint[0] - tone[0]);
+        g += w * shine * (tint[1] - tone[1]);
+        b += w * shine * (tint[2] - tone[2]);
+      }
       left -= w;
     }
     const tones = rim > 0 ? RIM_LIT : RIM_DARK;

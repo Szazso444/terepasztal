@@ -22,6 +22,7 @@ import {
   type IslePiece,
 } from './isle';
 import { FAR_LAND, LOW_LAND, bookAt, placesFor } from './land/places';
+import { wetAt } from './land/places/swamp';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
@@ -129,8 +130,8 @@ const BURNS: Readonly<
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
   // the marsh hut's window and the lantern by a plank walk
-  'land_swamp/hut': { x: 8, y: -18, tint: 0xffb45a, glow: 0.3, pool: 1.5 },
-  'land_swamp/lantern': { x: -3.4, y: -16.5, tint: 0xffb45a, glow: 0.24, pool: 1.3 },
+  'land_swamp/hut': { x: 8, y: -18, tint: 0xffb45a, glow: 0.3, pool: 0.8 },
+  'land_swamp/lantern': { x: -3.4, y: -16.5, tint: 0xffb45a, glow: 0.24, pool: 0.7 },
 };
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
@@ -374,13 +375,18 @@ export class RiverBanks {
       at0 = piece.foam ? FEET[wet ? `wet_${id}` : id] : undefined,
       foot = at0 && footAt(at0, scale, piece.flip === true);
     // an island's stone goes on under water only where there is water before it
-    const under = isle && !piece.foam ? null : this.sprite(`${key}_under`, at, ground, scale);
+    const wetFoot = atlas.has(`${key}_wet`) && wetAt(host.map, piece.x, piece.y),
+      under = wetFoot
+        ? this.sprite(`${key}_wet`, at, ground, scale)
+        : isle && !piece.foam
+          ? null
+          : this.sprite(`${key}_under`, at, ground, scale);
     const shade = under
       ? null
       : POOLED.test(key)
         ? null
         : (this.sprite(`${key}_shade`, at, ground, scale) ?? this.contact(key, at, ground));
-    if (under) under.alpha = isle ? ISLE_UNDER : UNDER;
+    if (under) under.alpha = wetFoot ? 1 : isle ? ISLE_UNDER : UNDER;
     const foam =
       piece.foam && !(foot && host.foams())
         ? (this.sprite(`${key}_foam`, at, ground, scale) ??
@@ -516,7 +522,10 @@ export class RiverBanks {
         if (turned) {
           // pads and sunken stones lie under the ice, and so does the foot of a stone that stands
           // out of it; a raft is held in it
-          const iced = (p.loose || p.sunken || p.under !== null) && this.iced(i),
+          const iced =
+              ((p.loose || p.sunken || p.under !== null) && this.iced(i)) ||
+              // the marsh's own water shows nothing once it is ice
+              (p.id.startsWith('land_swamp/') && frost > 0.35),
             gone =
               (iced && (p.sunken || (p.loose && p.rides === null))) ||
               (p.loose && this.lanes.has(i));

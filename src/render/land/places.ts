@@ -32,7 +32,7 @@ import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
 import { PLAINS_PLACES } from './places/plains';
 import { STONE_PLACES } from './places/stone';
-import { SWAMP_PLACES } from './places/swamp';
+import { SWAMP_PLACES, marshPicture } from './places/swamp';
 import { TAIGA_PLACES } from './places/taiga';
 
 /** What a table's rules are told of a tile. */
@@ -102,6 +102,8 @@ export interface Place {
   /** whether it fits a tile */
   fits: (s: PlaceSpot) => boolean;
   pieces: readonly PlacePiece[];
+  /** its first so many pieces belong together: it stands only where all of them have room */
+  whole?: number;
 }
 /** What a biome's table gives. */
 export interface PlaceBook {
@@ -150,8 +152,6 @@ const HIGH = 4;
 const UPRIGHT = /^land_swamp\/(alder|willow_grey)/;
 /** What is tall and broad enough to hide a track behind it. */
 const HIDES = /^land_swamp\/(hut|alder|cypress|deadtree|willow|nest)/;
-/** Long pieces that join into one line. */
-const BELT = /^land_swamp\/reeds_/;
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
 export const LOW_LAND: ReadonlySet<string> = new Set(
   Object.values(PLACE_BOOKS)
@@ -285,7 +285,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   const s = spotOf(map, x, y);
   // none on the edge of a level: a hut would hang over it
   if (s.bank) return null;
-  let fit = book.places.filter((p) => p.fits(s));
+  let fit = book.places.filter((p) => p.fits(s) && hasRoom(map, x, y, p));
   if (book.varied) {
     // a third of the table to a stretch, another in the next, so that no place has its like in sight
     const turn =
@@ -325,6 +325,43 @@ export function placeNear(map: GameMap, x: number, y: number) {
   }
   return list[i] === 2;
 }
+
+/** Whether the pieces of place `p` that belong together have room round tile (x, y). */
+function hasRoom(map: GameMap, x: number, y: number, p: Place) {
+  const level = levelAt(map, x, y);
+  return p.pieces.slice(0, p.whole ?? 0).every((q) => {
+    const px = x + q.x,
+      py = y + q.y,
+      tx = Math.round(px),
+      ty = Math.round(py);
+    if (!bookAt(map, tx, ty) || levelAt(map, tx, ty) !== level) return false;
+    return (map.props.get(ty * map.w + tx) ?? []).every(
+      (o) =>
+        lonely(map, tx, ty, o) ||
+        Math.hypot(tx + o.ox - px, ty + o.oy - py) >= roomOf(q.id) + (isTree(o.kind) ? 0.16 : 0.08),
+    );
+  });
+}
+
+/** Whether a tree of the map's own stands so near (px, py) that the two would be one tangle. */
+function byTree(map: GameMap, px: number, py: number, apart: number) {
+  const x = Math.round(px),
+    y = Math.round(py);
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!inside(map, x + dx, y + dy)) continue;
+      for (const p of map.props.get((y + dy) * map.w + x + dx) ?? [])
+        if (
+          (isTree(p.kind) || p.kind === 'deadtree') &&
+          Math.hypot(x + dx + p.ox - px, y + dy + p.oy - py) < apart
+        )
+          return true;
+    }
+  return false;
+}
+/** The marsh's own things keep clear of the trees of the map: the tall ones farther than the low. */
+const tangled = (map: GameMap, id: string, px: number, py: number) =>
+  id.startsWith('land_swamp/') && byTree(map, px, py, HIDES.test(id) ? 0.7 : 0.4);
 
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
@@ -391,7 +428,12 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     ].some(([dx, dy]) => ctx.occupied(x + dx, y + dy)),
     hides = (id: string) => behind && HIDES.test(id);
   for (const p of near)
-    if (!hides(p.id) && Math.round(p.x) === x && Math.round(p.y) === y)
+    if (
+      !hides(p.id) &&
+      !tangled(map, p.id, p.x, p.y) &&
+      Math.round(p.x) === x &&
+      Math.round(p.y) === y
+    )
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
   const plan = book.plan?.(map.seed, x + map.originX, y + map.originY);
   if (plan?.length && !crowded(x, y)) {
@@ -422,6 +464,15 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         ...(flat && { flat }),
       });
     }
+  }
+  // what the marsh shows for a reed or a dead tree of the map's own has its shadow or its reflection
+  for (const p of props) {
+    const own = lonely(map, x, y, p) ? null : marshPicture(map, x, y, p);
+    if (own)
+      out.push({
+        ...{ id: own.key, x: x + p.ox, y: y + p.oy },
+        ...{ foam: false, shadow: true, scale: own.scale },
+      });
   }
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
@@ -458,13 +509,11 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       // they stand in clumps within the stretch, not each as far from the next
       if (surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46)
         continue;
-      if (hides(id)) continue;
+      if (hides(id) || tangled(map, id, px, py)) continue;
       if (!clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };
-      // a belt of reeds runs one way all along
-      const turn = BELT.test(id) ? surfaceNoise(wx / 6, wy / 6, own + 4) : roll(at + 5);
-      if (!MADE.test(id) && !STONY.test(id) && turn < 0.5) piece.flip = true;
+      if (!MADE.test(id) && !STONY.test(id) && roll(at + 5) < 0.5) piece.flip = true;
       out.push(piece);
       taken.push(piece);
     }

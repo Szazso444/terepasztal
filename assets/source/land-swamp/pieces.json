@@ -18,7 +18,7 @@
         ["hut", 40, 0.3, "tall"],
         ["walk_x", 31, 0.3, "small"],
         ["walk_y", 31, 0.3, "small"],
-        ["boat", 30, 0.3, "small"],
+        ["boat", 30, 0.3, "tall"],
         ["lantern", 12, 0.05, "tall"],
         ["nest", 25, 0.05, "trunk"],
         ["traps", 19, 0.2, "small"],
@@ -35,8 +35,6 @@
         "deadtree_moss": [280, 16, 484, 248],
         "cypress": [556, 12, 720, 248],
         "willow_grey": [780, 44, 1010, 212],
-        "reeds_belt": [268, 288, 500, 484],
-        "reeds_long": [8, 292, 244, 488],
         "cattail_wide": [524, 296, 752, 488],
         "cattail": [824, 304, 964, 476],
         "sedge": [28, 548, 224, 732],
@@ -52,18 +50,53 @@
         ["deadtree_moss", 38, 0.08, "tall"],
         ["cypress", 33, 0.12, "tall"],
         ["willow_grey", 31, 0.1, "tall"],
-        ["reeds_belt", 31, 0.24, "small"],
-        ["reeds_long", 34, 0.24, "small"],
         ["cattail_wide", 20, 0.14, "small"],
         ["cattail", 12, 0.12, "small"],
         ["sedge", 16, 0.2, "small"],
         ["sedge_small", 11, 0.2, "small"],
         ["iris", 14, 0.12, "small"],
         ["marigold", 10, 0.18, "small"],
-        ["log_rotten", 31, 0.26, "small"],
-        ["stump_fungi", 19, 0.2, "small"],
-        ["roots", 22, 0.24, "small"]
-      ]
+        ["log_rotten", 31, 0.26, "tall"],
+        ["stump_fungi", 19, 0.2, "tall"],
+        ["roots", 22, 0.24, "tall"],
+        ["reeds_a", 15, 0.1, "small"],
+        ["reeds_b", 17, 0.1, "small"],
+        ["reeds_c", 13, 0.1, "small"],
+        ["reeds_d", 14, 0.1, "small"],
+        ["reeds_e", 16, 0.1, "small"]
+      ],
+      "clumps": {
+        "reeds_a": {
+          "cx": 70,
+          "half": 50,
+          "foot": [466, -0.42],
+          "high": 118
+        },
+        "reeds_b": {
+          "cx": 130,
+          "half": 56,
+          "foot": [442, -0.42],
+          "high": 122
+        },
+        "reeds_c": {
+          "cx": 190,
+          "half": 44,
+          "foot": [416, -0.42],
+          "high": 116
+        },
+        "reeds_d": {
+          "cx": 345,
+          "half": 46,
+          "foot": [456, -0.42],
+          "high": 112
+        },
+        "reeds_e": {
+          "cx": 425,
+          "half": 54,
+          "foot": [420, -0.42],
+          "high": 116
+        }
+      }
     },
     {
       "file": "plants-a1.png",
@@ -82,5 +115,16 @@
       "pieces": [["dragonfly", 9, 0.38, "tall"]],
       "light": [1.5, 1.6, 1.55]
     }
-  ]
+  ],
+  "sunk": {
+    "alder": [0.33, 0.045],
+    "cypress": [0.36, 0.05],
+    "deadtree_moss": [0.24, 0.03],
+    "stump_fungi": [0.36, 0.05],
+    "roots": [0.42, 0.1],
+    "log_rotten": [0.42, 0.12],
+    "boat": [0.42, 0.12],
+    "nest": [0.12, 0.03],
+    "hut": [0.36, 0.16]
+  }
 }
