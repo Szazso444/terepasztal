@@ -201,6 +201,18 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
       .concat('rock_arch', 'rockfall_x', 'rockfall_y', 'tilted_block', 'water_tower', 'windpump')
       .map((id) => [`land_mesa/${id}`, [0, 1] as const]),
   ),
+  // of the grassland
+  'land_plains/lime': [0.45, 0.36],
+  'land_plains/tree_young': [1, 0.55],
+  'land_plains/willow': [1.1, 0.5],
+  'land_plains/rose': [0.8, 0.8],
+  'land_plains/broom': [0.9, 0.85],
+  'land_plains/grass_silver': [2.8, 0.9],
+  'land_plains/grass_sorrel': [2.2, 0.95],
+  'land_plains/buttercups': [1.8, 1.1],
+  'land_plains/yarrow': [1.8, 1.05],
+  'land_plains/sage': [2, 1],
+  'land_plains/thistle': [1.4, 0.9],
 };
 
 /** One tree's own swing: its amplitude, its angular speed and its phase. */

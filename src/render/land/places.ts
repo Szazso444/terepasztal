@@ -41,6 +41,10 @@ import { TAIGA_PLACES } from './places/taiga';
 
 /** What a table's rules are told of a tile. */
 export interface PlaceSpot {
+  /** the world's seed, and the tile in it */
+  seed: number;
+  wx: number;
+  wy: number;
   /** the ground's form as ground.ts has it: -1 in a hollow, 1 on a rise, and its three swells */
   form: number;
   big: number;
@@ -50,6 +54,10 @@ export interface PlaceSpot {
   wood: number;
   stone: number;
   water: number;
+  /** and how many of them have a tree of the map's own on open ground */
+  trees: number;
+  /** no wood stands close before it, on the camera's side, that would hide a place */
+  open: boolean;
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
@@ -58,9 +66,7 @@ export interface PlaceSpot {
   wallY: boolean;
   /** the bed of a dry wash */
   wash: boolean;
-  /** the point of the world, tiles; and in the sand desert the tiles to fresh water, 9 when far */
-  wx: number;
-  wy: number;
+  /** in the sand desert the tiles to fresh water, 9 when far */
   near: number;
   /** tiles to the middle of an oasis, 9 when far */
   oasis: number;
@@ -91,8 +97,13 @@ export interface PlacePiece {
   y: number;
   scale?: number;
   flip?: boolean;
-  /** it lies flat on the ground, under all that stands there */
+  /** it is ground (a trodden patch) and lies under everything */
   flat?: boolean;
+  /**
+   * of a `plan`: the feet, in world tiles, of the pieces beside it in a row (a hedge). Where one of
+   * them gives way this one is the end, and smaller
+   */
+  row?: readonly (readonly [number, number])[];
   /** how often it is there, 1 when left out */
   odds?: number;
 }
@@ -116,9 +127,20 @@ export interface PlaceBook {
   /** the share of the spots so found that stay empty, so that they are no lattice */
   empty: number;
   places: readonly Place[];
+  /** clear tiles that its places and its plan leave round whatever is built or laid; none when left out */
+  clear?: number;
+  /** neighbouring stretches of country choose from other thirds of `places` */
+  varied?: boolean;
   drifts: readonly Drift[];
   /** the place that has to be on tile (x, y), by its name: the others keep away from it */
   set?: (map: GameMap, x: number, y: number) => string | null;
+  /**
+   * What the biome sets out by a plan of its own (hedges round a parcel): the pieces whose feet are on
+   * world tile (wx, wy), in world tiles. They come before the drifts and after the places.
+   */
+  plan?: (seed: number, wx: number, wy: number) => readonly PlacePiece[];
+  /** every picture `plan` uses */
+  planned?: readonly string[];
 }
 
 /** The tables by the climate of the tile; high ground has its own whatever the climate. */
@@ -148,9 +170,13 @@ const UPRIGHT = /saguaro|juniper|rockfall|red_boulders|date_palm/;
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
 export const LOW_LAND: ReadonlySet<string> = new Set(
   Object.values(PLACE_BOOKS)
-    .flatMap((b) => b.drifts.flatMap((d) => d.of))
+    .flatMap((b) => [...b.drifts.flatMap((d) => d.of), ...(b.planned ?? [])])
     .filter((id) => !UPRIGHT.test(id)),
 );
+
+/** What stands out from far off: drawn in the far view too (riverBankView.ts). */
+export const FAR_LAND =
+  /^land_plains\/(hedge|lime|willow|tree_young|fold)|^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|saguaro|twisted|bleached)|^land_desert\/(date_palm|acacia|arch|columns|tent|carved_rock)/;
 
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
@@ -160,12 +186,14 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|adit|spring|fold|slab|old_snow|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower|tent|camels|columns|arch$|carved_rock|date_palms/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|adit|spring|fold|slab|old_snow|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower|tent|camels|columns|arch$|carved_rock|date_palms|tree_young|props\/(tree|birch|apple)/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
 const MADE =
   /^(dressing|structures)\/|summit|stone_hut|adit|fold|trail_mark|isle\/(hut|shelter|fire|signpost|wreck)/;
 
+/** Tiles across a stretch that has its own third of a `varied` table. */
+const VARIED = 11;
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
 const inside = (map: GameMap, x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
@@ -208,8 +236,20 @@ function inWash(map: GameMap, x: number, y: number) {
   );
 }
 
+/** The tiles before one whose trees reach up over it on the screen. */
+const BEFORE = [
+  [1, 1],
+  [2, 1],
+  [1, 2],
+  [2, 2],
+  [3, 2],
+  [2, 3],
+  [3, 3],
+] as const;
 function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
-  const s = { ...swells(x + map.originX, y + map.originY), wood: 0, stone: 0, water: 0 },
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    s = { ...swells(wx, wy), seed: map.seed, wx, wy, wood: 0, stone: 0, water: 0, trees: 0 },
     level = levelAt(map, x, y);
   let bank = false;
   for (let dy = -1; dy <= 1; dy++)
@@ -219,17 +259,24 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
       if (t === Terrain.Forest) s.wood++;
       else if (t === Terrain.Rock || t === Terrain.Mountain) s.stone++;
       else if (t === Terrain.Water) s.water++;
+      if (
+        t === Terrain.Grass &&
+        map.props.get((y + dy) * map.w + x + dx)?.some((p) => isTree(p.kind))
+      )
+        s.trees++;
       if (levelAt(map, x + dx, y + dy) !== level) bank = true;
     }
+  const open = !BEFORE.some(
+    ([dx, dy]) =>
+      inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest,
+  );
   const wall = (dx: number, dy: number) =>
     inside(map, x + dx, y + dy) && levelAt(map, x + dx, y + dy) - level > 1;
-  const wx = x + map.originX,
-    wy = y + map.originY,
-    sand = climateAtIndex(map, y * map.w + x) === Biome.Desert,
+  const sand = climateAtIndex(map, y * map.w + x) === Biome.Desert,
     near = sand ? waterNear(map, x, y) : 9,
     oasis = sand ? toOasis(oasesIn(map, x, y, x, y, 4), x, y) : 9;
   return {
-    ...{ ...s, level, bank, wx, wy, near, oasis },
+    ...{ ...s, open, level, bank, near, oasis },
     ...{ wallX: wall(-2, 0), wallY: wall(0, -2), wash: inWash(map, x, y) },
   };
 }
@@ -283,7 +330,14 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   const s = spotOf(map, x, y);
   if (s.wash) return null;
   // none on the edge of a level, where a hut would hang over it, but for what needs no room
-  const fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s) && hasRoom(map, x, y, p));
+  let fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s) && hasRoom(map, x, y, p));
+  if (book.varied) {
+    // a third of the table to a stretch, another in the next, so that no place has its like in sight
+    const turn =
+        Math.floor((x + map.originX) / VARIED) + 2 * Math.floor((y + map.originY) / VARIED),
+      third = fit.filter((p) => (((book.places.indexOf(p) + turn) % 3) + 3) % 3 === 0);
+    if (third.length) fit = third;
+  }
   let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
   const place = own ? fit.find((p) => p.name === own) : fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;
@@ -345,6 +399,23 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
 const HIDES =
   /^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|wagon|saguaro_stand|twisted)|^land_desert\/(date_palm|acacia|arch|columns|tent|carved_rock)/;
 
+/** Per map, whether a place has its middle near a tile: 0 not yet asked, 1 no, 2 yes. */
+const settled = new WeakMap<Uint8Array, Uint8Array>();
+/** Whether a place lies within three tiles of tile (x, y): wild animals keep off. */
+export function placeNear(map: GameMap, x: number, y: number) {
+  if (!inside(map, x, y)) return false;
+  let list = settled.get(map.terrain);
+  if (!list) settled.set(map.terrain, (list = new Uint8Array(map.w * map.h)));
+  const i = y * map.w + x;
+  if (!list[i]) {
+    list[i] = 1;
+    for (let dy = -3; dy <= 3; dy++)
+      for (let dx = -3; dx <= 3; dx++)
+        if (inside(map, x + dx, y + dy) && placeAt(map, x + dx, y + dy)) list[i] = 2;
+  }
+  return list[i] === 2;
+}
+
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   const book = bookAt(map, x, y);
@@ -373,7 +444,8 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     shore = climateAtIndex(map, i) === Biome.Desert && waterNear(map, x, y) === 1,
     clear = (id: string, px: number, py: number, list: readonly IslePiece[]) =>
       list.every(
-        (o) => o === undefined || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
+        (o) =>
+          o === undefined || o.flat || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
       ) &&
       props.every((p) => {
         if (lonely(map, x, y, p)) return true;
@@ -382,11 +454,28 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         );
       });
 
+  // whether something is built, laid or paved within the table's clear ground round a tile
+  const reach = book.clear ?? 0,
+    crowded = (tx: number, ty: number) => {
+      for (let dy = -reach; dy <= reach; dy++)
+        for (let dx = -reach; dx <= reach; dx++) {
+          const nx = tx + dx,
+            ny = ty + dy;
+          if (!inside(map, nx, ny)) continue;
+          if (ctx.occupied(nx, ny) || ctx.paved(nx, ny) || ctx.deck(nx, ny)) return true;
+        }
+      return false;
+    };
   // the places first: the drifts keep clear of them
   const near: IslePiece[] = [];
   for (let dy = -REACH; dy <= REACH; dy++)
-    for (let dx = -REACH; dx <= REACH; dx++)
-      if (inside(map, x + dx, y + dy)) near.push(...(placeAt(map, x + dx, y + dy) ?? []));
+    for (let dx = -REACH; dx <= REACH; dx++) {
+      if (!inside(map, x + dx, y + dy)) continue;
+      const place = placeAt(map, x + dx, y + dy);
+      // a place goes as one: half of it beside a line would tell nothing
+      if (place && !(reach && place.some((p) => crowded(Math.round(p.x), Math.round(p.y)))))
+        near.push(...place);
+    }
   const s = spotOf(map, x, y);
   // what is built or laid on a tile just behind would be hidden by something tall here
   const behind = [
@@ -411,13 +500,43 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         scale: own.scale,
       });
   }
+  const plan = book.plan?.(map.seed, x + map.originX, y + map.originY);
+  if (plan?.length && !crowded(x, y)) {
+    // where the row of a hedge breaks off: at what is built, at water, at a wood or a bank
+    const broken = ([wx, wy]: readonly [number, number]) => {
+      const tx = Math.round(wx - map.originX),
+        ty = Math.round(wy - map.originY);
+      return (
+        !inside(map, tx, ty) ||
+        bookAt(map, tx, ty) !== book ||
+        levelAt(map, tx, ty) !== level ||
+        crowded(tx, ty)
+      );
+    };
+    for (const p of plan) {
+      const px = p.x - map.originX,
+        py = p.y - map.originY;
+      if (!free(px, py, 0.05) || (!p.flat && !clear(p.id, px, py, near))) continue;
+      const { id, flip, flat } = p,
+        scale = (p.scale ?? 1) * (p.row?.some(broken) ? 0.66 : 1);
+      out.push({
+        id,
+        x: px,
+        y: py,
+        foam: false,
+        scale,
+        ...(flip && { flip }),
+        ...(flat && { flat }),
+      });
+    }
+  }
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
   const wx = x + map.originX,
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
-    taken = [...near];
+    taken = [...near, ...out];
   book.drifts.forEach((d, q) => {
     const own = map.seed + 3061 + q * 17,
       n =
@@ -480,6 +599,9 @@ function above(land: number) {
 const STONY =
   /rock|crag|blocks|scree|snow|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
 
+/** Whether tile (x, y) is of the grassland's climate. */
+const plainsAt = (map: GameMap, x: number, y: number) =>
+  climateAtIndex(map, y * map.w + x) === Biome.Plains;
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
@@ -494,6 +616,10 @@ const KEPT = 0.3;
  * country, so only those in some stretches show. The prop itself stays as it is.
  */
 export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
+  // what scatter.ts strews at the foot of rock, tile by tile: on grassland most of it stays away, as
+  // stones lie in heaps there
+  if ((p.kind === 'rock' || p.kind === 'boulder') && plainsAt(map, x, y))
+    return hash2(x + map.originX, y + map.originY, map.seed + 3049) > 0.3;
   const climate = climateAtIndex(map, y * map.w + x),
     strewn = STREWN.has(p.kind) || (RED.has(p.kind) && isArid(climate));
   // an oasis has its own things about its water

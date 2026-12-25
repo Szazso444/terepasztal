@@ -1,117 +1,406 @@
-/** The grassland's ground: meadow, lush grass in the hollows, straw on the rises, worn earth. */
+/**
+ * The grassland's ground: lush grass in the hollows, straw on the rises, belts of tall seeding grass
+ * that follow the form between them, flower meadows of one colour each, mown and grazed parcels, and
+ * the paths of animals. Where the last four lie stands in meadows.ts.
+ */
 import { Material } from '../landscapeModel';
-import type { LandBook } from './ground';
-import type { Ramp, RGB } from './strokes';
+import type { LandBook, Spot, StrokeUse } from './ground';
+import { surfaceNoise } from '../terrainMaterials';
+import { bloomAt, edgeOf, parcelAt, pathAt, tallAt } from './meadows';
+import { defineStroke, type Ramp, type RGB } from './strokes';
+
+/** Tall grass gone to seed: a stand of long blades with pale heads, bent a little to the right. */
+defineStroke('seeding', [9, 17, 12, 3], (pen, roll, s) => {
+  pen.shade(0.6 * s, 0.4 * s, 7 * s, 2 * s, 0.75);
+  for (let i = 0; i < 13; i++) {
+    const back = i / 13,
+      x = (roll() - 0.5) * 12 * s,
+      y = (back - 0.55) * 4 * s,
+      high = (8 + roll() * 6) * s,
+      lean = (1.2 + roll() * 3) * s;
+    pen.blade(x, y, x + lean, y - high, 1.35 * s, 0.05, 0.6 + 0.4 * roll());
+    if (roll() < 0.62) pen.oval(x + lean, y - high, 0.75 * s, 1.8 * s, 0.8, 0.5, 0.35, 1, 1);
+  }
+});
+/** A clump in flower: heads of two sizes on stems, a dark eye in each, over leaves and bare stalks. */
+defineStroke('bloom', [9, 11, 9, 3], (pen, roll, s) => {
+  pen.shade(0.4 * s, 0.6 * s, 6.4 * s, 2 * s, 0.55);
+  for (let i = 0; i < 9; i++) {
+    const x = (roll() - 0.5) * 12 * s,
+      y = (roll() - 0.4) * 2.4 * s;
+    pen.blade(x, y, x + (roll() - 0.5) * 3 * s, y - (2 + roll() * 2.6) * s, 1.4 * s, 0.05, 0.75);
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = (roll() - 0.5) * 12.5 * s,
+      y = ((i / 7 - 0.7) * 4.2 + 1) * s,
+      high = (2.6 + roll() * 3) * s,
+      r = (0.95 + roll() * 0.65) * s,
+      to = x + (roll() - 0.4) * 1.4 * s;
+    pen.blade(x, y, to, y - high, 0.8 * s, 0.1, 0.45);
+    pen.oval(to + 0.25 * s, y - high + 0.45 * s, r, r * 0.72, 0.1, 0, 0, 0, 0.8);
+    pen.oval(to, y - high, r, r * 0.78, 0.62 + 0.3 * roll(), 0.6, 0, 1, 1);
+    pen.oval(to + 0.1 * s, y - high + 0.05 * s, r * 0.34, r * 0.26, 0, 0, 0, 0.35, 1);
+  }
+});
+/** A few daisies: leaves close to the ground, thin stems, pale heads. */
+defineStroke('daisies', [9, 10, 9, 3], (pen, roll, s) => {
+  pen.shade(0.4 * s, 0.6 * s, 5.4 * s, 1.7 * s, 0.5);
+  for (let i = 0; i < 9; i++) {
+    const x = (roll() - 0.5) * 10 * s;
+    pen.blade(x, 0.8 * s, x + (roll() - 0.5) * 4 * s, -(1.4 + roll() * 2) * s, 1.5 * s, 0.1, 0.7);
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = (roll() - 0.5) * 10 * s,
+      y = (i / 4 - 0.5) * 2.6 * s,
+      high = (3.4 + roll() * 3) * s,
+      to = x + (roll() - 0.4) * 1.8 * s,
+      r = (0.7 + roll() * 0.4) * s;
+    pen.blade(x, y, to, y - high, 0.85 * s, 0, 0.35);
+    pen.oval(to, y - high, r, r * 0.7, 0.72, 0.5, 0, 1, 1);
+    pen.oval(to, y - high, r * 0.3, r * 0.22, 0.1, 0, 0, 0.3, 1);
+  }
+});
+/** Spires of flowers: sage, lupin. */
+defineStroke('spires', [9, 11, 9, 3], (pen, roll, s) => {
+  pen.shade(0.4 * s, 0.6 * s, 6.4 * s, 2 * s, 0.55);
+  for (let i = 0; i < 9; i++) {
+    const x = (roll() - 0.5) * 12 * s,
+      y = (i / 8 - 0.6) * 4 * s,
+      high = (4 + roll() * 3.6) * s;
+    pen.blade(x, y, x + 0.3 * s, y - high, 1.2 * s, 0.1, 0.5);
+    pen.oval(x + 0.3 * s, y - high * 0.8, 0.85 * s, high * 0.42, 0.6, 0.55, 0.06, 1, 1);
+  }
+});
+/** Mown grass lying in a row. */
+defineStroke('hay', [9, 5, 9, 3], (pen, roll, s) => {
+  pen.shade(0.5 * s, 0.9 * s, 7 * s, 1.8 * s, 0.5);
+  for (let i = 0; i < 12; i++) {
+    const x = (roll() - 0.5) * 12 * s,
+      y = (roll() - 0.6) * 3.6 * s,
+      a = (roll() - 0.5) * 1.5;
+    pen.blade(
+      ...([x, y, x + Math.cos(a) * 4.6 * s, y + Math.sin(a) * 2.2 * s] as const),
+      ...([1 * s, 0.35 + 0.3 * roll(), 0.6 + 0.4 * roll()] as const),
+    );
+  }
+});
 
 const MEADOW: Ramp = [
-    [84, 106, 42],
-    [142, 150, 56],
-    [194, 186, 78],
+    [86, 110, 42],
+    [140, 152, 56],
+    [190, 188, 80],
   ],
   LUSH: Ramp = [
-    [38, 70, 38],
-    [80, 110, 46],
-    [138, 154, 66],
+    [36, 72, 40],
+    [76, 112, 48],
+    [132, 156, 68],
   ],
   STRAW: Ramp = [
-    [122, 120, 48],
-    [186, 174, 78],
-    [226, 210, 118],
+    [128, 126, 52],
+    [184, 174, 80],
+    [226, 212, 122],
+  ],
+  SHORT: Ramp = [
+    [96, 118, 46],
+    [146, 160, 62],
+    [188, 190, 86],
   ],
   DOCK: Ramp = [
-    [34, 62, 38],
-    [70, 104, 50],
-    [128, 148, 70],
+    [34, 64, 40],
+    [68, 106, 52],
+    [126, 150, 72],
+  ],
+  COOL: Ramp = [
+    [44, 64, 42],
+    [84, 104, 58],
+    [126, 142, 82],
+  ],
+  PAD: Ramp = [
+    [34, 52, 38],
+    [74, 100, 60],
+    [124, 148, 88],
+  ],
+  HEATH: Ramp = [
+    [26, 42, 34],
+    [54, 76, 52],
+    [96, 116, 78],
+  ],
+  HEATH_RED: Ramp = [
+    [50, 34, 30],
+    [104, 66, 46],
+    [150, 104, 66],
+  ],
+  HEATHER: Ramp = [
+    [38, 50, 38],
+    [74, 92, 56],
+    [112, 126, 78],
+    [156, 104, 142],
   ],
   STONES: Ramp = [
     [86, 80, 66],
     [156, 146, 120],
     [214, 200, 168],
   ];
-const heads = (bloom: RGB): Ramp => [[58, 84, 40], [116, 130, 52], [176, 172, 78], bloom];
+const heads = (bloom: RGB, green: RGB = [112, 134, 54]): Ramp => [
+  [48, 78, 40],
+  green,
+  [172, 176, 80],
+  bloom,
+];
+/** The flowers of a meadow by `BLOOMS` (meadows.ts): their stroke and their colour. */
+const FLOWERS: readonly (readonly [string, RGB])[] = [
+  ['bloom', [240, 206, 74]],
+  ['bloom', [240, 238, 222]],
+  ['spires', [142, 112, 188]],
+  ['bloom', [204, 84, 58]],
+  ['bloom', [122, 142, 200]],
+];
+const TALL_GREEN: Ramp = [
+    [52, 76, 34],
+    [132, 142, 58],
+    [198, 188, 92],
+    [226, 204, 132],
+  ],
+  TALL_RIPE: Ramp = [
+    [96, 78, 32],
+    [178, 150, 66],
+    [220, 194, 104],
+    [234, 212, 142],
+  ],
+  TALL_DRY: Ramp = [
+    [96, 80, 48],
+    [170, 146, 92],
+    [212, 190, 134],
+    [226, 208, 160],
+  ];
+
+const unit = (t: number) => Math.max(0, Math.min(1, t));
+/** How far inside a parcel mown or grazed short the point lies, below 0 elsewhere. */
+function shortAt(s: Spot) {
+  const p = parcelAt(s.seed, s.wx, s.wy);
+  return p && (p.use === 'hay' || p.use === 'pasture') ? edgeOf(p, s.wx, s.wy) : -1;
+}
+/** On the rows a hay parcel was mown in: above 0 where the hay lies. */
+function rowAt(s: Spot) {
+  const p = parcelAt(s.seed, s.wx, s.wy);
+  if (!p || p.use !== 'hay') return -1;
+  const in1 = edgeOf(p, s.wx, s.wy) - 0.35;
+  // a row to a tile, a little out of line
+  const v = (p.along ? s.wy : s.wx) + 0.06 * Math.sin((p.along ? s.wx : s.wy) * 1.3);
+  return Math.min(
+    in1 * 3,
+    Math.cos(v * Math.PI * 2) * 0.7 - 0.12 + (surfaceNoise(s.wx * 0.9, s.wy * 0.9, 5449) - 0.5),
+  );
+}
+/**
+ * How far the edge of a broad ground strays from the form's own lines, which run straight for tiles on
+ * end: bays and headlands of two sizes.
+ */
+const wander = (s: Spot, own: number) =>
+  (surfaceNoise(s.wx / 2.1 + own, s.wy / 2.1 - own, s.seed + 5461) - 0.5) * 1.15 +
+  (surfaceNoise(s.wx / 0.8 - own, s.wy / 0.8 + own, s.seed + 5463) - 0.5) * 0.6;
+/** What grows only on open, level grassland: how much of the point is that, below 0 where it is not. */
+const open = (s: Spot) => Math.min(s.grass * 4 - 2.4, s.calm * 3 - 1.2, 1);
 
 export const plains: LandBook = (season) => {
   const spring = season === 'spring',
+    summer = season === 'summer',
     autumn = season === 'autumn',
-    // what is in flower: gathered in the hollows in spring, thinner later in the year
-    flowers = spring ? 0.5 : season === 'summer' ? 0.3 : autumn ? 0.08 : 0;
+    // how much of a flower meadow is in flower
+    flower = spring ? 0.52 : summer ? 0.6 : autumn ? 0.12 : 0,
+    stray = spring ? 0.2 : summer ? 0.12 : 0,
+    tall = spring ? TALL_GREEN : summer ? TALL_GREEN : autumn ? TALL_RIPE : TALL_DRY,
+    // a heart where they stand close, a rim where they thin out; two tones and three sizes of each
+    bloom = FLOWERS.flatMap(([shape, colour], kind): StrokeUse[] =>
+      [0.68, 0.32].map((part, tone) => ({
+        shape,
+        share: (s) => {
+          const at = bloomAt(s.seed, s.wx, s.wy);
+          if (at.bloom !== kind) return 0;
+          const clump = surfaceNoise(s.wx / 1.5, s.wy / 1.5, 5441) - 0.5;
+          return part * flower * unit(0.12 + at.deep * 1.7 + clump * 1.9);
+        },
+        ramp: heads(tone ? (colour.map((c) => c * 0.82) as unknown as RGB) : colour),
+        size: tone ? [0.6, 0.9] : [0.75, 1.25],
+      })),
+    );
   return {
+    light: 2,
     layers: [
       {
         surface: Material.Grass,
-        tone: [136, 144, 56],
+        tone: [134, 146, 56],
         grain: 0.55,
-        blades: 0.55,
+        blades: 0.16,
         body: [
-          { shape: 'sward', share: 0.42, ramp: MEADOW, size: [0.8, 1.2], cover: 0.85 },
-          { shape: 'sward', share: 0.2, ramp: LUSH, size: [0.8, 1.1], gather: 1.3, cover: 0.75 },
-          { shape: 'sward', share: 0.12, ramp: STRAW, size: [0.8, 1], gather: 1.1, cover: 0.8 },
+          { shape: 'sward', share: 0.44, ramp: MEADOW, size: [0.8, 1.2], cover: 0.85 },
+          { shape: 'sward', share: 0.16, ramp: LUSH, size: [0.8, 1.1], gather: 1.3, cover: 0.7 },
+          { shape: 'sward', share: 0.12, ramp: STRAW, size: [0.8, 1], gather: 1.1, cover: 0.75 },
         ],
         finds: [
-          { shape: 'flowers', share: flowers, ramp: heads([246, 240, 218]), gather: 3.2 },
-          { shape: 'tuft', share: 0.16, ramp: LUSH, size: [0.7, 1], gather: 2.4 },
-          { shape: 'stone', share: 0.015, ramp: STONES, size: [0.6, 1] },
+          { shape: 'tuft', share: 0.12, ramp: LUSH, size: [0.7, 1], gather: 3.4 },
+          { shape: 'daisies', share: stray, ramp: heads([240, 236, 216]), gather: 4.5 },
         ],
       },
       {
         // straw and thin grass on the rises, and toward dry country
         surface: Material.Grass,
-        tone: autumn ? [184, 162, 74] : [174, 166, 70],
+        tone: autumn ? [172, 156, 76] : [172, 168, 74],
         grain: 0.5,
-        blades: 0.2,
+        blades: 0.12,
         lies: (s) =>
-          s.form * 1.7 + s.small * 0.35 + s.sand * 1.5 - s.wood * 1.4 - s.cold * 1.6 - 0.78,
-        rim: 0.4,
+          s.form * 1.9 + wander(s, 3.7) + s.sand * 1.5 - s.wood * 1.4 - s.cold * 3.4 - 0.95,
+        rim: 0.7,
         body: [
-          { shape: 'sward', share: 0.44, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
-          { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.6, 0.9], gather: 1.6 },
-          { shape: 'sward', share: 0.1, ramp: MEADOW, size: [0.7, 1], gather: 1.2 },
+          { shape: 'sward', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
+          { shape: 'stalks', share: 0.12, ramp: STRAW, size: [0.6, 0.9], gather: 1.6 },
+          { shape: 'sward', share: 0.08, ramp: MEADOW, size: [0.7, 1], gather: 1.2 },
         ],
         finds: [
-          { shape: 'stalks', share: 0.2, ramp: STRAW, size: [0.9, 1.2], gather: 2 },
-          { shape: 'stone', share: 0.05, ramp: STONES, size: [0.6, 1.1], gather: 3 },
-          { shape: 'flowers', share: flowers * 0.5, ramp: heads([236, 196, 70]), gather: 3 },
+          { shape: 'stalks', share: 0.18, ramp: STRAW, size: [0.9, 1.2], gather: 2.4 },
+          { shape: 'stone', share: 0.025, ramp: STONES, size: [0.6, 1.1], gather: 4 },
         ],
       },
       {
         // deep grass where the wet gathers, beside water and under the edge of a wood
         surface: Material.Grass,
-        tone: autumn ? [104, 112, 46] : [80, 110, 46],
+        tone: autumn ? [100, 112, 48] : [74, 110, 48],
         grain: 0.7,
-        blades: 0.9,
+        blades: 0.1,
+        long: 1.4,
         lies: (s) =>
-          -s.form * 1.9 +
-          s.small * 0.3 +
+          -s.form * 2 +
+          wander(s, 9.1) +
           s.water * 1.1 +
           s.marsh * 1.2 +
           s.wood * 1.3 +
-          s.cold * 1.3 -
+          s.cold * 0.3 -
           s.sand * 2 -
-          0.55,
+          0.6,
         body: [
-          { shape: 'sward', share: 0.4, ramp: LUSH, size: [0.9, 1.3] },
+          { shape: 'sward', share: 0.42, ramp: LUSH, size: [0.9, 1.3] },
           { shape: 'leaves', share: 0.12, ramp: DOCK, size: [0.6, 0.9], gather: 1.4 },
           { shape: 'tuft', share: 0.09, ramp: LUSH, size: [0.6, 0.85], gather: 1.7 },
         ],
         finds: [
-          { shape: 'tuft', share: 0.28, ramp: LUSH, size: [0.8, 1.15], gather: 2.2 },
-          { shape: 'flowers', share: flowers, ramp: heads([238, 214, 92]), gather: 2.6 },
-          { shape: 'leaves', share: 0.16, ramp: DOCK, size: [0.9, 1.2], gather: 2 },
+          { shape: 'tuft', share: 0.26, ramp: LUSH, size: [0.8, 1.15], gather: 2.6 },
+          { shape: 'daisies', share: stray, ramp: heads([238, 214, 92]), gather: 3.4 },
+          { shape: 'leaves', share: 0.16, ramp: DOCK, size: [0.9, 1.2], gather: 2.4 },
         ],
       },
       {
-        // bare earth, small and seldom: on a dry rise and where the desert begins
-        surface: Material.Bank,
-        tone: [186, 152, 96],
-        grain: 0.34,
-        rim: -0.8,
+        // mown or grazed short: an even, brighter green
+        surface: Material.Grass,
+        tone: autumn ? [150, 152, 64] : [138, 150, 60],
+        grain: 0.4,
+        fray: 1.4,
+        rim: 0,
+        // its edge wavers: only where a hedge stands is it seen as a line
         lies: (s) =>
-          s.small + s.form * 0.9 + s.sand * 2.1 - s.wood * 2 - s.water - 1.34 - (1 - s.calm),
+          Math.min(
+            shortAt(s) * 1.6 - 0.2 + (surfaceNoise(s.wx / 1.7, s.wy / 1.7, 5453) - 0.5) * 1.5,
+            open(s),
+          ),
         body: [
-          { shape: 'pebbles', share: 0.05, ramp: STONES, size: [0.5, 0.8] },
-          { shape: 'sward', share: 0.12, ramp: STRAW, size: [0.6, 0.9] },
+          { shape: 'sward', share: 0.5, ramp: SHORT, size: [0.55, 0.8], cover: 0.9 },
+          { shape: 'sward', share: 0.16, ramp: MEADOW, size: [0.6, 0.9], gather: 1.2, cover: 0.8 },
+          { shape: 'leaves', share: 0.07, ramp: DOCK, size: [0.4, 0.6], gather: 1.6, cover: 0.7 },
         ],
-        finds: [{ shape: 'stone', share: 0.1, ramp: STONES, size: [0.6, 1] }],
+        finds: [
+          { shape: 'tuft', share: 0.07, ramp: LUSH, size: [0.6, 0.8], gather: 2 },
+          { shape: 'daisies', share: stray * 1.4, ramp: heads([238, 232, 214]), gather: 2.6 },
+        ],
+      },
+      {
+        // the hay in its rows
+        surface: Material.Grass,
+        tone: summer ? [180, 176, 84] : autumn ? [170, 164, 76] : [122, 152, 58],
+        grain: 0.5,
+        fray: 1.2,
+        rim: summer ? 0.8 : 0.4,
+        lies: (s) => Math.min(rowAt(s), open(s)),
+        body: summer
+          ? [{ shape: 'hay', share: 0.8, ramp: STRAW, size: [0.7, 0.9] }]
+          : [{ shape: 'sward', share: 0.4, ramp: SHORT, size: [0.5, 0.7] }],
+      },
+      {
+        // toward the cold country the green goes dull and dark, two tiles and more before it begins
+        surface: Material.Grass,
+        tone: autumn ? [112, 106, 60] : [92, 108, 58],
+        grain: 0.6,
+        blades: 0.1,
+        fray: 1.5,
+        rim: 0,
+        lies: (s) => s.cold * 6.5 - 0.75 + wander(s, 5.3) * 1.5,
+        body: [
+          { shape: 'sward', share: 0.4, ramp: COOL, size: [0.8, 1.2] },
+          { shape: 'sward', share: 0.16, ramp: MEADOW, size: [0.8, 1.1], gather: 1.2, cover: 0.8 },
+          { shape: 'moss', share: 0.12, ramp: PAD, size: [0.5, 0.8], gather: 1.8 },
+        ],
+        finds: [{ shape: 'tuft', share: 0.2, ramp: COOL, size: [0.8, 1.1], gather: 2 }],
+      },
+      {
+        // and its moss and heath come in, in pads that run together at the border
+        surface: Material.Grass,
+        tone: autumn ? [92, 76, 54] : [62, 82, 56],
+        grain: 0.7,
+        fray: 1.5,
+        rim: 0.5,
+        lies: (s) => s.cold * 5 - 1.3 + wander(s, 12.7) * 2.3,
+        body: [
+          { shape: 'moss', share: 0.34, ramp: PAD, size: [0.6, 1] },
+          { shape: 'leaves', share: 0.34, ramp: autumn ? HEATH_RED : HEATH, size: [0.6, 0.95] },
+          { shape: 'sward', share: 0.14, ramp: COOL, size: [0.7, 1] },
+        ],
+        finds: [
+          { shape: 'moss', share: 0.2, ramp: PAD, size: [1, 1.5], gather: 1.6 },
+          { shape: 'blossom', share: 0.05, ramp: HEATHER, size: [0.8, 1.1], gather: 2.2 },
+        ],
+      },
+      {
+        // a meadow in flower, one kind to a meadow
+        surface: Material.Grass,
+        tone: autumn ? [150, 142, 60] : [104, 132, 54],
+        grain: 0.6,
+        blades: 0.1,
+        fray: 1.3,
+        rim: 0.4,
+        lies: (s) => Math.min(bloomAt(s.seed, s.wx, s.wy).deep * 3, open(s), 1 - s.cold * 7),
+        body: [
+          ...bloom,
+          { shape: 'sward', share: 0.2, ramp: autumn ? STRAW : LUSH, size: [0.8, 1.1] },
+        ],
+      },
+      {
+        // tall grass gone to seed
+        surface: Material.Grass,
+        tone: tall[1] as RGB,
+        grain: 0.6,
+        blades: 1,
+        long: 3.2,
+        rim: 1.5,
+        lies: (s) => Math.min(tallAt(s.seed, s.wx, s.wy, s.form), open(s), 1 - s.cold * 6),
+        body: [
+          { shape: 'seeding', share: 0.62, ramp: tall, size: [0.7, 1] },
+          { shape: 'sward', share: 0.2, ramp: tall, size: [0.9, 1.2] },
+        ],
+      },
+      {
+        // trodden bare: the paths of animals, and where the desert begins
+        surface: Material.Bank,
+        tone: [186, 156, 98],
+        grain: 0.4,
+        rim: -1,
+        fray: 0.8,
+        lies: (s) =>
+          Math.max(
+            Math.min((0.17 - pathAt(s.seed, s.wx, s.wy)) * 5, open(s)),
+            s.small * 0.6 + s.sand * 2.4 - s.wood * 2 - s.water - 1.4 - (1 - s.calm),
+          ),
+        body: [
+          { shape: 'pebbles', share: 0.06, ramp: STONES, size: [0.4, 0.7] },
+          { shape: 'sward', share: 0.16, ramp: MEADOW, size: [0.5, 0.8] },
+        ],
       },
     ],
   };

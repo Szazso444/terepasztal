@@ -12,7 +12,8 @@
  * lies (a share of the width), and its kind: `small` (its contact shadow is in the picture), `tall`
  * (it throws a shadow, `_shade`), `trunk` (tall, standing on the foot of its trunk) or `part` (no
  * shadow, held by its middle: a wheel, a bird in the air). A piece of null leaves a cell out. A fifth
- * value `[x0, y0, x1, y1]` takes only that part of the cell (shares of it). Sheets are `cells` x
+ * value `[x0, y0, x1, y1]` takes only that part of the cell (shares of it); four more numbers
+ * leave a part of that out again. Sheets are `cells` x
  * `cells`, row by row, on a flat backdrop, as tools/isle-sprites.mjs takes them; the loose specks a
  * painted sheet has between its pieces are left out.
  *
@@ -67,8 +68,8 @@ export function withoutSpecks(png) {
   return out;
 }
 
-/** The part [x0, y0, x1, y1] (shares of a cell) of cell `i`, the rest of it cleared. */
-function trim(png, cells, i, [x0, y0, x1, y1]) {
+/** The part [x0, y0, x1, y1] (shares of a cell) of cell `i` without [a0, b0, a1, b1], the rest of it cleared. */
+function trim(png, cells, i, [x0, y0, x1, y1, a0 = 2, b0 = 2, a1 = 2, b1 = 2]) {
   const side = png.width / cells,
     left = (i % cells) * side,
     top = Math.floor(i / cells) * side;
@@ -76,7 +77,8 @@ function trim(png, cells, i, [x0, y0, x1, y1]) {
     for (let x = Math.ceil(left); x < left + side; x++) {
       const u = (x - left) / side,
         v = (y - top) / side;
-      if (u < x0 || u >= x1 || v < y0 || v >= y1) png.data[(y * png.width + x) * 4 + 3] = 0;
+      if (u < x0 || u >= x1 || v < y0 || v >= y1 || (u >= a0 && u < a1 && v >= b0 && v < b1))
+        png.data[(y * png.width + x) * 4 + 3] = 0;
     }
 }
 

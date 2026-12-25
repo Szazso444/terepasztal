@@ -16,6 +16,8 @@ import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as oases from '@src/render/land/oases';
 import * as places from '@src/render/land/places';
 import * as ownProps from '@src/render/land/desertProps';
+import * as under from '@src/render/land/under';
+import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
 const read = (f: string) => PNG.sync.read(fs.readFileSync(`${ASSETS}/${f}`));
@@ -308,7 +310,11 @@ async function picture(args: string[]) {
       s: number;
       flip?: boolean;
       flat?: boolean;
+      a?: number;
       tint?: number;
+      dx?: number;
+      dy?: number;
+      sx?: number;
     }
     const things: Thing[] = [],
       railed = (x: number, y: number) =>
@@ -331,9 +337,14 @@ async function picture(args: string[]) {
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
           const palm = p.kind === 'palm',
-            red = (ownProps as Any).ownPicture?.(map, x, y, p);
+            red = (ownProps as Any).ownPicture?.(map, x, y, p),
+            field = red ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           if (red) {
             things.push({ key: red.key, x: x + p.ox, y: y + p.oy, s: red.scale, flip: red.flip });
+            continue;
+          }
+          if (field) {
+            things.push({ key: field.key, x: x + p.ox, y: y + p.oy, s: field.sy });
             continue;
           }
           things.push({
@@ -344,12 +355,14 @@ async function picture(args: string[]) {
           });
         }
         for (const p of scatterFor(map, x, y, ctx)) {
-          const red = (ownProps as Any).ownPicture?.(map, x, y, p);
+          if ((places as Any).lonely?.(map, x, y, p)) continue;
+          const red = (ownProps as Any).ownPicture?.(map, x, y, p),
+            field = red ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           things.push({
-            key: red?.key ?? `props/${p.kind}_${p.variant}`,
+            key: red?.key ?? field?.key ?? `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
             y: y + p.oy,
-            s: red?.scale ?? (isTree(p.kind) ? TREE_SCALE : 1),
+            s: red?.scale ?? field?.sy ?? (isTree(p.kind) ? TREE_SCALE : 1),
             flip: red?.flip,
           });
         }
@@ -378,21 +391,24 @@ async function picture(args: string[]) {
     const draw = (key: string, q: Thing, a = 1) => {
       const f = frame(key);
       if (!f) return;
-      const px = Math.round((q.x - q.y) * 32) - x0,
-        py = Math.round((q.x + q.y) * 16 - up(q.x, q.y)) - y0,
+      const px = Math.round((q.x - q.y) * 32) - x0 + (q.dx ?? 0),
+        py = Math.round((q.x + q.y) * 16 - up(q.x, q.y)) - y0 + (q.dy ?? 0),
+        tint = q.tint ?? 0xffffff,
+        [tr, tg, tb] = [tint >> 16, (tint >> 8) & 255, tint & 255].map((v) => v / 255),
+        wide = (q.sx ?? q.s) / q.s,
         k = (q.s * scale) / f.res,
-        l = Math.floor(px * scale - (q.flip ? f.w - f.ax : f.ax) * k),
+        l = Math.floor(px * scale - (q.flip ? f.w - f.ax : f.ax) * k * wide),
         tp = Math.floor(py * scale - f.ay * k),
         S = Math.max(1, Math.round(1 / k));
       for (let v = 0; v <= f.h * k; v++)
-        for (let u = 0; u <= f.w * k; u++) {
+        for (let u = 0; u <= f.w * k * wide; u++) {
           let r = 0,
             gg = 0,
             b = 0,
             al = 0;
           for (let j = 0; j < S; j++)
             for (let i = 0; i < S; i++) {
-              let fx = Math.floor((u + (i + 0.5) / S) / k);
+              let fx = Math.floor((u + (i + 0.5) / S) / k / wide);
               const fy = Math.floor((v + (j + 0.5) / S) / k);
               if (q.flip) fx = f.w - 1 - fx;
               if (fx < 0 || fy < 0 || fx >= f.w || fy >= f.h) continue;
@@ -403,20 +419,48 @@ async function picture(args: string[]) {
               b += f.png.data[c + 2] * w;
               al += w;
             }
-          const c = q.tint ?? 0xffffff;
           if (al)
             put(
               l + u,
               tp + v,
-              ((r / al) * (c >> 16)) / 255,
-              ((gg / al) * ((c >> 8) & 255)) / 255,
-              ((b / al) * (c & 255)) / 255,
+              (r / al) * tr,
+              (gg / al) * tg,
+              (b / al) * tb,
               (a * al) / (255 * S * S),
             );
         }
     };
+    const grown: Thing[] = [];
     for (const q of things) {
-      draw(`${q.key}_shade`, q);
+      const f = frame(q.key);
+      for (const u of (f &&
+        !q.flat &&
+        (under as Any).underOf?.(
+          map,
+          o.season ?? 'summer',
+          q.key,
+          q.x,
+          q.y,
+          (f.w / f.res) * q.s,
+        )) ||
+        []) {
+        const t = {
+          ...q,
+          ...u,
+          key: u.key,
+          s: u.sy,
+          sx: Math.abs(u.sx),
+          flip: u.sx < 0,
+          a: u.alpha,
+        };
+        if (u.flat) draw(u.key, t, u.alpha);
+        else grown.push(t);
+      }
+    }
+    things.push(...grown.map((t) => ({ ...t, x: t.x + 1e-4 })));
+    for (const q of things) {
+      if (q.key.startsWith('land_under')) continue;
+      if (!q.key.includes('lime')) draw(`${q.key}_shade`, q);
       if (q.key.startsWith('dressing/') && frame(q.key))
         draw('dressing/shadow_soft', { ...q, s: frame(q.key).w / frame('dressing/shadow_soft').w });
     }
@@ -506,9 +550,18 @@ const TIMED: [number, [number, number][]][] = [
     ],
   ],
 ];
+// ONLY=<seed>:<x>,<y>;... times those chunks alone
+if (process.env.ONLY) {
+  TIMED.length = 0;
+  for (const part of process.env.ONLY.split(' ')) {
+    const [seed, list] = part.split(':');
+    TIMED.push([Number(seed), list.split(';').map((c) => c.split(',').map(Number))]);
+  }
+}
 async function time(scale: number, season: Any) {
-  const all: number[] = [];
-  for (let pass = 0; pass < 3; pass++) {
+  const all: number[] = [],
+    least = new Map<string, number>();
+  for (let pass = 0; pass < (process.env.ONLY ? Number(process.env.PASSES ?? 9) : 3); pass++) {
     let sum = 0;
     for (const [seed, list] of TIMED) {
       await world(seed, season, []);
@@ -519,11 +572,13 @@ async function time(scale: number, season: Any) {
         await chunk(x, y, scale);
         const ms = (process.cpuUsage().user - from) / 1000;
         sum += ms;
-        if (process.env.EACH && pass === 1) console.log(seed, x, y, ms.toFixed(0));
+        const own = `${seed}:${x},${y}`;
+        least.set(own, Math.min(ms, least.get(own) ?? Infinity));
       }
     }
-    all.push(sum / 40);
+    all.push(sum / TIMED.reduce((n, [, list]) => n + list.length, 0));
   }
+  if (process.env.EACH) for (const [own, ms] of least) console.log(own, ms.toFixed(0));
   console.log(
     `scale ${scale} ${season}: ms per chunk`,
     all.map((v) => v.toFixed(1)).join(' '),
@@ -533,7 +588,18 @@ async function time(scale: number, season: Any) {
 }
 
 const argv = process.argv.slice(2);
-if (argv[0] === '--time') {
+if (argv[0] === '--sums') {
+  // a number per timed chunk that changes with any pixel of it: did a change of the code change the picture?
+  for (const [seed, list] of TIMED) {
+    await world(seed, (argv[2] ?? 'summer') as Any, []);
+    for (const [x, y] of list) {
+      let sum = 7;
+      const { pixels } = await chunk(x, y, Number(argv[1] ?? 1));
+      for (let i = 0; i < pixels.length; i++) sum = (Math.imul(sum, 31) + pixels[i]) | 0;
+      console.log(seed, x, y, sum);
+    }
+  }
+} else if (argv[0] === '--time') {
   for (const s of (argv[1] ?? '1,2').split(',')) await time(Number(s), argv[2] ?? 'summer');
 } else if (argv[0] === '--batch') {
   for (const line of fs.readFileSync(argv[1], 'utf8').split('\n'))

@@ -80,6 +80,12 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   { name: 'land_birds', generate: emptyAtlas },
   // The sand desert's things (tools/land-sprites.mjs desert; src/render/land/places/desert.ts).
   { name: 'land_desert', generate: emptyAtlas },
+  // The grassland's own things (tools/land-sprites.mjs plains; src/render/land/places/plains.ts sets
+  // them, meadowLife.ts moves its beasts and butterflies).
+  { name: 'land_plains', generate: emptyAtlas },
+  // The shade and the long grass at the foot of trees and bushes, for every green biome
+  // (tools/land-sprites.mjs under; src/render/land/under.ts); without the file they have none.
+  { name: 'land_under', generate: emptyAtlas },
   // The boats at every heading (tools/boat-sprites.mjs; src/render/boatView.ts draws them); without
   // the file no boat is on the water.
   { name: 'boats', generate: emptyAtlas },

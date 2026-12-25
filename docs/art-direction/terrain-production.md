@@ -76,7 +76,7 @@ country and `mesa`, the red country, which waits for its biome) and a table in `
 - **Form.** `swells(wx, wy)` gives broad hollows and rises at three sizes (25, 8 and 2.6 tiles), a
   function of the world's position alone. They are lit softly from the left (15 % at most), and the
   light fades to a third beside the edge of a level: levels stay the clearest form on the ground.
-- **Layers.** A biome lays two to five grounds over each other. A layer says where it lies from a
+- **Layers.** A biome lays two to ten grounds over each other. A layer says where it lies from a
   `Spot`: the form there and how much sand, wood, cold land, marsh, stone and water is within three
   tiles. Its edge breaks up (`edge`: `tongues` for what grows, `drifts` for sand, `grit` for stone)
   and has a lit rim and a thin shade (`rim`, below 0 for a layer that lies lower). `tone` is the
@@ -95,6 +95,13 @@ country and `mesa`, the red country, which waits for its biome) and a table in `
   foot is on and gives way to what is built there. `riverBankView.ts` draws them. The small things
   the map strews evenly over open land (stumps, flowers, bushes) are drawn in some stretches only
   (`lonely`); the props themselves stay.
+- **The grassland's plan.** `meadows.ts` says, from the world's seed and position alone, where a
+  parcel with its hedges lies and what it is used for (hay, grazing, flowers), where a wild meadow
+  flowers and in which one colour, where the belts of tall grass run along the ground's form, and
+  where animals have trodden a path. The ground (`plains.ts`), the things (`places/plains.ts`, through
+  a table's `plan`) and the herds and butterflies (`meadowLife.ts`) all read it.
+- **What it costs.** A tile whose picture reads one ground only (`plainTile`) is painted without the
+  blend of borders, and a layer that cannot show between four points of the lattice is not asked for.
 - **Seasons.** A biome's file is a function of the season: flowers in spring, straw in summer, fallen
   leaves in autumn. Winter's snow lies in the hollows first, throws a thin shade at its far edge, is
   blue where the ground turns from the light, and long blades stand out of it.

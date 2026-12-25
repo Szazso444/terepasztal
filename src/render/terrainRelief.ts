@@ -4,6 +4,7 @@ import { MAX_LEVEL, levelTarget, maxStep, tileLevels } from '../world/elevation'
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
 import { cliffHeight } from './mesaCliff';
+import { sandHeight } from './sandCliff';
 import { TURF_BANK, crag, greyHeight, stray } from './greyCliff';
 
 export const RELIEF_STEP = 10;
@@ -118,6 +119,8 @@ export interface TerrainRelief {
   narrow?: Uint8Array;
   /** Terraces on a map with a mesa: 1 on its tiles, whose steps are cliffs (mesaCliff.ts). */
   mesa?: Uint8Array;
+  /** Terraces on a map with a sand desert: 1 on its land, whose steps are sandstone (sandCliff.ts). */
+  sandy?: Uint8Array;
   /**
    * Terraces: how stony each tile is (greyCliff.ts), 0 to 1, for faces of grey rock on its steps;
    * below 0 on water and ice, whose banks keep their plain form.
@@ -287,6 +290,7 @@ function terraces(
     ...(style.crags && { stony: stonyTiles(map, tiles) }),
     ...{ originX: map.originX, originY: map.originY },
     ...mesaTiles(map),
+    ...(style.crags && sandTiles(map)),
   };
 }
 
@@ -313,6 +317,20 @@ function stonyTiles(map: LandscapeMap, tiles: Uint8Array) {
   const out = new Float32Array(map.w * map.h);
   for (let k = 0; k < out.length; k++) out[k] = stonyAt(map, tiles, k);
   return out;
+}
+
+/** Whether tile `k` is the sand desert's land: `TerrainRelief.sandy`. */
+const sandyAt = (map: LandscapeMap, k: number) =>
+  climateAtIndex(map, k) === Biome.Desert &&
+  map.terrain[k] !== Terrain.Water &&
+  map.terrain[k] !== Terrain.Ice
+    ? 1
+    : 0;
+function sandTiles(map: LandscapeMap) {
+  let sandy: Uint8Array | undefined;
+  for (let k = 0; k < map.w * map.h; k++)
+    if (sandyAt(map, k)) (sandy ??= new Uint8Array(map.w * map.h))[k] = 1;
+  return sandy && { sandy };
 }
 
 /** The tiles whose steps are the mesa's cliffs; none on a map without one. */
@@ -390,6 +408,15 @@ export function updateRelief(
   // land that became mesa, or is no longer
   for (const k of edits)
     if ((relief.mesa?.[k] ?? 0) !== (climateAtIndex(map, k) === Biome.Mesa ? 1 : 0)) return false;
+
+  // the first or the last of a desert's land comes or goes with a rebuild
+  if (relief.style.crags && !relief.sandy) for (const k of edits) if (sandyAt(map, k)) return false;
+  if (relief.sandy) {
+    const sandy = relief.sandy.slice();
+    for (const k of edits) sandy[k] = sandyAt(map, k);
+    if (!sandy.includes(1)) return false;
+    relief.sandy = sandy;
+  }
 
   const stepL = maxStep(map),
     stride = w + 1,
@@ -726,14 +753,20 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     sv = smoothstep((v - 0.5 + off2) / ((left + (right - left) * u) * slim) + 0.5),
     red = relief.mesa && inside ? mesaShare(relief.mesa, k, w, u, v) : 0,
     even = red < 1 ? step * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv) : 0,
-    grey = loose > 0 && red === 0 ? crag(wx, wy, stoniness(relief.stony!, k, w, u, v)) : 0,
+    dry = relief.sandy && inside && red < 1 ? mesaShare(relief.sandy, k, w, u, v) : 0,
+    grey =
+      loose > 0 && red === 0 && dry === 0 ? crag(wx, wy, stoniness(relief.stony!, k, w, u, v)) : 0,
     terrace =
       (grey > 0
         ? even * (1 - grey) + grey * greyHeight(a, b, c, d, u, v, wx, wy, step)
         : red > 0
           ? even * (1 - red) +
             red * cliffHeight(a, b, c, d, u, v, x + relief.originX!, y + relief.originY!, step)
-          : even) + (relief.peaks?.size ? peakRise(map, relief, x, y) : 0);
+          : even) +
+      (dry > 0
+        ? dry * (sandHeight(a, b, c, d, u, v, wx, wy, step, even / (1 - red)) - even / (1 - red))
+        : 0) +
+      (relief.peaks?.size ? peakRise(map, relief, x, y) : 0);
   // A straight rail rides its own bed, following the line's rail profile (world/railProfile.ts)
   // so neighbouring track tiles meet exactly. Outside the bed the hill keeps its terrace shape.
   const rails = relief.rails;

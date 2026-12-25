@@ -5,6 +5,7 @@ import isle from '../../../public/assets/isle.json';
 import landDesert from '../../../public/assets/land_desert.json';
 import landMesa from '../../../public/assets/land_mesa.json';
 import stone from '../../../public/assets/land_stone.json';
+import landPlains from '../../../public/assets/land_plains.json';
 import props from '../../../public/assets/props.json';
 import { levelAt } from '../../world/elevation';
 import { generateMap } from '../../world/mapgen';
@@ -38,6 +39,7 @@ describe('the places and drifts of open land', () => {
       ...landMesa.frames,
       ...landDesert.frames,
       ...stone.frames,
+      ...landPlains.frames,
     };
     for (const id of LAND_PICTURES) expect(shipped, id).toHaveProperty([id]);
   });
@@ -117,6 +119,21 @@ describe('the places and drifts of open land', () => {
         expect(placesFor(map, p.tx, p.ty, ctx)).toEqual([]);
         for (const q of all(map, ctx))
           expect([Math.round(q.x), Math.round(q.y)]).not.toEqual([p.tx, p.ty]);
+      }
+    });
+  });
+
+  it('leaves clear ground round whatever is built', () => {
+    maps.forEach((map, m) => {
+      const planned = set[m].filter((p) => /hedge|fold|lime/.test(p.id));
+      for (const p of planned.filter((_, n) => n % 9 === 0)) {
+        const at = { x: p.tx + 1, y: p.ty },
+          ctx = { ...open, occupied: (x: number, y: number) => x === at.x && y === at.y };
+        for (let ty = at.y - 6; ty <= at.y + 6; ty++)
+          for (let tx = at.x - 6; tx <= at.x + 6; tx++)
+            for (const q of placesFor(map, tx, ty, ctx))
+              if (/hedge|fold|lime|stile|gate/.test(q.id))
+                expect(Math.max(Math.abs(tx - at.x), Math.abs(ty - at.y)), q.id).toBeGreaterThan(2);
       }
     });
   });
