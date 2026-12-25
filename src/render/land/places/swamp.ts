@@ -150,6 +150,7 @@ export const SWAMP_PLACES: PlaceBook = {
       pieces: [
         { id: at('log_rotten'), x: 0, y: 0, scale: 1.2 },
         { id: at('stump_fungi'), x: -0.62, y: -0.42 },
+        { id: 'banks/stump_moss', x: 0.55, y: 0.6, odds: 0.8 },
         { id: at('marigold'), x: 0.2, y: 0.4 },
         { id: at('sedge'), x: 0.7, y: -0.1 },
         { id: at('iris'), x: -0.3, y: 0.42 },
