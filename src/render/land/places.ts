@@ -174,6 +174,18 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
     : BOOKS[climate];
 }
 
+/** The tiles before one whose trees reach up over it on the screen. */
+const BEFORE = [
+  [1, 0],
+  [0, 1],
+  [1, 1],
+  [2, 1],
+  [1, 2],
+  [2, 2],
+  [3, 2],
+  [2, 3],
+  [3, 3],
+] as const;
 function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
   const s = { ...swells(x + map.originX, y + map.originY), wood: 0, stone: 0, water: 0 },
     level = levelAt(map, x, y);
@@ -192,8 +204,9 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
     for (let dx = -3; dx <= 3; dx++)
       if (inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest)
         trees++;
-  const open = ![1, 2].some((a) =>
-    [1, 2].some((b) => map.terrain[(y + b) * map.w + x + a] === Terrain.Forest),
+  const open = !BEFORE.some(
+    ([dx, dy]) =>
+      inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest,
   );
   return { ...s, open, wx: x + map.originX, wy: y + map.originY, grove: trees / 48, level, bank };
 }

@@ -11,7 +11,7 @@ import { Biome, Terrain, climateAtIndex, type GameMap } from '../world/tiles';
 import { gustAt } from './lifeMotion';
 
 /** The share of the clearings' tiles that light falls on, and the most shafts at once. */
-const SHARE = 0.55,
+const SHARE = 0.85,
   MOST = 42;
 /** Puffs of one kiln, and seconds each lives. */
 const PUFFS = 9,
@@ -199,7 +199,7 @@ export class ForestLife {
           s.position.set(p.x + (i - 1) * 15 + (own - 0.5) * 8, p.y + (i - 1) * 5 + own * 6);
           s.rotation = -0.38 - 0.34 * low;
           s.setSize(7 + own * 15, 96 + own * 44);
-          s.alpha = light * 0.24 * (0.72 + 0.28 * Math.sin(this.t * 0.35 + own * 40));
+          s.alpha = light * 0.32 * (0.72 + 0.28 * Math.sin(this.t * 0.35 + own * 40));
         }
     for (; n < this.beams.length; n++) this.beams[n].visible = false;
   }

@@ -172,8 +172,8 @@ const RUSSET: Ramp = [
   ],
   COPPER: Ramp = [
     [80, 59, 43],
-    [140, 106, 72],
-    [190, 152, 106],
+    [132, 107, 72],
+    [180, 150, 104],
   ],
   GOLD: Ramp = [
     [104, 82, 34],
@@ -321,10 +321,10 @@ export const forest: LandBook = (season) => {
       {
         // copper under beeches: their shade lets nothing else grow
         surface: Material.Forest,
-        tone: autumn ? [142, 110, 66] : [134, 112, 74],
+        tone: autumn ? [142, 110, 66] : [126, 112, 70],
         grain: 0.42,
         rim: 0.6,
-        lies: (s) => woodsAt(s.wx, s.wy).beech * 1.6 + s.small * 0.25 - out(s) * 0.25,
+        lies: (s) => woodsAt(s.wx, s.wy).beech * 1.6 + s.small * 0.25 - out(s) * 0.6,
         body: [
           { shape: 'leafmat', share: 0.4 * Math.min(1.5, more), ramp: beech, size: [0.7, 1] },
           { shape: 'velvet', share: 0.05, ramp: MOSS, size: [0.6, 0.9], gather: 2.2 },
