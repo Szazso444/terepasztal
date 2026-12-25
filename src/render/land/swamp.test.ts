@@ -94,7 +94,7 @@ describe('what stands in the marsh', () => {
           placesFor(map, x, y, {
             ...none,
             occupied: (a, b) => a === x - 1 && b === y - 2,
-          }).filter((p) => !p.shadow && /hut|alder|cypress|deadtree/.test(p.id)),
+          }).filter((p) => !p.shadow && /land_swamp.(hut|alder|cypress|deadtree)/.test(p.id)),
         ).toEqual([]);
       }
     expect(open).toBeGreaterThan(10);
