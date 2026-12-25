@@ -425,7 +425,7 @@ export class WorldRenderer {
   /** the trees in the wind */
   readonly treeSway = new TreeSway();
   /** the shade and the long grass at the foot of what grows */
-  private readonly undergrowth: Undergrowth;
+  private readonly undergrowth?: Undergrowth;
   /** leaves, blossom and powder snow on the wind */
   readonly leafFall = new LeafFall();
   /** birds over the forest, animals by the farms, a flag and figures on the stations */
@@ -880,7 +880,7 @@ export class WorldRenderer {
       },
       surface: (x, y) => this.surfacePoint(x, y),
       tint: () => this.propTint,
-      under: (s, key, x, y) => this.undergrowth.add(s, key, x, y),
+      under: (s, key, x, y) => this.undergrowth?.add(s, key, x, y),
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       foams: () => this.water?.drawn === true,
       hidden: (x, y) => this.beamOver(x, y),
@@ -1591,7 +1591,9 @@ export class WorldRenderer {
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
       cold = this.atlas.has('land_taiga/hut') ? coldPicture(this.map, x, y, p) : null,
-      field = fieldTree(this.map, x, y, p),
+      other = fieldTree(this.map, x, y, p),
+      // a picture that is not there leaves the map's own
+      field = other && this.atlas.has(other.key) ? other : null,
       key =
         cold?.key ??
         field?.key ??
@@ -1621,7 +1623,7 @@ export class WorldRenderer {
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
     this.lay(s, x, y);
     this.treeSway.add(s, field?.kind ?? p.kind, (level) => this.surfaces.faded(key, f, level), key);
-    this.undergrowth.add(s, key, x + p.ox, y + p.oy);
+    this.undergrowth?.add(s, key, x + p.ox, y + p.oy);
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */
@@ -1882,7 +1884,7 @@ export class WorldRenderer {
     this.reefs?.update(dt, this.waterClock, this.movingWater);
     this.dressing.update(this.view, dt);
     if (this.wind) surge.blow(this.view, this.wind, this.movingWater ? dt : 0);
-    this.undergrowth.update();
+    this.undergrowth?.update();
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
     if (this.view)
       this.coldAir.update(this.movingWater ? dt : 0, this.waterLife > 0, this.view, this.wind);
@@ -2382,7 +2384,7 @@ export class WorldRenderer {
     this.groundTint = ground;
     this.landscape.setTint(ground, snow, season);
     this.wildlife.meadow.season = season;
-    this.undergrowth.setSeason(season);
+    this.undergrowth?.setSeason(season);
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
