@@ -501,15 +501,15 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // moss grown together in masses, heath and litter between them
       surface: Material.Forest,
-      tone: autumn ? [88, 78, 52] : spring ? [84, 84, 58] : [68, 84, 62],
-      grain: 0.5,
+      tone: autumn ? [88, 78, 52] : spring ? [90, 90, 62] : [74, 91, 67],
+      grain: 0.75,
       body: [
         verge,
         { shape: 'prints', share: (s) => 0.7 * trail(s, 0.05), ramp: NEEDLES },
         { shape: 'moss pad', share: edge(0.34, mossy), ramp: MOSS, size: [0.6, 1.35] },
         { shape: 'moss pad', share: edge(0.16, mossy), ramp: DEEP, size: [0.7, 1.2] },
-        { shape: 'sprig', share: 0.2, ramp: TWIGS, size: [0.7, 1.15] },
-        { shape: 'sward', share: 0.32, ramp: sward, size: [0.6, 1.1], cover: 0.95 },
+        { shape: 'sprig', share: 0.22, ramp: TWIGS, size: [0.7, 1.15] },
+        { shape: 'sward', share: 0.42, ramp: sward, size: [0.6, 1.1], cover: 0.95 },
         litter,
       ],
       finds: [
