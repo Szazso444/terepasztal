@@ -549,7 +549,7 @@ self.onmessage = async (event: MessageEvent) => {
               bank.on *
                 open *
                 (1 - sand) *
-                (climateAtIndex(map, tileIndex) === Biome.Forest ? 0.45 : 1),
+                (climateAtIndex(map, tileIndex) === Biome.Forest ? 0.75 : 1),
               (wx - wy) * 32,
               (wx + wy) * 16 - z,
             );
@@ -571,7 +571,7 @@ self.onmessage = async (event: MessageEvent) => {
         } else if (raised && relief.style.faces) {
           shade = faceShade(tx, ty);
           // turf that looks to the sun is little brighter than the meadow it lies in
-          if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.35 + 0.65 * sand);
+          if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.1 + 0.9 * sand);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
         } else if (raised) {
           const dx =

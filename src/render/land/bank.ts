@@ -1,9 +1,8 @@
 /**
- * How a grassy bank shows. A level is the clearest form of the land, so a bank is drawn as a form
- * and not as a soft shade over the ground: its crest catches the light in a thin rim, its face is
- * one step warmer or cooler than the tread above it, by the side it looks to, and its foot sits a
- * little deeper. All three have a crisp edge that wanders with the turf, so that no line is ruler
- * straight. It is light only: no shadow is cast and the ground's own matter goes on over it.
+ * How a grassy bank shows. A level is the clearest form of the land, so a bank is drawn as a form: its
+ * lip is a little lighter, its face lies in soft shade where it turns from the sun, and its foot is
+ * darker. It keeps the colour of whatever ground it is, of the season too: it is light only, laid soft at its
+ * edges and unevenly along its line, strong here and all but gone there, as turf is no moulding.
  */
 import type { LandscapeMap } from '../landscapeModel';
 import type { TerrainRelief } from '../terrainRelief';
@@ -58,18 +57,21 @@ export function bankAt(
     wy1 = steep > 0.2 ? at(0, ROUND) - at(0, -ROUND) : 0,
     wide = Math.hypot(wx1, wy1),
     bend = at(BEND, 0) + at(-BEND, 0) + at(0, BEND) + at(0, -BEND) - 4 * here;
-  out.on = unit((steep - 0.62 + fray * 0.7) / 0.35);
+  // how much there is of it along the line, over a tile or so
+  const much =
+    0.75 + 0.75 * unit((surfaceNoise(wx * 0.85 + 3, wy * 0.85 + 11, 5207) - 0.28) / 0.44);
+  out.on = unit((steep - 0.45 + fray * 0.5) / 0.75);
   // the light comes from the upper left: a bank that climbs along x faces it, one along y does not
   out.face = wide > 0 ? Math.max(-1, Math.min(1, (wx1 - wy1) / wide)) : 0;
-  out.crest = unit((-bend - 0.13 + fray * 0.12) / 0.06);
-  out.foot = unit((bend - 0.13 + fray * 0.12) / 0.08);
+  out.crest = much * unit((-bend - 0.05 + fray * 0.14) / 0.24);
+  out.foot = Math.min(1.25, much) * unit((bend - 0.05 + fray * 0.14) / 0.26);
 }
 
 /** What a bank makes of red, green and blue where it faces the light, where not, at crest and foot. */
-const LIT = [0.02, 0.03, 0.01],
-  TURNED = [-0.29, -0.22, -0.2],
-  CREST = [0.15, 0.16, 0.1],
-  FOOT = [-0.42, -0.34, -0.3];
+const LIT = [0.01, 0.01, 0],
+  TURNED = [-0.24, -0.2, -0.17],
+  CREST = [0.17, 0.14, 0.1],
+  FOOT = [-0.42, -0.36, -0.3];
 const TURNED_MEAN = (TURNED[0] + TURNED[1] + TURNED[2]) / 3,
   FOOT_MEAN = (FOOT[0] + FOOT[1] + FOOT[2]) / 3;
 /** What it makes of sand, which throws light into its own shade: a warm ochre, never olive. */
@@ -84,12 +86,12 @@ const PALE = 226,
  * What the crest and a lit face add to dark ground, where a share of its own light would not show.
  * It is less on pale ground, by its brightness.
  */
-const RIM = [24, 25, 15],
-  GLOW = [2, 3, 1];
+const RIM = [8, 7, 4],
+  GLOW = [0, 0, 0];
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { on, face, crest, foot } = bank,
-    much = on * Math.min(1, Math.abs(face) * 1.4) * (1 - crest * 0.7),
+    much = on * Math.min(1, Math.abs(face) * 1.4) * (1 - Math.min(1, crest) * 0.7),
     low = foot * (1 - on * 0.4),
     dim = Math.max(0, Math.min(1, (165 - 0.3 * color[0] - 0.59 * color[1] - 0.11 * color[2]) / 75)),
     added = share * dim * crest,

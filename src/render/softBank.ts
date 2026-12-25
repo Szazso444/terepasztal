@@ -14,9 +14,9 @@ const OWN = 0.16,
   SHARED = 0.4;
 /** Half the span of the smoothed mask over which the ground climbs. */
 const SPAN = 0.21,
-  STEEP = 0.145;
+  STEEP = 0.155;
 /** How far the edge wanders, in the mask's own measure. */
-const WANDER = 0.22;
+const WANDER = 0.42;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** The weights of the four tiles about a point `t` between the middle two (a cubic B-spline). */
