@@ -268,7 +268,7 @@ export class RockPainter {
 const LIT = [0.04, 0.03, 0],
   TURNED = [-0.2, -0.17, -0.1];
 /** What the broad stains of a cliff make of them, one way and the other. */
-const STAIN = [0.12, 0.08, 0.02];
+const STAIN = [0.08, 0.06, 0.03];
 /** What the plain rock picture keeps of its light behind the blocks of a wall. */
 const DEEP = 0.72;
 /** Makes of plain rock in `out` the rock behind blocks, on a wall that looks to the light (1) or not (-1). */

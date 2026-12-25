@@ -509,7 +509,9 @@ self.onmessage = async (event: MessageEvent) => {
           const warm = relief.style.faceTint;
           if (warm) {
             // lit faces lean warm, faces turned away lean cool
-            const t = Math.max(-1, Math.min(1, (shade - 1) / 0.4)) * warm;
+            // (painted blocks have a warm and a cool side of their own)
+            const own = blocks ? 1 - 0.8 * (steep ?? 0) : 1,
+              t = Math.max(-1, Math.min(1, (shade - 1) / 0.4)) * warm * own;
             color[0] *= 1 + 0.07 * t;
             color[2] *= 1 - 0.1 * t;
           }

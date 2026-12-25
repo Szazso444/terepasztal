@@ -70,15 +70,27 @@ const SAND_TURNED = [-0.13, -0.2, -0.27],
 
 /** No light of a bank lifts a colour past this. */
 const PALE = 214;
+/**
+ * What the crest and a lit face add to dark ground, where a share of its own light would not show.
+ * It is less on pale ground, by its brightness.
+ */
+const RIM = [24, 22, 10],
+  GLOW = [10, 9, 2];
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { on, face, crest, foot } = bank,
     much = on * Math.min(1, Math.abs(face) * 1.4) * (1 - crest * 0.7),
-    low = foot * (1 - on * 0.4);
+    low = foot * (1 - on * 0.4),
+    dim = Math.max(0, Math.min(1, (165 - 0.3 * color[0] - 0.59 * color[1] - 0.11 * color[2]) / 75)),
+    added = share * dim * crest,
+    glow = face > 0 ? share * dim * much : 0;
   for (let c = 0; c < 3; c++) {
     const side = face > 0 ? LIT[c] : TURNED[c] + (SAND_TURNED[c] - TURNED[c]) * sand,
       deep = FOOT[c] + (SAND_FOOT[c] - FOOT[c]) * sand;
-    const lit = color[c] * (1 + share * (side * much + CREST[c] * crest + deep * low));
+    const lit =
+      color[c] * (1 + share * (side * much + CREST[c] * crest + deep * low)) +
+      RIM[c] * added +
+      GLOW[c] * glow;
     // what is pale already, a blossom or a pebble, is not lit to white
     color[c] = Math.min(lit, Math.max(color[c], PALE));
   }

@@ -75,7 +75,7 @@ export const stone: LandBook = (season) => {
       {
         surface: Material.Grass,
         tone: autumn ? [142, 128, 68] : [118, 130, 70],
-        grain: 0.5,
+        grain: 0.8,
         blades: 0.35,
         body: [
           { shape: 'sward', share: 0.4, ramp: autumn ? STRAW : TURF, size: [0.65, 1], cover: 0.85 },
@@ -104,14 +104,14 @@ export const stone: LandBook = (season) => {
             size: [0.6, 0.9],
             gather: 2.3,
           },
-          { shape: 'bedrock', share: 0.07, ramp: SCREE, size: [0.5, 0.9], gather: 2.8 },
+          { shape: 'bedrock', share: 0.14, ramp: SCREE, size: [0.5, 0.9], gather: 2.8 },
         ],
       },
       {
         // deeper green in the hollows and beside water
         surface: Material.Grass,
         tone: autumn ? [116, 114, 60] : [88, 114, 62],
-        grain: 0.6,
+        grain: 0.85,
         blades: 0.6,
         lies: (s) => -s.form * 1.8 + s.small * 0.35 + s.water * 1.2 + s.cold * 0.4 - 0.7 - bare(s),
         body: [
@@ -141,7 +141,7 @@ export const stone: LandBook = (season) => {
         tone: [160, 153, 143],
         grain: 0.6,
         rim: 0.7,
-        lies: (s) => s.small * 0.8 + s.mid * 0.75 + bare(s) * 1.45 + s.cold * 0.5 - 0.95,
+        lies: (s) => s.small * 0.8 + s.mid * 0.75 + bare(s) * 1.45 + s.cold * 0.5 - 0.78,
         body: [
           { shape: 'pebbles', share: 0.2, ramp: SCREE, size: [0.5, 1.1], gather: 1.6 },
           { shape: 'moss', share: 0.05, ramp: LICHEN, size: [0.4, 0.7], gather: 1.4 },
