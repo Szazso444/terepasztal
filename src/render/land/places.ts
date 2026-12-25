@@ -26,6 +26,7 @@ import { mesaSeed, washAt } from '../../world/mesa';
 import { isTree } from '../assetScale';
 import { wetAt, type BankContext } from '../riverBank';
 import type { IslePiece } from '../isle';
+import type { LandscapeMap } from '../landscapeModel';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
@@ -57,8 +58,12 @@ export interface PlaceSpot {
   water: number;
   /** and how many of them have a tree of the map's own on open ground */
   trees: number;
+  /** how much of the land within three tiles is wood, 0 to 1 */
+  grove: number;
   /** no wood stands close before it, on the camera's side, that would hide a place */
   open: boolean;
+  /** its climate goes on for three tiles on every side, so its ground is all its own */
+  deep: boolean;
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
@@ -127,10 +132,12 @@ export interface PlaceBook {
   apart: number;
   /** the share of the spots so found that stay empty, so that they are no lattice */
   empty: number;
+  /** where one may stand at all; asked before the spots are chosen, so none is lost to a tile without room */
+  room?: (s: PlaceSpot) => boolean;
   places: readonly Place[];
   /** clear tiles that its places and its plan leave round whatever is built or laid; none when left out */
   clear?: number;
-  /** neighbouring stretches of country choose from other thirds of `places` */
+  /** neighbouring stretches of country never draw the same place */
   varied?: boolean;
   drifts: readonly Drift[];
   /** the place that has to be on tile (x, y), by its name: the others keep away from it */
@@ -189,14 +196,12 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|adit|spring|fold|slab|old_snow|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower|tent|camels|columns|arch$|carved_rock|date_palms|tree_young|props\/(tree|birch|apple)/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|adit|fold|slab|old_snow|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower|tent|camels|columns|arch$|carved_rock|date_palms|kiln|spring|woodcutter|giant|hollow|oak_old|tree_young|(props|land_forest)\/(tree|birch|apple|oak|beech|maple)/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
 const MADE =
   /^(dressing|structures)\/|summit|stone_hut|adit|fold|trail_mark|isle\/(hut|shelter|fire|signpost|wreck)/;
 
-/** Tiles across a stretch that has its own third of a `varied` table. */
-const VARIED = 11;
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
 const inside = (map: GameMap, x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
@@ -241,6 +246,8 @@ function inWash(map: GameMap, x: number, y: number) {
 
 /** The tiles before one whose trees reach up over it on the screen. */
 const BEFORE = [
+  [1, 0],
+  [0, 1],
   [1, 1],
   [2, 1],
   [1, 2],
@@ -269,17 +276,30 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
         s.trees++;
       if (levelAt(map, x + dx, y + dy) !== level) bank = true;
     }
+  let trees = 0;
+  for (let dy = -3; dy <= 3; dy++)
+    for (let dx = -3; dx <= 3; dx++)
+      if (inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest)
+        trees++;
   const open = !BEFORE.some(
     ([dx, dy]) =>
       inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest,
   );
   const wall = (dx: number, dy: number) =>
     inside(map, x + dx, y + dy) && levelAt(map, x + dx, y + dy) - level > 1;
-  const sand = climateAtIndex(map, y * map.w + x) === Biome.Desert,
-    near = sand ? waterNear(map, x, y) : 9,
-    oasis = sand ? toOasis(oasesIn(map, x, y, x, y, 4), x, y) : 9;
+  const own = climateAtIndex(map, y * map.w + x),
+    deep = [-3, 3].every(
+      (d) =>
+        inside(map, x + d, y) &&
+        inside(map, x, y + d) &&
+        climateAtIndex(map, y * map.w + x + d) === own &&
+        climateAtIndex(map, (y + d) * map.w + x) === own,
+    ),
+    near = own === Biome.Desert ? waterNear(map, x, y) : 9,
+    oasis = own === Biome.Desert ? toOasis(oasesIn(map, x, y, x, y, 4), x, y) : 9;
   return {
-    ...{ ...s, open, level, bank, near, oasis },
+    ...{ ...s, open, deep, level, bank, near, oasis },
+    grove: trees / 48,
     ...{ wallX: wall(-2, 0), wallY: wall(0, -2), wash: inWash(map, x, y) },
   };
 }
@@ -292,11 +312,11 @@ function rankAt(map: GameMap, x: number, y: number) {
   const book = bookAt(map, x, y);
   if (!book?.places.length) return -1;
   if (book.set?.(map, x, y)) return 3;
+  const s = spotOf(map, x, y);
+  if (book.room && !book.room(s)) return -1;
   const roll = hash2(x + map.originX, y + map.originY, map.seed + 3011);
   // high ground and the desert's terraces are mostly edges: what level spots they have come first there, then the edges
-  return (book === STONE_PLACES || book === DESERT_PLACES) && !spotOf(map, x, y).bank
-    ? 1 + roll
-    : roll;
+  return (book === STONE_PLACES || book === DESERT_PLACES) && !s.bank ? 1 + roll : roll;
 }
 const ranks = new WeakMap<Uint8Array, Float32Array>();
 function rankOf(map: GameMap, x: number, y: number) {
@@ -333,15 +353,14 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   const s = spotOf(map, x, y);
   if (s.wash) return null;
   // none on the edge of a level, where a hut would hang over it, but for what needs no room
-  let fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s) && hasRoom(map, x, y, p));
-  if (book.varied) {
-    // a third of the table to a stretch, another in the next, so that no place has its like in sight
-    const turn =
-        Math.floor((x + map.originX) / VARIED) + 2 * Math.floor((y + map.originY) / VARIED),
-      third = fit.filter((p) => (((book.places.indexOf(p) + turn) % 3) + 3) % 3 === 0);
-    if (third.length) fit = third;
-  }
-  let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
+  const fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s) && hasRoom(map, x, y, p));
+  // in a `varied` table two places side by side are never drawn alike: the draw steps on by a fifth
+  // from one stretch of five tiles to the next
+  const step = (v: number) => Math.floor(v / 5),
+    draw = book.varied
+      ? ((((step(x + map.originX) + 2 * step(y + map.originY)) * 0.2 + 0.1) % 1) + 1) % 1
+      : roll(2);
+  let r = draw * fit.reduce((sum, p) => sum + p.weight, 0);
   // one that is set has its ground made for it already
   const place = own
     ? book.places.find((p) => p.name === own)
@@ -405,6 +424,31 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
 /** What is tall and broad enough to hide a track behind it. */
 const HIDES =
   /^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|wagon|saguaro_stand|twisted)|^land_desert\/(date_palm|acacia|arch|columns|tent|carved_rock)/;
+
+/** What people use, and how far round it, in tiles, the ground is worn. */
+const WORN: readonly [RegExp, number][] = [
+  [/kiln|\/hut/, 1.15],
+  [/woodcutter|spring|log_stack/, 0.95],
+  [/woodpile|bench|high_seat|sledge|handcart/, 0.7],
+];
+/**
+ * For the ground's painter: what has worn it, by the tile a place is the middle of. It has the
+ * tiles' levels apart from the map, in `levels`.
+ */
+export function wornBy(map: LandscapeMap, levels?: Uint8Array) {
+  const land = {
+    ...map,
+    props: new Map(),
+    ...(levels && { generatedLevel: levels }),
+  } as unknown as GameMap;
+  return (x: number, y: number) => {
+    if (climateAtIndex(land, y * land.w + x) !== Biome.Forest) return [];
+    return (placeAt(land, x, y) ?? []).flatMap((p) => {
+      const r = WORN.find(([of]) => of.test(p.id))?.[1];
+      return r ? [{ x: p.x, y: p.y, r }] : [];
+    });
+  };
+}
 
 /** Per map, whether a place has its middle near a tile: 0 not yet asked, 1 no, 2 yes. */
 const settled = new WeakMap<Uint8Array, Uint8Array>();

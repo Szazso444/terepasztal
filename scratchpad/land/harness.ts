@@ -16,6 +16,7 @@ import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as oases from '@src/render/land/oases';
 import * as places from '@src/render/land/places';
 import * as ownProps from '@src/render/land/desertProps';
+import * as woods from '@src/render/land/woods';
 import * as under from '@src/render/land/under';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
@@ -107,7 +108,6 @@ class Ctx {
 const sheets: Record<string, PNG> = {
   terrain: read('terrain-surfaces.png'),
   wild: read('wild-surfaces.png'),
-  ...(fs.existsSync(`${ASSETS}/rock-blocks.png`) && { rock: read('rock-blocks.png') }),
 };
 let loading = sheets.terrain;
 const g = globalThis as Any;
@@ -131,12 +131,7 @@ g.ImageData = class {
   ) {}
 };
 g.fetch = async (url: string) => {
-  if (url.includes('rock-') && !sheets.rock) return { ok: false };
-  loading = url.includes('rock-')
-    ? sheets.rock
-    : url.includes('wild')
-      ? sheets.wild
-      : sheets.terrain;
+  loading = url.includes('wild') ? sheets.wild : sheets.terrain;
   return { ok: true, blob: async () => null };
 };
 g.createImageBitmap = async () => ({ width: loading.width, height: loading.height, close() {} });
@@ -182,12 +177,12 @@ async function world(seed: number, season: keyof typeof SEASON_FX, flat: number[
   return { map: m, relief };
 }
 const chunks = new Map<string, Any>();
-async function chunk(x: number, y: number, scale: number) {
-  const key = `${shown} ${x} ${y} ${scale}`;
+async function chunk(x: number, y: number, scale: number, pools: number[] = []) {
+  const key = `${shown} ${x} ${y} ${scale} ${pools.length}`;
   let r = chunks.get(key);
   if (r) return r;
   replies.length = 0;
-  await send({ id: 'c', x, y, w: 8, h: 8, version, scale });
+  await send({ id: 'c', x, y, w: 8, h: 8, version, scale, pools: new Float32Array(pools) });
   r = replies[0];
   if (r.error) throw Error(r.error + '\n' + r.stack);
   chunks.set(key, r);
@@ -245,35 +240,6 @@ async function picture(args: string[]) {
   const t = performance.now();
   let n = 0,
     ms = 0;
-  const tufts: number[][] = [];
-  for (let y = 0; y < map.h; y += 8)
-    for (let x = 0; x < map.w; x += 8) {
-      const left = (x - y - 8) * 32 - 4,
-        top = (x + y - 1) * 16 - 70;
-      if (left > x0 + vw || left + 520 < x0 || top > y0 + vh || top + 340 < y0) continue;
-      const c = await chunk(x, y, scale);
-      n++;
-      ms += c.ms;
-      const dx = (c.left - x0) * scale,
-        dy = (c.top - y0) * scale;
-      for (let v = Math.max(0, -dy); v < c.height && v + dy < bh; v++)
-        for (let u = Math.max(0, -dx); u < c.width && u + dx < bw; u++) {
-          const k = (v * c.width + u) * 4;
-          if (!c.pixels[k + 3]) continue;
-          const j = ((v + dy) * bw + u + dx) * 3;
-          buf[j] = c.pixels[k];
-          buf[j + 1] = c.pixels[k + 1];
-          buf[j + 2] = c.pixels[k + 2];
-        }
-      for (let i = 0; i < c.grass.length; i += 4)
-        tufts.push([
-          c.grass[i] + c.left,
-          c.grass[i + 1] + c.top,
-          c.grass[i + 2],
-          c.grass[i + 3],
-          c.tint,
-        ]);
-    }
   const put = (x: number, y: number, r: number, gg: number, b: number, a: number) => {
     if (x < 0 || y < 0 || x >= bw || y >= bh) return;
     const j = (y * bw + x) * 3;
@@ -281,26 +247,59 @@ async function picture(args: string[]) {
     buf[j + 1] += (gg - buf[j + 1]) * a;
     buf[j + 2] += (b - buf[j + 2]) * a;
   };
-  for (const [sx, sy, len, m] of tufts) {
-    const c = TUFT[m] ?? [170, 170, 90];
-    for (const [b0, b1, s] of [
-      [-1.2, -1.5, 0.65],
-      [-0.35, -0.45, 1],
-      [0.45, 0.7, 0.82],
-      [1.1, 1.65, 0.5],
-    ])
-      for (let q = 0; q <= len * s * scale; q++) {
-        const f = q / Math.max(1, len * s * scale);
-        put(
-          Math.round((sx - x0 + b0 + (b1 - b0) * f) * scale),
-          Math.round((sy - y0) * scale - q),
-          c[0],
-          c[1],
-          c[2],
-          0.5,
-        );
+  // the ground is painted once it is known what throws a pool of shade on it
+  const paintGround = async (pools: number[]) => {
+    const tufts: number[][] = [];
+    for (let y = 0; y < map.h; y += 8)
+      for (let x = 0; x < map.w; x += 8) {
+        const left = (x - y - 8) * 32 - 4,
+          top = (x + y - 1) * 16 - 70;
+        if (left > x0 + vw || left + 520 < x0 || top > y0 + vh || top + 340 < y0) continue;
+        const c = await chunk(x, y, scale, pools);
+        n++;
+        ms += c.ms;
+        const dx = (c.left - x0) * scale,
+          dy = (c.top - y0) * scale;
+        for (let v = Math.max(0, -dy); v < c.height && v + dy < bh; v++)
+          for (let u = Math.max(0, -dx); u < c.width && u + dx < bw; u++) {
+            const k = (v * c.width + u) * 4;
+            if (!c.pixels[k + 3]) continue;
+            const j = ((v + dy) * bw + u + dx) * 3;
+            buf[j] = c.pixels[k];
+            buf[j + 1] = c.pixels[k + 1];
+            buf[j + 2] = c.pixels[k + 2];
+          }
+        for (let i = 0; i < c.grass.length; i += 4)
+          tufts.push([
+            c.grass[i] + c.left,
+            c.grass[i + 1] + c.top,
+            c.grass[i + 2],
+            c.grass[i + 3],
+            c.tint,
+          ]);
       }
-  }
+    for (const [sx, sy, len, m] of tufts) {
+      const c = TUFT[m] ?? [170, 170, 90];
+      for (const [b0, b1, s] of [
+        [-1.2, -1.5, 0.65],
+        [-0.35, -0.45, 1],
+        [0.45, 0.7, 0.82],
+        [1.1, 1.65, 0.5],
+      ])
+        for (let q = 0; q <= len * s * scale; q++) {
+          const f = q / Math.max(1, len * s * scale);
+          put(
+            Math.round((sx - x0 + b0 + (b1 - b0) * f) * scale),
+            Math.round((sy - y0) * scale - q),
+            c[0],
+            c[1],
+            c[2],
+            0.5,
+          );
+        }
+    }
+  };
+  if (o.things === '0') await paintGround([]);
   if (o.things !== '0') {
     const up = (x: number, y: number) => reliefHeight(map, relief, x, y);
     interface Thing {
@@ -334,36 +333,39 @@ async function picture(args: string[]) {
           sy = (x + y) * 16 - levelAt(map, x, y) * 10;
         if (sx < x0 - 32 * M || sx > x0 + vw + 32 * M || sy < y0 - 16 * M || sy > y0 + vh + 32 * M)
           continue;
+        const grownAt = (p: Any) => (woods as Any).woodlandAt?.(map, x, y, p) ?? null;
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
           const palm = p.kind === 'palm',
             red = (ownProps as Any).ownPicture?.(map, x, y, p),
-            field = red ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
+            wood = palm || red ? null : grownAt(p),
+            field = wood || red ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           if (red) {
             things.push({ key: red.key, x: x + p.ox, y: y + p.oy, s: red.scale, flip: red.flip });
             continue;
           }
-          if (field) {
-            things.push({ key: field.key, x: x + p.ox, y: y + p.oy, s: field.sy });
-            continue;
-          }
           things.push({
-            key: palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`,
+            key:
+              field?.key ??
+              wood?.key ??
+              (palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`),
             x: x + p.ox,
             y: y + p.oy,
-            s: isTree(p.kind) && !palm ? TREE_SCALE : 1,
+            s: field?.sy ?? (isTree(p.kind) && !palm ? TREE_SCALE : 1) * (wood?.size ?? 1),
+            flip: wood?.flip,
           });
         }
         for (const p of scatterFor(map, x, y, ctx)) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
           const red = (ownProps as Any).ownPicture?.(map, x, y, p),
-            field = red ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
+            wood = red ? null : grownAt(p),
+            field = wood || red ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           things.push({
-            key: red?.key ?? field?.key ?? `props/${p.kind}_${p.variant}`,
+            key: red?.key ?? field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
             y: y + p.oy,
-            s: red?.scale ?? field?.sy ?? (isTree(p.kind) ? TREE_SCALE : 1),
-            flip: red?.flip,
+            s: red?.scale ?? field?.sy ?? (isTree(p.kind) ? TREE_SCALE : 1) * (wood?.size ?? 1),
+            flip: red?.flip ?? wood?.flip,
           });
         }
         const laid: Any[] = [
@@ -430,20 +432,38 @@ async function picture(args: string[]) {
             );
         }
     };
+    const pools: number[] = [],
+      rooted = (q: Thing): Any[] => {
+        const f = frame(q.key);
+        return (
+          (f &&
+            !q.flat &&
+            (under as Any).underOf?.(
+              map,
+              o.season ?? 'summer',
+              q.key,
+              q.x,
+              q.y,
+              (f.w / f.res) * q.s,
+            )) ||
+          []
+        );
+      };
+    for (const q of things)
+      for (const u of rooted(q))
+        if (u.pool)
+          pools.push(
+            Math.round((q.x - q.y) * 32) + u.dx,
+            Math.round((q.x + q.y) * 16 - up(q.x, q.y)) + u.dy,
+            ...u.pool,
+            ...(under as Any).leftBy(o.season ?? 'summer', u.tint),
+            u.alpha,
+          );
+    await paintGround(pools);
     const grown: Thing[] = [];
     for (const q of things) {
-      const f = frame(q.key);
-      for (const u of (f &&
-        !q.flat &&
-        (under as Any).underOf?.(
-          map,
-          o.season ?? 'summer',
-          q.key,
-          q.x,
-          q.y,
-          (f.w / f.res) * q.s,
-        )) ||
-        []) {
+      for (const u of rooted(q)) {
+        if (u.pool) continue;
         const t = {
           ...q,
           ...u,
@@ -460,9 +480,43 @@ async function picture(args: string[]) {
     things.push(...grown.map((t) => ({ ...t, x: t.x + 1e-4 })));
     for (const q of things) {
       if (q.key.startsWith('land_under')) continue;
-      if (!q.key.includes('lime')) draw(`${q.key}_shade`, { ...q, flip: false });
+      if (!/lime|_forest.(oak|beech|birch|maple)/.test(q.key))
+        draw(`${q.key}_shade`, { ...q, flip: false });
       if (q.key.startsWith('dressing/') && frame(q.key))
         draw('dressing/shadow_soft', { ...q, s: frame(q.key).w / frame('dressing/shadow_soft').w });
+    }
+    if (o.area) {
+      // how much is drawn, in views: every picture's whole frame, as the graphics card fills it
+      const sum: Record<string, number[]> = {};
+      const count = (q: Thing, key: string) => {
+        const f = frame(key);
+        if (!f) return;
+        const k = q.s / f.res,
+          l = (q.x - q.y) * 32 - x0 - (q.flip ? f.w - f.ax : f.ax) * k,
+          t = (q.x + q.y) * 16 - up(q.x, q.y) - y0 - f.ay * k,
+          area =
+            Math.max(0, Math.min(vw, l + f.w * k) - Math.max(0, l)) *
+            Math.max(0, Math.min(vh, t + f.h * k) - Math.max(0, t));
+        if (!area) return;
+        const kind = key.endsWith('_shade')
+            ? 'shade'
+            : (/land_under.(pool|collar|skirt|uncut)/.exec(key)?.[1] ??
+              (/(oak|beech|birch|maple|tree|poplar|pine)/.test(key) ? 'trees' : key.split('/')[0])),
+          e = (sum[kind] ??= [0, 0]);
+        e[0]++;
+        e[1] += area / (vw * vh);
+      };
+      for (const q of things) {
+        count(q, q.key);
+        if (!/land_under|lime|_forest.(oak|beech|birch|maple)/.test(q.key))
+          count(q, `${q.key}_shade`);
+      }
+      let all = 0;
+      for (const [kind, [n, v]] of Object.entries(sum).sort((a, b) => b[1][1] - a[1][1])) {
+        console.log(kind.padEnd(14), n, v.toFixed(3));
+        all += v;
+      }
+      console.log('all', all.toFixed(3));
     }
     things.sort((a, b) => Number(!!b.flat) - Number(!!a.flat) || a.x + a.y - b.x - b.y);
     for (const q of things) draw(q.key, q);

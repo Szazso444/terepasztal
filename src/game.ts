@@ -4052,6 +4052,7 @@ export class Game implements UiHost {
         this.weather.wind,
         this.season ?? 'spring',
         this.camera.viewRect(),
+        this.settings.dayNight ? this.clock.dayFraction * 24 : 12,
       );
     else this.world.rest();
     this.world.wind = this.weather.wind;

@@ -4,8 +4,7 @@ import { MAX_LEVEL, levelTarget, maxStep, tileLevels } from '../world/elevation'
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
 import { cliffHeight } from './mesaCliff';
-import { ofSand, sandHeight } from './sandCliff';
-import { TURF_BANK, crag, greyHeight, stray } from './greyCliff';
+import { softHeight } from './softBank';
 
 export const RELIEF_STEP = 10;
 /** Highest surface point in world pixels for any supported style (sixteen levels, with room). */
@@ -60,8 +59,9 @@ export interface ReliefStyle {
   /** Lit faces lean warm and faces turned away lean cool by this much, 0..1 (shipped: 0.35). */
   faceTint?: number;
   /**
-   * Terraces: steps of grey rock are broken faces and the banks of turf stray (greyCliff.ts), both
-   * inside the bank's own width (shipped).
+   * Terraces: the edge of a level runs through the middle of its zigzag and wanders (softBank.ts),
+   * inside the bank's own width, and steps of grey rock are built of stones (land/outcrop.ts).
+   * Without it banks follow the tiles' sides and walls show the plain rock picture (shipped: with).
    */
   crags?: boolean;
 }
@@ -119,13 +119,11 @@ export interface TerrainRelief {
   narrow?: Uint8Array;
   /** Terraces on a map with a mesa: 1 on its tiles, whose steps are cliffs (mesaCliff.ts). */
   mesa?: Uint8Array;
-  /** Terraces on a map with a sand desert: 1 on its land, whose steps are sandstone (sandCliff.ts). */
-  sandy?: Uint8Array;
   /**
-   * Terraces: how stony each tile is (greyCliff.ts), 0 to 1, for faces of grey rock on its steps;
-   * below 0 on water and ice, whose banks keep their plain form.
+   * Terraces with `crags`: 1 on land, whose banks are soft (softBank.ts), 0 on water and ice, whose
+   * banks keep their plain form.
    */
-  stony?: Float32Array;
+  soft?: Uint8Array;
   /** The world position of tile (0, 0), which the cliffs' shape is read by. */
   originX?: number;
   originY?: number;
@@ -287,54 +285,14 @@ function terraces(
   if (banks) top += GLACIER_BANK * style.step;
   return {
     ...{ corners, centres, style, tiles, softFrom, rails: beds, peaks, top: top + 1, ...banks },
-    ...(style.crags && { stony: stonyTiles(map, tiles) }),
+    ...(style.crags && { soft: Uint8Array.from(map.terrain, isSoft) }),
     ...{ originX: map.originX, originY: map.originY },
     ...mesaTiles(map),
-    ...(style.crags && sandTiles(map)),
   };
 }
 
-/** How stony tile `k` is: `TerrainRelief.stony`. */
-function stonyAt(map: LandscapeMap, tiles: Uint8Array, k: number) {
-  const { w, h, terrain } = map,
-    t = terrain[k];
-  if (t === Terrain.Water || t === Terrain.Ice) return -1;
-  if (climateAtIndex(map, k) === Biome.Mesa) return 0;
-  const x = k % w,
-    y = (k - x) / w,
-    here = tiles[k];
-  let rise = 0;
-  if (x) rise = Math.max(rise, Math.abs(tiles[k - 1] - here));
-  if (y) rise = Math.max(rise, Math.abs(tiles[k - w] - here));
-  if (x < w - 1) rise = Math.max(rise, Math.abs(tiles[k + 1] - here));
-  if (y < h - 1) rise = Math.max(rise, Math.abs(tiles[k + w] - here));
-  // the taller the step the longer the faces; a low one breaks out in rock on mountains alone
-  if (rise > 2) return 0.78;
-  if (rise > 1) return 0.64;
-  return t === Terrain.Mountain || map.biome[k] === Biome.Mountain ? 0.56 : 0;
-}
-function stonyTiles(map: LandscapeMap, tiles: Uint8Array) {
-  const out = new Float32Array(map.w * map.h);
-  for (let k = 0; k < out.length; k++) out[k] = stonyAt(map, tiles, k);
-  return out;
-}
-
-/** Whether tile `k` is the sand desert's land: `TerrainRelief.sandy`. */
-const sandyAt = (map: LandscapeMap, k: number) =>
-  climateAtIndex(map, k) === Biome.Desert &&
-  map.terrain[k] !== Terrain.Water &&
-  map.terrain[k] !== Terrain.Ice &&
-  // a mountain in it is of grey rock, as any other
-  map.terrain[k] !== Terrain.Mountain &&
-  map.biome[k] !== Biome.Mountain
-    ? 1
-    : 0;
-function sandTiles(map: LandscapeMap) {
-  let sandy: Uint8Array | undefined;
-  for (let k = 0; k < map.w * map.h; k++)
-    if (sandyAt(map, k)) (sandy ??= new Uint8Array(map.w * map.h))[k] = 1;
-  return sandy && { sandy };
-}
+/** Whether the banks of terrain `t` are soft: `TerrainRelief.soft`. */
+const isSoft = (t: number) => (t === Terrain.Water || t === Terrain.Ice ? 0 : 1);
 
 /** The tiles whose steps are the mesa's cliffs; none on a map without one. */
 function mesaTiles(map: LandscapeMap) {
@@ -412,15 +370,6 @@ export function updateRelief(
   for (const k of edits)
     if ((relief.mesa?.[k] ?? 0) !== (climateAtIndex(map, k) === Biome.Mesa ? 1 : 0)) return false;
 
-  // the first or the last of a desert's land comes or goes with a rebuild
-  if (relief.style.crags && !relief.sandy) for (const k of edits) if (sandyAt(map, k)) return false;
-  if (relief.sandy) {
-    const sandy = relief.sandy.slice();
-    for (const k of edits) sandy[k] = sandyAt(map, k);
-    if (!sandy.includes(1)) return false;
-    relief.sandy = sandy;
-  }
-
   const stepL = maxStep(map),
     stride = w + 1,
     { corners, centres } = relief;
@@ -486,11 +435,6 @@ export function updateRelief(
           }
         corners[y * stride + x] = level;
       }
-    // a tile's stone goes by its neighbours' levels too
-    if (relief.stony)
-      for (let ty = Math.max(0, y0 - 1); ty <= Math.min(h - 1, y1 + 1); ty++)
-        for (let tx = Math.max(0, x0 - 1); tx <= Math.min(w - 1, x1 + 1); tx++)
-          relief.stony[ty * w + tx] = stonyAt(map, tiles, ty * w + tx);
     if (!relief.lift || !relief.narrow) continue;
     const { narrow } = relief;
     const land = (i: number) => terrain[i] !== Terrain.Ice && terrain[i] !== Terrain.Water;
@@ -518,6 +462,7 @@ export function updateRelief(
         lift[n] = land && (ice(n - 1) || ice(n + 1) || ice(n - w) || ice(n + w)) ? GLACIER_BANK : 0;
       }
   }
+  if (relief.soft) for (const e of edits) relief.soft[e] = isSoft(terrain[e]);
   let top = 0;
   for (let k = 0; k < w * h; k++) top = Math.max(top, centres[k]);
   if (relief.lift) top += GLACIER_BANK * style.step;
@@ -743,33 +688,40 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     // The bank that crosses the cell in x changes width from the top edge to the bottom edge, the
     // one that crosses it in y from the left edge to the right edge.
     step = relief.style.step,
-    // the line of a bank strays and its width is a little less for it, so it is never ruled
+    su = smoothstep((u - 0.5) / (top + (bottom - top) * v) + 0.5),
+    sv = smoothstep((v - 0.5) / (left + (right - left) * u) + 0.5),
+    red = relief.mesa && inside ? shareOf(relief.mesa, k, w, u, v) : 0,
+    loose =
+      relief.soft && inside && soft === undefined && red < 1 ? shareOf(relief.soft, k, w, u, v) : 0,
     wx = x + (relief.originX ?? 0),
-    wy = y + (relief.originY ?? 0),
-    loose = relief.stony && inside && soft === undefined ? looseness(relief.stony, k, w, u, v) : 0,
-    slim = 1 - (1 - TURF_BANK) * loose,
-    // (asked for only where the level changes along that axis, and near enough to its bank)
-    off = loose > 0 && (a !== b || c !== d) && u > 0.15 && u < 0.85 ? stray(wx, wy) * loose : 0,
-    off2 =
-      loose > 0 && (a !== c || b !== d) && v > 0.15 && v < 0.85 ? stray(wx, wy, true) * loose : 0,
-    su = smoothstep((u - 0.5 + off) / ((top + (bottom - top) * v) * slim) + 0.5),
-    sv = smoothstep((v - 0.5 + off2) / ((left + (right - left) * u) * slim) + 0.5),
-    red = relief.mesa && inside ? mesaShare(relief.mesa, k, w, u, v) : 0,
-    even = red < 1 ? step * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv) : 0,
-    dry = relief.sandy && inside && red < 1 ? ofSand(mesaShare(relief.sandy, k, w, u, v)) : 0,
-    grey =
-      loose > 0 && red === 0 && dry === 0 ? crag(wx, wy, stoniness(relief.stony!, k, w, u, v)) : 0,
-    terrace =
-      (grey > 0
-        ? even * (1 - grey) + grey * greyHeight(a, b, c, d, u, v, wx, wy, step)
-        : red > 0
-          ? even * (1 - red) +
-            red * cliffHeight(a, b, c, d, u, v, x + relief.originX!, y + relief.originY!, step)
-          : even) +
-      (dry > 0
-        ? dry * (sandHeight(a, b, c, d, u, v, wx, wy, step, even / (1 - red)) - even / (1 - red))
-        : 0) +
-      (relief.peaks?.size ? peakRise(map, relief, x, y) : 0);
+    wy = y + (relief.originY ?? 0);
+  let even = red < 1 && loose < 1 ? (a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv : 0;
+  if (loose > 0)
+    even +=
+      (softHeight(
+        tiles,
+        w,
+        h,
+        fx,
+        fy,
+        u,
+        v,
+        Math.min(la, lb, lc, ld),
+        Math.max(la, lb, lc, ld),
+        wx,
+        wy,
+      ) +
+        // the ground a glacier's bank stands above its level
+        (lift
+          ? (lift[k] * (1 - su) + lift[k + 1] * su) * (1 - sv) +
+            (lift[k + w] * (1 - su) + lift[k + w + 1] * su) * sv
+          : 0) -
+        even) *
+      loose;
+  const terrace =
+    (red > 0
+      ? step * even * (1 - red) + red * cliffHeight(a, b, c, d, u, v, wx, wy, step)
+      : step * even) + (relief.peaks?.size ? peakRise(map, relief, x, y) : 0);
   // A straight rail rides its own bed, following the line's rail profile (world/railProfile.ts)
   // so neighbouring track tiles meet exactly. Outside the bed the hill keeps its terrace shape.
   const rails = relief.rails;
@@ -785,30 +737,15 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
   return terrace + (bed - terrace) * weight;
 }
 
-/** How freely the banks at (u, v) of cell `k` stray: not at all at water and ice, whose shapes are set. */
-function looseness(stony: Float32Array, k: number, w: number, u: number, v: number) {
-  const a = stony[k] < 0 ? 0 : 1,
-    b = stony[k + 1] < 0 ? 0 : 1,
-    c = stony[k + w] < 0 ? 0 : 1,
-    d = stony[k + w + 1] < 0 ? 0 : 1;
-  if (a === b && b === c && c === d) return a;
-  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
-}
-/** How stony the point (u, v) of cell `k` is (`TerrainRelief.stony`). */
-export function stoniness(stony: Float32Array, k: number, w: number, u: number, v: number) {
-  const a = Math.max(0, stony[k]),
-    b = Math.max(0, stony[k + 1]),
-    c = Math.max(0, stony[k + w]),
-    d = Math.max(0, stony[k + w + 1]);
-  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
-}
-
-/** How much of the point (u, v) of cell `k` is the mesa's: all of it between four of its tiles. */
-function mesaShare(mesa: Uint8Array, k: number, w: number, u: number, v: number) {
-  const a = mesa[k],
-    b = mesa[k + 1],
-    c = mesa[k + w],
-    d = mesa[k + w + 1];
+/**
+ * How much of the point (u, v) of cell `k` is of the tiles marked in `marked`: all of it between four of
+ * them.
+ */
+function shareOf(marked: Uint8Array, k: number, w: number, u: number, v: number) {
+  const a = marked[k],
+    b = marked[k + 1],
+    c = marked[k + w],
+    d = marked[k + w + 1];
   if (a === b && b === c && c === d) return a;
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }

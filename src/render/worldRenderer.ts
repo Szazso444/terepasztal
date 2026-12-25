@@ -68,6 +68,7 @@ import { DustDrift } from './land/dustDrift';
 import { fieldTree } from './land/fieldTrees';
 import { lonely, pieceNear, placeNear } from './land/places';
 import { Undergrowth } from './land/undergrowth';
+import { WOOD_TREES, atRim, woodlandAt } from './land/woods';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -139,8 +140,10 @@ import { FIELD_BUDGET_MS, WheatFields, type WheatHost } from './wheatFields';
 import { BuildingLife } from './buildingLife';
 import { DesertWind } from './desertWind';
 import { Puddles } from './puddles';
+import { standing } from './cutout';
 import { TreeSway } from './treeSway';
 import { LeafFall } from './leafFall';
+import { ForestLife } from './forestLife';
 import { AmbientLife } from './ambientLife';
 import { Wildlife } from './wildlife';
 import { doorSides, edgeOffset, roadCode, roadSides } from './roadShape';
@@ -432,6 +435,8 @@ export class WorldRenderer {
   private readonly undergrowth?: Undergrowth;
   /** leaves, blossom and powder snow on the wind */
   readonly leafFall = new LeafFall();
+  /** the smoke of the kilns and the light in the clearings of a wood */
+  readonly forestLife: ForestLife;
   /** birds over the forest, animals by the farms, a flag and figures on the stations */
   readonly ambient: AmbientLife;
   /** skaters and fishermen on frozen water; the game says where people live */
@@ -701,7 +706,10 @@ export class WorldRenderer {
       const i = y * map.w + x;
       return this.trackFrames.has(i) || this.roads.has(i);
     });
-    this.undergrowth = new Undergrowth(this.atlas, map, this.contactGround, this.objects);
+    this.undergrowth = new Undergrowth(this.atlas, map, this.contactGround, this.objects, (x, y) =>
+      this.landscape.shadeChanged(x, y),
+    );
+    this.landscape.shade = (...at) => this.undergrowth!.pools(...at);
     this.wildlife = new Wildlife(this.atlas, this.objects, map, {
       clear: (x, y) => {
         if (x < 0 || y < 0 || x >= map.w || y >= map.h) return false;
@@ -798,6 +806,12 @@ export class WorldRenderer {
           : null,
       (x, y) => (red(x, y) ? 0xf0bd96 : 0xffffff),
     );
+    this.forestLife = new ForestLife({
+      map,
+      clear: (x, y) => this.isBuilt(x, y) && !this.tileTaken(x, y),
+      surface: (x, y) => this.surfacePoint(x, y),
+      kilns: () => this.banks.standingOf('land_forest/kiln'),
+    });
     this.puddles = new Puddles(
       map,
       this.contactGround,
@@ -882,6 +896,7 @@ export class WorldRenderer {
       this.harvest.layer,
       this.objects,
       this.leafFall.root,
+      this.forestLife.root,
       this.fog,
       this.fogHem,
       this.stripFront,
@@ -1644,20 +1659,22 @@ export class WorldRenderer {
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
       mesa = this.atlas.has('land_mesa/saguaro') ? ownPicture(this.map, x, y, p) : null,
-      other = mesa ? null : fieldTree(this.map, x, y, p),
-      // a picture that is not there leaves the map's own
+      // a tree of a wood is one of its wood's (land/woods.ts); a picture that is not there leaves the map's own
+      wood = !mesa && this.atlas.has(WOOD_TREES[0]) ? woodlandAt(this.map, x, y, p) : null,
+      other = mesa || wood ? null : fieldTree(this.map, x, y, p),
       field = other && this.atlas.has(other.key) ? other : null,
       key =
         mesa?.key ??
-        field?.key ??
-        (isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`);
+        (isle
+          ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}`
+          : (field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`));
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
-    const s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
+    const s = standing(f);
     if (mesa) s.scale.set(mesa.flip ? -mesa.scale : mesa.scale, mesa.scale);
     else if (field) s.scale.set(field.sx, field.sy);
     else if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
+    if (wood) s.scale.set(s.scale.x * wood.size * (wood.flip ? -1 : 1), s.scale.y * wood.size);
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
     if (p.kind === 'oil') {
       const q = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1409);
@@ -1670,12 +1687,18 @@ export class WorldRenderer {
     PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
     // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
     if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
-    if (this.banks?.ready && lonely(this.map, x, y, p)) OFF_GROUND.add(s);
+    if (this.banks?.ready && (lonely(this.map, x, y, p) || atRim(this.map, x, y, p)))
+      OFF_GROUND.add(s);
     s.cullable = true;
     s.tint = this.propTint;
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
     this.lay(s, x, y);
-    this.treeSway.add(s, field?.kind ?? p.kind, (level) => this.surfaces.faded(key, f, level), key);
+    this.treeSway.add(
+      s,
+      wood?.kind ?? field?.kind ?? p.kind,
+      (level) => this.surfaces.faded(key, f, level),
+      key,
+    );
     this.undergrowth?.add(s, key, x + p.ox, y + p.oy);
     return s;
   }
@@ -2420,6 +2443,7 @@ export class WorldRenderer {
     wind: WindState,
     season: Season,
     view: { x: number; y: number; w: number; h: number },
+    hour = 12,
   ) {
     this.treeSway.update(dt, wind, view);
     this.banks.blow(dt, this.waterClock, wind);
@@ -2428,19 +2452,22 @@ export class WorldRenderer {
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;
     this.leafFall.update(dt, wind, season, this.treeSway.inView(view));
+    this.forestLife.update(dt, wind, view, hour, this.rain);
   }
   /** Seen from far off nothing sways, and no leaf is seen. */
   rest() {
     this.dustDrift.hide();
     this.duneLife.hide();
     this.leafFall.root.visible = false;
+    this.forestLife.rest();
   }
   /** The season over the ground and what stands on it; `snow` is how much of the ground it covers. */
   setSeasonTint(ground: number, props: number, snow = 0, season: Season = 'summer') {
     this.groundTint = ground;
+    // the shade under the trees first: the painter lays it into the new season's ground
+    this.undergrowth?.setSeason(season);
     this.landscape.setTint(ground, snow, season);
     this.wildlife.meadow.season = season;
-    this.undergrowth?.setSeason(season);
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
@@ -4294,6 +4321,7 @@ export class WorldRenderer {
     // the front of the edge strip stands over the night overlay, as the objects do; its back lies
     // under it, and the two take the same colour
     this.leafFall.root.tint = color;
+    this.forestLife.smoke.tint = color;
     writeTint(this.stripFront, color);
     writeTint(this.reefFront, color);
   }

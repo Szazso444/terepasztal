@@ -88,6 +88,14 @@ const PLANTS: readonly [Coat, RegExp][] = [
     /^(boulder|rock|coal|log|stump|deadtree|dead_pine|crag|blocks|scree|mossy|adit|spring|fold|stone_hut|summit_cross|trail_mark|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
   ],
 ];
+/** The wood's own things (tools/land-sprites.mjs forest) that no name above fits. */
+const WOOD: readonly [Coat, RegExp][] = [
+  ['bloom', /^shrub_haw/],
+  ['grass', /^bracken/],
+  ['flower', /^garlic/],
+  ['gone', /^leaf_drift/],
+  ['stone', /^(kiln|spring|woodcutter|fallen_giant|hollow_oak|hut|moss_stones|roots)/],
+];
 const DRESSING: readonly [Coat, RegExp][] = [
   [
     'none',
@@ -116,6 +124,7 @@ const LISTS: Readonly<Record<string, readonly [Coat, RegExp][]>> = {
   // no snow falls on the sand of the red country and the desert, so none lies on what stands there
   land_mesa: [],
   land_desert: [],
+  land_forest: [...WOOD, ...PLANTS],
 };
 
 /** What the seasons do to the picture with this key (`props/oak_1`). */
@@ -149,6 +158,9 @@ export const SEASON_LOOK: Record<Season, Look> = {
 /** Seconds a season takes to come over the pictures, and in how many steps they are drawn. */
 const TURN = 6,
   STEPS = 12;
+
+/** The hue of a crown that is still half green in autumn (`hueOf`). */
+const LATE = 4;
 
 const VERTEX = `#version 300 es
 in vec2 aPosition;
@@ -256,13 +268,14 @@ void main() {
     if (${is('leaf', 'bloom')}) {
       int hue = int(vCoat.y + 0.5);
       paint = hue == 0 ? vec3(0.98, 0.72, 0.22) : hue == 1 ? vec3(0.93, 0.52, 0.16)
-        : hue == 2 ? vec3(0.78, 0.34, 0.16) : vec3(0.80, 0.66, 0.20);
+        : hue == 2 ? vec3(0.78, 0.34, 0.16) : hue == 3 ? vec3(0.80, 0.66, 0.20) : vec3(0.76, 0.68, 0.24);
       // the crown turns in patches
       float patchy = 0.5 + 0.5 * sin(q.x * 0.045 + 2.0 * sin(q.y * 0.031 + vCoat.y))
         * sin(q.y * 0.05 + 1.7 * sin(q.x * 0.027));
       paint = mix(paint, vec3(0.90, 0.70, 0.24), 0.35 * patchy);
     }
     float amount = ${is('flower')} ? 0.55 : green;
+    if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) - 0.1, 0.34, 0.85);
     c = mix(c, clamp(toned(paint, light) * 1.12, 0.0, 1.0), amount * 0.92 * autumn);
   }
   if (bloom > 0.0 && ${is('bloom')}) {
@@ -321,6 +334,8 @@ export interface CoatFrame {
 
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {
+  // one shape in three of a wood's trees turns late
+  if (/^land_forest\/\w+_[cg]$/.test(key)) return LATE;
   let n = 7;
   for (let i = 0; i < key.length; i++) n = (n * 31 + key.charCodeAt(i)) >>> 0;
   return (n >>> 3) % 4;
