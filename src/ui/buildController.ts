@@ -2701,11 +2701,15 @@ export class BuildController {
     const def = stationDef(defId);
     const check = this.builder.checkStation(x, y, defId, this.rot);
     const way = this.wayTo(defId, { x, y }, check);
+    // rails could run there and the store is short of them: what is short is the reason
+    const dear = !check.ok && !way && check.reason === STR.build.needTrack && this.wayHeld?.plan;
+    const price = dear ? this.builder.affordable(dear.cost, x, y) : null;
+    const why = price?.reason ? price : check;
     return placingTip({
       name: def.name,
       ...(way ? { track: costRich(way.cost) } : {}),
       // goods a store is short of are chips here, as in the status line (resTokens.ts)
-      refusal: check.ok || way ? null : (placementReason(check) ?? ''),
+      refusal: check.ok || way ? null : (placementReason(why) ?? ''),
       breakdown: check.ok || way ? this.builder.harvestAt(x, y, defId, 1, season) : null,
       cargo: def.produces.filter((p) => p.level <= 1).map((p) => p.cargo),
       weeklyAtLevel1: weeklyOutput(1, 1, rules, defId),
