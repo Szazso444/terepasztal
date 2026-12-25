@@ -1,8 +1,9 @@
-import { Terrain } from '../world/tiles';
+import { Biome, Terrain, climateAtIndex } from '../world/tiles';
 import { hash2 } from '../engine/rng';
 import { MAX_LEVEL, levelTarget, maxStep, tileLevels } from '../world/elevation';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
+import { cliffHeight } from './mesaCliff';
 
 export const RELIEF_STEP = 10;
 /** Highest surface point in world pixels for any supported style (sixteen levels, with room). */
@@ -108,6 +109,11 @@ export interface TerrainRelief {
    * bits for its edge to x + 1 and two for its edge to y + 1 (0 the style's).
    */
   narrow?: Uint8Array;
+  /** Terraces on a map with a mesa: 1 on its tiles, whose steps are cliffs (mesaCliff.ts). */
+  mesa?: Uint8Array;
+  /** The world position of tile (0, 0), which the cliffs' shape is read by. */
+  originX?: number;
+  originY?: number;
 }
 /** How far a moraine bank stands above the ice (the Ice channel of the art demo). */
 const GLACIER_BANK = 0.3;
@@ -264,7 +270,18 @@ function terraces(
   const softFrom = map.generatedLevel ? style.softFrom : undefined;
   const banks = glacierBanks(map, tiles);
   if (banks) top += GLACIER_BANK * style.step;
-  return { corners, centres, style, tiles, softFrom, rails: beds, peaks, top: top + 1, ...banks };
+  return {
+    ...{ corners, centres, style, tiles, softFrom, rails: beds, peaks, top: top + 1, ...banks },
+    ...mesaTiles(map),
+  };
+}
+
+/** The tiles whose steps are the mesa's cliffs; none on a map without one. */
+function mesaTiles(map: LandscapeMap) {
+  let mesa: Uint8Array | undefined;
+  for (let k = 0; k < map.w * map.h; k++)
+    if (climateAtIndex(map, k) === Biome.Mesa) (mesa ??= new Uint8Array(map.w * map.h))[k] = 1;
+  return mesa && { mesa, originX: map.originX, originY: map.originY };
 }
 
 /**
@@ -331,6 +348,9 @@ export function updateRelief(
   if (edits.size * Math.min(side, w) * Math.min(side, h) >= w * h) return false;
   for (const k of edits)
     if (!(k >= 0 && k < w * h) || levelTarget(map, k) > MAX_LEVEL) return false;
+  // land that became mesa, or is no longer
+  for (const k of edits)
+    if ((relief.mesa?.[k] ?? 0) !== (climateAtIndex(map, k) === Biome.Mesa ? 1 : 0)) return false;
 
   const stepL = maxStep(map),
     stride = w + 1,
@@ -651,9 +671,13 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     su = smoothstep((u - 0.5) / (top + (bottom - top) * v) + 0.5),
     sv = smoothstep((v - 0.5) / (left + (right - left) * u) + 0.5),
     step = relief.style.step,
+    red = relief.mesa && inside ? mesaShare(relief.mesa, k, w, u, v) : 0,
+    even = red < 1 ? step * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv) : 0,
     terrace =
-      step * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv) +
-      (relief.peaks?.size ? peakRise(map, relief, x, y) : 0);
+      (red > 0
+        ? even * (1 - red) +
+          red * cliffHeight(a, b, c, d, u, v, x + relief.originX!, y + relief.originY!, step)
+        : even) + (relief.peaks?.size ? peakRise(map, relief, x, y) : 0);
   // A straight rail rides its own bed, following the line's rail profile (world/railProfile.ts)
   // so neighbouring track tiles meet exactly. Outside the bed the hill keeps its terrace shape.
   const rails = relief.rails;
@@ -667,6 +691,16 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     bed = step * railLevel(rail, along),
     weight = 1 - smoothstep((Math.abs(across) - 0.28) / 0.16);
   return terrace + (bed - terrace) * weight;
+}
+
+/** How much of the point (u, v) of cell `k` is the mesa's: all of it between four of its tiles. */
+function mesaShare(mesa: Uint8Array, k: number, w: number, u: number, v: number) {
+  const a = mesa[k],
+    b = mesa[k + 1],
+    c = mesa[k + w],
+    d = mesa[k + w + 1];
+  if (a === b && b === c && c === d) return a;
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
 
 /** Inverse of tile projection onto this surface, shared by picking and visual QA. */
