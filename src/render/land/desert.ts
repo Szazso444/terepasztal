@@ -236,7 +236,6 @@ function forms(season: Season): Forms {
       const lee = great.crest > 0 && great.crest < 9;
       if (lee) low.light = low.sand = 0;
       else duneAt(LOW, along * 0.98 + 40, b + 0.15 * a, Math.min(1, v[DUNES] * 1.1), low);
-      sampleSurface(sheet, Material.Sand, wx, wy, grain);
       const body = Math.max(great.sand, unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85),
         thin = unit(body + fray * 0.5 * (1 - body) * body * 4);
       let light = great.light + low.light * (great.light > 0 ? 0.3 : 0.5);
@@ -248,6 +247,7 @@ function forms(season: Season): Forms {
         light *= 1.12 - 0.5 * down * down + 0.16 * Math.sin(b * 23 + v[SWAY] * 8 + fray * 3) * down;
       }
       if (thin > 0) {
+        sampleSurface(sheet, Material.Sand, wx, wy, grain);
         const { flat, shade, deep, lit } = sand;
         for (let c = 0; c < 3; c++) {
           tone[c] =
