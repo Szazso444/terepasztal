@@ -5,6 +5,7 @@
  * reeds, so that a stand of them is no row of one picture.
  */
 import { PNG } from 'pngjs';
+import { capPng } from './atlas-cap.mjs';
 
 const lot = (a, b = 0) => {
   const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -51,7 +52,7 @@ export function sunk(f, [rx, ry]) {
     }
   }
   return [
-    { ...f, png: out },
+    { ...f, png: capPng(out).png },
     { ...wetOf(f, a, b), key: `${f.key}_wet` },
   ];
 }
@@ -129,7 +130,7 @@ function wetOf(f, rx, ry) {
       }
   const cut = new PNG({ width: x1 - x0, height: y1 - y0 });
   PNG.bitblt(png, cut, x0, y0, x1 - x0, y1 - y0, 0, 0);
-  return { png: cut, ax: ax - x0, ay: ay - y0 };
+  return { png: capPng(cut).png, ax: ax - x0, ay: ay - y0 };
 }
 
 /**
