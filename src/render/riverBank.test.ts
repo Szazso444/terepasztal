@@ -99,8 +99,8 @@ describe('river banks', () => {
         !LAND_PICTURES.has(k) &&
         !LOW_ISLE.has(k) &&
         !WATER_LIFE.has(k.slice(6)) &&
-        // the desert has its own pictures now (land_desert); these are left in the atlas
-        !/\/(cactus_low|agave|thornbush|sandstone)$/.test(k),
+        // the desert and high ground have their own pictures now (land_desert, land_stone); these are left in the atlas
+        !/\/(cactus_low|agave|thornbush|sandstone|alpine_pink)$/.test(k),
     );
     const unused = shipped.filter((k) => !used.has(k.slice(6)));
     expect(unused).toEqual([]);

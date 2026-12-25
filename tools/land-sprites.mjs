@@ -28,6 +28,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { packFrames } from './illustrated-sprites.mjs';
+import { capPng } from './atlas-cap.mjs';
 import { cell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
@@ -141,7 +142,7 @@ export function wholeShade(f) {
       const a = Math.round(255 * WHOLE_COVER * Math.min(1, (sum / all) * 1.2));
       if (a > 1) out.data.set([...WHOLE_SHADE, a], (y * w + x) * 4);
     }
-  return { key: `${f.key}_shade`, png: out, ax: ax + 2, ay: 3 };
+  return { key: `${f.key}_shade`, png: capPng(out).png, ax: ax + 2, ay: 3 };
 }
 
 /** The biomes that have a folder of their own. */
