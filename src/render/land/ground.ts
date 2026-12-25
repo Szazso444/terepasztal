@@ -91,8 +91,29 @@ export interface Layer {
   /** how thick the blades that bend in the wind stand (grassTufts.ts), 0 to 1; none when left out */
   blades?: number;
 }
+/**
+ * Forms of a biome's own that are finer than its layers (the desert's dunes): painted point by point
+ * over the lower layers, under the upper ones and the strokes.
+ */
+export interface Forms {
+  /** the first layer that lies over them */
+  under: number;
+  /** how many numbers a lattice point keeps for them; `survey` writes these, read between the points */
+  planes: number;
+  survey(s: Spot, out: Float32Array): void;
+  /** `v` holds the numbers at the point, `fray` how its edges break up there (-0.5 to 0.5) */
+  paint(
+    v: Float32Array,
+    wx: number,
+    wy: number,
+    fray: number,
+    sheet: Uint8ClampedArray,
+    color: number[],
+  ): void;
+}
 export interface Land {
   layers: readonly Layer[];
+  forms?: Forms;
   /** how strong the light of the form is, 1 when left out */
   light?: number;
   /** what its edges and its light break up into; `tongues` when left out */
@@ -226,6 +247,9 @@ interface Laid {
   land: Land;
   /** per layer from the second on, where it lies, by lattice point */
   lies: Float32Array[];
+  /** the planes of its own forms, one after the other for each lattice point, and one point of them */
+  forms: Float32Array | null;
+  now: Float32Array;
 }
 
 /** One chunk's stretch of land, laid out before its pixels are painted. */
@@ -434,7 +458,17 @@ export class LandPainter {
             out[k] = Math.max(-1.5, Math.min(1.5, layer.lies(this.spots[k])));
         return out;
       }),
+      forms: null,
+      now: new Float32Array(land.forms?.planes ?? 0),
     };
+    if (land.forms) {
+      const { planes } = land.forms,
+        all = (laid.forms = new Float32Array(n * planes));
+      for (let k = 0; k < n; k++) {
+        land.forms.survey(this.spots[k], laid.now);
+        all.set(laid.now, k * planes);
+      }
+    }
     this.laid.set(material, laid);
     return laid;
   }
@@ -515,7 +549,7 @@ export class LandPainter {
     wy: number,
     out: number[],
   ) {
-    const { land, lies } = this.laidOf(material),
+    const { land, lies, forms, now } = this.laidOf(material),
       { layers } = land;
     this.fray = frayOf(land.edge ?? 'tongues')[this.texel] - 0.5;
     this.strong = land.light ?? 1;
@@ -523,9 +557,21 @@ export class LandPainter {
       r = 0,
       g = 0,
       b = 0,
-      rim = 0;
+      rim = 0,
+      // what lies over the forms: its colours and its share, set aside while the ground below is mixed
+      top = 0,
+      tr = 0,
+      tg = 0,
+      tb = 0;
+    const from = forms ? land.forms!.under : 0;
     for (let q = layers.length - 1; q >= 0 && left > 0.01; q--) {
       const layer = layers[q];
+      if (q === from - 1) {
+        top = 1 - left;
+        [tr, tg, tb] = this.rimmed(r, g, b, rim);
+        r = g = b = rim = 0;
+        left = 1;
+      }
       let a = 1;
       if (q) {
         const at = this.read(lies[q]) + this.fray * 0.42 * (layer.fray ?? 1);
@@ -549,10 +595,28 @@ export class LandPainter {
       b += w * (layer.tone[2] + (texel[2] - mean[2]) * grain);
       left -= w;
     }
+    [out[0], out[1], out[2]] = this.rimmed(r, g, b, rim);
+    if (!forms || left > 0.01) return;
+    const { planes } = land.forms!,
+      { u, v } = this,
+      at = this.k * planes,
+      down = at + this.cols * planes;
+    for (let q = 0; q < planes; q++)
+      now[q] =
+        (forms[at + q] * (1 - u) + forms[at + planes + q] * u) * (1 - v) +
+        (forms[down + q] * (1 - u) + forms[down + planes + q] * u) * v;
+    land.forms!.paint(now, wx, wy, this.fray, sheet, out);
+    out[0] = out[0] * (1 - top) + tr;
+    out[1] = out[1] * (1 - top) + tg;
+    out[2] = out[2] * (1 - top) + tb;
+  }
+  /** A colour with the light and the shade of the edges in it. */
+  private rimmed(r: number, g: number, b: number, rim: number) {
     const tones = rim > 0 ? RIM_LIT : RIM_DARK;
-    out[0] = r * (1 + rim * tones[0]);
-    out[1] = g * (1 + rim * tones[1]);
-    out[2] = b * (1 + rim * tones[2]);
+    shaded[0] = r * (1 + rim * tones[0]);
+    shaded[1] = g * (1 + rim * tones[1]);
+    shaded[2] = b * (1 + rim * tones[2]);
+    return shaded;
   }
 
   /** Lays the strokes at pixel `p` over `color`, as much as `share` says. Returns how far up a blade it is. */
@@ -752,7 +816,8 @@ export class LandPainter {
   }
 }
 const texel = [0, 0, 0],
-  guest = [0, 0, 0];
+  guest = [0, 0, 0],
+  shaded = [0, 0, 0];
 /** The grounds that are sand: snow, light and shade treat them so (landscape.worker.ts). */
 const SANDY: ReadonlySet<number> = new Set([Material.Desert, Material.Mesa]);
 

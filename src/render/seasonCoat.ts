@@ -104,8 +104,9 @@ const LISTS: Readonly<Record<string, readonly [Coat, RegExp][]>> = {
   banks: PLANTS,
   dressing: DRESSING,
   searocks: SHORE,
-  // no snow falls on the red country's sand, so none lies on what stands there
+  // no snow falls on the sand of the red country and the desert, so none lies on what stands there
   land_mesa: [],
+  land_desert: [],
 };
 
 /** What the seasons do to the picture with this key (`props/oak_1`). */

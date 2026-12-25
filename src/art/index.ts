@@ -76,6 +76,8 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   // and the birds that circle over the land (tools/land-sprites.mjs birds; src/render/soaring.ts).
   { name: 'land_mesa', generate: emptyAtlas },
   { name: 'land_birds', generate: emptyAtlas },
+  // The sand desert's things (tools/land-sprites.mjs desert; src/render/land/places/desert.ts).
+  { name: 'land_desert', generate: emptyAtlas },
   // The boats at every heading (tools/boat-sprites.mjs; src/render/boatView.ts draws them); without
   // the file no boat is on the water.
   { name: 'boats', generate: emptyAtlas },

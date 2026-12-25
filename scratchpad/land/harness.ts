@@ -14,7 +14,7 @@ import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
 import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
-import * as mesaProps from '@src/render/land/mesaProps';
+import * as ownProps from '@src/render/land/desertProps';
 
 const ASSETS = process.env.LAND_ASSETS!;
 const read = (f: string) => PNG.sync.read(fs.readFileSync(`${ASSETS}/${f}`));
@@ -323,7 +323,7 @@ async function picture(args: string[]) {
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
           const palm = p.kind === 'palm',
-            red = (mesaProps as Any).mesaPicture?.(map, x, y, p);
+            red = (ownProps as Any).ownPicture?.(map, x, y, p);
           if (red) {
             things.push({ key: red.key, x: x + p.ox, y: y + p.oy, s: red.scale, flip: red.flip });
             continue;
@@ -336,7 +336,7 @@ async function picture(args: string[]) {
           });
         }
         for (const p of scatterFor(map, x, y, ctx)) {
-          const red = (mesaProps as Any).mesaPicture?.(map, x, y, p);
+          const red = (ownProps as Any).ownPicture?.(map, x, y, p);
           things.push({
             key: red?.key ?? `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
@@ -354,7 +354,7 @@ async function picture(args: string[]) {
           ...((places as Any).placesFor?.(map, x, y, ctx) ?? []),
         ];
         for (const q of laid) {
-          const p = (mesaProps as Any).redStone?.(map, q) ?? q;
+          const p = (ownProps as Any).ownStone?.(map, q) ?? q;
           if (!p.shadow)
             things.push({
               key: p.id.includes('/') ? p.id : `banks/${p.id}`,
@@ -363,7 +363,7 @@ async function picture(args: string[]) {
               s: p.scale ?? 1,
               flip: p.flip,
               flat: p.flat,
-              tint: (mesaProps as Any).stoneTint?.(map, p.x, p.y, p.id),
+              tint: (ownProps as Any).ownTint?.(map, p.x, p.y, p.id),
             });
         }
       }

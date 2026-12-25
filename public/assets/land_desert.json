@@ -1,0 +1,301 @@
+{
+  "resolution": 4,
+  "frames": {
+    "land_desert/well": {
+      "x": 1724,
+      "y": 4,
+      "w": 120,
+      "h": 144,
+      "ax": 60,
+      "ay": 109
+    },
+    "land_desert/well_shade": {
+      "x": 1872,
+      "y": 363,
+      "w": 147,
+      "h": 40,
+      "ax": 53,
+      "ay": 7
+    },
+    "land_desert/tent": {
+      "x": 1492,
+      "y": 4,
+      "w": 224,
+      "h": 148,
+      "ax": 112,
+      "ay": 76
+    },
+    "land_desert/tent_shade": {
+      "x": 1688,
+      "y": 238,
+      "w": 212,
+      "h": 74,
+      "ax": 106,
+      "ay": 7
+    },
+    "land_desert/camel_lying": {
+      "x": 1316,
+      "y": 238,
+      "w": 120,
+      "h": 84,
+      "ax": 60,
+      "ay": 53
+    },
+    "land_desert/camels": {
+      "x": 1300,
+      "y": 4,
+      "w": 184,
+      "h": 152,
+      "ax": 92,
+      "ay": 102
+    },
+    "land_desert/camels_shade": {
+      "x": 1243,
+      "y": 363,
+      "w": 191,
+      "h": 52,
+      "ax": 73,
+      "ay": 7
+    },
+    "land_desert/columns": {
+      "x": 404,
+      "y": 4,
+      "w": 200,
+      "h": 209,
+      "ax": 100,
+      "ay": 151
+    },
+    "land_desert/columns_shade": {
+      "x": 782,
+      "y": 363,
+      "w": 217,
+      "h": 60,
+      "ax": 91,
+      "ay": 7
+    },
+    "land_desert/arch": {
+      "x": 612,
+      "y": 4,
+      "w": 224,
+      "h": 204,
+      "ax": 112,
+      "ay": 140
+    },
+    "land_desert/arch_shade": {
+      "x": 192,
+      "y": 363,
+      "w": 194,
+      "h": 67,
+      "ax": 90,
+      "ay": 7
+    },
+    "land_desert/goods": {
+      "x": 728,
+      "y": 238,
+      "w": 124,
+      "h": 92,
+      "ax": 62,
+      "ay": 56
+    },
+    "land_desert/bones": {
+      "x": 572,
+      "y": 238,
+      "w": 148,
+      "h": 93,
+      "ax": 74,
+      "ay": 56
+    },
+    "land_desert/waymark": {
+      "x": 1852,
+      "y": 4,
+      "w": 100,
+      "h": 119,
+      "ax": 50,
+      "ay": 89
+    },
+    "land_desert/waymark_shade": {
+      "x": 4,
+      "y": 443,
+      "w": 115,
+      "h": 35,
+      "ax": 44,
+      "ay": 7
+    },
+    "land_desert/date_palm": {
+      "x": 228,
+      "y": 4,
+      "w": 168,
+      "h": 223,
+      "ax": 76.90625,
+      "ay": 204
+    },
+    "land_desert/date_palm_shade": {
+      "x": 594,
+      "y": 363,
+      "w": 180,
+      "h": 63,
+      "ax": 21.90625,
+      "ay": 7
+    },
+    "land_desert/date_palms": {
+      "x": 4,
+      "y": 4,
+      "w": 216,
+      "h": 226,
+      "ax": 112.18064516129033,
+      "ay": 202
+    },
+    "land_desert/date_palms_shade": {
+      "x": 394,
+      "y": 363,
+      "w": 192,
+      "h": 63,
+      "ax": 50.18064516129033,
+      "ay": 7
+    },
+    "land_desert/young_palm": {
+      "x": 288,
+      "y": 238,
+      "w": 132,
+      "h": 109,
+      "ax": 66,
+      "ay": 88
+    },
+    "land_desert/acacia": {
+      "x": 844,
+      "y": 4,
+      "w": 240,
+      "h": 176,
+      "ax": 118.66666666666667,
+      "ay": 155
+    },
+    "land_desert/acacia_shade": {
+      "x": 1442,
+      "y": 363,
+      "w": 225,
+      "h": 52,
+      "ax": 66.66666666666669,
+      "ay": 7
+    },
+    "land_desert/tamarisk": {
+      "x": 144,
+      "y": 238,
+      "w": 136,
+      "h": 116,
+      "ax": 68,
+      "ay": 98
+    },
+    "land_desert/thornbush": {
+      "x": 1444,
+      "y": 238,
+      "w": 104,
+      "h": 84,
+      "ax": 52,
+      "ay": 66
+    },
+    "land_desert/desert_grass": {
+      "x": 860,
+      "y": 238,
+      "w": 124,
+      "h": 88,
+      "ax": 62,
+      "ay": 64
+    },
+    "land_desert/desert_grass_small": {
+      "x": 1908,
+      "y": 238,
+      "w": 76,
+      "h": 74,
+      "ax": 38,
+      "ay": 58
+    },
+    "land_desert/desert_flowers": {
+      "x": 1556,
+      "y": 238,
+      "w": 124,
+      "h": 81,
+      "ax": 62,
+      "ay": 45
+    },
+    "land_desert/oasis_reeds": {
+      "x": 4,
+      "y": 238,
+      "w": 132,
+      "h": 117,
+      "ax": 66,
+      "ay": 92
+    },
+    "land_desert/carved_rock": {
+      "x": 1092,
+      "y": 4,
+      "w": 200,
+      "h": 156,
+      "ax": 100,
+      "ay": 109
+    },
+    "land_desert/carved_rock_shade": {
+      "x": 1675,
+      "y": 363,
+      "w": 189,
+      "h": 49,
+      "ax": 94,
+      "ay": 7
+    },
+    "land_desert/dark_boulders": {
+      "x": 428,
+      "y": 238,
+      "w": 136,
+      "h": 94,
+      "ax": 68,
+      "ay": 57
+    },
+    "land_desert/dark_stones": {
+      "x": 4,
+      "y": 363,
+      "w": 112,
+      "h": 72,
+      "ax": 56,
+      "ay": 39
+    },
+    "land_desert/branch": {
+      "x": 992,
+      "y": 238,
+      "w": 124,
+      "h": 88,
+      "ax": 62,
+      "ay": 62
+    },
+    "land_desert/lizard": {
+      "x": 1007,
+      "y": 363,
+      "w": 60,
+      "h": 59,
+      "ax": 30,
+      "ay": 29.5
+    },
+    "land_desert/fennec": {
+      "x": 124,
+      "y": 363,
+      "w": 60,
+      "h": 68,
+      "ax": 30,
+      "ay": 52
+    },
+    "land_desert/sand_drift": {
+      "x": 1124,
+      "y": 238,
+      "w": 184,
+      "h": 85,
+      "ax": 92,
+      "ay": 42.5
+    },
+    "land_desert/sand_drift_low": {
+      "x": 1075,
+      "y": 363,
+      "w": 160,
+      "h": 55,
+      "ax": 80,
+      "ay": 27.5
+    }
+  }
+}

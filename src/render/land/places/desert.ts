@@ -1,98 +1,213 @@
-/** What gathers in the desert: most of it lies bare. */
-import type { PlaceBook } from '../places';
+/**
+ * What gathers in the sand desert: palms where there is water, an oasis, people who pass through and
+ * what they left behind; thorn and grass in the wadis, dark stones on the bare ground. The dunes
+ * themselves lie empty.
+ */
+import type { PlaceBook, PlaceSpot } from '../places';
+import { desertAt, newSpot, oasisAt } from '../desertLand';
+
+const spot = newSpot(),
+  at = (s: PlaceSpot) => desertAt(s.wx, s.wy, spot);
+const dry = (s: PlaceSpot) => s.near > 2,
+  /** off the great dunes and out of a wadi's bed */
+  firm = (s: PlaceSpot) => {
+    const d = at(s);
+    return dry(s) && d.dunes < 0.75 && Math.abs(d.wadi) > 0.9;
+  };
+const wadi = (s: PlaceSpot) => {
+  const d = at(s);
+  return d.bed * Math.max(0, 1 - Math.abs(Math.abs(d.wadi) - 0.7) / 0.8);
+};
+const D = (id: string) => `land_desert/${id}`;
 
 export const DESERT_PLACES: PlaceBook = {
   apart: 4,
-  empty: 0.2,
+  empty: 0.22,
+  set: (wx, wy) => (oasisAt(wx, wy) ? 'oasis' : null),
   places: [
     {
-      name: 'sandstone',
-      weight: 3,
-      fits: () => true,
+      name: 'oasis',
+      // only where its water is painted (desertLand.ts)
+      weight: 0,
+      fits: dry,
+      whole: 3,
       pieces: [
-        { id: 'banks/sandstone', x: 0, y: 0, scale: 1.7 },
-        { id: 'banks/sandstone', x: 0.62, y: -0.2, scale: 1.2 },
-        { id: 'banks/sandstone', x: -0.4, y: 0.5, scale: 0.9 },
-        { id: 'banks/thornbush', x: 0.4, y: 0.42 },
-        { id: 'banks/agave', x: -0.62, y: -0.1, odds: 0.7 },
-        { id: 'props/cactus_2', x: 0.12, y: -0.6, odds: 0.7 },
+        { id: D('date_palms'), x: -0.92, y: -0.3 },
+        { id: D('date_palm'), x: -0.2, y: -0.98, scale: 1.08 },
+        { id: D('date_palm'), x: 0.62, y: -0.86, scale: 0.86, flip: true },
+        { id: D('date_palm'), x: -1.18, y: 0.42, scale: 0.8 },
+        { id: D('young_palm'), x: -0.56, y: -0.72, scale: 0.9 },
+        { id: D('oasis_reeds'), x: 0.74, y: -0.32, scale: 0.85 },
+        { id: D('oasis_reeds'), x: -0.72, y: 0.5, scale: 0.8, flip: true },
+        { id: D('desert_flowers'), x: 0.86, y: 0.28, scale: 0.8 },
+        { id: D('young_palm'), x: 1.12, y: -0.12, scale: 0.75 },
+        { id: D('well'), x: 1.16, y: 0.86 },
+        { id: D('camel_lying'), x: 0.22, y: 1.2 },
+        { id: D('desert_grass'), x: -0.32, y: 0.98, scale: 0.8 },
       ],
     },
     {
-      name: 'cactus garden',
-      weight: 2.4,
-      fits: (s) => s.form < 0.45,
+      name: 'caravan camp',
+      weight: 1.3,
+      fits: (s) => firm(s) && !s.stone,
+      whole: 2,
       pieces: [
-        { id: 'props/cactus_2', x: 0, y: 0, scale: 1.35 },
-        { id: 'props/cactus_1', x: 0.42, y: -0.32, scale: 1.2 },
-        { id: 'props/cactus_0', x: -0.42, y: 0.12, scale: 1.2 },
-        { id: 'banks/cactus_low', x: 0.3, y: 0.3 },
-        { id: 'banks/cactus_low', x: -0.2, y: 0.5, scale: 0.8 },
-        { id: 'banks/agave', x: -0.5, y: -0.4 },
-        { id: 'banks/sandstone', x: 0.75, y: 0.1, scale: 0.7 },
+        { id: D('tent'), x: 0, y: -0.25 },
+        { id: D('camels'), x: -0.95, y: 0.35 },
+        { id: 'isle/fire', x: 0.1, y: 0.72 },
+        { id: D('goods'), x: 0.92, y: -0.05 },
+        { id: D('camel_lying'), x: 0.8, y: 0.86 },
+        { id: D('waymark'), x: -1.1, y: -0.85, odds: 0.5 },
       ],
     },
     {
-      name: 'dead wood',
-      weight: 1.6,
-      fits: () => true,
+      name: 'caravan',
+      weight: 0.9,
+      fits: (s) => firm(s) && !s.stone,
+      whole: 2,
       pieces: [
-        { id: 'props/deadtree_1', x: 0, y: 0, scale: 1.3 },
-        { id: 'isle/trunk', x: 0.45, y: 0.32 },
-        { id: 'banks/thornbush', x: -0.4, y: 0.22 },
-        { id: 'isle/sticks', x: 0.12, y: 0.62 },
-        { id: 'banks/sandstone', x: 0.5, y: -0.4, scale: 0.7 },
+        { id: D('camels'), x: 0, y: -0.75 },
+        { id: D('camels'), x: 0.02, y: 0.35 },
+        { id: D('waymark'), x: -0.75, y: 0.95 },
+        { id: D('dark_stones'), x: 0.75, y: 0.4, scale: 0.8 },
+      ],
+    },
+    {
+      name: 'gate in the sand',
+      weight: 1.2,
+      fits: (s) => dry(s) && Math.abs(at(s).wadi) > 0.9,
+      whole: 1,
+      pieces: [
+        { id: D('arch'), x: 0, y: 0 },
+        { id: D('sand_drift'), x: 0.42, y: 0.16 },
+        { id: D('sand_drift_low'), x: -0.4, y: 0.4 },
+        { id: D('columns'), x: -0.35, y: -1.05, scale: 0.9 },
+        { id: D('sand_drift_low'), x: -0.12, y: -0.72, scale: 0.9 },
+        { id: D('desert_grass_small'), x: 0.75, y: 0.62 },
+      ],
+    },
+    {
+      name: 'columns',
+      weight: 1,
+      fits: dry,
+      whole: 1,
+      pieces: [
+        { id: D('columns'), x: 0, y: 0 },
+        { id: D('sand_drift'), x: 0.34, y: 0.34, scale: 0.9 },
+        { id: D('sand_drift_low'), x: -0.42, y: 0.3, scale: 0.8 },
+        { id: D('desert_grass'), x: 0.72, y: -0.3, scale: 0.8 },
+        { id: D('thornbush'), x: -0.7, y: -0.2, odds: 0.6 },
+      ],
+    },
+    {
+      name: 'bones',
+      weight: 1.2,
+      fits: (s) => dry(s) && at(s).dunes < 0.8,
+      pieces: [
+        { id: D('bones'), x: 0, y: 0 },
+        { id: D('desert_grass_small'), x: 0.42, y: -0.42 },
+        { id: D('dark_stones'), x: -0.55, y: 0.5, scale: 0.7, odds: 0.6 },
+      ],
+    },
+    {
+      name: 'way mark',
+      weight: 0.8,
+      fits: dry,
+      pieces: [
+        { id: D('waymark'), x: 0, y: 0 },
+        { id: D('dark_stones'), x: 0.42, y: 0.22, scale: 0.8 },
+        { id: D('branch'), x: -0.4, y: 0.42, odds: 0.5 },
+      ],
+    },
+    {
+      name: 'carved rock',
+      weight: 1.8,
+      fits: (s) => dry(s) && at(s).dunes < 0.9,
+      whole: 1,
+      pieces: [
+        { id: D('carved_rock'), x: 0, y: 0, scale: 1.1 },
+        { id: D('carved_rock'), x: 0.75, y: -0.45, scale: 0.65, odds: 0.7 },
+        { id: D('dark_boulders'), x: -0.5, y: 0.55, scale: 0.7 },
+        { id: D('dark_stones'), x: 0.4, y: 0.62, scale: 0.9 },
+        { id: D('thornbush'), x: 0.86, y: 0.2 },
+        { id: D('desert_grass_small'), x: -0.72, y: 0.05 },
       ],
     },
     {
       name: 'acacias',
-      weight: 1.6,
-      fits: (s) => s.form < 0.3,
+      weight: 1.4,
+      fits: firm,
       pieces: [
-        { id: 'props/acacia_1', x: 0, y: 0, scale: 1.5 },
-        { id: 'props/acacia_0', x: 0.85, y: -0.55, scale: 1.3 },
-        { id: 'isle/dunegrass_wide', x: -0.35, y: 0.3 },
-        { id: 'isle/dunegrass_tuft', x: 0.4, y: 0.32 },
-        { id: 'banks/thornbush', x: 0.72, y: 0.06 },
-        { id: 'isle/dunegrass_tuft', x: -0.55, y: -0.3 },
+        { id: D('acacia'), x: 0, y: 0, scale: 1.05 },
+        { id: D('acacia'), x: 0.86, y: -0.62, scale: 0.72, flip: true, odds: 0.7 },
+        { id: D('desert_grass'), x: -0.34, y: 0.3 },
+        { id: D('desert_grass_small'), x: 0.4, y: 0.36 },
+        { id: D('thornbush'), x: 0.7, y: 0.1, scale: 0.8 },
+        { id: D('fennec'), x: 0.24, y: 0.06, odds: 0.45 },
       ],
     },
     {
-      name: 'old camp',
-      weight: 0.7,
-      fits: (s) => !s.stone,
+      name: 'palm garden',
+      weight: 3,
+      fits: (s) => s.near <= 2 && !s.water,
       pieces: [
-        { id: 'isle/shelter', x: 0, y: 0 },
-        { id: 'isle/fire', x: 0.8, y: 0.3 },
-        { id: 'dressing/crate_stack', x: -0.55, y: 0.4 },
-        { id: 'dressing/barrels', x: 0.2, y: -0.75 },
-        { id: 'props/cactus_2', x: -0.8, y: -0.5, scale: 1.3 },
+        { id: D('date_palms'), x: 0, y: 0 },
+        { id: D('date_palm'), x: -0.72, y: -0.4, scale: 0.95 },
+        { id: D('date_palm'), x: 0.7, y: -0.62, scale: 0.8, flip: true },
+        { id: D('young_palm'), x: -0.42, y: 0.42 },
+        { id: D('oasis_reeds'), x: 0.52, y: 0.2, scale: 0.85 },
+        { id: D('desert_flowers'), x: 0.1, y: 0.62, scale: 0.75 },
+        { id: D('camel_lying'), x: 0.95, y: 0.5, odds: 0.35 },
       ],
     },
   ],
   drifts: [
     {
-      of: ['banks/agave', 'banks/thornbush', 'banks/cactus_low', 'banks/thornbush'],
-      across: 6,
-      land: 0.07,
-      thick: 3,
-      where: (s) => 0.7 - s.form * 1.4,
-    },
-    {
-      of: ['isle/dunegrass_tuft', 'isle/dunegrass_wide'],
+      // palms along a river, in groups
+      of: [D('date_palm'), D('date_palms'), D('young_palm'), D('date_palm')],
       mixed: true,
-      across: 6,
-      land: 0.08,
-      thick: 3.3,
-      where: (s) => 0.3 + s.form,
+      across: 5,
+      land: 0.4,
+      thick: 1.6,
+      size: [0.72, 1.05],
+      where: (s) => (s.near <= 2 ? 1 : 0),
     },
     {
-      of: ['banks/sandstone'],
-      across: 6,
-      land: 0.07,
-      thick: 2.8,
-      size: [0.5, 1.2],
-      where: (s) => (s.stone ? 1 : 0.4 - s.form * 1.4),
+      of: [D('oasis_reeds'), D('young_palm'), D('tamarisk'), D('oasis_reeds')],
+      mixed: true,
+      across: 4,
+      land: 0.4,
+      thick: 2,
+      size: [0.6, 0.95],
+      where: (s) => (s.near <= 1 ? 1 : s.near <= 2 ? 0.4 : 0),
+    },
+    {
+      // the wadi's bushes stand along its banks
+      of: [D('tamarisk'), D('thornbush'), D('desert_grass'), D('thornbush')],
+      mixed: true,
+      across: 4,
+      land: 0.5,
+      thick: 2,
+      size: [0.65, 1],
+      where: (s) => (dry(s) ? wadi(s) : 0),
+    },
+    {
+      of: [D('desert_grass_small'), D('desert_grass'), D('desert_grass_small')],
+      mixed: true,
+      across: 5,
+      land: 0.09,
+      thick: 3,
+      size: [0.75, 1.1],
+      where: (s) => (dry(s) ? 1 - at(s).dunes * 0.7 : 0),
+    },
+    {
+      of: [D('dark_stones'), D('dark_boulders'), D('dark_stones')],
+      mixed: true,
+      across: 5,
+      land: 0.16,
+      thick: 2,
+      size: [0.5, 1.05],
+      where: (s) => (dry(s) && at(s).dunes < 0.3 && at(s).pan < 0 ? 1 : 0),
     },
   ],
 };

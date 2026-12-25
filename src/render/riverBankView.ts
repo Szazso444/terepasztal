@@ -21,7 +21,8 @@ import {
   onIsle,
   type IslePiece,
 } from './isle';
-import { mixTint, redStone, stoneTint } from './land/mesaProps';
+import { ownStone, ownTint } from './land/desertProps';
+import { mixTint } from './land/mesaProps';
 import { LOW_LAND, placesFor } from './land/places';
 import { blowWheel, windWheel, type WindWheel } from './land/windWheel';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
@@ -134,11 +135,12 @@ const BURNS: Readonly<
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
   'land_mesa/camp': { x: -5, y: -5, tint: 0xff9a3c, glow: 0.42, pool: 2 },
+  'land_desert/tent': { x: -9, y: -6, tint: 0xffb45e, glow: 0.24, pool: 1.3 },
   'land_mesa/mine': { x: -2.5, y: -12, tint: 0xffc36a, glow: 0.22, pool: 1.7 },
 };
 /** What of a land's own things stays in the far view. */
 const FAR_LAND =
-  /^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|saguaro|twisted|bleached)/;
+  /^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|saguaro|twisted|bleached)|^land_desert\/(date_palm|acacia|arch|columns|tent|carved_rock)/;
 /** A flame's light sinks by up to this share as it flickers, and how fast. */
 const FLICKER = 0.24;
 /** How bright the two are at deep night. */
@@ -311,7 +313,7 @@ export class RiverBanks {
       // one family of rock to a shore: an island and the spots on a beach have their own
       ...seaRocksFor(map, x, y, context).filter((p) => !isle || !hasOwnRocks(map, p)),
     ]) {
-      const piece = red ? redStone(map, wild) : wild;
+      const piece = red ? ownStone(map, wild) : wild;
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
       if (floats(piece.id)) this.floaters.add(i, piece);
       else if (!this.floaters.held.holds(piece.x, piece.y)) placed.push(this.place(piece));
@@ -370,7 +372,7 @@ export class RiverBanks {
     const shade = under
       ? null
       : (this.sprite(`${key}_shade`, at, ground, scale) ?? this.contact(key, at, ground));
-    const own = stoneTint(host.map, piece.x, piece.y, id);
+    const own = ownTint(host.map, piece.x, piece.y, id);
     if (under) under.alpha = isle ? ISLE_UNDER : UNDER;
     const foam =
       piece.foam && !(foot && host.foams())

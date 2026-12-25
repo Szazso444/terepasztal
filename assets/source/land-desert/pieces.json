@@ -1,0 +1,49 @@
+{
+  "sheets": [
+    {
+      "file": "places-a1.png",
+      "cells": 3,
+      "pieces": [
+        ["well", 24, 0.24, "tall"],
+        ["tent", 50, 0.3, "tall"],
+        ["camel_lying", 24, 0.2, "small"],
+        ["camels", 40, 0.24, "tall"],
+        ["columns", 44, 0.26, "tall"],
+        ["arch", 50, 0.26, "tall"],
+        ["goods", 25, 0.24, "small"],
+        ["bones", 31, 0.2, "small"],
+        ["waymark", 19, 0.24, "tall"]
+      ]
+    },
+    {
+      "file": "plants-a1.png",
+      "cells": 4,
+      "pieces": [
+        ["date_palm", 36, 0.05, "trunk"],
+        ["date_palms", 48, 0.06, "trunk"],
+        ["young_palm", 27, 0.08, "small"],
+        ["acacia", 54, 0.04, "trunk"],
+        ["tamarisk", 28, 0.05, "small"],
+        ["thornbush", 20, 0.08, "small"],
+        ["desert_grass", 25, 0.12, "small"],
+        ["desert_grass_small", 13, 0.08, "small"],
+        ["desert_flowers", 25, 0.24, "small"],
+        ["oasis_reeds", 27, 0.12, "small"],
+        ["carved_rock", 44, 0.2, "tall"],
+        ["dark_boulders", 28, 0.22, "small"],
+        ["dark_stones", 22, 0.24, "small"],
+        ["branch", 25, 0.14, "small"],
+        ["lizard", 9, 0, "part"],
+        ["fennec", 9, 0.12, "small"]
+      ]
+    },
+    {
+      "file": "drifts.png",
+      "cells": 2,
+      "pieces": [
+        ["sand_drift", 40, 0.2, "part"],
+        ["sand_drift_low", 34, 0.2, "part"]
+      ]
+    }
+  ]
+}

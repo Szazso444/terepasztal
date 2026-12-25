@@ -61,7 +61,7 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
-import { mesaPicture } from './land/mesaProps';
+import { ownPicture } from './land/desertProps';
 import { DustDrift } from './land/dustDrift';
 import { lonely, pieceNear } from './land/places';
 import type { Harbour } from '../sim/harbour';
@@ -379,7 +379,7 @@ const LOW_PROPS: ReadonlySet<PropKind> = new Set([
 const LOW = new WeakSet<Sprite>();
 /** What stands tall among a land's own things: it fades before a train as a tree does. */
 const TALL_LAND =
-  /^land_mesa\/(saguaro|twisted|bleached|hoodoo|rock_arch|rockfall|tilted|water|windp)/;
+  /^land_mesa\/(saguaro|twisted|bleached|hoodoo|rock_arch|rockfall|tilted|water|windp)|^land_desert\/(date_palm|acacia|arch|columns|tent|carved_rock)/;
 /** Tree sprites whose base lies on painted water or bare rock (treeGround.ts): never drawn. */
 const OFF_GROUND = new WeakSet<Sprite>();
 
@@ -1597,7 +1597,7 @@ export class WorldRenderer {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
-      mesa = this.atlas.has('land_mesa/saguaro') ? mesaPicture(this.map, x, y, p) : null,
+      mesa = this.atlas.has('land_mesa/saguaro') ? ownPicture(this.map, x, y, p) : null,
       key =
         mesa?.key ??
         (isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`);

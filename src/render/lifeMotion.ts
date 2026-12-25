@@ -181,6 +181,20 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
   'land_mesa/bunchgrass_small': [2.4, 1.1],
   'land_mesa/ocotillo': [0.9, 0.9],
   'land_mesa/twisted_juniper': [0.4, 0.6],
+  // of the sand desert
+  'land_desert/date_palm': [0.9, 0.7],
+  'land_desert/date_palms': [0.8, 0.65],
+  'land_desert/young_palm': [1, 0.9],
+  'land_desert/acacia': [0.5, 0.7],
+  'land_desert/tamarisk': [1.1, 0.9],
+  'land_desert/thornbush': [0.5, 1],
+  'land_desert/desert_grass': [2, 1],
+  'land_desert/desert_grass_small': [2.4, 1.1],
+  'land_desert/desert_flowers': [0.8, 1.1],
+  'land_desert/oasis_reeds': [1.7, 0.95],
+  ...Object.fromEntries(
+    ['arch', 'columns', 'tent', 'carved_rock'].map((id) => [`land_desert/${id}`, [0, 1] as const]),
+  ),
   // these stand still; they are here because what hides a train turns see-through (treeSway.ts)
   ...Object.fromEntries(
     ['bleached_juniper', 'saguaro', 'saguaro_old', 'saguaro_stand', 'hoodoo', 'hoodoos']

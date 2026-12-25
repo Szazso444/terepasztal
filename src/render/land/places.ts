@@ -23,12 +23,12 @@ import {
 } from '../../world/tiles';
 import { mesaSeed, washAt } from '../../world/mesa';
 import { isTree } from '../assetScale';
-import type { BankContext } from '../riverBank';
+import { wetAt, type BankContext } from '../riverBank';
 import type { IslePiece } from '../isle';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
-import { mesaPicture } from './mesaProps';
+import { ownPicture, waterNear } from './desertProps';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
@@ -56,6 +56,10 @@ export interface PlaceSpot {
   wallY: boolean;
   /** the bed of a dry wash */
   wash: boolean;
+  /** the point of the world, tiles; and in the sand desert the tiles to fresh water, 9 when far */
+  wx: number;
+  wy: number;
+  near: number;
 }
 
 /** Plants (or stones) of a few kinds that stand together. */
@@ -105,6 +109,8 @@ export interface PlaceBook {
   empty: number;
   places: readonly Place[];
   drifts: readonly Drift[];
+  /** the place that has to be on a tile of the world, by its name: the others keep away from it */
+  set?: (wx: number, wy: number) => string | null;
 }
 
 /** The tables by the climate of the tile; high ground has its own whatever the climate. */
@@ -130,7 +136,7 @@ export const PLACE_BOOKS: Readonly<Record<string, PlaceBook>> = {
 const HIGH = 4;
 
 /** What stands tall in a drift. */
-const UPRIGHT = /saguaro|juniper|rockfall|red_boulders/;
+const UPRIGHT = /saguaro|juniper|rockfall|red_boulders|date_palm/;
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
 export const LOW_LAND: ReadonlySet<string> = new Set(
   Object.values(PLACE_BOOKS)
@@ -146,7 +152,7 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower|tent|camels|columns|arch$|carved_rock|date_palms/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
 const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
@@ -164,14 +170,15 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
     climate: number = climateAtIndex(map, i);
   if (t !== Terrain.Grass && t !== Terrain.Hill && t !== Terrain.Sand) return;
   if (map.biome[i] === Biome.Beach) return;
+  const shore = climate === Biome.Desert;
   const level = levelAt(map, x, y);
   if (level >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 0.5) return;
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++) {
       if (!inside(map, x + dx, y + dy)) continue;
       const n = map.terrain[(y + dy) * map.w + x + dx] as Terrain;
-      // a bank has plants of its own (riverBank.ts)
-      if (n === Terrain.Water || n === Terrain.Ice) return;
+      // a bank has plants of its own (riverBank.ts), but in the desert, whose green is all there
+      if ((n === Terrain.Water && !shore) || n === Terrain.Ice) return;
     }
   if (onWall(map, x, y)) return;
   return level >= HIGH && climate !== Biome.Desert && climate !== Biome.Mesa
@@ -203,7 +210,13 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
     }
   const wall = (dx: number, dy: number) =>
     inside(map, x + dx, y + dy) && levelAt(map, x + dx, y + dy) - level > 1;
-  return { ...s, level, bank, wallX: wall(-2, 0), wallY: wall(0, -2), wash: inWash(map, x, y) };
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    near = climateAtIndex(map, y * map.w + x) === Biome.Desert ? waterNear(map, x, y) : 9;
+  return {
+    ...{ ...s, level, bank, wx, wy, near },
+    ...{ wallX: wall(-2, 0), wallY: wall(0, -2), wash: inWash(map, x, y) },
+  };
 }
 
 /** What is known of a map's places by tile: the place whose middle it is, or null. */
@@ -213,6 +226,7 @@ const known = new WeakMap<Uint8Array, Map<number, readonly IslePiece[] | null>>(
 function rankAt(map: GameMap, x: number, y: number) {
   const book = bookAt(map, x, y);
   if (!book?.places.length) return -1;
+  if (book.set?.(x + map.originX, y + map.originY)) return 2;
   return hash2(x + map.originX, y + map.originY, map.seed + 3011);
 }
 const ranks = new WeakMap<Uint8Array, Float32Array>();
@@ -245,13 +259,14 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     }
   const roll = (k: number) =>
     hash2((x + map.originX) * 3 + k, (y + map.originY) * 3 - k, map.seed + 3023 + k);
-  if (roll(1) < book.empty) return null;
+  const own = book.set?.(x + map.originX, y + map.originY);
+  if (!own && roll(1) < book.empty) return null;
   const s = spotOf(map, x, y);
   // none on the edge of a level: a hut would hang over it
   if (s.bank || s.wash) return null;
   const fit = book.places.filter((p) => p.fits(s) && hasRoom(map, x, y, p));
   let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
-  const place = fit.find((p) => (r -= p.weight) < 0);
+  const place = own ? fit.find((p) => p.name === own) : fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;
   return place.pieces
     .filter((_, k) => roll(10 + k) < (place.pieces[k].odds ?? 1))
@@ -303,7 +318,7 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
 
 /** What is tall and broad enough to hide a track behind it. */
 const HIDES =
-  /^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|wagon|saguaro_stand|twisted)/;
+  /^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|wagon|saguaro_stand|twisted)|^land_desert\/(date_palm|acacia|arch|columns|tent|carved_rock)/;
 
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
@@ -324,10 +339,13 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
             !ctx.occupied(tx, ty) &&
             !ctx.paved(tx, ty) &&
             !ctx.deck(tx, ty) &&
-            levelAt(map, tx, ty) === level
+            levelAt(map, tx, ty) === level &&
+            // only the desert's tiles reach to the water
+            (!shore || !wetAt(map, px + a * 1.2, py + b * 1.2, ctx))
           );
         }),
       ),
+    shore = climateAtIndex(map, i) === Biome.Desert && waterNear(map, x, y) === 1,
     clear = (id: string, px: number, py: number, list: readonly IslePiece[]) =>
       list.every(
         (o) => o === undefined || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
@@ -357,7 +375,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
   // the shadow of what the map set there, where the land has a picture of its own for it
   for (const p of props) {
-    const own = lonely(map, x, y, p) ? null : mesaPicture(map, x, y, p);
+    const own = lonely(map, x, y, p) ? null : ownPicture(map, x, y, p);
     if (own)
       out.push({
         id: own.key,

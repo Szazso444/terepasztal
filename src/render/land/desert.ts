@@ -1,82 +1,349 @@
-/** The desert's ground: blown sand, pale crests, red gravel in the hollows, cracked clay in the deepest. */
+/**
+ * The desert's ground: warm blown sand heaped into dunes (dunes.ts), bare stony ground and dried
+ * clay between them, the bed of a wadi, and green only where there is water.
+ */
+import type { Season } from '../../sim/weather';
+import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
-import type { LandBook } from './ground';
-import type { Ramp } from './strokes';
+import { sampleSurface, surfaceNoise } from '../terrainMaterials';
+import { BED, desertAt, newSpot } from './desertLand';
+import { alongWind, duneAt, GREAT, LOW, newPoint } from './dunes';
+import type { Forms, LandBook, Spot } from './ground';
+import { defineStroke, type Ramp, type RGB } from './strokes';
 
-const SAND: Ramp = [
-    [192, 148, 98],
-    [230, 196, 140],
-    [252, 234, 190],
+const GRAVEL: Ramp = [
+    [116, 84, 60],
+    [176, 136, 98],
+    [240, 212, 166],
   ],
-  GRAVEL: Ramp = [
-    [128, 88, 62],
-    [188, 142, 102],
-    [246, 218, 176],
-  ],
-  CLAY: Ramp = [
-    [156, 114, 78],
-    [216, 178, 130],
-    [244, 216, 170],
+  /** stones the sun has burnt dark */
+  VARNISH: Ramp = [
+    [72, 50, 42],
+    [122, 88, 68],
+    [190, 150, 116],
   ],
   STRAW: Ramp = [
-    [138, 112, 56],
-    [198, 168, 88],
-    [236, 212, 132],
+    [142, 116, 60],
+    [202, 172, 92],
+    [240, 216, 138],
+  ],
+  GREEN: Ramp = [
+    [62, 92, 38],
+    [116, 148, 54],
+    [184, 200, 88],
+  ],
+  BLOOM: Ramp = [
+    [84, 104, 56],
+    [138, 152, 78],
+    [196, 204, 122],
+    [176, 112, 190],
   ];
 
-export const desert: LandBook = (season) => {
-  const green = season === 'spring' ? 0.12 : 0.03;
+const GLINT: Ramp = [
+  [34, 96, 108],
+  [70, 150, 154],
+  [186, 224, 214],
+];
+/** Light on still water: a few short flat dashes. */
+defineStroke('glint', [9, 3, 9, 3], (pen, roll, s) => {
+  for (let i = 0; i < 3; i++)
+    pen.oval(
+      (roll() - 0.5) * 12 * s,
+      (i - 1) * 1.7 * s,
+      (1.6 + 2.4 * roll()) * s,
+      0.4 * s,
+      0.55 + 0.45 * roll(),
+      0,
+      0,
+      0,
+      0,
+      0.8,
+    );
+});
+
+/** The sand's own colours, from the deepest shade of a steep side to the light on a crest. */
+interface Sand {
+  deep: RGB;
+  shade: RGB;
+  flat: RGB;
+  lit: RGB;
+  crest: RGB;
+  /** white frost that lies in the shade, 0 to 1 */
+  frost: number;
+}
+const WARM: Sand = {
+    deep: [176, 118, 70],
+    shade: [204, 150, 94],
+    flat: [232, 194, 130],
+    lit: [251, 222, 160],
+    crest: [255, 240, 196],
+    frost: 0,
+  },
+  COLD: Sand = {
+    deep: [150, 124, 108],
+    shade: [184, 154, 126],
+    flat: [220, 194, 152],
+    lit: [242, 224, 186],
+    crest: [250, 240, 214],
+    frost: 1,
+  };
+const sandOf = (season: Season) => (season === 'winter' ? COLD : WARM);
+
+const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t),
+  step = (t: number) => {
+    const k = unit(t);
+    return k * k * (3 - 2 * k);
+  };
+const lies = newSpot();
+/** How far a spot is from all that ends the desert: 1 in the open, 0 beside green land, water or a level. */
+const open = (s: Spot) =>
+  unit(1.3 - (s.grass + s.wood + s.marsh + s.cold) * 2.2 - s.water * 2.4 - s.stone * 1.4) *
+  unit(s.calm * 1.3 - 0.15);
+const at = (s: Spot) => desertAt(s.wx, s.wy, lies);
+
+/** Cracks: tiles across a plate of clay, and how wide the gap is. */
+const PLATE = 0.36,
+  GAP = 0.019;
+/** The nine plates round the last point asked, so that a row of pixels does not work them out again. */
+const plates = { i: NaN, j: NaN, x: new Float32Array(9), y: new Float32Array(9) };
+/** How far (tiles) world point (wx, wy) is from the crack between its plate and the next, and which it is on. */
+function crackAt(wx: number, wy: number): [number, number] {
+  const x = wx / PLATE,
+    y = wy / PLATE,
+    i = Math.floor(x),
+    j = Math.floor(y);
+  if (i !== plates.i || j !== plates.j) {
+    plates.i = i;
+    plates.j = j;
+    for (let q = 0; q < 9; q++) {
+      const a = i + (q % 3) - 1,
+        b = j + Math.floor(q / 3) - 1;
+      plates.x[q] = a + 0.1 + 0.8 * hash2(a, b, 4201);
+      plates.y[q] = b + 0.1 + 0.8 * hash2(a, b, 4202);
+    }
+  }
+  let near = 9,
+    own = 0;
+  for (let q = 0; q < 9; q++) {
+    const d = (plates.x[q] - x) ** 2 + (plates.y[q] - y) ** 2;
+    if (d < near) {
+      near = d;
+      own = q;
+    }
+  }
+  let gap = 9;
+  for (let q = 0; q < 9; q++) {
+    if (q === own) continue;
+    const dx = plates.x[q] - plates.x[own],
+      dy = plates.y[q] - plates.y[own],
+      l = Math.hypot(dx, dy);
+    gap = Math.min(
+      gap,
+      ((plates.x[q] + plates.x[own]) / 2 - x) * (dx / l) +
+        ((plates.y[q] + plates.y[own]) / 2 - y) * (dy / l),
+    );
+  }
+  return [gap * PLATE, plates.x[own]];
+}
+
+const great = newPoint(),
+  low = newPoint(),
+  grain = [0, 0, 0],
+  tone = [0, 0, 0];
+const toward = (out: number[], to: RGB, k: number) => {
+  for (let c = 0; c < 3; c++) out[c] += (to[c] - out[c]) * k;
+};
+const SILT: RGB = [240, 220, 180],
+  CUT: RGB = [166, 116, 74],
+  LIP: RGB = [255, 238, 194],
+  CRACK: RGB = [138, 98, 66],
+  FROST: RGB = [226, 230, 236];
+
+/** What is kept a lattice point. */
+const DUNES = 0,
+  BEND = 1,
+  WADI = 2,
+  FACES = 3,
+  PAN = 4,
+  RIPPLES = 5,
+  SWAY = 6,
+  BEDS = 7;
+
+function forms(season: Season): Forms {
+  const sand = sandOf(season);
   return {
-    light: 1.3,
+    planes: 8,
+    under: 3,
+    survey(s, out) {
+      const d = at(s),
+        free = open(s);
+      out[DUNES] = d.dunes * free;
+      out[BEND] = (surfaceNoise(s.wx / 5.5, s.wy / 5.5, 4141) - 0.5) * 2.6;
+      // it runs out in the green land and before a level
+      out[WADI] = d.wadi;
+      out[BEDS] = d.bed * unit(free * 1.8);
+      out[FACES] = d.faces;
+      out[PAN] = Math.min(d.pan, free * 3 - 1.4);
+      out[RIPPLES] =
+        step((surfaceNoise(s.wx / 2.6, s.wy / 2.6, 4143) - 0.46) / 0.2) *
+        unit(1 - d.stony) *
+        unit(free * 2);
+      out[SWAY] = (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 4145) - 0.5) * 0.9;
+    },
+    paint(v, wx, wy, fray, sheet, color) {
+      const [a, b] = alongWind(wx, wy),
+        along = a + v[BEND];
+      // the clay's plates, each a shade of its own, the crack dark and its far lip lit
+      if (v[PAN] > 0) {
+        const k = step(v[PAN] * 1.6 + fray * 0.6),
+          [gap, own] = crackAt(wx + v[SWAY] * 0.12, wy - v[SWAY] * 0.12),
+          wide = GAP * (0.5 + unit(v[PAN] * 0.9)),
+          shift = 1 + (((own * 7.31) % 1) - 0.5) * 0.075 * k;
+        for (let c = 0; c < 3; c++) color[c] *= shift;
+        if (gap < wide) toward(color, CRACK, k * 0.8 * step((wide - gap) / wide / 0.6));
+        else if (gap < wide * 2.2) toward(color, LIP, k * 0.3);
+      }
+      // the wadi: a pale bed of silt in threads, a cut bank on its far side
+      const beds = v[BEDS],
+        off = Math.abs(v[WADI]) + fray * 0.05,
+        half = BED * (0.35 + 0.65 * beds);
+      if (beds > 0.02 && off < half + 0.5) {
+        const facing = v[WADI] < 0 ? -v[FACES] : v[FACES],
+          cut = (0.05 + 0.13 * unit(facing)) * beds;
+        if (off < half) {
+          const deep = step((half - off) / 0.12) * beds,
+            thread = Math.sin(v[WADI] * 34 + v[SWAY] * 9);
+          toward(color, SILT, deep * (0.62 + 0.2 * thread * unit(thread + fray)));
+          // the shade the near bank throws into it
+          if (facing > 0.2) toward(color, CUT, 0.45 * beds * unit(1 - (half - off) / 0.07));
+        } else if (off < half + cut) {
+          const far = facing > -0.2;
+          toward(color, far ? CUT : LIP, (far ? 0.75 : 0.35) * unit(1 + fray) * beds);
+        } else toward(color, LIP, 0.55 * beds * unit(1 - (off - half - cut) / 0.07));
+      }
+      // blown sand
+      duneAt(GREAT, along, b, v[DUNES], great);
+      const lee = great.crest > 0 && great.crest < 9;
+      if (lee) low.light = low.sand = 0;
+      else duneAt(LOW, along * 0.98 + 40, b + 0.15 * a, Math.min(1, v[DUNES] * 1.1), low);
+      sampleSurface(sheet, Material.Sand, wx, wy, grain);
+      const body = Math.max(great.sand, unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85),
+        thin = unit(body + fray * 0.5 * (1 - body) * body * 4);
+      let light = great.light + low.light * (great.light > 0 ? 0.3 : 0.5);
+      if (light) light += fray * 0.13;
+      // the steep side is darkest under its crest and takes light from the sand at its foot; grains
+      // run down it in tongues
+      if (lee) {
+        const down = great.crest / (great.height * GREAT.lee);
+        light *= 1.12 - 0.5 * down * down + 0.16 * Math.sin(b * 23 + v[SWAY] * 8 + fray * 3) * down;
+      }
+      if (thin > 0) {
+        const { flat, shade, deep, lit } = sand;
+        for (let c = 0; c < 3; c++) {
+          tone[c] =
+            light < 0
+              ? light > -0.5
+                ? flat[c] + (shade[c] - flat[c]) * light * -2
+                : shade[c] + (deep[c] - shade[c]) * unit((-light - 0.5) * 2.6)
+              : flat[c] + (lit[c] - flat[c]) * unit(light * 1.35);
+        }
+        const matter = (grain[0] + grain[1] + grain[2]) / 3 - sandMean(sheet);
+        for (let c = 0; c < 3; c++) color[c] += (tone[c] + matter * 0.5 - color[c]) * thin;
+        if (sand.frost && light < -0.3) toward(color, FROST, 0.3 * unit((-light - 0.3) * 2) * thin);
+      }
+      // ripples across the wind, on all sand but the steep sides
+      if (!lee && v[RIPPLES] > 0.02) {
+        const r = Math.sin((along + 0.12 * Math.sin(b * 2.1) + v[SWAY] * 0.55) * 34),
+          k = v[RIPPLES] * (0.75 + fray);
+        toward(color, r > 0 ? sand.crest : sand.shade, k * (r > 0 ? 0.26 * r * r : 0.2 * r * r));
+      }
+      // the crest itself: a bright edge before the shade
+      if (great.crest <= 0 && great.crest > -0.02 - 0.05 * great.height)
+        toward(color, sand.crest, unit(great.height * 1.5) * 0.85);
+    },
+  };
+}
+const means = new WeakMap<Uint8ClampedArray, number>();
+/** The mean light of the painted sand. */
+function sandMean(sheet: Uint8ClampedArray) {
+  let mean = means.get(sheet);
+  if (mean !== undefined) return mean;
+  mean = 0;
+  const c = [0, 0, 0];
+  for (let y = 0; y < 24; y++)
+    for (let x = 0; x < 24; x++) {
+      sampleSurface(sheet, Material.Sand, x * 1.37 + 0.31, y * 1.37 + 0.77, c);
+      mean += (c[0] + c[1] + c[2]) / 3 / 576;
+    }
+  means.set(sheet, mean);
+  return mean;
+}
+
+/** Green stands where the ground is wet: by a river and round an oasis. */
+const wet = (s: Spot) =>
+  Math.max(s.water * 4 - 0.9, (1.6 - at(s).oasis) * 0.9, -1) + s.small * 0.3 - s.stone;
+
+export const desert: LandBook = (season) => {
+  const cold = season === 'winter',
+    { flat } = sandOf(season),
+    spring = season === 'spring',
+    bed = (s: Spot) => {
+      const d = at(s);
+      return unit(1 - Math.abs(Math.abs(d.wadi) - BED * 0.6) * 3) * d.bed * open(s);
+    };
+  return {
+    light: 0.3,
     edge: 'drifts',
+    forms: forms(season),
     layers: [
       {
-        surface: Material.Desert,
-        tone: [230, 198, 144],
-        grain: 0.7,
-        body: [
-          { shape: 'ripple', share: 0.035, ramp: SAND, size: [0.6, 1], cover: 0.5, gather: 3.4 },
-        ],
-        finds: [
-          { shape: 'ripple', share: 0.3, ramp: SAND, size: [1, 1.5], cover: 0.6, gather: 5 },
-          { shape: 'stalks', share: green, ramp: STRAW, size: [0.8, 1.1], gather: 3 },
-        ],
-      },
-      {
-        // the crests: pale, dry, swept clean
         surface: Material.Sand,
-        tone: [246, 222, 174],
-        grain: 1.1,
-        rim: 0.55,
-        lies: (s) => s.form * 1.8 + s.small * 0.25 - s.water * 1.5 - s.grass * 0.8 - 0.7,
-        body: [
-          { shape: 'ripple', share: 0.05, ramp: SAND, size: [0.7, 1.1], cover: 0.55, gather: 3 },
+        tone: flat,
+        grain: 0.9,
+        finds: [
+          { shape: 'pebbles', share: (s) => bed(s) * 0.5, ramp: GRAVEL, size: [0.6, 1.1] },
+          {
+            shape: 'stalks',
+            share: (s) => (at(s).dunes > 0.5 ? 0.03 : 0.12),
+            ramp: STRAW,
+            size: [0.7, 1.1],
+            gather: 3,
+          },
         ],
-        finds: [{ shape: 'ripple', share: 0.4, ramp: SAND, size: [1, 1.5], cover: 0.7, gather: 4 }],
       },
       {
-        // gravel where the wind has taken the sand
+        // bare ground where the wind has taken the sand
         surface: Material.Desert,
-        tone: [208, 166, 120],
-        grain: 1,
-        rim: -0.6,
-        lies: (s) => -s.form * 1.8 + s.small * 0.45 + s.stone * 1.2 - 0.66,
+        tone: cold ? [190, 160, 126] : [206, 160, 108],
+        grain: 1.1,
+        rim: -0.5,
+        lies: (s) => Math.min(at(s).stony, open(s) * 2 - 0.5) + s.small * 0.3,
         body: [
-          { shape: 'pebbles', share: 0.13, ramp: GRAVEL, size: [0.4, 0.8], gather: 1.7 },
-          { shape: 'stalks', share: 0.03, ramp: STRAW, size: [0.6, 0.9], gather: 2 },
+          { shape: 'pebbles', share: 0.07, ramp: GRAVEL, size: [0.35, 0.7], gather: 1.3 },
+          { shape: 'pebbles', share: 0.05, ramp: VARNISH, size: [0.4, 0.8], gather: 2.1 },
         ],
         finds: [
-          { shape: 'stone', share: 0.1, ramp: GRAVEL, size: [0.6, 1.2], gather: 2.4 },
-          { shape: 'stalks', share: 0.1 + green, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
+          { shape: 'stone', share: 0.07, ramp: VARNISH, size: [0.5, 1.3], gather: 2.6 },
+          { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.7, 1.1], gather: 2 },
         ],
+      },
+      {
+        // a dried pan: smooth clay
+        surface: Material.Sand,
+        tone: cold ? [214, 196, 168] : [226, 190, 142],
+        grain: 0.45,
+        rim: -0.8,
+        fray: 0.8,
+        lies: (s) => Math.min(at(s).pan, open(s) * 3 - 1.4),
       },
       {
         // dry grass comes out over the sand from the green country beside it
         surface: Material.Grass,
-        tone: season === 'winter' ? [186, 168, 112] : [190, 176, 92],
+        tone: cold ? [190, 172, 118] : [198, 178, 98],
         grain: 0.5,
         fray: 1.3,
-        lies: (s) => (s.grass + s.wood + s.marsh) * 1.9 + s.small * 0.6 - s.form * 0.3 - 0.78,
+        lies: (s) =>
+          Math.max((s.grass + s.wood + s.marsh) * 1.9 - 0.85 + s.small * 0.4, wet(s) + 0.35),
         body: [
           { shape: 'sward', share: 0.4, ramp: STRAW, size: [0.7, 1.1] },
           { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.7, 1] },
@@ -84,14 +351,29 @@ export const desert: LandBook = (season) => {
         finds: [{ shape: 'tuft', share: 0.3, ramp: STRAW, size: [0.7, 1], gather: 1.6 }],
       },
       {
-        // a dried pan: clay in the heart of a wide hollow
-        surface: Material.Sand,
-        tone: [196, 154, 108],
-        grain: 0.6,
-        rim: -1.2,
-        fray: 0.6,
-        lies: (s) => -s.form * 1.5 - s.big * 0.5 - s.grass - 1.12 - (1 - s.calm),
-        body: [{ shape: 'plates', share: 0.8, ramp: CLAY, size: [0.75, 1.1], cover: 0.9 }],
+        // the green of wet ground
+        surface: Material.Grass,
+        tone: cold ? [150, 150, 84] : spring ? [138, 160, 62] : [146, 156, 64],
+        grain: 0.8,
+        fray: 1.4,
+        lies: wet,
+        blades: 0.5,
+        body: [{ shape: 'sward', share: 0.45, ramp: GREEN, size: [0.8, 1.2] }],
+        finds: [
+          { shape: 'leaves', share: 0.2, ramp: GREEN, size: [0.8, 1.2], gather: 1.4 },
+          { shape: 'tuft', share: 0.25, ramp: GREEN, size: [0.8, 1.2] },
+          { shape: 'blossom', share: spring ? 0.2 : 0.04, ramp: BLOOM, gather: 1.6 },
+        ],
+      },
+      {
+        // the water of an oasis: a small pool among its palms, level with the ground
+        surface: Material.River,
+        tone: cold ? [66, 118, 124] : [40, 116, 126],
+        grain: 0.7,
+        rim: -0.9,
+        fray: 0.5,
+        lies: (s) => Math.min((0.62 - at(s).oasis) * 2.4, open(s) * 3 - 1.4),
+        finds: [{ shape: 'glint', share: 0.5, ramp: GLINT, size: [0.7, 1.1] }],
       },
     ],
   };

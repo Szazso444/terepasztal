@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import banks from '../../../public/assets/banks.json';
 import dressing from '../../../public/assets/dressing.json';
 import isle from '../../../public/assets/isle.json';
+import landDesert from '../../../public/assets/land_desert.json';
 import landMesa from '../../../public/assets/land_mesa.json';
 import props from '../../../public/assets/props.json';
 import { levelAt } from '../../world/elevation';
@@ -34,6 +35,7 @@ describe('the places and drifts of open land', () => {
       ...isle.frames,
       ...props.frames,
       ...landMesa.frames,
+      ...landDesert.frames,
     };
     for (const id of LAND_PICTURES) expect(shipped, id).toHaveProperty([id]);
   });
