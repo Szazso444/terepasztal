@@ -9,6 +9,8 @@
  * other. `offsetWidth` and `clientWidth` already count in the interface's.
  */
 
+import type { Point } from './tooltipStack';
+
 /** The window the panels are laid out for. */
 const ROOMY = { w: 1640, h: 900 };
 /** Past this the interface grows slower than the window: a large screen shows more map as well. */
@@ -28,6 +30,14 @@ let scale = 1;
 
 /** A length of the window in the interface's own pixels. */
 export const toUi = (px: number): number => px / scale;
+
+/** A tooltip's anchor in the interface's own pixels, with the bar's edge it has to stay over. */
+export const pointToUi = (p: Point, by = scale): Point => ({
+  ...p,
+  x: p.x / by,
+  y: p.y / by,
+  ...(p.above === undefined ? {} : { above: p.above / by }),
+});
 
 /** The window's size in the interface's own pixels. */
 export const uiWindow = () => ({ w: toUi(window.innerWidth), h: toUi(window.innerHeight) });
