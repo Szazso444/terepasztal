@@ -115,6 +115,8 @@ const FINE = 40;
 export class MesaRock {
   /** whether the chunk has raised ground: then its ground is read from `z` */
   steps = false;
+  /** whether any of it is the mesa's */
+  red = false;
   /**
    * The surface over the chunk and what may stand before it, `fine` points a tile, worked out where
    * it is first asked for (below 0: not yet): a cliff is searched many times over for each pixel.
@@ -142,7 +144,7 @@ export class MesaRock {
 
   /** Makes ready for the chunk (x, y, w, h), whose picture has `size` pixels. */
   begin(x: number, y: number, w: number, h: number, size: number, scale = 2) {
-    this.steps = false;
+    this.steps = this.red = false;
     const { mesa, stony, tiles } = this.relief,
       { w: mw, h: mh } = this.map;
     if (!(mesa || stony) || !tiles) return;
@@ -160,10 +162,11 @@ export class MesaRock {
         if (t && stony) this.steps = true;
       }
     this.steps ||= red;
+    this.red = red;
     if (!this.steps) return;
     // no finer than the picture's own pixels, but for the mesa's thin layers
     this.stride = red ? 0.8 : 2;
-    this.fine = red ? FINE : scale > 1 ? 32 : 20;
+    this.fine = red ? FINE : scale > 1 ? 32 : 16;
     this.ceiling = Math.min(this.relief.top, (top + 1) * this.relief.style.step);
     const reach = Math.ceil(this.ceiling / 32);
     this.hx = x - 2;
@@ -190,24 +193,29 @@ export class MesaRock {
     const k = j * this.cols + i,
       z = this.heights[k];
     if (z >= 0) return z;
-    return (this.heights[k] = reliefHeight(
+    this.heights[k] = reliefHeight(
       this.map,
       this.relief,
-      this.hx + i / this.fine,
-      this.hy + j / this.fine,
-    ));
+      (this.hx * this.fine + i) / this.fine,
+      (this.hy * this.fine + j) / this.fine,
+    );
+    // as it is kept, so that the first look and the next ones agree
+    return this.heights[k];
   }
   /** The surface at map point (x, y), in world px. */
   height(x: number, y: number) {
-    const a = (x - this.hx) * this.fine,
-      b = (y - this.hy) * this.fine,
-      i = Math.floor(a),
-      j = Math.floor(b);
+    // the points are the map's own, so two chunks read the same between the same ones
+    const a = x * this.fine,
+      b = y * this.fine,
+      m = Math.floor(a),
+      n = Math.floor(b),
+      i = m - this.hx * this.fine,
+      j = n - this.hy * this.fine;
     if (i < 0 || j < 0 || i + 1 >= this.cols || j + 1 >= this.rows)
       return reliefHeight(this.map, this.relief, x, y);
-    const u = a - i,
-      v = b - j;
-    const p = this.node(i, j),
+    const u = a - m,
+      v = b - n,
+      p = this.node(i, j),
       q = this.node(i + 1, j),
       r = this.node(i, j + 1),
       t = this.node(i + 1, j + 1);
@@ -221,7 +229,8 @@ export class MesaRock {
       { tiles, style } = relief,
       { w, h } = map;
     const plain = !relief.rails?.size && !relief.lift;
-    let z = this.ceiling;
+    // from a height every chunk's look comes down by the same steps
+    let z = Math.ceil(this.ceiling / 4) * 4;
     while (z > 0) {
       const x = bx + z / 32,
         y = by + z / 32,
@@ -262,7 +271,11 @@ export class MesaRock {
       if (this.height(bx + m / 32, by + m / 32) > m) lo = m;
       else hi = m;
     }
-    return (lo + hi) / 2;
+    const at = (lo + hi) / 2;
+    if (this.red) return at;
+    // on a level top that is the top itself
+    const top = this.height(bx + at / 32, by + at / 32);
+    return Math.abs(top - at) < 0.05 ? top : at;
   }
 
   /**

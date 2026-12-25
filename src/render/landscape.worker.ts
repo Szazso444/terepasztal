@@ -98,8 +98,8 @@ const bank: Bank = { on: 0, face: 0, crest: 0, foot: 0 },
 /** The face of rock at the point being painted (greyRock.ts), and the painted rock's light and dark. */
 const face = greyFace(),
   grain = [0, 0, 0],
-  heightAt = (x: number, y: number) =>
-    cliffs.steps ? cliffs.height(x, y) : reliefHeight(map, relief, x, y);
+  exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
+  heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
 /** What the ground right under a face loses of red, green and blue. */
 const CONTACT = [0.46, 0.4, 0.34];
 /** The painted rock's mean brightness, and the grit of a slope of scree. */
@@ -941,8 +941,10 @@ function faceGradient(x: number, y: number) {
     // measured over a wide step (and averaged with a narrow one), so a terrace riser grades into its
     // neighbours instead of lighting as a stripe: the normal is smooth where the heights are stepped
     // a level top stays level to the light, whatever stands beside it
-    const gx = heightAt(x + 0.05, y) - heightAt(x - 0.05, y),
-      gy = heightAt(x, y + 0.05) - heightAt(x, y - 0.05);
+    // (solid paving is asked for its own exact height: it is level to the light up to its bank)
+    const near = wallLight ? heightAt : exactAt,
+      gx = near(x + 0.05, y) - near(x - 0.05, y),
+      gy = near(x, y + 0.05) - near(x, y - 0.05);
     // (a level tread inside a wall is not left level: it takes the wall's light, or it shows as a
     // lit or dark tile-shaped patch in the rock)
     // How far the level extends round a flat point: all of it (1) leaves the point level to the
