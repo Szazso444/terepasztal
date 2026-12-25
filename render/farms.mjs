@@ -36,10 +36,17 @@ export default async (a)=>{
     await a.ev(`game.trainRenderer.spin.clear();__seed(${n.length*97+11});__tick(${ticks})`);await settle(n);await a.ev('__seed(13);__draw();1');await a.sleep(200);
     await a.shot(n+'-'+tag);a.log('shot',n,((Date.now()-t0)/1000).toFixed(1)+' s')};
   // #971: farms past the animal cap (40), then one full farm demolished: its room should go to the short farm.
-  const info=JSON.parse(await a.ev(`(()=>{const b=game.builder,m=game.map,A=game.world.ambient;b.free=true;const placed=[];
-    for(let y=40;y<m.h-20&&placed.length<14;y+=5)for(let x=40;x<m.w-20&&placed.length<14;x+=6){
-      if(!game.regions.isTileUnlocked(x,y))continue;if(!b.checkStation(x,y,'farm').ok)continue;const s=b.placeStation(x,y,'farm');if(s)placed.push({id:s.id,x:s.x,y:s.y})}
-    b.free=false;window.__farms=placed;return JSON.stringify({placed,animals:A.animals})})()`));
+  // farms need track beside them and owned land: own every chunk, lay straight runs on several rows, then farms on both
+  // sides of each run (12-24: with no track, checkStation refused every spot)
+  const info=JSON.parse(await a.ev(`(()=>{const b=game.builder,m=game.map,A=game.world.ambient;b.free=true;game.regions.unlocked.fill(true);
+    const item={kind:'straight',cls:'branch',cls2:'branch'},placed=[],why={};let rows=0;
+    for(let y=Math.floor(m.h/2)-60;y<m.h-30&&placed.length<14;y+=9){let run=0;
+      for(let x=Math.floor(m.w/2)-60;x<Math.floor(m.w/2)+60;x++){if(b.placeTrack(x,y,item,1))run++;}
+      if(run<20)continue;rows++;
+      for(let x=Math.floor(m.w/2)-60;x<Math.floor(m.w/2)+60&&placed.length<14;x+=2)for(const dy of [-3,-2,1]){
+        const c=b.checkStation(x,y+dy,'farm');if(!c.ok){why[c.reason]=(why[c.reason]||0)+1;continue}
+        const s=b.placeStation(x,y+dy,'farm');if(s){placed.push({id:s.id,x:s.x,y:s.y});break}}}
+    b.free=false;window.__farms=placed;return JSON.stringify({rows,placed,animals:A.animals,why})})()`));
   a.log('farms',JSON.stringify(info));
   await a.ev('__tick(5)');
   const st=()=>a.ev(`(()=>{const A=game.world.ambient;const out=[];for(const [id,s] of A.sites)out.push([id,s.grazers.length,!!s.short]);return JSON.stringify({animals:A.animals,sites:out})})()`);
