@@ -3373,5 +3373,35 @@
     "truckOffsets": {},
     "smoke": [],
     "lamps": []
+  },
+  "hyperloop_pod": {
+    "tiles": 1.9246,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {},
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
+  },
+  "hyperloop_freight": {
+    "tiles": 1.9246,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {},
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
+  },
+  "hyperloop_car": {
+    "tiles": 1.9246,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {},
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
   }
 }
