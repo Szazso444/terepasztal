@@ -3,7 +3,14 @@ import { Dir } from '../engine/iso';
 import { emptyMap } from '../world/mapgen';
 import { Terrain } from '../world/tiles';
 import { BIOME_DEFS } from '../sim/biomes';
-import { buildRelief, reliefHeight, surfaceAlongRay, type TerrainRelief } from './terrainRelief';
+import {
+  DEFAULT_RELIEF,
+  buildRelief,
+  reliefHeight,
+  surfaceAlongRay,
+  type ReliefStyle,
+  type TerrainRelief,
+} from './terrainRelief';
 import { paintedWater } from './terrainMaterials';
 import { tuftShows } from './cliffFace';
 import { LANE_REACH, pavingDoorsteps, PAVING_FRINGE, PAVING_SOLID, TownPaving } from './townPaving';
@@ -159,7 +166,13 @@ async function paint(
     yards = [],
     roads = [],
     tint = 0xd8e8c0,
-  }: ReturnType<typeof world> & { yards?: Yard[]; roads?: number[]; tint?: number },
+    style = DEFAULT_RELIEF,
+  }: ReturnType<typeof world> & {
+    yards?: Yard[];
+    roads?: number[];
+    tint?: number;
+    style?: ReliefStyle;
+  },
   x: number,
   y: number,
   scale = 1,
@@ -176,7 +189,7 @@ async function paint(
       biome: map.biome,
       climate: map.climate,
     },
-    relief: buildRelief(map, new Set()),
+    relief: buildRelief(map, new Set(), style),
     version: 1,
     tint,
     city,
@@ -667,13 +680,15 @@ describe('the painter with building yards', () => {
 const yardAt = (frame: string, x: number, y: number, scale = 1) =>
   buildingYard(frame, groundOf(frame)!, { x, y, scale, sandy: false }, [], () => false);
 
+/** Without the stones of a step, which keep away from a yard: here only the yard may differ. */
+const NO_STONES: ReliefStyle = { ...DEFAULT_RELIEF, crags: false };
 describe('the painter with yards beside water, paving and chunk edges', () => {
   // Slow: paints three chunks of a hill twice and checks every pixel (about 2 s alone).
   it('keeps every yard off a steep bank', async () => {
     const w = onHill(world()),
-      bare = { ...w, city: [], doorsteps: [] },
+      bare = { ...w, city: [], doorsteps: [], style: NO_STONES },
       { map } = w,
-      relief = buildRelief(map, new Set()),
+      relief = buildRelief(map, new Set(), NO_STONES),
       // a house, a farm and a water tower astride the hill's west, south and east banks
       yards = [
         yardAt('structures/townhouse', 3, 7),
@@ -735,9 +750,9 @@ describe('the painter with yards beside water, paving and chunk edges', () => {
   // a hill twice and checks every pixel (about 3.5 s alone; the limit is 60 s).
   it("keeps a platform's kerb and the dark line at its foot off a steep bank", async () => {
     const w = onHill(world()),
-      bare = { ...w, city: [], doorsteps: [] },
+      bare = { ...w, city: [], doorsteps: [], style: NO_STONES },
       { map } = w,
-      relief = buildRelief(map, new Set()),
+      relief = buildRelief(map, new Set(), NO_STONES),
       // stations on the hill's edges, two to a side, their platforms facing out over its banks
       yards = (
         [
