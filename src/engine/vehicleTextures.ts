@@ -18,8 +18,8 @@ import {
 } from './residency';
 
 /**
- * Sheets fetched and decoded ahead of their apply: so many of all the work, and so many again of the
- * work in view, which never waits for the rest. No more decoded sheets than twice this stand waiting.
+ * Sheets taken up ahead of their apply, their files fetched: so many of all the work, and so many
+ * again of the work in view, which never waits for the rest.
  */
 export const SHEETS_AHEAD = 6;
 /** The time of a frame given to applying prepared sheets; one is applied however long it takes (ms). */
@@ -40,7 +40,7 @@ interface Page {
   stale: boolean;
   /** since when the card has held it finer than needed */
   spareSince: number | null;
-  /** its image is being decoded or waits to be applied */
+  /** it is taken up and waits to be applied */
   preparing: boolean;
   /** it could not be drawn again: left as it is */
   broken: boolean;
@@ -62,7 +62,7 @@ interface Load {
 /** One sheet of work: file `index` of a load, or a page to be drawn again. */
 type Job = { load: Load; index: number; page?: undefined } | { page: Page; load?: undefined };
 
-/** A job under way: `ready` once its picture is fetched and decoded. */
+/** A job under way: `ready` once its picture is here, to be applied in a frame. */
 interface Item {
   job: Job;
   ready: boolean;
@@ -84,8 +84,12 @@ export interface Eye {
 /**
  * Keeps on the graphics card as much of each vehicle's sheets as the screen reads of them
  * (`residency.ts`): the whole levels for the vehicles in view, a stand-in for the rest. Sheets are
- * loaded and made finer with those in view first: several are fetched and decoded at once, and a
- * frame applies what fits its budget, one at least, and makes a few cuts.
+ * loaded and made finer with those in view first: several files are fetched at once, and a frame
+ * applies what fits its budget, one at least, and makes a few cuts.
+ *
+ * A file's picture is decoded by its upload, in the apply. `HTMLImageElement.decode()` ahead of it
+ * saves the upload nothing (measured in Chrome), and `createImageBitmap` puts other texels on the
+ * card than the element does.
  */
 export class VehicleTextures implements PagePager {
   private readonly pages = new Set<Page>();
@@ -259,7 +263,7 @@ export class VehicleTextures implements PagePager {
     }
   }
 
-  /** Fetch and decode a job's picture, off the main thread. */
+  /** Fetch a job's picture; a sheet drawn again has its image already. */
   private prepare(job: Job) {
     const item: Item = { job, ready: false };
     this.items.add(item);
@@ -269,14 +273,10 @@ export class VehicleTextures implements PagePager {
     };
     if (job.load) {
       job.load.taken++;
-      job.load.read(job.load.files[job.index]).then(
-        (picture) =>
-          typeof picture === 'string' ? ready(picture) : decode(picture).then(() => ready(picture)),
-        (error) => ready(String(error)),
-      );
+      job.load.read(job.load.files[job.index]).then(ready, (error) => ready(String(error)));
     } else {
       job.page.preparing = true;
-      void decode(job.page.picture).then(() => ready());
+      ready();
     }
   }
 
@@ -361,12 +361,4 @@ export class VehicleTextures implements PagePager {
     whole.destroy();
     p.stale = false;
   }
-}
-
-/**
- * Decode a file's picture ahead of its upload, where it is one that can be. A browser that will not
- * decode it ahead does so at the upload.
- */
-async function decode(picture: AtlasImage) {
-  await (picture.image as Partial<HTMLImageElement>).decode?.().catch(() => {});
 }
