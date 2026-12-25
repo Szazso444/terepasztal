@@ -61,7 +61,9 @@ export function windWheel(
     wheel = make('land_mesa/windwheel', z + 0.02),
     turn = hash2(Math.round(at.x), Math.round(at.y), 3407) * Math.PI * 2;
   // its narrow end to the tower, along the axle: up the picture is up and to the right of the screen
-  vane.setFromMatrix(MATRIX.set(0, UP * TALL, -ACROSS * LONG, DOWN * LONG, at.x + VANE.x, at.y + VANE.y));
+  vane.setFromMatrix(
+    MATRIX.set(0, UP * TALL, -ACROSS * LONG, DOWN * LONG, at.x + VANE.x, at.y + VANE.y),
+  );
   wheel.setFromMatrix(wheelMatrix(turn, at.x + HUB.x, at.y + HUB.y, MATRIX));
   return { parts: [vane, wheel], turn };
 }

@@ -377,6 +377,9 @@ const LOW_PROPS: ReadonlySet<PropKind> = new Set([
   'dryshrub',
 ]);
 const LOW = new WeakSet<Sprite>();
+/** What stands tall among a land's own things: it fades before a train as a tree does. */
+const TALL_LAND =
+  /^land_mesa\/(saguaro|twisted|bleached|hoodoo|rock_arch|rockfall|tilted|water|windp)/;
 /** Tree sprites whose base lies on painted water or bare rock (treeGround.ts): never drawn. */
 const OFF_GROUND = new WeakSet<Sprite>();
 
@@ -897,8 +900,10 @@ export class WorldRenderer {
       frost: () => this.frostSeen,
       // an island's palm fades before a train too, as the map's own trees do
       sway: (s, kind, key) =>
-        key.startsWith('isle/palm')
-          ? this.treeSway.add(s, 'palm', (level) => this.surfaces.faded(key, atlas.get(key), level))
+        key.startsWith('isle/palm') || TALL_LAND.test(key)
+          ? this.treeSway.add(s, key.startsWith('isle/') ? 'palm' : kind, (level) =>
+              this.surfaces.faded(key, atlas.get(key), level),
+            )
           : this.treeSway.add(s, kind, null, key),
     });
     this.iceLife = new IceLife({

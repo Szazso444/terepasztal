@@ -46,8 +46,20 @@
       "file": "plants-a1.png",
       "cells": 4,
       "pieces": [
-        null, null, null, null, null, null, null,
-        null, null, null, null, null, null, null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
         ["tumbleweed_rest", 11, 0.16, "small"]
       ]
     },

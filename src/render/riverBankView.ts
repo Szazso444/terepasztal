@@ -134,7 +134,7 @@ const BURNS: Readonly<
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
   'land_mesa/camp': { x: -5, y: -5, tint: 0xff9a3c, glow: 0.42, pool: 2 },
-  'land_mesa/mine': { x: -2.5, y: -12, tint: 0xffc36a, glow: 0.2, pool: 1 },
+  'land_mesa/mine': { x: -2.5, y: -12, tint: 0xffc36a, glow: 0.22, pool: 1.7 },
 };
 /** What of a land's own things stays in the far view. */
 const FAR_LAND =

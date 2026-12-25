@@ -270,7 +270,7 @@ export function pieceNear(map: GameMap, x: number, y: number, what: RegExp) {
     }
   return best;
 }
-const FIND = 7;
+const FIND = 10;
 
 /** Whether the pieces of place `p` that belong together have room round tile (x, y). */
 function hasRoom(map: GameMap, x: number, y: number, p: Place) {

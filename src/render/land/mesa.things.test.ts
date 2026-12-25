@@ -4,6 +4,7 @@ import atlas from '../../../public/assets/land_mesa.json';
 import { generateMap } from '../../world/mapgen';
 import { Biome, climateAtIndex } from '../../world/tiles';
 import type { BankContext } from '../riverBank';
+import { coatOf } from '../seasonCoat';
 import { cloudAt } from './dustDrift';
 import { mesaPicture, mixTint, redStone, stoneTint } from './mesaProps';
 import { PLACE_BOOKS, lonely, pieceNear, placeAt, placesFor } from './places';
@@ -28,6 +29,10 @@ describe('what stands in the red country', () => {
       for (const p of placesFor(map, x, y, open)) expect(p.id).toMatch(/^(land_mesa|dressing)\//);
     }
     expect(PLACE_BOOKS.mesa.places.length).toBeGreaterThan(10);
+  });
+
+  it('takes no snow and no autumn: the ground under it has none', () => {
+    for (const key of Object.keys(atlas.frames)) expect(coatOf(key), key).toBe('none');
   });
 
   it('leaves the props of every other land as they are', () => {

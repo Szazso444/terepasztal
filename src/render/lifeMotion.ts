@@ -181,6 +181,12 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
   'land_mesa/bunchgrass_small': [2.4, 1.1],
   'land_mesa/ocotillo': [0.9, 0.9],
   'land_mesa/twisted_juniper': [0.4, 0.6],
+  // these stand still; they are here because what hides a train turns see-through (treeSway.ts)
+  ...Object.fromEntries(
+    ['bleached_juniper', 'saguaro', 'saguaro_old', 'saguaro_stand', 'hoodoo', 'hoodoos']
+      .concat('rock_arch', 'rockfall_x', 'rockfall_y', 'tilted_block', 'water_tower', 'windpump')
+      .map((id) => [`land_mesa/${id}`, [0, 1] as const]),
+  ),
 };
 
 /** One tree's own swing: its amplitude, its angular speed and its phase. */
