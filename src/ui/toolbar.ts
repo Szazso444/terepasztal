@@ -117,7 +117,7 @@ export class Toolbar {
     const catRow = el('div', { class: 'tb-cats' });
     for (const c of this.bar.categories) {
       const b = btn('', () => this.bar.toggleCategory(c.id), 'tb-cat');
-      b.dataset.cat = c.id;
+      b.setAttribute('data-cat', c.id);
       const key = el('kbd', { class: 'tb-kbd' });
       const painted = PAINTED[c.id];
       const line = () => buildIcon(c.icon, 18);

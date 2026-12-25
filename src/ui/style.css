@@ -329,6 +329,13 @@ html[lang='hu'] .panel-name {
   white-space: nowrap;
   background: linear-gradient(var(--lacquer-hi), var(--lacquer));
 }
+/* a control speaks in the interface's font, not in the browser's */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
 .btn {
   font-family: var(--font-body);
   color: var(--text);
@@ -2454,6 +2461,7 @@ html[lang='hu'] .btn.tp-tab {
 }
 /* a Townhouse has a sixth tab, its council's: the words close up so that all six fit */
 #station-panel .tp-tabs.six .btn.tp-tab {
+  font-size: var(--fs-m);
   flex: 1 1 auto;
   padding-inline: 1px;
 }
