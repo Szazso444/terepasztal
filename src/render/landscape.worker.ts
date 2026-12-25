@@ -540,7 +540,7 @@ self.onmessage = async (event: MessageEvent) => {
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
-          if (veg === 0 && nearEdge(tileIndex))
+          if (veg === 0 && !block && nearEdge(tileIndex))
             bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           lightBank(
