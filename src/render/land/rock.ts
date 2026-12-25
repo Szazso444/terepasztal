@@ -91,6 +91,8 @@ export interface Wall {
   face: number;
   /** how much of the land there breaks in faces of rock, 0 to 1 */
   share: number;
+  /** how much it is a slope of scree, 0 to 1 */
+  scree: number;
 }
 
 /** World px between two places for a block, by round: the blocks, the small stones. */
@@ -161,21 +163,25 @@ export class RockPainter {
             pick = hash2(i, j, seed + 3);
           // fallen stone lies before a face, the large blocks near it, small ones further out, in
           // heaps with grass between them
-          if (wall.steep > 1.6) continue;
+          if (wall.steep > 1.6 && !(wall.scree > 0.3)) continue;
           const heap = surfaceNoise(X / 46, Y / 24, 5133),
             lies = wall.share * unit((heap - 0.38) / 0.16),
             kind = hash2(i, j, seed + 5),
             close = Math.max(wall.near, 0.45 * wall.far);
           let size: number, cell: number;
           if (round === 0) {
-            if (roll > 0.8 * lies * close) continue;
-            const most = wall.near > 0.5 ? (wall.tall > 2.2 ? 5 : wall.tall > 1.3 ? 4 : 2) : 1;
+            if (roll > 0.8 * lies * close * (1 - wall.scree)) continue;
+            const most = wall.near > 0.5 ? (wall.tall > 2.2 ? 5 : wall.tall > 1.3 ? 4 : 3) : 1;
             size = Math.floor(pick ** 1.4 * (most + 1));
             cell = kind < 0.62 ? CRAG : kind < 0.85 ? GROUP : MOSSY;
           } else {
-            if (roll > 0.5 * lies * wall.far) continue;
+            if (
+              roll > Math.max(0.5 * lies * wall.far, 0.16 * wall.scree * unit((heap - 0.3) / 0.2))
+            )
+              continue;
             size = kind < 0.7 ? 0 : 1;
-            cell = pick < 0.6 ? STONES : GROUP;
+            cell = wall.scree > 0.3 ? (pick < 0.7 ? CRAG : GROUP) : pick < 0.6 ? STONES : GROUP;
+            if (wall.scree > 0.3) size = Math.floor(kind * 3);
           }
           list.push({
             ...{ X: X - shiftX, Y: Y - shiftY, size, face: wall.face },

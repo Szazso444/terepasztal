@@ -45,7 +45,7 @@ import {
 import { FRINGE_EARTH, PAVING_FAR, PAVING_FRINGE, PAVING_SOLID, TownPaving } from './townPaving';
 import { BuildingYards } from './buildingYard';
 import { pavingFade, RoadPaint } from './roadPaint';
-import { baseShows, ledgeAt, tuftShows } from './cliffFace';
+import { TUFT_HIDDEN, baseShows, ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
 import { Biome, Terrain, climateAtIndex } from '../world/tiles';
@@ -94,12 +94,12 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
 const bank: Bank = { on: 0, face: 0, crest: 0, foot: 0 },
   blockTone = [0, 0, 0],
   rocks = new RockPainter(),
-  wall: Wall = { steep: 0, near: 0, far: 0, tall: 0, face: 0, share: 0 };
+  wall: Wall = { steep: 0, near: 0, far: 0, tall: 0, face: 0, share: 0, scree: 0 };
 /** The face of rock at the point being painted (greyRock.ts), and the painted rock's light and dark. */
 const face = greyFace(),
   grain = [0, 0, 0],
-  heightAt = (x: number, y: number) =>
-    cliffs.steps ? cliffs.height(x, y) : reliefHeight(map, relief, x, y);
+  exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
+  heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
 /** What the ground right under a face loses of red, green and blue. */
 const CONTACT = [0.46, 0.4, 0.34];
 /** The painted rock's mean brightness, and the grit of a slope of scree. */
@@ -202,13 +202,18 @@ self.onmessage = async (event: MessageEvent) => {
     // tiles the highest ground of the map can lift a point
     const most = hilly ? Math.min(RELIEF_MAX, relief.top) / 32 : 0,
       level = hilly ? levelGround(x - 1, y - 1, w + 2, h + 2) : null;
+    cliffs.begin(x, y, w, h, width * height, scale);
     land.begin(
       { x, y, w, h },
       { left, top, width, height, scale },
-      hilly ? (tx, ty) => reliefHeight(map, relief, tx, ty) : null,
-      (tx, ty) => !hilly || baseShows(map, relief, tx, ty),
+      hilly ? heightAt : null,
+      (tx, ty) => {
+        if (!hilly) return true;
+        if (!cliffs.steps) return baseShows(map, relief, tx, ty);
+        const up = heightAt(tx, ty);
+        return cliffs.seen(tx - up / 32, ty - up / 32) - up <= TUFT_HIDDEN;
+      },
     );
-    cliffs.begin(x, y, w, h, width * height);
     rocks.any = false;
     if (
       rocks.ready &&
@@ -310,8 +315,10 @@ self.onmessage = async (event: MessageEvent) => {
                 // grit in the runnels of the slope, turf on its ribs
                 const n = surfaceNoise((wx - wy) * 0.9, (wx + wy) * 0.42, 5151) - 0.5,
                   fine = surfaceNoise((wx - wy) * 5, (wx + wy) * 3, 5153) - 0.5;
-                steep = scree * unit((n + 0.35 * fine + 0.1) / 0.1);
-                for (let c = 0; c < 3; c++) blockTone[c] = SCREE_TONE[c] + luma * 1.5;
+                steep =
+                  scree * unit((n + 0.5 * fine + 0.1 + (0.035 * z) / relief.style.step) / 0.05);
+                for (let c = 0; c < 3; c++)
+                  blockTone[c] = SCREE_TONE[c] * (0.95 + 0.25 * fine) + luma * 3;
               }
               if (face.cover > 0) {
                 for (let c = 0; c < 3; c++) blockTone[c] = face.color[c];
@@ -387,7 +394,10 @@ self.onmessage = async (event: MessageEvent) => {
             }
           } else if (blend[m] !== Material.Water && channels.iced[tile]) {
             // loose rubble does not lie on a wall: the rock beside it goes on there
-            const bank = moraineAt(map, tile, tx, ty) * (1 - 0.8 * (steep ?? 0));
+            const bank =
+              moraineAt(map, tile, tx, ty) *
+              (1 - 0.8 * (steep ?? 0)) *
+              (1 - 0.9 * unit((levels - 1) / 0.8));
             rubble += bank * weight;
             if (bank > 0) {
               surfaceColor(source, Material.Moraine, wx, wy, wet);
@@ -601,7 +611,8 @@ self.onmessage = async (event: MessageEvent) => {
             steep ?? 0,
             shade,
             solid || terrain === Terrain.Ice ? null : color,
-            Math.max(waterWeight, ice, rubble),
+            // drifts lie over the rubble beside the ice, so it is seated in the snow
+            Math.max(waterWeight, ice, 0.25 * rubble),
             source,
             fallen,
             // on rock it lies on the flat tops of the blocks
@@ -937,8 +948,10 @@ function faceGradient(x: number, y: number) {
     // measured over a wide step (and averaged with a narrow one), so a terrace riser grades into its
     // neighbours instead of lighting as a stripe: the normal is smooth where the heights are stepped
     // a level top stays level to the light, whatever stands beside it
-    const gx = heightAt(x + 0.05, y) - heightAt(x - 0.05, y),
-      gy = heightAt(x, y + 0.05) - heightAt(x, y - 0.05);
+    // (solid paving is asked for its own exact height: it is level to the light up to its bank)
+    const near = wallLight ? heightAt : exactAt,
+      gx = near(x + 0.05, y) - near(x - 0.05, y),
+      gy = near(x, y + 0.05) - near(x, y - 0.05);
     // (a level tread inside a wall is not left level: it takes the wall's light, or it shows as a
     // lit or dark tile-shaped patch in the rock)
     // How far the level extends round a flat point: all of it (1) leaves the point level to the
@@ -1090,11 +1103,13 @@ function wallAt(sx: number, sy: number): Wall | null {
   wall.tall = far;
   wall.face = Math.max(-1, Math.min(1, at(0.3, 0) - at(-0.3, 0) - at(0, 0.3) + at(0, -0.3)));
   // the stones came out of the face above them: they lie where one runs
+  wall.scree = unit((levelSpan(x, y) - 1.8) / 0.4) * unit((wall.steep - 0.8) / 0.6);
   wall.share = Math.max(
     greyShare(map, relief, x, y),
     greyShare(map, relief, x - 0.45, y),
     greyShare(map, relief, x, y - 0.45),
   );
+  wall.scree *= 1 - greyShare(map, relief, x, y);
   return wall;
 }
 /** Smoothstep of t clamped to 0..1. */

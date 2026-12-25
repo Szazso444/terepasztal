@@ -114,7 +114,8 @@ function draw(out: Float32Array, tile: number) {
         tone = hash2(big.id, 7, 4207),
         // few of the joints between two planes are open, and those are deep
         open = hash2(Math.min(big.id, big.next), Math.max(big.id, big.next), 4209) < 0.34 ? 1 : 0,
-        crack = open * (1 - unit(big.edge / 0.1));
+        // the others show as a thin edge
+        crack = open ? 1 - unit(big.edge / 0.1) : 0.3 * (1 - unit(big.edge / 0.07));
       const few = find(x, y, BREAKS, 4211),
         chip = plane(few, 4213, 0.9),
         other = plane(few, 4215, 0.9),
@@ -123,7 +124,7 @@ function draw(out: Float32Array, tile: number) {
       out[k + HIGH] = within(PLANE * upper + BREAK * other - CUT * crack, REACH);
       out[k + CRACK] = crack;
       out[k + TONE] = 0.68 * tone + 0.32 * grain;
-      out[k + RUN] = 0.5 + 1.15 * (0.7 * swell(x, y, 5, 4221) + 0.45 * swell(x, y, 11, 4223));
+      out[k + RUN] = 0.5 + 1.4 * (0.7 * swell(x, y, 5, 4221) + 0.45 * swell(x, y, 11, 4223));
       out[k + STRAY] = within(2.6 * (0.6 * swell(x, y, 9, 4225) + 0.45 * swell(x, y, 23, 4227)), 1);
     }
 }

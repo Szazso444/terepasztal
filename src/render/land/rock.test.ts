@@ -17,7 +17,7 @@ function sheet() {
 }
 const map = emptyMap(3, 24, 24);
 const wall = (over: Partial<Wall> = {}): Wall => ({
-  ...{ much: 1, tall: 4, face: 1, under: 0, rise: 60, high: 5 },
+  ...{ steep: 0, near: 1, far: 1, tall: 3, face: 1, share: 1, scree: 0 },
   ...over,
 });
 /** The cover of a picture by its world pixel. */
@@ -44,7 +44,7 @@ function paint(left: number, top: number, at: (x: number, y: number) => Wall | n
   };
 }
 
-describe('the blocks of a wall', () => {
+describe('the blocks that fell from a face', () => {
   it('are the same in two pictures that overlap, so a chunk shows no seam', () => {
     const a = paint(0, 0, () => wall()),
       b = paint(70, 40, () => wall());
@@ -54,19 +54,23 @@ describe('the blocks of a wall', () => {
         expect(b.pixel(x, y)).toBe(a.pixel(x, y));
         if (a.pixel(x, y) !== 'none') stone++;
       }
-    expect(stone).toBeGreaterThan(80 * 90 * 0.6);
+    expect(stone).toBeGreaterThan(400);
   });
 
-  it('fill a wall and leave ground that is none bare', () => {
-    expect(paint(0, 0, () => wall()).share).toBeGreaterThan(0.7);
+  it('lie before a face, with bare ground between them, and nowhere else', () => {
+    const before = paint(0, 0, () => wall()).share;
+    expect(before).toBeGreaterThan(0.08);
+    expect(before).toBeLessThan(0.8);
     expect(paint(0, 0, () => null).share).toBe(0);
-    expect(paint(0, 0, () => wall({ much: 0 })).share).toBe(0);
+    expect(paint(0, 0, () => wall({ steep: 4 })).share).toBe(0);
+    expect(paint(0, 0, () => wall({ share: 0 })).share).toBe(0);
+    expect(paint(0, 0, () => wall({ near: 0, far: 0 })).share).toBe(0);
   });
 
-  it('stand no higher over a crest than a low block', () => {
-    // rock below the line y = 60, whose crest is there
-    const p = paint(0, 0, (_, y) => (y < 60 ? null : wall({ rise: 0 })));
-    for (let x = 0; x < 160; x++) for (let y = 0; y < 40; y++) expect(p.pixel(x, y)).toBe('none');
+  it('get smaller and fewer outward', () => {
+    expect(paint(0, 0, () => wall({ near: 0 })).share).toBeLessThan(
+      paint(0, 0, () => wall()).share * 0.6,
+    );
   });
 
   it('are darker on a wall that looks away from the light', () => {

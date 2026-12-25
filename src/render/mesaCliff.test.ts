@@ -85,7 +85,7 @@ describe("the form of the mesa's cliffs", () => {
     expect(relief.mesa).toBeUndefined();
     const rock = new MesaRock(map, relief);
     rock.begin(0, 0, 8, 8, 100);
-    expect(rock.steps).toBe(false);
+    expect(rock.red).toBe(false);
     expect(redShare(relief, 24, 24, 5.5, 8.5)).toBe(0);
   });
 
