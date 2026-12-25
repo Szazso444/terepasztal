@@ -3,6 +3,7 @@ import { forAll, SEEDS, shrinkArray } from '../testing/property';
 import type { Rng } from '../engine/rng';
 import {
   BUDGET,
+  budgetFor,
   floorLevel,
   levelBytes,
   neededLevel,
@@ -111,6 +112,32 @@ describe('planLevels', () => {
             );
         });
       }
+  });
+
+  it('keeps a settled view whole on a larger screen too, with as much more budget', () => {
+    const all = pictures(352);
+    for (const [w, h] of [
+      [2560, 1440],
+      [2560, 1080],
+      [3840, 2160],
+    ])
+      for (const zoom of [0.263, 0.5, 0.75, 1, 2]) {
+        const gaze: Gaze = {
+            view: { x: -w / 2 / zoom, y: 5600 - h / 2 / zoom, w: w / zoom, h: h / zoom },
+            scale: zoom,
+            panX: 0,
+            panY: 0,
+          },
+          wishes = planLevels(all, gaze);
+        expect(bytes(all, wishes)).toBeLessThanOrEqual(budgetFor(gaze));
+        all.forEach((p, i) => {
+          if (inView(p, gaze))
+            expect(wishes[i].level, `${w}x${h} at ${zoom}`).toBeLessThanOrEqual(
+              neededLevel(zoom, p),
+            );
+        });
+      }
+    expect(budgetFor(gazeAt(0, 0, 0.5))).toBe(BUDGET);
   });
 
   it('leaves nothing in view more than a level short, at any zoom and on any move', () => {

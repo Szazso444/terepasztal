@@ -7,8 +7,10 @@ import { wantedArea, type Rect } from '../engine/residency';
  * chunk kept from that level looks the same as one kept whole.
  */
 
-/** What all base pictures together may take on the card (bytes). */
+/** What all base pictures together may take on the card (bytes), on a screen up to SCREEN. */
 export const BUDGET = 200 * 1024 * 1024;
+/** Screen pixels the budget is for; a larger screen gets as much more, so its view stays whole. */
+const SCREEN = 1920 * 1080;
 /** The coarsest level a chunk in view is cut to: up to here both sides halve without a remainder. */
 export const VIEW_CAP = 2;
 /**
@@ -88,6 +90,13 @@ const grown = (r: Rect, by: number): Rect => ({
   h: r.h + 2 * by,
 });
 
+/** The budget on the screen this gaze fills. */
+export function budgetFor({ view, scale }: Gaze, budget = BUDGET): number {
+  // the view is the screen's pixels over the scale, so this is exact up to rounding
+  const pixels = Math.round(view.w * scale) * Math.round(view.h * scale);
+  return budget * Math.max(1, pixels / SCREEN);
+}
+
 /** A picture's level to be held from, and how soon it is to get there (smaller is sooner). */
 export interface Wish {
   level: number;
@@ -95,17 +104,15 @@ export interface Wish {
 }
 
 /**
- * The level each picture is to be held from, never adding up to more than `budget` (unless the
- * floor alone does). Detail is handed out in turn, nearest the middle of where the view is going
+ * The level each picture is to be held from, never adding up to more than the screen's budget
+ * (`budgetFor`), unless the floor alone does. Detail is handed out in turn, nearest the middle of where the view is going
  * first: the view and the edge it is moving into, one level short and then at the level read; what
  * the next step out would show; a wider margin and the way ahead; and, with what is left, the view
  * one level finer for the next step in.
  */
-export function planLevels(
-  pictures: readonly Picture[],
-  { view, scale, panX, panY }: Gaze,
-  budget = BUDGET,
-): Wish[] {
+export function planLevels(pictures: readonly Picture[], gaze: Gaze, base = BUDGET): Wish[] {
+  const { view, scale, panX, panY } = gaze,
+    budget = budgetFor(gaze, base);
   const first = pictures[0];
   if (!first) return [];
   const floor = floorLevel(pictures.length, first.width, first.height),

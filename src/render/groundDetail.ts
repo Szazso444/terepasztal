@@ -2,7 +2,7 @@ import { RendererType, type Texture, type TextureSource, type WebGLRenderer } fr
 import { installLevels, residentLevel } from '../engine/mipLevels';
 import type { Rect } from '../engine/residency';
 import { workerUnpacker, type Unpacker } from './groundCopy';
-import { BUDGET, levelBytes, planLevels, type Picture, type Wish } from './groundLevels';
+import { BUDGET, budgetFor, levelBytes, planLevels, type Picture, type Wish } from './groundLevels';
 
 /** What moving levels needs of the graphics card. */
 export type GroundCard = {
@@ -71,6 +71,8 @@ export class GroundDetail {
   private gaze: { view: Rect; scale: number; time: number; panX: number; panY: number } | null =
     null;
   private planned = false;
+  /** what the pictures may take on the screen last looked at */
+  private limit = 0;
   /** bytes of the tracked pictures on the card */
   held = 0;
   /** restores done, for measurements */
@@ -217,6 +219,7 @@ export class GroundDetail {
     if (this.planned || !this.gaze) return;
     this.planned = true;
     const list = [...this.entries.values()];
+    this.limit = budgetFor(this.gaze, this.budget);
     const wishes = planLevels(list, this.gaze, this.budget);
     list.forEach((e, i) => (e.wish = wishes[i]));
   }
@@ -237,7 +240,7 @@ export class GroundDetail {
 
   /** Cut pictures finer than planned, those that give most first, until `bytes` more fit. */
   private makeRoom(bytes: number, cuts: number) {
-    if (this.held + bytes <= this.budget) return 0;
+    if (!this.gaze || this.held + bytes <= this.limit) return 0;
     const excess = (e: Entry) =>
       levelBytes(e.width, e.height, e.level) - levelBytes(e.width, e.height, e.wish.level);
     const spare = [...this.entries.values()]
@@ -246,7 +249,7 @@ export class GroundDetail {
       .sort((a, b) => b.bytes - a.bytes);
     let done = 0;
     for (const { e } of spare) {
-      if (done >= cuts || this.held + bytes <= this.budget) break;
+      if (done >= cuts || this.held + bytes <= this.limit) break;
       this.cut(e, e.wish.level);
       done++;
     }
@@ -265,7 +268,7 @@ export class GroundDetail {
         const more = levelBytes(e.width, e.height, level) - levelBytes(e.width, e.height, e.level);
         used += this.makeRoom(more, cuts - used);
         // no room yet: it waits for the next frame's cuts
-        if (this.held + more > this.budget) break;
+        if (this.held + more > this.limit) break;
         const whole = this.make(new Uint8ClampedArray(pixels), e.width, e.height);
         try {
           this.card!.upload(whole);
