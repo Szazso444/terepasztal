@@ -5,6 +5,7 @@
  * sand that blows (dunePlumes.ts).
  */
 import { surfaceNoise } from '../terrainMaterials';
+import { alongWind, duneAt, GREAT, newPoint } from './dunes';
 
 const step = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -85,3 +86,12 @@ export const newSpot = (): DesertSpot => ({
 /** How far the rows of dunes are bent along the wind at a point of the world, tiles. */
 export const bendAt = (wx: number, wy: number) =>
   (surfaceNoise(wx / 5.5, wy / 5.5, 4141) - 0.5) * 2.6;
+
+const here = newSpot(),
+  dune = newPoint();
+/** Whether world point (wx, wy), `way` tiles from an oasis, lies on the steep side of a dune: nothing grows there. */
+export function onSlipFace(wx: number, wy: number, way: number) {
+  const [a, b] = alongWind(wx, wy);
+  duneAt(GREAT, a + bendAt(wx, wy), b, desertAt(wx, wy, way, here).dunes, dune);
+  return dune.crest < 9 && dune.crest > -0.18 && dune.height > 0.12;
+}

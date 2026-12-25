@@ -7,7 +7,7 @@ import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
 import { sampleSurface, surfaceNoise } from '../terrainMaterials';
 import { bendAt, BED, desertAt, newSpot } from './desertLand';
-import { alongWind, duneAt, GREAT, LOW, newPoint } from './dunes';
+import { alongWind, duneAt, GREAT, newPoint } from './dunes';
 import type { Forms, LandBook, Spot } from './ground';
 import { defineStroke, type Ramp, type RGB } from './strokes';
 
@@ -50,6 +50,23 @@ const GLINT: Ramp = [
   [70, 150, 154],
   [186, 224, 214],
 ];
+/** Reeds at the water: upright blades of one clump, a few of them ripe. */
+defineStroke('reed', [6, 15, 7, 2], (pen, roll, s) => {
+  pen.shade(0.6 * s, 0.4 * s, 5 * s, 1.7 * s, 0.7);
+  for (let i = 0; i < 13; i++) {
+    const x = (roll() - 0.5) * 7 * s,
+      high = (6 + roll() * 7.5) * (1 - Math.abs(x) / (9 * s)) * s;
+    pen.blade(
+      x,
+      (roll() - 0.5) * s,
+      x * 1.35 + (roll() - 0.4) * 2 * s,
+      -high,
+      1.3 * s,
+      0.1,
+      0.6 + 0.4 * roll(),
+    );
+  }
+});
 /** Light on still water: a few short flat dashes. */
 defineStroke('glint', [9, 3, 9, 3], (pen, roll, s) => {
   for (let i = 0; i < 3; i++)
@@ -172,7 +189,6 @@ function crackAt(
 }
 
 const great = newPoint(),
-  low = newPoint(),
   grain = [0, 0, 0],
   tone = [0, 0, 0];
 const toward = (out: number[], to: RGB, k: number) => {
@@ -195,12 +211,13 @@ const DUNES = 0,
   RIPPLES = 5,
   SWAY = 6,
   BEDS = 7,
-  TONE = 8;
+  TONE = 8,
+  SWELL = 9;
 
 function forms(season: Season): Forms {
   const sand = sandOf(season);
   return {
-    planes: 9,
+    planes: 10,
     under: 3,
     survey(s, out) {
       const d = at(s),
@@ -216,6 +233,15 @@ function forms(season: Season): Forms {
         step((surfaceNoise(s.wx / 2.6, s.wy / 2.6, 4143) - 0.46) / 0.2) *
         unit(1 - d.stony) *
         unit(bare(s) * 2);
+      // how the land climbs away from the sun, over some six tiles and some three
+      out[SWELL] =
+        ((surfaceNoise(s.wx / 6.3 + 0.13, s.wy / 6.3 - 0.13, 4147) -
+          surfaceNoise(s.wx / 6.3 - 0.13, s.wy / 6.3 + 0.13, 4147)) *
+          3.6 +
+          (surfaceNoise(s.wx / 2.9 + 0.16, s.wy / 2.9 - 0.16, 4149) -
+            surfaceNoise(s.wx / 2.9 - 0.16, s.wy / 2.9 + 0.16, 4149)) *
+            1.3) *
+        unit(free * 1.6);
       out[TONE] = s.mid * 0.75 + s.small * 0.35 + (s.big > 0 ? 0.1 : -0.05);
       out[SWAY] = (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 4145) - 0.5) * 0.9;
     },
@@ -262,19 +288,12 @@ function forms(season: Season): Forms {
       }
       // blown sand
       duneAt(GREAT, along, b, v[DUNES], great);
-      const lee = great.crest > 0 && great.crest < 9;
-      if (lee) low.light = low.sand = 0;
-      else duneAt(LOW, along * 0.98 + 40, b + 0.15 * a, Math.min(1, v[DUNES] * 1.1), low);
-      const body = Math.max(great.sand, unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85),
+      const lee = great.crest > 0 && great.crest < 9,
+        body = Math.max(great.sand, unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85),
         thin = unit(body + fray * 0.5 * (1 - body) * body * 4);
-      let light = great.light + low.light * (great.light > 0 ? 0.3 : 0.5);
-      if (light) light += fray * 0.13;
-      // the steep side is darkest under its crest and takes light from the sand at its foot; grains
-      // run down it in tongues
-      if (lee) {
-        const down = great.crest / (great.height * GREAT.lee);
-        light *= 1.12 - 0.5 * down * down + 0.16 * Math.sin(b * 23 + v[SWAY] * 8 + fray * 3) * down;
-      }
+      // broad backs and hollows give the wide sand its light, in streaks and not as a haze
+      let light = great.light + (lee ? 0 : v[SWELL] * 0.62 + (v[SWELL] ? fray * 0.34 : 0));
+      if (lee) light += (fray * 0.1 + 0.05 * Math.sin(b * 21 + v[SWAY] * 8)) * great.height;
       if (thin > 0) {
         sampleSurface(sheet, Material.Sand, wx, wy, grain);
         const { flat, shade, deep, lit } = sand;
@@ -297,8 +316,11 @@ function forms(season: Season): Forms {
         toward(color, r > 0 ? sand.crest : sand.shade, k * (r > 0 ? 0.26 * r * r : 0.2 * r * r));
       }
       // the crest itself: a bright edge before the shade
-      if (great.crest <= 0 && great.crest > -0.02 - 0.05 * great.height)
-        toward(color, sand.crest, unit(great.height * 1.5) * 0.85);
+      if (great.crest <= 0) {
+        const line = 1 + great.crest / (0.025 + 0.06 * great.height);
+        if (line > 0) toward(color, sand.crest, unit(great.height * 1.6) * 0.95 * unit(line * 1.8));
+      } else if (great.crest < 0.02)
+        toward(color, sand.crest, unit(great.height * 1.6) * 0.95 * (1 - great.crest / 0.02));
     },
   };
 }
@@ -412,6 +434,16 @@ export const desert: LandBook = (season) => {
           { shape: 'tuft', share: 0.25, ramp: green, size: [0.8, 1.2] },
           { shape: 'blossom', share: spring ? 0.2 : cold ? 0 : 0.04, ramp: BLOOM, gather: 1.6 },
         ],
+      },
+      {
+        // the wet earth round it, grown over with reeds
+        surface: Material.Forest,
+        tone: cold ? [112, 100, 66] : [92, 98, 48],
+        grain: 0.5,
+        rim: -0.4,
+        lies: (s) => (0.98 - at(s).oasis) * 2.4,
+        body: [{ shape: 'sward', share: 0.3, ramp: green, size: [0.8, 1.1] }],
+        finds: [{ shape: 'reed', share: 0.62, ramp: green, size: [0.8, 1.25] }],
       },
       {
         // the water of an oasis: a small pool among its palms, level with the ground

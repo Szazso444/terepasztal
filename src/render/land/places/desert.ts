@@ -4,7 +4,7 @@
  * themselves lie empty.
  */
 import type { PlaceBook, PlaceSpot } from '../places';
-import { desertAt, newSpot } from '../desertLand';
+import { desertAt, newSpot, onSlipFace } from '../desertLand';
 import { isOasis, kindOfOasis } from '../oases';
 
 const spot = newSpot(),
@@ -29,6 +29,7 @@ export const DESERT_PLACES: PlaceBook = {
   empty: 0.22,
   set: (map, x, y) =>
     isOasis(map, x, y) ? (kindOfOasis(map, x, y) ? 'oasis' : 'halt at the water') : null,
+  bars: onSlipFace,
   places: [
     {
       name: 'oasis',

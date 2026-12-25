@@ -17,6 +17,9 @@ const APART = 8,
   ROUND = 3,
   LEVEL = 2;
 
+/** The draw above which the generator sets a tree on the desert's open ground (world/mapgen.ts). */
+const TREES = 0.965;
+
 interface Known {
   /** the land as it was made: what the player digs moves no oasis */
   land: Parameters<typeof levelAt>[0];
@@ -43,6 +46,10 @@ function fitsAt(map: LandscapeMap, k: Known, x: number, y: number) {
             levelAt(k.land, x + dx, y + dy) === level);
       }
   }
+  // no tree of the map's own stands where its water would be
+  for (let dy = -1; dy <= 1 && fits; dy++)
+    for (let dx = -1; dx <= 1 && fits; dx++)
+      fits = hash2(x + dx + map.originX, y + dy + map.originY, map.seed + 5) <= TREES;
   k.fits.set(i, fits);
   return fits;
 }

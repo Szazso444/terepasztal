@@ -4,7 +4,7 @@ import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { desertAt, newSpot } from './desertLand';
 import { crestNear, veilAt } from './duneLife';
-import { alongWind, crestAt, duneAt, fromWind, GREAT, LOW, newCrest, newPoint } from './dunes';
+import { alongWind, crestAt, duneAt, fromWind, GREAT, newCrest, newPoint } from './dunes';
 import { isOasis, oasesOf } from './oases';
 
 describe('the dunes', () => {
@@ -38,7 +38,7 @@ describe('the dunes', () => {
   it('gives a low ridge a narrower steep side, down to none: no ridge ends in a step', () => {
     const p = newPoint(),
       c = newCrest();
-    for (const rows of [GREAT, LOW])
+    for (const rows of [GREAT])
       for (let n = -4; n < 4; n++)
         for (let b = -30; b < 30; b += 0.21) {
           crestAt(rows, n, b, 1, c);

@@ -30,6 +30,7 @@ import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
 import { ownPicture, waterNear } from './desertProps';
+import { onSlipFace } from './desertLand';
 import { oasesIn, toOasis } from './oases';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
@@ -134,6 +135,8 @@ export interface PlaceBook {
   drifts: readonly Drift[];
   /** the place that has to be on tile (x, y), by its name: the others keep away from it */
   set?: (map: GameMap, x: number, y: number) => string | null;
+  /** whether nothing may stand at world point (wx, wy), `oasis` tiles from one */
+  bars?: (wx: number, wy: number, oasis: number) => boolean;
   /**
    * What the biome sets out by a plan of its own (hedges round a parcel): the pieces whose feet are on
    * world tile (wx, wy), in world tiles. They come before the drifts and after the places.
@@ -384,7 +387,8 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
     if (
       bookAt(map, tx, ty) !== bookAt(map, x, y) ||
       inWash(map, tx, ty) ||
-      levelAt(map, tx, ty) !== level
+      levelAt(map, tx, ty) !== level ||
+      bookAt(map, x, y)?.bars?.(px + map.originX, py + map.originY, 9)
     )
       return false;
     return (map.props.get(ty * map.w + tx) ?? []).every(
@@ -466,6 +470,9 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         }
       return false;
     };
+  const s = spotOf(map, x, y),
+    barred = (p: { x: number; y: number }) =>
+      !!book.bars?.(p.x + map.originX, p.y + map.originY, s.oasis);
   // the places first: the drifts keep clear of them
   const near: IslePiece[] = [];
   for (let dy = -REACH; dy <= REACH; dy++)
@@ -476,7 +483,6 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       if (place && !(reach && place.some((p) => crowded(Math.round(p.x), Math.round(p.y)))))
         near.push(...place);
     }
-  const s = spotOf(map, x, y);
   // what is built or laid on a tile just behind would be hidden by something tall here
   const behind = [
     [-1, 0],
@@ -486,7 +492,8 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
   for (const p of near)
     // a wash that runs carries off what stands in it
     if (!s.wash && !(HIDES.test(p.id) && behind) && Math.round(p.x) === x && Math.round(p.y) === y)
-      if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
+      if (!barred(p) && free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, []))
+        out.push(p);
   // the shadow of what the map set there, where the land has a picture of its own for it
   for (const p of props) {
     const own = lonely(map, x, y, p) ? null : ownPicture(map, x, y, p);
@@ -565,7 +572,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       if (surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46)
         continue;
       if (behind && HIDES.test(id)) continue;
-      if (!clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
+      if (barred({ x: px, y: py }) || !clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };
       if (!MADE.test(id) && !STONY.test(id) && roll(at + 5) < 0.5) piece.flip = true;
@@ -623,8 +630,10 @@ export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
   const climate = climateAtIndex(map, y * map.w + x),
     strewn = STREWN.has(p.kind) || (RED.has(p.kind) && isArid(climate));
   // an oasis has its own things about its water
-  if (climate === Biome.Desert && !isTree(p.kind) && oasesIn(map, x, y, x, y, 1).length)
-    return true;
+  if (climate === Biome.Desert && !isTree(p.kind)) {
+    if (oasesIn(map, x, y, x, y, 1).length) return true;
+    if (onSlipFace(x + p.ox + map.originX, y + p.oy + map.originY, 9)) return true;
+  }
   if (!strewn || map.terrain[y * map.w + x] === Terrain.Forest) return false;
   const wx = x + map.originX,
     wy = y + map.originY,

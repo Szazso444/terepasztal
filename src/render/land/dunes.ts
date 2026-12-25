@@ -31,22 +31,13 @@ interface Rows {
   seed: number;
 }
 export const GREAT: Rows = {
-  gap: 4.6,
-  along: 3.4,
-  wander: 1.5,
-  horn: 1.5,
-  lee: 0.8,
-  back: 3,
+  gap: 6.4,
+  along: 5,
+  wander: 1.6,
+  horn: 1.9,
+  lee: 1.15,
+  back: 4.4,
   seed: 4001,
-};
-export const LOW: Rows = {
-  gap: 1.45,
-  along: 1.5,
-  wander: 0.6,
-  horn: 0.4,
-  lee: 0.17,
-  back: 0.8,
-  seed: 4051,
 };
 
 /** World point (wx, wy) along the wind and across it, in tiles. */
@@ -83,8 +74,10 @@ export function crestAt(rows: Rows, n: number, b: number, power: number, out: Cr
     h1 = hash2(n, i + 1, seed + 1),
     // stretched, so that a ridge is whole in its middle and gone between two
     raw = (h0 + (h1 - h0) * s) * 1.9 - 0.42,
-    height = Math.min(1, raw) * power,
-    rise = raw < 1 ? (h1 - h0) * ds * 1.9 * power : 0,
+    // what the wind has not heaped up well is no ridge at all: there are no scraps of one
+    full = Math.min(1, raw) * power * 1.3 - 0.3,
+    height = Math.max(0, full),
+    rise = raw < 1 && full > 0 ? (h1 - h0) * ds * 2.47 * power : 0,
     p = b / (along * 1.35) + hash2(n, 1, seed) * 8,
     j = Math.floor(p),
     r = p - j,
@@ -149,7 +142,13 @@ export function duneAt(rows: Rows, a: number, b: number, power: number, out: Dun
       down = -(1 / rows.lee) * (1 - 0.55 * k * k),
       side = -down * behind.bend + behind.rise * (1 - k);
     out.sand = 1;
-    out.light = toSun(down * LEE, side * LEE);
+    // dark right under the crest, lighter downward, and no line where it runs out; none at the ends
+    out.light =
+      toSun(down * LEE, side * LEE) *
+      Math.min(1, behind.height * 2.6) *
+      (1.2 - 1.12 * k * Math.sqrt(k)) *
+      // the edge itself is as wide as a pixel, so it is a line and no stair
+      Math.min(1, d / EDGE);
     out.crest = d;
     out.height = behind.height;
     return;
@@ -170,6 +169,8 @@ export function duneAt(rows: Rows, a: number, b: number, power: number, out: Dun
     out.height = ahead.height;
   }
 }
+/** Tiles over which the light turns at a crest. */
+const EDGE = 0.024;
 /** How strong the slopes of the two sides tell: the steep one is much the steeper. */
 const LEE = 0.72,
   BACK = 2.9;
