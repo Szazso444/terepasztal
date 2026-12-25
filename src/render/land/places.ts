@@ -120,14 +120,18 @@ export const PLACE_BOOKS: Readonly<Record<string, PlaceBook>> = {
 /** The level from which the high country's table holds on a hill. */
 const HIGH = 4;
 
+/** What stands tall in a drift. */
+const UPRIGHT = /^land_taiga\/(spruce|larch)/;
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
 export const LOW_LAND: ReadonlySet<string> = new Set(
-  Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
+  Object.values(PLACE_BOOKS)
+    .flatMap((b) => b.drifts.flatMap((d) => d.of))
+    .filter((id) => !UPRIGHT.test(id)),
 );
 
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
-  ...LOW_LAND,
+  ...Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.places.flatMap((p) => p.pieces.map((q) => q.id))),
 ]);
 

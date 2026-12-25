@@ -11,7 +11,7 @@ const SPRUCE = own('spruce_tall'),
 
 export const TAIGA_PLACES: PlaceBook = {
   apart: 2,
-  empty: 0.25,
+  empty: 0.15,
   places: [
     {
       name: 'an island of spruces',
@@ -36,15 +36,29 @@ export const TAIGA_PLACES: PlaceBook = {
       pieces: [
         { id: LARCH, x: 0, y: 0, scale: 1.08 },
         { id: LARCH, x: 0.75, y: -0.45, scale: 0.95 },
-        { id: LARCH, x: -0.6, y: 0.5, scale: 0.85, odds: 0.8 },
+        { id: LARCH, x: -0.6, y: 0.5, scale: 0.85, odds: 0.5 },
+        { id: SPRUCE, x: 0.25, y: -0.85, scale: 0.85, odds: 0.4 },
         { id: own('birch_dwarf'), x: 0.45, y: 0.42 },
         { id: own('birch_dwarf'), x: -0.4, y: -0.4, scale: 0.9 },
         { id: own('hummock'), x: 0.95, y: 0.3 },
       ],
     },
     {
+      name: 'a larch alone among the birches',
+      weight: 1.6,
+      fits: (s) => s.form > -0.3,
+      pieces: [
+        { id: LARCH, x: 0, y: 0, scale: 1.2 },
+        { id: own('birch_dwarf'), x: -0.5, y: 0.2, scale: 1.1 },
+        { id: own('birch_dwarf'), x: 0.42, y: 0.35 },
+        { id: own('birch_dwarf'), x: 0.6, y: -0.35, scale: 0.85, odds: 0.6 },
+        { id: own('boulders'), x: -0.4, y: -0.55, scale: 0.9, odds: 0.6 },
+        { id: own('cloudberry'), x: 0, y: 0.72 },
+      ],
+    },
+    {
       name: "a trapper's hut",
-      weight: 1.1,
+      weight: 1.7,
       fits: (s) => s.form > -0.35 && !s.water,
       pieces: [
         { id: own('hut'), x: 0, y: 0 },
@@ -60,7 +74,7 @@ export const TAIGA_PLACES: PlaceBook = {
     },
     {
       name: 'a felled strip',
-      weight: 1.1,
+      weight: 1.7,
       fits: (s) => s.form > -0.4,
       pieces: [
         { id: own('stumps'), x: 0, y: 0 },
@@ -75,7 +89,7 @@ export const TAIGA_PLACES: PlaceBook = {
     },
     {
       name: "a bear's scratching tree",
-      weight: 1,
+      weight: 1.4,
       fits: (s) => s.form > -0.4,
       pieces: [
         { id: own('scratched'), x: 0, y: 0, scale: 1.15 },
@@ -90,7 +104,7 @@ export const TAIGA_PLACES: PlaceBook = {
     },
     {
       name: 'old snow in the shade',
-      weight: 1,
+      weight: 1.4,
       fits: () => true,
       pieces: [
         { id: own('snow_old'), x: 0.2, y: 0.12, scale: 1.1 },
@@ -127,12 +141,12 @@ export const TAIGA_PLACES: PlaceBook = {
     },
     {
       name: 'dead trees in the bog',
-      weight: 3,
+      weight: 2,
       fits: (s) => s.form < -0.3,
       pieces: [
         { id: DEAD, x: 0, y: 0, scale: 1.1 },
-        { id: DEAD, x: 0.75, y: -0.4, scale: 0.8, flip: true },
-        { id: own('log_lichen'), x: -0.5, y: 0.45 },
+        { id: DEAD, x: 0.75, y: -0.4, scale: 0.8, flip: true, odds: 0.6 },
+        { id: own('log_lichen'), x: -0.5, y: 0.45, odds: 0.6 },
         { id: own('cotton_wide'), x: 0.45, y: 0.4 },
         { id: own('cotton_wide'), x: -0.2, y: -0.55, scale: 0.9 },
         { id: own('hummock'), x: 0.1, y: 0.85 },
@@ -140,8 +154,45 @@ export const TAIGA_PLACES: PlaceBook = {
         { id: SPRUCE, x: -0.75, y: -0.75, scale: 0.75, odds: 0.6 },
       ],
     },
+    {
+      name: 'cotton grass and stunted spruces',
+      weight: 3,
+      fits: (s) => s.form < -0.3,
+      pieces: [
+        { id: own('cotton_wide'), x: 0, y: 0, scale: 1.1 },
+        { id: own('cotton_wide'), x: 0.5, y: -0.2 },
+        { id: own('cotton_wide'), x: -0.35, y: 0.4, scale: 0.9 },
+        { id: own('hummock'), x: 0.35, y: 0.5, scale: 1.1 },
+        { id: own('hummock'), x: -0.6, y: -0.15 },
+        { id: SPRUCE, x: 0.1, y: -0.75, scale: 0.7 },
+        { id: SPRUCE, x: -0.75, y: -0.7, scale: 0.55, odds: 0.7 },
+        { id: SPRUCE, x: 1.0, y: 0.35, scale: 0.6, odds: 0.6 },
+      ],
+    },
+    {
+      name: 'a tree the wind threw',
+      weight: 1.6,
+      fits: () => true,
+      pieces: [
+        { id: own('root_plate'), x: 0, y: 0, scale: 1.1 },
+        { id: own('log_lichen'), x: 0.72, y: 0.15, scale: 1.1 },
+        { id: DEAD, x: -0.55, y: -0.6, odds: 0.6 },
+        { id: SPRUCES, x: 0.5, y: -0.85, odds: 0.7 },
+        { id: own('hummock'), x: -0.5, y: 0.42 },
+      ],
+    },
   ],
   drifts: [
+    // groves: dark spruces close together, a larch among them, thinning out at the rim
+    {
+      of: [SPRUCE, SPRUCES, SPRUCE, SPRUCES, SPRUCE, LARCH],
+      mixed: true,
+      across: 7,
+      land: 0.17,
+      thick: 3,
+      where: (s) => (s.wood ? 1 : 0.8 + s.form * 0.8),
+      size: [0.7, 1.12],
+    },
     { of: [RED], across: 6, land: 0.1, thick: 5, where: (s) => 1 - Math.abs(s.form) },
     { of: [LICHEN], across: 5, land: 0.12, thick: 4, where: (s) => 0.2 + s.form * 1.8 },
     {

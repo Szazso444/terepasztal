@@ -4,6 +4,7 @@
  * under the spruces. In winter it lies under snow of its own: blown into ridges, bared on the
  * backs, blue in the hollows, with ice on the pools and the tracks of animals across it.
  */
+import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
 import type { LandBook, Layer, Spot, StrokeUse } from './ground';
 import { surfaceNoise } from '../terrainMaterials';
@@ -175,7 +176,7 @@ const MOSS: Ramp = [
     [62, 22, 32],
     [120, 42, 44],
     [184, 84, 60],
-    [206, 58, 48],
+    [190, 62, 52],
   ],
   WINE: Ramp = [
     [54, 28, 40],
@@ -186,7 +187,7 @@ const MOSS: Ramp = [
     [24, 46, 38],
     [58, 88, 56],
     [118, 140, 82],
-    [204, 58, 50],
+    [190, 62, 52],
   ],
   NEEDLES: Ramp = [
     [52, 38, 30],
@@ -194,9 +195,9 @@ const MOSS: Ramp = [
     [166, 128, 82],
   ],
   STONES: Ramp = [
-    [48, 58, 70],
-    [112, 122, 130],
-    [178, 184, 184],
+    [44, 54, 66],
+    [98, 108, 118],
+    [156, 164, 168],
     [190, 142, 78],
   ],
   SKY: Ramp = [
@@ -238,18 +239,31 @@ const hollow = (s: Spot) =>
   s.wood * 0.6 -
   (1 - s.calm) * 0.6 -
   0.62;
-/** The pools in them, a few steps across, some joined to a chain. */
-const pool = (s: Spot, more = 0) =>
-  Math.min(
-    (surfaceNoise(s.wx / 0.8, s.wy / 0.8, 2917) - 0.64 + more) * 4,
+/** Tiles to a square of the hollow that may hold one pool. */
+const POOL = 2.7;
+/**
+ * The pools in them: at most one to a square, a tile or two across and ragged, so that none can be
+ * taken for water one builds round. `more` widens them, tiles.
+ */
+const pool = (s: Spot, more = 0) => {
+  const cx = Math.floor(s.wx / POOL),
+    cy = Math.floor(s.wy / POOL),
+    r = 0.3 + 0.55 * hash2(cx, cy, 2917) + more,
+    dx = s.wx / POOL - cx - 0.38 - 0.24 * hash2(cx, cy, 2919),
+    dy = s.wy / POOL - cy - 0.38 - 0.24 * hash2(cx, cy, 2921),
+    // longer along the screen than up it
+    away = Math.hypot((dx - dy) * 0.6, (dx + dy) * 0.95) * POOL;
+  return Math.min(
+    (r - away + (surfaceNoise(s.wx / 0.6, s.wy / 0.6, 2923) - 0.5) * 0.9) * 2.4,
     (hollow(s) - 0.12) * 4,
     (s.calm - 0.7) * 5,
     // none where the river's own water is near
     0.6 - s.water * 6,
   );
+};
 /** What the bank between two levels wears: stones that came down, moss over its edge. */
 const bank: readonly StrokeUse[] = [
-  { shape: 'stone', share: (s) => 0.09 * s.slope, ramp: STONES, size: [0.6, 1.2] },
+  { shape: 'stone', share: (s) => 0.045 * s.slope, ramp: STONES, size: [0.6, 1.2] },
   { shape: 'moss', share: (s) => 0.3 * s.slope, ramp: MOSS, size: [0.8, 1.2] },
 ];
 
@@ -277,7 +291,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       surface: Material.Swamp,
       tone: autumn ? [104, 92, 58] : spring ? [96, 96, 66] : [76, 97, 74],
       grain: 0.5,
-      blades: 0.4,
+      blades: 0.12,
       body: [
         ...bank,
         {
@@ -397,7 +411,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       grain: 0.5,
       rim: -1.5,
       fray: 0.7,
-      lies: (s) => pool(s, spring ? 0.05 : 0),
+      lies: (s) => pool(s, spring ? 0.1 : 0),
       body: [{ shape: 'glint', share: 0.12, ramp: SKY, size: [0.7, 1.2], gather: 1.2 }],
     },
     {

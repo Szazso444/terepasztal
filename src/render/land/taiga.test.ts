@@ -55,7 +55,7 @@ describe('the cold country', () => {
         all += size;
       }
       expect(all, season).toBeGreaterThan(0);
-      expect(all / (n * n), season).toBeLessThan(0.05);
+      expect(all / (n * n), season).toBeLessThan(0.06);
       // tiles: far from the size of a lake one builds round
       expect(most * step * step, season).toBeLessThan(6);
     }
