@@ -49,6 +49,10 @@ export interface Spot {
   water: number;
   /** how near real water is: 1 on it, a half on the tile beside it, 0 from the second on */
   shore: number;
+  /** 1 on a tile of wood, 0 off it */
+  grove: number;
+  /** how far into the pool under a thing of the marsh it lies, 0 to 1 (wells.ts) */
+  well: number;
   /** grassland, and the red country */
   grass: number;
   mesa: number;
@@ -177,6 +181,18 @@ const BODY = [8, 4] as const,
   FIND = [30, 15] as const;
 /** How far (tiles) a stroke may take the ground of a point beside its foot, across an edge. */
 const STRAY = 0.34;
+
+/** How far into the nearest of `wells` (x, y, half width) world point (wx, wy) lies: 1 in its middle, 0 outside. */
+export function wellOf(wells: ArrayLike<number>, wx: number, wy: number) {
+  let most = 0;
+  for (let k = 0; k < wells.length; k += 3) {
+    const dx = wx - wells[k],
+      dy = wy - wells[k + 1],
+      d = (dx * dx + dy * dy) / (2.25 * wells[k + 2] * wells[k + 2]);
+    if (d < 1) most = Math.max(most, 1 - d);
+  }
+  return most;
+}
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -325,6 +341,19 @@ export class LandPainter {
     this.stroke(area, picture, lift, shows);
   }
 
+  /** The map's wells (wells.ts) that reach into the lattice, or none. */
+  private wellsNear() {
+    const { wells } = this.map,
+      out: number[] = [];
+    for (let k = 0; wells && k < wells.length; k += 3) {
+      const [x, y, r] = [wells[k], wells[k + 1], wells[k + 2] * 1.5];
+      if (x + r < this.i0 / NODES || y + r < this.j0 / NODES) continue;
+      if (x - r > (this.i0 + this.cols) / NODES || y - r > (this.j0 + this.rows) / NODES) continue;
+      out.push(wells[k], wells[k + 1], wells[k + 2]);
+    }
+    return out.length ? out : null;
+  }
+
   /** Works out the form, the surroundings and the ground of every lattice point. */
   private survey(lift: ((x: number, y: number) => number) | null) {
     const { map, cols, rows, levels } = this,
@@ -336,7 +365,7 @@ export class LandPainter {
       this.spots = Array.from({ length: n }, () => ({
         ...{ seed: 0, wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
-        shore: 0,
+        ...{ shore: 0, grove: 0, well: 0 },
       }));
     }
     // the kinds of land by tile, wide enough for the borders' wander and the look around
@@ -373,6 +402,14 @@ export class LandPainter {
       };
     for (let k = 0; k < tw * th; k++)
       banks[k] = sea(k) ? 1 : [k - 1, k + 1, k - tw, k + tw].some(sea) ? 0.5 : 0;
+    const groves = new Float32Array(tw * th),
+      wells = this.wellsNear();
+    for (let k = 0; k < tw * th; k++) {
+      const x = (k % tw) + tx0,
+        y = Math.floor(k / tw) + ty0;
+      if (x >= 0 && y >= 0 && x < mw && y < mh && map.terrain[y * mw + x] === Terrain.Forest)
+        groves[k] = 1;
+    }
     const shares = around(kinds, tw, th, KINDS.length, AROUND),
       read = (plane: Float32Array, x: number, y: number) => {
         const fx = Math.max(0, Math.min(tw - 1.001, x - tx0)),
@@ -405,6 +442,8 @@ export class LandPainter {
         Object.assign(s, swells(wx, wy));
         s.calm = read(calm, x, y);
         s.shore = read(banks, x, y);
+        s.grove = read(groves, x, y);
+        s.well = wells ? wellOf(wells, wx, wy) : 0;
         s.slope =
           lift && s.calm < 0.99
             ? Math.min(

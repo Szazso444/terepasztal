@@ -16,8 +16,8 @@
       },
       "pieces": [
         ["hut", 40, 0.3, "tall"],
-        ["walk_x", 31, 0.3, "small"],
-        ["walk_y", 31, 0.3, "small"],
+        ["walk_x", 31, 0.3, "tall"],
+        ["walk_y", 31, 0.3, "tall"],
         ["boat", 30, 0.3, "tall"],
         ["lantern", 12, 0.05, "tall"],
         ["nest", 25, 0.05, "trunk"],
@@ -112,7 +112,7 @@
       "boxes": {
         "dragonfly": [790, 832, 1002, 984]
       },
-      "pieces": [["dragonfly", 9, 0.38, "tall"]],
+      "pieces": [["dragonfly", 3.5, 0.38, "tall"]],
       "light": [1.5, 1.6, 1.55]
     }
   ],
@@ -126,5 +126,6 @@
     "boat": [0.42, 0.12],
     "nest": [0.12, 0.03],
     "hut": [0.36, 0.16]
-  }
+  },
+  "mirrored": ["walk_x", "walk_y"]
 }

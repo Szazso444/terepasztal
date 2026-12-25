@@ -137,9 +137,9 @@ const MOSS: Ramp = [
     [206, 186, 92],
   ],
   RUST: Ramp = [
-    [58, 34, 22],
-    [128, 78, 34],
-    [192, 130, 58],
+    [52, 42, 24],
+    [112, 86, 40],
+    [164, 130, 62],
   ],
   GOLD: Ramp = [
     [66, 56, 28],
@@ -156,11 +156,6 @@ const MOSS: Ramp = [
     [102, 90, 44],
     [132, 114, 56],
   ],
-  FELT_LIT: Ramp = [
-    [98, 98, 42],
-    [138, 134, 56],
-    [172, 162, 74],
-  ],
   FELT_DIM: Ramp = [
     [52, 70, 35],
     [82, 100, 47],
@@ -173,8 +168,8 @@ const MOSS: Ramp = [
   ],
   WEED: Ramp = [
     [62, 82, 32],
-    [100, 124, 46],
-    [142, 162, 62],
+    [92, 118, 46],
+    [130, 154, 62],
   ],
   WEED_OLD: Ramp = [
     [74, 66, 32],
@@ -197,14 +192,9 @@ const MOSS: Ramp = [
     [78, 62, 46],
     [142, 120, 90],
   ],
-  PEAT: Ramp = [
-    [20, 18, 14],
-    [54, 46, 30],
-    [98, 84, 54],
-  ],
   SNOW: Ramp = [
-    [138, 160, 190],
-    [204, 212, 222],
+    [168, 182, 196],
+    [212, 218, 222],
     [226, 230, 232],
   ],
   ICE: Ramp = [
@@ -225,15 +215,20 @@ const FULL: Readonly<Record<Mood, number>> = {
 /** Tiles to a square of the marsh that holds one hummock. */
 const HUMP = 1.12;
 /** How far up a hummock world point (wx, wy) lies: 0 between them, 1 on top of one. */
-export function hummock(wx: number, wy: number) {
+export function hummock(px: number, py: number) {
+  // their rims bend and break: none is an oval
+  const wx = px + (surfaceNoise(px / 0.62, py / 0.62, 2949) - 0.5) * 0.95,
+    wy = py + (surfaceNoise(px / 0.62 + 5.3, py / 0.62 - 2.7, 2951) - 0.5) * 0.95;
   const gx = Math.floor(wx / HUMP),
     gy = Math.floor(wy / HUMP);
   let up = 0;
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++) {
       const cx = gx + dx,
-        cy = gy + dy,
-        r = 0.36 + 0.3 * hash2(cx, cy, 2937),
+        cy = gy + dy;
+      // where one is missing the water lies wider
+      if (hash2(cx, cy, 2939) < 0.14) continue;
+      const r = 0.36 + 0.3 * hash2(cx, cy, 2937),
         a = wx / HUMP - cx - 0.12 - 0.76 * hash2(cx, cy, 2931),
         b = wy / HUMP - cy - 0.12 - 0.76 * hash2(cx, cy, 2933),
         // longer one way than the other, each its own way
@@ -252,9 +247,13 @@ export interface Lie {
   small: number;
 }
 /** How low the ground lies, its hummocks left out: above 0 water stands between them. */
-export const low = (s: Lie) => Math.min(0.6, 0.67 - s.big * 0.22 - s.mid * 0.62 - s.small * 0.34);
+export const low = (s: Lie) => Math.min(0.64, 0.72 - s.big * 0.22 - s.mid * 0.62 - s.small * 0.34);
 /** How deep the water is at a point, tiles of land left out: above 0 it is open. */
 export const depth = (s: Lie, wx: number, wy: number) => low(s) - hummock(wx, wy) * 1.3;
+
+/** How deep the pool under a thing of the marsh is, `well` (0 to 1) of the way into it. */
+export const wellDepth = (well: number, wx: number, wy: number) =>
+  well <= 0 ? -1 : well * 1.15 - 0.5 + (surfaceNoise(wx / 0.5, wy / 0.5, 2953) - 0.5) * 0.45;
 
 /** The most real water there may be near the marsh's own, and how unevenly its bank runs. */
 const SHORE = 0.3,
@@ -265,16 +264,19 @@ const SHORE = 0.3,
  */
 const open = (s: Spot, more: number, strip = 0) =>
   Math.min(
-    (depth(s, s.wx, s.wy) + more) * 2,
+    (Math.max(depth(s, s.wx, s.wy), wellDepth(s.well, s.wx, s.wy)) + more) * 2,
+    // a tree of the wood stands on its own ground
+    (0.42 - s.grove + strip) * 4,
     (s.calm - 0.72 + strip) * 5,
-    (SHORE - s.shore - WANDER * surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2943) + strip) * 4,
+    (SHORE + s.well * 0.3 - s.shore - WANDER * surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2943) + strip) *
+      4,
     (s.marsh - 0.42 + strip + (surfaceNoise(s.wx / 0.8, s.wy / 0.8, 2945) - 0.5) * 0.3) * 4,
   );
 /** Where a raft of duckweed floats. */
 const raft = (s: Spot) => s.mid * 0.8 - s.small * 0.7;
 /** The broad light: 1 in a wide stretch that lies to the sun, -1 in one of calm shade, some five tiles each. */
 const sunny = (s: Spot) =>
-  Math.max(-1, Math.min(1, (surfaceNoise(s.wx / 5, s.wy / 5, 2957) - 0.5) * 3.4 + s.mid * 0.3));
+  Math.max(-1, Math.min(1, (surfaceNoise(s.wx / 5, s.wy / 5, 2947) - 0.52) * 3.4 + s.mid * 0.3));
 const inside = (t: number) => Math.max(0, Math.min(1, t));
 
 /** What the bank between two levels wears: thick moss, so that the step shows. */
@@ -285,135 +287,130 @@ const bank: StrokeUse = {
   size: [0.8, 1.2],
 };
 
+/** 1 along the edge of the water, 0 a little way off it: where the kinds of plants grow into each other. */
+const margin = (s: Spot, more: number) => inside(1 - Math.abs(open(s, more)) * 1.6);
+
 function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
   const autumn = season === 'autumn',
     spring = season === 'spring',
     more = FULL[season],
-    grass = autumn ? GOLD : spring ? STRAW : SEDGE;
+    grass = autumn ? GOLD : spring ? STRAW : SEDGE,
+    /** what leans over the water from the bank: moss, and blades in it */
+    fringe: readonly StrokeUse[] = [
+      { shape: 'moss', share: (s) => 0.3 * margin(s, more), ramp: DEEP, size: [0.6, 1.25] },
+      { shape: 'sward', share: (s) => 0.3 * margin(s, more), ramp: MOSS, size: [0.8, 1.3] },
+    ];
   return [
     {
       // bog moss, quiet: the plain ground between what shows
       surface: Material.Swamp,
-      tone: autumn ? [94, 86, 42] : [84, 92, 42],
-      grain: 0.5,
-      blades: 0.15,
+      tone: autumn ? [94, 88, 44] : [84, 94, 43],
+      grain: 0.45,
       body: [
         bank,
-        { shape: 'moss', share: 0.2, ramp: DEEP, size: [0.7, 1.3], gather: 2.6 },
-        { shape: 'moss', share: 0.12, ramp: MOSS, size: [0.6, 1.2], gather: 1.9 },
-        { shape: 'sward', share: 0.1, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.2], gather: 2.4 },
+        ...fringe,
+        { shape: 'moss', share: 0.1, ramp: DEEP, size: [0.7, 1.4], gather: 3.4 },
+        { shape: 'sward', share: 0.1, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.2], gather: 2.8 },
       ],
       finds: [
-        { shape: 'felt', share: 0.55, ramp: autumn ? FELT_RUST : FELT, size: [0.6, 1.2] },
-        { shape: 'tuft', share: 0.14, ramp: grass, size: [0.8, 1.2], gather: 3 },
-        { shape: 'twig', share: 0.04, ramp: WOOD },
+        { shape: 'felt', share: 0.62, ramp: autumn ? FELT_RUST : FELT, size: [0.7, 1.4] },
+        { shape: 'twig', share: 0.03, ramp: WOOD },
       ],
     },
     {
-      // sedge where a wide rise lies to the sun
+      // sedge where a wide rise lies to the sun: gold in its heart, green toward its rim
       surface: Material.Grass,
-      tone: autumn ? [132, 106, 48] : spring ? [132, 120, 60] : [122, 120, 50],
-      grain: 0.5,
-      blades: 0.9,
-      rim: 0.5,
+      tone: autumn ? [122, 102, 48] : spring ? [122, 114, 58] : [110, 114, 48],
+      grain: 0.45,
+      blades: 0.6,
+      rim: 0.3,
       fray: 0.8,
       lies: (s) => sunny(s) * 1.6 + s.small * 0.3 - 0.36 - s.slope * 0.4,
       body: [
         bank,
-        { shape: 'sward', share: 0.42, ramp: grass, size: [0.8, 1.35] },
-        { shape: 'sward', share: 0.2, ramp: MOSS, size: [0.8, 1.2], gather: 1.5 },
-        { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.7, 1.1], gather: 1.4 },
+        {
+          shape: 'sward',
+          share: (s) => 0.55 * inside(sunny(s) * 1.8 - 0.7 + s.small * 0.5),
+          ramp: grass,
+          size: [0.8, 1.4],
+        },
+        ...fringe,
+        { shape: 'sward', share: 0.34, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.2] },
       ],
       finds: [
         {
           shape: 'tuft',
-          share: (s) => 0.7 * inside(sunny(s) * 2 - 0.6),
+          share: (s) => 0.75 * inside(sunny(s) * 2.2 - 1.05 + s.small * 0.5),
           ramp: grass,
-          size: [0.9, 1.4],
+          size: [0.9, 1.5],
         },
-        { shape: 'felt', share: 0.04, ramp: FELT_LIT, size: [0.4, 0.6] },
+        { shape: 'felt', share: 0.3, ramp: FELT, size: [0.6, 1], gather: 3 },
       ],
     },
     {
-      // the hummocks among the pools: deep moss, a little sedge on their tops
+      // moss among the pools, grown into broad quiet masses, a little sedge in one place or another
       surface: Material.Swamp,
-      tone: autumn ? [98, 84, 46] : [80, 98, 46],
-      grain: 0.4,
-      blades: 0.25,
-      rim: 0.6,
+      tone: autumn ? [92, 84, 45] : [76, 94, 44],
+      grain: 0.35,
+      rim: 0.3,
       fray: 0.8,
       lies: (s) => 0.7 - Math.max(0, sunny(s) + 0.2) * 2.6,
       body: [
-        { shape: 'moss', share: 0.2, ramp: autumn ? RUST : DEEP, size: [0.6, 1.4], gather: 1.7 },
-        { shape: 'moss', share: 0.14, ramp: MOSS, size: [0.6, 1], gather: 1.3 },
-        {
-          shape: 'sward',
-          share: (s) => 0.5 * inside(hummock(s.wx, s.wy) * 3 - 1.7),
-          ramp: autumn ? GOLD : MOSS,
-          size: [0.8, 1.2],
-        },
+        ...fringe,
+        { shape: 'moss', share: 0.12, ramp: autumn ? RUST : DEEP, size: [0.7, 1.5], gather: 2.6 },
       ],
       finds: [
-        {
-          shape: 'tuft',
-          share: (s) => 0.65 * inside(hummock(s.wx, s.wy) * 4 - 2.4),
-          ramp: grass,
-          size: [0.8, 1.3],
-        },
-        { shape: 'felt', share: 0.5, ramp: FELT_DIM, size: [0.45, 0.9] },
+        { shape: 'felt', share: 0.7, ramp: autumn ? FELT_RUST : FELT_DIM, size: [0.7, 1.4] },
+        { shape: 'tuft', share: 0.2, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.4], gather: 3.2 },
       ],
     },
     {
-      // the wet foot of it all, wider toward a shore: black peat, moss and tufts
+      // the wet foot of it all, wider toward a shore: peat under moss and tufts
       surface: Material.Bank,
-      tone: [54, 54, 34],
-      grain: 0.4,
-      rim: -0.3,
+      tone: [56, 62, 36],
+      grain: 0.35,
+      rim: -0.12,
       fray: 0.7,
-      lies: (s) => open(s, more + 0.1, 0.16),
+      lies: (s) => open(s, more + 0.09, 0.16),
       body: [
-        { shape: 'moss', share: 0.24, ramp: DEEP, size: [0.6, 1.1] },
-        { shape: 'sward', share: 0.22, ramp: DEEP, size: [0.8, 1.2] },
-        { shape: 'leaves', share: 0.06, ramp: PEAT, size: [0.6, 0.9] },
+        { shape: 'moss', share: 0.34, ramp: DEEP, size: [0.6, 1.2] },
+        { shape: 'sward', share: 0.3, ramp: DEEP, size: [0.8, 1.3] },
       ],
       finds: [
-        { shape: 'tuft', share: 0.24, ramp: autumn ? GOLD : MOSS, size: [0.7, 1.1], gather: 1.4 },
-        { shape: 'twig', share: 0.08, ramp: WOOD, size: [0.8, 1.2] },
+        { shape: 'tuft', share: 0.2, ramp: autumn ? GOLD : MOSS, size: [0.7, 1.2], gather: 1.9 },
+        { shape: 'twig', share: 0.05, ramp: WOOD, size: [0.8, 1.2] },
       ],
     },
     {
       // the water
       surface: Material.River,
-      tone: [36, 52, 45],
-      deep: [17, 36, 40],
-      mirror: autumn ? [104, 84, 44] : [84, 98, 48],
+      tone: [34, 52, 46],
+      deep: [17, 38, 42],
+      mirror: autumn ? [104, 88, 46] : [78, 98, 50],
       grain: 0.2,
-      rim: -0.9,
-      fray: 0.5,
+      rim: -0.5,
+      fray: 0.45,
       lies: (s) => open(s, more),
-      body: [{ shape: 'sheen', share: 0.16, ramp: SKY, size: [0.5, 1.3], gather: 2.1 }],
+      body: [
+        { shape: 'sward', share: (s) => 0.16 * margin(s, more), ramp: DEEP, size: [0.8, 1.3] },
+        { shape: 'sheen', share: 0.15, ramp: SKY, size: [0.5, 1.3], gather: 2.4 },
+      ],
       finds: [
-        {
-          shape: 'hassock',
-          share: 0.16,
-          ramp: autumn ? GOLD : SEDGE,
-          size: [0.5, 1.05],
-          gather: 2,
-        },
-        { shape: 'pads', share: spring ? 0.06 : 0.16, ramp: PADS, size: [0.8, 1.1], gather: 2.4 },
+        { shape: 'pads', share: spring ? 0.06 : 0.16, ramp: PADS, size: [0.8, 1.2], gather: 2.4 },
       ],
     },
     {
-      // duckweed closed over it: one smooth skin
+      // duckweed closed over it: one smooth skin that thins out into its leaves
       surface: Material.Swamp,
-      tone: autumn ? [98, 88, 40] : [84, 106, 42],
-      grain: 0.25,
-      rim: 0.15,
-      fray: 0.35,
+      tone: autumn ? [92, 86, 40] : [76, 100, 42],
+      grain: 0.2,
+      rim: 0,
+      fray: 0.8,
       lies: (s) =>
-        Math.min(open(s, more) - 0.3, raft(s) * 1.5 - (spring ? 0.7 : autumn ? 0.66 : 0.54)),
-      body: [{ shape: 'duckweed', share: 0.7, ramp: autumn ? WEED_OLD : WEED, size: [0.7, 1.2] }],
-      finds: [{ shape: 'pads', share: 0.08, ramp: PADS, size: [0.8, 1.1], gather: 3 }],
+        Math.min(open(s, more) - 0.34, raft(s) * 1.5 - (spring ? 0.7 : autumn ? 0.66 : 0.58)) -
+        s.well * 0.8,
+      body: [{ shape: 'duckweed', share: 0.6, ramp: autumn ? WEED_OLD : WEED, size: [0.7, 1.3] }],
+      finds: [{ shape: 'pads', share: 0.07, ramp: PADS, size: [0.8, 1.1], gather: 3 }],
     },
   ];
 }
@@ -422,7 +419,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
 const WHITE: readonly Layer[] = [
   {
     surface: Material.Snow,
-    tone: [204, 212, 222],
+    tone: [213, 218, 221],
     grain: 0.7,
     body: [
       { shape: 'moss', share: (s) => 0.1 + 0.2 * s.slope, ramp: SNOW, size: [0.8, 1.3] },
@@ -447,7 +444,7 @@ const WHITE: readonly Layer[] = [
   {
     // the blue foot of a drift by the ice
     surface: Material.Snow,
-    tone: [160, 180, 200],
+    tone: [182, 194, 204],
     grain: 0.5,
     rim: -0.4,
     lies: (s) => open(s, FULL.winter + 0.16),
@@ -470,11 +467,11 @@ const WHITE: readonly Layer[] = [
 ];
 
 /** The hummocks in the light. */
-const raise = (s: Spot) => hummock(s.wx, s.wy) * 0.6 * s.calm;
+const raise = (s: Spot) => hummock(s.wx, s.wy) * 0.8 * s.calm;
 /** The rises lie to the sun, the pools' country in one calm shade. */
 const broad = (s: Spot) => sunny(s) * 0.55 * s.calm;
 
 export const swamp: LandBook = (season) =>
   season === 'winter'
-    ? { layers: WHITE, light: 1, raise, sun: broad, shade: 0.7, snow: true }
+    ? { layers: WHITE, light: 0.65, raise, shade: 0.7, edge: 'drifts', snow: true }
     : { layers: bare(season), light: 1.5, raise, sun: broad, edge: 'grit', shade: 0.8 };

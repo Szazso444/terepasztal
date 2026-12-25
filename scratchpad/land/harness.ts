@@ -14,7 +14,7 @@ import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
 import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
-import * as marsh from '@src/render/land/places/swamp';
+import * as wells from '@src/render/land/wells';
 import * as under from '@src/render/land/under';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
@@ -161,7 +161,7 @@ async function world(seed: number, season: keyof typeof SEASON_FX, flat: number[
   shown = key;
   const fx = SEASON_FX[season];
   await send({
-    map: { ...m, props: undefined },
+    map: { ...m, props: undefined, wells: (wells as Any).wellsOf?.(m) },
     relief,
     version: ++version,
     tint: fx.ground,
@@ -202,7 +202,7 @@ const TUFT: Record<number, number[]> = {
   0: [172, 175, 84],
   1: [131, 145, 70],
   3: [139, 157, 116],
-  4: [128, 144, 88],
+  4: [112, 122, 56],
   7: [150, 156, 112],
 };
 
@@ -329,7 +329,7 @@ async function picture(args: string[]) {
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
           const palm = p.kind === 'palm',
-            own = (marsh as Any).marshPicture?.(map, x, y, p),
+            own = (wells as Any).marshPicture?.(map, x, y, p),
             field = (fieldTrees as Any).fieldTree?.(map, x, y, p);
           if (field) {
             things.push({ key: field.key, x: x + p.ox, y: y + p.oy, s: field.sy });
@@ -445,7 +445,7 @@ async function picture(args: string[]) {
     things.push(...grown.map((t) => ({ ...t, x: t.x + 1e-4 })));
     for (const q of things) {
       if (q.key.startsWith('land_under')) continue;
-      const wet = (marsh as Any).wetAt?.(map, q.x, q.y) && frame(`${q.key}_wet`);
+      const wet = (wells as Any).wetAt?.(map, q.x, q.y) && frame(`${q.key}_wet`);
       if (!q.key.includes('lime')) draw(`${q.key}${wet ? '_wet' : '_shade'}`, q);
       if (q.key.startsWith('dressing/') && frame(q.key))
         draw('dressing/shadow_soft', { ...q, s: frame(q.key).w / frame('dressing/shadow_soft').w });

@@ -689,6 +689,8 @@ export class Landscape {
       return false;
     }
   }
+  /** The pools under what stands in the marsh (land/wells.ts), where the map has places. */
+  wells: () => Float32Array | undefined = () => undefined;
   private sync(slots: readonly Slot[] = this.slots) {
     for (const { worker } of slots)
       worker.postMessage({
@@ -704,6 +706,7 @@ export class Landscape {
           waterSurface: this.map.waterSurface,
           flowDir: this.map.flowDir,
           feature: this.map.feature,
+          wells: this.wells(),
         },
         relief: this.relief,
         version: this.version,

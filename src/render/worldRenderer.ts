@@ -64,7 +64,7 @@ import { palmAt } from './isle';
 import { fieldTree } from './land/fieldTrees';
 import { MarshAir } from './land/marshAir';
 import { HIDE_REACH, lonely, placeNear } from './land/places';
-import { marshPicture } from './land/places/swamp';
+import { marshPicture, wellsOf } from './land/wells';
 import { Undergrowth } from './land/undergrowth';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
@@ -692,6 +692,7 @@ export class WorldRenderer {
       undefined,
       this.water !== null,
     );
+    this.landscape.wells = () => wellsOf(map);
     this.harvest = new HarvestHighlight(map, (x, y) => this.surfacePoint(x, y));
     this.buildingLife = new BuildingLife(this.atlas, this.objects, this.surfaces);
     this.ambient = new AmbientLife(this.atlas, this.objects, map, (x, y) => {

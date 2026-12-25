@@ -162,3 +162,36 @@ export function clumpOf(png, { cx, half, foot: [y0, fall], high }) {
     }
   return out;
 }
+
+/**
+ * What the water shows of a walk on posts, `<id>_wet`: under every column of the picture its shade, and
+ * the column itself upside down in broken flat pieces.
+ */
+export function mirroredOf(f) {
+  const { width: w, height: h, data } = f.png,
+    deep = 34,
+    png = new PNG({ width: w, height: h + deep });
+  png.data.fill(0);
+  for (let x = 0; x < w; x++) {
+    let foot = -1;
+    for (let y = h - 1; y >= 0 && foot < 0; y--) if (data[(y * w + x) * 4 + 3] > 150) foot = y;
+    if (foot < 0) continue;
+    for (let y = Math.max(0, foot - 16); y < foot + deep && y < h + deep; y++) {
+      const k = (y * png.width + x) * 4,
+        down = y - foot,
+        row = Math.floor(y / 3);
+      png.data.set([...DEEP, Math.round(150 * unit(1.25 - Math.max(0, down) / 14))], k);
+      if (down <= 0) continue;
+      const sx = Math.max(0, Math.min(w - 1, x + Math.round((lot(row, 21) - 0.5) * 5))),
+        i = (Math.max(0, foot - Math.round(down * 1.2)) * w + sx) * 4;
+      if (data[i + 3] < 150 || wave(x / 9 + row * 2.9, row + 40) < 0.2 + (down / deep) * 0.6)
+        continue;
+      png.data.set(
+        [0, 1, 2].map((c) => Math.round(SHOWN[c] * 0.45 + data[i + c] * 0.55)),
+        k,
+      );
+      png.data[k + 3] = Math.round(225 * (1 - down / deep));
+    }
+  }
+  return { ...f, key: `${f.key}_wet`, png: capPng(png).png };
+}

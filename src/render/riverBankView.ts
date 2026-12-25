@@ -22,7 +22,7 @@ import {
   type IslePiece,
 } from './isle';
 import { FAR_LAND, LOW_LAND, bookAt, placesFor } from './land/places';
-import { wetAt } from './land/places/swamp';
+import { wetAt } from './land/wells';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';

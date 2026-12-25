@@ -28,6 +28,8 @@
  * `"sunk": { "alder": [0.3, 0.04] }` sinks a foot, half so wide and deep (shares of the picture's width), to
  * the waterline and adds `<id>_wet`; `"clumps"` cuts a clump out of a painted belt (waterline.mjs).
  *
+ * `"mirrored": ["walk_x"]` adds `<id>_wet` to what stands over the water on posts: its shade and reflection.
+ *
  * `"legs": { "elk": [[0.39, 0.51, 0.66], ...] }` in pieces.json gives an animal its steps, `<id>_walk0` to
  * `_walk3`: per leg where it stands in the picture (from, to across, and where it begins from the top,
  * as shares of the picture), and each leg swings about that height.
@@ -43,7 +45,7 @@ import { packFrames } from './illustrated-sprites.mjs';
 import { cell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
-import { clumpOf, sunk } from './waterline.mjs';
+import { clumpOf, mirroredOf, sunk } from './waterline.mjs';
 
 const KINDS = ['small', 'tall', 'trunk', 'part'];
 /** Fewer texels than this that hang together, and the alpha a texel counts from: a speck. */
@@ -182,6 +184,7 @@ export function run(
       sheets,
       legs = {},
       sunk: feet = {},
+      mirrored = [],
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const items = sheets.flatMap(({ file, cells, boxes = {}, clumps = {}, light, pieces }) => {
     const painted = lit(PNG.sync.read(readFileSync(join(dir, file))), light),
@@ -205,6 +208,7 @@ export function run(
     const i = items.findIndex((f) => f.key === `${group}/${id}`);
     items.splice(i, 1, ...sunk(items[i], foot));
   }
+  for (const id of mirrored) items.push(mirroredOf(items.find((f) => f.key === `${group}/${id}`)));
   for (const [id, of] of Object.entries(legs))
     items.push(
       ...stepsOf(

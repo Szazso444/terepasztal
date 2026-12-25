@@ -3,16 +3,6 @@
  * belts along its edge, rotting trunks, and here and there what people and animals left: a hut on
  * stilts with its plank walk, a boat gone under, eel traps, a heron's nest, an otter at its fish.
  */
-import { hash2 } from '../../../engine/rng';
-import {
-  Biome,
-  Terrain,
-  climateAtIndex,
-  type GameMap,
-  type PropInstance,
-} from '../../../world/tiles';
-import { isTree } from '../../assetScale';
-import { swells } from '../ground';
 import { depth, low } from '../swamp';
 import type { PlaceBook, PlaceSpot } from '../places';
 
@@ -41,8 +31,11 @@ export const SWAMP_PLACES: PlaceBook = {
         { id: at('walk_y'), x: 0.06, y: 0.47 },
         { id: at('walk_y'), x: 0.06, y: 1.16 },
         { id: at('lantern'), x: 0.2, y: 1.27 },
+        { id: at('iris'), x: -0.42, y: 0.62 },
+        { id: at('sedge_small'), x: 0.5, y: 0.86 },
         { id: at('traps'), x: 0.8, y: 0.4 },
-        { id: at('cattail_wide'), x: 0.62, y: -0.72 },
+        { id: at('reeds_c'), x: 0.62, y: -0.72 },
+        { id: at('reeds_a'), x: 0.78, y: -0.6 },
         { id: at('reeds_b'), x: -0.62, y: 0.2 },
         { id: at('reeds_d'), x: -0.78, y: 0.36 },
         { id: at('alder'), x: -0.9, y: -0.9, odds: 0.7 },
@@ -61,7 +54,7 @@ export const SWAMP_PLACES: PlaceBook = {
         { id: at('lantern'), x: 1.16, y: 0.13 },
         { id: at('reeds_a'), x: -0.9, y: 0.44 },
         { id: at('iris'), x: 0.7, y: 0.5 },
-        { id: at('cattail_wide'), x: -0.2, y: -0.5 },
+        { id: at('reeds_b'), x: -0.2, y: -0.5 },
       ],
     },
     {
@@ -70,7 +63,10 @@ export const SWAMP_PLACES: PlaceBook = {
       fits: (s) => water(s),
       pieces: [
         { id: at('boat'), x: 0, y: 0 },
-        { id: at('cattail_wide'), x: -0.5, y: 0.05 },
+        { id: at('reeds_e'), x: -0.5, y: 0.0 },
+        { id: at('reeds_c'), x: -0.42, y: 0.16 },
+        { id: at('marigold'), x: -0.22, y: 0.3 },
+        { id: at('iris'), x: 0.46, y: 0.1 },
         { id: at('cattail'), x: 0.12, y: -0.55 },
         { id: at('duckweed'), x: 0.4, y: 0.5, scale: 0.8 },
         { id: at('traps'), x: 0.62, y: -0.3, odds: 0.5 },
@@ -112,6 +108,9 @@ export const SWAMP_PLACES: PlaceBook = {
         { id: at('cypress'), x: -0.5, y: 0.7, scale: 0.9, odds: 0.7 },
         { id: at('sedge'), x: 0.42, y: 0.3 },
         { id: at('marigold'), x: -0.42, y: 0.1 },
+        { id: at('marigold'), x: -0.3, y: 0.26, scale: 0.8 },
+        { id: at('iris'), x: 0.24, y: 0.36 },
+        { id: at('sedge_small'), x: -0.16, y: 0.34 },
         { id: at('stump_fungi'), x: 0.2, y: 0.85, odds: 0.6 },
         { id: at('willow_grey'), x: -0.8, y: -0.4, odds: 0.6 },
       ],
@@ -126,6 +125,8 @@ export const SWAMP_PLACES: PlaceBook = {
         { id: at('cypress'), x: 0.1, y: -0.7, scale: 1.05 },
         { id: at('duckweed'), x: -0.4, y: 0.5, scale: 0.9 },
         { id: at('sedge_small'), x: 0.35, y: 0.55 },
+        { id: at('iris'), x: 0.24, y: 0.32 },
+        { id: at('marigold'), x: -0.24, y: 0.24 },
       ],
     },
     {
@@ -137,6 +138,8 @@ export const SWAMP_PLACES: PlaceBook = {
         { id: at('deadtree_moss'), x: 0.7, y: -0.5, scale: 0.78, flip: true, odds: 0.7 },
         { id: at('log_rotten'), x: 0.15, y: 0.6 },
         { id: at('cattail'), x: -0.42, y: 0.15 },
+        { id: at('marigold'), x: -0.2, y: 0.24 },
+        { id: at('sedge'), x: 0.3, y: 0.2 },
         { id: at('frog'), x: -0.2, y: 0.75, odds: 0.6 },
       ],
     },
@@ -168,17 +171,19 @@ export const SWAMP_PLACES: PlaceBook = {
       where: drowned,
     },
     {
-      of: [at('cattail_wide'), at('cattail')],
-      across: 4,
-      land: 0.32,
-      thick: 4,
+      of: [at('cattail'), at('cattail_wide'), at('sedge_small')],
+      mixed: true,
+      size: [0.6, 1.15],
+      across: 5,
+      land: 0.18,
+      thick: 3,
       where: (s) => edge(s) * 1.3,
     },
     {
       of: [at('sedge'), at('sedge_small')],
       across: 4,
-      land: 0.4,
-      thick: 3.2,
+      land: 0.24,
+      thick: 3,
       size: [0.7, 1.15],
       mixed: true,
       where: (s) => 0.9 - low(s) * 0.6,
@@ -186,52 +191,10 @@ export const SWAMP_PLACES: PlaceBook = {
     {
       of: [at('iris'), at('marigold')],
       across: 5,
-      land: 0.26,
+      land: 0.2,
       thick: 5,
       where: (s) => edge(s) * 1.4,
     },
     { of: [at('alder'), at('willow_grey')], across: 5, land: 0.26, thick: 1.5, size: [0.75, 1.1] },
   ],
 };
-
-/** Whether map point (x, y) lies in the marsh's own water: none beside real water. */
-export function wetAt(map: GameMap, x: number, y: number) {
-  const tx = Math.round(x),
-    ty = Math.round(y),
-    i = ty * map.w + tx;
-  if (tx < 1 || ty < 1 || tx >= map.w - 1 || ty >= map.h - 1) return false;
-  if (map.terrain[i] !== Terrain.Grass || climateAtIndex(map, i) !== Biome.Swamp) return false;
-  for (const j of [i - 1, i + 1, i - map.w, i + map.w])
-    if (map.terrain[j] === Terrain.Water) return false;
-  const wx = x + map.originX,
-    wy = y + map.originY;
-  return depth(swells(wx, wy), wx, wy) > 0.04;
-}
-
-/** What the map's own reeds and dead trees are in the marsh, by the draw of their place. */
-const REEDS = ['cattail_wide', 'sedge', 'cattail', 'iris', 'reeds_c', 'sedge_small'].map(at),
-  SNAGS = ['deadtree_moss', 'stump_fungi', 'log_rotten', 'roots'].map(at);
-/** The picture of what the map set on tile (x, y), where that is in the marsh, or null. */
-export function marshPicture(map: GameMap, x: number, y: number, p: PropInstance) {
-  if (p.kind !== 'reeds' && p.kind !== 'deadtree') return null;
-  if (climateAtIndex(map, y * map.w + x) !== Biome.Swamp) return null;
-  const px = x + p.ox,
-    py = y + p.oy,
-    r = hash2(
-      Math.round((px + map.originX) * 16),
-      Math.round((py + map.originY) * 16),
-      map.seed + 3137,
-    );
-  // under the crown of a living tree a dead one would be one tangle with it
-  let shaded = false;
-  for (let dy = -1; dy <= 1 && !shaded; dy++)
-    for (let dx = -1; dx <= 1 && !shaded; dx++)
-      shaded = !!map.props
-        .get((y + dy) * map.w + x + dx)
-        ?.some(
-          (o) =>
-            o !== p && isTree(o.kind) && Math.hypot(x + dx + o.ox - px, y + dy + o.oy - py) < 1.3,
-        );
-  const list = p.kind === 'reeds' || shaded ? REEDS : SNAGS;
-  return { key: list[Math.floor(r * list.length)], scale: 0.8 + 0.35 * ((r * 11) % 1) };
-}

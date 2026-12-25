@@ -12,7 +12,7 @@ import type { Season } from '../../sim/weather';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import { parcelAt } from './meadows';
-import { wetAt } from './places/swamp';
+import { wetAt } from './wells';
 
 export interface UnderTone {
   /** the grass in the shade, and how much of it covers */

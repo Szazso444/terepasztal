@@ -32,8 +32,9 @@ import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
 import { PLAINS_PLACES } from './places/plains';
 import { STONE_PLACES } from './places/stone';
-import { SWAMP_PLACES, marshPicture } from './places/swamp';
+import { SWAMP_PLACES } from './places/swamp';
 import { TAIGA_PLACES } from './places/taiga';
+import { marshPicture } from './wells';
 
 /** What a table's rules are told of a tile. */
 export interface PlaceSpot {
@@ -359,7 +360,7 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
 }
 
 /** Whether a tree of the map's own stands so near (px, py) that the two would be one tangle. */
-function byTree(map: GameMap, px: number, py: number, apart: number) {
+function byTree(map: GameMap, px: number, py: number, apart: number, tall: boolean) {
   const x = Math.round(px),
     y = Math.round(py);
   for (let dy = -1; dy <= 1; dy++)
@@ -367,7 +368,7 @@ function byTree(map: GameMap, px: number, py: number, apart: number) {
       if (!inside(map, x + dx, y + dy)) continue;
       for (const p of map.props.get((y + dy) * map.w + x + dx) ?? [])
         if (
-          (isTree(p.kind) || p.kind === 'deadtree') &&
+          (p.kind === 'deadtree' ? !tall : isTree(p.kind)) &&
           Math.hypot(x + dx + p.ox - px, y + dy + p.oy - py) < apart
         )
           return true;
@@ -377,7 +378,13 @@ function byTree(map: GameMap, px: number, py: number, apart: number) {
 /** The marsh's own things keep clear of the trees of the map: the tall ones farther than the low. */
 const tangled = (map: GameMap, id: string, px: number, py: number) =>
   id.startsWith('land_swamp/') &&
-  byTree(map, px, py, HIDES.test(id) || /stump|log_|roots/.test(id) ? 0.95 : 0.4);
+  byTree(
+    map,
+    px,
+    py,
+    /hut/.test(id) ? 0.6 : HIDES.test(id) || /stump|log_|roots/.test(id) ? 0.95 : 0.4,
+    HIDES.test(id),
+  );
 
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {

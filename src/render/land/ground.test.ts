@@ -71,7 +71,7 @@ describe('the ground of the open land', () => {
     const spot: Spot = {
       ...{ seed: 5, wx: 3, wy: 4, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
       ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0 },
-      shore: 0,
+      ...{ shore: 0, grove: 0, well: 0 },
     };
     for (const [material, book] of LANDS)
       for (const season of SEASONS) {

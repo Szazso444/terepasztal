@@ -30,7 +30,7 @@ export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number,
   [Material.Grass, [152, 162, 70]],
   [Material.Forest, [131, 145, 70]],
   [Material.Taiga, [139, 157, 116]],
-  [Material.Swamp, [128, 144, 88]],
+  [Material.Swamp, [112, 122, 56]],
   [Material.Rock, [150, 156, 112]],
   [TALL_GRASS, [158, 146, 84]],
 ];

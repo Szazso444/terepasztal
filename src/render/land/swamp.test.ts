@@ -9,8 +9,8 @@ import { Material } from '../landscapeModel';
 import { swells, type Spot } from './ground';
 import { MarshAir, MOST, flightOf, mistOf, poolOn, type MarshNow } from './marshAir';
 import { placesFor } from './places';
-import { marshPicture, wetAt } from './places/swamp';
 import { swamp } from './swamp';
+import { marshPicture, wellsOf, wetAt } from './wells';
 
 const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
   seed: 5,
@@ -18,7 +18,7 @@ const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
   wy,
   ...swells(wx, wy),
   ...{ sand: 0, wood: 0, cold: 0, marsh: 1, stone: 0, water: 0, grass: 0, mesa: 0 },
-  ...{ calm: 1, slope: 0, shore: 0 },
+  ...{ calm: 1, slope: 0, shore: 0, grove: 0, well: 0 },
   ...more,
 });
 const STILL: number[] = [Material.River, Material.Ice];
@@ -145,7 +145,12 @@ describe('what moves in the marsh', () => {
     expect(a.run(now({ hour: 0, night: 1 }))[2]).toBeGreaterThan(2);
     expect(a.run(now({ hour: 0, night: 1 }), false)).toEqual([0, 0, 0]);
     expect(a.count()).toBeLessThanOrEqual(
-      MOST.mist * 2 + MOST.rings * 3 + MOST.flies * 2 + MOST.wisps * 3 + MOST.lamps * 3,
+      MOST.mist * 2 +
+        MOST.rings * 3 +
+        MOST.flies * 2 +
+        MOST.wisps * 3 +
+        MOST.lamps * 3 +
+        MOST.glints,
     );
     expect(air(() => false).run(now({ hour: 0, night: 1 }))).toEqual([0, 0, 0]);
     for (const season of SEASONS) {
@@ -203,5 +208,16 @@ describe("the marsh's pictures", () => {
           expect(map.terrain[j]).not.toBe(Terrain.Water);
       }
     expect(n).toBeGreaterThan(20);
+  });
+
+  it('has water under every hut, landing, boat and nest', () => {
+    const map = generateMap(4242, { w: 128, h: 128 }),
+      wells = wellsOf(map);
+    expect(wells.length).toBeGreaterThan(6);
+    let open = 0;
+    for (let k = 0; k < wells.length; k += 3)
+      if (wetAt(map, wells[k] - map.originX, wells[k + 1] - map.originY)) open++;
+    // all but what stands beside a river, whose own bank stays
+    expect(open / (wells.length / 3)).toBeGreaterThan(0.6);
   });
 });
