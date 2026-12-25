@@ -30,7 +30,18 @@ const BOUND: Readonly<Record<string, string>> = {
   gate_y: 'dressing/fence_gate_B',
   worn: 'land_plains/worn_spot',
   stack: 'dressing/haystack_round',
+  corner: 'land_forest/shrub_haw',
+  ring: 'land_plains/worn_ring',
+  shade: 'land_forest/oak_c',
+  trough: 'dressing/log_trough_A',
+  rick: 'dressing/hay_rick',
 };
+/** With the pictures' full names. */
+const named = (b: Bound): PlacePiece => ({
+  ...b,
+  id: BOUND[b.id],
+  ...(b.tied && { tied: BOUND[b.tied] }),
+});
 const planned = new WeakMap<readonly Bound[], readonly PlacePiece[]>();
 
 export const PLAINS_PLACES: PlaceBook = {
@@ -44,7 +55,7 @@ export const PLAINS_PLACES: PlaceBook = {
     const list = p && boundsOf(seed, p).get(tileKey(wx, wy));
     if (!list) return [];
     let out = planned.get(list);
-    if (!out) planned.set(list, (out = list.map((b) => ({ ...b, id: BOUND[b.id] }))));
+    if (!out) planned.set(list, (out = list.map(named)));
     return out;
   },
   places: [
@@ -234,17 +245,17 @@ export const PLAINS_PLACES: PlaceBook = {
     // thistles and molehills on what is grazed
     {
       of: ['land_plains/thistle'],
-      across: 4,
-      land: 0.16,
-      thick: 1.6,
-      size: [0.7, 1],
+      across: 3,
+      land: 0.05,
+      thick: 3,
+      size: [0.6, 1.05],
       where: (s) => (parcelAt(s.seed, s.wx, s.wy, -0.6)?.use === 'pasture' ? 1 : 0),
     },
     {
       of: ['land_plains/molehills'],
       across: 5,
-      land: 0.08,
-      thick: 1.2,
+      land: 0.04,
+      thick: 2,
       size: [0.6, 0.8],
       where: (s) => (parcelAt(s.seed, s.wx, s.wy, -0.6)?.use === 'pasture' ? 1 : 0),
     },

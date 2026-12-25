@@ -40,8 +40,8 @@ const PLACE_BIRDS = 9;
 export const MAX_FLYERS = 56;
 const BIRD_Z = 1e7;
 /** World px from one bird of a V to the next, along its course and across it: each is seen by itself. */
-const BEHIND = 23,
-  BESIDE = 26;
+const BEHIND = 17,
+  BESIDE = 17;
 /** Where a bird's shadow lies from it, world px: close by, so that each is read with its own. */
 const SHADE_X = 9,
   SHADE_Y = 15;
@@ -97,6 +97,23 @@ const SHADOW_SIZE: Record<BirdSpecies, number> = {
   heron: 1.1,
 };
 
+/**
+ * The birds that are painted (tools/land-sprites.mjs plains), seen from above with the head up: the
+ * picture is turned to where they fly, and the wings drawn in for the beat. The width of a duck
+ * against the goose it is drawn as.
+ */
+const PAINTED_BIRDS: Readonly<Partial<Record<BirdSpecies, readonly [string, number, string?]>>> = {
+  goose: ['land_plains/fly_goose', 1],
+  duck: ['land_plains/fly_goose', 0.72],
+  crane: ['land_plains/fly_heron', 1.05],
+  heron: ['land_plains/fly_heron', 0.9],
+  stork: ['land_plains/fly_stork', 1],
+  crow: ['land_plains/fly_raven', 0.9, 'land_plains/fly_raven_beat'],
+  buzzard: ['land_plains/fly_hawk', 1.1],
+};
+/** How far the wings come in at the bottom of a beat, a share of their span. */
+const DRAWN_IN = 0.34;
+
 /** The textures and anchors of every species, looked up once. */
 export class BirdArt {
   private readonly textures = new Map<BirdSpecies, Texture[]>();
@@ -105,6 +122,21 @@ export class BirdArt {
 
   /** Point sprite `s` at a bird of `species` flying (vx, vy), at moment `frame` of its beat. */
   pose(s: Sprite, species: BirdSpecies, vx: number, vy: number, frame: number) {
+    const painted = PAINTED_BIRDS[species];
+    if (painted && this.atlas.has(painted[0])) {
+      const [key, size, beat] = painted,
+        down =
+          frame === GLIDE_FRAME ? 0 : 0.5 - 0.5 * Math.cos((frame / FLAP_FRAMES) * Math.PI * 2),
+        info = this.atlas.get(beat && down > 0.6 ? beat : key);
+      if (s.texture !== info.texture) {
+        s.texture = info.texture;
+        s.anchor.set(info.anchorX, info.anchorY);
+      }
+      s.rotation = Math.atan2(vy, vx) + Math.PI / 2;
+      s.scale.set(size * (1 - DRAWN_IN * (beat && down > 0.6 ? 1 - down : down)), size);
+      return;
+    }
+    s.rotation = 0;
     let t = this.textures.get(species);
     if (!t) {
       t = [];
@@ -341,7 +373,7 @@ export class BirdFlocks {
     b.shadow.visible = shade;
     if (shade) {
       b.shadow.position.set(hx, hy);
-      b.shadow.scale.set(SHADOW_SIZE[species] * 1.2);
+      b.shadow.scale.set(SHADOW_SIZE[species] * 0.8);
       // (a bird this high up blurs it: darker, a flock looked like soot on a wall)
       b.shadow.alpha = 0.26 * this.alpha;
     }
@@ -418,8 +450,9 @@ export class BirdFlocks {
       b.side += (p.side * BESIDE - b.side) * ease;
       b.phase += b.rate * dt;
       const k = f.order[i],
-        along = -b.back + Math.sin(this.t * 0.7 + k * 1.9) * 2.5,
-        across = b.side + Math.sin(this.t * 0.9 + k * 2.7) * 2;
+        // no two keep the same distance
+        along = -b.back + Math.sin(this.t * 0.7 + k * 1.9) * 2.5 + (hash2(k, slot, 61) - 0.5) * 13,
+        across = b.side + Math.sin(this.t * 0.9 + k * 2.7) * 2 + (hash2(k, slot, 67) - 0.5) * 9;
       this.draw(
         b,
         f.species,

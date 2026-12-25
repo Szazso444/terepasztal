@@ -6,8 +6,10 @@
 import { hash2 } from '../engine/rng';
 import { Material } from './landscapeModel';
 
-/** Stroke width of a tuft blade in world pixels. */
-export const TUFT_WIDTH = 0.65;
+/** How wide a blade is seen, world px. */
+export const TUFT_LINE = 0.65;
+/** How wide its quad is: the rim over the line itself is for its soft edge (grassWind.ts). */
+export const TUFT_WIDTH = 1.7;
 
 /** The four blades of a tuft: [x0, x1, tip height as a share of the tuft length]. Start at y = 0. */
 export const TUFT_BLADES: readonly (readonly [number, number, number, number])[] = [
@@ -21,6 +23,9 @@ export const TUFT_BLADES: readonly (readonly [number, number, number, number])[]
 export const TALL_GRASS = 100;
 /** Blades longer than this against a meadow's are those of tall grass. */
 export const TALL_FROM = 2;
+/** The same for deep green grass, on which the meadow's yellow blades looked like scratches. */
+export const LUSH_GRASS = 101;
+export const LUSH_FROM = 1.15;
 
 /**
  * The colour of the tufts on each ground (`Material`): a lighter tone of that ground. On the cool
@@ -33,6 +38,7 @@ export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number,
   [Material.Swamp, [128, 144, 88]],
   [Material.Rock, [150, 156, 112]],
   [TALL_GRASS, [158, 146, 84]],
+  [LUSH_GRASS, [106, 134, 58]],
 ];
 export const TUFT_ALPHA = 0.66;
 
@@ -60,8 +66,9 @@ export function buildTuftMeshes(
   tint: number,
   left = 0,
   top = 0,
+  width = TUFT_WIDTH,
 ): TuftMesh[] {
-  const half = TUFT_WIDTH / 2;
+  const half = width / 2;
   return TUFT_COLOURS.map(([ground, base]) => {
     let tufts = 0;
     for (let i = 0; i + 3 < grass.length; i += 4) if (grass[i + 3] === ground) tufts++;

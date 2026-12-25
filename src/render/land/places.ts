@@ -97,6 +97,8 @@ export interface PlacePiece {
    * them gives way this one is the end, and smaller
    */
   row?: readonly (readonly [number, number])[];
+  /** it stands only between its neighbours: with one of them gone this is put there instead, or nothing */
+  tied?: string;
   /** how often it is there, 1 when left out */
   odds?: number;
 }
@@ -348,6 +350,10 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     }));
 }
 
+/** Whether tile (x, y) lies before a place, toward the camera, near enough for a tree on it to hide it. */
+export const hidesPlace = (map: GameMap, x: number, y: number) =>
+  BEFORE.some(([dx, dy]) => inside(map, x - dx, y - dy) && !!placeAt(map, x - dx, y - dy));
+
 /** What people use, and how far round it, in tiles, the ground is worn. */
 const WORN: readonly [RegExp, number][] = [
   [/kiln|\/hut/, 1.15],
@@ -391,7 +397,11 @@ export function placeNear(map: GameMap, x: number, y: number) {
 }
 
 /** The grass a plough leaves round a field, with stalks of grain gone astray in it. */
-const BALK = 'land_under/uncut';
+const BALK = 'land_under/uncut',
+  /** what else comes up in it, now and then */
+  BALK_OTHER = ['banks/poppies', 'land_plains/grass_silver', 'land_plains/yarrow'] as readonly (
+    string | undefined
+  )[];
 const grain = (map: GameMap, x: number, y: number) =>
   inside(map, x, y) && !!map.props.get(y * map.w + x)?.some((p) => p.kind === 'wheat');
 /**
@@ -411,15 +421,18 @@ function balkAt(map: GameMap, x: number, y: number): IslePiece[] {
   ].forEach(([dx, dy], side) => {
     if (grain(map, x + dx, y + dy)) return;
     const roll = (k: number) => hash2(wx * 5 + k, wy * 5 - k, map.seed + 3089 + side);
-    for (let k = 0; k < 2; k++) {
-      // now and then the grain itself comes to the edge
-      if (roll(k) < 0.14) continue;
-      const along = (k - 0.5) * 0.52 + (roll(3 + k) - 0.5) * 0.3,
-        off = 0.36 + 0.13 * roll(6 + k);
+    for (let k = 0; k < 3; k++) {
+      const along = (k - 1) * 0.33 + (roll(3 + k) - 0.5) * 0.3,
+        ax = x + (dx ? 0 : along),
+        ay = y + (dy ? 0 : along),
+        // it runs on for a tile or two, thins out and stops: there the grain itself comes to the edge
+        n = surfaceNoise((ax + map.originX) / 1.15, (ay + map.originY) / 1.15, map.seed + 3093),
+        off = 0.28 + 0.2 * roll(6 + k);
+      if (n < 0.44) continue;
+      const other = BALK_OTHER[Math.floor(roll(15 + k) * 14)];
       out.push({
-        ...{ id: BALK, foam: false, scale: 0.55 + 0.4 * roll(9 + k) },
-        x: x + dx * off + (dx ? 0 : along),
-        y: y + dy * off + (dy ? 0 : along),
+        ...{ id: other ?? BALK, foam: false, x: ax + dx * off, y: ay + dy * off },
+        scale: (0.42 + 0.9 * (n - 0.44) + 0.42 * roll(9 + k)) * (other ? 1.1 : 1),
         ...(roll(12 + k) < 0.5 && { flip: true }),
         ...(side > 1 && { flat: true }),
       });
@@ -516,17 +529,18 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
           );
         }),
       ),
-    clear = (id: string, px: number, py: number, list: readonly IslePiece[]) =>
+    clear = (id: string, px: number, py: number, list: readonly IslePiece[], under = false) =>
       list.every(
         (o) =>
           o === undefined || o.flat || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
       ) &&
-      props.every((p) => {
-        if (lonely(map, x, y, p)) return true;
-        return (
-          Math.hypot(x + p.ox - px, y + p.oy - py) >= roomOf(id) + (isTree(p.kind) ? 0.16 : 0.08)
-        );
-      });
+      (under ||
+        props.every((p) => {
+          if (lonely(map, x, y, p)) return true;
+          return (
+            Math.hypot(x + p.ox - px, y + p.oy - py) >= roomOf(id) + (isTree(p.kind) ? 0.16 : 0.08)
+          );
+        }));
 
   // whether something is built, laid or paved within the table's clear ground round a tile
   const reach = book.clear ?? 0,
@@ -566,12 +580,31 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
         crowded(tx, ty)
       );
     };
+    const gone = ([wx, wy]: readonly [number, number]) =>
+        !free(wx - map.originX, wy - map.originY, 0.05),
+      underTree = (px: number, py: number) => {
+        for (let ty = y - 1; ty <= y + 1; ty++)
+          for (let tx = x - 1; tx <= x + 1; tx++)
+            if (
+              inside(map, tx, ty) &&
+              map.props
+                .get(ty * map.w + tx)
+                ?.some((q) => isTree(q.kind) && Math.hypot(tx + q.ox - px, ty + q.oy - py) < 0.75)
+            )
+              return true;
+        return false;
+      };
     for (const p of plan) {
       const px = p.x - map.originX,
         py = p.y - map.originY;
-      if (!free(px, py, 0.05) || (!p.flat && !clear(p.id, px, py, near))) continue;
-      const { id, flip, flat } = p,
-        scale = (p.scale ?? 1) * (p.row?.some(broken) ? 0.66 : 1);
+      // a hedge grows on under a tree of the map's; the rest gives way to it
+      if (!free(px, py, 0.05) || (!p.flat && !clear(p.id, px, py, near, !!p.row))) continue;
+      const ends = !!p.row?.some(broken),
+        loose = p.tied !== undefined && (ends || !!p.row?.some(gone) || underTree(px, py));
+      if (loose && !p.tied) continue;
+      const { flip, flat } = p,
+        id = loose ? p.tied! : p.id,
+        scale = loose ? (ends ? 0.66 : 1) : (p.scale ?? 1) * (ends ? 0.66 : 1);
       out.push({
         id,
         x: px,

@@ -29,8 +29,6 @@ for i, (rx, ry, k) in enumerate([(200, 108, 9), (222, 120, 8), (190, 104, 14), (
         v = v - t * u
     d = np.hypot(u, v) + (noise(C, 9 * k) - 0.5) * 0.36 + (noise(C, 2 * k) - 0.5) * 0.36
     tone = noise(C, 6 * k) * 0.55 + noise(C, 2 * k) * 0.45 - np.clip(d - 0.55, 0, 1) * 0.7
-    # broad clusters, not grains
-    tone = tone[:: k // 2, :: k // 2].repeat(k // 2, 0).repeat(k // 2, 1)[:C, :C]
     q = np.digitize(tone, [0.32, 0.47, 0.6])
     out = np.zeros((C, C, 4), 'uint8')
     out[..., :3] = EARTH[q]

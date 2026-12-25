@@ -6,7 +6,7 @@
 import { Material } from '../landscapeModel';
 import type { LandBook, Spot, StrokeUse } from './ground';
 import { surfaceNoise } from '../terrainMaterials';
-import { bloomAt, edgeOf, parcelAt, pathAt, tallAt } from './meadows';
+import { bloomAt, edgeOf, hoovesAt, parcelAt, pathAt, tallAt } from './meadows';
 import { defineStroke, type Ramp, type RGB } from './strokes';
 
 /** Tall grass gone to seed: a stand of long blades with pale heads, bent a little to the right. */
@@ -180,9 +180,10 @@ function shortAt(s: Spot) {
   const p = parcelAt(s.seed, s.wx, s.wy);
   return p && (p.use === 'hay' || p.use === 'pasture') ? edgeOf(p, s.wx, s.wy) : -1;
 }
-/** On the rows a hay parcel was mown in: above 0 where the hay lies. */
+/** Above 0 on the rows of a hay parcel, where the hay lies, and where a herd has cropped its pasture. */
 function rowAt(s: Spot) {
   const p = parcelAt(s.seed, s.wx, s.wy);
+  if (p?.use === 'pasture') return hoovesAt(s.seed, s.wx, s.wy).cropped * 1.6;
   if (!p || p.use !== 'hay') return -1;
   const in1 = edgeOf(p, s.wx, s.wy) - 0.35;
   // a row to a tile, a little out of line
@@ -192,6 +193,7 @@ function rowAt(s: Spot) {
     Math.cos(v * Math.PI * 2) * 0.7 - 0.12 + (surfaceNoise(s.wx * 0.9, s.wy * 0.9, 5449) - 0.5),
   );
 }
+const grazed = (s: Spot) => parcelAt(s.seed, s.wx, s.wy)?.use === 'pasture';
 /**
  * How far the edge of a broad ground strays from the form's own lines, which run straight for tiles on
  * end: bays and headlands of two sizes.
@@ -199,6 +201,9 @@ function rowAt(s: Spot) {
 const wander = (s: Spot, own: number) =>
   (surfaceNoise(s.wx / 2.1 + own, s.wy / 2.1 - own, s.seed + 5461) - 0.5) * 1.15 +
   (surfaceNoise(s.wx / 0.8 - own, s.wy / 0.8 + own, s.seed + 5463) - 0.5) * 0.6;
+/** `much` with the wander on it, which is left out where it could change nothing. */
+const strayed = (s: Spot, own: number, much: number) =>
+  much < -2.2 ? -1.4 : much > 2.4 ? 1.6 : much + wander(s, own);
 /**
  * How near the cold country is, 0 to 1: its share of the land about falls off within a tile, its root
  * reaches over three.
@@ -207,7 +212,12 @@ const chill = (s: Spot) => (s.cold < 0.004 ? 0 : Math.sqrt(s.cold));
 /** Where the cold country is near: `steep` times that less `from`, strayed; nowhere without it. */
 const nearCold = (s: Spot, steep: number, from: number, strayed: number) => {
   const c = chill(s);
-  return c ? c * steep - from + strayed * Math.min(1, c * 4) : -1.5;
+  return c
+    ? c * steep -
+        from +
+        (strayed + (surfaceNoise(s.wx / 3.4, s.wy / 3.4, s.seed + 5467) - 0.5) * 4.6) *
+          Math.min(1, c * 3)
+    : -1.5;
 };
 /** What grows only on open, level grassland: how much of the point is that, below 0 where it is not. */
 const open = (s: Spot) => Math.min(s.grass * 4 - 2.4, s.calm * 3 - 1.2, 1);
@@ -274,7 +284,7 @@ export const plains: LandBook = (season) => {
         grain: 0.5,
         blades: 0.12,
         lies: (s) =>
-          s.form * 1.9 + wander(s, 3.7) + s.sand * 1.5 - s.wood * 1.4 - chill(s) * 3.2 - 0.95,
+          strayed(s, 3.7, s.form * 1.9 + s.sand * 1.5 - s.wood * 1.4 - chill(s) * 3.2 - 0.95),
         rim: 0.7,
         body: [
           { shape: 'sward', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
@@ -294,14 +304,17 @@ export const plains: LandBook = (season) => {
         blades: 0.1,
         long: 1.4,
         lies: (s) =>
-          -s.form * 2 +
-          wander(s, 9.1) +
-          s.water * 1.1 +
-          s.marsh * 1.2 +
-          s.wood * 1.3 +
-          s.cold * 0.3 -
-          s.sand * 2 -
-          0.6,
+          strayed(
+            s,
+            9.1,
+            -s.form * 2 +
+              s.water * 1.1 +
+              s.marsh * 1.2 +
+              s.wood * 1.3 +
+              s.cold * 0.3 -
+              s.sand * 2 -
+              0.6,
+          ),
         body: [
           { shape: 'sward', share: 0.42, ramp: LUSH, size: [0.9, 1.3] },
           { shape: 'leaves', share: 0.12, ramp: DOCK, size: [0.6, 0.9], gather: 1.4 },
@@ -332,8 +345,8 @@ export const plains: LandBook = (season) => {
           { shape: 'leaves', share: 0.07, ramp: DOCK, size: [0.4, 0.6], gather: 1.6, cover: 0.7 },
         ],
         finds: [
-          { shape: 'tuft', share: 0.07, ramp: LUSH, size: [0.6, 0.8], gather: 2 },
-          { shape: 'daisies', share: stray * 1.4, ramp: heads([238, 232, 214]), gather: 2.6 },
+          { shape: 'tuft', share: 0.05, ramp: LUSH, size: [0.6, 0.85], gather: 4 },
+          { shape: 'daisies', share: stray, ramp: heads([238, 232, 214]), gather: 4.5 },
         ],
       },
       {
@@ -345,7 +358,15 @@ export const plains: LandBook = (season) => {
         rim: summer ? 0.8 : 0.4,
         lies: (s) => Math.min(rowAt(s), open(s)),
         body: summer
-          ? [{ shape: 'hay', share: 0.8, ramp: STRAW, size: [0.7, 0.9] }]
+          ? [
+              { shape: 'hay', share: (s) => (grazed(s) ? 0 : 0.8), ramp: STRAW, size: [0.7, 0.9] },
+              {
+                shape: 'sward',
+                share: (s) => (grazed(s) ? 0.8 : 0),
+                ramp: SHORT,
+                size: [0.45, 0.65],
+              },
+            ]
           : [{ shape: 'sward', share: 0.4, ramp: SHORT, size: [0.5, 0.7] }],
       },
       {
@@ -356,7 +377,7 @@ export const plains: LandBook = (season) => {
         blades: 0.1,
         fray: 1.5,
         rim: 0,
-        lies: (s) => nearCold(s, 4.6, 0.6, wander(s, 5.3) * 1.5),
+        lies: (s) => nearCold(s, 4.6, 0.25, wander(s, 5.3) * 1.5),
         body: [
           { shape: 'sward', share: 0.4, ramp: COOL, size: [0.8, 1.2] },
           { shape: 'sward', share: 0.16, ramp: MEADOW, size: [0.8, 1.1], gather: 1.2, cover: 0.8 },
@@ -371,7 +392,7 @@ export const plains: LandBook = (season) => {
         grain: 0.7,
         fray: 1.5,
         rim: 0.5,
-        lies: (s) => nearCold(s, 4.2, 1.7, wander(s, 12.7) * 3),
+        lies: (s) => nearCold(s, 4.2, 2, wander(s, 12.7) * 2),
         body: [
           { shape: 'moss', share: 0.34, ramp: PAD, size: [0.6, 1] },
           { shape: 'leaves', share: 0.34, ramp: autumn ? HEATH_RED : HEATH, size: [0.6, 0.95] },
@@ -419,7 +440,13 @@ export const plains: LandBook = (season) => {
         fray: 0.8,
         lies: (s) =>
           Math.max(
-            Math.min((0.17 - pathAt(s.seed, s.wx, s.wy)) * 5, open(s)),
+            Math.min(
+              Math.max(
+                (0.17 - pathAt(s.seed, s.wx, s.wy)) * 5,
+                hoovesAt(s.seed, s.wx, s.wy).bare * 6,
+              ),
+              open(s),
+            ),
             s.small * 0.6 + s.sand * 2.4 - s.wood * 2 - s.water - 1.4 - (1 - s.calm),
           ),
         body: [

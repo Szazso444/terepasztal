@@ -67,10 +67,20 @@ function makeParcel(seed: number, cx: number, cy: number): Parcel | null {
     along: roll(8) < 0.5,
   };
 }
+/** The square last asked for, and its parcel: the next point asked about is nearly always in it. */
+const last = { seed: NaN, cx: 0, cy: 0, p: null as Parcel | null };
 /** The parcel world point (wx, wy) lies in, or within `margin` tiles of, or null. */
 export function parcelAt(seed: number, wx: number, wy: number, margin = 0): Parcel | null {
   // a parcel keeps a tile off the edge of its square, so a point's own square is all it can be in
-  const p = parcelIn(seed, Math.floor((wx + 0.5) / PARCELS), Math.floor((wy + 0.5) / PARCELS));
+  const cx = Math.floor((wx + 0.5) / PARCELS),
+    cy = Math.floor((wy + 0.5) / PARCELS);
+  if (cx !== last.cx || cy !== last.cy || seed !== last.seed) {
+    last.p = parcelIn(seed, cx, cy);
+    last.seed = seed;
+    last.cx = cx;
+    last.cy = cy;
+  }
+  const { p } = last;
   return p && edgeOf(p, wx, wy) > -margin ? p : null;
 }
 /** How far world point (wx, wy) is inside parcel `p`, tiles; below 0 outside. */
@@ -125,11 +135,33 @@ export interface InBloom {
 const none: InBloom = { deep: -1, bloom: 0 };
 /** What flowers at world point (wx, wy): a parcel's own flowers, else the wild meadow's. */
 export function bloomAt(seed: number, wx: number, wy: number): InBloom {
+  // each kind of flower asks for the same point
+  if (wx !== bloomed.wx || wy !== bloomed.wy || seed !== bloomed.seed) {
+    bloomed.is = flowersAt(seed, wx, wy);
+    bloomed.wx = wx;
+    bloomed.wy = wy;
+    bloomed.seed = seed;
+  }
+  return bloomed.is;
+}
+const bloomed = { seed: NaN, wx: 0, wy: 0, is: none };
+function flowersAt(seed: number, wx: number, wy: number): InBloom {
   const p = parcelAt(seed, wx, wy, 0.3);
-  if (p)
-    return p.use === 'flowers'
-      ? { deep: Math.min(1, edgeOf(p, wx, wy) * 0.9 - 0.12), bloom: p.bloom }
-      : none;
+  if (p) {
+    if (p.use === 'flowers')
+      return { deep: Math.min(1, edgeOf(p, wx, wy) * 0.9 - 0.12), bloom: p.bloom };
+    if (p.use !== 'pasture') return none;
+    // what the beasts leave along the foot of the two far hedges, in lengths
+    const foot = Math.min(wx - p.x0, wy - p.y0) + 0.36;
+    if (foot > 1.9) return none;
+    return {
+      deep:
+        0.62 -
+        Math.abs(foot - 0.75) * 0.95 +
+        (surfaceNoise(wx / 1.9, wy / 1.9, seed + 5317) - 0.56) * 1.9,
+      bloom: p.bloom,
+    };
+  }
   const m = meadowIn(seed, Math.floor(wx / MEADOWS), Math.floor(wy / MEADOWS));
   if (!m) return none;
   // bent and torn, so that no meadow is an oval
@@ -175,6 +207,114 @@ export function tallAt(seed: number, wx: number, wy: number, form: number) {
   return Math.max(-1, Math.min(belt * 8, there * 7, off * 1.6 - 0.2));
 }
 
+/** The four sides of a parcel: along x or not, where the line is, from, to. A side meets the next. */
+const sidesOf = (p: Parcel): readonly (readonly [boolean, number, number, number])[] => [
+  [true, p.y0 - 0.36, p.x0 - 0.4, p.x1 - 0.6],
+  [false, p.x1 - 0.64, p.y0 - 0.4, p.y1 - 0.6],
+  [true, p.y1 - 0.64, p.x0 - 0.4, p.x1 - 0.6],
+  [false, p.x0 - 0.36, p.y0 - 0.4, p.y1 - 0.6],
+];
+/** The steps of side `n`'s hedge: how many, where each stands, and which one is a gate (-1: none). */
+function stepsOf(seed: number, p: Parcel, n: number) {
+  const [along, line, from, to] = sidesOf(p)[n],
+    count = Math.round((to - from) / HEDGE_STEP),
+    at = (k: number): readonly [number, number] => {
+      const t = from + ((to - from) * k) / count;
+      return along ? [t, line] : [line, t];
+    },
+    trod = Array.from({ length: count + 1 }, (_, k) => pathAt(seed, ...at(k)) < 0.55),
+    ways = trod.filter(Boolean).length,
+    way = trod.indexOf(true),
+    // one gate on a side toward the camera, and one or none across from it; a trodden path that
+    // comes through square has the gate itself
+    main = 1 + (p.own % 2),
+    has = n === main || (n === (main + 2) % 4 && p.own % 5 < 3),
+    gate = ways
+      ? ways === 1 && way > 0 && way < count
+        ? way
+        : -1
+      : has
+        ? 2 + Math.floor(hash2(p.own + n * 31, 1, 5407) * Math.max(1, count - 3))
+        : -1;
+  return { along, count, at, gate, open: (k: number) => k === gate || trod[k] };
+}
+
+/** How a grazed parcel is used: its gate, the trough, the tree the beasts lie under, their middle. */
+export interface Pasture {
+  gate: readonly [number, number];
+  trough: readonly [number, number];
+  tree: readonly [number, number];
+  herd: readonly [number, number];
+}
+const pastures = new WeakMap<Parcel, Pasture>();
+export function pastureOf(seed: number, p: Parcel): Pasture | null {
+  if (p.use !== 'pasture') return null;
+  let out = pastures.get(p);
+  if (!out) {
+    const roll = (k: number) => hash2(p.own, k, 5419),
+      w = p.x1 - p.x0,
+      h = p.y1 - p.y0,
+      point = (u: number, v: number) => [p.x0 - 0.5 + u * w, p.y0 - 0.5 + v * h] as const,
+      main = 1 + (p.own % 2),
+      { at, gate, count } = stepsOf(seed, p, main),
+      g = at(gate > 0 ? gate : count >> 1),
+      herd = point(0.5 + roll(1) * 0.08, 0.5 + roll(2) * 0.08),
+      // the trough to one side of the way in, the tree at the back, where it hides nobody
+      side = roll(3) < 0.5;
+    out = {
+      gate: g,
+      herd,
+      trough: main === 1 ? point(0.78, side ? 0.74 : 0.3) : point(side ? 0.74 : 0.3, 0.78),
+      tree: side ? point(0.3, 0.26) : point(0.26, 0.32),
+    };
+    pastures.set(p, out);
+  }
+  return out;
+}
+/** Distance of (x, y) from the line a to b. */
+function fromLine(x: number, y: number, a: readonly number[], b: readonly number[]) {
+  const dx = b[0] - a[0],
+    dy = b[1] - a[1],
+    t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t);
+}
+/**
+ * What hooves have done to a pasture at world point (wx, wy): `bare` above 0 on the way from the gate
+ * to the trough and on to the tree and round both, `cropped` above 0 where the herd grazes it down.
+ */
+export function hoovesAt(seed: number, wx: number, wy: number) {
+  // the ground's painter asks for one point several times running
+  if (wx === asked.wx && wy === asked.wy && seed === asked.seed) return asked.is;
+  asked.wx = wx;
+  asked.wy = wy;
+  asked.seed = seed;
+  const p = parcelAt(seed, wx, wy, 0.6),
+    q = p && pastureOf(seed, p);
+  if (!q) return (asked.is = untrodden);
+  const n = surfaceNoise(wx / 1.3, wy / 1.3, seed + 5421) - 0.5,
+    x = wx + n * 0.9,
+    y = wy - n * 0.7,
+    way = Math.min(fromLine(x, y, q.gate, q.trough), fromLine(x, y, q.trough, q.tree) + 0.06),
+    round = Math.min(
+      Math.hypot(wx - q.trough[0], wy - q.trough[1]) - 0.36,
+      Math.hypot(wx - q.tree[0], wy - q.tree[1]) - 0.4,
+      Math.hypot(wx - q.gate[0], wy - q.gate[1]) - 0.22,
+    ),
+    bare = 0.2 - Math.min(way, round),
+    cropped =
+      1 -
+      Math.hypot(wx - q.herd[0] + n * 2.4, wy - q.herd[1] - n * 2.1) /
+        (Math.min(p.x1 - p.x0, p.y1 - p.y0) * 0.36),
+    // the small breaks of an edge only near one
+    m =
+      Math.abs(bare) < 0.2 || Math.abs(cropped) < 0.4
+        ? surfaceNoise(wx / 0.45, wy / 0.45, seed + 5423) - 0.5
+        : 0;
+  return (asked.is = { bare: bare + m * 0.22, cropped: cropped + m * 0.3 });
+}
+const untrodden = { bare: -1, cropped: -1 };
+const asked = { seed: NaN, wx: 0, wy: 0, is: untrodden };
+
 /** A thing of the parcels at a world point: its picture without the group, and which way round. */
 export interface Bound {
   id: string;
@@ -185,6 +325,8 @@ export interface Bound {
   flat?: boolean;
   /** its neighbours in a hedge: where one of them has to give way, the hedge thins out here */
   row?: readonly (readonly [number, number])[];
+  /** it stands only between its neighbours: with one of them gone this is put there instead, or nothing */
+  tied?: string;
 }
 /** Tiles from one bush of a hedge to the next, and how small the last one before a gap is. */
 const HEDGE_STEP = 0.82,
@@ -201,57 +343,72 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
       if (list) list.push(b);
       else out.set(key, [b]);
     };
-  const sides: [boolean, number, number, number][] = [
-      // along x or y, where the line is, from, to; the sides after each other share a corner
-      [true, p.y0 - 0.36, p.x0 - 0.4, p.x1 - 0.6],
-      [false, p.x1 - 0.64, p.y0 - 0.4, p.y1 - 0.6],
-      [true, p.y1 - 0.64, p.x0 - 0.4, p.x1 - 0.6],
-      [false, p.x0 - 0.36, p.y0 - 0.4, p.y1 - 0.6],
-    ],
-    // one side of a hay or flower parcel may have fallen: open ground goes on there. Beasts are kept in
-    fallen = p.use === 'pasture' ? -1 : Math.floor(hash2(p.own, 3, 5405) * 7);
-  sides.forEach(([along, line, from, to], n) => {
-    if (n === fallen) return;
+  // one side of a hay or flower parcel may have fallen: open ground goes on there. Beasts are kept in
+  const fallen = p.use === 'pasture' ? -1 : Math.floor(hash2(p.own, 3, 5405) * 7);
+  for (let n = 0; n < 4; n++) {
+    if (n === fallen) continue;
     const roll = (k: number) => hash2(p.own + n * 31, k, 5407),
-      count = Math.round((to - from) / HEDGE_STEP),
-      gate = 1 + Math.floor(roll(1) * Math.max(1, count - 2)),
-      at = (k: number) => {
-        const t = from + ((to - from) * k) / count;
-        return along ? ([t, line] as const) : ([line, t] as const);
-      },
-      // the trodden path goes through, and there is a gate or a stile
-      open = (k: number) => k === gate || pathAt(seed, ...at(k)) < 0.55,
+      { along, count, at, gate, open } = stepsOf(seed, p, n),
+      hedge = along ? 'hedge_x' : 'hedge_y',
       // the ends of the side meet the next ones, unless that one has fallen
       first = along ? 3 : 0,
       last = along ? 1 : 2;
     for (let k = 0; k <= count; k++) {
       const [x, y] = at(k),
         r = roll(5 + k);
-      if (open(k)) {
-        if (pathAt(seed, x, y) < 0.55) continue;
-        put({ id: 'worn', x, y, scale: 0.8, flat: true });
-        if (along) put({ id: n ? 'stile' : 'gate_x', x, y });
-        else put({ id: 'gate_y', x, y });
+      if (k === gate) {
+        const row = [at(k - 1), at(k + 1)];
+        put({ id: 'worn', x, y, scale: 0.8, flat: true, row, tied: '' });
+        put({
+          id: along ? (n ? 'stile' : 'gate_x') : 'gate_y',
+          ...{ x, y, row },
+          tied: hedge,
+          scale: along && n ? 0.92 : 1.2,
+        });
         continue;
       }
+      if (open(k)) continue;
       const end =
           (k > 0 && k - 1 !== gate && open(k - 1)) ||
           (k < count && k + 1 !== gate && open(k + 1)) ||
           (k === 0 && fallen === first) ||
           (k === count && fallen === last),
         row = [k - 1, k + 1].filter((q) => q >= 0 && q <= count && !open(q)).map(at),
-        size = end ? THIN : 1;
-      if (r < 0.1) put({ id: 'rose', x, y, scale: 1.05 * size, row });
-      else if (r < 0.15 && !end) put({ id: 'tree_young', x, y, scale: 1.15 });
-      else if (r < 0.19) put({ id: 'broom', x, y, scale: size, row });
-      else
-        put({
-          id: along ? 'hedge_x' : 'hedge_y',
-          ...{ x, y, row },
-          scale: (0.86 + 0.24 * roll(40 + k)) * size,
-        });
+        size = end ? THIN : 1,
+        post = Math.abs(k - gate) === 1 && gate > 0;
+      // the hedge comes right up to the posts
+      if (post) {
+        const [gx, gy] = at(gate);
+        put({ id: hedge, x: x + (gx - x) * 0.1, y: y + (gy - y) * 0.1, row, scale: 1.02 });
+      } else if (r < 0.1) {
+        put({ id: hedge, x, y, row, scale: 0.8 * size });
+        put({ id: 'rose', x, y, scale: 0.9 * size, row });
+      } else if (r < 0.15 && !end && k && k < count) {
+        // a young tree in the hedge, not in its place
+        put({ id: hedge, x, y, row, scale: 0.9 });
+        put({ id: 'tree_young', x, y, scale: 1.15 });
+      } else if (r < 0.19) {
+        put({ id: hedge, x, y, row, scale: 0.8 * size });
+        put({ id: 'broom', x, y, scale: 0.85 * size, row });
+      } else put({ id: hedge, ...{ x, y, row }, scale: (0.9 + 0.2 * roll(40 + k)) * size });
     }
-  });
+    // a bush closes the corner this side shares with the one after it
+    const next = (n + 1) % 4,
+      end = n === 0 || n === 1 ? count : 0;
+    if (next !== fallen && !open(end)) {
+      const [x, y] = at(end);
+      put({ id: 'corner', x, y, scale: 0.95 + 0.25 * roll(3), row: [at(end ? end - 1 : 1)] });
+    }
+  }
+  const used = pastureOf(seed, p);
+  if (used) {
+    const [tx, ty] = used.tree,
+      [ux, uy] = used.trough;
+    put({ id: 'ring', x: tx, y: ty, scale: 0.9, flat: true });
+    put({ id: 'shade', x: tx, y: ty, scale: 1.35 });
+    put({ id: 'trough', x: ux, y: uy });
+    if (hash2(p.own, 9, 5419) < 0.6) put({ id: 'rick', x: ux - 0.55, y: uy - 0.6 });
+  }
   if (p.use === 'hay')
     // stacks stand between the rows, in one half of the parcel
     for (let k = 0; k < 7; k++) {

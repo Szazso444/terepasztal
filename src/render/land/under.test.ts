@@ -6,6 +6,7 @@ import type { AtlasRegistry } from '../../engine/atlas';
 import { SEASONS } from '../../sim/weather';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type PropKind } from '../../world/tiles';
+import { hidesPlace } from './places';
 import { fieldTree } from './fieldTrees';
 import { TREE, UNDER, underOf } from './under';
 import { Undergrowth } from './undergrowth';
@@ -77,8 +78,10 @@ describe('the trees of open grassland', () => {
           t = fieldTree(map, x, y, p)!;
         expect(forest.frames).toHaveProperty([t.key]);
         expect(fieldTree(map, x, y, p)).toEqual(t);
-        // a mown parcel leaves the grass standing round it
-        expect(t.key).toMatch(TREE);
+        // before a hut or a fold a bush stands instead; a mown parcel leaves the grass standing round
+        // every tree
+        if (hidesPlace(map, x, y)) expect(t.key).toContain('/shrub_');
+        else expect(t.key).toMatch(TREE);
         seen.set(t.kind, (seen.get(t.kind) ?? 0) + 1);
         sizes.add(Math.round(t.sy * 20));
       }

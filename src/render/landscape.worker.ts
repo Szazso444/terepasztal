@@ -52,7 +52,7 @@ import { hash2 } from '../engine/rng';
 import { Biome, Terrain, climateAtIndex } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
-import { TALL_FROM, TALL_GRASS } from './grassTufts';
+import { LUSH_FROM, LUSH_GRASS, TALL_FROM, TALL_GRASS } from './grassTufts';
 import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { POOL_SIZE, ShadePainter } from './land/shade';
@@ -806,7 +806,14 @@ self.onmessage = async (event: MessageEvent) => {
         const long = land.long(tx, ty),
           length = (1.6 + hash2(ix, iy, 17) * 1.5) * long;
         if (tx >= x - 0.5 && ty >= y - 0.5 && tx < x + w - 0.5 && ty < y + h - 0.5)
-          tufts.push(sx, sy, length, long > TALL_FROM ? TALL_GRASS : material);
+          tufts.push(
+            ...[sx, sy, length],
+            long > TALL_FROM
+              ? TALL_GRASS
+              : long > LUSH_FROM && material === Material.Grass
+                ? LUSH_GRASS
+                : material,
+          );
       }
     // Small stones are baked into the same terrain image, never spawned as objects.
     for (let iy = Math.floor((y + oy - 0.7) / 0.4); iy <= Math.ceil((y + h + oy + 0.7) / 0.4); iy++)
@@ -1178,7 +1185,7 @@ let snowed = 0;
 const SNOW_CAP = [220, 225, 228];
 /** How much of red, green and blue the snow's own hollows lose, and the ground at its far edge. */
 const SNOW_SHADE = [0.2, 0.14, 0.05],
-  EDGE_SHADE = [0.36, 0.3, 0.18],
+  EDGE_SHADE = [0.2, 0.16, 0.09],
   SNOW_RIM = [0.2, 0.13, 0.03];
 /**
  * Ice lies high, where the height light lifts it by a quarter: its texture keeps under the cap, a
@@ -1202,7 +1209,7 @@ function winterSnow(wx: number, wy: number, cover: number, form = 0, torn = 0) {
     surfaceNoise(wx * 7, wy * 7, 655) * 0.18;
   // the noise gathers round its middle
   const deep =
-    (cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form - 0.075 * torn) / (torn ? 0.045 : 0.07);
+    (cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form - 0.075 * torn) / (torn ? 0.062 : 0.07);
   winterRim = cover < 0.99 ? 1 - unit(deep - 0.75) : 0;
   return unit((deep - 0.3) / 0.4);
 }

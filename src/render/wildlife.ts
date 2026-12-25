@@ -253,7 +253,10 @@ export class Wildlife {
 
   private create(key: number, home: Home): Group {
     const animals: Animal[] = [];
+    let hinds = 0;
     membersOf(home.kind, home.seed).forEach((who, i) => {
+      // the painted one has her fawn beside her: twice in one herd it is seen to be the same picture
+      if (who === 'hind' && hinds++ && this.atlas.has('land_forest/doe')) return;
       // its own spot, within a tile and a half of the home; one with no room stays away
       const at = this.spot(
         home.kind,
@@ -708,6 +711,7 @@ export class Wildlife {
         a.s.texture = f.t;
         a.s.anchor.set(f.x, f.y);
         a.s.scale.set(1);
+        a.s.rotation = 0;
         a.shown = key;
       }
     }

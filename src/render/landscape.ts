@@ -8,7 +8,7 @@ import {
   type Renderer,
   type TextureSource,
 } from 'pixi.js';
-import { buildTuftMeshes, joinTufts } from './grassTufts';
+import { TUFT_LINE, buildTuftMeshes, joinTufts } from './grassTufts';
 import { GrassWind } from './grassWind';
 import type { Season } from '../sim/weather';
 import type { WindState } from '../sim/wind';
@@ -746,7 +746,7 @@ export class Landscape {
     }
     if (!grass) return;
     const bends = this.gpu?.type === RendererType.WEBGL && typeof document !== 'undefined';
-    const meshes = buildTuftMeshes(grass, tint, left, top),
+    const meshes = buildTuftMeshes(grass, tint, left, top, bends ? undefined : TUFT_LINE),
       field = bends ? joinTufts(meshes) : null;
     if (field) details.addChild(this.grass.mesh(field));
     else for (const m of meshes) if (m.indices.length) details.addChild(this.grass.still(m));

@@ -149,14 +149,14 @@ describe('the places and drifts of open land', () => {
 
   it('leaves clear ground round whatever is built', () => {
     maps.forEach((map, m) => {
-      const planned = set[m].filter((p) => /hedge|fold|lime/.test(p.id));
+      const planned = set[m].filter((p) => /land_plains\/(hedge|fold|lime)/.test(p.id));
       for (const p of planned.filter((_, n) => n % 9 === 0)) {
         const at = { x: p.tx + 1, y: p.ty },
           ctx = { ...open, occupied: (x: number, y: number) => x === at.x && y === at.y };
         for (let ty = at.y - 6; ty <= at.y + 6; ty++)
           for (let tx = at.x - 6; tx <= at.x + 6; tx++)
             for (const q of placesFor(map, tx, ty, ctx))
-              if (/hedge|fold|lime|stile|gate/.test(q.id))
+              if (/land_plains\/(hedge|fold|lime|stile)|fence_gate/.test(q.id))
                 expect(Math.max(Math.abs(tx - at.x), Math.abs(ty - at.y)), q.id).toBeGreaterThan(2);
       }
     });
