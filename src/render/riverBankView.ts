@@ -10,6 +10,7 @@ import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
 import { isTree } from './assetScale';
 import { Floaters, floats, type FloatHost } from './boatView';
+import { standing } from './cutout';
 import { seaCovers } from './edgeCoast';
 import {
   clearOfSpots,
@@ -133,12 +134,13 @@ const BURNS: Readonly<
 > = {
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
+  'land_mesa/adit_y': { x: -0.5, y: -18, tint: 0xffc36a, glow: 0.22, pool: 1.7 },
   'land_mesa/camp': { x: -5, y: -5, tint: 0xff9a3c, glow: 0.42, pool: 2 },
-  'land_mesa/mine': { x: -2.5, y: -12, tint: 0xffc36a, glow: 0.22, pool: 1.7 },
+  'land_mesa/adit_x': { x: 0.5, y: -18, tint: 0xffc36a, glow: 0.22, pool: 1.7 },
 };
 /** What of a land's own things stays in the far view. */
 const FAR_LAND =
-  /^land_mesa\/(hoodoo|towers|scrub|juniper|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|saguaro|twisted|bleached)/;
+  /^land_mesa\/(hoodoo|towers|scrub|juniper|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|adit|rock_tower|stand|saguaro|twisted|bleached)/;
 /** A flame's light sinks by up to this share as it flickers, and how fast. */
 const FLICKER = 0.24;
 /** How bright the two are at deep night. */
@@ -334,8 +336,7 @@ export class RiverBanks {
   private sprite(key: string, at: { x: number; y: number }, parent: Container, scale = 1) {
     if (!this.host.atlas.has(key)) return null;
     const f = this.host.atlas.get(key);
-    const s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
+    const s = standing(f);
     s.position.set(Math.round(at.x), Math.round(at.y));
     if (scale !== 1) s.scale.set(scale);
     s.cullable = true;

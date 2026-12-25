@@ -18,16 +18,11 @@ const m = (
 export const MESA_SITES: readonly Site[] = [
   {
     name: 'mine',
-    odds: 0.9,
+    odds: 0.95,
     lush: [0, 1],
     whole: 1,
     wall: true,
-    pieces: [
-      m('mine', 0, -0.38, { scale: 0.9 }),
-      m('ore_cart', -0.04, 0.56, { scale: 0.9 }),
-      m('red_stones', 0.85, 0.72, { scale: 0.9 }),
-      m('red_boulders', -0.95, 0.42, { scale: 0.62 }),
-    ],
+    pieces: [m('adit_x', 0, -0.12), m('ore_cart', -0.125, 0.66, { scale: 0.86 })],
   },
   {
     name: 'water stop',
@@ -69,6 +64,7 @@ export const MESA_SITES: readonly Site[] = [
     or: [
       [m('towers_a', 0, 0), m('straw_c', -0.9, 0.75), m('sage_wide', 1.05, 0.35)],
       [m('towers_b', 0, 0), m('scrub_c', 1.1, 0.5), m('grass_wide', -1.0, 0.45)],
+      [m('rock_tower', 0, 0), m('straw_a', 1.2, 0.35), m('scrub_d', -1.1, 0.55)],
       [m('hoodoo_tall', 0, 0), m('straw_d', 0.75, 0.3), m('red_stones', -0.15, 0.7)],
     ],
   },
@@ -79,7 +75,7 @@ export const MESA_SITES: readonly Site[] = [
     whole: 1,
     pieces: [
       m('camp', 0.1, 0.1),
-      m('red_boulders', -0.85, -0.55, { scale: 0.9 }),
+      m('blocks_a', -0.85, -0.55),
       m('saguaro_old', 0.55, -0.85),
       m('straw_a', -0.95, 0.55),
       m('scrub_b', 1.15, -0.15),
@@ -93,13 +89,17 @@ export const MESA_SITES: readonly Site[] = [
     pieces: [
       m('bleached_juniper', -0.25, -0.3),
       m('skull', 0.4, 0.35, { scale: 1.1 }),
-      m('red_stones', -0.55, 0.45, { scale: 0.9 }),
+      m('tuft_a', -0.55, 0.45),
+      m('blocks_b', 1.3, -1.25),
+      m('stand_b', -1.35, -1.1),
     ],
     or: [
       [
         m('bleached_low', 0.2, -0.3),
         m('skull', -0.35, 0.45, { scale: 1.1 }),
-        m('grass_wide', 0.75, 0.2),
+        m('tuft_c', 0.75, 0.2),
+        m('stand_c', -1.3, -1.2),
+        m('blocks_c', 1.35, 1.2),
       ],
     ],
   },
@@ -129,8 +129,8 @@ export const MESA_SITES: readonly Site[] = [
     lush: [0.2, 1],
     whole: 1,
     pieces: [
-      m('saguaro_old', 0, -0.1),
-      m('saguaro_tall', 0.75, -0.5),
+      m('saguaro_giant', 0, -0.1),
+      m('saguaro_arm', 0.75, -0.5, { scale: 0.85 }),
       m('saguaro_stand', -0.85, 0.05, { scale: 0.92 }),
       m('saguaro_thick', 0.4, 0.35),
       m('saguaro_young', 0.95, 0.1, { scale: 0.8 }),
@@ -154,7 +154,7 @@ export const MESA_SITES: readonly Site[] = [
         m('twisted_juniper', 0, 0),
         m('juniper_tall', -0.95, -0.4, { flip: true, scale: 0.85 }),
         m('scrub_e', 0.75, 0.45),
-        m('red_boulders', 0.85, -0.6, { scale: 0.7 }),
+        m('blocks_c', 0.95, -0.7),
       ],
     ],
   },
@@ -165,7 +165,7 @@ export const MESA_SITES: readonly Site[] = [
     whole: 1,
     pieces: [
       m('tilted_block', 0, 0),
-      m('red_boulders', 0.8, -0.4, { scale: 0.85 }),
+      m('blocks_c', 0.95, -0.5),
       m('straw_d', -0.7, 0.4),
       m('red_stones', 0.45, 0.6),
     ],
@@ -176,6 +176,51 @@ export const MESA_SITES: readonly Site[] = [
     lush: [0, 0.8],
     whole: 1,
     pieces: [m('red_ledge', 0, 0), m('cacti_c', 0.85, 0.35), m('straw_b', -0.7, 0.55)],
+  },
+  // the tables have life of their own, a few loose groups each, bare rock between
+  {
+    name: 'on the table',
+    odds: 0.9,
+    lush: [0, 0.3],
+    whole: 1,
+    high: true,
+    many: 5,
+    pieces: [m('stand_a', 0, 0), m('tuft_a', 1.0, 0.45), m('mat_d', -0.6, 0.5)],
+    or: [
+      [m('blocks_a', 0, 0), m('tuft_c', -0.95, 0.35)],
+      [m('stand_c', 0, 0), m('tuft_b', -1.0, -0.2), m('mat_e', 0.35, 0.35)],
+      [m('tuft_b', 0, 0), m('saguaro_arm_m', 0.45, -0.35, { scale: 0.8 }), m('mat_d', 0.1, 0.1)],
+      [m('stand_b', 0, 0), m('blocks_c', 1.05, 0.5)],
+    ],
+  },
+  // and so has the plain: large, small, middling, and nothing at all for a long way
+  {
+    name: 'on the plain',
+    odds: 0.85,
+    lush: [0, 0.12],
+    whole: 1,
+    low: true,
+    many: 5,
+    pieces: [
+      m('stand_a', 0, 0),
+      m('saguaro_tall', -0.95, -0.35, { scale: 1.05 }),
+      m('straw_c', 0.85, 0.55),
+      m('mat_c', 0.2, 0.3),
+      m('mat_a', 0.9, 0.2),
+      m('tuft_c', -0.85, 0.65),
+    ],
+    or: [
+      [m('tuft_a', 0, 0), m('mat_d', 0, 0.1)],
+      [m('blocks_b', 0, 0), m('straw_d', 0.95, 0.3), m('mat_b', 0.6, 0.3)],
+      [m('tuft_c', 0, 0)],
+      [
+        m('stand_c', 0, 0),
+        m('cacti_a', 1.05, 0.2),
+        m('saguaro_grey', 0.65, -0.6),
+        m('mat_e', 0.4, 0.4),
+        m('bunchgrass', -0.95, 0.45),
+      ],
+    ],
   },
 ];
 
@@ -193,28 +238,28 @@ export const MESA_PLACES: PlaceBook = {
   places: [],
   sites: MESA_SITES,
   drifts: [
-    // dry grass flat on the ground ties a thicket together
-    drift(['mat_a', 'mat_b', 'mat_c'], {
+    // tufts of dry grass on the ground tie a thicket together
+    drift(['mat_a', 'mat_b', 'mat_c', 'mat_d', 'mat_e'], {
       apart: true,
       across: 5,
       land: 1,
-      thick: 0.8,
+      thick: 0.75,
       size: [0.9, 1.15],
-      where: (s) => unit((s.lush - 0.18) / 0.3),
+      where: (s) => unit((s.lush - 0.2) / 0.3),
     }),
     // what fell off a wall lies along its foot
-    drift(['rockfall_x', 'red_boulders'], {
+    drift(['rockfall_x', 'blocks_a', 'blocks_c'], {
       across: 5,
       land: 0.5,
       thick: 0.35,
-      size: [0.45, 0.75],
+      size: [0.5, 0.85],
       where: (s) => (s.wallY ? 1 : 0),
     }),
-    drift(['rockfall_y', 'red_boulders'], {
+    drift(['rockfall_y', 'blocks_c', 'blocks_a'], {
       across: 5,
       land: 0.5,
       thick: 0.35,
-      size: [0.45, 0.75],
+      size: [0.5, 0.85],
       where: (s) => (s.wallX ? 1 : 0),
     }),
     drift(['juniper_low', 'twisted_juniper', 'bleached_low', 'juniper_tall', 'twisted_juniper'], {
@@ -222,37 +267,45 @@ export const MESA_PLACES: PlaceBook = {
       across: 7,
       land: 0.4,
       thick: 0.3,
-      size: [0.75, 1.05],
+      size: [0.7, 1.15],
       where: (s) => (s.rim ? 0 : unit((s.lush - 0.45) / 0.3)),
     }),
-    drift(
-      ['saguaro', 'saguaro_bent', 'saguaro_tall', 'saguaro_young', 'saguaro_old', 'saguaro_thick'],
-      {
-        apart: true,
-        across: 5,
-        land: 0.6,
-        thick: 0.85,
-        size: [0.75, 1.1],
-        where: (s) => (s.rim ? 0 : unit((s.lush - 0.2) / 0.25)),
-      },
-    ),
+    // cacti of every age: a few giants, more grown ones, the young close by, and stretches without any
+    drift(['saguaro_giant', 'saguaro_arm', 'saguaro_tall', 'saguaro_bent', 'saguaro_arm_m'], {
+      apart: true,
+      clumped: true,
+      across: 6,
+      land: 0.3,
+      thick: 0.5,
+      size: [0.72, 1.2],
+      where: (s) => (s.rim || s.water ? 0 : unit((s.lush - 0.2) / 0.25)),
+    }),
+    drift(['saguaro_young', 'saguaro_grey', 'saguaro_thick', 'saguaro_old', 'saguaro_young'], {
+      apart: true,
+      clumped: true,
+      across: 5,
+      land: 0.32,
+      thick: 0.8,
+      size: [0.5, 1],
+      where: (s) => (s.rim ? 0 : unit((s.lush - 0.15) / 0.25)),
+    }),
     drift([...mirrored('scrub_a', 'scrub_b', 'scrub_c', 'scrub_d', 'scrub_e')], {
       apart: true,
       // sage in one stretch of a thicket, straw and cactus in the next
       across: 4,
-      land: 0.5,
-      thick: 0.95,
-      size: [0.72, 1.05],
+      land: 0.46,
+      thick: 0.9,
+      size: [0.62, 1.1],
       where: (s) => unit((s.lush - 0.42) / 0.25),
     }),
     drift(
       [...mirrored('straw_a', 'straw_b', 'cacti_a', 'straw_c', 'cacti_c', 'straw_d', 'cacti_b')],
       {
         apart: true,
-        across: 6,
-        land: 1,
-        thick: 0.8,
-        size: [0.72, 1.08],
+        across: 5,
+        land: 0.72,
+        thick: 0.75,
+        size: [0.62, 1.1],
         where: (s) => unit((s.lush - 0.24) / 0.25),
       },
     ),
@@ -272,17 +325,24 @@ export const MESA_PLACES: PlaceBook = {
       size: [0.6, 0.85],
       where: (s) => (s.wash ? 1 : 0),
     },
-    // a thicket thins out in single tufts
-    drift(
-      ['bunchgrass_small', 'sage_dry', 'grass_wide', 'sagebrush_small', 'grass_tall', 'pear_small'],
-      {
-        apart: true,
-        across: 5,
-        land: 1,
-        thick: 1.6,
-        size: [0.65, 1.05],
-        where: (s) => (s.lush < 0.05 ? 0 : unit(1.1 - s.lush)),
-      },
-    ),
+    // a thicket thins out in small groups
+    drift([...mirrored('tuft_a', 'tuft_b', 'tuft_c'), 'grass_tall', 'pear_small'], {
+      apart: true,
+      clumped: true,
+      across: 5,
+      land: 0.8,
+      thick: 0.8,
+      size: [0.7, 1.05],
+      where: (s) => (s.lush < 0.05 ? 0 : unit(1 - s.lush)),
+    }),
+    // in winter a little snow keeps in the shade of a wall (seasonCoat.ts: it is not there else)
+    drift(['frost_a', 'frost_b', 'frost_c'], {
+      apart: true,
+      across: 4,
+      land: 0.75,
+      thick: 0.9,
+      size: [0.7, 1.1],
+      where: (s) => (s.wallX ? 1 : s.wallY ? 0.25 : 0),
+    }),
   ],
 };

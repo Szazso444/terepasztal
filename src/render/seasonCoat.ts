@@ -44,7 +44,11 @@ export type Coat =
   /** an apple tree: a leaf that blooms in spring */
   | 'bloom'
   /** a line: snow on its bed, thinner on the sleepers, and its rails run clear */
-  | 'track';
+  | 'track'
+  /** in a country with next to no snow: hoar on what is lit from above, no more */
+  | 'rime'
+  /** snow on the ground that is there in winter alone */
+  | 'winter';
 const COATS: readonly Coat[] = [
   'none',
   'leaf',
@@ -56,6 +60,8 @@ const COATS: readonly Coat[] = [
   'built',
   'bloom',
   'track',
+  'rime',
+  'winter',
 ];
 
 /** The kinds by name, the first that fits: `props/oak_1` is asked as `oak`. */
@@ -104,8 +110,12 @@ const LISTS: Readonly<Record<string, readonly [Coat, RegExp][]>> = {
   banks: PLANTS,
   dressing: DRESSING,
   searocks: SHORE,
-  // no snow falls on the red country's sand, so none lies on what stands there
-  land_mesa: [],
+  // next to no snow falls on the red country's sand: hoar on what stands there, a little snow in the shade
+  land_mesa: [
+    ['none', /_(shade|foam|under)$|^(mat_|wire$|wind(wheel|vane)|tumbleweed$|camp$)/],
+    ['winter', /^frost_/],
+    ['rime', /./],
+  ],
 };
 
 /** What the seasons do to the picture with this key (`props/oak_1`). */
@@ -211,7 +221,12 @@ void main() {
   finalColor = p;
   int kind = int(vCoat.x + 0.5);
   float autumn = uLook.x, winter = uLook.y, bloom = uLook.z;
-  if (kind == 0 || p.a < 0.004 || autumn + winter + bloom <= 0.0) return;
+  if (kind == 0 || p.a < 0.004) return;
+  if (autumn + winter + bloom <= 0.0 && !${is('winter')}) return;
+  if (${is('winter')}) {
+    finalColor = p * winter;
+    return;
+  }
   if (${is('gone')}) {
     finalColor = p * (1.0 - winter);
     return;
@@ -286,6 +301,7 @@ void main() {
       }
       shine = clamp(0.90 + 0.55 * (near - wide), 0.62, 1.0);
     }
+    if (${is('rime')}) snow *= 0.5;
     // none on a soft shadow on the ground
     snow *= smoothstep(0.55, 0.9, p.a);
     c = mix(c, SNOW * shine, snow * 0.95 * winter);

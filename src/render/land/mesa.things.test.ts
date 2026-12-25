@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { Matrix } from 'pixi.js';
+import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import atlas from '../../../public/assets/land_mesa.json';
 import { generateMap } from '../../world/mapgen';
@@ -7,7 +9,10 @@ import type { BankContext } from '../riverBank';
 import { coatOf } from '../seasonCoat';
 import { cloudAt } from './dustDrift';
 import { mesaPicture, mixTint, redStone, stoneTint } from './mesaProps';
-import { atFoot, inMesa, inWash, lushAt, washBeside } from './mesaLush';
+import { atFoot, inMesa, inWash, lushAt, wallsBehind, washBeside } from './mesaLush';
+import { minesIn } from './mesaSites';
+import { MESA_SITES } from './places/mesa';
+import { stripOf } from '../cutout';
 import { lonely, placeAt, placesFor, tiedToTile } from './places';
 import { wheelMatrix } from './windWheel';
 
@@ -32,8 +37,10 @@ describe('what stands in the red country', () => {
     }
   });
 
-  it('takes no snow and no autumn: the ground under it has none', () => {
-    for (const key of Object.keys(atlas.frames)) expect(coatOf(key), key).toBe('none');
+  it('takes hoar and no autumn, and the little snow in the shade is there in winter alone', () => {
+    for (const key of Object.keys(atlas.frames))
+      expect(['none', 'rime', 'winter'], key).toContain(coatOf(key));
+    expect(coatOf('land_mesa/frost_a')).toBe('winter');
   });
 
   it('leaves the props of every other land as they are', () => {
@@ -53,7 +60,7 @@ describe('what stands in the red country', () => {
   });
 
   it('puts nothing tall in front of a track, and no broad thicket beside one', () => {
-    const tall = /hoodoo|towers|arch|rockfall|water_tower|windpump|mine|wagon/;
+    const tall = /hoodoo|tower|arch|rockfall|windpump|adit|wagon|stand_|blocks/;
     let seen = 0;
     for (const [x, y] of red) {
       const here = placesFor(map, x, y, open).filter((p) => !p.shadow);
@@ -97,7 +104,7 @@ describe('what stands in the red country', () => {
       else rims++;
       const own = (placeAt(map, x, y) ?? []).length;
       for (const p of placesFor(map, x, y, open)) {
-        if (bed) expect(p.id).toMatch(/isle\/(trunk|sticks)|bunchgrass|sage_|grass_/);
+        if (bed) expect(p.id).toMatch(/isle\/(trunk|sticks)|bunchgrass|sage_|grass_|frost_/);
         else if (!own && near(x, y, p) === 0) expect(p.id).not.toMatch(/saguaro|juniper/);
       }
       if (bed)
@@ -115,7 +122,8 @@ describe('what stands in the red country', () => {
       foot = sand.filter(([x, y]) => atFoot(map, x, y)),
       off = sand.filter(([x, y]) => lushAt(map, x, y) === 0);
     expect(off.length / sand.length).toBeGreaterThan(0.5);
-    expect(on(off)).toBe(0);
+    // a loose group of the plain here and there
+    expect(on(off)).toBeLessThan(0.03);
     expect(on(foot)).toBeGreaterThan(on(sand));
   });
 
@@ -146,13 +154,13 @@ describe('what stands in the red country', () => {
       for (let y = 0; y < m.h; y++)
         for (let x = 0; x < m.w; x++)
           for (const p of placeAt(m, x, y) ?? []) {
-            if (/\/mine$/.test(p.id)) {
+            if (/\/adit_/.test(p.id)) {
               mines++;
               expect(atFoot(m, x, y)).toBe(true);
               expect(placesFor(m, x, y, open).some((q) => q.id === p.id)).toBe(true);
             }
             if (
-              !/\/(mine|water_tower|wagon_wreck|camp|hoodoos|towers_.|pole_stub|rock_arch)$/.test(
+              !/\/(adit_.|water_tower|wagon_wreck|camp|hoodoos|towers_.|pole_stub|rock_arch)$/.test(
                 p.id,
               )
             )
@@ -166,6 +174,41 @@ describe('what stands in the red country', () => {
     expect(mines).toBeGreaterThan(0);
   });
 
+  it('tells who draws the cliffs where a mine is, and gives the mine room for its track', () => {
+    const [x0, y0] = [0, 0],
+      found = minesIn(map, MESA_SITES, x0, y0, map.w, map.h);
+    expect(found.length).toBeGreaterThan(0);
+    for (const { x, y, turned } of found) {
+      const back = wallsBehind(map, x, y);
+      expect(turned ? back.x : back.y).toBe(true);
+      const ahead = {
+        ...open,
+        occupied: (a: number, b: number) =>
+          turned ? a === x + 1 && b === y : a === x && b === y + 1,
+      };
+      expect(placesFor(map, x, y, ahead).some((p) => /adit/.test(p.id))).toBe(false);
+    }
+  });
+
+  it('draws every picture whole, along its outline', () => {
+    const png = PNG.sync.read(readFileSync('public/assets/land_mesa.png'));
+    type Frame = { x: number; y: number; w: number; h: number; cut?: number[] };
+    for (const [key, f] of Object.entries(atlas.frames as Record<string, Frame>)) {
+      if (!f.cut) continue;
+      const { positions } = stripOf(f.cut, f.w, f.h, 0, 0),
+        bands = f.cut.length / 2;
+      for (let y = 0; y < f.h; y++) {
+        const v = ((y + 0.5) / f.h) * bands,
+          j = Math.min(bands - 1, Math.floor(v)),
+          at = (q: number) =>
+            positions[j * 4 + q] * (1 - v + j) + positions[j * 4 + 4 + q] * (v - j);
+        for (let x = 0; x < f.w; x++)
+          if (png.data[((f.y + y) * png.width + f.x + x) * 4 + 3])
+            if (x < at(0) || x + 1 > at(2)) throw Error(`${key}: ${x},${y} is cut off`);
+      }
+    }
+  });
+
   it('strings a line of poles one way, and a wire gives way to what is built under it', () => {
     let wires = 0;
     for (const seed of [387, 181]) {
@@ -175,7 +218,10 @@ describe('what stands in the red country', () => {
           for (const p of placeAt(land, x, y) ?? []) {
             if (!p.needs) continue;
             wires++;
-            expect(placesFor(land, x, y, open).some((q) => q.id === p.id)).toBe(true);
+            expect(
+              placesFor(land, Math.round(p.x), Math.round(p.y), open).some((q) => q.id === p.id),
+              `${p.id} ${x},${y}`,
+            ).toBe(true);
             for (const n of p.needs) {
               const a = n % land.w,
                 b = Math.floor(n / land.w);

@@ -4,42 +4,182 @@
       "file": "places-a1.png",
       "cells": 3,
       "pieces": [
-        ["water_tower", 38, 0.24, "tall"],
-        ["windpump", 27, 0.23, "tall"],
-        ["windwheel", 25, 0, "part"],
-        ["wagon_wreck", 42, 0.24, "tall"],
-        ["mine", 50, 0.3, "tall"],
-        ["ore_cart", 27, 0.24, "small"],
-        ["camp", 36, 0.24, "small"],
-        ["telegraph", 23, 0.04, "trunk"],
-        ["faded_sign", 24, 0.24, "tall"]
+        [
+          "water_tower",
+          38,
+          0.24,
+          "tall"
+        ],
+        [
+          "windpump",
+          27,
+          0.23,
+          "tall"
+        ],
+        [
+          "windwheel",
+          25,
+          0,
+          "part"
+        ],
+        [
+          "wagon_wreck",
+          42,
+          0.24,
+          "tall"
+        ],
+        [
+          "mine",
+          50,
+          0.3,
+          "tall"
+        ],
+        [
+          "ore_cart",
+          27,
+          0.24,
+          "small"
+        ],
+        [
+          "camp",
+          36,
+          0.24,
+          "small"
+        ],
+        [
+          "telegraph",
+          23,
+          0.04,
+          "trunk"
+        ],
+        [
+          "faded_sign",
+          24,
+          0.24,
+          "tall"
+        ]
       ]
     },
     {
       "file": "places-a1.png",
       "cells": 3,
-      "pieces": [null, null, ["windvane", 6.5, 0, "part", [0.452, 0.17, 0.548, 0.262]]]
+      "pieces": [
+        null,
+        null,
+        [
+          "windvane",
+          6.5,
+          0,
+          "part",
+          [
+            0.452,
+            0.17,
+            0.548,
+            0.262
+          ]
+        ]
+      ]
     },
     {
       "file": "plants-a1.png",
       "cells": 4,
       "pieces": [
-        ["saguaro_old", 19, 0.05, "trunk"],
-        ["saguaro", 17, 0.05, "trunk"],
-        ["saguaro_young", 7.5, 0.1, "trunk"],
-        ["saguaro_stand", 34, 0.16, "tall"],
-        ["prickly_pear", 20, 0.12, "small"],
-        ["barrel_cacti", 15, 0.2, "small"],
-        ["ocotillo", 23, 0.04, "tall"],
-        ["yucca", 17, 0.2, "small"],
-        ["sagebrush", 22, 0.08, "small"],
-        ["sagebrush_small", 12, 0.1, "small"],
-        ["twisted_juniper", 38, 0.06, "trunk"],
-        ["bleached_juniper", 31, 0.06, "trunk"],
-        ["bunchgrass", 21, 0.12, "small"],
-        ["bunchgrass_small", 12, 0.08, "small"],
-        ["tumbleweed", 11, 0, "part"],
-        ["skull", 16, 0.18, "small"]
+        [
+          "saguaro_old",
+          19,
+          0.05,
+          "trunk"
+        ],
+        [
+          "saguaro",
+          17,
+          0.05,
+          "trunk"
+        ],
+        [
+          "saguaro_young",
+          7.5,
+          0.1,
+          "trunk"
+        ],
+        [
+          "saguaro_stand",
+          34,
+          0.16,
+          "tall"
+        ],
+        [
+          "prickly_pear",
+          20,
+          0.12,
+          "small"
+        ],
+        [
+          "barrel_cacti",
+          15,
+          0.2,
+          "small"
+        ],
+        [
+          "ocotillo",
+          23,
+          0.04,
+          "tall"
+        ],
+        [
+          "yucca",
+          17,
+          0.2,
+          "small"
+        ],
+        [
+          "sagebrush",
+          22,
+          0.08,
+          "small"
+        ],
+        [
+          "sagebrush_small",
+          12,
+          0.1,
+          "small"
+        ],
+        [
+          "twisted_juniper",
+          38,
+          0.06,
+          "trunk"
+        ],
+        [
+          "bleached_juniper",
+          31,
+          0.06,
+          "trunk"
+        ],
+        [
+          "bunchgrass",
+          21,
+          0.12,
+          "small"
+        ],
+        [
+          "bunchgrass_small",
+          12,
+          0.08,
+          "small"
+        ],
+        [
+          "tumbleweed",
+          11,
+          0,
+          "part"
+        ],
+        [
+          "skull",
+          16,
+          0.18,
+          "small"
+        ]
       ]
     },
     {
@@ -60,22 +200,72 @@
         null,
         null,
         null,
-        ["tumbleweed_rest", 11, 0.16, "small"]
+        [
+          "tumbleweed_rest",
+          11,
+          0.16,
+          "small"
+        ]
       ]
     },
     {
       "file": "rocks-a1.png",
       "cells": 3,
       "pieces": [
-        ["rockfall_x", 48, 0.3, "tall"],
-        ["rockfall_y", 48, 0.3, "tall"],
-        ["hoodoo", 34, 0.24, "tall"],
-        ["red_boulders", 34, 0.24, "tall"],
-        ["rock_arch", 66, 0.26, "tall"],
-        ["hoodoos", 58, 0.24, "tall"],
-        ["tilted_block", 38, 0.26, "tall"],
-        ["red_stones", 24, 0.25, "small"],
-        ["red_ledge", 46, 0.24, "tall"]
+        [
+          "rockfall_x",
+          48,
+          0.3,
+          "tall"
+        ],
+        [
+          "rockfall_y",
+          48,
+          0.3,
+          "tall"
+        ],
+        [
+          "hoodoo",
+          34,
+          0.24,
+          "tall"
+        ],
+        [
+          "red_boulders",
+          34,
+          0.24,
+          "tall"
+        ],
+        [
+          "rock_arch",
+          66,
+          0.26,
+          "tall"
+        ],
+        [
+          "hoodoos",
+          58,
+          0.24,
+          "tall"
+        ],
+        [
+          "tilted_block",
+          38,
+          0.26,
+          "tall"
+        ],
+        [
+          "red_stones",
+          24,
+          0.25,
+          "small"
+        ],
+        [
+          "red_ledge",
+          46,
+          0.24,
+          "tall"
+        ]
       ]
     },
     {
@@ -89,7 +279,22 @@
         null,
         null,
         null,
-        ["pole_stub", 7, 0.12, "trunk", [0.3, 0.43, 0.7, 1, 0.55, 0.43, 0.7, 0.85]]
+        [
+          "pole_stub",
+          7,
+          0.12,
+          "trunk",
+          [
+            0.3,
+            0.43,
+            0.7,
+            1,
+            0.55,
+            0.43,
+            0.7,
+            0.85
+          ]
+        ]
       ]
     },
     {
@@ -103,428 +308,2387 @@
         null,
         null,
         null,
-        ["yucca_low", 16, 0.3, "small", [0, 0.44, 1, 1]]
+        [
+          "yucca_low",
+          16,
+          0.3,
+          "small",
+          [
+            0,
+            0.44,
+            1,
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "file": "walls-a1.png",
+      "cells": 3,
+      "pieces": [
+        null,
+        null,
+        [
+          "wall_y",
+          54,
+          0,
+          "part"
+        ],
+        null,
+        null,
+        [
+          "wall_x",
+          54,
+          0,
+          "part"
+        ],
+        null,
+        [
+          "rock_tower",
+          70,
+          0.2,
+          "tall",
+          {
+            "within": [
+              [
+                0.0781,
+                0.6777
+              ],
+              [
+                0.1192,
+                0.6074
+              ],
+              [
+                0.1953,
+                0.584
+              ],
+              [
+                0.2539,
+                0.543
+              ],
+              [
+                0.2715,
+                0.2617
+              ],
+              [
+                0.3594,
+                0.25
+              ],
+              [
+                0.3652,
+                0.3437
+              ],
+              [
+                0.3711,
+                0.1328
+              ],
+              [
+                0.5,
+                0.1094
+              ],
+              [
+                0.6289,
+                0.1445
+              ],
+              [
+                0.6348,
+                0.373
+              ],
+              [
+                0.6524,
+                0.3144
+              ],
+              [
+                0.7227,
+                0.3262
+              ],
+              [
+                0.7403,
+                0.4902
+              ],
+              [
+                0.7695,
+                0.5781
+              ],
+              [
+                0.875,
+                0.5898
+              ],
+              [
+                0.8926,
+                0.6543
+              ],
+              [
+                0.8457,
+                0.7012
+              ],
+              [
+                0.7695,
+                0.7305
+              ],
+              [
+                0.7695,
+                0.8242
+              ],
+              [
+                0.6992,
+                0.8389
+              ],
+              [
+                0.626,
+                0.8066
+              ],
+              [
+                0.5469,
+                0.8125
+              ],
+              [
+                0.4649,
+                0.7949
+              ],
+              [
+                0.377,
+                0.8037
+              ],
+              [
+                0.3067,
+                0.7773
+              ],
+              [
+                0.2949,
+                0.8301
+              ],
+              [
+                0.207,
+                0.8184
+              ],
+              [
+                0.2129,
+                0.7422
+              ],
+              [
+                0.1367,
+                0.7129
+              ]
+            ]
+          }
+        ],
+        [
+          "block_heap",
+          52,
+          0.24,
+          "tall"
+        ]
+      ]
+    },
+    {
+      "file": "plants-a1.png",
+      "cells": 4,
+      "pieces": [
+        null,
+        [
+          "saguaro_arm",
+          12,
+          0.06,
+          "trunk",
+          [
+            0,
+            0,
+            1,
+            1,
+            0.575,
+            0.3,
+            0.75,
+            0.68
+          ]
+        ]
+      ]
+    },
+    {
+      "file": "places-a1.png",
+      "cells": 3,
+      "pieces": [
+        null,
+        null,
+        null,
+        null,
+        [
+          "portal",
+          21,
+          0,
+          "part",
+          {
+            "within": [
+              [
+                0.2393,
+                0.2276
+              ],
+              [
+                0.7227,
+                0.3447
+              ],
+              [
+                0.7227,
+                0.4444
+              ],
+              [
+                0.6904,
+                0.4385
+              ],
+              [
+                0.708,
+                0.793
+              ],
+              [
+                0.6406,
+                0.8194
+              ],
+              [
+                0.5527,
+                0.793
+              ],
+              [
+                0.4356,
+                0.7666
+              ],
+              [
+                0.3418,
+                0.7344
+              ],
+              [
+                0.251,
+                0.7285
+              ],
+              [
+                0.2422,
+                0.708
+              ],
+              [
+                0.2832,
+                0.336
+              ],
+              [
+                0.2393,
+                0.3125
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "file": "walls-a1.png",
+      "cells": 3,
+      "pieces": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        [
+          "block_big",
+          26,
+          0.26,
+          "small",
+          {
+            "within": [
+              [
+                0.3115,
+                0.4492
+              ],
+              [
+                0.4316,
+                0.3174
+              ],
+              [
+                0.5547,
+                0.2881
+              ],
+              [
+                0.6572,
+                0.335
+              ],
+              [
+                0.7041,
+                0.4551
+              ],
+              [
+                0.6865,
+                0.5166
+              ],
+              [
+                0.5957,
+                0.4932
+              ],
+              [
+                0.5488,
+                0.5605
+              ],
+              [
+                0.4902,
+                0.6309
+              ],
+              [
+                0.4199,
+                0.5811
+              ],
+              [
+                0.4199,
+                0.54
+              ],
+              [
+                0.3203,
+                0.5254
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "file": "walls-a1.png",
+      "cells": 3,
+      "pieces": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        [
+          "block_low",
+          14,
+          0.26,
+          "small",
+          {
+            "within": [
+              [
+                0.2148,
+                0.5957
+              ],
+              [
+                0.2588,
+                0.5283
+              ],
+              [
+                0.4141,
+                0.5371
+              ],
+              [
+                0.4287,
+                0.5898
+              ],
+              [
+                0.4111,
+                0.6543
+              ],
+              [
+                0.3291,
+                0.6777
+              ],
+              [
+                0.2324,
+                0.6396
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "file": "walls-a1.png",
+      "cells": 3,
+      "pieces": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        [
+          "block_flat",
+          14,
+          0.26,
+          "small",
+          {
+            "within": [
+              [
+                0.5518,
+                0.5723
+              ],
+              [
+                0.5986,
+                0.4932
+              ],
+              [
+                0.6807,
+                0.5137
+              ],
+              [
+                0.7451,
+                0.5605
+              ],
+              [
+                0.7539,
+                0.6396
+              ],
+              [
+                0.6602,
+                0.6895
+              ],
+              [
+                0.5693,
+                0.6543
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "file": "walls-a1.png",
+      "cells": 3,
+      "pieces": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        [
+          "block_small",
+          8,
+          0.26,
+          "small",
+          {
+            "within": [
+              [
+                0.165,
+                0.5254
+              ],
+              [
+                0.2178,
+                0.4814
+              ],
+              [
+                0.291,
+                0.5078
+              ],
+              [
+                0.2822,
+                0.5605
+              ],
+              [
+                0.1973,
+                0.5811
+              ]
+            ]
+          }
+        ]
       ]
     }
   ],
-  "tones": {
-    "mine": [1.08, 1.02, 0.95],
-    "rockfall_x": [1.06, 1, 0.92],
-    "rockfall_y": [1.06, 1, 0.92],
-    "red_boulders": [1.06, 1, 0.92],
-    "red_stones": [1.06, 1, 0.92],
-    "tilted_block": [1.06, 1, 0.92],
-    "red_ledge": [1.06, 1, 0.92],
-    "hoodoo": [1.03, 1, 0.94],
-    "hoodoos": [1.03, 1, 0.94],
-    "rock_arch": [1.03, 1, 0.94]
-  },
   "cast": true,
+  "mirrors": {
+    "ore_cart_turned": "ore_cart",
+    "saguaro_arm_m": "saguaro_arm",
+    "portal_m": "portal",
+    "rails_m": "rails"
+  },
+  "frost": {
+    "frost_a": {
+      "wide": 66,
+      "high": 32,
+      "seed": 5
+    },
+    "frost_b": {
+      "wide": 52,
+      "high": 28,
+      "seed": 12
+    },
+    "frost_c": {
+      "wide": 40,
+      "high": 20,
+      "seed": 31
+    }
+  },
+  "rails": {
+    "rails": {
+      "tiles": 1.35,
+      "seed": 4
+    }
+  },
   "variants": {
     "sage_wide": {
       "of": "sagebrush",
       "wide": 1.25,
       "high": 0.8,
-      "tone": [1.05, 1.02, 0.9]
+      "tone": [
+        1.05,
+        1.02,
+        0.9
+      ]
     },
     "sage_tall": {
       "of": "sagebrush",
       "wide": 0.82,
       "high": 1.18,
-      "tone": [0.86, 0.95, 0.98],
+      "tone": [
+        0.86,
+        0.95,
+        0.98
+      ],
       "lean": 0.06
     },
     "sage_dry": {
       "of": "sagebrush",
       "wide": 0.85,
       "high": 0.8,
-      "tone": [1.24, 1.06, 0.78],
+      "tone": [
+        1.24,
+        1.06,
+        0.78
+      ],
       "lean": -0.05
     },
     "grass_wide": {
       "of": "bunchgrass",
       "wide": 1.25,
       "high": 0.75,
-      "tone": [1.1, 1.05, 0.95]
+      "tone": [
+        1.1,
+        1.05,
+        0.95
+      ]
     },
     "grass_tall": {
       "of": "bunchgrass",
       "wide": 0.8,
       "high": 1.15,
-      "tone": [0.96, 0.92, 0.86]
+      "tone": [
+        0.96,
+        0.92,
+        0.86
+      ]
     },
     "yucca_blue": {
       "of": "yucca_low",
       "wide": 0.8,
       "high": 0.85,
-      "tone": [0.88, 0.95, 1.06]
+      "tone": [
+        0.88,
+        0.95,
+        1.06
+      ]
     },
     "pear_small": {
       "of": "prickly_pear",
       "wide": 0.68,
       "high": 0.7,
-      "tone": [1.04, 1.02, 0.9]
+      "tone": [
+        1.04,
+        1.02,
+        0.9
+      ]
     },
     "saguaro_tall": {
       "of": "saguaro",
       "wide": 0.92,
       "high": 1.24,
-      "tone": [0.95, 0.98, 0.95]
+      "tone": [
+        0.95,
+        0.98,
+        0.95
+      ]
     },
     "saguaro_bent": {
       "of": "saguaro_old",
       "wide": 0.9,
       "high": 0.86,
-      "tone": [1.06, 1.04, 0.92],
+      "tone": [
+        1.06,
+        1.04,
+        0.92
+      ],
       "lean": 0.09
     },
     "saguaro_thick": {
       "of": "saguaro_young",
       "wide": 1.25,
       "high": 1.55,
-      "tone": [0.96, 1, 0.95],
+      "tone": [
+        0.96,
+        1,
+        0.95
+      ],
       "lean": -0.04
+    },
+    "saguaro_giant": {
+      "of": "saguaro_old",
+      "wide": 1.2,
+      "high": 1.32,
+      "tone": [
+        0.9,
+        0.95,
+        0.92
+      ]
+    },
+    "saguaro_grey": {
+      "of": "saguaro_old",
+      "wide": 0.82,
+      "high": 0.72,
+      "tone": [
+        1.02,
+        0.92,
+        0.8
+      ],
+      "lean": -0.06
     },
     "juniper_low": {
       "of": "twisted_juniper",
       "wide": 1.14,
       "high": 0.72,
-      "tone": [1.1, 1.06, 0.9],
+      "tone": [
+        1.1,
+        1.06,
+        0.9
+      ],
       "lean": 0.1
     },
     "juniper_tall": {
       "of": "twisted_juniper",
       "wide": 0.84,
       "high": 1.16,
-      "tone": [0.86, 0.95, 0.95],
+      "tone": [
+        0.86,
+        0.95,
+        0.95
+      ],
       "lean": -0.13
     },
     "bleached_low": {
       "of": "bleached_juniper",
       "wide": 1.12,
       "high": 0.74,
-      "tone": [1, 0.96, 0.9],
+      "tone": [
+        1,
+        0.96,
+        0.9
+      ],
       "lean": 0.14
     },
     "hoodoo_tall": {
       "of": "hoodoo",
       "wide": 0.84,
       "high": 1.2,
-      "tone": [1.02, 1, 0.98]
+      "tone": [
+        1.02,
+        1,
+        0.98
+      ]
     },
     "hoodoo_squat": {
       "of": "hoodoo",
       "wide": 1.08,
       "high": 0.68,
-      "tone": [0.97, 0.96, 0.96]
+      "tone": [
+        0.97,
+        0.96,
+        0.96
+      ]
     },
     "telegraph_up": {
       "of": "telegraph",
       "wide": 1,
       "high": 1,
-      "tone": [1, 1, 1],
+      "tone": [
+        1,
+        1,
+        1
+      ],
       "lean": -0.12
     },
     "telegraph_far": {
       "of": "telegraph",
       "wide": 0.94,
       "high": 0.97,
-      "tone": [0.93, 0.93, 0.95],
+      "tone": [
+        0.93,
+        0.93,
+        0.95
+      ],
       "lean": -0.07
     }
   },
   "groups": {
     "scrub_a": [
-      ["sage_wide", 1.0, 7.0, true],
-      ["sagebrush", -12.0, -4.5, true],
-      ["grass_wide", 8.5, -5.0],
-      ["grass_tall", -14.5, 3.0, true],
-      ["sage_dry", 24.5, 2.0, true],
-      ["sagebrush_small", -16.5, 8.5],
-      ["bunchgrass_small", 9.0, -12.0],
-      ["bunchgrass_small", 16.0, 6.0, true],
-      ["sagebrush_small", 11.5, 2.0],
-      ["bunchgrass", -2.0, -12.0]
+      [
+        "sage_wide",
+        1.0,
+        7.0,
+        true
+      ],
+      [
+        "sagebrush",
+        -12.0,
+        -4.5,
+        true
+      ],
+      [
+        "grass_wide",
+        8.5,
+        -5.0
+      ],
+      [
+        "grass_tall",
+        -14.5,
+        3.0,
+        true
+      ],
+      [
+        "sage_dry",
+        24.5,
+        2.0,
+        true
+      ],
+      [
+        "sagebrush_small",
+        -16.5,
+        8.5
+      ],
+      [
+        "bunchgrass_small",
+        9.0,
+        -12.0
+      ],
+      [
+        "bunchgrass_small",
+        16.0,
+        6.0,
+        true
+      ],
+      [
+        "sagebrush_small",
+        11.5,
+        2.0
+      ],
+      [
+        "bunchgrass",
+        -2.0,
+        -12.0
+      ]
     ],
     "scrub_b": [
-      ["sagebrush", 2.5, 8.5, true],
-      ["sage_tall", -1.5, -2.5, true],
-      ["bunchgrass", -14.0, 4.5, true],
-      ["grass_wide", 15.0, 0.5, true],
-      ["sagebrush_small", -16.5, -2.5, true],
-      ["pear_small", 16.0, 8.0, true],
-      ["bunchgrass_small", -3.5, -8.5],
-      ["bunchgrass_small", -12.0, -10.5, true],
-      ["sage_dry", 12.0, -8.5, true]
+      [
+        "sagebrush",
+        2.5,
+        8.5,
+        true
+      ],
+      [
+        "sage_tall",
+        -1.5,
+        -2.5,
+        true
+      ],
+      [
+        "bunchgrass",
+        -14.0,
+        4.5,
+        true
+      ],
+      [
+        "grass_wide",
+        15.0,
+        0.5,
+        true
+      ],
+      [
+        "sagebrush_small",
+        -16.5,
+        -2.5,
+        true
+      ],
+      [
+        "pear_small",
+        16.0,
+        8.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -3.5,
+        -8.5
+      ],
+      [
+        "bunchgrass_small",
+        -12.0,
+        -10.5,
+        true
+      ],
+      [
+        "sage_dry",
+        12.0,
+        -8.5,
+        true
+      ]
     ],
     "scrub_c": [
-      ["sagebrush", 8.5, 7.0],
-      ["sage_tall", -9.0, 0.5],
-      ["sage_dry", 5.0, -6.5],
-      ["bunchgrass", 19.0, -0.5],
-      ["grass_tall", -11.0, -7.0],
-      ["yucca_blue", -7.0, 8.5, true],
-      ["bunchgrass_small", 8.5, -12.0],
-      ["bunchgrass_small", 0.0, 12.5],
-      ["sagebrush_small", -12.5, -12.5],
-      ["grass_wide", -26.0, -2.5, true]
+      [
+        "sagebrush",
+        8.5,
+        7.0
+      ],
+      [
+        "sage_tall",
+        -9.0,
+        0.5
+      ],
+      [
+        "sage_dry",
+        5.0,
+        -6.5
+      ],
+      [
+        "bunchgrass",
+        19.0,
+        -0.5
+      ],
+      [
+        "grass_tall",
+        -11.0,
+        -7.0
+      ],
+      [
+        "yucca_blue",
+        -7.0,
+        8.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        8.5,
+        -12.0
+      ],
+      [
+        "bunchgrass_small",
+        0.0,
+        12.5
+      ],
+      [
+        "sagebrush_small",
+        -12.5,
+        -12.5
+      ],
+      [
+        "grass_wide",
+        -26.0,
+        -2.5,
+        true
+      ]
     ],
     "scrub_d": [
-      ["sage_wide", 5.0, 0.0, true],
-      ["grass_tall", -14.5, -2.0],
-      ["bunchgrass", -9.0, 5.5],
-      ["prickly_pear", -5.5, -7.0, true],
-      ["sagebrush_small", 12.5, 6.5],
-      ["bunchgrass_small", 7.0, -7.5, true],
-      ["bunchgrass_small", 21.5, 0.5, true]
+      [
+        "sage_wide",
+        5.0,
+        0.0,
+        true
+      ],
+      [
+        "grass_tall",
+        -14.5,
+        -2.0
+      ],
+      [
+        "bunchgrass",
+        -9.0,
+        5.5
+      ],
+      [
+        "prickly_pear",
+        -5.5,
+        -7.0,
+        true
+      ],
+      [
+        "sagebrush_small",
+        12.5,
+        6.5
+      ],
+      [
+        "bunchgrass_small",
+        7.0,
+        -7.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        21.5,
+        0.5,
+        true
+      ]
     ],
     "scrub_e": [
-      ["sage_tall", -12.5, 4.0],
-      ["sage_wide", 7.0, 0.5, true],
-      ["barrel_cacti", -14.0, -7.0],
-      ["grass_wide", -0.5, 10.0],
-      ["bunchgrass", 6.0, -9.5],
-      ["bunchgrass_small", -28.0, 3.5],
-      ["sagebrush_small", 26.0, -2.0, true],
-      ["bunchgrass_small", 20.0, 6.0, true],
-      ["grass_tall", -5.0, -14.0, true]
+      [
+        "sage_tall",
+        -12.5,
+        4.0
+      ],
+      [
+        "sage_wide",
+        7.0,
+        0.5,
+        true
+      ],
+      [
+        "barrel_cacti",
+        -14.0,
+        -7.0
+      ],
+      [
+        "grass_wide",
+        -0.5,
+        10.0
+      ],
+      [
+        "bunchgrass",
+        6.0,
+        -9.5
+      ],
+      [
+        "bunchgrass_small",
+        -28.0,
+        3.5
+      ],
+      [
+        "sagebrush_small",
+        26.0,
+        -2.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        20.0,
+        6.0,
+        true
+      ],
+      [
+        "grass_tall",
+        -5.0,
+        -14.0,
+        true
+      ]
     ],
     "straw_a": [
-      ["grass_wide", -11.0, -5.5],
-      ["bunchgrass", 14.5, -3.0],
-      ["grass_tall", -3.0, 8.5],
-      ["bunchgrass_small", 8.5, 7.0, true],
-      ["bunchgrass_small", 3.0, 2.0, true],
-      ["sagebrush_small", -6.5, 1.5],
-      ["bunchgrass_small", 3.5, -8.5, true],
-      ["bunchgrass", -20.5, 1.5]
+      [
+        "grass_wide",
+        -11.0,
+        -5.5
+      ],
+      [
+        "bunchgrass",
+        14.5,
+        -3.0
+      ],
+      [
+        "grass_tall",
+        -3.0,
+        8.5
+      ],
+      [
+        "bunchgrass_small",
+        8.5,
+        7.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        3.0,
+        2.0,
+        true
+      ],
+      [
+        "sagebrush_small",
+        -6.5,
+        1.5
+      ],
+      [
+        "bunchgrass_small",
+        3.5,
+        -8.5,
+        true
+      ],
+      [
+        "bunchgrass",
+        -20.5,
+        1.5
+      ]
     ],
     "straw_b": [
-      ["bunchgrass", 10.5, 4.0],
-      ["grass_wide", -5.0, -3.5],
-      ["bunchgrass_small", -11.5, 4.5, true],
-      ["bunchgrass_small", 10.0, -2.0, true],
-      ["grass_tall", -3.5, 11.0],
-      ["bunchgrass_small", 7.5, -9.5, true]
+      [
+        "bunchgrass",
+        10.5,
+        4.0
+      ],
+      [
+        "grass_wide",
+        -5.0,
+        -3.5
+      ],
+      [
+        "bunchgrass_small",
+        -11.5,
+        4.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        10.0,
+        -2.0,
+        true
+      ],
+      [
+        "grass_tall",
+        -3.5,
+        11.0
+      ],
+      [
+        "bunchgrass_small",
+        7.5,
+        -9.5,
+        true
+      ]
     ],
     "straw_c": [
-      ["grass_wide", -10.0, -6.5],
-      ["grass_tall", 1.5, 2.5],
-      ["bunchgrass", 11.5, -3.5, true],
-      ["grass_wide", -16.5, 3.5, true],
-      ["sage_dry", 16.0, 5.0, true],
-      ["bunchgrass_small", -1.5, 9.0, true],
-      ["bunchgrass_small", 4.0, -9.0, true],
-      ["bunchgrass_small", 27.0, -1.5],
-      ["bunchgrass_small", 9.0, 10.5, true]
+      [
+        "grass_wide",
+        -10.0,
+        -6.5
+      ],
+      [
+        "grass_tall",
+        1.5,
+        2.5
+      ],
+      [
+        "bunchgrass",
+        11.5,
+        -3.5,
+        true
+      ],
+      [
+        "grass_wide",
+        -16.5,
+        3.5,
+        true
+      ],
+      [
+        "sage_dry",
+        16.0,
+        5.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -1.5,
+        9.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        4.0,
+        -9.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        27.0,
+        -1.5
+      ],
+      [
+        "bunchgrass_small",
+        9.0,
+        10.5,
+        true
+      ]
     ],
     "straw_d": [
-      ["grass_tall", 2.0, 4.0, true],
-      ["bunchgrass", -4.5, -3.0, true],
-      ["bunchgrass_small", 12.0, 0.0, true],
-      ["bunchgrass_small", -9.5, 5.0],
-      ["yucca_blue", 8.5, -5.0, true]
+      [
+        "grass_tall",
+        2.0,
+        4.0,
+        true
+      ],
+      [
+        "bunchgrass",
+        -4.5,
+        -3.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        12.0,
+        0.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -9.5,
+        5.0
+      ],
+      [
+        "yucca_blue",
+        8.5,
+        -5.0,
+        true
+      ]
     ],
     "cacti_a": [
-      ["prickly_pear", 4.0, -6.5, true],
-      ["barrel_cacti", -9.5, 3.0],
-      ["bunchgrass", 11.5, 4.0],
-      ["bunchgrass_small", 0.5, 7.5],
-      ["pear_small", -9.0, -4.5, true],
-      ["bunchgrass_small", 3.5, -0.5]
+      [
+        "prickly_pear",
+        4.0,
+        -6.5,
+        true
+      ],
+      [
+        "barrel_cacti",
+        -9.5,
+        3.0
+      ],
+      [
+        "bunchgrass",
+        11.5,
+        4.0
+      ],
+      [
+        "bunchgrass_small",
+        0.5,
+        7.5
+      ],
+      [
+        "pear_small",
+        -9.0,
+        -4.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        3.5,
+        -0.5
+      ]
     ],
     "cacti_b": [
-      ["ocotillo", -15.0, -1.0],
-      ["yucca_low", -3.5, 7.0],
-      ["grass_wide", 10.5, 1.0],
-      ["pear_small", 6.0, -7.5, true],
-      ["bunchgrass_small", -6.0, -4.5, true],
-      ["bunchgrass_small", -3.5, 1.0],
-      ["red_stones", -17.0, -7.5]
+      [
+        "ocotillo",
+        -15.0,
+        -1.0
+      ],
+      [
+        "yucca_low",
+        -3.5,
+        7.0
+      ],
+      [
+        "grass_wide",
+        10.5,
+        1.0
+      ],
+      [
+        "pear_small",
+        6.0,
+        -7.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -6.0,
+        -4.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -3.5,
+        1.0
+      ],
+      [
+        "red_stones",
+        -17.0,
+        -7.5
+      ]
     ],
     "cacti_c": [
-      ["barrel_cacti", -10.0, 5.0],
-      ["yucca_blue", 3.0, 6.5],
-      ["grass_tall", 14.0, 2.0, true],
-      ["bunchgrass_small", -4.5, -1.5],
-      ["yucca_low", 4.5, -5.0, true],
-      ["bunchgrass_small", -17.5, 0.5]
+      [
+        "barrel_cacti",
+        -10.0,
+        5.0
+      ],
+      [
+        "yucca_blue",
+        3.0,
+        6.5
+      ],
+      [
+        "grass_tall",
+        14.0,
+        2.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -4.5,
+        -1.5
+      ],
+      [
+        "yucca_low",
+        4.5,
+        -5.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -17.5,
+        0.5
+      ]
     ],
     "towers_a": [
-      ["hoodoo_tall", 0, -4],
-      ["hoodoo_squat", 17, 5],
-      ["red_boulders", -19, 5],
-      ["red_stones", -2, 11]
+      [
+        "hoodoo_tall",
+        0,
+        -4
+      ],
+      [
+        "hoodoo_squat",
+        17,
+        5
+      ],
+      [
+        "red_boulders",
+        -19,
+        5
+      ],
+      [
+        "red_stones",
+        -2,
+        11
+      ]
     ],
     "towers_b": [
-      ["hoodoo_squat", -15, -3],
-      ["hoodoo", 9, -3],
-      ["tilted_block", -9, 12],
-      ["red_stones", 18, 10]
+      [
+        "hoodoo_squat",
+        -15,
+        -3
+      ],
+      [
+        "hoodoo",
+        9,
+        -3
+      ],
+      [
+        "tilted_block",
+        -9,
+        12
+      ],
+      [
+        "red_stones",
+        18,
+        10
+      ]
+    ],
+    "adit_x": [
+      [
+        "wall_x",
+        4,
+        -25,
+        false,
+        0
+      ],
+      [
+        "portal",
+        1,
+        -16,
+        false,
+        1
+      ],
+      [
+        "rails",
+        0,
+        -4,
+        false,
+        2
+      ],
+      [
+        "block_small",
+        21,
+        -2,
+        false,
+        3
+      ],
+      [
+        "block_low",
+        -19,
+        -14,
+        false,
+        3
+      ]
+    ],
+    "adit_y": [
+      [
+        "wall_y",
+        -4,
+        -25,
+        false,
+        0
+      ],
+      [
+        "portal_m",
+        -1,
+        -16,
+        false,
+        1
+      ],
+      [
+        "rails_m",
+        0,
+        -4,
+        false,
+        2
+      ],
+      [
+        "block_small",
+        -20,
+        -2,
+        false,
+        3
+      ],
+      [
+        "block_flat",
+        20,
+        -13,
+        false,
+        3
+      ]
+    ],
+    "blocks_a": [
+      [
+        "block_big",
+        -4,
+        -3
+      ],
+      [
+        "block_flat",
+        12,
+        3
+      ],
+      [
+        "block_small",
+        -14,
+        6
+      ],
+      [
+        "red_stones",
+        2,
+        7
+      ],
+      [
+        "bunchgrass_small",
+        18,
+        -3
+      ]
+    ],
+    "blocks_b": [
+      [
+        "block_low",
+        -9,
+        -2
+      ],
+      [
+        "block_big",
+        7,
+        -1
+      ],
+      [
+        "block_small",
+        -2,
+        6
+      ],
+      [
+        "sage_dry",
+        21,
+        2
+      ],
+      [
+        "bunchgrass_small",
+        -17,
+        3
+      ]
+    ],
+    "blocks_c": [
+      [
+        "block_flat",
+        -3,
+        0
+      ],
+      [
+        "block_small",
+        9,
+        4
+      ],
+      [
+        "block_low",
+        10,
+        -6
+      ],
+      [
+        "red_stones",
+        -14,
+        4
+      ]
+    ],
+    "tuft_a": [
+      [
+        "sage_dry",
+        -7,
+        -1
+      ],
+      [
+        "bunchgrass_small",
+        4,
+        3
+      ],
+      [
+        "grass_wide",
+        7,
+        -3
+      ]
+    ],
+    "tuft_b": [
+      [
+        "bunchgrass_small",
+        -5,
+        2
+      ],
+      [
+        "grass_tall",
+        4,
+        0
+      ],
+      [
+        "sagebrush_small",
+        12,
+        4
+      ]
+    ],
+    "tuft_c": [
+      [
+        "pear_small",
+        -4,
+        0
+      ],
+      [
+        "grass_wide",
+        9,
+        3
+      ],
+      [
+        "bunchgrass_small",
+        -13,
+        4
+      ]
+    ],
+    "stand_a": [
+      [
+        "juniper_low",
+        -8,
+        -6
+      ],
+      [
+        "sage_wide",
+        14,
+        2
+      ],
+      [
+        "bunchgrass",
+        -16,
+        5
+      ],
+      [
+        "sage_dry",
+        2,
+        8
+      ],
+      [
+        "block_low",
+        25,
+        -2
+      ],
+      [
+        "bunchgrass_small",
+        -28,
+        1
+      ]
+    ],
+    "stand_b": [
+      [
+        "bleached_low",
+        6,
+        -7
+      ],
+      [
+        "sagebrush",
+        -14,
+        0
+      ],
+      [
+        "grass_wide",
+        7,
+        6
+      ],
+      [
+        "block_flat",
+        -26,
+        -4
+      ],
+      [
+        "bunchgrass_small",
+        21,
+        2
+      ],
+      [
+        "sagebrush_small",
+        -6,
+        9
+      ]
+    ],
+    "stand_c": [
+      [
+        "block_big",
+        -12,
+        -5
+      ],
+      [
+        "ocotillo",
+        8,
+        -6
+      ],
+      [
+        "yucca_low",
+        18,
+        4
+      ],
+      [
+        "bunchgrass",
+        -4,
+        6
+      ],
+      [
+        "pear_small",
+        -25,
+        3
+      ],
+      [
+        "grass_tall",
+        27,
+        -3
+      ]
     ],
     "scrub_a_m": [
-      ["sage_wide", -1.0, 7.0],
-      ["sagebrush", 12.0, -4.5],
-      ["grass_wide", -8.5, -5.0, true],
-      ["grass_tall", 14.5, 3.0],
-      ["sage_dry", -24.5, 2.0],
-      ["sagebrush_small", 16.5, 8.5, true],
-      ["bunchgrass_small", -9.0, -12.0, true],
-      ["bunchgrass_small", -16.0, 6.0],
-      ["sagebrush_small", -11.5, 2.0, true],
-      ["bunchgrass", 2.0, -12.0, true]
+      [
+        "sage_wide",
+        -1.0,
+        7.0
+      ],
+      [
+        "sagebrush",
+        12.0,
+        -4.5
+      ],
+      [
+        "grass_wide",
+        -8.5,
+        -5.0,
+        true
+      ],
+      [
+        "grass_tall",
+        14.5,
+        3.0
+      ],
+      [
+        "sage_dry",
+        -24.5,
+        2.0
+      ],
+      [
+        "sagebrush_small",
+        16.5,
+        8.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -9.0,
+        -12.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -16.0,
+        6.0
+      ],
+      [
+        "sagebrush_small",
+        -11.5,
+        2.0,
+        true
+      ],
+      [
+        "bunchgrass",
+        2.0,
+        -12.0,
+        true
+      ]
     ],
     "scrub_b_m": [
-      ["sagebrush", -2.5, 8.5],
-      ["sage_tall", 1.5, -2.5],
-      ["bunchgrass", 14.0, 4.5],
-      ["grass_wide", -15.0, 0.5],
-      ["sagebrush_small", 16.5, -2.5],
-      ["pear_small", -16.0, 8.0],
-      ["bunchgrass_small", 3.5, -8.5, true],
-      ["bunchgrass_small", 12.0, -10.5],
-      ["sage_dry", -12.0, -8.5]
+      [
+        "sagebrush",
+        -2.5,
+        8.5
+      ],
+      [
+        "sage_tall",
+        1.5,
+        -2.5
+      ],
+      [
+        "bunchgrass",
+        14.0,
+        4.5
+      ],
+      [
+        "grass_wide",
+        -15.0,
+        0.5
+      ],
+      [
+        "sagebrush_small",
+        16.5,
+        -2.5
+      ],
+      [
+        "pear_small",
+        -16.0,
+        8.0
+      ],
+      [
+        "bunchgrass_small",
+        3.5,
+        -8.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        12.0,
+        -10.5
+      ],
+      [
+        "sage_dry",
+        -12.0,
+        -8.5
+      ]
     ],
     "scrub_c_m": [
-      ["sagebrush", -8.5, 7.0, true],
-      ["sage_tall", 9.0, 0.5, true],
-      ["sage_dry", -5.0, -6.5, true],
-      ["bunchgrass", -19.0, -0.5, true],
-      ["grass_tall", 11.0, -7.0, true],
-      ["yucca_blue", 7.0, 8.5],
-      ["bunchgrass_small", -8.5, -12.0, true],
-      ["bunchgrass_small", -0.0, 12.5, true],
-      ["sagebrush_small", 12.5, -12.5, true],
-      ["grass_wide", 26.0, -2.5]
+      [
+        "sagebrush",
+        -8.5,
+        7.0,
+        true
+      ],
+      [
+        "sage_tall",
+        9.0,
+        0.5,
+        true
+      ],
+      [
+        "sage_dry",
+        -5.0,
+        -6.5,
+        true
+      ],
+      [
+        "bunchgrass",
+        -19.0,
+        -0.5,
+        true
+      ],
+      [
+        "grass_tall",
+        11.0,
+        -7.0,
+        true
+      ],
+      [
+        "yucca_blue",
+        7.0,
+        8.5
+      ],
+      [
+        "bunchgrass_small",
+        -8.5,
+        -12.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -0.0,
+        12.5,
+        true
+      ],
+      [
+        "sagebrush_small",
+        12.5,
+        -12.5,
+        true
+      ],
+      [
+        "grass_wide",
+        26.0,
+        -2.5
+      ]
     ],
     "scrub_d_m": [
-      ["sage_wide", -5.0, 0.0],
-      ["grass_tall", 14.5, -2.0, true],
-      ["bunchgrass", 9.0, 5.5, true],
-      ["prickly_pear", 5.5, -7.0],
-      ["sagebrush_small", -12.5, 6.5, true],
-      ["bunchgrass_small", -7.0, -7.5],
-      ["bunchgrass_small", -21.5, 0.5]
+      [
+        "sage_wide",
+        -5.0,
+        0.0
+      ],
+      [
+        "grass_tall",
+        14.5,
+        -2.0,
+        true
+      ],
+      [
+        "bunchgrass",
+        9.0,
+        5.5,
+        true
+      ],
+      [
+        "prickly_pear",
+        5.5,
+        -7.0
+      ],
+      [
+        "sagebrush_small",
+        -12.5,
+        6.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -7.0,
+        -7.5
+      ],
+      [
+        "bunchgrass_small",
+        -21.5,
+        0.5
+      ]
     ],
     "scrub_e_m": [
-      ["sage_tall", 12.5, 4.0, true],
-      ["sage_wide", -7.0, 0.5],
-      ["barrel_cacti", 14.0, -7.0],
-      ["grass_wide", 0.5, 10.0, true],
-      ["bunchgrass", -6.0, -9.5, true],
-      ["bunchgrass_small", 28.0, 3.5, true],
-      ["sagebrush_small", -26.0, -2.0],
-      ["bunchgrass_small", -20.0, 6.0],
-      ["grass_tall", 5.0, -14.0]
+      [
+        "sage_tall",
+        12.5,
+        4.0,
+        true
+      ],
+      [
+        "sage_wide",
+        -7.0,
+        0.5
+      ],
+      [
+        "barrel_cacti",
+        14.0,
+        -7.0
+      ],
+      [
+        "grass_wide",
+        0.5,
+        10.0,
+        true
+      ],
+      [
+        "bunchgrass",
+        -6.0,
+        -9.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        28.0,
+        3.5,
+        true
+      ],
+      [
+        "sagebrush_small",
+        -26.0,
+        -2.0
+      ],
+      [
+        "bunchgrass_small",
+        -20.0,
+        6.0
+      ],
+      [
+        "grass_tall",
+        5.0,
+        -14.0
+      ]
     ],
     "straw_a_m": [
-      ["grass_wide", 11.0, -5.5, true],
-      ["bunchgrass", -14.5, -3.0, true],
-      ["grass_tall", 3.0, 8.5, true],
-      ["bunchgrass_small", -8.5, 7.0],
-      ["bunchgrass_small", -3.0, 2.0],
-      ["sagebrush_small", 6.5, 1.5, true],
-      ["bunchgrass_small", -3.5, -8.5],
-      ["bunchgrass", 20.5, 1.5, true]
+      [
+        "grass_wide",
+        11.0,
+        -5.5,
+        true
+      ],
+      [
+        "bunchgrass",
+        -14.5,
+        -3.0,
+        true
+      ],
+      [
+        "grass_tall",
+        3.0,
+        8.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -8.5,
+        7.0
+      ],
+      [
+        "bunchgrass_small",
+        -3.0,
+        2.0
+      ],
+      [
+        "sagebrush_small",
+        6.5,
+        1.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -3.5,
+        -8.5
+      ],
+      [
+        "bunchgrass",
+        20.5,
+        1.5,
+        true
+      ]
     ],
     "straw_b_m": [
-      ["bunchgrass", -10.5, 4.0, true],
-      ["grass_wide", 5.0, -3.5, true],
-      ["bunchgrass_small", 11.5, 4.5],
-      ["bunchgrass_small", -10.0, -2.0],
-      ["grass_tall", 3.5, 11.0, true],
-      ["bunchgrass_small", -7.5, -9.5]
+      [
+        "bunchgrass",
+        -10.5,
+        4.0,
+        true
+      ],
+      [
+        "grass_wide",
+        5.0,
+        -3.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        11.5,
+        4.5
+      ],
+      [
+        "bunchgrass_small",
+        -10.0,
+        -2.0
+      ],
+      [
+        "grass_tall",
+        3.5,
+        11.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -7.5,
+        -9.5
+      ]
     ],
     "straw_c_m": [
-      ["grass_wide", 10.0, -6.5, true],
-      ["grass_tall", -1.5, 2.5, true],
-      ["bunchgrass", -11.5, -3.5],
-      ["grass_wide", 16.5, 3.5],
-      ["sage_dry", -16.0, 5.0],
-      ["bunchgrass_small", 1.5, 9.0],
-      ["bunchgrass_small", -4.0, -9.0],
-      ["bunchgrass_small", -27.0, -1.5, true],
-      ["bunchgrass_small", -9.0, 10.5]
+      [
+        "grass_wide",
+        10.0,
+        -6.5,
+        true
+      ],
+      [
+        "grass_tall",
+        -1.5,
+        2.5,
+        true
+      ],
+      [
+        "bunchgrass",
+        -11.5,
+        -3.5
+      ],
+      [
+        "grass_wide",
+        16.5,
+        3.5
+      ],
+      [
+        "sage_dry",
+        -16.0,
+        5.0
+      ],
+      [
+        "bunchgrass_small",
+        1.5,
+        9.0
+      ],
+      [
+        "bunchgrass_small",
+        -4.0,
+        -9.0
+      ],
+      [
+        "bunchgrass_small",
+        -27.0,
+        -1.5,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -9.0,
+        10.5
+      ]
     ],
     "straw_d_m": [
-      ["grass_tall", -2.0, 4.0],
-      ["bunchgrass", 4.5, -3.0],
-      ["bunchgrass_small", -12.0, 0.0],
-      ["bunchgrass_small", 9.5, 5.0, true],
-      ["yucca_blue", -8.5, -5.0]
+      [
+        "grass_tall",
+        -2.0,
+        4.0
+      ],
+      [
+        "bunchgrass",
+        4.5,
+        -3.0
+      ],
+      [
+        "bunchgrass_small",
+        -12.0,
+        0.0
+      ],
+      [
+        "bunchgrass_small",
+        9.5,
+        5.0,
+        true
+      ],
+      [
+        "yucca_blue",
+        -8.5,
+        -5.0
+      ]
     ],
     "cacti_a_m": [
-      ["prickly_pear", -4.0, -6.5],
-      ["barrel_cacti", 9.5, 3.0],
-      ["bunchgrass", -11.5, 4.0, true],
-      ["bunchgrass_small", -0.5, 7.5, true],
-      ["pear_small", 9.0, -4.5],
-      ["bunchgrass_small", -3.5, -0.5, true]
+      [
+        "prickly_pear",
+        -4.0,
+        -6.5
+      ],
+      [
+        "barrel_cacti",
+        9.5,
+        3.0
+      ],
+      [
+        "bunchgrass",
+        -11.5,
+        4.0,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -0.5,
+        7.5,
+        true
+      ],
+      [
+        "pear_small",
+        9.0,
+        -4.5
+      ],
+      [
+        "bunchgrass_small",
+        -3.5,
+        -0.5,
+        true
+      ]
     ],
     "cacti_b_m": [
-      ["ocotillo", 15.0, -1.0, true],
-      ["yucca_low", 3.5, 7.0, true],
-      ["grass_wide", -10.5, 1.0, true],
-      ["pear_small", -6.0, -7.5],
-      ["bunchgrass_small", 6.0, -4.5],
-      ["bunchgrass_small", 3.5, 1.0, true],
-      ["red_stones", 17.0, -7.5]
+      [
+        "ocotillo",
+        15.0,
+        -1.0,
+        true
+      ],
+      [
+        "yucca_low",
+        3.5,
+        7.0,
+        true
+      ],
+      [
+        "grass_wide",
+        -10.5,
+        1.0,
+        true
+      ],
+      [
+        "pear_small",
+        -6.0,
+        -7.5
+      ],
+      [
+        "bunchgrass_small",
+        6.0,
+        -4.5
+      ],
+      [
+        "bunchgrass_small",
+        3.5,
+        1.0,
+        true
+      ],
+      [
+        "red_stones",
+        17.0,
+        -7.5
+      ]
     ],
     "cacti_c_m": [
-      ["barrel_cacti", 10.0, 5.0],
-      ["yucca_blue", -3.0, 6.5, true],
-      ["grass_tall", -14.0, 2.0],
-      ["bunchgrass_small", 4.5, -1.5, true],
-      ["yucca_low", -4.5, -5.0],
-      ["bunchgrass_small", 17.5, 0.5, true]
+      [
+        "barrel_cacti",
+        10.0,
+        5.0
+      ],
+      [
+        "yucca_blue",
+        -3.0,
+        6.5,
+        true
+      ],
+      [
+        "grass_tall",
+        -14.0,
+        2.0
+      ],
+      [
+        "bunchgrass_small",
+        4.5,
+        -1.5,
+        true
+      ],
+      [
+        "yucca_low",
+        -4.5,
+        -5.0
+      ],
+      [
+        "bunchgrass_small",
+        17.5,
+        0.5,
+        true
+      ]
+    ],
+    "tuft_a_m": [
+      [
+        "sage_dry",
+        7,
+        -1,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        -4,
+        3,
+        true
+      ],
+      [
+        "grass_wide",
+        -7,
+        -3,
+        true
+      ]
+    ],
+    "tuft_b_m": [
+      [
+        "bunchgrass_small",
+        5,
+        2,
+        true
+      ],
+      [
+        "grass_tall",
+        -4,
+        0,
+        true
+      ],
+      [
+        "sagebrush_small",
+        -12,
+        4,
+        true
+      ]
+    ],
+    "tuft_c_m": [
+      [
+        "pear_small",
+        4,
+        0,
+        true
+      ],
+      [
+        "grass_wide",
+        -9,
+        3,
+        true
+      ],
+      [
+        "bunchgrass_small",
+        13,
+        4,
+        true
+      ]
     ]
   },
   "mats": {
     "mat_a": {
-      "wide": 70,
-      "high": 36,
+      "wide": 58,
+      "high": 30,
       "seed": 3,
       "tones": [
-        [222, 188, 122],
-        [206, 166, 98],
-        [190, 146, 84],
-        [232, 204, 146],
-        [176, 150, 92]
+        [
+          222,
+          184,
+          116
+        ],
+        [
+          204,
+          162,
+          94
+        ],
+        [
+          186,
+          144,
+          84
+        ]
       ]
     },
     "mat_b": {
-      "wide": 62,
-      "high": 34,
+      "wide": 46,
+      "high": 26,
       "seed": 11,
       "tones": [
-        [222, 188, 122],
-        [206, 166, 98],
-        [190, 146, 84],
-        [232, 204, 146],
-        [176, 150, 92]
+        [
+          214,
+          192,
+          142
+        ],
+        [
+          196,
+          170,
+          118
+        ],
+        [
+          172,
+          146,
+          100
+        ]
       ]
     },
     "mat_c": {
-      "wide": 74,
-      "high": 34,
+      "wide": 62,
+      "high": 28,
       "seed": 23,
       "tones": [
-        [222, 188, 122],
-        [206, 166, 98],
-        [190, 146, 84],
-        [232, 204, 146],
-        [176, 150, 92]
+        [
+          198,
+          148,
+          82
+        ],
+        [
+          176,
+          140,
+          82
+        ],
+        [
+          158,
+          136,
+          88
+        ]
+      ]
+    },
+    "mat_d": {
+      "wide": 38,
+      "high": 20,
+      "seed": 37,
+      "tones": [
+        [
+          222,
+          184,
+          116
+        ],
+        [
+          204,
+          162,
+          94
+        ],
+        [
+          186,
+          144,
+          84
+        ]
+      ]
+    },
+    "mat_e": {
+      "wide": 52,
+      "high": 26,
+      "seed": 41,
+      "tones": [
+        [
+          214,
+          192,
+          142
+        ],
+        [
+          196,
+          170,
+          118
+        ],
+        [
+          172,
+          146,
+          100
+        ],
+        [
+          198,
+          148,
+          82
+        ],
+        [
+          176,
+          140,
+          82
+        ],
+        [
+          158,
+          136,
+          88
+        ]
       ]
     }
   },
   "wires": {
     "wire": {
       "spans": [
-        [-7.5, -46.5, -87.5, -6.5],
-        [10.5, -39.5, -69.5, 0.5]
+        [
+          -7.5,
+          -46.5,
+          -87.5,
+          -6.5
+        ],
+        [
+          10.5,
+          -39.5,
+          -69.5,
+          0.5
+        ]
       ],
       "sag": 7,
-      "tone": [58, 44, 42]
+      "tone": [
+        58,
+        44,
+        42
+      ]
     }
+  },
+  "tones": {
+    "mine": [
+      1.08,
+      1.02,
+      0.95
+    ],
+    "rockfall_x": [
+      1.06,
+      1,
+      0.92
+    ],
+    "rockfall_y": [
+      1.06,
+      1,
+      0.92
+    ],
+    "red_boulders": [
+      1.06,
+      1,
+      0.92
+    ],
+    "red_stones": [
+      1.06,
+      1,
+      0.92
+    ],
+    "tilted_block": [
+      1.06,
+      1,
+      0.92
+    ],
+    "red_ledge": [
+      1.06,
+      1,
+      0.92
+    ],
+    "hoodoo": [
+      1.03,
+      1,
+      0.94
+    ],
+    "hoodoos": [
+      1.03,
+      1,
+      0.94
+    ],
+    "rock_arch": [
+      1.03,
+      1,
+      0.94
+    ]
   }
 }
