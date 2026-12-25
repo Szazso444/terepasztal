@@ -127,7 +127,15 @@ g.ImageData = class {
   ) {}
 };
 g.fetch = async (url: string) => {
-  loading = url.includes('wild') ? sheets.wild : sheets.terrain;
+  const file = url.split('/').pop()!;
+  if (file.endsWith('.json'))
+    return {
+      ok: fs.existsSync(`${ASSETS}/${file}`),
+      json: async () => JSON.parse(fs.readFileSync(`${ASSETS}/${file}`, 'utf8')),
+    };
+  const name = file.replace(/(-surfaces)?\.png.*/, '');
+  if (!sheets[name] && !fs.existsSync(`${ASSETS}/${file}`)) return { ok: false };
+  loading = sheets[name] ??= read(file);
   return { ok: true, blob: async () => null };
 };
 g.createImageBitmap = async () => ({ width: loading.width, height: loading.height, close() {} });

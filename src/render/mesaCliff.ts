@@ -47,9 +47,8 @@ export interface CliffForm {
   slope: number;
   /** how far each half level stands out, in tiles, from the ground up and over again */
   layers: readonly number[];
-  /** how high the skirt climbs against the wall, and how rough it is */
+  /** how high the skirt climbs against the wall */
   skirt: number;
-  rubble: number;
 }
 export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
   A: {
@@ -68,8 +67,7 @@ export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
     fallen: 0.3,
     slope: 0.04,
     layers: [0.075, 0.04, 0.015, -0.005, -0.015, -0.03],
-    skirt: 0.5,
-    rubble: 13,
+    skirt: 0.3,
   },
   B: {
     blocks: 11,
@@ -87,7 +85,6 @@ export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
     slope: 0.03,
     layers: [0.13, 0.13, 0.05, 0.05, -0.05, -0.05],
     skirt: 0.3,
-    rubble: 2.4,
   },
   C: {
     blocks: 18,
@@ -105,7 +102,6 @@ export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
     slope: 0.12,
     layers: [0.09, 0.05, 0.02, -0.01, -0.04, -0.06],
     skirt: 0.85,
-    rubble: 2.2,
   },
 };
 /** The form in use. */
@@ -268,44 +264,18 @@ export const CLIFF = {
   Cleft: 1,
   /** the tone of its column or buttress, one number each */
   Tone: 2,
-  /** fallen stone: how high, in shares of the form's `rubble`; below 0 the dark ground beside one */
-  Stone: 3,
   /** columns: from which half level on one is broken off (0: whole); blocks: tiles its top lies back */
-  Broken: 4,
+  Broken: 3,
   /** the cleft again, turned by twice the way it runs across: a cleft along a wall cuts nothing */
-  CleftX: 5,
-  CleftY: 6,
+  CleftX: 4,
+  CleftY: 5,
 } as const;
-const PER = 7;
+const PER = 6;
 let sheet: Float32Array | null = null;
 /** The sheet is drawn a tile at a time, when something first asks for that tile. */
 const drawn = new Uint8Array(TILES * TILES);
 let points: Record<'blocks' | 'columns' | 'facets', Scatter> | null = null;
-let hewn: Record<'rock' | 'faces' | 'stones' | 'grit', Blocks> | null = null;
-
-/** How high fallen stone lies at a point, in shares of the form's `rubble`; 0 beside it. */
-function fallen(x: number, y: number) {
-  let high = 0;
-  for (const [stones, share, most, seed] of [
-    [hewn!.stones, 0.7, 1, 4041],
-    [hewn!.grit, 0.4, 0.4, 4043],
-  ] as const) {
-    const b = inBlock(x, y, stones, 1);
-    if (b.d1 >= 0 || hash2(b.id, 1, seed) > share) continue;
-    // steep sides under broad sloping ones, each a face of its own
-    high = Math.max(
-      high,
-      most * (0.65 + 0.35 * hash2(b.id, 2, seed)) * Math.min(-b.d1 * 9, 0.3 - b.d1 * 2.6),
-    );
-  }
-  return high;
-}
-/** The fallen stones of a texel, the same in every look. */
-function strewn(out: Float32Array, k: number, x: number, y: number) {
-  const high = fallen(x, y);
-  // beside a stone, away from the sun, its shadow
-  out[k + CLIFF.Stone] = high > 0 ? high : -Math.min(1, 2.6 * fallen(x - 0.035, y + 0.045));
-}
+let hewn: Record<'rock' | 'faces', Blocks> | null = null;
 
 /** The net of cracks has a sheet of its own: the whole floor asks for it, and it costs far less. */
 let net: Float32Array | null = null;
@@ -314,14 +284,14 @@ let knots: Scatter | null = null;
 function weave(out: Float32Array, tile: number) {
   const i0 = (tile % TILES) * FINE,
     j0 = Math.floor(tile / TILES) * FINE;
-  knots ??= scatter(40, 4030, 0.8);
+  knots ??= scatter(30, 4030, 0.9);
   netted[tile] = 1;
   for (let j = j0; j < j0 + FINE; j++)
     for (let i = i0; i < i0 + FINE; i++) {
       const x = i / FINE,
         y = j / FINE,
         c = cells(x + 0.16 * swell(x, y, 48, 4051), y + 0.16 * swell(x, y, 48, 4053), knots),
-        wide = 0.04 + 0.05 * hash2(c.id, 1, 4055);
+        wide = 0.12;
       out[j * SIDE + i] = 1 - unit((c.d2 - c.d1) / wide);
     }
 }
@@ -388,8 +358,6 @@ function draw(out: Float32Array, tile: number) {
   hewn ??= {
     rock: hew(f.blocky?.count ?? 1, f.blocky?.least ?? 0, f.blocky?.most ?? 0, 4071),
     faces: hew(34, 0.06, 0.5, 4075),
-    stones: hew(30, 0.05, 0.27, 4081),
-    grit: hew(76, 0.02, 0.09, 4091),
   };
   points ??= {
     blocks: scatter(f.blocks, 4006, 0.9),
@@ -402,7 +370,6 @@ function draw(out: Float32Array, tile: number) {
       const x = i / FINE,
         y = j / FINE,
         k = (j * SIDE + i) * PER;
-      strewn(out, k, x, y);
       if (f.blocky) {
         hewnAt(out, k, x, y);
         continue;
@@ -434,7 +401,7 @@ function draw(out: Float32Array, tile: number) {
       out[k] = Math.max(-MOST, Math.min(MOST, line + bulk + column + chip - f.cut * small));
       out[k + 1] = cleft;
       out[k + 2] = tone;
-      out[k + 4] =
+      out[k + CLIFF.Broken] =
         off < f.fallen
           ? 2 + Math.floor((off / f.fallen) * 4)
           : fallen < f.fallen * 0.8
@@ -496,9 +463,21 @@ export class Bends {
     readonly w: number,
     private readonly h: number,
     private readonly tiles: Uint8Array,
+    /** 1 on a tile with no step of more than one level round it */
+    private gentle?: Uint8Array,
   ) {}
+  /** How much of the point (u, v) of cell `k` belongs to a tall wall, 0 to 1. */
+  tall(k: number, u: number, v: number) {
+    const g = this.gentle,
+      { w } = this;
+    if (!g) return 0;
+    return (
+      1 - (g[k] * (1 - u) + g[k + 1] * u) * (1 - v) - (g[k + w] * (1 - u) + g[k + w + 1] * u) * v
+    );
+  }
   /** After the levels have changed. */
-  clear() {
+  clear(gentle?: Uint8Array) {
+    this.gentle = gentle;
     this.planes.length = 0;
   }
   of(l: number) {
@@ -528,7 +507,7 @@ export class Bends {
 /** How much a tile so many off counts (both ways together 1). */
 const WIDE = [0.26, 0.2, 0.12, 0.05];
 /** How far the bends move a wall, and the most, in tiles. */
-const BEND = 1.15,
+export const BEND = 1.15,
   BEND_MOST = 0.24;
 
 /** Tiles across a worn step. */
@@ -575,40 +554,45 @@ export function insideOf(
   if (!FORM.blocky) return s + cliffSheet(wx, wy, CLIFF.Out);
   const x = l > 3 ? wx + ASIDE : wx,
     y = l > 3 ? wy - ASIDE : wy,
-    cleft = cliffSheet(x, y, CLIFF.Cleft);
-  s += cliffSheet(x, y, CLIFF.Out);
-  if (bends) {
-    const p = bends.of(l),
-      w = bends.w,
-      round =
-        (p[k] * (1 - u) + p[k + 1] * u) * (1 - v) + (p[k + w] * (1 - u) + p[k + w + 1] * u) * v;
-    s += Math.max(-BEND_MOST, Math.min(BEND_MOST, (round - 0.5) * BEND));
-  }
-  if (cleft > 0.02) {
+    out = cliffSheet(x, y, CLIFF.Out);
+  if (!bends) return shareHere + Math.max(-INWARD, Math.min(MOST, s + out - shareHere));
+  const p = bends.of(l),
+    w = bends.w,
+    round = (p[k] * (1 - u) + p[k + 1] * u) * (1 - v) + (p[k + w] * (1 - u) + p[k + w + 1] * u) * v,
+    tall = (tallHere = bends.tall(k, u, v)),
+    cleft = cliffSheet(x, y, CLIFF.Cleft) * (1 - tall);
+  s += Math.max(-BEND_MOST, Math.min(BEND_MOST, (round - 0.5) * BEND));
+  if (cleft > 0.02 || tall > 0) {
     // the way the wall runs, from the land some tiles round: the same on both sides of a cell's edge
-    const p = bends?.of(l),
-      w = bends?.w ?? 0;
     let gx = 0,
       gy = 0;
-    if (p)
-      for (let n = 0; n < 4; n++) {
-        const m = k + (n & 1) + (n & 2 ? w : 0),
-          part = (n & 1 ? u : 1 - u) * (n & 2 ? v : 1 - v);
-        gx += part * ((p[m + 1] ?? 0) - (p[m - 1] ?? 0));
-        gy += part * ((p[m + w] ?? 0) - (p[m - w] ?? 0));
-      }
+    for (let n = 0; n < 4; n++) {
+      const m = k + (n & 1) + (n & 2 ? w : 0),
+        part = (n & 1 ? u : 1 - u) * (n & 2 ? v : 1 - v);
+      gx += part * ((p[m + 1] ?? 0) - (p[m - 1] ?? 0));
+      gy += part * ((p[m + w] ?? 0) - (p[m - w] ?? 0));
+    }
     const g = gx * gx + gy * gy || 1,
       across =
         cleft -
-        (cliffSheet(x, y, CLIFF.CleftX) * (gx * gx - gy * gy) +
-          cliffSheet(x, y, CLIFF.CleftY) * 2 * gx * gy) /
-          g;
-    s -= FORM.cut * 0.5 * across;
-  }
+        ((cliffSheet(x, y, CLIFF.CleftX) * (gx * gx - gy * gy) +
+          cliffSheet(x, y, CLIFF.CleftY) * 2 * gx * gy) *
+          (1 - tall)) /
+          g,
+      // a tall wall that looks to the camera stands behind painted buttresses (land/mesaWalls.ts):
+      // calm, and just before their rim; one that looks away shows its rim alone, a chipped line
+      front = unit(-(gx + gy) / Math.sqrt(g) / 0.6),
+      calm = front * (OVER + 0.35 * out) + (1 - front) * 0.5 * out;
+    s += out + (calm - out) * tall - FORM.cut * 0.5 * across;
+  } else s += out;
   return shareHere + Math.max(-INWARD, Math.min(MOST, s - shareHere)) * (1 - 0.6 * worn);
 }
+/** Tiles the ground of a table land reaches past the painted rims before it (land/mesaWalls.ts). */
+export const OVER = 0.12;
 /** What `insideOf` last found before the wall was moved: the bank between the tiles alone. */
-let shareHere = 0;
+let shareHere = 0,
+  /** and how much of the point belongs to a tall wall */
+  tallHere = 0;
 
 /**
  * The height, in world px, at (u, v) of the cell between the centres of four tiles of levels `a`
@@ -632,12 +616,13 @@ export function cliffHeight(
   const lo = Math.min(a, b, c, d),
     hi = Math.max(a, b, c, d);
   if (lo === hi) return lo * step;
-  const { layers, skirt, rubble, blocky } = FORM,
+  const { layers, skirt, blocky } = FORM,
     // a worn step is a slope of rubble, spread over most of the way between the tiles
     slope = FORM.slope + (WORN_SLOPE - FORM.slope) * worn;
   let sum = 0,
     inside = 0,
     share = 0,
+    whole = 0,
     back = 0,
     last = -1;
   for (let l = Math.floor(lo) + 1; l < hi + 1; l++) {
@@ -647,6 +632,7 @@ export function cliffHeight(
       last = key;
       inside = insideOf(l, a, b, c, d, u, v, wx, wy, worn, bends, k);
       share = shareHere;
+      whole = tallHere;
       back = blocky
         ? cliffSheet(l > 3 ? wx + ASIDE : wx, l > 3 ? wy - ASIDE : wy, CLIFF.Broken)
         : cliffSheet(wx, wy, CLIFF.Broken);
@@ -654,7 +640,13 @@ export function cliffHeight(
     for (let n = 0; n < 2; n++) {
       const m = ((l - 1) * 2 + n) % layers.length;
       // the upper part of what broke off lies further back, never behind the middle of its tile
-      const off = blocky ? (m > 2 ? back * (1 - worn) : 0) : back > 0 && m >= back ? BROKEN : 0,
+      const off = blocky
+          ? m > 2
+            ? back * (1 - worn) * (1 - whole)
+            : 0
+          : back > 0 && m >= back
+            ? BROKEN
+            : 0,
         at = off > 0 ? share + Math.max(-INWARD, inside - share - off) : inside,
         t = (at + layers[m] * (1 - worn)) / slope + 0.5;
       if (t >= 1) sum += 0.5;
@@ -667,13 +659,7 @@ export function cliffHeight(
   if (ramp <= 0) return wall;
   const short = ramp - skirtFrom(wx, wy);
   if (short <= 0) return wall;
-  const lies = Math.min(1, short / 4);
   return (
-    wall +
-    Math.min(
-      ramp,
-      short * skirt * (0.75 + 0.5 * cliffSheet(wx * 0.37 + 3.3, wy * 0.37 + 8.1, CLIFF.Tone)) +
-        lies * rubble * Math.max(0, cliffSheet(wx, wy, CLIFF.Stone)),
-    )
+    wall + short * skirt * (0.75 + 0.5 * cliffSheet(wx * 0.37 + 3.3, wy * 0.37 + 8.1, CLIFF.Tone))
   );
 }

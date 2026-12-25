@@ -291,7 +291,7 @@ const bends = new WeakMap<TerrainRelief, Bends>();
 /** How the walls of a relief's mesa bend round their corners. */
 export function bendsOf(relief: TerrainRelief, w: number, h: number) {
   let own = bends.get(relief);
-  if (!own) bends.set(relief, (own = new Bends(w, h, relief.tiles!)));
+  if (!own) bends.set(relief, (own = new Bends(w, h, relief.tiles!, relief.gentle)));
   return own;
 }
 /** Where no step round a tile is higher than one level. */
@@ -487,7 +487,7 @@ export function updateRelief(
       }
   }
   if (relief.gentle) relief.gentle = gentleTiles(map, tiles);
-  bends.get(relief)?.clear();
+  bends.get(relief)?.clear(relief.gentle);
   let top = 0;
   for (let k = 0; k < w * h; k++) top = Math.max(top, centres[k]);
   if (relief.lift) top += GLACIER_BANK * style.step;

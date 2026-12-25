@@ -55,6 +55,7 @@ import { LandPainter } from './land/ground';
 import { LANDS } from './land';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
+import { MesaWalls, type PieceSheet } from './land/mesaWalls';
 
 let map: LandscapeMap,
   relief: TerrainRelief,
@@ -85,6 +86,8 @@ let land: LandPainter;
 let cliffs: MesaRock;
 /** Its dry washes (mesaWash.ts). */
 let wash: MesaWash;
+/** The painted buttresses before its cliffs (land/mesaWalls.ts). */
+const walls = new MesaWalls();
 const readSheet = (material: number, u: number, v: number, out: number[]) =>
   wildTexel(sheet, material, u, v, out);
 const river: RiverPoint = { water: 0, still: 0, bank: 0 };
@@ -109,6 +112,7 @@ self.onmessage = async (event: MessageEvent) => {
       reduced = halve(samples, canvas.width, canvas.height);
       shareSurfaceDetail(samples, reduced);
       await loadWild(data.url);
+      walls.sheet = await loadPieces(data.url, 'land_mesawall');
       self.postMessage({ loaded: true });
       return;
     }
@@ -189,6 +193,14 @@ self.onmessage = async (event: MessageEvent) => {
     );
     cliffs.begin(x, y, w, h, width * height, scale);
     wash.begin(x, y, w, h);
+    walls.begin(
+      map,
+      relief,
+      { x, y, w, h },
+      { left, top, width, height, scale },
+      (tile) =>
+        !relief.rails?.has(tile) && !yards.near(tile) && !roads.near(tile) && !paving.near(tile),
+    );
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
         const sx = left + (px + 0.5) / scale,
@@ -528,6 +540,10 @@ self.onmessage = async (event: MessageEvent) => {
           for (let c = 0; c < 3; c++)
             color[c] = color[c] * (1 - red) + ((stone[c] * rock) / shade) * red;
         }
+        if (walls.any && !solid) {
+          const wall = walls.over(py * width + px, tx + ty, z, color, 1 - waterWeight);
+          shade += (1 - shade) * wall;
+        }
         if (pave > -PAVING_FRINGE) {
           // The ground under the season's tint, then the paving, or the packed earth just outside
           // it, over its land: neither reaches into water.
@@ -585,7 +601,7 @@ self.onmessage = async (event: MessageEvent) => {
         pixels[k + 2] = color[2];
         pixels[k + 3] = 255;
       }
-    cliffs.outline(pixels, width, height, scale);
+    cliffs.outline(pixels, width, height, scale, (p) => walls.any && walls.covers(p));
     ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
     // Identical world-seeded strokes overlap without extending chunk alpha boundaries.
     ctx.globalCompositeOperation = 'source-atop';
@@ -745,6 +761,31 @@ function levelGround(x0: number, y0: number, w: number, h: number) {
       out[y * w + x] = level;
     }
   return out;
+}
+/** The painted pieces of atlas `group` beside the surface sheet at `url`, or null without the file. */
+async function loadPieces(url: string, group: string): Promise<PieceSheet | null> {
+  try {
+    const at = (kind: string) => url.replace(/terrain-surfaces\.png/, `${group}.${kind}`),
+      [picture, table] = await Promise.all([fetch(at('png')), fetch(at('json'))]);
+    if (!picture.ok || !table.ok) return null;
+    const { frames, resolution } = await table.json(),
+      bitmap = await createImageBitmap(await picture.blob()),
+      { width, height } = bitmap,
+      ctx = new OffscreenCanvas(width, height).getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return {
+      data: ctx.getImageData(0, 0, width, height).data,
+      width,
+      resolution: resolution ?? 1,
+      frames: Object.fromEntries(
+        Object.entries(frames as PieceSheet['frames']).map(([k, f]) => [k.split('/').pop(), f]),
+      ),
+    };
+  } catch {
+    // the cliffs behind them stand alone
+    return null;
+  }
 }
 /** 2×2 box reduction of the packed surface sheet. */
 function halve(pixels: Uint8ClampedArray, width: number, height: number) {
