@@ -323,7 +323,10 @@ function stonyTiles(map: LandscapeMap, tiles: Uint8Array) {
 const sandyAt = (map: LandscapeMap, k: number) =>
   climateAtIndex(map, k) === Biome.Desert &&
   map.terrain[k] !== Terrain.Water &&
-  map.terrain[k] !== Terrain.Ice
+  map.terrain[k] !== Terrain.Ice &&
+  // a mountain in it is of grey rock, as any other
+  map.terrain[k] !== Terrain.Mountain &&
+  map.biome[k] !== Biome.Mountain
     ? 1
     : 0;
 function sandTiles(map: LandscapeMap) {
