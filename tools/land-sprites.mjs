@@ -23,6 +23,9 @@
  * `_walk3`: per leg where it stands in the picture (from, to across, and where it begins from the top,
  * as shares of the picture), and each leg swings about that height.
  *
+ * `"variants"` makes more plants out of a painted one (`variantOf`), `"trodden"` bare earth and paths
+ * round a place (`troddenOf`).
+ *
  * Then: a line `{ name: 'land_<biome>', generate: emptyAtlas }` in src/art/index.ts, and the pieces
  * by `land_<biome>/<id>` in src/render/land/places/<biome>.ts. The season comes over a picture by
  * its name (PLANTS, src/render/seasonCoat.ts).
@@ -30,6 +33,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
+import { capPng } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
@@ -76,6 +80,137 @@ export function stepsOf(f, legs) {
   });
 }
 
+/**
+ * Another plant out of a painted one: `wide` and `high` times as large, its colours times `tone`,
+ * and leaning by `lean` (a share of its height), so that a grove is not one stamp.
+ */
+export function variantOf(
+  items,
+  group,
+  id,
+  { of, wide = 1, high = 1, tone = [1, 1, 1], lean = 0 },
+) {
+  return ['', '_shade'].flatMap((suffix) => {
+    const f = items.find((q) => q.key === `${group}/${of}${suffix}`);
+    if (!f) return [];
+    const { width, height, data } = f.png,
+      shift = suffix ? 0 : Math.ceil(Math.abs(lean) * height * high),
+      png = new PNG({
+        width: Math.ceil(width * wide) + 2 * shift,
+        height: Math.ceil(height * high),
+      }),
+      ax = f.ax * wide + shift,
+      ay = f.ay * high;
+    png.data.fill(0);
+    for (let y = 0; y < png.height; y++)
+      for (let x = 0; x < png.width; x++) {
+        // bent more toward its top; four samples a texel
+        const up = Math.max(0, (ay - y) / ay),
+          sum = [0, 0, 0, 0];
+        for (const [i, j] of [
+          [0.25, 0.25],
+          [0.75, 0.25],
+          [0.25, 0.75],
+          [0.75, 0.75],
+        ]) {
+          const u = Math.floor(
+              (x + i - (suffix ? 0 : shift + lean * up * up * height * high)) / wide,
+            ),
+            v = Math.floor((y + j) / high);
+          if (u < 0 || v < 0 || u >= width || v >= height) continue;
+          const k = (v * width + u) * 4,
+            a = data[k + 3] / 4;
+          for (let c = 0; c < 3; c++) sum[c] += data[k + c] * a;
+          sum[3] += a;
+        }
+        if (sum[3] < 1) continue;
+        const k = (y * png.width + x) * 4;
+        for (let c = 0; c < 3; c++)
+          png.data[k + c] = Math.min(255, Math.round((sum[c] / sum[3]) * (suffix ? 1 : tone[c])));
+        png.data[k + 3] = Math.round(sum[3]);
+      }
+    return [{ key: `${group}/${id}${suffix}`, png: capPng(png).png, ax, ay }];
+  });
+}
+
+/** A number 0 to 1 for a texel, the same every time. */
+const lot = (x, y, seed) => {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+/** Value noise of `size` texels. */
+const noise = (x, y, size, seed) => {
+  const a = x / size,
+    b = y / size,
+    i = Math.floor(a),
+    j = Math.floor(b),
+    s = (t) => t * t * (3 - 2 * t),
+    u = s(a - i),
+    v = s(b - j);
+  return (
+    (lot(i, j, seed) * (1 - u) + lot(i + 1, j, seed) * u) * (1 - v) +
+    (lot(i, j + 1, seed) * (1 - u) + lot(i + 1, j + 1, seed) * u) * v
+  );
+};
+/**
+ * Earth trodden bare: runs from point to point (`path`, tiles from the middle, with a half width at
+ * each), its rim ragged, chips, prints and pebbles on it, `dark` spots in the shade of what stands
+ * there (x, y, half width in tiles).
+ */
+export function troddenOf(group, id, { paths, dark = [], size }) {
+  const w = Math.ceil(size * 64 * RESOLUTION),
+    h = Math.ceil(size * 32 * RESOLUTION),
+    png = new PNG({ width: w, height: h });
+  png.data.fill(0);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const X = (x - w / 2) / RESOLUTION,
+        Y = (y - h / 2) / RESOLUTION,
+        tx = X / 64 + Y / 32,
+        ty = Y / 32 - X / 64;
+      let deep = -1;
+      for (const path of paths)
+        for (let k = 0; k < path.length - (path.length > 1 ? 1 : 0); k++) {
+          const [ax, ay, ar] = path[k],
+            [bx, by, br] = path[k + 1] ?? path[k],
+            dx = bx - ax,
+            dy = by - ay,
+            t = Math.max(
+              0,
+              Math.min(1, ((tx - ax) * dx + (ty - ay) * dy) / (dx * dx + dy * dy || 1)),
+            );
+          deep = Math.max(
+            deep,
+            ar + (br - ar) * t - Math.hypot(tx - ax - dx * t, ty - ay - dy * t),
+          );
+        }
+      const rag = (noise(x, y * 2, 26, 5) - 0.5) * 0.2 + (noise(x, y * 2, 9, 7) - 0.5) * 0.12,
+        a = Math.max(0, Math.min(1, (deep + rag) / 0.045));
+      if (a <= 0) continue;
+      // streaks along the ground, chips of light and dark, pebbles
+      const chip = lot(x >> 1, y >> 1, 11),
+        pebble = lot(x >> 2, y >> 1, 13);
+      let light = 0.82 + 0.3 * noise(x, y * 2.2, 14, 17) + 0.16 * (noise(x, y * 2, 5, 19) - 0.5);
+      if (chip < 0.05) light *= 0.72;
+      else if (chip > 0.965) light *= 1.24;
+      let tone = pebble > 0.992 ? [168, 164, 152] : [122, 98, 70];
+      // its rim is damp and dark
+      light *= 0.78 + 0.22 * Math.min(1, (deep + rag) / 0.1);
+      let shade = 0;
+      for (const [sx, sy, r] of dark) {
+        const d = Math.hypot(tx - sx, ty - sy) / r;
+        shade = Math.max(shade, Math.min(1, (1.15 - d) * 2.6));
+      }
+      light *= 1 - 0.45 * Math.max(0, shade);
+      png.data.set(
+        [...tone.map((c) => Math.min(215, Math.round(c * light))), Math.round(235 * a)],
+        (y * w + x) * 4,
+      );
+    }
+  return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
+}
+
 /** The biomes that have a folder of their own. */
 export const biomes = (source = 'assets/source') =>
   readdirSync(source)
@@ -89,7 +224,12 @@ export function run(
 ) {
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
-    { sheets, legs = {} } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
+    {
+      sheets,
+      legs = {},
+      variants = {},
+      trodden = {},
+    } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const items = sheets.flatMap(({ file, cells, boxes = {}, pieces }) => {
     const painted = PNG.sync.read(readFileSync(join(dir, file))),
       all = pieces.map(([id, width, foot, kind]) => {
@@ -111,6 +251,8 @@ export function run(
         of,
       ),
     );
+  for (const [id, of] of Object.entries(variants)) items.push(...variantOf(items, group, id, of));
+  for (const [id, of] of Object.entries(trodden)) items.push(troddenOf(group, id, of));
   const { sheet, frames } = packFrames(items, 2048),
     text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
     png = join(assets, `${group}.png`),

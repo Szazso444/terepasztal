@@ -61,7 +61,7 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
-import { ColdAir, coldPicture } from './land/coldAir';
+import { ColdAir, coldPicture, hidesAt } from './land/coldAir';
 import { lonely } from './land/places';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
@@ -708,6 +708,7 @@ export class WorldRenderer {
           !map.props.get(i)?.some((p) => p.kind === 'wheat')
         );
       },
+      hides: (x, y) => hidesAt(map, x, y),
       town: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && this.city.has(idx(map, x, y)),
       elevation: (x, y) => this.elevationOf(x, y),
     });

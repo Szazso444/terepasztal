@@ -76,6 +76,8 @@ export interface PlacePiece {
   y: number;
   scale?: number;
   flip?: boolean;
+  /** it lies on the ground, under all that stands */
+  flat?: boolean;
   /** how often it is there, 1 when left out */
   odds?: number;
 }
@@ -96,6 +98,8 @@ export interface PlaceBook {
   empty: number;
   places: readonly Place[];
   drifts: readonly Drift[];
+  /** where at a point of the world nothing stands: in a pool the ground has there */
+  wet?: (wx: number, wy: number) => boolean;
 }
 
 /** The tables by the climate of the tile; high ground has its own whatever the climate. */
@@ -242,6 +246,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       foam: false,
       ...(p.scale && { scale: p.scale }),
       ...(p.flip && { flip: true }),
+      ...(p.flat && { flat: true }),
     }));
 }
 
@@ -269,8 +274,10 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         }),
       ),
     clear = (id: string, px: number, py: number, list: readonly IslePiece[]) =>
+      !book.wet?.(px + map.originX, py + map.originY) &&
       list.every(
-        (o) => o === undefined || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
+        (o) =>
+          o === undefined || o.flat || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
       ) &&
       props.every((p) => {
         if (lonely(map, x, y, p)) return true;
@@ -285,7 +292,8 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     for (let dx = -REACH; dx <= REACH; dx++)
       if (inside(map, x + dx, y + dy)) near.push(...(placeAt(map, x + dx, y + dy) ?? []));
   for (const p of near)
-    if (Math.round(p.x) === x && Math.round(p.y) === y)
+    if (p.flat ? Math.round(p.x) === x && Math.round(p.y) === y : false) out.push(p);
+    else if (Math.round(p.x) === x && Math.round(p.y) === y)
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;

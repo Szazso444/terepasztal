@@ -144,6 +144,12 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
   // of the cold country
   'land_taiga/spruce_tall': [0.62, 0.72],
   'land_taiga/spruce_group': [0.45, 0.66],
+  'land_taiga/spruce_slim': [0.7, 0.76],
+  'land_taiga/spruce_old': [0.5, 0.62],
+  'land_taiga/spruce_young': [0.8, 0.9],
+  'land_taiga/spruce_bent': [0.62, 0.72],
+  'land_taiga/larch_slim': [1, 0.7],
+  'land_taiga/larch_young': [1, 0.85],
   'land_taiga/larch_thin': [0.9, 0.64],
   'land_taiga/deadtree': [0.25, 0.9],
   'land_taiga/cotton_wide': [2.2, 1.1],

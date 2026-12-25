@@ -41,6 +41,8 @@ const FLEE_LIMIT = 9;
 export interface WildGround {
   /** nothing on the tile: no track, road, building, field or landmark, and the land is known */
   clear(x: number, y: number): boolean;
+  /** something tall stands on the tile or close before it, and would hide an animal there */
+  hides?(x: number, y: number): boolean;
   /** a town's tile */
   town(x: number, y: number): boolean;
   /** what is added to a tile point's screen y for the ground's height */
@@ -182,6 +184,15 @@ export class Wildlife {
     );
   }
 
+  /** Whether one of the large painted animals would stand behind a tree at world point (x, y). */
+  private hidden(who: Member, x: number, y: number) {
+    if (!PAINTED[who]) return false;
+    return !!this.ground.hides?.(
+      Math.round(x) - this.land.originX,
+      Math.round(y) - this.land.originY,
+    );
+  }
+
   /** Whether the ground round point (x, y) of the map is flat enough to stand on, not a rock face. */
   private level(x: number, y: number) {
     const here = this.ground.elevation(x, y),
@@ -240,7 +251,11 @@ export class Wildlife {
       const r = Math.sqrt(i) * 0.4,
         px = x + Math.cos(i * 2.39996) * r,
         py = y + Math.sin(i * 2.39996) * r;
-      if (this.open(kind, px, py) && this.free(who, px, py, mates, but, going))
+      if (
+        this.open(kind, px, py) &&
+        !this.hidden(who, px, py) &&
+        this.free(who, px, py, mates, but, going)
+      )
         return { x: px, y: py };
     }
     return null;
@@ -529,6 +544,7 @@ export class Wildlife {
     if (
       this.open(g.home.kind, x, y) &&
       this.open(g.home.kind, (x + a.x) / 2, (y + a.y) / 2) &&
+      !this.hidden(a.who, x, y) &&
       this.free(a.who, x, y, g.animals, a)
     ) {
       a.tx = a.hx = x;

@@ -6,83 +6,199 @@
  */
 import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
-import type { LandBook, Layer, Spot, StrokeUse } from './ground';
+import { swells, type LandBook, type Layer, type Spot, type StrokeUse } from './ground';
 import { surfaceNoise } from '../terrainMaterials';
-import { defineStroke, type Ramp } from './strokes';
+import { defineStroke, type Pen, type Ramp } from './strokes';
 
-/** A cushion of reindeer lichen: a dome of small pale knobs with dark gaps between them. */
-defineStroke('lichen', [9, 7, 9, 5], (pen, roll, s) => {
-  pen.shade(0.9 * s, 1.2 * s, 7 * s, 3.4 * s, 0.75);
-  pen.oval(0, 0, 5.6 * s, 2.9 * s, 0.12);
-  for (let i = 0; i < 30; i++) {
-    const a = roll() * 6.3,
-      d = Math.sqrt(1 - i / 30),
-      x = Math.cos(a) * d * 5.4,
-      y = Math.sin(a) * d * 2.5 - (1 - d) * 2.1,
-      r = 0.85 + roll() * 0.55;
+/** What a growing mass is made of: its dabs' half width, height and count, how round they lie, and what stands up out of it. */
+interface Growth {
+  dab: readonly [number, number, number];
+  turn: number;
+  /** the share of its dabs that have the second hue, and how much of it */
+  tips: readonly [number, number];
+  sprigs: number;
+  /** how much lighter or darker one dab is than the next */
+  play: number;
+}
+const MOSSY: Growth = { dab: [1.35, 1, 1], turn: 0.8, tips: [0.3, 0.45], sprigs: 7, play: 0.3 },
+  LEAFY: Growth = { dab: [1.5, 0.85, 0.9], turn: 2.6, tips: [0.13, 1], sprigs: 9, play: 0.42 },
+  KNOBBY: Growth = { dab: [1.35, 1.1, 0.7], turn: 0, tips: [0.14, 0.4], sprigs: 1, play: 0.26 };
+/**
+ * A mass that has grown together: a few domes run into one of an irregular outline, dense and raised
+ * in its middle, lit from the upper left, deep at its lower right, with a dark line where it meets
+ * the ground and a few crumbs of it lying outside. `wide` is its half width in world px.
+ */
+function grow(pen: Pen, roll: () => number, s: number, wide: number, domes: number, g: Growth) {
+  const list = Array.from({ length: domes }, (_, k) => {
+      const f = domes > 1 ? k / (domes - 1) - 0.5 : 0,
+        r = wide * (0.62 - 0.4 * Math.abs(f)) * (0.72 + 0.5 * roll());
+      return {
+        x: (f * 1.25 + (roll() - 0.5) * 0.24) * wide * s,
+        y: (roll() - 0.5) * 0.42 * wide * s,
+        rx: r * s,
+        ry: r * 0.52 * s,
+        up: r * (0.26 + 0.18 * roll()) * s,
+        // its outline is no circle
+        lobes: [roll() * 6.3, roll() * 6.3],
+      };
+    }).sort((a, b) => a.y - b.y),
+    dabs: { x: number; y: number; at: number; v: number; far: number }[] = [];
+  for (const d of list)
+    pen.oval(d.x + 0.12 * d.rx, d.y + 0.34 * d.ry, d.rx * 0.96, d.ry * 0.98, 0, 0, 0, 0, 0, 0.8);
+  for (const d of list) pen.oval(d.x, d.y - d.up * 0.3, d.rx * 0.8, d.ry * 0.86 + d.up * 0.3, 0.16);
+  const area = list.reduce((sum, d) => sum + (d.rx * d.ry) / s / s, 0),
+    count = Math.round((area * 2.6 * g.dab[2]) / (g.dab[0] * g.dab[1]));
+  for (let i = 0; i < count; i++) {
+    let r = roll() * list.reduce((sum, d) => sum + d.rx * d.ry, 0);
+    const d = list.find((q) => (r -= q.rx * q.ry) < 0) ?? list[0],
+      a = roll() * 6.283,
+      far = Math.sqrt(roll()),
+      wide = 0.94 + 0.17 * Math.sin(3 * a + d.lobes[0]) + 0.12 * Math.sin(5 * a + d.lobes[1]),
+      px = Math.cos(a) * far * wide,
+      py = Math.sin(a) * far * wide,
+      z = Math.sqrt(1 - far * far);
+    dabs.push({
+      x: d.x + px * d.rx,
+      y: d.y + py * d.ry - z * d.up,
+      at: d.y + py * d.ry,
+      v: 0.42 - 0.24 * px - 0.27 * py + 0.2 * z + (roll() - 0.5) * g.play,
+      far,
+    });
+  }
+  // what lies outside: crumbs, each on its own little shadow
+  for (let i = 0; i < domes * 3; i++) {
+    const a = roll() * 6.283,
+      k = 0.95 + 0.3 * roll(),
+      x = Math.cos(a) * wide * k * s,
+      y = Math.sin(a) * wide * 0.52 * k * s;
+    pen.oval(x + 0.4 * s, y + 0.5 * s, g.dab[0] * 1.1 * s, g.dab[1] * 0.9 * s, 0, 0, 0, 0, 0, 0.6);
+    pen.oval(x, y, g.dab[0] * s, g.dab[1] * 0.85 * s, 0.35 + 0.35 * roll(), 0.4);
+  }
+  dabs.sort((a, b) => a.at - b.at);
+  dabs.forEach((d, i) => {
+    const tip = roll() < g.tips[0],
+      // a berry is smaller than the leaves round it
+      size = (0.72 + 0.5 * roll()) * s * (tip && g.tips[1] === 1 ? 0.62 : 1);
     pen.oval(
-      x * s,
-      y * s,
-      r * s,
-      r * 0.78 * s,
-      0.56 - 0.035 * x + 0.16 * (1 - d) + 0.22 * roll(),
-      0.55,
-      0,
-      0,
+      d.x,
+      d.y,
+      g.dab[0] * size,
+      g.dab[1] * size,
+      Math.max(0.04, Math.min(1, d.v)),
+      0.36,
+      (roll() - 0.5) * g.turn,
+      tip ? g.tips[1] : 0,
       0.3,
     );
+    // blades and twigs come up through it, most of them on its lit side
+    if (i % Math.ceil(count / (g.sprigs * domes * 0.4 + 1)) === 1)
+      pen.blade(
+        d.x,
+        d.y,
+        d.x + (roll() - 0.4) * 2.4 * s,
+        d.y - (2 + 2.6 * roll()) * s,
+        0.8 * s,
+        0.3,
+        0.95,
+      );
+  });
+}
+for (const [name, growth] of [
+  ['moss', MOSSY],
+  ['leaf', LEAFY],
+  ['lichen', KNOBBY],
+] as const) {
+  // the same mass at two sizes: a mound three to five times the pad
+  defineStroke(`${name} mound`, [31, 21, 31, 16], (pen, roll, s) =>
+    grow(pen, roll, s, 21, 4 + Math.floor(roll() * 3), growth),
+  );
+  defineStroke(`${name} pad`, [10, 8, 10, 6], (pen, roll, s) =>
+    grow(pen, roll, s, 5.6, 2 + Math.floor(roll() * 2), growth),
+  );
+}
+/** What lies between: chips of bark and dead leaves, a rootlet, a crumb of stone, a small dark dip. */
+defineStroke('duff', [10, 6, 10, 5], (pen, roll, s) => {
+  if (roll() < 0.6) pen.shade((roll() - 0.5) * 6 * s, roll() * s, 5 * s, 1.9 * s, 0.55);
+  if (roll() < 0.22) {
+    const y = (roll() - 0.5) * 3 * s,
+      up = (roll() - 0.5) * 4 * s;
+    pen.blade(-8 * s, y + 0.6 * s, 6 * s, y + up + 0.6 * s, 1.1 * s, 0.02, 0.02);
+    pen.blade(-8 * s, y, 6 * s, y + up, 1.1 * s, 0.5, 0.75);
+  }
+  for (let i = 0; i < 9; i++) {
+    const x = (roll() - 0.5) * 16 * s,
+      y = (roll() - 0.5) * 7 * s,
+      a = roll() * 3.1;
+    pen.oval(x + 0.3 * s, y + 0.4 * s, 1.2 * s, 0.7 * s, 0, 0, a, 0, 0, 0.6);
+    pen.oval(x, y, (0.7 + 0.7 * roll()) * s, 0.55 * s, 0.35 + 0.6 * roll(), 0.4, a);
   }
 });
-/** A flat slab of granite that the frost has split: plates with black cracks, a side in shade below. */
-defineStroke('slab', [16, 9, 16, 8], (pen, roll, s) => {
-  const jag = () => (roll() - 0.5) * 1.6,
-    // the slab's middle, where its cracks meet, and its rim from the left round over the back
-    m: [number, number] = [jag() * 1.8, jag() * 0.7 - 1],
-    rim = [
-      [-12, 0],
-      [-6.5, -4.6],
-      [1, -6],
-      [8, -4],
-      [12.5, 0.4],
-      [6, 3.8],
-      [-1, 5],
-      [-7.5, 3.2],
-    ].map(([x, y]): [number, number] => [x + jag(), y + jag() * 0.6 - 1]),
-    scale = (p: readonly [number, number], dy = 0): [number, number] => [p[0] * s, (p[1] + dy) * s];
-  pen.shade(1.6 * s, 2.4 * s, 14 * s, 6 * s, 0.7);
-  pen.poly(
-    rim.map((p) => scale(p, 2.4)),
-    0.16,
-  );
-  const cuts = [0, 2, 4, 6].map((k) => (k + (roll() < 0.5 ? 0 : 1)) % 8).sort((a, b) => a - b);
-  cuts.forEach((from, q) => {
-    const to = cuts[(q + 1) % cuts.length],
-      plate: [number, number][] = [m];
-    for (let k = from; ; k = (k + 1) % 8) {
-      plate.push(rim[k]);
-      if (k === to) break;
-    }
-    const cx = plate.reduce((a, p) => a + p[0], 0) / plate.length,
-      cy = plate.reduce((a, p) => a + p[1], 0) / plate.length,
-      at = (k: number, dx = 0, dy = 0) =>
-        plate.map(([x, y]) => scale([cx + (x - cx) * k + dx, cy + (y - cy) * k + dy])),
-      v = 0.6 + 0.24 * roll();
-    pen.poly(at(0.9), Math.min(1, v + 0.24));
-    pen.poly(at(0.82, 0.35, 0.3), v);
-  });
-  // lichen on it
-  for (let i = 0; i < 3; i++)
-    if (roll() < 0.7)
+/** A few stems of heath and crowberry with small leaves: the finest of what grows. */
+defineStroke('sprig', [7, 7, 7, 3], (pen, roll, s) => {
+  pen.shade(0.5 * s, 0.5 * s, 4 * s, 1.3 * s, 0.5);
+  for (let i = 0; i < 6; i++) {
+    const x = (roll() - 0.5) * 7 * s,
+      y = (roll() - 0.5) * 2 * s,
+      tx = x + (roll() - 0.45) * 3 * s,
+      ty = y - (2.2 + 2.6 * roll()) * s;
+    pen.blade(x, y, tx, ty, 0.9 * s, 0.15, 0.6);
+    for (let k = 1; k < 4; k++)
       pen.oval(
-        (roll() - 0.5) * 15 * s,
-        ((roll() - 0.5) * 5 - 1) * s,
-        (0.9 + roll()) * s,
-        0.7 * s,
-        0.7,
-        0.2,
+        x + ((tx - x) * k) / 3 + (k % 2 ? 0.6 : -0.6) * s,
+        y + ((ty - y) * k) / 3,
+        0.8 * s,
+        0.5 * s,
+        0.35 + 0.2 * k * roll() + 0.1 * k,
+        0.4,
+        (roll() - 0.5) * 2,
         0,
-        1,
+        0.5,
       );
+  }
+});
+/** A granite boulder sunk in the ground: broad facets, a rough grain, lichen, its foot in the dark. */
+defineStroke('granite', [15, 12, 16, 6], (pen, roll, s) => {
+  const one = (cx: number, cy: number, k: number) => {
+    const at = (x: number, y: number): [number, number] => [
+        cx + (x + (roll() - 0.5) * 2.2) * k,
+        cy + (y + (roll() - 0.5) * 1.6) * k,
+      ],
+      l = at(-10, -2.5),
+      tl = at(-6, -8),
+      t = at(0.5, -10),
+      tr = at(6.5, -7),
+      r = at(10, -2),
+      br = at(7, 2.4),
+      b = at(0, 3.6),
+      bl = at(-7, 2.2),
+      m = at(-1, -3.6),
+      n = at(4.6, -3.2);
+    pen.shade(cx + 1.6 * k, cy + 1.8 * k, 12 * k, 4.2 * k, 0.85);
+    pen.poly([l, tl, t, tr, r, br, b, bl], 0.3);
+    pen.poly([l, tl, m, bl], 0.66 + 0.1 * roll());
+    pen.poly([tl, t, tr, n, m], 0.9 + 0.08 * roll());
+    pen.poly([m, n, b, bl], 0.46 + 0.1 * roll());
+    pen.poly([n, tr, r, br, b], 0.2);
+    for (let i = 0; i < 16; i++) {
+      const x = cx + (roll() - 0.5) * 15 * k,
+        y = cy + (-3.4 + (roll() - 0.5) * 9) * k,
+        up = roll();
+      pen.oval(x, y, (0.4 + 0.5 * roll()) * k, 0.4 * k, up < 0.5 ? 0.14 : 0.8, 0, 0, 0, 0.2, 0.75);
+    }
+    for (let i = 0; i < 4; i++)
+      pen.oval(
+        cx + (-3 + (roll() - 0.5) * 10) * k,
+        cy + (-5 + (roll() - 0.5) * 5) * k,
+        (0.7 + roll()) * k,
+        0.7 * k,
+        0.6 + 0.3 * roll(),
+        0.2,
+        roll(),
+        0.85,
+      );
+  };
+  if (roll() < 0.55) one(8.5 * s, 1.2 * s, 0.42 * s);
+  one(-1 * s, 0, (0.6 + 0.4 * roll()) * s);
 });
 /** A little of the sky on still water, or a crack and blown snow on ice: flat thin streaks. */
 defineStroke('glint', [12, 4, 12, 4], (pen, roll, s) => {
@@ -100,17 +216,25 @@ defineStroke('glint', [12, 4, 12, 4], (pen, roll, s) => {
       0.75,
     );
 });
-/** Leaves with berries among them. */
-defineStroke('berries', [8, 6, 8, 4], (pen, roll, s) => {
-  pen.shade(0.6 * s, 0.9 * s, 6 * s, 2.7 * s, 0.6);
-  for (let i = 0; i < 15; i++) {
-    const a = roll() * 6.3,
-      d = Math.sqrt(1 - i / 15),
-      x = Math.cos(a) * d * 5.4 * s,
-      y = (Math.sin(a) * d * 2.4 - 1.2) * s;
-    pen.oval(x, y, 1.45 * s, 0.9 * s, 0.3 + 0.36 * (1 - d) + 0.24 * roll(), 0.45, roll() - 0.5);
-    if (i % 3 === 2) pen.oval(x + 0.8 * s, y - 0.5 * s, 0.75 * s, 0.7 * s, 0.75, 0.4, 0, 1, 0.4);
-  }
+/** Wet dark peat under the edge of a pool. */
+defineStroke('dip', [9, 5, 9, 5], (pen, roll, s) =>
+  pen.shade(0, 0, (6 + 2 * roll()) * s, (3 + roll()) * s, 0.4),
+);
+/** Thin snow with the ground showing through: small ragged flecks along the wind. */
+defineStroke('thin snow', [10, 5, 10, 5], (pen, roll, s) => {
+  for (let i = 0; i < 12; i++)
+    pen.oval(
+      (roll() - 0.5) * 15 * s,
+      (roll() - 0.5) * 6 * s,
+      (1 + 2.6 * roll()) * s,
+      (0.5 + 0.5 * roll()) * s,
+      0.55 + 0.45 * roll(),
+      0.2,
+      -0.2,
+      0,
+      0,
+      0.9,
+    );
 });
 /** A ridge of blown snow: a soft long back, lit on its upper left, blue in its lee. */
 defineStroke('snowdrift', [26, 8, 26, 9], (pen, roll, s) => {
@@ -153,62 +277,100 @@ defineStroke('prints', [5, 3, 5, 3], (pen, roll, s) => {
 });
 
 const MOSS: Ramp = [
-    [22, 48, 50],
-    [62, 92, 68],
-    [130, 150, 98],
+    [18, 38, 36],
+    [58, 88, 58],
+    [142, 158, 92],
+    [150, 148, 62],
+  ],
+  DEEP: Ramp = [
+    [14, 34, 38],
+    [44, 76, 62],
+    [112, 140, 98],
+    [84, 124, 84],
   ],
   HEATH: Ramp = [
-    [50, 66, 62],
-    [104, 120, 92],
-    [172, 176, 134],
+    [38, 56, 50],
+    [92, 110, 80],
+    [164, 174, 130],
+  ],
+  TWIGS: Ramp = [
+    [34, 46, 38],
+    [84, 92, 60],
+    [160, 158, 102],
+    [128, 84, 60],
   ],
   RUST: Ramp = [
-    [56, 44, 30],
-    [124, 88, 44],
-    [180, 138, 72],
+    [50, 36, 28],
+    [116, 82, 46],
+    [186, 144, 82],
+    [124, 116, 52],
+  ],
+  GOLD: Ramp = [
+    [52, 44, 24],
+    [130, 114, 48],
+    [204, 184, 94],
+    [160, 88, 46],
   ],
   LICHEN: Ramp = [
-    [62, 82, 78],
-    [128, 144, 126],
-    [188, 196, 172],
+    [54, 70, 68],
+    [136, 148, 134],
+    [214, 218, 196],
+    [186, 184, 134],
   ],
   RED: Ramp = [
-    [62, 22, 32],
-    [120, 42, 44],
+    [52, 18, 26],
+    [116, 40, 40],
     [184, 84, 60],
-    [190, 62, 52],
+    [214, 72, 54],
   ],
   WINE: Ramp = [
-    [54, 28, 40],
-    [106, 48, 56],
-    [160, 88, 80],
+    [40, 20, 32],
+    [96, 40, 50],
+    [168, 88, 80],
+    [186, 62, 54],
   ],
   LEAF: Ramp = [
-    [24, 46, 38],
-    [58, 88, 56],
-    [118, 140, 82],
-    [190, 62, 52],
+    [18, 38, 32],
+    [54, 82, 48],
+    [130, 148, 82],
+    [186, 60, 50],
   ],
   NEEDLES: Ramp = [
-    [52, 38, 30],
-    [112, 82, 52],
-    [166, 128, 82],
+    [44, 32, 26],
+    [108, 78, 50],
+    [170, 130, 84],
+  ],
+  DUFF: Ramp = [
+    [34, 40, 34],
+    [88, 82, 60],
+    [148, 134, 100],
   ],
   STONES: Ramp = [
-    [44, 54, 66],
-    [98, 108, 118],
-    [156, 164, 168],
-    [190, 142, 78],
+    [42, 46, 52],
+    [112, 114, 114],
+    [190, 188, 178],
+    [176, 170, 116],
   ],
   SKY: Ramp = [
-    [58, 78, 82],
-    [96, 122, 126],
-    [164, 188, 190],
+    [40, 54, 58],
+    [92, 120, 126],
+    [178, 200, 200],
+  ],
+  WET: Ramp = [
+    [18, 24, 24],
+    [26, 32, 30],
+    [40, 46, 40],
   ],
   STRAW: Ramp = [
-    [74, 66, 40],
-    [152, 128, 68],
-    [208, 182, 108],
+    [66, 58, 36],
+    [150, 128, 70],
+    [216, 192, 118],
+  ],
+  // between the moss and the meadow beside it
+  VERGE: Ramp = [
+    [48, 66, 34],
+    [116, 128, 56],
+    [186, 184, 88],
   ],
   SNOW: Ramp = [
     [138, 164, 200],
@@ -230,8 +392,10 @@ const inside = (t: number) => Math.max(0, Math.min(1, t));
 /** Where animals have trodden: along a winding line of one height of the middle swell, here and there. */
 const trail = (s: Spot, wide: number) =>
   Math.abs(s.mid - 0.12 + s.small * 0.1) < wide && s.big > -0.25 && s.calm > 0.6 ? 1 : 0;
+/** What a pool asks of a point. */
+type Point = Pick<Spot, 'wx' | 'wy' | 'form' | 'small' | 'water' | 'marsh' | 'wood' | 'calm'>;
 /** The hollows: how deep in one the point lies, above 0 in the peat. */
-const hollow = (s: Spot) =>
+const hollow = (s: Point) =>
   -s.form * 1.7 +
   s.small * 0.3 +
   s.water * 0.7 +
@@ -245,10 +409,10 @@ const POOL = 2.7;
  * The pools in them: at most one to a square, a tile or two across and ragged, so that none can be
  * taken for water one builds round. `more` widens them, tiles.
  */
-const pool = (s: Spot, more = 0) => {
+const pool = (s: Point, more = 0) => {
   const cx = Math.floor(s.wx / POOL),
     cy = Math.floor(s.wy / POOL),
-    r = 0.3 + 0.55 * hash2(cx, cy, 2917) + more,
+    r = 0.4 + 0.52 * hash2(cx, cy, 2917) + more,
     dx = s.wx / POOL - cx - 0.38 - 0.24 * hash2(cx, cy, 2919),
     dy = s.wy / POOL - cy - 0.38 - 0.24 * hash2(cx, cy, 2921),
     // longer along the screen than up it
@@ -261,11 +425,53 @@ const pool = (s: Spot, more = 0) => {
     0.6 - s.water * 6,
   );
 };
-/** What the bank between two levels wears: stones that came down, moss over its edge. */
-const bank: readonly StrokeUse[] = [
-  { shape: 'stone', share: (s) => 0.045 * s.slope, ramp: STONES, size: [0.6, 1.2] },
-  { shape: 'moss', share: (s) => 0.3 * s.slope, ramp: MOSS, size: [0.8, 1.2] },
-];
+/** The same from the world's point alone, for what stands on the ground (places/taiga.ts): never too few. */
+export function wetAt(wx: number, wy: number) {
+  const s = { wx, wy, ...swells(wx, wy), water: 0, marsh: 0, wood: 0, calm: 1 };
+  return pool(s, 0.35) > 0;
+}
+
+/** Above 0 where moss has grown together, about 1 in the heart of a mass. */
+const mossy = (s: Spot) =>
+  0.28 +
+  s.mid * 0.7 +
+  s.small * 0.75 +
+  (surfaceNoise(s.wx / 1.3, s.wy / 1.3, 2927) - 0.5) * 1.6 -
+  s.grass * 0.8;
+const lichened = (s: Spot) =>
+  s.form * 1.3 + s.small * 0.75 + s.mid * 0.3 + s.stone * 0.7 - s.wood * 1.4 - s.grass * 0.6 - 0.82;
+const berried = (s: Spot, more: number) =>
+  s.mid * 0.9 +
+  s.small * 0.5 -
+  s.big * 0.5 -
+  Math.abs(s.form - 0.1) * 0.7 -
+  s.slope * 0.4 -
+  s.grass * 0.4 -
+  0.36 +
+  more;
+/** Large mounds stand close in the heart of a mass that `grown` tells of, and none at its rim. */
+const heart = (most: number, grown: (s: Spot) => number) => (s: Spot) =>
+  most * inside(grown(s) * 2 - 0.2) * (1 - 0.7 * s.slope);
+/** The pads of it: everywhere in it, thinning out over its edge. */
+const edge = (most: number, grown: (s: Spot) => number) => (s: Spot) =>
+  most * inside(grown(s) * 2 + 0.45);
+
+/** Fingers of the meadow's grass that come in from beside it, and thin out over three tiles. */
+const verge: StrokeUse = {
+  shape: 'sward',
+  share: (s) =>
+    0.95 *
+    inside(
+      s.grass * 3.4 + s.small * 0.5 + (surfaceNoise(s.wx, s.wy * 1.7, 2939) - 0.5) * 1.6 - 0.5,
+    ),
+  ramp: VERGE,
+  size: [0.75, 1.25],
+};
+/** The lip of a pool: moss that hangs over its edge, and sedge. */
+const lip = (s: Spot, more: number) => {
+  const p = pool(s, more);
+  return p > -0.75 && p < 0.02 ? 1 : 0;
+};
 
 /** What spring has left of the winter: snow in the lee and under the trees. */
 const OLD_SNOW: Layer = {
@@ -273,164 +479,170 @@ const OLD_SNOW: Layer = {
   tone: [204, 212, 220],
   grain: 0.7,
   rim: 1.2,
-  fray: 1.3,
+  fray: 1.1,
   lies: (s) => s.small * 1.1 - s.form * 0.6 + s.wood * 0.5 - s.water - 0.8,
   body: [
     { shape: 'needles', share: 0.06, ramp: NEEDLES, size: [0.6, 0.9], cover: 0.7 },
-    { shape: 'stalks', share: 0.05, ramp: STRAW, size: [0.6, 0.9] },
+    { shape: 'sprig', share: 0.09, ramp: TWIGS, size: [0.7, 1.1] },
+    { shape: 'moss pad', share: 0.05, ramp: DEEP, size: [0.6, 1] },
   ],
 };
 /** The ground without snow. */
 function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
   const autumn = season === 'autumn',
     spring = season === 'spring',
-    red = autumn ? RED : WINE;
+    red = autumn ? RED : WINE,
+    more = autumn ? 0.18 : 0,
+    swell = spring ? 0.1 : 0,
+    berries = (s: Spot) => berried(s, more),
+    sward = spring || autumn ? STRAW : HEATH,
+    litter: StrokeUse = { shape: 'duff', share: 0.15, ramp: DUFF, size: [0.8, 1.2] };
   return [
     {
-      // moss and heath
-      surface: Material.Swamp,
-      tone: autumn ? [104, 92, 58] : spring ? [96, 96, 66] : [76, 97, 74],
+      // moss grown together in masses, heath and litter between them
+      surface: Material.Forest,
+      tone: autumn ? [88, 78, 52] : spring ? [84, 84, 58] : [68, 84, 62],
       grain: 0.5,
-      blades: 0.12,
       body: [
-        ...bank,
-        {
-          shape: 'prints',
-          share: (s) => 0.7 * trail(s, 0.05),
-          ramp: [NEEDLES[0], NEEDLES[1], NEEDLES[2]],
-        },
-        // deep moss on one side of the middle swell, pale heath and straw on the other
-        {
-          shape: 'moss',
-          share: (s) => 0.42 * inside(0.5 + s.mid * 1.6 + s.small * 0.5),
-          ramp: MOSS,
-          size: [0.7, 1.2],
-        },
-        {
-          shape: 'moss',
-          share: (s) => 0.4 * inside(s.small * 1.4 - s.mid * 1.2 - 0.75),
-          ramp: RUST,
-          size: [0.7, 1.1],
-        },
-        {
-          shape: 'sward',
-          share: 0.3,
-          ramp: spring || autumn ? STRAW : HEATH,
-          size: [0.7, 1.05],
-          cover: 0.85,
-        },
-        { shape: 'lichen', share: 0.008, ramp: LICHEN, size: [0.5, 0.8], gather: 3.5 },
+        verge,
+        { shape: 'prints', share: (s) => 0.7 * trail(s, 0.05), ramp: NEEDLES },
+        { shape: 'moss pad', share: edge(0.34, mossy), ramp: MOSS, size: [0.6, 1.35] },
+        { shape: 'moss pad', share: edge(0.16, mossy), ramp: DEEP, size: [0.7, 1.2] },
+        { shape: 'sprig', share: 0.2, ramp: TWIGS, size: [0.7, 1.15] },
+        { shape: 'sward', share: 0.32, ramp: sward, size: [0.6, 1.1], cover: 0.95 },
+        litter,
       ],
       finds: [
-        { shape: 'stone', share: 0.025, ramp: STONES, size: [0.7, 1.3], gather: 4 },
-        { shape: 'berries', share: spring ? 0.03 : 0.14, ramp: autumn ? RED : LEAF, gather: 3 },
+        { shape: 'moss mound', share: heart(0.5, mossy), ramp: MOSS, size: [0.4, 1.1] },
+        { shape: 'moss mound', share: heart(0.28, mossy), ramp: DEEP, size: [0.4, 1] },
+        { shape: 'granite', share: (s) => 0.03 + 0.1 * s.slope, ramp: STONES, size: [0.5, 1] },
+        { shape: 'leaf pad', share: 0.1, ramp: autumn ? RED : LEAF, size: [0.9, 1.5], gather: 3 },
       ],
     },
     {
       // lichen in cushions, and bare stone, on the dry backs
-      surface: Material.Moraine,
-      tone: autumn ? [130, 126, 100] : [116, 128, 106],
-      grain: 0.4,
-      rim: 0.4,
-      fray: 1.4,
-      lies: (s) =>
-        s.form * 1.3 + s.small * 0.75 + s.mid * 0.3 + s.stone * 0.7 - s.wood * 1.4 - 0.82,
+      surface: Material.Bank,
+      tone: autumn ? [104, 98, 76] : [92, 96, 78],
+      grain: 0.6,
+      rim: 0,
+      lies: lichened,
       body: [
-        ...bank,
-        { shape: 'lichen', share: 0.3, ramp: LICHEN, size: [0.6, 1.2], gather: 1.1 },
-        { shape: 'moss', share: 0.16, ramp: MOSS, size: [0.6, 1], gather: 1.6 },
-        { shape: 'sward', share: 0.12, ramp: HEATH, size: [0.6, 0.9] },
-        { shape: 'pebbles', share: 0.05, ramp: STONES, size: [0.5, 0.8], gather: 2 },
-        { shape: 'berries', share: 0.05, ramp: red, size: [0.6, 0.9], gather: 1.5 },
+        verge,
+        { shape: 'lichen pad', share: edge(0.4, lichened), ramp: LICHEN, size: [0.6, 1.4] },
+        { shape: 'moss pad', share: 0.14, ramp: MOSS, size: [0.6, 1.1], gather: 1.6 },
+        { shape: 'sprig', share: 0.16, ramp: TWIGS, size: [0.7, 1.1] },
+        litter,
       ],
       finds: [
-        { shape: 'slab', share: 0.2, ramp: STONES, size: [0.7, 1.15], gather: 2.6 },
-        { shape: 'stone', share: 0.12, ramp: STONES, size: [0.8, 1.5], gather: 2 },
+        { shape: 'granite', share: 0.13, ramp: STONES, size: [0.7, 1.25], gather: 2 },
+        { shape: 'lichen mound', share: heart(0.62, lichened), ramp: LICHEN, size: [0.5, 1.1] },
+        { shape: 'leaf mound', share: 0.09, ramp: red, size: [0.4, 0.7], gather: 2.6 },
       ],
     },
     spring
       ? OLD_SNOW
       : {
-          // berry leaves gone red, in stretches along the slopes
+          // berry leaves gone red, grown together along the slopes
           surface: Material.Forest,
-          tone: autumn ? [116, 56, 44] : [96, 68, 54],
-          grain: 0.5,
-          blades: 0.15,
-          fray: 1.3,
-          lies: (s) =>
-            s.mid * 0.9 +
-            s.small * 0.5 -
-            s.big * 0.5 -
-            Math.abs(s.form - 0.1) * 0.7 -
-            s.slope * 0.4 -
-            (autumn ? 0.18 : 0.36),
+          tone: autumn ? [92, 58, 42] : [80, 66, 48],
+          grain: 0.75,
+          rim: 0,
+          lies: berries,
           body: [
-            ...bank,
+            verge,
             {
-              shape: 'berries',
-              share: autumn ? 0.34 : 0.2,
+              shape: 'leaf pad',
+              share: edge(autumn ? 0.42 : 0.28, berries),
               ramp: RED,
-              size: [0.7, 1.1],
-              gather: 1.6,
+              size: [0.7, 1.4],
             },
-            {
-              shape: 'berries',
-              share: autumn ? 0 : 0.16,
-              ramp: LEAF,
-              size: [0.7, 1.1],
-              gather: 1.2,
-            },
-            { shape: 'leaves', share: 0.22, ramp: red, size: [0.7, 1.1] },
-            { shape: 'moss', share: 0.1, ramp: MOSS, size: [0.7, 1.1], gather: 1.4 },
+            { shape: 'leaf pad', share: edge(0.18, berries), ramp: WINE, size: [0.7, 1.2] },
+            { shape: 'moss pad', share: 0.1, ramp: MOSS, size: [0.7, 1.2], gather: 1.4 },
+            { shape: 'sprig', share: 0.12, ramp: TWIGS, size: [0.8, 1.2] },
+            litter,
           ],
-          finds: [{ shape: 'stone', share: 0.06, ramp: STONES, size: [0.8, 1.3], gather: 2 }],
+          finds: [
+            {
+              shape: 'leaf mound',
+              share: heart(autumn ? 0.5 : 0.36, berries),
+              ramp: RED,
+              size: [0.4, 1.05],
+            },
+            { shape: 'leaf mound', share: heart(0.34, berries), ramp: WINE, size: [0.4, 1] },
+            { shape: 'granite', share: 0.05, ramp: STONES, size: [0.6, 1.1], gather: 2 },
+          ],
         },
     {
       // peat, bog moss and pools in the hollows
-      surface: Material.Swamp,
-      tone: autumn ? [112, 82, 44] : [82, 84, 48],
+      surface: Material.Forest,
+      tone: autumn ? [90, 70, 42] : [74, 70, 44],
       grain: 0.7,
-      rim: -0.5,
-      blades: 0.5,
+      rim: 0,
       lies: hollow,
       body: [
-        { shape: 'moss', share: 0.2, ramp: RUST, size: [0.7, 1.2], gather: 2.1 },
-        { shape: 'moss', share: 0.22, ramp: MOSS, size: [0.7, 1.2], gather: 2.8 },
-        { shape: 'stalks', share: 0.16, ramp: STRAW, size: [0.7, 1.1], gather: 1.6 },
-        { shape: 'leaves', share: 0.08, ramp: LEAF, size: [0.7, 1] },
+        { shape: 'moss pad', share: (s) => 0.55 * lip(s, swell), ramp: GOLD, size: [0.8, 1.3] },
+        { shape: 'stalks', share: (s) => 0.4 * lip(s, swell), ramp: STRAW, size: [0.9, 1.4] },
+        verge,
+        { shape: 'moss pad', share: 0.17, ramp: RUST, size: [0.6, 1.4], gather: 2.4 },
+        { shape: 'moss pad', share: 0.16, ramp: MOSS, size: [0.6, 1.2], gather: 2 },
+        { shape: 'stalks', share: 0.16, ramp: STRAW, size: [0.7, 1.2], gather: 1.6 },
+        { shape: 'sprig', share: 0.1, ramp: TWIGS, size: [0.7, 1.1] },
+        litter,
       ],
       finds: [
-        { shape: 'tuft', share: 0.16, ramp: STRAW, size: [0.7, 1], gather: 2 },
-        { shape: 'berries', share: 0.1, ramp: red, gather: 2.4 },
+        { shape: 'moss mound', share: 0.17, ramp: RUST, size: [0.4, 1.1], gather: 2.8 },
+        { shape: 'moss mound', share: 0.1, ramp: GOLD, size: [0.4, 0.9], gather: 2.4 },
+        { shape: 'tuft', share: 0.14, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
+        { shape: 'leaf pad', share: 0.1, ramp: red, size: [0.9, 1.5], gather: 2.4 },
       ],
     },
     {
-      // the pools: black still water in the peat
+      // the pools: black still water in the peat, a wet dark margin, the sky further in
       surface: Material.River,
-      tone: [54, 72, 74],
-      grain: 0.5,
-      rim: -1.5,
-      fray: 0.7,
-      lies: (s) => pool(s, spring ? 0.1 : 0),
-      body: [{ shape: 'glint', share: 0.12, ramp: SKY, size: [0.7, 1.2], gather: 1.2 }],
+      tone: [54, 74, 78],
+      grain: 0.4,
+      rim: 0,
+      fray: 0.25,
+      lies: (s) => pool(s, swell),
+      body: [
+        {
+          shape: 'glint',
+          share: (s) => 0.75 * inside(pool(s, swell) * 1.6 - 0.35),
+          ramp: SKY,
+          size: [0.9, 1.5],
+          cover: 0.6,
+        },
+        {
+          shape: 'dip',
+          share: (s) => (pool(s, swell) < 0.22 ? 0.6 : 0),
+          ramp: WET,
+          size: [0.8, 1.2],
+        },
+      ],
     },
     {
       // the needles under the spruces
       surface: Material.Forest,
-      tone: [92, 76, 54],
-      grain: 0.45,
-      rim: -0.3,
+      tone: [82, 68, 48],
+      grain: 0.7,
+      rim: 0,
       lies: (s) => s.wood * 2.6 + s.small * 0.5 - 0.95,
       body: [
-        { shape: 'needles', share: 0.28, ramp: NEEDLES, size: [0.8, 1.1] },
-        { shape: 'moss', share: 0.22, ramp: MOSS, size: [0.8, 1.2], gather: 2 },
-        { shape: 'berries', share: 0.08, ramp: autumn ? RED : LEAF, gather: 1.7 },
+        { shape: 'needles', share: 0.24, ramp: NEEDLES, size: [0.8, 1.1] },
+        { shape: 'moss pad', share: 0.2, ramp: DEEP, size: [0.7, 1.3], gather: 2 },
+        { shape: 'leaf pad', share: 0.09, ramp: autumn ? RED : LEAF, gather: 1.7 },
+        { shape: 'sprig', share: 0.08, ramp: TWIGS, size: [0.7, 1.1] },
+        litter,
       ],
-      finds: [{ shape: 'twig', share: 0.16, ramp: NEEDLES, size: [0.8, 1.2] }],
+      finds: [
+        { shape: 'moss mound', share: 0.24, ramp: DEEP, size: [0.5, 1.05], gather: 2.6 },
+        { shape: 'twig', share: 0.16, ramp: NEEDLES, size: [0.8, 1.2] },
+      ],
     },
   ];
 }
 
+const blown = (s: Spot) => s.form * 1.2 + s.small * 0.9 + s.stone * 0.4 - s.wood - 1.25;
 /** The ground under snow. */
 const WHITE: readonly Layer[] = [
   {
@@ -439,10 +651,12 @@ const WHITE: readonly Layer[] = [
     grain: 0.7,
     body: [
       { shape: 'prints', share: (s) => 0.95 * trail(s, 0.045), ramp: PRINT, size: 1.1 },
-      { shape: 'stone', share: (s) => 0.06 * s.slope, ramp: STONES, size: [0.6, 1] },
+      // where the snow thins out toward a bared back the twigs stand through it
+      { shape: 'sprig', share: (s) => 0.4 * inside(blown(s) * 2 + 1), ramp: TWIGS, size: [0.6, 1] },
       { shape: 'stalks', share: 0.022, ramp: STRAW, size: [0.6, 0.9], gather: 1.8 },
     ],
     finds: [
+      { shape: 'granite', share: (s) => 0.09 * s.slope, ramp: STONES, size: [0.5, 0.9] },
       {
         shape: 'snowdrift',
         share: (s) => 0.42 * inside(0.7 + s.small * 0.8),
@@ -461,7 +675,7 @@ const WHITE: readonly Layer[] = [
     lies: hollow,
     body: [
       { shape: 'prints', share: (s) => 0.95 * trail(s, 0.045), ramp: PRINT, size: 1.1 },
-      { shape: 'stalks', share: 0.05, ramp: STRAW, size: [0.7, 1], gather: 1.5 },
+      { shape: 'stalks', share: (s) => 0.05 + 0.3 * lip(s, -0.01), ramp: STRAW, size: [0.7, 1.1] },
     ],
     finds: [{ shape: 'snowdrift', share: 0.2, ramp: SNOW, size: [0.8, 1.4], gather: 4 }],
   },
@@ -470,25 +684,45 @@ const WHITE: readonly Layer[] = [
     surface: Material.Ice,
     tone: [132, 164, 184],
     grain: 0.6,
-    rim: -1.4,
-    fray: 0.8,
+    rim: -0.6,
+    fray: 0.4,
     lies: (s) => pool(s, -0.01),
-    body: [{ shape: 'glint', share: 0.16, ramp: ICE, size: [0.8, 1.3], gather: 1.2 }],
+    body: [
+      { shape: 'glint', share: 0.16, ramp: ICE, size: [0.8, 1.3], gather: 1.2 },
+      // snow blown over its rim
+      {
+        shape: 'glint',
+        share: (s) => (pool(s, -0.01) < 0.3 ? 0.7 : 0),
+        ramp: SNOW,
+        size: [0.9, 1.4],
+      },
+    ],
   },
   {
-    // blown off the backs down to lichen and stone
-    surface: Material.Moraine,
-    tone: [128, 122, 106],
-    grain: 0.4,
-    rim: -1,
-    fray: 1.6,
-    lies: (s) => s.form * 1.2 + s.small * 0.9 + s.stone * 0.4 - s.wood - 1.25,
+    // blown off the backs down to lichen and stone, thin snow still lying along the edge
+    surface: Material.Bank,
+    tone: [112, 106, 92],
+    grain: 0.6,
+    rim: -0.4,
+    fray: 1.2,
+    lies: blown,
     body: [
-      { shape: 'lichen', share: 0.24, ramp: LICHEN, size: [0.6, 1], gather: 1.4 },
-      { shape: 'sward', share: 0.2, ramp: STRAW, size: [0.6, 0.9] },
-      { shape: 'berries', share: 0.1, ramp: WINE, size: [0.6, 0.9], gather: 1.5 },
+      {
+        shape: 'thin snow',
+        share: (s) => 1 - inside(blown(s) * 3.2 - 0.1),
+        ramp: SNOW,
+        size: [0.8, 1.3],
+        cover: 0.85,
+      },
+      { shape: 'lichen pad', share: 0.26, ramp: LICHEN, size: [0.6, 1.2], gather: 1.4 },
+      { shape: 'sprig', share: 0.26, ramp: TWIGS, size: [0.7, 1.1] },
+      { shape: 'leaf pad', share: 0.1, ramp: WINE, size: [0.6, 1.1], gather: 1.5 },
+      { shape: 'thin snow', share: 0.12, ramp: SNOW, size: [0.6, 1], cover: 0.8 },
     ],
-    finds: [{ shape: 'slab', share: 0.24, ramp: STONES, size: [0.7, 1.1], gather: 2.4 }],
+    finds: [
+      { shape: 'granite', share: 0.16, ramp: STONES, size: [0.7, 1.1], gather: 2.4 },
+      { shape: 'lichen mound', share: heart(0.3, blown), ramp: LICHEN, size: [0.4, 0.8] },
+    ],
   },
   {
     // needles and twigs on the snow under the spruces
@@ -507,4 +741,4 @@ const WHITE: readonly Layer[] = [
 export const taiga: LandBook = (season) =>
   season === 'winter'
     ? { layers: WHITE, light: 0.8, shade: 0.6, edge: 'drifts', snow: true }
-    : { layers: bare(season), light: 1.2, shade: 0.6 };
+    : { layers: bare(season), light: 1.2, shade: 0.9 };

@@ -10,7 +10,9 @@ import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex, type GameMap, type PropInstance } from '../../world/tiles';
 import { setOwnTint } from '../atmosphere';
 import { swells } from './ground';
-import { placeAt } from './places';
+import { isTree } from '../assetScale';
+import type { BankContext } from '../riverBank';
+import { placeAt, placesFor } from './places';
 
 /** The picture of a stone the map set on tile (x, y), where that is in the cold country, or null. */
 export function coldPicture(map: GameMap, x: number, y: number, p: PropInstance) {
@@ -25,6 +27,48 @@ export function coldPicture(map: GameMap, x: number, y: number, p: PropInstance)
     key: r < 0.72 ? 'land_taiga/boulders' : 'land_taiga/slab_split',
     scale: 0.55 + 0.4 * ((r * 7) % 1),
   };
+}
+
+/** What of the places is tall enough to hide an animal behind it. */
+const TALL = /^land_taiga\/(spruce|larch|hut|cache)/,
+  NOTHING: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
+const hiding = new WeakMap<Uint8Array, Map<number, boolean>>();
+/** Whether something tall of the cold country stands on tile (x, y) or close before it. */
+export function hidesAt(map: GameMap, x: number, y: number) {
+  let known = hiding.get(map.terrain);
+  if (!known) hiding.set(map.terrain, (known = new Map()));
+  const i = y * map.w + x;
+  let hides = known.get(i);
+  if (hides === undefined) {
+    hides = false;
+    for (const [dx, dy] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ])
+      hides ||=
+        placesFor(map, x + dx, y + dy, NOTHING).some((p) => TALL.test(p.id)) ||
+        !!map.props.get(i + dy * map.w + dx)?.some((p) => isTree(p.kind));
+    known.set(i, hides);
+  }
+  return hides;
+}
+
+/** The grey a bank's warm stones take here, so that all the stones of the country are one kind. */
+const GRANITE = 0xc3ccd8,
+  WARM = /^(rock_|boulder|cluster|trio|pair|split|slab|outcrop|ledge|run_|pebbles)/;
+/** The tint of the wild piece `id` on tile (x, y): white, but for a stone in the cold country. */
+export function coldTint(map: GameMap, x: number, y: number, id: string) {
+  const tx = Math.max(0, Math.min(map.w - 1, Math.round(x))),
+    ty = Math.max(0, Math.min(map.h - 1, Math.round(y)));
+  return WARM.test(id) && climateAtIndex(map, ty * map.w + tx) === Biome.Taiga ? GRANITE : 0xffffff;
+}
+/** One tint over another. */
+export function overTint(a: number, b: number) {
+  let out = 0;
+  for (const s of [16, 8, 0]) out |= Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255) << s;
+  return out;
 }
 
 export interface ColdHost {
@@ -86,12 +130,12 @@ export class ColdAir {
 
   constructor(private readonly host: ColdHost) {}
 
-  private spots(list: Spot[], most: number, sprites: number) {
+  private spots(list: Spot[], most: number, sprites: number, picture?: string) {
     const { atlas, objects } = this.host;
     while (list.length < most) {
       const of: Sprite[] = [];
       for (let k = 0; k < sprites; k++) {
-        const f = atlas.get(`steam/puff_${(list.length + k) % 6}`),
+        const f = atlas.get(picture ?? `steam/puff_${(list.length + k) % 6}`),
           s = new Sprite(f.texture);
         s.anchor.set(f.anchorX, f.anchorY);
         s.eventMode = 'none';
@@ -126,7 +170,7 @@ export class ColdAir {
           this.set(this.huts[huts++], y * map.w + x, surface(x, y));
         }
         if (wisps < MAX_WISPS && mistAt(map, x, y) && clear(x, y)) {
-          this.spots(this.wisps, wisps + 1, 2);
+          this.spots(this.wisps, wisps + 1, 3, 'fx/glow');
           this.set(this.wisps[wisps++], y * map.w + x, surface(x, y));
         }
       }
@@ -177,18 +221,18 @@ export class ColdAir {
         s.alpha = 0.85 * Math.min(1, t * 9) * (1 - t) ** 1.3;
       }
     for (const m of this.wisps)
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < 3; k++) {
         const s = m.sprites[k];
         s.visible = near && m.key >= 0;
         if (!s.visible) continue;
-        const t = ((this.clock + m.phase) / DRIFT + k * 0.5) % 1,
+        const t = ((this.clock + m.phase) / DRIFT + k / 3) % 1,
           fade = Math.sin(t * Math.PI);
         s.position.set(
           m.x + (t - 0.5) * (30 + 50 * force) * (dx < 0 ? -1 : 1),
-          m.y - 5 + (k ? 5 : -2) + Math.sin(t * 4 + m.phase) * 2,
+          m.y - 6 + (k - 1) * 6 + Math.sin(t * 4 + m.phase) * 2,
         );
-        s.scale.set(3.6 + 1.2 * t, 0.75);
-        s.alpha = 0.17 * fade;
+        s.scale.set(1.7 + 0.5 * k + 0.5 * t, 0.42 + 0.1 * k);
+        s.alpha = 0.3 * fade;
       }
   }
 }

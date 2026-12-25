@@ -21,6 +21,7 @@ import {
   onIsle,
   type IslePiece,
 } from './isle';
+import { coldTint, overTint } from './land/coldAir';
 import { LOW_LAND, placesFor } from './land/places';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
@@ -86,6 +87,8 @@ interface Placed {
   sunken: boolean;
   /** what the water's shader is told of it */
   stands: StandsInWater | null;
+  /** a tint of its own under the season's: the cold country's stones */
+  own: number;
 }
 
 const FEET: Readonly<Record<string, readonly number[]>> = { ...feet, ...isleFeet };
@@ -356,12 +359,13 @@ export class RiverBanks {
     const low =
       piece.flat ||
       ((LOW_LAND.has(key) || LOW_ISLE.has(key)) && host.behindRails(piece.x, piece.y));
+    const own = coldTint(host.map, piece.x, piece.y, id);
     const body = piece.shadow
       ? null
       : this.sprite(key, at, low || sunken ? ground : host.objects, scale);
     if (body) {
       body.zIndex = depthKey(piece.x, piece.y, 10);
-      body.tint = host.tint();
+      body.tint = overTint(own, host.tint());
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
@@ -423,11 +427,13 @@ export class RiverBanks {
       far,
       sunken,
       stands,
+      own,
     };
   }
 
   setTint(tint: number) {
-    for (const list of this.tiles.values()) for (const p of list) if (p.body) p.body.tint = tint;
+    for (const list of this.tiles.values())
+      for (const p of list) if (p.body) p.body.tint = overTint(p.own, tint);
     this.floaters.setTint(tint);
     this.spray.setTint(tint);
   }

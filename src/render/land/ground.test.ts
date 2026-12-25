@@ -83,7 +83,9 @@ describe('the ground of the open land', () => {
             let sum = 0;
             for (const use of uses) {
               expect(stampsOf(use.shape, 1, 1).length).toBeGreaterThan(0);
-              sum += typeof use.share === 'number' ? use.share : use.share(spot);
+              // a rule may take the place of what stands after it, where it holds
+              if (typeof use.share === 'number') sum += use.share;
+              else expect(use.share(spot)).toBeLessThanOrEqual(1);
             }
             // a gathered stroke is thicker in its stretch: leave room for the others
             expect(sum, `${material} ${q}`).toBeLessThanOrEqual(1.1);

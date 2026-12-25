@@ -65,6 +65,11 @@ const PLANTS: readonly [Coat, RegExp][] = [
     'none',
     /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles)|_(shade|foam|under)$/,
   ],
+  // trodden earth stays bare
+  ['none', /^yard$/],
+  // the cold country's own (tools/land-sprites.mjs taiga): cushions and turf hold snow as stones do
+  ['stone', /^(bilberry_(red|low|turn)|heather_tea|lichen|hummock|root_plate|hut|cache|scratched)/],
+  ['built', /^(sledge|skins)$/],
   ['bloom', /^apple/],
   ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],
   ['evergreen', /^(pine|spruce|juniper|dwarf_pine|mangrove|bilberry)/],
@@ -74,9 +79,6 @@ const PLANTS: readonly [Coat, RegExp][] = [
     'flower',
     /^(flowers|heather|alpine|anemones|bluebells|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|oxeyes|poppies)/,
   ],
-  // the cold country's own (tools/land-sprites.mjs taiga): cushions and turf hold snow as stones do
-  ['stone', /^(lichen|hummock|root_plate|hut|cache|scratched)/],
-  ['built', /^(sledge|skins)$/],
   [
     'stone',
     /^(boulder|rock|coal|log|stump|deadtree|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
