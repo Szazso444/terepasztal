@@ -5,7 +5,7 @@
  */
 import type { PlaceBook, PlaceSpot } from '../places';
 import { desertAt, newSpot } from '../desertLand';
-import { isOasis } from '../oases';
+import { isOasis, kindOfOasis } from '../oases';
 
 const spot = newSpot(),
   at = (s: PlaceSpot) => desertAt(s.wx, s.wy, s.oasis, spot);
@@ -24,7 +24,8 @@ const D = (id: string) => `land_desert/${id}`;
 export const DESERT_PLACES: PlaceBook = {
   apart: 4,
   empty: 0.22,
-  set: (map, x, y) => (isOasis(map, x, y) ? 'oasis' : null),
+  set: (map, x, y) =>
+    isOasis(map, x, y) ? (kindOfOasis(map, x, y) ? 'oasis' : 'halt at the water') : null,
   places: [
     {
       name: 'oasis',
@@ -45,6 +46,24 @@ export const DESERT_PLACES: PlaceBook = {
         { id: D('well'), x: 1.16, y: 0.86 },
         { id: D('camel_lying'), x: 0.22, y: 1.2 },
         { id: D('desert_grass'), x: -0.32, y: 0.98, scale: 0.8 },
+      ],
+    },
+    {
+      name: 'halt at the water',
+      weight: 0,
+      fits: dry,
+      whole: 3,
+      pieces: [
+        { id: D('date_palms'), x: -0.1, y: -1, flip: true },
+        { id: D('date_palm'), x: 0.86, y: -0.62, scale: 1.05 },
+        { id: D('tent'), x: 1.12, y: 0.42, scale: 0.9 },
+        { id: D('date_palm'), x: -0.86, y: -0.5, scale: 0.82, flip: true },
+        { id: D('young_palm'), x: -0.98, y: 0.12, scale: 0.85 },
+        { id: D('oasis_reeds'), x: -0.42, y: -0.72, scale: 0.9 },
+        { id: D('oasis_reeds'), x: 0.7, y: -0.2, scale: 0.7, flip: true },
+        { id: D('desert_flowers'), x: -0.72, y: 0.62, scale: 0.8 },
+        { id: D('camels'), x: -0.1, y: 1.12, scale: 0.95 },
+        { id: D('goods'), x: 0.72, y: 1.1, scale: 0.9 },
       ],
     },
     {

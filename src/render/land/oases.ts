@@ -72,6 +72,10 @@ export function isOasis(map: LandscapeMap, x: number, y: number): boolean {
   return is;
 }
 
+/** Which of two kinds the oasis on tile (x, y) is: 0 or 1. */
+export const kindOfOasis = (map: LandscapeMap, x: number, y: number) =>
+  hash2(x + map.originX, y + map.originY, map.seed + 4119) < 0.5 ? 0 : 1;
+
 /** The middles of the oases within `reach` tiles of the map's rectangle, `[x, y]` each. */
 export function oasesIn(
   map: LandscapeMap,

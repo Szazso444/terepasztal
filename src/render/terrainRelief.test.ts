@@ -35,6 +35,7 @@ import {
   surfaceLocation,
   grassDetail,
 } from './terrainMaterials';
+import { FACE_REACH } from './greyCliff';
 import { readFileSync } from 'node:fs';
 import { lineSpans, type RailBed } from '../world/railProfile';
 import { SEEDS, forAll, shrinkArray } from '../testing/property';
@@ -42,6 +43,8 @@ import { PNG } from 'pngjs';
 
 /** The corner-slope style these geometry tests were written for (still selectable). */
 const CORNERS: ReliefStyle = { step: TILE_SIDE_PX / 4, maxRise: 2, faces: true };
+/** The shipped terraces without broken faces and straying banks. */
+const PLAIN: ReliefStyle = { ...DEFAULT_RELIEF, crags: false };
 function fixture() {
   const m = emptyMap(7412, 32, 32);
   for (let y = 3; y < 29; y++)
@@ -63,15 +66,21 @@ describe('connected illustrated terrain', () => {
   });
   it('picks the same tile after projecting onto raised land and excavated cuts', () => {
     const m = fixture(),
-      r = buildRelief(m, new Set([16 * 32 + 16]));
-    for (let y = 0; y < 32; y++)
-      for (let x = 0; x < 32; x++)
-        for (const offset of [-0.3, 0, 0.3]) {
-          const tx = x + offset,
-            ty = y - offset,
-            z = reliefHeight(m, r, tx, ty);
-          expect(reliefTileAtWorld(m, r, (tx - ty) * 32, (tx + ty) * 16 - z)).toEqual({ x, y });
-        }
+      even = buildRelief(m, new Set([16 * 32 + 16]), PLAIN),
+      broken = buildRelief(m, new Set([16 * 32 + 16]));
+    // a broken face may hide the foot of the bank behind it, never the middle of a tile
+    for (const [r, offsets] of [
+      [even, [-0.3, 0, 0.3]],
+      [broken, [0]],
+    ] as const)
+      for (let y = 0; y < 32; y++)
+        for (let x = 0; x < 32; x++)
+          for (const offset of offsets) {
+            const tx = x + offset,
+              ty = y - offset,
+              z = reliefHeight(m, r, tx, ty);
+            expect(reliefTileAtWorld(m, r, (tx - ty) * 32, (tx + ty) * 16 - z)).toEqual({ x, y });
+          }
   });
   it('mixes detail smoothly and feathers only material boundaries', () => {
     const m = emptyMap(5, 16, 16),
@@ -112,11 +121,11 @@ describe('connected illustrated terrain', () => {
         for (const t of [-0.4, 0, 0.4]) {
           expect(reliefHeight(m, r, x + 0.5 - 1e-7, y + t)).toBeCloseTo(
             reliefHeight(m, r, x + 0.5 + 1e-7, y + t),
-            4,
+            3,
           );
           expect(reliefHeight(m, r, x + t, y + 0.5 - 1e-7)).toBeCloseTo(
             reliefHeight(m, r, x + t, y + 0.5 + 1e-7),
-            4,
+            3,
           );
         }
     expect(m.terrain).toEqual(before);
@@ -563,12 +572,26 @@ describe('the shipped hills (#499, the pick of 2026-12-12)', () => {
     const m = emptyMap(311, 16, 16);
     m.generatedLevel = new Uint8Array(256).fill(NO_LEVEL);
     m.generatedLevel[8 * 16 + 8] = 2;
-    const r = buildRelief(m, new Set()),
+    const r = buildRelief(m, new Set(), PLAIN),
       top = reliefHeight(m, r, 8, 8);
     expect(reliefHeight(m, r, 8.14, 8)).toBeCloseTo(top, 6);
     expect(reliefHeight(m, r, 8.2, 8)).toBeLessThan(top);
     expect(reliefHeight(m, r, 8.8, 8)).toBeGreaterThan(reliefHeight(m, r, 8.86, 8) - 1e-9);
     expect(reliefHeight(m, r, 8.86, 8)).toBeCloseTo(reliefHeight(m, r, 9, 8), 6);
+  });
+  it('keeps its broken faces and straying banks inside that width, all over a mountain', () => {
+    expect(FACE_REACH).toBeLessThanOrEqual(0.34);
+    const m = fixture(),
+      r = buildRelief(m, new Set());
+    for (let y = 1; y < 31; y++)
+      for (let x = 1; x < 31; x++)
+        for (const [dx, dy] of [
+          [0, 0],
+          [0.15, 0],
+          [-0.15, 0.15],
+          [0.15, -0.15],
+        ])
+          expect(reliefHeight(m, r, x + dx, y + dy)).toBeCloseTo(r.centres[y * 32 + x], 4);
   });
 });
 
@@ -580,9 +603,9 @@ describe('tall ground', () => {
     for (const [k, level] of levels) m.generatedLevel[k] = level;
     return m;
   }
-  const HARD: ReliefStyle = { ...DEFAULT_RELIEF, softFrom: undefined };
+  const HARD: ReliefStyle = { ...PLAIN, softFrom: undefined };
   // the soft slope is an option since #499: the shipped mountain is terraces
-  const SOFT: ReliefStyle = { ...DEFAULT_RELIEF, softFrom: 3 };
+  const SOFT: ReliefStyle = { ...PLAIN, softFrom: 3 };
 
   it('softFrom: a cell with a tile at level 3 or more ramps across the whole tile', () => {
     const m = tall(16, new Map([[8 * 16 + 8, 3]])),

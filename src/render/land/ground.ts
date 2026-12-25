@@ -53,6 +53,8 @@ export interface Spot {
   calm: number;
   /** tiles to the middle of an oasis (oases.ts), 9 when far */
   oasis: number;
+  /** levels it lies above the lowland */
+  high: number;
 }
 
 /** Strokes of one kind on a layer. */
@@ -336,7 +338,7 @@ export class LandPainter {
       this.light = new Float32Array(n);
       this.owner = new Uint8Array(n);
       this.spots = Array.from({ length: n }, () => ({
-        ...{ wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, oasis: 9 },
+        ...{ wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, oasis: 9, high: 0 },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
       }));
     }
@@ -348,7 +350,8 @@ export class LandPainter {
       th = Math.ceil(rows / NODES) + 2 * pad + 1,
       kinds = new Uint8Array(tw * th),
       labels = new Uint8Array(tw * th),
-      calm = new Float32Array(tw * th).fill(1);
+      calm = new Float32Array(tw * th).fill(1),
+      high = new Float32Array(tw * th);
     for (let y = 0; y < th; y++)
       for (let x = 0; x < tw; x++) {
         const mx = Math.max(0, Math.min(mw - 1, x + tx0)),
@@ -358,6 +361,7 @@ export class LandPainter {
         const own = materialAt(map, mx, my);
         labels[y * tw + x] = own === Material.Rock ? stoneFill(map, i) : own;
         if (!levels) continue;
+        high[y * tw + x] = levels[i];
         for (let dy = -1; dy <= 1; dy++)
           for (let dx = -1; dx <= 1; dx++) {
             const j =
@@ -399,6 +403,7 @@ export class LandPainter {
         Object.assign(s, swells(wx, wy));
         s.calm = read(calm, x, y);
         s.oasis = toOasis(oases, x, y);
+        s.high = read(high, x, y);
         // the land around, read where the borders' wander leads to, so it follows the painted border
         const [bx, by] = surfaceLocation(map, x, y);
         for (let q = 0; q < KINDS.length; q++)

@@ -137,6 +137,8 @@ const BURNS: Readonly<
   'land_mesa/camp': { x: -5, y: -5, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'land_desert/tent': { x: -9, y: -6, tint: 0xffb45e, glow: 0.24, pool: 1.3 },
   'land_mesa/mine': { x: -2.5, y: -12, tint: 0xffc36a, glow: 0.22, pool: 1.7 },
+  'land_stone/stone_hut': { x: -9, y: -7, tint: 0xffc36a, glow: 0.2, pool: 1 },
+  'land_stone/adit': { x: 1, y: -12, tint: 0xffb257, glow: 0.2, pool: 0.9 },
 };
 /** What of a land's own things stays in the far view. */
 const FAR_LAND =

@@ -99,6 +99,8 @@ export interface Place {
   name: string;
   /** how often it is chosen against the others that fit */
   weight: number;
+  /** it may stand on the edge of a level: a post, a cairn, an animal */
+  edge?: boolean;
   /** whether it fits a tile */
   fits: (s: PlaceSpot) => boolean;
   pieces: readonly PlacePiece[];
@@ -156,10 +158,11 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower|tent|camels|columns|arch$|carved_rock|date_palms/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|adit|spring|fold|slab|old_snow|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower|tent|camels|columns|arch$|carved_rock|date_palms/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
-const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
+const MADE =
+  /^(dressing|structures)\/|summit|stone_hut|adit|fold|trail_mark|isle\/(hut|shelter|fire|signpost|wreck)/;
 
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
@@ -172,9 +175,11 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
   const i = y * map.w + x,
     t = map.terrain[i] as Terrain,
     climate: number = climateAtIndex(map, i);
-  if (t !== Terrain.Grass && t !== Terrain.Hill && t !== Terrain.Sand) return;
+  const rock = t === Terrain.Rock || t === Terrain.Mountain;
+  if (t !== Terrain.Grass && t !== Terrain.Hill && t !== Terrain.Sand && !rock) return;
   if (map.biome[i] === Biome.Beach) return;
   const shore = climate === Biome.Desert;
+  if (rock && shore) return;
   const level = levelAt(map, x, y);
   if (level >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 0.5) return;
   for (let dy = -1; dy <= 1; dy++)
@@ -185,7 +190,9 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
       if ((n === Terrain.Water && !shore) || n === Terrain.Ice) return;
     }
   if (onWall(map, x, y)) return;
-  return level >= HIGH && climate !== Biome.Desert && climate !== Biome.Mesa
+  return (map.biome[i] === Biome.Mountain || level >= HIGH) &&
+    climate !== Biome.Desert &&
+    climate !== Biome.Mesa
     ? STONE_PLACES
     : BOOKS[climate];
 }
@@ -233,7 +240,9 @@ function rankAt(map: GameMap, x: number, y: number) {
   const book = bookAt(map, x, y);
   if (!book?.places.length) return -1;
   if (book.set?.(map, x, y)) return 2;
-  return hash2(x + map.originX, y + map.originY, map.seed + 3011);
+  const roll = hash2(x + map.originX, y + map.originY, map.seed + 3011);
+  // high ground is mostly edges: what level spots it has come first there, then the edges
+  return book === STONE_PLACES && !spotOf(map, x, y).bank ? 1 + roll : roll;
 }
 const ranks = new WeakMap<Uint8Array, Float32Array>();
 function rankOf(map: GameMap, x: number, y: number) {
@@ -268,9 +277,9 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   const own = book.set?.(map, x, y);
   if (!own && roll(1) < book.empty) return null;
   const s = spotOf(map, x, y);
-  // none on the edge of a level: a hut would hang over it
-  if (s.bank || s.wash) return null;
-  const fit = book.places.filter((p) => p.fits(s) && hasRoom(map, x, y, p));
+  if (s.wash) return null;
+  // none on the edge of a level, where a hut would hang over it, but for what needs no room
+  const fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s) && hasRoom(map, x, y, p));
   let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
   const place = own ? fit.find((p) => p.name === own) : fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;
@@ -458,11 +467,13 @@ function above(land: number) {
   return u + ((v - u) * (land - a)) / (b - a);
 }
 /** Its light shows which way round it is. */
-const STONY = /rock|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
+const STONY =
+  /rock|crag|blocks|scree|snow|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
 
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
+  ...(['rock', 'boulder'] as const),
 ]);
 /** In the red country and the desert cacti and boulders gather in the drifts too. */
 const RED: ReadonlySet<PropKind> = new Set<PropKind>(['cactus', 'boulder']);

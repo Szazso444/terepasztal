@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { emptyMap, generateMap } from '../world/mapgen';
 import { Terrain } from '../world/tiles';
-import { buildRelief, reliefHeight } from './terrainRelief';
+import { DEFAULT_RELIEF, buildRelief, reliefHeight } from './terrainRelief';
 import { BASE_HIDDEN, hiddenBy, ledgeAt, tuftShows } from './cliffFace';
 import { onWall, scatterFor, type ScatterContext } from './scatter';
 import { levelAt } from '../world/elevation';
@@ -23,7 +23,7 @@ function stair(rise = 4) {
 describe('the level treads of a rock wall', () => {
   it('counts the tread between two banks that keep climbing as wall, and no other flat ground', () => {
     const map = stair(),
-      relief = buildRelief(map, new Set());
+      relief = buildRelief(map, new Set(), { ...DEFAULT_RELIEF, crags: false });
     // tile 13 stands at level 8 between a bank up from 4 and a bank up to 12: flat, but in the wall
     expect(reliefHeight(map, relief, 13, 20)).toBeCloseTo(8 * relief.style.step, 5);
     expect(reliefHeight(map, relief, 13.05, 20)).toBeCloseTo(8 * relief.style.step, 5);
@@ -38,7 +38,7 @@ describe('the level treads of a rock wall', () => {
     for (let y = 0; y < 40; y++)
       for (let x = 0; x < 40; x++) levels[y * 40 + x] = Math.max(0, Math.min(3, y - 11)) * 4;
     flipped.generatedLevel = levels;
-    const r2 = buildRelief(flipped, new Set());
+    const r2 = buildRelief(flipped, new Set(), { ...DEFAULT_RELIEF, crags: false });
     expect(ledgeAt(flipped, r2, 20, 13)).toBeGreaterThan(0.9);
   });
 
