@@ -50,13 +50,28 @@ describe('the air of the cold country', () => {
     const view = { x: -5000, y: 0, w: 10000, h: 5000 },
       { objects, air: a } = air(() => true),
       built = air(() => false);
-    let misty = 0;
-    for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) if (mistAt(map, x, y)) misty++;
-    expect(misty).toBeGreaterThan(MAX_WISPS);
     for (let k = 0; k < 20; k++) a.update(0.5, true, view, { tile: { x: 1, y: 0 }, strength: 0.5 });
     expect(objects.children.length).toBeLessThanOrEqual(MAX_HUTS * 7 + MAX_WISPS * 2);
     built.air.update(1, true, view, undefined);
     expect(seen(built.objects)).toEqual([]);
+  });
+});
+
+describe('the mist of the bogs', () => {
+  it('lies over the whole of a bog in view, not only over what is looked at first', () => {
+    const map = generateMap(31337, { w: 96, h: 96 });
+    // the close view, 800 x 450 world px, wherever it stands over the land
+    for (let cy = 8; cy < 88; cy += 4)
+      for (let cx = 8; cx < 88; cx += 4) {
+        let misty = 0;
+        for (let y = Math.max(0, cy - 16); y < Math.min(map.h, cy + 16); y++)
+          for (let x = Math.max(0, cx - 16); x < Math.min(map.w, cx + 16); x++) {
+            const sx = (x - y - cx + cy) * 32,
+              sy = (x + y - cx - cy) * 16;
+            if (Math.abs(sx) < 400 && sy > -225 && sy < 285 && mistAt(map, x, y)) misty++;
+          }
+        expect(misty, `${cx},${cy}`).toBeLessThanOrEqual(MAX_WISPS);
+      }
   });
 });
 

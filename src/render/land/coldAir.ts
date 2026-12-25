@@ -151,7 +151,7 @@ const CHIMNEY = { x: 11, y: -23 },
   LIFE = 6.5;
 /** How many huts and wisps of mist are drawn at most. */
 export const MAX_HUTS = 3,
-  MAX_WISPS = 20;
+  MAX_WISPS = 26;
 /** Seconds between two looks at what is in view, and a wisp's drift to and fro (s). */
 const LOOK = 0.6,
   DRIFT = 44,
@@ -163,7 +163,7 @@ export function mistAt(map: GameMap, x: number, y: number) {
   if (climateAtIndex(map, i) !== Biome.Taiga || map.terrain[i] !== Terrain.Grass) return false;
   const wx = x + map.originX,
     wy = y + map.originY;
-  return hash2(wx, wy, map.seed + 3109) < 0.34 && swells(wx, wy).form < -0.38;
+  return hash2(wx, wy, map.seed + 3109) < 0.13 && swells(wx, wy).form < -0.38;
 }
 
 interface Spot {
@@ -286,7 +286,7 @@ export class ColdAir {
           m.x + (t - 0.5) * (40 + 60 * force) * (dx < 0 ? -1 : 1),
           m.y - 4 + (k - 0.5) * 5,
         );
-        s.scale.set(2.6 + 0.5 * k, 1.15 + 0.25 * k);
+        s.scale.set(3 + 0.6 * k, 1.15 + 0.25 * k);
         s.alpha = 0.34 * lies * Math.sin(t * Math.PI);
       }
   }
