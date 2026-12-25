@@ -107,7 +107,8 @@ class Ctx {
 const sheets: Record<string, PNG> = {
   terrain: read('terrain-surfaces.png'),
   wild: read('wild-surfaces.png'),
-  stone: read('land_stone.png'),
+  // a tree from before the hills has none
+  stone: fs.existsSync(`${ASSETS}/land_stone.png`) ? read('land_stone.png') : null,
 };
 let loading = sheets.terrain;
 const g = globalThis as Any;
