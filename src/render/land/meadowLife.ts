@@ -47,7 +47,7 @@ const STANCES: Record<Kind, readonly string[]> = {
 };
 /** Which way the picture looks: grazing sheep and horses to the right, the others to the left. */
 const LOOKS_RIGHT = new Set(['sheep_graze', 'horse_graze']);
-const HERD: Record<Kind, readonly [number, number]> = { sheep: [8, 4], cow: [5, 3], horse: [4, 2] };
+const HERD: Record<Kind, readonly [number, number]> = { sheep: [8, 4], cow: [5, 3], horse: [5, 2] };
 
 interface Beast {
   s: Sprite;
@@ -211,18 +211,18 @@ export class MeadowLife {
   private gather(p: Parcel, kind: Kind, count: number) {
     const list: Beast[] = [],
       roll = (k: number, n: number) => hash2(p.own + k, n, 5503),
-      // they keep together in one part of the parcel, in the open
-      middle = (n: number) => ({
-        x: p.x0 + 1.6 + roll(n, 1) * (p.x1 - p.x0 - 4.2),
-        y: p.y0 + 1.6 + roll(n, 2) * (p.y1 - p.y0 - 4.2),
-      }),
+      // they keep together, as near the middle as the trees leave them in sight
       [hx, hy] = pastureOf(this.land.seed, p)!.herd,
-      spots = [{ x: hx, y: hy }, ...[900, 901, 902, 903, 904, 905].map(middle)],
+      spots = Array.from({ length: 40 }, (_, n) => {
+        const r = Math.sqrt(n) * 0.45,
+          a = n * 2.39996 + p.own;
+        return { x: hx + Math.cos(a) * r, y: hy + Math.sin(a) * r };
+      }),
       { x: cx, y: cy } = spots.find((q) => this.room(p, q.x, q.y, [])) ?? spots[0];
     for (let k = 1; k <= count; k++)
-      for (let t = 0; t < 8; t++) {
-        const x = cx + (roll(k, 10 + t) - 0.5) * 4,
-          y = cy + (roll(k, 20 + t) - 0.5) * 4;
+      for (let t = 0; t < 14; t++) {
+        const x = cx + (roll(k, 30 + t) - 0.5) * (2 + t * 0.25),
+          y = cy + (roll(k, 60 + t) - 0.5) * (2 + t * 0.25);
         if (!this.room(p, x, y, list)) continue;
         list.push({
           s: this.sprite(),
