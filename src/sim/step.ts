@@ -42,11 +42,11 @@ export const CITY_CHECK_SECONDS = 10;
 export { AGE_CHECKS_PER_DAY };
 
 /**
- * Track pieces of the regular class the starting wood, stone and iron pay for (spec §16): about
- * fifty straights, a handful of curves and a switch. The order is the order they are summed in.
+ * Track pieces of the regular class the starting wood, stone and iron pay for (spec §16): a
+ * hundred straights, as the first yards stand where their ground is, a handful of curves and a switch. The order is the order they are summed in.
  */
 export const START_TRACK: readonly (readonly [TrackKind, number])[] = [
-  ['straight', 50],
+  ['straight', 100],
   ['curve', 6],
   ['switch', 1],
 ];

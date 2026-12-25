@@ -411,13 +411,23 @@ const MONEY_KEPT = 500;
 /** What is sold last: what is built with and what trains and crews live on. */
 const KEPT = ['food', 'water', 'coal', 'iron', 'wood', 'stone'];
 
-/** A sale that pays for `short` of `good`: the spare good worth the most. */
-function sale(good: string, short: number, deps: SupplyDeps, kept: string[]): Fix | null {
+/**
+ * A sale that pays for `short` of `good`: the spare good worth the most. `held` is what the maker of
+ * the good is built of: sold, it would only have to be bought back.
+ */
+function sale(
+  good: string,
+  short: number,
+  deps: SupplyDeps,
+  kept: string[],
+  held: Cost,
+): Fix | null {
   const store = deps.stores.selected;
   if (!store || !traded(good)) return null;
   const { buy } = deps.trade.spotQuote(good);
   let best: { good: string; units: number; money: number; worth: number } | null = null;
-  for (const [id, n] of store.held()) {
+  for (const [id, all] of store.held()) {
+    const n = all - (held[id] ?? 0);
     if (id === good || kept.includes(id) || !traded(id) || n < 1) continue;
     const { sell } = deps.trade.spotQuote(id);
     const worth = Math.floor(n) * sell;
@@ -434,6 +444,9 @@ function sale(good: string, short: number, deps: SupplyDeps, kept: string[]): Fi
 const LIVING_KEPT = 100;
 /** And what each train out uses of them in some three days. */
 const LIVING_PER_TRAIN = 80;
+
+/** What a sale for money leaves of wood and stone each: the next yard and the works beside it. */
+const BUILDING_KEPT = 120;
 
 /** The least a sale toward a sum brings that it does not reach: less is not worth a press. */
 const PART_SALE = 200;
@@ -459,7 +472,8 @@ export function saleForMoney(
   for (const [id, n] of store.held()) {
     if (!traded(id)) continue;
     const living = id === 'food' || id === 'water' || id === 'coal' ? lives : 0;
-    const kept = living + (cost[id] ?? 0);
+    const building = id === 'wood' || id === 'stone' ? BUILDING_KEPT : 0;
+    const kept = living + building + (cost[id] ?? 0);
     const units = Math.floor(n - kept);
     const { sell } = deps.trade.spotQuote(id);
     if (units < 1 || sell <= 0) continue;
@@ -545,10 +559,13 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
 
   const def = cheapestDef(good, deps);
   const affordable = !!def && !!spend?.canAfford(def.cost);
+  // what the next maker takes is not sold from under it
+  const held: Cost = def ? def.cost : {};
   // what has arrived, not what a works could make
   const days = perDay > 0 ? short / perDay : null;
   // what the player's own trains and works use up faster than it is made does not come by waiting
-  const coming = days === null && perDay > -DRAINED && onItsWay(good, found, deps);
+  const arriving = days === null && onItsWay(good, found, deps);
+  const coming = arriving && perDay > -DRAINED;
   const builder = deps.builder as unknown as Builder;
   const barren = def?.maker === 'station' && !hasGround(builder, def.defId);
   // lean ground of one's own gives way to land for sale, when the money is there
@@ -562,7 +579,7 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
     // one more helps only where the ones there are do: a standing one, or one no train empties,
     // is not helped by a second
     const busy = found.every((f) => f.maker.state === 'running');
-    if (busy && (days === null ? coming && found.length < MAKERS_ENOUGH : days > SLOW_DAYS)) {
+    if (busy && (days === null ? arriving && found.length < MAKERS_ENOUGH : days > SLOW_DAYS)) {
       const lack = def.maker === 'works' ? starved(def.defId, deps) : null;
       const fix = land();
       if (fix) return fix;
@@ -585,7 +602,9 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
     const goal = deps.crafting.goal;
     const cost = goal ? goalPlan(goal, deps as unknown as GoalDeps).cost : {};
     const price = short * deps.trade.spotQuote(good).buy;
-    const spare = saleForMoney(price + MONEY_KEPT, deps, { ...cost, [good]: Infinity });
+    const both = { ...cost };
+    for (const [id, n] of Object.entries(held)) both[id] = (both[id] ?? 0) + n;
+    const spare = saleForMoney(price + MONEY_KEPT, deps, { ...both, [good]: Infinity });
     if (spare) return spare;
   }
   if (days !== null || coming) return { kind: 'wait', days };
@@ -599,9 +618,10 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
   if (bought && rich && last && bought.units >= short / 2) return { kind: 'buy', ...bought };
   // spare goods first; what is built with and lived on only when there is nothing else to do
   return (
-    sale(good, short, deps, KEPT) ??
+    sale(good, short, deps, KEPT, held) ??
     (bought ? { kind: 'buy', ...bought } : null) ??
-    sale(good, short, deps, [])
+    sale(good, short, deps, [], held) ??
+    sale(good, short, deps, [], {})
   );
 }
 
@@ -716,12 +736,15 @@ function lowTrouble(good: 'coal' | 'water', deps: SupplyDeps): FuelTrouble | nul
   const least = findMakers(good, deps).length ? FUEL_DAYS : EARLY_FUEL_DAYS;
   if (!unfilled && (days >= least || read(good, deps).perDay > 0)) return null;
   const next = fixFor(good, unfilled ? tanks - other : have + 100, deps, new Set());
-  // the market is for a train that stands
-  if (!next || next.kind === 'wait' || next.kind === 'buy' || next.kind === 'sell') return null;
+  if (!next || next.kind === 'wait') return null;
+  // the market is for a train that stands, or for one that is built and cannot set off
+  if (!unfilled && (next.kind === 'buy' || next.kind === 'sell')) return null;
   // nothing to press now: it does not stand before the goal, whose trains bring the material
   let last: Fix = next;
   while ('next' in last && last.next) last = last.next;
   if (last.kind === 'wait') return null;
+  // nor does a handful of goods to sell: the goal's own step does more
+  if (last.kind === 'sell' && last.money < PART_SALE) return null;
   return { good, trains: [], fix: { kind: 'fuel', good, trains: [], next } };
 }
 

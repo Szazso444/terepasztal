@@ -962,7 +962,8 @@ export class ObedientPlayer extends LoopPlayer {
     this.free0 = 0;
     const plan = this.loop.plan(goal);
     if (plan.ready && goal.locos.length) {
-      if (trouble) return this.say('ready, but no coal for it', 'waited');
+      // water that runs low holds back no train that has its coal
+      if (trouble?.good === 'coal') return this.say('ready, but no coal for it', 'waited');
       if (this.loop.jams(goal))
         return this.say('ready, but the trains cannot pass', this.unjam(goal));
       return this.say('ready', this.sendGoal(goal, 'goal'));

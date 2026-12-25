@@ -312,7 +312,7 @@ export function gateToUse(
     const worth = (d: StationDef) => worthLine(d.id, deps.builder);
     if (yards.some((d) => worth(d) && reached(d))) return true;
     // with no ground for materials in reach a further farm beats a gate that stands idle
-    return !open.some((d) => worth(d) && reached(d)) && yards.some((d) => !worth(d) && reached(d));
+    return !open.some((d) => worth(d) && reached(d)) && yards.some((d) => d.staple && reached(d));
   }
   if (planGateLine(builder, depot, gates, cls, length)) return true;
   const spots = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;

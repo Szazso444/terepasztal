@@ -104,7 +104,7 @@ export interface LineStart {
 
 /** Farthest ground a line is run to, tiles, and what a tile of way costs against the ground's factor. */
 const GROUND_FAR = 34;
-const WAY = 0.04;
+const WAY = 0.06;
 /** Ground beyond this factor makes more than one train of the first ages carries off: no reason to go far. */
 const ENOUGH_GROUND = 1.5;
 /** What a switch in rails that lie there counts for against so many tiles more. */

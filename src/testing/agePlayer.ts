@@ -785,6 +785,7 @@ export class AgePlayer extends ObedientPlayer {
       const land = {
         map: b.map,
         track: b.track,
+        stations: b.stations,
         openGround: (x: number, y: number) => b.openGround(x, y),
         checkLine: (p: Parameters<typeof b.checkLine>[0]) => b.checkLine(p),
         harvestFactor: (x: number, y: number) =>
