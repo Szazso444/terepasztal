@@ -313,7 +313,9 @@ export class Outcrops {
         put(t < 0 ? 'fall_l' : 'fall_r', t * 0.72, 0.8 + 0.15 * own(8 + t), 0.02, 2);
         continue;
       }
-      if (own(12 + t) < (rise > 1 ? 0.8 : 0.62))
+      // a lower one behind closes the gap between them
+      put(own(60 + t) < 0.5 ? 'crag' : 'blocks', t * 0.46, 0.66 + 0.14 * own(62 + t), -0.1, 0);
+      if (own(12 + t) < (rise > 1 ? 0.92 : 0.7))
         put(
           own(16 + t) < 0.4 ? 'blocks' : 'crag',
           t * (0.66 + 0.3 * own(20 + t)),
