@@ -8,6 +8,7 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { Material } from '../landscapeModel';
 import { swells, type Spot } from './ground';
 import { MarshAir, MOST, flightOf, mistOf, poolOn, type MarshNow } from './marshAir';
+import { placesFor } from './places';
 import { marshPicture } from './places/swamp';
 import { swamp } from './swamp';
 
@@ -71,6 +72,24 @@ describe('the marsh', () => {
         expect(b - g).toBeLessThan(8);
       }
     }
+  });
+});
+
+describe('what stands in the marsh', () => {
+  it('has nothing tall just before a track', () => {
+    const map = generateMap(4242, { w: 128, h: 128 }),
+      none = { paved: () => false, deck: () => false },
+      tall = /land_swamp\/(hut|alder|cypress|deadtree|willow|nest)/;
+    let open = 0;
+    for (let y = 1; y < map.h; y++)
+      for (let x = 1; x < map.w; x++) {
+        const count = (occupied: (a: number, b: number) => boolean) =>
+          placesFor(map, x, y, { ...none, occupied }).filter((p) => tall.test(p.id)).length;
+        open += count(() => false);
+        expect(count((a, b) => a === x && b === y - 1)).toBe(0);
+        expect(count((a, b) => a === x - 1 && b === y)).toBe(0);
+      }
+    expect(open).toBeGreaterThan(10);
   });
 });
 

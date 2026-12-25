@@ -146,6 +146,8 @@ const HIGH = 4;
 
 /** What stands tall in a drift. */
 const UPRIGHT = /^land_swamp\/(alder|willow_grey)/;
+/** What is tall and broad enough to hide a track behind it. */
+const HIDES = /^land_swamp\/(hut|alder|cypress|deadtree|willow|nest)/;
 /** Long pieces that join into one line. */
 const BELT = /^land_swamp\/reeds_/;
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
@@ -365,8 +367,15 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       if (place && !(reach && place.some((p) => crowded(Math.round(p.x), Math.round(p.y)))))
         near.push(...place);
     }
+  // what is built or laid on a tile just behind would be hidden by something tall here
+  const behind = [
+      [-1, 0],
+      [0, -1],
+      [-1, -1],
+    ].some(([dx, dy]) => ctx.occupied(x + dx, y + dy)),
+    hides = (id: string) => behind && HIDES.test(id);
   for (const p of near)
-    if (Math.round(p.x) === x && Math.round(p.y) === y)
+    if (!hides(p.id) && Math.round(p.x) === x && Math.round(p.y) === y)
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
   const plan = book.plan?.(map.seed, x + map.originX, y + map.originY);
   if (plan?.length && !crowded(x, y)) {
@@ -433,6 +442,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       // they stand in clumps within the stretch, not each as far from the next
       if (surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46)
         continue;
+      if (hides(id)) continue;
       if (!clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };

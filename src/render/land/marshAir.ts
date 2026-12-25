@@ -81,10 +81,10 @@ export interface MarshNow {
 }
 
 /** The most of each that are drawn. */
-export const MOST = { mist: 26, rings: 9, flies: 12, wisps: 14 } as const;
+export const MOST = { mist: 40, rings: 12, flies: 14, wisps: 20 } as const;
 type Kind = keyof typeof MOST;
 /** The share of the pools that have one. */
-const SHARE: Readonly<Record<Kind, number>> = { mist: 0.8, rings: 0.45, flies: 0.6, wisps: 0.5 };
+const SHARE: Readonly<Record<Kind, number>> = { mist: 0.8, rings: 0.45, flies: 0.5, wisps: 0.32 };
 const KINDS = ['mist', 'rings', 'flies', 'wisps'] as const;
 /** Seconds between two looks at what is in view. */
 const LOOK = 0.6;
@@ -325,9 +325,9 @@ export class MarshAir {
       heart.position.set(x, y - up);
       gleam.position.set(x, y);
       halo.scale.set(0.55, 0.95);
-      heart.scale.set(0.12, 0.28);
+      heart.scale.set(0.1, 0.22);
       gleam.scale.set(1.5);
-      halo.alpha = 0.75 * burn;
+      halo.alpha = 0.6 * burn;
       heart.alpha = Math.min(1, 1.3 * burn);
       gleam.alpha = 0.5 * burn;
     }
