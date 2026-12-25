@@ -61,10 +61,10 @@ export function bankAt(
 }
 
 /** What a bank makes of red, green and blue where it faces the light, where not, at crest and foot. */
-const LIT = [0.03, 0.035, -0.02],
+const LIT = [0.07, 0.06, -0.01],
   TURNED = [-0.22, -0.155, -0.14],
   CREST = [0.08, 0.07, 0.05],
-  FOOT = [-0.18, -0.12, -0.11];
+  FOOT = [-0.25, -0.18, -0.15];
 /** What it makes of sand, which throws light into its own shade: a warm ochre, never olive. */
 const SAND_TURNED = [-0.13, -0.2, -0.27],
   SAND_LIT = [-0.02, -0.06, -0.16],
@@ -77,8 +77,8 @@ const PALE = 226,
  * What the crest and a lit face add to dark ground, where a share of its own light would not show.
  * It is less on pale ground, by its brightness.
  */
-const RIM = [11, 9, 5],
-  GLOW = [5, 4, 2];
+const RIM = [19, 16, 8],
+  GLOW = [9, 8, 3];
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { on, face, crest, foot } = bank,

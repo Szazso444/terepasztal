@@ -529,6 +529,9 @@ self.onmessage = async (event: MessageEvent) => {
             (1 - sand + dryBeach) *
             (1 - 0.7 * road) *
             (1 - 0.6 * unit((blade - 0.35) / 0.5));
+          // a stone keeps its cap where the turf beside it has thawed
+          if (block && outcrops.flat(py * width + px))
+            fallen = Math.max(fallen, 0.92 * unit(winter * 1.7));
           const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice, steep ?? 0)),
             luma = lumaOf(color);
           for (let c = 0; c < 3; c++) color[c] += (luma * WINTER_GRASS[c] - color[c]) * dry;
