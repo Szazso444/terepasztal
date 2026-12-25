@@ -201,7 +201,7 @@ export const MESA_PLACES: PlaceBook = {
       apart: true,
       across: 5,
       land: 1,
-      thick: 1.2,
+      thick: 0.8,
       size: [0.9, 1.15],
       where: (s) => unit((s.lush - 0.18) / 0.3),
     }),
