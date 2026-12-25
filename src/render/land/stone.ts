@@ -1,56 +1,172 @@
-/** The high country's ground between the rocks: short alpine turf, scree, flowers in the lee. */
+/**
+ * The high country's ground: short alpine turf in the lee, pale mats of dry grass, bare slabs of
+ * the same grey-cream rock as the walls, and grit that takes over the higher it lies.
+ */
 import { Material } from '../landscapeModel';
-import type { LandBook } from './ground';
-import type { Ramp } from './strokes';
+import type { LandBook, Spot } from './ground';
+import { defineStroke, type Ramp, type RGB } from './strokes';
 
 const TURF: Ramp = [
-    [84, 84, 50],
-    [146, 138, 78],
-    [198, 184, 116],
+    [70, 88, 48],
+    [118, 130, 68],
+    [170, 170, 98],
+  ],
+  DEEP: Ramp = [
+    [50, 76, 50],
+    [88, 114, 62],
+    [138, 152, 82],
+  ],
+  STRAW: Ramp = [
+    [120, 112, 66],
+    [176, 162, 98],
+    [218, 202, 138],
   ],
   SCREE: Ramp = [
-    [82, 78, 72],
-    [148, 140, 124],
-    [212, 202, 180],
-  ];
-
-export const stone: LandBook = (season) => ({
-  light: 0.5,
-  edge: 'grit',
-  layers: [
-    {
-      surface: Material.Alpine,
-      tone: [152, 142, 96],
-      grain: 0.75,
-      blades: 0.3,
-      body: [
-        { shape: 'sward', share: 0.24, ramp: TURF, size: [0.7, 1] },
-        { shape: 'pebbles', share: 0.05, ramp: SCREE, size: [0.5, 0.8], gather: 2 },
-      ],
-      finds: [
-        { shape: 'stone', share: 0.12, ramp: SCREE, size: [0.7, 1.2], gather: 2.4 },
-        {
-          shape: 'blossom',
-          share: season === 'spring' || season === 'summer' ? 0.12 : 0,
-          ramp: [
-            [60, 70, 44],
-            [106, 116, 60],
-            [160, 158, 90],
-            [226, 150, 176],
-          ],
-          size: [0.6, 0.9],
-          gather: 3,
-        },
-      ],
-    },
-    {
-      surface: Material.HighRock,
-      tone: [150, 142, 124],
-      grain: 0.6,
-      rim: -0.5,
-      lies: (s) => s.small * 0.9 + s.mid * 0.6 - 0.72,
-      body: [{ shape: 'pebbles', share: 0.12, ramp: SCREE, size: [0.5, 0.9] }],
-      finds: [{ shape: 'stone', share: 0.24, ramp: SCREE, size: [0.7, 1.3], gather: 2 }],
-    },
+    [92, 84, 84],
+    [164, 152, 138],
+    [222, 210, 190],
   ],
+  LICHEN: Ramp = [
+    [116, 118, 92],
+    [168, 168, 128],
+    [206, 200, 152],
+  ];
+const heads = (bloom: RGB): Ramp => [[52, 74, 44], [100, 118, 60], [156, 160, 88], bloom];
+
+/** Rock that lies bare in the turf: a low broken back of it, its lit faces a shade apart. */
+defineStroke('bedrock', [15, 8, 15, 6], (pen, roll, s) => {
+  const parts = 2 + Math.floor(roll() * 3),
+    way = roll() < 0.5 ? -1 : 1;
+  for (let n = 0; n < parts; n++) {
+    const w = (3 + 4.5 * roll()) * s,
+      h = (1.6 + 1.7 * roll()) * s,
+      cx = (n - (parts - 1) / 2) * 5.6 * s + (roll() - 0.5) * 2 * s,
+      cy = cx * 0.5 * way * 0.7 + (roll() - 0.5) * 1.6 * s,
+      at = (u: number, v: number): [number, number] => [
+        cx + w * (u + (roll() - 0.5) * 0.3),
+        cy + h * (v + (roll() - 0.5) * 0.4),
+      ],
+      a = at(-1, 0.1),
+      b = at(-0.5, -0.9),
+      c = at(0.35, -1),
+      d = at(0.95, -0.1),
+      e = at(0.45, 0.75),
+      f = at(-0.45, 0.85),
+      m = at(0, 0.1);
+    pen.poly([a, f, [f[0] + 0.3, f[1] + 0.8 * s], [e[0] + 0.4, e[1] + 0.9 * s], d, m], 0.2);
+    pen.poly([a, b, c, d, e, f], 0.6);
+    pen.poly([a, b, m, f], 0.72);
+    pen.poly([b, c, m], 0.88);
+    pen.poly([m, d, e], 0.42);
+  }
 });
+
+/** How far rock and grit have taken the ground over from the turf: none low down, most by level 11. */
+const bare = (s: Spot) => Math.max(0, Math.min(1, (s.high - 3) / 8));
+
+export const stone: LandBook = (season) => {
+  const spring = season === 'spring',
+    autumn = season === 'autumn',
+    flowers = spring ? 0.26 : season === 'summer' ? 0.2 : 0;
+  return {
+    light: 0.7,
+    edge: 'grit',
+    layers: [
+      {
+        surface: Material.Grass,
+        tone: autumn ? [142, 138, 66] : [128, 136, 66],
+        grain: 0.8,
+        blades: 0.35,
+        body: [
+          { shape: 'sward', share: 0.4, ramp: TURF, size: [0.65, 1], cover: 0.85 },
+          {
+            shape: 'sward',
+            share: autumn ? 0.24 : 0.12,
+            ramp: STRAW,
+            size: [0.6, 0.9],
+            gather: 1.4,
+            cover: 0.8,
+          },
+          { shape: 'pebbles', share: 0.03, ramp: SCREE, size: [0.5, 0.8], gather: 2 },
+        ],
+        finds: [
+          {
+            shape: 'blossom',
+            share: flowers,
+            ramp: heads([112, 128, 214]),
+            size: [0.6, 0.9],
+            gather: 2.6,
+          },
+          {
+            shape: 'blossom',
+            share: flowers,
+            ramp: heads([238, 150, 180]),
+            size: [0.6, 0.9],
+            gather: 3,
+          },
+          {
+            shape: 'blossom',
+            share: flowers,
+            ramp: heads([244, 240, 222]),
+            size: [0.6, 0.9],
+            gather: 2.3,
+          },
+          { shape: 'bedrock', share: 0.14, ramp: SCREE, size: [0.5, 0.9], gather: 2.8 },
+        ],
+      },
+      {
+        // deeper green in the hollows and beside water
+        surface: Material.Grass,
+        tone: autumn ? [106, 118, 56] : [92, 118, 56],
+        grain: 0.85,
+        blades: 0.6,
+        lies: (s) => -s.form * 1.8 + s.small * 0.35 + s.water * 1.2 + s.cold * 0.4 - 0.7 - bare(s),
+        body: [
+          { shape: 'sward', share: 0.4, ramp: DEEP, size: [0.8, 1.1] },
+          { shape: 'moss', share: 0.12, ramp: DEEP, size: [0.6, 0.9], gather: 1.5 },
+        ],
+        finds: [{ shape: 'tuft', share: 0.2, ramp: DEEP, size: [0.6, 0.9], gather: 2 }],
+      },
+      {
+        // pale mats of dry grass on the rises
+        surface: Material.Grass,
+        tone: [168, 156, 98],
+        grain: 0.45,
+        blades: 0.2,
+        rim: 0.4,
+        lies: (s) => s.form * 1.5 + s.small * 0.45 - s.water - 0.66,
+        body: [
+          { shape: 'sward', share: 0.42, ramp: STRAW, size: [0.6, 0.95], cover: 0.85 },
+          { shape: 'moss', share: 0.08, ramp: LICHEN, size: [0.5, 0.8], gather: 1.6 },
+          { shape: 'pebbles', share: 0.06, ramp: SCREE, size: [0.5, 0.8], gather: 1.8 },
+        ],
+        finds: [{ shape: 'bedrock', share: 0.16, ramp: SCREE, size: [0.5, 1], gather: 2.4 }],
+      },
+      {
+        // bare rock and grit: in patches low down, most of the ground up high
+        surface: Material.HighRock,
+        tone: [160, 153, 143],
+        grain: 0.6,
+        rim: 0.7,
+        // (small and broken low down, where a broad bare patch is a stain on a green hill)
+        fray: 2.2,
+        lies: (s) => s.small * 1.1 + s.mid * 0.35 + bare(s) * 1.45 + s.cold * 0.4 - 1.22,
+        body: [
+          { shape: 'pebbles', share: 0.2, ramp: SCREE, size: [0.5, 1.1], gather: 1.6 },
+          { shape: 'moss', share: 0.05, ramp: LICHEN, size: [0.4, 0.7], gather: 1.4 },
+          {
+            shape: 'sward',
+            share: (s) => 0.22 * (1 - 0.6 * bare(s)),
+            ramp: TURF,
+            size: [0.6, 0.9],
+            gather: 1.3,
+          },
+        ],
+        finds: [
+          { shape: 'bedrock', share: 0.5, ramp: SCREE, size: [0.6, 1.15], gather: 1.7 },
+          { shape: 'stone', share: 0.14, ramp: SCREE, size: [0.6, 1.1], gather: 2 },
+        ],
+      },
+    ],
+  };
+};

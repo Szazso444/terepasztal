@@ -104,6 +104,8 @@ export interface Place {
   name: string;
   /** how often it is chosen against the others that fit */
   weight: number;
+  /** it may stand on the edge of a level: a post, a cairn, an animal */
+  edge?: boolean;
   /** whether it fits a tile */
   fits: (s: PlaceSpot) => boolean;
   pieces: readonly PlacePiece[];
@@ -172,10 +174,11 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|kiln|spring|woodcutter|giant|hollow|oak_old|tree_young|props\/(tree|birch|apple)/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|adit|fold|slab|old_snow|derrick|beehives|seat|fire$|sandstone_|kiln|spring|woodcutter|giant|hollow|oak_old|tree_young|props\/(tree|birch|apple)/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
-const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
+const MADE =
+  /^(dressing|structures)\/|summit|stone_hut|adit|fold|trail_mark|isle\/(hut|shelter|fire|signpost|wreck)/;
 
 /** Tiles across a stretch that has its own third of a `varied` table. */
 const VARIED = 11;
@@ -190,7 +193,8 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
   const i = y * map.w + x,
     t = map.terrain[i] as Terrain,
     climate: number = climateAtIndex(map, i);
-  if (t !== Terrain.Grass && t !== Terrain.Hill && t !== Terrain.Sand) return;
+  const rock = t === Terrain.Rock || t === Terrain.Mountain;
+  if (t !== Terrain.Grass && t !== Terrain.Hill && t !== Terrain.Sand && !rock) return;
   if (map.biome[i] === Biome.Beach) return;
   const level = levelAt(map, x, y);
   if (level >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 0.5) return;
@@ -202,7 +206,9 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
       if (n === Terrain.Water || n === Terrain.Ice) return;
     }
   if (onWall(map, x, y)) return;
-  return level >= HIGH && climate !== Biome.Desert && climate !== Biome.Mesa
+  return (map.biome[i] === Biome.Mountain || level >= HIGH) &&
+    climate !== Biome.Desert &&
+    climate !== Biome.Mesa
     ? STONE_PLACES
     : BOOKS[climate];
 }
@@ -273,8 +279,11 @@ const known = new WeakMap<Uint8Array, Map<number, readonly IslePiece[] | null>>(
 function rankAt(map: GameMap, x: number, y: number) {
   const book = bookAt(map, x, y);
   if (!book?.places.length) return -1;
-  if (book.room && !book.room(spotOf(map, x, y))) return -1;
-  return hash2(x + map.originX, y + map.originY, map.seed + 3011);
+  const s = spotOf(map, x, y);
+  if (book.room && !book.room(s)) return -1;
+  const roll = hash2(x + map.originX, y + map.originY, map.seed + 3011);
+  // high ground is mostly edges: what level spots it has come first there, then the edges
+  return book === STONE_PLACES && !s.bank ? 1 + roll : roll;
 }
 const ranks = new WeakMap<Uint8Array, Float32Array>();
 function rankOf(map: GameMap, x: number, y: number) {
@@ -308,9 +317,8 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     hash2((x + map.originX) * 3 + k, (y + map.originY) * 3 - k, map.seed + 3023 + k);
   if (roll(1) < book.empty) return null;
   const s = spotOf(map, x, y);
-  // none on the edge of a level: a hut would hang over it
-  if (s.bank) return null;
-  let fit = book.places.filter((p) => p.fits(s));
+  // none on the edge of a level, where a hut would hang over it, but for what needs no room
+  let fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s));
   if (book.varied) {
     // a third of the table to a stretch, another in the next, so that no place has its like in sight
     const turn =
@@ -532,7 +540,8 @@ function above(land: number) {
   return u + ((v - u) * (land - a)) / (b - a);
 }
 /** Its light shows which way round it is. */
-const STONY = /rock|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
+const STONY =
+  /rock|crag|blocks|scree|snow|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
 
 /** Whether tile (x, y) is of the grassland's climate. */
 const plainsAt = (map: GameMap, x: number, y: number) =>
@@ -540,6 +549,7 @@ const plainsAt = (map: GameMap, x: number, y: number) =>
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
+  ...(['rock', 'boulder'] as const),
 ]);
 /** The share of them that shows, all in the same stretches. */
 const KEPT = 0.3;

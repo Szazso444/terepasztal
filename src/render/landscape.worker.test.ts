@@ -377,7 +377,11 @@ describe('the painter with a town on the flat, on a hill and above the snow line
    */
   function readAt({ w, relief, paving }: Painted, r: Reply, px: number, py: number) {
     const [bx, by] = pointOf(r, px, py, 1),
-      z = surfaceAlongRay(w.map, relief, bx, by, 10),
+      near = surfaceAlongRay(w.map, relief, bx, by, 10),
+      // the painter meets a level top at its very height, this search a hair beside it: enough to
+      // fall on the other side of a joint in the paving
+      top = Math.round(near / relief.style.step) * relief.style.step,
+      z = Math.abs(near - top) < 0.02 ? top : near,
       tx = bx + z / 32,
       ty = by + z / 32,
       d = paving.near(Math.round(ty) * w.map.w + Math.round(tx)) ? paving.distance(tx, ty) : -9;
