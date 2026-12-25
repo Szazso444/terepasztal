@@ -9,7 +9,7 @@ const LEDGE_SPAN = 0.5;
 /** Levels per tile above which a tuft would stand on a wall rather than on ground. */
 const TUFT_SLOPE = 0.7;
 /** World pixels the ground under a tuft may lie below the surface the camera sees there. */
-const TUFT_HIDDEN = 1.5;
+export const TUFT_HIDDEN = 1.5;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 

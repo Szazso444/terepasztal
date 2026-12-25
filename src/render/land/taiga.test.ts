@@ -18,7 +18,7 @@ const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
   wy,
   ...swells(wx, wy),
   ...{ sand: 0, wood: 0, cold: 1, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
-  ...{ calm: 1, slope: 0, trod: 0, crown: 0, glade: 0 },
+  ...{ calm: 1, slope: 0, trod: 0, crown: 0, glade: 0, high: 0 },
   ...more,
 });
 const STILL: number[] = [Material.River, Material.Ice];
@@ -99,8 +99,11 @@ describe('the cold country', () => {
       if (!key?.startsWith('land_taiga/')) continue;
       for (const suffix of ['', '_walk0', '_walk1', '_walk2', '_walk3'])
         expect(frames, key + suffix).toHaveProperty([key + suffix]);
-      // 12 clear texels on either side of the picture
-      expect((frames[key].w - 24) / atlas.resolution).toBeCloseTo(BODY_PX[who as Member], 0);
+      // the frame holds its contact shadow too, which reaches out a little past it
+      const wide = frames[key].w / atlas.resolution,
+        body = BODY_PX[who as Member];
+      expect(wide, key).toBeGreaterThan(body);
+      expect(wide, key).toBeLessThan(body * 1.25);
       expect(coatOf(key)).toBe('none');
     }
   });

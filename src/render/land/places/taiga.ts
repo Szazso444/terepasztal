@@ -151,6 +151,8 @@ export const TAIGA_PLACES: PlaceBook = {
         { id: own('boulders'), x: 0.6, y: -0.3 },
         { id: LICHEN, x: -0.4, y: 0.25 },
         { id: LICHEN, x: 0.25, y: 0.5, scale: 0.85 },
+        { id: 'banks/edelweiss', x: -0.2, y: 0.55 },
+        { id: 'banks/alpine_pink', x: 0.6, y: 0.25, odds: 0.7 },
       ],
     },
     {
@@ -250,7 +252,7 @@ export const TAIGA_PLACES: PlaceBook = {
       where: (s) => 0.8 - s.form,
     },
     {
-      of: [own('birch_dwarf'), own('birch_dwarf'), 'banks/juniper'],
+      of: [own('birch_dwarf'), own('birch_dwarf'), 'banks/juniper', 'banks/dwarf_pine'],
       mixed: true,
       across: 6,
       land: 0.08,

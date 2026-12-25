@@ -1,0 +1,41 @@
+{
+  "sheets": [
+    {
+      "file": "places-a1.png",
+      "cells": 3,
+      "pieces": [
+        ["summit_cross", 16, 0.26, "tall"],
+        ["stone_hut", 38, 0.28, "tall"],
+        ["adit", 46, 0.24, "small"],
+        ["spring", 34, 0.24, "small"],
+        ["fold", 38, 0.3, "small"],
+        ["trail_mark", 11, 0.24, "tall"],
+        ["ibex", 19, 0.16, "small"],
+        ["eagle", 11, 0.24, "small"],
+        ["marmots", 13, 0.24, "small"]
+      ]
+    },
+    {
+      "file": "plants-a1.png",
+      "cells": 4,
+      "pieces": [
+        ["crag", 27, 0.26, "small"],
+        ["blocks", 27, 0.24, "small"],
+        ["fall_r", 32, 0.24, "small"],
+        ["fall_l", 32, 0.24, "small"],
+        ["scree", 30, 0.26, "small"],
+        ["stones", 24, 0.3, "small"],
+        ["slab", 30, 0.26, "small"],
+        ["mossy", 22, 0.24, "small"],
+        ["dwarf_pine", 25, 0.24, "small"],
+        ["stone_pine", 27, 0.1, "trunk"],
+        ["alpine_rose", 18, 0.2, "small"],
+        ["dead_pine", 18, 0.08, "trunk"],
+        ["gentian", 13, 0.24, "small"],
+        ["pale_grass", 14, 0.18, "small"],
+        ["moss_flowers", 12, 0.24, "small"],
+        ["old_snow", 30, 0.3, "small"]
+      ]
+    }
+  ]
+}

@@ -1,8 +1,10 @@
-import { Terrain } from '../world/tiles';
+import { Biome, Terrain, climateAtIndex } from '../world/tiles';
 import { hash2 } from '../engine/rng';
 import { MAX_LEVEL, levelTarget, maxStep, tileLevels } from '../world/elevation';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
+import { cliffHeight } from './mesaCliff';
+import { softHeight } from './softBank';
 
 export const RELIEF_STEP = 10;
 /** Highest surface point in world pixels for any supported style (sixteen levels, with room). */
@@ -56,6 +58,12 @@ export interface ReliefStyle {
   faceLight?: number;
   /** Lit faces lean warm and faces turned away lean cool by this much, 0..1 (shipped: 0.35). */
   faceTint?: number;
+  /**
+   * Terraces: the edge of a level runs through the middle of its zigzag and wanders (softBank.ts),
+   * inside the bank's own width, and steps of grey rock are built of stones (land/outcrop.ts).
+   * Without it banks follow the tiles' sides and walls show the plain rock picture (shipped: with).
+   */
+  crags?: boolean;
 }
 /**
  * The shipped style, approved 2026-09-27: terraces. Every hill tile is a level plateau at its own
@@ -79,6 +87,7 @@ export const DEFAULT_RELIEF: ReliefStyle = {
   summitMatch: 1,
   faceLight: 1.25,
   faceTint: 0.35,
+  crags: true,
 };
 export interface TerrainRelief {
   /** Shared lattice: corner (x,y) is at tile coordinate (x-.5,y-.5). */
@@ -108,6 +117,16 @@ export interface TerrainRelief {
    * bits for its edge to x + 1 and two for its edge to y + 1 (0 the style's).
    */
   narrow?: Uint8Array;
+  /** Terraces on a map with a mesa: 1 on its tiles, whose steps are cliffs (mesaCliff.ts). */
+  mesa?: Uint8Array;
+  /**
+   * Terraces with `crags`: 1 on land, whose banks are soft (softBank.ts), 0 on water and ice, whose
+   * banks keep their plain form.
+   */
+  soft?: Uint8Array;
+  /** The world position of tile (0, 0), which the cliffs' shape is read by. */
+  originX?: number;
+  originY?: number;
 }
 /** How far a moraine bank stands above the ice (the Ice channel of the art demo). */
 const GLACIER_BANK = 0.3;
@@ -264,7 +283,23 @@ function terraces(
   const softFrom = map.generatedLevel ? style.softFrom : undefined;
   const banks = glacierBanks(map, tiles);
   if (banks) top += GLACIER_BANK * style.step;
-  return { corners, centres, style, tiles, softFrom, rails: beds, peaks, top: top + 1, ...banks };
+  return {
+    ...{ corners, centres, style, tiles, softFrom, rails: beds, peaks, top: top + 1, ...banks },
+    ...(style.crags && { soft: Uint8Array.from(map.terrain, isSoft) }),
+    ...{ originX: map.originX, originY: map.originY },
+    ...mesaTiles(map),
+  };
+}
+
+/** Whether the banks of terrain `t` are soft: `TerrainRelief.soft`. */
+const isSoft = (t: number) => (t === Terrain.Water || t === Terrain.Ice ? 0 : 1);
+
+/** The tiles whose steps are the mesa's cliffs; none on a map without one. */
+function mesaTiles(map: LandscapeMap) {
+  let mesa: Uint8Array | undefined;
+  for (let k = 0; k < map.w * map.h; k++)
+    if (climateAtIndex(map, k) === Biome.Mesa) (mesa ??= new Uint8Array(map.w * map.h))[k] = 1;
+  return mesa && { mesa };
 }
 
 /**
@@ -331,6 +366,9 @@ export function updateRelief(
   if (edits.size * Math.min(side, w) * Math.min(side, h) >= w * h) return false;
   for (const k of edits)
     if (!(k >= 0 && k < w * h) || levelTarget(map, k) > MAX_LEVEL) return false;
+  // land that became mesa, or is no longer
+  for (const k of edits)
+    if ((relief.mesa?.[k] ?? 0) !== (climateAtIndex(map, k) === Biome.Mesa ? 1 : 0)) return false;
 
   const stepL = maxStep(map),
     stride = w + 1,
@@ -424,6 +462,7 @@ export function updateRelief(
         lift[n] = land && (ice(n - 1) || ice(n + 1) || ice(n - w) || ice(n + w)) ? GLACIER_BANK : 0;
       }
   }
+  if (relief.soft) for (const e of edits) relief.soft[e] = isSoft(terrain[e]);
   let top = 0;
   for (let k = 0; k < w * h; k++) top = Math.max(top, centres[k]);
   if (relief.lift) top += GLACIER_BANK * style.step;
@@ -648,12 +687,41 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     v = y - fy,
     // The bank that crosses the cell in x changes width from the top edge to the bottom edge, the
     // one that crosses it in y from the left edge to the right edge.
+    step = relief.style.step,
     su = smoothstep((u - 0.5) / (top + (bottom - top) * v) + 0.5),
     sv = smoothstep((v - 0.5) / (left + (right - left) * u) + 0.5),
-    step = relief.style.step,
-    terrace =
-      step * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv) +
-      (relief.peaks?.size ? peakRise(map, relief, x, y) : 0);
+    red = relief.mesa && inside ? shareOf(relief.mesa, k, w, u, v) : 0,
+    loose =
+      relief.soft && inside && soft === undefined && red < 1 ? shareOf(relief.soft, k, w, u, v) : 0,
+    wx = x + (relief.originX ?? 0),
+    wy = y + (relief.originY ?? 0);
+  let even = red < 1 && loose < 1 ? (a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv : 0;
+  if (loose > 0)
+    even +=
+      (softHeight(
+        tiles,
+        w,
+        h,
+        fx,
+        fy,
+        u,
+        v,
+        Math.min(la, lb, lc, ld),
+        Math.max(la, lb, lc, ld),
+        wx,
+        wy,
+      ) +
+        // the ground a glacier's bank stands above its level
+        (lift
+          ? (lift[k] * (1 - su) + lift[k + 1] * su) * (1 - sv) +
+            (lift[k + w] * (1 - su) + lift[k + w + 1] * su) * sv
+          : 0) -
+        even) *
+      loose;
+  const terrace =
+    (red > 0
+      ? step * even * (1 - red) + red * cliffHeight(a, b, c, d, u, v, wx, wy, step)
+      : step * even) + (relief.peaks?.size ? peakRise(map, relief, x, y) : 0);
   // A straight rail rides its own bed, following the line's rail profile (world/railProfile.ts)
   // so neighbouring track tiles meet exactly. Outside the bed the hill keeps its terrace shape.
   const rails = relief.rails;
@@ -667,6 +735,19 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     bed = step * railLevel(rail, along),
     weight = 1 - smoothstep((Math.abs(across) - 0.28) / 0.16);
   return terrace + (bed - terrace) * weight;
+}
+
+/**
+ * How much of the point (u, v) of cell `k` is of the tiles marked in `marked`: all of it between four of
+ * them.
+ */
+function shareOf(marked: Uint8Array, k: number, w: number, u: number, v: number) {
+  const a = marked[k],
+    b = marked[k + 1],
+    c = marked[k + w],
+    d = marked[k + w + 1];
+  if (a === b && b === c && c === d) return a;
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
 
 /** Inverse of tile projection onto this surface, shared by picking and visual QA. */

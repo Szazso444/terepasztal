@@ -1,7 +1,7 @@
 /**
  * What moves in the woods besides leaves and game: the smoke of the charcoal burners' kilns, and
- * the light that falls in shafts past the crowns into a clearing, faint at noon and long and gold
- * when the sun stands low. Picture only.
+ * the light that falls in long gold shafts past the crowns into a clearing when the sun stands low.
+ * There is none at noon, when it would hardly be seen and be drawn all the same. Picture only.
  */
 import { BufferImageSource, Container, Sprite, Texture } from 'pixi.js';
 import { hash2 } from '../engine/rng';
@@ -25,8 +25,7 @@ const LOOK = 1.5,
 /** How strong the shafts are at hour `h`, 0 to 1: strongest an hour or two before the sun is gone. */
 export function shaftLight(h: number) {
   const bell = (at: number, wide: number) => Math.max(0, 1 - Math.abs(h - at) / wide);
-  const day = h > 7 && h < 18 ? 0.2 : 0;
-  return Math.max(day, Math.min(1, 1.5 * bell(18.4, 2.6)), Math.min(0.85, 1.4 * bell(6.6, 1.9)));
+  return Math.max(Math.min(1, 1.5 * bell(18.4, 2.6)), Math.min(0.85, 1.4 * bell(6.6, 1.9)));
 }
 
 /** Whether light falls past trees onto world tile of `map` (x, y): open ground with wood toward the sun. */

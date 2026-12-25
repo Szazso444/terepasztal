@@ -63,7 +63,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   // of the desert and the shore, where no snow falls, and of the water; shades and foam
   [
     'none',
-    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles)|_(shade|foam|under)$/,
+    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles|old_snow)|_(shade|foam|under)$/,
   ],
   // trodden earth stays bare
   ['none', /^(yard|mist)/],
@@ -84,16 +84,16 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ['stone', /^fieldstones/],
   ['bloom', /^apple/],
   ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],
-  ['evergreen', /^(pine|spruce|juniper|dwarf_pine|mangrove|bilberry)/],
+  ['evergreen', /^(pine|spruce|juniper|dwarf_pine|stone_pine|mangrove|bilberry)/],
   ['gone', /^(lilies|mushrooms|toadstools|cloudberry|snow_)/],
-  ['grass', /^(fern|reeds?|grass|wheat|cotton)/],
+  ['grass', /^(fern|pale_grass|reeds?|grass|wheat|cotton)/],
   [
     'flower',
-    /^(flowers|heather|alpine|anemones|bluebells|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|oxeyes|poppies)/,
+    /^(flowers|heather|alpine|gentian|moss_flowers|anemones|bluebells|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|oxeyes|poppies)/,
   ],
   [
     'stone',
-    /^(boulder|rock|coal|log|stump|deadtree|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
+    /^(boulder|rock|coal|log|stump|deadtree|dead_pine|crag|blocks|scree|mossy|adit|spring|fold|stone_hut|summit_cross|trail_mark|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
   ],
 ];
 /** The wood's own things (tools/land-sprites.mjs forest) that no name above fits. */
@@ -340,7 +340,7 @@ export interface CoatFrame {
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {
   // one shape in three of a wood's trees turns late
-  if (/^land_forest\/\w+_c$/.test(key)) return LATE;
+  if (/^land_forest\/\w+_[cg]$/.test(key)) return LATE;
   let n = 7;
   for (let i = 0; i < key.length; i++) n = (n * 31 + key.charCodeAt(i)) >>> 0;
   return (n >>> 3) % 4;

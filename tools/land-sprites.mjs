@@ -10,7 +10,8 @@
  *
  * A piece is its id, its width in world px (whole quarters), how far above its lowest point the middle of its footing
  * lies (a share of the width), and its kind: `small` (its contact shadow is in the picture), `tall`
- * (it throws a shadow, `_shade`), `trunk` (tall, standing on the foot of its trunk) or `part` (no
+ * (it throws a shadow, `_shade`), `trunk` (tall, standing on the foot of its trunk), `tree` (the same without a
+ * shadow: it has a pool of shade, src/render/land/under.ts) or `part` (no
  * shadow, held by its middle: a wheel, a bird in the air). A piece of null leaves a cell out. A fifth
  * value `[x0, y0, x1, y1]` takes only that part of the cell (shares of it); four more numbers
  * leave a part of that out again. Sheets are `cells` x
@@ -46,7 +47,29 @@ import { cell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
 
-const KINDS = ['small', 'tall', 'trunk', 'part'];
+const KINDS = ['small', 'tall', 'trunk', 'tree', 'part'];
+
+/** The frame without its clear margin but for a texel: what is clear is drawn and paid for all the same. */
+export function snug(f) {
+  const { width: w, height: h, data } = f.png;
+  let x0 = w,
+    y0 = h,
+    x1 = -1,
+    y1 = -1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (data[(y * w + x) * 4 + 3]) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+  if (x1 < 0) return f;
+  const png = new PNG({ width: x1 - x0 + 3, height: y1 - y0 + 3 });
+  png.data.fill(0);
+  PNG.bitblt(f.png, png, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 1, 1);
+  return { ...f, png, ax: f.ax - x0 + 1, ay: f.ay - y0 + 1 };
+}
 /** Fewer texels than this that hang together, and the alpha a texel counts from: a speck. */
 const SPECK = 70,
   SPECK_ALPHA = 40;
@@ -110,8 +133,10 @@ function framesOf(path, cells, pieces, group, biome) {
     }
     // finishSheet reads the cell of a piece's place in the list
     const held = kind === 'part',
-      list = [{ id, width, foot: held ? 0.2 : foot, kind: held ? 'tall' : kind }],
+      as = held ? 'tall' : kind === 'tree' ? 'trunk' : kind,
+      list = [{ id, width, foot: held ? 0.2 : foot, kind: as }],
       frames = finishSheet(cell(from, cells, cells, i), 1, list, group);
+    if (kind === 'tree') return [frames[0]];
     return held
       ? [{ ...frames[0], ax: frames[0].png.width / 2, ay: frames[0].png.height / 2 }]
       : frames;
@@ -301,27 +326,6 @@ export function troddenOf(group, id, { paths, dark = [], size }) {
   return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
 }
 
-/** Cuts the clear margin off a frame, but for a texel: what is not drawn costs nothing. */
-export function trimmed(f) {
-  const { width, height, data } = f.png;
-  let x0 = width,
-    y0 = height,
-    x1 = 0,
-    y1 = 0;
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++)
-      if (data[(y * width + x) * 4 + 3]) {
-        x0 = Math.min(x0, x);
-        x1 = Math.max(x1, x);
-        y0 = Math.min(y0, y);
-        y1 = Math.max(y1, y);
-      }
-  const png = new PNG({ width: x1 - x0 + 3, height: y1 - y0 + 3 });
-  png.data.fill(0);
-  PNG.bitblt(f.png, png, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 1, 1);
-  Object.assign(f, { png, ax: f.ax - x0 + 1, ay: f.ay - y0 + 1 });
-}
-
 /**
  * The sun over the painted plants: their upper left warmer and lighter, their foot darker and cool,
  * so that a grove has a lit side as the ground has.
@@ -413,6 +417,41 @@ export function mistOf(group, id, [wide, high]) {
   return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
 }
 
+/** Bands a picture is cut out in, and the share of its frame that has to go for it to be worth it. */
+const BANDS = 7,
+  WORTH = 0.12;
+/** How far the paint reaches left and right in each band, shares of the width; null for a full frame. */
+export function cutOf({ width: w, height: h, data }) {
+  const ends = [];
+  let area = 0;
+  for (let j = 0; j < BANDS; j++) {
+    let x0 = w,
+      x1 = 0;
+    // a row more on each side: the texels between two bands are read by both
+    for (
+      let y = Math.max(0, Math.floor((j * h) / BANDS) - 1);
+      y < Math.min(h, ((j + 1) * h) / BANDS + 1);
+      y++
+    )
+      for (let x = 0; x < w; x++)
+        if (data[(y * w + x) * 4 + 3]) {
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x + 1);
+        }
+    if (x1 <= x0) x0 = x1 = w >> 1;
+    ends.push([Math.max(0, x0 - 1), Math.min(w, x1 + 1)]);
+  }
+  for (let j = 0; j < BANDS; j++) {
+    const at = (k, q) =>
+      Math[q ? 'max' : 'min'](ends[Math.max(0, k - 1)][q], ends[Math.min(BANDS - 1, k)][q]);
+    area += (at(j, 1) - at(j, 0) + at(j + 1, 1) - at(j + 1, 0)) / 2 / w / BANDS;
+  }
+  if (1 - area < WORTH) return null;
+  return ends
+    .flat()
+    .map((x, q) => (q % 2 ? Math.ceil((x / w) * 1e4) : Math.floor((x / w) * 1e4)) / 1e4);
+}
+
 /** The biomes that have a folder of their own. */
 export const biomes = (source = 'assets/source') =>
   readdirSync(source)
@@ -434,7 +473,6 @@ export function run(
       mist = {},
       snow = {},
       sun = {},
-      trim = false,
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const items = sheets.flatMap(({ file, cells, boxes, pieces }) => {
     if (!boxes) return framesOf(join(dir, file), cells, pieces, group, biome);
@@ -463,11 +501,12 @@ export function run(
   for (const [id, of] of Object.entries(variants)) items.push(...variantOf(items, group, id, of));
   for (const [id, of] of Object.entries(trodden)) items.push(troddenOf(group, id, of));
   for (const [id, size] of Object.entries(mist)) items.push(mistOf(group, id, size));
-  if (trim)
-    for (const f of items)
-      if (!Object.keys(legs).some((id) => f.key.startsWith(`${group}/${id}`))) trimmed(f);
-  const { sheet, frames } = packFrames(items, 2048),
-    text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
+  const { sheet, frames } = packFrames(items.map(snug), 2048);
+  for (const { key, png } of items.map(snug)) {
+    const cut = cutOf(png);
+    if (cut) frames[key].cut = cut;
+  }
+  const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
     png = join(assets, `${group}.png`),
     json = join(assets, `${group}.json`);
   if (check) {

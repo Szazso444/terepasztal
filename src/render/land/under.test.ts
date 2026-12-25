@@ -7,7 +7,7 @@ import { SEASONS } from '../../sim/weather';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type PropKind } from '../../world/tiles';
 import { fieldTree } from './fieldTrees';
-import { UNDER, underOf } from './under';
+import { TREE, UNDER, underOf } from './under';
 import { Undergrowth } from './undergrowth';
 
 const field = () => emptyMap(7, 30, 30, Terrain.Grass);
@@ -77,6 +77,8 @@ describe('the trees of open grassland', () => {
           t = fieldTree(map, x, y, p)!;
         expect(forest.frames).toHaveProperty([t.key]);
         expect(fieldTree(map, x, y, p)).toEqual(t);
+        // a mown parcel leaves the grass standing round it
+        expect(t.key).toMatch(TREE);
         seen.set(t.kind, (seen.get(t.kind) ?? 0) + 1);
         sizes.add(Math.round(t.sy * 20));
       }

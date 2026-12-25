@@ -232,6 +232,5 @@
     "boulders": 0.6,
     "slab_split": 0.5,
     "lichen": 0.6
-  },
-  "trim": true
+  }
 }
