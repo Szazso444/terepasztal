@@ -91,6 +91,7 @@ export function crossingRefusal(cls: TrackClass, pick: Extract<CrossingPick, { o
   const name = (c: TrackClass) => STR.toolbar.trackClass[c] ?? c;
   if (pick.why === 'angle') return STR.build.crossAngle;
   if (pick.why === 'bridge') return STR.build.crossBridge;
+  if (cls === 'hyperloop' && pick.other === cls) return STR.build.tubeAcross;
   return STR.build.crossApart(name(cls), name(pick.other).toLowerCase());
 }
 

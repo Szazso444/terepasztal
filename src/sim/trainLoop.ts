@@ -184,7 +184,10 @@ export class TrainLoop {
     for (const good of goods) {
       const train = carrierFor(station, good, this.deps);
       if (!train) continue;
-      train.schedule = [...train.schedule, ...quickStops([this.deps.fleet.autoStop(station)])];
+      train.schedule = [
+        ...train.schedule,
+        ...quickStops([this.deps.fleet.autoStop(station)], train.fullWait),
+      ];
       return train;
     }
     return null;
@@ -405,7 +408,8 @@ export class TrainLoop {
    * `auto`: the game chose its route, so its stops get the short waits (`quickStops`).
    */
   sentOut(train: Train, built: string[] = [], auto = false, replaced?: Replaced) {
-    if (auto && train.mode === 'schedule') train.schedule = quickStops(train.schedule);
+    if (auto && train.mode === 'schedule')
+      train.schedule = quickStops(train.schedule, train.fullWait);
     this.rewards.watch(train, this.now(), replaced);
     for (const l of this.listeners) l.sent?.(train, built);
   }

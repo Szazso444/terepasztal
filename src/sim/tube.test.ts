@@ -21,7 +21,8 @@ import { ENGLISH, STR } from '../strings';
 import { cargoDef } from './cargo';
 import { BUY_MUL, SELL_MUL } from './trade';
 import { rules, DEFAULT_RULES } from './rules';
-import { Train } from './trains';
+import { MAX_DWELL_POD, Train } from './trains';
+import { TrainLoop } from './trainLoop';
 import { tubeLive } from './tube';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -132,7 +133,9 @@ describe('the tube pieces', () => {
     expect(w.builder.checkTrack(30, ROW, TUBE, 0).reason).toBe(STR.build.tubeAcross);
     for (let y = ROW + 1; y < ROW + 4; y++) expect(w.builder.placeTrack(40, y, TUBE, 0)).toBe(true);
     const plan = planRun(w.builder, lineTiles({ x: 40, y: ROW + 3 }, { x: 40, y: ROW - 3 }), TUBE);
-    expect(plan.steps.find((s) => s.y === ROW)!.ok).toBe(false);
+    const across = plan.steps.find((s) => s.y === ROW)!;
+    expect(across.ok).toBe(false);
+    expect(across.reason).toBe(STR.build.tubeAcross);
   });
 
   it('runs on through a Tube Terminal, which takes nothing but the tube', () => {
@@ -379,6 +382,28 @@ describe('a pod on its line', () => {
     back.layOn(w.track);
     expect(back.occupancyKeys(w.map.w)).toContain(over);
     expect(back.occupancyKeys(w.map.w)).not.toContain(at);
+  });
+});
+
+describe('a pod on the route the game chose', () => {
+  it('waits for full cars no longer than a pod does', () => {
+    const w = world();
+    const home = station(w, 'tube_terminal', 4, ROW);
+    for (let x = 3; x < 60; x++) if (!w.track.has(x, ROW)) w.builder.placeTrack(x, ROW, TUBE, 1);
+    const halts = [16, 50].map((x) => station(w, 'station', x, ROW + 1));
+    const uid = (id: string) => w.inventory.add(id, 0).uid;
+    const t = w.fleet.create(
+      [uid('hyperloop_pod')],
+      [uid('hyperloop_car')],
+      halts.map((s) => s.id),
+      undefined,
+      'schedule',
+      home.id,
+    );
+    if (typeof t === 'string') throw new Error(t);
+    expect(t.fullWait).toBe(MAX_DWELL_POD);
+    new TrainLoop(w, () => 0).sentOut(t, [], true);
+    for (const s of t.schedule) expect(s.maxDwell).toBeLessThanOrEqual(MAX_DWELL_POD);
   });
 });
 

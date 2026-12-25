@@ -401,7 +401,13 @@ export function stationOverview(s: StationFacts, w: StationWorld): StationOvervi
   if (!w.hasTrack) notes.push({ cls: 'red', text: STR.station.noPlatform });
   if (s.loadBoost > 1)
     notes.push({ cls: 'cyan', text: STR.station.boost(Math.round((s.loadBoost - 1) * 100)) });
-  if (s.travellerMul > 1) notes.push({ cls: 'cyan', text: STR.station.longDistance });
+  if (s.travellerMul > 1) {
+    // the people around it give no more than their share, however many would ride
+    const all = weeklyOutput(s.level, s.terrainFactor, rules, s.def.id) * s.travellerMul;
+    const text =
+      s.productionPerWeek < all ? STR.station.longDistanceCapped : STR.station.longDistance;
+    notes.push({ cls: 'cyan', text });
+  }
   const facts: StationFact[] = [
     {
       label: STR.station.platforms,

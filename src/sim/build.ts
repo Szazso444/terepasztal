@@ -1280,15 +1280,14 @@ export class Builder {
     const tiles = footprintOf(ax, ay, kind, rot, item.cls, form);
     // the switch it faces gives up what its narrow block does not need
     const freed = new Set(this.freedBy(x, y, item, rot).map((t) => this.key(t.x, t.y)));
+    const tube = item.cls === 'hyperloop';
+    if (tube && tiles.some((t) => this.tubeAcross(t.x, t.y, rot)))
+      return { ok: false, cost: {}, reason: STR.build.tubeAcross };
     for (const [i, t] of tiles.entries()) {
       const clear = wide && memberClear(kind, item.cls, rot, i, form);
       const free = freed.has(this.key(t.x, t.y));
-      const tube = item.cls === 'hyperloop';
       const why = this.checkTrackTile(t.x, t.y, kind, !wide, replace, clear, free, tube);
       if (why) return { ok: false, cost: {}, reason: why };
-      if (tube && this.tubeAcross(t.x, t.y, rot)) {
-        return { ok: false, cost: {}, reason: STR.build.tubeAcross };
-      }
     }
     const inside = this.insideRefusal(tiles);
     if (inside) return { ok: false, cost: {}, reason: inside };

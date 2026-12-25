@@ -1075,6 +1075,7 @@ const EN = {
       `${capacity} t capacity. Carries ${carries}. ${flavor}`,
     place: {
       track: '✓ grass · forest · sand · hill\n✗ rock\nwater → bridge',
+      tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads and wires\n✗ rock, buildings, another tube',
       bridge: 'Only on a water tile, joining track on both banks.',
       bridgePlatform:
         'A Bridge over water, a Viaduct on land or once raised. Drag to lay it with its rail; click a bridge to raise it, right-click to lower it.',
@@ -3679,6 +3680,9 @@ const EN = {
     /** a passenger Station's long-distance travellers, on its panel */
     longDistance:
       'Long-distance travellers: three times the passengers while the tube joins it to another station at least 40 tiles away where people live.',
+    /** the same where too few people live around it for all of them */
+    longDistanceCapped:
+      'Long-distance travellers: the tube would bring three times the passengers, but too few people live around this station. More houses, more passengers.',
     depotName: 'Depot',
     renameTown: 'Rename town',
     town: 'Town',

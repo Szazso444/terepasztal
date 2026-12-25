@@ -1178,7 +1178,7 @@ export class Fleet {
       );
       const fresh = line?.stops.filter((s) => !named.has(s.id) && !this.crowds(t, s)) ?? [];
       if (!fresh.length) continue;
-      t.schedule = pacedStops([...t.schedule, ...fresh.map((s) => this.autoStop(s))]);
+      t.schedule = pacedStops([...t.schedule, ...fresh.map((s) => this.autoStop(s))], t.fullWait);
     }
   }
 

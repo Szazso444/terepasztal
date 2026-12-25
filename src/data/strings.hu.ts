@@ -823,6 +823,7 @@ export const HU: Strings = {
       `${capacity} t teherbírás. Elbírja: ${carries}. ${flavor}`,
     place: {
       track: '✓ fű · erdő · homok · domb\n✗ szikla\nvíz → híd',
+      tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út és vezeték fölött\n✗ szikla, épület, másik cső',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
       bridgePlatform:
         'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd, és sínnel együtt fekszik le; a hídra kattintva megemeled, jobb klikkel leengeded.',
@@ -3235,6 +3236,8 @@ export const HU: Strings = {
   station: {
     longDistance:
       'Távolsági utasok: háromszor annyi utas, ha a cső legalább 40 csempére lévő másik, lakott helyen álló állomással köti össze.',
+    longDistanceCapped:
+      'Távolsági utasok: a cső háromszor annyi utast hozna, de ehhez kevesen laknak az állomás körül. Több ház, több utas.',
     depotName: 'Pályaudvar',
     renameTown: 'Város átnevezése',
     town: 'Város',
