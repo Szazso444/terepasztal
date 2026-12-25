@@ -84,6 +84,7 @@ const TURNED = [0.74, 0.62, 0.5],
   LOW = [0.94, 0.89, 0.81],
   /** the side to the sun, the rim, and the swept ground above it */
   SUNNY = [252, 222, 160],
+  COOL = [240, 220, 184],
   RIM = [255, 240, 200],
   PALE = [246, 220, 164];
 
@@ -115,7 +116,7 @@ export function lightSand(
     let v = color[c];
     v *= 1 + (LOW[c] - 1) * low * warm;
     v *= 1 + (TURNED[c] - 1) * dark * (c ? warm : 1);
-    v += (SUNNY[c] * (1 - 0.06 * cold) - v) * bright;
+    v += (SUNNY[c] + (COOL[c] - SUNNY[c]) * cold - v) * bright;
     v += (PALE[c] - v) * pale * warm;
     v *= 1 + 0.035 * wave * (1 + away);
     v += (RIM[c] - v) * rim * share * (0.3 + 0.35 * away);

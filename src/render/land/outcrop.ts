@@ -34,7 +34,7 @@ export interface StoneSheet {
 const STONY = [0, 0.2, 0.66, 0.86, 0.95],
   GREEN = [0, -0.04, 0.4, 0.86, 1],
   /** of the sand desert: its steps are banks of sand, and rock comes out of them in a few places */
-  SAND = [0, 0.24, 0.36, 0.5, 0.6];
+  SAND = [0, 0.12, 0.34, 0.5, 0.6];
 /** Tiles across a run of rock and the gap to the next, about. */
 const RUN = 7;
 /** World px a stone of size 1 is tall over the middle of its foot, and its foot reaches before that. */
@@ -516,12 +516,15 @@ export class Outcrops {
         px[p * 4 + 2] = Math.min(255, b * dim);
         px[p * 4 + 3] = 255;
         shade[p] = wet ? 1 : 0;
+        // (none falls in the desert)
         // snow lies on its pale faces above the middle, and along its upper edge
         const over = Math.round((j - snow + 0.5 - y0) * per);
         tops[p] =
-          (luma > 158 && v0 < f.ay * 0.8) ||
-          over < 0 ||
-          data[((f.y + over) * sheetWidth + f.x + Math.max(0, Math.min(f.w - 1, u0))) * 4 + 3] < 128
+          !dry &&
+          ((luma > 158 && v0 < f.ay * 0.8) ||
+            over < 0 ||
+            data[((f.y + over) * sheetWidth + f.x + Math.max(0, Math.min(f.w - 1, u0))) * 4 + 3] <
+              128)
             ? 1
             : 0;
       }

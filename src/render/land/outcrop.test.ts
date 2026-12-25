@@ -105,7 +105,7 @@ describe('the stones of a step', () => {
     expect(green).toBeLessThan(0.2);
   });
 
-  it('never stand in the red country, in the desert, or where something is built', () => {
+  it('never stand in the red country, where the desert ends, or where something is built', () => {
     for (const biome of [Biome.Mesa, Biome.Desert]) {
       const map = plateau(3, biome);
       map.climate = Uint8Array.from(map.biome);
@@ -113,6 +113,18 @@ describe('the stones of a step', () => {
     }
     expect(paint(plateau(3), 24, 16).rock).toBeGreaterThan(500);
     expect(paint(plateau(3), 24, 16, () => false).rock).toBe(0);
+  });
+
+  it('come out of the sand of a desert in a few places', () => {
+    const list = Array.from({ length: 12 }, (_, seed) => {
+      const map = plateau(1, Biome.Desert, seed);
+      map.climate = new Uint8Array(40 * 40).fill(Biome.Desert);
+      map.terrain.fill(Terrain.Sand);
+      return steps(map);
+    }).flat();
+    const share = list.filter((v) => v > 0).length / list.length;
+    expect(share).toBeGreaterThan(0.02);
+    expect(share).toBeLessThan(0.35);
   });
 
   it('leave the ice alone, and are bare where it has cut into them', () => {

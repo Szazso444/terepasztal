@@ -45,7 +45,7 @@ type Picture = Record<'left' | 'top' | 'width' | 'height' | 'scale', number>;
 const STONES: readonly LaidId[] = ['dark_boulders', 'carved_rock', 'dark_boulders', 'dark_stones'],
   DRY: readonly LaidId[] = ['desert_grass', 'thornbush', 'desert_grass', 'desert_grass_small'];
 /** Winter takes the warmth out of them. */
-const COLD = 0xe4e6ec,
+const COLD = 0xd8d0c8,
   /** and the sun bleaches the grass to straw */
   DRIED = 0xffe2ac;
 const spot = newSpot();
