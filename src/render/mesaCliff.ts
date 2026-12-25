@@ -104,10 +104,11 @@ export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
 /** The form in use. */
 export const CLIFF: CliffForm = CLIFF_FORMS[MESA_LOOK];
 
-/** The sheet of the wall's own shape repeats after this many tiles; texels to a tile. */
+/** The sheet of the wall's own shape repeats after this many tiles; texels to a tile (powers of two). */
 const TILES = 16,
-  FINE = 40,
-  SIDE = TILES * FINE;
+  FINE = 32,
+  SIDE = TILES * FINE,
+  MASK = SIDE - 1;
 /** The most the wall's line leaves the middle between two tiles, in tiles. */
 export const MOST = 0.34;
 /** Tiles the upper part of a column that broke off lies behind its foot. */
@@ -247,23 +248,27 @@ export function cliffSheet(wx: number, wy: number, c: number) {
     j = Math.floor(y),
     u = x - i,
     v = y - j,
-    i0 = wrap(i, SIDE),
-    j0 = wrap(j, SIDE),
-    i1 = i0 + 1 === SIDE ? 0 : i0 + 1,
-    j1 = j0 + 1 === SIDE ? 0 : j0 + 1;
+    i0 = i & MASK,
+    j0 = j & MASK,
+    i1 = (i + 1) & MASK,
+    j1 = (j + 1) & MASK;
   need(at, i0, j0);
   // the next texel may be the next tile's
-  if (i1 % FINE === 0) need(at, i1, j0);
-  if (j1 % FINE === 0) need(at, i0, j1);
-  if (i1 % FINE === 0 && j1 % FINE === 0) need(at, i1, j1);
-  if (c === 4) return at[(j0 * SIDE + i0) * PER + c];
+  if (i1 % FINE === 0 || j1 % FINE === 0) {
+    need(at, i1, j0);
+    need(at, i0, j1);
+    need(at, i1, j1);
+  }
+  const a = (j0 * SIDE + i0) * PER + c;
+  if (c === 4) return at[a];
+  const p = (j1 * SIDE + i0) * PER + c,
+    right = (i1 - i0) * PER;
   return (
-    (at[(j0 * SIDE + i0) * PER + c] * (1 - u) + at[(j0 * SIDE + i1) * PER + c] * u) * (1 - v) +
-    (at[(j1 * SIDE + i0) * PER + c] * (1 - u) + at[(j1 * SIDE + i1) * PER + c] * u) * v
+    (at[a] * (1 - u) + at[a + right] * u) * (1 - v) + (at[p] * (1 - u) + at[p + right] * u) * v
   );
 }
 function need(at: Float32Array, i: number, j: number) {
-  const tile = Math.floor(j / FINE) * TILES + Math.floor(i / FINE);
+  const tile = ((j / FINE) | 0) * TILES + ((i / FINE) | 0);
   if (!drawn[tile]) draw(at, tile);
 }
 

@@ -120,6 +120,8 @@ export class MesaRock {
    * it is first asked for (below 0: not yet): a cliff is searched many times over for each pixel.
    */
   private heights = new Float32Array(0);
+  /** the shelves of bare stone on the tops, by the same points (below 0: not yet worked out) */
+  private shelves = new Float32Array(0);
   private hx = 0;
   private hy = 0;
   private cols = 0;
@@ -156,8 +158,11 @@ export class MesaRock {
     this.hy = y - 2;
     this.cols = (w + reach + 4) * FINE;
     this.rows = (h + reach + 4) * FINE;
-    if (this.heights.length < this.cols * this.rows)
+    if (this.heights.length < this.cols * this.rows) {
       this.heights = new Float32Array(this.cols * this.rows);
+      this.shelves = new Float32Array(this.cols * this.rows);
+    }
+    this.shelves.fill(-1, 0, this.cols * this.rows);
     this.heights.fill(-1, 0, this.cols * this.rows);
     if (this.depth.length < size) {
       this.depth = new Float32Array(size);
@@ -328,24 +333,47 @@ export class MesaRock {
     const l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA,
       lit = 1 + Math.max(-0.4, Math.min(0.25, l - 1)) * 0.5;
     for (let c = 0; c < 3; c++) color[c] += (TOP[c] * lit - color[c]) * 0.8 * share;
-    const shelf = (x: number, y: number) =>
-        5.2 *
+    const here = this.shelf(wx, wy),
+      // a step toward the light: where the shelf there is lower this one's edge is lit
+      n = Math.floor(here),
+      m = Math.floor(this.shelf(wx - 0.045, wy + 0.02)),
+      bare = SHELVES[((n % SHELVES.length) + SHELVES.length) % SHELVES.length],
+      crack = unit((cliffSheet(wx * 0.52 + 7.7, wy * 0.52 + 2.2, 1) - 0.975) / 0.02);
+    let k = 0;
+    if (n !== m || crack > 0) {
+      // an edge is sharp in one place and blown over in the next
+      const worn = surfaceNoise(wx * 2.1, wy * 2.1, 4115);
+      if (n !== m) k = (n > m ? 0.12 : -0.3) * unit((worn - 0.3) / 0.3);
+      k -= 0.26 * crack * unit((worn - 0.5) / 0.14);
+    }
+    for (let c = 0; c < 3; c++) color[c] *= (1 + (bare[c] - 1) * share) * (1 + k * share);
+  }
+  /** How high the bare stone lies at world point (wx, wy), in shelves. */
+  private shelf(wx: number, wy: number) {
+    const a = (wx - this.map.originX - this.hx) * FINE,
+      b = (wy - this.map.originY - this.hy) * FINE,
+      i = Math.max(0, Math.min(this.cols - 2, Math.floor(a))),
+      j = Math.max(0, Math.min(this.rows - 2, Math.floor(b))),
+      u = a - i,
+      v = b - j;
+    return (
+      (this.shelfNode(i, j) * (1 - u) + this.shelfNode(i + 1, j) * u) * (1 - v) +
+      (this.shelfNode(i, j + 1) * (1 - u) + this.shelfNode(i + 1, j + 1) * u) * v
+    );
+  }
+  private shelfNode(i: number, j: number) {
+    const k = j * this.cols + i,
+      known = this.shelves[k];
+    if (known >= 0) return known;
+    const x = this.hx + this.map.originX + i / FINE,
+      y = this.hy + this.map.originY + j / FINE;
+    return (this.shelves[k] = Math.max(
+      0,
+      5.2 *
         (surfaceNoise(x * 0.42 + 5.1, y * 0.42 - 2.7, 4111) * 0.72 +
           surfaceNoise(x * 1.25, y * 1.25, 4113) * 0.28 +
           cliffSheet(x * 0.7 + 1.3, y * 0.7 + 4.9, 0) * 0.16),
-      here = shelf(wx, wy),
-      // a step toward the light: where the shelf there is lower this one's edge is lit
-      sunward = shelf(wx - 0.045, wy + 0.02),
-      n = Math.floor(here),
-      m = Math.floor(sunward),
-      bare = SHELVES[((n % SHELVES.length) + SHELVES.length) % SHELVES.length],
-      worn = surfaceNoise(wx * 2.1, wy * 2.1, 4115),
-      // an edge is sharp in one place and blown over in the next
-      edge = n === m ? 0 : (n > m ? 0.12 : -0.3) * unit((worn - 0.3) / 0.3),
-      crack = cliffSheet(wx * 0.52 + 7.7, wy * 0.52 + 2.2, 1),
-      dark = -0.26 * unit((crack - 0.975) / 0.02) * unit((worn - 0.5) / 0.14),
-      k = (edge + dark) * share;
-    for (let c = 0; c < 3; c++) color[c] *= (1 + (bare[c] - 1) * share) * (1 + k);
+    ));
   }
   /** The hard lip that runs round a top, in front and behind: a pale band with a line inside it. */
   private rim(x: number, y: number, z: number, color: number[], share: number) {
