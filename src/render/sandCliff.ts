@@ -35,7 +35,7 @@ const SLOPE = 0.05,
   BROKEN = 0.085;
 /** How high sand leans against the foot, and world px a loose stone stands. */
 const SKIRT = 0.4,
-  LUMP = 4.6;
+  LUMP = 6.2;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)),
   wrap = (v: number, n: number) => ((v % n) + n) % n;
@@ -106,7 +106,7 @@ function draw(at: Float32Array, tile: number) {
         few = hash2(less.id, 3, 4411),
         crack = Math.max(joint, 0.75 * thin * (few < 0.55 ? 1 : 0)),
         line = 0.62 * swell(x, y, 6, 4413) + 0.36 * swell(x, y, 13, 4415),
-        r = find(x, y, 58, 4417),
+        r = find(x + 0.12 * bx, y + 0.12 * by, 47, 4417),
         stone = hash2(r.id, 4, 4419);
       at[k + OUT] = Math.max(
         -MOST,
@@ -115,7 +115,7 @@ function draw(at: Float32Array, tile: number) {
       at[k + CRACK] = crack;
       at[k + TONE] = 0.7 * tone + 0.3 * few;
       at[k + STONES] =
-        stone > 0.66 ? unit((r.edge - 0.06) / 0.2) * (0.4 + 1.75 * (stone - 0.66)) : 0;
+        stone > 0.55 ? unit((r.edge - 0.06) / 0.2) * (0.35 + 1.45 * (stone - 0.55)) : 0;
       at[k + DRIFT] = 0.5 + 0.95 * swell(x, y, 5, 4421) + 0.5 * swell(x, y, 12, 4423);
     }
 }
@@ -150,7 +150,9 @@ export function sandSheet(wx: number, wy: number, c: number) {
   );
 }
 /** How deep the wall lies under a drift at world point (wx, wy): 0 free, 1 buried. */
-export const buried = (wx: number, wy: number) => unit((sandSheet(wx, wy, DRIFT) - 0.7) / 0.14);
+export const buried = (wx: number, wy: number) => unit((sandSheet(wx, wy, DRIFT) - 0.76) / 0.1);
+/** How far a drift that does not bury the wall has climbed it: 0 to 1, long before it is `buried`. */
+const climbs = (wx: number, wy: number) => unit((sandSheet(wx, wy, DRIFT) - 0.42) / 0.34);
 
 /**
  * The height, in world px, at (u, v) of the cell between the centres of four tiles of levels `a`
@@ -196,12 +198,21 @@ export function sandHeight(
     short = (a * p + b * q + c * r + d * s) * step - wall;
   let z = wall;
   if (short > 0) {
-    const from = 1.5 + 5 * tone,
-      lies = unit((short - from) / 2.5);
+    const up = climbs(wx, wy),
+      from = (1.5 + 5 * tone) * (1 - up),
+      lies = unit((short - from) / 2.5) * (1 - up);
     z += Math.min(
       short,
-      Math.max(0, short - from) * SKIRT + lies * LUMP * sandSheet(wx, wy, STONES),
+      Math.max(0, short - from) * (SKIRT + (1 - SKIRT) * up) +
+        lies * LUMP * sandSheet(wx, wy, STONES),
     );
+  }
+  const high = climbs(wx, wy);
+  if (high > 0) {
+    // the drift's own long slope, which leaves only the upper part of the wall bare
+    const ramp = (a * p + b * q + c * r + d * s - lo) / (hi - lo),
+      fill = unit((ramp - 0.5 + 0.3 * high) / 0.8 + 0.5) * unit(ramp / 0.22) * high;
+    z = Math.max(z, (lo + (hi - lo) * fill) * step);
   }
   return drift > 0 ? z + (soft - z) * drift : z;
 }

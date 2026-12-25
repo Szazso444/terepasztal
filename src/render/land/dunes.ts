@@ -37,7 +37,7 @@ export const GREAT: Rows = {
   horn: 1.9,
   lee: 1.15,
   back: 4.4,
-  seed: 4001,
+  seed: 4049,
 };
 
 /** World point (wx, wy) along the wind and across it, in tiles. */

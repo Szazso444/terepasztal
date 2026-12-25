@@ -80,7 +80,11 @@ export function readStep(
   let cover = wall;
   if (wall > 0) {
     // where in its level the point lies: the layers run level, a little uneven
-    const at = z / step + 0.12 * (surfaceNoise(wx * 1.9, wy * 1.9, 4433) - 0.5) + 0.05 * fine,
+    const at =
+        z / step +
+        0.14 * (surfaceNoise(wx * 1.9, wy * 1.9, 4433) - 0.5) +
+        0.05 * fine +
+        0.2 * (tone - 0.5),
       f = at - Math.floor(at + 1e-4),
       // how far below the top of the wall
       n = 0.12 / steep,

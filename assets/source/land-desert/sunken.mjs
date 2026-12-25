@@ -9,7 +9,7 @@ import { PNG } from 'pngjs';
 
 const CELL = 341,
   from = PNG.sync.read(readFileSync(new URL('places-a1.png', import.meta.url))),
-  png = new PNG({ width: CELL * 2, height: CELL * 2 });
+  png = new PNG({ width: CELL * 3, height: CELL * 3 });
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t),
   unit = (t) => Math.max(0, Math.min(1, t)),
   wave = (x, k) =>
@@ -45,7 +45,7 @@ function sunken(i, j, to, least, most, k) {
     const line = low - least - (most - least) * (0.5 + 0.5 * wave(x, k));
     for (let y = 0; y < CELL; y++) {
       const a = ((y0 + y) * from.width + x0 + x) * 4,
-        b = (y * png.width + (to % 2) * CELL + x) * 4;
+        b = (y * png.width + (to % 3) * CELL + x) * 4;
       for (let q = 0; q < 3; q++) png.data[b + q] = from.data[a + q];
       png.data[b + 3] = Math.round(from.data[a + 3] * unit((line - y) / 7));
       // sand lies up against it: the last of the stone is paler
@@ -116,4 +116,71 @@ function trodden(cx, cy, wide, deep, k) {
 }
 trodden(170, 511, 138, 70, 1.3);
 trodden(511, 511, 138, 66, 4.1);
+/** A low heap of blown sand with litter and a few stones: what lies at a plant's foot. */
+function heap(cx, cy, wide, high, k) {
+  const at = (x, y) => ((cy + y) * png.width + cx + x) * 4,
+    rnd = (n) => {
+      const v = Math.sin(n * 71.3 + k * 19.7) * 43758.5;
+      return v - Math.floor(v);
+    },
+    put = (x, y, c, a) => {
+      const i = at(Math.round(x), Math.round(y)),
+        had = png.data[i + 3] / 255,
+        all = a + had * (1 - a);
+      if (all <= 0) return;
+      for (let q = 0; q < 3; q++)
+        png.data[i + q] = Math.round((c[q] * a + png.data[i + q] * had * (1 - a)) / all);
+      png.data[i + 3] = Math.round(255 * all);
+    };
+  for (let y = -high * 1.2; y <= high * 1.2; y++)
+    for (let x = -wide; x <= wide; x++) {
+      const u = x / wide,
+        // longer to the lee, its rim torn along the wind
+        v = (y - 5 * u) / (high * (1 + 0.16 * wave(x, k))),
+        r = Math.hypot(u < 0 ? u * 1.12 : u, v);
+      if (r >= 1) continue;
+      const up = Math.cos((r * Math.PI) / 2),
+        side = -u * 0.8 - v * 0.55 + 0.1 * Math.sin(y * 0.9 + x * 0.12 + 2 * wave(x, k + 1)),
+        c =
+          side > 0
+            ? mix([232, 194, 130], [253, 226, 168], unit(side * 1.5) * up + 0.1)
+            : mix([228, 188, 126], [188, 134, 84], unit(-side * 1.7) * (0.35 + 0.65 * up));
+      put(x, y, c, unit((1 - r) * 3.6));
+    }
+  // litter: short dry blades and twigs lying about
+  for (let n = 0; n < 46; n++) {
+    const a = rnd(n) * 6.28,
+      d = 0.25 + 0.7 * Math.sqrt(rnd(n + 60)),
+      x = Math.cos(a) * d * wide,
+      y = Math.sin(a) * d * high + 4,
+      turn = rnd(n + 120) * 3.1,
+      long = 5 + 9 * rnd(n + 180),
+      c = [
+        [150, 112, 66],
+        [120, 84, 54],
+        [204, 172, 104],
+      ][Math.floor(rnd(n + 240) * 3)];
+    for (let t = 0; t < long; t += 0.5)
+      for (const w of [0, 1])
+        put(x + Math.cos(turn) * t, y + Math.sin(turn) * t * 0.5 + w, c, 0.62);
+  }
+  // stones, each with a lit top and a dark foot
+  for (let n = 0; n < 6; n++) {
+    const a = 0.2 + rnd(n + 300) * 3.4,
+      x = Math.cos(a) * wide * (0.45 + 0.4 * rnd(n + 310)),
+      y = Math.sin(a) * high * (0.45 + 0.4 * rnd(n + 320)) + 3,
+      r = 4 + 6 * rnd(n + 330) ** 2;
+    for (let v = -r; v <= r; v++)
+      for (let u = -r * 1.5; u <= r * 1.5; u++) {
+        const e = (u / (r * 1.5)) ** 2 + (v / (r * 0.8)) ** 2;
+        if (((u - 2) / (r * 1.5)) ** 2 + ((v - 2.4) / (r * 0.8)) ** 2 <= 1 && e > 1)
+          put(x + u, y + v, [104, 70, 46], 0.5);
+        if (e <= 1)
+          put(x + u, y + v, v < -r * 0.12 - u * 0.12 ? [226, 190, 142] : [150, 108, 76], 1);
+      }
+  }
+}
+heap(170, 852, 132, 44, 0.6);
+heap(511, 852, 132, 40, 2.2);
+heap(852, 852, 130, 46, 3.9);
 writeFileSync(new URL('sunken.png', import.meta.url), PNG.sync.write(png));

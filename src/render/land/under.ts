@@ -12,6 +12,7 @@ import type { Season } from '../../sim/weather';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import { parcelAt } from './meadows';
+import { sandUnder } from './sandUnder';
 
 export interface UnderTone {
   /** the grass in the shade, and how much of it covers */
@@ -99,8 +100,9 @@ export function underOf(
   const tx = Math.round(x),
     ty = Math.round(y);
   if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return [];
-  const i = ty * map.w + tx,
-    tone = UNDER[climateAtIndex(map, i)]?.[season],
+  const i = ty * map.w + tx;
+  if (climateAtIndex(map, i) === Biome.Desert) return sandUnder(map, season, key, x, y, width);
+  const tone = UNDER[climateAtIndex(map, i)]?.[season],
     foot = tone && ROOTED.find((f) => f.of.test(key));
   if (!tone || !foot) return [];
   let wood = 0,

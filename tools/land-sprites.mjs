@@ -104,6 +104,46 @@ function framesOf(path, cells, pieces, group, biome) {
   });
 }
 
+/** How far across and down the picture a point one texel up throws its shadow, and what colour that is. */
+const WHOLE = [0.72, 0.3],
+  WHOLE_SHADE = [92, 58, 40],
+  WHOLE_COVER = 0.36;
+/**
+ * `"shade": "whole"` in pieces.json: the shadow of a thing in open country, from its foot to its top. A
+ * thin trunk's shade is not lost in it, as it is in the soft one, so the crown's does not lie apart.
+ */
+export function wholeShade(f) {
+  const { png, ax, ay } = f,
+    [across, down] = WHOLE,
+    w = Math.ceil(png.width + ay * across) + 4,
+    h = Math.ceil(png.height - ay + ay * down) + 8,
+    plane = new Float32Array(w * h);
+  for (let y = 0; y < ay; y++)
+    for (let x = 0; x < png.width; x++) {
+      if (png.data[(y * png.width + x) * 4 + 3] < 110) continue;
+      const up = ay - y,
+        px = Math.round(x + up * across) + 2,
+        py = Math.round(up * down) + 3;
+      for (let v = -1; v <= 1; v++) if (px < w && py + v < h) plane[(py + v) * w + px] = 1;
+    }
+  const out = new PNG({ width: w, height: h });
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let sum = 0,
+        all = 0;
+      for (let v = -2; v <= 2; v++)
+        for (let u = -2; u <= 2; u++) {
+          const k = 3 - Math.max(Math.abs(u), Math.abs(v));
+          all += k;
+          if (x + u >= 0 && y + v >= 0 && x + u < w && y + v < h)
+            sum += k * plane[(y + v) * w + x + u];
+        }
+      const a = Math.round(255 * WHOLE_COVER * Math.min(1, (sum / all) * 1.2));
+      if (a > 1) out.data.set([...WHOLE_SHADE, a], (y * w + x) * 4);
+    }
+  return { key: `${f.key}_shade`, png: out, ax: ax + 2, ay: 3 };
+}
+
 /** The biomes that have a folder of their own. */
 export const biomes = (source = 'assets/source') =>
   readdirSync(source)
@@ -117,10 +157,18 @@ export function run(
 ) {
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
-    { sheets } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const items = sheets.flatMap(({ file, cells, pieces }) =>
-    framesOf(join(dir, file), cells, pieces, group, biome),
-  );
+    { sheets, shade } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
+  const cut = sheets.flatMap(({ file, cells, pieces }) =>
+      framesOf(join(dir, file), cells, pieces, group, biome),
+    ),
+    items =
+      shade === 'whole'
+        ? cut.map((f) =>
+            f.key.endsWith('_shade')
+              ? wholeShade(cut.find((o) => o.key === f.key.slice(0, -6)))
+              : f,
+          )
+        : cut;
   const { sheet, frames } = packFrames(items, 2048),
     text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
     png = join(assets, `${group}.png`),
