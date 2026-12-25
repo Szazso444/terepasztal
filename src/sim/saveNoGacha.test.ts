@@ -104,7 +104,11 @@ describe('the step from v23', () => {
     expect(after.version).toBe(SAVE_VERSION);
     expect('gacha' in after).toBe(false);
     expect(after.economy).toEqual({ money: 12345, tier: 2, earned: 9000, hsUnlocked: true });
-    expect(after.rules).toEqual({ startMoney: 40000, payoutMul: 2 });
+    expect(after.rules).toEqual({
+      startMoney: 40000,
+      payoutMul: 2,
+      chunkCostStep: 0,
+    });
     const { tickets: _, ...plain } = contract(1, 6);
     void _;
     expect(after.contracts).toEqual({

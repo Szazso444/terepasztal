@@ -670,8 +670,6 @@ function burnable(good: 'coal' | 'water', deps: SupplyDeps, liquid: number): num
 }
 
 /** Trains that stand: fill them from store, else buy, else sell to buy, else what brings the fuel. */
-/** Share of the dry trains' tanks the store must hold for carts to go out. */
-export const DRY_SHARE = 0.35;
 function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): FuelTrouble | null {
   const trains = dry.map((t) => t.id);
   const have = burnable(
@@ -682,8 +680,7 @@ function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): Fue
   // carts fill every tank at twice the materials
   const want = dry.reduce((a, t) => a + 2 * (good === 'coal' ? t.coalCap : t.waterCap), 0);
   let next: Fix | null = null;
-  // a part of a tank gets a train moving again, and what it brings pays for the rest
-  if (have >= want * DRY_SHARE) next = { kind: 'refuel', trains };
+  if (have >= want) next = { kind: 'refuel', trains };
   else {
     const bought = buyable(good, want - have, deps);
     if (bought && bought.units >= want - have) next = { kind: 'buy', ...bought };

@@ -10,7 +10,6 @@ import { buildingDef, buildingRecipe, type Building } from './buildings';
 import type { Fleet } from './fleet';
 import { fittingLoop, layPassingLoop, type LoopPlan, type LoopReason } from './passingLoop';
 import {
-  DRY_SHARE,
   carrierFor,
   fuelTrouble,
   supplyAdvice,
@@ -167,7 +166,7 @@ export class TrainLoop {
         const store = stores.selected;
         if (!store) return false;
         // one that stands for water alone needs no coal to be there (`fuelTrouble` says which it is)
-        const coal = t.coal < 1 ? 2 * t.coalCap * Math.min(cartShare(), DRY_SHARE) : 0;
+        const coal = t.coal < 1 ? 2 * t.coalCap * cartShare() : 0;
         if (coalToFire(store, 2 * t.oilCap) < coal) return false;
         return Object.keys(t.fillUp(store, fleet.grid, { fuel: true, water: true }, 2)).length > 0;
       })
