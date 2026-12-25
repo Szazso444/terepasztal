@@ -20,7 +20,8 @@ interface Tex {
 function fake({ complete = true } = {}) {
   let made = 0,
     bound: Tex | null = null,
-    attached = '';
+    attached = '',
+    checks = 0;
   const texture = (name = `t${++made}`): Tex => ({ name, levels: {} });
   const gl = {
     FRAMEBUFFER_COMPLETE: 1,
@@ -31,7 +32,7 @@ function fake({ complete = true } = {}) {
     bindTexture: (_: number, t: Tex) => (bound = t),
     framebufferTexture2D: (_a: number, _b: number, _c: number, t: Tex, level: number) =>
       (attached = `${t.name}:${level}`),
-    checkFramebufferStatus: () => (complete ? 1 : 0),
+    checkFramebufferStatus: () => (checks++, complete ? 1 : 0),
     texImage2D: (_t: number, level: number, _i: number, w: number, h: number) =>
       (bound!.levels[level] = `${w}x${h}`),
     copyTexSubImage2D: (_t: number, level: number) => (bound!.levels[level] += ` of ${attached}`),
@@ -66,7 +67,7 @@ function fake({ complete = true } = {}) {
     } as unknown as TextureSource;
     return { s, held: held as typeof held & { level?: number } };
   };
-  return { renderer, source, params, released };
+  return { renderer, source, params, released, asked: () => checks };
 }
 
 describe('cutting a sheet to a level', () => {
@@ -117,6 +118,16 @@ describe('cutting a sheet to a level', () => {
     expect(a.held.texture).toBe(whole);
     expect(whole.deleted).toBeUndefined();
     expect(residentLevel(renderer, a.s)).toBe(0);
+  });
+
+  it('asks the card whether it can read only until it once can', () => {
+    const { renderer, source, asked } = fake(),
+      a = source('a'),
+      b = source('b');
+    installLevels(renderer, a.s, a.s, 1);
+    installLevels(renderer, b.s, b.s, 2);
+    expect(asked()).toBe(1);
+    expect(b.held.texture.levels[0]).toBe('3x1 of b:2');
   });
 
   it('leaves the sheet whole when what the card holds is not known', () => {

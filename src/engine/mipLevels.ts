@@ -20,6 +20,13 @@ interface Held {
   level?: number;
 }
 
+/**
+ * The contexts a level has once been read in through a framebuffer. Asking again (the framebuffer's
+ * status) makes the main thread wait for all the card has in hand, so it is asked only until the
+ * first yes.
+ */
+const readable = new WeakSet<WebGL2RenderingContext>();
+
 const heldBy = (renderer: WebGLRenderer, source: TextureSource) =>
   (source._gpuData as Record<number, Held | undefined> | undefined)?.[renderer.uid];
 
@@ -97,8 +104,11 @@ export function installLevels(
       read.texture,
       l - base,
     );
-    whole = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    if (!whole) break;
+    if (!readable.has(gl)) {
+      whole = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (!whole) break;
+      readable.add(gl);
+    }
     gl.texImage2D(
       gl.TEXTURE_2D,
       l - level,
