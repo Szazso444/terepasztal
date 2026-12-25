@@ -173,8 +173,8 @@ export class ColdAir {
           h.x + CHIMNEY.x + dx * off + Math.sin(t * 5 + k) * 1.2,
           h.y + CHIMNEY.y - t * (26 - 12 * force) + dy * off,
         );
-        s.scale.set(0.16 + 0.5 * t);
-        s.alpha = 0.6 * Math.min(1, t * 9) * (1 - t) ** 1.3;
+        s.scale.set(0.2 + 0.62 * t);
+        s.alpha = 0.85 * Math.min(1, t * 9) * (1 - t) ** 1.3;
       }
     for (const m of this.wisps)
       for (let k = 0; k < 2; k++) {

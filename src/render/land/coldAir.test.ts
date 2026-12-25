@@ -1,0 +1,58 @@
+import { Container, Sprite, Texture } from 'pixi.js';
+import { describe, expect, it } from 'vitest';
+import type { AtlasRegistry } from '../../engine/atlas';
+import { generateMap } from '../../world/mapgen';
+import { ColdAir, MAX_HUTS, MAX_WISPS, mistAt } from './coldAir';
+import { placeAt } from './places';
+
+const atlas = {
+  has: () => true,
+  get: () => ({ texture: Texture.EMPTY, anchorX: 0.5, anchorY: 0.5, w: 60, h: 60 }),
+} as unknown as AtlasRegistry;
+
+describe('the air of the cold country', () => {
+  const map = generateMap(777, { w: 160, h: 160 }),
+    at = (x: number, y: number) => ({ x: (x - y) * 32, y: (x + y) * 16 }),
+    huts: [number, number][] = [];
+  for (let y = 0; y < map.h; y++)
+    for (let x = 0; x < map.w; x++)
+      if (placeAt(map, x, y)?.some((p) => p.id === 'land_taiga/hut')) huts.push([x, y]);
+  const around = (x: number, y: number) => ({
+    x: at(x, y).x - 400,
+    y: at(x, y).y - 225,
+    w: 800,
+    h: 450,
+  });
+  const air = (clear: () => boolean) => {
+    const objects = new Container();
+    return { objects, air: new ColdAir({ atlas, map, objects, surface: at, clear }) };
+  };
+  const seen = (c: Container) => c.children.filter((s) => s.visible && s.alpha > 0.02) as Sprite[];
+
+  it('smokes over every hut in view, also while the game stands still', () => {
+    expect(huts.length).toBeGreaterThan(0);
+    for (const [x, y] of huts) {
+      const { objects, air: a } = air(() => true);
+      a.update(0, true, around(x, y), undefined);
+      const over = seen(objects).filter(
+        (s) => Math.abs(s.x - at(x, y).x) < 60 && s.y < at(x, y).y && s.y > at(x, y).y - 80,
+      );
+      expect(over.length, `${x},${y}`).toBeGreaterThan(2);
+      a.update(1, false, around(x, y), undefined);
+      expect(seen(objects)).toEqual([]);
+    }
+  });
+
+  it('keeps its sprites few, and none where something is built', () => {
+    const view = { x: -5000, y: 0, w: 10000, h: 5000 },
+      { objects, air: a } = air(() => true),
+      built = air(() => false);
+    let misty = 0;
+    for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) if (mistAt(map, x, y)) misty++;
+    expect(misty).toBeGreaterThan(MAX_WISPS);
+    for (let k = 0; k < 20; k++) a.update(0.5, true, view, { tile: { x: 1, y: 0 }, strength: 0.5 });
+    expect(objects.children.length).toBeLessThanOrEqual(MAX_HUTS * 7 + MAX_WISPS * 2);
+    built.air.update(1, true, view, undefined);
+    expect(seen(built.objects)).toEqual([]);
+  });
+});
