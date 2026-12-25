@@ -250,7 +250,7 @@ self.onmessage = async (event: MessageEvent) => {
             // grey rock is blocks, and behind those of a tall wall it is dark; the red country's
             // rock is its own
             blocks = rocks.ready && climateAtIndex(map, tileIndex) !== Biome.Mesa;
-            steep = wallness(tx, ty, levels, terrain);
+            steep = nearEdge(tileIndex) ? wallness(tx, ty, levels, terrain) : 0;
             if (blocks) {
               const p = py * width + px,
                 cover = rocks.cover(p),
@@ -474,7 +474,8 @@ self.onmessage = async (event: MessageEvent) => {
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && relief.tiles !== undefined;
         if (turned) {
-          bankAt(map, relief, tx, ty, land.breaks(), bank);
+          if (nearEdge(tileIndex)) bankAt(map, relief, tx, ty, land.breaks(), bank);
+          else bank.on = bank.face = bank.crest = bank.foot = 0;
           lightBank(
             color,
             bank,
@@ -965,6 +966,15 @@ function wallness(x: number, y: number, levels: number, terrain: number) {
       ? 1
       : Math.max(terrain === Terrain.Rock ? 0.42 : 0, unit((levelSpan(x, y) - 1.8) / 0.2));
   return unit((Math.max(bank, ledge) * stacked - 0.2) / 0.5);
+}
+/** Whether a level ends, or a rail bed lies, on tile `k` or right beside it: elsewhere is no bank. */
+function nearEdge(k: number) {
+  const tiles = relief.tiles!,
+    { w } = map,
+    here = tiles[k];
+  for (let row = k - w; row <= k + w; row += w)
+    if (tiles[row - 1] !== here || tiles[row] !== here || tiles[row + 1] !== here) return true;
+  return !!relief.rails?.size || !!relief.lift;
 }
 /** What the ground seen at point (sx, sy) of the picture is to a block of rock (land/rock.ts). */
 function wallAt(sx: number, sy: number): Wall | null {
