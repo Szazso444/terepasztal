@@ -32,24 +32,16 @@ export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number,
   [Material.Taiga, [139, 157, 116]],
   [Material.Swamp, [128, 144, 88]],
   [Material.Rock, [150, 156, 112]],
+  [TALL_GRASS, [158, 146, 84]],
 ];
-/**
- * Ripe blades are drawn in the meadow's mesh, one draw for both: their colour is the meadow's times
- * this, done on the graphics card (grassWind.ts).
- */
-export const RIPE = [158 / 152, 146 / 162, 84 / 70] as const;
 export const TUFT_ALPHA = 0.66;
-
-/** The ground whose mesh holds the tufts of `ground`. */
-const meshOf = (ground: number) => (ground === TALL_GRASS ? Material.Grass : ground);
 
 export interface TuftMesh {
   /** x, y pairs, 4 vertices per segment. */
   positions: Float32Array;
   /**
-   * x, y, z and ripe per vertex, for the wind (grassWind.ts): where the tuft stands in the world, and how far
-   * up the blade the vertex is, in px (less for a stiff one), and 1 for
-   * a blade of tall grass, else 0.
+   * x, y, z per vertex, for the wind (grassWind.ts): where the tuft stands in the world, and how far
+   * up the blade the vertex is, in px (less for a stiff one).
    */
   sway: Float32Array;
   /** Two triangles per segment. */
@@ -72,15 +64,14 @@ export function buildTuftMeshes(
   const half = TUFT_WIDTH / 2;
   return TUFT_COLOURS.map(([ground, base]) => {
     let tufts = 0;
-    for (let i = 0; i + 3 < grass.length; i += 4) if (meshOf(grass[i + 3]) === ground) tufts++;
+    for (let i = 0; i + 3 < grass.length; i += 4) if (grass[i + 3] === ground) tufts++;
     const segments = tufts * TUFT_BLADES.length;
     const positions = new Float32Array(segments * 8);
-    const sway = new Float32Array(segments * 16);
+    const sway = new Float32Array(segments * 12);
     const indices = new Uint32Array(segments * 6);
     let s = 0;
     for (let i = 0; i + 3 < grass.length; i += 4) {
-      if (meshOf(grass[i + 3]) !== ground) continue;
-      const ripe = grass[i + 3] === TALL_GRASS ? 1 : 0;
+      if (grass[i + 3] !== ground) continue;
       const sx = grass[i],
         sy = grass[i + 1],
         length = grass[i + 2],
@@ -109,8 +100,8 @@ export function buildTuftMeshes(
         const wx = sx + left,
           wy = sy + top,
           // a tall blade is stiff at its foot: its tip goes no further than half of its height would
-          up = length * share * (ripe ? 0.45 : 1);
-        sway.set([wx, wy, 0, ripe, wx, wy, 0, ripe, wx, wy, up, ripe, wx, wy, up, ripe], s * 16);
+          up = length * share * (ground === TALL_GRASS ? 0.45 : 1);
+        sway.set([wx, wy, 0, wx, wy, 0, wx, wy, up, wx, wy, up], s * 12);
         indices.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], s * 6);
         s++;
       }
@@ -120,4 +111,36 @@ export function buildTuftMeshes(
       colour |= Math.round((base[j] * ((tint >> (16 - j * 8)) & 255)) / 255) << (16 - j * 8);
     return { positions, sway, indices, colour, alpha: TUFT_ALPHA };
   });
+}
+
+/** All of a chunk's tufts as one mesh: a draw for each chunk and not for each colour in it. */
+export interface TuftField {
+  positions: Float32Array;
+  sway: Float32Array;
+  /** r, g, b and 255 per vertex */
+  colours: Uint8Array;
+  indices: Uint32Array;
+  alpha: number;
+}
+/** `meshes` joined into one, each vertex in its mesh's colour; null where there is no tuft. */
+export function joinTufts(meshes: readonly TuftMesh[]): TuftField | null {
+  const vertices = meshes.reduce((n, m) => n + m.positions.length / 2, 0);
+  if (!vertices) return null;
+  const out: TuftField = {
+    positions: new Float32Array(vertices * 2),
+    sway: new Float32Array(vertices * 3),
+    colours: new Uint8Array(vertices * 4),
+    indices: new Uint32Array(meshes.reduce((n, m) => n + m.indices.length, 0)),
+    alpha: TUFT_ALPHA,
+  };
+  let v = 0,
+    k = 0;
+  for (const m of meshes) {
+    out.positions.set(m.positions, v * 2);
+    out.sway.set(m.sway, v * 3);
+    for (const i of m.indices) out.indices[k++] = i + v;
+    const rgb = [m.colour >> 16, (m.colour >> 8) & 255, m.colour & 255, 255];
+    for (const end = v + m.positions.length / 2; v < end; v++) out.colours.set(rgb, v * 4);
+  }
+  return out;
 }
