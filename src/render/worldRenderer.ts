@@ -1580,14 +1580,22 @@ export class WorldRenderer {
       wood =
         climateAtIndex(this.map, idx(this.map, x, y)) === Biome.Forest &&
         this.atlas.has(WOOD_TREES[0])
-          ? woodland(x + this.map.originX, y + this.map.originY, p)
-          : { kind: p.kind, key: `props/${p.kind}_${p.variant}` },
-      key = isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : wood.key;
+          ? woodland(
+              x + this.map.originX,
+              y + this.map.originY,
+              p,
+              this.map.terrain[idx(this.map, x + 1, y + 1)] === Terrain.Forest,
+            )
+          : null,
+      key = isle
+        ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}`
+        : (wood?.key ?? `props/${p.kind}_${p.variant}`);
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
     const s = new Sprite(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
     if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
+    if (wood) s.scale.set(s.scale.x * wood.size * (wood.flip ? -1 : 1), s.scale.y * wood.size);
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
     if (p.kind === 'oil') {
       const q = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1409);
@@ -1605,7 +1613,7 @@ export class WorldRenderer {
     s.tint = this.propTint;
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
     this.lay(s, x, y);
-    this.treeSway.add(s, wood.kind, (level) => this.surfaces.faded(key, f, level), key);
+    this.treeSway.add(s, wood?.kind ?? p.kind, (level) => this.surfaces.faded(key, f, level), key);
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */

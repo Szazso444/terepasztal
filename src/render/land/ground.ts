@@ -49,6 +49,8 @@ export interface Spot {
   grass: number;
   mesa: number;
   glade: number;
+  /** how deep under the crowns of a wood it lies: 1 inside, about 0.3 at their edge, 0 in the open */
+  crown: number;
   /** how trodden the ground is where people have set something up, 1 in the middle of it */
   trod: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
@@ -141,6 +143,8 @@ const NODES = 6,
   MARGIN = 1.5;
 /** Tiles out that the land round a point is looked at. */
 const AROUND = 3;
+/** Tiles out that a wood's crowns shade the ground. */
+const CROWNS = 1.2;
 /** Tiles out over which two countries mix along their border, and how far their claims swell. */
 const MIXED = 2.2,
   TANGLE = 0.85;
@@ -322,7 +326,7 @@ export class LandPainter {
       this.light = new Float32Array(n);
       this.owner = new Uint8Array(n);
       this.spots = Array.from({ length: n }, () => ({
-        ...{ wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, trod: 0 },
+        ...{ wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, trod: 0, crown: 0 },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0, glade: 0 },
       }));
     }
@@ -365,6 +369,15 @@ export class LandPainter {
           (plane[k + tw] * (1 - u) + plane[k + tw + 1] * u) * v
         );
       };
+    const crowns = kinds.includes(1)
+      ? around(
+          kinds.map((k) => (k === 1 ? 1 : 0)),
+          tw,
+          th,
+          2,
+          CROWNS,
+        )[1]
+      : null;
     this.claims.clear();
     const countries = [...new Set(labels)].filter((m) => this.lands.has(m)),
       parts = countries.length > 1 ? around(labels, tw, th, Material.Mesa + 1, MIXED) : null;
@@ -387,6 +400,8 @@ export class LandPainter {
           s[KINDS[q]] = shares[q] ? read(shares[q]!, bx, by) : 0;
         s.grass += s.glade;
         s.trod = 0;
+        // of the trees where they stand, not of the border's wander
+        s.crown = crowns ? read(crowns, x, y) : 0;
         this.owner[k] = this.ownerAt(x, y);
         if (!parts) continue;
         let best = -Infinity,

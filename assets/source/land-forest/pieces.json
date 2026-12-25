@@ -43,6 +43,28 @@
       "pieces": [
         ["bracken", 29, 0.24, "small"]
       ]
+    },
+    {
+      "file": "cut-trees.png",
+      "cells": 4,
+      "pieces": [
+        ["oak_b", 46, 0.06, "trunk"],
+        ["oak_c", 51, 0.06, "trunk"],
+        ["oak_d", 48, 0.06, "trunk"],
+        ["beech_b", 40, 0.04, "trunk"],
+        ["beech_c", 46, 0.04, "trunk"],
+        ["beech_d", 42, 0.04, "trunk"],
+        ["birch_b", 30, 0.04, "trunk"],
+        ["birch_c", 37, 0.04, "trunk"],
+        ["birch_d", 33, 0.04, "trunk"],
+        ["maple_b", 31, 0.03, "trunk"],
+        ["garlic_b", 16, 0.24, "small"],
+        ["garlic_c", 22, 0.24, "small"],
+        ["shrub_hazel_b", 25, 0.08, "small"],
+        ["shrub_bramble_b", 37, 0.14, "small"],
+        ["bracken_b", 23, 0.24, "small"],
+        ["shrub_haw_b", 27, 0.08, "small"]
+      ]
     }
   ]
 }

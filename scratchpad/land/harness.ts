@@ -321,27 +321,43 @@ async function picture(args: string[]) {
           sy = (x + y) * 16 - levelAt(map, x, y) * 10;
         if (sx < x0 - 32 * M || sx > x0 + vw + 32 * M || sy < y0 - 16 * M || sy > y0 + vh + 32 * M)
           continue;
+        const grownAt = (p: Any) =>
+          (woods as Any).woodland(
+            x + map.originX,
+            y + map.originY,
+            p,
+            map.terrain[(y + 1) * map.w + x + 1] === 1,
+          );
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
           const palm = p.kind === 'palm';
           things.push({
+            ...(!palm &&
+              (woods as Any).woodland &&
+              climateAtIndex(map, y * map.w + x) === Biome.Forest &&
+              grownAt(p)),
             key: palm
               ? `isle/${palmAt(map, x + p.ox, y + p.oy)}`
               : (woods as Any).woodland && climateAtIndex(map, y * map.w + x) === Biome.Forest
-                ? (woods as Any).woodland(x + map.originX, y + map.originY, p).key
+                ? grownAt(p).key
                 : `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
             y: y + p.oy,
-            s: isTree(p.kind) && !palm ? TREE_SCALE : 1,
+            s:
+              (isTree(p.kind) && !palm ? TREE_SCALE : 1) *
+              (climateAtIndex(map, y * map.w + x) === Biome.Forest ? (grownAt(p).size ?? 1) : 1),
           });
         }
-        for (const p of scatterFor(map, x, y, ctx))
+        for (const p of scatterFor(map, x, y, ctx)) {
+          const wood = climateAtIndex(map, y * map.w + x) === Biome.Forest ? grownAt(p) : null;
           things.push({
-            key: `props/${p.kind}_${p.variant}`,
+            key: wood?.key ?? `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
             y: y + p.oy,
-            s: isTree(p.kind) ? TREE_SCALE : 1,
+            s: (isTree(p.kind) ? TREE_SCALE : 1) * (wood?.size ?? 1),
+            flip: wood?.flip,
           });
+        }
         const laid: Any[] = [
           ...(onIsle(map, x, y)
             ? []
