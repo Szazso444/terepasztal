@@ -61,6 +61,8 @@ describe('what stands in the red country', () => {
       seen++;
       const built = { ...open, occupied: (a: number, b: number) => a === x - 1 && b === y };
       expect(placesFor(map, x, y, built).some((p) => tall.test(p.id))).toBe(false);
+      const far = { ...open, occupied: (a: number, b: number) => a === x - 2 && b === y - 1 };
+      expect(placesFor(map, x, y, far).some((p) => /hoodoo|arch|tower/.test(p.id))).toBe(false);
     }
     expect(seen).toBeGreaterThan(5);
   });

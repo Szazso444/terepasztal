@@ -63,7 +63,7 @@ import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
 import { mesaPicture } from './land/mesaProps';
 import { DustDrift } from './land/dustDrift';
-import { lonely, pieceNear } from './land/places';
+import { HIDE_REACH, lonely, pieceNear } from './land/places';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -728,7 +728,8 @@ export class WorldRenderer {
           red(x, y) &&
           this.isBuilt(Math.round(x), Math.round(y)) &&
           !this.occupied(Math.round(x), Math.round(y)) &&
-          map.terrain[i] !== Terrain.Water
+          map.terrain[i] !== Terrain.Water &&
+          !this.offShore(x, y)
         );
       },
       (x, y) => this.surfacePoint(x, y),
@@ -1712,6 +1713,15 @@ export class WorldRenderer {
             for (const s of this.propSprites.get(idx(this.map, xx, yy)) ?? []) this.lay(s, xx, yy);
           }
       }
+    // a tower of rock further before it gives way too, or comes back
+    for (let yy = y + 1; yy <= Math.min(this.map.h - 1, y + HIDE_REACH); yy++)
+      for (let xx = x + 1; xx <= Math.min(this.map.w - 1, x + HIDE_REACH); xx++)
+        if (
+          Math.max(xx - x, yy - y) > radius &&
+          this.isBuilt(xx, yy) &&
+          this.map.biome[idx(this.map, xx, yy)] === Biome.Mesa
+        )
+          this.banks.build(xx, yy);
   }
 
   removeProps(x: number, y: number) {
