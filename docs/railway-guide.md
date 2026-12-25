@@ -10,7 +10,7 @@ depends on finished housing within seven tiles of the Station.
 
 Stations, works and houses gain one level per age, from the age they first appear in: nothing
 can be upgraded in the Steam Age, a Farm Halt reaches level 2 in the Diesel Age and level 6 in
-the Magnetic Age (the level of the hidden Hyper Age opens with it), and a Refinery of the Diesel Age reaches level 5 at most. A building that already
+the Hyper Age, and a Refinery of the Diesel Age reaches level 5 at most. A building that already
 stands above its age's level, from an old save or a level file, keeps its level and is offered
 the next one when that age comes. A building with a last age stops there: the Charcoal Kiln ends
 at level 3, in the Electric Age, and shows Max level from then on, in the editor too. A kiln that
@@ -126,6 +126,23 @@ leaving it turns straight in. A siding it could reach only by running past the s
 backing in does not count. Without one, the train note says it is in the way with no siding or
 free platform it can pull into. A dead-end siding does not let two working trains pass each
 other on single track; that still needs a passing loop.
+
+## Hyperloop Tube
+
+The tube belongs to the Hyper Age. It is laid by dragging one straight line: it has no curves and
+no switches. It stands on pylons and passes over every other line, roads, wires and water without
+a bridge; a train below and a pod above never wait for each other. It does not cross another tube,
+a building or a station other than a Tube Terminal.
+
+A **Tube Terminal** stands on the tube, at the ends of a line or anywhere along it. Pods are
+bought and kept there, and it is a store of its own. A straight stretch is live while one of its
+terminals is on the power grid; a pod on a dead stretch stops and says so. Pods carry people and
+light goods (food, goods, electronics, plastics, luxury) and load faster than other trains. A pod
+waits 20 seconds at most for its cars to fill.
+
+Passengers board at a **Station** beside the tube. When a live stretch joins two such Stations at
+least 40 tiles apart, each gets long-distance travellers: three times its passengers a week,
+never more than the people living around it give.
 
 ## Bridges
 

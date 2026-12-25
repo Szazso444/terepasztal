@@ -241,10 +241,10 @@ describe('what each age brings', () => {
       ['trunk'],
       [],
       ['maglev'],
-      [],
+      ['hyperloop'],
     ]);
     rules.lineAgeLocks = 0;
-    expect(ageNews(0).lines).toEqual(['narrow', 'branch', 'main', 'trunk', 'maglev']);
+    expect(ageNews(0).lines).toEqual(['narrow', 'branch', 'main', 'trunk', 'maglev', 'hyperloop']);
     rules.narrowUnlocked = 0;
     expect(ageNews(0).lines).not.toContain('narrow');
     expect(ids(ageNews(0).stations)).not.toContain('narrow_depot');
@@ -269,7 +269,7 @@ describe('what each age brings', () => {
 
   it('sorts the rolling stock by its age, and leaves out what is retired', () => {
     const engines = AGE_DEFS.map((_, i) => ageNews(i).locos);
-    const type = ['steam', 'diesel', 'electric', 'electric', 'electric'];
+    const type = ['steam', 'diesel', 'electric', 'electric', 'electric', 'electric'];
     engines.forEach((list, i) => {
       for (const l of list) {
         expect(l.type).toBe(type[i]);
@@ -282,9 +282,9 @@ describe('what each age brings', () => {
     expect(AGE_DEFS.flatMap((_, i) => ageNews(i).wagons).length).toBe(
       data.wagons.filter((w) => !w.retired && inGame(`wagon:${w.id}`)).length,
     );
-    // the Nuclear Age's one engine carries its own reactor; the hidden Hyper Age brings none
+    // the Nuclear Age's one engine carries its own reactor; the Hyper Age's is the pod
     expect(engines[3].map((l) => isAtomic(l))).toEqual([true]);
-    expect(engines[5]).toEqual([]);
+    expect(ids(engines[5])).toEqual(['hyperloop_pod']);
   });
 
   it('takes contracts by their first age, wires by theirs, and one more level each age', () => {
@@ -298,8 +298,7 @@ describe('what each age brings', () => {
     ]);
     expect(ageNews(2).supplies.length).toBe(3);
     expect(ageNews(1).supplies).toEqual([]);
-    // Magnetic opens the level of the hidden age with its own (5 and 6)
-    expect(AGE_DEFS.map((_, i) => ageNews(i).level)).toEqual([1, 2, 3, 4, 6, 6]);
+    expect(AGE_DEFS.map((_, i) => ageNews(i).level)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   /** The blocks of the card of one age: from its picture to the next one. */
@@ -349,11 +348,11 @@ describe('what each age brings', () => {
     expect(names).toHaveLength(engines + 1);
   });
 
-  it('lists no card for an age with nothing but a level: it is hidden', () => {
-    expect(card(tip(), 'hyper')).toEqual([]);
-    // Magnetic, which opens its level with its own, says how far the buildings rise
-    const lines = card(tip(), 'magnetic').map(blockText);
-    expect(lines[lines.length - 1]).toBe(levelLine(6));
+  it('says what the last age brings', () => {
+    const lines = card(tip(), 'hyper').map(blockText).join('\n');
+    for (const name of ['Hyperloop Tube', 'Tube Terminal', 'Hyperloop Pod', 'Luxury Works'])
+      expect(lines).toContain(name);
+    expect(lines).toContain(levelLine(6));
   });
 
   it('calls engines and wagons recipes, and says the level of the first age alone', () => {
@@ -423,11 +422,8 @@ describe('eraView', () => {
     }
   });
   it('has no progress at the last age', () => {
-    // the last age the player sees: a hidden one after it is not a next age
-    const last = ages.findIndex((a) => a.id === 'magnetic');
+    const last = ages.findIndex((a) => a.id === 'hyper');
     expect(eraView(ages, last)).toEqual({ id: ages[last].id, name: ageName(ages[last].id) });
-    // a save that stands in a hidden age shows as the age before it
-    expect(eraView(ages, 5).id).toBe('magnetic');
   });
   it('offers the next age once it is ready, and not before', () => {
     const goals = serving(2);

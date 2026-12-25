@@ -1,8 +1,8 @@
 /**
- * Ages. The table holds six ages: Steam, Diesel, Electric, Nuclear, Magnetic and Hyper; the player
- * is shown and offered all but Hyper, which carries `"hidden": true` in `src/data/ages.json` until
- * it has content of its own (today a level cap). Ages are known by their index everywhere, in content and in saves, so a hidden
- * age keeps its number; `nextAge`, `shownAge` and `unlockAge` are the only places that know the
+ * Ages. The table holds six ages: Steam, Diesel, Electric, Nuclear, Magnetic and Hyper, all of them
+ * shown and offered; the game goes on in the last, with no further goal. An age with `"hidden": true`
+ * in `src/data/ages.json` (none today) is left out until it has content of its own. Ages are known by
+ * their index everywhere, in content and in saves, so a hidden age keeps its number; `nextAge`, `shownAge` and `unlockAge` are the only places that know the
  * difference. What a hidden age unlocks (its building level) opens with the shown age that follows
  * it (the last shown age takes the ones after it); a save in a hidden age keeps its number, shows as
  * the shown age before it and looks for the next shown one. Each age is ready when every goal listed for it in `src/data/ages.json` is met, and begins when
@@ -16,7 +16,7 @@
  * appear in (`levelCap` in src/sim/levels.ts).
  *
  * What each age opens is worked out from the data (`ageNews` in src/ui/ageNews.ts), not listed here.
- * Hyper (hidden) has the tube, its terminal and its pods, and the Luxury Works. Every age asks
+ * Hyper opens the Hyperloop Tube, its terminal and its pods, the Luxury Works and the level. Every age asks
  * for `served` residents, at one house level more than the age before; the other goal kinds exist
  * for `ages.json` but no age uses them. Code that picks amounts or
  * payouts by the age number reads it through `railAge`, which stops at Electric.
@@ -125,8 +125,8 @@ export function unlockAge(index: number): number {
 }
 /**
  * The age whose building level a game in `tier` has reached: the age itself, or further when the
- * hidden ages that fold into the shown age it is in have opened their levels with it (Magnetic
- * opens the level of Hyper too). A game that stands in a hidden age keeps its own.
+ * hidden ages that fold into the shown age it is in have opened their levels with it (a hidden Hyper
+ * would open with Magnetic). A game that stands in a hidden age keeps its own.
  */
 export function levelAge(tier: number): number {
   let at = Math.max(0, tier);

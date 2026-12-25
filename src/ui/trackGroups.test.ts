@@ -14,7 +14,15 @@ const item = (kind: TrackItem['kind'], cls: TrackItem['cls'], cls2?: TrackItem['
 
 describe('track types', () => {
   it('lists the types narrow first, bridges last', () => {
-    expect(TRACK_GROUPS).toEqual(['narrow', 'branch', 'main', 'trunk', 'maglev', 'bridges']);
+    expect(TRACK_GROUPS).toEqual([
+      'narrow',
+      'branch',
+      'main',
+      'trunk',
+      'maglev',
+      'hyperloop',
+      'bridges',
+    ]);
   });
 
   it('gives every piece a type and a slot of its own in it', () => {

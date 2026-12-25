@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { HU } from '../data/strings.hu';
 import {
   AGE_DEFS,
@@ -15,7 +15,13 @@ import { ENGLISH } from '../strings';
 import { ageNews } from './ageNews';
 import { ageTip, eraView } from './ageTooltip';
 import { ageUpText } from './ageUpText';
-import { startAges } from './editorPanel';
+import { shownStartAge, startAges } from './editorPanel';
+
+// the hiding machinery, tried with the Hyper Age hidden
+vi.mock('../data/ages.json', async (original) => {
+  const real = (await original<{ default: { id: string }[] }>()).default;
+  return { default: real.map((a) => (a.id === 'hyper' ? { ...a, hidden: true } : a)) };
+});
 
 const NONE: AgeSnapshot = {
   depots: 0,
@@ -106,5 +112,18 @@ describe('what a hidden age would unlock opens in a shown one', () => {
       expect(levelAge(LAST_SHOWN_AGE)).toBeGreaterThanOrEqual(h);
     }
     expect(ageNews(LAST_SHOWN_AGE).level).toBe(levelCap(0, LAST_AGE));
+  });
+});
+
+describe('with the last age hidden', () => {
+  it('keeps the last shown age the end of the list', () => {
+    expect([shownStartAge(LAST_AGE), shownStartAge(99)]).toEqual([4, 4]);
+    const ages = ageStatus(1, NONE);
+    const last = ages.findIndex((a) => a.id === 'magnetic');
+    expect(eraView(ages, last).percent).toBeUndefined();
+    expect(eraView(ages, LAST_AGE).id).toBe('magnetic');
+    // Magnetic opens the hidden age's building level with its own
+    expect(ageNews(4).level).toBe(6);
+    expect(ageNews(5).lines).toEqual([]);
   });
 });

@@ -1265,6 +1265,7 @@ describe('the rolling stock of each age', () => {
   const missing: Record<string, string[]> = {
     nuclear: ['liquid', 'people'],
     magnetic: ['liquid'],
+    hyper: ['liquid'],
   };
 
   it('offers a freight, a liquid and a passenger wagon from the Diesel Age on', () => {

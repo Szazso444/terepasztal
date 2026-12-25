@@ -3986,6 +3986,13 @@ const EN = {
         '{narrow} is a network of its own. Only narrow trains run on it, and it joins no other line. It crosses {crossed} with a crossing piece.',
       standard: '{lines} are one network and join each other directly.',
       classes: 'A train runs on the line of its class and on every bigger line of its network.',
+      alone: 'A network of its own, joining no other line: {lines}.',
+      tubeLaid:
+        'The tube stands on high pylons and is dragged as one straight line: it has no curves and no switches. It passes over other lines, roads, wires and water without a bridge, and what runs below never waits for a pod. It does not cross another tube, a building or a station other than a Tube Terminal.',
+      tubeTerminal:
+        'A Tube Terminal stands on the line, at its ends or anywhere along it. Pods are bought and kept there, and it is a store of its own. A straight stretch is live while one of its terminals is on the power grid.',
+      tubeRiders:
+        'Pods carry people and light goods: food, goods, electronics, plastics and luxury goods. People board at a Station beside the tube.',
       curvesHead: 'Curves and switches',
       curves:
         'A curve or a switch fills a square of tiles, the size in the table, and the inner tiles of a curve stay blocked. A train takes a wide curve faster: the table gives the share of its speed it keeps.',

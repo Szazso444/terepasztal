@@ -65,6 +65,8 @@ import type { GoalWords } from './goalLine';
 import { Terrain } from '../world/tiles';
 import {
   BUILDABLE_CLASSES,
+  LINES,
+  networkOf,
   TRACK_ITEMS,
   classCostMul,
   classRadius,
@@ -335,7 +337,10 @@ function trackPage(): GuidePage {
     const v = lineSpeedCap(c);
     return v === Infinity ? S.noLimit : fmtDecimal(v);
   };
-  const standard = lines.filter((c) => c !== 'narrow');
+  const standard = lines.filter((c) => networkOf(c) === 'standard');
+  const alone = lines.filter((c) => c !== 'narrow' && networkOf(c) !== 'standard');
+  // a line with no curves has no size and no speed in one
+  const inCurve = (c: TrackClass, text: string) => (LINES[c].curves ? text : G.none);
   const crossedByNarrow = TRACK_ITEMS.filter(
     (i) =>
       i.kind === 'crossing' &&
@@ -346,7 +351,9 @@ function trackPage(): GuidePage {
   ).map((i) => lineName((i.cls === 'narrow' ? i.cls2 : i.cls) as TrackClass));
   const terrains = Object.entries(content.track.terrainCost);
   const bridges = BUILDING_DEFS.filter((b) => b.bridge);
-  const limitedLines = lines.filter((c) => bridges.some((b) => !bridgeCarries(b.bridge, c)));
+  const limitedLines = lines.filter(
+    (c) => c !== 'hyperloop' && bridges.some((b) => !bridgeCarries(b.bridge, c)),
+  );
   return {
     id: 'track',
     title: G.pages.track,
@@ -358,8 +365,13 @@ function trackPage(): GuidePage {
         lines.map((c) => [
           cell(lineName(c)),
           cell(classesOf(c)),
-          cell(`${classRadius(c) + 0.5}×${classRadius(c) + 0.5}`),
-          cell(`${Math.round(curveFactor(classRadius(c), content.track.curveSpeed) * 100)}%`),
+          cell(inCurve(c, `${classRadius(c) + 0.5}×${classRadius(c) + 0.5}`)),
+          cell(
+            inCurve(
+              c,
+              `${Math.round(curveFactor(classRadius(c), content.track.curveSpeed) * 100)}%`,
+            ),
+          ),
           cell(times(classCostMul(c))),
           cell(cap(c)),
           cell(ageName(AGE_DEFS[lineOpens(c)].id)),
@@ -372,6 +384,7 @@ function trackPage(): GuidePage {
           crossed: names(crossedByNarrow),
         }),
         fill(S.standard, { lines: names(standard.map(lineName)) }),
+        ...(alone.length ? [fill(S.alone, { lines: names(alone.map(lineName)) })] : []),
         said(S.classes),
       ),
       head(S.curvesHead),
@@ -423,6 +436,12 @@ function trackPage(): GuidePage {
                 }),
               ),
             ),
+          ]
+        : []),
+      ...(lines.includes('hyperloop')
+        ? [
+            head(lineName('hyperloop')),
+            list(said(S.tubeLaid), said(S.tubeTerminal), said(S.tubeRiders)),
           ]
         : []),
       head(S.upgradeHead),

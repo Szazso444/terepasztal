@@ -45,7 +45,6 @@
   },
   {
     "id": "hyper",
-    "hidden": true,
     "goals": [
       {
         "kind": "served",

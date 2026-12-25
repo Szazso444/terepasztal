@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { LINES } from '../world/track';
 import { gearSegments, type Gear } from './gear';
 import { vehicleSpec, poseVehicle, Polyline } from './body';
 import { content } from '../data/content';
@@ -186,7 +187,9 @@ describe('every engine', () => {
     const barred = content.locomotives
       .map((def) => {
         const line = CLASS_LINE[classOf(def)];
-        return { id: def.id, why: vehicleAccess(def, line) ?? verdictOf(def, line).reason };
+        // the tube has no curves to fit
+        const curved = LINES[line].curves ? verdictOf(def, line).reason : null;
+        return { id: def.id, why: vehicleAccess(def, line) ?? curved };
       })
       .filter((x) => x.why !== null);
     expect(barred).toEqual([]);

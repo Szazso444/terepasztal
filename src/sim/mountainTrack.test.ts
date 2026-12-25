@@ -43,7 +43,7 @@ import { storeWith } from '../testing/storeFixtures';
 import { drillLine } from './underground';
 
 /** An economy in the Electric Age: Main and Trunk Line are open. */
-const allLinesOpen = () => Object.assign(new Economy(), { tier: 4 });
+const allLinesOpen = () => Object.assign(new Economy(), { tier: 5 });
 
 // Track on rock and mountain (#322): a piece goes there only as the continuation of a line, the
 // slope rule of the ground decides the rest as anywhere, and it is priced at the terrain's price
@@ -59,7 +59,7 @@ beforeEach(() => {
 
 /** The Mountain biome's id: appended after Lake 6, River 7 and Beach 8. */
 const MOUNTAIN_BIOME = 9;
-const RES = ['wood', 'stone', 'iron'];
+const RES = ['wood', 'stone', 'iron', 'electronics'];
 const SIZE = 40;
 const STONE = [Terrain.Rock, Terrain.Mountain] as const;
 const name = (t: Terrain) => TERRAIN_NAMES[t];

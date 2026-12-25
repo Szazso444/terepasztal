@@ -48,7 +48,7 @@ export function rampRise(i: number): number {
   return Math.min(FLOOR_LEVELS, Math.ceil(i / 2));
 }
 
-/** The lines the Drill lays inside. Maglev and Hyperloop come later. */
+/** The lines the Drill lays inside. The Maglev Guideway and the Hyperloop Tube stay outside. */
 export const DRILL_LINES: readonly TrackClass[] = ['narrow', 'branch', 'main', 'trunk'];
 /** The age the Drill opens in, as `economy.tier` counts it: the Diesel Age. */
 export const DRILL_AGE = 1;

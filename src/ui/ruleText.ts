@@ -54,7 +54,8 @@ export function bridgeLimit(capacity: number) {
  */
 export function bridgeCarried(def: BuildingDef): string {
   const lines = BUILDABLE_CLASSES.filter(
-    (c) => (c !== 'narrow' || !!rules.narrowUnlocked) && inGame(`line:${c}`),
+    // the tube stands on its own pylons: no bridge carries it
+    (c) => c !== 'hyperloop' && (c !== 'narrow' || !!rules.narrowUnlocked) && inGame(`line:${c}`),
   );
   const name = (c: (typeof lines)[number]) => STR.toolbar.trackClass[c];
   const no = lines.filter((c) => !bridgeCarries(def.bridge, c));

@@ -117,6 +117,7 @@ describe('the needs table', () => {
       'power',
       'electronics',
       'plastics',
+      'luxury',
     ]);
   });
 });
