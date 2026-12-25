@@ -272,7 +272,7 @@ void main() {
       paint = mix(paint, vec3(0.90, 0.70, 0.24), 0.35 * patchy);
     }
     float amount = ${is('flower')} ? 0.55 : green;
-    if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) - 0.35, 0.0, 0.8);
+    if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) - 0.1, 0.34, 0.85);
     c = mix(c, clamp(toned(paint, light) * 1.12, 0.0, 1.0), amount * 0.92 * autumn);
   }
   if (bloom > 0.0 && ${is('bloom')}) {

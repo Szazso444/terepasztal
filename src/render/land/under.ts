@@ -35,7 +35,7 @@ export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
     spring: { pool: 0x3f5230, cover: 0.66, blades: 0x7c9a46 },
     summer: { pool: 0x3c4a2c, cover: 0.68, blades: 0x748c40 },
     autumn: { pool: 0x4c4028, cover: 0.62, blades: 0xa08444 },
-    winter: { pool: 0x5a5c48, cover: 0.42, blades: 0xa89468 },
+    winter: { pool: 0x7d8ca6, cover: 0.4, blades: 0xa89468 },
   },
 };
 
