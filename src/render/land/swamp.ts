@@ -200,7 +200,7 @@ export interface Lie {
   small: number;
 }
 /** How low the ground lies, its hummocks left out: above 0 water stands between them. */
-export const low = (s: Lie) => Math.min(0.6, 0.62 - s.big * 0.22 - s.mid * 0.62 - s.small * 0.34);
+export const low = (s: Lie) => Math.min(0.6, 0.67 - s.big * 0.22 - s.mid * 0.62 - s.small * 0.34);
 /** How deep the water is at a point, tiles of land left out: above 0 it is open. */
 export const depth = (s: Lie, wx: number, wy: number) => low(s) - hummock(wx, wy) * 1.3;
 
@@ -253,7 +253,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // sedge on the rises and on the tops of the hummocks
       surface: Material.Grass,
-      tone: autumn ? [122, 104, 48] : spring ? [138, 122, 60] : [130, 124, 50],
+      tone: autumn ? [108, 92, 44] : spring ? [120, 108, 54] : [110, 108, 44],
       grain: 0.5,
       blades: 0.9,
       rim: 0.8,
@@ -287,7 +287,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // the water
       surface: Material.River,
-      tone: [48, 58, 44],
+      tone: [36, 52, 45],
       deep: [17, 36, 40],
       grain: 0.2,
       rim: -0.9,
