@@ -2729,6 +2729,26 @@
       ]
     },
     {
+      "id": "plastics_works",
+      "source": "assets/source/models/plastics_works.png",
+      "frames": [
+        "structures/plastics_works",
+        "structures/plastics_works_lv2",
+        "structures/plastics_works_lv3",
+        "structures/plastics_works_lv4"
+      ]
+    },
+    {
+      "id": "luxury_works",
+      "source": "assets/source/models/luxury_works.png",
+      "frames": [
+        "structures/luxury_works",
+        "structures/luxury_works_lv2",
+        "structures/luxury_works_lv3",
+        "structures/luxury_works_lv4"
+      ]
+    },
+    {
       "id": "windmill",
       "source": "assets/source/windmill-2026-10-17/windmill-a0-r0.png",
       "frames": [
@@ -2781,19 +2801,19 @@
       "width": 4046,
       "height": 3847,
       "capped": {
-        "texels": 10281745,
-        "haze": 396560,
-        "solid": 9634988,
-        "white": 283052,
-        "amber": 103260,
+        "texels": 10336469,
+        "haze": 414180,
+        "solid": 9652336,
+        "white": 299828,
+        "amber": 106516,
         "compressed": 5264
       }
     },
     "structures-2": {
-      "frames": 93,
-      "uniqueImages": 28,
-      "width": 4014,
-      "height": 2044
+      "frames": 101,
+      "uniqueImages": 30,
+      "width": 3986,
+      "height": 2356
     },
     "icons": {
       "frames": 18,

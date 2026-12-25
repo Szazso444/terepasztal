@@ -127,6 +127,8 @@ const MODELS = new Set([
   'fuel_works',
   'reactor',
   'uranium_mine',
+  'plastics_works',
+  'luxury_works',
   'windmill',
   'water_tower',
   'fuel_stop',
