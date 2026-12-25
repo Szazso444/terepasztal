@@ -299,7 +299,7 @@ export function mistOf(group, id, [wide, high]) {
         thick = 0.55 + 0.45 * noise(x, y * 2.6, 34, 23) + 0.25 * (noise(x, y * 2.6, 13, 29) - 0.5);
       png.data.set([206, 218, 224, Math.round(200 * fade * thick)], (y * w + x) * 4);
     }
-  return { key: `${group}/${id}`, png, ax: w / 2, ay: h / 2 };
+  return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
 }
 
 /** The biomes that have a folder of their own. */
