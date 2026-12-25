@@ -35,6 +35,8 @@ export interface CliffForm {
   /** tiles a cleft cuts in, and how wide it is against its column */
   cut: number;
   gap: number;
+  /** the share of the columns whose top has broken off */
+  fallen: number;
   /** tiles across the slope of half a level of wall */
   slope: number;
   /** how far each half level stands out, in tiles, from the ground up and over again */
@@ -46,7 +48,7 @@ export interface CliffForm {
 export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
   A: {
     blocks: 15,
-    bulk: 0.15,
+    bulk: 0.18,
     columns: 38,
     facets: 92,
     swing: 0.27,
@@ -56,6 +58,7 @@ export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
     chip: 0.03,
     cut: 0.12,
     gap: 0.13,
+    fallen: 0.24,
     slope: 0.045,
     layers: [0.05, 0.03, 0.015, -0.01, -0.02, -0.035],
     skirt: 0.42,
@@ -73,6 +76,7 @@ export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
     chip: 0.03,
     cut: 0.05,
     gap: 0.06,
+    fallen: 0.1,
     slope: 0.03,
     layers: [0.13, 0.13, 0.05, 0.05, -0.05, -0.05],
     skirt: 0.3,
@@ -90,6 +94,7 @@ export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
     chip: 0.02,
     cut: 0.05,
     gap: 0.12,
+    fallen: 0.12,
     slope: 0.12,
     layers: [0.09, 0.05, 0.02, -0.01, -0.04, -0.06],
     skirt: 0.85,
@@ -105,6 +110,8 @@ const TILES = 16,
   SIDE = TILES * FINE;
 /** The most the wall's line leaves the middle between two tiles, in tiles. */
 export const MOST = 0.34;
+/** Tiles the upper part of a column that broke off lies behind its foot. */
+const BROKEN = 0.2;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (v: number, n: number) => ((v % n) + n) % n;
@@ -122,51 +129,86 @@ function swell(x: number, y: number, n: number, seed: number) {
     (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v - 0.5
   );
 }
-/** The two nearest of a scatter of points, `n` cells to a side: distances in cells, and the nearest. */
+/** A scatter of points over the sheet, one in each of `n` x `n` cells: how far in each lies. */
+interface Scatter {
+  n: number;
+  at: Float32Array;
+}
+function scatter(n: number, seed: number, stray = 0.7): Scatter {
+  const at = new Float32Array(n * n * 2),
+    least = (1 - stray) / 2;
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      at[(j * n + i) * 2] = least + stray * hash2(i, j, seed);
+      at[(j * n + i) * 2 + 1] = least + stray * hash2(i, j, seed + 1);
+    }
+  return { n, at };
+}
+/** The two nearest of a scatter's points: distances in cells, and the nearest one. */
 const near = { d1: 0, d2: 0, dx: 0, dy: 0, id: 0 };
-function cells(x: number, y: number, n: number, seed: number) {
+function cells(x: number, y: number, { n, at }: Scatter) {
   const a = (x / TILES) * n,
     b = (y / TILES) * n,
     i = Math.floor(a),
     j = Math.floor(b);
-  near.d1 = near.d2 = 9;
+  near.d1 = near.d2 = 81;
   for (let q = -1; q <= 1; q++)
     for (let p = -1; p <= 1; p++) {
-      const ci = wrap(i + p, n),
-        cj = wrap(j + q, n),
-        dx = a - (i + p + 0.15 + 0.7 * hash2(ci, cj, seed)),
-        dy = b - (j + q + 0.15 + 0.7 * hash2(ci, cj, seed + 1)),
-        d = Math.hypot(dx, dy);
+      const id = wrap(j + q, n) * n + wrap(i + p, n),
+        dx = a - i - p - at[id * 2],
+        dy = b - j - q - at[id * 2 + 1],
+        d = dx * dx + dy * dy;
       if (d < near.d1) {
         near.d2 = near.d1;
         near.d1 = d;
         near.dx = dx;
         near.dy = dy;
-        near.id = cj * n + ci;
+        near.id = id;
       } else if (d < near.d2) near.d2 = d;
     }
+  near.d1 = Math.sqrt(near.d1);
+  near.d2 = Math.sqrt(near.d2);
   return near;
 }
 
-/** Four numbers a texel: tiles the wall stands out, how deep in a cleft, the column's tone, rubble. */
+/**
+ * Five numbers a texel: tiles the wall stands out, how deep in a cleft, the column's tone, rubble,
+ * and from which half level on the column is broken off (0: it is whole).
+ */
+const PER = 5;
 let sheet: Float32Array | null = null;
-function draw() {
-  const out = new Float32Array(SIDE * SIDE * 4),
-    f = CLIFF,
-    wide = TILES / f.columns;
-  for (let j = 0; j < SIDE; j++)
-    for (let i = 0; i < SIDE; i++) {
+/** The sheet is drawn a tile at a time, when something first asks for that tile. */
+const drawn = new Uint8Array(TILES * TILES);
+let points: Record<'blocks' | 'columns' | 'facets' | 'stones', Scatter> | null = null;
+function draw(out: Float32Array, tile: number) {
+  const f = CLIFF,
+    wide = TILES / f.columns,
+    i0 = (tile % TILES) * FINE,
+    j0 = Math.floor(tile / TILES) * FINE;
+  points ??= {
+    blocks: scatter(f.blocks, 4006, 0.9),
+    columns: scatter(f.columns, 4010, 0.96),
+    facets: scatter(f.facets, 4020),
+    stones: scatter(78, 4030),
+  };
+  drawn[tile] = 1;
+  for (let j = j0; j < j0 + FINE; j++)
+    for (let i = i0; i < i0 + FINE; i++) {
       const x = i / FINE,
         y = j / FINE,
-        k = (j * SIDE + i) * 4,
+        k = (j * SIDE + i) * PER,
         line = f.swing * 2 * (0.7 * swell(x, y, 6, 4001) + 0.5 * swell(x, y, 13, 4003)),
-        // the buttresses are bent, so that none is a straight-sided block
-        g = cells(x + 0.5 * swell(x, y, 24, 4005), y + 0.5 * swell(x, y, 24, 4007), f.blocks, 4006),
+        // bent, so that no buttress is a straight-sided block, and squeezed here, stretched there
+        bx = swell(x, y, 24, 4005),
+        by = swell(x, y, 24, 4007),
+        g = cells(x + 0.5 * bx, y + 0.5 * by, points.blocks),
         great = 1 - unit((g.d2 - g.d1) / (1.1 * f.gap)),
         bulk = f.bulk * ((hash2(g.id, 7, 4008) - 0.5) * 2 - great),
         // some buttresses are one smooth face, others all columns
-        broken = 0.4 + 0.6 * unit((hash2(g.id, 8, 4009) - 0.2) / 0.4),
-        c = cells(x, y, f.columns, 4010),
+        broken = 0.12 + 0.88 * unit((hash2(g.id, 8, 4009) - 0.25) / 0.4),
+        // whole stretches of a wall have come down to a lower ledge
+        fallen = hash2(g.id, 9, 4014),
+        c = cells(x + 0.45 * by, y - 0.45 * bx, points.columns),
         edge = c.d2 - c.d1,
         small = (1 - unit(edge / (2 * f.gap))) * broken,
         cleft = Math.max(great, 0.8 * small),
@@ -176,9 +218,10 @@ function draw() {
           f.lean * wide * (c.dx * Math.cos(turn) + c.dy * Math.sin(turn)) +
           f.swell * (unit(edge / 0.7) - 0.6),
         tone = hash2(c.id, 2, 4012),
-        s = cells(x, y, f.facets, 4020),
+        off = hash2(c.id, 6, 4015),
+        s = cells(x, y, points.facets),
         chip = f.chip * (hash2(s.id, 3, 4021) - 0.5) * 2,
-        r = cells(x, y, 78, 4030),
+        r = cells(x, y, points.stones),
         stone = hash2(r.id, 4, 4031);
       out[k] = Math.max(-MOST, Math.min(MOST, line + bulk + column + chip - f.cut * small));
       out[k + 1] = cleft;
@@ -186,13 +229,18 @@ function draw() {
       // a stone in two of five places, its top falling a little to one side
       out[k + 3] =
         stone > 0.6 ? unit((r.d2 - r.d1) / 0.16) * (0.35 + 1.6 * (stone - 0.6) - 0.25 * r.dy) : 0;
+      out[k + 4] =
+        off < f.fallen
+          ? 2 + Math.floor((off / f.fallen) * 4)
+          : fallen < f.fallen * 0.8
+            ? 3 + Math.floor((fallen / f.fallen / 0.8) * 3)
+            : 0;
     }
-  return out;
 }
 
-/** Reads channel `c` of the wall's shape at world point (wx, wy). */
+/** Reads channel `c` of the wall's shape at world point (wx, wy); the last is read as it stands. */
 export function cliffSheet(wx: number, wy: number, c: number) {
-  const at = (sheet ??= draw()),
+  const at = (sheet ??= new Float32Array(SIDE * SIDE * PER)),
     x = wx * FINE,
     y = wy * FINE,
     i = Math.floor(x),
@@ -200,13 +248,23 @@ export function cliffSheet(wx: number, wy: number, c: number) {
     u = x - i,
     v = y - j,
     i0 = wrap(i, SIDE),
-    j0 = wrap(j, SIDE) * SIDE,
+    j0 = wrap(j, SIDE),
     i1 = i0 + 1 === SIDE ? 0 : i0 + 1,
-    j1 = j0 + SIDE === SIDE * SIDE ? 0 : j0 + SIDE;
+    j1 = j0 + 1 === SIDE ? 0 : j0 + 1;
+  need(at, i0, j0);
+  // the next texel may be the next tile's
+  if (i1 % FINE === 0) need(at, i1, j0);
+  if (j1 % FINE === 0) need(at, i0, j1);
+  if (i1 % FINE === 0 && j1 % FINE === 0) need(at, i1, j1);
+  if (c === 4) return at[(j0 * SIDE + i0) * PER + c];
   return (
-    (at[(j0 + i0) * 4 + c] * (1 - u) + at[(j0 + i1) * 4 + c] * u) * (1 - v) +
-    (at[(j1 + i0) * 4 + c] * (1 - u) + at[(j1 + i1) * 4 + c] * u) * v
+    (at[(j0 * SIDE + i0) * PER + c] * (1 - u) + at[(j0 * SIDE + i1) * PER + c] * u) * (1 - v) +
+    (at[(j1 * SIDE + i0) * PER + c] * (1 - u) + at[(j1 * SIDE + i1) * PER + c] * u) * v
   );
+}
+function need(at: Float32Array, i: number, j: number) {
+  const tile = Math.floor(j / FINE) * TILES + Math.floor(i / FINE);
+  if (!drawn[tile]) draw(at, tile);
 }
 
 /** World px an even ramp has to stand over the ground before fallen stone lies there: its skirt frays. */
@@ -237,7 +295,11 @@ export function cliffHeight(
     r = (1 - u) * v,
     s = u * v,
     { layers, slope, skirt, rubble } = CLIFF,
-    out = cliffSheet(wx, wy, 0) - 0.5;
+    stands = cliffSheet(wx, wy, 0),
+    out = stands - 0.5,
+    // a broken column's upper part lies further back, yet never behind the middle of its tile
+    back = Math.max(-MOST, stands - BROKEN) - 0.5,
+    from = cliffSheet(wx, wy, 4);
   let sum = 0,
     share = -1,
     last = -1;
@@ -249,7 +311,8 @@ export function cliffHeight(
       share = (mask & 1 ? p : 0) + (mask & 2 ? q : 0) + (mask & 4 ? r : 0) + (mask & 8 ? s : 0);
     }
     for (let n = 0; n < 2; n++) {
-      const t = (share + out + layers[((l - 1) * 2 + n) % layers.length]) / slope + 0.5;
+      const m = ((l - 1) * 2 + n) % layers.length,
+        t = (share + (from > 0 && m >= from ? back : out) + layers[m]) / slope + 0.5;
       if (t >= 1) sum += 0.5;
       else if (t > 0) sum += 0.5 * t;
     }

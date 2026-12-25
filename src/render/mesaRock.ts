@@ -40,6 +40,29 @@ const LAYERS: readonly (readonly [number, RGB])[] = [
   [3, RUST],
   [5, ORANGE],
 ];
+/** The light of the sand a top's stone is measured against, and how the shelves on it differ in colour. */
+const SAND_LUMA = 146,
+  SHELVES: readonly RGB[] = [
+    [1, 1, 1],
+    [1.05, 1.07, 1.08],
+    [0.95, 0.88, 0.84],
+    [1.02, 1.03, 1.02],
+    [0.98, 0.93, 0.91],
+  ];
+/** Where a point looks for the edge of its top, tiles; the further ones for the line inside the lip. */
+const LINE: RGB = [0.17, 0.23, 0.26],
+  AROUND: readonly (readonly [number, number, boolean])[] = [
+    [0.075, 0, false],
+    [-0.095, 0, false],
+    [0, 0.075, false],
+    [0, -0.095, false],
+    [-0.07, -0.07, false],
+    [0.11, 0, true],
+    [-0.135, 0, true],
+    [0, 0.11, true],
+    [0, -0.135, true],
+    [-0.1, -0.1, true],
+  ];
 /** Rows of the strata to a world px. */
 const ROWS = 4;
 const strata = (() => {
@@ -49,7 +72,7 @@ const strata = (() => {
 })();
 /** What lies loose at the foot, the flat top, and the drawn line. */
 const RUBBLE: RGB = [186, 98, 62],
-  TOP: RGB = [234, 174, 122],
+  TOP: RGB = [238, 166, 113],
   LIP: RGB = [246, 190, 138],
   INK: RGB = [74, 32, 26];
 /** Toward the sun: from the left, a little behind the viewer's shoulder, and high. */
@@ -207,13 +230,7 @@ export class MesaRock {
       // the nearest point tells whether the wall is near enough to be looked at closely
       const col = Math.round((x - this.hx) * FINE),
         row = Math.round((y - this.hy) * FINE);
-      if (
-        col < 0 ||
-        row < 0 ||
-        col >= this.cols ||
-        row >= this.rows ||
-        this.node(col, row) > z - 3
-      )
+      if (col < 0 || row < 0 || col >= this.cols || row >= this.rows || this.node(col, row) > z - 3)
         if (this.height(x, y) > z) break;
       z -= 0.8;
     }
@@ -237,9 +254,8 @@ export class MesaRock {
     this.depth[p] = x + y + 8;
     if (this.level(x, y)) {
       this.walls[p] = 0;
-      const top = 0.62 * red * unit((z - 4) / 8);
-      for (let c = 0; c < 3; c++)
-        color[c] = (color[c] + (TOP[c] - color[c]) * top) * (1 + (LIT[c] - 1) * WARM_LEVEL);
+      this.pale(x + this.map.originX, y + this.map.originY, color, red * unit((z - 4) / 8));
+      for (let c = 0; c < 3; c++) color[c] *= 1 + (LIT[c] - 1) * WARM_LEVEL;
       return LEVEL;
     }
     const { map } = this,
@@ -257,8 +273,11 @@ export class MesaRock {
     this.walls[p] = wall;
     // level ground high up is pale; the skirt is loose red stone
     const loose = foot > 0 ? unit((foot - 0.6 * skirtFrom(wx, wy)) / 3) * (1 - wall) : 0,
-      top = 0.62 * red * unit((z - 4) / 8) * (1 - loose);
-    for (let c = 0; c < 3; c++) color[c] += (TOP[c] - color[c]) * top;
+      top = unit((z - 4) / 8) * (1 - loose);
+    if (top > 0 && wall < 1) {
+      this.pale(wx, wy, color, red * top);
+      this.rim(x, y, z, color, top * (1 - wall));
+    }
     const cleft = cliffSheet(wx, wy, 1),
       tone = cliffSheet(wx, wy, 2),
       fine = surfaceNoise(wx * 21, wy * 21, 4101) - 0.5,
@@ -299,6 +318,50 @@ export class MesaRock {
     return shade;
   }
 
+  /**
+   * The flat top of a form, as much as `share` says: bare pale stone in thin shelves over each
+   * other, cracked here and there, with the sand's own light and dark between.
+   */
+  private pale(wx: number, wy: number, color: number[], share: number) {
+    if (share <= 0) return;
+    // the pale stone with about half of the sand's light and dark in it
+    const l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA,
+      lit = 1 + Math.max(-0.4, Math.min(0.25, l - 1)) * 0.5;
+    for (let c = 0; c < 3; c++) color[c] += (TOP[c] * lit - color[c]) * 0.8 * share;
+    const shelf = (x: number, y: number) =>
+        5.2 *
+        (surfaceNoise(x * 0.42 + 5.1, y * 0.42 - 2.7, 4111) * 0.72 +
+          surfaceNoise(x * 1.25, y * 1.25, 4113) * 0.28 +
+          cliffSheet(x * 0.7 + 1.3, y * 0.7 + 4.9, 0) * 0.16),
+      here = shelf(wx, wy),
+      // a step toward the light: where the shelf there is lower this one's edge is lit
+      sunward = shelf(wx - 0.045, wy + 0.02),
+      n = Math.floor(here),
+      m = Math.floor(sunward),
+      bare = SHELVES[((n % SHELVES.length) + SHELVES.length) % SHELVES.length],
+      worn = surfaceNoise(wx * 2.1, wy * 2.1, 4115),
+      // an edge is sharp in one place and blown over in the next
+      edge = n === m ? 0 : (n > m ? 0.12 : -0.3) * unit((worn - 0.3) / 0.3),
+      crack = cliffSheet(wx * 0.52 + 7.7, wy * 0.52 + 2.2, 1),
+      dark = -0.26 * unit((crack - 0.975) / 0.02) * unit((worn - 0.5) / 0.14),
+      k = (edge + dark) * share;
+    for (let c = 0; c < 3; c++) color[c] *= (1 + (bare[c] - 1) * share) * (1 + k);
+  }
+  /** The hard lip that runs round a top, in front and behind: a pale band with a line inside it. */
+  private rim(x: number, y: number, z: number, color: number[], share: number) {
+    let lip = 0,
+      line = 0;
+    for (const [dx, dy, far] of AROUND) {
+      if (z - this.height(x + dx, y + dy) < 4) continue;
+      if (far) line = Math.max(line, dx + dy < 0 ? 1 : 0.35);
+      else lip = 1;
+    }
+    const a = lip ? 0.55 * share : 0;
+    for (let c = 0; c < 3; c++) {
+      color[c] += (LIP[c] - color[c]) * a;
+      if (!lip) color[c] *= 1 - LINE[c] * line * share;
+    }
+  }
   /** Whether all the ground between the four tiles round map point (x, y) is level. */
   private level(x: number, y: number) {
     const { tiles, rails, lift } = this.relief,
