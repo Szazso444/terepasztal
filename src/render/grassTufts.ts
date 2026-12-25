@@ -40,7 +40,7 @@ export interface TuftMesh {
   positions: Float32Array;
   /**
    * x, y, z per vertex, for the wind (grassWind.ts): where the tuft stands in the world, and how far
-   * up the blade the vertex is, in px.
+   * up the blade the vertex is, in px (less for a stiff one).
    */
   sway: Float32Array;
   /** Two triangles per segment. */
@@ -91,7 +91,8 @@ export function buildTuftMeshes(
         );
         const wx = sx + left,
           wy = sy + top,
-          up = length * share;
+          // a tall blade is stiff at its foot: its tip goes no further than half of its height would
+          up = length * share * (ground === TALL_GRASS ? 0.45 : 1);
         sway.set([wx, wy, 0, wx, wy, 0, wx, wy, up, wx, wy, up], s * 12);
         indices.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], s * 6);
         s++;
