@@ -342,7 +342,10 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     if (third.length) fit = third;
   }
   let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
-  const place = own ? fit.find((p) => p.name === own) : fit.find((p) => (r -= p.weight) < 0);
+  // one that is set has its ground made for it already
+  const place = own
+    ? book.places.find((p) => p.name === own)
+    : fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;
   return place.pieces
     .filter((_, k) => roll(10 + k) < (place.pieces[k].odds ?? 1))

@@ -494,7 +494,7 @@ self.onmessage = async (event: MessageEvent) => {
         if (!solid && waterWeight < 1 && (open < 1 || beach > 0)) {
           // value noise stays near the middle, so it is stretched to use the whole range; sand takes a
           // fifth of it, as the whole of it turns a yellow plain to grey
-          const takes = (1 - 0.8 * sand) * (1 - open),
+          const takes = (1 - 0.8 * sand) * (1 - open) * (dry ? 0.15 : 1),
             n =
               surfaceNoise(tx / 12, ty / 12, 711) * 0.65 + surfaceNoise(tx / 5, ty / 5, 713) * 0.35,
             k =
