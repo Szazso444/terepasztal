@@ -320,9 +320,13 @@ function forms(season: Season): Forms {
       if (great.crest <= 0) {
         const line = 1 + great.crest / (0.025 + 0.06 * great.height);
         if (line > 0)
-          toward(color, sand.crest, unit(great.height * 2 - 0.3) * 0.95 * unit(line * 1.8));
+          toward(color, sand.crest, unit(great.height * 2.2 - 0.75) * 0.95 * unit(line * 1.8));
       } else if (great.crest < 0.02)
-        toward(color, sand.crest, unit(great.height * 2 - 0.3) * 0.95 * (1 - great.crest / 0.02));
+        toward(
+          color,
+          sand.crest,
+          unit(great.height * 2.2 - 0.75) * 0.95 * (1 - great.crest / 0.02),
+        );
     },
   };
 }

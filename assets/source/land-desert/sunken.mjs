@@ -104,10 +104,10 @@ function trodden(cx, cy, wide, deep, k) {
             lip = ((x - 1.2) / 3.2) ** 2 + ((y - 1.2) / 2) ** 2;
           if (e > 1 && lip > 1) continue;
           const i = at(Math.round(x0) + x, Math.round(y0) + y);
-          if (soft[i + 3] < 20) continue;
+          if (soft[i + 3] < 60) continue;
           const c = e <= 1 ? [112, 74, 46] : [255, 234, 186];
           for (let q = 0; q < 3; q++) soft[i + q] = c[q];
-          soft[i + 3] = Math.max(soft[i + 3], e <= 1 ? 105 : 80);
+          soft[i + 3] = Math.max(soft[i + 3], e <= 1 ? 90 : 34);
         }
     }
   }

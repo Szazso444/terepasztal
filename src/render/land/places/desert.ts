@@ -25,7 +25,7 @@ export const DESERT_PLACES: PlaceBook = {
   apart: 4,
   empty: 0.08,
   set: (map, x, y) =>
-    isOasis(map, x, y) ? (kindOfOasis(map, x, y) ? 'oasis' : 'halt at the water') : null,
+    isOasis(map, x, y) ? (kindOfOasis(map, y) ? 'oasis' : 'halt at the water') : null,
   bars: onSlipFace,
   places: [
     {

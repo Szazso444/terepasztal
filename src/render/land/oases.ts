@@ -90,9 +90,8 @@ const lists = new WeakMap<Uint8Array, readonly number[]>();
 export const isOasis = (map: LandscapeMap, x: number, y: number) =>
   x >= 0 && x < map.w && oasesOf(map).includes(y * map.w + x);
 
-/** Which of two kinds the oasis on tile (x, y) is: 0 or 1. */
-export const kindOfOasis = (map: LandscapeMap, x: number, y: number) =>
-  hash2(x + map.originX, y + map.originY, map.seed + 4119) < 0.5 ? 0 : 1;
+/** Which of two kinds the oasis on tile (x, y) is, 0 or 1: they change from one stretch of the land to the next. */
+export const kindOfOasis = (map: LandscapeMap, y: number) => Math.floor((y + map.originY) / 8) & 1;
 
 /** The middles of the oases within `reach` tiles of the map's rectangle, `[x, y]` each. */
 export function oasesIn(
