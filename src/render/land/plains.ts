@@ -199,6 +199,9 @@ function rowAt(s: Spot) {
 const wander = (s: Spot, own: number) =>
   (surfaceNoise(s.wx / 2.1 + own, s.wy / 2.1 - own, s.seed + 5461) - 0.5) * 1.15 +
   (surfaceNoise(s.wx / 0.8 - own, s.wy / 0.8 + own, s.seed + 5463) - 0.5) * 0.6;
+/** Where the cold country is near: `steep` times its share less `from`, strayed; nowhere without it. */
+const nearCold = (s: Spot, steep: number, from: number, strayed: number) =>
+  s.cold < 0.01 ? -1.5 : s.cold * steep - from + strayed * Math.min(1, s.cold * 8);
 /** What grows only on open, level grassland: how much of the point is that, below 0 where it is not. */
 const open = (s: Spot) => Math.min(s.grass * 4 - 2.4, s.calm * 3 - 1.2, 1);
 
@@ -331,7 +334,7 @@ export const plains: LandBook = (season) => {
         blades: 0.1,
         fray: 1.5,
         rim: 0,
-        lies: (s) => s.cold * 6.5 - 0.75 + wander(s, 5.3) * 1.5,
+        lies: (s) => nearCold(s, 6.5, 0.75, wander(s, 5.3) * 1.5),
         body: [
           { shape: 'sward', share: 0.4, ramp: COOL, size: [0.8, 1.2] },
           { shape: 'sward', share: 0.16, ramp: MEADOW, size: [0.8, 1.1], gather: 1.2, cover: 0.8 },
@@ -346,7 +349,7 @@ export const plains: LandBook = (season) => {
         grain: 0.7,
         fray: 1.5,
         rim: 0.5,
-        lies: (s) => s.cold * 5 - 1.3 + wander(s, 12.7) * 2.3,
+        lies: (s) => nearCold(s, 5, 1.3, wander(s, 12.7) * 2.3),
         body: [
           { shape: 'moss', share: 0.34, ramp: PAD, size: [0.6, 1] },
           { shape: 'leaves', share: 0.34, ramp: autumn ? HEATH_RED : HEATH, size: [0.6, 0.95] },

@@ -1,7 +1,7 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import atlasFile from '../../../public/assets/land_under.json';
-import props from '../../../public/assets/props.json';
+import forest from '../../../public/assets/land_forest.json';
 import type { AtlasRegistry } from '../../engine/atlas';
 import { SEASONS } from '../../sim/weather';
 import { emptyMap } from '../../world/mapgen';
@@ -67,7 +67,7 @@ describe('what ties a tree to its ground', () => {
 });
 
 describe('the trees of open grassland', () => {
-  it('are pictures that are there, of many kinds and sizes, seldom a poplar', () => {
+  it('are pictures that are there, of many kinds and sizes', () => {
     const map = field(),
       seen = new Map<string, number>(),
       sizes = new Set<number>();
@@ -75,13 +75,13 @@ describe('the trees of open grassland', () => {
       for (let x = 0; x < 30; x++) {
         const p = { kind: 'poplar' as PropKind, variant: 1, ox: 0, oy: 0 },
           t = fieldTree(map, x, y, p)!;
-        expect(props.frames).toHaveProperty([t.key]);
+        expect(forest.frames).toHaveProperty([t.key]);
         expect(fieldTree(map, x, y, p)).toEqual(t);
         seen.set(t.kind, (seen.get(t.kind) ?? 0) + 1);
         sizes.add(Math.round(t.sy * 20));
       }
     expect(seen.size).toBeGreaterThanOrEqual(4);
-    expect(seen.get('poplar') ?? 0).toBeLessThan(900 * 0.2);
+    for (const n of seen.values()) expect(n).toBeLessThan(900 * 0.6);
     expect(sizes.size).toBeGreaterThan(8);
   });
 
@@ -90,7 +90,7 @@ describe('the trees of open grassland', () => {
       oak = { kind: 'oak' as PropKind, variant: 0, ox: 0, oy: 0 };
     map.terrain[5 * 30 + 5] = Terrain.Forest;
     expect(fieldTree(map, 5, 5, oak)).toBeNull();
-    expect(fieldTree(map, 6, 6, { ...oak, kind: 'bush' as PropKind })).toBeNull();
+    expect(fieldTree(map, 6, 6, { ...oak, kind: 'coal' as PropKind })).toBeNull();
     map.biome.fill(Biome.Taiga);
     expect(fieldTree(map, 6, 6, oak)).toBeNull();
   });

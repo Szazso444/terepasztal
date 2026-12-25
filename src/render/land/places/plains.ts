@@ -94,7 +94,7 @@ export const PLAINS_PLACES: PlaceBook = {
       fits: (s) => !s.wood && s.form < 0.5 && (wayside(s) || roomy(s)),
       pieces: [
         { id: 'land_plains/worn_spot', x: -0.8, y: -0.5, flat: true },
-        { id: 'props/oak_1', x: -0.8, y: -0.5, scale: 1.5 },
+        { id: 'land_forest/oak_c', x: -0.8, y: -0.5, scale: 1.5 },
         { id: 'land_plains/picnic', x: 0.05, y: 0.1 },
         { id: 'land_plains/buttercups', x: 0.85, y: -0.3 },
         { id: 'land_plains/yarrow', x: 0.5, y: 0.8 },
@@ -137,8 +137,8 @@ export const PLAINS_PLACES: PlaceBook = {
       pieces: [
         { id: 'land_plains/worn_spot', x: 0.1, y: 0.15, scale: 1.25, flat: true },
         { id: 'dressing/beehives_A', x: 0, y: 0 },
-        { id: 'props/apple_1', x: -0.7, y: -0.35, scale: 1.4 },
-        { id: 'props/apple_0', x: 0.25, y: -0.95, scale: 1.4 },
+        { id: 'land_forest/maple_b', x: -0.7, y: -0.35, scale: 1.4 },
+        { id: 'land_forest/shrub_hazel', x: 0.25, y: -0.95, scale: 1.4 },
         { id: 'banks/clover', x: 0.5, y: 0.35 },
         { id: 'land_plains/sage', x: 0.05, y: 0.62 },
         { id: 'land_plains/sage', x: 0.95, y: -0.1 },
@@ -179,11 +179,11 @@ export const PLAINS_PLACES: PlaceBook = {
       fits: roomy,
       pieces: [
         { id: 'land_plains/rose', x: 0, y: 0, scale: 1.2 },
-        { id: 'props/bush_1', x: 0.42, y: -0.18, scale: 1.25 },
-        { id: 'props/oak_0', x: -0.25, y: -0.5, scale: 1.5, odds: 0.7 },
+        { id: 'land_forest/shrub_haw', x: 0.42, y: -0.18, scale: 1.25 },
+        { id: 'land_forest/oak_b', x: -0.25, y: -0.5, scale: 1.5, odds: 0.7 },
         { id: 'land_plains/tree_young', x: 0.45, y: -0.65, scale: 1.4 },
         { id: 'land_plains/broom', x: -0.45, y: 0.2 },
-        { id: 'props/bush_2', x: 0.3, y: 0.4 },
+        { id: 'land_forest/shrub_bramble', x: 0.3, y: 0.4 },
         { id: 'banks/raspberry', x: 0.82, y: 0.2 },
         { id: 'banks/grass_tall', x: -0.12, y: 0.55 },
         { id: 'land_plains/tree_young', x: -0.85, y: -0.2, scale: 1.15, odds: 0.6 },
@@ -195,8 +195,18 @@ export const PLAINS_PLACES: PlaceBook = {
     // what grows round a lone tree, in some stretches
     {
       of: [
-        ...['land_plains/tree_young', 'banks/shrub_white', 'props/tree_0', 'land_plains/rose'],
-        ...['props/apple_0', 'land_plains/broom', 'props/birch_0', 'banks/shrub_pink'],
+        ...[
+          'land_plains/tree_young',
+          'banks/shrub_white',
+          'land_forest/maple_b',
+          'land_plains/rose',
+        ],
+        ...[
+          'land_forest/shrub_hazel',
+          'land_plains/broom',
+          'land_forest/birch_b',
+          'banks/shrub_pink',
+        ],
       ],
       mixed: true,
       across: 9,
@@ -253,7 +263,12 @@ export const PLAINS_PLACES: PlaceBook = {
       where: (s) => (s.wood ? 0.8 : 0),
     },
     {
-      of: ['props/bush_0', 'land_plains/tree_young', 'banks/shrub_white', 'land_plains/broom'],
+      of: [
+        'land_forest/shrub_hazel_b',
+        'land_plains/tree_young',
+        'banks/shrub_white',
+        'land_plains/broom',
+      ],
       mixed: true,
       across: 6,
       land: 0.26,

@@ -6,14 +6,14 @@
  */
 import { Geometry, Mesh, MeshSimple, Shader, Texture, UniformGroup } from 'pixi.js';
 import type { WindState } from '../sim/wind';
-import type { TuftMesh } from './grassTufts';
+import { RIPE, type TuftMesh } from './grassTufts';
 import { GUST_PACE } from './lifeMotion';
 
 const f = (n: number) => n.toFixed(4);
 const VERTEX = `#version 300 es
 in vec2 aPosition;
-in vec3 aSway;
-out float vShine;
+in vec4 aSway;
+out vec3 vShine;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 // the wind's strength, its direction over the screen, and the time
 uniform vec4 uWind;
@@ -37,11 +37,11 @@ void main() {
   mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
   gl_Position = vec4((m * vec3(at, 1.0)).xy, 0.0, 1.0);
   // bent over, a blade shows its pale side
-  vShine = 1.0 + 0.55 * s * gust * gust;
+  vShine = (1.0 + 0.55 * s * gust * gust) * mix(vec3(1.0), vec3(${RIPE.map(f).join(', ')}), aSway.w);
 }`;
 const FRAGMENT = `#version 300 es
 precision mediump float;
-in float vShine;
+in vec3 vShine;
 out vec4 finalColor;
 uniform vec4 uColor;
 uniform vec4 uWorldColorAlpha;
@@ -81,7 +81,7 @@ export class GrassWind {
           geometry: new Geometry({
             attributes: {
               aPosition: { buffer: m.positions, format: 'float32x2' },
-              aSway: { buffer: m.sway, format: 'float32x3' },
+              aSway: { buffer: m.sway, format: 'float32x4' },
             },
             indexBuffer: m.indices,
           }),

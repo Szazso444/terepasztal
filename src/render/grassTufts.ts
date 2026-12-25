@@ -32,16 +32,24 @@ export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number,
   [Material.Taiga, [139, 157, 116]],
   [Material.Swamp, [128, 144, 88]],
   [Material.Rock, [150, 156, 112]],
-  [TALL_GRASS, [158, 146, 84]],
 ];
+/**
+ * Ripe blades are drawn in the meadow's mesh, one draw for both: their colour is the meadow's times
+ * this, done on the graphics card (grassWind.ts).
+ */
+export const RIPE = [158 / 152, 146 / 162, 84 / 70] as const;
 export const TUFT_ALPHA = 0.66;
+
+/** The ground whose mesh holds the tufts of `ground`. */
+const meshOf = (ground: number) => (ground === TALL_GRASS ? Material.Grass : ground);
 
 export interface TuftMesh {
   /** x, y pairs, 4 vertices per segment. */
   positions: Float32Array;
   /**
-   * x, y, z per vertex, for the wind (grassWind.ts): where the tuft stands in the world, and how far
-   * up the blade the vertex is, in px (less for a stiff one).
+   * x, y, z and ripe per vertex, for the wind (grassWind.ts): where the tuft stands in the world, and how far
+   * up the blade the vertex is, in px (less for a stiff one), and 1 for
+   * a blade of tall grass, else 0.
    */
   sway: Float32Array;
   /** Two triangles per segment. */
@@ -64,14 +72,15 @@ export function buildTuftMeshes(
   const half = TUFT_WIDTH / 2;
   return TUFT_COLOURS.map(([ground, base]) => {
     let tufts = 0;
-    for (let i = 0; i + 3 < grass.length; i += 4) if (grass[i + 3] === ground) tufts++;
+    for (let i = 0; i + 3 < grass.length; i += 4) if (meshOf(grass[i + 3]) === ground) tufts++;
     const segments = tufts * TUFT_BLADES.length;
     const positions = new Float32Array(segments * 8);
-    const sway = new Float32Array(segments * 12);
+    const sway = new Float32Array(segments * 16);
     const indices = new Uint32Array(segments * 6);
     let s = 0;
     for (let i = 0; i + 3 < grass.length; i += 4) {
-      if (grass[i + 3] !== ground) continue;
+      if (meshOf(grass[i + 3]) !== ground) continue;
+      const ripe = grass[i + 3] === TALL_GRASS ? 1 : 0;
       const sx = grass[i],
         sy = grass[i + 1],
         length = grass[i + 2],
@@ -100,8 +109,8 @@ export function buildTuftMeshes(
         const wx = sx + left,
           wy = sy + top,
           // a tall blade is stiff at its foot: its tip goes no further than half of its height would
-          up = length * share * (ground === TALL_GRASS ? 0.45 : 1);
-        sway.set([wx, wy, 0, wx, wy, 0, wx, wy, up, wx, wy, up], s * 12);
+          up = length * share * (ripe ? 0.45 : 1);
+        sway.set([wx, wy, 0, ripe, wx, wy, 0, ripe, wx, wy, up, ripe, wx, wy, up, ripe], s * 16);
         indices.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], s * 6);
         s++;
       }
