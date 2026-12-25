@@ -33,38 +33,32 @@ const TURF: Ramp = [
   ];
 const heads = (bloom: RGB): Ramp => [[52, 74, 44], [100, 118, 60], [156, 160, 88], bloom];
 
-/** A slab of rock that lies bare in the turf: a broad lit face, broken once, and a dark lower rim. */
+/** Rock that lies bare in the turf: a low broken back of it, its lit faces a shade apart. */
 defineStroke('bedrock', [15, 8, 15, 6], (pen, roll, s) => {
-  const w = (8 + 6 * roll()) * s,
-    h = (3.4 + 2 * roll()) * s,
-    j = () => (roll() - 0.5) * 0.4,
-    rim: [number, number][] = [
-      [-w, j() * h],
-      [-w * (0.45 + j() * 0.4), -h * (0.9 + j())],
-      [w * (0.35 + j() * 0.5), -h * (1 + j() * 0.6)],
-      [w, -h * (0.15 + j())],
-      [w * (0.6 + j() * 0.5), h * (0.8 + j() * 0.5)],
-      [-w * (0.4 + j()), h * (0.9 + j() * 0.5)],
-    ];
-  pen.poly(
-    rim.map(([x, y]) => [x + 0.7, y + 1.1]),
-    0.02,
-  );
-  pen.poly(rim, 0.62);
-  const a = rim[1],
-    b = rim[5],
-    k = 0.2 + roll() * 0.5,
-    m: [number, number] = [w * (k - 0.35), h * 0.1];
-  pen.poly([rim[0], a, m, b], 0.78);
-  pen.poly([a, rim[2], [m[0] + w * 0.3, m[1] - h * 0.2], m], 0.92);
-  pen.poly(
-    [
-      [m[0] - 0.3, m[1]],
-      [m[0] + 0.4, m[1]],
-      [rim[4][0] * 0.6, rim[4][1] * 0.9],
-    ],
-    0.12,
-  );
+  const parts = 2 + Math.floor(roll() * 3),
+    way = roll() < 0.5 ? -1 : 1;
+  for (let n = 0; n < parts; n++) {
+    const w = (3 + 4.5 * roll()) * s,
+      h = (1.6 + 1.7 * roll()) * s,
+      cx = (n - (parts - 1) / 2) * 5.6 * s + (roll() - 0.5) * 2 * s,
+      cy = cx * 0.5 * way * 0.7 + (roll() - 0.5) * 1.6 * s,
+      at = (u: number, v: number): [number, number] => [
+        cx + w * (u + (roll() - 0.5) * 0.3),
+        cy + h * (v + (roll() - 0.5) * 0.4),
+      ],
+      a = at(-1, 0.1),
+      b = at(-0.5, -0.9),
+      c = at(0.35, -1),
+      d = at(0.95, -0.1),
+      e = at(0.45, 0.75),
+      f = at(-0.45, 0.85),
+      m = at(0, 0.1);
+    pen.poly([a, f, [f[0] + 0.3, f[1] + 0.8 * s], [e[0] + 0.4, e[1] + 0.9 * s], d, m], 0.2);
+    pen.poly([a, b, c, d, e, f], 0.6);
+    pen.poly([a, b, m, f], 0.72);
+    pen.poly([b, c, m], 0.88);
+    pen.poly([m, d, e], 0.42);
+  }
 });
 
 /** How far rock and grit have taken the ground over from the turf: none low down, most by level 11. */
@@ -144,14 +138,20 @@ export const stone: LandBook = (season) => {
       {
         // bare rock and grit: in patches low down, most of the ground up high
         surface: Material.HighRock,
-        tone: [168, 157, 143],
-        grain: 0.42,
+        tone: [160, 153, 143],
+        grain: 0.6,
         rim: 0.7,
-        lies: (s) => s.small * 0.8 + s.mid * 0.75 + bare(s) * 1.9 - 0.95,
+        lies: (s) => s.small * 0.8 + s.mid * 0.75 + bare(s) * 1.45 + s.cold * 0.5 - 0.95,
         body: [
-          { shape: 'pebbles', share: 0.16, ramp: SCREE, size: [0.5, 1] },
+          { shape: 'pebbles', share: 0.2, ramp: SCREE, size: [0.5, 1.1], gather: 1.6 },
           { shape: 'moss', share: 0.05, ramp: LICHEN, size: [0.4, 0.7], gather: 1.4 },
-          { shape: 'sward', share: (s) => 0.1 * (1 - bare(s)), ramp: TURF, size: [0.6, 0.8] },
+          {
+            shape: 'sward',
+            share: (s) => 0.22 * (1 - 0.6 * bare(s)),
+            ramp: TURF,
+            size: [0.6, 0.9],
+            gather: 1.3,
+          },
         ],
         finds: [
           { shape: 'bedrock', share: 0.5, ramp: SCREE, size: [0.6, 1.15], gather: 1.7 },

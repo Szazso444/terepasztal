@@ -101,7 +101,7 @@ export interface Wall {
 /** World px between two places for a block, by round: crags, blocks, scree. */
 const ROUNDS = [
   { across: 27, down: 20, seed: 5099 },
-  { across: 13, down: 9, seed: 5101 },
+  { across: 11.5, down: 8, seed: 5101 },
   { across: 17, down: 8, seed: 5113 },
 ] as const;
 
@@ -169,7 +169,7 @@ export class RockPainter {
             cell = pick < 0.5 ? SCREE : STONES;
             size = 1 + Math.floor(hash2(i, j, seed + 5) * 3);
           } else {
-            if (wall.much < 0.15 + 0.5 * roll) continue;
+            if (wall.much < 0.1 + 0.4 * roll) continue;
             const kind = hash2(i, j, seed + 5),
               heap = wall.face > 0 ? HEAP_LIT : HEAP_TURNED;
             if (round === 0) {
@@ -266,14 +266,14 @@ export class RockPainter {
 
 /** What a wall makes of red, green and blue that looks to the light, and one that looks away. */
 const LIT = [0.04, 0.03, 0],
-  TURNED = [-0.25, -0.21, -0.14];
+  TURNED = [-0.2, -0.17, -0.1];
 /** What the broad stains of a cliff make of them, one way and the other. */
 const STAIN = [0.12, 0.08, 0.02];
-/** Dark rock, as shows between the blocks of a wall. */
-const DEEP = [96, 88, 88];
-/** The dark rock behind the blocks of a wall that looks to the light (`face` 1) or away from it. */
+/** What the plain rock picture keeps of its light behind the blocks of a wall. */
+const DEEP = 0.72;
+/** Makes of plain rock in `out` the rock behind blocks, on a wall that looks to the light (1) or not (-1). */
 export function rockBehind(face: number, out: number[]) {
   const side = face > 0 ? LIT : TURNED,
     much = Math.min(1, Math.abs(face));
-  for (let c = 0; c < 3; c++) out[c] = DEEP[c] * (1 + side[c] * much);
+  for (let c = 0; c < 3; c++) out[c] *= DEEP * (1 + side[c] * much);
 }

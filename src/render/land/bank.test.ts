@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { emptyMap } from '../../world/mapgen';
+import { buildRelief } from '../terrainRelief';
+import { bankAt, lightBank, type Bank } from './bank';
+
+/** Level ground with a plateau one level up in the middle of it. */
+function plateau() {
+  const map = emptyMap(3, 24, 24);
+  map.generatedLevel = new Uint8Array(24 * 24);
+  for (let y = 8; y < 16; y++) for (let x = 8; x < 16; x++) map.generatedLevel[y * 24 + x] = 1;
+  return { map, relief: buildRelief(map, new Set()) };
+}
+const { map, relief } = plateau();
+const at = (x: number, y: number) => {
+  const out: Bank = { on: 0, face: 0, crest: 0, foot: 0 };
+  bankAt(map, relief, x, y, 0, out);
+  return out;
+};
+/** The mean of a reading along a stretch of one side, as its edge wanders. */
+const along = (of: (t: number) => number) => {
+  let sum = 0;
+  for (let n = 0; n < 40; n++) sum += of(9.5 + (n / 40) * 5) / 40;
+  return sum;
+};
+
+describe('the light of a one-level bank', () => {
+  it('leaves level ground alone, high and low', () => {
+    for (const [x, y] of [
+      [12, 12],
+      [3, 3],
+      [20, 5],
+    ])
+      expect(at(x, y)).toMatchObject({ on: 0, crest: 0, foot: 0 });
+  });
+
+  it('knows the two sides to the light from the two away from it, all along', () => {
+    // the surface climbs along x on the west side, along y on the north side
+    expect(along((t) => at(7.5, t).face)).toBeGreaterThan(0.8);
+    expect(along((t) => at(t, 15.5).face)).toBeGreaterThan(0.8);
+    expect(along((t) => at(15.5, t).face)).toBeLessThan(-0.8);
+    expect(along((t) => at(t, 7.5).face)).toBeLessThan(-0.8);
+    for (const side of [7.5, 15.5]) expect(along((t) => at(side, t).on)).toBeGreaterThan(0.9);
+  });
+
+  it('has its crest on the upper ground and its foot on the lower', () => {
+    expect(along((t) => at(15.22, t).crest)).toBeGreaterThan(
+      along((t) => at(15.78, t).crest) + 0.4,
+    );
+    expect(along((t) => at(15.78, t).foot)).toBeGreaterThan(along((t) => at(15.22, t).foot) + 0.4);
+  });
+
+  it('parts the bank from the ground beside it, and never makes soot of it', () => {
+    const lit = (bank: Bank, sand: number) => {
+      const c = [140, 150, 60];
+      lightBank(c, bank, 1, sand);
+      return (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 137.1;
+    };
+    for (const sand of [0, 1]) {
+      const turned = lit({ on: 1, face: -1, crest: 0, foot: 0 }, sand),
+        crest = lit({ on: 0, face: 0, crest: 1, foot: 0 }, sand);
+      expect(turned).toBeLessThan(0.88);
+      expect(turned).toBeGreaterThan(0.68);
+      expect(crest).toBeGreaterThan(1.08);
+    }
+  });
+});

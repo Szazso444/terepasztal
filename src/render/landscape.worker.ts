@@ -254,18 +254,23 @@ self.onmessage = async (event: MessageEvent) => {
             if (blocks) {
               const p = py * width + px,
                 cover = rocks.cover(p),
-                behind = steep > 0.3 ? unit((levelSpan(tx, ty) - 1.8) / 0.4) : 0;
+                // (where a wall falls away from the camera turf shows between them)
+                away = (gradient[0] + gradient[1]) / relief.style.step > 0.3,
+                behind = steep > 0.3 && !away ? unit((levelSpan(tx, ty) - 1.8) / 0.4) : 0;
+              if (behind > 0 && cover < 1) {
+                const X = (wx - wy) / 2,
+                  Y = (wx + wy) / 4 - z / 64;
+                surfaceColor(source, Material.HighRock, X, Y, stone, 1);
+                rockBehind((gradient[0] - gradient[1]) / relief.style.step, stone);
+              }
               if (cover > 0) {
                 // warm and pale here, cool and deep there, over a few tiles
                 const mass =
-                  (surfaceNoise((wx - wy) / 2.6, (wx + wy) / 2.6 - z / 60, 5141) - 0.5) * 4;
-                rocks.colour(p, Math.max(-1, Math.min(1, mass)), stone);
-                if (cover < 1 && behind > 0) {
-                  rockBehind((gradient[0] - gradient[1]) / relief.style.step, wet);
-                  for (let c = 0; c < 3; c++) stone[c] += (wet[c] - stone[c]) * (1 - cover);
-                }
-              } else if (behind > 0)
-                rockBehind((gradient[0] - gradient[1]) / relief.style.step, stone);
+                    (surfaceNoise((wx - wy) / 2.6, (wx + wy) / 2.6 - z / 60, 5141) - 0.5) * 4,
+                  over = behind > 0 ? cover : 1;
+                rocks.colour(p, Math.max(-1, Math.min(1, mass)), wet);
+                for (let c = 0; c < 3; c++) stone[c] += (wet[c] - stone[c]) * over;
+              }
               steep = Math.max(cover, behind);
             }
           } else
@@ -468,8 +473,14 @@ self.onmessage = async (event: MessageEvent) => {
         const turned = raised && !solid && relief.tiles !== undefined;
         if (turned) {
           bankAt(map, relief, tx, ty, land.breaks(), bank);
-          lightBank(color, bank, (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble)));
-          takes *= BROAD + (0.6 - BROAD) * (steep ?? 0);
+          lightBank(
+            color,
+            bank,
+            (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble)),
+            sand,
+          );
+          // the paving takes the broad light whole, and the ground does toward its edge
+          takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
         }
         if (raised && relief.style.faces) {
           shade = faceShade(tx, ty);
@@ -943,7 +954,11 @@ function wallness(x: number, y: number, levels: number, terrain: number) {
   const bank = unit((levels - 0.8) / 0.6),
     ledge = ledgeAt(map, relief, x, y);
   if (ledge <= 0 && bank <= 0) return 0;
-  const stacked = terrain === Terrain.Mountain ? 1 : unit((levelSpan(x, y) - 1.8) / 0.2);
+  // on stony land a low bank breaks out in a row of stones here and there
+  const stacked =
+    terrain === Terrain.Mountain
+      ? 1
+      : Math.max(terrain === Terrain.Rock ? 0.42 : 0, unit((levelSpan(x, y) - 1.8) / 0.2));
   return unit((Math.max(bank, ledge) * stacked - 0.2) / 0.5);
 }
 /** What the ground seen at point (sx, sy) of the picture is to a block of rock (land/rock.ts). */

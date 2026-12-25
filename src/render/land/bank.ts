@@ -60,16 +60,26 @@ export function bankAt(
 }
 
 /** What a bank makes of red, green and blue where it faces the light, where not, at crest and foot. */
-const LIT = [0.06, 0.05, -0.05],
+const LIT = [0.03, 0.035, -0.02],
   TURNED = [-0.27, -0.19, -0.16],
   CREST = [0.13, 0.14, 0.12],
-  FOOT = [-0.22, -0.15, -0.14];
+  FOOT = [-0.24, -0.16, -0.14];
+/** What it makes of sand, which throws light into its own shade: a warm ochre, never olive. */
+const SAND_TURNED = [-0.13, -0.2, -0.27],
+  SAND_FOOT = [-0.09, -0.13, -0.17];
 
-/** Lays the light of `bank` over `color`, as much of it as `share` says. */
-export function lightBank(color: number[], bank: Bank, share: number) {
+/** No light of a bank lifts a colour past this. */
+const PALE = 214;
+/** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
+export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { on, face, crest, foot } = bank,
-    side = face > 0 ? LIT : TURNED,
-    much = on * Math.min(1, Math.abs(face) * 1.4) * (1 - crest * 0.7);
-  for (let c = 0; c < 3; c++)
-    color[c] *= 1 + share * (side[c] * much + CREST[c] * crest + FOOT[c] * foot * (1 - on * 0.4));
+    much = on * Math.min(1, Math.abs(face) * 1.4) * (1 - crest * 0.7),
+    low = foot * (1 - on * 0.4);
+  for (let c = 0; c < 3; c++) {
+    const side = face > 0 ? LIT[c] : TURNED[c] + (SAND_TURNED[c] - TURNED[c]) * sand,
+      deep = FOOT[c] + (SAND_FOOT[c] - FOOT[c]) * sand;
+    const lit = color[c] * (1 + share * (side * much + CREST[c] * crest + deep * low));
+    // what is pale already, a blossom or a pebble, is not lit to white
+    color[c] = Math.min(lit, Math.max(color[c], PALE));
+  }
 }

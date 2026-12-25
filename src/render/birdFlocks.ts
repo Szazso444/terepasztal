@@ -190,6 +190,8 @@ export function placeKind(terrain: number, biome: number, town: boolean, r: numb
   const k = r / 0.62;
   if (town) return 'swallows';
   if (biome === Biome.Ocean || biome === Biome.Beach) return 'gulls';
+  // over the peaks a bird of prey circles nearly everywhere
+  if (biome === Biome.Mountain) return k < 0.85 ? 'buzzard' : null;
   if (terrain === Terrain.Water) return k < 0.7 ? 'swallows' : 'gulls';
   if (terrain === Terrain.Forest) return k < 0.6 ? 'crows' : 'buzzard';
   if (terrain === Terrain.Grass) return k < 0.4 ? 'crows' : k < 0.7 ? 'storks' : 'buzzard';

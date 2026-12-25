@@ -163,7 +163,9 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
       if (n === Terrain.Water || n === Terrain.Ice) return;
     }
   if (onWall(map, x, y)) return;
-  return (rock || level >= HIGH) && climate !== Biome.Desert && climate !== Biome.Mesa
+  return (map.biome[i] === Biome.Mountain || level >= HIGH) &&
+    climate !== Biome.Desert &&
+    climate !== Biome.Mesa
     ? STONE_PLACES
     : BOOKS[climate];
 }

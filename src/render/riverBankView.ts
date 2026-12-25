@@ -126,6 +126,8 @@ const BURNS: Readonly<
 > = {
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
+  'land_stone/stone_hut': { x: -9, y: -7, tint: 0xffc36a, glow: 0.2, pool: 1 },
+  'land_stone/adit': { x: 1, y: -12, tint: 0xffb257, glow: 0.2, pool: 0.9 },
 };
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
