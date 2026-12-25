@@ -8,7 +8,7 @@ import {
   type Renderer,
   type TextureSource,
 } from 'pixi.js';
-import { buildTuftMeshes } from './grassTufts';
+import { buildTuftMeshes, joinTufts } from './grassTufts';
 import { GrassWind } from './grassWind';
 import type { Season } from '../sim/weather';
 import type { WindState } from '../sim/wind';
@@ -718,7 +718,7 @@ export class Landscape {
         snowLevels: SNOW_LEVELS,
       });
   }
-  /** Replaces a chunk's tufts with one mesh per colour group, or none for `null`. */
+  /** Replaces a chunk's tufts with one mesh (one per colour where the grass cannot bend), or none for `null`. */
   private setTufts(
     details: Container,
     grass: ArrayLike<number> | null,
@@ -734,8 +734,10 @@ export class Landscape {
     }
     if (!grass) return;
     const bends = this.gpu?.type === RendererType.WEBGL && typeof document !== 'undefined';
-    for (const m of buildTuftMeshes(grass, tint, left, top))
-      if (m.indices.length) details.addChild(this.grass.mesh(m, bends));
+    const meshes = buildTuftMeshes(grass, tint, left, top),
+      field = bends ? joinTufts(meshes) : null;
+    if (field) details.addChild(this.grass.mesh(field));
+    else for (const m of meshes) if (m.indices.length) details.addChild(this.grass.still(m));
   }
   /** `dt` seconds later, in this wind: the grass bends. */
   blow(dt: number, wind: WindState) {

@@ -112,3 +112,35 @@ export function buildTuftMeshes(
     return { positions, sway, indices, colour, alpha: TUFT_ALPHA };
   });
 }
+
+/** All of a chunk's tufts as one mesh: a draw for each chunk and not for each colour in it. */
+export interface TuftField {
+  positions: Float32Array;
+  sway: Float32Array;
+  /** r, g, b and 255 per vertex */
+  colours: Uint8Array;
+  indices: Uint32Array;
+  alpha: number;
+}
+/** `meshes` joined into one, each vertex in its mesh's colour; null where there is no tuft. */
+export function joinTufts(meshes: readonly TuftMesh[]): TuftField | null {
+  const vertices = meshes.reduce((n, m) => n + m.positions.length / 2, 0);
+  if (!vertices) return null;
+  const out: TuftField = {
+    positions: new Float32Array(vertices * 2),
+    sway: new Float32Array(vertices * 3),
+    colours: new Uint8Array(vertices * 4),
+    indices: new Uint32Array(meshes.reduce((n, m) => n + m.indices.length, 0)),
+    alpha: TUFT_ALPHA,
+  };
+  let v = 0,
+    k = 0;
+  for (const m of meshes) {
+    out.positions.set(m.positions, v * 2);
+    out.sway.set(m.sway, v * 3);
+    for (const i of m.indices) out.indices[k++] = i + v;
+    const rgb = [m.colour >> 16, (m.colour >> 8) & 255, m.colour & 255, 255];
+    for (const end = v + m.positions.length / 2; v < end; v++) out.colours.set(rgb, v * 4);
+  }
+  return out;
+}

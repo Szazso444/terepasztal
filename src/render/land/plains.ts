@@ -199,6 +199,16 @@ function rowAt(s: Spot) {
 const wander = (s: Spot, own: number) =>
   (surfaceNoise(s.wx / 2.1 + own, s.wy / 2.1 - own, s.seed + 5461) - 0.5) * 1.15 +
   (surfaceNoise(s.wx / 0.8 - own, s.wy / 0.8 + own, s.seed + 5463) - 0.5) * 0.6;
+/**
+ * How near the cold country is, 0 to 1: its share of the land about falls off within a tile, its root
+ * reaches over three.
+ */
+const chill = (s: Spot) => (s.cold < 0.004 ? 0 : Math.sqrt(s.cold));
+/** Where the cold country is near: `steep` times that less `from`, strayed; nowhere without it. */
+const nearCold = (s: Spot, steep: number, from: number, strayed: number) => {
+  const c = chill(s);
+  return c ? c * steep - from + strayed * Math.min(1, c * 4) : -1.5;
+};
 /** What grows only on open, level grassland: how much of the point is that, below 0 where it is not. */
 const open = (s: Spot) => Math.min(s.grass * 4 - 2.4, s.calm * 3 - 1.2, 1);
 
@@ -249,7 +259,7 @@ export const plains: LandBook = (season) => {
         grain: 0.5,
         blades: 0.12,
         lies: (s) =>
-          s.form * 1.9 + wander(s, 3.7) + s.sand * 1.5 - s.wood * 1.4 - s.cold * 3.4 - 0.95,
+          s.form * 1.9 + wander(s, 3.7) + s.sand * 1.5 - s.wood * 1.4 - chill(s) * 3.2 - 0.95,
         rim: 0.7,
         body: [
           { shape: 'sward', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
@@ -326,12 +336,12 @@ export const plains: LandBook = (season) => {
       {
         // toward the cold country the green goes dull and dark, two tiles and more before it begins
         surface: Material.Grass,
-        tone: autumn ? [112, 106, 60] : [92, 108, 58],
+        tone: autumn ? [122, 114, 62] : [106, 120, 58],
         grain: 0.6,
         blades: 0.1,
         fray: 1.5,
         rim: 0,
-        lies: (s) => s.cold * 6.5 - 0.75 + wander(s, 5.3) * 1.5,
+        lies: (s) => nearCold(s, 4.6, 0.6, wander(s, 5.3) * 1.5),
         body: [
           { shape: 'sward', share: 0.4, ramp: COOL, size: [0.8, 1.2] },
           { shape: 'sward', share: 0.16, ramp: MEADOW, size: [0.8, 1.1], gather: 1.2, cover: 0.8 },
@@ -346,7 +356,7 @@ export const plains: LandBook = (season) => {
         grain: 0.7,
         fray: 1.5,
         rim: 0.5,
-        lies: (s) => s.cold * 5 - 1.3 + wander(s, 12.7) * 2.3,
+        lies: (s) => nearCold(s, 4.2, 1.7, wander(s, 12.7) * 3),
         body: [
           { shape: 'moss', share: 0.34, ramp: PAD, size: [0.6, 1] },
           { shape: 'leaves', share: 0.34, ramp: autumn ? HEATH_RED : HEATH, size: [0.6, 0.95] },
