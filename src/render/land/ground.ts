@@ -574,12 +574,15 @@ export class LandPainter {
       top = 0,
       tr = 0,
       tg = 0,
-      tb = 0;
+      tb = 0,
+      // what is all covered shows none of them
+      hidden = true;
     const from = forms ? land.forms!.under : 0;
     for (let q = layers.length - 1; q >= 0 && left > 0.01; q--) {
       const layer = layers[q];
       if (q === from - 1) {
         top = 1 - left;
+        hidden = false;
         [tr, tg, tb] = this.rimmed(r, g, b, rim);
         r = g = b = rim = 0;
         left = 1;
@@ -608,7 +611,7 @@ export class LandPainter {
       left -= w;
     }
     [out[0], out[1], out[2]] = this.rimmed(r, g, b, rim);
-    if (!forms || left > 0.01) return;
+    if (!forms || hidden) return;
     const { planes } = land.forms!,
       { u, v } = this,
       at = this.k * planes,
