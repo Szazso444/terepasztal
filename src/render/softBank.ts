@@ -16,7 +16,7 @@ const OWN = 0.16,
 const SPAN = 0.21,
   STEEP = 0.145;
 /** How far the edge wanders, in the mask's own measure. */
-const WANDER = 0.28;
+const WANDER = 0.22;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** The weights of the four tiles about a point `t` between the middle two (a cubic B-spline). */

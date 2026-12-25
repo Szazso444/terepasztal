@@ -28,7 +28,7 @@ import type { LandscapeMap } from '../landscapeModel';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
-import { rockiness } from './outcrop';
+import { cragsFor } from './crags';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
@@ -165,7 +165,7 @@ export const LOW_LAND: ReadonlySet<string> = new Set(
 );
 
 /** What stands out from far off: drawn in the far view too (riverBankView.ts). */
-export const FAR_LAND = /^land_plains\/(hedge|lime|willow|tree_young|fold)/;
+export const FAR_LAND = /^(land_plains\/(hedge|lime|willow|tree_young|fold)|land_stone\/crag_)/;
 
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
@@ -183,13 +183,6 @@ const MADE =
 
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
-/** What a plant may stand on. */
-const OPEN_LAND: ReadonlySet<number> = new Set([
-  Terrain.Grass,
-  Terrain.Hill,
-  Terrain.Rock,
-  Terrain.Mountain,
-]);
 const inside = (map: GameMap, x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -347,61 +340,6 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     }));
 }
 
-/** What grows at the foot of a cliff and along its top, by the climate; the high country's own up high. */
-const CLIFF_GREEN: Readonly<Record<number, readonly string[]>> = {
-    [Biome.Taiga]: ['banks/juniper', 'props/fern_1', 'banks/heather', 'props/bush_2'],
-  },
-  CLIFF_PLAIN = [
-    'banks/thornbush',
-    'banks/grass_tall',
-    'banks/ferns',
-    'props/bush_2',
-    'banks/shrub_white',
-  ],
-  CLIFF_HIGH = [
-    'land_stone/dwarf_pine',
-    'land_stone/alpine_rose',
-    'banks/fern',
-    'land_stone/pale_grass',
-  ];
-/** The plants of tile (x, y) beside a cliff (outcrop.ts): they stand clear of the rock itself. */
-function cliffPlants(map: GameMap, x: number, y: number): IslePiece[] {
-  const out: IslePiece[] = [],
-    level = levelAt(map, x, y),
-    climate = climateAtIndex(map, y * map.w + x),
-    wx = x + map.originX,
-    wy = y + map.originY,
-    list = level >= HIGH ? CLIFF_HIGH : (CLIFF_GREEN[climate] ?? CLIFF_PLAIN);
-  // nothing grows in the snow
-  if (level >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 1.5) return out;
-  for (const axis of [0, 1] as const)
-    for (const below of [true, false]) {
-      // the step above this tile, and the one before it
-      const sx = x - (below && !axis ? 1 : 0),
-        sy = y - (below && axis ? 1 : 0);
-      if (!inside(map, sx, sy) || !inside(map, sx + 1 - axis, sy + axis)) continue;
-      const rise = levelAt(map, sx, sy) - levelAt(map, sx + 1 - axis, sy + axis);
-      if (rise < 1 || rockiness(map, rise, { x: sx, y: sy, axis }) <= 0) continue;
-      const roll = (n: number) =>
-          hash2(wx * 5 + axis * 2 + n, wy * 5 + (below ? 1 : 0) - n, map.seed + 3091 + n),
-        many =
-          (below ? (rise > 1 ? 0.95 : 0.55) : rise > 1 ? 0.6 : 0.3) * (level >= HIGH ? 0.6 : 1);
-      for (let i = 0; i < 2; i++) {
-        if (roll(i) > many * (i ? 0.55 : 1)) continue;
-        const t = (roll(2 + i) - 0.5) * 0.8,
-          o = below ? -0.27 + 0.2 * roll(4 + i) : 0.06 + 0.12 * roll(4 + i);
-        out.push({
-          id: list[Math.floor(roll(6 + i) ** 1.4 * list.length)],
-          x: x + (axis ? t : o),
-          y: y + (axis ? o : t),
-          foam: false,
-          scale: 0.75 + 0.4 * roll(8 + i),
-          ...(roll(10 + i) < 0.5 && { flip: true }),
-        });
-      }
-    }
-  return out;
-}
 /** What people use, and how far round it, in tiles, the ground is worn. */
 const WORN: readonly [RegExp, number][] = [
   [/kiln|\/hut/, 1.15],
@@ -451,7 +389,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
 function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
   const book = bookAt(map, x, y),
-    green = OPEN_LAND.has(map.terrain[y * map.w + x]) ? cliffPlants(map, x, y) : [];
+    green = cragsFor(map, x, y, ctx);
   // on grassland most of the map's stones stay away, as they lie in heaps there
   if (
     map.terrain[y * map.w + x] !== Terrain.Forest &&

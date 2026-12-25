@@ -573,7 +573,7 @@ export function fallAt(
         smooth((ed + 0.08) / 0.05) *
         (1 - smooth((ed - reach * 0.4) / (reach * 0.6 + 0.02)));
       // most of it over the water itself: beside it the rock of the channel shows
-      spray(o, sx, sy, Math.min(1, dens) * (1 - 0.6 * smooth((ed + 0.01) / 0.05)), f.uo, L);
+      spray(o, sx, sy, Math.min(1, dens) * (1 - 0.97 * smooth((ed + 0.01) / 0.04)), f.uo, L);
     }
   } else {
     // over a far edge: the lip wanders up and down the river and bends over into white water
@@ -628,13 +628,17 @@ export function fallAt(
           Math.min(1, pool * (1 - pool) * 5) *
           smooth((n2(x * 13 + f.uo, y * 13 + 5) + 0.4 * n2(x * 29 + 3, y * 29 + 1) - 0.5) / 0.08) *
           (1 - water * 0.5);
-        white(o, L, rimFoam * 0.92);
+        white(o, L, rimFoam * 0.45);
       }
     }
     const pat = smooth(
       (0.7 * n2(across * 11 + f.uo, fa * 9 + 3) + 0.5 * n2(across * 27, fa * 21) - 0.5) / 0.09,
     );
-    white(o, L * (0.93 + 0.12 * n2(x * 15 + 5, y * 15)), dens * (0.12 + 0.72 * pat));
+    white(
+      o,
+      L * (0.93 + 0.12 * n2(x * 15 + 5, y * 15)),
+      dens * (0.06 + 0.7 * pat) * (0.25 + 0.75 * water),
+    );
   }
 }
 

@@ -23,6 +23,7 @@ import {
   type IslePiece,
 } from './isle';
 import { FAR_LAND, LOW_LAND, bookAt, placesFor } from './land/places';
+import { cragsNear } from './land/crags';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
@@ -302,7 +303,8 @@ export class RiverBanks {
     for (const i of this.crowded) {
       const x = i % map.w,
         y = Math.floor(i / map.w);
-      if (this.host.revealed(x, y) && bookAt(map, x, y)?.clear) this.build(x, y, map.props.has(i));
+      if (this.host.revealed(x, y) && (bookAt(map, x, y)?.clear || cragsNear(map, x, y)))
+        this.build(x, y, map.props.has(i));
     }
     this.crowded.clear();
   }
