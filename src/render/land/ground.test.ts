@@ -67,16 +67,16 @@ describe('the ground of the open land', () => {
     expect(FORMS.reduce((sum, f) => sum + f.share, 0)).toBeCloseTo(1);
   });
 
-  it('gives every biome two to four grounds in every season, each with rules and strokes that exist', () => {
+  it('gives every biome two to six grounds in every season, each with rules and strokes that exist', () => {
     const spot: Spot = {
-      ...{ wx: 3, wy: 4, form: 0, big: 0, mid: 0, small: 0, calm: 1 },
+      ...{ wx: 3, wy: 4, form: 0, big: 0, mid: 0, small: 0, calm: 1, trod: 0 },
       ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0, glade: 0 },
     };
     for (const [material, book] of LANDS)
       for (const season of SEASONS) {
         const { layers } = book(season);
         expect(layers.length, `${material}`).toBeGreaterThanOrEqual(2);
-        expect(layers.length, `${material}`).toBeLessThanOrEqual(5);
+        expect(layers.length, `${material}`).toBeLessThanOrEqual(6);
         layers.forEach((layer, q) => {
           if (q) expect(Number.isFinite(layer.lies?.(spot)), `${material} ${q}`).toBe(true);
           for (const uses of [layer.body ?? [], layer.finds ?? []]) {

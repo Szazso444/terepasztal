@@ -14,7 +14,7 @@ const edge = (s: PlaceSpot) => Math.min(1, s.grove * 3.4 + (s.wood ? 0.25 : 0));
 export const FOREST_PLACES: PlaceBook = {
   apart: 3,
   empty: 0.1,
-  room: (s) => s.open && !s.bank && s.wood < 6,
+  room: (s) => s.open && s.deep && !s.bank && s.wood < 6,
   places: [
     {
       name: 'charcoal burners',
@@ -187,17 +187,19 @@ export const FOREST_PLACES: PlaceBook = {
     },
     {
       of: [own('bracken'), own('bracken_rust'), own('bracken'), 'banks/ferns'],
+      // a bed of them: joined in its heart, of three sizes, single plants at its rim
       across: 5,
-      land: 0.36,
-      thick: 4,
-      size: [0.65, 1.05],
+      land: 0.3,
+      thick: 6,
+      size: [0.5, 1.2],
       where: (s) => (0.75 + edge(s)) * (inWood(s, 'beech') ? 0.15 : 0.9) - s.form * 0.4,
     },
     {
       of: [own('garlic'), 'banks/anemones', 'banks/bluebells', 'banks/foxgloves'],
       across: 6,
-      land: 0.1,
-      thick: 3.6,
+      land: 0.09,
+      thick: 6,
+      size: [0.5, 1.15],
       where: (s) => 0.6 - s.form,
     },
     {

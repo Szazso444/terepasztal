@@ -24,6 +24,7 @@ import {
 import { isTree } from '../assetScale';
 import type { BankContext } from '../riverBank';
 import type { IslePiece } from '../isle';
+import type { LandscapeMap } from '../landscapeModel';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
@@ -52,6 +53,8 @@ export interface PlaceSpot {
   grove: number;
   /** no wood stands close before it, on the camera's side, that would hide a place */
   open: boolean;
+  /** its climate goes on for three tiles on every side, so its ground is all its own */
+  deep: boolean;
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
@@ -208,7 +211,24 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
     ([dx, dy]) =>
       inside(map, x + dx, y + dy) && map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest,
   );
-  return { ...s, open, wx: x + map.originX, wy: y + map.originY, grove: trees / 48, level, bank };
+  const own = climateAtIndex(map, y * map.w + x),
+    deep = [-3, 3].every(
+      (d) =>
+        inside(map, x + d, y) &&
+        inside(map, x, y + d) &&
+        climateAtIndex(map, y * map.w + x + d) === own &&
+        climateAtIndex(map, (y + d) * map.w + x) === own,
+    );
+  return {
+    ...s,
+    open,
+    deep,
+    wx: x + map.originX,
+    wy: y + map.originY,
+    grove: trees / 48,
+    level,
+    bank,
+  };
 }
 
 /** What is known of a map's places by tile: the place whose middle it is, or null. */
@@ -269,6 +289,27 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       ...(p.scale && { scale: p.scale }),
       ...(p.flip && { flip: true }),
     }));
+}
+
+/** What people use, and how far round it, in tiles, the ground is worn. */
+const WORN: readonly [RegExp, number][] = [
+  [/kiln|\/hut/, 1.15],
+  [/woodcutter|spring|log_stack/, 0.95],
+  [/woodpile|bench|high_seat|sledge|handcart/, 0.7],
+];
+/**
+ * For the ground's painter: what has worn it, by the tile a place is the middle of. It has the
+ * tiles' levels apart from the map, in `levels`.
+ */
+export function wornBy(map: LandscapeMap, levels?: Uint8Array) {
+  const land = { ...map, ...(levels && { generatedLevel: levels }) } as unknown as GameMap;
+  return (x: number, y: number) => {
+    if (climateAtIndex(land, y * land.w + x) !== Biome.Forest) return [];
+    return (placeAt(land, x, y) ?? []).flatMap((p) => {
+      const r = WORN.find(([of]) => of.test(p.id))?.[1];
+      return r ? [{ x: p.x, y: p.y, r }] : [];
+    });
+  };
 }
 
 /** What the drifts and places set on tile (x, y). */

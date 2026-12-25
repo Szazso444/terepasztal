@@ -228,7 +228,12 @@ const RUSSET: Ramp = [
 const heads = (bloom: RGB): Ramp => [[34, 60, 34], [76, 106, 48], [136, 154, 70], bloom];
 /** A path the deer have trodden, 1 on it: along it moss and grass give way to leaves and earth. */
 const trail = (s: Spot) =>
-  Math.max(0, 1 - Math.abs(surfaceNoise(s.wx / 8.5 + 2.1, s.wy / 8.5 - 6.3, 3331) - 0.5) / 0.032);
+  s.glade < 0.2
+    ? 0
+    : Math.max(
+        0,
+        1 - Math.abs(surfaceNoise(s.wx / 8.5 + 2.1, s.wy / 8.5 - 6.3, 3331) - 0.5) / 0.032,
+      );
 /** How far out in the open it lies, 0 at the foot of a wood to 1 three tiles from it. */
 const out = (s: Spot) => Math.max(0, 1 - s.wood * 5);
 /** How much of the point lies under trees, 0 to 1. */
@@ -393,6 +398,21 @@ export const forest: LandBook = (season) => {
           },
           { shape: 'velvet', share: 0.05, ramp: MOSS, size: [0.8, 1.2], gather: 3 },
         ],
+      },
+      {
+        // bare earth: along the deer's paths, and worn wide where people work
+        surface: Material.Bank,
+        tone: autumn ? [140, 112, 72] : [142, 116, 78],
+        grain: 0.4,
+        rim: -0.7,
+        fray: 1.5,
+        lies: (s) => Math.max(s.trod * 2.2 - 0.62, trail(s) * 0.9 - 0.62) + s.small * 0.22,
+        body: [
+          { shape: 'leafmat', share: 0.1 * more, ramp: oak, size: [0.5, 0.8] },
+          { shape: 'pebbles', share: 0.05, ramp: STONES, size: [0.4, 0.7] },
+          { shape: 'herb', share: 0.03, ramp: GREEN, size: [0.5, 0.7] },
+        ],
+        finds: [{ shape: 'twig', share: 0.16, ramp: WOOD, size: [0.6, 1] }],
       },
     ],
   };
