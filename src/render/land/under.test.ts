@@ -35,6 +35,20 @@ describe('what ties a tree to its ground', () => {
     expect(underOf(dry, 'summer', 'props/oak_1', 10, 9, 40)).toEqual([]);
   });
 
+  it('keeps a ring of uncut grass in a mown parcel, but not where a wood stands in it', () => {
+    const map = field(),
+      ringed = (x: number, y: number) =>
+        underOf(map, 'summer', 'land_forest/oak_c', x, y, 40).some((p) => /uncut/.test(p.key)),
+      tiles = Array.from({ length: 900 }, (_, i) => [i % 30, Math.floor(i / 30)]),
+      mown = tiles.filter(([x, y]) => ringed(x, y));
+    expect(mown.length).toBeGreaterThan(0);
+    for (const [x, y] of mown) {
+      map.terrain[y * 30 + x] = Terrain.Forest;
+      expect(ringed(x, y)).toBe(false);
+      map.terrain[y * 30 + x] = Terrain.Grass;
+    }
+  });
+
   it('goes wherever its tree goes: hidden, moved and dropped with it', () => {
     const atlas = {
         has: () => true,

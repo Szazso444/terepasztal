@@ -159,9 +159,12 @@ export function underOf(
     wy = Math.round((y + map.originY) * 16),
     roll = (k: number) => hash2(wx + k, wy - k * 3, map.seed + 5601),
     out: UnderPiece[] = [];
-  // a tree in a meadow under the scythe keeps the grass at its foot
+  // a tree in a meadow under the scythe keeps the grass at its foot; nobody mows in a wood
   const tree = TREE.test(key),
-    ring = tree && !!parcelAt(map.seed, x + map.originX, y + map.originY, -0.4);
+    ring =
+      tree &&
+      map.terrain[i] !== Terrain.Forest &&
+      !!parcelAt(map.seed, x + map.originX, y + map.originY, -0.4);
   if (even && foot.pool) {
     const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1));
     out.push({
