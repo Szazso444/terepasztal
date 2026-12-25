@@ -344,12 +344,14 @@ async function picture(args: string[]) {
           });
         }
         for (const p of scatterFor(map, x, y, ctx)) {
-          const wood = grownAt(p);
+          if ((places as Any).lonely?.(map, x, y, p)) continue;
+          const wood = grownAt(p),
+            field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           things.push({
-            key: wood?.key ?? `props/${p.kind}_${p.variant}`,
+            key: field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
             y: y + p.oy,
-            s: (isTree(p.kind) ? TREE_SCALE : 1) * (wood?.size ?? 1),
+            s: field?.sy ?? (isTree(p.kind) ? TREE_SCALE : 1) * (wood?.size ?? 1),
             flip: wood?.flip,
           });
         }

@@ -5,6 +5,7 @@ import { WOOD_MANTLE } from './forest';
 
 /** Off the parcels, the flower meadows and the paths, where a group has room. */
 const roomy = (s: PlaceSpot) =>
+  s.open &&
   !parcelAt(s.seed, s.wx, s.wy, 1.6) &&
   bloomAt(s.seed, s.wx, s.wy).deep < 0.1 &&
   pathAt(s.seed, s.wx, s.wy) > 1.1;
@@ -260,13 +261,13 @@ export const PLAINS_PLACES: PlaceBook = {
       size: [0.9, 1.3],
       where: (s) => (s.wood ? 0.8 : 0),
     },
-    // stones at the foot of rock
+    // stones come down from rock, half sunk in the grass, a few heaps with none between
     {
-      of: ['banks/rock_s', 'banks/boulder', 'banks/pair', 'banks/stones_flower'],
-      mixed: true,
-      across: 5,
-      land: 0.4,
-      thick: 1.8,
+      of: ['land_plains/fieldstones'],
+      across: 3.2,
+      land: 0.16,
+      thick: 2.2,
+      size: [0.55, 1.15],
       where: (s) => (s.stone ? 1 : 0),
     },
   ],

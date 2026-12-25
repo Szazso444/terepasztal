@@ -175,13 +175,13 @@ export class Wildlife {
   }
 
   /** Whether an animal of `kind` may stand at world tile point (x, y) now. */
-  private open(kind: GroupKind, x: number, y: number) {
+  private open(kind: GroupKind, x: number, y: number, shy = true) {
     const tx = Math.round(x) - this.land.originX,
       ty = Math.round(y) - this.land.originY;
     return (
       walkable(this.land, kind, tx, ty) &&
       this.ground.clear(tx, ty) &&
-      !this.ground.people?.(tx, ty) &&
+      !(shy && this.ground.people?.(tx, ty)) &&
       (kind === 'ducks' || this.level(x - this.land.originX, y - this.land.originY))
     );
   }
@@ -200,7 +200,8 @@ export class Wildlife {
     const x = home.x - this.land.originX,
       y = home.y - this.land.originY;
     return (
-      this.open(home.kind, home.x, home.y) &&
+      // the middle may lie by a hut: each animal then keeps to the ground beyond
+      this.open(home.kind, home.x, home.y, false) &&
       this.clearRound(x, y, home.kind === 'ducks' ? 1 : 2) &&
       !this.townNear(x, y, 4)
     );
