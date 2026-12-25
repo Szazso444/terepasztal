@@ -3,12 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AtlasImage, PageSource } from './atlas';
 import type { BitmapSheets } from './bitmapSheets';
 import { DROP_AFTER_MS, STANDIN_LEVEL, VIEW_MARGIN } from './residency';
-import {
-  APPLY_BUDGET_MS,
-  IN_VIEW_BUDGET_MS,
-  SHEETS_AHEAD,
-  VehicleTextures,
-} from './vehicleTextures';
+import { APPLY_BUDGET_MS, LOAD_BUDGET_MS, SHEETS_AHEAD, VehicleTextures } from './vehicleTextures';
 
 /** the finest level each source has on the card */
 const levels = new Map<TextureSource, number>();
@@ -31,7 +26,7 @@ interface Sheets {
 }
 
 function setup({
-  cost = IN_VIEW_BUDGET_MS + 1,
+  cost = LOAD_BUDGET_MS + 1,
   filter = 'nearest',
   width = 4096,
   height = 4096,
@@ -123,17 +118,22 @@ describe('the loading of vehicle sheets', () => {
     expect(levelsOf(await far)).toEqual([STANDIN_LEVEL]);
   });
 
-  it('applies in one frame as many as fit its time, more of them for what is in view', async () => {
-    for (const [tile, count] of [
-      [0, 3],
-      [500, 1],
-    ]) {
-      const { made, frame, load } = setup({ cost: IN_VIEW_BUDGET_MS / 2 - 4 });
-      void load('a', files('a', 4));
-      await frame({ a: tile });
-      await frame({ a: tile });
-      expect(made).toHaveLength(count);
-    }
+  it('applies in one frame as many as fit its time', async () => {
+    const { made, frame, load } = setup({ cost: LOAD_BUDGET_MS / 2 - 4 });
+    void load('a', files('a', 5));
+    await frame({ a: 0 });
+    await frame({ a: 0 });
+    expect(made).toHaveLength(3);
+  });
+
+  it('gives a sheet that is only drawn again less of a frame than one that is missing', async () => {
+    const { textures, made, frame, load } = setup({ cost: APPLY_BUDGET_MS + 1 });
+    const pages = load('a', files('a', 3));
+    for (let i = 0; i < 3; i++) await frame({ a: 0 });
+    for (const p of (await pages) as PageSource[]) textures.defer(p.source, () => {}, false);
+    await frame({ a: 0 });
+    await frame({ a: 0 });
+    expect(made).toHaveLength(4);
   });
 
   it('holds only so many prepared, and as many again for what comes into view', async () => {
@@ -193,7 +193,7 @@ describe('sheets that go up from bitmaps', () => {
         return {
           step: () => {
             put.push(id);
-            world.wait(IN_VIEW_BUDGET_MS + 1);
+            world.wait(LOAD_BUDGET_MS + 1);
             return --left === 0;
           },
           draw: () => {

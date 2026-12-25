@@ -29,8 +29,11 @@ export const SHEETS_AHEAD = 4;
  * (ms). A step is a sheet, or a strip of one.
  */
 export const APPLY_BUDGET_MS = 8;
-/** The same while the sheet in hand is of a vehicle in view, which the player waits for (ms). */
-export const IN_VIEW_BUDGET_MS = 32;
+/**
+ * The same while the sheet in hand is of a vehicle not drawn at all until it is in: the loading of a
+ * game is over sooner, at fewer frames a second meanwhile (ms).
+ */
+export const LOAD_BUDGET_MS = 32;
 /** Cuts of sheets that are finer than needed done in one frame; a cut is a copy on the card. */
 const CUTS_A_FRAME = 4;
 
@@ -224,21 +227,21 @@ export class VehicleTextures implements PagePager {
   step() {
     this.cut();
     const start = this.now();
-    for (let inView = this.applyNext(); inView !== null; inView = this.applyNext())
-      if (this.now() - start >= (inView ? IN_VIEW_BUDGET_MS : APPLY_BUDGET_MS)) break;
+    for (let work = this.applyNext(); work !== null; work = this.applyNext())
+      if (this.now() - start >= (work === 'load' ? LOAD_BUDGET_MS : APPLY_BUDGET_MS)) break;
     this.fetchAhead();
   }
 
   /**
-   * Draw a waiting resident sheet, or take a step with the most urgent prepared one. Returns whether
-   * that one's vehicle is in view, or null when there was nothing to do.
+   * Draw a waiting resident sheet, or take a step with the most urgent prepared one. Returns the
+   * kind of work it was, or null when there was none.
    */
-  private applyNext(): boolean | null {
+  private applyNext(): Candidate['work'] | null {
     for (const [target, draw] of this.redraws) {
       this.redraws.delete(target);
       if (target.destroyed) continue;
       draw();
-      return false;
+      return 'redraw';
     }
     const item = this.uploading ?? this.nextReady();
     if (!item) return null;
@@ -246,12 +249,12 @@ export class VehicleTextures implements PagePager {
     // gone while its strips went up
     if (!now) {
       this.settle(item);
-      return false;
+      return 'redraw';
     }
-    if (item.bitmap && this.bitmaps && !this.putUp(item)) return now.inView;
+    if (item.bitmap && this.bitmaps && !this.putUp(item)) return now.work;
     this.apply(item);
     this.settle(item);
-    return now.inView;
+    return now.work;
   }
 
   /** The most urgent of the prepared sheets still wanted; the others are given up. */
