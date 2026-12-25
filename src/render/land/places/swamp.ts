@@ -63,6 +63,7 @@ export const SWAMP_PLACES: PlaceBook = {
         { id: at('cattail'), x: 0.12, y: -0.55 },
         { id: at('duckweed'), x: 0.4, y: 0.5, scale: 0.8 },
         { id: at('traps'), x: 0.62, y: -0.3, odds: 0.5 },
+        { id: at('frog'), x: -0.1, y: 0.55, odds: 0.7 },
       ],
     },
     {
@@ -95,7 +96,7 @@ export const SWAMP_PLACES: PlaceBook = {
       pieces: [
         { id: at('alder'), x: 0, y: 0, scale: 1.1 },
         { id: at('alder'), x: 0.75, y: -0.45, scale: 0.92, flip: true },
-        { id: at('alder'), x: -0.5, y: 0.7, scale: 0.8, odds: 0.7 },
+        { id: at('cypress'), x: -0.5, y: 0.7, scale: 0.9, odds: 0.7 },
         { id: at('roots'), x: 0.5, y: 0.42 },
         { id: at('marigold'), x: -0.42, y: 0.1 },
         { id: at('stump_fungi'), x: 0.2, y: 0.85, odds: 0.6 },
