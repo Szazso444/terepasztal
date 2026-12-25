@@ -109,6 +109,11 @@ const MOSS: Ramp = [
     [128, 78, 34],
     [192, 130, 58],
   ],
+  GOLD: Ramp = [
+    [66, 56, 28],
+    [140, 114, 50],
+    [200, 170, 88],
+  ],
   STRAW: Ramp = [
     [76, 62, 36],
     [158, 128, 66],
@@ -195,7 +200,7 @@ export interface Lie {
   small: number;
 }
 /** How low the ground lies, its hummocks left out: above 0 water stands between them. */
-export const low = (s: Lie) => Math.min(0.8, 0.72 - s.big * 0.22 - s.mid * 0.62 - s.small * 0.34);
+export const low = (s: Lie) => Math.min(0.6, 0.62 - s.big * 0.22 - s.mid * 0.62 - s.small * 0.34);
 /** How deep the water is at a point, tiles of land left out: above 0 it is open. */
 export const depth = (s: Lie, wx: number, wy: number) => low(s) - hummock(wx, wy) * 1.3;
 
@@ -205,7 +210,7 @@ const open = (s: Spot, more: number) =>
     (depth(s, s.wx, s.wy) + more) * 2,
     (s.calm - 0.72) * 5,
     (0.4 - s.water) * 6,
-    (s.marsh - 0.25) * 6,
+    (s.marsh - 0.42) * 5,
   );
 /** Where a raft of duckweed floats. */
 const raft = (s: Spot) => s.mid * 0.8 - s.small * 0.7;
@@ -219,20 +224,26 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
   const autumn = season === 'autumn',
     spring = season === 'spring',
     more = FULL[season],
-    grass = autumn ? RUST : spring ? STRAW : SEDGE;
+    grass = autumn ? GOLD : spring ? STRAW : SEDGE;
   return [
     {
       // bog moss
       surface: Material.Swamp,
-      tone: autumn ? [98, 84, 40] : [82, 92, 40],
+      tone: autumn ? [88, 84, 40] : [82, 92, 40],
       grain: 0.6,
       blades: 0.4,
       body: [
         ...bank,
         { shape: 'moss', share: 0.34, ramp: MOSS, size: [0.6, 1.3], gather: 1.7 },
         { shape: 'moss', share: 0.16, ramp: DEEP, size: [0.7, 1.2], gather: 2.4 },
-        { shape: 'moss', share: 0.1, ramp: RUST, size: [0.5, 0.9], gather: 1.1 },
-        { shape: 'sward', share: 0.24, ramp: autumn ? RUST : MOSS, size: [0.8, 1.2] },
+        {
+          shape: 'moss',
+          share: autumn ? 0.18 : 0.1,
+          ramp: RUST,
+          size: [0.5, 0.9],
+          gather: 1.1,
+        },
+        { shape: 'sward', share: 0.24, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.2] },
       ],
       finds: [
         { shape: 'tuft', share: 0.24, ramp: grass, size: [0.8, 1.2], gather: 2 },
@@ -242,7 +253,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // sedge on the rises and on the tops of the hummocks
       surface: Material.Grass,
-      tone: autumn ? [146, 104, 48] : spring ? [138, 122, 60] : [130, 124, 50],
+      tone: autumn ? [122, 104, 48] : spring ? [138, 122, 60] : [130, 124, 50],
       grain: 0.5,
       blades: 0.9,
       rim: 0.8,
@@ -284,7 +295,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       lies: (s) => open(s, more),
       body: [{ shape: 'sheen', share: 0.17, ramp: SKY, size: [0.7, 1.3], gather: 1.5 }],
       finds: [
-        { shape: 'hassock', share: 0.2, ramp: autumn ? RUST : SEDGE, size: [0.6, 1.05] },
+        { shape: 'hassock', share: 0.27, ramp: autumn ? GOLD : SEDGE, size: [0.6, 1.05] },
         { shape: 'pads', share: spring ? 0.08 : 0.2, ramp: PADS, size: [0.8, 1.1], gather: 2.2 },
       ],
     },
@@ -306,7 +317,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         },
       ],
       finds: [
-        { shape: 'hassock', share: 0.14, ramp: autumn ? RUST : SEDGE, size: [0.6, 1] },
+        { shape: 'hassock', share: 0.14, ramp: autumn ? GOLD : SEDGE, size: [0.6, 1] },
         { shape: 'pads', share: 0.1, ramp: PADS, size: [0.8, 1.1] },
       ],
     },

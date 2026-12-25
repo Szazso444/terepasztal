@@ -45,8 +45,7 @@
         "marigold": [816, 584, 976, 720],
         "log_rotten": [16, 808, 244, 980],
         "stump_fungi": [292, 804, 476, 988],
-        "roots": [528, 804, 752, 988],
-        "duckweed": [784, 836, 1010, 968]
+        "roots": [528, 804, 752, 988]
       },
       "pieces": [
         ["alder", 44, 0.1, "tall"],
@@ -63,14 +62,23 @@
         ["marigold", 10, 0.18, "small"],
         ["log_rotten", 31, 0.26, "small"],
         ["stump_fungi", 19, 0.2, "small"],
-        ["roots", 22, 0.24, "small"],
-        ["duckweed", 24, 0.26, "small"]
+        ["roots", 22, 0.24, "small"]
       ]
+    },
+    {
+      "file": "plants-a1.png",
+      "cells": 4,
+      "boxes": {
+        "duckweed": [784, 836, 1010, 968]
+      },
+      "pieces": [["duckweed", 24, 0.26, "small"]]
     },
     {
       "file": "../land-birds/air-a1.png",
       "cells": 4,
-      "boxes": { "dragonfly": [790, 832, 1002, 984] },
+      "boxes": {
+        "dragonfly": [790, 832, 1002, 984]
+      },
       "pieces": [["dragonfly", 7, 0.38, "tall"]]
     }
   ]

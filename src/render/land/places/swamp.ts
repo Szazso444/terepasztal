@@ -14,6 +14,8 @@ const water = (s: PlaceSpot) => depth(s, s.wx, s.wy) > 0.05;
 const wet = (s: PlaceSpot) => low(s) > 0.15;
 /** 1 along the edge of the water, 0 out on it and on dry ground. */
 const edge = (s: PlaceSpot) => Math.max(0, 1 - Math.abs(low(s) - 0.18) / 0.4);
+/** 1 in the water and along it, 0 on dry ground. */
+const drowned = (s: PlaceSpot) => Math.max(0, Math.min(1, low(s) * 2.5 + 0.4));
 const shore = (s: PlaceSpot) => s.water > 0;
 
 export const SWAMP_PLACES: PlaceBook = {
@@ -26,8 +28,8 @@ export const SWAMP_PLACES: PlaceBook = {
       fits: (s) => wet(s) && !shore(s),
       pieces: [
         { id: at('hut'), x: 0, y: 0 },
-        { id: at('walk_y'), x: -0.12, y: 0.86 },
-        { id: at('walk_y'), x: -0.12, y: 1.56 },
+        { id: at('walk_y'), x: -0.12, y: 0.76 },
+        { id: at('walk_y'), x: -0.12, y: 1.46 },
         { id: at('lantern'), x: 0.32, y: 1.3 },
         { id: at('traps'), x: 0.75, y: 0.5 },
         { id: at('cattail_wide'), x: 0.6, y: -0.35 },
@@ -141,11 +143,11 @@ export const SWAMP_PLACES: PlaceBook = {
     // belts of reed along the water, all of a belt one way
     {
       of: [at('reeds_belt'), at('reeds_long')],
-      across: 5,
-      land: 0.42,
-      thick: 3,
-      size: [0.8, 1.05],
-      where: (s) => edge(s) * 1.3,
+      across: 4,
+      land: 0.44,
+      thick: 3.4,
+      size: [0.8, 1.1],
+      where: drowned,
     },
     {
       of: [at('cattail_wide'), at('cattail')],
