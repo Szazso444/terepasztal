@@ -18,7 +18,8 @@ import type { WaterPart } from './parts';
 const DRIFT_FOR = 7,
   DRIFT = 0.2;
 
-/** r the frost a point closes at, g and b the way a river runs (0.5 none), a 1 on a river. */
+/** r the frost a point closes at, g and b the way a river runs (0.5 none), a the way a tug keeps
+ * open (`writeLane`). */
 export function icePixels(map: LandscapeMap): Uint8Array {
   const { w, h, terrain, flowDir } = map,
     needs = iceOf(map as GameMap),
@@ -44,10 +45,16 @@ export function icePixels(map: LandscapeMap): Uint8Array {
       out[o] = need;
       out[o + 1] = dir ? 128 + 127 * DIR_DX[(dir - 1) as Dir] : 128;
       out[o + 2] = dir ? 128 + 127 * DIR_DY[(dir - 1) as Dir] : 128;
-      out[o + 3] = dir ? 255 : 0;
     }
   return out;
 }
+
+/** Puts the tugs' ways (lane.ts) into the picture's a, or takes them out. */
+export function writeLane(pixels: Uint8Array, lane: Uint8Array | null) {
+  for (let i = 0; i * 4 < pixels.length; i++) pixels[i * 4 + 3] = lane?.[i] ?? 0;
+}
+/** The way each picture has in it. */
+const written = new WeakMap<TextureSource, Uint8Array | null>();
 
 const picture = (resource: Uint8Array, width: number, height: number) =>
   new BufferImageSource({
@@ -62,6 +69,12 @@ const picture = (resource: Uint8Array, width: number, height: number) =>
   });
 
 const f = (n: number) => n.toFixed(5);
+/** How open a tug keeps the water here: along its way, ragged at the sides. */
+const LANE = `
+float iceLane(in Water w, vec4 lie) {
+  if (lie.a <= 0.0) return 0.0;
+  return near01(0.36, 0.52, lie.a + (noiseAt(w.at, 5.0).g - 0.5) * 0.30);
+}`;
 /** How far the frost is past what the point needs: what both passes read. */
 const PAST = `
 float icePast(in Water w, out vec4 lie) {
@@ -91,21 +104,30 @@ export const ice: WaterPart = {
     s.resource = icePixels(map);
     s.resize(map.w, map.h);
     s.update();
+    written.delete(s);
   },
-  update(frame, u) {
+  update(frame, u, pictures) {
+    const s = pictures?.uIceNeed as BufferImageSource | undefined,
+      lane = frame.ice.lane ?? null;
+    if (s && (written.get(s) ?? null) !== lane) {
+      writeLane(s.resource as Uint8Array, lane);
+      s.update();
+      written.set(s, lane);
+    }
     const v = u.uIce as Float32Array;
     v[0] = frame.ice.frost;
     v[1] = frame.ice.thaw;
     v[2] = frame.ice.snow;
     (u.uIceRinks as Float32Array).set(frame.ice.rinks);
   },
-  mutes: `${PAST}
+  mutes: `${PAST}${LANE}
 float iceMutes(in Water w) {
   if (uIce.x <= 0.0) return 0.0;
   vec4 lie;
-  return near01(0.0, 0.10, icePast(w, lie));
+  float past = icePast(w, lie);
+  return near01(0.0, 0.10, past) * (1.0 - iceLane(w, lie));
 }`,
-  glsl: `${PAST}
+  glsl: `${PAST}${LANE}
 // plates of ice: r the distance to the gap round the plate, g its own number, b how it faces the light
 vec3 icePlates(vec2 p, float tight) {
   vec2 c = floor(p), to = vec2(0.0);
@@ -159,6 +181,9 @@ void ice(inout Water w) {
   if (past < -0.45) return;
   // in a thaw it comes apart into plates again before it goes, the thickest last
   float shut = near01(0.05, 0.17, past) * (1.0 - thaw * near01(0.62, 0.34, past));
+  // a tug's way is open water with what it broke adrift in it
+  float lane = iceLane(w, lie);
+  shut *= 1.0 - lane;
   vec3 pale = mix(vec3(0.74, 0.86, 0.90), vec3(0.90, 0.95, 0.98), uIce.z);
   if (shut < 1.0) {
     // before it freezes the water is dark, heavy and dull
@@ -168,6 +193,8 @@ void ice(inout Water w) {
     float runs = min(1.0, length(flow)) * near01(0.2, 0.7, w.river);
     float keep = near01(-0.14, 0.12, past) * 0.92 + thaw * 0.12 * near01(-0.2, 0.05, past);
     float gap = mix(0.20, 0.02, near01(0.0, 0.16 + 0.34 * thaw, past));
+    keep = mix(keep, min(keep, 0.34), lane);
+    gap = mix(gap, 0.22, lane);
     if (runs > 0.05) {
       // plates adrift: two sheets that go with the river, each fading in as the other goes
       float drift = near01(-0.42, -0.02, past) * (0.76 + 0.16 * thaw);
