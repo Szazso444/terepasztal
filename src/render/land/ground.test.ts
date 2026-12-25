@@ -69,7 +69,19 @@ describe('the ground of the open land', () => {
 
   it('gives every biome two to ten grounds in every season, each with rules and strokes that exist', () => {
     const spot: Spot = {
-      ...{ seed: 5, wx: 3, wy: 4, form: 0, big: 0, mid: 0, small: 0, calm: 1, oasis: 9, high: 0 },
+      ...{
+        seed: 5,
+        wx: 3,
+        wy: 4,
+        form: 0,
+        big: 0,
+        mid: 0,
+        small: 0,
+        calm: 1,
+        room: 1,
+        oasis: 9,
+        high: 0,
+      },
       ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0 },
     };
     for (const [material, book] of LANDS)

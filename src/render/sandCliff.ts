@@ -152,7 +152,7 @@ export function sandSheet(wx: number, wy: number, c: number) {
 /** How deep the wall lies under a drift at world point (wx, wy): 0 free, 1 buried. */
 export const buried = (wx: number, wy: number) => unit((sandSheet(wx, wy, DRIFT) - 0.76) / 0.1);
 /** How far a drift that does not bury the wall has climbed it: 0 to 1, long before it is `buried`. */
-const climbs = (wx: number, wy: number) => unit((sandSheet(wx, wy, DRIFT) - 0.42) / 0.34);
+const climbs = (wx: number, wy: number) => unit((sandSheet(wx, wy, DRIFT) - 0.37) / 0.36);
 
 /**
  * The height, in world px, at (u, v) of the cell between the centres of four tiles of levels `a`
@@ -184,10 +184,15 @@ export function sandHeight(
     tone = sandSheet(wx, wy, TONE),
     // the cap has broken off some blocks, and the base runs out further before others
     cap = tone > 0.68 ? -BROKEN * unit((tone - 0.68) / 0.03) : 0;
-  let sum = 0;
+  const high = climbs(wx, wy);
+  let sum = 0,
+    fill = 0;
   for (let l = lo + 1; l <= hi; l++) {
-    const share =
-      (a >= l ? p : 0) + (b >= l ? q : 0) + (c >= l ? r : 0) + (d >= l ? s : 0) + out + 0.5 * SLOPE;
+    // the share of the cell's corners that stand this high: 0.5 is the middle between two centres
+    const even = (a >= l ? p : 0) + (b >= l ? q : 0) + (c >= l ? r : 0) + (d >= l ? s : 0),
+      share = even + out + 0.5 * SLOPE;
+    // the drift's own long slope, which leaves only the upper part of the wall bare
+    if (high > 0) fill += unit((even - 0.5 + 0.3 * high) / 0.8 + 0.5) * unit(even / 0.22) * high;
     for (let n = 0; n < 3; n++) {
       const t = (share + LAYERS[n][1] * (n ? 1 : 0.3 + 1.4 * tone) + (n === 2 ? cap : 0)) / SLOPE;
       sum += LAYERS[n][0] * (t >= 1 ? 1 : t > 0 ? t : 0);
@@ -198,7 +203,7 @@ export function sandHeight(
     short = (a * p + b * q + c * r + d * s) * step - wall;
   let z = wall;
   if (short > 0) {
-    const up = climbs(wx, wy),
+    const up = high,
       from = (1.5 + 5 * tone) * (1 - up),
       lies = unit((short - from) / 2.5) * (1 - up);
     z += Math.min(
@@ -207,13 +212,7 @@ export function sandHeight(
         lies * LUMP * sandSheet(wx, wy, STONES),
     );
   }
-  const high = climbs(wx, wy);
-  if (high > 0) {
-    // the drift's own long slope, which leaves only the upper part of the wall bare
-    const ramp = (a * p + b * q + c * r + d * s - lo) / (hi - lo),
-      fill = unit((ramp - 0.5 + 0.3 * high) / 0.8 + 0.5) * unit(ramp / 0.22) * high;
-    z = Math.max(z, (lo + (hi - lo) * fill) * step);
-  }
+  if (high > 0) z = Math.max(z, (lo + fill) * step);
   return drift > 0 ? z + (soft - z) * drift : z;
 }
 /** The farthest a layer reaches from the line between two tiles. */

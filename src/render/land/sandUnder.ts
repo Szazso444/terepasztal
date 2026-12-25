@@ -6,6 +6,8 @@
 import { hash2 } from '../../engine/rng';
 import type { Season } from '../../sim/weather';
 import type { GameMap } from '../../world/tiles';
+import { waterNear } from './desertProps';
+import { oasesIn } from './oases';
 import type { UnderPiece } from './under';
 
 /** Which pictures have one, how wide it is against the picture, and world px below the foot it lies. */
@@ -26,6 +28,15 @@ const TINT: Readonly<Record<Season, number>> = {
   winter: 0xe4e6ec,
 };
 
+/** The grass by the water: in the shade, and the blades at a foot; and those further off. */
+const GREEN: Readonly<Record<Season, readonly [number, number]>> = {
+    spring: [0x587a36, 0x93b04a],
+    summer: [0x5a6c32, 0x98a24a],
+    autumn: [0x6a6a32, 0xa99a4c],
+    winter: [0x6b7350, 0xb0a272],
+  },
+  STRAW = 0xd2b874;
+
 export function sandUnder(
   map: GameMap,
   season: Season,
@@ -41,6 +52,27 @@ export function sandUnder(
     b = Math.round((y + map.originY) * 16),
     roll = (k: number) => hash2(a + k, b - 3 * k, map.seed + 4501),
     k = (Math.max(13, Math.min(58, width * heap[1])) / WIDE) * (0.92 + 0.2 * roll(1));
+  const tx = Math.round(x),
+    ty = Math.round(y),
+    near = waterNear(map, tx, ty);
+  // in the green by the water it stands in the shade of its own leaves, with grass at its foot
+  if (near <= 2 || oasesIn(map, tx, ty, tx, ty, 1.5).length) {
+    const wide = Math.max(12, Math.min(44, width * heap[1])),
+      [pool, blades] = GREEN[season],
+      side = roll(3) < 0.5 ? -1 : 1;
+    return [
+      {
+        ...{ key: `land_under/pool_${Math.floor(roll(4) * 3)}`, dx: width * 0.12, dy: 0.5 },
+        ...{ sx: (side * wide * 1.5) / 60, sy: (wide * 1.35) / 60 },
+        ...{ tint: pool, alpha: near === 2 ? 0.34 : 0.55, flat: true },
+      },
+      {
+        ...{ key: `land_under/skirt_${Math.floor(roll(5) * 2)}`, dx: 0, dy: 1.4 },
+        ...{ sx: (side * wide) / 50, sy: Math.max(0.36, Math.min(0.6, wide / 50)) },
+        ...{ tint: near === 2 ? STRAW : blades, alpha: 1, flat: false },
+      },
+    ];
+  }
   return [
     {
       ...{ key: `land_desert/heap_${Math.floor(roll(2) * 3)}`, dx: width * 0.02, dy: heap[2] },

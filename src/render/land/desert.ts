@@ -222,7 +222,8 @@ function forms(season: Season): Forms {
     survey(s, out) {
       const d = at(s),
         free = open(s);
-      out[DUNES] = d.dunes * free;
+      // no scrap of a dune on a small flat between steps
+      out[DUNES] = d.dunes * free * step((s.room - 0.36) / 0.2);
       out[BEND] = bendAt(s.wx, s.wy);
       // it runs out in the green land and before a level
       out[WADI] = d.wadi;
@@ -318,9 +319,10 @@ function forms(season: Season): Forms {
       // the crest itself: a bright edge before the shade
       if (great.crest <= 0) {
         const line = 1 + great.crest / (0.025 + 0.06 * great.height);
-        if (line > 0) toward(color, sand.crest, unit(great.height * 1.6) * 0.95 * unit(line * 1.8));
+        if (line > 0)
+          toward(color, sand.crest, unit(great.height * 2 - 0.3) * 0.95 * unit(line * 1.8));
       } else if (great.crest < 0.02)
-        toward(color, sand.crest, unit(great.height * 1.6) * 0.95 * (1 - great.crest / 0.02));
+        toward(color, sand.crest, unit(great.height * 2 - 0.3) * 0.95 * (1 - great.crest / 0.02));
     },
   };
 }
@@ -438,7 +440,7 @@ export const desert: LandBook = (season) => {
       {
         // the wet earth round it, grown over with reeds
         surface: Material.Forest,
-        tone: cold ? [112, 100, 66] : [92, 98, 48],
+        tone: cold ? [100, 88, 58] : [78, 78, 42],
         grain: 0.5,
         rim: -0.4,
         lies: (s) => (0.98 - at(s).oasis) * 2.4,

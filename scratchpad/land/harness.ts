@@ -460,7 +460,7 @@ async function picture(args: string[]) {
     things.push(...grown.map((t) => ({ ...t, x: t.x + 1e-4 })));
     for (const q of things) {
       if (q.key.startsWith('land_under')) continue;
-      if (!q.key.includes('lime')) draw(`${q.key}_shade`, q);
+      if (!q.key.includes('lime')) draw(`${q.key}_shade`, { ...q, flip: false });
       if (q.key.startsWith('dressing/') && frame(q.key))
         draw('dressing/shadow_soft', { ...q, s: frame(q.key).w / frame('dressing/shadow_soft').w });
     }

@@ -47,8 +47,8 @@ function fitsAt(map: LandscapeMap, k: Known, x: number, y: number) {
       }
   }
   // no tree of the map's own stands where its water would be
-  for (let dy = -1; dy <= 1 && fits; dy++)
-    for (let dx = -1; dx <= 1 && fits; dx++)
+  for (let dy = -LEVEL; dy <= LEVEL && fits; dy++)
+    for (let dx = -LEVEL; dx <= LEVEL && fits; dx++)
       fits = hash2(x + dx + map.originX, y + dy + map.originY, map.seed + 5) <= TREES;
   k.fits.set(i, fits);
   return fits;

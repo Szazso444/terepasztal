@@ -53,6 +53,8 @@ export interface Spot {
   mesa: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
   calm: number;
+  /** the share of the tiles within three that `calm` holds for: a small flat among steps has little */
+  room: number;
   /** tiles to the middle of an oasis (oases.ts), 9 when far */
   oasis: number;
   /** levels it lies above the lowland */
@@ -347,7 +349,19 @@ export class LandPainter {
       this.light = new Float32Array(n);
       this.owner = new Uint8Array(n);
       this.spots = Array.from({ length: n }, () => ({
-        ...{ seed: 0, wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, oasis: 9, high: 0 },
+        ...{
+          seed: 0,
+          wx: 0,
+          wy: 0,
+          form: 0,
+          big: 0,
+          mid: 0,
+          small: 0,
+          calm: 1,
+          room: 1,
+          oasis: 9,
+          high: 0,
+        },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
       }));
     }
@@ -378,7 +392,9 @@ export class LandPainter {
             if (levels[j] !== levels[i]) calm[y * tw + x] = 0;
           }
       }
-    const shares = around(kinds, tw, th, KINDS.length, AROUND),
+    // around() tells the share of each kind: 1 is a tile that lies calm
+    const room = levels && calm.includes(0) ? around(Uint8Array.from(calm), tw, th, 2, 2)[1] : null,
+      shares = around(kinds, tw, th, KINDS.length, AROUND),
       read = (plane: Float32Array, x: number, y: number) => {
         const fx = Math.max(0, Math.min(tw - 1.001, x - tx0)),
           fy = Math.max(0, Math.min(th - 1.001, y - ty0)),
@@ -412,6 +428,7 @@ export class LandPainter {
         s.wy = wy;
         Object.assign(s, swells(wx, wy));
         s.calm = read(calm, x, y);
+        s.room = room ? read(room, x, y) : 1;
         s.oasis = toOasis(oases, x, y);
         s.high = read(high, x, y);
         // the land around, read where the borders' wander leads to, so it follows the painted border
