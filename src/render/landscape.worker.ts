@@ -359,7 +359,7 @@ self.onmessage = async (event: MessageEvent) => {
           beach = 0,
           // how much of it is ground laid by land/ground.ts, less the rock that shows in it
           open = 0;
-        if (!solid) land.at(wx, wy);
+        if (!solid) land.at(wx, wy, z);
         for (let m = 0; m < SLOTS && !solid; m++) {
           const weight = blend[m + SLOT_WEIGHT];
           if (!weight) continue;
@@ -566,7 +566,9 @@ self.onmessage = async (event: MessageEvent) => {
             (1 - red) *
               (1 - 0.85 * face.share) *
               (1 - (steep ?? 0)) *
-              (1 - Math.max(waterWeight, ice, rubble)),
+              (1 - Math.max(waterWeight, ice, rubble)) *
+              // a wood's ground is broken and shaded: a bank's light lies softer on it
+              (climateAtIndex(map, tileIndex) === Biome.Forest ? 0.62 : 1),
             sand,
           );
           // the paving takes the broad light whole, and the ground does toward its edge

@@ -64,7 +64,7 @@ import { palmAt } from './isle';
 import { fieldTree } from './land/fieldTrees';
 import { lonely, placeNear } from './land/places';
 import { Undergrowth } from './land/undergrowth';
-import { WOOD_TREES, woodlandAt } from './land/woods';
+import { WOOD_TREES, atRim, woodlandAt } from './land/woods';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -1612,7 +1612,8 @@ export class WorldRenderer {
     PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
     // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
     if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
-    if (this.banks?.ready && lonely(this.map, x, y, p)) OFF_GROUND.add(s);
+    if (this.banks?.ready && (lonely(this.map, x, y, p) || atRim(this.map, x, y, p)))
+      OFF_GROUND.add(s);
     s.cullable = true;
     s.tint = this.propTint;
     if (LOW_PROPS.has(p.kind)) LOW.add(s);

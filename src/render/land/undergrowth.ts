@@ -22,8 +22,13 @@ interface Rooted {
   shown: boolean;
 }
 
+/** Frames in which every one has been looked at once. */
+const ROUND = 16;
+
 export class Undergrowth {
-  private readonly list = new Set<Rooted>();
+  private readonly list: Rooted[] = [];
+  /** where in the list the next frame goes on */
+  private next = 0;
   private season: Season = 'summer';
 
   constructor(
@@ -45,7 +50,7 @@ export class Undergrowth {
     const width = Math.abs(of.scale.x) * of.texture.orig.width,
       r: Rooted = { of, key, x, y, width, parts: [], at: { x: NaN, y: NaN }, shown: true };
     this.make(r);
-    if (r.parts.length) this.list.add(r);
+    if (r.parts.length) this.list.push(r);
   }
 
   private make(r: Rooted) {
@@ -82,13 +87,24 @@ export class Undergrowth {
     for (const { s } of r.parts) s.visible = shown;
   }
 
-  /** Once a frame. */
+  /**
+   * Once a frame: a part of the list in turn, all of it in `ROUND` frames. A tree seldom goes, and a
+   * quarter of a second more of its shade is not seen; thousands of them asked every frame were.
+   */
   update() {
-    for (const r of this.list)
+    const { list } = this;
+    for (let n = Math.ceil(list.length / ROUND); n > 0 && list.length; n--) {
+      if (this.next >= list.length) this.next = 0;
+      const r = list[this.next];
       if (r.of.destroyed) {
         for (const { s } of r.parts) s.destroy();
-        this.list.delete(r);
-      } else this.follow(r);
+        list[this.next] = list[list.length - 1];
+        list.pop();
+      } else {
+        this.follow(r);
+        this.next++;
+      }
+    }
   }
 
   setSeason(season: Season) {

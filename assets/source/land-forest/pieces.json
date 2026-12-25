@@ -19,10 +19,10 @@
       "file": "cut-plants.png",
       "cells": 4,
       "pieces": [
-        ["oak_old", 52, 0.06, "trunk"],
-        ["birch_group", 35, 0.04, "trunk"],
-        ["beech_tall", 45, 0.04, "trunk"],
-        ["maple_young", 34, 0.03, "trunk"],
+        ["oak_old", 52, 0.06, "tree"],
+        ["birch_group", 35, 0.04, "tree"],
+        ["beech_tall", 45, 0.04, "tree"],
+        ["maple_young", 34, 0.03, "tree"],
         ["shrub_hazel", 28, 0.08, "small"],
         ["shrub_haw", 29, 0.08, "small"],
         ["shrub_elder", 30, 0.08, "small"],
@@ -48,22 +48,38 @@
       "file": "cut-trees.png",
       "cells": 4,
       "pieces": [
-        ["oak_b", 46, 0.06, "trunk"],
-        ["oak_c", 51, 0.06, "trunk"],
-        ["oak_d", 48, 0.06, "trunk"],
-        ["beech_b", 40, 0.04, "trunk"],
-        ["beech_c", 46, 0.04, "trunk"],
-        ["beech_d", 42, 0.04, "trunk"],
-        ["birch_b", 30, 0.04, "trunk"],
-        ["birch_c", 37, 0.04, "trunk"],
-        ["birch_d", 33, 0.04, "trunk"],
-        ["maple_b", 31, 0.03, "trunk"],
+        null,
+        null,
+        ["oak_d", 48, 0.06, "tree"],
+        null,
+        null,
+        ["beech_d", 42, 0.04, "tree"],
+        ["birch_b", 30, 0.04, "tree"],
+        ["birch_c", 37, 0.04, "tree"],
+        ["birch_d", 33, 0.04, "tree"],
+        ["maple_b", 31, 0.03, "tree"],
         ["garlic_b", 16, 0.24, "small"],
         ["garlic_c", 22, 0.24, "small"],
         ["shrub_hazel_b", 25, 0.08, "small"],
         ["shrub_bramble_b", 37, 0.14, "small"],
         ["bracken_b", 23, 0.24, "small"],
         ["shrub_haw_b", 27, 0.08, "small"]
+      ]
+    },
+    {
+      "file": "cut-stand.png",
+      "cells": 4,
+      "pieces": [
+        ["beech_e", 28, 0.05, "tree"],
+        ["beech_f", 57, 0.05, "tree"],
+        ["beech_g", 52, 0.05, "tree"],
+        ["beech_h", 28, 0.05, "tree"],
+        ["oak_e", 50, 0.05, "tree"],
+        ["oak_f", 53, 0.05, "tree"],
+        ["oak_g", 59, 0.05, "tree"],
+        ["oak_h", 33, 0.05, "tree"],
+        ["beech_k", 31, 0.05, "tree"],
+        ["oak_k", 45, 0.05, "tree"]
       ]
     }
   ]

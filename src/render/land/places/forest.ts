@@ -235,7 +235,14 @@ export const FOREST_PLACES: PlaceBook = {
     },
     {
       // young trees where a wood seeds itself out
-      of: [own('maple_young'), own('birch_b'), own('birch_c'), own('maple_b'), own('beech_b')],
+      of: [
+        own('maple_young'),
+        own('birch_b'),
+        own('birch_c'),
+        own('maple_b'),
+        own('beech_h'),
+        own('oak_h'),
+      ],
       mixed: true,
       across: 4,
       land: 0.3,

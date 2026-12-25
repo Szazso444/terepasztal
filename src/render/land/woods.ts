@@ -38,8 +38,8 @@ export function woodAt(wx: number, wy: number): Wood {
 }
 
 const own = (...names: string[]) => names.map((name) => `land_forest/${name}`);
-const OAK = own('oak_old', 'oak_b', 'oak_c'),
-  BEECH = own('beech_tall', 'beech_b', 'beech_c'),
+const OAK = own('oak_old', 'oak_e', 'oak_f', 'oak_g', 'oak_h'),
+  BEECH = own('beech_tall', 'beech_e', 'beech_f', 'beech_g', 'beech_h'),
   BIRCH = own('birch_group', 'birch_b', 'birch_c'),
   MAPLE = own('maple_young', 'maple_b');
 /** What each wood grows, by its share: all of it painted by one hand, each tree in several shapes. */
@@ -67,10 +67,10 @@ const GROWS: Record<Wood, readonly [number, readonly string[]][]> = {
   ],
 };
 /** The same trees as they stand behind others, in their shade. */
-const SHADED: Readonly<Record<string, string>> = {
-  oak: 'land_forest/oak_d',
-  beech: 'land_forest/beech_d',
-  birch: 'land_forest/birch_d',
+const SHADED: Readonly<Record<string, readonly string[]>> = {
+  oak: own('oak_d', 'oak_k'),
+  beech: own('beech_d', 'beech_k'),
+  birch: own('birch_d'),
 };
 const SHRUBS = own('shrub_hazel', 'shrub_haw', 'shrub_hazel_b', 'shrub_bramble');
 const TREES: ReadonlySet<PropKind> = new Set<PropKind>([
@@ -80,7 +80,7 @@ const TREES: ReadonlySet<PropKind> = new Set<PropKind>([
 export const WOOD_TREES = [
   ...new Set([
     ...Object.values(GROWS).flatMap((l) => l.flatMap(([, names]) => names)),
-    ...Object.values(SHADED),
+    ...Object.values(SHADED).flat(),
     ...SHRUBS,
     ...own('moss_stones'),
   ]),
@@ -108,10 +108,10 @@ export function woodland(wx: number, wy: number, p: PropInstance, behind = false
       dark = behind && SHADED[kind] && roll(2) < 0.55;
     return {
       kind,
-      key: dark ? SHADED[kind] : name,
-      size: 0.76 + 0.36 * roll(3),
-      // a birch's light is even: it may stand the other way about
-      flip: kind === 'birch' && roll(4) < 0.5,
+      key: dark ? SHADED[kind][Math.floor(roll(5) * SHADED[kind].length)] : name,
+      size: 0.7 + 0.42 * roll(3),
+      // the light in a crown is broad enough for some to stand the other way about
+      flip: roll(4) < (kind === 'birch' ? 0.5 : 0.35),
     };
   }
   const plain = { size: 1, flip: false };
@@ -127,6 +127,21 @@ export function woodland(wx: number, wy: number, p: PropInstance, behind = false
   return { ...plain, kind: p.kind, key: `props/${p.kind}_${p.variant}` };
 }
 
+/**
+ * Whether small thing `p` of the map's on tile (x, y) is left out of the picture: a sawn stump at the
+ * very edge of a wood, where it stood out over whatever animal or bush was before it.
+ */
+export function atRim(map: GameMap, x: number, y: number, p: PropInstance) {
+  if (p.kind !== 'stump' || map.terrain[y * map.w + x] !== Terrain.Forest) return false;
+  return [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ].some(
+    ([dx, dy]) =>
+      x + dx < map.w && y + dy < map.h && map.terrain[(y + dy) * map.w + x + dx] !== Terrain.Forest,
+  );
+}
 /** The countries whose woods are these. A forest country has them on its open ground too. */
 const WOODED: ReadonlySet<number> = new Set([Biome.Plains, Biome.Mountain, Biome.Ocean]);
 /** What `p` on map tile (x, y) looks like in a wood, or null where the map's own picture stays. */

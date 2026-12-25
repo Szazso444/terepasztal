@@ -288,6 +288,8 @@ export class LandPainter {
   private v = 0;
   private texel = 0;
   private fray = 0;
+  /** how far back (tiles, along both axes) level ground would lie that is seen where the point is */
+  private back = 0;
   /** how strong the light of the ground last coloured is */
   private strong = 1;
 
@@ -549,8 +551,13 @@ export class LandPainter {
     );
   }
 
-  /** Goes to world point (wx, wy): `colour`, `strokes` and `lit` are of that point from now on. */
-  at(wx: number, wy: number) {
+  /**
+   * Goes to world point (wx, wy), whose surface lies `up` world px high: `colour`, `strokes` and `lit`
+   * are of that point from now on. The matter of the ground is read where the point is seen, so a bank
+   * that falls toward the viewer has it as fine as the ground beside it and not drawn out.
+   */
+  at(wx: number, wy: number, up = 0) {
+    this.back = up / 32;
     const fi = wx * NODES - this.i0,
       fj = wy * NODES - this.j0,
       i = Math.max(0, Math.min(this.cols - 2, Math.floor(fi))),
@@ -559,7 +566,7 @@ export class LandPainter {
     this.u = Math.max(0, Math.min(1, fi - i));
     this.v = Math.max(0, Math.min(1, fj - j));
     const sx = Math.floor((wx - wy) * 64) & (FRAY - 1),
-      sy = Math.floor((wx + wy) * 32) & (FRAY - 1);
+      sy = Math.floor((wx + wy - 2 * this.back) * 32) & (FRAY - 1);
     this.texel = sy * FRAY + sx;
     this.first = -1;
   }
@@ -644,7 +651,7 @@ export class LandPainter {
         }
         if (a <= 0) continue;
       }
-      sampleSurface(sheet, layer.surface, wx, wy, texel);
+      sampleSurface(sheet, layer.surface, wx - this.back, wy - this.back, texel);
       const mean = meanOf(sheet, layer.surface),
         grain = layer.grain ?? 1,
         w = left * a;
@@ -772,7 +779,23 @@ export class LandPainter {
           if (!uses) continue;
           const use = this.choose(uses, this.spots[k], r);
           if (!use || !shows(x, y)) continue;
-          list.push({ X, Y, i, j, seed, use, z: lift ? lift(x, y) : 0 });
+          const z = lift ? lift(x, y) : 0;
+          list.push({ X, Y, i, j, seed, use, z });
+          if (!lift || find) continue;
+          // a bank that falls toward the viewer shows more ground than the places on it: fill it
+          const fall = z - lift(x + py / 32, y + py / 32),
+            more = Math.min(6, Math.round(fall / py));
+          for (let n = 1; n <= more; n++) {
+            const f = n / (more + 1),
+              again = this.choose(uses, this.spots[k], hash2(i, j, seed + 11 + n)) ?? use;
+            list.push({
+              X: X + (hash2(i, j, seed + 31 + n) - 0.5) * px,
+              Y: Y + py * f,
+              // draws of its own, so that it is no copy of the one above
+              ...{ i: i + 7919 * n, j, seed, use: again },
+              z: lift(x + (py * f) / 32, y + (py * f) / 32),
+            });
+          }
         }
     }
     list.sort((a, b) => a.Y - b.Y || a.X - b.X);

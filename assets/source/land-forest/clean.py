@@ -9,7 +9,7 @@ every tree in more shapes: `_b` slender, `_c` broad and leaning the other way, `
 """
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 HERE = Path(__file__).parent
@@ -129,3 +129,161 @@ SHAPES = [
 for i, (of, how) in enumerate(SHAPES):
     trees[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s] = grown(rust if of == 8 else at(of), **how)
 Image.fromarray(trees).save(HERE / 'cut-trees.png', optimize=True)
+
+
+# --- trees put together anew -------------------------------------------------------------------------
+# A crown is taken apart into its boughs and hung on another trunk and other branches, so its outline
+# is another tree's and not the same one bent. `cut-stand.png` holds them.
+
+
+def bough(cell, cx, cy, rx, ry, seed):
+    """A bough out of a crown: leaves round (cx, cy), their rim broken as leaves break it."""
+    r = np.random.default_rng(seed)
+    n = cell.shape[0]
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    rough = ndimage.gaussian_filter(r.standard_normal((n, n)), 1.7)
+    rough = rough / np.abs(rough).max() * 0.5
+    d = np.hypot((x - cx) / rx, (y - cy) / ry * np.where(y > cy, 1.25, 1))
+    c = cell[..., :3].astype(int)
+    leaf = (c[..., 1] > c[..., 0] * 0.96) & (c[..., 1] > c[..., 2] * 1.12)
+    keep = (d + rough < 1) & (cell[..., 3] > 0) & ndimage.binary_dilation(leaf, iterations=1)
+    keep = ndimage.binary_opening(keep, np.ones((2, 2)))
+    out = cell.copy()
+    out[~keep] = 0
+    x0, x1, y0, y1 = (int(max(0, v)) for v in (cx - rx * 1.5, cx + rx * 1.5, cy - ry * 1.5, cy + ry * 1.5))
+    return out[y0:y1, x0:x1], cx - x0, cy - y0
+
+
+def stood(cell, spec, seed):
+    """A tree: the foot of the painted `trunk`, limbs and crown lobes [(x, y, rx, ry)]."""
+    r = np.random.default_rng(seed)
+    n = 256
+    big = Image.new('RGBA', (n, n))
+    foot_x, foot_y, top_y, half = spec['trunk']
+    fx, fy = spec.get('foot', (128, 236))
+    k = spec.get('stem', 1.0)
+    # the foot of the painted trunk with its roots, below its first bough
+    a = cell[top_y:foot_y + 1, foot_x - half:foot_x + half].copy()
+    c = a[..., :3].astype(int)
+    a[(c[..., 1] > c[..., 0] * 1.06) & (c[..., 1] > c[..., 2] * 1.1) & (np.arange(a.shape[0])[:, None] < 12)] = 0
+    stem = Image.fromarray(a).resize((round(2 * half * k), round((foot_y + 1 - top_y) * k)), Image.LANCZOS)
+    girth = spec['girth'] * k
+    lobes = spec['crown']
+    tone = np.array(spec.get('tone', (1.07, 1.05, 1.0)), float)
+    # the bole and its limbs, in the bark of the painting: [(x0, y0), ..., width at its end] from the stem up
+    limbs = Image.new('L', (n * 4, n * 4))
+    d = ImageDraw.Draw(limbs)
+    neck = (fx, fy - stem.height + 5)
+    for *way, end in spec['limbs']:
+        way = [neck if q is None else q for q in way]
+        start = girth if way[0] == neck else girth * 0.55
+        way = np.array(way, float)
+        t = np.linspace(0, 1, 40)
+        at_ = np.stack([np.interp(t, np.linspace(0, 1, len(way)), way[:, i]) for i in (0, 1)], 1)
+        at_ = ndimage.gaussian_filter1d(at_, 4, axis=0, mode='nearest')
+        at_[0], wide = way[0], start + (end - start) * t ** 0.8
+        at_[1:, 0] += np.sin(t[1:] * 9 + seed) * 1.1
+        for (x, y), w in zip(at_, wide):
+            d.ellipse([(x - w / 2) * 4, (y - w / 2) * 4, (x + w / 2) * 4, (y + w / 2) * 4], fill=255)
+    limbs = np.asarray(limbs.resize((n, n), Image.LANCZOS)) > 120
+    bx, by, bw, bh = spec['bark']
+    yy, xx = np.mgrid[0:n, 0:n]
+    fold = lambda v, m: np.abs(v % (2 * m - 2) - (m - 1))
+    skin = cell[by + fold(yy, bh), bx + fold(xx, bw), :3].astype(float)
+    left, right = (ndimage.uniform_filter1d(ndimage.shift(limbs.astype(float), (0, o), order=0), 3, axis=1) for o in (4, -4))
+    skin *= (0.92 + 0.3 * (1 - left) - 0.42 * (1 - right))[..., None]
+    # in the shade of its own crown
+    skin *= np.clip(0.78 + (yy - neck[1] + 70) / 180, 0.72, 1.12)[..., None]
+    limbs = Image.fromarray(np.dstack([np.clip(skin, 0, 250), limbs * 255.0]).astype(np.uint8))
+    x_lo, x_hi = min(l[0] - l[2] for l in lobes), max(l[0] + l[2] for l in lobes)
+    y_lo, y_hi = min(l[1] - l[3] for l in lobes), max(l[1] + l[3] for l in lobes)
+    boughs = [bough(cell, *b, seed=seed * 31 + i) for i, b in enumerate(spec['boughs'])]
+
+    def hang(px, py, shade, size):
+        img, ax, ay = boughs[r.integers(len(boughs))]
+        k = size * (0.85 + 0.3 * r.random())
+        im = Image.fromarray(img).resize((max(2, round(img.shape[1] * k)), max(2, round(img.shape[0] * k))), Image.LANCZOS)
+        q = np.array(im).astype(float)
+        q[..., :3] = np.clip(q[..., :3] * shade * tone, 0, 250)
+        q[..., 3] = np.where(q[..., 3] > 120, 255, 0)
+        big.alpha_composite(Image.fromarray(q.astype(np.uint8)), (max(0, round(px - ax * k)), max(0, round(py - ay * k))))
+
+    def light(px, py, base):
+        # lit from the upper left, cool below and to the right
+        u = (px - x_lo) / (x_hi - x_lo) * 0.45 + (py - y_lo) / (y_hi - y_lo) * 0.55
+        v = base * (1.13 - 0.42 * u)
+        return np.array([v * (1.03 - 0.08 * u), v, v * (0.94 + 0.16 * u)])
+
+    # the far side of the crown, dark, with gaps where the sky and the limbs show
+    for x, y, rx, ry in lobes:
+        for _ in range(spec.get('deep', 5)):
+            a, m = r.random() * 6.28, np.sqrt(r.random()) * 0.7
+            hang(x + np.cos(a) * m * rx, y + np.sin(a) * m * ry, light(x, y, 0.5), spec.get('size', 1) * 0.9)
+    big.alpha_composite(limbs)
+    big.alpha_composite(stem, (round(fx - stem.width / 2), round(fy - stem.height)))
+    marks = []
+    for x, y, rx, ry in lobes:
+        count = max(3, round(rx * ry / spec.get('thin', 210)))
+        for k in range(count):
+            a, m = (k + r.random()) / count * 6.28, 0.45 + 0.5 * r.random()
+            if k % 3 == 0:
+                m *= 0.35
+            marks.append((x + np.cos(a) * m * rx, y + np.sin(a) * m * ry))
+    # from the top down and the back to the front: a bough lies over the one above it
+    for x, y in sorted(marks, key=lambda p: p[1] + r.random() * 6):
+        hang(x, y, light(x, y, 0.97 + 0.12 * r.random()), spec.get('size', 1))
+    out = np.array(big)
+    out[..., 3] = np.where(out[..., 3] > 110, 255, 0)
+    solid = out[..., 3] > 0
+    label, k = ndimage.label(solid, np.ones((3, 3)))
+    size = ndimage.sum(solid, label, range(1, k + 1))
+    out[~np.isin(label, 1 + np.flatnonzero(size > 200))] = 0
+    # the dark line at the lower right rim that the painted ones have
+    solid = out[..., 3] > 0
+    rim = solid & ~ndimage.shift(solid, (-2, -2), order=0)
+    out[rim, :3] = (out[rim, :3] * 0.62).astype(np.uint8)
+    return out
+
+
+BEECH_BOUGHS = [(75, 60, 26, 15), (165, 75, 26, 15), (52, 110, 26, 14), (112, 40, 24, 16), (118, 96, 28, 15),
+                (180, 130, 26, 15), (70, 150, 26, 14), (150, 110, 26, 14), (92, 78, 26, 14)]
+OAK_BOUGHS = [(60, 75, 28, 20), (110, 50, 28, 19), (155, 62, 28, 20), (52, 125, 26, 18), (195, 120, 26, 19),
+              (190, 88, 26, 19), (90, 100, 28, 18), (150, 95, 28, 18)]
+KIND = {
+    'beech': dict(trunk=(128, 235, 198, 30), girth=17, bark=(121, 186, 13, 34), boughs=BEECH_BOUGHS),
+    'oak': dict(trunk=(126, 235, 190, 44), girth=27, bark=(114, 186, 22, 30), boughs=OAK_BOUGHS),
+}
+_ = None  # where the painted stem ends
+STAND = [
+    # beech: tall and narrow, its first boughs high up
+    ('beech', dict(stem=0.95, limbs=[(_, (126, 150), (125, 60), 5), ((126, 140), (152, 112), 3), ((126, 128), (98, 104), 3)],
+                   crown=[(126, 34, 26, 18), (112, 62, 32, 18), (144, 66, 32, 18), (106, 94, 34, 17), (148, 100, 34, 17), (126, 124, 36, 13)])),
+    # beech: low and wide, one-sided to the right
+    ('beech', dict(foot=(108, 236), stem=1.15, limbs=[(_, (114, 178), (132, 110), 7), ((112, 182), (72, 142), 4), ((116, 176), (190, 134), 4)],
+                   crown=[(130, 92, 42, 20), (76, 116, 40, 19), (176, 110, 42, 20), (46, 146, 28, 13), (206, 140, 26, 14), (100, 142, 34, 13), (160, 142, 40, 13)])),
+    # beech: two stems from one foot, a gap between their crowns
+    ('beech', dict(stem=1.1, limbs=[(_, (120, 176), (88, 84), 6), (_, (138, 176), (172, 100), 6), ((104, 138), (70, 124), 3), ((156, 136), (190, 126), 3)],
+                   crown=[(84, 52, 34, 18), (68, 82, 38, 18), (98, 98, 34, 17), (72, 126, 38, 15), (176, 80, 34, 17), (188, 110, 36, 17), (164, 134, 34, 14)])),
+    # beech: young, a pointed cone low to the ground
+    ('beech', dict(stem=0.55, size=0.82, limbs=[(_, (128, 150), (128, 76), 2)],
+                   crown=[(128, 74, 13, 13), (125, 96, 22, 14), (131, 120, 31, 15), (123, 146, 40, 16), (133, 172, 46, 15), (128, 192, 36, 9)])),
+    # oak: tall, its crown in three storeys
+    ('oak', dict(stem=0.85, limbs=[(_, (126, 160), (122, 80), 7), ((125, 158), (84, 118), 5), ((126, 150), (170, 110), 5)],
+                 crown=[(124, 38, 36, 20), (92, 70, 38, 21), (160, 66, 36, 20), (74, 112, 36, 18), (178, 108, 36, 19), (126, 100, 36, 18), (112, 136, 36, 14), (156, 138, 30, 13)])),
+    # oak: leaning, open, its weight on the right
+    ('oak', dict(foot=(104, 236), stem=0.95, thin=230, limbs=[(_, (116, 176), (150, 96), 8), ((114, 174), (70, 140), 5), ((124, 160), (192, 132), 5)],
+                 crown=[(144, 60, 38, 21), (106, 86, 34, 19), (184, 88, 36, 21), (204, 124, 26, 16), (150, 114, 42, 18), (64, 134, 28, 16), (178, 142, 34, 13)])),
+    # oak: old and broad, a flat top broken by a gap
+    ('oak', dict(stem=1.2, limbs=[(_, (118, 180), (66, 116), 7), (_, (136, 180), (182, 110), 7), ((126, 184), (120, 120), 6)],
+                 crown=[(62, 92, 40, 21), (108, 82, 30, 18), (178, 82, 40, 22), (44, 130, 28, 17), (206, 122, 26, 18), (90, 128, 36, 17), (166, 124, 38, 17), (128, 140, 30, 12)])),
+    # oak: young and round-shouldered
+    ('oak', dict(stem=0.55, size=0.8, limbs=[(_, (127, 170), (126, 104), 3), ((127, 166), (102, 136), 2), ((127, 160), (156, 132), 2)],
+                 crown=[(128, 88, 28, 17), (100, 112, 28, 17), (158, 110, 26, 16), (108, 142, 34, 15), (150, 142, 32, 14), (128, 166, 30, 11)])),
+]
+# the two tall ones once more, as they stand behind others
+STAND += [(of, dict(spec, tone=(0.62, 0.74, 0.86))) for of, spec in (STAND[0], STAND[4])]
+stand = np.zeros((4 * s, 4 * s, 4), np.uint8)
+for i, (of, spec) in enumerate(STAND):
+    spec = {**KIND[of], **spec}
+    stand[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s] = stood(at(2) if of == 'beech' else at(0), spec, 101 + i)
+Image.fromarray(stand).save(HERE / 'cut-stand.png', optimize=True)
