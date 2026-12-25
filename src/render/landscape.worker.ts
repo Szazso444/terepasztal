@@ -54,7 +54,10 @@ import { BED_SINK } from './water/bed';
 import { LandPainter } from './land/ground';
 import { LANDS } from './land';
 import { bankAt, lightBank, lightSnow, type Bank } from './land/bank';
-import { ROCK_SHEET, RockPainter, rockBehind, type Wall } from './land/rock';
+import { ROCK_SHEET, RockPainter, type Wall } from './land/rock';
+import { greyFace, greyShare, readFace } from './greyRock';
+import { MesaRock, redShare } from './mesaRock';
+import { MesaWash } from './mesaWash';
 
 let map: LandscapeMap,
   relief: TerrainRelief,
@@ -81,13 +84,27 @@ let channels: Channels;
 let sheet: Uint8ClampedArray;
 /** The ground of the open land: its form, layers and strokes (land/ground.ts). */
 let land: LandPainter;
+/** The mesa's cliffs (mesaRock.ts). */
+let cliffs: MesaRock;
+/** Its dry washes (mesaWash.ts). */
+let wash: MesaWash;
 const readSheet = (material: number, u: number, v: number, out: number[]) =>
   wildTexel(sheet, material, u, v, out);
 /** The bank at the point being painted, the blocks of the walls (land/rock.ts), and their colour. */
 const bank: Bank = { on: 0, face: 0, crest: 0, foot: 0 },
   blockTone = [0, 0, 0],
   rocks = new RockPainter(),
-  wall: Wall = { much: 0, tall: 0, face: 0, under: 0, rise: 0, high: 0 };
+  wall: Wall = { steep: 0, near: 0, far: 0, tall: 0, face: 0, share: 0 };
+/** The face of rock at the point being painted (greyRock.ts), and the painted rock's light and dark. */
+const face = greyFace(),
+  grain = [0, 0, 0],
+  heightAt = (x: number, y: number) =>
+    cliffs.steps ? cliffs.height(x, y) : reliefHeight(map, relief, x, y);
+/** What the ground right under a face loses of red, green and blue. */
+const CONTACT = [0.46, 0.4, 0.34];
+/** The painted rock's mean brightness, and the grit of a slope of scree. */
+const ROCK_LUMA = 118,
+  SCREE_TONE = [160, 151, 138];
 /** How much of the broad light of a slope a grassy bank keeps. */
 const BROAD = 0.4;
 const river: RiverPoint = { water: 0, still: 0, bank: 0 };
@@ -126,6 +143,8 @@ self.onmessage = async (event: MessageEvent) => {
       sink = data.bed ? BED_SINK : 0;
       winter = data.snow ?? 0;
       land = new LandPainter(map, relief.tiles, LANDS, data.season ?? 'summer');
+      cliffs = new MesaRock(map, relief);
+      wash = new MesaWash(map, relief.tiles);
       paving = new TownPaving(
         map.w,
         map.h,
@@ -189,6 +208,7 @@ self.onmessage = async (event: MessageEvent) => {
       hilly ? (tx, ty) => reliefHeight(map, relief, tx, ty) : null,
       (tx, ty) => !hilly || baseShows(map, relief, tx, ty),
     );
+    cliffs.begin(x, y, w, h, width * height);
     rocks.any = false;
     if (
       rocks.ready &&
@@ -198,6 +218,7 @@ self.onmessage = async (event: MessageEvent) => {
       !relief.style.everyBankRock
     )
       rocks.begin(map, { left, top, width, height, scale }, wallAt);
+    wash.begin(x, y, w, h);
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
         const sx = left + (px + 0.5) / scale,
@@ -211,7 +232,11 @@ self.onmessage = async (event: MessageEvent) => {
         const cx = Math.floor(bx) - x + 1,
           cy = Math.floor(by) - y + 1,
           raised = hilly && !(cx >= 0 && cy >= 0 && level![cy * (w + 2) + cx]),
-          z = raised ? surfaceAlongRay(map, relief, bx, by, 10) : 0;
+          z = !raised
+            ? 0
+            : cliffs.steps
+              ? cliffs.seen(bx, by)
+              : surfaceAlongRay(map, relief, bx, by, 10);
         const tx = bx + z / 32,
           ty = by + z / 32;
         if (tx < -0.5 || ty < -0.5 || tx >= map.w - 0.5 || ty >= map.h - 0.5) continue;
@@ -226,6 +251,9 @@ self.onmessage = async (event: MessageEvent) => {
           pave = paving.near(tileIndex) ? paving.distance(tx, ty) : -PAVING_FAR,
           solid = pave >= PAVING_SOLID;
         wallLight = !solid;
+        // the mesa's steps have rock and light of their own
+        const red = raised && cliffs.steps && !solid ? redShare(relief, map.w, map.h, tx, ty) : 0;
+        face.share = face.cover = face.contact = face.brow = 0;
         color[0] = color[1] = color[2] = 0;
         // ice and the moraine that keeps snow off, as much of each as this point holds
         let ice = 0,
@@ -238,41 +266,66 @@ self.onmessage = async (event: MessageEvent) => {
         const under = sink > 0 && !solid ? shoreOf(map).line(tx, ty) : 0;
         // Tile-face style: rock shows where the slope is steep, not in random islands.
         let blocks = false;
-        let steep: number | undefined = hilly && !raised && relief.style.faces ? 0 : undefined,
+        let steep: number | undefined =
+            red > 0 || (hilly && !raised && relief.style.faces) ? 0 : undefined,
           slope = 0,
           // levels the surface climbs per tile here, once read
           levels = -1;
-        if (!solid && relief.style.faces && relief.style.rockFaces !== false && raised) {
+        if (
+          !solid &&
+          relief.style.faces &&
+          relief.style.rockFaces !== false &&
+          raised &&
+          !(red > 0)
+        ) {
           faceGradient(tx, ty);
           levels = Math.hypot(gradient[0], gradient[1]) / relief.style.step;
           if (relief.tiles && !relief.style.everyBankRock) {
             slope = unit((levels - 0.3) / 0.7);
-            // grey rock is blocks, and behind those of a tall wall it is dark; the red country's
-            // rock is its own
-            blocks = rocks.ready && climateAtIndex(map, tileIndex) !== Biome.Mesa;
-            steep = nearEdge(tileIndex) ? wallness(tx, ty, levels, terrain) : 0;
-            if (blocks) {
-              const p = py * width + px,
-                cover = rocks.cover(p),
-                // (where a wall falls away from the camera turf shows between them)
-                away = (gradient[0] + gradient[1]) / relief.style.step > 0.3,
-                behind = steep > 0.3 && !away ? unit((levelSpan(tx, ty) - 1.8) / 0.4) : 0;
-              if (behind > 0 && cover < 1) {
-                const X = (wx - wy) / 2,
-                  Y = (wx + wy) / 4 - z / 64;
-                surfaceColor(source, Material.HighRock, X, Y, blockTone, 1);
-                rockBehind((gradient[0] - gradient[1]) / relief.style.step, blockTone);
+            // the step of grey rock is a face (greyRock.ts), what fell from it lies before it in
+            // blocks (land/rock.ts), and where no face runs a tall step is a slope of scree and turf
+            blocks = climateAtIndex(map, tileIndex) !== Biome.Mesa;
+            steep = 0;
+            if (blocks && nearEdge(tileIndex)) {
+              const p = py * width + px;
+              face.share = greyShare(map, relief, tx, ty);
+              surfaceColor(
+                source,
+                Material.HighRock,
+                (wx - wy) / 2,
+                (wx + wy) / 4 - z / 64,
+                wet,
+                1,
+              );
+              const luma = (lumaOf(wet) - ROCK_LUMA) * 0.34;
+              grain[0] = grain[1] = grain[2] = luma;
+              readFace(map, relief, heightAt, tx, ty, z, grain, face);
+              const scree =
+                face.share < 1 && levels > 1.2
+                  ? unit((levels - 1.2) / 0.8) *
+                    unit((levelSpan(tx, ty) - 1.8) / 0.4) *
+                    (1 - face.share)
+                  : 0;
+              if (scree > 0) {
+                // grit in the runnels of the slope, turf on its ribs
+                const n = surfaceNoise((wx - wy) * 0.9, (wx + wy) * 0.42, 5151) - 0.5,
+                  fine = surfaceNoise((wx - wy) * 5, (wx + wy) * 3, 5153) - 0.5;
+                steep = scree * unit((n + 0.35 * fine + 0.1) / 0.1);
+                for (let c = 0; c < 3; c++) blockTone[c] = SCREE_TONE[c] + luma * 1.5;
               }
+              if (face.cover > 0) {
+                for (let c = 0; c < 3; c++) blockTone[c] = face.color[c];
+                steep = Math.max(steep * (1 - face.cover), face.cover);
+              }
+              const cover = rocks.cover(p);
               if (cover > 0) {
-                // warm and pale here, cool and deep there, over a few tiles
-                const mass =
-                    (surfaceNoise((wx - wy) / 4.5, (wx + wy) / 4.5 - z / 110, 5141) - 0.5) * 5,
-                  over = behind > 0 ? cover : 1;
-                rocks.colour(p, Math.max(-1, Math.min(1, mass)), wet);
+                rocks.colour(p, 0, wet);
+                const over = steep > 0 ? cover : 1;
                 for (let c = 0; c < 3; c++) blockTone[c] += (wet[c] - blockTone[c]) * over;
+                steep = Math.max(steep, cover);
               }
-              steep = Math.max(cover, behind);
             }
+            if (!blocks) steep = wallness(tx, ty, levels, terrain);
           } else
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
         }
@@ -380,6 +433,7 @@ self.onmessage = async (event: MessageEvent) => {
         if (open > 0) {
           blade = land.strokes(py * width + px, color, open);
           form = land.lit(color, open);
+          if (wash.any && z < 1.5) wash.paint(tx, ty, color, open);
         }
         // The green of an island comes over its sand, and any green ground ends on the sand in a rim.
         const shore = shoreOf(map);
@@ -472,22 +526,38 @@ self.onmessage = async (event: MessageEvent) => {
           takes = 1;
         if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
-        const turned = raised && !solid && relief.tiles !== undefined;
+        const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
-          if (nearEdge(tileIndex)) bankAt(map, relief, tx, ty, land.breaks(), bank);
+          if (nearEdge(tileIndex)) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           lightBank(
             color,
             bank,
-            (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble)),
+            (1 - red) *
+              (1 - 0.85 * face.share) *
+              (1 - (steep ?? 0)) *
+              (1 - Math.max(waterWeight, ice, rubble)),
             sand,
           );
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
-          // a block has the light of its side in its own colour
-          if (blocks) takes *= 1 - 0.5 * (steep ?? 0);
+          // rock has the light of its side in its own colour, and turf by a face lies level
+          if (blocks) takes *= (1 - 0.8 * (steep ?? 0)) * (1 - 0.7 * face.share);
+          // turf is pale along the upper edge of a face, and dark right under one
+          const open = 1 - Math.max(steep ?? 0, waterWeight, ice);
+          if (face.brow > 0 || face.contact > 0)
+            for (let c = 0; c < 3; c++)
+              color[c] *= 1 + open * (0.1 * face.brow - CONTACT[c] * face.contact);
         }
-        if (raised && relief.style.faces) {
+        let rock = 0;
+        if (red > 0) {
+          for (let c = 0; c < 3; c++) stone[c] = color[c];
+          rock = cliffs.paint(py * width + px, tx, ty, z, stone, Math.min(1, sand));
+        }
+        if (red === 1) {
+          shade = rock;
+          for (let c = 0; c < 3; c++) color[c] = stone[c];
+        } else if (raised && relief.style.faces) {
           shade = faceShade(tx, ty);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
         } else if (raised) {
@@ -502,7 +572,7 @@ self.onmessage = async (event: MessageEvent) => {
         snowed = 0;
         // The paving is lit by its level like the ground, the solid middle too, so the line from
         // which the ground under it is not painted shows no step; snow goes on painted ground only.
-        if (raised && waterWeight < 1) {
+        if (raised && red < 1 && waterWeight < 1) {
           // Grass on a slope reads a shade apart from grass on the flat.
           const bankGrass = relief.style.bankGrass;
           if (bankGrass && slope > 0 && !turned) {
@@ -534,7 +604,11 @@ self.onmessage = async (event: MessageEvent) => {
             source,
             fallen,
             // on rock it lies on the flat tops of the blocks
-            blocks && steep ? 1 - steep * (rocks.top(py * width + px) ? 0.06 : 0.8) : -1,
+            blocks && steep
+              ? 1 -
+                  steep *
+                    (rocks.cover(py * width + px) > 0.5 && rocks.top(py * width + px) ? 0.06 : 0.9)
+              : -1,
           );
           // the light of a slope lies on the ground in tongues, on sand in streaks, not as a haze
           if (open > 0) shade = 1 + (shade - 1) * (1 + 1.1 * land.breaks() * open);
@@ -543,8 +617,13 @@ self.onmessage = async (event: MessageEvent) => {
           if (pave <= 0)
             shade +=
               (sunLight(shade, lumaOf(color)) - shade) * (1 - Math.max(waterWeight, ice, snowed));
-        } else if (fallen > 0 && waterWeight < 1)
+        } else if (fallen > 0 && waterWeight < 1 && !(red > 0))
           laySnow(fallen, wx, wy, shade, 1, color, waterWeight, source);
+        // where the red country ends its rock gives way to the other land's bank
+        if (red > 0 && red < 1) {
+          for (let c = 0; c < 3; c++)
+            color[c] = color[c] * (1 - red) + ((stone[c] * rock) / shade) * red;
+        }
         if (pave > -PAVING_FRINGE) {
           // The ground under the season's tint, then the paving, or the packed earth just outside
           // it, over its land: neither reaches into water.
@@ -603,6 +682,7 @@ self.onmessage = async (event: MessageEvent) => {
         pixels[k + 2] = color[2];
         pixels[k + 3] = 255;
       }
+    cliffs.outline(pixels, width, height, scale);
     ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
     // Identical world-seeded strokes overlap without extending chunk alpha boundaries.
     ctx.globalCompositeOperation = 'source-atop';
@@ -854,8 +934,8 @@ function faceGradient(x: number, y: number) {
     // measured over a wide step (and averaged with a narrow one), so a terrace riser grades into its
     // neighbours instead of lighting as a stripe: the normal is smooth where the heights are stepped
     // a level top stays level to the light, whatever stands beside it
-    const gx = reliefHeight(map, relief, x + 0.05, y) - reliefHeight(map, relief, x - 0.05, y),
-      gy = reliefHeight(map, relief, x, y + 0.05) - reliefHeight(map, relief, x, y - 0.05);
+    const gx = heightAt(x + 0.05, y) - heightAt(x - 0.05, y),
+      gy = heightAt(x, y + 0.05) - heightAt(x, y - 0.05);
     // (a level tread inside a wall is not left level: it takes the wall's light, or it shows as a
     // lit or dark tile-shaped patch in the rock)
     // How far the level extends round a flat point: all of it (1) leaves the point level to the
@@ -865,14 +945,14 @@ function faceGradient(x: number, y: number) {
     if (gx === 0 && gy === 0 && !(wallLight && ledgeAt(map, relief, x, y) > 0)) {
       // solid paving is level to the light all over
       if (!wallLight) return;
-      const h0 = reliefHeight(map, relief, x, y);
+      const h0 = heightAt(x, y);
       level = 0;
       for (const d of LEVEL_REACHES)
         if (
-          reliefHeight(map, relief, x + d, y) === h0 &&
-          reliefHeight(map, relief, x - d, y) === h0 &&
-          reliefHeight(map, relief, x, y + d) === h0 &&
-          reliefHeight(map, relief, x, y - d) === h0
+          heightAt(x + d, y) === h0 &&
+          heightAt(x - d, y) === h0 &&
+          heightAt(x, y + d) === h0 &&
+          heightAt(x, y - d) === h0
         )
           level++;
       level /= LEVEL_REACHES.length;
@@ -885,10 +965,8 @@ function faceGradient(x: number, y: number) {
     gradient[0] = 0;
     gradient[1] = 0;
     for (const d of FACE_STEPS) {
-      gradient[0] +=
-        (reliefHeight(map, relief, x + d, y) - reliefHeight(map, relief, x - d, y)) / (2 * d);
-      gradient[1] +=
-        (reliefHeight(map, relief, x, y + d) - reliefHeight(map, relief, x, y - d)) / (2 * d);
+      gradient[0] += (heightAt(x + d, y) - heightAt(x - d, y)) / (2 * d);
+      gradient[1] += (heightAt(x, y + d) - heightAt(x, y - d)) / (2 * d);
     }
     gradient[0] *= (1 - level) / FACE_STEPS.length;
     gradient[1] *= (1 - level) / FACE_STEPS.length;
@@ -924,14 +1002,14 @@ function faceShade(x: number, y: number) {
     // Curvature: convex slope tops catch light, concave feet sit in soft shadow.
     // measured over two reaches and averaged: over a short one a bank's top edge is a spike a few
     // pixels wide, which shows as a thin ruler-straight line along the edge of every level top
-    const h = reliefHeight(map, relief, x, y);
+    const h = heightAt(x, y);
     let curve = 0;
     for (const d of [0.2, 0.35])
       curve +=
-        (reliefHeight(map, relief, x + d, y) +
-          reliefHeight(map, relief, x - d, y) +
-          reliefHeight(map, relief, x, y + d) +
-          reliefHeight(map, relief, x, y - d) -
+        (heightAt(x + d, y) +
+          heightAt(x - d, y) +
+          heightAt(x, y + d) +
+          heightAt(x, y - d) -
           4 * h) /
         (d * d * 2);
     shade *= Math.max(0.94, Math.min(1.06, 1 - curve * 0.0001));
@@ -982,7 +1060,7 @@ function nearEdge(k: number) {
 function wallAt(sx: number, sy: number): Wall | null {
   const bx = sx / 64 + sy / 32,
     by = sy / 32 - sx / 64,
-    z = surfaceAlongRay(map, relief, bx, by, 6),
+    z = cliffs.steps ? cliffs.seen(bx, by) : surfaceAlongRay(map, relief, bx, by, 6),
     x = bx + z / 32,
     y = by + z / 32,
     tx = Math.round(x),
@@ -997,29 +1075,23 @@ function wallAt(sx: number, sy: number): Wall | null {
   if (map.terrain[k] === Terrain.Ice || (map.terrain[k] === Terrain.Water && !isRiver(map, k)))
     return null;
   if (climateAtIndex(map, k) === Biome.Mesa || paving.paved(k) || relief.rails?.has(k)) return null;
-  faceGradient(x, y);
   const { step } = relief.style,
-    gx = gradient[0] / step,
-    gy = gradient[1] / step,
-    high = z / step;
-  wall.much = wallness(x, y, Math.hypot(gx, gy), map.terrain[k]);
-  wall.tall = levelSpan(x, y);
-  // a low bank that falls away from the camera is a hair wide: turf, or it draws a pale line
-  if (gx + gy > 0.3 && wall.tall < 2.2) wall.much = 0;
-  wall.face = Math.max(-1, Math.min(1, (gx - gy) * 0.8));
-  // broken stone lies on the level ground right under a wall two levels high or more
-  const over = Math.max(
-    reliefHeight(map, relief, x - 0.5, y),
-    reliefHeight(map, relief, x, y - 0.5),
+    at = (dx: number, dy: number) => (heightAt(x + dx, y + dy) - z) / step,
+    gx = at(0.05, 0) - at(-0.05, 0),
+    gy = at(0, 0.05) - at(0, -0.05),
+    near = Math.max(at(-0.4, 0), at(0, -0.4)),
+    far = Math.max(near, at(-0.8, 0), at(0, -0.8), at(-0.5, -0.5));
+  wall.steep = Math.hypot(gx, gy) * 10;
+  wall.near = unit((near - 0.4) / 0.4);
+  wall.far = unit((far - 0.4) / 0.4);
+  wall.tall = far;
+  wall.face = Math.max(-1, Math.min(1, at(0.3, 0) - at(-0.3, 0) - at(0, 0.3) + at(0, -0.3)));
+  // the stones came out of the face above them: they lie where one runs
+  wall.share = Math.max(
+    greyShare(map, relief, x, y),
+    greyShare(map, relief, x - 0.45, y),
+    greyShare(map, relief, x, y - 0.45),
   );
-  wall.under = unit((over / step - high - 0.7) / 1.2);
-  wall.high = high;
-  wall.rise =
-    Math.max(
-      reliefHeight(map, relief, x - 1, y),
-      reliefHeight(map, relief, x, y - 1),
-      reliefHeight(map, relief, x - 0.6, y - 0.6),
-    ) - z;
   return wall;
 }
 /** Smoothstep of t clamped to 0..1. */
@@ -1030,11 +1102,11 @@ function unit(t: number) {
 function levelSpan(x: number, y: number) {
   const d = 0.75,
     hs = [
-      reliefHeight(map, relief, x, y),
-      reliefHeight(map, relief, x + d, y),
-      reliefHeight(map, relief, x - d, y),
-      reliefHeight(map, relief, x, y + d),
-      reliefHeight(map, relief, x, y - d),
+      heightAt(x, y),
+      heightAt(x + d, y),
+      heightAt(x - d, y),
+      heightAt(x, y + d),
+      heightAt(x, y - d),
     ];
   return (Math.max(...hs) - Math.min(...hs)) / relief.style.step;
 }
@@ -1045,6 +1117,8 @@ const BANK_TONES = {
   lush: [0.9, 1.02, 0.86],
 };
 const snowColor = [0, 0, 0];
+/** The mesa's rock at the point, while it is mixed with another land's ground. */
+const stone = [0, 0, 0];
 /** Snow where the snow picture is missing. */
 const PLAIN_SNOW = [234, 239, 246];
 /** How much snow the last point took, and the brightest snow and ice may be: #DCE1E4. */
@@ -1143,7 +1217,12 @@ function previewLooks(
   if (color) {
     let amount = fallen * (holds < 0 ? 1 - 0.75 * steep : holds);
     if (style.snow) {
-      const above = level - snowLine,
+      // its lower edge is broken, over more than a level and in rags
+      const above =
+          level -
+          snowLine +
+          (surfaceNoise(wx * 0.55, wy * 0.55, 645) - 0.5) * 3 +
+          (surfaceNoise(wx * 2.4, wy * 2.4, 647) - 0.5) * 1.6,
         // Half cover (patches) on the snow line's level, full cover from the level above.
         cover = 0.5 * unit((above + 0.25) / 0.25) + 0.5 * unit((above - 0.75) / 0.25);
       if (cover > 0) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
-import { buildRelief } from '../terrainRelief';
+import { buildRelief, reliefHeight } from '../terrainRelief';
 import { bankAt, lightBank, lightSnow, type Bank } from './bank';
 
 /** Level ground with a plateau one level up in the middle of it. */
@@ -13,7 +13,7 @@ function plateau() {
 const { map, relief } = plateau();
 const at = (x: number, y: number) => {
   const out: Bank = { on: 0, face: 0, crest: 0, foot: 0 };
-  bankAt(map, relief, x, y, 0, out);
+  bankAt(map, relief, (p, q) => reliefHeight(map, relief, p, q), x, y, 0, out);
   return out;
 };
 /** The mean of a reading along a stretch of one side, as its edge wanders. */

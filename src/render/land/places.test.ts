@@ -176,6 +176,8 @@ describe('the places and drifts of open land', () => {
               'dryshrub',
               'flowers',
               'bush',
+              'rock',
+              'boulder',
             ]).toContain(p.kind);
           }
   });

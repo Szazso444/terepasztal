@@ -148,7 +148,9 @@ export const stone: LandBook = (season) => {
         tone: [160, 153, 143],
         grain: 0.6,
         rim: 0.7,
-        lies: (s) => s.small * 0.8 + s.mid * 0.75 + bare(s) * 1.45 + s.cold * 0.5 - 0.78,
+        // (small and broken low down, where a broad bare patch is a stain on a green hill)
+        fray: 2.2,
+        lies: (s) => s.small * 1.1 + s.mid * 0.35 + bare(s) * 1.45 + s.cold * 0.4 - 0.98,
         body: [
           { shape: 'pebbles', share: 0.2, ramp: SCREE, size: [0.5, 1.1], gather: 1.6 },
           { shape: 'moss', share: 0.05, ramp: LICHEN, size: [0.4, 0.7], gather: 1.4 },

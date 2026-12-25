@@ -17,15 +17,11 @@ const SIDE = 128,
   CELLS = 8;
 /** The width and height the sheet has. */
 export const ROCK_SHEET = [SIDE * ROW, (SIDE * CELLS) / ROW] as const;
-/** The painted blocks by cell; the long heaps run along a wall that looks to the light, or away. */
+/** The painted blocks by cell, those that are used. */
 const CRAG = 0,
   GROUP = 1,
-  HEAP_LIT = 2,
-  HEAP_TURNED = 3,
-  SLAB = 4,
   MOSSY = 5,
-  STONES = 6,
-  SCREE = 7;
+  STONES = 6;
 
 /** A block at one size: four bytes of colour a texel, and which of them are its flat top. */
 interface Stamp {
@@ -38,7 +34,7 @@ interface Stamp {
   top: Uint8Array;
 }
 /** World px a block is wide, in steps; and how much taller than painted it may be. */
-const SIZES = [9, 12, 15, 19, 24, 30, 38, 48, 60] as const,
+const SIZES = [6, 8.5, 11, 14, 18, 23] as const,
   STRETCH = [0.88, 1, 1.18] as const;
 
 /** The colour the painted rock is brought to: the grey-cream of the boulders on the land. */
@@ -84,26 +80,26 @@ function shrink(sheet: Uint8ClampedArray, cell: number, w: number, h: number): S
 
 /** What the painter says of the ground a block would stand on. */
 export interface Wall {
-  /** how much it is wall, 0 to 1 */
-  much: number;
-  /** levels the wall climbs hereabouts */
+  /** levels the ground climbs a tile right there: nothing lies on a face */
+  steep: number;
+  /** how close under a face it lies, 0 to 1: a quarter of a tile, and half a one */
+  near: number;
+  far: number;
+  /** levels that face is tall */
   tall: number;
   /** the side it looks to: 1 to the light, -1 away from it */
   face: number;
-  /** how close under a wall it lies, 0 to 1: broken stone gathers there */
-  under: number;
-  /** world px the wall goes on up behind it: no stone stands far over a crest */
-  rise: number;
-  /** the levels it lies above the lowland */
-  high: number;
+  /** how much of the land there breaks in faces of rock, 0 to 1 */
+  share: number;
 }
 
-/** World px between two places for a block, by round: crags, blocks, scree. */
+/** World px between two places for a block, by round: the blocks, the small stones. */
 const ROUNDS = [
-  { across: 27, down: 20, seed: 5099 },
-  { across: 11.5, down: 8, seed: 5101 },
-  { across: 17, down: 8, seed: 5113 },
+  { across: 11, down: 6, seed: 5101 },
+  { across: 9, down: 5, seed: 5113 },
 ] as const;
+
+const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /** A block where it stands. */
 interface Stand {
@@ -163,39 +159,23 @@ export class RockPainter {
           if (!wall) continue;
           const roll = hash2(i, j, seed + 2),
             pick = hash2(i, j, seed + 3);
+          // fallen stone lies before a face, the large blocks near it, small ones further out, in
+          // heaps with grass between them
+          if (wall.steep > 1.6) continue;
+          const heap = surfaceNoise(X / 46, Y / 24, 5133),
+            lies = wall.share * unit((heap - 0.38) / 0.16),
+            kind = hash2(i, j, seed + 5),
+            close = Math.max(wall.near, 0.45 * wall.far);
           let size: number, cell: number;
-          if (round === 2) {
-            if (roll > wall.under * (1 - wall.much)) continue;
-            cell = pick < 0.5 ? SCREE : STONES;
-            size = 1 + Math.floor(hash2(i, j, seed + 5) * 3);
+          if (round === 0) {
+            if (roll > 0.8 * lies * close) continue;
+            const most = wall.near > 0.5 ? (wall.tall > 2.2 ? 5 : wall.tall > 1.3 ? 4 : 2) : 1;
+            size = Math.floor(pick ** 1.4 * (most + 1));
+            cell = kind < 0.62 ? CRAG : kind < 0.85 ? GROUP : MOSSY;
           } else {
-            if (wall.much < 0.1 + 0.4 * roll) continue;
-            const kind = hash2(i, j, seed + 5),
-              heap = wall.face > 0 ? HEAP_LIT : HEAP_TURNED;
-            if (round === 0) {
-              // crags stand on tall walls alone, the broadest where the wall swells
-              if (wall.tall < 2.4) continue;
-              const swell = surfaceNoise(X / 120, Y / 120, 5131);
-              if (swell < 0.36) continue;
-              const broad = swell > 0.48 && wall.tall > 3.4;
-              size = broad && pick < 0.35 ? 8 : broad && pick < 0.75 ? 7 : pick < 0.8 ? 6 : 5;
-              cell = kind < 0.5 ? CRAG : kind < 0.8 ? heap : SLAB;
-            } else {
-              // few small ones on a tall wall: they fill the clefts between its crags
-              if (wall.tall > 3 && hash2(i, j, seed + 7) < 0.4) continue;
-              size = Math.min(wall.tall > 1.6 ? 5 : 4, 1 + Math.floor(pick * 5));
-              cell =
-                kind < 0.34
-                  ? CRAG
-                  : kind < 0.56
-                    ? GROUP
-                    : kind < 0.82
-                      ? heap
-                      : kind < 0.94
-                        ? SLAB
-                        : MOSSY;
-            }
-            while (size > 1 && SIZES[size] * 0.85 > wall.rise + 9) size--;
+            if (roll > 0.5 * lies * wall.far) continue;
+            size = kind < 0.7 ? 0 : 1;
+            cell = pick < 0.6 ? STONES : GROUP;
           }
           list.push({
             ...{ X: X - shiftX, Y: Y - shiftY, size, face: wall.face },
@@ -272,11 +252,3 @@ const LIT = [0.04, 0.03, 0],
   TURNED = [-0.17, -0.14, -0.07];
 /** What the broad stains of a cliff make of them, one way and the other. */
 const STAIN = [0.13, 0.11, 0.07];
-/** What the plain rock picture keeps of its light behind the blocks of a wall. */
-const DEEP = 0.62;
-/** Makes of plain rock in `out` the rock behind blocks, on a wall that looks to the light (1) or not (-1). */
-export function rockBehind(face: number, out: number[]) {
-  const side = face > 0 ? LIT : TURNED,
-    much = Math.min(1, Math.abs(face));
-  for (let c = 0; c < 3; c++) out[c] *= DEEP * (1 + side[c] * much);
-}

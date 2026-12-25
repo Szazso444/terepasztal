@@ -6,7 +6,7 @@
  * straight. It is light only: no shadow is cast and the ground's own matter goes on over it.
  */
 import type { LandscapeMap } from '../landscapeModel';
-import { reliefHeight, type TerrainRelief } from '../terrainRelief';
+import type { TerrainRelief } from '../terrainRelief';
 import { surfaceNoise } from '../terrainMaterials';
 
 export interface Bank {
@@ -26,10 +26,11 @@ const WANDER = 0.18,
   RAGGED = 0.1;
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-/** Reads the bank at map point (x, y); `fray` (-0.5 to 0.5) breaks its edges as the ground's do. */
+/** Reads the bank at map point (x, y) of the surface `height`; `fray` (-0.5 to 0.5) breaks its edges as the ground's do. */
 export function bankAt(
   map: LandscapeMap,
   relief: TerrainRelief,
+  height: (x: number, y: number) => number,
   x: number,
   y: number,
   fray: number,
@@ -46,7 +47,7 @@ export function bankAt(
     px = x + a,
     py = y + b,
     { step } = relief.style,
-    at = (dx: number, dy: number) => reliefHeight(map, relief, px + dx, py + dy) / step,
+    at = (dx: number, dy: number) => height(px + dx, py + dy) / step,
     here = at(0, 0),
     gx = (at(SLOPE, 0) - at(-SLOPE, 0)) / (2 * SLOPE),
     gy = (at(0, SLOPE) - at(0, -SLOPE)) / (2 * SLOPE),

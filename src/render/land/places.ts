@@ -362,6 +362,7 @@ const STONY =
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
+  ...(['rock', 'boulder'] as const),
 ]);
 /** The share of them that shows, all in the same stretches. */
 const KEPT = 0.3;

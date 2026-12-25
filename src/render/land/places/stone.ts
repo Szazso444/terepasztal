@@ -61,7 +61,7 @@ export const STONE_PLACES: PlaceBook = {
       fits: (s) => s.level >= 2,
       pieces: [
         { id: own('ibex'), x: 0, y: 0 },
-        { id: own('slab'), x: -0.55, y: -0.3, scale: 0.85 },
+        { id: 'banks/pair', x: -0.5, y: -0.3 },
         { id: own('pale_grass'), x: 0.42, y: 0.32 },
         { id: own('moss_flowers'), x: -0.2, y: 0.5 },
       ],
@@ -86,7 +86,7 @@ export const STONE_PLACES: PlaceBook = {
       pieces: [
         { id: own('eagle'), x: 0, y: 0.1 },
         { id: own('dead_pine'), x: -0.6, y: -0.25 },
-        { id: own('blocks'), x: 0.45, y: -0.42, scale: 0.8 },
+        { id: 'banks/boulder', x: 0.45, y: -0.42 },
       ],
     },
     {
@@ -120,7 +120,7 @@ export const STONE_PLACES: PlaceBook = {
       fits: (s) => s.level >= 6,
       pieces: [
         { id: own('old_snow'), x: 0, y: 0 },
-        { id: own('blocks'), x: -0.6, y: -0.25, scale: 0.8 },
+        { id: 'banks/boulder', x: -0.6, y: -0.25 },
         { id: own('gentian'), x: 0.4, y: 0.4 },
       ],
     },
@@ -150,11 +150,11 @@ export const STONE_PLACES: PlaceBook = {
       where: (s) => (s.form > 0 ? 1 : 0.4),
     },
     {
-      of: [own('stones'), own('blocks'), own('slab'), own('scree'), own('crag')],
+      of: ['banks/boulder', 'banks/pair', 'banks/rock_s', 'banks/pebbles'],
       mixed: true,
       across: 4.5,
-      land: 0.14,
-      thick: 1.7,
+      land: 0.09,
+      thick: 1.6,
       size: [0.6, 1],
       where: (s) => (s.stone > 0 ? 1 : 0.5),
     },
