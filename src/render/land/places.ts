@@ -17,6 +17,7 @@ import {
   Biome,
   Terrain,
   climateAtIndex,
+  isArid,
   type GameMap,
   type PropInstance,
   type PropKind,
@@ -29,6 +30,7 @@ import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
 import { ownPicture, waterNear } from './desertProps';
+import { oasesIn, toOasis } from './oases';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
@@ -60,6 +62,8 @@ export interface PlaceSpot {
   wx: number;
   wy: number;
   near: number;
+  /** tiles to the middle of an oasis, 9 when far */
+  oasis: number;
 }
 
 /** Plants (or stones) of a few kinds that stand together. */
@@ -109,8 +113,8 @@ export interface PlaceBook {
   empty: number;
   places: readonly Place[];
   drifts: readonly Drift[];
-  /** the place that has to be on a tile of the world, by its name: the others keep away from it */
-  set?: (wx: number, wy: number) => string | null;
+  /** the place that has to be on tile (x, y), by its name: the others keep away from it */
+  set?: (map: GameMap, x: number, y: number) => string | null;
 }
 
 /** The tables by the climate of the tile; high ground has its own whatever the climate. */
@@ -212,9 +216,11 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
     inside(map, x + dx, y + dy) && levelAt(map, x + dx, y + dy) - level > 1;
   const wx = x + map.originX,
     wy = y + map.originY,
-    near = climateAtIndex(map, y * map.w + x) === Biome.Desert ? waterNear(map, x, y) : 9;
+    sand = climateAtIndex(map, y * map.w + x) === Biome.Desert,
+    near = sand ? waterNear(map, x, y) : 9,
+    oasis = sand ? toOasis(oasesIn(map, x, y, x, y, 4), x, y) : 9;
   return {
-    ...{ ...s, level, bank, wx, wy, near },
+    ...{ ...s, level, bank, wx, wy, near, oasis },
     ...{ wallX: wall(-2, 0), wallY: wall(0, -2), wash: inWash(map, x, y) },
   };
 }
@@ -226,7 +232,7 @@ const known = new WeakMap<Uint8Array, Map<number, readonly IslePiece[] | null>>(
 function rankAt(map: GameMap, x: number, y: number) {
   const book = bookAt(map, x, y);
   if (!book?.places.length) return -1;
-  if (book.set?.(x + map.originX, y + map.originY)) return 2;
+  if (book.set?.(map, x, y)) return 2;
   return hash2(x + map.originX, y + map.originY, map.seed + 3011);
 }
 const ranks = new WeakMap<Uint8Array, Float32Array>();
@@ -259,7 +265,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     }
   const roll = (k: number) =>
     hash2((x + map.originX) * 3 + k, (y + map.originY) * 3 - k, map.seed + 3023 + k);
-  const own = book.set?.(x + map.originX, y + map.originY);
+  const own = book.set?.(map, x, y);
   if (!own && roll(1) < book.empty) return null;
   const s = spotOf(map, x, y);
   // none on the edge of a level: a hut would hang over it
@@ -458,7 +464,7 @@ const STONY = /rock|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cac
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
 ]);
-/** In the red country cacti and boulders gather in the drifts too. */
+/** In the red country and the desert cacti and boulders gather in the drifts too. */
 const RED: ReadonlySet<PropKind> = new Set<PropKind>(['cactus', 'boulder']);
 /** The share of them that shows, all in the same stretches. */
 const KEPT = 0.3;
@@ -467,8 +473,11 @@ const KEPT = 0.3;
  * country, so only those in some stretches show. The prop itself stays as it is.
  */
 export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
-  const strewn =
-    STREWN.has(p.kind) || (RED.has(p.kind) && climateAtIndex(map, y * map.w + x) === Biome.Mesa);
+  const climate = climateAtIndex(map, y * map.w + x),
+    strewn = STREWN.has(p.kind) || (RED.has(p.kind) && isArid(climate));
+  // an oasis has its own things about its water
+  if (climate === Biome.Desert && !isTree(p.kind) && oasesIn(map, x, y, x, y, 1).length)
+    return true;
   if (!strewn || map.terrain[y * map.w + x] === Terrain.Forest) return false;
   const wx = x + map.originX,
     wy = y + map.originY,

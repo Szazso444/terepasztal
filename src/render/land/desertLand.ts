@@ -4,7 +4,6 @@
  * position, asked by the ground (desert.ts), by what stands on it (places/desert.ts) and by the
  * sand that blows (dunePlumes.ts).
  */
-import { hash2 } from '../../engine/rng';
 import { surfaceNoise } from '../terrainMaterials';
 
 const step = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -31,45 +30,21 @@ const WADI = 19,
   FIELD = 9;
 /** Half the width of a wadi's bed, tiles. */
 export const BED = 0.42;
-/** One oasis to a square of this many tiles, where the land allows it. */
-const OASES = 17;
 
-/** The middle of the oasis of square (i, j), a whole tile. */
-function oasisOf(i: number, j: number): [number, number] {
-  return [
-    Math.floor((i + 0.2 + 0.6 * hash2(i, j, 4111)) * OASES),
-    Math.floor((j + 0.2 + 0.6 * hash2(i, j, 4112)) * OASES),
-  ];
-}
-/** Whether an oasis has its middle on the tile of the world (wx, wy). */
-export function oasisAt(wx: number, wy: number) {
-  const [x, y] = oasisOf(Math.floor(wx / OASES), Math.floor(wy / OASES));
-  return x === wx && y === wy;
-}
-/** Tiles from (wx, wy) to the nearest oasis' middle, 9 when further. */
-function toOasis(wx: number, wy: number) {
-  let best = 9;
-  const i = Math.floor(wx / OASES),
-    j = Math.floor(wy / OASES);
-  for (let dj = -1; dj <= 1; dj++)
-    for (let di = -1; di <= 1; di++) {
-      const [x, y] = oasisOf(i + di, j + dj);
-      best = Math.min(best, Math.hypot(wx - x, wy - y));
-    }
-  // its green has no round edge
-  return best > 5
-    ? best
-    : best +
-        (surfaceNoise(wx / 1.3 + 2.2, wy / 1.3 - 7.7, 4113) - 0.5) * 1.5 * Math.min(1, best / 0.8);
-}
+/** The way to the middle of an oasis, bent so that its green has no round edge. */
+const ragged = (wx: number, wy: number, way: number) =>
+  way > 5
+    ? way
+    : way +
+      (surfaceNoise(wx / 1.3 + 2.2, wy / 1.3 - 7.7, 4113) - 0.5) * 1.5 * Math.min(1, way / 0.8);
 
 const country = (wx: number, wy: number) =>
   surfaceNoise(wx / WADI + 5.3, wy / WADI - 2.9, 4121) +
   (surfaceNoise(wx / 4.3, wy / 4.3, 4123) - 0.5) * 0.16 +
   (surfaceNoise(wx / 1.7, wy / 1.7, 4125) - 0.5) * 0.035;
 
-/** How the desert lies at world point (wx, wy). */
-export function desertAt(wx: number, wy: number, out: DesertSpot): DesertSpot {
+/** How the desert lies at world point (wx, wy), `way` tiles from an oasis (oases.ts). */
+export function desertAt(wx: number, wy: number, way: number, out: DesertSpot): DesertSpot {
   const here = country(wx, wy) - 0.5,
     gx = (country(wx + 0.4, wy) - 0.5 - here) / 0.4,
     gy = (country(wx, wy + 0.4) - 0.5 - here) / 0.4,
@@ -79,7 +54,7 @@ export function desertAt(wx: number, wy: number, out: DesertSpot): DesertSpot {
     step((g - 0.011) / 0.012) * step((surfaceNoise(wx / 7, wy / 7 + 4.4, 4127) - 0.33) / 0.12);
   const wadi = Math.max(-9, Math.min(9, here / Math.max(0.016, g))),
     off = Math.abs(wadi),
-    oasis = toOasis(wx, wy),
+    oasis = ragged(wx, wy, way),
     field =
       surfaceNoise(wx / FIELD + 1.7, wy / FIELD + 8.1, 4131) * 0.75 +
       surfaceNoise(wx / 3.4, wy / 3.4, 4133) * 0.25,
@@ -106,3 +81,7 @@ export const newSpot = (): DesertSpot => ({
   faces: 0,
   oasis: 9,
 });
+
+/** How far the rows of dunes are bent along the wind at a point of the world, tiles. */
+export const bendAt = (wx: number, wy: number) =>
+  (surfaceNoise(wx / 5.5, wy / 5.5, 4141) - 0.5) * 2.6;

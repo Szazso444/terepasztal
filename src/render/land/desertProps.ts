@@ -6,6 +6,7 @@
  */
 import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex, type GameMap, type PropInstance } from '../../world/tiles';
+import { oasesIn } from './oases';
 import { mesaPicture, redStone, stoneTint, type OwnPicture } from './mesaProps';
 
 type Choice = readonly [id: string, share: number, flips: boolean, low: number, high: number];
@@ -77,7 +78,9 @@ export function desertPicture(
   p: PropInstance,
 ): OwnPicture | null {
   if (climateAtIndex(map, y * map.w + x) !== Biome.Desert || !DRY[p.kind]) return null;
-  const list = (waterNear(map, x, y) <= REACH ? WET : DRY)[p.kind]!,
+  const list = (waterNear(map, x, y) <= REACH || oasesIn(map, x, y, x, y, 2).length ? WET : DRY)[
+      p.kind
+    ]!,
     a = Math.round((x + map.originX + p.ox) * 16),
     b = Math.round((y + map.originY + p.oy) * 16),
     r = hash2(a, b, map.seed + 4301),

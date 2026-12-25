@@ -6,7 +6,7 @@ import type { Season } from '../../sim/weather';
 import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
 import { sampleSurface, surfaceNoise } from '../terrainMaterials';
-import { BED, desertAt, newSpot } from './desertLand';
+import { bendAt, BED, desertAt, newSpot } from './desertLand';
 import { alongWind, duneAt, GREAT, LOW, newPoint } from './dunes';
 import type { Forms, LandBook, Spot } from './ground';
 import { defineStroke, type Ramp, type RGB } from './strokes';
@@ -99,7 +99,7 @@ const lies = newSpot();
 const open = (s: Spot) =>
   unit(1.3 - (s.grass + s.wood + s.marsh + s.cold) * 2.2 - s.water * 2.4 - s.stone * 1.4) *
   unit(s.calm * 1.3 - 0.15);
-const at = (s: Spot) => desertAt(s.wx, s.wy, lies);
+const at = (s: Spot) => desertAt(s.wx, s.wy, s.oasis, lies);
 
 /** Cracks: tiles across a plate of clay, and how wide the gap is. */
 const PLATE = 0.36,
@@ -178,7 +178,7 @@ function forms(season: Season): Forms {
       const d = at(s),
         free = open(s);
       out[DUNES] = d.dunes * free;
-      out[BEND] = (surfaceNoise(s.wx / 5.5, s.wy / 5.5, 4141) - 0.5) * 2.6;
+      out[BEND] = bendAt(s.wx, s.wy);
       // it runs out in the green land and before a level
       out[WADI] = d.wadi;
       out[BEDS] = d.bed * unit(free * 1.8);

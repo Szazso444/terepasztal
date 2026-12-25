@@ -4,10 +4,11 @@
  * themselves lie empty.
  */
 import type { PlaceBook, PlaceSpot } from '../places';
-import { desertAt, newSpot, oasisAt } from '../desertLand';
+import { desertAt, newSpot } from '../desertLand';
+import { isOasis } from '../oases';
 
 const spot = newSpot(),
-  at = (s: PlaceSpot) => desertAt(s.wx, s.wy, spot);
+  at = (s: PlaceSpot) => desertAt(s.wx, s.wy, s.oasis, spot);
 const dry = (s: PlaceSpot) => s.near > 2,
   /** off the great dunes and out of a wadi's bed */
   firm = (s: PlaceSpot) => {
@@ -23,11 +24,11 @@ const D = (id: string) => `land_desert/${id}`;
 export const DESERT_PLACES: PlaceBook = {
   apart: 4,
   empty: 0.22,
-  set: (wx, wy) => (oasisAt(wx, wy) ? 'oasis' : null),
+  set: (map, x, y) => (isOasis(map, x, y) ? 'oasis' : null),
   places: [
     {
       name: 'oasis',
-      // only where its water is painted (desertLand.ts)
+      // only where its water is painted (oases.ts)
       weight: 0,
       fits: dry,
       whole: 3,

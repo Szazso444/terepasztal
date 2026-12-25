@@ -27,6 +27,7 @@ import {
 import {
   Terrain,
   Biome,
+  climateAtIndex,
   isArid,
   type GameMap,
   type PropInstance,
@@ -62,6 +63,7 @@ import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
 import { ownPicture } from './land/desertProps';
+import { DuneLife } from './land/duneLife';
 import { DustDrift } from './land/dustDrift';
 import { lonely, pieceNear } from './land/places';
 import type { Harbour } from '../sim/harbour';
@@ -437,6 +439,7 @@ export class WorldRenderer {
   /** tumbleweeds and drifting sand */
   readonly desertWind: DesertWind;
   readonly dustDrift: DustDrift;
+  readonly duneLife: DuneLife;
   /** the coast along the map's edges (edgeCoast.ts), painted again when the ground there moves */
   private readonly coast = new Graphics();
   private coastStale = false;
@@ -733,6 +736,34 @@ export class WorldRenderer {
       },
       (x, y) => this.surfacePoint(x, y),
     );
+    const sand = (x: number, y: number) => {
+      const tx = Math.round(x),
+        ty = Math.round(y),
+        i = idx(map, tx, ty);
+      return (
+        inBounds(map, tx, ty) &&
+        climateAtIndex(map, i) === Biome.Desert &&
+        map.terrain[i] !== Terrain.Water &&
+        this.isBuilt(tx, ty) &&
+        !this.occupied(tx, ty)
+      );
+    };
+    this.duneLife = new DuneLife(this.objects, {
+      open: (x, y) => sand(x, y) && !map.props.has(idx(map, Math.round(x), Math.round(y))),
+      level: (x, y) => {
+        const z = levelAt(map, Math.round(x), Math.round(y));
+        return [-1, 0, 1].every((dy) =>
+          [-1, 0, 1].every(
+            (dx) =>
+              sand(x + dx, y + dy) && levelAt(map, Math.round(x) + dx, Math.round(y) + dy) === z,
+          ),
+        );
+      },
+      surface: (x, y) => this.surfacePoint(x, y),
+      origin: () => ({ x: map.originX, y: map.originY }),
+      lizard: () =>
+        this.atlas.has('land_desert/lizard') ? this.atlas.get('land_desert/lizard').texture : null,
+    });
     this.desertWind = new DesertWind(
       this.objects,
       (x, y) => {
@@ -2370,6 +2401,7 @@ export class WorldRenderer {
     this.treeSway.update(dt, wind, view);
     this.banks.blow(dt, this.waterClock, wind);
     this.dustDrift.update(dt, wind, view);
+    this.duneLife.update(dt, wind, view);
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;
     this.leafFall.update(dt, wind, season, this.treeSway.inView(view));
@@ -2377,6 +2409,7 @@ export class WorldRenderer {
   /** Seen from far off nothing sways, and no leaf is seen. */
   rest() {
     this.dustDrift.hide();
+    this.duneLife.hide();
     this.leafFall.root.visible = false;
   }
   /** The season over the ground and what stands on it; `snow` is how much of the ground it covers. */

@@ -7,7 +7,7 @@ import landMesa from '../../../public/assets/land_mesa.json';
 import props from '../../../public/assets/props.json';
 import { levelAt } from '../../world/elevation';
 import { generateMap } from '../../world/mapgen';
-import { Biome, Terrain, type GameMap } from '../../world/tiles';
+import { Biome, isArid, Terrain, type GameMap } from '../../world/tiles';
 import type { IslePiece } from '../isle';
 import type { BankContext } from '../riverBank';
 import { LAND_PICTURES, PLACE_BOOKS, lonely, placeAt, placesFor } from './places';
@@ -169,8 +169,8 @@ describe('the places and drifts of open land', () => {
               'dryshrub',
               'flowers',
               'bush',
-              // in the red country these two gather as well
-              ...(map.climate?.[i] === Biome.Mesa ? ['cactus', 'boulder'] : []),
+              // in the red country and the desert these two gather as well
+              ...(isArid(map.climate?.[i] ?? map.biome[i]) ? ['cactus', 'boulder'] : []),
             ]).toContain(p.kind);
           }
   });

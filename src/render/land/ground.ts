@@ -25,6 +25,7 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { Material, materialAt, stoneFill, type LandscapeMap } from '../landscapeModel';
 import { sampleSurface, surfaceLocation, surfaceMaterial, surfaceNoise } from '../terrainMaterials';
 import { bankMaterial, isRiver } from '../waterPaint';
+import { oasesIn, toOasis } from './oases';
 import { stampsOf, VARIANTS, type Ramp, type RGB } from './strokes';
 
 /** What a biome's rules are told of a point. */
@@ -50,6 +51,8 @@ export interface Spot {
   mesa: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
   calm: number;
+  /** tiles to the middle of an oasis (oases.ts), 9 when far */
+  oasis: number;
 }
 
 /** Strokes of one kind on a layer. */
@@ -333,7 +336,7 @@ export class LandPainter {
       this.light = new Float32Array(n);
       this.owner = new Uint8Array(n);
       this.spots = Array.from({ length: n }, () => ({
-        ...{ wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1 },
+        ...{ wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, oasis: 9 },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
       }));
     }
@@ -380,6 +383,9 @@ export class LandPainter {
     const countries = [...new Set(labels)].filter((m) => this.lands.has(m)),
       parts = countries.length > 1 ? around(labels, tw, th, Material.Mesa + 1, MIXED) : null;
     if (parts) for (const m of countries) this.claims.set(m, new Float32Array(n));
+    const x0 = this.i0 / NODES - ox,
+      y0 = this.j0 / NODES - oy,
+      oases = oasesIn(map, x0, y0, x0 + cols / NODES, y0 + rows / NODES);
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
         const k = j * cols + i,
@@ -392,6 +398,7 @@ export class LandPainter {
         s.wy = wy;
         Object.assign(s, swells(wx, wy));
         s.calm = read(calm, x, y);
+        s.oasis = toOasis(oases, x, y);
         // the land around, read where the borders' wander leads to, so it follows the painted border
         const [bx, by] = surfaceLocation(map, x, y);
         for (let q = 0; q < KINDS.length; q++)
