@@ -87,7 +87,17 @@ const WARM: Sand = {
     crest: [250, 240, 214],
     frost: 1,
   };
-const sandOf = (season: Season) => (season === 'winter' ? COLD : WARM);
+/** Under spring's green tint (SEASON_FX, sim/weather.ts) sand would turn olive: it is redder by as much. */
+const SPRING: Sand = {
+  deep: [185, 119, 71],
+  shade: [213, 151, 94],
+  flat: [242, 194, 131],
+  lit: [254, 222, 161],
+  crest: [255, 239, 197],
+  frost: 0,
+};
+const sandOf = (season: Season) =>
+  season === 'winter' ? COLD : season === 'spring' ? SPRING : WARM;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t),
   step = (t: number) => {
@@ -324,7 +334,7 @@ export const desert: LandBook = (season) => {
       {
         // bare ground where the wind has taken the sand
         surface: Material.Desert,
-        tone: cold ? [190, 160, 126] : [206, 160, 108],
+        tone: cold ? [190, 160, 126] : spring ? [215, 160, 109] : [206, 160, 108],
         grain: 1.1,
         rim: -0.5,
         lies: (s) => Math.min(at(s).stony, bare(s) * 2 - 0.5) + s.small * 0.35 + (1 - s.calm) * 0.6,
@@ -340,7 +350,7 @@ export const desert: LandBook = (season) => {
       {
         // a dried pan: smooth clay
         surface: Material.Sand,
-        tone: cold ? [214, 196, 168] : [226, 190, 142],
+        tone: cold ? [214, 196, 168] : spring ? [235, 190, 143] : [226, 190, 142],
         grain: 0.45,
         rim: -0.8,
         fray: 0.8,
