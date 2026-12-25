@@ -89,17 +89,28 @@ export function redShare(relief: TerrainRelief, w: number, h: number, x: number,
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
 
-/** Heights a tile along either axis that a chunk with cliffs is read from. */
-const FINE = 40;
+/** Heights a tile along either axis that a chunk with cliffs is read from, sharp and plain. */
+const FINE = [40, 28] as const;
+/** Points a tile of the slow noises. */
+const COARSE = 8;
 
 export class MesaRock {
   /** whether the chunk has steps of the mesa: then its ground is read from `z` */
   steps = false;
   /**
-   * The surface over the chunk and what may stand before it, `FINE` points a tile, worked out where
+   * The surface over the chunk and what may stand before it, `this.fine` points a tile, worked out where
    * it is first asked for (below 0: not yet): a cliff is searched many times over for each pixel.
    */
   private heights = new Float32Array(0);
+  /**
+   * Slow noises over the chunk, `COARSE` points a tile, worked out where first asked for: how much
+   * sand lies on a top, and where the floor is cracked.
+   */
+  private readonly slow = [new Float32Array(0), new Float32Array(0)];
+  private side = 0;
+  /** heights a tile, and world px a step of the search along the camera's ray takes */
+  private fine: number = FINE[0];
+  private stride = 0.8;
   private hx = 0;
   private hy = 0;
   private cols = 0;
@@ -115,11 +126,20 @@ export class MesaRock {
   ) {}
 
   /** Makes ready for the chunk (x, y, w, h), whose picture has `size` pixels. */
-  begin(x: number, y: number, w: number, h: number, size: number) {
+  begin(x: number, y: number, w: number, h: number, size: number, scale = 2) {
     this.steps = false;
+    this.fine = FINE[scale > 1 ? 0 : 1];
+    this.stride = scale > 1 ? 0.8 : 1.25;
     const { mesa, tiles } = this.relief,
       { w: mw, h: mh } = this.map;
     if (!mesa || !tiles) return;
+    this.hx = x - 2;
+    this.hy = y - 2;
+    this.side = (Math.max(w, h) + 4) * COARSE + 1;
+    for (let n = 0; n < 2; n++) {
+      if (this.slow[n].length < this.side ** 2) this.slow[n] = new Float32Array(this.side ** 2);
+      this.slow[n].fill(-1);
+    }
     // a point is seen past ground up to the tallest rock's height nearer the camera
     const far = Math.ceil(this.relief.top / 32) + 1;
     let top = 0;
@@ -132,10 +152,8 @@ export class MesaRock {
     if (!this.steps) return;
     this.ceiling = Math.min(this.relief.top, (top + 1) * this.relief.style.step);
     const reach = Math.ceil(this.ceiling / 32);
-    this.hx = x - 2;
-    this.hy = y - 2;
-    this.cols = (w + reach + 4) * FINE;
-    this.rows = (h + reach + 4) * FINE;
+    this.cols = (w + reach + 4) * this.fine;
+    this.rows = (h + reach + 4) * this.fine;
     if (this.heights.length < this.cols * this.rows) {
       this.heights = new Float32Array(this.cols * this.rows);
     }
@@ -157,14 +175,38 @@ export class MesaRock {
     return (this.heights[k] = reliefHeight(
       this.map,
       this.relief,
-      this.hx + i / FINE,
-      this.hy + j / FINE,
+      this.hx + i / this.fine,
+      this.hy + j / this.fine,
     ));
+  }
+  /** Slow noise `n` (0: sand on the tops, 1: cracks) at world point (wx, wy). */
+  private slowly(n: number, wx: number, wy: number) {
+    const a = (wx - this.map.originX - this.hx) * COARSE,
+      b = (wy - this.map.originY - this.hy) * COARSE,
+      i = Math.max(0, Math.min(this.side - 2, Math.floor(a))),
+      j = Math.max(0, Math.min(this.side - 2, Math.floor(b))),
+      u = a - i,
+      v = b - j;
+    return (
+      (this.slowNode(n, i, j) * (1 - u) + this.slowNode(n, i + 1, j) * u) * (1 - v) +
+      (this.slowNode(n, i, j + 1) * (1 - u) + this.slowNode(n, i + 1, j + 1) * u) * v
+    );
+  }
+  private slowNode(n: number, i: number, j: number) {
+    const k = j * this.side + i,
+      known = this.slow[n][k];
+    if (known >= 0) return known;
+    const x = this.hx + this.map.originX + i / COARSE,
+      y = this.hy + this.map.originY + j / COARSE;
+    return (this.slow[n][k] = n
+      ? surfaceNoise(x * 0.45, y * 0.45, 4121)
+      : surfaceNoise(x * 0.55 + 5.1, y * 0.55 - 2.7, 4111) * 0.6 +
+        surfaceNoise(x * 1.7, y * 1.7, 4113) * 0.28);
   }
   /** The surface at map point (x, y), in world px. */
   height(x: number, y: number) {
-    const a = (x - this.hx) * FINE,
-      b = (y - this.hy) * FINE,
+    const a = (x - this.hx) * this.fine,
+      b = (y - this.hy) * this.fine,
       i = Math.floor(a),
       j = Math.floor(b);
     if (i < 0 || j < 0 || i + 1 >= this.cols || j + 1 >= this.rows)
@@ -209,15 +251,15 @@ export class MesaRock {
         }
       }
       // the nearest point tells whether the wall is near enough to be looked at closely
-      const col = Math.round((x - this.hx) * FINE),
-        row = Math.round((y - this.hy) * FINE);
+      const col = Math.round((x - this.hx) * this.fine),
+        row = Math.round((y - this.hy) * this.fine);
       if (col < 0 || row < 0 || col >= this.cols || row >= this.rows || this.node(col, row) > z - 3)
         if (this.height(x, y) > z) break;
-      z -= 0.8;
+      z -= this.stride;
     }
     if (z <= 0) return 0;
     let lo = z,
-      hi = z + 0.8;
+      hi = z + this.stride;
     for (let n = 0; n < 4; n++) {
       const m = (lo + hi) / 2;
       if (this.height(bx + m / 32, by + m / 32) > m) lo = m;
@@ -411,10 +453,7 @@ export class MesaRock {
     const l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA - 1,
       keep = unit((Math.abs(l) - 0.44) / 0.1),
       lit = 1 + Math.max(-0.35, Math.min(0.22, l)) * 0.45,
-      n =
-        surfaceNoise(wx * 0.55 + 5.1, wy * 0.55 - 2.7, 4111) * 0.6 +
-        surfaceNoise(wx * 1.7, wy * 1.7, 4113) * 0.28 +
-        surfaceNoise(wx * 6.1, wy * 6.1, 4117) * 0.12,
+      n = this.slowly(0, wx, wy) + surfaceNoise(wx * 6.1, wy * 6.1, 4117) * 0.12,
       sand = unit((n - 0.4) / 0.24);
     for (let c = 0; c < 3; c++)
       color[c] +=
@@ -439,7 +478,7 @@ export class MesaRock {
   /** A net of thin dark cracks in one skin, where a slow noise lies above `from`, fading out round it. */
   private crackle(wx: number, wy: number, color: number[], share: number, from: number) {
     if (share <= 0) return;
-    const n = surfaceNoise(wx * 0.45, wy * 0.45, 4121),
+    const n = this.slowly(1, wx, wy),
       much = unit((n - from) / 0.2) * share;
     if (much <= 0) return;
     const line = crackAt(wx, wy),

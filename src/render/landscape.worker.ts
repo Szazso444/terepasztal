@@ -187,7 +187,7 @@ self.onmessage = async (event: MessageEvent) => {
       hilly ? (tx, ty) => reliefHeight(map, relief, tx, ty) : null,
       (tx, ty) => !hilly || baseShows(map, relief, tx, ty),
     );
-    cliffs.begin(x, y, w, h, width * height);
+    cliffs.begin(x, y, w, h, width * height, scale);
     wash.begin(x, y, w, h);
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
@@ -621,8 +621,10 @@ self.onmessage = async (event: MessageEvent) => {
         if (![0, 1, 3, 4, 7].includes(material)) continue;
         if (land.has(material) && hash2(ix, iy, 241) > land.blades(tx, ty)) continue;
         if (material === 7 && rockExposure(tx + ox, ty + oy) > 0.45) continue;
-        // no grass grows through snow
         const tile = Math.round(ty) * map.w + Math.round(tx);
+        // the red country's rock is bare
+        if (material === 7 && relief.mesa?.[tile]) continue;
+        // no grass grows through snow
         const line = snowLineAt(map, snowLevels, tile) - 0.25;
         if (reliefHeight(map, relief, tx, ty) / relief.style.step >= line) continue;
         if (winter > 0 && winterSnow(tx + ox, ty + oy, winter) > 0.5) continue;
