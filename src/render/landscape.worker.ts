@@ -85,7 +85,7 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
   wildTexel(sheet, material, u, v, out);
 /** The bank at the point being painted, the blocks of the walls (land/rock.ts), and their colour. */
 const bank: Bank = { on: 0, face: 0, crest: 0, foot: 0 },
-  stone = [0, 0, 0],
+  blockTone = [0, 0, 0],
   rocks = new RockPainter(),
   wall: Wall = { much: 0, tall: 0, face: 0, under: 0, rise: 0, high: 0 };
 /** How much of the broad light of a slope a grassy bank keeps. */
@@ -260,8 +260,8 @@ self.onmessage = async (event: MessageEvent) => {
               if (behind > 0 && cover < 1) {
                 const X = (wx - wy) / 2,
                   Y = (wx + wy) / 4 - z / 64;
-                surfaceColor(source, Material.HighRock, X, Y, stone, 1);
-                rockBehind((gradient[0] - gradient[1]) / relief.style.step, stone);
+                surfaceColor(source, Material.HighRock, X, Y, blockTone, 1);
+                rockBehind((gradient[0] - gradient[1]) / relief.style.step, blockTone);
               }
               if (cover > 0) {
                 // warm and pale here, cool and deep there, over a few tiles
@@ -269,7 +269,7 @@ self.onmessage = async (event: MessageEvent) => {
                     (surfaceNoise((wx - wy) / 4.5, (wx + wy) / 4.5 - z / 110, 5141) - 0.5) * 5,
                   over = behind > 0 ? cover : 1;
                 rocks.colour(p, Math.max(-1, Math.min(1, mass)), wet);
-                for (let c = 0; c < 3; c++) stone[c] += (wet[c] - stone[c]) * over;
+                for (let c = 0; c < 3; c++) blockTone[c] += (wet[c] - blockTone[c]) * over;
               }
               steep = Math.max(cover, behind);
             }
@@ -314,7 +314,7 @@ self.onmessage = async (event: MessageEvent) => {
           if (land.has(own)) {
             land.colour(source, own, wx, wy, part);
             if (bare > 0 && blocks) {
-              for (let c = 0; c < 3; c++) part[c] += (stone[c] - part[c]) * bare;
+              for (let c = 0; c < 3; c++) part[c] += (blockTone[c] - part[c]) * bare;
             } else if (bare > 0) {
               surfaceColor(source, STONES.has(material) ? material : Material.Rock, wx, wy, wet, 1);
               for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * bare;
