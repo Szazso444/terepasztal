@@ -4,6 +4,7 @@ import dressing from '../../../public/assets/dressing.json';
 import isle from '../../../public/assets/isle.json';
 import wood from '../../../public/assets/land_forest.json';
 import props from '../../../public/assets/props.json';
+import { ATLAS_GROUPS } from '../../art';
 import { levelAt } from '../../world/elevation';
 import { generateMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
@@ -36,6 +37,12 @@ describe('the places and drifts of open land', () => {
       ...props.frames,
     };
     for (const id of LAND_PICTURES) expect(shipped, id).toHaveProperty([id]);
+  });
+
+  it('uses only groups the game loads', () => {
+    // a file no group names is never asked for, and its pieces are missing without a word
+    const groups = ATLAS_GROUPS.map((g) => g.name);
+    for (const id of LAND_PICTURES) expect(groups, id).toContain(id.split('/')[0]);
   });
 
   it('keeps every piece of a place within two tiles of its middle', () => {
