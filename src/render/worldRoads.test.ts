@@ -621,7 +621,9 @@ describe('nature on a road tile', () => {
     w.world.rebuildProps(2, 2);
     const before = drawnProps(w.world),
       kept = JSON.stringify([...w.map.props]);
-    expect(before).toHaveLength(7);
+    // all but the rock, in whose place the land's own stones stand (land/places.ts)
+    expect(before).toHaveLength(6);
+    expect(before.some((k) => k?.startsWith('props/rock'))).toBe(false);
     w.lay(2, 2);
     expect(drawnProps(w.world)).toEqual(['props/coal_0', 'props/oil_0']);
     expect(JSON.stringify([...w.map.props])).toBe(kept);

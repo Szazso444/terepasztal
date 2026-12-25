@@ -107,6 +107,7 @@ class Ctx {
 const sheets: Record<string, PNG> = {
   terrain: read('terrain-surfaces.png'),
   wild: read('wild-surfaces.png'),
+  stone: read('land_stone.png'),
 };
 let loading = sheets.terrain;
 const g = globalThis as Any;
@@ -130,8 +131,16 @@ g.ImageData = class {
   ) {}
 };
 g.fetch = async (url: string) => {
-  loading = url.includes('wild') ? sheets.wild : sheets.terrain;
-  return { ok: true, blob: async () => null };
+  loading = url.includes('wild')
+    ? sheets.wild
+    : url.includes('land_stone')
+      ? sheets.stone
+      : sheets.terrain;
+  return {
+    ok: true,
+    blob: async () => null,
+    json: async () => JSON.parse(fs.readFileSync(`${ASSETS}/${url.split('/').pop()}`, 'utf8')),
+  };
 };
 g.createImageBitmap = async () => ({ width: loading.width, height: loading.height, close() {} });
 const replies: Any[] = [];
@@ -153,6 +162,22 @@ async function world(seed: number, season: keyof typeof SEASON_FX, flat: number[
       (model.BIOME_MATERIAL as number[])[10] = 22;
       for (const plane of [m.biome, m.climate])
         for (let i = 0; i < plane.length; i++) if (plane[i] === 2) plane[i] = 10;
+    }
+    // a hill of its own on a level meadow, to look at a cliff alone: PROOF=x,y is its near corner
+    if (process.env.PROOF) {
+      const [px, py] = process.env.PROOF.split(',').map(Number);
+      const put = (x0: number, y0: number, x1: number, y1: number, level: number) => {
+        for (let y = y0; y <= y1; y++)
+          for (let x = x0; x <= x1; x++) {
+            m.generatedLevel[y * m.w + x] = level;
+            m.biome[y * m.w + x] = 9;
+          }
+      };
+      put(px - 9, py - 8, px, py + 2, 1);
+      put(px - 4, py - 7, px, py, 3);
+      for (const k of [...m.props.keys()])
+        if (Math.abs((k % m.w) - px) < 12 && Math.abs(Math.floor(k / m.w) - py) < 12)
+          m.props.delete(k);
     }
     maps.set(own, m);
   }

@@ -13,9 +13,10 @@ import { surfaceNoise } from './terrainMaterials';
 const OWN = 0.16,
   SHARED = 0.4;
 /** Half the span of the smoothed mask over which the ground climbs. */
-const SPAN = 0.21;
+const SPAN = 0.21,
+  STEEP = 0.155;
 /** How far the edge wanders, in the mask's own measure. */
-const WANDER = 0.2;
+const WANDER = 0.42;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** The weights of the four tiles about a point `t` between the middle two (a cubic B-spline). */
@@ -27,7 +28,10 @@ function weights(t: number, out: Float64Array) {
   out[3] = (t * t * t) / 6;
 }
 const across = new Float64Array(4),
-  along = new Float64Array(4);
+  along = new Float64Array(4),
+  /** the sixteen tiles about the cell, and the weight of each */
+  about = new Uint8Array(16),
+  share = new Float64Array(16);
 
 /**
  * The height, in levels, at (u, v) of the cell between the centres of tiles (i, j) and (i + 1,
@@ -46,31 +50,34 @@ export function softHeight(
   wx: number,
   wy: number,
 ) {
-  weights(u, across);
-  weights(v, along);
   const // the tile the point is on, and how much of the point is its own
     own = tiles[(v < 0.5 ? j : j + 1) * w + (u < 0.5 ? i : i + 1)],
-    far = Math.max(u < 0.5 ? u : 1 - u, v < 0.5 ? v : 1 - v),
-    shared = unit((far - OWN) / (SHARED - OWN)),
+    far = Math.max(u < 0.5 ? u : 1 - u, v < 0.5 ? v : 1 - v);
+  if (far <= OWN) return own;
+  const shared = unit((far - OWN) / (SHARED - OWN)),
     stray =
-      shared > 0
-        ? WANDER *
-          (0.65 * surfaceNoise(wx * 0.9, wy * 0.9, 5401) +
-            0.35 * surfaceNoise(wx * 2.7, wy * 2.7, 5403) -
-            0.5)
-        : 0;
+      WANDER *
+      (0.65 * surfaceNoise(wx * 0.9, wy * 0.9, 5401) +
+        0.35 * surfaceNoise(wx * 2.7, wy * 2.7, 5403) -
+        0.5);
+  // here it is a gentle slope, there a slump with a steep face
+  const span =
+    STEEP + (SPAN - STEEP) * unit((surfaceNoise(wx * 0.55 + 9, wy * 0.55 - 4, 5405) - 0.3) / 0.4);
+  weights(u, across);
+  weights(v, along);
+  for (let q = 0; q < 4; q++) {
+    const y = Math.max(0, Math.min(h - 1, j - 1 + q)) * w;
+    for (let p = 0; p < 4; p++) {
+      about[q * 4 + p] = tiles[y + Math.max(0, Math.min(w - 1, i - 1 + p))];
+      share[q * 4 + p] = across[p] * along[q];
+    }
+  }
   let sum = lo;
   for (let l = lo + 1; l <= hi; l++) {
     let mask = 0;
-    for (let q = 0; q < 4; q++) {
-      const y = Math.max(0, Math.min(h - 1, j - 1 + q)) * w;
-      let row = 0;
-      for (let p = 0; p < 4; p++)
-        if (tiles[y + Math.max(0, Math.min(w - 1, i - 1 + p))] >= l) row += across[p];
-      mask += row * along[q];
-    }
+    for (let q = 0; q < 16; q++) if (about[q] >= l) mask += share[q];
     const mine = own >= l ? 1 : 0;
-    sum += unit((mine + (mask + stray - mine) * shared - 0.5) / (2 * SPAN) + 0.5);
+    sum += unit((mine + (mask + stray - mine) * shared - 0.5) / (2 * span) + 0.5);
   }
   return sum;
 }

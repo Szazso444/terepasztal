@@ -262,6 +262,9 @@ interface Laid {
 const SOFT = 0.1,
   RAGGED = 0.42;
 
+/** What short alpine turf makes of the meadow's light. */
+const ALPINE = [0.98, 1.02, 0.52];
+
 /** One chunk's stretch of land, laid out before its pixels are painted. */
 export class LandPainter {
   private lands: ReadonlyMap<number, Land> = new Map();
@@ -612,6 +615,13 @@ export class LandPainter {
   private shades = 1;
   /** How much of the ground last coloured is a winter ground, its snow laid already, 0 to 1. */
   snowy = 0;
+  /** The colour of plain turf at the point, whatever the ground there is: what grows on bare rock. */
+  turf(sheet: Uint8ClampedArray, wx: number, wy: number, out: number[]) {
+    this.layers(sheet, Material.Grass, wx, wy, out);
+    // short alpine turf: the tone of the high ground beside it, not the meadow's
+    const light = 0.3 * out[0] + 0.59 * out[1] + 0.11 * out[2];
+    for (let c = 0; c < 3; c++) out[c] = light * ALPINE[c];
+  }
   /** How much of the ground last coloured is sand, 0 to 1. */
   sandy = 0;
 
