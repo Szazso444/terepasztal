@@ -10,7 +10,21 @@ export const BANNER_W = 440;
 export const BANNER_H = 110;
 
 /** Ids with a painted `public/assets/event_<id>.webp`; `eventBanners.test.ts` holds it to the files. */
-export const PAINTED_BANNERS: ReadonlySet<string> = new Set<string>();
+export const PAINTED_BANNERS: ReadonlySet<string> = new Set<string>([
+  'festival',
+  'storm_line',
+  'rush_order',
+  'halt_request',
+  'fog_morning',
+  'farmers_market',
+  'late_contract',
+  'inspector',
+  'scrap_buyer',
+  'snow_day',
+  'depot_strike',
+  'flood',
+  'snowdrift',
+]);
 
 /** The painted picture's URL, or null while the id has only its drawn scene. */
 export function paintedBannerUrl(
