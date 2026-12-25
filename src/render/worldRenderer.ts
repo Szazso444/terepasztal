@@ -2379,7 +2379,10 @@ export class WorldRenderer {
   ) {
     this.treeSway.update(dt, wind, view);
     this.banks.blow(dt, this.waterClock, wind);
-    this.dustDrift.update(dt, wind, view);
+    this.dustDrift.night = this.desertWind.night = this.dark;
+    // rain lays the dust
+    if (this.rain < 0.15) this.dustDrift.update(dt, wind, view);
+    else this.dustDrift.hide();
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;
     this.leafFall.update(dt, wind, season, this.treeSway.inView(view));
@@ -4212,11 +4215,13 @@ export class WorldRenderer {
     pool.position.set(s.x + 6 * s.scale.x, s.y + 2);
     pool.scale.set(1.15 * s.scale.x);
   }
+  /** 0 by day to 1 at deep night, as `setWindowNight` was last told */
+  private dark = 0;
   setWindowNight(night: number) {
     if (this.water) this.forWater.night = night;
     this.dressing.setNight?.(night);
     this.banks.setNight(night);
-    this.dustDrift.night = this.desertWind.night = night;
+    this.dark = night;
     for (const [id, pool] of this.lightPools) {
       const owner = this.structures.get(id);
       pool.alpha = night * 0.34;
