@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   STANDIN_LEVEL,
+  EDGE_HYSTERESIS,
   VIEW_MARGIN,
   exactLevel,
   levelFor,
@@ -10,6 +11,8 @@ import {
   wantedArea,
   type Candidate,
 } from './residency';
+import { MAX_LEVEL } from '../world/elevation';
+import { ELEV_PX } from './iso';
 
 /** The finest level a card reads for a sheet drawn at `scale` screen pixels a texel. */
 const cardLevel = (scale: number, blended: boolean) => {
@@ -77,6 +80,17 @@ describe('the area detail is wanted in', () => {
     expect(sight(-VIEW_MARGIN - 1, 300, 0, view).inView).toBe(false);
     expect(sight(-VIEW_MARGIN - 1, 300, 2, view).inView).toBe(true);
     expect(sight(500, 300, 0, view).distance).toBe(0);
+  });
+
+  it('covers the highest ground and a vehicle’s own picture', () => {
+    expect(VIEW_MARGIN).toBeGreaterThan(MAX_LEVEL * ELEV_PX + 64);
+  });
+
+  it('lets a train that is drawn go only a little further out', () => {
+    const x = -VIEW_MARGIN - EDGE_HYSTERESIS;
+    expect(sight(x, 300, 0, view).inView).toBe(false);
+    expect(sight(x, 300, 0, view, true).inView).toBe(true);
+    expect(sight(x - 1, 300, 0, view, true).inView).toBe(false);
   });
 
   it('counts a model by its vehicle in view, else by the nearest', () => {

@@ -152,6 +152,33 @@ describe('the pantograph', () => {
     rigs.drop(body);
   });
 
+  it('comes back into view as far up as if it had been drawn all along', () => {
+    const layer = new Container(),
+      lines = new OverheadLines(layer),
+      rigs = new Pantographs(layer, lines),
+      body = new Container(),
+      carrier = { x: 10, y: 10, angle: 0, ground: { dz: 0, sgx: 0, sgy: 0 } },
+      state = {
+        collector: 'pantograph' as const,
+        visible: true,
+        speed: 0,
+        z: 2015,
+        tint: 0xffffff,
+      };
+    lines.set(wireThrough(footOf(carrier, FIT.at), 0, () => 0));
+    // never drawn before, ten seconds after the train was first out of view
+    rigs.draw(body, carrier, [FIT], state, 0.05, 10);
+    expect(rigs.lifts(body)[0]).toBe(1);
+    rigs.drop(body);
+    rigs.draw(body, carrier, [FIT], state, 0.05, 0.25);
+    expect(rigs.lifts(body)[0]).toBeCloseTo(0.3, 6);
+    rigs.setRendered(body, false);
+    expect(layer.children.some((c) => c.renderable === false)).toBe(true);
+    rigs.setRendered(body, true);
+    expect(layer.children.every((c) => c.renderable)).toBe(true);
+    rigs.drop(body);
+  });
+
   it('sparks while running, more in winter, never standing', () => {
     const count = (speed: number, winter: boolean) => {
       const layer = new Container(),

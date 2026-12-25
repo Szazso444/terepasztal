@@ -173,7 +173,7 @@ describe('TrainRenderer told where the view is', () => {
     renderer.update([unposed()], 1);
     expect(layer.children).toHaveLength(0);
     expect(wanted).toEqual(['rolling/loco_dsl']);
-    expect(seen).toEqual([[3, 4, undefined, 'rolling/loco_dsl']]);
+    expect(seen).toEqual([[3, 4, undefined, 'rolling/loco_dsl', false]]);
   });
 
   it('takes a train with a vehicle in view as it takes any train', () => {
@@ -185,6 +185,65 @@ describe('TrainRenderer told where the view is', () => {
       see: () => true,
     } as unknown as VehicleTextures;
     expect(() => renderer.update([unposed()], 1)).toThrow(/vehiclePoses read/i);
+  });
+});
+
+describe('a train that leaves the view and comes back', () => {
+  function world() {
+    const train = trainOf([DIESEL], 1) as Train & { distance: number };
+    (train as unknown as Record<string, unknown>).poses = [{ x: 0, y: 0, heading: 0 }];
+    const { atlas, keyOf } = modelAtlas(),
+      layer = new Container(),
+      renderer = new TrainRenderer(atlas, layer),
+      view = { inView: true, asked: [] as boolean[] };
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      see: (_x: number, _y: number, _v: number, _stem: string, shown: boolean) => {
+        view.asked.push(shown);
+        return view.inView;
+      },
+    } as unknown as VehicleTextures;
+    const phase = () => /_w(\d)_/.exec(keyOf(trucksOf(layer).children[0]))![1];
+    return { train, layer, renderer, view, phase };
+  }
+  const drawn = (layer: Container) => layer.children.filter((c) => c.renderable).length;
+
+  it('keeps its sprites and its wheels’ turn, only not rendered meanwhile', () => {
+    const { train, layer, renderer, view, phase } = world();
+    renderer.update([train], 1);
+    for (let i = 0; i < 3; i++) {
+      train.distance += 0.02;
+      renderer.update([train], 1);
+    }
+    const sprites = [...layer.children],
+      turned = phase();
+    expect(turned).not.toBe('0');
+    view.inView = false;
+    renderer.update([train], 1);
+    expect(drawn(layer)).toBe(0);
+    view.inView = true;
+    train.distance += 50;
+    renderer.update([train], 1);
+    expect(layer.children).toEqual(sprites);
+    expect(drawn(layer)).toBe(sprites.length);
+    // no rush of turning for the track run meanwhile
+    expect(phase()).toBe(turned);
+    // a train that is drawn is asked about as such, one out of view is not
+    expect(view.asked.slice(-3)).toEqual([true, true, false]);
+  });
+
+  it('still counts for the trees while out of view, and not once it is gone', () => {
+    const { train, renderer, view } = world();
+    view.inView = false;
+    renderer.update([train], 1);
+    const at = tileToWorld(0, 0);
+    expect([...renderer.positions()]).toEqual([{ x: at.x, y: at.y }]);
+    renderer.hideAt = () => true;
+    expect([...renderer.positions()]).toEqual([]);
+    renderer.hideAt = null;
+    renderer.update([], 1);
+    expect([...renderer.positions()]).toEqual([]);
   });
 });
 

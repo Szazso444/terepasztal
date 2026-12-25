@@ -21,12 +21,31 @@ interface Held {
 }
 
 const heldBy = (renderer: WebGLRenderer, source: TextureSource) =>
-  (source._gpuData as Record<number, Held | undefined>)[renderer.uid];
+  (source._gpuData as Record<number, Held | undefined> | undefined)?.[renderer.uid];
 
-/** The finest level of `source` on the card; -1 when nothing of it is there. */
+interface TargetSystem {
+  _onRenderSurfaceDestroy?: (source: TextureSource) => void;
+  adaptor: { bindFramebuffer?: (framebuffer: WebGLFramebuffer | null) => void };
+}
+
+/**
+ * Whether levels can be cut on this renderer: WebGL2, and PixiJS has the parts reached into here.
+ * `sample` is any source.
+ */
+export function canCutLevels(renderer: WebGLRenderer, sample: TextureSource): boolean {
+  const system = renderer.renderTarget as unknown as TargetSystem | undefined;
+  return (
+    renderer.context?.webGLVersion === 2 &&
+    typeof system?._onRenderSurfaceDestroy === 'function' &&
+    typeof system.adaptor?.bindFramebuffer === 'function' &&
+    !!sample._gpuData
+  );
+}
+
+/** The finest level of `source` on the card; -1 when nothing of it is there, or it is unknown. */
 export function residentLevel(renderer: WebGLRenderer, source: TextureSource): number {
   const held = heldBy(renderer, source);
-  if (!held) return -1;
+  if (!held?.texture) return -1;
   // an upload by PixiJS makes it whole again, and notes the size
   return held.level !== undefined && held.width === -1 ? held.level : 0;
 }
@@ -36,15 +55,13 @@ export function residentLevel(renderer: WebGLRenderer, source: TextureSource): n
  * keeps its storage though the texture is deleted.
  */
 export function releaseRenderTarget(renderer: WebGLRenderer, source: TextureSource) {
-  const system = renderer.renderTarget as unknown as {
-    _onRenderSurfaceDestroy(source: TextureSource): void;
-  };
-  system._onRenderSurfaceDestroy(source);
+  (renderer.renderTarget as unknown as TargetSystem)._onRenderSurfaceDestroy?.(source);
 }
 
 /**
  * Put levels `level` and coarser of the picture of `from` behind `into` (they may be the same
- * source; both are of one size). Does nothing when `from` holds no level that fine.
+ * source; both are of one size). Does nothing when `from` holds no level that fine, or when what
+ * either holds is not known: the sheet then stays whole.
  */
 export function installLevels(
   renderer: WebGLRenderer,
@@ -54,20 +71,20 @@ export function installLevels(
 ) {
   const gl = renderer.gl as WebGL2RenderingContext,
     textures = renderer.texture,
-    adaptor = renderer.renderTarget.adaptor as unknown as {
-      bindFramebuffer(framebuffer: WebGLFramebuffer | null): void;
-    };
+    { adaptor } = renderer.renderTarget as unknown as TargetSystem;
+  if (!adaptor.bindFramebuffer) return;
   const read = textures.getGlSource(from) as unknown as Held;
   const base = residentLevel(renderer, from),
     count = from.mipLevelCount;
-  if (base > level || level >= count) return;
+  if (base < 0 || base > level || level >= count) return;
   if (into === from && level === base) return;
   const held = textures.getGlSource(into) as unknown as Held;
+  if (residentLevel(renderer, into) < 0) return;
   const texture = gl.createTexture()!,
     framebuffer = gl.createFramebuffer();
   textures.unbind(into);
   textures.unbind(from);
-  adaptor.bindFramebuffer(framebuffer);
+  adaptor.bindFramebuffer!(framebuffer);
   gl.bindTexture(gl.TEXTURE_2D, texture);
   let whole = true;
   for (let l = level; l < count && whole; l++) {
@@ -95,7 +112,7 @@ export function installLevels(
     );
     gl.copyTexSubImage2D(gl.TEXTURE_2D, l - level, 0, 0, 0, 0, w, h);
   }
-  adaptor.bindFramebuffer(null);
+  adaptor.bindFramebuffer!(null);
   gl.deleteFramebuffer(framebuffer);
   if (!whole) {
     // the context is lost or the format cannot be read: the source stays as it is

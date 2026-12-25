@@ -118,9 +118,11 @@ export class VehicleTextures implements PagePager {
       y = view.y + view.h / 2,
       dt = this.last ? (time - this.last.time) / 1000 : 0,
       pan: Look = { view, zoom, targetZoom, panX: 0, panY: 0 };
-    if (this.last && dt > 0) {
-      pan.panX = (x - this.last.x) / dt;
-      pan.panY = (y - this.last.y) / dt;
+    const last = this.last;
+    // a jump of the camera, more than a view in one frame, is no movement to look ahead of
+    if (last && dt > 0 && Math.abs(x - last.x) <= view.w && Math.abs(y - last.y) <= view.h) {
+      pan.panX = (x - last.x) / dt;
+      pan.panY = (y - last.y) / dt;
     }
     this.last = { x, y, time };
     this.area = wantedArea(pan);
@@ -136,11 +138,12 @@ export class VehicleTextures implements PagePager {
 
   /**
    * A vehicle stands on tile (x, y), its train at `speed` tiles a second; `stem` is its model, or
-   * null for one without sheets of its own. Returns whether it is in or near the view.
+   * null for one without sheets of its own, `shown` whether its train is drawn now. Returns
+   * whether it is in or near the view.
    */
-  see(x: number, y: number, speed: number, stem: string | null): boolean {
+  see(x: number, y: number, speed: number, stem: string | null, shown = false): boolean {
     const at = tileToWorld(x, y);
-    const s = sight(at.x, at.y, speed * this.speed, this.area);
+    const s = sight(at.x, at.y, speed * this.speed, this.area, shown);
     if (stem) {
       this.seeing.set(stem, nearer(this.seeing.get(stem), s));
       // a load asked for while this drawing is under way goes by what is known of it now

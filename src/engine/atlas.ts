@@ -54,7 +54,7 @@ export interface PageSource {
 }
 
 /**
- * Loads the pages of vehicles in its own order and keeps their pictures on the card as they are
+ * Loads the pages of vehicles in its own order, several at once, and keeps their pictures on the card as they are
  * needed (`vehicleTextures.ts`).
  */
 export interface PagePager {
@@ -158,8 +158,9 @@ export class AtlasRegistry {
    */
   upload: ((source: TextureSource) => Promise<void>) | null = null;
   /**
-   * Who loads the vehicle pages, one at a time, and keeps only the levels of them the screen reads;
-   * the game sets it on a WebGL renderer. Without it a vehicle's pages load together, whole.
+   * Who loads the vehicle pages, in the order they are needed, and keeps only the levels of them
+   * the screen reads; the game sets it on a WebGL2 renderer. Without it a vehicle's pages load
+   * together, whole.
    */
   pager: PagePager | null = null;
   /**

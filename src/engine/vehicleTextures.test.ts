@@ -1,7 +1,7 @@
 import type { TextureSource, WebGLRenderer } from 'pixi.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AtlasImage, PageSource } from './atlas';
-import { DROP_AFTER_MS, STANDIN_LEVEL } from './residency';
+import { DROP_AFTER_MS, STANDIN_LEVEL, VIEW_MARGIN } from './residency';
 import { APPLY_BUDGET_MS, SHEETS_AHEAD, VehicleTextures } from './vehicleTextures';
 
 /** the finest level each source has on the card */
@@ -160,6 +160,25 @@ describe('the loading of vehicle sheets', () => {
     expect(await result).toBe('missing');
     expect(make.mock.calls.length).toBeLessThan(2);
     expect(made).toEqual([]);
+  });
+});
+
+describe('the view the sheets go by', () => {
+  it('takes a jump of the camera for no pan to look ahead of', async () => {
+    const { textures, frame } = setup();
+    const inView = async (x: number) => {
+      await frame({}, x);
+      // just past the margin ahead of the camera
+      return textures.see(
+        (x + 400 + VIEW_MARGIN + 100) / 64,
+        -(x + 400 + VIEW_MARGIN + 100) / 64,
+        0,
+        null,
+      );
+    };
+    await frame({}, 0);
+    expect(await inView(5000)).toBe(false);
+    expect(await inView(5200)).toBe(true);
   });
 });
 

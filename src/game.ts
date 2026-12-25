@@ -5,6 +5,7 @@ import {
   extensions,
   CullerPlugin,
   RendererType,
+  Texture,
   type WebGLRenderer,
 } from 'pixi.js';
 import { AtlasRegistry, nextFrame } from './engine/atlas';
@@ -117,6 +118,7 @@ import { IronTone, isStockPage } from './render/ironTone';
 import { SeasonCoat } from './render/seasonCoat';
 import { TrainRenderer } from './render/trainRenderer';
 import { VehicleTextures } from './engine/vehicleTextures';
+import { canCutLevels } from './engine/mipLevels';
 import { TrainShadows } from './render/trainShadow';
 import { FollowCamera } from './ui/followCamera';
 import { frameShift } from './ui/dockFraming';
@@ -1430,7 +1432,10 @@ export class Game implements UiHost {
     this.coat.onTurn = (season) => iron.turn(season === 'winter');
     this.atlas.tone = (page, source, frames) =>
       isStockPage(page) ? iron.tone(page, source) : this.coat.page(page, source, frames);
-    if (this.app.renderer.type === RendererType.WEBGL) {
+    if (
+      this.app.renderer.type === RendererType.WEBGL &&
+      canCutLevels(this.app.renderer as WebGLRenderer, Texture.EMPTY.source)
+    ) {
       const vehicles = new VehicleTextures(this.app.renderer as WebGLRenderer);
       this.vehicleTextures = vehicles;
       this.atlas.pager = vehicles;

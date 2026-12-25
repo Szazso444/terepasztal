@@ -1,3 +1,6 @@
+import { MAX_LEVEL } from '../world/elevation';
+import { ELEV_PX } from './iso';
+
 /**
  * How much of a vehicle's picture has to be on the graphics card, and what to do about it next: the
  * decisions of `vehicleTextures.ts`, as plain functions.
@@ -18,8 +21,15 @@ export const LEVEL_SLACK = 1.25;
 export const DROP_AFTER_MS = 1500;
 /** How far ahead of the camera's and a train's movement detail is asked for (seconds). */
 export const LOOKAHEAD_S = 0.75;
-/** World pixels round the view a train counts as in it: its own picture and the rise of a hill. */
-export const VIEW_MARGIN = 192;
+/** World pixels a vehicle's picture reaches from the tile under its middle, at most. */
+const VEHICLE_REACH = 96;
+/**
+ * World pixels round the view a train counts as in it: the rise of the highest ground, its own
+ * picture, and some to spare.
+ */
+export const VIEW_MARGIN = MAX_LEVEL * ELEV_PX + VEHICLE_REACH + 32;
+/** How much further out a train already drawn goes before it counts as out of view. */
+export const EDGE_HYSTERESIS = 96;
 /** World pixels a train covers on a tile, at most. */
 const TILE_PX = 36;
 
@@ -64,7 +74,7 @@ export interface Look {
 
 /**
  * The world rectangle detail is wanted in: the view, as wide as it is about to be, and reaching
- * ahead of the way it moves, at most one view further (a jump of the camera is no movement).
+ * ahead of the way it moves, at most one view further.
  */
 export function wantedArea({ view, zoom, targetZoom, panX, panY }: Look): Rect {
   const grow = Math.max(1, zoom / targetZoom),
@@ -91,10 +101,10 @@ export interface Sighting {
 
 /**
  * Where a vehicle at world (x, y) stands against `area`. `speed` is what its train covers, tiles a
- * second of play: one about to arrive counts as there.
+ * second of play: one about to arrive counts as there. `shown` is one that is drawn now.
  */
-export function sight(x: number, y: number, speed: number, area: Rect): Sighting {
-  const reach = VIEW_MARGIN + speed * LOOKAHEAD_S * TILE_PX;
+export function sight(x: number, y: number, speed: number, area: Rect, shown = false): Sighting {
+  const reach = VIEW_MARGIN + (shown ? EDGE_HYSTERESIS : 0) + speed * LOOKAHEAD_S * TILE_PX;
   return {
     inView:
       x >= area.x - reach &&
