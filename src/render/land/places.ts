@@ -121,7 +121,7 @@ export interface PlaceBook {
   places: readonly Place[];
   /** clear tiles that its places and its plan leave round whatever is built or laid; none when left out */
   clear?: number;
-  /** neighbouring stretches of country choose from other thirds of `places` */
+  /** neighbouring stretches of country never draw the same place */
   varied?: boolean;
   drifts: readonly Drift[];
   /**
@@ -180,8 +180,6 @@ const WIDE =
 const MADE =
   /^(dressing|structures)\/|summit|stone_hut|adit|fold|trail_mark|isle\/(hut|shelter|fire|signpost|wreck)/;
 
-/** Tiles across a stretch that has its own third of a `varied` table. */
-const VARIED = 11;
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
 const inside = (map: GameMap, x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
@@ -318,15 +316,14 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   if (roll(1) < book.empty) return null;
   const s = spotOf(map, x, y);
   // none on the edge of a level, where a hut would hang over it, but for what needs no room
-  let fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s));
-  if (book.varied) {
-    // a third of the table to a stretch, another in the next, so that no place has its like in sight
-    const turn =
-        Math.floor((x + map.originX) / VARIED) + 2 * Math.floor((y + map.originY) / VARIED),
-      own = fit.filter((p) => (((book.places.indexOf(p) + turn) % 3) + 3) % 3 === 0);
-    if (own.length) fit = own;
-  }
-  let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
+  const fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s));
+  // in a `varied` table two places side by side are never drawn alike: the draw steps on by a fifth
+  // from one stretch of five tiles to the next
+  const step = (v: number) => Math.floor(v / 5),
+    draw = book.varied
+      ? ((((step(x + map.originX) + 2 * step(y + map.originY)) * 0.2 + 0.1) % 1) + 1) % 1
+      : roll(2);
+  let r = draw * fit.reduce((sum, p) => sum + p.weight, 0);
   const place = fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;
   return place.pieces

@@ -432,9 +432,9 @@ export const forest: LandBook = (season) => {
           { shape: 'tuft', share: 0.24, ramp: GLADE, size: [0.7, 1.2], gather: 1.8 },
           {
             shape: 'flowers',
-            share: spring ? 0.4 : autumn || winter ? 0.04 : 0.26,
+            share: spring ? 0.4 : autumn || winter ? 0.04 : 0.2,
             ramp: heads([244, 236, 206]),
-            gather: 2.2,
+            gather: 4.5,
           },
         ],
       },

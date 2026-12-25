@@ -169,11 +169,11 @@ def stood(cell, spec, seed):
     stem = Image.fromarray(a).resize((round(2 * half * k), round((foot_y + 1 - top_y) * k)), Image.LANCZOS)
     girth = spec['girth'] * k
     lobes = spec['crown']
-    tone = np.array(spec.get('tone', (1.07, 1.05, 1.0)), float)
+    tone = np.array(spec.get('tone', (0.99, 1.04, 1.02)), float)
     # the bole and its limbs, in the bark of the painting: [(x0, y0), ..., width at its end] from the stem up
     limbs = Image.new('L', (n * 4, n * 4))
     d = ImageDraw.Draw(limbs)
-    neck = (fx, fy - stem.height + 5)
+    neck = (fx, fy - stem.height + 15)
     for *way, end in spec['limbs']:
         way = [neck if q is None else q for q in way]
         start = girth if way[0] == neck else girth * 0.55
@@ -194,7 +194,9 @@ def stood(cell, spec, seed):
     skin *= (0.92 + 0.3 * (1 - left) - 0.42 * (1 - right))[..., None]
     # in the shade of its own crown
     skin *= np.clip(0.78 + (yy - neck[1] + 70) / 180, 0.72, 1.12)[..., None]
-    limbs = Image.fromarray(np.dstack([np.clip(skin, 0, 250), limbs * 255.0]).astype(np.uint8))
+    # it grows out of the painted foot without a seam
+    grown_in = np.clip((neck[1] - yy) / 11.0, 0, 1)
+    limbs = Image.fromarray(np.dstack([np.clip(skin, 0, 250), limbs * 255.0 * grown_in]).astype(np.uint8))
     x_lo, x_hi = min(l[0] - l[2] for l in lobes), max(l[0] + l[2] for l in lobes)
     y_lo, y_hi = min(l[1] - l[3] for l in lobes), max(l[1] + l[3] for l in lobes)
     boughs = [bough(cell, *b, seed=seed * 31 + i) for i, b in enumerate(spec['boughs'])]
@@ -204,7 +206,10 @@ def stood(cell, spec, seed):
         k = size * (0.85 + 0.3 * r.random())
         im = Image.fromarray(img).resize((max(2, round(img.shape[1] * k)), max(2, round(img.shape[0] * k))), Image.LANCZOS)
         q = np.array(im).astype(float)
-        q[..., :3] = np.clip(q[..., :3] * shade * tone, 0, 250)
+        q[..., :3] = q[..., :3] * shade * tone
+        # the palest leaves of the painting, laid side by side, are too much: they are drawn in
+        lum = (q[..., :3] @ [0.299, 0.587, 0.114])[..., None]
+        q[..., :3] = np.clip(q[..., :3] * np.where(lum > 118, (118 + (lum - 118) * 0.55) / np.maximum(lum, 1), 1), 0, 250)
         q[..., 3] = np.where(q[..., 3] > 120, 255, 0)
         big.alpha_composite(Image.fromarray(q.astype(np.uint8)), (max(0, round(px - ax * k)), max(0, round(py - ay * k))))
 
@@ -218,9 +223,9 @@ def stood(cell, spec, seed):
     for x, y, rx, ry in lobes:
         for _ in range(spec.get('deep', 5)):
             a, m = r.random() * 6.28, np.sqrt(r.random()) * 0.7
-            hang(x + np.cos(a) * m * rx, y + np.sin(a) * m * ry, light(x, y, 0.5), spec.get('size', 1) * 0.9)
-    big.alpha_composite(limbs)
+            hang(x + np.cos(a) * m * rx, y + np.sin(a) * m * ry, light(x, y, 0.62), spec.get('size', 1) * 0.9)
     big.alpha_composite(stem, (round(fx - stem.width / 2), round(fy - stem.height)))
+    big.alpha_composite(limbs)
     marks = []
     for x, y, rx, ry in lobes:
         count = max(3, round(rx * ry / spec.get('thin', 210)))
