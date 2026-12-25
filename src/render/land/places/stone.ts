@@ -136,7 +136,7 @@ export const STONE_PLACES: PlaceBook = {
       where: (s) => (s.level < 10 ? 1 : 0),
     },
     {
-      of: [own('alpine_rose'), own('gentian'), own('moss_flowers')],
+      of: [own('alpine_rose'), own('gentian'), own('moss_flowers'), 'banks/alpine_pink'],
       across: 5,
       land: 0.13,
       thick: 3.2,
