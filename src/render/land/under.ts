@@ -11,6 +11,7 @@ import { hash2 } from '../../engine/rng';
 import type { Season } from '../../sim/weather';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
+import type { LaidId } from './laid';
 import { parcelAt } from './meadows';
 import { sandUnder } from './sandUnder';
 
@@ -118,6 +119,8 @@ export interface UnderPiece {
   flat: boolean;
   /** a pool of shade, which the ground's painter lays down (shade.ts): half its width and height, world px */
   pool?: readonly [number, number];
+  /** a picture the ground's painter lays down (laid.ts) */
+  laid?: LaidId;
 }
 
 /**

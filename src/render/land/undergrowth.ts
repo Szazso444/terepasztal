@@ -9,6 +9,7 @@ import type { Season } from '../../sim/weather';
 import type { GameMap } from '../../world/tiles';
 import { setOwnTint } from '../atmosphere';
 import { standing } from '../cutout';
+import { laidEntry } from './laid';
 import { POOL_REACH } from './shade';
 import { leftBy, underOf, type UnderPiece } from './under';
 
@@ -22,8 +23,8 @@ interface Rooted {
   /** what it was last placed for */
   at: { x: number; y: number };
   shown: boolean;
-  /** its pool of shade, and the chunk its foot is on */
-  pool: UnderPiece | null;
+  /** what of it is painted into the ground, and the chunk its foot is on */
+  painted: UnderPiece[];
   home: number;
 }
 
@@ -56,7 +57,7 @@ export class Undergrowth {
     return Math.floor(Math.round(y) / CHUNK) * 4096 + Math.floor(Math.round(x) / CHUNK);
   }
   private touch(r: Rooted) {
-    if (r.pool) this.changed.add(r.home);
+    if (r.painted.length) this.changed.add(r.home);
   }
   /**
    * The pools that lie on the chunk of tiles (x, y, w, h), `POOL_SIZE` numbers each, for the painter;
@@ -66,10 +67,14 @@ export class Undergrowth {
     const out: number[] = [];
     for (let cy = Math.floor((y - POOL_REACH) / CHUNK); cy * CHUNK < y + h + POOL_REACH; cy++)
       for (let cx = Math.floor((x - POOL_REACH) / CHUNK); cx * CHUNK < x + w + POOL_REACH; cx++)
-        for (const { pool, of, shown } of this.homes.get(cy * 4096 + cx) ?? []) {
-          if (!pool?.pool || !shown || of.destroyed) continue;
-          const [r, g, b] = leftBy(this.season, pool.tint);
-          out.push(of.x + pool.dx, of.y + pool.dy, ...pool.pool, r, g, b, pool.alpha);
+        for (const { painted, of, shown } of this.homes.get(cy * 4096 + cx) ?? []) {
+          if (!shown || of.destroyed) continue;
+          for (const p of painted) {
+            const x = of.x + p.dx,
+              y = of.y + p.dy;
+            if (p.laid) out.push(...laidEntry(x, y, p.sx, p.sy, p.laid, p.tint));
+            else if (p.pool) out.push(x, y, ...p.pool, ...leftBy(this.season, p.tint), p.alpha);
+          }
         }
     return out.length ? new Float32Array(out) : undefined;
   }
@@ -93,26 +98,26 @@ export class Undergrowth {
         parts: [],
         at: { x: NaN, y: NaN },
         shown: true,
-        pool: null,
+        painted: [],
         home: this.homeOf(x, y),
       };
     this.make(r);
-    if (r.parts.length || r.pool) this.list.push(r);
+    if (r.parts.length || r.painted.length) this.list.push(r);
   }
 
   private make(r: Rooted) {
     for (const { s } of r.parts) s.destroy();
     r.at.x = NaN;
     const pieces = underOf(this.map, this.season, r.key, r.x, r.y, r.width);
-    r.pool = pieces.find((p) => p.pool) ?? null;
-    if (r.pool) {
+    r.painted = pieces.filter((p) => p.pool || p.laid);
+    if (r.painted.length) {
       let home = this.homes.get(r.home);
       if (!home) this.homes.set(r.home, (home = new Set()));
       home.add(r);
       this.touch(r);
     }
     r.parts = pieces
-      .filter((p) => !p.pool)
+      .filter((p) => !p.pool && !p.laid)
       .map((piece) => {
         const f = this.atlas.get(piece.key),
           s = standing(f);

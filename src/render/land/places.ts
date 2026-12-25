@@ -478,6 +478,7 @@ export function placeNear(map: GameMap, x: number, y: number) {
 /** What grows at the foot of a cliff and along its top, by the climate; the high country's own up high. */
 const CLIFF_GREEN: Readonly<Record<number, readonly string[]>> = {
     [Biome.Taiga]: ['banks/juniper', 'props/fern_1', 'banks/heather', 'props/bush_2'],
+    [Biome.Desert]: ['land_desert/thornbush', 'land_desert/desert_grass', 'land_desert/tamarisk'],
   },
   CLIFF_PLAIN = [
     'banks/thornbush',

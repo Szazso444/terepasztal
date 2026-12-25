@@ -53,5 +53,6 @@
       ]
     }
   ],
-  "shade": "whole"
+  "shade": "whole",
+  "sandstone": ["carved_rock", "dark_boulders", "dark_stones"]
 }

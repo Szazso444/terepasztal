@@ -32,7 +32,9 @@ export interface StoneSheet {
 /** The share of the steps, by how many levels they are, that break out in rock: on stony land, else.
  * The noise they are held against has tails, so a share near 0 leaves a few of them. */
 const STONY = [0, 0.2, 0.66, 0.86, 0.95],
-  GREEN = [0, -0.04, 0.4, 0.86, 1];
+  GREEN = [0, -0.04, 0.4, 0.86, 1],
+  /** of the sand desert: its steps are banks of sand, and rock comes out of them in a few places */
+  SAND = [0, 0.24, 0.36, 0.5, 0.6];
 /** Tiles across a run of rock and the gap to the next, about. */
 const RUN = 7;
 /** World px a stone of size 1 is tall over the middle of its foot, and its foot reaches before that. */
@@ -81,15 +83,19 @@ export function rockiness(
     k = s.y * w + s.x,
     n = s.axis ? k + w : k + 1;
   let stony = false,
+    dry = 0,
     ice = 0;
   for (const i of [k, n]) {
     const t = map.terrain[i],
       climate = climateAtIndex(map, i);
-    if (t === Terrain.Sand) return -1;
+    if (climate === Biome.Desert && t !== Terrain.Ice && t !== Terrain.Water) dry++;
+    else if (t === Terrain.Sand) return -1;
     if (t === Terrain.Ice) ice++;
-    if (climate === Biome.Mesa || climate === Biome.Desert) return -1;
+    if (climate === Biome.Mesa) return -1;
     if (t === Terrain.Mountain || map.biome[i] === Biome.Mountain) stony = true;
   }
+  // none where the desert ends: the other land's rock is of another stone
+  if (dry === 1) return -1;
   const rise = Math.min(4, rises);
   if (rise <= 0 || ice > 1) return -1;
   // what the ice has cut into is bare
@@ -99,8 +105,27 @@ export function rockiness(
     own = map.seed + 5301,
     // value noise keeps to its middle: stretched so that a share of it is a share of the steps
     n1 = 0.5 + 1.9 * (surfaceNoise(wx / RUN, wy / RUN, own) - 0.5);
-  return (stony ? STONY : GREEN)[rise] - n1;
+  return (dry ? SAND : stony ? STONY : GREEN)[rise] - n1;
 }
+
+/** The desert's sandstone by how light the painted stone is, from its joints to its lit tops. */
+const SANDSTONE: readonly (readonly [number, number, number, number])[] = [
+  [0, 58, 36, 28],
+  [60, 112, 70, 44],
+  [115, 172, 116, 70],
+  [165, 214, 160, 102],
+  [215, 246, 212, 152],
+  [255, 254, 236, 192],
+];
+export function sandstone(luma: number): Point3 {
+  let q = 1;
+  while (q < SANDSTONE.length - 1 && SANDSTONE[q][0] < luma) q++;
+  const a = SANDSTONE[q - 1],
+    b = SANDSTONE[q],
+    t = (luma - a[0]) / (b[0] - a[0]);
+  return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+}
+type Point3 = [number, number, number];
 
 type StepAt = (x: number, y: number, axis: 0 | 1) => Step | null;
 /** The steps a line of steps could go on with at its far (-1) or near (1) end, the likeliest first. */
@@ -250,9 +275,12 @@ export class Outcrops {
       // on a ledge one tile deep they are smaller, so that the ledge shows before them
       narrow = [0, 1].some((q) => stepAt(s.x + 1 - axis, s.y + axis, q as 0 | 1)),
       full = ((rise * step + 8) / 27) * (narrow ? 0.82 : 1),
+      dry = climateAtIndex(map, s.y * map.w + s.x) === Biome.Desert,
       // it swells and sinks along the run: a few great masses, low broken rock between them
       heft = surfaceNoise((middle[0] + map.originX) / 1.9, (middle[1] + map.originY) / 1.9, 5317),
-      bulk = 0.88 + 0.32 * Math.max(0, Math.min(1, (heft - 0.37) / 0.25)),
+      bulk =
+        (dry ? 0.8 + 0.55 * own(90) : 0.88) +
+        (dry ? 0.25 : 0.32) * Math.max(0, Math.min(1, (heft - 0.37) / 0.25)),
       // the sides away from the sun stand in their own shade
       light = axis ? 1.02 : 0.88,
       /** a stone at `t` (-1 at the left end to 1 at the right), `size` of the step's own, its foot `o` further out */
@@ -260,7 +288,7 @@ export class Outcrops {
         const e = t < 0 ? l.at : r.at,
           f = Math.abs(t),
           // its top stands a few pixels over the lip at the most: the ground above stays in sight
-          big = Math.min(full * size * bulk, (rise * step + 15) / 30.5),
+          big = Math.min(full * size * bulk, (rise * step + (dry ? 21 : 15)) / 30.5),
           out = FREE - (REACHES * big) / 16 + o,
           x = middle[0] + (e[0] - middle[0]) * f + n[0] * out,
           y = middle[1] + (e[1] - middle[1]) * f + n[1] * out,
@@ -269,10 +297,10 @@ export class Outcrops {
         this.items.push({
           depth: x + y + (REACHES * big) / 16,
           order,
-          draw: () => this.stone(name, X, Y, big, light, wet),
+          draw: () => this.stone(name, X, Y, big, light, wet, dry),
         });
       },
-      green = TURFED.has(map.terrain[s.y * map.w + s.x]),
+      green = !dry && TURFED.has(map.terrain[s.y * map.w + s.x]),
       lip = (t: number, wide: number, k: number) => {
         if (!green) return;
         const e = t < 0 ? l.at : r.at,
@@ -297,6 +325,11 @@ export class Outcrops {
     }
     // the mass of it: a tall stone in the middle, and one over each joint with the next step
     const heavy = (q: number) => (q < 0.62 ? 'crag' : q < 0.88 ? 'blocks' : 'slab');
+    // in the desert the sand has buried it there but for a block or two
+    if (dry && heft < 0.46) {
+      if (own(7) < 0.35) put('stones', own(4) - 0.5, 0.6, 0.08);
+      return;
+    }
     // where it sinks away the bank is turf, with a small stone at most
     if (heft < 0.37) {
       if (own(7) < 0.4) put(own(3) < 0.5 ? 'mossy' : 'blocks', own(4) - 0.5, 0.5, 0);
@@ -323,6 +356,26 @@ export class Outcrops {
           0.03 * own(28 + t),
         );
     }
+    if (dry) {
+      // blown sand lies against its foot and over its ends, and in the gaps between the stones
+      for (const [k, t] of [-0.85, -0.3, 0.3, 0.85].entries()) {
+        const end = t < 0 ? l : r;
+        if (own(70 + k) > (end.on ? 0.6 : 0.95)) continue;
+        const f = Math.abs(t),
+          out = 0.3 + 0.08 * own(74 + k),
+          p: Point = [
+            middle[0] + (end.at[0] - middle[0]) * f + n[0] * out,
+            middle[1] + (end.at[1] - middle[1]) * f + n[1] * out,
+          ],
+          [X, Y] = this.on(p, s.lo),
+          wide = (5 + 6 * own(78 + k)) * (end.on ? 1 : 1.4);
+        this.items.push({
+          depth: p[0] + p[1] + 0.12,
+          order: 4,
+          draw: () => this.drift(X, Y, wide, 2 + 3 * own(82 + k), (i) => own(700 + k * 20 + i)),
+        });
+      }
+    }
     // the rubble at the foot
     if (own(32) < (rise > 1 ? 0.55 : 0.3))
       put('stones', (own(33) - 0.5) * 1.5, 0.5 / (full * bulk), 0.1, 2);
@@ -331,7 +384,7 @@ export class Outcrops {
     for (const [k, t] of [-0.7, 0, 0.7].entries())
       if (own(40 + k) < 0.62) lip(t + 0.3 * (own(44 + k) - 0.5), 3 + 4 * own(48 + k), k);
     for (const k of [0, 1]) {
-      if (own(52 + k) > 0.5) continue;
+      if (dry || own(52 + k) > 0.5) continue;
       const t = (own(54 + k) - 0.5) * 1.6,
         e = t < 0 ? l.at : r.at,
         f = Math.abs(t),
@@ -402,7 +455,15 @@ export class Outcrops {
   }
 
   /** Lays stone `name` with the middle of its foot at world px (X, Y), `size` times as large as painted. */
-  private stone(name: string, X: number, Y: number, size: number, light: number, wet: boolean) {
+  private stone(
+    name: string,
+    X: number,
+    Y: number,
+    size: number,
+    light: number,
+    wet: boolean,
+    dry: boolean,
+  ) {
     const { data, width: sheetWidth, resolution, frames } = this.sheet!,
       f = frames[name];
     if (!f) return;
@@ -449,6 +510,7 @@ export class Outcrops {
         }
         const dim = light * (wet ? 0.8 : 1),
           luma = 0.3 * r + 0.59 * g + 0.11 * b;
+        if (dry) [r, g, b] = sandstone(luma);
         px[p * 4] = Math.min(255, r * dim);
         px[p * 4 + 1] = Math.min(255, g * dim);
         px[p * 4 + 2] = Math.min(255, b * dim);
@@ -502,6 +564,22 @@ export class Outcrops {
         (up > 0 ? 74 : [84, 112, 122][i % 3]) + LIVE,
       );
     }
+  }
+
+  /** Sand blown over the foot of a rock: a low heap with a soft crest, lit from the left. */
+  private drift(X: number, Y: number, wide: number, high: number, roll: (n: number) => number) {
+    const lean = (roll(0) - 0.5) * 0.8,
+      top: Point[] = [],
+      foot: Point[] = [];
+    for (let q = 0; q <= 10; q++) {
+      const f = q / 5 - 1,
+        up = Math.max(0, 1 - Math.abs(f - lean * (1 - f * f)) ** 1.6);
+      top.push([X + f * wide, Y + f * 0.6 - high * up * (0.85 + 0.3 * roll(1 + q))]);
+      foot.unshift([X + f * wide, Y + 2.6 * Math.sqrt(1 - f * f)]);
+    }
+    this.each([...top, ...foot], (p, x) =>
+      this.ground(p, Math.round(107 - 13 * Math.max(0, (x - X) / wide))),
+    );
   }
 
   /** Lays the ground itself over pixel `p`, `k` hundredths as light as it is; `LIVE` more: turf. */

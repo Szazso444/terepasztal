@@ -36,8 +36,12 @@ export class ShadePainter {
     if (this.cover.length < size) this.cover = new Float32Array(size);
     else this.cover.fill(0, 0, size);
     // the pools of one chunk are of one country and season but for a border: the first gives the colour
-    for (let c = 0; c < 3; c++) this.left[c] = pools[4 + c];
-    for (let q = 0; q + POOL_SIZE <= pools.length; q += POOL_SIZE) {
+    let first = 0;
+    while (first < pools.length && !(pools[first + 7] > 0)) first += POOL_SIZE;
+    for (let c = 0; c < 3; c++) this.left[c] = pools[first + 4 + c] ?? 1;
+    for (let q = first; q + POOL_SIZE <= pools.length; q += POOL_SIZE) {
+      // a picture that is laid into the ground (laid.ts)
+      if (!(pools[q + 7] > 0)) continue;
       const cx = (pools[q] - left) * scale,
         cy = (pools[q + 1] - top) * scale,
         rx = pools[q + 2] * scale,

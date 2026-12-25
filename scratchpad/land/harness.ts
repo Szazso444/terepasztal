@@ -18,6 +18,7 @@ import * as places from '@src/render/land/places';
 import * as ownProps from '@src/render/land/desertProps';
 import * as woods from '@src/render/land/woods';
 import * as under from '@src/render/land/under';
+import * as laidPictures from '@src/render/land/laid';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
@@ -109,6 +110,7 @@ const sheets: Record<string, PNG> = {
   terrain: read('terrain-surfaces.png'),
   wild: read('wild-surfaces.png'),
   stone: read('land_stone.png'),
+  desert: fs.existsSync(`${ASSETS}/land_desert.png`) ? read('land_desert.png') : (null as Any),
 };
 let loading = sheets.terrain;
 const g = globalThis as Any;
@@ -136,7 +138,9 @@ g.fetch = async (url: string) => {
     ? sheets.wild
     : url.includes('land_stone')
       ? sheets.stone
-      : sheets.terrain;
+      : url.includes('land_desert')
+        ? sheets.desert
+        : sheets.terrain;
   return {
     ok: true,
     blob: async () => null,
@@ -476,7 +480,15 @@ async function picture(args: string[]) {
       };
     for (const q of things)
       for (const u of rooted(q))
-        if (u.pool)
+        if (u.laid)
+          pools.push(
+            ...(laidPictures as Any).laidEntry(
+              Math.round((q.x - q.y) * 32) + u.dx,
+              Math.round((q.x + q.y) * 16 - up(q.x, q.y)) + u.dy,
+              ...[u.sx, u.sy, u.laid, u.tint],
+            ),
+          );
+        else if (u.pool)
           pools.push(
             Math.round((q.x - q.y) * 32) + u.dx,
             Math.round((q.x + q.y) * 16 - up(q.x, q.y)) + u.dy,
@@ -488,7 +500,7 @@ async function picture(args: string[]) {
     const grown: Thing[] = [];
     for (const q of things) {
       for (const u of rooted(q)) {
-        if (u.pool) continue;
+        if (u.pool || u.laid) continue;
         const t = {
           ...q,
           ...u,

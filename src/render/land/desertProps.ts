@@ -6,6 +6,7 @@
  */
 import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex, type GameMap, type PropInstance } from '../../world/tiles';
+import { surfaceNoise } from '../terrainMaterials';
 import { oasesIn } from './oases';
 import { mesaPicture, redStone, stoneTint, type OwnPicture } from './mesaProps';
 
@@ -39,8 +40,9 @@ const DRY: Readonly<Partial<Record<Kind, readonly Choice[]>>> = {
 const WET: Readonly<Partial<Record<Kind, readonly Choice[]>>> = {
   ...DRY,
   acacia: [
-    ['date_palm', 0.55, true, 0.85, 1.1],
-    ['date_palms', 1, true, 0.85, 1.05],
+    ['date_palm', 0.4, true, 0.7, 1.2],
+    ['date_palms', 0.8, true, 0.75, 1.15],
+    ['young_palm', 1, true, 0.8, 1.15],
   ],
   cactus: [
     ['young_palm', 0.6, true, 0.8, 1.1],
@@ -49,6 +51,19 @@ const WET: Readonly<Partial<Record<Kind, readonly Choice[]>>> = {
   deadtree: [
     ['date_palm', 0.7, true, 0.75, 1],
     ['young_palm', 1, true, 0.8, 1.1],
+  ],
+};
+/** The same between two groves: palms stand in groups, and low green between them. */
+const GAP: Readonly<Partial<Record<Kind, readonly Choice[]>>> = {
+  ...WET,
+  acacia: [
+    ['tamarisk', 0.4, true, 0.6, 1],
+    ['oasis_reeds', 0.7, true, 0.6, 0.95],
+    ['young_palm', 1, true, 0.55, 0.85],
+  ],
+  deadtree: [
+    ['tamarisk', 0.6, true, 0.6, 0.9],
+    ['oasis_reeds', 1, true, 0.6, 0.9],
   ],
 };
 // where a wood of another land ends at the desert's edge its trees stay what they are
@@ -78,9 +93,9 @@ export function desertPicture(
   p: PropInstance,
 ): OwnPicture | null {
   if (climateAtIndex(map, y * map.w + x) !== Biome.Desert || !DRY[p.kind]) return null;
-  const list = (waterNear(map, x, y) <= REACH || oasesIn(map, x, y, x, y, 2).length ? WET : DRY)[
-      p.kind
-    ]!,
+  const wet = waterNear(map, x, y) <= REACH || oasesIn(map, x, y, x, y, 2).length > 0,
+    grove = wet && surfaceNoise((x + map.originX) / 2.4, (y + map.originY) / 2.4, 4305) > 0.5,
+    list = (wet ? (grove ? WET : GAP) : DRY)[p.kind]!,
     a = Math.round((x + map.originX + p.ox) * 16),
     b = Math.round((y + map.originY + p.oy) * 16),
     r = hash2(a, b, map.seed + 4301),

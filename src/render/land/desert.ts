@@ -223,7 +223,7 @@ function forms(season: Season): Forms {
       const d = at(s),
         free = open(s);
       // no scrap of a dune on a small flat between steps
-      out[DUNES] = d.dunes * free * step((s.room - 0.4) / 0.2);
+      out[DUNES] = d.dunes * free * step((s.room - 0.66) / 0.16);
       out[BEND] = bendAt(s.wx, s.wy);
       // it runs out in the green land and before a level
       out[WADI] = d.wadi;
@@ -232,7 +232,8 @@ function forms(season: Season): Forms {
       out[PAN] = Math.min(d.pan, free * 3 - 1.4);
       out[RIPPLES] =
         step((surfaceNoise(s.wx / 2.6, s.wy / 2.6, 4143) - 0.46) / 0.2) *
-        unit(1 - d.stony) *
+        // they run thin over the stony ground, and do not stop at its edge
+        unit(1.1 - d.stony * 0.45) *
         unit(bare(s) * 2);
       // how the land climbs away from the sun, over some six tiles and some three
       out[SWELL] =
@@ -271,7 +272,7 @@ function forms(season: Season): Forms {
       }
       // the wadi: a pale bed of silt in threads, a cut bank on its far side
       const beds = v[BEDS],
-        off = Math.abs(v[WADI]) + fray * 0.05,
+        off = Math.abs(v[WADI]) + fray * 0.018,
         half = BED * (0.35 + 0.65 * beds);
       if (beds > 0.02 && off < half + 0.5) {
         const facing = v[WADI] < 0 ? -v[FACES] : v[FACES],
@@ -282,10 +283,13 @@ function forms(season: Season): Forms {
           toward(color, SILT, deep * (0.62 + 0.2 * thread * unit(thread + fray)));
           // the shade the near bank throws into it
           if (facing > 0.2) toward(color, CUT, 0.45 * beds * unit(1 - (half - off) / 0.07));
-        } else if (off < half + cut) {
-          const far = facing > -0.2;
-          toward(color, far ? CUT : LIP, (far ? 0.75 : 0.35) * unit(1 + fray) * beds);
-        } else toward(color, LIP, 0.55 * beds * unit(1 - (off - half - cut) / 0.07));
+        } else {
+          // both edges of the cut are soft by a pixel or two, so that neither is a stair
+          const far = facing > -0.2,
+            inside = unit((off - half) / 0.022) * unit((half + cut - off) / 0.022 + 0.5);
+          toward(color, LIP, 0.55 * beds * unit(1 - Math.abs(off - half - cut) / 0.07));
+          toward(color, far ? CUT : LIP, (far ? 0.75 : 0.35) * inside * beds);
+        }
       }
       // blown sand
       duneAt(GREAT, along, b, v[DUNES], great);
@@ -382,7 +386,7 @@ export const desert: LandBook = (season) => {
       {
         // bare ground where the wind has taken the sand
         surface: Material.Desert,
-        tone: cold ? [190, 160, 126] : spring ? [215, 160, 109] : [206, 160, 108],
+        tone: cold ? [196, 167, 132] : spring ? [222, 168, 115] : [213, 168, 114],
         grain: 1.1,
         rim: -0.5,
         lies: (s) => Math.min(at(s).stony, bare(s) * 2 - 0.5) + s.small * 0.35 + (1 - s.calm) * 0.6,

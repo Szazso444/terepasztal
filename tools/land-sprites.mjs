@@ -204,6 +204,31 @@ export function cutOf({ width: w, height: h, data }) {
     .map((x, q) => (q % 2 ? Math.ceil((x / w) * 1e4) : Math.floor((x / w) * 1e4)) / 1e4);
 }
 
+/** By how light a stone is painted, the colour of sandstone: its joints, its body, its lit tops. */
+const BAKED = [
+  [0, 60, 38, 30],
+  [45, 116, 74, 48],
+  [90, 176, 120, 74],
+  [140, 208, 154, 100],
+  [200, 236, 194, 136],
+  [256, 250, 222, 172],
+];
+/** `"sandstone": [ids]` in pieces.json: grey and black stones in the colour of the land's own rock. */
+function sunBaked(f) {
+  const png = new PNG({ width: f.png.width, height: f.png.height });
+  f.png.data.copy(png.data);
+  for (let k = 0; k < png.data.length; k += 4) {
+    const [r, g, b] = png.data.subarray(k, k + 3),
+      luma = 0.3 * r + 0.59 * g + 0.11 * b,
+      q = BAKED.findIndex((p) => p[0] > luma),
+      [from, to] = [BAKED[q - 1], BAKED[q]],
+      t = (luma - from[0]) / (to[0] - from[0]);
+    for (let c = 0; c < 3; c++)
+      png.data[k + c] = Math.round(from[c + 1] + (to[c + 1] - from[c + 1]) * t);
+  }
+  return { ...f, png };
+}
+
 /** The biomes that have a folder of their own. */
 export const biomes = (source = 'assets/source') =>
   readdirSync(source)
@@ -217,7 +242,7 @@ export function run(
 ) {
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
-    { sheets, shade } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
+    { sheets, shade, sandstone = [] } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const cut = sheets.flatMap(({ file, cells, pieces }) =>
       framesOf(join(dir, file), cells, pieces, group, biome),
     ),
@@ -229,7 +254,9 @@ export function run(
               : f,
           )
         : cut
-    ).map(snug);
+    )
+      .map(snug)
+      .map((f) => (sandstone.includes(f.key.split('/')[1]) ? sunBaked(f) : f));
   const { sheet, frames } = packFrames(items, 2048);
   for (const { key, png } of items) {
     const cut = cutOf(png);

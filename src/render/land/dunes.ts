@@ -40,6 +40,9 @@ export const GREAT: Rows = {
   seed: 4049,
 };
 
+/** Tiles a crest swings to either side. */
+const SWING = 0.17;
+
 /** World point (wx, wy) along the wind and across it, in tiles. */
 export function alongWind(wx: number, wy: number): [number, number] {
   const u = (wx - wy) * DIAG,
@@ -85,11 +88,18 @@ export function crestAt(rows: Rows, n: number, b: number, power: number, out: Cr
     de = (6 * r * (1 - r)) / (along * 1.35),
     w0 = hash2(n, j, seed + 2),
     w1 = hash2(n, j + 1, seed + 2),
-    low = 1 - Math.max(0, height);
+    low = 1 - Math.max(0, height),
+    // no crest is ruled: it swings a little within its long bend
+    turn = b * 1.45 + hash2(n, 2, seed) * 6.28;
   out.height = height;
   out.rise = rise;
-  out.at = n * rows.gap + (w0 + (w1 - w0) * e - 0.5) * rows.wander + low * low * rows.horn;
-  out.bend = (w1 - w0) * de * rows.wander - 2 * low * rise * rows.horn;
+  out.at =
+    n * rows.gap +
+    (w0 + (w1 - w0) * e - 0.5) * rows.wander +
+    low * low * rows.horn +
+    SWING * Math.sin(turn);
+  out.bend =
+    (w1 - w0) * de * rows.wander - 2 * low * rise * rows.horn + 1.45 * SWING * Math.cos(turn);
 }
 
 /** What a point of the dunes is like. */

@@ -59,6 +59,8 @@ import { ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
 import { bankAt, lightBank, lightSnow, turfBank, type Bank } from './land/bank';
 import { Outcrops, type StoneSheet } from './land/outcrop';
+import { LaidPictures } from './land/laid';
+import { lightSand, newSandBank, sandBankAt } from './land/sandBank';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
 
@@ -99,6 +101,9 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
 const bank: Bank = { on: 0, face: 0, crest: 0, foot: 0 },
   blockTone = [0, 0, 0],
   outcrops = new Outcrops();
+/** The same of a step in the sand desert, and the small pictures laid into its ground. */
+const dune = newSandBank(),
+  laid = new LaidPictures();
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
 /** The level from which no turf grows on the banks of stony ground. */
@@ -127,7 +132,8 @@ self.onmessage = async (event: MessageEvent) => {
       reduced = halve(samples, canvas.width, canvas.height);
       shareSurfaceDetail(samples, reduced);
       await loadWild(data.url);
-      await loadStones(data.url);
+      outcrops.sheet = await loadPieces(data.url, 'land_stone');
+      laid.sheet = await loadPieces(data.url, 'land_desert');
       self.postMessage({ loaded: true });
       return;
     }
@@ -225,6 +231,17 @@ self.onmessage = async (event: MessageEvent) => {
     if (hilly && relief.style.crags && relief.style.rockFaces !== false)
       outcrops.begin(map, relief, { x, y, w, h }, { left, top, width, height, scale }, bareTile);
     wash.begin(x, y, w, h);
+    const picture = { left, top, width, height, scale };
+    laid.begin(
+      data.pools,
+      map,
+      relief.tiles,
+      relief.style.step,
+      { x, y, w, h },
+      picture,
+      bareTile,
+      winter > 0.3,
+    );
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
         const sx = left + (px + 0.5) / scale,
@@ -316,6 +333,8 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // how much of the point is sand: the beach's and the desert's, less the rock that shows in it
         let sand = 0,
+          // the sand desert's alone
+          dry = 0,
           // and how much is a river's water, which runs over the rock
           flow = 0,
           // how much of it is the high country's
@@ -366,6 +385,7 @@ self.onmessage = async (event: MessageEvent) => {
             }
             open += weight * (1 - bare);
             sand += weight * land.sandy * (1 - channel) * (1 - bare);
+            if (own === Material.Desert) dry += weight * land.sandy * (1 - channel) * (1 - bare);
           } else surfaceColor(source, material, wx, wy, part, bare, own);
           if (map.terrain[tile] === Terrain.Ice) {
             for (let c = 0; c < 3; c++) part[c] *= RUBBLE_TONE[c];
@@ -562,13 +582,28 @@ self.onmessage = async (event: MessageEvent) => {
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
-          if (!block && nearEdge(tileIndex))
-            bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
+          const near = !block && nearEdge(tileIndex);
+          if (near && dry < 1) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
+          if (dry > 0 && !block && near) {
+            sandBankAt(heightAt, relief.style.step, tx, ty, wx, wy, dune);
+            lightSand(
+              color,
+              dune,
+              Math.min(1, dry) * (1 - red),
+              wx,
+              wy,
+              z / relief.style.step,
+              winter,
+            );
+          }
           lightBank(
             color,
             bank,
-            (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble)),
+            (1 - Math.min(1, dry)) *
+              (1 - red) *
+              (1 - (steep ?? 0)) *
+              (1 - Math.max(waterWeight, ice, rubble)),
             // cold sand throws no warm light into its shade
             sand * (1 - 0.6 * winter),
           );
@@ -724,6 +759,7 @@ self.onmessage = async (event: MessageEvent) => {
             }
           }
         }
+        if (laid.any && open > 0) laid.lay(py * width + px, color, Math.min(1, open));
         if (pooled.any && open > 0) pooled.lay(py * width + px, color, open, land.breaks());
         const k = (py * width + px) * 4;
         pixels[k] = color[0];
@@ -898,19 +934,19 @@ function levelGround(x0: number, y0: number, w: number, h: number) {
     }
   return out;
 }
-/** The painted stones beside the surface sheet at `url`: without them no step breaks out in rock. */
-async function loadStones(url: string) {
+/** Atlas `group` beside the surface sheet at `url`; without its stones no step breaks out in rock. */
+async function loadPieces(url: string, group: string): Promise<StoneSheet | null> {
   try {
-    const at = (kind: string) => url.replace(/terrain-surfaces\.png/, `land_stone.${kind}`),
+    const at = (kind: string) => url.replace(/terrain-surfaces\.png/, `${group}.${kind}`),
       [picture, table] = await Promise.all([fetch(at('png')), fetch(at('json'))]);
-    if (!picture.ok || !table.ok) return;
+    if (!picture.ok || !table.ok) return null;
     const { frames, resolution } = await table.json(),
       bitmap = await createImageBitmap(await picture.blob()),
       { width, height } = bitmap,
       ctx = new OffscreenCanvas(width, height).getContext('2d')!;
     ctx.drawImage(bitmap, 0, 0);
     bitmap.close();
-    outcrops.sheet = {
+    return {
       data: ctx.getImageData(0, 0, width, height).data,
       width,
       resolution: resolution ?? 1,
@@ -919,7 +955,8 @@ async function loadStones(url: string) {
       ),
     };
   } catch {
-    // the banks stay turf
+    // the banks stay bare
+    return null;
   }
 }
 /** 2×2 box reduction of the packed surface sheet. */

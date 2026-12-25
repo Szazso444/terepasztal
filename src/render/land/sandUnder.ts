@@ -7,6 +7,8 @@ import { hash2 } from '../../engine/rng';
 import type { Season } from '../../sim/weather';
 import type { GameMap } from '../../world/tiles';
 import { waterNear } from './desertProps';
+import type { LaidId } from './laid';
+import { desertAt, newSpot } from './desertLand';
 import { oasesIn } from './oases';
 import type { UnderPiece } from './under';
 
@@ -20,8 +22,8 @@ const HEAPS: readonly (readonly [RegExp, number, number])[] = [
   [/waymark|bones|branch|goods|well/, 1.2, 0],
 ];
 /** What stands by it, and how large against its picture. */
-const TUFT = 'desert_grass_small',
-  GROUPS: readonly (readonly [RegExp, readonly (readonly [string, number])[]])[] = [
+const TUFT: LaidId = 'desert_grass_small',
+  GROUPS: readonly (readonly [RegExp, readonly (readonly [LaidId, number])[]])[] = [
     [
       /acacia/,
       [
@@ -66,6 +68,14 @@ const TINT: Readonly<Record<Season, number>> = {
   winter: 0xe4e6ec,
 };
 
+const STONY: Readonly<Record<Season, number>> = {
+  spring: 0xf2d2b0,
+  summer: 0xf2d2ae,
+  autumn: 0xeccba8,
+  winter: 0xd8ccc0,
+};
+const spot = newSpot();
+
 /** The grass by the water: in the shade, and the blades at a foot; and those further off. */
 const GREEN: Readonly<Record<Season, readonly [number, number]>> = {
     spring: [0x587a36, 0x93b04a],
@@ -103,6 +113,7 @@ export function sandUnder(
         ...{ key: `land_under/pool_${Math.floor(roll(4) * 3)}`, dx: width * 0.12, dy: 0.5 },
         ...{ sx: (side * wide * 1.2) / 60, sy: (wide * 1.05) / 60 },
         ...{ tint: pool, alpha: near === 2 ? 0.34 : 0.55, flat: true },
+        pool: [wide * 0.6, wide * 0.31],
       },
       {
         ...{ key: `land_under/skirt_${Math.floor(roll(5) * 2)}`, dx: 0, dy: 1.4 },
@@ -111,14 +122,17 @@ export function sandUnder(
       },
     ];
   }
-  const out: UnderPiece[] = [
-    {
-      ...{ key: `land_desert/heap_${Math.floor(roll(2) * 3)}`, dx: width * 0.02, dy: heap[2] },
-      ...{ sx: k, sy: k * 0.92, tint: TINT[season], alpha: 1, flat: true },
-    },
-  ];
-  // it is seldom alone: a middling one beside it and a few small ones, to its lee. They lie on the
-  // ground's layer, under any rail or building on the tile beside
+  // on stony ground the sand it gathers is that ground's, and under a tree there often is none
+  const stony = Math.max(0, Math.min(1, desertAt(x + map.originX, y + map.originY, 9, spot).stony)),
+    out: UnderPiece[] = [];
+  if (!/acacia/.test(key) || roll(6) > 0.3 + 0.4 * stony)
+    out.push({
+      ...{ key: 'land_desert/heap', dx: width * 0.02, dy: heap[2] },
+      laid: (['heap_0', 'heap_1', 'heap_2'] as const)[Math.floor(roll(2) * 3)],
+      ...{ sx: roll(8) < 0.5 ? -k : k, sy: k * (0.7 + 0.3 * roll(9)), alpha: 1, flat: true },
+      tint: stony > 0.4 ? STONY[season] : TINT[season],
+    });
+  // it is seldom alone: a middling one beside it and a few small ones, to its lee
   const group = GROUPS.find((g) => g[0].test(key));
   if (group && roll(7) < 0.55)
     group[1].forEach(([id, most], n) => {
@@ -127,6 +141,7 @@ export function sandUnder(
         far = Math.min(26, width * (0.42 + 0.16 * n) * (0.85 + 0.4 * roll(40 + n)) + 4),
         size = most * (0.8 + 0.35 * roll(50 + n));
       out.push({
+        laid: id,
         ...{ key: `land_desert/${id}`, dx: Math.cos(turn) * far, dy: Math.sin(turn) * far * 0.5 },
         ...{ sx: size, sy: size, tint: TINT[season], alpha: 1, flat: true },
       });
