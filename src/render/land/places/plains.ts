@@ -197,7 +197,7 @@ export const PLAINS_PLACES: PlaceBook = {
     over(4, 'banks/cornflowers', 2.6),
     // what grows round a lone tree, in some stretches
     {
-      of: ['land_plains/tree_young', 'props/bush_1', 'land_plains/rose', 'props/bush_0'],
+      of: ['land_plains/tree_young', 'banks/shrub_white', 'land_plains/rose', 'land_plains/broom'],
       mixed: true,
       across: 9,
       land: 0.42,
