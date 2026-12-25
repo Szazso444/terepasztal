@@ -2672,6 +2672,63 @@
       ]
     },
     {
+      "id": "tube_terminal-r0",
+      "source": "assets/source/models/tube_terminal-r0.png",
+      "frames": [
+        "structures/tube_terminal_r0",
+        "structures/tube_terminal_1"
+      ]
+    },
+    {
+      "id": "tube_terminal-front-r0",
+      "source": "assets/source/models/tube_terminal-front-r0.png",
+      "frames": [
+        "structures/tube_terminal_front_r0"
+      ]
+    },
+    {
+      "id": "tube_terminal-r1",
+      "source": "assets/source/models/tube_terminal-r1.png",
+      "frames": [
+        "structures/tube_terminal_r1"
+      ]
+    },
+    {
+      "id": "tube_terminal-front-r1",
+      "source": "assets/source/models/tube_terminal-front-r1.png",
+      "frames": [
+        "structures/tube_terminal_front_r1"
+      ]
+    },
+    {
+      "id": "tube_terminal-r2",
+      "source": "assets/source/models/tube_terminal-r2.png",
+      "frames": [
+        "structures/tube_terminal_r0_r2"
+      ]
+    },
+    {
+      "id": "tube_terminal-front-r2",
+      "source": "assets/source/models/tube_terminal-front-r2.png",
+      "frames": [
+        "structures/tube_terminal_front_r0_r2"
+      ]
+    },
+    {
+      "id": "tube_terminal-r3",
+      "source": "assets/source/models/tube_terminal-r3.png",
+      "frames": [
+        "structures/tube_terminal_r1_r3"
+      ]
+    },
+    {
+      "id": "tube_terminal-front-r3",
+      "source": "assets/source/models/tube_terminal-front-r3.png",
+      "frames": [
+        "structures/tube_terminal_front_r1_r3"
+      ]
+    },
+    {
       "id": "windmill",
       "source": "assets/source/windmill-2026-10-17/windmill-a0-r0.png",
       "frames": [
@@ -2724,19 +2781,19 @@
       "width": 4046,
       "height": 3847,
       "capped": {
-        "texels": 10179048,
-        "haze": 386630,
-        "solid": 9633703,
-        "white": 191286,
+        "texels": 10281745,
+        "haze": 396560,
+        "solid": 9634988,
+        "white": 283052,
         "amber": 103260,
         "compressed": 5264
       }
     },
     "structures-2": {
-      "frames": 84,
-      "uniqueImages": 20,
-      "width": 3931,
-      "height": 1235
+      "frames": 93,
+      "uniqueImages": 28,
+      "width": 4014,
+      "height": 2044
     },
     "icons": {
       "frames": 18,

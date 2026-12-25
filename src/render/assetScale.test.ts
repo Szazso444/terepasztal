@@ -360,7 +360,7 @@ it('requires an explicit calibration or declared estimate for every illustrated 
   // windmill's sails, no building but a part of one, drawn at the mill's scale (buildingLife.ts)
   for (const key of Object.keys(atlas.frames))
     if (
-      !/^structures\/(depot_(narrow_|maglev_|maglev_front_)?(r[01]|1$)|windmill_sails$|(pylon|power_line|mast|takeoff)(_\w+)?$|stay_anchor$|shed_anchor_[xy]$|service_bracket$|lv_insulators$|plant_bracket_(small_)?[xy]$)/.test(
+      !/^structures\/(depot_(narrow_|maglev_|maglev_front_)?(r[01]|1$)|tube_terminal_(front_)?(r[01]|1$)|windmill_sails$|(pylon|power_line|mast|takeoff)(_\w+)?$|stay_anchor$|shed_anchor_[xy]$|service_bracket$|lv_insulators$|plant_bracket_(small_)?[xy]$)/.test(
         key,
       )
     )

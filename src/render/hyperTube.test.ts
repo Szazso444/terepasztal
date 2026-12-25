@@ -1,13 +1,39 @@
-import { describe, expect, it } from 'vitest';
-import { FADE_TO, nearAlpha, OPEN_FROM, tubeDir } from './hyperTube';
+import { Container, Texture } from 'pixi.js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { TUBE_AXIS, TUBE_FLOOR, TUBE_R, underTube } from '../art/tubeArt';
+import { BEAM_RIDE } from '../art/trackIllustrated';
+import { MAST, METRES_PER_TILE } from '../art/electric';
+import { depthKey } from '../engine/iso';
+import {
+  FADE_TO,
+  HyperTubes,
+  hallLayer,
+  nearAlpha,
+  onPylon,
+  OPEN_FROM,
+  tubeCrosses,
+  terminalLayer,
+  tubeDir,
+  type TubeSite,
+} from './hyperTube';
 
 describe('the Hyperloop Tube', () => {
   it('stands only on the tube line and reads its direction from the frame', () => {
     expect(tubeDir('track/straight_hyperloop_0')).toBe(0);
     expect(tubeDir('track/straight_hyperloop_1')).toBe(1);
     expect(tubeDir('track/straight_hyperloop_3_m0')).toBe(1);
+    expect(tubeDir('track/crossing_hyperloop_branch_0')).toBe(0);
+    expect(tubeDir('track/crossing_hyperloop_maglev_1')).toBe(1);
     expect(tubeDir('track/straight_maglev_1')).toBeUndefined();
     expect(tubeDir(null)).toBeUndefined();
+    expect(tubeCrosses('track/crossing_hyperloop_main_0')).toBe(true);
+    expect(tubeCrosses('track/straight_hyperloop_0')).toBe(false);
+  });
+  it('lays what is under it on the ground, and leaves every other frame alone', () => {
+    expect(underTube('track/crossing_hyperloop_main_1')).toBe(
+      'track/under_crossing_hyperloop_main_1',
+    );
+    expect(underTube('track/crossing_maglev_main_1')).toBe('track/crossing_maglev_main_1');
   });
   it('is open round the selected pod and whole again a little further off', () => {
     expect(nearAlpha(0)).toBe(0);
@@ -15,5 +41,107 @@ describe('the Hyperloop Tube', () => {
     expect(nearAlpha((OPEN_FROM + FADE_TO) / 2)).toBeCloseTo(0.5);
     expect(nearAlpha(FADE_TO)).toBe(1);
     expect(nearAlpha(40)).toBe(1);
+  });
+  it('is clear of the contact wire and of a maglev on its beam, and holds the pod inside', () => {
+    const foot = TUBE_AXIS - TUBE_R;
+    expect(foot).toBeGreaterThan(MAST.contact / METRES_PER_TILE);
+    expect(foot).toBeGreaterThan(BEAM_RIDE + 0.6);
+    expect(TUBE_FLOOR).toBeGreaterThan(foot);
+    expect(TUBE_FLOOR).toBeLessThan(TUBE_AXIS);
+  });
+  it('stands on a pylon every other tile, never over a line, a road or in a terminal', () => {
+    const on = (x: number, more: Partial<TubeSite> = {}) => onPylon(x, 5, { dir: 1, ...more });
+    expect([4, 5, 6, 7].map((x) => on(x))).toEqual([true, false, true, false]);
+    expect(on(4, { below: 'line' })).toBe(false);
+    expect(on(4, { below: 'road' })).toBe(false);
+    expect(on(4, { hall: 0 })).toBe(false);
+    expect(on(4, { wet: true })).toBe(true);
+  });
+});
+
+describe('the picture of a terminal', () => {
+  it('stands over a tree behind it and under one in front, whichever way it is turned', () => {
+    // 4 x 2 tiles from (10, 20), turned: the first track tile
+    const turns: [frame: string, first: [number, number], w: number, h: number][] = [
+      ['structures/tube_terminal_r0', [10, 20], 4, 2],
+      ['structures/tube_terminal_r1', [11, 20], 2, 4],
+      ['structures/tube_terminal_r0_r2', [10, 21], 4, 2],
+      ['structures/tube_terminal_r1_r3', [10, 20], 2, 4],
+    ];
+    for (const [frame, [x, y], w, h] of turns) {
+      const z = depthKey(x, y, terminalLayer(frame));
+      // the last tile of the row behind ties with the first of the row in front: only that one loses
+      for (let k = 0; k < Math.max(w, h) - 1; k++)
+        expect(z, frame).toBeGreaterThan(w > h ? depthKey(10 + k, 19, 0) : depthKey(9, 20 + k, 0));
+      for (let k = 0; k < Math.max(w, h); k++)
+        expect(z, frame).toBeLessThan(w > h ? depthKey(10 + k, 22, 20) : depthKey(12, 20 + k, 20));
+    }
+    expect(terminalLayer('structures/tube_terminal_front_r0')).toBeUndefined();
+    expect(terminalLayer('structures/depot_maglev_r0')).toBeUndefined();
+    expect(hallLayer(true)).toBeGreaterThan(hallLayer(false));
+  });
+});
+
+describe('the depth of the tube', () => {
+  beforeAll(() => {
+    const context = new Proxy({}, { get: () => () => undefined, set: () => true });
+    vi.stubGlobal('document', {
+      createElement: () => ({ width: 0, height: 0, getContext: () => context }),
+    });
+    vi.spyOn(Texture, 'from').mockReturnValue(Texture.EMPTY);
+  });
+  afterAll(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** A tube along x over a line at x = 10, and the depths of its halves by tile. */
+  function line(dir: 0 | 1 = 1) {
+    const layer = new Container(),
+      tubes = new HyperTubes(layer);
+    const depths = (k: number) => {
+      const [x, y] = dir ? [k, 20] : [20, k],
+        before = new Set(layer.children),
+        site: TubeSite = { dir, below: k === 10 ? 'line' : undefined };
+      tubes.set(x, y, { x: 0, y: 0 }, site);
+      return layer.children.filter((c) => !before.has(c));
+    };
+    const pieces = new Map([6, 7, 8, 9, 10, 11, 12, 13].map((k) => [k, depths(k)]));
+    /** pylon (or none), far, near, snow, glow */
+    const half = (k: number, which: 'far' | 'near') =>
+      pieces.get(k)!.at(which === 'far' ? -4 : -3)!.zIndex;
+    return { tubes, half };
+  }
+
+  it('lies over every car of the line below, however far its middle is in front', () => {
+    for (const dir of [0, 1] as const) {
+      const { half } = line(dir);
+      for (let d = -1.7; d <= 1.7; d += 0.1)
+        expect(half(10, 'far')).toBeGreaterThan(depthKey(10, 20 + d, 15));
+      // and under what stands on the tile diagonally in front
+      expect(half(10, 'near')).toBeLessThan(depthKey(11, 21, 20));
+      expect(half(11, 'far')).toBeGreaterThan(depthKey(10, 20 + 1.7, 15));
+    }
+  });
+  it('lies between what stands behind the line and what stands in front of it', () => {
+    const { half } = line();
+    expect(half(8, 'far')).toBeGreaterThan(depthKey(8, 19, 20));
+    expect(half(8, 'near')).toBeLessThan(depthKey(8, 21, 20));
+  });
+  it('holds a pod between its halves wherever it is, a crossing included, and closes after it', () => {
+    const { tubes, half } = line();
+    const rest = [6, 7, 8, 9, 10, 11, 12, 13].map((k) => half(k, 'near'));
+    for (let x = 7.5; x <= 12; x += 0.05) {
+      tubes.begin();
+      const z = tubes.ride(x, 20, 0, 0.96, depthKey(x, 20, 15));
+      tubes.end();
+      for (let k = Math.ceil(x - 1.4); k <= x + 1.4; k++) {
+        expect(half(k, 'far'), `far half of ${k}, pod at ${x}`).toBeLessThan(z);
+        expect(half(k, 'near'), `near half of ${k}, pod at ${x}`).toBeGreaterThan(z);
+      }
+    }
+    tubes.begin();
+    tubes.end();
+    expect([6, 7, 8, 9, 10, 11, 12, 13].map((k) => half(k, 'near'))).toEqual(rest);
   });
 });

@@ -141,8 +141,8 @@ export function loadInventory(root = '.') {
   const footprint = (d) => (d.long ? 't1x2' : (d.size ?? 1) > 1 ? 't2x2' : 't1');
   // a station that wears another's art is no family of its own: its pictures are the ones that
   // family already has. The Maglev Depot got its own art name, and its pictures, after this queue
-  // was settled, and the harbour and the Uranium Mine came later still, drawn from their own models
-  const seen = new Set(['depot_maglev', 'harbour', 'uranium_mine']);
+  // was settled, and the harbour, the Uranium Mine and the Tube Terminal came later still, drawn from their own models
+  const seen = new Set(['depot_maglev', 'tube_terminal', 'harbour', 'uranium_mine']);
   for (const d of data('stations.json').defs) {
     if (seen.has(d.art)) continue;
     seen.add(d.art);

@@ -2297,5 +2297,126 @@
    2,
    2
   ]
+ },
+ "tube_terminal-r0": {
+  "file": "tube_terminal-r0.png",
+  "ax": 366,
+  "ay": 430,
+  "frames": [
+   "structures/tube_terminal_r0",
+   "structures/tube_terminal_1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ],
+  "page": 2
+ },
+ "tube_terminal-front-r0": {
+  "file": "tube_terminal-front-r0.png",
+  "ax": 345,
+  "ay": 468,
+  "frames": [
+   "structures/tube_terminal_front_r0"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ],
+  "page": 2
+ },
+ "tube_terminal-r1": {
+  "file": "tube_terminal-r1.png",
+  "ax": 366,
+  "ay": 428,
+  "frames": [
+   "structures/tube_terminal_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ],
+  "page": 2
+ },
+ "tube_terminal-front-r1": {
+  "file": "tube_terminal-front-r1.png",
+  "ax": 343,
+  "ay": 466,
+  "frames": [
+   "structures/tube_terminal_front_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ],
+  "page": 2
+ },
+ "tube_terminal-r2": {
+  "file": "tube_terminal-r2.png",
+  "ax": 363,
+  "ay": 428,
+  "frames": [
+   "structures/tube_terminal_r0_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ],
+  "page": 2
+ },
+ "tube_terminal-front-r2": {
+  "file": "tube_terminal-front-r2.png",
+  "ax": 349,
+  "ay": 466,
+  "frames": [
+   "structures/tube_terminal_front_r0_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ],
+  "page": 2
+ },
+ "tube_terminal-r3": {
+  "file": "tube_terminal-r3.png",
+  "ax": 363,
+  "ay": 430,
+  "frames": [
+   "structures/tube_terminal_r1_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ],
+  "page": 2
+ },
+ "tube_terminal-front-r3": {
+  "file": "tube_terminal-front-r3.png",
+  "ax": 346,
+  "ay": 468,
+  "frames": [
+   "structures/tube_terminal_front_r1_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ],
+  "page": 2
  }
 }

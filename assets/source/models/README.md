@@ -36,6 +36,10 @@ overhangs them by 10% at most.
   for every level. A free colour script brought each building level with the power plant and the
   ironworks, one setting for its four views. Beside each view lies `<id>-r<k>-snow.png`: what of the
   model faces the sky, for the snow on its roofs (`assets/source/season-2026-12-23`).
+- The Tube Terminal (2026-12-24) is not painted yet: its pictures are plain renders of its own model,
+  four views in two layers, `tube_terminal-r<k>` under the pods and `tube_terminal-front-r<k>` over
+  them, its glass see-through. The game draws the tube through it (`src/art/tubeArt.ts`: the model
+  carries the same axis height and radius, so change both together).
 - `page` is the sheet a picture is packed on where the first one is full: `2` is
   `public/assets/structures-2.*`.
 - `scale` is the factor on the model's own tile units (`fit` included); `span` the footprint the

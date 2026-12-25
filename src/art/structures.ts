@@ -762,9 +762,9 @@ export function generateStructuresAtlas(): AtlasImage {
         );
     }
   ab.add('structures/depot_1', depot2(0).toImageData(), DOX, DOY);
-  // both depots' pictures are painted (assets/source/models) and replace these when the atlas is
+  // these depots' pictures come from their models (assets/source/models) and replace these when the atlas is
   // packed; the drawn shed stays as the fallback
-  for (const art of ['depot_narrow', 'depot_maglev']) {
+  for (const art of ['depot_narrow', 'depot_maglev', 'tube_terminal']) {
     for (const r of [0, 1]) {
       ab.add(`structures/${art}_r${r}`, narrowDepot(r).toImageData(), NOX, NOY);
       ab.add(`structures/${art}_r${r}_r${r + 2}`, narrowDepot(r + 2).toImageData(), NOX, NOY);
@@ -786,11 +786,13 @@ export function generateStructuresAtlas(): AtlasImage {
   ])
     for (let l = 1; l <= 4; l++)
       addTurns(ab, `structures/${id}${l > 1 ? '_lv' + l : ''}`, BUILDING_SPRITES[as], OX, OY);
-  // the Maglev station's near side and roof, drawn again over the trains (painted; empty until packed)
-  for (const r of [0, 1]) {
-    ab.add(`structures/depot_maglev_front_r${r}`, new ImageData(2, 2), 1, 1);
-    ab.add(`structures/depot_maglev_front_r${r}_r${r + 2}`, new ImageData(2, 2), 1, 1);
-  }
+  // the near side and roof of the stations a line runs through, drawn again over the trains (from
+  // their models; empty until packed)
+  for (const art of ['depot_maglev', 'tube_terminal'])
+    for (const r of [0, 1]) {
+      ab.add(`structures/${art}_front_r${r}`, new ImageData(2, 2), 1, 1);
+      ab.add(`structures/${art}_front_r${r}_r${r + 2}`, new ImageData(2, 2), 1, 1);
+    }
   for (const k of ['third_rail', 'catenary', 'hv_catenary'] as const)
     for (const ax of ['ns', 'ew', 'x'] as const)
       ab.add(`structures/supply_${k}_${ax}`, supplyOverlay(k, ax).toImageData(), OX, OY);
