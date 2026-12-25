@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { scaleFor } from './uiScale';
+import { placeTip } from './tooltipStack';
+import { pointToUi, scaleFor } from './uiScale';
 
 describe('scaleFor', () => {
   it('keeps the size of 1 on every window up to the one the panels are laid out for', () => {
@@ -30,5 +31,21 @@ describe('scaleFor', () => {
       last = s;
     }
     expect(last).toBeGreaterThan(1.5);
+  });
+});
+
+describe('pointToUi', () => {
+  it('keeps a tooltip of the build bar over the bar at every size', () => {
+    const tip = { w: 300, h: 120 };
+    for (const by of [1, 1.15, 1.5]) {
+      // the bar's top edge at 700 of the interface's pixels, seen in the window's
+      const anchor = pointToUi({ x: 200 * by, y: 760 * by, above: 700 * by }, by);
+      const at = placeTip(anchor, tip, { w: 1640, h: 900 });
+      expect(at.y + tip.h).toBeLessThanOrEqual(700 + 1e-6);
+    }
+  });
+
+  it('gives no edge to an anchor that has none', () => {
+    expect(pointToUi({ x: 10, y: 20 }, 2)).toEqual({ x: 5, y: 10 });
   });
 });

@@ -1701,7 +1701,8 @@ body:has(#build-info:not([style*='none'])) #hint {
   min-width: 0;
 }
 .ev-banner {
-  height: 110px;
+  /* the whole painting where the window has the height for it */
+  height: clamp(110px, 24vh, 188px);
   border-bottom: 1px solid var(--border-dark);
   overflow: hidden;
 }
