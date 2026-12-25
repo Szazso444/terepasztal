@@ -253,7 +253,7 @@ export const depth = (s: Lie, wx: number, wy: number) => low(s) - hummock(wx, wy
 
 /** How deep the pool under a thing of the marsh is, `well` (0 to 1) of the way into it. */
 export const wellDepth = (well: number, wx: number, wy: number) =>
-  well <= 0 ? -1 : well * 1.15 - 0.5 + (surfaceNoise(wx / 0.5, wy / 0.5, 2953) - 0.5) * 0.45;
+  well <= 0 ? -1 : well * 1.2 - 0.45 + (surfaceNoise(wx / 0.5, wy / 0.5, 2953) - 0.5) * 0.45;
 
 /** The most real water there may be near the marsh's own, and how unevenly its bank runs. */
 const SHORE = 0.3,
@@ -270,7 +270,12 @@ const open = (s: Spot, more: number, strip = 0) =>
     (s.calm - 0.72 + strip) * 5,
     (SHORE + s.well * 0.3 - s.shore - WANDER * surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2943) + strip) *
       4,
-    (s.marsh - 0.42 + strip + (surfaceNoise(s.wx / 0.8, s.wy / 0.8, 2945) - 0.5) * 0.3) * 4,
+    (s.marsh +
+      s.well * 0.5 -
+      0.42 +
+      strip +
+      (surfaceNoise(s.wx / 0.8, s.wy / 0.8, 2945) - 0.5) * 0.3) *
+      4,
   );
 /** Where a raft of duckweed floats. */
 const raft = (s: Spot) => s.mid * 0.8 - s.small * 0.7;
@@ -473,5 +478,5 @@ const broad = (s: Spot) => sunny(s) * 0.55 * s.calm;
 
 export const swamp: LandBook = (season) =>
   season === 'winter'
-    ? { layers: WHITE, light: 0.65, raise, shade: 0.7, edge: 'drifts', snow: true }
+    ? { layers: WHITE, light: 0.5, raise, shade: 0.7, edge: 'drifts', snow: true }
     : { layers: bare(season), light: 1.5, raise, sun: broad, edge: 'grit', shade: 0.8 };

@@ -472,6 +472,15 @@ export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: numbe
       ? materialAt(map, ground % map.w, Math.floor(ground / map.w))
       : groundMaterial(map.climate?.[ground] ?? map.biome[ground]);
   }
+  // moss and tussocks end on sand in a broken line, not in a haze
+  if (beach > 0 && beach < 1 && [0, 1, 2, 3].some((m) => out[m] === Material.Swamp)) {
+    const wx = (x + map.originX) / 0.16,
+      wy = (y + map.originY) / 0.16;
+    beach = Math.max(
+      0,
+      Math.min(1, (beach - 0.5 + (surfaceNoise(wx, wy, 2957) - 0.5) * 0.7) * 5 + 0.5),
+    );
+  }
   const land = 1 - still;
   if (beach > 0) {
     const tile = shore.nearest(x, y, (k, i) => sand[i] > 0);

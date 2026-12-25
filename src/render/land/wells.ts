@@ -16,7 +16,7 @@ const WELLS: Readonly<Record<string, number>> = {
   'land_swamp/walk_x': 0.72,
   'land_swamp/walk_y': 0.72,
   'land_swamp/boat': 0.85,
-  'land_swamp/nest': 0.95,
+  'land_swamp/nest': 1.15,
 };
 
 const known = new WeakMap<Uint8Array, Float32Array>();
