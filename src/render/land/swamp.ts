@@ -117,7 +117,7 @@ defineStroke('mossy', [10, 6, 10, 5], (pen, roll, s) => {
 defineStroke('cushion', [16, 10, 17, 8], (pen, roll, s) => {
   const wide = 7 + 6 * roll(),
     deep = wide * (0.42 + 0.1 * roll()),
-    high = 2.4 + 2.2 * roll(),
+    high = 3.4 + 2.6 * roll(),
     side = (roll() - 0.5) * 0.5;
   pen.oval(0.9 * s, 1.1 * s, wide * 1.02 * s, deep * 1.04 * s, 0, 0, side * 0.2, 0, 0, 0.85);
   pen.oval(0, 0, wide * 0.94 * s, deep * 0.92 * s, 0.22, 0.2, side * 0.2);
@@ -134,7 +134,7 @@ defineStroke('cushion', [16, 10, 17, 8], (pen, roll, s) => {
       y = py * deep - z * high,
       v = Math.max(
         0.05,
-        Math.min(0.9, 0.5 - 0.34 * px - 0.3 * py + 0.16 * z + (roll() - 0.5) * 0.18),
+        Math.min(0.9, 0.5 - 0.38 * px - 0.36 * py + 0.16 * z + (roll() - 0.5) * 0.18),
       );
     pen.blade(
       x * s,
@@ -150,8 +150,8 @@ defineStroke('cushion', [16, 10, 17, 8], (pen, roll, s) => {
 
 const MOSS: Ramp = [
     [34, 46, 22],
-    [84, 98, 38],
-    [146, 152, 62],
+    [88, 106, 40],
+    [160, 168, 68],
   ],
   DEEP: Ramp = [
     [24, 42, 28],
@@ -160,8 +160,8 @@ const MOSS: Ramp = [
   ],
   SEDGE: Ramp = [
     [60, 62, 26],
-    [138, 128, 52],
-    [206, 186, 92],
+    [140, 138, 54],
+    [212, 200, 98],
   ],
   RUST: Ramp = [
     [52, 42, 24],
@@ -174,9 +174,9 @@ const MOSS: Ramp = [
     [200, 170, 88],
   ],
   FELT: Ramp = [
-    [64, 76, 34],
-    [94, 104, 46],
-    [130, 136, 60],
+    [68, 82, 34],
+    [102, 114, 48],
+    [146, 154, 66],
   ],
   FELT_RUST: Ramp = [
     [68, 68, 34],
@@ -379,7 +379,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // sedge where a wide rise lies to the sun: gold in its heart, green toward its rim
       surface: Material.Grass,
-      tone: autumn ? [122, 102, 48] : spring ? [122, 114, 58] : [110, 114, 48],
+      tone: autumn ? [122, 102, 48] : spring ? [130, 122, 60] : [122, 128, 54],
       grain: 0.45,
       blades: 0.6,
       rim: 0.3,
@@ -404,7 +404,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           ramp: grass,
           size: [0.9, 1.5],
         },
-        { shape: 'cushion', share: 0.14, ramp: MOSS, size: [0.6, 1.3], gather: 2.6 },
+        { shape: 'cushion', share: 0.26, ramp: MOSS, size: [0.7, 1.5], gather: 2.4 },
       ],
     },
     {
@@ -536,7 +536,7 @@ const WHITE: readonly Layer[] = [
 /** The hummocks in the light. */
 const raise = (s: Spot) => hump(s) * 0.8 * s.calm;
 /** The rises lie to the sun, the pools' country in one calm shade. */
-const broad = (s: Spot) => sunny(s) * 0.75 * s.calm;
+const broad = (s: Spot) => sunny(s) * 1.05 * s.calm;
 
 export const swamp: LandBook = (season) =>
   season === 'winter'

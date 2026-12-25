@@ -366,11 +366,13 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
       if (stand > (sand ? 0.6 : 0.47) && plants < 6) {
         const q = roll(p.x, p.y, 4),
           back = 0.02 + 0.5 * roll(p.x, p.y, 5) ** 1.5,
-          tall = stand > 0.57 && back < 0.2 && q < 0.6 && shrubs < 2,
+          // up a bank that runs up the screen reeds would stand on each other's heads, as a post
+          upright = Math.abs(p.nx - p.ny) > 1.15,
+          tall = stand > 0.57 && back < 0.2 && q < (upright ? 0.12 : 0.6) && shrubs < 2,
           list = tall ? MARSH_STAND : MARSH_RIM;
         if (
           add(
-            pick(list, tall ? q / 0.6 : (q * 7) % 1),
+            pick(list, tall ? (q / 0.12) % 1 : (q * 7) % 1),
             p.x + p.nx * back,
             p.y + p.ny * back,
             tall ? 0.34 : 0.2,
