@@ -151,9 +151,8 @@ export function underOf(
   }
   if (ring) {
     const k = (Math.max(26, width * 0.62) / UNCUT) * (0.92 + 0.16 * roll(4));
-    const pale = season === 'winter' ? 0xd8c8a8 : season === 'autumn' ? 0xf0d8a0 : 0xffffff;
     out.push({
-      ...{ key: 'land_under/uncut', dx: 0, dy: -1, tint: pale, alpha: 1, flat: true },
+      ...{ key: 'land_under/uncut', dx: 0, dy: -1, tint: 0xffffff, alpha: 1, flat: true },
       ...{ sx: roll(5) < 0.5 ? -k : k, sy: k },
     });
   }

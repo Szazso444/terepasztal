@@ -73,7 +73,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   // the grassland's own (tools/land-sprites.mjs plains)
   ['none', /^(sheep|cow|horse|butterfly|lark|molehills)/],
   ['leaf', /^(hedge|lime|rose|broom)/],
-  ['grass', /^worn/],
+  ['grass', /^(worn|uncut)/],
   ['flower', /^thistle/],
   // under the snow, not domes of dry stalks on it
   ['gone', /^(picnic|buttercups|yarrow|sage)/],
