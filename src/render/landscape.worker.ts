@@ -104,6 +104,11 @@ const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
 /** The painted rock's mean brightness, and the grit of a slope of scree. */
 const ROCK_LUMA = 118,
   SCREE_TONE = [160, 151, 138];
+/** How much of a turf bank's bare earth shows, by climate: all of it where none is given. */
+const BARE_BANK: Readonly<Partial<Record<number, number>>> = {
+  [Biome.Forest]: 0.45,
+  [Biome.Taiga]: 0.3,
+};
 /** How much of the broad light of a slope a grassy bank keeps. */
 const BROAD = 0.4;
 const river: RiverPoint = { water: 0, still: 0, bank: 0 };
@@ -584,14 +589,14 @@ self.onmessage = async (event: MessageEvent) => {
             sand,
           );
           if (bank.on > 0 && open > 0 && sand < 1 && snowy < 1)
-            // litter and fern lie over a wood's bank, less bare earth shows
+            // litter, fern or moss lie over some lands' banks: less bare earth shows
             turfBank(
               color,
               bank.on *
                 open *
                 (1 - sand) *
                 (1 - snowy) *
-                (climateAtIndex(map, tileIndex) === Biome.Forest ? 0.45 : 1),
+                (BARE_BANK[climateAtIndex(map, tileIndex)] ?? 1),
               (wx - wy) * 32,
               (wx + wy) * 16 - z,
             );
