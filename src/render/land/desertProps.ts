@@ -17,7 +17,7 @@ const DRY: Readonly<Partial<Record<Kind, readonly Choice[]>>> = {
   cactus: [
     ['thornbush', 0.4, true, 0.8, 1.15],
     ['desert_grass', 0.75, false, 0.8, 1.1],
-    ['tamarisk', 1, true, 0.75, 1],
+    ['tamarisk', 1, true, 0.6, 0.8],
   ],
   deadtree: [
     ['branch', 0.45, true, 0.8, 1.1],

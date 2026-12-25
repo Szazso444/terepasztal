@@ -6,6 +6,7 @@
 import { ImageSource, Sprite, Texture, type Container } from 'pixi.js';
 import { depthKey, tileToWorld, worldToTile } from '../../engine/iso';
 import type { WindLevel, WindState } from '../../sim/wind';
+import { setOwnTint } from '../atmosphere';
 import { lot } from '../lifeMotion';
 import { bendAt, desertAt, newSpot } from './desertLand';
 import { alongWind, crestAt, fromWind, GREAT, newCrest } from './dunes';
@@ -182,12 +183,14 @@ export class DuneLife {
       puff: textureOf(puffCanvas()),
     });
   }
-  private sprite(texture: Texture, ax: number, ay: number) {
+  private sprite(texture: Texture, ax: number, ay: number, tint = 0xffffff) {
     const s = new Sprite(texture);
     s.anchor.set(ax, ay);
     s.eventMode = 'none';
     s.visible = false;
     this.layer.addChild(s);
+    // under the light of the hour
+    setOwnTint(s, tint);
     return s;
   }
   /** Where map point (x, y) lies, world px. */
@@ -237,7 +240,7 @@ export class DuneLife {
       }
       for (let q = 0; q < VEILS; q++) {
         const from = s.from[q],
-          veil = (s.veils[q] ??= this.sprite(this.art().veils[(j + q) % 3], 0.03, 0.55));
+          veil = (s.veils[q] ??= this.sprite(this.art().veils[(j + q) % 3], 0.03, 0.55, SMOKE));
         veil.visible = !!from;
         if (!from) continue;
         const k = (time / life - run + lot(j, q, 727) * 0.25) % 1,
@@ -248,7 +251,6 @@ export class DuneLife {
         veil.rotation = turn;
         veil.scale.set(size, size * 0.62 * (dir.x < 0 ? -1 : 1));
         veil.alpha = cover * Math.min(1, 0.5 + 0.7 * strength) * Math.min(1, from.height * 1.6);
-        veil.tint = SMOKE;
         veil.zIndex = depthKey(from.x, from.y, 14);
       }
     }
@@ -286,7 +288,12 @@ export class DuneLife {
       seen = this.ground.open(x, y),
       p = this.point(x, y);
     for (let k = 0; k < PUFFS; k++) {
-      const s = (this.puffs[k] ??= this.sprite(this.art().puff, 0.5, 0.5)),
+      const s = (this.puffs[k] ??= this.sprite(
+          this.art().puff,
+          0.5,
+          0.5,
+          k % 3 === 1 ? DUST_DARK : DUST,
+        )),
         f = k / (PUFFS - 1),
         turn = time * (7.5 - 3 * f) + k * 1.9,
         wide = (0.13 + 0.27 * f ** 1.4 + (k === 0 ? 0.2 : 0)) * (0.6 + 0.4 * up);
@@ -302,7 +309,6 @@ export class DuneLife {
       s.scale.set(wide, wide * (0.95 + 0.5 * f));
       s.rotation = 0.24 * Math.sin(turn);
       s.alpha = up * (1 - 0.5 * f);
-      s.tint = k % 3 === 1 ? DUST_DARK : DUST;
       s.zIndex = depthKey(x, y, 13) + k * 0.001;
     }
   }
@@ -373,5 +379,5 @@ export class DuneLife {
 }
 /** Sand in the air is paler than on the ground. */
 const SMOKE = 0xfff0c8,
-  DUST = 0xf6dfae,
-  DUST_DARK = 0xd9b27a;
+  DUST = 0xe9c78c,
+  DUST_DARK = 0xbd8e54;

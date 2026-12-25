@@ -6,6 +6,7 @@
 import { ImageSource, Sprite, Texture, type Container } from 'pixi.js';
 import { depthKey, tileToWorld, worldToTile } from '../../engine/iso';
 import type { WindLevel, WindState } from '../../sim/wind';
+import { setOwnTint } from '../atmosphere';
 import { lot } from '../lifeMotion';
 
 const CLOUDS: Record<WindLevel, number> = { calm: 0, breeze: 5, windy: 12, storm: 20 };
@@ -127,9 +128,9 @@ export class DustDrift {
     });
     const s = new Sprite(this.picture);
     s.anchor.set(0.5, 0.94);
-    s.tint = DUST;
     s.eventMode = 'none';
     this.layer.addChild(s);
+    setOwnTint(s, DUST);
     return { s, run: -1, x: 0, y: 0 };
   }
 }

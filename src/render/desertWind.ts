@@ -1,6 +1,7 @@
 import { Container, ImageSource, Sprite, Texture } from 'pixi.js';
 import { depthKey, tileToWorld, worldToTile } from '../engine/iso';
 import type { WindLevel, WindState } from '../sim/wind';
+import { setOwnTint } from './atmosphere';
 import { gustAt, lot } from './lifeMotion';
 
 /** How close a lane may come to ground that is not open desert, in tiles. */
@@ -448,7 +449,7 @@ export class DesertWind {
       streak.rotation = angle;
       streak.scale.set(length / STREAK_W, (2 + 2.6 * s * lot(j, run, 500)) / 5);
       streak.alpha = alpha;
-      streak.tint = this.sandTint(tx, ty);
+      setOwnTint(streak, this.sandTint(tx, ty));
       streak.zIndex = depthKey(tx, ty, 3);
     }
     this.hide(count, sand);
