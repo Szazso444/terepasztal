@@ -269,7 +269,7 @@ export class RockPainter {
 
 /** What a wall makes of red, green and blue that looks to the light, and one that looks away. */
 const LIT = [0.04, 0.03, 0],
-  TURNED = [-0.2, -0.17, -0.1];
+  TURNED = [-0.17, -0.14, -0.07];
 /** What the broad stains of a cliff make of them, one way and the other. */
 const STAIN = [0.13, 0.11, 0.07];
 /** What the plain rock picture keeps of its light behind the blocks of a wall. */

@@ -484,6 +484,8 @@ self.onmessage = async (event: MessageEvent) => {
           );
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
+          // a block has the light of its side in its own colour
+          if (blocks) takes *= 1 - 0.5 * (steep ?? 0);
         }
         if (raised && relief.style.faces) {
           shade = faceShade(tx, ty);

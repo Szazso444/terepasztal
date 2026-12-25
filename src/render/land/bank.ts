@@ -66,10 +66,12 @@ const LIT = [0.03, 0.035, -0.02],
   FOOT = [-0.24, -0.16, -0.14];
 /** What it makes of sand, which throws light into its own shade: a warm ochre, never olive. */
 const SAND_TURNED = [-0.13, -0.2, -0.27],
-  SAND_FOOT = [-0.09, -0.13, -0.17];
+  SAND_LIT = [-0.02, -0.06, -0.16],
+  SAND_FOOT = [-0.12, -0.18, -0.24];
 
 /** No light of a bank lifts a colour past this. */
-const PALE = 214;
+const PALE = 226,
+  PALE_SAND = 244;
 /**
  * What the crest and a lit face add to dark ground, where a share of its own light would not show.
  * It is less on pale ground, by its brightness.
@@ -84,17 +86,25 @@ export function lightBank(color: number[], bank: Bank, share: number, sand: numb
     dim = Math.max(0, Math.min(1, (165 - 0.3 * color[0] - 0.59 * color[1] - 0.11 * color[2]) / 75)),
     added = share * dim * crest,
     glow = face > 0 ? share * dim * much : 0;
+  let most = 0,
+    before = 0;
   for (let c = 0; c < 3; c++) {
-    const side = face > 0 ? LIT[c] : TURNED[c] + (SAND_TURNED[c] - TURNED[c]) * sand,
+    const own = face > 0 ? LIT[c] : TURNED[c],
+      side = own + ((face > 0 ? SAND_LIT[c] : SAND_TURNED[c]) - own) * sand,
       deep = FOOT[c] + (SAND_FOOT[c] - FOOT[c]) * sand;
-    const lit =
+    lit[c] =
       color[c] * (1 + share * (side * much + CREST[c] * crest + deep * low)) +
       RIM[c] * added +
       GLOW[c] * glow;
-    // what is pale already, a blossom or a pebble, is not lit to white
-    color[c] = Math.min(lit, Math.max(color[c], PALE));
+    most = Math.max(most, lit[c]);
+    before = Math.max(before, color[c]);
   }
+  // what is pale already, sand, a blossom or a pebble, is not lit to white; it keeps its hue
+  const pale = PALE + (PALE_SAND - PALE) * sand,
+    room = most > pale && most > before ? Math.max(0, pale - before) / (most - before) : 1;
+  for (let c = 0; c < 3; c++) color[c] += (lit[c] - color[c]) * room;
 }
+const lit = [0, 0, 0];
 
 /** What a bank makes of snow: blue where it turns from the light, and a blue line along every foot. */
 const SNOW_TURNED = [-0.27, -0.19, -0.08],
