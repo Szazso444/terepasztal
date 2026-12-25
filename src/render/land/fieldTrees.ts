@@ -8,6 +8,7 @@ import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex, type GameMap, type PropInstance } from '../../world/tiles';
 import { TREE_SCALE } from '../assetScale';
 import { surfaceNoise } from '../terrainMaterials';
+import { hidesPlace } from './places';
 
 export interface TreePicture {
   key: string;
@@ -44,11 +45,12 @@ export function fieldTree(map: GameMap, x: number, y: number, p: PropInstance): 
     const size = 0.6 + 0.6 * r;
     return { key: 'land_plains/fieldstones', kind: p.kind, sx: size, sy: size };
   }
-  if (p.kind === 'bush') {
-    const size = 0.55 + 0.4 * roll(3);
+  // before a hut or a fold only a bush stands: a crown there would hide it
+  if (p.kind === 'bush' || hidesPlace(map, x, y)) {
+    const size = (p.kind === 'bush' ? 0.55 : 0.5) + 0.4 * roll(3);
     return {
       key: `land_forest/${SHRUBS[Math.floor(r * SHRUBS.length)]}`,
-      ...{ kind: p.kind, sx: roll(4) < 0.5 ? -size : size, sy: size },
+      ...{ kind: 'bush', sx: roll(4) < 0.5 ? -size : size, sy: size },
     };
   }
   const id = r < 0.42 ? own[0] : r < 0.68 ? own[1] : r < 0.88 ? own[2] : own[3],

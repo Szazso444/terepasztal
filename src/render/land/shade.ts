@@ -15,9 +15,16 @@ const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 export class ShadePainter {
   /** any pool on the chunk */
   any = false;
-  /** per pixel how much shade covers it, and what it leaves of red, green and blue */
+  /** per pixel how much shade covers it */
   private cover = new Float32Array(0);
+  /** what the shade leaves of red, green and blue where all of it on the chunk is of one colour */
   private readonly left: [number, number, number] = [1, 1, 1];
+  /**
+   * where it is not, as at the edge of a wood: per pixel the three of every pool there times its
+   * weight, and the weights. The stronger pool gives the colour, and one fades into the next.
+   */
+  private mix = new Float32Array(0);
+  private mixed = false;
 
   /** Lays `pools` out over a picture `width` x `height` with (left, top) at its corner. */
   begin(
@@ -35,9 +42,25 @@ export class ShadePainter {
     const size = width * height;
     if (this.cover.length < size) this.cover = new Float32Array(size);
     else this.cover.fill(0, 0, size);
-    // the pools of one chunk are of one country and season but for a border: the first gives the colour
     for (let c = 0; c < 3; c++) this.left[c] = pools[4 + c];
+    const order: number[] = [];
+    this.mixed = false;
     for (let q = 0; q + POOL_SIZE <= pools.length; q += POOL_SIZE) {
+      order.push(q);
+      for (let c = 4; c < 7; c++) if (pools[q + c] !== pools[c]) this.mixed = true;
+    }
+    if (this.mixed) {
+      if (this.mix.length < size * 4) this.mix = new Float32Array(size * 4);
+      else this.mix.fill(0, 0, size * 4);
+      // whichever came first: the picture is the same
+      order.sort((a, b) => {
+        for (let c = 0; c < POOL_SIZE; c++)
+          if (pools[a + c] !== pools[b + c]) return pools[a + c] - pools[b + c];
+        return 0;
+      });
+    }
+    const { mix, mixed } = this;
+    for (const q of order) {
       const cx = (pools[q] - left) * scale,
         cy = (pools[q + 1] - top) * scale,
         rx = pools[q + 2] * scale,
@@ -57,6 +80,10 @@ export class ShadePainter {
             // two pools over each other are little darker than one
             a = most * Math.min(1, (1 - d) * 1.9);
           this.cover[k] = Math.max(this.cover[k], a) + 0.18 * Math.min(this.cover[k], a);
+          if (!mixed) continue;
+          const w = a * a;
+          for (let c = 0; c < 3; c++) mix[k * 4 + c] += w * pools[q + 4 + c];
+          mix[k * 4 + 3] += w;
         }
       }
     }
@@ -67,6 +94,9 @@ export class ShadePainter {
     const a = this.cover[p];
     if (!(a > 0)) return;
     const t = share * a * unit(a * 2.6 + fray * 0.9 - 0.12);
-    for (let c = 0; c < 3; c++) color[c] *= 1 + (this.left[c] - 1) * t;
+    if (!this.mixed) for (let c = 0; c < 3; c++) color[c] *= 1 + (this.left[c] - 1) * t;
+    else
+      for (let c = 0; c < 3; c++)
+        color[c] *= 1 + (this.mix[p * 4 + c] / this.mix[p * 4 + 3] - 1) * t;
   }
 }

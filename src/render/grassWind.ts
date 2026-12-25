@@ -6,7 +6,7 @@
  */
 import { Geometry, Mesh, MeshSimple, Shader, Texture, UniformGroup } from 'pixi.js';
 import type { WindState } from '../sim/wind';
-import type { TuftField, TuftMesh } from './grassTufts';
+import { TUFT_LINE, TUFT_WIDTH, type TuftField, type TuftMesh } from './grassTufts';
 import { GUST_PACE } from './lifeMotion';
 
 const f = (n: number) => n.toFixed(4);
@@ -15,6 +15,7 @@ in vec2 aPosition;
 in vec3 aSway;
 in vec4 aColour;
 out vec3 vColour;
+out float vSide;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 // the wind's strength, its direction over the screen, and the time
 uniform vec4 uWind;
@@ -28,6 +29,8 @@ float gustAt(vec2 p) {
   return g * g * (3.0 - 2.0 * g);
 }
 void main() {
+  // px from the blade's middle line: its quads have a side at every other vertex (grassTufts.ts)
+  vSide = (gl_VertexID & 1) == 0 ? ${f(TUFT_WIDTH / 2)} : ${f(-TUFT_WIDTH / 2)};
   float s = uWind.x, gust = s > 0.0 ? gustAt(aSway.xy) : 0.0;
   // no two tufts keep step
   float own = fract(sin(dot(floor(aSway.xy), vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;
@@ -43,11 +46,14 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision mediump float;
 in vec3 vColour;
+in float vSide;
 out vec4 finalColor;
 uniform vec4 uColor;
 uniform vec4 uWorldColorAlpha;
 void main() {
-  vec4 c = uColor * uWorldColorAlpha;
+  // the blade covers part of the pixels along its edge, so that it never shows steps
+  float edge = clamp((${f(TUFT_LINE / 2)} - abs(vSide)) / max(fwidth(vSide), 0.0001) + 0.5, 0.0, 1.0);
+  vec4 c = uColor * uWorldColorAlpha * edge;
   finalColor = vec4(min(c.rgb * vColour, vec3(c.a)), c.a);
 }`;
 

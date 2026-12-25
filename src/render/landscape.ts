@@ -8,7 +8,7 @@ import {
   type Renderer,
   type TextureSource,
 } from 'pixi.js';
-import { buildTuftMeshes, joinTufts } from './grassTufts';
+import { TUFT_LINE, buildTuftMeshes, joinTufts } from './grassTufts';
 import { GrassWind } from './grassWind';
 import type { Season } from '../sim/weather';
 import type { WindState } from '../sim/wind';
@@ -190,6 +190,8 @@ type Chunk = {
   /** what shade its pictures were painted with (`shadeKey`), plain and sharp */
   shade?: string;
   sharpShade?: string;
+  /** and the shade that was last seen to lie on it */
+  lies?: string;
   x: number;
   y: number;
   w: number;
@@ -551,6 +553,7 @@ export class Landscape {
       });
     }
     if (!this.again.delete(data.id)) this.pending.delete(data.id);
+    if (this.closeUp(data.id, c) && c.sharpShade !== c.lies) this.sharpPending.add(data.id);
     this.settleWaiters();
     this.pump();
   }
@@ -650,8 +653,8 @@ export class Landscape {
       .sort((a, b) => a.d - b.d);
     near.forEach(({ id, c, d }, i) => {
       const wanted = d < 1e9 && i < SHARP_LIMIT;
-      if (wanted && c.sharpVersion !== this.version && !this.flying(id, SHARP_SCALE))
-        this.sharpPending.add(id);
+      const old = this.flying(id, SHARP_SCALE) || c.sharpVersion === this.version;
+      if (wanted && (!old || c.sharpShade !== c.lies)) this.sharpPending.add(id);
       // Copies ranked beyond the limit are released; out-of-view ones rank last.
       if (i >= SHARP_LIMIT && c.sharp) {
         c.sharp.destroy(true);
@@ -743,7 +746,7 @@ export class Landscape {
     }
     if (!grass) return;
     const bends = this.gpu?.type === RendererType.WEBGL && typeof document !== 'undefined';
-    const meshes = buildTuftMeshes(grass, tint, left, top),
+    const meshes = buildTuftMeshes(grass, tint, left, top, bends ? undefined : TUFT_LINE),
       field = bends ? joinTufts(meshes) : null;
     if (field) details.addChild(this.grass.mesh(field));
     else for (const m of meshes) if (m.indices.length) details.addChild(this.grass.still(m));
@@ -849,15 +852,25 @@ export class Landscape {
       c = this.chunks.get(id);
     if (!c || !this.shade || this.failed) return;
     const key = shadeKey(this.shade(c.x, c.y, c.w, c.h));
+    c.lies = key;
     if (c.shade !== undefined && c.shade !== key) {
       // one on its way back has the old shade: it is asked for again when it is there
       if (this.flying(id, 1)) this.again.add(id);
       else this.pending.add(id);
     }
-    if (c.sharp && c.sharpShade !== key) this.sharpPending.add(id);
+    if (this.closeUp(id, c)) {
+      // back to what it is painted with, or was last handed out with: nothing to do
+      if (c.sharpShade !== key) this.sharpPending.add(id);
+      else if (c.sharpVersion === this.version || this.flying(id, SHARP_SCALE))
+        this.sharpPending.delete(id);
+    }
     this.pump();
   }
   private readonly again = new Set<string>();
+  /** Whether a chunk has a close-view copy, or one on its way. */
+  private closeUp(id: string, c: Chunk) {
+    return !!c.sharp || this.flying(id, SHARP_SCALE);
+  }
   /** Hands every idle worker its next chunk, unless the WebGL context is lost. */
   private pump() {
     if (!this.loaded || this.failed || this.contextLost) return;
@@ -868,8 +881,9 @@ export class Landscape {
       const c = this.chunks.get(next.id)!;
       try {
         const pools = this.shade?.(c.x, c.y, c.w, c.h);
-        if (next.scale === 1) c.shade = shadeKey(pools);
-        else c.sharpShade = shadeKey(pools);
+        c.lies = shadeKey(pools);
+        if (next.scale === 1) c.shade = c.lies;
+        else c.sharpShade = c.lies;
         slot.worker.postMessage({
           ...next,
           ...{ x: c.x, y: c.y, w: c.w, h: c.h },
@@ -903,8 +917,11 @@ export class Landscape {
     }
     if (best !== undefined) return { id: best, scale: 1 };
     for (const id of this.sharpPending) {
+      // one on its way was asked for before what changed: once it is here it is painted once more,
+      // however often that was
+      if (this.flying(id, SHARP_SCALE)) continue;
       this.sharpPending.delete(id);
-      if (!this.flying(id, SHARP_SCALE)) return { id, scale: SHARP_SCALE };
+      return { id, scale: SHARP_SCALE };
     }
     for (const id of this.pending) if (!this.flying(id, 1)) return { id, scale: 1 };
     return null;

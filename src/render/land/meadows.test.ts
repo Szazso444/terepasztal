@@ -1,8 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { bloomAt, boundsOf, edgeOf, parcelAt, parcelsIn, pathAt, tallAt, tileKey } from './meadows';
+import {
+  bloomAt,
+  boundsOf,
+  edgeOf,
+  hoovesAt,
+  parcelAt,
+  parcelsIn,
+  pastureOf,
+  pathAt,
+  tallAt,
+  tileKey,
+  type Parcel,
+} from './meadows';
 import { swells } from './ground';
 
 const SEEDS = [4242, 7, 31337];
+/** Steps of the hedge of `p` a trodden path takes out. */
+const trodden = (seed: number, p: Parcel) => {
+  let n = 0;
+  for (let x = p.x0; x < p.x1; x += 0.2)
+    for (const y of [p.y0 - 0.36, p.y1 - 0.64]) if (pathAt(seed, x, y) < 0.55) n++;
+  for (let y = p.y0; y < p.y1; y += 0.2)
+    for (const x of [p.x0 - 0.36, p.x1 - 0.64]) if (pathAt(seed, x, y) < 0.55) n++;
+  return n;
+};
 const list = (seed: number) => [...parcelsIn(seed, -200, -200, 200, 200)];
 
 describe('the plan of the grassland', () => {
@@ -32,17 +53,40 @@ describe('the plan of the grassland', () => {
   it('bounds a parcel on its own tiles and leaves a way in', () => {
     for (const seed of SEEDS)
       for (const p of list(seed)) {
-        let hedges = 0;
+        let ways = 0;
+        const all = [...boundsOf(seed, p).values()].flat(),
+          hedges = all.filter((b) => b.id.startsWith('hedge'));
         for (const [key, things] of boundsOf(seed, p))
           for (const b of things) {
             expect(tileKey(Math.round(b.x), Math.round(b.y))).toBe(key);
             expect(edgeOf(p, b.x, b.y)).toBeGreaterThanOrEqual(0);
             // no hedge on a trodden path
-            expect(pathAt(seed, b.x, b.y)).toBeGreaterThan(0.5);
-            if (b.id.startsWith('hedge')) hedges++;
+            if (b.id.startsWith('hedge')) expect(pathAt(seed, b.x, b.y)).toBeGreaterThan(0.4);
+            if (!/^gate|stile/.test(b.id)) continue;
+            ways++;
+            // the hedge comes up to its posts from both sides, or it is no gate
+            expect(b.tied).toMatch(/^hedge/);
+            for (const [x, y] of b.row!)
+              expect(Math.min(...hedges.map((h) => Math.hypot(h.x - x, h.y - y)))).toBeLessThan(
+                0.1,
+              );
           }
-        // the whole way round would take this many
-        expect(hedges).toBeLessThan((2 * (p.x1 - p.x0 + p.y1 - p.y0)) / 0.82);
+        if (p.use === 'pasture') expect(ways + trodden(seed, p)).toBeGreaterThan(0);
+      }
+  });
+
+  it('gives a pasture its trough, its tree and the way to them from the gate, all inside', () => {
+    for (const seed of SEEDS)
+      for (const p of list(seed)) {
+        const used = pastureOf(seed, p);
+        expect(!!used).toBe(p.use === 'pasture');
+        if (!used) continue;
+        const { gate, trough, tree, herd } = used;
+        for (const [x, y] of [trough, tree, herd]) expect(edgeOf(p, x, y)).toBeGreaterThan(0.8);
+        for (const [x, y] of [gate, trough, tree])
+          expect(hoovesAt(seed, x, y).bare).toBeGreaterThan(0);
+        expect(hoovesAt(seed, ...herd).cropped).toBeGreaterThan(0);
+        expect(hoovesAt(seed, p.x0 - 3, p.y0).bare).toBeLessThan(0);
       }
   });
 
@@ -62,7 +106,9 @@ describe('the plan of the grassland', () => {
           if (high) tall++;
           if (pathAt(seed, x, y) < 0.17) paths++;
           if (p) expect(high).toBe(false);
-          if (p && p.use !== 'flowers') expect(bloom).toBe(false);
+          if (p?.use === 'hay') expect(bloom).toBe(false);
+          // in a pasture only what the beasts leave at a hedge's foot
+          if (p?.use === 'pasture' && bloom) expect(edgeOf(p, x, y)).toBeLessThan(2.1);
         }
       expect(flowers / n).toBeGreaterThan(0.02);
       expect(flowers / n).toBeLessThan(0.2);

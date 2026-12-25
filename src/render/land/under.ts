@@ -25,10 +25,10 @@ export type UnderBook = Readonly<Record<Season, UnderTone>>;
 /** The green biomes that have it, by the tile's climate. */
 export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
   [Biome.Plains]: {
-    spring: { pool: 0x587a36, cover: 0.62, blades: 0x93b04a },
-    summer: { pool: 0x567434, cover: 0.62, blades: 0x96a548 },
-    autumn: { pool: 0x6a6a32, cover: 0.58, blades: 0xb09a4c },
-    winter: { pool: 0x6b7350, cover: 0.42, blades: 0xb7a676 },
+    spring: { pool: 0x587a36, cover: 0.54, blades: 0x93b04a },
+    summer: { pool: 0x567434, cover: 0.54, blades: 0x96a548 },
+    autumn: { pool: 0x6a6a32, cover: 0.5, blades: 0xb09a4c },
+    winter: { pool: 0x93a2bc, cover: 0.34, blades: 0xb7a676 },
   },
   // a wood's shade is cool, and what grows over a foot there is dark
   [Biome.Forest]: {
