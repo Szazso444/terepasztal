@@ -152,9 +152,9 @@ const MOSS: Ramp = [
     [118, 122, 58],
   ],
   FELT_RUST: Ramp = [
-    [70, 62, 32],
-    [102, 90, 44],
-    [132, 114, 56],
+    [68, 68, 34],
+    [98, 97, 46],
+    [130, 122, 58],
   ],
   FELT_DIM: Ramp = [
     [52, 70, 35],
@@ -309,7 +309,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // bog moss, quiet: the plain ground between what shows
       surface: Material.Swamp,
-      tone: autumn ? [94, 88, 44] : [84, 94, 43],
+      tone: autumn ? [94, 95, 46] : [84, 94, 43],
       grain: 0.45,
       body: [
         bank,
@@ -355,7 +355,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // moss among the pools, grown into broad quiet masses, a little sedge in one place or another
       surface: Material.Swamp,
-      tone: autumn ? [92, 84, 45] : [76, 94, 44],
+      tone: autumn ? [88, 92, 46] : [76, 94, 44],
       grain: 0.35,
       rim: 0.3,
       fray: 0.8,

@@ -42,7 +42,7 @@ export function poolOn(map: GameMap, x: number, y: number) {
   return spot;
 }
 /** How deep a pool must be for something to happen on it. */
-const DEEP = 0.08;
+const DEEP = 0.16;
 
 /** How thick the morning's mist lies at `hour` (0 to 24), 0 to 1: it comes in the night and lifts by ten. */
 export function mistOf(hour: number, season: Season) {
@@ -437,12 +437,13 @@ export class MarshAir {
       // round it on the ground and the water, over the reeds and the boards, and down the water
       pool.position.set(x, s.y + 5);
       pool.scale.set(lamp.wide, lamp.wide * 0.95);
-      pool.alpha = 0.42 * burn;
+      // still water stays dark under a lamp: it shows the flame, not a haze
+      pool.alpha = (s.wet ? 0.13 : 0.42) * burn;
       air.position.set(x, y + 5);
       air.scale.set(lamp.wide * 0.8, lamp.wide * 1.15);
-      air.alpha = 0.2 * burn;
-      streak.position.set(x + Math.sin(t * 1.3 + s.lot * 7) * 0.5, s.y + 5);
-      streak.scale.set(lamp.streak / 24, 0.62 + 0.05 * Math.sin(t * 2.1 + s.lot * 5));
+      air.alpha = (s.wet ? 0.09 : 0.2) * burn;
+      streak.position.set(x + Math.sin(t * 1.3 + s.lot * 7) * 0.5, s.y - 1);
+      streak.scale.set(lamp.streak / 24, 0.32 + 0.03 * Math.sin(t * 2.1 + s.lot * 5));
       streak.alpha = 0.95 * burn;
     }
     for (const s of this.spots.wisps) {

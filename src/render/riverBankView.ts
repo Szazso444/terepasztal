@@ -130,8 +130,8 @@ const BURNS: Readonly<
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
   // the marsh hut's window and the lantern by a plank walk
-  'land_swamp/hut': { x: 8, y: -18, tint: 0xffb45a, glow: 0.3, pool: 0.8 },
-  'land_swamp/lantern': { x: -3.4, y: -16.5, tint: 0xffb45a, glow: 0.24, pool: 0.7 },
+  'land_swamp/hut': { x: 8, y: -18, tint: 0xffb45a, glow: 0.26, pool: 0.4 },
+  'land_swamp/lantern': { x: -3.4, y: -16.5, tint: 0xffb45a, glow: 0.24, pool: 0.35 },
 };
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
