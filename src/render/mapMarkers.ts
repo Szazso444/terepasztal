@@ -8,9 +8,8 @@ import { iconSprite } from './situationBadges';
  */
 
 /** Same families as the CSS variables, so the map reads like the rest of the UI. */
-export const TITLE_FONT =
-  "'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, 'Times New Roman', serif";
-export const BODY_FONT = "Verdana, Tahoma, 'DejaVu Sans', sans-serif";
+export const TITLE_FONT = "Pagella, 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif";
+export const BODY_FONT = "'PT Sans', Verdana, Tahoma, sans-serif";
 
 /** The UI skin (style.css) as the signs wear it. */
 export const SKIN = {

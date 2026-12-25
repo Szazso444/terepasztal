@@ -104,6 +104,7 @@ export class MenuBar {
     const cls = entry.run ? 'small mb-entry' : 'small mb-entry mb-menu';
     const b = btn('', () => this.clicked(entry.id), cls);
     b.setAttribute('aria-label', entry.label);
+    b.dataset.menu = entry.id;
     b.append(entryIcon(entry.icon), el('span', { class: 'mb-label', text: entry.label }));
     if (!entry.run) {
       b.setAttribute('aria-haspopup', 'menu');

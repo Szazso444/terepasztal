@@ -4,6 +4,7 @@ import {
   GOAL_MIN_TRACK,
   GOAL_STEPS,
   depotNetwork,
+  goalPoint,
   goalView,
   trackBeyondGates,
   firstTrainClock,
@@ -378,5 +379,24 @@ describe('the next age stays on the line while a contract runs', () => {
 
   it('has nothing to add at the last age', () => {
     expect(view({ ...done, contract }, NONE).age).toBeUndefined();
+  });
+});
+
+describe('the control the goal line lights', () => {
+  const at = (over: Partial<typeof FRESH>) => {
+    const s = { ...FRESH, ...over };
+    const done = stepsDone(s);
+    return goalPoint(s, GOAL_STEPS.find((id) => !done.includes(id)) ?? null);
+  };
+
+  it('is the one the sentence names, step by step', () => {
+    expect(at({})).toBe('track');
+    expect(at({ trackLaid: true })).toBe('works');
+  });
+
+  it('is none while the player can only wait', () => {
+    expect(goalPoint({ ...FRESH, delivered: false, offers: 0 }, 'sell')).toBeNull();
+    expect(goalPoint({ ...FRESH, offers: 0 }, 'contract')).toBeNull();
+    expect(goalPoint({ ...FRESH, offers: 1 }, 'contract')).toBe('contracts');
   });
 });
