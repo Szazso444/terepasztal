@@ -35,19 +35,29 @@ const all = (map: GameMap, ctx = open) => {
     for (let x = 0; x < map.w; x++) out.push(...cragsFor(map, x, y, ctx));
   return out;
 };
-const great = (p: IslePiece) => p.id.startsWith('land_stone/crag_');
+const great = (p: IslePiece) => /^land_(stone|desert)\/crag_/.test(p.id);
 const maps = [777, 4242].map((seed) => generateMap(seed, { w: 128, h: 128 }));
 
-const { frames, resolution } = JSON.parse(
-    readFileSync('public/assets/land_stone.json', 'utf8'),
-  ) as {
-    resolution: number;
-    frames: Record<string, { x: number; y: number; w: number; h: number; ax: number; ay: number }>;
-  },
-  sheet = PNG.sync.read(readFileSync('public/assets/land_stone.png'));
+/** The atlas a crag's picture is in, by its group. */
+const atlases = Object.fromEntries(
+  ['land_stone', 'land_desert'].map((group) => [
+    group,
+    {
+      ...(JSON.parse(readFileSync(`public/assets/${group}.json`, 'utf8')) as {
+        resolution: number;
+        frames: Record<
+          string,
+          { x: number; y: number; w: number; h: number; ax: number; ay: number }
+        >;
+      }),
+      sheet: PNG.sync.read(readFileSync(`public/assets/${group}.png`)),
+    },
+  ]),
+);
 /** Whether crag `p`, its foot at height `z`, covers point (X, Y) of the picture, world px. */
 function covers(p: IslePiece, z: number, X: number, Y: number) {
-  const f = frames[p.id],
+  const { frames, resolution, sheet } = atlases[p.id.split('/')[0]],
+    f = frames[p.id],
     k = resolution / (p.scale ?? 1),
     u = Math.round((X - (p.x - p.y) * 32) * k + f.ax),
     v = Math.round((Y - ((p.x + p.y) * 16 - z)) * k + f.ay);
@@ -61,7 +71,7 @@ function covers(p: IslePiece, z: number, X: number, Y: number) {
 }
 
 describe('the crags of the hills', () => {
-  it('stand on dry land below a step, never in the red country or in the desert', () => {
+  it('stand on dry land below a step, never in the red country, and of sandstone in the desert', () => {
     let seen = 0;
     for (const map of maps)
       for (const p of all(map).filter((q) => great(q) && !/boulders/.test(q.id))) {
@@ -70,8 +80,12 @@ describe('the crags of the hills', () => {
           i = y * map.w + x,
           level = levelAt(map, x, y);
         seen++;
-        expect([Terrain.Water, Terrain.Ice, Terrain.Sand]).not.toContain(map.terrain[i]);
-        expect([Biome.Mesa, Biome.Desert]).not.toContain(climateAtIndex(map, i));
+        const dry = climateAtIndex(map, i) === Biome.Desert;
+        expect([Terrain.Water, Terrain.Ice, ...(dry ? [] : [Terrain.Sand])]).not.toContain(
+          map.terrain[i],
+        );
+        expect(climateAtIndex(map, i)).not.toBe(Biome.Mesa);
+        expect(p.id.startsWith('land_desert/')).toBe(dry);
         // higher ground lies right behind it
         const behind = [];
         for (let d = 0; d <= 3; d++)
@@ -81,7 +95,6 @@ describe('the crags of the hills', () => {
       }
     expect(seen).toBeGreaterThan(20);
     expect(all(terraces(3, 2, 2, Biome.Mesa))).toEqual([]);
-    expect(all(terraces(3, 2, 2, Biome.Desert))).toEqual([]);
   });
 
   it('are the same however they are asked, and stay when the map grows', () => {
@@ -132,10 +145,15 @@ describe('the crags of the hills', () => {
   });
 
   it('cover no more than trees may: most ledges show, and each of them somewhere', () => {
-    for (const rise of [1, 2])
+    for (const [rise, biome] of [
+      [1, Biome.Mountain],
+      [2, Biome.Mountain],
+      [1, Biome.Desert],
+      [2, Biome.Desert],
+    ])
       for (const deep of [2, 3])
         for (let seed = 0; seed < 5; seed++) {
-          const map = terraces(seed, rise, deep),
+          const map = terraces(seed, rise, deep, biome),
             step = 9.8,
             crags = all(map)
               .filter(great)

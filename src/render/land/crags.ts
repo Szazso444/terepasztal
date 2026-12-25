@@ -37,7 +37,7 @@ const HEARTS = ['crag_right', 'crag_cleft', 'crag_left', 'crag_pine', 'crag_tabl
   SAND_HEARTS = ['crag_left', 'crag_cleft', 'crag_leaning'];
 
 /** Tiles between the hearts of two groups: among mountains, on low stony ground, on green hills. */
-const APART = { mountain: 2, stony: 4, green: 8, sand: 6 };
+const APART = { mountain: 2, stony: 4, green: 8, sand: 5 };
 /** Rock gathers in stretches some tiles wide: where this noise is lower the banks are open turf. */
 const GATHER = { mountain: 0.34, stony: 0.4, green: 0.4, sand: 0.42 };
 /** How far from its heart a piece of a group may stand, tiles. */

@@ -225,11 +225,12 @@ function sunBaked(f) {
       [from, to] = [BAKED[q - 1], BAKED[q]],
       t = (luma - from[0]) / (to[0] - from[0]);
     // turf on it is blown sand, and the grass round it is dry
-    const turf = g > r * 1.03 && g > b * 1.3;
-    for (let c = 0; c < 3; c++)
-      png.data[k + c] = turf
-        ? Math.min(255, Math.round(TURF_SAND[c] * (0.62 + luma / 270)))
-        : Math.round(from[c + 1] + (to[c + 1] - from[c + 1]) * t);
+    const turf = Math.max(0, Math.min(1, (Math.min(g / r - 1, g / b - 1.25) + 0.03) / 0.09));
+    for (let c = 0; c < 3; c++) {
+      const stone = from[c + 1] + (to[c + 1] - from[c + 1]) * t,
+        sand = TURF_SAND[c] * (0.74 + luma / 520);
+      png.data[k + c] = Math.min(255, Math.round(stone + (sand - stone) * turf));
+    }
   }
   return { ...f, png };
 }
