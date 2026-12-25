@@ -370,6 +370,7 @@ self.onmessage = async (event: MessageEvent) => {
         if (open > 0) {
           blade = land.strokes(py * width + px, color, open);
           form = land.lit(color, open);
+          if (z < 1.5) cliffs.floor(tx, ty, color, open, land.form());
           if (wash.any && z < 1.5) wash.paint(tx, ty, color, open);
         }
         // The green of an island comes over its sand, and any green ground ends on the sand in a rim.

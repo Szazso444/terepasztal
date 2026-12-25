@@ -5,76 +5,56 @@
  * raised ground of the mesa only; no other land's rock is touched.
  */
 import { surfaceNoise } from './terrainMaterials';
-import { cliffSheet, skirtFrom } from './mesaCliff';
-import { reliefHeight, TILE_SIDE_PX, type TerrainRelief } from './terrainRelief';
+import { ASIDE, CLIFF, FORM, cliffSheet, crackAt, insideOf, skirtFrom } from './mesaCliff';
+import {
+  reliefHeight,
+  TILE_SIDE_PX,
+  bendsOf,
+  wornShare,
+  type TerrainRelief,
+} from './terrainRelief';
 import type { LandscapeMap } from './landscapeModel';
 
 type RGB = readonly [number, number, number];
-const BROWN: RGB = [126, 60, 42],
-  RUST: RGB = [164, 74, 46],
-  RED: RGB = [188, 92, 56],
-  ORANGE: RGB = [208, 116, 70],
-  AMBER: RGB = [220, 142, 92],
-  CREAM: RGB = [230, 184, 138];
-/** The layers of the rock from the ground up, in world px, and over again above them. */
-const LAYERS: readonly (readonly [number, RGB])[] = [
-  [6, RUST],
-  [3, BROWN],
-  [4, RED],
-  [2, AMBER],
-  [3, CREAM],
-  [5, RED],
-  [2, BROWN],
-  [5, ORANGE],
-  [3, RED],
-  [4, RUST],
-  [2, CREAM],
-  [2, AMBER],
-  [6, RED],
-  [2, BROWN],
-  [4, ORANGE],
-  [4, RUST],
-  [4, CREAM],
-  [3, ORANGE],
-  [5, RED],
-  [3, RUST],
-  [5, ORANGE],
+const DARK: RGB = [142, 62, 42],
+  RUST: RGB = [172, 80, 50],
+  RED: RGB = [190, 94, 58],
+  ORANGE: RGB = [210, 118, 72],
+  CREAM: RGB = [230, 180, 134],
+  AMBER: RGB = [222, 152, 104];
+/** The rock's own colour from the ground up: world px, and the colour there; over again above `ROUND`. */
+const BODY: readonly (readonly [number, RGB])[] = [
+    [0, DARK],
+    [6, RUST],
+    [15, RED],
+    [23, ORANGE],
+    [30, RED],
+    [36, RUST],
+    [45, RED],
+    [53, ORANGE],
+    [59, RUST],
+  ],
+  ROUND = 59;
+/** The pale layers in it: how high the middle lies and half how thick each is, world px. */
+const PALE: readonly (readonly [number, number, RGB])[] = [
+  [14, 3.1, CREAM],
+  [42.5, 3.4, CREAM],
+  [51.5, 1.3, AMBER],
 ];
-/** The light of the sand a top's stone is measured against, and how the shelves on it differ in colour. */
-const SAND_LUMA = 146,
-  SHELVES: readonly RGB[] = [
-    [1, 1, 1],
-    [1.05, 1.07, 1.08],
-    [0.95, 0.88, 0.84],
-    [1.02, 1.03, 1.02],
-    [0.98, 0.93, 0.91],
-  ];
-/** Where a point looks for the edge of its top, tiles; the further ones for the line inside the lip. */
-const LINE: RGB = [0.17, 0.23, 0.26],
-  AROUND: readonly (readonly [number, number, boolean])[] = [
-    [0.075, 0, false],
-    [-0.095, 0, false],
-    [0, 0.075, false],
-    [0, -0.095, false],
-    [-0.07, -0.07, false],
-    [0.11, 0, true],
-    [-0.135, 0, true],
-    [0, 0.11, true],
-    [0, -0.135, true],
-    [-0.1, -0.1, true],
-  ];
-/** Rows of the strata to a world px. */
-const ROWS = 4;
-const strata = (() => {
-  const out: RGB[] = [];
-  for (const [px, tone] of LAYERS) for (let k = 0; k < px * ROWS; k++) out.push(tone);
-  return out;
-})();
+/** Joints between two beds: dark lines, broken off here and there, world px. */
+const JOINTS = [8, 21.5, 35.5, 48];
+/** The light of the sand a top's stone is measured against. */
+const SAND_LUMA = 146;
 /** What lies loose at the foot, the flat top, and the drawn line. */
-const RUBBLE: RGB = [186, 98, 62],
+const RUBBLE: RGB = [198, 106, 68],
+  DUST: RGB = [208, 126, 82],
   TOP: RGB = [238, 166, 113],
-  LIP: RGB = [246, 190, 138],
+  BLOWN: RGB = [212, 130, 84],
+  LIP: RGB = [250, 198, 148],
   INK: RGB = [74, 32, 26];
+/** Tiles toward the camera at which something is looked for that stands before a point, and how far its shade reaches. */
+const STEPS = [0.12, 0.26, 0.42, 0.6, 0.8, 1, 1.15],
+  SHADE_PX = 15;
 /** Toward the sun: from the left, a little behind the viewer's shoulder, and high. */
 const SUN = (() => {
   const v = [-0.42, 0.5, 0.76],
@@ -87,8 +67,8 @@ const levelLight = (sun: number) => 0.44 + 0.76 * Math.max(0, sun),
   LEVEL = levelLight(SUN[2]),
   WARM_LEVEL = warmth(LEVEL);
 /** How the light warms and the shade cools a colour, per channel. */
-const LIT: RGB = [1.06, 1.0, 0.9],
-  SHADED: RGB = [0.98, 0.86, 0.9];
+const LIT: RGB = [1.04, 1.0, 0.93],
+  SHADED: RGB = [1.02, 0.86, 0.82];
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -120,8 +100,6 @@ export class MesaRock {
    * it is first asked for (below 0: not yet): a cliff is searched many times over for each pixel.
    */
   private heights = new Float32Array(0);
-  /** the shelves of bare stone on the tops, by the same points (below 0: not yet worked out) */
-  private shelves = new Float32Array(0);
   private hx = 0;
   private hy = 0;
   private cols = 0;
@@ -160,9 +138,7 @@ export class MesaRock {
     this.rows = (h + reach + 4) * FINE;
     if (this.heights.length < this.cols * this.rows) {
       this.heights = new Float32Array(this.cols * this.rows);
-      this.shelves = new Float32Array(this.cols * this.rows);
     }
-    this.shelves.fill(-1, 0, this.cols * this.rows);
     this.heights.fill(-1, 0, this.cols * this.rows);
     if (this.depth.length < size) {
       this.depth = new Float32Array(size);
@@ -257,138 +233,221 @@ export class MesaRock {
   paint(p: number, x: number, y: number, z: number, color: number[], red: number) {
     this.any = true;
     this.depth[p] = x + y + 8;
-    if (this.level(x, y)) {
-      this.walls[p] = 0;
-      this.pale(x + this.map.originX, y + this.map.originY, color, red * unit((z - 4) / 8));
-      for (let c = 0; c < 3; c++) color[c] *= 1 + (LIT[c] - 1) * WARM_LEVEL;
-      return LEVEL;
-    }
-    const { map } = this,
+    const { map, relief } = this,
+      { style } = relief,
       wx = x + map.originX,
       wy = y + map.originY,
+      high = unit((z - 4) / 5);
+    if (this.level(x, y)) {
+      this.walls[p] = 0;
+      this.pale(wx, wy, color, red * high);
+      const shade = LEVEL * this.behind(x, y, z);
+      for (let c = 0; c < 3; c++) color[c] *= 1 + (LIT[c] - 1) * WARM_LEVEL;
+      return shade;
+    }
+    const t = relief.tiles!,
+      i = Math.floor(x),
+      j = Math.floor(y),
+      u = x - i,
+      v = y - j,
+      q = j * map.w + i,
+      a = t[q],
+      b = t[q + 1],
+      c0 = t[q + map.w],
+      d0 = t[q + map.w + 1],
       d = 0.022,
       gx = (this.height(x + d, y) - this.height(x - d, y)) / (2 * d),
       gy = (this.height(x, y + d) - this.height(x, y - d)) / (2 * d),
-      steep = Math.hypot(gx, gy) / TILE_SIDE_PX,
-      wall = unit((steep - 0.75) / 0.7),
-      // how much the ground falls short of an even ramp: the foot of a wall; above it: its rim
-      foot = this.foot(x, y, z),
-      l = Math.hypot(gx, gy, TILE_SIDE_PX),
-      sun = (-gx * SUN[0] - gy * SUN[1] + TILE_SIDE_PX * SUN[2]) / l;
+      steep = Math.hypot(gx, gy),
+      l = Math.hypot(steep, TILE_SIDE_PX),
+      sun = (-gx * SUN[0] - gy * SUN[1] + TILE_SIDE_PX * SUN[2]) / l,
+      // the way the whole wall looks, whatever its buttresses do: from the tiles alone
+      rx = (b - a) * (1 - v) + (d0 - c0) * v,
+      ry = (c0 - a) * (1 - u) + (d0 - b) * u,
+      broadSide = (ry - rx) / Math.max(0.2, Math.hypot(rx, ry)),
+      ownSide = (gy - gx) / Math.max(1, steep),
+      ramp = ((a * (1 - u) + b * u) * (1 - v) + (c0 * (1 - u) + d0 * u) * v) * style.step,
+      foot = ramp - z,
+      low = Math.min(a, b, c0, d0),
+      bends = bendsOf(relief, map.w, map.h),
+      worn = wornShare(relief, q, map.w, u, v, wx, wy),
+      // before the foot of the lowest wall it is ground, however steep a stone on it is
+      ground =
+        insideOf(low + 1, a, b, c0, d0, u, v, wx, wy, worn, bends, q) + FORM.layers[0] <
+        -FORM.slope / 2 - 0.02 * (1 - worn),
+      wall = ground ? 0 : unit((steep / TILE_SIDE_PX - 0.7) / 0.6);
     this.walls[p] = wall;
-    // level ground high up is pale; the skirt is loose red stone
-    const loose = foot > 0 ? unit((foot - 0.6 * skirtFrom(wx, wy)) / 3) * (1 - wall) : 0,
-      top = unit((z - 4) / 8) * (1 - loose);
-    if (top > 0 && wall < 1) {
-      this.pale(wx, wy, color, red * top);
-      this.rim(x, y, z, color, top * (1 - wall));
+    let shade = levelLight(sun);
+    if (ground) {
+      const lies = unit((foot - 0.8 - 0.7 * skirtFrom(wx, wy)) / 8);
+      this.pale(wx, wy, color, red * high * (1 - lies));
+      this.skirt(wx, wy, color, foot, ownSide, steep, lies);
+      shade = this.skirtShade;
+      const near = unit((foot - 0.5) / 14);
+      // the wall's own shade on its foot, deeper where the wall looks away from the sun
+      shade *= 1 - near * (0.3 + 0.16 * Math.max(0, broadSide));
+    } else if (wall < 1) {
+      this.pale(wx, wy, color, red * high);
+      // a soft lighter lip, worn round: widest where the sun meets it
+      const level = Math.max(1, Math.round(z / style.step)),
+        far = insideOf(level, a, b, c0, d0, u, v, wx, wy, worn, bends, q) + FORM.layers[5],
+        lip = 1 - unit((far - 0.02) / 0.17);
+      for (let c = 0; c < 3; c++)
+        color[c] += (LIP[c] - color[c]) * 0.55 * lip * high * (1 - 0.6 * worn);
+      shade *= 1 - 0.1 * unit(foot / 8);
     }
-    const cleft = cliffSheet(wx, wy, 1),
-      tone = cliffSheet(wx, wy, 2),
-      fine = surfaceNoise(wx * 21, wy * 21, 4101) - 0.5,
-      broad = surfaceNoise(wx * 0.6, wy * 0.6, 4103) - 0.5;
-    let cap = 0,
-      low = 0;
-    if (wall > 0 || loose > 0) {
-      const at = (z + broad * 2.5 + (tone - 0.5) * 2.4 + fine * 0.7) * ROWS,
-        n = strata.length,
-        band = strata[((Math.floor(at) % n) + n) % n],
-        k = 1 + (tone - 0.5) * 0.2 + fine * 0.14,
-        // rust that rain has carried down over the pale layers, in streaks
-        stain =
-          0.6 * unit((surfaceNoise((wx - wy) * 9, (wx + wy) * 1.3, 4107) - 0.5) / 0.22) +
-          0.12 * tone,
-        pale = band === CREAM || band === AMBER ? stain : 0;
-      cap = unit((3.4 - this.under(x, y, z)) / 1.2) * wall;
-      low = unit(foot / 14) * wall;
-      for (let c = 0; c < 3; c++) {
-        color[c] += (RUBBLE[c] * (1 + fine * 0.2) - color[c]) * loose * 0.75;
-        const own = band[c] + (ORANGE[c] - band[c]) * pale,
-          // the hard layer every wall ends in
-          top = own + (AMBER[c] - own) * 0.6 * cap;
-        color[c] += (top * k - color[c]) * Math.max(wall, loose * 0.25);
-      }
+    if (wall > 0) {
+      const second = z > 3 * style.step,
+        sx = second ? wx + ASIDE : wx,
+        sy = second ? wy - ASIDE : wy,
+        cleft = cliffSheet(sx, sy, CLIFF.Cleft),
+        tone = cliffSheet(sx, sy, CLIFF.Tone);
+      this.strata(z, wx, wy, tone);
+      // a crack runs down a face here and there
+      const split =
+        crackAt(wx * 0.9 + 3.1, wy * 0.9 + 6.7) *
+        unit((surfaceNoise(wx * 1.7, wy * 1.7, 4125) - 0.44) / 0.12);
+      const side = 0.55 * broadSide + 0.45 * ownSide,
+        up = unit((z - low * style.step) / 24);
+      let face = 0.84 - 0.28 * side;
+      face *= 0.8 + 0.26 * up;
+      face *= (1 - 0.7 * cleft * Math.min(1, 0.4 + 0.6 * cleft)) * (1 - 0.28 * split);
+      for (let c = 0; c < 3; c++) color[c] += (bed[c] - color[c]) * wall;
+      shade += (face - shade) * wall;
     }
-    // the light, and the dark of a cleft and of the wall's foot
-    const level = levelLight(sun),
-      // a wall's light goes by the way it faces: the left is lit, the right in a warm shade
-      side = (gy - gx) / Math.max(1, Math.hypot(gx, gy)),
-      face = 0.88 - 0.26 * side + 0.02 * Math.max(0, -side);
-    let shade = level + (face - level) * wall;
-    shade *= 1 - 0.5 * cleft * cleft * wall;
-    shade *= (1 - 0.2 * loose * unit(foot / 9)) * (1 - 0.12 * low);
+    shade *= this.behind(x, y, z);
     const warm = warmth(shade);
     for (let c = 0; c < 3; c++)
       color[c] *= warm > 0 ? 1 + (LIT[c] - 1) * warm : 1 - (SHADED[c] - 1) * warm;
     return shade;
   }
 
+  /** The colour of the rock at height `z` in a buttress of tone `tone`, in `bed`. */
+  private strata(z: number, wx: number, wy: number, tone: number) {
+    const fine = surfaceNoise(wx * 23, wy * 23, 4101) - 0.5,
+      along = surfaceNoise(wx * 1.5, wy * 1.5, 4103),
+      // every buttress has moved a little against the next
+      at = z + (tone - 0.5) * 4.4 + (along - 0.5) * 2 + fine * 0.8,
+      h = at - Math.floor(at / ROUND) * ROUND;
+    let k = 1;
+    while (k < BODY.length - 1 && BODY[k][0] < h) k++;
+    const [from, low] = BODY[k - 1],
+      [to, up] = BODY[k],
+      f = unit((h - from) / (to - from)),
+      m = 1 + (tone - 0.5) * 0.18 + fine * 0.12;
+    for (let c = 0; c < 3; c++) bed[c] = (low[c] + (up[c] - low[c]) * f) * m;
+    for (let n = 0; n < PALE.length; n++) {
+      const [middle, half, colour] = PALE[n],
+        own = (tone * (7.31 + n * 3.7)) % 1;
+      if (own < 0.2) continue;
+      // thick in one place, pinched out in another
+      const thick = half * (0.55 + 0.75 * own) * (0.35 + 1.35 * along + fine * 0.25),
+        inside = unit((thick - Math.abs(h - middle)) / 0.9 + 0.5);
+      if (inside > 0)
+        for (let c = 0; c < 3; c++)
+          bed[c] += (colour[c] * (1 + fine * 0.14) - bed[c]) * inside * (0.6 + 0.4 * own);
+    }
+    for (const joint of JOINTS)
+      if (Math.abs(h - joint) < 0.8) {
+        const there = 0.3 * unit((surfaceNoise(wx * 2.6, wy * 2.6, joint) - 0.45) / 0.15);
+        for (let c = 0; c < 3; c++) bed[c] *= 1 - there;
+      }
+  }
+
+  private skirtShade = 1;
+  /** The ground at the foot of a wall: red dust, and the stones that came down, each lit by itself. */
+  private skirt(
+    wx: number,
+    wy: number,
+    color: number[],
+    foot: number,
+    side: number,
+    steep: number,
+    lies: number,
+  ) {
+    const from = skirtFrom(wx, wy),
+      stone = cliffSheet(wx, wy, CLIFF.Stone),
+      there = foot > from ? unit((foot - from) / 2.5) : 0,
+      slope = unit((steep / TILE_SIDE_PX - 0.35) / 0.5);
+    this.skirtShade = 1.0;
+    for (let c = 0; c < 3; c++) color[c] += (DUST[c] - color[c]) * lies * 0.5;
+    if (stone > 0.03 && there > 0) {
+      const a = Math.min(1, stone / 0.08) * there,
+        own = 0.94 + 0.2 * surfaceNoise(wx * 4.1, wy * 4.1, 4127);
+      for (let c = 0; c < 3; c++) color[c] += (RUBBLE[c] * own - color[c]) * a;
+      this.skirtShade = 1.1 - slope * (0.22 + 0.36 * side) * a;
+    } else if (stone < 0) this.skirtShade = 1 + 0.4 * stone * there;
+  }
+
   /**
-   * The flat top of a form, as much as `share` says: bare pale stone in thin shelves over each
-   * other, cracked here and there, with the sand's own light and dark between.
+   * The soft shade on ground that a higher rim hides the foot of: that nearer the camera something
+   * stands up just below this point on the picture. 1 where nothing does.
+   */
+  private behind(x: number, y: number, z: number) {
+    const { w, h } = this.map,
+      t = this.relief.tiles!,
+      own = z / this.relief.style.step + 0.5,
+      i = Math.round(x),
+      j = Math.round(y);
+    if (i < 0 || j < 0 || i + 1 >= w || j + 1 >= h) return 1;
+    const q = j * w + i;
+    if (t[q] <= own && t[q + 1] <= own && t[q + w] <= own && t[q + w + 1] <= own) return 1;
+    let most = 0;
+    for (const a of STEPS) {
+      const over = this.height(x + a, y + a) - z;
+      if (over < 6) continue;
+      most = Math.max(most, (over - 32 * a + SHADE_PX) / SHADE_PX / 1.15);
+    }
+    return 1 - 0.3 * unit(most);
+  }
+
+  /**
+   * The flat top of a form, as much as `share` says: pale stone, sand blown thin over it in soft
+   * patches, and a net of cracks here and there.
    */
   private pale(wx: number, wy: number, color: number[], share: number) {
     if (share <= 0) return;
-    // the pale stone with about half of the sand's light and dark in it
-    const l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA,
-      lit = 1 + Math.max(-0.4, Math.min(0.25, l - 1)) * 0.5;
-    for (let c = 0; c < 3; c++) color[c] += (TOP[c] * lit - color[c]) * 0.8 * share;
-    const here = this.shelf(wx, wy),
-      // a step toward the light: where the shelf there is lower this one's edge is lit
-      n = Math.floor(here),
-      m = Math.floor(this.shelf(wx - 0.045, wy + 0.02)),
-      bare = SHELVES[((n % SHELVES.length) + SHELVES.length) % SHELVES.length],
-      crack = unit((cliffSheet(wx * 0.52 + 7.7, wy * 0.52 + 2.2, 1) - 0.975) / 0.02);
-    let k = 0;
-    if (n !== m || crack > 0) {
-      // an edge is sharp in one place and blown over in the next
-      const worn = surfaceNoise(wx * 2.1, wy * 2.1, 4115);
-      if (n !== m) k = (n > m ? 0.12 : -0.3) * unit((worn - 0.3) / 0.3);
-      k -= 0.26 * crack * unit((worn - 0.5) / 0.14);
-    }
-    for (let c = 0; c < 3; c++) color[c] *= (1 + (bare[c] - 1) * share) * (1 + k * share);
+    // the sand's own light and dark show by half; a stone and its shade keep theirs
+    const l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA - 1,
+      keep = unit((Math.abs(l) - 0.36) / 0.12),
+      lit = 1 + Math.max(-0.35, Math.min(0.22, l)) * 0.45,
+      n =
+        surfaceNoise(wx * 0.55 + 5.1, wy * 0.55 - 2.7, 4111) * 0.6 +
+        surfaceNoise(wx * 1.7, wy * 1.7, 4113) * 0.28 +
+        surfaceNoise(wx * 6.1, wy * 6.1, 4117) * 0.12,
+      sand = unit((n - 0.4) / 0.24);
+    for (let c = 0; c < 3; c++)
+      color[c] +=
+        ((TOP[c] + (BLOWN[c] - TOP[c]) * sand) * lit - color[c]) * 0.82 * share * (1 - keep);
+    this.crackle(wx, wy, color, share * (1 - sand), 0.5);
   }
-  /** How high the bare stone lies at world point (wx, wy), in shelves. */
-  private shelf(wx: number, wy: number) {
-    const a = (wx - this.map.originX - this.hx) * FINE,
-      b = (wy - this.map.originY - this.hy) * FINE,
-      i = Math.max(0, Math.min(this.cols - 2, Math.floor(a))),
-      j = Math.max(0, Math.min(this.rows - 2, Math.floor(b))),
-      u = a - i,
-      v = b - j;
-    return (
-      (this.shelfNode(i, j) * (1 - u) + this.shelfNode(i + 1, j) * u) * (1 - v) +
-      (this.shelfNode(i, j + 1) * (1 - u) + this.shelfNode(i + 1, j + 1) * u) * v
+
+  /** The cracks of the open floor at map point (x, y), more in a hollow (`form` below 0). */
+  floor(x: number, y: number, color: number[], share: number, form: number) {
+    const { mesa } = this.relief,
+      i = Math.round(y) * this.map.w + Math.round(x);
+    if (!mesa || !mesa[i] || share <= 0) return;
+    this.crackle(
+      x + this.map.originX,
+      y + this.map.originY,
+      color,
+      share * redShare(this.relief, this.map.w, this.map.h, x, y),
+      0.61 + 0.34 * Math.max(-0.7, form),
     );
   }
-  private shelfNode(i: number, j: number) {
-    const k = j * this.cols + i,
-      known = this.shelves[k];
-    if (known >= 0) return known;
-    const x = this.hx + this.map.originX + i / FINE,
-      y = this.hy + this.map.originY + j / FINE;
-    return (this.shelves[k] = Math.max(
-      0,
-      5.2 *
-        (surfaceNoise(x * 0.42 + 5.1, y * 0.42 - 2.7, 4111) * 0.72 +
-          surfaceNoise(x * 1.25, y * 1.25, 4113) * 0.28 +
-          cliffSheet(x * 0.7 + 1.3, y * 0.7 + 4.9, 0) * 0.16),
-    ));
-  }
-  /** The hard lip that runs round a top, in front and behind: a pale band with a line inside it. */
-  private rim(x: number, y: number, z: number, color: number[], share: number) {
-    let lip = 0,
-      line = 0;
-    for (const [dx, dy, far] of AROUND) {
-      if (z - this.height(x + dx, y + dy) < 4) continue;
-      if (far) line = Math.max(line, dx + dy < 0 ? 1 : 0.35);
-      else lip = 1;
-    }
-    const a = lip ? 0.55 * share : 0;
-    for (let c = 0; c < 3; c++) {
-      color[c] += (LIP[c] - color[c]) * a;
-      if (!lip) color[c] *= 1 - LINE[c] * line * share;
-    }
+
+  /** A net of thin dark cracks in one skin, where a slow noise lies above `from`, fading out round it. */
+  private crackle(wx: number, wy: number, color: number[], share: number, from: number) {
+    if (share <= 0) return;
+    const n = surfaceNoise(wx * 0.45, wy * 0.45, 4121),
+      much = unit((n - from) / 0.2) * share;
+    if (much <= 0) return;
+    const line = crackAt(wx, wy),
+      // the lower side of a crack catches the light
+      lit = crackAt(wx - 0.028, wy - 0.012),
+      fade = unit((surfaceNoise(wx * 2.3, wy * 2.3, 4123) - 0.62 + 0.5 * much) / 0.2),
+      k = 1 - 0.46 * line * much * fade + 0.09 * Math.max(0, lit - line) * much * fade;
+    for (let c = 0; c < 3; c++) color[c] *= k;
   }
   /** Whether all the ground between the four tiles round map point (x, y) is level. */
   private level(x: number, y: number) {
@@ -399,30 +458,6 @@ export class MesaRock {
     if (rails?.size || lift) return false;
     return t[k] === t[k + 1] && t[k] === t[k + w] && t[k] === t[k + w + 1];
   }
-  /** World px from height `z` at map point (x, y) up to the level its wall climbs to. */
-  private under(x: number, y: number, z: number) {
-    const { tiles, style } = this.relief,
-      w = this.map.w,
-      k = Math.floor(y) * w + Math.floor(x),
-      t = tiles!;
-    return Math.max(t[k], t[k + 1], t[k + w], t[k + w + 1]) * style.step - z;
-  }
-  private foot(x: number, y: number, z: number) {
-    const { tiles, style } = this.relief,
-      w = this.map.w,
-      i = Math.floor(x),
-      j = Math.floor(y),
-      u = x - i,
-      v = y - j,
-      k = j * w + i,
-      t = tiles!;
-    return (
-      ((t[k] * (1 - u) + t[k + 1] * u) * (1 - v) + (t[k + w] * (1 - u) + t[k + w + 1] * u) * v) *
-        style.step -
-      z
-    );
-  }
-
   /** Draws the rims and the outline of the rock over the chunk's finished pixels. */
   outline(pixels: Uint8ClampedArray, width: number, height: number, scale: number) {
     if (!this.any) return;
@@ -438,22 +473,26 @@ export class MesaRock {
         if (!here) continue;
         // something far behind shows just above this pixel, or beside it
         let edge = 0;
+        let far = true;
         const jump = (over: number, a: number) => {
           // the line is as strong as the fall behind it is deep
-          if (over && here - over > 0.28)
+          if (over && here - over > 0.28 && far)
             edge = Math.max(edge, a * Math.min(1, 0.4 + 0.4 * (here - over)));
         };
+        // where the eye just grazes a slope single points jump: they are no edge
+        const beyond = y > 2 ? depth[p - 3 * width] : 0;
+        far = !beyond || here - beyond > 0.28;
         for (let n = 1; n <= thick; n++) jump(depth[p - n * width], n === 1 ? 0.85 : 0.5);
-        jump(depth[p - 1], 0.7);
-        jump(depth[p + 1], 0.7);
-        if (edge) lay(p, INK, edge * (scale > 1 ? 1 : 0.75));
-        else if (y + 3 < height && walls[p] < 0.5) {
-          // a top's lit lip, and the thin line where its wall begins
-          if (walls[p + width] >= 0.5 && walls[p + 2 * width] >= 0.5) lay(p, INK, 0.38);
-          else if (walls[p + 2 * width] >= 0.5 && (scale < 2 || walls[p + 3 * width] >= 0.5))
-            lay(p, LIP, 0.5);
-          else if (scale > 1 && walls[p + 3 * width] >= 0.5) lay(p, LIP, 0.3);
+        for (const n of [-1, 1]) {
+          const next = x > 2 && x < width - 3 ? depth[p + 3 * n] : 0;
+          far = !next || here - next > 0.28;
+          jump(depth[p + n], 0.7);
         }
+        if (edge) lay(p, INK, edge * (scale > 1 ? 1 : 0.75));
+        // the thin line where a top breaks off into its wall
+        else if (y + 2 < height && walls[p] < 0.5 && walls[p + width] >= 0.5)
+          if (walls[p + 2 * width] >= 0.5) lay(p, INK, 0.3);
       }
   }
 }
+const bed = [0, 0, 0];

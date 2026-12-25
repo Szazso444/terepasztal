@@ -3,7 +3,7 @@ import { hash2 } from '../engine/rng';
 import { MAX_LEVEL, levelTarget, maxStep, tileLevels } from '../world/elevation';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
-import { cliffHeight } from './mesaCliff';
+import { Bends, cliffHeight, wornAt } from './mesaCliff';
 
 export const RELIEF_STEP = 10;
 /** Highest surface point in world pixels for any supported style (sixteen levels, with room). */
@@ -111,6 +111,8 @@ export interface TerrainRelief {
   narrow?: Uint8Array;
   /** Terraces on a map with a mesa: 1 on its tiles, whose steps are cliffs (mesaCliff.ts). */
   mesa?: Uint8Array;
+  /** With `mesa`: 1 on a tile whose steps to the tiles round it are of one level at most. */
+  gentle?: Uint8Array;
   /** The world position of tile (0, 0), which the cliffs' shape is read by. */
   originX?: number;
   originY?: number;
@@ -272,16 +274,56 @@ function terraces(
   if (banks) top += GLACIER_BANK * style.step;
   return {
     ...{ corners, centres, style, tiles, softFrom, rails: beds, peaks, top: top + 1, ...banks },
-    ...mesaTiles(map),
+    ...mesaTiles(map, tiles),
   };
 }
 
 /** The tiles whose steps are the mesa's cliffs; none on a map without one. */
-function mesaTiles(map: LandscapeMap) {
+function mesaTiles(map: LandscapeMap, tiles: Uint8Array) {
   let mesa: Uint8Array | undefined;
   for (let k = 0; k < map.w * map.h; k++)
     if (climateAtIndex(map, k) === Biome.Mesa) (mesa ??= new Uint8Array(map.w * map.h))[k] = 1;
-  return mesa && { mesa, originX: map.originX, originY: map.originY };
+  return (
+    mesa && { mesa, gentle: gentleTiles(map, tiles), originX: map.originX, originY: map.originY }
+  );
+}
+const bends = new WeakMap<TerrainRelief, Bends>();
+/** How the walls of a relief's mesa bend round their corners. */
+export function bendsOf(relief: TerrainRelief, w: number, h: number) {
+  let own = bends.get(relief);
+  if (!own) bends.set(relief, (own = new Bends(w, h, relief.tiles!)));
+  return own;
+}
+/** Where no step round a tile is higher than one level. */
+function gentleTiles({ w, h }: LandscapeMap, tiles: Uint8Array) {
+  const gentle = new Uint8Array(w * h).fill(1);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = y * w + x;
+      // each pair of neighbours once
+      for (const n of [
+        x + 1 < w ? k + 1 : k,
+        y + 1 < h ? k + w : k,
+        x + 1 < w && y + 1 < h ? k + w + 1 : k,
+        x > 0 && y + 1 < h ? k + w - 1 : k,
+      ])
+        if (Math.abs(tiles[n] - tiles[k]) > 1) gentle[n] = gentle[k] = 0;
+    }
+  return gentle;
+}
+/** How worn the steps are at (u, v) of cell `k` (`wornAt`), 0 beside any higher step. */
+export function wornShare(
+  { gentle }: TerrainRelief,
+  k: number,
+  w: number,
+  u: number,
+  v: number,
+  wx: number,
+  wy: number,
+) {
+  if (!gentle) return 0;
+  const share = mesaShare(gentle, k, w, u, v);
+  return share > 0 ? share * wornAt(wx, wy) : 0;
 }
 
 /**
@@ -444,6 +486,8 @@ export function updateRelief(
         lift[n] = land && (ice(n - 1) || ice(n + 1) || ice(n - w) || ice(n + w)) ? GLACIER_BANK : 0;
       }
   }
+  if (relief.gentle) relief.gentle = gentleTiles(map, tiles);
+  bends.get(relief)?.clear();
   let top = 0;
   for (let k = 0; k < w * h; k++) top = Math.max(top, centres[k]);
   if (relief.lift) top += GLACIER_BANK * style.step;
@@ -672,11 +716,27 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     sv = smoothstep((v - 0.5) / (left + (right - left) * u) + 0.5),
     step = relief.style.step,
     red = relief.mesa && inside ? mesaShare(relief.mesa, k, w, u, v) : 0,
+    wx = x + (relief.originX ?? 0),
+    wy = y + (relief.originY ?? 0),
     even = red < 1 ? step * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv) : 0,
     terrace =
       (red > 0
         ? even * (1 - red) +
-          red * cliffHeight(a, b, c, d, u, v, x + relief.originX!, y + relief.originY!, step)
+          red *
+            cliffHeight(
+              a,
+              b,
+              c,
+              d,
+              u,
+              v,
+              wx,
+              wy,
+              step,
+              wornShare(relief, k, w, u, v, wx, wy),
+              bendsOf(relief, w, h),
+              k,
+            )
         : even) + (relief.peaks?.size ? peakRise(map, relief, x, y) : 0);
   // A straight rail rides its own bed, following the line's rail profile (world/railProfile.ts)
   // so neighbouring track tiles meet exactly. Outside the bed the hill keeps its terrace shape.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyMap, generateMap } from '../world/mapgen';
 import { mesaSeed, washAt } from '../world/mesa';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
-import { CLIFF_FORMS, MOST, cliffHeight } from './mesaCliff';
+import { CLIFF_FORMS, INWARD, MOST, cliffHeight } from './mesaCliff';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
 import { DEFAULT_RELIEF, buildRelief, reliefHeight, surfaceAlongRay } from './terrainRelief';
@@ -36,8 +36,8 @@ describe("the form of the mesa's cliffs", () => {
 
   it('never puts the wall over a centre in any of the looks', () => {
     for (const f of Object.values(CLIFF_FORMS)) {
-      const out = Math.max(...f.layers.map(Math.abs));
-      expect(MOST + out + f.slope / 2).toBeLessThan(0.5);
+      expect(MOST + Math.max(...f.layers) + f.slope / 2).toBeLessThan(0.5);
+      expect(INWARD - Math.min(...f.layers) + f.slope / 2).toBeLessThan(0.5);
     }
   });
 
@@ -64,18 +64,18 @@ describe("the form of the mesa's cliffs", () => {
 
   it('is the same rock wherever the map begins', () => {
     const near = table(),
-      far = table(Biome.Mesa, 8);
+      far = table(Biome.Mesa, 4);
     // the same world tiles have to hold the same levels
     far.generatedLevel = near.generatedLevel!.map((_, i) => {
-      const x = (i % 24) + 8;
-      return x < 24 ? near.generatedLevel![i + 8] : 0;
+      const x = (i % 24) + 4;
+      return x < 24 ? near.generatedLevel![i + 4] : 0;
     });
     const a = buildRelief(near, new Set()),
       b = buildRelief(far, new Set());
     for (let n = 0; n < 400; n++) {
-      const x = 10 + (n % 20) * 0.21,
+      const x = 7 + (n % 20) * 0.21,
         y = 4 + Math.floor(n / 20) * 0.33;
-      expect(reliefHeight(near, a, x, y)).toBeCloseTo(reliefHeight(far, b, x - 8, y), 6);
+      expect(reliefHeight(near, a, x, y)).toBeCloseTo(reliefHeight(far, b, x - 4, y), 6);
     }
   });
 
