@@ -496,6 +496,10 @@ export class LandPainter {
   /** The colour of plain turf at the point, whatever the ground there is: what grows on bare rock. */
   turf(sheet: Uint8ClampedArray, wx: number, wy: number, out: number[]) {
     this.layers(sheet, Material.Grass, wx, wy, out);
+    // short and cool, not the meadow's yellow
+    out[0] *= 0.87;
+    out[1] *= 0.94;
+    out[2] *= 0.96;
   }
   /** How much of the ground last coloured is sand, 0 to 1. */
   sandy = 0;

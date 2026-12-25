@@ -13,9 +13,10 @@ import { surfaceNoise } from './terrainMaterials';
 const OWN = 0.16,
   SHARED = 0.4;
 /** Half the span of the smoothed mask over which the ground climbs. */
-const SPAN = 0.21;
+const SPAN = 0.21,
+  STEEP = 0.1;
 /** How far the edge wanders, in the mask's own measure. */
-const WANDER = 0.2;
+const WANDER = 0.28;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** The weights of the four tiles about a point `t` between the middle two (a cubic B-spline). */
@@ -59,6 +60,9 @@ export function softHeight(
       (0.65 * surfaceNoise(wx * 0.9, wy * 0.9, 5401) +
         0.35 * surfaceNoise(wx * 2.7, wy * 2.7, 5403) -
         0.5);
+  // here it is a gentle slope, there a slump with a steep face
+  const span =
+    STEEP + (SPAN - STEEP) * unit((surfaceNoise(wx * 0.55 + 9, wy * 0.55 - 4, 5405) - 0.3) / 0.4);
   weights(u, across);
   weights(v, along);
   for (let q = 0; q < 4; q++) {
@@ -73,7 +77,7 @@ export function softHeight(
     let mask = 0;
     for (let q = 0; q < 16; q++) if (about[q] >= l) mask += share[q];
     const mine = own >= l ? 1 : 0;
-    sum += unit((mine + (mask + stray - mine) * shared - 0.5) / (2 * SPAN) + 0.5);
+    sum += unit((mine + (mask + stray - mine) * shared - 0.5) / (2 * span) + 0.5);
   }
   return sum;
 }

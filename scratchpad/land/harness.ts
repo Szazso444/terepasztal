@@ -103,6 +103,7 @@ class Ctx {
 const sheets: Record<string, PNG> = {
   terrain: read('terrain-surfaces.png'),
   wild: read('wild-surfaces.png'),
+  stone: read('land_stone.png'),
 };
 let loading = sheets.terrain;
 const g = globalThis as Any;
@@ -126,8 +127,16 @@ g.ImageData = class {
   ) {}
 };
 g.fetch = async (url: string) => {
-  loading = url.includes('wild') ? sheets.wild : sheets.terrain;
-  return { ok: true, blob: async () => null };
+  loading = url.includes('wild')
+    ? sheets.wild
+    : url.includes('land_stone')
+      ? sheets.stone
+      : sheets.terrain;
+  return {
+    ok: true,
+    blob: async () => null,
+    json: async () => JSON.parse(fs.readFileSync(`${ASSETS}/${url.split('/').pop()}`, 'utf8')),
+  };
 };
 g.createImageBitmap = async () => ({ width: loading.width, height: loading.height, close() {} });
 const replies: Any[] = [];
@@ -346,12 +355,13 @@ async function picture(args: string[]) {
           });
         }
         for (const p of scatterFor(map, x, y, ctx))
-          things.push({
-            key: `props/${p.kind}_${p.variant}`,
-            x: x + p.ox,
-            y: y + p.oy,
-            s: isTree(p.kind) ? TREE_SCALE : 1,
-          });
+          if (!(places as Any).lonely?.(map, x, y, p))
+            things.push({
+              key: `props/${p.kind}_${p.variant}`,
+              x: x + p.ox,
+              y: y + p.oy,
+              s: isTree(p.kind) ? TREE_SCALE : 1,
+            });
         const laid: Any[] = [
           ...(onIsle(map, x, y)
             ? []

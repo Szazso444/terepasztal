@@ -277,10 +277,12 @@ const CLIFF_GREEN: Readonly<Record<number, readonly string[]>> = {
 function cliffPlants(map: GameMap, x: number, y: number): IslePiece[] {
   const out: IslePiece[] = [],
     level = levelAt(map, x, y),
+    climate = climateAtIndex(map, y * map.w + x),
     wx = x + map.originX,
     wy = y + map.originY,
-    list =
-      level >= HIGH ? CLIFF_HIGH : (CLIFF_GREEN[climateAtIndex(map, y * map.w + x)] ?? CLIFF_PLAIN);
+    list = level >= HIGH ? CLIFF_HIGH : (CLIFF_GREEN[climate] ?? CLIFF_PLAIN);
+  // nothing grows in the snow
+  if (level >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 1.5) return out;
   for (const axis of [0, 1] as const)
     for (const below of [true, false]) {
       // the step above this tile, and the one before it
@@ -312,9 +314,17 @@ function cliffPlants(map: GameMap, x: number, y: number): IslePiece[] {
 
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
+  return setOn(map, x, y, ctx).map(twinned);
+}
+function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
   const book = bookAt(map, x, y),
     green = OPEN_LAND.has(map.terrain[y * map.w + x]) ? cliffPlants(map, x, y) : [];
+  if (map.terrain[y * map.w + x] !== Terrain.Forest && !thinned(map, x, y))
+    for (const p of map.props.get(y * map.w + x) ?? []) {
+      const stone = stoneOf(map, x, y, p);
+      if (stone) green.push({ ...stone, x: x + p.ox, y: y + p.oy, foam: false });
+    }
   if (!book) return green;
   const i = y * map.w + x,
     level = levelAt(map, x, y),
@@ -360,7 +370,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     wx = x + map.originX,
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
-    taken = [...near];
+    taken = [...near, ...green];
   book.drifts.forEach((d, q) => {
     const own = map.seed + 3061 + q * 17,
       n =
@@ -422,6 +432,34 @@ function above(land: number) {
 const STONY =
   /rock|crag|blocks|scree|snow|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
 
+/** The land's own stones in place of the map's rocks and boulders, whose stone is another. */
+const STONES: Partial<Record<PropKind, readonly string[]>> = {
+  rock: ['land_stone/stones', 'land_stone/mossy', 'land_stone/stones'],
+  boulder: ['land_stone/blocks', 'land_stone/crag', 'land_stone/mossy'],
+};
+function stoneOf(map: GameMap, x: number, y: number, p: PropInstance) {
+  const list = STONES[p.kind],
+    climate = climateAtIndex(map, y * map.w + x);
+  if (!list || climate === Biome.Desert || climate === Biome.Mesa) return;
+  const roll = hash2(
+    Math.round((x + map.originX + p.ox) * 16),
+    Math.round((y + map.originY + p.oy) * 16),
+    map.seed + 3067,
+  );
+  return { id: list[Math.floor(roll * list.length)], scale: 0.42 + 0.22 * ((roll * 7) % 1) };
+}
+
+/** The same for the river's stones in the tables of the open land: by a river they stay as they are. */
+const TWIN: Readonly<Record<string, readonly [string, number]>> = {
+  'banks/boulder': ['land_stone/crag', 0.5],
+  'banks/pair': ['land_stone/blocks', 0.52],
+  'banks/rock_s': ['land_stone/stones', 0.5],
+};
+function twinned(p: IslePiece): IslePiece {
+  const own = TWIN[p.id];
+  return own ? { ...p, id: own[0], scale: (p.scale ?? 1) * own[1] } : p;
+}
+
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
@@ -435,6 +473,11 @@ const KEPT = 0.3;
  */
 export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
   if (!STREWN.has(p.kind) || map.terrain[y * map.w + x] === Terrain.Forest) return false;
+  if (stoneOf(map, x, y, p)) return true;
+  return thinned(map, x, y);
+}
+/** Whether the stretch round tile (x, y) keeps the map's own small things to itself. */
+function thinned(map: GameMap, x: number, y: number) {
   const wx = x + map.originX,
     wy = y + map.originY,
     n = surfaceNoise(wx / 7 + 3.3, wy / 7 - 8.7, map.seed + 3037);

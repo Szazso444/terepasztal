@@ -43,10 +43,10 @@ describe('the light of a one-level bank', () => {
   });
 
   it('has its crest on the upper ground and its foot on the lower', () => {
-    expect(along((t) => at(15.22, t).crest)).toBeGreaterThan(
-      along((t) => at(15.78, t).crest) + 0.2,
+    expect(along((t) => at(15.32, t).crest)).toBeGreaterThan(
+      along((t) => at(15.68, t).crest) + 0.2,
     );
-    expect(along((t) => at(15.78, t).foot)).toBeGreaterThan(along((t) => at(15.22, t).foot) + 0.2);
+    expect(along((t) => at(15.68, t).foot)).toBeGreaterThan(along((t) => at(15.32, t).foot) + 0.2);
   });
 
   it('parts the bank from the ground beside it, and never makes soot of it', () => {

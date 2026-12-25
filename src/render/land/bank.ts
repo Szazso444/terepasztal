@@ -61,10 +61,12 @@ export function bankAt(
 }
 
 /** What a bank makes of red, green and blue where it faces the light, where not, at crest and foot. */
-const LIT = [0.09, 0.075, -0.01],
-  TURNED = [-0.27, -0.19, -0.16],
-  CREST = [0.14, 0.125, 0.06],
+const LIT = [0.03, 0.075, 0.02],
+  TURNED = [-0.29, -0.22, -0.2],
+  CREST = [0.11, 0.13, 0.08],
   FOOT = [-0.38, -0.28, -0.24];
+const TURNED_MEAN = (TURNED[0] + TURNED[1] + TURNED[2]) / 3,
+  FOOT_MEAN = (FOOT[0] + FOOT[1] + FOOT[2]) / 3;
 /** What it makes of sand, which throws light into its own shade: a warm ochre, never olive. */
 const SAND_TURNED = [-0.13, -0.2, -0.27],
   SAND_LIT = [-0.02, -0.06, -0.16],
@@ -77,8 +79,8 @@ const PALE = 226,
  * What the crest and a lit face add to dark ground, where a share of its own light would not show.
  * It is less on pale ground, by its brightness.
  */
-const RIM = [30, 27, 10],
-  GLOW = [9, 8, 3];
+const RIM = [23, 27, 14],
+  GLOW = [4, 8, 3];
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { on, face, crest, foot } = bank,
@@ -86,13 +88,18 @@ export function lightBank(color: number[], bank: Bank, share: number, sand: numb
     low = foot * (1 - on * 0.4),
     dim = Math.max(0, Math.min(1, (165 - 0.3 * color[0] - 0.59 * color[1] - 0.11 * color[2]) / 75)),
     added = share * dim * crest,
+    // grey ground, grit and stone, darkens as it is: less red alone would leave it blue
+    high = Math.max(color[0], color[1], color[2]),
+    hued =
+      high > 0 ? Math.min(1, (2.2 * (high - Math.min(color[0], color[1], color[2]))) / high) : 1,
     glow = face > 0 ? share * dim * much : 0;
   let most = 0,
     before = 0;
   for (let c = 0; c < 3; c++) {
-    const own = face > 0 ? LIT[c] : TURNED[c],
+    const own = face > 0 ? LIT[c] : TURNED_MEAN + (TURNED[c] - TURNED_MEAN) * hued,
       side = own + ((face > 0 ? SAND_LIT[c] : SAND_TURNED[c]) - own) * sand,
-      deep = FOOT[c] + (SAND_FOOT[c] - FOOT[c]) * sand;
+      foul = FOOT_MEAN + (FOOT[c] - FOOT_MEAN) * hued,
+      deep = foul + (SAND_FOOT[c] - foul) * sand;
     lit[c] =
       color[c] * (1 + share * (side * much + CREST[c] * crest + deep * low)) +
       RIM[c] * added +
@@ -117,7 +124,7 @@ export function turfBank(color: number[], share: number, X: number, Y: number) {
   const blade =
       surfaceNoise(X * 0.85, Y * 0.3, 5211) + 0.5 * surfaceNoise(X * 1.9, Y * 0.8, 5213) - 0.75,
     k = 1 + 0.3 * blade * share,
-    bare = 0.75 * share * unit((surfaceNoise(X / 11, Y / 7, 5215) + 0.35 * blade - 0.8) / 0.05);
+    bare = 0.75 * share * unit((surfaceNoise(X / 11, Y / 7, 5215) + 0.35 * blade - 0.72) / 0.05);
   for (let c = 0; c < 3; c++)
     color[c] = color[c] * k + (EARTH[c] * (1 + 0.5 * blade) - color[c] * k) * bare;
 }
