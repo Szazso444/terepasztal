@@ -45,7 +45,7 @@ import {
 import { FRINGE_EARTH, PAVING_FAR, PAVING_FRINGE, PAVING_SOLID, TownPaving } from './townPaving';
 import { BuildingYards } from './buildingYard';
 import { pavingFade, RoadPaint } from './roadPaint';
-import { baseShows, ledgeAt, tuftShows } from './cliffFace';
+import { TUFT_HIDDEN, baseShows, ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
 import { Biome, Terrain, climateAtIndex } from '../world/tiles';
@@ -202,13 +202,18 @@ self.onmessage = async (event: MessageEvent) => {
     // tiles the highest ground of the map can lift a point
     const most = hilly ? Math.min(RELIEF_MAX, relief.top) / 32 : 0,
       level = hilly ? levelGround(x - 1, y - 1, w + 2, h + 2) : null;
+    cliffs.begin(x, y, w, h, width * height, scale);
     land.begin(
       { x, y, w, h },
       { left, top, width, height, scale },
-      hilly ? (tx, ty) => reliefHeight(map, relief, tx, ty) : null,
-      (tx, ty) => !hilly || baseShows(map, relief, tx, ty),
+      hilly ? heightAt : null,
+      (tx, ty) => {
+        if (!hilly) return true;
+        if (!cliffs.steps) return baseShows(map, relief, tx, ty);
+        const up = heightAt(tx, ty);
+        return cliffs.seen(tx - up / 32, ty - up / 32) - up <= TUFT_HIDDEN;
+      },
     );
-    cliffs.begin(x, y, w, h, width * height);
     rocks.any = false;
     if (
       rocks.ready &&
@@ -600,7 +605,8 @@ self.onmessage = async (event: MessageEvent) => {
             steep ?? 0,
             shade,
             solid || terrain === Terrain.Ice ? null : color,
-            Math.max(waterWeight, ice, rubble),
+            // drifts lie over the rubble beside the ice, so it is seated in the snow
+            Math.max(waterWeight, ice, 0.25 * rubble),
             source,
             fallen,
             // on rock it lies on the flat tops of the blocks

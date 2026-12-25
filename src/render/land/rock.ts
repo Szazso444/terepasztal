@@ -169,7 +169,7 @@ export class RockPainter {
           let size: number, cell: number;
           if (round === 0) {
             if (roll > 0.8 * lies * close) continue;
-            const most = wall.near > 0.5 ? (wall.tall > 2.2 ? 5 : wall.tall > 1.3 ? 4 : 2) : 1;
+            const most = wall.near > 0.5 ? (wall.tall > 2.2 ? 5 : wall.tall > 1.3 ? 4 : 3) : 1;
             size = Math.floor(pick ** 1.4 * (most + 1));
             cell = kind < 0.62 ? CRAG : kind < 0.85 ? GROUP : MOSSY;
           } else {

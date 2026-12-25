@@ -305,9 +305,9 @@ function stonyAt(map: LandscapeMap, tiles: Uint8Array, k: number) {
   if (x < w - 1) rise = Math.max(rise, Math.abs(tiles[k + 1] - here));
   if (y < h - 1) rise = Math.max(rise, Math.abs(tiles[k + w] - here));
   // the taller the step the longer the faces; a low one breaks out in rock on mountains alone
-  if (rise > 2) return 0.84;
-  if (rise > 1) return 0.7;
-  return t === Terrain.Mountain || map.biome[k] === Biome.Mountain ? 0.52 : 0;
+  if (rise > 2) return 0.78;
+  if (rise > 1) return 0.64;
+  return t === Terrain.Mountain || map.biome[k] === Biome.Mountain ? 0.56 : 0;
 }
 function stonyTiles(map: LandscapeMap, tiles: Uint8Array) {
   const out = new Float32Array(map.w * map.h);

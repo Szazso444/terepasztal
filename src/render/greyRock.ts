@@ -103,8 +103,10 @@ export function readFace(
     crack = greySheet(wx, wy, CRACK),
     // each plane has its own light, on top of the side the whole wall looks to
     light =
-      2.05 + 1.02 * Math.max(-1, Math.min(1, side)) + 1.5 * (tone - 0.5) + 0.12 * unit(crown / 14),
-    l = Math.max(0, Math.min(3.999, light * (1 - 0.75 * crack))),
+      1.82 + 0.88 * Math.max(-1, Math.min(1, side)) + 1.5 * (tone - 0.5) + 0.12 * unit(crown / 14),
+    // the sun lies along the edge the turf leaves free
+    edge = 0.75 * unit((side + 0.8) / 0.8) * (1 - unit((crown - Math.max(long, 0) - 0.9) / 0.9)),
+    l = Math.max(0, Math.min(3.999, (light + edge) * (1 - 0.75 * crack))),
     i = Math.floor(l),
     f = l - i,
     // a last darkening where it goes into the ground
