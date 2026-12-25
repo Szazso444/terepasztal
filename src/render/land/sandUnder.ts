@@ -19,6 +19,44 @@ const HEAPS: readonly (readonly [RegExp, number, number])[] = [
   [/carved_rock|dark_boulders|dark_stones/, 1.18, 0],
   [/waymark|bones|branch|goods|well/, 1.2, 0],
 ];
+/** What stands by it, and how large against its picture. */
+const TUFT = 'desert_grass_small',
+  GROUPS: readonly (readonly [RegExp, readonly (readonly [string, number])[]])[] = [
+    [
+      /acacia/,
+      [
+        ['thornbush', 0.62],
+        [TUFT, 0.85],
+        [TUFT, 0.6],
+        ['dark_stones', 0.36],
+      ],
+    ],
+    [
+      /tamarisk|thornbush/,
+      [
+        ['desert_grass', 0.5],
+        ['thornbush', 0.45],
+        [TUFT, 0.7],
+        [TUFT, 0.5],
+      ],
+    ],
+    [
+      /carved_rock|dark_boulders/,
+      [
+        ['dark_boulders', 0.42],
+        ['dark_stones', 0.5],
+        [TUFT, 0.8],
+        ['dark_stones', 0.32],
+      ],
+    ],
+    [
+      /desert_grass$/,
+      [
+        [TUFT, 0.85],
+        [TUFT, 0.6],
+      ],
+    ],
+  ];
 /** World px the heap's picture is wide (assets/source/land-desert/pieces.json). */
 const WIDE = 58;
 const TINT: Readonly<Record<Season, number>> = {
@@ -73,10 +111,25 @@ export function sandUnder(
       },
     ];
   }
-  return [
+  const out: UnderPiece[] = [
     {
       ...{ key: `land_desert/heap_${Math.floor(roll(2) * 3)}`, dx: width * 0.02, dy: heap[2] },
       ...{ sx: k, sy: k * 0.92, tint: TINT[season], alpha: 1, flat: true },
     },
   ];
+  // it is seldom alone: a middling one beside it and a few small ones, to its lee. They lie on the
+  // ground's layer, under any rail or building on the tile beside
+  const group = GROUPS.find((g) => g[0].test(key));
+  if (group && roll(7) < 0.8)
+    group[1].forEach(([id, most], n) => {
+      if (n > 1 && roll(20 + n) < 0.35) return;
+      const turn = 0.25 + n * 1.35 + 1.1 * roll(30 + n),
+        far = Math.min(26, width * (0.42 + 0.16 * n) * (0.85 + 0.4 * roll(40 + n)) + 4),
+        size = most * (0.8 + 0.35 * roll(50 + n));
+      out.push({
+        ...{ key: `land_desert/${id}`, dx: Math.cos(turn) * far, dy: Math.sin(turn) * far * 0.5 },
+        ...{ sx: size, sy: size, tint: TINT[season], alpha: 1, flat: true },
+      });
+    });
+  return out;
 }
