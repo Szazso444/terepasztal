@@ -13,6 +13,7 @@ import { scatterFor } from '@src/render/scatter';
 import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
 import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
+import * as oases from '@src/render/land/oases';
 import * as places from '@src/render/land/places';
 import * as ownProps from '@src/render/land/desertProps';
 
@@ -165,7 +166,8 @@ async function world(seed: number, season: keyof typeof SEASON_FX, flat: number[
   shown = key;
   const fx = SEASON_FX[season];
   await send({
-    map: { ...m, props: undefined },
+    // as landscape.ts hands it over: without the generated levels, with the oases it found
+    map: { ...m, props: undefined, generatedLevel: undefined, oases: (oases as Any).oasesOf?.(m) },
     relief,
     version: ++version,
     tint: fx.ground,
