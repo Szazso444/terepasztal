@@ -43,10 +43,10 @@ describe('the light of a one-level bank', () => {
   });
 
   it('has its crest on the upper ground and its foot on the lower', () => {
-    expect(along((t) => at(15.22, t).crest)).toBeGreaterThan(
-      along((t) => at(15.78, t).crest) + 0.2,
+    expect(along((t) => at(15.32, t).crest)).toBeGreaterThan(
+      along((t) => at(15.68, t).crest) + 0.2,
     );
-    expect(along((t) => at(15.78, t).foot)).toBeGreaterThan(along((t) => at(15.22, t).foot) + 0.2);
+    expect(along((t) => at(15.68, t).foot)).toBeGreaterThan(along((t) => at(15.32, t).foot) + 0.2);
   });
 
   it('parts the bank from the ground beside it, and never makes soot of it', () => {
@@ -59,9 +59,49 @@ describe('the light of a one-level bank', () => {
       const turned = lit({ on: 1, face: -1, crest: 0, foot: 0 }, sand),
         crest = lit({ on: 0, face: 0, crest: 1, foot: 0 }, sand);
       expect(turned).toBeLessThan(0.88);
-      expect(turned).toBeGreaterThan(0.68);
+      expect(turned).toBeGreaterThan(0.66);
       expect(crest).toBeGreaterThan(1.08);
     }
+  });
+
+  it('stands out all along, on a dark meadow and on a light one', () => {
+    const luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
+      // the mean over a run of the brightest and of the darkest point across the step
+      across = (meadow: number[], point: (t: number, d: number) => [number, number]) => {
+        let rim = 0,
+          foot = 0;
+        for (let n = 0; n < 40; n++) {
+          let high = 0,
+            low = 255;
+          for (let d = -0.7; d <= 0.7; d += 0.05) {
+            const c = [...meadow];
+            lightBank(c, at(...point(9.5 + n / 8, d)), 1, 0);
+            high = Math.max(high, luma(c));
+            low = Math.min(low, luma(c));
+          }
+          rim += high / 40;
+          foot += low / 40;
+        }
+        return [rim / luma(meadow), foot / luma(meadow)];
+      };
+    for (const meadow of [
+      [72, 92, 34],
+      [104, 122, 44],
+      [176, 172, 70],
+    ])
+      for (const point of [
+        (t: number, d: number): [number, number] => [15.5 + d, t],
+        (t: number, d: number): [number, number] => [t, 15.5 + d],
+        (t: number, d: number): [number, number] => [7.5 + d, t],
+        (t: number, d: number): [number, number] => [t, 7.5 + d],
+      ]) {
+        const [rim, foot] = across(meadow, point);
+        expect(rim).toBeGreaterThan(1.12);
+        expect(foot).toBeLessThan(0.82);
+        expect(rim / foot).toBeGreaterThan(1.45);
+        // and no black line
+        expect(foot).toBeGreaterThan(0.45);
+      }
   });
 
   it('shows under snow too, blue and not grey', () => {

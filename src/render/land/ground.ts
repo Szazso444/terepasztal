@@ -53,6 +53,8 @@ export interface Spot {
   glade: number;
   /** how deep under the crowns of a wood it lies: 1 inside, about 0.3 at their edge, 0 in the open */
   crown: number;
+  /** how near the foot of a tree is that sheds its leaves here, 1 at it to 0 some 1.5 tiles out */
+  shed: number;
   /** how trodden the ground is where people have set something up, 1 in the middle of it */
   trod: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
@@ -350,6 +352,7 @@ export class LandPainter {
           calm: 1,
           trod: 0,
           crown: 0,
+          shed: 0,
           high: 0,
         },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0, glade: 0 },
@@ -432,6 +435,7 @@ export class LandPainter {
           s[KINDS[q]] = shares[q] ? read(shares[q]!, bx, by) : 0;
         s.grass += s.glade;
         s.trod = 0;
+        s.shed = 0;
         // of the trees where they stand, not of the border's wander
         s.crown = crowns ? read(crowns, x, y) : 0;
         this.owner[k] = this.ownerAt(x, y);
@@ -454,6 +458,7 @@ export class LandPainter {
         if (to >= 0 && this.claims.has(this.owner[k])) this.owner[k] = to;
       }
     this.tread();
+    this.strewLeaves();
     // lit from the left and a little from above: a slope that climbs to the right faces the light
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
@@ -471,6 +476,22 @@ export class LandPainter {
 
   /** What stands about map tile (x, y) that has worn the ground: its foot in map tiles, and how far out. */
   trodden: ((x: number, y: number) => readonly { x: number; y: number; r: number }[]) | null = null;
+  /** The trees whose shade falls here (land/shade.ts): their feet in map tiles, and how wide they stand. */
+  trees: readonly { x: number; y: number; r: number }[] = [];
+  /** Leaves lie round a tree as far as its crown reaches. */
+  private strewLeaves() {
+    const { cols, rows, spots, map } = this;
+    for (const p of this.trees) {
+      const ci = (p.x + map.originX) * NODES - this.i0,
+        cj = (p.y + map.originY) * NODES - this.j0,
+        r = p.r * NODES;
+      for (let j = Math.max(0, Math.ceil(cj - r)); j <= Math.min(rows - 1, cj + r); j++)
+        for (let i = Math.max(0, Math.ceil(ci - r)); i <= Math.min(cols - 1, ci + r); i++) {
+          const s = spots[j * cols + i];
+          s.shed = Math.max(s.shed, 1 - Math.hypot(i - ci, j - cj) / r);
+        }
+    }
+  }
   private tread() {
     const { trodden, map, cols, rows, spots } = this;
     if (!trodden) return;
@@ -596,6 +617,14 @@ export class LandPainter {
     this.layers(sheet, this.second, wx, wy, guest);
     for (let c = 0; c < 3; c++) out[c] += (guest[c] - out[c]) * other;
     this.sandy += ((SANDY.has(this.second) ? 1 : 0) - this.sandy) * other;
+  }
+  /** The colour of plain turf at the point, whatever the ground there is: what grows on bare rock. */
+  turf(sheet: Uint8ClampedArray, wx: number, wy: number, out: number[]) {
+    this.layers(sheet, Material.Grass, wx, wy, out);
+    // short and cool, not the meadow's yellow
+    out[0] *= 0.87;
+    out[1] *= 0.94;
+    out[2] *= 0.96;
   }
   /** How much of the ground last coloured is sand, 0 to 1. */
   sandy = 0;

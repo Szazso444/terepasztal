@@ -206,9 +206,9 @@ const RUSSET: Ramp = [
     [206, 196, 104],
   ],
   DUSK: Ramp = [
-    [40, 34, 28],
-    [86, 70, 50],
-    [136, 112, 78],
+    [50, 41, 32],
+    [98, 78, 54],
+    [150, 122, 82],
   ],
   DEEP: Ramp = [
     [26, 44, 32],
@@ -236,6 +236,8 @@ const RUSSET: Ramp = [
     [50, 54, 40],
   ];
 const heads = (bloom: RGB): Ramp => [[34, 60, 34], [76, 106, 48], [136, 154, 70], bloom];
+/** Smoothly from 0 to 1. */
+const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** How much open grass of another country is near: the wood gives way to it well before the border. */
 const abroad = (s: Spot) => s.grass - s.glade;
 /** A path the deer have trodden, 1 on it: along it moss and grass give way to leaves and earth. */
@@ -247,8 +249,11 @@ const trail = (s: Spot) => {
 };
 /** How far out in the open it lies, 0 at the foot of a wood to 1 three tiles from it. */
 const out = (s: Spot) => Math.max(0, 1 - s.wood * 5);
-/** How near the trees stand: 1 under them and at their foot, 0 some two tiles out, where no leaf falls. */
-const near = (s: Spot) => Math.max(0, Math.min(1, s.wood * 5.5 - 0.25));
+/**
+ * How near a tree stands: 1 under it and at its foot, 0 a tile and a half out. Leaves lie there and
+ * nowhere else; the open ground is grass.
+ */
+const near = (s: Spot) => unit(Math.max(s.crown * 2.6 - 0.12, s.shed * 1.7));
 /** 1 in the broken half shade where the crowns end, 0 deep under them and out in the open. */
 const drip = (s: Spot) => Math.max(0, 1 - Math.abs(s.crown - 0.3) / 0.26);
 
@@ -299,7 +304,9 @@ export const forest: LandBook = (season) => {
           },
           { shape: 'dapple', share: (s) => 0.4 * drip(s), ramp: SUN, size: [0.7, 1.1] },
         ],
-    early = spring ? 0.42 : 0;
+    early = spring ? 0.42 : 0,
+    // what green is left between autumn's leaves
+    herbs = autumn ? 0.35 : 1;
   return {
     light: 0.95,
     layers: [
@@ -317,7 +324,7 @@ export const forest: LandBook = (season) => {
             gather: 2.4,
           },
           { shape: 'sward', share: (q) => 0.34 * (1 - near(q)), ramp: GREEN, size: [0.7, 1.15] },
-          { shape: 'herb', share: 0.14, ramp: GREEN, size: [0.6, 1.1], gather: 1.3 },
+          { shape: 'herb', share: 0.14 * herbs, ramp: GREEN, size: [0.6, 1.1], gather: 1.3 },
           { shape: 'velvet', share: 0.05, ramp: MOSS, size: [0.6, 1], gather: 1.9 },
         ],
         finds: [
@@ -383,7 +390,12 @@ export const forest: LandBook = (season) => {
         tone: autumn ? [104, 102, 48] : [96, 112, 52],
         grain: 0.85,
         lies: (s) =>
-          -s.form * 1.7 + s.small * 0.55 + s.water * 1.1 - 0.52 + out(s) * 0.36 - trail(s) * 1.3,
+          -s.form * 1.7 +
+          s.small * 0.55 +
+          s.water * 1.1 -
+          0.52 +
+          out(s) * 0.2 -
+          trail(s) * 1.3 * near(s),
         rim: 0.6,
         fray: 1.7,
         body: [
@@ -415,7 +427,7 @@ export const forest: LandBook = (season) => {
         fray: 1.4,
         lies: (s) => {
           const open = 1 - s.glade * 1.05 - s.wood * 1.35 - s.stone * 0.5 - s.marsh - s.water,
-            glade = (1 - near(s)) * 1.5 + s.form * 0.7 + s.mid * 0.45 - 1.02;
+            glade = (1 - near(s)) * 1.9 + s.form * 0.35 + s.mid * 0.25 - 0.9;
           return (
             Math.max(open * 2.2 - 0.46, abroad(s) * 3.2 - 0.4, glade) +
             s.small * 0.35 -
@@ -426,7 +438,7 @@ export const forest: LandBook = (season) => {
           { shape: 'sward', share: 0.4, ramp: GLADE, size: [0.8, 1.25], cover: 0.95 },
           { shape: 'sward', share: 0.16, ramp: LIGHT, size: [0.8, 1.15], gather: 1.2, cover: 0.9 },
           { shape: 'herb', share: 0.07, ramp: GREEN, size: [0.6, 1], gather: 1.8 },
-          { shape: 'leafmat', share: autumn ? 0.14 : 0.03, ramp: oak, size: [0.6, 0.9], gather: 2 },
+          { shape: 'leafmat', share: autumn ? 0.05 : 0, ramp: oak, size: [0.5, 0.8], gather: 3 },
         ],
         finds: [
           { shape: 'tuft', share: 0.24, ramp: GLADE, size: [0.7, 1.2], gather: 1.8 },
@@ -441,19 +453,25 @@ export const forest: LandBook = (season) => {
       {
         // dark cool litter right under the crowns, with fern and roots
         surface: Material.Grass,
-        tone: autumn ? [98, 78, 50] : [78, 76, 54],
+        tone: autumn ? [106, 84, 54] : [88, 82, 56],
         grain: 0.9,
         rim: -0.4,
         fray: 1.6,
-        lies: (s) => s.crown * 2.3 - 0.86 + s.small * 0.22,
+        lies: (s) => Math.max(s.crown * 2.3 - 0.86, s.shed * 1.9 - 1.5) + s.small * 0.22,
         body: [
           { shape: 'leafmat', share: 0.46, ramp: dusk, size: [0.75, 1.15] },
-          { shape: 'herb', share: 0.13, ramp: DEEP, size: [0.6, 1.1], gather: 1.5 },
-          { shape: 'sward', share: 0.12, ramp: DEEP, size: [0.7, 1.05], gather: 1.8 },
+          { shape: 'herb', share: 0.13 * herbs, ramp: DEEP, size: [0.6, 1.1], gather: 1.5 },
+          { shape: 'sward', share: 0.12 * herbs, ramp: DEEP, size: [0.7, 1.05], gather: 1.8 },
           { shape: 'velvet', share: 0.05, ramp: DEEP, size: [0.6, 1], gather: 2 },
         ],
         finds: [
-          { shape: 'fern', share: 0.3, ramp: SHADY, size: [0.7, 1.2], gather: 1.8 },
+          {
+            shape: 'fern',
+            share: 0.3 * (autumn ? 0.5 : 1),
+            ramp: SHADY,
+            size: [0.7, 1.2],
+            gather: 1.8,
+          },
           { shape: 'root', share: 0.12, ramp: WOOD, size: [0.8, 1.1] },
           { shape: 'twig', share: 0.1, ramp: WOOD, size: [0.8, 1.2] },
           { shape: 'flowers', share: early * 0.5, ramp: heads([236, 234, 232]), gather: 2.4 },
@@ -467,7 +485,8 @@ export const forest: LandBook = (season) => {
         rim: -0.7,
         fray: 1.8,
         lies: (s) =>
-          Math.max(s.trod * 2.2 - 0.62, trail(s) * 0.75 - 0.66 - s.crown) + s.small * 0.22,
+          Math.max(s.trod * 2.2 - 0.62, trail(s) * 0.75 * near(s) - 0.66 - s.crown) +
+          s.small * 0.22,
         body: [
           {
             shape: 'leafmat',

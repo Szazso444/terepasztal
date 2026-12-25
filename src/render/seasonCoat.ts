@@ -332,7 +332,7 @@ export interface CoatFrame {
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {
   // one shape in three of a wood's trees turns late
-  if (/^land_forest\/\w+_[cg]$/.test(key)) return LATE;
+  if (/^land_forest\/(oak|beech|maple)_[cg]$/.test(key)) return LATE;
   let n = 7;
   for (let i = 0; i < key.length; i++) n = (n * 31 + key.charCodeAt(i)) >>> 0;
   return (n >>> 3) % 4;
