@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import banks from '../../../public/assets/banks.json';
 import dressing from '../../../public/assets/dressing.json';
 import isle from '../../../public/assets/isle.json';
+import stone from '../../../public/assets/land_stone.json';
 import props from '../../../public/assets/props.json';
 import { levelAt } from '../../world/elevation';
 import { generateMap } from '../../world/mapgen';
@@ -11,7 +12,7 @@ import type { BankContext } from '../riverBank';
 import { LAND_PICTURES, PLACE_BOOKS, lonely, placeAt, placesFor } from './places';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
-const OPEN: number[] = [Terrain.Grass, Terrain.Hill, Terrain.Sand];
+const OPEN: number[] = [Terrain.Grass, Terrain.Hill, Terrain.Sand, Terrain.Rock, Terrain.Mountain];
 type Set1 = IslePiece & { tx: number; ty: number };
 
 function all(map: GameMap, ctx = open) {
@@ -32,6 +33,7 @@ describe('the places and drifts of open land', () => {
       ...dressing.frames,
       ...isle.frames,
       ...props.frames,
+      ...stone.frames,
     };
     for (const id of LAND_PICTURES) expect(shipped, id).toHaveProperty([id]);
   });

@@ -63,20 +63,20 @@ const PLANTS: readonly [Coat, RegExp][] = [
   // of the desert and the shore, where no snow falls, and of the water; shades and foam
   [
     'none',
-    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles)|_(shade|foam|under)$/,
+    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles|old_snow)|_(shade|foam|under)$/,
   ],
   ['bloom', /^apple/],
   ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],
-  ['evergreen', /^(pine|spruce|juniper|dwarf_pine|mangrove|bilberry)/],
+  ['evergreen', /^(pine|spruce|juniper|dwarf_pine|stone_pine|mangrove|bilberry)/],
   ['gone', /^(lilies|mushrooms|toadstools)/],
-  ['grass', /^(fern|reeds?|grass|wheat|cotton)/],
+  ['grass', /^(fern|pale_grass|reeds?|grass|wheat|cotton)/],
   [
     'flower',
-    /^(flowers|heather|alpine|anemones|bluebells|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|oxeyes|poppies)/,
+    /^(flowers|heather|alpine|gentian|moss_flowers|anemones|bluebells|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|oxeyes|poppies)/,
   ],
   [
     'stone',
-    /^(boulder|rock|coal|log|stump|deadtree|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
+    /^(boulder|rock|coal|log|stump|deadtree|dead_pine|crag|blocks|scree|mossy|adit|spring|fold|stone_hut|summit_cross|trail_mark|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
   ],
 ];
 const DRESSING: readonly [Coat, RegExp][] = [

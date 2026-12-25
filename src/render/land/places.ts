@@ -133,10 +133,11 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|adit|spring|fold|slab|crag|old_snow|derrick|beehives|seat|fire$|sandstone_/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
-const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
+const MADE =
+  /^(dressing|structures)\/|summit|stone_hut|adit|fold|trail_mark|isle\/(hut|shelter|fire|signpost|wreck)/;
 
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
@@ -149,7 +150,8 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
   const i = y * map.w + x,
     t = map.terrain[i] as Terrain,
     climate: number = climateAtIndex(map, i);
-  if (t !== Terrain.Grass && t !== Terrain.Hill && t !== Terrain.Sand) return;
+  const rock = t === Terrain.Rock || t === Terrain.Mountain;
+  if (t !== Terrain.Grass && t !== Terrain.Hill && t !== Terrain.Sand && !rock) return;
   if (map.biome[i] === Biome.Beach) return;
   const level = levelAt(map, x, y);
   if (level >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 0.5) return;
@@ -161,7 +163,7 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
       if (n === Terrain.Water || n === Terrain.Ice) return;
     }
   if (onWall(map, x, y)) return;
-  return level >= HIGH && climate !== Biome.Desert && climate !== Biome.Mesa
+  return (rock || level >= HIGH) && climate !== Biome.Desert && climate !== Biome.Mesa
     ? STONE_PLACES
     : BOOKS[climate];
 }
@@ -349,7 +351,8 @@ function above(land: number) {
   return u + ((v - u) * (land - a)) / (b - a);
 }
 /** Its light shows which way round it is. */
-const STONY = /rock|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
+const STONY =
+  /rock|crag|blocks|scree|snow|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
 
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
