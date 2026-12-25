@@ -29,6 +29,8 @@ import { stampsOf, VARIANTS, type Ramp, type RGB } from './strokes';
 
 /** What a biome's rules are told of a point. */
 export interface Spot {
+  /** the world's seed */
+  seed: number;
   /** world point, tiles */
   wx: number;
   wy: number;
@@ -90,6 +92,8 @@ export interface Layer {
   finds?: readonly StrokeUse[];
   /** how thick the blades that bend in the wind stand (grassTufts.ts), 0 to 1; none when left out */
   blades?: number;
+  /** how long those blades are against a meadow's; 1 when left out */
+  long?: number;
 }
 export interface Land {
   layers: readonly Layer[];
@@ -226,7 +230,12 @@ interface Laid {
   land: Land;
   /** per layer from the second on, where it lies, by lattice point */
   lies: Float32Array[];
+  /** per lattice point, a bit for every layer that can show between it and the next points */
+  shows: Uint16Array;
 }
+/** How far out of its rule a layer's edge reaches, and how much of the raggedness (`Edge`) adds to it. */
+const SOFT = 0.1,
+  RAGGED = 0.42;
 
 /** One chunk's stretch of land, laid out before its pixels are painted. */
 export class LandPainter {
@@ -309,7 +318,7 @@ export class LandPainter {
       this.light = new Float32Array(n);
       this.owner = new Uint8Array(n);
       this.spots = Array.from({ length: n }, () => ({
-        ...{ wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1 },
+        ...{ seed: 0, wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1 },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
       }));
     }
@@ -364,6 +373,7 @@ export class LandPainter {
           wy = (this.j0 + j) / NODES,
           x = wx - ox,
           y = wy - oy;
+        s.seed = map.seed;
         s.wx = wx;
         s.wy = wy;
         Object.assign(s, swells(wx, wy));
@@ -434,7 +444,30 @@ export class LandPainter {
             out[k] = Math.max(-1.5, Math.min(1.5, layer.lies(this.spots[k])));
         return out;
       }),
+      shows: new Uint16Array(n).fill(1),
     };
+    const { lies, shows } = laid,
+      { cols, rows } = this;
+    for (let q = 1; q < lies.length; q++) {
+      const plane = lies[q],
+        // below this at every corner it cannot show between them
+        least = -SOFT - 0.5 * RAGGED * (land.layers[q].fray ?? 1) - 0.01;
+      for (let j = 0; j < rows - 1; j++)
+        for (let i = 0; i < cols - 1; i++) {
+          const k = j * cols + i,
+            // the shade at its edge is read a step back
+            back = i ? k - 1 : k;
+          if (
+            plane[k] > least ||
+            plane[k + 1] > least ||
+            plane[k + cols] > least ||
+            plane[k + cols + 1] > least ||
+            plane[back] > least ||
+            plane[back + cols] > least
+          )
+            shows[k] |= 1 << q;
+        }
+    }
     this.laid.set(material, laid);
     return laid;
   }
@@ -515,8 +548,9 @@ export class LandPainter {
     wy: number,
     out: number[],
   ) {
-    const { land, lies } = this.laidOf(material),
-      { layers } = land;
+    const { land, lies, shows } = this.laidOf(material),
+      { layers } = land,
+      some = shows[this.k];
     this.fray = frayOf(land.edge ?? 'tongues')[this.texel] - 0.5;
     this.strong = land.light ?? 1;
     let left = 1,
@@ -525,17 +559,18 @@ export class LandPainter {
       b = 0,
       rim = 0;
     for (let q = layers.length - 1; q >= 0 && left > 0.01; q--) {
+      if (!(some & (1 << q))) continue;
       const layer = layers[q];
       let a = 1;
       if (q) {
-        const at = this.read(lies[q]) + this.fray * 0.42 * (layer.fray ?? 1);
+        const at = this.read(lies[q]) + this.fray * RAGGED * (layer.fray ?? 1);
         a = unit(at * 5 + 0.5);
         if (at > -0.4 && at < 0.4 && layer.rim !== 0) {
           // a step toward the light: climbing into the layer it is lit, falling out of it it shades
           const du = this.u - RIM * NODES,
             back = du < 0 && this.k % this.cols > 0,
             sun = this.read(lies[q], back ? this.k - 1 : this.k, back ? du + 1 : Math.max(0, du)),
-            to = unit((sun + this.fray * 0.42 * (layer.fray ?? 1)) * 5 + 0.5);
+            to = unit((sun + this.fray * RAGGED * (layer.fray ?? 1)) * 5 + 0.5);
           rim += (a - to) * left * (layer.rim ?? 1);
         }
         if (a <= 0) continue;
@@ -601,11 +636,19 @@ export class LandPainter {
     return laid.land.layers[0];
   }
 
-  /** How thick the blades that bend stand at map point (x, y), 0 to 1. */
-  blades(x: number, y: number) {
+  /** The layer on top at map point (x, y), or none where the ground is not laid here. */
+  private top(x: number, y: number) {
     const k = this.node(x + this.map.originX, y + this.map.originY),
       m = this.owner[k];
-    return this.lands.has(m) ? (this.layerAt(this.laidOf(m), k, 0.5).blades ?? 0) : 0;
+    return this.lands.has(m) ? this.layerAt(this.laidOf(m), k, 0.5) : null;
+  }
+  /** How thick the blades that bend stand at map point (x, y), 0 to 1. */
+  blades(x: number, y: number) {
+    return this.top(x, y)?.blades ?? 0;
+  }
+  /** How long they are there, against a meadow's. */
+  long(x: number, y: number) {
+    return this.top(x, y)?.long ?? 1;
   }
 
   private stroke(

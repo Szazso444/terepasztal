@@ -6,6 +6,7 @@ import { Terrain } from '../world/tiles';
 import { groundFrame, type BirdSpecies } from '../art/wildlife';
 import { setOwnTint } from './atmosphere';
 import { animalTint } from './ambientLife';
+import { MeadowLife } from './land/meadowLife';
 import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdFlocks';
 import {
   FRIGHT_RADIUS,
@@ -129,6 +130,8 @@ export class Wildlife {
   enabled = true;
   readonly groups = new Map<number, Group>();
   readonly birds: BirdFlocks;
+  /** the grazed parcels' beasts, and butterflies */
+  readonly meadow: MeadowLife;
   private readonly homes = new Map<number, Home | null>();
   private readonly textures = new Map<string, { t: Texture; x: number; y: number }>();
   private readonly birdArt: BirdArt;
@@ -151,6 +154,7 @@ export class Wildlife {
   ) {
     this.birdArt = new BirdArt(atlas);
     this.birds = new BirdFlocks(atlas, layer, land, ground, this.birdArt);
+    this.meadow = new MeadowLife(atlas, layer, land, ground);
   }
 
   // ------------------------------------------------------------------ where they may be
@@ -705,6 +709,7 @@ export class Wildlife {
       world.wind,
       this.still ? 0 : shown * Math.max(0, 1 - world.night / 0.7),
     );
+    this.meadow.update(dt, view, shown, world.night, world.wind.strength, this.still);
     if (!shown) {
       for (const g of this.groups.values()) for (const a of g.animals) a.s.visible = false;
       return;

@@ -1,0 +1,377 @@
+/**
+ * What lives on the grassland beside the wild animals (wildlife.ts, which owns this): a few sheep,
+ * cows or horses on every grazed parcel, butterflies over what is in flower, and a lark that hangs
+ * singing over the open grass. Picture only, no more than some thirty sprites, all in true size. The
+ * beasts stand and graze, lift their heads, and now and then go a step or two; they are indoors in
+ * winter. Butterflies fly by day while something flowers.
+ */
+import { Sprite, type Container } from 'pixi.js';
+import type { AtlasRegistry } from '../../engine/atlas';
+import { depthKey, TILE_H, TILE_W } from '../../engine/iso';
+import { hash2 } from '../../engine/rng';
+import type { Season } from '../../sim/weather';
+import { climateAtIndex, Biome, Terrain, type GameMap } from '../../world/tiles';
+import { animalTint } from '../ambientLife';
+import { setOwnTint } from '../atmosphere';
+import { bloomAt, edgeOf, parcelsIn, pathAt, type Parcel } from './meadows';
+
+export const MAX_BEASTS = 24;
+export const MAX_FLIERS = 14;
+/** World px a flier may be out of the view before it is taken elsewhere. */
+const AWAY = 40;
+/** Seconds between two looks at what is in the view. */
+const LOOK = 0.5;
+
+interface View {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface MeadowGround {
+  /** nothing built, laid or standing on the tile */
+  clear(x: number, y: number): boolean;
+  /** what is added to a tile point's screen y for the ground's height */
+  elevation(x: number, y: number): number;
+}
+export type Land = Pick<GameMap, 'w' | 'h' | 'seed' | 'originX' | 'originY' | 'terrain'> &
+  Partial<Pick<GameMap, 'biome' | 'climate'>>;
+
+type Kind = 'sheep' | 'cow' | 'horse';
+/** Each kind's pictures: grazing, head up, and lying where there is one. */
+const STANCES: Record<Kind, readonly string[]> = {
+  sheep: ['sheep_graze', 'sheep_up'],
+  cow: ['cow_graze', 'cow_up', 'cow_lie'],
+  horse: ['horse_graze', 'horse_up'],
+};
+/** Which way the picture looks: grazing sheep and horses to the right, the others to the left. */
+const LOOKS_RIGHT = new Set(['sheep_graze', 'horse_graze']);
+const HERD: Record<Kind, readonly [number, number]> = { sheep: [5, 4], cow: [3, 3], horse: [2, 1] };
+
+interface Beast {
+  s: Sprite;
+  kind: Kind;
+  /** a black sheep stays as it is painted */
+  black: boolean;
+  seed: number;
+  /** world tiles: where it stands and where it goes */
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  right: boolean;
+  stance: number;
+  /** seconds left of what it does, and how often it has chosen */
+  left: number;
+  turns: number;
+}
+interface Flier {
+  s: Sprite;
+  lark: boolean;
+  /** its middle, world tiles */
+  x: number;
+  y: number;
+  seed: number;
+  /** seconds it has flown here */
+  age: number;
+  seen: number;
+  home: boolean;
+}
+
+/** The beasts of parcel `p`: which kind, and how many. */
+export function herdOf(p: Parcel): { kind: Kind; count: number } | null {
+  if (p.use !== 'pasture') return null;
+  const r = hash2(p.own, 1, 5501),
+    kind: Kind = r < 0.5 ? 'sheep' : r < 0.8 ? 'cow' : 'horse',
+    [least, more] = HERD[kind];
+  return { kind, count: least + Math.floor(hash2(p.own, 2, 5501) * (more + 1)) };
+}
+
+export class MeadowLife {
+  season: Season = 'summer';
+  private readonly herds = new Map<Parcel, Beast[]>();
+  private readonly fliers: Flier[] = [];
+  private since = LOOK;
+  private tries = 0;
+  private tint = 0xffffff;
+  private night = -1;
+
+  constructor(
+    private readonly atlas: AtlasRegistry,
+    private readonly layer: Container,
+    private readonly land: Land,
+    private readonly ground: MeadowGround,
+  ) {}
+
+  get count() {
+    let n = this.fliers.length;
+    for (const herd of this.herds.values()) n += herd.length;
+    return n;
+  }
+
+  /** Open grass of the grassland with nothing on it, at world tile point (x, y). */
+  private open(x: number, y: number) {
+    const { land } = this,
+      tx = Math.round(x) - land.originX,
+      ty = Math.round(y) - land.originY;
+    if (tx < 0 || ty < 0 || tx >= land.w || ty >= land.h) return false;
+    const i = ty * land.w + tx;
+    return (
+      land.terrain[i] === Terrain.Grass &&
+      (!land.biome || climateAtIndex(land as GameMap, i) === Biome.Plains) &&
+      this.ground.clear(tx, ty)
+    );
+  }
+  private at(x: number, y: number) {
+    const tx = x - this.land.originX,
+      ty = y - this.land.originY;
+    return {
+      x: (tx - ty) * (TILE_W / 2),
+      y: (tx + ty) * (TILE_H / 2) + this.ground.elevation(tx, ty),
+      z: depthKey(Math.round(tx), Math.round(ty), 12),
+    };
+  }
+  private sprite() {
+    const s = new Sprite({ cullable: true });
+    s.eventMode = 'none';
+    s.visible = false;
+    this.layer.addChild(s);
+    setOwnTint(s, this.tint);
+    return s;
+  }
+  private wear(s: Sprite, id: string) {
+    const f = this.atlas.get(`land_plains/${id}`);
+    if (s.texture === f.texture) return;
+    s.texture = f.texture;
+    s.anchor.set(f.anchorX, f.anchorY);
+  }
+
+  /** The world tiles the view reaches over: the first and the last. */
+  private span(view: View) {
+    const { originX, originY } = this.land,
+      right = view.x + view.w,
+      low = view.y + view.h;
+    return [
+      view.x / TILE_W + view.y / TILE_H + originX,
+      view.y / TILE_H - right / TILE_W + originY,
+      right / TILE_W + low / TILE_H + originX,
+      low / TILE_H - view.x / TILE_W + originY,
+    ] as const;
+  }
+  private inView(view: View, x: number, y: number, margin: number) {
+    const p = this.at(x, y);
+    return (
+      p.x > view.x - margin &&
+      p.x < view.x + view.w + margin &&
+      p.y > view.y - margin &&
+      p.y < view.y + view.h + margin
+    );
+  }
+
+  /** Herds that came into the view are set out, those far from it go. */
+  private settle(view: View) {
+    let beasts = 0;
+    for (const [p, herd] of this.herds) {
+      if (
+        this.season !== 'winter' &&
+        this.inView(view, (p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, 700)
+      ) {
+        beasts += herd.length;
+        continue;
+      }
+      for (const b of herd) b.s.destroy();
+      this.herds.delete(p);
+    }
+    if (this.season === 'winter') return;
+    for (const p of parcelsIn(this.land.seed, ...this.span(view))) {
+      const herd = herdOf(p);
+      if (!herd || this.herds.has(p) || beasts + herd.count > MAX_BEASTS) continue;
+      if (!this.inView(view, (p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, 400)) continue;
+      const list = this.gather(p, herd.kind, herd.count);
+      this.herds.set(p, list);
+      beasts += list.length;
+    }
+  }
+  private gather(p: Parcel, kind: Kind, count: number) {
+    const list: Beast[] = [],
+      roll = (k: number, n: number) => hash2(p.own + k, n, 5503),
+      // they keep together in one part of the parcel
+      cx = p.x0 + 1.6 + roll(0, 1) * (p.x1 - p.x0 - 4.2),
+      cy = p.y0 + 1.6 + roll(0, 2) * (p.y1 - p.y0 - 4.2);
+    for (let k = 1; k <= count; k++)
+      for (let t = 0; t < 6; t++) {
+        const x = cx + (roll(k, 10 + t) - 0.5) * 4,
+          y = cy + (roll(k, 20 + t) - 0.5) * 4;
+        if (!this.room(p, x, y, list)) continue;
+        list.push({
+          s: this.sprite(),
+          kind,
+          black: kind === 'sheep' && k === count && count > 5,
+          seed: Math.floor(roll(k, 3) * 1e6),
+          ...{ x, y, tx: x, ty: y },
+          right: roll(k, 4) < 0.5,
+          stance: roll(k, 5) < 0.65 ? 0 : 1,
+          left: roll(k, 6) * 9,
+          turns: 0,
+        });
+        break;
+      }
+    return list;
+  }
+  private room(p: Parcel, x: number, y: number, herd: readonly Beast[], but?: Beast) {
+    return (
+      edgeOf(p, x, y) > 0.8 &&
+      this.open(x, y) &&
+      herd.every((b) => b === but || Math.hypot(b.tx - x, b.ty - y) > 0.5)
+    );
+  }
+
+  /** What a beast does next. */
+  private choose(p: Parcel, b: Beast, herd: readonly Beast[]) {
+    const r = hash2(b.seed, ++b.turns, 5511),
+      long = hash2(b.seed, b.turns, 5513);
+    b.left = 5 + long * 11;
+    if (r < 0.24) {
+      const a = hash2(b.seed, b.turns, 5517) * Math.PI * 2,
+        x = b.x + Math.cos(a) * 0.55,
+        y = b.y + Math.sin(a) * 0.55;
+      if (this.room(p, x, y, herd, b)) {
+        b.tx = x;
+        b.ty = y;
+        b.right = x - b.x - (y - b.y) > 0;
+      }
+    }
+    const lies = STANCES[b.kind].length > 2 && r > 0.88;
+    b.stance = b.tx !== b.x ? 1 : lies ? 2 : r < 0.72 ? 0 : 1;
+    if (lies) b.left += 25;
+  }
+  private graze(dt: number, alpha: number) {
+    for (const [p, herd] of this.herds)
+      for (const b of herd) {
+        const dx = b.tx - b.x,
+          dy = b.ty - b.y,
+          d = Math.hypot(dx, dy),
+          step = 0.11 * dt;
+        if (d > step) {
+          b.x += (dx / d) * step;
+          b.y += (dy / d) * step;
+        } else {
+          b.x = b.tx;
+          b.y = b.ty;
+          if (dt > 0 && (b.left -= dt) <= 0) this.choose(p, b, herd);
+        }
+        const ok = this.ground.clear(
+          Math.round(b.x) - this.land.originX,
+          Math.round(b.y) - this.land.originY,
+        );
+        b.s.visible = ok && alpha > 0.02;
+        if (!b.s.visible) continue;
+        const id = b.black ? 'sheep_black' : STANCES[b.kind][b.stance],
+          at = this.at(b.x, b.y);
+        this.wear(b.s, id);
+        b.s.scale.x = LOOKS_RIGHT.has(id) === b.right ? 1 : -1;
+        // a step lifts it by half a pixel
+        const lift = d > step ? Math.abs(Math.sin((b.x + b.y) * 24)) * 0.5 : 0;
+        b.s.position.set(Math.round(at.x * 4) / 4, Math.round((at.y - lift) * 4) / 4);
+        b.s.zIndex = at.z;
+        b.s.alpha = alpha;
+      }
+  }
+
+  /** A new place for a flier somewhere in the view, or false where this throw found none. */
+  private send(f: Flier, view: View) {
+    const n = ++this.tries,
+      u = view.x + hash2(n, f.seed, 5521) * view.w,
+      v = view.y + hash2(n, f.seed, 5523) * view.h,
+      x = u / TILE_W + v / TILE_H + this.land.originX,
+      y = v / TILE_H - u / TILE_W + this.land.originY;
+    if (!this.open(x, y)) return false;
+    const { seed } = this.land;
+    if (f.lark ? pathAt(seed, x, y) < 1 : bloomAt(seed, x, y).deep < 0.12) return false;
+    f.x = x;
+    f.y = y;
+    f.age = 0;
+    f.home = true;
+    this.wear(
+      f.s,
+      f.lark
+        ? 'lark'
+        : // each meadow draws mostly one kind
+          ['butterfly_white', 'butterfly_yellow', 'butterfly_blue'][
+            (bloomAt(seed, x, y).bloom + (hash2(n, 7, 5527) < 0.25 ? 1 : 0)) % 3
+          ],
+    );
+    return true;
+  }
+  private fly(dt: number, view: View, alpha: number, wind: number) {
+    const want = alpha > 0.02 && (this.season === 'summer' || this.season === 'spring');
+    if (want && !this.fliers.length)
+      for (let k = 0; k < MAX_FLIERS; k++)
+        this.fliers.push({
+          s: this.sprite(),
+          lark: k === 0,
+          ...{ x: 0, y: 0, seed: 71 + k * 13, age: 0, seen: 0, home: false },
+        });
+    for (const f of this.fliers) {
+      f.age += dt;
+      if (f.home && (!want || f.age > 45 || !this.inView(view, f.x, f.y, AWAY))) f.home = false;
+      if (!f.home && f.seen <= 0) {
+        f.s.visible = false;
+        // two throws a frame: a meadow is soon found, and a view without one costs next to nothing
+        if (!want || !(this.send(f, view) || this.send(f, view))) continue;
+      }
+      f.seen = Math.max(0, Math.min(1, f.seen + (f.home ? dt : -dt) * 1.2));
+      const t = f.age,
+        a = f.seed;
+      let dx: number, dy: number, up: number, beat: number;
+      if (f.lark) {
+        // it climbs, hangs in small rounds on quick wings, and drops
+        up = 46 * Math.min(1, t / 9) + 2 * Math.sin(t * 0.9);
+        dx = Math.sin(t * 0.55) * 9;
+        dy = Math.cos(t * 0.55) * 4;
+        beat = 0.55 + 0.45 * Math.sin(t * 34);
+      } else {
+        // from flower to flower: a wandering line with a dance on it, and a rest now and then
+        const rest = Math.sin(t * 0.37 + a) > 0.72 ? 1 : 0,
+          s = t * 0.55 + a;
+        dx = 20 * Math.sin(s) + 11 * Math.sin(s * 2.3 + 1.1);
+        dy = 9 * Math.sin(s * 1.4 + 0.6) + 5 * Math.sin(s * 2.9);
+        up = 7 + 2.4 * Math.sin(t * 5.1 + a) * (1 - rest) - 3.5 * rest;
+        beat = rest ? 0.25 + 0.75 * Math.abs(Math.sin(t * 1.3)) : Math.abs(Math.sin(t * 12 + a));
+        dx += wind * 4 * Math.sin(t * 1.7);
+      }
+      const at = this.at(f.x, f.y);
+      f.s.visible = f.seen * alpha > 0.02;
+      f.s.position.set(at.x + dx, at.y + dy - up);
+      f.s.scale.set(0.2 + 0.8 * beat, f.lark ? 0.8 : 0.72);
+      f.s.rotation = f.lark ? Math.cos(t * 0.55) * 0.8 : Math.sin(t * 1.1 + a) * 0.7;
+      f.s.zIndex = at.z + 40;
+      f.s.alpha = f.seen * alpha;
+    }
+  }
+
+  /** A frame: `dt` is 0 while the game is paused; `alpha` how much of it shows (0 in the far view). */
+  update(dt: number, view: View, alpha: number, night: number, wind: number, still = false) {
+    if (!this.atlas.has('land_plains/sheep_up')) return;
+    const step = Math.round(Math.max(0, Math.min(1, night)) * 32);
+    if (step !== this.night) {
+      this.night = step;
+      this.tint = animalTint(step / 32);
+      for (const herd of this.herds.values()) for (const b of herd) setOwnTint(b.s, this.tint);
+      for (const f of this.fliers) setOwnTint(f.s, this.tint);
+    }
+    if (alpha > 0.02 && (this.since += Math.max(dt, 1 / 60)) >= LOOK) {
+      this.since = 0;
+      this.settle(view);
+    }
+    this.graze(still ? 0 : dt, alpha);
+    if (!still) this.fly(dt, view, alpha * Math.max(0, 1 - night * 2), wind);
+  }
+
+  destroy() {
+    for (const herd of this.herds.values()) for (const b of herd) b.s.destroy();
+    for (const f of this.fliers) f.s.destroy();
+    this.herds.clear();
+    this.fliers.length = 0;
+  }
+}

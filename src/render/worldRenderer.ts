@@ -2343,6 +2343,7 @@ export class WorldRenderer {
   setSeasonTint(ground: number, props: number, snow = 0, season: Season = 'summer') {
     this.groundTint = ground;
     this.landscape.setTint(ground, snow, season);
+    this.wildlife.meadow.season = season;
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;

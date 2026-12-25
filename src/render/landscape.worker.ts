@@ -606,7 +606,7 @@ self.onmessage = async (event: MessageEvent) => {
         if (hilly && !tuftShows(map, relief, tx, ty)) continue;
         const sx = (tx - ty) * 32 - left,
           sy = (tx + ty) * 16 - reliefHeight(map, relief, tx, ty) - top;
-        const length = 1.6 + hash2(ix, iy, 17) * 1.5;
+        const length = (1.6 + hash2(ix, iy, 17) * 1.5) * land.long(tx, ty);
         if (tx >= x - 0.5 && ty >= y - 0.5 && tx < x + w - 0.5 && ty < y + h - 0.5)
           tufts.push(sx, sy, length, material);
       }

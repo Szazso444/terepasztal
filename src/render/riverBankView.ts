@@ -21,7 +21,7 @@ import {
   onIsle,
   type IslePiece,
 } from './isle';
-import { LOW_LAND, placesFor } from './land/places';
+import { FAR_LAND, LOW_LAND, placesFor } from './land/places';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
@@ -364,7 +364,7 @@ export class RiverBanks {
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
     if (body) host.sway?.(body, id, key);
-    const far = FAR_ISLE.test(key);
+    const far = FAR_ISLE.test(key) || FAR_LAND.test(key);
     for (const s of [body, shade, under]) if (s && far) s.visible = true;
     const burns = BURNS[key];
     const lit = burns && { x: at.x + burns.x, y: at.y + burns.y },

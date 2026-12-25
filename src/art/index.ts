@@ -72,6 +72,9 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   // Dark sea rocks, sunken stones, reed beds and spray (tools/searock-sprites.mjs;
   // src/render/seaRocks.ts places them); without the file the sea has none.
   { name: 'searocks', generate: emptyAtlas },
+  // The grassland's own things (tools/land-sprites.mjs plains; src/render/land/places/plains.ts sets
+  // them, meadowLife.ts moves its beasts and butterflies).
+  { name: 'land_plains', generate: emptyAtlas },
   // The boats at every heading (tools/boat-sprites.mjs; src/render/boatView.ts draws them); without
   // the file no boat is on the water.
   { name: 'boats', generate: emptyAtlas },

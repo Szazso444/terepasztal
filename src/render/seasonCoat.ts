@@ -65,6 +65,13 @@ const PLANTS: readonly [Coat, RegExp][] = [
     'none',
     /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles)|_(shade|foam|under)$/,
   ],
+  // the grassland's own (tools/land-sprites.mjs plains)
+  ['none', /^(sheep|cow|horse|butterfly|lark|molehills)/],
+  ['leaf', /^(hedge|lime|rose|broom)/],
+  ['flower', /^(buttercups|yarrow|sage|thistle)/],
+  ['gone', /^picnic/],
+  ['built', /^(fold|stile|plough)/],
+  ['stone', /^fieldstones/],
   ['bloom', /^apple/],
   ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],
   ['evergreen', /^(pine|spruce|juniper|dwarf_pine|mangrove|bilberry)/],

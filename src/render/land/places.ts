@@ -37,6 +37,10 @@ import { TAIGA_PLACES } from './places/taiga';
 
 /** What a table's rules are told of a tile. */
 export interface PlaceSpot {
+  /** the world's seed, and the tile in it */
+  seed: number;
+  wx: number;
+  wy: number;
   /** the ground's form as ground.ts has it: -1 in a hollow, 1 on a rise, and its three swells */
   form: number;
   big: number;
@@ -46,6 +50,8 @@ export interface PlaceSpot {
   wood: number;
   stone: number;
   water: number;
+  /** and how many of them have a tree of the map's own on open ground */
+  trees: number;
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
@@ -96,6 +102,13 @@ export interface PlaceBook {
   empty: number;
   places: readonly Place[];
   drifts: readonly Drift[];
+  /**
+   * What the biome sets out by a plan of its own (hedges round a parcel): the pieces whose feet are on
+   * world tile (wx, wy), in world tiles. They come before the drifts and after the places.
+   */
+  plan?: (seed: number, wx: number, wy: number) => readonly PlacePiece[];
+  /** every picture `plan` uses */
+  planned?: readonly string[];
 }
 
 /** The tables by the climate of the tile; high ground has its own whatever the climate. */
@@ -122,8 +135,14 @@ const HIGH = 4;
 
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
 export const LOW_LAND: ReadonlySet<string> = new Set(
-  Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
+  Object.values(PLACE_BOOKS).flatMap((b) => [
+    ...b.drifts.flatMap((d) => d.of),
+    ...(b.planned ?? []),
+  ]),
 );
+
+/** What stands out from far off: drawn in the far view too (riverBankView.ts). */
+export const FAR_LAND = /^land_plains\/(hedge|lime|willow|tree_young|fold)/;
 
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
@@ -167,7 +186,9 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
 }
 
 function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
-  const s = { ...swells(x + map.originX, y + map.originY), wood: 0, stone: 0, water: 0 },
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    s = { ...swells(wx, wy), seed: map.seed, wx, wy, wood: 0, stone: 0, water: 0, trees: 0 },
     level = levelAt(map, x, y);
   let bank = false;
   for (let dy = -1; dy <= 1; dy++)
@@ -177,6 +198,11 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
       if (t === Terrain.Forest) s.wood++;
       else if (t === Terrain.Rock || t === Terrain.Mountain) s.stone++;
       else if (t === Terrain.Water) s.water++;
+      if (
+        t === Terrain.Grass &&
+        map.props.get((y + dy) * map.w + x + dx)?.some((p) => isTree(p.kind))
+      )
+        s.trees++;
       if (levelAt(map, x + dx, y + dy) !== level) bank = true;
     }
   return { ...s, level, bank };
@@ -283,6 +309,13 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
   for (const p of near)
     if (Math.round(p.x) === x && Math.round(p.y) === y)
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
+  for (const p of book.plan?.(map.seed, x + map.originX, y + map.originY) ?? []) {
+    const px = p.x - map.originX,
+      py = p.y - map.originY;
+    if (!free(px, py, 0.05) || !clear(p.id, px, py, near)) continue;
+    const { id, scale, flip } = p;
+    out.push({ id, x: px, y: py, foam: false, ...(scale && { scale }), ...(flip && { flip }) });
+  }
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
@@ -290,7 +323,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     wx = x + map.originX,
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
-    taken = [...near];
+    taken = [...near, ...out];
   book.drifts.forEach((d, q) => {
     const own = map.seed + 3061 + q * 17,
       n =
