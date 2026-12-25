@@ -32,7 +32,7 @@ function fitsAt(map: LandscapeMap, k: Known, x: number, y: number) {
   let fits = k.fits.get(i);
   if (fits !== undefined) return fits;
   // it lies between the dunes, not among them
-  fits = desert(map, i) && desertAt(x + map.originX, y + map.originY, 9, spot).dunes < 0.35;
+  fits = desert(map, i) && desertAt(x + map.originX, y + map.originY, 9, spot).dunes < 0.5;
   if (fits) {
     const level = levelAt(k.land, x, y);
     for (let dy = -ROUND; dy <= ROUND && fits; dy++)
@@ -46,9 +46,9 @@ function fitsAt(map: LandscapeMap, k: Known, x: number, y: number) {
             levelAt(k.land, x + dx, y + dy) === level);
       }
   }
-  // no tree of the map's own stands where its water would be
-  for (let dy = -LEVEL; dy <= LEVEL && fits; dy++)
-    for (let dx = -LEVEL; dx <= LEVEL && fits; dx++)
+  // no tree of the map's own stands where its water would be, nor before it
+  for (let dy = -1; dy <= LEVEL && fits; dy++)
+    for (let dx = -1; dx <= LEVEL && fits; dx++)
       fits = hash2(x + dx + map.originX, y + dy + map.originY, map.seed + 5) <= TREES;
   k.fits.set(i, fits);
   return fits;

@@ -10,11 +10,8 @@ import { isOasis, kindOfOasis } from '../oases';
 const spot = newSpot(),
   at = (s: PlaceSpot) => desertAt(s.wx, s.wy, s.oasis, spot);
 const dry = (s: PlaceSpot) => s.near > 2,
-  /** off the great dunes and out of a wadi's bed */
-  firm = (s: PlaceSpot) => {
-    const d = at(s);
-    return dry(s) && d.dunes < 0.75 && Math.abs(d.wadi) > 0.9;
-  };
+  /** out of a wadi's bed */
+  firm = (s: PlaceSpot) => dry(s) && Math.abs(at(s).wadi) > 0.9;
 const wadi = (s: PlaceSpot) => {
   const d = at(s);
   return d.bed * Math.max(0, 1 - Math.abs(Math.abs(d.wadi) - 0.7) / 0.8);
@@ -26,7 +23,7 @@ const D = (id: string) => `land_desert/${id}`;
 
 export const DESERT_PLACES: PlaceBook = {
   apart: 4,
-  empty: 0.22,
+  empty: 0.08,
   set: (map, x, y) =>
     isOasis(map, x, y) ? (kindOfOasis(map, x, y) ? 'oasis' : 'halt at the water') : null,
   bars: onSlipFace,
@@ -133,7 +130,7 @@ export const DESERT_PLACES: PlaceBook = {
     {
       name: 'bones',
       weight: 1.2,
-      fits: (s) => dry(s) && at(s).dunes < 0.8,
+      fits: (s) => dry(s),
       pieces: [
         { id: D('bones'), x: 0, y: 0 },
         { id: D('desert_grass_small'), x: 0.42, y: -0.42 },
@@ -153,7 +150,7 @@ export const DESERT_PLACES: PlaceBook = {
     {
       name: 'carved rock',
       weight: 1.8,
-      fits: (s) => dry(s) && at(s).dunes < 0.9,
+      fits: (s) => dry(s),
       whole: 1,
       pieces: [
         { id: D('carved_rock'), x: 0, y: 0, scale: 1.1 },
