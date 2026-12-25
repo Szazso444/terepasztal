@@ -364,10 +364,15 @@ export class LandPainter {
             if (levels[j] !== levels[i]) calm[y * tw + x] = 0;
           }
       }
-    const banks = new Float32Array(tw * th);
+    // past the edge of the map lies the sea that is drawn round it
+    const banks = new Float32Array(tw * th),
+      sea = (k: number) => {
+        const x = (k % tw) + tx0,
+          y = Math.floor(k / tw) + ty0;
+        return kinds[k] === 5 || x < 0 || y < 0 || x >= mw || y >= mh;
+      };
     for (let k = 0; k < tw * th; k++)
-      banks[k] =
-        kinds[k] === 5 ? 1 : [k - 1, k + 1, k - tw, k + tw].some((q) => kinds[q] === 5) ? 0.5 : 0;
+      banks[k] = sea(k) ? 1 : [k - 1, k + 1, k - tw, k + tw].some(sea) ? 0.5 : 0;
     const shares = around(kinds, tw, th, KINDS.length, AROUND),
       read = (plane: Float32Array, x: number, y: number) => {
         const fx = Math.max(0, Math.min(tw - 1.001, x - tx0)),
