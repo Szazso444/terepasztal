@@ -21,16 +21,6 @@ interface Known {
   /** the land as it was made: what the player digs moves no oasis */
   land: Parameters<typeof levelAt>[0];
   fits: Map<number, boolean>;
-  is: Map<number, boolean>;
-}
-const known = new WeakMap<Uint8Array, Known>();
-function knownOf(map: LandscapeMap) {
-  let k = known.get(map.terrain);
-  if (!k) {
-    k = { land: { ...map, groundLevel: undefined }, fits: new Map(), is: new Map() };
-    known.set(map.terrain, k);
-  }
-  return k;
 }
 const desert = (map: LandscapeMap, i: number) => climateAtIndex(map, i) === Biome.Desert;
 
@@ -59,24 +49,39 @@ function fitsAt(map: LandscapeMap, k: Known, x: number, y: number) {
 const rank = (map: LandscapeMap, x: number, y: number) =>
   hash2(x + map.originX, y + map.originY, map.seed + 4111);
 
-/** Whether tile (x, y) of the map is the middle of an oasis. */
-export function isOasis(map: LandscapeMap, x: number, y: number): boolean {
-  const far = APART + ROUND;
-  if (x < far || y < far || x >= map.w - far || y >= map.h - far) return false;
-  const i = y * map.w + x;
-  if (!desert(map, i)) return false;
-  const k = knownOf(map);
-  let is = k.is.get(i);
-  if (is !== undefined) return is;
-  is = fitsAt(map, k, x, y);
-  const mine = is ? rank(map, x, y) : 0;
-  for (let dy = -APART; dy <= APART && is; dy++)
-    for (let dx = -APART; dx <= APART && is; dx++)
+/** Whether tile (x, y) of the map is the middle of an oasis, worked out. */
+function chosen(map: LandscapeMap, k: Known, x: number, y: number): boolean {
+  const mine = rank(map, x, y);
+  if (!fitsAt(map, k, x, y)) return false;
+  for (let dy = -APART; dy <= APART; dy++)
+    for (let dx = -APART; dx <= APART; dx++)
       if ((dx || dy) && rank(map, x + dx, y + dy) > mine && fitsAt(map, k, x + dx, y + dy))
-        is = false;
-  k.is.set(i, is);
-  return is;
+        return false;
+  return true;
 }
+/**
+ * The tiles that are the middle of an oasis. They are found once for a map and kept, whatever is
+ * built or dug on it; the paint workers, which do not know the generated levels, are handed the
+ * list with the map (landscape.ts).
+ */
+export function oasesOf(map: LandscapeMap): readonly number[] {
+  if (map.oases) return map.oases;
+  const known = lists.get(map.terrain);
+  if (known) return known;
+  const k: Known = { land: { ...map, groundLevel: undefined }, fits: new Map() },
+    far = APART + ROUND,
+    out: number[] = [];
+  for (let y = far; y < map.h - far; y++)
+    for (let x = far; x < map.w - far; x++)
+      if (desert(map, y * map.w + x) && chosen(map, k, x, y)) out.push(y * map.w + x);
+  lists.set(map.terrain, out);
+  return out;
+}
+const lists = new WeakMap<Uint8Array, readonly number[]>();
+
+/** Whether tile (x, y) of the map is the middle of an oasis. */
+export const isOasis = (map: LandscapeMap, x: number, y: number) =>
+  x >= 0 && x < map.w && oasesOf(map).includes(y * map.w + x);
 
 /** Which of two kinds the oasis on tile (x, y) is: 0 or 1. */
 export const kindOfOasis = (map: LandscapeMap, x: number, y: number) =>
@@ -92,9 +97,11 @@ export function oasesIn(
   reach = 5,
 ): [number, number][] {
   const out: [number, number][] = [];
-  for (let y = Math.floor(y0 - reach); y <= y1 + reach; y++)
-    for (let x = Math.floor(x0 - reach); x <= x1 + reach; x++)
-      if (isOasis(map, x, y)) out.push([x, y]);
+  for (const i of oasesOf(map)) {
+    const x = i % map.w,
+      y = Math.floor(i / map.w);
+    if (x >= x0 - reach && x <= x1 + reach && y >= y0 - reach && y <= y1 + reach) out.push([x, y]);
+  }
   return out;
 }
 /** Tiles from (x, y) to the nearest of `oases`, 9 when none is near. */

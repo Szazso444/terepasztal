@@ -5,7 +5,7 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { desertAt, newSpot } from './desertLand';
 import { crestNear, veilAt } from './duneLife';
 import { alongWind, crestAt, duneAt, fromWind, GREAT, LOW, newCrest, newPoint } from './dunes';
-import { isOasis } from './oases';
+import { isOasis, oasesOf } from './oases';
 
 describe('the dunes', () => {
   it('turns a point along the wind and back', () => {
@@ -99,6 +99,16 @@ describe('an oasis', () => {
       });
     }
     expect(all).toBeGreaterThan(3);
+  });
+  it('is where the painter is told, which does not know the generated levels', () => {
+    for (const map of maps) {
+      const handed = { ...map, terrain: map.terrain.slice(), generatedLevel: undefined };
+      expect(oasesOf({ ...handed, oases: oasesOf(map) })).toEqual(oasesOf(map));
+      for (const i of oasesOf(map))
+        expect(isOasis({ ...handed, oases: oasesOf(map) }, i % map.w, Math.floor(i / map.w))).toBe(
+          true,
+        );
+    }
   });
   it('stays where it is when the player digs beside it', () => {
     const [map] = maps;

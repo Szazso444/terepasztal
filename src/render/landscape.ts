@@ -12,6 +12,7 @@ import { buildTuftMeshes } from './grassTufts';
 import { GrassWind } from './grassWind';
 import type { Season } from '../sim/weather';
 import type { WindState } from '../sim/wind';
+import { oasesOf } from './land/oases';
 import { type LandscapeMap } from './landscapeModel';
 import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
@@ -704,6 +705,7 @@ export class Landscape {
           waterSurface: this.map.waterSurface,
           flowDir: this.map.flowDir,
           feature: this.map.feature,
+          oases: oasesOf(this.map),
         },
         relief: this.relief,
         version: this.version,

@@ -134,8 +134,8 @@ function puffCanvas() {
       y = h / 2 + Math.sin(a) * d * h * 0.28,
       r = 5 + 8 * lot(q, 3, 711),
       soft = g.createRadialGradient(x, y, 0, x, y, r);
-    soft.addColorStop(0, 'rgba(255,255,255,0.32)');
-    soft.addColorStop(0.6, 'rgba(255,255,255,0.14)');
+    soft.addColorStop(0, 'rgba(255,255,255,0.44)');
+    soft.addColorStop(0.6, 'rgba(255,255,255,0.2)');
     soft.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = soft;
     g.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -289,7 +289,7 @@ export class DuneLife {
       const s = (this.puffs[k] ??= this.sprite(this.art().puff, 0.5, 0.5)),
         f = k / (PUFFS - 1),
         turn = time * (7.5 - 3 * f) + k * 1.9,
-        wide = (0.09 + 0.2 * f ** 1.4 + (k === 0 ? 0.16 : 0)) * (0.6 + 0.4 * up);
+        wide = (0.13 + 0.27 * f ** 1.4 + (k === 0 ? 0.2 : 0)) * (0.6 + 0.4 * up);
       s.visible = seen;
       if (!seen) continue;
       s.position.set(
@@ -301,7 +301,7 @@ export class DuneLife {
       );
       s.scale.set(wide, wide * (0.95 + 0.5 * f));
       s.rotation = 0.24 * Math.sin(turn);
-      s.alpha = up * (0.95 - 0.62 * f);
+      s.alpha = up * (1 - 0.5 * f);
       s.tint = k % 3 === 1 ? DUST_DARK : DUST;
       s.zIndex = depthKey(x, y, 13) + k * 0.001;
     }
