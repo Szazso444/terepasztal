@@ -101,7 +101,7 @@ export function sandUnder(
     return [
       {
         ...{ key: `land_under/pool_${Math.floor(roll(4) * 3)}`, dx: width * 0.12, dy: 0.5 },
-        ...{ sx: (side * wide * 1.5) / 60, sy: (wide * 1.35) / 60 },
+        ...{ sx: (side * wide * 1.2) / 60, sy: (wide * 1.05) / 60 },
         ...{ tint: pool, alpha: near === 2 ? 0.34 : 0.55, flat: true },
       },
       {
@@ -120,9 +120,9 @@ export function sandUnder(
   // it is seldom alone: a middling one beside it and a few small ones, to its lee. They lie on the
   // ground's layer, under any rail or building on the tile beside
   const group = GROUPS.find((g) => g[0].test(key));
-  if (group && roll(7) < 0.8)
+  if (group && roll(7) < 0.55)
     group[1].forEach(([id, most], n) => {
-      if (n > 1 && roll(20 + n) < 0.35) return;
+      if (n > 1 && roll(20 + n) < 0.5) return;
       const turn = 0.25 + n * 1.35 + 1.1 * roll(30 + n),
         far = Math.min(26, width * (0.42 + 0.16 * n) * (0.85 + 0.4 * roll(40 + n)) + 4),
         size = most * (0.8 + 0.35 * roll(50 + n));

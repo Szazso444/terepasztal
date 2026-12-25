@@ -4,7 +4,7 @@ import { MAX_LEVEL, levelTarget, maxStep, tileLevels } from '../world/elevation'
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
 import { cliffHeight } from './mesaCliff';
-import { sandHeight } from './sandCliff';
+import { ofSand, sandHeight } from './sandCliff';
 import { TURF_BANK, crag, greyHeight, stray } from './greyCliff';
 
 export const RELIEF_STEP = 10;
@@ -756,7 +756,7 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     sv = smoothstep((v - 0.5 + off2) / ((left + (right - left) * u) * slim) + 0.5),
     red = relief.mesa && inside ? mesaShare(relief.mesa, k, w, u, v) : 0,
     even = red < 1 ? step * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv) : 0,
-    dry = relief.sandy && inside && red < 1 ? mesaShare(relief.sandy, k, w, u, v) : 0,
+    dry = relief.sandy && inside && red < 1 ? ofSand(mesaShare(relief.sandy, k, w, u, v)) : 0,
     grey =
       loose > 0 && red === 0 && dry === 0 ? crag(wx, wy, stoniness(relief.stony!, k, w, u, v)) : 0,
     terrace =

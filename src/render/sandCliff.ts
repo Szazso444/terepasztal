@@ -215,5 +215,10 @@ export function sandHeight(
   if (high > 0) z = Math.max(z, (lo + fill) * step);
   return drift > 0 ? z + (soft - z) * drift : z;
 }
+/**
+ * How much of a step is sandstone where `share` of the land round the point is sand: all of it up to
+ * the border's middle, so that a step along the green land has the wall's broken line and is not ruled.
+ */
+export const ofSand = (share: number) => (share >= 0.42 ? 1 : unit((share - 0.12) / 0.3));
 /** The farthest a layer reaches from the line between two tiles. */
 export const REACH = MOST + LAYERS[0][1] * 1.7 + SLOPE / 2;

@@ -6,7 +6,7 @@
  */
 import type { LandscapeMap } from './landscapeModel';
 import type { GreyFace } from './greyRock';
-import { CRACK, STONES, TONE, buried, climbs, sandSheet } from './sandCliff';
+import { CRACK, STONES, TONE, buried, climbs, ofSand, sandSheet } from './sandCliff';
 import type { TerrainRelief } from './terrainRelief';
 import { surfaceNoise } from './terrainMaterials';
 
@@ -36,9 +36,9 @@ export function sandShare(relief: TerrainRelief, w: number, h: number, x: number
   const k = j * w + i,
     u = x - i,
     v = y - j;
-  return (
+  return ofSand(
     (sandy[k] * (1 - u) + sandy[k + 1] * u) * (1 - v) +
-    (sandy[k + w] * (1 - u) + sandy[k + w + 1] * u) * v
+      (sandy[k + w] * (1 - u) + sandy[k + w + 1] * u) * v,
   );
 }
 
