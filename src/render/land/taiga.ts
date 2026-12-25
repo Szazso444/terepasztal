@@ -19,10 +19,33 @@ interface Growth {
   sprigs: number;
   /** how much lighter or darker one dab is than the next */
   play: number;
+  /** what one dab is: a leaf, a tuft of moss, a forked twig of lichen */
+  as: 'leaf' | 'tuft' | 'fork';
 }
-const MOSSY: Growth = { dab: [1.35, 1, 1], turn: 0.8, tips: [0.3, 0.45], sprigs: 7, play: 0.3 },
-  LEAFY: Growth = { dab: [1.5, 0.85, 0.9], turn: 2.6, tips: [0.13, 1], sprigs: 9, play: 0.42 },
-  KNOBBY: Growth = { dab: [1.35, 1.1, 0.7], turn: 0, tips: [0.14, 0.4], sprigs: 1, play: 0.26 };
+const MOSSY: Growth = {
+    dab: [1.35, 1, 1],
+    turn: 0.8,
+    tips: [0.3, 0.45],
+    sprigs: 4,
+    play: 0.24,
+    as: 'tuft',
+  },
+  LEAFY: Growth = {
+    dab: [1.5, 0.85, 0.9],
+    turn: 2.6,
+    tips: [0.13, 1],
+    sprigs: 6,
+    play: 0.36,
+    as: 'leaf',
+  },
+  KNOBBY: Growth = {
+    dab: [1.35, 1.1, 0.7],
+    turn: 0,
+    tips: [0.14, 0.4],
+    sprigs: 0,
+    play: 0.3,
+    as: 'fork',
+  };
 /**
  * A mass that has grown together: a few domes run into one of an irregular outline, dense and raised
  * in its middle, lit from the upper left, deep at its lower right, with a dark line where it meets
@@ -61,7 +84,7 @@ function grow(pen: Pen, roll: () => number, s: number, wide: number, domes: numb
       x: d.x + px * d.rx,
       y: d.y + py * d.ry - z * d.up,
       at: d.y + py * d.ry,
-      v: 0.42 - 0.24 * px - 0.27 * py + 0.2 * z + (roll() - 0.5) * g.play,
+      v: 0.4 - 0.3 * px - 0.36 * py + 0.22 * z + (roll() - 0.5) * g.play,
       far,
     });
   }
@@ -72,26 +95,59 @@ function grow(pen: Pen, roll: () => number, s: number, wide: number, domes: numb
       x = Math.cos(a) * wide * k * s,
       y = Math.sin(a) * wide * 0.52 * k * s;
     pen.oval(x + 0.4 * s, y + 0.5 * s, g.dab[0] * 1.1 * s, g.dab[1] * 0.9 * s, 0, 0, 0, 0, 0, 0.6);
-    pen.oval(x, y, g.dab[0] * s, g.dab[1] * 0.85 * s, 0.35 + 0.35 * roll(), 0.4);
+    if (g.as === 'leaf') pen.oval(x, y, g.dab[0] * s, g.dab[1] * 0.85 * s, 0.3 + 0.3 * roll(), 0.4);
+    else
+      for (let k = -1; k <= 1; k++)
+        pen.blade(
+          x,
+          y + 0.4 * s,
+          x + (k * 1.3 + roll() - 0.5) * s,
+          y - (0.8 + roll()) * s,
+          1.3 * s,
+          0.15,
+          0.6,
+        );
   }
   dabs.sort((a, b) => a.at - b.at);
   dabs.forEach((d, i) => {
     const tip = roll() < g.tips[0],
       // a berry is smaller than the leaves round it
-      size = (0.72 + 0.5 * roll()) * s * (tip && g.tips[1] === 1 ? 0.62 : 1);
+      size = (0.72 + 0.5 * roll()) * s * (tip && g.tips[1] === 1 ? 0.62 : 1),
+      v = Math.max(0.04, Math.min(1, d.v));
+    if (g.as !== 'leaf') {
+      // short stems from one foot: a tuft fans out upward, lichen forks any way round
+      const fork = g.as === 'fork',
+        turn = fork ? roll() * 6.283 : -1.57 + (roll() - 0.5) * 0.7,
+        long = (fork ? 1.9 : 2.1) * size,
+        foot = d.y + (fork ? 0 : 0.8 * size);
+      for (let k = -1; k <= 1; k++) {
+        const a = turn + k * (0.55 + 0.4 * roll()),
+          far = long * (0.7 + 0.5 * roll());
+        pen.blade(
+          d.x,
+          foot,
+          d.x + Math.cos(a) * far,
+          foot + Math.sin(a) * far * (fork ? 0.7 : 1),
+          (fork ? 1.15 : 1.75) * size,
+          Math.max(0, v - 0.26),
+          Math.min(1, v + 0.12),
+        );
+      }
+      return;
+    }
     pen.oval(
       d.x,
       d.y,
       g.dab[0] * size,
       g.dab[1] * size,
-      Math.max(0.04, Math.min(1, d.v)),
+      v,
       0.36,
       (roll() - 0.5) * g.turn,
       tip ? g.tips[1] : 0,
       0.3,
     );
     // blades and twigs come up through it, most of them on its lit side
-    if (i % Math.ceil(count / (g.sprigs * domes * 0.4 + 1)) === 1)
+    if (g.sprigs && i % Math.ceil(count / (g.sprigs * domes * 0.4 + 1)) === 1)
       pen.blade(
         d.x,
         d.y,
@@ -116,6 +172,40 @@ for (const [name, growth] of [
     grow(pen, roll, s, 5.6, 2 + Math.floor(roll() * 2), growth),
   );
 }
+/**
+ * A quiet mat of moss: broad, flat, nearly of one light, with a few fine tips at its rim. It is what the
+ * eye rests on between the masses.
+ */
+defineStroke('mat', [30, 13, 30, 13], (pen, roll, s) => {
+  const parts = Array.from({ length: 7 }, () => {
+    const a = roll() * 6.283,
+      d = 0.55 * Math.sqrt(roll());
+    return [Math.cos(a) * d * 24, Math.sin(a) * d * 11, 9 + 8 * roll(), 4 + 3.4 * roll()] as const;
+  });
+  for (const [x, y, w, h] of parts)
+    pen.oval(x * s, y * s, w * 0.9 * s, h * 0.86 * s, 0.48, 0.1, (roll() - 0.5) * 0.3);
+  // woven of short stems, close to one light; the rim is theirs and has no line
+  const stems: [number, number][] = [];
+  for (let i = 0; i < 420; i++) {
+    const [x, y, w, h] = parts[i % 7],
+      a = roll() * 6.283,
+      k = i % 3 ? Math.sqrt(roll()) : 0.84 + 0.24 * roll();
+    stems.push([x + Math.cos(a) * w * k, y + Math.sin(a) * h * k]);
+  }
+  stems.sort((p, q) => p[1] - q[1]);
+  for (const [x, y] of stems) {
+    const v = 0.34 + 0.34 * roll() - 0.004 * x - 0.008 * y;
+    pen.blade(
+      x * s,
+      (y + 0.7) * s,
+      (x + (roll() - 0.45) * 2.6) * s,
+      (y - 0.7 - 1.1 * roll()) * s,
+      1.3 * s,
+      v - 0.12,
+      v + 0.14,
+    );
+  }
+});
 /** What lies between: chips of bark and dead leaves, a rootlet, a crumb of stone, a small dark dip. */
 defineStroke('duff', [10, 6, 10, 5], (pen, roll, s) => {
   if (roll() < 0.6) pen.shade((roll() - 0.5) * 6 * s, roll() * s, 5 * s, 1.9 * s, 0.55);
@@ -288,6 +378,33 @@ const MOSS: Ramp = [
     [112, 140, 98],
     [84, 124, 84],
   ],
+  // moss where the ground lies to the sun
+  SUNNY: Ramp = [
+    [34, 58, 36],
+    [96, 120, 64],
+    [190, 190, 104],
+    [168, 160, 70],
+  ],
+  MAT: Ramp = [
+    [60, 78, 62],
+    [86, 105, 80],
+    [114, 128, 94],
+  ],
+  MAT_LIT: Ramp = [
+    [86, 98, 66],
+    [118, 128, 86],
+    [150, 152, 104],
+  ],
+  MAT_DIM: Ramp = [
+    [42, 61, 58],
+    [60, 83, 73],
+    [84, 107, 86],
+  ],
+  MAT_RUST: Ramp = [
+    [84, 64, 38],
+    [118, 90, 50],
+    [148, 118, 66],
+  ],
   HEATH: Ramp = [
     [38, 56, 50],
     [92, 110, 80],
@@ -314,8 +431,8 @@ const MOSS: Ramp = [
   LICHEN: Ramp = [
     [54, 70, 68],
     [136, 148, 134],
-    [214, 218, 196],
-    [186, 184, 134],
+    [206, 210, 188],
+    [178, 176, 126],
   ],
   RED: Ramp = [
     [52, 18, 26],
@@ -389,7 +506,7 @@ const MOSS: Ramp = [
   ];
 
 const inside = (t: number) => Math.max(0, Math.min(1, t));
-/** Where animals have trodden: along a winding line of one height of the middle swell, here and there. */
+/** Where animals have gone through the snow: along a winding line of one height of the middle swell, here and there. */
 const trail = (s: Spot, wide: number) =>
   Math.abs(s.mid - 0.12 + s.small * 0.1) < wide && s.big > -0.25 && s.calm > 0.6 ? 1 : 0;
 /** What a pool asks of a point. */
@@ -449,6 +566,11 @@ const berried = (s: Spot, more: number) =>
   s.grass * 0.4 -
   0.36 +
   more;
+/** The broad light: 1 where a wide stretch lies to the sun, -1 where it lies away, over 8 to 25 tiles. */
+const sunny = (s: Spot) =>
+  Math.max(-1, Math.min(1, s.mid * 0.85 + s.big * 0.45 + s.small * 0.12 - s.wood * 0.3));
+/** 0 in and at a pool, 1 well off it: what has no root there. */
+const ashore = (s: Spot) => inside(-pool(s, 0.35) * 2);
 /** Large mounds stand close in the heart of a mass that `grown` tells of, and none at its rim. */
 const heart = (most: number, grown: (s: Spot) => number) => (s: Spot) =>
   most * inside(grown(s) * 2 - 0.2) * (1 - 0.7 * s.slope);
@@ -496,28 +618,55 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     swell = spring ? 0.1 : 0,
     berries = (s: Spot) => berried(s, more),
     sward = spring || autumn ? STRAW : HEATH,
-    litter: StrokeUse = { shape: 'duff', share: 0.15, ramp: DUFF, size: [0.8, 1.2] };
-  return [
-    {
-      // moss grown together in masses, heath and litter between them
+    litter: StrokeUse = { shape: 'duff', share: 0.05, ramp: DUFF, size: [0.8, 1.2], gather: 3 },
+    /** moss grown together in masses, quiet mats and a little heath between them */
+    moss = (tone: Layer['tone'], own: Ramp, other: Ramp, mat: Ramp): Layer => ({
       surface: Material.Forest,
-      tone: autumn ? [88, 78, 52] : spring ? [90, 90, 62] : [74, 91, 67],
-      grain: 0.75,
+      tone,
+      grain: 0.5,
       body: [
         verge,
-        { shape: 'prints', share: (s) => 0.7 * trail(s, 0.05), ramp: NEEDLES },
-        { shape: 'moss pad', share: edge(0.34, mossy), ramp: MOSS, size: [0.6, 1.35] },
-        { shape: 'moss pad', share: edge(0.16, mossy), ramp: DEEP, size: [0.7, 1.2] },
-        { shape: 'sprig', share: 0.22, ramp: TWIGS, size: [0.7, 1.15] },
-        { shape: 'sward', share: 0.42, ramp: sward, size: [0.6, 1.1], cover: 0.95 },
-        litter,
+        { shape: 'moss pad', share: edge(0.24, mossy), ramp: own, size: [0.6, 1.35] },
+        { shape: 'moss pad', share: edge(0.09, mossy), ramp: other, size: [0.7, 1.2] },
+        { shape: 'sward', share: 0.13, ramp: sward, size: [0.6, 1.1], cover: 0.8, gather: 3.4 },
+        { shape: 'sprig', share: 0.05, ramp: TWIGS, size: [0.7, 1.15], gather: 2.8 },
       ],
       finds: [
-        { shape: 'moss mound', share: heart(0.5, mossy), ramp: MOSS, size: [0.4, 1.1] },
-        { shape: 'moss mound', share: heart(0.28, mossy), ramp: DEEP, size: [0.4, 1] },
-        { shape: 'granite', share: (s) => 0.03 + 0.1 * s.slope, ramp: STONES, size: [0.5, 1] },
-        { shape: 'leaf pad', share: 0.1, ramp: autumn ? RED : LEAF, size: [0.9, 1.5], gather: 3 },
+        { shape: 'moss mound', share: heart(0.56, mossy), ramp: own, size: [0.4, 1.15] },
+        { shape: 'moss mound', share: heart(0.2, mossy), ramp: other, size: [0.4, 1] },
+        { shape: 'granite', share: (s) => 0.012 + 0.07 * s.slope, ramp: STONES, size: [0.45, 1] },
+        {
+          shape: 'mat',
+          share: (s) => 0.55 * inside(0.75 - mossy(s)),
+          ramp: mat,
+          size: [0.55, 1.25],
+          cover: 0.85,
+        },
+        { shape: 'leaf pad', share: 0.05, ramp: autumn ? RED : LEAF, size: [0.9, 1.5], gather: 4 },
       ],
+    });
+  return [
+    moss(
+      autumn ? [92, 82, 54] : spring ? [94, 94, 64] : [80, 97, 75],
+      MOSS,
+      DEEP,
+      autumn ? MAT_RUST : MAT,
+    ),
+    // wide stretches that lie to the sun, and others that lie away from it
+    {
+      ...moss(
+        autumn ? [118, 100, 60] : spring ? [116, 110, 68] : [108, 118, 82],
+        SUNNY,
+        MOSS,
+        autumn ? MAT_RUST : MAT_LIT,
+      ),
+      rim: 0,
+      lies: (s) => sunny(s) * 1.1 - 0.42,
+    },
+    {
+      ...moss(autumn ? [68, 66, 50] : [59, 79, 68], DEEP, MOSS, MAT_DIM),
+      rim: 0,
+      lies: (s) => -sunny(s) * 1.1 - 0.42,
     },
     {
       // lichen in cushions, and bare stone, on the dry backs
@@ -528,15 +677,16 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       lies: lichened,
       body: [
         verge,
-        { shape: 'lichen pad', share: edge(0.4, lichened), ramp: LICHEN, size: [0.6, 1.4] },
+        { shape: 'lichen pad', share: edge(0.24, lichened), ramp: LICHEN, size: [0.5, 1.6] },
         { shape: 'moss pad', share: 0.14, ramp: MOSS, size: [0.6, 1.1], gather: 1.6 },
         { shape: 'sprig', share: 0.16, ramp: TWIGS, size: [0.7, 1.1] },
         litter,
       ],
       finds: [
         { shape: 'granite', share: 0.13, ramp: STONES, size: [0.7, 1.25], gather: 2 },
-        { shape: 'lichen mound', share: heart(0.62, lichened), ramp: LICHEN, size: [0.5, 1.1] },
-        { shape: 'leaf mound', share: 0.09, ramp: red, size: [0.4, 0.7], gather: 2.6 },
+        { shape: 'lichen mound', share: heart(0.4, lichened), ramp: LICHEN, size: [0.35, 1] },
+        { shape: 'mat', share: 0.3, ramp: MAT, size: [0.7, 1.1], gather: 3 },
+        { shape: 'leaf mound', share: 0.07, ramp: red, size: [0.4, 0.7], gather: 2.6 },
       ],
     },
     spring
@@ -593,7 +743,13 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         { shape: 'moss mound', share: 0.17, ramp: RUST, size: [0.4, 1.1], gather: 2.8 },
         { shape: 'moss mound', share: 0.1, ramp: GOLD, size: [0.4, 0.9], gather: 2.4 },
         { shape: 'tuft', share: 0.14, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
-        { shape: 'leaf pad', share: 0.1, ramp: red, size: [0.9, 1.5], gather: 2.4 },
+        { shape: 'mat', share: 0.3, ramp: MAT_RUST, size: [0.7, 1.1], gather: 2.6 },
+        {
+          shape: 'leaf pad',
+          share: (s) => 0.12 * ashore(s) * inside(s.small * 3),
+          ramp: red,
+          size: [0.9, 1.5],
+        },
       ],
     },
     {
@@ -741,4 +897,4 @@ const WHITE: readonly Layer[] = [
 export const taiga: LandBook = (season) =>
   season === 'winter'
     ? { layers: WHITE, light: 0.8, shade: 0.6, edge: 'drifts', snow: true }
-    : { layers: bare(season), light: 1.2, shade: 0.9 };
+    : { layers: bare(season), light: 1.7, shade: 0.9 };

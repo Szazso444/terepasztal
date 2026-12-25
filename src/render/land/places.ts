@@ -332,6 +332,18 @@ export function placeNear(map: GameMap, x: number, y: number) {
   return list[i] === 2;
 }
 
+/** Whether the cold country begins within two tiles of (x, y): as far as its ground may wander. */
+export function coldBy(map: GameMap, x: number, y: number) {
+  for (let dy = -2; dy <= 2; dy++)
+    for (let dx = -2; dx <= 2; dx++)
+      if (
+        inside(map, x + dx, y + dy) &&
+        climateAtIndex(map, (y + dy) * map.w + x + dx) === Biome.Taiga
+      )
+        return true;
+  return false;
+}
+
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   const book = bookAt(map, x, y);
@@ -395,7 +407,8 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     else if (Math.round(p.x) === x && Math.round(p.y) === y)
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
   const plan = book.plan?.(map.seed, x + map.originX, y + map.originY);
-  if (plan?.length && !crowded(x, y)) {
+  // a parcel ends where the cold country begins: no gate or hedge stands on its moss
+  if (plan?.length && !crowded(x, y) && !coldBy(map, x, y)) {
     // where the row of a hedge breaks off: at what is built, at water, at a wood or a bank
     const broken = ([wx, wy]: readonly [number, number]) => {
       const tx = Math.round(wx - map.originX),
@@ -404,6 +417,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         !inside(map, tx, ty) ||
         bookAt(map, tx, ty) !== book ||
         levelAt(map, tx, ty) !== level ||
+        coldBy(map, tx, ty) ||
         crowded(tx, ty)
       );
     };
@@ -503,6 +517,14 @@ const KEPT = 0.3;
  * country, so only those in some stretches show. The prop itself stays as it is.
  */
 export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
+  // what the ground has a pool under
+  if (
+    STREWN.has(p.kind) &&
+    climateAtIndex(map, y * map.w + x) === Biome.Taiga &&
+    map.terrain[y * map.w + x] === Terrain.Grass &&
+    TAIGA_PLACES.wet!(x + p.ox + map.originX, y + p.oy + map.originY)
+  )
+    return true;
   if (!STREWN.has(p.kind) || map.terrain[y * map.w + x] === Terrain.Forest) return false;
   const wx = x + map.originX,
     wy = y + map.originY,

@@ -2,8 +2,11 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import type { AtlasRegistry } from '../../engine/atlas';
 import { generateMap } from '../../world/mapgen';
-import { ColdAir, MAX_HUTS, MAX_WISPS, mistAt } from './coldAir';
-import { placeAt } from './places';
+import atlasFile from '../../../public/assets/land_taiga.json';
+import { Biome, climateAtIndex } from '../../world/tiles';
+import { isTree } from '../assetScale';
+import { ColdAir, MAX_HUTS, MAX_WISPS, coldPicture, mistAt } from './coldAir';
+import { coldBy, placeAt } from './places';
 
 const atlas = {
   has: () => true,
@@ -51,8 +54,30 @@ describe('the air of the cold country', () => {
     for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) if (mistAt(map, x, y)) misty++;
     expect(misty).toBeGreaterThan(MAX_WISPS);
     for (let k = 0; k < 20; k++) a.update(0.5, true, view, { tile: { x: 1, y: 0 }, strength: 0.5 });
-    expect(objects.children.length).toBeLessThanOrEqual(MAX_HUTS * 7 + MAX_WISPS * 3);
+    expect(objects.children.length).toBeLessThanOrEqual(MAX_HUTS * 7 + MAX_WISPS * 2);
     built.air.update(1, true, view, undefined);
     expect(seen(built.objects)).toEqual([]);
+  });
+});
+
+describe('what stands in the cold country', () => {
+  it('has a picture of its own for every tree the map set there, and none where it is mild', () => {
+    const map = generateMap(31337, { w: 96, h: 96 }),
+      frames: Record<string, unknown> = atlasFile.frames;
+    let cold = 0;
+    for (const [i, list] of map.props)
+      for (const p of list) {
+        const x = i % map.w,
+          y = Math.floor(i / map.w),
+          own = coldPicture(map, x, y, p);
+        if (own) expect(frames).toHaveProperty([own.key]);
+        const taiga = climateAtIndex(map, i) === Biome.Taiga;
+        if (taiga && isTree(p.kind) && p.kind !== 'palm') {
+          cold++;
+          expect(own, p.kind).not.toBeNull();
+        }
+        if (!taiga && !coldBy(map, x, y)) expect(own).toBeNull();
+      }
+    expect(cold).toBeGreaterThan(100);
   });
 });

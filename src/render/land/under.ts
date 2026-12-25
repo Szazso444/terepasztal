@@ -19,6 +19,8 @@ export interface UnderTone {
   cover: number;
   /** the blades round a foot */
   blades: number;
+  /** the share of the feet that have none, 0 when left out: snow or moss lies up to the trunk */
+  bare?: number;
 }
 export type UnderBook = Readonly<Record<Season, UnderTone>>;
 
@@ -31,10 +33,10 @@ export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
     winter: { pool: 0x6b7350, cover: 0.42, blades: 0xb7a676 },
   },
   [Biome.Taiga]: {
-    spring: { pool: 0x34402c, cover: 0.55, blades: 0x9a8c54 },
-    summer: { pool: 0x26382e, cover: 0.55, blades: 0x6f8656 },
-    autumn: { pool: 0x3a3626, cover: 0.52, blades: 0xa08a4c },
-    winter: { pool: 0x7f97bd, cover: 0.45, blades: 0xb09c70 },
+    spring: { pool: 0x34402c, cover: 0.55, blades: 0x7d7a50, bare: 0.4 },
+    summer: { pool: 0x26382e, cover: 0.55, blades: 0x617a52, bare: 0.4 },
+    autumn: { pool: 0x3a3626, cover: 0.52, blades: 0x7c6c42, bare: 0.5 },
+    winter: { pool: 0x7f97bd, cover: 0.45, blades: 0xa8a08c, bare: 0.8 },
   },
 };
 
@@ -63,7 +65,7 @@ const ROOTED: readonly Foot[] = [
   },
   { of: /^land_taiga\/(spruce|larch|scratched|deadtree)/, pool: 1.15, blades: 0.5 },
   { of: /^land_taiga\/(hut|cache)/, pool: 1.25, blades: 0 },
-  { of: /^land_taiga\/(boulders|slab_split|root_plate)/, pool: 1.2, blades: 0.95, skirt: true },
+  { of: /^land_taiga\/(boulders|slab_|root_plate)/, pool: 1.2, blades: 0.95, skirt: true },
   { of: /^land_plains\/hedge/, pool: 1.05, blades: 0 },
   { of: /^dressing\/hay(stack|_rick)/, pool: 1.5, blades: 1, skirt: true },
   { of: /^dressing\/(shepherd_hut|beehives)/, pool: 1.2, blades: 0 },
@@ -156,7 +158,7 @@ export function underOf(
       ...{ sx: roll(5) < 0.5 ? -k : k, sy: k },
     });
   }
-  if (foot.blades) {
+  if (foot.blades && roll(8) >= (tone.bare ?? 0)) {
     const [name, wide] = foot.skirt ? ['skirt', SKIRT] : ['collar', COLLAR],
       k = (width * foot.blades) / wide,
       // small ones are not flattened to a line

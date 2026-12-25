@@ -61,7 +61,7 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
-import { ColdAir, coldPicture, hidesAt } from './land/coldAir';
+import { ColdAir, coldPicture, drowned, hidesAt } from './land/coldAir';
 import { fieldTree } from './land/fieldTrees';
 import { lonely, placeNear } from './land/places';
 import { Undergrowth } from './land/undergrowth';
@@ -435,6 +435,7 @@ export class WorldRenderer {
   /** the birds and the wild animals */
   readonly wildlife: Wildlife;
   private readonly coldAir: ColdAir;
+  private nightNow = 0;
   /** the puddles the rain leaves */
   readonly puddles: Puddles;
   /** tumbleweeds and drifting sand */
@@ -1618,6 +1619,7 @@ export class WorldRenderer {
     // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
     if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
     if (this.banks?.ready && lonely(this.map, x, y, p)) OFF_GROUND.add(s);
+    if (drowned(this.map, x, y, p)) OFF_GROUND.add(s);
     s.cullable = true;
     s.tint = this.propTint;
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
@@ -1887,7 +1889,13 @@ export class WorldRenderer {
     this.undergrowth?.update();
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
     if (this.view)
-      this.coldAir.update(this.movingWater ? dt : 0, this.waterLife > 0, this.view, this.wind);
+      this.coldAir.update(
+        this.movingWater ? dt : 0,
+        this.waterLife > 0,
+        this.view,
+        this.wind,
+        this.nightNow,
+      );
     this.banks.floaters.update(
       this.paused ? 0 : dt,
       dt,
@@ -4208,6 +4216,7 @@ export class WorldRenderer {
     if (this.water) this.forWater.night = night;
     this.dressing.setNight?.(night);
     this.banks.setNight(night);
+    this.nightNow = night;
     for (const [id, pool] of this.lightPools) {
       const owner = this.structures.get(id);
       pool.alpha = night * 0.34;

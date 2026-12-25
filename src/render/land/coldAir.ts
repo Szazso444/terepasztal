@@ -13,20 +13,64 @@ import { swells } from './ground';
 import { wetAt } from './taiga';
 import { isTree } from '../assetScale';
 import type { BankContext } from '../riverBank';
-import { placeAt, placesFor } from './places';
+import { coldBy, placeAt, placesFor } from './places';
 
-/** The picture of a stone the map set on tile (x, y), where that is in the cold country, or null. */
+type Choice = readonly [id: string, share: number, low: number, high: number];
+const STONE: readonly Choice[] = [
+    ['boulders', 0.34, 0.5, 0.95],
+    ['boulders_low', 0.6, 0.55, 1],
+    ['boulders_sunk', 0.82, 0.6, 1.05],
+    ['slab_low', 0.93, 0.5, 0.9],
+    ['slab_split', 1, 0.5, 0.8],
+  ],
+  CONIFER: readonly Choice[] = [
+    ['spruce_tall', 0.26, 0.72, 1.02],
+    ['spruce_slim', 0.46, 0.7, 1],
+    ['spruce_old', 0.7, 0.68, 0.98],
+    ['spruce_bent', 0.82, 0.75, 1],
+    ['spruce_young', 0.93, 0.8, 1.1],
+    ['larch_slim', 1, 0.75, 0.95],
+  ],
+  LARCHES: readonly Choice[] = [
+    ['larch_thin', 0.4, 0.75, 1],
+    ['larch_slim', 0.75, 0.75, 1],
+    ['larch_young', 1, 0.8, 1.1],
+  ],
+  // the broad trees of milder land do not grow here: what is left is stunted, or dead
+  STUNTED: readonly Choice[] = [
+    ['spruce_bent', 0.35, 0.7, 0.9],
+    ['deadtree', 0.55, 0.7, 0.95],
+    ['larch_young', 0.8, 0.85, 1.1],
+    ['spruce_young', 1, 0.85, 1.15],
+  ],
+  SHRUB: readonly Choice[] = [
+    ['birch_dwarf', 0.45, 0.75, 1.15],
+    ['bilberry_low', 0.7, 0.6, 1],
+    ['heather_low', 0.85, 0.7, 1],
+    ['hummock', 1, 0.6, 0.95],
+  ];
+const COLD_PROPS: Readonly<Partial<Record<PropInstance['kind'], readonly Choice[]>>> = {
+  ...{ boulder: STONE, rock: STONE, pine: CONIFER, spruce: CONIFER, larch: LARCHES },
+  ...{ tree: STUNTED, oak: STUNTED, birch: STUNTED, beech: STUNTED, maple: STUNTED },
+  ...{ poplar: STUNTED, willow: STUNTED, apple: STUNTED, deadtree: [['deadtree', 1, 0.75, 1.1]] },
+  bush: SHRUB,
+};
+/**
+ * The picture a tree, a bush or a stone of the map's own has in the cold country, and where that
+ * country's ground reaches out over the grassland's edge; null for the one it has anywhere.
+ */
 export function coldPicture(map: GameMap, x: number, y: number, p: PropInstance) {
-  if (p.kind !== 'boulder' && p.kind !== 'rock') return null;
-  if (climateAtIndex(map, y * map.w + x) !== Biome.Taiga) return null;
-  const r = hash2(
-    Math.round((x + map.originX + p.ox) * 16),
-    Math.round((y + map.originY + p.oy) * 16),
-    map.seed + 3121,
-  );
+  const list = COLD_PROPS[p.kind];
+  if (!list) return null;
+  const climate: number = climateAtIndex(map, y * map.w + x);
+  if (climate !== Biome.Taiga && !(climate === Biome.Plains && coldBy(map, x, y))) return null;
+  const a = Math.round((x + map.originX + p.ox) * 16),
+    b = Math.round((y + map.originY + p.oy) * 16),
+    r = hash2(a, b, map.seed + 3121),
+    [id, , low, high] = list.find((c) => r < c[1]) ?? list[list.length - 1];
   return {
-    key: r < 0.72 ? 'land_taiga/boulders' : 'land_taiga/slab_split',
-    scale: 0.55 + 0.4 * ((r * 7) % 1),
+    key: `land_taiga/${id}`,
+    scale: low + (high - low) * hash2(b, a, map.seed + 3123),
   };
 }
 
@@ -73,6 +117,13 @@ export function overTint(a: number, b: number) {
   return out;
 }
 
+/** Whether a tree of the map's own has its foot in a pool of the cold country's ground: it is not drawn. */
+export const drowned = (map: GameMap, x: number, y: number, p: PropInstance) =>
+  isTree(p.kind) &&
+  climateAtIndex(map, y * map.w + x) === Biome.Taiga &&
+  map.terrain[y * map.w + x] === Terrain.Grass &&
+  wetAt(x + p.ox + map.originX, y + p.oy + map.originY);
+
 export interface ColdHost {
   atlas: AtlasRegistry;
   map: GameMap;
@@ -100,18 +151,19 @@ const CHIMNEY = { x: 11, y: -23 },
   LIFE = 6.5;
 /** How many huts and wisps of mist are drawn at most. */
 export const MAX_HUTS = 3,
-  MAX_WISPS = 12;
+  MAX_WISPS = 20;
 /** Seconds between two looks at what is in view, and a wisp's drift to and fro (s). */
 const LOOK = 0.6,
-  DRIFT = 26;
+  DRIFT = 44,
+  WISP = 2;
 
-/** Whether mist hangs over tile (x, y): in the deep hollows, one tile in a few. */
+/** Whether mist lies over tile (x, y): in the deep hollows, close enough to run into one layer. */
 export function mistAt(map: GameMap, x: number, y: number) {
   const i = y * map.w + x;
   if (climateAtIndex(map, i) !== Biome.Taiga || map.terrain[i] !== Terrain.Grass) return false;
   const wx = x + map.originX,
     wy = y + map.originY;
-  return hash2(wx, wy, map.seed + 3109) < 0.22 && swells(wx, wy).form < -0.38;
+  return hash2(wx, wy, map.seed + 3109) < 0.34 && swells(wx, wy).form < -0.38;
 }
 
 interface Spot {
@@ -172,7 +224,7 @@ export class ColdAir {
           this.set(this.huts[huts++], y * map.w + x, surface(x, y));
         }
         if (wisps < MAX_WISPS && mistAt(map, x, y) && clear(x, y)) {
-          this.spots(this.wisps, wisps + 1, 3, 'land_taiga/mist');
+          this.spots(this.wisps, wisps + 1, WISP, 'land_taiga/mist');
           this.set(this.wisps[wisps++], y * map.w + x, surface(x, y));
         }
       }
@@ -192,7 +244,7 @@ export class ColdAir {
   }
 
   /** `dt` seconds on (0: it hangs still); `near` false hides it in the far view. */
-  update(dt: number, near: boolean, view: View, wind: Wind | undefined) {
+  update(dt: number, near: boolean, view: View, wind: Wind | undefined, night = 0) {
     this.clock += dt;
     this.since += dt || 0.016;
     if (near && this.since >= LOOK) {
@@ -222,19 +274,20 @@ export class ColdAir {
         s.scale.set(0.2 + 0.62 * t);
         s.alpha = 0.85 * Math.min(1, t * 9) * (1 - t) ** 1.3;
       }
+    // it gathers as the day goes and is gone by the light of the next
+    const lies = Math.max(0, Math.min(1, night / 0.6));
     for (const m of this.wisps)
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < WISP; k++) {
         const s = m.sprites[k];
-        s.visible = near && m.key >= 0;
+        s.visible = near && m.key >= 0 && lies > 0.02;
         if (!s.visible) continue;
-        const t = ((this.clock + m.phase) / DRIFT + k / 3) % 1,
-          fade = Math.sin(t * Math.PI);
+        const t = ((this.clock + m.phase) / DRIFT + k / WISP) % 1;
         s.position.set(
-          m.x + (t - 0.5) * (30 + 50 * force) * (dx < 0 ? -1 : 1),
-          m.y - 6 + (k - 1) * 6 + Math.sin(t * 4 + m.phase) * 2,
+          m.x + (t - 0.5) * (40 + 60 * force) * (dx < 0 ? -1 : 1),
+          m.y - 4 + (k - 0.5) * 5,
         );
-        s.scale.set(0.9 + 0.25 * k + 0.3 * t, 0.7 + 0.15 * k);
-        s.alpha = 0.5 * fade;
+        s.scale.set(2.6 + 0.5 * k, 1.15 + 0.25 * k);
+        s.alpha = 0.34 * lies * Math.sin(t * Math.PI);
       }
   }
 }

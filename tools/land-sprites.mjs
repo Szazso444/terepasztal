@@ -30,6 +30,9 @@
  * `"variants"` makes more plants out of a painted one (`variantOf`), `"trodden"` bare earth and paths
  * round a place (`troddenOf`).
  *
+ * `"sun"` lights plants from the upper left (`sunOn`), `"snow"` makes heaps of old snow (`snowOf`),
+ * `"mist"` a wisp of it (`mistOf`).
+ *
  * Then: a line `{ name: 'land_<biome>', generate: emptyAtlas }` in src/art/index.ts, and the pieces
  * by `land_<biome>/<id>` in src/render/land/places/<biome>.ts. The season comes over a picture by
  * its name (PLANTS, src/render/seasonCoat.ts).
@@ -163,7 +166,7 @@ export function variantOf(
   items,
   group,
   id,
-  { of, wide = 1, high = 1, tone = [1, 1, 1], lean = 0 },
+  { of, wide = 1, high = 1, tone = [1, 1, 1], lean = 0, sunk = 0 },
 ) {
   return ['', '_shade'].flatMap((suffix) => {
     const f = items.find((q) => q.key === `${group}/${of}${suffix}`);
@@ -199,6 +202,18 @@ export function variantOf(
           sum[3] += a;
         }
         if (sum[3] < 1) continue;
+        // its foot is in the ground: cut off along a ragged line, moss grown up to it
+        const deep = sunk
+          ? y -
+            (ay + (0.5 - sunk) * ay - 5 * Math.abs(x / png.width - 0.5)) -
+            (noise(x, 3, 9, 31) - 0.5) * 16
+          : -99;
+        if (deep > 0) {
+          if (deep > 7) continue;
+          sum[0] = 62 * sum[3];
+          sum[1] = (92 - 6 * deep) * sum[3];
+          sum[2] = 60 * sum[3];
+        }
         const k = (y * png.width + x) * 4;
         for (let c = 0; c < 3; c++)
           png.data[k + c] = Math.min(255, Math.round((sum[c] / sum[3]) * (suffix ? 1 : tone[c])));
@@ -286,6 +301,81 @@ export function troddenOf(group, id, { paths, dark = [], size }) {
   return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
 }
 
+/**
+ * The sun over the painted plants: their upper left warmer and lighter, their foot darker and cool,
+ * so that a grove has a lit side as the ground has.
+ */
+export function sunOn({ png, ay }, much = 1) {
+  const { width: w, height: h, data } = png;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4;
+      if (data[k + 3] < 90) continue;
+      const up = Math.max(0, Math.min(1, (ay - y) / Math.max(1, ay - PAD))),
+        left = 1 - x / w,
+        t = 0.95 * up + 0.75 * left - 0.72,
+        lit = Math.max(0, t) * much,
+        dim = Math.max(0, -t) * much;
+      data[k] = Math.min(235, data[k] * (1 + 0.62 * lit - 0.62 * dim));
+      data[k + 1] = Math.min(235, data[k + 1] * (1 + 0.5 * lit - 0.5 * dim));
+      data[k + 2] = Math.min(225, data[k + 2] * (1 + 0.12 * lit - 0.28 * dim));
+    }
+}
+
+/**
+ * Old snow, `wide` x `high` world px: a sunk crusted heap with a thick lower edge, dirt and needles on
+ * it, thin and glassy where it melts, the ground wet round it.
+ */
+export function snowOf(group, id, [wide, high, seed]) {
+  const w = wide * RESOLUTION,
+    h = high * RESOLUTION,
+    png = new PNG({ width: w, height: h }),
+    thick = 6,
+    // above 0 on the snow
+    on = (x, y) => {
+      const u = ((x + 0.5) / w - 0.5) * 3.1,
+        v = ((y + 0.5) / h - 0.5) * 3.3;
+      return (
+        1 -
+        Math.hypot(u, v) +
+        (noise(x, y * 1.7, 30, seed) - 0.5) * 0.8 +
+        (noise(x, y * 1.8, 9, seed + 1) - 0.5) * 0.42 +
+        (noise(x, y * 1.8, 4, seed + 3) - 0.5) * 0.22
+      );
+    };
+  png.data.fill(0);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4,
+        f = on(x, y);
+      if (f > 0) {
+        // blue hollows, a lit back, a grey crust that breaks up toward the rim
+        const slope = on(x + 5, y + 3) - on(x - 5, y - 3),
+          crust = noise(x, y * 1.8, 7, seed + 2),
+          dirt = Math.max(0, 0.4 - f) * 1.7 + (crust > 0.72 ? 0.2 : 0),
+          light = 0.9 + 0.5 * Math.max(-0.3, Math.min(0.2, slope)) + 0.1 * (crust - 0.5);
+        let c = [206, 213, 218];
+        if (lot(x >> 1, y >> 1, seed) > 0.994 - 0.04 * dirt) c = [152, 142, 126];
+        const grime = [142, 132, 116];
+        c = c.map((q, i) => Math.min(220, (q + (grime[i] - q) * Math.min(0.75, dirt)) * light));
+        // it melts thin at its rim: the wet ground shows through
+        const melt = Math.max(0, Math.min(1, f / 0.09));
+        c = c.map((q, i) => q * (0.45 + 0.55 * melt) + [40, 44, 40][i] * 0.55 * (1 - melt));
+        png.data.set([...c.map(Math.round), 255], k);
+        continue;
+      }
+      // the thickness of it, in shade, below its edge; then wet dark ground
+      let deep = 0;
+      for (let d = 1; d <= thick && !deep; d++) if (on(x, y - d) > 0) deep = d;
+      if (deep) {
+        const q = 1 - deep / (thick * 1.5);
+        png.data.set([92 + 52 * q, 108 + 50 * q, 126 + 48 * q, 255].map(Math.round), k);
+      } else if (f > -0.5)
+        png.data.set([30, 32, 30, Math.round(150 * Math.min(1, (f + 0.5) * 2.2))], k);
+    }
+  return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
+}
+
 /** A wisp of mist `wide` x `high` world px: cool white, thick in its middle, with no edge anywhere. */
 export function mistOf(group, id, [wide, high]) {
   const w = wide * RESOLUTION,
@@ -321,6 +411,8 @@ export function run(
       variants = {},
       trodden = {},
       mist = {},
+      snow = {},
+      sun = {},
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const items = sheets.flatMap(({ file, cells, boxes, pieces }) => {
     if (!boxes) return framesOf(join(dir, file), cells, pieces, group, biome);
@@ -340,6 +432,12 @@ export function run(
         of,
       ),
     );
+  for (const [id, much] of Object.entries(sun)) {
+    const f = items.find((q) => q.key === `${group}/${id}`);
+    sunOn(f, much);
+    f.png = capPng(f.png).png;
+  }
+  for (const [id, size] of Object.entries(snow)) items.push(snowOf(group, id, size));
   for (const [id, of] of Object.entries(variants)) items.push(...variantOf(items, group, id, of));
   for (const [id, of] of Object.entries(trodden)) items.push(troddenOf(group, id, of));
   for (const [id, size] of Object.entries(mist)) items.push(mistOf(group, id, size));

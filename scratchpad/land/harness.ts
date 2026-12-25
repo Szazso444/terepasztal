@@ -15,6 +15,7 @@ import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
 import * as under from '@src/render/land/under';
+import * as coldAir from '@src/render/land/coldAir';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
@@ -329,6 +330,11 @@ async function picture(args: string[]) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
           const palm = p.kind === 'palm',
             field = (fieldTrees as Any).fieldTree?.(map, x, y, p);
+          const cold = (coldAir as Any).coldPicture?.(map, x, y, p);
+          if (cold) {
+            things.push({ key: cold.key, x: x + p.ox, y: y + p.oy, s: cold.scale });
+            continue;
+          }
           if (field) {
             things.push({ key: field.key, x: x + p.ox, y: y + p.oy, s: field.sy });
             continue;
