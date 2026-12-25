@@ -3,6 +3,7 @@
  * is a thin quad (butt ends) so a chunk's tufts become one mesh per colour group built from typed
  * arrays, instead of a Graphics path that keeps every command as a JS object. Pure, no Pixi.
  */
+import { hash2 } from '../engine/rng';
 import { Material } from './landscapeModel';
 
 /** Stroke width of a tuft blade in world pixels. */
@@ -26,7 +27,7 @@ export const TALL_FROM = 2;
  * ground of the north the meadow's yellow strokes looked like marks laid over the map.
  */
 export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number, number]])[] = [
-  [Material.Grass, [172, 175, 84]],
+  [Material.Grass, [152, 162, 70]],
   [Material.Forest, [131, 145, 70]],
   [Material.Taiga, [139, 157, 116]],
   [Material.Swamp, [128, 144, 88]],
@@ -73,11 +74,18 @@ export function buildTuftMeshes(
       if (grass[i + 3] !== ground) continue;
       const sx = grass[i],
         sy = grass[i + 1],
-        length = grass[i + 2];
-      for (const [bx0, bx1, share] of TUFT_BLADES) {
-        const x0 = sx + bx0,
+        length = grass[i + 2],
+        // no two tufts alike: turned about, leaning, one blade or another short
+        own = hash2(Math.round((sx + left) * 4), Math.round((sy + top) * 4), 4703),
+        turn = own < 0.5 ? -1 : 1,
+        lean = ((own * 7) % 1) - 0.4,
+        wide = 0.7 + 0.8 * ((own * 13) % 1);
+      let blade = 0;
+      for (const [bx0, bx1, full] of TUFT_BLADES) {
+        const share = full * (0.35 + 0.65 * ((own * 29 + 0.37 * blade++) % 1)),
+          x0 = sx + bx0 * turn * wide,
           y0 = sy,
-          x1 = sx + bx1,
+          x1 = sx + bx1 * turn * wide + lean * length * share,
           y1 = sy - length * share;
         const dx = x1 - x0,
           dy = y1 - y0;

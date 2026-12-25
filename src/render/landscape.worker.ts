@@ -436,9 +436,12 @@ self.onmessage = async (event: MessageEvent) => {
           const dryBeach = beach > 0 ? Math.min(beach, sand) * beachSnow(shore, tx, ty, wx, wy) : 0;
           // it lies in the hollows first, and long blades stand out of it
           const lie = open > 0 ? land.form() * open : 0,
-            cover = winterSnow(wx, wy, winter, lie);
+            // its edge breaks up over the grass as every edge of the land does
+            torn = open > 0 ? land.breaks() * open : 0,
+            cover = winterSnow(wx, wy, winter, lie, torn);
           // it has a thickness: its far edge throws a shade on the ground
-          if (cover < 0.99) edge = Math.max(0, winterSnow(wx - 0.07, wy, winter, lie) - cover);
+          if (cover < 0.99)
+            edge = Math.max(0, winterSnow(wx - 0.08, wy, winter, lie, torn) - cover);
           fallen =
             cover *
             (1 - sand + dryBeach) *
@@ -931,7 +934,7 @@ let snowed = 0;
 const SNOW_CAP = [220, 225, 228];
 /** How much of red, green and blue the snow's own hollows lose, and the ground at its far edge. */
 const SNOW_SHADE = [0.2, 0.14, 0.05],
-  EDGE_SHADE = [0.32, 0.27, 0.16];
+  EDGE_SHADE = [0.4, 0.34, 0.2];
 /**
  * Ice lies high, where the height light lifts it by a quarter: its texture keeps under the cap, a
  * cool green-blue, as the art demo has it. Snow takes its light from snowChannelLight instead.
@@ -945,13 +948,13 @@ const WINTER_GRASS = [1.1, 1.0, 0.72];
  * How much of the ground at world point (wx, wy) winter's snow covers when it covers the share
  * `cover` of all ground: drifts some two tiles wide with ragged, soft edges.
  */
-function winterSnow(wx: number, wy: number, cover: number, form = 0) {
+function winterSnow(wx: number, wy: number, cover: number, form = 0, torn = 0) {
   const n =
     surfaceNoise(wx * 0.42, wy * 0.42, 651) * 0.5 +
     surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.32 +
     surfaceNoise(wx * 7, wy * 7, 655) * 0.18;
   // the noise gathers round its middle
-  return unit((cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form) / 0.07);
+  return unit((cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form - 0.075 * torn) / (torn ? 0.03 : 0.07));
 }
 /** How much of the snow stays on a beach at (tx, ty): none where the water reaches, all inland. */
 function beachSnow(shore: Shore, tx: number, ty: number, wx: number, wy: number) {

@@ -22,19 +22,42 @@ defineStroke('seeding', [9, 17, 12, 3], (pen, roll, s) => {
     if (roll() < 0.62) pen.oval(x + lean, y - high, 0.75 * s, 1.8 * s, 0.8, 0.5, 0.35, 1, 1);
   }
 });
-/** A clump in full flower: heads close together over a little green. */
-defineStroke('bloom', [9, 8, 9, 3], (pen, roll, s) => {
-  pen.shade(0.4 * s, 0.6 * s, 6.4 * s, 2 * s, 0.5);
-  for (let i = 0; i < 6; i++) {
-    const x = (roll() - 0.5) * 11 * s;
-    pen.blade(x, 0.6 * s, x + (roll() - 0.5) * 2 * s, -3.4 * s, 1.3 * s, 0.1, 0.6);
+/** A clump in flower: heads of two sizes on stems, a dark eye in each, over leaves and bare stalks. */
+defineStroke('bloom', [9, 11, 9, 3], (pen, roll, s) => {
+  pen.shade(0.4 * s, 0.6 * s, 6.4 * s, 2 * s, 0.55);
+  for (let i = 0; i < 9; i++) {
+    const x = (roll() - 0.5) * 12 * s,
+      y = (roll() - 0.4) * 2.4 * s;
+    pen.blade(x, y, x + (roll() - 0.5) * 3 * s, y - (2 + roll() * 2.6) * s, 1.4 * s, 0.05, 0.75);
   }
-  for (let i = 0; i < 15; i++) {
-    const x = (roll() - 0.5) * 13 * s,
-      y = ((i / 14 - 0.62) * 5.4 - roll() * 1.6) * s,
-      r = (0.75 + roll() * 0.55) * s;
-    pen.oval(x + 0.3 * s, y + 0.55 * s, r, r * 0.7, 0.12, 0, 0, 0, 0.8);
-    pen.oval(x, y, r, r * 0.8, 0.55 + 0.4 * roll(), 0.5, 0, 1, 1);
+  for (let i = 0; i < 8; i++) {
+    const x = (roll() - 0.5) * 12.5 * s,
+      y = ((i / 7 - 0.7) * 4.2 + 1) * s,
+      high = (2.6 + roll() * 3) * s,
+      r = (0.95 + roll() * 0.65) * s,
+      to = x + (roll() - 0.4) * 1.4 * s;
+    pen.blade(x, y, to, y - high, 0.8 * s, 0.1, 0.45);
+    pen.oval(to + 0.25 * s, y - high + 0.45 * s, r, r * 0.72, 0.1, 0, 0, 0, 0.8);
+    pen.oval(to, y - high, r, r * 0.78, 0.62 + 0.3 * roll(), 0.6, 0, 1, 1);
+    pen.oval(to + 0.1 * s, y - high + 0.05 * s, r * 0.34, r * 0.26, 0, 0, 0, 0.35, 1);
+  }
+});
+/** A few daisies: leaves close to the ground, thin stems, pale heads. */
+defineStroke('daisies', [9, 10, 9, 3], (pen, roll, s) => {
+  pen.shade(0.4 * s, 0.6 * s, 5.4 * s, 1.7 * s, 0.5);
+  for (let i = 0; i < 9; i++) {
+    const x = (roll() - 0.5) * 10 * s;
+    pen.blade(x, 0.8 * s, x + (roll() - 0.5) * 4 * s, -(1.4 + roll() * 2) * s, 1.5 * s, 0.1, 0.7);
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = (roll() - 0.5) * 10 * s,
+      y = (i / 4 - 0.5) * 2.6 * s,
+      high = (3.4 + roll() * 3) * s,
+      to = x + (roll() - 0.4) * 1.8 * s,
+      r = (0.7 + roll() * 0.4) * s;
+    pen.blade(x, y, to, y - high, 0.85 * s, 0, 0.35);
+    pen.oval(to, y - high, r, r * 0.7, 0.72, 0.5, 0, 1, 1);
+    pen.oval(to, y - high, r * 0.3, r * 0.22, 0.1, 0, 0, 0.3, 1);
   }
 });
 /** Spires of flowers: sage, lupin. */
@@ -143,6 +166,13 @@ function rowAt(s: Spot) {
     Math.cos(v * Math.PI * 2) * 0.7 - 0.12 + (surfaceNoise(s.wx * 0.9, s.wy * 0.9, 5449) - 0.5),
   );
 }
+/**
+ * How far the edge of a broad ground strays from the form's own lines, which run straight for tiles on
+ * end: bays and headlands of two sizes.
+ */
+const wander = (s: Spot, own: number) =>
+  (surfaceNoise(s.wx / 2.1 + own, s.wy / 2.1 - own, s.seed + 5461) - 0.5) * 1.15 +
+  (surfaceNoise(s.wx / 0.8 - own, s.wy / 0.8 + own, s.seed + 5463) - 0.5) * 0.6;
 /** What grows only on open, level grassland: how much of the point is that, below 0 where it is not. */
 const open = (s: Spot) => Math.min(s.grass * 4 - 2.4, s.calm * 3 - 1.2, 1);
 
@@ -183,7 +213,7 @@ export const plains: LandBook = (season) => {
         ],
         finds: [
           { shape: 'tuft', share: 0.12, ramp: LUSH, size: [0.7, 1], gather: 3.4 },
-          { shape: 'flowers', share: stray, ramp: heads([240, 236, 216]), gather: 4.5 },
+          { shape: 'daisies', share: stray, ramp: heads([240, 236, 216]), gather: 4.5 },
         ],
       },
       {
@@ -193,7 +223,7 @@ export const plains: LandBook = (season) => {
         grain: 0.5,
         blades: 0.12,
         lies: (s) =>
-          s.form * 1.9 + s.small * 0.3 + s.sand * 1.5 - s.wood * 1.4 - s.cold * 1.6 - 0.95,
+          s.form * 1.9 + wander(s, 3.7) + s.sand * 1.5 - s.wood * 1.4 - s.cold * 1.6 - 0.95,
         rim: 0.7,
         body: [
           { shape: 'sward', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
@@ -214,7 +244,7 @@ export const plains: LandBook = (season) => {
         long: 1.4,
         lies: (s) =>
           -s.form * 2 +
-          s.small * 0.2 +
+          wander(s, 9.1) +
           s.water * 1.1 +
           s.marsh * 1.2 +
           s.wood * 1.3 +
@@ -228,7 +258,7 @@ export const plains: LandBook = (season) => {
         ],
         finds: [
           { shape: 'tuft', share: 0.26, ramp: LUSH, size: [0.8, 1.15], gather: 2.6 },
-          { shape: 'flowers', share: stray, ramp: heads([238, 214, 92]), gather: 3.4 },
+          { shape: 'daisies', share: stray, ramp: heads([238, 214, 92]), gather: 3.4 },
           { shape: 'leaves', share: 0.16, ramp: DOCK, size: [0.9, 1.2], gather: 2.4 },
         ],
       },
@@ -252,7 +282,7 @@ export const plains: LandBook = (season) => {
         ],
         finds: [
           { shape: 'tuft', share: 0.07, ramp: LUSH, size: [0.6, 0.8], gather: 2 },
-          { shape: 'flowers', share: stray * 1.4, ramp: heads([238, 232, 214]), gather: 2.6 },
+          { shape: 'daisies', share: stray * 1.4, ramp: heads([238, 232, 214]), gather: 2.6 },
         ],
       },
       {

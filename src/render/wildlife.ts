@@ -11,6 +11,7 @@ import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdF
 import {
   FRIGHT_RADIUS,
   HOME_CELL,
+  PAINTED,
   WALK_SLOPE,
   apart,
   groundAt,
@@ -39,6 +40,8 @@ export const MAX_WILD = 32;
 const FLEE_LIMIT = 9;
 
 export interface WildGround {
+  /** people have set something up close by: a hut, a fold, a fire. No wild animal goes there */
+  people?(x: number, y: number): boolean;
   /** nothing on the tile: no track, road, building, field or landmark, and the land is known */
   clear(x: number, y: number): boolean;
   /** a town's tile */
@@ -178,6 +181,7 @@ export class Wildlife {
     return (
       walkable(this.land, kind, tx, ty) &&
       this.ground.clear(tx, ty) &&
+      !this.ground.people?.(tx, ty) &&
       (kind === 'ducks' || this.level(x - this.land.originX, y - this.land.originY))
     );
   }
@@ -649,6 +653,21 @@ export class Wildlife {
     return wader && a.act === 'lie' ? 'up' : a.act;
   }
 
+  /**
+   * An animal painted in one stance: it stands in it, rises and falls a little as it goes, and is
+   * mirrored to look the other way (the picture looks left).
+   */
+  private showPainted(a: Animal, key: string) {
+    if (key !== a.shown) {
+      const f = this.atlas.get(key);
+      a.s.texture = f.texture;
+      a.s.anchor.set(f.anchorX, f.anchorY);
+      a.shown = key;
+    }
+    a.s.scale.x = Math.abs(a.s.scale.x) * (a.facing === 'r' ? -1 : 1);
+    return a.x !== a.tx || a.y !== a.ty ? Math.abs(Math.sin(a.age * 9)) * 0.9 : 0;
+  }
+
   private show(g: Group, a: Animal, alpha: number) {
     const x = a.x - this.land.originX,
       y = a.y - this.land.originY,
@@ -659,8 +678,14 @@ export class Wildlife {
     if (!ok) return;
     const wings = a.air > 1 ? WINGS[a.who] : undefined,
       wx = (x - y) * (TILE_W / 2),
-      wy = (x + y) * (TILE_H / 2) + this.ground.elevation(x, y) - a.air;
-    if (wings) {
+      painted = this.atlas.has('land_forest/stag') ? PAINTED[a.who] : undefined;
+    let wy = (x + y) * (TILE_H / 2) + this.ground.elevation(x, y) - a.air;
+    if (painted === null) {
+      a.s.visible = false;
+      return;
+    }
+    if (painted) wy -= this.showPainted(a, painted);
+    else if (wings) {
       let dx = a.tx - a.x,
         dy = a.ty - a.y;
       if (a.hop >= 0) {
