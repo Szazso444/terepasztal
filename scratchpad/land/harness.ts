@@ -340,13 +340,16 @@ async function picture(args: string[]) {
             s: isTree(p.kind) && !palm ? TREE_SCALE : 1,
           });
         }
-        for (const p of scatterFor(map, x, y, ctx))
+        for (const p of scatterFor(map, x, y, ctx)) {
+          if ((places as Any).lonely?.(map, x, y, p)) continue;
+          const field = (fieldTrees as Any).fieldTree?.(map, x, y, p);
           things.push({
-            key: `props/${p.kind}_${p.variant}`,
+            key: field?.key ?? `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
             y: y + p.oy,
-            s: isTree(p.kind) ? TREE_SCALE : 1,
+            s: field?.sy ?? (isTree(p.kind) ? TREE_SCALE : 1),
           });
+        }
         const laid: Any[] = [
           ...(onIsle(map, x, y)
             ? []

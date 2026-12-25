@@ -110,6 +110,32 @@ const MEADOW: Ramp = [
     [68, 106, 52],
     [126, 150, 72],
   ],
+  COOL: Ramp = [
+    [44, 64, 42],
+    [84, 104, 58],
+    [126, 142, 82],
+  ],
+  PAD: Ramp = [
+    [34, 52, 38],
+    [74, 100, 60],
+    [124, 148, 88],
+  ],
+  HEATH: Ramp = [
+    [26, 42, 34],
+    [54, 76, 52],
+    [96, 116, 78],
+  ],
+  HEATH_RED: Ramp = [
+    [50, 34, 30],
+    [104, 66, 46],
+    [150, 104, 66],
+  ],
+  HEATHER: Ramp = [
+    [38, 50, 38],
+    [74, 92, 56],
+    [112, 126, 78],
+    [156, 104, 142],
+  ],
   STONES: Ramp = [
     [86, 80, 66],
     [156, 146, 120],
@@ -223,7 +249,7 @@ export const plains: LandBook = (season) => {
         grain: 0.5,
         blades: 0.12,
         lies: (s) =>
-          s.form * 1.9 + wander(s, 3.7) + s.sand * 1.5 - s.wood * 1.4 - s.cold * 1.6 - 0.95,
+          s.form * 1.9 + wander(s, 3.7) + s.sand * 1.5 - s.wood * 1.4 - s.cold * 3.4 - 0.95,
         rim: 0.7,
         body: [
           { shape: 'sward', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
@@ -248,7 +274,7 @@ export const plains: LandBook = (season) => {
           s.water * 1.1 +
           s.marsh * 1.2 +
           s.wood * 1.3 +
-          s.cold * 1.3 -
+          s.cold * 0.3 -
           s.sand * 2 -
           0.6,
         body: [
@@ -298,6 +324,40 @@ export const plains: LandBook = (season) => {
           : [{ shape: 'sward', share: 0.4, ramp: SHORT, size: [0.5, 0.7] }],
       },
       {
+        // toward the cold country the green goes dull and dark, two tiles and more before it begins
+        surface: Material.Grass,
+        tone: autumn ? [112, 106, 60] : [92, 108, 58],
+        grain: 0.6,
+        blades: 0.1,
+        fray: 1.5,
+        rim: 0,
+        lies: (s) => s.cold * 6.5 - 0.75 + wander(s, 5.3) * 1.5,
+        body: [
+          { shape: 'sward', share: 0.4, ramp: COOL, size: [0.8, 1.2] },
+          { shape: 'sward', share: 0.16, ramp: MEADOW, size: [0.8, 1.1], gather: 1.2, cover: 0.8 },
+          { shape: 'moss', share: 0.12, ramp: PAD, size: [0.5, 0.8], gather: 1.8 },
+        ],
+        finds: [{ shape: 'tuft', share: 0.2, ramp: COOL, size: [0.8, 1.1], gather: 2 }],
+      },
+      {
+        // and its moss and heath come in, in pads that run together at the border
+        surface: Material.Grass,
+        tone: autumn ? [92, 76, 54] : [62, 82, 56],
+        grain: 0.7,
+        fray: 1.5,
+        rim: 0.5,
+        lies: (s) => s.cold * 5 - 1.3 + wander(s, 12.7) * 2.3,
+        body: [
+          { shape: 'moss', share: 0.34, ramp: PAD, size: [0.6, 1] },
+          { shape: 'leaves', share: 0.34, ramp: autumn ? HEATH_RED : HEATH, size: [0.6, 0.95] },
+          { shape: 'sward', share: 0.14, ramp: COOL, size: [0.7, 1] },
+        ],
+        finds: [
+          { shape: 'moss', share: 0.2, ramp: PAD, size: [1, 1.5], gather: 1.6 },
+          { shape: 'blossom', share: 0.05, ramp: HEATHER, size: [0.8, 1.1], gather: 2.2 },
+        ],
+      },
+      {
         // a meadow in flower, one kind to a meadow
         surface: Material.Grass,
         tone: autumn ? [150, 142, 60] : [104, 132, 54],
@@ -305,7 +365,7 @@ export const plains: LandBook = (season) => {
         blades: 0.1,
         fray: 1.3,
         rim: 0.4,
-        lies: (s) => Math.min(bloomAt(s.seed, s.wx, s.wy).deep * 3, open(s)),
+        lies: (s) => Math.min(bloomAt(s.seed, s.wx, s.wy).deep * 3, open(s), 1 - s.cold * 7),
         body: [
           ...bloom,
           { shape: 'sward', share: 0.2, ramp: autumn ? STRAW : LUSH, size: [0.8, 1.1] },
@@ -319,7 +379,7 @@ export const plains: LandBook = (season) => {
         blades: 1,
         long: 3.2,
         rim: 1.5,
-        lies: (s) => Math.min(tallAt(s.seed, s.wx, s.wy, s.form), open(s)),
+        lies: (s) => Math.min(tallAt(s.seed, s.wx, s.wy, s.form), open(s), 1 - s.cold * 6),
         body: [
           { shape: 'seeding', share: 0.62, ramp: tall, size: [0.7, 1] },
           { shape: 'sward', share: 0.2, ramp: tall, size: [0.9, 1.2] },

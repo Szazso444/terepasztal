@@ -259,13 +259,13 @@ export const PLAINS_PLACES: PlaceBook = {
       size: [0.9, 1.3],
       where: (s) => (s.wood ? 0.8 : 0),
     },
-    // stones at the foot of rock
+    // stones come down from rock, half sunk in the grass, a few heaps with none between
     {
-      of: ['banks/rock_s', 'banks/boulder', 'banks/pair', 'banks/stones_flower'],
-      mixed: true,
-      across: 5,
-      land: 0.4,
-      thick: 1.8,
+      of: ['land_plains/fieldstones'],
+      across: 3.2,
+      land: 0.16,
+      thick: 2.2,
+      size: [0.55, 1.15],
       where: (s) => (s.stone ? 1 : 0),
     },
   ],
