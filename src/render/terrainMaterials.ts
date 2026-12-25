@@ -871,7 +871,7 @@ export function surfaceColor(
 }
 
 /** Tiles round a point that hold no still water and no beach where the blend may leave them out. */
-const DRY = 4;
+const DRY = 2;
 /**
  * The one material that tile (x, y) and all its picture reads is of, or -1 where two may meet in it:
  * over such a tile `surfaceBlend` gives that material whole at every point, so the painter need not
