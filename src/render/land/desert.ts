@@ -112,15 +112,23 @@ const bare = (s: Spot) =>
 const open = (s: Spot) => bare(s) * unit(s.calm * 1.3 - 0.15);
 const at = (s: Spot) => desertAt(s.wx, s.wy, s.oasis, lies);
 
-/** Cracks: tiles across a plate of clay, and how wide the gap is. */
-const PLATE = 0.36,
-  GAP = 0.019;
+/** Cracks: tiles across a plate of clay, across the small ones it breaks into, and how wide a gap is. */
+const PLATE = 0.4,
+  SHARD = 0.15,
+  GAP = 0.015;
 /** The nine plates round the last point asked, so that a row of pixels does not work them out again. */
-const plates = { i: NaN, j: NaN, x: new Float32Array(9), y: new Float32Array(9) };
+const nine = () => ({ i: NaN, j: NaN, x: new Float32Array(9), y: new Float32Array(9) }),
+  plates = nine(),
+  shards = nine();
 /** How far (tiles) world point (wx, wy) is from the crack between its plate and the next, and which it is on. */
-function crackAt(wx: number, wy: number): [number, number] {
-  const x = wx / PLATE,
-    y = wy / PLATE,
+function crackAt(
+  plates: ReturnType<typeof nine>,
+  size: number,
+  wx: number,
+  wy: number,
+): [number, number] {
+  const x = wx / size,
+    y = wy / size,
     i = Math.floor(x),
     j = Math.floor(y);
   if (i !== plates.i || j !== plates.j) {
@@ -154,7 +162,7 @@ function crackAt(wx: number, wy: number): [number, number] {
         ((plates.y[q] + plates.y[own]) / 2 - y) * (dy / l),
     );
   }
-  return [gap * PLATE, plates.x[own]];
+  return [gap * size, plates.x[own]];
 }
 
 const great = newPoint(),
@@ -216,12 +224,17 @@ function forms(season: Season): Forms {
       // the clay's plates, each a shade of its own, the crack dark and its far lip lit
       if (v[PAN] > 0) {
         const k = step(v[PAN] * 1.6 + fray * 0.6),
-          [gap, own] = crackAt(wx + v[SWAY] * 0.12, wy - v[SWAY] * 0.12),
-          wide = GAP * (0.5 + unit(v[PAN] * 0.9)),
-          shift = 1 + (((own * 7.31) % 1) - 0.5) * 0.075 * k;
+          x = wx + v[SWAY] * 0.12,
+          y = wy - v[SWAY] * 0.12,
+          [gap, own] = crackAt(plates, PLATE, x, y),
+          [small] = crackAt(shards, SHARD, x, y),
+          // wide in the heart of the pan and hair thin at its rim, and no two alike
+          wide = GAP * (0.4 + 0.8 * unit(v[PAN] * 0.8) + fray * 0.5),
+          shift = 1 + (((own * 7.31) % 1) - 0.5) * 0.09 * k;
         for (let c = 0; c < 3; c++) color[c] *= shift;
-        if (gap < wide) toward(color, CRACK, k * 0.62 * step((wide - gap) / wide / 0.6));
-        else if (gap < wide * 2.2) toward(color, LIP, k * 0.3);
+        if (gap < wide) toward(color, CRACK, k * 0.75 * step((wide - gap) / wide / 0.6));
+        else if (gap < wide * 2.4) toward(color, LIP, k * 0.32);
+        else if (small < 0.008) toward(color, CRACK, k * 0.45 * unit(0.5 + fray + v[SWAY]));
       }
       // the wadi: a pale bed of silt in threads, a cut bank on its far side
       const beds = v[BEDS],
