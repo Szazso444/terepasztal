@@ -42,7 +42,7 @@ export function poolOn(map: GameMap, x: number, y: number) {
   return spot;
 }
 /** How deep a pool must be for something to happen on it. */
-const DEEP = 0.22;
+const DEEP = 0.08;
 
 /** How thick the morning's mist lies at `hour` (0 to 24), 0 to 1: it comes in the night and lifts by ten. */
 export function mistOf(hour: number, season: Season) {
@@ -81,10 +81,10 @@ export interface MarshNow {
 }
 
 /** The most of each that are drawn. */
-export const MOST = { mist: 26, rings: 9, flies: 10, wisps: 11 } as const;
+export const MOST = { mist: 26, rings: 9, flies: 12, wisps: 14 } as const;
 type Kind = keyof typeof MOST;
 /** The share of the pools that have one. */
-const SHARE: Readonly<Record<Kind, number>> = { mist: 0.8, rings: 0.45, flies: 0.6, wisps: 0.42 };
+const SHARE: Readonly<Record<Kind, number>> = { mist: 0.8, rings: 0.45, flies: 0.6, wisps: 0.5 };
 const KINDS = ['mist', 'rings', 'flies', 'wisps'] as const;
 /** Seconds between two looks at what is in view. */
 const LOOK = 0.6;
@@ -315,7 +315,7 @@ export class MarshAir {
         a = t * (0.16 + 0.12 * s.lot) + s.lot * 40,
         x = s.x + Math.sin(a) * 15 + Math.sin(a * 2.3) * 6,
         y = s.y + Math.cos(a * 1.4) * 6,
-        up = 9 + 4 * Math.sin(a * 3.1),
+        up = 12 + 4 * Math.sin(a * 3.1),
         // it breathes, and now and then it is almost gone
         burn = light * (0.62 + 0.26 * Math.sin(a * 7) + 0.12 * Math.sin(a * 17)),
         [halo, heart, gleam] = s.parts;
@@ -325,9 +325,9 @@ export class MarshAir {
       heart.position.set(x, y - up);
       gleam.position.set(x, y);
       halo.scale.set(0.55, 0.95);
-      heart.scale.set(0.1, 0.24);
+      heart.scale.set(0.12, 0.28);
       gleam.scale.set(1.5);
-      halo.alpha = 0.6 * burn;
+      halo.alpha = 0.75 * burn;
       heart.alpha = Math.min(1, 1.3 * burn);
       gleam.alpha = 0.5 * burn;
     }
