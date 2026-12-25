@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import atlas from '../../../public/assets/land_taiga.json';
 import { SEASONS } from '../../sim/weather';
-import { Biome, Terrain } from '../../world/tiles';
+import { generateMap } from '../../world/mapgen';
+import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { Material } from '../landscapeModel';
 import { coatOf } from '../seasonCoat';
 import { BODY_PX, PAINTED, habitatsAt, type Land, type Member } from '../wildlifeRules';
 import { swells, type Spot } from './ground';
-import { taiga } from './taiga';
+import { TAIGA_PLACES } from './places/taiga';
+import { placesFor } from './places';
+import { taiga, wetAt } from './taiga';
 
 const frames: Record<string, { w: number }> = atlas.frames;
 const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
@@ -59,6 +62,31 @@ describe('the cold country', () => {
       // tiles: far from the size of a lake one builds round
       expect(most * step * step, season).toBeLessThan(6);
     }
+  });
+
+  it('sets nothing in a pool, wherever the ground may have one', () => {
+    for (const season of SEASONS) {
+      const pool = taiga(season).layers.find((l) => STILL.includes(l.surface))!.lies!;
+      for (let k = 0; k < 20000; k++) {
+        const x = (k % 160) * 0.37,
+          y = Math.floor(k / 160) * 0.41;
+        if (pool(spot(x, y)) > 0) expect(wetAt(x, y), `${season} ${x} ${y}`).toBe(true);
+      }
+    }
+    expect(TAIGA_PLACES.wet).toBe(wetAt);
+    const map = generateMap(31337, { w: 96, h: 96 }),
+      open = { occupied: () => false, paved: () => false, deck: () => false };
+    let stands = 0;
+    for (let y = 0; y < map.h; y++)
+      for (let x = 0; x < map.w; x++) {
+        if (climateAtIndex(map, y * map.w + x) !== Biome.Taiga) continue;
+        for (const p of placesFor(map, x, y, open)) {
+          if (!p.id.startsWith('land_taiga/') || p.flat) continue;
+          stands++;
+          expect(wetAt(p.x + map.originX, p.y + map.originY), p.id).toBe(false);
+        }
+      }
+    expect(stands).toBeGreaterThan(50);
   });
 
   it('lies under its own snow in winter only', () => {

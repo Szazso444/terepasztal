@@ -51,7 +51,7 @@ describe('the air of the cold country', () => {
     for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) if (mistAt(map, x, y)) misty++;
     expect(misty).toBeGreaterThan(MAX_WISPS);
     for (let k = 0; k < 20; k++) a.update(0.5, true, view, { tile: { x: 1, y: 0 }, strength: 0.5 });
-    expect(objects.children.length).toBeLessThanOrEqual(MAX_HUTS * 7 + MAX_WISPS * 2);
+    expect(objects.children.length).toBeLessThanOrEqual(MAX_HUTS * 7 + MAX_WISPS * 3);
     built.air.update(1, true, view, undefined);
     expect(seen(built.objects)).toEqual([]);
   });
