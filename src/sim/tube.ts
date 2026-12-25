@@ -64,7 +64,7 @@ const WORKED = new WeakMap<TrackGraph, unknown[]>();
 /**
  * Long-distance travellers: set `travellerMul` on every passenger Station. A Station a pod can
  * call at, on a live stretch of tube that joins it to another such Station at least `LONG_RIDE`
- * tiles away, gets `TRAVELLER_MUL`; every other gets 1, as all do while the tube is not in the
+ * tiles away with people living round it, gets `TRAVELLER_MUL`; every other gets 1, as all do while the tube is not in the
  * game. Derived, never saved: asked every step, it works anew only when the track, a Station, a
  * terminal or the current at a terminal has changed.
  */
@@ -75,7 +75,7 @@ export function boostTravellers(
 ): void {
   const from: unknown[] = [track.version];
   for (const s of stations) {
-    if (s.def.id === 'station') from.push(s, s.closed);
+    if (s.def.id === 'station') from.push(s, s.closed, s.passengerPopulation > 0);
     else if (s.def.gauge === 'hyperloop')
       from.push(s, !s.closed && s.footprint().some((t) => onGrid(t.x, t.y)));
   }
@@ -99,6 +99,13 @@ export function boostTravellers(
   }
   for (const list of runs.values())
     for (const a of list)
-      if (list.some((b) => b.s !== a.s && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) >= LONG_RIDE))
+      if (
+        list.some(
+          (b) =>
+            b.s !== a.s &&
+            b.s.passengerPopulation > 0 &&
+            Math.abs(a.x - b.x) + Math.abs(a.y - b.y) >= LONG_RIDE,
+        )
+      )
         a.s.travellerMul = TRAVELLER_MUL;
 }

@@ -523,6 +523,8 @@ export const FAMINE_SPEED_MUL = 0.7;
 export const MAX_DWELL = 40;
 /** longest a train waits for full wagons */
 export const MAX_DWELL_FULL = 240;
+/** A pod waits for full cars no longer than this: it is there to be quick. */
+export const MAX_DWELL_POD = 20;
 
 /** Per-tick services the simulation hands to every train. */
 export interface TickCtx {
@@ -1640,6 +1642,10 @@ export class Train {
       dir = exits[0];
     }
     return out;
+  }
+  /** The longest this train waits for full wagons where its stop sets no limit, in seconds. */
+  get fullWait() {
+    return this.pod ? MAX_DWELL_POD : MAX_DWELL_FULL;
   }
   /** A pod of the tube: it runs over what it crosses. */
   get pod() {
@@ -3973,9 +3979,9 @@ export class Train {
       ? produced.some((c) => st.stored(c) >= 1)
       : produced.some((c) => st.stored(c) >= 1 || st.productionPerWeek > 0);
     const waitFull = stop.load !== 'none' && stop.waitFull && canFill && canLoadAny && !this.eco;
-    if (waitFull && !allFull && this.stateTime < MAX_DWELL_FULL) busy = true;
+    if (waitFull && !allFull && this.stateTime < this.fullWait) busy = true;
     const maxDwell =
-      stop.maxDwell && stop.maxDwell > 0 ? stop.maxDwell : waitFull ? MAX_DWELL_FULL : MAX_DWELL;
+      stop.maxDwell && stop.maxDwell > 0 ? stop.maxDwell : waitFull ? this.fullWait : MAX_DWELL;
     const minDwell = Math.max(MIN_DWELL, stop.minDwell ?? 0);
     // the first round of a train just sent out: what it has goes, so that something arrives soon
     const firstDue =

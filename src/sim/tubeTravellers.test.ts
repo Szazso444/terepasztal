@@ -23,6 +23,7 @@ function halts(apart: number) {
   for (let x = 3; x < 20 + apart; x++)
     w.builder.placeTrack(x, ROW, { kind: 'straight', cls: 'hyperloop' }, 1);
   const [a, b] = [12, 12 + apart].map((x) => station(w, 'station', x, ROW + 1));
+  for (const s of [a, b]) s.passengerPopulation = 10;
   let on = true;
   w.fleet.onGrid = () => on;
   const work = () => boostTravellers(w.track, w.builder.stations, w.fleet.onGrid);
@@ -40,6 +41,17 @@ describe('long-distance travellers', () => {
       work();
       expect([a.travellerMul, b.travellerMul], `${apart} apart`).toEqual([mul, mul]);
     }
+  });
+
+  it('come from no place where nobody lives', () => {
+    const { a, b, work } = halts(50);
+    b.passengerPopulation = 0;
+    work();
+    // the empty end has no people to bring, and draws those of the other
+    expect([a.travellerMul, b.travellerMul]).toEqual([1, TRAVELLER_MUL]);
+    b.passengerPopulation = 10;
+    work();
+    expect(a.travellerMul).toBe(TRAVELLER_MUL);
   });
 
   it('stop with the current, the tube or the other Station, and come back with them', () => {
@@ -63,7 +75,7 @@ describe('long-distance travellers', () => {
   });
 
   it('make three times the passengers, but none where nobody lives', () => {
-    const { w, a, b } = halts(50);
+    const { w, a, b, work } = halts(50);
     w.builder.placeTrack(30, ROW + 11, { kind: 'straight', cls: 'branch' }, 1);
     const plain = station(w, 'station', 30, ROW + 10);
     const step = new SimStep(w, {});
@@ -73,9 +85,9 @@ describe('long-distance travellers', () => {
     };
     // no town: however long the tube, there is nobody to carry
     expect(made()).toEqual([0, 0]);
-    expect(b.travellerMul).toBe(3);
     // as many people as give the full figure (the step counts them from the houses, so set after)
-    for (const s of [a, plain]) s.passengerPopulation = 1e5;
+    for (const s of [a, b, plain]) s.passengerPopulation = 1e5;
+    work();
     expect(a.productionPerWeek).toBeCloseTo(plain.productionPerWeek * 3);
     // the people around a Station still bound it
     a.passengerPopulation = 100;
@@ -90,6 +102,8 @@ describe('long-distance travellers', () => {
     expect(back.map((s) => s.travellerMul)).toEqual(back.map(() => 1));
     const track = new TrackGraph(w.map.w, w.map.h);
     for (const t of w.track.tuples()) track.placeTuple(t);
+    // the step counts the people again after a load
+    for (const s of back) if (s.def.id === 'station') s.passengerPopulation = 10;
     boostTravellers(track, back, w.fleet.onGrid);
     expect(back.filter((s) => s.travellerMul > 1).map((s) => s.id)).toEqual([a.id, b.id]);
   });

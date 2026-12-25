@@ -3234,7 +3234,7 @@ export const HU: Strings = {
   },
   station: {
     longDistance:
-      'Távolsági utasok: háromszor annyi utas, ha a cső legalább 40 csempére lévő másik állomással köti össze.',
+      'Távolsági utasok: háromszor annyi utas, ha a cső legalább 40 csempére lévő másik, lakott helyen álló állomással köti össze.',
     depotName: 'Pályaudvar',
     renameTown: 'Város átnevezése',
     town: 'Város',
@@ -3628,7 +3628,7 @@ export const HU: Strings = {
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',
       maglev:
         'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. A vasutat egy sima egyenesen, átjárás elemmel keresztezi, út viszont nem keresztezheti. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
-      tube: 'Távolsági utasok: a feszültség alatti cső melletti állomáson hetente háromszor annyi utas van, ha a cső legalább 40 csempére lévő másik ilyen állomással köti össze, de ott sem több, mint amennyit a környék lakói adnak. A kapszulának nem kell vezeték: a hálózatra kötött csőállomás az egész egyenes szakaszt táplálja.',
+      tube: 'Távolsági utasok: a feszültség alatti cső melletti állomáson hetente háromszor annyi utas van, ha a cső legalább 40 csempére lévő másik ilyen, lakott helyen álló állomással köti össze, de ott sem több, mint amennyit a környék lakói adnak. A kapszulának nem kell vezeték: a hálózatra kötött csőállomás az egész egyenes szakaszt táplálja.',
       highVoltage:
         'Az áramot messzire így viheted: állíts fel oszlopokat ({pylon}) az erőműtől. Egy szakasz {span} mezőt hidal át, erőműnél és akkumulátornál ({battery}) {end} mezőt. A talajon semmit sem táplálnak, és a villanyoszlopokhoz nem csatlakoznak. A vonal végén akkumulátor ({battery}) kell: onnan táplálja a vezetékeket, és a mellette álló villanyoszlopok viszik tovább.',
       colSupply: 'Áramellátás',
