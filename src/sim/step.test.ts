@@ -3,6 +3,7 @@ import { simWorld, line, station, SIM_WORLD_SEED, type SimWorld } from '../testi
 import { forAll, shrinkArray, shrinkInt } from '../testing/property';
 import type { Rng } from '../engine/rng';
 import { Terrain, terrainAt } from '../world/tiles';
+import { setGameMode, type GameMode } from './gameMode';
 import { pieceCost } from '../world/track';
 import { rules, DEFAULT_RULES, daySeconds, weekSeconds } from './rules';
 import { setSupplyMode, DEFAULT_SUPPLY } from './supply';
@@ -31,6 +32,7 @@ import {
   PASSENGER_CATCHMENT,
   START_CRAFT,
   START_SUPPLIES,
+  GROUND_STRAIGHTS,
   START_TRACK,
   type StepContext,
   type StepHooks,
@@ -263,6 +265,24 @@ describe('startStock', () => {
       });
     },
   );
+
+  it('holds the longer first lines on top on Normal, and nowhere else', () => {
+    const of = (mode: GameMode) => {
+      setGameMode(mode);
+      return startStock();
+    };
+    try {
+      const hard = of('hard');
+      const more = pieceCost('straight', 'branch');
+      const s = rules.startingResourceScale;
+      const normal = of('normal');
+      for (const k of ['wood', 'stone', 'iron'])
+        expect(normal[k], k).toBe(hard[k] + (more[k] ?? 0) * GROUND_STRAIGHTS * s);
+      expect(of('easy').iron).toBe(hard.iron);
+    } finally {
+      setGameMode('hard');
+    }
+  });
 
   it('is that sum for any resource and track cost scale, whatever rules.startStock is, with its keys in order', () => {
     const count = new Map(START_TRACK);

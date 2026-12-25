@@ -92,7 +92,7 @@ the conflict resolutions.
 ## Economy (R19, R39)
 
 - Field boulders (desert sand) are gone from generation; hill boulders and small rocks stay.
-- Starting wood, stone and iron derive from the cost matrix: 50 straights, 6 curves, 1 switch
+- Starting wood, stone and iron derive from the cost matrix: 50 straights (100 on Normal), 6 curves, 1 switch
   plus a crafting allowance, times `rules.startingResourceScale`. With both scales at 1 the
   opening holds 155 wood, 131 stone, 96 iron: enough for the first line and the first consist,
   not for blanketing the map (a straight costs 1 iron; iron income is the grinder's 20 per day or

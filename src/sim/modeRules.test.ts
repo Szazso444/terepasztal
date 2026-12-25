@@ -92,14 +92,15 @@ describe('what a new game of each difficulty starts with', () => {
       }
   });
 
-  it('starts Easy with twice the coal and water and no wheat, and nothing else changed', () => {
+  it('starts Easy with twice the coal and water and no wheat, and the same material as Hard', () => {
     const stockOf = (m: GameMode) => {
       setRules(modeRules(m));
       setGameMode(m);
       return startStock();
     };
     try {
-      const base = stockOf('normal');
+      // Normal holds more building material (`GROUND_STRAIGHTS`), so Easy is held against Hard
+      const base = stockOf('hard');
       const easy = stockOf('easy');
       expect(easy.coal).toBe(base.coal * 2);
       expect(easy.water).toBe(base.water * 2);
@@ -107,7 +108,9 @@ describe('what a new game of each difficulty starts with', () => {
       expect(base.wheat).toBeGreaterThan(0);
       expect(easy.wheat).toBe(0);
       expect(easy.wood).toBe(base.wood);
-      expect(stockOf('hard')).toEqual(base);
+      const { wood, stone, iron, ...supplies } = stockOf('normal');
+      expect([wood > base.wood, stone > base.stone, iron > base.iron]).toEqual([true, true, true]);
+      expect(base).toMatchObject(supplies);
     } finally {
       resetRules();
       setGameMode('hard');

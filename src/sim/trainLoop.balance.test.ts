@@ -124,7 +124,9 @@ function run(w: SimWorld, minutes: number) {
 }
 
 describe('the first trains of a new game', () => {
-  it.each(GAME_MODES)('%s: the start goods build two small trains, not three', (mode) => {
+  // on Normal the goods for the longer first lines (`GROUND_STRAIGHTS`) would build more trains
+  const start = GAME_MODES.map((mode) => [mode, mode === 'normal' ? 5 : 2] as const);
+  it.each(start)('%s: the start goods build %i small trains, no more', (mode, most) => {
     Object.assign(rules, DEFAULT_RULES, modeRules(mode));
     setGameMode(mode);
     const w = simWorld({ terrain: 'grass', size: 32, mode, supply: supplyOfMode(mode) });
@@ -134,7 +136,7 @@ describe('the first trains of a new game', () => {
         Math.floor(((stock[k] ?? 0) * rules.startStock) / v),
       ),
     );
-    expect(trains).toBe(2);
+    expect(trains).toBe(most);
   });
 
   it.each([4242, 7, 1234])(
@@ -157,9 +159,7 @@ describe('a player who does what the card says', () => {
   const games = [
     ['normal', 4242, 5],
     ['normal', 7, 5],
-    // the poorest start land: ground for one lumber yard and two quarries. The card has land bought
-    // at minute five, and the money for it is not there for iron
-    ['normal', 1234, 3],
+    ['normal', 1234, 5],
     // four by minute 12, and then more in the hour than before yards owned their ground
     ['easy', 4242, 4],
     // Hard keeps each depot's coal apart: a second depot has none, so no engine is offered for it

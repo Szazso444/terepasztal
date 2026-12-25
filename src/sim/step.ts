@@ -50,6 +50,11 @@ export const START_TRACK: readonly (readonly [TrackKind, number])[] = [
   ['curve', 6],
   ['switch', 1],
 ];
+/**
+ * Straights paid for on top of START_TRACK on Normal: the first yards stand where their ground is,
+ * so the first lines are longer. The author's call (2026-12-25), over "two small trains, not three".
+ */
+export const GROUND_STRAIGHTS = 50;
 /** Wood, stone and iron on top of the track: the first stations and works, and two small trains. */
 export const START_CRAFT = { wood: 120, stone: 90, iron: 5 } as const;
 /**
@@ -60,13 +65,14 @@ export const START_SUPPLIES = { water: 1200, wheat: 300, food: 600, coal: 400 } 
 
 /**
  * Starting goods for a brand-new game, before `rules.startStock` scaling. Wood, stone and
- * iron are what START_TRACK costs at the current track prices plus START_CRAFT, multiplied by
- * `rules.startingResourceScale` and rounded; START_SUPPLIES follow as they are.
+ * iron are what START_TRACK (and on Normal GROUND_STRAIGHTS) costs at the current track prices plus
+ * START_CRAFT, multiplied by `rules.startingResourceScale` and rounded; START_SUPPLIES follow as they are.
  */
 export function startStock(): Record<string, number> {
   const sum = (k: keyof typeof START_CRAFT) => {
     let n = 0;
     for (const [kind, count] of START_TRACK) n += (pieceCost(kind, 'branch')[k] ?? 0) * count;
+    if (gameMode() === 'normal') n += (pieceCost('straight', 'branch')[k] ?? 0) * GROUND_STRAIGHTS;
     return n + START_CRAFT[k];
   };
   const s = rules.startingResourceScale;
