@@ -4,6 +4,7 @@ import type { PlaceBook, PlacePiece, PlaceSpot } from '../places';
 
 /** Off the parcels, the flower meadows and the paths, where a group has room. */
 const roomy = (s: PlaceSpot) =>
+  s.open &&
   !parcelAt(s.seed, s.wx, s.wy, 1.6) &&
   bloomAt(s.seed, s.wx, s.wy).deep < 0.1 &&
   pathAt(s.seed, s.wx, s.wy) > 1.1;
