@@ -251,6 +251,12 @@ export class BuildController {
     // what cannot be paid is not offered: the place says it needs track, as any other
     return this.wayHeld.plan?.affordable ? this.wayHeld.plan : null;
   }
+  /** Why it cannot stand there; where rails could run to a marked place, what is short for them. */
+  private refusal(defId: string, at: Point, check: PlacementCheck): string | undefined {
+    const plan = !this.wayTo(defId, at, check) && this.wayHeld?.plan;
+    if (check.ok || check.reason !== STR.build.needTrack || !plan) return placementReason(check);
+    return placementReason(this.builder.affordable(plan.cost, at.x, at.y)) ?? check.reason;
+  }
   /** Whether a click at `at` would lay the track that is missing there and place the station. */
   fitsWithTrack(defId: string, at: Point, rot: number): boolean {
     return !!this.wayTo(defId, at, this.builder.checkStation(at.x, at.y, defId, rot));
@@ -1496,7 +1502,9 @@ export class BuildController {
     this.ghostDiamond.visible = false;
     this.showFootMarks(t, span, fits);
     // what a harvest station would make is the placing tooltip's (updatePlacing), not the line's
-    const parts = [fits ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? '')];
+    const parts = [
+      fits ? STR.build.cost(costRich(check.cost)) : (this.refusal(tool.defId, t, check) ?? ''),
+    ];
     this.world.harvest.showWay(way?.pieces ?? null);
     if (way) parts[0] = STR.placing.clickTrack(costRich(way.cost));
     if (this.turns()) parts.push(STR.build.rotate);
@@ -2701,15 +2709,11 @@ export class BuildController {
     const def = stationDef(defId);
     const check = this.builder.checkStation(x, y, defId, this.rot);
     const way = this.wayTo(defId, { x, y }, check);
-    // rails could run there and the store is short of them: what is short is the reason
-    const dear = !check.ok && !way && check.reason === STR.build.needTrack && this.wayHeld?.plan;
-    const price = dear ? this.builder.affordable(dear.cost, x, y) : null;
-    const why = price?.reason ? price : check;
     return placingTip({
       name: def.name,
       ...(way ? { track: costRich(way.cost) } : {}),
       // goods a store is short of are chips here, as in the status line (resTokens.ts)
-      refusal: check.ok || way ? null : (placementReason(why) ?? ''),
+      refusal: check.ok || way ? null : (this.refusal(defId, { x, y }, check) ?? ''),
       breakdown: check.ok || way ? this.builder.harvestAt(x, y, defId, 1, season) : null,
       cargo: def.produces.filter((p) => p.level <= 1).map((p) => p.cargo),
       weeklyAtLevel1: weeklyOutput(1, 1, rules, defId),

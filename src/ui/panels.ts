@@ -1,4 +1,4 @@
-import { knownGround } from '../sim/territory';
+import { knownGround, type GroundSpot } from '../sim/territory';
 import { debugAccess } from '../engine/debugAccess';
 import { el, fmtMoney } from './dom';
 import { language, STR, type Language } from '../strings';
@@ -1049,8 +1049,23 @@ export function createPlayUi(
     () => d.build.placement,
     () => d.build.run,
   );
+  // the places are the same list until stations, land or track change
+  let led: { of: readonly GroundSpot[]; spots: readonly GroundSpot[] } | null = null;
+  const ledTo = (defId: string) => {
+    const of = knownGround(d.builder, defId);
+    if (led?.of === of) return led.spots;
+    // a click there puts the yard up: beside track, or where the game can run some
+    const clicks = of.filter(
+      (s) =>
+        s.toBuy ||
+        [0, 1].some((rot) => d.builder.hasAdjacentTrack(s.x, s.y, defId, rot)) ||
+        !!d.build.trackFor?.(defId, s),
+    );
+    led = { of, spots: clicks.some((s) => !s.toBuy) ? clicks : of };
+    return led.spots;
+  };
   buildInfo.places = (defId) =>
-    knownGround(d.builder, defId).map(({ x, y, toBuy }) => ({
+    ledTo(defId).map(({ x, y, toBuy }) => ({
       x,
       y,
       toBuy,
