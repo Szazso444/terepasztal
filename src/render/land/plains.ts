@@ -287,7 +287,7 @@ export const plains: LandBook = (season) => {
         tone: tall[1] as RGB,
         grain: 0.6,
         blades: 1,
-        long: 2.6,
+        long: 3.2,
         rim: 1.5,
         lies: (s) => Math.min(tallAt(s.seed, s.wx, s.wy, s.form), open(s)),
         body: [

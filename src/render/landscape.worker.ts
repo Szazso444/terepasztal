@@ -586,7 +586,12 @@ self.onmessage = async (event: MessageEvent) => {
           tuftShare = grassDetail(ix * 0.18, iy * 0.18) * 0.34;
         // clumps and gaps (clusters.ts): the cheap test first, the field only for the few that pass
         if (tuftRoll > tuftShare * PEAK) continue;
-        if (tuftRoll > tuftShare * clusterDensity('tuft', ix * 0.18, iy * 0.18, map.seed)) continue;
+        // tall grass stands close everywhere: it is what shows a gust run
+        if (
+          land.long(ix * 0.18 - ox, iy * 0.18 - oy) <= TALL_FROM &&
+          tuftRoll > tuftShare * clusterDensity('tuft', ix * 0.18, iy * 0.18, map.seed)
+        )
+          continue;
         const tx = ix * 0.18 - ox + (hash2(ix, iy, 111) - 0.5) * 0.15,
           ty = iy * 0.18 - oy + (hash2(ix, iy, 114) - 0.5) * 0.15;
         if (tx < -0.5 || ty < -0.5 || tx >= map.w - 0.5 || ty >= map.h - 0.5) continue;
