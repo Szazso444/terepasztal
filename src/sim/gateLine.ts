@@ -10,7 +10,7 @@ import { findRoute } from '../world/routeFinder';
 import { planLine, type PlanTile } from '../world/trackPlanner';
 import type { Builder, LinePiece } from './build';
 import { stationDef, type Station } from './stations';
-import { POOR_GROUND } from './territory';
+import { POOR_GROUND, Territory } from './territory';
 
 export interface GateLinePlan {
   pieces: LinePiece[];
@@ -135,7 +135,10 @@ function flood(builder: Pick<Builder, 'map' | 'openGround'>, from: LineStart): S
  * no such ground can be reached.
  */
 export function planGroundLine(
-  builder: Pick<Builder, 'checkLine' | 'track' | 'map' | 'openGround' | 'harvestFactor'>,
+  builder: Pick<
+    Builder,
+    'checkLine' | 'track' | 'map' | 'openGround' | 'harvestFactor' | 'stations'
+  >,
   starts: readonly LineStart[],
   cls: TrackClass,
   length: number,
@@ -157,6 +160,7 @@ export function planGroundLine(
   }[] = [];
   // starts whose ground hangs together share one flood, and a place takes the nearest of them
   const lands: { open: Set<number>; from: LineStart[] }[] = [];
+  const same = builder.stations.filter((s) => s.def.id === defId);
   for (const from of starts) {
     const first = (from.y + DIR_DY[from.d]) * map.w + from.x + DIR_DX[from.d];
     const land = lands.find((l) => l.open.has(first));
@@ -174,6 +178,8 @@ export function planGroundLine(
         seen.add(at);
         if (only && (x !== only.x || y !== only.y)) continue;
         if (!builder.openGround(x, y)) continue;
+        // a line to where the yard would be refused is track for nothing
+        if (Territory.blocker(same, defId, [{ x, y }])) continue;
         const ground = only ? 1 : builder.harvestFactor(x, y, defId);
         if (ground < POOR_GROUND) continue;
         let best: { from: LineStart; far: number } | null = null;

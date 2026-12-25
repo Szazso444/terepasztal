@@ -298,22 +298,21 @@ export function gateToUse(
   const land = deps.builder as unknown as Builder;
   // what its wagons take has to be made somewhere those rails can reach
   const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
-  const yards = STATION_DEFS.filter(
-    (d) =>
-      d.terrain &&
-      d.tier <= deps.economy.tier &&
-      inSupplyMode(d) &&
-      offeredInMode(d) &&
-      d.produces.some((p) => p.level === 1 && takes.has(p.cargo)) &&
-      worthLine(d.id, deps.builder),
+  const open = STATION_DEFS.filter(
+    (d) => d.terrain && d.tier <= deps.economy.tier && inSupplyMode(d) && offeredInMode(d),
   );
+  const yards = open.filter((d) => d.produces.some((p) => p.level === 1 && takes.has(p.cargo)));
   if ('openGround' in deps.builder && yards.length) {
     const at = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;
-    return yards.some((d) => {
+    const reached = (d: StationDef) => {
       if (!hasGround(land, d.id)) return false;
       const stop = stopAt(depot, d.id, at, Math.ceil(length) + 3);
       return stop.spots.length > 0 || !!stop.line;
-    });
+    };
+    const worth = (d: StationDef) => worthLine(d.id, deps.builder);
+    if (yards.some((d) => worth(d) && reached(d))) return true;
+    // with no ground for materials in reach a further farm beats a gate that stands idle
+    return !open.some((d) => worth(d) && reached(d)) && yards.some((d) => !worth(d) && reached(d));
   }
   if (planGateLine(builder, depot, gates, cls, length)) return true;
   const spots = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;
