@@ -424,7 +424,7 @@ export class WorldRenderer {
   /** the trees in the wind */
   readonly treeSway = new TreeSway();
   /** the shade and the long grass at the foot of what grows */
-  private readonly undergrowth: Undergrowth;
+  private readonly undergrowth?: Undergrowth;
   /** leaves, blossom and powder snow on the wind */
   readonly leafFall = new LeafFall();
   /** the smoke of the kilns and the light in the clearings of a wood */
@@ -878,7 +878,7 @@ export class WorldRenderer {
       },
       surface: (x, y) => this.surfacePoint(x, y),
       tint: () => this.propTint,
-      under: (s, key, x, y) => this.undergrowth.add(s, key, x, y),
+      under: (s, key, x, y) => this.undergrowth?.add(s, key, x, y),
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       foams: () => this.water?.drawn === true,
       hidden: (x, y) => this.beamOver(x, y),
@@ -1586,9 +1586,10 @@ export class WorldRenderer {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
-      // a tree of a forest country is one of its wood's (land/woods.ts)
+      // a tree of a wood is one of its wood's (land/woods.ts); a picture that is not there leaves the map's own
       wood = this.atlas.has(WOOD_TREES[0]) ? woodlandAt(this.map, x, y, p) : null,
-      field = wood ? null : fieldTree(this.map, x, y, p),
+      other = wood ? null : fieldTree(this.map, x, y, p),
+      field = other && this.atlas.has(other.key) ? other : null,
       key = isle
         ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}`
         : (field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`);
@@ -1622,7 +1623,7 @@ export class WorldRenderer {
       (level) => this.surfaces.faded(key, f, level),
       key,
     );
-    this.undergrowth.add(s, key, x + p.ox, y + p.oy);
+    this.undergrowth?.add(s, key, x + p.ox, y + p.oy);
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */
@@ -1883,7 +1884,7 @@ export class WorldRenderer {
     this.reefs?.update(dt, this.waterClock, this.movingWater);
     this.dressing.update(this.view, dt);
     if (this.wind) surge.blow(this.view, this.wind, this.movingWater ? dt : 0);
-    this.undergrowth.update();
+    this.undergrowth?.update();
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
     this.banks.floaters.update(
       this.paused ? 0 : dt,
@@ -2384,7 +2385,7 @@ export class WorldRenderer {
     this.groundTint = ground;
     this.landscape.setTint(ground, snow, season);
     this.wildlife.meadow.season = season;
-    this.undergrowth.setSeason(season);
+    this.undergrowth?.setSeason(season);
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;

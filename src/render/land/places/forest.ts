@@ -270,6 +270,15 @@ export const FOREST_PLACES: PlaceBook = {
       where: (s) => 0.75 - s.form,
     },
     {
+      // the sunny heart of a clearing
+      of: ['banks/oxeyes'],
+      across: 5,
+      land: 0.2,
+      thick: 5,
+      size: [0.55, 1.1],
+      where: (s) => (s.grove < 0.05 && s.deep ? 0.5 + s.form : 0),
+    },
+    {
       of: ['banks/bilberry', 'banks/raspberry'],
       across: 6,
       land: 0.12,
