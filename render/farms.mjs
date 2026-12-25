@@ -52,9 +52,9 @@ export default async (a)=>{
   const st=()=>a.ev(`(()=>{const A=game.world.ambient;const out=[];for(const [id,s] of A.sites)out.push([id,s.grazers.length,!!s.short]);return JSON.stringify({animals:A.animals,sites:out})})()`);
   a.log('before',await st());
   const f=info.placed, last=f[f.length-1], first=f[0];
-  await go('farm-short',last.x,last.y,5,30);await go('farms',f[Math.floor(f.length/2)].x,f[Math.floor(f.length/2)].y,2,10);
+  const r=f[Math.min(9,f.length-1)];await go('farm-short',r.x,r.y,5,30);await go('farms',f[Math.floor(f.length/2)].x,f[Math.floor(f.length/2)].y,2,10);
   a.log('removed',await a.ev(`(()=>{const S=game.builder.stations.find(s=>s.id===${JSON.stringify(first.id)});return S?game.builder.removeStation(S):'nostation'})()`));
   await a.ev('__tick(5)');
   a.log('after',await st());
-  await go('farm-refilled',last.x,last.y,5,30);await go('farms-after',f[Math.floor(f.length/2)].x,f[Math.floor(f.length/2)].y,2,10);
+  await go('farm-refilled',r.x,r.y,5,30);await go('farms-after',f[Math.floor(f.length/2)].x,f[Math.floor(f.length/2)].y,2,10);
 };
