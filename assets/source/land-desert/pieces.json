@@ -72,8 +72,34 @@
         null,
         ["tumbleweed", 11, 0, "part"]
       ]
+    },
+    {
+      "file": "../land-stone/crags-a1.png",
+      "cells": 3,
+      "pieces": [
+        ["crag_left", 72, 0.17, "small"],
+        null,
+        ["crag_cleft", 58, 0.19, "small"],
+        ["crag_run_r", 76, 0.17, "small"],
+        ["crag_run_l", 76, 0.17, "small"],
+        null,
+        ["crag_leaning", 58, 0.18, "small"],
+        null,
+        ["crag_boulders", 50, 0.2, "small"]
+      ]
     }
   ],
   "shade": "whole",
-  "sandstone": ["carved_rock", "dark_boulders", "dark_stones", "tumbleweed"]
+  "sandstone": [
+    "carved_rock",
+    "dark_boulders",
+    "dark_stones",
+    "tumbleweed",
+    "crag_left",
+    "crag_cleft",
+    "crag_run_r",
+    "crag_run_l",
+    "crag_leaning",
+    "crag_boulders"
+  ]
 }

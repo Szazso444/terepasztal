@@ -98,16 +98,17 @@ Cover all terrain frame families: `grass`, `forest`, `rock`, `hillcut`, `sand`, 
 and three hill/mountain/void variants present in the catalog.
 
 - **Rock / mountain:** rock is low exposed stone; mountains have unmistakable raised mass.
-  A step that breaks out in rock is a run of the land's painted stones
-  (`src/render/land/outcrop.ts`, `public/assets/land_stone.png`), laid into the ground picture:
-  crags and blocks as tall as the step, fallen stones at both ends, rubble at the foot, turf over
-  the lip. It keeps to its own step, so every ledge and every level stays in sight. Off the desert
-  and the mesa the map's own rocks and boulders are drawn with the same stones. On green hills rock
-  is an accent, on mountains the rule, and it never changes a height. A
+  The rock of the hills is painted crags (`src/render/land/crags.ts`, `land_stone/crag_*`): one
+  picture 50 to 76 world px wide, its foot below a step and its back in the bank. They stand as trees
+  do, in groups of two to four on mountains, one group in a wide view on green hills, with fallen
+  stones, bushes and a tree; at both sides of a waterfall and of the ice. They give way to what is
+  built where they stand, behind and right before them, and leave most of every ledge in sight. Off
+  the desert and the mesa the map's own rocks and boulders are drawn with stones of the same sheets.
+  No height changes. A
   turf bank runs through the middle of the tiles' zigzag, inside the bank's width
   (`src/render/softBank.ts`), in the meadow's
   own tones (`land/bank.ts`): a lit rim and a dark foot that part a level on any meadow, which
-  `land/bank.test.ts` measures.
+  `land/bank.test.ts` measures; blades hang over the lip (`land/verdure.ts`).
   Preserve impassability and elevation anchors. Hillcut is flattened earth, not a second hill.
 - **Shore joins:** redesign with shared edge coordinates. Blend masks are a proposed renderer
   extension, not a reason to paint arbitrary coastlines into every water tile. Test all neighbour

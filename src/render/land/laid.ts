@@ -10,8 +10,18 @@ import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import { BED, desertAt, newSpot, onSlipFace } from './desertLand';
 import { oasesIn, toOasis } from './oases';
-import type { StoneSheet } from './outcrop';
 import { POOL_SIZE } from './shade';
+
+/** An atlas as the painter reads it: a picture and where each piece is in it. */
+export interface StoneSheet {
+  data: Uint8ClampedArray;
+  width: number;
+  /** texels to a world pixel */
+  resolution: number;
+  frames: Readonly<
+    Record<string, { x: number; y: number; w: number; h: number; ax: number; ay: number }>
+  >;
+}
 
 /** What may be laid, by its place in the list: a list of pools has numbers only. */
 export const LAID = [

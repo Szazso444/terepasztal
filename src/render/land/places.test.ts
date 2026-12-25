@@ -1,3 +1,4 @@
+import { cragsNear } from './crags';
 import { describe, expect, it } from 'vitest';
 import banks from '../../../public/assets/banks.json';
 import dressing from '../../../public/assets/dressing.json';
@@ -73,7 +74,8 @@ describe('the places and drifts of open land', () => {
       expect(tiles.size).toBeLessThan(land * 0.35);
       for (const p of set[m]) {
         const i = p.ty * map.w + p.tx;
-        expect(OPEN).toContain(map.terrain[i]);
+        // a crag and what grows round it may stand at the edge of a wood
+        if (!cragsNear(map, p.tx, p.ty)) expect(OPEN).toContain(map.terrain[i]);
         expect(map.biome[i], p.id).not.toBe(Biome.Beach);
         // clearing the tile clears the piece
         expect([Math.round(p.x) + 0, Math.round(p.y) + 0]).toEqual([p.tx, p.ty]);

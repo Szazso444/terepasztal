@@ -213,6 +213,7 @@ const BAKED = [
   [200, 236, 194, 136],
   [256, 250, 222, 172],
 ];
+const TURF_SAND = [240, 200, 134];
 /** `"sandstone": [ids]` in pieces.json: grey and black stones in the colour of the land's own rock. */
 function sunBaked(f) {
   const png = new PNG({ width: f.png.width, height: f.png.height });
@@ -223,8 +224,12 @@ function sunBaked(f) {
       q = BAKED.findIndex((p) => p[0] > luma),
       [from, to] = [BAKED[q - 1], BAKED[q]],
       t = (luma - from[0]) / (to[0] - from[0]);
+    // turf on it is blown sand, and the grass round it is dry
+    const turf = g > r * 1.03 && g > b * 1.3;
     for (let c = 0; c < 3; c++)
-      png.data[k + c] = Math.round(from[c + 1] + (to[c + 1] - from[c + 1]) * t);
+      png.data[k + c] = turf
+        ? Math.min(255, Math.round(TURF_SAND[c] * (0.62 + luma / 270)))
+        : Math.round(from[c + 1] + (to[c + 1] - from[c + 1]) * t);
   }
   return { ...f, png };
 }

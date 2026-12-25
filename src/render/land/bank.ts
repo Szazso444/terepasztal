@@ -20,6 +20,7 @@ export interface Bank {
 }
 /** Tiles over which the slope and the bend of the surface are read. */
 const SLOPE = 0.06,
+  ROUND = 0.5,
   BEND = 0.15;
 /** Tiles an edge wanders, broadly and finely. */
 const WANDER = 0.18,
@@ -52,19 +53,23 @@ export function bankAt(
     gx = (at(SLOPE, 0) - at(-SLOPE, 0)) / (2 * SLOPE),
     gy = (at(0, SLOPE) - at(0, -SLOPE)) / (2 * SLOPE),
     steep = Math.hypot(gx, gy),
+    // the side it looks to is read more widely: at a corner one side turns into the other in a bend
+    wx1 = steep > 0.2 ? at(ROUND, 0) - at(-ROUND, 0) : 0,
+    wy1 = steep > 0.2 ? at(0, ROUND) - at(0, -ROUND) : 0,
+    wide = Math.hypot(wx1, wy1),
     bend = at(BEND, 0) + at(-BEND, 0) + at(0, BEND) + at(0, -BEND) - 4 * here;
   out.on = unit((steep - 0.62 + fray * 0.7) / 0.35);
   // the light comes from the upper left: a bank that climbs along x faces it, one along y does not
-  out.face = steep > 0 ? Math.max(-1, Math.min(1, (gx - gy) / steep)) : 0;
+  out.face = wide > 0 ? Math.max(-1, Math.min(1, (wx1 - wy1) / wide)) : 0;
   out.crest = unit((-bend - 0.13 + fray * 0.12) / 0.06);
   out.foot = unit((bend - 0.13 + fray * 0.12) / 0.08);
 }
 
 /** What a bank makes of red, green and blue where it faces the light, where not, at crest and foot. */
-const LIT = [0.03, 0.075, 0.02],
+const LIT = [0.02, 0.03, 0.01],
   TURNED = [-0.29, -0.22, -0.2],
-  CREST = [0.11, 0.13, 0.08],
-  FOOT = [-0.38, -0.28, -0.24];
+  CREST = [0.15, 0.16, 0.1],
+  FOOT = [-0.42, -0.34, -0.3];
 const TURNED_MEAN = (TURNED[0] + TURNED[1] + TURNED[2]) / 3,
   FOOT_MEAN = (FOOT[0] + FOOT[1] + FOOT[2]) / 3;
 /** What it makes of sand, which throws light into its own shade: a warm ochre, never olive. */
@@ -79,8 +84,8 @@ const PALE = 226,
  * What the crest and a lit face add to dark ground, where a share of its own light would not show.
  * It is less on pale ground, by its brightness.
  */
-const RIM = [23, 27, 14],
-  GLOW = [4, 8, 3];
+const RIM = [24, 25, 15],
+  GLOW = [2, 3, 1];
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { on, face, crest, foot } = bank,
@@ -123,8 +128,9 @@ const EARTH = [152, 126, 88];
 export function turfBank(color: number[], share: number, X: number, Y: number) {
   const blade =
       surfaceNoise(X * 0.85, Y * 0.3, 5211) + 0.5 * surfaceNoise(X * 1.9, Y * 0.8, 5213) - 0.75,
-    k = 1 + 0.3 * blade * share,
-    bare = 0.75 * share * unit((surfaceNoise(X / 11, Y / 7, 5215) + 0.35 * blade - 0.72) / 0.05);
+    // in three flat tones, crisp like the blades of the meadow beside it
+    k = 1 + share * (blade > 0.12 ? 0.1 : blade > -0.1 ? 0 : -0.13),
+    bare = 0.75 * share * unit((surfaceNoise(X / 11, Y / 7, 5215) + 0.35 * blade - 0.84) / 0.05);
   for (let c = 0; c < 3; c++)
     color[c] = color[c] * k + (EARTH[c] * (1 + 0.5 * blade) - color[c] * k) * bare;
 }
