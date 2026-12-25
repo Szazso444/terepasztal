@@ -13,7 +13,6 @@ const m = (
   y: number,
   more: Partial<Omit<SitePiece, 'id' | 'x' | 'y'>> = {},
 ): SitePiece => ({ id: `land_mesa/${id}`, x, y, ...more });
-const barrels = (x: number, y: number): SitePiece => ({ id: 'dressing/barrels', x, y });
 
 /** The order is the order they choose their ground in. */
 export const MESA_SITES: readonly Site[] = [
@@ -28,7 +27,6 @@ export const MESA_SITES: readonly Site[] = [
       m('ore_cart', -0.04, 0.56, { scale: 0.9 }),
       m('red_stones', 0.85, 0.72, { scale: 0.9 }),
       m('red_boulders', -0.95, 0.42, { scale: 0.62 }),
-      barrels(0.72, 0.36),
     ],
   },
   {
@@ -40,7 +38,6 @@ export const MESA_SITES: readonly Site[] = [
     pieces: [
       m('water_tower', -0.35, -0.3),
       m('windpump', 0.75, -0.55),
-      barrels(0.45, 0.45),
       m('straw_b', -0.85, 0.35),
       m('sage_tall', -0.3, 0.72),
       m('scrub_d', 1.2, 0.45, { odds: 0.7 }),

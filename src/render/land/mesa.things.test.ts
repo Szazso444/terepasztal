@@ -28,7 +28,7 @@ describe('what stands in the red country', () => {
         expect(atlas.frames, p.kind).toHaveProperty([mesaPicture(map, x, y, p)!.key]);
       }
       for (const p of placesFor(map, x, y, open))
-        expect(p.id).toMatch(/^(land_mesa|dressing|isle)\//);
+        expect(p.id).toMatch(/^(land_mesa|isle)\//);
     }
   });
 
