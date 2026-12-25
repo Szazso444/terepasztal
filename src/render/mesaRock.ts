@@ -145,9 +145,9 @@ export class MesaRock {
   /** Makes ready for the chunk (x, y, w, h), whose picture has `size` pixels. */
   begin(x: number, y: number, w: number, h: number, size: number, scale = 2) {
     this.steps = this.red = false;
-    const { mesa, stony, tiles } = this.relief,
+    const { mesa, soft, tiles } = this.relief,
       { w: mw, h: mh } = this.map;
-    if (!(mesa || stony) || !tiles) return;
+    if (!(mesa || soft) || !tiles) return;
     // a point is seen past ground up to the tallest rock's height nearer the camera
     const far = Math.ceil(this.relief.top / 32) + 1;
     let top = 0,
@@ -159,7 +159,7 @@ export class MesaRock {
         // grey rock's faces (greyCliff.ts) are read in the same way
         if (t && mesa?.[j * mw + i]) red = true;
         // the banks of all other land are read from here too, once a point and not once a look
-        if (t && stony) this.steps = true;
+        if (t && soft) this.steps = true;
       }
     this.steps ||= red;
     this.red = red;

@@ -35,7 +35,6 @@ import {
   surfaceLocation,
   grassDetail,
 } from './terrainMaterials';
-import { FACE_REACH } from './greyCliff';
 import { readFileSync } from 'node:fs';
 import { lineSpans, type RailBed } from '../world/railProfile';
 import { SEEDS, forAll, shrinkArray } from '../testing/property';
@@ -43,7 +42,7 @@ import { PNG } from 'pngjs';
 
 /** The corner-slope style these geometry tests were written for (still selectable). */
 const CORNERS: ReliefStyle = { step: TILE_SIDE_PX / 4, maxRise: 2, faces: true };
-/** The shipped terraces without broken faces and straying banks. */
+/** The shipped terraces with banks along the tiles' sides. */
 const PLAIN: ReliefStyle = { ...DEFAULT_RELIEF, crags: false };
 function fixture() {
   const m = emptyMap(7412, 32, 32);
@@ -68,7 +67,7 @@ describe('connected illustrated terrain', () => {
     const m = fixture(),
       even = buildRelief(m, new Set([16 * 32 + 16]), PLAIN),
       broken = buildRelief(m, new Set([16 * 32 + 16]));
-    // a broken face may hide the foot of the bank behind it, never the middle of a tile
+    // a soft bank may move the line between two tiles, never the middle of one
     for (const [r, offsets] of [
       [even, [-0.3, 0, 0.3]],
       [broken, [0]],
@@ -579,8 +578,7 @@ describe('the shipped hills (#499, the pick of 2026-12-12)', () => {
     expect(reliefHeight(m, r, 8.8, 8)).toBeGreaterThan(reliefHeight(m, r, 8.86, 8) - 1e-9);
     expect(reliefHeight(m, r, 8.86, 8)).toBeCloseTo(reliefHeight(m, r, 9, 8), 6);
   });
-  it('keeps its broken faces and straying banks inside that width, all over a mountain', () => {
-    expect(FACE_REACH).toBeLessThanOrEqual(0.34);
+  it('keeps its soft banks inside that width, all over a mountain', () => {
     const m = fixture(),
       r = buildRelief(m, new Set());
     for (let y = 1; y < 31; y++)

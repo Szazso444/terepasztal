@@ -62,9 +62,9 @@ export function bankAt(
 
 /** What a bank makes of red, green and blue where it faces the light, where not, at crest and foot. */
 const LIT = [0.03, 0.035, -0.02],
-  TURNED = [-0.27, -0.19, -0.16],
-  CREST = [0.13, 0.14, 0.12],
-  FOOT = [-0.24, -0.16, -0.14];
+  TURNED = [-0.17, -0.12, -0.12],
+  CREST = [0.08, 0.07, 0.05],
+  FOOT = [-0.15, -0.1, -0.1];
 /** What it makes of sand, which throws light into its own shade: a warm ochre, never olive. */
 const SAND_TURNED = [-0.13, -0.2, -0.27],
   SAND_LIT = [-0.02, -0.06, -0.16],
@@ -77,8 +77,8 @@ const PALE = 226,
  * What the crest and a lit face add to dark ground, where a share of its own light would not show.
  * It is less on pale ground, by its brightness.
  */
-const RIM = [24, 22, 10],
-  GLOW = [10, 9, 2];
+const RIM = [11, 9, 5],
+  GLOW = [5, 4, 2];
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { on, face, crest, foot } = bank,
@@ -106,6 +106,21 @@ export function lightBank(color: number[], bank: Bank, share: number, sand: numb
   for (let c = 0; c < 3; c++) color[c] += (lit[c] - color[c]) * room;
 }
 const lit = [0, 0, 0];
+
+/** Bare earth, where the turf of a slope has slipped. */
+const EARTH = [152, 126, 88];
+/**
+ * What a slope of turf is made of, as much as `share` says, at world pixel (X, Y) of the picture:
+ * blades that hang down it, and here and there a spot of bare earth.
+ */
+export function turfBank(color: number[], share: number, X: number, Y: number) {
+  const blade =
+      surfaceNoise(X * 0.85, Y * 0.3, 5211) + 0.5 * surfaceNoise(X * 1.9, Y * 0.8, 5213) - 0.75,
+    k = 1 + 0.3 * blade * share,
+    bare = 0.75 * share * unit((surfaceNoise(X / 11, Y / 7, 5215) + 0.35 * blade - 0.8) / 0.05);
+  for (let c = 0; c < 3; c++)
+    color[c] = color[c] * k + (EARTH[c] * (1 + 0.5 * blade) - color[c] * k) * bare;
+}
 
 /** What a bank makes of snow: blue where it turns from the light, and a blue line along every foot. */
 const SNOW_TURNED = [-0.27, -0.19, -0.08],
