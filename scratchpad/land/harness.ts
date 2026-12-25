@@ -22,7 +22,11 @@ import * as laidPictures from '@src/render/land/laid';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
-const read = (f: string) => PNG.sync.read(fs.readFileSync(`${ASSETS}/${f}`));
+/** Sheet `f`; a single clear texel for one that an older tree does not have. */
+const read = (f: string) =>
+  fs.existsSync(`${ASSETS}/${f}`)
+    ? PNG.sync.read(fs.readFileSync(`${ASSETS}/${f}`))
+    : new PNG({ width: 1, height: 1 });
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** As much of a canvas as the painter uses: ovals and polygons over what is there. */
@@ -110,7 +114,7 @@ const sheets: Record<string, PNG> = {
   terrain: read('terrain-surfaces.png'),
   wild: read('wild-surfaces.png'),
   stone: read('land_stone.png'),
-  desert: fs.existsSync(`${ASSETS}/land_desert.png`) ? read('land_desert.png') : (null as Any),
+  desert: read('land_desert.png'),
 };
 let loading = sheets.terrain;
 const g = globalThis as Any;

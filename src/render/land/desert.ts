@@ -223,7 +223,7 @@ function forms(season: Season): Forms {
       const d = at(s),
         free = open(s);
       // no scrap of a dune on a small flat between steps
-      out[DUNES] = d.dunes * free * step((s.room - 0.66) / 0.16);
+      out[DUNES] = d.dunes * free * step((s.room - 0.6) / 0.12);
       out[BEND] = bendAt(s.wx, s.wy);
       // it runs out in the green land and before a level
       out[WADI] = d.wadi;
@@ -395,7 +395,7 @@ export const desert: LandBook = (season) => {
           { shape: 'pebbles', share: 0.05, ramp: VARNISH, size: [0.4, 0.8], gather: 2.1 },
         ],
         finds: [
-          { shape: 'stone', share: 0.07, ramp: VARNISH, size: [0.5, 1.3], gather: 2.6 },
+          { shape: 'stone', share: 0.05, ramp: GRAVEL, size: [0.5, 1.3], gather: 2.6 },
           { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.7, 1.1], gather: 2 },
         ],
       },

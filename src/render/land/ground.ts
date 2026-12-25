@@ -58,7 +58,7 @@ export interface Spot {
   trod: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
   calm: number;
-  /** the share of the tiles within three that `calm` holds for: a small flat among steps has little */
+  /** the share of the tiles within four that are sand and `calm`: a small flat among steps or meadows has little */
   room: number;
   /** tiles to the middle of an oasis (oases.ts), 9 when far */
   oasis: number;
@@ -416,8 +416,16 @@ export class LandPainter {
             if (levels[j] !== levels[i]) calm[y * tw + x] = 0;
           }
       }
-    // around() tells the share of each kind: 1 is a tile that lies calm
-    const room = levels && calm.includes(0) ? around(Uint8Array.from(calm), tw, th, 2, 2)[1] : null,
+    // around() tells the share of each kind: 1 is a calm tile of sand
+    const room = kinds.includes(0)
+        ? around(
+            kinds.map((k, i) => (k === 0 ? calm[i] : 0)),
+            tw,
+            th,
+            2,
+            4,
+          )[1]
+        : null,
       shares = around(kinds, tw, th, KINDS.length, AROUND),
       read = (plane: Float32Array, x: number, y: number) => {
         const fx = Math.max(0, Math.min(tw - 1.001, x - tx0)),

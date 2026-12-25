@@ -106,7 +106,7 @@ export function lightSand(
     // the wind's ripples run along a slope, each at one height
     wave =
       on > 0
-        ? Math.sin((high + 0.5 * surfaceNoise(wx * 1.3, wy * 1.3, 5225)) * 24) * on * share
+        ? Math.sin((high + 0.9 * surfaceNoise(wx * 0.9, wy * 0.9, 5225)) * 21) * on * share
         : 0,
     dark = share * away * (on * (0.5 + 0.5 * up) + toe * toe * 0.36),
     bright = share * sunny * on * 0.62,
@@ -118,7 +118,7 @@ export function lightSand(
     v *= 1 + (TURNED[c] - 1) * dark * (c ? warm : 1);
     v += (SUNNY[c] + (COOL[c] - SUNNY[c]) * cold - v) * bright;
     v += (PALE[c] - v) * pale * warm;
-    v *= 1 + 0.035 * wave * (1 + away);
+    v *= 1 + 0.026 * wave * (1 + away);
     v += (RIM[c] - v) * rim * share * (0.3 + 0.35 * away);
     color[c] = v;
   }
