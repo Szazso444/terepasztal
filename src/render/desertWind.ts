@@ -288,6 +288,8 @@ export class DesertWind {
   private pictures: { balls: Texture[]; light: Texture; shadow: Texture; sand: Texture[] } | null =
     null;
   private t = 0;
+  /** 0 by day to 1 at deep night: the pale sand would shine in the dark */
+  night = 0;
 
   constructor(
     private readonly layer: Container,
@@ -431,7 +433,11 @@ export class DesertWind {
         ty = lane.y + lane.uy * Math.min(along, lane.length),
         p = tileToWorld(tx, ty),
         gust = gustAt(s, dir, p.x, p.y, t),
-        alpha = (0.22 + 0.42 * s) * (0.25 + 0.75 * gust) * Math.sin(Math.PI * tau);
+        alpha =
+          (0.22 + 0.42 * s) *
+          (0.25 + 0.75 * gust) *
+          Math.sin(Math.PI * tau) *
+          (1 - 0.65 * this.night);
       let streak = this.streaks[j];
       if (!streak) {
         streak = new Sprite(art.sand[j % art.sand.length]);

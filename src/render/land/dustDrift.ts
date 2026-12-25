@@ -61,6 +61,8 @@ export class DustDrift {
   private readonly still =
     globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
   private readonly clouds: Cloud[] = [];
+  /** 0 by day to 1 at deep night: dust that no light falls on is hardly seen */
+  night = 0;
   private picture: Texture | null = null;
   private t = 0;
 
@@ -107,7 +109,7 @@ export class DustDrift {
         wide = (0.3 + 0.32 * s) * size * (0.75 + 0.5 * lot(j, run, 627));
       c.s.position.set(p.x + ground.x - middle.x, p.y + ground.y - middle.y);
       c.s.scale.set(dir.x < 0 ? -wide : wide, wide * 0.9);
-      c.s.alpha = cover * (0.55 + 0.6 * s);
+      c.s.alpha = cover * (0.55 + 0.6 * s) * (1 - 0.65 * this.night);
       c.s.zIndex = depthKey(x, y, 12);
     }
   }

@@ -4216,6 +4216,7 @@ export class WorldRenderer {
     if (this.water) this.forWater.night = night;
     this.dressing.setNight?.(night);
     this.banks.setNight(night);
+    this.dustDrift.night = this.desertWind.night = night;
     for (const [id, pool] of this.lightPools) {
       const owner = this.structures.get(id);
       pool.alpha = night * 0.34;
