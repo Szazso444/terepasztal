@@ -19,6 +19,9 @@ const wadi = (s: PlaceSpot) => {
   const d = at(s);
   return d.bed * Math.max(0, 1 - Math.abs(Math.abs(d.wadi) - 0.7) / 0.8);
 };
+/** The stories take turns by squares of the land, so that no two alike are seen side by side. */
+const turn = (s: PlaceSpot, n: number) =>
+  (((Math.floor(s.wx / 9) + 2 * Math.floor(s.wy / 9)) % 4) + 4) % 4 === n;
 const D = (id: string) => `land_desert/${id}`;
 
 export const DESERT_PLACES: PlaceBook = {
@@ -70,8 +73,8 @@ export const DESERT_PLACES: PlaceBook = {
     },
     {
       name: 'caravan camp',
-      weight: 1.3,
-      fits: (s) => firm(s) && !s.stone,
+      weight: 4,
+      fits: (s) => turn(s, 1) && firm(s) && !s.stone,
       whole: 5,
       pieces: [
         { id: D('trodden'), x: 0.1, y: 0.4, scale: 1.55, flat: true },
@@ -85,8 +88,8 @@ export const DESERT_PLACES: PlaceBook = {
     },
     {
       name: 'caravan',
-      weight: 0.9,
-      fits: (s) => firm(s) && !s.stone,
+      weight: 3.5,
+      fits: (s) => turn(s, 3) && firm(s) && !s.stone,
       whole: 2,
       pieces: [
         { id: D('camels'), x: 0, y: -0.75 },
@@ -97,8 +100,8 @@ export const DESERT_PLACES: PlaceBook = {
     },
     {
       name: 'gate in the sand',
-      weight: 1.4,
-      fits: (s) => dry(s) && Math.abs(at(s).wadi) > 0.9,
+      weight: 4,
+      fits: (s) => turn(s, 0) && dry(s) && Math.abs(at(s).wadi) > 0.9,
       whole: 2,
       pieces: [
         { id: D('trodden_small'), x: 0.2, y: 0.2, scale: 1.2, flat: true },
@@ -108,8 +111,8 @@ export const DESERT_PLACES: PlaceBook = {
     },
     {
       name: 'columns',
-      weight: 1,
-      fits: dry,
+      weight: 3.5,
+      fits: (s) => turn(s, 2) && dry(s),
       whole: 2,
       pieces: [
         { id: D('trodden_small'), x: 0.1, y: 0.2, flat: true },

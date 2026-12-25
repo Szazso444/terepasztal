@@ -537,7 +537,8 @@ self.onmessage = async (event: MessageEvent) => {
               (1 - 0.85 * face.share) *
               (1 - (steep ?? 0)) *
               (1 - Math.max(waterWeight, ice, rubble)),
-            sand,
+            // cold sand throws no warm light into its shade
+            sand * (1 - 0.6 * winter),
           );
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
