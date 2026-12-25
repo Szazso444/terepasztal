@@ -64,9 +64,9 @@ import { palmAt } from './isle';
 import { fieldTree } from './land/fieldTrees';
 import { MarshAir } from './land/marshAir';
 import { HIDE_REACH, lonely, placeNear } from './land/places';
-import { marshPicture, wellsOf } from './land/wells';
+import { beforeHut, marshPicture, wellsOf } from './land/wells';
 import { Undergrowth } from './land/undergrowth';
-import { WOOD_TREES, atRim, woodlandAt } from './land/woods';
+import { WOOD_TREES, atRim, crowded, woodlandAt } from './land/woods';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -1607,6 +1607,13 @@ export class WorldRenderer {
   private readonly depositMarks = new Graphics();
   private propSprite(x: number, y: number, p: PropInstance) {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
+    // no tree of the wood hides a hut of the marsh
+    if (
+      isTree(p.kind) &&
+      this.atlas.has('land_swamp/hut') &&
+      beforeHut(this.map, x + p.ox, y + p.oy)
+    )
+      return null;
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
       marsh = this.atlas.has('land_swamp/alder') ? marshPicture(this.map, x, y, p) : null,
@@ -1636,7 +1643,10 @@ export class WorldRenderer {
     PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
     // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
     if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
-    if (this.banks?.ready && (lonely(this.map, x, y, p) || atRim(this.map, x, y, p)))
+    if (
+      this.banks?.ready &&
+      (lonely(this.map, x, y, p) || atRim(this.map, x, y, p) || crowded(this.map, x, y, p))
+    )
       OFF_GROUND.add(s);
     s.cullable = true;
     s.tint = this.propTint;

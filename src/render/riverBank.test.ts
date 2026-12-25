@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import banks from '../../public/assets/banks.json';
+import marsh from '../../public/assets/land_swamp.json';
 import { generateMap } from '../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { LOW_ISLE } from './isle';
@@ -91,7 +92,11 @@ describe('river banks', () => {
   it('has a picture for every piece, uses most of them, and mixes the stones of a river', () => {
     const used = new Set<string>();
     for (const m of maps) for (const p of m === map ? pieces : all(m, open)) used.add(p.id);
-    for (const id of used) expect(banks.frames).toHaveProperty([`banks/${id}`]);
+    // the marsh's own banks have its own plants
+    const own = (id: string) => id.startsWith('land_swamp/');
+    for (const id of used)
+      if (own(id)) expect(marsh.frames).toHaveProperty([id]);
+      else expect(banks.frames).toHaveProperty([`banks/${id}`]);
     // the wild plants, those of the beaches and the life on the water are in the same atlas, with tests of their own
     const shipped = Object.keys(banks.frames).filter(
       (k) =>
@@ -102,7 +107,7 @@ describe('river banks', () => {
     );
     const unused = shipped.filter((k) => !used.has(k.slice(6)));
     expect(unused).toEqual([]);
-    const stones = pieces.filter((p) => !/^(reed|fern|shrub)/.test(p.id)),
+    const stones = pieces.filter((p) => !/^(reed|fern|shrub|land_swamp)/.test(p.id)),
       most = Math.max(
         ...[...used].map((id) => stones.filter((p) => p.id === id).length / stones.length),
       );
@@ -113,5 +118,20 @@ describe('river banks', () => {
     const dry: GameMap = { ...map, biome: map.biome.map(() => Biome.Desert), climate: undefined };
     dry.terrain = map.terrain.slice();
     for (const p of all(dry, open)) expect(PLANT.test(p.id)).toBe(false);
+  });
+
+  it('grows the marsh its own plants on its banks, and nobody else', () => {
+    let own = 0;
+    for (const m of maps)
+      for (const p of all(m, open)) {
+        const i = Math.round(p.y) * m.w + Math.round(p.x);
+        if (!p.id.startsWith('land_swamp/')) continue;
+        own++;
+        let near = false;
+        for (const j of [i, i - 1, i + 1, i - m.w, i + m.w, i - m.w - 1, i - m.w + 1])
+          if (m.biome[j] === Biome.Swamp || m.climate?.[j] === Biome.Swamp) near = true;
+        expect(near, `${p.id} ${p.x},${p.y}`).toBe(true);
+      }
+    expect(own).toBeGreaterThan(20);
   });
 });

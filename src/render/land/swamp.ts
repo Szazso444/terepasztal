@@ -90,33 +90,60 @@ defineStroke('hassock', [12, 13, 12, 6], (pen, roll, s) => {
   }
 });
 
-/** A quiet felt of moss: broad, flat, close to one light. The eye rests on it between the masses. */
-defineStroke('felt', [30, 13, 30, 13], (pen, roll, s) => {
-  const parts = Array.from({ length: 7 }, () => {
+/** Low moss: short stems close together in two near tones, crisp and without a contrast. */
+defineStroke('mossy', [10, 6, 10, 5], (pen, roll, s) => {
+  const stems = Array.from({ length: 34 }, () => {
     const a = roll() * 6.283,
-      d = 0.55 * Math.sqrt(roll());
-    return [
-      Math.cos(a) * d * 24,
-      Math.sin(a) * d * 11,
-      8 + 8 * roll(),
-      3.6 + 3.2 * roll(),
-    ] as const;
-  });
-  for (const [x, y, w, h] of parts)
-    pen.oval(x * s, y * s, w * 0.88 * s, h * 0.84 * s, 0.46, 0.12, (roll() - 0.5) * 0.3);
-  for (let i = 0; i < 300; i++) {
-    const [x, y, w, h] = parts[i % 7],
-      a = roll() * 6.283,
-      // the rim is made of crumbs of it and has no line
-      k = i % 3 ? Math.sqrt(roll()) : 0.84 + 0.26 * roll(),
-      px = x + Math.cos(a) * w * k,
-      py = y + Math.sin(a) * h * k;
-    pen.oval(
-      px * s,
-      py * s,
-      (0.8 + 0.5 * roll()) * s,
-      (0.5 + 0.3 * roll()) * s,
-      0.34 + 0.3 * roll() - 0.005 * px - 0.01 * py,
+      d = Math.sqrt(roll());
+    return [Math.cos(a) * d * 8.4, Math.sin(a) * d * 3.7] as const;
+  }).sort((p, q) => p[1] - q[1]);
+  for (const [x, y] of stems) {
+    const v = roll() < 0.45 ? 0.62 : 0.4;
+    pen.blade(
+      x * s,
+      (y + 0.5) * s,
+      (x + (roll() - 0.55) * 1.7) * s,
+      (y - 0.9 - 1.3 * roll()) * s,
+      1.25 * s,
+      v - 0.22,
+      v + 0.16,
+    );
+  }
+});
+/**
+ * A cushion of moss: one rounded mass of short stems, lit on its upper left, shaded on its lower right,
+ * with a dark line where it meets the ground.
+ */
+defineStroke('cushion', [16, 10, 17, 8], (pen, roll, s) => {
+  const wide = 7 + 6 * roll(),
+    deep = wide * (0.42 + 0.1 * roll()),
+    high = 2.4 + 2.2 * roll(),
+    side = (roll() - 0.5) * 0.5;
+  pen.oval(0.9 * s, 1.1 * s, wide * 1.02 * s, deep * 1.04 * s, 0, 0, side * 0.2, 0, 0, 0.85);
+  pen.oval(0, 0, wide * 0.94 * s, deep * 0.92 * s, 0.22, 0.2, side * 0.2);
+  const stems = Array.from({ length: 95 }, (_, i) => {
+    const a = roll() * 6.283,
+      // the rim is drawn as thickly as the middle
+      d = i % 3 ? Math.sqrt(roll()) : 0.86 + 0.18 * roll(),
+      px = Math.cos(a) * d,
+      py = Math.sin(a) * d;
+    return { px, py, z: Math.sqrt(Math.max(0, 1 - d * d)) };
+  }).sort((p, q) => p.py - q.py);
+  for (const { px, py, z } of stems) {
+    const x = px * wide,
+      y = py * deep - z * high,
+      v = Math.max(
+        0.05,
+        Math.min(0.9, 0.5 - 0.34 * px - 0.3 * py + 0.16 * z + (roll() - 0.5) * 0.18),
+      );
+    pen.blade(
+      x * s,
+      (y + 0.8) * s,
+      (x + (px + roll() - 0.6) * 1.3) * s,
+      (y - 0.5 - 0.7 * roll()) * s,
+      1.45 * s,
+      v - 0.14,
+      v + 0.12,
     );
   }
 });
@@ -147,9 +174,9 @@ const MOSS: Ramp = [
     [200, 170, 88],
   ],
   FELT: Ramp = [
-    [62, 72, 34],
-    [90, 98, 46],
-    [118, 122, 58],
+    [64, 76, 34],
+    [94, 104, 46],
+    [130, 136, 60],
   ],
   FELT_RUST: Ramp = [
     [68, 68, 34],
@@ -157,9 +184,9 @@ const MOSS: Ramp = [
     [130, 122, 58],
   ],
   FELT_DIM: Ramp = [
-    [52, 70, 35],
-    [82, 100, 47],
-    [112, 126, 60],
+    [50, 70, 34],
+    [82, 102, 46],
+    [118, 136, 60],
   ],
   STRAW: Ramp = [
     [76, 62, 36],
@@ -307,10 +334,10 @@ const inside = (t: number) => Math.max(0, Math.min(1, t));
 
 /** What the bank between two levels wears: thick moss, so that the step shows. */
 const bank: StrokeUse = {
-  shape: 'moss',
-  share: (s) => 0.36 * s.slope,
+  shape: 'cushion',
+  share: (s) => 0.3 * s.slope,
   ramp: MOSS,
-  size: [0.8, 1.2],
+  size: [0.5, 0.8],
 };
 
 /** 1 along the edge of the water, 0 a little way off it: where the kinds of plants grow into each other. */
@@ -323,7 +350,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     grass = autumn ? GOLD : spring ? STRAW : SEDGE,
     /** what leans over the water from the bank: moss, and blades in it */
     fringe: readonly StrokeUse[] = [
-      { shape: 'moss', share: (s) => 0.3 * margin(s, more), ramp: DEEP, size: [0.6, 1.25] },
+      { shape: 'cushion', share: (s) => 0.2 * margin(s, more), ramp: DEEP, size: [0.45, 0.85] },
       { shape: 'sward', share: (s) => 0.3 * margin(s, more), ramp: MOSS, size: [0.8, 1.3] },
     ];
   return [
@@ -335,11 +362,17 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       body: [
         bank,
         ...fringe,
-        { shape: 'moss', share: 0.1, ramp: DEEP, size: [0.7, 1.4], gather: 3.4 },
         { shape: 'sward', share: 0.1, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.2], gather: 2.8 },
+        { shape: 'mossy', share: 0.62, ramp: autumn ? FELT_RUST : FELT, size: [0.8, 1.2] },
       ],
       finds: [
-        { shape: 'felt', share: 0.62, ramp: autumn ? FELT_RUST : FELT, size: [0.7, 1.4] },
+        {
+          shape: 'cushion',
+          share: 0.26,
+          ramp: autumn ? FELT_RUST : MOSS,
+          size: [0.6, 1.5],
+          gather: 2.7,
+        },
         { shape: 'twig', share: 0.03, ramp: WOOD },
       ],
     },
@@ -361,7 +394,8 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           size: [0.8, 1.4],
         },
         ...fringe,
-        { shape: 'sward', share: 0.34, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.2] },
+        { shape: 'sward', share: 0.2, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.2] },
+        { shape: 'mossy', share: 0.32, ramp: autumn ? FELT_RUST : FELT, size: [0.8, 1.2] },
       ],
       finds: [
         {
@@ -370,7 +404,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           ramp: grass,
           size: [0.9, 1.5],
         },
-        { shape: 'felt', share: 0.3, ramp: FELT, size: [0.6, 1], gather: 3 },
+        { shape: 'cushion', share: 0.14, ramp: MOSS, size: [0.6, 1.3], gather: 2.6 },
       ],
     },
     {
@@ -383,10 +417,16 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       lies: (s) => 0.7 - Math.max(0, sunny(s) + 0.2) * 2.6,
       body: [
         ...fringe,
-        { shape: 'moss', share: 0.12, ramp: autumn ? RUST : DEEP, size: [0.7, 1.5], gather: 2.6 },
+        { shape: 'mossy', share: 0.62, ramp: autumn ? FELT_RUST : FELT_DIM, size: [0.8, 1.2] },
       ],
       finds: [
-        { shape: 'felt', share: 0.7, ramp: autumn ? FELT_RUST : FELT_DIM, size: [0.7, 1.4] },
+        {
+          shape: 'cushion',
+          share: 0.34,
+          ramp: autumn ? RUST : DEEP,
+          size: [0.6, 1.6],
+          gather: 2.4,
+        },
         { shape: 'tuft', share: 0.2, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.4], gather: 3.2 },
       ],
     },
@@ -399,8 +439,9 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       fray: 0.7,
       lies: (s) => open(s, more + 0.09, 0.16),
       body: [
-        { shape: 'moss', share: 0.34, ramp: DEEP, size: [0.6, 1.2] },
-        { shape: 'sward', share: 0.3, ramp: DEEP, size: [0.8, 1.3] },
+        { shape: 'cushion', share: 0.22, ramp: DEEP, size: [0.4, 0.9] },
+        { shape: 'sward', share: 0.34, ramp: DEEP, size: [0.8, 1.3] },
+        { shape: 'mossy', share: 0.24, ramp: FELT_DIM, size: [0.8, 1.1] },
       ],
       finds: [
         { shape: 'tuft', share: 0.2, ramp: autumn ? GOLD : MOSS, size: [0.7, 1.2], gather: 1.9 },
@@ -426,17 +467,17 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       ],
     },
     {
-      // duckweed closed over it: one smooth skin that thins out into its leaves
-      surface: Material.Swamp,
-      tone: autumn ? [92, 86, 40] : [76, 100, 42],
+      // duckweed closed over it: the leaves alone, so that it has no edge but theirs
+      surface: Material.River,
+      tone: autumn ? [46, 50, 34] : [40, 60, 38],
       grain: 0.2,
       rim: 0,
       fray: 0.8,
       lies: (s) =>
-        Math.min(open(s, more) - 0.34, raft(s) * 1.5 - (spring ? 0.7 : autumn ? 0.66 : 0.58)) -
+        Math.min(open(s, more) - 0.3, raft(s) * 1.5 - (spring ? 0.7 : autumn ? 0.66 : 0.58)) -
         s.well * 0.8,
-      body: [{ shape: 'duckweed', share: 0.6, ramp: autumn ? WEED_OLD : WEED, size: [0.7, 1.3] }],
-      finds: [{ shape: 'pads', share: 0.07, ramp: PADS, size: [0.8, 1.1], gather: 3 }],
+      body: [{ shape: 'duckweed', share: 0.95, ramp: autumn ? WEED_OLD : WEED, size: [0.75, 1.3] }],
+      finds: [{ shape: 'pads', share: 0.1, ramp: PADS, size: [0.8, 1.1], gather: 3 }],
     },
   ];
 }
@@ -495,9 +536,9 @@ const WHITE: readonly Layer[] = [
 /** The hummocks in the light. */
 const raise = (s: Spot) => hump(s) * 0.8 * s.calm;
 /** The rises lie to the sun, the pools' country in one calm shade. */
-const broad = (s: Spot) => sunny(s) * 0.55 * s.calm;
+const broad = (s: Spot) => sunny(s) * 0.75 * s.calm;
 
 export const swamp: LandBook = (season) =>
   season === 'winter'
     ? { layers: WHITE, light: 0.5, raise, shade: 0.7, edge: 'drifts', snow: true }
-    : { layers: bare(season), light: 1.5, raise, sun: broad, edge: 'grit', shade: 0.8 };
+    : { layers: bare(season), light: 1.5, raise, sun: broad, edge: 'crumbs', shade: 0.8 };

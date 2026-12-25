@@ -59,6 +59,8 @@ export interface Spot {
   glade: number;
   /** how deep under the crowns of a wood it lies: 1 inside, about 0.3 at their edge, 0 in the open */
   crown: number;
+  /** how near the foot of a tree is that sheds its leaves here, 1 at it to 0 some 1.5 tiles out */
+  shed: number;
   /** how trodden the ground is where people have set something up, 1 in the middle of it */
   trod: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
@@ -240,15 +242,17 @@ function meanOf(sheet: Uint8ClampedArray, surface: number) {
  *
  *  - `tongues`: tufts and leaves, for ground that grows
  *  - `drifts`: long flat streaks, as the wind lays sand and snow
+ *  - `crumbs`: small rounded crumbs without a step between them, for moss and mud by still water
  *  - `grit`: broken crumbs, for stone and earth
  */
-export type Edge = 'tongues' | 'drifts' | 'grit';
+export type Edge = 'tongues' | 'drifts' | 'grit' | 'crumbs';
 const FRAY = 512;
 /** Per edge: how many shapes, their half width and how much that varies, their height to it, and their lean. */
 const EDGES: Record<Edge, readonly [number, number, number, number, number]> = {
   tongues: [9000, 3, 5, 1.1, 0.9],
   drifts: [5200, 9, 22, 0.16, -0.22],
   grit: [12000, 2.4, 4.5, 0.62, 0],
+  crumbs: [15000, 2.2, 3.4, 0.8, 0.8],
 };
 const fraySheets: Partial<Record<Edge, Float32Array>> = {};
 function frayOf(edge: Edge) {
@@ -274,6 +278,19 @@ function frayOf(edge: Edge) {
         out[((cy + y + 2 * FRAY) % FRAY) * FRAY + ((cx + x + 2 * FRAY) % FRAY)] = v;
       }
   }
+  // crumbs run into each other, so that an edge winds round them and has no steps
+  if (edge === 'crumbs')
+    for (let pass = 0; pass < 2; pass++) {
+      const from = out.slice();
+      for (let y = 0; y < FRAY; y++)
+        for (let x = 0; x < FRAY; x++) {
+          let sum = 0;
+          for (let b = -1; b <= 1; b++)
+            for (let a = -1; a <= 1; a++)
+              sum += from[((y + b) & (FRAY - 1)) * FRAY + ((x + a) & (FRAY - 1))];
+          out[y * FRAY + x] = sum / 9;
+        }
+    }
   return (fraySheets[edge] = out);
 }
 
@@ -395,6 +412,7 @@ export class LandPainter {
           calm: 1,
           trod: 0,
           crown: 0,
+          shed: 0,
           high: 0,
         },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0, glade: 0 },
@@ -508,6 +526,7 @@ export class LandPainter {
           s[KINDS[q]] = shares[q] ? read(shares[q]!, bx, by) : 0;
         s.grass += s.glade;
         s.trod = 0;
+        s.shed = 0;
         // of the trees where they stand, not of the border's wander
         s.crown = crowns ? read(crowns, x, y) : 0;
         this.owner[k] = this.ownerAt(x, y);
@@ -533,6 +552,7 @@ export class LandPainter {
     const lifted = new Float32Array(n);
     for (let k = 0; k < n; k++)
       lifted[k] = this.spots[k].form + (this.lands.get(this.owner[k])?.raise?.(this.spots[k]) ?? 0);
+    this.strewLeaves();
     // lit from the left and a little from above: a slope that climbs to the right faces the light
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
@@ -559,6 +579,22 @@ export class LandPainter {
 
   /** What stands about map tile (x, y) that has worn the ground: its foot in map tiles, and how far out. */
   trodden: ((x: number, y: number) => readonly { x: number; y: number; r: number }[]) | null = null;
+  /** The trees whose shade falls here (land/shade.ts): their feet in map tiles, and how wide they stand. */
+  trees: readonly { x: number; y: number; r: number }[] = [];
+  /** Leaves lie round a tree as far as its crown reaches. */
+  private strewLeaves() {
+    const { cols, rows, spots, map } = this;
+    for (const p of this.trees) {
+      const ci = (p.x + map.originX) * NODES - this.i0,
+        cj = (p.y + map.originY) * NODES - this.j0,
+        r = p.r * NODES;
+      for (let j = Math.max(0, Math.ceil(cj - r)); j <= Math.min(rows - 1, cj + r); j++)
+        for (let i = Math.max(0, Math.ceil(ci - r)); i <= Math.min(cols - 1, ci + r); i++) {
+          const s = spots[j * cols + i];
+          s.shed = Math.max(s.shed, 1 - Math.hypot(i - ci, j - cj) / r);
+        }
+    }
+  }
   private tread() {
     const { trodden, map, cols, rows, spots } = this;
     if (!trodden) return;
@@ -695,6 +731,14 @@ export class LandPainter {
   private shades = 1;
   /** How much of the ground last coloured is a winter ground, its snow laid already, 0 to 1. */
   snowy = 0;
+  /** The colour of plain turf at the point, whatever the ground there is: what grows on bare rock. */
+  turf(sheet: Uint8ClampedArray, wx: number, wy: number, out: number[]) {
+    this.layers(sheet, Material.Grass, wx, wy, out);
+    // short and cool, not the meadow's yellow
+    out[0] *= 0.87;
+    out[1] *= 0.94;
+    out[2] *= 0.96;
+  }
   /** How much of the ground last coloured is sand, 0 to 1. */
   sandy = 0;
 

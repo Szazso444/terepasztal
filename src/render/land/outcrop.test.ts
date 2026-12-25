@@ -1,12 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
-import { buildRelief, reliefHeight } from '../terrainRelief';
-import { Outcrops, rockiness } from './outcrop';
+import { buildRelief } from '../terrainRelief';
+import { Outcrops, rockiness, type StoneSheet } from './outcrop';
 
 /** A stony plateau `rise` levels up in the middle of level ground. */
-function plateau(rise: number, biome: Biome = Biome.Mountain): GameMap {
-  const map = emptyMap(5, 40, 40);
+function plateau(rise: number, biome: Biome = Biome.Mountain, seed = 5): GameMap {
+  const map = emptyMap(seed, 40, 40);
   map.generatedLevel = new Uint8Array(40 * 40);
   for (let y = 10; y < 30; y++)
     for (let x = 10; x < 30; x++) {
@@ -26,17 +28,11 @@ function paint(map: GameMap, x: number, y: number, free = (_: number) => true) {
     width = 16 * 32 + 8,
     height = 16 * 16 + 112,
     out = [0, 0, 0];
-  stones.begin(
-    map,
-    relief,
-    { x, y, w: 8, h: 8 },
-    { left, top, width, height, scale: 1 },
-    (a, b) => reliefHeight(map, relief, a, b),
-    free,
-  );
+  stones.sheet = SHEET;
+  stones.begin(map, relief, { x, y, w: 8, h: 8 }, { left, top, width, height, scale: 1 }, free);
   const at = (X: number, Y: number) => {
     const p = (Y - top) * width + X - left;
-    if (!stones.rock(p)) return `${stones.light(p)}`;
+    if (!stones.rock(p)) return `${stones.turf(p)} ${stones.green(p)}`;
     stones.colour(p, out);
     return out.join();
   };
@@ -52,9 +48,24 @@ const steps = (map: GameMap) => {
       [29, n, 0],
       [n, 29, 1],
     ] as const)
-      out.push(rockiness(map, levels, { x, y, axis, lo: 0, hi: 0 }));
+      out.push(rockiness(map, levels[y * 40 + x], { x, y, axis }));
   return out;
 };
+
+/** The painted stones as they ship. */
+const table = JSON.parse(readFileSync('public/assets/land_stone.json', 'utf8')) as {
+    resolution: number;
+    frames: StoneSheet['frames'];
+  },
+  picture = PNG.sync.read(readFileSync('public/assets/land_stone.png')),
+  SHEET: StoneSheet = {
+    data: new Uint8ClampedArray(picture.data),
+    width: picture.width,
+    resolution: table.resolution,
+    frames: Object.fromEntries(
+      Object.entries(table.frames).map(([k, f]) => [k.split('/').pop()!, f]),
+    ),
+  };
 
 describe('the stones of a step', () => {
   it('are the same in two chunks where their pictures overlap', () => {
@@ -79,13 +90,16 @@ describe('the stones of a step', () => {
   });
 
   it('stand on most tall steps of a mountain, on few low ones, and seldom on a green hill', () => {
-    const share = (map: GameMap) => {
-      const list = steps(map);
+    // rock comes in runs, so one plateau has few of them: the share is that of a dozen worlds
+    const share = (rise: number, biome?: Biome) => {
+      const list = Array.from({ length: 12 }, (_, seed) =>
+        steps(plateau(rise, biome, seed)),
+      ).flat();
       return list.filter((v) => v > 0).length / list.length;
     };
-    const tall = share(plateau(3)),
-      low = share(plateau(1)),
-      green = share(plateau(1, Biome.Plains));
+    const tall = share(3),
+      low = share(1),
+      green = share(1, Biome.Plains);
     expect(tall).toBeGreaterThan(0.6);
     expect(low).toBeLessThan(tall);
     expect(green).toBeLessThan(0.2);
@@ -101,18 +115,65 @@ describe('the stones of a step', () => {
     expect(paint(plateau(3), 24, 16, () => false).rock).toBe(0);
   });
 
-  it('have a light top, a face in half light and a dark one', () => {
-    const { at, left, top, width, height } = paint(plateau(3), 24, 24),
-      lumas: number[] = [];
-    for (let Y = top; Y < top + height; Y++)
-      for (let X = left; X < left + width; X++) {
-        const c = at(X, Y).split(',').map(Number);
-        if (c.length === 3) lumas.push(0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
-      }
-    const share = (a: number, b: number) =>
-      lumas.filter((l) => l >= a && l < b).length / lumas.length;
-    expect(share(170, 256)).toBeGreaterThan(0.08);
-    expect(share(115, 170)).toBeGreaterThan(0.2);
-    expect(share(0, 115)).toBeGreaterThan(0.15);
+  it('leave the ice alone, and are bare where it has cut into them', () => {
+    const map = plateau(2);
+    for (let n = 9; n < 31; n++) map.terrain[n * 40 + 29] = Terrain.Ice;
+    expect(rockiness(map, 2, { x: 28, y: 20, axis: 0 })).toBeGreaterThan(0);
+    expect(rockiness(map, 2, { x: 29, y: 29, axis: 1 })).toBeLessThan(0);
+  });
+
+  it('hide no ledge: the ground of every tile beside a step stays in sight', () => {
+    // a hill of eight terraces, each a tile or two wide and one, two or three levels high
+    for (const rise of [1, 2, 3])
+      for (const deep of [1, 2])
+        for (let seed = 0; seed < 4; seed++) {
+          const map = plateau(0, Biome.Mountain, seed);
+          for (let y = 0; y < 40; y++)
+            for (let x = 0; x < 40; x++) {
+              const ring = Math.max(0, Math.min(6, Math.ceil((34 - Math.max(x, y)) / deep)));
+              map.generatedLevel![y * 40 + x] = Math.min(18, ring * rise);
+              map.terrain[y * 40 + x] = Terrain.Mountain;
+              map.biome[y * 40 + x] = Biome.Mountain;
+            }
+          const relief = buildRelief(map, new Set()),
+            { at, left, top, width, height } = paint(map, 24, 24),
+            step = relief.style.step;
+          let tiles = 0;
+          for (let y = 24; y < 32; y++)
+            for (let x = 24; x < 32; x++) {
+              const z = relief.tiles![y * 40 + x] * step;
+              let seen = 0,
+                all = 0;
+              // the tile's own level ground: the half of it about its middle
+              for (let v = -0.3; v <= 0.3; v += 0.06)
+                for (let u = -0.3; u <= 0.3; u += 0.06) {
+                  const X = Math.round((x + u - y - v) * 32),
+                    Y = Math.round((x + u + y + v) * 16 - z);
+                  if (X < left || Y < top || X >= left + width || Y >= top + height) continue;
+                  all++;
+                  if (!at(X, Y).includes(',')) seen++;
+                }
+              if (all < 60) continue;
+              tiles++;
+              expect(
+                seen / all,
+                `rise ${rise} deep ${deep} seed ${seed} tile ${x},${y}`,
+              ).toBeGreaterThan(0.33);
+            }
+          expect(tiles).toBeGreaterThan(30);
+        }
+  });
+
+  it('are none without the painted sheet', () => {
+    const map = plateau(3),
+      stones = new Outcrops();
+    stones.begin(
+      map,
+      buildRelief(map, new Set()),
+      { x: 24, y: 24, w: 8, h: 8 },
+      { left: -200, top: 600, width: 400, height: 400, scale: 1 },
+      () => true,
+    );
+    expect(stones.any).toBe(false);
   });
 });

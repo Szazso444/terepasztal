@@ -5,6 +5,7 @@
  */
 import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex, type GameMap, type PropInstance } from '../../world/tiles';
+import { levelAt } from '../../world/elevation';
 import { isTree } from '../assetScale';
 import { swells, wellOf } from './ground';
 import { placeAt } from './places';
@@ -37,6 +38,27 @@ export function wellsOf(map: GameMap): Float32Array {
   return list;
 }
 
+/** The huts of the map, by the feet of them. */
+const huts = new WeakMap<Uint8Array, { x: number; y: number }[]>();
+/** Whether map point (x, y) lies before a hut of the marsh, where a tree of the wood would hide it. */
+export function beforeHut(map: GameMap, x: number, y: number) {
+  let list = huts.get(map.terrain);
+  if (!list) {
+    list = [];
+    for (let ty = 0; ty < map.h; ty++)
+      for (let tx = 0; tx < map.w; tx++)
+        if (climateAtIndex(map, ty * map.w + tx) === Biome.Swamp)
+          for (const p of placeAt(map, tx, ty) ?? [])
+            if (p.id === 'land_swamp/hut') list.push({ x: p.x, y: p.y });
+    huts.set(map.terrain, list);
+  }
+  return list.some(
+    (h) => x + y - h.x - h.y > -0.7 && Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) < HUT_CLEAR,
+  );
+}
+/** Tiles before a hut without a tall tree. */
+const HUT_CLEAR = 2.4;
+
 /** How deep the marsh's own water is at map point (x, y), as the painter has it; below 0 it is land. */
 export function marshDepth(map: GameMap, x: number, y: number) {
   const tx = Math.round(x),
@@ -61,6 +83,16 @@ const REEDS = [
     ...['reeds_d', 'cattail_wide', 'sedge', 'iris'],
   ].map(at),
   SNAGS = ['deadtree_moss', 'stump_fungi', 'log_rotten', 'roots'].map(at);
+/** What hides no rock behind it. */
+const LOW = ['sedge', 'iris', 'sedge_small', 'marigold'].map(at);
+/** Whether the land steps up just behind tile (x, y): a tall thing here would stand before that rock. */
+export function rockBehind(map: GameMap, x: number, y: number) {
+  const level = levelAt(map, x, y);
+  for (let dy = -2; dy <= 0; dy++)
+    for (let dx = -2; dx <= 0; dx++)
+      if (x + dx >= 0 && y + dy >= 0 && levelAt(map, x + dx, y + dy) > level) return true;
+  return false;
+}
 /** The picture of what the map set on tile (x, y), where that is in the marsh, or null. */
 export function marshPicture(map: GameMap, x: number, y: number, p: PropInstance) {
   if (p.kind !== 'reeds' && p.kind !== 'deadtree') return null;
@@ -91,6 +123,6 @@ export function marshPicture(map: GameMap, x: number, y: number, p: PropInstance
         (o) => TALL.test(o.id) && Math.hypot(o.x - px, o.y - py) < 0.95,
       );
     }
-  const list = p.kind === 'reeds' || shaded ? REEDS : SNAGS;
+  const list = rockBehind(map, x, y) ? LOW : p.kind === 'reeds' || shaded ? REEDS : SNAGS;
   return { key: list[Math.floor(r * list.length)], scale: 0.8 + 0.35 * ((r * 11) % 1) };
 }

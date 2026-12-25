@@ -28,6 +28,7 @@ import type { LandscapeMap } from '../landscapeModel';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
+import { rockiness } from './outcrop';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
@@ -35,7 +36,7 @@ import { PLAINS_PLACES } from './places/plains';
 import { STONE_PLACES } from './places/stone';
 import { SWAMP_PLACES } from './places/swamp';
 import { TAIGA_PLACES } from './places/taiga';
-import { marshPicture } from './wells';
+import { beforeHut, marshPicture, rockBehind, wetAt } from './wells';
 
 /** What a table's rules are told of a tile. */
 export interface PlaceSpot {
@@ -175,6 +176,7 @@ export const FAR_LAND = /^land_plains\/(hedge|lime|willow|tree_young|fold)/;
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
+  'land_under/uncut',
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.places.flatMap((p) => p.pieces.map((q) => q.id))),
 ]);
 
@@ -188,6 +190,13 @@ const MADE =
 
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
+/** What a plant may stand on. */
+const OPEN_LAND: ReadonlySet<number> = new Set([
+  Terrain.Grass,
+  Terrain.Hill,
+  Terrain.Rock,
+  Terrain.Mountain,
+]);
 const inside = (map: GameMap, x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -306,6 +315,34 @@ export function placeAt(map: GameMap, x: number, y: number): readonly IslePiece[
   if (place === undefined) list.set(i, (place = layOut(map, x, y)));
   return place;
 }
+/** What of the marsh has plants gathered at its foot, and which. */
+const SEATED = /^land_swamp\/(alder|cypress|deadtree|nest|stump|log_|boat)/;
+const AT_FOOT = ['sedge_small', 'iris', 'sedge', 'marigold', 'cattail', 'sedge_small', 'marigold'];
+/** The plants at the foot of `p`, most of them on the camera's side. */
+function seated(p: IslePiece, roll: (n: number) => number): IslePiece[] {
+  if (!SEATED.test(p.id)) return [];
+  const out: IslePiece[] = [],
+    wide = 0.3 * (p.scale ?? 1);
+  [
+    [1, 0.15],
+    [0.1, 1.05],
+    [0.75, 0.75],
+    [-0.75, 0.6],
+    [0.55, -0.7],
+  ].forEach(([a, b], n) => {
+    if (roll(n) > 0.68) return;
+    const r = roll(n + 5);
+    out.push({
+      id: `land_swamp/${AT_FOOT[Math.floor(r * AT_FOOT.length)]}`,
+      x: p.x + a * wide + (((r * 13) % 1) - 0.5) * 0.12,
+      y: p.y + b * wide + (((r * 29) % 1) - 0.5) * 0.12,
+      foam: false,
+      scale: 0.6 + 0.4 * ((r * 41) % 1),
+      ...((r * 7) % 1 < 0.5 && { flip: true }),
+    });
+  });
+  return out;
+}
 function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null {
   const mine = rankOf(map, x, y);
   if (mine < 0) return null;
@@ -332,7 +369,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   let r = draw * fit.reduce((sum, p) => sum + p.weight, 0);
   const place = fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;
-  return place.pieces
+  const laid = place.pieces
     .filter((_, k) => roll(10 + k) < (place.pieces[k].odds ?? 1))
     .map((p) => ({
       id: p.id,
@@ -343,6 +380,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       ...(p.flip && { flip: true }),
       ...(p.flat && { flat: true }),
     }));
+  return laid.flatMap((p, k) => [p, ...seated(p, (n) => roll(60 + k * 9 + n))]);
 }
 
 /** What people use, and how far round it, in tiles, the ground is worn. */
@@ -436,6 +474,15 @@ function byTree(map: GameMap, px: number, py: number, apart: number, tall: boole
   return false;
 }
 /** The marsh's own things keep clear of the trees of the map: the tall ones farther than the low. */
+const FLOATING = /^land_swamp\/(duckweed|frog)/,
+  /** what would stand before a step of rock behind it */
+  SCREENS = /^land_swamp\/(alder|cypress|deadtree|willow|nest|reeds|cattail_wide)/;
+const CROWN =
+  /^(props\/(oak|tree|beech|birch|maple|spruce|pine)|land_forest\/(oak|beech|birch|maple|hollow))/;
+const misplaced = (map: GameMap, id: string, px: number, py: number) =>
+  (CROWN.test(id) && beforeHut(map, px, py)) ||
+  (FLOATING.test(id) && !wetAt(map, px, py)) ||
+  (SCREENS.test(id) && rockBehind(map, Math.round(px), Math.round(py)));
 const tangled = (map: GameMap, id: string, px: number, py: number) =>
   id.startsWith('land_swamp/') &&
   byTree(
@@ -445,15 +492,117 @@ const tangled = (map: GameMap, id: string, px: number, py: number) =>
     /hut/.test(id) ? 0.6 : HIDES.test(id) || /stump|log_|roots/.test(id) ? 0.95 : 0.4,
     HIDES.test(id),
   );
+/** The grass a plough leaves round a field, with stalks of grain gone astray in it. */
+const BALK = 'land_under/uncut';
+const grain = (map: GameMap, x: number, y: number) =>
+  inside(map, x, y) && !!map.props.get(y * map.w + x)?.some((p) => p.kind === 'wheat');
+/**
+ * What hides the steps of a grain field's tiles and the bare ground under its edge: uncut grass along
+ * every side of tile (x, y) that ends the field, standing before it on the camera's sides.
+ */
+function balkAt(map: GameMap, x: number, y: number): IslePiece[] {
+  const out: IslePiece[] = [];
+  if (!grain(map, x, y)) return out;
+  const wx = x + map.originX,
+    wy = y + map.originY;
+  [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ].forEach(([dx, dy], side) => {
+    if (grain(map, x + dx, y + dy)) return;
+    const roll = (k: number) => hash2(wx * 5 + k, wy * 5 - k, map.seed + 3089 + side);
+    for (let k = 0; k < 2; k++) {
+      // now and then the grain itself comes to the edge
+      if (roll(k) < 0.14) continue;
+      const along = (k - 0.5) * 0.52 + (roll(3 + k) - 0.5) * 0.3,
+        off = 0.36 + 0.13 * roll(6 + k);
+      out.push({
+        ...{ id: BALK, foam: false, scale: 0.55 + 0.4 * roll(9 + k) },
+        x: x + dx * off + (dx ? 0 : along),
+        y: y + dy * off + (dy ? 0 : along),
+        ...(roll(12 + k) < 0.5 && { flip: true }),
+        ...(side > 1 && { flat: true }),
+      });
+    }
+  });
+  return out;
+}
+
+/** What grows at the foot of a cliff and along its top, by the climate; the high country's own up high. */
+const CLIFF_GREEN: Readonly<Record<number, readonly string[]>> = {
+    [Biome.Taiga]: ['banks/juniper', 'props/fern_1', 'banks/heather', 'props/bush_2'],
+  },
+  CLIFF_PLAIN = [
+    'banks/thornbush',
+    'banks/grass_tall',
+    'banks/ferns',
+    'props/bush_2',
+    'banks/shrub_white',
+  ],
+  CLIFF_HIGH = [
+    'land_stone/dwarf_pine',
+    'land_stone/alpine_rose',
+    'banks/fern',
+    'land_stone/pale_grass',
+  ];
+/** The plants of tile (x, y) beside a cliff (outcrop.ts): they stand clear of the rock itself. */
+function cliffPlants(map: GameMap, x: number, y: number): IslePiece[] {
+  const out: IslePiece[] = [],
+    level = levelAt(map, x, y),
+    climate = climateAtIndex(map, y * map.w + x),
+    wx = x + map.originX,
+    wy = y + map.originY,
+    list = level >= HIGH ? CLIFF_HIGH : (CLIFF_GREEN[climate] ?? CLIFF_PLAIN);
+  // nothing grows in the snow
+  if (level >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 1.5) return out;
+  for (const axis of [0, 1] as const)
+    for (const below of [true, false]) {
+      // the step above this tile, and the one before it
+      const sx = x - (below && !axis ? 1 : 0),
+        sy = y - (below && axis ? 1 : 0);
+      if (!inside(map, sx, sy) || !inside(map, sx + 1 - axis, sy + axis)) continue;
+      const rise = levelAt(map, sx, sy) - levelAt(map, sx + 1 - axis, sy + axis);
+      if (rise < 1 || rockiness(map, rise, { x: sx, y: sy, axis }) <= 0) continue;
+      const roll = (n: number) =>
+          hash2(wx * 5 + axis * 2 + n, wy * 5 + (below ? 1 : 0) - n, map.seed + 3091 + n),
+        many =
+          (below ? (rise > 1 ? 0.95 : 0.55) : rise > 1 ? 0.6 : 0.3) * (level >= HIGH ? 0.6 : 1);
+      for (let i = 0; i < 2; i++) {
+        if (roll(i) > many * (i ? 0.55 : 1)) continue;
+        const t = (roll(2 + i) - 0.5) * 0.8,
+          o = below ? -0.27 + 0.2 * roll(4 + i) : 0.06 + 0.12 * roll(4 + i);
+        out.push({
+          id: list[Math.floor(roll(6 + i) ** 1.4 * list.length)],
+          x: x + (axis ? t : o),
+          y: y + (axis ? o : t),
+          foam: false,
+          scale: 0.75 + 0.4 * roll(8 + i),
+          ...(roll(10 + i) < 0.5 && { flip: true }),
+        });
+      }
+    }
+  return out;
+}
 
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
-  const book = bookAt(map, x, y);
-  if (!book) return [];
+  return setOn(map, x, y, ctx).map(twinned);
+}
+function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
+  const book = bookAt(map, x, y),
+    green = OPEN_LAND.has(map.terrain[y * map.w + x]) ? cliffPlants(map, x, y) : [];
+  if (map.terrain[y * map.w + x] !== Terrain.Forest && !thinned(map, x, y))
+    for (const p of map.props.get(y * map.w + x) ?? []) {
+      const stone = stoneOf(map, x, y, p);
+      if (stone) green.push({ ...stone, x: x + p.ox, y: y + p.oy, foam: false });
+    }
+  if (!book) return green;
   const i = y * map.w + x,
     level = levelAt(map, x, y),
-    out: IslePiece[] = [],
+    out: IslePiece[] = green,
     props = map.props.get(i) ?? [],
     free = (px: number, py: number, r: number) =>
       [-r, r].every((a) =>
@@ -512,6 +661,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     if (
       !hides(p.id) &&
       !tangled(map, p.id, p.x, p.y) &&
+      !misplaced(map, p.id, p.x, p.y) &&
       Math.round(p.x) === x &&
       Math.round(p.y) === y
     )
@@ -555,6 +705,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         ...{ foam: false, shadow: true, scale: own.scale },
       });
   }
+  for (const p of balkAt(map, x, y)) if (free(p.x, p.y, 0.02)) out.push(p);
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
@@ -562,7 +713,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     wx = x + map.originX,
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
-    taken = [...near, ...out];
+    taken = [...near, ...out, ...green];
   book.drifts.forEach((d, q) => {
     const own = map.seed + 3061 + q * 17,
       n =
@@ -590,12 +741,17 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       // they stand in clumps within the stretch, not each as far from the next
       if (surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46)
         continue;
-      if (hides(id) || tangled(map, id, px, py)) continue;
+      if (hides(id) || tangled(map, id, px, py) || misplaced(map, id, px, py)) continue;
       if (!clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };
       if (!MADE.test(id) && !STONY.test(id) && roll(at + 5) < 0.5) piece.flip = true;
-      out.push(piece);
+      out.push(
+        piece,
+        ...seated(piece, (n) => roll(at + 300 + n)).filter(
+          (f) => Math.round(f.x) === x && Math.round(f.y) === y && free(f.x, f.y, 0.08),
+        ),
+      );
       taken.push(piece);
     }
   });
@@ -625,9 +781,34 @@ function above(land: number) {
 const STONY =
   /rock|crag|blocks|scree|snow|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
 
-/** Whether tile (x, y) is of the grassland's climate. */
-const plainsAt = (map: GameMap, x: number, y: number) =>
-  climateAtIndex(map, y * map.w + x) === Biome.Plains;
+/** The land's own stones in place of the map's rocks and boulders, whose stone is another. */
+const STONES: Partial<Record<PropKind, readonly string[]>> = {
+  rock: ['land_stone/stones', 'land_stone/mossy', 'land_stone/stones'],
+  boulder: ['land_stone/blocks', 'land_stone/crag', 'land_stone/mossy'],
+};
+function stoneOf(map: GameMap, x: number, y: number, p: PropInstance) {
+  const list = STONES[p.kind],
+    climate = climateAtIndex(map, y * map.w + x);
+  if (!list || climate === Biome.Desert || climate === Biome.Mesa) return;
+  const roll = hash2(
+    Math.round((x + map.originX + p.ox) * 16),
+    Math.round((y + map.originY + p.oy) * 16),
+    map.seed + 3067,
+  );
+  return { id: list[Math.floor(roll * list.length)], scale: 0.42 + 0.22 * ((roll * 7) % 1) };
+}
+
+/** The same for the river's stones in the tables of the open land: by a river they stay as they are. */
+const TWIN: Readonly<Record<string, readonly [string, number]>> = {
+  'banks/boulder': ['land_stone/crag', 0.5],
+  'banks/pair': ['land_stone/blocks', 0.52],
+  'banks/rock_s': ['land_stone/stones', 0.5],
+};
+function twinned(p: IslePiece): IslePiece {
+  const own = TWIN[p.id];
+  return own ? { ...p, id: own[0], scale: (p.scale ?? 1) * own[1] } : p;
+}
+
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
@@ -640,11 +821,12 @@ const KEPT = 0.3;
  * country, so only those in some stretches show. The prop itself stays as it is.
  */
 export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
-  // what scatter.ts strews at the foot of rock, tile by tile: on grassland most of it stays away, as
-  // stones lie in heaps there
-  if ((p.kind === 'rock' || p.kind === 'boulder') && plainsAt(map, x, y))
-    return hash2(x + map.originX, y + map.originY, map.seed + 3049) > 0.3;
   if (!STREWN.has(p.kind) || map.terrain[y * map.w + x] === Terrain.Forest) return false;
+  if (stoneOf(map, x, y, p)) return true;
+  return thinned(map, x, y);
+}
+/** Whether the stretch round tile (x, y) keeps the map's own small things to itself. */
+function thinned(map: GameMap, x: number, y: number) {
   const wx = x + map.originX,
     wy = y + map.originY,
     n = surfaceNoise(wx / 7 + 3.3, wy / 7 - 8.7, map.seed + 3037);

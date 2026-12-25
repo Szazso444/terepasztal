@@ -415,11 +415,15 @@ export function glaze(wx: number, wy: number, seed: number, ice: number[]) {
   const drift =
       0.62 * landscapeNoise(wx * 1.7 + 3, wy * 1.7 + 47, seed) +
       0.38 * landscapeNoise(wx * 6.3 + 29, wy * 6.3 + 5, seed),
-    snow = 0.86 * smooth((drift - 0.4) / 0.14),
+    snow = 0.86 * smooth((drift - 0.34) / 0.14),
     bend = landscapeNoise(wx * 2.3 + 13, wy * 2.3 + 71, seed),
     turn = wx * 2.7 - wy * 1.6 + 2.2 * bend,
     gap = Math.abs(turn - Math.floor(turn) - 0.5),
-    crack = (1 - smooth((gap - 0.02) / 0.05)) * smooth((0.6 - drift) / 0.12) * 0.75;
+    crack =
+      (1 - smooth((gap - 0.02) / 0.05)) *
+      smooth((0.6 - drift) / 0.12) *
+      smooth((landscapeNoise(wx * 3.1, wy * 3.1 + 9, seed) - 0.5) / 0.1) *
+      0.6;
   for (let c = 0; c < 3; c++) {
     ice[c] += (FIRN[c] - ice[c]) * snow;
     ice[c] += (CREVASSE[c] - ice[c]) * crack;
@@ -522,7 +526,7 @@ export function fallAt(
   const sy = (x + y) * 16 - z;
   let pool = 0;
   if (f.near && fa > -0.14 && fa < 0.62) {
-    const pw = wl + 0.1 + 0.05 * n2(along * 6 + f.uo, across * 5 + 2);
+    const pw = wl + 0.02 + 0.05 * n2(along * 6 + f.uo, across * 5 + 2);
     const pc = fa - 0.1;
     const pe = (pc / (pc < 0 ? 0.2 : 0.26)) ** 2 + (aa / pw) ** 2;
     pool = 1 - smooth((pe - 0.86 + (n2(x * 11 + 3, y * 11 + f.uo) - 0.5) * 0.3) / 0.07);
@@ -616,7 +620,7 @@ export function fallAt(
     if (fa > -0.06) {
       const deep = Math.max(
         inCh * smooth((fa + 0.04) / 0.08) * (1 - smooth((fa - 0.5) / 0.22)) * (f.near ? 0.42 : 0.3),
-        pool * (1 - water) * 0.94,
+        pool * (1 - water) * 0.8,
       );
       over(o, 26 * L, 66 * L, 78 * L, deep);
       if (f.near) {
@@ -630,7 +634,7 @@ export function fallAt(
     const pat = smooth(
       (0.7 * n2(across * 11 + f.uo, fa * 9 + 3) + 0.5 * n2(across * 27, fa * 21) - 0.5) / 0.09,
     );
-    white(o, L * (0.93 + 0.12 * n2(x * 15 + 5, y * 15)), dens * (0.22 + 0.75 * pat));
+    white(o, L * (0.93 + 0.12 * n2(x * 15 + 5, y * 15)), dens * (0.12 + 0.72 * pat));
   }
 }
 
@@ -658,7 +662,7 @@ export function frontAt(f: IceFront, x: number, y: number, z: number, read: Shee
   const hF = z - f.zLo;
   const depth = f.zHi - z;
   if (f.near && hF > 0.2 && depth > -0.2 && e < 0.3) {
-    const half = 0.42 + 0.07 * (1 - hF / face) + 0.05 * (n2(depth * 0.4 + al * 3, 17.3) - 0.5);
+    const half = 0.42 + 0.07 * (1 - hF / face) + 0.16 * (n2(depth * 0.3 + al * 3, 17.3) - 0.5);
     // the glacier's end is a snout, rounded off at its sides; a step in the ice runs full width
     const top = f.end ? face * (snout(al) + 0.02) : face;
     const iw = smooth((half - Math.abs(al)) / 0.04) * (f.end ? smooth((top - hF) / 0.9 + 0.5) : 1);
@@ -670,12 +674,16 @@ export function frontAt(f: IceFront, x: number, y: number, z: number, read: Shee
       over(o, 150 * stone, 150 * stone, 142 * stone, a * (1 - iw));
     }
     if (iw > 0) {
-      // clear ice, not masonry: broad upright flutes, two or three thin blue cracks, no courses
+      // clear ice, not masonry: upright flutes, no courses
       const flute =
           0.7 * n2(al * 6 + 0.04 * depth, depth * 0.05 + 6.2) +
           0.3 * n2(al * 15, depth * 0.09 + 2.6),
-        crack = smooth((0.04 - Math.abs(n2(al * 5 + 21, depth * 0.08 + 1.4) - 0.5)) / 0.04),
-        lum = 190 + (flute - 0.5) * 70 - crack * 30;
+        // it has come apart into towers, each leaning and lit its own way, a blue gap between them
+        lean = al * 8 + 0.9 * n2(al * 2.3 + 5, depth * 0.16 + 3.3) + 0.05 * depth,
+        tower = Math.floor(lean),
+        side = Math.min(lean - tower, tower + 1 - lean),
+        gap = smooth((0.13 - side) / 0.1) * (0.35 + 0.65 * n2(tower * 5.1, depth * 0.12 + 8)),
+        lum = 192 + (flute - 0.5) * 56 + (n2(tower * 3.7 + 2, 6.4) - 0.5) * 44 - gap * 32;
       texel[0] = texel[1] = texel[2] = lum;
       const lc = (168 + (lum - 172) * 1.3) * (1.04 - 0.2 * (1 - hF / face));
       let r = texel[0] + (lc * 0.83 - texel[0]) * 0.88;

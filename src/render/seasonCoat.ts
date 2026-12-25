@@ -278,7 +278,7 @@ void main() {
       paint = mix(paint, vec3(0.90, 0.70, 0.24), 0.35 * patchy);
     }
     float amount = ${is('flower')} ? 0.55 : green;
-    if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) - 0.1, 0.34, 0.85);
+    if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) + 0.1, 0.6, 0.92);
     c = mix(c, clamp(toned(paint, light) * 1.12, 0.0, 1.0), amount * 0.92 * autumn);
   }
   if (bloom > 0.0 && ${is('bloom')}) {
@@ -337,8 +337,8 @@ export interface CoatFrame {
 
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {
-  // one shape in three of a wood's trees turns late
-  if (/^land_forest\/\w+_[cg]$/.test(key)) return LATE;
+  // some of a wood's oaks and maples turn late; a pale beech half green would stand in summer
+  if (/^land_forest\/(oak|maple)_[cg]$/.test(key)) return LATE;
   let n = 7;
   for (let i = 0; i < key.length; i++) n = (n * 31 + key.charCodeAt(i)) >>> 0;
   return (n >>> 3) % 4;

@@ -90,7 +90,7 @@ const SHARE: Readonly<Record<Drawn, number>> = {
   ...{ mist: 0.8, rings: 0.45, flies: 0.4, wisps: 1, glints: 0.7 },
 };
 /** Of a square of so many tiles a side one pool has a light at night. */
-const WISP_CELL = 8;
+const WISP_CELL = 6;
 const DRAWN = ['mist', 'rings', 'flies', 'wisps', 'glints'] as const;
 /** Seconds between two looks at what is in view. */
 const LOOK = 0.6;
@@ -461,11 +461,11 @@ export class MarshAir {
       heart.position.set(x, y - up);
       gleam.position.set(x, y);
       halo.scale.set(0.55, 0.95);
-      heart.scale.set(0.1, 0.22);
+      heart.scale.set(0.12, 0.26);
       gleam.scale.set(1.5);
-      halo.alpha = 0.6 * burn;
+      halo.alpha = 0.85 * burn;
       heart.alpha = Math.min(1, 1.3 * burn);
-      gleam.alpha = 0.5 * burn;
+      gleam.alpha = 0.8 * burn;
     }
   }
 }

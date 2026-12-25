@@ -5,11 +5,12 @@ import isle from '../../../public/assets/isle.json';
 import landSwamp from '../../../public/assets/land_swamp.json';
 import wood from '../../../public/assets/land_forest.json';
 import landPlains from '../../../public/assets/land_plains.json';
+import landUnder from '../../../public/assets/land_under.json';
 import stone from '../../../public/assets/land_stone.json';
 import props from '../../../public/assets/props.json';
 import { ATLAS_GROUPS } from '../../art';
 import { levelAt } from '../../world/elevation';
-import { generateMap } from '../../world/mapgen';
+import { emptyMap, generateMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
 import type { IslePiece } from '../isle';
 import type { BankContext } from '../riverBank';
@@ -40,6 +41,7 @@ describe('the places and drifts of open land', () => {
       ...wood.frames,
       ...props.frames,
       ...landPlains.frames,
+      ...landUnder.frames,
       ...stone.frames,
     };
     for (const id of LAND_PICTURES) expect(shipped, id).toHaveProperty([id]);
@@ -128,6 +130,23 @@ describe('the places and drifts of open land', () => {
           expect([Math.round(q.x), Math.round(q.y)]).not.toEqual([p.tx, p.ty]);
       }
     });
+  });
+
+  it('leaves a balk of grass along every side that ends a grain field, and none inside it', () => {
+    const map = emptyMap(5, 20, 20, Terrain.Grass);
+    for (let y = 6; y < 11; y++)
+      for (let x = 6; x < 11; x++)
+        map.props.set(y * 20 + x, [{ kind: 'wheat', variant: 0, ox: 0, oy: 0 }]);
+    const balks = (x: number, y: number) =>
+      placesFor(map, x, y, open).filter((p) => p.id === 'land_under/uncut');
+    let rim = 0;
+    for (let y = 6; y < 11; y++)
+      for (let x = 6; x < 11; x++) {
+        if (x > 6 && x < 10 && y > 6 && y < 10) expect(balks(x, y)).toEqual([]);
+        else rim += balks(x, y).length;
+      }
+    expect(rim).toBeGreaterThan(20);
+    expect(placesFor(map, 6, 6, { ...open, occupied: () => true })).toEqual([]);
   });
 
   it('leaves clear ground round whatever is built', () => {

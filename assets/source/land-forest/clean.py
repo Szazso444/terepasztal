@@ -106,6 +106,85 @@ def grown(cell, seed, lean=0.0, wide=1.0, high=1.0, tone=(1, 1, 1), bend=9, thin
     return out.round().astype(np.uint8)
 
 
+def leaves_of(cell):
+    """The texels of a crown: green, and not the trunk, a bough or a root."""
+    c = cell[..., :3].astype(float)
+    leaf = (cell[..., 3] > 0) & (c[..., 1] > c[..., 0] * 0.98) & (c[..., 1] > c[..., 2] * 1.1)
+    leaf = ndimage.median_filter(leaf.astype(np.uint8), 5) > 0
+    label, k = ndimage.label(leaf)
+    size = ndimage.sum(leaf, label, range(1, k + 1))
+    leaf = np.isin(label, 1 + np.flatnonzero(size > 90)) & (cell[..., 3] > 0)
+    # what is left between and round the leaves in small bits is no wood: it is the palest leaves
+    rest = (cell[..., 3] > 0) & ~leaf
+    label, k = ndimage.label(rest, np.ones((3, 3)))
+    size = ndimage.sum(rest, label, range(1, k + 1))
+    return leaf | np.isin(label, 1 + np.flatnonzero(size < 70)) & rest
+
+
+# a crown's colours from its deep shade to its lit cap
+RAMPS = {
+    'beech': [(22, 38, 28), (48, 74, 36), (100, 128, 50), (158, 170, 72), (204, 204, 106)],
+    'beech_cool': [(18, 36, 28), (38, 66, 38), (78, 112, 50), (130, 154, 68), (182, 190, 98)],
+    'oak': [(16, 32, 26), (32, 58, 34), (68, 98, 42), (118, 138, 56), (168, 176, 84)],
+    'oak_warm': [(22, 34, 24), (46, 64, 32), (88, 106, 42), (140, 148, 58), (188, 186, 90)],
+    'birch': [(32, 50, 30), (68, 94, 42), (116, 138, 56), (168, 178, 76), (208, 208, 112)],
+    'maple': [(24, 42, 28), (56, 86, 38), (108, 136, 52), (162, 174, 72), (206, 206, 106)],
+}
+
+
+def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0):
+    """
+    The crown painted over in one broad light: a lit cap at the upper left, a dark side at the lower
+    right that ends in a dark line, and few of the leaves' own marks between. Beside another crown its
+    lit cap stands before the dark side of the one behind, so a stand is trees and not one texture.
+    """
+    leaf = leaves_of(cell)
+    out = cell.astype(float)
+    n = cell.shape[0]
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    lum = out[..., :3] @ [0.299, 0.587, 0.114]
+    w = leaf.astype(float)
+    blur = lambda v, q: ndimage.gaussian_filter(v * w, q) / np.maximum(ndimage.gaussian_filter(w, q), 1e-3)
+    # the form of the crown's larger boughs, and of its leaf masses
+    fine, mass, whole = lum - blur(lum, 3.2), blur(lum, 3.2) - blur(lum, 11), 0
+    spread = lambda v: v / max(1e-3, np.percentile(np.abs(v[leaf]), 92))
+    fine, mass = spread(fine), spread(mass)
+    # dark chips between leaves are drawn in, light leaves stay
+    fine = np.where(fine < 0, fine * 0.45, fine)
+    ys, xs = np.nonzero(leaf)
+    cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+    rx, ry = (xs.max() - xs.min()) / 2, (ys.max() - ys.min()) / 2
+    u, v = (x - cx) / rx, (y - cy) / ry
+    # a ball lit from the upper left, bent by the crown's own swell so that no edge of light is a ruler's
+    r = np.random.default_rng(int(lum[leaf].sum()) % 9973)
+    bend = ndimage.gaussian_filter(r.standard_normal((n, n)), 9)
+    bend = bend / np.abs(bend).max() * 0.3
+    ball = -(0.5 * u + 0.72 * v) + bend + 0.34 * mass
+    light = 0.45 + 0.4 * np.tanh(ball * 1.6)
+    # how far in from the side the shade lies on
+    solid = cell[..., 3] > 0
+    inner = ndimage.distance_transform_edt(ndimage.shift(solid, (-5, -4), order=0) & solid)
+    light -= 0.17 * deep * np.clip(1 - inner / 6, 0, 1) * (ball < 0.35)
+    # three broad steps, their edges broken by leaves, and a little of the slope between them
+    steps = light + 0.08 * fine
+    flat = np.select([steps < 0.3, steps < 0.53, steps < 0.74], [0.2, 0.42, 0.64], 0.86)
+    t = np.clip(0.55 * flat + 0.45 * light + 0.15 * marks * fine * (0.55 + 0.9 * light) + 0.03 * mass, 0.02, 0.98) * cap
+    stops = np.array(RAMPS[ramp], float)
+    at_ = t * (len(stops) - 1)
+    k = np.clip(at_.astype(int), 0, len(stops) - 2)
+    painted = stops[k] + (stops[k + 1] - stops[k]) * (at_ - k)[..., None]
+    out[leaf, :3] = painted[leaf]
+    # wood stays wood in every season: nothing of it is as green as a leaf (src/render/seasonCoat.ts)
+    bark = solid & ~leaf
+    if ramp.startswith('beech') or ramp == 'birch':
+        grey = out[bark, :3].mean(-1)[:, None]
+        out[bark, :3] = grey + (out[bark, :3] - grey) * 0.4
+    else:
+        out[bark, 1] = np.minimum(out[bark, 1], out[bark, 0] * 0.8)
+        out[bark, 2] = np.minimum(out[bark, 2], out[bark, 0] * 0.66)
+    return np.clip(out, 0, 250).round().astype(np.uint8)
+
+
 DEEP = (0.66, 0.76, 0.82)
 trees = np.zeros((4 * s, 4 * s, 4), np.uint8)
 SHAPES = [
@@ -126,8 +205,15 @@ SHAPES = [
     (8, dict(seed=67, wide=0.75, high=1.0, bend=12, tone=(0.92, 0.98, 0.95), thin=0.1)),
     (5, dict(seed=71, lean=-0.08, wide=0.9, high=1.1, bend=12, thin=0.2)),
 ]
+# the trees among them, by their place: how each crown is painted, and how bright it is
+TREE_RAMP = {0: ('oak', 1.0), 1: ('oak_warm', 0.95), 2: ('oak', 0.8), 3: ('beech', 1.0), 4: ('beech_cool', 0.95),
+             5: ('beech_cool', 0.78), 6: ('birch', 1.0), 7: ('birch', 0.92), 8: ('birch', 0.82), 9: ('maple', 0.95)}
 for i, (of, how) in enumerate(SHAPES):
-    trees[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s] = grown(rust if of == 8 else at(of), **how)
+    # a crown's colour comes with its light: a tint before it would make leaves of a trunk
+    one = grown(rust if of == 8 else at(of), **{**how, **({'tone': (1, 1, 1)} if i in TREE_RAMP else {})})
+    if i in TREE_RAMP:
+        one = relit(one, *TREE_RAMP[i])
+    trees[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s] = one
 Image.fromarray(trees).save(HERE / 'cut-trees.png', optimize=True)
 
 
@@ -150,7 +236,7 @@ def bough(cell, cx, cy, rx, ry, seed):
     keep = ndimage.binary_opening(keep, np.ones((2, 2)))
     out = cell.copy()
     out[~keep] = 0
-    x0, x1, y0, y1 = (int(max(0, v)) for v in (cx - rx * 1.5, cx + rx * 1.5, cy - ry * 1.5, cy + ry * 1.5))
+    x0, x1, y0, y1 = (int(max(0, v)) for v in (cx - rx * 2, cx + rx * 2, cy - ry * 2, cy + ry * 2))
     return out[y0:y1, x0:x1], cx - x0, cy - y0
 
 
@@ -286,9 +372,17 @@ STAND = [
                  crown=[(128, 88, 28, 17), (100, 112, 28, 17), (158, 110, 26, 16), (108, 142, 34, 15), (150, 142, 32, 14), (128, 166, 30, 11)])),
 ]
 # the two tall ones once more, as they stand behind others
-STAND += [(of, dict(spec, tone=(0.62, 0.74, 0.86))) for of, spec in (STAND[0], STAND[4])]
+STAND += [STAND[0], STAND[4]]
+STAND_RAMP = [('beech_cool', 1.0), ('beech', 0.94), ('beech', 1.04), ('beech_cool', 1.05), ('oak_warm', 1.0),
+              ('oak', 1.08), ('oak', 0.96), ('oak_warm', 1.06), ('beech_cool', 0.8), ('oak', 0.82)]
 stand = np.zeros((4 * s, 4 * s, 4), np.uint8)
 for i, (of, spec) in enumerate(STAND):
     spec = {**KIND[of], **spec}
-    stand[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s] = stood(at(2) if of == 'beech' else at(0), spec, 101 + i)
+    stand[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s] = relit(
+        stood(at(2) if of == 'beech' else at(0), spec, 101 + i), *STAND_RAMP[i])
 Image.fromarray(stand).save(HERE / 'cut-stand.png', optimize=True)
+
+# the four painted trees in the same light, once everything has been taken from them
+for i, ramp, cap in ((0, 'oak', 1.05), (1, 'birch', 0.96), (2, 'beech', 1.0), (3, 'maple', 1.0)):
+    at(i)[:] = relit(at(i), ramp, cap)
+Image.fromarray(plants).save(HERE / 'cut-plants.png', optimize=True)
