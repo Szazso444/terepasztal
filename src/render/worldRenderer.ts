@@ -136,6 +136,7 @@ import { FIELD_BUDGET_MS, WheatFields, type WheatHost } from './wheatFields';
 import { BuildingLife } from './buildingLife';
 import { DesertWind } from './desertWind';
 import { Puddles } from './puddles';
+import { standing } from './cutout';
 import { TreeSway } from './treeSway';
 import { LeafFall } from './leafFall';
 import { ForestLife } from './forestLife';
@@ -696,7 +697,10 @@ export class WorldRenderer {
       const i = y * map.w + x;
       return this.trackFrames.has(i) || this.roads.has(i);
     });
-    this.undergrowth = new Undergrowth(this.atlas, map, this.contactGround, this.objects);
+    this.undergrowth = new Undergrowth(this.atlas, map, this.contactGround, this.objects, (x, y) =>
+      this.landscape.shadeChanged(x, y),
+    );
+    this.landscape.shade = (...at) => this.undergrowth!.pools(...at);
     this.wildlife = new Wildlife(this.atlas, this.objects, map, {
       clear: (x, y) => {
         if (x < 0 || y < 0 || x >= map.w || y >= map.h) return false;
@@ -1595,8 +1599,7 @@ export class WorldRenderer {
         : (field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`);
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
-    const s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
+    const s = standing(f);
     if (field) s.scale.set(field.sx, field.sy);
     else if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
     if (wood) s.scale.set(s.scale.x * wood.size * (wood.flip ? -1 : 1), s.scale.y * wood.size);
@@ -2384,9 +2387,10 @@ export class WorldRenderer {
   /** The season over the ground and what stands on it; `snow` is how much of the ground it covers. */
   setSeasonTint(ground: number, props: number, snow = 0, season: Season = 'summer') {
     this.groundTint = ground;
+    // the shade under the trees first: the painter lays it into the new season's ground
+    this.undergrowth?.setSeason(season);
     this.landscape.setTint(ground, snow, season);
     this.wildlife.meadow.season = season;
-    this.undergrowth?.setSeason(season);
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;

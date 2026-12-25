@@ -1,7 +1,7 @@
 /**
  * Which tree a tree of the map's own is on open grassland. The map strews the same few over the whole
- * country, half of them poplars; here a stretch of country has its own kinds, mostly broad field trees
- * of many sizes, and a poplar is seldom. Only the picture is another: the prop, and what may be built
+ * country, half of them poplars; here a stretch of country has its own kinds of the painted trees the woods have
+ * (woods.ts), of many sizes, and a bush is one of the woods' shrubs. Only the picture is another: the prop, and what may be built
  * on its tile, stay as they are. A stone is one of the fields', half sunk in the grass.
  */
 import { hash2 } from '../../engine/rng';
@@ -16,20 +16,21 @@ export interface TreePicture {
   sx: number;
   sy: number;
 }
-/** The kinds of a stretch: the first is what stands there most, `apple` for an old orchard's rest. */
+/** The kinds of a stretch: the first is what stands there most. All are of one hand with the woods'. */
 const STRETCHES = [
-  ['oak_1', 'oak_2', 'beech_1', 'tree_0'],
-  ['tree_2', 'tree_1', 'oak_2', 'apple_2'],
-  ['beech_2', 'beech_1', 'oak_1', 'birch_1'],
-  ['oak_2', 'apple_2', 'tree_1', 'maple_1'],
-  ['tree_1', 'birch_2', 'birch_1', 'oak_1'],
+  ['oak_old', 'oak_c', 'maple_b', 'beech_c'],
+  ['beech_c', 'maple_young', 'oak_b', 'birch_c'],
+  ['oak_c', 'birch_b', 'oak_old', 'maple_young'],
+  ['beech_tall', 'oak_b', 'beech_b', 'maple_b'],
+  ['birch_group', 'maple_b', 'birch_c', 'oak_c'],
 ] as const;
-const SWAPPED = new Set(['poplar', 'oak', 'tree', 'beech', 'maple', 'birch']);
+const SWAPPED = new Set(['poplar', 'oak', 'tree', 'beech', 'maple', 'birch', 'apple']);
+const SHRUBS = ['shrub_haw', 'shrub_hazel_b', 'shrub_hazel', 'shrub_bramble'] as const;
 
 /** The picture of prop `p` on tile (x, y), or null where the map's own stays. */
 export function fieldTree(map: GameMap, x: number, y: number, p: PropInstance): TreePicture | null {
   const stone = p.kind === 'rock' || p.kind === 'boulder';
-  if (!stone && !SWAPPED.has(p.kind)) return null;
+  if (!stone && p.kind !== 'bush' && !SWAPPED.has(p.kind)) return null;
   const i = y * map.w + x;
   if (map.terrain[i] === Terrain.Forest || climateAtIndex(map, i) !== Biome.Plains) return null;
   const wx = x + map.originX,
@@ -43,10 +44,19 @@ export function fieldTree(map: GameMap, x: number, y: number, p: PropInstance): 
     const size = 0.6 + 0.6 * r;
     return { key: 'land_plains/fieldstones', kind: p.kind, sx: size, sy: size };
   }
-  let id: string = r < 0.42 ? own[0] : r < 0.68 ? own[1] : r < 0.88 ? own[2] : own[3];
-  if (p.kind === 'poplar' && roll(2) < 0.12) id = `poplar_${p.variant}`;
-  // a wide spread of ages, more young than old ones, and none quite the shape of the next
-  const size = TREE_SCALE * (0.62 + 0.52 * roll(3) ** 0.8),
+  if (p.kind === 'bush') {
+    const size = 0.55 + 0.4 * roll(3);
+    return {
+      key: `land_forest/${SHRUBS[Math.floor(r * SHRUBS.length)]}`,
+      ...{ kind: p.kind, sx: roll(4) < 0.5 ? -size : size, sy: size },
+    };
+  }
+  const id = r < 0.42 ? own[0] : r < 0.68 ? own[1] : r < 0.88 ? own[2] : own[3],
+    kind = id.split('_')[0],
+    // a wide spread of ages, more young than old ones, and none quite the shape of the next
+    size = TREE_SCALE * (0.5 + 0.52 * roll(3) ** 0.85),
     wide = 0.92 + 0.17 * roll(4);
-  return { key: `props/${id}`, kind: id.replace(/_\d+$/, ''), sx: size * wide, sy: size };
+  // a birch's light is even: it may stand the other way about
+  const turned = kind === 'birch' && roll(5) < 0.5 ? -1 : 1;
+  return { key: `land_forest/${id}`, kind, sx: size * wide * turned, sy: size };
 }

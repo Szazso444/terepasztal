@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTuftMeshes, TUFT_ALPHA, TUFT_COLOURS, TUFT_WIDTH } from './grassTufts';
+import { buildTuftMeshes, joinTufts, TUFT_ALPHA, TUFT_COLOURS, TUFT_WIDTH } from './grassTufts';
 import { Material } from './landscapeModel';
 import { Rng } from '../engine/rng';
 
@@ -75,6 +75,24 @@ describe('buildTuftMeshes', () => {
     const meshes = buildTuftMeshes(tufts(3, 5), tint);
     expect(meshes.map((m) => m.colour)).toEqual(TUFT_COLOURS.map(([, base]) => expected(base)));
     for (const m of meshes) expect(m.alpha).toBe(TUFT_ALPHA);
+  });
+
+  it('joins the grounds of a chunk into one mesh that is the same blades in the same colours', () => {
+    const meshes = buildTuftMeshes(tufts(9, 80), 0xe0ffd0),
+      field = joinTufts(meshes)!;
+    let k = 0;
+    for (const m of meshes)
+      for (const i of m.indices) {
+        const v = field.indices[k++];
+        expect(field.positions.slice(v * 2, v * 2 + 2)).toEqual(
+          m.positions.slice(i * 2, i * 2 + 2),
+        );
+        expect(field.sway.slice(v * 3, v * 3 + 3)).toEqual(m.sway.slice(i * 3, i * 3 + 3));
+        const [r, g, b] = field.colours.slice(v * 4, v * 4 + 3);
+        expect((r << 16) | (g << 8) | b).toBe(m.colour);
+      }
+    expect(k).toBe(field.indices.length);
+    expect(joinTufts(buildTuftMeshes(new Float32Array(0), 0xffffff))).toBeNull();
   });
 
   it('gives an empty mesh for no tufts', () => {

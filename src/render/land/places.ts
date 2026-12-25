@@ -174,7 +174,7 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|adit|fold|slab|old_snow|derrick|beehives|seat|fire$|sandstone_|kiln|spring|woodcutter|giant|hollow|oak_old|tree_young|props\/(tree|birch|apple)/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|adit|fold|slab|old_snow|derrick|beehives|seat|fire$|sandstone_|kiln|spring|woodcutter|giant|hollow|oak_old|tree_young|(props|land_forest)\/(tree|birch|apple|oak|beech|maple)/,
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
 const MADE =

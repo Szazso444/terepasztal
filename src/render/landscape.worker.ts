@@ -55,6 +55,7 @@ import { BED_SINK } from './water/bed';
 import { TALL_FROM, TALL_GRASS } from './grassTufts';
 import { LandPainter } from './land/ground';
 import { LANDS } from './land';
+import { ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
 import { bankAt, lightBank, lightSnow, type Bank } from './land/bank';
 import { ROCK_SHEET, RockPainter, type Wall } from './land/rock';
@@ -87,6 +88,8 @@ let channels: Channels;
 let sheet: Uint8ClampedArray;
 /** The ground of the open land: its form, layers and strokes (land/ground.ts). */
 let land: LandPainter;
+/** the pools of shade under trees, laid into it */
+const pooled = new ShadePainter();
 /** The mesa's cliffs (mesaRock.ts). */
 let cliffs: MesaRock;
 /** Its dry washes (mesaWash.ts). */
@@ -196,6 +199,7 @@ self.onmessage = async (event: MessageEvent) => {
       part = [0, 0, 0],
       wet = [0, 0, 0],
       blend = new Array<number>(BLEND_SIZE);
+    pooled.begin(data.pools, { left, top, width, height, scale });
     let hilly = false;
     for (let ty = Math.max(0, y - 2); ty < Math.min(map.h, y + h + 3) && !hilly; ty++)
       for (let tx = Math.max(0, x - 2); tx < Math.min(map.w, x + w + 3); tx++)
@@ -568,7 +572,7 @@ self.onmessage = async (event: MessageEvent) => {
               (1 - (steep ?? 0)) *
               (1 - Math.max(waterWeight, ice, rubble)) *
               // a wood's ground is broken and shaded: a bank's light lies softer on it
-              (climateAtIndex(map, tileIndex) === Biome.Forest ? 0.62 : 1),
+              (climateAtIndex(map, tileIndex) === Biome.Forest ? 0.8 : 1),
             sand,
           );
           // the paving takes the broad light whole, and the ground does toward its edge
@@ -709,6 +713,7 @@ self.onmessage = async (event: MessageEvent) => {
             }
           }
         }
+        if (pooled.any && open > 0) pooled.lay(py * width + px, color, open, land.breaks());
         const k = (py * width + px) * 4;
         pixels[k] = color[0];
         pixels[k + 1] = color[1];

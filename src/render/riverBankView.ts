@@ -8,6 +8,7 @@ import { Sprite, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
+import { standing } from './cutout';
 import { isTree } from './assetScale';
 import { Floaters, floats, type FloatHost } from './boatView';
 import { seaCovers } from './edgeCoast';
@@ -352,8 +353,7 @@ export class RiverBanks {
   private sprite(key: string, at: { x: number; y: number }, parent: Container, scale = 1) {
     if (!this.host.atlas.has(key)) return null;
     const f = this.host.atlas.get(key);
-    const s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
+    const s = standing(f);
     s.position.set(Math.round(at.x), Math.round(at.y));
     if (scale !== 1) s.scale.set(scale);
     s.cullable = true;

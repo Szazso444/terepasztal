@@ -38,8 +38,8 @@ export function woodAt(wx: number, wy: number): Wood {
 }
 
 const own = (...names: string[]) => names.map((name) => `land_forest/${name}`);
-const OAK = own('oak_old', 'oak_e', 'oak_f', 'oak_g', 'oak_h'),
-  BEECH = own('beech_tall', 'beech_e', 'beech_f', 'beech_g', 'beech_h'),
+const OAK = own('oak_old', 'oak_b', 'oak_c', 'oak_g', 'oak_h'),
+  BEECH = own('beech_tall', 'beech_b', 'beech_c', 'beech_g', 'beech_h'),
   BIRCH = own('birch_group', 'birch_b', 'birch_c'),
   MAPLE = own('maple_young', 'maple_b');
 /** What each wood grows, by its share: all of it painted by one hand, each tree in several shapes. */
@@ -109,7 +109,7 @@ export function woodland(wx: number, wy: number, p: PropInstance, behind = false
     return {
       kind,
       key: dark ? SHADED[kind][Math.floor(roll(5) * SHADED[kind].length)] : name,
-      size: 0.7 + 0.42 * roll(3),
+      size: 0.64 + 0.42 * roll(3),
       // the light in a crown is broad enough for some to stand the other way about
       flip: roll(4) < (kind === 'birch' ? 0.5 : 0.35),
     };

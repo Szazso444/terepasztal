@@ -129,6 +129,41 @@ function framesOf(path, cells, pieces, group, biome) {
   });
 }
 
+/** Bands a picture is cut out in, and the share of its frame that has to go for it to be worth it. */
+const BANDS = 7,
+  WORTH = 0.12;
+/** How far the paint reaches left and right in each band, shares of the width; null for a full frame. */
+export function cutOf({ width: w, height: h, data }) {
+  const ends = [];
+  let area = 0;
+  for (let j = 0; j < BANDS; j++) {
+    let x0 = w,
+      x1 = 0;
+    // a row more on each side: the texels between two bands are read by both
+    for (
+      let y = Math.max(0, Math.floor((j * h) / BANDS) - 1);
+      y < Math.min(h, ((j + 1) * h) / BANDS + 1);
+      y++
+    )
+      for (let x = 0; x < w; x++)
+        if (data[(y * w + x) * 4 + 3]) {
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x + 1);
+        }
+    if (x1 <= x0) x0 = x1 = w >> 1;
+    ends.push([Math.max(0, x0 - 1), Math.min(w, x1 + 1)]);
+  }
+  for (let j = 0; j < BANDS; j++) {
+    const at = (k, q) =>
+      Math[q ? 'max' : 'min'](ends[Math.max(0, k - 1)][q], ends[Math.min(BANDS - 1, k)][q]);
+    area += (at(j, 1) - at(j, 0) + at(j + 1, 1) - at(j + 1, 0)) / 2 / w / BANDS;
+  }
+  if (1 - area < WORTH) return null;
+  return ends
+    .flat()
+    .map((x, q) => (q % 2 ? Math.ceil((x / w) * 1e4) : Math.floor((x / w) * 1e4)) / 1e4);
+}
+
 /** The biomes that have a folder of their own. */
 export const biomes = (source = 'assets/source') =>
   readdirSync(source)
@@ -146,8 +181,12 @@ export function run(
   const items = sheets.flatMap(({ file, cells, pieces }) =>
     framesOf(join(dir, file), cells, pieces, group, biome).map(snug),
   );
-  const { sheet, frames } = packFrames(items, 2048),
-    text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
+  const { sheet, frames } = packFrames(items, 2048);
+  for (const { key, png } of items) {
+    const cut = cutOf(png);
+    if (cut) frames[key].cut = cut;
+  }
+  const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
     png = join(assets, `${group}.png`),
     json = join(assets, `${group}.json`);
   if (check) {

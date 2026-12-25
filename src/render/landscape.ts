@@ -8,7 +8,7 @@ import {
   type Renderer,
   type TextureSource,
 } from 'pixi.js';
-import { buildTuftMeshes } from './grassTufts';
+import { buildTuftMeshes, joinTufts } from './grassTufts';
 import { GrassWind } from './grassWind';
 import type { Season } from '../sim/weather';
 import type { WindState } from '../sim/wind';
@@ -180,7 +180,16 @@ type PaintReply = {
   tint: number;
   ms: number;
 };
+/** Tells one list of pools from another. */
+function shadeKey(pools: Float32Array | undefined) {
+  let n = pools?.length ?? 0;
+  if (pools) for (const v of pools) n = (Math.imul(n, 31) + Math.round(v * 16)) | 0;
+  return `${pools?.length ?? 0}:${n}`;
+}
 type Chunk = {
+  /** what shade its pictures were painted with (`shadeKey`), plain and sharp */
+  shade?: string;
+  sharpShade?: string;
   x: number;
   y: number;
   w: number;
@@ -541,7 +550,7 @@ export class Landscape {
         y1: c.y + c.h - 1 + CHUNK,
       });
     }
-    this.pending.delete(data.id);
+    if (!this.again.delete(data.id)) this.pending.delete(data.id);
     this.settleWaiters();
     this.pump();
   }
@@ -718,7 +727,7 @@ export class Landscape {
         snowLevels: SNOW_LEVELS,
       });
   }
-  /** Replaces a chunk's tufts with one mesh per colour group, or none for `null`. */
+  /** Replaces a chunk's tufts with one mesh (one per colour where the grass cannot bend), or none for `null`. */
   private setTufts(
     details: Container,
     grass: ArrayLike<number> | null,
@@ -734,8 +743,10 @@ export class Landscape {
     }
     if (!grass) return;
     const bends = this.gpu?.type === RendererType.WEBGL && typeof document !== 'undefined';
-    for (const m of buildTuftMeshes(grass, tint, left, top))
-      if (m.indices.length) details.addChild(this.grass.mesh(m, bends));
+    const meshes = buildTuftMeshes(grass, tint, left, top),
+      field = bends ? joinTufts(meshes) : null;
+    if (field) details.addChild(this.grass.mesh(field));
+    else for (const m of meshes) if (m.indices.length) details.addChild(this.grass.still(m));
   }
   /** `dt` seconds later, in this wind: the grass bends. */
   blow(dt: number, wind: WindState) {
@@ -830,6 +841,23 @@ export class Landscape {
     this.bed = false;
     this.invalid = this.allDirty = true;
   }
+  /** Gives the pools of shade that lie on a chunk (land/undergrowth.ts), read as it is handed out. */
+  shade: ((x: number, y: number, w: number, h: number) => Float32Array | undefined) | null = null;
+  /** The shade on the chunk at tile (x, y) may have changed: it is painted again if it has. */
+  shadeChanged(x: number, y: number) {
+    const id = `${x},${y}`,
+      c = this.chunks.get(id);
+    if (!c || !this.shade || this.failed) return;
+    const key = shadeKey(this.shade(c.x, c.y, c.w, c.h));
+    if (c.shade !== undefined && c.shade !== key) {
+      // one on its way back has the old shade: it is asked for again when it is there
+      if (this.flying(id, 1)) this.again.add(id);
+      else this.pending.add(id);
+    }
+    if (c.sharp && c.sharpShade !== key) this.sharpPending.add(id);
+    this.pump();
+  }
+  private readonly again = new Set<string>();
   /** Hands every idle worker its next chunk, unless the WebGL context is lost. */
   private pump() {
     if (!this.loaded || this.failed || this.contextLost) return;
@@ -839,7 +867,15 @@ export class Landscape {
       if (!next) return;
       const c = this.chunks.get(next.id)!;
       try {
-        slot.worker.postMessage({ ...next, x: c.x, y: c.y, w: c.w, h: c.h, version: this.version });
+        const pools = this.shade?.(c.x, c.y, c.w, c.h);
+        if (next.scale === 1) c.shade = shadeKey(pools);
+        else c.sharpShade = shadeKey(pools);
+        slot.worker.postMessage({
+          ...next,
+          ...{ x: c.x, y: c.y, w: c.w, h: c.h },
+          version: this.version,
+          pools,
+        });
       } catch (error) {
         // With no job out, no answer would come back to hand the chunk out again.
         this.crash(slot, `a paint job could not be handed out: ${String(error)}`, error);
