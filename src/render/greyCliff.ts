@@ -38,8 +38,8 @@ export const REACH = 0.17;
 const SLOPE = 0.24,
   LAYERS = [0.045, 0.02, -0.02, -0.045] as const;
 /** The bank of turf: its width against the plain one's, and tiles its line strays. */
-const NARROWER = 0.72,
-  STRAYS = 0.09;
+const NARROWER = 0.62,
+  STRAYS = 0.125;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (v: number, n: number) => ((v % n) + n) % n;
