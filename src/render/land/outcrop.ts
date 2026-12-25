@@ -27,8 +27,8 @@ const TOP: RGB = [219, 210, 195],
 const COLD: RGB = [0.96, 0.985, 1.02];
 
 /** The share of the steps, by how many levels they are, that break out in rock: on stony land, else. */
-const STONY = [0, 0.4, 0.64, 0.8, 0.88],
-  GREEN = [0, 0.05, 0.42, 0.8, 0.92];
+const STONY = [0, 0.4, 0.66, 0.94, 1.1],
+  GREEN = [0, 0.05, 0.42, 0.92, 1.1];
 /** Tiles across a run of rock and the gap to the next, about. */
 const RUN = 3.4;
 /** How far below that share single boulders still stand. */

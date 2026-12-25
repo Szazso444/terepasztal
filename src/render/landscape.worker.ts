@@ -307,7 +307,7 @@ self.onmessage = async (event: MessageEvent) => {
                       wet,
                       1,
                     );
-                    const luma = lumaOf(wet) - ROCK_LUMA;
+                    const luma = 0.6 * (lumaOf(wet) - ROCK_LUMA);
                     for (let c = 0; c < 3; c++)
                       blockTone[c] = SCREE_TONE[c] * (0.95 + 0.25 * fine) + luma;
                   }
