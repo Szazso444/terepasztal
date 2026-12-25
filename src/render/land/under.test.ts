@@ -6,6 +6,7 @@ import type { AtlasRegistry } from '../../engine/atlas';
 import { SEASONS } from '../../sim/weather';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type PropKind } from '../../world/tiles';
+import { hidesPlace } from './places';
 import { fieldTree } from './fieldTrees';
 import { TREE, UNDER, underOf } from './under';
 import { Undergrowth } from './undergrowth';
@@ -33,6 +34,20 @@ describe('what ties a tree to its ground', () => {
     dry.biome.fill(Biome.Desert);
     expect(UNDER[Biome.Desert]).toBeUndefined();
     expect(underOf(dry, 'summer', 'props/oak_1', 10, 9, 40)).toEqual([]);
+  });
+
+  it('keeps a ring of uncut grass in a mown parcel, but not where a wood stands in it', () => {
+    const map = field(),
+      ringed = (x: number, y: number) =>
+        underOf(map, 'summer', 'land_forest/oak_c', x, y, 40).some((p) => /uncut/.test(p.key)),
+      tiles = Array.from({ length: 900 }, (_, i) => [i % 30, Math.floor(i / 30)]),
+      mown = tiles.filter(([x, y]) => ringed(x, y));
+    expect(mown.length).toBeGreaterThan(0);
+    for (const [x, y] of mown) {
+      map.terrain[y * 30 + x] = Terrain.Forest;
+      expect(ringed(x, y)).toBe(false);
+      map.terrain[y * 30 + x] = Terrain.Grass;
+    }
   });
 
   it('goes wherever its tree goes: hidden, moved and dropped with it', () => {
@@ -77,8 +92,10 @@ describe('the trees of open grassland', () => {
           t = fieldTree(map, x, y, p)!;
         expect(forest.frames).toHaveProperty([t.key]);
         expect(fieldTree(map, x, y, p)).toEqual(t);
-        // a mown parcel leaves the grass standing round it
-        expect(t.key).toMatch(TREE);
+        // before a hut or a fold a bush stands instead; a mown parcel leaves the grass standing round
+        // every tree
+        if (hidesPlace(map, x, y)) expect(t.key).toContain('/shrub_');
+        else expect(t.key).toMatch(TREE);
         seen.set(t.kind, (seen.get(t.kind) ?? 0) + 1);
         sizes.add(Math.round(t.sy * 20));
       }

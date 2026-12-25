@@ -14,9 +14,9 @@ import { climateAtIndex, Biome, Terrain, type GameMap } from '../../world/tiles'
 import { animalTint } from '../ambientLife';
 import { isTree } from '../assetScale';
 import { setOwnTint } from '../atmosphere';
-import { bloomAt, edgeOf, parcelsIn, pathAt, type Parcel } from './meadows';
+import { bloomAt, edgeOf, parcelsIn, pastureOf, pathAt, type Parcel } from './meadows';
 
-export const MAX_BEASTS = 24;
+export const MAX_BEASTS = 32;
 export const MAX_FLIERS = 14;
 /** World px a flier may be out of the view before it is taken elsewhere. */
 const AWAY = 40;
@@ -47,7 +47,7 @@ const STANCES: Record<Kind, readonly string[]> = {
 };
 /** Which way the picture looks: grazing sheep and horses to the right, the others to the left. */
 const LOOKS_RIGHT = new Set(['sheep_graze', 'horse_graze']);
-const HERD: Record<Kind, readonly [number, number]> = { sheep: [5, 4], cow: [3, 3], horse: [2, 1] };
+const HERD: Record<Kind, readonly [number, number]> = { sheep: [8, 4], cow: [5, 3], horse: [4, 2] };
 
 interface Beast {
   s: Sprite;
@@ -216,10 +216,11 @@ export class MeadowLife {
         x: p.x0 + 1.6 + roll(n, 1) * (p.x1 - p.x0 - 4.2),
         y: p.y0 + 1.6 + roll(n, 2) * (p.y1 - p.y0 - 4.2),
       }),
-      spots = [900, 901, 902, 903, 904, 905].map(middle),
+      [hx, hy] = pastureOf(this.land.seed, p)!.herd,
+      spots = [{ x: hx, y: hy }, ...[900, 901, 902, 903, 904, 905].map(middle)],
       { x: cx, y: cy } = spots.find((q) => this.room(p, q.x, q.y, [])) ?? spots[0];
     for (let k = 1; k <= count; k++)
-      for (let t = 0; t < 6; t++) {
+      for (let t = 0; t < 8; t++) {
         const x = cx + (roll(k, 10 + t) - 0.5) * 4,
           y = cy + (roll(k, 20 + t) - 0.5) * 4;
         if (!this.room(p, x, y, list)) continue;
@@ -239,8 +240,10 @@ export class MeadowLife {
     return list;
   }
   private room(p: Parcel, x: number, y: number, herd: readonly Beast[], but?: Beast) {
+    const used = pastureOf(this.land.seed, p);
     return (
       edgeOf(p, x, y) > 0.8 &&
+      !(used && [used.tree, used.trough].some(([a, b]) => Math.hypot(a - x, b - y) < 0.55)) &&
       this.open(x, y) &&
       !this.hidden(x, y) &&
       herd.every((b) => b === but || Math.hypot(b.tx - x, b.ty - y) > 0.5)

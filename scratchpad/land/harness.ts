@@ -358,7 +358,12 @@ async function picture(args: string[]) {
           continue;
         const grownAt = (p: Any) => (woods as Any).woodlandAt?.(map, x, y, p) ?? null;
         for (const p of map.props.get(y * map.w + x) ?? []) {
-          if ((places as Any).lonely?.(map, x, y, p)) continue;
+          if (
+            (places as Any).lonely?.(map, x, y, p) ||
+            (woods as Any).crowded?.(map, x, y, p) ||
+            (woods as Any).atRim?.(map, x, y, p)
+          )
+            continue;
           const palm = p.kind === 'palm',
             cold = (coldAir as Any).coldPicture?.(map, x, y, p),
             wood = palm || cold ? null : grownAt(p),

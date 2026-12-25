@@ -95,21 +95,33 @@ export interface Grown {
 }
 /**
  * What tree, bush or boulder `p` on world tile (wx, wy) of a forest country looks like: one of its
- * wood's. `behind` says that wood stands before it on the camera's side. Anything else keeps its own.
+ * wood's. `behind` says that wood stands before it on the camera's side, `deep` how much of the
+ * land round it is wood: the rim is low, and within some crowns rise over the others. Anything else keeps its own.
  */
-export function woodland(wx: number, wy: number, p: PropInstance, behind = false): Grown {
+export function woodland(
+  wx: number,
+  wy: number,
+  p: PropInstance,
+  behind = false,
+  deep = 0.5,
+): Grown {
   const roll = (k: number) =>
     hash2(Math.round(wx * 7 + p.ox * 50) + k * 13, Math.round(wy * 7 + p.oy * 50) - k * 5, 3323);
+  // beside each other they step on through the shapes: no tree has its like next to it but by a rare draw
+  const shapeOf = (n: number) => {
+    const at = wx + 2 * wy + (p.ox + p.oy > 0 ? 3 : 0) + (roll(1) < 0.2 ? 1 : 0);
+    return ((at % n) + n) % n;
+  };
   if (TREES.has(p.kind)) {
     const r = roll(0),
       names = GROWS[woodAt(wx, wy)].find(([share]) => r < share)![1],
-      name = names[Math.floor(roll(1) * names.length)],
+      name = names[shapeOf(names.length)],
       kind = name.slice(12).split('_')[0],
-      dark = behind && SHADED[kind] && roll(2) < 0.55;
+      dark = behind && SHADED[kind] && roll(2) < 0.36;
     return {
       kind,
-      key: dark ? SHADED[kind][Math.floor(roll(5) * SHADED[kind].length)] : name,
-      size: 0.64 + 0.42 * roll(3),
+      key: dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name,
+      size: 0.62 + 0.3 * roll(3) + 0.12 * deep + (deep > 0.7 && roll(6) < 0.16 ? 0.3 : 0),
       // the light in a crown is broad enough for some to stand the other way about
       flip: roll(4) < (kind === 'birch' ? 0.5 : 0.35),
     };
@@ -140,6 +152,17 @@ export function atRim(map: GameMap, x: number, y: number, p: PropInstance) {
       if (wood(a, b) !== here) return true;
   return false;
 }
+/**
+ * Whether tree `p` on tile (x, y) is left out of the picture: the third of three deep in a wood. Its
+ * crown would only fill the gap between the others, where the dark of the floor parts them.
+ */
+export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
+  const i = y * map.w + x,
+    list = map.props.get(i);
+  if (map.terrain[i] !== Terrain.Forest || !TREES.has(p.kind) || !list) return false;
+  if (!woodlandAt(map, x, y, p)) return false;
+  return list.filter((q) => TREES.has(q.kind)).indexOf(p) > 1;
+}
 /** The countries whose woods are these. A forest country has them on its open ground too. */
 const WOODED: ReadonlySet<number> = new Set([Biome.Plains, Biome.Mountain, Biome.Ocean]);
 /** What `p` on map tile (x, y) looks like in a wood, or null where the map's own picture stays. */
@@ -149,5 +172,9 @@ export function woodlandAt(map: GameMap, x: number, y: number, p: PropInstance):
   if (climate !== Biome.Forest && !(map.terrain[i] === Terrain.Forest && WOODED.has(climate)))
     return null;
   const behind = x + 1 < map.w && map.terrain[i + map.w + 1] === Terrain.Forest;
-  return woodland(x + map.originX, y + map.originY, p, behind);
+  let wood = 0;
+  for (let b = Math.max(0, y - 1); b <= Math.min(map.h - 1, y + 1); b++)
+    for (let a = Math.max(0, x - 1); a <= Math.min(map.w - 1, x + 1); a++)
+      if (map.terrain[b * map.w + a] === Terrain.Forest) wood++;
+  return woodland(x + map.originX, y + map.originY, p, behind, wood / 9);
 }

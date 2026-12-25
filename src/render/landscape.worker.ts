@@ -52,10 +52,10 @@ import { hash2 } from '../engine/rng';
 import { Biome, Terrain, climateAtIndex } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
-import { TALL_FROM, TALL_GRASS } from './grassTufts';
+import { LUSH_FROM, LUSH_GRASS, TALL_FROM, TALL_GRASS } from './grassTufts';
 import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
-import { ShadePainter } from './land/shade';
+import { POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
 import { bankAt, lightBank, lightSnow, turfBank, type Bank } from './land/bank';
 import { Verdure } from './land/verdure';
@@ -89,6 +89,28 @@ let sheet: Uint8ClampedArray;
 let land: LandPainter;
 /** the pools of shade under trees, laid into it */
 const pooled = new ShadePainter();
+/** Half a pool's width, world px, from which it is a tree's: a bush sheds nothing that shows. */
+const TREE_POOL = 25;
+/** The trees whose pools those are: the foot of each on the map, found under its height, and how far its leaves fall. */
+function treesOf(pools: ArrayLike<number> | undefined) {
+  const out: { x: number; y: number; r: number }[] = [];
+  for (let q = 0; q + POOL_SIZE <= (pools?.length ?? 0); q += POOL_SIZE) {
+    const half = pools![q + 2];
+    if (half < TREE_POOL) continue;
+    // the pool lies a little to the right of the trunk (land/under.ts)
+    const X = pools![q] - half * 0.36,
+      Y = pools![q + 1];
+    let x = Y / 32 + X / 64,
+      y = Y / 32 - X / 64;
+    for (let n = 0; n < 4; n++) {
+      const up = reliefHeight(map, relief, x, y);
+      x = (Y + up) / 32 + X / 64;
+      y = (Y + up) / 32 - X / 64;
+    }
+    out.push({ x, y, r: Math.min(1.7, 0.5 + half / 44) });
+  }
+  return out;
+}
 /** The mesa's cliffs (mesaRock.ts). */
 let cliffs: MesaRock;
 /** Its dry washes (mesaWash.ts). */
@@ -206,6 +228,7 @@ self.onmessage = async (event: MessageEvent) => {
     const most = hilly ? Math.min(RELIEF_MAX, relief.top) / 32 : 0,
       level = hilly ? levelGround(x - 1, y - 1, w + 2, h + 2) : null;
     cliffs.begin(x, y, w, h, width * height, scale);
+    land.trees = treesOf(data.pools);
     land.begin(
       { x, y, w, h },
       { left, top, width, height, scale },
@@ -770,7 +793,14 @@ self.onmessage = async (event: MessageEvent) => {
         const long = land.long(tx, ty),
           length = (1.6 + hash2(ix, iy, 17) * 1.5) * long;
         if (tx >= x - 0.5 && ty >= y - 0.5 && tx < x + w - 0.5 && ty < y + h - 0.5)
-          tufts.push(sx, sy, length, long > TALL_FROM ? TALL_GRASS : material);
+          tufts.push(
+            ...[sx, sy, length],
+            long > TALL_FROM
+              ? TALL_GRASS
+              : long > LUSH_FROM && material === Material.Grass
+                ? LUSH_GRASS
+                : material,
+          );
       }
     // Small stones are baked into the same terrain image, never spawned as objects.
     for (let iy = Math.floor((y + oy - 0.7) / 0.4); iy <= Math.ceil((y + h + oy + 0.7) / 0.4); iy++)
@@ -1128,7 +1158,7 @@ function snowLine(tx: number, ty: number, wx: number, wy: number) {
 }
 /** How much of red, green and blue the snow's own hollows lose, and the ground at its far edge. */
 const SNOW_SHADE = [0.2, 0.14, 0.05],
-  EDGE_SHADE = [0.4, 0.34, 0.2],
+  EDGE_SHADE = [0.2, 0.16, 0.09],
   SNOW_RIM = [0.2, 0.13, 0.03];
 /**
  * Ice lies high, where the height light lifts it by a quarter: its texture keeps under the cap, a
@@ -1151,7 +1181,8 @@ function winterSnow(wx: number, wy: number, cover: number, form = 0, torn = 0) {
     surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.32 +
     surfaceNoise(wx * 7, wy * 7, 655) * 0.18;
   // the noise gathers round its middle
-  const deep = (cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form - 0.075 * torn) / 0.07;
+  const deep =
+    (cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form - 0.075 * torn) / (torn ? 0.062 : 0.07);
   winterRim = cover < 0.99 ? 1 - unit(deep - 0.75) : 0;
   return unit((deep - 0.3) / 0.4);
 }

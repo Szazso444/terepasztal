@@ -206,4 +206,37 @@ describe('trees in front of a train', () => {
     for (let i = 0; i < 20; i++) sway.fadeAround([{ x: 300, y: 200 }], 0.1);
     expect(t.s.texture).toBe(t.base);
   });
+
+  it('rest from far off where they are low, and take turns in fours, all of them moving', () => {
+    const sway = new TreeSway(),
+      trees = Array.from({ length: 12 }, (_, k) => tree(100 + (k % 4) * 256, 100 + (k >> 2) * 256)),
+      herbs = trees.map((t) => tree(t.x + 20, t.y));
+    // an empty texture is 1 px: these are 60 and 6 world px high
+    for (const s of trees) s.scale.set(60);
+    for (const s of herbs) s.scale.set(6);
+    for (const s of [...trees, ...herbs]) sway.add(s, 'fern');
+    const view = { x: 0, y: 0, w: 1024, h: 768 };
+    let most = 0;
+    for (let i = 0; i < 4; i++) {
+      sway.update(0.1, wind(0.8), view, 0.75);
+      most = Math.max(most, sway.moved);
+    }
+    expect(most).toBeLessThanOrEqual(4);
+    for (const s of trees) expect(s.skew.x).not.toBe(0);
+    for (const s of herbs) expect(s.skew.x).toBe(0);
+    sway.update(0.1, wind(0.8), view, 1.5);
+    sway.update(0.1, wind(0.8), view, 1.5);
+    for (const s of herbs) expect(s.skew.x).not.toBe(0);
+  });
+
+  it('are left alone outside the view, though their cell reaches into it', () => {
+    const sway = new TreeSway(),
+      near = tree(250, 100),
+      out = tree(20, 100);
+    for (const s of [near, out]) sway.add(s, 'oak');
+    const view = { x: 200, y: 0, w: 50, h: 200 };
+    for (let i = 0; i < 2; i++) sway.update(0.1, wind(0.8), view, 1.5);
+    expect(near.skew.x).not.toBe(0);
+    expect(out.skew.x).toBe(0);
+  });
 });

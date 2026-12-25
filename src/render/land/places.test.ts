@@ -6,11 +6,12 @@ import isle from '../../../public/assets/isle.json';
 import landTaiga from '../../../public/assets/land_taiga.json';
 import wood from '../../../public/assets/land_forest.json';
 import landPlains from '../../../public/assets/land_plains.json';
+import landUnder from '../../../public/assets/land_under.json';
 import stone from '../../../public/assets/land_stone.json';
 import props from '../../../public/assets/props.json';
 import { ATLAS_GROUPS } from '../../art';
 import { levelAt } from '../../world/elevation';
-import { generateMap } from '../../world/mapgen';
+import { emptyMap, generateMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
 import type { IslePiece } from '../isle';
 import type { BankContext } from '../riverBank';
@@ -41,6 +42,7 @@ describe('the places and drifts of open land', () => {
       ...wood.frames,
       ...props.frames,
       ...landPlains.frames,
+      ...landUnder.frames,
       ...stone.frames,
     };
     for (const id of LAND_PICTURES) expect(shipped, id).toHaveProperty([id]);
@@ -132,16 +134,33 @@ describe('the places and drifts of open land', () => {
     });
   });
 
+  it('leaves a balk of grass along every side that ends a grain field, and none inside it', () => {
+    const map = emptyMap(5, 20, 20, Terrain.Grass);
+    for (let y = 6; y < 11; y++)
+      for (let x = 6; x < 11; x++)
+        map.props.set(y * 20 + x, [{ kind: 'wheat', variant: 0, ox: 0, oy: 0 }]);
+    const balks = (x: number, y: number) =>
+      placesFor(map, x, y, open).filter((p) => p.id === 'land_under/uncut');
+    let rim = 0;
+    for (let y = 6; y < 11; y++)
+      for (let x = 6; x < 11; x++) {
+        if (x > 6 && x < 10 && y > 6 && y < 10) expect(balks(x, y)).toEqual([]);
+        else rim += balks(x, y).length;
+      }
+    expect(rim).toBeGreaterThan(20);
+    expect(placesFor(map, 6, 6, { ...open, occupied: () => true })).toEqual([]);
+  });
+
   it('leaves clear ground round whatever is built', () => {
     maps.forEach((map, m) => {
-      const planned = set[m].filter((p) => /hedge|fold|lime/.test(p.id));
+      const planned = set[m].filter((p) => /land_plains\/(hedge|fold|lime)/.test(p.id));
       for (const p of planned.filter((_, n) => n % 9 === 0)) {
         const at = { x: p.tx + 1, y: p.ty },
           ctx = { ...open, occupied: (x: number, y: number) => x === at.x && y === at.y };
         for (let ty = at.y - 6; ty <= at.y + 6; ty++)
           for (let tx = at.x - 6; tx <= at.x + 6; tx++)
             for (const q of placesFor(map, tx, ty, ctx))
-              if (/hedge|fold|lime|stile|gate/.test(q.id))
+              if (/land_plains\/(hedge|fold|lime|stile)|fence_gate/.test(q.id))
                 expect(Math.max(Math.abs(tx - at.x), Math.abs(ty - at.y)), q.id).toBeGreaterThan(2);
       }
     });

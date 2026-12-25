@@ -98,6 +98,8 @@ export interface PlacePiece {
    * them gives way this one is the end, and smaller
    */
   row?: readonly (readonly [number, number])[];
+  /** it stands only between its neighbours: with one of them gone this is put there instead, or nothing */
+  tied?: string;
   /** how often it is there, 1 when left out */
   odds?: number;
 }
@@ -173,6 +175,7 @@ export const FAR_LAND = /^(land_plains\/(hedge|lime|willow|tree_young|fold)|land
 
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
+  'land_under/uncut',
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.places.flatMap((p) => p.pieces.map((q) => q.id))),
 ]);
@@ -344,6 +347,10 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     }));
 }
 
+/** Whether tile (x, y) lies before a place, toward the camera, near enough for a tree on it to hide it. */
+export const hidesPlace = (map: GameMap, x: number, y: number) =>
+  BEFORE.some(([dx, dy]) => inside(map, x - dx, y - dy) && !!placeAt(map, x - dx, y - dy));
+
 /** The cold country's places, and what tells that people live at one. */
 const WILD = /^land_taiga\//,
   LIVED = /^(isle\/fire|land_taiga\/hut)$/;
@@ -406,6 +413,51 @@ export function coldBy(map: GameMap, x: number, y: number, far = 2) {
   return false;
 }
 
+/** The grass a plough leaves round a field, with stalks of grain gone astray in it. */
+const BALK = 'land_under/uncut',
+  /** what else comes up in it, now and then */
+  BALK_OTHER = ['banks/poppies', 'land_plains/grass_silver', 'land_plains/yarrow'] as readonly (
+    string | undefined
+  )[];
+const grain = (map: GameMap, x: number, y: number) =>
+  inside(map, x, y) && !!map.props.get(y * map.w + x)?.some((p) => p.kind === 'wheat');
+/**
+ * What hides the steps of a grain field's tiles and the bare ground under its edge: uncut grass along
+ * every side of tile (x, y) that ends the field, standing before it on the camera's sides.
+ */
+function balkAt(map: GameMap, x: number, y: number): IslePiece[] {
+  const out: IslePiece[] = [];
+  if (!grain(map, x, y)) return out;
+  const wx = x + map.originX,
+    wy = y + map.originY;
+  [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ].forEach(([dx, dy], side) => {
+    if (grain(map, x + dx, y + dy)) return;
+    const roll = (k: number) => hash2(wx * 5 + k, wy * 5 - k, map.seed + 3089 + side);
+    for (let k = 0; k < 3; k++) {
+      const along = (k - 1) * 0.33 + (roll(3 + k) - 0.5) * 0.3,
+        ax = x + (dx ? 0 : along),
+        ay = y + (dy ? 0 : along),
+        // it runs on for a tile or two, thins out and stops: there the grain itself comes to the edge
+        n = surfaceNoise((ax + map.originX) / 1.15, (ay + map.originY) / 1.15, map.seed + 3093),
+        off = 0.28 + 0.2 * roll(6 + k);
+      if (n < 0.44) continue;
+      const other = BALK_OTHER[Math.floor(roll(15 + k) * 14)];
+      out.push({
+        ...{ id: other ?? BALK, foam: false, x: ax + dx * off, y: ay + dy * off },
+        scale: (0.36 + 0.8 * (n - 0.44) + 0.3 * roll(9 + k)) * (other ? 1.1 : 1),
+        ...(roll(12 + k) < 0.5 && { flip: true }),
+        ...(side > 1 && { flat: true }),
+      });
+    }
+  });
+  return out;
+}
+
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   return setOn(map, x, y, ctx).map(twinned);
@@ -444,18 +496,19 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
           );
         }),
       ),
-    clear = (id: string, px: number, py: number, list: readonly IslePiece[]) =>
+    clear = (id: string, px: number, py: number, list: readonly IslePiece[], under = false) =>
       !book.wet?.(px + map.originX, py + map.originY) &&
       list.every(
         (o) =>
           o === undefined || o.flat || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
       ) &&
-      props.every((p) => {
-        if (lonely(map, x, y, p)) return true;
-        return (
-          Math.hypot(x + p.ox - px, y + p.oy - py) >= roomOf(id) + (isTree(p.kind) ? 0.16 : 0.08)
-        );
-      });
+      (under ||
+        props.every((p) => {
+          if (lonely(map, x, y, p)) return true;
+          return (
+            Math.hypot(x + p.ox - px, y + p.oy - py) >= roomOf(id) + (isTree(p.kind) ? 0.16 : 0.08)
+          );
+        }));
 
   // whether something is built, laid or paved within the table's clear ground round a tile
   const reach = book.clear ?? 0,
@@ -498,12 +551,31 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
         crowded(tx, ty)
       );
     };
+    const gone = ([wx, wy]: readonly [number, number]) =>
+        !free(wx - map.originX, wy - map.originY, 0.05),
+      underTree = (px: number, py: number) => {
+        for (let ty = y - 1; ty <= y + 1; ty++)
+          for (let tx = x - 1; tx <= x + 1; tx++)
+            if (
+              inside(map, tx, ty) &&
+              map.props
+                .get(ty * map.w + tx)
+                ?.some((q) => isTree(q.kind) && Math.hypot(tx + q.ox - px, ty + q.oy - py) < 0.75)
+            )
+              return true;
+        return false;
+      };
     for (const p of plan) {
       const px = p.x - map.originX,
         py = p.y - map.originY;
-      if (!free(px, py, 0.05) || (!p.flat && !clear(p.id, px, py, near))) continue;
-      const { id, flip, flat } = p,
-        scale = (p.scale ?? 1) * (p.row?.some(broken) ? 0.66 : 1);
+      // a hedge grows on under a tree of the map's; the rest gives way to it
+      if (!free(px, py, 0.05) || (!p.flat && !clear(p.id, px, py, near, !!p.row))) continue;
+      const ends = !!p.row?.some(broken),
+        loose = p.tied !== undefined && (ends || !!p.row?.some(gone) || underTree(px, py));
+      if (loose && !p.tied) continue;
+      const { flip, flat } = p,
+        id = loose ? p.tied! : p.id,
+        scale = loose ? (ends ? 0.66 : 1) : (p.scale ?? 1) * (ends ? 0.66 : 1);
       out.push({
         id,
         x: px,
@@ -515,6 +587,7 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       });
     }
   }
+  for (const p of balkAt(map, x, y)) if (free(p.x, p.y, 0.02)) out.push(p);
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
@@ -522,7 +595,7 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
     wx = x + map.originX,
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
-    taken = [...near, ...out];
+    taken = [...near, ...out, ...green];
   book.drifts.forEach((d, q) => {
     const own = map.seed + 3061 + q * 17,
       n =
@@ -592,7 +665,9 @@ const STONES: Partial<Record<PropKind, readonly string[]>> = {
 function stoneOf(map: GameMap, x: number, y: number, p: PropInstance) {
   const list = STONES[p.kind],
     climate = climateAtIndex(map, y * map.w + x);
-  if (!list || climate === Biome.Desert || climate === Biome.Mesa) return;
+  // the cold country has granite of its own (coldAir.ts)
+  if (!list || climate === Biome.Desert || climate === Biome.Mesa || climate === Biome.Taiga)
+    return;
   const roll = hash2(
     Math.round((x + map.originX + p.ox) * 16),
     Math.round((y + map.originY + p.oy) * 16),
@@ -615,6 +690,7 @@ function twinned(p: IslePiece): IslePiece {
 /** Whether tile (x, y) is of the grassland's climate. */
 const plainsAt = (map: GameMap, x: number, y: number) =>
   climateAtIndex(map, y * map.w + x) === Biome.Plains;
+
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),

@@ -187,6 +187,8 @@ function trimmed(png, ax, ay) {
         x1 = Math.max(x1, x);
         y1 = Math.max(y1, y);
       }
+  // nothing on it, as the cast of what has no foot: one clear texel
+  if (x1 < x0 || y1 < y0) x0 = y0 = x1 = y1 = 0;
   const out = blank(x1 - x0 + 3, y1 - y0 + 3);
   PNG.bitblt(png, out, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 1, 1);
   return { png: out, ax: ax - x0 + 1, ay: ay - y0 + 1 };

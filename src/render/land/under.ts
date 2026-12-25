@@ -27,10 +27,10 @@ export type UnderBook = Readonly<Record<Season, UnderTone>>;
 /** The green biomes that have it, by the tile's climate. */
 export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
   [Biome.Plains]: {
-    spring: { pool: 0x587a36, cover: 0.62, blades: 0x93b04a },
-    summer: { pool: 0x567434, cover: 0.62, blades: 0x96a548 },
-    autumn: { pool: 0x6a6a32, cover: 0.58, blades: 0xb09a4c },
-    winter: { pool: 0x6b7350, cover: 0.42, blades: 0xb7a676 },
+    spring: { pool: 0x587a36, cover: 0.54, blades: 0x93b04a },
+    summer: { pool: 0x567434, cover: 0.54, blades: 0x96a548 },
+    autumn: { pool: 0x6a6a32, cover: 0.5, blades: 0xb09a4c },
+    winter: { pool: 0x93a2bc, cover: 0.34, blades: 0xb7a676 },
   },
   [Biome.Taiga]: {
     spring: { pool: 0x34402c, cover: 0.55, blades: 0x7d7a50, bare: 0.4 },
@@ -170,9 +170,12 @@ export function underOf(
     wy = Math.round((y + map.originY) * 16),
     roll = (k: number) => hash2(wx + k, wy - k * 3, map.seed + 5601),
     out: UnderPiece[] = [];
-  // a tree in a meadow under the scythe keeps the grass at its foot
+  // a tree in a meadow under the scythe keeps the grass at its foot; nobody mows in a wood
   const tree = TREE.test(key),
-    ring = tree && !!parcelAt(map.seed, x + map.originX, y + map.originY, -0.4);
+    ring =
+      tree &&
+      map.terrain[i] !== Terrain.Forest &&
+      !!parcelAt(map.seed, x + map.originX, y + map.originY, -0.4);
   if (even && foot.pool) {
     const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1));
     out.push({

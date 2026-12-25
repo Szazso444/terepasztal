@@ -40,6 +40,8 @@ export const MAX_WILD = 32;
 const FLEE_LIMIT = 9;
 
 export interface WildGround {
+  /** a tree's trunk stands behind or before an animal at map point (x, y) */
+  trunk?(x: number, y: number): boolean;
   /** people have set something up close by: a hut, a fold, a fire. No wild animal goes there */
   people?(x: number, y: number): boolean;
   /** nothing on the tile: no track, road, building, field or landmark, and the land is known */
@@ -187,6 +189,7 @@ export class Wildlife {
       walkable(this.land, kind, tx, ty) &&
       this.ground.clear(tx, ty) &&
       !(shy && this.ground.people?.(tx, ty)) &&
+      !(shy && this.ground.trunk?.(x - this.land.originX, y - this.land.originY)) &&
       (kind === 'ducks' || this.level(x - this.land.originX, y - this.land.originY))
     );
   }
@@ -271,7 +274,10 @@ export class Wildlife {
 
   private create(key: number, home: Home): Group {
     const animals: Animal[] = [];
+    let hinds = 0;
     membersOf(home.kind, home.seed).forEach((who, i) => {
+      // the painted one has her fawn beside her: twice in one herd it is seen to be the same picture
+      if (who === 'hind' && hinds++ && this.atlas.has('land_forest/doe')) return;
       // its own spot, within a tile and a half of the home; one with no room stays away
       const at = this.spot(
         home.kind,
@@ -320,6 +326,30 @@ export class Wildlife {
       fromY: home.y,
       threatened: false,
     };
+  }
+
+  /**
+   * Trees are drawn a little after the ground they stand on: an animal that finds a trunk at its
+   * place goes to another close by, at once where it has not yet stirred.
+   */
+  private offTrunks(g: Group) {
+    const { trunk } = this.ground,
+      { originX, originY } = this.land;
+    if (!trunk || g.mood !== 'graze' || g.home.kind === 'ducks') return;
+    for (const a of g.animals) {
+      if (a.x !== a.tx || a.y !== a.ty || !trunk(a.x - originX, a.y - originY)) continue;
+      const at = this.spot(g.home.kind, a.who, a.x, a.y, g.animals, a);
+      if (!at) continue;
+      a.tx = a.hx = at.x;
+      a.ty = a.hy = at.y;
+      if (a.turns) {
+        a.act = 'walk';
+        this.face(a, a.tx - a.x, a.ty - a.y);
+      } else {
+        a.x = at.x;
+        a.y = at.y;
+      }
+    }
   }
 
   private drop(g: Group) {
@@ -732,6 +762,7 @@ export class Wildlife {
         a.s.texture = f.t;
         a.s.anchor.set(f.x, f.y);
         a.s.scale.set(1);
+        a.s.rotation = 0;
         a.shown = key;
       }
     }
@@ -774,6 +805,7 @@ export class Wildlife {
     if (this.since >= 0.4) {
       this.since = 0;
       this.settle(view);
+      for (const g of this.groups.values()) this.offTrunks(g);
       if (!this.still) this.watch(world);
       // for less motion nothing walks off: a group with something built on it just goes
       else for (const g of this.groups.values()) if (!this.fit(g.home)) this.drop(g);

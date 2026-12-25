@@ -65,7 +65,7 @@ import { ColdAir, coldPicture, drowned, hidesAt } from './land/coldAir';
 import { fieldTree } from './land/fieldTrees';
 import { lonely, placeNear } from './land/places';
 import { Undergrowth } from './land/undergrowth';
-import { WOOD_TREES, atRim, woodlandAt } from './land/woods';
+import { WOOD_TREES, atRim, crowded, woodlandAt } from './land/woods';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -724,6 +724,10 @@ export class WorldRenderer {
       },
       hides: (x, y) => hidesAt(map, x, y),
       people: (x, y) => placeNear(map, x, y),
+      trunk: (x, y) => {
+        const p = this.surfacePoint(x, y);
+        return this.undergrowth?.trunkAt(x, y, p.x, p.y) ?? false;
+      },
       town: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && this.city.has(idx(map, x, y)),
       elevation: (x, y) => this.elevationOf(x, y),
     });
@@ -1633,7 +1637,10 @@ export class WorldRenderer {
     PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
     // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
     if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
-    if (this.banks?.ready && (lonely(this.map, x, y, p) || atRim(this.map, x, y, p)))
+    if (
+      this.banks?.ready &&
+      (lonely(this.map, x, y, p) || atRim(this.map, x, y, p) || crowded(this.map, x, y, p))
+    )
       OFF_GROUND.add(s);
     if (drowned(this.map, x, y, p)) OFF_GROUND.add(s);
     s.cullable = true;
@@ -2400,7 +2407,7 @@ export class WorldRenderer {
     view: { x: number; y: number; w: number; h: number },
     hour = 12,
   ) {
-    this.treeSway.update(dt, wind, view);
+    this.treeSway.update(dt, wind, view, this.root.scale.x);
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;
     this.leafFall.update(dt, wind, season, this.treeSway.inView(view));
