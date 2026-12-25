@@ -1,0 +1,99 @@
+import { Container, Sprite, Texture } from 'pixi.js';
+import { describe, expect, it } from 'vitest';
+import atlasFile from '../../../public/assets/land_under.json';
+import forest from '../../../public/assets/land_forest.json';
+import type { AtlasRegistry } from '../../engine/atlas';
+import { SEASONS } from '../../sim/weather';
+import { emptyMap } from '../../world/mapgen';
+import { Biome, Terrain, type PropKind } from '../../world/tiles';
+import { fieldTree } from './fieldTrees';
+import { TREE, UNDER, underOf } from './under';
+import { Undergrowth } from './undergrowth';
+
+const field = () => emptyMap(7, 30, 30, Terrain.Grass);
+
+describe('what ties a tree to its ground', () => {
+  it('is a pool and blades of pictures that are there, in every season', () => {
+    for (const season of SEASONS)
+      for (const key of ['props/oak_1', 'props/bush_0', 'land_plains/rose', 'props/poplar_1']) {
+        const parts = underOf(field(), season, key, 9.2, 8.7, 40);
+        expect(parts.some((p) => p.flat)).toBe(true);
+        expect(parts.some((p) => !p.flat)).toBe(true);
+        for (const p of parts) expect(atlasFile.frames).toHaveProperty([p.key]);
+      }
+    expect(underOf(field(), 'summer', 'props/coal_0', 9, 9, 40)).toEqual([]);
+  });
+
+  it('casts no pool on water, or in a land that has not asked for it', () => {
+    const wet = field();
+    wet.terrain[9 * 30 + 11] = Terrain.Water;
+    const parts = underOf(wet, 'summer', 'props/oak_1', 10, 9, 40);
+    expect(parts.some((p) => /pool/.test(p.key))).toBe(false);
+    const dry = field();
+    dry.biome.fill(Biome.Desert);
+    expect(UNDER[Biome.Desert]).toBeUndefined();
+    expect(underOf(dry, 'summer', 'props/oak_1', 10, 9, 40)).toEqual([]);
+  });
+
+  it('goes wherever its tree goes: hidden, moved and dropped with it', () => {
+    const atlas = {
+        has: () => true,
+        get: () => ({ texture: Texture.WHITE, anchorX: 0.5, anchorY: 0.5 }),
+      } as unknown as AtlasRegistry,
+      ground = new Container(),
+      objects = new Container(),
+      under = new Undergrowth(atlas, field(), ground, objects),
+      tree = new Sprite(Texture.WHITE);
+    objects.addChild(tree);
+    tree.scale.set(40);
+    tree.position.set(100, 200);
+    under.add(tree, 'props/oak_1', 9, 9);
+    expect(under.count).toBeGreaterThan(1);
+    const pool = ground.children[0],
+      was = pool.y;
+    tree.visible = false;
+    tree.y += 10;
+    under.update();
+    expect(pool.visible).toBe(false);
+    expect(pool.y).toBe(was + 10);
+    tree.visible = true;
+    under.update();
+    under.setSeason('winter');
+    expect(ground.children[0].visible).toBe(true);
+    tree.destroy();
+    under.update();
+    expect(ground.children.length + objects.children.length).toBe(0);
+  });
+});
+
+describe('the trees of open grassland', () => {
+  it('are pictures that are there, of many kinds and sizes', () => {
+    const map = field(),
+      seen = new Map<string, number>(),
+      sizes = new Set<number>();
+    for (let y = 0; y < 30; y++)
+      for (let x = 0; x < 30; x++) {
+        const p = { kind: 'poplar' as PropKind, variant: 1, ox: 0, oy: 0 },
+          t = fieldTree(map, x, y, p)!;
+        expect(forest.frames).toHaveProperty([t.key]);
+        expect(fieldTree(map, x, y, p)).toEqual(t);
+        // a mown parcel leaves the grass standing round it
+        expect(t.key).toMatch(TREE);
+        seen.set(t.kind, (seen.get(t.kind) ?? 0) + 1);
+        sizes.add(Math.round(t.sy * 20));
+      }
+    expect(seen.size).toBeGreaterThanOrEqual(4);
+    for (const n of seen.values()) expect(n).toBeLessThan(900 * 0.6);
+    expect(sizes.size).toBeGreaterThan(8);
+  });
+
+  it('leaves a wood, other lands and what is no such tree as the map has them', () => {
+    const map = field(),
+      oak = { kind: 'oak' as PropKind, variant: 0, ox: 0, oy: 0 };
+    map.terrain[5 * 30 + 5] = Terrain.Forest;
+    expect(fieldTree(map, 5, 5, oak)).toBeNull();
+    expect(fieldTree(map, 6, 6, { ...oak, kind: 'coal' as PropKind })).toBeNull();
+    map.biome.fill(Biome.Taiga);
+    expect(fieldTree(map, 6, 6, oak)).toBeNull();
+  });
+});

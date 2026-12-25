@@ -167,8 +167,8 @@ export function materialAt(map: LandscapeMap, x: number, y: number) {
   if (t === Terrain.Rock || t === Terrain.Mountain) return Material.Rock;
   if (t === Terrain.Forest) {
     if (own === Material.Swamp || own === Material.Taiga) return own;
-    // The forest floor is painted for the flat: on raised ground the trees stand on grass.
-    return map.levels?.[k] ? Material.Grass : Material.Forest;
+    // In a forest country the floor climbs with the wood; elsewhere trees on raised ground stand on grass.
+    return map.levels?.[k] && own !== Material.Forest ? Material.Grass : Material.Forest;
   }
   return groundMaterial(map.biome[k]);
 }

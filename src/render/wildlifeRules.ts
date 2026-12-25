@@ -18,6 +18,18 @@ export type GroupKind =
   'deer' | 'boar' | 'fox' | 'hare' | 'chamois' | 'heron' | 'stork' | 'frogs' | 'ducks';
 export type Member = GroundSpecies | 'heron' | 'stork' | 'frog' | 'drake' | 'duck';
 
+/**
+ * The animals painted in one stance (tools/land-sprites.mjs forest), looking left; null for one that is
+ * in the picture of its mother. Without the picture they are drawn as the others are.
+ */
+export const PAINTED: Readonly<Partial<Record<Member, string | null>>> = {
+  stag: 'land_forest/stag',
+  hind: 'land_forest/doe',
+  fawn: null,
+  boar: 'land_forest/boars',
+  piglet: null,
+};
+
 /** The generated ground, in the map's own tiles. */
 export interface Land {
   w: number;
@@ -78,6 +90,11 @@ export function habitatsAt(land: Land, x: number, y: number): GroupKind[] {
     return near(land, x, y, 1, Terrain.Grass) ? ['boar', 'boar', 'deer'] : [];
   if (t !== Terrain.Grass) return [];
   if (b === Biome.Swamp) return ['frogs', 'frogs', 'heron', 'stork'];
+  // a forest country is the game's own: deer and boar out on its open ground too
+  if (b === Biome.Forest)
+    return near(land, x, y, 4, Terrain.Forest)
+      ? ['deer', 'deer', 'deer', 'boar', 'boar', 'fox']
+      : ['deer', 'boar', 'hare'];
   const out: GroupKind[] = [];
   if (near(land, x, y, 2, Terrain.Water)) out.push('heron', 'stork', 'stork');
   if (near(land, x, y, 3, Terrain.Forest)) out.push('deer', 'deer', 'deer', 'deer', 'fox', 'hare');

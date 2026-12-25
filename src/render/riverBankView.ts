@@ -8,6 +8,7 @@ import { Sprite, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
+import { standing } from './cutout';
 import { isTree } from './assetScale';
 import { Floaters, floats, type FloatHost } from './boatView';
 import { seaCovers } from './edgeCoast';
@@ -21,7 +22,7 @@ import {
   onIsle,
   type IslePiece,
 } from './isle';
-import { LOW_LAND, placesFor } from './land/places';
+import { FAR_LAND, LOW_LAND, bookAt, placesFor } from './land/places';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
@@ -58,6 +59,8 @@ export interface BankHost {
   frost?(): number;
   /** a plant of this name, drawn with picture `key`, that the wind may move (treeSway.ts) */
   sway?(s: Sprite, kind: string, key: string): void;
+  /** gives picture `key` with its foot at (x, y) the shade and the grass at its foot (land/under.ts) */
+  under?(s: Sprite, key: string, x: number, y: number): void;
 }
 
 interface Placed {
@@ -126,15 +129,22 @@ const BURNS: Readonly<
 > = {
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
+  // the window of the forester's hut, and the mouth of the charcoal kiln
+  'land_forest/hut': { x: 11, y: -11, tint: 0xffc36a, glow: 0.3, pool: 1.7 },
+  'land_forest/kiln': { x: -10, y: -2, tint: 0xff8a3a, glow: 0.3, pool: 1.5 },
   'land_stone/stone_hut': { x: -9, y: -7, tint: 0xffc36a, glow: 0.2, pool: 1 },
   'land_stone/adit': { x: 1, y: -12, tint: 0xffb257, glow: 0.2, pool: 0.9 },
 };
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
   POOL = 0.75;
+/** What has a pool of shade in the grass (land/under.ts) in the place of a shadow of its own. */
+const POOLED = /^land_(plains\/lime|forest\/(oak|beech|birch|maple))/;
 const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
 /** What takes more room than its foot: a yard keeps well off it. */
 const BULKY = /^isle\/(hut|shelter|wreck|boat|boat_over|nets)$/;
+/** How far from what is built a place may have to give way: its own reach and its clear ground, tiles. */
+const CLEARS = 6;
 /** Seconds between two looks at the foam: it breathes very slowly. */
 const FOAM_EVERY = 0.15;
 
@@ -259,6 +269,14 @@ export class RiverBanks {
     return n;
   }
 
+  /** Where the pieces with this picture stand now, world px. */
+  standingOf(id: string) {
+    const out: { x: number; y: number }[] = [];
+    for (const list of this.tiles.values())
+      for (const p of list) if (p.id === id && p.body) out.push({ x: p.body.x, y: p.body.y });
+    return out;
+  }
+
   drop(i: number) {
     if (this.tiles.has(i)) this.stands = false;
     for (const p of this.tiles.get(i) ?? []) for (const s of spritesOf(p)) s?.destroy();
@@ -266,7 +284,31 @@ export class RiverBanks {
     this.floaters.drop(i);
   }
 
-  build(x: number, y: number) {
+  /**
+   * Something was built or cleared on the tiles within `radius` of (x, y): the places and hedges round
+   * it that keep clear ground about it are set out anew.
+   */
+  giveWay(x: number, y: number, radius: number) {
+    const { map } = this.host,
+      r = radius + CLEARS;
+    for (let ty = Math.max(0, y - r); ty <= Math.min(map.h - 1, y + r); ty++)
+      for (let tx = Math.max(0, x - r); tx <= Math.min(map.w - 1, x + r); tx++)
+        this.crowded.add(ty * map.w + tx);
+  }
+  /** Tiles whose places may have to give way or may come back, looked at once a frame. */
+  private readonly crowded = new Set<number>();
+  private setAnew() {
+    const { map } = this.host;
+    for (const i of this.crowded) {
+      const x = i % map.w,
+        y = Math.floor(i / map.w);
+      if (this.host.revealed(x, y) && bookAt(map, x, y)?.clear) this.build(x, y, map.props.has(i));
+    }
+    this.crowded.clear();
+  }
+
+  /** `land`: only what the open land has there, on a tile the map itself has something on. */
+  build(x: number, y: number, land = false) {
     const { map } = this.host;
     if (x < 0 || y < 0 || x >= map.w || y >= map.h) return;
     const i = y * map.w + x;
@@ -277,16 +319,18 @@ export class RiverBanks {
     const { context } = this.host;
     // an island's stones are its own (isle.ts), where its pictures are there
     const isle = this.host.atlas.has('isle/hut');
-    for (const piece of [
-      ...(isle && onIsle(map, x, y)
-        ? []
-        : bankFor(map, x, y, context).filter((p) => !isle || clearOfSpots(map, p))),
-      ...placesFor(map, x, y, context),
-      ...(isle ? isleFor(map, x, y, context) : []),
-      ...waterLifeFor(map, x, y, context),
-      // one family of rock to a shore: an island and the spots on a beach have their own
-      ...seaRocksFor(map, x, y, context).filter((p) => !isle || !hasOwnRocks(map, p)),
-    ]) {
+    for (const piece of land
+      ? placesFor(map, x, y, context)
+      : [
+          ...(isle && onIsle(map, x, y)
+            ? []
+            : bankFor(map, x, y, context).filter((p) => !isle || clearOfSpots(map, p))),
+          ...placesFor(map, x, y, context),
+          ...(isle ? isleFor(map, x, y, context) : []),
+          ...waterLifeFor(map, x, y, context),
+          // one family of rock to a shore: an island and the spots on a beach have their own
+          ...seaRocksFor(map, x, y, context).filter((p) => !isle || !hasOwnRocks(map, p)),
+        ]) {
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
       if (floats(piece.id)) this.floaters.add(i, piece);
       else if (!this.floaters.held.holds(piece.x, piece.y)) placed.push(this.place(piece));
@@ -309,8 +353,7 @@ export class RiverBanks {
   private sprite(key: string, at: { x: number; y: number }, parent: Container, scale = 1) {
     if (!this.host.atlas.has(key)) return null;
     const f = this.host.atlas.get(key);
-    const s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
+    const s = standing(f);
     s.position.set(Math.round(at.x), Math.round(at.y));
     if (scale !== 1) s.scale.set(scale);
     s.cullable = true;
@@ -344,7 +387,9 @@ export class RiverBanks {
     const under = isle && !piece.foam ? null : this.sprite(`${key}_under`, at, ground, scale);
     const shade = under
       ? null
-      : (this.sprite(`${key}_shade`, at, ground, scale) ?? this.contact(key, at, ground));
+      : POOLED.test(key)
+        ? null
+        : (this.sprite(`${key}_shade`, at, ground, scale) ?? this.contact(key, at, ground));
     if (under) under.alpha = isle ? ISLE_UNDER : UNDER;
     const foam =
       piece.foam && !(foot && host.foams())
@@ -365,8 +410,9 @@ export class RiverBanks {
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
-    if (body) host.sway?.(body, id, key);
-    const far = FAR_ISLE.test(key);
+    if (body) host.sway?.(body, id.startsWith('banks/') ? id.slice(6) : id, key);
+    if (body && !low) host.under?.(body, key, piece.x, piece.y);
+    const far = FAR_ISLE.test(key) || FAR_LAND.test(key);
     for (const s of [body, shade, under]) if (s && far) s.visible = true;
     const burns = BURNS[key];
     const lit = burns && { x: at.x + burns.x, y: at.y + burns.y },
@@ -462,6 +508,7 @@ export class RiverBanks {
       for (const i of [...this.tiles.keys()]) this.build(i % w, Math.floor(i / w));
     }
     this.makeRoom();
+    if (this.crowded.size) this.setAnew();
     this.listStanding();
     this.spray.update(moving ? dt : 0, near && moving ? view : null);
     const frost = this.host.frost?.() ?? 0;

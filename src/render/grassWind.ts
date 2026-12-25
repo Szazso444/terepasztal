@@ -6,14 +6,15 @@
  */
 import { Geometry, Mesh, MeshSimple, Shader, Texture, UniformGroup } from 'pixi.js';
 import type { WindState } from '../sim/wind';
-import type { TuftMesh } from './grassTufts';
+import type { TuftField, TuftMesh } from './grassTufts';
 import { GUST_PACE } from './lifeMotion';
 
 const f = (n: number) => n.toFixed(4);
 const VERTEX = `#version 300 es
 in vec2 aPosition;
 in vec3 aSway;
-out float vShine;
+in vec4 aColour;
+out vec3 vColour;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 // the wind's strength, its direction over the screen, and the time
 uniform vec4 uWind;
@@ -37,17 +38,17 @@ void main() {
   mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
   gl_Position = vec4((m * vec3(at, 1.0)).xy, 0.0, 1.0);
   // bent over, a blade shows its pale side
-  vShine = 1.0 + 0.55 * s * gust * gust;
+  vColour = aColour.rgb * (1.0 + 0.55 * s * gust * gust);
 }`;
 const FRAGMENT = `#version 300 es
 precision mediump float;
-in float vShine;
+in vec3 vColour;
 out vec4 finalColor;
 uniform vec4 uColor;
 uniform vec4 uWorldColorAlpha;
 void main() {
   vec4 c = uColor * uWorldColorAlpha;
-  finalColor = vec4(min(c.rgb * vShine, vec3(c.a)), c.a);
+  finalColor = vec4(min(c.rgb * vColour, vec3(c.a)), c.a);
 }`;
 
 export class GrassWind {
@@ -56,12 +57,12 @@ export class GrassWind {
   });
   private shader: Shader | null = null;
   private t = 0;
-  private readonly still =
+  private readonly calm =
     globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
   /** `dt` seconds later (0 while the game is paused), in this wind. */
   update(dt: number, wind: WindState) {
-    if (this.still) return;
+    if (this.calm) return;
     this.t += dt;
     const u = this.wind.uniforms.uWind;
     u[0] = wind.strength;
@@ -71,31 +72,33 @@ export class GrassWind {
     this.wind.update();
   }
 
-  /**
-   * The picture of the tufts `m`; `bends` false (no WebGL): they stand still. The mesh owns its
-   * geometry: `drop` lets both go.
-   */
-  mesh(m: TuftMesh, bends: boolean): Mesh<Geometry, Shader> | MeshSimple {
-    const mesh = bends
-      ? new Mesh<Geometry, Shader>({
-          geometry: new Geometry({
-            attributes: {
-              aPosition: { buffer: m.positions, format: 'float32x2' },
-              aSway: { buffer: m.sway, format: 'float32x3' },
-            },
-            indexBuffer: m.indices,
-          }),
-          shader: (this.shader ??= Shader.from({
-            gl: { vertex: VERTEX, fragment: FRAGMENT, name: 'grass-wind' },
-            resources: { wind: this.wind },
-          })),
-        })
-      : new MeshSimple({
-          texture: Texture.WHITE,
-          vertices: m.positions,
-          uvs: new Float32Array(m.positions.length),
-          indices: m.indices,
-        });
+  /** A chunk's tufts, bending. The mesh owns its geometry: `drop` lets both go. */
+  mesh(m: TuftField): Mesh<Geometry, Shader> {
+    const mesh = new Mesh<Geometry, Shader>({
+      geometry: new Geometry({
+        attributes: {
+          aPosition: { buffer: m.positions, format: 'float32x2' },
+          aSway: { buffer: m.sway, format: 'float32x3' },
+          aColour: { buffer: m.colours, format: 'unorm8x4' },
+        },
+        indexBuffer: m.indices,
+      }),
+      shader: (this.shader ??= Shader.from({
+        gl: { vertex: VERTEX, fragment: FRAGMENT, name: 'grass-wind' },
+        resources: { wind: this.wind },
+      })),
+    });
+    mesh.alpha = m.alpha;
+    return mesh;
+  }
+  /** The tufts of one colour where there is no WebGL: they stand still. */
+  still(m: TuftMesh): MeshSimple {
+    const mesh = new MeshSimple({
+      texture: Texture.WHITE,
+      vertices: m.positions,
+      uvs: new Float32Array(m.positions.length),
+      indices: m.indices,
+    });
     mesh.tint = m.colour;
     mesh.alpha = m.alpha;
     return mesh;

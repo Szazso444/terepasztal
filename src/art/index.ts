@@ -69,11 +69,19 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   // What stands on islands and beaches (tools/isle-sprites.mjs; src/render/isle.ts places it): palms,
   // shrubs, sea rocks, wrack, boats pulled up, a hut; without the file they stay bare.
   { name: 'isle', generate: emptyAtlas },
+  // The wood's own trees, shrubs and places (tools/land-sprites.mjs forest; src/render/land/places/forest.ts).
+  { name: 'land_forest', generate: emptyAtlas },
   // The things, plants and stones of high ground (tools/land-sprites.mjs; src/render/land/places).
   { name: 'land_stone', generate: emptyAtlas },
   // Dark sea rocks, sunken stones, reed beds and spray (tools/searock-sprites.mjs;
   // src/render/seaRocks.ts places them); without the file the sea has none.
   { name: 'searocks', generate: emptyAtlas },
+  // The grassland's own things (tools/land-sprites.mjs plains; src/render/land/places/plains.ts sets
+  // them, meadowLife.ts moves its beasts and butterflies).
+  { name: 'land_plains', generate: emptyAtlas },
+  // The shade and the long grass at the foot of trees and bushes, for every green biome
+  // (tools/land-sprites.mjs under; src/render/land/under.ts); without the file they have none.
+  { name: 'land_under', generate: emptyAtlas },
   // The boats at every heading (tools/boat-sprites.mjs; src/render/boatView.ts draws them); without
   // the file no boat is on the water.
   { name: 'boats', generate: emptyAtlas },
