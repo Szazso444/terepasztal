@@ -236,7 +236,13 @@ export const TAIGA_PLACES: PlaceBook = {
       where: (s) => -s.form * 2 - 0.3,
     },
     {
-      of: [own('heather_tea'), own('cloudberry'), own('heather_low'), 'banks/heather'],
+      of: [
+        own('heather_tea'),
+        own('cloudberry'),
+        own('heather_low'),
+        'banks/heather',
+        'banks/lupins',
+      ],
       size: [0.55, 1.15],
       across: 7,
       land: 0.1,
@@ -259,6 +265,7 @@ export const TAIGA_PLACES: PlaceBook = {
         own('boulders_sunk'),
         own('slab_small'),
         'banks/heather_rock',
+        'banks/boulder_moss',
       ],
       size: [0.55, 1.25],
       mixed: true,

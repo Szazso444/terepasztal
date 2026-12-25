@@ -301,6 +301,27 @@ export function troddenOf(group, id, { paths, dark = [], size }) {
   return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
 }
 
+/** Cuts the clear margin off a frame, but for a texel: what is not drawn costs nothing. */
+export function trimmed(f) {
+  const { width, height, data } = f.png;
+  let x0 = width,
+    y0 = height,
+    x1 = 0,
+    y1 = 0;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (data[(y * width + x) * 4 + 3]) {
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+  const png = new PNG({ width: x1 - x0 + 3, height: y1 - y0 + 3 });
+  png.data.fill(0);
+  PNG.bitblt(f.png, png, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 1, 1);
+  Object.assign(f, { png, ax: f.ax - x0 + 1, ay: f.ay - y0 + 1 });
+}
+
 /**
  * The sun over the painted plants: their upper left warmer and lighter, their foot darker and cool,
  * so that a grove has a lit side as the ground has.
@@ -413,6 +434,7 @@ export function run(
       mist = {},
       snow = {},
       sun = {},
+      trim = false,
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const items = sheets.flatMap(({ file, cells, boxes, pieces }) => {
     if (!boxes) return framesOf(join(dir, file), cells, pieces, group, biome);
@@ -441,6 +463,9 @@ export function run(
   for (const [id, of] of Object.entries(variants)) items.push(...variantOf(items, group, id, of));
   for (const [id, of] of Object.entries(trodden)) items.push(troddenOf(group, id, of));
   for (const [id, size] of Object.entries(mist)) items.push(mistOf(group, id, size));
+  if (trim)
+    for (const f of items)
+      if (!Object.keys(legs).some((id) => f.key.startsWith(`${group}/${id}`))) trimmed(f);
   const { sheet, frames } = packFrames(items, 2048),
     text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
     png = join(assets, `${group}.png`),
