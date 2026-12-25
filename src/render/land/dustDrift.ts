@@ -107,7 +107,7 @@ export class DustDrift {
         wide = (0.3 + 0.32 * s) * size * (0.75 + 0.5 * lot(j, run, 627));
       c.s.position.set(p.x + ground.x - middle.x, p.y + ground.y - middle.y);
       c.s.scale.set(dir.x < 0 ? -wide : wide, wide * 0.9);
-      c.s.alpha = cover * (0.45 + 0.5 * s);
+      c.s.alpha = cover * (0.55 + 0.6 * s);
       c.s.zIndex = depthKey(x, y, 12);
     }
   }

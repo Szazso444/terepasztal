@@ -282,7 +282,7 @@ export function pieceNear(map: GameMap, x: number, y: number, what: RegExp) {
     }
   return best;
 }
-const FIND = 10;
+const FIND = 14;
 
 /** Whether the pieces of place `p` that belong together have room round tile (x, y). */
 function hasRoom(map: GameMap, x: number, y: number, p: Place) {
@@ -300,6 +300,10 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
     );
   });
 }
+
+/** What is tall and broad enough to hide a track behind it. */
+const HIDES =
+  /^land_mesa\/(hoodoo|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|wagon|saguaro_stand|twisted)/;
 
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
@@ -341,9 +345,15 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
     for (let dx = -REACH; dx <= REACH; dx++)
       if (inside(map, x + dx, y + dy)) near.push(...(placeAt(map, x + dx, y + dy) ?? []));
   const s = spotOf(map, x, y);
+  // what is built or laid on a tile just behind would be hidden by something tall here
+  const behind = [
+    [-1, 0],
+    [0, -1],
+    [-1, -1],
+  ].some(([dx, dy]) => ctx.occupied(x + dx, y + dy));
   for (const p of near)
     // a wash that runs carries off what stands in it
-    if (!s.wash && Math.round(p.x) === x && Math.round(p.y) === y)
+    if (!s.wash && !(HIDES.test(p.id) && behind) && Math.round(p.x) === x && Math.round(p.y) === y)
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
   // the shadow of what the map set there, where the land has a picture of its own for it
   for (const p of props) {
@@ -392,6 +402,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       // they stand in clumps within the stretch, not each as far from the next
       if (surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46)
         continue;
+      if (behind && HIDES.test(id)) continue;
       if (!clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };

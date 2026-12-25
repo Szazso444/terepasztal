@@ -173,6 +173,9 @@ export class RiverBanks {
   private stands = false;
   /** the windpumps' wheels, by the towers they are on */
   private readonly wheels = new Set<WindWheel>();
+  /** the player asked for less motion */
+  private readonly still =
+    globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
   private piles: readonly StandsInWater[] = [];
 
   /** the bursts of spray where a wave meets a rock of the sea */
@@ -483,6 +486,7 @@ export class RiverBanks {
 
   /** The windpumps turn with the wind: `dt` seconds on, 0 while the game is paused. */
   blow(dt: number, clock: number, wind: WindState) {
+    if (this.still) return;
     for (const w of this.wheels) if (w.parts[1].visible) blowWheel(w, dt, clock, wind);
   }
 

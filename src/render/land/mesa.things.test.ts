@@ -53,6 +53,18 @@ describe('what stands in the red country', () => {
     }
   });
 
+  it('puts nothing tall in front of a track', () => {
+    const tall = /hoodoo|arch|rockfall|tower|windpump|mine|wagon/;
+    let seen = 0;
+    for (const [x, y] of red) {
+      if (!placesFor(map, x, y, open).some((p) => tall.test(p.id))) continue;
+      seen++;
+      const built = { ...open, occupied: (a: number, b: number) => a === x - 1 && b === y };
+      expect(placesFor(map, x, y, built).some((p) => tall.test(p.id))).toBe(false);
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+
   it('leaves the bed of a dry wash bare', () => {
     let beds = 0;
     for (const [x, y] of red) {
