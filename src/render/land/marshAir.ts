@@ -13,6 +13,7 @@ import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles'
 import { setOwnTint } from '../atmosphere';
 import { swells } from './ground';
 import { placeAt } from './places';
+import { wetAt } from './places/swamp';
 import { depth, low } from './swamp';
 
 const at = (id: string) => `land_swamp/${id}`;
@@ -98,13 +99,13 @@ const HEART = 0xeafff8,
 
 /** The lights of people: the hut's window and the lantern, from the foot in world px, and how far they reach. */
 const LAMPS: Readonly<Record<string, { x: number; y: number; wide: number; streak: number }>> = {
-  [at('hut')]: { x: 9, y: -17, wide: 3.1, streak: 12 },
-  [at('lantern')]: { x: -3.4, y: -16.5, wide: 2.3, streak: 9 },
+  [at('hut')]: { x: 9, y: -17, wide: 2.7, streak: 12 },
+  [at('lantern')]: { x: -3.4, y: -16.5, wide: 2, streak: 9 },
 };
 const LAMP = 0xffa648,
   LAMP_SOFT = 0xff9a3e;
 /** How far into the evening (0 day, 1 deep night) they are full. */
-const LIT = 0.32;
+const LIT = 0.45;
 
 /**
  * Soft white pictures, drawn once: a round light, a bank of mist, long and uneven, with no edge, and
@@ -166,6 +167,7 @@ interface Spot {
   lot: number;
   parts: (Sprite | Graphics)[];
   lamp?: (typeof LAMPS)[string];
+  wet?: boolean;
 }
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -274,7 +276,13 @@ export class MarshAir {
           const s = this.spots.lamps[n],
             foot = surface(p.x, p.y);
           if (s.key === i && s.x === foot.x) continue;
-          Object.assign(s, { key: i, lot: hash2(tx, ty, 3169), ...foot, lamp });
+          Object.assign(s, {
+            key: i,
+            lot: hash2(tx, ty, 3169),
+            ...foot,
+            lamp,
+            wet: wetAt(map, p.x + 0.3, p.y + 0.3),
+          });
           s.parts[2].zIndex = depthKey(p.x, p.y, 16) + 40;
         }
         const wx = x + map.originX,
@@ -371,6 +379,8 @@ export class MarshAir {
         lamp = s.lamp;
       for (const p of s.parts) p.visible = on;
       if (!on || !lamp) continue;
+      // only on water is there a streak
+      streak.visible = s.wet === true;
       const burn =
           lamps * (0.92 + 0.05 * Math.sin(t * 5.3 + s.lot * 9) + 0.03 * Math.sin(t * 11.7)),
         x = s.x + lamp.x,
@@ -378,10 +388,10 @@ export class MarshAir {
       // round it on the ground and the water, over the reeds and the boards, and down the water
       pool.position.set(x, s.y + 5);
       pool.scale.set(lamp.wide, lamp.wide * 0.95);
-      pool.alpha = 0.85 * burn;
+      pool.alpha = 0.42 * burn;
       air.position.set(x, y + 5);
       air.scale.set(lamp.wide * 0.8, lamp.wide * 1.15);
-      air.alpha = 0.34 * burn;
+      air.alpha = 0.2 * burn;
       streak.position.set(x + Math.sin(t * 1.3 + s.lot * 7) * 0.5, s.y + 5);
       streak.scale.set(lamp.streak / 24, 0.62 + 0.05 * Math.sin(t * 2.1 + s.lot * 5));
       streak.alpha = 0.95 * burn;

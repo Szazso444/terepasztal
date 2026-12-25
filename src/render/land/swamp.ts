@@ -127,9 +127,9 @@ const MOSS: Ramp = [
     [146, 152, 62],
   ],
   DEEP: Ramp = [
-    [22, 38, 26],
-    [52, 74, 40],
-    [104, 124, 60],
+    [24, 42, 28],
+    [58, 82, 42],
+    [122, 142, 66],
   ],
   SEDGE: Ramp = [
     [60, 62, 26],
@@ -162,9 +162,9 @@ const MOSS: Ramp = [
     [172, 162, 74],
   ],
   FELT_DIM: Ramp = [
-    [46, 62, 32],
-    [72, 90, 43],
-    [98, 112, 54],
+    [52, 70, 35],
+    [82, 100, 47],
+    [112, 126, 60],
   ],
   STRAW: Ramp = [
     [76, 62, 36],
@@ -337,7 +337,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // the hummocks among the pools: deep moss, a little sedge on their tops
       surface: Material.Swamp,
-      tone: autumn ? [92, 78, 42] : [70, 88, 42],
+      tone: autumn ? [98, 84, 46] : [80, 98, 46],
       grain: 0.4,
       blades: 0.25,
       rim: 0.6,
@@ -472,7 +472,7 @@ const WHITE: readonly Layer[] = [
 /** The hummocks in the light. */
 const raise = (s: Spot) => hummock(s.wx, s.wy) * 0.6 * s.calm;
 /** The rises lie to the sun, the pools' country in one calm shade. */
-const broad = (s: Spot) => sunny(s) * 0.7 * s.calm;
+const broad = (s: Spot) => sunny(s) * 0.55 * s.calm;
 
 export const swamp: LandBook = (season) =>
   season === 'winter'

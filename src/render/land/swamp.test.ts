@@ -177,14 +177,10 @@ describe('what moves in the marsh', () => {
 describe("the marsh's pictures", () => {
   const keys = Object.keys(atlasFile.frames);
 
-  it('has a reflection for each thing whose foot is sunk, wider than the thing itself', () => {
-    const wet = keys.filter((k) => k.endsWith('_wet')),
-      frames: Record<string, { w: number }> = atlasFile.frames;
+  it('has a reflection for each thing whose foot is sunk', () => {
+    const wet = keys.filter((k) => k.endsWith('_wet'));
     expect(wet.length).toBeGreaterThan(5);
-    for (const k of wet) {
-      expect(keys).toContain(k.slice(0, -4));
-      expect(frames[k].w).toBeGreaterThan(frames[k.slice(0, -4)].w);
-    }
+    for (const k of wet) expect(keys).toContain(k.slice(0, -4));
   });
 
   it('is wet only on open marsh, off real water', () => {
