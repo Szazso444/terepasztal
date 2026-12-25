@@ -137,6 +137,7 @@ import { DesertWind } from './desertWind';
 import { Puddles } from './puddles';
 import { TreeSway } from './treeSway';
 import { LeafFall } from './leafFall';
+import { ForestLife } from './forestLife';
 import { AmbientLife } from './ambientLife';
 import { Wildlife } from './wildlife';
 import { doorSides, edgeOffset, roadCode, roadSides } from './roadShape';
@@ -423,6 +424,8 @@ export class WorldRenderer {
   readonly treeSway = new TreeSway();
   /** leaves, blossom and powder snow on the wind */
   readonly leafFall = new LeafFall();
+  /** the smoke of the kilns and the light in the clearings of a wood */
+  readonly forestLife: ForestLife;
   /** birds over the forest, animals by the farms, a flag and figures on the stations */
   readonly ambient: AmbientLife;
   /** skaters and fishermen on frozen water; the game says where people live */
@@ -728,6 +731,12 @@ export class WorldRenderer {
       },
       (x, y) => this.surfacePoint(x, y),
     );
+    this.forestLife = new ForestLife({
+      map,
+      clear: (x, y) => this.isBuilt(x, y) && !this.tileTaken(x, y),
+      surface: (x, y) => this.surfacePoint(x, y),
+      kilns: () => this.banks.standingOf('land_forest/kiln'),
+    });
     this.puddles = new Puddles(
       map,
       this.contactGround,
@@ -812,6 +821,7 @@ export class WorldRenderer {
       this.harvest.layer,
       this.objects,
       this.leafFall.root,
+      this.forestLife.root,
       this.fog,
       this.fogHem,
       this.stripFront,
@@ -2337,15 +2347,18 @@ export class WorldRenderer {
     wind: WindState,
     season: Season,
     view: { x: number; y: number; w: number; h: number },
+    hour = 12,
   ) {
     this.treeSway.update(dt, wind, view);
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;
     this.leafFall.update(dt, wind, season, this.treeSway.inView(view));
+    this.forestLife.update(dt, wind, view, hour, this.rain);
   }
   /** Seen from far off nothing sways, and no leaf is seen. */
   rest() {
     this.leafFall.root.visible = false;
+    this.forestLife.rest();
   }
   /** The season over the ground and what stands on it; `snow` is how much of the ground it covers. */
   setSeasonTint(ground: number, props: number, snow = 0, season: Season = 'summer') {
@@ -4204,6 +4217,7 @@ export class WorldRenderer {
     // the front of the edge strip stands over the night overlay, as the objects do; its back lies
     // under it, and the two take the same colour
     this.leafFall.root.tint = color;
+    this.forestLife.smoke.tint = color;
     writeTint(this.stripFront, color);
     writeTint(this.reefFront, color);
   }

@@ -229,6 +229,8 @@ const heads = (bloom: RGB): Ramp => [[34, 60, 34], [76, 106, 48], [136, 154, 70]
 /** A path the deer have trodden, 1 on it: along it moss and grass give way to leaves and earth. */
 const trail = (s: Spot) =>
   Math.max(0, 1 - Math.abs(surfaceNoise(s.wx / 8.5 + 2.1, s.wy / 8.5 - 6.3, 3331) - 0.5) / 0.032);
+/** How far out in the open it lies, 0 at the foot of a wood to 1 three tiles from it. */
+const out = (s: Spot) => Math.max(0, 1 - s.wood * 5);
 /** How much of the point lies under trees, 0 to 1. */
 const under = (s: Spot) => Math.min(1, s.wood * 2.6);
 
@@ -239,26 +241,26 @@ export const forest: LandBook = (season) => {
     // autumn's leaves are fresh and lie thick, out on the glades too
     oak: Ramp = autumn
       ? [
-          [104, 50, 24],
-          [196, 108, 40],
-          [240, 176, 74],
+          [94, 66, 38],
+          [162, 118, 58],
+          [206, 168, 90],
         ]
       : RUSSET,
     beech: Ramp = autumn
       ? [
-          [118, 48, 24],
-          [212, 104, 38],
-          [246, 170, 72],
+          [104, 68, 36],
+          [178, 122, 56],
+          [220, 174, 90],
         ]
       : COPPER,
     birch: Ramp = autumn
       ? [
-          [134, 98, 30],
-          [222, 176, 50],
-          [250, 222, 104],
+          [122, 102, 42],
+          [196, 168, 66],
+          [234, 212, 112],
         ]
       : GOLD,
-    more = autumn ? 1.7 : 1,
+    more = autumn ? 1.45 : 1,
     // no light falls through leaves where there are none
     sun: StrokeUse[] = winter
       ? []
@@ -279,7 +281,7 @@ export const forest: LandBook = (season) => {
       {
         // brown leaves under oaks, with green coming through
         surface: Material.Forest,
-        tone: autumn ? [142, 96, 50] : spring ? [112, 106, 62] : [112, 100, 64],
+        tone: autumn ? [128, 106, 62] : spring ? [112, 106, 62] : [112, 100, 64],
         grain: 0.5,
         blades: 0.12,
         body: [
@@ -299,7 +301,7 @@ export const forest: LandBook = (season) => {
       {
         // thin gold grass and small leaves under birches
         surface: Material.Grass,
-        tone: autumn ? [176, 146, 58] : [142, 132, 62],
+        tone: autumn ? [162, 144, 64] : [142, 132, 62],
         grain: 0.5,
         blades: 0.5,
         rim: 0.4,
@@ -319,10 +321,10 @@ export const forest: LandBook = (season) => {
       {
         // copper under beeches: their shade lets nothing else grow
         surface: Material.Forest,
-        tone: autumn ? [160, 98, 50] : [124, 104, 70],
+        tone: autumn ? [142, 110, 66] : [124, 104, 70],
         grain: 0.42,
         rim: 0.6,
-        lies: (s) => woodsAt(s.wx, s.wy).beech * 1.6 + s.small * 0.25,
+        lies: (s) => woodsAt(s.wx, s.wy).beech * 1.6 + s.small * 0.25 - out(s) * 0.25,
         body: [
           { shape: 'leafmat', share: 0.4 * Math.min(1.5, more), ramp: beech, size: [0.7, 1] },
           { shape: 'velvet', share: 0.05, ramp: MOSS, size: [0.6, 0.9], gather: 2.2 },
@@ -342,7 +344,8 @@ export const forest: LandBook = (season) => {
         tone: autumn ? [104, 102, 48] : [88, 108, 50],
         grain: 0.6,
         blades: 0.35,
-        lies: (s) => -s.form * 1.7 + s.small * 0.55 + s.water * 1.1 - 0.5 - trail(s) * 1.3,
+        lies: (s) =>
+          -s.form * 1.7 + s.small * 0.55 + s.water * 1.1 - 0.52 + out(s) * 0.5 - trail(s) * 1.3,
         rim: 0.6,
         fray: 1.7,
         body: [

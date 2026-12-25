@@ -78,6 +78,11 @@ export function habitatsAt(land: Land, x: number, y: number): GroupKind[] {
     return near(land, x, y, 1, Terrain.Grass) ? ['boar', 'boar', 'deer'] : [];
   if (t !== Terrain.Grass) return [];
   if (b === Biome.Swamp) return ['frogs', 'frogs', 'heron', 'stork'];
+  // a forest country is the game's own: deer and boar out on its open ground too
+  if (b === Biome.Forest)
+    return near(land, x, y, 4, Terrain.Forest)
+      ? ['deer', 'deer', 'deer', 'boar', 'boar', 'fox']
+      : ['deer', 'boar', 'hare'];
   const out: GroupKind[] = [];
   if (near(land, x, y, 2, Terrain.Water)) out.push('heron', 'stork', 'stork');
   if (near(land, x, y, 3, Terrain.Forest)) out.push('deer', 'deer', 'deer', 'deer', 'fox', 'hare');

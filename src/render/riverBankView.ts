@@ -260,6 +260,14 @@ export class RiverBanks {
     return n;
   }
 
+  /** Where the pieces with this picture stand now, world px. */
+  standingOf(id: string) {
+    const out: { x: number; y: number }[] = [];
+    for (const list of this.tiles.values())
+      for (const p of list) if (p.id === id && p.body) out.push({ x: p.body.x, y: p.body.y });
+    return out;
+  }
+
   drop(i: number) {
     if (this.tiles.has(i)) this.stands = false;
     for (const p of this.tiles.get(i) ?? []) for (const s of spritesOf(p)) s?.destroy();
