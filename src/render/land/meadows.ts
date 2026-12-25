@@ -182,49 +182,74 @@ export interface Bound {
   y: number;
   flip?: boolean;
   scale?: number;
+  flat?: boolean;
+  /** its neighbours in a hedge: where one of them has to give way, the hedge thins out here */
+  row?: readonly (readonly [number, number])[];
 }
-/** Tiles from one bush of a hedge to the next. */
-const HEDGE_STEP = 0.82;
+/** Tiles from one bush of a hedge to the next, and how small the last one before a gap is. */
+const HEDGE_STEP = 0.82,
+  THIN = 0.66;
 const bounds = new WeakMap<Parcel, Map<number, Bound[]>>();
-/** What bounds and stands on parcel `p`, by world tile (`tileKey`): hedges with their gaps, haystacks. */
+/** What bounds and stands on parcel `p`, by world tile (`tileKey`): hedges with their gates, haystacks. */
 export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly Bound[]> {
   const known = bounds.get(p);
   if (known) return known;
   const out = new Map<number, Bound[]>(),
     put = (b: Bound) => {
-      // the trodden path goes through: there is the gap
-      if (pathAt(seed, b.x, b.y) < 0.55) return;
       const key = tileKey(Math.round(b.x), Math.round(b.y)),
         list = out.get(key);
       if (list) list.push(b);
       else out.set(key, [b]);
     };
   const sides: [boolean, number, number, number][] = [
-    // along x or y, where the line is, from, to
-    [true, p.y0 - 0.36, p.x0 - 0.4, p.x1 - 0.6],
-    [true, p.y1 - 0.64, p.x0 - 0.4, p.x1 - 0.6],
-    [false, p.x0 - 0.36, p.y0 - 0.4, p.y1 - 0.6],
-    [false, p.x1 - 0.64, p.y0 - 0.4, p.y1 - 0.6],
-  ];
+      // along x or y, where the line is, from, to; the sides after each other share a corner
+      [true, p.y0 - 0.36, p.x0 - 0.4, p.x1 - 0.6],
+      [false, p.x1 - 0.64, p.y0 - 0.4, p.y1 - 0.6],
+      [true, p.y1 - 0.64, p.x0 - 0.4, p.x1 - 0.6],
+      [false, p.x0 - 0.36, p.y0 - 0.4, p.y1 - 0.6],
+    ],
+    // one side of a hay or flower parcel may have fallen: open ground goes on there. Beasts are kept in
+    fallen = p.use === 'pasture' ? -1 : Math.floor(hash2(p.own, 3, 5405) * 7);
   sides.forEach(([along, line, from, to], n) => {
-    const roll = (k: number) => hash2(p.own + n * 31, k, 5407);
-    // a side in five has fallen: open ground goes on there
-    if (roll(0) < 0.2) return;
-    const count = Math.round((to - from) / HEDGE_STEP),
-      gap = 1 + Math.floor(roll(1) * Math.max(1, count - 2));
+    if (n === fallen) return;
+    const roll = (k: number) => hash2(p.own + n * 31, k, 5407),
+      count = Math.round((to - from) / HEDGE_STEP),
+      gate = 1 + Math.floor(roll(1) * Math.max(1, count - 2)),
+      at = (k: number) => {
+        const t = from + ((to - from) * k) / count;
+        return along ? ([t, line] as const) : ([line, t] as const);
+      },
+      // the trodden path goes through, and there is a gate or a stile
+      open = (k: number) => k === gate || pathAt(seed, ...at(k)) < 0.55,
+      // the ends of the side meet the next ones, unless that one has fallen
+      first = along ? 3 : 0,
+      last = along ? 1 : 2;
     for (let k = 0; k <= count; k++) {
-      const t = from + ((to - from) * k) / count,
-        [x, y] = along ? [t, line] : [line, t],
+      const [x, y] = at(k),
         r = roll(5 + k);
-      if (k === gap) {
-        if (along) put({ id: 'stile', x, y });
+      if (open(k)) {
+        if (pathAt(seed, x, y) < 0.55) continue;
+        put({ id: 'worn', x, y, scale: 0.8, flat: true });
+        if (along) put({ id: n ? 'stile' : 'gate_x', x, y });
+        else put({ id: 'gate_y', x, y });
         continue;
       }
-      if (r < 0.07) continue;
-      if (r < 0.13) put({ id: 'rose', x, y });
-      else if (r < 0.18) put({ id: 'tree_young', x, y, scale: 1.15 });
-      else if (r < 0.22) put({ id: 'broom', x, y });
-      else put({ id: along ? 'hedge_x' : 'hedge_y', x, y, scale: 0.86 + 0.2 * roll(40 + k) });
+      const end =
+          (k > 0 && k - 1 !== gate && open(k - 1)) ||
+          (k < count && k + 1 !== gate && open(k + 1)) ||
+          (k === 0 && fallen === first) ||
+          (k === count && fallen === last),
+        row = [k - 1, k + 1].filter((q) => q >= 0 && q <= count && !open(q)).map(at),
+        size = end ? THIN : 1;
+      if (r < 0.1) put({ id: 'rose', x, y, scale: 1.05 * size, row });
+      else if (r < 0.15 && !end) put({ id: 'tree_young', x, y, scale: 1.15 });
+      else if (r < 0.19) put({ id: 'broom', x, y, scale: size, row });
+      else
+        put({
+          id: along ? 'hedge_x' : 'hedge_y',
+          ...{ x, y, row },
+          scale: (0.86 + 0.24 * roll(40 + k)) * size,
+        });
     }
   });
   if (p.use === 'hay')

@@ -61,7 +61,9 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
-import { lonely } from './land/places';
+import { fieldTree } from './land/fieldTrees';
+import { lonely, placeNear } from './land/places';
+import { Undergrowth } from './land/undergrowth';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -419,6 +421,8 @@ export class WorldRenderer {
   readonly buildingLife: BuildingLife;
   /** the trees in the wind */
   readonly treeSway = new TreeSway();
+  /** the shade and the long grass at the foot of what grows */
+  private readonly undergrowth: Undergrowth;
   /** leaves, blossom and powder snow on the wind */
   readonly leafFall = new LeafFall();
   /** birds over the forest, animals by the farms, a flag and figures on the stations */
@@ -688,6 +692,7 @@ export class WorldRenderer {
       const i = y * map.w + x;
       return this.trackFrames.has(i) || this.roads.has(i);
     });
+    this.undergrowth = new Undergrowth(this.atlas, map, this.contactGround, this.objects);
     this.wildlife = new Wildlife(this.atlas, this.objects, map, {
       clear: (x, y) => {
         if (x < 0 || y < 0 || x >= map.w || y >= map.h) return false;
@@ -704,6 +709,7 @@ export class WorldRenderer {
           !map.props.get(i)?.some((p) => p.kind === 'wheat')
         );
       },
+      people: (x, y) => placeNear(map, x, y),
       town: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && this.city.has(idx(map, x, y)),
       elevation: (x, y) => this.elevationOf(x, y),
     });
@@ -861,6 +867,7 @@ export class WorldRenderer {
       },
       surface: (x, y) => this.surfacePoint(x, y),
       tint: () => this.propTint,
+      under: (s, key, x, y) => this.undergrowth.add(s, key, x, y),
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       foams: () => this.water?.drawn === true,
       hidden: (x, y) => this.beamOver(x, y),
@@ -896,6 +903,7 @@ export class WorldRenderer {
         const i = idx(map, x, y);
         this.showProps(i);
         if (!map.props.has(i)) this.buildScatterAt(x, y);
+        this.banks.giveWay(x, y, 0);
       },
       env: () => ({
         revealed: (x, y) => this.isBuilt(x, y),
@@ -1220,6 +1228,7 @@ export class WorldRenderer {
         const list = this.map.props.get(i);
         if (list && !this.propSprites.has(i)) this.buildPropsAt(i, list);
         else if (!list) this.buildScatterAt(x, y);
+        if (list) this.banks.build(x, y, true);
         if (list) this.banks.build(x, y);
       }
     this.applyTintTo(r.x, r.y, x1, y1);
@@ -1315,8 +1324,10 @@ export class WorldRenderer {
     this.removeProps(x, y);
     const i = idx(this.map, x, y);
     const list = this.map.props.get(i);
-    if (list) this.buildPropsAt(i, list);
-    else this.buildScatterAt(x, y);
+    if (list) {
+      this.buildPropsAt(i, list);
+      this.banks.build(x, y, true);
+    } else this.buildScatterAt(x, y);
     this.wheat.near(x, y);
   }
 
@@ -1564,12 +1575,16 @@ export class WorldRenderer {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
-      key = isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`;
+      field = fieldTree(this.map, x, y, p),
+      key =
+        field?.key ??
+        (isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`);
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
     const s = new Sprite(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
-    if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
+    if (field) s.scale.set(field.sx, field.sy);
+    else if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
     if (p.kind === 'oil') {
       const q = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1409);
@@ -1587,7 +1602,8 @@ export class WorldRenderer {
     s.tint = this.propTint;
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
     this.lay(s, x, y);
-    this.treeSway.add(s, p.kind, (level) => this.surfaces.faded(key, f, level), key);
+    this.treeSway.add(s, field?.kind ?? p.kind, (level) => this.surfaces.faded(key, f, level), key);
+    this.undergrowth.add(s, key, x + p.ox, y + p.oy);
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */
@@ -1664,6 +1680,7 @@ export class WorldRenderer {
     this.dressing.touch(x, y, radius);
     this.puddles.invalidate(x, y);
     this.desertWind.invalidate();
+    this.banks.giveWay(x, y, radius);
     for (let dy = -radius; dy <= radius; dy++)
       for (let dx = -radius; dx <= radius; dx++) {
         const xx = x + dx,
@@ -1847,6 +1864,7 @@ export class WorldRenderer {
     this.reefs?.update(dt, this.waterClock, this.movingWater);
     this.dressing.update(this.view, dt);
     if (this.wind) surge.blow(this.view, this.wind, this.movingWater ? dt : 0);
+    this.undergrowth.update();
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
     this.banks.floaters.update(
       this.paused ? 0 : dt,
@@ -2344,6 +2362,7 @@ export class WorldRenderer {
     this.groundTint = ground;
     this.landscape.setTint(ground, snow, season);
     this.wildlife.meadow.season = season;
+    this.undergrowth.setSeason(season);
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;

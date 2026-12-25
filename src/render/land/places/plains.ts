@@ -1,6 +1,6 @@
 /** What gathers on the grassland. */
 import { bloomAt, boundsOf, parcelAt, pathAt, tileKey, type Bound } from '../meadows';
-import type { Drift, PlaceBook, PlacePiece, PlaceSpot } from '../places';
+import type { PlaceBook, PlacePiece, PlaceSpot } from '../places';
 
 /** Off the parcels, the flower meadows and the paths, where a group has room. */
 const roomy = (s: PlaceSpot) =>
@@ -24,27 +24,18 @@ const BOUND: Readonly<Record<string, string>> = {
   broom: 'land_plains/broom',
   tree_young: 'land_plains/tree_young',
   stile: 'land_plains/stile',
+  gate_x: 'dressing/fence_gate',
+  gate_y: 'dressing/fence_gate_B',
+  worn: 'land_plains/worn_spot',
   stack: 'dressing/haystack_round',
 };
 const planned = new WeakMap<readonly Bound[], readonly PlacePiece[]>();
-
-/** Tall flowers that stand over the ground's own in the heart of a meadow, one kind to each (`BLOOMS`). */
-const over = (kind: number, of: string, thick: number): Drift => ({
-  of: [of],
-  across: 5,
-  land: 1,
-  thick,
-  size: [0.75, 1.1],
-  where: (s) => {
-    const at = bloomAt(s.seed, s.wx, s.wy);
-    return at.bloom === kind ? Math.max(0, Math.min(1, at.deep * 1.5)) : 0;
-  },
-});
 
 export const PLAINS_PLACES: PlaceBook = {
   apart: 4,
   empty: 0.12,
   varied: true,
+  clear: 2,
   planned: Object.values(BOUND),
   plan: (seed, wx, wy) => {
     const p = parcelAt(seed, wx, wy);
@@ -62,7 +53,7 @@ export const PLAINS_PLACES: PlaceBook = {
       pieces: [
         { id: 'land_plains/worn_ring', x: 0.08, y: 0.08, scale: 1.15, flat: true },
         { id: 'land_plains/lime', x: 0, y: 0, scale: 1.12 },
-        { id: 'banks/oxeyes', x: 0.75, y: 0.1 },
+        { id: 'land_plains/yarrow', x: 0.75, y: 0.1 },
         { id: 'land_plains/buttercups', x: -0.2, y: 0.85 },
         { id: 'banks/grass_tall', x: 0.72, y: 0.62, odds: 0.7 },
       ],
@@ -104,7 +95,7 @@ export const PLAINS_PLACES: PlaceBook = {
         { id: 'props/oak_1', x: -0.8, y: -0.5, scale: 1.5 },
         { id: 'land_plains/picnic', x: 0.05, y: 0.1 },
         { id: 'land_plains/buttercups', x: 0.85, y: -0.3 },
-        { id: 'banks/oxeyes', x: 0.5, y: 0.8 },
+        { id: 'land_plains/yarrow', x: 0.5, y: 0.8 },
         { id: 'land_plains/rose', x: -0.3, y: -1.05 },
       ],
     },
@@ -117,7 +108,7 @@ export const PLAINS_PLACES: PlaceBook = {
         { id: 'land_plains/plough', x: 0, y: 0 },
         { id: 'land_plains/thistle', x: 0.7, y: -0.3 },
         { id: 'land_plains/grass_sorrel', x: -0.6, y: -0.35 },
-        { id: 'banks/poppies', x: 0.15, y: 0.62 },
+        { id: 'land_plains/buttercups', x: 0.15, y: 0.62 },
         { id: 'land_plains/thistle', x: 0.95, y: 0.1, scale: 0.8 },
       ],
     },
@@ -134,7 +125,7 @@ export const PLAINS_PLACES: PlaceBook = {
         { id: 'banks/stones_flower', x: 0.42, y: 0.5 },
         { id: 'land_plains/rose', x: -1.1, y: -0.45 },
         { id: 'land_plains/willow', x: 0.3, y: -0.75, scale: 0.8 },
-        { id: 'banks/oxeyes', x: 0.95, y: 0.6 },
+        { id: 'land_plains/yarrow', x: 0.95, y: 0.6 },
       ],
     },
     {
@@ -146,10 +137,10 @@ export const PLAINS_PLACES: PlaceBook = {
         { id: 'dressing/beehives_A', x: 0, y: 0 },
         { id: 'props/apple_1', x: -0.7, y: -0.35, scale: 1.4 },
         { id: 'props/apple_0', x: 0.25, y: -0.95, scale: 1.4 },
-        { id: 'banks/clover', x: 0.5, y: 0.35 },
+        { id: 'land_plains/sage', x: 0.5, y: 0.35 },
         { id: 'land_plains/sage', x: 0.05, y: 0.62 },
         { id: 'land_plains/sage', x: 0.95, y: -0.1 },
-        { id: 'banks/clover', x: -0.4, y: 0.5 },
+        { id: 'land_plains/sage', x: -0.4, y: 0.5 },
       ],
     },
     {
@@ -198,17 +189,15 @@ export const PLAINS_PLACES: PlaceBook = {
     },
   ],
   drifts: [
-    over(0, 'land_plains/buttercups', 2.4),
-    over(1, 'land_plains/yarrow', 2),
-    over(2, 'land_plains/sage', 2.6),
-    over(3, 'banks/poppies', 2.6),
-    over(4, 'banks/cornflowers', 2.6),
     // what grows round a lone tree, in some stretches
     {
-      of: ['land_plains/tree_young', 'banks/shrub_white', 'land_plains/rose', 'land_plains/broom'],
+      of: [
+        ...['land_plains/tree_young', 'banks/shrub_white', 'props/tree_0', 'land_plains/rose'],
+        ...['props/apple_0', 'land_plains/broom', 'props/birch_0', 'banks/shrub_pink'],
+      ],
       mixed: true,
       across: 9,
-      land: 0.42,
+      land: 0.6,
       thick: 1.6,
       size: [0.9, 1.35],
       where: (s) => (s.trees && !parcelAt(s.seed, s.wx, s.wy) ? 0.9 : 0),

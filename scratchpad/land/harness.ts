@@ -14,6 +14,8 @@ import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
 import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
+import * as under from '@src/render/land/under';
+import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
 const read = (f: string) => PNG.sync.read(fs.readFileSync(`${ASSETS}/${f}`));
@@ -300,6 +302,10 @@ async function picture(args: string[]) {
       flip?: boolean;
       flat?: boolean;
       a?: number;
+      tint?: number;
+      dx?: number;
+      dy?: number;
+      sx?: number;
     }
     const things: Thing[] = [],
       railed = (x: number, y: number) =>
@@ -321,7 +327,12 @@ async function picture(args: string[]) {
           continue;
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
-          const palm = p.kind === 'palm';
+          const palm = p.kind === 'palm',
+            field = (fieldTrees as Any).fieldTree?.(map, x, y, p);
+          if (field) {
+            things.push({ key: field.key, x: x + p.ox, y: y + p.oy, s: field.sy });
+            continue;
+          }
           things.push({
             key: palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
@@ -358,21 +369,24 @@ async function picture(args: string[]) {
     const draw = (key: string, q: Thing, a = 1) => {
       const f = frame(key);
       if (!f) return;
-      const px = Math.round((q.x - q.y) * 32) - x0,
-        py = Math.round((q.x + q.y) * 16 - up(q.x, q.y)) - y0,
+      const px = Math.round((q.x - q.y) * 32) - x0 + (q.dx ?? 0),
+        py = Math.round((q.x + q.y) * 16 - up(q.x, q.y)) - y0 + (q.dy ?? 0),
+        tint = q.tint ?? 0xffffff,
+        [tr, tg, tb] = [tint >> 16, (tint >> 8) & 255, tint & 255].map((v) => v / 255),
+        wide = (q.sx ?? q.s) / q.s,
         k = (q.s * scale) / f.res,
-        l = Math.floor(px * scale - (q.flip ? f.w - f.ax : f.ax) * k),
+        l = Math.floor(px * scale - (q.flip ? f.w - f.ax : f.ax) * k * wide),
         tp = Math.floor(py * scale - f.ay * k),
         S = Math.max(1, Math.round(1 / k));
       for (let v = 0; v <= f.h * k; v++)
-        for (let u = 0; u <= f.w * k; u++) {
+        for (let u = 0; u <= f.w * k * wide; u++) {
           let r = 0,
             gg = 0,
             b = 0,
             al = 0;
           for (let j = 0; j < S; j++)
             for (let i = 0; i < S; i++) {
-              let fx = Math.floor((u + (i + 0.5) / S) / k);
+              let fx = Math.floor((u + (i + 0.5) / S) / k / wide);
               const fy = Math.floor((v + (j + 0.5) / S) / k);
               if (q.flip) fx = f.w - 1 - fx;
               if (fx < 0 || fy < 0 || fx >= f.w || fy >= f.h) continue;
@@ -383,11 +397,48 @@ async function picture(args: string[]) {
               b += f.png.data[c + 2] * w;
               al += w;
             }
-          if (al) put(l + u, tp + v, r / al, gg / al, b / al, (a * al) / (255 * S * S));
+          if (al)
+            put(
+              l + u,
+              tp + v,
+              (r / al) * tr,
+              (gg / al) * tg,
+              (b / al) * tb,
+              (a * al) / (255 * S * S),
+            );
         }
     };
+    const grown: Thing[] = [];
     for (const q of things) {
-      draw(`${q.key}_shade`, q);
+      const f = frame(q.key);
+      for (const u of (f &&
+        !q.flat &&
+        (under as Any).underOf?.(
+          map,
+          o.season ?? 'summer',
+          q.key,
+          q.x,
+          q.y,
+          (f.w / f.res) * q.s,
+        )) ||
+        []) {
+        const t = {
+          ...q,
+          ...u,
+          key: u.key,
+          s: u.sy,
+          sx: Math.abs(u.sx),
+          flip: u.sx < 0,
+          a: u.alpha,
+        };
+        if (u.flat) draw(u.key, t, u.alpha);
+        else grown.push(t);
+      }
+    }
+    things.push(...grown.map((t) => ({ ...t, x: t.x + 1e-4 })));
+    for (const q of things) {
+      if (q.key.startsWith('land_under')) continue;
+      if (!q.key.includes('lime')) draw(`${q.key}_shade`, q);
       if (q.key.startsWith('dressing/') && frame(q.key))
         draw('dressing/shadow_soft', { ...q, s: frame(q.key).w / frame('dressing/shadow_soft').w });
     }
