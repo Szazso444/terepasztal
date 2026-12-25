@@ -51,7 +51,7 @@ import { hash2 } from '../engine/rng';
 import { Biome, Terrain, climateAtIndex } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
-import { LandPainter } from './land/ground';
+import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { bankAt, lightBank, lightSnow, turfBank, type Bank } from './land/bank';
 import { Outcrops } from './land/outcrop';
@@ -288,7 +288,11 @@ self.onmessage = async (event: MessageEvent) => {
               else if (levels > 1.2 && climateAtIndex(map, tileIndex) !== Biome.Desert) {
                 // where a tall step carries no rock it is a slope of scree and turf
                 blocks = true;
-                const scree = unit((levels - 1.2) / 0.8) * unit((levelSpan(tx, ty) - 1.8) / 0.4);
+                // (none on a slope that falls away from the camera: a hair wide, it drew a crack)
+                const scree =
+                  gradient[0] + gradient[1] < 0
+                    ? unit((levels - 1.2) / 0.8) * unit((levelSpan(tx, ty) - 1.8) / 0.4)
+                    : 0;
                 if (scree > 0) {
                   // grit in the runnels of the slope, turf on its ribs, less of it the higher it lies
                   const n = surfaceNoise((wx - wy) * 0.9, (wx + wy) * 0.42, 5151) - 0.5,
@@ -298,8 +302,8 @@ self.onmessage = async (event: MessageEvent) => {
                     surfaceColor(
                       source,
                       Material.HighRock,
-                      (wx - wy) / 2,
-                      (wx + wy) / 4 - z / 64,
+                      (wx - wy) / 1.2,
+                      (wx + wy) / 2.4 - z / 38,
                       wet,
                       1,
                     );
@@ -358,11 +362,14 @@ self.onmessage = async (event: MessageEvent) => {
           } else if (map.terrain[tile] === Terrain.Ice)
             channel = iceAt(channels, map, tile, tx, ty);
           // the climate's own ground between the stones (desert sand, taiga moss...)
-          const own = !STONES.has(material)
-              ? material
-              : relief.style.biomeTops
-                ? stoneFill(map, tile)
-                : Material.Grass,
+          const own = highGround(
+              !STONES.has(material)
+                ? material
+                : relief.style.biomeTops
+                  ? stoneFill(map, tile)
+                  : Material.Grass,
+              relief.tiles?.[tileIndex] ?? 0,
+            ),
             bare = EXPOSED[material]
               ? (steep ?? (STONES.has(material) ? rockExposure(wx, wy) : 0))
               : 0;
@@ -604,7 +611,7 @@ self.onmessage = async (event: MessageEvent) => {
             shade,
             solid || terrain === Terrain.Ice ? null : color,
             // drifts lie over the rubble beside the ice, so it is seated in the snow
-            Math.max(waterWeight, ice, 0.25 * rubble),
+            Math.max(waterWeight, 0.35 * ice, 0.25 * rubble),
             source,
             fallen,
             // on rock it lies on the flat tops of the blocks

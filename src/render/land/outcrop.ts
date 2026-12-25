@@ -19,15 +19,15 @@ type RGB = readonly [number, number, number];
 type Point = [number, number];
 
 /** The rock's top in the sun, its left face, its right one, and the joints. */
-const TOP: RGB = [214, 206, 194],
-  LEFT: RGB = [158, 148, 141],
+const TOP: RGB = [219, 210, 195],
+  LEFT: RGB = [163, 152, 142],
   RIGHT: RGB = [88, 82, 90],
   JOINT: RGB = [58, 52, 55];
 /** What cold country makes of it. */
-const COLD: RGB = [0.93, 0.98, 1.05];
+const COLD: RGB = [0.96, 0.985, 1.02];
 
 /** The share of the steps, by how many levels they are, that break out in rock: on stony land, else. */
-const STONY = [0, 0.4, 0.68, 0.86, 0.95],
+const STONY = [0, 0.4, 0.64, 0.8, 0.88],
   GREEN = [0, 0.05, 0.42, 0.8, 0.92];
 /** Tiles across a run of rock and the gap to the next, about. */
 const RUN = 3.4;
@@ -220,7 +220,10 @@ export class Outcrops {
       }
       return;
     }
-    const courses = rise >= 4 ? 3 : rise >= 2 ? 2 : roll(8) < 0.3 ? 2 : 1,
+    const // a tall step stands in one or two courses of broad stones, not in many of small ones
+      courses = rise >= 2 ? (roll(8) < 0.3 ? 1 : 2) : roll(8) < 0.3 ? 2 : 1,
+      // the lower on a mountain the larger
+      large = (rise > 2 ? 1.75 : rise > 1 ? 1.35 : 1) * Math.max(0.7, 1.16 - (0.045 * s.hi) / 10),
       each = tall / courses;
     // the dark of the joints behind the stones of a tall step; on a low one turf shows between them
     if (rise > 1) {
@@ -248,15 +251,52 @@ export class Outcrops {
         },
       });
     }
-    for (let c = courses - 1; c >= 0; c--) {
+    // the side that looks away from the sun lies in half light, more of it the taller the step
+    const side = s.axis ? 1.03 : rise > 2 ? 0.78 : rise > 1 ? 0.82 : 0.9,
+      // a buttress: a mass as tall as the step, its shoulders lower and a little before it
+      massive = rise > 1 && roll(9) < (rise > 2 ? 0.86 : 0.55);
+    if (massive) {
+      const mid = (roll(10) - 0.5) * 0.3,
+        wide = (0.62 + 0.4 * roll(11)) * (rise > 2 ? 1.12 : 0.95),
+        high = tall * (0.98 + 0.16 * roll(12)) + 7 * roll(13) ** 2,
+        parts: [number, number, number, number][] = [[mid, 0, wide, high]];
+      for (const way of [-1, 1]) {
+        const r = (q: number) => roll(way * 7 + 90 + q),
+          w = 0.3 + 0.34 * r(0);
+        parts.push([
+          mid + way * (wide / 2 + w * 0.22),
+          0.05 + 0.05 * r(1),
+          w,
+          high * (0.42 + 0.4 * r(2)),
+        ]);
+      }
+      if (roll(14) < 0.6)
+        parts.push([
+          mid + (roll(15) - 0.5) * wide,
+          0.12,
+          0.2 + 0.18 * roll(16),
+          high * (0.2 + 0.2 * roll(17)),
+        ]);
+      parts.forEach(([t, o, w, h], i) =>
+        this.stone(put, s, t, out(t, s.lo + tall * 0.16) + o, w, h, {
+          roll: (q) => roll(1500 + i * 400 + q),
+          sunk: 0.05,
+          order: 1,
+          z: s.lo - 0.5,
+          tone: side,
+          mossy: roll(18 + i) < 0.35,
+        }),
+      );
+    }
+    for (let c = massive ? -1 : courses - 1; c >= 0; c--) {
       const foot = s.lo + each * c,
         last = c === courses - 1;
       let t = -0.52 + 0.14 * roll(20 + c),
         i = 0;
-      while (t < 0.46) {
+      while (t < 0.5 - 0.07 * large) {
         const r = (q: number) => roll(300 + c * 400 + i * 40 + q),
           // mostly middling, now and then a broad one or a splinter
-          wide = 0.15 + 0.45 * r(0) ** 1.6,
+          wide = (0.15 + 0.45 * r(0) ** 1.6) * large,
           mid = t + wide / 2,
           gone = r(1) < (rise > 1 ? 0.05 : 0.12);
         if (!gone) {
@@ -269,6 +309,7 @@ export class Outcrops {
             order: 1,
             z: foot + (c ? 0 : -0.5),
             mossy: last && r(9) < 0.3,
+            tone: side,
           });
         }
         t += wide * (0.9 + 0.08 * r(5));
@@ -336,12 +377,14 @@ export class Outcrops {
       order: number;
       z?: number;
       mossy?: boolean;
+      /** the light of the side it stands on */
+      tone?: number;
     },
   ) {
     const { roll } = how,
       j = (n: number, by: number) => (roll(n) - 0.5) * by,
       along = wide / 2,
-      deep = Math.min(0.2, 0.1 + wide * 0.24),
+      deep = Math.min(0.26, 0.1 + wide * 0.24),
       turn = j(10, 0.5),
       c = Math.cos(turn),
       sn = Math.sin(turn),
@@ -372,6 +415,24 @@ export class Outcrops {
         ]),
       );
     });
+    // the long front of a broad one is broken into planes that lie at an angle to each other
+    if (wide > 0.42) {
+      const q = plan.reduce(
+        (best, p, i) => {
+          const [a, b] = p,
+            [c, d] = plan[(i + 1) % plan.length];
+          return b > 0 && d > 0 && Math.abs(a - c) > best[1] ? [i, Math.abs(a - c)] : best;
+        },
+        [0, 0],
+      );
+      const a = plan[q[0]],
+        b = plan[(q[0] + 1) % plan.length],
+        f = 0.3 + 0.4 * roll(36);
+      plan.splice(q[0] + 1, 0, [
+        a[0] + (b[0] - a[0]) * f,
+        a[1] + (b[1] - a[1]) * f + deep * (0.12 + 0.4 * roll(37)),
+      ]);
+    }
     // on the picture: a map step along x goes right and down, one along y left and down
     const ring = plan.map(([a, b]): Point => {
         const p = a * c - b * sn,
@@ -381,7 +442,7 @@ export class Outcrops {
       }),
       tilt = j(19, 0.24),
       shoulder = 0.74 + 0.14 * roll(38),
-      tone = 0.92 + 0.16 * roll(39);
+      tone = (0.92 + 0.16 * roll(39)) * (how.tone ?? 1);
     if (area(ring) < 0) ring.reverse();
     put(
       t,
@@ -419,7 +480,7 @@ export class Outcrops {
       wide = Math.max(...base.map((p) => p[0])) - Math.min(...base.map((p) => p[0]));
     // the ground darkens right where it stands, and a joint runs round it
     this.dim(grown(base, 1.6, 0.5, 1.1), 62);
-    this.fill(grown(hull([...base, ...mid, ...crown]), 0.55), tint(JOINT, 1.25));
+    this.fill(grown(hull([...base, ...mid, ...crown]), 0.45), tint(JOINT, 1.35 * tone));
     for (let q = 0; q < n; q++) {
       const e = (q + 1) % n,
         dx = base[e][0] - base[q][0],

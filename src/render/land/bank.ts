@@ -62,9 +62,9 @@ export function bankAt(
 
 /** What a bank makes of red, green and blue where it faces the light, where not, at crest and foot. */
 const LIT = [0.03, 0.035, -0.02],
-  TURNED = [-0.17, -0.12, -0.12],
+  TURNED = [-0.22, -0.155, -0.14],
   CREST = [0.08, 0.07, 0.05],
-  FOOT = [-0.15, -0.1, -0.1];
+  FOOT = [-0.18, -0.12, -0.11];
 /** What it makes of sand, which throws light into its own shade: a warm ochre, never olive. */
 const SAND_TURNED = [-0.13, -0.2, -0.27],
   SAND_LIT = [-0.02, -0.06, -0.16],

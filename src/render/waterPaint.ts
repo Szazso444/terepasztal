@@ -475,7 +475,7 @@ function spray(o: Lay, sx: number, sy: number, dens: number, seed: number, L: nu
   const pn =
     0.66 * n2(sx * 0.32 + seed, sy * 0.38 + 3) + 0.34 * n2(sx * 0.75 + 7, sy * 0.85 + seed);
   const thr = 1 - 0.5 * dens;
-  const pf = smooth((pn - thr) / 0.035);
+  const pf = smooth((pn - thr) / 0.09);
   const dp = smooth((n2(sx * 1.5 + 11, sy * 1.7 + seed) - 1 + 0.2 * dens) / 0.03) * 0.85;
   const a = Math.max(pf, dp);
   if (a > 0) white(o, L * 0.96, a * 0.95);
@@ -568,7 +568,8 @@ export function fallAt(
         (0.42 + 0.8 * tt) *
         smooth((ed + 0.08) / 0.05) *
         (1 - smooth((ed - reach * 0.4) / (reach * 0.6 + 0.02)));
-      spray(o, sx, sy, Math.min(1, dens), f.uo, L);
+      // most of it over the water itself: beside it the rock of the channel shows
+      spray(o, sx, sy, Math.min(1, dens) * (1 - 0.6 * smooth((ed + 0.01) / 0.05)), f.uo, L);
     }
   } else {
     // over a far edge: the lip wanders up and down the river and bends over into white water
@@ -669,17 +670,15 @@ export function frontAt(f: IceFront, x: number, y: number, z: number, read: Shee
       over(o, 150 * stone, 150 * stone, 142 * stone, a * (1 - iw));
     }
     if (iw > 0) {
-      read(f.sheet, al + 0.5, depth / 16, texel);
-      let lum = texel[0] * 0.3 + texel[1] * 0.59 + texel[2] * 0.11;
-      if (f.end) {
-        // clear ice, not masonry: upright flutes with thin blue cracks, a little of the sheet in it
-        const flute = n2(al * 13 + 0.05 * depth, depth * 0.07 + 6.2);
-        const crack = smooth((0.055 - Math.abs(n2(al * 8 + 21, depth * 0.09 + 1.4) - 0.5)) / 0.05);
-        lum = 188 + (lum - 172) * 0.25 + (flute - 0.5) * 50 - crack * 24;
-        texel[0] = texel[1] = texel[2] = lum;
-      }
+      // clear ice, not masonry: broad upright flutes, two or three thin blue cracks, no courses
+      const flute =
+          0.7 * n2(al * 6 + 0.04 * depth, depth * 0.05 + 6.2) +
+          0.3 * n2(al * 15, depth * 0.09 + 2.6),
+        crack = smooth((0.04 - Math.abs(n2(al * 5 + 21, depth * 0.08 + 1.4) - 0.5)) / 0.04),
+        lum = 190 + (flute - 0.5) * 70 - crack * 30;
+      texel[0] = texel[1] = texel[2] = lum;
       const lc = (168 + (lum - 172) * 1.3) * (1.04 - 0.2 * (1 - hF / face));
-      let r = texel[0] + (lc * 0.72 - texel[0]) * 0.88;
+      let r = texel[0] + (lc * 0.83 - texel[0]) * 0.88;
       let g = texel[1] + (lc * 1.0 - texel[1]) * 0.88;
       let b = texel[2] + (lc * 1.12 - texel[2]) * 0.88;
       const block = Math.floor(al * 15 + 0.6 * n2(al * 3 + 1, 5.1));

@@ -332,7 +332,10 @@ export class LandPainter {
           i = my * mw + mx;
         kinds[y * tw + x] = kindOf(map, i);
         const own = materialAt(map, mx, my);
-        labels[y * tw + x] = own === Material.Rock ? stoneFill(map, i) : own;
+        labels[y * tw + x] = highGround(
+          own === Material.Rock ? stoneFill(map, i) : own,
+          levels?.[i] ?? 0,
+        );
         if (!levels) continue;
         high[y * tw + x] = levels[i];
         for (let dy = -1; dy <= 1; dy++)
@@ -416,12 +419,13 @@ export class LandPainter {
     const { map } = this;
     if (x < -0.5 || y < -0.5 || x >= map.w - 0.5 || y >= map.h - 0.5) return Material.Water;
     const m = surfaceMaterial(map, x, y),
-      tile = Math.round(y) * map.w + Math.round(x);
+      tile = Math.round(y) * map.w + Math.round(x),
+      level = this.levels?.[tile] ?? 0;
     if (m === Material.Water)
-      return isRiver(map, tile) ? bankMaterial(map, tile, x, y) : Material.Water;
+      return isRiver(map, tile) ? highGround(bankMaterial(map, tile, x, y), level) : m;
     if (m === Material.Rock || m === Material.Mountain || m === Material.HighRock)
-      return stoneFill(map, tile);
-    return m;
+      return highGround(stoneFill(map, tile), level);
+    return highGround(m, level);
   }
 
   /** The layers of `material` over the lattice, worked out when first asked for. */
@@ -761,6 +765,14 @@ const texel = [0, 0, 0],
 /** The grounds that are sand: snow, light and shade treat them so (landscape.worker.ts). */
 const SANDY: ReadonlySet<number> = new Set([Material.Desert, Material.Mesa]);
 
+/** The level from which green country is alpine turf and grit, whatever its climate. */
+const ALPINE_FROM = 6;
+/** The ground of a tile of `material` at `level`: below the snow no meadow is in flower. */
+export function highGround(material: number, level: number) {
+  const green =
+    material === Material.Grass || material === Material.Forest || material === Material.Taiga;
+  return level >= ALPINE_FROM && green ? Material.Alpine : material;
+}
 /** Which of `KINDS` a tile is. */
 function kindOf(map: LandscapeMap, i: number) {
   const t = map.terrain[i];
