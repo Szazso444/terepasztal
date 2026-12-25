@@ -750,12 +750,15 @@ export class WorldRenderer {
     };
     this.duneLife = new DuneLife(this.objects, {
       open: (x, y) => sand(x, y) && !map.props.has(idx(map, Math.round(x), Math.round(y))),
+      // two tiles in from the green land, whose edge has no dunes
       level: (x, y) => {
         const z = levelAt(map, Math.round(x), Math.round(y));
-        return [-1, 0, 1].every((dy) =>
-          [-1, 0, 1].every(
+        return [-2, -1, 0, 1, 2].every((dy) =>
+          [-2, -1, 0, 1, 2].every(
             (dx) =>
-              sand(x + dx, y + dy) && levelAt(map, Math.round(x) + dx, Math.round(y) + dy) === z,
+              sand(x + dx, y + dy) &&
+              (Math.max(Math.abs(dx), Math.abs(dy)) > 1 ||
+                levelAt(map, Math.round(x) + dx, Math.round(y) + dy) === z),
           ),
         );
       },
