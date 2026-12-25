@@ -4,7 +4,7 @@
  * what is in view, made once and used again; where they are follows from the ground's own pools
  * (swamp.ts).
  */
-import { Graphics, Sprite, type Container } from 'pixi.js';
+import { Graphics, ImageSource, Sprite, Texture, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../../engine/atlas';
 import { depthKey, TILE_H, TILE_W } from '../../engine/iso';
 import { hash2 } from '../../engine/rng';
@@ -81,17 +81,53 @@ export interface MarshNow {
 }
 
 /** The most of each that are drawn. */
-export const MOST = { mist: 26, rings: 9, flies: 7, wisps: 9 } as const;
+export const MOST = { mist: 26, rings: 9, flies: 10, wisps: 11 } as const;
 type Kind = keyof typeof MOST;
 /** The share of the pools that have one. */
-const SHARE: Readonly<Record<Kind, number>> = { mist: 0.8, rings: 0.4, flies: 0.3, wisps: 0.34 };
+const SHARE: Readonly<Record<Kind, number>> = { mist: 0.8, rings: 0.45, flies: 0.6, wisps: 0.42 };
 const KINDS = ['mist', 'rings', 'flies', 'wisps'] as const;
 /** Seconds between two looks at what is in view. */
 const LOOK = 0.6;
 /** A wisp's colours: its heart, its halo and the light it throws on the water. */
-const HEART = 0xf0fff2,
-  HALO = 0x86f2c4,
-  GLEAM = 0x4fd6a4;
+const HEART = 0xeafff8,
+  HALO = 0x7ff0d8,
+  GLEAM = 0x3fcfb4;
+
+/** Soft white pictures, drawn once: a round light, and a bank of mist, long and uneven, with no edge. */
+const soft: Partial<Record<'light' | 'bank', Texture>> = {};
+function softPicture(kind: 'light' | 'bank') {
+  if (soft[kind]) return soft[kind];
+  if (typeof document === 'undefined') return Texture.EMPTY;
+  const w = kind === 'bank' ? 128 : 64,
+    h = 32,
+    canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext('2d')!,
+    image = g.createImageData(w, h),
+    puffs =
+      kind === 'light'
+        ? [[0.5, 0.5, 0.5, 0.5]]
+        : Array.from({ length: 9 }, (_, k) => [
+            0.2 + 0.6 * hash2(k, 1, 3161),
+            0.36 + 0.28 * hash2(k, 2, 3161),
+            0.12 + 0.08 * hash2(k, 3, 3161),
+            0.2 + 0.14 * hash2(k, 4, 3161),
+          ]);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let clear = 1;
+      for (const [cx, cy, rx, ry] of puffs) {
+        const d = Math.hypot(((x + 0.5) / w - cx) / rx, ((y + 0.5) / h - cy) / ry);
+        clear *= 1 - ease(1 - d) * (kind === 'light' ? 1 : 0.62);
+      }
+      image.data.set([255, 255, 255, Math.round(255 * (1 - clear))], (y * w + x) * 4);
+    }
+  g.putImageData(image, 0, 0);
+  return (soft[kind] = new Texture({
+    source: new ImageSource({ resource: canvas, scaleMode: 'linear' }),
+  }));
+}
 
 interface Spot {
   /** the tile, -1 while it is free */
@@ -133,23 +169,33 @@ export class MarshAir {
 
   constructor(private readonly host: MarshHost) {}
 
-  private sprite(key: string, parent: Container, tint = 0xffffff, light = false) {
-    const f = this.host.atlas.get(key),
-      s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
+  private sprite(key: string, parent: Container) {
+    const f = this.host.atlas.get(key);
+    return this.put(f.texture, f.anchorX, f.anchorY, parent);
+  }
+  private put(texture: Texture, ax: number, ay: number, parent: Container, tint = 0xffffff) {
+    const s = new Sprite(texture);
+    s.anchor.set(ax, ay);
     s.visible = false;
-    if (light) {
-      s.blendMode = 'add';
-      s.label = 'emissive';
-    }
     parent.addChild(s);
-    if (light) s.tint = tint;
-    else setOwnTint(s, tint);
+    setOwnTint(s, tint);
+    return s;
+  }
+  /** A light: the night does not darken it. */
+  private glow(parent: Container, tint: number) {
+    const s = new Sprite(softPicture('light'));
+    s.anchor.set(0.5);
+    s.visible = false;
+    s.blendMode = 'add';
+    s.label = 'emissive';
+    parent.addChild(s);
+    s.tint = tint;
     return s;
   }
   private make(kind: Kind): Spot['parts'] {
     const { objects, ground, lights } = this.host;
-    if (kind === 'mist') return [0, 1].map(() => this.sprite('fx/glow', objects, 0xdbe6e2));
+    if (kind === 'mist')
+      return [0, 1].map(() => this.put(softPicture('bank'), 0.5, 0.5, objects, 0xe6eeec));
     if (kind === 'rings')
       return [0, 1, 2].map(() => {
         const g = new Graphics().ellipse(0, 0, 10, 5).stroke({ width: 0.9, color: 0xd2e2d4 });
@@ -159,11 +205,7 @@ export class MarshAir {
       });
     if (kind === 'flies')
       return [this.sprite(at('dragonfly'), objects), this.sprite(at('dragonfly_shade'), ground)];
-    return [
-      this.sprite('fx/glow', objects, HALO, true),
-      this.sprite('fx/glow_small', objects, HEART, true),
-      this.sprite('fx/glow', lights, GLEAM, true),
-    ];
+    return [this.glow(objects, HALO), this.glow(objects, HEART), this.glow(lights, GLEAM)];
   }
 
   /** Finds the pools in view and gives each its mist, its frog, its dragonfly or its light. */
@@ -218,7 +260,7 @@ export class MarshAir {
     this.since += dt || 0.016;
     if (near && this.since >= LOOK) {
       this.since = 0;
-      if (this.host.atlas.has(at('dragonfly')) && this.host.atlas.has('fx/glow')) this.look(view);
+      if (this.host.atlas.has(at('dragonfly'))) this.look(view);
     }
     this.shown = near;
     const { night, rain, season, wind } = now,
@@ -238,8 +280,8 @@ export class MarshAir {
           s.x + (f - 0.5) * (34 + 60 * wind.strength) * sway,
           s.y - 4 - 5 * k + Math.sin(f * 6.28 + s.lot * 9) * 2,
         );
-        p.scale.set(1.9 + 1.3 * s.lot, 0.55 + 0.35 * k);
-        p.alpha = 0.42 * mist * Math.sin(f * Math.PI);
+        p.scale.set(1 + 0.7 * s.lot, 0.8 + 0.4 * k);
+        p.alpha = 0.5 * mist * Math.sin(f * Math.PI);
       });
     for (const s of this.spots.rings) {
       // a frog goes in: three rings after each other, then the water lies still again
@@ -282,12 +324,12 @@ export class MarshAir {
       halo.position.set(x, y - up);
       heart.position.set(x, y - up);
       gleam.position.set(x, y);
-      halo.scale.set(0.42);
-      heart.scale.set(0.2, 0.3);
-      gleam.scale.set(1.15);
-      halo.alpha = 0.75 * burn;
+      halo.scale.set(0.55, 0.95);
+      heart.scale.set(0.1, 0.24);
+      gleam.scale.set(1.5);
+      halo.alpha = 0.6 * burn;
       heart.alpha = Math.min(1, 1.3 * burn);
-      gleam.alpha = 0.55 * burn;
+      gleam.alpha = 0.5 * burn;
     }
   }
 }

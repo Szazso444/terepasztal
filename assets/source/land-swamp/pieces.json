@@ -79,7 +79,8 @@
       "boxes": {
         "dragonfly": [790, 832, 1002, 984]
       },
-      "pieces": [["dragonfly", 7, 0.38, "tall"]]
+      "pieces": [["dragonfly", 9, 0.38, "tall"]],
+      "light": [1.5, 1.6, 1.55]
     }
   ]
 }

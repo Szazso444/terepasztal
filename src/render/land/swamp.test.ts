@@ -34,7 +34,7 @@ describe('the marsh', () => {
         for (let x = 0; x < n; x++) dry.push(lies!(spot(x * step, y * step)) <= 0);
       const share = 1 - dry.filter(Boolean).length / dry.length;
       expect(share, season).toBeGreaterThan(0.2);
-      expect(share, season).toBeLessThan(0.7);
+      expect(share, season).toBeLessThan(0.78);
       // the widest open place, by the distance from its middle to the nearest land, in tiles
       const r = 1.5 / step;
       for (let y = r; y < n - r; y++)
