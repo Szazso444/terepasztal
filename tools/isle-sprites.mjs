@@ -174,7 +174,7 @@ export function castOf(png, ax, ay) {
 }
 
 /** The picture without its clear margin, its anchor moved along. */
-function trimmed(png, ax, ay) {
+export function trimmed(png, ax, ay) {
   let x0 = png.width,
     y0 = png.height,
     x1 = 0,
@@ -248,7 +248,7 @@ function softFoam(png) {
 /** The contact shadow's colour on sand. */
 const CONTACT = [62, 50, 48];
 /** The picture with its soft shade under it, for a piece that is one sprite. */
-function grounded(png) {
+export function grounded(png) {
   const out = shadeOf(png);
   for (let i = 0; i < png.data.length; i += 4) {
     out.data.set(CONTACT, i);

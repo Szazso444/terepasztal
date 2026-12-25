@@ -1,15 +1,14 @@
 import { Matrix } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import atlas from '../../../public/assets/land_mesa.json';
-import { levelAt } from '../../world/elevation';
 import { generateMap } from '../../world/mapgen';
-import { mesaSeed, washAt } from '../../world/mesa';
-import { Biome, climateAtIndex } from '../../world/tiles';
+import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { BankContext } from '../riverBank';
 import { coatOf } from '../seasonCoat';
 import { cloudAt } from './dustDrift';
 import { mesaPicture, mixTint, redStone, stoneTint } from './mesaProps';
-import { PLACE_BOOKS, lonely, pieceNear, placeAt, placesFor } from './places';
+import { atFoot, inMesa, inWash, lushAt, washBeside } from './mesaLush';
+import { lonely, placeAt, placesFor, tiedToTile } from './places';
 import { wheelMatrix } from './windWheel';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
@@ -28,9 +27,9 @@ describe('what stands in the red country', () => {
         if (!['cactus', 'boulder', 'rock', 'deadtree', 'dryshrub'].includes(p.kind)) continue;
         expect(atlas.frames, p.kind).toHaveProperty([mesaPicture(map, x, y, p)!.key]);
       }
-      for (const p of placesFor(map, x, y, open)) expect(p.id).toMatch(/^(land_mesa|dressing)\//);
+      for (const p of placesFor(map, x, y, open))
+        expect(p.id).toMatch(/^(land_mesa|dressing|isle)\//);
     }
-    expect(PLACE_BOOKS.mesa.places.length).toBeGreaterThan(10);
   });
 
   it('takes no snow and no autumn: the ground under it has none', () => {
@@ -53,49 +52,140 @@ describe('what stands in the red country', () => {
     }
   });
 
-  it('puts nothing tall in front of a track', () => {
-    const tall = /hoodoo|arch|rockfall|tower|windpump|mine|wagon/;
+  it('puts nothing tall in front of a track, and no broad thicket beside one', () => {
+    const tall = /hoodoo|towers|arch|rockfall|water_tower|windpump|mine|wagon/;
     let seen = 0;
     for (const [x, y] of red) {
-      if (!placesFor(map, x, y, open).some((p) => tall.test(p.id))) continue;
+      const here = placesFor(map, x, y, open).filter((p) => !p.shadow);
+      if (!here.some((p) => tall.test(p.id) || /scrub|straw/.test(p.id))) continue;
       seen++;
-      const built = { ...open, occupied: (a: number, b: number) => a === x - 1 && b === y };
-      expect(placesFor(map, x, y, built).some((p) => tall.test(p.id))).toBe(false);
+      const built = { ...open, occupied: (a: number, b: number) => a === x - 1 && b === y },
+        left = placesFor(map, x, y, built).filter((p) => !p.shadow);
+      expect(left.some((p) => tall.test(p.id))).toBe(false);
+      const own = placeAt(map, x, y) ?? [];
+      expect(
+        left.some((p) => /scrub|straw/.test(p.id) && !p.flat && !own.length && near(x, y, p) === 0),
+      ).toBe(false);
       const far = { ...open, occupied: (a: number, b: number) => a === x - 2 && b === y - 1 };
-      expect(placesFor(map, x, y, far).some((p) => /hoodoo|arch|tower/.test(p.id))).toBe(false);
+      expect(placesFor(map, x, y, far).some((p) => /hoodoo|towers|arch|water/.test(p.id))).toBe(
+        false,
+      );
     }
-    expect(seen).toBeGreaterThan(5);
+    expect(seen).toBeGreaterThan(20);
   });
+  /** How many pieces of places round (x, y) are the piece `p`. */
+  function near(x: number, y: number, p: { id: string; x: number; y: number }) {
+    let n = 0;
+    // near the red country's rim the next tiles are another land's
+    if (!inMesa(map, x, y)) return 1;
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++)
+        if (inMesa(map, x + dx, y + dy))
+          n += (placeAt(map, x + dx, y + dy) ?? []).filter(
+            (q) => q.x === p.x && q.y === p.y,
+          ).length;
+    return n;
+  }
 
-  it('leaves the bed of a dry wash bare', () => {
-    let beds = 0;
+  it('has only low things in the bed of a dry wash, and no cactus or tree on its rim', () => {
+    let beds = 0,
+      rims = 0;
     for (const [x, y] of red) {
-      if (levelAt(map, x, y) || !washAt(x + map.originX, y + map.originY, mesaSeed(map.seed)))
-        continue;
-      beds++;
-      // only the shadow of what the map itself set there
-      expect(placesFor(map, x, y, open).filter((p) => !p.shadow)).toEqual([]);
+      const bed = inWash(map, x, y);
+      if (!bed && !washBeside(map, x, y)) continue;
+      if (bed) beds++;
+      else rims++;
+      const own = (placeAt(map, x, y) ?? []).length;
+      for (const p of placesFor(map, x, y, open)) {
+        if (bed) expect(p.id).toMatch(/isle\/(trunk|sticks)|bunchgrass|sage_|grass_/);
+        else if (!own && near(x, y, p) === 0) expect(p.id).not.toMatch(/saguaro|juniper/);
+      }
+      if (bed)
+        for (const p of map.props.get(y * map.w + x) ?? []) expect(lonely(map, x, y, p)).toBe(true);
     }
     expect(beds).toBeGreaterThan(5);
+    expect(rims).toBeGreaterThan(5);
   });
 
-  it('keeps together what belongs together: the first pieces of a place have room', () => {
-    let seen = 0;
+  it('grows thick at walls and water and leaves most of the country bare', () => {
+    const on = (list: [number, number][]) =>
+      list.filter(([x, y]) => placesFor(map, x, y, open).some((p) => /mat_/.test(p.id))).length /
+      list.length;
+    const sand = red.filter(([x, y]) => map.terrain[y * map.w + x] === Terrain.Sand),
+      foot = sand.filter(([x, y]) => atFoot(map, x, y)),
+      off = sand.filter(([x, y]) => lushAt(map, x, y) === 0);
+    expect(off.length / sand.length).toBeGreaterThan(0.5);
+    expect(on(off)).toBe(0);
+    expect(on(foot)).toBeGreaterThan(on(sand));
+  });
+
+  it('never sets the same thicket on two tiles side by side', () => {
     for (const [x, y] of red) {
-      const laid = placeAt(map, x, y);
-      if (!laid) continue;
-      const place = PLACE_BOOKS.mesa.places.find((p) => p.pieces[0].id === laid[0]?.id);
-      for (const q of laid.slice(0, place?.whole ?? 0)) {
-        seen++;
-        const on = placesFor(map, Math.round(q.x), Math.round(q.y), open);
-        expect(
-          on.some((o) => o.id === q.id && o.x === q.x && o.y === q.y),
-          q.id,
-        ).toBe(true);
+      const ids = (a: number, b: number) =>
+          placesFor(map, a, b, open)
+            .filter((p) => /scrub|straw|cacti/.test(p.id) && near(a, b, p) === 0 && !p.shadow)
+            .map((p) => p.id),
+        mine = ids(x, y);
+      if (!mine.length || map.props.get(y * map.w + x)?.length) continue;
+      for (const [dx, dy] of [
+        [1, 0],
+        [0, 1],
+      ]) {
+        if (map.props.get((y + dy) * map.w + x + dx)?.length) continue;
+        const scrub = (l: string[]) => l.filter((q) => q.includes('scrub'));
+        for (const id of scrub(ids(x + dx, y + dy))) expect(scrub(mine)).not.toContain(id);
       }
-      expect(pieceNear(map, x, y, new RegExp(laid[0].id))).not.toBeNull();
     }
-    expect(seen).toBeGreaterThan(3);
+  });
+
+  it('has a mine only in the foot of a wall, and one of a kind to a square of country', () => {
+    let mines = 0;
+    for (const seed of [777, 181, 387]) {
+      const m = seed === 777 ? map : generateMap(seed, { w: 160, h: 160 }),
+        count = new Map<string, number>();
+      for (let y = 0; y < m.h; y++)
+        for (let x = 0; x < m.w; x++)
+          for (const p of placeAt(m, x, y) ?? []) {
+            if (/\/mine$/.test(p.id)) {
+              mines++;
+              expect(atFoot(m, x, y)).toBe(true);
+              expect(placesFor(m, x, y, open).some((q) => q.id === p.id)).toBe(true);
+            }
+            if (
+              !/\/(mine|water_tower|wagon_wreck|camp|hoodoos|towers_.|pole_stub|rock_arch)$/.test(
+                p.id,
+              )
+            )
+              continue;
+            if (climateAtIndex(m, y * m.w + x) !== Biome.Mesa) continue;
+            const key = `${p.id} ${x >> 5} ${y >> 5}`;
+            count.set(key, (count.get(key) ?? 0) + 1);
+          }
+      for (const [key, n] of count) expect(n, key).toBe(1);
+    }
+    expect(mines).toBeGreaterThan(0);
+  });
+
+  it('strings a line of poles one way, and a wire gives way to what is built under it', () => {
+    let wires = 0;
+    for (const seed of [387, 181]) {
+      const land = generateMap(seed, { w: 160, h: 160 });
+      for (let y = 0; y < land.h; y++)
+        for (let x = 0; x < land.w; x++)
+          for (const p of placeAt(land, x, y) ?? []) {
+            if (!p.needs) continue;
+            wires++;
+            expect(placesFor(land, x, y, open).some((q) => q.id === p.id)).toBe(true);
+            for (const n of p.needs) {
+              const a = n % land.w,
+                b = Math.floor(n / land.w);
+              expect(tiedToTile(land, a, b)).toContain(y * land.w + x);
+              const built = { ...open, occupied: (c: number, d: number) => c === a && d === b };
+              expect(placesFor(land, x, y, built).some((q) => q.id === p.id)).toBe(false);
+            }
+          }
+    }
+    expect(wires).toBeGreaterThan(1);
   });
 
   it('turns grey bank stones red here and nowhere else, the wet ones by their tint alone', () => {
