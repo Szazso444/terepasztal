@@ -32,6 +32,12 @@ const GRAVEL: Ramp = [
     [116, 148, 54],
     [184, 200, 88],
   ],
+  /** the same in winter, half of it dry */
+  FADED: Ramp = [
+    [86, 88, 50],
+    [140, 136, 76],
+    [194, 184, 114],
+  ],
   BLOOM: Ramp = [
     [84, 104, 56],
     [138, 152, 78],
@@ -320,6 +326,7 @@ export const desert: LandBook = (season) => {
   const cold = season === 'winter',
     { flat } = sandOf(season),
     spring = season === 'spring',
+    green = cold ? FADED : GREEN,
     bed = (s: Spot) => {
       const d = at(s);
       return unit(1 - Math.abs(Math.abs(d.wadi) - BED * 0.6) * 3) * d.bed * open(s);
@@ -386,7 +393,7 @@ export const desert: LandBook = (season) => {
       {
         // the green of wet ground
         surface: Material.Grass,
-        tone: cold ? [150, 150, 84] : spring ? [116, 140, 52] : [124, 138, 54],
+        tone: cold ? [156, 148, 86] : spring ? [116, 140, 52] : [124, 138, 54],
         grain: 0.8,
         fray: 1.4,
         lies: wet,
@@ -396,14 +403,14 @@ export const desert: LandBook = (season) => {
           {
             shape: 'sward',
             share: (s) => 0.22 + 0.7 * unit(wet(s) * 1.1),
-            ramp: GREEN,
+            ramp: green,
             size: [0.8, 1.2],
           },
         ],
         finds: [
-          { shape: 'leaves', share: 0.2, ramp: GREEN, size: [0.8, 1.2], gather: 1.4 },
-          { shape: 'tuft', share: 0.25, ramp: GREEN, size: [0.8, 1.2] },
-          { shape: 'blossom', share: spring ? 0.2 : 0.04, ramp: BLOOM, gather: 1.6 },
+          { shape: 'leaves', share: 0.2, ramp: green, size: [0.8, 1.2], gather: 1.4 },
+          { shape: 'tuft', share: 0.25, ramp: green, size: [0.8, 1.2] },
+          { shape: 'blossom', share: spring ? 0.2 : cold ? 0 : 0.04, ramp: BLOOM, gather: 1.6 },
         ],
       },
       {
