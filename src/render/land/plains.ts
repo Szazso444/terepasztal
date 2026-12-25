@@ -189,7 +189,7 @@ export const plains: LandBook = (season) => {
       {
         // straw and thin grass on the rises, and toward dry country
         surface: Material.Grass,
-        tone: autumn ? [188, 164, 76] : [172, 168, 74],
+        tone: autumn ? [172, 156, 76] : [172, 168, 74],
         grain: 0.5,
         blades: 0.15,
         lies: (s) =>

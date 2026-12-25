@@ -7,6 +7,9 @@ const roomy = (s: PlaceSpot) =>
   !parcelAt(s.seed, s.wx, s.wy, 1.6) &&
   bloomAt(s.seed, s.wx, s.wy).deep < 0.1 &&
   pathAt(s.seed, s.wx, s.wy) > 1.1;
+/** Neither in a parcel nor among flowers. */
+const quiet = (s: PlaceSpot) =>
+  !parcelAt(s.seed, s.wx, s.wy, 0.5) && bloomAt(s.seed, s.wx, s.wy).deep < 0;
 /** Beside a path, not on it. */
 const wayside = (s: PlaceSpot) => {
   const d = pathAt(s.seed, s.wx, s.wy);
@@ -77,7 +80,7 @@ export const PLAINS_PLACES: PlaceBook = {
     },
     {
       name: 'shepherd',
-      weight: 1.1,
+      weight: 0.7,
       fits: (s) => s.wood < 3 && roomy(s),
       pieces: [
         { id: 'dressing/shepherd_hut_A', x: 0, y: 0 },
@@ -203,12 +206,12 @@ export const PLAINS_PLACES: PlaceBook = {
       where: (s) => (s.trees && !parcelAt(s.seed, s.wx, s.wy) ? 0.9 : 0),
     },
     {
-      of: ['land_plains/grass_silver', 'banks/grass_feather'],
+      of: ['banks/grass_feather'],
       across: 5,
       land: 0.05,
       thick: 6,
       size: [0.8, 1.3],
-      where: (s) => (parcelAt(s.seed, s.wx, s.wy, 0.5) ? 0 : s.form * 2.4),
+      where: (s) => (quiet(s) ? s.form * 2.4 : 0),
     },
     {
       of: ['land_plains/grass_sorrel'],
@@ -216,7 +219,7 @@ export const PLAINS_PLACES: PlaceBook = {
       land: 0.03,
       thick: 6,
       size: [0.8, 1.2],
-      where: (s) => (parcelAt(s.seed, s.wx, s.wy, 0.5) ? 0 : 1 - s.wood * 0.25),
+      where: (s) => (quiet(s) ? 1 - s.wood * 0.25 : 0),
     },
     // thistles and molehills on what is grazed
     {

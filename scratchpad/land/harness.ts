@@ -488,7 +488,7 @@ if (process.env.ONLY) {
 async function time(scale: number, season: Any) {
   const all: number[] = [],
     least = new Map<string, number>();
-  for (let pass = 0; pass < (process.env.ONLY ? 9 : 3); pass++) {
+  for (let pass = 0; pass < (process.env.ONLY ? 5 : 3); pass++) {
     let sum = 0;
     for (const [seed, list] of TIMED) {
       await world(seed, season, []);

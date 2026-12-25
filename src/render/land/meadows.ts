@@ -167,10 +167,12 @@ export function pathAt(seed: number, wx: number, wy: number) {
  * follow the ground's form (`form`, ground.ts) round its rises, so that they show how it lies.
  */
 export function tallAt(seed: number, wx: number, wy: number, form: number) {
-  if (parcelAt(seed, wx, wy, 0.4)) return -1;
+  const p = parcelAt(seed, wx, wy, 1.6),
+    off = p ? -edgeOf(p, wx, wy) - 0.45 : 1;
+  if (off <= 0) return -1;
   const belt = 0.115 - Math.abs(form - 0.13),
     there = surfaceNoise(wx / 9 + 4.9, wy / 9 + 1.3, seed + 5371) - 0.47;
-  return Math.max(-1, Math.min(belt * 8, there * 7));
+  return Math.max(-1, Math.min(belt * 8, there * 7, off * 1.6 - 0.2));
 }
 
 /** A thing of the parcels at a world point: its picture without the group, and which way round. */
