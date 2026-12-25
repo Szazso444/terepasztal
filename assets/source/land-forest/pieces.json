@@ -37,11 +37,7 @@
         ["roots", 30, 0.26, "small"]
       ]
     },
-    {
-      "file": "cut-more.png",
-      "cells": 1,
-      "pieces": [["bracken", 29, 0.24, "small"]]
-    },
+    { "file": "cut-more.png", "cells": 1, "pieces": [["bracken", 29, 0.24, "small"]] },
     {
       "file": "cut-trees.png",
       "cells": 4,
@@ -69,12 +65,12 @@
       "cells": 4,
       "pieces": [
         ["beech_b", 28, 0.05, "tree"],
-        ["beech_c", 56, 0.05, "tree"],
+        ["beech_c", 53, 0.05, "tree"],
         ["beech_g", 51, 0.05, "tree"],
         ["beech_h", 28, 0.05, "tree"],
         ["oak_b", 50, 0.05, "tree"],
         ["oak_c", 53, 0.05, "tree"],
-        ["oak_g", 58, 0.05, "tree"],
+        ["oak_g", 57, 0.05, "tree"],
         ["oak_h", 33, 0.05, "tree"],
         ["beech_k", 31, 0.05, "tree"],
         ["oak_k", 45, 0.05, "tree"]

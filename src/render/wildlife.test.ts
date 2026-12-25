@@ -58,8 +58,14 @@ const viewOf = (size: number) => ({
   h: 800,
 });
 
-function wild(m: Land, taken: Set<number>, elevation = (_x: number, _y: number) => 0) {
+function wild(
+  m: Land,
+  taken: Set<number>,
+  elevation = (_x: number, _y: number) => 0,
+  trunk?: (x: number, y: number) => boolean,
+) {
   return new Wildlife(atlas, new Container(), m, {
+    trunk,
     clear: (x, y) => x >= 0 && y >= 0 && x < m.w && y < m.h && !taken.has(y * m.w + x),
     town: () => false,
     elevation,
@@ -119,6 +125,30 @@ describe('where wild animals live', () => {
       seen += w.count;
     }
     expect(seen).toBeGreaterThan(0);
+  });
+
+  it('never lets an animal stop at a trunk, though the trees are drawn after it has come', () => {
+    let looked = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = land(seed);
+      let grown = false;
+      const trunk = (x: number, y: number) =>
+          grown && Math.hypot(x - Math.round(x / 3) * 3, y - Math.round(y / 3) * 3) < 0.5,
+        w = wild(m, new Set(), undefined, trunk);
+      for (let f = 0; f < 500; f++) {
+        if (f === 8) grown = true;
+        w.update(0.1, viewOf(m.w), calm, 0.1);
+        if (f < 14) continue;
+        for (const g of w.groups.values())
+          for (const a of g.animals) {
+            if (g.mood !== 'graze' || g.home.kind === 'ducks' || a.hop >= 0) continue;
+            if (a.x !== a.tx || a.y !== a.ty) continue;
+            expect(trunk(a.x, a.y), `${seed} ${a.who}`).toBe(false);
+            looked++;
+          }
+      }
+    }
+    expect(looked).toBeGreaterThan(100);
   });
 
   it('never puts an animal on a bank so steep that it shows as rock face', () => {

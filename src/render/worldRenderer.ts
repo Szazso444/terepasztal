@@ -718,6 +718,10 @@ export class WorldRenderer {
         );
       },
       people: (x, y) => placeNear(map, x, y),
+      trunk: (x, y) => {
+        const p = this.surfacePoint(x, y);
+        return this.undergrowth?.trunkAt(x, y, p.x, p.y) ?? false;
+      },
       town: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && this.city.has(idx(map, x, y)),
       elevation: (x, y) => this.elevationOf(x, y),
     });
@@ -2376,7 +2380,7 @@ export class WorldRenderer {
     view: { x: number; y: number; w: number; h: number },
     hour = 12,
   ) {
-    this.treeSway.update(dt, wind, view);
+    this.treeSway.update(dt, wind, view, this.root.scale.x);
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;
     this.leafFall.update(dt, wind, season, this.treeSway.inView(view));

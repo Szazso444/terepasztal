@@ -107,15 +107,20 @@ export function woodland(
 ): Grown {
   const roll = (k: number) =>
     hash2(Math.round(wx * 7 + p.ox * 50) + k * 13, Math.round(wy * 7 + p.oy * 50) - k * 5, 3323);
+  // beside each other they step on through the shapes: no tree has its like next to it but by a rare draw
+  const shapeOf = (n: number) => {
+    const at = wx + 2 * wy + (p.ox + p.oy > 0 ? 3 : 0) + (roll(1) < 0.2 ? 1 : 0);
+    return ((at % n) + n) % n;
+  };
   if (TREES.has(p.kind)) {
     const r = roll(0),
       names = GROWS[woodAt(wx, wy)].find(([share]) => r < share)![1],
-      name = names[Math.floor(roll(1) * names.length)],
+      name = names[shapeOf(names.length)],
       kind = name.slice(12).split('_')[0],
-      dark = behind && SHADED[kind] && roll(2) < 0.55;
+      dark = behind && SHADED[kind] && roll(2) < 0.36;
     return {
       kind,
-      key: dark ? SHADED[kind][Math.floor(roll(5) * SHADED[kind].length)] : name,
+      key: dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name,
       size: 0.62 + 0.3 * roll(3) + 0.12 * deep + (deep > 0.7 && roll(6) < 0.16 ? 0.3 : 0),
       // the light in a crown is broad enough for some to stand the other way about
       flip: roll(4) < (kind === 'birch' ? 0.5 : 0.35),
