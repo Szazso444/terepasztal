@@ -103,7 +103,6 @@ class Ctx {
 const sheets: Record<string, PNG> = {
   terrain: read('terrain-surfaces.png'),
   wild: read('wild-surfaces.png'),
-  ...(fs.existsSync(`${ASSETS}/rock-blocks.png`) && { rock: read('rock-blocks.png') }),
 };
 let loading = sheets.terrain;
 const g = globalThis as Any;
@@ -127,12 +126,7 @@ g.ImageData = class {
   ) {}
 };
 g.fetch = async (url: string) => {
-  if (url.includes('rock-') && !sheets.rock) return { ok: false };
-  loading = url.includes('rock-')
-    ? sheets.rock
-    : url.includes('wild')
-      ? sheets.wild
-      : sheets.terrain;
+  loading = url.includes('wild') ? sheets.wild : sheets.terrain;
   return { ok: true, blob: async () => null };
 };
 g.createImageBitmap = async () => ({ width: loading.width, height: loading.height, close() {} });

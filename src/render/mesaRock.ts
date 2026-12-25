@@ -156,7 +156,6 @@ export class MesaRock {
       for (let i = Math.max(0, x - 2); i < Math.min(mw, x + w + far); i++) {
         const t = tiles[j * mw + i];
         top = Math.max(top, t);
-        // grey rock's faces (greyCliff.ts) are read in the same way
         if (t && mesa?.[j * mw + i]) red = true;
         // the banks of all other land are read from here too, once a point and not once a look
         if (t && soft) this.steps = true;
