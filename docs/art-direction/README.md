@@ -98,9 +98,11 @@ Cover all terrain frame families: `grass`, `forest`, `rock`, `hillcut`, `sand`, 
 and three hill/mountain/void variants present in the catalog.
 
 - **Rock / mountain:** rock is low exposed stone; mountains have unmistakable raised mass.
-  Walls two levels high or more, and the mountains' banks, are painted blocks that stand whole in
-  their place (`src/render/land/rock.ts`, `tools/rock-blocks.mjs`); a one-level bank on open ground
-  stays turf with a lit crest, a face of its own tone and a deeper foot (`land/bank.ts`).
+  Steps of grey rock are faces with a form of their own (`src/render/greyCliff.ts`, painted by
+  `greyRock.ts`): a few large slanting planes, turf over the upper edge, a dark line at the foot. A
+  face runs, sinks into the turf bank and comes up again, inside the bank's width. Fallen stones
+  before it are painted blocks (`land/rock.ts`, `tools/rock-blocks.mjs`). A bank of turf has a lit
+  crest, a face of its own tone and a deeper foot (`land/bank.ts`), and its line strays.
   Preserve impassability and elevation anchors. Hillcut is flattened earth, not a second hill.
 - **Shore joins:** redesign with shared edge coordinates. Blend masks are a proposed renderer
   extension, not a reason to paint arbitrary coastlines into every water tile. Test all neighbour
