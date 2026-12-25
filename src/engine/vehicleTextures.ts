@@ -1,6 +1,6 @@
 import type { TextureSource, WebGLRenderer } from 'pixi.js';
 import type { AtlasImage, MakePicture, PagePager, PageSource } from './atlas';
-import type { BitmapSheets } from './bitmapSheets';
+import type { BitmapSheets, SheetUpload } from './bitmapSheets';
 import { tileToWorld } from './iso';
 import { installLevels, releaseRenderTarget, residentLevel } from './mipLevels';
 import {
@@ -72,6 +72,8 @@ interface Item {
   picture?: AtlasImage | string;
   /** that picture decoded, where sheets go up from bitmaps */
   bitmap?: ImageBitmap;
+  /** that bitmap on its way to the card */
+  upload?: SheetUpload;
 }
 
 /** Where the camera is, as the game tells it each frame. */
@@ -91,8 +93,8 @@ export interface Eye {
  * loaded and made finer with those in view first: several files are fetched at once, and a frame
  * applies what fits its budget, one at least, and makes a few cuts.
  *
- * With `bitmaps`, a sheet is decoded off the main thread and goes up from the bitmap
- * (`bitmapSheets.ts`). Without, the upload of its image element decodes it, in the apply.
+ * With `bitmaps`, a sheet is decoded off the main thread and goes up from the bitmap, a strip at a
+ * time (`bitmapSheets.ts`); one sheet is on its way at once, and is finished before the next. Without, the upload of its image element decodes it, in the apply.
  */
 export class VehicleTextures implements PagePager {
   private readonly pages = new Set<Page>();
@@ -108,6 +110,8 @@ export class VehicleTextures implements PagePager {
   private last: { x: number; y: number; time: number } | null = null;
   /** the sheets being prepared or waiting to be applied */
   private readonly items = new Set<Item>();
+  /** the one whose bitmap is going up */
+  private uploading: Item | null = null;
 
   /** set once it is known that bitmaps give the element's texels here */
   bitmaps: BitmapSheets | null = null;
@@ -121,6 +125,10 @@ export class VehicleTextures implements PagePager {
 
   /** The renderer has a new graphics context: what was drawn into the sheets is gone. */
   contextChange() {
+    // strips already up are gone: that sheet starts over
+    this.uploading?.upload?.destroy();
+    if (this.uploading) this.uploading.upload = undefined;
+    this.uploading = null;
     for (const p of this.pages) p.stale = true;
     for (const load of this.loads) for (const p of load.pages) if (p) p.stale = true;
   }
@@ -223,29 +231,54 @@ export class VehicleTextures implements PagePager {
       draw();
       return true;
     }
+    const item = this.uploading ?? this.nextReady();
+    if (!item) return false;
+    if (!this.standing(item.job)) {
+      // gone while its strips went up
+      this.settle(item);
+      return true;
+    }
+    if (item.bitmap && this.bitmaps && !this.putUp(item)) return true;
+    this.apply(item);
+    this.settle(item);
+    return true;
+  }
+
+  /** The most urgent of the prepared sheets still wanted; the others are given up. */
+  private nextReady(): Item | undefined {
     const ready: (Candidate & { item: Item })[] = [];
     for (const item of this.items) {
       if (!item.ready) continue;
       // how urgent it is, and whether it is still wanted at all, as things stand now
       const now = this.standing(item.job);
       if (now) ready.push({ ...now, item });
-      else {
-        this.settle(item);
-        item.bitmap?.close();
-      }
+      else this.settle(item);
     }
-    const next = nextWork(ready);
-    if (!next) return false;
-    this.settle(next.item);
-    this.apply(next.item);
-    next.item.bitmap?.close();
-    return true;
+    return nextWork(ready)?.item;
   }
 
-  /** Take an item off the queue; its bitmap is closed once it has been used or given up. */
+  /** Put up the next strip of an item's bitmap; true once it is all up, or cannot go up. */
+  private putUp(item: Item): boolean {
+    try {
+      item.upload ??= this.bitmaps!.upload(item.bitmap!);
+      if (item.upload.step()) return true;
+      this.uploading = item;
+      return false;
+    } catch (error) {
+      console.warn(`Atlas: a sheet goes up from its image: ${String(error)}`);
+      item.upload?.destroy();
+      item.upload = undefined;
+      return true;
+    }
+  }
+
+  /** Take an item off the queue and let go of what it holds. */
   private settle(item: Item) {
     this.items.delete(item);
+    if (this.uploading === item) this.uploading = null;
     if (item.job.page) item.job.page.preparing = false;
+    item.upload?.destroy();
+    item.bitmap?.close();
   }
 
   /** How urgent a job is now; null when its vehicle or the need for it is gone. */
@@ -311,10 +344,10 @@ export class VehicleTextures implements PagePager {
       .catch(() => undefined);
   }
 
-  private apply({ job, picture, bitmap }: Item) {
+  private apply({ job, picture, upload }: Item) {
     try {
-      if (job.load) this.add(job.load, job.index, picture!, bitmap);
-      else this.renew(job.page, bitmap);
+      if (job.load) this.add(job.load, job.index, picture!, upload);
+      else this.renew(job.page, upload);
     } catch (error) {
       if (job.load) return this.fail(job.load, String(error));
       console.warn(`Atlas: ${job.page.file} was not drawn again: ${String(error)}`);
@@ -350,11 +383,11 @@ export class VehicleTextures implements PagePager {
   }
 
   /** Make one sheet of a load and cut it to what is wanted; the last one finishes the load. */
-  private add(load: Load, index: number, picture: AtlasImage | string, bitmap?: ImageBitmap) {
+  private add(load: Load, index: number, picture: AtlasImage | string, upload?: SheetUpload) {
     if (typeof picture === 'string') return this.fail(load, picture);
     const file = load.files[index];
     const make = (from?: TextureSource) => load.make(picture, file, from);
-    const source = this.whole(picture, make, bitmap);
+    const source = this.whole(picture, make, upload);
     source.autoGarbageCollect = false;
     load.pages[index] = {
       stem: load.stem,
@@ -385,9 +418,9 @@ export class VehicleTextures implements PagePager {
   }
 
   /** A sheet's finished picture, whole and with its mipmaps. */
-  private whole(picture: AtlasImage, make: Page['make'], bitmap?: ImageBitmap): TextureSource {
+  private whole(picture: AtlasImage, make: Page['make'], upload?: SheetUpload): TextureSource {
     const mipmaps = (picture.resolution ?? 1) > 1;
-    const from = bitmap && this.bitmaps?.draw(bitmap, mipmaps ? 'linear' : 'nearest', mipmaps);
+    const from = upload?.draw(mipmaps ? 'linear' : 'nearest', mipmaps);
     const source = make(from);
     // a picture no tone was drawn over is the drawn bitmap itself, its mipmaps still to be made
     if (from && source === from && mipmaps) source.updateMipmaps();
@@ -395,8 +428,8 @@ export class VehicleTextures implements PagePager {
   }
 
   /** Draw a sheet again from its image and put the wanted levels behind its source. */
-  private renew(p: Page, bitmap?: ImageBitmap) {
-    const whole = this.whole(p.picture, p.make, bitmap);
+  private renew(p: Page, upload?: SheetUpload) {
+    const whole = this.whole(p.picture, p.make, upload);
     this.renderer.texture.initSource(whole);
     installLevels(this.renderer, p.source, whole, this.wanted(p.stem, p.source, p.picture));
     whole.destroy();

@@ -165,10 +165,11 @@ describe('the loading of vehicle sheets', () => {
 });
 
 describe('sheets that go up from bitmaps', () => {
-  function bitmapWorld({ fails = false } = {}) {
-    const world = setup();
+  function bitmapWorld({ fails = false, strips = 1, cost = undefined as number | undefined } = {}) {
+    const world = setup(cost === undefined ? {} : { cost });
     const closed: number[] = [],
-      drawn: number[] = [];
+      drawn: number[] = [],
+      put: number[] = [];
     let n = 0;
     world.textures.bitmaps = {
       decode: async () => {
@@ -176,16 +177,54 @@ describe('sheets that go up from bitmaps', () => {
         const id = ++n;
         return { id, close: () => closed.push(id) } as unknown as ImageBitmap;
       },
-      draw: (bitmap: ImageBitmap) => {
+      upload: (bitmap: ImageBitmap) => {
         const id = (bitmap as unknown as { id: number }).id;
-        drawn.push(id);
-        const source = { destroyed: false, updateMipmaps: () => {}, destroy: () => {} };
-        levels.set(source as unknown as TextureSource, 0);
-        return source as unknown as TextureSource;
+        let left = strips;
+        return {
+          step: () => {
+            put.push(id);
+            world.wait(APPLY_BUDGET_MS + 1);
+            return --left === 0;
+          },
+          draw: () => {
+            drawn.push(id);
+            const source = { destroyed: false, updateMipmaps: () => {}, destroy: () => {} };
+            levels.set(source as unknown as TextureSource, 0);
+            return source as unknown as TextureSource;
+          },
+          destroy: () => {},
+        };
       },
     } as unknown as BitmapSheets;
-    return { ...world, closed, drawn };
+    return { ...world, closed, drawn, put };
   }
+
+  it('go up a strip a frame, one sheet to the end before the next', async () => {
+    const { frame, load, put, drawn } = bitmapWorld({ strips: 3 });
+    void load('a', ['a-1']);
+    void load('b', ['b-1']);
+    for (let i = 0; i < 3; i++) await frame({ a: 0, b: 1 });
+    expect([put, drawn]).toEqual([[1, 1], []]);
+    for (let i = 0; i < 4; i++) await frame({ a: 0, b: 1 });
+    expect([put, drawn]).toEqual([
+      [1, 1, 1, 2, 2, 2],
+      [1, 2],
+    ]);
+  });
+
+  it('are given up between strips when their vehicle is gone', async () => {
+    const { frame, load, put, drawn, closed, textures } = bitmapWorld({ strips: 3 });
+    const pages = load('a', ['a-1']);
+    for (let i = 0; i < 6; i++) await frame({ a: 0 });
+    const source = ((await pages) as PageSource[])[0].source;
+    textures.defer(source, () => {}, false);
+    for (let i = 0; i < 2; i++) await frame({ a: 0 });
+    textures.drop('a');
+    for (let i = 0; i < 3; i++) await frame({ a: 0 });
+    expect(put.filter((id) => id === 2).length).toBeLessThan(3);
+    expect(drawn).toEqual([1]);
+    expect(closed).toEqual([1, 2]);
+  });
 
   it('are drawn from the bitmap decoded ahead, which is closed once used', async () => {
     const { frame, load, closed, drawn, made } = bitmapWorld();

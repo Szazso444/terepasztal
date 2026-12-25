@@ -5,7 +5,7 @@ import {
   RenderTexture,
   Shader,
   State,
-  type TextureSource,
+  TextureSource,
   type WebGLRenderer,
 } from 'pixi.js';
 import { releaseRenderTarget } from './mipLevels';
@@ -17,7 +17,7 @@ import { releaseRenderTarget } from './mipLevels';
  * `createImageBitmap` decodes a file as the element does, to straight alpha, but its own
  * premultiplying rounds otherwise than the upload of an element does, and WebGL does not premultiply
  * a bitmap. So the bitmap goes up straight and one pass premultiplies it in whole numbers, as the
- * upload of an element rounds: `(c * a + 127) / 255`. Whether this browser's element path does round
+ * upload of an element rounds: `(c * a + 127) / 255`. A large bitmap goes up in strips, one a frame. Whether this browser's element path does round
  * so is tried once (`matchesElement`); where it does not, sheets go up from their elements.
  */
 
@@ -40,6 +40,21 @@ void main() {
   finalColor = vec4(vec3((t.rgb * t.a + 127u) / 255u), float(t.a)) / 255.0;
 }`;
 
+/**
+ * Texels of a bitmap put on the card in one go: the copy holds the main thread, and a whole sheet of
+ * 4096 by 4096 holds it eight times as long as a strip.
+ */
+export const STRIP_TEXELS = 1 << 21;
+
+export interface SheetUpload {
+  /** puts up the next strip; true once the whole bitmap is up */
+  step(): boolean;
+  /** the picture premultiplied, after the last step */
+  draw(scaleMode: TextureSource['scaleMode'], mipmaps: boolean): TextureSource;
+  /** lets the straight copy go */
+  destroy(): void;
+}
+
 export class BitmapSheets {
   constructor(private readonly renderer: WebGLRenderer) {}
 
@@ -49,17 +64,54 @@ export class BitmapSheets {
     return createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   }
 
-  /**
-   * A source holding `bitmap` premultiplied, to draw a sheet from; the bitmap is the caller's to
-   * close. Its mipmaps are not made.
-   */
-  draw(bitmap: ImageBitmap, scaleMode: TextureSource['scaleMode'], mipmaps: boolean) {
+  /** `bitmap` on its way to the card, a strip at a time. */
+  upload(bitmap: ImageBitmap): SheetUpload {
+    const renderer = this.renderer;
     const { width, height } = bitmap;
-    const straight = new ImageSource({
-      resource: bitmap,
+    const straight = new TextureSource({
+      width,
+      height,
       scaleMode: 'nearest',
       autoGenerateMipmaps: false,
+      autoGarbageCollect: false,
     });
+    const rows = Math.max(1, Math.floor(STRIP_TEXELS / width));
+    let row = 0;
+    return {
+      step: () => {
+        const gl = renderer.gl as WebGL2RenderingContext,
+          textures = renderer.texture;
+        // unbound first, so that binding it also makes its unit the one written to
+        textures.unbind(straight);
+        textures.bind(straight, 0);
+        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, row);
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          0,
+          row,
+          width,
+          Math.min(rows, height - row),
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          bitmap,
+        );
+        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+        row += rows;
+        return row >= height;
+      },
+      draw: (scaleMode, mipmaps) => this.premultiply(straight, scaleMode, mipmaps),
+      destroy: () => straight.destroy(),
+    };
+  }
+
+  /** A source holding `straight` premultiplied, to draw a sheet from; its mipmaps are not made. */
+  private premultiply(
+    straight: TextureSource,
+    scaleMode: TextureSource['scaleMode'],
+    mipmaps: boolean,
+  ) {
+    const { pixelWidth: width, pixelHeight: height } = straight;
     const target = RenderTexture.create({
       width,
       height,
@@ -86,7 +138,6 @@ export class BitmapSheets {
     quad.destroy();
     geometry.destroy();
     shader.destroy();
-    straight.destroy();
     return target.source;
   }
 
@@ -114,7 +165,10 @@ export class BitmapSheets {
       const element = new ImageSource({ resource: image });
       this.renderer.texture.initSource(element);
       const bitmap = await this.decode(image);
-      const drawn = this.draw(bitmap, 'nearest', false);
+      const upload = this.upload(bitmap);
+      while (!upload.step());
+      const drawn = upload.draw('nearest', false);
+      upload.destroy();
       const same = equal(this.read(element), this.read(drawn));
       bitmap.close();
       element.destroy();
