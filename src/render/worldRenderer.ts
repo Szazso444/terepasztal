@@ -61,7 +61,9 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
+import { MarshAir } from './land/marshAir';
 import { lonely } from './land/places';
+import { marshPicture } from './land/places/swamp';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -358,6 +360,8 @@ function multiplyColour(a: number, b: number): number {
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
 const STANDING_TRACK = /_maglev(_|$)/;
+/** The marsh's own trees: they fade before a train as the map's do. */
+const MARSH_TREE = /^land_swamp\/(alder|cypress|deadtree|willow|nest)/;
 /** Rows of tiles from a far edge that a crest over the sea lies in, and its height, world px. */
 const CREST_TILES = 1.6,
   CREST_DROP = 14;
@@ -427,6 +431,8 @@ export class WorldRenderer {
   readonly iceLife: IceLife;
   /** the birds and the wild animals */
   readonly wildlife: Wildlife;
+  /** mist, frogs' rings, dragonflies and will-o'-the-wisps of the marsh */
+  readonly marshAir: MarshAir;
   /** the puddles the rain leaves */
   readonly puddles: Puddles;
   /** tumbleweeds and drifting sand */
@@ -707,6 +713,16 @@ export class WorldRenderer {
       town: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && this.city.has(idx(map, x, y)),
       elevation: (x, y) => this.elevationOf(x, y),
     });
+    this.marshAir = new MarshAir({
+      atlas: this.atlas,
+      map,
+      objects: this.objects,
+      ground: this.contactGround,
+      lights: this.lights,
+      surface: (x, y) => this.surfacePoint(x, y),
+      clear: (x, y) =>
+        this.isBuilt(x, y) && !this.tileTaken(x, y) && !this.city.has(idx(map, x, y)),
+    });
     this.desertWind = new DesertWind(
       this.objects,
       (x, y) => {
@@ -869,8 +885,10 @@ export class WorldRenderer {
       frost: () => this.frostSeen,
       // an island's palm fades before a train too, as the map's own trees do
       sway: (s, kind, key) =>
-        key.startsWith('isle/palm')
-          ? this.treeSway.add(s, 'palm', (level) => this.surfaces.faded(key, atlas.get(key), level))
+        key.startsWith('isle/palm') || MARSH_TREE.test(key)
+          ? this.treeSway.add(s, key.startsWith('isle/') ? 'palm' : kind, (level) =>
+              this.surfaces.faded(key, atlas.get(key), level),
+            )
           : this.treeSway.add(s, kind, null, key),
     });
     this.iceLife = new IceLife({
@@ -1564,12 +1582,16 @@ export class WorldRenderer {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
-      key = isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`;
+      marsh = this.atlas.has('land_swamp/alder') ? marshPicture(this.map, x, y, p) : null,
+      key =
+        marsh?.key ??
+        (isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`);
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
     const s = new Sprite(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
-    if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
+    if (marsh) s.scale.set(marsh.scale);
+    else if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
     if (p.kind === 'oil') {
       const q = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1409);

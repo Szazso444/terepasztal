@@ -1,0 +1,293 @@
+/**
+ * What moves in the marsh: mist low over the water in the morning, the rings a frog leaves, a
+ * dragonfly that stands in the air and darts on, and will-o'-the-wisps at night. A few sprites for
+ * what is in view, made once and used again; where they are follows from the ground's own pools
+ * (swamp.ts).
+ */
+import { Graphics, Sprite, type Container } from 'pixi.js';
+import type { AtlasRegistry } from '../../engine/atlas';
+import { depthKey, TILE_H, TILE_W } from '../../engine/iso';
+import { hash2 } from '../../engine/rng';
+import type { Season } from '../../sim/weather';
+import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
+import { setOwnTint } from '../atmosphere';
+import { swells } from './ground';
+import { depth, low } from './swamp';
+
+const at = (id: string) => `land_swamp/${id}`;
+/** Where on tile (x, y) the ground's own water is open, or null; none beside real water or a level. */
+export function poolOn(map: GameMap, x: number, y: number) {
+  const i = y * map.w + x;
+  if (x < 1 || y < 1 || x >= map.w - 1 || y >= map.h - 1) return null;
+  if (map.terrain[i] !== Terrain.Grass || climateAtIndex(map, i) !== Biome.Swamp) return null;
+  for (const [dx, dy] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ])
+    if (map.terrain[i + dx + dy * map.w] === Terrain.Water) return null;
+  const wx = x + map.originX,
+    wy = y + map.originY;
+  let best = DEEP,
+    spot: { x: number; y: number } | null = null;
+  for (let k = 0; k < 9; k++) {
+    const ox = ((k % 3) - 1) * 0.3,
+      oy = (Math.floor(k / 3) - 1) * 0.3,
+      d = depth(swells(wx + ox, wy + oy), wx + ox, wy + oy);
+    if (d <= best) continue;
+    best = d;
+    spot = { x: x + ox, y: y + oy };
+  }
+  return spot;
+}
+/** How deep a pool must be for something to happen on it. */
+const DEEP = 0.22;
+
+/** How thick the morning's mist lies at `hour` (0 to 24), 0 to 1: it comes in the night and lifts by ten. */
+export function mistOf(hour: number, season: Season) {
+  const up = (a: number, b: number) => Math.max(0, Math.min(1, (hour - a) / (b - a))),
+    morning = up(3, 5.5) * (1 - up(7.5, 10)),
+    evening = up(18.5, 20.5) * 0.45,
+    night = hour < 5.5 ? 0.45 : 0;
+  return Math.max(morning, evening, night) * (season === 'autumn' ? 1.15 : 1);
+}
+
+export interface MarshHost {
+  atlas: AtlasRegistry;
+  map: GameMap;
+  /** where standing things go, sorted by depth; the ground's own layer; the layer of light */
+  objects: Container;
+  ground: Container;
+  lights: Container;
+  surface(x: number, y: number): { x: number; y: number };
+  /** nothing is built on the tile and it is in sight */
+  clear(x: number, y: number): boolean;
+}
+export interface MarshView {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface MarshNow {
+  hour: number;
+  /** 0 by day, 1 at deep night */
+  night: number;
+  rain: number;
+  season: Season;
+  /** it blows to here, in screen px of length 1, and how hard */
+  wind: { dir: { x: number; y: number }; strength: number };
+}
+
+/** The most of each that are drawn. */
+export const MOST = { mist: 26, rings: 9, flies: 7, wisps: 9 } as const;
+type Kind = keyof typeof MOST;
+/** The share of the pools that have one. */
+const SHARE: Readonly<Record<Kind, number>> = { mist: 0.8, rings: 0.4, flies: 0.3, wisps: 0.34 };
+const KINDS = ['mist', 'rings', 'flies', 'wisps'] as const;
+/** Seconds between two looks at what is in view. */
+const LOOK = 0.6;
+/** A wisp's colours: its heart, its halo and the light it throws on the water. */
+const HEART = 0xf0fff2,
+  HALO = 0x86f2c4,
+  GLEAM = 0x4fd6a4;
+
+interface Spot {
+  /** the tile, -1 while it is free */
+  key: number;
+  x: number;
+  y: number;
+  /** its own draw, 0 to 1 */
+  lot: number;
+  parts: (Sprite | Graphics)[];
+}
+const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/** Where a dragonfly is `t` seconds on, px from its pool, and the way it looks: it stands, then darts. */
+export function flightOf(lot: number, t: number) {
+  const seed = Math.floor(lot * 9973),
+    every = 1.5 + 1.4 * lot,
+    n = Math.floor(t / every),
+    to = (k: number) => ({
+      x: (hash2(k, seed, 3141) - 0.5) * 62,
+      y: (hash2(k, seed, 3143) - 0.5) * 30,
+    }),
+    a = to(n),
+    b = to(n + 1),
+    f = ease((t / every - n) * 4.2 - 3.2);
+  return {
+    x: a.x + (b.x - a.x) * f + Math.sin(t * 7 + seed) * 0.7,
+    y: a.y + (b.y - a.y) * f + Math.cos(t * 5.3) * 0.6,
+    turn: Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2,
+  };
+}
+
+export class MarshAir {
+  private readonly spots: Record<Kind, Spot[]> = { mist: [], rings: [], flies: [], wisps: [] };
+  private since = LOOK;
+  private clock = 0;
+  private shown = false;
+  private readonly still =
+    globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+
+  constructor(private readonly host: MarshHost) {}
+
+  private sprite(key: string, parent: Container, tint = 0xffffff, light = false) {
+    const f = this.host.atlas.get(key),
+      s = new Sprite(f.texture);
+    s.anchor.set(f.anchorX, f.anchorY);
+    s.visible = false;
+    if (light) {
+      s.blendMode = 'add';
+      s.label = 'emissive';
+    }
+    parent.addChild(s);
+    if (light) s.tint = tint;
+    else setOwnTint(s, tint);
+    return s;
+  }
+  private make(kind: Kind): Spot['parts'] {
+    const { objects, ground, lights } = this.host;
+    if (kind === 'mist') return [0, 1].map(() => this.sprite('fx/glow', objects, 0xdbe6e2));
+    if (kind === 'rings')
+      return [0, 1, 2].map(() => {
+        const g = new Graphics().ellipse(0, 0, 10, 5).stroke({ width: 0.9, color: 0xd2e2d4 });
+        g.visible = false;
+        ground.addChild(g);
+        return g;
+      });
+    if (kind === 'flies')
+      return [this.sprite(at('dragonfly'), objects), this.sprite(at('dragonfly_shade'), ground)];
+    return [
+      this.sprite('fx/glow', objects, HALO, true),
+      this.sprite('fx/glow_small', objects, HEART, true),
+      this.sprite('fx/glow', lights, GLEAM, true),
+    ];
+  }
+
+  /** Finds the pools in view and gives each its mist, its frog, its dragonfly or its light. */
+  private look(view: MarshView) {
+    const { map, surface, clear } = this.host,
+      count = { mist: 0, rings: 0, flies: 0, wisps: 0 },
+      v0 = Math.floor(view.y / (TILE_H / 2)),
+      v1 = Math.ceil((view.y + view.h + 60) / (TILE_H / 2)),
+      u0 = Math.floor(view.x / (TILE_W / 2)),
+      u1 = Math.ceil((view.x + view.w) / (TILE_W / 2));
+    for (let v = v0; v <= v1; v++)
+      for (let u = u0 + ((u0 + v) & 1); u <= u1; u += 2) {
+        const x = (u + v) / 2,
+          y = (v - u) / 2;
+        if (x < 0 || y < 0 || x >= map.w || y >= map.h) continue;
+        const i = y * map.w + x;
+        if (climateAtIndex(map, i) !== Biome.Swamp || map.terrain[i] !== Terrain.Grass) continue;
+        const wx = x + map.originX,
+          wy = y + map.originY,
+          misty = low(swells(wx, wy)) > 0.1,
+          pool = this.poolAt(i, x, y);
+        if ((!misty && !pool) || !clear(x, y)) continue;
+        KINDS.forEach((kind, q) => {
+          if (count[kind] >= MOST[kind] || !(kind === 'mist' ? misty : pool)) return;
+          const lot = hash2(wx, wy, map.seed + 3151 + q);
+          if (lot > SHARE[kind]) return;
+          const list = this.spots[kind],
+            n = count[kind]++;
+          list[n] ??= { key: -1, x: 0, y: 0, lot: 0, parts: this.make(kind) };
+          const s = list[n];
+          if (s.key === i) return;
+          const p = kind === 'mist' ? { x, y } : pool!;
+          Object.assign(s, { key: i, lot: lot / SHARE[kind], ...surface(p.x, p.y) });
+          for (const part of s.parts) part.zIndex = depthKey(p.x, p.y, kind === 'mist' ? 14 : 12);
+        });
+      }
+    for (const kind of KINDS)
+      for (let k = count[kind]; k < this.spots[kind].length; k++) this.spots[kind][k].key = -1;
+  }
+  /** The pools by tile, found once: the ground under a tile does not change. */
+  private readonly pools = new Map<number, ReturnType<typeof poolOn>>();
+  private poolAt(i: number, x: number, y: number) {
+    let pool = this.pools.get(i);
+    if (pool === undefined) this.pools.set(i, (pool = poolOn(this.host.map, x, y)));
+    return pool;
+  }
+
+  /** `dt` seconds on (0: it hangs still); `near` false hides it all in the far view. */
+  update(dt: number, near: boolean, view: MarshView, now: MarshNow) {
+    if (!near && !this.shown) return;
+    if (!this.still) this.clock += dt;
+    this.since += dt || 0.016;
+    if (near && this.since >= LOOK) {
+      this.since = 0;
+      if (this.host.atlas.has(at('dragonfly')) && this.host.atlas.has('fx/glow')) this.look(view);
+    }
+    this.shown = near;
+    const { night, rain, season, wind } = now,
+      warm = season !== 'winter',
+      mist = near ? mistOf(now.hour, season) * (1 - 0.7 * rain) * (1 - 0.6 * wind.strength) : 0,
+      calls = near && warm ? 1 - 0.8 * rain : 0,
+      fly = near && warm ? ease(1 - night * 4) * ease(1 - rain * 5) : 0,
+      light = near ? ease((night - 0.45) / 0.4) * (1 - 0.6 * rain) : 0,
+      t = this.clock,
+      sway = wind.dir.x < 0 ? -1 : 1;
+    for (const s of this.spots.mist)
+      s.parts.forEach((p, k) => {
+        p.visible = s.key >= 0 && mist > 0.02;
+        if (!p.visible) return;
+        const f = (t / (24 + 14 * s.lot) + s.lot * 3 + k * 0.5) % 1;
+        p.position.set(
+          s.x + (f - 0.5) * (34 + 60 * wind.strength) * sway,
+          s.y - 4 - 5 * k + Math.sin(f * 6.28 + s.lot * 9) * 2,
+        );
+        p.scale.set(1.9 + 1.3 * s.lot, 0.55 + 0.35 * k);
+        p.alpha = 0.42 * mist * Math.sin(f * Math.PI);
+      });
+    for (const s of this.spots.rings) {
+      // a frog goes in: three rings after each other, then the water lies still again
+      const every = 5 + 6 * s.lot,
+        age = (t + s.lot * 50) % every;
+      s.parts.forEach((p, k) => {
+        const f = (age - k * 0.45) / 2.2;
+        p.visible = s.key >= 0 && calls > 0 && f > 0 && f < 1;
+        if (!p.visible) return;
+        p.position.set(s.x, s.y);
+        p.scale.set(0.12 + 0.95 * f);
+        p.alpha = 0.75 * calls * (1 - f) ** 1.4 * (1 - 0.6 * night);
+      });
+    }
+    for (const s of this.spots.flies) {
+      const [body, shade] = s.parts,
+        on = s.key >= 0 && fly > 0.02;
+      body.visible = shade.visible = on;
+      if (!on) continue;
+      const at = flightOf(s.lot, t + s.lot * 70);
+      body.position.set(s.x + at.x, s.y + at.y - 13);
+      body.rotation = at.turn;
+      // its wings shiver
+      body.scale.set(0.95 + 0.12 * Math.sin(t * 61 + s.lot * 9), 1);
+      body.alpha = fly;
+      shade.position.set(s.x + at.x + 4, s.y + at.y + 1);
+      shade.alpha = fly * 0.7;
+    }
+    for (const s of this.spots.wisps) {
+      const on = s.key >= 0 && light > 0.02,
+        a = t * (0.16 + 0.12 * s.lot) + s.lot * 40,
+        x = s.x + Math.sin(a) * 15 + Math.sin(a * 2.3) * 6,
+        y = s.y + Math.cos(a * 1.4) * 6,
+        up = 9 + 4 * Math.sin(a * 3.1),
+        // it breathes, and now and then it is almost gone
+        burn = light * (0.62 + 0.26 * Math.sin(a * 7) + 0.12 * Math.sin(a * 17)),
+        [halo, heart, gleam] = s.parts;
+      for (const p of s.parts) p.visible = on;
+      if (!on) continue;
+      halo.position.set(x, y - up);
+      heart.position.set(x, y - up);
+      gleam.position.set(x, y);
+      halo.scale.set(0.42);
+      heart.scale.set(0.2, 0.3);
+      gleam.scale.set(1.15);
+      halo.alpha = 0.75 * burn;
+      heart.alpha = Math.min(1, 1.3 * burn);
+      gleam.alpha = 0.55 * burn;
+    }
+  }
+}

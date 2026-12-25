@@ -14,6 +14,7 @@ import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
 import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
+import * as marsh from '@src/render/land/places/swamp';
 
 const ASSETS = process.env.LAND_ASSETS!;
 const read = (f: string) => PNG.sync.read(fs.readFileSync(`${ASSETS}/${f}`));
@@ -321,12 +322,15 @@ async function picture(args: string[]) {
           continue;
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
-          const palm = p.kind === 'palm';
+          const palm = p.kind === 'palm',
+            own = (marsh as Any).marshPicture?.(map, x, y, p);
           things.push({
-            key: palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`,
+            key:
+              own?.key ??
+              (palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`),
             x: x + p.ox,
             y: y + p.oy,
-            s: isTree(p.kind) && !palm ? TREE_SCALE : 1,
+            s: own ? own.scale : isTree(p.kind) && !palm ? TREE_SCALE : 1,
           });
         }
         for (const p of scatterFor(map, x, y, ctx))

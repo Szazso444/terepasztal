@@ -3990,6 +3990,18 @@ export class Game implements UiHost {
       this.camera.viewRect(),
       this.weather.wind,
     );
+    this.world.marshAir.update(
+      this.clock.speed ? dt : 0,
+      this.viewTarget === 0,
+      this.camera.viewRect(),
+      {
+        hour: this.clock.dayFraction * 24,
+        night,
+        rain: wetI,
+        season: this.season ?? 'spring',
+        wind: this.weather.wind,
+      },
+    );
     this.coat.update(dt);
     this.fog.update(
       dt,

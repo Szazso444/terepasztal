@@ -42,6 +42,9 @@ export interface PlaceSpot {
   big: number;
   mid: number;
   small: number;
+  /** the tile in the world */
+  wx: number;
+  wy: number;
   /** how many of the eight tiles round it are wood, stone (rock or mountain) and water */
   wood: number;
   stone: number;
@@ -120,14 +123,18 @@ export const PLACE_BOOKS: Readonly<Record<string, PlaceBook>> = {
 /** The level from which the high country's table holds on a hill. */
 const HIGH = 4;
 
+/** What stands tall in a drift. */
+const UPRIGHT = /^land_swamp\/(alder|willow_grey)/;
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
 export const LOW_LAND: ReadonlySet<string> = new Set(
-  Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
+  Object.values(PLACE_BOOKS)
+    .flatMap((b) => b.drifts.flatMap((d) => d.of))
+    .filter((id) => !UPRIGHT.test(id)),
 );
 
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
-  ...LOW_LAND,
+  ...Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.places.flatMap((p) => p.pieces.map((q) => q.id))),
 ]);
 
@@ -167,7 +174,9 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
 }
 
 function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
-  const s = { ...swells(x + map.originX, y + map.originY), wood: 0, stone: 0, water: 0 },
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    s = { ...swells(wx, wy), wx, wy, wood: 0, stone: 0, water: 0 },
     level = levelAt(map, x, y);
   let bank = false;
   for (let dy = -1; dy <= 1; dy++)

@@ -1,0 +1,277 @@
+{
+  "resolution": 4,
+  "frames": {
+    "land_swamp/hut": {
+      "x": 4,
+      "y": 4,
+      "w": 184,
+      "h": 247,
+      "ax": 92,
+      "ay": 187
+    },
+    "land_swamp/hut_shade": {
+      "x": 1525,
+      "y": 259,
+      "w": 228,
+      "h": 61,
+      "ax": 84,
+      "ay": 7
+    },
+    "land_swamp/walk_x": {
+      "x": 4,
+      "y": 259,
+      "w": 148,
+      "h": 107,
+      "ax": 74,
+      "ay": 58
+    },
+    "land_swamp/walk_y": {
+      "x": 1752,
+      "y": 4,
+      "w": 148,
+      "h": 107,
+      "ax": 74,
+      "ay": 58
+    },
+    "land_swamp/boat": {
+      "x": 1288,
+      "y": 4,
+      "w": 144,
+      "h": 120,
+      "ax": 72,
+      "ay": 72
+    },
+    "land_swamp/lantern": {
+      "x": 1052,
+      "y": 4,
+      "w": 72,
+      "h": 128,
+      "ax": 36,
+      "ay": 114
+    },
+    "land_swamp/lantern_shade": {
+      "x": 339,
+      "y": 374,
+      "w": 90,
+      "h": 41,
+      "ax": 10,
+      "ay": 7
+    },
+    "land_swamp/nest": {
+      "x": 752,
+      "y": 4,
+      "w": 124,
+      "h": 150,
+      "ax": 58.301886792452834,
+      "ay": 133
+    },
+    "land_swamp/nest_shade": {
+      "x": 148,
+      "y": 374,
+      "w": 123,
+      "h": 46,
+      "ax": 20.301886792452834,
+      "ay": 7
+    },
+    "land_swamp/traps": {
+      "x": 268,
+      "y": 259,
+      "w": 100,
+      "h": 97,
+      "ax": 50,
+      "ay": 70
+    },
+    "land_swamp/frog": {
+      "x": 76,
+      "y": 374,
+      "w": 64,
+      "h": 49,
+      "ax": 32,
+      "ay": 25
+    },
+    "land_swamp/otter": {
+      "x": 1000,
+      "y": 259,
+      "w": 88,
+      "h": 68,
+      "ax": 44,
+      "ay": 41
+    },
+    "land_swamp/alder": {
+      "x": 196,
+      "y": 4,
+      "w": 200,
+      "h": 242,
+      "ax": 100,
+      "ay": 212
+    },
+    "land_swamp/alder_shade": {
+      "x": 1096,
+      "y": 259,
+      "w": 224,
+      "h": 66,
+      "ax": 68,
+      "ay": 7
+    },
+    "land_swamp/deadtree_moss": {
+      "x": 568,
+      "y": 4,
+      "w": 176,
+      "h": 200,
+      "ax": 88,
+      "ay": 176
+    },
+    "land_swamp/deadtree_moss_shade": {
+      "x": 1837,
+      "y": 259,
+      "w": 185,
+      "h": 56,
+      "ax": 53,
+      "ay": 7
+    },
+    "land_swamp/cypress": {
+      "x": 404,
+      "y": 4,
+      "w": 156,
+      "h": 221,
+      "ax": 78,
+      "ay": 193
+    },
+    "land_swamp/cypress_shade": {
+      "x": 1328,
+      "y": 259,
+      "w": 189,
+      "h": 61,
+      "ax": 56,
+      "ay": 7
+    },
+    "land_swamp/willow_grey": {
+      "x": 1596,
+      "y": 4,
+      "w": 148,
+      "h": 113,
+      "ax": 74,
+      "ay": 89
+    },
+    "land_swamp/willow_grey_shade": {
+      "x": 437,
+      "y": 374,
+      "w": 147,
+      "h": 34,
+      "ax": 65,
+      "ay": 7
+    },
+    "land_swamp/reeds_belt": {
+      "x": 1132,
+      "y": 4,
+      "w": 148,
+      "h": 128,
+      "ax": 74,
+      "ay": 86
+    },
+    "land_swamp/reeds_long": {
+      "x": 884,
+      "y": 4,
+      "w": 160,
+      "h": 134,
+      "ax": 80,
+      "ay": 89
+    },
+    "land_swamp/cattail_wide": {
+      "x": 496,
+      "y": 259,
+      "w": 104,
+      "h": 91,
+      "ax": 52,
+      "ay": 68
+    },
+    "land_swamp/cattail": {
+      "x": 704,
+      "y": 259,
+      "w": 72,
+      "h": 84,
+      "ax": 36,
+      "ay": 66
+    },
+    "land_swamp/sedge": {
+      "x": 608,
+      "y": 259,
+      "w": 88,
+      "h": 85,
+      "ax": 44,
+      "ay": 60
+    },
+    "land_swamp/sedge_small": {
+      "x": 1761,
+      "y": 259,
+      "w": 68,
+      "h": 57,
+      "ax": 34,
+      "ay": 36
+    },
+    "land_swamp/iris": {
+      "x": 784,
+      "y": 259,
+      "w": 80,
+      "h": 78,
+      "ax": 40,
+      "ay": 59
+    },
+    "land_swamp/marigold": {
+      "x": 4,
+      "y": 374,
+      "w": 64,
+      "h": 56,
+      "ax": 32,
+      "ay": 37
+    },
+    "land_swamp/log_rotten": {
+      "x": 1440,
+      "y": 4,
+      "w": 148,
+      "h": 114,
+      "ax": 74,
+      "ay": 70
+    },
+    "land_swamp/stump_fungi": {
+      "x": 160,
+      "y": 259,
+      "w": 100,
+      "h": 99,
+      "ax": 50,
+      "ay": 72
+    },
+    "land_swamp/roots": {
+      "x": 376,
+      "y": 259,
+      "w": 112,
+      "h": 95,
+      "ax": 56,
+      "ay": 62
+    },
+    "land_swamp/duckweed": {
+      "x": 872,
+      "y": 259,
+      "w": 120,
+      "h": 77,
+      "ax": 60,
+      "ay": 40
+    },
+    "land_swamp/dragonfly": {
+      "x": 279,
+      "y": 374,
+      "w": 52,
+      "h": 43,
+      "ax": 26,
+      "ay": 20
+    },
+    "land_swamp/dragonfly_shade": {
+      "x": 592,
+      "y": 374,
+      "w": 43,
+      "h": 24,
+      "ax": 19,
+      "ay": 7
+    }
+  }
+}

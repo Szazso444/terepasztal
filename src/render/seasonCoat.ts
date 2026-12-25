@@ -74,6 +74,12 @@ const PLANTS: readonly [Coat, RegExp][] = [
     'flower',
     /^(flowers|heather|alpine|anemones|bluebells|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|oxeyes|poppies)/,
   ],
+  // the marsh's own (tools/land-sprites.mjs swamp)
+  ['leaf', /^(alder|cypress)/],
+  ['gone', /^(duckweed|frog|dragonfly)/],
+  ['grass', /^(cattail|sedge)/],
+  ['flower', /^(iris|marigold)/],
+  ['stone', /^(roots|nest|boat|traps|lantern|hut|walk_)/],
   [
     'stone',
     /^(boulder|rock|coal|log|stump|deadtree|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
