@@ -226,9 +226,11 @@ const WILD: readonly Place[] = [
   },
 ];
 
+/** Nothing grows in the bed of a wash. */
 const drift = (names: readonly string[], more: Omit<Drift, 'of'>): Drift => ({
   of: names.map((n) => `land_mesa/${n}`),
   ...more,
+  where: (s) => (s.wash ? 0 : (more.where?.(s) ?? 1)),
 });
 
 export const MESA_PLACES: PlaceBook = {
@@ -276,17 +278,25 @@ export const MESA_PLACES: PlaceBook = {
     }),
     drift(['saguaro', 'saguaro_old', 'saguaro_young'], {
       mixed: true,
-      across: 9,
-      land: 0.09,
-      thick: 1.3,
+      across: 7,
+      land: 0.2,
+      thick: 1.2,
       size: [0.75, 1.1],
-      where: (s) => 0.8 - s.form,
+      where: (s) => 0.95 - s.form,
     }),
     drift(['prickly_pear', 'yucca', 'barrel_cacti'], {
       across: 5,
-      land: 0.09,
-      thick: 2,
+      land: 0.14,
+      thick: 1.8,
       size: [0.75, 1.05],
+    }),
+    // loose tufts between the stands, in twos and threes
+    drift(['bunchgrass', 'bunchgrass_small', 'sagebrush_small', 'bunchgrass_small'], {
+      mixed: true,
+      across: 3.5,
+      land: 0.34,
+      thick: 1.3,
+      size: [0.6, 1],
     }),
     drift(['red_stones'], { across: 6, land: 0.05, thick: 2, size: [0.55, 1] }),
   ],

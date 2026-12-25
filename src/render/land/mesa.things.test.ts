@@ -1,7 +1,9 @@
 import { Matrix } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import atlas from '../../../public/assets/land_mesa.json';
+import { levelAt } from '../../world/elevation';
 import { generateMap } from '../../world/mapgen';
+import { mesaSeed, washAt } from '../../world/mesa';
 import { Biome, climateAtIndex } from '../../world/tiles';
 import type { BankContext } from '../riverBank';
 import { coatOf } from '../seasonCoat';
@@ -49,6 +51,18 @@ describe('what stands in the red country', () => {
         shadows = placesFor(map, x, y, open).filter((p) => p.shadow);
       if (shadows.length) expect(shadows.length).toBe(shown.length);
     }
+  });
+
+  it('leaves the bed of a dry wash bare', () => {
+    let beds = 0;
+    for (const [x, y] of red) {
+      if (levelAt(map, x, y) || !washAt(x + map.originX, y + map.originY, mesaSeed(map.seed)))
+        continue;
+      beds++;
+      // only the shadow of what the map itself set there
+      expect(placesFor(map, x, y, open).filter((p) => !p.shadow)).toEqual([]);
+    }
+    expect(beds).toBeGreaterThan(5);
   });
 
   it('keeps together what belongs together: the first pieces of a place have room', () => {

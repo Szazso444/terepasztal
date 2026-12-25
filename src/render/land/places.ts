@@ -21,6 +21,7 @@ import {
   type PropInstance,
   type PropKind,
 } from '../../world/tiles';
+import { mesaSeed, washAt } from '../../world/mesa';
 import { isTree } from '../assetScale';
 import type { BankContext } from '../riverBank';
 import type { IslePiece } from '../isle';
@@ -53,6 +54,8 @@ export interface PlaceSpot {
   /** the foot of a wall: two tiles off toward -x (toward -y) the land stands higher */
   wallX: boolean;
   wallY: boolean;
+  /** the bed of a dry wash */
+  wash: boolean;
 }
 
 /** Plants (or stones) of a few kinds that stand together. */
@@ -176,6 +179,15 @@ export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefine
     : BOOKS[climate];
 }
 
+/** Whether the dry wash of the red country runs through tile (x, y) (world/mesa.ts). */
+function inWash(map: GameMap, x: number, y: number) {
+  return (
+    climateAtIndex(map, y * map.w + x) === Biome.Mesa &&
+    levelAt(map, x, y) === 0 &&
+    washAt(x + map.originX, y + map.originY, mesaSeed(map.seed))
+  );
+}
+
 function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
   const s = { ...swells(x + map.originX, y + map.originY), wood: 0, stone: 0, water: 0 },
     level = levelAt(map, x, y);
@@ -191,7 +203,7 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
     }
   const wall = (dx: number, dy: number) =>
     inside(map, x + dx, y + dy) && levelAt(map, x + dx, y + dy) - level > 1;
-  return { ...s, level, bank, wallX: wall(-2, 0), wallY: wall(0, -2) };
+  return { ...s, level, bank, wallX: wall(-2, 0), wallY: wall(0, -2), wash: inWash(map, x, y) };
 }
 
 /** What is known of a map's places by tile: the place whose middle it is, or null. */
@@ -236,7 +248,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   if (roll(1) < book.empty) return null;
   const s = spotOf(map, x, y);
   // none on the edge of a level: a hut would hang over it
-  if (s.bank) return null;
+  if (s.bank || s.wash) return null;
   const fit = book.places.filter((p) => p.fits(s) && hasRoom(map, x, y, p));
   let r = roll(2) * fit.reduce((sum, p) => sum + p.weight, 0);
   const place = fit.find((p) => (r -= p.weight) < 0);
@@ -280,7 +292,7 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
       py = y + q.y,
       tx = Math.round(px),
       ty = Math.round(py);
-    if (!bookAt(map, tx, ty) || levelAt(map, tx, ty) !== level) return false;
+    if (!bookAt(map, tx, ty) || inWash(map, tx, ty) || levelAt(map, tx, ty) !== level) return false;
     return (map.props.get(ty * map.w + tx) ?? []).every(
       (o) =>
         lonely(map, tx, ty, o) ||
@@ -328,8 +340,10 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
   for (let dy = -REACH; dy <= REACH; dy++)
     for (let dx = -REACH; dx <= REACH; dx++)
       if (inside(map, x + dx, y + dy)) near.push(...(placeAt(map, x + dx, y + dy) ?? []));
+  const s = spotOf(map, x, y);
   for (const p of near)
-    if (Math.round(p.x) === x && Math.round(p.y) === y)
+    // a wash that runs carries off what stands in it
+    if (!s.wash && Math.round(p.x) === x && Math.round(p.y) === y)
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
   // the shadow of what the map set there, where the land has a picture of its own for it
   for (const p of props) {
@@ -347,8 +361,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
-  const s = spotOf(map, x, y),
-    wx = x + map.originX,
+  const wx = x + map.originX,
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
     taken = [...near];
