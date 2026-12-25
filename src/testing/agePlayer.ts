@@ -293,6 +293,9 @@ export class AgePlayer extends ObedientPlayer {
     return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
   }
 
+  /** Places where track went down and the station still did not fit: not tried again as things stand. */
+  private readonly noFit = new Set<string>();
+
   /** A station at `t`, with a piece of track laid beside it when none is there. */
   private stationAt(id: string, t: Tile, cost: Cost): Station | null {
     const b = this.w.builder;
@@ -306,6 +309,8 @@ export class AgePlayer extends ObedientPlayer {
     }
     // only a station that lacks nothing but its track is worth laying some for, and only with
     // the price of both in store
+    const tried = [id, k(t), b.stations.length].join();
+    if (this.noFit.has(tried)) return null;
     const both = { ...cost };
     for (const [g, v] of Object.entries(pieceCost('straight', 'narrow')))
       both[g] = (both[g] ?? 0) + v;
@@ -331,11 +336,13 @@ export class AgePlayer extends ObedientPlayer {
               return s;
             }
             b.removeTrack(n.x, n.y);
+            this.noFit.add(tried);
             return null;
           }
           b.removeTrack(n.x, n.y);
         }
     }
+    this.noFit.add(tried);
     return null;
   }
 
