@@ -456,6 +456,39 @@ async function picture(args: string[]) {
       if (q.key.startsWith('dressing/') && frame(q.key))
         draw('dressing/shadow_soft', { ...q, s: frame(q.key).w / frame('dressing/shadow_soft').w });
     }
+    if (o.area) {
+      // how much is drawn, in views: every picture's whole frame, as the graphics card fills it
+      const sum: Record<string, number[]> = {};
+      const count = (q: Thing, key: string) => {
+        const f = frame(key);
+        if (!f) return;
+        const k = q.s / f.res,
+          l = (q.x - q.y) * 32 - x0 - (q.flip ? f.w - f.ax : f.ax) * k,
+          t = (q.x + q.y) * 16 - up(q.x, q.y) - y0 - f.ay * k,
+          area =
+            Math.max(0, Math.min(vw, l + f.w * k) - Math.max(0, l)) *
+            Math.max(0, Math.min(vh, t + f.h * k) - Math.max(0, t));
+        if (!area) return;
+        const kind = key.endsWith('_shade')
+            ? 'shade'
+            : (/land_under.(pool|collar|skirt|uncut)/.exec(key)?.[1] ??
+              (/(oak|beech|birch|maple|tree|poplar|pine)/.test(key) ? 'trees' : key.split('/')[0])),
+          e = (sum[kind] ??= [0, 0]);
+        e[0]++;
+        e[1] += area / (vw * vh);
+      };
+      for (const q of things) {
+        count(q, q.key);
+        if (!/land_under|lime|_forest.(oak|beech|birch|maple)/.test(q.key))
+          count(q, `${q.key}_shade`);
+      }
+      let all = 0;
+      for (const [kind, [n, v]] of Object.entries(sum).sort((a, b) => b[1][1] - a[1][1])) {
+        console.log(kind.padEnd(14), n, v.toFixed(3));
+        all += v;
+      }
+      console.log('all', all.toFixed(3));
+    }
     things.sort((a, b) => Number(!!b.flat) - Number(!!a.flat) || a.x + a.y - b.x - b.y);
     for (const q of things) draw(q.key, q);
   }
