@@ -10,6 +10,7 @@ import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex, type GameMap, type PropInstance } from '../../world/tiles';
 import { setOwnTint } from '../atmosphere';
 import { swells } from './ground';
+import { wetAt } from './taiga';
 import { isTree } from '../assetScale';
 import type { BankContext } from '../riverBank';
 import { placeAt, placesFor } from './places';
@@ -40,7 +41,8 @@ export function hidesAt(map: GameMap, x: number, y: number) {
   const i = y * map.w + x;
   let hides = known.get(i);
   if (hides === undefined) {
-    hides = false;
+    // nor does one stand in a pool
+    hides = wetAt(x + map.originX, y + map.originY);
     for (const [dx, dy] of [
       [0, 0],
       [1, 0],
@@ -170,7 +172,7 @@ export class ColdAir {
           this.set(this.huts[huts++], y * map.w + x, surface(x, y));
         }
         if (wisps < MAX_WISPS && mistAt(map, x, y) && clear(x, y)) {
-          this.spots(this.wisps, wisps + 1, 3, 'fx/glow');
+          this.spots(this.wisps, wisps + 1, 3, 'land_taiga/mist');
           this.set(this.wisps[wisps++], y * map.w + x, surface(x, y));
         }
       }
@@ -231,8 +233,8 @@ export class ColdAir {
           m.x + (t - 0.5) * (30 + 50 * force) * (dx < 0 ? -1 : 1),
           m.y - 6 + (k - 1) * 6 + Math.sin(t * 4 + m.phase) * 2,
         );
-        s.scale.set(1.7 + 0.5 * k + 0.5 * t, 0.42 + 0.1 * k);
-        s.alpha = 0.3 * fade;
+        s.scale.set(0.9 + 0.25 * k + 0.3 * t, 0.7 + 0.15 * k);
+        s.alpha = 0.5 * fade;
       }
   }
 }

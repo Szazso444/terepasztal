@@ -286,6 +286,22 @@ export function troddenOf(group, id, { paths, dark = [], size }) {
   return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
 }
 
+/** A wisp of mist `wide` x `high` world px: cool white, thick in its middle, with no edge anywhere. */
+export function mistOf(group, id, [wide, high]) {
+  const w = wide * RESOLUTION,
+    h = high * RESOLUTION,
+    png = new PNG({ width: w, height: h });
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w - 0.5,
+        v = (y + 0.5) / h - 0.5,
+        fade = Math.max(0, 1 - 4 * (u * u + v * v)) ** 1.8,
+        thick = 0.55 + 0.45 * noise(x, y * 2.6, 34, 23) + 0.25 * (noise(x, y * 2.6, 13, 29) - 0.5);
+      png.data.set([206, 218, 224, Math.round(200 * fade * thick)], (y * w + x) * 4);
+    }
+  return { key: `${group}/${id}`, png, ax: w / 2, ay: h / 2 };
+}
+
 /** The biomes that have a folder of their own. */
 export const biomes = (source = 'assets/source') =>
   readdirSync(source)
@@ -304,6 +320,7 @@ export function run(
       legs = {},
       variants = {},
       trodden = {},
+      mist = {},
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const items = sheets.flatMap(({ file, cells, boxes, pieces }) => {
     if (!boxes) return framesOf(join(dir, file), cells, pieces, group, biome);
@@ -325,6 +342,7 @@ export function run(
     );
   for (const [id, of] of Object.entries(variants)) items.push(...variantOf(items, group, id, of));
   for (const [id, of] of Object.entries(trodden)) items.push(troddenOf(group, id, of));
+  for (const [id, size] of Object.entries(mist)) items.push(mistOf(group, id, size));
   const { sheet, frames } = packFrames(items, 2048),
     text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
     png = join(assets, `${group}.png`),
