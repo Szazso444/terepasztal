@@ -399,7 +399,7 @@ export const forest: LandBook = (season) => {
         fray: 1.4,
         lies: (s) => {
           const open = 1 - s.glade * 1.05 - s.wood * 1.35 - s.stone * 0.5 - s.marsh - s.water,
-            glade = s.form * 0.9 + s.mid * 0.5 + out(s) * 0.62 - s.wood * 3 - 0.5;
+            glade = s.form * 0.9 + s.mid * 0.5 + out(s) * 0.52 - s.wood * 3 - 0.5;
           return (
             Math.max(open * 2.2 - 0.46, abroad(s) * 3.2 - 0.4, glade) +
             s.small * 0.35 -

@@ -5,7 +5,14 @@
  * A function of the world's position alone, and picture only: the map's trees stay what they are.
  */
 import { hash2 } from '../../engine/rng';
-import type { PropInstance, PropKind } from '../../world/tiles';
+import {
+  Biome,
+  Terrain,
+  climateAtIndex,
+  type GameMap,
+  type PropInstance,
+  type PropKind,
+} from '../../world/tiles';
 import { surfaceNoise } from '../terrainMaterials';
 
 export type Wood = 'oak' | 'birch' | 'beech' | 'mixed';
@@ -118,4 +125,16 @@ export function woodland(wx: number, wy: number, p: PropInstance, behind = false
   if (p.kind === 'boulder')
     return { ...plain, kind: p.kind, key: 'land_forest/moss_stones', size: 0.8 + 0.4 * roll(3) };
   return { ...plain, kind: p.kind, key: `props/${p.kind}_${p.variant}` };
+}
+
+/** The countries whose woods are these. A forest country has them on its open ground too. */
+const WOODED: ReadonlySet<number> = new Set([Biome.Plains, Biome.Mountain, Biome.Ocean]);
+/** What `p` on map tile (x, y) looks like in a wood, or null where the map's own picture stays. */
+export function woodlandAt(map: GameMap, x: number, y: number, p: PropInstance): Grown | null {
+  const i = y * map.w + x,
+    climate: number = climateAtIndex(map, i);
+  if (climate !== Biome.Forest && !(map.terrain[i] === Terrain.Forest && WOODED.has(climate)))
+    return null;
+  const behind = x + 1 < map.w && map.terrain[i + map.w + 1] === Terrain.Forest;
+  return woodland(x + map.originX, y + map.originY, p, behind);
 }

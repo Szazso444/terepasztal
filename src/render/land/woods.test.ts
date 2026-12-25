@@ -39,12 +39,14 @@ describe('the woods', () => {
       const x = (i % map.w) + map.originX,
         y = Math.floor(i / map.w) + map.originY;
       for (const p of list) {
-        const { kind, key } = woodland(x, y, p);
+        const grown = woodland(x, y, p),
+          { kind, key } = grown;
         expect(frames, key).toHaveProperty([key]);
-        expect(woodland(x, y, p)).toEqual({ kind, key });
+        expect(woodland(x, y, p)).toEqual(grown);
         expect(isTree(kind)).toBe(isTree(p.kind));
-        if (!isTree(p.kind)) expect(key).toBe(`props/${p.kind}_${p.variant}`);
-        else trees++;
+        if (!isTree(p.kind) && p.kind !== 'bush' && p.kind !== 'boulder')
+          expect(key).toBe(`props/${p.kind}_${p.variant}`);
+        if (isTree(p.kind)) trees++;
       }
     }
     expect(trees).toBeGreaterThan(50);

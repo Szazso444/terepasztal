@@ -3,13 +3,31 @@
  * shrubs under their edge, young trees and fern a little further, single ones beyond. Each wood
  * (woods.ts) has plants of its own.
  */
-import type { PlaceBook, PlaceSpot } from '../places';
+import type { Drift, PlaceBook, PlaceSpot } from '../places';
 import { woodAt, type Wood } from '../woods';
 
 const own = (name: string) => `land_forest/${name}`;
 const inWood = (s: PlaceSpot, ...of: Wood[]) => of.includes(woodAt(s.wx, s.wy));
 /** 1 under the edge of a wood, to 0 some three tiles out. */
 const edge = (s: PlaceSpot) => Math.min(1, s.grove * 3.4 + (s.wood ? 0.25 : 0));
+
+/** The mantle of a wood out on the grass of another country: bushes and young trees, lower outward. */
+export const WOOD_MANTLE: Drift = {
+  of: [
+    own('shrub_haw'),
+    own('shrub_bramble_b'),
+    own('shrub_hazel'),
+    own('maple_b'),
+    own('shrub_bramble'),
+    own('shrub_hazel_b'),
+  ],
+  mixed: true,
+  across: 3,
+  land: 0.5,
+  thick: 5,
+  size: [0.5, 1.15],
+  where: (s) => (s.wood ? 1 : Math.max(0, s.grove * 3 - 0.15)),
+};
 
 export const FOREST_PLACES: PlaceBook = {
   apart: 3,
@@ -81,7 +99,11 @@ export const FOREST_PLACES: PlaceBook = {
         { id: own('bracken'), x: -0.75, y: 0.35 },
         { id: own('stump_moss'), x: -0.95, y: -0.55 },
         { id: own('bracken_rust'), x: 0.3, y: -0.7, scale: 0.9 },
-        { id: own('maple_young'), x: 0.95, y: -0.6, scale: 0.8, odds: 0.7 },
+        { id: own('shrub_hazel'), x: 0.62, y: -0.62, scale: 1.15 },
+        { id: own('shrub_bramble_b'), x: 0.98, y: -0.35, scale: 0.8 },
+        { id: own('shrub_haw_b'), x: 0.95, y: -0.85, scale: 0.75 },
+        { id: own('maple_b'), x: 1.2, y: -0.75, scale: 0.95, odds: 0.7 },
+        { id: own('bracken_b'), x: -0.35, y: 0.62, scale: 0.7 },
       ],
     },
     {
@@ -107,7 +129,9 @@ export const FOREST_PLACES: PlaceBook = {
         { id: own('leaf_drift'), x: -0.5, y: 0.35 },
         { id: own('leaf_drift'), x: 0.6, y: 0.05, scale: 0.8, flip: true },
         { id: own('mushrooms'), x: -0.15, y: 0.55 },
-        { id: own('shrub_haw'), x: 0.75, y: -0.75, odds: 0.6 },
+        { id: own('shrub_haw'), x: -0.75, y: -0.35, scale: 0.9 },
+        { id: own('shrub_hazel_b'), x: -0.95, y: 0, scale: 0.7 },
+        { id: own('shrub_bramble'), x: -0.62, y: -0.75, scale: 0.8 },
       ],
     },
     {
@@ -117,8 +141,8 @@ export const FOREST_PLACES: PlaceBook = {
       pieces: [
         { id: own('birch_group'), x: 0, y: 0, scale: 1.45 },
         { id: own('birch_group'), x: -0.75, y: 0.35, scale: 1.15, flip: true },
-        { id: 'props/birch_1', x: 0.45, y: 0.6, scale: 1.2, odds: 0.7 },
-        { id: 'banks/boulder_moss', x: 0.5, y: 0.05 },
+        { id: own('birch_b'), x: 0.45, y: 0.6, scale: 1.2, odds: 0.7 },
+        { id: own('moss_stones'), x: 0.5, y: 0.05 },
         { id: 'banks/grass_tall', x: -0.15, y: 0.6 },
         { id: own('bracken_rust'), x: 0.75, y: -0.45, scale: 0.85 },
       ],
@@ -156,73 +180,102 @@ export const FOREST_PLACES: PlaceBook = {
       fits: () => true,
       pieces: [
         { id: own('moss_stones'), x: 0, y: 0, scale: 1.3 },
-        { id: 'banks/boulder_moss', x: 0.6, y: -0.2, scale: 1.2 },
+        { id: own('moss_stones'), x: 0.6, y: -0.2, scale: 1.2 },
         { id: own('bracken'), x: -0.55, y: 0.35 },
         { id: own('garlic'), x: 0.3, y: 0.55 },
-        { id: 'banks/boulder_moss', x: -0.45, y: -0.55 },
+        { id: own('moss_stones'), x: -0.45, y: -0.55 },
         { id: own('shrub_hazel'), x: 0.1, y: -0.75 },
       ],
     },
   ],
   drifts: [
     {
-      // the edge of a wood: shrubs, close under it
-      of: [own('shrub_hazel'), own('shrub_haw'), own('shrub_elder'), own('shrub_bramble')],
+      // thickets, close under a wood: few, uneven, of all sizes, grown into each other
+      of: [
+        own('shrub_hazel'),
+        own('shrub_bramble'),
+        own('shrub_haw'),
+        own('shrub_elder'),
+        own('shrub_hazel_b'),
+        own('shrub_bramble_b'),
+        own('shrub_haw_b'),
+      ],
       mixed: true,
-      across: 3.5,
-      land: 0.5,
-      thick: 2.6,
-      size: [0.75, 1.15],
-      where: (s) => edge(s) * (s.wood ? 1 : 0.45) + 0.14,
-    },
-    {
-      // young trees, thinning out into the open
-      of: [own('maple_young'), 'props/birch_1', own('birch_group'), 'props/beech_0'],
-      mixed: true,
-      across: 4,
-      land: 0.5,
-      thick: 1.8,
-      size: [0.75, 1.2],
-      where: (s) => 0.34 + edge(s) * 0.66,
-    },
-    {
-      of: [own('bracken'), own('bracken_rust'), own('bracken'), 'banks/ferns'],
-      // a bed of them: joined in its heart, of three sizes, single plants at its rim
-      across: 5,
+      across: 2.7,
       land: 0.3,
       thick: 6,
       size: [0.5, 1.2],
-      where: (s) => (0.75 + edge(s)) * (inWood(s, 'beech') ? 0.15 : 0.9) - s.form * 0.4,
+      where: (s) => (s.wood ? 1 : edge(s) * 0.6),
     },
     {
-      of: [own('garlic'), 'banks/anemones', 'banks/bluebells', 'banks/foxgloves'],
-      across: 6,
-      land: 0.09,
-      thick: 6,
-      size: [0.5, 1.15],
-      where: (s) => 0.6 - s.form,
-    },
-    {
-      of: [own('leaf_drift')],
-      across: 4,
-      land: 0.08,
-      thick: 2,
-      size: [0.6, 1.1],
-      where: (s) => (inWood(s, 'beech') ? 1 : inWood(s, 'oak') ? 0.4 : 0) * (0.4 + edge(s)),
+      // the mantle toward another country: bramble, bushes and young trees, higher inward
+      of: [
+        own('shrub_bramble_b'),
+        own('shrub_haw'),
+        own('shrub_hazel'),
+        own('maple_b'),
+        own('shrub_bramble'),
+        own('shrub_haw_b'),
+        own('birch_c'),
+      ],
+      mixed: true,
+      across: 3,
+      land: 0.6,
+      thick: 4,
+      size: [0.45, 1.05],
+      where: (s) => (s.deep || s.water ? 0 : 0.85),
     },
     {
       of: ['banks/grass_tall'],
-      across: 6,
+      across: 4,
+      land: 0.5,
+      thick: 3,
+      size: [0.6, 1.1],
+      where: (s) => (s.deep ? (inWood(s, 'birch') ? 0.35 : 0) : 0.8),
+    },
+    {
+      // young trees where a wood seeds itself out
+      of: [own('maple_young'), own('birch_b'), own('birch_c'), own('maple_b'), own('beech_b')],
+      mixed: true,
+      across: 4,
+      land: 0.3,
+      thick: 2,
+      size: [0.6, 1.2],
+      where: (s) => 0.07 + edge(s) * 0.8,
+    },
+    {
+      // a bed of them: joined in its heart, of three sizes, single plants at its rim
+      of: [own('bracken'), own('bracken_b'), own('bracken_rust'), 'banks/ferns'],
+      across: 4,
       land: 0.24,
-      thick: 3.4,
-      where: (s) => (inWood(s, 'birch') ? 1 : 0),
+      thick: 7,
+      size: [0.45, 1.2],
+      where: (s) => (0.15 + edge(s)) * (inWood(s, 'beech') ? 0.4 : 1) - s.form * 0.3,
+    },
+    {
+      of: [own('garlic'), own('garlic_b'), own('garlic_c')],
+      mixed: true,
+      across: 5,
+      land: 0.07,
+      thick: 8,
+      size: [0.45, 1.2],
+      where: (s) => 0.3 + edge(s) - s.form,
+    },
+    {
+      of: ['banks/anemones', 'banks/bluebells', 'banks/foxgloves'],
+      across: 5,
+      land: 0.09,
+      thick: 5,
+      size: [0.6, 1.15],
+      where: (s) => 0.75 - s.form,
     },
     {
       of: ['banks/bilberry', 'banks/raspberry'],
       across: 6,
       land: 0.12,
       thick: 3.4,
-      where: (s) => 0.3 + edge(s),
+      size: [0.55, 1.1],
+      where: (s) => edge(s),
     },
     {
       // what an old wood leaves lying
@@ -232,14 +285,14 @@ export const FOREST_PLACES: PlaceBook = {
         own('log_ivy'),
         own('mushrooms'),
         own('roots'),
-        'banks/boulder_moss',
+        own('mushrooms'),
       ],
       mixed: true,
       across: 4,
-      land: 0.4,
-      thick: 1.2,
-      size: [0.75, 1.05],
-      where: (s) => (s.stone ? 1 : 0.25 + 0.7 * edge(s)),
+      land: 0.32,
+      thick: 1.1,
+      size: [0.6, 1.1],
+      where: (s) => (s.stone ? 1 : 0.1 + 0.8 * edge(s)),
     },
   ],
 };

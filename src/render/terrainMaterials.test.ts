@@ -20,6 +20,7 @@ import {
   driftShare,
   openDrift,
   paintedWater,
+  plainTile,
   surfaceBlend,
   surfaceColor,
   surfaceLocation,
@@ -589,5 +590,32 @@ describe('the wander of the borders between materials', () => {
         expect(ox - sx, `row ${y}`).toBeCloseTo(swell[0] + drift[0], 9);
       }
     }
+  });
+});
+
+describe('a tile of one ground all through', () => {
+  it('is blended of nothing else at any point, and most of open country is such', () => {
+    const m = emptyMap(4242, 40, 40, Terrain.Grass);
+    // a lake, a wood and some hills: the borders of all three wander
+    for (let y = 0; y < 40; y++)
+      for (let x = 0; x < 40; x++)
+        if (Math.hypot(x - 6, y - 8) < 4) m.terrain[y * 40 + x] = Terrain.Water;
+        else if (Math.hypot(x - 30, y - 30) < 5) m.terrain[y * 40 + x] = Terrain.Forest;
+        else if (x > 34 && y < 4) m.terrain[y * 40 + x] = Terrain.Rock;
+    const blend = new Array<number>(BLEND_SIZE);
+    let plain = 0;
+    for (let y = 0; y < 40; y++)
+      for (let x = 0; x < 40; x++) {
+        const own = plainTile(m, x, y);
+        if (own < 0) continue;
+        plain++;
+        for (let k = 0; k < 40; k++) {
+          const px = x - 0.499 + ((k * 0.618) % 1) * 0.998,
+            py = y - 0.499 + ((k + 0.5) / 40) * 0.998;
+          expect(paintedWater(m, px, py, false, blend, 2)).toBe(0);
+          for (let s = 0; s < SLOTS; s++) if (blend[SLOT_WEIGHT + s]) expect(blend[s]).toBe(own);
+        }
+      }
+    expect(plain).toBeGreaterThan(400);
   });
 });
