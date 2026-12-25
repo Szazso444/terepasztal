@@ -128,19 +128,17 @@ export function woodland(wx: number, wy: number, p: PropInstance, behind = false
 }
 
 /**
- * Whether small thing `p` of the map's on tile (x, y) is left out of the picture: a sawn stump at the
- * very edge of a wood, where it stood out over whatever animal or bush was before it.
+ * Whether small thing `p` of the map's on tile (x, y) is left out of the picture: a sawn stump where a
+ * wood ends, on either side of its edge. Deer graze there, and one behind a deer sat on its head.
  */
 export function atRim(map: GameMap, x: number, y: number, p: PropInstance) {
-  if (p.kind !== 'stump' || map.terrain[y * map.w + x] !== Terrain.Forest) return false;
-  return [
-    [1, 0],
-    [0, 1],
-    [1, 1],
-  ].some(
-    ([dx, dy]) =>
-      x + dx < map.w && y + dy < map.h && map.terrain[(y + dy) * map.w + x + dx] !== Terrain.Forest,
-  );
+  if (p.kind !== 'stump') return false;
+  const wood = (a: number, b: number) => map.terrain[b * map.w + a] === Terrain.Forest,
+    here = wood(x, y);
+  for (let b = Math.max(0, y - 1); b <= Math.min(map.h - 1, y + 1); b++)
+    for (let a = Math.max(0, x - 1); a <= Math.min(map.w - 1, x + 1); a++)
+      if (wood(a, b) !== here) return true;
+  return false;
 }
 /** The countries whose woods are these. A forest country has them on its open ground too. */
 const WOODED: ReadonlySet<number> = new Set([Biome.Plains, Biome.Mountain, Biome.Ocean]);
