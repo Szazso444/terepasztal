@@ -113,6 +113,25 @@ describe('planLevels', () => {
       }
   });
 
+  it('leaves nothing in view more than a level short, at any zoom and on any move', () => {
+    const all = pictures(352);
+    forAll(
+      path,
+      (gazes) => {
+        for (const gaze of gazes) {
+          const wishes = planLevels(all, gaze);
+          all.forEach((p, i) => {
+            if (inView(p, gaze))
+              expect(wishes[i].level).toBeLessThanOrEqual(
+                Math.min(VIEW_CAP, neededLevel(gaze.scale, p) + 1),
+              );
+          });
+        }
+      },
+      { shrink: (gazes) => shrinkArray(gazes), seeds: SEEDS.slice(0, 20) },
+    );
+  });
+
   it('keeps every picture: none is planned coarser than the floor', () => {
     for (const size of [160, 352, 480]) {
       const all = pictures(size),
@@ -121,7 +140,8 @@ describe('planLevels', () => {
         expect(w.level).toBeLessThanOrEqual(floor);
     }
     expect(floorLevel(400, 520, 468)).toBe(VIEW_CAP);
-    expect(floorLevel(1936, 520, 468)).toBe(VIEW_CAP + 1);
+    expect(floorLevel(1024, 520, 468)).toBe(VIEW_CAP + 1);
+    expect(floorLevel(1936, 520, 468)).toBe(VIEW_CAP + 2);
   });
 
   it('holds, where the budget allows, what the next zoom step in and out would read', () => {

@@ -34,9 +34,9 @@ export function groundCard(renderer: GroundRenderer): GroundCard | null {
 }
 
 /** Restores put on the card in one frame, at most: each is an upload of a megabyte. */
-export const RESTORES_A_FRAME = 6;
+export const RESTORES_A_FRAME = 8;
 /** Copies being unpacked or waiting for their frame, at most. */
-const IN_FLIGHT = 12;
+const IN_FLIGHT = 24;
 /** Cuts in one frame, at most: copies the card makes within itself. */
 const CUTS_A_FRAME = 48;
 /** How long a picture stays finer than planned before it is cut down (ms). */
@@ -129,7 +129,8 @@ export class GroundDetail {
     if (!this.card || !this.gaze) return;
     this.plan();
     if (entry.wish.level > 0) this.cut(entry, entry.wish.level);
-    this.makeRoom(0, CUTS_A_FRAME);
+    // as many cuts as it takes: it is one picture's worth, and the budget is never passed
+    this.makeRoom(0, Infinity);
   }
 
   /** Every picture is gone, as after a lost context. */
@@ -234,14 +235,17 @@ export class GroundDetail {
     e.level = level;
   }
 
-  /** Cut pictures finer than planned, the farthest first, until `bytes` more fit the budget. */
+  /** Cut pictures finer than planned, those that give most first, until `bytes` more fit. */
   private makeRoom(bytes: number, cuts: number) {
     if (this.held + bytes <= this.budget) return 0;
+    const excess = (e: Entry) =>
+      levelBytes(e.width, e.height, e.level) - levelBytes(e.width, e.height, e.wish.level);
     const spare = [...this.entries.values()]
       .filter((e) => e.level < e.wish.level)
-      .sort((a, b) => b.wish.rank - a.wish.rank);
+      .map((e) => ({ e, bytes: excess(e) }))
+      .sort((a, b) => b.bytes - a.bytes);
     let done = 0;
-    for (const e of spare) {
+    for (const { e } of spare) {
       if (done >= cuts || this.held + bytes <= this.budget) break;
       this.cut(e, e.wish.level);
       done++;

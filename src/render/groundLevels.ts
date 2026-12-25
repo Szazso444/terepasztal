@@ -11,14 +11,26 @@ import { wantedArea, type Rect } from '../engine/residency';
 export const BUDGET = 200 * 1024 * 1024;
 /** The coarsest level a chunk in view is cut to: up to here both sides halve without a remainder. */
 export const VIEW_CAP = 2;
-/** The level every chunk keeps: never a missing picture. */
-const FLOOR = 3;
-/** What the floor may take when it is one level finer, as on a small map. */
-const SMALL_MAP_BYTES = 48 * 1024 * 1024;
+/**
+ * The level every chunk keeps, never a missing picture: the finest of these that takes no more than
+ * its bytes for the whole map, else the last. A small map keeps its pictures finer; a big one
+ * leaves the budget to the view and what is coming into it.
+ */
+const FLOORS = [
+  { level: VIEW_CAP, bytes: 48 * 1024 * 1024 },
+  { level: 3, bytes: 24 * 1024 * 1024 },
+];
+const BIG_MAP_FLOOR = 4;
 /** The least reach past the view, in screen pixels, that is kept ready for a pan. */
 const PAN_MARGIN = 256;
+/** The reach past the view that goes before anything else around it, in screen pixels. */
+const EDGE_MARGIN = 64;
+/** How far ahead of the camera's movement that edge reaches (seconds). */
+const LEAD_S = 0.2;
 /** How much wider the view of the next zoom step out is. */
 const NEXT_STEP_OUT = 1.5;
+/** How much of the ground about the view that step may show: it goes out about the pointer. */
+const STEP_OUT_REACH = 2;
 
 /** A picture and its place in the world; one texel is one world pixel. */
 export interface Picture {
@@ -62,7 +74,8 @@ export function neededLevel(scale: number, { width, height }: Picture): number {
 
 /** The level every one of `count` pictures of this size keeps. */
 export function floorLevel(count: number, width: number, height: number): number {
-  return count * levelBytes(width, height, VIEW_CAP) <= SMALL_MAP_BYTES ? VIEW_CAP : FLOOR;
+  const fits = FLOORS.find((f) => count * levelBytes(width, height, f.level) <= f.bytes);
+  return fits?.level ?? BIG_MAP_FLOOR;
 }
 
 const overlaps = (p: Picture, r: Rect) =>
@@ -83,9 +96,10 @@ export interface Wish {
 
 /**
  * The level each picture is to be held from, never adding up to more than `budget` (unless the
- * floor alone does). Detail is handed out in turn, nearest the middle of the view first: the view
- * at the level it reads; a margin round it and the way the camera moves; what the next step out
- * would show; and, with what is left, the view one level finer for the next step in.
+ * floor alone does). Detail is handed out in turn, nearest the middle of where the view is going
+ * first: the view and the edge it is moving into, one level short and then at the level read; what
+ * the next step out would show; a wider margin and the way ahead; and, with what is left, the view
+ * one level finer for the next step in.
  */
 export function planLevels(
   pictures: readonly Picture[],
@@ -98,21 +112,55 @@ export function planLevels(
     wishes: Wish[] = pictures.map(() => ({ level: floor, rank: Infinity }));
   let spent = 0;
   for (const p of pictures) spent += levelBytes(p.width, p.height, floor);
-  const middleX = view.x + view.w / 2,
-    middleY = view.y + view.h / 2,
+  const lead = {
+    x: Math.max(-view.w, Math.min(view.w, panX * LEAD_S)),
+    y: Math.max(-view.h, Math.min(view.h, panY * LEAD_S)),
+  };
+  const edge = grown(
+    {
+      x: view.x + Math.min(0, lead.x),
+      y: view.y + Math.min(0, lead.y),
+      w: view.w + Math.abs(lead.x),
+      h: view.h + Math.abs(lead.y),
+    },
+    EDGE_MARGIN / scale,
+  );
+  const middleX = view.x + view.w / 2 + lead.x,
+    middleY = view.y + view.h / 2 + lead.y,
     distance = (p: Picture) =>
       Math.hypot(p.left + p.width / 2 - middleX, p.top + p.height / 2 - middleY);
   const look = { view, zoom: scale, targetZoom: scale, panX, panY },
     near = grown(wantedArea(look), PAN_MARGIN / scale),
-    wide = wantedArea({ ...look, targetZoom: scale / NEXT_STEP_OUT });
+    wide = wantedArea({ ...look, targetZoom: scale / STEP_OUT_REACH }),
+    next = wantedArea({ ...look, targetZoom: scale / NEXT_STEP_OUT });
   const order = pictures
     .map((p, i) => ({ p, i, d: distance(p) }))
-    .filter(({ p }) => overlaps(p, near) || overlaps(p, wide))
+    .filter(({ p }) => overlaps(p, edge) || overlaps(p, near) || overlaps(p, wide))
     .sort((a, b) => a.d - b.d);
-  const tiers: [Rect, (p: Picture) => number][] = [
+  // one level short of what is read: where the budget is tight, everything on screen and coming
+  // onto it gets this before any of it gets more, so nothing there is left at the floor
+  const rough = (p: Picture) => Math.min(VIEW_CAP, neededLevel(scale, p) + 1);
+  type Tier = [Rect, (p: Picture) => number];
+  const ahead: Tier = [edge, (p) => neededLevel(scale, p)],
+    // cheap: the next step out a level above the floor of a big map, so that a step out never
+    // starts from the coarsest
+    stepOut: Tier = [next, () => VIEW_CAP + 1],
+    margin: Tier = [near, (p) => neededLevel(scale, p)],
+    wider: Tier[] = [
+      [wide, (p) => Math.min(VIEW_CAP, neededLevel(scale / NEXT_STEP_OUT, p) + 1)],
+      [wide, (p) => neededLevel(scale / NEXT_STEP_OUT, p)],
+    ],
+    moving = panX !== 0 || panY !== 0;
+  const tiers: Tier[] = [
+    [view, rough],
+    [edge, rough],
     [view, (p) => neededLevel(scale, p)],
-    [near, (p) => neededLevel(scale, p)],
-    [wide, (p) => neededLevel(scale / NEXT_STEP_OUT, p)],
+    // a camera on the move needs the edge sharp first, one at rest may step out next
+    moving ? ahead : stepOut,
+    moving ? stepOut : ahead,
+    // what a step out would show, and the margin with the way ahead: the one the camera is on
+    // its way to first
+    ...(moving ? [margin, ...wider] : [...wider, margin]),
     [view, (p) => Math.max(0, neededLevel(scale, p) - 1)],
   ];
   let rank = 0;
