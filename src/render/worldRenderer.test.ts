@@ -1629,8 +1629,11 @@ describe('what stands on ground that moved', () => {
 /** Prop pictures for the fields below: a field covers its tile, a tree stands on it. */
 const WHEAT = frame(64, 32);
 const OAK = frame(20, 30);
+/** The biomes' own atlases, which would show another tree in the place of the map's. */
+const OF_A_LAND = /^land_/;
 const PROP_ATLAS = {
-  has: (k: string) => !k.startsWith('props/') || k === 'props/wheat_0' || k === 'props/oak_0',
+  has: (k: string) =>
+    (!k.startsWith('props/') && !OF_A_LAND.test(k)) || k === 'props/wheat_0' || k === 'props/oak_0',
   get: (k: string) => (k === 'props/wheat_0' ? WHEAT : k === 'props/oak_0' ? OAK : ANY_FRAME),
 } as unknown as AtlasRegistry;
 
@@ -1845,7 +1848,8 @@ const MIXED_FRAMES = new Map<string, FrameInfo>(
 );
 const MIXED_WHEAT = MIXED_FRAMES.get('wheat')!;
 const MIXED_ATLAS = {
-  has: (k: string) => !k.startsWith('props/') || MIXED_FRAMES.has(k.slice(6, -2)),
+  has: (k: string) =>
+    (!k.startsWith('props/') && !OF_A_LAND.test(k)) || MIXED_FRAMES.has(k.slice(6, -2)),
   get: (k: string) => (k.startsWith('props/') && MIXED_FRAMES.get(k.slice(6, -2))) || ANY_FRAME,
 } as unknown as AtlasRegistry;
 

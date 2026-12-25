@@ -3,8 +3,11 @@ import banks from '../../../public/assets/banks.json';
 import dressing from '../../../public/assets/dressing.json';
 import isle from '../../../public/assets/isle.json';
 import landSwamp from '../../../public/assets/land_swamp.json';
+import wood from '../../../public/assets/land_forest.json';
 import landPlains from '../../../public/assets/land_plains.json';
+import stone from '../../../public/assets/land_stone.json';
 import props from '../../../public/assets/props.json';
+import { ATLAS_GROUPS } from '../../art';
 import { levelAt } from '../../world/elevation';
 import { generateMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
@@ -13,7 +16,7 @@ import type { BankContext } from '../riverBank';
 import { LAND_PICTURES, PLACE_BOOKS, lonely, placeAt, placesFor } from './places';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
-const OPEN: number[] = [Terrain.Grass, Terrain.Hill, Terrain.Sand];
+const OPEN: number[] = [Terrain.Grass, Terrain.Hill, Terrain.Sand, Terrain.Rock, Terrain.Mountain];
 type Set1 = IslePiece & { tx: number; ty: number };
 
 function all(map: GameMap, ctx = open) {
@@ -34,10 +37,18 @@ describe('the places and drifts of open land', () => {
       ...dressing.frames,
       ...isle.frames,
       ...landSwamp.frames,
+      ...wood.frames,
       ...props.frames,
       ...landPlains.frames,
+      ...stone.frames,
     };
     for (const id of LAND_PICTURES) expect(shipped, id).toHaveProperty([id]);
+  });
+
+  it('uses only groups the game loads', () => {
+    // a file no group names is never asked for, and its pieces are missing without a word
+    const groups = ATLAS_GROUPS.map((g) => g.name);
+    for (const id of LAND_PICTURES) expect(groups, id).toContain(id.split('/')[0]);
   });
 
   it('keeps every piece of a place within two tiles of its middle', () => {
@@ -134,13 +145,21 @@ describe('the places and drifts of open land', () => {
     });
   });
 
-  it('keeps two places apart and none on the edge of a level', () => {
+  it('keeps two places apart, and none on the edge of a level but what needs no room', () => {
+    const small = new Set(
+      Object.values(PLACE_BOOKS).flatMap((b) =>
+        b.places.filter((p) => p.edge).map((p) => p.pieces[0].id),
+      ),
+    );
+    for (const id of small) expect(id).not.toMatch(/hut|adit|fold|spring/);
     for (const map of maps) {
       const middles: [number, number][] = [];
       for (let y = 0; y < map.h; y++)
-        for (let x = 0; x < map.w; x++)
-          if (placeAt(map, x, y)) {
+        for (let x = 0; x < map.w; x++) {
+          const place = placeAt(map, x, y);
+          if (place) {
             middles.push([x, y]);
+            if (place.length && small.has(place[0].id)) continue;
             for (const [dx, dy] of [
               [1, 0],
               [0, 1],
@@ -149,6 +168,7 @@ describe('the places and drifts of open land', () => {
             ])
               expect(levelAt(map, x + dx, y + dy)).toBe(levelAt(map, x, y));
           }
+        }
       expect(middles.length).toBeGreaterThan(5);
       const least = Math.min(...Object.values(PLACE_BOOKS).map((b) => b.apart));
       middles.forEach(([ax, ay], n) => {
@@ -184,6 +204,8 @@ describe('the places and drifts of open land', () => {
               'dryshrub',
               'flowers',
               'bush',
+              'rock',
+              'boulder',
             ]).toContain(p.kind);
           }
   });

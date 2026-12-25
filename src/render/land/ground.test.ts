@@ -69,9 +69,21 @@ describe('the ground of the open land', () => {
 
   it('gives every biome two to ten grounds in every season, each with rules and strokes that exist', () => {
     const spot: Spot = {
-      ...{ seed: 5, wx: 3, wy: 4, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
-      ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0 },
-      ...{ shore: 0, grove: 0, well: 0 },
+      ...{
+        seed: 5,
+        wx: 3,
+        wy: 4,
+        form: 0,
+        big: 0,
+        mid: 0,
+        small: 0,
+        calm: 1,
+        trod: 0,
+        crown: 0,
+        high: 0,
+      },
+      ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0, glade: 0 },
+      ...{ shore: 0, grove: 0, well: 0, slope: 0 },
     };
     for (const [material, book] of LANDS)
       for (const season of SEASONS) {
@@ -91,6 +103,25 @@ describe('the ground of the open land', () => {
           }
         });
       }
+  });
+
+  it('keeps the moss of the cold country out of a meadow that has none near', () => {
+    const { layers } = LANDS.get(Material.Grass)!('summer'),
+      at = (cold: number, wx: number, wy: number): Spot =>
+        ({
+          ...{ seed: 5, wx, wy, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
+          ...{ sand: 0, wood: 0, cold, marsh: 0, stone: 0, water: 0, grass: 1 - cold, mesa: 0 },
+          ...({ glade: 0, trod: 0 } as Partial<Spot>),
+        }) as Spot;
+    const warm = layers.map(() => false),
+      cold = layers.map(() => false);
+    for (let k = 0; k < 900; k++)
+      layers.forEach((l, q) => {
+        if ((l.lies?.(at(0, k % 30, k / 30)) ?? 0) > 0) warm[q] = true;
+        if ((l.lies?.(at(0.5, k % 30, k / 30)) ?? 0) > 0) cold[q] = true;
+      });
+    // two grounds are of the border alone
+    expect(cold.filter((c, q) => c && !warm[q])).toHaveLength(2);
   });
 
   it('paints two chunks alike where they meet, strokes too', () => {
