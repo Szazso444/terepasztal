@@ -89,6 +89,13 @@ describe('what stands in the marsh', () => {
         open += count(() => false);
         expect(count((a, b) => a === x && b === y - 1)).toBe(0);
         expect(count((a, b) => a === x - 1 && b === y)).toBe(0);
+        // and none that reaches over it from a tile further on, but a bush
+        expect(
+          placesFor(map, x, y, {
+            ...none,
+            occupied: (a, b) => a === x - 1 && b === y - 2,
+          }).filter((p) => !p.shadow && /hut|alder|cypress|deadtree/.test(p.id)),
+        ).toEqual([]);
       }
     expect(open).toBeGreaterThan(10);
   });

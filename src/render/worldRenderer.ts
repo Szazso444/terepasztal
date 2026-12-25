@@ -63,7 +63,7 @@ import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
 import { fieldTree } from './land/fieldTrees';
 import { MarshAir } from './land/marshAir';
-import { lonely, placeNear } from './land/places';
+import { HIDE_REACH, lonely, placeNear } from './land/places';
 import { marshPicture } from './land/places/swamp';
 import { Undergrowth } from './land/undergrowth';
 import type { Harbour } from '../sim/harbour';
@@ -1715,6 +1715,15 @@ export class WorldRenderer {
             for (const s of this.propSprites.get(idx(this.map, xx, yy)) ?? []) this.lay(s, xx, yy);
           }
       }
+    // a tall tree of the marsh further before it gives way too, or comes back
+    for (let yy = y + 1; yy <= Math.min(this.map.h - 1, y + HIDE_REACH); yy++)
+      for (let xx = x + 1; xx <= Math.min(this.map.w - 1, x + HIDE_REACH); xx++)
+        if (
+          Math.max(xx - x, yy - y) > radius &&
+          this.isBuilt(xx, yy) &&
+          this.map.biome[idx(this.map, xx, yy)] === Biome.Swamp
+        )
+          this.banks.build(xx, yy);
   }
 
   removeProps(x: number, y: number) {

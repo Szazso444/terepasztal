@@ -326,6 +326,21 @@ export function placeNear(map: GameMap, x: number, y: number) {
   return list[i] === 2;
 }
 
+/** What reaches over a second tile as well (worldRenderer.ts looks two tiles on for it: `HIDE_REACH`). */
+const TOWERS = /^land_swamp\/(hut|alder|cypress|deadtree)/;
+const BEHIND = [
+    [-1, 0],
+    [0, -1],
+    [-1, -1],
+  ] as const,
+  FURTHER = [
+    [-2, -1],
+    [-1, -2],
+    [-2, -2],
+  ] as const;
+/** How many tiles before a building or a track something stands that may have to give way to it. */
+export const HIDE_REACH = 2;
+
 /** Whether the pieces of place `p` that belong together have room round tile (x, y). */
 function hasRoom(map: GameMap, x: number, y: number, p: Place) {
   const level = levelAt(map, x, y);
@@ -361,7 +376,8 @@ function byTree(map: GameMap, px: number, py: number, apart: number) {
 }
 /** The marsh's own things keep clear of the trees of the map: the tall ones farther than the low. */
 const tangled = (map: GameMap, id: string, px: number, py: number) =>
-  id.startsWith('land_swamp/') && byTree(map, px, py, HIDES.test(id) ? 0.7 : 0.4);
+  id.startsWith('land_swamp/') &&
+  byTree(map, px, py, HIDES.test(id) || /stump|log_|roots/.test(id) ? 0.95 : 0.4);
 
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
@@ -421,12 +437,10 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         near.push(...place);
     }
   // what is built or laid on a tile just behind would be hidden by something tall here
-  const behind = [
-      [-1, 0],
-      [0, -1],
-      [-1, -1],
-    ].some(([dx, dy]) => ctx.occupied(x + dx, y + dy)),
-    hides = (id: string) => behind && HIDES.test(id);
+  const built = (list: readonly (readonly [number, number])[]) =>
+      list.some(([dx, dy]) => ctx.occupied(x + dx, y + dy)),
+    behind = built(BEHIND),
+    hides = (id: string) => (behind && HIDES.test(id)) || (TOWERS.test(id) && built(FURTHER));
   for (const p of near)
     if (
       !hides(p.id) &&
