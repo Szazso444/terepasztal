@@ -53,7 +53,7 @@ const RUBBLE: RGB = [198, 106, 68],
   LIP: RGB = [250, 198, 148],
   INK: RGB = [74, 32, 26];
 /** Tiles toward the camera at which something is looked for that stands before a point, and how far its shade reaches. */
-const STEPS = [0.12, 0.26, 0.42, 0.6, 0.8, 1, 1.15],
+const STEPS = Array.from({ length: 17 }, (_, n) => 0.08 + n * 0.068),
   SHADE_PX = 15;
 /** Toward the sun: from the left, a little behind the viewer's shoulder, and high. */
 const SUN = (() => {
@@ -409,7 +409,7 @@ export class MesaRock {
     if (share <= 0) return;
     // the sand's own light and dark show by half; a stone and its shade keep theirs
     const l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA - 1,
-      keep = unit((Math.abs(l) - 0.36) / 0.12),
+      keep = unit((Math.abs(l) - 0.44) / 0.1),
       lit = 1 + Math.max(-0.35, Math.min(0.22, l)) * 0.45,
       n =
         surfaceNoise(wx * 0.55 + 5.1, wy * 0.55 - 2.7, 4111) * 0.6 +
@@ -474,23 +474,30 @@ export class MesaRock {
         // something far behind shows just above this pixel, or beside it
         let edge = 0;
         let far = true;
-        const jump = (over: number, a: number) => {
+        const jump = (at: number, a: number) => {
+          const over = depth[at];
           // the line is as strong as the fall behind it is deep
-          if (over && here - over > 0.28 && far)
+          // a face behind a face of the same wall is parted by light alone
+          if (over && here - over > (walls[at] > 0.5 ? 0.9 : 0.28) && far)
             edge = Math.max(edge, a * Math.min(1, 0.4 + 0.4 * (here - over)));
         };
         // where the eye just grazes a slope single points jump: they are no edge
         const beyond = y > 2 ? depth[p - 3 * width] : 0;
         far = !beyond || here - beyond > 0.28;
-        for (let n = 1; n <= thick; n++) jump(depth[p - n * width], n === 1 ? 0.85 : 0.5);
+        for (let n = 1; n <= thick; n++) jump(p - n * width, n === 1 ? 0.85 : 0.5);
         for (const n of [-1, 1]) {
           const next = x > 2 && x < width - 3 ? depth[p + 3 * n] : 0;
           far = !next || here - next > 0.28;
-          jump(depth[p + n], 0.7);
+          jump(p + n, 0.7);
         }
         if (edge) lay(p, INK, edge * (scale > 1 ? 1 : 0.75));
         // the thin line where a top breaks off into its wall
-        else if (y + 2 < height && walls[p] < 0.5 && walls[p + width] >= 0.5)
+        else if (
+          y + 2 < height &&
+          walls[p] < 0.5 &&
+          walls[p - width] < 0.5 &&
+          walls[p + width] >= 0.5
+        )
           if (walls[p + 2 * width] >= 0.5) lay(p, INK, 0.3);
       }
   }
