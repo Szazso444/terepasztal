@@ -26,6 +26,15 @@ it('plays for the ages', () => {
   const p = new AgePlayer({ mode, seed, noCard: env.AGE_NOCARD === '1' });
   const w = p.w;
   const started = Date.now();
+  // every chunk bought, whoever pressed it: the goal card or the age side
+  const chunks: string[] = [];
+  const own = w.regions.own.bind(w.regions);
+  w.regions.own = (i: number) => {
+    const price = w.regions.price(i);
+    const got = own(i);
+    if (got) chunks.push(`${p.minute.toFixed(0)} (${price})`);
+    return got;
+  };
   let built = 0;
   let changedAt = 0;
   let wait = { minutes: 0, from: 0 };
@@ -48,6 +57,11 @@ it('plays for the ages', () => {
       `  town ${p.townStocks()}\n  depot ${p.bankStocks()} delivered ${Math.round(p.res.delivered.at(-1) ?? 0)} town sales ${Math.round(p.soldFor)}\n  ${p.census()}`
     );
   };
+  const writeActs = () =>
+    writeFileSync(
+      file.replace(/(\.log)?$/, '.acts'),
+      [...p.ageActs, '--- card', ...p.log.acts].join('\n') + '\n',
+    );
   for (let m = 1; m <= hours * 60; m++) {
     p.run(m);
     let levels = 0;
@@ -71,7 +85,10 @@ it('plays for the ages', () => {
       best = served;
       movedAt = m;
     }
-    if (m % 15 === 0) log(state() + `\n  (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+    if (m % 15 === 0) {
+      log(state() + `\n  (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+      writeActs();
+    }
     if (nextAge(w.economy.tier) === null) {
       stop = 'the last age is entered';
       break;
@@ -96,11 +113,11 @@ it('plays for the ages', () => {
       `longest wait without a new train, building or house level: ${wait.minutes} min from minute ${wait.from}`,
       `first shortage: ${p.firstShort ? `${p.firstShort.good} at minute ${p.firstShort.minute.toFixed(0)}` : 'none'}`,
       state(),
+      `chunks bought (minute, price): ${chunks.join(', ') || 'none'}`,
+      `yards: ${p.yards()}`,
+      `materials bought to keep the stock: ${JSON.stringify(p.restocked)}`,
       `run time ${((Date.now() - started) / 1000).toFixed(0)} s`,
     ].join('\n'),
   );
-  writeFileSync(
-    file.replace(/(\.log)?$/, '.acts'),
-    [...p.ageActs, '--- card', ...p.log.acts].join('\n') + '\n',
-  );
+  writeActs();
 });

@@ -292,7 +292,7 @@ export class ObedientPlayer extends LoopPlayer {
    * The game warned that the trains cannot pass: the passing loop it offers. Where it offers none
    * for want of a straight, the line is run on to a stretch that has room.
    */
-  private unjam(goal: TrainGoal): string {
+  protected unjam(goal: TrainGoal): string {
     let offer = this.loop.passingLoop(goal);
     if ('reason' in offer && offer.reason === 'noStraight') {
       const depot = sendDepot(goal, this.w);
