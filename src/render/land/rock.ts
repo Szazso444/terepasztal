@@ -176,11 +176,12 @@ export class RockPainter {
             cell = kind < 0.62 ? CRAG : kind < 0.85 ? GROUP : MOSSY;
           } else {
             if (
-              roll > Math.max(0.5 * lies * wall.far, 0.42 * wall.scree * unit((heap - 0.3) / 0.2))
+              roll > Math.max(0.5 * lies * wall.far, 0.16 * wall.scree * unit((heap - 0.3) / 0.2))
             )
               continue;
             size = kind < 0.7 ? 0 : 1;
-            cell = pick < 0.6 ? STONES : GROUP;
+            cell = wall.scree > 0.3 ? (pick < 0.7 ? CRAG : GROUP) : pick < 0.6 ? STONES : GROUP;
+            if (wall.scree > 0.3) size = Math.floor(kind * 3);
           }
           list.push({
             ...{ X: X - shiftX, Y: Y - shiftY, size, face: wall.face },

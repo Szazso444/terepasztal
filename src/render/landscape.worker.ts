@@ -315,7 +315,8 @@ self.onmessage = async (event: MessageEvent) => {
                 // grit in the runnels of the slope, turf on its ribs
                 const n = surfaceNoise((wx - wy) * 0.9, (wx + wy) * 0.42, 5151) - 0.5,
                   fine = surfaceNoise((wx - wy) * 5, (wx + wy) * 3, 5153) - 0.5;
-                steep = scree * unit((n + 0.5 * fine + 0.14) / 0.05);
+                steep =
+                  scree * unit((n + 0.5 * fine + 0.1 + (0.035 * z) / relief.style.step) / 0.05);
                 for (let c = 0; c < 3; c++)
                   blockTone[c] = SCREE_TONE[c] * (0.95 + 0.25 * fine) + luma * 3;
               }
@@ -393,7 +394,10 @@ self.onmessage = async (event: MessageEvent) => {
             }
           } else if (blend[m] !== Material.Water && channels.iced[tile]) {
             // loose rubble does not lie on a wall: the rock beside it goes on there
-            const bank = moraineAt(map, tile, tx, ty) * (1 - 0.8 * (steep ?? 0));
+            const bank =
+              moraineAt(map, tile, tx, ty) *
+              (1 - 0.8 * (steep ?? 0)) *
+              (1 - 0.9 * unit((levels - 1) / 0.8));
             rubble += bank * weight;
             if (bank > 0) {
               surfaceColor(source, Material.Moraine, wx, wy, wet);
