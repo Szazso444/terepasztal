@@ -211,7 +211,7 @@ const MOSS: Ramp = [
     [208, 182, 108],
   ],
   SNOW: Ramp = [
-    [146, 170, 202],
+    [138, 164, 200],
     [206, 215, 226],
     [226, 230, 232],
   ],
@@ -274,7 +274,7 @@ const OLD_SNOW: Layer = {
   grain: 0.7,
   rim: 1.2,
   fray: 1.3,
-  lies: (s) => s.small * 1.1 - s.form * 0.6 + s.wood * 0.5 - s.water - 0.92,
+  lies: (s) => s.small * 1.1 - s.form * 0.6 + s.wood * 0.5 - s.water - 0.8,
   body: [
     { shape: 'needles', share: 0.06, ramp: NEEDLES, size: [0.6, 0.9], cover: 0.7 },
     { shape: 'stalks', share: 0.05, ramp: STRAW, size: [0.6, 0.9] },
@@ -445,7 +445,7 @@ const WHITE: readonly Layer[] = [
     finds: [
       {
         shape: 'snowdrift',
-        share: (s) => 0.34 * inside(0.7 + s.small * 0.8),
+        share: (s) => 0.42 * inside(0.7 + s.small * 0.8),
         ramp: SNOW,
         size: [0.7, 1.35],
         gather: 5,
