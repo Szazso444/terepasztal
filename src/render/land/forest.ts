@@ -191,9 +191,9 @@ const RUSSET: Ramp = [
     [156, 184, 80],
   ],
   MOSS: Ramp = [
-    [58, 78, 34],
-    [102, 122, 48],
-    [150, 160, 66],
+    [62, 82, 36],
+    [112, 130, 50],
+    [164, 172, 72],
   ],
   GLADE: Ramp = [
     [66, 92, 38],
@@ -281,7 +281,7 @@ export const forest: LandBook = (season) => {
       {
         // brown leaves under oaks, with green coming through
         surface: Material.Forest,
-        tone: autumn ? [128, 106, 62] : spring ? [112, 106, 62] : [112, 100, 64],
+        tone: autumn ? [128, 106, 62] : spring ? [122, 114, 66] : [122, 109, 68],
         grain: 0.5,
         blades: 0.12,
         body: [
@@ -321,7 +321,7 @@ export const forest: LandBook = (season) => {
       {
         // copper under beeches: their shade lets nothing else grow
         surface: Material.Forest,
-        tone: autumn ? [142, 110, 66] : [124, 104, 70],
+        tone: autumn ? [142, 110, 66] : [134, 112, 74],
         grain: 0.42,
         rim: 0.6,
         lies: (s) => woodsAt(s.wx, s.wy).beech * 1.6 + s.small * 0.25 - out(s) * 0.25,
@@ -341,18 +341,18 @@ export const forest: LandBook = (season) => {
       {
         // moss and fern where it stays damp
         surface: Material.Forest,
-        tone: autumn ? [104, 102, 48] : [88, 108, 50],
+        tone: autumn ? [104, 102, 48] : [108, 122, 57],
         grain: 0.6,
         blades: 0.35,
         lies: (s) =>
-          -s.form * 1.7 + s.small * 0.55 + s.water * 1.1 - 0.52 + out(s) * 0.5 - trail(s) * 1.3,
+          -s.form * 1.7 + s.small * 0.55 + s.water * 1.1 - 0.52 + out(s) * 0.36 - trail(s) * 1.3,
         rim: 0.6,
         fray: 1.7,
         body: [
           { shape: 'velvet', share: 0.12, ramp: MOSS, size: [0.5, 1], gather: 2.6 },
           { shape: 'sward', share: 0.12, ramp: GREEN, size: [0.7, 1], gather: 1.4 },
           { shape: 'herb', share: 0.16, ramp: GREEN, size: [0.6, 1.05] },
-          { shape: 'leafmat', share: 0.05 * more, ramp: oak, size: [0.6, 0.9] },
+          { shape: 'leafmat', share: 0.17 * more, ramp: oak, size: [0.7, 1], gather: 1.9 },
         ],
         finds: [
           { shape: 'fern', share: 0.3, ramp: FERN, size: [0.8, 1.25], gather: 2 },
@@ -370,8 +370,12 @@ export const forest: LandBook = (season) => {
         rim: 0.5,
         lies: (s) => {
           const open = 1 - s.glade * 1.05 - s.wood * 1.35 - s.stone * 0.5 - s.marsh - s.water,
-            glade = s.form * 1.3 + s.mid * 0.4 - s.wood * 3 - 0.74;
-          return Math.max(open * 2.2 - 0.46, glade) + s.small * 0.3 - trail(s) * 0.9;
+            glade = s.form * 1.3 + s.mid * 0.4 - s.wood * 3 - 0.56;
+          return (
+            Math.max(open * 2.2 - 0.46, (s.grass - s.glade) * 2.1 - 0.42, glade) +
+            s.small * 0.3 -
+            trail(s) * 0.9
+          );
         },
         body: [
           { shape: 'sward', share: 0.4, ramp: GLADE, size: [0.8, 1.2], cover: 0.85 },

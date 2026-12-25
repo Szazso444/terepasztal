@@ -259,7 +259,10 @@ def finish(img, a):
     shade = np.clip(1.15 - d, 0, 1)[..., None] * 0.36 * (1 - alpha / 255)
     whole = alpha / 255 + shade
     out = np.concatenate([(rgb * alpha / 255 + np.array([26, 30, 33]) * shade) / np.maximum(whole, 1e-6), whole * 255], -1)
-    out[out[..., 3] < 10] = 0
+    # the atlas's cap (tools/atlas-cap.mjs): no haze, nothing as pale as the cursor
+    out[..., :3] = np.minimum(out[..., :3], [235, 227, 207])
+    out[out[..., 3] < 16] = 0
+    out[out[..., 3] >= 250, 3] = 255
     return Image.fromarray(np.clip(out, 0, 255).round().astype(np.uint8), 'RGBA'), ax, ay
 
 

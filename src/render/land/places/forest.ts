@@ -173,15 +173,15 @@ export const FOREST_PLACES: PlaceBook = {
       land: 0.5,
       thick: 2.6,
       size: [0.75, 1.15],
-      where: (s) => edge(s) * (s.wood ? 1 : 0.45) + 0.05,
+      where: (s) => edge(s) * (s.wood ? 1 : 0.45) + 0.14,
     },
     {
       // young trees, thinning out into the open
       of: [own('maple_young'), 'props/birch_1', own('birch_group'), 'props/beech_0'],
       mixed: true,
       across: 4,
-      land: 0.42,
-      thick: 1.6,
+      land: 0.5,
+      thick: 1.8,
       size: [0.75, 1.2],
       where: (s) => 0.34 + edge(s) * 0.66,
     },
