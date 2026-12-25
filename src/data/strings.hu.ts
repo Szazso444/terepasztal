@@ -2316,6 +2316,7 @@ export const HU: Strings = {
     playing: (name: string) => `Nehézség: ${name}`,
     subtitle: 'A mentésed része marad, később nem változtatható.',
     recommended: 'Javasolt',
+    pick: 'Ezt választom',
     buildFrom: 'Építés innen',
     production: 'Termelés',
     changesTitle: 'Mit változtat',

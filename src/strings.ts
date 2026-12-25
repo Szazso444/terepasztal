@@ -2693,6 +2693,7 @@ const EN = {
     playing: (name: string) => `Difficulty: ${name}`,
     subtitle: "This stays with your save. You can't change it later.",
     recommended: 'Recommended',
+    pick: 'Play this',
     buildFrom: 'Build from',
     production: 'Production',
     changesTitle: 'What it changes',
