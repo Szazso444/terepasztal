@@ -292,11 +292,11 @@ function cliffPlants(map: GameMap, x: number, y: number): IslePiece[] {
       const roll = (n: number) =>
           hash2(wx * 5 + axis * 2 + n, wy * 5 + (below ? 1 : 0) - n, map.seed + 3091 + n),
         many =
-          (below ? (rise > 1 ? 0.95 : 0.45) : rise > 1 ? 0.55 : 0.2) * (level >= HIGH ? 0.3 : 1);
+          (below ? (rise > 1 ? 0.95 : 0.55) : rise > 1 ? 0.6 : 0.3) * (level >= HIGH ? 0.6 : 1);
       for (let i = 0; i < 2; i++) {
         if (roll(i) > many * (i ? 0.55 : 1)) continue;
         const t = (roll(2 + i) - 0.5) * 0.8,
-          o = below ? -0.06 + 0.2 * roll(4 + i) : 0.02 + 0.14 * roll(4 + i);
+          o = below ? -0.27 + 0.2 * roll(4 + i) : 0.06 + 0.12 * roll(4 + i);
         out.push({
           id: list[Math.floor(roll(6 + i) ** 1.4 * list.length)],
           x: x + (axis ? t : o),

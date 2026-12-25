@@ -13,6 +13,7 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import type { TerrainRelief } from '../terrainRelief';
+import { isRiver } from '../waterPaint';
 
 type RGB = readonly [number, number, number];
 type Point = [number, number];
@@ -28,13 +29,18 @@ const RAMP: readonly RGB[] = [
 ];
 
 /** The share of the steps, by how many levels they are, that break out in rock: on stony land, else. */
-const STONY = [0, 0.42, 0.72, 0.96, 1.1],
+const STONY = [0, 0.24, 0.7, 0.86, 0.93],
   GREEN = [0, 0.06, 0.45, 0.94, 1.1];
 /** Tiles across a run of rock and the gap to the next, about. */
 const RUN = 5;
 /** How far out and how far back (tiles from the line between two tiles) the rock of a step reaches. */
 const FRONT = 0.16,
   BACK = 0.34;
+
+/** Added to what the ground is multiplied by: it is living turf, whatever the ground there is. */
+const LIVE = 128;
+/** No bend has been worked out for a pixel. */
+const NONE = -128;
 
 /** What is drawn at one depth. */
 interface Item {
@@ -57,6 +63,8 @@ interface Body {
   turf: number;
   /** how ragged its foot is in the grass, world px */
   sunk: number;
+  /** it stands in a fall, before the water */
+  wet?: boolean;
 }
 /** Where the rock of a step ends: the point it shares with the next step, and what goes on there. */
 interface End {
@@ -91,16 +99,20 @@ export function rockiness(
   const { w } = map,
     k = s.y * w + s.x,
     n = s.axis ? k + w : k + 1;
-  let stony = false;
+  let stony = false,
+    ice = 0;
   for (const i of [k, n]) {
     const t = map.terrain[i],
       climate = climateAtIndex(map, i);
-    if (t === Terrain.Ice || t === Terrain.Sand) return -1;
+    if (t === Terrain.Sand) return -1;
+    if (t === Terrain.Ice) ice++;
     if (climate === Biome.Mesa || climate === Biome.Desert) return -1;
     if (t === Terrain.Mountain || map.biome[i] === Biome.Mountain) stony = true;
   }
   const rise = Math.min(4, rises);
-  if (rise <= 0) return -1;
+  if (rise <= 0 || ice > 1) return -1;
+  // what the ice has cut into is bare
+  if (ice) return 1;
   const wx = s.x + map.originX + (s.axis ? 0 : 0.5),
     wy = s.y + map.originY + (s.axis ? 0.5 : 0),
     own = map.seed + 5301,
@@ -140,13 +152,19 @@ export class Outcrops {
   any = false;
   /** per pixel: the rock's colour, and 255 where it is rock */
   private px = new Uint8Array(0);
-  /** per pixel: what the turf there is multiplied by, in hundredths (0: the ground is as it was) */
+  /** per pixel: what the turf there is multiplied by, in hundredths (0: the ground is as it was), and LIVE */
   private shade = new Uint8Array(0);
   /** per pixel: 1 on a flat top */
   private tops = new Uint8Array(0);
   private width = 0;
   private height = 0;
   private scale = 1;
+  /** what takes the picture's world px to the world's own, however the map has grown */
+  private toX = 0;
+  private toY = 0;
+  /** per pixel: how far (1/32 world px) the outlines there are bent; NONE where not yet asked for */
+  private bendX = new Int8Array(0);
+  private bendY = new Int8Array(0);
   /** the picture's corner in world px */
   private left = 0;
   private top = 0;
@@ -172,6 +190,8 @@ export class Outcrops {
     this.scale = picture.scale;
     this.left = picture.left;
     this.top = picture.top;
+    this.toX = (map.originX - map.originY) * 32;
+    this.toY = (map.originX + map.originY) * 16;
     this.items.length = 0;
     const { step } = relief.style,
       { w, h } = map,
@@ -202,11 +222,14 @@ export class Outcrops {
       this.px = new Uint8Array(size * 4);
       this.shade = new Uint8Array(size);
       this.tops = new Uint8Array(size);
+      this.bendX = new Int8Array(size);
+      this.bendY = new Int8Array(size);
     } else {
       this.px.fill(0, 0, size * 4);
       this.shade.fill(0, 0, size);
       this.tops.fill(0, 0, size);
     }
+    this.bendX.fill(NONE, 0, size);
     this.items.sort((a, b) => a.depth - b.depth || a.order - b.order);
     for (const i of this.items) i.draw();
     this.items.length = 0;
@@ -226,10 +249,23 @@ export class Outcrops {
     isRock: (s: Step) => boolean,
   ) {
     const { axis } = s,
-      rise = Math.round((s.hi - s.lo) / step),
-      tall = s.hi - s.lo,
       wx = s.x + map.originX,
       wy = s.y + map.originY,
+      swell = (p: Point, n: number, across: number) =>
+        surfaceNoise((p[0] + map.originX) / across, (p[1] + map.originY) / across, 5361 + n),
+      /**
+       * The step right behind that a step's rock takes in: over some tiles of a hill every second
+       * line of steps is as tall as the one above it too, and the ledges between close up.
+       */
+      over = (t: Step): Step | null => {
+        const low = Math.round(t.lo / step),
+          up = t.axis ? stepAt(t.x, t.y - 1, 1) : stepAt(t.x - 1, t.y, 0);
+        if (!up || up.lo !== t.hi || up.hi - t.lo < 2.5 * step || (low >> 1) % 2) return null;
+        return swell([t.x, t.y], 5, 3.6) > 0.46 && isRock(up) ? up : null;
+      },
+      upper = over(s),
+      tall = (upper ?? s).hi - s.lo,
+      rise = Math.round(tall / step),
       own = (n: number) => hash2(wx * 2 + axis + n * 131, wy + n * 17, map.seed + 5313),
       middle: Point = axis ? [s.x, s.y + 0.5] : [s.x + 0.5, s.y],
       ends = ([-1, 1] as const).map((way): End => {
@@ -248,7 +284,13 @@ export class Outcrops {
               Math.round((at[1] + map.originY) * 4),
               map.seed + 5315,
             );
-        return { at, on: m, turf, split: turf || to.hi !== s.hi || key(1) < 0.36, key };
+        return {
+          at,
+          on: m,
+          turf,
+          split: turf || to.hi !== s.hi || !over(to) !== !upper || key(1) < 0.36,
+          key,
+        };
       }),
       // a step along the cliff, from its far or left end to the other, and the way out from there
       [e0, e1] = ends,
@@ -263,8 +305,6 @@ export class Outcrops {
       nm = way(e0.at, e1.at),
       n0 = e0.on ? way(e0.on, middle) : nm,
       n1 = e1.on ? way(middle, e1.on) : nm,
-      swell = (p: Point, n: number, across: number) =>
-        surfaceNoise((p[0] + map.originX) / across, (p[1] + map.originY) / across, 5361 + n),
       /** how far out the rock stands at a point, and how high over the upper ground */
       outAt = (p: Point) => FRONT + 0.3 * (swell(p, 0, 1.3) - 0.5),
       overAt = (p: Point) => 1.5 + (rise > 1 ? 9 : 5) * (swell(p, 1, 1.7) - 0.42),
@@ -330,7 +370,7 @@ export class Outcrops {
     ) => {
       const front = nodes.map((q) => off(q.at, q.n, q.out + more)),
         // a ledge ends at the face behind it
-        back = nodes.map((q) => off(q.at, q.n, seed ? q.out : -BACK)).reverse(),
+        back = nodes.map((q) => off(q.at, q.n, seed ? q.out : upper ? -0.95 : -BACK)).reverse(),
         tops = nodes.map(high);
       // where the rock breaks it breaks at a slant, not along the picture's upright
       const slant = (list: Point[], i: number, by: number) => {
@@ -383,15 +423,17 @@ export class Outcrops {
     // turf over the upper edge
     for (const [q, n] of [
       [a, 0],
+      [nodes[1], 2],
       [m, 1],
+      [nodes[nodes.length - 2], 3],
     ] as const) {
-      if (own(5 + n) > (e0.turf || e1.turf ? 1 : 0.5)) continue;
+      if (own(84 + n) > (e0.turf || e1.turf ? 1 : 0.78)) continue;
       const [X, Y] = this.on(off(q.at, q.n, q.out + 0.01), q.top),
-        wide = 4 + 6 * own(7 + n);
+        wide = 3 + 7 * own(80 + n);
       this.items.push({
-        depth: q.at[0] + q.at[1] + q.out + 0.03,
+        depth: q.at[0] + q.at[1] + q.out + 0.6,
         order: 3,
-        draw: () => this.clump(X, Y + 0.4, wide, (i) => own(50 + n * 40 + i)),
+        draw: () => this.clump(X, Y + 0.4, wide, (i) => own(1000 + n * 200 + i)),
       });
     }
     // some blocks that stand out of the face, and the rubble before it, the largest nearest; little of
@@ -407,6 +449,7 @@ export class Outcrops {
         high: number,
         n: number,
         sunk: number,
+        wet = false,
       ) => {
         const [p, q, f] = t < 0 ? [a, m, t + 1] : [m, b, t],
           [mx, my] = off(
@@ -438,28 +481,64 @@ export class Outcrops {
             seed: n + wx * 53 + wy * 7,
             turf: 0,
             sunk,
+            wet,
           },
           4,
         );
       },
       some = narrow ? 0.45 : 1;
+    // a fall runs down a cut in the rock: a wet block or two stand at each side of it, before the water
+    if (isRiver(map, s.y * map.w + s.x) && isRiver(map, (s.y + axis) * map.w + s.x + 1 - axis))
+      for (const side of [-1, 1]) {
+        const n = side < 0 ? 700 : 740;
+        box(
+          side * (0.8 + 0.1 * own(n)),
+          -0.06,
+          0.36,
+          0.42,
+          tall * (0.95 + 0.25 * own(n + 1)),
+          n,
+          0,
+          true,
+        );
+        box(
+          side * (0.66 + 0.12 * own(n + 20)),
+          0.2,
+          0.26,
+          0.24,
+          tall * (0.3 + 0.3 * own(n + 21)),
+          n + 20,
+          0,
+          true,
+        );
+      }
     if (e0.turf || e1.turf) return;
-    // a buttress: a mass that stands before the face and over its edge, with a lower one against it
-    if (rise > 1 && own(60) < 0.42) {
-      const wide = 0.62 + 0.34 * own(61),
+    // tufts in the cracks and on the ledges of a tall face
+    if (rise > 1)
+      for (const [i, q] of nodes.entries()) {
+        if (own(400 + i) > 0.42) continue;
+        const [X, Y] = this.on(
+            off(q.at, q.n, q.out + 0.02),
+            s.lo + tall * (0.25 + 0.6 * own(410 + i)),
+          ),
+          tuft = own(420 + i) < 0.5;
+        this.items.push({
+          depth: q.at[0] + q.at[1] + q.out + 0.2,
+          order: 4,
+          draw: () =>
+            tuft
+              ? this.grass(X, Y, 3 + 3 * own(430 + i), (n) => own(440 + i * 20 + n))
+              : this.clump(X, Y, 2 + 2.6 * own(430 + i), (n) => own(2000 + i * 200 + n)),
+        });
+      }
+    // a buttress stands before some faces
+    if (rise > 1 && own(60) < (upper ? 0.6 : 0.3)) {
+      const wide = 0.6 + 0.36 * own(61),
         t = (own(62) - 0.5) * 0.8,
-        high = tall * (1.02 + 0.3 * own(63)) + 2;
+        high = tall * (0.7 + 0.34 * own(63)) + 2,
+        by = own(65) < 0.5 ? -1 : 1;
       box(t, -0.02, wide, 0.42 + 0.14 * own(64), high, 600, 1.8);
-      const by = own(65) < 0.5 ? -1 : 1;
-      box(
-        t + by * wide * 0.72,
-        0.03 + 0.06 * own(66),
-        wide * 0.62,
-        0.36,
-        high * (0.45 + 0.25 * own(67)),
-        620,
-        1.8,
-      );
+      box(t + by * wide * 0.72, 0.05, wide * 0.66, 0.38, high * (0.45 + 0.25 * own(67)), 620, 1.8);
     }
     const blocks = Math.floor(own(9) * (rise > 1 ? 2.5 : 1.4) * some);
     for (let i = 0; i < blocks; i++) {
@@ -522,7 +601,7 @@ export class Outcrops {
       n = plan.length,
       foot = plan.map((p) => this.on(p, z0)),
       crown = plan.map((p, q) => this.on(p, z1[q])),
-      shift = ((map.originX - map.originY) * 32) | 0,
+      shift = this.toX,
       cx = foot.reduce((s, p) => s + p[0], 0) / n,
       cy = foot.reduce((s, p) => s + p[1], 0) / n;
     if (b.sunk)
@@ -568,6 +647,9 @@ export class Outcrops {
         shift,
         b.sunk > 0,
         [open[0], open[1]],
+        z0,
+        !!b.front,
+        b.wet ? 1 : 0,
       );
     }
     this.crown(crown, b, shift);
@@ -589,38 +671,49 @@ export class Outcrops {
     stands: boolean,
     /** whether a crack or a corner is at its left and its right end */
     split: readonly [boolean, boolean],
+    /** the height of its foot, and whether it is part of a cliff's long face */
+    z0: number,
+    body: boolean,
+    /** 1 on a block that stands in a fall */
+    wet: number,
   ) {
     const wide = xb[0] - xa[0];
     if (wide < 0.4) return;
-    const base = 1.92 + 0.98 * way,
+    const base = 1.72 + 0.86 * way - 0.45 * wet,
       { shade, tops } = this;
-    this.each([xa, xb, tb, ta], (p, X, Y) => {
+    this.rough([xa, xb, tb, ta], (p, X, Y) => {
       const f = (X - xa[0]) / wide,
         up = xa[1] + (xb[1] - xa[1]) * f - Y,
         down = Y - (ta[1] + (tb[1] - ta[1]) * f),
         gx = X + shift,
-        // broad planes, steeper than wide, each a shade apart, and the fine relief on them
-        plane = cellTone(gx * 0.105, (Y + gx * 0.18) * 0.075, 5333),
-        chip = cellTone(gx * 0.27, Y * 0.24, 5335),
-        rough = surfaceNoise(gx * 0.55, Y * 0.5, 5337) - 0.5,
-        side = Math.min(split[0] ? X - xa[0] : 99, split[1] ? xb[0] - X : 99);
-      let l = base + 0.62 * (plane.tone - 0.5) + 0.3 * (chip.tone - 0.5) + 0.6 * rough;
-      // the edge between two planes catches the light on one side
-      if (plane.edge < 0.07) l += plane.left ? 0.38 : -0.5;
+        gy = Y + this.toY,
+        // broad planes, and the fitted blocks the joints divide them into
+        plane = cellTone(gx * 0.09, (gy + gx * 0.18) * 0.065, 5333),
+        rough = surfaceNoise(gx * 0.55, gy * 0.5, 5337) - 0.5,
+        q = blockAt(gx, up + z0, rough),
+        // some stand a pixel out and are lit for it, some lie back
+        stand = q.tone - 0.5;
+      let l = base + 0.4 * (plane.tone - 0.5) + 0.72 * stand + 0.55 * rough;
+      if (q.joint > 0) l -= 1.25 * q.joint;
+      else if (q.above < 1.3) l += 0.42 + 0.3 * stand;
+      else if (q.beside < 1.1) l += q.left ? 0.3 : -0.3;
+      else if (q.below < 1.2) l -= 0.32;
       // pits
-      if (surfaceNoise(gx * 0.8 + 31, Y * 0.95, 5339) > 0.8 + 0.5 * (0.6 - plane.tone)) l -= 0.45;
-      // the chipped upper edge, broader here and there
-      const lip = 0.9 + 1.7 * surfaceNoise(gx * 0.3, 3.7, 5341);
-      if (down < lip) l += 0.75 - 0.3 * (down / lip);
-      else if (down < lip + 0.9) l -= 0.18;
-      // the crack beside it, deeper downward
-      const gap = 0.55 + 0.75 * surfaceNoise(Y * 0.35, seed, 5343) * Math.min(1, down / 5);
-      if (side < gap) l -= 1.35;
-      else if (side < gap + 0.8) l += X - xa[0] < wide / 2 ? 0.28 : -0.2;
+      if (surfaceNoise(gx * 0.8 + 31, gy * 0.95, 5339) > 0.76) l -= 0.4;
+      // the worn upper edge, chipped deep on some blocks
+      const lip = 0.8 + 1.6 * surfaceNoise(gx * 0.3, 3.7, 5341) + (q.tone > 0.7 ? 1.4 : 0);
+      if (down < lip) l = Math.max(l, 3.3 + 0.9 * (1 - down / lip) + 0.5 * rough + 0.25 * way);
+      // the crack beside it, uneven and deeper downward; a free corner is worn round instead
+      const left = X - xa[0],
+        right = xb[0] - X,
+        gap = 0.7 + 1.9 * surfaceNoise(gy * 0.33, seed, 5343) * Math.min(1, down / 6);
+      if (body) {
+        if ((split[0] && left < gap) || (split[1] && right < gap)) l -= 1.5;
+      } else if (Math.min(left, right) < 0.5 + 0.8 * rough) l += 0.35;
       // into the ground it darkens
-      if (stands && up < 3.4) l -= 0.62 * (1 - up / 3.4);
-      this.paint(p, l, gx, Y);
-      shade[p] = 0;
+      if (stands && up < 4) l -= 0.7 * (1 - up / 4);
+      this.paint(p, l, gx, gy, 0.14 * stand);
+      shade[p] = wet;
       tops[p] = 0;
     });
   }
@@ -629,7 +722,9 @@ export class Outcrops {
   private crown(points: Point[], b: Body, shift: number) {
     const { px, shade, tops } = this,
       y0 = Math.min(...points.map((p) => p[1])),
-      y1 = Math.max(...points.map((p) => p[1]));
+      y1 = Math.max(...points.map((p) => p[1])),
+      x0 = Math.min(...points.map((p) => p[0])),
+      x1 = Math.max(...points.map((p) => p[0]));
     // the front edge on the picture, from left to right, going on past its ends
     const edge = b.front?.map((p, i) => this.on(p, b.z1[i])).sort((p, q) => p[0] - q[0]),
       line =
@@ -640,38 +735,46 @@ export class Outcrops {
           const [p, q] = [edge[i - 1], edge[i]];
           return p[1] + ((q[1] - p[1]) * (X - p[0])) / (q[0] - p[0] || 1);
         });
-    this.each(points, (p, X, Y) => {
+    this.rough(points, (p, X, Y) => {
       const gx = X + shift,
+        gy = Y + this.toY,
         // how far from the front edge, world px
         in1 = Math.max(0, (line ? line(X) : under(points, X)) - Y),
-        rag = surfaceNoise(gx * 0.42, Y * 0.6, 5345),
-        deep = b.front ? 8 : (y1 - y0) * 0.6;
-      if (b.turf > 0 && in1 > 0.5 + deep * (1 - b.turf) + 3.4 * (rag - 0.4)) {
+        rag = surfaceNoise(gx * 0.42, gy * 0.6, 5345) - 0.4,
+        patch = surfaceNoise(gx * 0.16, gy * 0.3, 5355),
+        deep = b.front ? 2.2 + 5 * (1 - b.turf) : (y1 - y0) * 0.55,
+        // turf creeps in from behind, along the cracks and in patches
+        rim = in1 - deep - 4 * rag - 9 * (0.5 - patch);
+      if (rim > 0 && (b.front || b.turf >= 0)) {
         px[p * 4 + 3] = 0;
         // dark along its rim, where it lies over the stone
-        const rim = in1 - (0.5 + deep * (1 - b.turf) + 3.4 * (rag - 0.4));
-        shade[p] = rim < 0.8 ? 74 : 100;
+        shade[p] =
+          (rim < 0.8 ? 70 : rim < 1.8 ? 88 : 100) +
+          (rim < 7 * patch + 6 * rag && Math.min(X - x0, x1 - X) > 7 * patch ? LIVE : 0);
         tops[p] = 0;
         return;
       }
-      const plane = cellTone(gx * 0.1 + b.seed * 0.7, Y * 0.17, 5347);
-      let l = 4.05 + 0.6 * (plane.tone - 0.5) + 0.8 * (surfaceNoise(gx * 0.5, Y * 0.8, 5349) - 0.5);
-      if (plane.edge < 0.06) l -= 0.4;
-      if (in1 < 0.9) l += 0.55;
-      this.paint(p, l, gx, Y);
-      shade[p] = 0;
+      const plane = cellTone(gx * 0.12 + b.seed * 0.7, gy * 0.22, 5347),
+        fine = surfaceNoise(gx * 0.7, gy * 1.1, 5349) - 0.5;
+      let l = (b.wet ? 3 : 3.62) + 0.7 * (plane.tone - 0.5) + 0.9 * fine;
+      // cracks, grit in them
+      if (plane.edge < 0.13) l -= 1.1 * (1 - plane.edge / 0.13) + 0.3;
+      if (surfaceNoise(gx * 0.95 + 11, gy * 1.3, 5357) > 0.72) l -= 0.55;
+      if (in1 < 0.9) l += 0.4;
+      this.paint(p, l, gx, gy, 0.1 * (plane.tone - 0.5));
+      shade[p] = b.wet ? 1 : 0;
       tops[p] = 1;
     });
   }
 
   /** Sets pixel `p` to rock of `light` (0 in a crack to 5 on a lit edge). */
-  private paint(p: number, light: number, gx: number, Y: number) {
+  private paint(p: number, light: number, gx: number, gy: number, warm: number) {
     const l = Math.max(0, Math.min(4.999, light)),
       i = Math.floor(l),
       f = l - i,
-      // warm here, cool there, and a little green where the wet runs down
-      hue = (surfaceNoise(gx * 0.045, Y * 0.06, 5351) - 0.46) * 0.13,
-      moss = Math.max(0, surfaceNoise(gx * 0.12, Y * 0.05, 5353) - 0.76) * 0.3,
+      // warm here, cool there, and spots of lichen
+      hue = (surfaceNoise(gx * 0.045, gy * 0.06, 5351) - 0.46) * 0.13 + warm,
+      moss = Math.max(0, surfaceNoise(gx * 0.2, gy * 0.17, 5353) - 0.7) * 0.5,
       { px } = this,
       low = RAMP[i],
       high = RAMP[i + 1];
@@ -703,27 +806,50 @@ export class Outcrops {
     }
   }
 
-  /** A clump of turf that hangs over an edge: soft and rounded, a little dark along its underside. */
-  private clump(X: number, Y: number, wide: number, roll: (n: number) => number, flat = false) {
-    const n = 3 + Math.floor(wide / 3);
+  /** A clump of turf that hangs over an edge: a ragged mat, dark along its underside, with blades. */
+  private clump(X: number, Y: number, wide: number, roll: (n: number) => number) {
+    const n = 2 + Math.floor(wide / 2.4);
     for (const [down, k] of [
-      [1.3, 66],
-      [0, 97],
-      [-1.3, 112],
+      [1.2, 60],
+      [0, 90],
+      [-1.1, 104],
     ])
       for (let i = 0; i < n; i++) {
-        const x = X + ((i + 0.5) / n - 0.5) * 2 * wide + (roll(i) - 0.5) * 2,
-          // it follows the edge down on the side it hangs
-          r = (1.6 + 1.7 * roll(10 + i)) * (1 - 0.4 * Math.abs((i + 0.5) / n - 0.5) * 2),
-          y = Y + (roll(20 + i) - 0.5) * 1.6 + down * (flat ? 0.5 : 1);
-        this.dim(
-          [0, 1, 2, 3, 4, 5, 6].map((q): Point => {
-            const a = (q / 7) * Math.PI * 2;
-            return [x + Math.cos(a) * r * 1.25, y + Math.sin(a) * r * (flat ? 0.55 : 0.85)];
+        const f = (i + 0.5) / n - 0.5,
+          x = X + (f + (roll(i) - 0.5) * 0.24) * 2 * wide,
+          r = (1.2 + 2 * roll(10 + i)) * (1.15 - 1.1 * Math.abs(f)),
+          y = Y + (roll(20 + i) - 0.5) * 2.4 + down;
+        this.rough(
+          [0, 1, 2, 3, 4, 5].map((q): Point => {
+            const a = (q / 6) * Math.PI * 2;
+            return [x + Math.cos(a) * r * 1.3, y + Math.sin(a) * r * 0.75];
           }),
-          k,
+          (p) => this.ground(p, k + LIVE),
         );
       }
+    // blades over it, up from the turf and down over the edge
+    const blades = Math.floor(wide * 1.6);
+    for (let i = 0; i < blades; i++) {
+      const f = (i + roll(30 + i)) / blades - 0.5,
+        x = X + f * 2.1 * wide,
+        y = Y + (roll(60 + i) - 0.5) * 2.5,
+        up = roll(90 + i) < 0.55 ? -1.6 - 2.6 * roll(120 + i) : 1.8 + 2.4 * roll(120 + i);
+      this.dim(
+        [
+          [x - 0.7, y],
+          [x + 0.7, y],
+          [x + (roll(150 + i) - 0.5) * 2.6, y + up],
+        ],
+        (up > 0 ? 74 : [84, 112, 122][i % 3]) + LIVE,
+      );
+    }
+  }
+
+  /** Lays the ground itself over pixel `p`, `k` hundredths as light as it is; `LIVE` more: turf. */
+  private ground(p: number, k: number) {
+    this.px[p * 4 + 3] = 0;
+    this.shade[p] = k;
+    this.tops[p] = 0;
   }
 
   /** A tuft of tall grass. */
@@ -739,38 +865,34 @@ export class Outcrops {
           [x + 0.75, Y + 0.6],
           [x + f * 9 + (roll(12 + (i % 12)) - 0.5) * 2, Y - h],
         ],
-        [74, 96, 122, 108][i % 4],
+        [74, 96, 122, 108][i % 4] + LIVE,
       );
     }
   }
 
   /** Lays the ground itself over an outline, `k` hundredths as light as it is; `below`: rock that is there stays. */
   private dim(points: readonly Point[], k: number, below = false) {
-    const { px, shade, tops } = this;
+    const { px } = this;
     this.each(points, (p) => {
       if (below && px[p * 4 + 3]) {
         // the contact darkens rock that stands behind as it does the ground
         for (let c = 0; c < 3; c++) px[p * 4 + c] *= k / 100;
         return;
       }
-      px[p * 4 + 3] = 0;
-      shade[p] = k;
-      tops[p] = 0;
+      this.ground(p, k);
     });
   }
-  /** Every pixel of an outline that a row crosses twice. */
-  private each(points: readonly Point[], of: (p: number, X: number, Y: number) => void) {
-    const { width, height, scale, left, top } = this;
-    let y0 = Infinity,
-      y1 = -Infinity;
-    for (const p of points) {
-      y0 = Math.min(y0, p[1]);
-      y1 = Math.max(y1, p[1]);
+  /** The left and right end of an outline in every row, from the last `spans` asked for. */
+  private from = new Float64Array(0);
+  private to = new Float64Array(0);
+  private spans(points: readonly Point[], j0: number, j1: number) {
+    if (this.from.length <= j1 - j0) {
+      this.from = new Float64Array(j1 - j0 + 64);
+      this.to = new Float64Array(j1 - j0 + 64);
     }
-    const from = Math.max(0, Math.ceil((y0 - top) * scale - 0.5)),
-      till = Math.min(height - 1, Math.ceil((y1 - top) * scale - 0.5) - 1);
-    for (let j = from; j <= till; j++) {
-      const y = top + (j + 0.5) / scale;
+    const { from, to } = this;
+    for (let j = j0; j <= j1; j++) {
+      const y = this.top + (j + 0.5) / this.scale;
       let a = Infinity,
         b = -Infinity;
       for (let i = 0, q = points.length - 1; i < points.length; q = i++) {
@@ -781,15 +903,72 @@ export class Outcrops {
         if (x < a) a = x;
         if (x > b) b = x;
       }
-      const i1 = Math.min(width - 1, Math.ceil((b - left) * scale - 0.5) - 1);
-      for (let i = Math.max(0, Math.ceil((a - left) * scale - 0.5)); i <= i1; i++)
+      from[j - j0] = a;
+      to[j - j0] = b;
+    }
+  }
+
+  /** Every pixel of an outline. */
+  private each(points: readonly Point[], of: (p: number, X: number, Y: number) => void) {
+    const { width, height, scale, left, top } = this,
+      ys = points.map((p) => p[1]),
+      j0 = Math.max(0, Math.ceil((Math.min(...ys) - top) * scale - 0.5)),
+      j1 = Math.min(height - 1, Math.ceil((Math.max(...ys) - top) * scale - 0.5) - 1);
+    if (j1 < j0) return;
+    this.spans(points, j0, j1);
+    for (let j = j0; j <= j1; j++) {
+      const y = top + (j + 0.5) / scale,
+        i1 = Math.min(width - 1, Math.ceil((this.to[j - j0] - left) * scale - 0.5) - 1);
+      for (let i = Math.max(0, Math.ceil((this.from[j - j0] - left) * scale - 0.5)); i <= i1; i++)
         of(j * width + i, left + (i + 0.5) / scale, y);
     }
+  }
+
+  /**
+   * Every pixel of an outline of rock. The whole plane is bent a pixel or two this way and that, the
+   * same for every body, so no edge is a ruler's and no two bodies part where they touch.
+   */
+  private rough(points: readonly Point[], of: (p: number, X: number, Y: number) => void) {
+    const { width, height, scale, left, top, bendX, bendY, toX, toY } = this,
+      xs = points.map((p) => p[0]),
+      ys = points.map((p) => p[1]),
+      most = 3,
+      r0 = Math.floor((Math.min(...ys) - top) * scale) - 1,
+      r1 = Math.ceil((Math.max(...ys) - top) * scale) + 1,
+      j0 = Math.max(0, r0 - most * scale),
+      j1 = Math.min(height - 1, r1 + most * scale),
+      i0 = Math.max(0, Math.floor((Math.min(...xs) - most - left) * scale)),
+      i1 = Math.min(width - 1, Math.ceil((Math.max(...xs) + most - left) * scale));
+    if (j1 < j0 || i1 < i0) return;
+    this.spans(points, r0, r1);
+    const { from, to } = this;
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const p = j * width + i,
+          x = left + (i + 0.5) / scale,
+          y = top + (j + 0.5) / scale;
+        if (bendX[p] === NONE) {
+          const gx = x + toX,
+            gy = y + toY,
+            fine = surfaceNoise(gx * 0.62, gy * 0.62, 5381) - 0.5;
+          bendX[p] = 32 * (3 * (surfaceNoise(gx * 0.17, gy * 0.21, 5383) - 0.5) + 1.1 * fine);
+          bendY[p] = 32 * (3.4 * (surfaceNoise(gx * 0.19, gy * 0.13, 5385) - 0.5) - 1 * fine);
+        }
+        const X = x + bendX[p] / 32,
+          Y = y + bendY[p] / 32,
+          row = Math.round((Y - top) * scale - 0.5) - r0;
+        if (row < 0 || row > r1 - r0 || X < from[row] || X >= to[row]) continue;
+        of(p, X, Y);
+      }
   }
 
   /** Whether pixel `p` is rock. */
   rock(p: number) {
     return this.any && this.px[p * 4 + 3] > 0;
+  }
+  /** Whether it is a rock that stands before a fall's water. */
+  before(p: number) {
+    return this.rock(p) && this.shade[p] === 1;
   }
   /** Whether it is a flat top, where snow lies. */
   flat(p: number) {
@@ -797,7 +976,11 @@ export class Outcrops {
   }
   /** What the turf at pixel `p` is multiplied by, on and before the rock; 0 where the ground is as it was. */
   turf(p: number) {
-    return this.any ? this.shade[p] / 100 : 0;
+    return this.any ? (this.shade[p] % LIVE) / 100 : 0;
+  }
+  /** Whether it is turf that grows on the rock, on stony ground too. */
+  green(p: number) {
+    return this.any && this.shade[p] > LIVE;
   }
   colour(p: number, out: number[]) {
     for (let c = 0; c < 3; c++) out[c] = this.px[p * 4 + c];
@@ -832,6 +1015,49 @@ function cellTone(x: number, y: number, seed: number) {
   cell.edge = d2 - d1;
   cell.left = x1 > x2;
   return { tone: cell.tone, edge: cell.edge, left: cell.left };
+}
+/**
+ * The block a point of a face falls on. Joints divide every face into blocks fitted to each other: in
+ * courses of uneven height that wander up and down, each with uprights of its own. Some joints are
+ * closed, so that two blocks are one.
+ */
+const block = { tone: 0, joint: 0, above: 0, below: 0, beside: 0, left: false };
+/** World px a course is high and a block is wide, about. */
+const COURSE = 9.5,
+  WIDE = 15;
+function blockAt(gx: number, z: number, rough: number) {
+  const v = z / COURSE + 0.9 * (surfaceNoise(gx * 0.045, z * 0.03, 5361) - 0.5) + 0.05 * rough,
+    row = (n: number) => n + 0.62 * (hash2(n, 3, 5363) - 0.5);
+  let c = Math.floor(v);
+  if (v < row(c)) c--;
+  else if (v >= row(c + 1)) c++;
+  const u = gx / WIDE + 0.45 * (surfaceNoise(gx * 0.06, z * 0.11, 5365) - 0.5) + 0.07 * rough,
+    col = (n: number) => n + 0.8 * (hash2(n, c, 5367) - 0.5);
+  let k = Math.floor(u);
+  if (u < col(k)) k--;
+  else if (u >= col(k + 1)) k++;
+  const l = (u - col(k)) * WIDE,
+    r = (col(k + 1) - u) * WIDE,
+    below = (v - row(c)) * COURSE,
+    above = (row(c + 1) - v) * COURSE,
+    patch = Math.floor(gx / 19),
+    // how wide open the joint on each side is, world px
+    open = (h: number) => (h < 0.3 ? 0 : 0.45 + 0.75 * h),
+    gaps = [
+      open(hash2(k, c, 5369)) - l,
+      open(hash2(k + 1, c, 5369)) - r,
+      open(hash2(patch, c, 5371)) - below,
+      open(hash2(patch, c + 1, 5371)) - above,
+    ],
+    // the corners between four blocks are worn away
+    corner = 2.1 - Math.min(l, r) - Math.min(above, below);
+  block.joint = Math.max(0, Math.min(1, Math.max(...gaps, corner) * 2));
+  block.tone = hash2(k, c, 5373);
+  block.above = above;
+  block.below = below;
+  block.beside = Math.min(l, r);
+  block.left = l < r;
+  return block;
 }
 /** The lower outline of some points at `x`; -Infinity beside it. */
 function under(points: readonly Point[], x: number) {

@@ -419,7 +419,11 @@ export function glaze(wx: number, wy: number, seed: number, ice: number[]) {
     bend = landscapeNoise(wx * 2.3 + 13, wy * 2.3 + 71, seed),
     turn = wx * 2.7 - wy * 1.6 + 2.2 * bend,
     gap = Math.abs(turn - Math.floor(turn) - 0.5),
-    crack = (1 - smooth((gap - 0.02) / 0.05)) * smooth((0.6 - drift) / 0.12) * 0.75;
+    crack =
+      (1 - smooth((gap - 0.02) / 0.05)) *
+      smooth((0.6 - drift) / 0.12) *
+      smooth((landscapeNoise(wx * 3.1, wy * 3.1 + 9, seed) - 0.5) / 0.1) *
+      0.6;
   for (let c = 0; c < 3; c++) {
     ice[c] += (FIRN[c] - ice[c]) * snow;
     ice[c] += (CREVASSE[c] - ice[c]) * crack;
@@ -522,7 +526,7 @@ export function fallAt(
   const sy = (x + y) * 16 - z;
   let pool = 0;
   if (f.near && fa > -0.14 && fa < 0.62) {
-    const pw = wl + 0.1 + 0.05 * n2(along * 6 + f.uo, across * 5 + 2);
+    const pw = wl + 0.02 + 0.05 * n2(along * 6 + f.uo, across * 5 + 2);
     const pc = fa - 0.1;
     const pe = (pc / (pc < 0 ? 0.2 : 0.26)) ** 2 + (aa / pw) ** 2;
     pool = 1 - smooth((pe - 0.86 + (n2(x * 11 + 3, y * 11 + f.uo) - 0.5) * 0.3) / 0.07);
@@ -616,7 +620,7 @@ export function fallAt(
     if (fa > -0.06) {
       const deep = Math.max(
         inCh * smooth((fa + 0.04) / 0.08) * (1 - smooth((fa - 0.5) / 0.22)) * (f.near ? 0.42 : 0.3),
-        pool * (1 - water) * 0.94,
+        pool * (1 - water) * 0.8,
       );
       over(o, 26 * L, 66 * L, 78 * L, deep);
       if (f.near) {
@@ -630,7 +634,7 @@ export function fallAt(
     const pat = smooth(
       (0.7 * n2(across * 11 + f.uo, fa * 9 + 3) + 0.5 * n2(across * 27, fa * 21) - 0.5) / 0.09,
     );
-    white(o, L * (0.93 + 0.12 * n2(x * 15 + 5, y * 15)), dens * (0.22 + 0.75 * pat));
+    white(o, L * (0.93 + 0.12 * n2(x * 15 + 5, y * 15)), dens * (0.12 + 0.72 * pat));
   }
 }
 

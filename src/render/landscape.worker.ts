@@ -48,7 +48,7 @@ import { pavingFade, RoadPaint } from './roadPaint';
 import { TUFT_HIDDEN, baseShows, ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
-import { Terrain } from '../world/tiles';
+import { Biome, Terrain } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { LandPainter, highGround } from './land/ground';
@@ -97,6 +97,8 @@ const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
 /** The painted rock's mean brightness. */
 const ROCK_LUMA = 118;
+/** The level from which no turf grows on the banks of stony ground. */
+const TURF_TILL = 12;
 /** How much of the broad light of a slope a grassy bank keeps. */
 const BROAD = 0.4;
 const river: RiverPoint = { water: 0, still: 0, bank: 0 };
@@ -257,6 +259,8 @@ self.onmessage = async (event: MessageEvent) => {
         let blocks = false,
           // whether it is a stone of the steps, and what the turf before and over them is lit by
           block = false,
+          // a wet one, that stands before the water of a fall
+          standing = false,
           veg = 0;
         let steep: number | undefined =
             red > 0 || (hilly && !raised && relief.style.faces) ? 0 : undefined,
@@ -282,6 +286,7 @@ self.onmessage = async (event: MessageEvent) => {
             const p = py * width + px;
             if (outcrops.rock(p)) {
               blocks = block = true;
+              standing = outcrops.before(p);
               outcrops.colour(p, blockTone);
               // the painted rock's own light and dark, so that a face is stone and not paper
               surfaceColor(
@@ -409,7 +414,27 @@ self.onmessage = async (event: MessageEvent) => {
         // rock is rock, whatever grounds meet under it
         if (block)
           for (let c = 0; c < 3; c++)
-            color[c] += (blockTone[c] - color[c]) * (1 - Math.min(1, flow));
+            color[c] += (blockTone[c] - color[c]) * (standing ? 1 : 1 - Math.min(1, flow));
+        else if (veg > 0 && outcrops.green(py * width + px)) {
+          // turf grows on the ledges of bare rock too
+          land.turf(source, wx, wy, part);
+          for (let c = 0; c < 3; c++) color[c] += (part[c] - color[c]) * 0.85;
+        }
+        // a bank of stony ground where no rock breaks out is a slope of turf, not gravel on edge
+        else if (
+          slope > 0 &&
+          !block &&
+          relief.style.crags &&
+          (terrain === Terrain.Mountain || map.biome[tileIndex] === Biome.Mountain) &&
+          terrain !== Terrain.Ice &&
+          waterWeight < 1 &&
+          (relief.tiles?.[tileIndex] ?? 0) < TURF_TILL
+        ) {
+          land.turf(source, wx, wy, part);
+          const n = surfaceNoise(wx * 2.6, wy * 2.6, 619),
+            k = unit((slope - 0.75 * n) / 0.3) * (1 - waterWeight) * 0.9;
+          for (let c = 0; c < 3; c++) color[c] += (part[c] - color[c]) * k;
+        }
         // grass, leaves and stones over it, and the light of the ground's form; none in the water
         let blade = 0,
           form = 0;
@@ -648,7 +673,7 @@ self.onmessage = async (event: MessageEvent) => {
         if (channels.any) {
           const falls = channels.falls.get(tileIndex);
           const fronts = channels.fronts.get(tileIndex);
-          if (falls || fronts) {
+          if ((falls || fronts) && !standing) {
             lay.a = lay.dark = 0;
             if (falls)
               for (const f of falls) fallAt(f, map, tx, ty, z, waterWeight, readSheet, lay);
@@ -1161,15 +1186,22 @@ function previewLooks(
           (surfaceNoise(wx * 0.55, wy * 0.55, 645) - 0.5) * 3 +
           (surfaceNoise(wx * 2.4, wy * 2.4, 647) - 0.5) * 1.6,
         // Half cover (patches) on the snow line's level, full cover from the level above.
-        cover = 0.5 * unit((above + 0.25) / 0.25) + 0.5 * unit((above - 0.75) / 0.25);
+        // It thins out into patches downward.
+        cover = 0.5 * unit((above + 1.1) / 1.1) + 0.5 * unit((above - 0.5) / 0.7);
       if (cover > 0) {
         const n =
           surfaceNoise(wx * 1.3, wy * 1.3, 641) * 0.8 + surfaceNoise(wx * 6, wy * 6, 643) * 0.2;
         // Patchy snow keeps off steep rock; full snow covers everything.
-        amount = Math.max(
-          amount,
-          unit((cover - n) / 0.06) * (holds >= 0 ? holds : cover < 0.99 ? 1 - 0.6 * steep : 1),
-        );
+        const lies = unit((cover - n) / 0.06),
+          held = holds >= 0 ? holds : cover < 0.99 ? 1 - 0.6 * steep : 1;
+        amount = Math.max(amount, lies * held);
+        // it has a thickness, which shades the ground along its lower edge
+        if (cover < 0.99 && lies < 1 && holds < 0) {
+          const back =
+            surfaceNoise((wx - 0.06) * 1.3, (wy - 0.06) * 1.3, 641) * 0.8 +
+            surfaceNoise((wx - 0.06) * 6, (wy - 0.06) * 6, 643) * 0.2;
+          factor *= 1 - 0.32 * Math.max(0, unit((cover - back) / 0.06) - lies);
+        }
       }
     }
     if (amount > 0) laySnow(amount, wx, wy, shade, factor, color, water, source);
