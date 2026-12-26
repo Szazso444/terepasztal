@@ -568,16 +568,25 @@ export class MesaRock {
           if (walls[p + 2 * width] >= 0.5) lay(p, INK, 0.3);
       }
     // the line and what it parts run into each other by half a pixel, or they show as teeth
-    const from = pixels.slice();
-    for (const p of rims)
-      for (const q of [p, p - width, p + width]) {
-        const k = q * 4;
-        if (k < width * 4 || k + width * 4 >= from.length || !from[k + 3]) continue;
-        const near = [k - 4, k + 4, k - width * 4, k + width * 4].filter((n) => from[n + 3]);
+    const mixed = new Float32Array(rims.length * 9);
+    for (let pass = 0; pass < 2; pass++)
+      for (let n = 0; n < rims.length * 3; n++) {
+        const k = (rims[Math.floor(n / 3)] + ((n % 3) - 1) * width) * 4;
+        if (k < width * 4 || k + width * 4 >= pixels.length || !pixels[k + 3]) continue;
         for (let c = 0; c < 3; c++) {
-          let sum = 0;
-          for (const n of near) sum += from[n + c];
-          pixels[k + c] = from[k + c] * 0.5 + (near.length ? sum / near.length : from[k + c]) * 0.5;
+          if (pass) {
+            pixels[k + c] = mixed[n * 3 + c];
+            continue;
+          }
+          let sum = 0,
+            of = 0;
+          for (let q = 0; q < 4; q++) {
+            const at = k + (q < 2 ? (q ? 4 : -4) : q > 2 ? width * 4 : -width * 4);
+            if (!pixels[at + 3]) continue;
+            sum += pixels[at + c];
+            of++;
+          }
+          mixed[n * 3 + c] = of ? (pixels[k + c] + sum / of) / 2 : pixels[k + c];
         }
       }
   }

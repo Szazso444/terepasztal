@@ -13,9 +13,10 @@
  * Everything is a function of the seed, the position and the levels a few tiles round.
  */
 import { hash2 } from '../../engine/rng';
+import { Terrain } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
-import { FORM, OVER, insideOf, wornAt } from '../mesaCliff';
-import { bendsOf, type TerrainRelief } from '../terrainRelief';
+import { FORM, OVER, insideOf } from '../mesaCliff';
+import { bendsOf, wornShare, type TerrainRelief } from '../terrainRelief';
 
 /** A painted picture and where each piece is in it, as an atlas has it. */
 export interface PieceSheet {
@@ -73,6 +74,8 @@ interface Slot {
   /** how wide a buttress it takes (0 to 2), and half its room in tiles */
   mass: 0 | 1 | 2;
   half: number;
+  /** how close fillers stand, against a tall step */
+  slim: number;
   kind: keyof typeof BUTTRESSES;
   /** the tiles above and below the step */
   above: number;
@@ -92,6 +95,8 @@ interface Item {
   /** height of the ground its foot stands on, and of the rim, world px */
   lo: number;
   hi: number;
+  /** nothing stands before it and it is this chunk's: where it covers, the ground need not be asked */
+  sure?: boolean;
   /** the part of its width that is drawn, from its anchor: all of it when left out */
   from?: number;
   to?: number;
@@ -112,6 +117,7 @@ export class MesaWalls {
   /** and the height its foot stands at, world px: it hides nothing lower */
   private foot = new Float32Array(0);
   private rim = new Float32Array(0);
+  private certain = new Uint8Array(0);
   private readonly slots = new Map<number, Slot[]>();
   private map!: LandscapeMap;
   private relief!: TerrainRelief;
@@ -133,6 +139,7 @@ export class MesaWalls {
     this.map = map;
     this.relief = relief;
     this.free = free;
+    this.area = area;
     this.slots.clear();
     const items: Item[] = [],
       // a wall stands before what lies up to its own height behind it
@@ -148,11 +155,13 @@ export class MesaWalls {
       this.near = new Float32Array(size);
       this.foot = new Float32Array(size);
       this.rim = new Float32Array(size);
+      this.certain = new Uint8Array(size);
       this.shown = new Uint8Array(size);
     } else {
       this.px.fill(0, 0, size * 4);
       this.near.fill(0, 0, size);
       this.shown.fill(0, 0, size);
+      this.certain.fill(0, 0, size);
     }
     items.sort((a, b) => a.depth - b.depth || a.order - b.order || a.X - b.X);
     for (const i of items) this.draw(i, picture);
@@ -196,11 +205,13 @@ export class MesaWalls {
           ny = gy / g,
           kind = ny - nx > 0.42 ? 'lit' : ny - nx < -0.42 ? 'shaded' : 'front',
           own = roll(2),
-          mass = own > 0.8 ? 2 : own > 0.42 ? 1 : 0,
+          // along a low step they are small, so they are the broad ones
+          mass = own > (low ? 0.5 : 0.8) ? 2 : low || own > 0.42 ? 1 : 0,
           // some stand forward, some back
           out = this.rimAt(mx, my, nx, ny, tiles[k]) - OVER + (roll(4) - 0.6) * 0.1;
         // a low step is a worn slope but for a stretch here and there
-        if (low && wornAt(mx + map.originX, my + map.originY) > 0.3) continue;
+        if (low && wornShare(relief, j * w + i, w, u, v, mx + map.originX, my + map.originY) > 0.3)
+          continue;
         list.push({
           x: mx + nx * out,
           y: my + ny * out,
@@ -208,7 +219,8 @@ export class MesaWalls {
           ny,
           kind,
           mass,
-          half: mass === 2 && kind === 'front' ? HALF_CORNER : HALF[mass],
+          half: (mass === 2 && kind === 'front' ? HALF_CORNER : HALF[mass]) * (low ? 0.5 : 1),
+          slim: low ? 0.55 : 1,
           lo: tiles[n] * step,
           hi: tiles[k] * step,
           // the great ones take their places first
@@ -305,13 +317,31 @@ export class MesaWalls {
     if (!open(p, tx, ty)) return false;
     for (const s of this.round(p, tx, ty))
       if (
-        Math.hypot(s.x - p.x, s.y - p.y) < 0.21 &&
+        Math.hypot(s.x - p.x, s.y - p.y) < 0.21 * p.slim &&
         s.rank > p.rank &&
         open(s, s.above % w, Math.floor(s.above / w))
       )
         return false;
     return true;
   }
+
+  /** Whether tile (x, y) is of the chunk, and no higher ground, water or edge of the map lies before it. */
+  private open(p: Slot, x: number, y: number) {
+    const { area, map, relief } = this,
+      { w, h } = map;
+    if (x < area.x || y < area.y || x >= area.x + area.w || y >= area.y + area.h) return false;
+    const lo = Math.round(p.lo / relief.style.step);
+    for (let b = y; b <= y + 3; b++)
+      for (let a = x; a <= x + 3; a++) {
+        if (a >= w - 1 || b >= h - 1) return false;
+        const k = b * w + a;
+        if (map.terrain[k] === Terrain.Water || !relief.mesa![k]) return false;
+        // the table it is the rim of goes on beside it, but not before it
+        if (relief.tiles![k] > lo && (a > x && b > y ? true : a !== x && b !== y)) return false;
+      }
+    return true;
+  }
+  private area = { x: 0, y: 0, w: 0, h: 0 };
 
   /** What has its foot by tile (x, y). */
   private on(x: number, y: number, items: Item[]) {
@@ -323,7 +353,7 @@ export class MesaWalls {
       const wx = Math.round((p.x + map.originX) * 64),
         wy = Math.round((p.y + map.originY) * 64),
         roll = (q: number) => hash2(wx + q * 311, wy - q * 173, map.seed + 5503),
-        list = BUTTRESSES[p.kind][stands ? p.mass : 0],
+        list = BUTTRESSES[p.kind][stands ? p.mass : p.slim < 1 ? 1 : 0],
         rise = p.hi - p.lo,
         size = ((rise + LEAN) / TALL) * (0.93 + 0.17 * roll(2)),
         // the wall's own way across the picture: a broad piece follows it, a slender one keeps its shape
@@ -345,6 +375,7 @@ export class MesaWalls {
           size,
           lo: p.lo,
           hi: p.hi,
+          sure: this.open(p, x, y),
           from: edgeOn && p.kind === 'shaded' ? -0.12 : -1,
           to: edgeOn && p.kind === 'lit' ? 0.12 : 1,
           lean: p.kind === 'front' ? 0 : slope * [0.2, 0.35, 0.72][stands ? p.mass : 0],
@@ -404,7 +435,7 @@ export class MesaWalls {
   }
 
   private draw(
-    { id, X, Y, size, depth, lo, hi, lean, from = -1, to = 1 }: Item,
+    { id, X, Y, size, depth, lo, hi, lean, from = -1, to = 1, sure }: Item,
     pic: { left: number; top: number; width: number; height: number; scale: number },
   ) {
     const { data, width: wide, resolution, frames } = this.sheet!,
@@ -456,6 +487,9 @@ export class MesaWalls {
           px[o + c] = (own * cover + px[o + c] * was * (1 - cover)) / whole;
         }
         px[o + 3] = Math.round(255 * Math.min(1, whole));
+        // the cap runs out over the ground of the top: there both are asked
+        this.certain[p] =
+          px[o + 3] < 255 ? 0 : cover > 0.98 ? (sure ? 1 : 0) : this.certain[p] && sure ? 1 : 0;
         if (cover > 0.3 || !near[p]) {
           near[p] = Math.max(near[p], depth);
           this.foot[p] = lo;
@@ -464,6 +498,13 @@ export class MesaWalls {
       }
   }
 
+  /** Gives the colour at pixel `p` where only the wall can show there, whatever ground is behind it. */
+  only(p: number, color: number[]) {
+    if (!this.any || !this.certain[p]) return false;
+    for (let c = 0; c < 3; c++) color[c] = this.px[p * 4 + c];
+    this.shown[p] = 1;
+    return true;
+  }
   /** Whether a wall showed at pixel `p` when it was painted. */
   covers(p: number) {
     return this.shown[p] > 0;

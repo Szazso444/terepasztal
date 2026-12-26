@@ -210,6 +210,14 @@ self.onmessage = async (event: MessageEvent) => {
         // no height can bring the point into this chunk
         if (bx >= x + w - 0.43 || by >= y + h - 0.43) continue;
         if (bx + most < x - 0.57 || by + most < y - 0.57) continue;
+        // a painted cliff with nothing before it: no ground is looked for behind it
+        if (walls.only(py * width + px, color)) {
+          const k = (py * width + px) * 4;
+          for (let c = 0; c < 3; c++)
+            pixels[k + c] = (color[c] * ((tint >> (16 - c * 8)) & 255)) / 255;
+          pixels[k + 3] = 255;
+          continue;
+        }
         // over ground that is level for some tiles round, the height and its light are not read
         const cx = Math.floor(bx) - x + 1,
           cy = Math.floor(by) - y + 1,
