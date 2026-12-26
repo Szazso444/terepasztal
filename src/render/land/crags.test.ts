@@ -104,8 +104,9 @@ describe('the crags of the hills', () => {
         to.set(from.subarray(y * map.w, (y + 1) * map.w), (y + wide) * w + wide);
       grown[plane] = to as never;
     }
-    for (let y = 12; y < map.h - 12; y++)
-      for (let x = 12; x < map.w - 12; x++) {
+    // (what a great mass near the new land changes about it lies nearer the old edge than this)
+    for (let y = 26; y < map.h - 26; y++)
+      for (let x = 26; x < map.w - 26; x++) {
         const was = cragsFor(map, x, y, open).map((p) => `${p.id} ${p.scale}`);
         expect(cragsFor(grown, x + wide, y + wide, open).map((p) => `${p.id} ${p.scale}`)).toEqual(
           was,
@@ -182,5 +183,46 @@ describe('the crags of the hills', () => {
       expect(there(x + dx, y + dy), `${dx},${dy}`).toBe(false);
     expect(there(x + 5, y + 5)).toBe(true);
     expect(cragsNear(map, x, y)).toBe(true);
+  });
+
+  it('make about a third of the banks of stony land stone, and never all of a stretch', () => {
+    let steps = 0,
+      wide = 0;
+    for (const map of maps)
+      for (let y = 0; y < map.h - 1; y++)
+        for (let x = 0; x < map.w - 1; x++) {
+          const k = y * map.w + x;
+          if (![Terrain.Rock, Terrain.Mountain].includes(map.terrain[k])) continue;
+          for (const [a, b] of [
+            [1, 0],
+            [0, 1],
+          ])
+            if (levelAt(map, x, y) > levelAt(map, x + a, y + b)) steps++;
+          for (const p of cragsFor(map, x, y, open).filter(great))
+            wide += (frames[p.id].w / resolution) * (p.scale ?? 1) * 0.8;
+        }
+    expect(steps).toBeGreaterThan(100);
+    expect(wide / 32 / steps).toBeGreaterThan(0.15);
+    expect(wide / 32 / steps).toBeLessThan(0.45);
+  });
+
+  it('leave a stream half a tile of bank on stony land', () => {
+    // a mountain with a glacier's stream down its side
+    let near = 0;
+    for (const map of [generateMap(777, { w: 160, h: 160 })])
+      for (let y = 2; y < map.h - 2; y++)
+        for (let x = 2; x < map.w - 2; x++) {
+          if (![Terrain.Rock, Terrain.Mountain].includes(map.terrain[y * map.w + x])) continue;
+          for (const p of cragsFor(map, x, y, open).filter(great)) {
+            const half = ((frames[p.id].w / resolution) * (p.scale ?? 1)) / 64;
+            for (let ty = y - 2; ty <= y + 2; ty++)
+              for (let tx = x - 2; tx <= x + 2; tx++)
+                if ([Terrain.Water, Terrain.Ice].includes(map.terrain[ty * map.w + tx])) {
+                  near++;
+                  expect(Math.hypot(tx - p.x, ty - p.y) - half * 0.7).toBeGreaterThan(0.75);
+                }
+          }
+        }
+    expect(near).toBeGreaterThan(5);
   });
 });

@@ -40,6 +40,7 @@
     {
       "file": "crags-a1.png",
       "cells": 3,
+      "ease": 0.75,
       "pieces": [
         ["crag_left", 72, 0.17, "small"],
         ["crag_right", 72, 0.17, "small"],

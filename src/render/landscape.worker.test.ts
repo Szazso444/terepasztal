@@ -297,6 +297,7 @@ describe('the painter with a town', () => {
 
 describe('the painter on snow', () => {
   /** Red, green and blue of the bright pixels of a snowy hill, the rest being its rock and grass. */
+  // (the line lies far below it: just over the line summer leaves little)
   async function snow(tint: number) {
     const w = { ...onHill(world()), city: [], doorsteps: [], tint };
     const r = await paint(
@@ -304,7 +305,7 @@ describe('the painter on snow', () => {
       0,
       0,
       1,
-      BIOME_DEFS.map(() => 1),
+      BIOME_DEFS.map(() => -9),
     );
     const out: number[][] = [];
     for (let k = 0; k < r.pixels.length; k += 4)
@@ -380,7 +381,7 @@ describe('the painter with a town on the flat, on a hill and above the snow line
     flat = await town('on the flat', false);
     hill = await town('on a hill', true);
     // level 2 is a level above this snow line: full snow on the ground, patches on level 1
-    snowy = await town('on a hill above the snow line', true, 1);
+    snowy = await town('on a hill above the snow line', true, -9);
     bare = await town('on the flat with no town', false, undefined, false);
   }, 100_000);
 

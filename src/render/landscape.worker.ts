@@ -428,7 +428,7 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // a bank of stony ground where no rock breaks out is a slope of turf, not gravel on edge
         if (
-          slope > 0 &&
+          (slope > 0 || rubble > 0) &&
           relief.style.crags &&
           stony > 0 &&
           waterWeight < 1 &&
@@ -439,7 +439,11 @@ self.onmessage = async (event: MessageEvent) => {
           const crown =
             unit((z / relief.style.step - 1.1) / 1.3) * (1 - unit((slope - 0.35) / 0.4));
           for (let c = 0; c < 3; c++) part[c] *= 1 + PALE_GRASS[c] * 0.6 * crown;
-          const k = unit((slope - 0.15) / 0.4) * (1 - Math.max(waterWeight, ice)) * stony * 0.95;
+          const k = Math.max(
+            unit((slope - 0.15) / 0.4) * (1 - Math.max(waterWeight, ice)) * stony * 0.95,
+            // the rubble beside the ice, whose picture a slope would draw out
+            0.97 * Math.min(1, rubble) * (1 - waterWeight),
+          );
           // it has the blades and the light of any turf
           open = Math.max(open, k);
           rubble *= 1 - k;
@@ -1313,20 +1317,23 @@ function previewLooks(
           whole = unit((above - 5) / 3),
           // none on a face itself
           hangs = unit(withinStep(x, y, z) / 0.35) * (1 - whole),
-          left = Math.min(cover, 0.25 + 0.31 * lee + whole) - 0.5 * hangs,
+          left = Math.min(cover, 0.2 + 0.3 * lee * lee + whole) - 0.5 * hangs,
           drift = (dx: number, dy: number) =>
             surfaceNoise((wx + dx) * 1.7, (wy + dy) * 1.7, 641) * 0.72 +
             surfaceNoise((wx + dx) * 7, (wy + dy) * 7, 643) * 0.2 +
             surfaceNoise((wx + dx) * 19, (wy + dy) * 19, 649) * 0.08,
           n = drift(0, 0),
-          lies = unit((left - n) / 0.035),
+          // it ends in grains and not in a cut: thinner and thinner over the turf
+          lies = unit(
+            (left - n) / 0.17 + 0.9 * (surfaceNoise(wx * 34, wy * 34, 663) - 0.5) * (1 - whole),
+          ),
           held = holds >= 0 ? holds : 1;
         if (lies * held > amount) {
           amount = lies * held;
           // it is thickest behind and thins toward the camera, where its edge is in shade
           rim = Math.max(
             0.5 - 0.5 * unit((left - n - 0.02) / 0.04),
-            0.9 * unit((drift(0.09, 0.09) - n) / 0.05) * (1 - whole),
+            0.75 * unit((drift(0.11, 0.11) - n + 0.02) / 0.09) * (1 - whole),
           );
         }
         // the ground it has melted from is wet

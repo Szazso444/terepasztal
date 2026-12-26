@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { biomes, run } from './land-sprites.mjs';
+import { eased, biomes, run } from './land-sprites.mjs';
 
 describe("a biome's own atlas", () => {
   it('is what its painted sheets give', () => {
@@ -43,5 +43,30 @@ describe("a biome's own atlas", () => {
     expect(frames['land_test/tower'].w).toBeGreaterThanOrEqual(12 * resolution);
     expect(run('test', { source, assets, check: true }).same).toBe(true);
     rmSync(dir, { recursive: true });
+  });
+});
+
+describe('the eased contour', () => {
+  /** A pale square of 30 texels with an ink line of two round it, and an ink spot in its middle. */
+  const rock = () => {
+    const png = new PNG({ width: 40, height: 40 });
+    png.data.fill(0);
+    for (let y = 5; y < 35; y++)
+      for (let x = 5; x < 35; x++) {
+        const rim = Math.min(x - 5, y - 5, 34 - x, 34 - y) < 2,
+          spot = Math.abs(x - 20) < 2 && Math.abs(y - 20) < 2;
+        png.data.set([...Array(3).fill(rim || spot ? 30 : 180), 255], (y * 40 + x) * 4);
+      }
+    return { png };
+  };
+  const at = (f, x, y) => f.png.data[(y * 40 + x) * 4];
+
+  it('lightens the line round a piece and leaves its cracks and its shape alone', () => {
+    const f = eased(rock(), 0.75);
+    expect(at(f, 5, 20)).toBeGreaterThan(80);
+    expect(at(f, 5, 20)).toBeLessThan(170);
+    expect(at(f, 20, 20)).toBe(30);
+    expect(at(f, 12, 12)).toBe(180);
+    for (let i = 3; i < f.png.data.length; i += 4) expect(f.png.data[i]).toBe(rock().png.data[i]);
   });
 });

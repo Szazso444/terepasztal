@@ -98,13 +98,14 @@ Cover all terrain frame families: `grass`, `forest`, `rock`, `hillcut`, `sand`, 
 and three hill/mountain/void variants present in the catalog.
 
 - **Rock / mountain:** rock is low exposed stone; mountains have unmistakable raised mass.
-  The rock of the hills is painted crags (`src/render/land/crags.ts`, `land_stone/crag_*`): one
-  picture 50 to 76 world px wide, its foot below a step and its back in the bank. They stand as trees
-  do, in groups of two to four on mountains, one group in a wide view on green hills, with fallen
-  stones, bushes and a tree; at both sides of a waterfall and of the ice. They give way to what is
-  built where they stand, behind and right before them, and leave most of every ledge in sight. Off
-  the desert and the mesa the map's own rocks and boulders are drawn with stones of the same sheets.
-  No height changes. A
+  The rock of the hills is painted crags (`src/render/land/crags.ts`, `land_stone/crag_*`). On stony
+  land about a third of the banks is rock: a crag stands where the ground drops, its foot on the
+  lower tread and its top about level with the upper one, great in the heart of a mass, smaller at
+  its rim, with small stones in the turf round it. One mass dominates a mountain, clear treads lie
+  between the groups, and a stream keeps half a tile of bank. On green hills one group stands in a
+  wide view. Crags give way to what is built where they stand, behind and right before them, and
+  leave most of every ledge in sight. Off the desert and the mesa the map's own rocks and boulders
+  are drawn with stones of the same sheets. No height changes. A
   turf bank runs through the middle of the tiles' zigzag, inside the bank's width
   (`src/render/softBank.ts`), in the meadow's
   own tones (`land/bank.ts`): a lit rim and a dark foot that part a level on any meadow, which
