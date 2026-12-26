@@ -237,38 +237,6 @@ export class Slices {
     return this.owners.get(owner)?.parts.filter((p) => p !== null) ?? [];
   }
 
-  /**
-   * The depth for a light that sorts at `z` by itself and reaches `box` (world px): never between
-   * two strips of a building, as its edge would show along the cut. Nearer the front one it goes
-   * over the whole building, nearer the back one the building stands before it and hides it.
-   */
-  overCuts(z: number, box: { x0: number; y0: number; x1: number; y1: number }): number {
-    // over one building it can come between the strips of the next
-    for (let turn = 0; turn < 3; turn++) {
-      const before: number = z;
-      for (const [owner, { strips }] of this.owners) {
-        if (!owner.visible || !(owner instanceof Sprite) || strips.length < 2) continue;
-        let front = -Infinity,
-          back = Infinity;
-        for (const { under } of strips) {
-          front = Math.max(front, owner.zIndex - under);
-          back = Math.min(back, owner.zIndex - under);
-        }
-        if (z <= back || z >= front) continue;
-        const { x, y } = owner.position,
-          { width, height } = owner.texture.orig,
-          wide = width * Math.abs(owner.scale.x),
-          high = height * owner.scale.y,
-          left = x - (owner.scale.x < 0 ? 1 - owner.anchor.x : owner.anchor.x) * wide,
-          top = y - owner.anchor.y * high;
-        if (left < box.x1 && left + wide > box.x0 && top < box.y1 && top + high > box.y0)
-          z = z < (front + back) / 2 ? back - 0.5 : front + 0.5;
-      }
-      if (z === before) break;
-    }
-    return z;
-  }
-
   private clear(sliced: Sliced) {
     for (const p of sliced.parts) if (p) discard(p);
   }

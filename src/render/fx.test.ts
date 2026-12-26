@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Container, Sprite, Texture, type Graphics, type Polygon } from 'pixi.js';
+import {
+  Container,
+  Rectangle,
+  Sprite,
+  Texture,
+  TextureSource,
+  type Graphics,
+  type Polygon,
+} from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { depthKey, Dir, tileToWorld } from '../engine/iso';
 import { Rng } from '../engine/rng';
-import { Station, STATION_DEFS, type StationDef } from '../sim/stations';
+import { Station, STATION_DEFS, stationSpan, type StationDef } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import { lineDepth } from './lineDepth';
 import {
@@ -17,6 +25,7 @@ import {
   Smoke,
   surfaceVersions,
 } from './fx';
+import { Slices } from './slices';
 
 const ATLAS = {
   get: () => ({ texture: Texture.EMPTY, anchorX: 0.5, anchorY: 0.5 }),
@@ -327,9 +336,50 @@ describe('Glows', () => {
           b = tileToWorld(door.reach.x, door.reach.y);
         expect((lantern.x - a.x) / (b.x - a.x), what).toBeGreaterThan(0.5);
         expect((lantern.x - a.x) / (b.x - a.x), what).toBeLessThan(0.7);
-        // over the station there, under what stands before the door
-        expect(lantern.zIndex, what).toBeGreaterThan(depthKey(door.tile.x, door.tile.y, 20));
-        expect(lantern.zIndex, what).toBeLessThan(depthKey(door.reach.x, door.reach.y, -60));
+      }
+  });
+
+  it("lays each part of a station's lantern over the wall behind it, under what stands before", () => {
+    const glow = new Texture({
+        source: new TextureSource({ width: 256, height: 256 }),
+        frame: new Rectangle(0, 0, 128, 128),
+        orig: new Rectangle(0, 0, 64, 64),
+      }),
+      wall = new Texture({
+        source: new TextureSource({ width: 512, height: 512 }),
+        frame: new Rectangle(0, 0, 400, 200),
+        orig: new Rectangle(0, 0, 400, 200),
+      }),
+      atlas = {
+        get: () => ({ texture: glow, anchorX: 0.5, anchorY: 0.5 }),
+      } as unknown as AtlasRegistry;
+    for (const def of STATION_DEFS.filter((d) => !d.depot))
+      for (let rot = 0; rot < 4; rot++) {
+        const st = stationOf(def, rot),
+          door = lanternDoor(st);
+        if (!door) continue;
+        const layer = new Container(),
+          slices = new Slices(layer),
+          { w, h } = stationSpan(def, rot),
+          house = layer.addChild(new Sprite(wall)),
+          front = tileToWorld(st.x + w - 1, st.y + h - 1);
+        house.anchor.set(0.5, 1);
+        house.position.set(front.x, front.y + 16);
+        house.zIndex = depthKey(st.x + w - 1, st.y + h - 1, 20);
+        slices.set(house, { x0: st.x, y0: st.y, x1: st.x + w, y1: st.y + h });
+        new Glows(atlas, layer, tileToWorld).update([st], [], 1);
+        slices.follow();
+        const lantern = layer.children.find((c) => c !== house && c.blendMode === 'add') as Sprite,
+          drawn = (s: Sprite) => (slices.of(s).length ? slices.of(s) : [s]),
+          // the part of a picture in one column of the screen
+          partAt = (s: Sprite, x: number) =>
+            drawn(s).find((p) => p.getBounds().minX <= x && p.getBounds().maxX > x)!,
+          what = `${def.id} turned ${rot}`;
+        for (const x of [lantern.x - 20, lantern.x, lantern.x + 20])
+          expect(partAt(lantern, x).zIndex, what).toBeGreaterThan(partAt(house, x).zIndex);
+        expect(partAt(lantern, lantern.x).zIndex, what).toBeLessThan(
+          depthKey(door.reach.x, door.reach.y, -60),
+        );
       }
   });
 

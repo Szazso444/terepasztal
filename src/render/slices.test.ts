@@ -136,24 +136,6 @@ describe('a picture drawn in strips', () => {
   });
 });
 
-describe('a light beside a building in strips', () => {
-  const around = (s: Sprite) => ({ x0: s.x - 20, y0: s.y - 20, x1: s.x + 20, y1: s.y + 20 });
-
-  it('lies over the whole of it, not between two of its strips', () => {
-    const { s, slices } = building(9, 9, 2, 2, 120),
-      depths = slices.of(s).map((p) => p.zIndex),
-      front = Math.max(...depths),
-      back = Math.min(...depths);
-    expect(slices.overCuts((front + back) / 2 + 1, around(s))).toBeGreaterThan(front);
-    expect(slices.overCuts(back + 1, around(s))).toBeLessThan(back);
-    // behind it, before it, or out of its reach, it stays where it is
-    expect(slices.overCuts(back - 1, around(s))).toBe(back - 1);
-    expect(slices.overCuts(front + 1, around(s))).toBe(front + 1);
-    const far = { x0: 9e3, y0: 9e3, x1: 9100, y1: 9100 };
-    expect(slices.overCuts((front + back) / 2, far)).toBe((front + back) / 2);
-  });
-});
-
 describe('a picture that is given back', () => {
   // what is still drawn from a source that is gone stops the whole frame
   const lost = (layer: Container) =>

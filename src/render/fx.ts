@@ -11,7 +11,7 @@ import { STEAM_PUFFS, steamFrame } from '../art/steam';
 import type { AtlasRegistry } from '../engine/atlas';
 import { depthKey, Dir, DIR_DX, DIR_DY, tileToWorld } from '../engine/iso';
 import { doorsOf, type Door } from '../sim/doors';
-import type { Station } from '../sim/stations';
+import { stationSpan, type Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import { lineDepth } from './lineDepth';
 import { layerSlices } from './slices';
@@ -240,22 +240,26 @@ export class Glows {
       if (!door) continue;
       seenS.add(st.id);
       let s = this.stationGlows.get(st.id);
+      const made = !s;
       if (!s) {
         s = this.make('fx/glow');
         this.stationGlows.set(st.id, s);
       }
       const p = this.surface(door.tile.x, door.tile.y),
-        out = tileToWorld(DIR_DX[door.side] * LANTERN_OUT, DIR_DY[door.side] * LANTERN_OUT);
-      s.position.set(p.x + out.x, p.y + out.y - LANTERN_UP);
+        out = tileToWorld(DIR_DX[door.side] * LANTERN_OUT, DIR_DY[door.side] * LANTERN_OUT),
+        x = p.x + out.x,
+        y = p.y + out.y - LANTERN_UP;
+      if (made || s.x !== x || s.y !== y) {
+        // cut where the station's picture is: each part lies over the wall behind it, under what
+        // stands before that wall, however long the building is
+        const { w, h } = stationSpan(st.def, st.rot);
+        s.position.set(x, y);
+        s.zIndex = depthKey(st.x + w - 1, st.y + h - 1, LANTERN_LAYER);
+        slices?.set(s, { x0: st.x, y0: st.y, x1: st.x + w, y1: st.y + h });
+      }
       s.alpha = night * 0.6;
       s.visible = night > 0.02;
       s.scale.set(0.95 + st.level * 0.06);
-      if (!s.visible) continue;
-      const z = depthKey(door.tile.x, door.tile.y, LANTERN_LAYER),
-        half = (s.texture.orig.width * s.scale.x) / 2;
-      s.zIndex =
-        slices?.overCuts(z, { x0: s.x - half, y0: s.y - half, x1: s.x + half, y1: s.y + half }) ??
-        z;
     }
     for (const [id, s] of this.stationGlows)
       if (!seenS.has(id)) {
