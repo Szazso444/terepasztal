@@ -331,11 +331,18 @@ function forms(season: Season): Forms {
       // blown sand
       duneAt(GREAT, along, b, v[DUNES], great);
       const lee = great.crest > 0 && great.crest < 9,
-        body = Math.max(lee ? 0 : great.sand, unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85),
+        // what a low ridge does to the ground before its crest fades with it
+        tall = step((great.height - 0.15) / 0.5),
+        body = Math.max(
+          lee ? 0 : great.sand * tall,
+          unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85,
+        ),
         thin = unit(body + fray * 0.5 * (1 - body) * body * 4);
       // broad backs and hollows give the wide sand its light, in streaks and not as a haze
       const light =
-        (lee ? 0 : great.light) + Math.max(-0.34, v[SWELL] * 0.62) + (v[SWELL] ? fray * 0.34 : 0);
+        (lee ? 0 : great.light * tall) +
+        Math.max(-0.34, v[SWELL] * 0.62) +
+        (v[SWELL] ? fray * 0.34 : 0);
       let matterAt = 0;
       if (thin > 0) {
         sampleSurface(sheet, Material.Sand, wx, wy, grain);
@@ -371,7 +378,7 @@ function forms(season: Season): Forms {
         f.tx = 1;
         f.ty = 0;
         f.away = 1;
-        f.share = step((high - 0.2) / 0.55);
+        f.share = step((high - 0.15) / 0.45);
         // a low ridge is round on top
         paintFace(color, f, soft + 0.3 * (1 - f.share) * (1 - f.share), matterAt, sand.frost);
       }
