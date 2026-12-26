@@ -58,6 +58,7 @@ function setup() {
     ground: {
       level: (s) => levels.get(s) ?? -1,
       install: (into, _from, level) => void levels.set(into, level),
+      putTop: (into) => void levels.set(into, 0),
       upload: (s) => void levels.set(s, 0),
     },
   };
@@ -81,7 +82,8 @@ describe('the landscape and its ground detail', () => {
     for (let i = 0; i < 4; i++) worker.paint();
     frame();
     const whole = landscape.detail.held;
-    landscape.focus(AWAY, 1);
+    // zoomed out past level 0, so that nothing far off is kept whole
+    landscape.focus(AWAY, 0.5);
     frame();
     frame(DROP_AFTER_MS);
     expect(landscape.detail.held).toBeLessThan(whole);

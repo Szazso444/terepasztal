@@ -121,7 +121,7 @@ export type LandscapeGpu = {
  * collector leaves the source alone, as it could not upload it again.
  */
 class ChunkSource extends BufferImageSource {
-  constructor(pixels: Uint8ClampedArray, width: number, height: number) {
+  constructor(pixels: Uint8ClampedArray, width: number, height: number, mipmaps = true) {
     super({
       resource: pixels,
       width,
@@ -130,7 +130,7 @@ class ChunkSource extends BufferImageSource {
       format: 'rgba8unorm',
       scaleMode: 'linear',
       // the far view draws the ground at a tenth of its size, where it would shimmer without them
-      autoGenerateMipmaps: true,
+      autoGenerateMipmaps: mipmaps,
       autoGarbageCollect: false,
     });
   }
@@ -270,9 +270,11 @@ export class Landscape {
   private gpu: LandscapeGpu | null = null;
   /** How much of each base picture the card holds (groundDetail.ts). */
   readonly detail = new GroundDetail(
-    (pixels, width, height) => new ChunkSource(pixels, width, height),
+    (pixels, width, height, mipmaps) => new ChunkSource(pixels, width, height, mipmaps),
   );
   private pixelScale = 1;
+  /** where a zoom under way ends */
+  private aimScale = 1;
   /** The WebGL context is lost: no job goes out, and a paint that comes back is not kept. */
   private contextLost = false;
   private readonly onContextLost = () => this.loseContext();
@@ -635,10 +637,11 @@ export class Landscape {
    * Called with the camera's world rectangle and screen pixels per world pixel. Close views
    * repaint the chunks nearest the centre at SHARP_SCALE; the base cache stays for everything else.
    */
-  focus(view: View, pixelScale: number) {
+  focus(view: View, pixelScale: number, aimScale = pixelScale) {
     if (this.failed) return;
     this.view = view;
     this.pixelScale = pixelScale;
+    this.aimScale = aimScale;
     const shown = pixelScale > SHARP_FROM;
     if (shown !== this.sharpShown) {
       this.sharpShown = shown;
@@ -961,7 +964,7 @@ export class Landscape {
       changed = true;
     }
     if (this.view && !this.contextLost) {
-      this.detail.step(this.view, this.pixelScale, this.lastFlush);
+      this.detail.step(this.view, this.pixelScale, this.lastFlush, this.aimScale);
       if (this.detail.repaints.size) this.pump();
     }
     this.settleWaiters();

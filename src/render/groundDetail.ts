@@ -1,8 +1,18 @@
 import { RendererType, type Texture, type TextureSource, type WebGLRenderer } from 'pixi.js';
 import { installLevels, residentLevel } from '../engine/mipLevels';
-import type { Rect } from '../engine/residency';
 import { workerUnpacker, type Unpacker } from './groundCopy';
-import { BUDGET, budgetFor, levelBytes, planLevels, type Picture, type Wish } from './groundLevels';
+import { putTopLevel } from './groundGl';
+import {
+  BUDGET,
+  budgetFor,
+  levelBytes,
+  overlaps,
+  planLevels,
+  type Gaze,
+  type Picture,
+  type Rect,
+  type Wish,
+} from './groundLevels';
 
 /** What moving levels needs of the graphics card. */
 export type GroundCard = {
@@ -10,7 +20,12 @@ export type GroundCard = {
   level(source: TextureSource): number;
   /** Put levels `level` and coarser of `from` behind `into` (they may be one). */
   install(into: TextureSource, from: TextureSource, level: number): void;
-  /** Uploads a source whole, with its mipmaps. */
+  /**
+   * `into` holds levels 1 and coarser: give it level 0 as well, from `top`, and keep the ones it
+   * has.
+   */
+  putTop(into: TextureSource, top: TextureSource): void;
+  /** Uploads a source, with its mipmaps where it makes them. */
   upload(source: TextureSource): void;
 };
 
@@ -29,16 +44,18 @@ export function groundCard(renderer: GroundRenderer): GroundCard | null {
   return {
     level: (source) => residentLevel(webgl, source),
     install: (into, from, level) => installLevels(webgl, into, from, level),
+    putTop: (into, top) => putTopLevel(webgl, into, top),
     upload: (source) => void webgl.texture.initSource(source),
   };
 }
 
-/** Restores put on the card in one frame, at most: each is an upload of a megabyte. */
-export const RESTORES_A_FRAME = 8;
+/**
+ * Time a frame gives to moving levels on the card (ms): restores, each an upload of a megabyte,
+ * and cuts stop once it is spent. One restore goes through in any case.
+ */
+export const FRAME_MS = 4;
 /** Copies being unpacked or waiting for their frame, at most. */
-const IN_FLIGHT = 24;
-/** Cuts in one frame, at most: copies the card makes within itself. */
-const CUTS_A_FRAME = 48;
+const IN_FLIGHT = 12;
 /** How long a picture stays finer than planned before it is cut down (ms). */
 export const DROP_AFTER_MS = 1500;
 
@@ -68,8 +85,9 @@ export class GroundDetail {
   private readonly entries = new Map<Texture, Entry>();
   private ready: { entry: Entry; pixels: ArrayBuffer }[] = [];
   private flying = 0;
-  private gaze: { view: Rect; scale: number; time: number; panX: number; panY: number } | null =
-    null;
+  private gaze: (Gaze & { time: number; aim: number }) | null = null;
+  /** when this frame's work began */
+  private began = 0;
   private planned = false;
   /** what the pictures may take on the screen last looked at */
   private limit = 0;
@@ -81,14 +99,19 @@ export class GroundDetail {
   readonly repaints = new Map<string, Texture>();
 
   constructor(
-    /** A source of these pixels, built as the painted one was, so it uploads the same. */
+    /**
+     * A source of these pixels, built as the painted one was, so it uploads the same; without
+     * `mipmaps` it holds level 0 alone.
+     */
     private readonly make: (
       pixels: Uint8ClampedArray,
       width: number,
       height: number,
+      mipmaps: boolean,
     ) => TextureSource,
     private readonly unpacker: Unpacker = workerUnpacker(),
     private readonly budget = BUDGET,
+    private readonly clock: () => number = () => performance.now(),
   ) {}
 
   /** Are copies worth packing? */
@@ -159,33 +182,28 @@ export class GroundDetail {
       return false;
     this.plan();
     for (const e of this.entries.values())
-      if (
-        !e.texture.destroyed &&
-        e.level > e.wish.level &&
-        e.left < view.x + view.w &&
-        e.left + e.width > view.x &&
-        e.top < view.y + view.h &&
-        e.top + e.height > view.y
-      )
-        return false;
+      if (!e.texture.destroyed && e.level > e.wish.level && overlaps(e, view)) return false;
     return true;
   }
 
-  /** One frame's work, for the camera's view at `scale` screen pixels a world pixel. */
-  step(view: Rect, scale: number, time: number) {
+  /**
+   * One frame's work, for the camera's view at `scale` screen pixels a world pixel, zooming to
+   * `aim` of them.
+   */
+  step(view: Rect, scale: number, time: number, aim = scale) {
     if (this.off || !this.card) return;
-    this.look(view, scale, time);
+    this.look(view, scale, time, aim);
     this.sweep();
     this.plan();
-    let cuts = CUTS_A_FRAME;
+    this.began = this.clock();
     // pictures tracked before there was a card may be over the budget
-    cuts -= this.makeRoom(0, cuts);
-    cuts -= this.install(cuts);
-    this.dropSpare(time, cuts);
+    this.makeRoom(0, this.began + FRAME_MS);
+    this.install();
+    this.dropSpare(time);
     this.ask();
   }
 
-  private look(view: Rect, scale: number, time: number) {
+  private look(view: Rect, scale: number, time: number, aim: number) {
     const last = this.gaze,
       dt = last ? (time - last.time) / 1000 : 0;
     const panX = last && dt > 0 ? (view.x + view.w / 2 - last.view.x - last.view.w / 2) / dt : 0,
@@ -193,6 +211,7 @@ export class GroundDetail {
     if (
       !last ||
       scale !== last.scale ||
+      aim !== last.aim ||
       view.x !== last.view.x ||
       view.y !== last.view.y ||
       view.w !== last.view.w ||
@@ -201,7 +220,16 @@ export class GroundDetail {
       panY !== last.panY
     )
       this.planned = false;
-    this.gaze = { view: { ...view }, scale, time, panX, panY };
+    this.gaze = {
+      view: { ...view },
+      scale,
+      time,
+      aim,
+      panX,
+      panY,
+      target:
+        aim === scale ? undefined : { view: ending(view, last?.view, scale / aim), scale: aim },
+    };
   }
 
   /** Forget the pictures whose textures were destroyed. */
@@ -238,67 +266,77 @@ export class GroundDetail {
     e.level = level;
   }
 
-  /** Cut pictures finer than planned, those that give most first, until `bytes` more fit. */
-  private makeRoom(bytes: number, cuts: number) {
-    if (!this.gaze || this.held + bytes <= this.limit) return 0;
+  /**
+   * Cut pictures finer than planned, those that give most first, until `bytes` more fit the budget
+   * or the clock passes `until`.
+   */
+  private makeRoom(bytes: number, until: number) {
+    if (!this.gaze || this.held + bytes <= this.limit) return;
     const excess = (e: Entry) =>
       levelBytes(e.width, e.height, e.level) - levelBytes(e.width, e.height, e.wish.level);
     const spare = [...this.entries.values()]
       .filter((e) => e.level < e.wish.level)
       .map((e) => ({ e, bytes: excess(e) }))
       .sort((a, b) => b.bytes - a.bytes);
-    let done = 0;
     for (const { e } of spare) {
-      if (done >= cuts || this.held + bytes <= this.limit) break;
+      if (this.held + bytes <= this.limit || this.clock() >= until) return;
       this.cut(e, e.wish.level);
-      done++;
     }
-    return done;
   }
 
-  /** Put unpacked pictures on the card; returns the cuts it took to make room. */
-  private install(cuts: number) {
-    let restores = 0,
-      used = 0;
+  /** Put unpacked pictures on the card, the soonest wanted first, while the frame has time. */
+  private install() {
+    let restores = 0;
+    const until = this.began + FRAME_MS;
     this.ready.sort((a, b) => a.entry.wish.rank - b.entry.wish.rank);
-    while (this.ready.length && restores < RESTORES_A_FRAME) {
+    while (this.ready.length && (!restores || this.clock() < until)) {
       const { entry: e, pixels } = this.ready[0];
       const level = e.wish.level;
       if (this.entries.get(e.texture) === e && !e.texture.destroyed && level < e.level) {
         const more = levelBytes(e.width, e.height, level) - levelBytes(e.width, e.height, e.level);
-        used += this.makeRoom(more, cuts - used);
+        this.makeRoom(more, restores ? until : Infinity);
         // no room yet: it waits for the next frame's cuts
         if (this.held + more > this.limit) break;
-        const whole = this.make(new Uint8ClampedArray(pixels), e.width, e.height);
-        try {
-          this.card!.upload(whole);
-          this.card!.install(e.texture.source, whole, level);
-          this.note(e, this.card!.level(e.texture.source));
-          this.restores++;
-        } catch (error) {
-          console.warn(`Landscape: a ground copy was not restored: ${String(error)}`);
-          e.copy = null;
-        }
-        whole.destroy();
+        this.restore(e, new Uint8ClampedArray(pixels), level);
         restores++;
       }
       e.asked = false;
       this.ready.shift();
     }
-    return used;
   }
 
-  private dropSpare(time: number, cuts: number) {
+  /**
+   * Level 0 on a picture that has level 1 is put on alone, and no mipmap is made again. From
+   * farther down the levels between are missing too: the picture is uploaded whole, as it was
+   * first, and cut.
+   */
+  private restore(e: Entry, pixels: Uint8ClampedArray, level: number) {
+    const top = level === 0 && e.level === 1;
+    const fresh = this.make(pixels, e.width, e.height, !top);
+    try {
+      this.card!.upload(fresh);
+      if (top) this.card!.putTop(e.texture.source, fresh);
+      else this.card!.install(e.texture.source, fresh, level);
+      this.note(e, this.card!.level(e.texture.source));
+      this.restores++;
+    } catch (error) {
+      console.warn(`Landscape: a ground copy was not restored: ${String(error)}`);
+      e.copy = null;
+    }
+    fresh.destroy();
+  }
+
+  private dropSpare(time: number) {
+    const until = this.began + FRAME_MS;
     for (const e of this.entries.values()) {
       if (e.level >= e.wish.level) {
         e.spareSince = null;
         continue;
       }
       e.spareSince ??= time;
-      if (cuts <= 0 || time - e.spareSince < DROP_AFTER_MS) continue;
+      if (time - e.spareSince < DROP_AFTER_MS || this.clock() >= until) continue;
       this.cut(e, e.wish.level);
       e.spareSince = null;
-      cuts--;
     }
   }
 
@@ -340,4 +378,22 @@ export class GroundDetail {
       },
     );
   }
+}
+
+/**
+ * The view a zoom under way ends on, `by` times as wide as `view` is now. The camera zooms about
+ * one point of the screen; the view of the frame before (`last`) tells which, else the middle.
+ */
+export function ending(view: Rect, last: Rect | undefined, by: number): Rect {
+  const k = last ? view.w / last.w : 1;
+  let x = view.x + view.w / 2,
+    y = view.y + view.h / 2;
+  if (last && Math.abs(k - 1) > 1e-6) {
+    const px = (view.x - k * last.x) / (1 - k),
+      py = (view.y - k * last.y) / (1 - k);
+    // a pan in the same frame would send the point far off: it lies on the screen
+    x = Math.max(view.x, Math.min(view.x + view.w, px));
+    y = Math.max(view.y, Math.min(view.y + view.h, py));
+  }
+  return { x: x + (view.x - x) * by, y: y + (view.y - y) * by, w: view.w * by, h: view.h * by };
 }

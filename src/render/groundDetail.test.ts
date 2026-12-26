@@ -3,8 +3,9 @@ import { Texture, type TextureSource } from 'pixi.js';
 import { forAll, SEEDS, shrinkArray } from '../testing/property';
 import type { Rng } from '../engine/rng';
 import { canCopy, packPixels, unpackPixels, type Unpacker } from './groundCopy';
-import { DROP_AFTER_MS, GroundDetail, RESTORES_A_FRAME, type GroundCard } from './groundDetail';
-import { BUDGET, levelBytes, neededLevel } from './groundLevels';
+import { Camera } from '../engine/camera';
+import { DROP_AFTER_MS, ending, FRAME_MS, GroundDetail, type GroundCard } from './groundDetail';
+import { BUDGET, levelBytes, neededLevel, overlaps } from './groundLevels';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -27,24 +28,40 @@ type Fake = { pixelWidth: number; pixelHeight: number; of: number; destroy(): vo
 const source = (of: number): Fake => ({ pixelWidth: 520, pixelHeight: 468, of, destroy() {} });
 type FakeTexture = { source: Fake; destroyed: boolean };
 
-/** A card that notes what level of which picture is behind each source. */
+/**
+ * A card that notes what level of which picture is behind each source, and the time its uploads
+ * take on the clock.
+ */
 function fakeCard() {
   const on = new Map<Fake, { level: number; of: number }>();
   let uploads = 0;
+  const made = { tops: 0, wholes: 0 },
+    time = { now: 0, anUpload: 0 };
   const card: GroundCard = {
     level: (s) => on.get(s as unknown as Fake)?.level ?? -1,
+    putTop: (into, top) => {
+      const held = on.get(into as unknown as Fake)!,
+        above = on.get(top as unknown as Fake)!;
+      // only level 0 is new: the rest are the picture's own, and of the same one
+      expect(held.level).toBe(1);
+      expect(above.of).toBe(held.of);
+      made.tops++;
+      held.level = 0;
+    },
     install: (into, from, level) => {
+      if (into !== from) made.wholes++;
       const read = on.get(from as unknown as Fake)!;
       expect(read.level).toBeLessThanOrEqual(level);
       on.set(into as unknown as Fake, { level, of: read.of });
     },
     upload: (s) => {
+      time.now += time.anUpload;
       uploads++;
       const fake = s as unknown as Fake;
       on.set(fake, { level: 0, of: fake.of });
     },
   };
-  return { card, on, uploads: () => uploads };
+  return { card, on, made, time, uploads: () => uploads };
 }
 
 /** An unpacker answering when the test says; a copy is its picture's number. */
@@ -74,6 +91,8 @@ function world(size: number, copies = true) {
     detail = new GroundDetail(
       (pixels) => source(new Int32Array(pixels.buffer)[0]) as unknown as TextureSource,
       slow.unpacker,
+      BUDGET,
+      () => card.time.now,
     );
   detail.attach({ type: 1, texture: { initSource() {} }, ground: card.card });
   const places = pictures(size);
@@ -136,7 +155,7 @@ function step(rng: Rng): Step {
 }
 
 describe('ground detail', () => {
-  it('holds no more than the budget, restores few a frame, and never an old picture', async () => {
+  it('holds no more than the budget and never an old picture', async () => {
     const script = (rng: Rng) => Array.from({ length: 30 }, () => step(rng));
     const cases: Step[][] = [];
     forAll(script, (steps) => void cases.push(steps), {
@@ -158,9 +177,7 @@ describe('ground detail', () => {
         else if (s.do === 'answer') await w.slow.answer(s.count);
         else if (s.do === 'paint') w.paint(s.chunk);
         for (let f = 0; f < (s.do === 'frames' ? s.count : 1); f++) {
-          const before = w.detail.restores;
           w.detail.step(view, zoom, (time += 400));
-          expect(w.detail.restores - before).toBeLessThanOrEqual(RESTORES_A_FRAME);
           expect(w.detail.held).toBeLessThanOrEqual(BUDGET);
         }
         expect(w.detail.held).toBe(onCard(w));
@@ -195,6 +212,132 @@ describe('ground detail', () => {
         });
       }
     }
+  });
+
+  it('stops a frame’s restores when its time is up, after one at the least', async () => {
+    for (const cost of [1, FRAME_MS - 1, 50]) {
+      const w = world(160);
+      w.detail.step(viewAt(0, 2500, 0.5), 0.5, 0);
+      w.places.forEach((_, i) => w.paint(i));
+      w.card.time.anUpload = cost;
+      let time = 0;
+      for (let frame = 0; frame < 40; frame++) {
+        const before = w.detail.restores;
+        w.detail.step(viewAt(0, 2500, 1), 1, (time += 16));
+        await w.slow.answer();
+        const done = w.detail.restores - before;
+        expect(done).toBeLessThanOrEqual(Math.ceil(FRAME_MS / cost));
+        if (frame === 2) expect(done).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('puts level 0 alone back on a picture that has level 1', async () => {
+    const w = world(160);
+    w.detail.step(viewAt(0, 2500, 0.5), 0.5, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    await run(w, viewAt(0, 2500, 1), 1);
+    expect(w.card.made.tops).toBe(w.detail.restores);
+    expect(w.card.made.wholes).toBe(0);
+  });
+
+  it('needs no restore at zoom 0.5 or farther on a map whose level 1 fits', async () => {
+    const script = (rng: Rng) =>
+      Array.from({ length: 40 }, () => ({
+        x: (rng.next() - 0.5) * 8000,
+        y: rng.next() * 5000,
+        zoom: [0.15, 0.19, 0.263, 0.362, 0.5][Math.floor(rng.next() * 5)],
+      }));
+    const paths: ReturnType<typeof script>[] = [];
+    forAll(script, (p) => void paths.push(p), { seeds: SEEDS.slice(0, 4) });
+    const w = world(160);
+    w.detail.step(viewAt(0, 2500, 0.5), 0.5, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    let time = 0;
+    for (const { x, y, zoom } of paths.flat()) {
+      w.detail.step(viewAt(x, y, zoom), zoom, (time += 2000));
+      await w.slow.answer();
+    }
+    expect(w.detail.restores).toBe(0);
+    for (const t of w.textures) expect(w.card.on.get(t.source)!.level).toBeLessThanOrEqual(1);
+  });
+
+  it('is never more than a level short where level 1 of the map fits, restores or none', () => {
+    const w = world(160);
+    w.detail.step(viewAt(0, 2500, 0.5), 0.5, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    let time = 0;
+    for (const zoom of [1, 4, 0.75, 2])
+      for (let x = -4000; x <= 4000; x += 500) {
+        const view = viewAt(x, 2500, zoom);
+        // nothing unpacked ever arrives
+        w.detail.step(view, zoom, (time += 100));
+        for (const t of w.textures) expect(w.card.on.get(t.source)!.level).toBeLessThanOrEqual(1);
+      }
+  });
+
+  it('leaves nothing on screen more than a level short while the camera pans a big map', async () => {
+    const w = world(352),
+      cam = new Camera();
+    cam.setMapSize(352, 352);
+    cam.viewW = 1920;
+    cam.viewH = 1080;
+    w.detail.step(viewAt(0, 5632, 1), 1, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    let time = 0;
+    const frame = async () => {
+      await w.slow.answer();
+      w.detail.step(cam.viewRect(), cam.zoom, (time += 1000 / 60), cam.targetZoom);
+    };
+    const short: string[] = [];
+    for (const zoom of [0.263, 0.362, 0.5, 0.75, 1, 1.5, 2])
+      // a keyboard's pan with two restores a frame, a hard drag with as many as are unpacked
+      for (const speed of [900, 3000])
+        for (const [dx, dy] of [
+          [1, 0],
+          [0, 1],
+          [-1, -1],
+        ]) {
+          // the zoom as the camera would have it, the far steps included
+          cam.zoomIndex = 0;
+          cam.farLevel = zoom < 0.5 ? 1 : 0;
+          if (zoom > 0.5) cam.zoomIndex = [0.5, 0.75, 1, 1.5, 2].indexOf(zoom);
+          Object.defineProperty(cam, 'targetZoom', { configurable: true, get: () => zoom });
+          cam.zoom = zoom;
+          cam.centerOn(0, 5632);
+          w.card.time.anUpload = 0;
+          for (let f = 0; f < 150; f++) await frame();
+          w.card.time.anUpload = speed === 900 ? FRAME_MS / 2 : 0;
+          let worst = 0;
+          for (let f = 0; f < 90; f++) {
+            cam.pan((dx * speed) / 60, (dy * speed) / 60);
+            await frame();
+            const view = cam.viewRect();
+            w.places.forEach((p, i) => {
+              if (overlaps(p, view))
+                worst = Math.max(
+                  worst,
+                  w.card.on.get(w.textures[i].source)!.level - neededLevel(zoom, p),
+                );
+            });
+          }
+          if (worst > 1) short.push(`${zoom} ${speed}px/s ${dx},${dy}: ${worst}`);
+        }
+    expect(short, short.join('; ')).toEqual([]);
+  }, 60_000);
+
+  it('knows where a zoom about a point of the screen ends', () => {
+    // about the point (300, 200), from 1000 wide to 800 wide, ending 500 wide
+    const about = (w: number) => ({
+      x: 300 - 0.3 * w,
+      y: 200 - 0.2 * w,
+      w,
+      h: 0.5 * w,
+    });
+    const to = ending(about(800), about(1000), 500 / 800);
+    expect(to.x).toBeCloseTo(about(500).x);
+    expect(to.y).toBeCloseTo(about(500).y);
+    expect([to.w, to.h]).toEqual([500, 250]);
   });
 
   it('drops what was unpacked for a picture painted over meanwhile', async () => {
