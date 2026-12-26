@@ -23,14 +23,12 @@ const TURFED: ReadonlySet<number> = new Set([
 
 /** Added to what the ground is multiplied by: it is living turf, whatever the ground there is. */
 const LIVE = 128;
-/** From here on a pixel is a thing of its own: a root, a small stone's dark and light side. */
-const ROOT = 252,
-  STONE_DARK = 253,
+/** From here on a pixel is a thing of its own: a small stone's dark and light side. */
+const STONE_DARK = 253,
   STONE = 254;
 const MATTER: Readonly<Record<number, readonly [number, number, number]>> = {
-  [ROOT]: [88, 68, 48],
-  [STONE_DARK]: [122, 114, 106],
-  [STONE]: [194, 184, 164],
+  [STONE_DARK]: [92, 90, 84],
+  [STONE]: [150, 148, 138],
 };
 
 /** What is drawn at one depth. */
@@ -137,7 +135,7 @@ export class Verdure {
             draw: () => this.fringe(X, Y, 3 + 4 * own(60 + q), (i) => own(600 + q * 24 + i)),
           });
       }
-      // on its face a root shows, or some small stones
+      // on its face some small stones show
       for (let q = 0; q < 2; q++) {
         if (own(70 + q) > 0.3) continue;
         const o = -0.14 + 0.26 * own(72 + q),
@@ -186,12 +184,12 @@ export class Verdure {
           [x + 0.75, y - 0.8],
           [x + (f + roll(i + 5) - 0.5) * 2, y + long],
         ],
-        [70, 118, 94, 126][i % 4],
+        [86, 112, 95, 118][i % 4],
       );
     }
   }
 
-  /** What shows where the turf of a bank is thin round (X, Y): a root, or a few small stones. */
+  /** What shows where the turf of a bank is thin round (X, Y): a few small stones. */
   private slip(X: number, Y: number, wide: number, roll: (n: number) => number) {
     const ring = (x: number, y: number, r: number, q: number): Point[] =>
       [0, 1, 2, 3, 4, 5, 6].map((k): Point => {
@@ -199,16 +197,6 @@ export class Verdure {
           l = r * (0.65 + 0.6 * roll(q + k));
         return [x + Math.cos(a) * l, y + Math.sin(a) * l * 0.42];
       });
-    if (roll(10) < 0.45)
-      this.blade(
-        [
-          [X - wide * 0.8, Y - 1.2],
-          [X - wide * 0.7, Y - 2],
-          [X + wide * 0.5, Y + 0.6],
-          [X + wide * 0.7, Y + 1.6],
-        ],
-        ROOT,
-      );
     for (let k = 0; k < 3; k++) {
       if (roll(12 + k) > 0.6) continue;
       const x = X + (roll(15 + k) - 0.5) * wide * 1.6,
@@ -219,9 +207,19 @@ export class Verdure {
     }
   }
 
-  /** Lays the ground itself over pixel `p`, `k` hundredths as light as it is; `LIVE` more: turf. */
-  private ground(p: number, k: number) {
-    this.shade[p] = k;
+  /**
+   * Lays the ground itself over pixel `p`, `k` hundredths as light as it is (`LIVE` more: turf), as far
+   * as `much` of it is covered.
+   */
+  private ground(p: number, k: number, much: number) {
+    if (k >= STONE_DARK) {
+      if (much > 0.5) this.shade[p] = k;
+      return;
+    }
+    const was = this.shade[p],
+      live = k >= LIVE ? LIVE : 0,
+      under = was >= STONE_DARK || !was ? 100 : was % LIVE;
+    this.shade[p] = live + Math.round(under + (k - live - under) * much);
   }
 
   /** A tuft of tall grass. */
@@ -237,14 +235,14 @@ export class Verdure {
           [x + 0.75, Y + 0.6],
           [x + f * 9 + (roll(12 + (i % 12)) - 0.5) * 2, Y - h],
         ],
-        [74, 96, 122, 108][i % 4] + live,
+        [86, 97, 116, 106][i % 4] + live,
       );
     }
   }
 
   /** Lays turf over a small outline, `k` hundredths as light as the ground is. */
   private blade(points: readonly Point[], k: number) {
-    this.each(points, (p) => this.ground(p, k));
+    this.each(points, (p, much) => this.ground(p, k, much));
   }
 
   /** The left and right end of an outline in every row, from the last `spans` asked for. */
@@ -274,7 +272,7 @@ export class Verdure {
   }
 
   /** Every pixel of an outline. */
-  private each(points: readonly Point[], of: (p: number, X: number, Y: number) => void) {
+  private each(points: readonly Point[], of: (p: number, much: number) => void) {
     const { width, height, scale, left, top } = this,
       ys = points.map((p) => p[1]),
       j0 = Math.max(0, Math.ceil((Math.min(...ys) - top) * scale - 0.5)),
@@ -282,10 +280,14 @@ export class Verdure {
     if (j1 < j0) return;
     this.spans(points, j0, j1);
     for (let j = j0; j <= j1; j++) {
-      const y = top + (j + 0.5) / scale,
-        i1 = Math.min(width - 1, Math.ceil((this.to[j - j0] - left) * scale - 0.5) - 1);
-      for (let i = Math.max(0, Math.ceil((this.from[j - j0] - left) * scale - 0.5)); i <= i1; i++)
-        of(j * width + i, left + (i + 0.5) / scale, y);
+      // a pixel is covered as far as the outline reaches into it, so a thin blade has no stairs
+      const a = (this.from[j - j0] - left) * scale,
+        b = (this.to[j - j0] - left) * scale,
+        i1 = Math.min(width - 1, Math.ceil(b) - 1);
+      for (let i = Math.max(0, Math.floor(a)); i <= i1; i++) {
+        const much = Math.min(b, i + 1) - Math.max(a, i);
+        if (much > 0.02) of(j * width + i, much);
+      }
     }
   }
 
@@ -293,9 +295,9 @@ export class Verdure {
   turf(p: number) {
     if (!this.any) return 0;
     const v = this.shade[p];
-    return v >= ROOT ? 1 : (v % LIVE) / 100;
+    return v >= STONE_DARK ? 1 : (v % LIVE) / 100;
   }
-  /** Earth, a root or a stone at pixel `p`, by its colour. */
+  /** A stone at pixel `p`, by its colour. */
   matter(p: number) {
     return this.any ? MATTER[this.shade[p]] : undefined;
   }
