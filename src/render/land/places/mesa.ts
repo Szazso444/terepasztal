@@ -254,7 +254,7 @@ export const MESA_PLACES: PlaceBook = {
       {
         across: 5,
         land: 1,
-        thick: 0.62,
+        thick: 0.72,
         size: [0.82, 1.12],
         where: (s) => unit((s.lush - 0.18) / 0.35),
       },
@@ -262,8 +262,8 @@ export const MESA_PLACES: PlaceBook = {
     drift(['tuft_c', 'tuft_b', 'tuft_a', 'tuft_f', 'tuft_d', 'tuft_e'], {
       clumped: true,
       across: 4,
-      land: 0.55,
-      thick: 1.1,
+      land: 0.8,
+      thick: 1.3,
       size: [0.85, 1.15],
       where: (s) => unit((s.lush - 0.05) / 0.3),
     }),
