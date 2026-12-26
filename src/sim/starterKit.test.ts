@@ -1017,6 +1017,16 @@ describe('the site a game is granted its depot on', () => {
             const eastWest = siteRot % 2 === 0;
             const into = (eastWest ? crossRot === 0 : crossRot === 1) ? cls2 : cls;
             const accepted = inDepotGauge(defId, into);
+            // a guideway or a tube that passes over another line does so in no station
+            if ([cls, cls2].some((c) => c === 'maglev' || c === 'hyperloop')) {
+              const w = newGame();
+              w.track.place(gate.x, gate.y, 'crossing', crossRot, cls, cls2);
+              if (w.track.overpass(gate.x, gate.y)) {
+                expect(grantDepot(w.builder, defId, 20, 20, siteRot), label).toBeNull();
+                expect(w.track.pieces.size, label).toBe(1);
+                continue;
+              }
+            }
             verdicts.add(accepted);
 
             // the class of that gate as a shed standing there reads it

@@ -766,7 +766,9 @@ const EN = {
     intoRamp: 'The guideway rises over a railway here: keep this stretch a plain straight',
     tubeTooLow: 'No room under the tube: what it crosses must run on the ground',
     poleUnder: 'No pole fits here: a line passes overhead',
-    wiresTooLow: 'The wires would not clear the maglev on the raised guideway',
+    wiresTooLow: 'The wires would not clear what passes overhead here',
+    crossStation: 'No line passes over another in a station or on its platform tiles',
+    threeLines: 'Two lines cross on a tile, never three: cross them one tile apart',
     /** a piece of tube laid over another tube line */
     tubeAcross: 'A tube does not cross a tube',
     tubeNoWire: 'The tube carries its own current: it takes no wire',
@@ -4132,7 +4134,7 @@ const EN = {
         'The {loco} carries its own reactor: it needs no wire, coal, oil or water. Each one uses {n} {rod} a week from the store of its depot (the stock on Easy and Normal). With none left it stands until some arrive.',
       electricHead: 'Electric running',
       maglev:
-        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. Where it crosses a railway with a crossing piece it rises over it, on a ramp of six straight tiles on each side (or up to where the line ends): no train of either waits, and no curve, switch, station or other crossing goes into the ramps. Crossings close together share one hump. No road can cross the guideway. Stations, Warehouses and Town Halls are served from it like from any line.',
+        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. Where it crosses a railway with a crossing piece it rises over it, on a ramp of six straight tiles on each side (or up to where the line ends): no train of either waits, and no curve or switch goes into the ramps, and no station or platform. A second crossing close by shares the hump. No road can cross the guideway. Stations, Warehouses and Town Halls are served from it like from any line.',
       tube: 'Long-distance travellers: a Station beside a live tube that joins it to another such Station at least 40 tiles away, with people living round it, has three times the passengers a week, though still no more than the people around it give. Pods need no wire: a Tube Terminal on the power grid feeds its whole straight stretch.',
       highVoltage:
         'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',

@@ -74,7 +74,7 @@ export const SHARED_HUMP = 2 * RAMP_TILES + 1;
  * wooden pole that carries a line over track stands `TALL_ARM_M` to its arm, and is stretched up
  * to `HIGHEST_ARM_M` (1.65 times) to clear what is under its wires. A pylon is stretched up to
  * `PYLON_STRETCH` times, and past that its wires are drawn tauter. A wire keeps `WIRE_ROOM`, tiles,
- * over the maglev's roof.
+ * over what passes overhead: a tube, or a maglev on a raised guideway.
  */
 export const TALL_ARM_M = 10.6;
 export const HIGHEST_ARM_M = 17.5;
@@ -89,21 +89,37 @@ export const M_TILES = 6.28 / UP_TILE_PX;
 export const TILE_METRES = 6.24;
 
 /**
- * The room between a wire hung between supports standing on levels `a` and `b`, `span` tiles
- * apart, at share `t` of the way from the first, and the roof of a maglev on a bed at level `bed`
- * there, the supports as tall as they are drawn at most. It must not be below 0. Wooden poles'
- * wires sag; a pylon's are drawn taut where they need it.
+ * The arm the wires leave a Power Plant or a Battery at, metres: the lowest of what is drawn there.
+ */
+export const BUILDING_ARM_M = 4.0;
+/** What a wire hangs from, and how high its arm is drawn at most, metres. */
+export const SUPPORT_ARM_M = {
+  pole: HIGHEST_ARM_M,
+  pylon: PYLON_ARM_M * PYLON_STRETCH,
+  building: BUILDING_ARM_M,
+} as const;
+export interface WireEnd {
+  /** the level the support stands on */
+  level: number;
+  support: keyof typeof SUPPORT_ARM_M;
+}
+
+/**
+ * The room between a wire hung from `a` to `b`, `span` tiles apart, at share `t` of the way from
+ * the first, and the top of what passes overhead there: a `line` on a bed at level `bed`. It must
+ * not be below 0. A pylon's wires are drawn taut where they need it; the others sag.
  */
 export function wireClearance(
-  a: number,
-  b: number,
+  a: WireEnd,
+  b: WireEnd,
   t: number,
+  line: UpperLine,
   bed: number,
   span: number,
-  pylon = false,
 ): number {
-  const arm = pylon ? PYLON_ARM_M * PYLON_STRETCH : HIGHEST_ARM_M,
-    sag = pylon ? 0 : WIRE_SAG * span * TILE_METRES * 4 * t * (1 - t),
-    wire = (a + (b - a) * t - bed) * LEVEL_TILES + (arm - sag) * M_TILES;
-  return wire - UPPER.maglev.top - WIRE_ROOM;
+  const arm = (e: WireEnd) => e.level * LEVEL_TILES + SUPPORT_ARM_M[e.support] * M_TILES,
+    taut = a.support === 'pylon' || b.support === 'pylon',
+    sag = taut ? 0 : WIRE_SAG * span * TILE_METRES * 4 * t * (1 - t),
+    wire = arm(a) + (arm(b) - arm(a)) * t - sag * M_TILES;
+  return wire - (bed * LEVEL_TILES + UPPER[line].top) - WIRE_ROOM;
 }
