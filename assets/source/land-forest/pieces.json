@@ -73,7 +73,13 @@
         ["oak_g", 57, 0.05, "tree"],
         ["oak_h", 33, 0.05, "tree"],
         ["beech_k", 31, 0.05, "tree"],
-        ["oak_k", 45, 0.05, "tree"]
+        ["oak_k", 45, 0.05, "tree"],
+        ["beech_l", 44, 0.05, "tree"],
+        ["oak_l", 54, 0.05, "tree"],
+        ["beech_m", 51, 0.05, "tree"],
+        ["oak_m", 54, 0.05, "tree"],
+        ["beech_n", 49, 0.05, "tree"],
+        ["oak_n", 51, 0.05, "tree"]
       ]
     }
   ]

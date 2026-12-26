@@ -132,11 +132,13 @@ RAMPS = {
 }
 
 
-def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0):
+def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0, stand=False):
     """
     The crown painted over in one broad light: a lit cap at the upper left, a dark side at the lower
     right that ends in a dark line, and few of the leaves' own marks between. Beside another crown its
     lit cap stands before the dark side of the one behind, so a stand is trees and not one texture.
+    With `stand` the light belongs to the crown alone: its boughs and leaves hardly break it, and its
+    lower right lies in deep shade. Those are the trees that stand crown to crown.
     """
     leaf = leaves_of(cell)
     out = cell.astype(float)
@@ -159,16 +161,23 @@ def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0):
     r = np.random.default_rng(int(lum[leaf].sum()) % 9973)
     bend = ndimage.gaussian_filter(r.standard_normal((n, n)), 9)
     bend = bend / np.abs(bend).max() * 0.3
-    ball = -(0.5 * u + 0.72 * v) + bend + 0.34 * mass
-    light = 0.45 + 0.4 * np.tanh(ball * 1.6)
+    if stand:
+        ball = -(0.5 * u + 0.86 * v) - 0.06 + 0.8 * bend + 0.15 * mass
+        light = 0.47 + 0.42 * np.tanh(ball * 2.1)
+    else:
+        ball = -(0.5 * u + 0.72 * v) + bend + 0.34 * mass
+        light = 0.45 + 0.4 * np.tanh(ball * 1.6)
     # how far in from the side the shade lies on
     solid = cell[..., 3] > 0
     inner = ndimage.distance_transform_edt(ndimage.shift(solid, (-5, -4), order=0) & solid)
     light -= 0.17 * deep * np.clip(1 - inner / 6, 0, 1) * (ball < 0.35)
+    light = np.maximum(light, 0.07)
     # three broad steps, their edges broken by leaves, and a little of the slope between them
     steps = light + 0.08 * fine
     flat = np.select([steps < 0.3, steps < 0.53, steps < 0.74], [0.2, 0.42, 0.64], 0.86)
-    t = np.clip(0.55 * flat + 0.45 * light + 0.15 * marks * fine * (0.55 + 0.9 * light) + 0.03 * mass, 0.02, 0.98) * cap
+    # leaves show in the light and are lost in the shade
+    leaves = fine * (0.035 + 0.17 * light) if stand else 0.15 * marks * fine * (0.55 + 0.9 * light)
+    t = np.clip(0.55 * flat + 0.45 * light + leaves + 0.03 * mass, 0.02, 0.98) * cap
     stops = np.array(RAMPS[ramp], float)
     at_ = t * (len(stops) - 1)
     k = np.clip(at_.astype(int), 0, len(stops) - 2)
@@ -212,7 +221,7 @@ for i, (of, how) in enumerate(SHAPES):
     # a crown's colour comes with its light: a tint before it would make leaves of a trunk
     one = grown(rust if of == 8 else at(of), **{**how, **({'tone': (1, 1, 1)} if i in TREE_RAMP else {})})
     if i in TREE_RAMP:
-        one = relit(one, *TREE_RAMP[i])
+        one = relit(one, *TREE_RAMP[i], stand=i in (2, 5))
     trees[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s] = one
 Image.fromarray(trees).save(HERE / 'cut-trees.png', optimize=True)
 
@@ -378,11 +387,34 @@ STAND = [
 STAND += [STAND[0], STAND[4]]
 STAND_RAMP = [('beech_cool', 1.0), ('beech', 0.94), ('beech', 1.04), ('beech_cool', 1.05), ('oak_warm', 1.0),
               ('oak', 1.08), ('oak', 0.96), ('oak_warm', 1.06), ('beech_cool', 0.8), ('oak', 0.82)]
+# and six in the other direction, a little wider or taller: turned first and lit after, so the light
+# of a wood falls from one side on all of them. (a cell of STAND, or a painted tree), width, height
+TURNED = [('beech', 2, 0.94, 0.9), ('oak', 0, 1.0, 0.9), (2, None, 1.0, 1.08), (4, None, 1.06, 0.92),
+          (1, None, 0.92, 1.08), (5, None, 0.96, 1.06)]
+TURNED_RAMP = [('beech', 0.9), ('oak_warm', 0.94), ('beech_cool', 1.0), ('oak', 1.0), ('beech_cool', 1.06), ('oak_warm', 0.9)]
+
+
+def turned(cell, wide, high):
+    """`cell` seen the other way about, its foot where it was."""
+    n = cell.shape[0]
+    im = Image.fromarray(cell[:, ::-1])
+    im = im.resize((round(n * wide), round(n * high)), Image.LANCZOS)
+    box = Image.new('RGBA', (n, n))
+    box.paste(im, ((n - im.width) // 2, min(0, n - im.height) if high > 1 else n - im.height))
+    out = np.array(box)
+    out[..., 3] = np.where(out[..., 3] > 120, 255, 0)
+    return out
+
+
 stand = np.zeros((4 * s, 4 * s, 4), np.uint8)
+raw = []
 for i, (of, spec) in enumerate(STAND):
     spec = {**KIND[of], **spec}
-    stand[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s] = relit(
-        stood(at(2) if of == 'beech' else at(0), spec, 101 + i), *STAND_RAMP[i])
+    raw.append(stood(at(2) if of == 'beech' else at(0), spec, 101 + i))
+for of, cell, wide, high in TURNED:
+    raw.append(turned(at(cell) if cell is not None else raw[of], wide, high))
+for i, (cell, light) in enumerate(zip(raw, STAND_RAMP + TURNED_RAMP)):
+    stand[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s] = relit(cell, *light, stand=True)
 Image.fromarray(stand).save(HERE / 'cut-stand.png', optimize=True)
 
 # the four painted trees in the same light, once everything has been taken from them

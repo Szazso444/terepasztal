@@ -373,7 +373,10 @@ async function picture(args: string[]) {
               (palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`),
             x: x + p.ox,
             y: y + p.oy,
-            s: field?.sy ?? (isTree(p.kind) && !palm ? TREE_SCALE : 1) * (wood?.size ?? 1),
+            s:
+              field?.sy ??
+              ((isTree(p.kind) && !palm ? TREE_SCALE : 1) * (wood?.size ?? 1)) / (wood?.wide ?? 1),
+            ...(wood && { sx: (isTree(p.kind) ? TREE_SCALE : 1) * wood.size * wood.wide }),
             flip: wood?.flip,
           });
         }
@@ -385,7 +388,10 @@ async function picture(args: string[]) {
             key: field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`,
             x: x + p.ox,
             y: y + p.oy,
-            s: field?.sy ?? (isTree(p.kind) ? TREE_SCALE : 1) * (wood?.size ?? 1),
+            s:
+              field?.sy ??
+              ((isTree(p.kind) ? TREE_SCALE : 1) * (wood?.size ?? 1)) / (wood?.wide ?? 1),
+            ...(wood && { sx: (isTree(p.kind) ? TREE_SCALE : 1) * wood.size * wood.wide }),
             flip: wood?.flip,
           });
         }

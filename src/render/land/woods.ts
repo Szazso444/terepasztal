@@ -38,8 +38,13 @@ export function woodAt(wx: number, wy: number): Wood {
 }
 
 const own = (...names: string[]) => names.map((name) => `land_forest/${name}`);
-const OAK = own('oak_old', 'oak_b', 'oak_c', 'oak_g', 'oak_h'),
-  BEECH = own('beech_tall', 'beech_b', 'beech_c', 'beech_g', 'beech_h'),
+// the first of the oaks and of the beeches are for a wood's rim (`LONE`)
+const OAK = own('oak_old', 'oak_b', 'oak_c', 'oak_g', 'oak_h', 'oak_l', 'oak_m', 'oak_n'),
+  BEECH = own(
+    ...['beech_tall', 'beech_b', 'beech_c', 'beech_g', 'beech_h', 'beech_l', 'beech_m', 'beech_n'],
+  ),
+  /** Trees painted in the light of an open field: crown to crown their many bright leaves run together. */
+  LONE: ReadonlySet<string> = new Set([OAK[0], BEECH[0]]),
   BIRCH = own('birch_group', 'birch_b', 'birch_c'),
   MAPLE = own('maple_young', 'maple_b');
 /** What each wood grows, by its share: all of it painted by one hand, each tree in several shapes. */
@@ -86,12 +91,14 @@ export const WOOD_TREES = [
   ]),
 ];
 
-/** How something of the map's own looks in a wood: its kind and picture, its size, turned about or not. */
+/** How something of the map's own looks in a wood: its kind and picture, its size and build, turned about or not. */
 export interface Grown {
   kind: string;
   key: string;
   size: number;
   flip: boolean;
+  /** how much wider than high it stands, against its picture */
+  wide: number;
 }
 /**
  * What tree, bush or boulder `p` on world tile (wx, wy) of a forest country looks like: one of its
@@ -109,12 +116,13 @@ export function woodland(
     hash2(Math.round(wx * 7 + p.ox * 50) + k * 13, Math.round(wy * 7 + p.oy * 50) - k * 5, 3323);
   // beside each other they step on through the shapes: no tree has its like next to it but by a rare draw
   const shapeOf = (n: number) => {
-    const at = wx + 2 * wy + (p.ox + p.oy > 0 ? 3 : 0) + (roll(1) < 0.2 ? 1 : 0);
+    const at = wx + 3 * wy + (p.ox + p.oy > 0 ? 2 : 0) + (roll(1) < 0.2 ? 1 : 0);
     return ((at % n) + n) % n;
   };
   if (TREES.has(p.kind)) {
     const r = roll(0),
-      names = GROWS[woodAt(wx, wy)].find(([share]) => r < share)![1],
+      all = GROWS[woodAt(wx, wy)].find(([share]) => r < share)![1],
+      names = deep > 0.6 ? all.filter((n) => !LONE.has(n)) : all,
       name = names[shapeOf(names.length)],
       kind = name.slice(12).split('_')[0],
       dark = behind && SHADED[kind] && roll(2) < 0.36;
@@ -122,13 +130,16 @@ export function woodland(
       kind,
       key: dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name,
       size: 0.62 + 0.3 * roll(3) + 0.12 * deep + (deep > 0.7 && roll(6) < 0.16 ? 0.3 : 0),
-      // the light in a crown is broad enough for some to stand the other way about
-      flip: roll(4) < (kind === 'birch' ? 0.5 : 0.35),
+      // the light falls on all from one side: only a birch, which is lit through, may stand the other way
+      flip: kind === 'birch' && roll(4) < 0.5,
+      // two alike that stand a tile or two apart are never of one build
+      wide: ((wx + wy) & 1 ? 0.9 : 1.08) + 0.08 * (roll(7) - 0.5),
     };
   }
-  const plain = { size: 1, flip: false };
+  const plain = { size: 1, flip: false, wide: 1 };
   if (p.kind === 'bush')
     return {
+      ...plain,
       kind: 'bush',
       key: SHRUBS[Math.floor(roll(1) * SHRUBS.length)],
       size: 0.62 + 0.4 * roll(3),
@@ -153,15 +164,30 @@ export function atRim(map: GameMap, x: number, y: number, p: PropInstance) {
   return false;
 }
 /**
- * Whether tree `p` on tile (x, y) is left out of the picture: the third of three deep in a wood. Its
- * crown would only fill the gap between the others, where the dark of the floor parts them.
+ * Whether tree `p` on tile (x, y) is left out of the picture: the third of three in a wood, and with
+ * wood all round it the second of some. Its crown would only fill the gap between the others, where
+ * the dark of the floor parts them. Here and there a tile stays open, down to the trunks behind it.
  */
 export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
   const i = y * map.w + x,
     list = map.props.get(i);
   if (map.terrain[i] !== Terrain.Forest || !TREES.has(p.kind) || !list) return false;
   if (!woodlandAt(map, x, y, p)) return false;
-  return list.filter((q) => TREES.has(q.kind)).indexOf(p) > 1;
+  const at = list.filter((q) => TREES.has(q.kind)).indexOf(p);
+  if (at > 1 || woodRound(map, x, y) < 9) return at > 1;
+  const r = hash2(x + map.originX, y + map.originY, 3329);
+  return r < OPENING || (at > 0 && r < SPARSE);
+}
+/** Of the tiles with wood all round them, the share left open, and the share with one tree at most. */
+const OPENING = 0.09,
+  SPARSE = 0.6;
+/** How many of the nine tiles round tile (x, y), its own with them, are wood. */
+function woodRound(map: GameMap, x: number, y: number) {
+  let wood = 0;
+  for (let b = Math.max(0, y - 1); b <= Math.min(map.h - 1, y + 1); b++)
+    for (let a = Math.max(0, x - 1); a <= Math.min(map.w - 1, x + 1); a++)
+      if (map.terrain[b * map.w + a] === Terrain.Forest) wood++;
+  return wood;
 }
 /** The countries whose woods are these. A forest country has them on its open ground too. */
 const WOODED: ReadonlySet<number> = new Set([Biome.Plains, Biome.Mountain, Biome.Ocean]);
@@ -172,9 +198,5 @@ export function woodlandAt(map: GameMap, x: number, y: number, p: PropInstance):
   if (climate !== Biome.Forest && !(map.terrain[i] === Terrain.Forest && WOODED.has(climate)))
     return null;
   const behind = x + 1 < map.w && map.terrain[i + map.w + 1] === Terrain.Forest;
-  let wood = 0;
-  for (let b = Math.max(0, y - 1); b <= Math.min(map.h - 1, y + 1); b++)
-    for (let a = Math.max(0, x - 1); a <= Math.min(map.w - 1, x + 1); a++)
-      if (map.terrain[b * map.w + a] === Terrain.Forest) wood++;
-  return woodland(x + map.originX, y + map.originY, p, behind, wood / 9);
+  return woodland(x + map.originX, y + map.originY, p, behind, woodRound(map, x, y) / 9);
 }

@@ -268,7 +268,7 @@ const near = (s: Spot) => unit(Math.max(s.crown * 2.6 - 0.12, s.shed * 1.7));
 const thick = (s: Spot) => unit(near(s) * 2 - 0.7);
 /** The drifts of white flowers, 1 in the middle of one: two or three to a clearing, and grass between. */
 const drift = (s: Spot) =>
-  unit((surfaceNoise(s.wx / 5.5 - 4.2, s.wy / 5.5 + 7.7, 3343) - 0.6) / 0.12) * (1 - near(s));
+  unit((surfaceNoise(s.wx / 3.4 + 1.3, s.wy / 3.4 - 2.9, 3343) - 0.62) / 0.05) * (1 - near(s));
 /** 1 in the broken half shade where the crowns end, 0 deep under them and out in the open. */
 const drip = (s: Spot) => Math.max(0, 1 - Math.abs(s.crown - 0.3) / 0.26);
 
@@ -462,9 +462,9 @@ export const forest: LandBook = (season) => {
           { shape: 'tuft', share: 0.24, ramp: turf, size: [0.7, 1.2], gather: 1.8 },
           {
             shape: 'flowers',
-            share: (q) => (spring ? 0.95 : autumn || winter ? 0.12 : 0.8) * drift(q),
+            share: (q) => (spring ? 2.8 : autumn || winter ? 0.12 : 2.6) * drift(q),
             ramp: heads([244, 236, 206]),
-            gather: 1.2,
+            size: [0.8, 1.2],
           },
         ],
       },

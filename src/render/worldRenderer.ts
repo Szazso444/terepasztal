@@ -1606,7 +1606,11 @@ export class WorldRenderer {
     const s = standing(f);
     if (field) s.scale.set(field.sx, field.sy);
     else if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
-    if (wood) s.scale.set(s.scale.x * wood.size * (wood.flip ? -1 : 1), s.scale.y * wood.size);
+    if (wood)
+      s.scale.set(
+        s.scale.x * wood.size * wood.wide * (wood.flip ? -1 : 1),
+        (s.scale.y * wood.size) / wood.wide,
+      );
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
     if (p.kind === 'oil') {
       const q = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1409);
