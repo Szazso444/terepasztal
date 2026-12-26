@@ -856,6 +856,33 @@ export function paintRaisedBeam(
   });
   if (what === 'snow') parts.snow();
   else {
+    if (what === 'whole') {
+      // the piece past its nearer end may lie under this one: what that one stands before is left out
+      const { half, kerb, top, kerbUp, flange, web, ledge, ledgeHalf } = MAGLEV_BEAM,
+        inner = half - kerb,
+        rim = top + kerbUp,
+        grade = (lift(0.5) - lift(0.46)) / 0.04,
+        at = (t: number, across: number, z: number) => {
+          const q = project(dir ? { x: t, y: across } : { x: across, y: t });
+          return [q.x, q.y - z * UP - lift(0.5) - grade * (t - 0.5)] as const;
+        };
+      for (const [a, za, b, zb] of [
+        // its side and kerb, the far kerb's inner face and the ledge, each from edge to edge
+        [half, top - flange, half, rim],
+        [half, rim, inner, rim],
+        [-inner, top, -inner, rim],
+        [ledgeHalf, top - flange - web - ledge, ledgeHalf, top - flange - web],
+      ]) {
+        c.beginPath();
+        c.rect(-W, -4 * H, 3 * W, 8 * H);
+        c.moveTo(...at(0.505, a, za));
+        c.lineTo(...at(0.8, a, za));
+        c.lineTo(...at(0.8, b, zb));
+        c.lineTo(...at(0.505, b, zb));
+        c.closePath();
+        c.clip('evenodd');
+      }
+    }
     parts.lower();
     parts.top();
     parts.kerbs();
