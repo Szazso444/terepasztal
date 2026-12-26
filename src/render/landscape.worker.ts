@@ -319,8 +319,11 @@ self.onmessage = async (event: MessageEvent) => {
           raised &&
           !(red > 0)
         ) {
-          faceGradient(tx, ty);
-          levels = Math.hypot(gradient[0], gradient[1]) / relief.style.step;
+          // the steps of the sand desert have no rock and take their light from slipface.ts
+          if (!allSand(relief.sandy, tx, ty)) {
+            faceGradient(tx, ty);
+            levels = Math.hypot(gradient[0], gradient[1]) / relief.style.step;
+          }
           if (relief.tiles && !relief.style.everyBankRock) {
             slope = unit((levels - 0.3) / 0.7);
             steep = 0;
@@ -639,7 +642,7 @@ self.onmessage = async (event: MessageEvent) => {
           shade = rock;
           for (let c = 0; c < 3; c++) color[c] = stone[c];
         } else if (raised && relief.style.faces) {
-          shade = faceShade(tx, ty);
+          if (slipped < 1) shade = faceShade(tx, ty);
           // turf that looks to the sun is little brighter than the meadow it lies in
           if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.35 + 0.65 * sand);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
@@ -1097,6 +1100,14 @@ const CAST_REACHES = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2];
 const FACE_STEPS = [0.2, 0.5, 0.9, 1.3];
 /** Reaches (tiles) over which a point must be level for the light to treat it as a level top. */
 const LEVEL_REACHES = [0.06, 0.09, 0.12, 0.15];
+/** Whether all four tiles about map point (x, y) are the sand desert's. */
+function allSand(sandy: Uint8Array | undefined, x: number, y: number) {
+  const i = Math.floor(x),
+    j = Math.floor(y),
+    k = j * map.w + i;
+  if (!sandy || i < 0 || j < 0 || i + 1 >= map.w || j + 1 >= map.h) return false;
+  return (sandy[k] & sandy[k + 1] & sandy[k + map.w] & sandy[k + map.w + 1]) === 1;
+}
 /**
  * Light from the tile's own surface slope, so each elevated tile reads as a face and slopes
  * change visibly at tile edges. Upper-left light.
