@@ -355,6 +355,26 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
 export const hidesPlace = (map: GameMap, x: number, y: number) =>
   BEFORE.some(([dx, dy]) => inside(map, x - dx, y - dy) && !!placeAt(map, x - dx, y - dy));
 
+const GREEN = new Set<number>([Biome.Plains, Biome.Forest, Biome.Taiga, Biome.Swamp]);
+/** Tiles from green land within which nothing of the open desert stands. */
+const EDGE = 3;
+/** Whether tile (x, y) lies on the strip where the desert and green land meet. */
+export function dryEdge(map: GameMap, x: number, y: number) {
+  for (let dy = -EDGE; dy <= EDGE; dy++)
+    for (let dx = -EDGE; dx <= EDGE; dx++) {
+      if (!inside(map, x + dx, y + dy)) continue;
+      const i = (y + dy) * map.w + x + dx,
+        t = map.terrain[i];
+      if ((t === Terrain.Grass || t === Terrain.Forest) && GREEN.has(climateAtIndex(map, i)))
+        return true;
+    }
+  return false;
+}
+/** What belongs to the open desert, and what stands on that strip in its place. */
+const DESERTS = /cactus|acacia|agave/;
+const edged = (p: IslePiece): IslePiece =>
+  DESERTS.test(p.id) ? { ...p, id: 'isle/dunegrass_tuft', scale: 0.8 } : p;
+
 /** What people use, and how far round it, in tiles, the ground is worn. */
 const WORN: readonly [RegExp, number][] = [
   [/kiln|\/hut/, 1.15],
@@ -500,7 +520,8 @@ function cliffPlants(map: GameMap, x: number, y: number): IslePiece[] {
 
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
-  return setOn(map, x, y, ctx).map(twinned);
+  const out = setOn(map, x, y, ctx).map(twinned);
+  return out.some((p) => DESERTS.test(p.id)) && dryEdge(map, x, y) ? out.map(edged) : out;
 }
 function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];

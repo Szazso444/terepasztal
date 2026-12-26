@@ -8,7 +8,7 @@ import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex, type GameMap, type PropInstance } from '../../world/tiles';
 import { TREE_SCALE } from '../assetScale';
 import { surfaceNoise } from '../terrainMaterials';
-import { hidesPlace } from './places';
+import { dryEdge, hidesPlace } from './places';
 
 export interface TreePicture {
   key: string;
@@ -30,6 +30,12 @@ const SHRUBS = ['shrub_haw', 'shrub_hazel_b', 'shrub_hazel', 'shrub_bramble'] as
 
 /** The picture of prop `p` on tile (x, y), or null where the map's own stays. */
 export function fieldTree(map: GameMap, x: number, y: number, p: PropInstance): TreePicture | null {
+  // where the desert meets green land only a dry bush stands: a cactus or an acacia beside a wet
+  // meadow has no place there
+  if ((p.kind === 'cactus' || p.kind === 'acacia') && dryEdge(map, x, y)) {
+    const size = 0.8 + 0.4 * hash2(x + map.originX, y + map.originY, map.seed + 5721);
+    return { key: 'props/dryshrub_1', kind: 'dryshrub', sx: size, sy: size };
+  }
   const stone = p.kind === 'rock' || p.kind === 'boulder';
   if (!stone && p.kind !== 'bush' && !SWAPPED.has(p.kind)) return null;
   const i = y * map.w + x;

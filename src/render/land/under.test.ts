@@ -90,6 +90,18 @@ describe('the trees of open grassland', () => {
     expect(sizes.size).toBeGreaterThan(8);
   });
 
+  it('have no cactus or acacia of the desert beside them, but far out in it there are', () => {
+    const map = emptyMap(5, 20, 20, Terrain.Grass),
+      at = (x: number, kind: PropKind) => fieldTree(map, x, 10, { kind, variant: 0, ox: 0, oy: 0 });
+    map.climate = Uint8Array.from({ length: 400 }, (_, i) =>
+      i % 20 < 8 ? Biome.Plains : Biome.Desert,
+    );
+    for (const kind of ['cactus', 'acacia'] as const) {
+      for (const x of [6, 8, 10]) expect(at(x, kind)?.key, `${kind} ${x}`).toContain('dryshrub');
+      expect(at(11, kind)).toBeNull();
+    }
+  });
+
   it('leaves a wood, other lands and what is no such tree as the map has them', () => {
     const map = field(),
       oak = { kind: 'oak' as PropKind, variant: 0, ox: 0, oy: 0 };
