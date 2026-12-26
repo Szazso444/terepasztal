@@ -162,6 +162,7 @@ export class MesaRock {
         if (even && (lift?.[j * mw + i] || rails?.has(j * mw + i))) even = false;
         top = Math.max(top, t);
         if (t && mesa?.[j * mw + i]) red = true;
+
         // the banks of all other land are read from here too, once a point and not once a look
         if (t && soft) this.steps = true;
       }
@@ -171,6 +172,7 @@ export class MesaRock {
     if (!this.steps) return;
     // no finer than the picture's own pixels, but for the mesa's thin layers
     this.stride = red ? 0.8 : 2;
+
     this.fine = red ? FINE : scale > 1 ? 24 : 16;
     this.ceiling = Math.min(this.relief.top, (top + 1) * this.relief.style.step);
     const reach = Math.ceil(this.ceiling / 32);
@@ -254,7 +256,8 @@ export class MesaRock {
           x = i + n + dx,
           y = j + n + dy;
         if (x < 0 || y < 0 || x >= w || y >= h) continue;
-        const z = tiles[y * w + x] * step;
+        const k = y * w + x,
+          z = Math.max(tiles[k], relief.uneven?.[k] ?? 0) * step;
         if (z > most && z > 32 * (n + Math.max(dx, dy) - 2)) most = z;
       }
     return (this.starts[at] = Math.min(this.ceiling, most));
@@ -271,6 +274,8 @@ export class MesaRock {
     const { plain } = this;
     // from a height every chunk's look comes down by the same steps
     let z = Math.ceil((plain ? this.start(Math.floor(bx), Math.floor(by)) : this.ceiling) / 4) * 4;
+    // how far under the look the ground was at its last step
+    let last = -9;
     while (z > 0) {
       const x = bx + z / 32,
         y = by + z / 32,
@@ -284,10 +289,11 @@ export class MesaRock {
           b = tiles![k + 1],
           c = tiles![k + w],
           d = tiles![k + w + 1],
-          cap = Math.max(a, b, c, d) * style.step,
+          uneven = relief.uneven?.[k] ?? 0,
+          cap = Math.max(a, b, c, d, uneven) * style.step,
           // the ray leaves the cell this far down
           out = z - 32 * Math.min(x - i, y - j) - 0.01;
-        if (a === b && b === c && c === d) {
+        if (a === b && b === c && c === d && !uneven) {
           // level ground: met at its height, or not in this cell
           if (cap > out) return Math.min(cap, z);
           z = out;
@@ -301,11 +307,33 @@ export class MesaRock {
       // the nearest point tells whether the wall is near enough to be looked at closely
       const col = Math.round((x - this.hx) * this.fine),
         row = Math.round((y - this.hy) * this.fine);
-      if (col < 0 || row < 0 || col >= this.cols || row >= this.rows || this.node(col, row) > z - 3)
-        if (this.height(x, y) > z) break;
+      if (
+        col < 0 ||
+        row < 0 ||
+        col >= this.cols ||
+        row >= this.rows ||
+        this.node(col, row) > z - 3
+      ) {
+        const gap = this.height(x, y) - z;
+        if (gap > 0) break;
+        // it has gone by a crest of sand, which may stand up between the two steps
+        if (last > -2.4 && gap - last < 0.9 * this.stride && this.exact(x, y)) {
+          const crest = this.crestBetween(bx, by, z, z + this.stride);
+          if (crest) {
+            z = crest;
+            break;
+          }
+        }
+        last = gap;
+      }
       z -= this.stride;
     }
-    if (z <= 0) return 0;
+    if (z <= 0) {
+      // sand runs out to nothing, and its foot lies under the last step of the look
+      const k = Math.round(by) * w + Math.round(bx);
+      if (!relief.sandy?.[k] || !(this.height(bx, by) > 0)) return 0;
+      z = 0;
+    }
     let lo = z,
       hi = z + this.stride;
     for (let n = this.stride > 1 ? -1 : 0; n < 4; n++) {
@@ -315,9 +343,51 @@ export class MesaRock {
     }
     const at = (lo + hi) / 2;
     if (this.red) return at;
+    if (Math.abs(at / style.step - Math.round(at / style.step)) * style.step < 1.3)
+      if (this.exact(bx + at / 32, by + at / 32)) return this.closely(bx, by, at);
     // on a level top that is the top itself
     const top = this.height(bx + at / 32, by + at / 32);
     return Math.abs(top - at) < 0.05 ? top : at;
+  }
+
+  /** Whether (x, y) is sand beside a step: near its crest the ground is read itself, and not between points. */
+  private exact(x: number, y: number) {
+    const { sandy, uneven, tiles } = this.relief,
+      w = this.map.w,
+      k = Math.floor(y) * w + Math.floor(x);
+    if (!sandy || x < 0 || y < 0 || x >= w - 1 || !sandy[Math.round(y) * w + Math.round(x)])
+      return false;
+    const a = tiles![k];
+    return !!uneven?.[k] || a !== tiles![k + 1] || a !== tiles![k + w] || a !== tiles![k + w + 1];
+  }
+  private readonly gap = (bx: number, by: number, z: number) =>
+    reliefHeight(this.map, this.relief, bx + z / 32, by + z / 32) - z;
+  /** Where between `lo` and `hi` a crest comes up to the look at (bx, by); 0 where it stays below. */
+  private crestBetween(bx: number, by: number, lo: number, hi: number) {
+    for (let n = 0; n < 4; n++) {
+      const a = lo + (hi - lo) * 0.4,
+        b = lo + (hi - lo) * 0.6,
+        p = this.gap(bx, by, a),
+        q = this.gap(bx, by, b);
+      if (q > 0) return b;
+      if (p > 0) return a;
+      if (p < q) lo = a;
+      else hi = b;
+    }
+    return 0;
+  }
+  /** The surface under the look at (bx, by), which is `near` or a little off it. */
+  private closely(bx: number, by: number, near: number) {
+    let lo = Math.max(0, near - 0.7),
+      hi = near + 0.7;
+    for (let n = 0; n < 4; n++) {
+      const m = (lo + hi) / 2;
+      if (this.gap(bx, by, m) > 0) lo = m;
+      else hi = m;
+    }
+    const at = (lo + hi) / 2,
+      top = Math.round(at / this.relief.style.step) * this.relief.style.step;
+    return Math.abs(top - at) < 0.06 ? top : at;
   }
 
   /**

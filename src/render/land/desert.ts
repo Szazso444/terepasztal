@@ -7,8 +7,8 @@ import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
 import { sampleSurface, surfaceNoise } from '../terrainMaterials';
 import { bendAt, BED, desertAt, newSpot } from './desertLand';
-import { alongWind, duneAt, GREAT, LOW, newPoint } from './dunes';
-import { faceTone, fanAt, layFan, slideAt } from './slipface';
+import { alongWind, duneAt, GREAT, leeWide, LOW, newPoint } from './dunes';
+import { face, lightCrest, paintFace } from './slipface';
 import type { Forms, LandBook, Spot } from './ground';
 import { defineStroke, type Ramp, type RGB } from './strokes';
 
@@ -239,7 +239,7 @@ function forms(season: Season): Forms {
       out[DUNES] =
         d.dunes *
         free *
-        step((s.room - 0.62) / 0.05) * // nor between a wadi and the water
+        step((s.room - 0.52) / 0.2) * // nor between a wadi and the water
         Math.max(unit(1.2 - s.water * 6), unit(Math.abs(d.wadi) - 4.5));
       // on the wide sand between them low ones stand together here and there
       out[LOWS] =
@@ -276,7 +276,7 @@ function forms(season: Season): Forms {
       out[TONE] = s.mid * 0.75 + s.small * 0.35 + (s.big > 0 ? 0.1 : -0.05);
       out[SWAY] = (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 4145) - 0.5) * 0.9;
     },
-    paint(v, wx, wy, fray, sheet, color) {
+    paint(v, wx, wy, fray, sheet, color, soft) {
       const [a, b] = alongWind(wx, wy),
         along = a + v[BEND];
       // broad sheets of packed and of freshly blown sand, their edges drawn out along the wind
@@ -324,11 +324,11 @@ function forms(season: Season): Forms {
       // blown sand
       duneAt(GREAT, along, b, v[DUNES], great);
       const lee = great.crest > 0 && great.crest < 9,
-        body = Math.max(great.sand, unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85),
+        body = Math.max(lee ? 0 : great.sand, unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85),
         thin = unit(body + fray * 0.5 * (1 - body) * body * 4);
       // broad backs and hollows give the wide sand its light, in streaks and not as a haze
       const light =
-        great.light + (lee ? 0 : Math.max(-0.34, v[SWELL] * 0.62) + (v[SWELL] ? fray * 0.34 : 0));
+        (lee ? 0 : great.light) + Math.max(-0.34, v[SWELL] * 0.62) + (v[SWELL] ? fray * 0.34 : 0);
       let matterAt = 0;
       if (thin > 0) {
         sampleSurface(sheet, Material.Sand, wx, wy, grain);
@@ -345,34 +345,50 @@ function forms(season: Season): Forms {
         for (let c = 0; c < 3; c++) color[c] += (tone[c] + matter * 0.5 - color[c]) * thin;
         if (sand.frost && light < -0.3) toward(color, FROST, 0.3 * unit((-light - 0.3) * 2) * thin);
       }
-      if (lee) {
-        // sand that has slid down it lies in tongues, and the ends run out to a point
-        const wide = great.height * GREAT.lee,
-          k = great.crest / wide,
-          slide = slideAt(b * 1.25, 3.3 + 0.1 * k) * (0.35 + 0.65 * Math.min(1, k * 2.2)),
-          cover = Math.min(1, great.crest / 0.012);
-        faceTone(Math.max(0, Math.min(1, k * 0.9 + slide * 0.07)), 1, sand.frost, tone);
-        for (let c = 0; c < 3; c++)
-          color[c] += (tone[c] + matterAt * 0.4 + slide * 6 - color[c]) * cover;
-      } else if (great.foot < 0.3) {
-        const fan = fanAt(b * 0.8, 7.7) * Math.min(1, great.height * 3 + 0.4);
-        layFan(color, great.foot, fan, 1, 1, matterAt, sand.frost);
+      // ripples across the wind, under what slides down over them
+      if (v[RIPPLES] > 0.02) {
+        // all across one wind: they waver, and do not turn
+        const r = Math.sin((a + 0.1 * v[BEND] + v[SWAY] * 0.32) * 34),
+          k = v[RIPPLES] * (0.75 + fray);
+        toward(color, r > 0 ? sand.crest : sand.shade, k * (r > 0 ? 0.26 * r * r : 0.2 * r * r));
+      }
+      // its steep side, on over the ground before it; it fades where the ridge runs out
+      const high = lee ? great.height : great.above,
+        steep = high > 0 && (lee || great.foot < 1.3);
+      if (steep) {
+        const f = face;
+        f.wide = leeWide(GREAT, high);
+        f.down = lee ? great.crest : great.foot + f.wide;
+        f.cx = b * 0.55;
+        f.cy = 7.7;
+        f.tx = 1;
+        f.ty = 0;
+        f.away = 1;
+        f.share = step((high - 0.06) / 0.42);
+        paintFace(color, f, soft, matterAt, sand.frost);
       }
       // the low crests, each with its narrow slip face
       let behind = false;
       if (v[LOWS] > 0.05 && !lee) {
         duneAt(LOW, along * 0.9 + 3.1, b, v[LOWS], low);
-        if (low.crest > 0 && low.crest < 9) {
-          behind = true;
-          const k = low.crest / (low.height * LOW.lee);
-          faceTone(Math.min(1, 0.25 + 0.75 * k), 1, sand.frost, tone);
-          for (let c = 0; c < 3; c++)
-            color[c] +=
-              (tone[c] + matterAt * 0.4 - color[c]) * Math.min(1, low.crest / 0.012) * 0.92;
-        } else if (low.crest <= 0) {
-          toward(color, sand.lit, 0.55 * unit(low.light));
-          if (low.crest > -0.035) toward(color, sand.crest, 0.8 * (1 + low.crest / 0.035));
-        } else if (low.foot < 0.2) layFan(color, low.foot, 0.05, 1, 1, matterAt, sand.frost);
+        const tall = low.crest > 0 && low.crest < 9 ? low.height : low.above;
+        behind = low.crest > 0 && low.crest < 9;
+        if (low.crest <= 0) {
+          toward(color, sand.lit, 0.4 * unit(low.light));
+          lightCrest(color, -low.crest, 0.6 * step(low.height * 2.5 - 0.3), soft, sand.frost);
+        }
+        if (behind || low.foot < 0.4) {
+          const f = face;
+          f.wide = leeWide(LOW, tall);
+          f.down = behind ? low.crest : low.foot + f.wide;
+          f.cx = b * 0.8;
+          f.cy = 3.3;
+          f.tx = 1;
+          f.ty = 0;
+          f.away = 0.9;
+          f.share = 0.9 * step((tall - 0.06) / 0.4);
+          paintFace(color, f, soft, matterAt, sand.frost);
+        }
       }
       // the prints of those who came this way, left and right by turns
       const aside = Math.abs(v[TRAIL]);
@@ -384,24 +400,9 @@ function forms(season: Season): Forms {
         if (d < 0.034) toward(color, sand.shade, 0.75 * unit((0.034 - d) / 0.014));
         else if (d < 0.05 && at < 0) toward(color, sand.lit, 0.4);
       }
-      // ripples across the wind, on all sand but the steep sides
-      if (!lee && !behind && v[RIPPLES] > 0.02) {
-        // all across one wind: they waver, and do not turn
-        const r = Math.sin((a + 0.1 * v[BEND] + v[SWAY] * 0.32) * 34),
-          k = v[RIPPLES] * (0.75 + fray);
-        toward(color, r > 0 ? sand.crest : sand.shade, k * (r > 0 ? 0.26 * r * r : 0.2 * r * r));
-      }
       // the crest itself: a bright edge before the shade
-      if (great.crest <= 0) {
-        const line = 1 + great.crest / (0.025 + 0.06 * great.height);
-        if (line > 0)
-          toward(color, sand.crest, unit(great.height * 2.2 - 0.75) * 0.95 * unit(line * 1.8));
-      } else if (great.crest < 0.02)
-        toward(
-          color,
-          sand.crest,
-          unit(great.height * 2.2 - 0.75) * 0.95 * (1 - great.crest / 0.02),
-        );
+      if (great.crest < 9)
+        lightCrest(color, -great.crest, 0.95 * unit(great.height * 2.2 - 0.75), soft, sand.frost);
     },
   };
 }

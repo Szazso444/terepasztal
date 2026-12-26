@@ -88,12 +88,10 @@ export function crestAt(rows: Rows, n: number, b: number, power: number, out: Cr
     h1 = hash2(n, i + 1, seed + 1),
     // stretched, so that a ridge is whole in its middle and gone between two
     raw = (h0 + (h1 - h0) * s) * 1.9 - 0.42,
-    // what the wind has not heaped up well is no ridge at all: there are no scraps of one
-    full = Math.min(1, raw) * power * 1.55 - 0.55,
-    // a low one is none, and the end of a high one runs out to a point
-    k = Math.max(0, Math.min(1, (full - 0.08) / 0.2)),
-    height = Math.max(0, full) * k * k * (3 - 2 * k),
-    rise = raw < 1 && height > 0 ? (h1 - h0) * ds * 2.95 * power : 0,
+    // how a ridge runs is its own; what the wind heaps up less of is lower and fainter there, not torn
+    whole = Math.max(0, Math.min(1, raw) * 1.5 - 0.5),
+    height = whole * power * power * (3 - 2 * power),
+    rise = raw < 1 && whole > 0 ? (h1 - h0) * ds * 2.85 * power : 0,
     p = b / (along * 1.35) + hash2(n, 1, seed) * 8,
     j = Math.floor(p),
     r = p - j,
@@ -101,7 +99,7 @@ export function crestAt(rows: Rows, n: number, b: number, power: number, out: Cr
     de = (6 * r * (1 - r)) / (along * 1.35),
     w0 = hash2(n, j, seed + 2),
     w1 = hash2(n, j + 1, seed + 2),
-    low = 1 - Math.max(0, height),
+    low = 1 - whole,
     // no crest is ruled: it swings a little within its long bend
     turn = b * 1.45 + hash2(n, 2, seed) * 6.28;
   out.height = height;
@@ -115,6 +113,9 @@ export function crestAt(rows: Rows, n: number, b: number, power: number, out: Cr
     (w1 - w0) * de * rows.wander - 2 * low * rise * rows.horn + 1.45 * SWING * Math.cos(turn);
 }
 
+/** Tiles a steep side is wide: a low one is not much the narrower, it is only fainter. */
+export const leeWide = (rows: Rows, height: number) => rows.lee * (0.4 + 0.6 * height);
+
 /** What a point of the dunes is like. */
 export interface DunePoint {
   /** how much of it is blown sand, 0 to 1 */
@@ -125,10 +126,18 @@ export interface DunePoint {
   crest: number;
   /** the height of that crest */
   height: number;
-  /** tiles beyond the foot of a steep side, 9 when far */
+  /** tiles beyond the foot of a steep side, 9 when far, and how high its crest is */
   foot: number;
+  above: number;
 }
-export const newPoint = (): DunePoint => ({ sand: 0, light: 0, crest: 9, height: 0, foot: 9 });
+export const newPoint = (): DunePoint => ({
+  sand: 0,
+  light: 0,
+  crest: 9,
+  height: 0,
+  foot: 9,
+  above: 0,
+});
 const c = newCrest(),
   behind = newCrest(),
   ahead = newCrest();
@@ -160,7 +169,7 @@ export function duneAt(rows: Rows, a: number, b: number, power: number, out: Dun
     } else if (c.at < ahead.at) copy(c, ahead);
   }
   // the steep side of the crest behind
-  const wide = behind.height * rows.lee,
+  const wide = leeWide(rows, behind.height),
     d = a - behind.at;
   if (behind.height > 0 && d < wide) {
     const k = d / wide,
@@ -179,7 +188,10 @@ export function duneAt(rows: Rows, a: number, b: number, power: number, out: Dun
     out.height = behind.height;
     return;
   }
-  if (behind.height > 0) out.foot = d - wide;
+  if (behind.height > 0) {
+    out.foot = d - wide;
+    out.above = behind.height;
+  }
   // the long side of the crest before it
   const run = (0.1 + 0.9 * Math.sqrt(ahead.height)) * rows.back,
     before = ahead.at - a;

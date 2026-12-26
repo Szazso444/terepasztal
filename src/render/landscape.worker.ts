@@ -61,6 +61,7 @@ import { ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
 import { bankAt, bankShade, lightBank, lightSnow, noBank, turfBank } from './land/bank';
 import { LaidPictures, type StoneSheet } from './land/laid';
+import { Rims } from './land/rims';
 import { lightSlip } from './land/slipface';
 import { Verdure } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
@@ -102,8 +103,8 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
 /** The bank at the point being painted, and what grows on the banks (land/verdure.ts). */
 const bank = noBank(),
   verdure = new Verdure();
-/** The height of the ground in the row of pixels painted last. */
-let rowHeight = new Float32Array(0);
+/** The rims of the desert's levels, drawn smooth when the chunk is painted. */
+const rims = new Rims();
 /** The small pictures laid into the ground of the desert. */
 const laid = new LaidPictures();
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
@@ -250,10 +251,8 @@ self.onmessage = async (event: MessageEvent) => {
       bareTile,
       winter > 0.3,
     );
-    // where the ground breaks off before what lies behind it: a rim, drawn smooth afterwards
-    const rims: number[] = [];
-    if (rowHeight.length < width) rowHeight = new Float32Array(width);
-    rowHeight.fill(0, 0, width);
+    rims.begin(width, height);
+    let sandy = false;
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
         const sx = left + (px + 0.5) / scale,
@@ -569,6 +568,8 @@ self.onmessage = async (event: MessageEvent) => {
         let shade = 1,
           // how much of a slope's shade this ground takes (groundShade)
           takes = 1,
+          // how much of it is the sand desert's, whose steps have all their light from slipface.ts
+          slipped = 0,
           // the light of the ground before a bank's, and what share that left of it
           unshaded = 0,
           banked = 1;
@@ -581,17 +582,18 @@ self.onmessage = async (event: MessageEvent) => {
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           if (dry > 0 && near) {
             const slip = slipOf(relief, map.w, map.h, tx, ty);
-            if (py > 1 && py < height - 2 && Math.abs(z - rowHeight[px]) > 1.7 / scale)
-              rims.push((py - 1) * width + px, py * width + px);
+            sandy = true;
+            slipped = Math.min(1, dry) * slipShare * (1 - red);
             if (slip) {
               const matter = lumaOf(color) - SAND_LUMA;
               lightSlip(
                 color,
                 slip,
-                Math.min(1, dry) * slipShare * (1 - red),
+                slipped,
                 ...([
                   wx,
                   wy,
+                  0.04 / scale,
                   Math.max(-40, Math.min(40, matter)),
                   Math.min(1, winter * 1.5),
                 ] as const),
@@ -641,6 +643,7 @@ self.onmessage = async (event: MessageEvent) => {
           // turf that looks to the sun is little brighter than the meadow it lies in
           if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.35 + 0.65 * sand);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
+          shade += (1 - shade) * slipped;
         } else if (raised) {
           const dx =
             (reliefHeight(map, relief, tx + 0.65, ty) - reliefHeight(map, relief, tx - 0.65, ty)) /
@@ -763,21 +766,15 @@ self.onmessage = async (event: MessageEvent) => {
         }
         if (laid.any && open > 0) laid.lay(py * width + px, color, Math.min(1, open));
         if (pooled.any && open > 0) pooled.lay(py * width + px, color, open, land.breaks());
-        rowHeight[px] = z;
+        rims.see(px, py, z, sandy, 1.7 / scale);
+        sandy = false;
         const k = (py * width + px) * 4;
         pixels[k] = color[0];
         pixels[k + 1] = color[1];
         pixels[k + 2] = color[2];
         pixels[k + 3] = 255;
       }
-    for (const p of rims) {
-      const k = p * 4,
-        w4 = width * 4;
-      // the picture ends there
-      if (!pixels[k + 3] || !pixels[k - w4 + 3] || !pixels[k + w4 + 3]) continue;
-      for (let c = 0; c < 3; c++)
-        pixels[k + c] = (2 * pixels[k + c] + pixels[k - w4 + c] + pixels[k + w4 + c]) / 4;
-    }
+    rims.smooth(pixels);
     cliffs.outline(pixels, width, height, scale);
     ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
     // Identical world-seeded strokes overlap without extending chunk alpha boundaries.

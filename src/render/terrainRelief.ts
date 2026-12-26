@@ -124,6 +124,11 @@ export interface TerrainRelief {
   sandy?: Uint8Array;
   /** Its levels without the hills one tile large, which are mounds on top of them. */
   moundless?: Uint8Array;
+  /**
+   * Per cell between four tile centres of one level where a step near it may still reach in: the
+   * highest level about it; 0 where the ground is level.
+   */
+  uneven?: Uint8Array;
   /** How each tile holds the crests about it (slipface.ts). */
   hold?: Float32Array;
   /**
@@ -314,7 +319,37 @@ const sandyAt = (map: LandscapeMap, k: number) =>
     : 0;
 function crests(tiles: Uint8Array, sandy: Uint8Array, w: number, h: number) {
   const moundless = withoutMounds(tiles, sandy, w, h);
-  return { moundless, hold: holdOf(moundless, w, h) };
+  return {
+    moundless,
+    hold: holdOf(moundless, w, h),
+    uneven: unevenCells(tiles, moundless, sandy, w, h),
+  };
+}
+/** `TerrainRelief.uneven`. */
+function unevenCells(
+  tiles: Uint8Array,
+  ground: Uint8Array,
+  sandy: Uint8Array,
+  w: number,
+  h: number,
+) {
+  const out = new Uint8Array(w * h);
+  for (let y = 1; y < h - 2; y++)
+    for (let x = 1; x < w - 2; x++) {
+      const k = y * w + x,
+        a = tiles[k];
+      if (a !== tiles[k + 1] || a !== tiles[k + w] || a !== tiles[k + w + 1]) continue;
+      if (!sandy[k] && !sandy[k + 1] && !sandy[k + w] && !sandy[k + w + 1]) continue;
+      let least = 255,
+        most = 0;
+      for (let b = -w; b <= 2 * w; b += w)
+        for (let c = -1; c < 3; c++) {
+          least = Math.min(least, ground[k + b + c]);
+          most = Math.max(most, ground[k + b + c]);
+        }
+      if (least < most) out[k] = most;
+    }
+  return out;
 }
 function sandTiles(map: LandscapeMap, tiles: Uint8Array) {
   let sandy: Uint8Array | undefined;
@@ -325,20 +360,19 @@ function sandTiles(map: LandscapeMap, tiles: Uint8Array) {
 const slip = newSlip();
 /**
  * The slip face at point (x, y) of the map, and how much of the point is the sand desert's; null where
- * no level ends in the cell it is on.
+ * no face is near.
  */
 export function slipOf(relief: TerrainRelief, w: number, h: number, x: number, y: number) {
   const { tiles, sandy } = relief,
     fx = Math.floor(x),
     fy = Math.floor(y);
   if (!tiles || !sandy || fx < 0 || fy < 0 || fx >= w - 1 || fy >= h - 1) return null;
-  const k = fy * w + fx,
-    a = tiles[k];
-  if (a === tiles[k + 1] && a === tiles[k + w] && a === tiles[k + w + 1]) return null;
-  slipShare = sandShare(shareOf(sandy, k, w, x - fx, y - fy));
-  return slipShare > 0 ? sandSlip(relief, w, h, fx, fy, x - fx, y - fy) : null;
+  slipShare = sandShare(shareOf(sandy, fy * w + fx, w, x - fx, y - fy));
+  if (slipShare <= 0) return null;
+  const slip = sandSlip(relief, w, h, fx, fy, x - fx, y - fy, true);
+  return slip.count ? slip : null;
 }
-/** The slip face at (u, v) of cell (fx, fy), its mound on it. */
+/** The slip face at (u, v) of cell (fx, fy), the hills one tile large on it; `look`: and all faces round it. */
 function sandSlip(
   relief: TerrainRelief,
   w: number,
@@ -347,6 +381,7 @@ function sandSlip(
   fy: number,
   u: number,
   v: number,
+  look = false,
 ) {
   const tiles = relief.tiles!,
     ground = relief.moundless!,
@@ -356,29 +391,19 @@ function sandSlip(
     c = ground[k + w],
     d = ground[k + w + 1],
     wx = fx + u + (relief.originX ?? 0),
-    wy = fy + v + (relief.originY ?? 0);
+    wy = fy + v + (relief.originY ?? 0),
+    reach = look ? 1 : 0;
   slipAt(
-    ...([
-      ground,
-      relief.hold!,
-      w,
-      h,
-      fx,
-      fy,
-      u,
-      v,
-      Math.min(a, b, c, d),
-      Math.max(a, b, c, d),
-    ] as const),
-    ...([wx, wy, slip] as const),
+    ...([ground, relief.hold!, w, h, fx, fy, u, v] as const),
+    ...([Math.min(a, b, c, d), Math.max(a, b, c, d), wx, wy, slip, look] as const),
   );
-  for (let q = 0; q < 4; q++) {
-    const x = q & 1,
-      y = q >> 1,
-      i = k + x + y * w,
-      rise = tiles[i] - ground[i];
-    if (rise > 0) moundAt(u - x, v - y, rise, wx, wy, slip);
-  }
+  for (let y = -reach; y <= 1 + reach; y++)
+    for (let x = -reach; x <= 1 + reach; x++) {
+      if (fx + x < 0 || fy + y < 0 || fx + x >= w || fy + y >= h) continue;
+      const i = k + x + y * w,
+        rise = tiles[i] - ground[i];
+      if (rise > 0) moundAt(u - x, v - y, rise, wx, wy, slip, look);
+    }
   return slip;
 }
 /** How much of the point last asked of `slipOf` is sand. */
@@ -751,7 +776,7 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
       (lift ? lift[k + w + 1] : 0),
     edges = lift ? relief.narrow! : undefined;
   // most of a map is level: nothing to work out where the four tiles agree and no rail lies there
-  if (a === b && b === c && c === d && !relief.peaks?.size)
+  if (a === b && b === c && c === d && !relief.peaks?.size && !(inside && relief.uneven?.[k]))
     if (!relief.rails?.size || !relief.rails.has(Math.round(y) * w + Math.round(x)))
       return relief.style.step * a;
   const // the levels the cell's softness is read from, without the glacier banks' lift

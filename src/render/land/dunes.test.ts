@@ -4,7 +4,7 @@ import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { desertAt, newSpot } from './desertLand';
 import { crestNear, veilAt } from './duneLife';
-import { alongWind, crestAt, duneAt, fromWind, GREAT, newCrest, newPoint } from './dunes';
+import { alongWind, crestAt, duneAt, fromWind, GREAT, leeWide, newCrest, newPoint } from './dunes';
 import { isOasis, oasesOf } from './oases';
 
 describe('the dunes', () => {
@@ -35,7 +35,7 @@ describe('the dunes', () => {
     expect(lit).toBeGreaterThan(100);
   });
 
-  it('gives a low ridge a narrower steep side, down to none: no ridge ends in a step', () => {
+  it('gives a low ridge a narrower steep side', () => {
     const p = newPoint(),
       c = newCrest();
     for (const rows of [GREAT])
@@ -43,9 +43,9 @@ describe('the dunes', () => {
         for (let b = -30; b < 30; b += 0.21) {
           crestAt(rows, n, b, 1, c);
           if (c.height <= 0.05) continue;
-          duneAt(rows, c.at + c.height * rows.lee + 0.02, b, 1, p);
+          duneAt(rows, c.at + leeWide(rows, c.height) + 0.02, b, 1, p);
           // past its foot this ridge throws no shade
-          if (p.crest > 0 && p.crest < 9) expect(p.crest).toBeLessThan(p.height * rows.lee);
+          if (p.crest > 0 && p.crest < 9) expect(p.crest).toBeLessThan(leeWide(rows, p.height));
         }
   });
 

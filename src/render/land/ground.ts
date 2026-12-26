@@ -125,6 +125,8 @@ export interface Forms {
     fray: number,
     sheet: Uint8ClampedArray,
     color: number[],
+    /** tiles a pixel of the picture is wide */
+    soft: number,
   ): void;
 }
 export interface Land {
@@ -314,6 +316,7 @@ export class LandPainter {
   private owner = new Uint8Array(0);
   private readonly laid = new Map<number, Laid>();
   private last: Laid | null = null;
+  private soft = 0.04;
   /**
    * Where two countries meet: how strong each one's claim to a lattice point is, by material. The
    * strongest has the point, so a border is a line through the claims' own swells and not the edge
@@ -370,6 +373,7 @@ export class LandPainter {
     this.j0 = Math.floor((area.y + oy - MARGIN) * NODES);
     this.cols = Math.ceil((area.w + 2 * MARGIN) * NODES) + 2;
     this.rows = Math.ceil((area.h + 2 * MARGIN) * NODES) + 2;
+    this.soft = 0.04 / picture.scale;
     this.laid.clear();
     this.last = null;
     if (this.sure.length !== this.cols * this.rows)
@@ -913,7 +917,7 @@ export class LandPainter {
       now[q] =
         (forms[at + q] * (1 - u) + forms[at + planes + q] * u) * (1 - v) +
         (forms[down + q] * (1 - u) + forms[down + planes + q] * u) * v;
-    land.forms!.paint(now, wx, wy, this.fray, sheet, out);
+    land.forms!.paint(now, wx, wy, this.fray, sheet, out, this.soft);
     out[0] = out[0] * (1 - top) + tr;
     out[1] = out[1] * (1 - top) + tg;
     out[2] = out[2] * (1 - top) + tb;

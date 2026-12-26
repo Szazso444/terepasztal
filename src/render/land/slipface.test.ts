@@ -72,7 +72,7 @@ describe('a slip face', () => {
           const [x, y] = axis ? [20.3, d] : [d, 20.3],
             slip = slipOf(relief, 40, 40, x, y),
             color = ground.slice();
-          if (slip) lightSlip(color, slip, 1, x, y, 0, cold);
+          if (slip) lightSlip(color, slip, 1, x, y, 0.02, 0, cold);
           for (const c of color) expect(c >= 0 && c <= 270).toBe(true);
           least = Math.min(least, luma(color));
         }
