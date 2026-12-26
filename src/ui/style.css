@@ -1444,6 +1444,11 @@ html[lang='hu'] .btn.tb-item {
   flex: 0 1 136px;
   max-width: 150px;
 }
+/* short of room the wider buttons give up their slack, never their icon, name or key chip
+   (the id outranks `#toolbar .tt-term`, which lets a term shrink to nothing) */
+#toolbar .tb-cats .tt-term {
+  min-width: min-content;
+}
 /* so do the categories: a long word takes its room, and none is cut while the bar has any */
 html[lang='hu'] .tb-cats .tt-term {
   flex: 0 1 auto;
