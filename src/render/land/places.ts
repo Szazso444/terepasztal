@@ -562,7 +562,11 @@ function fenceOn(
       const px = b.x - map.originX + (axis === 'x' ? d : 0),
         py = b.y - map.originY + (axis === 'y' ? d : 0);
       if (Math.round(px) !== x || Math.round(py) !== y || !free(px, py, 0.04)) return [];
-      if (paintedWater(map, px + 0.12, py + 0.12) > 0.05) return [];
+      // both its posts stand on dry land
+      const wet = [-0.2, 0, 0.2].some(
+        (t) => paintedWater(map, px + (axis === 'x' ? t : 0), py + (axis === 'y' ? t : 0)) > 0.05,
+      );
+      if (wet) return [];
       return [
         {
           id: axis === 'x' ? 'dressing/fence_A' : 'dressing/fence_B',
