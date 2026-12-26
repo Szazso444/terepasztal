@@ -40,8 +40,8 @@ const PLACE_BIRDS = 9;
 export const MAX_FLYERS = 56;
 const BIRD_Z = 1e7;
 /** World px from one bird of a V to the next, along its course and across it: each is seen by itself. */
-const BEHIND = 25,
-  BESIDE = 26;
+const BEHIND = 30,
+  BESIDE = 19;
 /** Where a bird's shadow lies from it, world px: well apart, as it is up in the air. */
 const SHADE_X = 17,
   SHADE_Y = 38;
@@ -117,7 +117,7 @@ const LEVEL = 0.74,
 /** How much larger one is drawn than it would be on the ground: it is up toward the eye. */
 const NEARER = 1.4;
 /** How far the wings come in at the bottom of a beat, a share of their span. */
-const DRAWN_IN = 0.22;
+const DRAWN_IN = 0.44;
 
 /** The textures and anchors of every species, looked up once. */
 export class BirdArt {
@@ -126,11 +126,11 @@ export class BirdArt {
   constructor(private readonly atlas: AtlasRegistry) {}
 
   /** Point sprite `s` at a bird of `species` flying (vx, vy), at moment `frame` of its beat. */
-  pose(s: Sprite, species: BirdSpecies, vx: number, vy: number, frame: number) {
+  pose(s: Sprite, species: BirdSpecies, vx: number, vy: number, frame: number, large = 1) {
     const painted = PAINTED_BIRDS[species];
     if (painted && this.atlas.has(painted[0])) {
       const [key, own, beat] = painted,
-        size = own * NEARER,
+        size = own * NEARER * large,
         down =
           frame === GLIDE_FRAME ? 0 : 0.5 - 0.5 * Math.cos((frame / FLAP_FRAMES) * Math.PI * 2),
         info = this.atlas.get(beat && down > 0.6 ? beat : key);
@@ -190,6 +190,9 @@ interface Bird {
   /** where it is in the flock, eased toward its place: px behind the leader and to the side */
   back: number;
   side: number;
+  /** what is its own: its size against the others', and how far it looks off the flock's course */
+  large: number;
+  off: number;
 }
 
 interface Flock {
@@ -344,6 +347,8 @@ export class BirdFlocks {
       rate: 1,
       back: 0,
       side: 0,
+      large: 1,
+      off: 0,
     };
   }
 
@@ -376,7 +381,12 @@ export class BirdFlocks {
         sy < view.y + view.h + 24;
     b.s.visible = seen;
     if (seen) {
-      this.art.pose(b.s, species, vx, vy, beatFrame(b.phase, glide));
+      const c = Math.cos(b.off),
+        n = Math.sin(b.off);
+      this.art.pose(
+        ...([b.s, species, vx * c - vy * n, vx * n + vy * c] as const),
+        ...([beatFrame(b.phase, glide), b.large] as const),
+      );
       b.s.position.set(sx, sy);
       b.s.alpha = this.alpha;
       this.count++;
@@ -401,8 +411,9 @@ export class BirdFlocks {
     f.left = Math.round((f.n - 1) * (roll(2) < 0.5 ? 0.5 : 0.25 + roll(3) * 0.5));
     f.places = vPlaces(f.n, f.left);
     f.order = f.places.map((_, i) => i);
-    // across the screen, a little up or down
-    f.angle = (roll(4) < 0.5 ? 0 : Math.PI) + (roll(5) - 0.5) * 1.3;
+    // across the screen, a little up or down: no more than leaves both arms of the V aslant, as an arm
+    // that lies level or stands upright on the screen is a row of birds
+    f.angle = (roll(4) < 0.5 ? 0 : Math.PI) + (roll(5) - 0.5) * 0.5;
     const c = courseOf(f.angle, wind, this.course);
     f.reach = Math.hypot(view.w, view.h) / 2 + 120;
     f.height = 90 + roll(6) * 60;
@@ -422,7 +433,9 @@ export class BirdFlocks {
       b.back = p.back * BEHIND;
       b.side = p.side * BESIDE;
       b.phase = roll(20 + i) * 9;
-      b.rate = BEAT[f.species] * (0.9 + roll(40 + i) * 0.2);
+      b.rate = BEAT[f.species] * (0.85 + roll(40 + i) * 0.3);
+      b.large = 0.86 + roll(60 + i) * 0.28;
+      b.off = (roll(80 + i) - 0.5) * 0.44;
     });
   }
 
@@ -464,8 +477,8 @@ export class BirdFlocks {
       b.phase += b.rate * dt;
       const k = f.order[i],
         // no two keep the same distance
-        along = -b.back + Math.sin(this.t * 0.7 + k * 1.9) * 2.5 + (hash2(k, slot, 61) - 0.5) * 13,
-        across = b.side + Math.sin(this.t * 0.9 + k * 2.7) * 2 + (hash2(k, slot, 67) - 0.5) * 9;
+        along = -b.back + Math.sin(this.t * 0.7 + k * 1.9) * 2.5 + (hash2(k, slot, 61) - 0.5) * 22,
+        across = b.side + Math.sin(this.t * 0.9 + k * 2.7) * 2 + (hash2(k, slot, 67) - 0.5) * 15;
       this.draw(
         b,
         f.species,
@@ -530,6 +543,8 @@ export class BirdFlocks {
         birds.forEach((b, i) => {
           b.phase = hash2(key, i, 3) * 9;
           b.rate = BEAT[species] * (0.88 + hash2(key, i, 4) * 0.24);
+          b.large = 0.9 + hash2(key, i, 6) * 0.2;
+          b.off = 0;
         });
         this.places.push({ key, kind, species, n, x, y, seed: key, birds });
       }
