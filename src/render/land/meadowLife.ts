@@ -32,6 +32,8 @@ interface View {
 export interface MeadowGround {
   /** nothing built, laid or standing on the tile */
   clear(x: number, y: number): boolean;
+  /** trees on the tile that are not the map's: where each stands from the tile's middle */
+  crowns?(x: number, y: number): readonly { ox: number; oy: number }[];
   /** what is added to a tile point's screen y for the ground's height */
   elevation(x: number, y: number): number;
 }
@@ -129,7 +131,7 @@ export class MeadowLife {
       this.ground.clear(tx, ty)
     );
   }
-  /** A tree of the map's stands before world point (x, y) on the screen and would hide a beast there. */
+  /** A tree stands before world point (x, y) on the screen and would hide a beast there. */
   private hidden(x: number, y: number) {
     const { props, w, originX, originY } = this.land,
       px = x - originX,
@@ -139,8 +141,8 @@ export class MeadowLife {
     for (let dy = -1; dy <= 4; dy++)
       for (let dx = -1; dx <= 4; dx++) {
         if (tx + dx < 0 || tx + dx >= w) continue;
-        for (const p of props?.get((ty + dy) * w + tx + dx) ?? []) {
-          if (!isTree(p.kind)) continue;
+        const own = props?.get((ty + dy) * w + tx + dx)?.filter((p) => isTree(p.kind)) ?? [];
+        for (const p of [...own, ...(this.ground.crowns?.(tx + dx, ty + dy) ?? [])]) {
           const ax = tx + dx + p.ox - px,
             ay = ty + dy + p.oy - py,
             low = (ax + ay) * (TILE_H / 2);

@@ -77,14 +77,19 @@ describe('the life of the grassland', () => {
         y = (p.y0 + p.y1) >> 1;
       map.props.set(y * 96 + x, [{ kind: 'oak', variant: 0, ox: 0, oy: 0 }]);
     }
+    // one in two is the picture's own
+    const strewn = new Set([...map.props.keys()].filter((_, n) => n % 2)),
+      stands = [...map.props.keys()];
+    for (const i of strewn) map.props.delete(i);
     const meadow = new MeadowLife(atlas, layer, map, {
+      crowns: (x, y) => (strewn.has(y * 96 + x) ? [{ ox: 0, oy: 0 }] : []),
       clear: (x, y) => x >= 0 && y >= 0 && x < 96 && y < 96,
       elevation: () => 0,
     });
     run(meadow, 2);
     expect(herd(layer).length).toBeGreaterThan(4);
     for (const s of herd(layer))
-      for (const i of map.props.keys()) {
+      for (const i of stands) {
         const x = i % 96,
           y = Math.floor(i / 96),
           low = (x + y) * 16 - s.y;

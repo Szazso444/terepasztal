@@ -28,6 +28,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
+import { capPng } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { cell, mirror } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
@@ -284,7 +285,7 @@ function framesOf(path, cells, pieces, group, biome) {
       // both ways round, as the light does not turn with the beast
       const [f] = frames,
         turned = { key: `${f.key}_m`, png: mirror(f.png), ax: f.png.width - f.ax, ay: f.ay };
-      return [f, turned].map((one) => ({ ...one, png: withShade(one.png) }));
+      return [f, turned].map((one) => ({ ...one, png: capPng(withShade(one.png)).png }));
     }
     return held
       ? [{ ...frames[0], ax: frames[0].png.width / 2, ay: frames[0].png.height / 2 }]

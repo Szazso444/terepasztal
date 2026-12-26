@@ -42,6 +42,8 @@ const FLEE_LIMIT = 9;
 export interface WildGround {
   /** people have set something up close by: a hut, a fold, a fire. No wild animal goes there */
   people?(x: number, y: number): boolean;
+  /** trees on the tile that are not the map's: where each stands from the tile's middle */
+  crowns?(x: number, y: number): readonly { ox: number; oy: number }[];
   /** nothing on the tile: no track, road, building, field or landmark, and the land is known */
   clear(x: number, y: number): boolean;
   /** a town's tile */
