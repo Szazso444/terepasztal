@@ -4,6 +4,7 @@
  * under beeches. Moss and fern fill the hollows, and toward open country, and on a sunny rise far
  * from any tree, all of it thins out into grass.
  */
+import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import type { LandBook, Spot, StrokeUse } from './ground';
@@ -266,9 +267,27 @@ const out = (s: Spot) => Math.max(0, 1 - s.wood * 5);
 const near = (s: Spot) => unit(Math.max(s.crown * 2.6 - 0.12, s.shed * 1.7));
 /** Where they lie thick enough to be a carpet: a single mat out on the grass looks like torn bark. */
 const thick = (s: Spot) => unit(near(s) * 2 - 0.7);
-/** The drifts of white flowers, 1 in the middle of one: two or three to a clearing, and grass between. */
-const drift = (s: Spot) =>
-  unit((surfaceNoise(s.wx / 3.4 + 1.3, s.wy / 3.4 - 2.9, 3343) - 0.62) / 0.05) * (1 - near(s));
+/** Tiles from one drift of white flowers to the next, about. */
+const DRIFTS = 9;
+/**
+ * The drifts of white flowers, 1 in the middle of one to 0 at its edge: a patch some four tiles wide
+ * somewhere in every square of `DRIFTS` tiles, so a clearing has two or three, and grass between.
+ */
+const drift = (s: Spot) => {
+  let most = 0;
+  const cx = Math.round(s.wx / DRIFTS),
+    cy = Math.round(s.wy / DRIFTS);
+  // the squares that meet at the nearest corner
+  for (let y = cy - 1; y <= cy; y++)
+    for (let x = cx - 1; x <= cx; x++) {
+      const at = (k: number) => hash2(x * 5 + k, y * 5 - k, 3347),
+        dx = s.wx - (x + 0.25 + 0.5 * at(0)) * DRIFTS,
+        dy = s.wy - (y + 0.25 + 0.5 * at(1)) * DRIFTS,
+        r = 1.7 + 0.8 * at(2) + 0.5 * s.small;
+      most = Math.max(most, 1 - Math.hypot(dx, dy) / r);
+    }
+  return unit(most * 1.6) * (1 - near(s));
+};
 /** 1 in the broken half shade where the crowns end, 0 deep under them and out in the open. */
 const drip = (s: Spot) => Math.max(0, 1 - Math.abs(s.crown - 0.3) / 0.26);
 
@@ -462,7 +481,7 @@ export const forest: LandBook = (season) => {
           { shape: 'tuft', share: 0.24, ramp: turf, size: [0.7, 1.2], gather: 1.8 },
           {
             shape: 'flowers',
-            share: (q) => (spring ? 2.8 : autumn || winter ? 0.12 : 2.6) * drift(q),
+            share: (q) => (spring ? 2 : autumn || winter ? 0.12 : 1.5) * drift(q),
             ramp: heads([244, 236, 206]),
             size: [0.8, 1.2],
           },
