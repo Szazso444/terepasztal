@@ -356,6 +356,8 @@ export class MesaRock {
       const side = 0.55 * broadSide + 0.45 * ownSide,
         up = unit((z - low * style.step) / 24);
       let face = 0.84 - 0.28 * side;
+      // the bare side of a tall wall is no brighter than the painted ones beside it
+      face = Math.min(face, 1.12 - 0.26 * bends.tall(q, u, v));
       face *= 0.8 + 0.26 * up;
       face *= (1 - 0.7 * cleft * Math.min(1, 0.4 + 0.6 * cleft)) * (1 - 0.28 * split);
       // behind the painted buttresses it is the dark of a cleft

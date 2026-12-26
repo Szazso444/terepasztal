@@ -359,7 +359,7 @@ export class MesaWalls {
         // the wall's own way across the picture: a broad piece follows it, a slender one keeps its shape
         slope = (0.5 * (p.ny - p.nx)) / Math.max(1, p.ny + p.nx),
         // round a side of the form only the half that looks to the camera is seen
-        edgeOn = p.ny + p.nx < 0.85 && p.kind !== 'front',
+        edgeOn = p.ny + p.nx < 0.6 && p.kind !== 'front',
         // a filler stands behind its neighbours
         depth = p.x + p.y - (stands ? 0 : 0.2),
         X = (p.x - p.y) * 32,
@@ -376,8 +376,8 @@ export class MesaWalls {
           lo: p.lo,
           hi: p.hi,
           sure: this.open(p, x, y),
-          from: edgeOn && p.kind === 'shaded' ? -0.12 : -1,
-          to: edgeOn && p.kind === 'lit' ? 0.12 : 1,
+          from: edgeOn && p.kind === 'shaded' ? 0 : -1,
+          to: edgeOn && p.kind === 'lit' ? 0 : 1,
           lean: p.kind === 'front' ? 0 : slope * [0.2, 0.35, 0.72][stands ? p.mass : 0],
         },
         id: list[((turn % list.length) + list.length) % list.length],
