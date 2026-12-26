@@ -91,11 +91,14 @@ import {
   RAISE_SHARE,
   spanLevel,
 } from './bridges';
-import { PYLON_GAP } from './power';
+import { PYLON_GAP, powerLinks, powerNodes, type PowerNode } from './power';
+import { wireClearance } from '../world/clearance';
 import { climbAxes, rampReach, supportedDeck } from '../world/railProfile';
 import {
   NO_OVERPASSES,
   planOverpasses,
+  bedOnHump,
+  isGuidewayOverRail,
   type OverpassGround,
   type Overpasses,
 } from '../world/overpass';
@@ -312,6 +315,12 @@ function salvageLeft(was: TrackPiece, now: Pick<TrackPiece, 'kind' | 'cls' | 'cl
   return share < 1 ? share : undefined;
 }
 
+/** The spans the wooden poles among `decor` hang between them. */
+function powerLinksOf(decor: Iterable<Decor>): [PowerNode, PowerNode][] {
+  const nodes = powerNodes(decor, []).filter((n) => !n.pylon);
+  return powerLinks(nodes).map(([a, b]) => [nodes[a], nodes[b]]);
+}
+
 /** Placement rules, resource costs and refunds for track, stations, decor and buildings. */
 export class Builder {
   readonly stations: Station[] = [];
@@ -375,7 +384,7 @@ export class Builder {
   onPropsBack: ((x: number, y: number) => void) | null = null;
   /** the overpass plan as last worked out, and what it was worked out from */
   private plan: Overpasses = NO_OVERPASSES;
-  private planFrom = '';
+  private planFrom: readonly number[] = [];
   /** bumped when a station, a works or the ground changes, which the plan reads beside the track */
   private builtStamp = 0;
   /** fired when a road is laid on or taken off a tile (`placeRoad`, `removeRoad`) */
@@ -433,15 +442,22 @@ export class Builder {
    * track, what stands beside it or the ground has changed.
    */
   overpasses(): Overpasses {
-    const from = [
-      this.track.version,
-      this.builtStamp,
-      this.stations.length,
-      this.buildings.size,
-      this.underground.version,
-    ].join();
-    if (from !== this.planFrom) {
-      this.planFrom = from;
+    // asked for every tile a train holds: compared number by number, with nothing made
+    const from = this.planFrom;
+    if (
+      from[0] !== this.track.version ||
+      from[1] !== this.builtStamp ||
+      from[2] !== this.stations.length ||
+      from[3] !== this.buildings.size ||
+      from[4] !== this.underground.version
+    ) {
+      this.planFrom = [
+        this.track.version,
+        this.builtStamp,
+        this.stations.length,
+        this.buildings.size,
+        this.underground.version,
+      ];
       this.plan = planOverpasses(this.map, this.track, this.overpassGround());
     }
     return this.plan;
@@ -544,6 +560,15 @@ export class Builder {
         (tx, ty) => this.deckAt(tx, ty) !== undefined,
       );
     if (split || reach.blocked.length) return no(why.ramp);
+    // a raised deck under a tube, or in the ramps of a guideway, would take the room between lines
+    const lifted = [...span, ...reach.climbs];
+    if (
+      lifted.some((t) => this.raisedAt(t.x, t.y)) ||
+      span.some(
+        (p) => this.track.get(p.x, p.y)?.cls === 'hyperloop' && this.track.overpass(p.x, p.y),
+      )
+    )
+      return no(STR.build.intoRamp);
     if ([...span, ...reach.climbs].some((t) => this.busy?.(t.x, t.y))) return no(why.train);
     const cost: Cost = {};
     for (const p of span)
@@ -1293,6 +1318,72 @@ export class Builder {
     return null;
   }
   /**
+   * Why a piece would leave no room where one line passes over another, or null. The tube takes
+   * only what runs on the ground under it. A guideway crossing a rail line must have room to rise
+   * over it, and nothing may go into the ramps of one that has risen.
+   */
+  private overpassRefusal(
+    x: number,
+    y: number,
+    item: TrackItem,
+    rot: number,
+    form: SwitchForm,
+    tiles: readonly { x: number; y: number }[],
+  ): string | null {
+    const standing = this.overpasses();
+    if (item.cls === 'hyperloop' && item.kind === 'crossing')
+      if (tiles.some((t) => this.deckAt(t.x, t.y) !== undefined || this.raisedAt(t.x, t.y)))
+        return STR.build.tubeTooLow;
+    const fresh = isGuidewayOverRail(makePiece(item.kind, rot, item.cls, item.cls2));
+    if (!fresh && !standing.decks.size) return null;
+    const after = new TrackGraph(this.map.w, this.map.h);
+    for (const [k, p] of this.track.pieces) after.pieces.set(k, p);
+    after.place(x, y, item.kind, rot, item.cls, item.cls2, form);
+    const plan = planOverpasses(this.map, after, this.overpassGround());
+    for (const k of standing.decks.keys())
+      if (!plan.decks.has(k) && isGuidewayOverRail(after.pieces.get(k)))
+        return fresh ? STR.build.noRampRoom : STR.build.intoRamp;
+    if (fresh && !plan.decks.has(this.key(x, y)))
+      return this.bridgeAt(x, y) ? STR.build.crossBridge : STR.build.noRampRoom;
+    return this.wiresRefusal(after, plan, powerLinksOf(this.decor.values()));
+  }
+  /** Why no pole or pylon may stand on (x, y) for the lines that pass over others, or null. */
+  private poleRefusal(x: number, y: number, defId: string): string | null {
+    // a mast would stand up through the tube or the raised beam
+    if (this.track.get(x, y)?.cls === 'hyperloop' || this.raisedAt(x, y))
+      return STR.build.poleUnder;
+    if (decorDef(defId).highVoltage) return null;
+    const plan = this.overpasses();
+    const links = powerLinksOf([...this.decor.values(), { id: defId, x, y, rot: 0 }]).filter(
+      ([a, b]) => (a.x === x && a.y === y) || (b.x === x && b.y === y),
+    );
+    return this.wiresRefusal(this.track, plan, links);
+  }
+  /** Is the guideway's bed off the ground on (x, y)? */
+  raisedAt(x: number, y: number): boolean {
+    return this.overpasses().raised.has(this.key(x, y));
+  }
+  /** Why the wires of the poles in `links` would not clear a raised maglev, or null. */
+  private wiresRefusal(
+    track: TrackGraph,
+    plan: Overpasses,
+    links: readonly [PowerNode, PowerNode][],
+  ): string | null {
+    if (!plan.raised.size) return null;
+    for (const [a, b] of links) {
+      const ga = levelAt(this.map, a.x, a.y),
+        gb = levelAt(this.map, b.x, b.y),
+        steps = 4 * Math.max(1, Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps,
+          k = this.key(Math.round(a.x + (b.x - a.x) * t), Math.round(a.y + (b.y - a.y) * t));
+        if (plan.raised.has(k) && wireClearance(ga, gb, t, bedOnHump(this.map, track, plan, k)) < 0)
+          return STR.build.wiresTooLow;
+      }
+    }
+    return null;
+  }
+  /**
    * Does a tube line run across (x, y), at right angles to one laid at `rot`? A lone piece of tube
    * may be turned; one that goes on to a neighbour may not be cut.
    */
@@ -1424,6 +1515,8 @@ export class Builder {
             return { ok: false, cost: {}, reason: STR.build.tooSteep };
         }
     }
+    const low = this.overpassRefusal(ax, ay, item, rot, form, tiles);
+    if (low) return { ok: false, cost: {}, reason: low };
     let mul = 0;
     for (const t of tiles) mul = Math.max(mul, this.terrainMul(t.x, t.y, item));
     return { ok: true, cost: this.priced(pieceCost(kind, item.cls, item.cls2), mul) };
@@ -2355,6 +2448,8 @@ export class Builder {
   /** Placement rules for decor without the price check (the reason when it cannot stand here). */
   canPlaceDecor(x: number, y: number, defId: string): string | null {
     const def = decorDef(defId);
+    const low = def.power || def.highVoltage ? this.poleRefusal(x, y, defId) : null;
+    if (low) return low;
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     if (this.landmarks?.occupies(x, y)) return STR.build.landmark;

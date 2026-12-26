@@ -590,6 +590,12 @@ export const HU: Strings = {
       'Bekapcsolt Fúróval az üzem kifúrt terembe kerül: fúrj egyet a Termekkel, vagy kapcsold ki a Fúrót',
     tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
     roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
+    noRampRoom:
+      'A maglev pálya a vasút fölé emelkedik: mindkét oldalon 6 csempe egyenes pálya kell hozzá, amin nincs semmi, vagy a pálya vége',
+    intoRamp: 'A maglev pálya itt a vasút fölé emelkedik: ez a szakasz maradjon sima egyenes',
+    tubeTooLow: 'Nincs hely a cső alatt: amit keresztez, annak a talajon kell futnia',
+    poleUnder: 'Ide nem fér oszlop: fölötte vonal megy el',
+    wiresTooLow: 'A vezetékek nem férnének el az emelt pályán járó maglev fölött',
     tubeAcross: 'Cső nem keresztez csövet',
     tubeNoWire: 'A cső maga viszi az áramot: nem kell rá felsővezeték',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',

@@ -759,6 +759,14 @@ const EN = {
     tooTallInside: 'Too tall to stand inside a mountain',
     /** a works over two floors of a mountain, or on a ramp */
     roomLevel: 'A works inside stands on one floor, off the ramps',
+    /** a guideway crossing a railway with no room for its ramps */
+    noRampRoom:
+      'The guideway rises over the railway: it needs 6 straight tiles of guideway with nothing on them on each side, or its end',
+    /** anything laid into the ramps of a guideway that has risen */
+    intoRamp: 'The guideway rises over a railway here: keep this stretch a plain straight',
+    tubeTooLow: 'No room under the tube: what it crosses must run on the ground',
+    poleUnder: 'No pole fits here: a line passes overhead',
+    wiresTooLow: 'The wires would not clear the maglev on the raised guideway',
     /** a piece of tube laid over another tube line */
     tubeAcross: 'A tube does not cross a tube',
     tubeNoWire: 'The tube carries its own current: it takes no wire',
