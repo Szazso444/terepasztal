@@ -2801,10 +2801,10 @@
       "width": 4046,
       "height": 3847,
       "capped": {
-        "texels": 10336469,
-        "haze": 414180,
-        "solid": 9652336,
-        "white": 299828,
+        "texels": 10335948,
+        "haze": 413969,
+        "solid": 9662387,
+        "white": 289694,
         "amber": 106516,
         "compressed": 5264
       }
