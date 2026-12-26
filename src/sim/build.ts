@@ -127,9 +127,9 @@ const trackData = content.track;
 export type { DecorDef };
 export const DECOR_DEFS: DecorDef[] = content.decor;
 export function decorDef(id: string): DecorDef {
-  const d = DECOR_DEFS.find((x) => x.id === id);
-  if (!d) throw new Error(`unknown decor ${id}`);
-  return d;
+  // a plain walk, as `stationDef`: the step asks for every decor, and `find` would make a closure
+  for (let i = 0; i < DECOR_DEFS.length; i++) if (DECOR_DEFS[i].id === id) return DECOR_DEFS[i];
+  throw new Error(`unknown decor ${id}`);
 }
 export interface Decor {
   id: string;
@@ -858,11 +858,13 @@ export class Builder {
     });
     return out;
   }
-  private eachCrew(add: (x: number, y: number, crew: number) => void) {
+  /** `crewSites` without the list, for the step: a site with no crew is handed over too. */
+  eachCrew(add: (x: number, y: number, crew: number) => void) {
     for (const s of this.stations) add(s.x, s.y, s.crew);
-    for (const d of this.decor.values()) add(d.x, d.y, decorDef(d.id).crew);
-    for (const b of this.buildings.values())
+    this.decor.forEach((d) => add(d.x, d.y, decorDef(d.id).crew));
+    this.buildings.forEach((b) => {
       if (!shutByWork(b.work, buildingLevel(b))) add(b.x, b.y, buildingDef(b.id).crew);
+    });
   }
   /** Crew of everything built, `crewSites` added up (trains add their own). */
   crewTotal() {
