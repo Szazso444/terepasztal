@@ -65,6 +65,7 @@ import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
 import { ICE_BEARS, ICE_STEPS, icedAt, iceMoved, iceOf, NEVER } from '../sim/ice';
 import { IceLife, RINKS, THIN_ICE, thawOf } from './iceLife';
+import { LANE_TILE } from './water/lane';
 import type { ShoreLight, WaterFrame } from './water/parts';
 import { lightWater } from './water/shoreLights';
 import { editedShore } from './water/shore';
@@ -424,6 +425,8 @@ export class WorldRenderer {
   readonly ambient: AmbientLife;
   /** skaters and fishermen on frozen water; the game says where people live */
   readonly iceLife: IceLife;
+  /** which harbours keep a tug that breaks the ice; the game says (game.ts) */
+  tugAt: (harbour: Harbour) => boolean = () => false;
   /** the birds and the wild animals */
   readonly wildlife: Wildlife;
   /** the puddles the rain leaves */
@@ -866,6 +869,7 @@ export class WorldRenderer {
       shaded: () => (this.landscape.failed ? null : (this.water?.shore ?? null)),
       iced: (x, y) => this.iced(x, y),
       frost: () => this.frostSeen,
+      tug: (h) => this.tugAt(h),
       // an island's palm fades before a train too, as the map's own trees do
       sway: (s, kind, key) =>
         key.startsWith('isle/palm')
@@ -1998,6 +2002,7 @@ export class WorldRenderer {
     return (
       need !== NEVER &&
       this.frostSeen > need / ICE_STEPS + ICE_BEARS &&
+      !((this.banks.floaters.lane?.[i] ?? 0) > LANE_TILE) &&
       this.isBuilt(x, y) &&
       !this.trackSprites.has(i) &&
       !this.roads.has(i) &&
@@ -2036,6 +2041,11 @@ export class WorldRenderer {
     f.lanterns = floaters.lanterns;
     f.harbours = floaters.harbours;
     this.iceLife.writeRinks(f.ice.rinks);
+    if (f.ice.lane !== floaters.lane) {
+      f.ice.lane = floaters.lane;
+      // nobody stays on the ice a tug has broken
+      this.iceLife.relook();
+    }
     this.lightShore(dt);
     water.update(f);
     floaters.drawWater(f);

@@ -101,8 +101,9 @@ export interface WaterFrame {
   /** The harbours themselves; a new list when one comes or goes. */
   harbours: readonly HarbourAt[];
   /** The ice: the frost (src/sim/ice.ts), how far a thaw has come, and the snow on it, 0 to 1;
-   * and the rinks on it, four numbers each (iceLife.ts). */
-  ice: { frost: number; thaw: number; snow: number; rinks: Float32Array };
+   * the rinks on it, four numbers each (iceLife.ts); and the tugs' ways through it, a tile each
+   * (lane.ts), a new one when they change. */
+  ice: { frost: number; thaw: number; snow: number; rinks: Float32Array; lane?: Uint8Array | null };
   /** The lit windows of the buildings by the water; a new list when they change. */
   shoreLights: readonly ShoreLight[];
 }
@@ -151,7 +152,11 @@ export interface WaterPart {
     uniforms: Record<string, unknown>,
     pictures: Readonly<Record<string, TextureSource>>,
   ): void;
-  update?(frame: WaterFrame, uniforms: Record<string, unknown>): void;
+  update?(
+    frame: WaterFrame,
+    uniforms: Record<string, unknown>,
+    pictures?: Readonly<Record<string, TextureSource>>,
+  ): void;
 }
 
 /** The parts in the order the shader calls them. A new part is one line here. */

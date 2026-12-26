@@ -61,7 +61,11 @@ const EDGE_FALLS = 1;
 /** One pass: the water itself, or its light over the night. */
 interface Pass {
   mesh: Mesh<MeshGeometry, Shader>;
-  parts: { part: WaterPart; uniforms: Record<string, unknown> }[];
+  parts: {
+    part: WaterPart;
+    uniforms: Record<string, unknown>;
+    pictures: Record<string, TextureSource>;
+  }[];
   common: UniformGroup;
 }
 
@@ -407,21 +411,19 @@ export class WaterMesh {
         parts = used.map((part) => {
           const own: Uniforms = part.uniforms?.() ?? {};
           for (const name of samplers(part)) resources[name] = this.pictures.get(name);
-          if (!Object.keys(own).length) return { part, uniforms: {} };
+          const pictures = Object.fromEntries(
+            samplers(part).map((name) => [name, this.pictures.get(name)!]),
+          );
+          if (!Object.keys(own).length) return { part, uniforms: {}, pictures };
           const group = new UniformGroup(own);
           resources[`${part.name}Part`] = group;
-          return { part, uniforms: group.uniforms as Record<string, unknown> };
+          return { part, uniforms: group.uniforms as Record<string, unknown>, pictures };
         });
       const { map } = this.host;
       (common.uniforms.uMap as Float32Array).set([map.w, map.h]);
       (common.uniforms.uOrigin as Float32Array).set([originOf(map).originX, originOf(map).originY]);
       const site = { map, field: withoutRim(this.field!), elevation: this.host.elevation };
-      for (const { part, uniforms } of parts)
-        part.site?.(
-          site,
-          uniforms,
-          Object.fromEntries(samplers(part).map((name) => [name, this.pictures.get(name)!])),
-        );
+      for (const { part, uniforms, pictures } of parts) part.site?.(site, uniforms, pictures);
       const shader = new Shader({
           glProgram: GlProgram.from({
             vertex: VERTEX,
@@ -461,7 +463,7 @@ export class WaterMesh {
       u.uLife = frame.life;
       u.uZoom = frame.zoom;
       u.uRimShown = this.rimShown;
-      for (let k = 0; k < parts.length; k++) parts[k].part.update?.(frame, parts[k].uniforms);
+      for (const { part, uniforms, pictures } of parts) part.update?.(frame, uniforms, pictures);
     }
   }
 }

@@ -16,6 +16,7 @@ import { at as placeAt, moored, outward, planHarbour, type Post } from './harbou
 import { Jetties, jettyBehind } from './harbourView';
 import { Mirrors } from './water/mirror';
 import { BoatWater, type Shallows } from './water/boats';
+import { laneCover } from './water/lane';
 import type { AfloatView, WaterFrame } from './water/parts';
 import { BOATS, BOAT_HEADINGS, headingOf, planVoyages, voyageAt, type Voyage } from './sailing';
 
@@ -38,6 +39,8 @@ export interface FloatHost {
   /** the water of tile (x, y) is closed by ice; `frost` changes when that may have */
   iced(x: number, y: number): boolean;
   frost(): number;
+  /** the harbour keeps a tug that breaks the ice for its boats */
+  tug?(harbour: Harbour): boolean;
   /** no stone, hut, boat or tree of the shore stands within `r` tiles of (x, y); low plants give way */
   free(x: number, y: number, r: number): boolean;
   /** what lies in the water of tile `i`: a rock or a reed bed that stays, or pads and the like */
@@ -101,6 +104,8 @@ interface Floater {
   rest: number;
   /** some of the water it sails is closed by ice: it goes home and waits there */
   shut: boolean;
+  /** a harbour's boat with a tug to break its way */
+  tug: boolean;
   /** how far along its course it waits, and how much later than its hour it sails, in tiles */
   waits: number | null;
   late: number;
@@ -110,6 +115,7 @@ interface Floater {
 interface Port {
   harbour: Harbour;
   boats: Floater[];
+  tug: boolean;
 }
 
 /** Whether a piece of waterLife.ts is drawn here rather than as one of the bank's still pieces. */
@@ -126,6 +132,10 @@ export class Floaters {
   private frost = 0;
   /** the water the harbours' boats sail: birds, pads and boats at anchor keep off it */
   lanes: ReadonlySet<number> = new Set();
+  /** how much of each tile the tugs' ways through the ice cover (water/lane.ts); null without */
+  lane: Uint8Array | null = null;
+  /** the harbours with a tug, as the ice was last looked at */
+  private tugs = '';
   /** seconds sailed; it stands still while the game is paused */
   private sailed = 0;
   /** what floats in view, for the water's shader: the first `afloatCount` of the list */
@@ -216,7 +226,7 @@ export class Floaters {
         this.tie(f, h, b.ropes);
         boats.push(f);
       }
-      this.ports.set(key(h), { harbour: h, boats });
+      this.ports.set(key(h), { harbour: h, boats, tug: false });
     }
     this.jetties.set(harbours);
     this.stale = true;
@@ -277,6 +287,7 @@ export class Floaters {
       ropes: [],
       rest: 1,
       shut: false,
+      tug: false,
       waits: null,
       late: 0,
       ice: this.host.iced(Math.round(x), Math.round(y)) ? 1 : 0,
@@ -350,16 +361,37 @@ export class Floaters {
       for (let k = 0; k < WAKE * 2; k++) f.wake.push(this.sprite('boats/wake', this.host.ground)!);
   }
 
-  /** Which courses the ice has closed, looked at again when the frost or the courses have changed. */
+  /** Which courses the ice has closed, looked at again when the frost, the courses or the tugs
+   * have changed. */
   private lookAtIce(again: boolean) {
     const frost = this.host.frost();
-    if (frost === this.frost && !again) return;
+    let tugs = '';
+    for (const [key, port] of this.ports) {
+      port.tug = this.host.tug?.(port.harbour) ?? false;
+      if (port.tug) tugs += `${key};`;
+    }
+    const moved = again || tugs !== this.tugs;
+    if (frost === this.frost && !moved) return;
     this.frost = frost;
+    this.tugs = tugs;
+    if (moved) this.openLanes();
     for (const f of this.all())
       f.shut =
+        !f.tug &&
         f.voyage !== null &&
         f.voyage.points.some((p) => this.host.iced(Math.round(p.x), Math.round(p.y)));
     this.jetties.freeze(this.host.iced);
+  }
+  /** The tugs break the way along the courses their harbours' boats sail. */
+  private openLanes() {
+    const courses: Voyage['points'][] = [];
+    for (const port of this.ports.values())
+      for (const f of port.boats) {
+        f.tug = port.tug && f.voyage !== null;
+        if (f.tug) courses.push(f.voyage!.points);
+      }
+    const { w, h } = this.host.map;
+    this.lane = courses.length ? laneCover(w, h, courses) : null;
   }
   /**
    * How far a boat with no harbour is on its round, in tiles. When ice closes some of it the boat
@@ -473,7 +505,7 @@ export class Floaters {
       if (facing) turn = facing * Math.max(-1, Math.min(1, Math.cos(t) * 5));
     }
     const lies = f.id in BOATS && (!f.voyage || pace === 0),
-      frozen = this.host.iced(Math.round(x), Math.round(y));
+      frozen = !f.tug && this.host.iced(Math.round(x), Math.round(y));
     f.ice = Math.max(0, Math.min(1, f.ice + (frozen ? dt : -dt) * 0.4));
     f.rest = Math.max(0, Math.min(1, f.rest + (lies ? dt * 0.3 : -dt)));
     if (moving && f.rest > 0 && f.id in BOATS) {
