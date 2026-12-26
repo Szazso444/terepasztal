@@ -49,7 +49,7 @@ import { pavingFade, RoadPaint } from './roadPaint';
 import { TUFT_HIDDEN, baseShows, ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
-import { Biome, Terrain, climateAtIndex } from '../world/tiles';
+import { Biome, Terrain } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { LUSH_FROM, LUSH_GRASS, TALL_FROM, TALL_GRASS } from './grassTufts';
@@ -57,7 +57,7 @@ import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
-import { bankAt, bankShade, lightBank, lightSnow, noBank, turfBank } from './land/bank';
+import { bankAt, bankShade, lightBank, lightSnow, noBank } from './land/bank';
 import { Verdure } from './land/verdure';
 import { Outcrops, type StoneSheet } from './land/outcrop';
 import { MesaRock, redShare } from './mesaRock';
@@ -122,7 +122,9 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
 const bank = noBank(),
   blockTone = [0, 0, 0],
   outcrops = new Outcrops(),
-  verdure = new Verdure();
+  verdure = new Verdure(),
+  /** the ground before a bank's light, which is the colour of the blades on it */
+  turf = [0, 0, 0];
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
 /** The level from which no turf grows on the banks of stony ground. */
@@ -596,33 +598,24 @@ self.onmessage = async (event: MessageEvent) => {
             bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           unshaded = lumaOf(color);
+          if (veg > 0) for (let c = 0; c < 3; c++) turf[c] = color[c];
           lightBank(
             color,
             bank,
             (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble)),
             sand,
           );
-          if (bank.on > 0 && open > 0 && sand < 1)
-            // litter and fern lie over a wood's bank: no bare earth shows
-            turfBank(
-              color,
-              bank,
-              bank.on * open * (1 - sand),
-              (wx - wy) * 32,
-              (wx + wy) * 16 - z,
-              climateAtIndex(map, tileIndex),
-              climateAtIndex(map, tileIndex) === Biome.Forest ? 0 : undefined,
-            );
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
           // a stone has the light of its sides in its own colour
           if (block) takes = 0;
           else if (blocks) takes *= 1 - 0.5 * (steep ?? 0);
           banked = bank.on > 0 || bank.foot > 0 ? lumaOf(color) / Math.max(1, unshaded) : 1;
-          // the shade at the foot of the rock
           if (veg > 0) {
-            const own = verdure.matter(py * width + px);
-            for (let c = 0; c < 3; c++) color[c] = own ? own[c] : color[c] * veg;
+            // the shade at the foot of the rock, else the blades and stones of the bank
+            const p = py * width + px;
+            if (outcrops.turf(p) > 0) for (let c = 0; c < 3; c++) color[c] *= veg;
+            else verdure.lay(p, color, turf, 1);
           }
         }
         let rock = 0;
