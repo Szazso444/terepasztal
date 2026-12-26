@@ -6999,6 +6999,10 @@ body.title-up #topbar .now-playing:not(.held) {
   background: rgba(12, 16, 12, 0.78);
   animation: money-float 1.7s ease-out forwards;
 }
+/* the id rule that gives every panel in the root its pointer back would catch clicks here */
+#ui-root > .money-floater {
+  pointer-events: none;
+}
 .money-floater.big {
   /* it must stay inside the title's width at the top left: a wider one would cover the Menu button */
   font-size: 17px;
