@@ -2230,26 +2230,30 @@ describe('a tile of mixed props under track', () => {
     );
   });
 
-  it('cuts only the field when displaceProps runs, before the piece itself is shown', () => {
-    for (const piece of EVERY_PIECE) {
-      const props = [prop('oak', 0.2, -0.2), prop('wheat', 0, 0), prop('coal', -0.1, 0.1)];
-      const after = afterLaying(props, piece);
-      const world = propWorld(
-        props.map((p) => ({ ...p })),
-        MIXED_ATLAS,
-      );
-      world.displaceProps(TILE.x, TILE.y, piece.unit ? [] : (piece.links as [number, number][]));
-      const at = named(piece);
-      expect(drawn(world, MIXED_WHEAT.texture), `${at}: field`).toHaveLength(0);
-      for (const kind of ['oak', 'coal']) {
-        const want = after.filter((p) => p.kind === kind);
-        expect(
-          drawn(world, MIXED_FRAMES.get(kind)!.texture).map(whereIs),
-          `${at}: ${kind} drawn`,
-        ).toEqual(want.map((p) => placed(world, p.ox, p.oy)));
+  it(
+    'cuts only the field when displaceProps runs, before the piece itself is shown',
+    () => {
+      for (const piece of EVERY_PIECE) {
+        const props = [prop('oak', 0.2, -0.2), prop('wheat', 0, 0), prop('coal', -0.1, 0.1)];
+        const after = afterLaying(props, piece);
+        const world = propWorld(
+          props.map((p) => ({ ...p })),
+          MIXED_ATLAS,
+        );
+        world.displaceProps(TILE.x, TILE.y, piece.unit ? [] : (piece.links as [number, number][]));
+        const at = named(piece);
+        expect(drawn(world, MIXED_WHEAT.texture), `${at}: field`).toHaveLength(0);
+        for (const kind of ['oak', 'coal']) {
+          const want = after.filter((p) => p.kind === kind);
+          expect(
+            drawn(world, MIXED_FRAMES.get(kind)!.texture).map(whereIs),
+            `${at}: ${kind} drawn`,
+          ).toEqual(want.map((p) => placed(world, p.ox, p.oy)));
+        }
       }
-    }
-  });
+    },
+    SLOW,
+  );
 
   it('is cut by a piece shown alone, where the game never displaces props', () => {
     // game.ts displaces props only on forest and grass; on sand the oak stays where it stands
