@@ -31,6 +31,8 @@ const SLOPE = 0.06,
   BEND = 0.15,
   // and its shade fades out over the lower ground as far as this
   FADE = 0.42;
+/** Tiles out that a bank can be told: its fading shade and how far that wanders. */
+const REACH = 0.56;
 /** Tiles an edge wanders, broadly and finely. */
 const WANDER = 0.18,
   RAGGED = 0.1;
@@ -46,6 +48,22 @@ export function bankAt(
   fray: number,
   out: Bank,
 ) {
+  // level ground out of reach of every bank, most of what is asked for
+  const { step } = relief.style,
+    flat = height(x, y);
+  if (
+    height(x + REACH, y) === flat &&
+    height(x - REACH, y) === flat &&
+    height(x, y + REACH) === flat &&
+    height(x, y - REACH) === flat &&
+    height(x + REACH, y + REACH) === flat &&
+    height(x - REACH, y - REACH) === flat &&
+    height(x + REACH, y - REACH) === flat &&
+    height(x - REACH, y + REACH) === flat
+  ) {
+    out.on = out.face = out.crest = out.foot = out.near = out.up = out.tall = 0;
+    return;
+  }
   const wx = x + map.originX,
     wy = y + map.originY,
     a =
@@ -56,7 +74,6 @@ export function bankAt(
       (surfaceNoise(wx * 7 - 13, wy * 7 + 29, 5203) - 0.5) * RAGGED,
     px = x + a,
     py = y + b,
-    { step } = relief.style,
     at = (dx: number, dy: number) => height(px + dx, py + dy) / step,
     here = at(0, 0),
     gx = (at(SLOPE, 0) - at(-SLOPE, 0)) / (2 * SLOPE),
@@ -84,14 +101,22 @@ export function bankAt(
   out.on = unit((steep - 0.45 + fray * 0.5) / 0.75);
   // the light comes from the upper left: a bank that climbs along x faces it, one along y does not
   out.face = wide > 0 ? Math.max(-1, Math.min(1, (wx1 - wy1) / wide)) : 0;
-  out.crest = much * unit((-bend - 0.05 + fray * 0.14) / 0.24);
   out.near = climb > 0.05 ? (west + north - east - south) / climb / Math.SQRT2 : 0;
+  // the grass of both sides stands in it, and here and there it all but goes, most on a far
+  // crest, which is a straight line against the ground behind it
+  const tufts = surfaceNoise(wx * 5.2 + 7, wy * 5.2 - 3, 5209) - 0.5 + fray * 0.9;
+  out.crest = Math.min(
+    1.15,
+    much *
+      unit((-bend - 0.05 + fray * 0.14) / 0.24) *
+      (1 - (out.near < 0 ? 0.92 : 0.65) * unit((tufts - 0.02) / 0.22)),
+  );
   // darkest where the face ends, and from there softly out
   out.foot =
     Math.min(1.1, much) *
     Math.max(unit((bend - 0.05 + fray * 0.14) / 0.3), 0.6 * unit((far - 0.08 + fray * 0.1) / 0.8)) *
     // behind a crest it would end in the crest's hard line, a hole in the ground: the crest shows it
-    (1 - 0.45 * unit(-out.near * 1.6));
+    (1 - 0.3 * unit(-out.near * 1.6));
   out.tall = high - low;
   out.up = out.tall > 0.05 ? Math.max(0, Math.min(1, (here - low) / out.tall)) : 0;
 }
@@ -99,7 +124,6 @@ export function bankAt(
 /** What a bank makes of red, green and blue where it faces the light, where not, at crest and foot. */
 const LIT = [-0.17, -0.14, -0.12],
   TURNED = [-0.24, -0.2, -0.17],
-  CREST = [0.17, 0.14, 0.1],
   FOOT = [-0.27, -0.23, -0.19];
 const TURNED_MEAN = (TURNED[0] + TURNED[1] + TURNED[2]) / 3,
   FOOT_MEAN = (FOOT[0] + FOOT[1] + FOOT[2]) / 3;
@@ -108,6 +132,12 @@ const SAND_TURNED = [-0.13, -0.2, -0.27],
   SAND_LIT = [-0.02, -0.06, -0.16],
   SAND_FOOT = [-0.12, -0.18, -0.24];
 
+/**
+ * What the crest adds, as shares of the ground's own brightness and alike to all of it, a trace warm:
+ * so it is lighter and no more coloured. The share of its own light alone made acid of a green.
+ */
+const CREST = [0.19, 0.175, 0.13];
+
 /** No light of a bank lifts a colour past this. */
 const PALE = 226,
   PALE_SAND = 244;
@@ -115,8 +145,7 @@ const PALE = 226,
  * What the crest and a lit face add to dark ground, where a share of its own light would not show.
  * It is less on pale ground, by its brightness.
  */
-const RIM = [10, 9, 5],
-  GLOW = [0, 0, 0];
+const RIM = [8, 7.5, 6];
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { on, face, crest, foot } = bank,
@@ -128,7 +157,7 @@ export function lightBank(color: number[], bank: Bank, share: number, sand: numb
     high = Math.max(color[0], color[1], color[2]),
     hued =
       high > 0 ? Math.min(1, (2.2 * (high - Math.min(color[0], color[1], color[2]))) / high) : 1,
-    glow = face > 0 ? share * dim * much : 0;
+    luma = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2];
   let most = 0,
     before = 0;
   for (let c = 0; c < 3; c++) {
@@ -137,9 +166,9 @@ export function lightBank(color: number[], bank: Bank, share: number, sand: numb
       foul = FOOT_MEAN + (FOOT[c] - FOOT_MEAN) * hued,
       deep = foul + (SAND_FOOT[c] - foul) * sand;
     lit[c] =
-      color[c] * (1 + share * (side * much + CREST[c] * crest + deep * low)) +
-      RIM[c] * added +
-      GLOW[c] * glow;
+      color[c] * (1 + share * (side * much + deep * low)) +
+      share * CREST[c] * crest * luma +
+      RIM[c] * added;
     most = Math.max(most, lit[c]);
     before = Math.max(before, color[c]);
   }
