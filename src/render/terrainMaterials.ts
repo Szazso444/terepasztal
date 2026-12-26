@@ -392,7 +392,14 @@ const BEACH_SLOT = 5;
  * point goes on. `sink` moves the still water's line that many tiles out from the shore, so what
  * the bottom is painted with shows under the water's drawing.
  */
-export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: number[], sink = 0) {
+export function surfaceBlend(
+  map: LandscapeMap,
+  x: number,
+  y: number,
+  out: number[],
+  sink = 0,
+  location?: readonly number[],
+) {
   const shore = shoreOf(map);
   // beside a river's mouth the water keeps its line: the river's own picture runs into it there
   const out0 = sink && shore.any ? sink * (1 - smooth(shore.river(x, y) * 3)) : 0,
@@ -410,7 +417,7 @@ export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: numbe
     }
     return;
   }
-  const [u, v] = surfaceLocation(map, x, y),
+  const [u, v] = location ?? surfaceLocation(map, x, y),
     ix = Math.floor(u),
     iy = Math.floor(v);
   const fx = smooth((u - ix - SEAM) / SEAM_WIDTH),
@@ -488,8 +495,14 @@ export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: numbe
   }
 }
 /** The material that has the most of map point (x, y); a river's tile is water, bank and all. */
-export function surfaceMaterial(map: LandscapeMap, x: number, y: number) {
-  surfaceBlend(map, x, y, blendAt);
+export function surfaceMaterial(
+  map: LandscapeMap,
+  x: number,
+  y: number,
+  /** what `surfaceLocation` says of the point, where it is known */
+  location?: readonly number[],
+) {
+  surfaceBlend(map, x, y, blendAt, 0, location);
   let best = 0;
   for (let m = 1; m < SLOTS; m++)
     if (blendAt[SLOT_WEIGHT + m] > blendAt[SLOT_WEIGHT + best]) best = m;

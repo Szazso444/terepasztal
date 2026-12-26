@@ -302,6 +302,8 @@ export class LandPainter {
    * of a tile. None while the land here is all of one kind.
    */
   private readonly claims = new Map<number, Float32Array>();
+  /** the same as a list, for the painting */
+  private rivals: { material: number; claim: Float32Array }[] = [];
   /** the claims at the point, and the two strongest */
   private first = -1;
   private second = -1;
@@ -314,6 +316,10 @@ export class LandPainter {
   private u = 0;
   private v = 0;
   private texel = 0;
+  /** strokes cover the point: its matter is not read, nobody would see it */
+  private hidden = false;
+  /** the picture last read at the point: the layers of a land share few */
+  private sampled = -1;
   private fray = 0;
   /** how far back (tiles, along both axes) level ground would lie that is seen where the point is */
   private back = 0;
@@ -432,6 +438,7 @@ export class LandPainter {
     const countries = [...new Set(labels)].filter((m) => this.lands.has(m)),
       parts = countries.length > 1 ? around(labels, tw, th, Material.Mesa + 1, MIXED) : null;
     if (parts) for (const m of countries) this.claims.set(m, new Float32Array(n));
+    this.rivals = [...this.claims].map(([material, claim]) => ({ material, claim }));
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
         const k = j * cols + i,
@@ -457,7 +464,8 @@ export class LandPainter {
             : 0;
         s.high = read(high, x, y);
         // the land around, read where the borders' wander leads to, so it follows the painted border
-        const [bx, by] = surfaceLocation(map, x, y);
+        const location = surfaceLocation(map, x, y),
+          [bx, by] = location;
         for (let q = 0; q < KINDS.length; q++)
           s[KINDS[q]] = shares[q] ? read(shares[q]!, bx, by) : 0;
         s.grass += s.glade;
@@ -465,7 +473,7 @@ export class LandPainter {
         s.shed = 0;
         // of the trees where they stand, not of the border's wander
         s.crown = crowns ? read(crowns, x, y) : 0;
-        this.owner[k] = this.ownerAt(x, y);
+        this.owner[k] = this.ownerAt(x, y, location);
         if (!parts) continue;
         let best = -Infinity,
           to = -1;
@@ -486,8 +494,7 @@ export class LandPainter {
       }
     this.tread();
     this.strewLeaves();
-    const chill =
-      frost.includes(1) && frost.includes(0) ? around(frost, tw, th, 2, CHILL)[1] : null;
+    const chill = frost.includes(1) && frost.includes(0) ? spread(frost, tw, th, CHILL / 2) : null;
     this.sinking = false;
     this.frosty = !!chill;
     if (chill)
@@ -551,10 +558,10 @@ export class LandPainter {
   }
 
   /** The ground at map point (x, y): on a river's tile that of its bank, between stones the turf. */
-  private ownerAt(x: number, y: number) {
+  private ownerAt(x: number, y: number, location: readonly number[]) {
     const { map } = this;
     if (x < -0.5 || y < -0.5 || x >= map.w - 0.5 || y >= map.h - 0.5) return Material.Water;
-    const m = surfaceMaterial(map, x, y),
+    const m = surfaceMaterial(map, x, y, location),
       tile = Math.round(y) * map.w + Math.round(x),
       level = this.levels?.[tile] ?? 0;
     if (m === Material.Water)
@@ -618,9 +625,11 @@ export class LandPainter {
   /**
    * Goes to world point (wx, wy), whose surface lies `up` world px high: `colour`, `strokes` and `lit`
    * are of that point from now on. The matter of the ground is read where the point is seen, so a bank
-   * that falls toward the viewer has it as fine as the ground beside it and not drawn out.
+   * that falls toward the viewer has it as fine as the ground beside it and not drawn out. `p` is the
+   * pixel: under strokes that hide it the ground is its plain tone.
    */
-  at(wx: number, wy: number, up = 0) {
+  at(wx: number, wy: number, up = 0, p = -1) {
+    this.hidden = p >= 0 && this.paint[p * 4 + 3] > 0.99;
     this.back = up / 32;
     const fi = wx * NODES - this.i0,
       fj = wy * NODES - this.j0,
@@ -633,6 +642,7 @@ export class LandPainter {
       sy = Math.floor((wx + wy - 2 * this.back) * 32) & (FRAY - 1);
     this.texel = sy * FRAY + sx;
     this.first = -1;
+    this.sampled = -1;
   }
 
   /**
@@ -682,8 +692,10 @@ export class LandPainter {
     let a = -Infinity,
       b = -Infinity;
     this.second = -1;
-    for (const [m, plane] of this.claims) {
-      const claim = this.read(plane);
+    const { rivals, k, u, v } = this;
+    for (let n = 0; n < rivals.length; n++) {
+      const m = rivals[n].material,
+        claim = this.read(rivals[n].claim, k, u, v);
       if (claim > a) {
         b = a;
         this.second = this.first;
@@ -723,7 +735,7 @@ export class LandPainter {
       if (q) {
         const at = this.read(lies[q]) + this.fray * RAGGED * (layer.fray ?? 1);
         a = unit(at * 5 + 0.5);
-        if (at > -0.4 && at < 0.4 && layer.rim !== 0) {
+        if (at > -0.4 && at < 0.4 && layer.rim !== 0 && !this.hidden) {
           // a step toward the light: climbing into the layer it is lit, falling out of it it shades
           const du = this.u - RIM * NODES,
             back = du < 0 && this.k % this.cols > 0,
@@ -733,7 +745,18 @@ export class LandPainter {
         }
         if (a <= 0) continue;
       }
-      sampleSurface(sheet, layer.surface, wx - this.back, wy - this.back, texel);
+      if (this.hidden) {
+        const w = left * a;
+        r += w * layer.tone[0];
+        g += w * layer.tone[1];
+        b += w * layer.tone[2];
+        left -= w;
+        continue;
+      }
+      if (layer.surface !== this.sampled) {
+        sampleSurface(sheet, layer.surface, wx - this.back, wy - this.back, texel);
+        this.sampled = layer.surface;
+      }
       const mean = meanOf(sheet, layer.surface),
         grain = layer.grain ?? 1,
         w = left * a;
@@ -1022,6 +1045,10 @@ function around(kinds: Uint8Array, w: number, h: number, count: number, out: num
   const planes = new Array<Float32Array | null>(count).fill(null),
     weights: [number, number, number][] = [],
     far = Math.ceil(out);
+  // the plane of the commonest kind is what the others leave of the whole
+  const many = new Uint32Array(count);
+  for (const k of kinds) many[k]++;
+  const most = many.indexOf(Math.max(...many));
   let all = 0;
   for (let dy = -far; dy <= far; dy++)
     for (let dx = -far; dx <= far; dx++) {
@@ -1032,12 +1059,46 @@ function around(kinds: Uint8Array, w: number, h: number, count: number, out: num
     }
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const plane = (planes[kinds[y * w + x]] ??= new Float32Array(w * h));
+      const kind = kinds[y * w + x];
+      if (kind === most) continue;
+      const plane = (planes[kind] ??= new Float32Array(w * h));
       for (const [dx, dy, k] of weights) {
         const a = x + dx,
           b = y + dy;
         if (a >= 0 && b >= 0 && a < w && b < h) plane[b * w + a] += k / all;
       }
     }
+  const rest = (planes[most] = new Float32Array(w * h).fill(1));
+  for (let k = 0; k < count; k++) {
+    const plane = planes[k];
+    if (plane && k !== most) for (let i = 0; i < rest.length; i++) rest[i] -= plane[i];
+  }
+  for (let i = 0; i < rest.length; i++) if (rest[i] < 1e-6) rest[i] = 0;
   return planes;
+}
+/**
+ * The share of `marked` tiles round every tile, nearer ones for more, out to twice `half`: two boxes
+ * over one another along each axis, whose cost does not grow with how far they reach.
+ */
+function spread(marked: Uint8Array, w: number, h: number, half: number) {
+  let from = Float32Array.from(marked),
+    to = new Float32Array(w * h);
+  for (let pass = 0; pass < 4; pass++) {
+    const along = pass % 2 === 0,
+      step = along ? 1 : w,
+      lines = along ? h : w,
+      n = along ? w : h;
+    for (let q = 0; q < lines; q++) {
+      const start = along ? q * w : q,
+        at = (i: number) => from[start + Math.max(0, Math.min(n - 1, i)) * step];
+      let sum = 0;
+      for (let i = -half; i <= half; i++) sum += at(i);
+      for (let i = 0; i < n; i++) {
+        to[start + i * step] = sum / (2 * half + 1);
+        sum += at(i + half + 1) - at(i - half);
+      }
+    }
+    [from, to] = [to, from];
+  }
+  return from;
 }

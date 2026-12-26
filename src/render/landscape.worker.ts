@@ -342,7 +342,7 @@ self.onmessage = async (event: MessageEvent) => {
           open = 0,
           shades = 1,
           snowy = 0;
-        if (!solid) land.at(wx, wy, z);
+        if (!solid) land.at(wx, wy, z, py * width + px);
         for (let m = 0; m < SLOTS && !solid; m++) {
           const weight = blend[m + SLOT_WEIGHT];
           if (!weight) continue;
