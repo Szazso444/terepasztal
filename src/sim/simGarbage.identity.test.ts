@@ -48,9 +48,7 @@ function busyWorld(seed: number) {
   resetTrainIds();
   resetStationIds();
   const w = simWorld({ seed, terrain: 'grass', size: SIZE });
-  const locos = content.locomotives.filter(
-    (d) => d.gauge === 'narrow' && d.type !== 'electric' && d.type !== 'nuclear',
-  );
+  const locos = content.locomotives.filter((d) => d.gauge === 'narrow' && d.type !== 'electric');
   const wagons = content.wagons.filter((d) => d.gauge === 'narrow' && !d.service);
   let uid = 1;
   for (let r = 0; r < RINGS; r++) {
@@ -197,7 +195,7 @@ function run(seed: number, ticks: number): string[] {
       d.add(w.people.places().map((p) => [p.x, p.y, p.key, p.gathers, p.profession, p.door]));
       d.add((w.people as unknown as { persons: unknown[] }).persons);
       d.add(w.builder.crewSites()).add(w.builder.crewTotal());
-      d.add(w.builder.stations.map((s) => [s.stock, s.passengerPopulation]));
+      d.add(w.builder.stations.map((s) => [s.storage, s.passengerPopulation, s.dock?.key]));
       d.add(w.economy.money).add(w.economy.earned);
     }
     if (i % 1000 === 999) {
@@ -225,9 +223,9 @@ function refuge(count: number, pinned: boolean): string {
 }
 
 const RING_GOLDEN: Record<number, string[]> = {
-  4242: ['e223476e606aa264f352c68f', '5358f987ff5f9a4e8b5d16ff', 'dd1a6ef8570e183c205b76d5'],
-  7: ['18aa251b42a910fbce506c15', 'd401144be29bd6bfdaaf84d0', '564fd409126517048eef9d85'],
-  99: ['676d0edac100c08ba51c7571', '01fbf18b15e60d1e1a5b18f4', '4ceaaca73a18b123314a24ce'],
+  4242: ['afb030b8b32286d113443e17', '88592c632df12578b6ce0124', '0e9c031847bc5e8ba5a836b1'],
+  7: ['dc18adb4ea3da6afaef552ef', '139733518ffd144ed46b655d', '504d74df5a6f161a8e8453e3'],
+  99: ['2b0b5d774051285a99f96403', '33adca16ede92021ce2e2cc2', '247259458bd365769cf5968b'],
 };
 const REFUGE_GOLDEN = [
   'afbdc36cd678132cb7954e12',
