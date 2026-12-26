@@ -130,7 +130,14 @@ import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
 import { straightOf, type RailTile } from './linesideRules';
-import { AtmosphereTint, setOwnTint, steelNight, steelShare, writeTint } from './atmosphere';
+import {
+  AtmosphereTint,
+  keepTinted,
+  setOwnTint,
+  steelNight,
+  steelShare,
+  writeTint,
+} from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { Dressing } from './dressing';
@@ -829,7 +836,7 @@ export class WorldRenderer {
     this.coast.renderable = !this.water?.drawn;
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
     // instead (chunkCull.ts), keeping their children, and so the depth order, as they are
-    cullByChunk(this.root, [
+    const culls = cullByChunk(this.root, [
       this.border,
       this.stripBack,
       this.reefBack,
@@ -847,6 +854,8 @@ export class WorldRenderer {
       this.reefFront,
       this.overlay,
     ]);
+    // a new colour of the hour writes the objects that are shown; the others as they are uncovered
+    this.atmosphere.follow(culls.find((c) => c.layer === this.objects)!);
     this.banks = new RiverBanks({
       atlas,
       map,
@@ -4115,6 +4124,8 @@ export class WorldRenderer {
       s.cullable = true;
       s.zIndex = depthKey(x, y, 9);
       this.objects.addChild(s);
+      // `followLines` sets its tint straight, as the track's is
+      keepTinted(s);
       return s;
     });
     this.structureLines.set(id, { tiles: tiles.map((t) => idx(this.map, t.x, t.y)), sprites });

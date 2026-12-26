@@ -38,9 +38,20 @@ export function writeTint(object: Container, rgb: number) {
 /** An object's own tint and the tint it shows, its own times the atmosphere's colour. */
 interface Tinted {
   base: number;
+  /** what was last on it: another value on it now was set straight on it */
   applied: number;
   /** how much of the atmosphere's colour it takes, 0..1 */
   share: number;
+  /** the colour step it shows `base` under; -1 when `base` still waits to be written */
+  step: number;
+}
+
+/** What the atmosphere needs of the culling of its layer (`ChunkCull`). */
+export interface Culling {
+  /** `write` each child that is not culled; it may change only what moves no bounds */
+  eachShown(write: (child: Container) => void): void;
+  /** told of a child uncovered, before the frame's transform pass */
+  onShown?: (child: Container) => void;
 }
 
 /** The part `share` of `color` over white: all of it at 1, none at 0. */
@@ -68,6 +79,14 @@ const SWEEP = 128;
  * shows it at once. A tint set straight on an object (`object.tint = ...`) after it joined is
  * found by the next `apply` if the object is new, or else by a slow sweep, and taken as its own
  * from then on, as the full pass used to.
+ *
+ * With the culling of its layer to follow (`follow`), only the objects that are shown are written.
+ * A culled one keeps the tint it had and is brought up to date when it is uncovered, or leaves the
+ * layer. An object whose owner writes `tint` straight, again and again, is to be told (`keepTinted`):
+ * it is written at every step as if it were shown. A tint set straight once on another culled object
+ * shows under the colour as soon as it is uncovered, if a colour step passed it by before; and one
+ * that equals the value a culled object was left with cannot be told from none, so its own tint of
+ * before stays.
  */
 export class AtmosphereTint {
   private color = 0xffffff;
@@ -75,13 +94,35 @@ export class AtmosphereTint {
   /** Objects added to the layer since the last `apply`, which looks at their tint again. */
   private added = new Set<Container>();
   private cursor = 0;
+  /** how many times the colour has changed */
+  private step = 0;
+  private culling: Culling | null = null;
+  /** objects written at every step, culled or not */
+  private eager = new Set<Container>();
 
   constructor(readonly layer: Container) {
     layer.on('childAdded', (child: Container) => {
       this.added.add(child);
       this.retint(child);
     });
+    // one that leaves takes the tint of this moment with it
+    layer.on('childRemoved', (child: Container) => {
+      if (this.culling && !child.destroyed) this.refresh(child, true);
+      this.eager.delete(child);
+    });
     atmospheres.set(layer, this);
+  }
+
+  /** From now on write only the objects `culling`, that of this layer, shows. */
+  follow(culling: Culling) {
+    this.culling = culling;
+    culling.onShown = (child) => this.refresh(child);
+  }
+
+  /** Write `object`, a child of the layer, at every step: its owner sets `tint` on it straight. */
+  keep(object: Container) {
+    this.eager.add(object);
+    this.refresh(object);
   }
 
   /** The colour the objects are multiplied by now. */
@@ -94,6 +135,11 @@ export class AtmosphereTint {
    * under the part `share` of it. Without a `share` it keeps the one it has.
    */
   tint(object: Container, base: number, share?: number) {
+    this.give(object, base, share, false);
+  }
+
+  /** `tint`; `now` writes even an object that is culled. */
+  private give(object: Container, base: number, share: number | undefined, now: boolean) {
     if (object.label === 'emissive') {
       writeTint(object, base);
       return;
@@ -101,20 +147,31 @@ export class AtmosphereTint {
     const t = this.tints.get(object),
       part = share ?? t?.share ?? 1,
       applied = multiplyTint(base, shareOf(this.color, part));
+    // a culled object that would have to be written is not, until it is uncovered
+    const waits =
+      !now && !!this.culling && object.culled && !this.eager.has(object) && object.tint !== applied;
+    const shows = waits ? object.tint : applied,
+      step = waits ? -1 : this.step;
     if (t) {
       t.base = base;
-      t.applied = applied;
+      t.applied = shows;
       t.share = part;
-    } else this.tints.set(object, { base, applied, share: part });
-    writeTint(object, applied);
+      t.step = step;
+    } else this.tints.set(object, { base, applied: shows, share: part, step });
+    if (!waits) writeTint(object, applied);
   }
 
   /** Tint the layer's objects by `color` (0xRRGGBB); white leaves their own tints. */
   apply(color: number) {
     if (color !== this.color) {
       this.color = color;
+      this.step++;
       this.added.clear();
-      for (const object of this.layer.children) this.retint(object);
+      if (!this.culling) for (const object of this.layer.children) this.retint(object);
+      else {
+        this.culling.eachShown((object) => this.retint(object));
+        for (const object of this.eager) if (object.culled) this.retint(object);
+      }
       return;
     }
     if (this.added.size) {
@@ -126,11 +183,16 @@ export class AtmosphereTint {
   }
 
   /** Multiply `object`'s own tint by the colour; a tint it was given since is its own now. */
-  private retint(object: Container) {
+  private retint(object: Container, now = false) {
     if (object.label === 'emissive') return;
     const t = this.tints.get(object),
       base = t && object.tint === t.applied ? t.base : object.tint;
-    this.tint(object, base);
+    this.give(object, base, undefined, now);
+  }
+
+  /** `retint` an object that colour steps may have passed by. */
+  private refresh(object: Container, now = false) {
+    if (this.tints.get(object)?.step !== this.step) this.retint(object, now);
   }
 
   /** Check the next few objects for a tint set on them straight; such a tint is their own now. */
@@ -161,4 +223,9 @@ export function setOwnTint(object: Container, base: number, share?: number) {
   const atmosphere = object.parent ? atmospheres.get(object.parent) : undefined;
   if (atmosphere) atmosphere.tint(object, base, share);
   else writeTint(object, base);
+}
+
+/** `AtmosphereTint.keep` for `object`, under the atmosphere of the layer it is in, if any. */
+export function keepTinted(object: Container) {
+  if (object.parent) atmospheres.get(object.parent)?.keep(object);
 }
