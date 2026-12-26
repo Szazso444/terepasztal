@@ -7,6 +7,7 @@
  */
 import type { Vec2 } from '../engine/iso';
 import { gearSegments, type Gear } from './gear';
+import { hypot2 } from './hypot';
 
 export type VehicleSize = 'tiny' | 'small' | 'medium' | 'large';
 export type BodyPlan = 'rigid' | 'tender' | 'garratt' | 'meyer';
@@ -284,7 +285,7 @@ export class Polyline {
     let a = 0;
     for (let i = 0; i < n; i++) {
       const p = pts[i];
-      if (i) a += lens ? lens[i] : Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+      if (i) a += lens ? lens[i] : hypot2(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
       cum[i] = a;
       this.xs[i] = p.x;
       this.ys[i] = p.y;
@@ -318,7 +319,8 @@ export class Polyline {
       out.y = pts[0].y;
       return out;
     }
-    if (arc >= this.length) {
+    // the length read here rather than through the getter, whose answer would be a number in a box
+    if (arc >= this.cum[this.cum.length - 1]) {
       const p = pts[pts.length - 1];
       out.x = p.x;
       out.y = p.y;
@@ -339,13 +341,13 @@ export class Polyline {
   /** `tangent`, written into `out` (which is returned). */
   tangentInto(arc: number, out: Vec2): Vec2 {
     const a = this.atInto(Math.max(0, arc - 0.02), TA);
-    const b = this.atInto(Math.min(this.length, arc + 0.02), TB);
-    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    const b = this.atInto(Math.min(this.cum[this.cum.length - 1] ?? 0, arc + 0.02), TB);
+    const l = hypot2(b.x - a.x, b.y - a.y);
     if (l < 1e-9) {
       const p = this.pts;
       if (p.length >= 2) {
         const n = p.length - 1;
-        const l2 = Math.hypot(p[n].x - p[n - 1].x, p[n].y - p[n - 1].y) || 1;
+        const l2 = hypot2(p[n].x - p[n - 1].x, p[n].y - p[n - 1].y) || 1;
         out.x = (p[n].x - p[n - 1].x) / l2;
         out.y = (p[n].y - p[n - 1].y) / l2;
         return out;
@@ -371,19 +373,34 @@ export class Polyline {
   }
   /** `nearest` with the point written into `out`; returns the arc. */
   nearestInto(P: Vec2, arcGuess: number, window: number, out: Vec2): number {
+    NEAR[0] = P.x;
+    NEAR[1] = P.y;
+    NEAR[2] = arcGuess;
+    NEAR[3] = window;
+    this.nearestInPlace();
+    out.x = NEAR[4];
+    out.y = NEAR[5];
+    return NEAR[6];
+  }
+  /**
+   * `nearestInto` taking its numbers from `NEAR` and leaving the answer there, so that the posing
+   * loops box none: this runs a dozen times for every body segment of every drawn train.
+   */
+  nearestInPlace(): void {
     const pts = this.pts;
     if (pts.length === 1) {
-      out.x = pts[0].x;
-      out.y = pts[0].y;
-      return 0;
+      NEAR[4] = pts[0].x;
+      NEAR[5] = pts[0].y;
+      NEAR[6] = 0;
+      return;
     }
-    const i0 = Math.max(1, this.seg(arcGuess - window));
-    const i1 = Math.min(pts.length - 1, this.seg(arcGuess + window));
-    // the closest so far, kept in numbers: this runs for every body segment every tick
+    const px = NEAR[0];
+    const py = NEAR[1];
+    const i0 = Math.max(1, this.seg(NEAR[2] - NEAR[3]));
+    const i1 = Math.min(pts.length - 1, this.seg(NEAR[2] + NEAR[3]));
+    // the closest so far, kept in numbers
     const xs = this.xs;
     const ys = this.ys;
-    const px = P.x;
-    const py = P.y;
     let bx = 0;
     let by = 0;
     let arc = 0;
@@ -398,7 +415,7 @@ export class Polyline {
       t = Math.max(0, Math.min(1, t));
       const qx = ax + dx * t;
       const qy = ay + dy * t;
-      const d = (qx - P.x) ** 2 + (qy - P.y) ** 2;
+      const d = (qx - px) ** 2 + (qy - py) ** 2;
       if (d < bd) {
         bd = d;
         bx = qx;
@@ -407,15 +424,18 @@ export class Polyline {
       }
     }
     if (bd === Infinity) {
-      out.x = pts[i0 - 1].x;
-      out.y = pts[i0 - 1].y;
-      return this.cum[i0 - 1];
+      NEAR[4] = pts[i0 - 1].x;
+      NEAR[5] = pts[i0 - 1].y;
+      NEAR[6] = this.cum[i0 - 1];
+      return;
     }
-    out.x = bx;
-    out.y = by;
-    return arc;
+    NEAR[4] = bx;
+    NEAR[5] = by;
+    NEAR[6] = arc;
   }
 }
+/** `Polyline.nearestInPlace`: in, the point, the arc guess and the window; out, point and arc */
+const NEAR = new Float64Array(7);
 
 // ------------------------------------------------------------------ posing
 
@@ -496,7 +516,7 @@ function truckStandInto(
   }
   out.x = px;
   out.y = py;
-  if (q <= 0 || Math.hypot(A.x - B.x, A.y - B.y) < 1e-9) {
+  if (q <= 0 || hypot2(A.x - B.x, A.y - B.y) < 1e-9) {
     const tg = pl.tangentInto(arc, SP);
     out.angle = Math.atan2(tg.y, tg.x);
   } else out.angle = Math.atan2(A.y - B.y, A.x - B.x);
@@ -713,7 +733,7 @@ export function poseSegment(
       const Px = P.x;
       const Py = P.y;
       const Q = truckStandInto(pl, arcFront - mid - a, f.span1Half, STOOD);
-      const chord = Math.hypot(Px - Q.x, Py - Q.y);
+      const chord = hypot2(Px - Q.x, Py - Q.y);
       if (chord < 1e-9) break;
       a *= (2 * h) / chord;
     }
@@ -767,7 +787,7 @@ export function poseSegment(
     const B = pl.atInto(arcFront - mid - (ends[1] - mid) * stretch, SB);
     axx = A.x - B.x;
     axy = A.y - B.y;
-    const al = Math.hypot(axx, axy);
+    const al = hypot2(axx, axy);
     if (al < 1e-9) {
       const tg = pl.tangentInto(arcFront - L / 2, AXIS);
       axx = tg.x;
@@ -798,10 +818,14 @@ export function poseSegment(
   const K = 12;
   for (let k = 0; k <= K; k++) {
     const u = ((k + 0.5) / (K + 1) - 0.5) * L;
-    PT_S.x = cx + axx * u;
-    PT_S.y = cy + axy * u;
-    pl.nearestInto(PT_S, arcFront - L / 2 + u, 1.5, PT_N);
-    const e = (PT_N.x - PT_S.x) * nxx + (PT_N.y - PT_S.y) * nxy;
+    const sx = cx + axx * u;
+    const sy = cy + axy * u;
+    NEAR[0] = sx;
+    NEAR[1] = sy;
+    NEAR[2] = arcFront - L / 2 + u;
+    NEAR[3] = 1.5;
+    pl.nearestInPlace();
+    const e = (NEAR[4] - sx) * nxx + (NEAR[5] - sy) * nxy;
     if (e < eMin) eMin = e;
     if (e > eMax) eMax = e;
     eSum += e;
@@ -817,10 +841,14 @@ export function poseSegment(
   if (rig)
     for (const r of rig) {
       const u = L / 2 - r;
-      PT_S.x = cx + axx * u;
-      PT_S.y = cy + axy * u;
-      pl.nearestInto(PT_S, arcFront - mid - (r - mid) * stretch, 1.5, PT_N);
-      wheelGap = Math.max(wheelGap, Math.hypot(PT_N.x - PT_S.x, PT_N.y - PT_S.y));
+      const sx = cx + axx * u;
+      const sy = cy + axy * u;
+      NEAR[0] = sx;
+      NEAR[1] = sy;
+      NEAR[2] = arcFront - mid - (r - mid) * stretch;
+      NEAR[3] = 1.5;
+      pl.nearestInPlace();
+      wheelGap = Math.max(wheelGap, hypot2(NEAR[4] - sx, NEAR[5] - sy));
     }
   const bogies: BogiePose[] = [];
   for (let i = 0; i < t.length; i++) {
@@ -940,15 +968,14 @@ function poseHinged(
   // the carrying part's end that faces this half
   const e0 = { x: host.x + (1 * hx * host.L) / 2, y: host.y + (1 * hy * host.L) / 2 };
   const e1 = { x: host.x + (-1 * hx * host.L) / 2, y: host.y + (-1 * hy * host.L) / 2 };
-  const E =
-    Math.hypot(e0.x - seg.x, e0.y - seg.y) < Math.hypot(e1.x - seg.x, e1.y - seg.y) ? e0 : e1;
+  const E = hypot2(e0.x - seg.x, e0.y - seg.y) < hypot2(e1.x - seg.x, e1.y - seg.y) ? e0 : e1;
   const ox = Math.cos(seg.angle),
     oy = Math.sin(seg.angle);
   // which of its own ends is the hinge: the one towards the carrying part
   const side = (E.x - seg.x) * ox + (E.y - seg.y) * oy >= 0 ? 1 : -1;
   // its own support: the truck furthest from the joint
   const T = truck.reduce((a, b) =>
-    Math.hypot(b.x - E.x, b.y - E.y) > Math.hypot(a.x - E.x, a.y - E.y) ? b : a,
+    hypot2(b.x - E.x, b.y - E.y) > hypot2(a.x - E.x, a.y - E.y) ? b : a,
   );
   // Solve the support's rail position as well as the body's angle. Merely
   // rotating towards its old position leaves the socket sliding along the truck.
@@ -963,7 +990,7 @@ function poseHinged(
     let arc = pl.nearest(T, guess).arc;
     const error = (u: number) => {
       const p = stand(u);
-      return Math.hypot(p.x - E.x, p.y - E.y) - distance;
+      return hypot2(p.x - E.x, p.y - E.y) - distance;
     };
     for (let n = 0; n < 16; n++) {
       const e = error(arc);
@@ -984,7 +1011,7 @@ function poseHinged(
   }
   let ax = (E.x - T.x) * side,
     ay = (E.y - T.y) * side;
-  const al = Math.hypot(ax, ay);
+  const al = hypot2(ax, ay);
   if (al < 1e-9) return;
   ax /= al;
   ay /= al;
@@ -1040,7 +1067,7 @@ function poseHalves(
     const stand = (u: number) => truckStand(pl, u, h.hw);
     const error = (u: number) => {
       const p = stand(u);
-      return Math.hypot(p.x - J.x, p.y - J.y) - h.d;
+      return hypot2(p.x - J.x, p.y - J.y) - h.d;
     };
     // the truck's arc: as far from J through the air as its socket is on the body
     let u = aJ + sgn * h.d;
@@ -1055,7 +1082,7 @@ function poseHalves(
     // the half's axis, towards the front in track order; its joint end at J
     let ax = (P.x - J.x) * sgn,
       ay = (P.y - J.y) * sgn;
-    const al = Math.hypot(ax, ay);
+    const al = hypot2(ax, ay);
     if (al < 1e-9) {
       const tg = pl.tangent(aJ);
       ax = tg.x;
@@ -1087,7 +1114,7 @@ function poseHalves(
       const v = ((k + 0.5) / (K + 1) - 0.5) * h.s.L;
       const S = { x: pose.x + ax * v, y: pose.y + ay * v };
       const N = pl.nearest(S, aJ + sgn * (h.s.L / 2) + v).p;
-      gap = Math.max(gap, Math.hypot(N.x - S.x, N.y - S.y));
+      gap = Math.max(gap, hypot2(N.x - S.x, N.y - S.y));
     }
     pose.residualGap = gap;
   }
@@ -1099,8 +1126,6 @@ const FIT_JAC: Float64Array[] = [];
 let FIT_R = new Float64Array(16);
 const FIT_A = Array.from({ length: 6 }, () => new Float64Array(7));
 const FIT_OFF = { d: 0, nx: 0, ny: 0 };
-const FIT_AT: Vec2 = { x: 0, y: 0 };
-const FIT_NEAR: Vec2 = { x: 0, y: 0 };
 function setRow(
   row: Float64Array,
   a: number,
@@ -1182,14 +1207,18 @@ function coupleTender(
   const o = FIT_OFF;
   /** sideways distance of a body point from the rail (signed) and the rail's normal there, in `o` */
   const off = (x: number, y: number, g: { arc: number }) => {
-    FIT_AT.x = x;
-    FIT_AT.y = y;
-    g.arc = pl.nearestInto(FIT_AT, g.arc, 0.35, FIT_NEAR);
+    NEAR[0] = x;
+    NEAR[1] = y;
+    NEAR[2] = g.arc;
+    NEAR[3] = 0.35;
+    pl.nearestInPlace();
+    g.arc = NEAR[6];
     const tg = pl.tangentInto(g.arc, AXIS);
     const nx = -tg.y,
       ny = tg.x;
     // a wheel further off the rail costs ever more: past WHEEL_PLAY the gap gives instead
-    const d = (x - FIT_NEAR.x) * nx + (y - FIT_NEAR.y) * ny,
+    // (the tangent's points leave `NEAR` alone)
+    const d = (x - NEAR[4]) * nx + (y - NEAR[5]) * ny,
       k = d / WHEEL_PLAY,
       slope = 1 + 3 * k * k;
     o.d = d * (1 + k * k);
@@ -1320,7 +1349,7 @@ function reseat(
       PT_S.x = pose.x + ax * u;
       PT_S.y = pose.y + ay * u;
       pl.nearestInto(PT_S, groups[k].arc, 0.6, PT_N);
-      pose.wheelGap = Math.max(pose.wheelGap, Math.hypot(PT_N.x - PT_S.x, PT_N.y - PT_S.y));
+      pose.wheelGap = Math.max(pose.wheelGap, hypot2(PT_N.x - PT_S.x, PT_N.y - PT_S.y));
     }
   // pose.bogies are in track order; the groups list the pivots in spec order after the axles
   const at = s.at ?? [];
@@ -1575,8 +1604,8 @@ export function swingMesh(
     const e1 = E[FACES[face][0]],
       e2 = E[FACES[face][1]],
       e3 = E[FACES[face][2]],
-      l1 = Math.hypot(e1[0], e1[1]),
-      l2 = Math.hypot(e2[0], e2[1]),
+      l1 = hypot2(e1[0], e1[1]),
+      l2 = hypot2(e2[0], e2[1]),
       turn = e1[0] * e2[1] - e1[1] * e2[0],
       sine = l1 > 0 && l2 > 0 ? turn / (l1 * l2) : 0,
       cosine = l1 > 0 && l2 > 0 ? (e1[0] * e2[0] + e1[1] * e2[1]) / (l1 * l2) : -1;
@@ -1584,7 +1613,7 @@ export function swingMesh(
     // line it stands square to them, away from the third edge
     let mx = l1 > 0 && l2 > 0 ? e1[0] / l1 + e2[0] / l2 : 0,
       my = l1 > 0 && l2 > 0 ? e1[1] / l1 + e2[1] / l2 : 0,
-      ml = Math.hypot(mx, my);
+      ml = hypot2(mx, my);
     if (ml < 1e-4) {
       mx = -e1[1];
       my = e1[0];
@@ -1592,7 +1621,7 @@ export function swingMesh(
         mx = -mx;
         my = -my;
       }
-      ml = Math.hypot(mx, my);
+      ml = hypot2(mx, my);
     }
     const len = Math.max(1, Math.min(l1, l2));
     mx = (mx / (ml || 1)) * len;

@@ -11,6 +11,7 @@ import { DIR_DX, DIR_DY } from '../engine/iso';
 import type { RoadDecks } from './bridges';
 import { roadDecks } from './bridges';
 import { shutByWork } from './upgrade';
+import { hypot2 } from './hypot';
 
 /**
  * What a walker does for a living, which follows from where it lives. The ids are what the art
@@ -988,7 +989,7 @@ export class PeopleSim {
     const speed = walkSpeed(p, roadStep(this.builder.roads, p.path[p.step], next));
     const dx = next.x - p.x;
     const dy = next.y - p.y;
-    const d = Math.hypot(dx, dy);
+    const d = hypot2(dx, dy);
     let stepLen = speed * gdt;
     // the closed crossings it stops at the edge of in this step, if any
     let held: { x: number; y: number }[] = [];

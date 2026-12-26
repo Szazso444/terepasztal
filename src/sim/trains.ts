@@ -49,6 +49,7 @@ import { savedTrainColour } from './trainColours';
 const trackData = content.track;
 import { sfx } from '../engine/audio';
 import { tractionOf, type HornMode, type SfxOpts } from '../engine/soundMath';
+import { hypot2 } from './hypot';
 
 export type TrainState =
   | 'moving'
@@ -2281,7 +2282,7 @@ export class Train {
   private pushTrail(p: TrailPoint) {
     const last = this.trail[this.trail.length - 1];
     if (last) {
-      const d = Math.hypot(p.x - last.x, p.y - last.y);
+      const d = hypot2(p.x - last.x, p.y - last.y);
       if (d < 1e-6) {
         last.seg = p.seg;
         return;
