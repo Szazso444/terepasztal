@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Container, Sprite, Texture, type Graphics, type Polygon } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
-import { tileToWorld } from '../engine/iso';
+import { depthKey, tileToWorld } from '../engine/iso';
 import { Rng } from '../engine/rng';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
+import { lineDepth } from './lineDepth';
 import { DayNight, Fog, Glows, GroundLights, insideAt, BEAM, Smoke, surfaceVersions } from './fx';
 
 const ATLAS = {
@@ -248,9 +249,9 @@ describe('Glows', () => {
       1,
     );
     const w = tileToWorld(5.5, 4.9);
-    // the lamp, the beam it throws on the rails ahead, and the cone that joins the two
-    expect(layer.children).toHaveLength(3);
-    const cone = layer.children[2],
+    // the lamp, the beam it throws on the rails ahead in four lengths, and the cone between the two
+    expect(layer.children).toHaveLength(6);
+    const cone = layer.children[5],
       mouth = cone.toGlobal({ x: 0, y: 0 });
     expect(mouth.x).toBeCloseTo(layer.children[0].x, 4);
     expect(mouth.y).toBeCloseTo(layer.children[0].y, 4);
@@ -264,10 +265,29 @@ describe('Glows', () => {
     expect(beam.x).toBeCloseTo(nose.x, 6);
     expect(beam.y).toBeCloseTo(nose.y - 10.5, 6);
     // and it reaches its length along the heading
-    const end = beam.toGlobal({ x: 128, y: 0 }),
+    const end = layer.children[4].toGlobal({ x: 32, y: 0 }),
       far = tileToWorld(5.5 + BEAM.long, 5);
     expect(end.x).toBeCloseTo(far.x, 4);
     expect(end.y).toBeCloseTo(far.y - 10.5 - BEAM.long, 4);
+  });
+
+  it('hides them with the train behind what stands before it, and lays the beam under both', () => {
+    const layer = new Container();
+    new Glows(ATLAS, layer, (x, y) => ({ x, y })).update([], [engine({})], 1);
+    const [lamp, ...rest] = layer.children,
+      cone = rest.pop()!;
+    // over the engine's body, under a house on the next tile towards the camera
+    expect(lamp.zIndex).toBeGreaterThan(depthKey(5.36, 5, 15));
+    expect(lamp.zIndex).toBeLessThan(depthKey(5, 6, 20));
+    expect(cone.zIndex).toBeGreaterThan(lamp.zIndex);
+    rest.forEach((part, k) => {
+      const x = 5.5 + (BEAM.long * (k + 1)) / 4;
+      // over a line high over the ground there, under all that stands on its tile
+      expect(part.zIndex).toBeGreaterThan(lineDepth(Math.round(x), 5) + 1);
+      expect(part.zIndex).toBeLessThan(depthKey(Math.round(x), 5, -60));
+    });
+    // the night's colour over the layer leaves lights as they are
+    expect(layer.children.every((c) => c.label === 'emissive')).toBe(true);
   });
 
   it("keeps any other engine's lamp ahead of its middle, level without a rail height", () => {
@@ -323,6 +343,15 @@ describe('Smoke', () => {
     const w = tileToWorld(5.5, 5);
     expect(layer.children[0].x).toBeCloseTo(w.x, 0);
     expect(layer.children[0].y).toBeCloseTo(w.y - 20 - 10.5, 0);
+  });
+
+  it('stands over its train and behind what stands before it', () => {
+    const layer = new Container();
+    puff(new Smoke(ATLAS, layer), engine({}));
+    const z = layer.children[0].zIndex;
+    expect(z).toBeGreaterThan(depthKey(5.24, 5, 15));
+    expect(z).toBeLessThan(depthKey(5.24, 6, 15));
+    expect(layer.children[0].label).toBe('emissive');
   });
 
   it('drifts downwind, and a diesel leaves a thinner puff than steam', () => {

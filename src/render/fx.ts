@@ -1,9 +1,18 @@
-import { BufferImageSource, Container, Graphics, Matrix, Sprite, Texture } from 'pixi.js';
+import {
+  BufferImageSource,
+  Container,
+  Graphics,
+  Matrix,
+  Rectangle,
+  Sprite,
+  Texture,
+} from 'pixi.js';
 import { STEAM_PUFFS, steamFrame } from '../art/steam';
 import type { AtlasRegistry } from '../engine/atlas';
-import { tileToWorld } from '../engine/iso';
+import { depthKey, tileToWorld } from '../engine/iso';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
+import { lineDepth } from './lineDepth';
 
 /** 0 = full day, 1 = deep night, from the fraction of the day (0 = midnight). */
 export function nightness(dayFraction: number): number {
@@ -97,7 +106,25 @@ const CONE = { reach: 1.3, wide: 0.9, alpha: 0.32 };
 /** The beam's warm light, and its picture's size. */
 const BEAM_TINT = 0xffd9a0;
 const BEAM_TEXELS = { long: 128, wide: 64 };
+/** The beam on the rails is laid in this many lengths, each at the depth of the ground it is on. */
+const POOL_PARTS = 4;
+/** How far over the line it lies on a length of the beam sorts: over its rails, under the trains. */
+const ON_RAILS = 1.5;
+/** How far over its own tile a lamp and its cone sort: over the engine's body. */
+const LAMP_LAYER = 16;
+/** And a station's lantern: over the station's picture. */
+const LANTERN_LAYER = 22;
 let beamTexture: Texture | null = null;
+let poolTextures: Texture[] | null = null;
+/** The beam's picture, length by length from the lamp. */
+function poolParts(): Texture[] {
+  const { source } = softBeam(),
+    long = BEAM_TEXELS.long / POOL_PARTS;
+  return (poolTextures ??= Array.from(
+    { length: POOL_PARTS },
+    (_, k) => new Texture({ source, frame: new Rectangle(k * long, 0, long, BEAM_TEXELS.wide) }),
+  ));
+}
 /** A white beam from the left edge: narrow at the lamp, widening and fading, soft all round. */
 function softBeam(): Texture {
   if (beamTexture) return beamTexture;
@@ -149,37 +176,38 @@ function softDisc(): Texture {
   }));
 }
 
-/** Additive lantern glows on stations and locomotive headlamps, visible at night. */
+/**
+ * Additive lantern glows on stations and locomotive headlamps, visible at night. They stand among
+ * the things on the map, each at the depth of what it shines from, so that a house before a train
+ * hides its lamps with the train.
+ */
 export class Glows {
   private stationGlows = new Map<number, Sprite>();
   private trainGlows = new Map<number, Sprite[]>();
   /** the beam of each train's headlamps on the rails ahead */
-  private pools = new Map<number, Sprite>();
+  private pools = new Map<number, Sprite[]>();
   /** and the cone that joins it to the lamps */
   private cones = new Map<number, Sprite>();
   constructor(
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
     private readonly surface: (x: number, y: number) => { x: number; y: number },
-    /** screen offset of the rail under a tile position (negative is up); level when absent */
-    private readonly railDz: (x: number, y: number) => number = () => 0,
+    /** screen offset of what `t` rides on at a tile position (negative is up); level when absent */
+    private readonly railDz: (x: number, y: number, t: Train) => number = () => 0,
   ) {}
+  private light(texture: Texture, tint = 0xffffff) {
+    const s = new Sprite({ texture, tint, blendMode: 'add', cullable: true, label: 'emissive' });
+    return this.layer.addChild(s);
+  }
   private lamp() {
-    const s = new Sprite(softDisc());
+    const s = this.light(softDisc(), LAMP_TINT);
     s.anchor.set(0.5);
-    s.tint = LAMP_TINT;
-    s.blendMode = 'add';
-    s.cullable = true;
-    this.layer.addChild(s);
     return s;
   }
   private make(frame: string) {
-    const f = this.atlas.get(frame);
-    const s = new Sprite(f.texture);
+    const f = this.atlas.get(frame),
+      s = this.light(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
-    s.blendMode = 'add';
-    s.cullable = true;
-    this.layer.addChild(s);
     return s;
   }
   update(stations: Station[], trains: Train[], night: number) {
@@ -195,6 +223,7 @@ export class Glows {
       }
       const p = this.surface(st.x, st.y);
       s.position.set(p.x + 10, p.y - 6);
+      s.zIndex = depthKey(st.x + st.w - 1, st.y + st.h - 1, LANTERN_LAYER);
       s.alpha = night * 0.6;
       s.visible = night > 0.02;
       s.scale.set(0.95 + st.level * 0.06);
@@ -245,7 +274,7 @@ export class Glows {
       // the beam starts at the nose of the head, where a rendered model's length puts it
       const reach = t.locos[0]?.def.spriteGear ? (t.vehicleSpecs[lead]?.L ?? 1) / 2 : 0.5,
         nose = { x: pose.x + Math.cos(dir) * reach, y: pose.y + Math.sin(dir) * reach };
-      this.beam(t.id, nose, dir, night, inside);
+      this.beam(t, nose, dir, night, inside);
       // where the lamps that are seen shine from, on the screen
       let sx = 0,
         sy = 0,
@@ -257,7 +286,8 @@ export class Glows {
           return;
         }
         const w = tileToWorld(spot.x, spot.y);
-        s.position.set(Math.round(w.x), Math.round(w.y - spot.up + this.railDz(spot.x, spot.y)));
+        s.position.set(Math.round(w.x), Math.round(w.y - spot.up + this.railDz(spot.x, spot.y, t)));
+        s.zIndex = depthKey(spot.x, spot.y, LAMP_LAYER);
         // 6 world px across at size 1
         s.scale.set((spot.size * 6) / DISC);
         s.alpha = night * 0.95 * spot.front;
@@ -266,29 +296,22 @@ export class Glows {
         sy += s.y * spot.front;
         seen += spot.front;
       });
-      this.cone(t.id, nose, dir, night, seen ? { x: sx / seen, y: sy / seen } : null, seen, inside);
+      this.cone(t, nose, dir, night, seen ? { x: sx / seen, y: sy / seen } : null, seen, inside);
     }
     for (const [id, glows] of this.trainGlows)
       if (!seenT.has(id)) {
         for (const s of glows) s.destroy();
         this.trainGlows.delete(id);
-        this.pools.get(id)?.destroy();
+        for (const s of this.pools.get(id) ?? []) s.destroy();
         this.pools.delete(id);
         this.cones.get(id)?.destroy();
         this.cones.delete(id);
       }
   }
-  private wedge(into: Map<number, Sprite>, id: number) {
-    let s = into.get(id);
-    if (!s) {
-      s = new Sprite(softBeam());
-      s.anchor.set(0, 0.5);
-      s.tint = BEAM_TINT;
-      s.blendMode = 'add';
-      s.cullable = true;
-      this.layer.addChild(s);
-      into.set(id, s);
-    }
+  /** A length of light with the lamp at its left edge. */
+  private wedge(texture: Texture) {
+    const s = this.light(texture, BEAM_TINT);
+    s.anchor.set(0, 0.5);
     return s;
   }
   /**
@@ -296,7 +319,7 @@ export class Glows {
    * out as the nose turns away, where the engine's own body would be in its way.
    */
   private cone(
-    id: number,
+    t: Train,
     nose: { x: number; y: number },
     dir: number,
     night: number,
@@ -304,7 +327,8 @@ export class Glows {
     front: number,
     inside: ((x: number, y: number) => boolean) | undefined,
   ) {
-    const s = this.wedge(this.cones, id);
+    let s = this.cones.get(t.id);
+    if (!s) this.cones.set(t.id, (s = this.wedge(softBeam())));
     s.visible = !!from && night > 0.02 && !inside?.(nose.x, nose.y);
     if (!s.visible) return;
     const x = nose.x + Math.cos(dir) * CONE.reach,
@@ -315,46 +339,59 @@ export class Glows {
     s.setFromMatrix(
       new Matrix(
         (to.x - from!.x) / BEAM_TEXELS.long,
-        (to.y + this.railDz(x, y) - from!.y) / BEAM_TEXELS.long,
+        (to.y + this.railDz(x, y, t) - from!.y) / BEAM_TEXELS.long,
         across.x * wide,
         across.y * wide,
         from!.x,
         from!.y,
       ),
     );
+    s.zIndex = depthKey(x, y, LAMP_LAYER);
     s.alpha = night * CONE.alpha * Math.min(1, front);
   }
   /** The beam on the rails ahead of the leading end's nose, along the way the head points. */
   private beam(
-    id: number,
+    t: Train,
     nose: { x: number; y: number },
     dir: number,
     night: number,
     inside: ((x: number, y: number) => boolean) | undefined,
   ) {
-    const s = this.wedge(this.pools, id);
+    let parts = this.pools.get(t.id);
+    if (!parts) this.pools.set(t.id, (parts = poolParts().map((part) => this.wedge(part))));
+    const visible = night > 0.02 && !inside?.(nose.x, nose.y);
+    for (const s of parts) s.visible = visible;
+    if (!visible) return;
     const cos = Math.cos(dir),
       sin = Math.sin(dir),
       // the beam lies on the ground: its length and width are tiles, seen as the ground is
       ahead = tileToWorld(cos, sin),
       across = tileToWorld(-sin, cos),
       at = tileToWorld(nose.x, nose.y),
-      middle = this.railDz(nose.x + cos * (BEAM.long / 2), nose.y + sin * (BEAM.long / 2)),
-      foot = this.railDz(nose.x, nose.y),
+      middle = this.railDz(nose.x + cos * (BEAM.long / 2), nose.y + sin * (BEAM.long / 2), t),
+      foot = this.railDz(nose.x, nose.y, t),
       long = BEAM.long / BEAM_TEXELS.long,
-      wide = BEAM.wide / BEAM_TEXELS.wide;
-    s.setFromMatrix(
-      new Matrix(
-        ahead.x * long,
-        ahead.y * long + ((middle - foot) * 2) / BEAM_TEXELS.long,
-        across.x * wide,
-        across.y * wide,
-        at.x,
-        at.y + foot,
-      ),
-    );
-    s.alpha = night * BEAM.alpha;
-    s.visible = night > 0.02 && !inside?.(nose.x, nose.y);
+      wide = BEAM.wide / BEAM_TEXELS.wide,
+      right = ahead.x * long,
+      down = ahead.y * long + ((middle - foot) * 2) / BEAM_TEXELS.long,
+      step = BEAM_TEXELS.long / POOL_PARTS,
+      // the end of each length that is nearer the camera
+      near = cos + sin > 0 ? 1 : 0;
+    parts.forEach((s, k) => {
+      s.setFromMatrix(
+        new Matrix(
+          right,
+          down,
+          across.x * wide,
+          across.y * wide,
+          at.x + right * step * k,
+          at.y + foot + down * step * k,
+        ),
+      );
+      const d = (BEAM.long * (k + near)) / POOL_PARTS;
+      s.zIndex = lineDepth(Math.round(nose.x + cos * d), Math.round(nose.y + sin * d)) + ON_RAILS;
+      s.alpha = night * BEAM.alpha;
+    });
   }
 }
 
@@ -671,6 +708,8 @@ interface Puff {
   grow: number;
   /** its own colour by day */
   tint: number;
+  /** its depth: its chimney's as it left */
+  z: number;
 }
 
 /** The most puffs alive at once: thirty trains stay cheap. */
@@ -717,7 +756,13 @@ const EXHAUST = {
   }),
 } as const;
 
-/** The smoke of the engines: a plume of painted billows (src/art/steam.ts) over their way. */
+/** How far over its own tile a puff sorts: over the train it comes from and its wires. */
+const SMOKE_LAYER = 60;
+
+/**
+ * The smoke of the engines: a plume of painted billows (src/art/steam.ts) over their way. It
+ * stands among the things on the map, at the depth of the chimney it left.
+ */
 export class Smoke {
   private puffs: Puff[] = [];
   /** By train: the puff it owes, its next picture, and where its chimney was a frame ago. */
@@ -735,7 +780,8 @@ export class Smoke {
   /**
    * `wind` carries the puffs downwind. A steam engine's smoke comes thicker and in faster puffs as
    * it runs faster, and rises thinly while it stands; a diesel leaves a thin, small, grey exhaust.
-   * `light` is the colour of the hour over the world (`DayNight.color`): the layer lies above it.
+   * `light` is the colour of the hour over the world (`DayNight.color`): the smoke takes its own
+   * share of it, so its puffs count as lights (`emissive`) for the colour over the layer.
    */
   update(
     trains: Train[],
@@ -779,7 +825,8 @@ export class Smoke {
         dir = pose.heading + (t.reversed ? Math.PI : 0),
         w = tileToWorld(at.x, at.y),
         x = w.x,
-        y = w.y - at.up + this.railDz(at.x, at.y);
+        y = w.y - at.up + this.railDz(at.x, at.y),
+        z = depthKey(at.x, at.y, SMOKE_LAYER);
       let stack = this.stacks.get(t.id);
       if (!stack) this.stacks.set(t.id, (stack = { owed: 1, drain: 0, n: t.id, x, y }));
       if (Math.hypot(x - stack.x, y - stack.y) > LEAP) Object.assign(stack, { x, y });
@@ -800,6 +847,7 @@ export class Smoke {
             size: out.size * beat,
             grow: out.grow * beat * (0.7 + 0.6 * Math.random()),
             tint: steam ? STEAM_TINTS[stack.n % STEAM_TINTS.length] : DIESEL_TINT,
+            z,
           });
         this.age(p, (1 - f) * dt, wx, wy);
       }
@@ -822,6 +870,7 @@ export class Smoke {
         size: 0.2,
         grow: 0.55,
         tint: 0xffffff,
+        z,
       });
     }
     if (this.stacks.size > trains.length * 2 + 8) {
@@ -832,7 +881,7 @@ export class Smoke {
 
   private puff(n: number, x: number, y: number, how: Omit<Puff, 's' | 'life'>): Puff {
     const f = this.atlas.get(steamFrame(Math.abs(n * 5) % STEAM_PUFFS)),
-      s = new Sprite(f.texture),
+      s = new Sprite({ texture: f.texture, label: 'emissive', zIndex: how.z }),
       p: Puff = { ...how, s, life: 0 };
     s.anchor.set(0.5);
     s.position.set(x, y);

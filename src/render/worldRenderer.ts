@@ -826,7 +826,7 @@ export class WorldRenderer {
     // the cars, and what follows them, find the portals by the layer they stand in
     layerPortals.set(this.objects, this.portals);
     const inside = (x: number, y: number) => this.portals.inside(x, y);
-    insideAt.set(this.overlay, inside);
+    insideAt.set(this.objects, inside);
     insideAt.set(this.lights, inside);
     this.root.addChild(
       this.border,

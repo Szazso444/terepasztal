@@ -26,6 +26,7 @@ import {
 import { worldToTile, worldToTileInt, tileToWorld } from './engine/iso';
 import { ATLAS_GROUPS, joinTrackGroup, wornTrackGroups } from './art/index';
 import { BEAM_RIDE, carriesBeam } from './art/trackIllustrated';
+import { TUBE_FLOOR } from './art/tubeArt';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, applyModeRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
@@ -109,6 +110,7 @@ import { IronTone, isStockPage } from './render/ironTone';
 import { SeasonCoat } from './render/seasonCoat';
 import { TrainRenderer } from './render/trainRenderer';
 import { TrainShadows } from './render/trainShadow';
+import { trainAt } from './render/trainPick';
 import { FollowCamera } from './ui/followCamera';
 import { frameShift } from './ui/dockFraming';
 import { ScreenManager } from './ui/modal';
@@ -1811,9 +1813,9 @@ export class Game implements UiHost {
     );
     this.glows = new Glows(
       this.atlas,
-      this.world.overlay,
+      this.world.objects,
       (x, y) => this.world.surfacePoint(x, y),
-      (x, y) => this.world.railAt(x, y).dz,
+      (x, y, t) => this.world.railAt(x, y).dz - this.beamUp(t.locoDef?.gauge === 'maglev', x, y),
     );
     this.groundLights = new GroundLights(
       this.atlas,
@@ -1821,7 +1823,7 @@ export class Game implements UiHost {
       (x, y) => this.world.surfacePoint(x, y),
       (x, y) => inBounds(this.map, x, y),
     );
-    this.smoke = new Smoke(this.atlas, this.world.overlay, (x, y) => this.world.railAt(x, y).dz);
+    this.smoke = new Smoke(this.atlas, this.world.objects, (x, y) => this.world.railAt(x, y).dz);
     this.floaters = new Floaters(this.atlas, this.world.overlay, (x, y) =>
       this.world.surfacePoint(x, y),
     );
@@ -1918,13 +1920,10 @@ export class Game implements UiHost {
     };
     this.world.wireGhost = (tiles, kind) =>
       this.overhead.ghost(this.world.overlay, kind === 'third_rail' ? [] : tiles, kind);
-    // a train on a beam line rides the beam's top, its skirts down the sides
     this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
-      const rail = this.world.railAt(x, y);
-      return this.trainRenderer?.onGuideway &&
-        carriesBeam(this.track.get(Math.round(x), Math.round(y)))
-        ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX }
-        : rail;
+      const rail = this.world.railAt(x, y),
+        up = this.beamUp(!!this.trainRenderer?.onGuideway, x, y);
+      return up ? { ...rail, dz: rail.dz - up } : rail;
     });
     // a shadow on a bridge stays on its deck; under the ground no light throws one
     const shadows = new TrainShadows(
@@ -3938,24 +3937,26 @@ export class Game implements UiHost {
     this.pathTimer = 1;
     if (!t) this.applyPathHighlight([]);
   }
+  /**
+   * How high over the rails at (x, y) a train rides, world px: one that `floats` rides the top of
+   * its guideway's beam, its skirts down the sides.
+   */
+  private beamUp(floats: boolean, x: number, y: number) {
+    return floats && carriesBeam(this.track.get(Math.round(x), Math.round(y)))
+      ? BEAM_RIDE * UP_TILE_PX
+      : 0;
+  }
+  /** Where `t` is drawn with its wheels at tile position (x, y), in world pixels. */
+  private trainPoint(t: Train, x: number, y: number) {
+    const w = tileToWorld(x, y),
+      gauge = t.locoDef?.gauge,
+      up = gauge === 'hyperloop' ? TUBE_FLOOR * UP_TILE_PX : this.beamUp(gauge === 'maglev', x, y);
+    return { x: w.x, y: w.y + this.world.railAt(x, y).dz - up };
+  }
   /** The train whose cars lie under the cursor in the field view (nearest car within reach). */
   private trainUnderMouse(): Train | null {
     const m = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
-    let best: Train | null = null;
-    let bd = Infinity;
-    for (const t of this.fleet.trains)
-      for (const p of t.poses) {
-        const w = this.tilePoint(p.x, p.y);
-        const wy = w.y;
-        const dx = Math.abs(w.x - m.x);
-        const dy = Math.abs(wy - 10 - m.y);
-        const d = Math.hypot(dx, dy * 1.6);
-        if (dx <= 22 && dy <= 16 && d < bd) {
-          bd = d;
-          best = t;
-        }
-      }
-    return best;
+    return trainAt(this.fleet.trains, m, (t, x, y) => this.trainPoint(t, x, y));
   }
   /** Pick a train in the field view: its path lights up, its panel opens, the camera follows it. */
   selectFieldTrain(t: Train | null) {
@@ -4099,7 +4100,7 @@ export class Game implements UiHost {
       const t = this.fleet.byId(id);
       if (!t) return undefined;
       const p = t.poses[0];
-      return p ? this.tilePoint(p.x, p.y) : null;
+      return p ? this.trainPoint(t, p.x, p.y) : null;
     };
     const to = this.follow.step(this.camera, find, dt);
     if (to) this.camera.centerOn(to.x, to.y);
@@ -4136,7 +4137,7 @@ export class Game implements UiHost {
     if (this.camera.farLevel === 0) {
       this.camera.zoomIndex = WATCH_ZOOM;
       this.camera.zoom = ZOOM_STEPS[WATCH_ZOOM];
-      const at = this.tilePoint(p.x, p.y);
+      const at = this.trainPoint(t, p.x, p.y);
       this.camera.centerOn(at.x, at.y);
     }
     this.follow.start(t.id);
