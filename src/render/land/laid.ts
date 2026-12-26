@@ -53,6 +53,8 @@ interface Item {
 type Area = Record<'x' | 'y' | 'w' | 'h', number>;
 type Picture = Record<'left' | 'top' | 'width' | 'height' | 'scale', number>;
 
+/** Under a step only what has fallen: the rock itself comes out of it (crags.ts). */
+const FALLEN: readonly LaidId[] = ['dark_boulders', 'dark_stones'];
 const STONES: readonly LaidId[] = ['dark_boulders', 'carved_rock', 'dark_boulders', 'dark_stones'],
   DRY: readonly LaidId[] = ['desert_grass', 'thornbush', 'desert_grass', 'desert_grass_small'];
 
@@ -178,24 +180,11 @@ export function strewnOn(
     });
     return out;
   }
-  if (below && roll(3) < 0.06 && d.pan < 0) {
-    const id = 'rubble',
-      large = 0.72,
-      free = edge ? 0.1 : 0.3,
-      px = x + (roll(5) - 0.5) * 2 * free,
-      py = y + (roll(6) - 0.5) * 2 * free,
-      size = large * (0.85 + 0.3 * roll(7));
-    out.push({
-      ...{ id, x: (px - py) * 32, y: (px + py) * 16 - (levels?.[k] ?? 0) * step },
-      ...{ sx: roll(8) < 0.5 ? -size : size, sy: size },
-    });
-    return out;
-  }
   // they come in belts some tiles long, and between them the sand lies empty
   const stony = unit(d.stony * 0.8 + 0.25),
     belt = Math.max(banks, unit((surfaceNoise(wx / 5.2 - 3, wy / 5.2 + 6, 4619) - 0.56) / 0.1));
   if (roll(1) < (below ? 0.32 : 0.42 * stony * unit((thick(4611) - 0.3) * 1.6)) * empty)
-    group(40, STONES, 'dark_stones', below ? 0.72 : 0.82);
+    group(40, below ? FALLEN : STONES, 'dark_stones', below ? 0.66 : 0.82);
   if (roll(2) < (below ? 0.2 : 0.015 + 0.75 * belt) * empty)
     group(90, DRY, 'desert_grass_small', 0.95);
   return out;

@@ -277,7 +277,7 @@ function forms(season: Season): Forms {
             1.3) *
         unit(free * 1.6);
       out[TONE] = s.mid * 0.75 + s.small * 0.35 + (s.big > 0 ? 0.1 : -0.05);
-      out[SWAY] = (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 4145) - 0.5) * 0.9;
+      out[SWAY] = (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 4145) - 0.5) * 0.9 + s.high * 0.35;
     },
     paint(v, wx, wy, fray, sheet, color, soft) {
       const [a, b] = alongWind(wx, wy),
@@ -488,7 +488,14 @@ export const desert: LandBook = (season) => {
           { shape: 'pebbles', share: 0.05, ramp: VARNISH, size: [0.4, 0.8], gather: 2.1 },
         ],
         finds: [
-          { shape: 'stone', share: 0.05, ramp: GRAVEL, size: [0.5, 1.3], gather: 2.6 },
+          // none by a step, whose crest they would stand over
+          {
+            shape: 'stone',
+            share: (s) => (s.calm > 0.9 ? 0.05 : 0),
+            ramp: GRAVEL,
+            size: [0.5, 1.3],
+            gather: 2.6,
+          },
           { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.7, 1.1], gather: 2 },
         ],
       },

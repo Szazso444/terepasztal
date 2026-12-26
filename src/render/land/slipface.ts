@@ -15,8 +15,11 @@ import { surfaceNoise } from '../terrainMaterials';
 const OWN = 0.1,
   SHARED = 0.44;
 /** Tiles a face is wide, from the crest to the foot: the least and the most. */
-const NARROW = 0.25,
-  BROAD = 0.46;
+const NARROW = 0.24,
+  BROAD = 0.56,
+  /** the same where a crest has given way and lies as a ramp, and behind a hill, where it falls away softly */
+  RAMP = 0.95,
+  REAR = 0.92;
 
 /** The most a crest swings, in the mask's measure. */
 const MOST = 0.42;
@@ -34,6 +37,10 @@ export interface Side {
   ny: number;
   /** a low crescent, which is a hill one tile large */
   mound: boolean;
+  /** how much of a ramp it is, where the crest has given way, 0 to 1 */
+  ramp: number;
+  /** how near the middle of its tile the point is, 0 to 1: a crest that must pass there is no edge */
+  held: number;
   /** of a mound: how much of its steep side there is (it runs out in horns), and how high its back is */
   horn: number;
   body: number;
@@ -49,7 +56,7 @@ const MANY = 8;
 export const newSlip = (): Slip => ({
   height: 0,
   sides: Array.from({ length: MANY }, () => ({
-    ...{ t: -9, wide: NARROW, nx: 0, ny: 0, mound: false, horn: 0, body: 0 },
+    ...{ t: -9, wide: NARROW, nx: 0, ny: 0, mound: false, ramp: 0, held: 0, horn: 0, body: 0 },
   })),
   count: 0,
 });
@@ -74,18 +81,24 @@ const across = new Float64Array(4),
 
 /** How far the crest is off the line between the levels at world point (wx, wy), in the mask's measure. */
 function swing(wx: number, wy: number) {
-  const bow = (surfaceNoise(wx / 4.3 + 4.7, wy / 4.3 - 2.2, 5421) - 0.5) * 1.9,
+  // a long bow, and a shorter one on it
+  const bow =
+      (surfaceNoise(wx / 4.3 + 4.7, wy / 4.3 - 2.2, 5421) - 0.5) * 1.25 +
+      (surfaceNoise(wx / 1.7 - 3.1, wy / 1.7 + 6.4, 5423) - 0.5) * 0.75,
     // where it has slid down the crest stands back
     slump = unit((surfaceNoise(wx / 1.9 + 9, wy / 1.9 + 3, 5425) - 0.62) / 0.36) * 0.26;
   return Math.max(-MOST, Math.min(MOST, bow - slump));
 }
+
+/** How far out over the lower ground the crest stands at world point (wx, wy) of a step, below 0 how far back. */
+export const crestOut = swing;
 
 /** Points a tile at which how the crests swing and how wide the faces are is worked out; between them it runs on. */
 const FINE = 4,
   KEPT = 8192,
   keptX = new Int32Array(KEPT).fill(0x7fffffff),
   keptY = new Int32Array(KEPT),
-  kept = new Float64Array(KEPT * 2);
+  kept = new Float64Array(KEPT * 3);
 function knot(x: number, y: number) {
   const k = (Math.imul(x, 73) ^ Math.imul(y, 1259)) & (KEPT - 1);
   if (keptX[k] !== x || keptY[k] !== y) {
@@ -93,28 +106,31 @@ function knot(x: number, y: number) {
       wy = y / FINE;
     keptX[k] = x;
     keptY[k] = y;
-    kept[k * 2] = swing(wx, wy);
-    kept[k * 2 + 1] =
+    kept[k * 3] = swing(wx, wy);
+    kept[k * 3 + 2] = unit((surfaceNoise(wx / 2.3 + 1.9, wy / 2.3 - 8.3, 5429) - 0.63) / 0.12);
+    kept[k * 3 + 1] =
       NARROW +
       (BROAD - NARROW) * unit((surfaceNoise(wx * 0.6 + 9, wy * 0.6 - 4, 5427) - 0.3) / 0.4);
   }
-  return k * 2;
+  return k * 3;
 }
 let swung = 0,
-  broad = 0;
-/** `swing` and how wide a face is at world point (wx, wy), into `swung` and `broad`. */
+  broad = 0,
+  slid = 0;
+/** `swing`, how wide a face is and how much of a ramp at world point (wx, wy), into `swung`, `broad` and `slid`. */
 function courseAt(wx: number, wy: number) {
   const x = Math.floor(wx * FINE),
     y = Math.floor(wy * FINE),
     u = wx * FINE - x,
     v = wy * FINE - y;
-  swung = broad = 0;
+  swung = broad = slid = 0;
   for (let q = 0; q < 4; q++) {
     const share = (q & 1 ? u : 1 - u) * (q > 1 ? v : 1 - v);
     if (!share) continue;
     const k = knot(x + (q & 1), y + (q >> 1));
     swung += kept[k] * share;
     broad += kept[k + 1] * share;
+    slid += kept[k + 2] * share;
   }
 }
 
@@ -163,7 +179,8 @@ export function slipAt(
     dShared = r > 1e-6 ? (6 * q * (1 - q)) / (SHARED - OWN) / r : 0;
   courseAt(wx, wy);
   const stray = swung,
-    wide = broad;
+    ramp = slid,
+    face = broad + (RAMP - broad) * ramp;
   weights(u, across, dAcross);
   weights(v, along, dAlong);
 
@@ -210,6 +227,9 @@ export function slipAt(
       gx = (mx * turn * gain + bent * gainX) * shared + off * dShared * du,
       gy = (my * turn * gain + bent * gainY) * shared + off * dShared * dv,
       g = Math.hypot(gx, gy),
+      // behind a hill, seen from the camera, it is long and round
+      behind = unit(((gx + gy) / Math.max(1e-6, g) - 0.1) / 0.6),
+      wide = face + (Math.max(face, REAR) - face) * behind,
       // it is as wide wherever the ground about lets it
       t =
         (m - 0.5) / (Math.max(0.6, Math.min(2.6, g)) * wide) +
@@ -225,6 +245,8 @@ export function slipAt(
       s.nx = g > 1e-6 ? gx / g : 0;
       s.ny = g > 1e-6 ? gy / g : 0;
       s.mound = false;
+      s.ramp = ramp;
+      s.held = middle;
       s.horn = s.body = 0;
     }
   }
@@ -326,6 +348,7 @@ function onCrescent(c: Crescent, du: number, dv: number, out: Slip | null) {
   if (out && Math.abs(q) < c.half && p > -c.back && down < 2.4 * c.lee && out.count < MANY) {
     const s = out.sides[out.count++];
     s.mound = true;
+    s.ramp = s.held = 0;
     s.t = 1 - down / c.lee;
     s.wide = c.lee;
     // it runs out into its horns
@@ -541,23 +564,40 @@ function lightSide(
   f.away = s.mound ? 1 : 0.3 + 0.7 * unit(0.5 - toSun * 0.62);
   // of a face behind a hill only the ground beyond it is seen, in a little shade
   const behind = unit((nx + ny - 0.35) / 0.5);
-  f.share = share * (s.mound ? s.horn : 1) * (1 - 0.6 * behind);
+  f.share = share * (s.mound ? s.horn : 1) * (1 - behind) * (1 - 0.5 * s.ramp);
   paintFace(color, f, soft, matter, cold);
+  if (behind > 0 && over < 0 && t > -0.4) {
+    // the rear of a hill has no edge: it goes over into a soft shade and out of it again
+    const q = 1 - t,
+      dim =
+        share *
+        behind *
+        0.34 *
+        unit(q / 0.55) *
+        unit((1.4 - q) / 0.8) *
+        (1 - 0.45 * unit(0.5 + toSun));
+    for (let c = 0; c < 3; c++)
+      color[c] += (WARM.shade[c] + (COLD.shade[c] - WARM.shade[c]) * cold - color[c]) * dim;
+  }
   if (over >= 0 && !s.mound) {
-    // the swept ground behind the crest climbs into the light
-    const glow = share * (0.24 + 0.2 * behind) * unit(1 - over / 0.42);
+    // the swept ground behind the crest climbs into the light; at a hill's rear there is none to climb to
+    const glow = share * 0.24 * (1 - behind) * unit(1 - over / 0.42);
     for (let c = 0; c < 3; c++)
       color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 14 - color[c]) * glow;
   }
   // it catches the light where it is sharp, and here and there the wind has rounded it
   const sharp = unit((surfaceNoise(wx * 0.9 + 3, wy * 0.9 + 8, 5437) - 0.34) / 0.3),
     sunny = s.mound ? 0.75 * s.horn : unit(0.3 + toSun * 0.6);
-  // with its face out of sight it is the end of what is seen: a broad low light, no thread of pixels
   lightCrest(
     color,
     over,
-    share * (0.12 + 0.72 * sharp) * sunny * (1 - 0.4 * behind),
-    soft * (0.7 + 0.7 * sharp + 4 * behind),
+    share *
+      (0.12 + 0.72 * sharp) *
+      sunny *
+      (1 - behind) *
+      (1 - 0.85 * s.ramp) *
+      (1 - unit(s.held * 2.5)),
+    soft * (0.7 + 0.7 * sharp),
     cold,
   );
 }

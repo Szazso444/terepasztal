@@ -17,6 +17,7 @@ import type { IslePiece } from '../isle';
 import { surfaceNoise } from '../terrainMaterials';
 import { DEFAULT_RELIEF } from '../terrainRelief';
 import type { BankContext } from '../riverBank';
+import { crestOut } from './slipface';
 import { neighbour, stepsOf, type Step, type StepAt } from './contour';
 
 /** The width of each as painted, world px. */
@@ -37,9 +38,9 @@ const HEARTS = ['crag_right', 'crag_cleft', 'crag_left', 'crag_pine', 'crag_tabl
   SAND_HEARTS = ['crag_left', 'crag_cleft', 'crag_leaning'];
 
 /** Tiles between the hearts of two groups: among mountains, on low stony ground, on green hills. */
-const APART = { mountain: 2, stony: 4, green: 8, sand: 5 };
+const APART = { mountain: 2, stony: 4, green: 8, sand: 4 };
 /** Rock gathers in stretches some tiles wide: where this noise is lower the banks are open turf. */
-const GATHER = { mountain: 0.34, stony: 0.4, green: 0.4, sand: 0.42 };
+const GATHER = { mountain: 0.34, stony: 0.4, green: 0.4, sand: 0.36 };
 /** How far from its heart a piece of a group may stand, tiles. */
 export const CRAG_REACH = 5;
 /** How far from what is built a crag may have to give way, tiles. */
@@ -117,7 +118,11 @@ function heartOf(map: GameMap, x: number, y: number): Step | null {
 /** Whether rock breaks out in the stretch round the step. */
 const gathers = (map: GameMap, s: Step) =>
   surfaceNoise((s.x + map.originX) / 5.5, (s.y + map.originY) / 5.5, map.seed + 5417) >
-  GATHER[landOf(map, s)];
+    GATHER[landOf(map, s)] &&
+  // in the sand it comes out where the crest stands forward: the face lies about it
+  (landOf(map, s) !== 'sand' ||
+    crestOut(s.x + map.originX + (s.axis ? 0 : 0.5), s.y + map.originY + (s.axis ? 0.5 : 0)) >
+      -0.12);
 
 const ranks = new WeakMap<Uint8Array, Float32Array>();
 /** The rank of tile (x, y) among those that could be the heart of a group; below 0 it cannot. */
@@ -215,6 +220,39 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
         : land === 'stony'
           ? 1 + Math.floor(2.6 * roll(4))
           : 1 + Math.floor(2.3 * roll(4));
+  if (sand) {
+    // broken layers of the desert's own rock come out of the face, as high as the step or a little more,
+    // seldom with a taller block behind them; what has broken off lies at the foot, larger ones first
+    const many = 3 + Math.floor(2.4 * roll(4)),
+      way = roll(5) < 0.5 ? -1 : 1;
+    if (roll(6) < 0.5) stand(choose(0, 0), 0.1 * way, 0.04, size * 0.78);
+    let far = 0;
+    for (let k = 0; k < many; k++) {
+      const scale =
+          (rise > 1 ? 1.2 : 1) * (k ? 0.95 - 0.1 * k : 1.15) * (0.9 + 0.25 * roll(10 + k)),
+        side = k % 2 ? way : -way,
+        t = k ? side * (0.62 + 0.24 * roll(20 + k) + (k > 2 ? 0.55 : 0)) : 0;
+      if (stand('ledge_mound', t, 0.06 + 0.12 * roll(30 + k), scale))
+        far = Math.max(far, Math.abs(t));
+    }
+    if (!out.length) return null;
+    for (let k = 0; k < 2; k++)
+      stand(
+        k ? 'dark_boulders' : 'rubble',
+        (k ? -way : way) * (0.15 + 0.5 * roll(61 + k)),
+        0.62 + 0.14 * roll(69 + k),
+        k ? 0.45 + 0.2 * roll(73) : 0.72 + 0.2 * roll(74),
+      );
+    for (let k = 0; k < 2; k++)
+      if (roll(80 + k) < 0.7)
+        stand(
+          GREEN_SAND.low[Math.floor(roll(100 + k) * GREEN_SAND.low.length)],
+          (k ? 1 : -1) * (far + 0.5),
+          0.5,
+          0.75 + 0.35 * roll(120 + k),
+        );
+    return out;
+  }
   // the heart, then the others to its sides by turns, each lower than the one before it
   const first0 = choose(0, 0);
   used.add(first0);
