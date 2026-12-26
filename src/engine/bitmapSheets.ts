@@ -1,7 +1,7 @@
 import {
   ImageSource,
+  Geometry,
   Mesh,
-  MeshGeometry,
   RenderTexture,
   Shader,
   State,
@@ -136,10 +136,12 @@ export class BitmapSheets {
       gl: { vertex: VERTEX, fragment: FRAGMENT, name: 'premultiply-sheet' },
       resources: { uTexture: straight },
     });
-    const geometry = new MeshGeometry({
-      positions: new Float32Array([0, 0, width, 0, width, height, 0, height]),
-      uvs: new Float32Array(8),
-      indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    // positions alone, as the shader takes: it reads by the pixel it writes
+    const geometry = new Geometry({
+      attributes: {
+        aPosition: { buffer: [0, 0, width, 0, width, height, 0, height], format: 'float32x2' },
+      },
+      indexBuffer: [0, 1, 2, 0, 2, 3],
     });
     const quad = new Mesh({ geometry, shader, state });
     this.renderer.render({ container: quad, target, clear: true, clearColor: [0, 0, 0, 0] });

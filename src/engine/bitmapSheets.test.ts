@@ -34,12 +34,21 @@ vi.mock('pixi.js', () => {
     ImageSource,
     RenderTexture: { create: (o: object) => ({ source: new TextureSource(o) }) },
     Shader: { from: (o: object) => made(o) },
-    MeshGeometry: class {
+    Geometry: class {
+      readonly attributes: object;
+      constructor(o: { attributes: object }) {
+        this.attributes = o.attributes;
+      }
       destroy() {}
     },
     State: { for2d: () => ({}) },
     Mesh: class {
-      constructor(readonly of: { shader: { resources: { uTexture: unknown } } }) {}
+      constructor(
+        readonly of: {
+          geometry: { attributes: object };
+          shader: { gl: { vertex: string }; resources: { uTexture: unknown } };
+        },
+      ) {}
       destroy() {}
     },
   };
@@ -58,6 +67,7 @@ function card({ skips = true, throws = false } = {}) {
   let bound: Held & { pixelWidth: number; pixelHeight: number },
     attached: { px: Uint8Array },
     skip = 0;
+  const drawn: { geometry: string[]; vertex: string }[] = [];
   const strips: [number, number][] = [],
     state = { skip: () => skip };
   const gl = {
@@ -86,12 +96,18 @@ function card({ skips = true, throws = false } = {}) {
     },
     renderTarget: { adaptor: { bindFramebuffer: () => {} } },
     render: ({ container, target }: never) => {
+      const { geometry, shader } = (
+        container as {
+          of: { geometry: { attributes: object }; shader: { gl: { vertex: string } } };
+        }
+      ).of;
+      drawn.push({ geometry: Object.keys(geometry.attributes), vertex: shader.gl.vertex });
       const straight = (container as { of: { shader: { resources: { uTexture: Held } } } }).of
         .shader.resources.uTexture;
       (target as { source: Held }).source.px.set(premultiply(straight.px));
     },
   } as unknown as WebGLRenderer;
-  return { renderer, strips, state };
+  return { renderer, strips, state, drawn };
 }
 
 /** The browser round the test picture: a canvas, its file, an element and a bitmap of it. */
@@ -155,6 +171,22 @@ describe('a bitmap on its way to the card', () => {
     const upload = new BitmapSheets(renderer).upload(bitmap, 4);
     expect(() => upload.step()).toThrow('lost');
     expect(state.skip()).toBe(0);
+  });
+});
+
+describe('the pass that premultiplies', () => {
+  it('hands its shader the attributes it takes and no others', () => {
+    const { renderer, drawn } = card();
+    const upload = new BitmapSheets(renderer).upload({
+      width: 8,
+      height: 8,
+      px: new Uint8Array(256),
+    } as unknown as ImageBitmap);
+    while (!upload.step());
+    upload.draw('nearest', false);
+    const taken = [...drawn[0].vertex.matchAll(/^in \w+ (\w+);/gm)].map((m) => m[1]);
+    expect(taken).toEqual(['aPosition']);
+    expect(drawn[0].geometry).toEqual(taken);
   });
 });
 
