@@ -207,6 +207,23 @@ export class RaisedBeams {
     const site = this.pieces.get(tileKey(x, y))?.site;
     return site ? (Math.max(...site.heights) - site.ground) / UP + UPPER.maglev.top : 0;
   }
+  /**
+   * How high over the sea the roof of a maglev passing (x, y) is, world px: on its place on the
+   * beam and on the middle of the tile, whichever is higher; undefined off the beam.
+   */
+  roofAt(x: number, y: number): number | undefined {
+    const tx = Math.round(x),
+      ty = Math.round(y),
+      site = this.pieces.get(tileKey(tx, ty))?.site;
+    if (!site) return undefined;
+    const n = site.heights.length - 1,
+      height = (t: number) => {
+        const u = (t + 0.5) * n,
+          i = Math.min(n - 1, Math.floor(u));
+        return site.heights[i] + (site.heights[i + 1] - site.heights[i]) * (u - i);
+      };
+    return Math.max(height(site.dir ? x - tx : y - ty), height(0)) + UPPER.maglev.top * UP;
+  }
   /** The colour of the guideway's concrete on each tile, as the night has it. */
   tint(of: (x: number, y: number) => number) {
     for (const [k, p] of this.pieces) {
