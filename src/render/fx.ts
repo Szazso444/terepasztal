@@ -1,3 +1,5 @@
+import { BEAM_RIDE } from '../art/trackIllustrated';
+import { UP } from '../art/tubeArt';
 import { BufferImageSource, Container, Graphics, Matrix, Sprite, Texture } from 'pixi.js';
 import { STEAM_PUFFS, steamFrame } from '../art/steam';
 import type { AtlasRegistry } from '../engine/atlas';
@@ -161,9 +163,17 @@ export class Glows {
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
     private readonly surface: (x: number, y: number) => { x: number; y: number },
-    /** screen offset of the rail under a tile position (negative is up); level when absent */
-    private readonly railDz: (x: number, y: number) => number = () => 0,
+    /**
+     * Screen offset of the rail under a tile position (negative is up), with `upper` that of a
+     * guideway where it stands over a railway; level when absent.
+     */
+    private readonly rail: (x: number, y: number, upper: boolean) => number = () => 0,
   ) {}
+  /** The train whose lamps are being lit rides a guideway's beam. */
+  private onBeam = false;
+  private railDz(x: number, y: number) {
+    return this.rail(x, y, this.onBeam) - (this.onBeam ? BEAM_RIDE * UP : 0);
+  }
   private lamp() {
     const s = new Sprite(softDisc());
     s.anchor.set(0.5);
@@ -212,6 +222,7 @@ export class Glows {
       const pose = t.poses[lead];
       // a pod shines into its tube, high over the ground: no beam lies under it
       if (!pose || t.pod) continue;
+      this.onBeam = t.locos[0]?.def.gauge === 'maglev';
       seenT.add(t.id);
       const dir = pose.heading + (t.reversed && !lead ? Math.PI : 0);
       // a rendered model says where its lamps are; any other engine glows ahead of its middle

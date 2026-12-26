@@ -58,6 +58,14 @@ const MOVES = [0, 0.5, -0.5, 1, -1, 1.5, -1.5];
  */
 export const TUNNEL_WIRE_M = 4.9;
 const RAMP = 2.5;
+/**
+ * Under a line that passes over the railway, a tube or a raised guideway, the carrier is brought
+ * down to this far over the contact wire, as under a low road bridge: whole within `BROUGHT` tiles of
+ * the crossing's middle, and let up again by `LET_UP`.
+ */
+export const CARRIER_LOW_M = 0.3;
+const BROUGHT = 0.6,
+  LET_UP = 1.5;
 /** A stay's block: how far out from the mast, away from the track, and past the end, tiles. */
 const STAY_OUT = 0.22,
   STAY_PAST = 0.3,
@@ -669,6 +677,19 @@ function shadeAt(supports: readonly number[], s: number): number {
 /** How many small things the planner does between two places where it can be set aside. */
 const PACE = 16;
 
+/** How far the carrier is brought down at `p`, 0 to 1, under what passes over the railway. */
+export function broughtDown(track: Pick<TrackGraph, 'overpass'>, p: Vec2): number {
+  const reach = Math.ceil(LET_UP),
+    tx = Math.round(p.x),
+    ty = Math.round(p.y);
+  let near = LET_UP;
+  for (let y = ty - reach; y <= ty + reach; y++)
+    for (let x = tx - reach; x <= tx + reach; x++)
+      if (track.overpass(x, y)) near = Math.min(near, Math.hypot(p.x - x, p.y - y));
+  const u = clamp01((LET_UP - near) / (LET_UP - BROUGHT));
+  return u * u * (3 - 2 * u);
+}
+
 export function planOverhead(source: OverheadSource): OverheadPlan {
   const steps = planSteps(source);
   let step = steps.next();
@@ -829,6 +850,18 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
     return (WIRE_M - TUNNEL_WIRE_M) * (1 - near / RAMP);
   };
 
+  /** the height of the carrier at `p`, metres, where it would hang at `m` on open line */
+  const carried = (p: Vec2, m: number) =>
+    m + (Math.min(m, WIRE_M + CARRIER_LOW_M) - m) * broughtDown(source.track, p);
+  /** what holds a tile, for a mast: nothing stands under a tube or a guideway, nor beside it there */
+  const clearOf: OverheadSource = {
+    ...source,
+    ground: (x, y) => {
+      const cls = source.track.get(x, y)?.cls;
+      return cls === 'hyperloop' || cls === 'maglev' ? 'hard' : source.ground(x, y);
+    },
+  };
+
   // the other masts and the tall poles by where they are on the screen, and the pole line's wires
   const column = MAST_M * M_PX,
     feet = new Near<{ q: Vec2; o: Vec2 }>(32, Math.max(16, column)),
@@ -885,10 +918,12 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       turn = behind.tx * ahead.ty - behind.ty * ahead.tx,
       // at a switch, where two roads' masts meet, keeping apart outweighs the curve's outer side
       weight = run.ends.some((e) => e.edges.length > 2) ? 25 : 10,
-      place = mastFoot(source, railsNear(p.x, p.y), p, tx, ty, turn, (f) => crowded(f, weight));
+      place = mastFoot(clearOf, railsNear(p.x, p.y), p, tx, ty, turn, (f) => crowded(f, weight));
     if (!place) return null;
     let { cost } = place;
     const { foot } = place;
+    // where the carrier comes down a mast would need a bracket of its own
+    if (broughtDown(source.track, p) > 0.05) cost += 7;
     // a mast before a switch covers it
     switches.each(foot.x, foot.y, 1, (n) => {
       if (Math.hypot(foot.x - n.x, foot.y - n.y) < 1.3 && foot.x + foot.y > n.x + n.y) cost += 6;
@@ -959,16 +994,17 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
     list[i] = s;
     const rail = source.rail(p.x, p.y),
       drop = dropAt(p),
+      high = carried(p, CARRIER_M),
       at = (q: Vec2, m: number): Vec2 => {
         const w = tileToWorld(q.x, q.y);
         return { x: w.x, y: w.y + rail - m * M_PX };
       },
       arm: Vec2[][] = [
         // the stay from the top of the mast, the bracket, and the arm that holds the contact wire
-        [at(foot, MAST_M), at(p, CARRIER_M - drop)],
-        [at(foot, CARRIER_M - 0.5 - drop), at(p, CARRIER_M - drop)],
+        [at(foot, MAST_M), at(p, high - drop)],
+        [at(foot, CARRIER_M - 0.5 - drop), at(p, high - drop)],
         [at(foot, WIRE_M + 0.3 - drop), at(p, WIRE_M - drop)],
-        [at(p, CARRIER_M - drop), at(p, WIRE_M - drop)],
+        [at(p, high - drop), at(p, WIRE_M - drop)],
       ];
     let stay: MastPlan['stay'] = null;
     if (anchor) {
@@ -1006,7 +1042,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       arm,
       anchor: anchor !== 0,
       stay,
-      low: drop > 0.05,
+      low: drop > 0.05 || CARRIER_M - high > 0.05,
       cap: source.cap?.(Math.round(foot.x), Math.round(foot.y)),
       far: foot.x + foot.y < p.x + p.y - 0.05,
       hv: edge.kind === 'hv_catenary',
@@ -1175,7 +1211,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
             drop = dropAt(rail),
             low = screen(p, rail, WIRE_M - drop - lower(along(u)));
           return {
-            top: screen(p, rail, carrierAt(supports, along(u), taut, high) - drop),
+            top: screen(p, rail, carried(rail, carrierAt(supports, along(u), taut, high)) - drop),
             low,
             wire: { x: p.x, y: p.y, sx: low.x, sy: low.y },
           };
@@ -1242,6 +1278,19 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       return side > 0.7 && side < 1.7 && Math.abs((q.x - mx) * tx + (q.y - my) * ty) < 0.4;
     });
   };
+  /** whether something passes over the railway between a and b */
+  const passed = (a: Vec2, b: Vec2) => {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 4) || 1;
+    for (let i = 0; i <= n; i++)
+      if (
+        source.track.overpass(
+          Math.round(a.x + ((b.x - a.x) * i) / n),
+          Math.round(a.y + ((b.y - a.y) * i) / n),
+        )
+      )
+        return true;
+    return false;
+  };
   const feeders: Feeder[] = [];
   for (const [r, list] of standing.entries()) {
     for (let i = 1; i < held[r].length; i++) {
@@ -1251,6 +1300,8 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       if (!a?.hv || !b?.hv || a === b) continue;
       // between lines side by side a feeder reads as a hairline across them
       if (beside(a.over, b.over)) continue;
+      // it lies in the ground under a tube or a guideway: at a mast's top it would run into it
+      if (passed(a.over, b.over)) continue;
       const from = { x: a.base.x, y: a.base.y - FEEDER_M * M_PX },
         to = { x: b.base.x, y: b.base.y - FEEDER_M * M_PX },
         points: Vec2[] = [];

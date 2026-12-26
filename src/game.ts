@@ -1806,7 +1806,7 @@ export class Game implements UiHost {
       this.atlas,
       this.world.overlay,
       (x, y) => this.world.surfacePoint(x, y),
-      (x, y) => this.world.railAt(x, y).dz,
+      (x, y, upper) => this.world.railAt(x, y, upper).dz,
     );
     this.groundLights = new GroundLights(
       this.atlas,
@@ -1913,7 +1913,7 @@ export class Game implements UiHost {
       this.overhead.ghost(this.world.overlay, kind === 'third_rail' ? [] : tiles, kind);
     // a train on a beam line rides the beam's top, its skirts down the sides
     this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
-      const rail = this.world.railAt(x, y);
+      const rail = this.world.railAt(x, y, this.trainRenderer?.onGuideway);
       return this.trainRenderer?.onGuideway &&
         carriesBeam(this.track.get(Math.round(x), Math.round(y)))
         ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX }
@@ -2421,7 +2421,11 @@ export class Game implements UiHost {
     );
     this.fleet.railBeds = beds;
     this.overhead?.refresh();
-    if (this.world.setRailBeds(beds)) this.refreshBridges();
+    if (this.world.setRailBeds(beds)) {
+      this.refreshBridges();
+      // the wires over a guideway hang by how high it stands
+      this.postsStale = true;
+    }
   }
   /**
    * A raise or lower, or the undo or redo of one: the ground is painted again where it moved and on
@@ -2746,7 +2750,7 @@ export class Game implements UiHost {
         pic.dy + off.y,
         dx,
       );
-      this.world.stretchStructure(id, pole ? this.powerLines.stretch(d.x, d.y) : 1);
+      this.world.stretchStructure(id, this.powerLines.stretch(d.x, d.y));
     }
     this.overhead?.refresh();
   }
@@ -3252,9 +3256,14 @@ export class Game implements UiHost {
     return rows;
   }
   private trackTilesForOverview() {
-    const out: { x: number; y: number; links: [number, number][] }[] = [];
+    const out: { x: number; y: number; links: [number, number][]; over: boolean }[] = [];
     for (const t of this.track.tiles())
-      out.push({ x: t.x, y: t.y, links: t.piece.links as [number, number][] });
+      out.push({
+        x: t.x,
+        y: t.y,
+        links: t.piece.links as [number, number][],
+        over: this.track.overpass(t.x, t.y),
+      });
     return out;
   }
 

@@ -5067,7 +5067,9 @@
     "track/under_crossing_hyperloop_trunk_0",
     "track/under_crossing_hyperloop_trunk_1",
     "track/under_straight_hyperloop_0",
-    "track/under_straight_hyperloop_1"
+    "track/under_straight_hyperloop_1",
+    "track/unheld_straight_hyperloop_0",
+    "track/unheld_straight_hyperloop_1"
   ],
   "tunnel": [
     "tunnel/brick_0",
