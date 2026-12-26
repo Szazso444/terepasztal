@@ -38,6 +38,19 @@ const HEARTS = ['crag_right', 'crag_cleft', 'crag_left', 'crag_pine', 'crag_tabl
 const APART = { mountain: 2, stony: 4, green: 8 };
 /** Rock gathers in stretches some tiles wide: where this noise is lower the banks are open turf. */
 const GATHER = { mountain: 0.34, stony: 0.4, green: 0.4 };
+/** How much of the banks of stony land is rock: where `stoniness` is over this. Lower is more. */
+const STONE_FROM = 0.89;
+/** World px each picture's top stands over its foot, as painted. */
+const HIGH_AS: Readonly<Record<string, number>> = {
+  crag_left: 43,
+  crag_right: 42,
+  crag_cleft: 39,
+  crag_run_r: 44,
+  crag_run_l: 44,
+  crag_table: 39,
+  crag_leaning: 30,
+  crag_pine: 37,
+};
 /** How far from its heart a piece of a group may stand, tiles. */
 export const CRAG_REACH = 5;
 /** How far from what is built a crag may have to give way, tiles. */
@@ -159,6 +172,8 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   const heart = heartOf(map, x, y)!,
     land = landOf(map, heart),
     apart = APART[land];
+  // the banks of stony land have their rock step by step (`stepRock`)
+  if (land !== 'green') return null;
   for (let dy = -apart; dy <= apart; dy++)
     for (let dx = -apart; dx <= apart; dx++) {
       // past the map's edge nothing is known yet: a group there would move this one later
@@ -419,6 +434,126 @@ function pathOf(heart: Step, at: StepAt): (t: number) => Spot | null {
 }
 const same = (p: Step, q: Step) => p.x === q.x && p.y === q.y && p.axis === q.axis;
 
+/** 1 at the heart of a low hill's rock, down to 0 some tiles off: the summit's step nearest the camera. */
+function heartNear(map: GameMap, s: Step) {
+  let best = -1,
+    far = 9;
+  for (let y = s.y - 4; y <= s.y + 4; y++)
+    for (let x = s.x - 4; x <= s.x + 4; x++)
+      for (const axis of [0, 1] as const) {
+        const t = inside(map, x, y) ? stepAtOf(map)(x, y, axis) : null;
+        if (!t || landOf(map, t) !== 'stony' || !summit(map, t)) continue;
+        const rank =
+          (x + y) * 0.5 + 1.5 * hash2(x + map.originX, y + map.originY, map.seed + 5459) + 1e3;
+        if (rank <= best) continue;
+        best = rank;
+        far = Math.hypot(x - s.x, y - s.y);
+      }
+  return Math.max(0, 1 - far / 4.2);
+}
+/**
+ * How stony the bank at step `s` is, 0 to about 1: in blobs some tiles wide, more of it high up, at the
+ * summit of a low hill and beside a stream that falls.
+ */
+function stoniness(map: GameMap, s: Step) {
+  const wx = s.x + map.originX + (s.axis ? 0 : 0.5),
+    wy = s.y + map.originY + (s.axis ? 0.5 : 0),
+    level = s.hi;
+  let near = 0;
+  for (let dy = -2; dy <= 2; dy++)
+    for (let dx = -2; dx <= 2; dx++) {
+      const x = s.x + dx,
+        y = s.y + dy;
+      if (!inside(map, x, y)) continue;
+      const t = map.terrain[y * map.w + x];
+      if (t === Terrain.Water || t === Terrain.Ice)
+        near = Math.max(near, 1 - Math.hypot(dx, dy) / 3);
+    }
+  return (
+    0.9 * (surfaceNoise(wx / 3.4, wy / 3.4, map.seed + 5451) - 0.5) +
+    0.3 * (surfaceNoise(wx / 1.2, wy / 1.2, map.seed + 5453) - 0.5) +
+    0.44 +
+    0.16 * Math.min(1, level / 14) +
+    0.2 * near +
+    // a low hill has its rock gathered round one place at the front of its top
+    (landOf(map, s) === 'stony' ? 0.14 + 0.62 * heartNear(map, s) : 0)
+  );
+}
+/** The great pictures in the order two steps side by side take them. */
+const FACES = [
+  'crag_left',
+  'crag_cleft',
+  'crag_right',
+  'crag_table',
+  'crag_leaning',
+  'crag_run_r',
+  'crag_pine',
+  'crag_run_l',
+];
+/**
+ * The rock of the steps at tile (x, y), on stony land. A crag stands where the ground drops: its foot
+ * on the lower tread some way out, its top level with the upper one, so that the hill looks made of
+ * it. In the heart of a blob they are great and overlap, toward its rim smaller, and round it small
+ * stones lie half sunk in the turf. Between two of them the bank is grass.
+ */
+function stepRock(map: GameMap, x: number, y: number): IslePiece[] {
+  const out: IslePiece[] = [];
+  for (const axis of [0, 1] as const) {
+    const s = stepAtOf(map)(x, y, axis);
+    if (!s || !holds(map, s) || landOf(map, s) === 'green') continue;
+    const over = stoniness(map, s) - STONE_FROM;
+    if (over < -0.1) continue;
+    const wx = x + map.originX,
+      wy = y + map.originY,
+      roll = (n: number) => hash2(wx * 2 + axis + n * 13, wy * 2 - n * 9, map.seed + 5457 + n),
+      rise = s.hi - s.lo,
+      put = (id: string, along: number, o: number, scale: number) => {
+        const px = axis ? x + along : x + 0.5 + o,
+          py = axis ? y + 0.5 + o : y + along,
+          tx = Math.round(px),
+          ty = Math.round(py);
+        if (!inside(map, tx, ty) || !DRY.has(map.terrain[ty * map.w + tx])) return;
+        // on the tread right below, not beyond its edge
+        if (levelAt(map, tx, ty) !== s.lo) return;
+        out.push({ id: `land_stone/${id}`, x: px, y: py, foam: false, scale });
+      },
+      // the size at which a picture's top is level with the upper tread, a little back from its edge
+      fits = (id: string, o: number) => (rise * STEP + 16 * o + 7) / HIGH_AS[id],
+      along = (roll(1) - 0.5) * 0.55;
+    if (over > 0) {
+      const low = landOf(map, s) === 'stony',
+        great = over > (low ? 0.2 : 0.13),
+        bare = roll(2) > (great ? 0.86 : 0.7);
+      if (!bare) {
+        const id = FACES[(((wx * 3 + wy * 5 + axis * 2 + Math.floor(roll(3) * 2)) % 8) + 8) % 8],
+          o = great ? (low ? 0.6 : 0.42) + 0.3 * roll(4) : 0.26 + 0.2 * roll(4),
+          swell = great ? (low ? 1.42 : roll(5) < 0.3 ? 1.32 : 1) : 0.86;
+        put(id, along, o, fits(id, o) * swell * (0.94 + 0.12 * roll(6)));
+        // what has come off it lies at its foot
+        if (roll(7) < (great ? 0.6 : 0.3))
+          put(
+            roll(8) < 0.6 ? 'scree' : 'blocks',
+            along + (roll(9) - 0.5) * 0.7,
+            o + 0.18,
+            0.34 + 0.22 * roll(10),
+          );
+      }
+    }
+    // small stones half sunk in the grass, most right round the masses
+    if (roll(11) < 0.62)
+      for (let n = 0; n < 2; n++) {
+        if (roll(12 + n) > 0.62) continue;
+        put(
+          ['blocks', 'mossy', 'stones', 'slab'][Math.floor(4 * roll(14 + n))],
+          (roll(16 + n) - 0.5) * 0.95,
+          0.12 + 0.55 * roll(18 + n),
+          0.24 + 0.24 * roll(20 + n) ** 2,
+        );
+      }
+  }
+  return out;
+}
+
 /** How a stream or the ice goes down between rocks: what stands at the sides of its steps. */
 const WALLS = ['crag_cleft', 'crag_left', 'crag_leaning', 'crag_right', 'crag_table'];
 /** The crags at both sides of the step on tile (x, y) that water falls or ice breaks over. */
@@ -433,7 +568,7 @@ function wallsAt(map: GameMap, x: number, y: number): IslePiece[] {
       const wx = x + map.originX,
         wy = y + map.originY,
         roll = (n: number) => hash2(wx * 2 + axis + n * 11, wy * 2 + side - n * 7, map.seed + 5431);
-      if (roll(0) < 0.22) continue;
+      if (roll(0) < 0.5) continue;
       // beside the bed, its foot by the foot of the step
       const l = side * (0.94 + 0.16 * roll(1)),
         o = 0.5 + 0.1 + 0.3 * roll(2),
@@ -451,7 +586,7 @@ function wallsAt(map: GameMap, x: number, y: number): IslePiece[] {
         x: px,
         y: py,
         foam: false,
-        scale: (s.hi - s.lo > 1 ? 0.74 : 0.6) + 0.2 * roll(3),
+        scale: (((s.hi - s.lo) * STEP + 16 * (o - 0.5) + 9) / 40) * (0.95 + 0.3 * roll(3)),
       });
     }
   }
@@ -475,7 +610,10 @@ function onTile(map: GameMap, x: number, y: number): readonly IslePiece[] {
     for (let dy = -CRAG_REACH; dy <= CRAG_REACH; dy++)
       for (let dx = -CRAG_REACH; dx <= CRAG_REACH; dx++) {
         if (!inside(map, x + dx, y + dy)) continue;
-        if (Math.abs(dx) <= 2 && Math.abs(dy) <= 2) take(wallsAt(map, x + dx, y + dy));
+        if (Math.abs(dx) <= 2 && Math.abs(dy) <= 2) {
+          take(wallsAt(map, x + dx, y + dy));
+          take(stepRock(map, x + dx, y + dy));
+        }
         take(cragsAt(map, x + dx, y + dy));
       }
   tiles.set(i, out.length ? out : NONE);
