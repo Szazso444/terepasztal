@@ -634,6 +634,12 @@ const EN = {
     noTrackToStop: 'no track to the chosen stop',
     noWork: 'no track to look after',
     noPlatform: (name: string) => `${name} has no platform`,
+    /** track leads to its stop, over a line its class may not use */
+    lineBars: (line: string) =>
+      `The way to its stop runs over ${line}, which this train cannot use. Upgrade the line, or use another engine.`,
+    /** track leads to its stop, over a bridge that does not carry its weight */
+    bridgeBars: (capacity: number | string) =>
+      `A bridge on the way to its stop carries only ${capacity} t, less than this train weighs.`,
     parked: 'parked: no way to the chosen stop',
     detouring: 'detouring around an oncoming train',
     rerouted: 'rerouted around traffic',

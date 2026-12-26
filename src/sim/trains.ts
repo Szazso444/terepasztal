@@ -506,6 +506,15 @@ const BACK_EVERY = 4;
 const STOPS_WORK: readonly TrainState[] = ['stranded', 'noFuel', 'noPower'];
 /** states of a train standing with no way on (`Train.noWayOn`) */
 const NO_WAY_ON: readonly TrainState[] = ['noRoute', ...STOPS_WORK];
+/** The notes on why a train finds no way to its stop, before and after what each names. */
+const NO_WAY_NOTES = [
+  ENGLISH.trainNote.noPlatform,
+  ENGLISH.trainNote.lineBars,
+  ENGLISH.trainNote.bridgeBars,
+].map((note) => note('\0').split('\0'));
+/** Whether a note says why there is no way: it goes once there is one. */
+const tellsNoWay = (note: string) =>
+  NO_WAY_NOTES.some(([before, after]) => note.startsWith(before) && note.endsWith(after));
 /** notes about a yield, dropped when the train sets off from it */
 const YIELD_NOTES: readonly string[] = [
   ENGLISH.traffic.pullingAside,
@@ -2430,10 +2439,36 @@ export class Train {
       this.path = null;
       return true;
     }
-    if (!path) return false;
+    if (!path) {
+      if (mode === 'auto') this.noteBar(track, isTarget);
+      return false;
+    }
+    if (tellsNoWay(this.lastMessage)) this.lastMessage = '';
     this.setPath(path, map, track, builder);
     this.trackVersion = track.version;
     return true;
+  }
+  /**
+   * The train found no way to its stop. When track leads there all the same, note the first piece
+   * that bars it: of a line its class may not use, or a bridge too weak for it.
+   */
+  private noteBar(track: TrackGraph, isTarget: (x: number, y: number) => boolean) {
+    const ends = [this.trail, this.reversedTrail().trail].flatMap((trail) => {
+      const seg = trail[trail.length - 1]?.seg;
+      return seg ? [{ x: seg.x, y: seg.y, in: seg.in }] : [];
+    });
+    const sound = (p: TrackPiece) => p.wear.health > 0;
+    const way = findPath(track, ends, isTarget, 100000, undefined, sound);
+    if (tellsNoWay(this.lastMessage)) this.lastMessage = '';
+    for (const { x, y, in: entry } of way ?? []) {
+      const p = track.get(x, y);
+      if (!p || this.fits(p, entry)) continue;
+      const cls = pieceClassFor(p, entry);
+      this.lastMessage = this.access.classes.has(cls)
+        ? ENGLISH.trainNote.bridgeBars(p.bridgeCapacity!)
+        : ENGLISH.trainNote.lineBars(ENGLISH.toolbar.trackClass[cls]);
+      return;
+    }
   }
 
   /** Whether the train is at rest with some part of its body on one of the platform tiles. */

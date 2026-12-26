@@ -506,6 +506,10 @@ export const HU: Strings = {
     noTrackToStop: 'nem vezet sín a választott megállóhoz',
     noWork: 'nincs karbantartandó sín',
     noPlatform: (name: string) => `${name}: nincs peronvágány`,
+    lineBars: (line: string) =>
+      `A megállójához vezető úton olyan szakasz van, amelyen ez a vonat nem járhat (${line}). Fejleszd a vonalat, vagy válassz másik mozdonyt.`,
+    bridgeBars: (capacity: number | string) =>
+      `A megállójához vezető úton egy híd csak ${capacity} tonnát bír, a vonat ennél nehezebb.`,
     parked: 'leállt: nincs út a választott megállóhoz',
     detouring: 'kerülőt tesz egy szemből jövő vonat miatt',
     rerouted: 'a forgalom miatt új útvonalon',
