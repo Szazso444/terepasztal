@@ -201,10 +201,11 @@ const MOSS: Ramp = [
     [140, 138, 54],
     [212, 200, 98],
   ],
-  RUST: Ramp = [
-    [52, 42, 24],
-    [112, 86, 40],
-    [164, 130, 62],
+  /** the marsh's shade in autumn: olive going brown */
+  DUN: Ramp = [
+    [44, 50, 28],
+    [84, 88, 44],
+    [136, 130, 64],
   ],
   GOLD: Ramp = [
     [66, 56, 28],
@@ -420,7 +421,9 @@ const open = (s: Spot, more: number, strip = 0) => {
 const raft = (s: Spot) => s.mid * 0.8 - s.small * 0.7;
 /** The broad light: 1 in a wide stretch that lies to the sun, -1 in one of calm shade, some five tiles each. */
 const sunny = (s: Spot) =>
-  Math.max(-1, Math.min(1, (facts[factsOf(s) + 3] - 0.52) * 4.6 + s.mid * 0.3));
+  Math.max(-1, Math.min(1, (facts[factsOf(s) + 3] - 0.52) * 4.6 + s.mid * 0.3)) *
+  // even light where the next country begins
+  Math.max(0, Math.min(1, s.marsh * 2.6 - 0.4));
 /** A mass of sedge: how far up it, and how much that side is turned to the light, -1 to 1. */
 const heap = (s: Spot) => facts[factsOf(s) + 4],
   facing = (s: Spot) => facts[factsOf(s) + 5];
@@ -468,7 +471,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         {
           shape: 'cushion',
           share: 0.16,
-          ramp: autumn ? RUST : MOSS,
+          ramp: autumn ? DUN : MOSS,
           size: [0.7, 1.4],
           gather: 2.7,
         },
@@ -502,31 +505,31 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // moss among the pools, one broad shade
       surface: Material.Swamp,
-      tone: autumn ? [74, 74, 38] : [54, 74, 38],
+      tone: autumn ? [74, 80, 40] : [54, 74, 38],
       grain: 0.3,
       rim: 0,
       fray: 1.2,
       lies: (s) => -sunny(s) * 1.5 - 0.1,
       body: [
         ...fringe,
-        { shape: 'mossy', share: 0.5, ramp: autumn ? RUST : DEEP, size: [0.8, 1.2] },
+        { shape: 'mossy', share: 0.5, ramp: autumn ? DUN : DEEP, size: [0.8, 1.2] },
       ],
       finds: [
-        { shape: 'cushion', share: 0.3, ramp: autumn ? RUST : DEEP, size: [0.6, 1.6], gather: 2.4 },
+        { shape: 'cushion', share: 0.3, ramp: autumn ? DUN : DEEP, size: [0.6, 1.6], gather: 2.4 },
       ],
     },
     {
       // a great mass of sedge, dark on the side away from the light
       surface: Material.Swamp,
-      tone: autumn ? [70, 58, 30] : [62, 82, 38],
+      tone: autumn ? [72, 76, 38] : [62, 82, 38],
       grain: 0.3,
       rim: 0.3,
       fray: 1.1,
       lies: stands,
-      body: [{ shape: 'sward', share: 0.85, ramp: autumn ? RUST : LEE, size: [1, 1.6] }],
+      body: [{ shape: 'sward', share: 0.85, ramp: autumn ? DUN : LEE, size: [1, 1.6] }],
       finds: [
-        { shape: 'plume', share: 0.3, ramp: autumn ? RUST : LEE, size: [0.7, 1] },
-        { shape: 'tuft', share: 0.4, ramp: autumn ? RUST : DEEP, size: [0.9, 1.4] },
+        { shape: 'plume', share: 0.3, ramp: autumn ? DUN : LEE, size: [0.7, 1] },
+        { shape: 'tuft', share: 0.4, ramp: autumn ? DUN : DEEP, size: [0.9, 1.4] },
       ],
     },
     {
@@ -573,7 +576,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           ramp: autumn ? GOLD : FLANK,
           size: [0.7, 1.2],
         },
-        { shape: 'overhang', share: 0.34, ramp: autumn ? RUST : MOSS, size: [0.7, 1.2] },
+        { shape: 'overhang', share: 0.34, ramp: autumn ? DUN : MOSS, size: [0.7, 1.2] },
         { shape: 'cushion', share: 0.1, ramp: DEEP, size: [0.4, 0.8] },
       ],
       finds: [

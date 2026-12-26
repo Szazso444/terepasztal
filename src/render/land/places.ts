@@ -28,6 +28,7 @@ import type { LandscapeMap } from '../landscapeModel';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
+import { bankPlants } from './bankPlants';
 import { rockiness } from './outcrop';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
@@ -595,8 +596,16 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
 function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
   const book = bookAt(map, x, y),
-    green = OPEN_LAND.has(map.terrain[y * map.w + x]) ? cliffPlants(map, x, y) : [];
-  if (map.terrain[y * map.w + x] !== Terrain.Forest && !thinned(map, x, y))
+    green = OPEN_LAND.has(map.terrain[y * map.w + x])
+      ? [...cliffPlants(map, x, y), ...bankPlants(map, x, y)]
+      : [];
+  // on grassland most of the map's stones stay away, as they lie in heaps there
+  if (
+    map.terrain[y * map.w + x] !== Terrain.Forest &&
+    (plainsAt(map, x, y)
+      ? hash2(x + map.originX, y + map.originY, map.seed + 3049) < 0.3
+      : !thinned(map, x, y))
+  )
     for (const p of map.props.get(y * map.w + x) ?? []) {
       const stone = stoneOf(map, x, y, p);
       if (stone) green.push({ ...stone, x: x + p.ox, y: y + p.oy, foam: false });
@@ -715,7 +724,7 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
     wx = x + map.originX,
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
-    taken = [...near, ...out, ...green];
+    taken = [...near, ...out];
   book.drifts.forEach((d, q) => {
     const own = map.seed + 3061 + q * 17,
       n =
@@ -811,6 +820,9 @@ function twinned(p: IslePiece): IslePiece {
   return own ? { ...p, id: own[0], scale: (p.scale ?? 1) * own[1] } : p;
 }
 
+/** Whether tile (x, y) is of the grassland's climate. */
+const plainsAt = (map: GameMap, x: number, y: number) =>
+  climateAtIndex(map, y * map.w + x) === Biome.Plains;
 /** The small things the map itself strews over open land, which the drifts take the place of. */
 const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),

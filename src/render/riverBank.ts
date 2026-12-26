@@ -369,8 +369,11 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
           // up a bank that runs up the screen reeds would stand on each other's heads, as a post
           upright = Math.abs(p.nx - p.ny) > 1.15,
           tall = stand > 0.6 && back < 0.4 && q < (upright ? 0.12 : 0.6) && shrubs < 3,
-          list = tall ? MARSH_STAND : MARSH_RIM;
+          list = tall ? MARSH_STAND : MARSH_RIM,
+          i = Math.round(p.y + p.ny * back) * map.w + Math.round(p.x + p.nx * back);
         if (
+          // not over into the next country
+          (map.climate?.[i] ?? map.biome[i]) === Biome.Swamp &&
           add(
             pick(list, tall ? (q / 0.12) % 1 : (q * 7) % 1),
             p.x + p.nx * back,
