@@ -27,6 +27,7 @@ export interface StoneSheet {
 export const LAID = [
   ...['heap_0', 'heap_1', 'heap_2', 'desert_grass_small', 'desert_grass', 'thornbush'],
   ...['dark_stones', 'dark_boulders', 'carved_rock', 'branch'],
+  ...['ledge_mound', 'rubble', 'slabs'],
 ] as const;
 export type LaidId = (typeof LAID)[number];
 /** A picture in a list of pools (shade.ts): where, how large (below 0: mirrored), which, its tint; LAID_MARK for its cover. */

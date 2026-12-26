@@ -7,7 +7,7 @@ import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
 import { sampleSurface, surfaceNoise } from '../terrainMaterials';
 import { bendAt, BED, desertAt, newSpot } from './desertLand';
-import { alongWind, duneAt, GREAT, newPoint } from './dunes';
+import { alongWind, duneAt, GREAT, LOW, newPoint } from './dunes';
 import { faceTone, fanAt, layFan, slideAt } from './slipface';
 import type { Forms, LandBook, Spot } from './ground';
 import { defineStroke, type Ramp, type RGB } from './strokes';
@@ -189,7 +189,17 @@ function crackAt(
   return [gap * size, plates.x[own]];
 }
 
-const great = newPoint(),
+/** Tiles to the nearest trail over the sand, below 0 on its one side; 9 where none runs. */
+function trailAt(wx: number, wy: number) {
+  const at = (x: number, y: number) => surfaceNoise(x / 9 + 8.8, y / 9 - 3.3, 4155) - 0.5,
+    here = at(wx, wy);
+  if (Math.abs(here) > 0.05 || surfaceNoise(wx / 7 - 1.1, wy / 7, 4157) < 0.44) return 9;
+  const g = Math.hypot(at(wx + 0.3, wy) - here, at(wx, wy + 0.3) - here) / 0.3;
+  return here / Math.max(0.02, g);
+}
+
+const low = newPoint(),
+  great = newPoint(),
   grain = [0, 0, 0],
   tone = [0, 0, 0];
 const toward = (out: number[], to: RGB, k: number) => {
@@ -213,18 +223,31 @@ const DUNES = 0,
   SWAY = 6,
   BEDS = 7,
   TONE = 8,
-  SWELL = 9;
+  SWELL = 9,
+  LOWS = 10,
+  TRAIL = 11;
 
 function forms(season: Season): Forms {
   const sand = sandOf(season);
   return {
-    planes: 10,
+    planes: 12,
     under: 3,
     survey(s, out) {
       const d = at(s),
         free = open(s);
       // no scrap of a dune on a small flat between steps
       out[DUNES] = d.dunes * free * step((s.room - 0.62) / 0.05);
+      // on the wide sand between them low ones stand together here and there
+      out[LOWS] =
+        step((surfaceNoise(s.wx / 4.4 + 2.2, s.wy / 4.4 - 6.1, 4151) - 0.45) / 0.1) *
+        step((s.room - 0.42) / 0.12) *
+        step((0.3 - out[DUNES]) / 0.3) *
+        unit(1.2 - d.stony * 0.6) *
+        unit((Math.abs(d.wadi) - 0.9) * 2) *
+        unit(d.oasis - 1.8) *
+        free;
+      // a trail across the country, and how far it is from it (tiles)
+      out[TRAIL] = trailAt(s.wx, s.wy) + (free < 0.6 || d.oasis < 1.5 ? 9 : 0);
       out[BEND] = bendAt(s.wx, s.wy);
       // it runs out in the green land and before a level
       out[WADI] = d.wadi;
@@ -232,7 +255,8 @@ function forms(season: Season): Forms {
       out[FACES] = d.faces;
       out[PAN] = Math.min(d.pan, free * 3 - 1.4);
       out[RIPPLES] =
-        step((surfaceNoise(s.wx / 2.6, s.wy / 2.6, 4143) - 0.46) / 0.2) *
+        step((surfaceNoise(s.wx / 2.6, s.wy / 2.6, 4143) - 0.5) / 0.16) *
+        (0.35 + 1.1 * surfaceNoise(s.wx / 0.9, s.wy / 0.9, 4153)) *
         // they run thin over the stony ground, and do not stop at its edge
         unit(1.1 - d.stony * 0.45) *
         unit(bare(s) * 2);
@@ -328,9 +352,36 @@ function forms(season: Season): Forms {
         const fan = fanAt(b * 0.8, 7.7) * Math.min(1, great.height * 3 + 0.4);
         layFan(color, great.foot, fan, 1, 1, matterAt, sand.frost);
       }
+      // the low crests, each with its narrow slip face
+      let behind = false;
+      if (v[LOWS] > 0.05 && !lee) {
+        duneAt(LOW, along * 0.9 + 3.1, b, v[LOWS], low);
+        if (low.crest > 0 && low.crest < 9) {
+          behind = true;
+          const k = low.crest / (low.height * LOW.lee);
+          faceTone(Math.min(1, 0.25 + 0.75 * k), 1, sand.frost, tone);
+          for (let c = 0; c < 3; c++)
+            color[c] +=
+              (tone[c] + matterAt * 0.4 - color[c]) * Math.min(1, low.crest / 0.012) * 0.92;
+        } else if (low.crest <= 0) {
+          toward(color, sand.lit, 0.55 * unit(low.light));
+          if (low.crest > -0.035) toward(color, sand.crest, 0.8 * (1 + low.crest / 0.035));
+        } else if (low.foot < 0.2) layFan(color, low.foot, 0.05, 1, 1, matterAt, sand.frost);
+      }
+      // the prints of those who came this way, left and right by turns
+      const aside = Math.abs(v[TRAIL]);
+      if (aside < 0.12 && !lee && !behind) {
+        const pace = (wx * 0.8 + wy * 0.6) / 0.17,
+          left = v[TRAIL] > 0 ? 0.5 : 0,
+          at = pace + left - Math.floor(pace + left) - 0.5,
+          d = Math.hypot(at * 0.17, aside - 0.045);
+        if (d < 0.034) toward(color, sand.shade, 0.75 * unit((0.034 - d) / 0.014));
+        else if (d < 0.05 && at < 0) toward(color, sand.lit, 0.4);
+      }
       // ripples across the wind, on all sand but the steep sides
-      if (!lee && v[RIPPLES] > 0.02) {
-        const r = Math.sin((along + 0.12 * Math.sin(b * 2.1) + v[SWAY] * 0.55) * 34),
+      if (!lee && !behind && v[RIPPLES] > 0.02) {
+        // all across one wind: they waver, and do not turn
+        const r = Math.sin((a + 0.1 * v[BEND] + v[SWAY] * 0.32) * 34),
           k = v[RIPPLES] * (0.75 + fray);
         toward(color, r > 0 ? sand.crest : sand.shade, k * (r > 0 ? 0.26 * r * r : 0.2 * r * r));
       }

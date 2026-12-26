@@ -43,6 +43,17 @@ export const GREAT: Rows = {
 /** Tiles a crest swings to either side. */
 const SWING = 0.17;
 
+/** Low crests on wide empty sand, a few together. */
+export const LOW: Rows = {
+  gap: 2.1,
+  along: 2.6,
+  wander: 0.9,
+  horn: 0.5,
+  lee: 0.3,
+  back: 1.3,
+  seed: 4057,
+};
+
 /** World point (wx, wy) along the wind and across it, in tiles. */
 export function alongWind(wx: number, wy: number): [number, number] {
   const u = (wx - wy) * DIAG,
@@ -79,8 +90,10 @@ export function crestAt(rows: Rows, n: number, b: number, power: number, out: Cr
     raw = (h0 + (h1 - h0) * s) * 1.9 - 0.42,
     // what the wind has not heaped up well is no ridge at all: there are no scraps of one
     full = Math.min(1, raw) * power * 1.55 - 0.55,
-    height = Math.max(0, full),
-    rise = raw < 1 && full > 0 ? (h1 - h0) * ds * 2.95 * power : 0,
+    // a low one is none, and the end of a high one runs out to a point
+    k = Math.max(0, Math.min(1, (full - 0.34) / 0.3)),
+    height = Math.max(0, full) * k * k * (3 - 2 * k),
+    rise = raw < 1 && height > 0 ? (h1 - h0) * ds * 2.95 * power : 0,
     p = b / (along * 1.35) + hash2(n, 1, seed) * 8,
     j = Math.floor(p),
     r = p - j,

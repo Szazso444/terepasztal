@@ -11,14 +11,14 @@
 import { surfaceNoise } from '../terrainMaterials';
 
 /** How far from a tile's middle (tiles) the ground is all its own, and where none of it is. */
-const OWN = 0.08,
-  SHARED = 0.46;
+const OWN = 0.1,
+  SHARED = 0.44;
 /** Tiles a face is wide, from the crest to the foot: the least and the most. */
 const NARROW = 0.25,
   BROAD = 0.46;
 /** A hill one tile large: tiles from its middle to where it begins to fall, and to its foot. */
-const TOP = 0.17,
-  ROUND = 0.66;
+const TOP = 0.24,
+  ROUND = 0.68;
 
 /** How far from a half the mask may be where the crest still swings. */
 const REACH = 0.36;
@@ -58,9 +58,9 @@ const across = new Float64Array(4),
 
 /** How far the crest is off the line between the levels at world point (wx, wy), in the mask's measure. */
 function swing(wx: number, wy: number) {
-  const bow = (surfaceNoise(wx / 3.4 + 4.7, wy / 3.4 - 2.2, 5421) - 0.5) * 1.7,
+  const bow = (surfaceNoise(wx / 4.3 + 4.7, wy / 4.3 - 2.2, 5421) - 0.5) * 1.9,
     // where it has slid down the crest stands back
-    slump = unit((surfaceNoise(wx / 1.5 + 9, wy / 1.5 + 3, 5425) - 0.62) / 0.2) * 0.26;
+    slump = unit((surfaceNoise(wx / 1.9 + 9, wy / 1.9 + 3, 5425) - 0.68) / 0.2) * 0.26;
   return Math.max(-0.42, Math.min(0.42, bow - slump));
 }
 
@@ -70,7 +70,7 @@ function swing(wx: number, wy: number) {
  */
 export function slipAt(
   tiles: Uint8Array,
-  stiff: Uint8Array,
+  hold: Float32Array,
   w: number,
   h: number,
   i: number,
@@ -83,7 +83,8 @@ export function slipAt(
   wy: number,
   out: Slip,
 ): Slip {
-  const own = tiles[(v < 0.5 ? j : j + 1) * w + (u < 0.5 ? i : i + 1)],
+  const mineAt = (v < 0.5 ? j : j + 1) * w + (u < 0.5 ? i : i + 1),
+    own = tiles[mineAt],
     du = u < 0.5 ? u : u - 1,
     dv = v < 0.5 ? v : v - 1,
     r = Math.hypot(du, dv);
@@ -91,13 +92,13 @@ export function slipAt(
   out.mound = false;
   out.height = own;
   if (lo === hi) return out;
-  if (r <= OWN) {
+  if (r <= OWN && hold[mineAt * HOLD + 2]) {
     // the ground just above a crest and just below a foot is asked for by the painter alone
     return out;
   }
-  const q = Math.min(1, (r - OWN) / (SHARED - OWN)),
+  const q = hold[mineAt * HOLD + 2] ? Math.min(1, (r - OWN) / (SHARED - OWN)) : 1,
     shared = q * q * (3 - 2 * q),
-    dShared = (6 * q * (1 - q)) / (SHARED - OWN) / r,
+    dShared = r > 1e-6 ? (6 * q * (1 - q)) / (SHARED - OWN) / r : 0,
     stray = swing(wx, wy),
     wide =
       NARROW +
@@ -105,12 +106,13 @@ export function slipAt(
   weights(u, across, dAcross);
   weights(v, along, dAlong);
 
-  // a ridge or a gully one tile wide is not cut through by its own swing
-  const k = j * w + i,
-    held =
-      (stiff[k] * (1 - u) + stiff[k + 1] * u) * (1 - v) +
-      (stiff[k + w] * (1 - u) + stiff[k + w + 1] * u) * v,
-    calm = stray * shared * (1 - 0.85 * held);
+  const k = (j * w + i) * HOLD,
+    row = w * HOLD,
+    held = (n: number) =>
+      (hold[k + n] * (1 - u) + hold[k + HOLD + n] * u) * (1 - v) +
+      (hold[k + row + n] * (1 - u) + hold[k + row + HOLD + n] * u) * v,
+    calm = stray * held(0),
+    gain = held(1);
   let sum = lo,
     near = 9;
   for (let l = lo + 1; l <= hi; l++) {
@@ -126,12 +128,13 @@ export function slipAt(
         my += across[a] * dAlong[b];
       }
     }
+
     const mine = own >= l ? 1 : 0,
       // it swings about the line and never leaves the cells the line is in
       e = Math.min(1, Math.abs(mask - 0.5) / REACH),
       free = 1 - e * e * (3 - 2 * e),
       turn = Math.max(0.25, 1 - (calm * Math.sign(mask - 0.5) * 6 * e * (1 - e)) / REACH),
-      off = mask + calm * free - mine,
+      off = 0.5 + (mask - 0.5 + calm * free) * gain - mine,
       m = mine + off * shared,
       gx = mx * turn * shared + off * dShared * du,
       gy = my * turn * shared + off * dShared * dv,
@@ -169,18 +172,39 @@ export function withoutMounds(tiles: Uint8Array, sandy: Uint8Array, w: number, h
     }
   return out;
 }
-/** 1 on and beside every tile of `tiles` whose level ends on two sides that face each other: its crest stays in line. */
-export function stiffOf(tiles: Uint8Array, w: number, h: number) {
-  const out = new Uint8Array(w * h);
+/** Numbers a tile in `holdOf`'s list. */
+const HOLD = 3;
+/**
+ * How each tile of `tiles` holds the crests about it, three numbers a tile: how freely they swing there,
+ * how much steeper the mask is made, and 1 where the mask alone would lose the tile's own level. A
+ * corner, a ridge or a gully one tile wide keeps its form by them.
+ */
+export function holdOf(tiles: Uint8Array, w: number, h: number) {
+  const out = new Float32Array(w * h * HOLD);
+  for (let k = 0; k < w * h; k++) out.set([1, 1, 0], k * HOLD);
   for (let y = 1; y < h - 1; y++)
     for (let x = 1; x < w - 1; x++) {
       const k = y * w + x,
         own = tiles[k];
-      if (![1, w].some((d) => (tiles[k - d] - own) * (tiles[k + d] - own) > 0)) continue;
-      for (const d of [0, 1, -1, w, -w]) out[k + d] = 1;
+      // the share of the ground about it that is as high, and that is higher, as the mask has it at its middle
+      let same = 0,
+        higher = 0;
+      for (let b = -1; b <= 1; b++)
+        for (let a = -1; a <= 1; a++) {
+          const v = tiles[k + a + b * w],
+            s = ((a ? 1 : 4) * (b ? 1 : 4)) / 36;
+          if (v >= own) same += s;
+          if (v > own) higher += s;
+        }
+      const room = Math.min(own ? same - 0.5 : 0.5, 0.5 - higher);
+      out[k * HOLD] = Math.max(0, Math.min(1, (room - 0.06) / 0.27));
+      out[k * HOLD + 1] = Math.max(1, Math.min(3, 0.3 / Math.max(0.05, room)));
+      out[k * HOLD + 2] = room < 0.03 ? 1 : 0;
     }
   return out;
 }
+/** How much of a mound's side is its slip face: 0 to the sun, 1 away from it. */
+const leeOf = (s: Slip) => unit((0.5 - (s.nx - s.ny) / Math.SQRT2) / 1);
 /** Lays the mound of the tile (du, dv) tiles behind the point, `rise` levels high, over the ground in `out`. */
 export function moundAt(du: number, dv: number, rise: number, wx: number, wy: number, out: Slip) {
   const off = Math.hypot(du, dv) || 1e-6,
@@ -192,7 +216,9 @@ export function moundAt(du: number, dv: number, rise: number, wx: number, wy: nu
   out.mound = true;
   out.nx = -du / off;
   out.ny = -dv / off;
-  out.height += rise * unit(t);
+  // steep behind its crest, on the side away from the sun, and a long back before it
+  const lee = leeOf(out);
+  out.height += rise * (unit(t) * (1 - lee) + Math.min(1, t) * lee);
 }
 
 type RGB = readonly [number, number, number];
@@ -244,7 +270,7 @@ export const slideAt = (cx: number, cy: number) =>
   (surfaceNoise(cx * 21, cy * 21, 5433) - 0.5) * 1.1;
 /** How far (tiles) sand has fanned out before the foot under crest point (cx, cy). */
 export const fanAt = (cx: number, cy: number) =>
-  0.02 + 0.13 * unit((surfaceNoise(cx * 1.9 + 5, cy * 1.9 - 5, 5435) - 0.36) / 0.34);
+  0.015 + 0.2 * unit((surfaceNoise(cx * 1.9 + 5, cy * 1.9 - 5, 5435) - 0.36) / 0.34);
 
 const EDGE_SHADE = [0.1, 0.145, 0.19],
   tone = [0, 0, 0];
@@ -283,18 +309,26 @@ export function lightSlip(
 ) {
   if (s.t < -1) return;
   if (s.mound) {
-    // round as it is it turns from the light to its shade without an edge
     const k = Math.min(1, s.t),
-      slope = 4 * k * (1 - k),
       face = (s.nx - s.ny) / Math.SQRT2,
-      dark = share * slope * unit(0.42 - face * 0.75),
-      bright = share * slope * unit(face * 0.9 + 0.1) * 0.55,
-      slide = slideAt(wx + s.nx * 0.3, wy + s.ny * 0.3) * slope;
-    faceTone(0.3 + 0.5 * (1 - k) - 0.12 * slide, 1, cold, tone);
-    for (let c = 0; c < 3; c++) {
-      color[c] += (tone[c] + matter * 0.32 + slide * 7 - color[c]) * dark * 0.95;
-      color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 8 - color[c]) * bright;
+      lee = leeOf(s) * share,
+      back = (1 - leeOf(s)) * 4 * k * (1 - k) * unit(face * 0.9 + 0.35) * 0.5 * share;
+    for (let c = 0; c < 3; c++)
+      color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 8 - color[c]) * back;
+    const over = (s.t - 1) * s.wide;
+    if (over < 0) {
+      const slide = slideAt(wx - s.nx * over, wy - s.ny * over);
+      faceTone(Math.max(0, Math.min(1, 1 - k + slide * 0.1)), 1, cold, tone);
+      const cover = lee * Math.min(1, -over / 0.012);
+      for (let c = 0; c < 3; c++)
+        color[c] += (tone[c] + matter * 0.35 + slide * 8 - color[c]) * cover;
     }
+    const line = 1 - Math.abs(over - LINE * 0.35) / LINE;
+    if (line > 0)
+      for (let c = 0; c < 3; c++)
+        color[c] +=
+          (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - color[c]) *
+          (unit(line * 1.7) * lee * 0.75);
     return;
   }
   const { t, wide, nx, ny } = s,
@@ -307,6 +341,8 @@ export function lightSlip(
   const crest = over > 0 ? 0 : over,
     cx = wx - nx * crest,
     cy = wy - ny * crest;
+  // where more has slid down it buries the foot of the face
+  const heap = 0.62 * unit((surfaceNoise(cx * 0.8 - 7, cy * 0.8 + 6, 5439) - 0.5) / 0.22);
   if (over < 0 && beyond < 0) {
     const k = 1 - t,
       slide = slideAt(cx, cy) * (0.35 + 0.65 * Math.min(1, k * 2.2));
@@ -315,6 +351,15 @@ export function lightSlip(
     const thread = matter * 0.32 + slide * (6 + 7 * away),
       cover = share * Math.min(1, -over / 0.012);
     for (let c = 0; c < 3; c++) color[c] += (tone[c] + thread - color[c]) * cover;
+    const buried = unit((k - 1 + heap + slide * 0.05) / 0.07) * (heap > 0.05 ? 1 : 0);
+    if (buried > 0)
+      for (let c = 0; c < 3; c++) {
+        const lit = WARM.fan[c] + (COLD.fan[c] - WARM.fan[c]) * cold;
+        color[c] +=
+          (lit * (1 - 0.12 * away * (1 - k)) + matter * 0.4 + slide * 5 - color[c]) *
+          buried *
+          share;
+      }
   } else if (over >= 0) {
     // the swept ground behind the crest climbs into the light
     const glow = share * 0.3 * unit(1 - over / 0.42);
@@ -327,7 +372,8 @@ export function lightSlip(
       layFan(
         color,
         beyond,
-        fanAt(wx + nx * (beyond + wide), wy + ny * (beyond + wide)) * unit(0.9 - (nx + ny)),
+        (fanAt(wx + nx * (beyond + wide), wy + ny * (beyond + wide)) + heap * 0.16) *
+          unit(0.9 - (nx + ny)),
         share,
         away,
         matter,
@@ -338,8 +384,9 @@ export function lightSlip(
   const line = 1 - Math.abs(over - LINE * 0.35) / LINE;
   if (line > 0) {
     // it catches the light where it is sharp, and here and there the wind has rounded it
-    const sharp = unit((surfaceNoise(wx * 0.9 + 3, wy * 0.9 + 8, 5437) - 0.3) / 0.3),
-      k = share * unit(line * 1.7) * (0.12 + 0.8 * sharp) * (0.45 + 0.55 * away);
+    const sharp = unit((surfaceNoise(wx * 0.9 + 3, wy * 0.9 + 8, 5437) - 0.25) / 0.3),
+      sunny = unit(0.36 + face * 0.75),
+      k = share * unit(line * 1.7) * (0.3 + 0.65 * sharp) * sunny;
     for (let c = 0; c < 3; c++)
       color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - color[c]) * k;
   }

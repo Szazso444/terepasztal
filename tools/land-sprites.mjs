@@ -107,7 +107,7 @@ function trim(png, cells, i, [x0, y0, x1, y1, a0 = 2, b0 = 2, a1 = 2, b1 = 2]) {
 }
 
 /** The finished frames of one sheet of a biome. */
-function framesOf(path, cells, pieces, group, biome) {
+function framesOf(path, cells, pieces, group, biome, rows = cells) {
   const png = withoutSpecks(PNG.sync.read(readFileSync(path)));
   return pieces.flatMap((piece, i) => {
     if (!piece) return [];
@@ -122,7 +122,7 @@ function framesOf(path, cells, pieces, group, biome) {
     const held = kind === 'part',
       as = held ? 'tall' : kind === 'tree' ? 'trunk' : kind,
       list = [{ id, width, foot: held ? 0.2 : foot, kind: as }],
-      frames = finishSheet(cell(from, cells, cells, i), 1, list, group);
+      frames = finishSheet(cell(from, cells, rows, i), 1, list, group);
     if (kind === 'tree') return [frames[0]];
     return held
       ? [{ ...frames[0], ax: frames[0].png.width / 2, ay: frames[0].png.height / 2 }]
@@ -249,8 +249,8 @@ export function run(
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
     { sheets, shade, sandstone = [] } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const cut = sheets.flatMap(({ file, cells, pieces }) =>
-      framesOf(join(dir, file), cells, pieces, group, biome),
+  const cut = sheets.flatMap(({ file, cells, rows, pieces }) =>
+      framesOf(join(dir, file), cells, pieces, group, biome, rows),
     ),
     items = (
       shade === 'whole'

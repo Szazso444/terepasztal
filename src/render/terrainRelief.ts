@@ -5,7 +5,7 @@ import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
 import { cliffHeight } from './mesaCliff';
 import { softHeight } from './softBank';
-import { moundAt, newSlip, slipAt, stiffOf, withoutMounds } from './land/slipface';
+import { moundAt, newSlip, slipAt, holdOf, withoutMounds } from './land/slipface';
 
 export const RELIEF_STEP = 10;
 /** Highest surface point in world pixels for any supported style (sixteen levels, with room). */
@@ -124,8 +124,8 @@ export interface TerrainRelief {
   sandy?: Uint8Array;
   /** Its levels without the hills one tile large, which are mounds on top of them. */
   moundless?: Uint8Array;
-  /** 1 where a crest may not swing (slipface.ts). */
-  stiff?: Uint8Array;
+  /** How each tile holds the crests about it (slipface.ts). */
+  hold?: Float32Array;
   /**
    * Terraces with `crags`: 1 on land, whose banks are soft (softBank.ts), 0 on water and ice, whose
    * banks keep their plain form.
@@ -314,7 +314,7 @@ const sandyAt = (map: LandscapeMap, k: number) =>
     : 0;
 function crests(tiles: Uint8Array, sandy: Uint8Array, w: number, h: number) {
   const moundless = withoutMounds(tiles, sandy, w, h);
-  return { moundless, stiff: stiffOf(moundless, w, h) };
+  return { moundless, hold: holdOf(moundless, w, h) };
 }
 function sandTiles(map: LandscapeMap, tiles: Uint8Array) {
   let sandy: Uint8Array | undefined;
@@ -360,7 +360,7 @@ function sandSlip(
   slipAt(
     ...([
       ground,
-      relief.stiff!,
+      relief.hold!,
       w,
       h,
       fx,

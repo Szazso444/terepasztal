@@ -87,6 +87,25 @@
         null,
         ["crag_boulders", 50, 0.2, "small"]
       ]
+    },
+    {
+      "file": "ledges-a1.png",
+      "cells": 3,
+      "rows": 4,
+      "pieces": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        ["ledge_mound", 50, 0.2, "small"],
+        ["rubble", 46, 0.24, "small"],
+        ["slabs", 44, 0.24, "small"]
+      ]
     }
   ],
   "shade": "whole",
