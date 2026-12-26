@@ -45,6 +45,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
+import { capPng } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { cell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
@@ -262,7 +263,7 @@ function sunlit({ png, ...frame }, [much, high]) {
       for (let c = 0; c < 3; c++)
         out.data[k + c] = Math.min(255, png.data[k + c] * (1 + (tone[c] - 1) * much * crown));
     }
-  return { ...frame, png: out };
+  return { ...frame, png: capPng(out).png };
 }
 
 /** The biomes that have a folder of their own. */
