@@ -60,6 +60,7 @@ export const MESA_SITES: readonly Site[] = [
     lush: [0, 0.05],
     whole: 1,
     open: true,
+    by: 'water stop',
     pieces: [
       m('wagon_wreck', 0, 0),
       m('skull', 0.35, 1.2),

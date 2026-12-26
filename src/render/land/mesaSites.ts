@@ -40,6 +40,8 @@ export interface Site {
   high?: true;
   /** it looks for the widest open floor of its square and keeps it */
   open?: true;
+  /** with `open`: some seven tiles from the place of this name, where the square has one */
+  by?: string;
   /** so many of them to a square, each the next of its family */
   many?: number;
   /** it stands against a wall, whose face it is set into */
@@ -145,6 +147,7 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
         ([a, b, room = 0]) => Math.max(Math.abs(a - x), Math.abs(b - y)) >= Math.max(r, room),
       ),
     turn = (q: number) => ((cx + cy + q) & 1) === 0,
+    named = new Map<string, readonly [number, number]>(),
     tiles: [number, number][] = [];
   for (let y = y0 + RIM; y < y0 + SIDE - RIM; y++)
     for (let x = x0 + RIM; x < x0 + SIDE - RIM; x++) if (inMesa(map, x, y)) tiles.push([x, y]);
@@ -247,7 +250,11 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
         ];
     for (const [x, y] of tiles) {
       let r = hash2((x + map.originX) * 3 + q, (y + map.originY) * 3 - q, map.seed + 3347);
-      if (site.open) r = r * 0.12 + openness(x, y);
+      if (site.open) {
+        const at = site.by && named.get(site.by);
+        r = r * 0.12 + Math.min(0.5, openness(x, y));
+        if (at) r -= 0.05 * Math.abs(Math.max(Math.abs(at[0] - x), Math.abs(at[1] - y)) - 7);
+      }
       if (r <= most || !away(x, y, site.many ? LOOSE : APART)) continue;
       const level = levelAt(map, x, y);
       let turned = false;
@@ -290,7 +297,8 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
     }
     if (!best) return;
     const { x, y, turned } = best;
-    chosen.push([x, y, site.open ? 6 : 0]);
+    chosen.push([x, y, site.open ? 5 : 0]);
+    named.set(site.name, [x, y]);
     pieces.forEach((p, k) => {
       if (roll(100 + q * 20 + k) >= (p.odds ?? 1)) return;
       put(x, y, {
