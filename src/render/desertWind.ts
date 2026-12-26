@@ -237,11 +237,12 @@ function streakCanvas(variant: number) {
     ph = lot(variant, 1, 498) * 6.2832;
   for (let i = 0; i < STREAK_W; i++) {
     const u = (i + 0.5) / STREAK_W,
-      env = Math.pow(Math.sin(Math.PI * u), 0.9),
+      // it comes out of nothing and thins out to nothing
+      env = 0.8 * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.8)), 2),
       c1 = 8 + 1.8 * Math.sin(2 * Math.PI * u * (0.8 + 0.6 * lot(variant, 3, 498)) + ph) - 1.2 * u,
-      w1 = 0.9 + 1.5 * Math.sin(Math.PI * u),
+      w1 = 0.4 + 1.7 * Math.sin(Math.PI * u),
       c2 = c1 + 3.3,
-      w2 = 0.6 + 0.7 * Math.sin(Math.PI * u);
+      w2 = 0.3 + 0.8 * Math.sin(Math.PI * u);
     for (let j = 0; j < STREAK_H; j++) {
       const y1 = (j + 0.5 - c1) / w1,
         y2 = (j + 0.5 - c2) / w2,

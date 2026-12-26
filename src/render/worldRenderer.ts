@@ -769,7 +769,12 @@ export class WorldRenderer {
         !map.props.has(idx(map, Math.round(x), Math.round(y))),
       // where the painter has room for a dune (`room`, land/ground.ts)
       level: (x, y) => {
-        const z = levelAt(map, Math.round(x), Math.round(y));
+        const calm = (tx: number, ty: number) => {
+          const z = levelAt(map, tx, ty);
+          for (let b = -1; b <= 1; b++)
+            for (let a = -1; a <= 1; a++) if (levelAt(map, tx + a, ty + b) !== z) return false;
+          return sand(tx, ty);
+        };
         let room = 0,
           all = 0;
         for (let dy = -4; dy <= 4; dy++)
@@ -777,11 +782,10 @@ export class WorldRenderer {
             const k = 1 - Math.hypot(dx, dy) / 4.8;
             if (k <= 0) continue;
             all += k;
-            if (sand(x + dx, y + dy) && levelAt(map, Math.round(x) + dx, Math.round(y) + dy) === z)
-              room += k;
+            if (calm(Math.round(x) + dx, Math.round(y) + dy)) room += k;
             else if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) return false;
           }
-        return room > 0.74 * all;
+        return room > 0.66 * all;
       },
       surface: (x, y) => this.surfacePoint(x, y),
       origin: () => ({ x: map.originX, y: map.originY }),

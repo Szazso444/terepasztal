@@ -115,7 +115,10 @@ function veilCanvas(variant: number) {
         if (u < far) a += Math.exp(-d * d) * (1 - u / far) ** 1.2 * 0.34;
       }
       const k = (y * w + x) * 4;
-      image.data.set([255, 255, 255, 255 * Math.min(1, a) * Math.min(1, x / 5)], k);
+      image.data.set(
+        [255, 255, 255, 205 * Math.min(1, a) * Math.sin(Math.min(1, x / 26) * 1.571) ** 2],
+        k,
+      );
     }
   g.putImageData(image, 0, 0);
   return c;

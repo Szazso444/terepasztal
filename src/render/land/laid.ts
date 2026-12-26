@@ -55,6 +55,8 @@ type Picture = Record<'left' | 'top' | 'width' | 'height' | 'scale', number>;
 
 const STONES: readonly LaidId[] = ['dark_boulders', 'carved_rock', 'dark_boulders', 'dark_stones'],
   DRY: readonly LaidId[] = ['desert_grass', 'thornbush', 'desert_grass', 'desert_grass_small'];
+/** Those painted with a round of sand about them. */
+const RIMMED: ReadonlySet<LaidId> = new Set(['ledge_mound', 'rubble', 'slabs']);
 /** Winter takes the warmth out of them. */
 const COLD = 0xd8d0c8,
   COLD_STONE = 0xbcc8dc,
@@ -131,6 +133,27 @@ export function strewnOn(
       });
     }
   };
+  // a layered rock, blocks that have come down or half-buried slabs: singly, and seldom
+  const single = roll(3) < (below ? 0.06 : edge || d.dunes > 0.8 ? 0 : 0.03);
+  if (single && d.pan < 0) {
+    const [id, large] = below
+        ? (['rubble', 0.72] as const)
+        : ([
+            ['slabs', 0.95],
+            ['slabs', 0.8],
+            ['ledge_mound', 1.05],
+            ['slabs', 0.7],
+          ][Math.floor(roll(4) * 4)] as [LaidId, number]),
+      free = edge ? 0.1 : 0.3,
+      px = x + (roll(5) - 0.5) * 2 * free,
+      py = y + (roll(6) - 0.5) * 2 * free,
+      size = large * (0.85 + 0.3 * roll(7));
+    out.push({
+      ...{ id, x: (px - py) * 32, y: (px + py) * 16 - (levels?.[k] ?? 0) * step },
+      ...{ sx: roll(8) < 0.5 ? -size : size, sy: size },
+    });
+    if (id !== 'slabs') return out;
+  }
   const stony = unit(d.stony * 0.8 + 0.25);
   if (roll(1) < (below ? 0.5 : 0.34 * stony * thick(4611)) * empty)
     group(40, STONES, 'dark_stones', below ? 0.72 : 0.82);
@@ -168,7 +191,7 @@ export class LaidPictures {
             items.push({
               ...s,
               tint: cold
-                ? /dark|carved/.test(s.id)
+                ? /dark|carved|ledge|rubble|slabs/.test(s.id)
                   ? COLD_STONE
                   : COLD
                 : /grass|thorn/.test(s.id)
@@ -201,6 +224,7 @@ export class LaidPictures {
     if (!f) return;
     const { px } = this,
       flip = item.sx < 0,
+      rimmed = RIMMED.has(item.id),
       // texels to a pixel of the picture each way, and how many of them are averaged
       pu = resolution / (scale * Math.abs(item.sx)),
       pv = resolution / (scale * item.sy),
@@ -231,6 +255,17 @@ export class LaidPictures {
           }
         if (!a) continue;
         this.any = true;
+        // the sand painted round a rock thins out into the ground's own
+        if (rimmed) {
+          const eu = (i + 0.5 - x0) / (f.w / pu) - 0.5,
+            ev = (j + 0.5 - y0) / (f.h / pv) - 0.55,
+            keep = 1 - unit((Math.hypot(eu, ev) - 0.33) / 0.14);
+          if (keep <= 0) continue;
+          r *= keep;
+          g *= keep;
+          b *= keep;
+          a *= keep;
+        }
         const n = mu * mv * 255,
           k = (j * width + i) * 4,
           rest = 1 - a / n;

@@ -276,7 +276,8 @@ function forms(season: Season): Forms {
       const [a, b] = alongWind(wx, wy),
         along = a + v[BEND];
       // broad sheets of packed and of freshly blown sand, their edges drawn out along the wind
-      const packed = step((v[TONE] - 0.22 + fray * 0.5) * 5),
+      // (none about a dune, whose shade it would drown)
+      const packed = step((v[TONE] - 0.22 + fray * 0.5) * 5) * (1 - 0.8 * unit(v[DUNES] * 1.5)),
         blown = step((-v[TONE] - 0.3 + fray * 0.5) * 5);
       if (packed > 0) for (let c = 0; c < 3; c++) color[c] *= 1 - PACKED[c] * packed;
       else if (blown > 0) toward(color, sand.lit, 0.4 * blown);

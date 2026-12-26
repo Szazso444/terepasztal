@@ -118,11 +118,16 @@ export function sandUnder(
         ...{ tint: pool, alpha: near === 2 ? 0.34 : 0.55, flat: true },
         pool: [wide * 0.6, wide * 0.31],
       },
-      {
-        ...{ key: `land_under/skirt_${Math.floor(roll(5) * 2)}`, dx: 0, dy: 1.4 },
-        ...{ sx: (side * wide) / 50, sy: Math.max(0.36, Math.min(0.6, wide / 50)) },
-        ...{ tint: near === 2 ? STRAW : blades, alpha: 1, flat: false },
-      },
+      // the blades at its foot, a few tufts painted into the ground
+      ...[0, 1, 2].slice(roll(5) < 0.5 ? 1 : 0).map((n): UnderPiece => {
+        const size = Math.max(0.6, Math.min(1.1, wide / 26)) * (0.8 + 0.4 * roll(60 + n));
+        return {
+          laid: TUFT,
+          ...{ key: 'land_desert/tuft', dx: (n - 1) * wide * 0.3 + 3 * (roll(63 + n) - 0.5) },
+          ...{ dy: 1.5 + 2.5 * roll(66 + n), sx: side * size, sy: size },
+          ...{ tint: near === 2 ? STRAW : blades, alpha: 1, flat: true },
+        };
+      }),
     ];
   }
   // on stony ground the sand it gathers is that ground's, and under a tree there often is none

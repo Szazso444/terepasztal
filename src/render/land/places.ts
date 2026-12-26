@@ -468,9 +468,28 @@ export function placeNear(map: GameMap, x: number, y: number) {
   return list[i] === 2;
 }
 
+/**
+ * A thing of the sand desert keeps off the crest and the face of a step, which swing over a part of the
+ * tiles on both sides (slipface.ts): on such a tile it stands no nearer than the middle.
+ */
+function offRim(map: GameMap, x: number, y: number, p: IslePiece): IslePiece {
+  if (!/^(land_desert\/(?!crag_)|isle\/fire)/.test(p.id) || p.shadow) return p;
+  if (climateAtIndex(map, y * map.w + x) !== Biome.Desert) return p;
+  const level = levelAt(map, x, y),
+    ends = (dx: number, dy: number) =>
+      inside(map, x + dx, y + dy) && levelAt(map, x + dx, y + dy) !== level;
+  const dx = p.x - x,
+    dy = p.y - y,
+    px = ends(Math.sign(dx), 0) ? 0.04 * Math.sign(dx) : dx,
+    py = ends(0, Math.sign(dy)) ? 0.04 * Math.sign(dy) : dy;
+  return Math.abs(px) < Math.abs(dx) || Math.abs(py) < Math.abs(dy)
+    ? { ...p, x: x + px, y: y + py }
+    : p;
+}
+
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
-  return setOn(map, x, y, ctx).map(twinned);
+  return setOn(map, x, y, ctx).map((p) => offRim(map, x, y, twinned(p)));
 }
 function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];

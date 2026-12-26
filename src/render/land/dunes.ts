@@ -91,7 +91,7 @@ export function crestAt(rows: Rows, n: number, b: number, power: number, out: Cr
     // what the wind has not heaped up well is no ridge at all: there are no scraps of one
     full = Math.min(1, raw) * power * 1.55 - 0.55,
     // a low one is none, and the end of a high one runs out to a point
-    k = Math.max(0, Math.min(1, (full - 0.34) / 0.3)),
+    k = Math.max(0, Math.min(1, (full - 0.08) / 0.2)),
     height = Math.max(0, full) * k * k * (3 - 2 * k),
     rise = raw < 1 && height > 0 ? (h1 - h0) * ds * 2.95 * power : 0,
     p = b / (along * 1.35) + hash2(n, 1, seed) * 8,
