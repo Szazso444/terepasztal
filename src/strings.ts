@@ -759,6 +759,14 @@ const EN = {
     tooTallInside: 'Too tall to stand inside a mountain',
     /** a works over two floors of a mountain, or on a ramp */
     roomLevel: 'A works inside stands on one floor, off the ramps',
+    /** a guideway crossing a railway with no room for its ramps */
+    noRampRoom:
+      'The guideway rises over the railway: it needs 6 straight tiles of guideway with nothing on them on each side, or its end',
+    /** anything laid into the ramps of a guideway that has risen */
+    intoRamp: 'The guideway rises over a railway here: keep this stretch a plain straight',
+    tubeTooLow: 'No room under the tube: what it crosses must run on the ground',
+    poleUnder: 'No pole fits here: a line passes overhead',
+    wiresTooLow: 'The wires would not clear the maglev on the raised guideway',
     /** a piece of tube laid over another tube line */
     tubeAcross: 'A tube does not cross a tube',
     tubeNoWire: 'The tube carries its own current: it takes no wire',
@@ -1155,20 +1163,20 @@ const EN = {
       switch3_trunk:
         'Seven by four tiles: a Trunk Line splits three ways, a branch to each side of the straight. R rotates.',
       straight_maglev:
-        'Maglev Guideway straight, for maglev sets only. It needs no wire. A railway crosses it at a crossing piece; no road can cross it. Drag to lay a stretch of guideway.',
+        'Maglev Guideway straight, for maglev sets only. It needs no wire. Over a railway it rises on ramps of six straight tiles; no road can cross it. Drag to lay a stretch of guideway.',
       curve_maglev:
         'Five by five tiles of level ground, radius four and a half: a curve the maglev takes at speed. The inner tiles are blocked. R rotates.',
       switch_maglev:
         'Maglev switch, five by five tiles: the guideway splits into two. R rotates through both handings.',
       crossing_maglev_maglev: 'Two guideways cross without connecting.',
       crossing_maglev_narrow:
-        'Maglev Guideway crosses a Narrow Gauge line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+        'Maglev Guideway rises over a Narrow Gauge line: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which line runs which way.',
       crossing_maglev_branch:
-        'Maglev Guideway crosses a Branch Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+        'Maglev Guideway rises over a Branch Line: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which line runs which way.',
       crossing_maglev_main:
-        'Maglev Guideway crosses a Main Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+        'Maglev Guideway rises over a Main Line: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which line runs which way.',
       crossing_maglev_trunk:
-        'Maglev Guideway crosses a Trunk Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+        'Maglev Guideway rises over a Trunk Line: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which line runs which way.',
       switch3_maglev:
         'Maglev three-way switch: one guideway splits three ways, a branch to each side of the straight. R rotates.',
       crossing_trunk_trunk: 'Two Trunk Lines cross without connecting.',
@@ -3992,7 +4000,7 @@ const EN = {
       classes: 'A train runs on the line of its class and on every bigger line of its network.',
       alone: 'A network of its own, joining no other line: {lines}.',
       tubeLaid:
-        'The tube stands on high pylons and is dragged as one straight line: it has no curves and no switches. It passes over other lines, roads, wires and water without a bridge, and what runs below never waits for a pod. It does not cross another tube, a building or a station other than a Tube Terminal.',
+        'The tube stands on high pylons and is dragged as one straight line: it has no curves and no switches. It passes over other lines, roads, wires and water without a bridge, and what runs below never waits for a pod. What passes under it must run on the ground: not a raised guideway or its ramps, and not a raised bridge. It does not cross another tube, a building or a station other than a Tube Terminal.',
       tubeTerminal:
         'A Tube Terminal stands on the line, at its ends or anywhere along it. Pods are bought and kept there, and it is a store of its own. A straight stretch is live while one of its terminals is on the power grid.',
       tubeRiders:
@@ -4124,7 +4132,7 @@ const EN = {
         'The {loco} carries its own reactor: it needs no wire, coal, oil or water. Each one uses {n} {rod} a week from the store of its depot (the stock on Easy and Normal). With none left it stands until some arrive.',
       electricHead: 'Electric running',
       maglev:
-        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. It crosses a railway on a plain straight with a crossing piece, but no road can cross it. Stations, Warehouses and Town Halls are served from it like from any line.',
+        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. Where it crosses a railway with a crossing piece it rises over it, on a ramp of six straight tiles on each side (or up to where the line ends): no train of either waits, and no curve, switch, station or other crossing goes into the ramps. Crossings close together share one hump. No road can cross the guideway. Stations, Warehouses and Town Halls are served from it like from any line.',
       tube: 'Long-distance travellers: a Station beside a live tube that joins it to another such Station at least 40 tiles away, with people living round it, has three times the passengers a week, though still no more than the people around it give. Pods need no wire: a Tube Terminal on the power grid feeds its whole straight stretch.',
       highVoltage:
         'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',

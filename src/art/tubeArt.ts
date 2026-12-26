@@ -8,7 +8,7 @@ import { HALF_H, HALF_W } from '../engine/iso';
  */
 
 /** Screen px of one tile of height, in the game's 2:1 projection. */
-const UP = HALF_W * 1.2247;
+export const UP = HALF_W * 1.2247;
 /**
  * The tube's radius and the height of its axis over the ground, in tiles. Its underside, 1.07, is
  * clear of the contact wire (6.1 m, 0.98) and of a maglev's roof on the guideway (1.03).
@@ -32,6 +32,12 @@ export type TubeDir = 0 | 1;
  */
 export const underTube = (frame: string) =>
   frame.replace(/^track\/(?=(?:straight|crossing)_hyperloop_)/, 'track/under_');
+/** A straight of tube between two pylons, for the ghost; a crossing has none anyway. */
+export const tubeUnheld = (frame: string) =>
+  frame.replace(/^track\/(?=straight_hyperloop_)/, 'track/unheld_');
+/** The same under a guideway held off the ground: the line it passes over, whole, and a shadow. */
+export const underBeam = (frame: string) =>
+  underTube(frame.replace(/^(track\/(?:straight|crossing)_)maglev_/, '$1hyperloop_'));
 
 /** The near half shows from this angle to its opposite: the camera looks down from +x, +y. */
 const SEEN = Math.atan2(0.8165, 1);
@@ -100,9 +106,13 @@ export function tubePainter(c: CanvasRenderingContext2D, dir: TubeDir, ox: numbe
   return {
     /** The pylon under the middle of the tile: a slim tapering post that opens into a cradle. */
     pylon(wet: boolean) {
+      this.post(wet, TUBE_AXIS - TUBE_R * 0.55, [0.07, 0.19]);
+    },
+    /** A post of the same family, `head` tiles high, that opens out to `cap` along and across. */
+    post(wet: boolean, head: number, cap: [number, number]) {
       start();
-      const neck = TUBE_AXIS - TUBE_R - 0.17,
-        head = TUBE_AXIS - TUBE_R * 0.55;
+      // a low one is all foot and head
+      const neck = Math.max(head * 0.45, head - 0.265);
       const base = at(0, 0, 0);
       const oval = (rx: number, colour: string, alpha: number, dx = 0) => {
         c.globalAlpha = alpha;
@@ -124,27 +134,17 @@ export function tubePainter(c: CanvasRenderingContext2D, dir: TubeDir, ox: numbe
       block(wet ? -0.03 : 0.05, neck, [0.062, 0.085], [0.048, 0.062]);
       if (wet) {
         c.globalAlpha = 0.55;
-        poly(
-          [
-            at(-0.062, 0.085, -0.03),
-            at(0.062, 0.085, -0.03),
-            at(0.062, 0.085, 0.06),
-            at(-0.062, 0.085, 0.06),
-          ],
-          CONCRETE.wet,
-        );
-        poly(
-          [
-            at(0.062, -0.085, -0.03),
-            at(0.062, 0.085, -0.03),
-            at(0.062, 0.085, 0.06),
-            at(0.062, -0.085, 0.06),
-          ],
-          CONCRETE.wet,
-        );
+        for (const [a0, b0, a1, b1] of [
+          [-0.062, 0.085, 0.062, 0.085],
+          [0.062, -0.085, 0.062, 0.085],
+        ])
+          poly(
+            [at(a0, b0, -0.03), at(a1, b1, -0.03), at(a1, b1, 0.06), at(a0, b0, 0.06)],
+            CONCRETE.wet,
+          );
         c.globalAlpha = 1;
       }
-      block(neck, head, [0.048, 0.062], [0.07, 0.19]);
+      block(neck, head, [0.048, 0.062], cap);
     },
     /** The far half: the dark inside, the strip the pods ride over, far hoops; a collar on a pylon. */
     far(collar: boolean) {

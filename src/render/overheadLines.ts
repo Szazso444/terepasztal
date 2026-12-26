@@ -354,7 +354,11 @@ export class OverheadLines {
     if (lit !== this.lit) {
       this.lit = lit;
       this.stood = [];
-      for (const item of this.items.values()) if (item.glint || item.back) this.due.add(item);
+      for (const item of this.items.values()) {
+        // the vehicles near it are found anew below: one that has gone since is not asked for
+        item.near = undefined;
+        if (item.glint || item.back) this.due.add(item);
+      }
     }
     for (let i = 0; i < bodies.length; i++) {
       const { a, b } = bodies[i],

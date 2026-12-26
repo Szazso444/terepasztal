@@ -1431,7 +1431,7 @@ export class Fleet {
   /** The train standing on one of `tiles`, read from the cars as they stand now. */
   trainOn(tiles: readonly { x: number; y: number }[]): Train | undefined {
     const keys = new Set(tiles.map((t) => t.y * this.map.w + t.x));
-    // a pod over an overpass counts as on the tile too (`Train.tileKey`)
+    // a train on the upper level of an overpass counts as on the tile too (`Train.tileKey`)
     const area = this.map.w * this.track.h;
     return this.trains.find((t) => t.occupancyKeys(this.map.w).some((k) => keys.has(k % area)));
   }
@@ -1454,9 +1454,8 @@ export class Fleet {
     const below = this.occ.get(key) ?? NOBODY;
     if (!this.track.overpass(x, y)) return below;
     const t = self < 0 ? undefined : this.byId(self);
-    const above = key + this.map.w * this.track.h;
-    if (t) return t.pod ? (this.occ.get(above) ?? NOBODY) : below;
-    return [...below, ...(this.occ.get(above) ?? NOBODY)];
+    if (t) return this.occ.get(t.tileKey(x, y, this.map.w)) ?? NOBODY;
+    return [...below, ...(this.occ.get(key + this.map.w * this.track.h) ?? NOBODY)];
   }
   private rebuildOccupancy() {
     this.occ.clear();

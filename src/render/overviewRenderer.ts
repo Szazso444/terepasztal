@@ -140,7 +140,8 @@ export interface OverviewLandmark {
   y: number;
 }
 export interface OverviewSource {
-  trackTiles(): Iterable<{ x: number; y: number; links: [number, number][] }>;
+  /** the track; `over`: its first line passes over the second */
+  trackTiles(): Iterable<{ x: number; y: number; links: [number, number][]; over?: boolean }>;
   /** a number that moves when the track does, so the lines are drawn again only then */
   trackVersion(): number;
   stations(): OverviewStation[];
@@ -442,6 +443,21 @@ export class OverviewRenderer {
         }
       }
       if (tiles.length) g.stroke({ color, width, alpha, cap: 'round', join: 'round' });
+    }
+    // where one line passes over another the map breaks the lower one
+    const over = tiles.filter((t) => t.over && t.links.length > 1);
+    if (!over.length) return;
+    for (const [color, width] of [
+      [SKIN.dark, this.wide(RAIL_LINE.casing) * 1.6],
+      [SKIN.paper, this.wide(RAIL_LINE.core)],
+    ] as const) {
+      for (const t of over) {
+        const [a, b] = t.links[0],
+          pa = this.places.rail(t.x + EDGE[a][0], t.y + EDGE[a][1]),
+          pb = this.places.rail(t.x + EDGE[b][0], t.y + EDGE[b][1]);
+        this.trackCore.moveTo(pa.x, pa.y).lineTo(pb.x, pb.y);
+      }
+      this.trackCore.stroke({ color, width, cap: 'butt' });
     }
   }
   /** The way of the train under the pointer, its next leg brightest. */

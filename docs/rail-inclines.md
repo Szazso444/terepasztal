@@ -60,6 +60,18 @@ crossing or station must stay level, so `rampReach` reports it and the raise is 
 laying such a piece where a ramp climbs. A road on a bridge has no ramps and keeps the bridge at
 its banks' height, and no road goes on a raised deck.
 
+## The guideway's hump
+
+Where the Maglev Guideway crosses a rail line, its bed rises over it (`src/world/overpass.ts`,
+derived from the pieces and the ground, never saved). The rise is added to the line's own
+profile: `OVERPASS_LEVELS` at the crossing and one smooth S to the ground each side, six tiles
+long (`rampShare` in `src/world/clearance.ts`), so that a long rigid car neither sinks into the
+beam nor floats over it. Crossings with fewer than thirteen tiles between their middles share a
+hump. The bed of a tile the rise is on carries `hump`, which `railLevel` reads, and `raised`; the
+rail line under the crossing keeps its own bed as `cross`. Without six plain straights a side (or
+the line's end) the crossing stays on the level. The heights every pass-over is judged by stand
+in `clearance.ts`.
+
 ## Tile types along a line
 
 | Type                                    | Where                                                 | Rail                                               |

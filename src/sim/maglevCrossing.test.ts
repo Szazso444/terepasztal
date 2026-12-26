@@ -184,8 +184,11 @@ describe('building the crossing', () => {
 
 const loco = (id: string) => content.locomotives.find((d) => d.id === id)!;
 
-/** A rail train and a maglev set making for the crossing at (20,20) from `a` and `b` tiles off. */
-function meet(rail: TrackClass, a: number, b: number) {
+/**
+ * A rail train and a maglev set making for the crossing at (20,20) from `a` and `b` tiles off.
+ * With `level`, a second guideway across the line two tiles short of it leaves no room to rise.
+ */
+function meet(rail: TrackClass, a: number, b: number, level = false) {
   const { map, track, builder } = builderWorld();
   for (let i = 2; i <= 37; i++) {
     if (i === 20) continue;
@@ -193,6 +196,7 @@ function meet(rail: TrackClass, a: number, b: number) {
     track.place(20, i, 'straight', 0, 'maglev');
   }
   track.place(20, 20, 'crossing', 0, 'maglev', rail);
+  if (level) track.place(20, 18, 'crossing', 0, 'maglev', 'maglev');
   const fleet = new Fleet(track, builder, map, new Inventory(), new Economy());
   const make = (def: string, uid: number, x: number, y: number, entry: Dir) => {
     const t = new Train([{ uid, def: loco(def), level: 0 }], def, uid);
@@ -218,23 +222,17 @@ function meet(rail: TrackClass, a: number, b: number) {
 }
 
 describe('two trains at the crossing', () => {
-  it('has a section to itself', () => {
-    const { fleet } = meet('branch', 8, 8);
-    fleet.traffic.rebuildSections();
-    expect(fleet.traffic.sectionOf(20, 20)).toBeLessThan(0);
-  });
-
-  // 3.5 s alone: each case drives two trains for up to 90 game seconds
-  it('never has both on it, and both get over, from any pair of distances', () => {
+  const trial = (level: boolean) => {
     let waited = 0;
     forAll(
       (rng: Rng) => ({
         rail: RAILS[rng.int(0, RAILS.length - 1)],
         a: rng.int(2, 14),
-        b: rng.int(2, 14),
+        // on the level the set starts short of the second guideway as well
+        b: rng.int(level ? 5 : 2, 14),
       }),
       ({ rail, a, b }) => {
-        const { fleet, trains } = meet(rail, a, b);
+        const { fleet, trains } = meet(rail, a, b, level);
         const through = new Set<number>();
         for (let tick = 0; tick < 1800 && through.size < 2; tick++) {
           fleet.tick(0.05, tick / 20);
@@ -251,11 +249,23 @@ describe('two trains at the crossing', () => {
         seeds: Array.from({ length: 24 }, (_, i) => i + 1),
         shrink: function* (c) {
           for (const a of shrinkInt(c.a, 2)) yield { ...c, a };
-          for (const b of shrinkInt(c.b, 2)) yield { ...c, b };
+          for (const b of shrinkInt(c.b, level ? 5 : 2)) yield { ...c, b };
         },
       },
     );
+    return waited;
+  };
+
+  // each case drives two trains for up to 90 game seconds
+  it('never wait where the guideway has risen over the railway', () => {
+    expect(trial(false)).toBe(0);
+  }, 70_000);
+
+  it('never have both on it where it stays on the level, and both get over', () => {
+    const { fleet } = meet('branch', 8, 8, true);
+    fleet.traffic.rebuildSections();
+    expect(fleet.traffic.sectionOf(20, 20)).toBeLessThan(0);
     // some pairs met there, so it was the crossing's section that kept them apart
-    expect(waited).toBeGreaterThan(0);
+    expect(trial(true)).toBeGreaterThan(0);
   }, 70_000);
 });

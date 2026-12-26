@@ -265,7 +265,7 @@ export class Traffic {
   }
   /** The key train `t` claims tile (x, y) by (`Train.tileKey`). */
   private keyOf(t: Train, x: number, y: number) {
-    return t.pod ? t.tileKey(x, y, this.track.w) : this.key(x, y);
+    return t.upperLine ? t.tileKey(x, y, this.track.w) : this.key(x, y);
   }
 
   // ------------------------------------------------------------------ sections
@@ -450,7 +450,7 @@ export class Traffic {
     trains: Train[],
     now: number,
   ) {
-    if (t.pod) t.layOn(this.track);
+    if (t.upperLine) t.layOn(this.track);
     const tiles = new Set(path.map((p) => this.keyOf(t, p.x, p.y)));
     for (const other of trains)
       if (other.id !== t.id && this.carTiles(other).some((key) => tiles.has(key))) return false;
@@ -552,7 +552,7 @@ export class Traffic {
       let slot = slots.get(t.id);
       if (!slot) slots.set(t.id, (slot = new TrainSlot()));
       slot.train = t;
-      if (t.pod) t.layOn(this.track);
+      if (t.upperLine) t.layOn(this.track);
       slot.path = t.pathAhead();
       slot.stamp = tick;
     }

@@ -96,7 +96,7 @@ import { siteWaitsLine } from './ui/upgradeView';
 import { tileTip, type TileSnapshot } from './ui/tileTooltip';
 import { STR, language, setLanguage, retranslate, type Language } from './strings';
 import { content, sourceContent, landmarkDef } from './data/content';
-import { TrackGraph, liftLegacyTrack } from './world/track';
+import { portClass, TrackGraph, liftLegacyTrack } from './world/track';
 import { Builder } from './sim/build';
 import { stateOf, wearsAtAll } from './sim/wear';
 import { Economy } from './sim/economy';
@@ -1806,7 +1806,7 @@ export class Game implements UiHost {
       this.atlas,
       this.world.overlay,
       (x, y) => this.world.surfacePoint(x, y),
-      (x, y) => this.world.railAt(x, y).dz,
+      (x, y, upper) => this.world.railAt(x, y, upper).dz,
     );
     this.groundLights = new GroundLights(
       this.atlas,
@@ -1904,6 +1904,17 @@ export class Game implements UiHost {
           : null;
       },
     }));
+    // a guideway stops where it has a port and neither guideway nor its depot is beyond
+    this.world.guidewayEnds = (x, y) => {
+      const piece = this.track.get(x, y);
+      if (!carriesBeam(piece)) return [];
+      return [...new Set(piece!.links.flat())].filter(
+        (d) =>
+          portClass(piece!, d) === 'maglev' &&
+          !this.track.connected(x, y, d) &&
+          !this.builder.stationAt(x + DIR_DX[d], y + DIR_DY[d])?.def.depot,
+      );
+    };
     // no telegraph pole stands beside a wired line
     this.world.wired = (x, y) => {
       const kind = this.catenary.supplyAt(x, y);
@@ -1913,7 +1924,7 @@ export class Game implements UiHost {
       this.overhead.ghost(this.world.overlay, kind === 'third_rail' ? [] : tiles, kind);
     // a train on a beam line rides the beam's top, its skirts down the sides
     this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
-      const rail = this.world.railAt(x, y);
+      const rail = this.world.railAt(x, y, this.trainRenderer?.onGuideway);
       return this.trainRenderer?.onGuideway &&
         carriesBeam(this.track.get(Math.round(x), Math.round(y)))
         ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX }
@@ -2417,10 +2428,15 @@ export class Game implements UiHost {
       (x, y) => !!this.builder.bridgeAt(x, y),
       this.builder.underground,
       (x, y) => this.builder.bridgeAt(x, y)?.deck,
+      this.builder.overpasses(),
     );
     this.fleet.railBeds = beds;
     this.overhead?.refresh();
-    if (this.world.setRailBeds(beds)) this.refreshBridges();
+    if (this.world.setRailBeds(beds)) {
+      this.refreshBridges();
+      // the wires over a guideway hang by how high it stands
+      this.postsStale = true;
+    }
   }
   /**
    * A raise or lower, or the undo or redo of one: the ground is painted again where it moved and on
@@ -2745,7 +2761,7 @@ export class Game implements UiHost {
         pic.dy + off.y,
         dx,
       );
-      this.world.stretchStructure(id, pole ? this.powerLines.stretch(d.x, d.y) : 1);
+      this.world.stretchStructure(id, this.powerLines.stretch(d.x, d.y));
     }
     this.overhead?.refresh();
   }
@@ -2902,6 +2918,8 @@ export class Game implements UiHost {
       if (this.stationPanel.station === s) this.stationPanel.render();
     }
     if (s.def.jetty) this.world.setHarbours(harboursOf(this.builder.stations));
+    // a station gone may leave a guideway room to rise
+    this.railsDirty = true;
     this.towns?.refresh();
   }
   /** A save from another format version was loaded: say which and what was defaulted. */
@@ -3249,9 +3267,14 @@ export class Game implements UiHost {
     return rows;
   }
   private trackTilesForOverview() {
-    const out: { x: number; y: number; links: [number, number][] }[] = [];
+    const out: { x: number; y: number; links: [number, number][]; over: boolean }[] = [];
     for (const t of this.track.tiles())
-      out.push({ x: t.x, y: t.y, links: t.piece.links as [number, number][] });
+      out.push({
+        x: t.x,
+        y: t.y,
+        links: t.piece.links as [number, number][],
+        over: this.track.overpass(t.x, t.y),
+      });
     return out;
   }
 

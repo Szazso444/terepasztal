@@ -26,6 +26,8 @@ import { pitchOnRail, LEVEL_GROUND, type Ground } from './slope';
 import { PhaseCounter, WheelRolls, phaseIndex, phaseKey } from './runningGear';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { layerTubes, type HyperTubes } from './hyperTube';
+import { layerBeams, type RaisedBeams } from './raisedBeam';
+import { seatRigid } from './rigidSeat';
 import { TUBE_FLOOR_PX } from '../art/tubeArt';
 import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
 import { spriteFacing, snapTrainPixel } from './spriteFacing';
@@ -147,7 +149,7 @@ export class TrainRenderer {
   onGuideway = false;
   /** The train being drawn is a pod in the Hyperloop Tube, high over the ground. */
   private onTube = false;
-  /** The depth of the pod body being drawn, inside its tube; null for any other vehicle. */
+  /** The depth of the body being drawn in its tube or on its beam; null for one on the ground. */
   private podZ: number | null = null;
   /** How much of its shadow each body part throws now: it comes and goes softly at a portal. */
   private shade = new WeakMap<Container, number>();
@@ -182,6 +184,8 @@ export class TrainRenderer {
   private readonly portals: TunnelPortals | undefined;
   /** The tubes in the layer, which the pods ride in. */
   private readonly tubes: HyperTubes | undefined;
+  /** The raised guideway in the layer, which the maglevs ride on. */
+  private readonly beams: RaisedBeams | undefined;
   private hoverSince = 0;
   private clock = 0;
   /** wheel-phase frames per still frame, and each train's wheel roll (`runningGear.ts`) */
@@ -204,6 +208,7 @@ export class TrainRenderer {
     this.phases = new PhaseCounter(atlas);
     this.portals = layerPortals.get(layer);
     this.tubes = layerTubes.get(layer);
+    this.beams = layerBeams.get(layer);
     layer.on('destroyed', () => this.surfaces.destroy());
   }
 
@@ -481,6 +486,13 @@ export class TrainRenderer {
     y: number,
   ): Ground {
     const n = seg.bogies.length;
+    // one that floats stands on no bogies: it lies along what it rides as well as a rigid body can
+    if (this.onGuideway || this.onTube) {
+      const angle = prev ? lerpAngle(prev.angle, seg.angle, alpha) : seg.angle;
+      const track = this.trackAt,
+        on = track ? (px: number, py: number) => track(Math.round(px), Math.round(py)) : undefined;
+      return seatRigid(this.ground.bind(this), x, y, angle, seg.L / 2, on);
+    }
     if (n < 2) return this.ground(x, y);
     const first = seg.bogies[0],
       last = seg.bogies[n - 1],
@@ -680,11 +692,10 @@ export class TrainRenderer {
     this.shadows.add(bodies, lifts);
   }
 
-  /** The depth of a pod's body inside its tube (`HyperTubes.ride`); null for any other vehicle. */
+  /** The depth of a body inside its tube or on its beam (`ride`); null for any other vehicle. */
   private rideDepth(x: number, y: number, angle: number, half: number) {
-    if (!this.onTube) return null;
-    const own = depthKey(x, y, 15);
-    return this.tubes?.ride(x, y, angle, half, own) ?? own;
+    const under = this.onTube ? this.tubes : this.onGuideway ? this.beams : undefined;
+    return under?.ride(x, y, angle, half, depthKey(x, y, 15)) ?? null;
   }
 
   /** Draw vehicle `i` of a train, one without a rendered model. */

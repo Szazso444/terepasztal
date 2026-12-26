@@ -1,0 +1,335 @@
+// Every line that passes over another has room, or the builder refuses: the audit of each pair on
+// each ground, and random building held to the one rule (src/world/clearance.ts).
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Dir } from '../engine/iso';
+import { NO_LEVEL, levelAt } from '../world/elevation';
+import { Terrain } from '../world/tiles';
+import { railLevel, railProfile, type RailBed } from '../world/railProfile';
+import { TRACK_ITEMS, TrackGraph, type TrackClass, type TrackItem } from '../world/track';
+import { clearance, OVERPASS_LEVELS, type UpperLine } from '../world/clearance';
+import { SEEDS, forAll } from '../testing/property';
+import { simWorld, station, type SimWorld } from '../testing/simWorld';
+import { STR } from '../strings';
+import { rules, DEFAULT_RULES } from './rules';
+
+vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
+
+beforeEach(() => Object.assign(rules, DEFAULT_RULES));
+
+const SIZE = 48;
+/** The upper line runs along this row, the lower down this column. */
+const ROW = 20;
+const COL = 20;
+const RAILS: TrackClass[] = ['narrow', 'branch', 'main', 'trunk'];
+const UPPERS: UpperLine[] = ['maglev', 'hyperloop'];
+const straight = (cls: TrackClass): TrackItem => ({ kind: 'straight', cls });
+const crossing = (cls: TrackClass, cls2: TrackClass): TrackItem => ({
+  kind: 'crossing',
+  cls,
+  cls2,
+});
+
+/** Flat grass, everything open and free. */
+function world(): SimWorld {
+  const w = simWorld({ terrain: 'grass', size: SIZE });
+  w.builder.free = true;
+  w.map.groundLevel = new Uint8Array(SIZE * SIZE).fill(NO_LEVEL);
+  return w;
+}
+/** The ground of every tile `at` picks stands `level` high. */
+function ground(w: SimWorld, level: number, at: (x: number, y: number) => boolean) {
+  for (let y = 2; y < SIZE - 2; y++)
+    for (let x = 2; x < SIZE - 2; x++) if (at(x, y)) w.map.groundLevel![y * SIZE + x] = level;
+}
+function put(w: SimWorld, x: number, y: number, item: TrackItem, rot: number) {
+  const c = w.builder.checkTrack(x, y, item, rot);
+  if (!c.ok || !w.builder.placeTrack(x, y, item, rot))
+    throw new Error(`${item.kind} ${item.cls} at ${x},${y}: ${c.reason}`);
+}
+function run(w: SimWorld, cls: TrackClass, x: number, from: number, to: number) {
+  for (let y = from; y <= to; y++) put(w, x, y, straight(cls), 0);
+}
+function along(w: SimWorld, cls: TrackClass, y: number, from: number, to: number) {
+  for (let x = from; x <= to; x++) if (x !== COL) put(w, x, y, straight(cls), 1);
+}
+/** A lower line down COL, the upper one along ROW, and the verdict on the piece where they meet. */
+function cross(upper: UpperLine, lower: TrackClass, w = world()) {
+  run(w, lower, COL, 8, 32);
+  along(w, upper, ROW, 8, 32);
+  const check = w.builder.checkTrack(COL, ROW, crossing(upper, lower), 1);
+  if (check.ok) put(w, COL, ROW, crossing(upper, lower), 1);
+  return { w, check };
+}
+function beds(w: SimWorld): Map<number, RailBed> {
+  return railProfile(
+    w.map,
+    w.track,
+    (x, y) => !!w.builder.bridgeAt(x, y),
+    w.builder.underground,
+    (x, y) => w.builder.bridgeAt(x, y)?.deck,
+    w.builder.overpasses(),
+  );
+}
+/** The room on the overpass at (x, y): the upper line's bed against the lower line's. */
+function room(w: SimWorld, all: Map<number, RailBed>, x: number, y: number) {
+  const piece = w.track.get(x, y)!,
+    bed = all.get(y * SIZE + x),
+    upperAlongX = piece.links[0][0] === Dir.E || piece.links[0][0] === Dir.W,
+    of = (alongX: boolean) => {
+      const one = bed && ((bed.axis === 'x') === alongX ? bed : bed.cross);
+      return one ? railLevel(one, alongX ? x : y) : levelAt(w.map, x, y);
+    };
+  return clearance(piece.cls as UpperLine, of(upperAlongX), piece.cls2!, of(!upperAlongX));
+}
+
+describe('each pair on flat ground', () => {
+  it.each(UPPERS)('%s over each rail line: there is room, and neither waits', (upper) => {
+    for (const lower of RAILS) {
+      const { w, check } = cross(upper, lower);
+      expect(check.reason, lower).toBeUndefined();
+      expect(w.track.overpass(COL, ROW), lower).toBe(true);
+      expect(room(w, beds(w), COL, ROW), lower).toBeGreaterThan(0);
+    }
+  });
+
+  it('the tube over a guideway on the ground: there is room', () => {
+    const { w, check } = cross('hyperloop', 'maglev');
+    expect(check.ok).toBe(true);
+    expect(w.track.overpass(COL, ROW)).toBe(true);
+    expect(room(w, beds(w), COL, ROW)).toBeGreaterThan(0);
+  });
+
+  it('two guideways cross on the level, as two lines of a kind do, and wait', () => {
+    const { w, check } = cross('maglev', 'maglev');
+    expect(check.ok).toBe(true);
+    expect(w.track.overpass(COL, ROW)).toBe(false);
+  });
+
+  it('a road: under the tube, not under or over the guideway', () => {
+    const w = world();
+    expect(w.builder.placeRoad(10, 10)).toBe(true);
+    expect(w.builder.checkTrack(10, 10, straight('hyperloop'), 1).ok).toBe(true);
+    expect(w.builder.checkTrack(10, 10, straight('maglev'), 1).ok).toBe(false);
+  });
+
+  it('water: the tube stands in it, the guideway wants a bridge and does not rise on one', () => {
+    const w = world();
+    w.map.terrain[10 * SIZE + 10] = Terrain.Water;
+    expect(w.builder.checkTrack(10, 10, straight('hyperloop'), 1).ok).toBe(true);
+    expect(w.builder.checkTrack(10, 10, straight('maglev'), 1).reason).toBe(STR.build.needBridge);
+    w.map.terrain[ROW * SIZE + COL] = Terrain.Water;
+    expect(w.builder.placeBuilding(COL, ROW, 'bridge_stone')).not.toBeNull();
+    const { check } = cross('maglev', 'branch', w);
+    expect(check.reason).toBe(STR.build.crossBridge);
+  });
+
+  it('a house: neither line goes through one', () => {
+    const w = world();
+    expect(w.builder.placeDecor(10, 10, 'townhouse', 0)).toBeTruthy();
+    for (const cls of UPPERS)
+      expect(w.builder.checkTrack(10, 10, straight(cls), 1).reason).toBe(STR.build.occupied);
+  });
+
+  it('poles: none under a line that passes overhead; wires clear a raised guideway', () => {
+    for (const upper of UPPERS) {
+      const { w } = cross(upper, 'branch');
+      expect(w.builder.canPlaceDecor(COL, ROW, 'power_line'), upper).toBe(STR.build.poleUnder);
+      // a span over the line two tiles off the crossing, between poles on level ground
+      expect(w.builder.placeDecor(COL + 2, ROW - 1, 'power_line', 0), upper).toBeTruthy();
+      expect(w.builder.canPlaceDecor(COL + 2, ROW + 1, 'power_line'), upper).toBeNull();
+    }
+  });
+
+  it('wires: refused where the ground under the raised guideway stands above the poles', () => {
+    const w = world();
+    ground(w, 1, (_x, y) => y >= ROW && y <= ROW);
+    ground(w, 1, (x, y) => x === COL && y > 7 && y < 33);
+    cross('maglev', 'branch', w);
+    expect(w.builder.placeDecor(COL + 1, ROW - 1, 'power_line', 0)).toBeTruthy();
+    expect(w.builder.canPlaceDecor(COL + 1, ROW + 1, 'power_line')).toBe(STR.build.wiresTooLow);
+  });
+});
+
+describe('on a slope, a bridge, beside a tunnel', () => {
+  it.each(UPPERS)('%s over a rail line on a slope along either line keeps its room', (upper) => {
+    for (const slope of [
+      (x: number) => x >= COL + 3,
+      (_x: number, y: number) => y >= ROW + 3,
+      (x: number) => x <= COL - 2,
+    ]) {
+      const w = world();
+      ground(w, 1, slope);
+      const { check } = cross(upper, 'branch', w);
+      expect(check.reason).toBeUndefined();
+      expect(room(w, beds(w), COL, ROW)).toBeGreaterThan(0);
+    }
+  });
+
+  it('a bridge is not raised in the ramps of a guideway, nor under the tube', () => {
+    // a platform under the guideway three tiles off the crossing
+    const w = world();
+    w.map.terrain[ROW * SIZE + COL + 3] = Terrain.Water;
+    expect(w.builder.placeBuilding(COL + 3, ROW, 'bridge_stone')).not.toBeNull();
+    expect(cross('maglev', 'branch', w).check.ok).toBe(true);
+    expect(w.builder.checkRaise(COL + 3, ROW).reason).toBe(STR.build.intoRamp);
+    // and one under the crossing of the tube and a rail line
+    const t = world();
+    t.map.terrain[ROW * SIZE + COL] = Terrain.Water;
+    expect(t.builder.placeBuilding(COL, ROW, 'bridge_stone')).not.toBeNull();
+    expect(cross('hyperloop', 'branch', t).check.ok).toBe(true);
+    expect(t.builder.checkRaise(COL, ROW).ok).toBe(false);
+  });
+
+  it('over a rail line that climbs to a raised bridge nothing passes', () => {
+    for (const upper of UPPERS) {
+      const w = world();
+      w.map.terrain[(ROW + 2) * SIZE + COL] = Terrain.Water;
+      expect(w.builder.placeBuilding(COL, ROW + 2, 'bridge_stone')).not.toBeNull();
+      run(w, 'branch', COL, 8, 32);
+      expect(w.builder.raiseSpan(COL, ROW + 2)).toBe(true);
+      expect(w.builder.raiseSpan(COL, ROW + 2)).toBe(true);
+      along(w, upper, ROW, 8, 32);
+      expect(w.builder.checkTrack(COL, ROW + 1, crossing(upper, 'branch'), 1).ok).toBe(false);
+    }
+  });
+
+  it('beside a tunnel mouth: the tube passes, the guideway has no room to come down', () => {
+    for (const upper of UPPERS) {
+      const w = world();
+      w.builder.underground.cut(COL + 3, ROW, 0);
+      run(w, 'branch', COL, 8, 32);
+      along(w, upper, ROW, 8, 32);
+      const check = w.builder.checkTrack(COL, ROW, crossing(upper, 'branch'), 1);
+      expect(check.ok, `${upper} ${check.reason}`).toBe(upper === 'hyperloop');
+      if (upper === 'maglev') expect(check.reason).toBe(STR.build.noRampRoom);
+    }
+  });
+});
+
+describe('two and three lines', () => {
+  it('a guideway stays up over two rail lines close together', () => {
+    const { w } = cross('maglev', 'branch');
+    run(w, 'main', COL + 5, 8, ROW - 1);
+    run(w, 'main', COL + 5, ROW + 1, 32);
+    put(w, COL + 5, ROW, crossing('maglev', 'main'), 1);
+    const all = beds(w);
+    for (let x = COL; x <= COL + 5; x++)
+      expect(railLevel(all.get(ROW * SIZE + x)!, x), `${x}`).toBe(OVERPASS_LEVELS);
+    for (const x of [COL, COL + 5]) expect(room(w, all, x, ROW)).toBeGreaterThan(0);
+  });
+
+  it('the tube crosses a guideway on the ground, not in its hump or its ramps', () => {
+    for (let d = 1; d <= 9; d++) {
+      const { w } = cross('maglev', 'branch');
+      run(w, 'hyperloop', COL + d, 12, ROW - 1);
+      const check = w.builder.checkTrack(COL + d, ROW, crossing('hyperloop', 'maglev'), 0);
+      expect(check.ok, `${d} off: ${check.reason}`).toBe(d > 6);
+      if (d <= 6) expect(check.reason).toBe(STR.build.tubeTooLow);
+    }
+  });
+
+  it('no guideway rises where the tube already crosses it within its ramps', () => {
+    const w = world();
+    run(w, 'hyperloop', COL + 4, 8, ROW - 1);
+    along(w, 'maglev', ROW, 8, 32);
+    put(w, COL + 4, ROW, crossing('hyperloop', 'maglev'), 0);
+    run(w, 'branch', COL, 8, ROW - 1);
+    expect(w.builder.checkTrack(COL, ROW, crossing('maglev', 'branch'), 1).reason).toBe(
+      STR.build.noRampRoom,
+    );
+  });
+});
+
+describe('new work at a standing overpass', () => {
+  it('leaves its ramps plain: no curve or crossing goes in', () => {
+    const { w } = cross('maglev', 'branch');
+    for (let x = COL + 3; x <= 32; x++) w.builder.removeTrack(x, ROW);
+    // every curve that would take the line on from the third tile of the ramp
+    let tried = 0;
+    for (let rot = 0; rot < 4; rot++)
+      for (let y = ROW - 4; y <= ROW; y++)
+        for (let x = COL - 1; x <= COL + 3; x++) {
+          const probe = new TrackGraph(SIZE, SIZE);
+          probe.place(x, y, 'curve', rot, 'maglev');
+          if (!probe.get(COL + 3, ROW)?.links.some((l) => l.includes(Dir.W))) continue;
+          tried++;
+          expect(w.builder.checkTrack(x, y, { kind: 'curve', cls: 'maglev' }, rot).ok).toBe(false);
+        }
+    expect(tried).toBeGreaterThan(0);
+    // the line may end in the ramp, and goes on only straight
+    expect(w.builder.checkTrack(COL + 3, ROW, straight('maglev'), 1).ok).toBe(true);
+    expect(w.builder.checkTrack(COL + 3, ROW, crossing('maglev', 'maglev'), 1).reason).toBe(
+      STR.build.intoRamp,
+    );
+  });
+
+  it('no guideway rises where a depot stands on its ramp', () => {
+    const w = world();
+    station(w, 'maglev_depot', COL + 3, ROW);
+    run(w, 'branch', COL, 8, ROW - 1);
+    along(w, 'maglev', ROW, 8, 32);
+    expect(w.builder.checkTrack(COL, ROW, crossing('maglev', 'branch'), 1).reason).toBe(
+      STR.build.noRampRoom,
+    );
+  });
+
+  it('a crossing without room loads, stays on the level and takes its turn', () => {
+    const w = world();
+    // as a save holds it: a second guideway two tiles off leaves no ramp
+    w.track.place(COL, ROW, 'crossing', 1, 'maglev', 'branch');
+    w.track.place(COL + 2, ROW, 'crossing', 1, 'maglev', 'maglev');
+    w.track.place(COL - 1, ROW, 'straight', 1, 'maglev');
+    w.track.place(COL + 1, ROW, 'straight', 1, 'maglev');
+    expect(w.track.overpass(COL, ROW)).toBe(false);
+    expect(beds(w).get(ROW * SIZE + COL)!.raised).toBeUndefined();
+  });
+});
+
+describe('random legal building', () => {
+  const ITEMS = TRACK_ITEMS.filter((i) => ['maglev', 'hyperloop', 'branch'].includes(i.cls));
+  it('never leaves a line passing over another without room', () => {
+    let seen = 0;
+    forAll(
+      (rng) => ({
+        ground: Array.from({ length: rng.int(0, 3) }, () => [rng.int(4, 26), rng.int(4, 26)]),
+        water: Array.from({ length: rng.int(0, 3) }, () => [rng.int(4, 26), rng.int(4, 26)]),
+        ops: Array.from({ length: rng.int(20, 60) }, () => ({
+          x: rng.int(6, 24),
+          y: rng.int(6, 24),
+          item: rng.pick(ITEMS),
+          rot: rng.int(0, 1),
+          length: rng.int(1, 14),
+          raise: rng.chance(0.15),
+        })),
+      }),
+      (c) => {
+        const w = world();
+        for (const [gx, gy] of c.ground) ground(w, 1, (x, y) => x >= gx && y >= gy);
+        for (const [x, y] of c.water) {
+          w.map.terrain[y * SIZE + x] = Terrain.Water;
+          w.builder.placeBuilding(x, y, 'bridge_stone');
+        }
+        for (const o of c.ops) {
+          if (o.raise) {
+            w.builder.raiseSpan(o.x, o.y);
+            continue;
+          }
+          const straightRun = o.item.kind === 'straight';
+          for (let i = 0; i < (straightRun ? o.length : 1); i++)
+            w.builder.placeTrack(o.x + (o.rot ? i : 0), o.y + (o.rot ? 0 : i), o.item, o.rot);
+        }
+        const all = beds(w);
+        for (const t of [...w.track.tiles()]) {
+          if (!w.track.overpass(t.x, t.y)) continue;
+          seen++;
+          expect(
+            room(w, all, t.x, t.y),
+            `${t.x},${t.y} ${JSON.stringify(w.track.get(t.x, t.y))} ${JSON.stringify(all.get(t.y * SIZE + t.x))} at ${levelAt(w.map, t.x, t.y)} ${!!w.builder.bridgeAt(t.x, t.y)}`,
+          ).toBeGreaterThan(0);
+        }
+      },
+      { seeds: SEEDS.slice(0, 40) },
+    );
+    expect(seen).toBeGreaterThan(5);
+  }, 60_000);
+});

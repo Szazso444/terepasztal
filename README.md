@@ -112,7 +112,8 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   narrow. **Branch**, **Main** and **Trunk Line** make up the standard network (curve and switch
   footprints 2×2, 3×3, 4×4) and are built from the Steam, Diesel and Electric Age; track upgrades
   one line at a time (`U`, `Shift+U`). **Maglev Guideway** (Magnetic Age) and **Hyperloop Tube**
-  (Hyper Age) are networks of their own. Cost multipliers run 0.6, 1, 1.5, 2.5, 4
+  (Hyper Age) are networks of their own. Where the guideway crosses a railway it rises over it, and the tube
+  passes over everything on its pylons, so lines of different kinds never wait for each other. Cost multipliers run 0.6, 1, 1.5, 2.5, 4
   and 4 (`LINES` in `src/world/track.ts`). Every footprint, radius and cost derives from the
   line's number `n`.
 - **Hyperloop** (Hyper Age): the tube stands on high pylons and runs straight only. It passes over

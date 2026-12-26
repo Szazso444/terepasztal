@@ -477,6 +477,8 @@ export class TrackGraph {
    * The builder answers from the ground: both must lie at one height.
    */
   mayJoin: (a: { x: number; y: number }, b: { x: number; y: number }) => boolean = () => true;
+  /** Has the guideway risen over the railway at this crossing? The builder answers. */
+  lifts: (x: number, y: number) => boolean = () => false;
   constructor(
     readonly w: number,
     readonly h: number,
@@ -510,12 +512,14 @@ export class TrackGraph {
     return x >= 0 && y >= 0 && x < this.w && y < this.h;
   }
   /**
-   * Does the tube pass over another line on this tile? The two are on levels of their own: what
+   * Does one line pass over the other on this tile? The two are on levels of their own: what
    * runs on the one never meets what runs on the other.
    */
   overpass(x: number, y: number) {
     const p = this.get(x, y);
-    return p?.kind === 'crossing' && p.cls === 'hyperloop';
+    if (p?.kind !== 'crossing') return false;
+    // the upper line is the first: the tube passes over all, the guideway where it has risen
+    return p.cls === 'hyperloop' || (p.cls === 'maglev' && this.lifts(x, y));
   }
   /**
    * Place a piece with its anchor at (x,y). Multi-tile pieces write every member tile; the
