@@ -2402,6 +2402,7 @@ export class WorldRenderer {
     this.refreshSummits();
     this.propTint = props;
     this.banks.setTint(props);
+    this.banks.setWinter(season === 'winter');
     this.dressing.setTint(ground, props);
     this.snowy = snow > 0;
     if (this.snowy && !this.trackTurns) {

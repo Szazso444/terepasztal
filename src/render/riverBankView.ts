@@ -141,6 +141,9 @@ const BURNS: Readonly<
 /** What of a land's own things stays in the far view. */
 const FAR_LAND =
   /^land_mesa\/(hoodoo|towers|scrub|juniper|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|adit|rock_tower|stand|saguaro|twisted|bleached)/;
+/** Pictures of the winter alone, and the seconds the season takes to come over them, and a little more. */
+const WINTERS = /^land_mesa\/frost_/,
+  MELTS = 8;
 /** A flame's light sinks by up to this share as it flickers, and how fast. */
 const FLICKER = 0.24;
 /** How bright the two are at deep night. */
@@ -173,6 +176,9 @@ export class RiverBanks {
   /** Changes when `standing` does. */
   standingVersion = 0;
   private stands = false;
+  /** seconds the winter's own pictures are still drawn: a clear picture costs as much as a painted one */
+  private snowLeft = 0;
+  private winter = false;
   /** the windpumps' wheels, by the towers they are on */
   private readonly wheels = new Set<WindWheel>();
   /** the player asked for less motion */
@@ -390,6 +396,7 @@ export class RiverBanks {
       body.zIndex = depthKey(piece.x, piece.y, 10);
       body.tint = mixTint(own, host.tint());
       body.alpha = piece.shows ?? 1;
+      if (WINTERS.test(id)) body.renderable = this.winter || this.snowLeft > 0;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
     if (body) host.sway?.(body, id, key);
@@ -475,6 +482,18 @@ export class RiverBanks {
     this.spray.setTint(tint);
   }
 
+  /** Snow that is there in winter alone (seasonCoat.ts) is drawn then, and while it melts. */
+  setWinter(winter: boolean) {
+    if (winter === this.winter) return;
+    this.winter = winter;
+    this.snowLeft = MELTS;
+    if (winter) this.showSnow(true);
+  }
+  private showSnow(on: boolean) {
+    for (const list of this.tiles.values())
+      for (const p of list) if (p.body && WINTERS.test(p.id)) p.body.renderable = on;
+  }
+
   /** 0 by day to 1 at deep night: the boats' lanterns and the fires on the islands. */
   setNight(night: number) {
     this.floaters.setNight(night);
@@ -512,6 +531,7 @@ export class RiverBanks {
       const { w } = this.host.map;
       for (const i of [...this.tiles.keys()]) this.build(i % w, Math.floor(i / w));
     }
+    if (!this.winter && this.snowLeft > 0 && (this.snowLeft -= dt) <= 0) this.showSnow(false);
     this.makeRoom();
     this.listStanding();
     this.spray.update(moving ? dt : 0, near && moving ? view : null);
