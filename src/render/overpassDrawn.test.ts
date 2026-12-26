@@ -18,7 +18,7 @@ import { railProfile } from '../world/railProfile';
 import { Terrain } from '../world/tiles';
 import { TrackGraph, type TrackClass } from '../world/track';
 import { broughtDown, CARRIER_LOW_M, M_PX, planOverhead, TILE_M, WIRE_M } from './overheadPlan';
-import { PowerLines } from './powerLines';
+import { PowerLines, wireAt } from './powerLines';
 import { bedBelow } from './raisedRail';
 import { RaisedBeams, type BeamSite } from './raisedBeam';
 import { seatRigid } from './rigidSeat';
@@ -231,10 +231,17 @@ describe('a power line over a raised guideway', () => {
       const k = l.stretch(a.x, a.y);
       expect(k).toBeGreaterThan(1);
       expect(k).toBeLessThanOrEqual(PYLON_STRETCH);
-      expect(l.tautest(a, b), `${dx},${dy}`).toBeLessThanOrEqual(0.04);
-      const p = tileToWorld(2 * dx, 2 * dy),
-        wire = (k * 11) / TILE_M - (l.tautest(a, b) * Math.hypot(p.x, p.y)) / UP_TILE_PX;
-      expect(wire - roof, `${dx},${dy}`).toBeGreaterThanOrEqual(WIRE_ROOM - 1e-3);
+      for (const w of l.strung)
+        for (let i = 0; i <= 32; i++) {
+          const t = i / 32,
+            [x, y] = [0, 1].map((c) => {
+              const [p, q] = w.at.map((at) => (c ? at.y : at.x));
+              return p + (q - p) * t;
+            });
+          if (Math.round(x) !== AT || Math.round(y) !== ROW) continue;
+          const up = (tileToWorld(x, y).y - wireAt(w, t).y) / UP_TILE_PX;
+          expect(up - roof, `${dx},${dy}`).toBeGreaterThanOrEqual(WIRE_ROOM - 1e-3);
+        }
     }
   });
   it('stands on wooden poles as much taller as it takes', () => {
