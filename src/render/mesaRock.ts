@@ -26,6 +26,9 @@ import type { LandscapeMap } from './landscapeModel';
 
 type RGB = readonly [number, number, number];
 const SIDE: RGB = [172, 92, 62],
+  /** a hard pan's clay, and the face of a low ledge of the plain */
+  PAN: RGB = [214, 146, 104],
+  FACE: RGB = [142, 70, 46],
   DARK: RGB = [142, 62, 42],
   RUST: RGB = [172, 80, 50],
   RED: RGB = [190, 94, 58],
@@ -122,9 +125,9 @@ export class MesaRock {
   private heights = new Float32Array(0);
   /**
    * Slow noises over the chunk, `COARSE` points a tile, worked out where first asked for: how much
-   * sand lies on a top, and where the floor is cracked.
+   * sand lies on a top, where the floor is cracked, and how the plain steps down.
    */
-  private readonly slow = [new Float32Array(0), new Float32Array(0)];
+  private readonly slow = [new Float32Array(0), new Float32Array(0), new Float32Array(0)];
   private side = 0;
   /** heights a tile, and world px a step of the search along the camera's ray takes */
   private fine: number = FINE[0];
@@ -239,10 +242,14 @@ export class MesaRock {
     if (known >= 0) return known;
     const x = this.hx + this.map.originX + i / COARSE,
       y = this.hy + this.map.originY + j / COARSE;
-    return (this.slow[n][k] = n
-      ? surfaceNoise(x * 0.45, y * 0.45, 4121)
-      : surfaceNoise(x * 0.55 + 5.1, y * 0.55 - 2.7, 4111) * 0.6 +
-        surfaceNoise(x * 1.7, y * 1.7, 4113) * 0.28);
+    return (this.slow[n][k] =
+      n > 1
+        ? surfaceNoise(x * 0.17 + 3.3, y * 0.17 - 8.1, 4131) * 0.86 +
+          surfaceNoise(x * 1.1, y * 1.1, 4133) * 0.14
+        : n
+          ? surfaceNoise(x * 0.45, y * 0.45, 4121)
+          : surfaceNoise(x * 0.55 + 5.1, y * 0.55 - 2.7, 4111) * 0.6 +
+            surfaceNoise(x * 1.7, y * 1.7, 4113) * 0.28);
   }
   /** The surface at map point (x, y), in world px. */
   height(x: number, y: number) {
@@ -364,7 +371,7 @@ export class MesaRock {
       high = unit((z - 4) / 5);
     if (this.level(x, y)) {
       this.walls[p] = 0;
-      this.pale(wx, wy, color, red * high);
+      this.pale(x, y, z, color, red * high);
       const shade = LEVEL * this.behind(x, y, z);
       for (let c = 0; c < 3; c++) color[c] *= 1 + (LIT[c] - 1) * WARM_LEVEL;
       return shade;
@@ -402,19 +409,22 @@ export class MesaRock {
         insideOf(low + 1, a, b, c0, d0, u, v, wx, wy, worn, bends, q) +
           FORM.layers[0] * (1 - sharp) <
         (-FORM.slope / 2 - 0.02 * (1 - worn)) * (1 - sharp) - 0.2 * FORM.slope * sharp,
-      wall = ground ? 0 : unit((steep / TILE_SIDE_PX - 0.7) / 0.6);
+      wall = ground
+        ? 0
+        : unit((steep / TILE_SIDE_PX - 0.7) / 0.6) *
+          unit((redShare(relief, map.w, map.h, x, y) - 0.7) / 0.28);
     this.walls[p] = wall;
     let shade = levelLight(sun);
     if (ground) {
       const lies = unit((foot - 0.8 - 0.7 * skirtFrom(wx, wy)) / 8);
-      this.pale(wx, wy, color, red * high * (1 - lies));
+      this.pale(x, y, z, color, red * high * (1 - lies));
       for (let c = 0; c < 3; c++) color[c] += (DUST[c] - color[c]) * lies * 0.5;
       shade = 1;
       const near = unit((foot - 0.5) / 14);
       // the wall's own shade on its foot, deeper where the wall looks away from the sun
       shade *= 1 - near * (0.3 + 0.16 * Math.max(0, broadSide));
     } else if (wall < 1) {
-      this.pale(wx, wy, color, red * high);
+      this.pale(x, y, z, color, red * high);
       // a soft lighter lip, worn round: widest where the sun meets it
       const level = Math.max(1, Math.round(z / style.step)),
         far =
@@ -542,20 +552,68 @@ export class MesaRock {
    * The flat top of a form, as much as `share` says: pale stone, sand blown thin over it in soft
    * patches, and a net of cracks here and there.
    */
-  private pale(wx: number, wy: number, color: number[], share: number) {
+  private pale(x: number, y: number, z: number, color: number[], share: number) {
     if (share <= 0) return;
-    // the sand's own light and dark show by half; a stone and its shade keep theirs
-    const l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA - 1,
+    const { map, relief } = this,
+      { w, h } = map,
+      wx = x + map.originX,
+      wy = y + map.originY,
+      // the sand's own light and dark show by half; a stone and its shade keep theirs
+      l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA - 1,
       keep = unit((Math.abs(l) - 0.44) / 0.1),
-      lit = 1 + Math.max(-0.35, Math.min(0.22, l)) * 0.45,
-      [low, high] = this.strokes(wx, wy);
+      lit = 1 + Math.max(-0.3, Math.min(0.18, l)) * 0.55,
+      // how far in from the rim, and how near the foot of the next wall, from the land some tiles round
+      bends = bendsOf(relief, w, h),
+      level = Math.max(1, Math.round(z / relief.style.step)),
+      i = Math.max(0, Math.min(w - 2, Math.floor(x))),
+      j = Math.max(0, Math.min(h - 2, Math.floor(y))),
+      k = j * w + i,
+      u = x - i,
+      v = y - j,
+      at = (p: Float32Array) =>
+        (p[k] * (1 - u) + p[k + 1] * u) * (1 - v) + (p[k + w] * (1 - u) + p[k + w + 1] * u) * v,
+      slow = this.slowly(0, wx, wy) - 0.44,
+      deep = at(bends.of(level)) + slow * 0.16,
+      // the wind sweeps the rim bare and lays its sand against the wall behind
+      bare = 1 - unit((deep - 0.62) / 0.16),
+      // little of it at a low step
+      blown =
+        unit((at(bends.of(level + 1)) + slow * 0.2 - 0.1) / 0.14) *
+        (0.3 + 0.7 * bends.tall(k, u, v)),
+      streak = unit((slow * 1.7 - 0.02) / 0.3) * (1 - bare);
     for (let c = 0; c < 3; c++)
       color[c] +=
-        ((TOP[c] + (BLOWN[c] - TOP[c]) * low + (PLATE[c] - TOP[c]) * high) * lit - color[c]) *
-        0.88 *
+        ((TOP[c] +
+          (PLATE[c] - TOP[c]) * (0.85 * bare * (1 - blown) + 0.12) +
+          (BLOWN[c] - TOP[c]) * (0.8 * blown + 0.4 * streak * (1 - blown))) *
+          lit -
+          color[c]) *
+        0.9 *
         share *
-        (1 - keep);
-    this.crackle(wx, wy, color, share * (1 - low), 0.64);
+        (1 - keep * (1 - 0.6 * bare));
+    if (blown > 0.6) return;
+    // long cracks in the bare rock run along the rim, one behind the other, and give out
+    const bent = deep + (surfaceNoise(wx * 1.3, wy * 1.3, 4137) - 0.5) * 0.14;
+    if (bent < 0.56 || bent > 0.84) return;
+    const p = bends.of(level),
+      gx = (p[k + 1] - p[k]) * (1 - v) + (p[k + w + 1] - p[k + w]) * v,
+      gy = (p[k + w] - p[k]) * (1 - u) + (p[k + w + 1] - p[k + 1]) * u,
+      g = Math.hypot(gx, gy);
+    // where the land hardly falls to any side there is no rim to run along
+    if (g < 0.1) return;
+    const row = bent < 0.7 ? 0.62 : 0.78,
+      runs =
+        unit((surfaceNoise(wx * 0.7 + row * 40, wy * 0.7, 4139) - 0.5) / 0.1) *
+        unit((g - 0.1) / 0.06),
+      // tiles from the crack: it is a hair and no trench
+      off = (bent - row) / g;
+    if (runs <= 0 || Math.abs(off) > 0.06) return;
+    const cut = 0.62 * (1 - unit((Math.abs(off) - 0.008) / 0.016)),
+      lip = off > 0 ? 0.3 * (1 - unit((off - 0.03) / 0.02)) * (1 - cut) : 0;
+    for (let c = 0; c < 3; c++) {
+      color[c] += (DARK[c] - color[c]) * cut * runs * share;
+      color[c] += (LIP[c] - color[c]) * lip * runs * share;
+    }
   }
 
   /**
@@ -584,7 +642,34 @@ export class MesaRock {
       a = share * redShare(this.relief, this.map.w, this.map.h, x, y),
       [low, high] = this.strokes(wx, wy);
     for (let c = 0; c < 3; c++) color[c] *= 1 + a * (FLOOR_HIGH[c] * high - FLOOR_LOW[c] * low);
-    this.crackle(wx, wy, color, a, 0.66 + 0.2 * Math.max(-0.7, form));
+    // the cracks keep to hard pans: a skin of clay in the hollows, a little paler and smooth
+    const pan =
+      unit((this.slowly(1, wx, wy) - 0.7 - 0.2 * Math.max(-0.5, form)) / 0.05) * a * (1 - high);
+    if (pan > 0) {
+      for (let c = 0; c < 3; c++) color[c] += (PAN[c] - color[c]) * 0.5 * pan;
+      this.crackle(wx, wy, color, pan, 0.6);
+    }
+    // here and there the plain steps down by a hand's breadth of rock
+    const n = this.slowly(2, wx, wy) - 0.52;
+    if (n > -0.03 && n < 0.012) {
+      let runs = unit((surfaceNoise(wx * 0.33 - 5, wy * 0.33, 4135) - 0.5) / 0.08) * a;
+      if (runs <= 0) return;
+      const falls = this.slowly(2, wx + 0.12, wy + 0.12) - 0.52 - n,
+        // px down the picture from the edge, by how fast the ground falls that way
+        down = -n / Math.max(0.0016, Math.abs(falls) / 7.7);
+      // only where it falls toward the eye
+      runs *= unit((-falls - 0.012) / 0.014);
+      if (runs > 0) {
+        const face = down > 0 ? 1 - unit((down - 2.6 * runs) / 0.9) : 0,
+          top = down <= 0 ? 1 - unit((-down - 0.8) / 0.8) : 0,
+          shade = down > 0 ? 1 - unit((down - 3) / 5) : 0;
+        for (let c = 0; c < 3; c++) {
+          color[c] *= 1 - 0.16 * shade * runs;
+          color[c] += (FACE[c] - color[c]) * 0.8 * face * runs;
+          color[c] += (LIP[c] - color[c]) * 0.6 * top * runs;
+        }
+      }
+    }
   }
 
   /** A net of thin dark cracks in one skin, where a slow noise lies above `from`, fading out round it. */

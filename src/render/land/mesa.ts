@@ -21,8 +21,10 @@ export const mesa: LandBook = () => ({
     {
       surface: Material.Desert,
       tone: [202, 128, 86],
-      grain: 0.8,
-      body: [{ shape: 'ripple', share: 0.03, ramp: SAND, size: [0.6, 1], cover: 0.5, gather: 3 }],
+      grain: 0.55,
+      body: [
+        { shape: 'ripple', share: 0.012, ramp: SAND, size: [0.7, 1.6], cover: 0.4, gather: 5 },
+      ],
       // tufts and loose blocks are things that stand there (places/mesa.ts)
     },
     {
@@ -31,15 +33,15 @@ export const mesa: LandBook = () => ({
       grain: 1.1,
       rim: 0.5,
       lies: (s) => s.form * 1.8 + s.small * 0.3 - 0.7,
-      finds: [{ shape: 'ripple', share: 0.3, ramp: SAND, size: [1, 1.5], cover: 0.6, gather: 4 }],
+      finds: [{ shape: 'ripple', share: 0.1, ramp: SAND, size: [1, 2.2], cover: 0.5, gather: 6 }],
     },
     {
       surface: Material.Desert,
       tone: [170, 92, 60],
-      grain: 1,
+      grain: 0.5,
       rim: -0.6,
       lies: (s) => -s.form * 1.8 + s.small * 0.45 + s.stone * 1.2 - 0.62,
-      body: [{ shape: 'pebbles', share: 0.12, ramp: GRAVEL, size: [0.4, 0.8], gather: 1.7 }],
+      body: [{ shape: 'pebbles', share: 0.05, ramp: GRAVEL, size: [0.4, 1.1], gather: 4.5 }],
     },
     {
       surface: Material.Sand,

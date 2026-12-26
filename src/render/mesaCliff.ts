@@ -582,7 +582,7 @@ export function insideOf(
     const g = Math.sqrt(gx * gx + gy * gy + 0.004),
       back = shareHere / g,
       far =
-        (bend * (1 + 0.6 * tall) + lobeAt(x - gx * back, y - gy * back) - LOBE_MIDDLE) / LOBE_HALF;
+        (bend * (1 + 1.1 * tall) + lobeAt(x - gx * back, y - gy * back) - LOBE_MIDDLE) / LOBE_HALF;
     lobed = LOBE_MIDDLE + (LOBE_HALF * far) / (1 + far ** 4) ** 0.25;
     if (lobes === 1) return s + lobed * (tall + (1 - tall) * 0.75 * (1 - 0.6 * worn));
   }
