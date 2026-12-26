@@ -112,10 +112,10 @@ const PAINTED_BIRDS: Readonly<Partial<Record<BirdSpecies, readonly [string, numb
   buzzard: ['land_plains/fly_hawk', 1.1],
 };
 /** How flat what lies level in the air is seen, and how much longer a body and broader a wing is drawn. */
-const LEVEL = 0.62,
+const LEVEL = 0.74,
   LONG = 1.2;
 /** How far the wings come in at the bottom of a beat, a share of their span. */
-const DRAWN_IN = 0.34;
+const DRAWN_IN = 0.22;
 
 /** The textures and anchors of every species, looked up once. */
 export class BirdArt {

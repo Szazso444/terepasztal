@@ -86,7 +86,7 @@ export const PLAINS_PLACES: PlaceBook = {
         { id: 'land_plains/sheep_graze', x: -0.55, y: 1.15 },
         { id: 'land_plains/sheep_black', x: 0.2, y: 1.3, odds: 0.8 },
         { id: 'dressing/log_trough_A', x: 1.25, y: 0.35 },
-        { id: 'land_plains/thistle', x: 1.2, y: -0.55 },
+        { id: 'land_plains/thistle', x: 0.35, y: 1.3 },
         { id: 'land_plains/thistle', x: -1.15, y: 0.1, scale: 0.8 },
       ],
     },

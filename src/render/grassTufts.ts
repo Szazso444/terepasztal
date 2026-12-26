@@ -34,7 +34,7 @@ export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number,
   [Material.Taiga, [139, 157, 116]],
   [Material.Swamp, [128, 144, 88]],
   [Material.Rock, [150, 156, 112]],
-  [TALL_GRASS, [158, 146, 84]],
+  [TALL_GRASS, [144, 142, 64]],
 ];
 export const TUFT_ALPHA = 0.66;
 
