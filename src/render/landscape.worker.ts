@@ -102,6 +102,8 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
 /** The bank at the point being painted, and what grows on the banks (land/verdure.ts). */
 const bank = noBank(),
   verdure = new Verdure();
+/** The height of the ground in the row of pixels painted last. */
+let rowHeight = new Float32Array(0);
 /** The small pictures laid into the ground of the desert. */
 const laid = new LaidPictures();
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
@@ -248,6 +250,10 @@ self.onmessage = async (event: MessageEvent) => {
       bareTile,
       winter > 0.3,
     );
+    // where the ground breaks off before what lies behind it: a rim, drawn smooth afterwards
+    const rims: number[] = [];
+    if (rowHeight.length < width) rowHeight = new Float32Array(width);
+    rowHeight.fill(0, 0, width);
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
         const sx = left + (px + 0.5) / scale,
@@ -573,6 +579,8 @@ self.onmessage = async (event: MessageEvent) => {
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           if (dry > 0 && near) {
             const slip = slipOf(relief, map.w, map.h, tx, ty);
+            if (py > 1 && py < height - 2 && Math.abs(z - rowHeight[px]) > 1.7 / scale)
+              rims.push((py - 1) * width + px, py * width + px);
             if (slip) {
               const matter = lumaOf(color) - SAND_LUMA;
               lightSlip(
@@ -753,12 +761,21 @@ self.onmessage = async (event: MessageEvent) => {
         }
         if (laid.any && open > 0) laid.lay(py * width + px, color, Math.min(1, open));
         if (pooled.any && open > 0) pooled.lay(py * width + px, color, open, land.breaks());
+        rowHeight[px] = z;
         const k = (py * width + px) * 4;
         pixels[k] = color[0];
         pixels[k + 1] = color[1];
         pixels[k + 2] = color[2];
         pixels[k + 3] = 255;
       }
+    for (const p of rims) {
+      const k = p * 4,
+        w4 = width * 4;
+      // the picture ends there
+      if (!pixels[k + 3] || !pixels[k - w4 + 3] || !pixels[k + w4 + 3]) continue;
+      for (let c = 0; c < 3; c++)
+        pixels[k + c] = (2 * pixels[k + c] + pixels[k - w4 + c] + pixels[k + w4 + c]) / 4;
+    }
     cliffs.outline(pixels, width, height, scale);
     ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
     // Identical world-seeded strokes overlap without extending chunk alpha boundaries.

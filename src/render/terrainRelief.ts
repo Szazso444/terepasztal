@@ -5,7 +5,7 @@ import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
 import { cliffHeight } from './mesaCliff';
 import { softHeight } from './softBank';
-import { newSlip, slipAt } from './land/slipface';
+import { moundAt, newSlip, slipAt, stiffOf, withoutMounds } from './land/slipface';
 
 export const RELIEF_STEP = 10;
 /** Highest surface point in world pixels for any supported style (sixteen levels, with room). */
@@ -122,6 +122,10 @@ export interface TerrainRelief {
   mesa?: Uint8Array;
   /** Terraces on a map with a sand desert: 1 on its land, whose steps are slip faces (land/slipface.ts). */
   sandy?: Uint8Array;
+  /** Its levels without the hills one tile large, which are mounds on top of them. */
+  moundless?: Uint8Array;
+  /** 1 where a crest may not swing (slipface.ts). */
+  stiff?: Uint8Array;
   /**
    * Terraces with `crags`: 1 on land, whose banks are soft (softBank.ts), 0 on water and ice, whose
    * banks keep their plain form.
@@ -291,7 +295,7 @@ function terraces(
     ...(style.crags && { soft: Uint8Array.from(map.terrain, isSoft) }),
     ...{ originX: map.originX, originY: map.originY },
     ...mesaTiles(map),
-    ...(style.crags && sandTiles(map)),
+    ...(style.crags && sandTiles(map, tiles)),
   };
 }
 
@@ -308,11 +312,15 @@ const sandyAt = (map: LandscapeMap, k: number) =>
   map.biome[k] !== Biome.Mountain
     ? 1
     : 0;
-function sandTiles(map: LandscapeMap) {
+function crests(tiles: Uint8Array, sandy: Uint8Array, w: number, h: number) {
+  const moundless = withoutMounds(tiles, sandy, w, h);
+  return { moundless, stiff: stiffOf(moundless, w, h) };
+}
+function sandTiles(map: LandscapeMap, tiles: Uint8Array) {
   let sandy: Uint8Array | undefined;
   for (let k = 0; k < map.w * map.h; k++)
     if (sandyAt(map, k)) (sandy ??= new Uint8Array(map.w * map.h))[k] = 1;
-  return sandy && { sandy };
+  return sandy && { sandy, ...crests(tiles, sandy, map.w, map.h) };
 }
 const slip = newSlip();
 /**
@@ -325,19 +333,53 @@ export function slipOf(relief: TerrainRelief, w: number, h: number, x: number, y
     fy = Math.floor(y);
   if (!tiles || !sandy || fx < 0 || fy < 0 || fx >= w - 1 || fy >= h - 1) return null;
   const k = fy * w + fx,
-    a = tiles[k],
-    b = tiles[k + 1],
-    c = tiles[k + w],
-    d = tiles[k + w + 1];
-  if (a === b && b === c && c === d) return null;
-  const u = x - fx,
-    v = y - fy;
-  slipShare = sandShare(shareOf(sandy, k, w, u, v));
-  if (slipShare <= 0) return null;
-  return slipAt(
-    ...([tiles, w, h, fx, fy, u, v, Math.min(a, b, c, d), Math.max(a, b, c, d)] as const),
-    ...([x + (relief.originX ?? 0), y + (relief.originY ?? 0), slip] as const),
+    a = tiles[k];
+  if (a === tiles[k + 1] && a === tiles[k + w] && a === tiles[k + w + 1]) return null;
+  slipShare = sandShare(shareOf(sandy, k, w, x - fx, y - fy));
+  return slipShare > 0 ? sandSlip(relief, w, h, fx, fy, x - fx, y - fy) : null;
+}
+/** The slip face at (u, v) of cell (fx, fy), its mound on it. */
+function sandSlip(
+  relief: TerrainRelief,
+  w: number,
+  h: number,
+  fx: number,
+  fy: number,
+  u: number,
+  v: number,
+) {
+  const tiles = relief.tiles!,
+    ground = relief.moundless!,
+    k = fy * w + fx,
+    a = ground[k],
+    b = ground[k + 1],
+    c = ground[k + w],
+    d = ground[k + w + 1],
+    wx = fx + u + (relief.originX ?? 0),
+    wy = fy + v + (relief.originY ?? 0);
+  slipAt(
+    ...([
+      ground,
+      relief.stiff!,
+      w,
+      h,
+      fx,
+      fy,
+      u,
+      v,
+      Math.min(a, b, c, d),
+      Math.max(a, b, c, d),
+    ] as const),
+    ...([wx, wy, slip] as const),
   );
+  for (let q = 0; q < 4; q++) {
+    const x = q & 1,
+      y = q >> 1,
+      i = k + x + y * w,
+      rise = tiles[i] - ground[i];
+    if (rise > 0) moundAt(u - x, v - y, rise, wx, wy, slip);
+  }
+  return slip;
 }
 /** How much of the point last asked of `slipOf` is sand. */
 export let slipShare = 0;
@@ -478,6 +520,7 @@ export function updateRelief(
       for (let tx = x0; tx <= x1; tx++) tiles[ty * w + tx] = v[(ty - wy0) * ww + tx - wx0];
   }
   // Every window has settled its tiles, so what follows reads the whole map's new levels.
+  if (relief.sandy) Object.assign(relief, crests(tiles, relief.sandy, w, h));
   const { terrain } = map;
   for (const [x0, y0, x1, y1] of boxes) {
     for (let ty = y0; ty <= y1; ty++)
@@ -760,8 +803,7 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
       hi = Math.max(la, lb, lc, ld),
       sand = relief.sandy ? sandShare(shareOf(relief.sandy, k, w, u, v)) : 0;
     let own = sand < 1 ? softHeight(tiles, w, h, fx, fy, u, v, lo, hi, wx, wy) : 0;
-    if (sand > 0)
-      own += (slipAt(tiles, w, h, fx, fy, u, v, lo, hi, wx, wy, slip).height - own) * sand;
+    if (sand > 0) own += (sandSlip(relief, w, h, fx, fy, u, v).height - own) * sand;
     even +=
       (own +
         // the ground a glacier's bank stands above its level

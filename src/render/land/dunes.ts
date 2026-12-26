@@ -112,8 +112,10 @@ export interface DunePoint {
   crest: number;
   /** the height of that crest */
   height: number;
+  /** tiles beyond the foot of a steep side, 9 when far */
+  foot: number;
 }
-export const newPoint = (): DunePoint => ({ sand: 0, light: 0, crest: 9, height: 0 });
+export const newPoint = (): DunePoint => ({ sand: 0, light: 0, crest: 9, height: 0, foot: 9 });
 const c = newCrest(),
   behind = newCrest(),
   ahead = newCrest();
@@ -130,6 +132,7 @@ export function duneAt(rows: Rows, a: number, b: number, power: number, out: Dun
   out.light = 0;
   out.crest = 9;
   out.height = 0;
+  out.foot = 9;
   if (power <= 0.05) return;
   behind.height = ahead.height = 0;
   behind.at = -Infinity;
@@ -155,7 +158,7 @@ export function duneAt(rows: Rows, a: number, b: number, power: number, out: Dun
     // dark right under the crest, lighter downward, and no line where it runs out; none at the ends
     out.light =
       toSun(down * LEE, side * LEE) *
-      Math.max(0, Math.min(1, (behind.height - 0.34) * 2.4)) *
+      Math.min(1, behind.height * 5) *
       (1.2 - 1.12 * k * Math.sqrt(k)) *
       // the edge itself is as wide as a pixel, so it is a line and no stair
       Math.min(1, d / EDGE);
@@ -163,6 +166,7 @@ export function duneAt(rows: Rows, a: number, b: number, power: number, out: Dun
     out.height = behind.height;
     return;
   }
+  if (behind.height > 0) out.foot = d - wide;
   // the long side of the crest before it
   const run = (0.1 + 0.9 * Math.sqrt(ahead.height)) * rows.back,
     before = ahead.at - a;

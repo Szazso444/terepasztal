@@ -11,11 +11,14 @@
 import { surfaceNoise } from '../terrainMaterials';
 
 /** How far from a tile's middle (tiles) the ground is all its own, and where none of it is. */
-const OWN = 0.12,
-  SHARED = 0.34;
+const OWN = 0.08,
+  SHARED = 0.46;
 /** Tiles a face is wide, from the crest to the foot: the least and the most. */
-const NARROW = 0.27,
-  BROAD = 0.4;
+const NARROW = 0.25,
+  BROAD = 0.46;
+/** A hill one tile large: tiles from its middle to where it begins to fall, and to its foot. */
+const TOP = 0.17,
+  ROUND = 0.66;
 
 /** How far from a half the mask may be where the crest still swings. */
 const REACH = 0.36;
@@ -27,11 +30,13 @@ export interface Slip {
   t: number;
   /** tiles that face is wide */
   wide: number;
+  /** a low round mound, which has no crest */
+  mound: boolean;
   /** the way up it, unit length */
   nx: number;
   ny: number;
 }
-export const newSlip = (): Slip => ({ height: 0, t: -9, wide: NARROW, nx: 0, ny: 0 });
+export const newSlip = (): Slip => ({ height: 0, t: -9, wide: NARROW, mound: false, nx: 0, ny: 0 });
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** The weights of the four tiles about a point `t` between the middle two (a cubic B-spline), and how they change. */
@@ -53,11 +58,10 @@ const across = new Float64Array(4),
 
 /** How far the crest is off the line between the levels at world point (wx, wy), in the mask's measure. */
 function swing(wx: number, wy: number) {
-  const bow = (surfaceNoise(wx / 3.1 + 4.7, wy / 3.1 - 2.2, 5421) - 0.5) * 1.5,
-    bend = (surfaceNoise(wx / 1.25, wy / 1.25, 5423) - 0.5) * 0.55,
-    // where it has slid down a bite is out of the crest
-    slump = unit((surfaceNoise(wx / 0.8 + 9, wy / 0.8 + 3, 5425) - 0.66) / 0.14) * 0.16;
-  return Math.max(-0.42, Math.min(0.42, bow + bend - slump));
+  const bow = (surfaceNoise(wx / 3.4 + 4.7, wy / 3.4 - 2.2, 5421) - 0.5) * 1.7,
+    // where it has slid down the crest stands back
+    slump = unit((surfaceNoise(wx / 1.5 + 9, wy / 1.5 + 3, 5425) - 0.62) / 0.2) * 0.26;
+  return Math.max(-0.42, Math.min(0.42, bow - slump));
 }
 
 /**
@@ -66,6 +70,7 @@ function swing(wx: number, wy: number) {
  */
 export function slipAt(
   tiles: Uint8Array,
+  stiff: Uint8Array,
   w: number,
   h: number,
   i: number,
@@ -83,8 +88,10 @@ export function slipAt(
     dv = v < 0.5 ? v : v - 1,
     r = Math.hypot(du, dv);
   out.t = -9;
+  out.mound = false;
   out.height = own;
-  if (lo === hi || r <= OWN) {
+  if (lo === hi) return out;
+  if (r <= OWN) {
     // the ground just above a crest and just below a foot is asked for by the painter alone
     return out;
   }
@@ -97,6 +104,13 @@ export function slipAt(
       (BROAD - NARROW) * unit((surfaceNoise(wx * 0.6 + 9, wy * 0.6 - 4, 5427) - 0.3) / 0.4);
   weights(u, across, dAcross);
   weights(v, along, dAlong);
+
+  // a ridge or a gully one tile wide is not cut through by its own swing
+  const k = j * w + i,
+    held =
+      (stiff[k] * (1 - u) + stiff[k + 1] * u) * (1 - v) +
+      (stiff[k + w] * (1 - u) + stiff[k + w + 1] * u) * v,
+    calm = stray * shared * (1 - 0.85 * held);
   let sum = lo,
     near = 9;
   for (let l = lo + 1; l <= hi; l++) {
@@ -116,14 +130,14 @@ export function slipAt(
       // it swings about the line and never leaves the cells the line is in
       e = Math.min(1, Math.abs(mask - 0.5) / REACH),
       free = 1 - e * e * (3 - 2 * e),
-      turn = Math.max(0.25, 1 - (stray * Math.sign(mask - 0.5) * 6 * e * (1 - e)) / REACH),
-      off = mask + stray * free - mine,
+      turn = Math.max(0.25, 1 - (calm * Math.sign(mask - 0.5) * 6 * e * (1 - e)) / REACH),
+      off = mask + calm * free - mine,
       m = mine + off * shared,
       gx = mx * turn * shared + off * dShared * du,
       gy = my * turn * shared + off * dShared * dv,
       g = Math.hypot(gx, gy),
       // it is as wide wherever the ground about lets it
-      t = (m - 0.5) / (Math.max(0.5, g) * wide) + 0.5;
+      t = (m - 0.5) / (Math.max(0.6, Math.min(1.5, g)) * wide) + 0.5;
     // a face lies at one angle, and only at its foot a little less
     sum += t <= 0 ? 0 : t >= 1 ? 1 : t * (0.78 + 0.22 * t);
     if (Math.abs(t - 0.5) < near) {
@@ -138,6 +152,49 @@ export function slipAt(
   return out;
 }
 
+/**
+ * The levels `tiles` with every hill one tile large taken down to the highest ground about it, where
+ * `sandy`: such a hill is a mound on top of that (moundAt).
+ */
+export function withoutMounds(tiles: Uint8Array, sandy: Uint8Array, w: number, h: number) {
+  const out = tiles.slice();
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const k = y * w + x;
+      if (!sandy[k] || !tiles[k]) continue;
+      let most = 0;
+      for (let b = -w; b <= w; b += w)
+        for (let a = -1; a <= 1; a++) if (a || b) most = Math.max(most, tiles[k + a + b]);
+      if (most < tiles[k]) out[k] = most;
+    }
+  return out;
+}
+/** 1 on and beside every tile of `tiles` whose level ends on two sides that face each other: its crest stays in line. */
+export function stiffOf(tiles: Uint8Array, w: number, h: number) {
+  const out = new Uint8Array(w * h);
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const k = y * w + x,
+        own = tiles[k];
+      if (![1, w].some((d) => (tiles[k - d] - own) * (tiles[k + d] - own) > 0)) continue;
+      for (const d of [0, 1, -1, w, -w]) out[k + d] = 1;
+    }
+  return out;
+}
+/** Lays the mound of the tile (du, dv) tiles behind the point, `rise` levels high, over the ground in `out`. */
+export function moundAt(du: number, dv: number, rise: number, wx: number, wy: number, out: Slip) {
+  const off = Math.hypot(du, dv) || 1e-6,
+    foot = ROUND + 0.26 * (surfaceNoise(wx * 1.4, wy * 1.4, 5429) - 0.5),
+    t = (foot - off) / (foot - TOP);
+  if (t <= 0) return;
+  out.t = t;
+  out.wide = foot - TOP;
+  out.mound = true;
+  out.nx = -du / off;
+  out.ny = -dv / off;
+  out.height += rise * unit(t);
+}
+
 type RGB = readonly [number, number, number];
 interface Tones {
   /** under the crest, halfway down, at the foot: on the side away from the sun */
@@ -149,9 +206,9 @@ interface Tones {
   fan: RGB;
 }
 const WARM: Tones = {
-    deep: [158, 96, 54],
-    shade: [190, 126, 74],
-    foot: [218, 160, 100],
+    deep: [158, 101, 57],
+    shade: [191, 132, 78],
+    foot: [221, 168, 106],
     crest: [255, 242, 204],
     fan: [240, 202, 140],
   },
@@ -163,8 +220,8 @@ const WARM: Tones = {
     fan: [226, 204, 166],
   };
 /** Tiles the bright line of the crest is wide, and the dark one of the foot. */
-const LINE = 0.036,
-  EDGE = 0.024;
+const LINE = 0.03,
+  EDGE = 0.075;
 
 /** What a face of sand is at `k` down it (0 at the crest, 1 at the foot): darkest right under the crest. */
 export function faceTone(k: number, away: number, cold: number, out: number[]) {
@@ -187,9 +244,33 @@ export const slideAt = (cx: number, cy: number) =>
   (surfaceNoise(cx * 21, cy * 21, 5433) - 0.5) * 1.1;
 /** How far (tiles) sand has fanned out before the foot under crest point (cx, cy). */
 export const fanAt = (cx: number, cy: number) =>
-  0.03 + 0.16 * unit((surfaceNoise(cx * 1.9 + 5, cy * 1.9 - 5, 5435) - 0.36) / 0.34);
+  0.02 + 0.13 * unit((surfaceNoise(cx * 1.9 + 5, cy * 1.9 - 5, 5435) - 0.36) / 0.34);
 
-const tone = [0, 0, 0];
+const EDGE_SHADE = [0.1, 0.145, 0.19],
+  tone = [0, 0, 0];
+/** Sand that has slid down a face and out over the ground, `beyond` tiles before its foot where it reaches `fan`. */
+export function layFan(
+  color: number[],
+  beyond: number,
+  fan: number,
+  share: number,
+  away: number,
+  matter: number,
+  cold: number,
+) {
+  if (beyond < fan) {
+    const k = share * (0.85 - 0.25 * (beyond / fan));
+    for (let c = 0; c < 3; c++) {
+      const lit = WARM.fan[c] + (COLD.fan[c] - WARM.fan[c]) * cold;
+      color[c] += (lit * (1 - 0.07 * away) + matter * 0.4 - color[c]) * k;
+    }
+  } else if (beyond < fan + EDGE) {
+    // dark right at its edge, and gone within a hand
+    const k = share * (1 - (beyond - fan) / EDGE) * away * away * Math.min(1, fan / 0.05);
+    for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * k;
+  }
+}
+
 /** Paints face `s` over `color` at world point (wx, wy), as much as `share` says; `matter` is the grain of the ground there, `cold` 1 in winter. */
 export function lightSlip(
   color: number[],
@@ -200,7 +281,22 @@ export function lightSlip(
   matter: number,
   cold: number,
 ) {
-  if (s.t < -3) return;
+  if (s.t < -1) return;
+  if (s.mound) {
+    // round as it is it turns from the light to its shade without an edge
+    const k = Math.min(1, s.t),
+      slope = 4 * k * (1 - k),
+      face = (s.nx - s.ny) / Math.SQRT2,
+      dark = share * slope * unit(0.42 - face * 0.75),
+      bright = share * slope * unit(face * 0.9 + 0.1) * 0.55,
+      slide = slideAt(wx + s.nx * 0.3, wy + s.ny * 0.3) * slope;
+    faceTone(0.3 + 0.5 * (1 - k) - 0.12 * slide, 1, cold, tone);
+    for (let c = 0; c < 3; c++) {
+      color[c] += (tone[c] + matter * 0.32 + slide * 7 - color[c]) * dark * 0.95;
+      color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 8 - color[c]) * bright;
+    }
+    return;
+  }
   const { t, wide, nx, ny } = s,
     // tiles above the crest (below 0: down the face), and beyond the foot
     over = (t - 1) * wide,
@@ -226,23 +322,24 @@ export function lightSlip(
       color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 14 - color[c]) * glow;
   } else {
     // what slid down lies in fans, with an edge of its own
-    const fan = fanAt(wx + nx * (beyond + wide), wy + ny * (beyond + wide));
-    if (beyond < fan) {
-      const k = share * (0.75 - 0.3 * (beyond / fan));
-      for (let c = 0; c < 3; c++) {
-        const lit = WARM.fan[c] + (COLD.fan[c] - WARM.fan[c]) * cold;
-        color[c] += (lit * (1 - 0.07 * away) + matter * 0.4 - color[c]) * k;
-      }
-      // the face itself ends in a line
-      if (beyond < EDGE) for (let c = 0; c < 3; c++) color[c] *= 1 - 0.1 * share * away;
-    } else if (beyond < fan + EDGE)
-      for (let c = 0; c < 3; c++)
-        color[c] *= 1 - [0.13, 0.18, 0.22][c] * share * (0.5 + 0.5 * away);
+    // (behind a hill it is hidden)
+    if (t > -0.8 && nx + ny < 0.5)
+      layFan(
+        color,
+        beyond,
+        fanAt(wx + nx * (beyond + wide), wy + ny * (beyond + wide)) * unit(0.9 - (nx + ny)),
+        share,
+        away,
+        matter,
+        cold,
+      );
   }
   // the crest: one bright line
   const line = 1 - Math.abs(over - LINE * 0.35) / LINE;
   if (line > 0) {
-    const k = share * unit(line * 1.7) * (0.6 + 0.35 * away);
+    // it catches the light where it is sharp, and here and there the wind has rounded it
+    const sharp = unit((surfaceNoise(wx * 0.9 + 3, wy * 0.9 + 8, 5437) - 0.3) / 0.3),
+      k = share * unit(line * 1.7) * (0.12 + 0.8 * sharp) * (0.45 + 0.55 * away);
     for (let c = 0; c < 3; c++)
       color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - color[c]) * k;
   }

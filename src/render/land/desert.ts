@@ -8,6 +8,7 @@ import { Material } from '../landscapeModel';
 import { sampleSurface, surfaceNoise } from '../terrainMaterials';
 import { bendAt, BED, desertAt, newSpot } from './desertLand';
 import { alongWind, duneAt, GREAT, newPoint } from './dunes';
+import { faceTone, fanAt, layFan, slideAt } from './slipface';
 import type { Forms, LandBook, Spot } from './ground';
 import { defineStroke, type Ramp, type RGB } from './strokes';
 
@@ -223,7 +224,7 @@ function forms(season: Season): Forms {
       const d = at(s),
         free = open(s);
       // no scrap of a dune on a small flat between steps
-      out[DUNES] = d.dunes * free * step((s.room - 0.6) / 0.12);
+      out[DUNES] = d.dunes * free * step((s.room - 0.62) / 0.05);
       out[BEND] = bendAt(s.wx, s.wy);
       // it runs out in the green land and before a level
       out[WADI] = d.wadi;
@@ -297,8 +298,8 @@ function forms(season: Season): Forms {
         body = Math.max(great.sand, unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85),
         thin = unit(body + fray * 0.5 * (1 - body) * body * 4);
       // broad backs and hollows give the wide sand its light, in streaks and not as a haze
-      let light = great.light + (lee ? 0 : v[SWELL] * 0.62 + (v[SWELL] ? fray * 0.34 : 0));
-      if (lee) light += (fray * 0.1 + 0.05 * Math.sin(b * 21 + v[SWAY] * 8)) * great.height;
+      const light = great.light + (lee ? 0 : v[SWELL] * 0.62 + (v[SWELL] ? fray * 0.34 : 0));
+      let matterAt = 0;
       if (thin > 0) {
         sampleSurface(sheet, Material.Sand, wx, wy, grain);
         const { flat, shade, deep, lit } = sand;
@@ -310,9 +311,22 @@ function forms(season: Season): Forms {
                 : shade[c] + (deep[c] - shade[c]) * unit((-light - 0.5) * 2.6)
               : flat[c] + (lit[c] - flat[c]) * unit(light * 1.35);
         }
-        const matter = (grain[0] + grain[1] + grain[2]) / 3 - sandMean(sheet);
+        const matter = (matterAt = (grain[0] + grain[1] + grain[2]) / 3 - sandMean(sheet));
         for (let c = 0; c < 3; c++) color[c] += (tone[c] + matter * 0.5 - color[c]) * thin;
         if (sand.frost && light < -0.3) toward(color, FROST, 0.3 * unit((-light - 0.3) * 2) * thin);
+      }
+      if (lee) {
+        // sand that has slid down it lies in tongues, and the ends run out to a point
+        const wide = great.height * GREAT.lee,
+          k = great.crest / wide,
+          slide = slideAt(b * 1.25, 3.3 + 0.1 * k) * (0.35 + 0.65 * Math.min(1, k * 2.2)),
+          cover = Math.min(1, great.crest / 0.012);
+        faceTone(Math.max(0, Math.min(1, k * 0.9 + slide * 0.07)), 1, sand.frost, tone);
+        for (let c = 0; c < 3; c++)
+          color[c] += (tone[c] + matterAt * 0.4 + slide * 6 - color[c]) * cover;
+      } else if (great.foot < 0.3) {
+        const fan = fanAt(b * 0.8, 7.7) * Math.min(1, great.height * 3 + 0.4);
+        layFan(color, great.foot, fan, 1, 1, matterAt, sand.frost);
       }
       // ripples across the wind, on all sand but the steep sides
       if (!lee && v[RIPPLES] > 0.02) {
