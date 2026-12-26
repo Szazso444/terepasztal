@@ -595,7 +595,10 @@ export const HU: Strings = {
     intoRamp: 'A maglev pálya itt a vasút fölé emelkedik: ez a szakasz maradjon sima egyenes',
     tubeTooLow: 'Nincs hely a cső alatt: amit keresztez, annak a talajon kell futnia',
     poleUnder: 'Ide nem fér oszlop: fölötte vonal megy el',
-    wiresTooLow: 'A vezetékek nem férnének el az emelt pályán járó maglev fölött',
+    wiresTooLow: 'A vezetékek itt nem férnének el a fejük fölött haladó vonal fölött',
+    crossStation: 'Állomásban és a peroncsempéin egyik vonal sem megy át a másik fölött',
+    threeLines:
+      'Egy csempén két vonal keresztezheti egymást, három nem: keresztezd őket egy csempével arrébb',
     tubeAcross: 'Cső nem keresztez csövet',
     tubeNoWire: 'A cső maga viszi az áramot: nem kell rá felsővezeték',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
@@ -3643,7 +3646,7 @@ export const HU: Strings = {
       electric:
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',
       maglev:
-        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. Ahol átjárás elemmel keresztez egy vasutat, fölé emelkedik, mindkét oldalon hat egyenes csempés rámpán (vagy a vonal végéig): egyik vonat sem vár, a rámpákba pedig nem kerülhet ív, váltó, állomás vagy újabb kereszteződés. A közeli kereszteződések közös púpot kapnak. A pályát út nem keresztezheti. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
+        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. Ahol átjárás elemmel keresztez egy vasutat, fölé emelkedik, mindkét oldalon hat egyenes csempés rámpán (vagy a vonal végéig): egyik vonat sem vár, a rámpákba pedig nem kerülhet ív, váltó, állomás vagy peron. A közeli második kereszteződés ugyanazon a púpon fér el. A pályát út nem keresztezheti. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
       tube: 'Távolsági utasok: a feszültség alatti cső melletti állomáson hetente háromszor annyi utas van, ha a cső legalább 40 csempére lévő másik ilyen, lakott helyen álló állomással köti össze, de ott sem több, mint amennyit a környék lakói adnak. A kapszulának nem kell vezeték: a hálózatra kötött csőállomás az egész egyenes szakaszt táplálja.',
       highVoltage:
         'Az áramot messzire így viheted: állíts fel oszlopokat ({pylon}) az erőműtől. Egy szakasz {span} mezőt hidal át, erőműnél és akkumulátornál ({battery}) {end} mezőt. A talajon semmit sem táplálnak, és a villanyoszlopokhoz nem csatlakoznak. A vonal végén akkumulátor ({battery}) kell: onnan táplálja a vezetékeket, és a mellette álló villanyoszlopok viszik tovább.',

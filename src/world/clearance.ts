@@ -74,7 +74,7 @@ export const SHARED_HUMP = 2 * RAMP_TILES + 1;
  * wooden pole that carries a line over track stands `TALL_ARM_M` to its arm, and is stretched up
  * to `HIGHEST_ARM_M` (1.65 times) to clear what is under its wires. A pylon is stretched up to
  * `PYLON_STRETCH` times, and past that its wires are drawn tauter. A wire keeps `WIRE_ROOM`, tiles,
- * over the maglev's roof.
+ * over what passes overhead: a tube, or a maglev on a raised guideway.
  */
 export const TALL_ARM_M = 10.6;
 export const HIGHEST_ARM_M = 17.5;
@@ -84,26 +84,44 @@ export const PYLON_STRETCH = 1.3;
 /** how far a span hangs below the straight line between its ends, of its length */
 export const WIRE_SAG = 0.04;
 export const WIRE_ROOM = 0.05;
-/** A metre of height in tiles, and the metres a tile is wide. */
-export const M_TILES = 6.28 / UP_TILE_PX;
+/** The screen pixels a metre is drawn over, a metre of height in tiles, and a tile's width. */
+export const M_PX = 6.28;
+export const M_TILES = M_PX / UP_TILE_PX;
 export const TILE_METRES = 6.24;
 
+/** Where on its tile a wooden pole stands, and the arm it and a pylon are drawn at most. */
+export const POLE_AT = { x: 0.3, y: -0.3 };
 /**
- * The room between a wire hung between supports standing on levels `a` and `b`, `span` tiles
- * apart, at share `t` of the way from the first, and the roof of a maglev on a bed at level `bed`
- * there, the supports as tall as they are drawn at most. It must not be below 0. Wooden poles'
- * wires sag; a pylon's are drawn taut where they need it.
+ * What a wire hangs from: the arm it is drawn at most, metres, and how far to either side of the
+ * support's middle its outer wires run, metres.
+ */
+export const SUPPORTS = {
+  pole: { arm: HIGHEST_ARM_M, half: 1.0 },
+  pylon: { arm: PYLON_ARM_M * PYLON_STRETCH, half: 3.2 },
+} as const;
+export interface WireEnd {
+  /** the level the support stands on */
+  level: number;
+  support: keyof typeof SUPPORTS;
+}
+
+/**
+ * The room between a wire hung from `a` to `b`, `length` metres as drawn, at share `t` of the way
+ * from the first, and the top of what passes overhead there: a `line` on a bed at level `bed`. It
+ * must not be below 0. A pylon's wires are drawn taut where they need it; the others sag. Works
+ * hang their wires lower than any line overhead, so no span of theirs passes one at all.
  */
 export function wireClearance(
-  a: number,
-  b: number,
+  a: WireEnd,
+  b: WireEnd,
   t: number,
+  line: UpperLine,
   bed: number,
-  span: number,
-  pylon = false,
+  length: number,
 ): number {
-  const arm = pylon ? PYLON_ARM_M * PYLON_STRETCH : HIGHEST_ARM_M,
-    sag = pylon ? 0 : WIRE_SAG * span * TILE_METRES * 4 * t * (1 - t),
-    wire = (a + (b - a) * t - bed) * LEVEL_TILES + (arm - sag) * M_TILES;
-  return wire - UPPER.maglev.top - WIRE_ROOM;
+  const arm = (e: WireEnd) => e.level * LEVEL_TILES + SUPPORTS[e.support].arm * M_TILES,
+    taut = a.support === 'pylon' || b.support === 'pylon',
+    sag = taut ? 0 : WIRE_SAG * length * 4 * t * (1 - t),
+    wire = arm(a) + (arm(b) - arm(a)) * t - sag * M_TILES;
+  return wire - (bed * LEVEL_TILES + UPPER[line].top) - WIRE_ROOM;
 }

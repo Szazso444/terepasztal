@@ -11,6 +11,9 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import {
   HIGHEST_ARM_M,
+  M_PX,
+  POLE_AT,
+  TILE_METRES,
   PYLON_ARM_M,
   PYLON_STRETCH,
   TALL_ARM_M,
@@ -64,8 +67,8 @@ import { signature } from './signature';
 
 export { WIRE_DEAD, WIRE_LIVE };
 /** metres a tile is wide, and world pixels a metre of height takes */
-const TILE_M = 6.24;
-const M = 6.28;
+const TILE_M = TILE_METRES;
+const M = M_PX;
 /** the pylon's three crossarms: height and half width in metres; the earth wire runs over them */
 const PYLON_ARMS = [
   { h: PYLON_ARM_M, half: 2.6 },
@@ -80,7 +83,6 @@ export { TALL_ARM_M };
 const CARRIER_M = MAST.carrier,
   CLEAR_PX = 11;
 /** where the pole stands beside its tile, in tiles (`decorOffset`) */
-const POLE_AT = { x: 0.3, y: -0.3 };
 /**
  * How far outside a plant's footprint its take-off stands, tiles: clear of the front and its doors
  * where the line leaves room, and at least `TAKEOFF_NEAR`.

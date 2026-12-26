@@ -149,7 +149,8 @@ never more than the people living around it give.
 Lines of different kinds never meet on one level. The **Maglev Guideway** rises over a railway at
 their crossing piece: its bed stands four levels up, over the contact wire, and comes down on a
 ramp of six straight tiles on each side, or ends in the ramp. Crossings fewer than thirteen tiles
-apart share one hump. No curve, switch, station, depot or other crossing goes into a ramp, no
+apart share one hump. No curve, switch, station, depot or platform tile goes into a ramp, a
+second crossing close by shares the hump, no
 pole stands under the raised beam, and no overpass stands on a bridge or beside a tunnel mouth
 within its ramps. A maglev does not slow on the ramps. The **Hyperloop Tube** passes over
 whatever runs on the ground under it, a guideway included, and never over a raised one, its

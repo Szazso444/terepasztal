@@ -303,6 +303,70 @@ describe('new work at a standing overpass', () => {
   });
 });
 
+describe('what may not bring an overpass down, or go through one', () => {
+  it('a switch whose lane would form up into a ramp, whichever is laid first', () => {
+    for (const first of [false, true]) {
+      const w = world();
+      const lane = () =>
+        w.builder.checkTrack(COL + 1, ROW - 1, { kind: 'switch', cls: 'maglev' }, 1);
+      const sw = () => w.builder.placeTrack(COL + 1, ROW - 1, { kind: 'switch', cls: 'maglev' }, 1);
+      run(w, 'branch', COL, 8, 32);
+      // the guideway ends east of the crossing, where the switch's lane runs
+      if (first) expect(sw()).toBe(true);
+      along(w, 'maglev', ROW, 8, COL - 1);
+      if (first) {
+        for (let x = COL + 1; x <= 32; x++) w.builder.placeTrack(x, ROW, straight('maglev'), 1);
+        const check = w.builder.checkTrack(COL, ROW, crossing('maglev', 'branch'), 1);
+        expect(check.ok).toBe(false);
+      } else {
+        put(w, COL, ROW, crossing('maglev', 'branch'), 1);
+        expect(lane().reason).toBe(STR.build.intoRamp);
+        expect(sw()).toBe(false);
+        expect(w.track.overpass(COL, ROW)).toBe(true);
+      }
+    }
+  });
+
+  it('a station: no guideway or tube crosses a line in one or on its platform tiles', () => {
+    for (const upper of UPPERS) {
+      const w = world();
+      station(w, 'maglev_depot', COL - 1, ROW);
+      const on = w.builder.checkTrack(COL, ROW, crossing(upper, 'branch'), 1);
+      expect(on.reason, upper).toBe(STR.build.crossStation);
+    }
+  });
+
+  it('a station built beside a standing overpass, its platforms in the ramps', () => {
+    const { w } = cross('maglev', 'branch');
+    for (let dy = 1; dy <= 2; dy++)
+      for (let x = COL + 2; x <= COL + 5; x++) {
+        w.builder.placeStation(x, ROW + dy, 'warehouse');
+        expect(w.track.overpass(COL, ROW)).toBe(true);
+        expect(w.builder.stationForTrackTile(x, ROW)).toBeUndefined();
+      }
+  });
+
+  it('wires from a Power Plant or a Battery, the works built second or first', () => {
+    for (const id of ['substation', 'power_plant']) {
+      for (const upper of UPPERS) {
+        const { w } = cross(upper, 'branch');
+        const at = COL + 2;
+        expect(w.builder.placeDecor(at, ROW - 1, 'power_line', 0), upper).toBeTruthy();
+        expect(w.builder.checkBuilding(at, ROW + 1, id).reason, `${upper} ${id}`).toBe(
+          STR.build.wiresTooLow,
+        );
+      }
+    }
+  });
+
+  it('a third line over a crossing is refused for what it is', () => {
+    const { w } = cross('maglev', 'branch');
+    expect(w.builder.checkTrack(COL, ROW, straight('hyperloop'), 1).reason).toBe(
+      STR.build.threeLines,
+    );
+  });
+});
+
 describe('random legal building', () => {
   const ITEMS = TRACK_ITEMS.filter((i) => ['maglev', 'hyperloop', 'branch'].includes(i.cls));
   it('never leaves a line passing over another without room', () => {
