@@ -68,6 +68,21 @@ describe("the form of the mesa's cliffs", () => {
           ).toBeLessThan(1);
   });
 
+  it('ends once on the way out: no hole behind a rim and no stump before it', () => {
+    const map = table(),
+      relief = buildRelief(map, new Set());
+    // straight out over the front, clear of the two sides
+    for (let x = 9.5; x < 12.5; x += 0.04) {
+      let last = Infinity;
+      for (let y = 11; y < 18; y += 0.02) {
+        const z = reliefHeight(map, relief, x, y);
+        // the sand at a foot is no stump
+        expect(z, `${x}, ${y}`).toBeLessThan(last + 1.5);
+        last = Math.min(last, z);
+      }
+    }
+  });
+
   it('stays between the lowest and the highest tile round a point', () => {
     for (let n = 0; n < 3000; n++) {
       const l = [n % 7, (n * 3) % 5, (n * 5) % 4, (n * 7) % 7] as const,

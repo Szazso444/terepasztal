@@ -409,10 +409,15 @@ export class MesaRock {
         insideOf(low + 1, a, b, c0, d0, u, v, wx, wy, worn, bends, q) +
           FORM.layers[0] * (1 - sharp) <
         (-FORM.slope / 2 - 0.02 * (1 - worn)) * (1 - sharp) - 0.2 * FORM.slope * sharp,
+      m = relief.mesa!,
+      // between two lands a bank is earth more than rock, and never dark
+      mixed = !(m[q] && m[q + 1] && m[q + map.w] && m[q + map.w + 1]),
       wall = ground
         ? 0
         : unit((steep / TILE_SIDE_PX - 0.7) / 0.6) *
-          unit((redShare(relief, map.w, map.h, x, y) - 0.7) / 0.28);
+          (mixed ? 0.25 : 1) *
+          // a low step worn down is a bank of earth, dark by its slope alone
+          (1 - 0.85 * Math.min(1, 2 * worn) * (1 - tall));
     this.walls[p] = wall;
     let shade = levelLight(sun);
     if (ground) {
@@ -469,6 +474,7 @@ export class MesaRock {
       shade += (face - shade) * wall;
     }
     shade *= this.behind(x, y, z);
+    if (mixed) shade = Math.max(shade, 0.84);
     const warm = warmth(shade);
     for (let c = 0; c < 3; c++)
       color[c] *= warm > 0 ? 1 + (LIT[c] - 1) * warm : 1 - (SHADED[c] - 1) * warm;
