@@ -64,7 +64,8 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
     if (foot ? rise <= 0 : rise >= 0) continue;
     const roll = (n: number) => hash2(wx * 4 + k + n * 13, wy * 4 - k - n * 7, map.seed + 5443);
     for (let n = 0; n < 2; n++) {
-      if (roll(n) > thick * (foot ? 3 : 4)) continue;
+      // high up every tile is a bank: few of them have any
+      if (roll(n) > thick * (list === HIGH ? 0.8 : foot ? 3 : 4)) continue;
       const t = (n - 0.5) * 0.5 + (roll(2 + n) - 0.5) * 0.5,
         o = foot ? 0.1 + 0.14 * roll(4 + n) : 0.2 + 0.14 * roll(4 + n);
       out.push({
