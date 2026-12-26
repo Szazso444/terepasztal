@@ -11,6 +11,7 @@ import { hash2 } from '../../engine/rng';
 import type { Season } from '../../sim/weather';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
+import { coatOf } from '../seasonCoat';
 import { parcelAt } from './meadows';
 
 export interface UnderTone {
@@ -33,10 +34,10 @@ export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
     winter: { pool: 0x93a2bc, cover: 0.34, blades: 0xb7a676 },
   },
   [Biome.Taiga]: {
-    spring: { pool: 0x303c2c, cover: 0.66, blades: 0x7d7a50, bare: 0.4 },
-    summer: { pool: 0x22332c, cover: 0.68, blades: 0x617a52, bare: 0.4 },
-    autumn: { pool: 0x322f26, cover: 0.68, blades: 0x7c6c42, bare: 0.5 },
-    winter: { pool: 0x7f97bd, cover: 0.62, blades: 0xa8a08c, bare: 0.8 },
+    spring: { pool: 0x303c2c, cover: 0.58, blades: 0x7d7a50, bare: 0.4 },
+    summer: { pool: 0x22332c, cover: 0.58, blades: 0x617a52, bare: 0.4 },
+    autumn: { pool: 0x322f26, cover: 0.6, blades: 0x7c6c42, bare: 0.5 },
+    winter: { pool: 0x7f97bd, cover: 0.4, blades: 0xa8a08c, bare: 0.8 },
   },
   // a wood's shade is cool, and what grows over a foot there is dark
   [Biome.Forest]: {
@@ -154,7 +155,8 @@ export function underOf(
   const i = ty * map.w + tx,
     tone = UNDER[climateAtIndex(map, i)]?.[season],
     foot = tone && ROOTED.find((f) => f.of.test(key));
-  if (!tone || !foot) return [];
+  // what winter has buried throws no shade on the snow
+  if (!tone || !foot || (season === 'winter' && coatOf(key) === 'gone')) return [];
   let wood = 0,
     even = true;
   const level = levelAt(map, tx, ty);
