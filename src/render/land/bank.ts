@@ -8,6 +8,7 @@
 import type { LandscapeMap } from '../landscapeModel';
 import type { TerrainRelief } from '../terrainRelief';
 import { surfaceNoise } from '../terrainMaterials';
+import { Biome } from '../../world/tiles';
 
 export interface Bank {
   /** how much of the point lies on a bank, 0 to 1 */
@@ -17,11 +18,20 @@ export interface Bank {
   /** the crest and the foot, 0 to 1 */
   crest: number;
   foot: number;
+  /** 1 where it falls toward the camera, so that its face is seen, -1 where its crest hides it */
+  near: number;
+  /** how far up the face the point lies, 0 at the foot to 1 at the lip, and how many levels it has */
+  up: number;
+  tall: number;
 }
+/** No bank. */
+export const noBank = (): Bank => ({ on: 0, face: 0, crest: 0, foot: 0, near: 0, up: 0, tall: 0 });
 /** Tiles over which the slope and the bend of the surface are read. */
 const SLOPE = 0.06,
   ROUND = 0.5,
-  BEND = 0.15;
+  BEND = 0.15,
+  // and its shade fades out over the lower ground as far as this
+  FADE = 0.42;
 /** Tiles an edge wanders, broadly and finely. */
 const WANDER = 0.18,
   RAGGED = 0.1;
@@ -57,19 +67,41 @@ export function bankAt(
     wx1 = steep > 0.2 ? at(ROUND, 0) - at(-ROUND, 0) : 0,
     wy1 = steep > 0.2 ? at(0, ROUND) - at(0, -ROUND) : 0,
     wide = Math.hypot(wx1, wy1),
-    bend = at(BEND, 0) + at(-BEND, 0) + at(0, BEND) + at(0, -BEND) - 4 * here;
-  out.on = unit((steep - 0.62 + fray * 0.7) / 0.35);
+    bend = at(BEND, 0) + at(-BEND, 0) + at(0, BEND) + at(0, -BEND) - 4 * here,
+    east = at(FADE, 0),
+    west = at(-FADE, 0),
+    south = at(0, FADE),
+    north = at(0, -FADE),
+    far = east + west + south + north - 4 * here,
+    // read this widely it is known on the level ground beside the bank too
+    climb = Math.hypot(east - west, south - north),
+    ux = steep > 0.2 ? gx / steep : 0,
+    uy = steep > 0.2 ? gy / steep : 0,
+    high = ux || uy ? at(ux * ROUND, uy * ROUND) : here,
+    low = ux || uy ? at(-ux * ROUND, -uy * ROUND) : here;
+  // how much there is of it along the line, over a tile or so
+  const much =
+    0.75 + 0.75 * unit((surfaceNoise(wx * 0.85 + 3, wy * 0.85 + 11, 5207) - 0.28) / 0.44);
+  out.on = unit((steep - 0.45 + fray * 0.5) / 0.75);
   // the light comes from the upper left: a bank that climbs along x faces it, one along y does not
   out.face = wide > 0 ? Math.max(-1, Math.min(1, (wx1 - wy1) / wide)) : 0;
-  out.crest = unit((-bend - 0.13 + fray * 0.12) / 0.06);
-  out.foot = unit((bend - 0.13 + fray * 0.12) / 0.08);
+  out.crest = much * unit((-bend - 0.05 + fray * 0.14) / 0.24);
+  out.near = climb > 0.05 ? (west + north - east - south) / climb / Math.SQRT2 : 0;
+  // darkest where the face ends, and from there softly out
+  out.foot =
+    Math.min(1.1, much) *
+    Math.max(unit((bend - 0.05 + fray * 0.14) / 0.3), 0.6 * unit((far - 0.08 + fray * 0.1) / 0.8)) *
+    // behind a crest it would end in the crest's hard line, a hole in the ground: the crest shows it
+    (1 - 0.45 * unit(-out.near * 1.6));
+  out.tall = high - low;
+  out.up = out.tall > 0.05 ? Math.max(0, Math.min(1, (here - low) / out.tall)) : 0;
 }
 
 /** What a bank makes of red, green and blue where it faces the light, where not, at crest and foot. */
-const LIT = [0.02, 0.03, 0.01],
-  TURNED = [-0.29, -0.22, -0.2],
-  CREST = [0.15, 0.16, 0.1],
-  FOOT = [-0.42, -0.34, -0.3];
+const LIT = [-0.17, -0.14, -0.12],
+  TURNED = [-0.24, -0.2, -0.17],
+  CREST = [0.17, 0.14, 0.1],
+  FOOT = [-0.27, -0.23, -0.19];
 const TURNED_MEAN = (TURNED[0] + TURNED[1] + TURNED[2]) / 3,
   FOOT_MEAN = (FOOT[0] + FOOT[1] + FOOT[2]) / 3;
 /** What it makes of sand, which throws light into its own shade: a warm ochre, never olive. */
@@ -84,8 +116,8 @@ const PALE = 226,
  * What the crest and a lit face add to dark ground, where a share of its own light would not show.
  * It is less on pale ground, by its brightness.
  */
-const RIM = [24, 25, 15],
-  GLOW = [2, 3, 1];
+const RIM = [10, 9, 5],
+  GLOW = [0, 0, 0];
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { on, face, crest, foot } = bank,
@@ -119,30 +151,85 @@ export function lightBank(color: number[], bank: Bank, share: number, sand: numb
 }
 const lit = [0, 0, 0];
 
-/** Bare earth, where the turf of a slope has slipped. */
-const EARTH = [152, 126, 88];
+/**
+ * No shade of a bank, all of its lights together, leaves less than this of what the ground was, and
+ * from here down it closes in on that: a bank is a slope in shade and no crack in the ground.
+ */
+const LEAST = 0.62,
+  SOFT = 0.86;
+/** What is left of the light where all shades of a bank together would leave `share` of it. */
+export const bankShade = (share: number) =>
+  share >= SOFT ? share : LEAST + (SOFT - LEAST) * Math.exp((share - SOFT) / (SOFT - LEAST));
+
+/** The earth under the turf, by climate: peat under moss and litter, loam under a meadow. */
+const EARTH: Readonly<Partial<Record<number, readonly [number, number, number]>>> = {
+    [Biome.Taiga]: [82, 66, 50],
+    [Biome.Forest]: [98, 74, 50],
+    [Biome.Swamp]: [78, 66, 46],
+  },
+  LOAM = [116, 99, 62] as const;
+/** The least levels a face must have to show any, and where on the face it begins and ends. */
+const TALL = 0.8,
+  FROM = 0.16,
+  TILL = 0.72;
+/**
+ * How much bare earth shows on `bank` at world pixel (X, Y) of the picture, 0 to 1: a stretch of its
+ * face in one piece, now and then along a tall bank that is seen, under a lip of turf that hangs over
+ * it unevenly; it thins out to its ends. `share` of 1 is as much of it as a land has.
+ */
+export function earthAt(bank: Bank, share: number, X: number, Y: number) {
+  if (bank.tall < TALL || bank.near < 0.3 || share <= 0) return 0;
+  // along the bank, by the picture's x alone, so that a face is open from its lip to its foot
+  const reach = (surfaceNoise(X / 52, Y / 110, 5215) - 0.79 + 0.12 * share) / 0.05;
+  if (reach <= 0) return 0;
+  const ragged = surfaceNoise(X / 2.6, Y / 9, 5217) - 0.5,
+    open = Math.min(1, reach),
+    middle = (FROM + TILL) / 2,
+    half = ((TILL - FROM) / 2) * Math.sqrt(open);
+  return unit((half - Math.abs(bank.up - middle) + ragged * 0.12) / 0.07 + 0.5);
+}
 /**
  * What a slope of turf is made of, as much as `share` says, at world pixel (X, Y) of the picture:
- * blades that hang down it, and here and there a spot of bare earth.
+ * grass that hangs down it, and here and there bare earth, `bare` of what a meadow has.
  */
-export function turfBank(color: number[], share: number, X: number, Y: number) {
+export function turfBank(
+  color: number[],
+  bank: Bank,
+  share: number,
+  X: number,
+  Y: number,
+  climate: number,
+  bare = 1,
+) {
   const blade =
-      surfaceNoise(X * 0.85, Y * 0.3, 5211) + 0.5 * surfaceNoise(X * 1.9, Y * 0.8, 5213) - 0.75,
-    // in three flat tones, crisp like the blades of the meadow beside it
-    k = 1 + share * (blade > 0.12 ? 0.1 : blade > -0.1 ? 0 : -0.13),
-    bare = 0.75 * share * unit((surfaceNoise(X / 11, Y / 7, 5215) + 0.35 * blade - 0.84) / 0.05);
-  for (let c = 0; c < 3; c++)
-    color[c] = color[c] * k + (EARTH[c] * (1 + 0.5 * blade) - color[c] * k) * bare;
+      surfaceNoise(X * 0.5, Y * 0.24, 5211) + 0.5 * surfaceNoise(X * 1.1, Y * 0.5, 5213) - 0.75,
+    k = 1 + share * Math.max(-0.07, Math.min(0.07, blade * 0.35)),
+    earth = earthAt(bank, share * bare, X, Y);
+  for (let c = 0; c < 3; c++) color[c] *= k;
+  if (earth <= 0) return;
+  const own = EARTH[climate] ?? LOAM,
+    // clods and small stones; the turf throws a shade on it, and what fell lies lighter below
+    clod = surfaceNoise(X / 1.7, Y / 1.3, 5219) - 0.5,
+    light = (1 + 0.42 * clod) * (bank.up > 0.5 ? 1 - 0.34 * unit((bank.up - 0.5) / 0.2) : 1.04);
+  for (let c = 0; c < 3; c++) color[c] += (own[c] * light - color[c]) * earth;
 }
 
-/** What a bank makes of snow: blue where it turns from the light, and a blue line along every foot. */
-const SNOW_TURNED = [-0.27, -0.19, -0.08],
-  SNOW_FOOT = [-0.2, -0.14, -0.06];
+/**
+ * What a bank makes of snow: its face is blue, deeper where it turns from the light, and pales out
+ * over the ground below; the edge above it is white. So it has an upper and a lower side, which a
+ * stream has not.
+ */
+const SNOW_TURNED = [-0.25, -0.17, -0.07],
+  SNOW_FOOT = [-0.15, -0.1, -0.04],
+  SNOW_LIP = [255, 255, 255];
 
 /** Lays the light of `bank` over snow, lit and capped already; `share` of the ground is snow. */
 export function lightSnow(color: number[], bank: Bank, share: number) {
   const { on, face, crest, foot } = bank,
-    turned = face < 0 ? on * Math.min(1, -face * 1.4) * (1 - crest) : 0;
-  for (let c = 0; c < 3; c++)
+    lip = Math.min(1, crest * crest),
+    turned = on * (face < 0 ? 0.6 + 0.4 * Math.min(1, -face * 1.4) : 0.6) * (1 - lip);
+  for (let c = 0; c < 3; c++) {
     color[c] *= 1 + share * (SNOW_TURNED[c] * turned + SNOW_FOOT[c] * foot * (1 - turned));
+    color[c] += (SNOW_LIP[c] - color[c]) * 0.6 * lip * share;
+  }
 }
