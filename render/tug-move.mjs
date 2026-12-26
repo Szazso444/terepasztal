@@ -57,9 +57,13 @@ export default async (a)=>{
   await a.ev('game.clock.setSpeed(1);__tick(600)');
   const st=()=>a.ev(`(()=>{const F=game.world.banks?.floaters;return JSON.stringify({frost:game.weather.frost,iced:__h.iced,level:__h.level,lane:F?.lane?[...F.lane].filter(v=>v>0).length:null,boats:F?[...F.ports.values()].flatMap(p=>p.boats).map(f=>(f.voyage?'v':'-')+(f.shut?'s':'')+(f.tug?'t':'')).join(''):null})})()`);
   a.log('level 2',await st());
-  const pos=()=>a.ev(`JSON.stringify([...game.world.banks.floaters.ports.values()].flatMap(p=>p.boats).map(f=>[Math.round(f.body.x),Math.round(f.body.y)]))`);
-  a.log('boats at',await pos());await a.ev('__tick(1800)');a.log('boats 30 s later',await pos());await a.ev('__tick(3600)');a.log('boats 90 s later',await pos());
   const cx=h.x+h.w/2,cy=h.y+h.h/2;
+  // 12-26: a boat out of view keeps its sprite where it was last drawn (boatView.ts returns before placing it), so look
+  // at the harbour while measuring
+  await day();await cam(cx,cy,3);
+  const pos=()=>a.ev(`(()=>{const F=game.world.banks.floaters;let sp=0;for(let k=0;k<F.afloatCount;k++)if(F.afloat[k].speed!==0)sp++;return JSON.stringify({sailed:+F.sailed.toFixed(1),under:sp,at:[...F.ports.values()].flatMap(p=>p.boats).map(f=>[+f.body.x.toFixed(0),+f.body.y.toFixed(0),f.body.visible?1:0])})})()`);
+  a.log('boats at',await pos());
+  for(let k=1;k<=6;k++){await a.ev('__tick(900)');a.log('boats '+(15*k)+' s later',await pos())}
   await go('tug2',cx,cy,3,120);await go('tug2-near',cx,cy,5,60);await go('tug2-night',cx,cy,3,60,true);
   await a.ev('__h.level=1;game.weather.frost=1;__tick(900)');
   a.log('level 1',await st());

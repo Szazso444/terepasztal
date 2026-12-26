@@ -55,6 +55,12 @@ export default async (a)=>{
   await a.ev('__seed(3);game.clock.setSpeed(3);1');
   for(let i=0;i<40;i++){await a.ev('__tick(60)');}
   a.log('trains',await a.ev(`JSON.stringify(game.fleet.trains.map(t=>[t.state,+t.speed.toFixed(2)]))`),'puffs',await a.ev('game.smoke.puffs.length'));
+  // 12-26: 22 trains at their real speeds keep about 360 puffs, under the cap (720). With CAP=1 the smoke is told the
+  // trains run at speed 3 (a proxy over each train; nothing else sees it), which fills the cap
+  if(process.env.CAP)await a.ev(`(()=>{const s=game.smoke,u=s.update.bind(s);s.update=(tr,...r)=>u(tr.map(t=>t.state==='moving'?Object.create(t,{speed:{value:3}}):t),...r);return 1})()`);
+  // 12-26: the puffs alive near each train (nearest head on screen), in fleet order: at the cap the late trains get few on develop
+  for(let r=0;r<3;r++){await a.ev('__tick(120)');a.log('puffs by train',await a.ev(`(()=>{const T=game.fleet.trains.map(t=>{const h=t.headPos??t.poses?.[0];return h?game.world.surfacePoint(h.x,h.y):null});const c=T.map(()=>0);
+    for(const p of game.smoke.puffs){let b=-1,bd=1e9;T.forEach((q,i)=>{if(!q)return;const d=Math.hypot(p.s.x-q.x,p.s.y-q.y);if(d<bd){bd=d;b=i}});if(b>=0&&bd<400)c[b]++}return JSON.stringify({n:game.smoke.puffs.length,c})})()`))}
   const head=JSON.parse(await a.ev(`JSON.stringify(game.fleet.trains.map(t=>t.headPos??{x:60,y:50}))`));
   const n=head.length;
   await go('smoke-first',head[0].x,head[0].y,4,60);
