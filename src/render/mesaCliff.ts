@@ -518,7 +518,7 @@ const WORN_SLOPE = 0.56;
  */
 export function wornAt(wx: number, wy: number) {
   const n = swell(wx, wy, 4, 4301) * 0.7 + swell(wx, wy, 9, 4303) * 0.45;
-  return unit((n + 0.13) / 0.1);
+  return unit((n + 0.2) / 0.08);
 }
 
 /**

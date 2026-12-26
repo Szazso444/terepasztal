@@ -1,7 +1,7 @@
 /**
  * The cliffs of the red country as they are seen: painted buttresses
  * (`public/assets/land_mesawall.png`, tools/mesa-walls.mjs) set side by side along every step of two
- * levels or more that looks to the camera. They overlap, so that the joint of two falls into the dark
+ * levels or more that looks to the camera, and here and there along a low one. They overlap, so that the joint of two falls into the dark
  * cleft painted at the side of the nearer one; they are of different width and size, stand a little
  * forward or back, and turn round a corner by the way each of them looks. Their rim is the rim of the
  * table land. Fallen boulders lie at the foot and, one by one, on the worn low steps.
@@ -14,7 +14,7 @@
  */
 import { hash2 } from '../../engine/rng';
 import type { LandscapeMap } from '../landscapeModel';
-import { FORM, OVER, insideOf } from '../mesaCliff';
+import { FORM, OVER, insideOf, wornAt } from '../mesaCliff';
 import { bendsOf, type TerrainRelief } from '../terrainRelief';
 
 /** A painted picture and where each piece is in it, as an atlas has it. */
@@ -171,7 +171,8 @@ export class MesaWalls {
       { step } = relief.style;
     for (const axis of [0, 1] as const) {
       const n = axis ? k + w : k + 1;
-      if (tiles[k] - tiles[n] < 2 || !relief.mesa![k] || !relief.mesa![n]) continue;
+      const low = tiles[k] - tiles[n] === 1;
+      if (tiles[k] <= tiles[n] || !relief.mesa![k] || !relief.mesa![n]) continue;
       if (!this.free(k) || !this.free(n)) continue;
       const plane = bendsOf(relief, w, h).of(tiles[n] + 1);
       for (let s = 0; s < SLOTS; s++) {
@@ -198,6 +199,8 @@ export class MesaWalls {
           mass = own > 0.8 ? 2 : own > 0.42 ? 1 : 0,
           // some stand forward, some back
           out = this.rimAt(mx, my, nx, ny, tiles[k]) - OVER + (roll(4) - 0.6) * 0.1;
+        // a low step is a worn slope but for a stretch here and there
+        if (low && wornAt(mx + map.originX, my + map.originY) > 0.3) continue;
         list.push({
           x: mx + nx * out,
           y: my + ny * out,

@@ -2,7 +2,7 @@
 /**
  * Cuts the red country's cliffs out of their painted sheet into single buttresses, so that a wall of
  * any length and bend can be set together from them (src/render/land/mesaWalls.ts), and packs them
- * with some fallen boulders and a free-standing tower into the atlas group `land_mesawall`
+ * with some fallen boulders into the atlas group `land_mesawall`
  * (`public/assets/land_mesawall.{png,json}`).
  *
  *   node tools/mesa-walls.mjs            # writes the atlas
@@ -19,7 +19,7 @@ import { PNG } from 'pngjs';
 import { capPng } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { isMain } from './is-main.mjs';
-import { castOf, trimmed } from './isle-sprites.mjs';
+import { trimmed } from './isle-sprites.mjs';
 
 export const SHEET = 'assets/source/land-mesa/walls-a1.png';
 export const GROUP = 'land_mesawall';
@@ -683,12 +683,6 @@ const STONES = {
     [884, 931],
   ],
 };
-/** Whole cells: the box, and how far above its lowest point the middle of its footing lies, texels. */
-const WHOLE = {
-  heap: { box: [712, 778, 992, 950], foot: 48 },
-  tower: { box: [355, 722, 668, 992], foot: 62 },
-};
-
 /** Texels from a rim down to the ground before the foot. */
 const FOOT = 118;
 /** Texels of flat top that stay whole along a rim, and over which it is gone. */
@@ -786,14 +780,6 @@ export function frames(sheet) {
   const list = [];
   for (const [id, cut] of Object.entries(WALLS)) list.push([id, wall(sheet, id, cut)]);
   for (const [id, line] of Object.entries(STONES)) list.push([id, stone(sheet, line)]);
-  for (const [id, { box, foot }] of Object.entries(WHOLE)) {
-    const png = take(sheet, box, () => 1),
-      cut = trimmed(png, png.width / 2, png.height);
-    cut.ay = cut.png.height - foot;
-    cut.ax = cut.png.width / 2;
-    list.push([id, cut]);
-    if (id === 'tower') list.push([`${id}_shade`, castOf(cut.png, cut.ax, Math.round(cut.ay))]);
-  }
   return list.map(([id, f]) => ({ key: `${GROUP}/${id}`, ...f, png: capPng(f.png).png }));
 }
 
