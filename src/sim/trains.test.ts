@@ -899,17 +899,34 @@ const STOCK: Record<Gauge, ReturnType<typeof stockOf>> = {
   regular: stockOf('regular'),
   narrow: stockOf('narrow'),
   maglev: stockOf('maglev'),
+  hyperloop: stockOf('hyperloop'),
 };
 
 /** A consist of the gauge's stock, up to the most units and wagons a train may have, often the most. */
-function consistOf(rng: Rng, gauge: Gauge) {
-  const stock = STOCK[gauge];
+function consistOf(rng: Rng, gauge: Gauge, stock = STOCK[gauge]) {
   const locos = rng.chance(0.4) ? MAX_LOCOS : rng.int(1, MAX_LOCOS);
   const wagons = rng.chance(0.4) ? MAX_WAGONS : rng.int(0, MAX_WAGONS);
   return {
     locos: Array.from({ length: locos }, () => rng.pick(stock.locos)),
     wagons: Array.from({ length: wagons }, () => rng.pick(stock.wagons)),
   };
+}
+
+/**
+ * The gauge's stock whose bogies hold on the curves of the line: a body longer than a curve takes
+ * has nowhere to stand on it, and no train class puts it there.
+ */
+const fitting = new Map<TrackClass, (typeof STOCK)[Gauge]>();
+function stockOn(cls: TrackClass, gauge: Gauge) {
+  let have = fitting.get(cls);
+  if (!have) {
+    have = {
+      locos: STOCK[gauge].locos.filter((id) => verdictOf(locoDef(id), cls).ok),
+      wagons: STOCK[gauge].wagons.filter((id) => verdictOf(wagonDef(id), cls).ok),
+    };
+    fitting.set(cls, have);
+  }
+  return have;
 }
 
 /** A line of `cls` (mostly curves when `winding`) and a train of its gauge stood on it. */
@@ -925,7 +942,12 @@ function lineCase(rng: Rng, cls: TrackClass, winding: boolean): LineCase {
     entry: rng.pick(DIRS),
     steps,
     head: rng.chance(0.6) ? 'last' : rng.int(0, 3 * n),
-    ...consistOf(rng, cls === 'narrow' ? 'narrow' : 'regular'),
+    ...consistOf(
+      rng,
+      cls === 'narrow' ? 'narrow' : 'regular',
+      // no rail stock runs in a Hyperloop tube: what takes its curves stands in for it
+      stockOn(cls, cls === 'narrow' ? 'narrow' : 'regular'),
+    ),
   };
 }
 

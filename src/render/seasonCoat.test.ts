@@ -108,16 +108,19 @@ describe('the mask of the roofs', () => {
     const { resolution } = JSON.parse(readFileSync('public/assets/structures.json', 'utf8'));
     expect(resolution).toBeGreaterThan(1);
   });
-  it('was made from the sheet of buildings that ships: run roof_snow.py again when it changes', () => {
-    const sheet = readFileSync('public/assets/structures.png'),
-      mask = readFileSync('public/assets/structures-snow.png'),
-      size = sizeOf('structures');
-    expect(sizeOf('structures-snow')).toEqual({
-      w: Math.ceil(size.w / 4),
-      h: Math.ceil(size.h / 4),
-    });
-    expect(mask.toString('latin1')).toContain(
-      `Sheet\0${createHash('sha256').update(sheet).digest('hex')}`,
-    );
-  });
+  it.each(['structures', 'structures-2'])(
+    '%s: was made from the sheet of buildings that ships: run roof_snow.py again when it changes',
+    (name) => {
+      const sheet = readFileSync(`public/assets/${name}.png`),
+        mask = readFileSync(`public/assets/${name}-snow.png`),
+        size = sizeOf(name);
+      expect(sizeOf(`${name}-snow`)).toEqual({
+        w: Math.ceil(size.w / 4),
+        h: Math.ceil(size.h / 4),
+      });
+      expect(mask.toString('latin1')).toContain(
+        `Sheet\0${createHash('sha256').update(sheet).digest('hex')}`,
+      );
+    },
+  );
 });

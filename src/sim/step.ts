@@ -22,6 +22,7 @@ import type { Economy } from './economy';
 import type { Catenary } from './catenary';
 import type { Roads } from './roads';
 import { CrossingWatch } from './crossings';
+import { boostTravellers } from './tube';
 import type { ResourceStore } from './stores';
 import type { RegionState } from '../world/regions';
 
@@ -307,6 +308,7 @@ export class SimStep {
         crossings.size ? crossings : null,
       );
     }
+    boostTravellers(builder.track, builder.stations, (x, y) => fleet.onGrid(x, y));
     // a station makes less while the crews at the store that supplies it starve
     for (const s of builder.stations) {
       if (s.def.id === 'station') s.passengerPopulation = catchment(houses.houses.values(), s);

@@ -129,12 +129,12 @@ const PAST = {
   houses: () => clone(PRE_92_HOUSES),
   stations: () => {
     const defs = clone(shipped.DEFAULT_CONTENT.stations.defs).filter(
-      (d) => d.id !== 'maglev_depot' && d.id !== 'harbour',
+      (d) => !['maglev_depot', 'tube_terminal', 'harbour', 'uranium_mine'].includes(d.id),
     );
     // before stations had doors (#406), and before one could cover tiles by a span of its own
     // (the Town Hall and the warehouse, 2026-10-27)
     // and before the goods of the later ages
-    const later = ['goods', 'electronics', 'plastics', 'luxury'];
+    const later = ['goods', 'electronics', 'plastics', 'luxury', 'uranium', 'fuel_rod'];
     for (const d of defs) {
       delete d.doors;
       delete d.span;
@@ -157,6 +157,7 @@ const PAST = {
   buildings: () => {
     // before the works of the later goods and the recipe switches (2026-10-27), and the Laboratory
     const later = ['workshop', 'electronics_works', 'plastics_works', 'luxury_works', 'laboratory'];
+    later.push('fuel_works', 'reactor');
     const list = clone(shipped.DEFAULT_CONTENT.buildings).filter((b) => !later.includes(b.id));
     for (const b of list) delete b.switches;
     // before works had doors (#406), and before they could cover more than a tile (#525)
@@ -1259,8 +1260,13 @@ describe('the rolling stock of each age', () => {
         .filter((w) => w.capacity > 0)
         .map((w) => (w.carries === 'bulk' || w.carries === 'mineral' ? 'freight' : w.carries)),
     );
-  /** the known gaps: the Magnetic Age has the Transrapid set and nothing else */
-  const missing: Record<string, string[]> = { magnetic: ['freight', 'liquid'] };
+  /** the known gaps: the Nuclear Age builds freight wagons only, and nothing on the guideway
+   * carries liquids */
+  const missing: Record<string, string[]> = {
+    nuclear: ['liquid', 'people'],
+    magnetic: ['liquid'],
+    hyper: ['liquid'],
+  };
 
   it('offers a freight, a liquid and a passenger wagon from the Diesel Age on', () => {
     for (const age of later) {

@@ -1,3 +1,4 @@
+import { underTube } from './tubeArt';
 /**
  * What `generateIllustratedTrackAtlas` really paints (#405). `trackSleepers.test.ts` checks the
  * layout rule and the helpers around it; this file runs the generator itself against a 2D context
@@ -120,7 +121,8 @@ function ruleSleepers(line: Line): Vec2[] {
 /** Every frame the generator emits, in its order, as the world geometry says it should look. */
 function frameSpecs(): FrameSpec[] {
   const specs: FrameSpec[] = [];
-  for (const it of TRACK_ITEMS)
+  // the tube has no sleepers; what lies under it comes last
+  for (const it of TRACK_ITEMS.filter((i) => i.cls !== 'hyperloop'))
     for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
       const key = `track/${itemKey(it)}_${rotation}`;
       if (isUnitKind(it.kind, it.cls)) {
@@ -190,8 +192,23 @@ function frameSpecs(): FrameSpec[] {
         })),
       });
     }
+  // the line under a tube, whole: the crossing's second road alone (its frame holds a shadow besides)
+  for (const it of TRACK_ITEMS.filter((i) => i.cls === 'hyperloop' && i.cls2))
+    for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
+      const [from, to] = pieceLinks(it.kind, rotation)[1];
+      specs.push({
+        key: underTube(`track/${itemKey(it)}_${rotation}`),
+        lines: [{ points: linkPoints(from, to, 96), cls: it.cls2!, scale: 1 }],
+        ends: [from, to].map((dir) => ({ dir, cls: it.cls2! })),
+      });
+    }
   return specs;
 }
+/** The frames of the tube itself: its whole picture, and its shadow alone. */
+const tubeFrame = (key: string) =>
+  /^track\/((straight|crossing)|under_straight)_hyperloop_/.test(key);
+/** The fill of the tube's shadow, a shape of four corners as a sleeper is. */
+const SHADOW = '#1c2a16';
 
 /** Node has no ImageData; the packer needs a width, a height and clear pixels. */
 class FakeImageData {
@@ -326,12 +343,12 @@ beforeAll(() => {
     drawn = keys
       .map((key, i) => ({
         key,
-        sleepers: context.frames[i].map((s) =>
-          worldToTile(s.x - ax / resolution, s.y - ay / resolution),
-        ),
-        colors: context.frames[i].map((s) => s.color),
+        sleepers: context.frames[i]
+          .filter((s) => s.color !== SHADOW)
+          .map((s) => worldToTile(s.x - ax / resolution, s.y - ay / resolution)),
+        colors: context.frames[i].filter((s) => s.color !== SHADOW).map((s) => s.color),
       }))
-      .filter((f) => !f.key.startsWith('track/level_crossing_'));
+      .filter((f) => !f.key.startsWith('track/level_crossing_') && !tubeFrame(f.key));
   } finally {
     add.mockRestore();
     vi.unstubAllGlobals();
@@ -366,7 +383,11 @@ describe('the frames the generator paints', () => {
     // the sleepers below are read relative to this anchor, so every frame must share it
     const beams = new Set(specs.filter(beamFrame).map((sp) => sp.key));
     const of = (beam: boolean) =>
-      new Set(anchors.filter((a) => beams.has(a.key) === beam).map((a) => `${a.ax},${a.ay}`));
+      new Set(
+        anchors
+          .filter((a) => beams.has(a.key) === beam && !tubeFrame(a.key))
+          .map((a) => `${a.ax},${a.ay}`),
+      );
     expect(of(false).size).toBe(1);
     // a beam's frames have room over the tile, the same for all of them
     expect(of(true).size).toBe(1);

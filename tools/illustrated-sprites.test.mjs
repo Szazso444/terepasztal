@@ -14,6 +14,7 @@ import {
   projectionMatrix,
   readTreeScale,
   rectifyProjection,
+  sheetsOf,
 } from './illustrated-sprites.mjs';
 
 describe('illustrated atlas conversion', () => {
@@ -112,6 +113,21 @@ describe('illustrated atlas conversion', () => {
     expect(packed.frames.b.ax).toBe(7);
     const f = packed.frames.a;
     expect(packed.sheet.data[((f.y - 1) * packed.sheet.width + f.x - 1) * 4 + 3]).toBe(255);
+  });
+  it('puts the frames with a page of their own on a further sheet, which the first one announces', () => {
+    const [a, b, c] = [{ key: 'a' }, { key: 'b', page: 2 }, { key: 'c' }];
+    expect(
+      sheetsOf(
+        new Map([
+          ['props', [a]],
+          ['structures', [a, b, c]],
+        ]),
+      ),
+    ).toEqual([
+      ['props', [a], 1],
+      ['structures', [a, c], 2],
+      ['structures-2', [b], 1],
+    ]);
   });
 });
 

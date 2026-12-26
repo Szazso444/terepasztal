@@ -1222,7 +1222,7 @@ html[lang='hu'] .panel-name {
   /* a name that needs two lines takes them, and the tiles of its row grow with it */
   min-height: 71px;
   /* the cost line of three goods is 14 px tall: it fits the 71 as the old fixed height held it */
-  padding: 5px 4px 3px;
+  padding: 5px 2px 3px;
   font-size: 12px;
   /* two lines of 13 px under the icon: `.btn`'s 16 px does not fit the tile */
   line-height: 13px;
@@ -1261,8 +1261,11 @@ html[lang='hu'] .panel-name {
 .tb-cost {
   flex: none;
   display: flex;
+  /* a cost too long for the tile takes a second line rather than lose its ends */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 0 3px;
   margin-top: auto;
   font-size: 12px;
   color: var(--text-dim);

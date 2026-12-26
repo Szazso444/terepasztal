@@ -51,8 +51,8 @@ describe('the toast that tells an age was entered', () => {
   }
 
   it('says exactly that for an age that opens nothing but the next level', () => {
-    // true of the data as it stands (Nuclear, Hyper); if content arrives, the test above holds
-    for (const id of ['nuclear', 'hyper']) {
+    // true of the data as it stands (Hyper); if content arrives, the test above holds
+    for (const id of ['hyper']) {
       const i = AGE_DEFS.findIndex((a) => a.id === id);
       const n = ageNews(i);
       if (n.lines.length + n.stations.length + n.works.length + n.locos.length > 0) continue;

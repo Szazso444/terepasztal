@@ -465,7 +465,8 @@ export function blockerWords(
     }
     case 'room': {
       const gauge = consistGauge([...goal.locos, ...goal.wagons].map(itemDef));
-      const cls = gauge === 'narrow' || gauge === 'maglev' ? gauge : 'branch';
+      const cls =
+        gauge === 'narrow' || gauge === 'maglev' || gauge === 'hyperloop' ? gauge : 'branch';
       return {
         text: S.longTrack(b.tiles),
         tone: 'short',
@@ -475,7 +476,8 @@ export function blockerWords(
     case 'stop': {
       if (names.needsTrack?.(goal)) {
         const gauge = consistGauge([...goal.locos, ...goal.wagons].map(itemDef));
-        const cls = gauge === 'narrow' || gauge === 'maglev' ? gauge : 'branch';
+        const cls =
+          gauge === 'narrow' || gauge === 'maglev' || gauge === 'hyperloop' ? gauge : 'branch';
         return {
           text: `${depotLink(b.depotId, names)} · ${STR.sendStep.ownTrack}`,
           tone: 'short',

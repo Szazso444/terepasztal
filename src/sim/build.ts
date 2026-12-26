@@ -5,6 +5,7 @@ import { reshape, type Reshape } from '../world/reshape';
 import type { RegionState } from '../world/regions';
 import {
   CLASS_N,
+  LINES,
   TrackGraph,
   pieceCost,
   footprintOf,
@@ -40,6 +41,7 @@ import {
   stationDef,
   stationFootprint,
   stationGates,
+  depotTrackTiles,
   MAX_LEVEL,
 } from './stations';
 import { isOpen, levelKey, lockReason, trackKey, type UnlockKey } from './unlocks';
@@ -248,8 +250,20 @@ export const ROUTE_BRIDGES = ['bridge_wood', 'bridge_stone'];
  * before it stood already, so a bridge lists each tile's platform before the rail on it.
  */
 export type LinePiece =
-  /** `replaces`: the track on the tiles the piece covers is lifted for it, and refunded */
-  | { kind: 'track'; x: number; y: number; item: TrackItem; rot: number; replaces?: boolean }
+  /**
+   * `replaces`: the track on the tiles the piece covers is lifted for it, and refunded.
+   * `over`: a one-tile piece goes over the one-tile piece there as `placeTrack` lays it: the old
+   * one is refunded, its wire and signals stay.
+   */
+  | {
+      kind: 'track';
+      x: number;
+      y: number;
+      item: TrackItem;
+      rot: number;
+      replaces?: boolean;
+      over?: boolean;
+    }
   | { kind: 'platform'; x: number; y: number; defId: string };
 
 /** A piece's verdict within a line: its own price or refusal; `skip` when it stands already. */
@@ -422,7 +436,9 @@ export class Builder {
   depotForTrack(x: number, y: number): Station | undefined {
     const piece = this.track.get(x, y);
     if (!piece) return undefined;
-    const gauge = networkOf(piece.cls) === 'narrow' ? 'narrow' : 'regular';
+    // under the tube it is the line on the ground that a depot serves
+    const net = networkOf((this.track.overpass(x, y) && piece.cls2) || piece.cls);
+    const gauge = net === 'standard' ? 'regular' : net;
     const near = this.depotsOf(gauge).sort((a, b) => a.distTo(x, y) - b.distTo(x, y));
     return near[0];
   }
@@ -1162,6 +1178,7 @@ export class Builder {
     replace: boolean,
     clear = false,
     freed = false,
+    tube = false,
   ): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
@@ -1170,18 +1187,24 @@ export class Builder {
     const t = terrainAt(this.map, x, y);
     // no track on a glacier, of any kind: the one ground it never crosses
     if (t === Terrain.Ice) return STR.build.nothingOn.ice;
-    if (t === Terrain.Water && kind !== 'bridge' && !this.bridgeAt(x, y))
-      return STR.build.needBridge;
+    // a straight of the tube stands on its pylons in the water; a crossing has a line under it
+    if (t === Terrain.Water && kind !== 'bridge' && !this.bridgeAt(x, y)) {
+      if (!(tube && kind === 'straight')) return STR.build.needBridge;
+      if (this.jettyAt(x, y)) return STR.build.occupied;
+    }
     if (t !== Terrain.Water && kind === 'bridge') return STR.build.bridgeOnWater;
     const st = this.stationAt(x, y);
     // a depot is a through-station: plain pieces may run through the shed, on the rows that carry
     // track (a platform beside the line holds none). A clear member of a
-    // curve or switch (no rail on it) may go over whatever stands there.
+    // curve or switch (no rail on it) may go over whatever stands there. The tube goes through a
+    // Tube Terminal and nothing else does
     if (
       !clear &&
       ((st && !(st.carriesTrack(x, y) && anchor)) ||
         (this.buildingAt(x, y) && !this.bridgeAt(x, y)))
     )
+      return STR.build.occupied;
+    if (!clear && st && (st.def.gauge === 'hyperloop') !== (tube && kind === 'straight'))
       return STR.build.occupied;
     // a platform carries rail or a road, never both: no level crossing on a bridge (#493)
     if (this.bridgeAt(x, y) && this.roads.has(x, y)) return STR.build.bridgeCarriesRoad;
@@ -1220,6 +1243,16 @@ export class Builder {
     return null;
   }
   /**
+   * Does a tube line run across (x, y), at right angles to one laid at `rot`? A lone piece of tube
+   * may be turned; one that goes on to a neighbour may not be cut.
+   */
+  private tubeAcross(x: number, y: number, rot: number): boolean {
+    const p = this.track.get(x, y);
+    if (p?.cls !== 'hyperloop') return false;
+    // an even edge (N, S) lies on the axis of rotation 0
+    return p.links[0].some((d) => d % 2 !== rot % 2 && this.track.connected(x, y, d));
+  }
+  /**
    * `checkTrack`'s rules and price, without asking whether the stock can pay. `replace` lets a
    * one-tile piece go over another one-tile piece; without it any track in the way refuses.
    */
@@ -1240,15 +1273,20 @@ export class Builder {
       return { ok: false, cost: {}, reason: STR.build.narrowLocked };
     const early = this.shut(trackKey(item));
     if (early) return { ok: false, cost: {}, reason: early };
+    if (!LINES[item.cls].curves && kind !== 'straight' && kind !== 'crossing')
+      return { ok: false, cost: {}, reason: STR.build.lineRefused.noCurves };
     const wide = isUnitKind(kind, item.cls);
     const { x: ax, y: ay, form } = this.switchSite(x, y, item, rot);
     const tiles = footprintOf(ax, ay, kind, rot, item.cls, form);
     // the switch it faces gives up what its narrow block does not need
     const freed = new Set(this.freedBy(x, y, item, rot).map((t) => this.key(t.x, t.y)));
+    const tube = item.cls === 'hyperloop';
+    if (tube && tiles.some((t) => this.tubeAcross(t.x, t.y, rot)))
+      return { ok: false, cost: {}, reason: STR.build.tubeAcross };
     for (const [i, t] of tiles.entries()) {
       const clear = wide && memberClear(kind, item.cls, rot, i, form);
       const free = freed.has(this.key(t.x, t.y));
-      const why = this.checkTrackTile(t.x, t.y, kind, !wide, replace, clear, free);
+      const why = this.checkTrackTile(t.x, t.y, kind, !wide, replace, clear, free, tube);
       if (why) return { ok: false, cost: {}, reason: why };
     }
     const inside = this.insideRefusal(tiles);
@@ -1703,8 +1741,8 @@ export class Builder {
   /**
    * Price and judge a line (a dragged run of track, a bridge with its rail) as a whole. Each piece
    * is judged as if the pieces before it stood already. A track piece that stands already is
-   * skipped at no cost; any other track in the way refuses the line, which never replaces or
-   * removes anything. A platform that stands already is skipped too; any other follows the rule
+   * skipped at no cost; any other track in the way refuses the line, which replaces or removes
+   * only what a piece says it does (`replaces`, `over`). A platform that stands already is skipped too; any other follows the rule
    * `checkBuilding` gives it. The line is refused for its first refused piece, or for a total the
    * stock cannot pay.
    */
@@ -1739,7 +1777,8 @@ export class Builder {
     axis: 0 | 1,
   ): 'land' | 'water' | 'tunnel' | null {
     if (!inBounds(this.map, x, y) || this.track.has(x, y)) return null;
-    if (terrainAt(this.map, x, y) === Terrain.Water && !this.bridgeAt(x, y))
+    // the tube takes no bridge
+    if (cls !== 'hyperloop' && terrainAt(this.map, x, y) === Terrain.Water && !this.bridgeAt(x, y))
       return this.routeBridge(x, y) ? 'water' : null;
     if (this.trackRules(x, y, { kind: 'straight', cls }, axis, false).ok) return 'land';
     // ground that stands over the rail and takes none on top: the Drill's, once its age is here
@@ -1868,6 +1907,8 @@ export class Builder {
       if (c.steps[i].skip) return;
       if (p.kind === 'track' && p.replaces)
         for (const t of this.under(p)) if (this.track.has(t.x, t.y)) this.removeTrack(t.x, t.y);
+      const old = p.kind === 'track' && p.over ? this.track.get(p.x, p.y) : undefined;
+      if (old) this.refund(pieceCost(old.kind, old.cls, old.cls2), p.x, p.y);
       this.lay(p);
       laid = true;
     });
@@ -1894,7 +1935,7 @@ export class Builder {
       if (this.standing(p.x, p.y, p.item, p.rot)) return { ok: true, cost: {}, skip: true };
       // on a probe only: what the piece replaces is off before it is judged
       if (p.replaces) for (const t of this.under(p)) this.track.removeAt(t.x, t.y);
-      return this.trackRules(p.x, p.y, p.item, p.rot, false);
+      return this.trackRules(p.x, p.y, p.item, p.rot, !!p.over);
     }
     if (!buildingDef(p.defId).bridge) throw new Error(`not a bridge platform: ${p.defId}`);
     if (inBounds(this.map, p.x, p.y) && this.buildingAt(p.x, p.y)?.id === p.defId)
@@ -1956,7 +1997,7 @@ export class Builder {
       const bad = unbuildable(terrainAt(this.map, tx, ty));
       if (bad) return { ok: false, cost: {}, reason: bad };
       if (
-        this.track.railOn(tx, ty) ||
+        (this.track.railOn(tx, ty) && !this.tubeThrough(def, x, y, rot, tx, ty)) ||
         this.stationAt(tx, ty) ||
         this.decorAt(tx, ty) ||
         this.buildingAt(tx, ty)
@@ -1973,7 +2014,8 @@ export class Builder {
     if (def.depot && !this.free) {
       const allowed = this.depotsAllowed();
       const have = this.depotsOf(def.gauge ?? 'regular').length;
-      if (have >= allowed)
+      // Tube Terminals are the stops of a line: any number stand along one
+      if (def.gauge !== 'hyperloop' && have >= allowed)
         return {
           ok: false,
           cost: {},
@@ -2000,6 +2042,28 @@ export class Builder {
       ),
       x,
       y,
+    );
+  }
+  /**
+   * May a Tube Terminal go up over the track on (tx, ty)? Over a straight of the tube that runs
+   * along the row its own line takes: a stop is put into a line that stands already.
+   */
+  private tubeThrough(
+    def: StationDef,
+    x: number,
+    y: number,
+    rot: number,
+    tx: number,
+    ty: number,
+  ): boolean {
+    const p = this.track.get(tx, ty);
+    return (
+      def.gauge === 'hyperloop' &&
+      p?.kind === 'straight' &&
+      p.cls === 'hyperloop' &&
+      // at rotations 0 and 2 the row runs east to west, a straight at rotation 1
+      p.rot % 2 !== rot % 2 &&
+      depotTrackTiles(def, x, y, rot).some((t) => t.x === tx && t.y === ty)
     );
   }
   /**
@@ -2828,6 +2892,10 @@ export class Builder {
     const shut = this.shut(`supply:${kind}`);
     if (shut) return { ok: false, cost: {}, reason: shut };
     if (!this.track.has(x, y)) return { ok: false, cost: {}, reason: STR.build.needTrackHere };
+    // the tube carries its pods: no wire is strung in it
+    const piece = this.track.get(x, y)!;
+    if (piece.cls === 'hyperloop' && piece.kind !== 'crossing')
+      return { ok: false, cost: {}, reason: STR.build.tubeNoWire };
     // wire goes where the rail does: on a dug tile with the Drill on, else on the surface
     const inside = this.insideRefusal([{ x, y }]);
     if (inside) return { ok: false, cost: {}, reason: inside };

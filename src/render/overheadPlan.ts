@@ -416,7 +416,11 @@ function* edgesOf(source: OverheadSource): Generator<void, { edges: Edge[]; node
     if (++done % PACE === 0) yield;
     if (kind === 'third_rail' || source.shed?.(x, y)) continue;
     const live = source.live(x, y);
+    const piece = source.track.get(x, y),
+      // a guideway or a tube over a railway takes no wire: only the line it crosses does
+      bare = piece?.kind === 'crossing' && (piece.cls === 'maglev' || piece.cls === 'hyperloop');
     tileLines(source.track, x, y).forEach((pts, index) => {
+      if (bare && index === 0) return;
       const at = arcs(pts),
         edge: Edge = {
           x,

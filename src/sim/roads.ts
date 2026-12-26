@@ -1,5 +1,5 @@
 import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
-import { LINES, type TrackGraph, type TrackPiece } from '../world/track';
+import { LINES, portClass, type TrackGraph, type TrackPiece } from '../world/track';
 import { content, type Cost } from '../data/content';
 import { STR } from '../strings';
 import { streetDoors, type Door, type PlaceAt } from './doors';
@@ -49,7 +49,8 @@ export function crossingRefusal(
   y: number,
   road: (x: number, y: number) => boolean,
 ): string | null {
-  if (!piece) return null;
+  // the tube stands over a road on its pylons: no level crossing
+  if (!piece || (piece.kind === 'straight' && piece.cls === 'hyperloop')) return null;
   if (piece.kind !== 'straight' || piece.unit) return STR.build.crossingStraight;
   if (!LINES[piece.cls].roadCrossing) return STR.build.crossingLine;
   for (const d of piece.links[0] ?? [])
@@ -221,7 +222,8 @@ export const SPUR_REACH = 12;
 
 /** The rails of the piece on (x, y) run through its side `d`. */
 function railsThrough(track: TrackGraph, x: number, y: number, d: Dir): boolean {
-  return !!track.get(x, y)?.links.some((l) => l.includes(d));
+  const piece = track.get(x, y);
+  return !!piece?.links.some((l) => l.includes(d)) && portClass(piece, d) !== 'hyperloop';
 }
 
 /**

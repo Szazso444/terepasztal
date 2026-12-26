@@ -215,12 +215,52 @@ export const PLANT_WALLS: Readonly<Record<string, Readonly<Record<LineAxis, Plan
     x: { size: 'small', at: [{ x: 15.5, y: -23 }] },
     y: { size: 'wide', at: [{ x: -2, y: -25.2 }] },
   },
+  // the reactor turns, and shows two other walls in every turn
+  'structures/reactor': {
+    x: { size: 'wide', at: [{ x: 18.5, y: 5.5 }] },
+    y: {
+      size: 'wide',
+      at: [
+        { x: -56.3, y: -22 },
+        { x: -36.8, y: -12.3 },
+        { x: -8.8, y: 1.7 },
+      ],
+    },
+  },
+  'structures/reactor_r1': {
+    x: { size: 'small', at: [{ x: 23.3, y: 4.3 }] },
+    y: { size: 'wide', at: [{ x: -49.8, y: -9.5 }] },
+  },
+  'structures/reactor_r2': {
+    x: { size: 'wide', at: [{ x: 60, y: -6 }] },
+    y: {
+      size: 'small',
+      at: [
+        { x: -34.5, y: -1.5 },
+        { x: 46.2, y: -4.5 },
+      ],
+    },
+  },
+  'structures/reactor_r3': {
+    x: {
+      size: 'wide',
+      at: [
+        { x: -1.8, y: 5.5 },
+        { x: 17.7, y: -4.2 },
+        { x: 36.8, y: -13.7 },
+      ],
+    },
+    y: { size: 'wide', at: [{ x: -27.7, y: 10 }] },
+  },
 };
-/** The walls of a plant's picture; a later level without its own is drawn as the one before it. */
+/**
+ * The walls of a plant's picture; a later level without its own is drawn as the one before it, in
+ * the same turn.
+ */
 export const plantWalls = (frame: string) =>
   PLANT_WALLS[frame] ??
   PLANT_WALLS[frame.replace(/_lv\d+$/, '_lv2')] ??
-  PLANT_WALLS[frame.replace(/_lv\d+$/, '')];
+  PLANT_WALLS[frame.replace(/_lv\d+(?=(_r[1-3])?$)/, '')];
 export const STAY_ANCHOR_FRAME = 'structures/stay_anchor';
 
 /**

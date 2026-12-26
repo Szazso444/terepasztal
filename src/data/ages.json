@@ -25,7 +25,6 @@
   },
   {
     "id": "nuclear",
-    "hidden": true,
     "goals": [
       {
         "kind": "served",
@@ -40,18 +39,17 @@
       {
         "kind": "served",
         "level": 4,
-        "target": 2600
+        "target": 600
       }
     ]
   },
   {
     "id": "hyper",
-    "hidden": true,
     "goals": [
       {
         "kind": "served",
         "level": 5,
-        "target": 3600
+        "target": 400
       }
     ]
   }

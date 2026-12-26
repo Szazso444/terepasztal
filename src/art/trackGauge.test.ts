@@ -22,6 +22,8 @@ import {
   LEVEL_CROSSING_CLASSES,
   LEVEL_CROSSING_MARGIN,
   RAIL_OFFSET,
+  beamGap,
+  carriesBeam,
   levelCrossingFrame,
   railReach,
   tilePaths,
@@ -37,9 +39,9 @@ const STRAIGHTS = [
 ];
 
 describe('rail offsets', () => {
-  // Maglev and Hyperloop have no pieces yet and take Branch's look (hyperloop is n = 1 but 0.16)
   it('are 0.16 for regular and high speed lines and 0.08 for narrow', () => {
-    for (const cls of BUILDABLE_CLASSES)
+    // the Hyperloop Tube has no rails (tubeArt.ts)
+    for (const cls of BUILDABLE_CLASSES.filter((c) => c !== 'hyperloop'))
       expect(RAIL_OFFSET[cls], cls).toBeCloseTo(CLASS_N[cls] === 1 ? 0.08 : 0.16, 12);
     expect(RAIL_OFFSET.narrow).toBeCloseTo(RAIL_OFFSET.branch / 2, 12);
   });
@@ -146,5 +148,29 @@ describe('level crossing deck', () => {
         );
         for (const p of tilePaths({ kind: 'straight', cls }, rot)) expect(p.cls).toBe(cls);
       }
+  });
+});
+
+describe('a guideway across a railway', () => {
+  // half of the widest body that runs on rails, 3.2 m, in tiles of 6.24 m
+  const BODY = 0.26;
+  it.each(['narrow', 'branch', 'main', 'trunk'] as const)(
+    'stops clear of the %s bed and its trains, inside the tile',
+    (cls) => {
+      expect(beamGap(cls)).toBeGreaterThan(BED_SHOULDER[cls]);
+      expect(beamGap(cls)).toBeGreaterThan(BODY);
+      // room for the end's support, two halves of 0.045
+      expect(beamGap(cls) + 0.09).toBeLessThanOrEqual(0.5 + 1e-9);
+    },
+  );
+});
+
+describe('a piece with a guideway', () => {
+  it('holds a maglev at the height of its beam whatever else crosses there', () => {
+    for (const it of TRACK_ITEMS)
+      expect(carriesBeam(it), JSON.stringify(it)).toBe(it.cls === 'maglev' || it.cls2 === 'maglev');
+    // the tube is the first line of the piece, the guideway the second
+    expect(carriesBeam({ cls: 'hyperloop', cls2: 'maglev' })).toBe(true);
+    expect(carriesBeam(undefined)).toBe(false);
   });
 });

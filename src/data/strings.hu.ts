@@ -508,9 +508,12 @@ export const HU: Strings = {
     parked: 'leállt: nincs út a választott megállóhoz',
     detouring: 'kerülőt tesz egy szemből jövő vonat miatt',
     rerouted: 'a forgalom miatt új útvonalon',
+    noRods: 'Nincs fűtőrúd',
     ranDry: 'Kifogyott az üzemanyag vagy a víz',
     outOfFuel: 'kifogyott az üzemanyag vagy a víz',
     noPower: 'nincs áram ezen a vonalon',
+    noTubePower:
+      'nincs áram a csőben: köss be egy csőállomást ezen a vonalon az elektromos hálózatba',
     tooHeavy: 'túl nehéz a mozdonyoknak',
     movingAway: 'félreáll az útból',
   },
@@ -587,6 +590,8 @@ export const HU: Strings = {
       'Bekapcsolt Fúróval az üzem kifúrt terembe kerül: fúrj egyet a Termekkel, vagy kapcsold ki a Fúrót',
     tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
     roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
+    tubeAcross: 'Cső nem keresztez csövet',
+    tubeNoWire: 'A cső maga viszi az áramot: nem kell rá felsővezeték',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
     groundStays: 'Itt nem mozdul semmi',
     groundRefused: (tiles: number, reason: string) =>
@@ -606,6 +611,8 @@ export const HU: Strings = {
     narrowLocked: 'A keskeny nyomtáv még nincs feloldva',
     crossAngle: 'Vonalak csak derékszögben keresztezhetik egymást',
     crossBridge: 'Hídon nincs keresztezés: a vonalak a vízen kívül keresztezhetik egymást',
+    crossCurve: 'Ívben nem lehet keresztezni: egyenes szakaszon menj át a vonalon',
+    atTile: (why: string, x: number, y: number) => `${why} (mező: ${x}, ${y})`,
     standsAlready: 'Már le van fektetve itt',
     crossApart: (run: string, line: string) =>
       `${run} nem keresztezhet ${line} vonalat: híd vagy aluljáró kell`,
@@ -816,6 +823,7 @@ export const HU: Strings = {
       `${capacity} t teherbírás. Elbírja: ${carries}. ${flavor}`,
     place: {
       track: '✓ fű · erdő · homok · domb\n✗ szikla\nvíz → híd',
+      tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út és vezeték fölött\n✗ szikla, épület, másik cső',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
       bridgePlatform:
         'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd, és sínnel együtt fekszik le; a hídra kattintva megemeled, jobb klikkel leengeded.',
@@ -891,8 +899,35 @@ export const HU: Strings = {
         '4×4 csempe: egy törzsvonal kettéágazik. A távolabbi vége mellé fektess egyenest, és az ág párhuzamos vágánnyá hajlik. R végigforgatja a jobbos és a balos változatot.',
       switch3_trunk:
         '7×4 csempe: a törzsvonal három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
+      straight_maglev:
+        'Egyenes maglev pálya, csak mágnesvasúti szerelvényeknek. Vezeték nem kell hozzá. A vasút átjárás elemmel keresztezi; út nem keresztezheti. Húzd egy szakasz lefektetéséhez.',
+      curve_maglev:
+        'Ötször öt csempe sík talaj, négy és fél sugár: ív, amelyet a mágnesvonat lendületből vesz be. A belső csempék foglaltak. R forgatja.',
+      switch_maglev:
+        'Maglev váltó, ötször öt csempe: a pályatest kétfelé ágazik. R forgatja mindkét irányba.',
+      crossing_maglev_maglev: 'Két maglev pálya kereszteződik, átjárás nélkül.',
+      crossing_maglev_narrow:
+        'A maglev pálya szintben keresztez egy keskeny nyomtávú vonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
+      crossing_maglev_branch:
+        'A maglev pálya szintben keresztez egy mellékvonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
+      crossing_maglev_main:
+        'A maglev pálya szintben keresztez egy fővonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
+      crossing_maglev_trunk:
+        'A maglev pálya szintben keresztez egy törzsvonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
       switch3_maglev:
         'Maglev háromirányú váltó: egy pályatest három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
+      straight_hyperloop:
+        'Hyperloop cső magas pilléreken, csak kapszuláknak. Egyenesen fut: nincs íve, nincs váltója. Híd nélkül megy át vízen, és átível utakon, vezetékeken, más vonalakon. A legalább 40 csempére lévő két állomást összekötő, feszültség alatti cső mindkettőnek háromszor annyi utast hoz. Húzással egész csőszakasz rakható le.',
+      crossing_hyperloop_narrow:
+        'A cső a pillérein átível egy keskeny nyomtávú vonal fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
+      crossing_hyperloop_branch:
+        'A cső a pillérein átível egy mellékvonal fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
+      crossing_hyperloop_main:
+        'A cső a pillérein átível egy fővonal fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
+      crossing_hyperloop_trunk:
+        'A cső a pillérein átível egy törzsvonal fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
+      crossing_hyperloop_maglev:
+        'A cső a pillérein átível egy maglev pálya fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
       crossing_trunk_trunk: 'Két törzsvonal keresztezi egymást, csatlakozás nélkül.',
       crossing_branch_trunk:
         'Mellékvonal keresztez egy törzsvonalat, csatlakozás nélkül. R megcseréli, melyik vonal merre fut.',
@@ -978,6 +1013,7 @@ export const HU: Strings = {
   notice: {
     more: (n: number) => `+${n} további`,
     outOfFuel: (n: string) => `${n}: kifogyott az üzemanyag vagy a víz`,
+    noRods: (n: string) => `${n}: nincs fűtőrúd`,
     noPower: (n: string) => `${n}: nincs áram ezen a vonalon`,
     overweight: (n: string) => `${n}: túl nehéz a mozdonyoknak`,
     noRoute: (n: string) => `${n}: nincs útvonal a következő megállóhoz`,
@@ -1361,6 +1397,8 @@ export const HU: Strings = {
         'Nincs vízforrás. Építs vízszivattyút vagy víztornyot, hogy a gőzmozdonyok vizet vehessenek.',
       unwired: (n: string) =>
         `${n}: nincs bekötve. Láncolj távvezeték-oszlopokat belőle a sínekig (Eszközök).`,
+      noRods: (n: string) =>
+        `${n}: nincs fűtőrúdja. Vigyél a fűtőelemgyárból a remízének készletébe, vagy vedd meg a Piacon (K).`,
       noPower: (n: string) =>
         `${n}: feszültség alatti sín kell neki. Építs erőművet és távvezeték-oszlopokat az útvonala mentén.`,
       chunk: (v: string) =>
@@ -1474,6 +1512,7 @@ export const HU: Strings = {
     openDepot: 'Pályaudvar megnyitása',
     editStops: 'Megállók',
     problem: {
+      noRods: 'Elfogyott a reaktorához való fűtőrúd. Magától indul tovább, ha érkezik.',
       noFuel: 'Kifogyott az üzemanyag a pályán.',
       noPower:
         'Nem jut áram az alatta lévő vonalra. Építs erőművet, és láncolj távvezeték-oszlopokat belőle a sínekig (Eszközök).',
@@ -1607,6 +1646,7 @@ export const HU: Strings = {
       regular: 'Normál nyomtáv',
       narrow: 'Keskeny nyomtáv',
       maglev: 'Mágnesvasút',
+      hyperloop: 'Hyperloop cső',
     } as Record<string, string>,
     trainCount: (n: number) => `${n} vonat`,
     gateOpen: 'Kapu szabad',
@@ -1899,6 +1939,7 @@ export const HU: Strings = {
     axles: '2 tengely · 4 kerék',
     fuel: (cap: number, perTile?: number) => `Üzemanyag ${cap} · ${perTile} csempénként`,
     water: (cap: number, perTile?: number) => `${amountOf('water', cap)} · ${perTile} csempénként`,
+    rods: (perWeek: number) => `${amountOf('fuel_rod', perWeek)} hetente, saját reaktorhoz`,
     tank: (cap: number, perTile?: number) => `${cap} · ${perTile} csempénként`,
     fact: {
       body: 'Test',
@@ -1907,6 +1948,7 @@ export const HU: Strings = {
       wheels: 'Kerekek',
       fuel: 'Üzemanyag',
       water: 'Víz',
+      reactor: 'Reaktor',
       carries: 'Szállít',
       takes: 'Fogad',
       skill: 'Képesség',
@@ -1984,7 +2026,7 @@ export const HU: Strings = {
     leveled: (name: string, level: number) => `${name} most Sz. ${level}`,
     capacity: 'Kapacitás',
     crew: 'személyzet',
-    type: { steam: 'Gőz', diesel: 'Dízel', electric: 'Villamos' },
+    type: { steam: 'Gőz', diesel: 'Dízel', electric: 'Villamos', atomic: 'Atommeghajtású' },
     carries: {
       liquid: `Folyadék (${goodOf('water')}, ${goodOf('oil')}, ${goodOf('diesel')})`,
       mineral: `Ásvány (${goodOf('coal')}, ${goodOf('stone')}, ${goodOf('iron')}, ércek, ${goodOf('sand')})`,
@@ -1998,12 +2040,15 @@ export const HU: Strings = {
       waterCap?: number;
       waterPerTile?: number;
       powerPerTile?: number;
+      rodsPerWeek?: number;
     }) =>
-      l.type === 'steam'
-        ? `Gőz · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} csempénként`
-        : l.type === 'diesel'
-          ? `Dízel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} csempénként`
-          : `Villamos · ${amountOf('power', l.powerPerTile)} csempénként`,
+      l.rodsPerWeek
+        ? `Atommeghajtású · ${amountOf('fuel_rod', l.rodsPerWeek)} hetente`
+        : l.type === 'steam'
+          ? `Gőz · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} csempénként`
+          : l.type === 'diesel'
+            ? `Dízel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} csempénként`
+            : `Villamos · ${amountOf('power', l.powerPerTile)} csempénként`,
     serviceLine: (service: string, cap: number) =>
       `Tankolókocsi: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, kocsinként 10%-kal kisebb fogyasztás (csak ${service === 'coal' ? 'gőz' : service === 'fuel' ? 'dízel' : 'villamos'}mozdonyoknak)`,
     maxLevel: 'Legmagasabb szint',
@@ -2788,6 +2833,8 @@ export const HU: Strings = {
       diesel: 'Dízelmozdonyok hajtása',
       sand: 'Tapadás',
       wire: 'Villamosítás',
+      uranium: 'Fűtőrudak',
+      fuel_rod: 'Reaktorok · atommozdonyok',
       money: 'Receptek · föld · áru',
     },
     power: 'Áram (akkumulátor)',
@@ -2893,6 +2940,7 @@ export const HU: Strings = {
     noNarrowDepot: 'Előbb építs keskeny pályaudvart: a keskeny nyomtávú vonatok onnan gördülnek ki',
     noMaglevDepot:
       'Előbb építs mágnesvasúti kocsiszínt: a mágnesvasúti szerelvények onnan gördülnek ki',
+    noTubeTerminal: 'Előbb építs csőállomást: onnan indulnak a kapszulák',
     depotBusy: (n: string) => `${n}: minden kapuban vonat áll`,
     depotNoGate: (n: string) => `${n}: nincs sín a kapuknál`,
     depotNoRoute: (d: string, s: string) =>
@@ -3186,6 +3234,10 @@ export const HU: Strings = {
     finished: 'Elkészült egy lakóház',
   },
   station: {
+    longDistance:
+      'Távolsági utasok: háromszor annyi utas, ha a cső legalább 40 csempére lévő másik, lakott helyen álló állomással köti össze.',
+    longDistanceCapped:
+      'Távolsági utasok: a cső háromszor annyi utast hozna, de ehhez kevesen laknak az állomás körül. Több ház, több utas.',
     depotName: 'Pályaudvar',
     renameTown: 'Város átnevezése',
     town: 'Város',
@@ -3215,6 +3267,7 @@ export const HU: Strings = {
       harbour: 'kikötők',
       mine: 'vasbányák',
       sand_pit: 'homokbányák',
+      uranium_mine: 'uránbányák',
       copper_mine: 'rézbányák',
       colliery: 'szénbányák',
       oil_derrick: 'olajkutak',
@@ -3448,6 +3501,13 @@ export const HU: Strings = {
         'A {narrow} külön hálózat. Csak keskeny vonatok járnak rajta, és más vonalhoz nem csatlakozik. Keresztezőelemmel mehet át ezen: {crossed}.',
       standard: 'Egy hálózat, és közvetlenül csatlakoznak egymáshoz: {lines}.',
       classes: 'A vonat az osztályának megfelelő vonalon és a hálózat minden nagyobb vonalán jár.',
+      alone: 'Külön hálózat, amely nem kapcsolódik más vonalhoz: {lines}.',
+      tubeLaid:
+        'A cső magas pilléreken áll, és egyetlen egyenes húzással rakható le: nincs íve és nincs váltója. Híd nélkül megy át más vonalak, utak, vezetékek és víz fölött, és ami alatta jár, sosem vár a kapszulára. Másik csövet, épületet és a csőállomáson kívül más állomást nem keresztez.',
+      tubeTerminal:
+        'A csőállomás a vonalon áll, a végein vagy bárhol közben. Itt lehet kapszulát venni és tartani, és külön raktára van. Egy egyenes szakasz addig van feszültség alatt, amíg valamelyik állomása az elektromos hálózatra van kötve.',
+      tubeRiders:
+        'A kapszula utast és könnyű árut visz: élelmet, árut, elektronikát, műanyagot és luxuscikket. Az utasok a cső melletti állomáson szállnak be.',
       curvesHead: 'Ívek és váltók',
       curves:
         'Az ív és a váltó egy négyzetnyi csempét foglal, a méretük a táblázatban áll. Az ív belső csempéi foglaltak maradnak. A széles ívet gyorsabban veszi a vonat: a táblázat azt mutatja, a sebessége hány százalékát tartja meg.',
@@ -3570,9 +3630,15 @@ export const HU: Strings = {
       emergency: '{name}:',
       crew: 'A személyzet minden tagja hetente {n} egység élelmet ({food}) eszik. A vonat a következő készletnél fizet, ahol tankol; ha több mint egy napi élelemmel tartozik, a sebessége {pct}-ával megy.',
       sand: 'Ebben a termelési láncban minden vonat homokot szór a sínre ({sand}); az árát a következő készletnél fizeti, ahol tankol.',
+      atomicHead: 'Atommozdonyok',
+      atomic:
+        '{loco}: saját reaktort visz, nem kell neki vezeték, szén, olaj, sem víz. Mindegyik hetente {n} darabot használ el ebből: {rod}, a remízének készletéből (Könnyű és Normál fokozaton a közös készletből). Ha elfogy, áll, amíg nem érkezik.',
       electricHead: 'Villamos üzem',
       electric:
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',
+      maglev:
+        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. A vasutat egy sima egyenesen, átjárás elemmel keresztezi, út viszont nem keresztezheti. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
+      tube: 'Távolsági utasok: a feszültség alatti cső melletti állomáson hetente háromszor annyi utas van, ha a cső legalább 40 csempére lévő másik ilyen, lakott helyen álló állomással köti össze, de ott sem több, mint amennyit a környék lakói adnak. A kapszulának nem kell vezeték: a hálózatra kötött csőállomás az egész egyenes szakaszt táplálja.',
       highVoltage:
         'Az áramot messzire így viheted: állíts fel oszlopokat ({pylon}) az erőműtől. Egy szakasz {span} mezőt hidal át, erőműnél és akkumulátornál ({battery}) {end} mezőt. A talajon semmit sem táplálnak, és a villanyoszlopokhoz nem csatlakoznak. A vonal végén akkumulátor ({battery}) kell: onnan táplálja a vezetékeket, és a mellette álló villanyoszlopok viszik tovább.',
       colSupply: 'Áramellátás',

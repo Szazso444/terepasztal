@@ -14,6 +14,12 @@ import { tradable } from './marketView';
 import { barGroups, makersOf, RESOURCE_GROUPS, shownCargo, usersOf } from './resourceOrder';
 import { PROP_GOOD, tileGoods } from './tileTooltip';
 
+// the hiding machinery, tried with the Hyper Age hidden
+vi.mock('../data/ages.json', async (original) => {
+  const real = (await original<{ default: { id: string }[] }>()).default;
+  return { default: real.map((a) => (a.id === 'hyper' ? { ...a, hidden: true } : a)) };
+});
+
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
 /** The names a screen could print for a thing: only goods, works, stations and decor have one. */
@@ -41,8 +47,8 @@ describe.each(['full', 'simple'] as SupplyMode[])('nothing of a hidden age, %s c
   beforeEach(() => setSupplyMode(mode));
 
   it('has hidden things to look for', () => {
-    expect(hiddenIds('cargo')).toContain('electronics');
-    expect(hiddenIds('works')).toContain('electronics_works');
+    expect(hiddenIds('cargo')).toContain('luxury');
+    expect(hiddenIds('works')).toContain('luxury_works');
   });
 
   it('is on the build bar', () => {

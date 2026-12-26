@@ -35,7 +35,7 @@ export interface TileRepair {
  *   track);
  * - `rails`: a track piece, and a signal on it: any land, rock and mountain included, since a line
  *   may run on across both (`src/sim/mountainTrack.ts`) and a mountain under it keeps its levels;
- *   water needs a platform. The rule a line is drawn by onto rock or a mountain, that it continue
+ *   water needs a platform, but for a straight of the Hyperloop Tube, which stands in it. The rule a line is drawn by onto rock or a mountain, that it continue
  *   a line, is not the ground's, and a piece stays where it stands when the track around it goes;
  * - `platform`: a bridge platform stands on water or carries a rail across a dip in the land
  *   (`checkBuilding` in `src/sim/build.ts`), so anything but rock and mountain; a platform on land
@@ -92,18 +92,24 @@ function repairedGround(map: GameMap, built: BuiltObjects): Map<number, Terrain>
   };
   // the tiles track stands on as rails, where a signal stands as its track does
   const rails = new Set<number>();
+  // those in water, under the tube's pylons: what stands on the tube there stands clear of it too
+  const stilts = new Set<number>();
   for (const [x, y, kind, rot, cls, , , near] of built.track)
     for (const f of footprintOf(x, y, kind, rot, cls ?? 'branch', nearForm(kind, cls, near))) {
       const i = f.y * map.w + f.x;
       const standing: Standing =
         kind === 'bridge' ? 'water' : platforms.has(i) ? 'platform' : 'rails';
       if (standing === 'rails' && inBounds(map, f.x, f.y)) rails.add(i);
-      stand(f.x, f.y, standing);
+      // the tube's pylons stand in water as they were built to
+      const pylons = kind === 'straight' && cls === 'hyperloop' && map.terrain[i] === Terrain.Water;
+      if (pylons && standing === 'rails') stilts.add(i);
+      else stand(f.x, f.y, standing);
     }
   for (const s of built.stations)
     for (const f of stationFootprint(s.defId, s.x, s.y, s.rot ?? 0)) stand(f.x, f.y, 'land');
   for (const [x, y, id] of built.decor ?? [])
-    stand(x, y, onRails(id) && rails.has(y * map.w + x) ? 'rails' : 'land');
+    if (!(onRails(id) && stilts.has(y * map.w + x)))
+      stand(x, y, onRails(id) && rails.has(y * map.w + x) ? 'rails' : 'land');
   for (const [x, y, id] of built.buildings ?? [])
     stand(x, y, buildingDef(id).bridge ? 'platform' : 'land');
   return after;

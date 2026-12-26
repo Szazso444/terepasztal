@@ -32,7 +32,7 @@ import { goalStop } from './stopSpots';
 import { broughtPerDay, TrainRewards, type Replaced, type TrainReward } from './trainReward';
 import { quickStops } from './autoStops';
 import { gameMode } from './gameMode';
-import { consistGauge } from './compat';
+import { consistGauge, gaugeLine } from './compat';
 import { planGateLine, type GateLinePlan } from './gateLine';
 import { itemDef } from '../gacha/items';
 import { FIRST_COAL } from './suggestTrain';
@@ -184,7 +184,10 @@ export class TrainLoop {
     for (const good of goods) {
       const train = carrierFor(station, good, this.deps);
       if (!train) continue;
-      train.schedule = [...train.schedule, ...quickStops([this.deps.fleet.autoStop(station)])];
+      train.schedule = [
+        ...train.schedule,
+        ...quickStops([this.deps.fleet.autoStop(station)], train.fullWait),
+      ];
       return train;
     }
     return null;
@@ -265,10 +268,10 @@ export class TrainLoop {
     if (!depot) return null;
     const models = [...goal.locos, ...goal.wagons].map(itemDef);
     const gauge = consistGauge(models);
-    if (!gauge || gauge === 'mixed' || gauge === 'maglev') return null;
+    if (!gauge || gauge === 'mixed') return null;
     const { fleet, builder } = this.deps;
     const length = fleet.consistLength(goal.locos, goal.wagons);
-    const cls = gauge === 'narrow' ? 'narrow' : 'branch';
+    const cls = gaugeLine(gauge);
     // a longer train in an old one's place: the rails of its own gate run on
     const room = this.plan(goal).blockers.find((b) => b.kind === 'room');
     const gates =
@@ -405,7 +408,8 @@ export class TrainLoop {
    * `auto`: the game chose its route, so its stops get the short waits (`quickStops`).
    */
   sentOut(train: Train, built: string[] = [], auto = false, replaced?: Replaced) {
-    if (auto && train.mode === 'schedule') train.schedule = quickStops(train.schedule);
+    if (auto && train.mode === 'schedule')
+      train.schedule = quickStops(train.schedule, train.fullWait);
     this.rewards.watch(train, this.now(), replaced);
     for (const l of this.listeners) l.sent?.(train, built);
   }

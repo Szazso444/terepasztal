@@ -15,7 +15,7 @@ import {
 import { cargoDef } from './cargo';
 import { daySeconds, rules } from './rules';
 import { BASIC_WAGONS, craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../gacha/crafting';
-import { consistGauge, consistAccess, gaugeOf } from './compat';
+import { consistGauge, consistAccess, gaugeLine, gaugeOf } from './compat';
 import { gameMode, offeredInMode } from './gameMode';
 import { MAX_WAGONS } from './fleet';
 import { STATION_DEFS, weeklyOutput, type Station } from './stations';
@@ -377,7 +377,9 @@ function gateToUse(depot: Station, length: number, goal: TrainGoal, deps: GoalDe
   // a builder that cannot lay track (a screen's stand-in) answers for none
   if (!('checkLine' in deps.builder)) return true;
   const builder = deps.builder as unknown as LoopBuildDeps['builder'];
-  const cls = consistGauge(goal.locos.map(itemDef)) === 'narrow' ? 'narrow' : 'branch';
+  const gauge = consistGauge(goal.locos.map(itemDef));
+  if (!gauge || gauge === 'mixed') return false;
+  const cls = gaugeLine(gauge);
   if (planGateLine(builder, depot, gates, cls, length)) return true;
   const spots = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;
   return stopSpots(depot, 'quarry', spots).length > 0;

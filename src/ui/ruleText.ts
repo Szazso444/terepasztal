@@ -10,6 +10,7 @@ import { hasResearch } from '../sim/researchEffects';
 import { rules } from '../sim/rules';
 import { HEADWAY, type SignalLevel } from '../sim/signals';
 import { inSupplyMode } from '../sim/supply';
+import { inGame } from '../sim/unlocks';
 import { DRIFT_MAX, DRIFTING } from '../sim/trade';
 import { STR } from '../strings';
 import { namesRich } from './resTokens';
@@ -52,7 +53,10 @@ export function bridgeLimit(capacity: number) {
  * it does not (a wooden bridge does not carry the Trunk Line). Read from the bridge's own data.
  */
 export function bridgeCarried(def: BuildingDef): string {
-  const lines = BUILDABLE_CLASSES.filter((c) => c !== 'narrow' || !!rules.narrowUnlocked);
+  const lines = BUILDABLE_CLASSES.filter(
+    // the tube stands on its own pylons: no bridge carries it
+    (c) => c !== 'hyperloop' && (c !== 'narrow' || !!rules.narrowUnlocked) && inGame(`line:${c}`),
+  );
   const name = (c: (typeof lines)[number]) => STR.toolbar.trackClass[c];
   const no = lines.filter((c) => !bridgeCarries(def.bridge, c));
   if (!no.length) return STR.building.bridgeAll;

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Container, Texture } from 'pixi.js';
 import { depthKey } from '../engine/iso';
-import { plantBracketTies, plantWalls, pylonTapBehind, TAKEOFF } from '../art/electric';
+import {
+  PLANT_WALLS,
+  plantBracketTies,
+  plantWalls,
+  pylonTapBehind,
+  TAKEOFF,
+} from '../art/electric';
 import type { AtlasRegistry } from '../engine/atlas';
 import { MAST, POLE_LINES } from '../art/electric';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
@@ -440,6 +446,15 @@ describe('the laws of a pylon line', () => {
 });
 
 describe('the leads at a plant wall', () => {
+  it('hang where the picture of that turn has its walls, at every level', () => {
+    for (const turn of ['', '_r1', '_r2', '_r3'])
+      for (const level of ['', '_lv2', '_lv3', '_lv4']) {
+        const walls = plantWalls(`structures/reactor${level}${turn}`);
+        expect(walls, `${level}${turn}`).toBe(PLANT_WALLS[`structures/reactor${turn}`]);
+        expect(walls, `${level}${turn}`).toBeDefined();
+      }
+  });
+
   it('start on the three insulators of the wall bracket and run to the gantry in order', () => {
     const atlas = {
         has: () => true,

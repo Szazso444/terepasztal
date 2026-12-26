@@ -36,13 +36,13 @@ describe('building inventory', () => {
 
   it('covers every family the content calls for, once each, with their pictures', () => {
     // the selection rule of loadInventory, read straight from src/data: a station family per
-    // distinct art (the Maglev Depot's and the harbour's own are settled elsewhere), a family per full-chain
+    // distinct art (the Maglev Depot's, the harbour's and the Uranium Mine's own are settled elsewhere), a family per full-chain
     // station, one per building that is neither a bridge nor
-    // one of the later ages' works or the Laboratory, which src/art draws at every rotation, one per
-    // decor that is not on the track, power or the Fuel Pump
+    // one of the later ages' works or the Laboratory (their own 3D models, or src/art/ageWorks.ts),
+    // one per decor that is not on the track, power or the Fuel Pump
     const data = (file) => JSON.parse(readFileSync(join('src/data', file), 'utf8'));
     const expected = [];
-    const arts = new Set(['depot_maglev', 'harbour']);
+    const arts = new Set(['depot_maglev', 'tube_terminal', 'harbour', 'uranium_mine']);
     for (const d of data('stations.json').defs)
       if (!arts.has(d.art)) {
         arts.add(d.art);
@@ -50,7 +50,15 @@ describe('building inventory', () => {
       }
     for (const d of data('stations_full.json'))
       expected.push({ family: d.id, ...d, upgradeable: true });
-    const drawn = ['workshop', 'electronics_works', 'plastics_works', 'luxury_works', 'laboratory'];
+    const drawn = [
+      'workshop',
+      'electronics_works',
+      'plastics_works',
+      'luxury_works',
+      'fuel_works',
+      'reactor',
+      'laboratory',
+    ];
     for (const file of ['buildings.json', 'buildings_full.json'])
       for (const d of data(file))
         if (!d.bridge && !drawn.includes(d.id))

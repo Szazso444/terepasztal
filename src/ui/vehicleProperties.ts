@@ -4,6 +4,7 @@
  * Inspect 3D shows every line under its label, the crafting list the first three as plain lines.
  * DOM-free so it runs under Node.
  */
+import { tractionKey } from '../sim/atomic';
 import { shownCargo } from './resourceOrder';
 import { itemDef, itemKind, type LocoDef, type WagonDef } from '../gacha/items';
 import { BOGIE_AXLES, vehicleSpec } from '../sim/body';
@@ -19,6 +20,7 @@ export type FactKey =
   | 'pulls'
   | 'wheels'
   | 'fuel'
+  | 'reactor'
   | 'water'
   | 'carries'
   | 'takes'
@@ -45,7 +47,8 @@ export function vehicleFacts(id: string): VehicleFact[] {
   add('weight', V.weight(d.weight));
   if (itemKind(id) === 'loco') {
     const l = engineAsRun(d as LocoDef);
-    add('pulls', V.loco(R.type[l.type] ?? l.type, l.speed, l.power));
+    add('pulls', V.loco(R.type[tractionKey(l)] ?? l.type, l.speed, l.power));
+    if (l.rodsPerWeek) add('reactor', V.rods(l.rodsPerWeek));
     add(
       'wheels',
       s.drawBogies

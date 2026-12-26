@@ -81,6 +81,7 @@ import { Junctions } from './junctions';
 import { Signals, HEADWAY } from './signals';
 import type { SupplyKind } from './catenary';
 
+const NOBODY: readonly number[] = [];
 export const MAX_WAGONS = 16;
 export const MAX_LOCOS = 4;
 
@@ -113,6 +114,8 @@ export class Fleet {
   private occ = new Map<number, number[]>();
   /** set by the game each tick: is a tile inside a live power network? */
   powered: (x: number, y: number) => boolean = () => false;
+  /** the power poles' grid at a tile, which a Tube Terminal draws on */
+  onGrid: (x: number, y: number) => boolean = () => false;
   onFlow: (x: number, y: number, resource: string, delta: number) => void = () => {};
   onPassengers: (station: Station, n: number, boarding: boolean) => void = () => {};
   /** last clock time seen by `tick`; used to stamp trips created between ticks */
@@ -656,7 +659,7 @@ export class Fleet {
   }
   /** The trains on a tile, other than `self`. */
   private occupants(x: number, y: number, self: number): Train[] {
-    const ids = this.occ.get(y * this.map.w + x) ?? [];
+    const ids = this.idsOn(x, y, self);
     return ids.flatMap((id) => (id === self ? [] : (this.byId(id) ?? [])));
   }
   /** Classes of the track at a depot's gates (for greying the picker). */
@@ -708,6 +711,7 @@ export class Fleet {
       asked && (asked.def.gauge ?? 'regular') === own ? asked : this.builder.depotsOf(own)[0];
     if (!depot) {
       if (own === 'maglev') return STR.fleet.noMaglevDepot;
+      if (own === 'hyperloop') return STR.fleet.noTubeTerminal;
       return own === 'narrow' ? STR.fleet.noNarrowDepot : STR.fleet.noDepot;
     }
     return depot;
@@ -1174,7 +1178,7 @@ export class Fleet {
       );
       const fresh = line?.stops.filter((s) => !named.has(s.id) && !this.crowds(t, s)) ?? [];
       if (!fresh.length) continue;
-      t.schedule = pacedStops([...t.schedule, ...fresh.map((s) => this.autoStop(s))]);
+      t.schedule = pacedStops([...t.schedule, ...fresh.map((s) => this.autoStop(s))], t.fullWait);
     }
   }
 
@@ -1427,7 +1431,9 @@ export class Fleet {
   /** The train standing on one of `tiles`, read from the cars as they stand now. */
   trainOn(tiles: readonly { x: number; y: number }[]): Train | undefined {
     const keys = new Set(tiles.map((t) => t.y * this.map.w + t.x));
-    return this.trains.find((t) => t.occupancyKeys(this.map.w).some((k) => keys.has(k)));
+    // a pod over an overpass counts as on the tile too (`Train.tileKey`)
+    const area = this.map.w * this.track.h;
+    return this.trains.find((t) => t.occupancyKeys(this.map.w).some((k) => keys.has(k % area)));
   }
   /** The train standing at a station's platform now. A stop or a job there still to come is not. */
   trainAt(s: Station): Train | undefined {
@@ -1435,14 +1441,27 @@ export class Fleet {
   }
   /** Is `tile` under any train other than `self`? Rebuilt each tick from car poses. */
   occupied(x: number, y: number, self: number) {
-    const list = this.occ.get(y * this.map.w + x);
-    if (!list) return false;
+    const list = this.idsOn(x, y, self);
     for (const id of list) if (id !== self) return true;
     return false;
+  }
+  /**
+   * The trains on a tile as `self` meets them: on an overpass only those on its own level
+   * (`Train.tileKey`), and on both for no train of the fleet.
+   */
+  private idsOn(x: number, y: number, self: number): readonly number[] {
+    const key = y * this.map.w + x;
+    const below = this.occ.get(key) ?? NOBODY;
+    if (!this.track.overpass(x, y)) return below;
+    const t = self < 0 ? undefined : this.byId(self);
+    const above = key + this.map.w * this.track.h;
+    if (t) return t.pod ? (this.occ.get(above) ?? NOBODY) : below;
+    return [...below, ...(this.occ.get(above) ?? NOBODY)];
   }
   private rebuildOccupancy() {
     this.occ.clear();
     for (const t of this.trains) {
+      t.layOn(this.track);
       for (const k of t.occupancyKeys(this.map.w)) {
         const l = this.occ.get(k);
         if (l) {
@@ -1472,12 +1491,13 @@ export class Fleet {
         return money;
       },
       occupied: (x, y, self) => this.occupied(x, y, self),
-      occupants: (x, y) => this.occ.get(y * this.map.w + x) ?? [],
+      occupants: (x, y, self = -1) => this.idsOn(x, y, self),
       now,
       speedFactor,
       tileMul,
       stores: this.builder.stores,
       powered: (x, y) => this.powered(x, y),
+      onGrid: (x, y) => this.onGrid(x, y),
       supplyAt: (x, y) => this.supplyAt(x, y),
       gridFactor: (x, y) => this.gridFactor(x, y),
       gridDraw: (x, y, u) => this.gridDraw(x, y, u),
@@ -1497,7 +1517,9 @@ export class Fleet {
       reserveRecovery: (t, path, group) =>
         this.traffic.reserveRecovery(t, path, group, this.trains, now),
       reservedBy: (x, y, self) => {
-        const id = this.reserved.get(y * this.map.w + x) ?? 0;
+        const t = this.byId(self);
+        const key = t ? t.tileKey(x, y, this.map.w) : y * this.map.w + x;
+        const id = this.reserved.get(key) ?? 0;
         return id === self ? 0 : id;
       },
       chooseNext: (t) => this.chooseNext(t),

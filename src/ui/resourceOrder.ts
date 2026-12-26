@@ -14,7 +14,7 @@ import { offeredSwitches } from './recipeView';
 export const RESOURCE_GROUPS: readonly (readonly string[])[] = [
   ['money'],
   ['wood', 'stone', 'sand', 'iron_ore', 'iron', 'copper_ore', 'wire'],
-  ['coal', 'water', 'crude', 'oil', 'diesel', 'power'],
+  ['coal', 'water', 'crude', 'oil', 'diesel', 'uranium', 'fuel_rod', 'power'],
   ['wheat', 'food'],
   ['goods', 'electronics', 'plastics', 'luxury'],
   ['passengers', 'population'],
