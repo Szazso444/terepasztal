@@ -1190,6 +1190,42 @@ describe('a semaphore moving its arms', () => {
   });
 });
 
+/** Cull `world` as a frame on a screen of 800 x 600 does, the camera's root `x` px along. */
+function renderCulls(world: WorldRenderer, x = 0, y = 0) {
+  world.root.position.set(x, y);
+  world.root.onRender!({ screen: new Rectangle(0, 0, 800, 600) } as never);
+}
+
+describe('the objects under the colour of the hour, in a whole world', () => {
+  const night = 0x5c6bad;
+
+  it('are written when shown, and a culled one as it is uncovered', () => {
+    const world = wholeWorld(emptyMap(1, 8, 8)),
+      near = world.objects.addChild(new Sprite({ texture: ANY_FRAME.texture, cullable: true })),
+      far = world.objects.addChild(
+        new Sprite({ texture: ANY_FRAME.texture, cullable: true, x: 9000 }),
+      );
+    near.position.set(100, 100);
+    renderCulls(world);
+    world.setAtmosphereTint(night);
+    expect([near.tint, far.tint]).toEqual([night, 0xffffff]);
+    renderCulls(world, -8900);
+    expect(far.tint).toBe(night);
+  });
+
+  it('are written culled or not where `followLines` sets their tint: the lines over a station', () => {
+    const world = wholeWorld(emptyMap(1, 8, 8));
+    world.setStructureLine('station:1', [{ x: 3, y: 3 }], 3, 3);
+    const copy = (
+      world as unknown as { structureLines: Map<string, { sprites: Sprite[] }> }
+    ).structureLines.get('station:1')!.sprites[0];
+    renderCulls(world, -9000);
+    expect(copy.culled).toBe(true);
+    world.setAtmosphereTint(night);
+    expect(copy.tint).toBe(night);
+  });
+});
+
 describe('the edge strip', () => {
   /** Flat ground past `map`, as its worker hands it over. */
   const shapeOf = (map: GameMap, regions: RegionState) => {
