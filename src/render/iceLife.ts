@@ -238,7 +238,8 @@ export class IceLife {
       frost = host.frost(),
       homes = this.enabled && frost > 0 ? [...this.homes()] : [],
       seen = `${this.enabled}|${frost}|${homes.length}`;
-    if (seen === this.seen) return;
+    // and when something is built where someone is, which the key does not show
+    if (seen === this.seen && !this.covered()) return;
     this.seen = seen;
     const { rinks, fishers } =
         this.enabled && frost > 0
@@ -256,7 +257,16 @@ export class IceLife {
       if (near) continue;
       const key = `${r.x},${r.y}`;
       keep.add(key);
-      if (!this.parties.has(key)) this.parties.set(key, this.rink(r));
+      const old = this.parties.get(key);
+      if (old?.rink && this.holds(old.rink)) continue;
+      const party = this.rink(r);
+      // a smaller rink about the same middle takes over, as far shown and swept as the old one
+      if (old) {
+        party.shown = old.shown;
+        party.swept = old.swept;
+        this.clear(old);
+      }
+      this.parties.set(key, party);
     }
     for (const f of fishers) {
       const key = `hole:${f.x},${f.y}`;
@@ -264,6 +274,12 @@ export class IceLife {
       if (!this.parties.has(key)) this.parties.set(key, this.fisher(f));
     }
     for (const [key, p] of this.parties) p.gone = !keep.has(key);
+  }
+  /** Whether anyone who is staying is on ice that no longer bears them. */
+  private covered() {
+    for (const { gone, rink, at } of this.parties.values())
+      if (!gone && !(rink ? this.holds(rink) : this.host.bears(at.x, at.y))) return true;
+    return false;
   }
   private holds({ x, y, r }: Rink) {
     for (let v = Math.floor(y - r); v <= Math.ceil(y + r); v++)

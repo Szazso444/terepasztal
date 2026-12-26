@@ -39,7 +39,10 @@ export function vehicleFacts(id: string): VehicleFact[] {
   const R = STR.roster;
   const facts: VehicleFact[] = [];
   const add = (key: FactKey, line: string, value = line) => facts.push({ key, line, value });
-  add('body', V.body(R.sizes[s.size] ?? s.size, s.L, V.plan[s.plan] ?? s.plan));
+  add(
+    'body',
+    V.body(R.sizes[s.size] ?? s.size, Math.round(s.L * 10) / 10, V.plan[s.plan] ?? s.plan),
+  );
   add('weight', V.weight(d.weight));
   if (itemKind(id) === 'loco') {
     const l = d as LocoDef;

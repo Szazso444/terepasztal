@@ -116,6 +116,8 @@ export interface GoalView {
   current: GoalStepId | null;
   /** the sentence on the line; empty when there is nothing to say */
   text: string;
+  /** where the step is done: the control that shows it (`goalPoint`), absent when it only waits */
+  points?: GoalPoint;
   /** the full sentence for the line's tooltip, when the line is the short form of it */
   detail?: string;
   /**
@@ -145,6 +147,28 @@ export function stepsDone(s: GoalState): GoalStepId[] {
   return GOAL_STEPS.filter((_, i) => i <= latest);
 }
 
+/** The control a step is done with: a category of the build bar, or a row of a top bar menu. */
+export type GoalPoint = 'track' | 'works' | 'buildings' | 'depot' | 'market' | 'contracts';
+
+/** Where the player goes for the step at hand; null while there is only something to wait for. */
+export function goalPoint(s: GoalState, current: GoalStepId | null): GoalPoint | null {
+  if (s.contract) return s.contract.train ? null : 'depot';
+  switch (current) {
+    case 'track':
+      return 'track';
+    case 'station':
+      return 'works';
+    case 'train':
+      return 'depot';
+    case 'sell':
+      return s.delivered ? 'market' : null;
+    case 'town':
+      return 'buildings';
+    default:
+      return s.offers > 0 ? 'contracts' : null;
+  }
+}
+
 export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalView {
   const G = STR.goal;
   const done = stepsDone(s);
@@ -153,7 +177,10 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
   const ageLine = over.nextAge
     ? (over.nextAge.need ?? G.nextAge(over.nextAge.name, over.nextAge.percent))
     : '';
-  if (s.contract) return { ...contractView(done, current, s.contract, w), ...ageOf(ageLine) };
+  const at = goalPoint(s, current);
+  const points = at ? { points: at } : {};
+  if (s.contract)
+    return { ...contractView(done, current, s.contract, w), ...ageOf(ageLine), ...points };
   switch (current) {
     case 'track':
       text = G.track(w.keys.track, w.categories.track);
@@ -181,7 +208,8 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
           : (over.grow ?? over.tip ?? ageLine);
   }
   // the steps are done: the next age stays in view, unless the sentence is already about it
-  return { done, current, text, ...(current === null && text !== ageLine ? ageOf(ageLine) : {}) };
+  const age = current === null && text !== ageLine ? ageOf(ageLine) : {};
+  return { done, current, text, ...age, ...points };
 }
 
 const ageOf = (line: string): { age?: string } => (line ? { age: line } : {});
@@ -377,6 +405,9 @@ export class GoalLine {
    */
   update(v: GoalView, now: number) {
     if (!this.visible || this.away) return;
+    // the control the step is done with is lit while the line asks for it (style.css)
+    const points = v.points ?? '';
+    if (this.root.dataset.points !== points) this.root.dataset.points = points;
     for (const id of v.done)
       if (!this.shown.has(id)) {
         this.shown.add(id);

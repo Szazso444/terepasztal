@@ -83,7 +83,8 @@ describe('the data sheet of a vehicle', () => {
       const lines = vehicleProperties(d.id);
       const found = lines.map((l) => l.match(length) ?? []);
       expect(found[0], `${d.id}: ${lines[0]}`).toHaveLength(1);
-      expect(parseFloat(found[0][0]), d.id).toBe(vehicleSpec(d).L);
+      // to a tenth: the player reads a size, not a measurement
+      expect(parseFloat(found[0][0]), d.id).toBe(Math.round(vehicleSpec(d).L * 10) / 10);
       expect(found.slice(1).flat(), `${d.id}: ${lines.join(' | ')}`).toEqual([]);
     }
   });

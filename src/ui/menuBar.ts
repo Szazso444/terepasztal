@@ -17,6 +17,7 @@ import { STR } from '../strings';
 import { ttTerm, type TipBuild } from './tooltip';
 import type { TipDoc } from './tooltipDoc';
 import { paintedIcon, type PaintedIcon } from './paintedIcon';
+import { toUi } from './uiScale';
 
 /** The painted icon of each of the bar's own entries; the rows of its menus keep their line icons. */
 const PAINTED: Partial<Record<IconName, PaintedIcon>> = {
@@ -103,6 +104,7 @@ export class MenuBar {
     const cls = entry.run ? 'small mb-entry' : 'small mb-entry mb-menu';
     const b = btn('', () => this.clicked(entry.id), cls);
     b.setAttribute('aria-label', entry.label);
+    b.setAttribute('data-menu', entry.id);
     b.append(entryIcon(entry.icon), el('span', { class: 'mb-label', text: entry.label }));
     if (!entry.run) {
       b.setAttribute('aria-haspopup', 'menu');
@@ -201,7 +203,7 @@ export class MenuBar {
   /** The pane under the open entry: called again when the bar's spacing moves the entry. */
   place() {
     const entry = this.state.open && this.entries.get(this.state.open);
-    if (entry) this.pane.style.left = `${Math.round(entry.getBoundingClientRect().left)}px`;
+    if (entry) this.pane.style.left = `${Math.round(toUi(entry.getBoundingClientRect().left))}px`;
   }
 
   get isOpen() {

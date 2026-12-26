@@ -384,7 +384,7 @@ export class StationPanel {
           this.h.commands.act(() => this.h.builder.removeStation(s));
           this.close();
         },
-        'small',
+        'small danger sp-demolish',
       ),
     );
   }

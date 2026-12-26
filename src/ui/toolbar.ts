@@ -60,7 +60,7 @@ const PAINTED: Partial<Record<CategoryId, PaintedIcon>> = {
   works: 'works',
   roads: 'roads',
 };
-const CAT_ICON = 24;
+const CAT_ICON = 28;
 /** The arrow of a step to the one before or the one after. */
 const step = (to: 'left' | 'right') =>
   paintedIcon(to, 14, () => buildIcon(to === 'left' ? 'chevl' : 'chevr', 14));
@@ -117,6 +117,7 @@ export class Toolbar {
     const catRow = el('div', { class: 'tb-cats' });
     for (const c of this.bar.categories) {
       const b = btn('', () => this.bar.toggleCategory(c.id), 'tb-cat');
+      b.setAttribute('data-cat', c.id);
       const key = el('kbd', { class: 'tb-kbd' });
       const painted = PAINTED[c.id];
       const line = () => buildIcon(c.icon, 18);
@@ -267,7 +268,7 @@ export class Toolbar {
           lock === null
             ? btn(g.label, () => this.bar.setGroup(g.id), 'tb-type')
             : lockedButton('tb-type');
-        if (lock !== null) b.textContent = g.label;
+        if (lock !== null) b.replaceChildren(el('span', { class: 'tb-type-name', text: g.label }));
         if (g.id in LINES) b.prepend(lineBadge(g.id as TrackClass));
         if (lock !== null) b.prepend(lockMark(lock));
         b.classList.toggle('active', g.id === shown);

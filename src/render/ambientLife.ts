@@ -112,11 +112,18 @@ interface Site {
   figures: Sprite[];
   /** each figure's ground shadow, its resting height and its bob's phase */
   shades: { g: Graphics; y: number; ph: number }[];
+  /** whether the cap left it with fewer than it should have */
+  short: boolean;
 }
 
 export class AmbientLife {
   enabled = true;
   private readonly sites = new Map<string, Site>();
+  /**
+   * What each farm and station was placed with, so a short one can be made again. In the order
+   * first placed, which is the order they are refilled in.
+   */
+  private readonly placed = new Map<string, { body: Sprite; frame: string }>();
   private t = 0;
   private figures = 0;
   /** whether this frame looks again at the animals' tiles: about once a second */
@@ -140,13 +147,22 @@ export class AmbientLife {
 
   /** Structure `id` shows `frame` on `body`: give it what lives there; a different one loses it. */
   place(id: string, body: Sprite, frame: string) {
-    const made = `${frame}|${body.x}|${body.y}|${body.scale.x}`;
-    if (this.sites.get(id)?.made === made) return;
-    this.remove(id);
     const farm = /^structures\/farm/.test(frame),
       station = /^structures\/station_/.test(frame);
-    if (!farm && !station) return;
-    const site: Site = { made, grazers: [], flag: null, figures: [], shades: [] },
+    if (farm || station) this.placed.set(id, { body, frame });
+    else this.placed.delete(id);
+    const made = `${frame}|${body.x}|${body.y}|${body.scale.x}`;
+    if (this.sites.get(id)?.made === made) return;
+    const freed = this.drop(id);
+    if (farm || station) this.build(id, body, frame, made);
+    // it takes its own room back first; what it no longer needs goes to the short ones
+    if (freed) this.refill();
+  }
+
+  /** Make what lives on a farm or a station, as far as the caps allow. */
+  private build(id: string, body: Sprite, frame: string, made: string) {
+    const farm = /^structures\/farm/.test(frame),
+      site: Site = { made, grazers: [], flag: null, figures: [], shades: [], short: false },
       sx = body.scale.x,
       add = (key: string) => {
         if (!this.atlas.has(key)) return null;
@@ -161,7 +177,11 @@ export class AmbientLife {
       let herd: { x: number; y: number } | null = null;
       const n = 4 + Math.floor(lotOf(id, 1) * 2),
         foot = worldToTile(body.x, body.y);
-      for (let k = 0; k < n && this.animals < MAX_ANIMALS; k++) {
+      for (let k = 0; k < n; k++) {
+        if (this.animals >= MAX_ANIMALS) {
+          site.short = true;
+          break;
+        }
         const kind = lotOf(id, 2 + k) < 0.55 ? 'sheep' : 'cow',
           { coat, facing } = coatOf(id, k, kind),
           habit = habitOf(id, k),
@@ -215,7 +235,11 @@ export class AmbientLife {
         site.flag.zIndex = body.zIndex + 5;
       }
       const n = 1 + Math.floor(lotOf(id, 4) * 2);
-      for (let k = 0; k < n && this.figures < MAX_FIGURES; k++) {
+      for (let k = 0; k < n; k++) {
+        if (this.figures >= MAX_FIGURES) {
+          site.short = true;
+          break;
+        }
         const s = add(`people/walker_${Math.floor(lotOf(id, 50 + k) * 4)}_f0`);
         if (!s) continue;
         const f = this.atlas.get(`people/walker_0_f0`);
@@ -250,9 +274,16 @@ export class AmbientLife {
     return (this.sites.get(id)?.grazers ?? []).map((g) => [g.tx, g.ty]);
   }
 
+  /** Structure `id` is gone, and the room it had goes to the sites the cap left short. */
   remove(id: string) {
+    this.placed.delete(id);
+    if (this.drop(id)) this.refill();
+  }
+
+  /** Take away what lives at `id`; whether that freed any room under the caps. */
+  private drop(id: string) {
     const site = this.sites.get(id);
-    if (!site) return;
+    if (!site) return false;
     for (const g of site.grazers) g.s.destroy();
     site.flag?.destroy();
     for (const s of site.figures) s.destroy();
@@ -260,6 +291,24 @@ export class AmbientLife {
     this.animals -= site.grazers.length;
     this.figures -= site.figures.length;
     this.sites.delete(id);
+    return site.grazers.length > 0 || site.figures.length > 0;
+  }
+
+  /** Make the short sites again, from the start, so they look as if they had had room. */
+  private refill() {
+    for (const [id, { body, frame }] of this.placed) {
+      const site = this.sites.get(id);
+      if (!site?.short) continue;
+      // a destroyed body has no place to read any more
+      if (body.destroyed) {
+        this.placed.delete(id);
+        continue;
+      }
+      const farm = /^structures\/farm/.test(frame);
+      if (farm ? this.animals >= MAX_ANIMALS : this.figures >= MAX_FIGURES) continue;
+      this.drop(id);
+      this.build(id, body, frame, `${frame}|${body.x}|${body.y}|${body.scale.x}`);
+    }
   }
 
   /** `night` 0..1; `dt` is 0 while the game is paused. */

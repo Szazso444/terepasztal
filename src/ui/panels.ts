@@ -123,6 +123,8 @@ import {
 } from './saveSlots';
 import { startNewGame } from './newGameTuning';
 import { goalKeys } from './guideContent';
+import { loadFonts } from './fonts';
+import { followWindow, toUi, uiWindow } from './uiScale';
 
 /**
  * The play UI: every panel, screen and menu of a game, built and wired in one place. The game
@@ -412,6 +414,8 @@ export function createPlayUi(
   const ages = () => ageStatus(d.economy.tier, host.ageSnapshot(), d.economy.ageReady);
   // the chips in strings (a cost in a toast or the cursor note) and the painted icons draw from it
   bindResAtlas(d.atlas);
+  loadFonts();
+  followWindow();
   const hud = new Hud(d.clock, ages, d.atlas, d.tooltip, audio);
   const depot = new DepotScreen(d.inventory, d.fleet, d.builder, d.atlas, d.namePrompt);
   depot.onFocusTrain = (t) => host.focusTrain(t);
@@ -1395,10 +1399,10 @@ export function createPlayUi(
     rootStyle.transform = '';
     if (frame) {
       const box = (r: DOMRect): Box => ({
-        left: r.left,
-        top: r.top,
-        right: r.right,
-        bottom: r.bottom,
+        left: toUi(r.left),
+        top: toUi(r.top),
+        right: toUi(r.right),
+        bottom: toUi(r.bottom),
       });
       const footEl = frame.querySelector('.k-foot');
       const stuff: Box[] = [];
@@ -1411,7 +1415,7 @@ export function createPlayUi(
         if (b.width > 0) stuff.push(box(b));
       });
       const spot = toastSpot(
-        { w: window.innerWidth, h: window.innerHeight },
+        uiWindow(),
         box(frame.getBoundingClientRect()),
         footEl ? box(footEl.getBoundingClientRect()) : null,
         stuff,
