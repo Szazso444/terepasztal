@@ -1,14 +1,17 @@
 /**
- * What grows on the turf banks between two levels: tall grass at the foot, tussocks and small mats
- * that hang over the lip, and tufts along the crest of a bank that falls away from the camera. It is laid
- * into the plane of the picture before the chunk's pixels are painted, in the colours of the ground
- * itself, so it costs a frame nothing. The rock that stands on the banks is crags.ts.
+ * The grass of the turf banks between two levels, as strokes. A bank that is seen has a lip of lit
+ * blades that stand up and hang over its face, a face closed with darker ones, and tall grass and now and
+ * then a stone at its foot; of a bank that falls away from the camera one sees the crest, a row of
+ * blades before the ground behind it. They are laid into the plane of the picture before the chunk's
+ * pixels are painted, in the colour of the ground itself, so they cost a frame nothing. The light
+ * under them is bank.ts, the rock that stands on the banks crags.ts.
  */
 import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
-import type { TerrainRelief } from '../terrainRelief';
+import { reliefHeight, type TerrainRelief } from '../terrainRelief';
+import { bladeOf, strayAt } from './bank';
 
 type Point = [number, number];
 
@@ -21,8 +24,6 @@ const TURFED: ReadonlySet<number> = new Set([
   Terrain.Forest,
 ]);
 
-/** Added to what the ground is multiplied by: it is living turf, whatever the ground there is. */
-const LIVE = 128;
 /** From here on a pixel is a thing of its own: a small stone's dark and light side. */
 const STONE_DARK = 253,
   STONE = 254;
@@ -31,22 +32,31 @@ const MATTER: Readonly<Record<number, readonly [number, number, number]>> = {
   [STONE]: [150, 148, 138],
 };
 
-/** What is drawn at one depth. */
+/** What is drawn at one depth: how near the camera its foot is. */
 interface Item {
-  /** how near the camera its foot is, and the order among equals */
   depth: number;
-  order: number;
   draw: () => void;
 }
+/** Points along a tile's side at which the bank's surface is read, and across it. */
+const ALONG = 7,
+  ACROSS = 14;
+/** World px of a tile's side along the picture, between two rows of turf on a face, and between two blades of a row and of a lip. */
+const SIDE = 32,
+  ROW = 4,
+  FACE = 2.4,
+  LIP = 1,
+  // how light the blades of a lip are, hundredths of the ground; a far one stands before lit ground
+  LIT = [142, 130, 150, 116, 100, 82],
+  FAR = [136, 122, 108, 92, 78, 70];
+const stray: [number, number] = [0, 0],
+  own = [0, 0, 0];
 /** The banks' green on one chunk. */
 export class Verdure {
   /** whether any is on the chunk */
   any = false;
-  /**
-   * per pixel: what the turf there is multiplied by, in hundredths (0: the ground is as it was), and
-   * LIVE
-   */
+  /** per pixel: how light the blade there is, in hundredths of the ground, and how much it covers */
   private shade = new Uint8Array(0);
+  private cover = new Uint8Array(0);
   private width = 0;
   private height = 0;
   private scale = 1;
@@ -84,18 +94,16 @@ export class Verdure {
     if (!this.items.length) return;
     this.any = true;
     const size = this.width * this.height;
-    if (this.shade.length < size) this.shade = new Uint8Array(size);
-    else this.shade.fill(0, 0, size);
-    this.items.sort((a, b) => a.depth - b.depth || a.order - b.order);
+    if (this.shade.length < size) {
+      this.shade = new Uint8Array(size);
+      this.cover = new Uint8Array(size);
+    } else this.cover.fill(0, 0, size);
+    this.items.sort((a, b) => a.depth - b.depth);
     for (const i of this.items) i.draw();
     this.items.length = 0;
   }
 
-  /**
-   * What grows on a bank of turf between tile (x, y) and the next one along x (`axis` 0) or y: tall
-   * grass at its foot and tussocks on its face, and on a bank that falls away from the camera a few
-   * tufts along the crest, which is all of it that is seen. They stand in stretches.
-   */
+  /** The bank of turf between tile (x, y) and the next one along x (`axis` 0) or y. */
   private verdure(
     map: LandscapeMap,
     relief: TerrainRelief,
@@ -106,64 +114,120 @@ export class Verdure {
   ) {
     const k = y * map.w + x,
       n = axis ? k + map.w : k + 1,
-      levels = relief.tiles!,
-      rise = levels[k] - levels[n];
-    if (!rise || !free(k) || !free(n)) return;
+      levels = relief.tiles!;
+    if (levels[k] === levels[n] || !free(k) || !free(n)) return;
     for (const i of [k, n]) {
       const climate = climateAtIndex(map, i);
       if (!TURFED.has(map.terrain[i]) || climate === Biome.Desert || climate === Biome.Mesa) return;
     }
+    this.items.push({
+      depth: x + y,
+      draw: () => this.bank(map, relief, x, y, axis, levels[k], levels[n]),
+    });
+  }
+
+  private bank(
+    map: LandscapeMap,
+    relief: TerrainRelief,
+    x: number,
+    y: number,
+    axis: 0 | 1,
+    here: number,
+    next: number,
+  ) {
     const { step } = relief.style,
       wx = x + map.originX,
       wy = y + map.originY,
-      own = (q: number) => hash2(wx * 2 + axis + q * 127, wy + q * 19, map.seed + 5319),
-      thick = surfaceNoise(wx / 1.6, wy / 1.6, 5321),
-      lo = Math.min(levels[k], levels[n]) * step,
-      hi = Math.max(levels[k], levels[n]) * step,
-      near = rise > 0,
-      at = (t: number, o: number): Point => (axis ? [x + t, y + 0.5 + o] : [x + 0.5 + o, y + t]);
-    if (near) {
-      // the turf hangs over the lip in crisp blades, more here and less there
-      const lip = 3 + Math.floor(6 * thick);
-      for (let q = 0; q < lip; q++) {
-        const p = at((q + own(30 + q)) / lip - 0.5, -0.27 + 0.1 * own(40 + q)),
-          [X, Y] = this.on(p, hi - 0.5);
-        if (own(50 + q) < 0.75)
-          this.items.push({
-            depth: p[0] + p[1] + 0.5,
-            order: 3,
-            draw: () => this.fringe(X, Y, 3 + 4 * own(60 + q), (i) => own(600 + q * 24 + i)),
-          });
+      roll = (q: number) => hash2(wx * 2 + axis + q * 127, wy + q * 19, map.seed + 5319),
+      high = Math.abs(here - next) * step,
+      near = here > next,
+      at = (t: number, o: number): Point => (axis ? [x + t, y + 0.5 + o] : [x + 0.5 + o, y + t]),
+      // the lines along the bank: its lip and its foot, then the rows of its face
+      rows = near ? Math.max(2, Math.round((high + 7) / ROW)) : 0,
+      parts = near ? [0.93, 0.05] : [0];
+    for (let q = 0; q < rows; q++) parts.push(0.84 - (0.7 * q) / (rows - 1));
+    const z: number[] = [],
+      lines = Array.from({ length: ALONG }, (_, a) => {
+        const t = a / (ALONG - 1) - 0.5;
+        for (let i = 0; i <= ACROSS; i++) {
+          const [px, py] = at(t, i / ACROSS - 0.5);
+          z[i] = reliefHeight(map, relief, px, py);
+        }
+        if (!near) {
+          // the crest is where the picture of the surface, folding back over itself, turns down again
+          const up = (i: number) => z[i] - (i / ACROSS) * 16;
+          let foot = 0;
+          for (let i = 1; i < ACROSS; i++)
+            if (z[i] < z[0] + 0.5 * high && up(i) < up(foot)) foot = i;
+          let best = foot;
+          for (let i = foot + 1; i <= ACROSS; i++) if (up(i) > up(best)) best = i;
+          return best > foot ? [this.on(at(t, best / ACROSS - 0.5), z[best])] : null;
+        }
+        // toward a corner the bank has not all of its height on this line
+        const out: Point[] = [],
+          low = z[ACROSS],
+          has = z[0] - low;
+        if (has < 0.3 * high) return null;
+        for (const part of parts) {
+          const want = low + part * has;
+          let i = 1;
+          while (i <= ACROSS && z[i] > want) i++;
+          if (i > ACROSS || z[i - 1] < want) return null;
+          const p = at(t, (i - (want - z[i]) / Math.max(1e-6, z[i - 1] - z[i])) / ACROSS - 0.5);
+          strayAt(p[0] + map.originX, p[1] + map.originY, 0.7, stray);
+          out.push(this.on([p[0] - stray[0], p[1] - stray[1]], want));
+        }
+        return out;
+      }),
+      /** The point `f` of the way along line `part`; none where the bank turns a corner before it. */
+      point = (part: number, f: number): Point | null => {
+        const a = Math.min(ALONG - 2, Math.floor(f * (ALONG - 1))),
+          p = lines[a]?.[part],
+          q = lines[a + 1]?.[part],
+          u = f * (ALONG - 1) - a;
+        return p && q ? [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u] : null;
+      };
+    // turf hangs down the face, darker the lower
+    for (let q = 0, no = 0; q < rows; q++)
+      for (let i = 0, n = Math.round(SIDE / FACE); i < n; i++, no++) {
+        const p = point(2 + q, (i + roll(no)) / n);
+        if (p)
+          this.hang(
+            p[0],
+            p[1] + (roll(no + 1000) - 0.5) * ROW,
+            3.4 + 3 * roll(no + 4000),
+            (roll(no + 2000) - 0.5) * 2.4,
+            [54, 62, 70, 82][Math.floor(4 * roll(no + 3000))] - (8 * q) / rows,
+            2,
+          );
       }
-      // on its face some small stones show
-      for (let q = 0; q < 2; q++) {
-        if (own(70 + q) > 0.3) continue;
-        const o = -0.14 + 0.26 * own(72 + q),
-          p = at(own(74 + q) - 0.5, o),
-          [X, Y] = this.on(p, lo + (hi - lo) * (0.34 - o) * 1.47);
-        this.items.push({
-          depth: p[0] + p[1],
-          order: 1,
-          draw: () => this.slip(X, Y, 3.5 + 4 * own(76 + q), (i) => own(900 + q * 40 + i)),
-        });
+    if (near) {
+      const p = roll(70) < 0.34 && point(1, 0.15 + 0.7 * roll(74));
+      if (p) this.slip(p[0], p[1] + 1, 3.5 + 3 * roll(76), (i) => roll(900 + i));
+      for (let q = 0; q < 3; q++) {
+        const p = roll(q * 20) < 0.55 && point(1, (q + roll(4 + q * 20)) / 3);
+        if (p)
+          this.grass(p[0], p[1] + 1.5, 4 + 3 * roll(16 + q * 20), (i) => roll(400 + q * 20 + i));
       }
     }
-    // the line of a far crest is the straightest thing in the land: more of them stand along it
-    const tufts = near ? 4 : 9;
-    for (let q = 0; q < tufts; q++) {
-      if (own(q * 20) > (thick - 0.3) * (near ? 1.9 : 2.6)) continue;
-      const t = (q + own(4 + q * 20)) / tufts - 0.5,
-        // of a near bank most stand at the foot, of a far one all on the crest
-        up = near && own(8 + q * 20) < 0.4,
-        o = near ? (up ? -0.2 + 0.3 * own(12 + q * 20) : 0.24 + 0.12 * own(12 + q * 20)) : 0.3,
-        p = at(t, o),
-        [X, Y] = this.on(p, near ? (up ? lo + (hi - lo) * (0.32 - o) * 1.5 : lo) : hi),
-        high = (near && !up ? 5 : near ? 3.4 : 4.4) + 3.5 * own(16 + q * 20);
-      this.items.push({
-        depth: p[0] + p[1] + 0.1,
-        order: 4,
-        draw: () => this.grass(X, Y, high, (i) => own(400 + q * 20 + i), 0),
-      });
+    // the lip: blades that stand on it and, of a bank that is seen, hang over the face
+    for (let i = 0, n = Math.round(SIDE / LIP); i < n; i++) {
+      const f = (i + roll(6000 + i)) / n,
+        p = point(0, f);
+      if (!p) continue;
+      const [ex, ey] = at(f - 0.5, 0),
+        // more of it here and less there, and never none
+        thick = surfaceNoise((ex + map.originX) * 1.5, (ey + map.originY) * 1.5, 5321),
+        much = 0.62 + 0.5 * Math.max(0, Math.min(1, (thick - 0.25) * 2)),
+        tone = (near ? LIT : FAR)[Math.floor(6 * roll(7000 + i))],
+        lit = tone > 100 ? 100 + (tone - 100) * much : tone,
+        // they stand in tufts, each leaning its own way and longest in its middle
+        tuft = Math.floor(i / 6 + roll(12000)),
+        lean = (roll(8000 + tuft) - 0.5) * 3.4 + (roll(8100 + i) - 0.5) * 2.4,
+        long = (2.4 + 2.2 * roll(9000 + i) + 2.4 * roll(9500 + tuft)) * (0.55 + 0.5 * much);
+      if (near && roll(11000 + i) < 0.5)
+        this.hang(p[0], p[1] - 1, 0.8 * long, lean * 0.7, lit, 1.9);
+      else this.hang(p[0], p[1] + 1.2, -long - 0.8, lean, lit, 1.9);
     }
   }
 
@@ -172,26 +236,20 @@ export class Verdure {
     return [(x - y) * 32, (x + y) * 16 - z];
   }
 
-  /** Blades that hang down over a lip from (X, Y), `wide` world px of them, dark between and pale before. */
-  private fringe(X: number, Y: number, wide: number, roll: (n: number) => number) {
-    const n = 4 + Math.floor(wide);
-    for (let i = 0; i < n; i++) {
-      const f = (i + roll(i)) / n - 0.5,
-        x = X + f * wide * 2,
-        y = Y + Math.abs(f) * 1.4,
-        long = (2 + 3.6 * roll(12 + i)) * (1.1 - Math.abs(f));
-      this.blade(
-        [
-          [x - 0.75, y - 0.8],
-          [x + 0.75, y - 0.8],
-          [x + (f + roll(i + 5) - 0.5) * 2, y + long],
-        ],
-        [86, 112, 95, 118][i % 4],
-      );
-    }
+  /** One blade from (X, Y) down `long` world px, up where that is below 0. */
+  private hang(X: number, Y: number, long: number, lean: number, tone: number, wide: number) {
+    this.blade(
+      [
+        [X - wide / 2, Y],
+        [X + wide / 2, Y],
+        [X + wide * 0.3 + lean * 0.6, Y + long * 0.6],
+        [X + lean, Y + long],
+      ],
+      tone,
+    );
   }
 
-  /** What shows where the turf of a bank is thin round (X, Y): a few small stones. */
+  /** A few small stones round (X, Y). */
   private slip(X: number, Y: number, wide: number, roll: (n: number) => number) {
     const ring = (x: number, y: number, r: number, q: number): Point[] =>
       [0, 1, 2, 3, 4, 5, 6].map((k): Point => {
@@ -209,23 +267,23 @@ export class Verdure {
     }
   }
 
-  /**
-   * Lays the ground itself over pixel `p`, `k` hundredths as light as it is (`LIVE` more: turf), as far
-   * as `much` of it is covered.
-   */
+  /** Lays a blade `k` hundredths as light as the ground over pixel `p`, as far as `much` of it is covered. */
   private ground(p: number, k: number, much: number) {
     if (k >= STONE_DARK) {
-      if (much > 0.5) this.shade[p] = k;
+      if (much <= 0.5) return;
+      this.shade[p] = k;
+      this.cover[p] = 255;
       return;
     }
-    const was = this.shade[p],
-      live = k >= LIVE ? LIVE : 0,
-      under = was >= STONE_DARK || !was ? 100 : was % LIVE;
-    this.shade[p] = live + Math.round(under + (k - live - under) * much);
+    const was = (this.cover[p] / 255) * (1 - much),
+      now = much + was,
+      under = this.shade[p] >= STONE_DARK ? 100 : this.shade[p];
+    this.shade[p] = Math.round((k * much + under * was) / now);
+    this.cover[p] = Math.round(now * 255);
   }
 
   /** A tuft of tall grass. */
-  private grass(X: number, Y: number, high: number, roll: (n: number) => number, live = LIVE) {
+  private grass(X: number, Y: number, high: number, roll: (n: number) => number) {
     const n = 7 + Math.floor(roll(0) * 5);
     for (let i = 0; i < n; i++) {
       const f = (i + 0.5) / n - 0.5,
@@ -237,7 +295,7 @@ export class Verdure {
           [x + 0.75, Y + 0.6],
           [x + f * 9 + (roll(12 + (i % 12)) - 0.5) * 2, Y - h],
         ],
-        [86, 97, 116, 106][i % 4] + live,
+        [80, 94, 112, 102][i % 4],
       );
     }
   }
@@ -293,14 +351,19 @@ export class Verdure {
     }
   }
 
-  /** What the turf at pixel `p` is multiplied by; 0 where the ground is as it was. */
+  /** How much of pixel `p` blades or a stone cover, 0 to 1. */
   turf(p: number) {
-    if (!this.any) return 0;
-    const v = this.shade[p];
-    return v >= STONE_DARK ? 1 : (v % LIVE) / 100;
+    return this.any ? this.cover[p] / 255 : 0;
   }
-  /** A stone at pixel `p`, by its colour. */
-  matter(p: number) {
-    return this.any ? MATTER[this.shade[p]] : undefined;
+  /**
+   * Lays what grows at pixel `p` over `color`, as much of it as `share` says; `ground` is the colour of
+   * the turf there before a bank's light.
+   */
+  lay(p: number, color: number[], ground: readonly number[], share: number) {
+    const k = this.shade[p],
+      a = (this.cover[p] / 255) * share,
+      stone = MATTER[k];
+    if (!stone) bladeOf(ground, k / 100, own);
+    for (let c = 0; c < 3; c++) color[c] += ((stone ? stone[c] : own[c]) - color[c]) * a;
   }
 }

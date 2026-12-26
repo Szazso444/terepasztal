@@ -57,7 +57,7 @@ import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
-import { bankAt, bankShade, lightBank, lightSnow, noBank, turfBank } from './land/bank';
+import { bankAt, bankShade, lightBank, lightSnow, noBank } from './land/bank';
 import { Verdure } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
@@ -119,14 +119,11 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
   wildTexel(sheet, material, u, v, out);
 /** The bank at the point being painted, and what grows on the banks (land/verdure.ts). */
 const bank = noBank(),
-  verdure = new Verdure();
+  verdure = new Verdure(),
+  /** the ground before a bank's light, which is the colour of the blades on it */
+  turf = [0, 0, 0];
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
-/** How much of a turf bank's bare earth shows, by climate: all of it where none is given. */
-const BARE_BANK: Readonly<Partial<Record<number, number>>> = {
-  [Biome.Forest]: 0.75,
-  [Biome.Taiga]: 0.3,
-};
 /** The level from which no turf grows on the banks of stony ground. */
 const TURF_TILL = 24;
 /** How much of the broad light of a slope a grassy bank keeps. */
@@ -303,7 +300,7 @@ self.onmessage = async (event: MessageEvent) => {
         // how far under the still water the bottom is that is painted here
         const under = sink > 0 && !solid && one < 0 ? shoreOf(map).line(tx, ty) : 0;
         // Tile-face style: rock shows where the slope is steep, not in random islands.
-        // What the turf of a bank is lit by where blades stand on it
+        // how much of it blades and stones of a bank cover
         let veg = 0;
         let steep: number | undefined =
             red > 0 || (hilly && !raised && relief.style.faces) ? 0 : undefined,
@@ -585,6 +582,7 @@ self.onmessage = async (event: MessageEvent) => {
           if (nearEdge(tileIndex)) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           unshaded = lumaOf(color);
+          if (veg > 0) for (let c = 0; c < 3; c++) turf[c] = color[c];
           lightBank(
             color,
             bank,
@@ -592,24 +590,11 @@ self.onmessage = async (event: MessageEvent) => {
             (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble, snowy)),
             sand,
           );
-          if (bank.on > 0 && open > 0 && sand < 1 && snowy < 1)
-            // litter, fern or moss lie over some lands' banks: less bare earth shows
-            turfBank(
-              color,
-              bank,
-              bank.on * open * (1 - sand) * (1 - snowy),
-              (wx - wy) * 32,
-              (wx + wy) * 16 - z,
-              climateAtIndex(map, tileIndex),
-              BARE_BANK[climateAtIndex(map, tileIndex)],
-            );
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
           banked = bank.on > 0 || bank.foot > 0 ? lumaOf(color) / Math.max(1, unshaded) : 1;
-          if (veg > 0) {
-            const own = verdure.matter(py * width + px);
-            for (let c = 0; c < 3; c++) color[c] = own ? own[c] : color[c] * veg;
-          }
+          // blades and stones of the bank; under a winter of its own they lie in the snow
+          if (veg > 0) verdure.lay(py * width + px, color, turf, 1 - snowy);
         }
         let rock = 0;
         if (red > 0) {
