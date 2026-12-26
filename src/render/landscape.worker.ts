@@ -711,7 +711,9 @@ self.onmessage = async (event: MessageEvent) => {
           // snow is blue where the ground turns from the light
           if (form < 0) for (let c = 0; c < 3; c++) color[c] *= 1 + SNOW_SHADE[c] * form * snowed;
         }
-        if (turned && snowed > 0) lightSnow(color, bank, snowed * (1 - (steep ?? 0)));
+        // (what is left in summer lies level, clean and white)
+        if (turned && snowed > 0)
+          lightSnow(color, bank, snowed * (1 - (steep ?? 0)) * (winter > 0 ? 1 : 0.3));
         if (edge > 0 && sand < 0.5)
           for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
         // A fall's cascade and an ice front go over the lit ground: they are water and ice, the
@@ -1311,7 +1313,9 @@ function previewLooks(
               0.9,
           ),
           whole = unit((above - 5) / 3),
-          left = Math.min(cover, 0.24 + 0.29 * lee + whole),
+          // none on a face itself
+          hangs = unit(withinStep(x, y, z) / 0.35) * (1 - whole),
+          left = Math.min(cover, 0.25 + 0.31 * lee + whole) - 0.5 * hangs,
           drift = (dx: number, dy: number) =>
             surfaceNoise((wx + dx) * 1.7, (wy + dy) * 1.7, 641) * 0.72 +
             surfaceNoise((wx + dx) * 7, (wy + dy) * 7, 643) * 0.2 +
@@ -1323,13 +1327,13 @@ function previewLooks(
           amount = lies * held;
           // it is thickest behind and thins toward the camera, where its edge is in shade
           rim = Math.max(
-            1 - unit((left - n - 0.02) / 0.07),
-            1.6 * unit((drift(0.09, 0.09) - n) / 0.05) * (1 - whole),
+            0.5 - 0.5 * unit((left - n - 0.02) / 0.04),
+            0.9 * unit((drift(0.09, 0.09) - n) / 0.05) * (1 - whole),
           );
         }
         // the ground it has melted from is wet
         if (lies < 1) {
-          const wet = unit((left - n + 0.075) / 0.075) * (1 - lies) * (1 - water);
+          const wet = unit((left - n + 0.12) / 0.12) * (1 - lies) * (1 - water);
           for (let c = 0; c < 3; c++) color[c] *= 1 - MELT[c] * wet;
         }
       } else if (cover > 0) {
@@ -1353,7 +1357,18 @@ function previewLooks(
         }
       }
     }
-    if (amount > 0) laySnow(amount, wx, wy, shade, factor, color, water, source);
+    // old snow is level: in summer a slope's shade does not turn it blue
+    if (amount > 0)
+      laySnow(
+        amount,
+        wx,
+        wy,
+        winter > 0 ? shade : Math.max(shade, 0.97),
+        winter > 0 ? factor : (factor * shade) / Math.max(shade, 0.97),
+        color,
+        water,
+        source,
+      );
     // old snow thins to blue along its edge
     if (amount > 0 && rim > 0)
       for (let c = 0; c < 3; c++) color[c] *= 1 - SNOW_RIM[c] * rim * amount * (1 - water);

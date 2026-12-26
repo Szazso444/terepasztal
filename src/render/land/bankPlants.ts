@@ -30,7 +30,13 @@ const PLANTS: Readonly<Record<number, readonly string[]>> = {
   [Biome.Swamp]: ['banks/grass_tall', 'banks/ferns', 'props/bush_2'],
 };
 /** Those of the high country. */
-const HIGH = ['land_stone/dwarf_pine', 'land_stone/pale_grass', 'land_stone/alpine_rose'];
+const HIGH = [
+  'land_stone/dwarf_pine',
+  'land_stone/alpine_rose',
+  'land_stone/pale_grass',
+  'land_stone/stones',
+  'land_stone/mossy',
+];
 /** The level from which it is high, and from which nothing of the kind grows. */
 const FROM = 4,
   TILL = 11;
@@ -64,8 +70,9 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
     if (foot ? rise <= 0 : rise >= 0) continue;
     const roll = (n: number) => hash2(wx * 4 + k + n * 13, wy * 4 - k - n * 7, map.seed + 5443);
     for (let n = 0; n < 2; n++) {
-      // high up every tile is a bank: few of them have any
-      if (roll(n) > thick * (list === HIGH ? 0.8 : foot ? 3 : 4)) continue;
+      // high up every tile is a bank: few of them have any at the foot, but the far crests, straight
+      // lines one behind the other, are broken by clumps
+      if (roll(n) > thick * (list === HIGH ? (foot ? 0.8 : 3.4) : foot ? 3 : 4)) continue;
       const t = (n - 0.5) * 0.5 + (roll(2 + n) - 0.5) * 0.5,
         o = foot ? 0.1 + 0.14 * roll(4 + n) : 0.2 + 0.14 * roll(4 + n);
       out.push({
