@@ -169,17 +169,20 @@ export function slipAt(
 
   const k = (j * w + i) * HOLD,
     row = w * HOLD,
+    // eased, so that it runs on over the lines between the cells
+    su = u * u * (3 - 2 * u),
+    sv = v * v * (3 - 2 * v),
     held = (n: number) =>
-      (hold[k + n] * (1 - u) + hold[k + HOLD + n] * u) * (1 - v) +
-      (hold[k + row + n] * (1 - u) + hold[k + row + HOLD + n] * u) * v,
+      (hold[k + n] * (1 - su) + hold[k + HOLD + n] * su) * (1 - sv) +
+      (hold[k + row + n] * (1 - su) + hold[k + row + HOLD + n] * su) * sv,
     calm = stray * held(0),
     gain = held(1),
     g00 = hold[k + 1],
     g10 = hold[k + HOLD + 1],
     g01 = hold[k + row + 1],
     g11 = hold[k + row + HOLD + 1],
-    gainX = (g10 - g00) * (1 - v) + (g11 - g01) * v,
-    gainY = (g01 - g00) * (1 - u) + (g11 - g10) * u;
+    gainX = 6 * u * (1 - u) * ((g10 - g00) * (1 - sv) + (g11 - g01) * sv),
+    gainY = 6 * v * (1 - v) * ((g01 - g00) * (1 - su) + (g11 - g10) * su);
   const middle = unit((0.44 - r) / 0.4);
   let sum = from;
   for (let l = from + 1; l <= to; l++) {
@@ -239,9 +242,8 @@ export function withoutMounds(tiles: Uint8Array, sandy: Uint8Array, w: number, h
     for (let x = 1; x < w - 1; x++) {
       const k = y * w + x;
       if (!sandy[k] || !tiles[k]) continue;
-      let most = 0;
-      for (let b = -w; b <= w; b += w)
-        for (let a = -1; a <= 1; a++) if (a || b) most = Math.max(most, tiles[k + a + b]);
+      // one that touches another by a corner alone is one too
+      const most = Math.max(tiles[k - 1], tiles[k + 1], tiles[k - w], tiles[k + w]);
       if (most < tiles[k]) out[k] = most;
     }
   return out;
@@ -543,7 +545,7 @@ function lightSide(
   paintFace(color, f, soft, matter, cold);
   if (over >= 0 && !s.mound) {
     // the swept ground behind the crest climbs into the light
-    const glow = share * (0.24 + 0.2 * behind) * unit(1 - over / (0.42 + 0.35 * behind));
+    const glow = share * (0.24 + 0.2 * behind) * unit(1 - over / 0.42);
     for (let c = 0; c < 3; c++)
       color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 14 - color[c]) * glow;
   }

@@ -372,7 +372,8 @@ function forms(season: Season): Forms {
         f.ty = 0;
         f.away = 1;
         f.share = step((high - 0.2) / 0.55);
-        paintFace(color, f, soft, matterAt, sand.frost);
+        // a low ridge is round on top
+        paintFace(color, f, soft + 0.3 * (1 - f.share) * (1 - f.share), matterAt, sand.frost);
       }
       // the low crests, each with its narrow slip face
       let behind = false;
