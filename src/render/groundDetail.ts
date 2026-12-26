@@ -247,9 +247,14 @@ export class GroundDetail {
     if (this.planned || !this.gaze) return;
     this.planned = true;
     const list = [...this.entries.values()];
-    this.limit = budgetFor(this.gaze, this.budget);
     const wishes = planLevels(list, this.gaze, this.budget);
-    list.forEach((e, i) => (e.wish = wishes[i]));
+    let wished = 0;
+    list.forEach((e, i) => {
+      e.wish = wishes[i];
+      wished += levelBytes(e.width, e.height, e.wish.level);
+    });
+    // a view that does not fit the budget is held whole all the same
+    this.limit = Math.max(budgetFor(this.gaze, this.budget), wished);
   }
 
   private cut(e: Entry, level: number) {

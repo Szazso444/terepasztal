@@ -103,8 +103,9 @@ export interface Wish {
 }
 
 /**
- * The level each picture is to be held from, never adding up to more than the screen's budget
- * (`budgetFor`), unless level 2 of them all does. Detail is handed out in turn, nearest the middle
+ * The level each picture is to be held from. The view, and where a zoom under way ends, are held
+ * at the level read whatever that takes; past them the pictures add up to no more than the
+ * screen's budget (`budgetFor`). Detail is handed out in turn, nearest the middle
  * of where the view is going first: where a zoom under way ends; the view; what is coming onto it,
  * one level short and then at the level read; what the next step out would show, and more round the
  * view; level 1 for every picture; and, in a view that reads level 0, level 0 as far round it as
@@ -149,22 +150,22 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, base = BUDG
       }))
       .sort((a, b) => a.d - b.d);
   let rank = 0;
-  const hand = (area: Rect | null, levelOf: (p: Picture) => number) => {
+  const hand = (area: Rect | null, levelOf: (p: Picture) => number, onScreen = false) => {
     for (const { p, i } of order) {
       if (area && !overlaps(p, area)) continue;
       const level = levelOf(p),
         have = wishes[i].level;
       if (level >= have) continue;
       const more = levelBytes(p.width, p.height, level) - levelBytes(p.width, p.height, have);
-      if (spent + more > budget) continue;
+      if (!onScreen && spent + more > budget) continue;
       spent += more;
       wishes[i] = { level, rank: Math.min(wishes[i].rank, rank++) };
     }
   };
   const read = (p: Picture) => neededLevel(scale, p);
   const rough = (p: Picture) => Math.min(COARSEST, read(p) + 1);
-  if (target) hand(target.view, (p) => neededLevel(target.scale, p));
-  hand(view, read);
+  if (target) hand(target.view, (p) => neededLevel(target.scale, p), true);
+  hand(view, read, true);
   hand(edge, rough);
   hand(edge, read);
   hand(out, (p) => neededLevel(scale / STEP_OUT, p));

@@ -155,7 +155,7 @@ function step(rng: Rng): Step {
 }
 
 describe('ground detail', () => {
-  it('holds no more than the budget and never an old picture', async () => {
+  it('holds no more than the budget, or than the view takes, and never an old picture', async () => {
     const script = (rng: Rng) => Array.from({ length: 30 }, () => step(rng));
     const cases: Step[][] = [];
     forAll(script, (steps) => void cases.push(steps), {

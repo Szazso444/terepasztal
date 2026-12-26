@@ -90,11 +90,30 @@ describe('neededLevel', () => {
 });
 
 describe('planLevels', () => {
-  it('never plans more than the budget, on any path of the camera over a big map', () => {
+  it('plans no more than the budget, or than the view itself takes, on any path', () => {
     for (const size of [352, 480]) {
       const all = pictures(size);
-      onPaths((gaze) => expect(bytes(all, planLevels(all, gaze))).toBeLessThanOrEqual(BUDGET));
+      onPaths((gaze) => {
+        // level 2 of every picture, and on top the view and a zoom's end at the level read
+        const must = all.map((p) => ({
+          level: Math.min(
+            overlaps(p, gaze.view) ? neededLevel(gaze.scale, p) : COARSEST,
+            gaze.target && overlaps(p, gaze.target.view)
+              ? neededLevel(gaze.target.scale, p)
+              : COARSEST,
+          ),
+        }));
+        expect(bytes(all, planLevels(all, gaze))).toBeLessThanOrEqual(
+          Math.max(budgetFor(gaze), bytes(all, must)),
+        );
+      });
     }
+  });
+
+  it('keeps every zoom a 1920 x 1080 camera settles at within the budget on a 352 map', () => {
+    const all = pictures(352);
+    for (const zoom of ZOOMS.slice(0, 12))
+      expect(bytes(all, planLevels(all, gazeAt(0, 5600, zoom)))).toBeLessThanOrEqual(BUDGET);
   });
 
   it('never cuts a picture coarser than the coarsest level, a grown world’s neither', () => {
@@ -105,15 +124,18 @@ describe('planLevels', () => {
     }
   });
 
-  it('gives every picture in a settled view the level the screen reads, on larger screens too', () => {
-    const all = pictures(352);
+  it('gives every picture in view the level the screen reads, on any screen and any map', () => {
+    for (const size of [352, 480]) wholeView(pictures(size));
+  });
+
+  const wholeView = (all: Picture[]) => {
     for (const [w, h] of [
       [1920, 1080],
       [2560, 1440],
       [2560, 1080],
       [3840, 2160],
     ])
-      for (const zoom of ZOOMS.slice(0, 12))
+      for (const zoom of ZOOMS)
         for (const [x, y] of [
           [0, 5600],
           [-6000, 4000],
@@ -121,7 +143,6 @@ describe('planLevels', () => {
         ]) {
           const gaze: Gaze = { view: viewAt(x, y, zoom, w, h), scale: zoom, panX: 0, panY: 0 },
             wishes = planLevels(all, gaze);
-          expect(bytes(all, wishes)).toBeLessThanOrEqual(budgetFor(gaze));
           all.forEach((p, i) => {
             if (overlaps(p, gaze.view))
               expect(wishes[i].level, `${w}x${h} at ${zoom}`).toBeLessThanOrEqual(
@@ -130,7 +151,7 @@ describe('planLevels', () => {
           });
         }
     expect(budgetFor(gazeAt(0, 0, 0.5))).toBe(BUDGET);
-  });
+  };
 
   it('keeps level 1 for the whole of a map it fits for, so up to zoom 0.5 nothing comes back', () => {
     const all = pictures(160);
