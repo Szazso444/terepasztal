@@ -61,6 +61,7 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
+import { standing } from './cutout';
 import { mesaPicture } from './land/mesaProps';
 import { DustDrift } from './land/dustDrift';
 import { HIDE_REACH, lonely, pieceNear, tiedToTile } from './land/places';
@@ -379,7 +380,7 @@ const LOW_PROPS: ReadonlySet<PropKind> = new Set([
 const LOW = new WeakSet<Sprite>();
 /** What stands tall among a land's own things: it fades before a train as a tree does. */
 const TALL_LAND =
-  /^land_mesa\/(saguaro|twisted|juniper|bleached|hoodoo|towers|rock_arch|rockfall|tilted|water|windp)/;
+  /^land_mesa\/(saguaro|twisted|juniper|bleached|hoodoo|towers|rock_arch|rockfall|tilted|water|windp|rock_tower|stand)/;
 /** Tree sprites whose base lies on painted water or bare rock (treeGround.ts): never drawn. */
 const OFF_GROUND = new WeakSet<Sprite>();
 
@@ -1604,8 +1605,7 @@ export class WorldRenderer {
         (isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`);
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
-    const s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
+    const s = standing(f);
     if (mesa) s.scale.set(mesa.flip ? -mesa.scale : mesa.scale, mesa.scale);
     else if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
@@ -1716,8 +1716,8 @@ export class WorldRenderer {
     for (const i of tiedToTile(this.map, x, y))
       this.banks.build(i % this.map.w, Math.floor(i / this.map.w));
     // a tower of rock further before it gives way too, or comes back
-    for (let yy = y + 1; yy <= Math.min(this.map.h - 1, y + HIDE_REACH); yy++)
-      for (let xx = x + 1; xx <= Math.min(this.map.w - 1, x + HIDE_REACH); xx++)
+    for (let yy = y; yy <= Math.min(this.map.h - 1, y + HIDE_REACH); yy++)
+      for (let xx = x; xx <= Math.min(this.map.w - 1, x + HIDE_REACH); xx++)
         if (
           Math.max(xx - x, yy - y) > radius &&
           this.isBuilt(xx, yy) &&
@@ -2402,6 +2402,7 @@ export class WorldRenderer {
     this.refreshSummits();
     this.propTint = props;
     this.banks.setTint(props);
+    this.banks.setWinter(season === 'winter');
     this.dressing.setTint(ground, props);
     this.snowy = snow > 0;
     if (this.snowy && !this.trackTurns) {

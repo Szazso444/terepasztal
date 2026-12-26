@@ -13,7 +13,9 @@ import { atFoot, inMesa, inWash, lushAt, wallsBehind } from './mesaLush';
 const SIDE = 32,
   RIM = 3,
   /** tiles from the middle of one place to the next, either axis */
-  APART = 6;
+  APART = 6,
+  /** and of what there is several of */
+  LOOSE = 4;
 
 /** One piece, by its picture and its foot from the middle, in tiles (as places.ts has it). */
 export interface SitePiece {
@@ -34,6 +36,10 @@ export interface Site {
   whole: number;
   /** people came by there: only on the floor of the country, not up on a table */
   low?: true;
+  /** only up on a table */
+  high?: true;
+  /** so many of them to a square, each the next of its family */
+  many?: number;
   /** it stands against a wall, whose face it is set into */
   wall?: true;
   pieces: readonly SitePiece[];
@@ -74,12 +80,36 @@ function squareAt(map: GameMap, sites: readonly Site[], x: number, y: number) {
 export function siteAt(map: GameMap, sites: readonly Site[], x: number, y: number) {
   return inMesa(map, x, y) ? (squareAt(map, sites, x, y).at.get(y * map.w + x) ?? null) : null;
 }
+/**
+ * The mines on the map's tiles from (x0, y0) up to (x1, y1), for whoever draws the cliffs: tile (x, y)
+ * lies at the foot of the wall the mine is cut into, on its side toward -y, or toward -x if `turned`. The
+ * mine's picture (`land_mesa/adit_x`, `adit_y`) brings its own stretch of wall, 54 world px wide, middle
+ * on that tile: nothing of the wall's need stand there.
+ */
+export function minesIn(
+  map: GameMap,
+  sites: readonly Site[],
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+) {
+  const out: { x: number; y: number; turned: boolean }[] = [];
+  for (let y = Math.max(0, y0); y < Math.min(map.h, y1); y++)
+    for (let x = Math.max(0, x0); x < Math.min(map.w, x1); x++)
+      for (const { piece } of siteAt(map, sites, x, y) ?? [])
+        if (/\/adit_/.test(piece.id)) out.push({ x, y, turned: piece.id.endsWith('_y') });
+  return out;
+}
 /** The tiles with something that has to give way, or may come back, when (x, y) is built on or cleared. */
 export function tiedTo(map: GameMap, sites: readonly Site[], x: number, y: number) {
   return inMesa(map, x, y) ? (squareAt(map, sites, x, y).ties.get(y * map.w + x) ?? NONE) : NONE;
 }
 /** What faces another way against a wall that does. */
-const TURNED = /\/(mine|ore_cart)$/;
+const TURNED: Readonly<Record<string, string>> = {
+  'land_mesa/adit_x': 'land_mesa/adit_y',
+  'land_mesa/ore_cart': 'land_mesa/ore_cart_turned',
+};
 const NONE: readonly number[] = [];
 
 /** Level dry floor that nothing of the map's own stands on in the way. */
@@ -172,23 +202,24 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
     });
     return true;
   };
-  sites.forEach((site, q) => {
+  const lay = (site: Site, q: number, n: number) => {
     // the line needs the longest stretch: it comes second, after what needs a wall
-    if (q === 1 && turn(1) && roll(1) < LINE_ODDS) line();
-    // every kind stands in every other square alone, but a mine, which seldom finds a cliff
-    if ((!site.wall && !turn(q)) || roll(10 + q) >= site.odds) return;
+    if (q === 1 && !n && turn(1) && roll(1) < LINE_ODDS) line();
+    // every kind stands in every other square alone, but a mine, which seldom finds a cliff, and what
+    // there is several of
+    if ((!site.wall && !site.many && !turn(q)) || roll(10 + q + n * 40) >= site.odds) return;
     let best: { x: number; y: number; turned: boolean } | null = null,
       most = -Infinity;
     const family = [site.pieces, ...(site.or ?? [])],
       pieces =
         family[
-          (((cx + 2 * cy + Math.floor(hash2(q, 1, map.seed) * 8)) % family.length) +
+          (((cx + 2 * cy + n + Math.floor(hash2(q, 1, map.seed) * 8)) % family.length) +
             family.length) %
             family.length
         ];
     for (const [x, y] of tiles) {
       const r = hash2((x + map.originX) * 3 + q, (y + map.originY) * 3 - q, map.seed + 3347);
-      if (r <= most || !away(x, y)) continue;
+      if (r <= most || !away(x, y, site.many ? LOOSE : APART)) continue;
       const level = levelAt(map, x, y);
       let turned = false;
       if (site.wall) {
@@ -208,7 +239,7 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
         // the side in the light is the better one
         if (!even || !open || (turned && r > 0.5)) continue;
       } else {
-        if (site.low && level > 0) continue;
+        if ((site.low && level > 0) || (site.high && !level)) continue;
         const lush = lushAt(map, x, y);
         if (lush < site.lush[0] || lush > site.lush[1] || !floor(map, x, y, level)) continue;
       }
@@ -234,9 +265,16 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
     pieces.forEach((p, k) => {
       if (roll(100 + q * 20 + k) >= (p.odds ?? 1)) return;
       put(x, y, {
-        piece: turned ? { ...p, x: p.y, y: p.x, flip: TURNED.test(p.id) } : p,
+        piece: turned ? { ...p, id: TURNED[p.id] ?? p.id, x: p.y, y: p.x } : p,
+        // a mine goes as one with the ground its track runs over
+        ...(site.wall && {
+          needs: [1, 2].map((d) => (turned ? y * map.w + x + d : (y + d) * map.w + x)),
+        }),
       });
     });
+  };
+  sites.forEach((site, q) => {
+    for (let n = 0; n < (site.many ?? 1); n++) lay(site, q, n);
   });
   return out;
 }

@@ -28,8 +28,8 @@ const SAND: Record<WindLevel, number> = { calm: 0, breeze: 12, windy: 30, storm:
 /** A tumbleweed's picture: its radius in canvas px. */
 const BALL_R = 20;
 const BALLS = 3;
-/** The painted tumbleweed's picture against the ball in it, and a little over. */
-const PAINTED = 1.75;
+/** How much larger than a drawn ball the painted tumbleweed is, which is airier. */
+const PAINTED = 1.18;
 /** A streak's picture in canvas px. */
 const STREAK_W = 96;
 const STREAK_H = 16;
@@ -412,7 +412,6 @@ export class DesertWind {
         part.scale.set(size);
         part.alpha = w.alpha;
       }
-      // the painted ball's picture has a wide clear rim, and it is airier: a little larger
       if (weed.ball.texture.width !== 2 * BALL_R + 8)
         weed.ball.scale.set((w.radius * 2 * PAINTED) / weed.ball.texture.width);
       weed.ball.zIndex = z;

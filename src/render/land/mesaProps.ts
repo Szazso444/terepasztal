@@ -17,18 +17,19 @@ type Choice = readonly [id: string, share: number, flips: boolean, low: number, 
 
 const OPEN: Readonly<Partial<Record<PropInstance['kind'], readonly Choice[]>>> = {
   cactus: [
-    ['saguaro', 0.2, true, 0.8, 1.1],
-    ['saguaro_old', 0.38, true, 0.85, 1.12],
-    ['saguaro_tall', 0.52, true, 0.8, 1.05],
-    ['saguaro_bent', 0.66, true, 0.85, 1.1],
-    ['saguaro_thick', 0.76, true, 0.8, 1.1],
+    ['saguaro_arm', 0.16, false, 0.7, 1.15],
+    ['saguaro_old', 0.28, true, 0.7, 1.1],
+    ['saguaro_giant', 0.36, true, 0.85, 1.1],
+    ['saguaro_bent', 0.5, true, 0.65, 1.1],
+    ['saguaro_young', 0.62, false, 0.8, 1.3],
+    ['saguaro_grey', 0.76, true, 0.75, 1.1],
     ['cacti_a', 0.88, true, 0.8, 1],
     ['cacti_c', 1, true, 0.8, 1],
   ],
   boulder: [
-    ['red_boulders', 0.35, false, 0.55, 0.9],
-    ['tilted_block', 0.6, false, 0.55, 0.85],
-    ['red_stones', 1, false, 0.8, 1.15],
+    ['blocks_b', 0.35, false, 0.7, 1],
+    ['blocks_a', 0.65, false, 0.7, 1],
+    ['blocks_c', 1, false, 0.7, 1],
   ],
   rock: [['red_stones', 1, false, 0.8, 1.15]],
   deadtree: [

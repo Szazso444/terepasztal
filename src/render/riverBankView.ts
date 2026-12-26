@@ -10,6 +10,7 @@ import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
 import { isTree } from './assetScale';
 import { Floaters, floats, type FloatHost } from './boatView';
+import { standing } from './cutout';
 import { seaCovers } from './edgeCoast';
 import {
   clearOfSpots,
@@ -133,12 +134,16 @@ const BURNS: Readonly<
 > = {
   'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
   'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
+  'land_mesa/adit_y': { x: -0.5, y: -18, tint: 0xffc36a, glow: 0.22, pool: 1.7 },
   'land_mesa/camp': { x: -5, y: -5, tint: 0xff9a3c, glow: 0.42, pool: 2 },
-  'land_mesa/mine': { x: -2.5, y: -12, tint: 0xffc36a, glow: 0.22, pool: 1.7 },
+  'land_mesa/adit_x': { x: 0.5, y: -18, tint: 0xffc36a, glow: 0.22, pool: 1.7 },
 };
 /** What of a land's own things stays in the far view. */
 const FAR_LAND =
-  /^land_mesa\/(hoodoo|towers|scrub|juniper|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|saguaro|twisted|bleached)/;
+  /^land_mesa\/(hoodoo|towers|scrub|juniper|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|adit|rock_tower|stand|saguaro|twisted|bleached)/;
+/** Pictures of the winter alone, and the seconds the season takes to come over them, and a little more. */
+const WINTERS = /^land_mesa\/frost_/,
+  MELTS = 8;
 /** A flame's light sinks by up to this share as it flickers, and how fast. */
 const FLICKER = 0.24;
 /** How bright the two are at deep night. */
@@ -171,6 +176,9 @@ export class RiverBanks {
   /** Changes when `standing` does. */
   standingVersion = 0;
   private stands = false;
+  /** seconds the winter's own pictures are still drawn: a clear picture costs as much as a painted one */
+  private snowLeft = 0;
+  private winter = false;
   /** the windpumps' wheels, by the towers they are on */
   private readonly wheels = new Set<WindWheel>();
   /** the player asked for less motion */
@@ -334,8 +342,7 @@ export class RiverBanks {
   private sprite(key: string, at: { x: number; y: number }, parent: Container, scale = 1) {
     if (!this.host.atlas.has(key)) return null;
     const f = this.host.atlas.get(key);
-    const s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
+    const s = standing(f);
     s.position.set(Math.round(at.x), Math.round(at.y));
     if (scale !== 1) s.scale.set(scale);
     s.cullable = true;
@@ -389,6 +396,7 @@ export class RiverBanks {
       body.zIndex = depthKey(piece.x, piece.y, 10);
       body.tint = mixTint(own, host.tint());
       body.alpha = piece.shows ?? 1;
+      if (WINTERS.test(id)) body.renderable = this.winter || this.snowLeft > 0;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
     if (body) host.sway?.(body, id, key);
@@ -474,6 +482,18 @@ export class RiverBanks {
     this.spray.setTint(tint);
   }
 
+  /** Snow that is there in winter alone (seasonCoat.ts) is drawn then, and while it melts. */
+  setWinter(winter: boolean) {
+    if (winter === this.winter) return;
+    this.winter = winter;
+    this.snowLeft = MELTS;
+    if (winter) this.showSnow(true);
+  }
+  private showSnow(on: boolean) {
+    for (const list of this.tiles.values())
+      for (const p of list) if (p.body && WINTERS.test(p.id)) p.body.renderable = on;
+  }
+
   /** 0 by day to 1 at deep night: the boats' lanterns and the fires on the islands. */
   setNight(night: number) {
     this.floaters.setNight(night);
@@ -511,6 +531,7 @@ export class RiverBanks {
       const { w } = this.host.map;
       for (const i of [...this.tiles.keys()]) this.build(i % w, Math.floor(i / w));
     }
+    if (!this.winter && this.snowLeft > 0 && (this.snowLeft -= dt) <= 0) this.showSnow(false);
     this.makeRoom();
     this.listStanding();
     this.spray.update(moving ? dt : 0, near && moving ? view : null);

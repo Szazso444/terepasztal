@@ -362,6 +362,8 @@ async function picture(args: string[]) {
           ...((places as Any).placesFor?.(map, x, y, ctx) ?? []),
         ];
         for (const q of laid) {
+          // snow that the season lays (seasonCoat.ts)
+          if (/frost_/.test(q.id) && o.season !== 'winter') continue;
           const p = (mesaProps as Any).redStone?.(map, q) ?? q;
           if (!p.shadow)
             things.push({

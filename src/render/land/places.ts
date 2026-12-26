@@ -73,6 +73,8 @@ export interface Drift {
    * the same picture
    */
   apart?: true;
+  /** with `apart`: they stand in clumps all the same */
+  clumped?: true;
   /** all of them mixed instead of one kind to a stretch */
   mixed?: boolean;
   /** tiles across a stretch and the gap to the next */
@@ -160,11 +162,11 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 
 /** Half the footing of a piece, tiles. */
 const WIDE =
-    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|mine$|tilted|camp$|water_tower/,
+    /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|rock_tower|adit|tilted|camp$|water_tower/,
   roomOf = (id: string) =>
     WIDE.test(id)
       ? 0.27
-      : /\/(scrub|straw|cacti|towers)_/.test(id)
+      : /\/(scrub|straw|cacti|towers|stand|blocks)_/.test(id)
         ? 0.24
         : LOW_LAND.has(id)
           ? 0.1
@@ -332,9 +334,9 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
 
 /** What is tall and broad enough to hide a track behind it. */
 const HIDES =
-  /^land_mesa\/(hoodoo|towers|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|mine|wagon|saguaro_stand|twisted|juniper)/;
+  /^land_mesa\/(hoodoo|towers|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|adit|rock_tower|stand|blocks|wagon|saguaro_stand|twisted|juniper)/;
 /** What reaches over a second tile as well (worldRenderer.ts looks two tiles on for it: `HIDE_REACH`). */
-const TOWERS = /^land_mesa\/(hoodoo|towers|rock_arch|water_tower|windpump)/;
+const TOWERS = /^land_mesa\/(hoodoo|towers|rock_arch|rock_tower|water_tower|windpump)/;
 const BEHIND = [
     [-1, 0],
     [0, -1],
@@ -349,12 +351,33 @@ const BEHIND = [
 export const HIDE_REACH = 2;
 
 const N8 = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => [a, b] as const));
+/**
+ * The tile most of a tile off a piece, on the side (a, b); up on a table twice as far to the back, as
+ * there it stands before what lies lower behind it.
+ */
+const reach = (p: { x: number; y: number }, a: number, b: number, level: number) => {
+  const far = level > 0 && a <= 0 && b <= 0 ? 1.6 : 0.8;
+  return [Math.round(p.x + a * far), Math.round(p.y + b * far)] as const;
+};
+const OWN = /^land_mesa\//;
+const LOOSE = /^land_mesa\/(stand|blocks|scrub|straw|cacti)_/;
 const builtOn = (i: number, w: number, ctx: BankContext) =>
   ctx.occupied(i % w, Math.floor(i / w)) || ctx.paved(i % w, Math.floor(i / w));
 /** Pictures of a whole thicket, what stands for one beside a track, and grass flat on the ground. */
-const BROAD = /^land_mesa\/(scrub|straw|cacti|mat)_/,
+const BROAD = /^land_mesa\/(scrub|straw|cacti|mat|tuft|stand|blocks)_/,
   TUFTS = ['land_mesa/bunchgrass_small', 'land_mesa/sagebrush_small', 'land_mesa/grass_tall'],
-  MAT = /^land_mesa\/mat_/;
+  MAT = /^land_mesa\/(mat|frost)_/,
+  /** What spreads wide over the ground: it keeps off the water with all of itself. */
+  WIDELY = /^land_mesa\/(scrub|straw|cacti|mat|tuft|stand)_/;
+/** Whether the ground is dry at (x, y) and `r` tiles round it. */
+const dry = (map: GameMap, x: number, y: number, r: number) =>
+  [
+    [0, 0],
+    [r, 0],
+    [-r, 0],
+    [0, r],
+    [0, -r],
+  ].every(([a, b]) => treeStands(map as LandscapeMap, x + a, y + b));
 /** Open red ground right at the water, where the river's own bank has only stones. */
 const besideWater = (map: GameMap, x: number, y: number) =>
   inMesa(map, x, y) &&
@@ -422,12 +445,16 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       Math.round(p.x) === x &&
       Math.round(p.y) === y &&
       !s.wash &&
+      // the red country's things stay in it
+      !(OWN.test(p.id) && !inMesa(map, x, y)) &&
       !hides(p.id) &&
+      // a loose group is broader than its tile: none of it lies over a track
+      !(LOOSE.test(p.id) && N8.some(([a, b]) => ctx.occupied(...reach(p, a, b, level)))) &&
       !p.needs?.some((n) => builtOn(n, map.w, ctx)) &&
       free(p.x, p.y, foot ? 0.02 : Math.min(0.24, roomOf(p.id))) &&
       (p.needs || clear(p.id, p.x, p.y, []))
     )
-      out.push(p);
+      out.push(MAT.test(p.id) ? { ...p, flat: true } : p);
   // the shadow of what the map set there, where the land has a picture of its own for it
   for (const p of props) {
     const own = lonely(map, x, y, p) ? null : mesaPicture(map, x, y, p);
@@ -481,13 +508,13 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       if (crowded && BROAD.test(id)) id = TUFTS[Math.floor(roll(at + 1) * TUFTS.length)];
       // they stand in clumps within the stretch, not each as far from the next
       if (
-        !d.apart &&
+        (!d.apart || d.clumped) &&
         surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46
       )
         continue;
       if (hides(id) || (!flat && !clear(id, px, py, taken)) || !free(px, py, foot ? 0.02 : 0.08))
         continue;
-      if (shore && !treeStands(map as LandscapeMap, px, py)) continue;
+      if (shore && !dry(map, px, py, WIDELY.test(id) ? 0.36 : 0.06)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };
       if (

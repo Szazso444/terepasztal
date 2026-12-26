@@ -202,8 +202,16 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
       'hoodoos',
     ]
       .concat('saguaro_tall', 'saguaro_bent', 'saguaro_thick', 'towers_a', 'towers_b')
+      .concat('hoodoo_tall', 'rock_tower', 'saguaro_giant', 'saguaro_grey')
       .concat(
-        'hoodoo_tall',
+        'saguaro_arm',
+        'saguaro_arm_m',
+        'stand_a_m',
+        'stand_b_m',
+        'stand_c_m',
+        'stand_a',
+        'stand_b',
+        'stand_c',
         'rock_arch',
         'rockfall_x',
         'rockfall_y',
