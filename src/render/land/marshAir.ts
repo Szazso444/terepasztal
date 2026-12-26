@@ -4,16 +4,15 @@
  * what is in view, made once and used again; where they are follows from the ground's own pools
  * (swamp.ts).
  */
-import { Graphics, ImageSource, Sprite, Texture, type Container } from 'pixi.js';
+import { ImageSource, Sprite, Texture, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../../engine/atlas';
 import { depthKey, TILE_H, TILE_W } from '../../engine/iso';
 import { hash2 } from '../../engine/rng';
 import type { Season } from '../../sim/weather';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import { setOwnTint } from '../atmosphere';
-import { swells, wellOf } from './ground';
+import { wellOf } from './ground';
 import { placeAt } from './places';
-import { low } from './swamp';
 import { marshDepth, wellsOf } from './wells';
 
 const at = (id: string) => `land_swamp/${id}`;
@@ -81,7 +80,7 @@ export interface MarshNow {
 }
 
 /** The most of each that are drawn. */
-export const MOST = { mist: 24, rings: 10, flies: 10, wisps: 5, lamps: 8, glints: 10 } as const;
+export const MOST = { mist: 14, rings: 10, flies: 10, wisps: 5, lamps: 8, glints: 10 } as const;
 type Kind = keyof typeof MOST;
 /** What is drawn by lot, one to a pool or a tile; the lamps stand where a hut or a lantern does. */
 type Drawn = Exclude<Kind, 'lamps'>;
@@ -92,6 +91,8 @@ const SHARE: Readonly<Record<Drawn, number>> = {
 /** Of a square of so many tiles a side one pool has a light at night. */
 const WISP_CELL = 6;
 const DRAWN = ['mist', 'rings', 'flies', 'wisps', 'glints'] as const;
+/** A ring's picture against its size on the water at its widest, 10 px either side. */
+const RING = 20 / 128;
 /** Seconds between two looks at what is in view. */
 const LOOK = 0.6;
 /** A wisp's colours: its heart, its halo and the light it throws on the water. */
@@ -113,13 +114,14 @@ const LIT = 0.45;
  * Soft white pictures, drawn once: a round light, a bank of mist, long and uneven, with no edge, and
  * the broken streak a light throws on still water, its top at the light.
  */
-type Soft = 'light' | 'bank' | 'streak' | 'dash';
+type Soft = 'light' | 'bank' | 'streak' | 'dash' | 'ring';
 const soft: Partial<Record<Soft, Texture>> = {};
 function softPicture(kind: Soft) {
   if (soft[kind]) return soft[kind];
   if (typeof document === 'undefined') return Texture.EMPTY;
-  const w = kind === 'bank' ? 128 : kind === 'streak' ? 24 : kind === 'dash' ? 44 : 64,
-    h = kind === 'streak' ? 64 : kind === 'dash' ? 12 : 32,
+  const w =
+      kind === 'bank' || kind === 'ring' ? 128 : kind === 'streak' ? 24 : kind === 'dash' ? 44 : 64,
+    h = kind === 'streak' || kind === 'ring' ? 64 : kind === 'dash' ? 12 : 32,
     canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -152,6 +154,11 @@ function softPicture(kind: Soft) {
             ? ease((half - Math.abs(x - cx)) / 3 + 0.4) * (1 - y / h)
             : 0;
       }
+      if (kind === 'ring') {
+        // thinner at its sides, as a ring looks that lies flat
+        const d = Math.hypot((x + 0.5) / w - 0.5, (y + 0.5) / h - 0.5) * 2;
+        a = ease(1 - Math.abs(d - 0.9) / 0.09) * (0.6 + 0.4 * Math.abs((y + 0.5) / h - 0.5) * 2);
+      }
       if (kind === 'dash') {
         // three flat streaks of sky
         const row = Math.floor(y / 4),
@@ -174,7 +181,7 @@ interface Spot {
   y: number;
   /** its own draw, 0 to 1 */
   lot: number;
-  parts: (Sprite | Graphics)[];
+  parts: Sprite[];
   lamp?: (typeof LAMPS)[string];
   wet?: boolean;
 }
@@ -244,12 +251,7 @@ export class MarshAir {
     if (kind === 'mist')
       return [0, 1].map(() => this.put(softPicture('bank'), 0.5, 0.5, objects, 0xe6eeec));
     if (kind === 'rings')
-      return [0, 1, 2].map(() => {
-        const g = new Graphics().ellipse(0, 0, 10, 5).stroke({ width: 0.9, color: 0xd2e2d4 });
-        g.visible = false;
-        ground.addChild(g);
-        return g;
-      });
+      return [0, 1, 2].map(() => this.put(softPicture('ring'), 0.5, 0.5, ground, 0xd2e2d4));
     if (kind === 'glints') return [this.put(softPicture('dash'), 0.5, 0.5, ground, 0xa9c4bc)];
     if (kind === 'flies')
       return [this.sprite(at('dragonfly'), objects), this.sprite(at('dragonfly_shade'), ground)];
@@ -299,9 +301,9 @@ export class MarshAir {
         const wx = x + map.originX,
           wy = y + map.originY,
           // where people have a lamp the mist would only turn brown in its light
-          misty = low(swells(wx, wy)) > 0.1 && !wellOf(wellsOf(map), wx, wy),
-          pool = this.poolAt(i, x, y);
-        if ((!misty && !pool) || !clear(x, y)) continue;
+          pool = this.poolAt(i, x, y),
+          misty = !!pool && this.broad(x, y) && !wellOf(wellsOf(map), wx, wy);
+        if (!pool || !clear(x, y)) continue;
         DRAWN.forEach((kind, q) => {
           if (count[kind] >= MOST[kind] || !(kind === 'mist' ? misty : pool)) return;
           const lot = hash2(wx, wy, map.seed + 3151 + q);
@@ -326,6 +328,19 @@ export class MarshAir {
     let pool = this.pools.get(i);
     if (pool === undefined) this.pools.set(i, (pool = poolOn(this.host.map, x, y)));
     return pool;
+  }
+
+  /** Whether water lies round tile (x, y) too and no wood near it, so that a long veil has room over it. */
+  private broad(x: number, y: number) {
+    const { map } = this.host;
+    let wet = 0;
+    for (let b = -2; b <= 2; b++)
+      for (let a = -2; a <= 2; a++) {
+        const i = (y + b) * map.w + x + a;
+        if (map.terrain[i] === Terrain.Forest) return false;
+        if (Math.abs(a - b) <= 2 && this.poolAt(i, x + a, y + b)) wet++;
+      }
+    return wet >= 5;
   }
 
   /** Whether the pool on tile (x, y) is the one of its square that has a light at night. */
@@ -381,8 +396,8 @@ export class MarshAir {
           s.x + (f - 0.5) * (34 + 60 * wind.strength) * sway,
           s.y - 4 - 5 * k + Math.sin(f * 6.28 + s.lot * 9) * 2,
         );
-        p.scale.set(1 + 0.7 * s.lot, 0.8 + 0.4 * k);
-        p.alpha = 0.5 * mist * Math.sin(f * Math.PI);
+        p.scale.set(2.1 + 0.9 * s.lot, 0.8 + 0.4 * k);
+        p.alpha = 0.42 * mist * Math.sin(f * Math.PI);
       });
     for (const s of this.spots.rings) {
       // a frog goes in: three rings after each other, then the water lies still again
@@ -393,7 +408,7 @@ export class MarshAir {
         p.visible = s.key >= 0 && calls > 0 && f > 0 && f < 1;
         if (!p.visible) return;
         p.position.set(s.x, s.y);
-        p.scale.set(0.12 + 0.95 * f);
+        p.scale.set((0.12 + 0.95 * f) * RING);
         p.alpha = 0.75 * calls * (1 - f) ** 1.4 * (1 - 0.6 * night);
       });
     }

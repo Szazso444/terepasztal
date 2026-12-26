@@ -3,7 +3,7 @@
  * belts along its edge, rotting trunks, and here and there what people and animals left: a hut on
  * stilts with its plank walk, a boat gone under, eel traps, a heron's nest, an otter at its fish.
  */
-import { depth, low } from '../swamp';
+import { depth, low, sunlit } from '../swamp';
 import type { PlaceBook, PlaceSpot } from '../places';
 
 const at = (id: string) => `land_swamp/${id}`;
@@ -197,5 +197,15 @@ export const SWAMP_PLACES: PlaceBook = {
       where: (s) => edge(s) * 1.4,
     },
     { of: [at('alder'), at('willow_grey')], across: 5, land: 0.26, thick: 1.5, size: [0.75, 1.1] },
+    // one old stump or bush in flowers, for the eye to rest on in a sunlit stretch
+    {
+      of: ['willow_grey', 'stump_fungi', 'deadtree_moss', 'willow_grey', 'log_rotten'].map(at),
+      mixed: true,
+      across: 1.4,
+      land: 0.3,
+      thick: 0.7,
+      size: [1.1, 1.4],
+      where: (s) => sunlit(s) * 3 - low(s),
+    },
   ],
 };

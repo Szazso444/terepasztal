@@ -478,7 +478,17 @@ export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: numbe
       wy = (y + map.originY) / 0.16;
     beach = Math.max(
       0,
-      Math.min(1, (beach - 0.5 + (surfaceNoise(wx, wy, 2957) - 0.5) * 0.7) * 5 + 0.5),
+      Math.min(
+        1,
+        (beach -
+          0.5 +
+          (surfaceNoise(wx, wy, 2957) * 0.55 +
+            surfaceNoise(wx * 2.7, wy * 2.7, 2963) * 0.45 -
+            0.5) *
+            1.15) *
+          8 +
+          0.5,
+      ),
     );
   }
   const land = 1 - still;

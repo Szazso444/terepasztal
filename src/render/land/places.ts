@@ -36,7 +36,7 @@ import { PLAINS_PLACES } from './places/plains';
 import { STONE_PLACES } from './places/stone';
 import { SWAMP_PLACES } from './places/swamp';
 import { TAIGA_PLACES } from './places/taiga';
-import { beforeHut, marshPicture, rockBehind, wetAt } from './wells';
+import { beforeHut, inWell, marshPicture, rockBehind, wetAt } from './wells';
 
 /** What a table's rules are told of a tile. */
 export interface PlaceSpot {
@@ -316,7 +316,7 @@ export function placeAt(map: GameMap, x: number, y: number): readonly IslePiece[
   return place;
 }
 /** What of the marsh has plants gathered at its foot, and which. */
-const SEATED = /^land_swamp\/(alder|cypress|deadtree|nest|stump|log_|boat)/;
+const SEATED = /^land_swamp\/(alder|cypress|deadtree|willow|nest|stump|log_|boat)/;
 const AT_FOOT = ['sedge_small', 'iris', 'sedge', 'marigold', 'cattail', 'sedge_small', 'marigold'];
 /** The plants at the foot of `p`, most of them on the camera's side. */
 function seated(p: IslePiece, roll: (n: number) => number): IslePiece[] {
@@ -481,6 +481,8 @@ const CROWN =
   /^(props\/(oak|tree|beech|birch|maple|spruce|pine)|land_forest\/(oak|beech|birch|maple|hollow))/;
 const misplaced = (map: GameMap, id: string, px: number, py: number) =>
   (CROWN.test(id) && beforeHut(map, px, py)) ||
+  // nothing of the next country grows in the pool under a hut
+  (!id.startsWith('land_swamp/') && inWell(map, px, py)) ||
   (FLOATING.test(id) && !wetAt(map, px, py)) ||
   (SCREENS.test(id) && rockBehind(map, Math.round(px), Math.round(py)));
 const tangled = (map: GameMap, id: string, px: number, py: number) =>

@@ -510,7 +510,9 @@ self.onmessage = async (event: MessageEvent) => {
             sand *= 1 - over;
             beach *= 1 - over;
           }
-          if (land || over > 0 || sunward > green) paintRim(color, green, sunward);
+          // the marsh's own tussocks end in blades there: a rim under them is a stain on the sand
+          if ((land || over > 0 || sunward > green) && blend[0] !== Material.Swamp)
+            paintRim(color, green, sunward);
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
         // not one carpet (render only: the terrain and biome planes are untouched)
@@ -566,7 +568,9 @@ self.onmessage = async (event: MessageEvent) => {
             torn = open > 0 ? land.breaks() * open : 0,
             // and more of it the higher the ground
             deep = Math.min(1, winter * (1 + (0.07 * z) / relief.style.step)),
-            cover = winterSnow(wx, wy, deep, lie, torn),
+            // beside the marsh's own snow, which has no bare grass, it lies whole
+            whole = open > 0 ? unit(land.marsh() * 12 - 0.5 + torn) * unit(winter * 2) * open : 0,
+            cover = Math.max(winterSnow(wx, wy, deep, lie, torn), whole),
             own = winterRim;
           // it has a thickness: its far edge throws a shade on the ground
           if (cover < 0.99) edge = Math.max(0, winterSnow(wx - 0.08, wy, deep, lie, torn) - cover);

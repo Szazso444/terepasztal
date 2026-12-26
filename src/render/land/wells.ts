@@ -38,6 +38,10 @@ export function wellsOf(map: GameMap): Float32Array {
   return list;
 }
 
+/** Whether map point (x, y) lies in the pool under something people or animals built. */
+export const inWell = (map: GameMap, x: number, y: number) =>
+  wellOf(wellsOf(map), x + map.originX, y + map.originY) > 0.05;
+
 /** The huts of the map, by the feet of them. */
 const huts = new WeakMap<Uint8Array, { x: number; y: number }[]>();
 /** Whether map point (x, y) lies before a hut of the marsh, where a tree of the wood would hide it. */
@@ -67,7 +71,7 @@ export function marshDepth(map: GameMap, x: number, y: number) {
   if (tx < 1 || ty < 1 || tx >= map.w - 1 || ty >= map.h - 1) return -1;
   if (map.terrain[i] !== Terrain.Grass || climateAtIndex(map, i) !== Biome.Swamp) return -1;
   for (const j of [i - 1, i + 1, i - map.w, i + map.w])
-    if (map.terrain[j] === Terrain.Water) return -1;
+    if (map.terrain[j] === Terrain.Water || map.terrain[j] === Terrain.Sand) return -1;
   const wx = x + map.originX,
     wy = y + map.originY;
   return Math.max(depth(swells(wx, wy), wx, wy), wellDepth(wellOf(wellsOf(map), wx, wy), wx, wy));

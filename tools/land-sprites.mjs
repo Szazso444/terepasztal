@@ -26,6 +26,9 @@
  *
  * `"light": [red, green, blue]` brightens a sheet that was painted darker than the others.
  *
+ * `"sunlit": { "alder": 1 }` lights a crown that was painted flat: bright at its upper left, dark at its
+ * lower right, by so much; `[strength, height]` for a crown that ends at that share of the picture.
+ *
  * `"sunk": { "alder": [0.3, 0.04] }` sinks a foot, half so wide and deep (shares of the picture's width), to
  * the waterline and adds `<id>_wet`; `"clumps"` cuts a clump out of a painted belt (waterline.mjs).
  *
@@ -227,6 +230,41 @@ export function cutOf({ width: w, height: h, data }) {
     .map((x, q) => (q % 2 ? Math.ceil((x / w) * 1e4) : Math.floor((x / w) * 1e4)) / 1e4);
 }
 
+/** The picture of a tree with one lit and one dark side; `high` is the share of it that is crown. */
+function sunlit({ png, ...frame }, [much, high]) {
+  const { width: w, height: h } = png,
+    out = new PNG({ width: w, height: h });
+  png.data.copy(out.data);
+  const light = (x, y) => {
+    let sum = 0,
+      n = 0;
+    for (let b = -2; b <= 2; b++)
+      for (let a = -2; a <= 2; a++) {
+        const k =
+          (Math.max(0, Math.min(h - 1, y + b)) * w + Math.max(0, Math.min(w - 1, x + a))) * 4;
+        if (png.data[k + 3] < 128) continue;
+        sum += png.data[k] * 0.3 + png.data[k + 1] * 0.6 + png.data[k + 2] * 0.1;
+        n++;
+      }
+    return n ? sum / n : 0;
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4;
+      if (!png.data[k + 3]) continue;
+      // the clumps of leaves break the line between the two sides
+      const down = Math.min(1, y / (h * high)),
+        away = (x / w - 0.42) * 1.15 + (down - 0.42) * 1.25 - (light(x, y) - 78) / 150,
+        t = Math.max(0, Math.min(1, 0.5 - away * 1.15)),
+        soft = t * t * (3 - 2 * t),
+        crown = y < h * high ? 1 : 0.45,
+        tone = [0.6 + 0.82 * soft, 0.7 + 0.73 * soft, 0.76 + 0.4 * soft];
+      for (let c = 0; c < 3; c++)
+        out.data[k + c] = Math.min(255, png.data[k + c] * (1 + (tone[c] - 1) * much * crown));
+    }
+  return { ...frame, png: out };
+}
+
 /** The biomes that have a folder of their own. */
 export const biomes = (source = 'assets/source') =>
   readdirSync(source)
@@ -244,6 +282,7 @@ export function run(
       sheets,
       legs = {},
       sunk: feet = {},
+      sunlit: suns = {},
       mirrored = [],
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const whole = sheets.flatMap(({ file, cells, boxes = {}, clumps = {}, light, pieces }) => {
@@ -264,6 +303,10 @@ export function run(
       return finishSheet(own, 1, [piece], group);
     });
   });
+  for (const [id, sun] of Object.entries(suns)) {
+    const i = whole.findIndex((f) => f.key === `${group}/${id}`);
+    whole[i] = sunlit(whole[i], sun);
+  }
   for (const [id, foot] of Object.entries(feet)) {
     const i = whole.findIndex((f) => f.key === `${group}/${id}`);
     whole.splice(i, 1, ...sunk(whole[i], foot));

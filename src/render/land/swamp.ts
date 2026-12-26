@@ -114,7 +114,7 @@ defineStroke('mossy', [10, 6, 10, 5], (pen, roll, s) => {
  * A cushion of moss: one rounded mass of short stems, lit on its upper left, shaded on its lower right,
  * with a dark line where it meets the ground.
  */
-defineStroke('cushion', [16, 10, 17, 8], (pen, roll, s) => {
+defineStroke('cushion', [16, 15, 17, 8], (pen, roll, s) => {
   const wide = 7 + 6 * roll(),
     deep = wide * (0.42 + 0.1 * roll()),
     high = 3.4 + 2.6 * roll(),
@@ -142,9 +142,47 @@ defineStroke('cushion', [16, 10, 17, 8], (pen, roll, s) => {
       (x + (px + roll() - 0.6) * 1.3) * s,
       (y - 0.5 - 0.7 * roll()) * s,
       1.45 * s,
-      v - 0.14,
-      v + 0.12,
+      Math.max(0, v - 0.14),
+      Math.min(1, v + 0.12),
     );
+  }
+});
+
+/** What hangs over the water from a bank: a dark wet foot, and blades that bend down across it. */
+defineStroke('overhang', [11, 7, 12, 8], (pen, roll, s) => {
+  pen.shade(0.6 * s, 2.6 * s, 9.5 * s, 3.4 * s, 0.85);
+  for (let i = 0; i < 22; i++) {
+    const f = roll() - 0.5,
+      x = f * 13,
+      y = (roll() - 0.5) * 2,
+      down = i % 3 > 0,
+      // the middle of a blade that bends over, and its tip
+      mx = x + f * 4 + (roll() - 0.5) * 2,
+      my = y - 1.6 - 1.8 * roll(),
+      v = 0.2 + 0.4 * roll();
+    pen.blade(x * s, y * s, mx * s, my * s, 1.5 * s, v * 0.6, v);
+    if (down)
+      pen.blade(
+        mx * s,
+        my * s,
+        (mx + f * 5 + (roll() - 0.5) * 2) * s,
+        (y + 1.6 + 3 * roll()) * s,
+        1.3 * s,
+        v,
+        v * 0.5,
+      );
+  }
+});
+/** A great tussock of sedge: a fan of long blades, its left lit and its right in its own shade. */
+defineStroke('plume', [14, 17, 14, 4], (pen, roll, s) => {
+  pen.shade(1.5 * s, 0.6 * s, 9 * s, 2.8 * s, 0.8);
+  for (let i = 0; i < 40; i++) {
+    const back = i / 40,
+      f = roll() - 0.5,
+      high = (13.5 - 6.5 * back) * (0.7 + 0.35 * roll()) * (1 - Math.abs(f) * 0.8),
+      y = -1.6 + 2.6 * back,
+      v = Math.max(0.12, Math.min(1, 0.62 - 0.75 * f + 0.2 * (roll() - 0.5)));
+    pen.blade(f * 8 * s, y * s, f * 25 * s, (y - high) * s, 1.6 * s, v * 0.25, v);
   }
 });
 
@@ -183,10 +221,27 @@ const MOSS: Ramp = [
     [98, 97, 46],
     [130, 122, 58],
   ],
-  FELT_DIM: Ramp = [
-    [50, 70, 34],
-    [82, 102, 46],
-    [118, 136, 60],
+  /** a calm floor of moss in the sun */
+  SUNNY: Ramp = [
+    [100, 108, 42],
+    [142, 144, 58],
+    [186, 184, 84],
+  ],
+  /** sedge turned to the light, its crest, and the side away from it */
+  CREST: Ramp = [
+    [92, 98, 38],
+    [156, 156, 60],
+    [216, 208, 104],
+  ],
+  FLANK: Ramp = [
+    [74, 88, 34],
+    [120, 132, 50],
+    [172, 174, 74],
+  ],
+  LEE: Ramp = [
+    [30, 50, 28],
+    [62, 86, 40],
+    [102, 124, 56],
   ],
   STRAW: Ramp = [
     [76, 62, 36],
@@ -286,16 +341,48 @@ export const wellDepth = (well: number, wx: number, wy: number) =>
 /** The most real water there may be near the marsh's own, and how unevenly its bank runs. */
 const SHORE = 0.3,
   WANDER = 0.34;
+/** Tiles to a square of the marsh that holds one great mass of sedge. */
+const MASS = 2.7;
+const mass = { up: 0, side: 0 };
+/**
+ * How far up a mass of sedge world point (wx, wy) lies, 0 to 1, and which side of it that is: 1 the side
+ * toward the light, on the upper left of the screen, -1 the one away from it.
+ */
+function massAt(px: number, py: number) {
+  const wx = px + (surfaceNoise(px / 0.9, py / 0.9, 2957) - 0.5) * 1.1,
+    wy = py + (surfaceNoise(px / 0.9 + 3.3, py / 0.9 - 6.1, 2959) - 0.5) * 1.1,
+    gx = Math.floor(wx / MASS),
+    gy = Math.floor(wy / MASS);
+  mass.up = mass.side = 0;
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const cx = gx + dx,
+        cy = gy + dy;
+      if (hash2(cx, cy, 2961) < 0.32) continue;
+      const r = MASS * (0.34 + 0.2 * hash2(cx, cy, 2967)),
+        a = (wx - (cx + 0.25 + 0.5 * hash2(cx, cy, 2965)) * MASS) / r,
+        b = (wy - (cy + 0.25 + 0.5 * hash2(cx, cy, 2969)) * MASS) / r,
+        // longer across the screen than up it
+        u = a - b,
+        v = a + b,
+        d = u * u * 0.32 + v * v * 0.62;
+      if (d >= 1 || 1 - d <= mass.up) continue;
+      mass.up = 1 - d;
+      mass.side = Math.max(-1, Math.min(1, -0.75 * v - 0.4 * u));
+    }
+  return mass;
+}
 /**
  * What the rules ask again and again of one point of the painter's lattice, worked out once: how far up a
  * hummock it lies, and the noise in its bank by a shore, in its border and in the broad light.
  */
 const SIDE = 128,
+  FACTS = 6,
   at = new Float64Array(SIDE * SIDE * 2).fill(NaN),
-  facts = new Float64Array(SIDE * SIDE * 4);
+  facts = new Float64Array(SIDE * SIDE * FACTS);
 function factsOf({ wx, wy }: Spot) {
   const k = (Math.round(wy * 6) & (SIDE - 1)) * SIDE + (Math.round(wx * 6) & (SIDE - 1)),
-    f = k * 4;
+    f = k * FACTS;
   if (at[k * 2] === wx && at[k * 2 + 1] === wy) return f;
   at[k * 2] = wx;
   at[k * 2 + 1] = wy;
@@ -303,6 +390,9 @@ function factsOf({ wx, wy }: Spot) {
   facts[f + 1] = surfaceNoise(wx / 0.7, wy / 0.7, 2943);
   facts[f + 2] = surfaceNoise(wx / 0.8, wy / 0.8, 2945);
   facts[f + 3] = surfaceNoise(wx / 5, wy / 5, 2947);
+  const { up, side } = massAt(wx, wy);
+  facts[f + 4] = up;
+  facts[f + 5] = side;
   return f;
 }
 const hump = (s: Spot) => facts[factsOf(s)];
@@ -318,7 +408,8 @@ const open = (s: Spot, more: number, strip = 0) => {
   const f = factsOf(s);
   return Math.min(
     (Math.max(low(s) - facts[f] * 1.3, wellDepth(s.well, s.wx, s.wy)) + more) * 2,
-    // a tree of the wood stands on its own ground
+    // a tree of the wood stands on its own ground, and a pool beside a beach would be a stain on it
+    (0.24 - s.sand + strip) * 5,
     (0.42 - s.grove + strip) * 4,
     (s.calm - 0.72 + strip) * 5,
     (SHORE + s.well * 0.3 - s.shore - WANDER * facts[f + 1] + strip) * 4,
@@ -329,7 +420,13 @@ const open = (s: Spot, more: number, strip = 0) => {
 const raft = (s: Spot) => s.mid * 0.8 - s.small * 0.7;
 /** The broad light: 1 in a wide stretch that lies to the sun, -1 in one of calm shade, some five tiles each. */
 const sunny = (s: Spot) =>
-  Math.max(-1, Math.min(1, (facts[factsOf(s) + 3] - 0.52) * 3.4 + s.mid * 0.3));
+  Math.max(-1, Math.min(1, (facts[factsOf(s) + 3] - 0.52) * 4.6 + s.mid * 0.3));
+/** A mass of sedge: how far up it, and how much that side is turned to the light, -1 to 1. */
+const heap = (s: Spot) => facts[factsOf(s) + 4],
+  facing = (s: Spot) => facts[factsOf(s) + 5];
+/** Whether world tile (wx, wy) lies in one of the wide sunlit stretches: above 0. */
+export const sunlit = (s: { wx: number; wy: number; mid: number }) =>
+  (surfaceNoise(s.wx / 5, s.wy / 5, 2947) - 0.52) * 4.6 + s.mid * 0.3;
 const inside = (t: number) => Math.max(0, Math.min(1, t));
 
 /** What the bank between two levels wears: thick moss, so that the step shows. */
@@ -353,95 +450,131 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       { shape: 'cushion', share: (s) => 0.2 * margin(s, more), ramp: DEEP, size: [0.45, 0.85] },
       { shape: 'sward', share: (s) => 0.3 * margin(s, more), ramp: MOSS, size: [0.8, 1.3] },
     ];
+  /** where a mass of sedge stands: on dry ground, off the edge of a level */
+  const stands = (s: Spot) =>
+    Math.min(heap(s) * 2.2 - 0.6, -open(s, more) * 1.2 - 0.1, s.calm * 2 - 1, (0.2 - s.sand) * 5);
   return [
     {
       // bog moss, quiet: the plain ground between what shows
       surface: Material.Swamp,
-      tone: autumn ? [94, 95, 46] : [84, 94, 43],
-      grain: 0.45,
+      tone: autumn ? [96, 94, 44] : [80, 94, 42],
+      grain: 0.35,
       body: [
         bank,
         ...fringe,
-        { shape: 'sward', share: 0.1, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.2], gather: 2.8 },
-        { shape: 'mossy', share: 0.62, ramp: autumn ? FELT_RUST : FELT, size: [0.8, 1.2] },
+        { shape: 'mossy', share: 0.5, ramp: autumn ? FELT_RUST : FELT, size: [0.8, 1.2] },
       ],
       finds: [
         {
           shape: 'cushion',
-          share: 0.26,
-          ramp: autumn ? FELT_RUST : MOSS,
-          size: [0.6, 1.5],
+          share: 0.16,
+          ramp: autumn ? RUST : MOSS,
+          size: [0.7, 1.4],
           gather: 2.7,
         },
         { shape: 'twig', share: 0.03, ramp: WOOD },
       ],
     },
     {
-      // sedge where a wide rise lies to the sun: gold in its heart, green toward its rim
+      // the same in the sun: a calm bright floor
       surface: Material.Grass,
-      tone: autumn ? [122, 102, 48] : spring ? [130, 122, 60] : [122, 128, 54],
-      grain: 0.45,
-      blades: 0.6,
-      rim: 0.3,
-      fray: 0.8,
-      lies: (s) => sunny(s) * 1.6 + s.small * 0.3 - 0.36 - s.slope * 0.4,
+      tone: autumn ? [144, 120, 56] : spring ? [144, 138, 68] : [138, 142, 58],
+      grain: 0.35,
+      blades: 0.35,
+      rim: 0,
+      fray: 1.2,
+      lies: (s) => sunny(s) * 1.5 - 0.15 - s.slope * 0.4,
       body: [
         bank,
-        {
-          shape: 'sward',
-          share: (s) => 0.55 * inside(sunny(s) * 1.8 - 0.7 + s.small * 0.5),
-          ramp: grass,
-          size: [0.8, 1.4],
-        },
         ...fringe,
-        { shape: 'sward', share: 0.2, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.2] },
-        { shape: 'mossy', share: 0.32, ramp: autumn ? FELT_RUST : FELT, size: [0.8, 1.2] },
-      ],
-      finds: [
-        {
-          shape: 'tuft',
-          share: (s) => 0.75 * inside(sunny(s) * 2.2 - 1.05 + s.small * 0.5),
-          ramp: grass,
-          size: [0.9, 1.5],
-        },
-        { shape: 'cushion', share: 0.26, ramp: MOSS, size: [0.7, 1.5], gather: 2.4 },
-      ],
-    },
-    {
-      // moss among the pools, grown into broad quiet masses, a little sedge in one place or another
-      surface: Material.Swamp,
-      tone: autumn ? [88, 92, 46] : [76, 94, 44],
-      grain: 0.35,
-      rim: 0.3,
-      fray: 0.8,
-      lies: (s) => 0.7 - Math.max(0, sunny(s) + 0.2) * 2.6,
-      body: [
-        ...fringe,
-        { shape: 'mossy', share: 0.62, ramp: autumn ? FELT_RUST : FELT_DIM, size: [0.8, 1.2] },
+        { shape: 'mossy', share: 0.6, ramp: autumn ? GOLD : SUNNY, size: [0.8, 1.2] },
       ],
       finds: [
         {
           shape: 'cushion',
-          share: 0.34,
-          ramp: autumn ? RUST : DEEP,
-          size: [0.6, 1.6],
-          gather: 2.4,
+          share: 0.07,
+          ramp: autumn ? GOLD : FLANK,
+          size: [0.7, 1.2],
+          gather: 2.6,
         },
-        { shape: 'tuft', share: 0.2, ramp: autumn ? GOLD : MOSS, size: [0.8, 1.4], gather: 3.2 },
+      ],
+    },
+    {
+      // moss among the pools, one broad shade
+      surface: Material.Swamp,
+      tone: autumn ? [74, 74, 38] : [54, 74, 38],
+      grain: 0.3,
+      rim: 0,
+      fray: 1.2,
+      lies: (s) => -sunny(s) * 1.5 - 0.1,
+      body: [
+        ...fringe,
+        { shape: 'mossy', share: 0.5, ramp: autumn ? RUST : DEEP, size: [0.8, 1.2] },
+      ],
+      finds: [
+        { shape: 'cushion', share: 0.3, ramp: autumn ? RUST : DEEP, size: [0.6, 1.6], gather: 2.4 },
+      ],
+    },
+    {
+      // a great mass of sedge, dark on the side away from the light
+      surface: Material.Swamp,
+      tone: autumn ? [70, 58, 30] : [62, 82, 38],
+      grain: 0.3,
+      rim: 0.3,
+      fray: 1.1,
+      lies: stands,
+      body: [{ shape: 'sward', share: 0.85, ramp: autumn ? RUST : LEE, size: [1, 1.6] }],
+      finds: [
+        { shape: 'plume', share: 0.3, ramp: autumn ? RUST : LEE, size: [0.7, 1] },
+        { shape: 'tuft', share: 0.4, ramp: autumn ? RUST : DEEP, size: [0.9, 1.4] },
+      ],
+    },
+    {
+      // and bright on the side toward it, brightest along its crest
+      surface: Material.Grass,
+      tone: autumn ? [140, 112, 50] : spring ? [142, 134, 66] : [128, 130, 50],
+      grain: 0.35,
+      blades: 0.7,
+      rim: 0,
+      fray: 1.1,
+      lies: (s) => Math.min(stands(s), facing(s) * 1.4 + 0.22),
+      body: [
+        {
+          shape: 'sward',
+          share: (s) => 0.75 * inside(sunny(s) * 1.4 + 0.1) * inside(facing(s) * 2.6 - 0.9),
+          ramp: autumn ? GOLD : spring ? STRAW : CREST,
+          size: [1, 1.6],
+        },
+        { shape: 'sward', share: 0.9, ramp: autumn ? GOLD : FLANK, size: [0.9, 1.5] },
+      ],
+      finds: [
+        {
+          shape: 'plume',
+          share: (s) => 0.6 * inside(sunny(s) * 1.6) * inside(facing(s) * 2.6 - 0.9),
+          ramp: grass === SEDGE ? CREST : grass,
+          size: [0.7, 1.15],
+        },
+        { shape: 'tuft', share: 0.35, ramp: autumn ? GOLD : FLANK, size: [0.9, 1.5] },
       ],
     },
     {
       // the wet foot of it all, wider toward a shore: peat under moss and tufts
       surface: Material.Bank,
-      tone: [56, 62, 36],
-      grain: 0.35,
-      rim: -0.12,
-      fray: 0.7,
-      lies: (s) => open(s, more + 0.09, 0.16),
+      tone: [40, 43, 27],
+      grain: 0.5,
+      rim: -0.2,
+      fray: 1.4,
+      // none by a beach, where it would only dirty the sand
+      lies: (s) => Math.min(open(s, more + 0.4, 0.16), (0.2 - s.sand) * 5),
       body: [
-        { shape: 'cushion', share: 0.22, ramp: DEEP, size: [0.4, 0.9] },
-        { shape: 'sward', share: 0.34, ramp: DEEP, size: [0.8, 1.3] },
-        { shape: 'mossy', share: 0.24, ramp: FELT_DIM, size: [0.8, 1.1] },
+        {
+          shape: 'overhang',
+          share: (s) => 0.3 * inside(sunny(s) * 2),
+          ramp: autumn ? GOLD : FLANK,
+          size: [0.7, 1.2],
+        },
+        { shape: 'overhang', share: 0.34, ramp: autumn ? RUST : MOSS, size: [0.7, 1.2] },
+        { shape: 'cushion', share: 0.1, ramp: DEEP, size: [0.4, 0.8] },
       ],
       finds: [
         { shape: 'tuft', share: 0.2, ramp: autumn ? GOLD : MOSS, size: [0.7, 1.2], gather: 1.9 },
@@ -456,7 +589,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       mirror: autumn ? [104, 88, 46] : [78, 98, 50],
       grain: 0.2,
       rim: -0.5,
-      fray: 0.45,
+      fray: 2.4,
       lies: (s) => open(s, more),
       body: [
         { shape: 'sward', share: (s) => 0.16 * margin(s, more), ramp: DEEP, size: [0.8, 1.3] },
@@ -534,11 +667,16 @@ const WHITE: readonly Layer[] = [
 ];
 
 /** The hummocks in the light. */
-const raise = (s: Spot) => hump(s) * 0.8 * s.calm;
+const raise = (s: Spot) =>
+  (hump(s) * 0.25 + heap(s) * 0.8) *
+  s.calm *
+  // down to nothing where another country begins, which has no such rise: a cliff of light would show
+  inside(1.6 - s.sand * 8) *
+  inside(s.marsh * 3 - 0.8);
 /** The rises lie to the sun, the pools' country in one calm shade. */
-const broad = (s: Spot) => sunny(s) * 1.05 * s.calm;
+const broad = (s: Spot) => sunny(s) * 0.8 * s.calm * inside(1.6 - s.sand * 5);
 
 export const swamp: LandBook = (season) =>
   season === 'winter'
     ? { layers: WHITE, light: 0.5, raise, shade: 0.7, edge: 'drifts', snow: true }
-    : { layers: bare(season), light: 1.5, raise, sun: broad, edge: 'crumbs', shade: 0.8 };
+    : { layers: bare(season), light: 1.7, raise, sun: broad, edge: 'crumbs', shade: 0.8 };

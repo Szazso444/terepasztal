@@ -171,5 +171,20 @@ export function woodlandAt(map: GameMap, x: number, y: number, p: PropInstance):
   for (let b = Math.max(0, y - 1); b <= Math.min(map.h - 1, y + 1); b++)
     for (let a = Math.max(0, x - 1); a <= Math.min(map.w - 1, x + 1); a++)
       if (map.terrain[b * map.w + a] === Terrain.Forest) wood++;
-  return woodland(x + map.originX, y + map.originY, p, behind, wood / 9);
+  const grown = (q: PropInstance) =>
+      woodland(x + map.originX, y + map.originY, q, behind, wood / 9),
+    out = grown(p),
+    // two trees of one tile are never the same picture turned the same way
+    on = TREES.has(p.kind) ? (map.props.get(i) ?? []) : [];
+  for (const q of on) {
+    if (q === p) break;
+    if (!TREES.has(q.kind)) continue;
+    const other = grown(q);
+    if (other.key !== out.key) continue;
+    const shapes = [...GROWS.mixed, [1, SHADED[out.kind] ?? []] as const]
+      .map(([, names]) => names)
+      .find((names) => names.includes(out.key));
+    if (shapes) out.key = shapes[(shapes.indexOf(out.key) + 1) % shapes.length];
+  }
+  return out;
 }

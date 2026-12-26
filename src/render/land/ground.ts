@@ -867,6 +867,11 @@ export class LandPainter {
     );
   }
 
+  /** How much of the land round the point is marsh, 0 to 1. */
+  marsh() {
+    return this.spots[this.k].marsh;
+  }
+
   /** The nearest lattice point to world point (wx, wy). */
   private node(wx: number, wy: number) {
     const i = Math.max(0, Math.min(this.cols - 1, Math.round(wx * NODES) - this.i0)),

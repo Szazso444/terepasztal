@@ -362,20 +362,20 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     if (desert || (sand && !swamp)) continue;
     if (swamp) {
       // the marsh comes down to the water in stands, sedge running back from them, with gaps between
-      const stand = surfaceNoise(PX * 0.62, PY * 0.62, map.seed + 2119);
-      if (stand > (sand ? 0.6 : 0.47) && plants < 6) {
+      const stand = surfaceNoise(PX * 0.36, PY * 0.36, map.seed + 2119);
+      if (stand > (sand ? 0.6 : 0.5) && plants < 7) {
         const q = roll(p.x, p.y, 4),
-          back = 0.02 + 0.5 * roll(p.x, p.y, 5) ** 1.5,
+          back = 0.02 + 0.5 * roll(p.x, p.y, 5) ** 1.3,
           // up a bank that runs up the screen reeds would stand on each other's heads, as a post
           upright = Math.abs(p.nx - p.ny) > 1.15,
-          tall = stand > 0.57 && back < 0.2 && q < (upright ? 0.12 : 0.6) && shrubs < 2,
+          tall = stand > 0.6 && back < 0.4 && q < (upright ? 0.12 : 0.6) && shrubs < 3,
           list = tall ? MARSH_STAND : MARSH_RIM;
         if (
           add(
             pick(list, tall ? (q / 0.12) % 1 : (q * 7) % 1),
             p.x + p.nx * back,
             p.y + p.ny * back,
-            tall ? 0.34 : 0.2,
+            tall ? 0.24 : 0.2,
             false,
           )
         ) {
