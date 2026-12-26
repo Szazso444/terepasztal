@@ -36,10 +36,11 @@ overhangs them by 10% at most.
   for every level. A free colour script brought each building level with the power plant and the
   ironworks, one setting for its four views. Beside each view lies `<id>-r<k>-snow.png`: what of the
   model faces the sky, for the snow on its roofs (`assets/source/season-2026-12-23`).
-- The Tube Terminal (2026-12-24) is not painted yet: its pictures are plain renders of its own model,
-  four views in two layers, `tube_terminal-r<k>` under the pods and `tube_terminal-front-r<k>` over
-  them, its glass see-through. The game draws the tube through it (`src/art/tubeArt.ts`: the model
-  carries the same axis height and radius, so change both together).
+- The Tube Terminal (2026-12-26) is painted the same way over its own model, one painting a turn, cut
+  into two layers as the model has them: `tube_terminal-r<k>` under the pods and
+  `tube_terminal-front-r<k>` over them, its glass laid thinner than it was painted so that the pods
+  show. The game draws the tube through it (`src/art/tubeArt.ts`: the model carries the same axis
+  height and radius, so change both together).
 - The Plastics Works and the Luxury Works (2026-12-25, painted the same way) have one view, for every
   level and rotation, with its `-snow.png` beside it.
 - Of all these from our own models (the seven works and the Terminal) the glass is known too:
