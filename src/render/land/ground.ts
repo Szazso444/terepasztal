@@ -254,7 +254,7 @@ const EDGES: Record<Edge, readonly [number, number, number, number, number]> = {
   grit: [12000, 2.4, 4.5, 0.62, 0],
 };
 const fraySheets: Partial<Record<Edge, Float32Array>> = {};
-function frayOf(edge: Edge) {
+export function frayOf(edge: Edge) {
   const known = fraySheets[edge];
   if (known) return known;
   const out = new Float32Array(FRAY * FRAY).fill(0.5),
@@ -273,8 +273,16 @@ function frayOf(edge: Edge) {
       for (let x = -Math.ceil(rx * 1.6); x <= rx * 1.6; x++) {
         const a = (edge === 'drifts' ? x : x + slant * y) / rx,
           b = (edge === 'drifts' ? y - slant * x : y) / ry;
-        if (a * a + b * b > 1) continue;
-        out[((cy + y + 2 * FRAY) % FRAY) * FRAY + ((cx + x + 2 * FRAY) % FRAY)] = v;
+        const k = ((cy + y + 2 * FRAY) % FRAY) * FRAY + ((cx + x + 2 * FRAY) % FRAY),
+          far = Math.hypot(a, b);
+        if (edge !== 'drifts') {
+          if (far <= 1) out[k] = v;
+          continue;
+        }
+        // a flat streak shows its rim as a stair of pixels, so a texel takes as much of it as it covers
+        const steep = Math.hypot(a / rx - (slant * b) / ry, b / ry) / Math.max(1e-6, far),
+          cover = Math.min(1, (1 - far) / steep + 0.5);
+        if (cover > 0) out[k] += (v - out[k]) * cover;
       }
   }
   return (fraySheets[edge] = out);

@@ -3,7 +3,7 @@ import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
 import { Material } from '../landscapeModel';
 import { SEASONS } from '../../sim/weather';
-import { FORMS, LandPainter, swells, type Spot } from './ground';
+import { FORMS, frayOf, LandPainter, swells, type Spot } from './ground';
 import { LANDS } from './index';
 import { stampsOf } from './strokes';
 
@@ -169,5 +169,19 @@ describe('the ground of the open land', () => {
     }
     expect(Math.max(...where) - Math.min(...where)).toBeGreaterThan(1);
     for (const x of where) expect(Math.abs(x - 23.5)).toBeLessThan(6.6);
+  });
+});
+
+describe('how an edge breaks up', () => {
+  it('has soft rims where it lies in flat streaks', () => {
+    // the share of texels that jump from one shape to the next, down the sheet
+    const jumps = (edge: 'drifts' | 'grit') => {
+      const sheet = frayOf(edge);
+      let n = 0;
+      for (let k = 512; k < sheet.length; k++) if (Math.abs(sheet[k] - sheet[k - 512]) > 0.5) n++;
+      return n / sheet.length;
+    };
+    for (const v of frayOf('drifts')) expect(v >= 0 && v <= 1).toBe(true);
+    expect(jumps('drifts')).toBeLessThan(jumps('grit') * 0.6);
   });
 });
