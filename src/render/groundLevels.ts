@@ -25,6 +25,23 @@ export const AHEAD = 128 * 1024 * 1024;
  * one step from the far side, and stepping back and forth keeps what was brought.
  */
 const AHEAD_UP_TO = 0.75;
+/** The pan a sharp screen's ring is made for: the keyboard's, in CSS pixels a second (game.ts). */
+const PAN_PX = 900;
+/** How long such a pan may run before anything on screen is two levels short (seconds). */
+const PAN_S = 2;
+/**
+ * Restores a second the ring counts on to help it: under one a frame at sixty frames, as the view
+ * takes some of them.
+ */
+const RESTORES_S = 45;
+/** The least the ring reaches past the view's edge, in world pixels: one chunk. */
+const RING_LEAST = 512;
+/** How far a pan is to outrun the restores before there is a ring. */
+const OUTRUN = 1.5;
+/** How close past the view's edge a picture at the coarsest level is restored first (world px). */
+const NEAR = 2048;
+/** World pixels a chunk has to itself: what a pan uncovers of this much brings one onto screen. */
+const CHUNK_AREA = 65536;
 /** How much closer the next zoom step in is, at the least (the far view's steps are the closest). */
 const NEXT_STEP_IN = 1.36;
 /**
@@ -68,6 +85,8 @@ export interface Gaze {
   panY: number;
   /** where a zoom under way ends */
   target?: { view: Rect; scale: number };
+  /** screen pixels a CSS pixel; 1 when not given */
+  resolution?: number;
 }
 
 /** Bytes of a picture's levels from `level` to the last, four a texel. */
@@ -121,6 +140,8 @@ export interface Wish {
    * time, when nothing wanted waits.
    */
   now: number;
+  /** wanted before any finer level while it is at the coarsest: a sharp screen's view and ring */
+  coarseFirst?: boolean;
 }
 
 /**
@@ -179,7 +200,7 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BU
       const more = levelBytes(p.width, p.height, level) - levelBytes(p.width, p.height, have);
       if (spent + more > cap) continue;
       spent += more;
-      wishes[i] = { level, rank: Math.min(wishes[i].rank, rank++), now: wishes[i].now };
+      wishes[i] = { ...wishes[i], level, rank: Math.min(wishes[i].rank, rank++) };
     }
   };
   const read = (p: Picture) => neededLevel(scale, p);
@@ -191,6 +212,35 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BU
   hand(view, read, Infinity);
   hand(edge, rough, coming);
   hand(edge, read, coming);
+  // A screen of more pixels reads level 0 where the budget has nothing left past the view, and a
+  // pan would bring level 2 onto it faster than it can be restored. Round such a view level 1 is
+  // held whatever it takes, as far as a keyboard's pan outruns the restores.
+  const resolution = gaze.resolution ?? 1;
+  if (resolution > 1 && pictures.length && read(pictures[0]) === 0) {
+    const speed = (PAN_PX * resolution) / scale,
+      supply = (side: number) => (RESTORES_S * CHUNK_AREA) / side;
+    // close views uncover too little a second to need it
+    if (speed > OUTRUN * Math.min(supply(view.w), supply(view.h))) {
+      const reach = (side: number) => Math.max(RING_LEAST, speed - supply(side)) * PAN_S,
+        dx = reach(view.h),
+        dy = reach(view.w);
+      const ring = { x: edge.x - dx, y: edge.y - dy, w: edge.w + 2 * dx, h: edge.h + 2 * dy };
+      hand(ring, () => 1, Infinity);
+      // What the ring has left just past the screen is restored before the view is made finer
+      // (a zoom under way brings its own view first).
+      if (!target) {
+        const close = {
+          x: edge.x - NEAR,
+          y: edge.y - NEAR,
+          w: edge.w + 2 * NEAR,
+          h: edge.h + 2 * NEAR,
+        };
+        pictures.forEach((p, i) => {
+          if (overlaps(p, close) && wishes[i].level < COARSEST) wishes[i].coarseFirst = true;
+        });
+      }
+    }
+  }
   for (const wish of wishes) wish.now = wish.level;
   hand(out, (p) => neededLevel(scale / STEP_OUT, p));
   hand(out, rough);

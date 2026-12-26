@@ -434,6 +434,52 @@ describe('ground detail', () => {
     }
   }, 60_000);
 
+  it('holds a sharp screen to one level short through a keyboard pan, a restore a frame', async () => {
+    for (const dpr of [1.25, 1.5, 2]) {
+      const w = world(352),
+        cam = new Camera();
+      cam.setMapSize(352, 352);
+      cam.viewW = 1920;
+      cam.viewH = 1080;
+      let time = 0;
+      const frame = async () => {
+        await w.slow.answer();
+        w.detail.step(cam.viewRect(), cam.zoom * dpr, (time += 1000 / 60), cam.zoom * dpr, dpr);
+      };
+      w.detail.step(viewAt(0, 5632, 0.5), 0.5 * dpr, 0, 0.5 * dpr, dpr);
+      w.places.forEach((_, i) => w.paint(i));
+      w.card.time.anUpload = FRAME_MS;
+      for (const [farLevel, zoom] of [
+        [1, 0.362],
+        [0, 0.5],
+      ])
+        for (const [dx, dy] of [
+          [1, 0],
+          [0, -1],
+        ]) {
+          cam.zoomIndex = 0;
+          cam.farLevel = farLevel;
+          cam.zoom = cam.targetZoom;
+          cam.centerOn(dx ? -3000 : 0, dy ? 7000 : 5632);
+          for (let f = 0; f < 2500; f++) await frame();
+          let worst = 0;
+          for (let f = 0; f < 120; f++) {
+            cam.pan((dx * 900) / 60, (dy * 900) / 60);
+            await frame();
+            const view = cam.viewRect();
+            w.places.forEach((p, i) => {
+              if (overlaps(p, view))
+                worst = Math.max(
+                  worst,
+                  w.card.on.get(w.textures[i].source)!.level - neededLevel(cam.zoom * dpr, p),
+                );
+            });
+          }
+          expect(worst, `DPR ${dpr} at ${zoom}, ${dx},${dy}`).toBeLessThanOrEqual(1);
+        }
+    }
+  }, 120_000);
+
   it('knows where a zoom about a point of the screen ends', () => {
     // about the point (300, 200), from 1000 wide to 800 wide, ending 500 wide
     const about = (w: number) => ({

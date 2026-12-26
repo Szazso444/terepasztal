@@ -1698,7 +1698,7 @@ export class WorldRenderer {
     );
     // Same resolution cap as the renderer in game.ts.
     const resolution = Math.min(window.devicePixelRatio || 1, 2);
-    this.landscape.focus(this.view, z * resolution, cam.targetZoom * resolution);
+    this.landscape.focus(this.view, z * resolution, cam.targetZoom * resolution, resolution);
   }
   /** The tiles the landscape changed since the last call; null for the whole map. */
   private changedTiles(): ReadonlySet<number> | null {

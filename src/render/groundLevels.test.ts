@@ -138,6 +138,22 @@ describe('planLevels', () => {
     expect(limitFor(gazeAt(0, 0, 1))).toBe(BUDGET);
   });
 
+  it('rings a sharp screen’s level 0 view with level 1, and leaves other views as they were', () => {
+    const all = pictures(352);
+    for (const zoom of ZOOMS) {
+      const gaze = gazeAt(0, 5600, zoom),
+        same = planLevels(all, { ...gaze, resolution: 1 });
+      expect(same).toEqual(planLevels(all, gaze));
+    }
+    const sharp = { ...gazeAt(0, 5600, 0.5), scale: 1 },
+      without = planLevels(all, sharp),
+      ringed = planLevels(all, { ...sharp, resolution: 2 });
+    // nothing is held coarser for it, and more of the pictures round the view keep level 1
+    ringed.forEach((w, i) => expect(w.level).toBeLessThanOrEqual(without[i].level));
+    const fine = (wishes: { level: number }[]) => wishes.filter((w) => w.level <= 1).length;
+    expect(fine(ringed)).toBeGreaterThan(fine(without));
+  });
+
   it('brings the whole of a resting view a level finer than it reads, for the zoom-in', () => {
     for (const size of [160, 352]) {
       const all = pictures(size);

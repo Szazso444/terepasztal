@@ -4,6 +4,7 @@ import { workerUnpacker, type Unpacker } from './groundCopy';
 import { putTopLevel } from './groundGl';
 import {
   BUDGET,
+  COARSEST,
   levelBytes,
   limitFor,
   overlaps,
@@ -102,9 +103,12 @@ interface Entry extends Picture {
   asked: boolean;
 }
 
+/** Wanted now, or only ahead of time; a picture that would be two levels short is wanted first. */
+const turn = (e: Entry) =>
+  e.level <= e.wish.now ? 2 : e.wish.coarseFirst && e.level === COARSEST ? 0 : 1;
+
 /** What is wanted now before what is brought ahead of time, then as planned. */
-const sooner = (a: Entry, b: Entry) =>
-  Number(a.level <= a.wish.now) - Number(b.level <= b.wish.now) || a.wish.rank - b.wish.rank || 0;
+const sooner = (a: Entry, b: Entry) => turn(a) - turn(b) || a.wish.rank - b.wish.rank || 0;
 
 /**
  * Keeps on the graphics card as much of each chunk's base picture as `groundLevels.ts` plans: cuts
@@ -119,7 +123,7 @@ export class GroundDetail {
   private readonly entries = new Map<Texture, Entry>();
   private ready: { entry: Entry; pixels: ArrayBuffer }[] = [];
   private flying = 0;
-  private gaze: (Gaze & { time: number; aim: number }) | null = null;
+  private gaze: (Gaze & { time: number; aim: number; resolution: number }) | null = null;
   /** when this frame's work began, moved back by what it took before `step` */
   private began = 0;
   /** milliseconds pictures arriving since the last `step` have taken of the frame's time */
@@ -230,9 +234,9 @@ export class GroundDetail {
    * One frame's work, for the camera's view at `scale` screen pixels a world pixel, zooming to
    * `aim` of them.
    */
-  step(view: Rect, scale: number, time: number, aim = scale) {
+  step(view: Rect, scale: number, time: number, aim = scale, resolution = 1) {
     if (this.off || !this.card) return;
-    this.look(view, scale, time, aim);
+    this.look(view, scale, time, aim, resolution);
     this.sweep();
     this.plan();
     this.began = this.clock() - this.spent;
@@ -243,7 +247,7 @@ export class GroundDetail {
     this.ask();
   }
 
-  private look(view: Rect, scale: number, time: number, aim: number) {
+  private look(view: Rect, scale: number, time: number, aim: number, resolution: number) {
     const last = this.gaze,
       dt = last ? (time - last.time) / 1000 : 0;
     const panX = last && dt > 0 ? (view.x + view.w / 2 - last.view.x - last.view.w / 2) / dt : 0,
@@ -257,7 +261,8 @@ export class GroundDetail {
       view.w !== last.view.w ||
       view.h !== last.view.h ||
       panX !== last.panX ||
-      panY !== last.panY
+      panY !== last.panY ||
+      resolution !== last.resolution
     )
       this.planned = false;
     this.gaze = {
@@ -265,6 +270,7 @@ export class GroundDetail {
       scale,
       time,
       aim,
+      resolution,
       panX,
       panY,
       target:

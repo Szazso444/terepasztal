@@ -275,6 +275,8 @@ export class Landscape {
   private pixelScale = 1;
   /** where a zoom under way ends */
   private aimScale = 1;
+  /** screen pixels a CSS pixel */
+  private resolution = 1;
   /** The WebGL context is lost: no job goes out, and a paint that comes back is not kept. */
   private contextLost = false;
   private readonly onContextLost = () => this.loseContext();
@@ -637,11 +639,12 @@ export class Landscape {
    * Called with the camera's world rectangle and screen pixels per world pixel. Close views
    * repaint the chunks nearest the centre at SHARP_SCALE; the base cache stays for everything else.
    */
-  focus(view: View, pixelScale: number, aimScale = pixelScale) {
+  focus(view: View, pixelScale: number, aimScale = pixelScale, resolution = 1) {
     if (this.failed) return;
     this.view = view;
     this.pixelScale = pixelScale;
     this.aimScale = aimScale;
+    this.resolution = resolution;
     const shown = pixelScale > SHARP_FROM;
     if (shown !== this.sharpShown) {
       this.sharpShown = shown;
@@ -964,7 +967,8 @@ export class Landscape {
       changed = true;
     }
     if (this.view && !this.contextLost) {
-      this.detail.step(this.view, this.pixelScale, this.lastFlush, this.aimScale);
+      const { view, pixelScale, lastFlush, aimScale, resolution } = this;
+      this.detail.step(view, pixelScale, lastFlush, aimScale, resolution);
       if (this.detail.repaints.size) this.pump();
     }
     this.settleWaiters();
