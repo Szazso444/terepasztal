@@ -102,6 +102,38 @@ describe('the painted cliffs of the red country', () => {
     expect(cut.sum).toBeLessThan(whole.sum);
   });
 
+  it('close every pillar under one ledge that runs on unbroken', () => {
+    const map = land(),
+      { walls, left, top, width } = lay(map),
+      ground = (p: number, z: number) => {
+        const color = [0, 0, 0];
+        walls.over(p, 0, z, color, 1);
+        return color[0];
+      };
+    let columns = 0;
+    // the front below the corner of tile (15, 15), across several pillars either way
+    for (let X = -90; X <= 90; X++) {
+      // the straight border of the tiles there; the rim wanders less than half a tile about it
+      const border = 31 * 16 - Math.abs(X) / 2 - 30 - top;
+      let rows = 0,
+        first = -1;
+      for (let j = Math.round(border - 18); j < border + 14; j++)
+        // at the rim's own height nothing but the ledge covers the ground of the top
+        if (ground(j * width + X - left, 30) > 0) {
+          if (first < 0) first = j;
+          rows++;
+        }
+      expect(rows, `column ${X}`).toBeGreaterThanOrEqual(3);
+      columns++;
+      // and the wall hangs from it without a gap
+      for (let j = first + 4; j < first + 24; j++)
+        expect(ground(j * width + X - left, 12), `column ${X}, ${j - first} below`).toBeGreaterThan(
+          0,
+        );
+    }
+    expect(columns).toBe(181);
+  });
+
   it('hide no ground that lies nearer and higher', () => {
     const { walls, width, top, left } = lay(land());
     const p = (360 - top) * width + (0 - left);

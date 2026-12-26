@@ -609,7 +609,7 @@ self.onmessage = async (event: MessageEvent) => {
         pixels[k + 2] = color[2];
         pixels[k + 3] = 255;
       }
-    cliffs.outline(pixels, width, height, scale, (p) => walls.any && walls.covers(p));
+    cliffs.outline(pixels, width, height, scale, (p) => walls.any && walls.covers(p, width));
     ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
     // Identical world-seeded strokes overlap without extending chunk alpha boundaries.
     ctx.globalCompositeOperation = 'source-atop';

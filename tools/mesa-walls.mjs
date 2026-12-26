@@ -523,24 +523,6 @@ const WALLS = {
       [932, 300],
     ],
   ],
-  f_wide: [
-    [
-      [75, 774],
-      [99, 791],
-      [122, 786],
-      [132, 806],
-      [148, 808],
-      [175, 820],
-      [201, 808],
-      [215, 804],
-      [229, 797],
-      [240, 792],
-      [250, 788],
-      [270, 773],
-    ],
-    null,
-    null,
-  ],
   f_a: [
     [
       [75, 774],
@@ -685,12 +667,6 @@ const STONES = {
 };
 /** Texels from a rim down to the ground before the foot. */
 const FOOT = 118;
-/** Texels of flat top that stay whole along a rim, and over which it is gone. */
-const STRIP = 12,
-  FADE = 27,
-  /** the same for the front corner, whose rim is bent far down in the middle */
-  CORNER = 24;
-
 /** Where a line of points lies at `at` along axis `n`, held at its ends. */
 function along(line, at, n) {
   const m = 1 - n;
@@ -721,32 +697,82 @@ function take(sheet, [x0, y0, x1, y1], cover, light = 1) {
   return out;
 }
 
+/** Rows from the rim to the middle of the lower pale band in every finished piece, and to its foot. */
+export const BAND = 72;
+/**
+ * A buttress straightened: every column of it moved up or down until its rim is one level row, the first of
+ * the picture, and stretched so that the pale bands of all of them lie at one height. What stood above the rim is gone: the
+ * ledge over the wall is drawn by who sets them.
+ */
 function wall(sheet, id, [rim, left, right]) {
   const column = Math.floor(rim[0][0] / CELL),
     row = Math.floor(rim[0][1] / CELL),
     box = [column, row, column + 1, row + 1].map((n) => Math.round(n * CELL)),
-    first = rim[0][0],
-    last = rim[rim.length - 1][0],
-    png = take(
+    raw = take(
       sheet,
       box,
       (x, y) => {
-        // beside the rim its line goes on level with its ends, and no outline stands up there
-        const up = along(rim, x, 0) - y,
-          from = Math.max(-1, Math.min(x - first, last - x) - 2),
-          strip = Math.min(id === 'f_wide' ? CORNER : STRIP, from * 0.8),
-          fade = Math.min(id === 'f_wide' ? CORNER * 1.5 : FADE, 1 + from * 1.6),
-          // what lies on the ground before the foot ends softly beside the cut
-          wide = up < -FOOT ? 10 : 1,
+        // what lies on the ground before the foot ends softly beside the cut
+        const wide = along(rim, x, 0) - y < -FOOT ? 10 : 1,
           a = left ? soft((x - along(left, y, 1)) / wide) : 1,
           b = right ? soft((along(right, y, 1) - x) / wide) : 1;
-        return a * b * Math.max(0, Math.min(1, (fade - up) / Math.max(1, fade - strip)));
+        return a * b;
       },
       id[0] === 's' ? SHADED : 1,
     ),
-    x = (first + last) / 2,
-    y = (rim[0][1] + rim[rim.length - 1][1]) / 2 + 5;
-  return trimmed(png, x - box[0], y - box[1]);
+    // beside the rim its line goes on as steep as the wall runs
+    first = rim[0],
+    last = rim[rim.length - 1],
+    run =
+      id[0] === 'f'
+        ? 0
+        : Math.max(-0.5, Math.min(0.5, (last[1] - first[1]) / (last[0] - first[0]))),
+    top = (x) =>
+      (x < first[0]
+        ? first[1] + (x - first[0]) * (id[0] === 'f' ? -0.45 : run)
+        : x > last[0]
+          ? last[1] + (x - last[0]) * (id[0] === 'f' ? -0.45 : run)
+          : along(rim, x, 0)) - box[1],
+    at = (x, y) => {
+      const j = Math.floor(y),
+        v = y - j,
+        out = [0, 0, 0, 0];
+      for (const [q, w] of [
+        [j, 1 - v],
+        [j + 1, v],
+      ]) {
+        if (q < 0 || q >= raw.height) continue;
+        const k = (q * raw.width + x) * 4,
+          a = raw.data[k + 3] * w;
+        for (let c = 0; c < 3; c++) out[c] += raw.data[k + c] * a;
+        out[3] += a;
+      }
+      for (let c = 0; c < 3; c++) out[c] /= out[3] || 1;
+      return out;
+    };
+  // where its lower band is, on the whole
+  let sum = 0,
+    many = 0;
+  for (let x = first[0]; x <= last[0]; x++)
+    for (let d = 52; d < 100; d++) {
+      const [r, g, b, a] = at(x - box[0], top(x) + d);
+      if (a > 200 && b / r > 0.6 && r > 120 && g / r > 0.76) {
+        sum += d;
+        many++;
+      }
+    }
+  const band = many > 40 ? sum / many : BAND,
+    out = new PNG({ width: raw.width, height: 190 });
+  out.data.fill(0);
+  for (let x = 0; x < raw.width; x++)
+    for (let y = 0; y < out.height; y++) {
+      const d = y < BAND ? (y * band) / BAND : y - BAND + band,
+        // the painted ledge's own line is left out
+        [r, g, b, a] = at(x, top(x + box[0]) + 3 + d);
+      out.data.set([r, g, b, a], (y * out.width + x) * 4);
+    }
+  const cut = trimmed(out, (first[0] + last[0]) / 2 - box[0], 0);
+  return cut;
 }
 function stone(sheet, outline) {
   const xs = outline.map((p) => p[0]),

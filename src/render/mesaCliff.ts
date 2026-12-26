@@ -553,16 +553,26 @@ export function insideOf(
   shareHere = s;
   if (!FORM.blocky) return s + cliffSheet(wx, wy, CLIFF.Out);
   const x = l > 3 ? wx + ASIDE : wx,
-    y = l > 3 ? wy - ASIDE : wy,
-    out = cliffSheet(x, y, CLIFF.Out);
-  if (!bends) return shareHere + Math.max(-INWARD, Math.min(MOST, s + out - shareHere));
+    y = l > 3 ? wy - ASIDE : wy;
+  if (!bends)
+    return (
+      shareHere + Math.max(-INWARD, Math.min(MOST, s + cliffSheet(x, y, CLIFF.Out) - shareHere))
+    );
   const p = bends.of(l),
     w = bends.w,
     round = (p[k] * (1 - u) + p[k + 1] * u) * (1 - v) + (p[k + w] * (1 - u) + p[k + w + 1] * u) * v,
-    tall = (tallHere = bends.tall(k, u, v)),
-    cleft = cliffSheet(x, y, CLIFF.Cleft) * (1 - tall);
-  s += Math.max(-BEND_MOST, Math.min(BEND_MOST, (round - 0.5) * BEND));
-  if (cleft > 0.02 || tall > 0) {
+    bend = Math.max(-BEND_MOST, Math.min(BEND_MOST, (round - 0.5) * BEND)),
+    tall = (tallHere = bends.tall(k, u, v));
+  // a tall wall runs in lobes, and all of it, ground, rock and rim, along that one line
+  let lobed = 0;
+  if (tall > 0) {
+    const far = (bend + lobeAt(x, y) - LOBE_MIDDLE) / LOBE_HALF;
+    lobed = LOBE_MIDDLE + (LOBE_HALF * far) / (1 + far ** 4) ** 0.25;
+    if (tall === 1) return s + lobed;
+  }
+  const cleft = cliffSheet(x, y, CLIFF.Cleft);
+  let low = bend + cliffSheet(x, y, CLIFF.Out);
+  if (cleft > 0.02) {
     // the way the wall runs, from the land some tiles round: the same on both sides of a cell's edge
     let gx = 0,
       gy = 0;
@@ -572,23 +582,66 @@ export function insideOf(
       gx += part * ((p[m + 1] ?? 0) - (p[m - 1] ?? 0));
       gy += part * ((p[m + w] ?? 0) - (p[m - w] ?? 0));
     }
-    const g = gx * gx + gy * gy || 1,
-      across =
-        cleft -
-        ((cliffSheet(x, y, CLIFF.CleftX) * (gx * gx - gy * gy) +
-          cliffSheet(x, y, CLIFF.CleftY) * 2 * gx * gy) *
-          (1 - tall)) /
-          g,
-      // a tall wall that looks to the camera stands behind painted buttresses (land/mesaWalls.ts):
-      // calm, and just before their rim; one that looks away shows its rim alone, a chipped line
-      front = unit(-(gx + gy) / Math.sqrt(g) / 0.6),
-      calm = front * (OVER + 0.35 * out) + (1 - front) * 0.5 * out;
-    s += out + (calm - out) * tall - FORM.cut * 0.5 * across;
-  } else s += out;
-  return shareHere + Math.max(-INWARD, Math.min(MOST, s - shareHere)) * (1 - 0.6 * worn);
+    const g = gx * gx + gy * gy || 1;
+    low -=
+      FORM.cut *
+      0.5 *
+      (cleft -
+        (cliffSheet(x, y, CLIFF.CleftX) * (gx * gx - gy * gy) +
+          cliffSheet(x, y, CLIFF.CleftY) * 2 * gx * gy) /
+          g);
+  }
+  low = s - shareHere + low;
+  low = Math.max(-INWARD, Math.min(MOST, low)) * (1 - 0.6 * worn);
+  return shareHere + low * (1 - tall) + (s - shareHere + lobed) * tall;
 }
-/** Tiles the ground of a table land reaches past the painted rims before it (land/mesaWalls.ts). */
-export const OVER = 0.12;
+
+/**
+ * The lobes of a tall wall: noses and bays of very different width and depth. How far the line stands out
+ * at world point (x, y), tiles; it lies between LOBE_MIDDLE less and more LOBE_HALF once it is bent too, so
+ * that the middle of a tile keeps its level.
+ */
+export function lobeAt(x: number, y: number) {
+  const at = (lobes ??= new Float32Array(LOBE_SIDE * LOBE_SIDE)),
+    a = x * LOBE_FINE,
+    b = y * LOBE_FINE,
+    i = Math.floor(a),
+    j = Math.floor(b),
+    u = a - i,
+    v = b - j,
+    of = (p: number, q: number) => {
+      const c = (q & (LOBE_SIDE - 1)) * LOBE_SIDE + (p & (LOBE_SIDE - 1));
+      // kept and given as the sheet holds it, the first time as every time
+      if (!at[c])
+        at[c] = lobe((p & (LOBE_SIDE - 1)) / LOBE_FINE, (q & (LOBE_SIDE - 1)) / LOBE_FINE);
+      return at[c];
+    };
+  return (
+    (of(i, j) * (1 - u) + of(i + 1, j) * u) * (1 - v) +
+    (of(i, j + 1) * (1 - u) + of(i + 1, j + 1) * u) * v
+  );
+}
+/** The middle of a lobed line against the line between two tiles, and the most it leaves that, tiles. */
+export const LOBE_MIDDLE = -0.08,
+  LOBE_HALF = 0.34;
+const LOBE_FINE = 16,
+  LOBE_SIDE = TILES * LOBE_FINE;
+let lobes: Float32Array | null = null,
+  noses: { great: Scatter; small: Scatter } | null = null;
+function lobe(x: number, y: number) {
+  noses ??= { great: scatter(8, 4401, 0.9), small: scatter(15, 4405, 0.9) };
+  const bx = x + 0.5 * swell(x, y, 9, 4411),
+    by = y + 0.5 * swell(x, y, 9, 4413),
+    g = cells(bx, by, noses.great),
+    // round in front, a sharp bay between two
+    great = nose((g.d2 - g.d1) / 0.62) * (0.3 + 0.32 * hash2(g.id, 1, 4403)),
+    n = cells(bx, by, noses.small),
+    small = nose((n.d2 - n.d1) / 0.6) * (0.06 + 0.16 * hash2(n.id, 1, 4407));
+  // never 0: that marks a point not yet worked out
+  return -0.44 + great + small || 1e-6;
+}
+const nose = (t: number) => (t >= 1 ? 1 : 1 - (1 - t) ** 2);
+
 /** What `insideOf` last found before the wall was moved: the bank between the tiles alone. */
 let shareHere = 0,
   /** and how much of the point belongs to a tall wall */
@@ -632,10 +685,14 @@ export function cliffHeight(
       last = key;
       inside = insideOf(l, a, b, c, d, u, v, wx, wy, worn, bends, k);
       share = shareHere;
-      whole = tallHere;
-      back = blocky
-        ? cliffSheet(l > 3 ? wx + ASIDE : wx, l > 3 ? wy - ASIDE : wy, CLIFF.Broken)
-        : cliffSheet(wx, wy, CLIFF.Broken);
+      // what is not worn down falls straight from its rim
+      whole = Math.max(tallHere, (1 - worn) ** 2);
+      back =
+        whole === 1
+          ? 0
+          : blocky
+            ? cliffSheet(l > 3 ? wx + ASIDE : wx, l > 3 ? wy - ASIDE : wy, CLIFF.Broken)
+            : cliffSheet(wx, wy, CLIFF.Broken);
     }
     for (let n = 0; n < 2; n++) {
       const m = ((l - 1) * 2 + n) % layers.length;
@@ -648,7 +705,8 @@ export function cliffHeight(
             ? BROKEN
             : 0,
         at = off > 0 ? share + Math.max(-INWARD, inside - share - off) : inside,
-        t = (at + layers[m] * (1 - worn)) / slope + 0.5;
+        t =
+          (at + layers[m] * (1 - worn) * (1 - whole)) / (slope * (1 - 0.88 * whole)) + 0.5 + whole;
       if (t >= 1) sum += 0.5;
       else if (t > 0) sum += 0.5 * t;
     }

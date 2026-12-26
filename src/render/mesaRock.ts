@@ -95,6 +95,10 @@ export function redShare(relief: TerrainRelief, w: number, h: number, x: number,
 
 /** Heights a tile along either axis that a chunk with cliffs is read from, sharp and plain. */
 const FINE = [40, 28] as const;
+/** World px between two points of the surface from which it is a wall and no slope. */
+const LEAP = 5;
+/** Points along the side of a block that a line of sight passes in one leap. */
+const BLOCK = 4;
 /** Points a tile of the slow noises. */
 const COARSE = 8;
 
@@ -162,6 +166,13 @@ export class MesaRock {
       this.heights = new Float32Array(this.cols * this.rows);
     }
     this.heights.fill(-1, 0, this.cols * this.rows);
+    this.across = Math.ceil(this.cols / BLOCK);
+    const blocks = this.across * Math.ceil(this.rows / BLOCK);
+    if (this.tops.length < blocks) {
+      this.tops = new Float32Array(blocks);
+      this.floors = new Float32Array(blocks);
+    }
+    this.tops.fill(-1, 0, blocks);
     if (this.depth.length < size) {
       this.depth = new Float32Array(size);
       this.walls = new Float32Array(size);
@@ -172,6 +183,22 @@ export class MesaRock {
     this.any = false;
   }
 
+  /** The highest and the lowest point of a block of the surface, worked out where it is first asked for. */
+  private tops = new Float32Array(0);
+  private floors = new Float32Array(0);
+  private across = 0;
+  private survey(k: number, i: number, j: number) {
+    let most = 0,
+      least = Infinity;
+    for (let b = 0; b <= BLOCK; b++)
+      for (let a = 0; a <= BLOCK; a++) {
+        const z = this.node(i * BLOCK + a, j * BLOCK + b);
+        if (z > most) most = z;
+        if (z < least) least = z;
+      }
+    this.floors[k] = least;
+    return (this.tops[k] = most);
+  }
   private node(i: number, j: number) {
     const k = j * this.cols + i,
       z = this.heights[k];
@@ -217,26 +244,40 @@ export class MesaRock {
       return reliefHeight(this.map, this.relief, x, y);
     const u = a - i,
       v = b - j;
-    return (
-      (this.node(i, j) * (1 - u) + this.node(i + 1, j) * u) * (1 - v) +
-      (this.node(i, j + 1) * (1 - u) + this.node(i + 1, j + 1) * u) * v
-    );
+    const A = this.node(i, j),
+      B = this.node(i + 1, j),
+      C = this.node(i, j + 1),
+      D = this.node(i + 1, j + 1);
+    // a wall is a leap between two points: where it lies is read exactly, as its rim is drawn there
+    if (Math.max(A, B, C, D) - Math.min(A, B, C, D) > LEAP)
+      return reliefHeight(this.map, this.relief, x, y);
+    return (A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v;
   }
   /** How high the surface is that the camera sees over ground point (bx, by) (`surfaceAlongRay`). */
   seen(bx: number, by: number) {
     const { map, relief } = this,
       { tiles, style } = relief,
       { w, h } = map;
-    const plain = !relief.rails?.size && !relief.lift;
+    const { lift, rails, peaks } = relief,
+      laid = rails?.size ? rails : null;
     let z = this.ceiling;
     while (z > 0) {
       const x = bx + z / 32,
         y = by + z / 32,
         i = Math.floor(x),
         j = Math.floor(y);
-      if (plain && i >= 0 && j >= 0 && i + 1 < w && j + 1 < h) {
-        const k = j * w + i,
-          a = tiles![k],
+      const k = j * w + i;
+      // the four tiles about say it all, but where a rail lies or ice lifts the ground
+      if (
+        !peaks?.size &&
+        i >= 0 &&
+        j >= 0 &&
+        i + 1 < w &&
+        j + 1 < h &&
+        !(lift && (lift[k] || lift[k + 1] || lift[k + w] || lift[k + w + 1])) &&
+        !(laid && (laid.has(k) || laid.has(k + 1) || laid.has(k + w) || laid.has(k + w + 1)))
+      ) {
+        const a = tiles![k],
           b = tiles![k + 1],
           c = tiles![k + w],
           d = tiles![k + w + 1],
@@ -254,10 +295,37 @@ export class MesaRock {
           continue;
         }
       }
-      // the nearest point tells whether the wall is near enough to be looked at closely
-      const col = Math.round((x - this.hx) * this.fine),
-        row = Math.round((y - this.hy) * this.fine);
-      if (col < 0 || row < 0 || col >= this.cols || row >= this.rows || this.node(col, row) > z - 3)
+      const p = (x - this.hx) * this.fine,
+        q = (y - this.hy) * this.fine,
+        col = Math.floor(p),
+        row = Math.floor(q);
+      if (col < 0 || row < 0 || col >= this.cols - BLOCK || row >= this.rows - BLOCK) {
+        if (this.height(x, y) > z) break;
+        z -= this.stride;
+        continue;
+      }
+      const m = Math.floor(col / BLOCK),
+        n = Math.floor(row / BLOCK),
+        at = n * this.across + m,
+        top = this.tops[at] >= 0 ? this.tops[at] : this.survey(at, m, n),
+        // the line of sight leaves the block this far down
+        past = z - (32 * Math.min((m + 1) * BLOCK - p, (n + 1) * BLOCK - q)) / this.fine - 0.01;
+      if (top === this.floors[at]) {
+        if (top > past) return Math.min(top, z);
+        z = past;
+        continue;
+      }
+      if (top + 0.01 < z) {
+        z = Math.max(top, past);
+        continue;
+      }
+      // the points about tell whether the wall is near enough to be looked at closely
+      if (
+        this.node(col, row) > z - 3 ||
+        this.node(col + 1, row + 1) > z - 3 ||
+        this.node(col + 1, row) > z - 3 ||
+        this.node(col, row + 1) > z - 3
+      )
         if (this.height(x, y) > z) break;
       z -= this.stride;
     }
@@ -317,10 +385,13 @@ export class MesaRock {
       low = Math.min(a, b, c0, d0),
       bends = bendsOf(relief, map.w, map.h),
       worn = wornShare(relief, q, map.w, u, v, wx, wy),
+      tall = bends.tall(q, u, v),
+      sharp = Math.max(tall, (1 - worn) ** 2),
       // before the foot of the lowest wall it is ground, however steep a stone on it is
       ground =
-        insideOf(low + 1, a, b, c0, d0, u, v, wx, wy, worn, bends, q) + FORM.layers[0] <
-        -FORM.slope / 2 - 0.02 * (1 - worn),
+        insideOf(low + 1, a, b, c0, d0, u, v, wx, wy, worn, bends, q) +
+          FORM.layers[0] * (1 - sharp) <
+        (-FORM.slope / 2 - 0.02 * (1 - worn)) * (1 - sharp) - 0.2 * FORM.slope * sharp,
       wall = ground ? 0 : unit((steep / TILE_SIDE_PX - 0.7) / 0.6);
     this.walls[p] = wall;
     let shade = levelLight(sun);
@@ -336,7 +407,9 @@ export class MesaRock {
       this.pale(wx, wy, color, red * high);
       // a soft lighter lip, worn round: widest where the sun meets it
       const level = Math.max(1, Math.round(z / style.step)),
-        far = insideOf(level, a, b, c0, d0, u, v, wx, wy, worn, bends, q) + FORM.layers[5],
+        far =
+          insideOf(level, a, b, c0, d0, u, v, wx, wy, worn, bends, q) +
+          FORM.layers[5] * (1 - sharp),
         lip = 1 - unit((far - 0.02) / 0.17);
       for (let c = 0; c < 3; c++)
         color[c] += (LIP[c] - color[c]) * 0.55 * lip * high * (1 - 0.6 * worn);
@@ -357,14 +430,14 @@ export class MesaRock {
         up = unit((z - low * style.step) / 24);
       let face = 0.84 - 0.28 * side;
       // the bare side of a tall wall is no brighter than the painted ones beside it
-      face = Math.min(face, 1.12 - 0.26 * bends.tall(q, u, v));
+      face = Math.min(face, 1.12 - 0.26 * tall);
       face *= 0.8 + 0.26 * up;
       face *= (1 - 0.7 * cleft * Math.min(1, 0.4 + 0.6 * cleft)) * (1 - 0.28 * split);
       // behind the painted buttresses it is the dark of a cleft
       face *=
         1 -
         0.38 *
-          bends.tall(q, u, v) *
+          tall *
           unit((ry + rx < 0 ? -(rx + ry) / Math.max(0.2, Math.hypot(rx, ry)) : 0) / 0.6);
       for (let c = 0; c < 3; c++) color[c] += (bed[c] - color[c]) * wall;
       shade += (face - shade) * wall;
@@ -420,6 +493,8 @@ export class MesaRock {
       j = Math.round(y);
     if (i < 0 || j < 0 || i + 1 >= w || j + 1 >= h) return 1;
     const q = j * w + i;
+    // a tall rim throws a shadow of its own (land/mesaWalls.ts)
+    if (bendsOf(this.relief, w, h).tall(q, 0.5, 0.5) > 0.5) return 1;
     if (t[q] <= own && t[q + 1] <= own && t[q + w] <= own && t[q + w + 1] <= own) return 1;
     const over = (a: number) => {
       const up = this.height(x + a, y + a) - z;
