@@ -1192,7 +1192,9 @@ function snowLine(tx: number, ty: number, wx: number, wy: number) {
 /** How much of red, green and blue the snow's own hollows lose, and the ground at its far edge. */
 const SNOW_SHADE = [0.2, 0.14, 0.05],
   EDGE_SHADE = [0.4, 0.34, 0.2],
-  SNOW_RIM = [0.2, 0.13, 0.03];
+  SNOW_RIM = [0.2, 0.13, 0.03],
+  // and the wet ground round what is left in summer
+  MELT = [0.36, 0.33, 0.26];
 /**
  * Ice lies high, where the height light lifts it by a quarter: its texture keeps under the cap, a
  * cool green-blue, as the art demo has it. Snow takes its light from snowChannelLight instead.
@@ -1299,7 +1301,38 @@ function previewLooks(
         // Half cover (patches) on the snow line's level, full cover from the level above.
         // It thins out into patches downward.
         cover = 0.5 * unit((above + 1.1) / 1.1) + 0.5 * unit((above - 0.5) / 2.4);
-      if (cover > 0) {
+      if (cover > 0 && winter === 0) {
+        // what is left of it in summer lies in the hollows right below a rise, in the lee; only far
+        // above the line is it whole
+        const lee = unit(
+            (Math.max(heightAt(x - 0.6, y), heightAt(x, y - 0.6), heightAt(x - 0.45, y - 0.45)) -
+              z) /
+              style.step /
+              0.9,
+          ),
+          whole = unit((above - 5) / 3),
+          left = Math.min(cover, 0.24 + 0.29 * lee + whole),
+          drift = (dx: number, dy: number) =>
+            surfaceNoise((wx + dx) * 1.7, (wy + dy) * 1.7, 641) * 0.72 +
+            surfaceNoise((wx + dx) * 7, (wy + dy) * 7, 643) * 0.2 +
+            surfaceNoise((wx + dx) * 19, (wy + dy) * 19, 649) * 0.08,
+          n = drift(0, 0),
+          lies = unit((left - n) / 0.035),
+          held = holds >= 0 ? holds : 1;
+        if (lies * held > amount) {
+          amount = lies * held;
+          // it is thickest behind and thins toward the camera, where its edge is in shade
+          rim = Math.max(
+            1 - unit((left - n - 0.02) / 0.07),
+            1.6 * unit((drift(0.09, 0.09) - n) / 0.05) * (1 - whole),
+          );
+        }
+        // the ground it has melted from is wet
+        if (lies < 1) {
+          const wet = unit((left - n + 0.075) / 0.075) * (1 - lies) * (1 - water);
+          for (let c = 0; c < 3; c++) color[c] *= 1 - MELT[c] * wet;
+        }
+      } else if (cover > 0) {
         const n =
           surfaceNoise(wx * 1.3, wy * 1.3, 641) * 0.8 +
           surfaceNoise(wx * 6, wy * 6, 643) * 0.2 +
