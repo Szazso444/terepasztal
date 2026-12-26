@@ -72,6 +72,19 @@ describe('a maglev car on the ramps', () => {
     // the L0's head, the Transrapid's, and every middle car
     for (const length of [3.3681, 3.0908, 2.4058]) expect(worst(length)).toBeLessThanOrEqual(0.07);
   });
+  it('lies straight on where it reaches past the end of a rail that stops high', () => {
+    // the rail climbs to x = 5 and stops: past it there is the ground, far below
+    const seat = seatRigid(
+      (x) => (x <= 5 ? { dz: -x * 6, sgx: -6, sgy: 0 } : { dz: 0, sgx: 0, sgy: 0 }),
+      4.2,
+      0,
+      0,
+      1.5,
+      (x) => x <= 5,
+    );
+    expect(seat.dz).toBeCloseTo(-4.2 * 6);
+    expect(seat.sgx).toBeCloseTo(-6);
+  });
   it('lies on a level or straight rail as it is', () => {
     const level = { dz: -4, sgx: 0, sgy: 0 };
     expect(seatRigid(() => level, 3, 4, 0.7, 1.5)).toEqual(level);

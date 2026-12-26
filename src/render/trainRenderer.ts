@@ -486,10 +486,12 @@ export class TrainRenderer {
     y: number,
   ): Ground {
     const n = seg.bogies.length;
-    // one that floats has no bogies: it lies along what it rides as well as a rigid body can
-    if (n < 2 && (this.onGuideway || this.onTube)) {
+    // one that floats stands on no bogies: it lies along what it rides as well as a rigid body can
+    if (this.onGuideway || this.onTube) {
       const angle = prev ? lerpAngle(prev.angle, seg.angle, alpha) : seg.angle;
-      return seatRigid(this.ground.bind(this), x, y, angle, seg.L / 2);
+      const track = this.trackAt,
+        on = track ? (px: number, py: number) => track(Math.round(px), Math.round(py)) : undefined;
+      return seatRigid(this.ground.bind(this), x, y, angle, seg.L / 2, on);
     }
     if (n < 2) return this.ground(x, y);
     const first = seg.bogies[0],
