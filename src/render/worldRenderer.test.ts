@@ -70,6 +70,7 @@ import {
 } from './wheatField';
 import { WheatFields } from './wheatFields';
 import { NOTHING_DUG } from './tunnelGlass';
+import { Slices } from './slices';
 import { WorldRenderer } from './worldRenderer';
 import { landmarkDepth } from './landmarkDraw';
 
@@ -200,6 +201,7 @@ function renderer() {
     atlas: { has: (k: string) => k in FRAMES, get: (k: string) => FRAMES[k] },
     map: { w: 1, h: 1, originX: 0, originY: 0, terrain: [0], biome: [0] },
     objects,
+    slices: new Slices(objects),
     contactGround,
     underground: NOTHING_DUG,
     followed: { under: NOTHING_DUG, version: 0 },
