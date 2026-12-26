@@ -887,7 +887,9 @@ export class BuildBar {
     const slot = this.item(this.active)?.slot ?? 0;
     this.groupOf.set(this.open, id);
     const pick = slotMate(this.openEnabled(), slot);
-    if (pick) this.select(pick.tool);
+    // the Drill stays in hand under another line: choosing it again would put it down
+    if (pick && !(pick.tool.kind === 'drill' && this.active.kind === 'drill'))
+      this.select(pick.tool);
     this.onChange();
   }
   /** Q / E: step to the previous or next open type. Returns false when the category has none. */

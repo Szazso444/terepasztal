@@ -548,6 +548,22 @@ describe('the bar', () => {
     expect(bar.open).toBeNull();
   });
 
+  it('keeps the Drill in hand, and the bar open, when the line under it changes', () => {
+    const { bar } = barOn(catalog(), 5);
+    bar.openCategory('track');
+    bar.setGroup('narrow');
+    bar.select({ kind: 'drill' });
+    for (const change of [() => bar.setGroup('branch'), () => bar.cycleGroup(1)]) {
+      change();
+      expect(bar.open).toBe('track');
+      expect(bar.active).toEqual({ kind: 'drill' });
+    }
+    expect(bar.openGroup()).toBe('main');
+    // its own tile still puts it down
+    bar.select({ kind: 'drill' });
+    expect(bar.active).toEqual(noTool);
+  });
+
   it('puts down the tool in hand on opening a category that has nothing to take up', () => {
     const locked: Category = { ...made([item('l', 3)]), id: 'works' };
     const { bar, held } = barOn([made([item('a')]), locked]);
