@@ -380,7 +380,9 @@ self.onmessage = async (event: MessageEvent) => {
             const bank =
               moraineAt(map, tile, tx, ty) *
               (1 - 0.8 * (steep ?? 0)) *
-              (1 - 0.9 * unit((levels - 1) / 0.8));
+              (1 - 0.9 * unit((levels - 1) / 0.8)) *
+              // on a slope the picture of it would be drawn out
+              (relief.style.crags ? 1 - unit((slope - 0.1) / 0.3) : 1);
             rubble += bank * weight;
             if (bank > 0) {
               surfaceColor(source, Material.Moraine, wx, wy, wet);
@@ -423,6 +425,8 @@ self.onmessage = async (event: MessageEvent) => {
             (map.biome[tile] === Biome.Mountain && map.terrain[tile] !== Terrain.Ice)
           )
             stony += weight;
+          // beside the ice of a glacier too the slope is turf
+          else if (map.terrain[tile] === Terrain.Ice) stony += weight * (1 - channel);
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
         }
         // a bank of stony ground where no rock breaks out is a slope of turf, not gravel on edge
@@ -438,9 +442,10 @@ self.onmessage = async (event: MessageEvent) => {
           const crown =
             unit((z / relief.style.step - 1.1) / 1.3) * (1 - unit((slope - 0.35) / 0.4));
           for (let c = 0; c < 3; c++) part[c] *= 1 + PALE_GRASS[c] * 0.6 * crown;
-          const k = unit((slope - 0.15) / 0.4) * (1 - waterWeight) * stony * 0.95;
+          const k = unit((slope - 0.15) / 0.4) * (1 - Math.max(waterWeight, ice)) * stony * 0.95;
           // it has the blades and the light of any turf
           open = Math.max(open, k);
+          rubble *= 1 - k;
           for (let c = 0; c < 3; c++) color[c] += (part[c] - color[c]) * k;
         }
         // grass, leaves and stones over it, and the light of the ground's form; none in the water
@@ -1095,9 +1100,11 @@ const onStep = { face: 0, lip: 0 };
  * and how deep it is changes along the step, and its edge frays with the grass.
  */
 function stepLight(x: number, y: number, z: number, wx: number, wy: number, fray: number) {
-  const along = surfaceNoise(wx * 0.75 + 17, wy * 0.75, 623),
-    till = 0.3 + 0.42 * along + 0.22 * fray,
-    deep = 0.72 + 0.6 * along;
+  // over some four tiles it goes from a full face to a faint one, never to none
+  const broad = unit((surfaceNoise(wx * 0.27 + 17, wy * 0.27, 623) - 0.3) / 0.36),
+    along = 0.75 * broad + 0.25 * surfaceNoise(wx * 0.9 + 3, wy * 0.9, 625),
+    till = 0.24 + 0.5 * along + 0.22 * fray,
+    deep = 0.52 + 0.72 * along;
   onStep.face = onStep.lip = 0;
   // read from the groups of tiles about, as each knows other levels: so nothing jumps between two
   for (let q = 0; q < 4; q++) {

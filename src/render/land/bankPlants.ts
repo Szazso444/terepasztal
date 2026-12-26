@@ -72,7 +72,7 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
     for (let n = 0; n < 2; n++) {
       // high up every tile is a bank: few of them have any at the foot, but the far crests, straight
       // lines one behind the other, are broken by clumps
-      if (roll(n) > thick * (list === HIGH ? (foot ? 0.8 : 3.4) : foot ? 3 : 4)) continue;
+      if (roll(n) > thick * (list === HIGH ? (foot ? 1.3 : 3.4) : foot ? 3 : 4)) continue;
       const t = (n - 0.5) * 0.5 + (roll(2 + n) - 0.5) * 0.5,
         o = foot ? 0.1 + 0.14 * roll(4 + n) : 0.2 + 0.14 * roll(4 + n);
       out.push({
