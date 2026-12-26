@@ -3,7 +3,8 @@
     "capacity": [60, 120, 200, 320, 500, 750],
     "loadRate": [4, 6, 9, 13, 18, 24],
     "platforms": [1, 1, 2, 2, 3, 3],
-    "production": [30, 50, 80, 120, 170, 230],
+    "production": [90, 140, 210, 300, 400, 500],
+    "staple": [30, 50, 80, 120, 170, 230],
     "upgradeCostMul": [0, 0.8, 1.2, 1.8, 2.6, 3.6],
     "spriteByLevel": [1, 2, 3, 4, 5, 5],
     "crew": [2, 3, 5, 8, 12, 16]
@@ -11,6 +12,7 @@
   "defs": [
     {
       "id": "farm",
+      "staple": true,
       "name": "Farm Halt",
       "flavor": "Grows wheat. Haul it to the depot and a Windmill turns it into food for residents and crews.",
       "cost": {
@@ -76,7 +78,7 @@
       "name": "Quarry",
       "flavor": "Digs stone for building and for iron.",
       "cost": {
-        "wood": 40,
+        "wood": 25,
         "stone": 5
       },
       "tier": 0,
@@ -88,6 +90,38 @@
       ],
       "accepts": [],
       "art": "quarry",
+      "terrain": "rock",
+      "doors": [
+        {
+          "kind": "platform",
+          "tile": [0, 0],
+          "side": "S"
+        },
+        {
+          "kind": "street",
+          "tile": [0, 0],
+          "side": "N"
+        }
+      ]
+    },
+    {
+      "id": "uranium_mine",
+      "name": "Uranium Mine",
+      "flavor": "Digs uranium out of stony ground for the fuel works.",
+      "cost": {
+        "wood": 80,
+        "stone": 60,
+        "iron": 30
+      },
+      "tier": 3,
+      "produces": [
+        {
+          "cargo": "uranium",
+          "level": 1
+        }
+      ],
+      "accepts": [],
+      "art": "uranium_mine",
       "terrain": "rock",
       "doors": [
         {
@@ -138,9 +172,13 @@
     },
     {
       "id": "harbour",
+      "staple": true,
       "name": "Harbour",
       "flavor": "Its boats bring in fish: food for the residents and the crews. It stands on the shore, rails before it and open water behind, where its jetty runs out.",
-      "cost": { "wood": 60, "stone": 45 },
+      "cost": {
+        "wood": 60,
+        "stone": 45
+      },
       "tier": 0,
       "produces": [
         {
@@ -152,7 +190,10 @@
       "art": "harbour",
       "terrain": "water",
       "jetty": 2,
-      "span": { "w": 2, "h": 1 },
+      "span": {
+        "w": 2,
+        "h": 1
+      },
       "doors": [
         {
           "kind": "platform",
@@ -190,6 +231,12 @@
         "sand",
         "copper_ore",
         "wire",
+        "goods",
+        "electronics",
+        "uranium",
+        "fuel_rod",
+        "plastics",
+        "luxury",
         "food"
       ],
       "art": "town",
@@ -234,6 +281,12 @@
         "sand",
         "copper_ore",
         "wire",
+        "goods",
+        "electronics",
+        "uranium",
+        "fuel_rod",
+        "plastics",
+        "luxury",
         "food"
       ],
       "art": "warehouse",
@@ -279,6 +332,12 @@
         "sand",
         "copper_ore",
         "wire",
+        "goods",
+        "electronics",
+        "uranium",
+        "fuel_rod",
+        "plastics",
+        "luxury",
         "food"
       ],
       "art": "depot",
@@ -317,6 +376,12 @@
         "sand",
         "copper_ore",
         "wire",
+        "goods",
+        "electronics",
+        "uranium",
+        "fuel_rod",
+        "plastics",
+        "luxury",
         "food"
       ],
       "art": "depot_narrow",
@@ -338,7 +403,7 @@
     {
       "id": "maglev_depot",
       "name": "Maglev Depot",
-      "flavor": "Open platform under a curved roof, on a guideway that runs through it. Builds and powers maglev sets, which run on nothing else.",
+      "flavor": "Open platform under a curved roof, on a guideway that runs through it. Maglev sets are built here and run on nothing else; they need no wire, only current from your power plants.",
       "cost": {},
       "tier": 4,
       "produces": [],
@@ -356,10 +421,19 @@
         "sand",
         "copper_ore",
         "wire",
+        "goods",
+        "electronics",
+        "uranium",
+        "fuel_rod",
+        "plastics",
+        "luxury",
         "food"
       ],
       "art": "depot_maglev",
-      "span": { "w": 4, "h": 2 },
+      "span": {
+        "w": 4,
+        "h": 2
+      },
       "trackRows": [0],
       "gauge": "maglev",
       "pool": true,
@@ -376,7 +450,61 @@
       ]
     },
     {
+      "id": "tube_terminal",
+      "name": "Tube Terminal",
+      "flavor": "A long hall with the tube running through it. Pods are bought and kept here and load light goods; on the power grid it feeds the whole straight stretch of tube. Passengers board at a Station beside the tube; two such Stations at least 40 tiles apart on a live tube get long-distance travellers, three times the passengers.",
+      "cost": {
+        "stone": 150,
+        "iron": 100,
+        "electronics": 20
+      },
+      "tier": 5,
+      "produces": [],
+      "accepts": [
+        "water",
+        "wheat",
+        "stone",
+        "wood",
+        "coal",
+        "oil",
+        "iron",
+        "iron_ore",
+        "crude",
+        "diesel",
+        "sand",
+        "copper_ore",
+        "wire",
+        "goods",
+        "electronics",
+        "uranium",
+        "fuel_rod",
+        "plastics",
+        "luxury",
+        "food"
+      ],
+      "art": "tube_terminal",
+      "span": {
+        "w": 4,
+        "h": 2
+      },
+      "trackRows": [0],
+      "gauge": "hyperloop",
+      "pool": true,
+      "depot": true,
+      "fuel": false,
+      "water": false,
+      "contracts": false,
+      "doors": [
+        {
+          "kind": "street",
+          "tile": [3, 1],
+          "side": "S"
+        }
+      ]
+    },
+    {
       "id": "station",
+      "staple": true,
       "name": "Station",
       "flavor": "Passenger platforms serving nearby homes. Connect two stations with coaches to carry people between towns.",
       "cost": {

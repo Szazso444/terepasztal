@@ -70,6 +70,7 @@ import {
 } from './wheatField';
 import { WheatFields } from './wheatFields';
 import { NOTHING_DUG } from './tunnelGlass';
+import { Slices } from './slices';
 import { WorldRenderer } from './worldRenderer';
 import { landmarkDepth } from './landmarkDraw';
 
@@ -200,6 +201,7 @@ function renderer() {
     atlas: { has: (k: string) => k in FRAMES, get: (k: string) => FRAMES[k] },
     map: { w: 1, h: 1, originX: 0, originY: 0, terrain: [0], biome: [0] },
     objects,
+    slices: new Slices(objects),
     contactGround,
     underground: NOTHING_DUG,
     followed: { under: NOTHING_DUG, version: 0 },
@@ -339,8 +341,8 @@ describe('a building fitted to the ground', () => {
       const s = world.setStructure('station:1', 0, 0, frame),
         f = FRAMES[frame];
       if (frame === 'structures/power_line') {
-        // no building: the atlas frame itself, as any other sprite
-        expect(s.texture, frame).toBe(f.texture);
+        // no building, but a copy too: the winter's snow is put on it (seasonCoat.ts)
+        expect(s.texture, frame).toBe(PICTURES.get(frame)?.texture);
         continue;
       }
       expect(s.texture, frame).toBe(PICTURES.get(frame)?.texture);
@@ -2283,7 +2285,11 @@ describe('a tile of mixed props under track', () => {
       new Map([[ID, { axis: 'y', flat: false, spans: [{ from: 0, to: 5, a: 0, b: 2 }] }]]),
     );
     lay(world, makePiece('straight', 0));
-    const meshes = () => world.track.children.filter((c) => c instanceof Mesh && !c.destroyed);
+    // a line this high over its ground stands among the things on the map
+    const meshes = () =>
+      [...world.track.children, ...world.objects.children].filter(
+        (c) => c instanceof Mesh && !c.destroyed,
+      );
     expect(meshes(), 'the piece is drawn as a mesh').toHaveLength(1);
     expect(fieldsDrawn(world)).toHaveLength(0);
     world.retile(TILE.x, TILE.y);

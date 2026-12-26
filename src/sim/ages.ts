@@ -1,9 +1,8 @@
 /**
- * Ages. The table holds six ages: Steam, Diesel, Electric, Nuclear, Magnetic and Hyper; the player
- * is shown and offered four of them, Steam, Diesel, Electric and Magnetic, because Nuclear and Hyper
- * carry `"hidden": true` in `src/data/ages.json` until they have content of their own (today a
- * level cap each). Ages are known by their index everywhere, in content and in saves, so a hidden
- * age keeps its number; `nextAge`, `shownAge` and `unlockAge` are the only places that know the
+ * Ages. The table holds six ages: Steam, Diesel, Electric, Nuclear, Magnetic and Hyper, all of them
+ * shown and offered; the game goes on in the last, with no further goal. An age with `"hidden": true`
+ * in `src/data/ages.json` (none today) is left out until it has content of its own. Ages are known by
+ * their index everywhere, in content and in saves, so a hidden age keeps its number; `nextAge`, `shownAge` and `unlockAge` are the only places that know the
  * difference. What a hidden age unlocks (its building level) opens with the shown age that follows
  * it (the last shown age takes the ones after it); a save in a hidden age keeps its number, shows as
  * the shown age before it and looks for the next shown one. Each age is ready when every goal listed for it in `src/data/ages.json` is met, and begins when
@@ -17,9 +16,9 @@
  * appear in (`levelCap` in src/sim/levels.ts).
  *
  * What each age opens is worked out from the data (`ageNews` in src/ui/ageNews.ts), not listed here.
- * Today Nuclear and Hyper open nothing but the next building level; Magnetic opens the maglev
- * guideway, its depot and one engine and wagon recipe each, besides the level. The goal kinds
- * `depots` and `wires` exist for `ages.json` but no age uses them yet. Code that picks amounts or
+ * Hyper opens the Hyperloop Tube, its terminal and its pods, the Luxury Works and the level. Every age asks
+ * for `served` residents, at one house level more than the age before; the other goal kinds exist
+ * for `ages.json` but no age uses them. Code that picks amounts or
  * payouts by the age number reads it through `railAge`, which stops at Electric.
  */
 import agesJson from '../data/ages.json';
@@ -32,16 +31,23 @@ export const GOAL_KINDS = [
   'substations',
   'wires',
   'chunks',
+  'served',
 ] as const;
 /**
  * `chunks` counts owned chunks (`RegionState.ownedCount`), the start land included, so a goal of
  * 17 is met by buying 8. The HUD shows the chunks bought beyond the start land (`AgeSnapshot.start`).
+ *
+ * `served` counts the residents of houses of the goal's `level` and above that go without nothing
+ * (`Needs.servedByLevel`): the one goal every age asks for, so an age opens when the towns live well
+ * on what the age before it makes.
  */
 export type GoalKind = (typeof GOAL_KINDS)[number];
 /** A live number to reach. */
 export interface AgeGoal {
   kind: GoalKind;
   target: number;
+  /** `served` only: the lowest house level that counts */
+  level?: number;
 }
 /** Alternatives: met once any one of them is. */
 export interface AnyOfGoal {
@@ -63,8 +69,10 @@ export interface AgeDef {
  * number before the player did anything (the start land): the goal is met by the raw number, as
  * ever, but its progress is shown as what the player has made of it beyond `start`.
  */
-export type AgeSnapshot = Record<GoalKind, number> & {
-  start?: Partial<Record<GoalKind, number>>;
+export type AgeSnapshot = Record<Exclude<GoalKind, 'served'>, number> & {
+  /** by house level (index 1 up): the residents of that level and above with every need met */
+  served?: readonly number[];
+  start?: Partial<Record<Exclude<GoalKind, 'served'>, number>>;
   /** what the game asks of every goal, times this (`rules.ageGoalMul`); absent = 1 */
   goalMul?: number;
 };
@@ -117,8 +125,8 @@ export function unlockAge(index: number): number {
 }
 /**
  * The age whose building level a game in `tier` has reached: the age itself, or further when the
- * hidden ages that fold into the shown age it is in have opened their levels with it (Magnetic
- * opens the levels of Nuclear and Hyper too). A game that stands in a hidden age keeps its own.
+ * hidden ages that fold into the shown age it is in have opened their levels with it (a hidden Hyper
+ * would open with Magnetic). A game that stands in a hidden age keeps its own.
  */
 export function levelAge(tier: number): number {
   let at = Math.max(0, tier);
@@ -142,22 +150,37 @@ export function ageDef(index: number): AgeDef {
 export function scaleGoal(target: number, mul = 1): number {
   return mul === 1 ? target : Math.max(0, Math.round(target * mul));
 }
+/** The live number a goal is measured by. */
+function liveOf(g: AgeGoal, s: AgeSnapshot): number {
+  return g.kind === 'served' ? (s.served?.[g.level ?? 1] ?? 0) : s[g.kind];
+}
 function reached(g: AgeGoal, s: AgeSnapshot) {
-  return s[g.kind] >= scaleGoal(g.target, s.goalMul);
+  return liveOf(g, s) >= scaleGoal(g.target, s.goalMul);
 }
 function entryMet(e: AgeGoalEntry, s: AgeSnapshot) {
   return 'anyOf' in e ? e.anyOf.some((g) => reached(g, s)) : reached(e, s);
 }
+/**
+ * What entering an age asks for: its own goals, or, when hidden ages stand right before it, those of
+ * the first of them. A hidden age hands its level on to the next shown one, so the level that one
+ * would ask for by its own goals cannot be built yet.
+ */
+export function goalsOf(index: number): AgeGoalEntry[] {
+  let at = Math.max(0, Math.min(LAST_AGE, index));
+  if (!isHiddenAge(at)) while (at > 0 && isHiddenAge(at - 1)) at--;
+  return AGE_DEFS[at].goals;
+}
 export function goalsMet(index: number, s: AgeSnapshot): boolean {
-  return ageDef(index).goals.every((e) => entryMet(e, s));
+  return goalsOf(index).every((e) => entryMet(e, s));
 }
 function goalStatus(g: AgeGoal, s: AgeSnapshot): GoalStatus {
   // progress is the player's own: what stood from the start does not count toward it
-  const base = s.start?.[g.kind] ?? 0;
+  const base = g.kind === 'served' ? 0 : (s.start?.[g.kind] ?? 0);
   return {
     kind: g.kind,
+    ...(g.level === undefined ? {} : { level: g.level }),
     target: Math.max(0, scaleGoal(g.target, s.goalMul) - base),
-    current: Math.max(0, s[g.kind] - base),
+    current: Math.max(0, liveOf(g, s) - base),
     done: reached(g, s),
   };
 }
@@ -176,7 +199,7 @@ export function ageStatus(tier: number, s: AgeSnapshot, ready = false): AgeStatu
     current: i === here,
     ...(ready && i === next ? { ready: true } : {}),
     ...(a.hidden ? { hidden: true } : {}),
-    goals: a.goals.flatMap((e, j) =>
+    goals: goalsOf(i).flatMap((e, j) =>
       'anyOf' in e ? e.anyOf.map((g) => ({ ...goalStatus(g, s), anyOf: j })) : [goalStatus(e, s)],
     ),
   }));
@@ -201,6 +224,11 @@ export function ageProblems(defs: unknown): string[] {
       out.push(`${where}: unknown kind "${String(g.kind)}"`);
     if (typeof g.target !== 'number' || !Number.isFinite(g.target) || g.target < 0)
       out.push(`${where}: target must be a number of 0 or more`);
+    const l = g.level;
+    if (g.kind === 'served' ? !Number.isInteger(l) || (l as number) < 1 : l !== undefined)
+      out.push(
+        `${where}: a served goal needs a house level of 1 or more, and no other goal has one`,
+      );
   };
   for (const [i, a] of (defs as unknown[]).entries()) {
     const id = isObj(a) && typeof a.id === 'string' && a.id ? a.id : null;

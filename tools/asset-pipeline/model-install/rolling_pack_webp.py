@@ -8,7 +8,7 @@ Layout written into <game>/public/assets:
   rolling-<stem>-<k>.json/.png   the pages of one vehicle; no page mixes vehicles.
 Pixel-identical frames (same pixels and anchor) are stored once; the other names point at the same rectangle.
 Frames are trimmed to their opaque bounds (anchors shifted by the trim)."""
-import os, re, json, hashlib, shutil, time
+import os, re, json, hashlib, shutil, subprocess, tempfile, time
 import numpy as np
 from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
@@ -17,6 +17,20 @@ PREV = (0, 3, 24)          # facings the menus ask for (frameForItem 0, its reve
 MAXW = MAXH = 4096
 PAD = 1
 TAIL = re.compile(r'^(.*?)(?:_w(\d+))?_f(\d+)$')
+
+
+def save_page(sheet, path):
+    """A page of vehicles, near-lossless (level 40): no channel moves by more than 4. Ordinary WebP keeps colour at half
+    size, whose blocks the game's sharpening shows as a grid on plain sides. Pillow cannot write this kind; without
+    `cwebp` (the Debian package `webp`) the page is saved the old, blocky way and says so."""
+    if not shutil.which('cwebp'):
+        print(f'WARNING: cwebp is missing, so {os.path.basename(path)} is saved at quality 88 and will show a block grid. '
+              'Install it (apt install webp) and run this again.')
+        Image.fromarray(sheet, 'RGBA').save(path, 'WEBP', quality=88, alpha_quality=100, method=4)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        Image.fromarray(sheet, 'RGBA').save(f'{d}/page.png', compress_level=1)
+        subprocess.run(['cwebp', '-quiet', '-near_lossless', '40', '-q', '90', '-m', '4', f'{d}/page.png', '-o', path], check=True)
 
 
 def vehicle_ids(game):
@@ -93,7 +107,7 @@ def write_pages(A, base, frames, resolution=2):
         here = set(table)
         for a, c in canon.items():
             if a != c and c in here: table[a] = dict(table[c])
-        Image.fromarray(sheet, 'RGBA').save(f'{A}/{nm}.webp', 'WEBP', quality=88, alpha_quality=100, method=4)
+        save_page(sheet, f'{A}/{nm}.webp')
         json.dump({'resolution': resolution, 'partial': True, 'frames': dict(sorted(table.items())), 'format': 'webp'}, open(f'{A}/{nm}.json', 'w'))
     return names
 
@@ -148,7 +162,7 @@ def write_root(A, frames, vehicles, backup=None):
         here = set(table)
         for a, c in canon.items():
             if a != c and c in here: table[a] = dict(table[c])
-        Image.fromarray(sheet, 'RGBA').save(f'{A}/{nm}.webp', 'WEBP', quality=88, alpha_quality=100, method=4)
+        save_page(sheet, f'{A}/{nm}.webp')
         pj = {'resolution': 2, 'partial': True, 'frames': dict(sorted(table.items())), 'format': 'webp'}
         if nm == 'rolling':
             pj['vehicles'] = dict(sorted(vehicles.items()))

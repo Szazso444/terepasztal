@@ -50,7 +50,7 @@ export type CargoClass = 'liquid' | 'mineral' | 'bulk' | 'people';
 export type LocoType = 'steam' | 'diesel' | 'electric';
 export type VehicleSize = 'tiny' | 'small' | 'medium' | 'large';
 /** Track gauge: narrow stock runs on narrow track only, regular stock never does. */
-export type Gauge = 'regular' | 'narrow' | 'maglev';
+export type Gauge = 'regular' | 'narrow' | 'maglev' | 'hyperloop';
 /**
  * Train class: the smallest track line a vehicle runs on (specs/track-classes.md). Corvette on
  * Narrow Gauge; Frigate, Destroyer and Cruiser on Branch, Main and Trunk Line and every bigger one
@@ -145,6 +145,11 @@ export interface LocoDef extends RenderedModelFields {
   waterPerTile?: number;
   /** electric only: power units per tile */
   powerPerTile?: number;
+  /**
+   * an atomic engine (`src/sim/atomic.ts`): fuel rods it uses a week, in place of the wire and
+   * of any tank
+   */
+  rodsPerWeek?: number;
   starter?: boolean;
   /**
    * Withdrawn from the game: neither the starter kit nor the workshop hands out a new one. The
@@ -176,6 +181,13 @@ export interface LocoDef extends RenderedModelFields {
   controlClass?: string;
   /** electric: which supply it can draw from */
   collector?: Collector;
+  /**
+   * its own ceiling of acceleration and its own braking, tiles per second per second, and how many
+   * times a station's loading rate its train loads and unloads at (missing: those of every train)
+   */
+  accel?: number;
+  brake?: number;
+  loadMul?: number;
   /** fitted with in-cab signalling equipment (runs at in-cab headway where the level has it) */
   inCab?: boolean;
   /**
@@ -199,6 +211,8 @@ export interface WagonDef extends RenderedModelFields {
   paint: string;
   /** which cargo class the wagon carries; `accepts` is derived from it at load */
   carries: CargoClass;
+  /** of its class, the only cargo it takes (missing: all of the class) */
+  only?: string[];
   accepts?: string[];
   capacity: number;
   weight: number;
@@ -277,6 +291,11 @@ export interface StationDef {
   /** only placeable in this production-chain mode (missing: both) */
   supply?: SupplyMode;
   produces: { cargo: string; level: number }[];
+  /**
+   * makes food or passengers, which keep their own pace (`StationLevels.staple`) rather than the
+   * harvest of building materials
+   */
+  staple?: boolean;
   accepts: string[];
   /** which station sprite family to draw */
   art?: string;
@@ -352,7 +371,11 @@ export interface BuildingDef {
   supply?: SupplyMode;
   /** needs a deposit of this kind (a map prop, e.g. `coal` or `oil`) on the tile */
   deposit?: string;
-  recipe: { in: Cost; out: Cost };
+  recipe: Recipe;
+  /** what it runs in the simple chain in place of `recipe` (`buildingRecipe`); missing: `recipe` */
+  simpleRecipe?: Recipe;
+  /** other recipes the player may pick, each from a level of the works (`buildingSwitches`) */
+  switches?: RecipeSwitch[];
   /** alternative inputs used when the primary ones run short */
   altIn?: Cost;
   /** recipe batches per in-game week */
@@ -365,6 +388,8 @@ export interface BuildingDef {
   terrain?: 'hill' | 'grass' | 'sand' | 'forest';
   /** taps the pole grid and makes electrified track within `radius` live, passing `throughput` units per second */
   substation?: { radius: number; throughput: number };
+  /** takes in the goods of the research at work from the stations around it (`src/sim/research.ts`) */
+  laboratory?: boolean;
   /**
    * footprint in tiles at rotation 0, width along x and depth along y, whole tiles, 1 to 3 each
    * (missing: one tile; `placeSpan` in src/sim/doors.ts). A turn of an odd rotation swaps them. It
@@ -374,6 +399,20 @@ export interface BuildingDef {
   span?: { w: number; h: number };
   /** doors at rotation 0 (missing: a street door on its front, `defDoors` in src/sim/doors.ts) */
   doors?: DoorDef[];
+}
+/** What one batch of a works takes in and gives out. */
+export interface Recipe {
+  in: Cost;
+  out: Cost;
+}
+/** A second recipe the player may pick in a works (`Builder.setRecipe`) and leave again. */
+export interface RecipeSwitch extends Recipe {
+  /** unique within the works; a save holds it */
+  id: string;
+  /** the level of the works from which it is offered */
+  fromLevel: number;
+  /** what it takes and gives in the simple chain; missing: the same; false: not offered there */
+  simple?: Recipe | false;
 }
 /**
  * Station tables with one value per level, levels 1 to `MAX_LEVEL` (src/sim/levels.ts). How
@@ -385,6 +424,8 @@ export interface StationLevels {
   loadRate: number[];
   platforms: number[];
   production: number[];
+  /** units a week of a `staple` station */
+  staple: number[];
   /** share of the station's build cost that lifts it to this level (the first is never paid) */
   upgradeCostMul: number[];
   /** the picture each level draws: levels above today's highest picture repeat it */
@@ -639,6 +680,8 @@ export interface DecorDef {
   /** the age it opens in, for the build bar; missing: from the start */
   tier?: number;
   power?: boolean;
+  /** a high-voltage pylon (src/sim/power.ts) */
+  highVoltage?: boolean;
   /**
    * Marks a townhouse: people live here and the house registry tracks how many. The number is
    * what a house from an old save starts with.
@@ -1067,6 +1110,7 @@ const PER_LEVEL = [
   'loadRate',
   'platforms',
   'production',
+  'staple',
   'upgradeCostMul',
   'spriteByLevel',
   'crew',
@@ -1235,7 +1279,7 @@ const CHECKS: Record<ContentKey, Check> = {
         out.push(`locomotive ${l.id}: needs fuelCap and fuelPerTile`);
       if (l.type === 'steam' && !(l.waterCap && l.waterPerTile))
         out.push(`locomotive ${l.id}: needs waterCap and waterPerTile`);
-      if (l.type === 'electric' && !l.powerPerTile)
+      if (l.type === 'electric' && !l.powerPerTile && !l.rodsPerWeek)
         out.push(`locomotive ${l.id}: needs powerPerTile`);
       checkLength(l, 'locomotive', out);
     }
@@ -1285,6 +1329,8 @@ const CHECKS: Record<ContentKey, Check> = {
         )
       )
         out.push(`station ${s.id}: standOn must list some of ${STAND_ON.join(', ')}`);
+      if (s.staple !== undefined && typeof s.staple !== 'boolean')
+        out.push(`station ${s.id}: staple must be true or false`);
       if (s.needsWater !== undefined && typeof s.needsWater !== 'boolean')
         out.push(`station ${s.id}: needsWater must be true or false`);
       if (s.jetty !== undefined && !(Number.isInteger(s.jetty) && (s.jetty as number) >= 1))
@@ -1571,16 +1617,35 @@ const CHECKS: Record<ContentKey, Check> = {
       for (const p of doorProblems(bd)) out.push(`building ${bd.id}: ${p}`);
       if (bd.bridge?.maxLine !== undefined && typeof bd.bridge.maxLine !== 'string')
         out.push(`building ${bd.id}: bridge maxLine must be a line id`);
-      const r: unknown = bd.recipe;
-      if (!isObj(r) || !isObj(r.in) || !isObj(r.out)) {
-        out.push(`building ${bd.id}: recipe needs in and out`);
+      const recipe = (r: unknown, what: string) => {
+        if (!isObj(r) || !isObj(r.in) || !isObj(r.out)) {
+          out.push(`building ${bd.id}: ${what} needs in and out`);
+          return;
+        }
+        for (const k of Object.keys(r.in))
+          if (!ref.cargo.has(k) && k !== 'power')
+            out.push(`building ${bd.id}: unknown input "${k}"`);
+        for (const k of Object.keys(r.out))
+          if (!ref.cargo.has(k) && k !== 'power')
+            out.push(`building ${bd.id}: unknown output "${k}"`);
+      };
+      recipe(bd.recipe, 'recipe');
+      if (bd.simpleRecipe !== undefined) recipe(bd.simpleRecipe, 'simpleRecipe');
+      if (bd.switches === undefined) continue;
+      if (!Array.isArray(bd.switches) || !bd.switches.every(isObj)) {
+        out.push(`building ${bd.id}: switches must be a list of recipes`);
         continue;
       }
-      for (const k of Object.keys(r.in))
-        if (!ref.cargo.has(k)) out.push(`building ${bd.id}: unknown input "${k}"`);
-      for (const k of Object.keys(r.out))
-        if (!ref.cargo.has(k) && k !== 'power')
-          out.push(`building ${bd.id}: unknown output "${k}"`);
+      checkIds(bd.switches, `building ${bd.id} switch`, out);
+      for (const sw of bd.switches) {
+        recipe(sw, `switch ${sw.id}`);
+        if (sw.simple !== undefined && sw.simple !== false)
+          recipe(sw.simple, `switch ${sw.id} simple`);
+        if (!isInt(sw.fromLevel, 1, MAX_LEVEL))
+          out.push(
+            `building ${bd.id}: switch ${sw.id} fromLevel must be a whole number from 1 to ${MAX_LEVEL}`,
+          );
+      }
     }
   },
   track(t, _ref, out) {
@@ -1975,7 +2040,9 @@ function finalize(b: ContentBundle): ContentBundle {
     locoFitJson as unknown as Record<string, LocoFit>,
   );
   for (const w of b.wagons)
-    w.accepts = b.cargo.filter((c) => c.class === w.carries).map((c) => c.id);
+    w.accepts = b.cargo
+      .filter((c) => c.class === w.carries && (!w.only || w.only.includes(c.id)))
+      .map((c) => c.id);
   return b;
 }
 

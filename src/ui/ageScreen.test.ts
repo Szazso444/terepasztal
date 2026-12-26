@@ -3,7 +3,8 @@ import type { AgeSnapshot } from '../sim/ages';
 import { STR } from '../strings';
 import { ageNews } from './ageNews';
 import { AgeScreen } from './ageScreen';
-import { ageName, levelLine, newsLines } from './ageTooltip';
+import { ageName, fmtGoal, levelLine, newsLines } from './ageTooltip';
+import { servedGoal, serving } from '../testing/ageSnapshots';
 import { footerLayout } from './kit';
 
 // the buttons play a sound when clicked; the context that plays it is a browser's
@@ -40,15 +41,8 @@ class FakeEl {
   }
 }
 
-/** Chunks enough for the Diesel goal, no residents. */
-const DIESEL: AgeSnapshot = {
-  depots: 1,
-  population: 0,
-  earned: 0,
-  substations: 0,
-  wires: 0,
-  chunks: 17,
-};
+/** Residents enough for the Diesel goal and no more. */
+const DIESEL: AgeSnapshot = serving(1);
 
 describe('AgeScreen', () => {
   const economy = { tier: 0, ageReady: true };
@@ -84,9 +78,8 @@ describe('AgeScreen', () => {
     expect(primary().disabled).toBe(false);
     economy.tier = 2;
     screen.refresh();
-    // Nuclear is hidden: Magnetic is the age after Electric
-    expect(screen.title).toBe(ageName('magnetic'));
-    expect(primary().label).toBe(STR.ages.enter(ageName('magnetic')));
+    expect(screen.title).toBe(ageName('nuclear'));
+    expect(primary().label).toBe(STR.ages.enter(ageName('nuclear')));
   });
 
   it('leaves the age waiting on Later, as it does on Back from the screen it stands on', () => {
@@ -103,9 +96,9 @@ describe('AgeScreen', () => {
   it('shows the goals that were met and what the age brings', () => {
     screen.onOpen();
     const text = body();
-    // of the two alternatives, the one that carries the age
-    expect(text).toContain(STR.ages.goal.chunks);
-    expect(text).not.toContain(STR.ages.goal.population);
+    const { level, target } = servedGoal(1);
+    expect(text).toContain(STR.ages.served.name(level));
+    expect(text).toContain(`${fmtGoal('served', target)} / ${fmtGoal('served', target)}`);
     expect(text).toContain(STR.ages.screen.lead);
     const lines = newsLines(ageNews(1));
     expect(lines.length).toBeGreaterThan(0);
@@ -121,22 +114,18 @@ describe('AgeScreen', () => {
     expect(body()).toContain(levelLine(ageNews(2).level));
   });
 
-  it('offers no hidden age: after the last shown age nothing waits, from any tier', () => {
-    for (const tier of [3, 4, 5]) {
-      economy.tier = tier;
-      screen.onOpen();
-      const names = [ageName('nuclear'), ageName('hyper')];
-      expect(names).not.toContain(screen.title);
-    }
-    economy.tier = 4;
+  it('offers nothing after the last age: the game goes on in it', () => {
+    economy.tier = 5;
+    screen.onOpen();
     expect(screen.frameFooter().actions).toEqual([]);
   });
 
-  it('says how far the buildings rise in Magnetic, where it opens the levels of the hidden ages', () => {
-    economy.tier = 2;
+  it('offers the Hyper Age after Magnetic, and how far the buildings rise in it', () => {
+    economy.tier = 4;
     screen.onOpen();
-    expect(body()).toContain(levelLine(ageNews(4).level));
-    expect(ageNews(4).level).toBe(6);
+    expect(screen.title).toBe(ageName('hyper'));
+    expect(body()).toContain(levelLine(ageNews(5).level));
+    expect(ageNews(5).level).toBe(6);
   });
 
   it('puts the focus on its primary action, so Enter enters the age', () => {

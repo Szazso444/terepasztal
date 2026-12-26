@@ -143,6 +143,8 @@ export function withBridges(builder: Builder, track: readonly TrackPiece[]) {
     bare = (t: Tile) => inBounds(map, t.x, t.y) && !builder.platformAt(t.x, t.y),
     wet = (t: Tile) => bare(t) && terrainAt(map, t.x, t.y) === Terrain.Water;
   const needs = track.map((p) => {
+    // the tube stands on its own pylons
+    if (p.item.cls === 'hyperloop') return [];
     const tiles =
       p.item.kind === 'straight'
         ? [{ x: p.x, y: p.y }]

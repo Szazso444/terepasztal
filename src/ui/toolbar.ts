@@ -19,6 +19,7 @@ import {
   toolKey,
   typeLockAge,
   typeTip,
+  typesInGame,
   type Category,
   type CategoryId,
   type Tool,
@@ -262,7 +263,7 @@ export class Toolbar {
       const tier = this.tierProvider();
       const shown = this.bar.openGroup();
       row.append(this.arrow(-1));
-      for (const g of c.groups) {
+      for (const g of typesInGame(c) ?? []) {
         const lock = typeLockAge(c, g.id, tier);
         const b =
           lock === null

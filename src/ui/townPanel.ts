@@ -10,6 +10,8 @@ import { gameMode } from '../sim/gameMode';
 import type { AtlasRegistry } from '../engine/atlas';
 import { resMark } from './resIcon';
 import { balanceCells, townBalance, type BalanceRow } from './townRates';
+import { goodsList, townNeedsView, type NeedsView } from './needsView';
+import { needsBlock } from './needsBlock';
 
 /**
  * A town's weekly balance as rows under Makes, Uses and Net (the caller prints the title): a good's icon and name, what the town
@@ -53,6 +55,9 @@ export function balanceTable(
   return table;
 }
 
+/** How long the needs of the towns stand on the panel before they are counted again. */
+const NEEDS_MS = 500;
+
 /**
  * Left-hand list of towns, shown with the survey overview: colour, name, population, housing and
  * growth, how full its store is, its balance of what it makes and uses per good each week, and what
@@ -80,18 +85,19 @@ export class TownPanel {
     if (v) this.render(true);
   }
   /** Housing, growth and when the town builds next. */
-  private housingLines(t: Town): HTMLElement[] {
+  private housingLines(t: Town, needs: NeedsView | null): HTMLElement[] {
     const hs = this.houses?.townHousing(t);
     if (!hs || hs.capacity <= 0) return [];
     const T = STR.town;
     const out = [
       el('div', { class: 'sub', text: T.housing(hs.residents, hs.capacity, hs.building) }),
     ];
+    const short = needs?.rows.filter((r) => r.warn).map((r) => r.cargo) ?? [];
+    const still = short.length ? T.growthShort(goodsList(short)) : T.growthCapped;
     out.push(
       el('div', {
         class: 'sub',
-        text:
-          hs.growthPerDay > 0 ? T.growth(Math.round(hs.growthPerDay * 70) / 10) : T.growthCapped,
+        text: hs.growthPerDay > 0 ? T.growth(Math.round(hs.growthPerDay * 70) / 10) : still,
       }),
     );
     out.push(el('div', { class: 'sub', text: T.capacityHint }));
@@ -117,6 +123,11 @@ export class TownPanel {
     for (const [, n] of store.held()) fullest = Math.max(fullest, Math.floor(n));
     return { fullest, cap: store.cap('wood') };
   }
+  private needsAt = 0;
+  private needsSeen: (NeedsView | null)[] = [];
+  private needs(t: Town): NeedsView | null {
+    return this.houses && this.stores ? townNeedsView(this.houses, this.stores, t) : null;
+  }
   /** What the town makes and uses of each good in a week, the worst deficit first. */
   private balance(t: Town, m: ReturnType<TownRegistry['members']>): BalanceRow[] {
     return townBalance(this.towns.production(t, m), this.towns.consumption(t, m));
@@ -124,8 +135,15 @@ export class TownPanel {
   render(force = false) {
     if (this.root.style.display === 'none') return;
     const list = this.towns.towns;
+    // counted over every house for every town, so twice a second and not at every frame
+    const now = performance.now();
+    if (force || now >= this.needsAt || this.needsSeen.length !== list.length) {
+      this.needsAt = now + NEEDS_MS;
+      this.needsSeen = list.map((t) => this.needs(t));
+    }
+    const needs = this.needsSeen;
     const key = list
-      .map((t) => {
+      .map((t, i) => {
         const m = this.towns.members(t);
         const hs = this.houses?.townHousing(t);
         const hk = hs
@@ -137,7 +155,7 @@ export class TownPanel {
           .map((r) => `${r.id}${Math.round(r.made)}/${Math.round(r.used)}`)
           .join(',');
         const ck = this.council ? (councilLine(this.council, t) ?? '') : '';
-        return `${language()}:${ck}:${t.id}:${t.name}:${t.color}:${this.towns.population(t, m)}:${m.houses}:${m.warehouses}:${m.stations.length}:${m.buildings.length}:${hk}:${sk}:${bk}`;
+        return `${language()}:${ck}:${t.id}:${t.name}:${t.color}:${this.towns.population(t, m)}:${m.houses}:${m.warehouses}:${m.stations.length}:${m.buildings.length}:${hk}:${sk}:${bk}:${JSON.stringify(needs[i])}`;
       })
       .join('|');
     if (!force && key === this.lastKey) return;
@@ -148,8 +166,9 @@ export class TownPanel {
       b.append(el('div', { class: 'dim', text: STR.town.none }));
       return;
     }
-    for (const t of list) {
+    for (const [i, t] of list.entries()) {
       const m = this.towns.members(t);
+      const want = needs[i];
       const founded = this.towns.founded(t, m);
       const col = `#${TOWN_COLORS[t.color % TOWN_COLORS.length].toString(16).padStart(6, '0')}`;
       const card = el(
@@ -169,7 +188,10 @@ export class TownPanel {
             ? STR.town.summary(m.stations.length, m.buildings.length, m.houses)
             : STR.town.needs(m.houses === 0, m.warehouses === 0 && gameMode() !== 'easy'),
         }),
-        ...this.housingLines(t),
+        ...this.housingLines(t, want),
+        ...(want
+          ? [el('div', { class: 'sub', text: STR.needs.title }), needsBlock(want, this.atlas)]
+          : []),
         ...this.storeLines(t),
         el('div', { class: 'sub', text: STR.town.balance }),
         balanceTable(this.balance(t, m), this.atlas),

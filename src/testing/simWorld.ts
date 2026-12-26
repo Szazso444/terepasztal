@@ -16,8 +16,8 @@ import { setGameMode, type GameMode } from '../sim/gameMode';
 import { GameClock } from '../sim/time';
 import { Economy } from '../sim/economy';
 import { StoreRegistry } from '../sim/stores';
-import { Builder, type Decor } from '../sim/build';
-import { buildingDef, type Building } from '../sim/buildings';
+import { Builder, decorDef, type Decor } from '../sim/build';
+import { buildingDef, mayGivePower, type Building } from '../sim/buildings';
 import { type Station, resetStationIds } from '../sim/stations';
 import { resetTrainIds } from '../sim/trains';
 import { TownRegistry } from '../sim/towns';
@@ -174,6 +174,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
   const power = new PowerGrid(map);
   const catenary = new Catenary(map);
   builder.catenary = catenary;
+  houses.powered = (x, y) => power.isPowered(x, y) || catenary.inReach(x, y);
   const weather = new Weather(new Rng(seed ^ 0x77ea));
   inventory.seedStarter(0);
   const fleet = new Fleet(track, builder, map, inventory, economy);
@@ -202,7 +203,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
       return;
     }
     towns.refresh();
-    if (def.power || def.substation) rebuildPower();
+    if (mayGivePower(b.id) || def.substation) rebuildPower();
   };
   builder.onTrackChanged = (x, y) => {
     builder.refreshBridgeCapacity(x, y);
@@ -219,10 +220,11 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
     if (d.id === 'signal') fleet.signals.rebuild(builder.decor.values());
     houses.sync(d, removed);
     towns.refresh();
-    if (d.id === 'power_line') rebuildPower();
+    if (decorDef(d.id).power || decorDef(d.id).highVoltage) rebuildPower();
   };
 
   fleet.powered = (x, y) => catenary.isLive(x, y);
+  fleet.onGrid = (x, y) => power.isPowered(x, y);
   fleet.supplyAt = (x, y) => catenary.supplyAt(x, y);
   fleet.gridFactor = (x, y) => catenary.loadFactor(x, y);
   fleet.gridDraw = (x, y, u) => catenary.addDraw(x, y, u);

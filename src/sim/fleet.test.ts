@@ -25,6 +25,7 @@ import { Inventory } from '../gacha/inventory';
 import { locoDef, wagonDef } from '../gacha/items';
 import { sceneLengths } from '../testing/modelFixtures';
 import { STR } from '../strings';
+import { simWorld, station } from '../testing/simWorld';
 import { forAll, shrinkArray, shrinkInt } from '../testing/property';
 import { storeWith } from '../testing/storeFixtures';
 
@@ -332,6 +333,7 @@ const RECIPES: Record<string, (sc: Scene) => (() => void) | void> = {
     sc.t.schedule = program(sc, ahead(sc));
     go(sc);
     expect(sc.until(() => sc.t.state === 'noPower', 10)).toBe(true);
+    expect(sc.t.lastMessage).toBe('no power on this line');
     return () => {
       sc.w.fleet.powered = () => true;
       sc.w.fleet.supplyAt = () => 'catenary';
@@ -789,5 +791,60 @@ describe('Fleet tile speed factor', () => {
     const part = run(200, (x) => (x >= 20 ? 0.5 : 1));
     expect(part.pos).toBeLessThan(free.pos);
     expect(part.pos).toBeGreaterThan(slow.pos);
+  });
+});
+
+describe('a depot with a line out of each gate', () => {
+  /** A narrow depot with a lumber camp beyond one gate and a farm beyond the other. */
+  function two() {
+    const w = simWorld({ terrain: 'grass', size: 48 });
+    w.builder.free = true;
+    const depot = station(w, 'narrow_depot', 20, 20);
+    const xs = depot.gateTiles().map((g) => g.x);
+    const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
+    const narrow = { kind: 'straight', cls: 'narrow', cls2: 'narrow' } as const;
+    for (let i = 0; i <= 8; i++) {
+      w.builder.placeTrack(lo - i, 20, narrow, 1);
+      w.builder.placeTrack(hi + i, 20, narrow, 1);
+    }
+    const lumber = station(w, 'lumber', lo - 7, 19);
+    const farm = station(w, 'farm', hi + 7, 19);
+    w.builder.free = false;
+    for (const k of ['coal', 'water']) w.stores.selected!.add(k, 2000);
+    const send = () => {
+      const loco = w.inventory.add('mav490', 0);
+      const wagon = w.inventory.add('narrow_box', 0);
+      return w.fleet.create([loco.uid], [wagon.uid], [], undefined, 'schedule', depot.id);
+    };
+    return { w, depot, lumber, farm, send };
+  }
+
+  it('never puts both lines in one route, so a train is not left without a way', () => {
+    const { w, depot, lumber, farm, send } = two();
+    const lines = w.fleet.lines(depot);
+    expect(lines).toHaveLength(2);
+    for (const l of lines) expect(l.stops).not.toEqual(expect.arrayContaining([lumber, farm]));
+    const train = send();
+    if (typeof train === 'string') throw new Error(train);
+    for (let now = 0; now < 600; now += 0.1) {
+      for (const s of w.builder.stations) s.tick(0.1);
+      w.fleet.tick(0.1, now);
+      expect(train.state).not.toBe('noRoute');
+    }
+  });
+
+  it('sends the second train down the line that has none', () => {
+    const { send } = two();
+    const a = send();
+    const b = send();
+    if (typeof a === 'string' || typeof b === 'string') throw new Error('not sent');
+    const out = (t: typeof a) => t.schedule.map((s) => s.stationId).sort();
+    expect(out(a)).not.toEqual(out(b));
+  });
+
+  it('prefers the line with goods waiting', () => {
+    const { w, depot, farm } = two();
+    farm.tick(200);
+    expect(w.fleet.lines(depot)[0].stops).toContain(farm);
   });
 });

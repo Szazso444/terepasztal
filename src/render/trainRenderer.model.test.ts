@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Container, Graphics, Sprite, Texture, type Matrix } from 'pixi.js';
 import { CouplingSprites } from './couplingSprites';
-import { ENGINE_NIGHT_SHARE, NIGHT_SHARE, TrainRenderer } from './trainRenderer';
+import { ENGINE_NIGHT_SHARE, NIGHT_SHARE, CAB_LIGHT, TrainRenderer } from './trainRenderer';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
 import { spriteFacing } from './spriteFacing';
@@ -410,7 +410,8 @@ describe('TrainRenderer with a rendered model', () => {
     expect(lights).toHaveLength(2);
     for (const l of lights) {
       expect(lit.keyOf(l)).toContain('_lit_f');
-      expect(l.tint).toBe(0xffffff);
+      // the night leaves them alone: a cab is dimmer than a coach, at any hour
+      expect(l.tint).toBe(lit.keyOf(l)?.startsWith('rolling/loco_') ? CAB_LIGHT : 0xffffff);
       expect(l.alpha).toBeCloseTo(0.9, 6);
       expect(l.blendMode).toBe('add');
     }

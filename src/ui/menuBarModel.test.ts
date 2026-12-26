@@ -44,6 +44,7 @@ const EVERY_ACTION: Record<MenuAction, true> = {
   contractSettings: true,
   market: true,
   crafting: true,
+  research: true,
   cheat: true,
   overview: true,
   weather: true,
@@ -83,6 +84,7 @@ describe('the menu bar in a game', () => {
       'contractSettings',
       'market',
       'crafting',
+      'research',
       'cheat',
     ]);
     expect(items('play', 'view')).toEqual(['overview', 'weather', 'dayNight', 'advisor', 'goal']);
@@ -181,6 +183,7 @@ describe('the keys the rows show', () => {
     contracts: 'contracts',
     market: 'market',
     crafting: 'crafting',
+    research: 'research',
     overview: 'overview',
   };
   const shown = MENU_BAR.flatMap((e) => e.items).filter((i) => i.key);
@@ -223,6 +226,7 @@ describe('the menu bar in the level editor', () => {
         'goal',
         'market',
         'notifications',
+        'research',
         'roster',
         'save',
         'savedGames',

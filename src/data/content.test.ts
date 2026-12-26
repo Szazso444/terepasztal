@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAST_SHIPPED } from './pastShipped';
 import { forAll } from '../testing/property';
+import { craftPool } from '../gacha/crafting';
+import { locoDef, wagonDef } from '../gacha/items';
+import { ageDef, SHOWN_AGES } from '../sim/ages';
+import { CLASS_LINE, classOf } from '../sim/compat';
+import { BUILDABLE_CLASSES, lineAge } from '../world/track';
 import type {
   ContentBundle,
   ContentKey,
@@ -124,14 +129,21 @@ const PAST = {
   houses: () => clone(PRE_92_HOUSES),
   stations: () => {
     const defs = clone(shipped.DEFAULT_CONTENT.stations.defs).filter(
-      (d) => d.id !== 'maglev_depot' && d.id !== 'harbour',
+      (d) => !['maglev_depot', 'tube_terminal', 'harbour', 'uranium_mine'].includes(d.id),
     );
     // before stations had doors (#406), and before one could cover tiles by a span of its own
     // (the Town Hall and the warehouse, 2026-10-27)
+    // and before the goods of the later ages
+    const later = ['goods', 'electronics', 'plastics', 'luxury', 'uranium', 'fuel_rod'];
     for (const d of defs) {
       delete d.doors;
       delete d.span;
+      d.accepts = d.accepts.filter((c) => !later.includes(c));
+      // before food and passengers had a pace of their own (the train-building balance)
+      delete d.staple;
     }
+    // the quarry before the train-building balance
+    defs.find((d) => d.id === 'quarry')!.cost.wood = 40;
     // the pump before it had ground rules of its own (#320)
     const pump = defs.find((d) => d.id === 'pump')!;
     delete pump.standOn;
@@ -143,14 +155,30 @@ const PAST = {
     return { levels: clone(PRE_92_STATION_LEVELS) as unknown as StationLevels, defs };
   },
   buildings: () => {
-    const list = clone(shipped.DEFAULT_CONTENT.buildings);
+    // before the works of the later goods and the recipe switches (2026-10-27), and the Laboratory
+    const later = ['workshop', 'electronics_works', 'plastics_works', 'luxury_works', 'laboratory'];
+    later.push('fuel_works', 'reactor');
+    const list = clone(shipped.DEFAULT_CONTENT.buildings).filter((b) => !later.includes(b.id));
+    for (const b of list) delete b.switches;
     // before works had doors (#406), and before they could cover more than a tile (#525)
     for (const b of list) {
       delete b.doors;
       delete b.span;
     }
+    // before the train-building balance: slower works and a dearer grinder
+    list.find((b) => b.id === 'kiln')!.perWeek = 40;
+    list.find((b) => b.id === 'kiln')!.recipe.in = { wood: 2 };
+    list.find((b) => b.id === 'colliery')!.perWeek = 40;
+    list.find((b) => b.id === 'ironworks')!.perWeek = 30;
+    list.find((b) => b.id === 'ironworks')!.recipe.out = { iron: 2 };
+    const grinder = list.find((b) => b.id === 'grinder')!;
+    grinder.perWeek = 20;
+    grinder.recipe = { in: { stone: 10 }, out: { iron: 1 } };
     // the Battery was the Substation
-    list.find((b) => b.id === 'substation')!.name = 'Substation';
+    const battery = list.find((b) => b.id === 'substation')!;
+    battery.name = 'Substation';
+    battery.flavor =
+      'Taps the pole grid and feeds the wires within six tiles. Too many trains under one and they all slow together.';
     delete list.find((b) => b.id === 'kiln')!.lastTier;
     // the wooden bridge before it carried no Trunk Line
     delete list.find((b) => b.id === 'bridge_wood')!.bridge!.maxLine;
@@ -280,6 +308,10 @@ describe('validateContent', () => {
       (b) => (b.stations.levels.capacity = b.stations.levels.capacity.slice(0, -1)),
       (b) => ((b.buildings[0] as unknown as Table).recipe = null),
       (b) => ((b.buildings[0].recipe as unknown as Table).in = 'coal'),
+      (b) => ((b.buildings[0] as unknown as Table).simpleRecipe = { in: {} }),
+      (b) => ((b.buildings[0] as unknown as Table).switches = [null]),
+      (b) => (b.buildings[0].switches = [{ id: 'x', fromLevel: 0, in: {}, out: {} }]),
+      (b) => (b.buildings[0].switches = [{ id: 'x', fromLevel: 1, in: {}, out: { gold: 1 } }]),
       (b) => ((b.track as unknown as Table).pieces = null),
       (b) => ((b.track.pieces as unknown as Table)[Object.keys(b.track.pieces)[0]] = null),
       (b) => ((b.contracts as unknown as Table).templates = null),
@@ -1215,5 +1247,46 @@ describe('landmarks', () => {
     );
     expect(Object.keys(files).length).toBeGreaterThan(10);
     expect(named).toEqual([]);
+  });
+});
+
+describe('the rolling stock of each age', () => {
+  const later = SHOWN_AGES.filter((age) => age > 0);
+  const wagonsOf = (age: number) => craftPool('wagon', age).map(wagonDef);
+  /** what a wagon hauls for money; one that only serves the train counts as none */
+  const hauls = (age: number) =>
+    new Set(
+      wagonsOf(age)
+        .filter((w) => w.capacity > 0)
+        .map((w) => (w.carries === 'bulk' || w.carries === 'mineral' ? 'freight' : w.carries)),
+    );
+  /** the known gaps: the Nuclear Age builds freight wagons only, and nothing on the guideway
+   * carries liquids */
+  const missing: Record<string, string[]> = {
+    nuclear: ['liquid', 'people'],
+    magnetic: ['liquid'],
+    hyper: ['liquid'],
+  };
+
+  it('offers a freight, a liquid and a passenger wagon from the Diesel Age on', () => {
+    for (const age of later) {
+      const { id } = ageDef(age);
+      const gap = (['freight', 'liquid', 'people'] as const).filter(
+        (kind) => !hauls(age).has(kind),
+      );
+      expect(gap, id).toEqual(missing[id] ?? []);
+    }
+  });
+
+  it('offers an engine and a wagon of the class of every line the age opens', () => {
+    for (const age of later) {
+      const engines = craftPool('loco', age).map((id) => classOf(locoDef(id)));
+      const wagons = wagonsOf(age).map((w) => classOf(w));
+      for (const line of BUILDABLE_CLASSES.filter((c) => lineAge(c) === age)) {
+        const own = (tc: ReturnType<typeof classOf>) => CLASS_LINE[tc] === line;
+        expect(engines.some(own), `${line} engine`).toBe(true);
+        expect(wagons.some(own), `${line} wagon`).toBe(true);
+      }
+    }
   });
 });

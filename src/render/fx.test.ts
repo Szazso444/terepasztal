@@ -1,11 +1,31 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Container, Sprite, Texture, type Graphics, type Polygon } from 'pixi.js';
+import {
+  Container,
+  Rectangle,
+  Sprite,
+  Texture,
+  TextureSource,
+  type Graphics,
+  type Polygon,
+} from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
-import { tileToWorld } from '../engine/iso';
+import { depthKey, Dir, tileToWorld } from '../engine/iso';
 import { Rng } from '../engine/rng';
-import type { Station } from '../sim/stations';
+import { Station, STATION_DEFS, stationSpan, type StationDef } from '../sim/stations';
 import type { Train } from '../sim/trains';
-import { DayNight, Fog, Glows, GroundLights, insideAt, Smoke, surfaceVersions } from './fx';
+import { lineDepth } from './lineDepth';
+import {
+  BEAM,
+  DayNight,
+  Fog,
+  Glows,
+  GroundLights,
+  insideAt,
+  lanternDoor,
+  Smoke,
+  surfaceVersions,
+} from './fx';
+import { Slices } from './slices';
 
 const ATLAS = {
   get: () => ({ texture: Texture.EMPTY, anchorX: 0.5, anchorY: 0.5 }),
@@ -237,6 +257,12 @@ function engine(def: object) {
     vehiclePoses: [{ segments: [{ part: 'body', x: 5, y: 5, angle: 0, mirror: false }] }],
   } as unknown as Train;
 }
+/** A station of `def` with its corner at (10, 20), turned to `rot`. */
+function stationOf(def: StationDef, rot: number) {
+  const st = new Station(def.id, 10, 20, 'Halt', 1);
+  st.rot = rot;
+  return st;
+}
 const RAIL_LIFT = (x: number, y: number) => -(x + y);
 
 describe('Glows', () => {
@@ -248,10 +274,121 @@ describe('Glows', () => {
       1,
     );
     const w = tileToWorld(5.5, 4.9);
-    expect(layer.children).toHaveLength(1);
+    // the lamp, the beam it throws on the rails ahead in four lengths, and the cone between the two
+    expect(layer.children).toHaveLength(6);
+    const cone = layer.children[5],
+      mouth = cone.toGlobal({ x: 0, y: 0 });
+    expect(mouth.x).toBeCloseTo(layer.children[0].x, 4);
+    expect(mouth.y).toBeCloseTo(layer.children[0].y, 4);
     expect(layer.children[0].x).toBe(Math.round(w.x));
     expect(layer.children[0].y).toBe(Math.round(w.y - 6 - 10.4));
-    expect(layer.children[0].scale.x).toBe(0.6);
+    // a disc of 64 texels, 6 world px across
+    expect(layer.children[0].scale.x).toBe(6 / 64);
+    // from the nose, on the rail there, half a tile ahead of an engine without a measured length
+    const beam = layer.children[1],
+      nose = tileToWorld(5.5, 5);
+    expect(beam.x).toBeCloseTo(nose.x, 6);
+    expect(beam.y).toBeCloseTo(nose.y - 10.5, 6);
+    // and it reaches its length along the heading
+    const end = layer.children[4].toGlobal({ x: 32, y: 0 }),
+      far = tileToWorld(5.5 + BEAM.long, 5);
+    expect(end.x).toBeCloseTo(far.x, 4);
+    expect(end.y).toBeCloseTo(far.y - 10.5 - BEAM.long, 4);
+  });
+
+  it('hides them with the train behind what stands before it, and lays the beam under both', () => {
+    const layer = new Container();
+    new Glows(ATLAS, layer, (x, y) => ({ x, y })).update([], [engine({})], 1);
+    const [lamp, ...rest] = layer.children,
+      cone = rest.pop()!;
+    // over the engine's body, under a house on the next tile towards the camera
+    expect(lamp.zIndex).toBeGreaterThan(depthKey(5.36, 5, 15));
+    expect(lamp.zIndex).toBeLessThan(depthKey(5, 6, 20));
+    expect(cone.zIndex).toBeGreaterThan(lamp.zIndex);
+    rest.forEach((part, k) => {
+      const x = 5.5 + (BEAM.long * (k + 1)) / 4;
+      // over a line high over the ground there, under all that stands on its tile
+      expect(part.zIndex).toBeGreaterThan(lineDepth(Math.round(x), 5) + 1);
+      expect(part.zIndex).toBeLessThan(depthKey(Math.round(x), 5, -60));
+    });
+    // the night's colour over the layer leaves lights as they are
+    expect(layer.children.every((c) => c.label === 'emissive')).toBe(true);
+  });
+
+  it("hangs a station's lantern over the door that shows, never on its roof", () => {
+    for (const def of STATION_DEFS.filter((d) => !d.depot))
+      for (let rot = 0; rot < 4; rot++) {
+        const st = stationOf(def, rot),
+          layer = new Container();
+        new Glows(ATLAS, layer, tileToWorld).update([st], [], 1);
+        const what = `${def.id} turned ${rot}`,
+          door = lanternDoor(st),
+          [lantern] = layer.children;
+        // the harbour turned to the far side shows no door, and its jetty has lamps of its own
+        if (!door) {
+          expect(what).toBe('harbour turned 2');
+          expect(layer.children).toHaveLength(0);
+          continue;
+        }
+        expect([Dir.E, Dir.S], what).toContain(door.side);
+        // outside the footprint, on the screen between the door's tile and the one before it
+        const a = tileToWorld(door.tile.x, door.tile.y),
+          b = tileToWorld(door.reach.x, door.reach.y);
+        expect((lantern.x - a.x) / (b.x - a.x), what).toBeGreaterThan(0.5);
+        expect((lantern.x - a.x) / (b.x - a.x), what).toBeLessThan(0.7);
+      }
+  });
+
+  it("lays each part of a station's lantern over the wall behind it, under what stands before", () => {
+    const glow = new Texture({
+        source: new TextureSource({ width: 256, height: 256 }),
+        frame: new Rectangle(0, 0, 128, 128),
+        orig: new Rectangle(0, 0, 64, 64),
+      }),
+      wall = new Texture({
+        source: new TextureSource({ width: 512, height: 512 }),
+        frame: new Rectangle(0, 0, 400, 200),
+        orig: new Rectangle(0, 0, 400, 200),
+      }),
+      atlas = {
+        get: () => ({ texture: glow, anchorX: 0.5, anchorY: 0.5 }),
+      } as unknown as AtlasRegistry;
+    for (const def of STATION_DEFS.filter((d) => !d.depot))
+      for (let rot = 0; rot < 4; rot++) {
+        const st = stationOf(def, rot),
+          door = lanternDoor(st);
+        if (!door) continue;
+        const layer = new Container(),
+          slices = new Slices(layer),
+          { w, h } = stationSpan(def, rot),
+          house = layer.addChild(new Sprite(wall)),
+          front = tileToWorld(st.x + w - 1, st.y + h - 1);
+        house.anchor.set(0.5, 1);
+        house.position.set(front.x, front.y + 16);
+        house.zIndex = depthKey(st.x + w - 1, st.y + h - 1, 20);
+        slices.set(house, { x0: st.x, y0: st.y, x1: st.x + w, y1: st.y + h });
+        new Glows(atlas, layer, tileToWorld).update([st], [], 1);
+        slices.follow();
+        const lantern = layer.children.find((c) => c !== house && c.blendMode === 'add') as Sprite,
+          drawn = (s: Sprite) => (slices.of(s).length ? slices.of(s) : [s]),
+          // the part of a picture in one column of the screen
+          partAt = (s: Sprite, x: number) =>
+            drawn(s).find((p) => p.getBounds().minX <= x && p.getBounds().maxX > x)!,
+          what = `${def.id} turned ${rot}`;
+        for (const x of [lantern.x - 20, lantern.x, lantern.x + 20])
+          expect(partAt(lantern, x).zIndex, what).toBeGreaterThan(partAt(house, x).zIndex);
+        expect(partAt(lantern, lantern.x).zIndex, what).toBeLessThan(
+          depthKey(door.reach.x, door.reach.y, -60),
+        );
+      }
+  });
+
+  it('gives a depot no lantern', () => {
+    for (const def of STATION_DEFS.filter((d) => d.depot)) {
+      const layer = new Container();
+      new Glows(ATLAS, layer, tileToWorld).update([stationOf(def, 0)], [], 1);
+      expect(layer.children, def.id).toHaveLength(0);
+    }
   });
 
   it("keeps any other engine's lamp ahead of its middle, level without a rail height", () => {
@@ -260,7 +397,7 @@ describe('Glows', () => {
     const w = tileToWorld(5.36, 5);
     expect(layer.children[0].x).toBe(Math.round(w.x));
     expect(layer.children[0].y).toBe(Math.round(w.y) - 8);
-    expect(layer.children[0].scale.x).toBe(1);
+    expect(layer.children[0].scale.x).toBe((1.5 * 6) / 64);
   });
 });
 
@@ -307,6 +444,15 @@ describe('Smoke', () => {
     const w = tileToWorld(5.5, 5);
     expect(layer.children[0].x).toBeCloseTo(w.x, 0);
     expect(layer.children[0].y).toBeCloseTo(w.y - 20 - 10.5, 0);
+  });
+
+  it('stands over its train and behind what stands before it', () => {
+    const layer = new Container();
+    puff(new Smoke(ATLAS, layer), engine({}));
+    const z = layer.children[0].zIndex;
+    expect(z).toBeGreaterThan(depthKey(5.24, 5, 15));
+    expect(z).toBeLessThan(depthKey(5.24, 6, 15));
+    expect(layer.children[0].label).toBe('emissive');
   });
 
   it('drifts downwind, and a diesel leaves a thinner puff than steam', () => {

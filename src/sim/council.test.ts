@@ -20,7 +20,8 @@ import { Terrain } from '../world/tiles';
 import type { Town } from './towns';
 import type { Store } from './stores';
 
-beforeEach(() => Object.assign(rules, DEFAULT_RULES));
+// the needs of houses have their own tests (needs.test.ts): off here
+beforeEach(() => Object.assign(rules, DEFAULT_RULES, { needsMul: 0 }));
 
 const PLAY: StepContext = { mode: 'play', weather: false };
 const GOODS = ['wood', 'stone', 'iron'] as const;
@@ -276,6 +277,43 @@ describe('a council at work', () => {
       expect(400).toBeGreaterThanOrEqual(places * rules.wheatPerCrew * FOOD_WEEKS);
     });
     expect(homes).toBeGreaterThan(3);
+  });
+
+  it('builds no new home while people go without a need, and says which', () => {
+    rules.needsMul = 1;
+    const s = scene();
+    govern(s, 1);
+    s.store.amounts.set('coal', 0);
+    run(s, 100, 1200, () => s.store.amounts.set('coal', 0));
+    expect(s.w.council.report(s.town).decision).toEqual({ state: 'short', good: 'coal' });
+    s.store.amounts.set('coal', 1200);
+    run(s, 40, 1200);
+    expect(s.w.council.report(s.town).decision.state).not.toBe('short');
+  });
+
+  it('raises no house whose people would go without at once, and says for want of what', () => {
+    rules.needsMul = 1;
+    const s = scene({ houses: 12 });
+    s.w.economy.setAge(2);
+    govern(s, 1);
+    const top = () => Math.max(...houseList(s.w).map((h) => h.level));
+    const keep = (goods: number) => () => {
+      for (const id of [...GOODS, 'coal']) s.store.amounts.set(id, 1200);
+      s.store.amounts.set('goods', goods);
+      for (const h of houseList(s.w)) if (h.progress >= 1) h.residents = s.w.houses.capacity(h);
+    };
+    keep(0)();
+    run(s, 24 * 10, 1200, keep(0));
+    expect(top()).toBe(1);
+    // goods come: homes rise to level 2, and stop there while no current reaches them
+    run(s, 24 * 20, 1200, keep(1200));
+    expect(top()).toBe(2);
+    expect(s.w.houses.needs.shortTowns()).toEqual([]);
+    const second = houseList(s.w).find((h) => h.level === 2)!;
+    expect(s.w.houses.needs.missingFor(second, 3)).toBe('power');
+    s.w.houses.powered = () => true;
+    s.w.stores.grid.amounts.set('power', 1200);
+    expect(s.w.houses.needs.missingFor(second, 3)).toBeNull();
   });
 
   it('keeps every new house clear of track, buildings and doors, and closes no way', () => {

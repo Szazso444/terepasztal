@@ -4,6 +4,7 @@ import { ageIconSvg, withAgeIcons } from './ageIcon';
 import { el } from './dom';
 import { vehicleArt } from './economyParts';
 import { lineIcon, spriteSlot } from './kit';
+import { linkGuide } from './richLinks';
 import { vehicleLabels } from './labels';
 import {
   ttDim,
@@ -70,6 +71,12 @@ function renderBlock(b: Exclude<Block, { kind: 'picture' }>, atlas: AtlasRegistr
       if (b.tone) line.classList.add(`tt-${b.tone}`);
       return line;
     }
+    case 'action': {
+      const press = el('button', { type: 'button', class: 'btn small tt-action' });
+      press.append(...renderParts(b.parts, atlas));
+      press.addEventListener('click', b.run);
+      return press;
+    }
     case 'dim':
       return ttDim(...renderParts(b.parts, atlas));
     case 'hint':
@@ -98,15 +105,26 @@ export function renderParts(parts: Parts, atlas: AtlasRegistry, named = false): 
   return parts.map((p) => renderInline(p, atlas, named));
 }
 
+/** A resource's picture inside a tooltip opens that resource's own tooltip. */
+function linked(id: string, node: HTMLElement, atlas: AtlasRegistry): HTMLElement {
+  const guide = linkGuide();
+  if (!guide?.knows(id)) return node;
+  const out = ttTerm(node, () => renderTip(guide.res(id) ?? [], atlas));
+  out.classList.add('res-link');
+  return out;
+}
+
 function renderInline(p: Inline, atlas: AtlasRegistry, named: boolean): Node | string {
   if (typeof p === 'string') {
     const parts = withAgeIcons(p);
     return parts.length === 1 ? parts[0] : el('span', {}, ...parts);
   }
   if ('num' in p) return ttNum(p.num);
-  if ('res' in p) return named ? ttRes(atlas, p.res, p.name) : ttIcon(atlas, p.res, p.name);
+  if ('res' in p)
+    return linked(p.res, named ? ttRes(atlas, p.res, p.name) : ttIcon(atlas, p.res, p.name), atlas);
   // an icon that reads as no words of its own is a picture beside them: it needs no name
-  if ('icon' in p) return p.word === '' ? ttIcon(atlas, p.icon, '') : ttIcon(atlas, p.icon);
+  if ('icon' in p)
+    return p.word === '' ? ttIcon(atlas, p.icon, '') : linked(p.icon, ttIcon(atlas, p.icon), atlas);
   if ('glyph' in p) return lineIcon(p.glyph);
   if ('dim' in p) return ttQuiet(p.dim);
   return ttTerm(p.term, () => renderTip(p.tip(), atlas));

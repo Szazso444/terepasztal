@@ -6946,5 +6946,119 @@
         "y": 0
       }
     ]
+  },
+  "straight_hyperloop:0": {
+    "links": [[0, 2]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "straight_hyperloop:1": {
+    "links": [[1, 3]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_hyperloop_narrow:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_hyperloop_narrow:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_hyperloop_branch:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_hyperloop_branch:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_hyperloop_main:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_hyperloop_main:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_hyperloop_trunk:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_hyperloop_trunk:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
   }
 }

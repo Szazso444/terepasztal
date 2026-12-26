@@ -2,6 +2,7 @@ import type { AtlasRegistry } from '../engine/atlas';
 import type { BogieStyle, LocoDef, WagonDef } from '../data/content';
 import { cargoClass } from '../sim/cargo';
 import type { BogieKind, PartKind } from '../sim/body';
+import type { RGB } from './palette';
 
 /** Narrow-gauge stock is drawn narrower, on rails half as far apart: its frames carry `_n`. */
 function gaugeTag(def: { gauge?: string }) {
@@ -108,12 +109,16 @@ export function structureFrame(
   if (!atlas.has(turned)) return key;
   return atlas.painted?.(key) && !atlas.painted(turned) ? key : turned;
 }
+/** How many different piles of crates there are, for the loads laid along a flat wagon. */
+export const CRATE_PILES = 3;
 /**
  * The cargo overlay frame; narrow wagons have their own, smaller heaps and crates, and a wagon `own`
- * with a deep body a heap made to its opening (`LoadFit.own`).
+ * with a deep body a heap made to its opening (`LoadFit.own`). `pile` counts the loads along a wagon
+ * (any whole number from 0): crates lie in `CRATE_PILES` different piles, everything else in one.
  */
-export function loadFrame(kind: string, facing: number, narrow: boolean, own?: string) {
-  return `rolling/load_${kind}${narrow ? '_n' : ''}${own ? `_${own}` : ''}_f${facing}`;
+export function loadFrame(kind: string, facing: number, narrow: boolean, own?: string, pile = 0) {
+  const n = kind === 'crates' && !narrow && !own ? pile % CRATE_PILES : 0;
+  return `rolling/load_${kind}${narrow ? '_n' : ''}${own ? `_${own}` : ''}${n ? `_${n + 1}` : ''}_f${facing}`;
 }
 /** What lies on an open wagon. */
 export type LoadKind = 'heap' | 'logs' | 'bales' | 'crates' | 'none';
@@ -129,4 +134,16 @@ export function loadKind(def: WagonDef, cargo?: string | null): LoadKind {
   if (cls === 'mineral') return 'heap';
   if (cargo === 'wheat') return 'bales';
   return !cargo || cargo === 'wood' ? 'logs' : 'crates';
+}
+/** How much of its cargo's colour a pile of crates takes on. */
+const CRATE_TINT = 0.25;
+/**
+ * The tint of a load with a cargo of colour `col`. Heaps, logs and bales are drawn in grey and take the
+ * whole colour, as do the narrow crates; the goods of the regular wagons have colours of their own,
+ * which the full one would turn into a single brown.
+ */
+export function loadTint(kind: string, narrow: boolean, col: RGB): RGB {
+  if (kind !== 'crates' || narrow) return col;
+  const part = (v: number) => Math.round(255 - (255 - v) * CRATE_TINT);
+  return [part(col[0]), part(col[1]), part(col[2])];
 }

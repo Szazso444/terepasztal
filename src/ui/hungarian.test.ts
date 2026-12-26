@@ -332,6 +332,11 @@ describe('a game in Hungarian', () => {
     expect(noteText(en.trainNote.noPlatform('Narrow Depot'))).toBe(
       'Keskeny pályaudvar: nincs peronvágány',
     );
+    expect(noteText(en.trainNote.lineBars('Branch Line'))).toBe(
+      STR.trainNote.lineBars(STR.toolbar.trackClass.branch),
+    );
+    expect(noteText(en.trainNote.lineBars('Branch Line'))).toContain('Mellékvonal');
+    expect(noteText(en.trainNote.bridgeBars(50))).toBe(STR.trainNote.bridgeBars(50));
     // a name no station holds, or one the player gave, is printed as it stands
     expect(noteText(en.trainNote.noPlatform('Grand Central Station'))).toBe(
       'Grand Central Station: nincs peronvágány',
@@ -480,6 +485,7 @@ const SAME_IN_BOTH = [
   'FPS',
   'G',
   'K',
+  'L',
   'M',
   'OK',
   'PageDown',

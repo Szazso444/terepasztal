@@ -200,6 +200,11 @@ export const POT_GROUPS = [
   { keys: names(...levels('power_plant')), work: true, stack: true, at: [[521, 27]] },
   { keys: names(...levels('ironworks')), work: true, stack: true, at: [[75, 15]] },
   { keys: names(...levels('diesel_refinery')), work: true, stack: true, at: [[182, 90]] },
+  // the Workshop: its chimney, but seen from behind (r2), where it stands before the roof: its top
+  // does not rise out of the outline there, so it is not in the pixels to be found
+  { keys: modelFrames('workshop-r0'), work: true, stack: true, at: [[235, 20]] },
+  { keys: modelFrames('workshop-r1'), work: true, stack: true, at: [[413, 24]] },
+  { keys: modelFrames('workshop-r3'), work: true, stack: true, at: [[62, 20]] },
   // the harbour: the smokery's chimney, in each of its four views
   { keys: modelFrames('harbour-r0'), work: true, stack: true, at: [[126, 17]] },
   { keys: modelFrames('harbour-r1'), work: true, stack: true, at: [[293, 18]] },

@@ -91,10 +91,18 @@ export interface Rules {
   /** multiplies every landmark's roll band and the site-led chance; 0 places none */
   landmarkChance: number;
   wheatPerCrew: number;
+  /** multiplies every need of the houses but food (`src/sim/needs.ts`); 0 turns the needs off */
+  needsMul: number;
   /** units of each good a town's store holds before any warehouse */
   townStoreCap: number;
   /** tiles round a store within which building draws on it (Chebyshev) */
   buildReach: number;
+  /**
+   * Normal: a works with no town in reach that stands within this many tiles of a depot, nearer it
+   * than any warehouse, runs from the global stock and puts its output there
+   * (`StoreRegistry.worksSupplier`); 0 is off
+   */
+  depotWorksReach: number;
   /** units of material a construction site takes in a day (Hard; `deliverToSite`) */
   siteRate: number;
   /**
@@ -156,6 +164,8 @@ export interface Rules {
   startSuppliesMul: number;
   /** multiplies what every age asks of the player to be ready (residents, chunks, money earned ...) */
   ageGoalMul: number;
+  /** multiplies the goods every research card asks for */
+  researchCostMul: number;
   powerCap: number;
   /** price of the first ring of chunks around the start; each ring further multiplies it */
   chunkCost: number;
@@ -188,7 +198,7 @@ export const DEFAULT_RULES: Rules = {
   buildCostMul: 1,
   upgradeTimeMul: 1,
   refundRate: 0.5,
-  runningCostMul: 1,
+  runningCostMul: 0.25,
   spotPriceMul: 1,
   shortPriceRise: 0.002,
   shortPriceMax: 5,
@@ -232,14 +242,16 @@ export const DEFAULT_RULES: Rules = {
   forestDensity: 0.56,
   landmarkChance: 1,
   wheatPerCrew: 1,
+  needsMul: 1,
   townStoreCap: 300,
   buildReach: 24,
+  depotWorksReach: 8,
   siteRate: 40,
   fuelReach: 8,
   warehouseCap: 1000,
   depotCap: 3000,
   easyStockCap: 100000,
-  repeatCostStep: 0.2,
+  repeatCostStep: 0.1,
   trackCostScale: 1,
   trackWearMul: 1,
   trackHpNarrow: 600,
@@ -263,9 +275,10 @@ export const DEFAULT_RULES: Rules = {
   trackYieldSeconds: 5,
   trackHandRepairMul: 2,
   inCabCost: 6000,
-  startingResourceScale: 3,
+  startingResourceScale: 2.5,
   startSuppliesMul: 1,
   ageGoalMul: 1,
+  researchCostMul: 1,
   powerCap: 100,
   chunkCost: 12000,
   chunkCostMul: 1.6,
@@ -293,6 +306,7 @@ export const DEFAULT_RULES: Rules = {
  * | start coal and water | x2 | | |
  * | age goals | x0.7 | | x1.3 |
  * | first-ring chunk price | 9,000 | 12,000 | 16,000 |
+ * | house needs beyond food | x0.75 | x1 | x1.25 |
  */
 export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
   easy: {
@@ -304,10 +318,11 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
     eventLossMul: 0,
     trackWearMul: 0.5,
     trackRepairPrice: 0.2,
-    runningCostMul: 0.7,
+    runningCostMul: 0.175,
     startSuppliesMul: 2,
     ageGoalMul: 0.7,
     chunkCost: 9000,
+    needsMul: 0.75,
   },
   normal: {},
   hard: {
@@ -320,9 +335,10 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
     eventFailFine: 600,
     trackWearMul: 1.5,
     trackRepairPrice: 0.6,
-    runningCostMul: 1.2,
+    runningCostMul: 0.3,
     ageGoalMul: 1.3,
     chunkCost: 16000,
+    needsMul: 1.25,
   },
 };
 
@@ -360,7 +376,7 @@ export const RULE_META: RuleMeta[] = [
     hint: 'game time an upgrade keeps a building closed; 0 = every upgrade is instant',
   },
   { key: 'refundRate', label: 'Refund rate', group: 'Economy', min: 0, max: 1, step: 0.05 },
-  { key: 'runningCostMul', label: 'Fuel use x', group: 'Economy', min: 0, max: 5, step: 0.1 },
+  { key: 'runningCostMul', label: 'Fuel use x', group: 'Economy', min: 0, max: 5, step: 0.005 },
   {
     key: 'wheatPerCrew',
     label: 'Food per person per week',
@@ -368,6 +384,15 @@ export const RULE_META: RuleMeta[] = [
     min: 0,
     max: 5,
     step: 0.1,
+  },
+  {
+    key: 'needsMul',
+    label: 'Needs of the houses x',
+    group: 'Economy',
+    min: 0,
+    max: 3,
+    step: 0.05,
+    hint: 'what residents use beyond food; 0 turns it off',
   },
   {
     key: 'townStoreCap',
@@ -394,6 +419,15 @@ export const RULE_META: RuleMeta[] = [
     max: 400,
     step: 1,
     hint: 'units of material, on Hard',
+  },
+  {
+    key: 'depotWorksReach',
+    label: 'Works beside a depot use the stock within',
+    group: 'Economy',
+    min: 0,
+    max: 50,
+    step: 1,
+    hint: 'Normal mode, tiles from a depot; 0 = off',
   },
   {
     key: 'fuelReach',
@@ -477,6 +511,15 @@ export const RULE_META: RuleMeta[] = [
     max: 3,
     step: 0.05,
     hint: 'what each age asks to be ready, times this; 1 = the goals as listed',
+  },
+  {
+    key: 'researchCostMul',
+    label: 'Research goods x',
+    group: 'Economy',
+    min: 0.25,
+    max: 4,
+    step: 0.05,
+    hint: 'the goods a research card asks for, times this; a card already at work keeps its amount',
   },
   {
     key: 'chunkCost',
@@ -710,12 +753,12 @@ export const RULE_META: RuleMeta[] = [
   },
   {
     key: 'firstTrainWaitSeconds',
-    label: 'First train waits (game s)',
+    label: 'New train waits (game s)',
     group: 'Trains & stations',
     min: 10,
     max: 240,
     step: 10,
-    hint: 'how long the first train of a new game waits for full wagons at a stop before it leaves on what it has; 240 is a whole day',
+    hint: 'how long a train sent out on an automatic route waits for full wagons at a stop before it leaves on what it has (its first round: 45 at most); 240 is a whole day',
   },
   {
     key: 'loadRateMul',
@@ -1310,6 +1353,24 @@ export function deleteRulePreset(name: string): boolean {
 }
 export function daySeconds() {
   return rules.daySeconds;
+}
+
+/**
+ * What "Fuel use x" leaves of an engine's own coal, water and oil tanks: they shrink with the burn,
+ * so that a new engine does not wait for a tankful it will never need. A save at 1 keeps its tanks.
+ */
+export function tankMul(): number {
+  const use = rules.runningCostMul;
+  return use > 0 ? Math.min(1, Math.max(0.1, use * 1.6)) : 1;
+}
+/** An engine's tank as it stands in a game: the content's figure times `tankMul`. */
+export function tankCap(base: number | undefined): number {
+  return Math.round((base ?? 0) * tankMul());
+}
+
+/** A locomotive with its tanks as they are in this game, for the lines that show them. */
+export function withTankCaps<T extends { fuelCap?: number; waterCap?: number }>(l: T): T {
+  return { ...l, fuelCap: tankCap(l.fuelCap), waterCap: tankCap(l.waterCap) };
 }
 
 /** Economic rates use seven in-game days; seasons and daylight retain their calendar. */

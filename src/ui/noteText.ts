@@ -40,6 +40,12 @@ function shownCargo(name: string): string {
   return def ? cargoName(def.id) : name;
 }
 
+/** A track line named in a note by its English name, in the language on screen. */
+function shownLine(name: string): string {
+  const cls = Object.entries(ENGLISH.toolbar.trackClass).find(([, n]) => n === name)?.[0];
+  return cls ? STR.toolbar.trackClass[cls] : name;
+}
+
 /** The world's stations, which a note can name only by what they store. */
 let stations: () => readonly Pick<Station, 'storedName' | 'name'>[] = () => [];
 /** Called once the world stands: the panels say where the stations are. */
@@ -61,6 +67,10 @@ export function noteText(note: string): string {
   if (full !== null) return STR.trainNote.wagonsOccupied(shownCargo(full));
   const back = slotOf(ENGLISH.trainNote.jobHandedBack, note);
   if (back !== null) return STR.trainNote.jobHandedBack(shownCargo(back));
+  const line = slotOf(ENGLISH.trainNote.lineBars, note);
+  if (line !== null) return STR.trainNote.lineBars(shownLine(line));
+  const bridge = slotOf(ENGLISH.trainNote.bridgeBars, note);
+  if (bridge !== null) return STR.trainNote.bridgeBars(bridge);
   const stop = slotOf(ENGLISH.trainNote.noPlatform, note);
   if (stop !== null) {
     const shown = stations().find((s) => s.storedName === stop)?.name;

@@ -20,7 +20,7 @@
       }
     },
     "terrain": "hill",
-    "perWeek": 40,
+    "perWeek": 60,
     "span": {
       "w": 3,
       "h": 2
@@ -51,10 +51,23 @@
         "coal": 1
       },
       "out": {
-        "iron": 2
+        "iron": 3
       }
     },
-    "perWeek": 30,
+    "switches": [
+      {
+        "id": "arc",
+        "fromLevel": 3,
+        "in": {
+          "iron_ore": 2,
+          "power": 2
+        },
+        "out": {
+          "iron": 3
+        }
+      }
+    ],
+    "perWeek": 60,
     "doors": [
       {
         "kind": "street",
@@ -115,6 +128,18 @@
         "diesel": 1
       }
     },
+    "switches": [
+      {
+        "id": "plastics",
+        "fromLevel": 4,
+        "in": {
+          "crude": 2
+        },
+        "out": {
+          "plastics": 1
+        }
+      }
+    ],
     "perWeek": 30,
     "span": {
       "w": 3,

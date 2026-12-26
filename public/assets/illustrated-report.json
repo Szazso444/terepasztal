@@ -1946,6 +1946,809 @@
       ]
     },
     {
+      "id": "electric-mast-0",
+      "source": "assets/source/electric-2026-12-23/mast-0.png",
+      "frames": [
+        "structures/mast",
+        "structures/mast_0"
+      ]
+    },
+    {
+      "id": "electric-mast-1",
+      "source": "assets/source/electric-2026-12-23/mast-1.png",
+      "frames": [
+        "structures/mast_1"
+      ]
+    },
+    {
+      "id": "electric-mast-2",
+      "source": "assets/source/electric-2026-12-23/mast-2.png",
+      "frames": [
+        "structures/mast_2"
+      ]
+    },
+    {
+      "id": "electric-mast-3",
+      "source": "assets/source/electric-2026-12-23/mast-3.png",
+      "frames": [
+        "structures/mast_3"
+      ]
+    },
+    {
+      "id": "electric-mast-4",
+      "source": "assets/source/electric-2026-12-23/mast-4.png",
+      "frames": [
+        "structures/mast_4"
+      ]
+    },
+    {
+      "id": "electric-mast-5",
+      "source": "assets/source/electric-2026-12-23/mast-5.png",
+      "frames": [
+        "structures/mast_5"
+      ]
+    },
+    {
+      "id": "electric-mast-6",
+      "source": "assets/source/electric-2026-12-23/mast-6.png",
+      "frames": [
+        "structures/mast_6"
+      ]
+    },
+    {
+      "id": "electric-mast-7",
+      "source": "assets/source/electric-2026-12-23/mast-7.png",
+      "frames": [
+        "structures/mast_7"
+      ]
+    },
+    {
+      "id": "electric-mast-8",
+      "source": "assets/source/electric-2026-12-23/mast-8.png",
+      "frames": [
+        "structures/mast_8"
+      ]
+    },
+    {
+      "id": "electric-mast-9",
+      "source": "assets/source/electric-2026-12-23/mast-9.png",
+      "frames": [
+        "structures/mast_9"
+      ]
+    },
+    {
+      "id": "electric-mast-10",
+      "source": "assets/source/electric-2026-12-23/mast-10.png",
+      "frames": [
+        "structures/mast_10"
+      ]
+    },
+    {
+      "id": "electric-mast-11",
+      "source": "assets/source/electric-2026-12-23/mast-11.png",
+      "frames": [
+        "structures/mast_11"
+      ]
+    },
+    {
+      "id": "electric-mast-12",
+      "source": "assets/source/electric-2026-12-23/mast-12.png",
+      "frames": [
+        "structures/mast_12"
+      ]
+    },
+    {
+      "id": "electric-mast-13",
+      "source": "assets/source/electric-2026-12-23/mast-13.png",
+      "frames": [
+        "structures/mast_13"
+      ]
+    },
+    {
+      "id": "electric-mast-14",
+      "source": "assets/source/electric-2026-12-23/mast-14.png",
+      "frames": [
+        "structures/mast_14"
+      ]
+    },
+    {
+      "id": "electric-mast-15",
+      "source": "assets/source/electric-2026-12-23/mast-15.png",
+      "frames": [
+        "structures/mast_15"
+      ]
+    },
+    {
+      "id": "electric-mast_post",
+      "source": "assets/source/electric-2026-12-23/mast_post.png",
+      "frames": [
+        "structures/mast_post"
+      ]
+    },
+    {
+      "id": "electric-mast_end-0",
+      "source": "assets/source/electric-2026-12-23/mast_end-0.png",
+      "frames": [
+        "structures/mast_end_0"
+      ]
+    },
+    {
+      "id": "electric-mast_end-1",
+      "source": "assets/source/electric-2026-12-23/mast_end-1.png",
+      "frames": [
+        "structures/mast_end_1"
+      ]
+    },
+    {
+      "id": "electric-mast_end-2",
+      "source": "assets/source/electric-2026-12-23/mast_end-2.png",
+      "frames": [
+        "structures/mast_end_2"
+      ]
+    },
+    {
+      "id": "electric-mast_end-3",
+      "source": "assets/source/electric-2026-12-23/mast_end-3.png",
+      "frames": [
+        "structures/mast_end_3"
+      ]
+    },
+    {
+      "id": "electric-mast_end-4",
+      "source": "assets/source/electric-2026-12-23/mast_end-4.png",
+      "frames": [
+        "structures/mast_end_4"
+      ]
+    },
+    {
+      "id": "electric-mast_end-5",
+      "source": "assets/source/electric-2026-12-23/mast_end-5.png",
+      "frames": [
+        "structures/mast_end_5"
+      ]
+    },
+    {
+      "id": "electric-mast_end-6",
+      "source": "assets/source/electric-2026-12-23/mast_end-6.png",
+      "frames": [
+        "structures/mast_end_6"
+      ]
+    },
+    {
+      "id": "electric-mast_end-7",
+      "source": "assets/source/electric-2026-12-23/mast_end-7.png",
+      "frames": [
+        "structures/mast_end_7"
+      ]
+    },
+    {
+      "id": "electric-mast_end-8",
+      "source": "assets/source/electric-2026-12-23/mast_end-8.png",
+      "frames": [
+        "structures/mast_end_8"
+      ]
+    },
+    {
+      "id": "electric-mast_end-9",
+      "source": "assets/source/electric-2026-12-23/mast_end-9.png",
+      "frames": [
+        "structures/mast_end_9"
+      ]
+    },
+    {
+      "id": "electric-mast_end-10",
+      "source": "assets/source/electric-2026-12-23/mast_end-10.png",
+      "frames": [
+        "structures/mast_end_10"
+      ]
+    },
+    {
+      "id": "electric-mast_end-11",
+      "source": "assets/source/electric-2026-12-23/mast_end-11.png",
+      "frames": [
+        "structures/mast_end_11"
+      ]
+    },
+    {
+      "id": "electric-mast_end-12",
+      "source": "assets/source/electric-2026-12-23/mast_end-12.png",
+      "frames": [
+        "structures/mast_end_12"
+      ]
+    },
+    {
+      "id": "electric-mast_end-13",
+      "source": "assets/source/electric-2026-12-23/mast_end-13.png",
+      "frames": [
+        "structures/mast_end_13"
+      ]
+    },
+    {
+      "id": "electric-mast_end-14",
+      "source": "assets/source/electric-2026-12-23/mast_end-14.png",
+      "frames": [
+        "structures/mast_end_14"
+      ]
+    },
+    {
+      "id": "electric-mast_end-15",
+      "source": "assets/source/electric-2026-12-23/mast_end-15.png",
+      "frames": [
+        "structures/mast_end_15"
+      ]
+    },
+    {
+      "id": "electric-power_line-x",
+      "source": "assets/source/electric-2026-12-23/power_line-x.png",
+      "frames": [
+        "structures/power_line",
+        "structures/power_line_x"
+      ]
+    },
+    {
+      "id": "electric-power_line-xy",
+      "source": "assets/source/electric-2026-12-23/power_line-xy.png",
+      "frames": [
+        "structures/power_line_xy"
+      ]
+    },
+    {
+      "id": "electric-power_line-y",
+      "source": "assets/source/electric-2026-12-23/power_line-y.png",
+      "frames": [
+        "structures/power_line_y"
+      ]
+    },
+    {
+      "id": "electric-power_line-yx",
+      "source": "assets/source/electric-2026-12-23/power_line-yx.png",
+      "frames": [
+        "structures/power_line_yx"
+      ]
+    },
+    {
+      "id": "electric-power_line_corner-x",
+      "source": "assets/source/electric-2026-12-23/power_line_corner-x.png",
+      "frames": [
+        "structures/power_line_corner_x"
+      ]
+    },
+    {
+      "id": "electric-power_line_corner-xy",
+      "source": "assets/source/electric-2026-12-23/power_line_corner-xy.png",
+      "frames": [
+        "structures/power_line_corner_xy"
+      ]
+    },
+    {
+      "id": "electric-power_line_corner-y",
+      "source": "assets/source/electric-2026-12-23/power_line_corner-y.png",
+      "frames": [
+        "structures/power_line_corner_y"
+      ]
+    },
+    {
+      "id": "electric-power_line_corner-yx",
+      "source": "assets/source/electric-2026-12-23/power_line_corner-yx.png",
+      "frames": [
+        "structures/power_line_corner_yx"
+      ]
+    },
+    {
+      "id": "electric-power_line_tall-x",
+      "source": "assets/source/electric-2026-12-23/power_line_tall-x.png",
+      "frames": [
+        "structures/power_line_tall_x"
+      ]
+    },
+    {
+      "id": "electric-power_line_tall-xy",
+      "source": "assets/source/electric-2026-12-23/power_line_tall-xy.png",
+      "frames": [
+        "structures/power_line_tall_xy"
+      ]
+    },
+    {
+      "id": "electric-power_line_tall-y",
+      "source": "assets/source/electric-2026-12-23/power_line_tall-y.png",
+      "frames": [
+        "structures/power_line_tall_y"
+      ]
+    },
+    {
+      "id": "electric-power_line_tall-yx",
+      "source": "assets/source/electric-2026-12-23/power_line_tall-yx.png",
+      "frames": [
+        "structures/power_line_tall_yx"
+      ]
+    },
+    {
+      "id": "electric-pylon-x",
+      "source": "assets/source/electric-2026-12-23/pylon-x.png",
+      "frames": [
+        "structures/pylon",
+        "structures/pylon_x"
+      ]
+    },
+    {
+      "id": "electric-pylon-y",
+      "source": "assets/source/electric-2026-12-23/pylon-y.png",
+      "frames": [
+        "structures/pylon_y"
+      ]
+    },
+    {
+      "id": "electric-pylon_far-x",
+      "source": "assets/source/electric-2026-12-23/pylon_far-x.png",
+      "frames": [
+        "structures/pylon_far_x"
+      ]
+    },
+    {
+      "id": "electric-pylon_far-y",
+      "source": "assets/source/electric-2026-12-23/pylon_far-y.png",
+      "frames": [
+        "structures/pylon_far_y"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-0",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-0.png",
+      "frames": [
+        "structures/pylon_tap_0"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-1",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-1.png",
+      "frames": [
+        "structures/pylon_tap_1"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-2",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-2.png",
+      "frames": [
+        "structures/pylon_tap_2"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-3",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-3.png",
+      "frames": [
+        "structures/pylon_tap_3"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-4",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-4.png",
+      "frames": [
+        "structures/pylon_tap_4"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-5",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-5.png",
+      "frames": [
+        "structures/pylon_tap_5"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-6",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-6.png",
+      "frames": [
+        "structures/pylon_tap_6"
+      ]
+    },
+    {
+      "id": "electric-pylon_tap-7",
+      "source": "assets/source/electric-2026-12-23/pylon_tap-7.png",
+      "frames": [
+        "structures/pylon_tap_7"
+      ]
+    },
+    {
+      "id": "electric-stay_anchor",
+      "source": "assets/source/electric-2026-12-23/stay_anchor.png",
+      "frames": [
+        "structures/stay_anchor"
+      ]
+    },
+    {
+      "id": "electric-shed_anchor-x",
+      "source": "assets/source/electric-2026-12-23/shed_anchor-x.png",
+      "frames": [
+        "structures/shed_anchor_x"
+      ]
+    },
+    {
+      "id": "electric-shed_anchor-y",
+      "source": "assets/source/electric-2026-12-23/shed_anchor-y.png",
+      "frames": [
+        "structures/shed_anchor_y"
+      ]
+    },
+    {
+      "id": "electric-service_bracket",
+      "source": "assets/source/electric-2026-12-23/service_bracket.png",
+      "frames": [
+        "structures/service_bracket"
+      ]
+    },
+    {
+      "id": "electric-lv_insulators",
+      "source": "assets/source/electric-2026-12-23/lv_insulators.png",
+      "frames": [
+        "structures/lv_insulators"
+      ]
+    },
+    {
+      "id": "electric-plant_bracket-x",
+      "source": "assets/source/electric-2026-12-23/plant_bracket-x.png",
+      "frames": [
+        "structures/plant_bracket_x"
+      ]
+    },
+    {
+      "id": "electric-plant_bracket-y",
+      "source": "assets/source/electric-2026-12-23/plant_bracket-y.png",
+      "frames": [
+        "structures/plant_bracket_y"
+      ]
+    },
+    {
+      "id": "electric-plant_bracket_small-x",
+      "source": "assets/source/electric-2026-12-23/plant_bracket_small-x.png",
+      "frames": [
+        "structures/plant_bracket_small_x"
+      ]
+    },
+    {
+      "id": "electric-plant_bracket_small-y",
+      "source": "assets/source/electric-2026-12-23/plant_bracket_small-y.png",
+      "frames": [
+        "structures/plant_bracket_small_y"
+      ]
+    },
+    {
+      "id": "electric-takeoff-x",
+      "source": "assets/source/electric-2026-12-23/takeoff-x.png",
+      "frames": [
+        "structures/takeoff",
+        "structures/takeoff_x"
+      ]
+    },
+    {
+      "id": "electric-takeoff-y",
+      "source": "assets/source/electric-2026-12-23/takeoff-y.png",
+      "frames": [
+        "structures/takeoff_y"
+      ]
+    },
+    {
+      "id": "electric-takeoff-xy",
+      "source": "assets/source/electric-2026-12-23/takeoff-xy.png",
+      "frames": [
+        "structures/takeoff_xy"
+      ]
+    },
+    {
+      "id": "electric-takeoff-yx",
+      "source": "assets/source/electric-2026-12-23/takeoff-yx.png",
+      "frames": [
+        "structures/takeoff_yx"
+      ]
+    },
+    {
+      "id": "reactor-r0",
+      "source": "assets/source/models/reactor-r0.png",
+      "frames": [
+        "structures/reactor",
+        "structures/reactor_lv2",
+        "structures/reactor_lv3",
+        "structures/reactor_lv4"
+      ]
+    },
+    {
+      "id": "reactor-r1",
+      "source": "assets/source/models/reactor-r1.png",
+      "frames": [
+        "structures/reactor_r1",
+        "structures/reactor_lv2_r1",
+        "structures/reactor_lv3_r1",
+        "structures/reactor_lv4_r1"
+      ]
+    },
+    {
+      "id": "reactor-r2",
+      "source": "assets/source/models/reactor-r2.png",
+      "frames": [
+        "structures/reactor_r2",
+        "structures/reactor_lv2_r2",
+        "structures/reactor_lv3_r2",
+        "structures/reactor_lv4_r2"
+      ]
+    },
+    {
+      "id": "reactor-r3",
+      "source": "assets/source/models/reactor-r3.png",
+      "frames": [
+        "structures/reactor_r3",
+        "structures/reactor_lv2_r3",
+        "structures/reactor_lv3_r3",
+        "structures/reactor_lv4_r3"
+      ]
+    },
+    {
+      "id": "fuel_works-r0",
+      "source": "assets/source/models/fuel_works-r0.png",
+      "frames": [
+        "structures/fuel_works",
+        "structures/fuel_works_lv2",
+        "structures/fuel_works_lv3",
+        "structures/fuel_works_lv4"
+      ]
+    },
+    {
+      "id": "fuel_works-r1",
+      "source": "assets/source/models/fuel_works-r1.png",
+      "frames": [
+        "structures/fuel_works_r1",
+        "structures/fuel_works_lv2_r1",
+        "structures/fuel_works_lv3_r1",
+        "structures/fuel_works_lv4_r1"
+      ]
+    },
+    {
+      "id": "fuel_works-r2",
+      "source": "assets/source/models/fuel_works-r2.png",
+      "frames": [
+        "structures/fuel_works_r2",
+        "structures/fuel_works_lv2_r2",
+        "structures/fuel_works_lv3_r2",
+        "structures/fuel_works_lv4_r2"
+      ]
+    },
+    {
+      "id": "fuel_works-r3",
+      "source": "assets/source/models/fuel_works-r3.png",
+      "frames": [
+        "structures/fuel_works_r3",
+        "structures/fuel_works_lv2_r3",
+        "structures/fuel_works_lv3_r3",
+        "structures/fuel_works_lv4_r3"
+      ]
+    },
+    {
+      "id": "uranium_mine-r0",
+      "source": "assets/source/models/uranium_mine-r0.png",
+      "frames": [
+        "structures/uranium_mine_1",
+        "structures/uranium_mine_2",
+        "structures/uranium_mine_3",
+        "structures/uranium_mine_4",
+        "structures/uranium_mine_5"
+      ]
+    },
+    {
+      "id": "uranium_mine-r1",
+      "source": "assets/source/models/uranium_mine-r1.png",
+      "frames": [
+        "structures/uranium_mine_1_r1",
+        "structures/uranium_mine_2_r1",
+        "structures/uranium_mine_3_r1",
+        "structures/uranium_mine_4_r1",
+        "structures/uranium_mine_5_r1"
+      ]
+    },
+    {
+      "id": "uranium_mine-r2",
+      "source": "assets/source/models/uranium_mine-r2.png",
+      "frames": [
+        "structures/uranium_mine_1_r2",
+        "structures/uranium_mine_2_r2",
+        "structures/uranium_mine_3_r2",
+        "structures/uranium_mine_4_r2",
+        "structures/uranium_mine_5_r2"
+      ]
+    },
+    {
+      "id": "uranium_mine-r3",
+      "source": "assets/source/models/uranium_mine-r3.png",
+      "frames": [
+        "structures/uranium_mine_1_r3",
+        "structures/uranium_mine_2_r3",
+        "structures/uranium_mine_3_r3",
+        "structures/uranium_mine_4_r3",
+        "structures/uranium_mine_5_r3"
+      ]
+    },
+    {
+      "id": "workshop-r0",
+      "source": "assets/source/models/workshop-r0.png",
+      "frames": [
+        "structures/workshop",
+        "structures/workshop_lv2",
+        "structures/workshop_lv3",
+        "structures/workshop_lv4"
+      ]
+    },
+    {
+      "id": "workshop-r1",
+      "source": "assets/source/models/workshop-r1.png",
+      "frames": [
+        "structures/workshop_r1",
+        "structures/workshop_lv2_r1",
+        "structures/workshop_lv3_r1",
+        "structures/workshop_lv4_r1"
+      ]
+    },
+    {
+      "id": "workshop-r2",
+      "source": "assets/source/models/workshop-r2.png",
+      "frames": [
+        "structures/workshop_r2",
+        "structures/workshop_lv2_r2",
+        "structures/workshop_lv3_r2",
+        "structures/workshop_lv4_r2"
+      ]
+    },
+    {
+      "id": "workshop-r3",
+      "source": "assets/source/models/workshop-r3.png",
+      "frames": [
+        "structures/workshop_r3",
+        "structures/workshop_lv2_r3",
+        "structures/workshop_lv3_r3",
+        "structures/workshop_lv4_r3"
+      ]
+    },
+    {
+      "id": "electronics_works-r0",
+      "source": "assets/source/models/electronics_works-r0.png",
+      "frames": [
+        "structures/electronics_works",
+        "structures/electronics_works_lv2",
+        "structures/electronics_works_lv3",
+        "structures/electronics_works_lv4"
+      ]
+    },
+    {
+      "id": "electronics_works-r1",
+      "source": "assets/source/models/electronics_works-r1.png",
+      "frames": [
+        "structures/electronics_works_r1",
+        "structures/electronics_works_lv2_r1",
+        "structures/electronics_works_lv3_r1",
+        "structures/electronics_works_lv4_r1"
+      ]
+    },
+    {
+      "id": "electronics_works-r2",
+      "source": "assets/source/models/electronics_works-r2.png",
+      "frames": [
+        "structures/electronics_works_r2",
+        "structures/electronics_works_lv2_r2",
+        "structures/electronics_works_lv3_r2",
+        "structures/electronics_works_lv4_r2"
+      ]
+    },
+    {
+      "id": "electronics_works-r3",
+      "source": "assets/source/models/electronics_works-r3.png",
+      "frames": [
+        "structures/electronics_works_r3",
+        "structures/electronics_works_lv2_r3",
+        "structures/electronics_works_lv3_r3",
+        "structures/electronics_works_lv4_r3"
+      ]
+    },
+    {
+      "id": "laboratory-r0",
+      "source": "assets/source/models/laboratory-r0.png",
+      "frames": [
+        "structures/laboratory"
+      ]
+    },
+    {
+      "id": "laboratory-r1",
+      "source": "assets/source/models/laboratory-r1.png",
+      "frames": [
+        "structures/laboratory_r1"
+      ]
+    },
+    {
+      "id": "laboratory-r2",
+      "source": "assets/source/models/laboratory-r2.png",
+      "frames": [
+        "structures/laboratory_r2"
+      ]
+    },
+    {
+      "id": "laboratory-r3",
+      "source": "assets/source/models/laboratory-r3.png",
+      "frames": [
+        "structures/laboratory_r3"
+      ]
+    },
+    {
+      "id": "tube_terminal-r0",
+      "source": "assets/source/models/tube_terminal-r0.png",
+      "frames": [
+        "structures/tube_terminal_r0",
+        "structures/tube_terminal_1"
+      ]
+    },
+    {
+      "id": "tube_terminal-front-r0",
+      "source": "assets/source/models/tube_terminal-front-r0.png",
+      "frames": [
+        "structures/tube_terminal_front_r0"
+      ]
+    },
+    {
+      "id": "tube_terminal-r1",
+      "source": "assets/source/models/tube_terminal-r1.png",
+      "frames": [
+        "structures/tube_terminal_r1"
+      ]
+    },
+    {
+      "id": "tube_terminal-front-r1",
+      "source": "assets/source/models/tube_terminal-front-r1.png",
+      "frames": [
+        "structures/tube_terminal_front_r1"
+      ]
+    },
+    {
+      "id": "tube_terminal-r2",
+      "source": "assets/source/models/tube_terminal-r2.png",
+      "frames": [
+        "structures/tube_terminal_r0_r2"
+      ]
+    },
+    {
+      "id": "tube_terminal-front-r2",
+      "source": "assets/source/models/tube_terminal-front-r2.png",
+      "frames": [
+        "structures/tube_terminal_front_r0_r2"
+      ]
+    },
+    {
+      "id": "tube_terminal-r3",
+      "source": "assets/source/models/tube_terminal-r3.png",
+      "frames": [
+        "structures/tube_terminal_r1_r3"
+      ]
+    },
+    {
+      "id": "tube_terminal-front-r3",
+      "source": "assets/source/models/tube_terminal-front-r3.png",
+      "frames": [
+        "structures/tube_terminal_front_r1_r3"
+      ]
+    },
+    {
+      "id": "plastics_works",
+      "source": "assets/source/models/plastics_works.png",
+      "frames": [
+        "structures/plastics_works",
+        "structures/plastics_works_lv2",
+        "structures/plastics_works_lv3",
+        "structures/plastics_works_lv4"
+      ]
+    },
+    {
+      "id": "luxury_works",
+      "source": "assets/source/models/luxury_works.png",
+      "frames": [
+        "structures/luxury_works",
+        "structures/luxury_works_lv2",
+        "structures/luxury_works_lv3",
+        "structures/luxury_works_lv4"
+      ]
+    },
+    {
       "id": "windmill",
       "source": "assets/source/windmill-2026-10-17/windmill-a0-r0.png",
       "frames": [
@@ -1993,18 +2796,24 @@
       }
     },
     "structures": {
-      "frames": 167,
-      "uniqueImages": 73,
-      "width": 4086,
-      "height": 2354,
+      "frames": 245,
+      "uniqueImages": 147,
+      "width": 4046,
+      "height": 3847,
       "capped": {
-        "texels": 9710979,
-        "haze": 227236,
-        "solid": 9460593,
-        "white": 73976,
-        "amber": 76767,
+        "texels": 10336469,
+        "haze": 414180,
+        "solid": 9652336,
+        "white": 299828,
+        "amber": 106516,
         "compressed": 5264
       }
+    },
+    "structures-2": {
+      "frames": 101,
+      "uniqueImages": 30,
+      "width": 3986,
+      "height": 2356
     },
     "icons": {
       "frames": 18,

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { inGame } from '../sim/unlocks';
 import {
   ageName,
   ageProgress,
@@ -21,9 +22,16 @@ import { DEFAULT_SUPPLY, setSupplyMode } from '../sim/supply';
 import { STR, setLanguage } from '../strings';
 import { fmtMoney } from './numberFormat';
 import { forAll } from '../testing/property';
+import { NOTHING, servedAt, servedGoal, serving } from '../testing/ageSnapshots';
+import { cargoName } from '../sim/cargo';
+import needsJson from '../data/needs.json';
+import cargoJson from '../data/cargo.json';
+import { isHiddenAge } from '../sim/ages';
+import { isAtomic } from '../sim/atomic';
 import {
   AGE_DEFS,
   GOAL_KINDS,
+  SHOWN_AGES,
   ageStatus,
   goalsMet,
   type AgeSnapshot,
@@ -79,6 +87,11 @@ describe('ageProgress', () => {
         substations: rng.int(0, 2),
         wires: rng.int(0, 50),
         chunks: rng.int(1, 16),
+        // around the target of one of the ages, at its level or one below
+        served: (() => {
+          const { level, target } = servedGoal(rng.pick(SHOWN_AGES.slice(1)));
+          return servedAt(level - rng.int(0, 1), target + rng.int(-1, 1));
+        })(),
       }),
       (s) => {
         for (const a of ageStatus(0, s)) {
@@ -172,36 +185,32 @@ describe('ageTip', () => {
     expect(heading).toMatchObject({ tone: 'good' });
     expect(met.map(blockText)).not.toContain(STR.ages.anyOf);
   });
-  it('lists all three alternatives of the Electric and Magnetic goals, and the next-age line names the nearest', () => {
-    for (const id of ['electric', 'magnetic']) {
-      const group = AGE_DEFS.find((d) => d.id === id)!.goals.find((e) => 'anyOf' in e) as {
-        anyOf: { kind: GoalKind; target: number }[];
-      };
-      expect(group.anyOf, id).toHaveLength(3);
-      // residents are the nearest of the three
-      const near = group.anyOf.find((g) => g.kind === 'population')!;
-      const snap = { ...NO_PROGRESS, population: Math.floor(near.target * 0.75) };
-      let ages: AgeStatus[] = [];
-      for (let tier = 0; tier <= 5 && nextNeed(ages)?.age.id !== id; tier++)
-        ages = ageStatus(tier, snap);
-      expect(nextNeed(ages)?.age.id, id).toBe(id);
-      // the age card shows every alternative, under one heading
-      const lines = ageTip(ages).map(blockText);
-      for (const g of group.anyOf)
-        expect(lines.join('\n'), `${id} ${g.kind}`).toContain(STR.ages.goal[g.kind]);
-      expect(lines.filter((l) => l === STR.ages.anyOf).length, id).toBeGreaterThanOrEqual(1);
-      // the goal line's hint names one road the player can take: the nearest one
-      const hint = needText(ages);
-      expect(hint, id).toContain(STR.ages.goalUnit.population);
-      expect(hint, id).toContain(STR.ages.goalHow.population);
-    }
+  it('lists all the alternatives of a group under one heading, and the next-age line names the nearest', () => {
+    const ages = [
+      age('steam', [], true, true),
+      age(
+        'electric',
+        [goal('earned', 10, 100, 0), goal('population', 75, 100, 0), goal('chunks', 4, 19, 0)],
+        false,
+        false,
+      ),
+    ];
+    const lines = ageTip(ages).map(blockText);
+    for (const kind of ['earned', 'population', 'chunks'] as const)
+      expect(lines.join('\n'), kind).toContain(STR.ages.goal[kind]);
+    expect(lines.filter((l) => l === STR.ages.anyOf)).toHaveLength(1);
+    // the hint names one road the player can take: the nearest one
+    const hint = needText(ages);
+    expect(hint).toContain(STR.ages.goalUnit.population);
+    expect(hint).toContain(STR.ages.goalHow.population);
+    expect(hint).not.toContain(STR.ages.goalHow.chunks);
   });
   it('names every age of ages.json and every goal kind it uses', () => {
     const lines = ageTip(ageStatus(0, NO_PROGRESS)).map(blockText).join('\n');
     for (const a of AGE_DEFS.filter((d) => !d.hidden))
       expect(lines, a.id).toContain(STR.ages.name[a.id]);
     for (const a of ageStatus(0, NO_PROGRESS).filter((d) => !d.hidden))
-      for (const g of a.goals) expect(lines, g.kind).toContain(STR.ages.goal[g.kind]);
+      for (const g of a.goals) expect(lines, a.id).toContain(STR.ages.served.name(g.level!));
   });
 
   it('names no hidden age and none of its goals, from any tier', () => {
@@ -232,10 +241,10 @@ describe('what each age brings', () => {
       ['trunk'],
       [],
       ['maglev'],
-      [],
+      ['hyperloop'],
     ]);
     rules.lineAgeLocks = 0;
-    expect(ageNews(0).lines).toEqual(['narrow', 'branch', 'main', 'trunk', 'maglev']);
+    expect(ageNews(0).lines).toEqual(['narrow', 'branch', 'main', 'trunk', 'maglev', 'hyperloop']);
     rules.narrowUnlocked = 0;
     expect(ageNews(0).lines).not.toContain('narrow');
     expect(ids(ageNews(0).stations)).not.toContain('narrow_depot');
@@ -246,8 +255,12 @@ describe('what each age brings', () => {
       setSupplyMode(mode);
       AGE_DEFS.forEach((a, i) => {
         const n = ageNews(i);
-        const stations = data.stations.defs.filter((d) => d.tier === i).filter(inChain(mode));
-        const works = data.buildings.filter((d) => d.tier === i).filter(inChain(mode));
+        const stations = data.stations.defs
+          .filter((d) => d.tier === i && inGame(`station:${d.id}`))
+          .filter(inChain(mode));
+        const works = data.buildings
+          .filter((d) => d.tier === i && inGame(`works:${d.id}`))
+          .filter(inChain(mode));
         expect(ids(n.stations), a.id).toEqual(ids(stations));
         expect(ids([...n.works, ...n.bridges]), a.id).toEqual(ids(works));
         for (const b of n.bridges) expect(b.bridge, b.id).toBeDefined();
@@ -256,20 +269,22 @@ describe('what each age brings', () => {
 
   it('sorts the rolling stock by its age, and leaves out what is retired', () => {
     const engines = AGE_DEFS.map((_, i) => ageNews(i).locos);
-    const type = ['steam', 'diesel', 'electric', undefined, 'electric'];
+    const type = ['steam', 'diesel', 'electric', 'electric', 'electric', 'electric'];
     engines.forEach((list, i) => {
       for (const l of list) {
         expect(l.type).toBe(type[i]);
         expect(l.retired, l.id).toBeFalsy();
       }
     });
-    expect(engines.flat().length).toBe(data.locomotives.filter((l) => !l.retired).length);
-    expect(AGE_DEFS.flatMap((_, i) => ageNews(i).wagons).length).toBe(
-      data.wagons.filter((w) => !w.retired).length,
+    expect(engines.flat().length).toBe(
+      data.locomotives.filter((l) => !l.retired && inGame(`loco:${l.id}`)).length,
     );
-    // the ages after Electric bring no vehicle of their own, but the Magnetic one's maglev set
-    expect(engines.slice(3, 4).flat()).toEqual([]);
-    expect(engines[5]).toEqual([]);
+    expect(AGE_DEFS.flatMap((_, i) => ageNews(i).wagons).length).toBe(
+      data.wagons.filter((w) => !w.retired && inGame(`wagon:${w.id}`)).length,
+    );
+    // the Nuclear Age's one engine carries its own reactor; the Hyper Age's is the pod
+    expect(engines[3].map((l) => isAtomic(l))).toEqual([true]);
+    expect(ids(engines[5])).toEqual(['hyperloop_pod']);
   });
 
   it('takes contracts by their first age, wires by theirs, and one more level each age', () => {
@@ -283,8 +298,7 @@ describe('what each age brings', () => {
     ]);
     expect(ageNews(2).supplies.length).toBe(3);
     expect(ageNews(1).supplies).toEqual([]);
-    // Magnetic opens the levels of the hidden ages with its own (4, 5 and 6)
-    expect(AGE_DEFS.map((_, i) => ageNews(i).level)).toEqual([1, 2, 3, 4, 6, 6]);
+    expect(AGE_DEFS.map((_, i) => ageNews(i).level)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   /** The blocks of the card of one age: from its picture to the next one. */
@@ -334,12 +348,11 @@ describe('what each age brings', () => {
     expect(names).toHaveLength(engines + 1);
   });
 
-  it('lists no card for an age with nothing but a level: it is hidden', () => {
-    expect(card(tip(), 'nuclear')).toEqual([]);
-    expect(card(tip(), 'hyper')).toEqual([]);
-    // Magnetic, which opens their levels with its own, says how far the buildings rise
-    const lines = card(tip(), 'magnetic').map(blockText);
-    expect(lines[lines.length - 1]).toBe(levelLine(6));
+  it('says what the last age brings', () => {
+    const lines = card(tip(), 'hyper').map(blockText).join('\n');
+    for (const name of ['Hyperloop Tube', 'Tube Terminal', 'Hyperloop Pod', 'Luxury Works'])
+      expect(lines).toContain(name);
+    expect(lines).toContain(levelLine(6));
   });
 
   it('calls engines and wagons recipes, and says the level of the first age alone', () => {
@@ -354,8 +367,11 @@ describe('what each age brings', () => {
     const tools = lines.find((l) => l.startsWith('Tools: ')) ?? '';
     const onTools = DECOR_DEFS.filter((d) => decorPlace(d).category === 'tools');
     expect(onTools.length).toBeGreaterThan(0);
-    for (const d of onTools) expect(tools).toContain(d.name);
-    expect(ageNews(0).tools).toEqual(onTools);
+    const ofFirst = onTools.filter((d) => !d.highVoltage);
+    for (const d of ofFirst) expect(tools).toContain(d.name);
+    expect(ageNews(0).tools).toEqual(ofFirst);
+    // a pylon has an age of its own and is named there
+    expect(ageNews(2).tools.map((d) => d.id)).toEqual(['pylon']);
     expect(ageNews(0).decor).toEqual(DECOR_DEFS.filter((d) => !onTools.includes(d)));
   });
 
@@ -383,7 +399,12 @@ const NO_PROGRESS: AgeSnapshot = {
 };
 
 describe('eraView', () => {
-  const ages = ageStatus(1, { ...NO_PROGRESS, earned: 25000 });
+  /** A quarter of the way to the Electric goal, from the Diesel age. */
+  const quarter = () => {
+    const { level, target } = servedGoal(2);
+    return { ...NOTHING, served: servedAt(level, Math.ceil(target / 4)) };
+  };
+  const ages = ageStatus(1, quarter());
   it('names the age the player is in and the progress toward the next one', () => {
     expect(eraView(ages, 1)).toEqual({
       id: 'diesel',
@@ -393,26 +414,25 @@ describe('eraView', () => {
     expect(eraView(ages, 1).percent).toBe(25);
   });
   it('rounds down, so an age never reads 100% before it opens', () => {
-    const near = ageStatus(1, { ...NO_PROGRESS, earned: 99999 });
-    expect(eraView(near, 1).percent).toBe(99);
+    for (const [k, index] of SHOWN_AGES.slice(1).entries()) {
+      const from = SHOWN_AGES[k];
+      const short = eraView(ageStatus(from, serving(index, -1)), from);
+      expect(short.percent, `age ${index}`).toBe(99);
+      expect(eraView(ageStatus(from, serving(index)), from).percent).toBe(100);
+    }
   });
   it('has no progress at the last age', () => {
-    // the last age the player sees: a hidden one after it is not a next age
-    const last = ages.findIndex((a) => a.id === 'magnetic');
+    const last = ages.findIndex((a) => a.id === 'hyper');
     expect(eraView(ages, last)).toEqual({ id: ages[last].id, name: ageName(ages[last].id) });
-    // a save that stands in a hidden age shows as the age before it
-    expect(eraView(ages, 3).id).toBe('electric');
-    expect(eraView(ages, 5).id).toBe('magnetic');
   });
   it('offers the next age once it is ready, and not before', () => {
-    const goals = { ...NO_PROGRESS, earned: 100000 };
+    const goals = serving(2);
     expect(eraView(ageStatus(1, goals), 1).ready).toBeUndefined();
     const ready = eraView(ageStatus(1, goals, true), 1);
     expect(ready).toMatchObject({ id: 'diesel', percent: 100 });
     expect(ready.ready).toEqual({ id: 'electric', name: ageName('electric') });
     // the age after it is not offered: one at a time
-    // (Nuclear is hidden: Magnetic follows Electric)
-    expect(eraView(ageStatus(2, goals, true), 2).ready?.id).toBe('magnetic');
+    expect(eraView(ageStatus(2, goals, true), 2).ready?.id).toBe('nuclear');
   });
 });
 
@@ -451,8 +471,7 @@ describe('lockTip', () => {
     expect(lockTip(AGES, 1).map(blockText)).not.toContain(STR.ages.reachFirst(ageName('steam')));
   });
   it('still says what it needs for an age the list does not hold', () => {
-    // an item of a hidden age waits for the shown age that follows it
-    expect(lockTip([], 3).map(blockText)).toEqual([STR.build.tierLocked(4)]);
+    expect(lockTip([], 3).map(blockText)).toEqual([STR.build.tierLocked(3)]);
   });
   it('says the age is ready, and where to enter it, once its goals are met', () => {
     const waiting = [AGES[0], { ...AGES[1], ready: true }, AGES[2]];
@@ -486,39 +505,44 @@ describe('ageTip of an age that is ready', () => {
 });
 
 describe('what the next age asks for first', () => {
-  const none: AgeSnapshot = {
-    depots: 0,
-    population: 0,
-    earned: 0,
-    substations: 0,
-    wires: 0,
-    chunks: 0,
-  };
+  /** The goods a house of `level` asks for, read off the two data tables. */
+  const wanted = (level: number) =>
+    needsJson
+      .filter((n) => n.fromLevel <= level)
+      .map((n) => n.good)
+      .filter((good) => {
+        const cargo = cargoJson.find((c) => c.id === good);
+        return good === 'power' || (!!cargo && !isHiddenAge(cargo.tier ?? 0));
+      });
 
-  it('names the nearest unmet goal with its numbers and the action that moves it', () => {
-    const snap: AgeSnapshot = { ...none, population: 40, chunks: 1 };
-    const ages = ageStatus(0, snap);
-    expect(needText(ages)).toBe('Diesel Age: 40 / 100 residents. Build Houses.');
-    // the other alternative takes over once it is nearer
-    const land = ageStatus(0, { ...none, population: 3, chunks: 7 });
-    expect(nextNeed(land)?.goal.kind).toBe('chunks');
-    expect(needText(land)).toContain(STR.ages.goalHow.chunks);
-  });
-
-  it('is driven by the goal kinds in the data: every shown age, every kind it asks for', () => {
-    AGE_DEFS.forEach((def, i) => {
-      if (i === 0 || def.hidden) return;
-      const ages = ageStatus(i - 1, none);
-      const need = nextNeed(ages);
-      expect(need?.age.id, def.id).toBe(def.id);
-      const kinds = def.goals.flatMap((e) => ('anyOf' in e ? e.anyOf : [e])).map((g) => g.kind);
-      expect(kinds, def.id).toContain(need!.goal.kind);
-      const text = needText(ages);
-      expect(text, def.id).toContain(ageName(def.id));
-      expect(text, def.id).toContain(STR.ages.goalHow[need!.goal.kind]);
-      expect(text, def.id).toContain(STR.ages.goalUnit[need!.goal.kind]);
-      expect(text, def.id).toContain(`/ ${fmtGoal(need!.goal.kind, need!.goal.target)}`);
-    });
+  it('names the served residents, their level and the goods such a house asks for, in both languages', () => {
+    for (const lang of ['en', 'hu'] as const) {
+      setLanguage(lang);
+      try {
+        for (const [k, index] of SHOWN_AGES.slice(1).entries()) {
+          const { level, target } = servedGoal(index);
+          const text = needText(ageStatus(SHOWN_AGES[k], serving(index, -1)));
+          const where = `${lang}, age ${index}: ${text}`;
+          const goods = wanted(level).map((g) => cargoName(g).toLowerCase());
+          expect(goods.length, where).toBeGreaterThan(0);
+          expect(text, where).toBe(
+            STR.ages.need(
+              ageName(AGE_DEFS[index].id),
+              fmtGoal('served', target - 1),
+              fmtGoal('served', target),
+              STR.ages.served.unit(level),
+              STR.ages.served.how(level, wanted(level).map(cargoName)),
+            ),
+          );
+          for (const g of goods) expect(text, where).toContain(g);
+          for (const c of cargoJson.filter((d) => isHiddenAge(d.tier ?? 0)))
+            expect(text, where).not.toContain(cargoName(c.id).toLowerCase());
+          if (level > 1) expect(text, where).toContain(String(level));
+        }
+      } finally {
+        setLanguage('en');
+      }
+    }
   });
 
   it('works on the goal that is nearest done, one entry at a time', () => {
@@ -534,10 +558,10 @@ describe('what the next age asks for first', () => {
   });
 
   it('says the age is ready when every goal is met, and nothing at the last age', () => {
-    const ready = ageStatus(0, { ...none, population: 100 }, true);
+    const ready = ageStatus(0, serving(1), true);
     expect(nextNeed(ready)).toBeNull();
     expect(needText(ready)).toBe(STR.hud.ageReady(1));
-    const end = ageStatus(AGE_DEFS.length - 1, none);
+    const end = ageStatus(AGE_DEFS.length - 1, NOTHING);
     expect(needText(end)).toBe('');
   });
 
@@ -546,6 +570,12 @@ describe('what the next age asks for first', () => {
       setLanguage(lang);
       try {
         for (const kind of GOAL_KINDS) {
+          if (kind === 'served') {
+            expect(STR.ages.served.name(2), `${lang} name`).toContain('2');
+            expect(STR.ages.served.unit(2), `${lang} unit`).toContain('2');
+            expect(STR.ages.served.how(2, ['x']), `${lang} how`).toContain('2');
+            continue;
+          }
           expect(STR.ages.goalUnit[kind], `${lang} unit ${kind}`).toBeTruthy();
           expect(STR.ages.goalHow[kind], `${lang} how ${kind}`).toBeTruthy();
         }
@@ -556,7 +586,8 @@ describe('what the next age asks for first', () => {
   });
 
   it('the era tooltip carries it', () => {
-    const ages = ageStatus(0, { ...none, population: 40 });
-    expect(blockText(ageTip(ages)[1])).toBe('Diesel Age: 40 / 100 residents. Build Houses.');
+    const ages = ageStatus(0, serving(1, -1));
+    expect(blockText(ageTip(ages)[1])).toBe(needText(ages));
+    expect(needText(ages)).not.toBe('');
   });
 });

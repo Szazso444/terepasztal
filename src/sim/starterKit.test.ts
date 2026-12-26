@@ -30,7 +30,7 @@ import { gaugeLine, gaugeOf, vehicleAccess, verdictOf } from './compat';
 import { SIZE_LEN, vehicleSpec } from './body';
 import { cargoDef } from './cargo';
 import type { TrackClass } from '../world/track';
-import { rules, DEFAULT_RULES } from './rules';
+import { rules, DEFAULT_RULES, tankCap } from './rules';
 import { startStock } from './step';
 import { DEFAULT_SUPPLY, SUPPLY_MODES, dieselFuelId, setSupplyMode, supplyMode } from './supply';
 import { STR } from '../strings';
@@ -561,7 +561,7 @@ describe('the starter engines of a new game', () => {
 
     it('fill every tank of every copy from the start stock, one train after another', () => {
       const copies = content.crafting.starterCopies.loco;
-      const sumCoal = copies * STARTER_LOCOS.reduce((n, l) => n + (l.fuelCap ?? 0), 0);
+      const sumCoal = copies * STARTER_LOCOS.reduce((n, l) => n + tankCap(l.fuelCap), 0);
       const fillAll = (coal: number) => {
         // coal and water alone: wood in the stock would make up a shortfall at half a unit each
         const pile = pileOf({ coal, water: startStock().water });
@@ -586,10 +586,11 @@ describe('the starter engines of a new game', () => {
       for (const def of STARTER_LOCOS) {
         const t = filled(def, pile);
         // the content's two ratios, and the train's: the lesser of what fuel and water last for
-        const byContent = Math.min(
-          def.fuelCap! / def.fuelPerTile!,
-          def.waterCap! / def.waterPerTile!,
-        );
+        const byContent =
+          Math.min(
+            tankCap(def.fuelCap) / def.fuelPerTile!,
+            tankCap(def.waterCap) / def.waterPerTile!,
+          ) / rules.runningCostMul;
         expect(t.rangeTiles, def.id).toBeCloseTo(byContent, 6);
         expect(t.rangeTiles, def.id).toBeGreaterThanOrEqual(400);
       }
@@ -829,6 +830,8 @@ describe('the depot a new game starts with', () => {
 
 /** Is track of line `cls` in the gauge of depot `defId`: Narrow Gauge, or a standard line? */
 const inDepotGauge = (defId: string, cls: TrackClass) =>
+  cls !== 'maglev' &&
+  cls !== 'hyperloop' &&
   (cls === 'narrow') === (stationDef(defId).gauge === 'narrow');
 
 describe('the site a game is granted its depot on', () => {

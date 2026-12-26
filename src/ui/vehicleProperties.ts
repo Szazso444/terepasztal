@@ -4,11 +4,14 @@
  * Inspect 3D shows every line under its label, the crafting list the first three as plain lines.
  * DOM-free so it runs under Node.
  */
+import { tractionKey } from '../sim/atomic';
+import { shownCargo } from './resourceOrder';
 import { itemDef, itemKind, type LocoDef, type WagonDef } from '../gacha/items';
 import { BOGIE_AXLES, vehicleSpec } from '../sim/body';
 import { runsOn } from '../sim/compat';
 import { STR } from '../strings';
 import { namesRich } from './resTokens';
+import { engineAsRun } from '../sim/trains';
 
 /** What a line of the sheet is about; its label is `STR.vehicle.fact[key]`. */
 export type FactKey =
@@ -17,6 +20,7 @@ export type FactKey =
   | 'pulls'
   | 'wheels'
   | 'fuel'
+  | 'reactor'
   | 'water'
   | 'carries'
   | 'takes'
@@ -45,17 +49,20 @@ export function vehicleFacts(id: string): VehicleFact[] {
   );
   add('weight', V.weight(d.weight));
   if (itemKind(id) === 'loco') {
-    const l = d as LocoDef;
-    add('pulls', V.loco(R.type[l.type] ?? l.type, l.speed, l.power));
+    const l = engineAsRun(d as LocoDef);
+    add('pulls', V.loco(R.type[tractionKey(l)] ?? l.type, l.speed, l.power));
+    if (l.rodsPerWeek) add('reactor', V.rods(l.rodsPerWeek));
     add(
       'wheels',
       s.drawBogies
         ? s.segments.map((p) => V.bogie(p.nb, BOGIE_AXLES[p.bogie] * 2)).join(' + ')
         : V.axles,
     );
-    if (l.fuelCap) add('fuel', V.fuel(l.fuelCap, l.fuelPerTile), V.tank(l.fuelCap, l.fuelPerTile));
-    if (l.waterCap)
-      add('water', V.water(l.waterCap, l.waterPerTile), V.tank(l.waterCap, l.waterPerTile));
+    const fuel = l.fuelCap ?? 0;
+    const water = l.waterCap ?? 0;
+    const thirst = l.waterPerTile ?? 0;
+    if (fuel) add('fuel', V.fuel(fuel, l.fuelPerTile), V.tank(fuel, l.fuelPerTile));
+    if (water) add('water', V.water(water, thirst), V.tank(water, thirst));
   } else {
     const w = d as WagonDef;
     add(
@@ -64,7 +71,7 @@ export function vehicleFacts(id: string): VehicleFact[] {
         ? V.mends(w.mendSpeed ?? 1)
         : V.wagon(R.carries[w.carries] ?? w.carries, w.capacity),
     );
-    const accepts = namesRich(w.accepts ?? []);
+    const accepts = namesRich(shownCargo(w.accepts ?? []));
     if (accepts) add('takes', accepts);
   }
   if (d.mendSkill) add('skill', V.skill[d.mendSkill]);

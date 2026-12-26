@@ -2,6 +2,7 @@
  * What the Roster screen decides, apart from drawing it: which copies a filter leaves, in what
  * order, what a card says, and whether a copy can level up. DOM-free, so it runs under Node.
  */
+import { shownCargo } from './resourceOrder';
 import {
   LEVEL_CAP,
   itemDef,
@@ -15,6 +16,7 @@ import { STR } from '../strings';
 import { wagonSizeLine } from './depotView';
 import { namesRich } from './resTokens';
 import { dim, good, quiet, richText, text, title, vehicle, type TipDoc } from './tooltipDoc';
+import { engineAsRun } from '../sim/trains';
 
 export type KindFilter = 'all' | 'loco' | 'wagon';
 export type SortKey = 'rarity' | 'name' | 'level' | 'newest';
@@ -130,12 +132,15 @@ export function rosterCard(
     lines.push(
       `${STR.depot.speed} ${(ld.speed * m).toFixed(2)} · ${STR.depot.power} ${Math.round(ld.power * m)} t`,
       `${STR.depot.weight} ${ld.weight} t · ${STR.roster.crew} ${ld.crew}`,
-      STR.roster.fuelLine(ld),
+      STR.roster.fuelLine(engineAsRun(ld)),
     );
     if (ld.controlClass) lines.push(STR.depot.controlClass(ld.controlClass));
   } else {
     const wd = d as WagonDef;
-    lines.push(wagonSizeLine(Math.round(wd.capacity * m), wd.weight), namesRich(wd.accepts ?? []));
+    lines.push(
+      wagonSizeLine(Math.round(wd.capacity * m), wd.weight),
+      namesRich(shownCargo(wd.accepts ?? [])),
+    );
     if (wd.service) lines.push(STR.roster.serviceLine(wd.service, wd.serviceCap ?? 0));
   }
   // its train class and the lines it may run on

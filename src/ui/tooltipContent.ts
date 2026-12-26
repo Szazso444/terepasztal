@@ -9,7 +9,10 @@
  * (src/data), which names what makes and uses each resource.
  */
 import { content, type Cost } from '../data/content';
+import { buildingAltIn, buildingRecipe } from '../sim/buildings';
+import { itemDef, itemKind, locoDef, wagonDef } from '../gacha/items';
 import { cargoName } from '../sim/cargo';
+import { runsOn } from '../sim/compat';
 import {
   MONEY_IN,
   MONEY_OUT,
@@ -23,8 +26,12 @@ import { STR } from '../strings';
 import type { Biome } from '../world/tiles';
 import { biomeTerm } from './biomeTooltip';
 import { fmtDecimal, fmtMoney } from './numberFormat';
+import { offeredSwitches } from './recipeView';
 import { MIN_DAYS, flowText, netPerDay, netText, netTone, perDay, rateText } from './netRate';
-import { makersOf, takenAt, usersOf, type BuildRef } from './resourceOrder';
+import { makersOf, shownCargo, takenAt, usersOf, type BuildRef } from './resourceOrder';
+import { homesFrom } from './needsView';
+import { hasResearch } from '../sim/researchEffects';
+import { rules } from '../sim/rules';
 import {
   bad,
   dim,
@@ -32,14 +39,17 @@ import {
   hint,
   icon,
   num,
+  quiet,
   res,
   richText,
   row,
   term,
   text,
   title,
+  vehicle,
   type Block,
   type Inline,
+  type Parts,
   type TipDoc,
 } from './tooltipDoc';
 
@@ -77,6 +87,8 @@ export interface StationSnapshot {
  */
 export type WorksStatus =
   | { kind: 'running' | 'full' | 'closed' }
+  /** it leaves its input to the player's next train */
+  | { kind: 'goal' }
   /** it stands out of every store's reach (`range` tiles), so nothing can feed it */
   | { kind: 'noStore'; range: number }
   | {
@@ -91,6 +103,8 @@ export interface WorksSnapshot {
   /** what it turns into what (`BuildingDef.recipe`), and the inputs it falls back on (`altIn`) */
   recipe: { in: Cost; out: Cost };
   altIn?: Cost;
+  /** a Laboratory: it makes nothing, so it has no recipe, status or rate to show */
+  laboratory?: boolean;
   /** what it is doing (`BuildingPanel.statusKind`) */
   status: WorksStatus;
   work: WorkSnapshot | null;
@@ -185,6 +199,8 @@ function statusLine(s: WorksStatus): Block {
       return line(STR.upgrade.closed);
     case 'full':
       return line(STR.building.full);
+    case 'goal':
+      return line(STR.building.goal);
     case 'running':
       return line(STR.building.running);
     case 'noStore':
@@ -208,7 +224,9 @@ export function stationTip(s: StationSnapshot): TipDoc {
     // a site is not closed for an upgrade: it is a place not built yet
     ...(s.work
       ? [
-          ...(s.work.unitsLeft === undefined ? [line(STR.upgrade.closed)] : []),
+          ...(s.work.unitsLeft === undefined && !hasResearch('open_during_works')
+            ? [line(STR.upgrade.closed)]
+            : []),
           ...workLines(s.work),
         ]
       : []),
@@ -225,6 +243,7 @@ export function worksTip(w: WorksSnapshot): TipDoc {
     alt: amounts(altIn ?? {}),
     output: amounts(w.recipe.out),
   };
+  if (w.laboratory) return [title(w.name), ...(w.work ? workLines(w.work) : [])];
   return [
     title(w.name),
     text(...fill(altIn ? STR.building.recipeAlt : STR.building.recipeLine, slots)),
@@ -273,14 +292,23 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
           ),
         ]
       : [];
-  const info = resourceInfos()[s.id] ?? STR.res.info[s.id];
+  // homes use it too, from the house level that first asks for it
+  const homes = homesFrom(s.id, rules.needsMul > 0);
+  const works = usersOf(s.id).flatMap((r, i) => [...(i ? [', '] : []), buildingTerm(r, s.tier)]);
+  const users = [
+    ...works,
+    ...(homes === null ? [] : [...(works.length ? [', '] : []), STR.needs.homes(homes)]),
+  ];
+  const needs = STR.res.needs[s.id];
   return [
     // the name is written beside the icon, so the icon reads as nothing
     title(icon(s.id, ''), resourceName(s.id)),
     row(stockLabels()[s.id] ?? STR.res.have, stock),
     // power is the grid's, whichever store the bar shows
     ...(s.store && s.id !== 'power' ? [dim(STR.res.shownStore(s.store))] : []),
-    ...(s.total !== undefined ? [dim(STR.res.allStores(Math.floor(s.total)))] : []),
+    ...(s.total !== undefined && Math.floor(s.total) !== Math.floor(s.have)
+      ? [dim(STR.res.allStores(Math.floor(s.total)))]
+      : []),
     ...(s.window ? rateRows(s.window) : []),
     ...(s.money ? moneyRows(s.money) : []),
     ...(s.eats !== undefined
@@ -290,9 +318,9 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
       ? [row(STR.res.buying, num(fmtMoney(s.buying)), { tone: 'bad' }), dim(STR.res.buyingHint)]
       : []),
     ...links(STR.res.madeBy, makersOf(s.id)),
-    ...links(STR.res.usedBy, usersOf(s.id)),
+    ...(users.length ? [row(STR.res.usedBy, users)] : []),
     ...links(STR.res.takenAt, takenAt(s.id)),
-    ...(info ? [line(info)] : []),
+    ...(needs ? [row(STR.res.neededFor, needs)] : []),
   ];
 }
 
@@ -303,22 +331,43 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
 export function buildingDefTip(ref: BuildRef, tier: number): TipDoc {
   const def = defOf(ref);
   if (!def) return [title(ref.name)];
-  const recipe =
-    'recipe' in def
-      ? [
-          row(
-            STR.building.recipe,
-            fill(def.altIn ? STR.building.recipeAlt : STR.building.recipeLine, {
-              input: amounts(def.recipe.in),
-              alt: amounts(def.altIn ?? {}),
-              output: amounts(def.recipe.out),
-            }),
-          ),
-        ]
-      : [];
+  const recipe: Block[] = [];
+  if ('recipe' in def && !def.laboratory) {
+    const of = { id: def.id, level: 1 };
+    const first = buildingRecipe(of);
+    const altIn = buildingAltIn(of);
+    recipe.push(
+      row(
+        STR.building.recipe,
+        fill(altIn ? STR.building.recipeAlt : STR.building.recipeLine, {
+          input: amounts(first.in),
+          alt: amounts(altIn ?? {}),
+          output: amounts(first.out),
+        }),
+      ),
+      ...offeredSwitches(def).map((w) =>
+        row(
+          STR.building.recipeFrom(w.fromLevel),
+          fill(STR.building.recipeLine, {
+            input: amounts(w.recipe.in),
+            output: amounts(w.recipe.out),
+          }),
+        ),
+      ),
+    );
+  }
   return [
     title(def.name),
-    dim(def.flavor),
+    ...('produces' in def && def.produces.length
+      ? [
+          row(
+            STR.res.makes,
+            def.produces
+              .filter((v) => v.level === 1)
+              .flatMap((v, i) => [...(i ? [' '] : []), res(v.cargo)]),
+          ),
+        ]
+      : []),
     text(...fill(STR.build.cost('{cost}'), { cost: amounts(def.cost) })),
     ...recipe,
     ...(ref.tier > tier ? [bad(STR.build.tierLocked(ref.tier))] : []),
@@ -352,12 +401,6 @@ const stockLabels = (): Record<string, string> => ({
   passengers: STR.res.waiting,
 });
 
-/** What funds and population are for; a cargo's is `STR.res.info`. */
-const resourceInfos = (): Record<string, string> => ({
-  money: STR.res.fundsHint,
-  population: STR.res.populationHint,
-});
-
 /** A linked building: its name, opening its own tooltip. */
 function buildingTerm(ref: BuildRef, tier: number): Inline {
   return term(ref.name, () => buildingDefTip(ref, tier));
@@ -381,7 +424,7 @@ function defOf(ref: BuildRef) {
  */
 export function rateRows(w: WindowFlow): Block[] {
   const net = netPerDay(w);
-  if (net === null) return [dim(STR.res.netWait)];
+  if (net === null) return [row(STR.res.netDay, '—')];
   const tone = netTone(net);
   /** a line of the breakdown: signed and coloured by which way it moves the stock */
   const line = (label: string, n: number, dir: 'in' | 'out') =>
@@ -406,7 +449,7 @@ export function rateRows(w: WindowFlow): Block[] {
  */
 export function moneyRows(w: MoneyWindow): Block[] {
   const net = netMoneyPerDay(w, MIN_DAYS);
-  if (net === null) return [dim(STR.res.netWait)];
+  if (net === null) return [row(STR.res.netDay, '—')];
   const tone = netTone(net);
   const kinds = (list: readonly LedgerKind[], dir: 'in' | 'out'): Block[] =>
     list.flatMap((k) =>
@@ -439,4 +482,41 @@ export function amounts(cost: Cost): Inline[] {
     out.push(num(Math.ceil(v)), ' ', res(cargo));
   }
   return out.length ? out : [STR.build.free];
+}
+
+/** What an engine or a wagon does, against the best the player has of its kind. */
+export function vehicleTip(defId: string, owned: readonly string[]): TipDoc {
+  const def = itemDef(defId);
+  const mine = owned.filter((id) => itemKind(id) === itemKind(defId));
+  const against = (value: number, of: (id: string) => number): Parts => {
+    const best = Math.max(0, ...mine.map(of));
+    const pct = best > 0 ? Math.round((value / best - 1) * 100) : 0;
+    return pct ? [' ', quiet(`${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`)] : [];
+  };
+  const head: TipDoc = [vehicle(defId), title(def.name)];
+  if (itemKind(defId) === 'loco') {
+    const l = locoDef(defId);
+    return [
+      ...head,
+      row(STR.depot.speed, [
+        num(l.speed.toFixed(1)),
+        ...against(l.speed, (id) => locoDef(id).speed),
+      ]),
+      row(STR.depot.power, [num(`${l.power} t`), ...against(l.power, (id) => locoDef(id).power)]),
+      dim(runsOn(l)),
+    ];
+  }
+  const w = wagonDef(defId);
+  return [
+    ...head,
+    ...(w.capacity
+      ? [
+          row(
+            [num(w.capacity)],
+            shownCargo(w.accepts ?? []).flatMap((c, i) => [...(i ? [' '] : []), res(c)]),
+          ),
+        ]
+      : []),
+    dim(runsOn(w)),
+  ];
 }

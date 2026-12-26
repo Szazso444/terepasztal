@@ -33,6 +33,8 @@ export interface VehicleRowOptions {
   inline?: boolean;
   /** in-cab signalling, marked beside the level: copies with it work where the others do not */
   fitted?: boolean;
+  /** name alone: no labels, the level only once it says something (the rest is in the card) */
+  bare?: boolean;
 }
 
 /** A Roster card as a tooltip: `key` says which card it is, as the row is drawn again under it. */
@@ -64,12 +66,17 @@ export function withCard(atlas: AtlasRegistry, mark: Node, card?: CardTip | null
 }
 
 /** A vehicle's name in its rarity's colour, with its level as a tag. */
-export function vehicleName(def: LocoDef | WagonDef, level: number, fitted = false): HTMLElement {
+export function vehicleName(
+  def: LocoDef | WagonDef,
+  level: number,
+  fitted = false,
+  bare = false,
+): HTMLElement {
   return el(
     'span',
     {},
     el('span', { class: `dp-vn rarity-${def.rarity}`, text: def.name }),
-    el('em', { class: 'dp-lv', text: STR.roster.lv(level) }),
+    bare && level < 2 ? null : el('em', { class: 'dp-lv', text: STR.roster.lv(level) }),
     fitted
       ? el('em', { class: 'dp-lv dp-cab', title: STR.roster.hasInCab, text: STR.depot.inCabTag })
       : null,
@@ -84,9 +91,9 @@ export function vehicleRow(atlas: AtlasRegistry, o: VehicleRowOptions): HTMLElem
   const lines: Content[] = [...o.sub];
   if (o.reason) lines.push(el('span', { class: 'k-bad', title: o.reason, text: o.reason }));
   if (o.warn) lines.push(el('span', { class: 'k-bad', text: o.warn }));
-  const name = withCard(atlas, vehicleName(o.def, o.level, o.fitted), o.card);
+  const name = withCard(atlas, vehicleName(o.def, o.level, o.fitted, o.bare), o.card);
   return listRow({
-    title: o.inline ? el('span', { class: 'dp-vt' }, name, vehicleLabels(o.def)) : name,
+    title: o.inline && !o.bare ? el('span', { class: 'dp-vt' }, name, vehicleLabels(o.def)) : name,
     sprite: withCard(atlas, vehicleArt(atlas, o.def.id), o.card),
     sub: lines,
     foot: o.inline ? undefined : [vehicleLabels(o.def)],

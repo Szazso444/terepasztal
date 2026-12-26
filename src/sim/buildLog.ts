@@ -58,6 +58,8 @@ export interface BuildWorld {
  */
 export type PieceSpec = Pick<TrackPiece, 'kind' | 'rot' | 'cls' | 'cls2' | 'form'> & {
   health?: number;
+  /** `PieceWear.salvage`, of a piece an upgrade or a downgrade left with less than its price */
+  salvage?: number;
 };
 
 /** A station's level and the upgrade under way. */
@@ -179,12 +181,14 @@ function tileState(b: Builder, x: number, y: number): string {
 }
 
 function pieceSpec(p: PieceSpec): PieceSpec {
-  const { kind, rot, cls, cls2, form } = p;
-  return { kind, rot, cls, cls2, form };
+  const { kind, rot, cls, cls2, form, salvage } = p;
+  return { kind, rot, cls, cls2, form, ...(salvage !== undefined && { salvage }) };
 }
 function pieceAt(track: TrackGraph, x: number, y: number): PieceSpec | null {
   const p = track.get(x, y);
-  return p ? { ...pieceSpec(p), health: p.wear.health } : null;
+  if (!p) return null;
+  const { health, salvage } = p.wear;
+  return { ...pieceSpec(p), health, ...(salvage !== undefined && { salvage }) };
 }
 const stationLevelOf = (s: Station): StationLevel => ({ level: s.level, work: s.work });
 /** The level a station or works has, or is on its way to. */

@@ -8,7 +8,8 @@
 import type { GameMap } from '../world/tiles';
 import type { Cost, Collector } from '../data/content';
 import type { Building } from './buildings';
-import { buildingDef, buildingFootprint, buildingSpan } from './buildings';
+import { buildingDef, buildingFootprint, buildingSpan, buildingLevel } from './buildings';
+import { shutByWork } from './upgrade';
 import type { PowerGrid } from './power';
 
 export type SupplyKind = 'third_rail' | 'catenary' | 'hv_catenary';
@@ -115,7 +116,7 @@ export class Catenary {
         radius: def.substation.radius,
         throughput: def.substation.throughput,
         powered:
-          !b.work &&
+          !shutByWork(b.work, buildingLevel(b)) &&
           buildingFootprint(b.id, b.x, b.y, b.rot ?? 0).some((t) => power.isPowered(t.x, t.y)),
         load: 0,
         private_acc: 0,
@@ -142,6 +143,17 @@ export class Catenary {
     const k = this.key(x, y);
     if (this.live[k]) return true;
     return this.legacy && this.tiles.has(k) && !!this.legacyPowered?.(x, y);
+  }
+  /** Is the tile inside the radius of a powered substation (a Battery), wire or not? */
+  inReach(x: number, y: number) {
+    return this.substations.some(
+      (s) =>
+        s.powered &&
+        x >= s.x - s.radius &&
+        x < s.x + s.w + s.radius &&
+        y >= s.y - s.radius &&
+        y < s.y + s.h + s.radius,
+    );
   }
   substationAt(x: number, y: number): Substation | null {
     if (x < 0 || y < 0 || x >= this.map.w || y >= this.map.h) return null;

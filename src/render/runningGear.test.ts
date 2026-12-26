@@ -14,8 +14,8 @@ import { consistPhysics } from '../sim/trains';
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import { LOCOS, LEVEL_CAP, type LocoDef } from '../gacha/items';
 
-/** A maglev floats: it has no wheels to turn. */
-const hasWheels = (def: LocoDef) => def.gauge !== 'maglev';
+/** A maglev and a pod float: they have no wheels to turn. */
+const hasWheels = (def: LocoDef) => def.gauge !== 'maglev' && def.gauge !== 'hyperloop';
 
 const STILL = 'rolling/loco_rocket_body_f6';
 

@@ -68,6 +68,12 @@ export const SHEET = [
 ];
 /** The icons painted one to a file: `<id>.png` in `FILES_DIR`, each under the key `icons/<id>`. */
 export const FILES = ['sand', 'iron_ore', 'copper_ore', 'wire', 'crude', 'diesel'];
+/** The goods of the later ages, one to a file like `FILES`, painted together on one sheet. */
+export const AGE_FILES_DIR = 'assets/source/resource-icons-2026-12-23';
+export const AGE_FILES = ['goods', 'electronics', 'plastics', 'luxury'];
+/** The Nuclear Age's two, drawn by the `make.py` beside them. */
+export const NUCLEAR_FILES_DIR = 'assets/source/resource-icons-2026-12-24';
+export const NUCLEAR_FILES = ['uranium', 'fuel_rod'];
 /** Side of a frame in texels: 16 world px at the atlas's four texels per world pixel. */
 export const FRAME = 64;
 /** Longest side of an icon in its frame; the margin keeps the outline off the frame's edge. */
@@ -421,6 +427,8 @@ export function mergeIcons(sheet, json, items) {
 export function run({
   sheetFile = SHEET_FILE,
   filesDir = FILES_DIR,
+  ageFilesDir = AGE_FILES_DIR,
+  nuclearFilesDir = NUCLEAR_FILES_DIR,
   assets = DEFAULT_ASSETS,
   check = false,
 } = {}) {
@@ -431,6 +439,12 @@ export function run({
   const items = [
     ...finishIcons(PNG.sync.read(readFileSync(sheetFile))),
     ...FILES.map((id) => finishFile(id, PNG.sync.read(readFileSync(join(filesDir, `${id}.png`))))),
+    ...AGE_FILES.map((id) =>
+      finishFile(id, PNG.sync.read(readFileSync(join(ageFilesDir, `${id}.png`)))),
+    ),
+    ...NUCLEAR_FILES.map((id) =>
+      finishFile(id, PNG.sync.read(readFileSync(join(nuclearFilesDir, `${id}.png`)))),
+    ),
   ];
   const merged = mergeIcons(shipped, JSON.parse(shippedText), items);
   const text = JSON.stringify(merged.json, null, 2) + '\n';

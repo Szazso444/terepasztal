@@ -5,6 +5,7 @@
  */
 import type { Builder } from '../sim/build';
 import { buildingDef, buildingLevel } from '../sim/buildings';
+import { cargoName } from '../sim/cargo';
 import { COUNCIL_LEVELS, type CouncilJob, type Decision, type TownCouncil } from '../sim/council';
 import { townRankIndex } from '../sim/townRank';
 import type { Town, TownRegistry } from '../sim/towns';
@@ -71,6 +72,10 @@ function decisionLine(d: Decision): CouncilLine | null {
       return { text: `${T.goods(jobName(d.job))} ${missingRich(d.short)}`, tone: 'warn' };
     case 'cap':
       return { text: T.cap(d.cap, d.need), tone: 'warn' };
+    case 'short':
+      return { text: T.short(cargoName(d.good)), tone: 'warn' };
+    case 'unready':
+      return { text: T.unready(cargoName(d.good)), tone: 'warn' };
     case 'noPlot':
       return { text: T.noPlot, tone: 'warn' };
     case 'ageLocked':

@@ -1,0 +1,196 @@
+{
+  "reach": 7,
+  "paceMinutes": 40,
+  "firstShare": [0.34, 0.67, 1],
+  "repeatMul": 1.15,
+  "repeatMax": 20,
+  "ages": [
+    {
+      "residents": 120,
+      "track": {
+        "cargo": "stone",
+        "makers": 1
+      },
+      "machine": {
+        "cargo": "coal",
+        "makers": 1
+      },
+      "town": {
+        "cargo": "wood",
+        "makers": 1
+      }
+    },
+    {
+      "residents": 350,
+      "track": {
+        "cargo": "iron",
+        "simple": "stone",
+        "makers": 1
+      },
+      "machine": {
+        "cargo": "diesel",
+        "simple": "oil",
+        "makers": 1
+      },
+      "town": {
+        "cargo": "goods",
+        "makers": 1
+      }
+    },
+    {
+      "residents": 850,
+      "track": {
+        "cargo": "wire",
+        "simple": "stone",
+        "makers": 1.5
+      },
+      "machine": {
+        "cargo": "copper_ore",
+        "simple": "oil",
+        "makers": 1.5
+      },
+      "town": {
+        "cargo": "goods",
+        "makers": 1.5
+      }
+    },
+    {
+      "residents": 1600,
+      "track": {
+        "cargo": "iron",
+        "simple": "stone",
+        "makers": 1.5
+      },
+      "machine": {
+        "cargo": "electronics",
+        "makers": 1.5
+      },
+      "town": {
+        "cargo": "goods",
+        "makers": 1.5
+      }
+    },
+    {
+      "residents": 2400,
+      "track": {
+        "cargo": "electronics",
+        "makers": 2
+      },
+      "machine": {
+        "cargo": "plastics",
+        "makers": 2
+      },
+      "town": {
+        "cargo": "goods",
+        "makers": 2
+      }
+    },
+    {
+      "residents": 3500,
+      "track": {
+        "cargo": "plastics",
+        "makers": 2
+      },
+      "machine": {
+        "cargo": "electronics",
+        "makers": 2
+      },
+      "town": {
+        "cargo": "luxury",
+        "makers": 2
+      }
+    }
+  ],
+  "cards": [
+    {
+      "id": "ballast",
+      "field": "track",
+      "age": 0
+    },
+    {
+      "id": "salvaged_rail",
+      "field": "track",
+      "age": 0
+    },
+    {
+      "id": "forest_trail",
+      "field": "track",
+      "age": 0
+    },
+    {
+      "id": "feedwater_heater",
+      "field": "machine",
+      "age": 0
+    },
+    {
+      "id": "wood_firing",
+      "field": "machine",
+      "age": 0
+    },
+    {
+      "id": "big_tender",
+      "field": "machine",
+      "age": 0
+    },
+    {
+      "id": "market_day",
+      "field": "town",
+      "age": 0
+    },
+    {
+      "id": "winter_crops",
+      "field": "town",
+      "age": 0
+    },
+    {
+      "id": "tiled_stove",
+      "field": "town",
+      "age": 0
+    },
+    {
+      "id": "braced_bridges",
+      "field": "track",
+      "age": 1
+    },
+    {
+      "id": "treated_sleepers",
+      "field": "track",
+      "age": 1
+    },
+    {
+      "id": "loading_cranes",
+      "field": "track",
+      "age": 1
+    },
+    {
+      "id": "oil_firing",
+      "field": "machine",
+      "age": 1
+    },
+    {
+      "id": "multiple_control",
+      "field": "machine",
+      "age": 1
+    },
+    {
+      "id": "hill_gearing",
+      "field": "machine",
+      "age": 1
+    },
+    {
+      "id": "overflow_sales",
+      "field": "town",
+      "age": 1
+    },
+    {
+      "id": "open_during_works",
+      "field": "town",
+      "age": 1
+    },
+    {
+      "id": "distance_fares",
+      "field": "town",
+      "age": 1
+    }
+  ]
+}

@@ -527,6 +527,7 @@ describe('the level-crossing deck', () => {
     const w = roadWorld();
     w.lay(3, 3);
     w.world.setTrack(3, 3, pieceFrame(makePiece('straight', 0)));
+    const [flat] = decks(w.world);
     const climb = (b: number): RailBed => ({
       axis: 'y',
       flat: false,
@@ -536,10 +537,10 @@ describe('the level-crossing deck', () => {
       layer.children.filter((c): c is Mesh => c instanceof Mesh && !c.destroyed);
     for (const bed of [climb(2), climb(3)]) {
       w.world.setRailBeds(new Map([[27, bed]]));
-      const [deck] = meshes(w.world.crossings),
-        [track] = meshes(w.world.track);
+      // a line this high over its ground stands among the things on the map, the deck over the track
+      const [track, deck] = meshes(w.world.objects).sort((a, b) => a.zIndex - b.zIndex);
       expect(deck, 'the deck is drawn as a mesh').toBeDefined();
-      expect(decks(w.world)[0].renderable).toBe(false);
+      expect(flat.renderable).toBe(false);
       // the deck's frame is the track's size and anchor here: every vertex lifted alike
       const d = deck.geometry.positions,
         t = track.geometry.positions;
@@ -561,7 +562,9 @@ describe('the level-crossing deck', () => {
     // level again: a flat sprite, no mesh
     w.world.setRailBeds(new Map());
     expect(meshes(w.world.crossings)).toHaveLength(0);
+    expect(meshes(w.world.objects)).toHaveLength(0);
     expect(decks(w.world)[0].renderable).toBe(true);
+    expect(decks(w.world)[0].parent).toBe(w.world.crossings);
   });
 
   it('still shows when the painter is off, standing as the track piece does, and no road is painted', () => {

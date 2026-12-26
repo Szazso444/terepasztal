@@ -27,6 +27,7 @@ import {
   type TrackItem,
 } from '../world/track';
 import type { WearState } from '../sim/wear';
+import { TUBE_AXIS, TUBE_R, tubePainter, underTube } from './tubeArt';
 import { PAL, css, mix, shade, type RGB } from './palette';
 import {
   NO_MATERIALS,
@@ -74,8 +75,8 @@ interface LineStyle {
   widths: [number, number, number];
   /** the rail's foot, web and head (`RAIL_LINES`) */
   railColors: [string, string, string];
-  /** a line that stands over the ground (the Hyperloop Tube, `render/hyperTube`): the tile's
-   * picture is only its shadow on the grass */
+  /** a line held high over the ground (the Hyperloop Tube, `tubeArt.ts`): on the ground it leaves
+   * only its shadow */
   raised?: boolean;
   /** a line that runs on a concrete beam on posts (the Maglev Guideway): drawn standing, no bed */
   beam?: Beam;
@@ -119,14 +120,20 @@ export const MAGLEV_BEAM: Beam = {
   cap: 0.17,
   capDepth: 0.06,
 };
-/** Does this line run on a beam over the ground (no bed, no sleepers, a taller frame)? */
 /** How high over the ground a train rides a beam, in tiles: the beam's top less the skirts' depth. */
 export const BEAM_RIDE = MAGLEV_BEAM.top - 0.13;
+/** Does this line run on a beam over the ground (no bed, no sleepers, a taller frame)? */
 export const onBeam = (cls: TrackClass) => !!STYLE[cls].beam;
+/** Does a piece carry such a line, under a tube or over a railway as well as alone? */
+export const carriesBeam = (p: { cls: TrackClass; cls2?: TrackClass } | null | undefined) =>
+  !!p && (onBeam(p.cls) || (!!p.cls2 && onBeam(p.cls2)));
 /** Screen px of one tile of height, in the game's 2:1 projection. */
 const UP = 39.19;
 /** Room over a frame's tile for a beam that stands on it, in world px. */
 const BEAM_ROOM = 26;
+/** The same for the tube's whole picture, and where its shadow falls, in tiles off the line. */
+const TUBE_ROOM = Math.ceil((TUBE_AXIS + TUBE_R * 1.1) * UP) + 2,
+  TUBE_FALL = { x: 0.26, y: 0.04 };
 const RAIL_STEEL: LineStyle['railColors'] = ['#4c4940', '#8a8576', '#f4ecd0'];
 const BRANCH: LineStyle = {
   rail: 0.16,
@@ -172,7 +179,7 @@ const STYLE: Record<TrackClass, LineStyle> = {
     railColors: ['#59646a', '#7c8a91', '#e4f3f8'],
     beam: MAGLEV_BEAM,
   },
-  // Hyperloop has no pieces to draw yet: it takes Branch's look
+  // the tube has rails and a bed of its own nowhere: only the fields every line has are Branch's
   hyperloop: { ...BRANCH, raised: true },
   narrow: {
     rail: 0.08,
@@ -190,6 +197,11 @@ const STYLE: Record<TrackClass, LineStyle> = {
 
 const perClass = <T>(pick: (style: (typeof STYLE)[TrackClass]) => T) =>
   Object.fromEntries(TRACK_CLASSES.map((c) => [c, pick(STYLE[c])])) as Record<TrackClass, T>;
+/**
+ * Where a guideway crosses a railway on the level the beam stops this far from the middle of the
+ * tile on either side, in tiles: clear of the line's bed and of a train's body.
+ */
+export const beamGap = (cls: TrackClass) => Math.max(0.36, STYLE[cls].shoulder + 0.03);
 /** Each rail's offset from the centre line, per class, in tiles: half the gauge. */
 export const RAIL_OFFSET: Readonly<Record<TrackClass, number>> = perClass((s) => s.rail);
 /** How far the ballast bed reaches from the centre line, per class, in tiles. */
@@ -483,13 +495,28 @@ function tileCanvas(room = 0, spill: readonly Spill[] = []) {
   return { c, polygon, line, clip, image: () => c.getImageData(0, 0, w, h) };
 }
 
-/** The path run on straight by `by` tiles at both ends. */
-function longer(points: Vec2[], by: number): Vec2[] {
+/** Half a support's size along the line under the end of a beam that stops at a railway, tiles. */
+const END_PIER = 0.045;
+/** The two pieces of a straight path that lie `gap` or more from its middle, each towards the gap. */
+function stubs(points: Vec2[], gap: number): Vec2[][] {
+  const a = points[0],
+    b = points.at(-1)!,
+    len = Math.hypot(b.x - a.x, b.y - a.y),
+    d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len },
+    mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  return [
+    [a, { x: mid.x - d.x * gap, y: mid.y - d.y * gap }],
+    [b, { x: mid.x + d.x * gap, y: mid.y + d.y * gap }],
+  ].sort((p, q) => p[0].x + p[0].y - q[0].x - q[0].y);
+}
+/** The path run on straight by `by` tiles at both ends, or at its first alone. */
+function longer(points: Vec2[], by: number, first = false): Vec2[] {
   const on = (from: Vec2, to: Vec2) => {
     const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
     return { x: to.x + ((to.x - from.x) / len) * by, y: to.y + ((to.y - from.y) / len) * by };
   };
-  return [on(points[1], points[0]), ...points, on(points.at(-2)!, points.at(-1)!)];
+  const from = [on(points[1], points[0]), ...points];
+  return first ? from : [...from, on(points.at(-2)!, points.at(-1)!)];
 }
 
 /** The unit left-hand normal at each point of a path, from the chord between its neighbours. */
@@ -536,6 +563,7 @@ const CONCRETE = {
   webLit: '#8f8b82',
   webShade: '#66635f',
   ledgeLit: '#a29d8f',
+  end: '#cfc8bd',
   postLit: '#c2bcb2',
   postShade: '#8f8b84',
 };
@@ -570,19 +598,20 @@ function distanceTo(pts: Vec2[], q: Vec2) {
  */
 function drawBeam(
   c: CanvasRenderingContext2D,
-  lines: { points: Vec2[]; normals: Vec2[] }[],
+  lines: { points: Vec2[]; normals: Vec2[]; cut?: boolean }[],
   beam: Beam,
   scale: number,
   clip: (up: number) => void,
 ) {
-  const parts = lines.map(({ points, normals }, i) =>
+  const parts = lines.map(({ points, normals, cut }, i) =>
     beamParts(
       c,
       points,
       normals,
       beam,
       scale,
-      lines.filter((_, j) => j !== i).map((l) => l.points),
+      cut ? [] : lines.filter((_, j) => j !== i).map((l) => l.points),
+      cut,
     ),
   );
   c.save();
@@ -602,6 +631,7 @@ function beamParts(
   beam: Beam,
   scale: number,
   others: Vec2[][],
+  cut = false,
 ) {
   /** Inside another beam of the frame, nearer than `lim` to its middle. */
   const inside = (a: Vec2, b: Vec2, lim: number) => {
@@ -664,7 +694,17 @@ function beamParts(
       );
     }
   };
+  // a beam cut short of a railway: where it ends, which way that end looks, its support under it
+  const end = points.at(-1)!,
+    n = normals.at(-1)!,
+    out = { x: n.y, y: -n.x };
   const posts = () => {
+    if (cut) {
+      const p = offset(end, out, -END_PIER * scale);
+      block(p, n, beam.cap, END_PIER, 0, zPost);
+      block(p, n, beam.half * 0.85, END_PIER, zPost - beam.capDepth, zPost);
+      return;
+    }
     for (const { p, n } of marks) {
       block(p, n, beam.post, beam.post, 0, zPost);
       block(p, n, beam.cap, beam.post, zPost - beam.capDepth, zPost);
@@ -686,6 +726,20 @@ function beamParts(
     sides(beam.ledgeHalf, zPost, zWeb, CONCRETE.webShade, CONCRETE.ledgeLit);
     sides(beam.webHalf, zWeb, zFlange, CONCRETE.webShade, CONCRETE.webLit);
     sides(beam.half, zFlange, beam.top, CONCRETE.shade, CONCRETE.lit);
+    if (!cut || out.x + out.y <= 0) return;
+    // the clean end of the slab: its whole section, a shade darker down to the ledge
+    for (const [half, z0, z1] of [
+      [beam.ledgeHalf, zPost, zWeb],
+      [beam.webHalf, zWeb, zFlange],
+      [beam.half, zFlange, beam.top],
+    ]) {
+      const a = offset(end, n, -half * scale),
+        b = offset(end, n, half * scale);
+      fill(
+        [at(a, z0), at(b, z0), at(b, z1), at(a, z1)],
+        between(CONCRETE.shade, CONCRETE.end, faceLight(out) * (z1 === beam.top ? 1 : 0.55)),
+      );
+    }
   };
   const edge = (d: number, z: number) =>
     points.map((p, i) => at(offset(p, normals[i], d * scale), z));
@@ -750,37 +804,41 @@ function draw(
   bridge = false,
   scale = 1,
   spill: readonly Spill[] = [],
+  /** the direction of a tube to draw over it all, whole */
+  tube?: 0 | 1,
 ) {
   const standing = paths.some(({ cls }) => STYLE[cls].beam);
-  const { c, polygon, line, clip, image } = tileCanvas(standing ? BEAM_ROOM : 0, spill);
-  const all = paths.map(({ points, cls, run }) => ({
-    points,
-    cls,
-    run,
-    normals: railNormals(points),
-  }));
+  const { c, polygon, line, clip, image } = tileCanvas(
+    tube !== undefined ? TUBE_ROOM : standing ? BEAM_ROOM : 0,
+    spill,
+  );
+  // on the level across a railway the beam stops short of the rails on both sides
+  const rail = standing && paths.find(({ cls }) => !STYLE[cls].beam && !STYLE[cls].raised);
+  const all = paths.flatMap(({ points, cls, run }) =>
+    (rail && STYLE[cls].beam ? stubs(points, beamGap(rail.cls) * scale) : [points]).map((pts) => ({
+      points: pts,
+      cls,
+      run,
+      cut: !!rail && !!STYLE[cls].beam,
+      normals: railNormals(pts),
+    })),
+  );
   // a beam's shadow lies on the ground of the frame's own tiles: over them stands the next tile's beam
   if (standing) {
     c.save();
     clip(0);
   }
-  // a raised line leaves only a soft shadow under it
-  for (const { points, normals, cls } of all) {
-    if (!STYLE[cls].raised && !STYLE[cls].beam) continue;
+  for (const { points, cls, cut } of all) {
+    if (!STYLE[cls].beam) continue;
     // a beam's shadow falls a little to the lower right, away from the light
-    const fall = STYLE[cls].beam ? { x: 0.2 * scale, y: 0.03 * scale } : { x: 0, y: 0 };
+    const fall = { x: 0.2 * scale, y: 0.03 * scale };
     // it falls along the line too: longer at both ends, it leaves no gap at a tile's edge
-    const run = STYLE[cls].beam ? longer(points, 0.25 * scale) : points,
-      sides = STYLE[cls].beam ? railNormals(run) : normals;
-    for (const [half, alpha] of STYLE[cls].beam
-      ? [
-          [0.26, 0.1],
-          [0.2, 0.16],
-        ]
-      : [
-          [0.2, 0.1],
-          [0.14, 0.12],
-        ]) {
+    const run = longer(points, 0.25 * scale, cut),
+      sides = railNormals(run);
+    for (const [half, alpha] of [
+      [0.26, 0.1],
+      [0.2, 0.16],
+    ]) {
       c.globalAlpha = alpha;
       polygon(
         [
@@ -916,6 +974,47 @@ function draw(
   const standingLines = all.filter(({ cls }) => STYLE[cls].beam);
   if (standingLines.length)
     drawBeam(c, standingLines, STYLE[standingLines[0].cls].beam!, scale, clip);
+  // the soft shadow of a raised line falls on whatever runs under it, a beam's top as well. Its
+  // tiles meet along the line, so only how far it falls to the side counts
+  for (const { points, cls } of all) {
+    if (!STYLE[cls].raised) continue;
+    const [a, b] = [points[0], points.at(-1)!],
+      alongX = Math.abs(b.x - a.x) > Math.abs(b.y - a.y),
+      beam = standingLines[0] && STYLE[standingLines[0].cls].beam,
+      up = beam ? beam.top * UP : 0,
+      reach = beam?.half ?? 0.5,
+      held = (v: number) => Math.max(-reach, Math.min(reach, v));
+    for (const [half, alpha] of [
+      [0.24, 0.09],
+      [0.18, 0.1],
+      [0.12, 0.1],
+    ]) {
+      const corner = (p: Vec2, side: number) => {
+        const q = project(
+          alongX
+            ? { x: held(p.x), y: TUBE_FALL.y + side * half }
+            : { x: TUBE_FALL.x + side * half, y: held(p.y) },
+        );
+        return { x: q.x, y: q.y - up };
+      };
+      c.globalAlpha = alpha;
+      c.beginPath();
+      [corner(a, 1), corner(b, 1), corner(b, -1), corner(a, -1)].forEach((q, i) =>
+        i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y),
+      );
+      c.closePath();
+      c.fillStyle = '#1c2a16';
+      c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+  if (tube !== undefined) {
+    const over = tubePainter(c, tube, OX, OY + ROOM),
+      alone = !rows.length && !standingLines.length;
+    if (alone) over.pylon(false);
+    over.far(alone);
+    over.near(alone);
+  }
   return image();
 }
 
@@ -1490,6 +1589,34 @@ function memberJobs(
     };
   });
 }
+/** The lines the tube passes over on a crossing tile, each whole under it. */
+export const TUBE_OVER = [
+  'narrow',
+  'branch',
+  'main',
+  'trunk',
+  'maglev',
+] as const satisfies readonly TrackClass[];
+/** The tube's frames: a straight and a crossing over each line, whole and without the tube. */
+function tubeJobs(): TrackJob[] {
+  const jobs: TrackJob[] = [];
+  for (const below of [undefined, ...TUBE_OVER])
+    for (const rotation of [0, 1] as const) {
+      const key = below
+          ? `track/crossing_hyperloop_${below}_${rotation}`
+          : `track/straight_hyperloop_${rotation}`,
+        paths = below
+          ? tilePaths({ kind: 'crossing', cls: 'hyperloop', cls2: below }, rotation)
+          : tilePaths({ kind: 'straight', cls: 'hyperloop' }, rotation),
+        // the line below takes the seed of its own straight, so it runs on unchanged
+        seed = (1 - rotation) * 13;
+      jobs.push(
+        { key, paint: () => draw(paths, seed, false, 1, [], rotation) },
+        { key: underTube(key), paint: () => draw(paths, seed) },
+      );
+    }
+  return jobs;
+}
 /** The frames of two joined switches (`JoinSet`). */
 function joinJobs({ line, state, join, rot }: JoinSet): TrackJob[] {
   const form: SwitchForm = `join${join}`;
@@ -1513,7 +1640,7 @@ function trackJobs(set?: TrackSet): TrackJob[] {
   const pictures = worn ? WORN_STRAIGHTS : 1;
   const jobs: TrackJob[] = [];
   for (const it of TRACK_ITEMS) {
-    if (!wanted(it.cls)) continue;
+    if (!wanted(it.cls) || STYLE[it.cls].raised) continue;
     for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
       const key = `track/${itemKey(it)}_${rotation}`;
       if (isUnitKind(it.kind, it.cls)) {
@@ -1574,6 +1701,7 @@ function trackJobs(set?: TrackSet): TrackJob[] {
       });
     }
   }
+  if (!worn && set !== 'beam') jobs.push(...tubeJobs());
   if (!worn) return jobs;
   const first = (job: TrackJob) => (/^track\/(?:straight|level_crossing)_/.test(job.key) ? 0 : 1);
   return jobs.sort((a, b) => first(a) - first(b));

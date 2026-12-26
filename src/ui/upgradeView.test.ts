@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { STR } from '../strings';
 import type { Cost } from '../data/content';
-import { levelLocked, type PlacementCheck } from '../sim/build';
+import type { PlacementCheck } from '../sim/build';
+import { levelLocked } from '../sim/unlocks';
 import { LAST_AGE } from '../sim/ages';
 import { MAX_LEVEL } from '../sim/levels';
 import { rules, DEFAULT_RULES } from '../sim/rules';

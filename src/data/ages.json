@@ -7,16 +7,9 @@
     "id": "diesel",
     "goals": [
       {
-        "anyOf": [
-          {
-            "kind": "population",
-            "target": 100
-          },
-          {
-            "kind": "chunks",
-            "target": 17
-          }
-        ]
+        "kind": "served",
+        "level": 1,
+        "target": 330
       }
     ]
   },
@@ -24,30 +17,19 @@
     "id": "electric",
     "goals": [
       {
-        "anyOf": [
-          {
-            "kind": "earned",
-            "target": 100000
-          },
-          {
-            "kind": "population",
-            "target": 200
-          },
-          {
-            "kind": "chunks",
-            "target": 19
-          }
-        ]
+        "kind": "served",
+        "level": 2,
+        "target": 700
       }
     ]
   },
   {
     "id": "nuclear",
-    "hidden": true,
     "goals": [
       {
-        "kind": "substations",
-        "target": 1
+        "kind": "served",
+        "level": 3,
+        "target": 1300
       }
     ]
   },
@@ -55,30 +37,19 @@
     "id": "magnetic",
     "goals": [
       {
-        "anyOf": [
-          {
-            "kind": "earned",
-            "target": 150000
-          },
-          {
-            "kind": "population",
-            "target": 300
-          },
-          {
-            "kind": "chunks",
-            "target": 23
-          }
-        ]
+        "kind": "served",
+        "level": 4,
+        "target": 600
       }
     ]
   },
   {
     "id": "hyper",
-    "hidden": true,
     "goals": [
       {
-        "kind": "earned",
-        "target": 500000
+        "kind": "served",
+        "level": 5,
+        "target": 400
       }
     ]
   }

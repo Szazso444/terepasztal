@@ -22,6 +22,7 @@ HEAPS = {
     'heap_steel_hopper': dict(L=1.58, W=.405, rim=24, edge=21.5, top=28, lump=.038),
     'heap_bathtub': dict(L=2.38, W=.41, rim=17.5, edge=14.5, top=21, lump=.038),
     'heap_n': dict(L=.25, W=.19, rim=7.4, edge=6.4, top=9.4, lump=.03),
+    'heap_n_narrow_hopper': dict(L=.79, W=.28, rim=13, edge=11.3, top=15.8, lump=.032),
 }
 
 
@@ -72,17 +73,6 @@ def cut(t, b):
 def straw(t, b):
     f = noisy(t, 60, (.25, 1, 1), 3)
     t.links.new(ramp(t, f, [(.3, .5), (.52, .85), (.7, 1)]), b.inputs['Base Color']); bump(t, b, f, .7, .008)
-
-
-def plank(t, b):
-    f = noisy(t, 30, (.15, 1, 1), 3); i = t.nodes.new('ShaderNodeObjectInfo')
-    a = ramp(t, f, [(.3, .5), (.7, .74)]); m = t.nodes.new('ShaderNodeMixRGB'); m.blend_type = 'MULTIPLY'; m.inputs[0].default_value = 1
-    t.links.new(a, m.inputs[1]); t.links.new(ramp(t, i.outputs['Random'], [(0, .72), (1, 1)]), m.inputs[2])
-    t.links.new(m.outputs[0], b.inputs['Base Color'])
-
-
-def cloth(t, b):
-    f = noisy(t, 18); t.links.new(ramp(t, f, [(.3, .82), (.7, 1)]), b.inputs['Base Color']); bump(t, b, f, .5, .01)
 
 
 def flat(v):
@@ -175,29 +165,6 @@ def bales(root):
     for x in (-.12, .125): bale(x, rnd.uniform(-.01, .01), .19)
 
 
-def crates(root):
-    p, c, dark = material('plank', plank), material('cloth', cloth), material('gap', flat(.12)); base = 7.4 / UP; rnd = random.Random(8)
-    def crate(x, y, zz, l, w, h, turn=0):
-        o = add(box('core', l * .95, w * .95, h * .95, 0), dark, (x, y, base + zz + h / 2), (0, 0, turn), parent=root); n = 3
-        for i in range(n):
-            q = (i + .5) / n - .5
-            for sy in (-1, 1): add(box('b', l, .008, h / n * .86, .002), p, (0, sy * w / 2, q * h), parent=o)
-            for sx in (-1, 1): add(box('b', .008, w, h / n * .86, .002), p, (sx * l / 2, 0, q * h), parent=o)
-            add(box('b', l, w / n * .88, .008, .002), p, (0, q * w, h / 2), parent=o)
-        for sx in (-1, 1):
-            for sy in (-1, 1): add(box('post', .02, .02, h * 1.03, .002), p, (sx * l / 2, sy * w / 2, 0), parent=o)
-    def sack(x, y, zz, turn):
-        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=1)
-        for v in bm.verts:
-            f = lambda t, e: math.copysign(abs(t) ** e, t)
-            v.co = Vector((f(v.co.x, .7), f(v.co.y, .75), f(v.co.z, .85))) * (1 + .12 * noise.noise(v.co * 1.6 + Vector((x * 9, y * 9, 0))))
-        m = bpy.data.meshes.new('sack'); bm.to_mesh(m); bm.free()
-        add(m, c, (x, y, base + zz), (0, 0, turn), (.1, .066, .05), root, True)
-    crate(-.25, -.08, 0, .2, .2, .17); crate(-.24, .125, 0, .17, .14, .12); crate(-.245, -.07, .176, .15, .15, .11, .25)
-    crate(.02, .07, 0, .22, .2, .15); crate(.03, -.12, 0, .17, .13, .13, -.06)
-    for x, y, zz, t in ((.24, .1, .05, .1), (.25, -.04, .05, -.1), (.24, -.15, .05, .15), (.245, .03, .135, .3), (.25, -.1, .135, -.2), (.02, .07, .2, .7)): sack(x, y, zz, t)
-
-
 def scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene; r = s.render; r.engine = 'CYCLES'; c = s.cycles
@@ -223,7 +190,7 @@ def main():
     heads = [int(x) for x in sys.argv[4].split(',')] if len(sys.argv) > 4 else range(FACINGS)
     for p in pieces:
         s, root = scene(); root.name = 'root'
-        heap(root, **HEAPS[p]) if p in HEAPS else {'logs': logs, 'bales': bales, 'crates': crates}[p](root)
+        heap(root, **HEAPS[p]) if p in HEAPS else {'logs': logs, 'bales': bales}[p](root)
         for f in heads:
             root.rotation_euler = (0, 0, -f * 2 * math.pi / FACINGS)
             s.render.filepath = os.path.join(out, f'load_{p}_f{f}.png'); bpy.ops.render.render(write_still=True)

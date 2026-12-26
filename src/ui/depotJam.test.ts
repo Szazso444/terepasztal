@@ -3,7 +3,6 @@ import { rules, DEFAULT_RULES, daySeconds } from '../sim/rules';
 import { setSupplyMode, DEFAULT_SUPPLY } from '../sim/supply';
 import { resetTrainIds } from '../sim/trains';
 import { jamScene, type Siding } from '../testing/jamScene';
-import { noPassingAhead } from './depotView';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
@@ -21,22 +20,22 @@ describe('the depot warns exactly when a train is out with no passing place', ()
     for (const siding of [undefined, DEAD_END]) {
       const s = jamScene({ siding });
       s.run(daySeconds() / 24);
-      expect(noPassingAhead(s.w.track, s.gate, s.depot.gateTiles(), s.w.fleet.trains)).toBe(true);
+      expect(s.w.fleet.jamsFrom(s.gate)).toBe(true);
     }
   });
   it('is quiet when the line holds a passing loop', () => {
     const s = jamScene({ siding: LOOP });
     s.run(daySeconds() / 24);
-    expect(noPassingAhead(s.w.track, s.gate, s.depot.gateTiles(), s.w.fleet.trains)).toBe(false);
+    expect(s.w.fleet.jamsFrom(s.gate)).toBe(false);
   });
-  it('is quiet when no train is out: a train standing at the depot gate is in the depot', () => {
+  it('counts a train standing at the gate: it is on the line all the same', () => {
     const s = jamScene();
-    const parked = s.w.fleet.trains.map((t) => ({ headTile: s.gate, state: t.state }));
-    expect(noPassingAhead(s.w.track, s.gate, s.depot.gateTiles(), parked)).toBe(false);
-    expect(noPassingAhead(s.w.track, s.gate, s.depot.gateTiles(), [])).toBe(false);
+    expect(s.w.fleet.trains.length).toBeGreaterThan(0);
+    expect(s.w.fleet.jamsFrom(s.gate)).toBe(true);
   });
-  it('is quiet when no gate is known', () => {
+  it('is quiet when no train is out', () => {
     const s = jamScene();
-    expect(noPassingAhead(s.w.track, null, s.depot.gateTiles(), s.w.fleet.trains)).toBe(false);
+    for (const t of [...s.w.fleet.trains]) s.w.fleet.recall(t);
+    expect(s.w.fleet.jamsFrom(s.gate)).toBe(false);
   });
 });

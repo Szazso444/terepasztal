@@ -5,11 +5,11 @@ import { reshape, type Reshape } from '../world/reshape';
 import type { RegionState } from '../world/regions';
 import {
   CLASS_N,
+  LINES,
   TrackGraph,
   pieceCost,
   footprintOf,
   isUnitKind,
-  itemAge,
   memberClear,
   makePiece,
   networkOf,
@@ -32,6 +32,7 @@ import {
   type DecorDef,
   type Cost,
   type Gauge,
+  type Recipe,
   type StationDef,
 } from '../data/content';
 import { daySeconds, rules } from './rules';
@@ -41,10 +42,10 @@ import {
   stationDef,
   stationFootprint,
   stationGates,
+  depotTrackTiles,
   MAX_LEVEL,
 } from './stations';
-import { ageOfLevel, levelCap } from './levels';
-import { ageDef, LAST_AGE } from './ages';
+import { isOpen, levelKey, lockReason, trackKey, type UnlockKey } from './unlocks';
 import type { Economy } from './economy';
 import { scaleCost, type ResourceStore, type StoreRegistry } from './stores';
 import type { LandmarkEffects } from './landmarks';
@@ -58,6 +59,9 @@ import {
   buildingSpan,
   BuildingMap,
   BUILDING_DEFS,
+  givesPower,
+  mayGivePower,
+  switchRecipe,
   type Building,
 } from './buildings';
 import {
@@ -70,6 +74,7 @@ import {
   type Upgraded,
   type Work,
   type WorkSite,
+  shutByWork,
 } from './upgrade';
 import { biomeDef, biomeAt } from './biomes';
 import { inSupplyMode } from './supply';
@@ -89,6 +94,7 @@ import {
   spanLevel,
   strongerBridge,
 } from './bridges';
+import { PYLON_GAP } from './power';
 import { climbAxes, rampReach, supportedDeck } from '../world/railProfile';
 import { sfx } from '../engine/audio';
 import { planReclass, type PieceChange, type ReclassDir } from '../world/reclass';
@@ -105,7 +111,6 @@ import {
 } from './roads';
 import { hasDoors, streetDoors, type Door, type PlaceAt } from './doors';
 import {
-  DRILL_AGE,
   RAMP_LENGTH,
   TUNNEL_COVER,
   Underground,
@@ -117,6 +122,7 @@ import {
   type Portal,
 } from './underground';
 import type { BuildLog, PieceSpec } from './buildLog';
+import { hasResearch } from './researchEffects';
 
 const trackData = content.track;
 
@@ -148,6 +154,18 @@ export function decorOffset(d: { id: string; rot: number }): { dx: number; dy: n
   return { dx: 0, dy: 0 };
 }
 
+/** A recipe switch of a placed works (`Builder.buildingSwitches`). */
+export interface SwitchOffer {
+  id: string;
+  /** the level of the works it is offered from */
+  fromLevel: number;
+  /** what a batch takes and gives in the running chain */
+  recipe: Recipe;
+  picked: boolean;
+  open: boolean;
+  /** why it cannot be picked, in the words the player reads; null when open */
+  reason: string | null;
+}
 export interface PlacementCheck {
   ok: boolean;
   cost: Cost;
@@ -234,7 +252,20 @@ export const ROUTE_BRIDGES = ['bridge_wood', 'bridge_stone'];
  * before it stood already, so a bridge lists each tile's platform before the rail on it.
  */
 export type LinePiece =
-  | { kind: 'track'; x: number; y: number; item: TrackItem; rot: number }
+  /**
+   * `replaces`: the track on the tiles the piece covers is lifted for it, and refunded.
+   * `over`: a one-tile piece goes over the one-tile piece there as `placeTrack` lays it: the old
+   * one is refunded, its wire and signals stay.
+   */
+  | {
+      kind: 'track';
+      x: number;
+      y: number;
+      item: TrackItem;
+      rot: number;
+      replaces?: boolean;
+      over?: boolean;
+    }
   | { kind: 'platform'; x: number; y: number; defId: string };
 
 /** A piece's verdict within a line: its own price or refusal; `skip` when it stands already. */
@@ -260,15 +291,22 @@ export interface LineCheck extends PlacementCheck {
   steps: LineStep[];
 }
 
+/** The share of its list price that is in a piece as it stands. */
+const inPiece = (p: TrackPiece) => p.wear.health * (p.wear.salvage ?? 1);
 /**
- * Why the age keeps a building that appears in `firstAge` from rising to `level`, or null when it
- * may: the level opens in a later age, named in full, or no age ever opens it.
+ * The share of its list price that is in the piece a reclass makes of `was`, once it is whole: what
+ * was left in `was` and the difference paid, of the good that has the least. Undefined: all of it.
  */
-export function levelLocked(firstAge: number, level: number, age: number): string | null {
-  if (level <= levelCap(firstAge, age)) return null;
-  const opens = ageOfLevel(firstAge, level);
-  if (opens > LAST_AGE) return STR.station.maxed;
-  return STR.build.levelOpens(level, STR.ages.name[ageDef(opens).id]);
+function salvageLeft(was: TrackPiece, now: Pick<TrackPiece, 'kind' | 'cls' | 'cls2'>) {
+  const old = pieceCost(was.kind, was.cls, was.cls2) as Record<string, number>;
+  const left = inPiece(was);
+  let share = 1;
+  for (const [k, v] of Object.entries(pieceCost(now.kind, now.cls, now.cls2)))
+    if (v > 0) {
+      const had = old[k] ?? 0;
+      share = Math.min(share, (had * left + Math.max(0, v - had)) / v);
+    }
+  return share < 1 ? share : undefined;
 }
 
 /** Placement rules, resource costs and refunds for track, stations, decor and buildings. */
@@ -401,7 +439,9 @@ export class Builder {
   depotForTrack(x: number, y: number): Station | undefined {
     const piece = this.track.get(x, y);
     if (!piece) return undefined;
-    const gauge = networkOf(piece.cls) === 'narrow' ? 'narrow' : 'regular';
+    // under the tube it is the line on the ground that a depot serves
+    const net = networkOf((this.track.overpass(x, y) && piece.cls2) || piece.cls);
+    const gauge = net === 'standard' ? 'regular' : net;
     const near = this.depotsOf(gauge).sort((a, b) => a.distTo(x, y) - b.distTo(x, y));
     return near[0];
   }
@@ -550,13 +590,37 @@ export class Builder {
         ? (bridgeCapacity(this.bridgeAt(x, y)!) ?? undefined)
         : undefined;
   }
+  /**
+   * Derive again what the builder keeps of finished research: the capacity on the track of every
+   * standing bridge (Braced Bridges), and the power of works with a work under way (Open During
+   * Works). Call it when a card is finished and after a load has set the research.
+   */
+  refreshResearch() {
+    let changed = false;
+    for (const b of this.buildings.values()) {
+      if (buildingDef(b.id).bridge) {
+        const was = this.track.get(b.x, b.y)?.bridgeCapacity;
+        this.refreshBridgeCapacity(b.x, b.y);
+        changed ||= this.track.get(b.x, b.y)?.bridgeCapacity !== was;
+      } else if (b.work && (mayGivePower(b.id) || buildingDef(b.id).substation))
+        this.buildingChanged(b, false);
+    }
+    // the trains read their ways again
+    if (changed) this.track.version++;
+  }
   /** The works that covers (x, y): any tile of its footprint finds it. */
   buildingAt(x: number, y: number): Building | undefined {
     return this.buildings.at(x, y);
   }
-  terrainMul(x: number, y: number): number {
-    const t = terrainAt(this.map, x, y);
-    const base = (trackData.terrainCost as Record<string, number>)[TERRAIN_NAMES[t]] ?? 0;
+  /**
+   * What the ground of (x, y) multiplies a price by. For a piece of track, pass its lines: with the
+   * card Forest Trail, Narrow Gauge pays on any ground what it pays on grass.
+   */
+  terrainMul(x: number, y: number, line?: { cls: TrackClass; cls2?: TrackClass }): number {
+    const narrow = line?.cls === 'narrow' && (line.cls2 ?? 'narrow') === 'narrow';
+    const costs = trackData.terrainCost as Record<string, number>;
+    let base = costs[TERRAIN_NAMES[terrainAt(this.map, x, y)]] ?? 0;
+    if (narrow && hasResearch('forest_trail')) base = Math.min(base, costs.grass);
     return base * biomeDef(biomeAt(this.map, x, y)).trackCostMul;
   }
   private priced(cost: Cost, mul: number): Cost {
@@ -656,6 +720,21 @@ export class Builder {
     this.intakeAt(x, y)?.refund(cost, rules.refundRate, true);
   }
   /**
+   * The share of its list price a removed or replaced piece of track gives back: the refund rate,
+   * or with the card Salvaged Rail all that is not worn off it, so that taking a worn piece up and
+   * laying it again is no free repair. Under a build cost below 1, all is the list price at that
+   * cost, never more than was paid.
+   */
+  private trackRefundRate(p: TrackPiece) {
+    if (!hasResearch('salvaged_rail')) return rules.refundRate;
+    return Math.max(rules.refundRate, Math.min(1, rules.buildCostMul) * inPiece(p));
+  }
+  private refundTrack(p: TrackPiece, x: number, y: number) {
+    if (this.free) return;
+    const cost = pieceCost(p.kind, p.cls, p.cls2);
+    this.intakeAt(x, y)?.refund(cost, this.trackRefundRate(p), true);
+  }
+  /**
    * Give back all that was delivered to a site, whole and past the refund rate: to the store that
    * supplies (x, y), else the nearest in reach, else the nearest at any distance. A work that is
    * no site gives nothing back. The cost of a site is not refunded: it was never paid.
@@ -702,7 +781,7 @@ export class Builder {
   /** A works or a platform changed: it is told; a power plant also changes the grid's cap. */
   private buildingChanged(b: Building, removed: boolean) {
     this.onBuildingChanged?.(b, removed);
-    if (buildingDef(b.id).power) this.stores.refresh();
+    if (mayGivePower(b.id)) this.stores.refresh();
   }
   /** Whether the sea of the map's coast covers part of the tile (the game sets it): see `tileUnderSea`. */
   underSea: ((x: number, y: number) => boolean) | null = null;
@@ -785,7 +864,8 @@ export class Builder {
   private eachCrew(add: (x: number, y: number, crew: number) => void) {
     for (const s of this.stations) add(s.x, s.y, s.crew);
     for (const d of this.decor.values()) add(d.x, d.y, decorDef(d.id).crew);
-    for (const b of this.buildings.values()) if (!b.work) add(b.x, b.y, buildingDef(b.id).crew);
+    for (const b of this.buildings.values())
+      if (!shutByWork(b.work, buildingLevel(b))) add(b.x, b.y, buildingDef(b.id).crew);
   }
   /** Crew of everything built, `crewSites` added up (trains add their own). */
   crewTotal() {
@@ -819,10 +899,9 @@ export class Builder {
     if (!cost) return { ok: false, cost: {}, reason: STR.station.maxed };
     if (this.free) return { ok: true, cost: {} };
     const def = buildingDef(b.id);
-    // a works the content editor left without an age belongs to the first one, as stations do
     const locked = def.bridge
       ? null
-      : levelLocked(def.tier ?? 0, buildingLevel(b) + 1, this.economy.tier);
+      : lockReason(levelKey(`works:${b.id}`, buildingLevel(b) + 1), this.economy);
     if (locked) return { ok: false, cost, reason: locked };
     return def.bridge ? this.affordable(cost, b.x, b.y) : this.siteCheck(cost, b.x, b.y);
   }
@@ -922,10 +1001,50 @@ export class Builder {
     }
     this.buildingChanged(b, false);
   }
-  /** Power plants at work: one being upgraded gives no power. */
+  /**
+   * The recipe switches a works offers in this game's production chain, each open or closed and
+   * why: its age, or the works' level. None for a works that has no switch.
+   */
+  buildingSwitches(b: Building): SwitchOffer[] {
+    const out: SwitchOffer[] = [];
+    for (const sw of buildingDef(b.id).switches ?? []) {
+      const recipe = switchRecipe(sw);
+      if (!recipe) continue;
+      const reason =
+        this.shut(`recipe:${b.id}:${sw.id}`) ??
+        (buildingLevel(b) < sw.fromLevel ? STR.build.recipeLevel(sw.fromLevel) : null);
+      out.push({
+        id: sw.id,
+        fromLevel: sw.fromLevel,
+        recipe,
+        picked: b.recipe === sw.id,
+        open: !reason,
+        reason,
+      });
+    }
+    return out;
+  }
+  /**
+   * Pick the recipe a works runs: a switch of its own by id, or null for its first, which is
+   * always allowed. A works that starts or stops making power joins or leaves the grid.
+   */
+  setRecipe(b: Building, id: string | null): PlacementCheck {
+    if (id !== null) {
+      const offer = this.buildingSwitches(b).find((o) => o.id === id);
+      if (!offer) return { ok: false, cost: {}, reason: STR.build.noRecipe };
+      if (!offer.open) return { ok: false, cost: {}, reason: offer.reason! };
+    }
+    if ((b.recipe ?? null) !== id) {
+      b.recipe = id ?? undefined;
+      this.buildingChanged(b, false);
+    }
+    return { ok: true, cost: {} };
+  }
+  /** Power plants at work: one shut by a work (`shutByWork`) gives no power. */
   plantCount() {
     let n = 0;
-    for (const b of this.buildings.values()) if (!b.work && buildingDef(b.id).power) n++;
+    for (const b of this.buildings.values())
+      if (!shutByWork(b.work, buildingLevel(b)) && givesPower(b)) n++;
     return n;
   }
   /**
@@ -1093,15 +1212,31 @@ export class Builder {
     return out;
   }
   // ------------------------------------------------------------------ track
+  /**
+   * May this piece lie inside depot `st`: a straight of the depot's own gauge along its rows, from
+   * gate to gate. Anything else would pass through a wall, or carry trains the shed cannot serve.
+   */
+  private runsThrough(st: Station, item: TrackItem, rot: number): boolean {
+    const net = networkOf(item.cls);
+    return (
+      item.kind === 'straight' &&
+      (net === 'standard' ? 'regular' : net) === (st.def.gauge ?? 'regular') &&
+      // at rotations 0 and 2 the rows run east to west, as a straight at rotation 1 does
+      rot % 2 !== st.rot % 2
+    );
+  }
   private checkTrackTile(
     x: number,
     y: number,
-    kind: TrackKind,
+    item: TrackItem,
+    rot: number,
     anchor: boolean,
     replace: boolean,
     clear = false,
     freed = false,
   ): string | null {
+    const kind = item.kind;
+    const tube = item.cls === 'hyperloop';
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     // a landmark's tiles hold no track, not even a clear member of a curve
@@ -1109,19 +1244,23 @@ export class Builder {
     const t = terrainAt(this.map, x, y);
     // no track on a glacier, of any kind: the one ground it never crosses
     if (t === Terrain.Ice) return STR.build.nothingOn.ice;
-    if (t === Terrain.Water && kind !== 'bridge' && !this.bridgeAt(x, y))
-      return STR.build.needBridge;
+    // a straight of the tube stands on its pylons in the water; a crossing has a line under it
+    if (t === Terrain.Water && kind !== 'bridge' && !this.bridgeAt(x, y)) {
+      if (!(tube && kind === 'straight')) return STR.build.needBridge;
+      if (this.jettyAt(x, y)) return STR.build.occupied;
+    }
     if (t !== Terrain.Water && kind === 'bridge') return STR.build.bridgeOnWater;
     const st = this.stationAt(x, y);
-    // a depot is a through-station: plain pieces may run through the shed, on the rows that carry
+    // a depot is a through-station: its own line may run through the shed, on the rows that carry
     // track (a platform beside the line holds none). A clear member of a
-    // curve or switch (no rail on it) may go over whatever stands there.
+    // curve or switch (no rail on it) may go over whatever stands there
     if (
       !clear &&
       ((st && !(st.carriesTrack(x, y) && anchor)) ||
         (this.buildingAt(x, y) && !this.bridgeAt(x, y)))
     )
       return STR.build.occupied;
+    if (!clear && st && !this.runsThrough(st, item, rot)) return STR.build.depotThrough;
     // a platform carries rail or a road, never both: no level crossing on a bridge (#493)
     if (this.bridgeAt(x, y) && this.roads.has(x, y)) return STR.build.bridgeCarriesRoad;
     const dec = this.decorAt(x, y);
@@ -1159,6 +1298,16 @@ export class Builder {
     return null;
   }
   /**
+   * Does a tube line run across (x, y), at right angles to one laid at `rot`? A lone piece of tube
+   * may be turned; one that goes on to a neighbour may not be cut.
+   */
+  private tubeAcross(x: number, y: number, rot: number): boolean {
+    const p = this.track.get(x, y);
+    if (p?.cls !== 'hyperloop') return false;
+    // an even edge (N, S) lies on the axis of rotation 0
+    return p.links[0].some((d) => d % 2 !== rot % 2 && this.track.connected(x, y, d));
+  }
+  /**
    * `checkTrack`'s rules and price, without asking whether the stock can pay. `replace` lets a
    * one-tile piece go over another one-tile piece; without it any track in the way refuses.
    */
@@ -1172,22 +1321,27 @@ export class Builder {
     const kind = item.kind;
     if (this.insideMode) {
       if (!drillLine(item)) return { ok: false, cost: {}, reason: STR.build.drillLine };
-      if (this.lineLocked(DRILL_AGE))
-        return { ok: false, cost: {}, reason: STR.build.tierLocked(DRILL_AGE) };
+      const shut = this.shut('tool:drill');
+      if (shut) return { ok: false, cost: {}, reason: shut };
     }
     if ((item.cls === 'narrow' || item.cls2 === 'narrow') && !rules.narrowUnlocked)
       return { ok: false, cost: {}, reason: STR.build.narrowLocked };
-    if (this.lineLocked(itemAge(item)))
-      return { ok: false, cost: {}, reason: STR.build.tierLocked(itemAge(item)) };
+    const early = this.shut(trackKey(item));
+    if (early) return { ok: false, cost: {}, reason: early };
+    if (!LINES[item.cls].curves && kind !== 'straight' && kind !== 'crossing')
+      return { ok: false, cost: {}, reason: STR.build.lineRefused.noCurves };
     const wide = isUnitKind(kind, item.cls);
     const { x: ax, y: ay, form } = this.switchSite(x, y, item, rot);
     const tiles = footprintOf(ax, ay, kind, rot, item.cls, form);
     // the switch it faces gives up what its narrow block does not need
     const freed = new Set(this.freedBy(x, y, item, rot).map((t) => this.key(t.x, t.y)));
+    const tube = item.cls === 'hyperloop';
+    if (tube && tiles.some((t) => this.tubeAcross(t.x, t.y, rot)))
+      return { ok: false, cost: {}, reason: STR.build.tubeAcross };
     for (const [i, t] of tiles.entries()) {
       const clear = wide && memberClear(kind, item.cls, rot, i, form);
       const free = freed.has(this.key(t.x, t.y));
-      const why = this.checkTrackTile(t.x, t.y, kind, !wide, replace, clear, free);
+      const why = this.checkTrackTile(t.x, t.y, item, rot, !wide, replace, clear, free);
       if (why) return { ok: false, cost: {}, reason: why };
     }
     const inside = this.insideRefusal(tiles);
@@ -1276,7 +1430,7 @@ export class Builder {
         }
     }
     let mul = 0;
-    for (const t of tiles) mul = Math.max(mul, this.terrainMul(t.x, t.y));
+    for (const t of tiles) mul = Math.max(mul, this.terrainMul(t.x, t.y, item));
     return { ok: true, cost: this.priced(pieceCost(kind, item.cls, item.cls2), mul) };
   }
   /**
@@ -1323,9 +1477,13 @@ export class Builder {
     return step > 1 && !this.bridgeAt(lo.x, lo.y);
   }
   refundFor(p: TrackPiece): Cost {
-    return this.free
-      ? {}
-      : scaleCost(pieceCost(p.kind, p.cls, p.cls2), rules.buildCostMul * rules.refundRate);
+    if (this.free) return {};
+    const cost = pieceCost(p.kind, p.cls, p.cls2);
+    if (!hasResearch('salvaged_rail'))
+      return scaleCost(cost, rules.buildCostMul * rules.refundRate);
+    // each part rounded down, as the store takes it back
+    const rate = this.trackRefundRate(p);
+    return Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, Math.floor(v * rate)]));
   }
   placeTrack(x: number, y: number, item: TrackItem, rot: number): boolean {
     const c = this.checkTrack(x, y, item, rot);
@@ -1341,7 +1499,7 @@ export class Builder {
     )
       return false;
     if (!this.pay(c, x, y)) return false;
-    if (existing) this.refund(pieceCost(existing.kind, existing.cls, existing.cls2), x, y);
+    if (existing) this.refundTrack(existing, x, y);
     this.layTrack(x, y, item, rot);
     sfx('build.place');
     return true;
@@ -1389,7 +1547,7 @@ export class Builder {
     const { cls, wear } = this.track.get(full.x, full.y)!;
     this.log?.track(full.x, full.y, null, undefined, true);
     const tiles = this.track.removeAt(full.x, full.y);
-    const now = { kind: 'switch', cls, rot: to.rot, form, health: wear.health } as const;
+    const now = { kind: 'switch', cls, rot: to.rot, form, ...wear } as const;
     this.log?.track(to.x, to.y, now, undefined, true);
     this.track.place(to.x, to.y, 'switch', to.rot, cls, undefined, form);
     for (const t of this.track.unitTiles(to.x, to.y)) this.track.get(t.x, t.y)!.wear = wear;
@@ -1473,8 +1631,10 @@ export class Builder {
       left: [...sized, ...plan.changes.map(({ x, y }) => ({ x, y }))],
       reason,
     });
-    const locked = plan.changes.map(itemAge).find((age) => this.lineLocked(age));
-    if (locked !== undefined) return refused(STR.build.tierLocked(locked));
+    for (const c of plan.changes) {
+      const early = this.shut(trackKey(c));
+      if (early) return refused(early);
+    }
     // a piece of another line may cover other tiles than the one it replaces
     if (
       plan.changes.some((c) =>
@@ -1525,9 +1685,9 @@ export class Builder {
       }
     return null;
   }
-  /** Is a line of age `age` still closed? Main Line opens in the Diesel Age, Trunk Line in the Electric. */
-  private lineLocked(age: number) {
-    return !this.free && !!rules.lineAgeLocks && age > this.economy.tier;
+  /** Why a thing is still closed to the player (`unlocks.ts`); null when open, as in the editor. */
+  private shut(key: UnlockKey): string | null {
+    return this.free ? null : lockReason(key, this.economy);
   }
   /** Move the pieces on `tiles` one standard line up or down. */
   reclassTrack(
@@ -1540,8 +1700,10 @@ export class Builder {
     if (!c.ok || !this.pay(c, at.x, at.y)) return false;
     const laid: { x: number; y: number }[] = [];
     for (const p of c.changes) {
-      this.log?.track(p.x, p.y, p, dir);
+      const salvage = salvageLeft(this.track.get(p.x, p.y)!, p);
+      this.log?.track(p.x, p.y, { ...p, salvage }, dir);
       laid.push(...this.track.place(p.x, p.y, p.kind, p.rot, p.cls, p.cls2, p.form ?? 'turn'));
+      if (salvage !== undefined) this.track.get(p.x, p.y)!.wear.salvage = salvage;
     }
     for (const t of laid) {
       this.refreshBridgeCapacity(t.x, t.y);
@@ -1609,7 +1771,7 @@ export class Builder {
     const anchor = this.track.anchorOf(x, y);
     this.log?.track(anchor.x, anchor.y, null);
     this.track.removeAt(x, y);
-    this.refund(pieceCost(p.kind, p.cls, p.cls2), x, y);
+    this.refundTrack(p, x, y);
     this.trackChanged(tiles);
     sfx('build.remove');
     return true;
@@ -1634,10 +1796,11 @@ export class Builder {
   /**
    * Price and judge a line (a dragged run of track, a bridge with its rail) as a whole. Each piece
    * is judged as if the pieces before it stood already. A track piece that stands already is
-   * skipped at no cost; any other track in the way refuses the line, which never replaces or
-   * removes track. A platform that carries as much or more is skipped too, and one that carries
-   * less is rebuilt under its rail (`rebuildRules`); any other follows the rule `checkBuilding`
-   * gives it. The line is refused for its first refused piece, or for a total the
+   * skipped at no cost; any other track in the way refuses the line, which replaces or removes only
+   * what a piece says it does (`replaces`, `over`). A platform that carries as much or more is
+   * skipped too, and one that carries less is rebuilt under its rail (`rebuildRules`); any other
+   * follows the rule `checkBuilding` gives it. The line is refused for its first refused piece, or
+   * for a total the
    * stock cannot pay.
    */
   checkLine(pieces: readonly LinePiece[]): LineCheck {
@@ -1671,13 +1834,14 @@ export class Builder {
     axis: 0 | 1,
   ): 'land' | 'water' | 'tunnel' | null {
     if (!inBounds(this.map, x, y) || this.track.has(x, y)) return null;
-    if (terrainAt(this.map, x, y) === Terrain.Water && !this.bridgeAt(x, y))
+    // the tube takes no bridge
+    if (cls !== 'hyperloop' && terrainAt(this.map, x, y) === Terrain.Water && !this.bridgeAt(x, y))
       return this.routeBridge([{ x, y }], cls) ? 'water' : null;
     if (this.trackRules(x, y, { kind: 'straight', cls }, axis, false).ok) return 'land';
     // ground that stands over the rail and takes none on top: the Drill's, once its age is here
     const drill =
       !this.insideMode &&
-      !this.lineLocked(DRILL_AGE) &&
+      (this.free || isOpen('tool:drill', this.economy)) &&
       drillLine({ cls }) &&
       levelAt(this.map, x, y) > 0 &&
       this.unlocked(x, y) &&
@@ -1699,7 +1863,7 @@ export class Builder {
     const dig = this.checkDig(tiles, 0);
     const rail: Cost = {};
     for (const t of tiles) {
-      const c = this.priced(pieceCost('straight', cls), this.terrainMul(t.x, t.y));
+      const c = this.priced(pieceCost('straight', cls), this.terrainMul(t.x, t.y, { cls }));
       for (const [k, v] of Object.entries(c)) rail[k] = (rail[k] ?? 0) + v;
     }
     if (!dig.ok) return { ok: false, reason: dig.reason, dig, rail };
@@ -1773,7 +1937,10 @@ export class Builder {
         step = drillLine(p.item)
           ? {
               ok: true,
-              cost: this.priced(pieceCost('straight', p.item.cls), this.terrainMul(p.x, p.y)),
+              cost: this.priced(
+                pieceCost('straight', p.item.cls),
+                this.terrainMul(p.x, p.y, p.item),
+              ),
             }
           : { ok: false, cost: {}, reason: STR.build.drillLine };
       else {
@@ -1814,8 +1981,12 @@ export class Builder {
     pieces.forEach((p, i) => {
       if (c.steps[i].skip) return;
       // a bridge rebuilt gives back what its removal would
-      const old = p.kind === 'platform' ? this.platformAt(p.x, p.y) : undefined;
-      if (old) this.refund(buildingDef(old.id).cost, old.x, old.y);
+      const deck = p.kind === 'platform' ? this.platformAt(p.x, p.y) : undefined;
+      if (deck) this.refund(buildingDef(deck.id).cost, deck.x, deck.y);
+      if (p.kind === 'track' && p.replaces)
+        for (const t of this.under(p)) if (this.track.has(t.x, t.y)) this.removeTrack(t.x, t.y);
+      const old = p.kind === 'track' && p.over ? this.track.get(p.x, p.y) : undefined;
+      if (old) this.refund(pieceCost(old.kind, old.cls, old.cls2), p.x, p.y);
       this.lay(p);
       laid = true;
     });
@@ -1840,11 +2011,20 @@ export class Builder {
   private judge(p: LinePiece): LineStep {
     if (p.kind === 'track') {
       if (this.standing(p.x, p.y, p.item, p.rot)) return { ok: true, cost: {}, skip: true };
-      return this.trackRules(p.x, p.y, p.item, p.rot, false);
+      // on a probe only: what the piece replaces is off before it is judged
+      if (p.replaces) for (const t of this.under(p)) this.track.removeAt(t.x, t.y);
+      return this.trackRules(p.x, p.y, p.item, p.rot, !!p.over);
     }
     if (!buildingDef(p.defId).bridge) throw new Error(`not a bridge platform: ${p.defId}`);
     const old = this.platformAt(p.x, p.y);
     return old ? this.rebuildRules(old, p.defId) : this.buildingRules(p.x, p.y, p.defId);
+  }
+  /** The tiles with track that a track piece of a line would cover. */
+  private under(p: Extract<LinePiece, { kind: 'track' }>): { x: number; y: number }[] {
+    const site = this.switchSite(p.x, p.y, p.item, p.rot);
+    return footprintOf(site.x, site.y, p.item.kind, p.rot, p.item.cls, site.form).filter((t) =>
+      this.track.has(t.x, t.y),
+    );
   }
   private lay(p: LinePiece) {
     if (p.kind === 'track') return void this.layTrack(p.x, p.y, p.item, p.rot);
@@ -1928,7 +2108,7 @@ export class Builder {
       const bad = unbuildable(terrainAt(this.map, tx, ty));
       if (bad) return { ok: false, cost: {}, reason: bad };
       if (
-        this.track.railOn(tx, ty) ||
+        (this.track.railOn(tx, ty) && !this.tubeThrough(def, x, y, rot, tx, ty)) ||
         this.stationAt(tx, ty) ||
         this.decorAt(tx, ty) ||
         this.buildingAt(tx, ty)
@@ -1938,14 +2118,15 @@ export class Builder {
       if (this.groundCheck && !this.groundCheck(tx, ty, 'level'))
         return { ok: false, cost: {}, reason: STR.build.notLevel };
     }
-    if (!this.free && def.tier > this.economy.tier)
-      return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
+    const shut = this.shut(`station:${def.id}`);
+    if (shut) return { ok: false, cost: {}, reason: shut };
     if (!this.free && (!inSupplyMode(def) || !offeredInMode(def)))
       return { ok: false, cost: {}, reason: STR.build.supplyLocked };
     if (def.depot && !this.free) {
       const allowed = this.depotsAllowed();
       const have = this.depotsOf(def.gauge ?? 'regular').length;
-      if (have >= allowed)
+      // Tube Terminals are the stops of a line: any number stand along one
+      if (def.gauge !== 'hyperloop' && have >= allowed)
         return {
           ok: false,
           cost: {},
@@ -1972,6 +2153,28 @@ export class Builder {
       ),
       x,
       y,
+    );
+  }
+  /**
+   * May a Tube Terminal go up over the track on (tx, ty)? Over a straight of the tube that runs
+   * along the row its own line takes: a stop is put into a line that stands already.
+   */
+  private tubeThrough(
+    def: StationDef,
+    x: number,
+    y: number,
+    rot: number,
+    tx: number,
+    ty: number,
+  ): boolean {
+    const p = this.track.get(tx, ty);
+    return (
+      def.gauge === 'hyperloop' &&
+      p?.kind === 'straight' &&
+      p.cls === 'hyperloop' &&
+      // at rotations 0 and 2 the row runs east to west, a straight at rotation 1
+      p.rot % 2 !== rot % 2 &&
+      depotTrackTiles(def, x, y, rot).some((t) => t.x === tx && t.y === ty)
     );
   }
   /**
@@ -2044,6 +2247,11 @@ export class Builder {
    * Its street door, on the side away from its platform, gets its spur to the roads, free
    * (`connectPlace`).
    */
+  /**
+   * Units in the first harvesting station of each kind as it opens. A game sets it; the editor and
+   * a bare world leave it at 0. Taking the station down and building it again costs more than it.
+   */
+  openingHarvest = 0;
   placeStation(x: number, y: number, defId: string, rot = 0): Station | null {
     const turn = wrapRotation(rot);
     const c = this.checkStation(x, y, defId, turn);
@@ -2060,6 +2268,9 @@ export class Builder {
     s.terrainFactor = terrainFactorAt(this.map, x, y, defId);
     this.log?.station(s, true);
     if (c.site) this.log?.sited(c.cost);
+    // the first station of a kind opens with a small harvest, so its first train has a load to take
+    const made = s.def.terrain && s.def.produces[0]?.cargo;
+    if (made && !count && !c.site) s.store(made, this.openingHarvest);
     this.stations.push(s);
     this.refreshStationBoosts();
     this.stationChanged(s, false);
@@ -2090,7 +2301,7 @@ export class Builder {
     if (s.work) return { ok: false, cost: {}, reason: STR.build.upgradingNow };
     if (s.level >= MAX_LEVEL) return { ok: false, cost: {}, reason: STR.station.maxed };
     if (this.free) return { ok: true, cost: {} };
-    const locked = levelLocked(s.firstAge, s.level + 1, this.economy.tier);
+    const locked = lockReason(levelKey(`station:${s.def.id}`, s.level + 1), this.economy);
     if (locked) return { ok: false, cost: s.upgradeCost(), reason: locked };
     // a depot's upgrade is paid at once, as it takes no time
     return s.def.depot
@@ -2286,6 +2497,56 @@ export class Builder {
     sfx('build.remove');
     return true;
   }
+  /**
+   * The pylons a drag from `from` to `to` puts up: as few as keep every span wired (`PYLON_GAP`),
+   * evenly along the straight line, moved back where a tile takes none. A pylon that stands on the
+   * line already is used as it is. `broken`: ground that takes no pylon is wider than a span, so
+   * the line comes in two.
+   */
+  planPylons(from: { x: number; y: number }, to: { x: number; y: number }) {
+    const length = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+    const tile = (i: number) => ({
+      x: from.x + Math.round(((to.x - from.x) * i) / (length || 1)),
+      y: from.y + Math.round(((to.y - from.y) * i) / (length || 1)),
+    });
+    const stands = (t: { x: number; y: number }) => {
+      const d = this.decorAt(t.x, t.y);
+      return !!d && !!decorDef(d.id).highVoltage;
+    };
+    const takes = (i: number) => {
+      const t = tile(i);
+      return stands(t) || !this.canPlaceDecor(t.x, t.y, 'pylon');
+    };
+    const chosen: number[] = [];
+    let broken = false;
+    let at = 0;
+    while (at <= length && !takes(at)) at++;
+    if (at <= length) chosen.push(at);
+    while (at < length) {
+      const spans = Math.ceil((length - at) / PYLON_GAP);
+      const ideal = at + Math.ceil((length - at) / spans);
+      let next = ideal;
+      while (next > at && !takes(next)) next--;
+      if (next === at) {
+        next = ideal + 1;
+        while (next <= length && !takes(next)) next++;
+        if (next > length) break;
+        if (next - at > PYLON_GAP) broken = true;
+      }
+      chosen.push(next);
+      at = next;
+    }
+    const tiles = chosen.map(tile).filter((t) => !stands(t));
+    return { tiles, broken };
+  }
+
+  /** Put up the pylons of a drag, each paid as one placed by itself; returns how many went up. */
+  placePylons(from: { x: number; y: number }, to: { x: number; y: number }): number {
+    let n = 0;
+    for (const t of this.planPylons(from, to).tiles) if (this.placeDecor(t.x, t.y, 'pylon', 0)) n++;
+    return n;
+  }
+
   /** Water towers, coaling stages and Fuel Pumps within their radius mark stations as supplied; towers also boost loading. */
   refreshStationBoosts() {
     for (const s of this.stations) {
@@ -2330,8 +2591,8 @@ export class Builder {
   }
   /** Why the age or the production chain keeps a works or a bridge from being built, or null. */
   private defRefusal(def: BuildingDef): string | null {
-    if (this.free) return null;
-    if (def.tier > this.economy.tier) return STR.build.tierLocked(def.tier);
+    const shut = this.shut(`works:${def.id}`);
+    if (shut || this.free) return shut;
     return inSupplyMode(def) && offeredInMode(def) ? null : STR.build.supplyLocked;
   }
   /** `checkBuilding`'s rules and price, without asking whether the stock can pay. */
@@ -2747,9 +3008,13 @@ export class Builder {
   checkSupply(x: number, y: number, kind: SupplyKind): PlacementCheck {
     if (!inBounds(this.map, x, y)) return { ok: false, cost: {}, reason: STR.build.offMap };
     if (!this.unlocked(x, y)) return { ok: false, cost: {}, reason: this.lockedReason(x, y) };
-    if (!this.free && SUPPLY_DEFS[kind].tier > this.economy.tier)
-      return { ok: false, cost: {}, reason: STR.build.tierLocked(SUPPLY_DEFS[kind].tier) };
+    const shut = this.shut(`supply:${kind}`);
+    if (shut) return { ok: false, cost: {}, reason: shut };
     if (!this.track.has(x, y)) return { ok: false, cost: {}, reason: STR.build.needTrackHere };
+    // the tube carries its pods: no wire is strung in it
+    const piece = this.track.get(x, y)!;
+    if (piece.cls === 'hyperloop' && piece.kind !== 'crossing')
+      return { ok: false, cost: {}, reason: STR.build.tubeNoWire };
     // wire goes where the rail does: on a dug tile with the Drill on, else on the surface
     const inside = this.insideRefusal([{ x, y }]);
     if (inside) return { ok: false, cost: {}, reason: inside };
@@ -3090,6 +3355,7 @@ export class Builder {
       : this.track.removeAt(x, y);
     // a piece that comes back as it stood comes back as worn as it was
     if (piece?.health !== undefined) this.wear.setHealth(x, y, piece.health);
+    if (piece?.salvage !== undefined) this.track.get(x, y)!.wear.salvage = piece.salvage;
     this.trackChanged(tiles);
   }
   setSupply(x: number, y: number, kind: SupplyKind | null) {

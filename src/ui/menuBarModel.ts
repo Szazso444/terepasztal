@@ -26,6 +26,7 @@ export type MenuAction =
   | 'contractSettings'
   | 'market'
   | 'crafting'
+  | 'research'
   | 'cheat'
   | 'overview'
   | 'weather'
@@ -204,6 +205,15 @@ export const MENU_BAR: readonly MenuEntry[] = [
         },
         icon: 'factory',
         key: 'G',
+        playOnly: true,
+      },
+      {
+        action: 'research',
+        get label() {
+          return STR.topbar.research;
+        },
+        icon: 'flask',
+        key: 'L',
         playOnly: true,
       },
       {

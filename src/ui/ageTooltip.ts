@@ -4,6 +4,8 @@
  * goals and what is new in it (`ageNews`). DOM-free, so Node tests read it.
  */
 import { STR } from '../strings';
+import { cargoName } from '../sim/cargo';
+import { goodsAt } from '../sim/needs';
 import {
   AGE_DEFS,
   nextAge,
@@ -14,6 +16,7 @@ import {
   type GoalStatus,
 } from '../sim/ages';
 import { ageNews, agePictureUrl, type AgeNews } from './ageNews';
+import { recipeWords } from './recipeView';
 import { ageHint } from './ruleText';
 import { fmtInt, fmtMoney } from './numberFormat';
 import {
@@ -105,8 +108,8 @@ export function needText(ages: AgeStatus[]): string {
       ageName(age.id),
       fmtGoal(g.kind, g.current),
       fmtGoal(g.kind, g.target),
-      STR.ages.goalUnit[g.kind],
-      STR.ages.goalHow[g.kind],
+      goalUnit(g),
+      goalHow(g),
     );
   }
   const next = ages.find((a) => !a.hidden && !a.unlocked);
@@ -134,6 +137,25 @@ export function eraView(ages: AgeStatus[], tier: number): EraView {
   return view;
 }
 
+type Goal = Pick<GoalStatus, 'kind' | 'level'>;
+/** What a goal counts, as its row is headed. */
+export function goalName(g: Goal): string {
+  return g.kind === 'served' ? STR.ages.served.name(g.level ?? 1) : STR.ages.goal[g.kind];
+}
+/** The same behind a number. */
+function goalUnit(g: Goal): string {
+  return g.kind === 'served' ? STR.ages.served.unit(g.level ?? 1) : STR.ages.goalUnit[g.kind];
+}
+/** What moves it: for `served`, the level to raise houses to and all that such a house asks for. */
+function goalHow(g: Goal): string {
+  if (g.kind !== 'served') return STR.ages.goalHow[g.kind];
+  const level = g.level ?? 1;
+  return STR.ages.served.how(
+    level,
+    goodsAt(level).map((id) => cargoName(id)),
+  );
+}
+
 export function fmtGoal(kind: GoalKind, v: number) {
   return kind === 'earned' ? fmtMoney(Math.floor(v)) : fmtInt(Math.floor(v));
 }
@@ -144,7 +166,7 @@ export function fmtGoal(kind: GoalKind, v: number) {
  */
 function goalRow(g: GoalStatus, indent: boolean): Block {
   return row(
-    STR.ages.goal[g.kind],
+    goalName(g),
     [num(fmtGoal(g.kind, g.current)), ' / ', num(fmtGoal(g.kind, g.target))],
     { tone: g.done ? 'good' : undefined, indent },
   );
@@ -245,6 +267,11 @@ export function newsLines(n: AgeNews): NewsLine[] {
     { label: N.services, things: n.decor.map(named), count: N.servicesCount },
     { label: N.tools, things: n.tools.map(named), count: N.toolsCount },
     { label: N.works, things: n.works.map(named), count: N.worksCount },
+    {
+      label: N.recipes,
+      things: n.recipes.map((r) => ({ name: `${r.works.name}: ${recipeWords(r.recipe)}` })),
+      count: N.recipesCount,
+    },
     { label: N.electric, things: supplies, count: N.electricCount },
     {
       label: N.engines,
@@ -261,6 +288,12 @@ export function newsLines(n: AgeNews): NewsLine[] {
       things: n.contracts.map((t) => ({ name: t.name })),
       count: N.contractsCount,
     },
+    // one line each: every need comes with its own house level
+    ...n.needs.map((d) => ({
+      label: N.need,
+      things: [{ name: N.needItem(cargoName(d.good).toLowerCase(), d.fromLevel) }],
+      count: N.needsCount,
+    })),
   ];
   return all.filter((l) => l.things.length);
 }

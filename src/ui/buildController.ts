@@ -1,7 +1,14 @@
 import type { ReclassDir } from '../world/reclass';
 import { sfx } from '../engine/audio';
 import { ReclassStroke } from './reclassStroke';
-import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
+import {
+  checkCrossed,
+  crossingRoute,
+  layRun,
+  planRun,
+  type RunPlan,
+  type RunStep,
+} from './autoCrossing';
 import { snapSwitch, type SwitchSnap } from '../sim/switchSnap';
 import {
   elbowPath,
@@ -18,6 +25,7 @@ import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
 import {
   CLASS_N,
+  LINES,
   itemKey,
   footprintOf,
   formTag,
@@ -44,10 +52,19 @@ import { STR } from '../strings';
 import { scaleCost } from '../sim/stores';
 import { costRich, moneyRich, placementReason } from './resTokens';
 import type { Cost } from '../data/content';
-import { buildingDef, standsInside, type Building } from '../sim/buildings';
+import { LAB_REACH } from './researchView';
+import {
+  buildingDef,
+  buildingSpan,
+  needsStore,
+  standsInside,
+  type Building,
+} from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
 import type { Decor } from '../sim/build';
 import { decorDef } from '../sim/build';
+import { lineAxis, powerLinks, powerNodes, type PowerNode } from '../sim/power';
+import { spanWires, wireAt, type Wire } from '../render/powerLines';
 import type { Editor } from '../editor/editor';
 import type { Terrain } from '../world/tiles';
 import { structureFrame } from '../art/frames';
@@ -72,6 +89,7 @@ import {
 import { bridgeDrag, bridgePieces, foldCheck, MAX_LANES, withBridges } from './bridgeDrag';
 import { connectedPlatforms } from '../sim/bridges';
 import { pieceName } from './trackGroups';
+import { depotReach, nearestDepot, worksSiteWords } from './worksSite';
 import { placingTip, yieldLabel } from './placingTooltip';
 import type { TipDoc } from './tooltipDoc';
 import { tipKey, type Point, type TooltipStack } from './tooltipStack';
@@ -172,6 +190,8 @@ function lineCost(cost: Cost): string {
 export class BuildController {
   tool: Tool = { kind: 'none' };
   rot = 0;
+  /** whether the train goal's card leads what is built now (the game sets it) */
+  forGoal: (() => boolean) | null = null;
   private ghost: Sprite | null = null;
   private ghostDiamond: Sprite;
   private lineGhosts: Sprite[] = [];
@@ -283,6 +303,10 @@ export class BuildController {
     this.selectSprite.visible = false;
   }
 
+  /** Turn what is in hand, as the turn key does. */
+  turnTo(rot: number) {
+    this.rot = rot;
+  }
   setTool(t: Tool) {
     // the same shape in another type (Q / E) keeps its turn
     const sameShape =
@@ -371,6 +395,7 @@ export class BuildController {
     for (const g of this.lineGhosts) g.destroy();
     this.lineGhosts = [];
     this.ghostDiamond.visible = false;
+    this.world.wireGhost?.([], 'catenary');
     this.dropBridgeGhost();
   }
 
@@ -547,21 +572,25 @@ export class BuildController {
       for (const g of this.lineGhosts) g.visible = false;
       for (const g of this.reachGhosts) g.visible = false;
       for (const g of this.doorMarks) g.visible = false;
+      this.world.wireGhost?.([], 'catenary');
       this.dropBridgeGhost();
     }
   }
-  /** Faint diamonds on every tile within `r` of the cursor (what a service or pole would cover). */
-  private showReach(t: { x: number; y: number }, r: number) {
-    const need = r > 0 ? (2 * r + 1) * (2 * r + 1) - 1 : 0;
+  /**
+   * Faint diamonds on every tile within `r` of the cursor (what a service or pole would cover);
+   * with `w` and `h`, within `r` of the footprint of that size that stands there.
+   */
+  private showReach(t: { x: number; y: number }, r: number, w = 1, h = 1) {
+    const need = r > 0 ? (2 * r + w) * (2 * r + h) - w * h : 0;
     while (this.reachGhosts.length < need) {
       const g = this.world.makeOverlaySprite('terrain/select');
       g.alpha = 0.35;
       this.reachGhosts.push(g);
     }
     let k = 0;
-    for (let dy = -r; dy <= r; dy++)
-      for (let dx = -r; dx <= r; dx++) {
-        if (!dx && !dy) continue;
+    for (let dy = -r; dy < r + h && need; dy++)
+      for (let dx = -r; dx < r + w; dx++) {
+        if (dx >= 0 && dx < w && dy >= 0 && dy < h) continue;
         const g = this.reachGhosts[k++];
         const x = t.x + dx;
         const y = t.y + dy;
@@ -940,7 +969,7 @@ export class BuildController {
     if (inMap) this.dragTrail = extendTrail(this.dragTrail, t);
     const trail = settleTrail(this.dragTrail);
     const plan = planLine(trail, item.cls);
-    const pieces: Extract<LinePiece, { kind: 'track' }>[] = plan.ok
+    let pieces: Extract<LinePiece, { kind: 'track' }>[] = plan.ok
       ? plan.pieces.map((p) => ({
           kind: 'track' as const,
           x: p.x,
@@ -1011,13 +1040,7 @@ export class BuildController {
           this.showRoute(this.routeTo(trail[0], item), trail[0], item);
           return true;
         }
-        const route = planRoute(
-          this.builder,
-          this.routeStart,
-          trail[0],
-          this.routeStart.cls ?? item.cls,
-          this.rot,
-        );
+        const route = this.planBetween(this.routeStart, trail[0], this.routeStart.cls ?? item.cls);
         this.endRoute();
         if (route?.check.ok) {
           let done = 'none';
@@ -1036,20 +1059,25 @@ export class BuildController {
       }
     } else if (this.routeStart && !again) this.endRoute();
     // with the Drill on a line digs its own way: cover is dug, the foot is cut, open ground is left
+    // a straight over another network's line lays the crossing there (`autoCrossing.ts`); one tile
+    // is no line over anything, and the Drill's floors are its own
+    const crossed =
+      plan.ok && !this.drilling && pieces.length > 1 ? checkCrossed(this.builder, pieces) : null;
+    if (crossed) pieces = crossed.pieces;
     // over water the line brings its own bridge
-    const bridged = this.drilling ? null : withBridges(this.builder, pieces);
+    const bridged = this.drilling ? null : (crossed?.laid ?? withBridges(this.builder, pieces));
     const check = !plan.ok
       ? null
-      : bridged
-        ? foldCheck(this.builder.checkLine(bridged.pieces), bridged.owner, pieces.length)
-        : this.builder.checkDrillLine(pieces, this.drillFloor);
+      : !bridged
+        ? this.builder.checkDrillLine(pieces, this.drillFloor)
+        : (crossed?.check ??
+          foldCheck(this.builder.checkLine(bridged.pieces), bridged.owner, pieces.length));
     if (released) {
       this.endLineDrag();
       // the tool turns to the line it has just laid, so the cursor at its end offers the next
       // piece of that line and not a crossing over it
-      const end = pieces[pieces.length - 1];
-      if (check?.ok && pieces.length > 1 && end.kind === 'track' && end.item.kind === 'straight')
-        this.rot = end.rot;
+      const end = plan.ok ? plan.pieces[plan.pieces.length - 1] : null;
+      if (check?.ok && pieces.length > 1 && end?.kind === 'straight') this.rot = end.rot;
       if (check?.ok && this.drilling) {
         let done = 'none';
         this.act(() => (done = this.builder.placeDrillLine(pieces, this.drillFloor)) !== 'none');
@@ -1110,7 +1138,9 @@ export class BuildController {
       true,
     );
     const curves = plan.pieces.filter((p) => p.kind === 'curve').length;
-    const straights = plan.pieces.length - curves;
+    const laid = [...(crossed?.crossing ?? [])];
+    const straights = plan.pieces.length - curves - laid.length;
+    const crossings = laid.filter((i) => !check.steps[i].skip).length;
     // the build card reads the line as a run: what it lays, and nothing at all when it is refused
     if (pieces.length > 1)
       this.run = {
@@ -1119,12 +1149,13 @@ export class BuildController {
           x: p.x,
           y: p.y,
           item: pieces[i].item,
-          rot: p.rot,
+          rot: pieces[i].rot,
           stands: check.steps[i].skip,
+          crossing: crossed?.crossing.has(i) || crossed?.refused.has(i),
         })),
         end: check.ok ? pieces.length : (check.at ?? 0),
         cost: check.cost,
-        crossings: 0,
+        crossings,
         curves,
         straights,
         reason: check.ok ? undefined : check.reason,
@@ -1142,6 +1173,7 @@ export class BuildController {
       [
         STR.build.lineTotal(what, lineCost(check.cost)),
         check.ok ? '' : (placementReason(check) ?? ''),
+        check.ok && crossings ? STR.build.autoCrossings(crossings) : '',
         STR.build.lineEscape,
       ]
         .filter(Boolean)
@@ -1229,9 +1261,20 @@ export class BuildController {
     const a = this.routeStart!,
       cls = a.cls ?? item.cls;
     const key = `${a.x},${a.y}|${t.x},${t.y}|${cls}|${this.rot}`;
-    if (this.routeSeen?.key !== key)
-      this.routeSeen = { key, plan: planRoute(this.builder, a, t, cls, this.rot) };
+    if (this.routeSeen?.key !== key) this.routeSeen = { key, plan: this.planBetween(a, t, cls) };
     return this.routeSeen.plan;
+  }
+
+  /**
+   * The route between two clicks. In one row or column with another network's line between them it
+   * crosses that line (`crossingRoute`); where it may not, a way round is taken if there is one,
+   * and else the straight one stays to say why.
+   */
+  private planBetween(a: Tile, b: Tile, cls: TrackClass): RoutePlan | null {
+    const across = crossingRoute(this.builder, a, b, cls);
+    if (across?.check.ok) return across;
+    const around = planRoute(this.builder, a, b, cls, this.rot);
+    return around?.check.ok ? around : (across ?? around);
   }
 
   /**
@@ -1264,6 +1307,7 @@ export class BuildController {
     const steps: RunStep[] = [];
     const ghosts: { x: number; y: number; frame: string; ok: boolean; tint?: number }[] = [];
     let curves = 0,
+      crossings = 0,
       climbs = 0;
     // what each stretch is, told by its colour: over water, up or down a slope, or plain
     const { map } = this.builder;
@@ -1287,7 +1331,17 @@ export class BuildController {
       const ok = step.ok && (check.ok || check.at !== undefined);
       const frame = `track/${itemKey(p.item)}_${p.rot}`;
       if (p.item.kind === 'curve') curves++;
-      steps.push({ ...step, x: p.x, y: p.y, item: p.item, rot: p.rot, stands: step.skip });
+      const crossing = p.item.kind === 'crossing';
+      if (crossing && !step.skip) crossings++;
+      steps.push({
+        ...step,
+        x: p.x,
+        y: p.y,
+        item: p.item,
+        rot: p.rot,
+        stands: step.skip,
+        crossing,
+      });
       if (underRail.has(keyOf(p))) return;
       if (!isUnitKind(p.item.kind, cls)) ghosts.push({ x: p.x, y: p.y, frame, ok, tint });
       else
@@ -1309,13 +1363,13 @@ export class BuildController {
         });
       }
     this.showGhosts(ghosts, true);
-    const straights = steps.length - curves + dug;
+    const straights = steps.filter((s) => !s.crossing && s.item.kind !== 'curve').length + dug;
     if (steps.length > 1)
       this.run = {
         steps,
         end: check.ok ? steps.length : 0,
         cost: check.cost,
-        crossings: 0,
+        crossings,
         curves,
         straights,
         reason: check.ok ? undefined : check.reason,
@@ -1334,6 +1388,7 @@ export class BuildController {
       [
         STR.build.lineTotal(what, costRich(check.cost)),
         check.ok ? STR.build.routeGoal : (placementReason(check) ?? ''),
+        check.ok && crossings ? STR.build.autoCrossings(crossings) : '',
         STR.build.routeEscape,
       ]
         .filter(Boolean)
@@ -1383,7 +1438,8 @@ export class BuildController {
    */
   private runTiles(a: { x: number; y: number }, b: { x: number; y: number }, item: TrackItem) {
     const line =
-      item.kind === 'straight' && this.dragAxis
+      // a line with no curves is dragged straight
+      item.kind === 'straight' && this.dragAxis && LINES[item.cls].curves
         ? turnPath(a, b, this.dragAxis, item.cls)
         : lineTiles(a, b);
     return line.length === 1 ? [{ x: b.x, y: b.y, rot: this.rot }] : line;
@@ -1535,7 +1591,8 @@ export class BuildController {
         const s = this.act(() => this.builder.placeStation(t.x, t.y, tool.defId, this.rot));
         if (s) {
           this.setTool({ kind: 'none' });
-          this.select(s);
+          // one put up for the goal: its card says what is next, no panel comes over it
+          if (!this.forGoal?.()) this.select(s);
           if (s.def.id === 'town') this.onTownPlaced?.(s);
         }
       }
@@ -1561,8 +1618,12 @@ export class BuildController {
   private updateSupplyTool(t: { x: number; y: number }, inMap: boolean) {
     const tool = this.tool as { kind: 'supply'; supply: SupplyKind };
     const inp = this.input;
+    // the wire hangs over the line in its own ghost; the rail lies on the tile
+    const wire = tool.supply !== 'third_rail';
     const frameOf = (x: number, y: number) =>
-      supplyFrame(tool.supply, this.builder.track.get(x, y)?.links ?? []);
+      wire
+        ? 'terrain/ghost_ok'
+        : supplyFrame(tool.supply, this.builder.track.get(x, y)?.links ?? []);
     if (inp.buttonPressed.has(0)) {
       const pt = this.pressTile(t);
       if (inBounds(this.builder.map, pt.x, pt.y)) this.dragStart = { ...pt };
@@ -1580,6 +1641,7 @@ export class BuildController {
         })),
         true,
       );
+      if (wire) this.world.wireGhost?.(line, tool.supply);
       const cost: Record<string, number> = {};
       for (const l of line) {
         const ch = this.builder.checkSupply(l.x, l.y, tool.supply);
@@ -1593,6 +1655,7 @@ export class BuildController {
       this.dragStart = null;
       for (const g of this.lineGhosts) g.destroy();
       this.lineGhosts = [];
+      this.world.wireGhost?.([], tool.supply);
       this.act(() => {
         for (const l of line) this.builder.placeSupply(l.x, l.y, tool.supply);
       });
@@ -1601,9 +1664,11 @@ export class BuildController {
     if (!inMap) {
       if (this.ghost) this.ghost.visible = false;
       this.ghostDiamond.visible = false;
+      this.world.wireGhost?.([], tool.supply);
       return;
     }
     const check = this.builder.checkSupply(t.x, t.y, tool.supply);
+    if (wire) this.world.wireGhost?.(check.ok ? [t] : [], tool.supply);
     this.placement = { check, at: t };
     const g = this.ensureGhost(frameOf(t.x, t.y));
     this.placeGhostAt(g, t.x, t.y, check.ok);
@@ -1629,6 +1694,7 @@ export class BuildController {
       return;
     }
     const def = decorDef(tool.defId);
+    if (def.highVoltage) return this.updatePylonTool(t, inMap);
     this.showReach(t, def.power ? 2 : (def.radius ?? 0));
     if (def.facesTrack)
       this.rot = facingRotation(
@@ -1671,6 +1737,126 @@ export class BuildController {
       if (c.button === 0) this.act(() => this.builder.placeDecor(t.x, t.y, tool.defId, this.rot));
   }
 
+  /**
+   * A pylon: its ghost hangs the wires it would bring, to the pylons, plants and Batteries it
+   * would join. A drag puts a row of them along the line (`Builder.planPylons`).
+   */
+  private updatePylonTool(t: Tile, inMap: boolean) {
+    const inp = this.input;
+    this.showReach(t, 0);
+    const pressed = inp.buttonPressed.has(0);
+    if (pressed) {
+      const pt = this.pressTile(t);
+      if (inBounds(this.builder.map, pt.x, pt.y)) this.dragStart = { x: pt.x, y: pt.y };
+    }
+    const a = this.dragStart;
+    if (a && inp.buttonReleased.has(0)) {
+      this.dragStart = null;
+      for (const g of this.lineGhosts) g.destroy();
+      this.lineGhosts = [];
+      if (a.x === t.x && a.y === t.y) this.act(() => this.builder.placeDecor(t.x, t.y, 'pylon', 0));
+      else this.act(() => this.builder.placePylons(a, t));
+      return;
+    }
+    if (a && !inp.buttons.has(0)) this.dragStart = null;
+    if (!inMap) {
+      if (this.ghost) this.ghost.visible = false;
+      this.ghostDiamond.visible = false;
+      for (const g of this.lineGhosts) g.visible = false;
+      return;
+    }
+    const from = this.dragStart;
+    const run =
+      from && (from.x !== t.x || from.y !== t.y) ? this.builder.planPylons(from, t) : null;
+    const nodes = powerNodes(this.builder.decor.values(), this.builder.buildings.values());
+    const first = nodes.length;
+    const single = this.builder.checkDecor(t.x, t.y, 'pylon', 0);
+    for (const s of run ? run.tiles : [t]) nodes.push({ ...s, plant: false, pylon: true });
+    const joins = powerLinks(nodes)
+      .filter(([i, j]) => i >= first || j >= first)
+      .map(([i, j]) => [nodes[i], nodes[j]] as const);
+    const reached = (n: PowerNode) =>
+      joins.flatMap(([p, q]) => (p === n ? [q] : q === n ? [p] : []));
+    const axisOf = (n: PowerNode) => lineAxis(n, reached(n));
+    const pylonFrame = (n: PowerNode) =>
+      decorPicture(
+        this.world.atlas,
+        { id: 'pylon', x: n.x, y: n.y, rot: 0 },
+        `structures/pylon_${axisOf(n)}`,
+      ).frame;
+    if (run) {
+      if (this.ghost) this.ghost.visible = false;
+      const list = nodes.slice(first).map((n) => ({ x: n.x, y: n.y, frame: pylonFrame(n) }));
+      if (list.length) this.showGhosts(list, true);
+      else for (const g of this.lineGhosts) g.visible = false;
+    } else {
+      for (const g of this.lineGhosts) g.visible = false;
+      const pic = decorPicture(
+        this.world.atlas,
+        { id: 'pylon', x: t.x, y: t.y, rot: 0 },
+        `structures/pylon_${axisOf(nodes[first])}`,
+      );
+      this.ghostOfPicture(pic, single.ok);
+      this.placement = { check: single, at: t };
+    }
+    this.world.setSpriteFrame(
+      this.ghostDiamond,
+      run || single.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
+    );
+    this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
+    this.ghostDiamond.tint = 0xffffff;
+    const ground = (n: PowerNode) => this.world.surfacePoint(n.x, n.y);
+    if (run || single.ok)
+      for (const [p, q] of joins) for (const w of spanWires(p, q, ground, axisOf)) this.markWire(w);
+    const alone = !joins.length ? STR.build.pylonAlone : '';
+    if (run) {
+      const cost: Record<string, number> = {};
+      for (const s of run.tiles)
+        for (const [k, v] of Object.entries(this.builder.checkDecor(s.x, s.y, 'pylon', 0).cost))
+          cost[k] = (cost[k] ?? 0) + v;
+      this.status(
+        [
+          STR.build.pylonRun(run.tiles.length, costRich(cost)),
+          run.broken ? STR.build.pylonBroken : '',
+          alone,
+        ]
+          .filter(Boolean)
+          .join('   '),
+      );
+      return;
+    }
+    const names = [...new Set(reached(nodes[first]).map((n) => this.nodeName(n)))];
+    this.status(
+      [
+        single.ok ? STR.build.cost(costRich(single.cost)) : (placementReason(single) ?? ''),
+        !single.ok ? '' : names.length ? STR.build.pylonJoins(names.join(', ')) : alone,
+        STR.build.dragHint,
+      ]
+        .filter(Boolean)
+        .join('   '),
+    );
+  }
+
+  /** What the player calls the thing a node is. */
+  private nodeName(n: PowerNode): string {
+    const b = n.plant || n.battery ? this.builder.buildingAt(n.x, n.y) : undefined;
+    return b ? buildingDef(b.id).name : decorDef('pylon').name;
+  }
+
+  /** A wire of the ghost, as a run of hair-thin marks along its curve. */
+  private markWire(w: Wire) {
+    const steps = 8;
+    let p = w.from;
+    for (let i = 1; i <= steps; i++) {
+      const q = wireAt(w, i / steps);
+      this.marks.push({
+        pts: [p, q, { x: q.x, y: q.y + 1 }, { x: p.x, y: p.y + 1 }],
+        color: OK_TINT,
+      });
+      p = q;
+    }
+  }
+
   private updateBuildingTool(t: { x: number; y: number }, inMap: boolean) {
     const tool = this.tool as { kind: 'building'; defId: string };
     if (!inMap) {
@@ -1680,9 +1866,19 @@ export class BuildController {
     }
     const def = buildingDef(tool.defId);
     if (def.bridge) return this.updateBridgeTool(t, tool.defId);
-    this.showReach(t, def.power ? 2 : 0);
     // a bridge platform does not turn: it stays at rotation 0
     const rot = this.turns() ? this.rot : 0;
+    // a works that wants a store: the depot's reach, as a service's is shown
+    const depot =
+      needsStore({ id: tool.defId } as Building) && depotReach()
+        ? nearestDepot(this.builder, t.x, t.y)
+        : null;
+    // a Laboratory's reach is measured from its whole footprint, as research measures it
+    if (def.laboratory) {
+      const { w, h } = buildingSpan(def, rot);
+      this.showReach(t, LAB_REACH, w, h);
+    } else if (depot) this.showReach(depot, depotReach());
+    else this.showReach(t, def.power ? 2 : 0);
     const check = this.builder.checkBuilding(t.x, t.y, tool.defId, rot);
     this.placement = { check, at: t };
     // the placed works' own picture and spot (`buildingPicture`, which `Game` draws from): a
@@ -1700,6 +1896,19 @@ export class BuildController {
     const parts = [
       check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
     ];
+    // said before it is paid for: with no store in reach the works would only stand there
+    if (check.ok && needsStore({ id: tool.defId } as Building)) {
+      const site =
+        worksSiteWords(this.builder, t.x, t.y) ??
+        (this.builder.stores.worksSupplier(t.x, t.y)
+          ? null
+          : { text: STR.sendStep.noWarehouse(rules.buildReach), warn: true });
+      if (site) {
+        parts.unshift(site.text);
+        this.note(site.text, site.warn);
+        if (site.warn) this.ghostDiamond.tint = 0xffb040;
+      }
+    }
     if (this.turns()) parts.push(STR.build.rotate);
     this.status(parts.join('   '));
     for (const c of this.input.clicks)
@@ -2639,7 +2848,7 @@ export class BuildController {
           )
         : null,
       cargo: def.produces.filter((p) => p.level <= 1).map((p) => p.cargo),
-      weeklyAtLevel1: weeklyOutput(1, 1),
+      weeklyAtLevel1: weeklyOutput(1, 1, rules, defId),
     });
   }
 
