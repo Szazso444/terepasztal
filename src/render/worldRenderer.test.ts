@@ -8,7 +8,6 @@ import {
   Sprite,
   Texture,
   TextureSource,
-  updateRenderGroupTransforms,
   type FillInstruction,
 } from 'pixi.js';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
@@ -1167,45 +1166,6 @@ const EVERY_FRAME = { has: () => true, get: () => ANY_FRAME } as unknown as Atla
 function wholeWorld(map: GameMap) {
   return new WorldRenderer(EVERY_FRAME, map, new RegionState(map));
 }
-
-describe('a camera move', () => {
-  it('changes the root group transform and no child of the world', () => {
-    vi.stubGlobal('window', { devicePixelRatio: 1 });
-    const map = emptyMap(1, 6, 6),
-      world = wholeWorld(map),
-      stage = new Container({ isRenderGroup: true });
-    stage.addChild(world.root);
-    const pass = () => {
-      stage.renderGroup!.structureDidChange = true;
-      world.root.renderGroup!.structureDidChange = true;
-      updateRenderGroupTransforms(stage.renderGroup!, true);
-    };
-    const camera = (x: number, zoom: number) =>
-      world.applyCamera({
-        x,
-        y: 40,
-        zoom,
-        viewW: 800,
-        viewH: 600,
-        viewRect: () => ({ x: x - 400 / zoom, y: 40 - 300 / zoom, w: 800 / zoom, h: 600 / zoom }),
-      } as never);
-    camera(0, 1);
-    pass();
-    const tile = world.ground.children[0].children[0],
-      before = tile.relativeGroupTransform.clone(),
-      at = tile.worldTransform.clone();
-    camera(64, 2);
-    pass();
-    expect(tile.relativeGroupTransform).toEqual(before);
-    expect(world.root.renderGroup!.worldTransform.a).toBe(2);
-    // and what reads a child's place on the screen still finds it moved
-    expect(tile.worldTransform.tx).toBeCloseTo(
-      before.tx * 2 + world.root.renderGroup!.worldTransform.tx,
-    );
-    expect(tile.worldTransform.tx).not.toBe(at.tx);
-    vi.unstubAllGlobals();
-  });
-});
 
 describe('the edge strip', () => {
   /** Flat ground past `map`, as its worker hands it over. */

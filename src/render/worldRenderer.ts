@@ -847,9 +847,6 @@ export class WorldRenderer {
       this.reefFront,
       this.overlay,
     ]);
-    // the camera moves the root: as a render group its transform is the GPU's, one matrix, and a
-    // pan or zoom leaves every child's as it was (after cullByChunk, whose onRender runs first)
-    this.root.enableRenderGroup();
     this.banks = new RiverBanks({
       atlas,
       map,
