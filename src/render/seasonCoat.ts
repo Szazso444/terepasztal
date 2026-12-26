@@ -112,8 +112,10 @@ const LISTS: Readonly<Record<string, readonly [Coat, RegExp][]>> = {
   searocks: SHORE,
   // next to no snow falls on the red country's sand: hoar on what stands there, a little snow in the shade
   land_mesa: [
-    ['none', /_(shade|foam|under)$|^(mat_|wire$|wind(wheel|vane)|tumbleweed$|camp$)/],
-    ['winter', /^frost_/],
+    ['none', /_(shade|foam|under)$|^(wire$|wind(wheel|vane)|tumbleweed$|camp$)/],
+    ['winter', /^snow_/],
+    // snow lies on the ledges and tops of the stones
+    ['stone', /^(blocks|hoodoo|towers|rock|tilted|red_|adit)/],
     ['rime', /./],
   ],
 };
@@ -224,7 +226,7 @@ void main() {
   if (kind == 0 || p.a < 0.004) return;
   if (autumn + winter + bloom <= 0.0 && !${is('winter')}) return;
   if (${is('winter')}) {
-    finalColor = p * winter;
+    finalColor = vec4(min(p.rgb * 1.12, p.aaa), p.a) * winter;
     return;
   }
   if (${is('gone')}) {

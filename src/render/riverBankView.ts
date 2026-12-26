@@ -140,9 +140,9 @@ const BURNS: Readonly<
 };
 /** What of a land's own things stays in the far view. */
 const FAR_LAND =
-  /^land_mesa\/(hoodoo|towers|scrub|juniper|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|adit|rock_tower|stand|saguaro|twisted|bleached)/;
+  /^land_mesa\/(hoodoo|towers|blocks|yucca_low|prickly|juniper|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|adit|rock_tower|wagon|saguaro|twisted|bleached)/;
 /** Pictures of the winter alone, and the seconds the season takes to come over them, and a little more. */
-const WINTERS = /^land_mesa\/frost_/,
+const WINTERS = /^land_mesa\/snow_/,
   MELTS = 8;
 /** A flame's light sinks by up to this share as it flickers, and how fast. */
 const FLICKER = 0.24;

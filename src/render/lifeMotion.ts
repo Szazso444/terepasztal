@@ -177,19 +177,18 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
   // of the red country
   'land_mesa/sagebrush': [0.8, 0.95],
   'land_mesa/sagebrush_small': [1, 1.1],
-  'land_mesa/bunchgrass': [2, 1],
-  'land_mesa/bunchgrass_small': [2.4, 1.1],
   'land_mesa/ocotillo': [0.9, 0.9],
   'land_mesa/twisted_juniper': [0.4, 0.6],
   'land_mesa/juniper_low': [0.35, 0.65],
   'land_mesa/juniper_tall': [0.45, 0.6],
-  // a thicket moves as one, and little
   ...Object.fromEntries(
-    ['scrub_a', 'scrub_b', 'scrub_c', 'scrub_d', 'scrub_e', 'straw_a', 'straw_b', 'straw_c']
-      .concat('straw_d', 'sage_wide', 'sage_tall', 'sage_dry', 'grass_wide', 'grass_tall')
-      .flatMap((id) => [id, `${id}_m`])
-      .map((id) => [`land_mesa/${id}`, [0.7, 0.9] as const]),
+    ['tuft_a', 'tuft_b', 'tuft_c', 'tuft_d', 'tuft_e', 'tuft_f'].map((id) => [
+      `land_mesa/${id}`,
+      [2, 1] as const,
+    ]),
   ),
+  'land_mesa/sage_wide': [0.7, 0.95],
+  'land_mesa/sage_tall': [0.9, 0.95],
   // these stand still; they are here because what hides a train turns see-through (treeSway.ts)
   ...Object.fromEntries(
     [
@@ -206,12 +205,6 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
       .concat(
         'saguaro_arm',
         'saguaro_arm_m',
-        'stand_a_m',
-        'stand_b_m',
-        'stand_c_m',
-        'stand_a',
-        'stand_b',
-        'stand_c',
         'rock_arch',
         'rockfall_x',
         'rockfall_y',
