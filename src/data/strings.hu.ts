@@ -590,6 +590,12 @@ export const HU: Strings = {
       'Bekapcsolt Fúróval az üzem kifúrt terembe kerül: fúrj egyet a Termekkel, vagy kapcsold ki a Fúrót',
     tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
     roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
+    noRampRoom:
+      'A maglev pálya a vasút fölé emelkedik: mindkét oldalon 6 csempe egyenes pálya kell hozzá, amin nincs semmi, vagy a pálya vége',
+    intoRamp: 'A maglev pálya itt a vasút fölé emelkedik: ez a szakasz maradjon sima egyenes',
+    tubeTooLow: 'Nincs hely a cső alatt: amit keresztez, annak a talajon kell futnia',
+    poleUnder: 'Ide nem fér oszlop: fölötte vonal megy el',
+    wiresTooLow: 'A vezetékek nem férnének el az emelt pályán járó maglev fölött',
     tubeAcross: 'Cső nem keresztez csövet',
     tubeNoWire: 'A cső maga viszi az áramot: nem kell rá felsővezeték',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
@@ -900,20 +906,20 @@ export const HU: Strings = {
       switch3_trunk:
         '7×4 csempe: a törzsvonal három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       straight_maglev:
-        'Egyenes maglev pálya, csak mágnesvasúti szerelvényeknek. Vezeték nem kell hozzá. A vasút átjárás elemmel keresztezi; út nem keresztezheti. Húzd egy szakasz lefektetéséhez.',
+        'Egyenes maglev pálya, csak mágnesvasúti szerelvényeknek. Vezeték nem kell hozzá. A vasút fölött hat-hat egyenes csempés rámpán emelkedik át; út nem keresztezheti. Húzd egy szakasz lefektetéséhez.',
       curve_maglev:
         'Ötször öt csempe sík talaj, négy és fél sugár: ív, amelyet a mágnesvonat lendületből vesz be. A belső csempék foglaltak. R forgatja.',
       switch_maglev:
         'Maglev váltó, ötször öt csempe: a pályatest kétfelé ágazik. R forgatja mindkét irányba.',
       crossing_maglev_maglev: 'Két maglev pálya kereszteződik, átjárás nélkül.',
       crossing_maglev_narrow:
-        'A maglev pálya szintben keresztez egy keskeny nyomtávú vonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
+        'A maglev pálya átemelkedik egy keskeny nyomtávú vonal fölött: mindkét oldalon hat egyenes csempe kell hozzá, vagy a pálya vége. Egyik vonat sem vár. Az R cseréli meg, melyik vonal merre fut.',
       crossing_maglev_branch:
-        'A maglev pálya szintben keresztez egy mellékvonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
+        'A maglev pálya átemelkedik egy mellékvonal fölött: mindkét oldalon hat egyenes csempe kell hozzá, vagy a pálya vége. Egyik vonat sem vár. Az R cseréli meg, melyik vonal merre fut.',
       crossing_maglev_main:
-        'A maglev pálya szintben keresztez egy fővonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
+        'A maglev pálya átemelkedik egy fővonal fölött: mindkét oldalon hat egyenes csempe kell hozzá, vagy a pálya vége. Egyik vonat sem vár. Az R cseréli meg, melyik vonal merre fut.',
       crossing_maglev_trunk:
-        'A maglev pálya szintben keresztez egy törzsvonalat, csatlakozás nélkül. Egyszerre egy vonat halad át. Az R cseréli meg, melyik vonal merre fut.',
+        'A maglev pálya átemelkedik egy törzsvonal fölött: mindkét oldalon hat egyenes csempe kell hozzá, vagy a pálya vége. Egyik vonat sem vár. Az R cseréli meg, melyik vonal merre fut.',
       switch3_maglev:
         'Maglev háromirányú váltó: egy pályatest három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       straight_hyperloop:
@@ -3503,7 +3509,7 @@ export const HU: Strings = {
       classes: 'A vonat az osztályának megfelelő vonalon és a hálózat minden nagyobb vonalán jár.',
       alone: 'Külön hálózat, amely nem kapcsolódik más vonalhoz: {lines}.',
       tubeLaid:
-        'A cső magas pilléreken áll, és egyetlen egyenes húzással rakható le: nincs íve és nincs váltója. Híd nélkül megy át más vonalak, utak, vezetékek és víz fölött, és ami alatta jár, sosem vár a kapszulára. Másik csövet, épületet és a csőállomáson kívül más állomást nem keresztez.',
+        'A cső magas pilléreken áll, és egyetlen egyenes húzással rakható le: nincs íve és nincs váltója. Híd nélkül megy át más vonalak, utak, vezetékek és víz fölött, és ami alatta jár, sosem vár a kapszulára. Ami alatta halad el, annak a talajon kell futnia: nem lehet megemelt maglev pálya vagy annak rámpája, sem megemelt híd. Másik csövet, épületet és a csőállomáson kívül más állomást nem keresztez.',
       tubeTerminal:
         'A csőállomás a vonalon áll, a végein vagy bárhol közben. Itt lehet kapszulát venni és tartani, és külön raktára van. Egy egyenes szakasz addig van feszültség alatt, amíg valamelyik állomása az elektromos hálózatra van kötve.',
       tubeRiders:
@@ -3637,7 +3643,7 @@ export const HU: Strings = {
       electric:
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',
       maglev:
-        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. A vasutat egy sima egyenesen, átjárás elemmel keresztezi, út viszont nem keresztezheti. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
+        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. Ahol átjárás elemmel keresztez egy vasutat, fölé emelkedik, mindkét oldalon hat egyenes csempés rámpán (vagy a vonal végéig): egyik vonat sem vár, a rámpákba pedig nem kerülhet ív, váltó, állomás vagy újabb kereszteződés. A közeli kereszteződések közös púpot kapnak. A pályát út nem keresztezheti. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
       tube: 'Távolsági utasok: a feszültség alatti cső melletti állomáson hetente háromszor annyi utas van, ha a cső legalább 40 csempére lévő másik ilyen, lakott helyen álló állomással köti össze, de ott sem több, mint amennyit a környék lakói adnak. A kapszulának nem kell vezeték: a hálózatra kötött csőállomás az egész egyenes szakaszt táplálja.',
       highVoltage:
         'Az áramot messzire így viheted: állíts fel oszlopokat ({pylon}) az erőműtől. Egy szakasz {span} mezőt hidal át, erőműnél és akkumulátornál ({battery}) {end} mezőt. A talajon semmit sem táplálnak, és a villanyoszlopokhoz nem csatlakoznak. A vonal végén akkumulátor ({battery}) kell: onnan táplálja a vezetékeket, és a mellette álló villanyoszlopok viszik tovább.',

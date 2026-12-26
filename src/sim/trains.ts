@@ -1647,28 +1647,36 @@ export class Train {
   get fullWait() {
     return this.pod ? MAX_DWELL_POD : MAX_DWELL_FULL;
   }
-  /** A pod of the tube: it runs over what it crosses. */
+  /** A pod of the tube. */
   get pod() {
     return this.locos[0]?.def.gauge === 'hyperloop';
   }
-  /** the track a pod runs on, for `tileKey`, and its version when the kept keys were made */
+  /** The line this train runs on where that line can pass over others; null for rail stock. */
+  get upperLine(): 'maglev' | 'hyperloop' | null {
+    const gauge = this.locos[0]?.def.gauge;
+    return gauge === 'maglev' || gauge === 'hyperloop' ? gauge : null;
+  }
+  /** the track such a train runs on, for `tileKey`, and its version when the kept keys were made */
   private graph: TrackGraph | null = null;
   private graphVersion = -1;
-  /** Tell a pod which track it stands on, so that its keys know the overpasses. */
+  /** Tell a pod or a maglev which track it stands on, so that its keys know the overpasses. */
   layOn(track: TrackGraph) {
-    if (!this.pod || (this.graph === track && this.graphVersion === track.version)) return;
+    if (!this.upperLine || (this.graph === track && this.graphVersion === track.version)) return;
     this.graph = track;
     this.graphVersion = track.version;
     this.occupiedKept = null;
     if (this.tilesOfPath) this.tilesOfPath.w = -1;
   }
   /**
-   * The key this train holds tile (x, y) by, `y * w + x` but for a pod over an overpass: there it
-   * is on a level of its own (`y` past the map), and meets nothing on the line below.
+   * The key this train holds tile (x, y) by, `y * w + x` but where its line passes over another
+   * there (`TrackGraph.overpass`): then it is on a level of its own (`y` past the map), and meets
+   * nothing on the line below.
    */
   tileKey(x: number, y: number, w: number): number {
     const key = y * w + x;
-    return this.graph && this.pod && this.graph.overpass(x, y) ? key + w * this.graph.h : key;
+    const above =
+      this.graph && this.graph.overpass(x, y) && this.graph.get(x, y)!.cls === this.upperLine;
+    return above ? key + w * this.graph!.h : key;
   }
   /** Tile keys (`tileKey`) under the consist. Shared until the train moves: read only. */
   occupancyKeys(w: number): readonly number[] {

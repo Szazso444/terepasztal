@@ -7,8 +7,8 @@
  */
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
 import { levelAt, type Elevated } from './elevation';
-import { OVERPASS_LEVELS, RAMP_TILES, SHARED_HUMP } from './clearance';
-import type { TrackGraph, TrackPiece } from './track';
+import { OVERPASS_LEVELS, RAMP_TILES, rampShare, SHARED_HUMP } from './clearance';
+import { portClass, type TrackGraph, type TrackPiece } from './track';
 
 export interface Overpasses {
   /** by tile key, the crossings the guideway passes over and the level its bed stands at there */
@@ -40,6 +40,12 @@ export function isGuidewayOverRail(p: TrackPiece | undefined): boolean {
     p.cls2 !== 'maglev' &&
     p.cls2 !== 'hyperloop'
   );
+}
+
+/** Does the guideway run on into `p`, reached heading `d`? */
+function onward(p: TrackPiece | undefined, d: Dir): boolean {
+  const back = opposite(d);
+  return !!p && p.links.some((l) => l.includes(back)) && portClass(p, back) === 'maglev';
 }
 
 /** A straight of guideway a ramp or a hump may stand on. */
@@ -86,7 +92,7 @@ export function planOverpasses(
             break;
           }
           // the guideway ends here
-          if (!q?.links.some((l) => l.includes(opposite(d)))) break;
+          if (!onward(q, d)) break;
           if (step <= RAMP_TILES && !takes(k, d)) room = false;
           walked.push(k);
         }
@@ -95,20 +101,32 @@ export function planOverpasses(
     if (!room) continue;
     const alongX = axis[0] === Dir.E || axis[0] === Dir.W,
       at = group.map((k) => (alongX ? k % map.w : Math.floor(k / map.w))),
-      hump = { from: Math.min(...at), to: Math.max(...at) },
-      line = alongX ? Math.floor(first / map.w) : first % map.w;
+      hump = { from: Math.min(...at), to: Math.max(...at) };
     for (const k of group)
       decks.set(k, levelAt(map, k % map.w, Math.floor(k / map.w)) + OVERPASS_LEVELS);
-    // one tile past the ramp's foot as well, so that the bed reads the same from both sides of it
-    for (let t = hump.from - RAMP_TILES - 1; t <= hump.to + RAMP_TILES + 1; t++) {
-      const x = alongX ? t : line,
-        y = alongX ? line : t;
-      if (track.get(x, y)?.cls !== 'maglev') continue;
-      const k = track.key(x, y),
+    // along the guideway itself, and one tile past the ramp's foot as well, so that the bed reads
+    // the same from both sides of it
+    const mark = (k: number) => {
+      const t = alongX ? k % map.w : Math.floor(k / map.w),
         off = Math.max(hump.from - t, 0, t - hump.to);
-      if (off > RAMP_TILES && humps.has(k)) continue;
+      if (off > RAMP_TILES && humps.has(k)) return;
       humps.set(k, hump);
       if (off <= RAMP_TILES) raised.add(k);
+    };
+    for (const from of group) {
+      mark(from);
+      for (const d of axis) {
+        let x = from % map.w,
+          y = Math.floor(from / map.w);
+        for (;;) {
+          x += DIR_DX[d];
+          y += DIR_DY[d];
+          const t = alongX ? x : y;
+          if (t < hump.from - RAMP_TILES - 1 || t > hump.to + RAMP_TILES + 1) break;
+          if (!onward(track.get(x, y), d)) break;
+          mark(track.key(x, y));
+        }
+      }
     }
   }
   return { decks, humps, raised };
@@ -119,4 +137,16 @@ export function planOverpasses(
       y = Math.floor(k / map.w);
     return plain(track.get(x, y), d) && !stays(x, y);
   }
+}
+
+/** The level the guideway's bed stands at on the middle of tile `k`: its ground and the hump. */
+export function bedOnHump(map: Elevated, track: TrackGraph, plan: Overpasses, k: number): number {
+  const x = k % map.w,
+    y = Math.floor(k / map.w),
+    hump = plan.humps.get(k);
+  if (!hump) return levelAt(map, x, y);
+  const [d] = track.pieces.get(k)!.links[0],
+    t = d === Dir.E || d === Dir.W ? x : y,
+    off = Math.max(hump.from - t, 0, t - hump.to);
+  return levelAt(map, x, y) + OVERPASS_LEVELS * rampShare(off);
 }

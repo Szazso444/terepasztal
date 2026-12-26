@@ -144,6 +144,19 @@ Passengers board at a **Station** beside the tube. When a live stretch joins two
 least 40 tiles apart, each gets long-distance travellers: three times its passengers a week,
 never more than the people living around it give.
 
+## Overpasses
+
+Lines of different kinds never meet on one level. The **Maglev Guideway** rises over a railway at
+their crossing piece: its bed stands four levels up, over the contact wire, and comes down on a
+ramp of six straight tiles on each side, or ends in the ramp. Crossings fewer than thirteen tiles
+apart share one hump. No curve, switch, station, depot or other crossing goes into a ramp, no
+pole stands under the raised beam, and no overpass stands on a bridge or beside a tunnel mouth
+within its ramps. A maglev does not slow on the ramps. The **Hyperloop Tube** passes over
+whatever runs on the ground under it, a guideway included, and never over a raised one, its
+ramps or a raised bridge. Neither train waits for the other. A crossing of an older save with no
+room for its ramps stays on the level, and there the trains take their turn. Two guideways cross
+on the level.
+
 ## Bridges
 
 From **Track**, build Wooden Bridge or Stone Bridge platforms on water. Then lay ordinary
