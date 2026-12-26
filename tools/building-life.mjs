@@ -205,6 +205,8 @@ export const POT_GROUPS = [
   { keys: modelFrames('workshop-r0'), work: true, stack: true, at: [[235, 20]] },
   { keys: modelFrames('workshop-r1'), work: true, stack: true, at: [[413, 24]] },
   { keys: modelFrames('workshop-r3'), work: true, stack: true, at: [[62, 20]] },
+  // the Plastics Works: the head of its tall column
+  { keys: modelFrames('plastics_works'), work: true, stack: true, at: [[228, 8]] },
   // the harbour: the smokery's chimney, in each of its four views
   { keys: modelFrames('harbour-r0'), work: true, stack: true, at: [[126, 17]] },
   { keys: modelFrames('harbour-r1'), work: true, stack: true, at: [[293, 18]] },
