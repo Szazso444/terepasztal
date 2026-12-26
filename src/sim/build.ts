@@ -1212,16 +1212,31 @@ export class Builder {
     return out;
   }
   // ------------------------------------------------------------------ track
+  /**
+   * May this piece lie inside depot `st`: a straight of the depot's own gauge along its rows, from
+   * gate to gate. Anything else would pass through a wall, or carry trains the shed cannot serve.
+   */
+  private runsThrough(st: Station, item: TrackItem, rot: number): boolean {
+    const net = networkOf(item.cls);
+    return (
+      item.kind === 'straight' &&
+      (net === 'standard' ? 'regular' : net) === (st.def.gauge ?? 'regular') &&
+      // at rotations 0 and 2 the rows run east to west, as a straight at rotation 1 does
+      rot % 2 !== st.rot % 2
+    );
+  }
   private checkTrackTile(
     x: number,
     y: number,
-    kind: TrackKind,
+    item: TrackItem,
+    rot: number,
     anchor: boolean,
     replace: boolean,
     clear = false,
     freed = false,
-    tube = false,
   ): string | null {
+    const kind = item.kind;
+    const tube = item.cls === 'hyperloop';
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     // a landmark's tiles hold no track, not even a clear member of a curve
@@ -1236,18 +1251,16 @@ export class Builder {
     }
     if (t !== Terrain.Water && kind === 'bridge') return STR.build.bridgeOnWater;
     const st = this.stationAt(x, y);
-    // a depot is a through-station: plain pieces may run through the shed, on the rows that carry
+    // a depot is a through-station: its own line may run through the shed, on the rows that carry
     // track (a platform beside the line holds none). A clear member of a
-    // curve or switch (no rail on it) may go over whatever stands there. The tube goes through a
-    // Tube Terminal and nothing else does
+    // curve or switch (no rail on it) may go over whatever stands there
     if (
       !clear &&
       ((st && !(st.carriesTrack(x, y) && anchor)) ||
         (this.buildingAt(x, y) && !this.bridgeAt(x, y)))
     )
       return STR.build.occupied;
-    if (!clear && st && (st.def.gauge === 'hyperloop') !== (tube && kind === 'straight'))
-      return STR.build.occupied;
+    if (!clear && st && !this.runsThrough(st, item, rot)) return STR.build.depotThrough;
     // a platform carries rail or a road, never both: no level crossing on a bridge (#493)
     if (this.bridgeAt(x, y) && this.roads.has(x, y)) return STR.build.bridgeCarriesRoad;
     const dec = this.decorAt(x, y);
@@ -1328,7 +1341,7 @@ export class Builder {
     for (const [i, t] of tiles.entries()) {
       const clear = wide && memberClear(kind, item.cls, rot, i, form);
       const free = freed.has(this.key(t.x, t.y));
-      const why = this.checkTrackTile(t.x, t.y, kind, !wide, replace, clear, free, tube);
+      const why = this.checkTrackTile(t.x, t.y, item, rot, !wide, replace, clear, free);
       if (why) return { ok: false, cost: {}, reason: why };
     }
     const inside = this.insideRefusal(tiles);

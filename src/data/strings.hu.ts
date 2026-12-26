@@ -592,6 +592,7 @@ export const HU: Strings = {
     tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
     roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
     tubeAcross: 'Cső nem keresztez csövet',
+    depotThrough: 'A pályaudvaron csak a saját sínje fut át, kaputól kapuig',
     tubeNoWire: 'A cső maga viszi az áramot: nem kell rá felsővezeték',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
     groundStays: 'Itt nem mozdul semmi',

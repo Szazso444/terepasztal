@@ -764,6 +764,8 @@ const EN = {
     roomLevel: 'A works inside stands on one floor, off the ramps',
     /** a piece of tube laid over another tube line */
     tubeAcross: 'A tube does not cross a tube',
+    /** a line laid through a depot of another gauge, or through its walls */
+    depotThrough: "Only a depot's own track runs through it, from gate to gate",
     tubeNoWire: 'The tube carries its own current: it takes no wire',
     /** Maglev or Hyperloop track tried with the Drill on */
     drillLine: 'The Drill lays Narrow Gauge, Branch, Main and Trunk Line',
