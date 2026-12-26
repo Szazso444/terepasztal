@@ -64,7 +64,9 @@ const COLD = 0xd8d0c8,
 /** World px a heap of sand is wide at size 1, and its colours to the lee and to the wind. */
 const HEAP = 58,
   HEAP_SHADE = [214, 164, 106],
-  HEAP_LIT = [252, 220, 156];
+  HEAP_LIT = [252, 220, 156],
+  HEAP_COLD_SHADE = [186, 162, 132],
+  HEAP_COLD_LIT = [240, 224, 192];
 const spot = newSpot();
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
 
@@ -253,7 +255,7 @@ export class LaidPictures {
     // the heaps first, then from the back to the front
     items.sort((a, b) => +b.id.startsWith('heap') - +a.id.startsWith('heap') || a.y - b.y);
     for (const i of items)
-      if (i.id.startsWith('heap')) this.bank(i, picture);
+      if (i.id.startsWith('heap')) this.bank(i, picture, cold);
       else this.draw(i, picture);
   }
 
@@ -261,8 +263,9 @@ export class LaidPictures {
    * Sand the wind has banked against what stands there: steep and lit on the side it blows from, at the
    * left, and drawn out into a long low tail to the lee.
    */
-  private bank(item: Item, { left, top, width, height, scale }: Picture) {
+  private bank(item: Item, { left, top, width, height, scale }: Picture, cold: boolean) {
     const { px } = this,
+      [lit, dim] = cold ? [HEAP_COLD_LIT, HEAP_COLD_SHADE] : [HEAP_LIT, HEAP_SHADE],
       half = HEAP * Math.abs(item.sx) * 0.5,
       deep = half * 0.42 * (item.sy / Math.abs(item.sx)),
       own = item.x * 0.13 + item.y * 0.07,
@@ -279,7 +282,7 @@ export class LaidPictures {
           // the tail lies a little toward the viewer
           q = (v - Math.max(0, u) * 0.12) / deep,
           far =
-            Math.hypot(p < 0 ? p / 1.1 : p / 1.75, q) +
+            Math.hypot(p < 0 ? p / 1.1 : p / 1.45, q) +
             (surfaceNoise(u / 6 + own, v / 3 - own, 4633) - 0.5) * 0.34;
         if (far >= 1) continue;
         const thick = unit((1 - far) / 0.55),
@@ -290,7 +293,7 @@ export class LaidPictures {
         this.any = true;
         for (let c = 0; c < 3; c++)
           px[k + c] =
-            ((HEAP_SHADE[c] + (HEAP_LIT[c] - HEAP_SHADE[c]) * light) * tint[c] * cover) / 255 +
+            ((dim[c] + (lit[c] - dim[c]) * light) * tint[c] * cover) / 255 +
             px[k + c] * (1 - cover);
         px[k + 3] = cover * 255 + px[k + 3] * (1 - cover);
       }

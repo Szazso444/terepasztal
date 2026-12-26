@@ -543,7 +543,7 @@ function lightSide(
   paintFace(color, f, soft, matter, cold);
   if (over >= 0 && !s.mound) {
     // the swept ground behind the crest climbs into the light
-    const glow = share * 0.24 * unit(1 - over / 0.42);
+    const glow = share * (0.24 + 0.2 * behind) * unit(1 - over / (0.42 + 0.35 * behind));
     for (let c = 0; c < 3; c++)
       color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 14 - color[c]) * glow;
   }

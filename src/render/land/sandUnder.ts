@@ -14,7 +14,7 @@ import type { UnderPiece } from './under';
 
 /** Which pictures have one, how wide it is against the picture, and world px below the foot it lies. */
 const HEAPS: readonly (readonly [RegExp, number, number])[] = [
-  [/crag_/, 1.16, 1],
+  [/crag_/, 0.92, -2],
   [/date_palms/, 0.62, 1],
   [/date_palm|acacia/, 0.5, 1],
   [/young_palm|tamarisk|oasis_reeds/, 0.95, 0.5],
@@ -101,7 +101,7 @@ export function sandUnder(
     b = Math.round((y + map.originY) * 16),
     roll = (k: number) => hash2(a + k, b - 3 * k, map.seed + 4501),
     k =
-      (Math.max(13, Math.min(key.includes('crag_') ? 84 : 58, width * heap[1])) / WIDE) *
+      (Math.max(13, Math.min(key.includes('crag_') ? 66 : 58, width * heap[1])) / WIDE) *
       (0.92 + 0.2 * roll(1));
   const tx = Math.round(x),
     ty = Math.round(y),

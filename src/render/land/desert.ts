@@ -130,6 +130,8 @@ const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t),
   };
 const lies = newSpot();
 /** How far a spot is from all that ends the desert: 1 in the open, 0 beside green land or water. */
+/** How near the green country is: 1 in it, down to 0 some three tiles out in the sand. */
+const near = (s: Spot) => s.grass + s.wood + s.marsh;
 const bare = (s: Spot) =>
   unit(1.3 - (s.grass + s.wood + s.marsh + s.cold) * 2.2 - s.water * 2.4 - s.stone * 1.4);
 /** The same, and off the edge of a level: where there is room for the wide forms. */
@@ -369,7 +371,7 @@ function forms(season: Season): Forms {
         f.tx = 1;
         f.ty = 0;
         f.away = 1;
-        f.share = step((high - 0.06) / 0.42);
+        f.share = step((high - 0.2) / 0.55);
         paintFace(color, f, soft, matterAt, sand.frost);
       }
       // the low crests, each with its narrow slip face
@@ -466,7 +468,13 @@ export const desert: LandBook = (season) => {
         tone: cold ? [196, 167, 132] : spring ? [222, 168, 115] : [213, 168, 114],
         grain: 1.1,
         rim: -0.5,
-        lies: (s) => Math.min(at(s).stony, bare(s) * 2 - 0.5) + s.small * 0.35 + (1 - s.calm) * 0.6,
+        lies: (s) =>
+          Math.max(
+            Math.min(at(s).stony, bare(s) * 2 - 0.5) + (1 - s.calm) * 0.6,
+            // and where the grass of the green country gives up
+            near(s) * 5 - 0.45 + s.mid * 0.7 * unit(near(s) * 6),
+          ) +
+          s.small * 0.35,
         body: [
           { shape: 'pebbles', share: 0.07, ramp: GRAVEL, size: [0.35, 0.7], gather: 1.3 },
           { shape: 'pebbles', share: 0.05, ramp: VARNISH, size: [0.4, 0.8], gather: 2.1 },
@@ -492,10 +500,19 @@ export const desert: LandBook = (season) => {
         grain: 0.5,
         fray: 1.3,
         lies: (s) =>
-          Math.max((s.grass + s.wood + s.marsh) * 1.9 - 0.85 + s.small * 0.4, wet(s) + 0.35),
+          Math.max(
+            near(s) * 3.4 - 0.75 + (s.mid * 0.75 + s.small * 0.5) * unit(near(s) * 6),
+            wet(s) + 0.35,
+          ),
+        // it thins out into tufts
         body: [
-          { shape: 'sward', share: 0.4, ramp: STRAW, size: [0.7, 1.1] },
-          { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.7, 1] },
+          {
+            shape: 'sward',
+            share: (s) => 0.1 + 0.36 * unit(Math.max(near(s) * 2.6, wet(s) + 0.8)),
+            ramp: STRAW,
+            size: [0.7, 1.1],
+          },
+          { shape: 'stalks', share: 0.14, ramp: STRAW, size: [0.7, 1] },
         ],
         finds: [{ shape: 'tuft', share: 0.3, ramp: STRAW, size: [0.7, 1], gather: 1.6 }],
       },
