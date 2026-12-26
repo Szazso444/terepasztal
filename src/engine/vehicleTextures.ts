@@ -4,12 +4,13 @@ import type { BitmapSheets, SheetUpload } from './bitmapSheets';
 import { tileToWorld } from './iso';
 import { installLevels, releaseRenderTarget, residentLevel } from './mipLevels';
 import {
-  DROP_AFTER_MS,
   STANDIN_LEVEL,
+  VEHICLE_BUDGET_BYTES,
   exactLevel,
   levelFor,
   nearer,
   nextWork,
+  sheetBytes,
   sight,
   wantedArea,
   type Candidate,
@@ -19,11 +20,14 @@ import {
 } from './residency';
 
 /**
- * Sheets taken up ahead of their apply, their files fetched and decoded: so many of all the work,
- * and so many again of the work in view, which never waits for the rest. No more than twice this
- * many decoded pictures stand waiting.
+ * The decoded pictures that may stand waiting to go up, in bytes of their texels: for all the work,
+ * and for what is in view, which may reach further. A sheet not read yet counts as a whole one.
  */
-export const SHEETS_AHEAD = 4;
+export const DECODED_BYTES = 512 << 20;
+export const DECODED_BYTES_IN_VIEW = 768 << 20;
+const WHOLE_SHEET_BYTES = 4096 * 4096 * 4;
+/** And no more sheets than this at once, however small they are. */
+export const SHEETS_AHEAD = 24;
 /**
  * The time of a frame given to applying prepared sheets; one step is taken however long it takes
  * (ms). A step is a sheet, or a strip of one.
@@ -48,8 +52,10 @@ interface Page {
   make: (from?: TextureSource) => TextureSource;
   /** drawn for another season, or lost with the graphics context */
   stale: boolean;
-  /** since when the card has held it finer than needed */
-  spareSince: number | null;
+  /** when its vehicle was last in view */
+  usedAt: number;
+  /** its texels went with the graphics context: nothing of it is drawn until it is made again */
+  lost: boolean;
   /** it is taken up and waits to be applied */
   preparing: boolean;
   /** it could not be drawn again: left as it is */
@@ -99,7 +105,8 @@ export interface Eye {
  * Keeps on the graphics card as much of each vehicle's sheets as the screen reads of them
  * (`residency.ts`): the whole levels for the vehicles in view, a stand-in for the rest. Sheets are
  * loaded and made finer with those in view first: several files are fetched at once, and a frame
- * takes the steps that fit its budget, one at least, and makes a few cuts.
+ * takes the steps that fit its budget, one at least. A sheet finer than the screen needs is kept
+ * until the sheets hold more than their budget (`residency.ts`).
  *
  * With `bitmaps`, a sheet is decoded off the main thread and goes up from the bitmap, a strip at a
  * time (`bitmapSheets.ts`); one sheet is on its way at once, and is finished before the next. Without, the upload of its image element decodes it, in the apply.
@@ -123,10 +130,18 @@ export class VehicleTextures implements PagePager {
 
   /** set once it is known that bitmaps give the element's texels here */
   bitmaps: BitmapSheets | null = null;
+  /**
+   * The loading screen is up, where no hitch is seen: what is in view goes up from its image, which
+   * is the fastest way, as fast as it comes.
+   */
+  hurry = false;
+  /** whole drawings of the trains so far */
+  private drawings = 0;
 
   constructor(
     private readonly renderer: WebGLRenderer,
     private readonly now: () => number = () => performance.now(),
+    private readonly budget = VEHICLE_BUDGET_BYTES,
   ) {
     renderer.runners?.contextChange.add(this);
   }
@@ -137,8 +152,17 @@ export class VehicleTextures implements PagePager {
     this.uploading?.upload?.destroy();
     if (this.uploading) this.uploading.upload = undefined;
     this.uploading = null;
-    for (const p of this.pages) p.stale = true;
-    for (const load of this.loads) for (const p of load.pages) if (p) p.stale = true;
+    for (const p of this.pages) p.lost = true;
+    for (const load of this.loads) for (const p of load.pages) if (p) p.lost = true;
+  }
+
+  /** Whether a vehicle in view is still to come, soft or lost, or the trains not yet drawn. */
+  pendingInView(): boolean {
+    if (!this.drawings) return true;
+    const inView = (stem: string) => !!this.seen.get(stem)?.inView;
+    for (const load of this.loads) if (inView(load.stem)) return true;
+    for (const p of this.pages) if (inView(p.stem) && this.standing({ page: p })) return true;
+    return false;
   }
 
   /** The camera of this frame; called before the trains are drawn. */
@@ -184,6 +208,7 @@ export class VehicleTextures implements PagePager {
 
   end() {
     this.seen = this.seeing;
+    this.drawings++;
   }
 
   load(
@@ -227,21 +252,25 @@ export class VehicleTextures implements PagePager {
   step() {
     this.cut();
     const start = this.now();
-    for (let work = this.applyNext(); work !== null; work = this.applyNext())
-      if (this.now() - start >= (work === 'load' ? LOAD_BUDGET_MS : APPLY_BUDGET_MS)) break;
+    for (let work = this.applyNext(); work !== null; work = this.applyNext()) {
+      if (this.hurry && work.inView) continue;
+      const budget = work.kind === 'load' ? LOAD_BUDGET_MS : APPLY_BUDGET_MS;
+      if (this.now() - start >= budget) break;
+    }
     this.fetchAhead();
   }
 
   /**
-   * Draw a waiting resident sheet, or take a step with the most urgent prepared one. Returns the
-   * kind of work it was, or null when there was none.
+   * Draw a waiting resident sheet, or take a step with the most urgent prepared one. Returns what
+   * kind of work it was and for what, or null when there was none.
    */
-  private applyNext(): Candidate['work'] | null {
+  private applyNext(): { kind: Candidate['work']; inView: boolean } | null {
+    const redrawn = { kind: 'redraw' as const, inView: false };
     for (const [target, draw] of this.redraws) {
       this.redraws.delete(target);
       if (target.destroyed) continue;
       draw();
-      return 'redraw';
+      return redrawn;
     }
     const item = this.uploading ?? this.nextReady();
     if (!item) return null;
@@ -249,12 +278,13 @@ export class VehicleTextures implements PagePager {
     // gone while its strips went up
     if (!now) {
       this.settle(item);
-      return 'redraw';
+      return redrawn;
     }
-    if (item.bitmap && this.bitmaps && !this.putUp(item)) return now.work;
+    const done = { kind: now.work, inView: now.inView };
+    if (item.bitmap && this.bitmaps && !this.putUp(item)) return done;
     this.apply(item);
     this.settle(item);
-    return now.work;
+    return done;
   }
 
   /** The most urgent of the prepared sheets still wanted; the others are given up. */
@@ -298,6 +328,8 @@ export class VehicleTextures implements PagePager {
   private standing({ load, page }: Job): Candidate | null {
     if (load) return this.loads.has(load) ? this.candidate(load.stem, 'load') : null;
     if (!this.pages.has(page) || page.source.destroyed || page.broken) return null;
+    // a sheet the context took is as good as one not loaded
+    if (page.lost) return this.candidate(page.stem, 'load');
     const have = residentLevel(this.renderer, page.source);
     const soft = have > this.wanted(page.stem, page.source, page.picture);
     if (!soft && !page.stale) return null;
@@ -320,15 +352,30 @@ export class VehicleTextures implements PagePager {
       const now = this.standing({ page });
       if (now) waiting.push({ ...now, job: { page } });
     }
-    let inView = 0;
-    for (const { job } of this.items)
-      if (this.seen.get((job.load ?? job.page).stem)?.inView) inView++;
+    let bytes = 0;
+    for (const item of this.items) bytes += this.decodedBytes(item);
     for (let next = nextWork(waiting); next; next = nextWork(waiting)) {
-      if ((next.inView ? inView : this.items.size) >= SHEETS_AHEAD) return;
+      // with nothing decoded ahead, only the number of sheets is bounded
+      const rushed = this.hurry && next.inView;
+      const limit = next.inView ? DECODED_BYTES_IN_VIEW : DECODED_BYTES;
+      const size = this.bitmaps && !rushed ? this.sizeOf(next.job) : 0;
+      if (!rushed && (this.items.size >= SHEETS_AHEAD || bytes + size > limit)) return;
       waiting.splice(waiting.indexOf(next), 1);
-      if (next.inView) inView++;
+      bytes += size;
       this.prepare(next.job);
     }
+  }
+
+  /** The bytes a job's picture takes once decoded. */
+  private sizeOf({ page }: Job, picture = page?.picture) {
+    const image = picture?.image;
+    return image?.width ? image.width * image.height * 4 : WHOLE_SHEET_BYTES;
+  }
+
+  private decodedBytes(item: Item) {
+    if (!this.bitmaps) return 0;
+    const read = typeof item.picture === 'object' ? item.picture : undefined;
+    return this.sizeOf(item.job, read ?? item.job.page?.picture);
   }
 
   /** Fetch a job's picture and decode it off the main thread, where sheets go up from bitmaps. */
@@ -351,6 +398,7 @@ export class VehicleTextures implements PagePager {
     if (job.load) item.picture = await job.load.read(job.load.files[job.index]);
     const picture = job.page ? job.page.picture : item.picture;
     if (!this.bitmaps || typeof picture !== 'object') return;
+    if (this.hurry && this.standing(job)?.inView) return;
     // a file that will not decode this way is left to its element
     item.bitmap = await this.bitmaps
       .decode(picture.image as HTMLImageElement)
@@ -376,22 +424,36 @@ export class VehicleTextures implements PagePager {
     return blended ? exactLevel(level, source.pixelWidth, source.pixelHeight) : level;
   }
 
-  /** Cut down the sheets that have been finer than needed for a while. */
+  /**
+   * While the sheets hold more than the budget, cut those finer than needed: out of view before in
+   * view, the longest unused first.
+   */
   private cut() {
     const time = this.now();
-    let cuts = 0;
+    let held = 0;
+    const spare: { page: Page; want: number; gain: number; inView: boolean }[] = [];
     for (const p of this.pages) {
+      const inView = !!this.seen.get(p.stem)?.inView;
+      if (inView) p.usedAt = time;
       const have = residentLevel(this.renderer, p.source);
+      if (have < 0) continue;
+      const { pixelWidth: w, pixelHeight: h } = p.source;
+      held += sheetBytes(w, h, have);
       const want = this.wanted(p.stem, p.source, p.picture);
-      if (have < 0 || have >= want) {
-        p.spareSince = null;
-        continue;
-      }
-      p.spareSince ??= time;
-      if (cuts >= CUTS_A_FRAME || time - p.spareSince < DROP_AFTER_MS) continue;
-      installLevels(this.renderer, p.source, p.source, want);
-      p.spareSince = null;
-      cuts++;
+      if (have < want)
+        spare.push({
+          page: p,
+          want,
+          gain: sheetBytes(w, h, have) - sheetBytes(w, h, want),
+          inView,
+        });
+    }
+    if (held <= this.budget) return;
+    spare.sort((a, b) => Number(a.inView) - Number(b.inView) || a.page.usedAt - b.page.usedAt);
+    for (const { page, want, gain } of spare.slice(0, CUTS_A_FRAME)) {
+      if (held <= this.budget) return;
+      installLevels(this.renderer, page.source, page.source, want);
+      held -= gain;
     }
   }
 
@@ -409,7 +471,8 @@ export class VehicleTextures implements PagePager {
       source,
       make,
       stale: false,
-      spareSince: null,
+      usedAt: this.now(),
+      lost: false,
       preparing: false,
       broken: false,
     };
@@ -446,6 +509,6 @@ export class VehicleTextures implements PagePager {
     this.renderer.texture.initSource(whole);
     installLevels(this.renderer, p.source, whole, this.wanted(p.stem, p.source, p.picture));
     whole.destroy();
-    p.stale = false;
+    p.stale = p.lost = false;
   }
 }

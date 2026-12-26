@@ -2,8 +2,15 @@ import type { TextureSource, WebGLRenderer } from 'pixi.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AtlasImage, PageSource } from './atlas';
 import type { BitmapSheets } from './bitmapSheets';
-import { DROP_AFTER_MS, STANDIN_LEVEL, VIEW_MARGIN } from './residency';
-import { APPLY_BUDGET_MS, LOAD_BUDGET_MS, SHEETS_AHEAD, VehicleTextures } from './vehicleTextures';
+import { STANDIN_LEVEL, VIEW_MARGIN, sheetBytes } from './residency';
+import {
+  APPLY_BUDGET_MS,
+  DECODED_BYTES,
+  DECODED_BYTES_IN_VIEW,
+  LOAD_BUDGET_MS,
+  SHEETS_AHEAD,
+  VehicleTextures,
+} from './vehicleTextures';
 
 /** the finest level each source has on the card */
 const levels = new Map<TextureSource, number>();
@@ -23,6 +30,7 @@ interface Sheets {
   filter?: 'nearest' | 'linear';
   width?: number;
   height?: number;
+  budget?: number;
 }
 
 function setup({
@@ -30,12 +38,13 @@ function setup({
   filter = 'nearest',
   width = 4096,
   height = 4096,
+  budget = 0,
 }: Sheets = {}) {
   let time = 0;
   const renderer = {
     texture: { initSource: (s: TextureSource) => levels.set(s, levels.get(s) ?? 0) },
   } as unknown as WebGLRenderer;
-  const textures = new VehicleTextures(renderer, () => time);
+  const textures = new VehicleTextures(renderer, () => time, budget);
   const made: string[] = [],
     asked: string[] = [];
   /** reads held back until released, when a test holds them */
@@ -136,18 +145,33 @@ describe('the loading of vehicle sheets', () => {
     expect(made).toHaveLength(4);
   });
 
-  it('holds only so many prepared, and as many again for what comes into view', async () => {
+  it('holds only so many prepared, more of them for what comes into view', async () => {
     const { made, asked, frame, load, hold } = setup();
     hold();
     void load('far', files('far', SHEETS_AHEAD + 3));
     await frame({ far: 500 });
     await frame({ far: 500 });
     expect(asked).toHaveLength(SHEETS_AHEAD);
-    void load('near', files('near', SHEETS_AHEAD + 3));
+    void load('near', files('near', 3));
     await frame({ far: 500, near: 0 });
-    await frame({ far: 500, near: 0 });
-    expect(asked.slice(SHEETS_AHEAD)).toEqual(files('near', SHEETS_AHEAD));
+    expect(asked).toHaveLength(SHEETS_AHEAD);
     expect(made).toEqual([]);
+  });
+
+  it('bounds the bytes of the decoded sheets that wait', async () => {
+    const whole = 4096 * 4096 * 4;
+    const { textures, asked, frame, load, hold } = setup();
+    textures.bitmaps = {
+      decode: () => new Promise(() => {}),
+    } as unknown as BitmapSheets;
+    hold();
+    void load('far', files('far', 20));
+    await frame({ far: 500 });
+    await frame({ far: 500 });
+    expect(asked).toHaveLength(DECODED_BYTES / whole);
+    void load('near', files('near', 20));
+    await frame({ far: 500, near: 0 });
+    expect(asked).toHaveLength(DECODED_BYTES_IN_VIEW / whole);
   });
 
   it('goes by what is urgent when a sheet is applied, not when it was asked for', async () => {
@@ -275,6 +299,42 @@ describe('sheets that go up from bitmaps', () => {
   });
 });
 
+describe('what the loading screen waits for', () => {
+  it('is pending until the trains are drawn and those in view are in', async () => {
+    const { textures, frame, load } = setup();
+    expect(textures.pendingInView()).toBe(true);
+    void load('a', ['a-1']);
+    void load('far', ['far-1']);
+    await frame({ a: 0, far: 500 });
+    expect(textures.pendingInView()).toBe(true);
+    await frame({ a: 0, far: 500 });
+    expect(textures.pendingInView()).toBe(false);
+  });
+
+  it('goes up from the images at once, without a bitmap or a budget', async () => {
+    const { textures, frame, load, made } = setup();
+    const decode = vi.fn();
+    textures.bitmaps = { decode } as unknown as BitmapSheets;
+    textures.hurry = true;
+    void load('a', files('a', 30));
+    await frame({ a: 0 });
+    await frame({ a: 0 });
+    expect(made).toHaveLength(30);
+    expect(decode).not.toHaveBeenCalled();
+  });
+});
+
+describe('sheets the graphics context took', () => {
+  it('come back as loads do, those in view within a frame’s longer budget', async () => {
+    const { textures, frame, load, made } = setup({ cost: APPLY_BUDGET_MS + 1 });
+    void load('a', files('a', 8));
+    for (let i = 0; i < 10; i++) await frame({ a: 0 });
+    textures.contextChange();
+    for (let i = 0; i < 4; i++) await frame({ a: 0 });
+    expect(made).toHaveLength(16);
+  });
+});
+
 describe('the view the sheets go by', () => {
   it('takes a jump of the camera for no pan to look ahead of', async () => {
     const { textures, frame } = setup();
@@ -302,24 +362,37 @@ describe('the vehicle sheets on the card', () => {
     for (let i = 0; i < 3; i++) await world.frame({ a: 0 });
     return { ...world, source: ((await pages) as PageSource[])[0].source, pages };
   }
-  /** Frames until the camera, gone away, has had the sheet cut to the stand-in. */
-  async function leave({ frame, wait }: Awaited<ReturnType<typeof loaded>>) {
+  /** A frame with the camera gone away, at which a sheet over the budget is cut. */
+  async function leave({ frame }: Awaited<ReturnType<typeof loaded>>) {
     await frame({ a: 0 }, 5000);
-    wait(DROP_AFTER_MS);
     await frame({ a: 0 }, 5000);
   }
 
-  it('are cut a while after they leave the view and made again when they are back', async () => {
+  it('are cut when they leave a view over the budget, and made again when back', async () => {
     const world = await loaded(),
       { made, frame, source } = world;
-    expect(levels.get(source)).toBe(0);
-    await frame({ a: 0 }, 5000);
     expect(levels.get(source)).toBe(0);
     await leave(world);
     expect(levels.get(source)).toBe(STANDIN_LEVEL);
     for (let i = 0; i < 3; i++) await frame({ a: 0 });
     expect(levels.get(source)).toBe(0);
     expect(made).toEqual(['a-1', 'a-1']);
+  });
+
+  it('stay fine out of view while there is room, the longest unused going first', async () => {
+    const whole = sheetBytes(4096, 4096, 0);
+    const { frame, load } = setup({ budget: whole * 2.5 });
+    const all = [load('a', ['a-1']), load('b', ['b-1']), load('c', ['c-1'])];
+    const where = async (x: number) => {
+      for (let i = 0; i < 4; i++) await frame({ a: 0, b: 100, c: 200 }, x);
+    };
+    // each in view in turn: tile t lies at world x = 64 t
+    await where(0);
+    await where(6400);
+    const of = async (i: number) => levels.get(((await all[i]) as PageSource[])[0].source);
+    expect([await of(0), await of(1)]).toEqual([0, 0]);
+    await where(12800);
+    expect([await of(0), await of(1), await of(2)]).toEqual([STANDIN_LEVEL, 0, 0]);
   });
 
   it('are not made again for a view that has gone by the time they are prepared', async () => {

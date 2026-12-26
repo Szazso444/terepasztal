@@ -18,8 +18,19 @@ export const STANDIN_LEVEL = 3;
  * with less than full precision.
  */
 export const LEVEL_SLACK = 1.25;
-/** How long a sheet stays finer than it is needed before it is cut down (ms). */
-export const DROP_AFTER_MS = 1500;
+const MB = 1 << 20;
+/**
+ * The texture bytes the vehicles' sheets may hold before any detail no longer needed is given up.
+ * Under it a sheet once made fine stays so, and looking back costs no load. Everything on the card
+ * is to stay under 1 GB: 320 MB of it is the ground's, about 300 MB the other pictures', which
+ * leaves the vehicles this much with some to spare. What is in view is kept whatever it takes.
+ */
+export const VEHICLE_BUDGET_BYTES = 384 * MB;
+
+/** The bytes a `width` x `height` sheet holds from `level` up, its mipmaps with it. */
+export function sheetBytes(width: number, height: number, level: number): number {
+  return (width * height * 4 * 4) / 3 / 4 ** level;
+}
 /** How far ahead of the camera's and a train's movement detail is asked for (seconds). */
 export const LOOKAHEAD_S = 0.75;
 /** World pixels a vehicle's picture reaches from the tile under its middle, at most. */

@@ -409,6 +409,14 @@ export class Game implements UiHost {
   trainRenderer!: TrainRenderer;
   /** how much of the vehicles' pictures the card holds; none but on WebGL2 with the PixiJS parts */
   private vehicleTextures: VehicleTextures | null = null;
+  /** A vehicle in view is still to come (`VehicleTextures.pendingInView`). */
+  vehiclesPending() {
+    return this.vehicleTextures?.pendingInView() ?? false;
+  }
+  /** Behind the loading screen the vehicles in view load the fastest way (`VehicleTextures.hurry`). */
+  hurryVehicles(on: boolean) {
+    if (this.vehicleTextures) this.vehicleTextures.hurry = on;
+  }
   screens = new ScreenManager();
   contracts!: ContractBoard;
   /** the rare landmarks of a generated world; empty in a level. #548 sets its `onEvent` */
