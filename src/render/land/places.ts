@@ -33,7 +33,7 @@ import { rockiness } from './outcrop';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
-import { parcelAt } from './meadows';
+import { edgeOf, parcelAt } from './meadows';
 import { PLAINS_PLACES } from './places/plains';
 import { STONE_PLACES } from './places/stone';
 import { SWAMP_PLACES } from './places/swamp';
@@ -558,24 +558,43 @@ function fenceOn(
     // a gate opens in a hedge; in the fence that side is closed
     const axis = HEDGE.exec(b.tied ?? b.id)?.[1];
     if (!axis) return [];
-    return [-0.205, 0.205].flatMap((d) => {
-      const px = b.x - map.originX + (axis === 'x' ? d : 0),
-        py = b.y - map.originY + (axis === 'y' ? d : 0);
-      if (Math.round(px) !== x || Math.round(py) !== y || !free(px, py, 0.04)) return [];
-      // both its posts stand on dry land
-      const wet = [-0.2, 0, 0.2].some(
-        (t) => paintedWater(map, px + (axis === 'x' ? t : 0), py + (axis === 'y' ? t : 0)) > 0.05,
-      );
-      if (wet) return [];
-      return [
-        {
-          id: axis === 'x' ? 'dressing/fence_A' : 'dressing/fence_B',
-          foam: false,
-          x: px,
-          y: py,
-          scale: 0.84,
-        },
-      ];
+    const at = (t: number) =>
+        [
+          b.x - map.originX + (axis === 'x' ? t : 0),
+          b.y - map.originY + (axis === 'y' ? t : 0),
+        ] as const,
+      // a length stands on land that is the fence's, with both its posts dry
+      stands = (t: number) => {
+        const [px, py] = at(t);
+        return (
+          fenced(map, Math.round(px), Math.round(py)) &&
+          free(px, py, 0.04) &&
+          ![-0.2, 0, 0.2].some((d) => paintedWater(map, ...at(t + d)) > 0.05)
+        );
+      };
+    return [-0.205, 0.205].flatMap((t) => {
+      const [px, py] = at(t);
+      if (Math.round(px) !== x || Math.round(py) !== y || !stands(t)) return [];
+      const one = { foam: false, scale: 0.84 },
+        out: IslePiece[] = [
+          { id: axis === 'x' ? 'dressing/fence_A' : 'dressing/fence_B', x: px, y: py, ...one },
+        ];
+      for (const side of [-1, 1]) {
+        const [nx, ny] = at(t + side * 0.41);
+        // past the corner the next side goes on
+        if (stands(t + side * 0.41) || edgeOf(p, nx + map.originX, ny + map.originY) < 0.02)
+          continue;
+        const [ex, ey] = at(t + side * 0.2);
+        if (Math.round(ex) !== x || Math.round(ey) !== y) continue;
+        // it ends in a stout post: in the bank, or where the hedge begins, with a bush at it
+        out.push({ id: 'dressing/fence_post', x: ex, y: ey, foam: false, scale: 1.35 });
+        if (
+          bookAt(map, Math.round(nx), Math.round(ny)) === PLAINS_PLACES &&
+          map.biome[y * map.w + x] !== Biome.Beach
+        )
+          out.push({ id: 'land_forest/shrub_haw', x: ex, y: ey - 0.02, foam: false, scale: 0.7 });
+      }
+      return out;
     });
   });
 }

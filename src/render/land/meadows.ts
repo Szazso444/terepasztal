@@ -368,6 +368,12 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
           tied: hedge,
           scale: along && n ? 0.92 : 1.2,
         });
+        // the hedge on both sides ends at a post of its own
+        for (const d of [-0.42, 0.42])
+          put({
+            ...{ id: 'post', x: along ? x + d : x, y: along ? y : y + d },
+            ...{ row, tied: '', scale: 1 },
+          });
         continue;
       }
       if (open(k)) continue;
@@ -410,13 +416,20 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
     put({ id: 'ring', x: tx, y: ty, scale: 0.9, flat: true });
     put({ id: 'shade', x: tx, y: ty, scale: 1.35 });
     put({ id: 'trough', x: ux, y: uy });
-    // a corner railed off for the hay, with a way in at its lower end
+    // a corner railed off for the hay: rails from hedge to hedge, and a gate in them
     const [cx, cy] = used.pen;
     for (const k of [-1, 0, 1]) {
       const t = k * 0.5;
       put({ id: 'rail_x', x: cx + t, y: cy - 0.75 });
       if (k < 1) put({ id: 'rail_y', x: cx - 0.75, y: cy + t });
     }
+    put({ id: 'rail_gate', x: cx - 0.75, y: cy + 0.49 });
+    for (const [x, y] of [
+      [cx - 0.75, cy - 0.77],
+      [cx - 0.75, cy + 0.74],
+      [cx + 0.76, cy - 0.75],
+    ])
+      put({ id: 'post', x, y, scale: 1.15 });
     put({ id: 'rick', x: cx + 0.22, y: cy - 0.12, scale: 1.1 });
     put({ id: 'bales', x: cx - 0.2, y: cy + 0.35 });
     // flowering bushes on both sides of the way in

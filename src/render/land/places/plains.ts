@@ -38,6 +38,8 @@ const BOUND: Readonly<Record<string, string>> = {
   stack_pole: 'dressing/haystack_pole',
   bales: 'dressing/hay_bales',
   rail_x: 'dressing/fence_A',
+  rail_gate: 'dressing/fence_gate_B',
+  post: 'dressing/fence_post',
   rail_y: 'dressing/fence_B',
   shrub_pink: 'banks/shrub_pink',
 };
