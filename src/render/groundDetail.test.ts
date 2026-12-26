@@ -448,6 +448,42 @@ describe('ground detail', () => {
     expect([to.w, to.h]).toEqual([500, 250]);
   });
 
+  it('keeps to the frame’s time when the limit drops and pictures arrive', async () => {
+    const w = world(352);
+    w.detail.step(viewAt(0, 5600, 0.5), 0.5, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    let time = 0;
+    for (let f = 0; f < 400; f++) {
+      w.detail.step(viewAt(0, 5600, 0.5), 0.5, (time += 16));
+      await w.slow.answer();
+    }
+    const install = w.card.card.install;
+    let cuts = 0;
+    // a cut takes a millisecond of the clock
+    w.card.card.install = (into, from, level) => {
+      if (into === from) {
+        cuts++;
+        w.card.time.now += 1;
+      }
+      install(into, from, level);
+    };
+    expect(w.detail.held).toBeGreaterThan(BUDGET);
+    // zoomed in, the room for a zoom-in is not to be had, and three paints come in one frame
+    w.detail.step(viewAt(0, 5600, 1), 1, (time += 16));
+    cuts = 0;
+    let most = 0;
+    for (let f = 0; f < 300 && w.detail.held > BUDGET; f++) {
+      for (let i = 0; i < 3; i++) w.paint(i);
+      w.detail.step(viewAt(0, 5600, 1), 1, (time += 16));
+      await w.slow.answer();
+      most = Math.max(most, cuts);
+      cuts = 0;
+    }
+    // the time, each new picture's own cut and room, and one restore's room
+    expect(most).toBeLessThanOrEqual(FRAME_MS + 3 * 6 + 6);
+    expect(w.detail.held).toBeLessThanOrEqual(BUDGET);
+  });
+
   it('drops what was unpacked for a picture painted over meanwhile', async () => {
     const w = world(16);
     w.detail.step(viewAt(0, 100, 1), 1, 0);

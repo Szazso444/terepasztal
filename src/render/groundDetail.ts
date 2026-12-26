@@ -88,8 +88,10 @@ export class GroundDetail {
   private ready: { entry: Entry; pixels: ArrayBuffer }[] = [];
   private flying = 0;
   private gaze: (Gaze & { time: number; aim: number }) | null = null;
-  /** when this frame's work began */
+  /** when this frame's work began, moved back by what it took before `step` */
   private began = 0;
+  /** milliseconds pictures arriving since the last `step` have taken of the frame's time */
+  private spent = 0;
   private planned = false;
   /** what the pictures may take on the screen last looked at */
   private limit = 0;
@@ -154,9 +156,12 @@ export class GroundDetail {
     this.planned = false;
     if (!this.card || !this.gaze) return;
     this.plan();
+    const from = this.clock();
     if (entry.wish.level > 0) this.cut(entry, entry.wish.level);
-    // as many cuts as it takes: it is one picture's worth, and the budget is never passed
-    this.makeRoom(0, Infinity);
+    // Room for what is kept of it, out of the frame's time: whatever else is past the limit, as
+    // after it drops, is left to the frames that follow.
+    this.makeRoom(0, from + FRAME_MS - this.spent, levelBytes(width, height, entry.level));
+    this.spent += this.clock() - from;
   }
 
   /** Every picture is gone, as after a lost context. */
@@ -196,7 +201,8 @@ export class GroundDetail {
     this.look(view, scale, time, aim);
     this.sweep();
     this.plan();
-    this.began = this.clock();
+    this.began = this.clock() - this.spent;
+    this.spent = 0;
     // past what the card may hold, as after the limit drops, spare pictures go a frame at a time
     this.makeRoom(0, this.began + FRAME_MS);
     this.install();
@@ -285,12 +291,15 @@ export class GroundDetail {
 
   /**
    * Cut pictures finer than planned until `bytes` more fit what the card may hold, or the clock
-   * passes `until`. While they fit they are kept, so that going back costs nothing.
+   * passes `until`, though not before `least` bytes are let go. While they fit they are kept, so
+   * that going back costs nothing.
    */
-  private makeRoom(bytes: number, until: number) {
+  private makeRoom(bytes: number, until: number, least = 0) {
     if (!this.gaze || this.held + bytes <= this.limit) return;
+    const start = this.held;
     for (const e of this.spare()) {
-      if (this.held + bytes <= this.limit || this.clock() >= until) return;
+      if (this.held + bytes <= this.limit) return;
+      if (start - this.held >= least && this.clock() >= until) return;
       this.cut(e, e.wish.level);
     }
   }
@@ -305,9 +314,13 @@ export class GroundDetail {
       const level = e.wish.level;
       if (this.entries.get(e.texture) === e && !e.texture.destroyed && level < e.level) {
         const more = levelBytes(e.width, e.height, level) - levelBytes(e.width, e.height, e.level);
-        this.makeRoom(more, restores ? until : Infinity);
+        // The frame's first restore lets go of as much as it brings, however long that takes, and
+        // goes through: past the limit what is held does not grow, and the cuts of the frames
+        // that follow bring it under.
+        const before = this.held;
+        this.makeRoom(more, until, restores ? 0 : more);
         // no room yet: it waits for the next frame's cuts
-        if (this.held + more > this.limit) break;
+        if (this.held + more > this.limit && (restores || before - this.held < more)) break;
         this.restore(e, new Uint8ClampedArray(pixels), level);
         restores++;
       }
