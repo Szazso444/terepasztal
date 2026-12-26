@@ -355,7 +355,8 @@ export function snowOf(group, id, [wide, high, seed]) {
   const w = wide * RESOLUTION,
     h = high * RESOLUTION,
     png = new PNG({ width: w, height: h }),
-    thick = 6,
+    // a small heap has melted down to a thin crust
+    thick = Math.max(2, Math.round(high / 6)),
     // above 0 on the snow
     on = (x, y) => {
       const u = ((x + 0.5) / w - 0.5) * 3.1,
@@ -363,7 +364,7 @@ export function snowOf(group, id, [wide, high, seed]) {
       return (
         1 -
         Math.hypot(u, v) +
-        (noise(x, y * 1.7, 30, seed) - 0.5) * 0.8 +
+        (noise(x, y * 1.7, Math.min(30, high * 1.1), seed) - 0.5) * 1.5 +
         (noise(x, y * 1.8, 9, seed + 1) - 0.5) * 0.42 +
         (noise(x, y * 1.8, 4, seed + 3) - 0.5) * 0.22
       );
@@ -378,7 +379,7 @@ export function snowOf(group, id, [wide, high, seed]) {
         const slope = on(x + 5, y + 3) - on(x - 5, y - 3),
           crust = noise(x, y * 1.8, 7, seed + 2),
           dirt = Math.max(0, 0.4 - f) * 1.7 + (crust > 0.72 ? 0.2 : 0),
-          light = 0.9 + 0.5 * Math.max(-0.3, Math.min(0.2, slope)) + 0.1 * (crust - 0.5);
+          light = 0.88 + 0.6 * Math.max(-0.4, Math.min(0.2, slope)) + 0.22 * (crust - 0.5);
         let c = [172, 179, 184];
         if (lot(x >> 1, y >> 1, seed) > 0.994 - 0.04 * dirt) c = [152, 142, 126];
         const grime = [118, 112, 98];
