@@ -712,6 +712,7 @@ export class Landscape {
           climate: this.map.climate,
           waterSurface: this.map.waterSurface,
           flowDir: this.map.flowDir,
+          flow: this.map.flow,
           feature: this.map.feature,
         },
         relief: this.relief,

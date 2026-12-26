@@ -32,10 +32,10 @@ import {
 import {
   bankMaterial,
   channelsOf,
-  fallAt,
   frontAt,
   glaze,
   iceAt,
+  iceSideAt,
   isRiver,
   moraineAt,
   riverAt,
@@ -43,6 +43,7 @@ import {
   type Lay,
   type RiverPoint,
 } from './waterPaint';
+import { streamAt, type StreamSite } from './hillStream';
 import { FRINGE_EARTH, PAVING_FAR, PAVING_FRINGE, PAVING_SOLID, TownPaving } from './townPaving';
 import { BuildingYards } from './buildingYard';
 import { pavingFade, RoadPaint } from './roadPaint';
@@ -93,8 +94,6 @@ const pooled = new ShadePainter();
 let cliffs: MesaRock;
 /** Its dry washes (mesaWash.ts). */
 let wash: MesaWash;
-const readSheet = (material: number, u: number, v: number, out: number[]) =>
-  wildTexel(sheet, material, u, v, out);
 /** The bank at the point being painted, and what grows on the banks (land/verdure.ts). */
 const bank = noBank(),
   verdure = new Verdure(),
@@ -119,6 +118,28 @@ const river: RiverPoint = { water: 0, still: 0, bank: 0 };
  * (water/waterMesh.ts); 0 where there is none and the painted water is what shows.
  */
 let sink = 0;
+/** The point of a stream being painted (hillStream.ts). */
+const streamSite = {
+  stone(out: number[]) {
+    const x = (this.x + map.originX) * 2.1,
+      y = (this.y + map.originY) * 2.1;
+    surfaceColor(sheet, Material.Bank, x, y, out);
+    // grey as the rocks of the hills
+    const l = lumaOf(out);
+    for (let c = 0; c < 3; c++) out[c] = (out[c] + (l * STREAM_STONE[c] - out[c]) * 0.7) * 1.05;
+  },
+  gravel(out: number[]) {
+    const x = (this.x + map.originX) * 1.7,
+      y = (this.y + map.originY) * 1.7;
+    surfaceColor(sheet, Material.Moraine, x, y, out);
+    const l = lumaOf(out);
+    for (let c = 0; c < 3; c++) out[c] += (l * STREAM_STONE[c] - out[c]) * 0.6;
+  },
+  fall(u: number, v: number, out: number[]) {
+    wildTexel(sheet, Material.FallLit, u, v, out);
+  },
+} as StreamSite;
+const rubbleAt = (out: number[]) => streamSite.gravel(out);
 const lay: Lay = { r: 0, g: 0, b: 0, a: 0, dark: 0 };
 self.onmessage = async (event: MessageEvent) => {
   const data = event.data;
@@ -690,10 +711,13 @@ self.onmessage = async (event: MessageEvent) => {
               color[c] = (color[c] + (FRINGE_EARTH[c] - color[c]) * earth) * shade;
           }
         } else
-          // Water, ice and snow keep their colours under the season's tint.
+          // Water, ice and snow keep their colours under the season's tint, and a stream on a hill
+          // the lowland's: no slope darkens it.
           for (let c = 0; c < 3; c++) {
             const keep = Math.max(waterWeight, ice, snowed);
-            color[c] *= shade * (keep + ((1 - keep) * ((tint >> (16 - c * 8)) & 255)) / 255);
+            color[c] *=
+              (shade + (1 - shade) * waterWeight) *
+              (keep + ((1 - keep) * ((tint >> (16 - c * 8)) & 255)) / 255);
           }
         // Snow and ice stay under the cursor's white, however high they lie.
         if (ice > 0 || snowed > 0) {
@@ -711,11 +735,40 @@ self.onmessage = async (event: MessageEvent) => {
         if (channels.any) {
           const falls = channels.falls.get(tileIndex);
           const fronts = channels.fronts.get(tileIndex);
-          if (falls || fronts) {
+          const flows =
+            terrain === Terrain.Water &&
+            !paved &&
+            isRiver(map, tileIndex) &&
+            (falls || channels.course.high[tileIndex] > 0);
+          const icy = terrain === Terrain.Ice || channels.iced[tileIndex] > 0;
+          if (flows || fronts || icy) {
             lay.a = lay.dark = 0;
-            if (falls)
-              for (const f of falls) fallAt(f, map, tx, ty, z, waterWeight, readSheet, lay);
-            if (fronts) for (const f of fronts) frontAt(f, tx, ty, z, readSheet, lay);
+            streamSite.x = tx;
+            streamSite.y = ty;
+            if (icy)
+              iceSideAt(
+                channels,
+                map,
+                tileIndex,
+                tx,
+                ty,
+                unit((levels - 1.4) / 1.2),
+                rubbleAt,
+                lay,
+              );
+            if (flows) {
+              riverAt(channels, map, tileIndex, tx, ty, river);
+              const s = streamSite;
+              s.map = map;
+              s.course = channels.course;
+              s.legs = channels.legs[tileIndex];
+              s.tile = tileIndex;
+              s.water = river.water;
+              s.line = river.line!;
+              s.steps = falls;
+              streamAt(s, lay);
+            }
+            if (fronts) for (const f of fronts) frontAt(f, tx, ty, z, ice, rubbleAt, lay);
             const ground = 1 - lay.dark;
             for (let c = 0; c < 3; c++) color[c] *= ground;
             if (lay.a > 0) {
@@ -1201,6 +1254,7 @@ const SNOW_SHADE = [0.2, 0.14, 0.05],
  */
 const ICE_TONE = [0.76, 0.82, 0.78];
 /** The moraine's rubble: grey, under the same light. */
+const STREAM_STONE = [1.06, 1, 0.92];
 const RUBBLE_TONE = [0.72, 0.76, 0.74];
 /** What the grass between patches of snow keeps of its light in red, green and blue: straw. */
 const WINTER_GRASS = [1.1, 1.0, 0.72];

@@ -5,7 +5,7 @@ export type LandscapeMap = Pick<
   GameMap,
   'w' | 'h' | 'seed' | 'originX' | 'originY' | 'terrain' | 'biome' | 'climate' | 'generatedLevel'
 > &
-  Pick<Partial<GameMap>, 'waterSurface' | 'flowDir' | 'feature'> & {
+  Pick<Partial<GameMap>, 'waterSurface' | 'flowDir' | 'flow' | 'feature'> & {
     /**
      * The level of each tile, where the painter has them (the relief's tiles): a Forest tile above
      * level 0 is painted as grass. Without it every tile is painted as its terrain says.

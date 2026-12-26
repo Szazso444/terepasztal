@@ -10,6 +10,7 @@ import { Biome, isArid, Terrain, type GameMap } from '../world/tiles';
 import { onWall } from './scatter';
 import { onSea } from './seaRocks';
 import { paintedWater, surfaceNoise } from './terrainMaterials';
+import { streamStones } from './streamStones';
 import { channelsOf, isRiver } from './waterPaint';
 
 export interface BankContext {
@@ -179,7 +180,10 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
   const i = y * map.w + x,
     terrain = map.terrain[i] as Terrain;
   if (terrain === Terrain.Ice || map.biome[i] === Biome.Ocean) return [];
-  if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y) || onWall(map, x, y)) return [];
+  if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
+  // a stream on a hill and every fall has stones of its own
+  const falling = streamStones(map, x, y);
+  if (falling || onWall(map, x, y)) return falling ?? [];
   if (map.props.get(i)?.some((p) => p.kind === 'wheat' || p.kind === 'coal' || p.kind === 'oil'))
     return [];
   const channels = channelsOf(map, 1);
