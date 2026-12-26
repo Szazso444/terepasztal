@@ -9,7 +9,8 @@ import {
 } from 'pixi.js';
 import { STEAM_PUFFS, steamFrame } from '../art/steam';
 import type { AtlasRegistry } from '../engine/atlas';
-import { depthKey, tileToWorld } from '../engine/iso';
+import { depthKey, Dir, DIR_DX, DIR_DY, tileToWorld } from '../engine/iso';
+import { doorsOf, type Door } from '../sim/doors';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import { lineDepth } from './lineDepth';
@@ -115,6 +116,26 @@ const ON_RAILS = 1.5;
 const LAMP_LAYER = 16;
 /** And a station's lantern: over the station's picture. */
 const LANTERN_LAYER = 22;
+/** How far it hangs from the middle of its door's tile towards the door, in tiles, and how high. */
+const LANTERN_OUT = 0.55;
+const LANTERN_UP = 12;
+
+/** The door of a station that shows, with the place it was worked out for. */
+const lanternDoors = new WeakMap<Station, { x: number; y: number; rot: number; door?: Door }>();
+/**
+ * The door a station's lantern hangs over: the one on a side that faces the camera, as a light on
+ * a side turned away would lie on the roof. None for a depot, which has no lamp.
+ */
+export function lanternDoor(st: Station): Door | undefined {
+  const known = lanternDoors.get(st);
+  if (known && known.x === st.x && known.y === st.y && known.rot === st.rot) return known.door;
+  const door =
+    st.def && !st.def.depot
+      ? doorsOf(st.def, st.x, st.y, st.rot).find((d) => d.side === Dir.E || d.side === Dir.S)
+      : undefined;
+  lanternDoors.set(st, { x: st.x, y: st.y, rot: st.rot, door });
+  return door;
+}
 let beamTexture: Texture | null = null;
 let poolTextures: Texture[] | null = null;
 /** The beam's picture, length by length from the lamp. */
@@ -215,21 +236,22 @@ export class Glows {
     const seenS = new Set<number>(),
       slices = layerSlices.get(this.layer);
     for (const st of stations) {
-      // a shed has no lamp: the glow would lie on its roof
-      if (st.def?.depot) continue;
+      const door = lanternDoor(st);
+      if (!door) continue;
       seenS.add(st.id);
       let s = this.stationGlows.get(st.id);
       if (!s) {
         s = this.make('fx/glow');
         this.stationGlows.set(st.id, s);
       }
-      const p = this.surface(st.x, st.y);
-      s.position.set(p.x + 10, p.y - 6);
+      const p = this.surface(door.tile.x, door.tile.y),
+        out = tileToWorld(DIR_DX[door.side] * LANTERN_OUT, DIR_DY[door.side] * LANTERN_OUT);
+      s.position.set(p.x + out.x, p.y + out.y - LANTERN_UP);
       s.alpha = night * 0.6;
       s.visible = night > 0.02;
       s.scale.set(0.95 + st.level * 0.06);
       if (!s.visible) continue;
-      const z = depthKey(st.x + st.w - 1, st.y + st.h - 1, LANTERN_LAYER),
+      const z = depthKey(door.tile.x, door.tile.y, LANTERN_LAYER),
         half = (s.texture.orig.width * s.scale.x) / 2;
       s.zIndex =
         slices?.overCuts(z, { x0: s.x - half, y0: s.y - half, x1: s.x + half, y1: s.y + half }) ??
@@ -526,13 +548,14 @@ export class GroundLights {
   private stationLights(stations: Station[], night: number) {
     const lit = new Map<number, Lit>();
     const R = 2;
-    for (const st of stations)
+    for (const st of stations) {
+      const from = lanternDoor(st)?.tile ?? st;
       for (let dy = -R; dy <= R; dy++)
         for (let dx = -R; dx <= R; dx++) {
           const d = Math.abs(dx) + Math.abs(dy);
           if (d > R) continue;
-          const x = st.x + dx;
-          const y = st.y + dy;
+          const x = from.x + dx;
+          const y = from.y + dy;
           if (!this.inBounds(x, y)) continue;
           const key = tileKey(x, y);
           const a = night * (1 - d / (R + 1)) * (0.55 + st.level * 0.08);
@@ -540,6 +563,7 @@ export class GroundLights {
           if (l) l.alpha = Math.min(1, l.alpha + a * 0.5);
           else lit.set(key, { x, y, alpha: a });
         }
+    }
     return lit;
   }
   /** Each train lights the tile in front of it, over what the stations light there. */

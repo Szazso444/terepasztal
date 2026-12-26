@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { Container, Sprite, Texture, type Graphics, type Polygon } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
-import { depthKey, tileToWorld } from '../engine/iso';
+import { depthKey, Dir, tileToWorld } from '../engine/iso';
 import { Rng } from '../engine/rng';
-import type { Station } from '../sim/stations';
+import { Station, STATION_DEFS, type StationDef } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import { lineDepth } from './lineDepth';
-import { DayNight, Fog, Glows, GroundLights, insideAt, BEAM, Smoke, surfaceVersions } from './fx';
+import {
+  BEAM,
+  DayNight,
+  Fog,
+  Glows,
+  GroundLights,
+  insideAt,
+  lanternDoor,
+  Smoke,
+  surfaceVersions,
+} from './fx';
 
 const ATLAS = {
   get: () => ({ texture: Texture.EMPTY, anchorX: 0.5, anchorY: 0.5 }),
@@ -238,6 +248,12 @@ function engine(def: object) {
     vehiclePoses: [{ segments: [{ part: 'body', x: 5, y: 5, angle: 0, mirror: false }] }],
   } as unknown as Train;
 }
+/** A station of `def` with its corner at (10, 20), turned to `rot`. */
+function stationOf(def: StationDef, rot: number) {
+  const st = new Station(def.id, 10, 20, 'Halt', 1);
+  st.rot = rot;
+  return st;
+}
 const RAIL_LIFT = (x: number, y: number) => -(x + y);
 
 describe('Glows', () => {
@@ -288,6 +304,41 @@ describe('Glows', () => {
     });
     // the night's colour over the layer leaves lights as they are
     expect(layer.children.every((c) => c.label === 'emissive')).toBe(true);
+  });
+
+  it("hangs a station's lantern over the door that shows, never on its roof", () => {
+    for (const def of STATION_DEFS.filter((d) => !d.depot))
+      for (let rot = 0; rot < 4; rot++) {
+        const st = stationOf(def, rot),
+          layer = new Container();
+        new Glows(ATLAS, layer, tileToWorld).update([st], [], 1);
+        const what = `${def.id} turned ${rot}`,
+          door = lanternDoor(st),
+          [lantern] = layer.children;
+        // the harbour turned to the far side shows no door, and its jetty has lamps of its own
+        if (!door) {
+          expect(what).toBe('harbour turned 2');
+          expect(layer.children).toHaveLength(0);
+          continue;
+        }
+        expect([Dir.E, Dir.S], what).toContain(door.side);
+        // outside the footprint, on the screen between the door's tile and the one before it
+        const a = tileToWorld(door.tile.x, door.tile.y),
+          b = tileToWorld(door.reach.x, door.reach.y);
+        expect((lantern.x - a.x) / (b.x - a.x), what).toBeGreaterThan(0.5);
+        expect((lantern.x - a.x) / (b.x - a.x), what).toBeLessThan(0.7);
+        // over the station there, under what stands before the door
+        expect(lantern.zIndex, what).toBeGreaterThan(depthKey(door.tile.x, door.tile.y, 20));
+        expect(lantern.zIndex, what).toBeLessThan(depthKey(door.reach.x, door.reach.y, -60));
+      }
+  });
+
+  it('gives a depot no lantern', () => {
+    for (const def of STATION_DEFS.filter((d) => d.depot)) {
+      const layer = new Container();
+      new Glows(ATLAS, layer, tileToWorld).update([stationOf(def, 0)], [], 1);
+      expect(layer.children, def.id).toHaveLength(0);
+    }
   });
 
   it("keeps any other engine's lamp ahead of its middle, level without a rail height", () => {

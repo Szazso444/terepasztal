@@ -238,8 +238,9 @@ export class Slices {
   }
 
   /**
-   * The depth for a light that sorts at `z` by itself and reaches `box` (world px): over the whole
-   * of each building it would lie between two strips of, as its edge would show along the cut.
+   * The depth for a light that sorts at `z` by itself and reaches `box` (world px): never between
+   * two strips of a building, as its edge would show along the cut. Nearer the front one it goes
+   * over the whole building, nearer the back one the building stands before it and hides it.
    */
   overCuts(z: number, box: { x0: number; y0: number; x1: number; y1: number }): number {
     // over one building it can come between the strips of the next
@@ -261,7 +262,7 @@ export class Slices {
           left = x - (owner.scale.x < 0 ? 1 - owner.anchor.x : owner.anchor.x) * wide,
           top = y - owner.anchor.y * high;
         if (left < box.x1 && left + wide > box.x0 && top < box.y1 && top + high > box.y0)
-          z = front + 0.5;
+          z = z < (front + back) / 2 ? back - 0.5 : front + 0.5;
       }
       if (z === before) break;
     }

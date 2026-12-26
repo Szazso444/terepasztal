@@ -144,7 +144,8 @@ describe('a light beside a building in strips', () => {
       depths = slices.of(s).map((p) => p.zIndex),
       front = Math.max(...depths),
       back = Math.min(...depths);
-    expect(slices.overCuts((front + back) / 2, around(s))).toBeGreaterThan(front);
+    expect(slices.overCuts((front + back) / 2 + 1, around(s))).toBeGreaterThan(front);
+    expect(slices.overCuts(back + 1, around(s))).toBeLessThan(back);
     // behind it, before it, or out of its reach, it stays where it is
     expect(slices.overCuts(back - 1, around(s))).toBe(back - 1);
     expect(slices.overCuts(front + 1, around(s))).toBe(front + 1);
