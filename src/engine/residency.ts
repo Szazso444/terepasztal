@@ -20,12 +20,16 @@ export const STANDIN_LEVEL = 3;
 export const LEVEL_SLACK = 1.25;
 const MB = 1 << 20;
 /**
- * The texture bytes the vehicles' sheets may hold before any detail no longer needed is given up.
- * Under it a sheet once made fine stays so, and looking back costs no load. Everything on the card
- * is to stay under 1 GB: 320 MB of it is the ground's, about 300 MB the other pictures', which
- * leaves the vehicles this much with some to spare. What is in view is kept whatever it takes.
+ * The texture bytes the vehicles' sheets may hold before any detail no longer needed is given up,
+ * farther out and closer in than `FAR_GROUND_ZOOM`. Under it a sheet once made fine stays so, and
+ * looking back costs no load. Everything on the card is to stay under 1 GB: the ground holds up to
+ * 448 MiB at that zoom and farther, 320 MiB closer in, and the other pictures about 420 MiB (measured
+ * in a late game). What is in view is kept whatever it takes.
  */
-export const VEHICLE_BUDGET_BYTES = 384 * MB;
+export const FAR_GROUND_ZOOM = 0.75;
+export function vehicleBudget(zoom: number): number {
+  return zoom <= FAR_GROUND_ZOOM ? 128 * MB : 256 * MB;
+}
 
 /** The bytes a `width` x `height` sheet holds from `level` up, its mipmaps with it. */
 export function sheetBytes(width: number, height: number, level: number): number {

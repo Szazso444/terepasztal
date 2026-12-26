@@ -5,13 +5,13 @@ import { tileToWorld } from './iso';
 import { installLevels, releaseRenderTarget, residentLevel } from './mipLevels';
 import {
   STANDIN_LEVEL,
-  VEHICLE_BUDGET_BYTES,
   exactLevel,
   levelFor,
   nearer,
   nextWork,
   sheetBytes,
   sight,
+  vehicleBudget,
   wantedArea,
   type Candidate,
   type Look,
@@ -121,6 +121,7 @@ export class VehicleTextures implements PagePager {
   private seeing = new Map<string, Sighting>();
   private area: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private scale = 1;
+  private budget = 0;
   private speed = 0;
   private last: { x: number; y: number; time: number } | null = null;
   /** the sheets being prepared or waiting to be applied */
@@ -141,7 +142,8 @@ export class VehicleTextures implements PagePager {
   constructor(
     private readonly renderer: WebGLRenderer,
     private readonly now: () => number = () => performance.now(),
-    private readonly budget = VEHICLE_BUDGET_BYTES,
+    /** what the sheets may hold at the zoom the camera is at */
+    private readonly budgetAt: (zoom: number) => number = vehicleBudget,
   ) {
     renderer.runners?.contextChange.add(this);
   }
@@ -183,6 +185,8 @@ export class VehicleTextures implements PagePager {
     // screen pixels a world pixel, at the closest of where the zoom is and where it goes
     this.scale = Math.max(zoom, targetZoom) * resolution;
     this.speed = speed;
+    // the ground holds its most as soon as the camera is on its way out
+    this.budget = this.budgetAt(Math.min(zoom, targetZoom));
   }
 
   /** The trains are about to be drawn: `see` says where each model is. */

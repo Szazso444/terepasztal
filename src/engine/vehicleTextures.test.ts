@@ -44,7 +44,11 @@ function setup({
   const renderer = {
     texture: { initSource: (s: TextureSource) => levels.set(s, levels.get(s) ?? 0) },
   } as unknown as WebGLRenderer;
-  const textures = new VehicleTextures(renderer, () => time, budget);
+  const textures = new VehicleTextures(
+    renderer,
+    () => time,
+    () => budget,
+  );
   const made: string[] = [],
     asked: string[] = [];
   /** reads held back until released, when a test holds them */

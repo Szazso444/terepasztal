@@ -3,6 +3,7 @@ import {
   STANDIN_LEVEL,
   EDGE_HYSTERESIS,
   VIEW_MARGIN,
+  vehicleBudget,
   exactLevel,
   levelFor,
   nearer,
@@ -49,6 +50,16 @@ describe('the level of a blended sheet', () => {
     expect(exactLevel(2, 4090, 512)).toBe(1);
     expect(exactLevel(2, 4096, 31)).toBe(0);
     expect(exactLevel(0, 7, 7)).toBe(0);
+  });
+});
+
+describe('the bytes the vehicles may hold', () => {
+  it('leaves room under 1 GB for the ground at its most and the other pictures', () => {
+    const MiB = 1 << 20;
+    expect(vehicleBudget(0.5) + (448 + 420) * MiB).toBeLessThan(1024 * MiB);
+    expect(vehicleBudget(0.75) + (448 + 420) * MiB).toBeLessThan(1024 * MiB);
+    expect(vehicleBudget(1) + (320 + 420) * MiB).toBeLessThan(1024 * MiB);
+    expect(vehicleBudget(1)).toBeGreaterThan(vehicleBudget(0.75));
   });
 });
 
