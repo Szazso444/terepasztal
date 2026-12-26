@@ -351,9 +351,15 @@ const BEHIND = [
 export const HIDE_REACH = 2;
 
 const N8 = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => [a, b] as const));
-/** The tile most of a tile off a piece, on the side (a, b). */
-const reach = (p: { x: number; y: number }, a: number, b: number) =>
-  [Math.round(p.x + a * 0.8), Math.round(p.y + b * 0.8)] as const;
+/**
+ * The tile most of a tile off a piece, on the side (a, b); up on a table twice as far to the back, as
+ * there it stands before what lies lower behind it.
+ */
+const reach = (p: { x: number; y: number }, a: number, b: number, level: number) => {
+  const far = level > 0 && a <= 0 && b <= 0 ? 1.6 : 0.8;
+  return [Math.round(p.x + a * far), Math.round(p.y + b * far)] as const;
+};
+const OWN = /^land_mesa\//;
 const LOOSE = /^land_mesa\/(stand|blocks|scrub|straw|cacti)_/;
 const builtOn = (i: number, w: number, ctx: BankContext) =>
   ctx.occupied(i % w, Math.floor(i / w)) || ctx.paved(i % w, Math.floor(i / w));
@@ -439,9 +445,11 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       Math.round(p.x) === x &&
       Math.round(p.y) === y &&
       !s.wash &&
+      // the red country's things stay in it
+      !(OWN.test(p.id) && !inMesa(map, x, y)) &&
       !hides(p.id) &&
       // a loose group is broader than its tile: none of it lies over a track
-      !(LOOSE.test(p.id) && N8.some(([a, b]) => ctx.occupied(...reach(p, a, b)))) &&
+      !(LOOSE.test(p.id) && N8.some(([a, b]) => ctx.occupied(...reach(p, a, b, level)))) &&
       !p.needs?.some((n) => builtOn(n, map.w, ctx)) &&
       free(p.x, p.y, foot ? 0.02 : Math.min(0.24, roomOf(p.id))) &&
       (p.needs || clear(p.id, p.x, p.y, []))

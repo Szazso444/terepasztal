@@ -43,6 +43,16 @@ describe('what stands in the red country', () => {
     expect(coatOf('land_mesa/frost_a')).toBe('winter');
   });
 
+  it('sets its places in its own country alone', () => {
+    for (let y = 0; y < map.h; y++)
+      for (let x = 0; x < map.w; x++) {
+        const i = y * map.w + x;
+        if (climateAtIndex(map, i) === Biome.Mesa) continue;
+        for (const p of placesFor(map, x, y, open))
+          if (!p.shadow) expect(p.id).not.toMatch(/^land_mesa/);
+      }
+  });
+
   it('leaves the props of every other land as they are', () => {
     for (const [i, list] of map.props)
       if (climateAtIndex(map, i) !== Biome.Mesa)

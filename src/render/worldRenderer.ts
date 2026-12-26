@@ -1716,8 +1716,8 @@ export class WorldRenderer {
     for (const i of tiedToTile(this.map, x, y))
       this.banks.build(i % this.map.w, Math.floor(i / this.map.w));
     // a tower of rock further before it gives way too, or comes back
-    for (let yy = y + 1; yy <= Math.min(this.map.h - 1, y + HIDE_REACH); yy++)
-      for (let xx = x + 1; xx <= Math.min(this.map.w - 1, x + HIDE_REACH); xx++)
+    for (let yy = y; yy <= Math.min(this.map.h - 1, y + HIDE_REACH); yy++)
+      for (let xx = x; xx <= Math.min(this.map.w - 1, x + HIDE_REACH); xx++)
         if (
           Math.max(xx - x, yy - y) > radius &&
           this.isBuilt(xx, yy) &&
