@@ -217,6 +217,11 @@ export class IceLife {
     return [...this.parties.values()].map((p) => ({ ...p.at, people: p.figures.length }));
   }
 
+  /** `bears` changed with the frost the same: look again. */
+  relook() {
+    this.seen = '';
+  }
+
   /** The rinks for the water's shader (water/ice.ts), which sweeps the snow off them. */
   writeRinks(out: Float32Array) {
     out.fill(0);

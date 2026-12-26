@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Container, Sprite, Texture, type Graphics, type Polygon } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { depthKey, Dir, tileToWorld } from '../engine/iso';
@@ -481,6 +481,51 @@ describe('Smoke', () => {
     expect(layer.children.length).toBeLessThanOrEqual(720);
     for (let i = 0; i < 20; i++) smoke.update([], 0.5, true);
     expect(layer.children).toHaveLength(0);
+  });
+
+  /** Fast steam trains far apart on the screen, so that a puff tells whose it is. */
+  const fleet = (size: number) =>
+    Array.from(
+      { length: size },
+      (_, id) =>
+        ({
+          ...engine({}),
+          id,
+          speed: 3,
+          poses: [{ x: 5 + 40 * id, y: 5, heading: 0 }],
+        }) as unknown as Train,
+    );
+  /** The puffs born for each train in the two seconds after its smoke has had six to build up. */
+  const born = (trains: Train[]) => {
+    const rng = new Rng(1);
+    const random = vi.spyOn(Math, 'random').mockImplementation(() => rng.next());
+    const layer = new Container(),
+      smoke = new Smoke(ATLAS, layer),
+      seen = new Set<object>(),
+      counts = trains.map(() => 0),
+      xs = trains.map((t) => tileToWorld(t.poses[0].x, t.poses[0].y).x);
+    for (let frame = 0; frame < 480; frame++) {
+      smoke.update(trains, 1 / 60, true);
+      for (const s of layer.children) {
+        if (seen.has(s)) continue;
+        seen.add(s);
+        if (frame >= 360) counts[xs.findIndex((x) => Math.abs(s.x - x) < 200)]++;
+      }
+    }
+    random.mockRestore();
+    return { counts, alive: layer.children.length };
+  };
+
+  it('shares the puffs round the trains when there are more than it may keep', () => {
+    const { counts, alive } = born(fleet(20));
+    expect(alive).toBeGreaterThan(650);
+    expect(Math.min(...counts)).toBeGreaterThan(Math.max(...counts) * 0.7);
+  });
+
+  it('gives each train what it would have alone while there is room for all', () => {
+    const [alone] = born(fleet(1)).counts;
+    expect(alone).toBeGreaterThan(20);
+    expect(born(fleet(5)).counts).toEqual(Array(5).fill(alone));
   });
 
   it('leaves any other engine ahead of its middle', () => {

@@ -57,6 +57,8 @@ export interface BankHost {
   /** the water of tile (x, y) is closed by ice, and the frost it was last asked in (boatView.ts) */
   iced?(x: number, y: number): boolean;
   frost?(): number;
+  /** the harbour keeps a tug that breaks the ice (boatView.ts) */
+  tug?: FloatHost['tug'];
   /** a plant of this name, drawn with picture `key`, that the wind may move (treeSway.ts) */
   sway?(s: Sprite, kind: string, key: string): void;
 }
@@ -182,6 +184,7 @@ export class RiverBanks {
       shaded: () => host.shaded?.() ?? null,
       iced: (x, y) => host.iced?.(x, y) ?? false,
       frost: () => host.frost?.() ?? 0,
+      tug: (h) => host.tug?.(h) ?? false,
       clear,
       free: (x, y, r) => this.free(x, y, r),
       lies: (i) => this.lies(i),

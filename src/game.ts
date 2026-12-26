@@ -1718,6 +1718,8 @@ export class Game implements UiHost {
 
     this.world = new WorldRenderer(this.atlas, this.map, this.regions);
     this.world.iceLife.homes = () => this.houses.houses.values();
+    this.world.tugAt = (h) =>
+      this.builder.stations.some((s) => s.x === h.x && s.y === h.y && s.level >= TUG_LEVEL);
     this.world.surfaces.coat = (key, f, copied) => this.coat.picture(key, f, copied);
     // before any structure is placed: nothing seats them again if it comes later
     this.world.underground = this.builder.underground;
