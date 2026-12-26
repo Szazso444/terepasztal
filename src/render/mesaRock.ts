@@ -46,14 +46,18 @@ const JOINTS = [8, 21.5, 35.5, 48];
 /** The light of the sand a top's stone is measured against. */
 const SAND_LUMA = 146;
 /** What lies loose at the foot, the flat top, and the drawn line. */
-const RUBBLE: RGB = [198, 106, 68],
-  DUST: RGB = [208, 126, 82],
+const DUST: RGB = [208, 126, 82],
   TOP: RGB = [238, 166, 113],
+  PLATE: RGB = [248, 186, 132],
   BLOWN: RGB = [212, 130, 84],
   LIP: RGB = [250, 198, 148],
   INK: RGB = [74, 32, 26];
+/** What the strokes of the open floor add to its colour and take from it. */
+const FLOOR_HIGH: RGB = [0.06, 0.08, 0.08],
+  FLOOR_LOW: RGB = [0.07, 0.1, 0.11];
 /** Tiles toward the camera at which something is looked for that stands before a point, and how far its shade reaches. */
-const STEPS = Array.from({ length: 17 }, (_, n) => 0.08 + n * 0.068),
+const STEP = 0.068,
+  STEPS = Array.from({ length: 17 }, (_, n) => 0.08 + n * STEP),
   SHADE_PX = 15;
 /** Toward the sun: from the left, a little behind the viewer's shoulder, and high. */
 const SUN = (() => {
@@ -323,8 +327,8 @@ export class MesaRock {
     if (ground) {
       const lies = unit((foot - 0.8 - 0.7 * skirtFrom(wx, wy)) / 8);
       this.pale(wx, wy, color, red * high * (1 - lies));
-      this.skirt(wx, wy, color, foot, ownSide, steep, lies);
-      shade = this.skirtShade;
+      for (let c = 0; c < 3; c++) color[c] += (DUST[c] - color[c]) * lies * 0.5;
+      shade = 1;
       const near = unit((foot - 0.5) / 14);
       // the wall's own shade on its foot, deeper where the wall looks away from the sun
       shade *= 1 - near * (0.3 + 0.16 * Math.max(0, broadSide));
@@ -352,8 +356,16 @@ export class MesaRock {
       const side = 0.55 * broadSide + 0.45 * ownSide,
         up = unit((z - low * style.step) / 24);
       let face = 0.84 - 0.28 * side;
+      // the bare side of a tall wall is no brighter than the painted ones beside it
+      face = Math.min(face, 1.12 - 0.26 * bends.tall(q, u, v));
       face *= 0.8 + 0.26 * up;
       face *= (1 - 0.7 * cleft * Math.min(1, 0.4 + 0.6 * cleft)) * (1 - 0.28 * split);
+      // behind the painted buttresses it is the dark of a cleft
+      face *=
+        1 -
+        0.38 *
+          bends.tall(q, u, v) *
+          unit((ry + rx < 0 ? -(rx + ry) / Math.max(0.2, Math.hypot(rx, ry)) : 0) / 0.6);
       for (let c = 0; c < 3; c++) color[c] += (bed[c] - color[c]) * wall;
       shade += (face - shade) * wall;
     }
@@ -396,31 +408,6 @@ export class MesaRock {
       }
   }
 
-  private skirtShade = 1;
-  /** The ground at the foot of a wall: red dust, and the stones that came down, each lit by itself. */
-  private skirt(
-    wx: number,
-    wy: number,
-    color: number[],
-    foot: number,
-    side: number,
-    steep: number,
-    lies: number,
-  ) {
-    const from = skirtFrom(wx, wy),
-      stone = cliffSheet(wx, wy, CLIFF.Stone),
-      there = foot > from ? unit((foot - from) / 2.5) : 0,
-      slope = unit((steep / TILE_SIDE_PX - 0.35) / 0.5);
-    this.skirtShade = 1.0;
-    for (let c = 0; c < 3; c++) color[c] += (DUST[c] - color[c]) * lies * 0.5;
-    if (stone > 0.03 && there > 0) {
-      const a = Math.min(1, stone / 0.08) * there,
-        own = 0.94 + 0.2 * surfaceNoise(wx * 4.1, wy * 4.1, 4127);
-      for (let c = 0; c < 3; c++) color[c] += (RUBBLE[c] * own - color[c]) * a;
-      this.skirtShade = 1.1 - slope * (0.22 + 0.36 * side) * a;
-    } else if (stone < 0) this.skirtShade = 1 + 0.4 * stone * there;
-  }
-
   /**
    * The soft shade on ground that a higher rim hides the foot of: that nearer the camera something
    * stands up just below this point on the picture. 1 where nothing does.
@@ -434,13 +421,30 @@ export class MesaRock {
     if (i < 0 || j < 0 || i + 1 >= w || j + 1 >= h) return 1;
     const q = j * w + i;
     if (t[q] <= own && t[q + 1] <= own && t[q + w] <= own && t[q + w + 1] <= own) return 1;
-    let most = 0;
+    const over = (a: number) => {
+      const up = this.height(x + a, y + a) - z;
+      return up < 6 ? 0 : (up - 32 * a + SHADE_PX) / SHADE_PX / 1.15;
+    };
+    let most = 0,
+      at = 0;
     for (const a of STEPS) {
-      const over = this.height(x + a, y + a) - z;
-      if (over < 6) continue;
-      most = Math.max(most, (over - 32 * a + SHADE_PX) / SHADE_PX / 1.15);
+      const n = over(a);
+      if (n > most) {
+        most = n;
+        at = a;
+      }
     }
-    return 1 - 0.3 * unit(most);
+    if (!most) return 1;
+    // the edge itself lies between two steps: closer and closer to it, or the shade shows them
+    for (let d = STEP / 2; d > 0.004; d /= 2)
+      for (const a of [at - d, at + d]) {
+        const n = over(a);
+        if (n > most) {
+          most = n;
+          at = a;
+        }
+      }
+    return 1 - 0.32 * unit(most);
   }
 
   /**
@@ -453,12 +457,30 @@ export class MesaRock {
     const l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA - 1,
       keep = unit((Math.abs(l) - 0.44) / 0.1),
       lit = 1 + Math.max(-0.35, Math.min(0.22, l)) * 0.45,
-      n = this.slowly(0, wx, wy) + surfaceNoise(wx * 6.1, wy * 6.1, 4117) * 0.12,
-      sand = unit((n - 0.4) / 0.24);
+      [low, high] = this.strokes(wx, wy);
     for (let c = 0; c < 3; c++)
       color[c] +=
-        ((TOP[c] + (BLOWN[c] - TOP[c]) * sand) * lit - color[c]) * 0.82 * share * (1 - keep);
-    this.crackle(wx, wy, color, share * (1 - sand), 0.5);
+        ((TOP[c] + (BLOWN[c] - TOP[c]) * low + (PLATE[c] - TOP[c]) * high) * lit - color[c]) *
+        0.88 *
+        share *
+        (1 - keep);
+    this.crackle(wx, wy, color, share * (1 - low), 0.64);
+  }
+
+  /**
+   * The broad strokes flat ground is painted in, long across the picture and crisp at their edges: how
+   * much of a darker one lies at world point (wx, wy), and of a lighter.
+   */
+  private strokes(wx: number, wy: number) {
+    const X = wx - wy,
+      Y = wx + wy,
+      slow = this.slowly(0, wx, wy) - 0.44,
+      a = surfaceNoise(X * 0.9 + Y * 0.16, Y * 1.7 - X * 0.2, 4117) - 0.5,
+      b = surfaceNoise(X * 2.1 - Y * 0.1, Y * 4.6, 4119) - 0.5,
+      n = slow * 1.7 + a * 0.5 + b * 0.16;
+    pair[0] = unit((n - 0.1) / 0.035) * 0.75 + unit((n - 0.27) / 0.035) * 0.25;
+    pair[1] = unit((-n - 0.13) / 0.035);
+    return pair;
   }
 
   /** The cracks of the open floor at map point (x, y), more in a hollow (`form` below 0). */
@@ -466,13 +488,12 @@ export class MesaRock {
     const { mesa } = this.relief,
       i = Math.round(y) * this.map.w + Math.round(x);
     if (!mesa || !mesa[i] || share <= 0) return;
-    this.crackle(
-      x + this.map.originX,
-      y + this.map.originY,
-      color,
-      share * redShare(this.relief, this.map.w, this.map.h, x, y),
-      0.61 + 0.34 * Math.max(-0.7, form),
-    );
+    const wx = x + this.map.originX,
+      wy = y + this.map.originY,
+      a = share * redShare(this.relief, this.map.w, this.map.h, x, y),
+      [low, high] = this.strokes(wx, wy);
+    for (let c = 0; c < 3; c++) color[c] *= 1 + a * (FLOOR_HIGH[c] * high - FLOOR_LOW[c] * low);
+    this.crackle(wx, wy, color, a, 0.66 + 0.2 * Math.max(-0.7, form));
   }
 
   /** A net of thin dark cracks in one skin, where a slow noise lies above `from`, fading out round it. */
@@ -481,11 +502,9 @@ export class MesaRock {
     const n = this.slowly(1, wx, wy),
       much = unit((n - from) / 0.2) * share;
     if (much <= 0) return;
-    const line = crackAt(wx, wy),
-      // the lower side of a crack catches the light
-      lit = crackAt(wx - 0.028, wy - 0.012),
-      fade = unit((surfaceNoise(wx * 2.3, wy * 2.3, 4123) - 0.62 + 0.5 * much) / 0.2),
-      k = 1 - 0.46 * line * much * fade + 0.09 * Math.max(0, lit - line) * much * fade;
+    // a line runs on until the skin is whole again; it grows faint there and does not break up
+    const line = unit((crackAt(wx, wy) - 0.4) / 0.4),
+      k = 1 - 0.34 * line * much;
     for (let c = 0; c < 3; c++) color[c] *= k;
   }
   /** Whether all the ground between the four tiles round map point (x, y) is level. */
@@ -498,8 +517,16 @@ export class MesaRock {
     return t[k] === t[k + 1] && t[k] === t[k + w] && t[k] === t[k + w + 1];
   }
   /** Draws the rims and the outline of the rock over the chunk's finished pixels. */
-  outline(pixels: Uint8ClampedArray, width: number, height: number, scale: number) {
+  outline(
+    pixels: Uint8ClampedArray,
+    width: number,
+    height: number,
+    scale: number,
+    /** whether something painted stands before pixel `p` */
+    covered: (p: number) => boolean,
+  ) {
     if (!this.any) return;
+    const rims: number[] = [];
     const { depth, walls } = this,
       lay = (p: number, tone: RGB, a: number) => {
         for (let c = 0; c < 3; c++) pixels[p * 4 + c] += (tone[c] - pixels[p * 4 + c]) * a;
@@ -509,7 +536,7 @@ export class MesaRock {
       for (let x = 1; x < width - 1; x++) {
         const p = y * width + x,
           here = depth[p];
-        if (!here) continue;
+        if (!here || covered(p)) continue;
         // something far behind shows just above this pixel, or beside it
         let edge = 0;
         let far = true;
@@ -529,7 +556,10 @@ export class MesaRock {
           far = !next || here - next > 0.28;
           jump(p + n, 0.7);
         }
-        if (edge) lay(p, INK, edge * (scale > 1 ? 1 : 0.75));
+        if (edge) {
+          lay(p, INK, edge * (scale > 1 ? 1 : 0.75));
+          rims.push(p);
+        }
         // the thin line where a top breaks off into its wall
         else if (
           y + 2 < height &&
@@ -539,6 +569,29 @@ export class MesaRock {
         )
           if (walls[p + 2 * width] >= 0.5) lay(p, INK, 0.3);
       }
+    // the line and what it parts run into each other by half a pixel, or they show as teeth
+    const mixed = new Float32Array(rims.length * 9);
+    for (let pass = 0; pass < 2; pass++)
+      for (let n = 0; n < rims.length * 3; n++) {
+        const k = (rims[Math.floor(n / 3)] + ((n % 3) - 1) * width) * 4;
+        if (k < width * 4 || k + width * 4 >= pixels.length || !pixels[k + 3]) continue;
+        for (let c = 0; c < 3; c++) {
+          if (pass) {
+            pixels[k + c] = mixed[n * 3 + c];
+            continue;
+          }
+          let sum = 0,
+            of = 0;
+          for (let q = 0; q < 4; q++) {
+            const at = k + (q < 2 ? (q ? 4 : -4) : q > 2 ? width * 4 : -width * 4);
+            if (!pixels[at + 3]) continue;
+            sum += pixels[at + c];
+            of++;
+          }
+          mixed[n * 3 + c] = of ? (pixels[k + c] + sum / of) / 2 : pixels[k + c];
+        }
+      }
   }
 }
-const bed = [0, 0, 0];
+const bed = [0, 0, 0],
+  pair: [number, number] = [0, 0];
