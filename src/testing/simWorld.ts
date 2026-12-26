@@ -224,6 +224,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
   };
 
   fleet.powered = (x, y) => catenary.isLive(x, y);
+  fleet.onGrid = (x, y) => power.isPowered(x, y);
   fleet.supplyAt = (x, y) => catenary.supplyAt(x, y);
   fleet.gridFactor = (x, y) => catenary.loadFactor(x, y);
   fleet.gridDraw = (x, y, u) => catenary.addDraw(x, y, u);

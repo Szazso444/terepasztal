@@ -263,6 +263,10 @@ export class Traffic {
   private key(x: number, y: number) {
     return y * this.track.w + x;
   }
+  /** The key train `t` claims tile (x, y) by (`Train.tileKey`). */
+  private keyOf(t: Train, x: number, y: number) {
+    return t.pod ? t.tileKey(x, y, this.track.w) : this.key(x, y);
+  }
 
   // ------------------------------------------------------------------ sections
   /**
@@ -391,9 +395,11 @@ export class Traffic {
   }
   /** Train holding a tile other than `self`, or null. */
   claimedBy(x: number, y: number, self: number): number | null {
-    const recovery = this.recoveries.ownerAt(this.key(x, y), self);
+    const t = this.slots.get(self)?.train;
+    const key = t ? this.keyOf(t, x, y) : this.key(x, y);
+    const recovery = this.recoveries.ownerAt(key, self);
     if (recovery !== null) return recovery;
-    const id = this.claims.get(this.key(x, y));
+    const id = this.claims.get(key);
     return id === undefined || id === self ? null : id;
   }
   /** Tile keys and sections of a train's path ahead; a list `Train.pathAhead` built is indexed once per path. */
@@ -444,14 +450,15 @@ export class Traffic {
     trains: Train[],
     now: number,
   ) {
-    const tiles = new Set(path.map((p) => this.key(p.x, p.y)));
+    if (t.pod) t.layOn(this.track);
+    const tiles = new Set(path.map((p) => this.keyOf(t, p.x, p.y)));
     for (const other of trains)
       if (other.id !== t.id && this.carTiles(other).some((key) => tiles.has(key))) return false;
     for (const key of tiles) {
       const owner = this.claims.get(key);
       if (owner !== undefined && owner !== t.id && !group.includes(owner)) return false;
     }
-    const rest = new Set(path.slice(turnIndex(path)).map((p) => this.key(p.x, p.y)));
+    const rest = new Set(path.slice(turnIndex(path)).map((p) => this.keyOf(t, p.x, p.y)));
     if (!this.recoveries.reserve(t.id, group, tiles, now, this.track.version, rest)) return false;
     for (const key of tiles) this.claims.set(key, t.id);
     return true;
@@ -485,7 +492,7 @@ export class Traffic {
       if (t?.holding && t.state === 'moving') {
         const needed = new Set([
           ...this.carTiles(t),
-          ...t.pathAhead().map((p) => this.key(p.x, p.y)),
+          ...t.pathAhead().map((p) => this.keyOf(t, p.x, p.y)),
           ...plan.rest,
         ]);
         for (const key of plan.tiles) if (!needed.has(key)) plan.tiles.delete(key);
@@ -545,6 +552,7 @@ export class Traffic {
       let slot = slots.get(t.id);
       if (!slot) slots.set(t.id, (slot = new TrainSlot()));
       slot.train = t;
+      if (t.pod) t.layOn(this.track);
       slot.path = t.pathAhead();
       slot.stamp = tick;
     }
@@ -624,7 +632,7 @@ export class Traffic {
         const head0 = ahead[0];
         const shut =
           conflict < 0 && this.blind.size && head0
-            ? this.blindTaken(keys, k0 + i, k0 + end, this.key(head0.x, head0.y), t.id)
+            ? this.blindTaken(keys, k0 + i, k0 + end, this.keyOf(t, head0.x, head0.y), t.id)
             : null;
         if (shut !== null) {
           // wait short of the whole group: the train inside has to come out this way
@@ -648,7 +656,7 @@ export class Traffic {
             slots.get(holder)?.train.state === 'moving' &&
             other?.in === p.in &&
             other?.out === p.out &&
-            this.recoveries.ownerAt(this.key(p.x, p.y), t.id) === null;
+            this.recoveries.ownerAt(this.keyOf(t, p.x, p.y), t.id) === null;
           const head = ahead[0];
           const inside = section > 0 && head && this.sectionOf(head.x, head.y) === section;
           const closing = section > 0 && !!slots.get(holder)?.train.noWayOn;
@@ -657,7 +665,7 @@ export class Traffic {
           t.claimBlocker = holder;
           // No partial section/exit claim may remain after a failed acquisition.
           for (let j = i; j < end; j++) {
-            const key = this.key(ahead[j].x, ahead[j].y);
+            const key = this.keyOf(t, ahead[j].x, ahead[j].y);
             if (
               this.claims.get(key) === t.id &&
               occupied.get(key) !== t.id &&
@@ -671,7 +679,7 @@ export class Traffic {
             for (let j = i; j < conflict; j++) {
               const p = ahead[j];
               if (this.claimedBy(p.x, p.y, t.id) === null)
-                this.claims.set(this.key(p.x, p.y), t.id);
+                this.claims.set(this.keyOf(t, p.x, p.y), t.id);
             }
           this.counters.waits++;
           break;
@@ -700,7 +708,7 @@ export class Traffic {
     contested.clear();
     holders.clear();
     for (let j = from; j < to; j++) {
-      const key = this.key(ahead[j].x, ahead[j].y);
+      const key = this.keyOf(t, ahead[j].x, ahead[j].y);
       if (this.recoveries.ownerAt(key, t.id) !== null) return false;
       const h = this.claims.get(key);
       if (h === undefined || h === t.id) continue;
@@ -713,7 +721,7 @@ export class Traffic {
     }
     if (!holders.size) return false;
     onPath.clear();
-    for (let j = 0; j < ahead.length; j++) onPath.add(this.key(ahead[j].x, ahead[j].y));
+    for (let j = 0; j < ahead.length; j++) onPath.add(this.keyOf(t, ahead[j].x, ahead[j].y));
     release.length = 0;
     for (const h of holders) {
       const other = slots.get(h)!.train;
@@ -721,7 +729,7 @@ export class Traffic {
       const hp = slots.get(h)?.path ?? NO_PATH;
       let k = -1;
       for (let m = 0; m < hp.length; m++)
-        if (contested.has(this.key(hp[m].x, hp[m].y))) {
+        if (contested.has(this.keyOf(other, hp[m].x, hp[m].y))) {
           k = m;
           break;
         }
@@ -730,7 +738,7 @@ export class Traffic {
       if (g <= 0 || hp[g].arc - other.pathProgress < other.stopDistance + GIVE_WAY_ROOM)
         return false;
       for (let m = g; m < hp.length; m++) {
-        const key = this.key(hp[m].x, hp[m].y);
+        const key = this.keyOf(other, hp[m].x, hp[m].y);
         if (this.claims.get(key) === h && occupied.get(key) !== h) release.push(key);
       }
     }
@@ -814,6 +822,8 @@ export class Traffic {
     if (now - last < 5) return;
     this.overlapSeen.set(id, now);
     this.counters.overlaps++;
+    // a key past the map is the level over an overpass
+    k %= this.track.w * this.track.h;
     this.log({
       t: now,
       kind: 'overlap',

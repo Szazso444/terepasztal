@@ -34,7 +34,7 @@ import {
 } from './engine/saveMessages';
 import { worldToTile, worldToTileInt, tileToWorld } from './engine/iso';
 import { ATLAS_GROUPS, joinTrackGroup, wornTrackGroups } from './art/index';
-import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
+import { BEAM_RIDE, carriesBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, applyModeRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
@@ -633,7 +633,8 @@ export class Game implements UiHost {
             x,
             y,
             name: t.name,
-            frame: `signs/${t.locoDef.gauge === 'maglev' ? 'maglev' : t.locoDef.type}`,
+            // a pod floats as a maglev set does, and wears its sign
+            frame: `signs/${t.locoDef.gauge === 'maglev' || t.pod ? 'maglev' : t.locoDef.type}`,
             // painted running to the right, where tile x grows and y falls
             flip: Math.cos(along) - Math.sin(along) < 0,
             tone: sev === 'good' || sev === 'info' ? 'good' : sev === 'attention' ? 'wait' : 'bad',
@@ -1599,6 +1600,7 @@ export class Game implements UiHost {
     this.inventory.seedStarter(0);
     this.fleet = new Fleet(this.track, this.builder, this.map, this.inventory, this.economy);
     this.fleet.powered = (x, y) => this.catenary.isLive(x, y);
+    this.fleet.onGrid = (x, y) => this.power.isPowered(x, y);
     this.fleet.supplyAt = (x, y) => this.catenary.supplyAt(x, y);
     this.fleet.gridFactor = (x, y) => this.catenary.loadFactor(x, y);
     this.fleet.gridDraw = (x, y, u) => this.catenary.addDraw(x, y, u);
@@ -1937,8 +1939,10 @@ export class Game implements UiHost {
     // a train on a beam line rides the beam's top, its skirts down the sides
     this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
       const rail = this.world.railAt(x, y);
-      const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
-      return cls && onBeam(cls) ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX } : rail;
+      return this.trainRenderer?.onGuideway &&
+        carriesBeam(this.track.get(Math.round(x), Math.round(y)))
+        ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX }
+        : rail;
     });
     // a shadow on a bridge stays on its deck; under the ground no light throws one
     const shadows = new TrainShadows(
@@ -1949,8 +1953,8 @@ export class Game implements UiHost {
     this.trainRenderer.textures = this.vehicleTextures;
     this.trainRenderer.setOverhead(this.overhead, () => this.season === 'winter');
     this.trainRenderer.shadeless = (x, y) => {
-      const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
-      return (!!cls && onBeam(cls)) || this.world.underHill(x, y);
+      const piece = this.track.get(Math.round(x), Math.round(y));
+      return (this.trainRenderer.onGuideway && carriesBeam(piece)) || this.world.underHill(x, y);
     };
     // vehicles still inside an engine shed are hidden until they roll out; a car under the ground
     // is the portals' to hide (`TunnelPortals.dress`), as only they know what shows at a mouth
@@ -3835,7 +3839,12 @@ export class Game implements UiHost {
     for (const n of this.notices.list) {
       if (n.kind !== 'bad' && n.kind !== 'warn') continue;
       const t = n.target?.kind === 'train' ? this.fleet.byId(n.target.id) : null;
-      if (t?.state === 'noFuel') tips.push({ key: n.key, kind: 'bad', text: T.outOfFuel(t.name) });
+      if (t?.state === 'noFuel')
+        tips.push({
+          key: n.key,
+          kind: 'bad',
+          text: t.outOfRods ? T.noRods(t.name) : T.outOfFuel(t.name),
+        });
       else if (t?.state === 'noPower')
         tips.push({ key: n.key, kind: 'bad', text: T.noPower(t.name) });
       else if (n.key.endsWith(':wire'))

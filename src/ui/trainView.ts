@@ -65,6 +65,8 @@ export interface TrainFacts {
   pathProgress: number;
   lastMessage: string;
   hungry: boolean;
+  /** an atomic engine of it stands for want of fuel rods */
+  outOfRods?: boolean;
   job: { name: string; destId: number } | null;
   jobs: readonly { name: string; destId: number }[];
   maintaining: boolean;
@@ -248,15 +250,16 @@ export function problemOf(
   nextStop: string | null = null,
 ): Problem | null {
   const P = STR.trainPanel.problem;
-  const title = STR.depot.state[t.state];
+  const title = t.outOfRods ? STR.trainNote.noRods : STR.depot.state[t.state];
   const note = noteText(t.lastMessage);
   switch (t.state) {
     case 'noFuel':
       return {
         sev: 'critical',
         title,
-        text: note || P.noFuel,
-        actions: ['refuel', 'stops'],
+        text: note || (t.outOfRods ? P.noRods : P.noFuel),
+        // there is no tank to refuel from a distance: rods have to reach the depot's store
+        actions: t.outOfRods ? ['stops'] : ['refuel', 'stops'],
       };
     case 'noPower':
       return {

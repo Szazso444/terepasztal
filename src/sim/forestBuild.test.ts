@@ -163,7 +163,7 @@ describe('building on forest', () => {
   it('prices as before: a station pays the clearing, a works and a decor pay what they do on grass', () => {
     const priced = (fill: Terrain) => {
       const out = new Map<string, Record<string, number>>();
-      for (const def of STATION_DEFS.filter((d) => !d.supply)) {
+      for (const def of STATION_DEFS.filter((d) => !d.supply && inGame(`station:${d.id}`))) {
         const { map, builder } = world(fill, true);
         meetOtherRules(map, builder, 'station', def.id);
         const c = builder.checkStation(X, Y, def.id);

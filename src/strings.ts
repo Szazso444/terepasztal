@@ -634,9 +634,11 @@ const EN = {
     parked: 'parked: no way to the chosen stop',
     detouring: 'detouring around an oncoming train',
     rerouted: 'rerouted around traffic',
+    noRods: 'No fuel rods',
     ranDry: 'Out of fuel or water',
     outOfFuel: 'out of fuel or water',
     noPower: 'no power on this line',
+    noTubePower: 'no current in the tube: put a Tube Terminal of this line on the power grid',
     tooHeavy: 'too heavy for the engines',
     movingAway: 'moving out of the way',
   },
@@ -757,6 +759,9 @@ const EN = {
     tooTallInside: 'Too tall to stand inside a mountain',
     /** a works over two floors of a mountain, or on a ramp */
     roomLevel: 'A works inside stands on one floor, off the ramps',
+    /** a piece of tube laid over another tube line */
+    tubeAcross: 'A tube does not cross a tube',
+    tubeNoWire: 'The tube carries its own current: it takes no wire',
     /** Maglev or Hyperloop track tried with the Drill on */
     drillLine: 'The Drill lays Narrow Gauge, Branch, Main and Trunk Line',
     /** Raise or Lower over ground that stays where it is */
@@ -780,6 +785,10 @@ const EN = {
     /** a dragged run meets a curve or a switch: no crossing piece meets a line at an angle */
     crossAngle: 'Lines cross only at right angles',
     crossBridge: 'No crossing on a bridge: lines cross off the water',
+    /** a dragged line turns where it would have to cross another network's line */
+    crossCurve: 'A curve cannot cross a line: cross it on a straight',
+    /** why a line stops, and the tile it stops at */
+    atTile: (why: string, x: number, y: number) => `${why} (tile ${x}, ${y})`,
     /** a straight over the very crossing or straight it would lay */
     standsAlready: 'Already laid here',
     /** a dragged run meets a line of a class it has no crossing piece with */
@@ -1066,6 +1075,7 @@ const EN = {
       `${capacity} t capacity. Carries ${carries}. ${flavor}`,
     place: {
       track: '✓ grass · forest · sand · hill\n✗ rock\nwater → bridge',
+      tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads and wires\n✗ rock, buildings, another tube',
       bridge: 'Only on a water tile, joining track on both banks.',
       bridgePlatform:
         'A Bridge over water, a Viaduct on land or once raised. Drag to lay it with its rail; click a bridge to raise it, right-click to lower it.',
@@ -1144,9 +1154,36 @@ const EN = {
         'Four by four tiles: a Trunk Line splits into two. Lay a straight beside its far end and the branch bends into a parallel track. R rotates through both handings.',
       switch3_trunk:
         'Seven by four tiles: a Trunk Line splits three ways, a branch to each side of the straight. R rotates.',
+      straight_maglev:
+        'Maglev Guideway straight, for maglev sets only. It needs no wire. A railway crosses it at a crossing piece; no road can cross it. Drag to lay a stretch of guideway.',
+      curve_maglev:
+        'Five by five tiles of level ground, radius four and a half: a curve the maglev takes at speed. The inner tiles are blocked. R rotates.',
+      switch_maglev:
+        'Maglev switch, five by five tiles: the guideway splits into two. R rotates through both handings.',
+      crossing_maglev_maglev: 'Two guideways cross without connecting.',
+      crossing_maglev_narrow:
+        'Maglev Guideway crosses a Narrow Gauge line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+      crossing_maglev_branch:
+        'Maglev Guideway crosses a Branch Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+      crossing_maglev_main:
+        'Maglev Guideway crosses a Main Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+      crossing_maglev_trunk:
+        'Maglev Guideway crosses a Trunk Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
       switch3_maglev:
         'Maglev three-way switch: one guideway splits three ways, a branch to each side of the straight. R rotates.',
       crossing_trunk_trunk: 'Two Trunk Lines cross without connecting.',
+      straight_hyperloop:
+        'Hyperloop Tube on high pylons, for pods only. It runs straight: no curve, no switch. It passes over water without a bridge, over roads, wires and other lines. A live tube joining two Stations at least 40 tiles apart gives each three times the passengers. Drag to lay a stretch of tube.',
+      crossing_hyperloop_narrow:
+        'The tube passes over a Narrow Gauge line on its pylons. Neither waits for the other. R swaps which line runs which way.',
+      crossing_hyperloop_branch:
+        'The tube passes over a Branch Line on its pylons. Neither waits for the other. R swaps which line runs which way.',
+      crossing_hyperloop_main:
+        'The tube passes over a Main Line on its pylons. Neither waits for the other. R swaps which line runs which way.',
+      crossing_hyperloop_trunk:
+        'The tube passes over a Trunk Line on its pylons. Neither waits for the other. R swaps which line runs which way.',
+      crossing_hyperloop_maglev:
+        'The tube passes over a Maglev Guideway on its pylons. Neither waits for the other. R swaps which line runs which way.',
       crossing_branch_trunk:
         'A Branch Line crosses a Trunk Line without connecting. R swaps which line runs which way.',
       crossing_main_trunk:
@@ -1247,6 +1284,7 @@ const EN = {
   notice: {
     more: (n: number) => `+${n} more`,
     outOfFuel: (n: string) => `${n}: out of fuel or water`,
+    noRods: (n: string) => `${n}: no fuel rods`,
     noPower: (n: string) => `${n}: no power on this line`,
     overweight: (n: string) => `${n}: too heavy for its engines`,
     noRoute: (n: string) => `${n}: no route to its next stop`,
@@ -1666,6 +1704,8 @@ const EN = {
         'No water source. Build a Water Pump station or a Water Tower so steam engines can refill.',
       unwired: (n: string) =>
         `${n} is not connected. Chain Power Line poles from it to the rails (Tools).`,
+      noRods: (n: string) =>
+        `${n} has no fuel rods. Bring some from a Fuel Works to the store of its depot, or buy them on the Market (K).`,
       noPower: (n: string) =>
         `${n} needs powered rails: build a Power Plant and Power Line poles along its route.`,
       chunk: (v: string) =>
@@ -1785,6 +1825,7 @@ const EN = {
     openDepot: 'Open the Depot',
     editStops: 'Edit stops',
     problem: {
+      noRods: 'No fuel rods are left for its reactor. It goes on by itself when some arrive.',
       noFuel: 'Its tanks ran dry on the line.',
       noPower:
         'No power reaches the line under it. Build a Power Plant and chain Power Line poles to the rails (Tools).',
@@ -1921,10 +1962,12 @@ const EN = {
     scopeAll: (n: number) => `All (${n})`,
     noTrainsHere: 'No trains from here yet',
     noHome: 'No depot',
-    gaugeName: { regular: 'Standard gauge', narrow: 'Narrow gauge', maglev: 'Maglev' } as Record<
-      string,
-      string
-    >,
+    gaugeName: {
+      regular: 'Standard gauge',
+      narrow: 'Narrow gauge',
+      maglev: 'Maglev',
+      hyperloop: 'Hyperloop',
+    } as Record<string, string>,
     trainCount: (n: number) => `${n} train${n === 1 ? '' : 's'}`,
     gateOpen: 'Gate free',
     gateShut: 'Gate busy',
@@ -2238,6 +2281,7 @@ const EN = {
     axles: '2 axles · 4 wheels',
     fuel: (cap: number, perTile?: number) => `Fuel ${cap} · ${perTile} per tile`,
     water: (cap: number, perTile?: number) => `${amountOf('water', cap)} · ${perTile} per tile`,
+    rods: (perWeek: number) => `${amountOf('fuel_rod', perWeek)} a week, from its own reactor`,
     /** what the fuel and water lines say after their label, for a row that has the label itself */
     tank: (cap: number, perTile?: number) => `${cap} · ${perTile} per tile`,
     /** the labels of the data sheet's rows, by what the row is */
@@ -2247,6 +2291,7 @@ const EN = {
       pulls: 'Pulls',
       wheels: 'Wheels',
       fuel: 'Fuel',
+      reactor: 'Reactor',
       water: 'Water',
       carries: 'Carries',
       takes: 'Takes',
@@ -2331,7 +2376,10 @@ const EN = {
     leveled: (name: string, level: number) => `${name} is now Lv ${level}`,
     capacity: 'Capacity',
     crew: 'crew',
-    type: { steam: 'Steam', diesel: 'Diesel', electric: 'Electric' } as Record<string, string>,
+    type: { steam: 'Steam', diesel: 'Diesel', electric: 'Electric', atomic: 'Atomic' } as Record<
+      string,
+      string
+    >,
     carries: {
       liquid: `Liquids (${goodOf('water')}, ${goodOf('oil')}, ${goodOf('diesel')})`,
       mineral: `Minerals (${goodOf('coal')}, ${goodOf('stone')}, ${goodOf('iron')}, ores, ${goodOf('sand')})`,
@@ -2345,12 +2393,15 @@ const EN = {
       waterCap?: number;
       waterPerTile?: number;
       powerPerTile?: number;
+      rodsPerWeek?: number;
     }) =>
-      l.type === 'steam'
-        ? `Steam · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} per tile`
-        : l.type === 'diesel'
-          ? `Diesel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} per tile`
-          : `Electric · ${amountOf('power', l.powerPerTile)} per tile`,
+      l.rodsPerWeek
+        ? `Atomic · ${amountOf('fuel_rod', l.rodsPerWeek)} a week`
+        : l.type === 'steam'
+          ? `Steam · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} per tile`
+          : l.type === 'diesel'
+            ? `Diesel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} per tile`
+            : `Electric · ${amountOf('power', l.powerPerTile)} per tile`,
     serviceLine: (service: string, cap: number) =>
       `Refuelling cart: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, 10% less use per cart (${service === 'coal' ? 'steam' : service === 'fuel' ? 'diesel' : 'electric'} engines only)`,
     maxLevel: 'Max level',
@@ -3202,6 +3253,8 @@ const EN = {
       diesel: 'Diesel engine fuel',
       sand: 'Grip',
       wire: 'Electrification',
+      uranium: 'Fuel rods',
+      fuel_rod: 'Reactors · atomic engines',
       money: 'Recipes · land · goods',
     } as Record<string, string>,
     power: 'Power (battery)',
@@ -3320,6 +3373,7 @@ const EN = {
     wrongDepot: (name: string) => `${name} builds only trains of its own gauge.`,
     noNarrowDepot: 'Build a Narrow Depot first: Narrow Gauge trains roll out of one',
     noMaglevDepot: 'Build a Maglev Depot first: maglev sets roll out of one',
+    noTubeTerminal: 'Build a Tube Terminal first: pods roll out of one',
     depotBusy: (n: string) => `Every gate at ${n} has a train on it`,
     depotNoGate: (n: string) => `${n} has no track at its gates`,
     depotNoRoute: (d: string, s: string) =>
@@ -3623,6 +3677,12 @@ const EN = {
     finished: 'A House is finished',
   },
   station: {
+    /** a passenger Station's long-distance travellers, on its panel */
+    longDistance:
+      'Long-distance travellers: three times the passengers while the tube joins it to another station at least 40 tiles away where people live.',
+    /** the same where too few people live around it for all of them */
+    longDistanceCapped:
+      'Long-distance travellers: the tube would bring three times the passengers, but too few people live around this station. More houses, more passengers.',
     depotName: 'Depot',
     renameTown: 'Rename town',
     town: 'Town',
@@ -3658,6 +3718,7 @@ const EN = {
       harbour: 'harbours',
       mine: 'iron mines',
       sand_pit: 'sand pits',
+      uranium_mine: 'uranium mines',
       copper_mine: 'copper mines',
       colliery: 'collieries',
       oil_derrick: 'oil derricks',
@@ -3929,6 +3990,13 @@ const EN = {
         '{narrow} is a network of its own. Only narrow trains run on it, and it joins no other line. It crosses {crossed} with a crossing piece.',
       standard: '{lines} are one network and join each other directly.',
       classes: 'A train runs on the line of its class and on every bigger line of its network.',
+      alone: 'A network of its own, joining no other line: {lines}.',
+      tubeLaid:
+        'The tube stands on high pylons and is dragged as one straight line: it has no curves and no switches. It passes over other lines, roads, wires and water without a bridge, and what runs below never waits for a pod. It does not cross another tube, a building or a station other than a Tube Terminal.',
+      tubeTerminal:
+        'A Tube Terminal stands on the line, at its ends or anywhere along it. Pods are bought and kept there, and it is a store of its own. A straight stretch is live while one of its terminals is on the power grid.',
+      tubeRiders:
+        'Pods carry people and light goods: food, goods, electronics, plastics and luxury goods. People board at a Station beside the tube.',
       curvesHead: 'Curves and switches',
       curves:
         'A curve or a switch fills a square of tiles, the size in the table, and the inner tiles of a curve stay blocked. A train takes a wide curve faster: the table gives the share of its speed it keeps.',
@@ -4051,7 +4119,13 @@ const EN = {
       emergency: '{name}:',
       crew: 'Each crew member eats {n} {food} a week. A train pays at the next store where it fills up; owing more than a day of food, it runs at {pct} of its speed.',
       sand: 'In this production chain every train spreads {sand} on the rails and pays for it at the next store where it fills up.',
+      atomicHead: 'Atomic engines',
+      atomic:
+        'The {loco} carries its own reactor: it needs no wire, coal, oil or water. Each one uses {n} {rod} a week from the store of its depot (the stock on Easy and Normal). With none left it stands until some arrive.',
       electricHead: 'Electric running',
+      maglev:
+        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. It crosses a railway on a plain straight with a crossing piece, but no road can cross it. Stations, Warehouses and Town Halls are served from it like from any line.',
+      tube: 'Long-distance travellers: a Station beside a live tube that joins it to another such Station at least 40 tiles away, with people living round it, has three times the passengers a week, though still no more than the people around it give. Pods need no wire: a Tube Terminal on the power grid feeds its whole straight stretch.',
       highVoltage:
         'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',
       electric:

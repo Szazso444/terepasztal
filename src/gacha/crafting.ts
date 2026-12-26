@@ -22,8 +22,8 @@ import { scaleCost, type ResourceStore } from '../sim/stores';
 
 export type { CraftKind };
 export const CRAFT_CONFIG: CraftingConfig = content.crafting;
-/** ages a recipe can belong to: 0 steam, 1 diesel, 2 electric, 4 magnetic */
-export const CRAFT_TIERS = [0, 1, 2, 4] as const;
+/** ages a recipe can belong to: 0 steam to 5 hyper, a hidden age left out */
+export const CRAFT_TIERS = ([0, 1, 2, 3, 4, 5] as const).filter((t) => !isHiddenAge(t));
 export type CraftTier = (typeof CRAFT_TIERS)[number];
 const LOCO_TYPES: LocoDef['type'][] = ['steam', 'diesel', 'electric'];
 

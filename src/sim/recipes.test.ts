@@ -20,6 +20,12 @@ import { inGame, isOpen, lockReason, opensIn, unlockKeys } from './unlocks';
 import { inSupplyMode, setSupplyMode, SUPPLY_MODES, type SupplyMode } from './supply';
 import { resetRules } from './rules';
 
+// the hiding machinery, tried with the Hyper Age hidden
+vi.mock('../data/ages.json', async (original) => {
+  const real = (await original<{ default: { id: string }[] }>()).default;
+  return { default: real.map((a) => (a.id === 'hyper' ? { ...a, hidden: true } : a)) };
+});
+
 afterEach(() => {
   resetRules();
   setSupplyMode('simple');
@@ -75,7 +81,7 @@ describe('the recipes of a chain', () => {
     setSupplyMode('simple');
     expect(buildingRecipe(block('plastics_works')).in).toEqual({ oil: 1, coal: 3 });
     setSupplyMode('full');
-    expect(buildingRecipe(block('plastics_works')).in).toEqual({ crude: 2, coal: 2 });
+    expect(buildingRecipe(block('plastics_works')).in).toEqual({ crude: 1, coal: 3 });
   });
 
   it('lets a power plant fall back on oil only where oil is made', () => {
@@ -97,12 +103,13 @@ describe('a thing of a hidden age', () => {
   const last = { tier: 99 };
 
   it('is not in the game and opens in no age', () => {
-    for (const key of ['works:electronics_works', 'works:luxury_works', 'cargo:luxury'] as const) {
+    for (const key of ['works:luxury_works', 'cargo:luxury'] as const) {
       expect(inGame(key), key).toBe(false);
       expect(isOpen(key, last), key).toBe(false);
       expect(lockReason(key, last), key).toBeTruthy();
     }
-    expect(isOpen('works:plastics_works', last)).toBe(true);
+    for (const key of ['works:electronics_works', 'works:reactor', 'works:plastics_works'] as const)
+      expect(isOpen(key, last), key).toBe(true);
   });
 
   it('is exactly what waits for a hidden age', () => {

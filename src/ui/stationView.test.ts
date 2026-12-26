@@ -65,6 +65,7 @@ function station(defId: string, more: Partial<StationFacts> = {}): StationFacts 
     platforms: 1,
     crew: 2,
     loadBoost: 1,
+    travellerMul: 1,
     firstAge: def.tier ?? 0,
     terrainFactor: 1,
     productionMul: 1,
@@ -751,7 +752,7 @@ describe('the Expansion tab', () => {
     const v = stationExpansion(station('station'), world({ age: 2 }));
     expect(v.levels.map((l) => l.locked)).toEqual([false, false, false, true, true, true]);
     expect(v.levels[2].opens).toBeNull();
-    expect(v.levels[3].opens).toBe(STR.build.levelOpens(4, STR.ages.name.magnetic));
+    expect(v.levels[3].opens).toBe(STR.build.levelOpens(4, STR.ages.name.nuclear));
   });
   it('holds everything but level 1 in the first age', () => {
     const v = stationExpansion(station('farm'), world());

@@ -19,10 +19,9 @@ describe('the level editor: the start age', () => {
     expect(shownStartAge(0)).toBe(0);
     expect(shownStartAge(2)).toBe(2);
     expect(shownStartAge(4)).toBe(4);
-    // a level file that starts in a hidden age shows as the shown age before it
-    expect(shownStartAge(3)).toBe(2);
-    expect(shownStartAge(LAST_AGE)).toBe(4);
-    expect(shownStartAge(99)).toBe(4);
+    expect(shownStartAge(3)).toBe(3);
+    expect(shownStartAge(LAST_AGE)).toBe(5);
+    expect(shownStartAge(99)).toBe(5);
     expect(shownStartAge(-2)).toBe(0);
     expect(shownStartAge(Number.NaN)).toBe(0);
   });

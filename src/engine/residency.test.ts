@@ -11,6 +11,7 @@ import {
   wantedArea,
   type Candidate,
 } from './residency';
+import { TUBE_FLOOR_PX } from '../art/tubeArt';
 import { MAX_LEVEL } from '../world/elevation';
 import { ELEV_PX } from './iso';
 
@@ -82,8 +83,8 @@ describe('the area detail is wanted in', () => {
     expect(sight(500, 300, 0, view).distance).toBe(0);
   });
 
-  it('covers the highest ground and a vehicle’s own picture', () => {
-    expect(VIEW_MARGIN).toBeGreaterThan(MAX_LEVEL * ELEV_PX + 64);
+  it('covers the highest ground, a pod’s tube and a vehicle’s own picture', () => {
+    expect(VIEW_MARGIN).toBeGreaterThan(MAX_LEVEL * ELEV_PX + TUBE_FLOOR_PX + 64);
   });
 
   it('lets a train that is drawn go only a little further out', () => {

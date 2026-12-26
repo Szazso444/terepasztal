@@ -210,7 +210,8 @@ export class Glows {
       // a push-pull set lights the end that leads, whichever way it runs
       const lead = t.leadIndex ?? 0;
       const pose = t.poses[lead];
-      if (!pose) continue;
+      // a pod shines into its tube, high over the ground: no beam lies under it
+      if (!pose || t.pod) continue;
       seenT.add(t.id);
       const dir = pose.heading + (t.reversed && !lead ? Math.PI : 0);
       // a rendered model says where its lamps are; any other engine glows ahead of its middle

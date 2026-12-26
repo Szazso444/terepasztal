@@ -60,6 +60,15 @@ def post(px, name):
     for l in lines:
         d.line(l, fill=255, width=9); [d.ellipse((x - 4.5, y - 4.5, x + 4.5, y + 4.5), fill=255) for x, y in (l[:2], l[2:])]
     return np.asarray(im).astype(np.float32) / 255
+# A building whose roofs no colour tells (white decks, concrete domes): its mask was drawn from its 3D model, what
+# faces the sky, beside its picture (assets/source/models/<id>-snow.png).
+MODELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'models')
+def model_masks():
+    out = {}
+    for m, d in json.load(open(os.path.join(MODELS, 'models.json'))).items():
+        f = os.path.join(MODELS, m + '-snow.png')
+        if os.path.exists(f): out.update(dict.fromkeys(d['frames'], f))
+    return out
 def roof(px, name=''):
     """The roof mask (0..1) of one building's picture (h, w, 4, 0..1)."""
     a = px[..., 3] > .5
@@ -105,9 +114,9 @@ def roof(px, name=''):
     return nd.gaussian_filter(keep.astype(np.float32), 1.6) * a
 if __name__ == '__main__':
     p = sys.argv[1]; j = json.load(open(p + '.json')); im = np.asarray(Image.open(p + '.png').convert('RGBA')).astype(np.float32) / 255
-    h, w = im.shape[:2]; H, W = -(-h // SCALE), -(-w // SCALE); out = np.zeros((H * SCALE, W * SCALE), np.float32)
+    masks = model_masks(); h, w = im.shape[:2]; H, W = -(-h // SCALE), -(-w // SCALE); out = np.zeros((H * SCALE, W * SCALE), np.float32)
     for k, f in j['frames'].items():
-        x, y, fw, fh = f['x'], f['y'], f['w'], f['h']; c = im[y:y + fh, x:x + fw]; m = battery(c) if re.match(r'structures/substation', k) else post(c, k); out[y:y + fh, x:x + fw] = roof(c, k) if m is None else m
+        x, y, fw, fh = f['x'], f['y'], f['w'], f['h']; c = im[y:y + fh, x:x + fw]; m = np.asarray(Image.open(masks[k])).astype(np.float32) / 255 if k in masks else battery(c) if re.match(r'structures/substation', k) else post(c, k); out[y:y + fh, x:x + fw] = roof(c, k) if m is None else m
     s = out.reshape(H, SCALE, W, SCALE).mean((1, 3))
     # the sheet it belongs to, which a test compares (src/render/seasonCoat.test.ts)
     note = PngImagePlugin.PngInfo(); note.add_text('Sheet', hashlib.sha256(open(p + '.png', 'rb').read()).hexdigest())

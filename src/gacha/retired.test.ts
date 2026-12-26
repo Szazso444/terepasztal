@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_CONTENT, validateContent } from '../data/content';
 import { Rng } from '../engine/rng';
+import { isHiddenAge } from '../sim/ages';
 import { Economy } from '../sim/economy';
 import { forAll, shrinkArray } from '../testing/property';
 import { looseStore } from '../testing/storeFixtures';
@@ -240,7 +241,7 @@ describe('the workshop and retired models', () => {
     expect(offered.filter(isRetired)).toEqual([]);
     expect([...offered].sort()).toEqual(
       [...LOCOS, ...WAGONS]
-        .filter((d) => !d.retired)
+        .filter((d) => !d.retired && !isHiddenAge(craftTier(d.id)))
         .map((d) => d.id)
         .sort(),
     );

@@ -141,8 +141,8 @@ export function loadInventory(root = '.') {
   const footprint = (d) => (d.long ? 't1x2' : (d.size ?? 1) > 1 ? 't2x2' : 't1');
   // a station that wears another's art is no family of its own: its pictures are the ones that
   // family already has. The Maglev Depot got its own art name, and its pictures, after this queue
-  // was settled, and the harbour came later still, drawn from its own model
-  const seen = new Set(['depot_maglev', 'harbour']);
+  // was settled, and the harbour, the Uranium Mine and the Tube Terminal came later still, drawn from their own models
+  const seen = new Set(['depot_maglev', 'tube_terminal', 'harbour', 'uranium_mine']);
   for (const d of data('stations.json').defs) {
     if (seen.has(d.art)) continue;
     seen.add(d.art);
@@ -169,14 +169,16 @@ export function loadInventory(root = '.') {
       lastTier: d.lastTier,
       upgradeable: true,
     });
-  // the works of the later ages are drawn by their generators at every level and rotation
-  // (src/art/ageWorks.ts), and the Laboratory came after this queue: its pictures are the painted 3D
-  // model's (assets/source/models). No picture of theirs is painted in this queue
+  // the works of the later ages and the Laboratory have their pictures from their own 3D models
+  // (assets/source/models) or their generator (src/art/ageWorks.ts): none of theirs is painted in
+  // this queue
   const drawn = new Set([
     'workshop',
     'electronics_works',
     'plastics_works',
     'luxury_works',
+    'fuel_works',
+    'reactor',
     'laboratory',
   ]);
   for (const file of ['buildings.json', 'buildings_full.json'])

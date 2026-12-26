@@ -4,6 +4,8 @@ import { CouplingSprites } from './couplingSprites';
 import { ENGINE_NIGHT_SHARE, NIGHT_SHARE, CAB_LIGHT, TrainRenderer } from './trainRenderer';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
+import { HyperTubes } from './hyperTube';
+import { TUBE_FLOOR_PX } from '../art/tubeArt';
 import { spriteFacing } from './spriteFacing';
 import { facingOf, residualRotation } from '../sim/body';
 import { AtmosphereTint, shareOf } from './atmosphere';
@@ -244,6 +246,33 @@ describe('a train that leaves the view and comes back', () => {
     renderer.hideAt = null;
     renderer.update([], 1);
     expect([...renderer.positions()]).toEqual([]);
+  });
+
+  it('keeps a pod out of view at its height in the tube, and asks the tube nothing of it', () => {
+    const train = trainOf([{ ...DIESEL, class: 'submarine' } as LocoDef], 1),
+      layer = new Container(),
+      tubes = new HyperTubes(layer),
+      ridden: number[] = [],
+      view = { inView: true };
+    tubes.ride = (_x, _y, _angle, _half, own) => (ridden.push(own), own);
+    const renderer = new TrainRenderer(modelAtlas().atlas, layer);
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      see: () => view.inView,
+    } as unknown as VehicleTextures;
+    (train as unknown as Record<string, unknown>).poses = [{ x: 0, y: 0, heading: 0 }];
+    renderer.update([train], 1);
+    const rides = ridden.length;
+    expect(rides).toBeGreaterThan(0);
+    view.inView = false;
+    renderer.update([train], 1);
+    expect(ridden).toHaveLength(rides);
+    const at = tileToWorld(0, 0);
+    expect([...renderer.positions()]).toEqual([{ x: at.x, y: at.y - TUBE_FLOOR_PX }]);
+    view.inView = true;
+    renderer.update([train], 1);
+    expect(ridden.length).toBeGreaterThan(rides);
   });
 });
 

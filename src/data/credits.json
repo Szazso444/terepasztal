@@ -258,14 +258,6 @@
     },
     {
       "kind": "3D model",
-      "vehicles": ["hyperloop_pod"],
-      "title": "Hyperloop Pod",
-      "author": "Steven Samuel",
-      "url": "https://3dwarehouse.sketchup.com/model/881477f4-9eab-4df5-b8f7-2605e35f8ba4",
-      "licence": "3dw-gml"
-    },
-    {
-      "kind": "3D model",
       "vehicles": ["sd70ace"],
       "title": "EMD SD70ACe - BNSF Railway",
       "author": "Train Repair Guy",
