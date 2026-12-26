@@ -29,9 +29,9 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { packFrames } from './illustrated-sprites.mjs';
-import { capPng } from './atlas-cap.mjs';
 import { cell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
+import { capPng } from './atlas-cap.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
 
 const KINDS = ['small', 'tall', 'trunk', 'tree', 'part'];
@@ -325,7 +325,9 @@ export function run(
         const id = f.key.split('/')[1];
         if (sandstone.includes(id)) f = sunBaked(f);
         if (bare.includes(id)) f = bared(f);
-        return deep[id] ? sunk(f, deep[id]) : f;
+        if (deep[id]) f = sunk(f, deep[id]);
+        // what was thinned out leaves no haze
+        return bare.includes(id) || deep[id] ? { ...f, png: capPng(f.png).png } : f;
       });
   const { sheet, frames } = packFrames(items, 2048);
   for (const { key, png } of items) {
