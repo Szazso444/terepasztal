@@ -176,7 +176,7 @@ export class HyperTubes {
     if (below === 'line') {
       far = base + OVER_FAR;
       near = base + OVER_NEAR;
-    } else if (before?.below === 'line' && before.dir === dir) far = base - 100 + OVER_FAR;
+    } else if (before?.below === 'line' && before.dir === dir) far = base - 99 + OVER_FAR;
     if (hall !== undefined) {
       far = Math.max(far, hall + 1);
       near = Math.max(near, hall + 2);

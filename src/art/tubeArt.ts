@@ -32,6 +32,9 @@ export type TubeDir = 0 | 1;
  */
 export const underTube = (frame: string) =>
   frame.replace(/^track\/(?=(?:straight|crossing)_hyperloop_)/, 'track/under_');
+/** A straight of tube between two pylons, for the ghost; a crossing has none anyway. */
+export const tubeUnheld = (frame: string) =>
+  frame.replace(/^track\/(?=straight_hyperloop_)/, 'track/unheld_');
 /** The same under a guideway held off the ground: the line it passes over, whole, and a shadow. */
 export const underBeam = (frame: string) =>
   underTube(frame.replace(/^(track\/(?:straight|crossing)_)maglev_/, '$1hyperloop_'));

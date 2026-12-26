@@ -27,7 +27,7 @@ import {
   type TrackItem,
 } from '../world/track';
 import type { WearState } from '../sim/wear';
-import { TUBE_AXIS, TUBE_R, tubePainter, underTube } from './tubeArt';
+import { TUBE_AXIS, TUBE_R, tubePainter, tubeUnheld, underTube } from './tubeArt';
 import { PAL, css, mix, shade, type RGB } from './palette';
 import {
   NO_MATERIALS,
@@ -711,6 +711,10 @@ function beamParts(
   };
   const lower = () => {
     sides(beam.ledgeHalf, zPost, zWeb, CONCRETE.webShade, CONCRETE.ledgeLit);
+    // the ledge's narrow top, so that nothing shows between it and the web
+    for (const side of [-1, 1])
+      if ((normals[0].x + normals[0].y) * side > 0)
+        strip(side * beam.webHalf, side * beam.ledgeHalf, zWeb, CONCRETE.ledgeLit);
     sides(beam.webHalf, zWeb, zFlange, CONCRETE.webShade, CONCRETE.webLit);
     sides(beam.half, zFlange, beam.top, CONCRETE.shade, CONCRETE.lit);
     if (!cut || out.x + out.y <= 0) return;
@@ -823,6 +827,8 @@ function draw(
   spill: readonly Spill[] = [],
   /** the direction of a tube to draw over it all, whole */
   tube?: 0 | 1,
+  /** its tile has a pylon */
+  held = true,
 ) {
   const standing = paths.some(({ cls }) => STYLE[cls].beam);
   const { c, polygon, line, clip, image } = tileCanvas(
@@ -1027,7 +1033,7 @@ function draw(
   }
   if (tube !== undefined) {
     const over = tubePainter(c, tube, OX, OY + ROOM),
-      alone = !rows.length && !standingLines.length;
+      alone = held && !rows.length && !standingLines.length;
     if (alone) over.pylon(false);
     over.far(alone);
     over.near(alone);
@@ -1630,6 +1636,14 @@ function tubeJobs(): TrackJob[] {
       jobs.push(
         { key, paint: () => draw(paths, seed, false, 1, [], rotation) },
         { key: underTube(key), paint: () => draw(paths, seed) },
+        ...(below
+          ? []
+          : [
+              {
+                key: tubeUnheld(key),
+                paint: () => draw(paths, seed, false, 1, [], rotation, false),
+              },
+            ]),
       );
     }
   return jobs;
