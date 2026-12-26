@@ -296,8 +296,8 @@ export class DesertWind {
     private readonly open: (x: number, y: number) => boolean,
     /** where a tile's ground is, in world px */
     private readonly surface: (x: number, y: number) => { x: number; y: number },
-    /** the painted tumbleweed, where its picture is there */
-    private readonly painted: () => Texture | null = () => null,
+    /** the painted tumbleweed of the land at a point in tiles, where its picture is there */
+    private readonly painted: (x: number, y: number) => Texture | null = () => null,
     /** the tint of the sand that drifts over a point in tiles */
     private readonly sandTint: (x: number, y: number) => number = () => 0xffffff,
   ) {}
@@ -309,9 +309,8 @@ export class DesertWind {
 
   private art() {
     if (this.pictures) return this.pictures;
-    const own = this.painted();
     return (this.pictures = {
-      balls: Array.from({ length: BALLS }, (_, i) => own ?? textureOf(ballCanvas(i))),
+      balls: Array.from({ length: BALLS }, (_, i) => textureOf(ballCanvas(i))),
       light: textureOf(lightCanvas()),
       shadow: textureOf(shadowCanvas()),
       sand: Array.from({ length: BALLS }, (_, i) => textureOf(streakCanvas(i))),
@@ -404,7 +403,7 @@ export class DesertWind {
       weed.shadow.scale.set((w.radius * 2.1 * lift) / 32);
       weed.shadow.alpha = 0.26 * w.alpha * lift;
       weed.shadow.zIndex = z - 0.02;
-      weed.ball.texture = art.balls[w.variant];
+      weed.ball.texture = this.painted(w.x, w.y) ?? art.balls[w.variant];
       weed.ball.rotation = dir.x < 0 ? -w.spin : w.spin;
       for (const part of [weed.ball, weed.light]) {
         part.position.set(x, y - w.bounce - w.radius * 0.95);

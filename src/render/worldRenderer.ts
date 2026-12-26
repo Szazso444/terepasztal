@@ -806,12 +806,11 @@ export class WorldRenderer {
         );
       },
       (x, y) => this.surfacePoint(x, y),
-      () =>
-        // straw in the sand desert, brown wood in the red country
-        [map.climate?.includes(Biome.Mesa) ? 'land_mesa' : 'land_desert', 'land_mesa']
-          .map((g) => `${g}/tumbleweed`)
-          .filter((k) => this.atlas.has(k))
-          .map((k) => this.atlas.get(k).texture)[0] ?? null,
+      // straw in the sand desert, brown wood in the red country
+      (x, y) => {
+        const key = `${red(x, y) ? 'land_mesa' : 'land_desert'}/tumbleweed`;
+        return this.atlas.has(key) ? this.atlas.get(key).texture : null;
+      },
       (x, y) => (red(x, y) ? 0xf0bd96 : 0xffffff),
     );
     this.leafFall.barren = (x, y) => {
