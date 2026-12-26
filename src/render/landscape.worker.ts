@@ -9,6 +9,8 @@ import {
   reliefHeight,
   surfaceAlongRay,
   RELIEF_MAX,
+  slipOf,
+  slipShare,
   type TerrainRelief,
 } from './terrainRelief';
 import {
@@ -59,7 +61,7 @@ import { ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
 import { bankAt, bankShade, lightBank, lightSnow, noBank, turfBank } from './land/bank';
 import { LaidPictures, type StoneSheet } from './land/laid';
-import { lightSand, newSandBank, sandBankAt } from './land/sandBank';
+import { lightSlip } from './land/slipface';
 import { Verdure } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
@@ -100,9 +102,8 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
 /** The bank at the point being painted, and what grows on the banks (land/verdure.ts). */
 const bank = noBank(),
   verdure = new Verdure();
-/** The same of a step in the sand desert, and the small pictures laid into its ground. */
-const dune = newSandBank(),
-  laid = new LaidPictures();
+/** The small pictures laid into the ground of the desert. */
+const laid = new LaidPictures();
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
 /** How much of a turf bank's bare earth shows, by climate: all of it where none is given. */
@@ -110,6 +111,8 @@ const BARE_BANK: Readonly<Partial<Record<number, number>>> = {
   [Biome.Forest]: 0.75,
   [Biome.Taiga]: 0.3,
 };
+/** How light the desert's sand is on the whole. */
+const SAND_LUMA = 188;
 /** The level from which no turf grows on the banks of stony ground. */
 const TURF_TILL = 24;
 /** How much of the broad light of a slope a grassy bank keeps. */
@@ -569,16 +572,21 @@ self.onmessage = async (event: MessageEvent) => {
           if (near && dry < 1) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           if (dry > 0 && near) {
-            sandBankAt(heightAt, relief.style.step, tx, ty, wx, wy, dune);
-            lightSand(
-              color,
-              dune,
-              Math.min(1, dry) * (1 - red),
-              wx,
-              wy,
-              z / relief.style.step,
-              winter,
-            );
+            const slip = slipOf(relief, map.w, map.h, tx, ty);
+            if (slip) {
+              const matter = lumaOf(color) - SAND_LUMA;
+              lightSlip(
+                color,
+                slip,
+                Math.min(1, dry) * slipShare * (1 - red),
+                ...([
+                  wx,
+                  wy,
+                  Math.max(-40, Math.min(40, matter)),
+                  Math.min(1, winter * 1.5),
+                ] as const),
+              );
+            }
           }
           unshaded = lumaOf(color);
           lightBank(

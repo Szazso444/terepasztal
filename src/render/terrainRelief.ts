@@ -5,6 +5,7 @@ import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
 import { cliffHeight } from './mesaCliff';
 import { softHeight } from './softBank';
+import { newSlip, slipAt } from './land/slipface';
 
 export const RELIEF_STEP = 10;
 /** Highest surface point in world pixels for any supported style (sixteen levels, with room). */
@@ -119,6 +120,8 @@ export interface TerrainRelief {
   narrow?: Uint8Array;
   /** Terraces on a map with a mesa: 1 on its tiles, whose steps are cliffs (mesaCliff.ts). */
   mesa?: Uint8Array;
+  /** Terraces on a map with a sand desert: 1 on its land, whose steps are slip faces (land/slipface.ts). */
+  sandy?: Uint8Array;
   /**
    * Terraces with `crags`: 1 on land, whose banks are soft (softBank.ts), 0 on water and ice, whose
    * banks keep their plain form.
@@ -288,11 +291,58 @@ function terraces(
     ...(style.crags && { soft: Uint8Array.from(map.terrain, isSoft) }),
     ...{ originX: map.originX, originY: map.originY },
     ...mesaTiles(map),
+    ...(style.crags && sandTiles(map)),
   };
 }
 
 /** Whether the banks of terrain `t` are soft: `TerrainRelief.soft`. */
 const isSoft = (t: number) => (t === Terrain.Water || t === Terrain.Ice ? 0 : 1);
+
+/** Whether tile `k` is the sand desert's land: `TerrainRelief.sandy`. */
+const sandyAt = (map: LandscapeMap, k: number) =>
+  climateAtIndex(map, k) === Biome.Desert &&
+  map.terrain[k] !== Terrain.Water &&
+  map.terrain[k] !== Terrain.Ice &&
+  // a mountain in it is of grey rock, as any other
+  map.terrain[k] !== Terrain.Mountain &&
+  map.biome[k] !== Biome.Mountain
+    ? 1
+    : 0;
+function sandTiles(map: LandscapeMap) {
+  let sandy: Uint8Array | undefined;
+  for (let k = 0; k < map.w * map.h; k++)
+    if (sandyAt(map, k)) (sandy ??= new Uint8Array(map.w * map.h))[k] = 1;
+  return sandy && { sandy };
+}
+const slip = newSlip();
+/**
+ * The slip face at point (x, y) of the map, and how much of the point is the sand desert's; null where
+ * no level ends in the cell it is on.
+ */
+export function slipOf(relief: TerrainRelief, w: number, h: number, x: number, y: number) {
+  const { tiles, sandy } = relief,
+    fx = Math.floor(x),
+    fy = Math.floor(y);
+  if (!tiles || !sandy || fx < 0 || fy < 0 || fx >= w - 1 || fy >= h - 1) return null;
+  const k = fy * w + fx,
+    a = tiles[k],
+    b = tiles[k + 1],
+    c = tiles[k + w],
+    d = tiles[k + w + 1];
+  if (a === b && b === c && c === d) return null;
+  const u = x - fx,
+    v = y - fy;
+  slipShare = sandShare(shareOf(sandy, k, w, u, v));
+  if (slipShare <= 0) return null;
+  return slipAt(
+    ...([tiles, w, h, fx, fy, u, v, Math.min(a, b, c, d), Math.max(a, b, c, d)] as const),
+    ...([x + (relief.originX ?? 0), y + (relief.originY ?? 0), slip] as const),
+  );
+}
+/** How much of the point last asked of `slipOf` is sand. */
+export let slipShare = 0;
+/** The other land's bank passes into the sand's over the middle of the border's cell. */
+const sandShare = (t: number) => smoothstep((t - 0.25) / 0.5);
 
 /** The tiles whose steps are the mesa's cliffs; none on a map without one. */
 function mesaTiles(map: LandscapeMap) {
@@ -369,6 +419,15 @@ export function updateRelief(
   // land that became mesa, or is no longer
   for (const k of edits)
     if ((relief.mesa?.[k] ?? 0) !== (climateAtIndex(map, k) === Biome.Mesa ? 1 : 0)) return false;
+
+  // the first or the last of a desert's land comes or goes with a rebuild
+  if (relief.style.crags && !relief.sandy) for (const k of edits) if (sandyAt(map, k)) return false;
+  if (relief.sandy) {
+    const sandy = relief.sandy.slice();
+    for (const k of edits) sandy[k] = sandyAt(map, k);
+    if (!sandy.includes(1)) return false;
+    relief.sandy = sandy;
+  }
 
   const stepL = maxStep(map),
     stride = w + 1,
@@ -696,21 +755,15 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     wx = x + (relief.originX ?? 0),
     wy = y + (relief.originY ?? 0);
   let even = red < 1 && loose < 1 ? (a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv : 0;
-  if (loose > 0)
+  if (loose > 0) {
+    const lo = Math.min(la, lb, lc, ld),
+      hi = Math.max(la, lb, lc, ld),
+      sand = relief.sandy ? sandShare(shareOf(relief.sandy, k, w, u, v)) : 0;
+    let own = sand < 1 ? softHeight(tiles, w, h, fx, fy, u, v, lo, hi, wx, wy) : 0;
+    if (sand > 0)
+      own += (slipAt(tiles, w, h, fx, fy, u, v, lo, hi, wx, wy, slip).height - own) * sand;
     even +=
-      (softHeight(
-        tiles,
-        w,
-        h,
-        fx,
-        fy,
-        u,
-        v,
-        Math.min(la, lb, lc, ld),
-        Math.max(la, lb, lc, ld),
-        wx,
-        wy,
-      ) +
+      (own +
         // the ground a glacier's bank stands above its level
         (lift
           ? (lift[k] * (1 - su) + lift[k + 1] * su) * (1 - sv) +
@@ -718,6 +771,7 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
           : 0) -
         even) *
       loose;
+  }
   const terrace =
     (red > 0
       ? step * even * (1 - red) + red * cliffHeight(a, b, c, d, u, v, wx, wy, step)
