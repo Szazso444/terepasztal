@@ -49,7 +49,7 @@ import { pavingFade, RoadPaint } from './roadPaint';
 import { TUFT_HIDDEN, baseShows, ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
-import { Biome, Terrain, climateAtIndex } from '../world/tiles';
+import { Biome, Terrain } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { TALL_FROM, TALL_GRASS } from './grassTufts';
@@ -57,7 +57,7 @@ import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
-import { bankAt, bankShade, lightBank, lightSnow, noBank, turfBank } from './land/bank';
+import { bankAt, bankShade, lightBank, lightSnow, noBank } from './land/bank';
 import { Verdure } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
@@ -97,18 +97,15 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
   wildTexel(sheet, material, u, v, out);
 /** The bank at the point being painted, and what grows on the banks (land/verdure.ts). */
 const bank = noBank(),
-  verdure = new Verdure();
+  verdure = new Verdure(),
+  /** the ground before a bank's light, which is the colour of the blades on it */
+  turf = [0, 0, 0];
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
-/** How much of a turf bank's bare earth shows, by climate: all of it where none is given. */
-const BARE_BANK: Readonly<Partial<Record<number, number>>> = {
-  [Biome.Forest]: 0.75,
-  [Biome.Taiga]: 0.3,
-};
 /** How much lighter a tread of stony ground is than its turf, its lip more, and how much
  * darker a face. */
 const TREAD = 0.05,
-  LIP = 0.09,
+  LIP = 0.2,
   FACE = 0.36;
 /** What short grass by a summit is against the turf below it: straw. */
 const PALE_GRASS = [0.3, 0.17, 0.42];
@@ -287,7 +284,7 @@ self.onmessage = async (event: MessageEvent) => {
         // how far under the still water the bottom is that is painted here
         const under = sink > 0 && !solid && one < 0 ? shoreOf(map).line(tx, ty) : 0;
         // Tile-face style: rock shows where the slope is steep, not in random islands.
-        // What the turf of a bank is lit by where blades stand on it
+        // how much of it blades and stones of a bank cover
         let veg = 0;
         let steep: number | undefined =
             red > 0 || (hilly && !raised && relief.style.faces) ? 0 : undefined,
@@ -562,6 +559,7 @@ self.onmessage = async (event: MessageEvent) => {
           if (nearEdge(tileIndex)) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           unshaded = lumaOf(color);
+          if (veg > 0) for (let c = 0; c < 3; c++) turf[c] = color[c];
           // Stony ground goes up in many steps close together: there a step that is seen is one dark
           // face from end to end, whichever way its zigzag turns, and the treads lie calm and light.
           ordered = stony * (relief.style.crags ? 1 : 0) * Math.max(0, bank.near);
@@ -585,24 +583,11 @@ self.onmessage = async (event: MessageEvent) => {
               (1 - ordered),
             sand,
           );
-          if (bank.on > 0 && open > 0 && sand < 1)
-            // litter and fern lie over a wood's bank, less bare earth shows
-            turfBank(
-              color,
-              bank,
-              bank.on * open * (1 - sand),
-              (wx - wy) * 32,
-              (wx + wy) * 16 - z,
-              climateAtIndex(map, tileIndex),
-              (BARE_BANK[climateAtIndex(map, tileIndex)] ?? 1) * (stony > 0 ? 0 : 1),
-            );
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
           banked = bank.on > 0 || bank.foot > 0 ? lumaOf(color) / Math.max(1, unshaded) : 1;
-          if (veg > 0) {
-            const own = verdure.matter(py * width + px);
-            for (let c = 0; c < 3; c++) color[c] = own ? own[c] : color[c] * veg;
-          }
+          // blades and stones of the bank; under a winter of its own they lie in the snow
+          if (veg > 0) verdure.lay(py * width + px, color, turf, 1 - 0.6 * ordered);
         }
         let rock = 0;
         if (red > 0) {
@@ -1103,15 +1088,21 @@ function stepLight(x: number, y: number, z: number, wx: number, wy: number, fray
   // over some four tiles it goes from a full face to a faint one, never to none
   const broad = unit((surfaceNoise(wx * 0.27 + 17, wy * 0.27, 623) - 0.3) / 0.36),
     along = 0.75 * broad + 0.25 * surfaceNoise(wx * 0.9 + 3, wy * 0.9, 625),
-    till = 0.24 + 0.5 * along + 0.22 * fray,
+    // the turf hangs over it in blades: a crisp edge, by the picture's own upright
+    X = (wx - wy) * 32,
+    blade =
+      surfaceNoise(X * 0.62, z * 0.09, 627) -
+      0.5 +
+      0.6 * (surfaceNoise(X * 1.5, z * 0.2, 629) - 0.5),
+    till = 0.3 + 0.44 * along + 0.12 * fray + 0.5 * blade,
     deep = 0.52 + 0.72 * along;
   onStep.face = onStep.lip = 0;
   // read from the groups of tiles about, as each knows other levels: so nothing jumps between two
   for (let q = 0; q < 4; q++) {
     const up = withinStep(x + (q & 1 ? 0.24 : -0.24), y + (q & 2 ? 0.24 : -0.24), z);
     if (up <= 0) continue;
-    onStep.face += 0.25 * deep * unit(up / 0.12) * (1 - unit((up - till) / 0.2));
-    onStep.lip += 0.25 * unit((up - till - 0.16) / 0.14);
+    onStep.face += 0.25 * deep * unit(up / 0.12) * (1 - unit((up - till) / 0.06));
+    onStep.lip += 0.25 * unit((up - till - 0.03) / 0.05) * (1 - unit((up - till - 0.3) / 0.2));
   }
   onStep.face = Math.min(1, onStep.face);
 }

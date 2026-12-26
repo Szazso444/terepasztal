@@ -99,6 +99,7 @@ const backed = (map: GameMap, x: number, y: number) => {
   ].some(([dx, dy]) => inside(map, x - dx, y - dy) && levelAt(map, x - dx, y - dy) > level);
 };
 type Land = keyof typeof APART;
+const stonyLand = (map: GameMap, s: Step) => landOf(map, s) !== 'green';
 function landOf(map: GameMap, s: Step): Land {
   const i = s.y * map.w + s.x,
     stony =
@@ -170,10 +171,10 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   const mine = rankOf(map, x, y);
   if (mine < 0) return null;
   const heart = heartOf(map, x, y)!,
-    land = landOf(map, heart),
+    land: Land = landOf(map, heart),
     apart = APART[land];
   // the banks of stony land have their rock step by step (`stepRock`)
-  if (land !== 'green') return null;
+  if (stonyLand(map, heart)) return null;
   for (let dy = -apart; dy <= apart; dy++)
     for (let dx = -apart; dx <= apart; dx++) {
       // past the map's edge nothing is known yet: a group there would move this one later
