@@ -670,7 +670,8 @@ export class LandPainter {
       r = 0,
       g = 0,
       b = 0,
-      rim = 0;
+      rim = 0,
+      read = -1;
     for (let q = layers.length - 1; q >= 0 && left > 0.01; q--) {
       if (!(some & (1 << q))) continue;
       const layer = layers[q];
@@ -688,7 +689,9 @@ export class LandPainter {
         }
         if (a <= 0) continue;
       }
-      sampleSurface(sheet, layer.surface, wx - this.back, wy - this.back, texel);
+      // the layers of one ground mostly share its picture: it is read once a point
+      if (layer.surface !== read)
+        sampleSurface(sheet, (read = layer.surface), wx - this.back, wy - this.back, texel);
       const mean = meanOf(sheet, layer.surface),
         grain = layer.grain ?? 1,
         w = left * a;
