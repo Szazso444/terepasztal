@@ -443,8 +443,8 @@ export const plains: LandBook = (season) => {
         surface: Material.Grass,
         tone: autumn ? [150, 142, 60] : [118, 139, 55],
         grain: 0.6,
-        fray: 1.3,
-        rim: 0.4,
+        fray: 0.45,
+        rim: 0.15,
         lies: (s) => Math.min(bloomAt(s.seed, s.wx, s.wy).deep * 3, open(s), 1 - s.cold * 7),
         body: [
           ...bloom,
