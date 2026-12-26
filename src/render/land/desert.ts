@@ -236,7 +236,11 @@ function forms(season: Season): Forms {
       const d = at(s),
         free = open(s);
       // no scrap of a dune on a small flat between steps
-      out[DUNES] = d.dunes * free * step((s.room - 0.62) / 0.05);
+      out[DUNES] =
+        d.dunes *
+        free *
+        step((s.room - 0.62) / 0.05) * // nor between a wadi and the water
+        Math.max(unit(1.2 - s.water * 6), unit(Math.abs(d.wadi) - 4.5));
       // on the wide sand between them low ones stand together here and there
       out[LOWS] =
         step((surfaceNoise(s.wx / 4.4 + 2.2, s.wy / 4.4 - 6.1, 4151) - 0.45) / 0.1) *
@@ -323,7 +327,8 @@ function forms(season: Season): Forms {
         body = Math.max(great.sand, unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85),
         thin = unit(body + fray * 0.5 * (1 - body) * body * 4);
       // broad backs and hollows give the wide sand its light, in streaks and not as a haze
-      const light = great.light + (lee ? 0 : v[SWELL] * 0.62 + (v[SWELL] ? fray * 0.34 : 0));
+      const light =
+        great.light + (lee ? 0 : Math.max(-0.34, v[SWELL] * 0.62) + (v[SWELL] ? fray * 0.34 : 0));
       let matterAt = 0;
       if (thin > 0) {
         sampleSurface(sheet, Material.Sand, wx, wy, grain);

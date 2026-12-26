@@ -20,6 +20,8 @@ const NARROW = 0.25,
 const TOP = 0.24,
   ROUND = 0.68;
 
+/** The most a crest swings, in the mask's measure. */
+const MOST = 0.42;
 /** How far from a half the mask may be where the crest still swings. */
 const REACH = 0.36;
 
@@ -61,7 +63,7 @@ function swing(wx: number, wy: number) {
   const bow = (surfaceNoise(wx / 4.3 + 4.7, wy / 4.3 - 2.2, 5421) - 0.5) * 1.9,
     // where it has slid down the crest stands back
     slump = unit((surfaceNoise(wx / 1.9 + 9, wy / 1.9 + 3, 5425) - 0.68) / 0.2) * 0.26;
-  return Math.max(-0.42, Math.min(0.42, bow - slump));
+  return Math.max(-MOST, Math.min(MOST, bow - slump));
 }
 
 /**
@@ -113,6 +115,7 @@ export function slipAt(
       (hold[k + row + n] * (1 - u) + hold[k + row + HOLD + n] * u) * v,
     calm = stray * held(0),
     gain = held(1);
+  const middle = 0.36 * unit((0.24 - r) / 0.2);
   let sum = lo,
     near = 9;
   for (let l = lo + 1; l <= hi; l++) {
@@ -140,7 +143,11 @@ export function slipAt(
       gy = my * turn * shared + off * dShared * dv,
       g = Math.hypot(gx, gy),
       // it is as wide wherever the ground about lets it
-      t = (m - 0.5) / (Math.max(0.6, Math.min(1.5, g)) * wide) + 0.5;
+      t =
+        (m - 0.5) / (Math.max(0.6, Math.min(1.5, g)) * wide) +
+        0.5 +
+        // the middle of a tile is its own, however the crest comes near it
+        (mine - 0.5) * middle;
     // a face lies at one angle, and only at its foot a little less
     sum += t <= 0 ? 0 : t >= 1 ? 1 : t * (0.78 + 0.22 * t);
     if (Math.abs(t - 0.5) < near) {
@@ -197,9 +204,13 @@ export function holdOf(tiles: Uint8Array, w: number, h: number) {
           if (v > own) higher += s;
         }
       const room = Math.min(own ? same - 0.5 : 0.5, 0.5 - higher);
-      out[k * HOLD] = Math.max(0, Math.min(1, (room - 0.06) / 0.27));
-      out[k * HOLD + 1] = Math.max(1, Math.min(3, 0.3 / Math.max(0.05, room)));
-      out[k * HOLD + 2] = room < 0.03 ? 1 : 0;
+      const swings = Math.max(0, Math.min(1, (room - 0.06) / 0.27)),
+        e = Math.min(1, Math.max(0, room) / REACH),
+        // what the widest swing leaves of it
+        left = room - MOST * swings * (1 - e * e * (3 - 2 * e));
+      out[k * HOLD] = swings;
+      out[k * HOLD + 1] = Math.max(1, Math.min(7, 0.23 / Math.max(0.01, left)));
+      out[k * HOLD + 2] = left < 0.036 ? 1 : 0;
     }
   return out;
 }
