@@ -215,6 +215,8 @@ export class MesaRock {
     // as it is kept, so that the first look and the next ones agree
     return this.heights[k];
   }
+  /** whether the ground was level about the point last asked of `height` */
+  private even = false;
   /** The surface at map point (x, y), in world px. */
   height(x: number, y: number) {
     // the points are the map's own, so two chunks read the same between the same ones
@@ -233,7 +235,8 @@ export class MesaRock {
       r = this.node(i, j + 1),
       t = this.node(i + 1, j + 1);
     // level ground is level to the last digit
-    if (p === q && q === r && r === t) return p;
+    this.even = p === q && q === r && r === t;
+    if (this.even) return p;
     return (p * (1 - u) + q * u) * (1 - v) + (r * (1 - u) + t * u) * v;
   }
   /** per cell between tile centres: the highest ground a look at a point of it can meet; below 0 not yet asked */
@@ -343,10 +346,11 @@ export class MesaRock {
     }
     const at = (lo + hi) / 2;
     if (this.red) return at;
-    if (Math.abs(at / style.step - Math.round(at / style.step)) * style.step < 1.3)
-      if (this.exact(bx + at / 32, by + at / 32)) return this.closely(bx, by, at);
     // on a level top that is the top itself
     const top = this.height(bx + at / 32, by + at / 32);
+
+    if (!this.even && Math.abs(at / style.step - Math.round(at / style.step)) * style.step < 1.3)
+      if (this.exact(bx + at / 32, by + at / 32)) return this.closely(bx, by, at);
     return Math.abs(top - at) < 0.05 ? top : at;
   }
 
@@ -378,14 +382,14 @@ export class MesaRock {
   }
   /** The surface under the look at (bx, by), which is `near` or a little off it. */
   private closely(bx: number, by: number, near: number) {
-    let lo = Math.max(0, near - 0.7),
-      hi = near + 0.7;
-    for (let n = 0; n < 4; n++) {
-      const m = (lo + hi) / 2;
-      if (this.gap(bx, by, m) > 0) lo = m;
-      else hi = m;
-    }
-    const at = (lo + hi) / 2,
+    // two looks and the line through them
+    const p = this.gap(bx, by, near),
+      next = Math.max(0, near + Math.max(-0.7, Math.min(0.7, p * 0.75))),
+      q = p ? this.gap(bx, by, next) : 0,
+      at =
+        q && Math.abs(q - p) > 1e-3
+          ? Math.max(near - 0.9, Math.min(near + 0.9, next + (q * (next - near)) / (p - q)))
+          : next,
       top = Math.round(at / this.relief.style.step) * this.relief.style.step;
     return Math.abs(top - at) < 0.06 ? top : at;
   }

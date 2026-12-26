@@ -80,6 +80,44 @@ function swing(wx: number, wy: number) {
   return Math.max(-MOST, Math.min(MOST, bow - slump));
 }
 
+/** Points a tile at which how the crests swing and how wide the faces are is worked out; between them it runs on. */
+const FINE = 4,
+  KEPT = 8192,
+  keptX = new Int32Array(KEPT).fill(0x7fffffff),
+  keptY = new Int32Array(KEPT),
+  kept = new Float64Array(KEPT * 2);
+function knot(x: number, y: number) {
+  const k = (Math.imul(x, 73) ^ Math.imul(y, 1259)) & (KEPT - 1);
+  if (keptX[k] !== x || keptY[k] !== y) {
+    const wx = x / FINE,
+      wy = y / FINE;
+    keptX[k] = x;
+    keptY[k] = y;
+    kept[k * 2] = swing(wx, wy);
+    kept[k * 2 + 1] =
+      NARROW +
+      (BROAD - NARROW) * unit((surfaceNoise(wx * 0.6 + 9, wy * 0.6 - 4, 5427) - 0.3) / 0.4);
+  }
+  return k * 2;
+}
+let swung = 0,
+  broad = 0;
+/** `swing` and how wide a face is at world point (wx, wy), into `swung` and `broad`. */
+function courseAt(wx: number, wy: number) {
+  const x = Math.floor(wx * FINE),
+    y = Math.floor(wy * FINE),
+    u = wx * FINE - x,
+    v = wy * FINE - y;
+  swung = broad = 0;
+  for (let q = 0; q < 4; q++) {
+    const share = (q & 1 ? u : 1 - u) * (q > 1 ? v : 1 - v);
+    if (!share) continue;
+    const k = knot(x + (q & 1), y + (q >> 1));
+    swung += kept[k] * share;
+    broad += kept[k + 1] * share;
+  }
+}
+
 /**
  * The slip at (u, v) of the cell between the centres of tiles (i, j) and (i + 1, j + 1); `lo` and `hi`
  * are the least and the most of its four levels, (wx, wy) the point in the world.
@@ -122,11 +160,10 @@ export function slipAt(
   if (!look && r <= OWN && hold[mineAt * HOLD + 2]) return out;
   const q = hold[mineAt * HOLD + 2] ? Math.min(1, (r - OWN) / (SHARED - OWN)) : 1,
     shared = q * q * (3 - 2 * q),
-    dShared = r > 1e-6 ? (6 * q * (1 - q)) / (SHARED - OWN) / r : 0,
-    stray = swing(wx, wy),
-    wide =
-      NARROW +
-      (BROAD - NARROW) * unit((surfaceNoise(wx * 0.6 + 9, wy * 0.6 - 4, 5427) - 0.3) / 0.4);
+    dShared = r > 1e-6 ? (6 * q * (1 - q)) / (SHARED - OWN) / r : 0;
+  courseAt(wx, wy);
+  const stray = swung,
+    wide = broad;
   weights(u, across, dAcross);
   weights(v, along, dAlong);
 
