@@ -113,7 +113,7 @@
         null,
         null,
         ["fly_raven", 12, 0, "part"],
-        ["fly_raven_beat", 9.3, 0, "part"],
+        ["fly_raven_beat", 9.25, 0, "part"],
         ["fly_heron", 19, 0, "part"],
         ["fly_stork", 19, 0, "part"],
         ["lark", 7, 0, "part"],
@@ -134,6 +134,21 @@
         ["worn_yard", 56, 0, "part"],
         ["worn_spot", 24, 0, "part"],
         ["worn_yard_b", 56, 0, "part"]
+      ]
+    },
+    {
+      "file": "rails-a1.png",
+      "cells": 3,
+      "pieces": [
+        ["rail_x", 19.5, 0.16, "post"],
+        ["rail_y", 19.5, 0.16, "post"],
+        ["gate_open", 19, 0.1, "post"],
+        ["gate_x", 15.75, 0.16, "post"],
+        ["gate_y", 15.75, 0.16, "post"],
+        ["post", 3.5, 0.2, "post"],
+        ["post_lean", 7, 0.1, "post"],
+        ["log_trough", 22, 0.24, "post"],
+        null
       ]
     }
   ]

@@ -2,6 +2,7 @@
 # horses in three coats and a mare with her foal; and birds-a1.png, the
 # birds of assets/source/land-birds/air-a1.png without loose texels and lighter, as they are seen from
 # above against the ground. python3 scratchpad/land/beasts.py
+import json
 import numpy as np
 from PIL import Image
 
@@ -97,6 +98,37 @@ sheet.paste(c, (3 * C, C))
 sheet.save(SRC + 'horses-a1.png')
 
 C = 256
+# what the pasture's fences are made of, out of the game's own rails, gate, post and trough
+# (public/assets/dressing.png): tools/land-sprites.mjs sets them into the grass (`post`)
+atlas = Image.open('public/assets/dressing.png').convert('RGBA')
+frames = json.load(open('public/assets/dressing.json'))['frames']
+
+
+def made(key):
+    v = frames[f'dressing/{key}']
+    im = atlas.crop((v['x'], v['y'], v['x'] + v['w'], v['y'] + v['h']))
+    return im.resize((im.width * 2, im.height * 2), Image.LANCZOS)
+
+
+def swung(im):
+    """The gate that closes a side running down to the left, half open: swung about its upper post it stands level."""
+    wide = round(im.width * 1.3)
+    im = im.resize((wide, im.height), Image.LANCZOS)
+    k = 0.5 / 1.3
+    # it falls by k a texel from its hinge on the right: lifted back
+    high = im.height + round(k * wide)
+    return im.transform((wide, high), Image.AFFINE, (1, 0, 0, -k, 1, k * wide - round(k * wide) + 0), Image.BICUBIC)
+
+
+rows = [made('fence_A'), made('fence_B'), swung(made('fence_gate_B')), made('fence_gate'), made('fence_gate_B'),
+        made('fence_post'), made('fence_post').rotate(-16, Image.BICUBIC, expand=True), made('log_trough_A')]
+sheet = Image.new('RGBA', (3 * C, 3 * C))
+for i, im in enumerate(rows):
+    im = Image.fromarray(cut(parts(np.array(im), 60)))
+    sheet.paste(im, (i % 3 * C + (C - im.width) // 2, i // 3 * C + (C - im.height) // 2))
+sheet.save(SRC + 'rails-a1.png')
+
+C = 256
 birds = np.array(Image.open('assets/source/land-birds/air-a1.png').convert('RGBA'))
 out = np.zeros_like(birds)
 for i in range(16):
@@ -106,5 +138,9 @@ for i in range(16):
     # lighter, most of all what was dark: from so high the air lies between. Crows stay black
     lift = 0.86 if i in (4, 5) else 0.8
     a[..., :3] = np.clip(c ** lift * 255, 0, 250)
+    if i == 6:
+        # the heron, grey and no blue thing in a green land
+        grey = a[..., :3].astype(float).mean(-1, keepdims=True)
+        a[..., :3] = np.clip(grey + (a[..., :3] - grey) * 0.28 - 6, 0, 250)
     out[b:b + C, q:q + C] = a
 Image.fromarray(out).save(SRC + 'birds-a1.png')

@@ -81,11 +81,11 @@ def uncut():
     green = [(54, 84, 38), (84, 112, 46), (118, 138, 54), (156, 162, 74)]
     # tufts of uneven size round a trunk, thick behind it and to one side, open to the other
     feet = []
-    for a, r, big in [(2.6, 0.75, 1.25), (3.3, 0.6, 1.4), (4.1, 0.86, 1), (4.75, 0.7, 1.3), (5.5, 0.9, 0.8), (1.9, 0.5, 0.9), (0.55, 0.8, 0.6)]:
+    for a, r, big in [(2.6, 0.75, 1.25), (3.3, 0.6, 1.4), (4.1, 0.86, 1), (4.75, 0.7, 1.3), (5.4, 0.45, 0.5), (1.9, 0.5, 0.9)]:
         for _ in range(int(62 * big)):
             feet.append((262 + np.cos(a) * r * 78 + random.gauss(0, 11 * big), 256 + np.sin(a) * r * 176 + random.gauss(0, 24 * big)))
     for _ in range(46):
-        a, r = random.uniform(0, 6.283), random.uniform(0.3, 1.1)
+        a, r = random.uniform(2.0, 5.0), random.uniform(0.3, 1.25)
         feet.append((262 + np.cos(a) * r * 84, 256 + np.sin(a) * r * 190))
     for b, a in sorted(feet):
         h = K * random.uniform(2.8, 5.4)

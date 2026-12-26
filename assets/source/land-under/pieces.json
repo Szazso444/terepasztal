@@ -7,11 +7,11 @@
         ["pool_0", 60, 0, "part"],
         ["pool_1", 60, 0, "part"],
         ["pool_2", 60, 0, "part"],
-        ["collar_0", 40, 0, "part"],
-        ["collar_1", 40, 0, "part"],
-        ["skirt_0", 50, 0, "part"],
-        ["skirt_1", 50, 0, "part"],
-        ["uncut", 46, 0, "part"]
+        ["collar_0", 40, 0, "sod"],
+        ["collar_1", 40, 0, "sod"],
+        ["skirt_0", 50, 0, "sod"],
+        ["skirt_1", 50, 0, "sod"],
+        ["uncut", 46, 0, "sod"]
       ]
     }
   ]
