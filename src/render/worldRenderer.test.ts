@@ -1167,6 +1167,29 @@ function wholeWorld(map: GameMap) {
   return new WorldRenderer(EVERY_FRAME, map, new RegionState(map));
 }
 
+describe('a semaphore moving its arms', () => {
+  it('rebuilds nothing round its post, as placing, changing or removing one does', () => {
+    const world = wholeWorld(emptyMap(1, 8, 8)),
+      refreshed = vi.spyOn(world as unknown as { refreshScatter(): void }, 'refreshScatter'),
+      stand = (frame: string, x = 3) => {
+        refreshed.mockClear();
+        world.setStructure('decor:3,3', x, 3, frame);
+        return refreshed.mock.calls.length;
+      };
+    expect(stand('structures/semaphore_m3_d3')).toBe(1);
+    for (const frame of ['semaphore_m2_d2', 'semaphore_m1_d1', 'semaphore_m0_d0'])
+      expect(stand(`structures/${frame}`)).toBe(0);
+    // another kind of thing, another place, and none at all
+    expect(stand('structures/warn')).toBe(1);
+    expect(stand('structures/semaphore_m0_d0')).toBe(1);
+    expect(stand('structures/semaphore_m0_d0', 4)).toBe(1);
+    refreshed.mockClear();
+    world.removeStructure('decor:3,3');
+    expect(refreshed).toHaveBeenCalledTimes(1);
+    expect(stand('structures/semaphore_m0_d0', 4)).toBe(1);
+  });
+});
+
 describe('the edge strip', () => {
   /** Flat ground past `map`, as its worker hands it over. */
   const shapeOf = (map: GameMap, regions: RegionState) => {

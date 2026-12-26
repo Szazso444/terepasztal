@@ -98,6 +98,8 @@ export class ChunkCull {
   measured = 0;
   /** the layer's walk over its children; null where Pixi's own stays */
   readonly walk: ShownWalk | null;
+  /** told of a child uncovered, as `culled` is cleared and before the transform pass */
+  onShown?: (child: Container) => void;
   /** whether culled children are left out of Pixi's transform pass */
   private readonly skips = canSkipPass();
 
@@ -175,6 +177,22 @@ export class ChunkCull {
       for (const m of chunk.members) this.setCulled(m, this.hides(shown, m));
     }
     this.dirty.clear();
+  }
+
+  /**
+   * `write` each child that is not culled. It may change only what moves no bounds, such as a tint:
+   * a child measured as it stands keeps counting as measured, so it is not measured for it again.
+   */
+  eachShown(write: (child: Container) => void) {
+    const kids = this.kids,
+      seen = this.seen;
+    for (let i = 0, k = 0; i < kids.length; i++, k += STRIDE) {
+      if (seen[k + CULL] !== SHOWN) continue;
+      const child = kids[i],
+        current = seen[k] === child._didContainerChangeTick;
+      write(child);
+      if (current) seen[k] = child._didContainerChangeTick;
+    }
   }
 
   /** Is `m`, filed in a chunk found `shown`, to be culled? */
@@ -334,13 +352,15 @@ export class ChunkCull {
       k = STRIDE * m.index,
       was = seen[k + CULL],
       left = !culled && was === LEFT;
+    const change = child.culled !== culled,
+      shows = !culled && (change || was !== SHOWN);
     if (m.slot) this.walk!.hidden[m.slot] = culled ? 1 : 0;
     seen[k + CULL] = culled ? was || CULLED : SHOWN;
-    const change = child.culled !== culled;
-    if (!change && !left) return;
+    if (!change && !left && !shows) return;
     const current = seen[k] === child._didContainerChangeTick;
     if (change) child.culled = culled;
     if (left) revive(child);
+    if (shows) this.onShown?.(child);
     if (current) seen[k] = child._didContainerChangeTick;
   }
 }
