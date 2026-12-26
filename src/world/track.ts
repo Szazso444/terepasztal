@@ -210,6 +210,20 @@ export const TRACK_ITEMS: TrackItem[] = [
   { kind: 'curve', cls: 'maglev' },
   { kind: 'switch', cls: 'maglev' },
   { kind: 'crossing', cls: 'maglev', cls2: 'maglev' },
+  // the guideway over a railway, on the level: one tile, straight across, the two never joined.
+  // The guideway is the first class, so what reads `cls` alone sees a beam line that never wears
+  { kind: 'crossing', cls: 'maglev', cls2: 'narrow' },
+  { kind: 'crossing', cls: 'maglev', cls2: 'branch' },
+  { kind: 'crossing', cls: 'maglev', cls2: 'main' },
+  { kind: 'crossing', cls: 'maglev', cls2: 'trunk' },
+  // the tube on its pylons, straight only: over every other line it is a crossing piece whose two
+  // levels never meet (`TrackGraph.overpass`). It crosses no tube
+  { kind: 'straight', cls: 'hyperloop' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'narrow' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'branch' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'main' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'trunk' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'maglev' },
 ];
 /**
  * The three-way switch of every line that has curves. Not in `TRACK_ITEMS` yet: that list feeds
@@ -316,10 +330,15 @@ export function makePiece(
   return p;
 }
 
-/** Ratio matrix from track.json, scaled by class and the global track cost scale. */
+/**
+ * Ratio matrix from track.json, scaled by class and the global track cost scale. A line with a
+ * matrix of its own (`lineCost`) pays in its goods.
+ */
 export function pieceCost(kind: TrackKind, cls: TrackClass = 'branch', cls2?: TrackClass): Cost {
-  const base = trackData.pieces[kind]?.cost ?? trackData.pieces.straight.cost;
   const top = cls2 && classCostMul(cls2) > classCostMul(cls) ? cls2 : cls;
+  const own = (trackData as { lineCost?: Partial<Record<TrackClass, Record<string, Cost>>> })
+    .lineCost?.[top]?.[kind];
+  const base = own ?? trackData.pieces[kind]?.cost ?? trackData.pieces.straight.cost;
   const mul = classCostMul(top) * rules.trackCostScale;
   const out: Cost = {};
   for (const [k, v] of Object.entries(base)) out[k] = Math.max(1, Math.round(v * mul));
@@ -489,6 +508,14 @@ export class TrackGraph {
   }
   inBounds(x: number, y: number) {
     return x >= 0 && y >= 0 && x < this.w && y < this.h;
+  }
+  /**
+   * Does the tube pass over another line on this tile? The two are on levels of their own: what
+   * runs on the one never meets what runs on the other.
+   */
+  overpass(x: number, y: number) {
+    const p = this.get(x, y);
+    return p?.kind === 'crossing' && p.cls === 'hyperloop';
   }
   /**
    * Place a piece with its anchor at (x,y). Multi-tile pieces write every member tile; the

@@ -1,10 +1,12 @@
 import { Dir } from '../engine/iso';
 import type { Cost } from '../data/content';
-import type { PlacementCheck } from '../sim/build';
+import type { Builder, LineCheck, LinePiece, PlacementCheck } from '../sim/build';
 import { STR } from '../strings';
 import type { RunTile } from './dragPath';
+import type { RoutePlan } from './routePlan';
 import {
   TRACK_ITEMS,
+  classesJoin,
   footprintOf,
   isSwitch,
   portClass,
@@ -89,7 +91,123 @@ export function crossingRefusal(cls: TrackClass, pick: Extract<CrossingPick, { o
   const name = (c: TrackClass) => STR.toolbar.trackClass[c] ?? c;
   if (pick.why === 'angle') return STR.build.crossAngle;
   if (pick.why === 'bridge') return STR.build.crossBridge;
+  if (cls === 'hyperloop' && pick.other === cls) return STR.build.tubeAcross;
   return STR.build.crossApart(name(cls), name(pick.other).toLowerCase());
+}
+
+/** A line with its crossings put in. `refused` and `crossing` go by the piece's index. */
+export interface CrossedLine {
+  pieces: LinePiece[];
+  /** pieces that meet another network's line where no crossing may go, and why */
+  refused: Map<number, string>;
+  /** pieces that are crossings the line runs over or through */
+  crossing: Set<number>;
+}
+
+/**
+ * A planned line with the crossing put in wherever one of its straights runs over a straight of
+ * another network; over a standing crossing of the same two lines it runs on through. A meeting
+ * with a line of its own network is left as it is, for the ordinary rules: a junction may be what
+ * is wanted there.
+ */
+export function crossLine(
+  track: RunWorld['track'],
+  line: readonly LinePiece[],
+  items: readonly TrackItem[] = TRACK_ITEMS,
+): CrossedLine {
+  const pieces = [...line],
+    refused = new Map<number, string>(),
+    crossing = new Set<number>();
+  for (const [i, p] of line.entries()) {
+    if (p.kind !== 'track') continue;
+    const { cls, kind } = p.item;
+    if (kind === 'curve') {
+      const other = footprintOf(p.x, p.y, kind, p.rot, cls).some((t) => {
+        const q = track.get(t.x, t.y);
+        return !!q && !classesJoin(cls, q.cls) && !classesJoin(cls, q.cls2 ?? q.cls);
+      });
+      if (other) refused.set(i, STR.build.crossCurve);
+      continue;
+    }
+    if (kind !== 'straight') continue;
+    const existing = track.get(p.x, p.y);
+    const pick = crossingFor(cls, p.rot, existing, items);
+    if (!existing || !pick) continue;
+    const other = pick.ok ? axisClass(existing, (p.rot + 1) % 2) : pick.other;
+    if (classesJoin(cls, other)) continue;
+    if (!pick.ok) {
+      refused.set(i, crossingRefusal(cls, pick));
+      continue;
+    }
+    // a standing crossing is run through along its own line only, never exchanged for another
+    if (existing.kind === 'crossing' && axisClass(existing, p.rot) !== cls) continue;
+    pieces[i] = { ...p, item: pick.item, rot: pick.rot, over: true };
+    crossing.add(i);
+  }
+  return { pieces, refused, crossing };
+}
+
+/**
+ * `crossLine` judged as a whole by the builder. A refusal at a crossing, or where one may not go,
+ * says which tile it is on.
+ */
+export function checkCrossed(
+  builder: Pick<Builder, 'track' | 'checkLine'>,
+  line: readonly LinePiece[],
+): CrossedLine & { check: LineCheck } {
+  const crossed = crossLine(builder.track, line);
+  const check = builder.checkLine(crossed.pieces);
+  const steps = check.steps.map((s, i) => {
+    const why = crossed.refused.get(i) ?? (crossed.crossing.has(i) && !s.ok ? s.reason : undefined);
+    if (!why) return s;
+    const { x, y } = crossed.pieces[i];
+    return { ...s, ok: false, cost: {}, reason: STR.build.atTile(why, x, y) };
+  });
+  const reason = check.at === undefined ? check.reason : steps[check.at].reason;
+  return { ...crossed, check: { ...check, steps, reason } };
+}
+
+/**
+ * Two clicks in one row or column with another network's line between them: the straight line
+ * that crosses it, with a bridge platform on each water tile, or null when no crossing comes into
+ * it and the route search is the one to ask. An end on track of the line's own network is where the
+ * line joins, so nothing is laid on it.
+ */
+export function crossingRoute(
+  builder: Builder,
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  cls: TrackClass,
+): RoutePlan | null {
+  if ((a.x !== b.x) === (a.y !== b.y)) return null;
+  const dx = Math.sign(b.x - a.x),
+    dy = Math.sign(b.y - a.y),
+    n = Math.abs(b.x - a.x + (b.y - a.y)),
+    rot = dx ? 1 : 0,
+    ahead = dx ? (dx > 0 ? Dir.E : Dir.W) : dy > 0 ? Dir.S : Dir.N,
+    back = ((ahead + 2) % 4) as Dir;
+  const path = Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + dx * i, y: a.y + dy * i }));
+  const line: LinePiece[] = [];
+  let bridges = 0;
+  for (const [i, t] of path.entries()) {
+    const q = i === 0 || i === n ? builder.track.get(t.x, t.y) : undefined;
+    if (q && (classesJoin(cls, q.cls) || classesJoin(cls, q.cls2 ?? q.cls))) {
+      // an end that does not open along the line cannot be joined by it
+      if (builder.track.opensTo(t.x, t.y, i === 0 ? ahead : back)) continue;
+      return null;
+    }
+    if (!builder.bridgeAt(t.x, t.y) && builder.routeGround(t.x, t.y, cls, rot) === 'water') {
+      const defId = builder.routeBridge(t.x, t.y);
+      if (defId) {
+        line.push({ kind: 'platform', ...t, defId });
+        bridges++;
+      }
+    }
+    line.push({ kind: 'track', ...t, item: { kind: 'straight', cls }, rot });
+  }
+  const { pieces, check, crossing, refused } = checkCrossed(builder, line);
+  if (!crossing.size && !refused.size) return null;
+  return { path, pieces, check, bridges, tunnels: [] };
 }
 
 /** One tile of a dragged run as its release would lay it. */

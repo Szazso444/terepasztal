@@ -50,7 +50,7 @@ export type CargoClass = 'liquid' | 'mineral' | 'bulk' | 'people';
 export type LocoType = 'steam' | 'diesel' | 'electric';
 export type VehicleSize = 'tiny' | 'small' | 'medium' | 'large';
 /** Track gauge: narrow stock runs on narrow track only, regular stock never does. */
-export type Gauge = 'regular' | 'narrow' | 'maglev';
+export type Gauge = 'regular' | 'narrow' | 'maglev' | 'hyperloop';
 /**
  * Train class: the smallest track line a vehicle runs on (specs/track-classes.md). Corvette on
  * Narrow Gauge; Frigate, Destroyer and Cruiser on Branch, Main and Trunk Line and every bigger one
@@ -145,6 +145,11 @@ export interface LocoDef extends RenderedModelFields {
   waterPerTile?: number;
   /** electric only: power units per tile */
   powerPerTile?: number;
+  /**
+   * an atomic engine (`src/sim/atomic.ts`): fuel rods it uses a week, in place of the wire and
+   * of any tank
+   */
+  rodsPerWeek?: number;
   starter?: boolean;
   /**
    * Withdrawn from the game: neither the starter kit nor the workshop hands out a new one. The
@@ -176,6 +181,13 @@ export interface LocoDef extends RenderedModelFields {
   controlClass?: string;
   /** electric: which supply it can draw from */
   collector?: Collector;
+  /**
+   * its own ceiling of acceleration and its own braking, tiles per second per second, and how many
+   * times a station's loading rate its train loads and unloads at (missing: those of every train)
+   */
+  accel?: number;
+  brake?: number;
+  loadMul?: number;
   /** fitted with in-cab signalling equipment (runs at in-cab headway where the level has it) */
   inCab?: boolean;
   /**
@@ -199,6 +211,8 @@ export interface WagonDef extends RenderedModelFields {
   paint: string;
   /** which cargo class the wagon carries; `accepts` is derived from it at load */
   carries: CargoClass;
+  /** of its class, the only cargo it takes (missing: all of the class) */
+  only?: string[];
   accepts?: string[];
   capacity: number;
   weight: number;
@@ -1265,7 +1279,7 @@ const CHECKS: Record<ContentKey, Check> = {
         out.push(`locomotive ${l.id}: needs fuelCap and fuelPerTile`);
       if (l.type === 'steam' && !(l.waterCap && l.waterPerTile))
         out.push(`locomotive ${l.id}: needs waterCap and waterPerTile`);
-      if (l.type === 'electric' && !l.powerPerTile)
+      if (l.type === 'electric' && !l.powerPerTile && !l.rodsPerWeek)
         out.push(`locomotive ${l.id}: needs powerPerTile`);
       checkLength(l, 'locomotive', out);
     }
@@ -2026,7 +2040,9 @@ function finalize(b: ContentBundle): ContentBundle {
     locoFitJson as unknown as Record<string, LocoFit>,
   );
   for (const w of b.wagons)
-    w.accepts = b.cargo.filter((c) => c.class === w.carries).map((c) => c.id);
+    w.accepts = b.cargo
+      .filter((c) => c.class === w.carries && (!w.only || w.only.includes(c.id)))
+      .map((c) => c.id);
   return b;
 }
 

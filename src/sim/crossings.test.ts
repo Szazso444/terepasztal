@@ -332,10 +332,12 @@ describe('CrossingWatch with plain trains', () => {
   it('counts on the hardest pull its units could give once they may, whatever pulls now', () => {
     const modes: readonly LocoMode[] = ['leading', 'multiple', 'doubleHeaded', 'standby'];
     const tanks = content.wagons.filter((w) => w.body === 'tank');
+    // a pod's tube passes over the road: it never meets a level crossing, and pulls harder
+    const grounded = content.locomotives.filter((l) => l.gauge !== 'hyperloop');
     forAll(
       (rng) => ({
         locos: Array.from({ length: rng.int(1, 4) }, (_, i) => ({
-          def: rng.pick(content.locomotives),
+          def: rng.pick(grounded),
           level: rng.int(0, 3),
           mode: i === 0 ? ('leading' as const) : rng.pick(modes.slice(1)),
           engaged: rng.chance(0.5),

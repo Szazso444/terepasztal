@@ -110,6 +110,26 @@
     "weight": 0.3
   },
   {
+    "id": "uranium",
+    "name": "Uranium",
+    "class": "mineral",
+    "basic": false,
+    "tier": 3,
+    "price": 80,
+    "color": "cargoOre",
+    "weight": 2.2
+  },
+  {
+    "id": "fuel_rod",
+    "name": "Fuel Rods",
+    "class": "bulk",
+    "basic": false,
+    "tier": 3,
+    "price": 620,
+    "color": "cargoSteel",
+    "weight": 1.2
+  },
+  {
     "id": "plastics",
     "name": "Plastics",
     "class": "bulk",

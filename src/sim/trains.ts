@@ -13,7 +13,9 @@ import {
   trainClassOf,
   type ConsistAccess,
 } from './compat';
+import { drawsWire, isAtomic, ROD } from './atomic';
 import { collectorCeiling, type SupplyKind } from './catenary';
+import { tubeLive } from './tube';
 import { BRIDGE_SLOW_FACTOR, slowsOnBridge } from './bridges';
 import type { Signals } from './signals';
 import { Terrain, terrainAt, type GameMap } from '../world/tiles';
@@ -24,7 +26,7 @@ import type { Builder } from './build';
 import type { Station } from './stations';
 import { cargoDef, cargoClass, cargoName } from './cargo';
 import { content } from '../data/content';
-import { rules, daySeconds, weekSeconds, tankCap, withTankCaps } from './rules';
+import { DEFAULT_RULES, rules, daySeconds, weekSeconds, tankCap, withTankCaps } from './rules';
 import { stateOf } from './wear';
 import { findRefugePath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
@@ -144,8 +146,9 @@ export function consistPhysics(
     mass += w.def.weight + (w.cargo ? w.amount * cargoDef(w.cargo).weight : 0);
     vMax = Math.min(vMax, w.def.vmax ?? PHYS.wagonVmax);
   }
+  const ceiling = leader?.accel ?? PHYS.maxAccel;
   const acceleration =
-    effort > 0 ? Math.min(PHYS.maxAccel, Math.max(0.05, effort / Math.max(1, mass))) : 0;
+    effort > 0 ? Math.min(ceiling, Math.max(0.05, effort / Math.max(1, mass))) : 0;
   return {
     effort,
     mass,
@@ -337,13 +340,15 @@ export interface PathTiles {
   w: number;
   /** tile key of every run */
   keys: Int32Array;
+  /** the key the train on the path holds a tile by (`Train.tileKey`) */
+  key: (x: number, y: number, w: number) => number;
 }
 
 /** The run each list `pathAhead` built starts at, in the grouping it came from. */
 const AHEAD_RUNS = new WeakMap<readonly AheadTile[], { tiles: PathTiles; from: number }>();
 
 /**
- * For a list `Train.pathAhead()` returned whole: the tile keys (`y * w + x`) of its path's tiles,
+ * For a list `Train.pathAhead()` returned whole: the tile keys (`Train.tileKey`) of its path's tiles,
  * `list[i]` standing on `keys[from + i]`, and the grouping they belong to (the same object for as
  * long as the train runs that path). Null for any other list.
  */
@@ -356,7 +361,7 @@ export function aheadRun(
   const tiles = run.tiles;
   if (tiles.w !== w) {
     tiles.w = w;
-    tiles.keys = Int32Array.from(tiles.tiles, (t) => t.y * w + t.x);
+    tiles.keys = Int32Array.from(tiles.tiles, (t) => tiles.key(t.x, t.y, w));
   }
   return { keys: tiles.keys, from: run.from, tiles };
 }
@@ -518,6 +523,8 @@ export const FAMINE_SPEED_MUL = 0.7;
 export const MAX_DWELL = 40;
 /** longest a train waits for full wagons */
 export const MAX_DWELL_FULL = 240;
+/** A pod waits for full cars no longer than this: it is there to be quick. */
+export const MAX_DWELL_POD = 20;
 
 /** Per-tick services the simulation hands to every train. */
 export interface TickCtx {
@@ -538,6 +545,8 @@ export interface TickCtx {
   powered: (x: number, y: number) => boolean;
   /** electrification kind on a tile (null: bare rails) */
   supplyAt: (x: number, y: number) => SupplyKind | null;
+  /** does the power poles' grid reach the tile? (missing: `powered`) */
+  onGrid?: (x: number, y: number) => boolean;
   /** share of its draw a substation can deliver to trains under it (1 = all) */
   gridFactor: (x: number, y: number) => number;
   /** a train reports what it draws, units per second */
@@ -579,7 +588,7 @@ export interface TickCtx {
   /** is a tile occupied by any train other than `self`? */
   occupied: (x: number, y: number, self: number) => boolean;
   /** ids of the trains standing on a tile */
-  occupants: (x: number, y: number) => number[];
+  occupants: (x: number, y: number, self?: number) => readonly number[];
   now: number;
   /** weather / season speed multiplier */
   speedFactor: number;
@@ -1437,6 +1446,10 @@ export class Train {
     return this.physics.mass;
   }
   /** Tiles/s² the pulling engines give the whole consist. */
+  /** How hard it brakes, tiles per second per second: the leading engine's own, else every train's. */
+  private get decel() {
+    return this.locos[0]?.def.brake ?? DECEL;
+  }
   get acceleration() {
     return this.physics.acceleration;
   }
@@ -1454,7 +1467,9 @@ export class Train {
   cartMatched(w: WagonSlot) {
     const svc = w.def.service;
     if (!svc) return true;
-    return this.locos.some((l) => l.def.type === serviceLocoType(svc));
+    const type = serviceLocoType(svc);
+    // a battery cart has nothing to give an engine that draws no current from outside
+    return this.locos.some((l) => l.def.type === type && (type !== 'electric' || drawsWire(l.def)));
   }
   /** Capacity of the refuelling carts of a kind with a matching engine aboard. */
   private cartCap(kind: 'coal' | 'fuel' | 'battery') {
@@ -1554,7 +1569,7 @@ export class Train {
   }
   /** Distance (tiles) the train needs to stop from its current speed. */
   get stopDistance() {
-    return (this.speed * this.speed) / (2 * DECEL);
+    return (this.speed * this.speed) / (2 * this.decel);
   }
   /** Train class: its biggest vehicle's (null for an empty consist). */
   get trainClass(): TrainClass | null {
@@ -1628,7 +1643,34 @@ export class Train {
     }
     return out;
   }
-  /** Tile keys under the consist. Shared until the train moves: read only. */
+  /** The longest this train waits for full wagons where its stop sets no limit, in seconds. */
+  get fullWait() {
+    return this.pod ? MAX_DWELL_POD : MAX_DWELL_FULL;
+  }
+  /** A pod of the tube: it runs over what it crosses. */
+  get pod() {
+    return this.locos[0]?.def.gauge === 'hyperloop';
+  }
+  /** the track a pod runs on, for `tileKey`, and its version when the kept keys were made */
+  private graph: TrackGraph | null = null;
+  private graphVersion = -1;
+  /** Tell a pod which track it stands on, so that its keys know the overpasses. */
+  layOn(track: TrackGraph) {
+    if (!this.pod || (this.graph === track && this.graphVersion === track.version)) return;
+    this.graph = track;
+    this.graphVersion = track.version;
+    this.occupiedKept = null;
+    if (this.tilesOfPath) this.tilesOfPath.w = -1;
+  }
+  /**
+   * The key this train holds tile (x, y) by, `y * w + x` but for a pod over an overpass: there it
+   * is on a level of its own (`y` past the map), and meets nothing on the line below.
+   */
+  tileKey(x: number, y: number, w: number): number {
+    const key = y * w + x;
+    return this.graph && this.pod && this.graph.overpass(x, y) ? key + w * this.graph.h : key;
+  }
+  /** Tile keys (`tileKey`) under the consist. Shared until the train moves: read only. */
   occupancyKeys(w: number): readonly number[] {
     const trail = this.trail;
     const n = trail.length;
@@ -1650,11 +1692,11 @@ export class Train {
       const p = OCCUPANCY_POINT;
       for (let s = 0; s <= len + 1e-6; s += 0.5) {
         this.sampleTrailInto(total - Math.min(s, len), p);
-        const k = Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5);
+        const k = this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w);
         if (!keys.includes(k)) keys.push(k);
       }
       this.sampleTrailInto(total - len, p);
-      const k = Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5);
+      const k = this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w);
       if (!keys.includes(k)) keys.push(k);
     }
     this.occupiedKept = {
@@ -1742,7 +1784,41 @@ export class Train {
     return this.oilCap > 0;
   }
   get hasElectric() {
-    return this.locos.some((l) => l.def.type === 'electric');
+    return this.locos.some((l) => drawsWire(l.def));
+  }
+  // ------------------------------------------------------------ fuel rods
+  /** whether the last draw found rods (not saved: the next tick draws again) */
+  private rodsIn = true;
+  /** An atomic engine of the consist stands for want of fuel rods. */
+  get outOfRods() {
+    return !this.rodsIn && this.locos.some((l) => isAtomic(l.def));
+  }
+  /**
+   * The store the rods come from: the home depot's and what it draws on. A train with no depot
+   * (a map built without one) takes them from the store the player looks at.
+   */
+  private rodStore(ctx: TickCtx): ResourceStore | null {
+    const stores = ctx.stores;
+    const depot = this.depotId === null ? undefined : ctx.builder.stationById(this.depotId);
+    return stores.drawsFrom((depot && stores.dockOf(depot)) || stores.selected);
+  }
+  /**
+   * Every atomic engine of the train uses its rods evenly over the week, pulling or standing. With
+   * none left it has no power until some arrive.
+   */
+  private burnRods(gdt: number, ctx: TickCtx) {
+    let perWeek = 0;
+    for (const l of this.locos) perWeek += l.def.rodsPerWeek ?? 0;
+    // `rodsPerWeek` is what a Normal game uses: the fuel rule scales it from there
+    const mul = rules.runningCostMul / DEFAULT_RULES.runningCostMul;
+    const want = (perWeek * mul * gdt) / weekSeconds();
+    if (want <= 0) {
+      if (gdt > 0) this.rodsIn = true;
+      return;
+    }
+    const got = this.rodStore(ctx)?.take(ROD, want) ?? 0;
+    this.rodsIn = got > want / 2;
+    if (got > 0) bump(this.trip.fuel, ROD, got);
   }
   /** Lowest tank as a fraction of its capacity (1 for pure electric). */
   get tankFraction() {
@@ -1811,14 +1887,24 @@ export class Train {
    */
   wireCeiling(ctx: TickCtx): number | null {
     const head = this.headTile;
+    // the tube carries its own current while a Tube Terminal on its line is on the grid
+    if (this.pod)
+      return head &&
+        tubeLive(ctx.track, ctx.builder.stations, head.x, head.y, ctx.onGrid ?? ctx.powered)
+        ? Infinity
+        : null;
     // a guideway is its own supply: no wire to hang, no ceiling
-    if (head && ctx.track.get(head.x, head.y)?.cls === 'maglev') return Infinity;
+    // (under the tube the guideway is the second line of a crossing)
+    if (this.locoDef.gauge === 'maglev' && head) {
+      const piece = ctx.track.get(head.x, head.y);
+      if (piece?.cls === 'maglev' || piece?.cls2 === 'maglev') return Infinity;
+    }
     if (!head || !ctx.powered(head.x, head.y)) return null;
     const kind = ctx.supplyAt(head.x, head.y);
     if (!kind) return null;
     let best: number | null = null;
     for (const l of this.locos) {
-      if (l.def.type !== 'electric') continue;
+      if (!drawsWire(l.def)) continue;
       const c = collectorCeiling(l.def.collector, kind);
       if (c !== null && (best === null || c > best)) best = c;
     }
@@ -1850,11 +1936,18 @@ export class Train {
   }
   /** Does the unit have what it burns: fuel and water, oil, or the wire or a charged battery? */
   private hasPowerFor(l: LocoSlot, wired: boolean) {
+    if (isAtomic(l.def)) return this.rodsIn;
     return l.def.type === 'steam'
       ? this.coal > 1e-6 && this.water > 1e-6
       : l.def.type === 'diesel'
         ? this.oil > 1e-6
         : wired || this.battery > 1e-6;
+  }
+  /** What a train without current says: a pod's tube may be dead, else the grid is. */
+  private powerNote(ctx: TickCtx): string {
+    return this.pod && this.wireCeiling(ctx) === null
+      ? ENGLISH.trainNote.noTubePower
+      : ENGLISH.trainNote.noPower;
   }
   /** Why the train cannot move right now, or null. */
   fuelProblem(ctx: TickCtx, step: number): 'noFuel' | 'noPower' | null {
@@ -1862,7 +1955,7 @@ export class Train {
     if (this.eco) step *= ECO_MUL;
     let engaged = false;
     for (const l of this.locos) engaged ||= l.engaged;
-    if (!engaged) return this.locoDef.type === 'electric' ? 'noPower' : 'noFuel';
+    if (!engaged) return drawsWire(this.locoDef) ? 'noPower' : 'noFuel';
     if (this.coalRate > 0 && this.coal < this.coalRate * step) return 'noFuel';
     if (this.waterRate > 0 && this.water < this.waterRate * step) return 'noFuel';
     if (this.oilRate > 0 && this.oil < this.oilRate * step) return 'noFuel';
@@ -2068,6 +2161,7 @@ export class Train {
    * behind it winds (`trackBehind`).
    */
   spawnAt(track: TrackGraph, x: number, y: number, entry: Dir) {
+    this.layOn(track);
     const piece = track.get(x, y);
     if (!piece) return false;
     const exits = track.exits(x, y, entry);
@@ -2464,7 +2558,8 @@ export class Train {
       const last = s === path.length - 1;
       const upto = last ? Math.floor(pts.length / 2) + 1 : pts.length;
       let factor = curveFactor(geom.radius, trackData.curveSpeed);
-      if (seg.x !== undefined) {
+      // a pod runs in its tube, over the water and the hill
+      if (seg.x !== undefined && !this.pod) {
         const t = terrainAt(map, seg.x, seg.y);
         if (t === Terrain.Water && !track.get(seg.x, seg.y)?.bridgeCapacity)
           factor = Math.min(factor, trackData.bridgeSpeed);
@@ -2576,6 +2671,7 @@ export class Train {
       run,
       w: -1,
       keys: new Int32Array(0),
+      key: (x, y, w) => this.tileKey(x, y, w),
     };
     this.tilesOfPath = built;
     return built;
@@ -2702,6 +2798,7 @@ export class Train {
   // ------------------------------------------------------------ tick
   /** Advance by in-game seconds. */
   tick(gdt: number, ctx: TickCtx) {
+    this.layOn(ctx.track);
     if (!ctx.framed) this.capturePoses();
     // the fleet's traffic control resumes every loaded train before any of them ticks; a train
     // ticked on its own does it here
@@ -2711,6 +2808,7 @@ export class Train {
     this.stateTime += gdt;
     // the crew eats wherever the train is: it pays at the next store it fills up at
     this.owed.food += (this.dailyFood * gdt) / daySeconds();
+    this.burnRods(gdt, ctx);
     this.refreshModes(ctx);
     if (this.resumePending) {
       // the contract closed under way or with no route to it: head for the program's next stop
@@ -2812,6 +2910,7 @@ export class Train {
           this.stateTime = 0;
           if (this.state === 'overweight' && this.weight > this.power) break;
           if (this.state !== 'overweight' && this.fuelProblem(ctx, 0.05)) break;
+          if (this.lastMessage === ENGLISH.trainNote.noRods) this.lastMessage = '';
           // it gave its job up when it stopped: it looks again
           if (this.goingToWork && !this.maint && !this.parkAt) this.nextWork(ctx);
           else if (this.path) this.setState('moving');
@@ -3071,7 +3170,7 @@ export class Train {
     return {
       pos: p ?? undefined,
       trainId: this.id,
-      variant: tractionOf(this.locoDef.type, this.locoDef.gauge === 'maglev'),
+      variant: tractionOf(this.locoDef.type, this.locoDef.gauge === 'maglev' || this.pod),
       mode,
       // a departure toot comes after anything the train says as it leaves a stop
       delay: mode === 'depart' ? 0.6 : undefined,
@@ -3242,18 +3341,18 @@ export class Train {
       // must be allowed to separate)
       const own = new Set<number>();
       for (const p of this.poses)
-        own.add(Math.floor(p.y + 0.5) * ctx.track.w + Math.floor(p.x + 0.5));
+        own.add(this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), ctx.track.w));
       for (let i = this.firstPointFrom(from); i < this.pathPts.length; i++) {
         const arc = this.pathCum[i];
         if (arc > to) break;
         const p = this.pathPts[i];
-        if (own.has(p.seg.y * ctx.track.w + p.seg.x)) continue;
+        if (own.has(this.tileKey(p.seg.x, p.seg.y, ctx.track.w))) continue;
         if (
           ctx.occupied(p.seg.x, p.seg.y, this.id) ||
           ctx.tokenBlocked(p.seg.x, p.seg.y, this.id)
         ) {
           blockDist = Math.max(0, arc - this.pathPos - gap);
-          blocker = ctx.occupants(p.seg.x, p.seg.y).find((id) => id !== this.id) ?? null;
+          blocker = ctx.occupants(p.seg.x, p.seg.y, this.id).find((id) => id !== this.id) ?? null;
           break;
         }
       }
@@ -3295,7 +3394,7 @@ export class Train {
           const theirs = ctx.trainPath(other);
           const head = this.headTile;
           // they are heading into us when our head tile is on their path too
-          if (head && theirs.has(head.y * ctx.track.w + head.x)) oncoming = other;
+          if (head && theirs.has(this.tileKey(head.x, head.y, ctx.track.w))) oncoming = other;
           break;
         }
       }
@@ -3366,21 +3465,24 @@ export class Train {
     this.freeSpeed = vmax;
     let cap = vmax;
     // electric traction: the wire's ceiling for the collectors, and the substation's share
-    const electricPulling = this.locos.some((l) => l.engaged && l.def.type === 'electric');
+    const electricPulling = this.locos.some((l) => l.engaged && drawsWire(l.def));
     if (electricPulling) {
       const ceil = this.wireCeiling(ctx);
       if (ceil !== null) cap = Math.min(cap, ceil);
-      if (headT) cap *= ctx.gridFactor(headT.x, headT.y);
+      if (headT && !this.pod) cap *= ctx.gridFactor(headT.x, headT.y);
     }
     // Brake on the approach as well as under the span; a one-tile bridge is still a speed limit.
     for (const s of this.pathAhead()) {
       const d = s.arc - this.pathPos;
       if (d < 0) continue;
-      if (d > 2 + (this.speed * this.speed) / (2 * DECEL)) break;
+      if (d > 2 + (this.speed * this.speed) / (2 * this.decel)) break;
       const limit = ctx.track.get(s.x, s.y)?.bridgeCapacity;
       if (limit && slowsOnBridge(this.mass, limit)) {
         const crossing = (vmax / bridgeFactor) * BRIDGE_SLOW_FACTOR;
-        cap = Math.min(cap, Math.sqrt(crossing * crossing + 2 * DECEL * Math.max(0, d - 0.25)));
+        cap = Math.min(
+          cap,
+          Math.sqrt(crossing * crossing + 2 * this.decel * Math.max(0, d - 0.25)),
+        );
       }
     }
     // line speed: some lines cap top speed, braking ahead of a lower cap
@@ -3393,8 +3495,8 @@ export class Train {
         limit = Math.min(limit, this.maxSpeed * rules.trackDegradedSpeed);
       if (limit === Infinity) continue;
       const d = s.arc - this.pathPos;
-      if (d > 2 + (this.speed * this.speed) / (2 * DECEL)) break;
-      cap = Math.min(cap, approachCap(limit, d, DECEL));
+      if (d > 2 + (this.speed * this.speed) / (2 * this.decel)) break;
+      cap = Math.min(cap, approachCap(limit, d, this.decel));
     }
     // on failed track it crawls until its last vehicle is off
     const failed = ctx.builder.wear.unusable;
@@ -3403,14 +3505,17 @@ export class Train {
     if (cautionArc !== null)
       cap = Math.min(
         cap,
-        Math.max(0.25, Math.sqrt(2 * DECEL * Math.max(0, cautionArc - HOLD_GAP - this.pathPos))),
+        Math.max(
+          0.25,
+          Math.sqrt(2 * this.decel * Math.max(0, cautionArc - HOLD_GAP - this.pathPos)),
+        ),
       );
-    const vStop = Math.sqrt(2 * DECEL * Math.max(0, Math.min(remaining, blockDist)));
+    const vStop = Math.sqrt(2 * this.decel * Math.max(0, Math.min(remaining, blockDist)));
     const target = Math.min(cap, vStop);
     const prevSpeed = this.speed;
     const accelerating = target > this.speed;
     if (target > this.speed) this.speed = Math.min(target, this.speed + this.acceleration * gdt);
-    else this.speed = Math.max(target, this.speed - DECEL * gdt * 1.5);
+    else this.speed = Math.max(target, this.speed - this.decel * gdt * 1.5);
     if (bridgeFactor < 1) this.speed = Math.min(this.speed, cap);
     const braking = this.speed < prevSpeed - 1e-6;
     const travel = Math.min(
@@ -3425,8 +3530,11 @@ export class Train {
     if (step > 0 && problem) {
       this.speed = 0;
       this.setState(problem);
-      this.lastMessage =
-        problem === 'noFuel' ? ENGLISH.trainNote.ranDry : ENGLISH.trainNote.noPower;
+      this.lastMessage = this.outOfRods
+        ? ENGLISH.trainNote.noRods
+        : problem === 'noFuel'
+          ? ENGLISH.trainNote.ranDry
+          : this.powerNote(ctx);
       return;
     }
     const from = this.pathPos;
@@ -3437,8 +3545,11 @@ export class Train {
       if (problem) {
         this.speed = 0;
         this.setState(problem);
-        this.lastMessage =
-          problem === 'noFuel' ? ENGLISH.trainNote.outOfFuel : ENGLISH.trainNote.noPower;
+        this.lastMessage = this.outOfRods
+          ? ENGLISH.trainNote.noRods
+          : problem === 'noFuel'
+            ? ENGLISH.trainNote.outOfFuel
+            : this.powerNote(ctx);
         return;
       }
       const burn = step * ecoMul;
@@ -3469,7 +3580,8 @@ export class Train {
           // on the wire: the grid feeds the motors and tops the battery carts up
           const grid = ctx.stores.grid;
           const got = grid.take('power', need);
-          ctx.gridDraw(headT.x, headT.y, need / Math.max(1e-6, gdt));
+          // the tube is fed at its terminals, not through a substation
+          if (!this.pod) ctx.gridDraw(headT.x, headT.y, need / Math.max(1e-6, gdt));
           if (braking) grid.add('power', 0.3 * this.powerRate * step);
           if (got < need) this.battery = Math.max(0, this.battery - (need - got));
           if (this.batteryCap > 0 && this.battery < this.batteryCap - 1e-6) {
@@ -3687,7 +3799,8 @@ export class Train {
     let busy = false;
     // in passenger units: Loading Cranes moves freight `cranes` times as fast, out of the same time
     const cranes = hasResearch('loading_cranes') ? 2 : 1;
-    let budget = st.loadRate * st.loadBoost * rules.loadRateMul * researchMul('track') * gdt;
+    const own = this.locos[0]?.def.loadMul ?? 1;
+    let budget = st.loadRate * st.loadBoost * rules.loadRateMul * researchMul('track') * own * gdt;
     // the job it came in with: a delivery below may finish it and start the next one
     const working = this.job;
     const fareTiles = hasResearch('distance_fares') ? 20 : 40;
@@ -3866,9 +3979,9 @@ export class Train {
       ? produced.some((c) => st.stored(c) >= 1)
       : produced.some((c) => st.stored(c) >= 1 || st.productionPerWeek > 0);
     const waitFull = stop.load !== 'none' && stop.waitFull && canFill && canLoadAny && !this.eco;
-    if (waitFull && !allFull && this.stateTime < MAX_DWELL_FULL) busy = true;
+    if (waitFull && !allFull && this.stateTime < this.fullWait) busy = true;
     const maxDwell =
-      stop.maxDwell && stop.maxDwell > 0 ? stop.maxDwell : waitFull ? MAX_DWELL_FULL : MAX_DWELL;
+      stop.maxDwell && stop.maxDwell > 0 ? stop.maxDwell : waitFull ? this.fullWait : MAX_DWELL;
     const minDwell = Math.max(MIN_DWELL, stop.minDwell ?? 0);
     // the first round of a train just sent out: what it has goes, so that something arrives soon
     const firstDue =
@@ -4100,7 +4213,7 @@ export class Train {
     const w = ctx.track.w;
     const standing = through
       ? (x: number, y: number) =>
-          ctx.occupants(x, y).some((id) => id !== this.id && !through.has(id))
+          ctx.occupants(x, y, this.id).some((id) => id !== this.id && !through.has(id))
       : (x: number, y: number) => ctx.occupied(x, y, this.id);
     const avoid = (x: number, y: number) => {
       if (standing(x, y) || ctx.recoveryOwner(x, y, this.id) !== null) return true;
@@ -4247,15 +4360,16 @@ export class Train {
 
   /** The tile keys `pathTileKeys` holds, in its order, each handed to `visit` (repeats included). */
   private visitPathTiles(w: number, ahead: number, visit: (key: number) => void) {
-    for (const p of this.poses) visit(Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5));
+    for (const p of this.poses)
+      visit(this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w));
     if ((this.state === 'yielding' || this.state === 'idle') && this.wantTiles)
-      for (const s of this.wantTiles) visit(s.y * w + s.x);
-    for (const s of this.shunt ?? []) visit(s.y * w + s.x);
+      for (const s of this.wantTiles) visit(this.tileKey(s.x, s.y, w));
+    for (const s of this.shunt ?? []) visit(this.tileKey(s.x, s.y, w));
     if (this.path)
       for (let i = this.firstPointFrom(this.pathPos - 0.5); i < this.pathPts.length; i++) {
         if (this.pathCum[i] > this.pathPos + ahead) break;
         const s = this.pathPts[i].seg;
-        visit(s.y * w + s.x);
+        visit(this.tileKey(s.x, s.y, w));
       }
   }
 
@@ -4611,6 +4725,8 @@ export class Train {
     }
     // placing the consist stopped it: the speed it had comes after
     t.state = j.state;
+    // an engine with no tank that was saved out of fuel stands for want of rods
+    t.rodsIn = !(j.state === 'noFuel' && !t.hasSteam && !t.hasDiesel);
     t.stateTime = j.stateTime;
     t.speed = j.speed;
     t.holding = j.holding;

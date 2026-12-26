@@ -605,15 +605,18 @@ export class Station {
     this.storage.set(cargo, this.stored(cargo) + n);
     return n;
   }
+  /** long-distance travellers of the tube (`boostTravellers` in tube.ts); not saved */
+  travellerMul = 1;
   /** nearby-resource multiplier, set when placed and after terrain edits */
   terrainFactor = 1;
   /**
    * Units made a week at this level, under the rules and on this ground, a passenger station's
-   * capped by the people around it; none while it is closed.
+   * with its travellers and capped by the people around it; none while it is closed.
    */
   get productionPerWeek() {
     if (this.closed) return 0;
-    const rate = weeklyOutput(this.level, this.terrainFactor, rules, this.def.id);
+    const rate =
+      weeklyOutput(this.level, this.terrainFactor, rules, this.def.id) * this.travellerMul;
     return this.def.id === 'station' ? Math.min(rate, this.passengerPopulation * 0.4) : rate;
   }
   /** Picture of the level (`spriteByLevel`): levels above the highest picture repeat it. */

@@ -213,6 +213,16 @@ describe('waits on an automatic route', () => {
       expect(total(n)).toBeLessThanOrEqual(quick + 1e-6);
     }
   });
+
+  it('are never longer than the train ever waits by itself', () => {
+    const stops = [1, 2, 3].map((id) => ({ ...defaultStop(id), waitFull: true }));
+    for (const s of [...quickStops(stops, 20), ...pacedStops(stops, 20)]) {
+      expect(s.maxDwell).toBeLessThanOrEqual(20);
+      expect(s.firstDwell).toBeLessThanOrEqual(20);
+    }
+    // a limit the player set stands
+    expect(quickStops([{ ...stops[0], maxDwell: 90 }], 20)[0].maxDwell).toBe(90);
+  });
 });
 
 describe('a player with full lines', () => {

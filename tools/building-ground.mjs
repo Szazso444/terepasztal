@@ -174,12 +174,17 @@ export function shippedFrames(group = GROUP, root = '.') {
   const png = join(root, 'public/assets', `${group}.png`);
   if (!existsSync(json) || !existsSync(png)) return { frames: new Map(), partial: true };
   const atlas = JSON.parse(readFileSync(json, 'utf8'));
-  const sheet = PNG.sync.read(readFileSync(png));
   const frames = new Map();
-  for (const [key, f] of Object.entries(atlas.frames)) {
-    const out = new PNG({ width: f.w, height: f.h });
-    PNG.bitblt(sheet, out, f.x, f.y, f.w, f.h, 0, 0);
-    frames.set(key, frameOf(key, f, atlas.resolution ?? 1, 'illustrated', out.data));
+  // the file's further pages (`pages`, src/engine/atlas.ts) lie over it, as the game lays them
+  for (let n = 1; n <= (atlas.pages ?? 1); n++) {
+    const file = join(root, 'public/assets', n > 1 ? `${group}-${n}` : group);
+    const page = n > 1 ? JSON.parse(readFileSync(`${file}.json`, 'utf8')) : atlas;
+    const sheet = PNG.sync.read(readFileSync(`${file}.png`));
+    for (const [key, f] of Object.entries(page.frames)) {
+      const out = new PNG({ width: f.w, height: f.h });
+      PNG.bitblt(sheet, out, f.x, f.y, f.w, f.h, 0, 0);
+      frames.set(key, frameOf(key, f, page.resolution ?? 1, 'illustrated', out.data));
+    }
   }
   return { frames, partial: atlas.partial === true };
 }
@@ -196,7 +201,7 @@ export function atlasFrames(generate, root = '.') {
 
 /** `structures/` frames that are not buildings: bridges, track overlays, signals, markers. */
 const NOT_BUILDINGS =
-  /^(bridge_|span_|landspan_|narrowspan_|landpad_|depot_maglev_|supply_|semaphore_|signal|power_line(_tall|_corner)?(_(x|y|xy|yx))?$|pylon(_(far_)?[xy]|_tap_\d)?$|mast(_\d+|_post|_end_\d+)?$|takeoff(_(x|y|xy|yx))?$|stay_anchor$|shed_anchor_[xy]$|service_bracket$|lv_insulators$|plant_bracket_(small_)?[xy]$|windmill_sails$|warn$|alert$|note$)/;
+  /^(bridge_|span_|landspan_|narrowspan_|landpad_|depot_maglev_|tube_terminal_|supply_|semaphore_|signal|power_line(_tall|_corner)?(_(x|y|xy|yx))?$|pylon(_(far_)?[xy]|_tap_\d)?$|mast(_\d+|_post|_end_\d+)?$|takeoff(_(x|y|xy|yx))?$|stay_anchor$|shed_anchor_[xy]$|service_bracket$|lv_insulators$|plant_bracket_(small_)?[xy]$|windmill_sails$|warn$|alert$|note$)/;
 
 /**
  * Every place def that has a picture, with the name its frames carry: a station by `art`, a works

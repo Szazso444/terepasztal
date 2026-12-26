@@ -292,6 +292,38 @@ function wire(): PixelBuf {
   b.outline(PAL.outline, 220);
   return b;
 }
+/** Uranium: an ore lump in the acid green nothing else in the store has. */
+function uranium(): PixelBuf {
+  return oreLump(
+    [
+      [142, 192, 44],
+      [190, 230, 70],
+      [82, 118, 30],
+    ],
+    [232, 250, 150],
+    17,
+  );
+}
+/** Fuel rods: three steel tubes with green ends, held by a dark clamp. */
+function fuelRod(): PixelBuf {
+  const b = new PixelBuf(S, S);
+  const steel = PAL.cargoSteel;
+  for (const [x, y] of [
+    [2, 2],
+    [10, 2],
+    [6, 3],
+  ]) {
+    b.rect(x, y, 4, 12, steel);
+    b.rect(x, y, 1, 12, shade(steel, 1.3));
+    b.rect(x + 3, y, 1, 12, shade(steel, 0.7));
+    b.rect(x, y, 4, 4, [174, 218, 56]);
+    b.rect(x, y, 4, 1, [232, 250, 150]);
+    b.rect(x + 3, y + 1, 1, 3, [104, 146, 32]);
+  }
+  b.rect(2, 9, 12, 2, shade(steel, 0.45));
+  b.outline(PAL.outline, 220);
+  return b;
+}
 
 /** Bread: a domed loaf with a slashed crust. Never a wheat sheaf. */
 function bread(): PixelBuf {
@@ -435,6 +467,8 @@ export function generateIconsAtlas(): AtlasImage {
     electronics,
     plastics,
     luxury,
+    uranium,
+    fuel_rod: fuelRod,
   };
   for (const [id, g] of Object.entries(gens)) ab.add(`icons/${id}`, g().toImageData(), 8, 8);
   return ab.build(128);

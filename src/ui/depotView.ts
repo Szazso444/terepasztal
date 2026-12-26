@@ -1,6 +1,7 @@
 import { STR } from '../strings';
 import { namesRich } from './resTokens';
 import { rules } from '../sim/rules';
+import { tractionKey } from '../sim/atomic';
 import { defaultStop, DYNAMIC_MODES, type RouteMode, type StopPlan } from '../sim/trains';
 
 /**
@@ -494,11 +495,18 @@ export function checkLifetime(a: { gate: unknown; routeFailed: boolean }): numbe
 
 /** What a locomotive row says about the engine, at its level's multiplier. */
 export function locoStats(
-  d: { type: string; size?: string; speed: number; power: number; crew: number },
+  d: {
+    type: string;
+    rodsPerWeek?: number;
+    size?: string;
+    speed: number;
+    power: number;
+    crew: number;
+  },
   mul: number,
 ): string {
   return [
-    STR.roster.type[d.type] ?? d.type,
+    STR.roster.type[tractionKey(d)],
     STR.roster.size[d.size ?? 'small'],
     `${STR.depot.speed} ${(d.speed * mul).toFixed(1)}`,
     `${STR.depot.power} ${Math.round(d.power * mul)} t`,

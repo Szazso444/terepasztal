@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import atlas from '../../public/assets/structures.json';
+import sheet from '../../public/assets/structures.json';
+import sheet2 from '../../public/assets/structures-2.json';
 import { HOUSE_LOOKS } from '../sim/houses';
 import { structureFrame } from '../art/frames';
 import { generateStructuresAtlas } from '../art/structures';
@@ -19,6 +20,9 @@ import {
   unturnedFrame,
   type FrameNames,
 } from './assetScale';
+
+/** The shipped pictures, on both their sheets. */
+const atlas = { ...sheet, frames: { ...sheet.frames, ...sheet2.frames } };
 
 it('pins the two heights: a standard door is 13.2 px and a person 9 px', () => {
   expect(DOOR_PX).toBe(13.2);
@@ -117,6 +121,14 @@ const MODELS = new Set([
   'ironworks',
   'diesel_refinery',
   'wire_mill',
+  // the works of the later ages (2026-12-24)
+  'workshop',
+  'electronics_works',
+  'fuel_works',
+  'reactor',
+  'uranium_mine',
+  'plastics_works',
+  'luxury_works',
   'windmill',
   'water_tower',
   'fuel_stop',
@@ -350,7 +362,7 @@ it('requires an explicit calibration or declared estimate for every illustrated 
   // windmill's sails, no building but a part of one, drawn at the mill's scale (buildingLife.ts)
   for (const key of Object.keys(atlas.frames))
     if (
-      !/^structures\/(depot_(narrow_|maglev_|maglev_front_)?(r[01]|1$)|windmill_sails$|(pylon|power_line|mast|takeoff)(_\w+)?$|stay_anchor$|shed_anchor_[xy]$|service_bracket$|lv_insulators$|plant_bracket_(small_)?[xy]$)/.test(
+      !/^structures\/(depot_(narrow_|maglev_|maglev_front_)?(r[01]|1$)|tube_terminal_(front_)?(r[01]|1$)|windmill_sails$|(pylon|power_line|mast|takeoff)(_\w+)?$|stay_anchor$|shed_anchor_[xy]$|service_bracket$|lv_insulators$|plant_bracket_(small_)?[xy]$)/.test(
         key,
       )
     )

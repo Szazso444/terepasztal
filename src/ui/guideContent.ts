@@ -4,13 +4,22 @@
  * words around them come from `STR.guide`, so a page says what the game does today. `guideScreen.ts`
  * draws the pages; a test walks them for both production chains and both languages. DOM-free.
  */
+import { isAtomic, ROD } from '../sim/atomic';
 import { RESEARCH_FIELDS } from '../sim/researchEffects';
 import { LAB_REACH } from './researchView';
 import { content, type Cost } from '../data/content';
 import { CRAFT_CONFIG, CRAFT_TIERS } from '../gacha/crafting';
 import { LEVEL_CAP, STAT_PER_LEVEL } from '../gacha/items';
 import { PYLON_END_GAP, PYLON_GAP } from '../sim/power';
-import { AGE_DEFS, RAIL_AGES, goalsOf, scaleGoal, type AgeGoal, type GoalKind } from '../sim/ages';
+import {
+  AGE_DEFS,
+  RAIL_AGES,
+  goalsOf,
+  scaleGoal,
+  type AgeGoal,
+  type GoalKind,
+  isHiddenAge,
+} from '../sim/ages';
 import {
   BRIDGE_SLOW_FACTOR,
   BRIDGE_SLOW_SHARE,
@@ -26,7 +35,7 @@ import {
   buildingRecipe,
   worksUpgradeMax,
 } from '../sim/buildings';
-import { inGame } from '../sim/unlocks';
+import { inGame, trackKey } from '../sim/unlocks';
 import { offeredSwitches } from './recipeView';
 import { CARGO } from '../sim/cargo';
 import { SUPPLY_DEFS, SUPPLY_KINDS } from '../sim/catenary';
@@ -56,6 +65,8 @@ import type { GoalWords } from './goalLine';
 import { Terrain } from '../world/tiles';
 import {
   BUILDABLE_CLASSES,
+  LINES,
+  networkOf,
   TRACK_ITEMS,
   classCostMul,
   classRadius,
@@ -301,9 +312,15 @@ function firstPage(): GuidePage {
   };
 }
 
+/** The vehicles a player can come by: not withdrawn, and of an age that is in the game. */
+const shownStock = () => [
+  ...content.locomotives.filter((l) => !l.retired && inGame(`loco:${l.id}`)),
+  ...content.wagons.filter((w) => !w.retired && inGame(`wagon:${w.id}`)),
+];
+
 /** The line a class of trains starts at, for the table of lines. */
 function classesOf(c: TrackClass): string {
-  const stock = [...content.locomotives, ...content.wagons].filter((v) => !v.retired);
+  const stock = shownStock();
   const shown = TRAIN_CLASSES.filter(
     (t) => CLASS_LINE[t] === c && stock.some((v) => classOf(v) === t),
   );
@@ -313,18 +330,30 @@ function classesOf(c: TrackClass): string {
 /** Track classes, gauges, curves, slopes and upgrades. */
 function trackPage(): GuidePage {
   const S = G.track;
-  const lines = BUILDABLE_CLASSES.filter((c) => c !== 'narrow' || !!rules.narrowUnlocked);
+  const lines = BUILDABLE_CLASSES.filter(
+    (c) => (c !== 'narrow' || !!rules.narrowUnlocked) && inGame(`line:${c}`),
+  );
   const cap = (c: TrackClass) => {
     const v = lineSpeedCap(c);
     return v === Infinity ? S.noLimit : fmtDecimal(v);
   };
-  const standard = lines.filter((c) => c !== 'narrow');
+  const standard = lines.filter((c) => networkOf(c) === 'standard');
+  const alone = lines.filter((c) => c !== 'narrow' && networkOf(c) !== 'standard');
+  // a line with no curves has no size and no speed in one
+  const inCurve = (c: TrackClass, text: string) => (LINES[c].curves ? text : G.none);
   const crossedByNarrow = TRACK_ITEMS.filter(
-    (i) => i.kind === 'crossing' && i.cls === 'narrow' && i.cls2 && i.cls2 !== 'narrow',
-  ).map((i) => lineName(i.cls2 as TrackClass));
+    (i) =>
+      i.kind === 'crossing' &&
+      i.cls2 &&
+      i.cls !== i.cls2 &&
+      (i.cls === 'narrow' || i.cls2 === 'narrow') &&
+      inGame(trackKey(i)),
+  ).map((i) => lineName((i.cls === 'narrow' ? i.cls2 : i.cls) as TrackClass));
   const terrains = Object.entries(content.track.terrainCost);
   const bridges = BUILDING_DEFS.filter((b) => b.bridge);
-  const limitedLines = lines.filter((c) => bridges.some((b) => !bridgeCarries(b.bridge, c)));
+  const limitedLines = lines.filter(
+    (c) => c !== 'hyperloop' && bridges.some((b) => !bridgeCarries(b.bridge, c)),
+  );
   return {
     id: 'track',
     title: G.pages.track,
@@ -336,8 +365,13 @@ function trackPage(): GuidePage {
         lines.map((c) => [
           cell(lineName(c)),
           cell(classesOf(c)),
-          cell(`${classRadius(c) + 0.5}×${classRadius(c) + 0.5}`),
-          cell(`${Math.round(curveFactor(classRadius(c), content.track.curveSpeed) * 100)}%`),
+          cell(inCurve(c, `${classRadius(c) + 0.5}×${classRadius(c) + 0.5}`)),
+          cell(
+            inCurve(
+              c,
+              `${Math.round(curveFactor(classRadius(c), content.track.curveSpeed) * 100)}%`,
+            ),
+          ),
           cell(times(classCostMul(c))),
           cell(cap(c)),
           cell(ageName(AGE_DEFS[lineOpens(c)].id)),
@@ -350,6 +384,7 @@ function trackPage(): GuidePage {
           crossed: names(crossedByNarrow),
         }),
         fill(S.standard, { lines: names(standard.map(lineName)) }),
+        ...(alone.length ? [fill(S.alone, { lines: names(alone.map(lineName)) })] : []),
         said(S.classes),
       ),
       head(S.curvesHead),
@@ -401,6 +436,12 @@ function trackPage(): GuidePage {
                 }),
               ),
             ),
+          ]
+        : []),
+      ...(lines.includes('hyperloop')
+        ? [
+            head(lineName('hyperloop')),
+            list(said(S.tubeLaid), said(S.tubeTerminal), said(S.tubeRiders)),
           ]
         : []),
       head(S.upgradeHead),
@@ -570,9 +611,7 @@ function plantNames(): string[] {
 /** Consists, fuel and water, electric running, routes and schedules. */
 function trainsPage(): GuidePage {
   const S = G.trains;
-  const classes = TRAIN_CLASSES.filter((t) =>
-    [...content.locomotives, ...content.wagons].some((v) => !v.retired && classOf(v) === t),
-  );
+  const classes = TRAIN_CLASSES.filter((t) => shownStock().some((v) => classOf(v) === t));
   const wagonClasses = ['bulk', 'mineral', 'liquid', 'people'] as const;
   const physics = content.track.physics;
   const battery = worksNamed('substation');
@@ -667,6 +706,8 @@ function trainsPage(): GuidePage {
             }),
           ]
         : []),
+      ...(battery && inGame('line:maglev') ? [para(S.maglev, { battery: battery.name })] : []),
+      ...(inGame('line:hyperloop') ? [para(S.tube, {})] : []),
       table(
         [S.colSupply, G.track.colPrice, S.colCeiling, S.colAbout],
         SUPPLY_KINDS.map((k) => {
@@ -679,6 +720,13 @@ function trainsPage(): GuidePage {
           ];
         }),
       ),
+      // only where the age of an atomic engine is in the game
+      ...content.locomotives
+        .filter((l) => isAtomic(l) && !l.retired && inGame(`loco:${l.id}`))
+        .flatMap((l) => [
+          head(S.atomicHead),
+          para(S.atomic, { loco: l.name, n: num(l.rodsPerWeek ?? 0), rod: res(ROD) }),
+        ]),
       head(S.routesHead),
       para(S.routes),
       table(
@@ -871,7 +919,9 @@ function contractsPage(): GuidePage {
     (d) =>
       d.contracts !== false && d.accepts.length > 0 && inSupplyMode(d) && inGame(`station:${d.id}`),
   );
-  const shut = STATION_DEFS.filter((d) => d.contracts === false).map((d) => d.name);
+  const shut = STATION_DEFS.filter((d) => d.contracts === false && inGame(`station:${d.id}`)).map(
+    (d) => d.name,
+  );
   const weight = C.rarities.reduce((n, r) => n + r.weight, 0);
   // rarity shortens only the deadlines of the kinds that say so
   const hurried = C.templates.filter((t) => t.rarityDeadline).map((t) => t.name);
@@ -996,7 +1046,7 @@ function marketPage(): GuidePage {
       ),
       table(
         [S.colAge, S.colEngine, S.colWagon],
-        CRAFT_TIERS.map((t) => [
+        CRAFT_TIERS.filter((t) => !isHiddenAge(t)).map((t) => [
           cell(ageName(AGE_DEFS[t].id)),
           cell(fmtMoney(K.unlockPrice.loco[t])),
           cell(fmtMoney(K.unlockPrice.wagon[t])),

@@ -104,6 +104,12 @@ export const HU_NAMES = {
     transrapid: {
       era: '2004, Sanghaj. Se kerék, se felsővezeték: a pályáján lebeg, és 431 km/h-val száguld.',
     },
+    scmaglev: {
+      era: '2013, Japán. Kocsihosszúságú orr egy szupravezetős vonaton, amely 603 km/h-ig jutott.',
+    },
+    hyperloop_pod: {
+      era: 'Zárt kapszula egy légritkított csőben, ahol nincs, amit maga előtt tolnia kellene.',
+    },
     mk45: { era: '1958, dízel-hidraulikus mozdony Magyarország gyermek- és erdei vasútjaira.' },
     nklj_aeg: {
       era: '1921, AEG rudazatos villamos mozdony a svéd 891 mm-es Nordmark-Klarälven vonalra. Kicsi, de húzza az ércet.',
@@ -131,6 +137,9 @@ export const HU_NAMES = {
     },
     little_joe: {
       era: '1946-os General Electric 2-D+D-2, a Szovjetuniónak épült, de sosem jutott el oda. A Milwaukee Road tizenkettőt vett át, és Sztálinról nevezte el őket.',
+    },
+    atomic_loco: {
+      era: 'Az 1950-es évek, Szovjetunió: a saját reaktora köré tervezett mozdony, sosem épült meg. Maga termeli az áramát: nem kell neki vezeték, szén, víz, csak fűtőrúd.',
     },
   },
   wagons: {
@@ -171,6 +180,14 @@ export const HU_NAMES = {
       name: 'Nehéz tartálykocsi',
       era: 'A legnagyobb tartály, ami az űrszelvénybe belefér. Fővonal kell alá.',
     },
+    flask_wagon: {
+      name: 'Urántartályos kocsi',
+      era: 'Urán lezárt tartályokban, leláncolva és kétszer megszámolva.',
+    },
+    reactor_cask_wagon: {
+      name: 'Fűtőelem-szállító kocsi',
+      era: 'Egyetlen vastag acéltartály a fűtőrudaknak. A súlya nagy része a fal.',
+    },
     sleeping_car: {
       name: 'Hálókocsi',
       era: 'Ággyá hajtható fülkék. Este felszállsz, reggelre megérkezel.',
@@ -186,6 +203,22 @@ export const HU_NAMES = {
     transrapid_car: {
       name: 'Transrapid kocsi',
       era: 'Hosszú, csendes szalonkocsi, amely sosem érinti a pályát.',
+    },
+    scmaglev_car: {
+      name: 'L0 kocsi',
+      era: 'Rövid, keskeny, kis ablakos utaskocsi: előbb a sebesség, aztán a hely.',
+    },
+    maglev_freight: {
+      name: 'Maglev teherkocsi',
+      era: 'Sima, zárt kocsi sietős, könnyű áruknak.',
+    },
+    hyperloop_car: {
+      name: 'Kapszulakocsi',
+      era: 'Ülések egy ablakos héjban. A kilátás a cső belseje.',
+    },
+    hyperloop_freight: {
+      name: 'Teherkapszula',
+      era: 'Ablaktalan héj a könnyű árunak, amely nem várhat.',
     },
     water_cart: { name: 'Fa vizeskocsi', era: 'Hordó egy kereten. Csöpög, de gurul.' },
     wood_hopper: {
@@ -306,6 +339,8 @@ export const HU_NAMES = {
   cargo: {
     goods: { name: 'Áru' },
     electronics: { name: 'Elektronika' },
+    uranium: { name: 'Urán' },
+    fuel_rod: { name: 'Fűtőrúd' },
     plastics: { name: 'Műanyag' },
     luxury: { name: 'Luxuscikk' },
     water: { name: 'Víz' },
@@ -332,6 +367,10 @@ export const HU_NAMES = {
     },
     lumber: { name: 'Fatelep', flavor: 'Fát vág építkezéshez és faszénhez.' },
     quarry: { name: 'Kőfejtő', flavor: 'Követ fejt építkezéshez és vashoz.' },
+    uranium_mine: {
+      name: 'Uránbánya',
+      flavor: 'Uránt bányászik a köves talajból a fűtőelemgyárnak.',
+    },
     pump: {
       name: 'Vízszivattyú',
       flavor:
@@ -364,7 +403,12 @@ export const HU_NAMES = {
     maglev_depot: {
       name: 'Mágnesvasúti kocsiszín',
       flavor:
-        'Zárt csarnok a pálya végén. Mágnesvasúti szerelvényeket épít és táplál, amelyek máson nem járnak.',
+        'Nyitott peron íves tető alatt, a rajta átfutó pályán. Itt épülnek a mágnesvasúti szerelvények, amelyek máson nem járnak; vezeték nem kell nekik, csak áram az erőművekből.',
+    },
+    tube_terminal: {
+      name: 'Csőállomás',
+      flavor:
+        'Hosszú csarnok, amelyen átfut a cső. Itt lehet kapszulát venni és tartani, és innen rakodnak könnyű árut; az elektromos hálózatra kötve az egész egyenes csőszakaszt táplálja. Az utasok a cső melletti állomáson szállnak be; a feszültség alatti csövön legalább 40 csempére lévő két ilyen állomás távolsági utasokat kap, háromszor annyit.',
     },
     station: {
       name: 'Állomás',
@@ -386,6 +430,11 @@ export const HU_NAMES = {
     electronics_works: {
       name: 'Elektronikai üzem',
       flavor: 'Huzalból és vasból elektronikát szerel össze.',
+    },
+    fuel_works: { name: 'Fűtőelemgyár', flavor: 'Fűtőrúddá préseli az uránt.' },
+    reactor: {
+      name: 'Reaktor',
+      flavor: 'Fűtőrudat hasít, és öt erőműnyi áramot ad. Vizet kér hozzá, sokat.',
     },
     plastics_works: { name: 'Műanyaggyár', flavor: 'Széntűz fölött olajból műanyagot bont.' },
     luxury_works: {

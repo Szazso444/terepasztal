@@ -53,6 +53,8 @@ describe('window light pages', () => {
             'brake_van',
             'narrow_coach',
             'modern_coach',
+            'scmaglev_car',
+            'hyperloop_car',
             'sleeping_car',
             'double_deck_coach',
             'narrow_diesel_coach',

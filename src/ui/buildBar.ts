@@ -23,6 +23,7 @@ import { nextLine, type ReclassDir } from '../world/reclass';
 import { Terrain, TERRAIN_NAMES } from '../world/tiles';
 import {
   BUILDABLE_CLASSES,
+  LINES,
   TRACK_ITEMS,
   SWITCH3_ITEMS,
   itemKey,
@@ -261,7 +262,12 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
       get tier() {
         return opensIn(trackKey(it));
       },
-      place: it.kind === 'bridge' ? STR.toolbar.place.bridge : STR.toolbar.place.track,
+      place:
+        it.kind === 'bridge'
+          ? STR.toolbar.place.bridge
+          : it.cls === 'hyperloop'
+            ? STR.toolbar.place.tube
+            : STR.toolbar.place.track,
       group: trackGroupOf(it),
       slot: trackSlot(it),
       label: shortName(it, base),
@@ -756,7 +762,9 @@ export function controlsHint(item: ToolItem): string {
   const f = STR.toolbar.foot;
   const use =
     t.kind === 'track' && t.item.kind === 'straight'
-      ? f.run
+      ? LINES[t.item.cls].curves
+        ? f.run
+        : f.drag
       : t.kind === 'reclass'
         ? f.reclass
         : t.kind === 'ground'

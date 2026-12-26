@@ -110,7 +110,7 @@ export function coatOf(key: string): Coat {
 /** The pages whose frames are drawn from the page itself. */
 const PAGES = new Set(['props', 'dressing', 'banks']);
 /** The pages with a mask of the roofs (assets/source/season-2026-12-23). */
-const MASKED = new Set(['structures']);
+const MASKED = new Set(['structures', 'structures-2']);
 
 /** How far each season has come over the pictures, 0..1: autumn's leaves, snow, blossom. */
 type Look = readonly [autumn: number, winter: number, bloom: number];
@@ -376,6 +376,8 @@ export class SeasonCoat {
   private k = 1;
   private step = STEPS;
   private readonly masks = new Map<string, Texture | null>();
+  /** the page of each picture that has a mask of the roofs: a group may lie on several */
+  private readonly masked = new WeakMap<TextureSource, string>();
 
   /** Told whenever the season turns: what draws its own sheets turns with it. */
   onTurn: ((season: Season) => void) | null = null;
@@ -393,6 +395,7 @@ export class SeasonCoat {
     source: TextureSource,
     frames: Record<string, { x: number; y: number; w: number; h: number }>,
   ): TextureSource {
+    if (MASKED.has(page)) this.masked.set(source, page);
     if (!PAGES.has(page)) return source;
     const { pixelWidth: w, pixelHeight: h } = source;
     return this.dress(source, coatFrames(frames, w, h, MASKED.has(page)), page);
@@ -402,7 +405,7 @@ export class SeasonCoat {
   picture(key: string, f: FrameInfo, texture: Texture): Texture {
     const coat = coatOf(key);
     if (coat === 'none') return texture;
-    const page = key.slice(0, key.indexOf('/')),
+    const page = this.masked.get(f.texture.source) ?? '',
       { pixelWidth: w, pixelHeight: h } = texture.source,
       source = this.dress(
         texture.source,

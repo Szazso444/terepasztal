@@ -191,7 +191,7 @@ export class Notices {
           key: `t${t.id}:fuel`,
           kind: 'bad',
           type: 'nofuel',
-          text: STR.notice.outOfFuel(t.name),
+          text: t.outOfRods ? STR.notice.noRods(t.name) : STR.notice.outOfFuel(t.name),
           target,
         });
       else if (t.state === 'noPower')

@@ -3,6 +3,7 @@ import { lampMask, wornPixels } from './landmarkDraw';
 import { ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
 import type { FrameInfo } from '../engine/atlas';
 import type { Crane } from '../art/buildingLife';
+import { windowPanes, type WindowPanes } from '../art/buildingWindows';
 import { PAL } from '../art/palette';
 import { structureFamily } from './assetScale';
 import {
@@ -279,6 +280,27 @@ function layer(
   canvas.height = h;
   canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(data), w, h), 0, 0);
   return canvasTexture(canvas, ow, oh, mipmaps);
+}
+/**
+ * The light of a pane, laid over the glass and not added to it, for much of this glass is pale and
+ * would turn white: a window as a house's looks, and the darker glow of a rooflight or a glasshouse.
+ */
+const PANE_LIGHT = { lit: 'rgb(255,208,150)', dim: 'rgba(158,122,80,0.8)' } as const;
+/** The light of a picture `w` x `h`, where its panes are. */
+function paneLight(panes: WindowPanes, w: number, h: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  for (const kind of ['dim', 'lit'] as const) {
+    ctx.fillStyle = PANE_LIGHT[kind];
+    for (const p of panes[kind] ?? []) {
+      ctx.beginPath();
+      for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+      ctx.fill();
+    }
+  }
+  return ctx.getImageData(0, 0, w, h).data;
 }
 /** Weeds and pebbles are drawn at this many texels per world px. */
 const WEED_RES = 3;
@@ -696,7 +718,8 @@ export class SurfaceAssets {
   /**
    * Existing glass pixels become emissive; masks inherit the owner's depth/pose. `family` picks
    * the reviewed window regions; a turned frame passes its unturned frame's (assetScale.ts
-   * `scaleReference`).
+   * `scaleReference`). A picture whose glass is known from its model lights that instead
+   * (`windowPanes`).
    */
   window(key: string, f: FrameInfo, procedural = false, family = structureFamily(key)) {
     let result = this.windows.get(key);
@@ -709,7 +732,9 @@ export class SurfaceAssets {
           // a family with a picture for every turn: its name and the turn, without the level
           WINDOW_REGIONS[name.replace(/_\d+(?=(_r[1-3])?$)/, '')] ??
           WINDOW_REGIONS[family] ??
-          [];
+          [],
+        panes = procedural ? undefined : windowPanes(key),
+        light = panes && paneLight(panes, w, h);
       const lit = new Uint32Array(w),
         rows = new Float64Array(w),
         foot = new Uint32Array(w);
@@ -727,7 +752,17 @@ export class SurfaceAssets {
             ([rx, ry, rw, rh]) => x / w >= rx && x / w < rx + rw && y / h >= ry && y / h < ry + rh,
           );
           const glass = inside && r < 85 && g < 105 && b < 110 && b > r - 12;
-          if (procedural ? amber : glass) {
+          if (light) {
+            // in a pane only what is as blue as red is glass: its bars stay dark
+            const on = p[i + 3] > 127 && b >= r;
+            p.set(light.subarray(i, i + 3), i);
+            p[i + 3] = on ? light[i + 3] : 0;
+            // a glow is too weak to show on the water
+            if (on && light[i + 3] === 255) {
+              lit[x]++;
+              rows[x] += y;
+            }
+          } else if (procedural ? amber : glass) {
             p[i] = 255;
             p[i + 1] = 187;
             p[i + 2] = 91;

@@ -480,8 +480,8 @@ describe('the tile tooltip', () => {
     const term = termIn(partsOf(doc[1])).term;
     expect(term).toBe(biomeDef(biomeId('mountain')).name);
     expect(term).not.toBe(biomeDef(biomeId('plains')).name);
-    // the description, then the quarry's good: quarries count mountain tiles (#377)
-    expect(doc.map((b) => b.kind)).toEqual(['title', 'row', 'row', 'row', 'dim', 'text']);
+    // the description, then what quarries and uranium mines dig: both count mountain tiles (#377)
+    expect(doc.map((b) => b.kind)).toEqual(['title', 'row', 'row', 'row', 'dim', 'text', 'text']);
     expect(labelOf(doc[3])).toBe(STR.tile.snowLine);
     expect(valueOf(doc[3])).toContainEqual({ num: '13' });
   });
@@ -553,6 +553,7 @@ describe('the tile tooltip', () => {
       'row',
       'row',
       'dim',
+      'text',
       'text',
       'text',
       'text',
