@@ -72,16 +72,38 @@ const smooth = (x: number) => {
   x = Math.max(0, Math.min(1, x));
   return x * x * (3 - 2 * x);
 };
+/**
+ * The lattice squares last read, by seed: a painter goes from one pixel to the next, and most of its
+ * noise is so slow that many pixels in a row lie in one square. Four numbers of a square each: its
+ * corners' draws a, b - a, c - a and a - b - c + d, and beside them which square it is.
+ */
+const SQUARES = 512,
+  squareOf = new Float64Array(SQUARES * 3).fill(NaN),
+  drawn = new Float64Array(SQUARES * 4);
+/** Smooth value noise, 0 to 1. */
 export function surfaceNoise(x: number, y: number, seed: number) {
   const ix = Math.floor(x),
     iy = Math.floor(y),
-    u = smooth(x - ix),
-    v = smooth(y - iy);
-  const a = hash2(ix, iy, seed),
-    b = hash2(ix + 1, iy, seed),
-    c = hash2(ix, iy + 1, seed),
-    d = hash2(ix + 1, iy + 1, seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    k = (Math.imul(seed, 0x9e3779b1) >>> 23) * 3,
+    j = (k / 3) * 4;
+  if (squareOf[k] !== ix || squareOf[k + 1] !== iy || squareOf[k + 2] !== seed) {
+    const a = hash2(ix, iy, seed),
+      b = hash2(ix + 1, iy, seed),
+      c = hash2(ix, iy + 1, seed),
+      d = hash2(ix + 1, iy + 1, seed);
+    squareOf[k] = ix;
+    squareOf[k + 1] = iy;
+    squareOf[k + 2] = seed;
+    drawn[j] = a;
+    drawn[j + 1] = b - a;
+    drawn[j + 2] = c - a;
+    drawn[j + 3] = a - b - c + d;
+  }
+  const s = x - ix,
+    t = y - iy,
+    u = s * s * (3 - 2 * s),
+    v = t * t * (3 - 2 * t);
+  return drawn[j] + drawn[j + 1] * u + drawn[j + 2] * v + drawn[j + 3] * u * v;
 }
 /**
  * How far, at most, the borders between materials wander off the tiles' own edges, in tiles along
