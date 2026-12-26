@@ -274,6 +274,31 @@ describe('ShownWalk', () => {
     expect(w.cull.walk!.looked).toBeLessThanOrEqual(320);
   });
 
+  it('searches no more for long runs of new children', () => {
+    const w = row(20000, false);
+    same(w);
+    // from the back, so that the places before stay as they are
+    for (let run = 499; run >= 0; run--)
+      for (let i = 0; i < 17; i++) w.layer.addChildAt(sprite(100, 100), run * 40);
+    same(w);
+    const walk = w.cull.walk!;
+    expect(walk.looked).toBeLessThanOrEqual(1.1 * 500 * 17);
+    // at most LOOK entries each
+    expect(walk.compared).toBeLessThanOrEqual(8 * w.layer.children.length);
+  });
+
+  it('gives up searching where children moved far back in many long runs', () => {
+    const w = row(20000, false);
+    same(w);
+    const kids = w.layer.children,
+      moved: Container[] = [];
+    for (let run = 299; run >= 0; run--) moved.push(...kids.splice(run * 60, 17));
+    // behind the rest, each run between children that stay
+    moved.forEach((c, i) => kids.splice(10000 + Math.floor(i / 17) * 30, 0, c));
+    same(w);
+    expect(w.cull.walk!.compared).toBeLessThanOrEqual(12 * kids.length);
+  });
+
   it('draws a child that comes back from hiding where it has moved to meanwhile', () => {
     const w = row(40),
       one = w.layer.children[3] as Sprite;

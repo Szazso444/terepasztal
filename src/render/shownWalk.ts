@@ -10,6 +10,8 @@ const pixi = Container.prototype as unknown as Partial<Walked>;
 const LOOK = 8;
 /** After this many such children in a row the whole old list is searched, once. */
 const LOST = 16;
+/** After this many of those searches in one walk that found nothing, there are no more. */
+const VAIN = 4;
 
 /**
  * Pixi's walk of one layer, leaving out the calls to culled children. A culled child's
@@ -32,6 +34,9 @@ export class ShownWalk {
   private slots = new Map<Container, number>();
   private free: number[] = [];
   private next = 1;
+  /** by slot: the walk before which it was given; a child that new is in no old list */
+  private born = new Int32Array(64);
+  private walks = 1;
   /** children that left since the last walk, whose slots are still to be given back */
   private gone: Container[] = [];
   /** the children at the last walk, and their slots */
@@ -42,6 +47,8 @@ export class ShownWalk {
   private heldIds: number[] = [];
   /** How many children the last walk looked up, having lost their place. */
   looked = 0;
+  /** How many old entries the last walk compared a child with, looking for it. */
+  compared = 0;
 
   /**
    * Take over `layer`'s walk of its children. Null, and Pixi's own walk stays, when this Pixi has
@@ -70,7 +77,11 @@ export class ShownWalk {
         const grown = new Uint8Array(this.hidden.length * 2);
         grown.set(this.hidden);
         this.hidden = grown;
+        const born = new Int32Array(grown.length);
+        born.set(this.born);
+        this.born = born;
       }
+      this.born[slot] = this.walks;
     }
     this.hidden[slot] = 0;
     return slot;
@@ -133,8 +144,9 @@ export class ShownWalk {
     // the unplaced old entries are held[head..] and then kids[at..m)
     let head = 0,
       at = 0,
-      lost = 0;
-    this.looked = 0;
+      lost = 0,
+      vain = 0;
+    this.looked = this.compared = 0;
     for (let i = 0; i < n; i++) {
       const child = children[i];
       const waiting = held.length - head;
@@ -145,22 +157,35 @@ export class ShownWalk {
       }
       // where the child stands among the unplaced old entries, if it is near their front
       const left = waiting + m - at,
-        reach = lost === LOST ? left : Math.min(left, LOOK);
+        near = Math.min(left, LOOK);
       let k = 0;
-      while (k < reach && !Object.is(k < waiting ? held[head + k] : kids[at + k - waiting], child))
+      while (k < near && !Object.is(k < waiting ? held[head + k] : kids[at + k - waiting], child))
         k++;
-      let slot: number;
-      if (k < reach) {
+      let found = k < near,
+        slot = 0;
+      this.compared += found ? k + 1 : k;
+      if (!found) {
+        slot = this.slots.get(child) ?? 0;
+        this.looked++;
+        // a long run of strangers that are not new: the old list has a long run to skip
+        if (this.born[slot] !== this.walks && lost++ === LOST && vain < VAIN) {
+          while (
+            k < left &&
+            !Object.is(k < waiting ? held[head + k] : kids[at + k - waiting], child)
+          )
+            k++;
+          found = k < left;
+          this.compared += k - near;
+          if (!found) vain++;
+        }
+      }
+      if (found) {
         slot = k < waiting ? heldIds[head + k] : ids[at + k - waiting];
         // the entries passed over have left their place; they are looked up where they turn up
         const fromHeld = Math.min(k + 1, waiting);
         head += fromHeld;
         at += k + 1 - fromHeld;
         lost = 0;
-      } else {
-        slot = this.slots.get(child) ?? 0;
-        this.looked++;
-        lost++;
       }
       if (at === i && i < m) {
         held.push(kids[i]);
@@ -178,6 +203,7 @@ export class ShownWalk {
     }
     held.length = heldIds.length = 0;
     kids.length = n;
+    this.walks++;
     this.release();
   }
 }
