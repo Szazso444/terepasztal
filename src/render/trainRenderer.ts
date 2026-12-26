@@ -143,7 +143,10 @@ export class TrainRenderer {
    * The trains out of view, by id, and since when (`clock`). Their sprites are kept as last drawn
    * and not rendered, with all that moves of them: wheels, rolls, pantographs.
    */
-  private readonly offView = new Map<number, { train: Train; since: number; tube: boolean }>();
+  private readonly offView = new Map<
+    number,
+    { train: Train; since: number; tube: boolean; guideway: boolean }
+  >();
   /** seconds the train being drawn has been out of view; 0 for one that was not */
   private away = 0;
   /** the shadow the trains lay on the ground (trainShadow.ts); none when absent */
@@ -250,7 +253,10 @@ export class TrainRenderer {
     for (const [id, cars] of this.cars)
       if (!this.offView.has(id)) for (const c of cars) if (c.parts[0]?.visible) yield c.parts[0];
     // a train out of view still stands among its trees: they are as they should be when it is seen
-    for (const { train, tube } of this.offView.values())
+    const drawing = this.onGuideway;
+    for (const { train, tube, guideway } of this.offView.values()) {
+      // `rail` goes by the train it is asked about
+      this.onGuideway = guideway;
       for (const { x, y } of train.poses) {
         if (this.hideAt?.(Math.floor(x + 0.5), Math.floor(y + 0.5))) continue;
         if (this.trackAt && !this.trackAt(Math.round(x), Math.round(y))) continue;
@@ -259,12 +265,15 @@ export class TrainRenderer {
         // a pod out of view is as high in its tube as one that is drawn
         yield { x: at.x, y: at.y + this.rail(x, y).dz - (tube ? TUBE_FLOOR_PX : 0) };
       }
+    }
+    this.onGuideway = drawing;
   }
 
   /** Stop rendering a train that has left the view; it stays as it is until it is back. */
   private hide(t: Train) {
     if (this.offView.has(t.id)) return;
-    this.offView.set(t.id, { train: t, since: this.clock - this.dt, tube: this.onTube });
+    const since = this.clock - this.dt;
+    this.offView.set(t.id, { train: t, since, tube: this.onTube, guideway: this.onGuideway });
     this.setRendered(t.id, false);
   }
 

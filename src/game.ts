@@ -407,7 +407,7 @@ export class Game implements UiHost {
   inventory = new Inventory();
   fleet!: Fleet;
   trainRenderer!: TrainRenderer;
-  /** how much of the vehicles' pictures the card holds; none on a renderer that is not WebGL */
+  /** how much of the vehicles' pictures the card holds; none but on WebGL2 with the PixiJS parts */
   private vehicleTextures: VehicleTextures | null = null;
   screens = new ScreenManager();
   contracts!: ContractBoard;

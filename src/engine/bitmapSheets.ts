@@ -34,7 +34,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
 out vec4 finalColor;
-uniform sampler2D uTexture;
+uniform highp sampler2D uTexture;
 void main() {
   uvec4 t = uvec4(texelFetch(uTexture, ivec2(gl_FragCoord.xy), 0) * 255.0 + 0.5);
   finalColor = vec4(vec3((t.rgb * t.a + 127u) / 255u), float(t.a)) / 255.0;
@@ -45,6 +45,9 @@ void main() {
  * 4096 by 4096 holds it eight times as long as a strip.
  */
 export const STRIP_TEXELS = 1 << 21;
+
+/** Rows of a strip when the browser is tried, so that its small picture goes up in several. */
+const TEST_ROWS = 64;
 
 export interface SheetUpload {
   /** puts up the next strip; true once the whole bitmap is up */
@@ -64,8 +67,11 @@ export class BitmapSheets {
     return createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   }
 
-  /** `bitmap` on its way to the card, a strip at a time. */
-  upload(bitmap: ImageBitmap): SheetUpload {
+  /** `bitmap` on its way to the card, a strip of `rows` rows at a time. */
+  upload(
+    bitmap: ImageBitmap,
+    rows = Math.max(1, Math.floor(STRIP_TEXELS / bitmap.width)),
+  ): SheetUpload {
     const renderer = this.renderer;
     const { width, height } = bitmap;
     const straight = new TextureSource({
@@ -75,7 +81,6 @@ export class BitmapSheets {
       autoGenerateMipmaps: false,
       autoGarbageCollect: false,
     });
-    const rows = Math.max(1, Math.floor(STRIP_TEXELS / width));
     let row = 0;
     return {
       step: () => {
@@ -85,18 +90,22 @@ export class BitmapSheets {
         textures.unbind(straight);
         textures.bind(straight, 0);
         gl.pixelStorei(gl.UNPACK_SKIP_ROWS, row);
-        gl.texSubImage2D(
-          gl.TEXTURE_2D,
-          0,
-          0,
-          row,
-          width,
-          Math.min(rows, height - row),
-          gl.RGBA,
-          gl.UNSIGNED_BYTE,
-          bitmap,
-        );
-        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+        try {
+          gl.texSubImage2D(
+            gl.TEXTURE_2D,
+            0,
+            0,
+            row,
+            width,
+            Math.min(rows, height - row),
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            bitmap,
+          );
+        } finally {
+          // PixiJS uploads from the first row and never sets this
+          gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+        }
         row += rows;
         return row >= height;
       },
@@ -143,7 +152,8 @@ export class BitmapSheets {
 
   /**
    * Whether a picture decoded and drawn this way has the texels its image element uploads, in this
-   * browser: tried on a picture with every alpha over many colours.
+   * browser: tried on a picture with every alpha over many colours, no two rows alike, put up in
+   * strips as a sheet is, so that a browser that does not start a strip at its row fails too.
    */
   async matchesElement(): Promise<boolean> {
     if (typeof createImageBitmap !== 'function') return false;
@@ -165,7 +175,7 @@ export class BitmapSheets {
       const element = new ImageSource({ resource: image });
       this.renderer.texture.initSource(element);
       const bitmap = await this.decode(image);
-      const upload = this.upload(bitmap);
+      const upload = this.upload(bitmap, TEST_ROWS);
       while (!upload.step());
       const drawn = upload.draw('nearest', false);
       upload.destroy();
