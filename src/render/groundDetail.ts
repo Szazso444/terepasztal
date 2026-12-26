@@ -131,8 +131,11 @@ export class GroundDetail {
   held = 0;
   /** restores done, for measurements */
   restores = 0;
-  /** chunks without a copy whose picture is to be painted again, by id */
-  readonly repaints = new Map<string, Texture>();
+  /**
+   * Pictures without a copy that are to be painted again, each with its chunk's id. A season's fade
+   * leaves a chunk two pictures for a while, and only the one it still has can be painted.
+   */
+  readonly repaints = new Map<Texture, string>();
 
   constructor(
     /**
@@ -184,7 +187,6 @@ export class GroundDetail {
     };
     this.entries.set(texture, entry);
     this.held += levelBytes(width, height, 0);
-    this.repaints.delete(id);
     this.planned = false;
     if (!this.card || !this.gaze) return;
     this.plan();
@@ -276,7 +278,7 @@ export class GroundDetail {
       if (e.texture.destroyed) {
         this.entries.delete(e.texture);
         this.held -= levelBytes(e.width, e.height, e.level);
-        if (this.repaints.get(e.id) === e.texture) this.repaints.delete(e.id);
+        this.repaints.delete(e.texture);
         this.planned = false;
       }
   }
@@ -390,8 +392,7 @@ export class GroundDetail {
     const short: Entry[] = [];
     let wanted = false;
     for (const e of this.entries.values()) {
-      if (e.level <= e.wish.now && this.repaints.get(e.id) === e.texture)
-        this.repaints.delete(e.id);
+      if (e.level <= e.wish.now) this.repaints.delete(e.texture);
       if (e.level > e.wish.now) wanted = true;
       if (e.level > e.wish.level && !e.asked) short.push(e);
     }
@@ -402,7 +403,7 @@ export class GroundDetail {
       if (wanted && !now) break;
       if (!e.copy) {
         // a paint takes too long to be spent on what only may be wanted
-        if (now) this.repaints.set(e.id, e.texture);
+        if (now) this.repaints.set(e.texture, e.id);
         continue;
       }
       if (room <= 0) continue;

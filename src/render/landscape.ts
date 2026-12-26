@@ -895,7 +895,7 @@ export class Landscape {
     }
     for (const id of this.pending) if (!this.flying(id, 1)) return { id, scale: 1 };
     // Last, pictures with no copy that are to be finer again: painted once more.
-    for (const [id, texture] of this.detail.repaints)
+    for (const [texture, id] of this.detail.repaints)
       if (this.chunks.get(id)?.base === texture && !this.flying(id, 1)) return { id, scale: 1 };
     return null;
   }

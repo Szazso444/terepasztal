@@ -98,10 +98,10 @@ function world(size: number, copies = true) {
   const places = pictures(size);
   let painted = 0;
   const textures: FakeTexture[] = [];
-  /** Paints (or paints again) chunk `i`: a new texture over the old one. */
-  const paint = (i: number) => {
+  /** Paints (or paints again) chunk `i`: a new texture over the old one, which `fades` keeps. */
+  const paint = (i: number, fades = false) => {
     const fake: FakeTexture = { source: source(++painted), destroyed: false };
-    if (textures[i]) textures[i].destroyed = true;
+    if (textures[i] && !fades) textures[i].destroyed = true;
     textures[i] = fake;
     card.card.upload(fake.source as unknown as TextureSource);
     const copy = copies ? ({ of: painted } as unknown as Blob) : null;
@@ -507,9 +507,33 @@ describe('ground detail', () => {
     w.detail.step(viewAt(90000, 90000, 0.1), 0.1, 10);
     w.detail.step(viewAt(90000, 90000, 0.1), 0.1, 1500);
     w.detail.step(viewAt(0, 100, 1), 1, 1600);
-    expect([...w.detail.repaints.keys()].sort()).toEqual(['0', '1', '2', '3']);
+    expect([...w.detail.repaints.values()].sort()).toEqual(['0', '1', '2', '3']);
     w.places.forEach((_, i) => w.paint(i));
+    w.detail.step(viewAt(0, 100, 1), 1, 1700);
     expect(w.detail.repaints.size).toBe(0);
+  });
+
+  it('holds two pictures of a chunk through a season’s fade, and asks for the one it has', async () => {
+    const w = world(16, false);
+    w.detail.step(viewAt(90000, 90000, 0.1), 0.1, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    // the old pictures stay, fading out under the new ones
+    const before = w.textures.slice();
+    w.places.forEach((_, i) => w.paint(i, true));
+    const tight = w.detail as unknown as { budget: number; planned: boolean };
+    const budget = tight.budget;
+    tight.budget = 1;
+    w.detail.step(viewAt(90000, 90000, 1), 1, 10);
+    tight.budget = budget;
+    tight.planned = false;
+    w.detail.step(viewAt(0, 100, 1), 1, 20);
+    const asked = [...w.detail.repaints];
+    for (const [i, texture] of w.textures.entries())
+      expect(asked, `chunk ${i}`).toContainEqual([texture, `${i}`]);
+    for (const texture of before) texture.destroyed = true;
+    w.detail.step(viewAt(0, 100, 1), 1, 30);
+    expect([...w.detail.repaints.keys()].sort()).toHaveLength(w.textures.length);
+    expect(w.detail.held).toBe(onCard(w));
   });
 
   it('releases everything with its pictures and itself', async () => {
