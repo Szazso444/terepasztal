@@ -1,4 +1,4 @@
-import { DIRS, DIR_DX, DIR_DY, Dir, rotateDir, tileToWorld } from '../engine/iso';
+import { DIRS, DIR_DX, DIR_DY, Dir, rotateDir, TILE_H, TILE_W, tileToWorld } from '../engine/iso';
 import { Terrain, TERRAIN_NAMES, inBounds, terrainAt, type GameMap } from '../world/tiles';
 import { NO_LEVEL, levelAt, tileLevels } from '../world/elevation';
 import { reshape, type Reshape } from '../world/reshape';
@@ -92,12 +92,25 @@ import {
   spanLevel,
 } from './bridges';
 import { PYLON_GAP, powerLinks, powerNodes, type PowerNode } from './power';
-import { wireClearance } from '../world/clearance';
-import { climbAxes, rampReach, supportedDeck } from '../world/railProfile';
+import {
+  M_PX,
+  POLE_AT,
+  SUPPORTS,
+  TILE_METRES,
+  wireClearance,
+  type UpperLine,
+} from '../world/clearance';
+import {
+  climbAxes,
+  railLevel,
+  railProfile,
+  rampReach,
+  supportedDeck,
+  type RailBed,
+} from '../world/railProfile';
 import {
   NO_OVERPASSES,
   planOverpasses,
-  bedOnHump,
   isGuidewayOverRail,
   type OverpassGround,
   type Overpasses,
@@ -394,6 +407,9 @@ export class Builder {
   /** the overpass plan as last worked out, and what it was worked out from */
   private plan: Overpasses = NO_OVERPASSES;
   private planFrom: readonly number[] = [];
+  /** the beds of the track as it stands, and the plan they were worked out under */
+  private beds: Map<number, RailBed> | null = null;
+  private bedsFrom: readonly number[] | null = null;
   /** bumped when a station, a works or the ground changes, which the plan reads beside the track */
   private builtStamp = 0;
   /** fired when a road is laid on or taken off a tile (`placeRoad`, `removeRoad`) */
@@ -1421,42 +1437,77 @@ export class Builder {
   }
   /**
    * Why the wires of the spans in `links` would not clear what passes overhead, a tube or a maglev
-   * on a raised guideway, or null.
+   * on a raised guideway, or null. Every wire of a span is judged as it is drawn, against the bed
+   * where it passes over.
    */
   private wiresRefusal(
     track: TrackGraph,
     plan: Overpasses,
     links: readonly [PowerNode, PowerNode][],
   ): string | null {
+    let beds = track === this.track && this.bedsFrom === this.planFrom ? this.beds : null;
+    /** the upper line over (x, y) and the level of its bed right there, or null */
+    const overhead = (x: number, y: number) => {
+      const tx = Math.round(x),
+        ty = Math.round(y),
+        k = this.key(tx, ty),
+        piece = track.pieces.get(k),
+        line: UpperLine | null = plan.raised.has(k)
+          ? 'maglev'
+          : piece?.cls === 'hyperloop'
+            ? 'hyperloop'
+            : null;
+      if (!line || !piece) return null;
+      if (!beds) {
+        beds = railProfile(
+          this.map,
+          track,
+          (bx, by) => !!this.bridgeAt(bx, by),
+          this.underground,
+          this.deckAt,
+          plan,
+        );
+        if (track === this.track) [this.beds, this.bedsFrom] = [beds, this.planFrom];
+      }
+      // the upper line runs along the piece's first axis
+      const alongX = piece.links[0][0] === Dir.E || piece.links[0][0] === Dir.W,
+        bed = beds.get(k),
+        one = bed && ((bed.axis === 'x') === alongX ? bed : bed.cross);
+      return { line, bed: one ? railLevel(one, alongX ? x : y) : levelAt(this.map, tx, ty) };
+    };
     for (const [a, b] of links) {
-      const end = (n: PowerNode) => {
-          const x = n.x + ((n.w ?? 1) - 1) / 2,
-            y = n.y + ((n.h ?? 1) - 1) / 2;
+      const works = [a, b].some((n) => n.plant || n.battery),
+        end = (n: PowerNode) => {
+          const pole = !n.pylon && !n.plant && !n.battery,
+            w = n.w ?? 1,
+            h = n.h ?? 1,
+            support = pole ? ('pole' as const) : ('pylon' as const),
+            x = n.x + (w - 1) / 2 + (pole ? POLE_AT.x : 0),
+            y = n.y + (h - 1) / 2 + (pole ? POLE_AT.y : 0);
           return {
             x,
             y,
-            level: levelAt(this.map, Math.round(x), Math.round(y)),
-            support: n.pylon
-              ? ('pylon' as const)
-              : n.plant || n.battery
-                ? ('building' as const)
-                : ('pole' as const),
+            level: levelAt(this.map, n.x, n.y),
+            support,
+            // works hang their wires from gantries anywhere along their walls
+            half: n.plant || n.battery ? Math.max(w, h) / 2 : SUPPORTS[support].half / TILE_METRES,
           };
         },
         p = end(a),
         q = end(b),
-        span = Math.hypot(q.x - p.x, q.y - p.y),
-        steps = 4 * Math.ceil(Math.max(1, Math.abs(q.x - p.x), Math.abs(q.y - p.y)));
+        dx = q.x - p.x,
+        dy = q.y - p.y,
+        length = Math.hypot((dx - dy) * (TILE_W / 2), (dx + dy) * (TILE_H / 2)) / M_PX,
+        steps = 16 * Math.ceil(Math.max(1, Math.abs(dx), Math.abs(dy)));
       for (let i = 0; i <= steps; i++) {
         const t = i / steps,
-          k = this.key(Math.round(p.x + (q.x - p.x) * t), Math.round(p.y + (q.y - p.y) * t)),
-          line = plan.raised.has(k)
-            ? 'maglev'
-            : track.pieces.get(k)?.cls === 'hyperloop'
-              ? 'hyperloop'
-              : null;
-        if (line && wireClearance(p, q, t, line, bedOnHump(this.map, track, plan, k), span) < 0)
-          return STR.build.wiresTooLow;
+          half = p.half + (q.half - p.half) * t;
+        for (const sx of [-half, 0, half])
+          for (const sy of [-half, 0, half]) {
+            const over = overhead(p.x + dx * t + sx, p.y + dy * t + sy);
+            if (over && (works || wireClearance(p, q, t, over.line, over.bed, length) < 0))
+              return STR.build.wiresTooLow;
+          }
       }
     }
     return null;

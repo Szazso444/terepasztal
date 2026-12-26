@@ -84,30 +84,32 @@ export const PYLON_STRETCH = 1.3;
 /** how far a span hangs below the straight line between its ends, of its length */
 export const WIRE_SAG = 0.04;
 export const WIRE_ROOM = 0.05;
-/** A metre of height in tiles, and the metres a tile is wide. */
-export const M_TILES = 6.28 / UP_TILE_PX;
+/** The screen pixels a metre is drawn over, a metre of height in tiles, and a tile's width. */
+export const M_PX = 6.28;
+export const M_TILES = M_PX / UP_TILE_PX;
 export const TILE_METRES = 6.24;
 
+/** Where on its tile a wooden pole stands, and the arm it and a pylon are drawn at most. */
+export const POLE_AT = { x: 0.3, y: -0.3 };
 /**
- * The arm the wires leave a Power Plant or a Battery at, metres: the lowest of what is drawn there.
+ * What a wire hangs from: the arm it is drawn at most, metres, and how far to either side of the
+ * support's middle its outer wires run, metres.
  */
-export const BUILDING_ARM_M = 4.0;
-/** What a wire hangs from, and how high its arm is drawn at most, metres. */
-export const SUPPORT_ARM_M = {
-  pole: HIGHEST_ARM_M,
-  pylon: PYLON_ARM_M * PYLON_STRETCH,
-  building: BUILDING_ARM_M,
+export const SUPPORTS = {
+  pole: { arm: HIGHEST_ARM_M, half: 1.0 },
+  pylon: { arm: PYLON_ARM_M * PYLON_STRETCH, half: 3.2 },
 } as const;
 export interface WireEnd {
   /** the level the support stands on */
   level: number;
-  support: keyof typeof SUPPORT_ARM_M;
+  support: keyof typeof SUPPORTS;
 }
 
 /**
- * The room between a wire hung from `a` to `b`, `span` tiles apart, at share `t` of the way from
- * the first, and the top of what passes overhead there: a `line` on a bed at level `bed`. It must
- * not be below 0. A pylon's wires are drawn taut where they need it; the others sag.
+ * The room between a wire hung from `a` to `b`, `length` metres as drawn, at share `t` of the way
+ * from the first, and the top of what passes overhead there: a `line` on a bed at level `bed`. It
+ * must not be below 0. A pylon's wires are drawn taut where they need it; the others sag. Works
+ * hang their wires lower than any line overhead, so no span of theirs passes one at all.
  */
 export function wireClearance(
   a: WireEnd,
@@ -115,11 +117,11 @@ export function wireClearance(
   t: number,
   line: UpperLine,
   bed: number,
-  span: number,
+  length: number,
 ): number {
-  const arm = (e: WireEnd) => e.level * LEVEL_TILES + SUPPORT_ARM_M[e.support] * M_TILES,
+  const arm = (e: WireEnd) => e.level * LEVEL_TILES + SUPPORTS[e.support].arm * M_TILES,
     taut = a.support === 'pylon' || b.support === 'pylon',
-    sag = taut ? 0 : WIRE_SAG * span * TILE_METRES * 4 * t * (1 - t),
+    sag = taut ? 0 : WIRE_SAG * length * 4 * t * (1 - t),
     wire = arm(a) + (arm(b) - arm(a)) * t - sag * M_TILES;
   return wire - (bed * LEVEL_TILES + UPPER[line].top) - WIRE_ROOM;
 }
