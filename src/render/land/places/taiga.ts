@@ -84,6 +84,12 @@ export const TAIGA_PLACES: PlaceBook = {
         { id: SPRUCES, x: -0.35, y: -1.1, scale: 1.1 },
         { id: OLD, x: -1.15, y: -0.75, scale: 1.1 },
         { id: SLIM, x: 0.35, y: -1.3, scale: 0.95 },
+        // the trunk they cut their firewood from
+        { id: own('root_plate'), x: 1.0, y: 1.3, scale: 1.1 },
+        { id: own('log_lichen'), x: 1.48, y: 1.32, scale: 1.2 },
+        { id: own('stumps'), x: 0.85, y: 1.48, scale: 0.65 },
+        { id: own('cotton_wide'), x: 0.4, y: 1.48 },
+        { id: own('cotton_tall'), x: 0.1, y: 1.42, scale: 0.85 },
       ],
     },
     {
@@ -117,12 +123,12 @@ export const TAIGA_PLACES: PlaceBook = {
       ],
     },
     {
-      name: 'old snow in the shade',
+      name: 'a boulder under the spruces',
       weight: 1.4,
       fits: () => true,
       pieces: [
-        { id: own('snow_old'), x: 0.2, y: 0.12, scale: 1.1 },
-        { id: own('snow_rest'), x: 0.8, y: 0.05 },
+        { id: own('hummock'), x: 0.3, y: 0.2 },
+        { id: own('cloudberry'), x: 0.75, y: 0.1, odds: 0.7 },
         { id: own('boulders'), x: -0.35, y: -0.2, scale: 1.2 },
         { id: OLD, x: 0.2, y: -0.65 },
         { id: YOUNG, x: 0.6, y: -0.5, odds: 0.6 },

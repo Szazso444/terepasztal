@@ -551,7 +551,7 @@ self.onmessage = async (event: MessageEvent) => {
             // and more of it the higher the ground
             deep = Math.min(1, winter * (1 + (0.07 * z) / relief.style.step)),
             // it closes toward a cold country, whose own snow is whole
-            closed = lie - 3 * land.chill(),
+            closed = lie - 9 * land.chill(),
             cover = winterSnow(wx, wy, deep, closed, torn),
             own = winterRim;
           // it has a thickness: its far edge throws a shade on the ground
@@ -564,7 +564,9 @@ self.onmessage = async (event: MessageEvent) => {
             (1 - snowy) *
             (1 - 0.7 * road) *
             (1 - 0.6 * unit((blade - 0.35) / 0.5));
-          const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice, snowy, steep ?? 0)),
+          const dry =
+              (0.5 + 0.35 * land.chill()) *
+              (1 - Math.max(waterWeight, sand, ice, snowy, steep ?? 0)),
             luma = lumaOf(color);
           for (let c = 0; c < 3; c++) color[c] += (luma * WINTER_GRASS[c] - color[c]) * dry;
         }

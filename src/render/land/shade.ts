@@ -66,6 +66,10 @@ export class ShadePainter {
         rx = pools[q + 2] * scale,
         ry = pools[q + 3] * scale,
         most = pools[q + 7],
+        // no pool is a round blot: three lobes, turned its own way
+        turn = (pools[q] * 0.37 + pools[q + 1] * 0.61) % 6.283,
+        cos = 0.24 * Math.cos(turn),
+        sin = 0.24 * Math.sin(turn),
         x0 = Math.max(0, Math.ceil(cx - rx)),
         x1 = Math.min(width - 1, Math.floor(cx + rx)),
         y1 = Math.min(height - 1, Math.floor(cy + ry));
@@ -73,7 +77,11 @@ export class ShadePainter {
         const v = (y - cy) / ry;
         for (let x = x0; x <= x1; x++) {
           const u = (x - cx) / rx,
-            d = u * u + v * v;
+            round = u * u + v * v,
+            lobes =
+              (cos * (u * u * u - 3 * u * v * v) + sin * (3 * u * u * v - v * v * v)) /
+              (round * Math.sqrt(round) + 1e-6),
+            d = round * (1.24 + lobes);
           if (d >= 1) continue;
           this.any = true;
           const k = y * width + x,

@@ -20,6 +20,8 @@ export interface UnderTone {
   cover: number;
   /** the blades round a foot */
   blades: number;
+  /** snow lies blown up against every foot, in the place of the blades */
+  drifted?: true;
   /** the share of the feet that have none, 0 when left out: snow or moss lies up to the trunk */
   bare?: number;
 }
@@ -37,7 +39,7 @@ export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
     spring: { pool: 0x303c2c, cover: 0.58, blades: 0x7d7a50, bare: 0.4 },
     summer: { pool: 0x22332c, cover: 0.58, blades: 0x617a52, bare: 0.4 },
     autumn: { pool: 0x322f26, cover: 0.6, blades: 0x7c6c42, bare: 0.5 },
-    winter: { pool: 0x7f97bd, cover: 0.4, blades: 0xa8a08c, bare: 0.8 },
+    winter: { pool: 0x7f97bd, cover: 0.4, blades: 0xa8a08c, drifted: true },
   },
   // a wood's shade is cool, and what grows over a foot there is dark
   [Biome.Forest]: {
@@ -72,7 +74,6 @@ const ROOTED: readonly Foot[] = [
     skirt: true,
   },
   { of: /^land_taiga\/(spruce|larch|scratched|deadtree)/, pool: 1.15, blades: 0.5 },
-  { of: /^land_taiga\/(hut|cache)/, pool: 1.25, blades: 0 },
   { of: /^land_taiga\/(boulders|slab_|root_plate)/, pool: 1.2, blades: 0.95, skirt: true },
   {
     of: /^land_taiga\/(birch|bilberry|cloudberry|heather|lichen|hummock|cotton|log_)/,
@@ -102,6 +103,13 @@ const ROOTED: readonly Foot[] = [
     skirt: true,
   },
 ];
+/** What else snow drifts against: the low plants every land has. */
+const LOW: Foot = {
+  of: /^(banks\/(heather|juniper|ferns|grass_tall|dwarf_pine|lupins)|props\/fern)/,
+  pool: 0,
+  blades: 0,
+  skirt: true,
+};
 /** The grass a pool's colour was chosen on, by season: what of its light the shade leaves is worked out from it. */
 const LIT: Readonly<Record<Season, readonly [number, number, number]>> = {
   spring: [122, 144, 58],
@@ -120,7 +128,8 @@ export const TREE =
 const POOL = 60,
   COLLAR = 40,
   SKIRT = 50,
-  UNCUT = 46;
+  UNCUT = 46,
+  DRIFT = 24;
 
 /** One of its pictures: where from the foot it lies, world px, and how. */
 export interface UnderPiece {
@@ -154,7 +163,8 @@ export function underOf(
   if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return [];
   const i = ty * map.w + tx,
     tone = UNDER[climateAtIndex(map, i)]?.[season],
-    foot = tone && ROOTED.find((f) => f.of.test(key));
+    foot =
+      tone && (ROOTED.find((f) => f.of.test(key)) ?? (tone.drifted && LOW.of.test(key) && LOW));
   // what winter has buried throws no shade on the snow
   if (!tone || !foot || (season === 'winter' && coatOf(key) === 'gone')) return [];
   let wood = 0,
@@ -205,7 +215,20 @@ export function underOf(
       ...{ sx: roll(5) < 0.5 ? -k : k, sy: k },
     });
   }
-  if (foot.blades && roll(8) >= (tone.bare ?? 0)) {
+  if (tone.drifted) {
+    // as wide as a bush, and round a trunk no wider than a trunk's own
+    const k = (width * (foot.skirt ? 0.95 : 0.6)) / DRIFT;
+    out.push({
+      key: `land_taiga/drift_${Math.floor(roll(6) * 3)}`,
+      dx: width * 0.04,
+      dy: foot.skirt ? 3 : -1,
+      sx: roll(7) < 0.5 ? -k : k,
+      sy: Math.max(0.5, Math.min(1, k)),
+      tint: 0xffffff,
+      alpha: 1,
+      flat: false,
+    });
+  } else if (foot.blades && roll(8) >= (tone.bare ?? 0)) {
     const [name, wide] = foot.skirt ? ['skirt', SKIRT] : ['collar', COLLAR],
       k = (width * foot.blades) / wide,
       // small ones are not flattened to a line

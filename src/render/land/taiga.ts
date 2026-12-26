@@ -19,6 +19,8 @@ interface Growth {
   sprigs: number;
   /** how much lighter or darker one dab is than the next */
   play: number;
+  /** how strongly it is lit on top and dark at its foot */
+  relief: number;
   /** what one dab is: a leaf, a tuft of moss, a forked twig of lichen */
   as: 'leaf' | 'tuft' | 'fork';
 }
@@ -27,7 +29,8 @@ const MOSSY: Growth = {
     turn: 0.8,
     tips: [0.3, 0.45],
     sprigs: 4,
-    play: 0.24,
+    play: 0.2,
+    relief: 1.3,
     as: 'tuft',
   },
   LEAFY: Growth = {
@@ -36,6 +39,7 @@ const MOSSY: Growth = {
     tips: [0.13, 1],
     sprigs: 6,
     play: 0.36,
+    relief: 1.15,
     as: 'leaf',
   },
   KNOBBY: Growth = {
@@ -44,7 +48,18 @@ const MOSSY: Growth = {
     tips: [0.14, 0.4],
     sprigs: 0,
     play: 0.3,
+    relief: 1,
     as: 'fork',
+  },
+  // low and of nearly one light: what the eye rests on between the masses
+  CALM: Growth = {
+    dab: [1.5, 1.05, 0.8],
+    turn: 0.8,
+    tips: [0.06, 0.4],
+    sprigs: 0,
+    play: 0.12,
+    relief: 0.62,
+    as: 'tuft',
   };
 /**
  * A mass that has grown together: a few domes run into one of an irregular outline, dense and raised
@@ -84,7 +99,7 @@ function grow(pen: Pen, roll: () => number, s: number, wide: number, domes: numb
       x: d.x + px * d.rx,
       y: d.y + py * d.ry - z * d.up,
       at: d.y + py * d.ry,
-      v: 0.4 - 0.3 * px - 0.36 * py + 0.22 * z + (roll() - 0.5) * g.play,
+      v: 0.42 + g.relief * (0.2 * z - 0.3 * px - 0.36 * py - 0.02) + (roll() - 0.5) * g.play,
       far,
     });
   }
@@ -172,36 +187,8 @@ for (const [name, growth] of [
     grow(pen, roll, s, 5.6, 2 + Math.floor(roll() * 2), growth),
   );
 }
-/**
- * A quiet mat of moss: many small low cushions of nearly one light, close in the heart and single at
- * the rim, so that it has no outline and the ground shows between. It is what the eye rests on between
- * the masses.
- */
-defineStroke('mat', [30, 13, 30, 13], (pen, roll, s) => {
-  const tufts = Array.from({ length: 74 }, () => {
-    const a = roll() * 6.283,
-      d = roll() ** 0.62;
-    return [Math.cos(a) * d * 27, Math.sin(a) * d * 11.5, (2.7 - 1.3 * d) * (0.7 + 0.6 * roll())];
-  }).sort((p, q) => p[1] - q[1]);
-  for (const [x, y, r] of tufts) {
-    const v = 0.34 + 0.22 * roll();
-    pen.oval(x * s, (y + 0.5) * s, r * 1.25 * s, r * 0.72 * s, v - 0.16, 0.05, 0);
-    // short stems that stand up from it
-    for (let i = 0; i < 6; i++) {
-      const bx = x + (roll() - 0.5) * r * 2.1,
-        by = y + (roll() - 0.5) * r * 0.8;
-      pen.blade(
-        bx * s,
-        (by + 0.5) * s,
-        (bx + (roll() - 0.45) * 1.8) * s,
-        (by - 0.9 - 1.1 * roll()) * s,
-        1.1 * s,
-        v - 0.06,
-        v + 0.2,
-      );
-    }
-  }
-});
+/** A low cushion of moss. They lie close and cover the ground, quiet beside the mounds. */
+defineStroke('cushion', [11, 8, 11, 6], (pen, roll, s) => grow(pen, roll, s, 6.6, 2, CALM));
 /** What lies between: chips of bark and dead leaves, a rootlet, a crumb of stone, a small dark dip. */
 defineStroke('duff', [10, 6, 10, 5], (pen, roll, s) => {
   if (roll() < 0.6) pen.shade((roll() - 0.5) * 6 * s, roll() * s, 5 * s, 1.9 * s, 0.55);
@@ -397,9 +384,9 @@ const MOSS: Ramp = [
     [92, 113, 88],
   ],
   MAT_RUST: Ramp = [
-    [84, 70, 42],
-    [122, 100, 56],
-    [158, 134, 78],
+    [58, 44, 28],
+    [106, 82, 46],
+    [158, 130, 74],
   ],
   HEATH: Ramp = [
     [38, 56, 50],
@@ -419,9 +406,9 @@ const MOSS: Ramp = [
     [124, 116, 52],
   ],
   GOLD: Ramp = [
-    [52, 44, 24],
-    [130, 114, 48],
-    [204, 184, 94],
+    [40, 34, 20],
+    [114, 98, 42],
+    [214, 194, 104],
     [160, 88, 46],
   ],
   LICHEN: Ramp = [
@@ -489,6 +476,23 @@ const MOSS: Ramp = [
     [138, 164, 200],
     [206, 215, 226],
     [226, 230, 232],
+  ],
+  // leaves and lichen that winter has left bare
+  WITHERED: Ramp = [
+    [50, 42, 40],
+    [98, 80, 68],
+    [150, 128, 106],
+    [122, 74, 66],
+  ],
+  FROSTED: Ramp = [
+    [84, 92, 98],
+    [142, 148, 146],
+    [206, 212, 208],
+  ],
+  BARE: Ramp = [
+    [48, 48, 44],
+    [102, 96, 78],
+    [160, 152, 126],
   ],
   PRINT: Ramp = [
     [128, 152, 188],
@@ -629,13 +633,14 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     moss = (tone: Layer['tone'], own: Ramp, other: Ramp, mat: Ramp): Layer => ({
       surface: Material.Grass,
       tone,
-      grain: 0.6,
+      grain: 0.25,
       body: [
         verge,
         { shape: 'moss pad', share: edge(0.24, mossy), ramp: own, size: [0.6, 1.35] },
         { shape: 'moss pad', share: edge(0.09, mossy), ramp: other, size: [0.7, 1.2] },
-        { shape: 'sward', share: 0.13, ramp: sward, size: [0.6, 1.1], cover: 0.8, gather: 3.4 },
-        { shape: 'sprig', share: 0.05, ramp: TWIGS, size: [0.7, 1.15], gather: 2.8 },
+        { shape: 'sprig', share: 0.03, ramp: TWIGS, size: [0.7, 1.15], gather: 2.8 },
+        { shape: 'tuft', share: 0.02, ramp: sward, size: [0.5, 0.8], gather: 3.4 },
+        { shape: 'cushion', share: 0.6, ramp: mat, size: [0.7, 1.15] },
       ],
       finds: [
         { shape: 'moss mound', share: heart(0.56, mossy), ramp: own, size: [0.4, 1.15] },
@@ -646,12 +651,6 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           share: (s) => 0.012 + 0.07 * s.slope,
           ramp: STONES,
           size: [0.45, 1],
-        },
-        {
-          shape: 'mat',
-          share: (s) => 0.55 * inside(0.75 - mossy(s)),
-          ramp: mat,
-          size: [0.6, 1.2],
         },
         { shape: 'leaf pad', share: 0.05, ramp: autumn ? RED : LEAF, size: [0.9, 1.5], gather: 4 },
       ],
@@ -702,7 +701,6 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       finds: [
         { shape: 'granite', front: 8, share: 0.13, ramp: STONES, size: [0.7, 1.25], gather: 2 },
         { shape: 'lichen mound', share: heart(0.4, lichened), ramp: LICHEN, size: [0.35, 1] },
-        { shape: 'mat', share: 0.3, ramp: MAT, size: [0.7, 1.1], gather: 3 },
         { shape: 'leaf mound', share: 0.07, ramp: red, size: [0.4, 0.7], gather: 2.6 },
       ],
     },
@@ -753,14 +751,13 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         { shape: 'moss pad', share: 0.17, ramp: RUST, size: [0.6, 1.4], gather: 2.4 },
         { shape: 'moss pad', share: 0.16, ramp: MOSS, size: [0.6, 1.2], gather: 2 },
         { shape: 'stalks', share: 0.16, ramp: STRAW, size: [0.7, 1.2], gather: 1.6 },
-        { shape: 'sprig', share: 0.1, ramp: TWIGS, size: [0.7, 1.1] },
-        litter,
+        { shape: 'sprig', share: 0.08, ramp: TWIGS, size: [0.7, 1.1] },
+        { shape: 'cushion', share: 0.34, ramp: MAT_RUST, size: [0.7, 1.1] },
       ],
       finds: [
         { shape: 'moss mound', share: 0.17, ramp: RUST, size: [0.4, 1.1], gather: 2.8 },
         { shape: 'moss mound', share: 0.1, ramp: GOLD, size: [0.4, 0.9], gather: 2.4 },
         { shape: 'tuft', share: 0.14, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
-        { shape: 'mat', share: 0.2, ramp: MAT_RUST, size: [0.6, 1.1], gather: 2.6 },
         {
           shape: 'leaf pad',
           share: (s) => 0.12 * ashore(s) * inside(s.small * 3),
@@ -815,7 +812,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
   ];
 }
 
-const blown = (s: Spot) => s.form * 1.2 + s.small * 0.9 + s.stone * 0.4 - s.wood - 1.25;
+const blown = (s: Spot) => s.form * 1.2 + s.small * 0.9 + s.stone * 0.4 - s.wood - 1.4;
 /** The ground under snow. */
 const WHITE: readonly Layer[] = [
   {
@@ -825,7 +822,7 @@ const WHITE: readonly Layer[] = [
     body: [
       { shape: 'prints', share: (s) => 0.95 * trail(s, 0.045), ramp: PRINT, size: 1.1 },
       // where the snow thins out toward a bared back the twigs stand through it
-      { shape: 'sprig', share: (s) => 0.4 * inside(blown(s) * 2 + 1), ramp: TWIGS, size: [0.6, 1] },
+      { shape: 'sprig', share: (s) => 0.4 * inside(blown(s) * 2 + 1), ramp: BARE, size: [0.6, 1] },
       { shape: 'stalks', share: 0.022, ramp: STRAW, size: [0.6, 0.9], gather: 1.8 },
     ],
     finds: [
@@ -882,19 +879,19 @@ const WHITE: readonly Layer[] = [
     body: [
       {
         shape: 'thin snow',
-        share: (s) => 1 - inside(blown(s) * 3.2 - 0.1),
+        share: (s) => 1 - inside(blown(s) * 2 - 0.1),
         ramp: SNOW,
         size: [0.8, 1.3],
         cover: 0.85,
       },
-      { shape: 'lichen pad', share: 0.26, ramp: LICHEN, size: [0.6, 1.2], gather: 1.4 },
-      { shape: 'sprig', share: 0.26, ramp: TWIGS, size: [0.7, 1.1] },
-      { shape: 'leaf pad', share: 0.1, ramp: WINE, size: [0.6, 1.1], gather: 1.5 },
-      { shape: 'thin snow', share: 0.12, ramp: SNOW, size: [0.6, 1], cover: 0.8 },
+      { shape: 'lichen pad', share: 0.26, ramp: FROSTED, size: [0.6, 1.2], gather: 1.4 },
+      { shape: 'sprig', share: 0.26, ramp: BARE, size: [0.7, 1.1] },
+      { shape: 'leaf pad', share: 0.1, ramp: WITHERED, size: [0.6, 1.1], gather: 1.5 },
+      { shape: 'thin snow', share: 0.2, ramp: SNOW, size: [0.6, 1.1], cover: 0.9 },
     ],
     finds: [
       { shape: 'granite', front: 8, share: 0.16, ramp: STONES, size: [0.7, 1.1], gather: 2.4 },
-      { shape: 'lichen mound', share: heart(0.3, blown), ramp: LICHEN, size: [0.4, 0.8] },
+      { shape: 'lichen mound', share: heart(0.3, blown), ramp: FROSTED, size: [0.4, 0.8] },
     ],
   },
   {

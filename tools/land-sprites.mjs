@@ -28,11 +28,11 @@
  * `_walk3`: per leg where it stands in the picture (from, to across, and where it begins from the top,
  * as shares of the picture), and each leg swings about that height.
  *
- * `"cuts"` takes one thing out of a painted pair by an outline (`cutOut`),
+ * `"drifts"` makes snow blown up against a foot (`driftOf`), `"feet"` darkens an animal's pale legs (`dimFeet`), `"cuts"` takes one thing out of a painted pair by an outline (`cutOut`),
  * `"variants"` makes more plants out of a painted one (`variantOf`), `"trodden"` bare earth and paths
  * round a place (`troddenOf`).
  *
- * `"sun"` lights plants from the upper left (`sunOn`), `"snow"` makes heaps of old snow (`snowOf`),
+ * `"sun"` lights plants from the upper left (`sunOn`),
  * `"mist"` a wisp of it (`mistOf`).
  *
  * Then: a line `{ name: 'land_<biome>', generate: emptyAtlas }` in src/art/index.ts, and the pieces
@@ -369,59 +369,30 @@ export function sunOn({ png, ay }, much = 1) {
     }
 }
 
-/**
- * Old snow, `wide` x `high` world px: a sunk crusted heap with a thick lower edge, dirt and needles on
- * it, thin and glassy where it melts, the ground wet round it.
- */
-export function snowOf(group, id, [wide, high, seed]) {
+/** Snow blown up against the foot of a plant, `wide` x `high` world px: a lit crest, and below it the colour of the snow it runs out into. */
+function driftOf(group, id, [wide, high, seed]) {
   const w = wide * RESOLUTION,
     h = high * RESOLUTION,
-    png = new PNG({ width: w, height: h }),
-    // a small heap has melted down to a thin crust
-    thick = Math.max(2, Math.round(high / 6)),
-    // above 0 on the snow
-    on = (x, y) => {
-      const u = ((x + 0.5) / w - 0.5) * 3.1,
-        v = ((y + 0.5) / h - 0.5) * 3.3;
-      return (
-        1 -
-        Math.hypot(u, v) +
-        (noise(x, y * 1.7, Math.min(30, high * 1.1), seed) - 0.5) * 1.5 +
-        (noise(x, y * 1.8, 9, seed + 1) - 0.5) * 0.42 +
-        (noise(x, y * 1.8, 4, seed + 3) - 0.5) * 0.22
-      );
-    };
+    png = new PNG({ width: w, height: h });
   png.data.fill(0);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const k = (y * w + x) * 4,
-        f = on(x, y);
-      if (f > 0) {
-        // blue hollows, a lit back, a grey crust that breaks up toward the rim
-        const slope = on(x + 5, y + 3) - on(x - 5, y - 3),
-          crust = noise(x, y * 1.8, 7, seed + 2),
-          dirt = Math.max(0, 0.4 - f) * 1.7 + (crust > 0.72 ? 0.2 : 0),
-          light = 0.88 + 0.6 * Math.max(-0.4, Math.min(0.2, slope)) + 0.22 * (crust - 0.5);
-        let c = [172, 179, 184];
-        if (lot(x >> 1, y >> 1, seed) > 0.994 - 0.04 * dirt) c = [152, 142, 126];
-        const grime = [118, 112, 98];
-        c = c.map((q, i) => Math.min(220, (q + (grime[i] - q) * Math.min(0.75, dirt)) * light));
-        // it melts thin at its rim: the wet ground shows through
-        const melt = Math.max(0, Math.min(1, f / 0.09));
-        c = c.map((q, i) => q * (0.45 + 0.55 * melt) + [40, 44, 40][i] * 0.55 * (1 - melt));
-        png.data.set([...c.map(Math.round), 255], k);
-        continue;
-      }
-      // the thickness of it, in shade, below its edge; then wet dark ground
-      let deep = 0;
-      for (let d = 1; d <= thick && !deep; d++) if (on(x, y - d) > 0) deep = d;
-      if (deep) {
-        const q = 1 - deep / (thick * 1.5);
-        png.data.set([92 + 52 * q, 108 + 50 * q, 126 + 48 * q, 255].map(Math.round), k);
-      } else if (f > -0.5)
-        png.data.set([30, 32, 30, Math.round(150 * Math.min(1, (f + 0.5) * 2.2))], k);
+  for (let x = 0; x < w; x++) {
+    const u = ((x + 0.5) / w) * 2 - 1,
+      body = Math.max(0, 1 - u * u) ** 0.8,
+      // tongues that climb here and sink there
+      top =
+        h * (0.72 - body * (0.28 + 0.5 * noise(x, 7, 13, seed) + 0.16 * noise(x, 3, 5, seed + 1))),
+      foot = h * (0.72 + 0.26 * body);
+    for (let y = Math.max(0, Math.floor(top)); y < foot; y++) {
+      const v = (y - top) / Math.max(1, foot - top),
+        a = Math.min(1, (y + 1 - top) * 0.7) * Math.min(1, (1 - v) * 1.7) * Math.min(1, body * 2.2),
+        k = v < 0.15 ? 0 : Math.min(1, (v - 0.15) / 0.3);
+      png.data.set(
+        [226 - 17 * k, 230 - 12 * k, 233 - 4 * k, 255 * a].map(Math.round),
+        (y * w + x) * 4,
+      );
     }
-  return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
+  }
+  return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h * 0.72 };
 }
 
 /** A wisp of mist `wide` x `high` world px: cool white, thick in its middle, with no edge anywhere. */
@@ -481,6 +452,14 @@ export const biomes = (source = 'assets/source') =>
     .filter((d) => d.startsWith('land-') && existsSync(join(source, d, 'pieces.json')))
     .map((d) => d.slice(5));
 
+/** Darkens the picture of an animal below `from` (a share of its height) to `tone`: pale legs are lost in straw. */
+function dimFeet({ width, height, data }, from, tone) {
+  for (let y = Math.round(from * height); y < height; y++) {
+    const k = 1 + (tone - 1) * Math.min(1, (y / height - from) / 0.1);
+    for (let x = 0; x < width; x++) for (let c = 0; c < 3; c++) data[(y * width + x) * 4 + c] *= k;
+  }
+}
+
 /** One thing out of a painted pair: what of box `box` of sheet `file` lies inside the outline `points`. */
 function cutOut(dir, group, id, { file, box, points, width, foot, kind }) {
   const painted = PNG.sync.read(readFileSync(join(dir, file))),
@@ -511,10 +490,11 @@ export function run(
       sheets,
       legs = {},
       cuts = {},
+      drifts = {},
+      feet = {},
       variants = {},
       trodden = {},
       mist = {},
-      snow = {},
       sun = {},
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const items = sheets.flatMap(({ file, cells, boxes, pieces }) => {
@@ -529,6 +509,8 @@ export function run(
     });
   });
   for (const [id, of] of Object.entries(cuts)) items.push(...cutOut(dir, group, id, of));
+  for (const [id, [from, tone]] of Object.entries(feet))
+    dimFeet(items.find((f) => f.key === `${group}/${id}`).png, from, tone);
   for (const [id, of] of Object.entries(legs))
     items.push(
       ...stepsOf(
@@ -541,8 +523,8 @@ export function run(
     sunOn(f, much);
     f.png = capPng(f.png).png;
   }
-  for (const [id, size] of Object.entries(snow)) items.push(snowOf(group, id, size));
   for (const [id, of] of Object.entries(variants)) items.push(...variantOf(items, group, id, of));
+  for (const [id, size] of Object.entries(drifts)) items.push(driftOf(group, id, size));
   for (const [id, of] of Object.entries(trodden)) items.push(troddenOf(group, id, of));
   for (const [id, size] of Object.entries(mist)) items.push(mistOf(group, id, size));
   const { sheet, frames } = packFrames(items.map(snug), 2048);

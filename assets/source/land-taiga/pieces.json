@@ -303,10 +303,6 @@
   "mist": {
     "mist": [84, 26]
   },
-  "snow": {
-    "snow_old": [27, 14, 41],
-    "snow_rest": [15, 8, 57]
-  },
   "sun": {
     "spruce_tall": 1,
     "spruce_group": 1,
@@ -320,5 +316,13 @@
     "boulders": 0.6,
     "slab_split": 0.5,
     "lichen": 0.6
+  },
+  "feet": {
+    "elk": [0.62, 0.62]
+  },
+  "drifts": {
+    "drift_0": [24, 9, 5],
+    "drift_1": [24, 9, 23],
+    "drift_2": [24, 9, 61]
   }
 }

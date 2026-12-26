@@ -494,7 +494,12 @@ export class LandPainter {
       }
     this.tread();
     this.strewLeaves();
-    const chill = frost.includes(1) && frost.includes(0) ? spread(frost, tw, th, CHILL / 2) : null;
+    // a meadow all within the cold country is as cold as its border
+    const chill = !frost.includes(1)
+      ? null
+      : frost.includes(0)
+        ? spread(frost, tw, th, CHILL / 2)
+        : new Float32Array(tw * th).fill(1);
     this.sinking = false;
     this.frosty = !!chill;
     if (chill)
