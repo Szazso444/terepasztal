@@ -17,6 +17,8 @@ import { surfaceNoise } from '../terrainMaterials';
 
 export type Wood = 'oak' | 'birch' | 'beech' | 'mixed';
 
+/** The draw of the flowers' places. */
+const FLOWERS = 3697;
 /** Tiles across a stretch of birch and of beech. */
 const BIRCH_ACROSS = 15,
   BEECH_ACROSS = 18;
@@ -29,6 +31,26 @@ export function woodsAt(wx: number, wy: number) {
     beech = spread(surfaceNoise(wx / BEECH_ACROSS - bend, wy / BEECH_ACROSS + bend, 3307)) - 0.22;
   // where both would grow the birch has the ground
   return { birch, beech: Math.min(beech, -birch * 1.5) };
+}
+/** Tiles from one drift of white flowers to the next, about. */
+const DRIFTS = 8;
+/**
+ * The drifts of white flowers on a forest country's open ground, 1 in the middle of one to 0 at its
+ * edge: a patch some four tiles wide somewhere in every square of `DRIFTS` tiles, and grass between.
+ */
+export function flowersAt(wx: number, wy: number) {
+  let most = 0;
+  const cx = Math.round(wx / DRIFTS),
+    cy = Math.round(wy / DRIFTS);
+  // the squares that meet at the nearest corner
+  for (let y = cy - 1; y <= cy; y++)
+    for (let x = cx - 1; x <= cx; x++) {
+      const at = (k: number) => hash2(x * 5 + k, y * 5 - k, FLOWERS),
+        dx = wx - (x + 0.05 + 0.9 * at(0)) * DRIFTS,
+        dy = wy - (y + 0.05 + 0.9 * at(1)) * DRIFTS;
+      most = Math.max(most, 1 - Math.hypot(dx, dy) / (1.7 + 0.8 * at(2)));
+    }
+  return Math.min(1, most * 1.7);
 }
 export function woodAt(wx: number, wy: number): Wood {
   const { birch, beech } = woodsAt(wx, wy);
@@ -175,12 +197,15 @@ export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
   if (!woodlandAt(map, x, y, p)) return false;
   const at = list.filter((q) => TREES.has(q.kind)).indexOf(p);
   if (at > 1 || woodRound(map, x, y) < 9) return at > 1;
-  const r = hash2(x + map.originX, y + map.originY, 3329);
-  return r < OPENING || (at > 0 && r < SPARSE);
+  return opening(map, x, y) || (at > 0 && lotAt(map, x, y) < SPARSE);
 }
 /** Of the tiles with wood all round them, the share left open, and the share with one tree at most. */
-const OPENING = 0.09,
+const OPENING = 0.16,
   SPARSE = 0.6;
+const lotAt = (map: GameMap, x: number, y: number) => hash2(x + map.originX, y + map.originY, 3329);
+/** Whether tile (x, y), deep in a wood, is one of those left open: there the light comes down to the floor. */
+export const opening = (map: GameMap, x: number, y: number) =>
+  lotAt(map, x, y) < OPENING && woodRound(map, x, y) === 9;
 /** How many of the nine tiles round tile (x, y), its own with them, are wood. */
 function woodRound(map: GameMap, x: number, y: number) {
   let wood = 0;

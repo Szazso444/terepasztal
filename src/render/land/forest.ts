@@ -4,12 +4,11 @@
  * under beeches. Moss and fern fill the hollows, and toward open country, and on a sunny rise far
  * from any tree, all of it thins out into grass.
  */
-import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import type { LandBook, Spot, StrokeUse } from './ground';
 import { defineStroke, type Ramp, type RGB } from './strokes';
-import { woodsAt } from './woods';
+import { flowersAt, woodsAt } from './woods';
 
 /** A plant of fern: arched fronds with their leaflets, from above. */
 defineStroke('fern', [13, 9, 13, 7], (pen, roll, s) => {
@@ -135,6 +134,20 @@ defineStroke('herb', [10, 7, 10, 5], (pen, roll, s) => {
         Math.min(1, v + 0.4 * roll() + 0.12),
       );
     }
+  }
+});
+/** Leaves that have blown a little further: each by itself, with the ground between them. */
+defineStroke('strayleaves', [12, 7, 12, 7], (pen, roll, s) => {
+  for (let i = 0; i < 6; i++) {
+    const x = (roll() - 0.5) * 21 * s,
+      y = (roll() - 0.5) * 11 * s,
+      turn = roll() * 6.3,
+      long = (0.9 + roll() * 0.6) * s,
+      dx = Math.cos(turn) * long,
+      dy = Math.sin(turn) * long * 0.6,
+      v = 0.35 + 0.5 * roll();
+    pen.blade(x - dx, y - dy + 0.5 * s, x + dx, y + dy + 0.5 * s, 1.3 * s, 0.05, 0.05);
+    pen.blade(x - dx, y - dy, x + dx, y + dy, 1.35 * s, v, Math.min(1, v + 0.25));
   }
 });
 /** Velvet of moss: a low swelling of fine grains, lit from the upper left. */
@@ -267,27 +280,10 @@ const out = (s: Spot) => Math.max(0, 1 - s.wood * 5);
 const near = (s: Spot) => unit(Math.max(s.crown * 2.6 - 0.12, s.shed * 1.7));
 /** Where they lie thick enough to be a carpet: a single mat out on the grass looks like torn bark. */
 const thick = (s: Spot) => unit(near(s) * 2 - 0.7);
-/** Tiles from one drift of white flowers to the next, about. */
-const DRIFTS = 9;
-/**
- * The drifts of white flowers, 1 in the middle of one to 0 at its edge: a patch some four tiles wide
- * somewhere in every square of `DRIFTS` tiles, so a clearing has two or three, and grass between.
- */
-const drift = (s: Spot) => {
-  let most = 0;
-  const cx = Math.round(s.wx / DRIFTS),
-    cy = Math.round(s.wy / DRIFTS);
-  // the squares that meet at the nearest corner
-  for (let y = cy - 1; y <= cy; y++)
-    for (let x = cx - 1; x <= cx; x++) {
-      const at = (k: number) => hash2(x * 5 + k, y * 5 - k, 3347),
-        dx = s.wx - (x + 0.25 + 0.5 * at(0)) * DRIFTS,
-        dy = s.wy - (y + 0.25 + 0.5 * at(1)) * DRIFTS,
-        r = 1.7 + 0.8 * at(2) + 0.5 * s.small;
-      most = Math.max(most, 1 - Math.hypot(dx, dy) / r);
-    }
-  return unit(most * 1.6) * (1 - near(s));
-};
+/** 1 in the ring round a tree where its carpet of leaves breaks up into single ones, 0 under it and beyond. */
+const ring = (s: Spot) => Math.max(0, 1 - Math.abs(near(s) - 0.42) / 0.4);
+/** Where white flowers stand (woods.ts), and none under a tree. */
+const drift = (s: Spot) => flowersAt(s.wx, s.wy) * (1 - near(s));
 /** 1 in the broken half shade where the crowns end, 0 deep under them and out in the open. */
 const drip = (s: Spot) => Math.max(0, 1 - Math.abs(s.crown - 0.3) / 0.26);
 
@@ -360,7 +356,8 @@ export const forest: LandBook = (season) => {
             size: [0.7, 1.15],
             gather: 2.4,
           },
-          { shape: 'sward', share: (q) => 0.34 * (1 - near(q)), ramp: GREEN, size: [0.7, 1.15] },
+          { shape: 'sward', share: (q) => 0.42 * (1 - thick(q)), ramp: GREEN, size: [0.7, 1.15] },
+          { shape: 'strayleaves', share: (q) => 0.4 * ring(q), ramp: oak, size: [0.8, 1.1] },
           { shape: 'herb', share: 0.14 * herbs, ramp: GREEN, size: [0.6, 1.1], gather: 1.3 },
           { shape: 'velvet', share: 0.05, ramp: MOSS, size: [0.6, 1], gather: 1.9 },
         ],
@@ -406,11 +403,13 @@ export const forest: LandBook = (season) => {
         body: [
           {
             shape: 'leafmat',
-            share: 0.44 * Math.min(1.4, more),
+            share: (q) => 0.44 * Math.min(1.4, more) * thick(q),
             ramp: beech,
             size: [0.7, 1.1],
             gather: 2,
           },
+          { shape: 'strayleaves', share: (q) => 0.45 * ring(q), ramp: beech, size: [0.8, 1.1] },
+          { shape: 'sward', share: (q) => 0.3 * (1 - thick(q)), ramp: GREEN, size: [0.7, 1.1] },
           { shape: 'velvet', share: 0.05, ramp: MOSS, size: [0.6, 1], gather: 2.2 },
           { shape: 'herb', share: 0.07, ramp: GREEN, size: [0.6, 0.9], gather: 1.7 },
         ],
@@ -478,10 +477,11 @@ export const forest: LandBook = (season) => {
           { shape: 'herb', share: 0.07 * herbs, ramp: GREEN, size: [0.6, 1], gather: 1.8 },
         ],
         finds: [
+          { shape: 'strayleaves', share: (q) => 0.55 * ring(q), ramp: oak, size: [0.8, 1.1] },
           { shape: 'tuft', share: 0.24, ramp: turf, size: [0.7, 1.2], gather: 1.8 },
           {
             shape: 'flowers',
-            share: (q) => (spring ? 2 : autumn || winter ? 0.12 : 1.5) * drift(q),
+            share: (q) => (spring ? 0.7 : autumn || winter ? 0.12 : 0.5) * drift(q),
             ramp: heads([244, 236, 206]),
             size: [0.8, 1.2],
           },
@@ -496,7 +496,13 @@ export const forest: LandBook = (season) => {
         fray: 1.6,
         lies: (s) => Math.max(s.crown * 2.3 - 0.86, s.shed * 1.9 - 1.5) + s.small * 0.22,
         body: [
-          { shape: 'leafmat', share: 0.46, ramp: dusk, size: [0.75, 1.15] },
+          { shape: 'leafmat', share: (q) => 0.5 * thick(q), ramp: dusk, size: [0.75, 1.15] },
+          {
+            shape: 'strayleaves',
+            share: (q) => 0.4 * (1 - thick(q)),
+            ramp: dusk,
+            size: [0.8, 1.1],
+          },
           { shape: 'herb', share: 0.13 * herbs, ramp: DEEP, size: [0.6, 1.1], gather: 1.5 },
           { shape: 'sward', share: 0.12 * herbs, ramp: DEEP, size: [0.7, 1.05], gather: 1.8 },
           { shape: 'velvet', share: 0.05, ramp: DEEP, size: [0.6, 1], gather: 2 },

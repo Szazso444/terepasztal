@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generateMap } from '../world/mapgen';
 import { Biome, Terrain, climateAtIndex } from '../world/tiles';
+import { isTree } from './assetScale';
+import { crowded, woodlandAt } from './land/woods';
 import { clearing, puffAt, shaftLight } from './forestLife';
 
 describe('the light in the woods', () => {
@@ -14,19 +16,29 @@ describe('the light in the woods', () => {
     }
   });
 
-  it('falls on open ground of a forest country with wood toward the sun', () => {
+  it('falls through the gaps of a wood, and on open ground with wood toward the sun', () => {
     const map = generateMap(4242, { w: 96, h: 96 });
-    let n = 0;
+    let n = 0,
+      gaps = 0;
     for (let y = 0; y < map.h; y++)
       for (let x = 0; x < map.w; x++) {
         if (!clearing(map, x, y)) continue;
         n++;
         const i = y * map.w + x;
-        expect(map.terrain[i]).toBe(Terrain.Grass);
         expect(climateAtIndex(map, i)).toBe(Biome.Forest);
+        if (map.terrain[i] === Terrain.Forest) {
+          gaps++;
+          // no tree of the map's is drawn there
+          for (const p of map.props.get(i) ?? [])
+            if (woodlandAt(map, x, y, p) && isTree(p.kind))
+              expect(crowded(map, x, y, p) || p.kind === 'palm' || p.kind === 'spruce').toBe(true);
+          continue;
+        }
+        expect(map.terrain[i]).toBe(Terrain.Grass);
         expect([-1, -2, map.w - 2].some((d) => map.terrain[i + d] === Terrain.Forest)).toBe(true);
       }
     expect(n).toBeGreaterThan(5);
+    expect(gaps).toBeGreaterThan(2);
   });
 });
 

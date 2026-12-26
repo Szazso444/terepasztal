@@ -4,7 +4,7 @@
  * (woods.ts) has plants of its own.
  */
 import type { Drift, PlaceBook, PlaceSpot } from '../places';
-import { woodAt, type Wood } from '../woods';
+import { flowersAt, woodAt, type Wood } from '../woods';
 
 const own = (name: string) => `land_forest/${name}`;
 const inWood = (s: PlaceSpot, ...of: Wood[]) => of.includes(woodAt(s.wx, s.wy));
@@ -360,11 +360,11 @@ export const FOREST_PLACES: PlaceBook = {
     {
       // white flowers in the sun of a clearing: a few drifts, close in the middle, and grass between
       of: ['banks/oxeyes'],
-      across: 3.2,
-      land: 0.2,
+      across: 3,
+      land: 1,
       thick: 8,
       size: [0.5, 1.1],
-      where: (s) => clearing(s),
+      where: (s) => clearing(s) * flowersAt(s.wx, s.wy) * (1 - s.grove * 3),
     },
     {
       of: ['banks/bilberry', 'banks/raspberry'],

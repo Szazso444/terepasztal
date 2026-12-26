@@ -8,6 +8,7 @@ import { hash2 } from '../engine/rng';
 import { worldToTile } from '../engine/iso';
 import type { WindState } from '../sim/wind';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../world/tiles';
+import { opening } from './land/woods';
 import { gustAt } from './lifeMotion';
 
 /** The share of the clearings' tiles that light falls on, and the most shafts at once. */
@@ -28,14 +29,19 @@ export function shaftLight(h: number) {
   return Math.max(Math.min(1, 1.5 * bell(18.4, 2.6)), Math.min(0.85, 1.4 * bell(6.6, 1.9)));
 }
 
-/** Whether light falls past trees onto world tile of `map` (x, y): open ground with wood toward the sun. */
+/**
+ * Whether light falls past trees onto tile (x, y) of `map`: through a gap in a wood's crowns, or on
+ * open ground between two parts of a wood.
+ */
 export function clearing(map: GameMap, x: number, y: number) {
   if (x < 3 || y < 1 || x >= map.w - 1 || y >= map.h - 1) return false;
   const i = y * map.w + x;
-  if (map.terrain[i] !== Terrain.Grass || climateAtIndex(map, i) !== Biome.Forest) return false;
+  if (climateAtIndex(map, i) !== Biome.Forest) return false;
+  if (map.terrain[i] === Terrain.Forest) return opening(map, x, y);
+  if (map.terrain[i] !== Terrain.Grass) return false;
   if (hash2(x + map.originX, y + map.originY, map.seed + 3343) > SHARE) return false;
   const wood = (dx: number, dy: number) => map.terrain[i + dy * map.w + dx] === Terrain.Forest;
-  return (wood(-1, 0) || wood(-2, 0) || wood(-2, 1)) && !wood(1, 1);
+  return wood(-1, 0) && (wood(0, 1) || wood(1, 0) || wood(0, -1)) && !wood(1, 1);
 }
 
 /** Where puff `n` of a kiln is `t` seconds on: how far up and along, how large, and how thick. */
@@ -198,7 +204,7 @@ export class ForestLife {
           s.position.set(p.x + (i - 1) * 15 + (own - 0.5) * 8, p.y + (i - 1) * 5 + own * 6);
           s.rotation = -0.38 - 0.34 * low;
           s.setSize(7 + own * 15, 96 + own * 44);
-          s.alpha = light * 0.32 * (0.72 + 0.28 * Math.sin(this.t * 0.35 + own * 40));
+          s.alpha = light * 0.2 * (0.72 + 0.28 * Math.sin(this.t * 0.35 + own * 40));
         }
     for (; n < this.beams.length; n++) this.beams[n].visible = false;
   }

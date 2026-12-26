@@ -628,6 +628,14 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
     taken = [...near, ...out, ...green];
+  // on a wood's own ground, with more of it right before the camera's side, what is low is behind crowns
+  if (
+    map.terrain[i] === Terrain.Forest &&
+    [1, 2].every(
+      (d) => inside(map, x + d, y + d) && map.terrain[i + d * (map.w + 1)] === Terrain.Forest,
+    )
+  )
+    return out;
   book.drifts.forEach((d, q) => {
     const own = map.seed + 3061 + q * 17,
       n =

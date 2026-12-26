@@ -270,6 +270,8 @@ void main() {
       float patchy = 0.5 + 0.5 * sin(q.x * 0.045 + 2.0 * sin(q.y * 0.031 + vCoat.y))
         * sin(q.y * 0.05 + 1.7 * sin(q.x * 0.027));
       paint = mix(paint, vec3(0.90, 0.70, 0.24), 0.35 * patchy);
+      // its shaded side has the sky's light: the same leaves, cooler and duller
+      paint = mix(mix(paint, vec3(0.52, 0.44, 0.46), 0.42), paint, smoothstep(0.12, 0.46, light));
     }
     float amount = ${is('flower')} ? 0.55 : green;
     if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) + 0.1, 0.6, 0.92);

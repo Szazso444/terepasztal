@@ -186,7 +186,13 @@ export function underOf(
       ...{ sx: roll(5) < 0.5 ? -k : k, sy: k },
     });
   }
-  if (foot.blades) {
+  // a foot with a wood standing right before it is behind crowns: no blades there
+  const wooded = (dx: number, dy: number) =>
+      tx + dx < map.w &&
+      ty + dy < map.h &&
+      map.terrain[(ty + dy) * map.w + tx + dx] === Terrain.Forest,
+    covered = wooded(1, 1) && (wooded(1, 0) || wooded(0, 1));
+  if (foot.blades && !covered) {
     const [name, wide] = foot.skirt ? ['skirt', SKIRT] : ['collar', COLLAR],
       k = (width * foot.blades) / wide,
       // small ones are not flattened to a line

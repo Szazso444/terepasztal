@@ -162,7 +162,7 @@ def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0, stand=False):
     bend = ndimage.gaussian_filter(r.standard_normal((n, n)), 9)
     bend = bend / np.abs(bend).max() * 0.3
     if stand:
-        ball = -(0.5 * u + 0.86 * v) - 0.06 + 0.8 * bend + 0.15 * mass
+        ball = -(0.5 * u + 0.86 * v) - 0.17 + 0.8 * bend + 0.15 * mass
         light = 0.47 + 0.42 * np.tanh(ball * 2.1)
     else:
         ball = -(0.5 * u + 0.72 * v) + bend + 0.34 * mass
@@ -385,13 +385,13 @@ STAND = [
 ]
 # the two tall ones once more, as they stand behind others
 STAND += [STAND[0], STAND[4]]
-STAND_RAMP = [('beech_cool', 1.0), ('beech', 0.94), ('beech', 1.04), ('beech_cool', 1.05), ('oak_warm', 1.0),
-              ('oak', 1.08), ('oak', 0.96), ('oak_warm', 1.06), ('beech_cool', 0.8), ('oak', 0.82)]
+STAND_RAMP = [('beech_cool', 1.0), ('beech', 0.94), ('beech', 1.04), ('beech_cool', 1.05), ('oak_warm', 0.9),
+              ('oak', 1.0), ('oak', 0.96), ('oak_warm', 0.95), ('beech_cool', 0.8), ('oak', 0.82)]
 # and six in the other direction, a little wider or taller: turned first and lit after, so the light
 # of a wood falls from one side on all of them. (a cell of STAND, or a painted tree), width, height
 TURNED = [('beech', 2, 0.94, 0.9), ('oak', 0, 1.0, 0.9), (2, None, 1.0, 1.08), (4, None, 1.06, 0.92),
           (1, None, 0.92, 1.08), (5, None, 0.96, 1.06)]
-TURNED_RAMP = [('beech', 0.9), ('oak_warm', 0.94), ('beech_cool', 1.0), ('oak', 1.0), ('beech_cool', 1.06), ('oak_warm', 0.9)]
+TURNED_RAMP = [('beech', 0.9), ('oak_warm', 0.86), ('beech_cool', 1.0), ('oak', 1.0), ('beech_cool', 1.06), ('oak_warm', 0.84)]
 
 
 def turned(cell, wide, high):
