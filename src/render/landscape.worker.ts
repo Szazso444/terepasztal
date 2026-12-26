@@ -58,6 +58,7 @@ import { LANDS } from './land';
 import { POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
 import { bankAt, lightBank, lightSnow, turfBank, type Bank } from './land/bank';
+import { Verdure } from './land/verdure';
 import { Outcrops, type StoneSheet } from './land/outcrop';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
@@ -120,7 +121,8 @@ const readSheet = (material: number, u: number, v: number, out: number[]) =>
 /** The bank at the point being painted, the stones of the steps (land/outcrop.ts), and their colour. */
 const bank: Bank = { on: 0, face: 0, crest: 0, foot: 0 },
   blockTone = [0, 0, 0],
-  outcrops = new Outcrops();
+  outcrops = new Outcrops(),
+  verdure = new Verdure();
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
 /** The level from which no turf grows on the banks of stony ground. */
@@ -244,9 +246,11 @@ self.onmessage = async (event: MessageEvent) => {
         const own = plainTile(map, x + tx - 1, y + ty - 1);
         plain[ty * (w + 2) + tx] = STONES.has(own) || !land.has(own) ? -1 : own;
       }
-    outcrops.any = false;
-    if (hilly && relief.style.crags && relief.style.rockFaces !== false)
+    outcrops.any = verdure.any = false;
+    if (hilly && relief.style.crags && relief.style.rockFaces !== false) {
       outcrops.begin(map, relief, { x, y, w, h }, { left, top, width, height, scale }, bareTile);
+      verdure.begin(map, relief, { x, y, w, h }, { left, top, width, height, scale }, bareTile);
+    }
     wash.begin(x, y, w, h);
     for (let py = 0; py < height; py += 1)
       for (let px = 0; px < width; px += 1) {
@@ -333,7 +337,7 @@ self.onmessage = async (event: MessageEvent) => {
               standing = outcrops.before(p);
               outcrops.colour(p, blockTone);
               steep = 1;
-            } else veg = outcrops.turf(p);
+            } else veg = outcrops.turf(p) || verdure.turf(p);
           } else
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
         }
@@ -601,7 +605,7 @@ self.onmessage = async (event: MessageEvent) => {
               bank.on *
                 open *
                 (1 - sand) *
-                (climateAtIndex(map, tileIndex) === Biome.Forest ? 0.45 : 1),
+                (climateAtIndex(map, tileIndex) === Biome.Forest ? 0.75 : 1),
               (wx - wy) * 32,
               (wx + wy) * 16 - z,
             );
@@ -611,7 +615,10 @@ self.onmessage = async (event: MessageEvent) => {
           if (block) takes = 0;
           else if (blocks) takes *= 1 - 0.5 * (steep ?? 0);
           // the shade at the foot of the rock
-          if (veg > 0) for (let c = 0; c < 3; c++) color[c] *= veg;
+          if (veg > 0) {
+            const own = verdure.matter(py * width + px);
+            for (let c = 0; c < 3; c++) color[c] = own ? own[c] : color[c] * veg;
+          }
         }
         let rock = 0;
         if (red > 0) {
@@ -624,7 +631,7 @@ self.onmessage = async (event: MessageEvent) => {
         } else if (raised && relief.style.faces) {
           shade = block ? 1 : faceShade(tx, ty);
           // turf that looks to the sun is little brighter than the meadow it lies in
-          if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.35 + 0.65 * sand);
+          if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.1 + 0.9 * sand);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
         } else if (raised) {
           const dx =

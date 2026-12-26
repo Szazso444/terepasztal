@@ -196,7 +196,6 @@ export class Outcrops {
         for (const axis of [0, 1] as const) {
           const s = stepAt(x, y, axis);
           if (s && isRock(s)) this.lay(map, s, step, stepAt, isRock);
-          else this.verdure(map, relief, x, y, axis, free);
         }
     if (!this.items.length) return;
     this.any = true;
@@ -348,54 +347,6 @@ export class Outcrops {
     }
   }
 
-  /**
-   * What grows on a bank of turf between tile (x, y) and the next one along x (`axis` 0) or y: tall
-   * grass at its foot and tussocks on its face, and on a bank that falls away from the camera a few
-   * tufts along the crest, which is all of it that is seen. They stand in stretches.
-   */
-  private verdure(
-    map: LandscapeMap,
-    relief: TerrainRelief,
-    x: number,
-    y: number,
-    axis: 0 | 1,
-    free: (tile: number) => boolean,
-  ) {
-    const k = y * map.w + x,
-      n = axis ? k + map.w : k + 1,
-      levels = relief.tiles!,
-      rise = levels[k] - levels[n];
-    if (!rise || !free(k) || !free(n)) return;
-    for (const i of [k, n]) {
-      const climate = climateAtIndex(map, i);
-      if (!TURFED.has(map.terrain[i]) || climate === Biome.Desert || climate === Biome.Mesa) return;
-    }
-    const { step } = relief.style,
-      wx = x + map.originX,
-      wy = y + map.originY,
-      own = (q: number) => hash2(wx * 2 + axis + q * 127, wy + q * 19, map.seed + 5319),
-      thick = surfaceNoise(wx / 1.6, wy / 1.6, 5321),
-      lo = Math.min(levels[k], levels[n]) * step,
-      hi = Math.max(levels[k], levels[n]) * step,
-      near = rise > 0,
-      at = (t: number, o: number): Point => (axis ? [x + t, y + 0.5 + o] : [x + 0.5 + o, y + t]);
-    for (let q = 0; q < 4; q++) {
-      if (own(q) > (thick - 0.3) * 1.9) continue;
-      const t = (q + own(4 + q)) / 4 - 0.5,
-        // of a near bank most stand at the foot, of a far one all on the crest
-        up = near && own(8 + q) < 0.4,
-        o = near ? (up ? -0.2 + 0.3 * own(12 + q) : 0.24 + 0.12 * own(12 + q)) : 0.3,
-        p = at(t, o),
-        [X, Y] = this.on(p, near ? (up ? lo + (hi - lo) * (0.32 - o) * 1.5 : lo) : hi),
-        high = (near && !up ? 5 : 3.4) + 3.5 * own(16 + q);
-      this.items.push({
-        depth: p[0] + p[1] + 0.1,
-        order: 4,
-        draw: () => this.grass(X, Y, high, (i) => own(400 + q * 20 + i), 0),
-      });
-    }
-  }
-
   /** The picture's world px of map point (x, y) at height `z`. */
   private on([x, y]: Point, z: number): Point {
     return [(x - y) * 32, (x + y) * 16 - z];
@@ -512,7 +463,7 @@ export class Outcrops {
   }
 
   /** A tuft of tall grass. */
-  private grass(X: number, Y: number, high: number, roll: (n: number) => number, live = LIVE) {
+  private grass(X: number, Y: number, high: number, roll: (n: number) => number) {
     const n = 7 + Math.floor(roll(0) * 5);
     for (let i = 0; i < n; i++) {
       const f = (i + 0.5) / n - 0.5,
@@ -524,7 +475,7 @@ export class Outcrops {
           [x + 0.75, Y + 0.6],
           [x + f * 9 + (roll(12 + (i % 12)) - 0.5) * 2, Y - h],
         ],
-        [74, 96, 122, 108][i % 4] + live,
+        [74, 96, 122, 108][i % 4] + LIVE,
       );
     }
   }
