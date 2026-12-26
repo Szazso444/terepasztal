@@ -9,7 +9,15 @@
  */
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
-import { POLE_STRETCH, UPPER, WIRE_ROOM } from '../world/clearance';
+import {
+  HIGHEST_ARM_M,
+  PYLON_ARM_M,
+  PYLON_STRETCH,
+  TALL_ARM_M,
+  UPPER,
+  WIRE_ROOM,
+  WIRE_SAG as SAG,
+} from '../world/clearance';
 import { layerTubes } from './hyperTube';
 import { layerBeams } from './raisedBeam';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
@@ -55,23 +63,19 @@ import {
 import { signature } from './signature';
 
 export { WIRE_DEAD, WIRE_LIVE };
-/** how far a span hangs below the straight line between its ends, of its length */
-const SAG = 0.04;
 /** metres a tile is wide, and world pixels a metre of height takes */
 const TILE_M = 6.24;
 const M = 6.28;
 /** the pylon's three crossarms: height and half width in metres; the earth wire runs over them */
 const PYLON_ARMS = [
-  { h: 11.0, half: 2.6 },
+  { h: PYLON_ARM_M, half: 2.6 },
   { h: 13.4, half: 3.2 },
   { h: 15.8, half: 2.2 },
 ];
 const EARTH_M = 17;
 const POLE_ARM = { h: 5.7, half: 0.9 };
 /** The arm of the tall pole that carries a line over the rails, clear of the contact wire. */
-export const TALL_ARM_M = 10.6;
-/** The highest a pole is drawn; its picture is stretched from `TALL_ARM_M`. */
-const HIGHEST_ARM_M = 17.5;
+export { TALL_ARM_M };
 /** The carrier wire over the rail, metres, and the clear strip a pole's arm leaves above it, px. */
 const CARRIER_M = MAST.carrier,
   CLEAR_PX = 11;
@@ -1467,7 +1471,7 @@ export class PowerLines {
       if (!crossed) continue;
       const held = this.heldOver(centre(e.a), centre(e.b), crossed);
       if (e.a.pylon || e.b.pylon) {
-        const k = Math.min(POLE_STRETCH, held / PYLON_ARMS[0].h);
+        const k = Math.min(PYLON_STRETCH, held / PYLON_ARMS[0].h);
         for (const n of k > 1 ? [e.a, e.b] : [])
           if (n.pylon) {
             const key = `${n.x},${n.y}`;

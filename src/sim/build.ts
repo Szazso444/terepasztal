@@ -315,9 +315,9 @@ function salvageLeft(was: TrackPiece, now: Pick<TrackPiece, 'kind' | 'cls' | 'cl
   return share < 1 ? share : undefined;
 }
 
-/** The spans the wooden poles among `decor` hang between them. */
+/** The spans the poles and pylons among `decor` hang between them. */
 function powerLinksOf(decor: Iterable<Decor>): [PowerNode, PowerNode][] {
-  const nodes = powerNodes(decor, []).filter((n) => !n.pylon);
+  const nodes = powerNodes(decor, []);
   return powerLinks(nodes).map(([a, b]) => [nodes[a], nodes[b]]);
 }
 
@@ -1356,7 +1356,6 @@ export class Builder {
     // a mast would stand up through the tube or the raised beam
     if (this.track.get(x, y)?.cls === 'hyperloop' || this.raisedAt(x, y))
       return STR.build.poleUnder;
-    if (decorDef(defId).highVoltage) return null;
     const plan = this.overpasses();
     const links = powerLinksOf([...this.decor.values(), { id: defId, x, y, rot: 0 }]).filter(
       ([a, b]) => (a.x === x && a.y === y) || (b.x === x && b.y === y),
@@ -1367,7 +1366,7 @@ export class Builder {
   raisedAt(x: number, y: number): boolean {
     return this.overpasses().raised.has(this.key(x, y));
   }
-  /** Why the wires of the poles in `links` would not clear a raised maglev, or null. */
+  /** Why the wires of the spans in `links` would not clear a raised maglev, or null. */
   private wiresRefusal(
     track: TrackGraph,
     plan: Overpasses,
@@ -1375,13 +1374,18 @@ export class Builder {
   ): string | null {
     if (!plan.raised.size) return null;
     for (const [a, b] of links) {
-      const ga = levelAt(this.map, a.x, a.y),
+      const pylon = !!(a.pylon || b.pylon),
+        span = Math.hypot(b.x - a.x, b.y - a.y),
+        ga = levelAt(this.map, a.x, a.y),
         gb = levelAt(this.map, b.x, b.y),
         steps = 4 * Math.max(1, Math.abs(b.x - a.x), Math.abs(b.y - a.y));
       for (let i = 0; i <= steps; i++) {
         const t = i / steps,
           k = this.key(Math.round(a.x + (b.x - a.x) * t), Math.round(a.y + (b.y - a.y) * t));
-        if (plan.raised.has(k) && wireClearance(ga, gb, t, bedOnHump(this.map, track, plan, k)) < 0)
+        if (
+          plan.raised.has(k) &&
+          wireClearance(ga, gb, t, bedOnHump(this.map, track, plan, k), span, pylon) < 0
+        )
           return STR.build.wiresTooLow;
       }
     }
