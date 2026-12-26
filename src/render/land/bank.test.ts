@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
 import { buildRelief, reliefHeight } from '../terrainRelief';
-import { bankAt, bankShade, earthAt, lightBank, lightSnow, noBank, type Bank } from './bank';
+import { bankAt, bankShade, bladeOf, lightBank, lightSnow, noBank, type Bank } from './bank';
+import { Verdure } from './verdure';
 
 /** Level ground with a plateau one level up in the middle of it. */
 function plateau() {
@@ -60,53 +61,105 @@ describe('the light of a one-level bank', () => {
         crest = lit({ ...noBank(), on: 0, face: 0, crest: 1, foot: 0 }, sand);
       expect(turned).toBeLessThan(0.88);
       expect(turned).toBeGreaterThan(0.66);
-      expect(crest).toBeGreaterThan(1.08);
+      // of turf the blades are the lip, below
+      expect(crest).toBeGreaterThan(sand ? 1.08 : 1);
     }
   });
 
-  it('stands out all along, on a dark meadow and on a light one', () => {
-    const luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
-      // the mean over a run of the brightest and of the darkest point across the step
-      across = (meadow: number[], point: (t: number, d: number) => [number, number]) => {
-        let rim = 0,
-          foot = 0;
-        for (let n = 0; n < 40; n++) {
-          let high = 0,
-            low = 255;
-          for (let d = -0.7; d <= 0.7; d += 0.05) {
-            const c = [...meadow];
-            lightBank(c, at(...point(9.5 + n / 8, d)), 1, 0);
-            high = Math.max(high, luma(c));
-            low = Math.min(low, luma(c));
-          }
-          rim += high / 40;
-          foot += low / 40;
-        }
-        return [rim / luma(meadow), foot / luma(meadow)];
-      };
+  /**
+   * The picture of the step at `point`, over the run of one side: per place along it how light the
+   * lightest and the darkest point across it are, as shares of the meadow.
+   */
+  const LEFT = -800,
+    TOP = -100;
+  const verdure = new Verdure();
+  verdure.begin(
+    map,
+    relief,
+    { x: 0, y: 0, w: 24, h: 24 },
+    { left: LEFT, top: TOP, width: 1600, height: 900, scale: 1 },
+    () => true,
+  );
+  const luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  const across = (meadow: number[], point: (t: number, d: number) => [number, number]) =>
+    Array.from({ length: 200 }, (_, n) => {
+      let high = 0,
+        low = 255;
+      for (let d = -0.7; d <= 0.7; d += 0.02) {
+        const [x, y] = point(9.5 + n / 40, d),
+          p =
+            Math.floor((x + y) * 16 - reliefHeight(map, relief, x, y) - TOP) * 1600 +
+            Math.floor((x - y) * 32 - LEFT),
+          c = [...meadow];
+        lightBank(c, at(x, y), 1, 0);
+        if (verdure.turf(p) > 0) verdure.lay(p, c, meadow, 1);
+        high = Math.max(high, luma(c));
+        low = Math.min(low, luma(c));
+      }
+      return [high / luma(meadow), low / luma(meadow)];
+    });
+  const SIDES = [
+    (t: number, d: number): [number, number] => [15.5 + d, t],
+    (t: number, d: number): [number, number] => [t, 15.5 + d],
+    (t: number, d: number): [number, number] => [7.5 + d, t],
+    (t: number, d: number): [number, number] => [t, 7.5 + d],
+  ];
+  const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+
+  it('stands out all along, on dark ground, moss and a light meadow', () => {
     for (const meadow of [
       [72, 92, 34],
+      [80, 97, 75],
       [104, 122, 44],
       [176, 172, 70],
     ])
-      for (const point of [
-        (t: number, d: number): [number, number] => [15.5 + d, t],
-        (t: number, d: number): [number, number] => [t, 15.5 + d],
-        (t: number, d: number): [number, number] => [7.5 + d, t],
-        (t: number, d: number): [number, number] => [t, 7.5 + d],
-      ]) {
-        const [rim, foot] = across(meadow, point);
+      for (const side of SIDES) {
+        const run = across(meadow, side),
+          rim = mean(run.map((r) => r[0])),
+          foot = mean(run.map((r) => r[1]));
         expect(rim).toBeGreaterThan(1.12);
         expect(foot).toBeLessThan(0.82);
         expect(rim / foot).toBeGreaterThan(1.45);
         // and no black line
         expect(foot).toBeGreaterThan(0.45);
+        // nor a stretch where it is not told: half a tile together at the least
+        for (let n = 0; n + 20 <= run.length; n += 10) {
+          const part = run.slice(n, n + 20);
+          expect(mean(part.map((r) => r[0])) / mean(part.map((r) => r[1]))).toBeGreaterThan(1.25);
+        }
       }
   });
 
+  it('has a lip of blades and no even line of light', () => {
+    for (const side of SIDES) {
+      const rims = across([104, 122, 44], side).map((r) => r[0] - 1),
+        m = mean(rims);
+      expect(Math.sqrt(mean(rims.map((r) => (r - m) ** 2))) / m).toBeGreaterThan(0.25);
+    }
+  });
+
+  it('closes the face of a bank that is seen with turf', () => {
+    // between the lip and the foot no point is as light as the meadow
+    for (const side of SIDES.slice(0, 2)) {
+      let open = 0,
+        all = 0;
+      for (let t = 9.5; t < 14.5; t += 0.02) {
+        const [x, y] = side(t, 0.02),
+          p =
+            Math.floor((x + y) * 16 - reliefHeight(map, relief, x, y) - TOP) * 1600 +
+            Math.floor((x - y) * 32 - LEFT),
+          c = [104, 122, 44];
+        lightBank(c, at(x, y), 1, 0);
+        if (verdure.turf(p) > 0) verdure.lay(p, c, [104, 122, 44], 1);
+        all++;
+        if (luma(c) > 0.95 * luma([104, 122, 44])) open++;
+      }
+      expect(open / all).toBeLessThan(0.15);
+    }
+  });
+
   it('keeps the colour of the ground on its lit side', () => {
-    const luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
-      full = (c: number[]) => 1 - Math.min(...c) / Math.max(...c);
+    const full = (c: number[]) => 1 - Math.min(...c) / Math.max(...c);
     for (const ground of [
       [72, 92, 34],
       [104, 122, 44],
@@ -123,18 +176,11 @@ describe('the light of a one-level bank', () => {
           expect(luma(c) / luma(ground)).toBeLessThan(1.33);
           expect(c[0] / c[1] / (ground[0] / ground[1])).toBeLessThan(1.09);
         }
-  });
-
-  it('has no even line of light along its crest', () => {
-    const run = Array.from({ length: 200 }, (_, n) => {
-      let most = 0;
-      for (let d = -0.35; d <= 0.1; d += 0.05)
-        most = Math.max(most, at(15.5 + d, 9 + n * 0.03).crest);
-      return most;
-    });
-    const mean = run.reduce((a, b) => a + b, 0) / run.length,
-      spread = Math.sqrt(run.reduce((a, b) => a + (b - mean) ** 2, 0) / run.length);
-    expect(spread / mean).toBeGreaterThan(0.25);
+    // nor have the blades of its lip
+    const c = [0, 0, 0];
+    bladeOf([150, 168, 38], 1.5, c);
+    expect(full(c)).toBeLessThan(full([150, 168, 38]) + 0.01);
+    expect(luma(c) / luma([150, 168, 38])).toBeLessThan(1.4);
   });
 
   it('shows under snow too, blue and not grey', () => {
@@ -153,38 +199,6 @@ describe('the light of a one-level bank', () => {
       // and a darker shade stays darker
       expect(left).toBeGreaterThanOrEqual(before);
       before = left;
-    }
-  });
-
-  it('shows earth as one face and never as bars', () => {
-    const face = (up: number, tall = 1, near = 0.7): Bank => ({
-      ...noBank(),
-      ...{ on: 1, near, up, tall },
-    });
-    let seen = 0,
-      narrow = 0,
-      runs = 0;
-    for (let y = 0; y < 60; y++)
-      for (let x = 0, run = 0; x < 2400; x++) {
-        const open = earthAt(face(0.44), 1, x, y * 60) > 0.5;
-        if (open) {
-          seen++;
-          run++;
-        } else if (run) {
-          runs++;
-          if (run < 5) narrow++;
-          run = 0;
-        }
-      }
-    expect(runs).toBeGreaterThan(20);
-    expect(narrow / runs).toBeLessThan(0.1);
-    // now and then only
-    expect(seen / 144000).toBeLessThan(0.3);
-    // turf over its top and at its foot; none on a low bank, or one that is not seen
-    for (let x = 0; x < 2400; x++) {
-      for (const up of [0.02, 0.92]) expect(earthAt(face(up), 1, x, 0)).toBe(0);
-      expect(earthAt(face(0.44, 0.5), 1, x, 0)).toBe(0);
-      expect(earthAt(face(0.44, 1, -0.7), 1, x, 0)).toBe(0);
     }
   });
 
