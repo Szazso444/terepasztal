@@ -28,7 +28,11 @@ export interface NoteFacts {
   route: readonly number[];
   /** the station it stands at, and the stop it was given there */
   hereId: number | null;
-  stop: Pick<StopPlan, 'waitFull' | 'load' | 'maxDwell'> | null;
+  stop: Pick<StopPlan, 'waitFull' | 'load' | 'maxDwell' | 'firstDwell'> | null;
+  /** the longest it waits for full wagons where the stop sets no limit (`Train.fullWait`) */
+  fullWait?: number;
+  /** it has not yet been round once: `firstDwell` holds */
+  firstRound?: boolean;
   /** held up by the train ahead of it, which it names; null when nothing holds it or it is not known */
   behind?: { name: string; loading: boolean } | null;
 }
@@ -96,8 +100,10 @@ export function trainNote(f: NoteFacts, env: NoteEnv): TrainNote | null {
   if (!f.stop?.waitFull || fill >= 1) return { tone: 'info', text: head, fill };
   // it waits for full wagons, but never past its limit: the leaving time is the sooner of the two
   const rate = made.reduce((n, c) => n + env.perSecond(f.hereId!, c), 0);
-  const limit =
-    (f.stop.maxDwell && f.stop.maxDwell > 0 ? f.stop.maxDwell : MAX_DWELL_FULL) - f.stateTime;
+  const most =
+    (f.firstRound && f.stop.firstDwell) ||
+    (f.stop.maxDwell && f.stop.maxDwell > 0 ? f.stop.maxDwell : (f.fullWait ?? MAX_DWELL_FULL));
+  const limit = most - f.stateTime;
   const toFull = rate > 0 ? (cap - have) / rate : Infinity;
   const left = Math.max(0, Math.min(limit, toFull));
   return { tone: 'info', text: `${head} · ${STR.train.leavesIn(fmtDuration(left))}`, fill };
@@ -130,6 +136,8 @@ export function noteFactsOf(t: Train, byId?: (id: number) => Train | undefined):
     route: t.mode === 'schedule' ? t.program.map((s) => s.stationId) : [],
     hereId,
     stop: hereId === null ? null : (t.schedule.find((s) => s.stationId === hereId) ?? null),
+    fullWait: t.fullWait,
+    firstRound: !t.lastTrip,
   };
 }
 

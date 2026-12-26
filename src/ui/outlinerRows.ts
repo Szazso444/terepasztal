@@ -361,6 +361,7 @@ export interface WorksRow {
 export function worksChip(s: WorksStatus): Chip | null {
   switch (s.kind) {
     case 'running':
+    case 'goal':
       return null;
     case 'closed':
       return { sev: 'attention', icon: 'clock', text: STR.outliner.closed };

@@ -13,7 +13,9 @@ import {
   trainClassOf,
   type ConsistAccess,
 } from './compat';
+import { drawsWire, isAtomic, ROD } from './atomic';
 import { collectorCeiling, type SupplyKind } from './catenary';
+import { tubeLive } from './tube';
 import { BRIDGE_SLOW_FACTOR, slowsOnBridge } from './bridges';
 import type { Signals } from './signals';
 import { Terrain, terrainAt, type GameMap } from '../world/tiles';
@@ -24,7 +26,7 @@ import type { Builder } from './build';
 import type { Station } from './stations';
 import { cargoDef, cargoClass, cargoName } from './cargo';
 import { content } from '../data/content';
-import { rules, daySeconds, weekSeconds } from './rules';
+import { DEFAULT_RULES, rules, daySeconds, weekSeconds, tankCap, withTankCaps } from './rules';
 import { stateOf } from './wear';
 import { findRefugePath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
@@ -39,6 +41,8 @@ import {
   type BodyFields,
 } from './body';
 import { dieselFuelId, sandPerTile } from './supply';
+import { CLIMB_SPEED } from '../world/railProfile';
+import { climbSpeedFactor, hasResearch, researchMul } from './researchEffects';
 import { savedTrainColour } from './trainColours';
 
 const trackData = content.track;
@@ -136,13 +140,15 @@ export function consistPhysics(
     if (i > 0 && (l.mode === 'doubleHeaded' || !(cc && leader && cc === leader.controlClass)))
       doubleHeaded = true;
   }
-  if (doubleHeaded) effort *= PHYS.doubleHeadEfficiency;
+  // Common Control (research): double-heading loses no effort
+  if (doubleHeaded && !hasResearch('multiple_control')) effort *= PHYS.doubleHeadEfficiency;
   for (const w of wagons) {
     mass += w.def.weight + (w.cargo ? w.amount * cargoDef(w.cargo).weight : 0);
     vMax = Math.min(vMax, w.def.vmax ?? PHYS.wagonVmax);
   }
+  const ceiling = leader?.accel ?? PHYS.maxAccel;
   const acceleration =
-    effort > 0 ? Math.min(PHYS.maxAccel, Math.max(0.05, effort / Math.max(1, mass))) : 0;
+    effort > 0 ? Math.min(ceiling, Math.max(0.05, effort / Math.max(1, mass))) : 0;
   return {
     effort,
     mass,
@@ -178,6 +184,11 @@ export interface StopPlan {
   minDwell?: number;
   /** leave after this long at the latest (game seconds; 0 = the default limit) */
   maxDwell?: number;
+  /**
+   * On the train's first round only: leave after this long with what it has, once that is at least
+   * one unit (game seconds; 0 or absent = `maxDwell` alone). A train just sent out sets it.
+   */
+  firstDwell?: number;
 }
 /**
  * The store a train fills its tanks from at a station: its dock (a depot's or a warehouse's own, a
@@ -329,13 +340,15 @@ export interface PathTiles {
   w: number;
   /** tile key of every run */
   keys: Int32Array;
+  /** the key the train on the path holds a tile by (`Train.tileKey`) */
+  key: (x: number, y: number, w: number) => number;
 }
 
 /** The run each list `pathAhead` built starts at, in the grouping it came from. */
 const AHEAD_RUNS = new WeakMap<readonly AheadTile[], { tiles: PathTiles; from: number }>();
 
 /**
- * For a list `Train.pathAhead()` returned whole: the tile keys (`y * w + x`) of its path's tiles,
+ * For a list `Train.pathAhead()` returned whole: the tile keys (`Train.tileKey`) of its path's tiles,
  * `list[i]` standing on `keys[from + i]`, and the grouping they belong to (the same object for as
  * long as the train runs that path). Null for any other list.
  */
@@ -348,7 +361,7 @@ export function aheadRun(
   const tiles = run.tiles;
   if (tiles.w !== w) {
     tiles.w = w;
-    tiles.keys = Int32Array.from(tiles.tiles, (t) => t.y * w + t.x);
+    tiles.keys = Int32Array.from(tiles.tiles, (t) => tiles.key(t.x, t.y, w));
   }
   return { keys: tiles.keys, from: run.from, tiles };
 }
@@ -510,6 +523,8 @@ export const FAMINE_SPEED_MUL = 0.7;
 export const MAX_DWELL = 40;
 /** longest a train waits for full wagons */
 export const MAX_DWELL_FULL = 240;
+/** A pod waits for full cars no longer than this: it is there to be quick. */
+export const MAX_DWELL_POD = 20;
 
 /** Per-tick services the simulation hands to every train. */
 export interface TickCtx {
@@ -530,6 +545,8 @@ export interface TickCtx {
   powered: (x: number, y: number) => boolean;
   /** electrification kind on a tile (null: bare rails) */
   supplyAt: (x: number, y: number) => SupplyKind | null;
+  /** does the power poles' grid reach the tile? (missing: `powered`) */
+  onGrid?: (x: number, y: number) => boolean;
   /** share of its draw a substation can deliver to trains under it (1 = all) */
   gridFactor: (x: number, y: number) => number;
   /** a train reports what it draws, units per second */
@@ -566,10 +583,12 @@ export interface TickCtx {
   spend: (v: number) => void;
   /** money taken in: a fare, at the train's own place */
   earn: (v: number, at?: { x: number; y: number }) => void;
+  /** sell goods off a train at the market's price (Overflow Sales); returns the money taken */
+  sellSurplus?: (cargo: string, units: number, at?: { x: number; y: number }) => number;
   /** is a tile occupied by any train other than `self`? */
   occupied: (x: number, y: number, self: number) => boolean;
   /** ids of the trains standing on a tile */
-  occupants: (x: number, y: number) => number[];
+  occupants: (x: number, y: number, self?: number) => readonly number[];
   now: number;
   /** weather / season speed multiplier */
   speedFactor: number;
@@ -715,11 +734,62 @@ export function resetTrainIds(v = 1) {
 }
 
 // what a unit holds and burns, named once so the fuel getters, read many times a tick, make no closure
-const fuelCapOf = (l: LocoSlot) => (l.def.fuelCap ?? 0) * levelMul(l.level);
-const waterCapOf = (l: LocoSlot) => (l.def.waterCap ?? 0) * levelMul(l.level);
+const fuelCapOf = (l: LocoSlot) => tankCap(l.def.fuelCap) * levelMul(l.level);
+const waterCapOf = (l: LocoSlot) => tankCap(l.def.waterCap) * levelMul(l.level);
 const fuelPerTileOf = (l: LocoSlot) => l.def.fuelPerTile ?? 0;
 const waterPerTileOf = (l: LocoSlot) => l.def.waterPerTile ?? 0;
 const powerPerTileOf = (l: LocoSlot) => l.def.powerPerTile ?? 0;
+
+/** A grade factor (`TickCtx.gradeAt`) with Hill Gearing on the climbs. */
+const gradeSpeed = (grade: number) => (grade === CLIMB_SPEED ? climbSpeedFactor() : grade);
+/** Big Tender (research): how many times its own tanks a steam engine carries. */
+const tender = () => (hasResearch('big_tender') ? 2 : 1);
+/** Feedwater Heater (research): the share of its water a steam engine still takes. */
+const feedwater = () => (hasResearch('feedwater_heater') ? 0.5 : 1);
+/**
+ * Units of wood that fire a steam engine as far as one of coal: twice what a Charcoal Kiln takes for
+ * it, so that the kiln stays worth its place.
+ */
+export const WOOD_PER_COAL = 2;
+/** Units of the diesel engines' fuel that fire a steam engine as far as one of coal. */
+export const LIQUID_PER_COAL = 1;
+/** The goods that fire a boiler in coal's place, by the cards that are done. */
+export function boilerGoods(): string[] {
+  return [
+    ...(hasResearch('wood_firing') ? ['wood'] : []),
+    ...(hasResearch('oil_firing') ? [dieselFuelId()] : []),
+  ];
+}
+/**
+ * What a store holds to fire steam engines with, in units of coal: Wood Firing and Oil Firing
+ * count. `liquid` is what the diesel engines take of their fuel first.
+ */
+export function coalToFire(store: Pick<ResourceStore, 'get'>, liquid = 0): number {
+  return boilerGoods().reduce(
+    (sum, id) =>
+      sum +
+      (id === 'wood'
+        ? store.get(id) / WOOD_PER_COAL
+        : Math.max(0, store.get(id) - liquid) / LIQUID_PER_COAL),
+    store.get('coal'),
+  );
+}
+/**
+ * The share of a dry train's coal without which no cart sets out: all of it, or half where wood or
+ * oil fires boilers too, since what is there would else be sold for the coal that is short.
+ */
+export const cartShare = () => (boilerGoods().length ? 0.5 : 1);
+/** An engine's tanks and thirst as it runs in this game, for the lines that show them. */
+export function engineAsRun(l: LocoDef): LocoDef {
+  const now = withTankCaps(l);
+  if (l.type !== 'steam') return now;
+  return {
+    ...now,
+    fuelCap: now.fuelCap && now.fuelCap * tender(),
+    waterCap: now.waterCap && now.waterCap * tender(),
+    waterPerTile: now.waterPerTile && now.waterPerTile * feedwater(),
+  };
+}
 
 /** the point `Train.occupancyKeys` samples into, kept rather than made afresh */
 const OCCUPANCY_POINT: CarPose = { x: 0, y: 0, heading: 0 };
@@ -739,6 +809,11 @@ export class Train {
   coal = 0;
   /** what the diesel tanks hold: oil in the simple production chain, diesel in the full one */
   oilKind: 'oil' | 'diesel' = 'oil';
+  /**
+   * What part of `coal` is another good fired in its place (Wood Firing, Oil Firing), by the good, in
+   * units of coal. It burns first, and a recall gives it back as what it was.
+   */
+  fired: Record<string, number> = {};
   oil = 0;
   water = 0;
   /** power units in the battery carts */
@@ -867,7 +942,12 @@ export class Train {
       this.water < this.waterCap * 0.9 &&
       (this.water / this.waterCap < 0.5 ||
         this.water / Math.max(1e-6, this.waterRate) < remaining * 1.6 + 12);
-    const hasCoal = (store: ResourceStore) => store.get('coal') > 0.1 || !!store.buys?.('coal');
+    // what fires the boiler: coal, or wood and the diesels' fuel once research lets it
+    const hasCoal = (store: ResourceStore) =>
+      store.get('coal') > 0.1 ||
+      !!store.buys?.('coal') ||
+      (hasResearch('wood_firing') && store.get('wood') > 0.1 * WOOD_PER_COAL) ||
+      (hasResearch('oil_firing') && store.get(dieselFuelId()) > 0.1 * LIQUID_PER_COAL);
     const hasLiquid = (store: ResourceStore) =>
       store.get(dieselFuelId()) > 0.1 || !!store.buys?.(dieselFuelId());
     const fuelRange = Math.min(
@@ -1052,6 +1132,8 @@ export class Train {
    * (`Fleet.chooseNext`).
    */
   mode: RouteMode = 'schedule';
+  /** sent with the automatic route: stations built on its line later join it (`Fleet.followLines`) */
+  autoRoute = false;
   /** true for every mode that picks stops on the fly */
   get dynamic() {
     return this.mode !== 'schedule';
@@ -1364,6 +1446,10 @@ export class Train {
     return this.physics.mass;
   }
   /** Tiles/s² the pulling engines give the whole consist. */
+  /** How hard it brakes, tiles per second per second: the leading engine's own, else every train's. */
+  private get decel() {
+    return this.locos[0]?.def.brake ?? DECEL;
+  }
   get acceleration() {
     return this.physics.acceleration;
   }
@@ -1381,7 +1467,9 @@ export class Train {
   cartMatched(w: WagonSlot) {
     const svc = w.def.service;
     if (!svc) return true;
-    return this.locos.some((l) => l.def.type === serviceLocoType(svc));
+    const type = serviceLocoType(svc);
+    // a battery cart has nothing to give an engine that draws no current from outside
+    return this.locos.some((l) => l.def.type === type && (type !== 'electric' || drawsWire(l.def)));
   }
   /** Capacity of the refuelling carts of a kind with a matching engine aboard. */
   private cartCap(kind: 'coal' | 'fuel' | 'battery') {
@@ -1481,7 +1569,7 @@ export class Train {
   }
   /** Distance (tiles) the train needs to stop from its current speed. */
   get stopDistance() {
-    return (this.speed * this.speed) / (2 * DECEL);
+    return (this.speed * this.speed) / (2 * this.decel);
   }
   /** Train class: its biggest vehicle's (null for an empty consist). */
   get trainClass(): TrainClass | null {
@@ -1555,7 +1643,34 @@ export class Train {
     }
     return out;
   }
-  /** Tile keys under the consist. Shared until the train moves: read only. */
+  /** The longest this train waits for full wagons where its stop sets no limit, in seconds. */
+  get fullWait() {
+    return this.pod ? MAX_DWELL_POD : MAX_DWELL_FULL;
+  }
+  /** A pod of the tube: it runs over what it crosses. */
+  get pod() {
+    return this.locos[0]?.def.gauge === 'hyperloop';
+  }
+  /** the track a pod runs on, for `tileKey`, and its version when the kept keys were made */
+  private graph: TrackGraph | null = null;
+  private graphVersion = -1;
+  /** Tell a pod which track it stands on, so that its keys know the overpasses. */
+  layOn(track: TrackGraph) {
+    if (!this.pod || (this.graph === track && this.graphVersion === track.version)) return;
+    this.graph = track;
+    this.graphVersion = track.version;
+    this.occupiedKept = null;
+    if (this.tilesOfPath) this.tilesOfPath.w = -1;
+  }
+  /**
+   * The key this train holds tile (x, y) by, `y * w + x` but for a pod over an overpass: there it
+   * is on a level of its own (`y` past the map), and meets nothing on the line below.
+   */
+  tileKey(x: number, y: number, w: number): number {
+    const key = y * w + x;
+    return this.graph && this.pod && this.graph.overpass(x, y) ? key + w * this.graph.h : key;
+  }
+  /** Tile keys (`tileKey`) under the consist. Shared until the train moves: read only. */
   occupancyKeys(w: number): readonly number[] {
     const trail = this.trail;
     const n = trail.length;
@@ -1577,11 +1692,11 @@ export class Train {
       const p = OCCUPANCY_POINT;
       for (let s = 0; s <= len + 1e-6; s += 0.5) {
         this.sampleTrailInto(total - Math.min(s, len), p);
-        const k = Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5);
+        const k = this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w);
         if (!keys.includes(k)) keys.push(k);
       }
       this.sampleTrailInto(total - len, p);
-      const k = Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5);
+      const k = this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w);
       if (!keys.includes(k)) keys.push(k);
     }
     this.occupiedKept = {
@@ -1617,35 +1732,49 @@ export class Train {
     return sum;
   }
   get coalCap() {
-    return this.sumBy('steam', fuelCapOf) + this.cartCap('coal');
+    return this.sumBy('steam', fuelCapOf) * tender() + this.cartCap('coal');
   }
   get oilCap() {
     return this.sumBy('diesel', fuelCapOf) + this.cartCap('fuel');
   }
   get waterCap() {
-    return this.sumBy('steam', waterCapOf);
+    return this.sumBy('steam', waterCapOf) * tender();
   }
   /** Power the battery carts can hold for an electric. */
   get batteryCap() {
     return this.cartCap('battery');
   }
   get coalRate() {
-    return this.burnBy('steam', fuelPerTileOf) * rules.runningCostMul * this.cartSaving('coal');
+    return (
+      this.burnBy('steam', fuelPerTileOf) *
+      rules.runningCostMul *
+      this.cartSaving('coal') *
+      researchMul('machine')
+    );
   }
   get oilRate() {
     return (
       this.burnBy('diesel', fuelPerTileOf) *
       rules.runningCostMul *
       this.cartSaving('fuel') *
-      (this.maintaining && this.hasMendSkill('thrifty') ? MEND.fuel : 1)
+      (this.maintaining && this.hasMendSkill('thrifty') ? MEND.fuel : 1) *
+      researchMul('machine')
     );
   }
   get waterRate() {
-    return this.burnBy('steam', waterPerTileOf) * rules.runningCostMul;
+    return (
+      this.burnBy('steam', waterPerTileOf) *
+      rules.runningCostMul *
+      feedwater() *
+      researchMul('machine')
+    );
   }
   get powerRate() {
     return (
-      this.burnBy('electric', powerPerTileOf) * rules.runningCostMul * this.cartSaving('battery')
+      this.burnBy('electric', powerPerTileOf) *
+      rules.runningCostMul *
+      this.cartSaving('battery') *
+      researchMul('machine')
     );
   }
   get hasSteam() {
@@ -1655,7 +1784,41 @@ export class Train {
     return this.oilCap > 0;
   }
   get hasElectric() {
-    return this.locos.some((l) => l.def.type === 'electric');
+    return this.locos.some((l) => drawsWire(l.def));
+  }
+  // ------------------------------------------------------------ fuel rods
+  /** whether the last draw found rods (not saved: the next tick draws again) */
+  private rodsIn = true;
+  /** An atomic engine of the consist stands for want of fuel rods. */
+  get outOfRods() {
+    return !this.rodsIn && this.locos.some((l) => isAtomic(l.def));
+  }
+  /**
+   * The store the rods come from: the home depot's and what it draws on. A train with no depot
+   * (a map built without one) takes them from the store the player looks at.
+   */
+  private rodStore(ctx: TickCtx): ResourceStore | null {
+    const stores = ctx.stores;
+    const depot = this.depotId === null ? undefined : ctx.builder.stationById(this.depotId);
+    return stores.drawsFrom((depot && stores.dockOf(depot)) || stores.selected);
+  }
+  /**
+   * Every atomic engine of the train uses its rods evenly over the week, pulling or standing. With
+   * none left it has no power until some arrive.
+   */
+  private burnRods(gdt: number, ctx: TickCtx) {
+    let perWeek = 0;
+    for (const l of this.locos) perWeek += l.def.rodsPerWeek ?? 0;
+    // `rodsPerWeek` is what a Normal game uses: the fuel rule scales it from there
+    const mul = rules.runningCostMul / DEFAULT_RULES.runningCostMul;
+    const want = (perWeek * mul * gdt) / weekSeconds();
+    if (want <= 0) {
+      if (gdt > 0) this.rodsIn = true;
+      return;
+    }
+    const got = this.rodStore(ctx)?.take(ROD, want) ?? 0;
+    this.rodsIn = got > want / 2;
+    if (got > 0) bump(this.trip.fuel, ROD, got);
   }
   /** Lowest tank as a fraction of its capacity (1 for pure electric). */
   get tankFraction() {
@@ -1724,14 +1887,24 @@ export class Train {
    */
   wireCeiling(ctx: TickCtx): number | null {
     const head = this.headTile;
+    // the tube carries its own current while a Tube Terminal on its line is on the grid
+    if (this.pod)
+      return head &&
+        tubeLive(ctx.track, ctx.builder.stations, head.x, head.y, ctx.onGrid ?? ctx.powered)
+        ? Infinity
+        : null;
     // a guideway is its own supply: no wire to hang, no ceiling
-    if (head && ctx.track.get(head.x, head.y)?.cls === 'maglev') return Infinity;
+    // (under the tube the guideway is the second line of a crossing)
+    if (this.locoDef.gauge === 'maglev' && head) {
+      const piece = ctx.track.get(head.x, head.y);
+      if (piece?.cls === 'maglev' || piece?.cls2 === 'maglev') return Infinity;
+    }
     if (!head || !ctx.powered(head.x, head.y)) return null;
     const kind = ctx.supplyAt(head.x, head.y);
     if (!kind) return null;
     let best: number | null = null;
     for (const l of this.locos) {
-      if (l.def.type !== 'electric') continue;
+      if (!drawsWire(l.def)) continue;
       const c = collectorCeiling(l.def.collector, kind);
       if (c !== null && (best === null || c > best)) best = c;
     }
@@ -1763,11 +1936,18 @@ export class Train {
   }
   /** Does the unit have what it burns: fuel and water, oil, or the wire or a charged battery? */
   private hasPowerFor(l: LocoSlot, wired: boolean) {
+    if (isAtomic(l.def)) return this.rodsIn;
     return l.def.type === 'steam'
       ? this.coal > 1e-6 && this.water > 1e-6
       : l.def.type === 'diesel'
         ? this.oil > 1e-6
         : wired || this.battery > 1e-6;
+  }
+  /** What a train without current says: a pod's tube may be dead, else the grid is. */
+  private powerNote(ctx: TickCtx): string {
+    return this.pod && this.wireCeiling(ctx) === null
+      ? ENGLISH.trainNote.noTubePower
+      : ENGLISH.trainNote.noPower;
   }
   /** Why the train cannot move right now, or null. */
   fuelProblem(ctx: TickCtx, step: number): 'noFuel' | 'noPower' | null {
@@ -1775,7 +1955,7 @@ export class Train {
     if (this.eco) step *= ECO_MUL;
     let engaged = false;
     for (const l of this.locos) engaged ||= l.engaged;
-    if (!engaged) return this.locoDef.type === 'electric' ? 'noPower' : 'noFuel';
+    if (!engaged) return drawsWire(this.locoDef) ? 'noPower' : 'noFuel';
     if (this.coalRate > 0 && this.coal < this.coalRate * step) return 'noFuel';
     if (this.waterRate > 0 && this.water < this.waterRate * step) return 'noFuel';
     if (this.oilRate > 0 && this.oil < this.oilRate * step) return 'noFuel';
@@ -1801,16 +1981,19 @@ export class Train {
    * Fill tanks from what a store holds: coal, oil or diesel, water, and power for the
    * battery (only the grid holds power: `fillUp` charges the battery there). `fuel` fills them
    * all; `coal` and `liquid` say so for one kind of tank (a coaling stage, a Fuel Pump). `mul` > 1
-   * charges extra (emergency delivery).
+   * charges extra (emergency delivery). With Wood Firing or Oil Firing researched, coal tanks
+   * take coal in stock, then wood, then the diesels' fuel, and only then coal the store buys.
    */
   refuel(store: ResourceStore, opts: Fill, mul = 1) {
     const taken: Record<string, number> = {};
     const coalTarget = this.coalCap * (opts.fuelFrac ?? 1);
-    if ((opts.coal ?? opts.fuel) && this.coalCap > 0 && this.coal < coalTarget - 1e-6) {
-      const got = store.take('coal', (coalTarget - this.coal) * mul) / mul;
-      this.coal = Math.min(this.coalCap, this.coal + got);
-      if (got > 0) taken.coal = got;
-    }
+    const stoke = (opts.coal ?? opts.fuel) && this.coalCap > 0;
+    const wood = hasResearch('wood_firing');
+    const oilFired = hasResearch('oil_firing');
+    if (stoke && (wood || oilFired)) {
+      this.shovel(store, 'coal', 1, coalTarget, mul, taken, true);
+      if (wood) this.shovel(store, 'wood', WOOD_PER_COAL, coalTarget, mul, taken, true);
+    } else if (stoke) this.shovel(store, 'coal', 1, coalTarget, mul, taken);
     const oilTarget = this.oilCap * (opts.fuelFrac ?? 1);
     if ((opts.liquid ?? opts.fuel) && this.oilCap > 0 && this.oil < oilTarget - 1e-6) {
       const liquid = dieselFuelId();
@@ -1820,6 +2003,12 @@ export class Train {
         this.oilKind = liquid;
         taken[liquid] = got;
       }
+    }
+    // after the diesel tanks, which can burn nothing else; then coal the store would buy
+    if (stoke && (wood || oilFired)) {
+      if (oilFired)
+        this.shovel(store, dieselFuelId(), LIQUID_PER_COAL, coalTarget, mul, taken, true);
+      this.shovel(store, 'coal', 1, coalTarget, mul, taken);
     }
     const waterTarget = this.waterCap * (opts.waterFrac ?? 1);
     if (opts.water && this.waterCap > 0 && this.water < waterTarget - 1e-6) {
@@ -1834,6 +2023,28 @@ export class Train {
       if (got > 0) taken.power = got;
     }
     return taken;
+  }
+  /**
+   * Fire the coal tanks up to `target` with `id`, `per` units of it to one of coal. `stockOnly`
+   * takes what the store holds and buys nothing.
+   */
+  private shovel(
+    store: ResourceStore,
+    id: string,
+    per: number,
+    target: number,
+    mul: number,
+    taken: Record<string, number>,
+    stockOnly = false,
+  ) {
+    if (this.coal >= target - 1e-6) return;
+    const want = (target - this.coal) * per * mul;
+    const got = store.take(id, stockOnly ? Math.min(want, store.get(id)) : want);
+    if (got <= 0) return;
+    const coal = Math.min(this.coalCap, this.coal + got / per / mul);
+    if (id !== 'coal') this.fired[id] = (this.fired[id] ?? 0) + coal - this.coal;
+    this.coal = coal;
+    taken[id] = (taken[id] ?? 0) + got / mul;
   }
   /**
    * Fill up at a store: the tanks from it (`refuel`), the battery from the grid, and the crew
@@ -1853,14 +2064,56 @@ export class Train {
    * Give the tanks' contents back (recall): fuel and water to the store, up to its caps, the
    * battery to the grid. What does not fit is lost.
    */
+  /** Pour what is in this train's tanks into another's, as far as they take it. */
+  handTanksTo(next: Train) {
+    const coal = Math.max(0, Math.min(this.coal, next.coalCap - next.coal));
+    const water = Math.max(0, Math.min(this.water, next.waterCap - next.water));
+    const battery = Math.max(0, Math.min(this.battery, next.batteryCap - next.battery));
+    const oil =
+      next.oilKind === this.oilKind ? Math.max(0, Math.min(this.oil, next.oilCap - next.oil)) : 0;
+    next.coal += coal;
+    next.water += water;
+    next.battery += battery;
+    next.oil += oil;
+    // what was fired in coal's place goes first, as it burns first, and stays what it is
+    let fired = coal;
+    for (const id in this.fired) {
+      const part = Math.min(fired, this.fired[id]);
+      fired -= part;
+      if (part > 0) next.fired[id] = (next.fired[id] ?? 0) + part;
+      if (this.fired[id] - part <= 1e-9) delete this.fired[id];
+      else this.fired[id] -= part;
+    }
+    this.coal -= coal;
+    this.water -= water;
+    this.battery -= battery;
+    this.oil -= oil;
+  }
   drainTo(store: ResourceStore | null, grid: ResourceStore) {
     if (store) {
-      if (this.coal > 0) store.add('coal', this.coal);
+      let coal = this.coal;
+      for (const id in this.fired) {
+        const part = Math.min(coal, this.fired[id]);
+        coal -= part;
+        if (part > 0) store.add(id, part * (id === 'wood' ? WOOD_PER_COAL : LIQUID_PER_COAL));
+      }
+      if (coal > 0) store.add('coal', coal);
       if (this.oil > 0) store.add(this.oilKind, this.oil);
       if (this.water > 0) store.add('water', this.water);
     }
     if (this.battery > 0) grid.add('power', this.battery);
     this.coal = this.oil = this.water = this.battery = 0;
+    this.fired = {};
+  }
+  /** Burn `n` units out of the coal tank, what was fired in coal's place first. */
+  private burnCoal(n: number) {
+    this.coal -= n;
+    for (const id in this.fired) {
+      const part = Math.min(n, this.fired[id]);
+      n -= part;
+      if (this.fired[id] - part <= 1e-9) delete this.fired[id];
+      else this.fired[id] -= part;
+    }
   }
   /**
    * Food and sand the train owes: its crew eats `rules.wheatPerCrew` a week each, and in the full
@@ -1908,6 +2161,7 @@ export class Train {
    * behind it winds (`trackBehind`).
    */
   spawnAt(track: TrackGraph, x: number, y: number, entry: Dir) {
+    this.layOn(track);
     const piece = track.get(x, y);
     if (!piece) return false;
     const exits = track.exits(x, y, entry);
@@ -2304,7 +2558,8 @@ export class Train {
       const last = s === path.length - 1;
       const upto = last ? Math.floor(pts.length / 2) + 1 : pts.length;
       let factor = curveFactor(geom.radius, trackData.curveSpeed);
-      if (seg.x !== undefined) {
+      // a pod runs in its tube, over the water and the hill
+      if (seg.x !== undefined && !this.pod) {
         const t = terrainAt(map, seg.x, seg.y);
         if (t === Terrain.Water && !track.get(seg.x, seg.y)?.bridgeCapacity)
           factor = Math.min(factor, trackData.bridgeSpeed);
@@ -2416,6 +2671,7 @@ export class Train {
       run,
       w: -1,
       keys: new Int32Array(0),
+      key: (x, y, w) => this.tileKey(x, y, w),
     };
     this.tilesOfPath = built;
     return built;
@@ -2542,6 +2798,7 @@ export class Train {
   // ------------------------------------------------------------ tick
   /** Advance by in-game seconds. */
   tick(gdt: number, ctx: TickCtx) {
+    this.layOn(ctx.track);
     if (!ctx.framed) this.capturePoses();
     // the fleet's traffic control resumes every loaded train before any of them ticks; a train
     // ticked on its own does it here
@@ -2551,6 +2808,7 @@ export class Train {
     this.stateTime += gdt;
     // the crew eats wherever the train is: it pays at the next store it fills up at
     this.owed.food += (this.dailyFood * gdt) / daySeconds();
+    this.burnRods(gdt, ctx);
     this.refreshModes(ctx);
     if (this.resumePending) {
       // the contract closed under way or with no route to it: head for the program's next stop
@@ -2652,6 +2910,7 @@ export class Train {
           this.stateTime = 0;
           if (this.state === 'overweight' && this.weight > this.power) break;
           if (this.state !== 'overweight' && this.fuelProblem(ctx, 0.05)) break;
+          if (this.lastMessage === ENGLISH.trainNote.noRods) this.lastMessage = '';
           // it gave its job up when it stopped: it looks again
           if (this.goingToWork && !this.maint && !this.parkAt) this.nextWork(ctx);
           else if (this.path) this.setState('moving');
@@ -2911,7 +3170,7 @@ export class Train {
     return {
       pos: p ?? undefined,
       trainId: this.id,
-      variant: tractionOf(this.locoDef.type, this.locoDef.gauge === 'maglev'),
+      variant: tractionOf(this.locoDef.type, this.locoDef.gauge === 'maglev' || this.pod),
       mode,
       // a departure toot comes after anything the train says as it leaves a stop
       delay: mode === 'depart' ? 0.6 : undefined,
@@ -3082,18 +3341,18 @@ export class Train {
       // must be allowed to separate)
       const own = new Set<number>();
       for (const p of this.poses)
-        own.add(Math.floor(p.y + 0.5) * ctx.track.w + Math.floor(p.x + 0.5));
+        own.add(this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), ctx.track.w));
       for (let i = this.firstPointFrom(from); i < this.pathPts.length; i++) {
         const arc = this.pathCum[i];
         if (arc > to) break;
         const p = this.pathPts[i];
-        if (own.has(p.seg.y * ctx.track.w + p.seg.x)) continue;
+        if (own.has(this.tileKey(p.seg.x, p.seg.y, ctx.track.w))) continue;
         if (
           ctx.occupied(p.seg.x, p.seg.y, this.id) ||
           ctx.tokenBlocked(p.seg.x, p.seg.y, this.id)
         ) {
           blockDist = Math.max(0, arc - this.pathPos - gap);
-          blocker = ctx.occupants(p.seg.x, p.seg.y).find((id) => id !== this.id) ?? null;
+          blocker = ctx.occupants(p.seg.x, p.seg.y, this.id).find((id) => id !== this.id) ?? null;
           break;
         }
       }
@@ -3135,7 +3394,7 @@ export class Train {
           const theirs = ctx.trainPath(other);
           const head = this.headTile;
           // they are heading into us when our head tile is on their path too
-          if (head && theirs.has(head.y * ctx.track.w + head.x)) oncoming = other;
+          if (head && theirs.has(this.tileKey(head.x, head.y, ctx.track.w))) oncoming = other;
           break;
         }
       }
@@ -3199,28 +3458,31 @@ export class Train {
       ctx.speedFactor *
       bio.speedMul *
       (headT && ctx.tileMul ? ctx.tileMul(headT.x, headT.y) : 1) *
-      (this.headSeg && ctx.gradeAt ? ctx.gradeAt(this.headSeg) : 1) *
+      gradeSpeed(this.headSeg && ctx.gradeAt ? ctx.gradeAt(this.headSeg) : 1) *
       ecoMul *
       (this.hungry ? FAMINE_SPEED_MUL : 1) *
       (this.reversed ? this.reverseFactor : 1);
     this.freeSpeed = vmax;
     let cap = vmax;
     // electric traction: the wire's ceiling for the collectors, and the substation's share
-    const electricPulling = this.locos.some((l) => l.engaged && l.def.type === 'electric');
+    const electricPulling = this.locos.some((l) => l.engaged && drawsWire(l.def));
     if (electricPulling) {
       const ceil = this.wireCeiling(ctx);
       if (ceil !== null) cap = Math.min(cap, ceil);
-      if (headT) cap *= ctx.gridFactor(headT.x, headT.y);
+      if (headT && !this.pod) cap *= ctx.gridFactor(headT.x, headT.y);
     }
     // Brake on the approach as well as under the span; a one-tile bridge is still a speed limit.
     for (const s of this.pathAhead()) {
       const d = s.arc - this.pathPos;
       if (d < 0) continue;
-      if (d > 2 + (this.speed * this.speed) / (2 * DECEL)) break;
+      if (d > 2 + (this.speed * this.speed) / (2 * this.decel)) break;
       const limit = ctx.track.get(s.x, s.y)?.bridgeCapacity;
       if (limit && slowsOnBridge(this.mass, limit)) {
         const crossing = (vmax / bridgeFactor) * BRIDGE_SLOW_FACTOR;
-        cap = Math.min(cap, Math.sqrt(crossing * crossing + 2 * DECEL * Math.max(0, d - 0.25)));
+        cap = Math.min(
+          cap,
+          Math.sqrt(crossing * crossing + 2 * this.decel * Math.max(0, d - 0.25)),
+        );
       }
     }
     // line speed: some lines cap top speed, braking ahead of a lower cap
@@ -3233,8 +3495,8 @@ export class Train {
         limit = Math.min(limit, this.maxSpeed * rules.trackDegradedSpeed);
       if (limit === Infinity) continue;
       const d = s.arc - this.pathPos;
-      if (d > 2 + (this.speed * this.speed) / (2 * DECEL)) break;
-      cap = Math.min(cap, approachCap(limit, d, DECEL));
+      if (d > 2 + (this.speed * this.speed) / (2 * this.decel)) break;
+      cap = Math.min(cap, approachCap(limit, d, this.decel));
     }
     // on failed track it crawls until its last vehicle is off
     const failed = ctx.builder.wear.unusable;
@@ -3243,14 +3505,17 @@ export class Train {
     if (cautionArc !== null)
       cap = Math.min(
         cap,
-        Math.max(0.25, Math.sqrt(2 * DECEL * Math.max(0, cautionArc - HOLD_GAP - this.pathPos))),
+        Math.max(
+          0.25,
+          Math.sqrt(2 * this.decel * Math.max(0, cautionArc - HOLD_GAP - this.pathPos)),
+        ),
       );
-    const vStop = Math.sqrt(2 * DECEL * Math.max(0, Math.min(remaining, blockDist)));
+    const vStop = Math.sqrt(2 * this.decel * Math.max(0, Math.min(remaining, blockDist)));
     const target = Math.min(cap, vStop);
     const prevSpeed = this.speed;
     const accelerating = target > this.speed;
     if (target > this.speed) this.speed = Math.min(target, this.speed + this.acceleration * gdt);
-    else this.speed = Math.max(target, this.speed - DECEL * gdt * 1.5);
+    else this.speed = Math.max(target, this.speed - this.decel * gdt * 1.5);
     if (bridgeFactor < 1) this.speed = Math.min(this.speed, cap);
     const braking = this.speed < prevSpeed - 1e-6;
     const travel = Math.min(
@@ -3265,7 +3530,11 @@ export class Train {
     if (step > 0 && problem) {
       this.speed = 0;
       this.setState(problem);
-      this.lastMessage = ENGLISH.trainNote.ranDry;
+      this.lastMessage = this.outOfRods
+        ? ENGLISH.trainNote.noRods
+        : problem === 'noFuel'
+          ? ENGLISH.trainNote.ranDry
+          : this.powerNote(ctx);
       return;
     }
     const from = this.pathPos;
@@ -3276,13 +3545,16 @@ export class Train {
       if (problem) {
         this.speed = 0;
         this.setState(problem);
-        this.lastMessage =
-          problem === 'noFuel' ? ENGLISH.trainNote.outOfFuel : ENGLISH.trainNote.noPower;
+        this.lastMessage = this.outOfRods
+          ? ENGLISH.trainNote.noRods
+          : problem === 'noFuel'
+            ? ENGLISH.trainNote.outOfFuel
+            : this.powerNote(ctx);
         return;
       }
       const burn = step * ecoMul;
       if (this.coalRate > 0) {
-        this.coal -= this.coalRate * burn;
+        this.burnCoal(this.coalRate * burn);
         bump(this.trip.fuel, 'coal', this.coalRate * burn);
       }
       if (this.waterRate > 0) {
@@ -3308,7 +3580,8 @@ export class Train {
           // on the wire: the grid feeds the motors and tops the battery carts up
           const grid = ctx.stores.grid;
           const got = grid.take('power', need);
-          ctx.gridDraw(headT.x, headT.y, need / Math.max(1e-6, gdt));
+          // the tube is fed at its terminals, not through a substation
+          if (!this.pod) ctx.gridDraw(headT.x, headT.y, need / Math.max(1e-6, gdt));
           if (braking) grid.add('power', 0.3 * this.powerRate * step);
           if (got < need) this.battery = Math.max(0, this.battery - (need - got));
           if (this.batteryCap > 0 && this.battery < this.batteryCap - 1e-6) {
@@ -3524,7 +3797,13 @@ export class Train {
       return;
     }
     let busy = false;
-    let budget = st.loadRate * st.loadBoost * rules.loadRateMul * gdt;
+    // in passenger units: Loading Cranes moves freight `cranes` times as fast, out of the same time
+    const cranes = hasResearch('loading_cranes') ? 2 : 1;
+    const own = this.locos[0]?.def.loadMul ?? 1;
+    let budget = st.loadRate * st.loadBoost * rules.loadRateMul * researchMul('track') * own * gdt;
+    // the job it came in with: a delivery below may finish it and start the next one
+    const working = this.job;
+    const fareTiles = hasResearch('distance_fares') ? 20 : 40;
     // unload: contract cargo is credited first, everything else enters the station's store
     this.flowTimer += gdt;
     for (const w of this.wagons) {
@@ -3541,7 +3820,7 @@ export class Train {
         if (n <= 1e-6) continue;
         const origin = w.origin !== null ? ctx.builder.stationById(w.origin) : undefined;
         const dist = origin ? Math.abs(origin.x - st.x) + Math.abs(origin.y - st.y) : 10;
-        const fare = n * cargoDef(w.cargo).price * (1 + Math.min(3, dist / 40));
+        const fare = n * cargoDef(w.cargo).price * (1 + Math.min(3, dist / fareTiles));
         ctx.earn(fare, this.headPos ?? undefined);
         this.trip.income += fare;
         ctx.onPassengers(st, n, false);
@@ -3562,7 +3841,7 @@ export class Train {
       const contractable = !st.def.pool && st.accepts(w.cargo);
       const wanted = ctx.landmarkWants(st, w.cargo);
       if (!st.isStore && !contractable && wanted <= 1e-6) continue;
-      let n = Math.min(w.amount, budget);
+      let n = Math.min(w.amount, budget * cranes);
       if (n <= 1e-6) continue;
       const event = { cargo: w.cargo, origin: w.origin ?? -1, station: st, train: this };
       const forLandmark =
@@ -3570,8 +3849,25 @@ export class Train {
       const handed: DeliveryEvent = { ...event, amount: n - forLandmark };
       const credited = contractable ? ctx.onDelivery(handed) : 0;
       if (handed.paid) this.trip.paid += handed.paid;
-      const toStore = st.isStore ? Math.min(n - forLandmark - credited, st.roomFor(w.cargo)) : 0;
-      n = forLandmark + credited + toStore;
+      const left = n - forLandmark - credited;
+      const toStore = st.isStore ? Math.min(left, st.roomFor(w.cargo)) : 0;
+      // Overflow Sales: what the full store has no room for is sold; landmarks, the Laboratory and
+      // contracts have had their share above, and a contract's load is sold only where it is bound
+      let sold = 0;
+      if (
+        left - toStore > 1e-6 &&
+        hasResearch('overflow_sales') &&
+        st.isStore &&
+        st.accepts(w.cargo) &&
+        (!working || (working.destId === st.id && working.cargo === w.cargo))
+      ) {
+        const money = ctx.sellSurplus?.(w.cargo, left - toStore, this.headPos ?? undefined) ?? 0;
+        if (money > 0) {
+          sold = left - toStore;
+          this.trip.income += money;
+        }
+      }
+      n = forLandmark + credited + toStore + sold;
       if (n <= 1e-6) continue;
       if (toStore > 0) {
         st.store(w.cargo, toStore);
@@ -3579,7 +3875,7 @@ export class Train {
         this.flowAcc[w.cargo] = (this.flowAcc[w.cargo] ?? 0) + toStore;
       }
       w.amount -= n;
-      budget -= n;
+      budget -= n / cranes;
       busy = true;
       if (this.mode === 'freight' && !this.job) this.dropped = true;
       bump(this.trip.delivered, w.cargo, n);
@@ -3648,7 +3944,8 @@ export class Train {
       const room = cap - (w.cargo === c ? w.amount : 0);
       // never load beyond what the engines can haul
       const spareTonnes = this.power - this.weight;
-      const want = Math.min(room, budget, Math.max(0, spareTonnes / cargoDef(c).weight));
+      const pace = cargoClass(c) === 'people' ? 1 : cranes;
+      const want = Math.min(room, budget * pace, Math.max(0, spareTonnes / cargoDef(c).weight));
       if (want <= 1e-6) {
         allFull = false;
         continue;
@@ -3665,7 +3962,7 @@ export class Train {
         w.origin = st.id;
       }
       w.amount += n;
-      budget -= n;
+      budget -= n / pace;
       this.loadedHere += n;
       bump(this.trip.loaded, c, n);
       if (cargoClass(c) === 'people') ctx.onPassengers(st, n, true);
@@ -3682,11 +3979,18 @@ export class Train {
       ? produced.some((c) => st.stored(c) >= 1)
       : produced.some((c) => st.stored(c) >= 1 || st.productionPerWeek > 0);
     const waitFull = stop.load !== 'none' && stop.waitFull && canFill && canLoadAny && !this.eco;
-    if (waitFull && !allFull && this.stateTime < MAX_DWELL_FULL) busy = true;
+    if (waitFull && !allFull && this.stateTime < this.fullWait) busy = true;
     const maxDwell =
-      stop.maxDwell && stop.maxDwell > 0 ? stop.maxDwell : waitFull ? MAX_DWELL_FULL : MAX_DWELL;
+      stop.maxDwell && stop.maxDwell > 0 ? stop.maxDwell : waitFull ? this.fullWait : MAX_DWELL;
     const minDwell = Math.max(MIN_DWELL, stop.minDwell ?? 0);
-    if ((!busy && this.stateTime >= minDwell) || this.stateTime >= maxDwell) this.depart(ctx);
+    // the first round of a train just sent out: what it has goes, so that something arrives soon
+    const firstDue =
+      !this.lastTrip &&
+      !!stop.firstDwell &&
+      this.stateTime >= stop.firstDwell &&
+      (!waitFull || this.totalCargo() >= 1);
+    if ((!busy && this.stateTime >= minDwell) || this.stateTime >= maxDwell || firstDue)
+      this.depart(ctx);
   }
 
   private depart(ctx: TickCtx) {
@@ -3909,7 +4213,7 @@ export class Train {
     const w = ctx.track.w;
     const standing = through
       ? (x: number, y: number) =>
-          ctx.occupants(x, y).some((id) => id !== this.id && !through.has(id))
+          ctx.occupants(x, y, this.id).some((id) => id !== this.id && !through.has(id))
       : (x: number, y: number) => ctx.occupied(x, y, this.id);
     const avoid = (x: number, y: number) => {
       if (standing(x, y) || ctx.recoveryOwner(x, y, this.id) !== null) return true;
@@ -4056,15 +4360,16 @@ export class Train {
 
   /** The tile keys `pathTileKeys` holds, in its order, each handed to `visit` (repeats included). */
   private visitPathTiles(w: number, ahead: number, visit: (key: number) => void) {
-    for (const p of this.poses) visit(Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5));
+    for (const p of this.poses)
+      visit(this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w));
     if ((this.state === 'yielding' || this.state === 'idle') && this.wantTiles)
-      for (const s of this.wantTiles) visit(s.y * w + s.x);
-    for (const s of this.shunt ?? []) visit(s.y * w + s.x);
+      for (const s of this.wantTiles) visit(this.tileKey(s.x, s.y, w));
+    for (const s of this.shunt ?? []) visit(this.tileKey(s.x, s.y, w));
     if (this.path)
       for (let i = this.firstPointFrom(this.pathPos - 0.5); i < this.pathPts.length; i++) {
         if (this.pathCum[i] > this.pathPos + ahead) break;
         const s = this.pathPts[i].seg;
-        visit(s.y * w + s.x);
+        visit(this.tileKey(s.x, s.y, w));
       }
   }
 
@@ -4280,6 +4585,8 @@ export class Train {
         water: this.water,
         battery: this.battery,
         oilKind: this.oilKind,
+        // only a train that burns wood or oil in coal's place carries it
+        ...(Object.keys(this.fired).length ? { fired: { ...this.fired } } : {}),
       },
       trip: this.trip,
       lastTrip: this.lastTrip,
@@ -4294,6 +4601,7 @@ export class Train {
       routeIndex: this.routeIndex,
       detour: this.detour,
       mode: this.mode,
+      ...(this.autoRoute ? { autoRoute: true } : {}),
       jobs: this.jobs,
       job: this.job,
       jobPhase: this.jobPhase,
@@ -4397,11 +4705,16 @@ export class Train {
       : null;
     // the migration steps map the old mode names to the current ones and fill the battery
     t.mode = DYNAMIC_MODES.includes(j.mode) || j.mode === 'maintenance' ? j.mode : 'schedule';
+    t.autoRoute = !!j.autoRoute;
     t.coal = j.tanks.coal;
     t.oil = j.tanks.oil;
     t.water = j.tanks.water;
     t.battery = Math.min(t.batteryCap, j.tanks.battery);
     t.oilKind = j.tanks.oilKind === 'diesel' ? 'diesel' : 'oil';
+    for (const id of ['wood', 'oil', 'diesel']) {
+      const part = j.tanks.fired?.[id];
+      if (typeof part === 'number' && part > 0) t.fired[id] = part;
+    }
     t.trip = { ...newTrip(0), ...j.trip };
     t.lastTrip = j.lastTrip ? { ...newTrip(0), ...j.lastTrip } : null;
     t.distance = j.distance;
@@ -4412,6 +4725,8 @@ export class Train {
     }
     // placing the consist stopped it: the speed it had comes after
     t.state = j.state;
+    // an engine with no tank that was saved out of fuel stands for want of rods
+    t.rodsIn = !(j.state === 'noFuel' && !t.hasSteam && !t.hasDiesel);
     t.stateTime = j.stateTime;
     t.speed = j.speed;
     t.holding = j.holding;

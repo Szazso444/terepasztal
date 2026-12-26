@@ -3,10 +3,11 @@ import type { StationJSON } from './stations';
 import type { MapGenParams } from '../world/mapgen';
 import { DEFAULT_MAP_PARAMS } from '../world/mapgen';
 import type { LevelData } from '../world/level';
-import type { Rules } from './rules';
+import { MODE_RULES, type Rules } from './rules';
 import type { TownJSON } from './towns';
 import type { HousesJSON } from './houses';
 import type { CouncilJSON } from './council';
+import type { ResearchJSON } from './research';
 import type { SupplyMode } from './supply';
 import type { GameMode } from './gameMode';
 import type { SignalLevel } from './signals';
@@ -43,7 +44,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 35;
+export const SAVE_VERSION = 38;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -182,6 +183,11 @@ export interface SaveParts {
    * last meeting per town. The step from v34 leaves it empty: no town has a council.
    */
   council: CouncilJSON;
+  /**
+   * v38: research (`Research.toJSON`): the card at work and the offer of each field, what is
+   * finished. The step from v37 leaves it out: the first cards are dealt at the load.
+   */
+  research: ResearchJSON;
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =
@@ -885,6 +891,39 @@ export const MIGRATIONS: Migration[] = [
     note: 'town councils arrived: no town has one until the player sets it up',
     run: (j) => (j.council = j.council ?? { list: [] }),
   },
+  {
+    from: 35,
+    quiet: true,
+    note: 'works took recipe switches: every works runs its first recipe',
+    run: (j) => {
+      for (const b of j.buildings ?? []) {
+        if (!Array.isArray(b) || b.length < 4) continue;
+        // the recipe is the ninth place of the tuple, after what an older save may have left out
+        if (b.length < 5) b.push(1);
+        if (b.length < 6) b.push(null);
+        if (b.length < 7) b.push(0);
+        if (b.length < 8) b.push(null);
+        b[8] = b[8] ?? null;
+      }
+    },
+  },
+  {
+    from: 36,
+    note: 'houses have needs now: from level 1 they heat with coal, higher levels want more, and residents pay for what they use; every house starts with its needs met',
+    run: (j) => {
+      const list = isRecord(j.houses) && Array.isArray(j.houses.list) ? j.houses.list : [];
+      for (const h of list as unknown[])
+        if (isRecord(h) && typeof h.progress === 'number' && h.progress >= 1) h.metDays ??= 1;
+      // an Easy or Hard game takes its difficulty's share of the needs
+      if (isRecord(j.rules) && (j.mode === 'easy' || j.mode === 'hard'))
+        j.rules.needsMul ??= MODE_RULES[j.mode].needsMul;
+    },
+  },
+  {
+    from: 37,
+    note: 'research arrived: build a Laboratory beside a station and pick what it works on',
+    run: (j) => (j.research = j.research ?? { fields: {}, done: [], passed: {} }),
+  },
 ];
 /**
  * The oldest format that loads without a word: only quiet steps (`Migration.quiet`) stand between
@@ -931,6 +970,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   events: true,
   situations: true,
   council: true,
+  research: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
 type DeclaredKey<T> = keyof {

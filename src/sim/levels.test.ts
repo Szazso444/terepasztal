@@ -39,10 +39,18 @@ import { TownRegistry } from './towns';
 import { rules, DEFAULT_RULES, weekSeconds } from './rules';
 import { storeWith } from '../testing/storeFixtures';
 
+// the hiding machinery, tried with the Hyper Age hidden
+vi.mock('../data/ages.json', async (original) => {
+  const real = (await original<{ default: { id: string }[] }>()).default;
+  return { default: real.map((a) => (a.id === 'hyper' ? { ...a, hidden: true } : a)) };
+});
+
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
 beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
+  // the needs of houses have their own tests (needs.test.ts): off here
+  rules.needsMul = 0;
   // these are the levels the ages open, not the time an upgrade takes (upgrade.test.ts)
   rules.upgradeTimeMul = 0;
   resetStationIds(1);
@@ -58,7 +66,7 @@ function world(age = 0) {
   // the builder pays from a depot by the works, and so do the houses: the registry has no towns,
   // so the depot stands in for every house's town store
   const { stores, depot: stock } = storeWith(
-    { wood: 1e6, stone: 1e6, iron: 1e6 },
+    { wood: 1e6, stone: 1e6, iron: 1e6, goods: 1e6 },
     { x: 10, y: 10 },
   );
   stores.townStore = () => stock;
@@ -98,8 +106,7 @@ function house(w: ReturnType<typeof world>, x: number, y: number): House {
 
 describe('levels by age', () => {
   it('gives one level per age from the age a building appears in', () => {
-    // Nuclear and Hyper are hidden: their levels (4 and 6) open with Magnetic, the age that follows
-    // Nuclear and the last one shown. A save that already stands in Nuclear keeps its level 4.
+    // Hyper is hidden: its level (6) opens with Magnetic, the last age shown
     expect([0, 1, 2, 3, 4, 5].map((a) => levelCap(0, a))).toEqual([1, 2, 3, 4, 6, 6]);
     expect([1, 2, 3, 4, 5].map((a) => levelCap(1, a))).toEqual([1, 2, 3, 5, 5]);
     expect(levelCap(2, 5)).toBe(4);
@@ -172,16 +179,19 @@ describe('levels by age', () => {
       }
   });
 
-  it('gives a level that opens in a hidden age to the shown age after it', () => {
-    // a Farm Halt (first age 0) reaches level 4 in Nuclear, which is hidden: Magnetic opens it
+  it('gives a level that opens in a hidden age to a shown one', () => {
+    // a Farm Halt (first age 0) reaches level 4 in Nuclear, and 6 in Hyper, which is hidden:
+    // Magnetic opens it
     const w = world(0);
     const s = new Station('farm', 10, 10);
     s.level = 3;
     w.economy.tier = 2;
-    expect(w.builder.canUpgrade(s).reason).toBe(STR.build.levelOpens(4, ageName(4)));
-    w.economy.tier = 4;
+    expect(w.builder.canUpgrade(s).reason).toBe(STR.build.levelOpens(4, ageName(3)));
+    w.economy.tier = 3;
     expect(w.builder.canUpgrade(s).ok).toBe(true);
     s.level = 5;
+    expect(w.builder.canUpgrade(s).reason).toBe(STR.build.levelOpens(6, ageName(4)));
+    w.economy.tier = 4;
     expect(w.builder.canUpgrade(s).ok).toBe(true);
   });
 
@@ -272,14 +282,13 @@ describe('levels by age', () => {
     for (const s of [fromFile, fromSave]) {
       placed(w, s);
       expect(s.level).toBe(3);
-      expect(s.productionPerWeek).toBe(LEVELS.production[2]);
+      expect(s.productionPerWeek).toBe(LEVELS.staple[2]);
       expect(s.capacity).toBe(LEVELS.capacity[2]);
       s.tick(weekSeconds());
-      expect(s.stored('wheat')).toBeCloseTo(LEVELS.production[2]);
+      expect(s.stored('wheat')).toBeCloseTo(LEVELS.staple[2]);
       const c = w.builder.canUpgrade(s);
       expect(c.ok).toBe(false);
-      // level 4 belongs to Nuclear, which is hidden: Magnetic opens it
-      expect(c.reason).toBe(STR.build.levelOpens(4, ageName(4)));
+      expect(c.reason).toBe(STR.build.levelOpens(4, ageName(3)));
       expect(w.builder.upgradeStation(s)).toBe(false);
       expect(s.level).toBe(3);
     }
@@ -380,7 +389,8 @@ describe('levels by age', () => {
       capacity: [60, 120, 200, 320, 500, 750],
       loadRate: [4, 6, 9, 13, 18, 24],
       platforms: [1, 1, 2, 2, 3, 3],
-      production: [30, 50, 80, 120, 170, 230],
+      production: [90, 140, 210, 300, 400, 500],
+      staple: [30, 50, 80, 120, 170, 230],
       crew: [2, 3, 5, 8, 12, 16],
       upgradeCostMul: [0, 0.8, 1.2, 1.8, 2.6, 3.6],
       spriteByLevel: [1, 2, 3, 4, 5, 5],
@@ -436,7 +446,7 @@ const expectedTop = (id: string, lastTier: unknown) =>
 describe('a works with a last age', () => {
   /** The stock a refused upgrade must leave alone. */
   const purse = (w: ReturnType<typeof world>) =>
-    ['wood', 'stone', 'iron'].map((k) => w.stock.get(k));
+    ['wood', 'stone', 'iron', 'goods'].map((k) => w.stock.get(k));
 
   /** A saved works standing in the builder, the way a load puts one there. */
   function loaded(w: ReturnType<typeof world>, json: Parameters<typeof buildingFromJSON>[0]) {
@@ -652,9 +662,10 @@ describe('a works with a last age', () => {
         expect(worksUpgradeMax(b), def.id).toBe(MAX_LEVEL);
       }
     }
-    // only the kiln says it ends: the rest of the works run to the sixth level
+    // only the kiln and the one-level Laboratory say they end: the rest run to the sixth level
     expect(BUILDING_DEFS.filter((d) => d.lastTier !== undefined).map((d) => d.id)).toEqual([
       'kiln',
+      'laboratory',
     ]);
   });
 });
@@ -929,7 +940,7 @@ describe('a works through ages, saves and the editor', () => {
           top = oracle.top(def),
           heldMax = def.bridge ? BRIDGE_MAX_LEVEL : MAX_LEVEL,
           key = 10 * w.map.w + 10,
-          purse = () => ['wood', 'stone', 'iron'].map((k) => w.stock.get(k)),
+          purse = () => ['wood', 'stone', 'iron', 'goods'].map((k) => w.stock.get(k)),
           reported: number[] = [];
         w.builder.onUpgraded = (e) => reported.push(e.level);
         const put = (json: Parameters<typeof buildingFromJSON>[0]) => {

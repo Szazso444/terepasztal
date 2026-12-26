@@ -6,9 +6,11 @@ import { content, type BuildingDef } from '../data/content';
 import { AGE_CHECKS_PER_DAY } from '../sim/ages';
 import { BRIDGE_SLOW_FACTOR, BRIDGE_SLOW_SHARE, bridgeCarries } from '../sim/bridges';
 import { CARGO } from '../sim/cargo';
+import { hasResearch } from '../sim/researchEffects';
 import { rules } from '../sim/rules';
 import { HEADWAY, type SignalLevel } from '../sim/signals';
 import { inSupplyMode } from '../sim/supply';
+import { inGame } from '../sim/unlocks';
 import { DRIFT_MAX, DRIFTING } from '../sim/trade';
 import { STR } from '../strings';
 import { namesRich } from './resTokens';
@@ -19,7 +21,9 @@ const wholePercent = (share: number) => Math.round(share * 100);
 
 /** The engine modes, with what two engines of different kinds pull together. */
 export function modesHint() {
-  const doubled = wholePercent(content.track.physics.doubleHeadEfficiency);
+  const doubled = hasResearch('multiple_control')
+    ? 100
+    : wholePercent(content.track.physics.doubleHeadEfficiency);
   return STR.modes.hint.replace('{doubled}', String(doubled));
 }
 
@@ -36,6 +40,7 @@ export function signalHint(level: SignalLevel) {
 
 /** A bridge's capacity, and the weight from which trains cross it slowly. */
 export function bridgeLimit(capacity: number) {
+  if (hasResearch('braced_bridges')) return STR.building.bridgeFull(capacity);
   return STR.building.bridgeLimit(
     capacity,
     Math.round(capacity * BRIDGE_SLOW_SHARE),
@@ -48,7 +53,10 @@ export function bridgeLimit(capacity: number) {
  * it does not (a wooden bridge does not carry the Trunk Line). Read from the bridge's own data.
  */
 export function bridgeCarried(def: BuildingDef): string {
-  const lines = BUILDABLE_CLASSES.filter((c) => c !== 'narrow' || !!rules.narrowUnlocked);
+  const lines = BUILDABLE_CLASSES.filter(
+    // the tube stands on its own pylons: no bridge carries it
+    (c) => c !== 'hyperloop' && (c !== 'narrow' || !!rules.narrowUnlocked) && inGame(`line:${c}`),
+  );
   const name = (c: (typeof lines)[number]) => STR.toolbar.trackClass[c];
   const no = lines.filter((c) => !bridgeCarries(def.bridge, c));
   if (!no.length) return STR.building.bridgeAll;

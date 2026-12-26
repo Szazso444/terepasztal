@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import painted from '../../public/assets/structures.json';
+import sheet from '../../public/assets/structures.json';
+import sheet2 from '../../public/assets/structures-2.json';
 import golden from '../art/atlasFrames.golden.json';
 import { structureFrame } from '../art/frames';
 import { TILE_W, tileToWorld } from '../engine/iso';
@@ -10,6 +11,9 @@ import { DECOR_DEFS } from '../sim/build';
 import { STATION_DEFS, stationFootprint, stationSpan } from '../sim/stations';
 import { buildingPicture, decorPicture, stationPicture, supplyFrame } from './placedPicture';
 import { stationGhostFrame } from './toolRotation';
+
+/** The shipped pictures, on both their sheets. */
+const painted = { ...sheet, frames: { ...sheet.frames, ...sheet2.frames } };
 
 // What the game draws at runtime: the painted structures plus the generator's frames for the rest.
 const names = new Set<string>([

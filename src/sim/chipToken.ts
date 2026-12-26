@@ -20,3 +20,15 @@ export function chipToken(c: ChipFields): string {
   const clean = (s: string) => s.replace(/[:\uE000\uE001]/g, '');
   return `${CHIP_OPEN}${clean(c.id)}:${clean(c.amount)}:${c.short ? 's' : ''}${CHIP_CLOSE}`;
 }
+
+/** What a name in a text can lead to: a kind of station or works, one of them, a train, a model. */
+export type LinkKind = 'stationDef' | 'worksDef' | 'station' | 'works' | 'train' | 'vehicle';
+
+export const LINK_OPEN = '\uE002';
+export const LINK_CLOSE = '\uE003';
+
+/** A name that is a link: the sinks underline it, open its tooltip and go to it on a click. */
+export function linkToken(kind: LinkKind, id: string | number, name: string): string {
+  const clean = (s: string) => s.replace(/[\uE000-\uE003]/g, '');
+  return `${LINK_OPEN}${kind}:${clean(String(id)).replace(/:/g, '')}:${clean(name)}${LINK_CLOSE}`;
+}

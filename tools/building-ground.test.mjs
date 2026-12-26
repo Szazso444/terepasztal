@@ -635,19 +635,24 @@ describe(`the ground data of the ${GROUP} frames`, () => {
           .map((d) => d.id),
       ),
       ...read('decor.json')
-        .filter((d) => !d.onTrack && !d.power)
+        .filter((d) => !d.onTrack && !d.power && !d.highVoltage)
         .map((d) => d.id),
     ]);
-    // the Maglev Depot is an open platform on legs beside its line: no wall stands on the ground,
-    // so its frames are not measured (NOT_BUILDINGS) and it wears no yard
+    // the Maglev Depot and the Tube Terminal are open to the line that runs through them: their
+    // frames are not measured (NOT_BUILDINGS) and they wear no yard
     placed.delete('depot_maglev');
+    placed.delete('tube_terminal');
     const atlas = { has: (key) => frames.has(key) };
     const illustrated = new Set(
-      Object.keys(JSON.parse(readFileSync(`public/assets/${GROUP}.json`, 'utf8')).frames),
+      // the sheet and the second one that holds the rest
+      [GROUP, `${GROUP}-2`].flatMap((f) =>
+        Object.keys(JSON.parse(readFileSync(`public/assets/${f}.json`, 'utf8')).frames),
+      ),
     );
     const families = new Set();
     for (const key of frames.keys()) {
-      if (!key.startsWith(`${GROUP}/`) || key.startsWith(`${GROUP}/depot_maglev_`)) continue;
+      if (!key.startsWith(`${GROUP}/`) || /^structures\/(depot_maglev|tube_terminal)_/.test(key))
+        continue;
       // a depot's frame carries its gate axis: depot_r1, depot_narrow_r0
       const family = structureFamily(unturnedFrame(atlas, key)).replace(
         /^(depot|depot_narrow|depot_maglev)_r[01]$/,

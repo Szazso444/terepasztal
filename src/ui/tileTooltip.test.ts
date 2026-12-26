@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { inGame } from '../sim/unlocks';
 import { content } from '../data/content';
 import { forAll, shrinkArray } from '../testing/property';
 import { mapParams, simWorld } from '../testing/simWorld';
@@ -206,15 +207,24 @@ const GIVES: Record<SupplyMode, Record<string, [string, string][]>> = {
   simple: {
     grass: [['wheat', 'farm halts']],
     forest: [['wood', 'lumber yards']],
-    hill: [['stone', 'quarries']],
+    hill: [
+      ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
+    ],
     water: [
       ['water', 'water pumps'],
       ['food', 'harbours'],
     ],
-    rock: [['stone', 'quarries']],
+    rock: [
+      ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
+    ],
     sand: [],
     // quarries and mines count mountain tiles (#377)
-    mountain: [['stone', 'quarries']],
+    mountain: [
+      ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
+    ],
     ice: [],
   },
   full: {
@@ -222,6 +232,7 @@ const GIVES: Record<SupplyMode, Record<string, [string, string][]>> = {
     forest: [['wood', 'lumber yards']],
     hill: [
       ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
       ['iron_ore', 'iron mines'],
       ['copper_ore', 'copper mines'],
       ['coal', 'collieries'],
@@ -232,12 +243,14 @@ const GIVES: Record<SupplyMode, Record<string, [string, string][]>> = {
     ],
     rock: [
       ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
       ['iron_ore', 'iron mines'],
       ['copper_ore', 'copper mines'],
     ],
     sand: [['sand', 'sand pits']],
     mountain: [
       ['stone', 'quarries'],
+      ['uranium', 'uranium mines'],
       ['iron_ore', 'iron mines'],
       ['copper_ore', 'copper mines'],
     ],
@@ -284,8 +297,8 @@ describe('what a tile gives', () => {
     };
     const tied = (mode: SupplyMode) =>
       [
-        ...STATION_DEFS.filter((d) => d.terrain && d.produces.length),
-        ...BUILDING_DEFS.filter((b) => b.terrain),
+        ...STATION_DEFS.filter((d) => d.terrain && d.produces.length && inGame(`station:${d.id}`)),
+        ...BUILDING_DEFS.filter((b) => b.terrain && inGame(`works:${b.id}`)),
       ]
         .filter((d) => !d.supply || d.supply === mode)
         .map((d) => d.id)
@@ -304,6 +317,7 @@ describe('what a tile gives', () => {
     );
     expect(terms.map((t) => blockText(t.tip()[0]))).toEqual([
       'Quarry',
+      'Uranium Mine',
       'Iron Mine',
       'Copper Mine',
       'Colliery',
@@ -622,5 +636,20 @@ describe('a landmark tile', () => {
     expect(lines('spotted')).toContain(L.tooltip(L.unknown, L.stages.spotted));
     expect(lines('hidden')).toEqual(lines(null));
     expect(lines(null).join(' ')).not.toContain(L.names.bellkeepers_refuge);
+  });
+});
+
+describe('the price of Narrow Gauge on a tile', () => {
+  const lines = (track: number, narrow?: number) =>
+    tileTip({
+      ...bare(emptyMap(7, 5, 5, Terrain.Hill), 2, 2),
+      trackCostFactor: track,
+      narrowCostFactor: narrow,
+    }).map((b) => blockText(b));
+  it('is named only where research makes it cheaper than the other lines', () => {
+    expect(lines(2, 1)).toContain(STR.tile.narrowCost(1));
+    expect(lines(2, 1)).toContain(STR.tile.trackCost(2));
+    for (const plain of [lines(2, 2), lines(2), lines(1, 1), lines(0, 0)])
+      expect(plain.join(' ')).not.toContain('Narrow');
   });
 });

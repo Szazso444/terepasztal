@@ -25,6 +25,7 @@ import { Inventory } from '../gacha/inventory';
 import { locoDef, wagonDef, type Item } from '../gacha/items';
 import { Commands, STATION_NAME_MAX } from './commands';
 import { STR } from '../strings';
+import { serving } from '../testing/ageSnapshots';
 import { forAll, shrinkArray, shrinkInt, SEEDS } from '../testing/property';
 import { storeWith, storesWith } from '../testing/storeFixtures';
 
@@ -583,7 +584,7 @@ describe('fitInCab', () => {
 });
 
 describe('enterNextAge', () => {
-  const DIESEL = { depots: 1, population: 0, earned: 0, substations: 0, wires: 0, chunks: 17 };
+  const DIESEL = serving(1);
 
   it('begins the age that is ready, and nothing else does', () => {
     const w = world();
@@ -601,7 +602,7 @@ describe('enterNextAge', () => {
     const entered: number[] = [];
     w.economy.onAgeUp = (t) => entered.push(t);
     expect(w.commands.enterNextAge()).toEqual({ ok: false, message: STR.ages.notReady });
-    w.economy.checkAge({ ...DIESEL, chunks: 1 });
+    w.economy.checkAge(serving(1, -1));
     expect(w.commands.enterNextAge()).toEqual({ ok: false, message: STR.ages.notReady });
     expect(w.economy.tier).toBe(0);
     expect(entered).toEqual([]);

@@ -8,7 +8,7 @@ import { productionMul as seasonProductionMul, type Season } from './weather';
 import { biomeAt, biomeDef } from './biomes';
 import { cargoDef } from './cargo';
 import { MAX_LEVEL } from './levels';
-import { workFromJSON, workToJSON, type Work } from './upgrade';
+import { workFromJSON, workToJSON, type Work, shutByWork } from './upgrade';
 import { wrapRotation } from './rotation';
 import { scaleCost, type ResourceStore } from './stores';
 import { hasGlobalStock } from './gameMode';
@@ -156,7 +156,7 @@ function wholeLevel(v: unknown): number {
 export const HARVEST_RADIUS = 4;
 export const HARVEST_FULL = 12;
 /** The ground factor's floor (a bare site) and ceiling (a dense patch). */
-export const HARVEST_FLOOR = 0.15;
+export const HARVEST_FLOOR = 0.6;
 export const HARVEST_CEIL = 1.6;
 /** Most tiles a harvest counts: every tile within the radius but the station's own. */
 export const HARVEST_CELLS_MAX = (2 * HARVEST_RADIUS + 1) ** 2 - 1;
@@ -251,8 +251,18 @@ export function weeklyOutput(
   level: number,
   factor: number,
   tuning: Pick<Rules, 'productionMul'> = rules,
+  defId?: string,
 ): number {
-  return LEVELS.production[level - 1] * tuning.productionMul * factor;
+  return baseOutput(level, defId) * tuning.productionMul * factor;
+}
+
+/**
+ * Units a week of a level before every multiplier: a `staple` station (food, passengers) has its
+ * own pace, the harvest of building materials the other (`LEVELS`).
+ */
+function baseOutput(level: number, defId?: string): number {
+  const table = defId && stationDef(defId).staple ? LEVELS.staple : LEVELS.production;
+  return table[level - 1];
 }
 
 /**
@@ -329,9 +339,9 @@ export function harvestBreakdown(
     seasonMul,
     iceMul,
     rulesMul: tuning.productionMul,
-    base: LEVELS.production[whole - 1],
+    base: baseOutput(whole, defId),
     // grouped as the station multiplies them: productionPerWeek × (season × biome × ice)
-    perWeek: weeklyOutput(whole, factor, tuning) * (seasonMul * biomeMul * iceMul),
+    perWeek: weeklyOutput(whole, factor, tuning, defId) * (seasonMul * biomeMul * iceMul),
   };
 }
 
@@ -339,7 +349,7 @@ export function harvestBreakdown(
 const FACTOR_CELLS = new HarvestCells();
 /**
  * How well a harvesting station is placed (`harvestBreakdown`'s factor): 1 = plenty; sparse
- * surroundings drop towards 0.15, a dense patch reaches 1.6. 1 for a station that harvests nothing.
+ * surroundings drop towards 0.6, a dense patch reaches 1.6. 1 for a station that harvests nothing.
  */
 export function terrainFactorAt(map: GameMap, x: number, y: number, defId: string): number {
   return harvestBreakdown(map, x, y, defId, 1, 'spring', rules, FACTOR_CELLS)?.factor ?? 1;
@@ -452,10 +462,11 @@ export class Station {
   /**
    * Closed while it is upgraded: it makes nothing (`productionPerWeek` is 0), takes nothing in and
    * has no crew to feed, and nobody lives or gathers at it (`PeopleSim.places`). Trains still stop
-   * and load what it holds, but do not wait there for output that will not come.
+   * and load what it holds, but do not wait there for output that will not come. With the card Open
+   * During Works an upgrade closes nothing (`shutByWork`).
    */
   get closed() {
-    return !!this.work;
+    return shutByWork(this.work, this.level);
   }
   get crew() {
     return this.closed ? 0 : LEVELS.crew[this.level - 1];
@@ -600,15 +611,18 @@ export class Station {
     this.storage.set(cargo, this.stored(cargo) + n);
     return n;
   }
+  /** long-distance travellers of the tube (`boostTravellers` in tube.ts); not saved */
+  travellerMul = 1;
   /** nearby-resource multiplier, set when placed and after terrain edits */
   terrainFactor = 1;
   /**
    * Units made a week at this level, under the rules and on this ground, a passenger station's
-   * capped by the people around it; none while it is closed.
+   * with its travellers and capped by the people around it; none while it is closed.
    */
   get productionPerWeek() {
     if (this.closed) return 0;
-    const rate = weeklyOutput(this.level, this.terrainFactor);
+    const rate =
+      weeklyOutput(this.level, this.terrainFactor, rules, this.def.id) * this.travellerMul;
     return this.def.id === 'station' ? Math.min(rate, this.passengerPopulation * 0.4) : rate;
   }
   /** Picture of the level (`spriteByLevel`): levels above the highest picture repeat it. */

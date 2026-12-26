@@ -524,6 +524,8 @@ export class StoreRegistry {
    * for every house, crew and works.
    */
   private townAtTile = new Map<number, Store | null>();
+  private townIdAtTile = new Map<number, number | null>();
+  private depotAtTile = new Map<number, number>();
   private supplierAtTile = new Map<number, Store | null>();
   private fuelAtTile = new Map<number, Store | null>();
   private worksOf = new Map<ResourceStore, WorksStore>();
@@ -532,6 +534,8 @@ export class StoreRegistry {
   private readonly gridWorks: WorksStore;
   /** game seconds the eaters at each store have gone short, by the store's key; not saved */
   private short = new Map<string, number>();
+  /** the part of the last step's food each eating store took from stock, not bought */
+  private fromStock = new Map<string, number>();
   /** the key of the store the player picked (`selected`); null for the start depot's */
   private selectedKey: string | null = null;
   private buyingAt: StoreMarket | null = null;
@@ -661,8 +665,10 @@ export class StoreRegistry {
   /** Drop what was kept of the old stores: the tiles' answers, the works' and the drawing stores. */
   private forgetTiles() {
     this.townAtTile.clear();
+    this.townIdAtTile.clear();
     this.supplierAtTile.clear();
     this.fuelAtTile.clear();
+    this.depotAtTile.clear();
     this.worksOf.clear();
     this.drawing.clear();
   }
@@ -768,6 +774,15 @@ export class StoreRegistry {
     if (k >= 0) this.townAtTile.set(k, out);
     return out;
   }
+  /** The id of the town whose reach covers the tile, kept like `townStore`; null for none. */
+  townIdAt(x: number, y: number): number | null {
+    const k = tileKey(x, y);
+    const have = this.townIdAtTile.get(k);
+    if (have !== undefined) return have;
+    const id = this.d.towns.townAt(x, y)?.id ?? null;
+    if (k >= 0) this.townIdAtTile.set(k, id);
+    return id;
+  }
   /**
    * Where a station's goods go in and out: a depot's and a warehouse's own store; a Townhouse's,
    * and a warehouse's in a town, the town's. No other station has one. While the mode has a global
@@ -827,13 +842,39 @@ export class StoreRegistry {
     return out;
   }
   /**
-   * What a works runs from (`tickBuildings`): its supplier (`supplierFor` its corner tile) and what
+   * The store a works on the tile runs from: `supplierFor`, except on Normal with
+   * `rules.depotWorksReach` set, where a tile in no town and within that many tiles of a depot,
+   * nearer it than the store it would otherwise use, takes the global stock.
+   */
+  worksSupplier(x: number, y: number): Store | null {
+    const own = this.supplierFor(x, y);
+    const reach = rules.depotWorksReach;
+    if (reach <= 0 || gameMode() !== 'normal' || this.townStore(x, y)) return own;
+    const depot = this.depotDistance(x, y);
+    if (depot > reach) return own;
+    if (own && Math.max(Math.abs(own.anchor.x - x), Math.abs(own.anchor.y - y)) <= depot)
+      return own;
+    return this.global;
+  }
+  /** Tiles (Chebyshev) from the tile to the nearest depot; kept until the next refresh. */
+  private depotDistance(x: number, y: number): number {
+    const k = tileKey(x, y);
+    const have = this.depotAtTile.get(k);
+    if (have !== undefined) return have;
+    let out = Infinity;
+    for (const s of this.d.builder.stations)
+      if (s.def.depot) out = Math.min(out, Math.max(Math.abs(s.x - x), Math.abs(s.y - y)));
+    if (k >= 0) this.depotAtTile.set(k, out);
+    return out;
+  }
+  /**
+   * What a works runs from (`tickBuildings`): its supplier (`worksSupplier` its corner tile) and what
    * that draws on (`drawsFrom`), with power going to the grid. None when it has no supplier and
    * moves goods other than power; one that moves none (a hydro plant, a bridge) runs on the grid
    * alone.
    */
   worksStore(b: Building): ResourceStore | null {
-    const base = this.drawsFrom(this.supplierFor(b.x, b.y));
+    const base = this.drawsFrom(this.worksSupplier(b.x, b.y));
     if (!base) return needsStore(b) ? null : this.gridWorks;
     return this.withGrid(base);
   }
@@ -847,6 +888,7 @@ export class StoreRegistry {
   tickUpkeep(gameDt: number, eaters: Map<ResourceStore, number>) {
     this.clock.time += gameDt;
     this.clock.tracking ||= gameDt > 0;
+    this.fromStock.clear();
     const done = new Set<string>();
     for (const [at, n] of eaters) {
       done.add(at.key);
@@ -859,6 +901,7 @@ export class StoreRegistry {
   }
   private feed(at: ResourceStore, eaters: number, gameDt: number) {
     const need = (eaters * rules.wheatPerCrew * gameDt) / weekSeconds();
+    if (need > 0) this.fromStock.set(at.key, Math.min(at.get('food'), need) / need);
     const got = at.take('food', need);
     if (need > 0 && got < need * 0.999) {
       const short = (this.short.get(at.key) ?? 0) + gameDt;
@@ -874,6 +917,13 @@ export class StoreRegistry {
     const own = ownStore(at);
     if (own) own.famine = false;
     this.onMessage?.(STR.stores.fed(this.label(at)), 'good');
+  }
+  /**
+   * How the eaters at a store fared in the last step: whether they went short, and the part of
+   * their food that came out of stock rather than from the market.
+   */
+  fed(key: string): { short: boolean; fromStock: number } {
+    return { short: this.short.has(key), fromStock: this.fromStock.get(key) ?? 0 };
   }
   /**
    * The store that pays `cost` for work at the tile: the nearest in reach that holds the whole of

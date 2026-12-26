@@ -18,7 +18,10 @@ import type { ContractBoard } from './contracts';
 import type { ContractDispatcher } from './contractDispatch';
 import type { GameClock } from './time';
 import type { LandmarkRegistry, LandmarkResult } from './landmarks';
+import type { Offer, Research } from './research';
+import type { ResearchField } from './researchEffects';
 import type { Station } from './stations';
+import type { Building } from './buildings';
 import type { Train, RouteMode, StopPlan } from './trains';
 import { isTrainColour } from './trainColours';
 
@@ -41,6 +44,8 @@ export interface CommandDeps {
   council?: TownCouncil;
   /** the rare landmarks; a game without them (a level) has none */
   landmarks?: LandmarkRegistry;
+  /** research; a game without it has none */
+  research?: Research;
 }
 
 /** Longest station name, in characters. */
@@ -64,6 +69,7 @@ export class Commands {
   private readonly inventory: Inventory;
   private readonly landmarks: LandmarkRegistry | undefined;
   private readonly council: TownCouncil | undefined;
+  private readonly research: Research | undefined;
   /** what an undo reads and changes */
   private readonly buildWorld: BuildWorld;
   /** what the player can take back; belongs to this session and is never saved */
@@ -77,6 +83,7 @@ export class Commands {
     this.inventory = deps.inventory;
     this.landmarks = deps.landmarks;
     this.council = deps.council;
+    this.research = deps.research;
     this.buildWorld = deps;
   }
 
@@ -155,6 +162,14 @@ export class Commands {
       gone: () => !this.fleet.byId(t.id),
     });
     return done();
+  }
+
+  // ------------------------------------------------------------ works
+  /** Pick the recipe a works runs, null for its first (`Builder.setRecipe`). */
+  setRecipe(b: Building, id: string | null): CommandResult {
+    if (this.builder.buildingAt(b.x, b.y) !== b) return refuse(STR.build.worksGone);
+    const r = this.builder.setRecipe(b, id);
+    return r.ok ? done() : refuse(r.reason!);
   }
 
   // ------------------------------------------------------------ stations and signals
@@ -258,6 +273,19 @@ export class Commands {
   /** Cancel a restore: back to surveyed, with no refund of what was delivered. */
   cancelLandmark(id: number): LandmarkResult {
     return this.landmarks?.cancel(id) ?? { ok: false, reason: 'unknown' };
+  }
+
+  // ------------------------------------------------------------ research
+  // A pick is final (it says which cards were passed over), so it is no step of the history.
+  /** Start one of the cards a field offers. */
+  pickResearch(field: ResearchField, card: Offer): CommandResult {
+    return this.research?.pick(field, card) ? done() : refuse(STR.research.notOffered);
+  }
+  /** Whether the Laboratory takes goods for the field. */
+  setResearchOn(field: ResearchField, on: boolean): CommandResult {
+    if (!this.research) return refuse(STR.research.notOffered);
+    this.research.setOn(field, on);
+    return done();
   }
 
   // ------------------------------------------------------------ ages

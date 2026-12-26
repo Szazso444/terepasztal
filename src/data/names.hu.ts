@@ -104,6 +104,12 @@ export const HU_NAMES = {
     transrapid: {
       era: '2004, Sanghaj. Se kerék, se felsővezeték: a pályáján lebeg, és 431 km/h-val száguld.',
     },
+    scmaglev: {
+      era: '2013, Japán. Kocsihosszúságú orr egy szupravezetős vonaton, amely 603 km/h-ig jutott.',
+    },
+    hyperloop_pod: {
+      era: 'Zárt kapszula egy légritkított csőben, ahol nincs, amit maga előtt tolnia kellene.',
+    },
     mk45: { era: '1958, dízel-hidraulikus mozdony Magyarország gyermek- és erdei vasútjaira.' },
     nklj_aeg: {
       era: '1921, AEG rudazatos villamos mozdony a svéd 891 mm-es Nordmark-Klarälven vonalra. Kicsi, de húzza az ércet.',
@@ -129,11 +135,90 @@ export const HU_NAMES = {
     dmir_yellowstone: {
       era: '1941, Duluth, Missabe & Iron Range 2-8-8-4. Vasérc-szerelvényeket vontatott a Felső-tó kikötőibe.',
     },
+    little_joe: {
+      era: '1946-os General Electric 2-D+D-2, a Szovjetuniónak épült, de sosem jutott el oda. A Milwaukee Road tizenkettőt vett át, és Sztálinról nevezte el őket.',
+    },
+    atomic_loco: {
+      era: 'Az 1950-es évek, Szovjetunió: a saját reaktora köré tervezett mozdony, sosem épült meg. Maga termeli az áramát: nem kell neki vezeték, szén, víz, csak fűtőrúd.',
+    },
   },
   wagons: {
+    container_flat: {
+      name: 'Konténerszállító pőrekocsi',
+      era: 'Sima rakfelület sarokzárakkal. A konténer kirakodás nélkül kerül teherautóról vonatra.',
+    },
+    sliding_van: {
+      name: 'Tolófalú fedett kocsi',
+      era: 'Az egész oldala eltolható, így a targonca minden raklapot elér.',
+    },
+    coil_wagon: {
+      name: 'Tekercsszállító kocsi',
+      era: 'A padló teknői nem engedik elgurulni a feltekert acélt.',
+    },
+    fuel_tanker: {
+      name: 'Forgóvázas tartálykocsi',
+      era: 'Hosszú hegesztett tartály két forgóvázon, vonatnyi olajhoz.',
+    },
+    modern_coach: {
+      name: 'Gyorsvonati személykocsi',
+      era: 'Acél kocsiszekrény, széles ablakok, ajtók mindkét végén.',
+    },
+    narrow_diesel_coach: {
+      name: 'Keskeny nyomtávú termes kocsi',
+      era: 'Zárt, forgóvázas termes kocsi a keskeny nyomtávra. Tizenhat ülés, huzat nélkül.',
+    },
+    narrow_hopper: {
+      name: 'Keskeny forgóvázas garatos kocsi',
+      era: 'Acél garatos kocsi forgóvázakon, a legélesebb ívben is viszi az ércet.',
+    },
+    cement_silo: { name: 'Silókocsi', era: 'Zárt siló, felülről töltik, levegővel ürítik.' },
+    intermodal_flat: {
+      name: 'Intermodális pőrekocsi',
+      era: 'Hosszú rakfelület konténereknek és közúti pótkocsiknak.',
+    },
+    heavy_tanker: {
+      name: 'Nehéz tartálykocsi',
+      era: 'A legnagyobb tartály, ami az űrszelvénybe belefér. Fővonal kell alá.',
+    },
+    flask_wagon: {
+      name: 'Urántartályos kocsi',
+      era: 'Urán lezárt tartályokban, leláncolva és kétszer megszámolva.',
+    },
+    reactor_cask_wagon: {
+      name: 'Fűtőelem-szállító kocsi',
+      era: 'Egyetlen vastag acéltartály a fűtőrudaknak. A súlya nagy része a fal.',
+    },
+    sleeping_car: {
+      name: 'Hálókocsi',
+      era: 'Ággyá hajtható fülkék. Este felszállsz, reggelre megérkezel.',
+    },
+    double_deck_coach: {
+      name: 'Emeletes személykocsi',
+      era: 'Két szintnyi ülés egy kocsi hosszában.',
+    },
+    mail_van: {
+      name: 'Postakocsi',
+      era: 'Csomagok és levelek, menet közben válogatva, elsőként a peronon.',
+    },
     transrapid_car: {
       name: 'Transrapid kocsi',
       era: 'Hosszú, csendes szalonkocsi, amely sosem érinti a pályát.',
+    },
+    scmaglev_car: {
+      name: 'L0 kocsi',
+      era: 'Rövid, keskeny, kis ablakos utaskocsi: előbb a sebesség, aztán a hely.',
+    },
+    maglev_freight: {
+      name: 'Maglev teherkocsi',
+      era: 'Sima, zárt kocsi sietős, könnyű áruknak.',
+    },
+    hyperloop_car: {
+      name: 'Kapszulakocsi',
+      era: 'Ülések egy ablakos héjban. A kilátás a cső belseje.',
+    },
+    hyperloop_freight: {
+      name: 'Teherkapszula',
+      era: 'Ablaktalan héj a könnyű árunak, amely nem várhat.',
     },
     water_cart: { name: 'Fa vizeskocsi', era: 'Hordó egy kereten. Csöpög, de gurul.' },
     wood_hopper: {
@@ -252,6 +337,12 @@ export const HU_NAMES = {
     },
   },
   cargo: {
+    goods: { name: 'Áru' },
+    electronics: { name: 'Elektronika' },
+    uranium: { name: 'Urán' },
+    fuel_rod: { name: 'Fűtőrúd' },
+    plastics: { name: 'Műanyag' },
+    luxury: { name: 'Luxuscikk' },
     water: { name: 'Víz' },
     wheat: { name: 'Búza' },
     stone: { name: 'Kő' },
@@ -276,6 +367,10 @@ export const HU_NAMES = {
     },
     lumber: { name: 'Fatelep', flavor: 'Fát vág építkezéshez és faszénhez.' },
     quarry: { name: 'Kőfejtő', flavor: 'Követ fejt építkezéshez és vashoz.' },
+    uranium_mine: {
+      name: 'Uránbánya',
+      flavor: 'Uránt bányászik a köves talajból a fűtőelemgyárnak.',
+    },
     pump: {
       name: 'Vízszivattyú',
       flavor:
@@ -308,7 +403,12 @@ export const HU_NAMES = {
     maglev_depot: {
       name: 'Mágnesvasúti kocsiszín',
       flavor:
-        'Zárt csarnok a pálya végén. Mágnesvasúti szerelvényeket épít és táplál, amelyek máson nem járnak.',
+        'Nyitott peron íves tető alatt, a rajta átfutó pályán. Itt épülnek a mágnesvasúti szerelvények, amelyek máson nem járnak; vezeték nem kell nekik, csak áram az erőművekből.',
+    },
+    tube_terminal: {
+      name: 'Csőállomás',
+      flavor:
+        'Hosszú csarnok, amelyen átfut a cső. Itt lehet kapszulát venni és tartani, és innen rakodnak könnyű árut; az elektromos hálózatra kötve az egész egyenes csőszakaszt táplálja. Az utasok a cső melletti állomáson szállnak be; a feszültség alatti csövön legalább 40 csempére lévő két ilyen állomás távolsági utasokat kap, háromszor annyit.',
     },
     station: {
       name: 'Állomás',
@@ -323,6 +423,24 @@ export const HU_NAMES = {
     copper_mine: { name: 'Rézbánya', flavor: 'Rézércet bányászik a köves talajból a huzalműnek.' },
   },
   buildings: {
+    workshop: {
+      name: 'Műhely',
+      flavor: 'Vasból és fából kovácsol árut, amit a városok megvesznek.',
+    },
+    electronics_works: {
+      name: 'Elektronikai üzem',
+      flavor: 'Huzalból és vasból elektronikát szerel össze.',
+    },
+    fuel_works: { name: 'Fűtőelemgyár', flavor: 'Fűtőrúddá préseli az uránt.' },
+    reactor: {
+      name: 'Reaktor',
+      flavor: 'Fűtőrudat hasít, és öt erőműnyi áramot ad. Vizet kér hozzá, sokat.',
+    },
+    plastics_works: { name: 'Műanyaggyár', flavor: 'Széntűz fölött olajból műanyagot bont.' },
+    luxury_works: {
+      name: 'Luxuscikkgyár',
+      flavor: 'Elektronikából és műanyagból a legdrágább holmikat készíti.',
+    },
     windmill: {
       name: 'Szélmalom',
       flavor: 'Búzát őröl élelemmé. Egy búzából 5 élelem lesz, fejlesztésekkel 7, 9, 11, 13 és 15.',
@@ -343,12 +461,17 @@ export const HU_NAMES = {
     substation: {
       name: 'Akkumulátor',
       flavor:
-        'Az oszlophálózatról vételez, és hat csempén belül táplálja a vezetékeket. Ha túl sok vonat fut alatta, mind együtt lassul.',
+        'Oszlopokról veszi az áramot, hat csempén belül táplálja a vezetékeket és a házakat. Ha túl sok vonat fut alatta, mind együtt lassul.',
     },
     hydro_plant: {
       name: 'Vízerőmű',
       flavor:
         'Turbinák a folyóban. Nem kell üzemanyag, és kétszer annyit ad, mint egy széntüzelésű erőmű, de csak ott, ahol víz van.',
+    },
+    laboratory: {
+      name: 'Laboratórium',
+      flavor:
+        'A közeli állomásra hozott árut kutatásra fordítja: új módokat talál arra, hogyan használd, amid már van.',
     },
     bridge_wood: {
       name: 'Fahíd',
@@ -401,10 +524,15 @@ export const HU_NAMES = {
       flavor:
         'A sínek mentén viszi az áramot. Az oszlopokat egymás és az erőmű hatósugarán belül láncold.',
     },
+    pylon: {
+      name: 'Nagyfeszültségű oszlop',
+      flavor:
+        'Messzire viszi az áramot. Másik oszlophoz, erőműhöz és akkumulátorhoz ér el, a talajhoz nem: az áramot akkumulátor hozza le.',
+    },
     townhouse: {
       name: 'Lakóház',
       flavor:
-        '20 lakos otthona. Minden korszak egy újabb szintet nyit 60, 140, 300, 520 és 800 lakosnak; fejlesztés alatt senki sem költözik be. A népesség a szabad férőhelyeknél megáll; az élelem a szélmalmokból jön.',
+        '20 lakos otthona. Minden korszak egy újabb szintet nyit 60, 140, 300, 520 és 800 lakosnak; fejlesztés alatt senki sem költözik be. A lakóknak élelem és szén kell, magasabb szinten több is; amit elfogyasztanak, azt kifizetik, és amíg valami hiányzik, senki sem költözik be.',
     },
   },
   contractTemplates: {
@@ -475,8 +603,16 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   refundRate: { label: 'Visszatérítés aránya' },
   runningCostMul: { label: 'Üzemanyag-fogyasztás x' },
   wheatPerCrew: { label: 'Élelem fejenként hetente' },
+  needsMul: {
+    label: 'Lakóházak szükségletei x',
+    hint: 'amit a lakosok az élelmen felül fogyasztanak; 0 kikapcsolja',
+  },
   townStoreCap: { label: 'Városi készlet (városháza)' },
   buildReach: { label: 'Építés ennyi csempén belüli készletből', hint: 'csempe egy készlettől' },
+  depotWorksReach: {
+    label: 'Depó melletti műhely a közös készletből, ennyi csempén belül',
+    hint: 'normál módban, csempe a depótól; 0 = kikapcsolva',
+  },
   siteRate: { label: 'Építkezés napi anyagfelvétele', hint: 'egység anyag, nehéz módban' },
   fuelReach: {
     label: 'Pálya menti tankolás ennyi csempén belüli készletből',
@@ -493,6 +629,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   ageGoalMul: {
     label: 'Korszakcélok x',
     hint: 'amit minden korszak kér a belépéshez, ennyiszer; 1 = a felsorolt célok',
+  },
+  researchCostMul: {
+    label: 'Kutatás árui x',
+    hint: 'amennyi árut egy kutatás kér, ennyiszer; a már folyó kutatás ára nem változik',
   },
   chunkCost: { label: 'Chunk ára (első gyűrű)' },
   chunkCostMul: { label: 'Chunk árának emelkedése gyűrűnként (×első)' },
@@ -561,8 +701,8 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   seasonDays: { label: 'Évszak hossza (nap)' },
   rainChanceMul: { label: 'Eső esélye x' },
   firstTrainWaitSeconds: {
-    label: 'Az első vonat várakozása (játékmásodperc)',
-    hint: 'meddig vár az új játék első vonata a teli kocsikra egy megállóban, mielőtt a meglévő rakománnyal indul; 240 egy egész nap',
+    label: 'Új vonat várakozása (játékmásodperc)',
+    hint: 'meddig vár egy automatikus útvonalra küldött vonat a teli kocsikra egy megállóban, mielőtt a meglévő rakománnyal indul (az első körben legfeljebb 45); 240 egy egész nap',
   },
   eventsAfterFirstContract: {
     label: 'Nincs esemény az első szerződésig (0 vagy 1)',
@@ -689,4 +829,6 @@ export const HU_MIGRATIONS: Record<number, string> = {
   29: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
   31: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
   33: 'a szerződések határidejét elmulasztani sokkal többe kerül, mint eddig (Normálon a kifizetés 15%-a, Nehézen 30%-a, Könnyűn semmi), a lemondás ennek a fele, és ez a már elvállalt szerződésekre is áll; az egymás után időben teljesített szerződések növekvő bónuszt adnak, ez a sorozat 0-ról indul',
+  36: 'a lakóházaknak szükségleteik lettek: az 1. szinttől szénnel fűtenek, a magasabb szintek többet kérnek, és a lakosok fizetnek azért, amit elfogyasztanak; minden ház teljesített szükségletekkel indul',
+  37: 'megérkezett a kutatás: építs Laboratóriumot egy állomás mellé, és válaszd ki, min dolgozzon',
 };

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { content, DEFAULT_CONTENT } from '../data/content';
 import { HU } from '../data/strings.hu';
-import { AGE_DEFS } from '../sim/ages';
+import { AGE_DEFS, SHOWN_AGES } from '../sim/ages';
+import { servedGoal } from '../testing/ageSnapshots';
+import { fmtGoal } from './ageTooltip';
 import { DECOR_DEFS } from '../sim/build';
 import { BUILDING_DEFS } from '../sim/buildings';
 import { Commands } from '../sim/commands';
@@ -67,9 +69,11 @@ const IDS = [
   'trains',
   'signals',
   'goods',
+  'needs',
   'contracts',
   'market',
   'ages',
+  'research',
   'keys',
 ];
 
@@ -192,6 +196,7 @@ describe('what the pages say is what the game does', () => {
       'Main Line',
       'Trunk Line',
       'Maglev Guideway',
+      'Hyperloop Tube',
     ]);
     rules.narrowUnlocked = 0;
     expect(blocksOf(page('track'), 'table')[0].rows.map((r) => plain(r[0]))).not.toContain(
@@ -367,16 +372,20 @@ describe('what the pages say is what the game does', () => {
   it('gives each age its own heading, picture and what it brings', () => {
     const p = page('ages');
     const heads = blocksOf(p, 'head').map((b) => b.text);
-    // Nuclear and Hyper are hidden until they have content: the guide does not name them
+    // a hidden age is not named
     const shown = AGE_DEFS.filter((a) => !a.hidden);
     expect(heads).toEqual(shown.map((a) => STR.ages.name[a.id]));
     expect(blocksOf(p, 'pictures').map((b) => b.items[0].id)).toEqual(shown.map((a) => a.id));
-    expect(pageWords(p)).not.toContain('nuclear age');
-    expect(pageWords(p)).not.toContain('hyper age');
     const text = pageWords(p);
     for (const name of ['Main Line', 'Trunk Line', 'Hydro Plant', 'Battery'])
       expect(text).toContain(name.toLowerCase());
-    expect(text).toContain(STR.ages.goal.population.toLowerCase());
+    // each age the player can enter says the level and the number it asks for
+    for (const index of SHOWN_AGES.slice(1)) {
+      const { level, target } = servedGoal(index);
+      expect(text).toContain(
+        `${STR.ages.served.name(level)} ${fmtGoal('served', target)}`.toLowerCase(),
+      );
+    }
   });
 
   it('prints every key of the keymap, and a text for every action', () => {

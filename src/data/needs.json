@@ -1,0 +1,15 @@
+[
+  { "id": "food", "good": "food", "fromLevel": 1 },
+  {
+    "id": "heating",
+    "good": "coal",
+    "fromLevel": 1,
+    "perWeek": 0.24,
+    "season": { "spring": 0.5, "summer": 0, "autumn": 1, "winter": 1.5 }
+  },
+  { "id": "goods", "good": "goods", "fromLevel": 2, "perWeek": 0.4 },
+  { "id": "power", "good": "power", "fromLevel": 3, "perWeek": 0.2, "price": 60 },
+  { "id": "electronics", "good": "electronics", "fromLevel": 4, "perWeek": 0.2 },
+  { "id": "plastics", "good": "plastics", "fromLevel": 5, "perWeek": 0.24 },
+  { "id": "luxury", "good": "luxury", "fromLevel": 6, "perWeek": 0.12 }
+]

@@ -1,12 +1,14 @@
 import { Container, Sprite } from 'pixi.js';
-import { CouplingSprites } from './couplingSprites';
+import { CouplingSprites, type LinkKind } from './couplingSprites';
 import { SurfaceAssets, windowSprite } from './surfaceAssets';
 import { setOwnTint } from './atmosphere';
 import { SwingSprite } from './swingSprite';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
 import { tileToWorld, depthKey } from '../engine/iso';
 import type { Train } from '../sim/trains';
+import type { TrackClass } from '../world/track';
 import { cargoDef } from '../sim/cargo';
+import { CLASS_LINE, classOf } from '../sim/compat';
 import type { WheelFit } from '../data/content';
 import { PAL, hex, type RGB } from '../art/palette';
 import {
@@ -14,6 +16,7 @@ import {
   wagonFrame,
   loadKind,
   loadFrame,
+  loadTint,
   bogieFrame,
   bogieStyleOf,
 } from '../art/frames';
@@ -22,9 +25,14 @@ import { LEVEL_GRADE, heightOf, type Bend } from './bodyPitch';
 import { pitchOnRail, LEVEL_GROUND, type Ground } from './slope';
 import { PhaseCounter, WheelRolls, phaseIndex, phaseKey } from './runningGear';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
+import { layerTubes, type HyperTubes } from './hyperTube';
+import { TUBE_FLOOR_PX } from '../art/tubeArt';
 import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
 import { spriteFacing, snapTrainPixel } from './spriteFacing';
 import type { ShadowBody, TrainShadows } from './trainShadow';
+import type { OverheadLines } from './overheadLines';
+import type { ScreenBody } from './powerLines';
+import { pantographsOf, Pantographs } from './pantograph';
 import {
   facingOf,
   DRAWN_FACINGS,
@@ -95,6 +103,9 @@ function modelStem(t: Train, i: number): string | null {
   return `rolling/${engineAt(t, i) ? 'loco' : 'wagon'}_${def.id}`;
 }
 
+/** The light in an engine's cab against a coach's: dim and warm. */
+export const CAB_LIGHT = 0x7a6248;
+
 /**
  * Depth-sorted rigid segments, with independently swivelling bogies beneath the raised decks
  * and cargo overlays above loaded wagons. Bodies use 48 facings and a small residual rotation; a
@@ -129,8 +140,30 @@ export class TrainRenderer {
   shadows: TrainShadows | null = null;
   /** whether a place is under the ground, where no light throws one */
   shadeless: ((x: number, y: number) => boolean) | null = null;
+  /**
+   * The train being drawn floats on a guideway: what `ground` and `shadeless` go by where a railway
+   * crosses one on the level, as only the maglev rides at the beam's height there.
+   */
+  onGuideway = false;
+  /** The train being drawn is a pod in the Hyperloop Tube, high over the ground. */
+  private onTube = false;
+  /** The depth of the pod body being drawn, inside its tube; null for any other vehicle. */
+  private podZ: number | null = null;
   /** How much of its shadow each body part throws now: it comes and goes softly at a portal. */
   private shade = new WeakMap<Container, number>();
+  /** The overhead line (overheadLines.ts), which sorts over the trains; none when absent. */
+  private lines: OverheadLines | null = null;
+  private pantographs: Pantographs | null = null;
+  /** The vehicles of the last frame on the screen, for the wires that thin over them. */
+  readonly bodies: ScreenBody[] = [];
+  /** Tell the trains what hangs over them; `winter` makes the collectors spark more. */
+  setOverhead(lines: OverheadLines, winter: () => boolean) {
+    this.lines = lines;
+    this.pantographs = new Pantographs(this.layer, lines, this.atlas);
+    this.pantographs.winter = winter;
+  }
+  /** seconds since the last draw, for what moves by its own time */
+  private dt = 0;
   /** vehicles standing inside an engine shed are not drawn */
   hideAt: ((x: number, y: number) => boolean) | null = null;
   /**
@@ -147,6 +180,8 @@ export class TrainRenderer {
   private readonly frameKeys: FrameKeys;
   /** The portals in the layer: a car near one is masked, and one inside is hidden. */
   private readonly portals: TunnelPortals | undefined;
+  /** The tubes in the layer, which the pods ride in. */
+  private readonly tubes: HyperTubes | undefined;
   private hoverSince = 0;
   private clock = 0;
   /** wheel-phase frames per still frame, and each train's wheel roll (`runningGear.ts`) */
@@ -162,13 +197,20 @@ export class TrainRenderer {
   constructor(
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
-    /** The surface under a tile position; trains climb hills on it. Level when absent. */
-    private readonly ground: (x: number, y: number) => Ground = () => LEVEL_GROUND,
+    /** The rail at a tile position; trains climb hills on it. Level when absent. */
+    private readonly rail: (x: number, y: number) => Ground = () => LEVEL_GROUND,
   ) {
     this.frameKeys = new FrameKeys(atlas);
     this.phases = new PhaseCounter(atlas);
     this.portals = layerPortals.get(layer);
+    this.tubes = layerTubes.get(layer);
     layer.on('destroyed', () => this.surfaces.destroy());
+  }
+
+  /** What the train being drawn runs on at a tile position: the rail, or the floor of the tube. */
+  private ground(x: number, y: number): Ground {
+    const g = this.rail(x, y);
+    return this.onTube ? { ...g, dz: g.dz - TUBE_FLOOR_PX } : g;
   }
 
   /** The sprites of vehicle `i`, each made by `blank`: the parts, then the bogies, then the load. */
@@ -243,6 +285,7 @@ export class TrainRenderer {
       this.wheelLayers.get(s)?.destroy();
       this.wheelLayers.delete(s);
       this.spin.delete(s);
+      this.pantographs?.drop(s);
       s.destroy();
     }
     for (const b of c.bogies) {
@@ -297,7 +340,7 @@ export class TrainRenderer {
       sin = Math.sin(angle),
       along = g.sgx * cos + g.sgy * sin;
     pitchOnRail(s, snapTrainPixel(wp.x), snapTrainPixel(wp.y), g.dz, along, cos, sin);
-    s.zIndex = depthKey(x, y, layer);
+    s.zIndex = this.podZ ?? depthKey(x, y, layer);
     s.visible =
       !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
     this.portals?.dress(s, x, y, half, angle);
@@ -370,7 +413,7 @@ export class TrainRenderer {
     s.rotation = level ? turn : 0;
     s.show(fr, !drawn, bend);
     s.position.set(snapTrainPixel(wp.x), snapTrainPixel(wp.y) + g.dz);
-    s.zIndex = depthKey(x, y, layer);
+    s.zIndex = this.podZ ?? depthKey(x, y, layer);
     s.visible =
       !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
     this.portals?.dress(s, x, y, half, angle);
@@ -479,9 +522,16 @@ export class TrainRenderer {
   /** Update sprites; alpha interpolates between the last two sim poses. */
   update(trains: Iterable<Train>, alpha: number, dt = 0) {
     this.clock += dt;
+    this.dt = dt;
+    this.pantographs?.update(dt);
+    this.lines?.begin();
+    this.bodies.length = 0;
     const seen = new Set<number>();
     this.shadows?.begin();
+    this.tubes?.begin();
     for (const t of trains) {
+      this.onTube = CLASS_LINE[classOf(vehicleDef(t, 0))] === 'hyperloop';
+      this.onGuideway = t.locoDef?.gauge === 'maglev';
       if (!this.modelsIn(t)) continue;
       seen.add(t.id);
       const list = this.ensure(t);
@@ -499,17 +549,100 @@ export class TrainRenderer {
       const rolled = t.reversed ? -moved : moved;
       /** each rendered model's drawn parts this frame, for the couplings between them */
       const drawn = list.map((c, i): DrawnEnd[] => {
-        if (c.stem !== null) return this.drawModel(t, i, c, alpha, rolled, tint);
-        this.drawPlain(t, i, c, alpha, roll, tint);
+        // at night a wagon's bright paint is taken down further: blue stays vivid under a blue night
+        const own = i < t.locos.length ? tint : mix(tint, WAGON_NIGHT, this.night);
+        if (c.stem !== null) return this.drawModel(t, i, c, alpha, rolled, own);
+        this.drawPlain(t, i, c, alpha, roll, own);
         return [];
       });
       this.couple(t, drawn, tint);
+      this.coverOverhead(t, list, alpha);
       this.throwShadow(t, list, alpha, dt);
     }
     this.shadows?.end();
+    this.tubes?.end();
+    this.onTube = false;
+    this.lines?.end();
+    this.lines?.glint(this.bodies);
+    this.pantographs?.settle();
     for (const id of [...this.cars.keys()]) if (!seen.has(id)) this.remove(id);
     // vehicles no longer shown give their pages back after a while
     if (this.pagesAsked) this.atlas.sweep();
+  }
+
+  /** Sort the overhead line over the bodies of one train, where they were just drawn. */
+  private coverOverhead(t: Train, list: VehicleSprites[], alpha: number) {
+    // a pod runs over every wire, inside its tube
+    if (!this.lines || this.onTube) return;
+    for (let i = 0; i < list.length; i++) {
+      const previous = t.prevVehiclePoses[i]?.segments;
+      t.vehiclePoses[i]?.segments.forEach((seg, k) => {
+        const s = list[i].parts[k],
+          ps = previous?.[k];
+        if (!s?.visible) return;
+        const x = ps ? lerp(ps.x, seg.x, alpha) : seg.x,
+          y = ps ? lerp(ps.y, seg.y, alpha) : seg.y,
+          angle = ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle;
+        this.lines!.cover(x, y, angle, seg.L / 2, s.zIndex);
+        const dx = (Math.cos(angle) * seg.L) / 2,
+          dy = (Math.sin(angle) * seg.L) / 2,
+          dz = s.y - tileToWorld(x, y).y,
+          from = { x: x - dx, y: y - dy },
+          to = { x: x + dx, y: y + dy },
+          a = tileToWorld(from.x, from.y),
+          b = tileToWorld(to.x, to.y);
+        a.y += dz;
+        b.y += dz;
+        this.bodies.push({ a, b, z: s.zIndex, from, to });
+      });
+    }
+  }
+
+  /**
+   * The pantographs that stand on segment `si` of vehicle `i`, whose picture `s` shows the heading
+   * `angle` of the vehicle's front at (x, y). Their places are given from the vehicle's middle.
+   */
+  private drawPantographs(
+    t: Train,
+    i: number,
+    si: number,
+    s: Container,
+    x: number,
+    y: number,
+    angle: number,
+    ground: Ground,
+    tint: number,
+    speed: number,
+  ) {
+    const engine = engineAt(t, i);
+    if (!this.pantographs || !engine) return;
+    const fitted = pantographsOf(engine.id);
+    if (!fitted.length) return;
+    const spec = t.vehicleSpecs[i],
+      seg = spec.segments[si],
+      // the arc from the vehicle's front to each foot; a segment holds those over its length
+      here = fitted.flatMap((fit) => {
+        const d = spec.L / 2 - fit.at;
+        const on = spec.segments.findIndex((q) => d <= q.front + q.L);
+        if ((on < 0 ? spec.segments.length - 1 : on) !== si) return [];
+        const from = seg.front + seg.L / 2 - d;
+        return [{ ...fit, at: seg.mirror ? -from : from }];
+      });
+    if (!here.length) return;
+    this.pantographs.draw(
+      s,
+      { x, y, angle, ground },
+      here,
+      {
+        collector: engine.collector,
+        visible: s.visible,
+        speed,
+        z: s.zIndex,
+        tint,
+        night: this.night,
+      },
+      this.dt,
+    );
   }
 
   /** The shadow of one train, from where its bodies were just drawn. */
@@ -527,7 +660,7 @@ export class TrainRenderer {
           x = ps ? lerp(ps.x, seg.x, alpha) : seg.x,
           y = ps ? lerp(ps.y, seg.y, alpha) : seg.y,
           angle = ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle,
-          shown = s?.visible && !s.mask && !this.shadeless?.(x, y) ? 1 : 0,
+          shown = s?.visible && !s.mask && !this.onTube && !this.shadeless?.(x, y) ? 1 : 0,
           was = this.shade.get(s) ?? shown,
           strength = was + Math.sign(shown - was) * Math.min(Math.abs(shown - was), dt * 4),
           box = c.stem === null ? undefined : this.boxes.get(`${c.stem}_${seg.part}`);
@@ -545,6 +678,13 @@ export class TrainRenderer {
       });
     });
     this.shadows.add(bodies, grounds);
+  }
+
+  /** The depth of a pod's body inside its tube (`HyperTubes.ride`); null for any other vehicle. */
+  private rideDepth(x: number, y: number, angle: number, half: number) {
+    if (!this.onTube) return null;
+    const own = depthKey(x, y, 15);
+    return this.tubes?.ride(x, y, angle, half, own) ?? own;
   }
 
   /** Draw vehicle `i` of a train, one without a rendered model. */
@@ -576,6 +716,7 @@ export class TrainRenderer {
       const angle = ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle;
       const shown = angle + flip + (seg.mirror ? Math.PI : 0);
       const s = c.parts[si];
+      this.podZ = this.rideDepth(x, y, angle, seg.L / 2);
       const keys = engine
         ? this.frameKeys.loco(engine, seg.part)
         : this.frameKeys.wagon(t.wagons[i - t.locos.length].def);
@@ -651,7 +792,7 @@ export class TrainRenderer {
           // always just under its own body: the depth key is by position, and a bogie
           // ahead of the body centre (towards the camera) would otherwise paint over it
           bs.zIndex = s.zIndex - 1;
-          bs.tint = tint;
+          setOwnTint(bs, tint, this.share);
         }
       if (c.load && si === 0) {
         const w = t.wagons[i - t.locos.length];
@@ -670,11 +811,12 @@ export class TrainRenderer {
             seg.L / 2,
           );
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
-          setOwnTint(c.load, hex(col), this.share);
+          setOwnTint(c.load, hex(loadTint(kind, thin, col)), this.share);
         } else c.load.visible = false;
         for (const m of c.loadMore) m.visible = false;
       }
     }
+    this.podZ = null;
     c.undercarriage.zIndex = under;
     setOwnTint(c.undercarriage, 0xffffff, this.share);
   }
@@ -715,6 +857,7 @@ export class TrainRenderer {
       const angle = ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle;
       const shown = angle + flip + (seg.mirror ? Math.PI : 0);
       const s = c.parts[si];
+      this.podZ = this.rideDepth(x, y, angle, seg.L / 2);
       const partRolled = seg.mirror ? -rolled : rolled;
       // its own picture of this part, else what a plain vehicle would show
       let frameFor = (f: number) => {
@@ -749,6 +892,11 @@ export class TrainRenderer {
       );
       const key = placed.key;
       const fr = placed.frame;
+      // the heading the picture shows, which is what stands on its roof
+      const face = (spriteFacing(shown, facings) * Math.PI * 2) / facings;
+      // paused or standing it covers no track, whatever speed it holds
+      const speed = rolled ? t.speed : 0;
+      this.drawPantographs(t, i, si, s, x, y, face, ground, tint, speed);
       // A rendered model brings its window panes as a frame of its own (`…_lit_f<n>`). Procedural
       // vehicle windows carry explicit amber palette pixels. Any other illustrated replacement
       // stays dark: never light a boiler.
@@ -769,6 +917,8 @@ export class TrainRenderer {
           placed.flip,
           this.bend,
         );
+        // a cab is lit by its instruments, a coach by its lamps
+        light.tint = key.startsWith('rolling/loco_') ? CAB_LIGHT : 0xffffff;
         light.alpha = this.night * 0.9;
         light.position.copyFrom(s.position);
         light.scale.copyFrom(s.scale);
@@ -846,7 +996,7 @@ export class TrainRenderer {
           // always just under its own body: the depth key is by position, and a bogie
           // ahead of the body centre (towards the camera) would otherwise paint over it
           bs.zIndex = s.zIndex - 1;
-          bs.tint = tint;
+          setOwnTint(bs, tint, this.share);
           if (mine) {
             const ws = this.turnWheels(
               bs,
@@ -883,7 +1033,7 @@ export class TrainRenderer {
             const d = near * (k - (all.length - 1) / 2) * (fit?.spacing ?? 0.8);
             this.poseModel(
               sprite,
-              (f) => loadFrame(kind, f, thin, own),
+              (f) => loadFrame(kind, f, thin, own, k),
               x + Math.cos(angle) * d,
               y + Math.sin(angle) * d,
               shown,
@@ -897,7 +1047,7 @@ export class TrainRenderer {
             // every copy takes the depth of the wagon's middle: placed by its own position the far ones
             // would be drawn under the body they lie on
             sprite.zIndex = depthKey(x, y, 16);
-            setOwnTint(sprite, hex(col), this.share);
+            setOwnTint(sprite, hex(loadTint(kind, thin, col)), this.share);
           });
         } else {
           c.load.visible = false;
@@ -905,6 +1055,7 @@ export class TrainRenderer {
         }
       }
     });
+    this.podZ = null;
     c.undercarriage.zIndex = under;
     setOwnTint(c.undercarriage, 0xffffff, this.share);
     return ends;
@@ -920,7 +1071,9 @@ export class TrainRenderer {
    * model has no coupling drawn: `drawn` holds nothing for it.
    */
   private couple(t: Train, drawn: DrawnEnd[][], tint: number) {
-    const pairs: [DrawnEnd[], DrawnEnd[], drawbar?: boolean][] = [];
+    const pairs: [DrawnEnd[], DrawnEnd[], kind: LinkKind][] = [];
+    // from far off a coupling is less than a pixel: none is shown
+    const tiny = !!this.lines && this.lines.screenScale < COUPLER_SEEN;
     const specs = t.vehicleSpecs;
     for (let i = 0; i < drawn.length; i++) {
       const segs = specs[i]?.segments ?? [];
@@ -931,9 +1084,13 @@ export class TrainRenderer {
         if (!a || !b || a.hinge || b.hinge) continue;
         const parts = [a.part, b.part];
         if (parts.includes('engine') && parts.includes('tender'))
-          pairs.push([[drawn[i][k]], [drawn[i][k + 1]], true]);
+          pairs.push([[drawn[i][k]], [drawn[i][k + 1]], 'bar']);
       }
-      if (drawn[i].length && drawn[i + 1]?.length) pairs.push([drawn[i], drawn[i + 1]]);
+      if (!drawn[i].length || !drawn[i + 1]?.length) continue;
+      // a magnetic line's cars are joined inside their shells
+      if (LOOSE[CLASS_LINE[classOf(vehicleDef(t, i))]]) continue;
+      const coaches = gangwayed(t, i) && gangwayed(t, i + 1);
+      pairs.push([drawn[i], drawn[i + 1], coaches ? 'gangway' : 'screw']);
     }
     let links = this.links.get(t.id);
     if (!links) this.links.set(t.id, (links = []));
@@ -943,8 +1100,13 @@ export class TrainRenderer {
       this.layer.addChild(g);
       links.push(g);
     }
-    pairs.forEach(([A, B, drawbar], j) => {
-      const g = links[j];
+    pairs.forEach(([A, B, kind], j) => {
+      const g = links[j],
+        drawbar = kind === 'bar';
+      if (tiny) {
+        g.visible = false;
+        return;
+      }
       // the facing ends: the nearest pair of body ends between the two
       let best: {
         ax: number;
@@ -997,7 +1159,7 @@ export class TrainRenderer {
         [x1, y1] = screen(inward(bx, by, b));
       // the sprites are built once; a frame only places them, so nothing is rebuilt
       g.position.set(x0, y0);
-      g.set(x1 - x0, y1 - y0, drawbar ? 'bar' : 'screw');
+      g.set(x1 - x0, y1 - y0, kind);
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(g, tint, NIGHT_SHARE);
       g.visible = true;
@@ -1018,6 +1180,8 @@ export class TrainRenderer {
  */
 export const NIGHT_SHARE = 0.92;
 export const ENGINE_NIGHT_SHARE = 0.72;
+/** A wagon's own tint in deep night, over the atmosphere's: less of its blue than of its red. */
+const WAGON_NIGHT = 0xd8d0c0;
 /** The share of the vehicle at a place in the consist. */
 function nightShare(t: Train, i: number) {
   return i < t.locos.length ? ENGINE_NIGHT_SHARE : NIGHT_SHARE;
@@ -1036,6 +1200,16 @@ const BODY_WIDTH = 0.48,
 /** A truck: its wheels and frames, under the body. */
 const TRUCK_BOX: Box = { length: 0.5, width: 0.36, height: 0.15 };
 
+/** Under this screen scale (device px per world px) no coupling is drawn. */
+const COUPLER_SEEN = 1;
+/** The lines whose cars show no coupling. */
+const LOOSE: Partial<Record<TrackClass, true>> = { maglev: true, hyperloop: true };
+/** Has the vehicle at a place in the consist a corridor connection: a coach, or the mail van? */
+function gangwayed(t: Train, i: number) {
+  if (engineAt(t, i)) return false;
+  const def = t.wagons[i - t.locos.length].def;
+  return def.carries === 'people' || def.id === 'mail_van';
+}
 /** A coupling's height over the rail, tiles of height (about 1.06 m, buffer height). */
 const COUPLER_H = 0.17;
 /** How far a coupling reaches in under each body from its end, tiles. */

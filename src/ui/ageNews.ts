@@ -18,12 +18,16 @@ import { locoDef, wagonDef } from '../gacha/items';
 import { AGE_DEFS } from '../sim/ages';
 import { DECOR_DEFS } from '../sim/build';
 import { BUILDING_DEFS } from '../sim/buildings';
-import { SUPPLY_DEFS, SUPPLY_KINDS, type SupplyKind } from '../sim/catenary';
+import { SUPPLY_KINDS, type SupplyKind } from '../sim/catenary';
 import { levelCap } from '../sim/levels';
 import { rules } from '../sim/rules';
 import { STATION_DEFS } from '../sim/stations';
 import { inSupplyMode } from '../sim/supply';
-import { BUILDABLE_CLASSES, lineAge, type TrackClass } from '../world/track';
+import { inGame, opensIn, type UnlockKey } from '../sim/unlocks';
+import { offeredSwitches, type OfferedSwitch } from './recipeView';
+import { needAge, shownNeeds } from './needsView';
+import type { NeedDef } from '../sim/needs';
+import { BUILDABLE_CLASSES, type TrackClass } from '../world/track';
 
 /**
  * The picture of each age, a path under `public/`; null shows the age's icon. Each is a painted
@@ -55,41 +59,62 @@ export interface AgeNews {
   /** bridges, which are listed with the track */
   bridges: BuildingDef[];
   stations: StationDef[];
-  /** services and town buildings: they have no age of their own and belong to the first */
+  /** services and town buildings: listed in the first age */
   decor: DecorDef[];
-  /** what stands on the track, as the bar's Tools list has it: of the first age as well */
+  /** what the bar's Tools list has: on the track, of the first age; a pylon, of the age it opens in */
   tools: DecorDef[];
   works: BuildingDef[];
+  /** recipes that a level of a works opens in this age */
+  recipes: (OfferedSwitch & { works: BuildingDef })[];
   supplies: SupplyKind[];
   locos: LocoDef[];
   wagons: WagonDef[];
   contracts: ContractTemplate[];
+  /** what homes start to ask for in this age */
+  needs: NeedDef[];
   /** the level a building of the first age may rise to in this age */
   level: number;
 }
 
 /** The age a line opens in as the game plays it: tuning can open every line from the start. */
 export function lineOpens(c: TrackClass): number {
-  return rules.lineAgeLocks ? lineAge(c) : 0;
+  return opensIn(`line:${c}`);
 }
 
 /** The news of the age at `index` of `AGE_DEFS`. */
 export function ageNews(index: number): AgeNews {
   const openLine = (c: TrackClass) => c !== 'narrow' || !!rules.narrowUnlocked;
   const openStation = (d: StationDef) => d.gauge !== 'narrow' || !!rules.narrowUnlocked;
-  const works = BUILDING_DEFS.filter((b) => b.tier === index && inSupplyMode(b));
+  const here = (key: UnlockKey) => opensIn(key) === index && inGame(key);
+  const works = BUILDING_DEFS.filter((b) => here(`works:${b.id}`) && inSupplyMode(b));
   return {
     id: AGE_DEFS[index]?.id ?? '',
-    lines: BUILDABLE_CLASSES.filter((c) => lineOpens(c) === index && openLine(c)),
+    lines: BUILDABLE_CLASSES.filter(
+      (c) => lineOpens(c) === index && openLine(c) && inGame(`line:${c}`),
+    ),
     bridges: works.filter((b) => b.bridge),
-    stations: STATION_DEFS.filter((d) => d.tier === index && inSupplyMode(d) && openStation(d)),
-    decor: index === 0 ? DECOR_DEFS.filter((d) => !d.onTrack) : [],
-    tools: index === 0 ? DECOR_DEFS.filter((d) => d.onTrack) : [],
+    stations: STATION_DEFS.filter(
+      (d) => here(`station:${d.id}`) && inSupplyMode(d) && openStation(d),
+    ),
+    decor: index === 0 ? DECOR_DEFS.filter((d) => !d.onTrack && !d.highVoltage) : [],
+    tools: DECOR_DEFS.filter((d) =>
+      d.highVoltage ? here(`decor:${d.id}`) : index === 0 && d.onTrack,
+    ),
     works: works.filter((b) => !b.bridge),
-    supplies: SUPPLY_KINDS.filter((k) => SUPPLY_DEFS[k].tier === index),
-    locos: craftPool('loco', index).map(locoDef),
-    wagons: craftPool('wagon', index).map(wagonDef),
-    contracts: content.contracts.templates.filter((t) => t.minTier === index),
+    recipes: BUILDING_DEFS.filter((b) => inSupplyMode(b) && inGame(`works:${b.id}`)).flatMap((b) =>
+      offeredSwitches(b)
+        .filter((s) => s.fromLevel > 1 && here(`recipe:${b.id}:${s.id}`))
+        .map((s) => ({ ...s, works: b })),
+    ),
+    supplies: SUPPLY_KINDS.filter((k) => here(`supply:${k}`)),
+    locos: craftPool('loco', index)
+      .filter((id) => inGame(`loco:${id}`))
+      .map(locoDef),
+    wagons: craftPool('wagon', index)
+      .filter((id) => inGame(`wagon:${id}`))
+      .map(wagonDef),
+    contracts: content.contracts.templates.filter((t) => here(`contract:${t.id}`)),
+    needs: shownNeeds(rules.needsMul > 0).filter((d) => needAge(d) === index),
     level: levelCap(0, index),
   };
 }

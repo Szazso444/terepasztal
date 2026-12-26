@@ -158,6 +158,7 @@ export type TrackTuple = [
   TrackClass?,
   (TrackClass | null)?,
   number?,
+  (number | null)?,
   number?,
 ];
 /**
@@ -166,10 +167,11 @@ export type TrackTuple = [
  * Line straight on its axis. Track already in today's terms comes back as it was.
  */
 export function liftLegacyTrack(track: TrackTuple[]): TrackTuple[] {
-  return track.map(([x, y, kind, rot, cls, cls2, health, near]): TrackTuple => {
+  return track.map(([x, y, kind, rot, cls, cls2, health, near, salvage]): TrackTuple => {
     const line = legacyClass(cls);
     if ((kind as string) === 'transition') return [x, y, 'straight', rot % 2, line];
     const second = cls2 == null ? null : legacyClass(cls2);
+    if (salvage !== undefined) return [x, y, kind, rot, line, second, health, near, salvage];
     if (near !== undefined) return [x, y, kind, rot, line, second, health, near];
     if (health !== undefined) return [x, y, kind, rot, line, second, health];
     return second === null ? [x, y, kind, rot, line] : [x, y, kind, rot, line, second];
@@ -208,6 +210,20 @@ export const TRACK_ITEMS: TrackItem[] = [
   { kind: 'curve', cls: 'maglev' },
   { kind: 'switch', cls: 'maglev' },
   { kind: 'crossing', cls: 'maglev', cls2: 'maglev' },
+  // the guideway over a railway, on the level: one tile, straight across, the two never joined.
+  // The guideway is the first class, so what reads `cls` alone sees a beam line that never wears
+  { kind: 'crossing', cls: 'maglev', cls2: 'narrow' },
+  { kind: 'crossing', cls: 'maglev', cls2: 'branch' },
+  { kind: 'crossing', cls: 'maglev', cls2: 'main' },
+  { kind: 'crossing', cls: 'maglev', cls2: 'trunk' },
+  // the tube on its pylons, straight only: over every other line it is a crossing piece whose two
+  // levels never meet (`TrackGraph.overpass`). It crosses no tube
+  { kind: 'straight', cls: 'hyperloop' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'narrow' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'branch' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'main' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'trunk' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'maglev' },
 ];
 /**
  * The three-way switch of every line that has curves. Not in `TRACK_ITEMS` yet: that list feeds
@@ -231,6 +247,11 @@ export interface PieceWear {
   health: number;
   /** game days the fresh ballast under it still lasts (`TrackWear.bed`); missing: none */
   bedding?: number;
+  /**
+   * Share of its list price that is really in the piece when it is whole; missing: all of it. An
+   * upgrade of worn track is charged the difference alone, so what was worn off stays off.
+   */
+  salvage?: number;
 }
 
 export interface TrackPiece {
@@ -309,10 +330,15 @@ export function makePiece(
   return p;
 }
 
-/** Ratio matrix from track.json, scaled by class and the global track cost scale. */
+/**
+ * Ratio matrix from track.json, scaled by class and the global track cost scale. A line with a
+ * matrix of its own (`lineCost`) pays in its goods.
+ */
 export function pieceCost(kind: TrackKind, cls: TrackClass = 'branch', cls2?: TrackClass): Cost {
-  const base = trackData.pieces[kind]?.cost ?? trackData.pieces.straight.cost;
   const top = cls2 && classCostMul(cls2) > classCostMul(cls) ? cls2 : cls;
+  const own = (trackData as { lineCost?: Partial<Record<TrackClass, Record<string, Cost>>> })
+    .lineCost?.[top]?.[kind];
+  const base = own ?? trackData.pieces[kind]?.cost ?? trackData.pieces.straight.cost;
   const mul = classCostMul(top) * rules.trackCostScale;
   const out: Cost = {};
   for (const [k, v] of Object.entries(base)) out[k] = Math.max(1, Math.round(v * mul));
@@ -482,6 +508,14 @@ export class TrackGraph {
   }
   inBounds(x: number, y: number) {
     return x >= 0 && y >= 0 && x < this.w && y < this.h;
+  }
+  /**
+   * Does the tube pass over another line on this tile? The two are on levels of their own: what
+   * runs on the one never meets what runs on the other.
+   */
+  overpass(x: number, y: number) {
+    const p = this.get(x, y);
+    return p?.kind === 'crossing' && p.cls === 'hyperloop';
   }
   /**
    * Place a piece with its anchor at (x,y). Multi-tile pieces write every member tile; the
@@ -979,18 +1013,34 @@ export class TrackGraph {
     for (const { x, y, piece: p } of this.anchors()) {
       const health = Math.round(p.wear.health * 1e4) / 1e4;
       const near = p.kind === 'switch' && isNear(CLASS_N[p.cls], p.form) ? joinSpan(p.form) : null;
-      if (near) out.push([x, y, p.kind, p.rot, p.cls, null, health, near]);
+      const salvage = p.wear.salvage;
+      if (salvage !== undefined)
+        out.push([x, y, p.kind, p.rot, p.cls, p.cls2 ?? null, health, near, salvage]);
+      else if (near) out.push([x, y, p.kind, p.rot, p.cls, null, health, near]);
       else if (health < 1) out.push([x, y, p.kind, p.rot, p.cls, p.cls2 ?? null, health]);
       else out.push([x, y, p.kind, p.rot, p.cls, p.cls2]);
     }
     return out;
   }
   /** Place a stored piece with the health it was saved with. Returns the tiles written. */
-  placeTuple([x, y, kind, rot, cls, cls2, health, near]: TrackTuple): { x: number; y: number }[] {
-    const tiles = this.place(x, y, kind, rot, cls ?? 'branch', cls2, nearForm(kind, cls, near));
+  placeTuple([x, y, kind, rot, cls, cls2, health, near, salvage]: TrackTuple): {
+    x: number;
+    y: number;
+  }[] {
+    const tiles = this.place(
+      x,
+      y,
+      kind,
+      rot,
+      cls ?? 'branch',
+      cls2,
+      nearForm(kind, cls, near ?? undefined),
+    );
     // one object serves every tile of the piece
     if (typeof health === 'number' && Number.isFinite(health) && tiles.length)
       this.get(tiles[0].x, tiles[0].y)!.wear.health = Math.min(1, Math.max(0, health));
+    if (typeof salvage === 'number' && salvage >= 0 && salvage < 1 && tiles.length)
+      this.get(tiles[0].x, tiles[0].y)!.wear.salvage = salvage;
     return tiles;
   }
 }

@@ -300,6 +300,24 @@ export function packFrames(frames, max = 4096) {
   return { sheet, frames: definitions, unique: unique.size };
 }
 
+/**
+ * The sheets to write, [name, frames, pages]: a group's frames without a `page` on its own sheet,
+ * which says how many pages there are, and the others on `<group>-<page>`.
+ */
+export function sheetsOf(groups) {
+  const out = [];
+  for (const [name, frames] of groups) {
+    const pages = Math.max(1, ...frames.map((f) => f.page ?? 1));
+    for (let n = 1; n <= pages; n++)
+      out.push([
+        n > 1 ? `${name}-${n}` : name,
+        frames.filter((f) => (f.page ?? 1) === n),
+        n > 1 ? 1 : pages,
+      ]);
+  }
+  return out;
+}
+
 function targets(entry, inventory) {
   const [cat, ...parts] = entry.id.split('.');
   const name = parts.join('.');
@@ -341,7 +359,8 @@ function targets(entry, inventory) {
  * its anchor, the footprint's centre on the ground, in texels. A picture is already at DENSITY
  * and its building's size (its real size measured against the walker, fitted to its tiles), so
  * it is packed as it is, through the cap pass only, and it takes its frames from the painting or
- * the generator that had them.
+ * the generator that had them. One texture does not hold them all: a picture with a `page` goes on
+ * `structures-<page>`, a sheet of its own that the first one's `pages` announces.
  */
 export const MODELS = 'assets/source/models';
 
@@ -352,6 +371,7 @@ function addModelFrames(groups, capped, report) {
     const png = PNG.sync.read(readFileSync(join(MODELS, m.file)));
     for (const key of m.frames) {
       const frame = { key, png: capped({ key, group: 'structures' }, png), ax: m.ax, ay: m.ay };
+      if (m.page) frame.page = m.page;
       const i = frames.findIndex((f) => f.key === key);
       if (i >= 0) frames[i] = frame;
       else frames.push(frame);
@@ -604,12 +624,21 @@ export async function build(output = 'public/assets') {
   addModelFrames(groups, capped, report);
   addWindmillFrames(groups, capped, report);
   mkdirSync(output, { recursive: true });
-  for (const [name, frames] of groups) {
+  for (const [name, frames, pages] of sheetsOf(groups)) {
     const packed = packFrames(frames);
     writeFileSync(join(output, `${name}.png`), PNG.sync.write(packed.sheet));
     writeFileSync(
       join(output, `${name}.json`),
-      JSON.stringify({ resolution: DENSITY, partial: true, frames: packed.frames }, null, 2) + '\n',
+      JSON.stringify(
+        {
+          resolution: DENSITY,
+          partial: true,
+          ...(pages > 1 ? { pages } : {}),
+          frames: packed.frames,
+        },
+        null,
+        2,
+      ) + '\n',
     );
     report.groups[name] = {
       frames: frames.length,

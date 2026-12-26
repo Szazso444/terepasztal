@@ -5,7 +5,8 @@
  * A pure function over a snapshot, DOM-free; `renderTip` draws the document.
  */
 import { biomeAt, biomeDef } from '../sim/biomes';
-import { BUILDING_DEFS } from '../sim/buildings';
+import { BUILDING_DEFS, buildingRecipe } from '../sim/buildings';
+import { inGame } from '../sim/unlocks';
 import { CARGO } from '../sim/cargo';
 import { STATION_DEFS, harvests } from '../sim/stations';
 import { inSupplyMode } from '../sim/supply';
@@ -65,6 +66,8 @@ export interface TileSnapshot {
   landmark?: { def: string; stage: string } | null;
   /** what the ground does to the cost of track here (`Builder.terrainMul`): 0 none can be laid */
   trackCostFactor: number;
+  /** the same for Narrow Gauge, when research makes it cheaper there */
+  narrowCostFactor?: number;
   /** the tuned level 1 weekly output the biome's station tooltips print (`StationSnapshot`) */
   weeklyAtLevel1: number;
   /** its water is closed by ice (`icedAt`) */
@@ -97,13 +100,15 @@ export function tileGoods(terrain: Terrain, props: readonly string[] = []): Tile
   const out: TileGood[] = [];
   for (const d of STATION_DEFS) {
     const cargo = d.produces[0]?.cargo;
-    if (cargo && d.terrain && inSupplyMode(d) && harvests(d.terrain, terrain))
+    if (!inSupplyMode(d) || !inGame(`station:${d.id}`)) continue;
+    if (cargo && d.terrain && harvests(d.terrain, terrain))
       out.push({ cargo, by: 'station', id: d.id });
   }
   for (const b of BUILDING_DEFS) {
     const tied = b.terrain === TERRAIN_NAMES[terrain] || (!!b.deposit && props.includes(b.deposit));
-    if (!tied || !inSupplyMode(b)) continue;
-    for (const cargo of Object.keys(b.recipe.out)) out.push({ cargo, by: 'works', id: b.id });
+    if (!tied || !inSupplyMode(b) || !inGame(`works:${b.id}`)) continue;
+    for (const cargo of Object.keys(buildingRecipe({ id: b.id, level: 1 }).out))
+      out.push({ cargo, by: 'works', id: b.id });
   }
   return out;
 }
@@ -132,7 +137,7 @@ export const PROP_GOOD: Partial<Record<PropKind, string>> = {
 function propGood(kind: string): string | null {
   const id = PROP_GOOD[kind as PropKind];
   const def = id ? CARGO.find((c) => c.id === id) : undefined;
-  return def && inSupplyMode(def) ? def.id : null;
+  return def && inSupplyMode(def) && inGame(`cargo:${def.id}`) ? def.id : null;
 }
 
 /**
@@ -204,6 +209,8 @@ export function tileTip(s: TileSnapshot): TipDoc {
   if (s.trackCostFactor === 0) out.push(line(T.noTrack));
   else if (s.trackCostFactor !== 1)
     out.push(line(T.trackCost(Math.round(s.trackCostFactor * 100) / 100)));
+  if (s.narrowCostFactor !== undefined && s.narrowCostFactor < s.trackCostFactor)
+    out.push(line(T.narrowCost(Math.round(s.narrowCostFactor * 100) / 100)));
   return out;
 }
 

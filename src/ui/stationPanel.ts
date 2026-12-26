@@ -16,6 +16,7 @@ import type { Town, TownRegistry } from '../sim/towns';
 import type { Train } from '../sim/trains';
 import type { Season } from '../sim/weather';
 import { STR } from '../strings';
+import { PlaceSlot, type AdviceDoer, type AdviceWords } from './adviceLine';
 import { buildIcon } from './buildIcons';
 import { BuildingPanel } from './buildingPanel';
 import { councilTab } from './councilTab';
@@ -54,6 +55,9 @@ import {
 import type { TipContent } from './tooltip';
 import { blockText, type TipDoc } from './tooltipDoc';
 import { balanceTable } from './townPanel';
+import { townNeedsView } from './needsView';
+import { needsBlock } from './needsBlock';
+import type { HouseRegistry } from '../sim/houses';
 import { townBalance, type BalanceRow } from './townRates';
 import type { Chip } from './trainView';
 import { upgradeRow, upgradeTip } from './upgradeRow';
@@ -78,6 +82,8 @@ export interface StationPanelHost {
   towns: TownRegistry;
   /** the town councils; without them a Townhouse has no Council tab */
   council?: TownCouncil;
+  /** without them a Townhouse shows no needs */
+  houses?: HouseRegistry;
   fleet: Fleet;
   stores: StoreRegistry;
   atlas: AtlasRegistry;
@@ -128,6 +134,10 @@ export class StationPanel {
   private name: HTMLElement | null = null;
   private tab: StationTab = 'overview';
   station: Station | null = null;
+  /** what the player's goal needs from the station, and its button (the train loop) */
+  goalWords: ((s: Station) => AdviceWords | null) | null = null;
+  onAdvice: AdviceDoer | null = null;
+  private readonly goalSlot = new PlaceSlot((a) => this.onAdvice?.(a));
   private headKey = '';
   private footKey = '';
   private pictureKey = '';
@@ -151,7 +161,7 @@ export class StationPanel {
       this.tabs.set(id, b);
       tabRow.append(b);
     }
-    this.root.append(this.head, tabRow, this.scroll, this.foot);
+    this.root.append(this.head, tabRow, this.goalSlot.root, this.scroll, this.foot);
     this.root.addEventListener('pointerdown', () => (this.held = true));
     window.addEventListener('pointerup', () => (this.held = false));
     window.addEventListener('pointercancel', () => (this.held = false));
@@ -203,6 +213,7 @@ export class StationPanel {
     if (this.tab === 'council' && !governed) this.tab = 'overview';
     for (const [id, b] of this.tabs) b.classList.toggle('on', id === this.tab);
     this.drawHead(s);
+    this.goalSlot.show(this.goalWords?.(s) ?? null);
     this.drawFoot(s);
     const w = this.world(s);
     if (this.tab === 'overview') this.drawOverview(s, w);
@@ -321,7 +332,7 @@ export class StationPanel {
         name: def.name,
         x: b.x,
         y: b.y,
-        store: stores.supplierFor(b.x, b.y)?.key ?? null,
+        store: stores.worksSupplier(b.x, b.y)?.key ?? null,
         out: buildingRecipe(b).out,
         rate: b.rate,
         status: BuildingPanel.statusKind(b, stores.worksStore(b)),
@@ -430,7 +441,9 @@ export class StationPanel {
     this.drawPicture(s);
     this.drawGround(s);
     const v = stationOverview(s, w);
-    const key = JSON.stringify([s.id, s.def.flavor, v]);
+    const town = this.townOf(s);
+    const needs = town && this.h.houses ? townNeedsView(this.h.houses, this.h.stores, town) : null;
+    const key = JSON.stringify([s.id, s.def.flavor, v, needs]);
     if (key === this.tabKey) return;
     this.tabKey = key;
     const P = STR.stationPanel;
@@ -460,6 +473,7 @@ export class StationPanel {
           el('b', { text: String(p.perWeek) }),
         ),
       );
+    if (needs) this.upper.append(this.section(STR.needs.title), needsBlock(needs, this.h.atlas));
     if (s.def.id === 'town')
       this.upper.append(this.section(STR.town.balance), balanceTable(v.balance, this.h.atlas));
     if (v.residents !== null)
@@ -519,7 +533,7 @@ export class StationPanel {
    * is while this panel is open); any other station's biome as a term.
    */
   private drawGround(s: Station) {
-    const weeklyAtLevel1 = weeklyOutput(1, 1);
+    const weeklyAtLevel1 = weeklyOutput(1, 1, rules, s.def.id);
     const doc = groundRows({
       biome: biomeAt(this.h.builder.map, s.x, s.y),
       breakdown: this.breakdown(s),

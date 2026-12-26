@@ -8,6 +8,7 @@ import {
   RING_R,
   RING_SIZE,
   TooltipStack,
+  TIP_OFFSET,
   clearOfBar,
   holdProgress,
   placeTip,
@@ -248,6 +249,9 @@ function barAnchor(t: Element, box: DOMRect): Point {
     const res = document.getElementById('resbar')?.getBoundingClientRect();
     return clearOfBar(base, 'below', Math.max(box.bottom, res?.bottom ?? 0));
   }
+  // beside the goal card (a tooltip stands TIP_OFFSET past its anchor), so that it covers none of its buttons
+  const card = t.closest('#goal-card, #reward-card')?.getBoundingClientRect();
+  if (card) return { x: card.right - TIP_OFFSET + 6, y: box.top - TIP_OFFSET };
   const tb = t.closest('#toolbar');
   if (tb) return clearOfBar(base, 'above', tb.getBoundingClientRect().top);
   return base;

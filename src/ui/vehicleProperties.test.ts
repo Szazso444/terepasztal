@@ -1,6 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
+import { tractionKey } from '../sim/atomic';
+import { shownCargo } from './resourceOrder';
 import { LOCOS, WAGONS, type LocoDef, type WagonDef } from '../gacha/items';
 import { vehicleSpec } from '../sim/body';
+import { tankCap } from '../sim/rules';
+import { setResearchEffects } from '../sim/researchEffects';
 import { STR } from '../strings';
 import { chipToken, namesRich } from './resTokens';
 import { vehicleFacts, vehicleProperties } from './vehicleProperties';
@@ -65,7 +69,8 @@ describe('the data sheet of a vehicle', () => {
           const dropped = full.findIndex((l) => !lines.includes(l));
           expect(dropped, `${tag}: no line left out of ${full.join(' | ')}`).not.toBe(-1);
           expect(lines, tag).toEqual(full.filter((_, i) => i !== dropped));
-          for (const c of base.accepts ?? []) expect(full[dropped], tag).toContain(namesRich([c]));
+          for (const c of shownCargo(base.accepts ?? []))
+            expect(full[dropped], tag).toContain(namesRich([c]));
         } finally {
           WAGONS.splice(
             WAGONS.findIndex((w) => w.id === id),
@@ -98,7 +103,7 @@ describe('the data sheet of a vehicle', () => {
       expect(body, d.id).toContain(STR.vehicle.plan[s.plan]);
       expect(what, d.id).toContain(
         'type' in d
-          ? STR.roster.type[d.type]
+          ? STR.roster.type[tractionKey(d)]
           : // a maintenance wagon carries nothing: how fast it mends stands there
             d.maintenance
             ? STR.vehicle.mends(d.mendSpeed ?? 1)
@@ -148,5 +153,25 @@ describe('the data sheet of a vehicle', () => {
         expect(f.line, d.id).toBe(line);
       }
     }
+  });
+});
+
+describe('the data sheet once research is done', () => {
+  afterEach(() => setResearchEffects());
+  const tanks = (id: string) =>
+    vehicleFacts(id)
+      .filter((f) => f.key === 'fuel' || f.key === 'water')
+      .map((f) => f.value);
+  it('shows the tanks and the thirst a steam engine now runs with, and leaves a diesel alone', () => {
+    const V = STR.vehicle;
+    const steam = LOCOS.find((l) => l.type === 'steam' && l.waterCap)!;
+    const diesel = LOCOS.find((l) => l.type === 'diesel' && l.fuelCap)!;
+    const before = tanks(diesel.id);
+    setResearchEffects(['big_tender', 'feedwater_heater']);
+    expect(tanks(steam.id)).toEqual([
+      V.tank(tankCap(steam.fuelCap) * 2, steam.fuelPerTile),
+      V.tank(tankCap(steam.waterCap) * 2, steam.waterPerTile! / 2),
+    ]);
+    expect(tanks(diesel.id)).toEqual(before);
   });
 });

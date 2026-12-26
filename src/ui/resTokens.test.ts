@@ -45,7 +45,7 @@ describe('amounts that travel in plain strings', () => {
     ]) {
       const parts = splitRich(bad);
       // whatever it makes, a chip never carries markup in its id's place of the amount
-      for (const p of parts) if (typeof p !== 'string') expect(p.id).not.toBe('');
+      for (const p of parts) if (typeof p === 'object' && 'id' in p) expect(p.id).not.toBe('');
     }
     expect(splitRich(`${CHIP_OPEN}wood:30`).every((p) => typeof p === 'string')).toBe(true);
   });
@@ -78,7 +78,7 @@ describe('a cost as chips', () => {
     const chips = splitRich(missingRich({ wood: 3, stone: 2 })).filter(
       (p) => typeof p !== 'string',
     );
-    expect(chips.every((c) => typeof c !== 'string' && c.short)).toBe(true);
+    expect(chips.every((c) => typeof c === 'object' && 'id' in c && c.short)).toBe(true);
   });
 
   it('lists money first and then the goods in the order of the resource bar, always', () => {

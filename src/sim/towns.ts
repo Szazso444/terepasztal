@@ -8,11 +8,13 @@ import {
   effectiveInputs,
   effectiveRate,
   type Building,
+  buildingLevel,
 } from './buildings';
 import type { ResourceStore } from './stores';
 import { rules } from './rules';
 import { hash2 } from '../engine/rng';
 import { dataName } from '../data/content';
+import { shutByWork } from './upgrade';
 
 /** Chebyshev reach of a town around its civic Townhouse. */
 export const TOWN_RADIUS = 7;
@@ -102,6 +104,8 @@ export class TownRegistry {
   onChanged: (() => void) | null = null;
   /** set by the game: people living in the townhouse on a tile (the house registry keeps count) */
   residentsAt: ((x: number, y: number) => number) | null = null;
+  /** goods a week the houses among these decor pieces use beyond food; `HouseRegistry` sets it */
+  needsUse: ((decor: TownMembers['decor']) => Record<string, number>) | null = null;
   /**
    * The store a works runs from (the game's is `StoreRegistry.worksStore`). Without it the figures
    * show each works at its stocked rate.
@@ -195,20 +199,20 @@ export class TownRegistry {
         out[c] = (out[c] ?? 0) + (s.productionPerWeek * s.productionMul) / list.length;
     }
     for (const b of m.buildings) {
-      if (b.work) continue;
+      if (shutByWork(b.work, buildingLevel(b))) continue;
       for (const [k, v] of Object.entries(buildingRecipe(b).out))
         out[k] = (out[k] ?? 0) + v * this.worksRate(b);
     }
     return out;
   }
   /**
-   * Goods used per week: works inputs plus residents' food. A works closed for its upgrade takes
+   * Goods used per week: works inputs plus residents' food and other needs. A works closed for its upgrade takes
    * nothing in; the residents of a house being upgraded stay and still eat.
    */
   consumption(t: Town, m = this.members(t)): Record<string, number> {
     const out: Record<string, number> = {};
     for (const b of m.buildings) {
-      if (b.work) continue;
+      if (shutByWork(b.work, buildingLevel(b))) continue;
       const inputs = this.worksStoreOf
         ? effectiveInputs(b, this.worksStoreOf(b))
         : buildingRecipe(b).in;
@@ -216,6 +220,8 @@ export class TownRegistry {
     }
     const food = this.population(t, m) * rules.wheatPerCrew;
     if (food > 0) out.food = (out.food ?? 0) + food;
+    for (const [k, v] of Object.entries(this.needsUse?.(m.decor) ?? {}))
+      if (v > 0) out[k] = (out[k] ?? 0) + v;
     return out;
   }
 

@@ -3,6 +3,7 @@
  * it: DOM-free, so Node tests read it from literals. `stationPanel.ts` draws it, and compares it to
  * know when to draw again. A field the simulation has no number for is not here; nothing is made up.
  */
+import { shownCargo } from './resourceOrder';
 import type { Cost, StationDef } from '../data/content';
 import { LAST_AGE, ageDef } from '../sim/ages';
 import { cargoDef, cargoName } from '../sim/cargo';
@@ -11,6 +12,7 @@ import { FROZEN_IN, iceMul, TUG_LEVEL } from '../sim/ice';
 import { MAX_LEVEL, ageOfLevel, levelCap } from '../sim/levels';
 import { rules } from '../sim/rules';
 import { LEVELS, weeklyOutput } from '../sim/stations';
+import { hasResearch } from '../sim/researchEffects';
 import type { Work } from '../sim/upgrade';
 import { FAMINE_PRODUCTION_MUL } from '../sim/step';
 import { RESOURCE_IDS, scaleCost, type ResourceStore } from '../sim/stores';
@@ -55,6 +57,7 @@ export interface StationFacts {
   platforms: number;
   crew: number;
   loadBoost: number;
+  travellerMul: number;
   firstAge: number;
   terrainFactor: number;
   productionMul: number;
@@ -406,12 +409,24 @@ export function stationOverview(s: StationFacts, w: StationWorld): StationOvervi
     });
   if (s.loadBoost > 1)
     notes.push({ cls: 'cyan', text: STR.station.boost(Math.round((s.loadBoost - 1) * 100)) });
+  if (s.travellerMul > 1) {
+    // the people around it give no more than their share, however many would ride
+    const all = weeklyOutput(s.level, s.terrainFactor, rules, s.def.id) * s.travellerMul;
+    const text =
+      s.productionPerWeek < all ? STR.station.longDistanceCapped : STR.station.longDistance;
+    notes.push({ cls: 'cyan', text });
+  }
   const facts: StationFact[] = [
     {
       label: STR.station.platforms,
       value: STR.stationPanel.stored(String(s.occupants.size), String(s.platforms)),
     },
-    { label: STR.station.loadRate, value: STR.station.perSec(s.loadRate) },
+    {
+      label: STR.station.loadRate,
+      value: hasResearch('loading_cranes')
+        ? STR.station.perSecCranes(s.loadRate, s.loadRate * 2)
+        : STR.station.perSec(s.loadRate),
+    },
     storageFact(s),
     { label: STR.stationPanel.crew, value: String(s.crew) },
   ];
@@ -510,7 +525,7 @@ export function stationCargo(s: StationFacts, w: StationWorld): StationCargo {
     counted: !!flows,
     storage: storageFact(s),
     carried: w.outletName && STR.stationPanel.carriedTo(w.outletName),
-    accepts: s.def.accepts.filter((c) => inSupplyMode(cargoDef(c))),
+    accepts: shownCargo(s.def.accepts.filter((c) => inSupplyMode(cargoDef(c)))),
     contracts: contractLines(s, w),
   };
 }
@@ -650,7 +665,8 @@ function storageAt(s: StationFacts, level: number): number {
 /** A week's output at a level, as `Station.tick` multiplies it; null with nothing made there. */
 function outputAt(s: StationFacts, level: number): number | null {
   if (!s.def.produces.some((p) => p.level <= level)) return null;
-  return oneDecimal(weeklyOutput(level, s.terrainFactor) * s.productionMul);
+  const rate = weeklyOutput(level, s.terrainFactor, rules, s.def.id) * s.travellerMul;
+  return oneDecimal(rate * s.productionMul);
 }
 
 /** The level's row: `Station.upgradeCost` for it, the tables' values, and when the age opens it. */

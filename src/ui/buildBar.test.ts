@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { inGame, trackKey } from '../sim/unlocks';
 import stationsFull from '../data/stations_full.json';
 import buildingsFull from '../data/buildings_full.json';
 import type { BuildingDef, DecorDef, StationDef } from '../data/content';
@@ -134,7 +135,12 @@ describe('the categories', () => {
   });
 
   it('take no types from the mock: Battery is the name, not Substation', () => {
-    expect(names(cat('works'), 'power')).toEqual(['Power Plant', 'Hydro Plant', 'Battery']);
+    expect(names(cat('works'), 'power')).toEqual([
+      'Power Plant',
+      'Hydro Plant',
+      'Reactor',
+      'Battery',
+    ]);
   });
 });
 
@@ -163,6 +169,7 @@ describe('where a def is listed', () => {
       'Depot',
       'Narrow Depot',
       'Maglev Depot',
+      'Tube Terminal',
       'Warehouse',
     ]);
   });
@@ -173,10 +180,11 @@ describe('where a def is listed', () => {
       'Quarry',
       'Water Pump',
       'Harbour',
+      'Uranium Mine',
     ]);
   });
-  it('puts the Townhouse with what has residents, and services with the rest of the decor', () => {
-    expect(names(cat('buildings'), 'town')).toEqual(['Townhouse', 'House']);
+  it('puts the Townhouse with what has residents and the Laboratory, and services with the rest of the decor', () => {
+    expect(names(cat('buildings'), 'town')).toEqual(['Townhouse', 'House', 'Laboratory']);
     expect(names(cat('buildings'), 'services')).toEqual(
       expect.arrayContaining(['Water Tower', 'Coaling Stage']),
     );
@@ -189,6 +197,7 @@ describe('where a def is listed', () => {
     ]);
     expect(shownItems(cat('tools'), 'electrification').map((i) => i.key)).toEqual([
       'decor:power_line',
+      'decor:pylon',
       ...SUPPLY_KINDS.map((k) => `supply:${k}`),
     ]);
     expect(shownItems(cat('tools'), 'ground').map((i) => i.key)).toEqual([
@@ -263,12 +272,16 @@ describe('where a def is listed', () => {
 describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
   /** What the old toolbar offered in this mode, by item key. */
   const offered = () => [
-    ...[...TRACK_ITEMS, ...SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))].map(
-      (i) => `track:${itemKey(i)}`,
+    ...[...TRACK_ITEMS, ...SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))]
+      .filter((i) => inGame(trackKey(i)))
+      .map((i) => `track:${itemKey(i)}`),
+    ...STATION_DEFS.filter((d) => inSupplyMode(d) && inGame(`station:${d.id}`)).map(
+      (d) => `station:${d.id}`,
     ),
-    ...STATION_DEFS.filter(inSupplyMode).map((d) => `station:${d.id}`),
     ...DECOR_DEFS.map((d) => `decor:${d.id}`),
-    ...BUILDING_DEFS.filter(inSupplyMode).map((d) => `building:${d.id}`),
+    ...BUILDING_DEFS.filter((d) => inSupplyMode(d) && inGame(`works:${d.id}`)).map(
+      (d) => `building:${d.id}`,
+    ),
     ...SUPPLY_KINDS.map((k) => `supply:${k}`),
     'road',
     ...cat('terrain').items.map((i) => i.key),
@@ -348,11 +361,17 @@ describe('the full production chain', () => {
       'Colliery',
       'Oil Derrick',
       'Copper Mine',
+      'Uranium Mine',
     ]);
     expect(names(cat('works'), 'processing')).toEqual([
       'Windmill',
       'Charcoal Kiln',
       'Stone Grinder',
+      'Workshop',
+      'Electronics Works',
+      'Fuel Works',
+      'Plastics Works',
+      'Luxury Works',
       'Ironworks',
       'Refinery',
       'Wire Mill',

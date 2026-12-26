@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import atlas from '../../public/assets/structures.json';
+import sheet from '../../public/assets/structures.json';
+import sheet2 from '../../public/assets/structures-2.json';
 import { HOUSE_LOOKS } from '../sim/houses';
 import { structureFrame } from '../art/frames';
 import { generateStructuresAtlas } from '../art/structures';
@@ -19,6 +20,9 @@ import {
   unturnedFrame,
   type FrameNames,
 } from './assetScale';
+
+/** The shipped pictures, on both their sheets. */
+const atlas = { ...sheet, frames: { ...sheet.frames, ...sheet2.frames } };
 
 it('pins the two heights: a standard door is 13.2 px and a person 9 px', () => {
   expect(DOOR_PX).toBe(13.2);
@@ -60,6 +64,10 @@ const BASELINE = {
     farm: 12,
     lumber: 12,
     grinder: 12,
+    workshop: 13.2,
+    electronics_works: 13.2,
+    plastics_works: 13.2,
+    luxury_works: 13.2,
   } as Record<string, number>,
   /** door aperture / illustrated frame height */
   fractions: {
@@ -113,10 +121,19 @@ const MODELS = new Set([
   'ironworks',
   'diesel_refinery',
   'wire_mill',
+  // the works of the later ages (2026-12-24)
+  'workshop',
+  'electronics_works',
+  'fuel_works',
+  'reactor',
+  'uranium_mine',
+  'plastics_works',
+  'luxury_works',
   'windmill',
   'water_tower',
   'fuel_stop',
   'fuel_pump',
+  'laboratory',
 ]);
 /** The author's size pick for model families (2026-12-08), pinned apart from `MODEL_SCALE`. */
 const MODEL_PICK: Record<string, number> = {
@@ -345,7 +362,9 @@ it('requires an explicit calibration or declared estimate for every illustrated 
   // windmill's sails, no building but a part of one, drawn at the mill's scale (buildingLife.ts)
   for (const key of Object.keys(atlas.frames))
     if (
-      !/^structures\/(depot_(narrow_|maglev_|maglev_front_)?(r[01]|1$)|windmill_sails$)/.test(key)
+      !/^structures\/(depot_(narrow_|maglev_|maglev_front_)?(r[01]|1$)|tube_terminal_(front_)?(r[01]|1$)|windmill_sails$|(pylon|power_line|mast|takeoff)(_\w+)?$|stay_anchor$|shed_anchor_[xy]$|service_bracket$|lv_insulators$|plant_bracket_(small_)?[xy]$)/.test(
+        key,
+      )
     )
       expect(hasScaleReference(key.replace(/_r[1-3]$/, '')), key).toBe(true);
 });

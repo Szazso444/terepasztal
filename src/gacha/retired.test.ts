@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_CONTENT, validateContent } from '../data/content';
 import { Rng } from '../engine/rng';
+import { isHiddenAge } from '../sim/ages';
 import { Economy } from '../sim/economy';
 import { forAll, shrinkArray } from '../testing/property';
 import { looseStore } from '../testing/storeFixtures';
@@ -169,10 +170,10 @@ describe('recipe pools and retired models', () => {
       retiring(rest, () => {
         for (const seed of [5, 6, 7]) {
           const w = workshop(seed);
-          for (let n = 0; n < 6; n++) {
-            expect(w.crafting.draw(kind, tier)?.cards, name).toEqual([kept]);
-            expect(w.crafting.choose(kept, w.stock)?.defId, name).toBe(kept);
-          }
+          expect(w.crafting.draw(kind, tier)?.cards, name).toEqual([kept]);
+          expect(w.crafting.choose(kept, w.stock)?.defId, name).toBe(kept);
+          // with its recipe known nothing new is left to give, so no further draw is sold
+          expect(w.crafting.drawOff(kind, tier), name).toBe('noneUseful');
           expect([...w.crafting.recipes], name).toEqual([kept]);
         }
       });
@@ -240,7 +241,7 @@ describe('the workshop and retired models', () => {
     expect(offered.filter(isRetired)).toEqual([]);
     expect([...offered].sort()).toEqual(
       [...LOCOS, ...WAGONS]
-        .filter((d) => !d.retired)
+        .filter((d) => !d.retired && !isHiddenAge(craftTier(d.id)))
         .map((d) => d.id)
         .sort(),
     );

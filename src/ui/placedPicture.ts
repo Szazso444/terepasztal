@@ -78,7 +78,9 @@ export function stationPicture(atlas: FrameNames, s: StationLook): StationPictur
     const tiles = depotTrackTiles(def, s.x, s.y, s.rot);
     const first = tiles.reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a));
     const off = tileToWorld(s.x + (w - 1) / 2 - first.x, s.y + (h - 1) / 2 - first.y);
-    const art = `structures/${def.art}`;
+    // until the atlas holds its own picture, a platform station wears the Maglev Depot's
+    const own = `structures/${def.art}`;
+    const art = atlas.has(`${own}_r0`) ? own : 'structures/depot_maglev';
     return {
       frame: structureFrame(atlas, `${art}_r${axis}`, s.rot),
       x: first.x,
@@ -175,6 +177,13 @@ export function decorPicture(
   arms: { m: number; d: number } = { m: 3, d: 3 },
 ): Picture {
   const off = decorOffset(d);
+  // a pylon is turned by the line it stands in (`PowerGrid.postAxis`), which `key` names
+  if (d.id === 'pylon') {
+    const turned = key === `structures/${d.id}` ? 'structures/pylon_x' : key;
+    // an atlas with no pylon picture shows the wooden pole in its place
+    const frame = atlas.has(turned) ? turned : 'structures/power_line';
+    return { frame, x: d.x, y: d.y, layer: 20, dx: 0, dy: 0 };
+  }
   if (d.id === 'power_line')
     return { frame: 'structures/power_line', x: d.x, y: d.y, layer: 14, dx: off.dx, dy: off.dy };
   if (d.id === 'signal')

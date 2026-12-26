@@ -46,7 +46,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   A **difficulty** is picked when a game starts and stays with the save. **Easy**: one shared stock,
   no warehouses, simple chains. **Normal**: full chains; goods wait in warehouses and town stores
   until a train takes them to a depot, and what a depot holds joins the shared stock, which pays
-  for building anywhere. **Hard**: full chains and no shared stock; each store keeps its own goods
+  for building anywhere; a works within 8 tiles of a depot works from that stock and into it. **Hard**: full chains and no shared stock; each store keeps its own goods
   and building takes material from a store within 24 tiles. The top bar shows the stock (Hard: the
   selected store). Crews eat wheat every day; run out and production halves, trains slow. Running
   out of money ends the game (bankruptcy).
@@ -57,11 +57,11 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   tiles founds a town; name it when placing (rename any time). Stations inside carry the town's
   name, the overview colours its reach and the left-hand panel lists population, output and use.
 - **Ages**: every game starts in the **Steam Age**. The next age is ready once its goals are met
-  (in `src/data/ages.json`, checked every in-game hour): the **Diesel Age** at 100 residents or 17
-  owned chunks, the **Electric Age** at $100,000 earned in total and the **Magnetic Age** at $150,000
-  earned. (`src/data/ages.json` also lists a Nuclear and a Hyper Age, flagged `hidden`: they have
-  nothing of their own yet, so the game neither shows nor offers them, and their building levels
-  open with the Magnetic Age. A save already in one keeps its numbers and shows as the age before.) A
+  (in `src/data/ages.json`, checked every in-game hour). Every goal counts residents whose needs are
+  met, in houses of a level or above: the **Diesel Age** 330 at level 1, the **Electric Age** 700 at
+  level 2, the **Nuclear Age** 1,300 at level 3, the **Magnetic Age** 600 at level 4 and the
+  **Hyper Age** 400 at level 5, on Normal. The Hyper Age is the last one, and the game goes on in
+  it: there is no final goal and no end screen. A
   ready age does not begin by itself: a button beside the date ("Enter the Diesel Age") opens a
   screen with its picture and what it brings, and you enter it there. Each age unlocks its works,
   stations, station levels, contract templates and lines; the top bar shows the current age and
@@ -112,9 +112,17 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   narrow. **Branch**, **Main** and **Trunk Line** make up the standard network (curve and switch
   footprints 2×2, 3×3, 4×4) and are built from the Steam, Diesel and Electric Age; track upgrades
   one line at a time (`U`, `Shift+U`). **Maglev Guideway** (Magnetic Age) and **Hyperloop Tube**
-  (the hidden Hyper Age; not offered yet) are networks of their own. Cost multipliers run 0.6, 1, 1.5, 2.5, 4
+  (Hyper Age) are networks of their own. Cost multipliers run 0.6, 1, 1.5, 2.5, 4
   and 4 (`LINES` in `src/world/track.ts`). Every footprint, radius and cost derives from the
   line's number `n`.
+- **Hyperloop** (Hyper Age): the tube stands on high pylons and runs straight only. It passes over
+  other lines, roads and water without a bridge, and what runs below never waits for a pod. Pods
+  are bought and kept in **Tube Terminals**, which also feed their straight stretch from the power
+  grid; pods take no wire, carry people and light goods, and passengers board at Stations beside
+  the tube. Two such Stations at least 40 tiles apart get long-distance travellers, three times
+  their passengers, as far as the people living around them go.
+- **Luxury** (Hyper Age): the Luxury Works makes luxury goods of electronics and plastics, which
+  the people of a level 6 House ask for.
 - **Track planner**: drag lays straights; clicking the Track tool on one tile and then another
   lays the cheapest route between them, with the line's curves, a bridge where it meets water and
   a tunnel through ground it cannot climb. The ghost prices the whole, which is laid whole or not
@@ -164,6 +172,11 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   and several approaches you can switch between at any time, each with its own speed and price;
   staging points pause for a choice. The Situations window and a chip under the alert bar list
   the running ones and how earlier ones ended. Failing costs time, never money.
+- **Research**: a Laboratory within seven tiles of a station takes the goods of the age off the trains
+  that unload there. Three fields run side by side (track and traffic, engines and energy, town and
+  industry); each finished card offers up to three more, and each changes how something you already
+  have works: steam engines that burn wood, track that gives back its full list price, works that stay
+  open while they are upgraded. 18 cards for the Steam and Diesel Ages, then small repeats.
 - **Landmarks**: twelve rare sites (an overgrown bathhouse, a stormglass observatory, ...) hide on
   the map. A station within seven tiles spots and surveys one; then salvage it for goods, or
   deliver what it needs to restore it for a lasting bonus.
@@ -180,7 +193,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 | Remove   | `X` demolish, right-click / Delete remove, Esc close the tool                                                                       |
 | Undo     | Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, or the buttons in the top bar                                                             |
 | Time     | Space pause, `+` `-` faster / slower, or the speed buttons in the top bar                                                           |
-| Screens  | `F` depot, `C` contracts, `G` craft, `V` roster, `K` market, `` ` `` debug; Esc closes the top one                                  |
+| Screens  | `F` depot, `C` contracts, `G` craft, `V` roster, `K` market, `L` research, `` ` `` debug; Esc closes the top one                    |
 
 ## Layout
 

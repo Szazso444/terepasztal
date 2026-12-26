@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { inGame, trackKey } from './unlocks';
 import { emptyMap, generateMap } from '../world/mapgen';
 import { Terrain, TERRAIN_NAMES, type GameMap } from '../world/tiles';
 import { RegionState } from '../world/regions';
@@ -42,7 +43,7 @@ import { storeWith } from '../testing/storeFixtures';
 import { drillLine } from './underground';
 
 /** An economy in the Electric Age: Main and Trunk Line are open. */
-const allLinesOpen = () => Object.assign(new Economy(), { tier: 4 });
+const allLinesOpen = () => Object.assign(new Economy(), { tier: 5 });
 
 // Track on rock and mountain (#322): a piece goes there only as the continuation of a line, the
 // slope rule of the ground decides the rest as anywhere, and it is priced at the terrain's price
@@ -58,7 +59,7 @@ beforeEach(() => {
 
 /** The Mountain biome's id: appended after Lake 6, River 7 and Beach 8. */
 const MOUNTAIN_BIOME = 9;
-const RES = ['wood', 'stone', 'iron'];
+const RES = ['wood', 'stone', 'iron', 'electronics'];
 const SIZE = 40;
 const STONE = [Terrain.Rock, Terrain.Mountain] as const;
 const name = (t: Terrain) => TERRAIN_NAMES[t];
@@ -137,7 +138,7 @@ function joinEveryEnd(w: Field, x: number, y: number, item: TrackItem, rot: numb
   }
 }
 /** Every piece of the palette (`TRACK_ITEMS`, which has no bridge piece), at every turn. */
-const PIECES = TRACK_ITEMS.flatMap((item) =>
+const PIECES = TRACK_ITEMS.filter((item) => inGame(trackKey(item))).flatMap((item) =>
   Array.from({ length: rotationCount(item.kind) }, (_, rot) => ({ item, rot })),
 );
 const what = (item: TrackItem, rot: number) =>

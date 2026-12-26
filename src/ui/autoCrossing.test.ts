@@ -8,6 +8,7 @@ import {
   TrackGraph,
   TRACK_CLASSES,
   TRACK_ITEMS,
+  classesJoin,
   makePiece,
   pieceCost,
   portClass,
@@ -15,12 +16,25 @@ import {
   type TrackItem,
 } from '../world/track';
 import { Dir } from '../engine/iso';
-import { Builder } from '../sim/build';
+import { Builder, type LinePiece } from '../sim/build';
+import { Commands } from '../sim/commands';
+import { Rng } from '../engine/rng';
+import { simWorld, station } from '../testing/simWorld';
+import { planLine } from '../world/trackPlanner';
 import { storeWith } from '../testing/storeFixtures';
 import { Economy } from '../sim/economy';
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import { STR } from '../strings';
-import { bridgeCrossing, crossingFor, crossingRefusal, layRun, planRun } from './autoCrossing';
+import {
+  bridgeCrossing,
+  checkCrossed,
+  crossLine,
+  crossingFor,
+  crossingRefusal,
+  crossingRoute,
+  layRun,
+  planRun,
+} from './autoCrossing';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 beforeEach(() => Object.assign(rules, DEFAULT_RULES));
@@ -339,5 +353,190 @@ describe('a run laid across lines', () => {
     layRun(builder, plan);
     expect(track.get(9, 10)?.kind).toBe('crossing');
     expect(track.get(9, 12)).toMatchObject({ kind: 'straight', cls: 'narrow' });
+  });
+});
+
+describe('the crossing a dragged line lays (`checkCrossed`)', () => {
+  const ROW = 20;
+  const COLUMNS = [10, 14, 18, 22, 26];
+  // Hyperloop is not in the game yet, so no line of it can stand
+  const CLASSES = TRACK_CLASSES.filter((c) => c !== 'hyperloop');
+
+  type LineTrack = Extract<LinePiece, { kind: 'track' }>;
+  /** A deep-age world with north-south lines of random kinds across row `ROW`, some wired. */
+  function crossed(seed: number) {
+    const rng = new Rng(seed);
+    const g = simWorld({ terrain: 'grass', size: 40 });
+    for (let i = 0; i < g.regions.unlocked.length; i++) g.regions.own(i);
+    g.economy.tier = 5;
+    const depot = station(g, 'depot', 30, 8);
+    const stock = g.stores.byKey(`st:${depot.id}`)!;
+    for (const k of RES) stock.amounts.set(k, 5000);
+    g.economy.money = 100000;
+    const lines = COLUMNS.filter(() => rng.chance(0.6)).map((x) => {
+      const cls = rng.pick(CLASSES);
+      for (let y = ROW - 2; y <= ROW + 2; y++)
+        expect(g.builder.placeTrack(x, y, straight(cls), 0), `${cls} at ${x},${y}`).toBe(true);
+      const wired = rng.chance(0.5);
+      if (wired) g.catenary.set(x, ROW, 'catenary');
+      return { x, cls, wired };
+    });
+    return { g, stock, lines, cls: rng.pick(CLASSES) };
+  }
+  const drag = (cls: TrackClass): LineTrack[] => {
+    const plan = planLine(
+      Array.from({ length: 23 }, (_, i) => ({ x: 7 + i, y: ROW })),
+      cls,
+    );
+    if (!plan.ok) throw new Error(plan.reason);
+    return plan.pieces.map((p) => ({
+      kind: 'track',
+      x: p.x,
+      y: p.y,
+      item: { kind: p.kind, cls: p.cls },
+      rot: p.rot,
+    }));
+  };
+  const tracks = (t: TrackGraph) =>
+    [...t.pieces].map(([k, p]) => `${k}:${p.kind}:${p.rot}:${p.cls}:${p.cls2}`).sort();
+
+  it('over random lines: crosses all of other networks or says what is wrong at which tile', () => {
+    let laid = 0,
+      refusals = 0,
+      sameNetwork = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      const { g, stock, lines, cls } = crossed(seed);
+      const before = tracks(g.track),
+        wood = RES.map((k) => stock.amounts.get(k));
+      const own = lines.filter((l) => classesJoin(cls, l.cls)),
+        foreign = lines.filter((l) => !classesJoin(cls, l.cls)),
+        uncrossable = foreign.filter((l) => !crossable(cls, l.cls));
+      const { pieces, check, crossing } = checkCrossed(g.builder, drag(cls));
+      // the price is that of every piece the line lays, the crossings among them
+      const total: Record<string, number> = {};
+      for (const step of check.steps)
+        if (step.ok && !step.skip)
+          for (const [k, v] of Object.entries(step.cost)) total[k] = (total[k] ?? 0) + v;
+      expect(check.cost).toEqual(total);
+      // judging changes nothing
+      expect(tracks(g.track)).toEqual(before);
+      expect(crossing.size).toBe(foreign.length - uncrossable.length);
+      expect(check.ok, `seed ${seed}: ${check.reason}`).toBe(!own.length && !uncrossable.length);
+      for (const l of uncrossable)
+        expect(check.steps[l.x - 7].reason).toBe(
+          STR.build.atTile(
+            crossingRefusal(cls, { ok: false, why: 'apart', other: l.cls }),
+            l.x,
+            ROW,
+          ),
+        );
+      // a line of the run's own network is left for the ordinary rules
+      for (const l of own) {
+        sameNetwork++;
+        expect(check.steps[l.x - 7].reason).toBe(STR.build.trackInWay);
+      }
+      if (!check.ok) {
+        refusals++;
+        expect(g.builder.placeLine(pieces)).toBe(false);
+        expect(tracks(g.track)).toEqual(before);
+        expect(RES.map((k) => stock.amounts.get(k))).toEqual(wood);
+        continue;
+      }
+      const commands = new Commands(g);
+      const spend = vi.spyOn(stock, 'spend'),
+        refund = vi.spyOn(stock, 'refund');
+      commands.act(() => g.builder.placeLine(pieces));
+      laid++;
+      for (let x = 7; x <= 29; x++) {
+        const p = g.track.get(x, ROW)!;
+        expect(along(p, 1), `seed ${seed} at ${x}`).toBe(cls);
+      }
+      for (const l of lines) {
+        expect(along(g.track.get(l.x, ROW)!, 0)).toBe(l.cls);
+        expect(g.catenary.supplyAt(l.x, ROW) ?? null).toBe(l.wired ? 'catenary' : null);
+      }
+      // the price shown is the price paid, and each straight taken up is given back
+      expect(spend.mock.calls.map((c) => c[0])).toEqual([check.cost]);
+      expect(refund.mock.calls.map((c) => c[0])).toEqual(
+        foreign.map((l) => pieceCost('straight', l.cls)),
+      );
+      const after = tracks(g.track);
+      expect(commands.history.undo()).toEqual({ ok: true });
+      expect(tracks(g.track)).toEqual(before);
+      expect(RES.map((k) => stock.amounts.get(k))).toEqual(wood);
+      for (const l of lines)
+        expect(g.catenary.supplyAt(l.x, ROW) ?? null).toBe(l.wired ? 'catenary' : null);
+      expect(commands.history.redo()).toEqual({ ok: true });
+      expect(tracks(g.track)).toEqual(after);
+    }
+    // the layouts reach every case
+    expect(laid).toBeGreaterThan(10);
+    expect(refusals).toBeGreaterThan(10);
+    expect(sameNetwork).toBeGreaterThan(10);
+  });
+
+  it('runs on through a standing crossing of the same two lines, at no cost', () => {
+    const { builder } = world();
+    builder.placeTrack(8, 8, { kind: 'crossing', cls: 'narrow', cls2: 'branch' }, 0);
+    // the narrow line runs north to south there: an east-west Branch Line passes through it
+    const run: LineTrack[] = [7, 8, 9].map((x) => ({
+      kind: 'track',
+      x,
+      y: 8,
+      item: straight('branch'),
+      rot: 1,
+    }));
+    const got = checkCrossed(builder, run);
+    expect(got.check.ok).toBe(true);
+    expect(got.check.steps[1].skip).toBe(true);
+    // any other line would exchange the crossing, which is not the drag's to do
+    const other = crossLine(
+      builder.track,
+      run.map((p) => ({ ...p, item: straight('main') })),
+    );
+    expect(other.crossing.size).toBe(0);
+  });
+
+  it('refuses a curve and a switch of another network at their tile', () => {
+    const { builder } = world();
+    for (const kind of ['curve', 'switch'] as const) {
+      const y = kind === 'curve' ? 4 : 12;
+      expect(builder.placeTrack(8, y, { kind, cls: 'branch' }, 0)).toBe(true);
+      const got = checkCrossed(builder, [
+        { kind: 'track', x: 7, y, item: straight('narrow'), rot: 1 },
+        { kind: 'track', x: 8, y, item: straight('narrow'), rot: 1 },
+      ]);
+      expect(got.check.reason).toBe(STR.build.atTile(STR.build.crossAngle, 8, y));
+    }
+  });
+
+  it('says the age the crossing waits for, at its tile', () => {
+    const { builder } = world();
+    expect(builder.placeTrack(8, 8, straight('narrow'), 0)).toBe(true);
+    builder.economy.tier = 0;
+    const item = { kind: 'crossing', cls: 'narrow', cls2: 'branch' } as const;
+    const why = builder.checkTrack(7, 8, item, 1).reason;
+    const got = checkCrossed(builder, [
+      { kind: 'track', x: 7, y: 8, item: straight('branch'), rot: 1 },
+      { kind: 'track', x: 8, y: 8, item: straight('branch'), rot: 1 },
+    ]);
+    if (why) expect(got.check.reason).toBe(STR.build.atTile(why, 8, 8));
+    else expect(got.check.ok).toBe(true);
+  });
+
+  it('two clicks in one row cross the line between them, and only then', () => {
+    const { builder } = world();
+    for (let y = 2; y <= 14; y++) builder.placeTrack(8, y, straight('narrow'), 0);
+    const route = crossingRoute(builder, { x: 4, y: 8 }, { x: 12, y: 8 }, 'branch')!;
+    expect(route.check.ok).toBe(true);
+    expect(route.pieces).toHaveLength(9);
+    expect(route.pieces.filter((p) => p.kind === 'track' && p.item.kind === 'crossing')).toEqual([
+      expect.objectContaining({ x: 8, y: 8 }),
+    ]);
+    // the other way round too; nothing to cross, an own line or a diagonal pair is the search's
+    expect(crossingRoute(builder, { x: 12, y: 8 }, { x: 4, y: 8 }, 'branch')!.check.ok).toBe(true);
+    expect(crossingRoute(builder, { x: 4, y: 18 }, { x: 12, y: 18 }, 'branch')).toBeNull();
+    expect(crossingRoute(builder, { x: 4, y: 8 }, { x: 12, y: 8 }, 'narrow')).toBeNull();
+    expect(crossingRoute(builder, { x: 4, y: 8 }, { x: 12, y: 9 }, 'branch')).toBeNull();
   });
 });

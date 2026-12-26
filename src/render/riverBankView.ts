@@ -30,6 +30,7 @@ import isleFeet from './water/isleFeet.json';
 import feet from './water/stoneFeet.json';
 import { AFLOAT, waterLifeFor } from './waterLife';
 import { Terrain, type GameMap } from '../world/tiles';
+import { setOwnTint } from './atmosphere';
 
 export interface BankHost {
   atlas: AtlasRegistry;
@@ -349,7 +350,7 @@ export class RiverBanks {
       : this.sprite(key, at, low || sunken ? ground : host.objects, scale);
     if (body) {
       body.zIndex = depthKey(piece.x, piece.y, 10);
-      body.tint = host.tint();
+      setOwnTint(body, host.tint());
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
@@ -415,7 +416,8 @@ export class RiverBanks {
   }
 
   setTint(tint: number) {
-    for (const list of this.tiles.values()) for (const p of list) if (p.body) p.body.tint = tint;
+    for (const list of this.tiles.values())
+      for (const p of list) if (p.body) setOwnTint(p.body, tint);
     this.floaters.setTint(tint);
     this.spray.setTint(tint);
   }

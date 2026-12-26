@@ -19,6 +19,7 @@ import { TOWN_RADIUS } from './towns';
 import { decorDef } from './build';
 import { SIM_STEP } from './time';
 import { LAST_AGE } from './ages';
+import { HOUSE_LEVELS, servedAt, servedGoal } from '../testing/ageSnapshots';
 import {
   SimStep,
   startStock,
@@ -45,6 +46,8 @@ const realTickBuildings = vi.mocked(tickBuildings).getMockImplementation()!;
 
 beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
+  // the needs of houses have their own tests (needs.test.ts): off here
+  rules.needsMul = 0;
   setSupplyMode(DEFAULT_SUPPLY);
   setSeasonOffset(0);
   resetTrainIds();
@@ -72,6 +75,17 @@ function grass(): SimWorld {
   line(w, 10, 20, 30);
   return w;
 }
+
+describe('a step made before the world', () => {
+  it('reads no domain until it runs: the game makes it in a field initializer', () => {
+    const early = new Proxy({} as SimWorld, {
+      get: (_, key) => {
+        throw new Error(`read ${String(key)} before the game had it`);
+      },
+    });
+    expect(() => new SimStep(early)).not.toThrow();
+  });
+});
 
 describe('SimStep: famine', () => {
   /**
@@ -227,7 +241,7 @@ describe('startStock', () => {
     (scale, trackCost) => {
       rules.startingResourceScale = scale;
       rules.trackCostScale = trackCost;
-      const craft = { wood: 40, stone: 10, iron: 30 };
+      const craft = { wood: 120, stone: 90, iron: 5 };
       const want = (k: 'wood' | 'stone' | 'iron') =>
         Math.round(
           ((pieceCost('straight', 'branch')[k] ?? 0) * 50 +
@@ -240,10 +254,10 @@ describe('startStock', () => {
         wood: want('wood'),
         stone: want('stone'),
         iron: want('iron'),
-        water: 600,
+        water: 1200,
         wheat: 300,
         food: 600,
-        coal: 240,
+        coal: 400,
       });
     },
   );
@@ -1266,6 +1280,7 @@ interface AgeCase {
   /** the wired tiles of the line, x from .. to on WIRE_ROW */
   wires: { from: number; to: number };
   population: number;
+  served: number[];
   earned: number;
   /** chunks bought besides the start chunk (0) of the 2 x 2 grid */
   bought: number[];
@@ -1342,6 +1357,7 @@ function ageByHand(c: AgeCase) {
   const snap = {
     depots: c.depots,
     population: c.population,
+    served: c.served,
     earned: c.earned,
     substations: powered.length,
     wires,
@@ -1365,7 +1381,7 @@ function* shrinkAgeCase(c: AgeCase): Iterable<AgeCase> {
 
 describe('ageSnapshot against a count by hand', () => {
   it(
-    'measures regular depots, population, earnings, powered substations, live wires and owned chunks',
+    'measures regular depots, population, served residents, earnings, powered substations, live wires and owned chunks',
     { timeout: 90_000 },
     () => {
       const seen = {
@@ -1395,6 +1411,7 @@ describe('ageSnapshot against a count by hand', () => {
             poles: rng.chance(0.3) ? [] : POLES.filter(() => rng.chance(0.9)),
             wires: { from, to: rng.int(from, 46) },
             population: rng.int(0, 5000),
+            served: servedAt(rng.int(0, HOUSE_LEVELS), rng.int(0, 5000)),
             earned: rng.int(0, 200000),
             bought: [1, 2, 3].filter(() => rng.chance(0.5)),
           };
@@ -1417,6 +1434,7 @@ describe('ageSnapshot against a count by hand', () => {
             if (!w.builder.placeSupply(x, WIRE_ROW, 'catenary')) throw new Error(`wire at ${x}`);
           w.builder.free = false;
           w.houses.residentsTotal = () => c.population;
+          w.houses.needs.servedByLevel = () => c.served;
           w.economy.earned = c.earned;
           for (const i of c.bought) if (!w.regions.own(i)) throw new Error(`chunk ${i}`);
 
@@ -1465,16 +1483,16 @@ describe('SimStep: the age check', () => {
     return w;
   }
 
-  it('makes the next age ready on the first check after seventeen chunks are owned, and leaves it to the player', () => {
-    const w = saved(0, 160);
+  it('makes the next age ready on the first check after enough residents are served, and leaves it to the player', () => {
+    const w = saved(0);
+    const { level, target } = servedGoal(1);
+    let served = target - 1;
+    w.houses.needs.servedByLevel = () => servedAt(level, served);
     const step = new SimStep(w);
     const ctx = context(w, false);
     run(w, step, ctx, 1);
-    expect(w.economy.ageReady, 'two depots and the start chunk').toBe(false);
-    expect(
-      w.regions.applyTier(2).length,
-      'two rings around the start chunk',
-    ).toBeGreaterThanOrEqual(16);
+    expect(w.economy.ageReady, 'one resident short').toBe(false);
+    served = target;
     const due = step.nextAgeCheck;
     for (let n = 0; step.nextAgeCheck === due; n++) {
       expect(w.economy.ageReady, `step ${n}, before the next check`).toBe(false);
@@ -1490,7 +1508,7 @@ describe('SimStep: the age check', () => {
     expect(w.economy.tier).toBe(1);
   });
 
-  it('leaves a save past the Diesel age where it is, short of the Diesel goal', () => {
+  it('leaves a save past the Diesel age where it is, with nobody served', () => {
     for (let tier = 1; tier <= LAST_AGE; tier++) {
       const w = saved(tier);
       const step = new SimStep(w);
@@ -1653,6 +1671,8 @@ describe('ageSnapshot population of real houses', () => {
     expect(residents).toBeGreaterThan(0);
     expect(ageSnapshot(w).population).toBe(residents);
     expect(ageSnapshot(w).population).toBe(w.houses.residentsTotal());
+    // a house of the first level, in a town and short of nothing
+    expect(ageSnapshot(w).served).toEqual(servedAt(1, residents));
   });
 });
 

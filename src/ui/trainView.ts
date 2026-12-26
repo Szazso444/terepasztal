@@ -5,10 +5,10 @@
  */
 import { levelMul } from '../gacha/items';
 import { contractTitle } from '../sim/contracts';
+import { climbSpeedFactor } from '../sim/researchEffects';
 import { daySeconds } from '../sim/rules';
 import type { TrainState, TripStats } from '../sim/trains';
 import { ENGLISH, STR } from '../strings';
-import { CLIMB_SPEED } from '../world/railProfile';
 import type { BuildIcon } from './buildIcons';
 import { noteText } from './noteText';
 import type { TrainNote } from './trainNote';
@@ -65,6 +65,8 @@ export interface TrainFacts {
   pathProgress: number;
   lastMessage: string;
   hungry: boolean;
+  /** an atomic engine of it stands for want of fuel rods */
+  outOfRods?: boolean;
   job: { name: string; destId: number } | null;
   jobs: readonly { name: string; destId: number }[];
   maintaining: boolean;
@@ -248,15 +250,16 @@ export function problemOf(
   nextStop: string | null = null,
 ): Problem | null {
   const P = STR.trainPanel.problem;
-  const title = STR.depot.state[t.state];
+  const title = t.outOfRods ? STR.trainNote.noRods : STR.depot.state[t.state];
   const note = noteText(t.lastMessage);
   switch (t.state) {
     case 'noFuel':
       return {
         sev: 'critical',
         title,
-        text: note || P.noFuel,
-        actions: ['refuel', 'stops'],
+        text: note || (t.outOfRods ? P.noRods : P.noFuel),
+        // there is no tank to refuel from a distance: rods have to reach the depot's store
+        actions: t.outOfRods ? ['stops'] : ['refuel', 'stops'],
       };
     case 'noPower':
       return {
@@ -292,7 +295,7 @@ export function problemOf(
 
 /** The top speed under its load, and what is left of it on a climb. */
 export function climbSpeed(t: Pick<TrainFacts, 'maxSpeed' | 'loadFactor'>): number {
-  return t.maxSpeed * t.loadFactor * CLIMB_SPEED;
+  return t.maxSpeed * t.loadFactor * climbSpeedFactor();
 }
 
 /** A speed as the panels print it. */

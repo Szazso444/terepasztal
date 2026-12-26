@@ -9,3 +9,6 @@ index entry and `locoFit.json` / `gear.json` get the row spliced in as text.
 `atlas_proof.py <game> <git ref>` decodes every frame of every page at the ref and in the working tree and counts differences.
 The models folder (`models3d`, holding `<id>/parts.json`, `<id>/game_raw` and `tools/install.py`) is named by the
 `MODELS3D` environment variable; the scripts are copies of what was run.
+
+Pages are saved near-lossless (`save_page` in `rolling_pack_webp.py`), which needs `cwebp` on the path (Debian package `webp`).
+Without it they are saved as ordinary WebP with a printed warning, and plain sides show a grid of blocks in the game.
