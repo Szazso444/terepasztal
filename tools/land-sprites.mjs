@@ -379,9 +379,9 @@ export function snowOf(group, id, [wide, high, seed]) {
           crust = noise(x, y * 1.8, 7, seed + 2),
           dirt = Math.max(0, 0.4 - f) * 1.7 + (crust > 0.72 ? 0.2 : 0),
           light = 0.9 + 0.5 * Math.max(-0.3, Math.min(0.2, slope)) + 0.1 * (crust - 0.5);
-        let c = [206, 213, 218];
+        let c = [172, 179, 184];
         if (lot(x >> 1, y >> 1, seed) > 0.994 - 0.04 * dirt) c = [152, 142, 126];
-        const grime = [142, 132, 116];
+        const grime = [118, 112, 98];
         c = c.map((q, i) => Math.min(220, (q + (grime[i] - q) * Math.min(0.75, dirt)) * light));
         // it melts thin at its rim: the wet ground shows through
         const melt = Math.max(0, Math.min(1, f / 0.09));

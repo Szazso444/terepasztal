@@ -216,8 +216,8 @@
     "mist": [84, 26]
   },
   "snow": {
-    "snow_old": [40, 22, 41],
-    "snow_rest": [24, 14, 57]
+    "snow_old": [27, 14, 41],
+    "snow_rest": [15, 8, 57]
   },
   "sun": {
     "spruce_tall": 1,

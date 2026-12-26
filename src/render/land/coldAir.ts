@@ -103,7 +103,8 @@ export function hidesAt(map: GameMap, x: number, y: number) {
 
 /** The grey a bank's warm stones take here, so that all the stones of the country are one kind. */
 const GRANITE = 0xc3ccd8,
-  WARM = /^(rock_|boulder|cluster|trio|pair|split|slab|outcrop|ledge|run_|pebbles)/;
+  WARM =
+    /^(rock_|boulder|cluster|trio|pair|split|slab|outcrop|ledge|run_|pebbles|land_stone\/crag_)/;
 /** The tint of the wild piece `id` on tile (x, y): white, but for a stone in the cold country. */
 export function coldTint(map: GameMap, x: number, y: number, id: string) {
   const tx = Math.max(0, Math.min(map.w - 1, Math.round(x))),

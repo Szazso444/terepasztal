@@ -173,37 +173,33 @@ for (const [name, growth] of [
   );
 }
 /**
- * A quiet mat of moss: broad, flat, nearly of one light, with a few fine tips at its rim. It is what the
- * eye rests on between the masses.
+ * A quiet mat of moss: many small low cushions of nearly one light, close in the heart and single at
+ * the rim, so that it has no outline and the ground shows between. It is what the eye rests on between
+ * the masses.
  */
 defineStroke('mat', [30, 13, 30, 13], (pen, roll, s) => {
-  const parts = Array.from({ length: 7 }, () => {
+  const tufts = Array.from({ length: 74 }, () => {
     const a = roll() * 6.283,
-      d = 0.55 * Math.sqrt(roll());
-    return [Math.cos(a) * d * 24, Math.sin(a) * d * 11, 9 + 8 * roll(), 4 + 3.4 * roll()] as const;
-  });
-  for (const [x, y, w, h] of parts)
-    pen.oval(x * s, y * s, w * 0.9 * s, h * 0.86 * s, 0.48, 0.1, (roll() - 0.5) * 0.3);
-  // woven of short stems, close to one light; the rim is theirs and has no line
-  const stems: [number, number][] = [];
-  for (let i = 0; i < 420; i++) {
-    const [x, y, w, h] = parts[i % 7],
-      a = roll() * 6.283,
-      k = i % 3 ? Math.sqrt(roll()) : 0.84 + 0.24 * roll();
-    stems.push([x + Math.cos(a) * w * k, y + Math.sin(a) * h * k]);
-  }
-  stems.sort((p, q) => p[1] - q[1]);
-  for (const [x, y] of stems) {
-    const v = 0.34 + 0.34 * roll() - 0.004 * x - 0.008 * y;
-    pen.blade(
-      x * s,
-      (y + 0.7) * s,
-      (x + (roll() - 0.45) * 2.6) * s,
-      (y - 0.7 - 1.1 * roll()) * s,
-      1.3 * s,
-      v - 0.12,
-      v + 0.14,
-    );
+      d = roll() ** 0.62;
+    return [Math.cos(a) * d * 27, Math.sin(a) * d * 11.5, (2.7 - 1.3 * d) * (0.7 + 0.6 * roll())];
+  }).sort((p, q) => p[1] - q[1]);
+  for (const [x, y, r] of tufts) {
+    const v = 0.34 + 0.22 * roll();
+    pen.oval(x * s, (y + 0.5) * s, r * 1.25 * s, r * 0.72 * s, v - 0.16, 0.05, 0);
+    // short stems that stand up from it
+    for (let i = 0; i < 6; i++) {
+      const bx = x + (roll() - 0.5) * r * 2.1,
+        by = y + (roll() - 0.5) * r * 0.8;
+      pen.blade(
+        bx * s,
+        (by + 0.5) * s,
+        (bx + (roll() - 0.45) * 1.8) * s,
+        (by - 0.9 - 1.1 * roll()) * s,
+        1.1 * s,
+        v - 0.06,
+        v + 0.2,
+      );
+    }
   }
 });
 /** What lies between: chips of bark and dead leaves, a rootlet, a crumb of stone, a small dark dip. */
@@ -391,14 +387,14 @@ const MOSS: Ramp = [
     [114, 128, 94],
   ],
   MAT_LIT: Ramp = [
-    [86, 98, 66],
-    [118, 128, 86],
-    [150, 152, 104],
+    [74, 90, 64],
+    [104, 118, 82],
+    [138, 146, 102],
   ],
   MAT_DIM: Ramp = [
-    [42, 61, 58],
-    [60, 83, 73],
-    [84, 107, 86],
+    [46, 65, 58],
+    [66, 89, 74],
+    [92, 113, 88],
   ],
   MAT_RUST: Ramp = [
     [84, 70, 42],
@@ -621,9 +617,9 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     litter: StrokeUse = { shape: 'duff', share: 0.05, ramp: DUFF, size: [0.8, 1.2], gather: 3 },
     /** moss grown together in masses, quiet mats and a little heath between them */
     moss = (tone: Layer['tone'], own: Ramp, other: Ramp, mat: Ramp): Layer => ({
-      surface: Material.Forest,
+      surface: Material.Grass,
       tone,
-      grain: 0.5,
+      grain: 0.6,
       body: [
         verge,
         { shape: 'moss pad', share: edge(0.24, mossy), ramp: own, size: [0.6, 1.35] },
@@ -639,8 +635,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           shape: 'mat',
           share: (s) => 0.55 * inside(0.75 - mossy(s)),
           ramp: mat,
-          size: [0.55, 1.25],
-          cover: 0.85,
+          size: [0.6, 1.2],
         },
         { shape: 'leaf pad', share: 0.05, ramp: autumn ? RED : LEAF, size: [0.9, 1.5], gather: 4 },
       ],

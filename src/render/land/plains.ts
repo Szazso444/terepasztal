@@ -266,6 +266,8 @@ export const plains: LandBook = (season) => {
     }));
   return {
     light: 2,
+    // the yellow dies down over the last tiles before the cold country
+    sinks: 0.9,
     layers: [
       {
         surface: Material.Grass,
@@ -290,7 +292,7 @@ export const plains: LandBook = (season) => {
         grain: 0.5,
         blades: 0.12,
         lies: (s) =>
-          strayed(s, 3.7, s.form * 1.9 + s.sand * 1.5 - s.wood * 1.4 - chill(s) * 3.2 - 0.95),
+          strayed(s, 3.7, s.form * 1.9 + s.sand * 1.5 - s.wood * 1.4 - chill(s) * 6 - 0.95),
         rim: 0.7,
         body: [
           { shape: 'sward', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
@@ -386,7 +388,7 @@ export const plains: LandBook = (season) => {
         blades: 0.1,
         fray: 1.5,
         rim: 0,
-        lies: (s) => nearCold(s, 4.6, 0.25, wander(s, 5.3) * 1.5),
+        lies: (s) => nearCold(s, 7.5, 0.1, wander(s, 5.3) * 1.5),
         body: [
           { shape: 'sward', share: 0.4, ramp: COOL, size: [0.8, 1.2] },
           { shape: 'sward', share: 0.16, ramp: MEADOW, size: [0.8, 1.1], gather: 1.2, cover: 0.8 },

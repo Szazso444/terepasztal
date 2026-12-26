@@ -110,6 +110,8 @@ export interface Land {
   layers: readonly Layer[];
   /** how strong the light of the form is, 1 when left out */
   light?: number;
+  /** how far its bright colours sink toward the light of a cold country beside it, 0 when left out */
+  sinks?: number;
   /** how much of the shade of a bank turned from the light it takes, 1 when left out */
   shade?: number;
   /** it is snow of its own: the painter lays none of winter's on it, and keeps its colours as snow's */
@@ -155,6 +157,12 @@ export function swells(wx: number, wy: number) {
 /** Lattice points a tile, and tiles of it round a chunk. */
 const NODES = 6,
   MARGIN = 1.5;
+/** Tiles out that a cold country dulls the ground beside it. */
+const CHILL = 6;
+/** The light of the heath, how much of what is brighter stays, and the hue of what has sunk. */
+const HEATH_LUMA = 84,
+  STAYS = 0.3,
+  SUNK = [0.96, 1.08, 0.72];
 /** Tiles out that the land round a point is looked at. */
 const AROUND = 3;
 /** Tiles out that a wood's crowns shade the ground. */
@@ -279,6 +287,9 @@ export class LandPainter {
   /** per lattice point, the light of the form and the ground that lies there (a `Material`) */
   private light = new Float32Array(0);
   private owner = new Uint8Array(0);
+  /** per lattice point, how far the colours have sunk (`Land.sinks`), and whether any have */
+  private sunk = new Float32Array(0);
+  private sinking = false;
   private readonly laid = new Map<number, Laid>();
   /**
    * Where two countries meet: how strong each one's claim to a lattice point is, by material. The
@@ -349,6 +360,7 @@ export class LandPainter {
     if (this.light.length !== n) {
       this.light = new Float32Array(n);
       this.owner = new Uint8Array(n);
+      this.sunk = new Float32Array(n);
       this.spots = Array.from({ length: n }, () => ({
         ...{ seed: 0, wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
         ...{ trod: 0, crown: 0, shed: 0, high: 0, glade: 0 },
@@ -362,6 +374,7 @@ export class LandPainter {
       tw = Math.ceil(cols / NODES) + 2 * pad + 1,
       th = Math.ceil(rows / NODES) + 2 * pad + 1,
       kinds = new Uint8Array(tw * th),
+      frost = new Uint8Array(tw * th),
       labels = new Uint8Array(tw * th),
       calm = new Float32Array(tw * th).fill(1),
       high = new Float32Array(tw * th);
@@ -371,6 +384,7 @@ export class LandPainter {
           my = Math.max(0, Math.min(mh - 1, y + ty0)),
           i = my * mw + mx;
         kinds[y * tw + x] = kindOf(map, i);
+        if (climateAtIndex(map, i) === Biome.Taiga) frost[y * tw + x] = 1;
         const own = materialAt(map, mx, my);
         labels[y * tw + x] = highGround(
           own === Material.Rock ? stoneFill(map, i) : own,
@@ -466,6 +480,16 @@ export class LandPainter {
       }
     this.tread();
     this.strewLeaves();
+    const chill =
+      frost.includes(1) && frost.includes(0) ? around(frost, tw, th, 2, CHILL)[1] : null;
+    this.sinking = false;
+    for (let j = 0, k = 0; j < rows; j++)
+      for (let i = 0; i < cols; i++, k++) {
+        const sinks = chill ? (this.lands.get(this.owner[k])?.sinks ?? 0) : 0,
+          near = sinks ? read(chill!, (this.i0 + i) / NODES - ox, (this.j0 + j) / NODES - oy) : 0;
+        this.sunk[k] = near > 0 ? sinks * Math.min(1, Math.sqrt(near * 3.6)) : 0;
+        this.sinking ||= near > 0;
+      }
     // lit from the left and a little from above: a slope that climbs to the right faces the light
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
@@ -732,6 +756,16 @@ export class LandPainter {
     color[0] *= k + WARM * t;
     color[1] *= k;
     color[2] *= k - COOL * t;
+    const sunk = this.sinking ? this.read(this.sunk) * share : 0;
+    if (sunk > 0) {
+      const grey = 0.36 * color[0] + 0.56 * color[1] + 0.08 * color[2];
+      if (grey > HEATH_LUMA) {
+        const to = HEATH_LUMA + (grey - HEATH_LUMA) * STAYS;
+        // most of its own hue is kept
+        for (let c = 0; c < 3; c++)
+          color[c] += ((0.5 * color[c] * to) / grey + 0.5 * to * SUNK[c] - color[c]) * sunk;
+      }
+    }
     return t;
   }
 
