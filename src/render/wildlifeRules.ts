@@ -260,6 +260,50 @@ export function vPlaces(n: number, left: number): Place[] {
   });
 }
 
+/** The birds that cross the country, and how: in a V, alone or as two, or as a loose cloud. */
+export interface Passage {
+  species: 'goose' | 'crane' | 'heron' | 'duck';
+  way: 'v' | 'few' | 'cloud';
+  /** in a V, how many fly on the leader's left */
+  left: number;
+  places: Place[];
+}
+/** The fewest and the most birds in a V. */
+export const MIN_V = 5,
+  MAX_V = 7;
+/** Who sets out next, from `roll` (its draws, 0 to 1). The two arms of a V are never alike. */
+export function passageOf(roll: (i: number) => number): Passage {
+  const r = roll(0);
+  if (r < 0.62) {
+    const n = MIN_V + Math.floor(roll(1) * (MAX_V - MIN_V + 1)),
+      short = 1 + Math.floor(roll(2) * Math.floor((n - 2) / 2)),
+      left = roll(3) < 0.5 ? short : n - 1 - short,
+      // somewhere along the longer arm one has fallen back
+      gap = 2 + Math.floor(roll(4) * 2),
+      longer = left > short ? -1 : 1;
+    return {
+      ...{ species: r < 0.42 ? 'goose' : 'crane', way: 'v', left },
+      places: vPlaces(n, left).map((p) =>
+        Math.sign(p.side) === longer && p.back >= gap
+          ? { back: p.back + 0.8, side: p.side + longer * 0.6 }
+          : p,
+      ),
+    };
+  }
+  if (r < 0.82) {
+    const places = [{ back: 0, side: 0 }];
+    if (roll(1) < 0.5) places.push({ back: 1.3 + roll(2), side: roll(3) < 0.5 ? -1.4 : 1.4 });
+    return { species: 'heron', way: 'few', left: 0, places };
+  }
+  // a cloud: each at a place of its own, none on another
+  const places: Place[] = [];
+  for (let i = 0; i < 60 && places.length < 6 + Math.floor(roll(1) * 4); i++) {
+    const p = { back: roll(10 + i * 2) * 4.6, side: (roll(11 + i * 2) - 0.5) * 4.4 };
+    if (places.every((q) => Math.hypot(q.back - p.back, q.side - p.side) > 0.85)) places.push(p);
+  }
+  return { species: 'duck', way: 'cloud', left: 0, places };
+}
+
 /**
  * The leader falls back: the birds of one arm each move up a place and the old leader takes the
  * last one. `order[i]` is the bird in place i; it is changed in place.

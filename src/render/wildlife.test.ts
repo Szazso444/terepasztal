@@ -5,9 +5,11 @@ import { ELEV_PX, TILE_H, TILE_W } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
 import { MAX_GROUPS, MAX_WILD, Wildlife, type WildWorld } from './wildlife';
-import { MAX_V, MIN_V, beatFrame, placeKind } from './birdFlocks';
+import { beatFrame, birdLength, placeKind } from './birdFlocks';
 import {
   HOME_CELL,
+  MAX_V,
+  MIN_V,
   apart,
   changeLeader,
   courseOf,
@@ -15,11 +17,13 @@ import {
   homeOf,
   membersOf,
   nextMood,
+  passageOf,
   vPlaces,
   walkable,
   type Facts,
   type Land,
 } from './wildlifeRules';
+import sheets from '../../assets/source/land-plains/pieces.json';
 import { GLIDE_FRAME } from '../art/wildlife';
 
 /** A map of woods, meadows, water and rock in patches, `shift` tiles of new land on its near sides. */
@@ -276,6 +280,44 @@ describe('a V', () => {
       changeLeader(order, left, false);
     }
     expect([...order].sort()).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  it('is of five to seven with unlike arms, a heron flies alone or as two, small birds in a cloud', () => {
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 400; seed++) {
+      const { species, way, left, places } = passageOf((i) => hash2(seed, i, 77)),
+        n = places.length;
+      seen.add(species);
+      if (species === 'heron') expect(n).toBeLessThanOrEqual(2);
+      if (species === 'duck') expect(way).toBe('cloud');
+      if (way === 'v') {
+        expect(['goose', 'crane']).toContain(species);
+        expect(n).toBeGreaterThanOrEqual(5);
+        expect(n).toBeLessThanOrEqual(7);
+        expect(left).toBeGreaterThan(0);
+        expect(left).not.toBe(n - 1 - left);
+        // not beads on a string: along one arm a step is longer than the others
+        const arm = places.filter((p) => p.side < 0 === left > n - 1 - left && p.side !== 0),
+          steps = arm.map((p, i) => p.back - (arm[i - 1]?.back ?? 0));
+        if (arm.length > 2) expect(Math.max(...steps) - Math.min(...steps)).toBeGreaterThan(0.5);
+      } else
+        places.forEach((p, i) => {
+          for (const q of places.slice(i + 1))
+            expect(Math.hypot(p.back - q.back, p.side - q.side)).toBeGreaterThan(0.8);
+        });
+    }
+    expect(seen.size).toBe(4);
+  });
+
+  it('is of birds at most half as long as a horse', () => {
+    // its width in assets/source/land-plains/pieces.json
+    const horse = sheets.sheets
+      .flatMap((s) => s.pieces as unknown[][])
+      .find((p) => p?.[0] === 'horse_graze')![1] as number;
+    for (const s of ['goose', 'duck', 'crane', 'heron', 'stork', 'crow', 'buzzard'] as const) {
+      expect(birdLength(s), s).toBeGreaterThan(4);
+      expect(birdLength(s), s).toBeLessThanOrEqual(horse / 2);
+    }
   });
 
   it('leans its course with the wind', () => {
