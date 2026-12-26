@@ -4,7 +4,7 @@ import { forAll, SEEDS, shrinkArray } from '../testing/property';
 import type { Rng } from '../engine/rng';
 import { canCopy, packPixels, unpackPixels, type Unpacker } from './groundCopy';
 import { Camera } from '../engine/camera';
-import { DROP_AFTER_MS, ending, FRAME_MS, GroundDetail, type GroundCard } from './groundDetail';
+import { ending, FRAME_MS, GroundDetail, type GroundCard } from './groundDetail';
 import { AHEAD, BUDGET, levelBytes, neededLevel, overlaps } from './groundLevels';
 
 afterEach(() => vi.restoreAllMocks());
@@ -124,7 +124,7 @@ const viewAt = (x: number, y: number, zoom: number) => ({
 });
 
 async function run(w: ReturnType<typeof world>, view: ReturnType<typeof viewAt>, zoom: number) {
-  let time = 10 * DROP_AFTER_MS;
+  let time = 1000;
   for (let frame = 0; frame < 200; frame++) {
     w.detail.step(view, zoom, (time += 100));
     await w.slow.answer();
@@ -454,12 +454,12 @@ describe('ground detail', () => {
     w.places.forEach((_, i) => w.paint(i));
     // cut them all by looking far away
     w.detail.step(viewAt(90000, 90000, 1), 1, 10);
-    w.detail.step(viewAt(90000, 90000, 1), 1, 10 + DROP_AFTER_MS);
-    w.detail.step(viewAt(0, 100, 1), 1, 20 + DROP_AFTER_MS);
+    w.detail.step(viewAt(90000, 90000, 1), 1, 1500);
+    w.detail.step(viewAt(0, 100, 1), 1, 1600);
     for (let i = 0; i < w.places.length; i++) w.paint(i);
     const uploads = w.card.uploads();
     await w.slow.answer();
-    w.detail.step(viewAt(0, 100, 1), 1, 30 + DROP_AFTER_MS);
+    w.detail.step(viewAt(0, 100, 1), 1, 1700);
     expect(w.card.uploads()).toBe(uploads);
     for (const t of w.textures) expect(w.card.on.get(t.source)!.of).toBe(t.source.of);
   });
@@ -469,8 +469,8 @@ describe('ground detail', () => {
     w.detail.step(viewAt(90000, 90000, 0.1), 0.1, 0);
     w.places.forEach((_, i) => w.paint(i));
     w.detail.step(viewAt(90000, 90000, 0.1), 0.1, 10);
-    w.detail.step(viewAt(90000, 90000, 0.1), 0.1, 10 + DROP_AFTER_MS);
-    w.detail.step(viewAt(0, 100, 1), 1, 20 + DROP_AFTER_MS);
+    w.detail.step(viewAt(90000, 90000, 0.1), 0.1, 1500);
+    w.detail.step(viewAt(0, 100, 1), 1, 1600);
     expect([...w.detail.repaints.keys()].sort()).toEqual(['0', '1', '2', '3']);
     w.places.forEach((_, i) => w.paint(i));
     expect(w.detail.repaints.size).toBe(0);

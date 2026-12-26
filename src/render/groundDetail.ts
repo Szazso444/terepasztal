@@ -58,9 +58,6 @@ export const FRAME_MS = 4;
 const IN_FLIGHT = 12;
 /** The same while they are only brought ahead of time: few, so that a wanted one is not behind them. */
 const AHEAD_IN_FLIGHT = 4;
-/** How long a picture stays finer than planned before it is cut down (ms). */
-export const DROP_AFTER_MS = 1500;
-
 interface Entry extends Picture {
   id: string;
   texture: Texture;
@@ -69,7 +66,6 @@ interface Entry extends Picture {
   /** the picture's compressed pixels; null where there are none, and it is painted again */
   copy: Blob | null;
   wish: Wish;
-  spareSince: number | null;
   /** its copy is being unpacked, or the pixels wait for their frame */
   asked: boolean;
 }
@@ -150,7 +146,6 @@ export class GroundDetail {
       level: 0,
       copy,
       wish: { level: 0, rank: Infinity, now: 0 },
-      spareSince: null,
       asked: false,
     };
     this.entries.set(texture, entry);
@@ -202,10 +197,9 @@ export class GroundDetail {
     this.sweep();
     this.plan();
     this.began = this.clock();
-    // pictures tracked before there was a card may be over the budget
+    // past what the card may hold, as after the limit drops, spare pictures go a frame at a time
     this.makeRoom(0, this.began + FRAME_MS);
     this.install();
-    this.dropSpare(time);
     this.ask();
   }
 
@@ -341,21 +335,6 @@ export class GroundDetail {
       e.copy = null;
     }
     fresh.destroy();
-  }
-
-  /** Spare pictures past what the card may hold go, once they have been spare for a while. */
-  private dropSpare(time: number) {
-    const until = this.began + FRAME_MS;
-    for (const e of this.entries.values())
-      if (e.level >= e.wish.level) e.spareSince = null;
-      else e.spareSince ??= time;
-    if (this.held <= this.limit) return;
-    for (const e of this.spare()) {
-      if (this.held <= this.limit || this.clock() >= until) return;
-      if (time - e.spareSince! < DROP_AFTER_MS) continue;
-      this.cut(e, e.wish.level);
-      e.spareSince = null;
-    }
   }
 
   /**

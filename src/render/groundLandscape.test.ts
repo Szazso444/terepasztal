@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RendererType, type TextureSource } from 'pixi.js';
 import { emptyMap } from '../world/mapgen';
 import { Landscape, type LandscapeGpu, type PainterPool } from './landscape';
-import { DROP_AFTER_MS } from './groundDetail';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -88,7 +87,7 @@ describe('the landscape and its ground detail', () => {
     roomy.budget = 1;
     landscape.focus(AWAY, 1);
     frame();
-    frame(DROP_AFTER_MS);
+    frame();
     expect(landscape.detail.held).toBeLessThan(whole);
 
     roomy.budget = budget;
