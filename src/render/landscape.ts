@@ -14,6 +14,8 @@ import type { WindState } from '../sim/wind';
 import { type LandscapeMap } from './landscapeModel';
 import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
+import { canCopy } from './groundCopy';
+import { GroundDetail, type GroundCard } from './groundDetail';
 import {
   buildRelief,
   updateRelief,
@@ -109,6 +111,8 @@ export type LandscapeGpu = {
   readonly texture: { initSource(source: TextureSource): unknown };
   /** Fires `webglcontextlost` and `webglcontextrestored`. */
   readonly canvas: EventTarget;
+  /** Stands in for the WebGL texture system in tests (groundDetail.ts). */
+  readonly ground?: GroundCard;
 };
 /**
  * A painted chunk's pixels as a texture source that can let them go once they are on the GPU.
@@ -117,7 +121,7 @@ export type LandscapeGpu = {
  * collector leaves the source alone, as it could not upload it again.
  */
 class ChunkSource extends BufferImageSource {
-  constructor(pixels: Uint8ClampedArray, width: number, height: number) {
+  constructor(pixels: Uint8ClampedArray, width: number, height: number, mipmaps = true) {
     super({
       resource: pixels,
       width,
@@ -126,7 +130,7 @@ class ChunkSource extends BufferImageSource {
       format: 'rgba8unorm',
       scaleMode: 'linear',
       // the far view draws the ground at a tenth of its size, where it would shimmer without them
-      autoGenerateMipmaps: true,
+      autoGenerateMipmaps: mipmaps,
       autoGarbageCollect: false,
     });
   }
@@ -178,6 +182,8 @@ type PaintReply = {
   grass: Float32Array;
   tint: number;
   ms: number;
+  /** A base paint's pixels, packed (groundCopy.ts). */
+  copy?: Blob;
 };
 type Chunk = {
   x: number;
@@ -262,6 +268,13 @@ export class Landscape {
   private lastFlush = performance.now();
   /** The renderer that shows the landscape, from its first frame on. */
   private gpu: LandscapeGpu | null = null;
+  /** How much of each base picture the card holds (groundDetail.ts). */
+  readonly detail = new GroundDetail(
+    (pixels, width, height, mipmaps) => new ChunkSource(pixels, width, height, mipmaps),
+  );
+  private pixelScale = 1;
+  /** where a zoom under way ends */
+  private aimScale = 1;
   /** The WebGL context is lost: no job goes out, and a paint that comes back is not kept. */
   private contextLost = false;
   private readonly onContextLost = () => this.loseContext();
@@ -302,6 +315,7 @@ export class Landscape {
       // Nothing will be painted for anyone still waiting.
       this.settleWaiters();
       this.grass.destroy();
+      this.detail.destroy();
       for (const c of this.chunks.values()) {
         c.before?.texture.destroy(true);
         if (c.base !== Texture.EMPTY) c.base.destroy(true);
@@ -349,6 +363,7 @@ export class Landscape {
       if (c.base !== Texture.EMPTY) this.upload(c.base);
       if (c.sharp) this.upload(c.sharp);
     }
+    this.detail.attach(gpu);
   }
   private detach() {
     this.gpu?.canvas.removeEventListener('webglcontextlost', this.onContextLost);
@@ -376,6 +391,7 @@ export class Landscape {
       'Landscape: the WebGL context was lost; the chunks are painted again once it is back',
     );
     this.contextLost = true;
+    this.detail.clear();
     for (const [id, c] of this.chunks) {
       this.dropBefore(c);
       if (c.base !== Texture.EMPTY) c.base.destroy(true);
@@ -525,6 +541,7 @@ export class Landscape {
     this.show(c);
     this.setTufts(c.details, data.grass, data.tint, data.left, data.top);
     c.details.position.set(data.left, data.top);
+    this.detail.track(data.id, texture, data.left, data.top, data.copy ?? null);
     this.paintCount++;
     this.paintMilliseconds += data.ms;
     if (old !== Texture.EMPTY) old.destroy(true);
@@ -620,9 +637,11 @@ export class Landscape {
    * Called with the camera's world rectangle and screen pixels per world pixel. Close views
    * repaint the chunks nearest the centre at SHARP_SCALE; the base cache stays for everything else.
    */
-  focus(view: View, pixelScale: number) {
+  focus(view: View, pixelScale: number, aimScale = pixelScale) {
     if (this.failed) return;
     this.view = view;
+    this.pixelScale = pixelScale;
+    this.aimScale = aimScale;
     const shown = pixelScale > SHARP_FROM;
     if (shown !== this.sharpShown) {
       this.sharpShown = shown;
@@ -835,7 +854,15 @@ export class Landscape {
       if (!next) return;
       const c = this.chunks.get(next.id)!;
       try {
-        slot.worker.postMessage({ ...next, x: c.x, y: c.y, w: c.w, h: c.h, version: this.version });
+        slot.worker.postMessage({
+          ...next,
+          x: c.x,
+          y: c.y,
+          w: c.w,
+          h: c.h,
+          version: this.version,
+          keep: next.scale === 1 && this.detail.wanted && canCopy(),
+        });
       } catch (error) {
         // With no job out, no answer would come back to hand the chunk out again.
         this.crash(slot, `a paint job could not be handed out: ${String(error)}`, error);
@@ -867,6 +894,9 @@ export class Landscape {
       if (!this.flying(id, SHARP_SCALE)) return { id, scale: SHARP_SCALE };
     }
     for (const id of this.pending) if (!this.flying(id, 1)) return { id, scale: 1 };
+    // Last, pictures with no copy that are to be finer again: painted once more.
+    for (const [texture, id] of this.detail.repaints)
+      if (this.chunks.get(id)?.base === texture && !this.flying(id, 1)) return { id, scale: 1 };
     return null;
   }
   /**
@@ -932,6 +962,10 @@ export class Landscape {
       this.setStatus({ state: 'active' });
       this.changed = null;
       changed = true;
+    }
+    if (this.view && !this.contextLost) {
+      this.detail.step(this.view, this.pixelScale, this.lastFlush, this.aimScale);
+      if (this.detail.repaints.size) this.pump();
     }
     this.settleWaiters();
     return changed;
@@ -1104,6 +1138,9 @@ export class Landscape {
     if (!this.waiters.size) return;
     const gone = this.failed || this.root.destroyed;
     const progress = this.viewProgress();
+    // painted, but some of it still coarser than the screen reads: not yet
+    if (!gone && this.view && progress.done >= progress.total && !this.detail.settled(this.view))
+      progress.done = progress.total - 1;
     for (const waiter of [...this.waiters]) {
       const outcome = viewOutcome(progress, gone, waiter.timedOut);
       if (!outcome) continue;
