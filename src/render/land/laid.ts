@@ -56,6 +56,7 @@ const STONES: readonly LaidId[] = ['dark_boulders', 'carved_rock', 'dark_boulder
   DRY: readonly LaidId[] = ['desert_grass', 'thornbush', 'desert_grass', 'desert_grass_small'];
 /** Winter takes the warmth out of them. */
 const COLD = 0xd8d0c8,
+  COLD_STONE = 0xbcc8dc,
   /** and the sun bleaches the grass to straw */
   DRIED = 0xffe2ac;
 const spot = newSpot();
@@ -78,7 +79,9 @@ export function strewnOn(
   const k = y * w + x;
   if (climateAtIndex(map, k) !== Biome.Desert) return [];
   const t = map.terrain[k];
-  if (t === Terrain.Water || t === Terrain.Ice) return [];
+  // a mountain in it has turf and stones of its own
+  if (t === Terrain.Water || t === Terrain.Ice || t === Terrain.Mountain) return [];
+  if (map.biome[k] === Biome.Mountain) return [];
   let below = false,
     edge = false;
   for (let dy = -2; dy <= 2; dy++)
@@ -161,7 +164,16 @@ export class LaidPictures {
       for (let x = area.x - 2; x < area.x + area.w + 2; x++)
         if (x >= 0 && y >= 0 && x < map.w && y < map.h && free(y * map.w + x))
           for (const s of strewnOn(map, levels, x, y, step))
-            items.push({ ...s, tint: cold ? COLD : /grass|thorn/.test(s.id) ? DRIED : 0xffffff });
+            items.push({
+              ...s,
+              tint: cold
+                ? /dark|carved/.test(s.id)
+                  ? COLD_STONE
+                  : COLD
+                : /grass|thorn/.test(s.id)
+                  ? DRIED
+                  : 0xffffff,
+            });
     if (pools)
       for (let q = 0; q + POOL_SIZE <= pools.length; q += POOL_SIZE)
         if (pools[q + 7] === LAID_MARK)

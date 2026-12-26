@@ -2483,7 +2483,7 @@ export class WorldRenderer {
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
-    this.banks.setTint(props);
+    this.banks.setTint(props, snow);
     this.dressing.setTint(ground, props);
     this.snowy = snow > 0;
     if (this.snowy && !this.trackTurns) {

@@ -152,6 +152,9 @@ const FLICKER = 0.24;
 /** How bright the two are at deep night. */
 const GLOW = 0.95,
   POOL = 0.75;
+/** The desert's rocks, and what winter makes of their colour. */
+const SUNNY_ROCK = /^land_desert\/(crag_|dark_|carved_)/,
+  COLD_ROCK = 0xd0def4;
 /** What has a pool of shade in the grass (land/under.ts) in the place of a shadow of its own. */
 const POOLED = /^land_(plains\/lime|forest\/(oak|beech|birch|maple))/;
 const spritesOf = (p: Placed) =>
@@ -435,7 +438,7 @@ export class RiverBanks {
       : this.sprite(key, at, low || sunken ? ground : host.objects, scale);
     if (body) {
       body.zIndex = depthKey(piece.x, piece.y, 10);
-      body.tint = mixTint(own, host.tint());
+      body.tint = mixTint(this.coat(id, own), host.tint());
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
@@ -511,10 +514,16 @@ export class RiverBanks {
     };
   }
 
-  setTint(tint: number) {
+  /** Whether it is winter: the desert's rock loses its warmth with its sand (land/desert.ts). */
+  private cold = false;
+  private coat(id: string, own: number) {
+    return this.cold && SUNNY_ROCK.test(id) ? mixTint(own, COLD_ROCK) : own;
+  }
+  setTint(tint: number, snow = 0) {
+    this.cold = snow > 0;
     for (const list of this.tiles.values())
       for (const p of list) {
-        if (p.body) p.body.tint = mixTint(p.own, tint);
+        if (p.body) p.body.tint = mixTint(this.coat(p.id, p.own), tint);
         if (p.wheel) for (const s of p.wheel.parts) s.tint = tint;
       }
     this.floaters.setTint(tint);

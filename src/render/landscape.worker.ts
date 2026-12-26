@@ -438,6 +438,9 @@ self.onmessage = async (event: MessageEvent) => {
           slope > 0 &&
           relief.style.crags &&
           stony > 0 &&
+          // (the desert's steps are banks of sand, land/sandBank.ts)
+          dry < 0.5 &&
+          climateAtIndex(map, tileIndex) !== Biome.Desert &&
           waterWeight < 1 &&
           (relief.tiles?.[tileIndex] ?? 0) < TURF_TILL
         ) {
