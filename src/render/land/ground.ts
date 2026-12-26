@@ -175,6 +175,11 @@ const NODES = 6,
   MARGIN = 1.5;
 /** Tiles out that the land round a point is looked at. */
 const AROUND = 3;
+/** In `owner`: not yet asked for, and added to a ground whose rival claims are not yet looked at. */
+const UNASKED = 255,
+  SETTLED = 100;
+/** The lead of a claim from which no other ground shows. */
+const CLEAR = 0.16;
 /** Tiles from any land out on the water from which none of it can show. */
 const OUT = 1;
 /** Tiles out that a wood's crowns shade the ground. */
@@ -367,6 +372,9 @@ export class LandPainter {
     this.rows = Math.ceil((area.h + 2 * MARGIN) * NODES) + 2;
     this.laid.clear();
     this.last = null;
+    if (this.sure.length !== this.cols * this.rows)
+      this.sure = new Uint8Array(this.cols * this.rows);
+    this.sure.fill(255);
     this.survey();
     this.stroke(area, picture, lift, shows);
   }
@@ -407,6 +415,7 @@ export class LandPainter {
     if (this.light.length !== n) {
       this.light = new Float32Array(n);
       this.owner = new Uint8Array(n);
+      this.claimed = new Uint8Array(n);
       this.spots = Array.from({ length: n }, () => ({
         ...{
           seed: 0,
@@ -534,8 +543,7 @@ export class LandPainter {
         s.oasis = toOasis(oases, x, y);
         s.high = read(high, x, y);
         // the land around, read where the borders' wander leads to, so it follows the painted border
-        const located = surfaceLocation(map, x, y) as [number, number],
-          [bx, by] = located;
+        const [bx, by] = surfaceLocation(map, x, y);
         for (let q = 0; q < KINDS.length; q++)
           s[KINDS[q]] = shares[q] ? read(shares[q]!, bx, by) : 0;
         s.grass += s.glade;
@@ -543,7 +551,8 @@ export class LandPainter {
         // of the trees where they stand, not of the border's wander
         s.crown = crowns ? read(crowns, x, y) : 0;
         const tile = (Math.round(y) - ty0) * tw + Math.round(x) - tx0;
-        this.owner[k] = same[tile] ? labels[tile] : this.ownerAt(x, y, located);
+        this.owner[k] = same[tile] ? labels[tile] + SETTLED : UNASKED;
+        this.claimed[k] = UNASKED;
         if (!parts) continue;
         let best = -Infinity,
           to = -1;
@@ -560,7 +569,7 @@ export class LandPainter {
             to = m;
           }
         }
-        if (to >= 0 && this.claims.has(this.owner[k])) this.owner[k] = to;
+        this.claimed[k] = to < 0 ? UNASKED : to;
       }
     this.tread();
     // lit from the left and a little from above: a slope that climbs to the right faces the light
@@ -606,11 +615,26 @@ export class LandPainter {
         }
   }
 
+  /** per lattice point: whose claim to it is the strongest, where countries meet */
+  private claimed = new Uint8Array(0);
+  /** The ground of lattice point `k`, worked out when a stroke or a blade first asks for it. */
+  private ownerOf(k: number) {
+    let m = this.owner[k];
+    if (m < SETTLED) return m;
+    if (m === UNASKED) {
+      const s = this.spots[k];
+      m = this.ownerAt(s.wx - this.map.originX, s.wy - this.map.originY);
+    } else m -= SETTLED;
+    const to = this.claimed[k];
+    if (to !== UNASKED && this.claims.has(m)) m = to;
+    return (this.owner[k] = m);
+  }
+
   /** The ground at map point (x, y): on a river's tile that of its bank, between stones the turf. */
-  private ownerAt(x: number, y: number, at: readonly [number, number]) {
+  private ownerAt(x: number, y: number) {
     const { map } = this;
     if (x < -0.5 || y < -0.5 || x >= map.w - 0.5 || y >= map.h - 0.5) return Material.Water;
-    const m = surfaceMaterial(map, x, y, at),
+    const m = surfaceMaterial(map, x, y),
       tile = Math.round(y) * map.w + Math.round(x),
       level = this.levels?.[tile] ?? 0;
     if (m === Material.Water)
@@ -743,7 +767,7 @@ export class LandPainter {
     if (this.first < 0) this.contest();
     this.layers(sheet, this.first, wx, wy, out);
     this.sandy = SANDY.has(this.first) ? 1 : 0;
-    if (this.lead > 0.16 || this.second < 0) return;
+    if (this.lead > CLEAR || this.second < 0) return;
     // the two mesh along the same tongues as the layers; the first has at least half
     const t = this.lead + this.fray * 0.3,
       other = 1 - unit(t * 6 + 0.5);
@@ -762,8 +786,34 @@ export class LandPainter {
   /** How much of the ground last coloured is sand, 0 to 1. */
   sandy = 0;
 
+  /** per lattice point: the material that has all the cell from there on, 254 where it is contested, 255 not yet asked */
+  private sure = new Uint8Array(0);
+  private surely(k: number) {
+    const at = [k, k + 1, k + this.cols, k + this.cols + 1];
+    let most = -Infinity,
+      own = 254;
+    for (const [m, plane] of this.claims)
+      if (plane[k] > most) {
+        most = plane[k];
+        own = m;
+      }
+    const lead = this.claims.get(own)!;
+    for (const [m, plane] of this.claims)
+      if (m !== own && at.some((n) => lead[n] - plane[n] <= CLEAR + 1e-4)) return 254;
+    return own;
+  }
+
   /** Finds the two strongest claims to the point. */
   private contest() {
+    // away from a border one claim leads at every corner of the cell, and so all over it
+    let own = this.sure[this.k];
+    if (own === 255) own = this.sure[this.k] = this.surely(this.k);
+    if (own < 254) {
+      this.first = own;
+      this.second = -1;
+      this.lead = 1;
+      return;
+    }
     let a = -Infinity,
       b = -Infinity;
     this.second = -1;
@@ -926,7 +976,7 @@ export class LandPainter {
   /** The layer on top at map point (x, y), or none where the ground is not laid here. */
   private top(x: number, y: number) {
     const k = this.node(x + this.map.originX, y + this.map.originY),
-      m = this.owner[k];
+      m = this.ownerOf(k);
     return this.lands.has(m) ? this.layerAt(this.laidOf(m), k, 0.5) : null;
   }
   /** How thick the blades that bend stand at map point (x, y), 0 to 1. */
@@ -982,9 +1032,9 @@ export class LandPainter {
               wx + (hash2(i, j, seed + 3) - 0.5) * STRAY,
               wy + (hash2(i, j, seed + 4) - 0.5) * STRAY,
             ),
-            m = this.owner[k];
+            m = this.ownerOf(k);
           // the foot itself has to stand on land
-          if (!this.lands.has(m) || !this.lands.has(this.owner[this.node(wx, wy)])) continue;
+          if (!this.lands.has(m) || !this.lands.has(this.ownerOf(this.node(wx, wy)))) continue;
           const layer = this.layerAt(this.laidOf(m), k, hash2(i, j, seed + 5)),
             uses = find ? layer.finds : layer.body;
           if (!uses) continue;
@@ -1018,7 +1068,7 @@ export class LandPainter {
           typeof span === 'number'
             ? span
             : span[0] + (Math.round(hash2(i, j, seed + 6) * 3) / 3) * (span[1] - span[0]),
-        stamp = stampsOf(use.shape, size, scale)[Math.floor(hash2(i, j, seed + 7) * VARIANTS)];
+        stamp = this.stamps(use, size, scale)[Math.floor(hash2(i, j, seed + 7) * VARIANTS)];
       this.lay(
         stamp,
         Math.round((s.X - shiftX - left) * scale),
@@ -1039,6 +1089,17 @@ export class LandPainter {
     use: StrokeUse;
     z: number;
   }[] = [];
+
+  /** The pictures of a stroke, by the stroke itself and its size: a name made up for each one laid took longer. */
+  private readonly known = new Map<StrokeUse, Map<number, ReturnType<typeof stampsOf>>>();
+  private stamps(use: StrokeUse, size: number, scale: number) {
+    let sizes = this.known.get(use);
+    if (!sizes) this.known.set(use, (sizes = new Map()));
+    const key = size * 64 + scale * 1e6;
+    let list = sizes.get(key);
+    if (!list) sizes.set(key, (list = stampsOf(use.shape, size, scale)));
+    return list;
+  }
 
   /** The stroke of `uses` that draw `r` (0 to 1) falls to at this spot, or none. */
   private choose(uses: readonly StrokeUse[], s: Spot, r: number) {

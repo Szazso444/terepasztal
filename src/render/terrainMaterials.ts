@@ -13,9 +13,15 @@ import { isLand, isStill, shoreOf } from './water/shore';
 
 /** Each sheet's wild sheet of the same scale (`shareWildSheet`); none until it has loaded. */
 const wildSheets = new WeakMap<Uint8ClampedArray, Uint8ClampedArray>();
+/** The sheet sampled last, the wild one beside it, and the texels a cell of each is wide. */
+let lastSamples: Uint8ClampedArray | null = null,
+  lastWild: Uint8ClampedArray | undefined,
+  plainSize = 0,
+  wildSize = 0;
 /** The wild sheet to read wherever the painter reads `sheet`. */
 export function shareWildSheet(sheet: Uint8ClampedArray, wild: Uint8ClampedArray) {
   wildSheets.set(sheet, wild);
+  lastSamples = null;
 }
 /** Whether the wild sheet reached the painter. */
 export const hasWildSheet = (sheet: Uint8ClampedArray) => wildSheets.has(sheet);
@@ -161,6 +167,12 @@ function calmAt(calm: Float32Array, map: LandscapeMap, x: number, y: number) {
   );
 }
 
+/** 1 where the tile at (x, y), or the map's edge tile nearest to it, is of water (its material is water then, and only then), else 0. */
+function isWet({ w, h, terrain }: LandscapeMap, x: number, y: number) {
+  const k = (y < 0 ? 0 : y >= h ? h - 1 : y) * w + (x < 0 ? 0 : x >= w ? w - 1 : x);
+  return terrain[k] === Terrain.Water ? 1 : 0;
+}
+
 /**
  * How much of a coast map point (x, y) is, 0 on land two tiles from water to 1 at the water's own
  * edge and in it: the water of the four tiles round the point, interpolated between their centres
@@ -173,10 +185,12 @@ function shoreShare(map: LandscapeMap, x: number, y: number) {
     iy = Math.floor(y),
     u = x - ix,
     v = y - iy,
-    w = (tx: number, ty: number) => (materialAt(map, tx, ty) === Material.Water ? 1 : 0),
-    g =
-      (w(ix, iy) * (1 - u) + w(ix + 1, iy) * u) * (1 - v) +
-      (w(ix, iy + 1) * (1 - u) + w(ix + 1, iy + 1) * u) * v;
+    a = isWet(map, ix, iy),
+    b = isWet(map, ix + 1, iy),
+    c = isWet(map, ix, iy + 1),
+    d = isWet(map, ix + 1, iy + 1);
+  if (a === b && b === c && c === d) return a;
+  const g = (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
   return smooth(g * 2);
 }
 
@@ -346,18 +360,27 @@ const swell = [0, 0],
 export function surfaceLocation(map: LandscapeMap, x: number, y: number) {
   const wx = x + map.originX,
     wy = y + map.originY;
+  const i = Math.round(x),
+    j = Math.round(y),
+    e = Math.round(x + 0.4),
+    w = Math.round(x - 0.4),
+    s = Math.round(y + 0.4),
+    n = Math.round(y - 0.4);
+  // water on the point's tile or on one that lies within 0.4 of it
   const coastal =
-    materialAt(map, x, y) === 5 ||
-    materialAt(map, x + 0.4, y) === 5 ||
-    materialAt(map, x - 0.4, y) === 5 ||
-    materialAt(map, x, y + 0.4) === 5 ||
-    materialAt(map, x, y - 0.4) === 5;
+    isWet(map, i, j) ||
+    (e !== i && isWet(map, e, j)) ||
+    (w !== i && isWet(map, w, j)) ||
+    (s !== j && isWet(map, i, s)) ||
+    (n !== j && isWet(map, i, n));
   const width = coastal ? 0.22 : 0.29;
   const q = (surfaceNoise(wx * 10, wy * 10, 65) - 0.5) * (coastal ? 0.11 : 0.22);
   // the borders' slow wander, less beside water and none beside a river, a glacier or stone
-  borderWander(wx, wy, swell);
   const calm = calmOf(map),
-    free = (1 - (1 - COAST_WANDER) * shoreShare(map, x, y)) * (calm ? calmAt(calm, map, x, y) : 1);
+    held = calm ? calmAt(calm, map, x, y) : 1,
+    free = held > 0 ? (1 - (1 - COAST_WANDER) * shoreShare(map, x, y)) * held : 0;
+  if (free > 0) borderWander(wx, wy, swell);
+  else swell[0] = swell[1] = 0;
   // and, away from water and stone, the wide drift that bends a long straight border
   openDrift(map, x, y, drift);
   return [
@@ -392,15 +415,7 @@ const BEACH_SLOT = 5;
  * point goes on. `sink` moves the still water's line that many tiles out from the shore, so what
  * the bottom is painted with shows under the water's drawing.
  */
-export function surfaceBlend(
-  map: LandscapeMap,
-  x: number,
-  y: number,
-  out: number[],
-  sink = 0,
-  /** where `surfaceLocation` puts the point, if that is known already */
-  at0?: readonly [number, number],
-) {
+export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: number[], sink = 0) {
   const shore = shoreOf(map);
   // beside a river's mouth the water keeps its line: the river's own picture runs into it there
   const out0 = sink && shore.any ? sink * (1 - smooth(shore.river(x, y) * 3)) : 0,
@@ -418,7 +433,7 @@ export function surfaceBlend(
     }
     return;
   }
-  const [u, v] = at0 ?? surfaceLocation(map, x, y),
+  const [u, v] = surfaceLocation(map, x, y),
     ix = Math.floor(u),
     iy = Math.floor(v);
   const fx = smooth((u - ix - SEAM) / SEAM_WIDTH),
@@ -443,10 +458,13 @@ export function surfaceBlend(
   // the beach's inland border is ragged as the ground's own borders are
   const wx = x + map.originX,
     wy = y + map.originY,
-    fray =
-      (surfaceNoise(wx * 2.7, wy * 2.7, 1401) - 0.5) * 0.3 +
-      (surfaceNoise(wx * 9, wy * 9, 1409) - 0.5) * 0.16;
-  let beach = shore.beach(x, y, fray),
+    // (at most 0.23 of a tile: where that brings none of it here nothing has to be worked out)
+    near = shore.beach(x, y, 0.231) > 0,
+    fray = near
+      ? (surfaceNoise(wx * 2.7, wy * 2.7, 1401) - 0.5) * 0.3 +
+        (surfaceNoise(wx * 9, wy * 9, 1409) - 0.5) * 0.16
+      : 0;
+  let beach = near ? shore.beach(x, y, fray) : 0,
     rivers = 0;
   const { kind, sand } = shore,
     own = at(Math.round(x), Math.round(y)),
@@ -496,13 +514,8 @@ export function surfaceBlend(
   }
 }
 /** The material that has the most of map point (x, y); a river's tile is water, bank and all. */
-export function surfaceMaterial(
-  map: LandscapeMap,
-  x: number,
-  y: number,
-  at?: readonly [number, number],
-) {
-  surfaceBlend(map, x, y, blendAt, 0, at);
+export function surfaceMaterial(map: LandscapeMap, x: number, y: number) {
+  surfaceBlend(map, x, y, blendAt);
   let best = 0;
   for (let m = 1; m < SLOTS; m++)
     if (blendAt[SLOT_WEIGHT + m] > blendAt[SLOT_WEIGHT + best]) best = m;
@@ -796,6 +809,11 @@ function broadOf(sheet: Uint8ClampedArray, cell: number, size: number) {
 }
 const broad = [0, 0, 0];
 
+/** The point last sampled, and how its patch is bent there. */
+let bentX = NaN,
+  bentY = NaN,
+  bendU = 0,
+  bendV = 0;
 /** The painted picture of `material` at world point (x, y), in `out`. */
 export function sampleSurface(
   samples: Uint8ClampedArray,
@@ -806,17 +824,30 @@ export function sampleSurface(
 ) {
   if (material === Material.Mesa) material = Material.Desert;
   const wild = material >= FIRST_WILD;
-  if (wild && !wildSheets.has(samples)) {
+  if (samples !== lastSamples) {
+    lastSamples = samples;
+    lastWild = wildSheets.get(samples);
+    plainSize = Math.round(Math.sqrt(samples.length / 40));
+    wildSize = lastWild ? Math.round(Math.sqrt(lastWild.length / (4 * WILD_CELLS))) : 0;
+  }
+  if (wild && !lastWild) {
     sampleSurface(samples, WILD_FALLBACK[material - FIRST_WILD], x, y, out);
     return;
   }
-  const sheet = wild ? wildSheets.get(samples)! : samples;
-  const size = Math.round(Math.sqrt(sheet.length / (4 * (wild ? WILD_CELLS : 10))));
+  const sheet = wild ? lastWild! : samples;
+  const size = wild ? wildSize : plainSize;
   const rock = wild || material === 7 || material === 9;
   const grid = rock ? 0.9 : 0.72,
     rate = rock ? 0.23 : SURFACE_RATE;
-  const sx = x * grid + (surfaceNoise(x * 1.3, y * 1.3, 41) - 0.5) * 0.3,
-    sy = y * grid + (surfaceNoise(x * 1.3, y * 1.3, 43) - 0.5) * 0.3,
+  // the grounds that lie over each other at a point ask for the same bend
+  if (x !== bentX || y !== bentY) {
+    bentX = x;
+    bentY = y;
+    bendU = (surfaceNoise(x * 1.3, y * 1.3, 41) - 0.5) * 0.3;
+    bendV = (surfaceNoise(x * 1.3, y * 1.3, 43) - 0.5) * 0.3;
+  }
+  const sx = x * grid + bendU,
+    sy = y * grid + bendV,
     ix = Math.floor(sx),
     iy = Math.floor(sy),
     u = smooth((sx - ix - 0.5) / PATCH_SEAM + 0.5),
