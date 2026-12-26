@@ -44,6 +44,9 @@ export function overpassAhead(
     (x, y) => builder.bridgeAt(x, y)?.deck,
     planOverpasses(map, near, builder.overpassGround()),
   );
-  for (const [k, bed] of beds) if (bed.raised) out.set(k, bed);
+  // guideway that stands off the ground today and is not laid anew is there to see already
+  const today = builder.overpasses().raised,
+    anew = new Set(laid.map((p) => near.key(p.x, p.y)));
+  for (const [k, bed] of beds) if (bed.raised && (anew.has(k) || !today.has(k))) out.set(k, bed);
   return out;
 }
