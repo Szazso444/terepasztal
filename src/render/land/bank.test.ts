@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
 import { buildRelief, reliefHeight } from '../terrainRelief';
-import { bankAt, lightBank, lightSnow, type Bank } from './bank';
+import { bankAt, bankShade, earthAt, lightBank, lightSnow, noBank, type Bank } from './bank';
 
 /** Level ground with a plateau one level up in the middle of it. */
 function plateau() {
@@ -12,7 +12,7 @@ function plateau() {
 }
 const { map, relief } = plateau();
 const at = (x: number, y: number) => {
-  const out: Bank = { on: 0, face: 0, crest: 0, foot: 0 };
+  const out: Bank = noBank();
   bankAt(map, relief, (p, q) => reliefHeight(map, relief, p, q), x, y, 0, out);
   return out;
 };
@@ -56,8 +56,8 @@ describe('the light of a one-level bank', () => {
       return (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 137.1;
     };
     for (const sand of [0, 1]) {
-      const turned = lit({ on: 1, face: -1, crest: 0, foot: 0 }, sand),
-        crest = lit({ on: 0, face: 0, crest: 1, foot: 0 }, sand);
+      const turned = lit({ ...noBank(), on: 1, face: -1, crest: 0, foot: 0 }, sand),
+        crest = lit({ ...noBank(), on: 0, face: 0, crest: 1, foot: 0 }, sand);
       expect(turned).toBeLessThan(0.88);
       expect(turned).toBeGreaterThan(0.66);
       expect(crest).toBeGreaterThan(1.08);
@@ -106,8 +106,62 @@ describe('the light of a one-level bank', () => {
 
   it('shows under snow too, blue and not grey', () => {
     const c = [214, 220, 228];
-    lightSnow(c, { on: 1, face: -1, crest: 0, foot: 0 }, 1);
+    lightSnow(c, { ...noBank(), on: 1, face: -1, crest: 0, foot: 0 }, 1);
     expect(c[0]).toBeLessThan(214 * 0.85);
     expect(c[2]).toBeGreaterThan(c[0] + 25);
+  });
+
+  it("leaves at least three fifths of the ground's light, however many shades meet", () => {
+    let before = 0;
+    for (let share = 0; share <= 1; share += 0.01) {
+      const left = bankShade(share);
+      expect(left).toBeGreaterThan(0.6);
+      expect(left).toBeLessThanOrEqual(1);
+      // and a darker shade stays darker
+      expect(left).toBeGreaterThanOrEqual(before);
+      before = left;
+    }
+  });
+
+  it('shows earth as one face and never as bars', () => {
+    const face = (up: number, tall = 1, near = 0.7): Bank => ({
+      ...noBank(),
+      ...{ on: 1, near, up, tall },
+    });
+    let seen = 0,
+      narrow = 0,
+      runs = 0;
+    for (let y = 0; y < 60; y++)
+      for (let x = 0, run = 0; x < 2400; x++) {
+        const open = earthAt(face(0.44), 1, x, y * 60) > 0.5;
+        if (open) {
+          seen++;
+          run++;
+        } else if (run) {
+          runs++;
+          if (run < 5) narrow++;
+          run = 0;
+        }
+      }
+    expect(runs).toBeGreaterThan(20);
+    expect(narrow / runs).toBeLessThan(0.1);
+    // now and then only
+    expect(seen / 144000).toBeLessThan(0.3);
+    // turf over its top and at its foot; none on a low bank, or one that is not seen
+    for (let x = 0; x < 2400; x++) {
+      for (const up of [0.02, 0.92]) expect(earthAt(face(up), 1, x, 0)).toBe(0);
+      expect(earthAt(face(0.44, 0.5), 1, x, 0)).toBe(0);
+      expect(earthAt(face(0.44, 1, -0.7), 1, x, 0)).toBe(0);
+    }
+  });
+
+  it('gives a bank in snow a white edge above and a blue face', () => {
+    const lip = [214, 220, 228],
+      side = [214, 220, 228];
+    lightSnow(lip, { ...noBank(), crest: 1 }, 1);
+    lightSnow(side, { ...noBank(), on: 1, face: 1 }, 1);
+    expect(lip[0]).toBeGreaterThan(235);
+    expect(side[0]).toBeLessThan(195);
+    expect(side[2]).toBeGreaterThan(side[0] + 20);
   });
 });
