@@ -158,7 +158,7 @@ import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
 import { tieOffsets, type Footprint } from './depthTies';
 import { Slices } from './slices';
-import { beamDepth } from './beamDepth';
+import { lineDepth, ON_LINE, PARAPET_LAYER } from './lineDepth';
 import { keepOrderIncrementally } from './incrementalSort';
 import { underTube } from '../art/tubeArt';
 import {
@@ -818,6 +818,11 @@ export class WorldRenderer {
       bare: (x, y) => !inBounds(map, x, y) || !this.trackSprites.has(idx(map, x, y)),
     });
     if (typeof document !== 'undefined') this.portals.art = canvasPortalArt(atlas);
+    this.slices.lines = {
+      stands: (x, y) => inBounds(map, x, y) && this.standing.has(idx(map, x, y)),
+      fenced: (x, y) =>
+        inBounds(map, x, y) && !!this.texturedParts.get(idx(map, x, y))?.near.children.length,
+    };
     // the cars, and what follows them, find the portals by the layer they stand in
     layerPortals.set(this.objects, this.portals);
     const inside = (x: number, y: number) => this.portals.inside(x, y);
@@ -2764,6 +2769,15 @@ export class WorldRenderer {
     }
   }
   private texturedParts = new Map<number, BridgeParts & { key: string }>();
+  /**
+   * Tiles whose line stands over the ground: a guideway, a bridge high over what is under it, and the
+   * ramps up to one. All of it is drawn among the things that stand, at `lineDepth`, so what is
+   * behind it is hidden by it; any other line lies on the ground, under them all.
+   */
+  private standing = new Set<number>();
+  /** The bridge tiles of those, and the ramps. */
+  private highDecks = new Set<number>();
+  private highRamps = new Set<number>();
   /** Tiles behind a raised deck, on which nothing that grows is drawn (`setRaisedDecks`). */
   private behindDecks = new Set<number>();
   /** The top of each raised deck in world px up, by tile: what the pointer and ghosts stand on. */
@@ -2859,6 +2873,9 @@ export class WorldRenderer {
       const parts = this.bridgeParts(site, j, faces.get(k)!, surfaces!);
       this.texturedParts.set(k, { key, ...parts });
     }
+    this.highDecks = new Set();
+    for (const site of sites) if (this.standsHigh(site)) this.markHigh(site);
+    this.restand();
     for (const [k, old] of this.texturedParts)
       if (!keep.has(k)) {
         this.destroyBridgeTile(old);
@@ -2976,12 +2993,18 @@ export class WorldRenderer {
         bridgePlan(site, joins, site.water || this.overValley(site), faces),
         surfaces,
       );
-    parts.under.zIndex = site.x + site.y;
-    parts.near.zIndex = depthKey(site.x, site.y, 35);
-    this.piers.addChild(parts.under);
+    const high = this.standsHigh(site),
+      line = lineDepth(site.x, site.y);
+    parts.under.zIndex = high ? line + ON_LINE.walls : site.x + site.y;
+    parts.near.zIndex = depthKey(site.x, site.y, PARAPET_LAYER);
+    (high ? this.objects : this.piers).addChild(parts.under);
     for (const { part, ahead, over } of parts.approaches) {
-      part.zIndex = site.x + site.y + ahead;
-      (over ? this.plankings : this.piers).addChild(part);
+      const tile = Math.floor(ahead);
+      // among the standing things it sorts within the tile it lies on, under the track there
+      part.zIndex = high
+        ? line + tile * 100 + (over ? ON_LINE.boards : ON_LINE.walls) + (ahead - tile) * 0.1
+        : site.x + site.y + ahead;
+      (high ? this.objects : over ? this.plankings : this.piers).addChild(part);
     }
     if (parts.shadow) {
       // under every tile's piers
@@ -2994,10 +3017,41 @@ export class WorldRenderer {
     this.objects.addChild(parts.near);
     if (parts.planking) {
       // nearer tiles later: a rail stands up over the boards of the tile behind it
-      parts.planking.zIndex = site.x + site.y;
-      this.plankings.addChild(parts.planking);
+      parts.planking.zIndex = high ? line + ON_LINE.boards : site.x + site.y;
+      (high ? this.objects : this.plankings).addChild(parts.planking);
     }
     return parts;
+  }
+  /** Whether a bridge tile's deck is high over what is under it: raised, or over a valley. */
+  private standsHigh(site: BridgeSite & { water: boolean }) {
+    return (
+      !!site.raised ||
+      (!site.water && site.deck[site.deck.length >> 1] - this.bridgeGround(site.x, site.y) > 10)
+    );
+  }
+  /** A bridge tile that stands high, with the line beside its ends, which its walls run on under. */
+  private markHigh({ x, y, axis }: BridgeSite) {
+    const { w, h } = this.map;
+    this.highDecks.add(idx(this.map, x, y));
+    for (const d of DIRS) {
+      const tx = x + DIR_DX[d],
+        ty = y + DIR_DY[d];
+      if (axis !== null && (axis === 1 ? DIR_DX[d] : DIR_DY[d]) === 0) continue;
+      if (tx >= 0 && ty >= 0 && tx < w && ty < h) this.highDecks.add(idx(this.map, tx, ty));
+    }
+  }
+  /** Work out again which lines stand, and draw the track of those that changed where it belongs. */
+  private restand() {
+    const was = this.standing,
+      now = new Set([...this.highDecks, ...this.highRamps]);
+    for (const [i, frame] of this.trackFrames) if (STANDING_TRACK.test(frame)) now.add(i);
+    this.standing = now;
+    for (const set of [was, now])
+      for (const i of set)
+        if (was.has(i) !== now.has(i)) {
+          const s = this.trackSprites.get(i);
+          if (s) this.layTrack(s, i % this.map.w, Math.floor(i / this.map.w));
+        }
   }
   /** A stone span with the ground far enough under its deck for an arch. */
   private overValley(site: BridgeSite) {
@@ -3410,10 +3464,6 @@ export class WorldRenderer {
     }
   }
 
-  /** Where the track piece on tile `i` is drawn: with what stands when it is a guideway's beam. */
-  private trackLayer(i: number) {
-    return STANDING_TRACK.test(this.trackFrames.get(i) ?? '') ? this.objects : this.track;
-  }
   setTrack(x: number, y: number, frame: string | null) {
     const i = idx(this.map, x, y);
     if (this.trackFrames.get(i) !== (frame ?? undefined)) this.lineVersion++;
@@ -3422,6 +3472,10 @@ export class WorldRenderer {
       STANDING_TRACK.test(this.trackFrames.get(i) ?? '') || STANDING_TRACK.test(frame ?? '');
     if (frame) this.trackFrames.set(i, frame);
     else this.trackFrames.delete(i);
+    if (beam)
+      if (STANDING_TRACK.test(frame ?? '') || this.highDecks.has(i) || this.highRamps.has(i))
+        this.standing.add(i);
+      else this.standing.delete(i);
     this.refreshSummit(x, y);
     this.standTube(x, y);
     if (!frame) {
@@ -3448,22 +3502,27 @@ export class WorldRenderer {
       this.trackSprites.set(i, s);
     } else s.texture = texture;
     s.anchor.set(f.anchorX, f.anchorY);
-    // a guideway beam stands among the standing things; any other piece lies under them all
-    const layer = this.trackLayer(i);
-    if (s.parent !== layer) {
-      layer.addChild(s);
-      this.trackMeshes.get(i)?.destroy();
-      this.trackMeshes.delete(i);
-    }
-    s.zIndex = layer === this.objects ? beamDepth(x, y) : x + y;
-    setOwnTint(s, this.trackColour(i));
-    this.placeTrackSprite(s, x, y);
+    this.layTrack(s, x, y);
     this.showProps(i);
     this.refreshScatter(x, y, 0);
     this.wheat.near(x, y);
     this.trackUnderRoad(x, y);
     this.portals.touch(x, y);
     if (beam) this.beamChanged(x, y);
+  }
+  /** Put the track piece `s` of tile (x, y) where its line is drawn: high up, or on the ground. */
+  private layTrack(s: Sprite, x: number, y: number) {
+    const i = idx(this.map, x, y),
+      high = this.standing.has(i),
+      layer = high ? this.objects : this.track;
+    if (s.parent !== layer) {
+      layer.addChild(s);
+      this.trackMeshes.get(i)?.destroy();
+      this.trackMeshes.delete(i);
+    }
+    s.zIndex = high ? lineDepth(x, y) + ON_LINE.track : x + y;
+    setOwnTint(s, this.trackColour(i));
+    this.placeTrackSprite(s, x, y);
   }
   /**
    * The rails a depot on `tiles` shows on its floor (`shedRails`), in the track layer under its
@@ -3597,12 +3656,24 @@ export class WorldRenderer {
     if (!s) {
       s = new Sprite(f.texture);
       s.cullable = true;
-      this.crossings.addChild(s);
       this.decks.set(i, s);
     } else s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);
-    s.tint = this.trackColour(i);
-    this.seat(s, x, y, this.deckMeshes, this.crossings);
+    this.layCrossing(s, x, y);
+  }
+  /** Put the crossing deck `s` of tile (x, y) over the track there, high up or on the ground. */
+  private layCrossing(s: Sprite, x: number, y: number) {
+    const i = idx(this.map, x, y),
+      high = this.standing.has(i),
+      layer = high ? this.objects : this.crossings;
+    if (s.parent !== layer) {
+      layer.addChild(s);
+      this.deckMeshes.get(i)?.destroy();
+      this.deckMeshes.delete(i);
+    }
+    s.zIndex = high ? lineDepth(x, y) + ON_LINE.crossing : 0;
+    setOwnTint(s, this.trackColour(i));
+    this.seat(s, x, y, this.deckMeshes, layer);
   }
   /**
    * New rail profile after a track or bridge change. Tiles whose bed changed repaint their ground
@@ -3624,9 +3695,12 @@ export class WorldRenderer {
       this.moveCoast(x, y);
       // the relief carves a cut under its rail; an ordinary bed leaves the sheet as it is
       if (this.underground.isCut(x, y)) this.sheetMoves++;
+      if (bed && this.onHighRamp(x, y)) this.highRamps.add(k);
+      else this.highRamps.delete(k);
       const s = this.trackSprites.get(k);
       if (s) this.placeTrackSprite(s, x, y);
     }
+    if (changed.length) this.restand();
     return changed.length;
   }
   /** World pixels one level rises. */
@@ -3676,7 +3750,7 @@ export class WorldRenderer {
     this.seat(s, x, y, this.trackMeshes, s.parent ?? this.track);
     this.seatTube(x, y);
     const deck = this.decks.get(idx(this.map, x, y));
-    if (deck) this.seat(deck, x, y, this.deckMeshes, this.crossings);
+    if (deck) this.layCrossing(deck, x, y);
   }
   /**
    * Seat picture `s` of tile (x, y) on the rail profile: standing at the rail's height where the
@@ -3707,7 +3781,7 @@ export class WorldRenderer {
       mesh.texture = s.texture;
     }
     mesh.zIndex = s.zIndex;
-    setOwnTint(mesh, meshes === this.trackMeshes ? this.trackColour(i) : s.tint);
+    setOwnTint(mesh, this.trackColour(i));
     mesh.position.set(p.x, p.y);
     mesh.renderable = !this.railUnder(i);
     s.renderable = false;

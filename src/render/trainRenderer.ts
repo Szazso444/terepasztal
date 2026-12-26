@@ -711,7 +711,7 @@ export class TrainRenderer {
   /** The strips of a body `L` long at (x, y); a pod is drawn whole, within its tube. */
   private stripsOf(x: number, y: number, angle: number, L: number) {
     if (!this.slices || this.onTube) return null;
-    return bodyStrips(x, y, angle, L, depthKey(x, y, 15), this.onGuideway);
+    return bodyStrips(x, y, angle, L, depthKey(x, y, 15), this.slices.lines);
   }
   /** The depth of the body being drawn, itself at `own`, `along` tiles ahead of its middle. */
   private depthOn(own: number, along: number, reach = 0.02) {

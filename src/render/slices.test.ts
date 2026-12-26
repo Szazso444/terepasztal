@@ -3,7 +3,7 @@ import { Container, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import type { FrameInfo } from '../engine/atlas';
 import { depthKey, HALF_W } from '../engine/iso';
 import { bodyStrips, depthOn, shareOfStrip, Slices, stripsOf } from './slices';
-import { beamDepth } from './beamDepth';
+import { lineDepth } from './lineDepth';
 import { SwingSprite } from './swingSprite';
 
 const foot = (x: number, y: number, w: number, h: number) => ({
@@ -19,6 +19,9 @@ const picture = (w: number, h = 80) =>
     frame: new Rectangle(40, 60, w * 2, h * 2),
     orig: new Rectangle(0, 0, w, h),
   });
+
+const GROUND = { stands: () => false, fenced: () => false },
+  BEAM = { stands: () => true, fenced: () => false };
 
 /** A building's picture on `w` x `h` tiles with its front tile at (fx, fy), anchored at its middle. */
 function building(fx: number, fy: number, w: number, h: number, wide: number) {
@@ -171,7 +174,7 @@ describe('the strips a vehicle is drawn in', () => {
             y = along ? 20 : 20 + k / 10,
             own = depthKey(x, y, 15);
           for (const guideway of [false, true]) {
-            const strips = bodyStrips(x, y, angle, L, own, guideway) ?? [
+            const strips = bodyStrips(x, y, angle, L, own, guideway ? BEAM : GROUND) ?? [
               { from: -Infinity, to: Infinity, under: 0, along: 0, half: L / 2 },
             ];
             yield { x, y, along, angle, L, own, guideway, strips };
@@ -222,7 +225,7 @@ describe('the strips a vehicle is drawn in', () => {
         for (let d = s.along - s.half + 0.01; d < s.along + s.half; d += 0.05) {
           const px = Math.round(x + d * Math.cos(angle)),
             py = Math.round(y + d * Math.sin(angle));
-          expect(z).toBeGreaterThan(beamDepth(px, py) + 1);
+          expect(z).toBeGreaterThan(lineDepth(px, py) + 1);
           // and under all that stands before the line: a tree there is at 10 or more
           expect(z).toBeLessThan(depthKey(px + 1, py + 1, 0));
         }
@@ -232,7 +235,7 @@ describe('the strips a vehicle is drawn in', () => {
 
   it('give what stands on the roof the depth of the part it stands on', () => {
     const own = depthKey(20, 20, 15),
-      strips = bodyStrips(20, 20, 0, 3.93, own, false)!;
+      strips = bodyStrips(20, 20, 0, 3.93, own, GROUND)!;
     for (const s of strips) expect(depthOn(strips, own, s.along, 0)).toBeCloseTo(own - s.under);
     // over two parts, the nearer one's
     const [a, b] = strips;
@@ -255,7 +258,7 @@ describe('the strips a vehicle is drawn in', () => {
       s.position.set(9, 640);
       s.zIndex = own;
       s.tint = 0x778899;
-      const strips = bodyStrips(20, 20, 0, 3.93, own, false);
+      const strips = bodyStrips(20, 20, 0, 3.93, own, GROUND);
       slices.carry(s, 9, strips);
       slices.follow();
       const parts = slices.of(s) as SwingSprite[],

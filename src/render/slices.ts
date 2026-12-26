@@ -6,7 +6,7 @@
  */
 import { Rectangle, Sprite, Texture, type Container } from 'pixi.js';
 import { HALF_W } from '../engine/iso';
-import { rideBeam } from './beamDepth';
+import { seatOnLine, type Lines } from './lineDepth';
 import { stoodInFor } from './chunkCull';
 import type { Footprint } from './depthTies';
 import { SwingSprite } from './swingSprite';
@@ -64,7 +64,8 @@ const PIECE = 0.8,
 
 /**
  * The strips of a body `L` tiles long whose middle is at (x, y), heading `angle`, and which sorts at
- * `own` by itself; null when it is drawn whole. On a guideway each lies over the beam under it.
+ * `own` by itself; null when it is drawn whole there. Each lies over the guideway or the raised deck
+ * under it and under the parapet before it (`lines`).
  */
 export function bodyStrips(
   x: number,
@@ -72,7 +73,7 @@ export function bodyStrips(
   angle: number,
   L: number,
   own: number,
-  guideway: boolean,
+  lines: Lines,
 ): BodyStrip[] | null {
   const cos = Math.cos(angle),
     sin = Math.sin(angle),
@@ -88,12 +89,11 @@ export function bodyStrips(
     ),
     half = L / n / 2,
     out: BodyStrip[] = [];
-  if (n === 1 && !guideway) return null;
   for (let k = 0; k < n; k++) {
     // from the left of the screen to the right
     const along = (right < 0 ? -1 : 1) * ((k + 0.5) / n - 0.5) * L,
       natural = own + along * deeper,
-      z = guideway ? rideBeam(x + along * cos, y + along * sin, angle, half, natural) : natural,
+      z = seatOnLine(x + along * cos, y + along * sin, angle, half, natural, lines),
       middle = along * right,
       reach = half * Math.abs(right);
     out.push({
@@ -104,7 +104,7 @@ export function bodyStrips(
       half,
     });
   }
-  return out;
+  return n === 1 && !out[0].under ? null : out;
 }
 
 /** The depth of what stands `along` tiles ahead of a body's middle and `reach` either way. */
@@ -150,6 +150,8 @@ const sameStrips = (a: readonly Strip[], b: readonly Strip[]) =>
 /** The pictures of a depth-sorted layer that are drawn in strips. */
 export class Slices {
   private readonly owners = new Map<Picture, Sliced>();
+  /** The lines that stand among the pictures of this layer; none until the world gives them. */
+  lines: Lines = { stands: () => false, fenced: () => false };
 
   constructor(private readonly layer: Container) {
     layerSlices.set(layer, this);
