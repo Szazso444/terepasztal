@@ -618,7 +618,8 @@ export function mirrorOf(items, group, id, of) {
     }
   const own = { key: `${group}/${id}`, png, ax: width - f.ax, ay: f.ay };
   if (!items.some((q) => q.key === `${f.key}_shade`)) return [own];
-  return [own, { key: `${own.key}_shade`, ...castOf(png, own.ax, own.ay) }];
+  const cast = castOf(png, own.ax, own.ay);
+  return [own, { ...cast, key: `${own.key}_shade`, png: capPng(cast.png).png }];
 }
 
 /** A finished frame without its clear margin. */
