@@ -125,7 +125,7 @@ describe('the tube pieces', () => {
     expect(w.builder.checkTrack(20, 30, TUBE, 1).reason).toBe(STR.build.occupied);
     // no rail depot takes the tube through its shed
     const depot = station(w, 'depot', 26, 30);
-    expect(w.builder.checkTrack(depot.x, depot.y, TUBE, 1).reason).toBe(STR.build.occupied);
+    expect(w.builder.checkTrack(depot.x, depot.y, TUBE, 1).reason).toBe(STR.build.depotThrough);
     expect(w.builder.placeDecor(34, 30, 'townhouse', 0)).toBeTruthy();
     expect(w.builder.checkTrack(34, 30, TUBE, 1).reason).toBe(STR.build.occupied);
     // across a standing tube
@@ -148,7 +148,7 @@ describe('the tube pieces', () => {
     tube(w, 21, 32);
     expect([mid, end].map((s) => s.def.gauge)).toEqual(['hyperloop', 'hyperloop']);
     const rail: TrackItem = { kind: 'straight', cls: 'branch' };
-    expect(w.builder.checkTrack(25, ROW, rail, 1).reason).toBe(STR.build.occupied);
+    expect(w.builder.checkTrack(25, ROW, rail, 1).reason).toBe(STR.build.depotThrough);
     expect(w.builder.checkTrack(25, ROW, over('branch'), 1).ok).toBe(false);
     // as many as the line has stops
     w.builder.free = false;
