@@ -206,6 +206,9 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
       .concat(
         'saguaro_arm',
         'saguaro_arm_m',
+        'stand_a_m',
+        'stand_b_m',
+        'stand_c_m',
         'stand_a',
         'stand_b',
         'stand_c',

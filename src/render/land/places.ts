@@ -351,6 +351,10 @@ const BEHIND = [
 export const HIDE_REACH = 2;
 
 const N8 = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => [a, b] as const));
+/** The tile most of a tile off a piece, on the side (a, b). */
+const reach = (p: { x: number; y: number }, a: number, b: number) =>
+  [Math.round(p.x + a * 0.8), Math.round(p.y + b * 0.8)] as const;
+const LOOSE = /^land_mesa\/(stand|blocks|scrub|straw|cacti)_/;
 const builtOn = (i: number, w: number, ctx: BankContext) =>
   ctx.occupied(i % w, Math.floor(i / w)) || ctx.paved(i % w, Math.floor(i / w));
 /** Pictures of a whole thicket, what stands for one beside a track, and grass flat on the ground. */
@@ -436,6 +440,8 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       Math.round(p.y) === y &&
       !s.wash &&
       !hides(p.id) &&
+      // a loose group is broader than its tile: none of it lies over a track
+      !(LOOSE.test(p.id) && N8.some(([a, b]) => ctx.occupied(...reach(p, a, b)))) &&
       !p.needs?.some((n) => builtOn(n, map.w, ctx)) &&
       free(p.x, p.y, foot ? 0.02 : Math.min(0.24, roomOf(p.id))) &&
       (p.needs || clear(p.id, p.x, p.y, []))

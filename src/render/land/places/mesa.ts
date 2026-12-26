@@ -185,12 +185,12 @@ export const MESA_SITES: readonly Site[] = [
     whole: 1,
     high: true,
     many: 5,
-    pieces: [m('stand_a', 0, 0), m('tuft_a', 1.0, 0.45), m('mat_d', -0.6, 0.5)],
+    pieces: [m('stand_a_m', 0, 0), m('tuft_a', 1.0, 0.45), m('mat_d', -0.6, 0.5)],
     or: [
-      [m('blocks_a', 0, 0), m('tuft_c', -0.95, 0.35)],
-      [m('stand_c', 0, 0), m('tuft_b', -1.0, -0.2), m('mat_e', 0.35, 0.35)],
-      [m('tuft_b', 0, 0), m('saguaro_arm_m', 0.45, -0.35, { scale: 0.8 }), m('mat_d', 0.1, 0.1)],
-      [m('stand_b', 0, 0), m('blocks_c', 1.05, 0.5)],
+      [m('blocks_a', 0, 0), m('tuft_c_m', -0.95, 0.35)],
+      [m('stand_c_m', 0, 0), m('tuft_b_m', -1.0, -0.2), m('mat_e', 0.35, 0.35)],
+      [m('tuft_b_m', 0, 0), m('saguaro_arm_m', 0.45, -0.35, { scale: 0.8 }), m('mat_d', 0.1, 0.1)],
+      [m('stand_b_m', 0, 0), m('blocks_c', 1.05, 0.5)],
     ],
   },
   // and so has the plain: large, small, middling, and nothing at all for a long way
@@ -203,7 +203,7 @@ export const MESA_SITES: readonly Site[] = [
     many: 5,
     pieces: [
       m('stand_a', 0, 0),
-      m('saguaro_tall', -0.95, -0.35, { scale: 1.05 }),
+      m('saguaro_tall', -1.3, 0.35, { scale: 1.05 }),
       m('straw_c', 0.85, 0.55),
       m('mat_c', 0.2, 0.3),
       m('mat_a', 0.9, 0.2),

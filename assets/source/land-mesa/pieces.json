@@ -2486,6 +2486,115 @@
         4,
         true
       ]
+    ],
+    "stand_a_m": [
+      [
+        "juniper_low",
+        8,
+        -6
+      ],
+      [
+        "sage_wide",
+        -14,
+        2,
+        true
+      ],
+      [
+        "bunchgrass",
+        16,
+        5,
+        true
+      ],
+      [
+        "sage_dry",
+        -2,
+        8,
+        true
+      ],
+      [
+        "block_low",
+        -25,
+        -2
+      ],
+      [
+        "bunchgrass_small",
+        28,
+        1,
+        true
+      ]
+    ],
+    "stand_b_m": [
+      [
+        "bleached_low",
+        -6,
+        -7
+      ],
+      [
+        "sagebrush",
+        14,
+        0,
+        true
+      ],
+      [
+        "grass_wide",
+        -7,
+        6,
+        true
+      ],
+      [
+        "block_flat",
+        26,
+        -4
+      ],
+      [
+        "bunchgrass_small",
+        -21,
+        2,
+        true
+      ],
+      [
+        "sagebrush_small",
+        6,
+        9,
+        true
+      ]
+    ],
+    "stand_c_m": [
+      [
+        "block_big",
+        12,
+        -5
+      ],
+      [
+        "ocotillo",
+        -8,
+        -6,
+        true
+      ],
+      [
+        "yucca_low",
+        -18,
+        4,
+        true
+      ],
+      [
+        "bunchgrass",
+        4,
+        6,
+        true
+      ],
+      [
+        "pear_small",
+        25,
+        3,
+        true
+      ],
+      [
+        "grass_tall",
+        -27,
+        -3,
+        true
+      ]
     ]
   },
   "mats": {
@@ -2690,5 +2799,23 @@
       1,
       0.94
     ]
-  }
+  },
+  "parts": [
+    "wall_x",
+    "wall_y",
+    "mine",
+    "portal",
+    "portal_m",
+    "rails",
+    "rails_m",
+    "block_heap",
+    "block_big",
+    "block_low",
+    "block_flat",
+    "block_small",
+    "yucca",
+    "hoodoo",
+    "hoodoo_squat",
+    "towers_a_m"
+  ]
 }

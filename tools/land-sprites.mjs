@@ -35,7 +35,7 @@
  * one (`_shade`) as long as it is high. `"groups"` sets pieces together as one picture (`groupOf`),
  * `"tones"` times a piece's colours, `"mats"` lays tufts of dry grass on the ground (`matOf`), `"frost"` thin snow
  * (`frostOf`), `"rails"` a mine's track (`railsOf`), `"wires"` hangs lines from pole to pole (`wireOf`),
- * `"mirrors"` turns a piece about and gives it its own shadow (`mirrorOf`).
+ * `"parts"` names pieces that only stand in groups and are not packed, `"mirrors"` turns a piece about and gives it its own shadow (`mirrorOf`).
  * `"sun"` lights plants from the upper left (`sunOn`), `"snow"` makes heaps of old snow (`snowOf`),
  * `"mist"` a wisp of it (`mistOf`).
  *
@@ -775,6 +775,8 @@ export function cutOf({ width: w, height: h, data }) {
     .map((x, q) => (q % 2 ? Math.ceil((x / w) * 1e4) : Math.floor((x / w) * 1e4)) / 1e4);
 }
 
+/** Whether frame `key` is piece `id` or its shadow. */
+const shows = (key, id) => key === id || key === `${id}_shade`;
 /** The biomes that have a folder of their own. */
 export const biomes = (source = 'assets/source') =>
   readdirSync(source)
@@ -801,6 +803,7 @@ export function run(
       wires = {},
       mirrors = {},
       frost = {},
+      parts = [],
       rails = {},
       snow = {},
       sun = {},
@@ -860,7 +863,7 @@ export function run(
   }
   for (const [id, of] of Object.entries(mats)) items.push(tight(matOf(group, id, of)));
   for (const [id, of] of Object.entries(wires)) items.push(wireOf(group, id, of));
-  const packed = items.map(snug),
+  const packed = items.filter((f) => !parts.some((id) => shows(f.key, `${group}/${id}`))).map(snug),
     { sheet, frames } = packFrames(packed, 2048);
   for (const { key, png } of packed) {
     const cut = cutOf(png);
