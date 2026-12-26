@@ -73,6 +73,8 @@ export interface PagePager {
   ): Promise<PageSource[] | string>;
   /** the vehicle's pages are released */
   drop(stem: string): void;
+  /** all the vehicle's frames are registered: the next drawing can show it */
+  registered?(stem: string): void;
 }
 
 /** How long a vehicle's pages stay after it was last shown (ms). */
@@ -452,6 +454,7 @@ export class AtlasRegistry {
           v.images.push(page.image);
         }
         v.state = 'ready';
+        this.pager?.registered?.(stem);
       }
       v.loading = undefined;
     });

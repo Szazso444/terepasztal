@@ -325,6 +325,19 @@ describe('what the loading screen waits for', () => {
     await frame({ a: 0, far: 500 });
     expect(textures.pendingInView()).toBe(true);
     await frame({ a: 0, far: 500 });
+    textures.registered('a');
+    await frame({ a: 0, far: 500 });
+    expect(textures.pendingInView()).toBe(false);
+  });
+
+  it('counts a vehicle until its frames are registered and it has been drawn', async () => {
+    const { textures, frame, load } = setup();
+    void load('a', ['a-1']);
+    for (let i = 0; i < 4; i++) await frame({ a: 0 });
+    expect(textures.pendingInView()).toBe(true);
+    textures.registered('a');
+    expect(textures.pendingInView()).toBe(true);
+    await frame({ a: 0 });
     expect(textures.pendingInView()).toBe(false);
   });
 
@@ -352,6 +365,120 @@ describe('sheets the graphics context took', () => {
   });
 });
 
+describe('a sheet that cannot be drawn again', () => {
+  /** A world whose making can be made to fail, its one vehicle out of view. */
+  async function failing() {
+    let fail = false;
+    const it = setup();
+    const read = async () => ({ image: {}, frames: {} }) as unknown as AtlasImage;
+    const make = () => {
+      if (fail) throw new Error('not drawn');
+      return { style: {}, pixelWidth: 4096, pixelHeight: 4096, destroy() {} } as never;
+    };
+    const pages = it.textures.load('far', ['far-1'], read, make);
+    for (let i = 0; i < 4; i++) await it.frame({ far: 500 });
+    const source = ((await pages) as PageSource[])[0].source;
+    const turn = async (at: number) => {
+      it.textures.defer(source, () => source, false);
+      for (let i = 0; i < 8; i++) await it.frame({ far: at });
+    };
+    return { ...it, turn, failNow: () => (fail = true) };
+  }
+
+  it('shows its old season rather than nothing, then and at later turns', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { textures, turn, failNow } = await failing();
+    failNow();
+    await turn(500);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(textures.usable('far')).toBe(true);
+    await turn(0);
+    await turn(500);
+    expect(textures.usable('far')).toBe(true);
+    expect(textures.pendingInView()).toBe(false);
+    warn.mockRestore();
+  });
+});
+
+describe('a load that a turn overtakes', () => {
+  it('makes again what it had made, so the vehicle appears in one season', async () => {
+    const { textures, frame } = setup();
+    let season = 'summer',
+      release = () => {};
+    const made: { file: string; season: string; gone: boolean }[] = [];
+    const read = (file: string) =>
+      new Promise<AtlasImage>((done) => {
+        const picture = { image: {}, frames: {} } as unknown as AtlasImage;
+        if (file === 'b-2') release = () => done(picture);
+        else done(picture);
+      });
+    const make = (_: AtlasImage, file: string) => {
+      const sheet = { file, season, gone: false };
+      made.push(sheet);
+      return {
+        sheet,
+        style: {},
+        pixelWidth: 4096,
+        pixelHeight: 4096,
+        destroy: () => (sheet.gone = true),
+      } as never;
+    };
+    const result = textures.load('b', ['b-1', 'b-2'], read, make);
+    for (let i = 0; i < 4; i++) await frame({ b: 0 });
+    season = 'winter';
+    const first = made[0];
+    // as `IronTone` offers it: the source the load's first sheet was made into
+    const source = [
+      ...(textures as unknown as { loads: Set<{ pages: { source: never }[] }> }).loads,
+    ]
+      .flatMap((l) => l.pages)
+      .find(Boolean)!.source;
+    textures.defer(source, () => source, false);
+    release();
+    for (let i = 0; i < 8; i++) await frame({ b: 0 });
+    const pages = (await result) as unknown as { source: { sheet: (typeof made)[0] } }[];
+    expect(first.gone).toBe(true);
+    expect(pages.map((p) => [p.source.sheet.file, p.source.sheet.season])).toEqual([
+      ['b-1', 'winter'],
+      ['b-2', 'winter'],
+    ]);
+  });
+
+  it('keeps a vehicle not yet drawn from the screen while a sheet of it is to be drawn', async () => {
+    const { textures, frame, load } = setup();
+    const pages = load('a', ['a-1', 'a-2']);
+    for (let i = 0; i < 6; i++) await frame({ a: 0 });
+    const [one] = (await pages) as PageSource[];
+    textures.defer(one.source, () => one.source, false);
+    expect(textures.usable('a')).toBe(false);
+    for (let i = 0; i < 8; i++) await frame({ a: 0 });
+    expect(textures.usable('a')).toBe(true);
+    // one that has been drawn keeps its old season in view until the turn is made
+    textures.see(0, 0, 0, 'a', true);
+    textures.defer(one.source, () => one.source, false);
+    expect(textures.usable('a')).toBe(true);
+  });
+});
+
+describe('what stands decoded', () => {
+  it('is within 512 MiB, behind the loading screen too', () => {
+    expect(DECODED_BYTES_IN_VIEW).toBeLessThanOrEqual(512 << 20);
+    expect(DECODED_BYTES).toBeLessThan(DECODED_BYTES_IN_VIEW);
+  });
+
+  it('decodes nothing for what is in view behind the loading screen', async () => {
+    const { textures, frame, load, hold } = setup();
+    const decode = vi.fn(() => new Promise<ImageBitmap>(() => {}));
+    textures.bitmaps = { decode } as unknown as BitmapSheets;
+    textures.hurry = true;
+    hold();
+    void load('near', files('near', 20));
+    await frame({ near: 0 });
+    await frame({ near: 0 });
+    expect(decode).not.toHaveBeenCalled();
+  });
+});
+
 describe('a turn of the season', () => {
   /** A resident sheet as `IronTone` offers one to be drawn again. */
   function resident() {
@@ -368,6 +495,10 @@ describe('a turn of the season', () => {
     for (let i = 0; i < 8; i++) await it.frame({ a: 0, far: 500 });
     const sources: TextureSource[] = [];
     for (const p of pages) for (const q of (await p) as PageSource[]) sources.push(q.source);
+    for (const stem of ['a', 'far']) it.textures.registered(stem);
+    it.textures.see(0, 0, 0, 'a', true);
+    it.textures.see(0, 0, 0, 'far', true);
+    await it.frame({ a: 0, far: 500 });
     const hold = () =>
       (it.textures.bitmaps = {
         decode: () => new Promise(() => {}),

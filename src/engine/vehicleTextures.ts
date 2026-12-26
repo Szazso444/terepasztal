@@ -21,10 +21,11 @@ import {
 
 /**
  * The decoded pictures that may stand waiting to go up, in bytes of their texels: for all the work,
- * and for what is in view, which may reach further. A sheet not read yet counts as a whole one.
+ * and for what is in view, which may reach further, so it is the most that ever stand. A sheet not
+ * read yet counts as a whole one.
  */
-export const DECODED_BYTES = 512 << 20;
-export const DECODED_BYTES_IN_VIEW = 768 << 20;
+export const DECODED_BYTES = 384 << 20;
+export const DECODED_BYTES_IN_VIEW = 512 << 20;
 const WHOLE_SHEET_BYTES = 4096 * 4096 * 4;
 /** And no more sheets than this at once, however small they are. */
 export const SHEETS_AHEAD = 24;
@@ -84,8 +85,8 @@ interface Load {
   make: MakePicture;
   /** by the place of their file; null until it is applied */
   pages: (Page | null)[];
-  /** files taken up so far, in their order */
-  taken: number;
+  /** the places of the files not taken up, in their order */
+  todo: number[];
   done: (result: PageSource[] | string) => void;
 }
 
@@ -100,6 +101,8 @@ interface Item {
   picture?: AtlasImage | string;
   /** that picture decoded, where sheets go up from bitmaps */
   bitmap?: ImageBitmap;
+  /** goes up from its image, as fast as it comes: nothing of it is decoded ahead */
+  rushed: boolean;
   /** that bitmap on its way to the card */
   upload?: SheetUpload;
 }
@@ -170,6 +173,11 @@ export class VehicleTextures implements PagePager {
   hurry = false;
   /** whole drawings of the trains so far */
   private drawings = 0;
+  /** models whose sheets are in but whose frames are being registered, and those not drawn since */
+  private readonly registering = new Set<string>();
+  private readonly undrawn = new Set<string>();
+  /** models no train has yet been drawn with */
+  private readonly unseen = new Set<string>();
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -187,7 +195,11 @@ export class VehicleTextures implements PagePager {
     if (this.uploading) this.uploading.upload = undefined;
     this.uploading = null;
     this.abandon();
-    for (const p of this.pages) p.lost = true;
+    // a new context may draw what the old one would not
+    for (const p of this.pages) {
+      p.lost = true;
+      p.broken = false;
+    }
     for (const load of this.loads) for (const p of load.pages) if (p) p.lost = true;
   }
 
@@ -196,6 +208,8 @@ export class VehicleTextures implements PagePager {
     if (!this.drawings || this.turn) return true;
     const inView = (stem: string) => !!this.seen.get(stem)?.inView;
     for (const load of this.loads) if (inView(load.stem)) return true;
+    for (const stems of [this.registering, this.undrawn])
+      for (const stem of stems) if (inView(stem)) return true;
     for (const p of this.pages) if (inView(p.stem) && this.standing({ page: p })) return true;
     return false;
   }
@@ -235,6 +249,7 @@ export class VehicleTextures implements PagePager {
   see(x: number, y: number, speed: number, stem: string | null, shown = false): boolean {
     const at = tileToWorld(x, y);
     const s = sight(at.x, at.y, speed * this.speed, this.area, shown);
+    if (stem && shown) this.unseen.delete(stem);
     if (stem) {
       this.seeing.set(stem, nearer(this.seeing.get(stem), s));
       // a load asked for while this drawing is under way goes by what is known of it now
@@ -246,6 +261,11 @@ export class VehicleTextures implements PagePager {
   end() {
     this.seen = this.seeing;
     this.drawings++;
+    this.undrawn.clear();
+  }
+
+  registered(stem: string) {
+    if (this.registering.delete(stem)) this.undrawn.add(stem);
   }
 
   load(
@@ -256,11 +276,12 @@ export class VehicleTextures implements PagePager {
   ): Promise<PageSource[] | string> {
     return new Promise((done) => {
       const pages = files.map(() => null);
-      this.loads.add({ stem, files, read, make, pages, taken: 0, done });
+      this.loads.add({ stem, files, read, make, pages, todo: [...files.keys()], done });
     });
   }
 
   drop(stem: string) {
+    for (const stems of [this.registering, this.undrawn, this.unseen]) stems.delete(stem);
     for (const p of this.pages)
       if (p.stem === stem) {
         this.turn?.drawn.get(p.source)?.destroy();
@@ -269,9 +290,15 @@ export class VehicleTextures implements PagePager {
       }
   }
 
-  /** Whether a model's sheets may be shown: none of them is of a season the screen has left. */
+  /**
+   * Whether a model's sheets may be shown: none of them is of a season the screen has left, and one
+   * not drawn yet has none waiting to be drawn again, so it first appears in one season. A sheet that
+   * could not be drawn again stays as it was and hides nothing: the old season is better than none.
+   */
   usable(stem: string): boolean {
-    for (const p of this.pages) if (p.stem === stem && p.held) return false;
+    const unseen = this.unseen.has(stem);
+    for (const p of this.pages)
+      if (p.stem === stem && !p.broken && (p.held || (unseen && p.stale))) return false;
     return true;
   }
 
@@ -282,16 +309,33 @@ export class VehicleTextures implements PagePager {
   defer(target: TextureSource, draw: Redraw, lost: boolean): boolean {
     let page: Page | undefined;
     for (const p of this.pages) if (p.source === target) page = p;
-    for (const load of this.loads) for (const p of load.pages) if (p?.source === target) page = p;
+    let loading: { load: Load; index: number } | undefined;
+    for (const load of this.loads)
+      load.pages.forEach((p, index) => {
+        if (p?.source === target) loading = { load, index };
+      });
     // a lost context's sheets are made again as loads are (`contextChange`)
-    if (lost) return !!page;
+    if (lost) return !!(page || loading);
     // all of one turn come before any is drawn: one that comes later starts the turn over
     if (this.turn?.drawn.size) this.abandon();
     this.turn ??= { since: this.now(), fits: false, residents: new Map(), drawn: new Map() };
     this.hastenUntil = this.now() + TURN_WAIT_MS;
     if (page) page.stale = true;
+    else if (loading) this.takeAgain(loading.load, loading.index);
     else this.turn.residents.set(target, draw);
     return true;
+  }
+
+  /**
+   * A sheet of a load still under way was made before a turn: it is made again, so that a vehicle
+   * first appears with all its sheets in one season.
+   */
+  private takeAgain(load: Load, index: number) {
+    const page = load.pages[index]!;
+    load.pages[index] = null;
+    load.todo.push(index);
+    load.todo.sort((a, b) => a - b);
+    page.source.destroy();
   }
 
   /** Give up what has been drawn aside for a turn. */
@@ -309,15 +353,20 @@ export class VehicleTextures implements PagePager {
     for (const target of turn.residents.keys())
       bytes += sheetBytes(target.pixelWidth, target.pixelHeight, 0);
     for (const p of this.pages)
-      if (p.stale && this.seen.get(p.stem)?.inView) {
+      if (p.stale && !p.broken && this.seen.get(p.stem)?.inView) {
         const { pixelWidth: w, pixelHeight: h } = p.source;
         bytes += sheetBytes(w, h, this.wanted(p.stem, p.source, p.picture));
       }
     turn.fits = bytes <= TURN_BYTES;
     if (turn.fits) return;
     for (const [target, draw] of turn.residents) this.redraws.set(target, draw);
-    for (const p of this.pages) if (p.stale && !this.seen.get(p.stem)?.inView) p.held = true;
+    for (const p of this.pages) this.hold(p);
     this.turn = null;
+  }
+
+  /** Keep a sheet of the old season from the screen, where it is out of view and can be drawn. */
+  private hold(p: Page) {
+    if (p.stale && !p.broken && !this.seen.get(p.stem)?.inView) p.held = true;
   }
 
   /** Once all that is in view is drawn, or the time is up: put everything in its place at once. */
@@ -327,7 +376,8 @@ export class VehicleTextures implements PagePager {
     if (this.now() - turn.since < TURN_WAIT_MS) {
       if (turn.residents.size) return;
       for (const p of this.pages)
-        if (p.stale && !turn.drawn.has(p.source) && this.seen.get(p.stem)?.inView) return;
+        if (p.stale && !p.broken && !turn.drawn.has(p.source) && this.seen.get(p.stem)?.inView)
+          return;
     }
     for (const p of this.pages) {
       const drawn = turn.drawn.get(p.source);
@@ -335,7 +385,7 @@ export class VehicleTextures implements PagePager {
         moveLevels(this.renderer, p.source, drawn);
         p.stale = p.held = false;
         // one in view that was not drawn in time keeps its old season until it is: it is not hidden
-      } else if (p.stale && !this.seen.get(p.stem)?.inView) p.held = true;
+      } else this.hold(p);
       turn.drawn.delete(p.source);
       drawn?.destroy();
     }
@@ -462,7 +512,7 @@ export class VehicleTextures implements PagePager {
   private fetchAhead() {
     const waiting: (Candidate & { job: Job })[] = [];
     for (const load of this.loads)
-      for (let index = load.taken; index < load.files.length; index++)
+      for (const index of load.todo)
         waiting.push({ ...this.candidate(load.stem, 'load'), job: { load, index } });
     for (const page of this.pages) {
       if (page.preparing) continue;
@@ -479,7 +529,7 @@ export class VehicleTextures implements PagePager {
       if (!rushed && (this.items.size >= SHEETS_AHEAD || bytes + size > limit)) return;
       waiting.splice(waiting.indexOf(next), 1);
       bytes += size;
-      this.prepare(next.job);
+      this.prepare(next.job, rushed);
     }
   }
 
@@ -490,16 +540,16 @@ export class VehicleTextures implements PagePager {
   }
 
   private decodedBytes(item: Item) {
-    if (!this.bitmaps) return 0;
+    if (!this.bitmaps || item.rushed) return 0;
     const read = typeof item.picture === 'object' ? item.picture : undefined;
     return this.sizeOf(item.job, read ?? item.job.page?.picture);
   }
 
   /** Fetch a job's picture and decode it off the main thread, where sheets go up from bitmaps. */
-  private prepare(job: Job) {
-    const item: Item = { job, ready: false };
+  private prepare(job: Job, rushed: boolean) {
+    const item: Item = { job, ready: false, rushed };
     this.items.add(item);
-    if (job.load) job.load.taken++;
+    if (job.load) job.load.todo.splice(job.load.todo.indexOf(job.index), 1);
     else job.page.preparing = true;
     void this.fetch(item).then(
       () => (item.ready = true),
@@ -514,8 +564,7 @@ export class VehicleTextures implements PagePager {
     const { job } = item;
     if (job.load) item.picture = await job.load.read(job.load.files[job.index]);
     const picture = job.page ? job.page.picture : item.picture;
-    if (!this.bitmaps || typeof picture !== 'object') return;
-    if (this.hurry && this.standing(job)?.inView) return;
+    if (!this.bitmaps || item.rushed || typeof picture !== 'object') return;
     // a file that will not decode this way is left to its element
     item.bitmap = await this.bitmaps
       .decode(picture.image as HTMLImageElement)
@@ -530,6 +579,7 @@ export class VehicleTextures implements PagePager {
       if (job.load) return this.fail(job.load, String(error));
       console.warn(`Atlas: ${job.page.file} was not drawn again: ${String(error)}`);
       job.page.broken = true;
+      job.page.held = false;
     }
   }
 
@@ -602,6 +652,8 @@ export class VehicleTextures implements PagePager {
     if (pages.length < load.files.length) return;
     this.loads.delete(load);
     for (const p of pages) this.pages.add(p);
+    this.registering.add(load.stem);
+    this.unseen.add(load.stem);
     load.done(pages.map((p) => ({ page: p.picture, source: p.source })));
   }
 

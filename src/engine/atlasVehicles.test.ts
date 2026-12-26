@@ -157,7 +157,8 @@ it('leaves the loading of vehicle pages to a pager when it has one, and tells it
       source: { destroy() {} } as never,
     },
   ]);
-  atlas.pager = { load, drop };
+  const registered = vi.fn();
+  atlas.pager = { load, drop, registered };
   atlas.want('rolling/loco_m62');
   await atlas.idle();
   expect(load).toHaveBeenCalledWith(
@@ -167,6 +168,7 @@ it('leaves the loading of vehicle pages to a pager when it has one, and tells it
     expect.any(Function),
   );
   expect(atlas.has('rolling/loco_m62_body_f1')).toBe(true);
+  expect(registered).toHaveBeenCalledWith('rolling/loco_m62');
   atlas.release('rolling/loco_m62');
   expect(drop).toHaveBeenCalledWith('rolling/loco_m62');
 });
