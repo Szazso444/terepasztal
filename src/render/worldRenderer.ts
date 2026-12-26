@@ -157,6 +157,8 @@ import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
 import { tieOffsets, type Footprint } from './depthTies';
+import { Slices } from './slices';
+import { beamDepth } from './beamDepth';
 import { keepOrderIncrementally } from './incrementalSort';
 import { underTube } from '../art/tubeArt';
 import {
@@ -309,10 +311,11 @@ interface GroundFitSprites {
  * Show `texture` as a building's weeds and free the one shown before: each building has its own
  * (the shadow's and the foot's are shared by every building with the same picture).
  */
-function showWeeds(fit: GroundFitSprites, texture: Texture | null) {
+function showWeeds(fit: GroundFitSprites, texture: Texture | null, slices: Slices) {
   const old = fit.weedsTexture;
   fit.weedsTexture = texture;
   if (!fit.weeds.destroyed) fit.weeds.texture = texture ?? Texture.EMPTY;
+  slices.redraw(fit.weeds);
   old?.destroy(true);
 }
 
@@ -417,6 +420,8 @@ export class WorldRenderer {
   readonly objects = new Container();
   /** The night and season colour over the objects (`setAtmosphereTint`). */
   private readonly atmosphere = new AtmosphereTint(this.objects);
+  /** The pictures of buildings wider than a tile, each tile's part at its own depth. */
+  private readonly slices = new Slices(this.objects);
   readonly overlay = new Container(); // cursors, ghosts – drawn over objects
   /** arrows over the ghosts: which way a signal governs, where a piece is open */
   readonly dirMarks = new DirMarks(this.overlay);
@@ -791,7 +796,7 @@ export class WorldRenderer {
     this.landscape.root.visible = false;
     this.root.on('destroyed', () => {
       this.surfaces.destroy();
-      for (const fit of this.groundFits.values()) showWeeds(fit, null);
+      for (const fit of this.groundFits.values()) showWeeds(fit, null, this.slices);
       this.wheat.destroy();
       this.portals.destroy();
     });
@@ -1443,8 +1448,8 @@ export class WorldRenderer {
    * the tile is paved. The map's props stay as they are, so they show again when the paving goes.
    */
   /**
-   * A guideway beam stands over (x, y) or just in front of it: a thing there would show through
-   * the beam, which is drawn with the lines, under everything that stands.
+   * A guideway beam stands over (x, y) or so close in front of it that a thing there would show
+   * through: a beam is sorted by its tile, and what grows by the point it grows from.
    */
   private beamOver(x: number, y: number) {
     for (const d of [0, 0.35, 0.7]) {
@@ -2488,7 +2493,7 @@ export class WorldRenderer {
       f = this.atlas.get(key);
     s.texture = this.trackTexture(key, f, i);
     s.anchor.set(f.anchorX, f.anchorY);
-    s.tint = this.trackColour(i);
+    setOwnTint(s, this.trackColour(i));
     this.placeTrackSprite(s, x, y);
     this.refreshDeck(x, y);
   }
@@ -2562,7 +2567,7 @@ export class WorldRenderer {
       this.decks.get(i),
       this.deckMeshes.get(i),
     ])
-      if (s) s.tint = this.trackColour(i);
+      if (s) setOwnTint(s, this.trackColour(i));
   }
   private trackColour(i: number) {
     const hl = this.trackHighlight.get(i);
@@ -2594,7 +2599,7 @@ export class WorldRenderer {
     if (Math.abs(night - this.trackNight) < 0.04) return;
     this.trackNight = night;
     for (const pieces of [this.trackSprites, this.trackMeshes, this.decks, this.deckMeshes])
-      for (const [i, s] of pieces) s.tint = this.trackColour(i);
+      for (const [i, s] of pieces) setOwnTint(s, this.trackColour(i));
     for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
     this.tubes.setNight(night);
     // the pylons and poles take the night as steel does
@@ -3405,6 +3410,10 @@ export class WorldRenderer {
     }
   }
 
+  /** Where the track piece on tile `i` is drawn: with what stands when it is a guideway's beam. */
+  private trackLayer(i: number) {
+    return STANDING_TRACK.test(this.trackFrames.get(i) ?? '') ? this.objects : this.track;
+  }
   setTrack(x: number, y: number, frame: string | null) {
     const i = idx(this.map, x, y);
     if (this.trackFrames.get(i) !== (frame ?? undefined)) this.lineVersion++;
@@ -3436,13 +3445,18 @@ export class WorldRenderer {
     if (!s) {
       s = new Sprite(texture);
       s.cullable = true;
-      this.track.addChild(s);
       this.trackSprites.set(i, s);
     } else s.texture = texture;
     s.anchor.set(f.anchorX, f.anchorY);
-    // nearer tiles later: a guideway beam stands over the tile behind it
-    s.zIndex = x + y;
-    s.tint = this.trackColour(i);
+    // a guideway beam stands among the standing things; any other piece lies under them all
+    const layer = this.trackLayer(i);
+    if (s.parent !== layer) {
+      layer.addChild(s);
+      this.trackMeshes.get(i)?.destroy();
+      this.trackMeshes.delete(i);
+    }
+    s.zIndex = layer === this.objects ? beamDepth(x, y) : x + y;
+    setOwnTint(s, this.trackColour(i));
     this.placeTrackSprite(s, x, y);
     this.showProps(i);
     this.refreshScatter(x, y, 0);
@@ -3659,7 +3673,7 @@ export class WorldRenderer {
    * crossing's deck over it goes with it.
    */
   private placeTrackSprite(s: Sprite, x: number, y: number) {
-    this.seat(s, x, y, this.trackMeshes, this.track);
+    this.seat(s, x, y, this.trackMeshes, s.parent ?? this.track);
     this.seatTube(x, y);
     const deck = this.decks.get(idx(this.map, x, y));
     if (deck) this.seat(deck, x, y, this.deckMeshes, this.crossings);
@@ -3692,8 +3706,8 @@ export class WorldRenderer {
       mesh.geometry = geometry;
       mesh.texture = s.texture;
     }
-    mesh.tint = s.tint;
     mesh.zIndex = s.zIndex;
+    setOwnTint(mesh, meshes === this.trackMeshes ? this.trackColour(i) : s.tint);
     mesh.position.set(p.x, p.y);
     mesh.renderable = !this.railUnder(i);
     s.renderable = false;
@@ -3888,7 +3902,12 @@ export class WorldRenderer {
       this.lightWindows(id, s, frame, f, building.family);
       this.poolOf(id, s);
     }
-    if (!marker) this.ambient.place(id, s, frame);
+    if (!marker) {
+      this.ambient.place(id, s, frame);
+      const fit = this.groundFits.get(id);
+      for (const picture of [s, this.windowLights.get(id), fit?.foot, fit?.weeds])
+        if (picture) this.slices.set(picture, foot);
+    }
     // Stations reach up to two tiles from their anchor; nature there clears away. Nothing gives way
     // to a marker, which stands on nothing, and the game sets its markers again every half second:
     // building the scatter round them each time drew it again at that rate.
@@ -4113,8 +4132,8 @@ export class WorldRenderer {
       }
     }
     f.plinth.position.copyFrom(s.position);
-    // under the picture, over everything a depth step behind it
-    f.plinth.zIndex = s.zIndex - 0.004;
+    // under the picture and each strip of it (slices.ts): it lies in front of all that is behind
+    f.plinth.zIndex = s.zIndex - this.slices.depthUnder(s) - 0.004;
   }
   /** A building's yard and plinth go with it: the ground under its yard is painted again. */
   private dropFooting(id: string) {
@@ -4156,7 +4175,7 @@ export class WorldRenderer {
       ground,
       this.footSeason,
     );
-    showWeeds(fit, art?.texture ?? null);
+    showWeeds(fit, art?.texture ?? null, this.slices);
     fit.weeds.visible = !!art;
     if (art) fit.weeds.anchor.set(art.anchorX, art.anchorY);
   }
@@ -4200,6 +4219,7 @@ export class WorldRenderer {
           LANDMARK_LAYER,
           at.dy,
           at.dx,
+          { x0: l.x, y0: l.y, x1: l.x + def.w, y1: l.y + def.d },
         );
       if (look.worn) s.texture = this.surfaces.landmarkWorn(frame, f);
       let light = this.landmarkLights.get(l.id);
@@ -4224,6 +4244,8 @@ export class WorldRenderer {
         mark.destroy({ children: true });
         this.landmarkMarks.delete(l.id);
       }
+      if (light && look.lit)
+        this.slices.set(light, { x0: l.x, y0: l.y, x1: l.x + def.w, y1: l.y + def.d });
       this.placeLandmarkDressing(l);
     }
     for (const [id, light] of this.landmarkLights)
@@ -4317,6 +4339,7 @@ export class WorldRenderer {
   setAtmosphereTint(color: number) {
     for (let c = 0; c < 3; c++) this.forWater.tint[c] = ((color >> (16 - c * 8)) & 255) / 255;
     this.atmosphere.apply(color);
+    this.slices.follow();
     // the front of the edge strip stands over the night overlay, as the objects do; its back lies
     // under it, and the two take the same colour
     this.leafFall.root.tint = color;
@@ -4347,7 +4370,7 @@ export class WorldRenderer {
     this.dropFooting(id);
     const fit = this.groundFits.get(id);
     if (fit) {
-      showWeeds(fit, null);
+      showWeeds(fit, null, this.slices);
       for (const part of [fit.shadow, fit.foot, fit.weeds]) part.destroy();
     }
     this.groundFits.delete(id);
@@ -4409,7 +4432,8 @@ export class WorldRenderer {
   private followLines() {
     for (const { tiles, sprites } of this.structureLines.values())
       for (let k = 0; k < tiles.length; k++) {
-        const from = this.trackSprites.get(tiles[k]) ?? this.shedSprites.get(tiles[k]),
+        const own = this.trackSprites.get(tiles[k]),
+          from = own ?? this.shedSprites.get(tiles[k]),
           s = sprites[k];
         s.renderable = !!from && from.renderable;
         if (!from) continue;
@@ -4417,7 +4441,8 @@ export class WorldRenderer {
         s.anchor.copyFrom(from.anchor);
         s.position.copyFrom(from.position);
         s.scale.copyFrom(from.scale);
-        s.tint = from.tint;
+        // under the night's colour of the layer it is copied into, on top of its own
+        setOwnTint(s, own ? this.trackColour(tiles[k]) : this.nightColour(tiles[k]));
       }
   }
   removeStructure(id: string) {

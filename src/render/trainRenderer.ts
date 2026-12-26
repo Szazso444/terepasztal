@@ -26,6 +26,7 @@ import { pitchOnRail, LEVEL_GROUND, type Ground } from './slope';
 import { PhaseCounter, WheelRolls, phaseIndex, phaseKey } from './runningGear';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { layerTubes, type HyperTubes } from './hyperTube';
+import { bodyStrips, depthOn, layerSlices, type BodyStrip, type Slices } from './slices';
 import { TUBE_FLOOR_PX } from '../art/tubeArt';
 import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
 import { spriteFacing, snapTrainPixel } from './spriteFacing';
@@ -63,13 +64,14 @@ interface ModelVehicle extends Sprites<SwingSprite> {
 }
 type VehicleSprites = PlainVehicle | ModelVehicle;
 
-/** Where a drawn body part stood this frame: its centre on the rail, axis, length and depth. */
+/** Where a drawn body part stood this frame: its centre on the rail, axis, length and depths. */
 interface DrawnEnd {
   x: number;
   y: number;
   angle: number;
   L: number;
-  z: number;
+  /** at its back and at its front, along `angle` */
+  z: [number, number];
   visible: boolean;
 }
 
@@ -182,6 +184,10 @@ export class TrainRenderer {
   private readonly portals: TunnelPortals | undefined;
   /** The tubes in the layer, which the pods ride in. */
   private readonly tubes: HyperTubes | undefined;
+  /** The layer's pictures drawn in strips: a car is longer than a tile, and one depth is not enough. */
+  private readonly slices: Slices | undefined;
+  /** The strips of the body being drawn; null when it is drawn whole. */
+  private strips: BodyStrip[] | null = null;
   private hoverSince = 0;
   private clock = 0;
   /** wheel-phase frames per still frame, and each train's wheel roll (`runningGear.ts`) */
@@ -204,6 +210,7 @@ export class TrainRenderer {
     this.phases = new PhaseCounter(atlas);
     this.portals = layerPortals.get(layer);
     this.tubes = layerTubes.get(layer);
+    this.slices = layerSlices.get(layer);
     layer.on('destroyed', () => this.surfaces.destroy());
   }
 
@@ -583,7 +590,16 @@ export class TrainRenderer {
         const x = ps ? lerp(ps.x, seg.x, alpha) : seg.x,
           y = ps ? lerp(ps.y, seg.y, alpha) : seg.y,
           angle = ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle;
-        this.lines!.cover(x, y, angle, seg.L / 2, s.zIndex);
+        const own = depthKey(x, y, 15),
+          strips = s.zIndex === own ? this.stripsOf(x, y, angle, seg.L) : null;
+        for (const p of strips ?? [{ along: 0, half: seg.L / 2, under: 0 }])
+          this.lines!.cover(
+            x + p.along * Math.cos(angle),
+            y + p.along * Math.sin(angle),
+            angle,
+            p.half,
+            s.zIndex - p.under,
+          );
         const dx = (Math.cos(angle) * seg.L) / 2,
           dy = (Math.sin(angle) * seg.L) / 2,
           dz = s.y - tileToWorld(x, y).y,
@@ -593,7 +609,8 @@ export class TrainRenderer {
           b = tileToWorld(to.x, to.y);
         a.y += dz;
         b.y += dz;
-        this.bodies.push({ a, b, z: s.zIndex, from, to });
+        const under = Math.max(0, ...(strips ?? []).map((p) => p.under));
+        this.bodies.push({ a, b, z: s.zIndex - under, from, to });
       });
     }
   }
@@ -637,7 +654,11 @@ export class TrainRenderer {
         collector: engine.collector,
         visible: s.visible,
         speed,
-        z: s.zIndex,
+        z: this.depthOn(s.zIndex, 0),
+        // over every part of the roof its picture lies on
+        zAt: this.strips
+          ? (at) => this.depthOn(s.zIndex, seg.mirror !== t.reversed ? -at : at, PANTOGRAPH_REACH)
+          : undefined,
         tint,
         night: this.night,
       },
@@ -687,6 +708,20 @@ export class TrainRenderer {
     return this.tubes?.ride(x, y, angle, half, own) ?? own;
   }
 
+  /** The strips of a body `L` long at (x, y); a pod is drawn whole, within its tube. */
+  private stripsOf(x: number, y: number, angle: number, L: number) {
+    if (!this.slices || this.onTube) return null;
+    return bodyStrips(x, y, angle, L, depthKey(x, y, 15), this.onGuideway);
+  }
+  /** The depth of the body being drawn, itself at `own`, `along` tiles ahead of its middle. */
+  private depthOn(own: number, along: number, reach = 0.02) {
+    return depthOn(this.strips, own, along, reach);
+  }
+  /** The depth under all of the body being drawn, itself at `own`. */
+  private depthUnder(own: number) {
+    return own - Math.max(0, ...(this.strips ?? []).map((s) => s.under));
+  }
+
   /** Draw vehicle `i` of a train, one without a rendered model. */
   private drawPlain(
     t: Train,
@@ -717,6 +752,8 @@ export class TrainRenderer {
       const shown = angle + flip + (seg.mirror ? Math.PI : 0);
       const s = c.parts[si];
       this.podZ = this.rideDepth(x, y, angle, seg.L / 2);
+      this.strips = this.stripsOf(x, y, angle, seg.L);
+      const middle = tileToWorld(x, y).x;
       const keys = engine
         ? this.frameKeys.loco(engine, seg.part)
         : this.frameKeys.wagon(t.wagons[i - t.locos.length].def);
@@ -754,13 +791,15 @@ export class TrainRenderer {
         light.zIndex = s.zIndex + 0.01;
         light.visible = s.visible;
         light.mask = s.mask;
+        this.slices?.carry(light, middle, this.strips);
       } else {
         const light = this.windowLights.get(s);
         if (light) light.visible = false;
       }
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(s, tint, this.share);
-      under = Math.min(under, s.zIndex - 1);
+      this.slices?.carry(s, middle, this.strips);
+      under = Math.min(under, this.depthUnder(s.zIndex) - 1);
       if (c.spec.drawBogies)
         for (let k = 0; k < seg.bogies.length; k++) {
           const b = seg.bogies[k];
@@ -812,6 +851,7 @@ export class TrainRenderer {
           );
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
           setOwnTint(c.load, hex(loadTint(kind, thin, col)), this.share);
+          this.slices?.carry(c.load, middle, this.strips);
         } else c.load.visible = false;
         for (const m of c.loadMore) m.visible = false;
       }
@@ -858,6 +898,8 @@ export class TrainRenderer {
       const shown = angle + flip + (seg.mirror ? Math.PI : 0);
       const s = c.parts[si];
       this.podZ = this.rideDepth(x, y, angle, seg.L / 2);
+      this.strips = this.stripsOf(x, y, angle, seg.L);
+      const middle = tileToWorld(x, y).x;
       const partRolled = seg.mirror ? -rolled : rolled;
       // its own picture of this part, else what a plain vehicle would show
       let frameFor = (f: number) => {
@@ -927,13 +969,22 @@ export class TrainRenderer {
         light.zIndex = s.zIndex + 0.01;
         light.visible = s.visible;
         light.mask = s.mask;
+        this.slices?.carry(light, middle, this.strips);
       } else {
         const light = this.modelLights.get(s);
         if (light) light.visible = false;
       }
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(s, tint, this.share);
-      ends.push({ x, y, angle, L: seg.L, z: s.zIndex, visible: s.visible });
+      this.slices?.carry(s, middle, this.strips);
+      ends.push({
+        x,
+        y,
+        angle,
+        L: seg.L,
+        z: [this.depthOn(s.zIndex, -half), this.depthOn(s.zIndex, half)],
+        visible: s.visible,
+      });
       // wheels fixed in this part's frame (coupled wheels and their rods, a rigid tender's, a
       // two-axle wagon's): a layer of their own drawn right over the body, posed as it is
       const wheels = vdef.wheels?.[seg.part];
@@ -948,8 +999,11 @@ export class TrainRenderer {
         tint,
         (w, frame) => this.poseModel(w, frame, x, y, shown, 15, ground, facings, 0, false, body),
       );
-      if (ws) ws.zIndex = s.zIndex + 0.005;
-      under = Math.min(under, s.zIndex - 1);
+      if (ws) {
+        ws.zIndex = s.zIndex + 0.005;
+        this.slices?.carry(ws, middle, this.strips);
+      }
+      under = Math.min(under, this.depthUnder(s.zIndex) - 1);
       if (c.spec.drawBogies)
         seg.bogies.forEach((b, k) => {
           const pb = ps?.bogies[k];
@@ -1046,8 +1100,9 @@ export class TrainRenderer {
             );
             // every copy takes the depth of the wagon's middle: placed by its own position the far ones
             // would be drawn under the body they lie on
-            sprite.zIndex = depthKey(x, y, 16);
+            sprite.zIndex = s.zIndex + 1;
             setOwnTint(sprite, hex(loadTint(kind, thin, col)), this.share);
+            this.slices?.carry(sprite, middle, this.strips);
           });
         } else {
           c.load.visible = false;
@@ -1115,6 +1170,8 @@ export class TrainRenderer {
         by: number;
         a: DrawnEnd;
         b: DrawnEnd;
+        za: number;
+        zb: number;
       } | null = null;
       let bd = Infinity;
       for (const a of A)
@@ -1128,25 +1185,25 @@ export class TrainRenderer {
                 d = (ax - bx) ** 2 + (ay - by) ** 2;
               if (d < bd) {
                 bd = d;
-                best = { ax, ay, bx, by, a, b };
+                best = { ax, ay, bx, by, a, b, za: a.z[sa > 0 ? 1 : 0], zb: b.z[sb > 0 ? 1 : 0] };
               }
             }
       if (!best || bd > COUPLER_REACH ** 2 || !best.a.visible || !best.b.visible) {
         g.visible = false;
         return;
       }
-      const { ax, ay, bx, by, a, b } = best;
-      const far = Math.min(a.z, b.z),
-        near = Math.max(a.z, b.z),
+      const { ax, ay, bx, by, a, b, za, zb } = best;
+      const far = Math.min(za, zb),
+        near = Math.max(za, zb),
         // a gap to see between two cars, one of them nearer the camera than the other
         between = !drawbar && near - far > 1.2;
       // a little way in under each body, so the bar meets its headstock without a seam; further in
       // under the nearer body, which hides it, so it still meets a picture whose facing is a few
       // degrees off the body's axis
-      const inward = (px: number, py: number, e: DrawnEnd) => {
+      const inward = (px: number, py: number, e: DrawnEnd, z: number) => {
         const c = Math.cos(e.angle),
           s = Math.sin(e.angle),
-          k = between && e.z === near ? COUPLER_UNDER : COUPLER_IN,
+          k = between && z === near ? COUPLER_UNDER : COUPLER_IN,
           u = (px - e.x) * c + (py - e.y) * s > 0 ? -k : k;
         return [px + c * u, py + s * u];
       };
@@ -1155,8 +1212,8 @@ export class TrainRenderer {
         const w = tileToWorld(x, y);
         return [w.x, w.y + this.ground(x, y).dz - lift];
       };
-      const [x0, y0] = screen(inward(ax, ay, a)),
-        [x1, y1] = screen(inward(bx, by, b));
+      const [x0, y0] = screen(inward(ax, ay, a, za)),
+        [x1, y1] = screen(inward(bx, by, b, zb));
       // the sprites are built once; a frame only places them, so nothing is rebuilt
       g.position.set(x0, y0);
       g.set(x1 - x0, y1 - y0, kind);
@@ -1216,6 +1273,8 @@ const COUPLER_H = 0.17;
 const COUPLER_IN = 0.03;
 /** How far it reaches in under the nearer body of the two, which covers it, tiles. */
 const COUPLER_UNDER = 0.15;
+/** How far each way along the roof a pantograph's picture reaches, tiles. */
+const PANTOGRAPH_REACH = 0.3;
 /** Body ends further apart than this (tiles) are not coupled (a consist being rebuilt). */
 const COUPLER_REACH = 0.6;
 function lerp(a: number, b: number, t: number) {

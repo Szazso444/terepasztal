@@ -206,6 +206,8 @@ export interface PantographState {
   speed: number;
   /** the depth of the body it stands on */
   z: number;
+  /** the depth of its roof `at` tiles ahead of its middle, where the body is drawn in strips */
+  zAt?: (at: number) => number;
   tint: number;
   /** 0 by day .. 1 in deep night */
   night?: number;
@@ -263,6 +265,7 @@ export class Pantographs {
       const d = list[i];
       if (!d) return;
       const foot = footOf(carrier, fit.at);
+      d.z = (state.zAt?.(fit.at) ?? state.z) + 0.012;
       if (!state.visible || !this.lines.seen(foot.x, foot.y)) {
         d.view.visible = false;
         // out of sight in a shed it is put away
@@ -297,7 +300,7 @@ export class Pantographs {
       d.view.visible = true;
       d.foot = foot;
       // the head takes a light edge along its bow where something is behind it
-      const backed = d.lift > 0.5 && this.lines.behind(pose.head, state.z);
+      const backed = d.lift > 0.5 && this.lines.behind(pose.head, d.z);
       if (backed && !d.glint) {
         d.glint = d.view.addChild(new StrokeMesh([], this.lines.screenScale));
         d.glint.tint = GLINT;
@@ -321,7 +324,6 @@ export class Pantographs {
           }
         }
       }
-      d.z = state.z + 0.012;
       d.view.zIndex = d.z;
       // a portal cuts the pantograph as it cuts the body under it
       if (d.view.mask !== owner.mask) d.view.mask = owner.mask;
@@ -334,7 +336,7 @@ export class Pantographs {
       );
       if (usable && d.lift === 1 && state.speed > 0.05) {
         const rate = this.winter() ? WINTER_SPARKS : SPARKS;
-        if (this.random() < rate * dt) this.spark(pose.head, state.z + OVER_VEHICLE + 0.1);
+        if (this.random() < rate * dt) this.spark(pose.head, d.z + OVER_VEHICLE + 0.1);
       }
     });
   }
