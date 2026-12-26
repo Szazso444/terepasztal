@@ -196,16 +196,28 @@ export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
   if (map.terrain[i] !== Terrain.Forest || !TREES.has(p.kind) || !list) return false;
   if (!woodlandAt(map, x, y, p)) return false;
   const at = list.filter((q) => TREES.has(q.kind)).indexOf(p);
-  if (at > 1 || woodRound(map, x, y) < 9) return at > 1;
-  return opening(map, x, y) || (at > 0 && lotAt(map, x, y) < SPARSE);
+  return at > 1 || opening(map, x, y) || (at > 0 && deepIn(map, x, y) && lotAt(map, x, y) < SPARSE);
 }
-/** Of the tiles with wood all round them, the share left open, and the share with one tree at most. */
-const OPENING = 0.16,
-  SPARSE = 0.6;
+/** Of the tiles deep in a wood, the share with one tree at most; and tiles from one gap to the next. */
+const SPARSE = 0.6,
+  GAPS = 4;
+/** With wood on every side of it, or on all but one. */
+const deepIn = (map: GameMap, x: number, y: number) => woodRound(map, x, y) >= 8;
 const lotAt = (map: GameMap, x: number, y: number) => hash2(x + map.originX, y + map.originY, 3329);
-/** Whether tile (x, y), deep in a wood, is one of those left open: there the light comes down to the floor. */
-export const opening = (map: GameMap, x: number, y: number) =>
-  lotAt(map, x, y) < OPENING && woodRound(map, x, y) === 9;
+/**
+ * Whether tile (x, y), deep in a wood, is one of those left open: there the light comes down to the
+ * floor. Every square of `GAPS` tiles has one gap, two tiles long toward the camera, as the crowns
+ * before a single tile would close over it.
+ */
+export function opening(map: GameMap, x: number, y: number) {
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    cx = Math.floor(wx / GAPS),
+    cy = Math.floor(wy / GAPS),
+    at = (k: number) => Math.floor(hash2(cx * 3 + k, cy * 3 - k, 3331) * (GAPS - 1)),
+    along = wx - cx * GAPS - at(0);
+  return (along === 0 || along === 1) && wy - cy * GAPS - at(1) === along && deepIn(map, x, y);
+}
 /** How many of the nine tiles round tile (x, y), its own with them, are wood. */
 function woodRound(map: GameMap, x: number, y: number) {
   let wood = 0;
