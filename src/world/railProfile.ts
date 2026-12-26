@@ -1,6 +1,8 @@
 import { levelAt, type Elevated } from './elevation';
 import { Terrain } from './tiles';
-import type { TrackGraph, TrackPiece } from './track';
+import { portClass, type TrackGraph, type TrackPiece } from './track';
+import { planOverpasses, type Overpasses } from './overpass';
+import { OVERPASS_LEVELS, RAMP_TILES, rampShare } from './clearance';
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
 
 /**
@@ -24,6 +26,16 @@ export interface RailBed {
   flat: boolean;
   /** A crossing: the profile of the line along the other axis. */
   cross?: RailBed;
+  /**
+   * The guideway's rise over a railway (`planOverpasses`), on top of `spans`: the first and last
+   * crossing the hump carries, along the axis. `railLevel` adds it.
+   */
+  hump?: { from: number; to: number };
+  /**
+   * The guideway stands off the ground here: this bed is its own, and at the crossing the rail's
+   * is `cross`.
+   */
+  raised?: boolean;
 }
 
 /** What a profile reads levels from: the terrain, and the water levels where the map has them. */
@@ -55,7 +67,13 @@ function railGround(map: Levels, drilled: BedsUnder, x: number, y: number): numb
 
 /** Rail height in levels at position `t` along the bed's axis. */
 export function railLevel(bed: RailBed, t: number): number {
-  const spans = bed.spans;
+  return spansLevel(bed.spans, t) + (bed.hump ? humpRise(bed.hump, t) : 0);
+}
+/** The levels the guideway stands over its own ground at `t`. */
+function humpRise({ from, to }: { from: number; to: number }, t: number): number {
+  return OVERPASS_LEVELS * rampShare(Math.max(from - t, 0, t - to));
+}
+function spansLevel(spans: RailSpan[], t: number): number {
   if (t <= spans[0].from) return spans[0].a;
   for (const s of spans) if (t <= s.to) return t < s.from ? s.a : spanLevel(s, t);
   return spans[spans.length - 1].b;
@@ -138,6 +156,9 @@ export function bedFor(bed: RailBed, x: number, y: number): RailBed {
  * or dip inside a run levels out at the tile that turns. Recomputed whole on every track change,
  * so pieces conform to their neighbours as the line is extended.
  *
+ * The Maglev Guideway rises over the railways it crosses (`over`, by `planOverpasses`): the tiles
+ * it stands off the ground on are marked `raised`.
+ *
  * A tile the Drill made (`drilled`) stands at its bed, whatever the ground over it does. A dug tile
  * is flagged `bridge`, the inverse of a deck: the rail runs under the ground, which keeps its shape.
  * A cut is not, so the relief carves the ground down to the rail.
@@ -148,6 +169,7 @@ export function railProfile(
   bridgeAt: (x: number, y: number) => boolean = () => false,
   drilled: BedsUnder = NOTHING_UNDER,
   deckAt: DeckAt = () => undefined,
+  over: Overpasses = planOverpasses(map, track, { flat: bridgeAt }),
 ): Map<number, RailBed> {
   const beds = new Map<number, RailBed>(),
     axesAt = (x: number, y: number) => {
@@ -165,7 +187,7 @@ export function railProfile(
       const tiles: [number, number][] = [];
       for (let tx = x, ty = y; axesAt(tx, ty).includes(axis); tx += dx, ty += dy)
         tiles.push([tx, ty]);
-      lineProfile(map, track, tiles, axis, bridgeAt, drilled, deckAt, beds);
+      lineProfile(map, track, tiles, axis, bridgeAt, drilled, deckAt, over, beds);
     }
   }
   // Curves and switches sit at their bed on a tile the Drill made, and at the deck on bridge
@@ -212,6 +234,7 @@ function lineProfile(
   bridgeAt: (x: number, y: number) => boolean,
   drilled: BedsUnder,
   deckAt: DeckAt,
+  over: Overpasses,
   beds: Map<number, RailBed>,
 ) {
   const start = axis === 'x' ? tiles[0][0] : tiles[0][1],
@@ -244,8 +267,21 @@ function lineProfile(
         bridge: bridge[i] || drilled.floorAt(x, y) !== undefined || undefined,
         flat: close.every((s) => s.a === s.b && s.a === levels[i]),
       },
-      other = beds.get(k);
+      other = beds.get(k),
+      hump = over.humps.get(k);
+    if (hump && portClass(track.get(x, y)!, back) === 'maglev') {
+      bed.hump = hump;
+      const rise = [c - 0.5, c, c + 0.5].map((t) => humpRise(hump, t));
+      if (rise.some((r) => r > 0)) {
+        if (Math.max(...rise) - Math.min(...rise) > 1e-9) bed.flat = false;
+        if (Math.abs(c - Math.min(hump.to, Math.max(hump.from, c))) <= RAMP_TILES)
+          bed.raised = true;
+      }
+    }
     if (!other) beds.set(k, bed);
+    // the raised guideway leads; the rail under it keeps to its bed
+    else if (bed.raised) beds.set(k, { ...bed, cross: other });
+    else if (other.raised) beds.set(k, { ...other, cross: bed });
     // The climbing line leads (its piece bends); the other rides along as the crossing.
     else if (other.flat && !bed.flat) beds.set(k, { ...bed, cross: other });
     else beds.set(k, { ...other, cross: bed, flat: other.flat && bed.flat });
@@ -425,7 +461,8 @@ export function railGrade(
   const tile = beds.get(y * w + x),
     axis = inDir === Dir.E || inDir === Dir.W ? 'x' : 'y',
     bed = tile?.cross && tile.axis !== axis ? tile.cross : tile;
-  if (!bed || bed.flat || bed.axis !== axis) return 1;
+  // a maglev does not slow on its ramps: it has no wheels to climb with
+  if (!bed || bed.flat || bed.raised || bed.axis !== axis) return 1;
   const centre = bed.axis === 'x' ? x : y,
     edge = (d: Dir) => centre + 0.5 * (d === Dir.E || d === Dir.S ? 1 : -1),
     from = railLevel(bed, edge(inDir)),

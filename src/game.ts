@@ -2417,6 +2417,7 @@ export class Game implements UiHost {
       (x, y) => !!this.builder.bridgeAt(x, y),
       this.builder.underground,
       (x, y) => this.builder.bridgeAt(x, y)?.deck,
+      this.builder.overpasses(),
     );
     this.fleet.railBeds = beds;
     this.overhead?.refresh();
@@ -2902,6 +2903,8 @@ export class Game implements UiHost {
       if (this.stationPanel.station === s) this.stationPanel.render();
     }
     if (s.def.jetty) this.world.setHarbours(harboursOf(this.builder.stations));
+    // a station gone may leave a guideway room to rise
+    this.railsDirty = true;
     this.towns?.refresh();
   }
   /** A save from another format version was loaded: say which and what was defaulted. */
