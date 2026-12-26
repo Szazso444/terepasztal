@@ -1,6 +1,7 @@
 import { Bounds, Matrix, type Container, type Renderer } from 'pixi.js';
 import { worldToTile } from '../engine/iso';
 import { CHUNK_TILES } from '../world/chunks';
+import { ShownWalk } from './shownWalk';
 
 /** Pixi's change counters: a transform, tint or visibility change bumps one, a texture the other. */
 type Counted = Container & { _didContainerChangeTick: number; _didViewChangeTick: number };
@@ -13,6 +14,8 @@ interface Member {
   child: Counted;
   /** where it is in the layer's list of members */
   index: number;
+  /** its mark in the layer's walk (`ShownWalk`), 0 for none */
+  slot: number;
   /** a child with children of its own and no cull area: its counters do not see them move */
   deep: boolean;
   minX: number;
@@ -60,6 +63,8 @@ const bounds = new Bounds(),
  * A child that is not cullable (at its last change) is never culled, as with Pixi's culler. Only
  * ever too much is drawn, never too little: a chunk's area grows with what is filed in it and
  * starts afresh only when it empties.
+ *
+ * Pixi's walk that builds the draw list leaves the culled children out (`ShownWalk`).
  */
 export class ChunkCull {
   /**
@@ -80,9 +85,12 @@ export class ChunkCull {
   private looked = false;
   /** How many children the last update measured. */
   measured = 0;
+  /** the layer's walk over its children; null where Pixi's own stays */
+  readonly walk: ShownWalk | null;
 
   constructor(readonly layer: Container) {
     layer.cullableChildren = false;
+    this.walk = ShownWalk.over(layer);
     for (const child of layer.children) this.join(child);
     layer.on('childAdded', (child: Container) => this.join(child));
     layer.on('childRemoved', (child: Container) => this.forget(child));
@@ -180,6 +188,7 @@ export class ChunkCull {
     const m: Member = {
       child: child as Counted,
       index: this.members.length,
+      slot: this.walk?.join(child) ?? 0,
       deep: false,
       minX: 0,
       minY: 0,
@@ -282,6 +291,7 @@ export class ChunkCull {
       this.seen.copyWithin(3 * to, from, from + 3);
     }
     this.byChild.delete(child);
+    this.walk?.leave(child);
     if (!child.destroyed && child.culled) child.culled = false;
   }
 
@@ -291,6 +301,7 @@ export class ChunkCull {
    */
   private setCulled(m: Member, culled: boolean) {
     const child = m.child;
+    if (m.slot) this.walk!.hidden[m.slot] = culled ? 1 : 0;
     if (child.culled === culled) return;
     const k = 3 * m.index,
       current = this.seen[k] === child._didContainerChangeTick;
