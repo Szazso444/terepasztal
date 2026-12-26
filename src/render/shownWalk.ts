@@ -114,6 +114,9 @@ export class ShownWalk {
   /**
    * Make `kids` and `ids` match `children`, in place. The old list is read ahead of where the new
    * one is written; an old entry about to be written over before its turn is held aside.
+   *
+   * Children are compared with `Object.is`: V8 compiles `===` between objects to a read of each
+   * one's type, which is the read of every child this walk is there to avoid.
    */
   private sync(children: Container[]) {
     const n = children.length,
@@ -135,7 +138,7 @@ export class ShownWalk {
     for (let i = 0; i < n; i++) {
       const child = children[i];
       const waiting = held.length - head;
-      if (!waiting && at === i && kids[i] === child) {
+      if (!waiting && at === i && Object.is(kids[i], child)) {
         at++;
         lost = 0;
         continue;
@@ -144,7 +147,8 @@ export class ShownWalk {
       const left = waiting + m - at,
         reach = lost === LOST ? left : Math.min(left, LOOK);
       let k = 0;
-      while (k < reach && (k < waiting ? held[head + k] : kids[at + k - waiting]) !== child) k++;
+      while (k < reach && !Object.is(k < waiting ? held[head + k] : kids[at + k - waiting], child))
+        k++;
       let slot: number;
       if (k < reach) {
         slot = k < waiting ? heldIds[head + k] : ids[at + k - waiting];
