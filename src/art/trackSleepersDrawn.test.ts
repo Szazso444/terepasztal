@@ -474,18 +474,27 @@ describe('a worn set', () => {
     context = new RecordingContext(),
   ) => drawing(context, () => generateIllustratedTrackAtlas(undefined, { line, state }));
 
-  it('the worn set has the same anchors as the sound set', () => {
-    const base = sound().anchors;
-    for (const line of ['narrow', 'branch', 'main', 'trunk'] as const)
-      for (const state of ['degraded', 'unusable'] as const)
-        for (const [key, anchor] of worn(line, state).anchors) {
+  /** The anchors of the sound set, drawn once for the cases that only read them. */
+  let kept: ReturnType<typeof sound>['anchors'] | undefined;
+  const soundAnchors = () => (kept ??= sound().anchors);
+
+  it.each(['narrow', 'branch', 'main', 'trunk'] as const)(
+    'the worn set of the %s line has the same anchors as the sound set',
+    (line) => {
+      const base = soundAnchors();
+      for (const state of ['degraded', 'unusable'] as const) {
+        const { anchors } = worn(line, state);
+        expect(anchors.size, state).toBeGreaterThan(0);
+        for (const [key, anchor] of anchors) {
           const twin = key.replace(/_[du]\d?$/, '');
           expect(base.get(twin), key).toBe(anchor);
         }
-  });
+      }
+    },
+  );
 
   it('is its line in one state: every piece but the icons, four straights and four decks', () => {
-    const base = [...sound().anchors.keys()];
+    const base = [...soundAnchors().keys()];
     for (const [line, state, tag] of [
       ['branch', 'degraded', 'd'],
       ['narrow', 'unusable', 'u'],
