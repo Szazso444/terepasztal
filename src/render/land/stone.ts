@@ -113,7 +113,7 @@ export const stone: LandBook = (season) => {
             size: [0.6, 0.9],
             gather: 2.3,
           },
-          { shape: 'bedrock', share: 0.14, ramp: SCREE, size: [0.5, 0.9], gather: 2.8 },
+          { shape: 'bedrock', share: 0.05, ramp: SCREE, size: [0.5, 0.9], gather: 2.8 },
         ],
       },
       {
@@ -143,7 +143,7 @@ export const stone: LandBook = (season) => {
           { shape: 'moss', share: 0.08, ramp: LICHEN, size: [0.5, 0.8], gather: 1.6 },
           { shape: 'pebbles', share: 0.06, ramp: SCREE, size: [0.5, 0.8], gather: 1.8 },
         ],
-        finds: [{ shape: 'bedrock', share: 0.16, ramp: SCREE, size: [0.5, 1], gather: 2.4 }],
+        finds: [{ shape: 'bedrock', share: 0.06, ramp: SCREE, size: [0.5, 1], gather: 2.4 }],
       },
       {
         // bare rock and grit: in patches low down, most of the ground up high
@@ -156,12 +156,12 @@ export const stone: LandBook = (season) => {
         lies: (s) =>
           s.small * 1.1 +
           s.mid * 0.35 +
-          bare(s) * 1.45 +
+          bare(s) * 0.9 +
           s.cold * 0.4 -
-          1.22 +
+          1.5 +
           0.95 * crown(s) * (1 - bare(s)),
         body: [
-          { shape: 'pebbles', share: 0.2, ramp: SCREE, size: [0.5, 1.1], gather: 1.6 },
+          { shape: 'pebbles', share: 0.1, ramp: SCREE, size: [0.5, 1.1], gather: 1.6 },
           { shape: 'moss', share: 0.05, ramp: LICHEN, size: [0.4, 0.7], gather: 1.4 },
           {
             shape: 'sward',
@@ -172,7 +172,7 @@ export const stone: LandBook = (season) => {
           },
         ],
         finds: [
-          { shape: 'bedrock', share: 0.5, ramp: SCREE, size: [0.6, 1.15], gather: 1.7 },
+          { shape: 'bedrock', share: 0.3, ramp: SCREE, size: [0.6, 1.15], gather: 1.7 },
           { shape: 'stone', share: 0.14, ramp: SCREE, size: [0.6, 1.1], gather: 2 },
         ],
       },

@@ -105,6 +105,11 @@ const BARE_BANK: Readonly<Partial<Record<number, number>>> = {
   [Biome.Forest]: 0.75,
   [Biome.Taiga]: 0.3,
 };
+/** How much lighter a tread of stony ground is than its turf, its lip more, and how much
+ * darker a face. */
+const TREAD = 0.05,
+  LIP = 0.09,
+  FACE = 0.36;
 /** What short grass by a summit is against the turf below it: straw. */
 const PALE_GRASS = [0.3, 0.17, 0.42];
 /** The level from which no turf grows on the banks of stony ground. */
@@ -429,14 +434,11 @@ self.onmessage = async (event: MessageEvent) => {
           (relief.tiles?.[tileIndex] ?? 0) < TURF_TILL
         ) {
           land.turf(source, wx, wy, part);
-          // toward the top the grass is short and pale, in patches, with the bare stone between
+          // toward the top the treads are short pale grass
           const crown =
-            unit((z / relief.style.step - 1.1) / 1.3) *
-            unit((surfaceNoise(wx * 0.9 + 5, wy * 0.9, 621) - 0.36) / 0.22);
-          for (let c = 0; c < 3; c++) part[c] *= 1 + PALE_GRASS[c] * crown;
-          const n = surfaceNoise(wx * 2.6, wy * 2.6, 619),
-            k =
-              unit((slope - 0.75 * n) / 0.3) * (1 - waterWeight) * stony * 0.95 * (1 - 0.5 * crown);
+            unit((z / relief.style.step - 1.1) / 1.3) * (1 - unit((slope - 0.35) / 0.4));
+          for (let c = 0; c < 3; c++) part[c] *= 1 + PALE_GRASS[c] * 0.6 * crown;
+          const k = unit((slope - 0.15) / 0.4) * (1 - waterWeight) * stony * 0.95;
           // it has the blades and the light of any turf
           open = Math.max(open, k);
           for (let c = 0; c < 3; c++) color[c] += (part[c] - color[c]) * k;
@@ -545,7 +547,9 @@ self.onmessage = async (event: MessageEvent) => {
           takes = 1,
           // the light of the ground before a bank's, and what share that left of it
           unshaded = 0,
-          banked = 1;
+          banked = 1,
+          // how much of its light stony ground has from the order of its steps
+          ordered = 0;
         if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
@@ -553,16 +557,27 @@ self.onmessage = async (event: MessageEvent) => {
           if (nearEdge(tileIndex)) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           unshaded = lumaOf(color);
+          // Stony ground goes up in many steps close together: there a step that is seen is one dark
+          // face from end to end, whichever way its zigzag turns, and the treads lie calm and light.
+          ordered = stony * (relief.style.crags ? 1 : 0) * Math.max(0, bank.near);
+          if (stony > 0 && relief.style.crags) {
+            stepLight(tx, ty, z, wx, wy, land.breaks());
+            const seen = Math.max(0, bank.near),
+              k =
+                1 +
+                stony *
+                  (TREAD * (1 - onStep.face * seen) +
+                    LIP * onStep.lip * seen -
+                    FACE * onStep.face * seen * (1 - 0.18 * bank.face));
+            for (let c = 0; c < 3; c++) color[c] *= k;
+          }
           lightBank(
             color,
             bank,
             (1 - red) *
               (1 - (steep ?? 0)) *
               (1 - Math.max(waterWeight, ice, rubble)) *
-              // on stony hills the steps toward the top are the strong ones
-              (map.biome[tileIndex] === Biome.Mountain
-                ? 0.78 + 0.2 * Math.min(2.4, z / relief.style.step)
-                : 1),
+              (1 - ordered),
             sand,
           );
           if (bank.on > 0 && open > 0 && sand < 1)
@@ -574,7 +589,7 @@ self.onmessage = async (event: MessageEvent) => {
               (wx - wy) * 32,
               (wx + wy) * 16 - z,
               climateAtIndex(map, tileIndex),
-              BARE_BANK[climateAtIndex(map, tileIndex)],
+              (BARE_BANK[climateAtIndex(map, tileIndex)] ?? 1) * (stony > 0 ? 0 : 1),
             );
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
@@ -597,6 +612,7 @@ self.onmessage = async (event: MessageEvent) => {
           // turf that looks to the sun is little brighter than the meadow it lies in
           if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.1 + 0.9 * sand);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
+          shade += (1 - shade) * ordered;
         } else if (raised) {
           const dx =
             (reliefHeight(map, relief, tx + 0.65, ty) - reliefHeight(map, relief, tx - 0.65, ty)) /
@@ -1049,6 +1065,46 @@ function faceShade(x: number, y: number) {
     shade *= Math.max(0.94, Math.min(1.06, 1 - curve * 0.0001));
   }
   return shade;
+}
+/**
+ * How far up the face between two treads the surface at (x, y), `z` high, is: 0 on a tread, near 1 at
+ * the lip. It goes by the levels of the four tiles about, so the same share runs along a whole step.
+ */
+function withinStep(x: number, y: number, z: number) {
+  const tiles = relief.tiles!,
+    i = Math.max(0, Math.min(map.w - 2, Math.floor(x))),
+    j = Math.max(0, Math.min(map.h - 2, Math.floor(y))),
+    k = j * map.w + i,
+    level = z / relief.style.step;
+  let low = -1,
+    high = 99;
+  for (const n of [k, k + 1, k + map.w, k + map.w + 1]) {
+    const t = tiles[n];
+    if (t <= level + 0.02) low = Math.max(low, t);
+    if (t >= level - 0.02) high = Math.min(high, t);
+  }
+  return low < 0 || high > 98 || high <= low ? 0 : (level - low) / (high - low);
+}
+/** How dark the face of a step is at the point last asked for, and how much of its lip it is. */
+const onStep = { face: 0, lip: 0 };
+/**
+ * Sets `onStep` for map point (x, y), `z` high, at (wx, wy) in the world. The lower part of a face is
+ * dark; the upper belongs to the tread above, so that a tread keeps its width. How high the dark goes
+ * and how deep it is changes along the step, and its edge frays with the grass.
+ */
+function stepLight(x: number, y: number, z: number, wx: number, wy: number, fray: number) {
+  const along = surfaceNoise(wx * 0.75 + 17, wy * 0.75, 623),
+    till = 0.3 + 0.42 * along + 0.22 * fray,
+    deep = 0.72 + 0.6 * along;
+  onStep.face = onStep.lip = 0;
+  // read from the groups of tiles about, as each knows other levels: so nothing jumps between two
+  for (let q = 0; q < 4; q++) {
+    const up = withinStep(x + (q & 1 ? 0.24 : -0.24), y + (q & 2 ? 0.24 : -0.24), z);
+    if (up <= 0) continue;
+    onStep.face += 0.25 * deep * unit(up / 0.12) * (1 - unit((up - till) / 0.2));
+    onStep.lip += 0.25 * unit((up - till - 0.16) / 0.14);
+  }
+  onStep.face = Math.min(1, onStep.face);
 }
 /** The most of a slope's shade that open ground takes, and a forest's floor. */
 const OPEN_SHADE = 0.62,
