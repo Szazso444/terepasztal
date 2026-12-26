@@ -638,10 +638,6 @@ self.onmessage = async (event: MessageEvent) => {
           // turf that looks to the sun is little brighter than the meadow it lies in
           if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.1 + 0.9 * sand);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
-          // the bank's own shade and the slope's are one: together they leave the ground readable
-          if (turned && banked < 1 && shade < 1)
-            shade +=
-              (bankShade(banked * shade) / banked - shade) * (1 - Math.max(steep ?? 0, sand));
         } else if (raised) {
           const dx =
             (reliefHeight(map, relief, tx + 0.65, ty) - reliefHeight(map, relief, tx - 0.65, ty)) /
@@ -696,6 +692,12 @@ self.onmessage = async (event: MessageEvent) => {
               ? 1 - steep * (outcrops.flat(py * width + px) ? 0.06 : block ? 0.93 : 0.8)
               : -1,
           );
+          // the bank's own shade, the slope's and what falls on it from above are one: together they
+          // leave the ground readable
+          if (turned && !block && banked * shade < 1)
+            shade +=
+              (bankShade(banked * shade) / banked - shade) *
+              (1 - Math.max(steep ?? 0, sand, snowed));
           // the light of a slope lies on the ground in tongues, on sand in streaks, not as a haze
           if (open > 0) shade = 1 + (shade - 1) * (1 + 1.1 * land.breaks() * open);
           shade = duneLight(color, shade, sand * (1 - Math.max(waterWeight, ice, snowed)));
