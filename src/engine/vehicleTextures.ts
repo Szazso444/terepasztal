@@ -39,6 +39,11 @@ export const APPLY_BUDGET_MS = 8;
  */
 export const LOAD_BUDGET_MS = 32;
 /**
+ * A machine whose frames are long anyway gives loads a quarter of one, up to this: with the longest
+ * step on top a frame's work stays near a tenth of a second (ms).
+ */
+export const LOAD_BUDGET_MOST_MS = 80;
+/**
  * A season's turn: the sheets in view are drawn aside and put in their places in one frame, where
  * the memory for that is within `TURN_BYTES` and it is done within `TURN_WAIT_MS`, which is within
  * the time the ground takes to turn.
@@ -148,6 +153,7 @@ export class VehicleTextures implements PagePager {
   private area: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private scale = 1;
   private budget = 0;
+  private stepped: number | null = null;
   private speed = 0;
   private last: { x: number; y: number; time: number } | null = null;
   /** the sheets being prepared or waiting to be applied */
@@ -346,10 +352,14 @@ export class VehicleTextures implements PagePager {
     if (this.turn && !this.turn.fits) this.checkFit(this.turn);
     this.cut();
     const start = this.now();
+    // as long as the last frame took, from its step to this one
+    const frame = this.stepped === null ? 0 : start - this.stepped;
+    this.stepped = start;
+    const loadBudget = Math.min(LOAD_BUDGET_MOST_MS, Math.max(LOAD_BUDGET_MS, frame / 4));
     for (let work = this.applyNext(); work !== null; work = this.applyNext()) {
       if (this.hurry && work.inView) continue;
       const hasty = work.kind === 'load' || (work.inView && this.now() < this.hastenUntil);
-      const budget = hasty ? LOAD_BUDGET_MS : APPLY_BUDGET_MS;
+      const budget = hasty ? loadBudget : APPLY_BUDGET_MS;
       if (this.now() - start >= budget) break;
     }
     this.commit();

@@ -7,6 +7,7 @@ import {
   APPLY_BUDGET_MS,
   DECODED_BYTES,
   DECODED_BYTES_IN_VIEW,
+  LOAD_BUDGET_MOST_MS,
   LOAD_BUDGET_MS,
   SHEETS_AHEAD,
   VehicleTextures,
@@ -149,6 +150,15 @@ describe('the loading of vehicle sheets', () => {
     await frame({ a: 0 });
     await frame({ a: 0 });
     expect(made).toHaveLength(4);
+  });
+
+  it('gives loads more of a long frame, up to a limit', async () => {
+    const { made, frame, load, wait } = setup({ cost: LOAD_BUDGET_MS });
+    void load('a', files('a', 20));
+    await frame({ a: 0 });
+    wait(10_000);
+    await frame({ a: 0 });
+    expect(made).toHaveLength(Math.ceil(LOAD_BUDGET_MOST_MS / LOAD_BUDGET_MS));
   });
 
   it('holds only so many prepared, more of them for what comes into view', async () => {
