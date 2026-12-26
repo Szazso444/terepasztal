@@ -61,6 +61,8 @@ defineStroke('bedrock', [15, 8, 15, 6], (pen, roll, s) => {
   }
 });
 
+/** How much of a hill's own top a point is, 0 to 1: the grass there is short and pale, the stone near. */
+const crown = (s: Spot) => Math.max(0, Math.min(1, (s.high - 1) / 1.2));
 /** How far rock and grit have taken the ground over from the turf: none low down, most by level 11. */
 const bare = (s: Spot) => Math.max(0, Math.min(1, (s.high - 3) / 8));
 
@@ -134,7 +136,8 @@ export const stone: LandBook = (season) => {
         grain: 0.45,
         blades: 0.2,
         rim: 0.4,
-        lies: (s) => s.form * 1.5 + s.small * 0.45 - s.water - 0.66,
+        lies: (s) =>
+          s.form * 1.5 + s.small * 0.45 - s.water - 0.66 + 1.9 * crown(s) * (1 - bare(s)),
         body: [
           { shape: 'sward', share: 0.42, ramp: STRAW, size: [0.6, 0.95], cover: 0.85 },
           { shape: 'moss', share: 0.08, ramp: LICHEN, size: [0.5, 0.8], gather: 1.6 },
@@ -150,7 +153,13 @@ export const stone: LandBook = (season) => {
         rim: 0.7,
         // (small and broken low down, where a broad bare patch is a stain on a green hill)
         fray: 2.2,
-        lies: (s) => s.small * 1.1 + s.mid * 0.35 + bare(s) * 1.45 + s.cold * 0.4 - 1.22,
+        lies: (s) =>
+          s.small * 1.1 +
+          s.mid * 0.35 +
+          bare(s) * 1.45 +
+          s.cold * 0.4 -
+          1.22 +
+          0.95 * crown(s) * (1 - bare(s)),
         body: [
           { shape: 'pebbles', share: 0.2, ramp: SCREE, size: [0.5, 1.1], gather: 1.6 },
           { shape: 'moss', share: 0.05, ramp: LICHEN, size: [0.4, 0.7], gather: 1.4 },

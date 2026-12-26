@@ -106,10 +106,22 @@ function heartOf(map: GameMap, x: number, y: number): Step | null {
   return list[0] ?? null;
 }
 
+/** Tiles round a step within which nothing is higher, if it is of a summit. */
+const SUMMIT = 7;
+/** Whether the step goes down from the highest ground about, and that is a hill. */
+function summit(map: GameMap, s: Step) {
+  if (s.hi < 2) return false;
+  for (let y = s.y - SUMMIT; y <= s.y + SUMMIT; y++)
+    for (let x = s.x - SUMMIT; x <= s.x + SUMMIT; x++)
+      if (inside(map, x, y) && levelAt(map, x, y) > s.hi) return false;
+  return true;
+}
 /** Whether rock breaks out in the stretch round the step. */
 const gathers = (map: GameMap, s: Step) =>
+  // the summit of a stony hill always has its rock
+  (landOf(map, s) === 'stony' && summit(map, s)) ||
   surfaceNoise((s.x + map.originX) / 5.5, (s.y + map.originY) / 5.5, map.seed + 5417) >
-  GATHER[landOf(map, s)];
+    GATHER[landOf(map, s)];
 
 const ranks = new WeakMap<Uint8Array, Float32Array>();
 /** The rank of tile (x, y) among those that could be the heart of a group; below 0 it cannot. */
@@ -124,7 +136,8 @@ function rankOf(map: GameMap, x: number, y: number) {
         ? -1
         : hash2(x + map.originX, y + map.originY, map.seed + 5411) +
           // the tall steps come first
-          0.25 * Math.min(3, s.hi - s.lo);
+          0.25 * Math.min(3, s.hi - s.lo) +
+          (landOf(map, s) === 'stony' && summit(map, s) ? 1 : 0);
   }
   return list[i];
 }
@@ -162,7 +175,12 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     out: IslePiece[] = [],
     used = new Set<string>(),
     rise = heart.hi - heart.lo,
-    size = (rise > 2 ? 1.12 : rise > 1 ? 1.02 : 0.82) * (0.94 + 0.14 * roll(2)),
+    // one great mass by the top of a stony hill, the others clearly less
+    top = land === 'stony' && summit(map, heart),
+    size =
+      (land !== 'stony' ? 1 : top ? 1.36 : 0.86) *
+      (rise > 2 ? 1.12 : rise > 1 ? 1.02 : 0.82) *
+      (0.94 + 0.14 * roll(2)),
     first = Math.floor(wx / apart) + 2 * Math.floor(wy / apart) + Math.floor(roll(3) * 2),
     hearts = HEARTS.map(
       (_, k) => HEARTS[(((first + k) % HEARTS.length) + HEARTS.length) % HEARTS.length],
@@ -203,7 +221,9 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       land === 'mountain'
         ? 2 + Math.floor(2.7 * roll(4))
         : land === 'stony'
-          ? 1 + Math.floor(2.6 * roll(4))
+          ? top
+            ? 4
+            : 1 + Math.floor(2 * roll(4))
           : 1 + Math.floor(2.3 * roll(4));
   // the heart, then the others to its sides by turns, each lower than the one before it
   const first0 = choose(0, 0);
@@ -248,6 +268,15 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       0.62 + 0.24 * roll(69 + k),
       0.42 + 0.2 * roll(73 + k),
     );
+  // a great mass has an apron of scree, widest under its middle
+  if (top || (land === 'mountain' && many > 2))
+    for (let k = 0; k < 4; k++)
+      stand(
+        k % 3 ? 'scree' : 'stones',
+        -reach[-1] + span * (0.12 + 0.24 * k + 0.1 * roll(150 + k)),
+        0.6 + (k === 1 || k === 2 ? 0.24 : 0.06) + 0.12 * roll(155 + k),
+        (k === 1 || k === 2 ? 0.95 : 0.7) + 0.2 * roll(160 + k),
+      );
   // and what grows among them: bushes in the gaps and at the ends, a tree behind a shoulder
   const climate = climateAtIndex(map, y * map.w + x),
     high = heart.hi >= HIGH + 1,

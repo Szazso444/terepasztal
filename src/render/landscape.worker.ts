@@ -105,6 +105,8 @@ const BARE_BANK: Readonly<Partial<Record<number, number>>> = {
   [Biome.Forest]: 0.75,
   [Biome.Taiga]: 0.3,
 };
+/** What short grass by a summit is against the turf below it: straw. */
+const PALE_GRASS = [0.3, 0.17, 0.42];
 /** The level from which no turf grows on the banks of stony ground. */
 const TURF_TILL = 24;
 /** How much of the broad light of a slope a grassy bank keeps. */
@@ -427,8 +429,14 @@ self.onmessage = async (event: MessageEvent) => {
           (relief.tiles?.[tileIndex] ?? 0) < TURF_TILL
         ) {
           land.turf(source, wx, wy, part);
+          // toward the top the grass is short and pale, in patches, with the bare stone between
+          const crown =
+            unit((z / relief.style.step - 1.1) / 1.3) *
+            unit((surfaceNoise(wx * 0.9 + 5, wy * 0.9, 621) - 0.36) / 0.22);
+          for (let c = 0; c < 3; c++) part[c] *= 1 + PALE_GRASS[c] * crown;
           const n = surfaceNoise(wx * 2.6, wy * 2.6, 619),
-            k = unit((slope - 0.75 * n) / 0.3) * (1 - waterWeight) * stony * 0.95;
+            k =
+              unit((slope - 0.75 * n) / 0.3) * (1 - waterWeight) * stony * 0.95 * (1 - 0.5 * crown);
           // it has the blades and the light of any turf
           open = Math.max(open, k);
           for (let c = 0; c < 3; c++) color[c] += (part[c] - color[c]) * k;
@@ -548,7 +556,13 @@ self.onmessage = async (event: MessageEvent) => {
           lightBank(
             color,
             bank,
-            (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble)),
+            (1 - red) *
+              (1 - (steep ?? 0)) *
+              (1 - Math.max(waterWeight, ice, rubble)) *
+              // on stony hills the steps toward the top are the strong ones
+              (map.biome[tileIndex] === Biome.Mountain
+                ? 0.78 + 0.2 * Math.min(2.4, z / relief.style.step)
+                : 1),
             sand,
           );
           if (bank.on > 0 && open > 0 && sand < 1)
