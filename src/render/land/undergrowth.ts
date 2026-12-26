@@ -9,6 +9,7 @@ import type { Season } from '../../sim/weather';
 import type { GameMap } from '../../world/tiles';
 import { setOwnTint } from '../atmosphere';
 import { standing } from '../cutout';
+import { FAR_SWAY } from '../treeSway';
 import { POOL_REACH } from './shade';
 import { TREE, leftBy, underOf, type UnderPiece } from './under';
 
@@ -43,6 +44,7 @@ export class Undergrowth {
   private next = 0;
   private waited = 0;
   private season: Season = 'summer';
+  private far = false;
 
   constructor(
     private readonly atlas: AtlasRegistry,
@@ -162,6 +164,7 @@ export class Undergrowth {
       });
     // hidden again at once if what it belongs to is
     r.shown = true;
+    this.showParts(r);
     this.follow(r);
   }
   private follow(r: Rooted) {
@@ -178,7 +181,17 @@ export class Undergrowth {
     if (shown === r.shown) return;
     r.shown = shown;
     this.touch(r);
-    for (const { s } of r.parts) s.visible = shown;
+    this.showParts(r);
+  }
+  private showParts(r: Rooted) {
+    for (const { s } of r.parts) s.visible = r.shown && !this.far;
+  }
+  /** From far off a tree's blades are a few pixels: a thousand of them are left out of the picture. */
+  setZoom(zoom: number) {
+    const far = zoom < FAR_SWAY;
+    if (far === this.far) return;
+    this.far = far;
+    for (const r of this.list) this.showParts(r);
   }
 
   /**

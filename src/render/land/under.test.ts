@@ -66,6 +66,12 @@ describe('what ties a tree to its ground', () => {
     expect(under.count).toBeGreaterThan(1);
     const pool = ground.children[0],
       was = pool.y;
+    const blades = objects.children.filter((s) => s !== tree);
+    expect(blades.length).toBeGreaterThan(0);
+    under.setZoom(0.75);
+    expect(blades.some((s) => s.visible)).toBe(false);
+    under.setZoom(1.5);
+    expect(blades.every((s) => s.visible)).toBe(true);
     tree.visible = false;
     tree.y += 10;
     under.update();

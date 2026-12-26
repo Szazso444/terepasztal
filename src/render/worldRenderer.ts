@@ -1895,6 +1895,7 @@ export class WorldRenderer {
     this.reefs?.update(dt, this.waterClock, this.movingWater);
     this.dressing.update(this.view, dt);
     if (this.wind) surge.blow(this.view, this.wind, this.movingWater ? dt : 0);
+    this.undergrowth?.setZoom(this.root.scale.x);
     this.undergrowth?.update();
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
     this.banks.floaters.update(
