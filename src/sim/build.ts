@@ -93,6 +93,12 @@ import {
 } from './bridges';
 import { PYLON_GAP } from './power';
 import { climbAxes, rampReach, supportedDeck } from '../world/railProfile';
+import {
+  NO_OVERPASSES,
+  planOverpasses,
+  type OverpassGround,
+  type Overpasses,
+} from '../world/overpass';
 import { sfx } from '../engine/audio';
 import { planReclass, type PieceChange, type ReclassDir } from '../world/reclass';
 import { continuesLine, onRails, stone } from './mountainTrack';
@@ -367,6 +373,11 @@ export class Builder {
   onGroundChanged: ((changes: readonly GroundChange[]) => void) | null = null;
   /** fired when an undo gave a tile back the props track or a structure took off it */
   onPropsBack: ((x: number, y: number) => void) | null = null;
+  /** the overpass plan as last worked out, and what it was worked out from */
+  private plan: Overpasses = NO_OVERPASSES;
+  private planFrom = '';
+  /** bumped when a station, a works or the ground changes, which the plan reads beside the track */
+  private builtStamp = 0;
   /** fired when a road is laid on or taken off a tile (`placeRoad`, `removeRoad`) */
   onRoadChanged: ((x: number, y: number) => void) | null = null;
   /** electrification overlay (set by the game) */
@@ -408,6 +419,7 @@ export class Builder {
   ) {
     this.buildings = new BuildingMap(map.w, map.h);
     this.wear = new TrackWear(track, this);
+    track.lifts = (x, y) => this.overpasses().decks.has(this.key(x, y));
     // two facing switches run into each other on one level, on the same side of a tunnel's wall
     track.mayJoin = (a, b) =>
       (this.deckAt(a.x, a.y) ?? this.railAt(a.x, a.y)) ===
@@ -416,6 +428,42 @@ export class Builder {
   }
 
   // ------------------------------------------------------------------ helpers
+  /**
+   * Where the guideway rises over a railway (`planOverpasses`), worked out anew only when the
+   * track, what stands beside it or the ground has changed.
+   */
+  overpasses(): Overpasses {
+    const from = [
+      this.track.version,
+      this.builtStamp,
+      this.stations.length,
+      this.buildings.size,
+      this.underground.version,
+    ].join();
+    if (from !== this.planFrom) {
+      this.planFrom = from;
+      this.plan = planOverpasses(this.map, this.track, this.overpassGround());
+    }
+    return this.plan;
+  }
+  /** What keeps the guideway on the level: see `OverpassGround`. */
+  private overpassGround(): OverpassGround {
+    const tunnel = (x: number, y: number) =>
+      this.underground.isDug(x, y) || this.underground.isCut(x, y);
+    return {
+      stays: (x, y) => !!this.stationAt(x, y) || this.deckAt(x, y) !== undefined || tunnel(x, y),
+      flat: (x, y) => !!this.bridgeAt(x, y) || tunnel(x, y),
+    };
+  }
+  /**
+   * A station or a works changed. Where that lets a guideway rise or brings it down, the track
+   * counts as changed: its trains meet at different places from now on.
+   */
+  private replan() {
+    const before = [...this.plan.decks.keys()].join();
+    this.builtStamp++;
+    if ([...this.overpasses().decks.keys()].join() !== before) this.track.version++;
+  }
   private key(x: number, y: number) {
     return y * this.map.w + x;
   }
@@ -771,12 +819,14 @@ export class Builder {
    * stores are derived again, as they follow the stations (`StoreRegistry.refresh`).
    */
   private stationChanged(s: Station, removed: boolean) {
+    this.replan();
     this.wear.invalidateGates();
     this.onStationChanged?.(s, removed);
     this.stores.refresh();
   }
   /** A works or a platform changed: it is told; a power plant also changes the grid's cap. */
   private buildingChanged(b: Building, removed: boolean) {
+    this.replan();
     this.onBuildingChanged?.(b, removed);
     if (mayGivePower(b.id)) this.stores.refresh();
   }
@@ -2705,6 +2755,7 @@ export class Builder {
       map.terrain[k] = terrain;
     }
     if (turned) this.refreshHarvest();
+    this.replan();
     this.onGroundChanged?.(changes);
   }
 
