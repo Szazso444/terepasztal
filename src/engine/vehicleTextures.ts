@@ -334,7 +334,8 @@ export class VehicleTextures implements PagePager {
       if (drawn) {
         moveLevels(this.renderer, p.source, drawn);
         p.stale = p.held = false;
-      } else if (p.stale) p.held = true;
+        // one in view that was not drawn in time keeps its old season until it is: it is not hidden
+      } else if (p.stale && !this.seen.get(p.stem)?.inView) p.held = true;
       turn.drawn.delete(p.source);
       drawn?.destroy();
     }

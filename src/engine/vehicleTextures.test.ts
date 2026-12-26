@@ -10,6 +10,7 @@ import {
   LOAD_BUDGET_MOST_MS,
   LOAD_BUDGET_MS,
   SHEETS_AHEAD,
+  TURN_WAIT_MS,
   VehicleTextures,
 } from './vehicleTextures';
 
@@ -367,11 +368,15 @@ describe('a turn of the season', () => {
     for (let i = 0; i < 8; i++) await it.frame({ a: 0, far: 500 });
     const sources: TextureSource[] = [];
     for (const p of pages) for (const q of (await p) as PageSource[]) sources.push(q.source);
+    const hold = () =>
+      (it.textures.bitmaps = {
+        decode: () => new Promise(() => {}),
+      } as unknown as BitmapSheets);
     const turn = (also: ReturnType<typeof resident>[] = []) => {
       for (const s of sources) it.textures.defer(s, () => s, false);
       for (const r of also) it.textures.defer(r.target, r.draw, false);
     };
-    return { ...it, sources, turn };
+    return { ...it, sources, turn, hold };
   }
 
   it('changes what is in view and the resident sheets in one frame', async () => {
@@ -400,6 +405,19 @@ describe('a turn of the season', () => {
     for (let i = 0; i < 6; i++) await frame({ a: 0, far: 500 });
     expect(textures.usable('far')).toBe(true);
     expect(made.filter((f) => f === 'far-1')).toHaveLength(2);
+  });
+
+  it('does not hide a vehicle in view that is not drawn in time', async () => {
+    const { textures, frame, turn, hold, wait } = await world();
+    const sheet = resident();
+    hold();
+    textures.defer(sheet.target, sheet.draw, false);
+    turn();
+    await frame({ a: 0, far: 500 });
+    wait(TURN_WAIT_MS);
+    await frame({ a: 0, far: 500 });
+    await frame({ a: 0, far: 500 });
+    expect([textures.usable('a'), textures.usable('far')]).toEqual([true, false]);
   });
 
   it('turns sheet by sheet where drawing them aside would not fit', async () => {
