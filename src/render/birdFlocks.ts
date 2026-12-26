@@ -40,8 +40,8 @@ const PLACE_BIRDS = 9;
 export const MAX_FLYERS = 56;
 const BIRD_Z = 1e7;
 /** World px from one bird of a V to the next, along its course and across it: each is seen by itself. */
-const BEHIND = 20,
-  BESIDE = 20;
+const BEHIND = 25,
+  BESIDE = 26;
 /** Where a bird's shadow lies from it, world px: well apart, as it is up in the air. */
 const SHADE_X = 17,
   SHADE_Y = 38;
@@ -114,6 +114,8 @@ const PAINTED_BIRDS: Readonly<Partial<Record<BirdSpecies, readonly [string, numb
 /** How flat what lies level in the air is seen, and how much longer a body and broader a wing is drawn. */
 const LEVEL = 0.74,
   LONG = 1.2;
+/** How much larger one is drawn than it would be on the ground: it is up toward the eye. */
+const NEARER = 1.4;
 /** How far the wings come in at the bottom of a beat, a share of their span. */
 const DRAWN_IN = 0.22;
 
@@ -127,7 +129,8 @@ export class BirdArt {
   pose(s: Sprite, species: BirdSpecies, vx: number, vy: number, frame: number) {
     const painted = PAINTED_BIRDS[species];
     if (painted && this.atlas.has(painted[0])) {
-      const [key, size, beat] = painted,
+      const [key, own, beat] = painted,
+        size = own * NEARER,
         down =
           frame === GLIDE_FRAME ? 0 : 0.5 - 0.5 * Math.cos((frame / FLAP_FRAMES) * Math.PI * 2),
         info = this.atlas.get(beat && down > 0.6 ? beat : key);
