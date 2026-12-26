@@ -35,30 +35,34 @@ export function putTopLevel(renderer: WebGLRenderer, into: TextureSource, top: T
     framebuffer = gl.createFramebuffer();
   textures.unbind(into);
   textures.unbind(top);
-  adaptor.bindFramebuffer(framebuffer);
-  gl.bindTexture(gl.TEXTURE_2D, texture);
   let whole = true;
-  for (let l = 0; l < count && whole; l++) {
-    const w = Math.max(1, into.pixelWidth >> l),
-      h = Math.max(1, into.pixelHeight >> l);
-    gl.framebufferTexture2D(
-      gl.FRAMEBUFFER,
-      gl.COLOR_ATTACHMENT0,
-      gl.TEXTURE_2D,
-      l ? held.texture : above.texture,
-      l ? l - 1 : 0,
-    );
-    whole = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    if (!whole) break;
-    gl.texImage2D(gl.TEXTURE_2D, l, held.internalFormat, w, h, 0, held.format, held.type, null);
-    gl.copyTexSubImage2D(gl.TEXTURE_2D, l, 0, 0, 0, 0, w, h);
+  try {
+    adaptor.bindFramebuffer(framebuffer);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    for (let l = 0; l < count && whole; l++) {
+      const w = Math.max(1, into.pixelWidth >> l),
+        h = Math.max(1, into.pixelHeight >> l);
+      gl.framebufferTexture2D(
+        gl.FRAMEBUFFER,
+        gl.COLOR_ATTACHMENT0,
+        gl.TEXTURE_2D,
+        l ? held.texture : above.texture,
+        l ? l - 1 : 0,
+      );
+      whole = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (!whole) break;
+      gl.texImage2D(gl.TEXTURE_2D, l, held.internalFormat, w, h, 0, held.format, held.type, null);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, l, 0, 0, 0, 0, w, h);
+    }
+  } catch (error) {
+    whole = false;
+    throw error;
+  } finally {
+    adaptor.bindFramebuffer(null);
+    gl.deleteFramebuffer(framebuffer);
+    if (!whole) gl.deleteTexture(texture);
   }
-  adaptor.bindFramebuffer(null);
-  gl.deleteFramebuffer(framebuffer);
-  if (!whole) {
-    gl.deleteTexture(texture);
-    return;
-  }
+  if (!whole) return;
   gl.deleteTexture(held.texture);
   held.texture = texture;
   held.level = 0;

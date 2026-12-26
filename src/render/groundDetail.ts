@@ -1,4 +1,4 @@
-import { RendererType, type Texture, type TextureSource, type WebGLRenderer } from 'pixi.js';
+import { RendererType, TextureSource, type Texture, type WebGLRenderer } from 'pixi.js';
 import { installLevels, residentLevel } from '../engine/mipLevels';
 import { workerUnpacker, type Unpacker } from './groundCopy';
 import { putTopLevel } from './groundGl';
@@ -36,14 +36,46 @@ export type GroundRenderer = {
   readonly ground?: GroundCard;
 };
 
-/** The card of a WebGL renderer; null for any other, where every picture stays whole. */
+/**
+ * Whether PixiJS still has the members of its WebGL texture system that cutting and restoring reach
+ * into (`engine/mipLevels.ts`, `groundGl.ts`), and the context is WebGL 2, which can read a mipmap
+ * level back.
+ */
+function reachable(renderer: GroundRenderer) {
+  const { context, texture, renderTarget } = renderer as unknown as Partial<WebGLRenderer>;
+  const has = (object: unknown, name: string) =>
+    typeof (object as Record<string, unknown> | undefined)?.[name] === 'function';
+  return (
+    context?.webGLVersion === 2 &&
+    has(texture, 'getGlSource') &&
+    has(texture, 'unbind') &&
+    has(renderTarget?.adaptor, 'bindFramebuffer') &&
+    '_gpuData' in new TextureSource()
+  );
+}
+
+/**
+ * The card of a WebGL 2 renderer whose PixiJS can be reached into; null for any other, where every
+ * picture stays whole.
+ */
 export function groundCard(renderer: GroundRenderer): GroundCard | null {
   if (renderer.ground) return renderer.ground;
-  if (renderer.type !== RendererType.WEBGL || !('gl' in renderer)) return null;
+  if (renderer.type !== RendererType.WEBGL || !('gl' in renderer) || !reachable(renderer))
+    return null;
   const webgl = renderer as unknown as WebGLRenderer;
   return {
     level: (source) => residentLevel(webgl, source),
-    install: (into, from, level) => installLevels(webgl, into, from, level),
+    install: (into, from, level) => {
+      try {
+        installLevels(webgl, into, from, level);
+      } catch (error) {
+        // the copy leaves its own framebuffer bound, which the next draw would go into
+        (
+          webgl.renderTarget.adaptor as unknown as { bindFramebuffer(to: null): void }
+        ).bindFramebuffer(null);
+        throw error;
+      }
+    },
     putTop: (into, top) => putTopLevel(webgl, into, top),
     upload: (source) => void webgl.texture.initSource(source),
   };
