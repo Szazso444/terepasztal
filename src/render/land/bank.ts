@@ -68,7 +68,7 @@ export function bankAt(
 }
 
 /** What a bank makes of red, green and blue where it faces the light, where not, at crest and foot. */
-const LIT = [0.01, 0.01, 0],
+const LIT = [-0.13, -0.1, -0.09],
   TURNED = [-0.24, -0.2, -0.17],
   CREST = [0.17, 0.14, 0.1],
   FOOT = [-0.42, -0.36, -0.3];
@@ -91,7 +91,7 @@ const RIM = [8, 7, 4],
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { on, face, crest, foot } = bank,
-    much = on * Math.min(1, Math.abs(face) * 1.4) * (1 - Math.min(1, crest) * 0.7),
+    much = on * (0.6 + 0.4 * Math.min(1, Math.abs(face) * 1.4)) * (1 - Math.min(1, crest) * 0.7),
     low = foot * (1 - on * 0.4),
     dim = Math.max(0, Math.min(1, (165 - 0.3 * color[0] - 0.59 * color[1] - 0.11 * color[2]) / 75)),
     added = share * dim * crest,
