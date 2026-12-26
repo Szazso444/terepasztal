@@ -32,8 +32,8 @@ export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
   },
   // a wood's shade is cool, and what grows over a foot there is dark
   [Biome.Forest]: {
-    spring: { pool: 0x3f5230, cover: 0.66, blades: 0x7c9a46 },
-    summer: { pool: 0x3c4a2c, cover: 0.68, blades: 0x748c40 },
+    spring: { pool: 0x3f5230, cover: 0.66, blades: 0x627238 },
+    summer: { pool: 0x3c4a2c, cover: 0.68, blades: 0x5a6432 },
     autumn: { pool: 0x4c4028, cover: 0.62, blades: 0xa08444 },
     winter: { pool: 0x7d8ca6, cover: 0.4, blades: 0xa89468 },
   },

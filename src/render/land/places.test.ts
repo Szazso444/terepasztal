@@ -75,7 +75,7 @@ describe('the places and drifts of open land', () => {
         const i = p.ty * map.w + p.tx;
         expect(OPEN).toContain(map.terrain[i]);
         // a fence alone goes on over a beach, down to the water
-        if (!p.id.includes('fence')) expect(map.biome[i], p.id).not.toBe(Biome.Beach);
+        if (!/rail_|post/.test(p.id)) expect(map.biome[i], p.id).not.toBe(Biome.Beach);
         // clearing the tile clears the piece
         expect([Math.round(p.x) + 0, Math.round(p.y) + 0]).toEqual([p.tx, p.ty]);
       }
@@ -125,7 +125,7 @@ describe('the places and drifts of open land', () => {
     let fences = 0;
     maps.forEach((map, m) => {
       for (const p of set[m]) {
-        if (!/dressing\/fence_[AB]$/.test(p.id)) continue;
+        if (!/land_plains\/rail_[xy]$/.test(p.id)) continue;
         const field = parcelAt(map.seed, p.tx + map.originX, p.ty + map.originY)!;
         // the rails of a pasture's corner stand inside, on its own grass
         if (edgeOf(field, p.x + map.originX, p.y + map.originY) > 0.5) continue;
@@ -175,7 +175,7 @@ describe('the places and drifts of open land', () => {
         for (let ty = at.y - 6; ty <= at.y + 6; ty++)
           for (let tx = at.x - 6; tx <= at.x + 6; tx++)
             for (const q of placesFor(map, tx, ty, ctx))
-              if (/land_plains\/(hedge|fold|lime|stile)|fence_gate/.test(q.id))
+              if (/land_plains\/(hedge|fold|lime|stile)|land_plains\/gate_[xy]/.test(q.id))
                 expect(Math.max(Math.abs(tx - at.x), Math.abs(ty - at.y)), q.id).toBeGreaterThan(2);
       }
     });

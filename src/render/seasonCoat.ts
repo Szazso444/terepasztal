@@ -72,7 +72,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ['flower', /^thistle/],
   // under the snow, not domes of dry stalks on it
   ['gone', /^(picnic|buttercups|yarrow|sage)/],
-  ['built', /^(fold|stile|plough)/],
+  ['built', /^(fold|stile|plough|rail_|gate_|post|log_trough)/],
   ['stone', /^fieldstones/],
   ['bloom', /^apple/],
   ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],

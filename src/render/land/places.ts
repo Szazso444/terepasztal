@@ -184,7 +184,7 @@ const WIDE =
   roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
 /** What people made has one way round and one size. */
 const MADE =
-  /^(dressing|structures)\/|summit|stone_hut|adit|fold|trail_mark|isle\/(hut|shelter|fire|signpost|wreck)/;
+  /^(dressing|structures)\/|\/(rail_|gate_|post|log_trough)|summit|stone_hut|adit|fold|trail_mark|isle\/(hut|shelter|fire|signpost|wreck)/;
 
 /** Tiles a piece of a place may stand from its middle. */
 const REACH = 2;
@@ -569,7 +569,8 @@ function fenceOn(
         return (
           fenced(map, Math.round(px), Math.round(py)) &&
           free(px, py, 0.04) &&
-          ![-0.2, 0, 0.2].some((d) => paintedWater(map, ...at(t + d)) > 0.05)
+          // it ends before the reach of the surf
+          ![-1.1, -0.6, -0.2, 0, 0.2, 0.6, 1.1].some((d) => paintedWater(map, ...at(t + d)) > 0.05)
         );
       };
     return [-0.205, 0.205].flatMap((t) => {
@@ -577,7 +578,7 @@ function fenceOn(
       if (Math.round(px) !== x || Math.round(py) !== y || !stands(t)) return [];
       const one = { foam: false, scale: 0.84 },
         out: IslePiece[] = [
-          { id: axis === 'x' ? 'dressing/fence_A' : 'dressing/fence_B', x: px, y: py, ...one },
+          { id: axis === 'x' ? 'land_plains/rail_x' : 'land_plains/rail_y', x: px, y: py, ...one },
         ];
       for (const side of [-1, 1]) {
         const [nx, ny] = at(t + side * 0.41);
@@ -587,11 +588,19 @@ function fenceOn(
         const [ex, ey] = at(t + side * 0.2);
         if (Math.round(ex) !== x || Math.round(ey) !== y) continue;
         // it ends in a stout post: in the bank, or where the hedge begins, with a bush at it
-        out.push({ id: 'dressing/fence_post', x: ex, y: ey, foam: false, scale: 1.35 });
-        if (
-          bookAt(map, Math.round(nx), Math.round(ny)) === PLAINS_PLACES &&
-          map.biome[y * map.w + x] !== Biome.Beach
-        )
+        const joins = bookAt(map, Math.round(nx), Math.round(ny)) === PLAINS_PLACES;
+        // toward the water the last one leans
+        out.push({
+          ...{
+            id: joins ? 'land_plains/post' : 'land_plains/post_lean',
+            x: ex,
+            y: ey,
+            foam: false,
+          },
+          scale: joins ? 1.3 : 1,
+          ...(!joins && side > 0 === (axis === 'y') && { flip: true }),
+        });
+        if (joins && map.biome[y * map.w + x] !== Biome.Beach)
           out.push({ id: 'land_forest/shrub_haw', x: ex, y: ey - 0.02, foam: false, scale: 0.7 });
       }
       return out;

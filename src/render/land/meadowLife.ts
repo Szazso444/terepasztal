@@ -131,6 +131,16 @@ export class MeadowLife {
       this.ground.clear(tx, ty)
     );
   }
+  /** Whether a tile beside world point (x, y) is wood. */
+  private wooded(x: number, y: number) {
+    const { land } = this,
+      tx = Math.round(x) - land.originX,
+      ty = Math.round(y) - land.originY;
+    for (let v = Math.max(0, ty - 1); v <= Math.min(land.h - 1, ty + 1); v++)
+      for (let u = Math.max(0, tx - 1); u <= Math.min(land.w - 1, tx + 1); u++)
+        if (land.terrain[v * land.w + u] === Terrain.Forest) return true;
+    return false;
+  }
   /** A tree stands before world point (x, y) on the screen and would hide a beast there. */
   private hidden(x: number, y: number) {
     const { props, w, originX, originY } = this.land,
@@ -257,6 +267,8 @@ export class MeadowLife {
   }
   private room(p: Parcel, x: number, y: number, herd: readonly Beast[], but?: Beast) {
     const used = pastureOf(this.land.seed, p);
+    // at the edge of a wood it would stand in the ferns
+    if (this.wooded(x, y)) return false;
     return (
       edgeOf(p, x, y) > 0.8 &&
       !(used && [used.tree, used.trough].some(([a, b]) => Math.hypot(a - x, b - y) < 0.6)) &&

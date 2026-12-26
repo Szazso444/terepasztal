@@ -162,14 +162,35 @@ function flowersAt(seed: number, wx: number, wy: number): InBloom {
       bloom: p.bloom,
     };
   }
-  const m = meadowIn(seed, Math.floor(wx / MEADOWS), Math.floor(wy / MEADOWS));
+  const cx = Math.floor(wx / MEADOWS),
+    cy = Math.floor(wy / MEADOWS),
+    m = meadowIn(seed, cx, cy);
   if (!m) return none;
   // bent and torn, so that no meadow is an oval
   const dx = wx - m.x + (surfaceNoise(wx / 2.7, wy / 2.7, seed + 5311) - 0.5) * 3.4,
     dy = wy - m.y + (surfaceNoise(wx / 2.7 + 7.7, wy / 2.7 - 3.1, seed + 5313) - 0.5) * 3.4,
     a = (dx * m.c + dy * m.s) / m.long,
     b = (dy * m.c - dx * m.s) / m.wide;
-  return { deep: 1 - Math.hypot(a, b), bloom: m.bloom };
+  const deep = 1 - Math.hypot(a, b),
+    // a large meadow would end on the line where the next square begins: it frays out before that
+    rest = Math.min(
+      wx - cx * MEADOWS,
+      (cx + 1) * MEADOWS - wx,
+      wy - cy * MEADOWS,
+      (cy + 1) * MEADOWS - wy,
+    );
+  if (deep < -1) return { deep, bloom: m.bloom };
+  const torn =
+    (surfaceNoise(wx / 1.5, wy / 1.5, seed + 5315) - 0.5) * 2.6 +
+    (surfaceNoise(wx / 0.6, wy / 0.6, seed + 5319) - 0.5) * 0.9;
+  // tongues along its edge, its heart as it is
+  return {
+    deep: Math.min(
+      deep + torn * Math.max(0, 0.34 - Math.abs(deep) * 0.5),
+      rest * 0.62 - 0.95 + torn,
+    ),
+    bloom: m.bloom,
+  };
 }
 
 /** Tiles across the winding of a path. */
@@ -297,11 +318,19 @@ export function hoovesAt(seed: number, wx: number, wy: number) {
   const n = surfaceNoise(wx / 1.3, wy / 1.3, seed + 5421) - 0.5,
     x = wx + n * 0.9,
     y = wy - n * 0.7,
-    way = Math.min(fromLine(x, y, q.gate, q.trough), fromLine(x, y, q.trough, q.tree) + 0.06),
+    door = [q.pen[0] - 0.78, q.pen[1] - 0.3] as const,
+    way = Math.min(
+      fromLine(x, y, q.gate, q.trough),
+      fromLine(x, y, q.trough, q.tree) + 0.06,
+      // through the pen's gate to the hay
+      fromLine(x, y, q.trough, door) + 0.03,
+      fromLine(wx, wy, door, [q.pen[0] - 0.1, q.pen[1] + 0.05]),
+    ),
     round = Math.min(
       Math.hypot(wx - q.trough[0], wy - q.trough[1]) - 0.36,
       Math.hypot(wx - q.tree[0], wy - q.tree[1]) - 0.4,
       Math.hypot(wx - q.gate[0], wy - q.gate[1]) - 0.22,
+      Math.hypot(wx - door[0], wy - door[1]) - 0.2,
     ),
     bare = 0.2 - Math.min(way, round),
     cropped =
@@ -418,18 +447,17 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
     put({ id: 'trough', x: ux, y: uy });
     // a corner railed off for the hay: rails from hedge to hedge, and a gate in them
     const [cx, cy] = used.pen;
-    for (const k of [-1, 0, 1]) {
-      const t = k * 0.5;
-      put({ id: 'rail_x', x: cx + t, y: cy - 0.75 });
-      if (k < 1) put({ id: 'rail_y', x: cx - 0.75, y: cy + t });
-    }
-    put({ id: 'rail_gate', x: cx - 0.75, y: cy + 0.49 });
+    for (const t of [-0.5, 0, 0.5]) put({ id: 'rail_x', x: cx + t, y: cy - 0.75 });
+    // the way in: a gate that stands half open, swung out about the corner's post
+    put({ id: 'rail_y', x: cx - 0.75, y: cy + 0.44 });
+    put({ id: 'gate_open', x: cx - 0.75 - 0.15, y: cy - 0.77 + 0.16 });
     for (const [x, y] of [
       [cx - 0.75, cy - 0.77],
-      [cx - 0.75, cy + 0.74],
+      [cx - 0.75, cy + 0.14],
+      [cx - 0.75, cy + 0.76],
       [cx + 0.76, cy - 0.75],
     ])
-      put({ id: 'post', x, y, scale: 1.15 });
+      put({ id: 'post', x, y, scale: 1.2 });
     put({ id: 'rick', x: cx + 0.22, y: cy - 0.12, scale: 1.1 });
     put({ id: 'bales', x: cx - 0.2, y: cy + 0.35 });
     // flowering bushes on both sides of the way in

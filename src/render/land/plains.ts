@@ -83,6 +83,32 @@ defineStroke('turf', [9, 7, 9, 3], (pen, roll, s) => {
     pen.blade(x, y, x + lean, y - high, 1.25 * s, 0.06 + 0.2 * roll(), 0.76 + 0.24 * roll());
   }
 });
+/** A tuft of short grass, each blade to be seen: a dark foot, light tips. */
+defineStroke('nibbled', [7, 7, 7, 3], (pen, roll, s) => {
+  const n = 5 + Math.floor(roll() * 5),
+    wide = (4 + roll() * 5) * s;
+  pen.shade(0.5 * s, 0.5 * s, wide * 0.55, 1.2 * s, 0.4);
+  for (let i = 0; i < n; i++) {
+    const x = (roll() - 0.5) * wide,
+      y = (i / n - 0.5) * 2.6 * s,
+      high = (1.6 + roll() * 3) * s;
+    pen.blade(
+      x,
+      y,
+      x + (x * 0.22 + (roll() - 0.5) * 2 * s),
+      y - high,
+      0.95 * s,
+      0.05,
+      0.75 + 0.25 * roll(),
+    );
+  }
+});
+/** A clod or the print of a hoof in bare earth: a dark hollow with a lit lip. */
+defineStroke('clod', [4, 3, 4, 3], (pen, roll, s) => {
+  const r = (1 + roll() * 1.1) * s;
+  pen.oval(0.2 * s, 0.3 * s, r * 1.25, r * 0.62, 0.05);
+  pen.oval(-0.1 * s, -0.1 * s, r, r * 0.4, 0.75 + 0.25 * roll(), 0.5);
+});
 /** Mown grass lying in a row. */
 defineStroke('hay', [9, 5, 9, 3], (pen, roll, s) => {
   pen.shade(0.5 * s, 0.9 * s, 7 * s, 1.8 * s, 0.5);
@@ -122,6 +148,22 @@ const MEADOW: Ramp = [
     [150, 156, 66],
     [172, 170, 76],
     [192, 186, 92],
+  ],
+  /** the tufts on it, in two tones */
+  NIBBLED: Ramp = [
+    [76, 104, 36],
+    [134, 152, 54],
+    [200, 202, 94],
+  ],
+  NIBBLED_DRY: Ramp = [
+    [112, 112, 42],
+    [170, 164, 70],
+    [226, 216, 124],
+  ],
+  CLODS: Ramp = [
+    [112, 84, 48],
+    [150, 118, 72],
+    [206, 176, 120],
   ],
   DOCK: Ramp = [
     [34, 64, 40],
@@ -281,7 +323,7 @@ export const plains: LandBook = (season) => {
         const at = bloomAt(s.seed, s.wx, s.wy);
         return at.bloom !== kind || at.deep < -0.7
           ? 0
-          : 0.2 * flower * thick * unit(0.75 + at.deep * 1.5 + drift(s) * 0.6);
+          : 0.3 * flower * thick * unit(0.8 + at.deep * 1.4 + drift(s) * 0.7);
       },
       ramp: heads(colour),
       size: [0.6, 0.95],
@@ -319,6 +361,7 @@ export const plains: LandBook = (season) => {
         rim: 0.3,
         fray: 0.35,
         body: [
+          ...strays,
           { shape: 'turf', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
           { shape: 'stalks', share: 0.12, ramp: STRAW, size: [0.6, 0.9], gather: 1.6 },
           { shape: 'turf', share: 0.08, ramp: MEADOW, size: [0.7, 1], gather: 1.2 },
@@ -373,7 +416,14 @@ export const plains: LandBook = (season) => {
             open(s),
           ),
         body: [
-          { shape: 'turf', share: 0.5, ramp: SHORT, size: [0.55, 0.8], cover: 0.9 },
+          {
+            ...{ shape: 'nibbled', ramp: NIBBLED, size: [0.7, 1], gather: 1.7 },
+            share: (s) => (grazed(s) ? 0.26 : 0),
+          },
+          {
+            ...{ shape: 'turf', ramp: SHORT, size: [0.55, 0.8], cover: 0.9 },
+            share: (s) => (grazed(s) ? 0.26 : 0.5),
+          },
           { shape: 'turf', share: 0.16, ramp: MEADOW, size: [0.6, 0.9], gather: 1.2, cover: 0.8 },
           { shape: 'leaves', share: 0.07, ramp: DOCK, size: [0.4, 0.6], gather: 1.6, cover: 0.7 },
         ],
@@ -396,11 +446,15 @@ export const plains: LandBook = (season) => {
               // cropped to the ground: broad quiet grass, a few clumps they leave
               {
                 ...{ shape: 'turf', ramp: CROPPED, size: [0.5, 0.75], cover: 0.8 },
-                share: (s) => (grazed(s) ? 0.55 : 0),
+                share: (s) => (grazed(s) ? 0.24 : 0),
               },
               {
-                ...{ shape: 'turf', ramp: SHORT, size: [0.6, 0.95], gather: 1.5, cover: 0.8 },
-                share: (s) => (grazed(s) ? 0.3 : 0),
+                ...{ shape: 'nibbled', ramp: NIBBLED, size: [0.7, 1.15], gather: 1.9 },
+                share: (s) => (grazed(s) ? 0.2 : 0),
+              },
+              {
+                ...{ shape: 'nibbled', ramp: NIBBLED_DRY, size: [0.7, 1.1], gather: 0.9 },
+                share: (s) => (grazed(s) ? 0.2 : 0),
               },
             ]
           : [{ shape: 'turf', share: 0.4, ramp: SHORT, size: [0.5, 0.7] }],
@@ -470,7 +524,7 @@ export const plains: LandBook = (season) => {
         // trodden bare: the paths of animals, and where the desert begins
         surface: Material.Bank,
         tone: [186, 156, 98],
-        grain: 0.4,
+        grain: 0.45,
         // no rim: a way trodden through grass has no bank
         rim: 0,
         fray: 1.3,
@@ -479,7 +533,7 @@ export const plains: LandBook = (season) => {
             Math.min(
               Math.max(
                 (0.17 - pathAt(s.seed, s.wx, s.wy)) * 5,
-                hoovesAt(s.seed, s.wx, s.wy).bare * 6,
+                hoovesAt(s.seed, s.wx, s.wy).bare * 13,
               ),
               open(s),
             ),
@@ -493,6 +547,10 @@ export const plains: LandBook = (season) => {
               (1 - s.calm),
           ),
         body: [
+          {
+            ...{ shape: 'clod', ramp: CLODS, size: [0.45, 0.8] },
+            share: (s) => (hoovesAt(s.seed, s.wx, s.wy).bare > 0 ? 0.3 : 0.04),
+          },
           { shape: 'pebbles', share: 0.06, ramp: STONES, size: [0.4, 0.7] },
           { shape: 'turf', share: 0.16, ramp: MEADOW, size: [0.5, 0.8] },
         ],

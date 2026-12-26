@@ -62,7 +62,7 @@ describe('the plan of the grassland', () => {
             expect(edgeOf(p, b.x, b.y)).toBeGreaterThanOrEqual(0);
             // no hedge on a trodden path
             if (b.id.startsWith('hedge')) expect(pathAt(seed, b.x, b.y)).toBeGreaterThan(0.4);
-            if (!/^gate|stile/.test(b.id)) continue;
+            if (!/^gate_[xy]|stile/.test(b.id)) continue;
             ways++;
             // the hedge comes up to its posts from both sides, or it is no gate
             expect(b.tied).toMatch(/^hedge/);
@@ -73,6 +73,23 @@ describe('the plan of the grassland', () => {
           }
         if (p.use === 'pasture') expect(ways + trodden(seed, p)).toBeGreaterThan(0);
       }
+  });
+
+  it('ends a flower meadow in tongues before the next square, not on its line', () => {
+    let on = 0,
+      n = 0;
+    for (const seed of SEEDS)
+      for (let k = -30; k < 30; k++)
+        for (let t = 0; t < 60; t += 0.37)
+          for (const [x, y] of [
+            [k * 13 + 0.01, t],
+            [t, k * 13 + 0.01],
+          ]) {
+            if (parcelAt(seed, x, y, 0.3)) continue;
+            n++;
+            if (bloomAt(seed, x, y).deep > 0.1) on++;
+          }
+    expect(on / n).toBeLessThan(0.02);
   });
 
   it('gives a pasture its trough, its tree and the way to them from the gate, all inside', () => {
