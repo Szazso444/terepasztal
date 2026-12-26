@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { forAll, SEEDS, shrinkArray } from '../testing/property';
 import type { Rng } from '../engine/rng';
 import {
+  AHEAD,
   BUDGET,
   budgetFor,
+  limitFor,
   COARSEST,
   levelBytes,
   neededLevel,
@@ -110,10 +112,48 @@ describe('planLevels', () => {
     }
   });
 
-  it('keeps every zoom a 1920 x 1080 camera settles at within the budget on a 352 map', () => {
+  it('keeps every settled zoom within the budget, but the zoom-in’s level on top', () => {
     const all = pictures(352);
-    for (const zoom of ZOOMS.slice(0, 12))
-      expect(bytes(all, planLevels(all, gazeAt(0, 5600, zoom)))).toBeLessThanOrEqual(BUDGET);
+    for (const zoom of ZOOMS.slice(0, 12)) {
+      const gaze = gazeAt(0, 5600, zoom),
+        wishes = planLevels(all, gaze);
+      expect(bytes(all, wishes)).toBeLessThanOrEqual(limitFor(gaze));
+      // without what is brought ahead of time
+      expect(
+        bytes(
+          all,
+          wishes.map((w) => ({ level: w.now })),
+        ),
+      ).toBeLessThanOrEqual(BUDGET);
+    }
+    expect(limitFor(gazeAt(0, 0, 0.5))).toBe(BUDGET + AHEAD);
+    expect(limitFor(gazeAt(0, 0, 1))).toBe(BUDGET);
+  });
+
+  it('brings the whole of a resting view a level finer than it reads, for the zoom-in', () => {
+    for (const size of [160, 352]) {
+      const all = pictures(size);
+      for (const [x, y] of [
+        [0, size * 16],
+        [-size * 6, size * 14],
+        [size * 4, size * 24],
+      ]) {
+        const gaze = gazeAt(x, y, 0.5),
+          wishes = planLevels(all, gaze);
+        all.forEach((p, i) => {
+          if (overlaps(p, gaze.view)) expect(wishes[i].level).toBe(0);
+        });
+      }
+    }
+  });
+
+  it('brings nothing ahead of time while the camera moves or zooms', () => {
+    const all = pictures(160);
+    for (const gaze of [
+      gazeAt(0, 2500, 0.5, 900, 0),
+      { ...gazeAt(0, 2500, 0.5), target: { view: viewAt(0, 2500, 0.362), scale: 0.362 } },
+    ])
+      for (const w of planLevels(all, gaze)) expect(w.level).toBe(w.now);
   });
 
   it('never cuts a picture coarser than the coarsest level, a grown world’s neither', () => {
@@ -162,7 +202,8 @@ describe('planLevels', () => {
 
   it('lets only the pictures farthest from the view go to level 2 where level 1 does not fit', () => {
     const all = pictures(352),
-      gaze = gazeAt(0, 5600, 0.5),
+      // a camera that only just moves, so that nothing is brought ahead of time
+      gaze = gazeAt(0, 5600, 0.5, 1, 0),
       wishes = planLevels(all, gaze),
       distance = (p: Picture) => Math.hypot(p.left + 260, p.top + 234 - 5600);
     const fine = all.filter((_, i) => wishes[i].level <= 1).map(distance),
@@ -181,9 +222,9 @@ describe('planLevels', () => {
     expect(Math.max(...ranks(true))).toBeLessThan(Math.min(...ranks(false)));
   });
 
-  it('asks for level 0 only where the view or the zoom under way reads it', () => {
+  it('wants level 0 only where the view or the zoom under way reads it', () => {
     const all = pictures(160);
-    for (const w of planLevels(all, gazeAt(0, 2500, 0.5))) expect(w.level).toBe(1);
+    for (const w of planLevels(all, gazeAt(0, 2500, 0.5))) expect(w.now).toBe(1);
   });
 
   it('reaches ahead of the way the camera moves', () => {

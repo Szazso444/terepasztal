@@ -4,8 +4,8 @@ import { workerUnpacker, type Unpacker } from './groundCopy';
 import { putTopLevel } from './groundGl';
 import {
   BUDGET,
-  budgetFor,
   levelBytes,
+  limitFor,
   overlaps,
   planLevels,
   type Gaze,
@@ -56,6 +56,8 @@ export function groundCard(renderer: GroundRenderer): GroundCard | null {
 export const FRAME_MS = 4;
 /** Copies being unpacked or waiting for their frame, at most. */
 const IN_FLIGHT = 12;
+/** The same while they are only brought ahead of time: few, so that a wanted one is not behind them. */
+const AHEAD_IN_FLIGHT = 4;
 /** How long a picture stays finer than planned before it is cut down (ms). */
 export const DROP_AFTER_MS = 1500;
 
@@ -71,6 +73,10 @@ interface Entry extends Picture {
   /** its copy is being unpacked, or the pixels wait for their frame */
   asked: boolean;
 }
+
+/** What is wanted now before what is brought ahead of time, then as planned. */
+const sooner = (a: Entry, b: Entry) =>
+  Number(a.level <= a.wish.now) - Number(b.level <= b.wish.now) || a.wish.rank - b.wish.rank || 0;
 
 /**
  * Keeps on the graphics card as much of each chunk's base picture as `groundLevels.ts` plans: cuts
@@ -143,7 +149,7 @@ export class GroundDetail {
       height,
       level: 0,
       copy,
-      wish: { level: 0, rank: Infinity },
+      wish: { level: 0, rank: Infinity, now: 0 },
       spareSince: null,
       asked: false,
     };
@@ -182,7 +188,7 @@ export class GroundDetail {
       return false;
     this.plan();
     for (const e of this.entries.values())
-      if (!e.texture.destroyed && e.level > e.wish.level && overlaps(e, view)) return false;
+      if (!e.texture.destroyed && e.level > e.wish.now && overlaps(e, view)) return false;
     return true;
   }
 
@@ -254,7 +260,7 @@ export class GroundDetail {
       wished += levelBytes(e.width, e.height, e.wish.level);
     });
     // a view that does not fit the budget is held whole all the same
-    this.limit = Math.max(budgetFor(this.gaze, this.budget), wished);
+    this.limit = Math.max(limitFor(this.gaze, this.budget), wished);
   }
 
   private cut(e: Entry, level: number) {
@@ -271,19 +277,25 @@ export class GroundDetail {
     e.level = level;
   }
 
+  /** Pictures finer than planned, the farthest from the middle of the view first. */
+  private spare() {
+    const { view } = this.gaze!,
+      x = view.x + view.w / 2,
+      y = view.y + view.h / 2;
+    return [...this.entries.values()]
+      .filter((e) => e.level < e.wish.level)
+      .map((e) => ({ e, far: Math.hypot(e.left + e.width / 2 - x, e.top + e.height / 2 - y) }))
+      .sort((a, b) => b.far - a.far)
+      .map(({ e }) => e);
+  }
+
   /**
-   * Cut pictures finer than planned, those that give most first, until `bytes` more fit the budget
-   * or the clock passes `until`.
+   * Cut pictures finer than planned until `bytes` more fit what the card may hold, or the clock
+   * passes `until`. While they fit they are kept, so that going back costs nothing.
    */
   private makeRoom(bytes: number, until: number) {
     if (!this.gaze || this.held + bytes <= this.limit) return;
-    const excess = (e: Entry) =>
-      levelBytes(e.width, e.height, e.level) - levelBytes(e.width, e.height, e.wish.level);
-    const spare = [...this.entries.values()]
-      .filter((e) => e.level < e.wish.level)
-      .map((e) => ({ e, bytes: excess(e) }))
-      .sort((a, b) => b.bytes - a.bytes);
-    for (const { e } of spare) {
+    for (const e of this.spare()) {
       if (this.held + bytes <= this.limit || this.clock() >= until) return;
       this.cut(e, e.wish.level);
     }
@@ -293,7 +305,7 @@ export class GroundDetail {
   private install() {
     let restores = 0;
     const until = this.began + FRAME_MS;
-    this.ready.sort((a, b) => a.entry.wish.rank - b.entry.wish.rank);
+    this.ready.sort((a, b) => sooner(a.entry, b.entry));
     while (this.ready.length && (!restores || this.clock() < until)) {
       const { entry: e, pixels } = this.ready[0];
       const level = e.wish.level;
@@ -331,33 +343,42 @@ export class GroundDetail {
     fresh.destroy();
   }
 
+  /** Spare pictures past what the card may hold go, once they have been spare for a while. */
   private dropSpare(time: number) {
     const until = this.began + FRAME_MS;
-    for (const e of this.entries.values()) {
-      if (e.level >= e.wish.level) {
-        e.spareSince = null;
-        continue;
-      }
-      e.spareSince ??= time;
-      if (time - e.spareSince < DROP_AFTER_MS || this.clock() >= until) continue;
+    for (const e of this.entries.values())
+      if (e.level >= e.wish.level) e.spareSince = null;
+      else e.spareSince ??= time;
+    if (this.held <= this.limit) return;
+    for (const e of this.spare()) {
+      if (this.held <= this.limit || this.clock() >= until) return;
+      if (time - e.spareSince! < DROP_AFTER_MS) continue;
       this.cut(e, e.wish.level);
       e.spareSince = null;
     }
   }
 
-  /** Ask for the pictures planned finer than they are, the soonest first. */
+  /**
+   * Ask for the pictures planned finer than they are, the soonest first. Those wanted now come
+   * first; only when none of them waits are others brought ahead of time.
+   */
   private ask() {
-    let room = IN_FLIGHT - this.flying - this.ready.length;
     const short: Entry[] = [];
+    let wanted = false;
     for (const e of this.entries.values()) {
-      if (e.level <= e.wish.level) {
-        if (this.repaints.get(e.id) === e.texture) this.repaints.delete(e.id);
-      } else if (!e.asked) short.push(e);
+      if (e.level <= e.wish.now && this.repaints.get(e.id) === e.texture)
+        this.repaints.delete(e.id);
+      if (e.level > e.wish.now) wanted = true;
+      if (e.level > e.wish.level && !e.asked) short.push(e);
     }
-    short.sort((a, b) => a.wish.rank - b.wish.rank);
+    short.sort(sooner);
+    let room = (wanted ? IN_FLIGHT : AHEAD_IN_FLIGHT) - this.flying - this.ready.length;
     for (const e of short) {
+      const now = e.level > e.wish.now;
+      if (wanted && !now) break;
       if (!e.copy) {
-        this.repaints.set(e.id, e.texture);
+        // a paint takes too long to be spent on what only may be wanted
+        if (now) this.repaints.set(e.id, e.texture);
         continue;
       }
       if (room <= 0) continue;

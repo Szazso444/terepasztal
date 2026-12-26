@@ -5,7 +5,7 @@ import type { Rng } from '../engine/rng';
 import { canCopy, packPixels, unpackPixels, type Unpacker } from './groundCopy';
 import { Camera } from '../engine/camera';
 import { DROP_AFTER_MS, ending, FRAME_MS, GroundDetail, type GroundCard } from './groundDetail';
-import { BUDGET, levelBytes, neededLevel, overlaps } from './groundLevels';
+import { AHEAD, BUDGET, levelBytes, neededLevel, overlaps } from './groundLevels';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -170,7 +170,7 @@ describe('ground detail', () => {
       w.detail.step(view, zoom, time);
       for (let i = 0; i < w.places.length; i++) {
         w.paint(i);
-        expect(w.detail.held).toBeLessThanOrEqual(BUDGET);
+        expect(w.detail.held).toBeLessThanOrEqual(BUDGET + AHEAD);
       }
       for (const s of steps) {
         if (s.do === 'look') view = viewAt(s.x, s.y, (zoom = s.zoom));
@@ -178,7 +178,7 @@ describe('ground detail', () => {
         else if (s.do === 'paint') w.paint(s.chunk);
         for (let f = 0; f < (s.do === 'frames' ? s.count : 1); f++) {
           w.detail.step(view, zoom, (time += 400));
-          expect(w.detail.held).toBeLessThanOrEqual(BUDGET);
+          expect(w.detail.held).toBeLessThanOrEqual(BUDGET + AHEAD);
         }
         expect(w.detail.held).toBe(onCard(w));
         for (const t of w.textures)
@@ -324,6 +324,114 @@ describe('ground detail', () => {
           if (worst > 1) short.push(`${zoom} ${speed}px/s ${dx},${dy}: ${worst}`);
         }
     expect(short, short.join('; ')).toEqual([]);
+  }, 60_000);
+
+  /** A 1920 x 1080 camera over the map, resting at zoom 0.5, its frames one restore each. */
+  async function resting(size: number) {
+    const w = world(size),
+      cam = new Camera();
+    cam.setMapSize(size, size);
+    cam.viewW = 1920;
+    cam.viewH = 1080;
+    cam.zoomIndex = 0;
+    cam.zoom = 0.5;
+    cam.centerOn(0, size * 16);
+    w.detail.step(cam.viewRect(), cam.zoom, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    let time = 0;
+    const frame = async () => {
+      cam.update(1 / 60);
+      await w.slow.answer();
+      w.detail.step(cam.viewRect(), cam.zoom, (time += 1000 / 60), cam.targetZoom);
+    };
+    const rest = async (frames = 600) => {
+      for (let f = 0; f < frames; f++) await frame();
+    };
+    const short = () => {
+      const view = cam.viewRect();
+      return w.places.filter(
+        (p, i) =>
+          overlaps(p, view) &&
+          w.card.on.get(w.textures[i].source)!.level > neededLevel(cam.zoom, p),
+      ).length;
+    };
+    w.card.time.anUpload = FRAME_MS;
+    return { w, cam, frame, rest, short };
+  }
+  const ANCHORS: [number | undefined, number | undefined][] = [
+    [undefined, undefined],
+    [0, 0],
+    [1919, 0],
+    [0, 1079],
+    [1919, 1079],
+  ];
+
+  it('shows nothing soft in a zoom from 0.5 to 0.75 after a rest, toward anywhere', async () => {
+    for (const size of [160, 352]) {
+      const { w, cam, frame, rest, short } = await resting(size);
+      for (const [x, y] of ANCHORS) {
+        await rest();
+        cam.zoomBy(1, x, y);
+        for (let f = 0; f < 60; f++) {
+          await frame();
+          expect(short(), `${size} toward ${x},${y}, frame ${f}`).toBe(0);
+        }
+        cam.zoomBy(-1);
+        cam.centerOn(0, size * 16);
+      }
+      expect(w.detail.held).toBeLessThanOrEqual(BUDGET + AHEAD);
+    }
+  }, 60_000);
+
+  it('comes to rest: no further restore or cut while the camera does not move', async () => {
+    for (const size of [160, 352]) {
+      const { w, cam, rest } = await resting(size);
+      let cuts = 0;
+      const install = w.card.card.install;
+      w.card.card.install = (into, from, level) => {
+        if (into === from) cuts++;
+        install(into, from, level);
+      };
+      for (const [step, far] of [
+        [0, 1],
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [0, 0],
+      ]) {
+        cam.zoomIndex = step;
+        cam.farLevel = far;
+        cam.zoom = cam.targetZoom;
+        await rest(2000);
+        const restores = w.detail.restores,
+          cut = cuts;
+        await rest(300);
+        expect([w.detail.restores - restores, cuts - cut], `${size} at ${cam.zoom}`).toEqual([
+          0, 0,
+        ]);
+      }
+    }
+  }, 60_000);
+
+  it('brings no chunk twice for stepping back and forth between 0.5 and 0.75', async () => {
+    for (const size of [160, 352]) {
+      const { w, cam, rest } = await resting(size);
+      await rest();
+      // a chunk can only come back twice after a cut: count those
+      let cuts = 0;
+      const install = w.card.card.install;
+      w.card.card.install = (into, from, level) => {
+        if (into === from) cuts++;
+        install(into, from, level);
+      };
+      for (let i = 0; i < 6; i++) {
+        cam.zoomBy(1);
+        await rest(240);
+        cam.zoomBy(-1);
+        await rest(240);
+      }
+      expect(cuts, `${size}`).toBe(0);
+    }
   }, 60_000);
 
   it('knows where a zoom about a point of the screen ends', () => {

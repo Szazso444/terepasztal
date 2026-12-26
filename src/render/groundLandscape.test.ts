@@ -82,12 +82,16 @@ describe('the landscape and its ground detail', () => {
     for (let i = 0; i < 4; i++) worker.paint();
     frame();
     const whole = landscape.detail.held;
-    // zoomed out past level 0, so that nothing far off is kept whole
-    landscape.focus(AWAY, 0.5);
+    // with no room to spare what is far off is not kept whole
+    const roomy = landscape.detail as unknown as { budget: number; planned: boolean },
+      budget = roomy.budget;
+    roomy.budget = 1;
+    landscape.focus(AWAY, 1);
     frame();
     frame(DROP_AFTER_MS);
     expect(landscape.detail.held).toBeLessThan(whole);
 
+    roomy.budget = budget;
     landscape.focus(HERE, 1);
     let outcome = '';
     void landscape.whenViewPainted(Infinity).then((o) => (outcome = o));

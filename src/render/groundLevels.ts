@@ -11,6 +11,17 @@
 
 /** What all base pictures together may take on the card (bytes), on a screen up to SCREEN. */
 export const BUDGET = 320 * 1024 * 1024;
+/**
+ * What may be held on top of the budget while the camera is zoomed out, for the level a zoom-in
+ * will read. Close-view copies, which only closer zooms make, are not there then, so the most the
+ * card holds does not rise.
+ */
+export const AHEAD = 96 * 1024 * 1024;
+/**
+ * The screen pixels a world pixel up to which that may be held: the field step after 0.5 is still
+ * one step from the far side, and stepping back and forth keeps what was brought.
+ */
+const AHEAD_UP_TO = 0.75;
 /** Screen pixels the budget is for; a larger screen gets as much more, so its view stays whole. */
 const SCREEN = 1920 * 1080;
 /**
@@ -89,23 +100,38 @@ const scaled = ({ x, y, w, h }: Rect, by: number): Rect => ({
   h: h * by,
 });
 
-/** The budget on the screen this gaze fills. */
-export function budgetFor({ view, scale }: Gaze, budget = BUDGET): number {
+/** How many times the budget's own screen this gaze fills, at least once. */
+function screens({ view, scale }: Gaze) {
   // the view is the screen's pixels over the scale, so this is exact up to rounding
-  const pixels = Math.round(view.w * scale) * Math.round(view.h * scale);
-  return budget * Math.max(1, pixels / SCREEN);
+  return Math.max(1, (Math.round(view.w * scale) * Math.round(view.h * scale)) / SCREEN);
+}
+
+/** The budget on the screen this gaze fills. */
+export function budgetFor(gaze: Gaze, budget = BUDGET): number {
+  return budget * screens(gaze);
+}
+
+/** What the card may hold for this gaze: the budget, and zoomed out the room for a zoom-in. */
+export function limitFor(gaze: Gaze, budget = BUDGET): number {
+  return (budget + (gaze.scale <= AHEAD_UP_TO ? AHEAD : 0)) * screens(gaze);
 }
 
 /** A picture's level to be held from, and how soon it is to get there (smaller is sooner). */
 export interface Wish {
   level: number;
   rank: number;
+  /**
+   * The level wanted for what is on screen or coming onto it. A finer `level` is brought ahead of
+   * time, when nothing wanted waits.
+   */
+  now: number;
 }
 
 /**
  * The level each picture is to be held from. The view, and where a zoom under way ends, are held
  * at the level read whatever that takes; past them the pictures add up to no more than the
- * screen's budget (`budgetFor`). Detail is handed out in turn, nearest the middle
+ * screen's budget (`budgetFor`), save for the view of a resting camera a level finer than read
+ * (`limitFor`). Detail is handed out in turn, nearest the middle
  * of where the view is going first: where a zoom under way ends; the view; what is coming onto it,
  * one level short and then at the level read; what the next step out would show, and more round the
  * view; level 1 for every picture; and, in a view that reads level 0, level 0 as far round it as
@@ -118,7 +144,7 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, base = BUDG
   for (const p of pictures) whole += levelBytes(p.width, p.height, 1);
   // half the budget is what a view at level 0 leaves for the rest of the map
   const floor = whole <= budget / 2 ? 1 : COARSEST,
-    wishes: Wish[] = pictures.map(() => ({ level: floor, rank: Infinity }));
+    wishes: Wish[] = pictures.map(() => ({ level: floor, rank: Infinity, now: floor }));
   let spent = 0;
   for (const p of pictures) spent += levelBytes(p.width, p.height, floor);
   const lead = {
@@ -150,27 +176,33 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, base = BUDG
       }))
       .sort((a, b) => a.d - b.d);
   let rank = 0;
-  const hand = (area: Rect | null, levelOf: (p: Picture) => number, onScreen = false) => {
+  const hand = (area: Rect | null, levelOf: (p: Picture) => number, cap = budget) => {
     for (const { p, i } of order) {
       if (area && !overlaps(p, area)) continue;
       const level = levelOf(p),
         have = wishes[i].level;
       if (level >= have) continue;
       const more = levelBytes(p.width, p.height, level) - levelBytes(p.width, p.height, have);
-      if (!onScreen && spent + more > budget) continue;
+      if (spent + more > cap) continue;
       spent += more;
-      wishes[i] = { level, rank: Math.min(wishes[i].rank, rank++) };
+      wishes[i] = { level, rank: Math.min(wishes[i].rank, rank++), now: wishes[i].now };
     }
   };
   const read = (p: Picture) => neededLevel(scale, p);
   const rough = (p: Picture) => Math.min(COARSEST, read(p) + 1);
-  if (target) hand(target.view, (p) => neededLevel(target.scale, p), true);
-  hand(view, read, true);
+  // on screen, or where a zoom under way ends: whatever it takes
+  if (target) hand(target.view, (p) => neededLevel(target.scale, p), Infinity);
+  hand(view, read, Infinity);
   hand(edge, rough);
   hand(edge, read);
+  for (const wish of wishes) wish.now = wish.level;
   hand(out, (p) => neededLevel(scale / STEP_OUT, p));
   hand(out, rough);
   hand(out, read);
+  // a camera at rest has the view brought one level finer than it reads, for the zoom-in: any
+  // part of it, as the zoom goes toward the pointer
+  if (!target && !panX && !panY && pictures.length && read(pictures[0]) > 0)
+    hand(view, (p) => read(p) - 1, read(pictures[0]) === 1 ? limitFor(gaze, base) : budget);
   hand(null, () => 1);
   // level 0 round a view that reads it, so that a pan finds it there
   if (pictures.length && read(pictures[0]) === 0) hand(null, () => 0);
