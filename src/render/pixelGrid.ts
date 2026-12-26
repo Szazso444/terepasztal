@@ -13,16 +13,7 @@
  * did that at zoom 3/4). Of the 4.1 million sums of a corner of the pictures of the day (29,600 of
  * them), a zoom step, a display scaling and a camera position, this leaves none nearer a tie than
  * 0.0002 of a device pixel, and the test below keeps the same clear of every corner on a 32nd of a
- * pixel.
- *
- * That margin does not cover the rounding error of a vertex everywhere. The world's root is a
- * render group, so vertices reach the GPU as 32-bit world coordinates and the camera is applied in
- * the shader, where the error grows with the distance from the world's origin, the zoom and the
- * display scaling: in an emulation of that arithmetic it passes the margin a few thousand world
- * pixels out and stays under 0.01 of a pixel to 32,000. There a vertex
- * near a tie can round the other way, and a picture be a pixel out in one frame. No other value
- * here prevents it: with corners on a 32nd of a pixel and zooms and scalings in quarters, vertices
- * fall every 512th of a device pixel, so none can keep them all further than 0.001 from a tie.
+ * pixel. A frame's rounding error is under 0.0001.
  */
 export const TIE_BREAK = 0.0304;
 

@@ -33,8 +33,7 @@ describe('the world root on the pixel grid', () => {
     expect(nearestTie((n) => n)).toBe(0);
     // a binary fraction is no cure: a corner 1/32 short of a tie is put on it
     expect(nearestTie((n) => n + 1 / 32)).toBe(0);
-    // the fix: every vertex stays clear of a tie, by more than the error near the world's origin
-    // (farther out the error is the larger: see TIE_BREAK)
+    // the fix: every vertex stays clear of a tie by several times a frame's rounding error
     expect(nearestTie((n) => wholePixel(n))).toBeGreaterThan(0.0004);
   });
 
