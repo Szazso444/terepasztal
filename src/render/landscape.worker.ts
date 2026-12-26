@@ -122,8 +122,6 @@ const bank: Bank = { on: 0, face: 0, crest: 0, foot: 0 },
   verdure = new Verdure();
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
-/** How much of the light on a bank's upper edge moss takes. */
-const MOSS_CREST = 0.35;
 /** How much of a turf bank's bare earth shows, by climate: all of it where none is given. */
 const BARE_BANK: Readonly<Partial<Record<number, number>>> = {
   [Biome.Forest]: 0.75,
@@ -573,8 +571,6 @@ self.onmessage = async (event: MessageEvent) => {
         if (turned) {
           if (nearEdge(tileIndex)) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
-          // moss has no pale lip as mown turf has
-          if (climateAtIndex(map, tileIndex) === Biome.Taiga) bank.crest *= MOSS_CREST;
           lightBank(
             color,
             bank,
