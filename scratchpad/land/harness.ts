@@ -15,6 +15,8 @@ import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
 import * as mesaProps from '@src/render/land/mesaProps';
+import * as mesaSites from '@src/render/land/mesaSites';
+import * as mesaPlaces from '@src/render/land/places/mesa';
 
 const ASSETS = process.env.LAND_ASSETS!;
 const read = (f: string) => PNG.sync.read(fs.readFileSync(`${ASSETS}/${f}`));
@@ -169,6 +171,7 @@ async function world(seed: number, season: keyof typeof SEASON_FX, flat: number[
   await send({
     map: { ...m, props: undefined },
     relief,
+    mines: mesaSites.minesIn?.(m, mesaPlaces.MESA_SITES, 0, 0, m.w, m.h),
     version: ++version,
     tint: fx.ground,
     snow: fx.snow,

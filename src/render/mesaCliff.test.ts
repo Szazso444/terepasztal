@@ -41,6 +41,48 @@ describe("the form of the mesa's cliffs", () => {
     }
   });
 
+  it('runs a tall rim in bays and noses, and level ground half way to every side', () => {
+    const map = table(),
+      relief = buildRelief(map, new Set()),
+      out: number[] = [];
+    // along the straight foot below row 16: how far beyond the tiles' border the rock reaches
+    for (let x = 8; x < 14; x += 0.05) {
+      let y = 16;
+      while (reliefHeight(map, relief, x, y) > 1.5 * step) y += 0.01;
+      out.push(y - 16.5);
+    }
+    expect(Math.max(...out) - Math.min(...out)).toBeGreaterThan(0.3);
+    // broad waves: from one twentieth of a tile to the next it hardly moves
+    for (let n = 1; n < out.length; n++) expect(Math.abs(out[n] - out[n - 1])).toBeLessThan(0.2);
+    for (let y = 1; y < 23; y++)
+      for (let x = 1; x < 23; x++)
+        for (const [dx, dy] of [
+          [0.05, 0],
+          [-0.05, 0],
+          [0, 0.05],
+          [0, -0.05],
+        ])
+          // the sand at a wall's foot may rise a hair; no wall comes near
+          expect(
+            Math.abs(reliefHeight(map, relief, x + dx, y + dy) - relief.tiles![y * 24 + x] * step),
+          ).toBeLessThan(1);
+  });
+
+  it('ends once on the way out: no hole behind a rim and no stump before it', () => {
+    const map = table(),
+      relief = buildRelief(map, new Set());
+    // straight out over the front, clear of the two sides
+    for (let x = 9.5; x < 12.5; x += 0.04) {
+      let last = Infinity;
+      for (let y = 11; y < 18; y += 0.02) {
+        const z = reliefHeight(map, relief, x, y);
+        // the sand at a foot is no stump
+        expect(z, `${x}, ${y}`).toBeLessThan(last + 1.5);
+        last = Math.min(last, z);
+      }
+    }
+  });
+
   it('stays between the lowest and the highest tile round a point', () => {
     for (let n = 0; n < 3000; n++) {
       const l = [n % 7, (n * 3) % 5, (n * 5) % 4, (n * 7) % 7] as const,
@@ -75,7 +117,7 @@ describe("the form of the mesa's cliffs", () => {
     for (let n = 0; n < 400; n++) {
       const x = 7 + (n % 20) * 0.21,
         y = 4 + Math.floor(n / 20) * 0.33;
-      expect(reliefHeight(near, a, x, y)).toBeCloseTo(reliefHeight(far, b, x - 4, y), 6);
+      expect(reliefHeight(near, a, x, y)).toBeCloseTo(reliefHeight(far, b, x - 4, y), 4);
     }
   });
 

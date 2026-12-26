@@ -28,7 +28,9 @@ import {
   type TerrainRelief,
 } from './terrainRelief';
 import { hash2 } from '../engine/rng';
-import { Terrain } from '../world/tiles';
+import { minesIn } from './land/mesaSites';
+import { MESA_SITES } from './land/places/mesa';
+import { Terrain, type GameMap } from '../world/tiles';
 import { BIOME_DEFS } from '../sim/biomes';
 import type { RailBed } from '../world/railProfile';
 import {
@@ -137,6 +139,10 @@ class ChunkSource extends BufferImageSource {
     (this as { resource: unknown }).resource = null;
   }
 }
+/** The mines of a map that has things standing on it: a map of ground alone has none. */
+const minesOf = (map: LandscapeMap) =>
+  'props' in map ? minesIn(map as GameMap, MESA_SITES, 0, 0, map.w, map.h) : [];
+
 /**
  * Loading until the first pool has its surface sheet, then active: painted chunks show and the
  * per-tile fallback ground covers only the unpainted ones. A lost WebGL context takes every painted
@@ -706,6 +712,8 @@ export class Landscape {
           feature: this.map.feature,
         },
         relief: this.relief,
+        // where the mesa's walls leave room for a mine's own
+        mines: minesOf(this.map),
         version: this.version,
         tint: this.tint,
         snow: this.snow,

@@ -33,13 +33,19 @@ function land(climate: Biome = Biome.Mesa, rise = 3, originX = 0): GameMap {
 }
 const AREA = { x: 8, y: 8, w: 8, h: 8 };
 /** Lays the walls of a chunk and gives what covers each world px, by its place in the world. */
-function lay(map: GameMap, free: (tile: number) => boolean = () => true, area = AREA) {
+function lay(
+  map: GameMap,
+  free: (tile: number) => boolean = () => true,
+  area = AREA,
+  mines: MesaWalls['mines'] = [],
+) {
   const walls = new MesaWalls(),
     left = (area.x - area.y - area.h) * 32 - 4,
     top = (area.x + area.y - 1) * 16 - 70,
     width = (area.w + area.h) * 32 + 8,
     height = (area.w + area.h) * 16 + 90;
   walls.sheet = sheet;
+  walls.mines = mines;
   walls.begin(map, buildRelief(map, new Set()), area, { left, top, width, height, scale: 1 }, free);
   const at = (X: number, Y: number) => {
     const color = [0, 0, 0],
@@ -100,6 +106,78 @@ describe('the painted cliffs of the red country', () => {
     const whole = lay(land()),
       cut = lay(land(), (k) => k % 32 !== 11);
     expect(cut.sum).toBeLessThan(whole.sum);
+  });
+
+  it('close every pillar under one ledge that runs on unbroken', () => {
+    const map = land(),
+      { walls, left, top, width } = lay(map),
+      ground = (p: number, z: number) => {
+        const color = [0, 0, 0];
+        walls.over(p, 0, z, color, 1);
+        return color[0];
+      };
+    let columns = 0;
+    // the front below the corner of tile (15, 15), across several pillars either way
+    for (let X = -90; X <= 90; X++) {
+      // the straight border of the tiles there; the rim wanders less than half a tile about it
+      const border = 31 * 16 - Math.abs(X) / 2 - 30 - top;
+      let rows = 0,
+        first = -1;
+      for (let j = Math.round(border - 18); j < border + 14; j++)
+        // at the rim's own height nothing but the ledge covers the ground of the top
+        if (ground(j * width + X - left, 30) > 0) {
+          if (first < 0) first = j;
+          rows++;
+        }
+      expect(rows, `column ${X}`).toBeGreaterThanOrEqual(3);
+      columns++;
+      // and the wall hangs from it without a gap
+      for (let j = first + 4; j < first + 24; j++)
+        expect(ground(j * width + X - left, 12), `column ${X}, ${j - first} below`).toBeGreaterThan(
+          0,
+        );
+    }
+    expect(columns).toBe(181);
+  });
+
+  it('leave out the stretch of a mine, and close again when its track is built over', () => {
+    const mine = [{ x: 12, y: 16, turned: false }],
+      whole = lay(land()),
+      cut = lay(land(), undefined, undefined, mine),
+      track = 17 * 32 + 12,
+      // half way down the wall over the middle of tile (12, 16)
+      X = (12 - 15.5) * 32,
+      Y = (12 + 15.5) * 16 - 14;
+    expect(whole.at(X, Y)[0]).toBeGreaterThan(0);
+    expect(cut.at(X, Y)[0]).toBe(0);
+    const built = (k: number) => k !== track;
+    expect(lay(land(), built, undefined, mine).at(X, Y)[0]).toBeGreaterThan(0);
+  });
+
+  it('give a single low step a ledge toward the eye and none behind', () => {
+    const { walls, left, top, width, height } = lay(land(Biome.Mesa, 1), undefined, {
+        ...{ x: 4, y: 4, w: 14, h: 14 },
+      }),
+      // how much of the picture's column over tile (x, y) something of the wall covers
+      column = (x: number, y: number) => {
+        let sum = 0;
+        const X = Math.round((x - y) * 32) - left,
+          mid = Math.round((x + y) * 16 - 10) - top;
+        for (let j = Math.max(0, mid - 14); j < Math.min(height, mid + 14); j++) {
+          const color = [0, 0, 0];
+          walls.over(j * width + X, 0, 10, color, 1);
+          if (color[0] > 40) sum++;
+        }
+        return sum;
+      };
+    let front = 0,
+      back = 0;
+    for (let t = 8; t < 14; t += 0.25) {
+      front += column(t, 15.5) + column(15.5, t);
+      back += column(t, 5.5) + column(5.5, t);
+    }
+    expect(front).toBeGreaterThan(20);
+    expect(back).toBe(0);
   });
 
   it('hide no ground that lies nearer and higher', () => {

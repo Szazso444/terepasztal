@@ -5,7 +5,16 @@
  * raised ground of the mesa only; no other land's rock is touched.
  */
 import { surfaceNoise } from './terrainMaterials';
-import { ASIDE, CLIFF, FORM, cliffSheet, crackAt, insideOf, skirtFrom } from './mesaCliff';
+import {
+  ASIDE,
+  CLIFF,
+  FORM,
+  MESA_LOOK,
+  cliffSheet,
+  crackAt,
+  insideOf,
+  skirtFrom,
+} from './mesaCliff';
 import {
   reliefHeight,
   TILE_SIDE_PX,
@@ -16,7 +25,11 @@ import {
 import type { LandscapeMap } from './landscapeModel';
 
 type RGB = readonly [number, number, number];
-const DARK: RGB = [142, 62, 42],
+const SIDE: RGB = [172, 92, 62],
+  /** a hard pan's clay, and the face of a low ledge of the plain */
+  PAN: RGB = [214, 146, 104],
+  FACE: RGB = [142, 70, 46],
+  DARK: RGB = [142, 62, 42],
   RUST: RGB = [172, 80, 50],
   RED: RGB = [190, 94, 58],
   ORANGE: RGB = [210, 118, 72],
@@ -95,6 +108,10 @@ export function redShare(relief: TerrainRelief, w: number, h: number, x: number,
 
 /** Heights a tile along either axis that a chunk with cliffs is read from, sharp and plain. */
 const FINE = [40, 28] as const;
+/** World px between two points of the surface from which it is a wall and no slope. */
+const LEAP = 5;
+/** Points along the side of a block that a line of sight passes in one leap. */
+const BLOCK = 4;
 /** Points a tile of the slow noises. */
 const COARSE = 8;
 
@@ -108,9 +125,9 @@ export class MesaRock {
   private heights = new Float32Array(0);
   /**
    * Slow noises over the chunk, `COARSE` points a tile, worked out where first asked for: how much
-   * sand lies on a top, and where the floor is cracked.
+   * sand lies on a top, where the floor is cracked, and how the plain steps down.
    */
-  private readonly slow = [new Float32Array(0), new Float32Array(0)];
+  private readonly slow = [new Float32Array(0), new Float32Array(0), new Float32Array(0)];
   private side = 0;
   /** heights a tile, and world px a step of the search along the camera's ray takes */
   private fine: number = FINE[0];
@@ -162,6 +179,13 @@ export class MesaRock {
       this.heights = new Float32Array(this.cols * this.rows);
     }
     this.heights.fill(-1, 0, this.cols * this.rows);
+    this.across = Math.ceil(this.cols / BLOCK);
+    const blocks = this.across * Math.ceil(this.rows / BLOCK);
+    if (this.tops.length < blocks) {
+      this.tops = new Float32Array(blocks);
+      this.floors = new Float32Array(blocks);
+    }
+    this.tops.fill(-1, 0, blocks);
     if (this.depth.length < size) {
       this.depth = new Float32Array(size);
       this.walls = new Float32Array(size);
@@ -172,6 +196,22 @@ export class MesaRock {
     this.any = false;
   }
 
+  /** The highest and the lowest point of a block of the surface, worked out where it is first asked for. */
+  private tops = new Float32Array(0);
+  private floors = new Float32Array(0);
+  private across = 0;
+  private survey(k: number, i: number, j: number) {
+    let most = 0,
+      least = Infinity;
+    for (let b = 0; b <= BLOCK; b++)
+      for (let a = 0; a <= BLOCK; a++) {
+        const z = this.node(i * BLOCK + a, j * BLOCK + b);
+        if (z > most) most = z;
+        if (z < least) least = z;
+      }
+    this.floors[k] = least;
+    return (this.tops[k] = most);
+  }
   private node(i: number, j: number) {
     const k = j * this.cols + i,
       z = this.heights[k];
@@ -202,10 +242,14 @@ export class MesaRock {
     if (known >= 0) return known;
     const x = this.hx + this.map.originX + i / COARSE,
       y = this.hy + this.map.originY + j / COARSE;
-    return (this.slow[n][k] = n
-      ? surfaceNoise(x * 0.45, y * 0.45, 4121)
-      : surfaceNoise(x * 0.55 + 5.1, y * 0.55 - 2.7, 4111) * 0.6 +
-        surfaceNoise(x * 1.7, y * 1.7, 4113) * 0.28);
+    return (this.slow[n][k] =
+      n > 1
+        ? surfaceNoise(x * 0.17 + 3.3, y * 0.17 - 8.1, 4131) * 0.86 +
+          surfaceNoise(x * 1.1, y * 1.1, 4133) * 0.14
+        : n
+          ? surfaceNoise(x * 0.45, y * 0.45, 4121)
+          : surfaceNoise(x * 0.55 + 5.1, y * 0.55 - 2.7, 4111) * 0.6 +
+            surfaceNoise(x * 1.7, y * 1.7, 4113) * 0.28);
   }
   /** The surface at map point (x, y), in world px. */
   height(x: number, y: number) {
@@ -217,26 +261,40 @@ export class MesaRock {
       return reliefHeight(this.map, this.relief, x, y);
     const u = a - i,
       v = b - j;
-    return (
-      (this.node(i, j) * (1 - u) + this.node(i + 1, j) * u) * (1 - v) +
-      (this.node(i, j + 1) * (1 - u) + this.node(i + 1, j + 1) * u) * v
-    );
+    const A = this.node(i, j),
+      B = this.node(i + 1, j),
+      C = this.node(i, j + 1),
+      D = this.node(i + 1, j + 1);
+    // a wall is a leap between two points: where it lies is read exactly, as its rim is drawn there
+    if (Math.max(A, B, C, D) - Math.min(A, B, C, D) > LEAP)
+      return reliefHeight(this.map, this.relief, x, y);
+    return (A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v;
   }
   /** How high the surface is that the camera sees over ground point (bx, by) (`surfaceAlongRay`). */
   seen(bx: number, by: number) {
     const { map, relief } = this,
       { tiles, style } = relief,
       { w, h } = map;
-    const plain = !relief.rails?.size && !relief.lift;
+    const { lift, rails, peaks } = relief,
+      laid = rails?.size ? rails : null;
     let z = this.ceiling;
     while (z > 0) {
       const x = bx + z / 32,
         y = by + z / 32,
         i = Math.floor(x),
         j = Math.floor(y);
-      if (plain && i >= 0 && j >= 0 && i + 1 < w && j + 1 < h) {
-        const k = j * w + i,
-          a = tiles![k],
+      const k = j * w + i;
+      // the four tiles about say it all, but where a rail lies or ice lifts the ground
+      if (
+        !peaks?.size &&
+        i >= 0 &&
+        j >= 0 &&
+        i + 1 < w &&
+        j + 1 < h &&
+        !(lift && (lift[k] || lift[k + 1] || lift[k + w] || lift[k + w + 1])) &&
+        !(laid && (laid.has(k) || laid.has(k + 1) || laid.has(k + w) || laid.has(k + w + 1)))
+      ) {
+        const a = tiles![k],
           b = tiles![k + 1],
           c = tiles![k + w],
           d = tiles![k + w + 1],
@@ -254,10 +312,37 @@ export class MesaRock {
           continue;
         }
       }
-      // the nearest point tells whether the wall is near enough to be looked at closely
-      const col = Math.round((x - this.hx) * this.fine),
-        row = Math.round((y - this.hy) * this.fine);
-      if (col < 0 || row < 0 || col >= this.cols || row >= this.rows || this.node(col, row) > z - 3)
+      const p = (x - this.hx) * this.fine,
+        q = (y - this.hy) * this.fine,
+        col = Math.floor(p),
+        row = Math.floor(q);
+      if (col < 0 || row < 0 || col >= this.cols - BLOCK || row >= this.rows - BLOCK) {
+        if (this.height(x, y) > z) break;
+        z -= this.stride;
+        continue;
+      }
+      const m = Math.floor(col / BLOCK),
+        n = Math.floor(row / BLOCK),
+        at = n * this.across + m,
+        top = this.tops[at] >= 0 ? this.tops[at] : this.survey(at, m, n),
+        // the line of sight leaves the block this far down
+        past = z - (32 * Math.min((m + 1) * BLOCK - p, (n + 1) * BLOCK - q)) / this.fine - 0.01;
+      if (top === this.floors[at]) {
+        if (top > past) return Math.min(top, z);
+        z = past;
+        continue;
+      }
+      if (top + 0.01 < z) {
+        z = Math.max(top, past);
+        continue;
+      }
+      // the points about tell whether the wall is near enough to be looked at closely
+      if (
+        this.node(col, row) > z - 3 ||
+        this.node(col + 1, row + 1) > z - 3 ||
+        this.node(col + 1, row) > z - 3 ||
+        this.node(col, row + 1) > z - 3
+      )
         if (this.height(x, y) > z) break;
       z -= this.stride;
     }
@@ -286,7 +371,7 @@ export class MesaRock {
       high = unit((z - 4) / 5);
     if (this.level(x, y)) {
       this.walls[p] = 0;
-      this.pale(wx, wy, color, red * high);
+      this.pale(x, y, z, color, red * high);
       const shade = LEVEL * this.behind(x, y, z);
       for (let c = 0; c < 3; c++) color[c] *= 1 + (LIT[c] - 1) * WARM_LEVEL;
       return shade;
@@ -317,26 +402,39 @@ export class MesaRock {
       low = Math.min(a, b, c0, d0),
       bends = bendsOf(relief, map.w, map.h),
       worn = wornShare(relief, q, map.w, u, v, wx, wy),
+      tall = bends.tall(q, u, v),
+      sharp = Math.max(tall, (1 - worn) ** 2),
       // before the foot of the lowest wall it is ground, however steep a stone on it is
       ground =
-        insideOf(low + 1, a, b, c0, d0, u, v, wx, wy, worn, bends, q) + FORM.layers[0] <
-        -FORM.slope / 2 - 0.02 * (1 - worn),
-      wall = ground ? 0 : unit((steep / TILE_SIDE_PX - 0.7) / 0.6);
+        insideOf(low + 1, a, b, c0, d0, u, v, wx, wy, worn, bends, q) +
+          FORM.layers[0] * (1 - sharp) <
+        (-FORM.slope / 2 - 0.02 * (1 - worn)) * (1 - sharp) - 0.2 * FORM.slope * sharp,
+      m = relief.mesa!,
+      // between two lands a bank is earth more than rock, and never dark
+      mixed = !(m[q] && m[q + 1] && m[q + map.w] && m[q + map.w + 1]),
+      wall = ground
+        ? 0
+        : unit((steep / TILE_SIDE_PX - 0.7) / 0.6) *
+          (mixed ? 0.25 : 1) *
+          // a low step worn down is a bank of earth, dark by its slope alone
+          (1 - 0.85 * Math.min(1, 2 * worn) * (1 - tall));
     this.walls[p] = wall;
     let shade = levelLight(sun);
     if (ground) {
       const lies = unit((foot - 0.8 - 0.7 * skirtFrom(wx, wy)) / 8);
-      this.pale(wx, wy, color, red * high * (1 - lies));
+      this.pale(x, y, z, color, red * high * (1 - lies));
       for (let c = 0; c < 3; c++) color[c] += (DUST[c] - color[c]) * lies * 0.5;
       shade = 1;
       const near = unit((foot - 0.5) / 14);
       // the wall's own shade on its foot, deeper where the wall looks away from the sun
       shade *= 1 - near * (0.3 + 0.16 * Math.max(0, broadSide));
     } else if (wall < 1) {
-      this.pale(wx, wy, color, red * high);
+      this.pale(x, y, z, color, red * high);
       // a soft lighter lip, worn round: widest where the sun meets it
       const level = Math.max(1, Math.round(z / style.step)),
-        far = insideOf(level, a, b, c0, d0, u, v, wx, wy, worn, bends, q) + FORM.layers[5],
+        far =
+          insideOf(level, a, b, c0, d0, u, v, wx, wy, worn, bends, q) +
+          FORM.layers[5] * (1 - sharp),
         lip = 1 - unit((far - 0.02) / 0.17);
       for (let c = 0; c < 3; c++)
         color[c] += (LIP[c] - color[c]) * 0.55 * lip * high * (1 - 0.6 * worn);
@@ -346,7 +444,8 @@ export class MesaRock {
       const second = z > 3 * style.step,
         sx = second ? wx + ASIDE : wx,
         sy = second ? wy - ASIDE : wy,
-        cleft = cliffSheet(sx, sy, CLIFF.Cleft),
+        // the lobed walls have no clefts but the painted ones
+        cleft = MESA_LOOK === 'A' ? 0 : cliffSheet(sx, sy, CLIFF.Cleft),
         tone = cliffSheet(sx, sy, CLIFF.Tone);
       this.strata(z, wx, wy, tone);
       // a crack runs down a face here and there
@@ -357,19 +456,25 @@ export class MesaRock {
         up = unit((z - low * style.step) / 24);
       let face = 0.84 - 0.28 * side;
       // the bare side of a tall wall is no brighter than the painted ones beside it
-      face = Math.min(face, 1.12 - 0.26 * bends.tall(q, u, v));
+      face = Math.min(face, 1.12 - 0.26 * tall);
       face *= 0.8 + 0.26 * up;
       face *= (1 - 0.7 * cleft * Math.min(1, 0.4 + 0.6 * cleft)) * (1 - 0.28 * split);
       // behind the painted buttresses it is the dark of a cleft
       face *=
         1 -
         0.38 *
-          bends.tall(q, u, v) *
+          tall *
           unit((ry + rx < 0 ? -(rx + ry) / Math.max(0.2, Math.hypot(rx, ry)) : 0) / 0.6);
+      // bare rock beside the painted: a tone darker than its ground, and no black gap
+      if (MESA_LOOK === 'A') {
+        face = 0.9 - 0.1 * side;
+        for (let c = 0; c < 3; c++) bed[c] += (SIDE[c] - bed[c]) * 0.6;
+      }
       for (let c = 0; c < 3; c++) color[c] += (bed[c] - color[c]) * wall;
       shade += (face - shade) * wall;
     }
     shade *= this.behind(x, y, z);
+    if (mixed) shade = Math.max(shade, 0.84);
     const warm = warmth(shade);
     for (let c = 0; c < 3; c++)
       color[c] *= warm > 0 ? 1 + (LIT[c] - 1) * warm : 1 - (SHADED[c] - 1) * warm;
@@ -420,6 +525,8 @@ export class MesaRock {
       j = Math.round(y);
     if (i < 0 || j < 0 || i + 1 >= w || j + 1 >= h) return 1;
     const q = j * w + i;
+    // a tall rim throws a shadow of its own (land/mesaWalls.ts)
+    if (bendsOf(this.relief, w, h).tall(q, 0.5, 0.5) > 0.5) return 1;
     if (t[q] <= own && t[q + 1] <= own && t[q + w] <= own && t[q + w + 1] <= own) return 1;
     const over = (a: number) => {
       const up = this.height(x + a, y + a) - z;
@@ -451,20 +558,68 @@ export class MesaRock {
    * The flat top of a form, as much as `share` says: pale stone, sand blown thin over it in soft
    * patches, and a net of cracks here and there.
    */
-  private pale(wx: number, wy: number, color: number[], share: number) {
+  private pale(x: number, y: number, z: number, color: number[], share: number) {
     if (share <= 0) return;
-    // the sand's own light and dark show by half; a stone and its shade keep theirs
-    const l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA - 1,
+    const { map, relief } = this,
+      { w, h } = map,
+      wx = x + map.originX,
+      wy = y + map.originY,
+      // the sand's own light and dark show by half; a stone and its shade keep theirs
+      l = (0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]) / SAND_LUMA - 1,
       keep = unit((Math.abs(l) - 0.44) / 0.1),
-      lit = 1 + Math.max(-0.35, Math.min(0.22, l)) * 0.45,
-      [low, high] = this.strokes(wx, wy);
+      lit = 1 + Math.max(-0.3, Math.min(0.18, l)) * 0.55,
+      // how far in from the rim, and how near the foot of the next wall, from the land some tiles round
+      bends = bendsOf(relief, w, h),
+      level = Math.max(1, Math.round(z / relief.style.step)),
+      i = Math.max(0, Math.min(w - 2, Math.floor(x))),
+      j = Math.max(0, Math.min(h - 2, Math.floor(y))),
+      k = j * w + i,
+      u = x - i,
+      v = y - j,
+      at = (p: Float32Array) =>
+        (p[k] * (1 - u) + p[k + 1] * u) * (1 - v) + (p[k + w] * (1 - u) + p[k + w + 1] * u) * v,
+      slow = this.slowly(0, wx, wy) - 0.44,
+      deep = at(bends.of(level)) + slow * 0.16,
+      // the wind sweeps the rim bare and lays its sand against the wall behind
+      bare = 1 - unit((deep - 0.62) / 0.16),
+      // little of it at a low step
+      blown =
+        unit((at(bends.of(level + 1)) + slow * 0.2 - 0.1) / 0.14) *
+        (0.3 + 0.7 * bends.tall(k, u, v)),
+      streak = unit((slow * 1.7 - 0.02) / 0.3) * (1 - bare);
     for (let c = 0; c < 3; c++)
       color[c] +=
-        ((TOP[c] + (BLOWN[c] - TOP[c]) * low + (PLATE[c] - TOP[c]) * high) * lit - color[c]) *
-        0.88 *
+        ((TOP[c] +
+          (PLATE[c] - TOP[c]) * (0.85 * bare * (1 - blown) + 0.12) +
+          (BLOWN[c] - TOP[c]) * (0.8 * blown + 0.4 * streak * (1 - blown))) *
+          lit -
+          color[c]) *
+        0.9 *
         share *
-        (1 - keep);
-    this.crackle(wx, wy, color, share * (1 - low), 0.64);
+        (1 - keep * (1 - 0.6 * bare));
+    if (blown > 0.6) return;
+    // long cracks in the bare rock run along the rim, one behind the other, and give out
+    const bent = deep + (surfaceNoise(wx * 1.3, wy * 1.3, 4137) - 0.5) * 0.14;
+    if (bent < 0.56 || bent > 0.84) return;
+    const p = bends.of(level),
+      gx = (p[k + 1] - p[k]) * (1 - v) + (p[k + w + 1] - p[k + w]) * v,
+      gy = (p[k + w] - p[k]) * (1 - u) + (p[k + w + 1] - p[k + 1]) * u,
+      g = Math.hypot(gx, gy);
+    // where the land hardly falls to any side there is no rim to run along
+    if (g < 0.1) return;
+    const row = bent < 0.7 ? 0.62 : 0.78,
+      runs =
+        unit((surfaceNoise(wx * 0.7 + row * 40, wy * 0.7, 4139) - 0.5) / 0.1) *
+        unit((g - 0.1) / 0.06),
+      // tiles from the crack: it is a hair and no trench
+      off = (bent - row) / g;
+    if (runs <= 0 || Math.abs(off) > 0.06) return;
+    const cut = 0.62 * (1 - unit((Math.abs(off) - 0.008) / 0.016)),
+      lip = off > 0 ? 0.3 * (1 - unit((off - 0.03) / 0.02)) * (1 - cut) : 0;
+    for (let c = 0; c < 3; c++) {
+      color[c] += (DARK[c] - color[c]) * cut * runs * share;
+      color[c] += (LIP[c] - color[c]) * lip * runs * share;
+    }
   }
 
   /**
@@ -493,7 +648,34 @@ export class MesaRock {
       a = share * redShare(this.relief, this.map.w, this.map.h, x, y),
       [low, high] = this.strokes(wx, wy);
     for (let c = 0; c < 3; c++) color[c] *= 1 + a * (FLOOR_HIGH[c] * high - FLOOR_LOW[c] * low);
-    this.crackle(wx, wy, color, a, 0.66 + 0.2 * Math.max(-0.7, form));
+    // the cracks keep to hard pans: a skin of clay in the hollows, a little paler and smooth
+    const pan =
+      unit((this.slowly(1, wx, wy) - 0.7 - 0.2 * Math.max(-0.5, form)) / 0.05) * a * (1 - high);
+    if (pan > 0) {
+      for (let c = 0; c < 3; c++) color[c] += (PAN[c] - color[c]) * 0.5 * pan;
+      this.crackle(wx, wy, color, pan, 0.6);
+    }
+    // here and there the plain steps down by a hand's breadth of rock
+    const n = this.slowly(2, wx, wy) - 0.52;
+    if (n > -0.03 && n < 0.012) {
+      let runs = unit((surfaceNoise(wx * 0.33 - 5, wy * 0.33, 4135) - 0.5) / 0.08) * a;
+      if (runs <= 0) return;
+      const falls = this.slowly(2, wx + 0.12, wy + 0.12) - 0.52 - n,
+        // px down the picture from the edge, by how fast the ground falls that way
+        down = -n / Math.max(0.0016, Math.abs(falls) / 7.7);
+      // only where it falls toward the eye
+      runs *= unit((-falls - 0.012) / 0.014);
+      if (runs > 0) {
+        const face = down > 0 ? 1 - unit((down - 2.6 * runs) / 0.9) : 0,
+          top = down <= 0 ? 1 - unit((-down - 0.8) / 0.8) : 0,
+          shade = down > 0 ? 1 - unit((down - 3) / 5) : 0;
+        for (let c = 0; c < 3; c++) {
+          color[c] *= 1 - 0.16 * shade * runs;
+          color[c] += (FACE[c] - color[c]) * 0.8 * face * runs;
+          color[c] += (LIP[c] - color[c]) * 0.6 * top * runs;
+        }
+      }
+    }
   }
 
   /** A net of thin dark cracks in one skin, where a slow noise lies above `from`, fading out round it. */
@@ -557,7 +739,7 @@ export class MesaRock {
           jump(p + n, 0.7);
         }
         if (edge) {
-          lay(p, INK, edge * (scale > 1 ? 1 : 0.75));
+          lay(p, INK, edge * (scale > 1 ? 1 : 0.75) * (MESA_LOOK === 'A' ? 0.22 : 1));
           rims.push(p);
         }
         // the thin line where a top breaks off into its wall

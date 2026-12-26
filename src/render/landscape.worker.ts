@@ -126,6 +126,7 @@ self.onmessage = async (event: MessageEvent) => {
       sink = data.bed ? BED_SINK : 0;
       winter = data.snow ?? 0;
       land = new LandPainter(map, relief.tiles, LANDS, data.season ?? 'summer');
+      walls.mines = data.mines ?? [];
       cliffs = new MesaRock(map, relief);
       wash = new MesaWash(map, relief.tiles);
       paving = new TownPaving(
@@ -609,7 +610,7 @@ self.onmessage = async (event: MessageEvent) => {
         pixels[k + 2] = color[2];
         pixels[k + 3] = 255;
       }
-    cliffs.outline(pixels, width, height, scale, (p) => walls.any && walls.covers(p));
+    cliffs.outline(pixels, width, height, scale, (p) => walls.any && walls.covers(p, width));
     ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
     // Identical world-seeded strokes overlap without extending chunk alpha boundaries.
     ctx.globalCompositeOperation = 'source-atop';
