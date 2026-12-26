@@ -175,6 +175,8 @@ const NODES = 6,
   MARGIN = 1.5;
 /** Tiles out that the land round a point is looked at. */
 const AROUND = 3;
+/** Tiles from any land out on the water from which none of it can show. */
+const OUT = 1;
 /** Tiles out that a wood's crowns shade the ground. */
 const CROWNS = 1.2;
 /** Tiles out over which two countries mix along their border, and how far their claims swell. */
@@ -272,7 +274,12 @@ function frayOf(edge: Edge) {
 }
 
 interface Laid {
+  material: number;
   land: Land;
+  /** how its edges break up, and the mean colours of its layers' surfaces on `sheet` */
+  fray: Float32Array;
+  sheet: Uint8ClampedArray | null;
+  means: readonly number[][];
   /** per layer from the second on, where it lies, by lattice point */
   lies: Float32Array[];
   /** the planes of its own forms, one after the other for each lattice point, and one point of them */
@@ -301,6 +308,7 @@ export class LandPainter {
   private light = new Float32Array(0);
   private owner = new Uint8Array(0);
   private readonly laid = new Map<number, Laid>();
+  private last: Laid | null = null;
   /**
    * Where two countries meet: how strong each one's claim to a lattice point is, by material. The
    * strongest has the point, so a border is a line through the claims' own swells and not the edge
@@ -358,8 +366,37 @@ export class LandPainter {
     this.cols = Math.ceil((area.w + 2 * MARGIN) * NODES) + 2;
     this.rows = Math.ceil((area.h + 2 * MARGIN) * NODES) + 2;
     this.laid.clear();
+    this.last = null;
     this.survey();
     this.stroke(area, picture, lift, shows);
+  }
+
+  /** per lattice point: 1 far out on the water of a sea or a river, where no ground of the land can show */
+  private wet = new Uint8Array(0);
+  /** Finds them: no land within `OUT` tiles. */
+  private sound() {
+    const { map, cols, rows } = this,
+      { w, h, originX, originY } = map,
+      n = cols * rows,
+      dry = (x: number, y: number) =>
+        materialAt(map, Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y))) !==
+        Material.Water;
+    if (this.wet.length !== n) this.wet = new Uint8Array(n);
+    const near = new Map<number, boolean>();
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < cols; i++) {
+        const x = Math.round((this.i0 + i) / NODES - originX),
+          y = Math.round((this.j0 + j) / NODES - originY),
+          key = (y + 64) * 8192 + x + 64;
+        let land = near.get(key);
+        if (land === undefined) {
+          land = false;
+          for (let b = -OUT; b <= OUT && !land; b++)
+            for (let a = -OUT; a <= OUT && !land; a++) land = dry(x + a, y + b);
+          near.set(key, land);
+        }
+        this.wet[j * cols + i] = land ? 0 : 1;
+      }
   }
 
   /** Works out the form, the surroundings and the ground of every lattice point. */
@@ -443,6 +480,16 @@ export class LandPainter {
           (plane[k + tw] * (1 - u) + plane[k + tw + 1] * u) * v
         );
       };
+    // where all the ground for two tiles round is one, a point is of that
+    const same = new Uint8Array(tw * th);
+    for (let y = 2; y < th - 2; y++)
+      for (let x = 2; x < tw - 2; x++) {
+        const own = labels[y * tw + x];
+        let even = this.lands.has(own) && own !== Material.Rock;
+        for (let b = -2; b <= 2 && even; b++)
+          for (let a = -2; a <= 2 && even; a++) even = labels[(y + b) * tw + x + a] === own;
+        if (even) same[y * tw + x] = 1;
+      }
     const crowns = kinds.includes(1)
       ? around(
           kinds.map((k) => (k === 1 ? 1 : 0)),
@@ -452,6 +499,7 @@ export class LandPainter {
           CROWNS,
         )[1]
       : null;
+    this.sound();
     this.claims.clear();
     const countries = [...new Set(labels)].filter((m) => this.lands.has(m)),
       parts = countries.length > 1 ? around(labels, tw, th, Material.Mesa + 1, MIXED) : null;
@@ -470,20 +518,32 @@ export class LandPainter {
         s.seed = map.seed;
         s.wx = wx;
         s.wy = wy;
-        Object.assign(s, swells(wx, wy));
+        if (this.wet[k]) {
+          s.form = 0;
+          this.owner[k] = Material.Water;
+          for (const plane of this.claims.values()) plane[k] = -1;
+          continue;
+        }
+        const form = swells(wx, wy);
+        s.form = form.form;
+        s.big = form.big;
+        s.mid = form.mid;
+        s.small = form.small;
         s.calm = read(calm, x, y);
         s.room = room ? read(room, x, y) : 1;
         s.oasis = toOasis(oases, x, y);
         s.high = read(high, x, y);
         // the land around, read where the borders' wander leads to, so it follows the painted border
-        const [bx, by] = surfaceLocation(map, x, y);
+        const located = surfaceLocation(map, x, y) as [number, number],
+          [bx, by] = located;
         for (let q = 0; q < KINDS.length; q++)
           s[KINDS[q]] = shares[q] ? read(shares[q]!, bx, by) : 0;
         s.grass += s.glade;
         s.trod = 0;
         // of the trees where they stand, not of the border's wander
         s.crown = crowns ? read(crowns, x, y) : 0;
-        this.owner[k] = this.ownerAt(x, y);
+        const tile = (Math.round(y) - ty0) * tw + Math.round(x) - tx0;
+        this.owner[k] = same[tile] ? labels[tile] : this.ownerAt(x, y, located);
         if (!parts) continue;
         let best = -Infinity,
           to = -1;
@@ -504,18 +564,25 @@ export class LandPainter {
       }
     this.tread();
     // lit from the left and a little from above: a slope that climbs to the right faces the light
-    for (let j = 0; j < rows; j++)
+    const { spots, light, wet } = this;
+    for (let j = 0; j < rows; j++) {
+      const up = Math.max(0, j - 2) * cols,
+        down = Math.min(rows - 1, j + 2) * cols,
+        row = j * cols;
       for (let i = 0; i < cols; i++) {
-        const at = (di: number, dj: number) =>
-            this.spots[
-              Math.max(0, Math.min(rows - 1, j + dj)) * cols +
-                Math.max(0, Math.min(cols - 1, i + di))
-            ].form,
-          climb = (at(2, 0) - at(-2, 0)) * 1.0 - (at(0, 2) - at(0, -2)) * 0.45,
-          s = this.spots[j * cols + i];
-        this.light[j * cols + i] =
-          Math.max(-1, Math.min(1, climb * 2.1 + s.form * 0.22)) * (0.35 + 0.65 * s.calm);
+        const k = row + i,
+          s = spots[k];
+        if (wet[k]) {
+          light[k] = 0;
+          continue;
+        }
+        const climb =
+          (spots[row + Math.min(cols - 1, i + 2)].form - spots[row + Math.max(0, i - 2)].form) *
+            1.0 -
+          (spots[down + i].form - spots[up + i].form) * 0.45;
+        light[k] = Math.max(-1, Math.min(1, climb * 2.1 + s.form * 0.22)) * (0.35 + 0.65 * s.calm);
       }
+    }
   }
 
   /** What stands about map tile (x, y) that has worn the ground: its foot in map tiles, and how far out. */
@@ -540,10 +607,10 @@ export class LandPainter {
   }
 
   /** The ground at map point (x, y): on a river's tile that of its bank, between stones the turf. */
-  private ownerAt(x: number, y: number) {
+  private ownerAt(x: number, y: number, at: readonly [number, number]) {
     const { map } = this;
     if (x < -0.5 || y < -0.5 || x >= map.w - 0.5 || y >= map.h - 0.5) return Material.Water;
-    const m = surfaceMaterial(map, x, y),
+    const m = surfaceMaterial(map, x, y, at),
       tile = Math.round(y) * map.w + Math.round(x),
       level = this.levels?.[tile] ?? 0;
     if (m === Material.Water)
@@ -556,16 +623,20 @@ export class LandPainter {
   /** The layers of `material` over the lattice, worked out when first asked for. */
   private laidOf(material: number) {
     let laid = this.laid.get(material);
-    if (laid) return laid;
+    if (laid) return (this.last = laid);
     const land = this.lands.get(material)!,
       n = this.cols * this.rows;
     laid = {
+      material,
+      fray: frayOf(land.edge ?? 'tongues'),
+      sheet: null,
+      means: [],
       land,
       lies: land.layers.map((layer, q) => {
         const out = new Float32Array(n);
         if (q && layer.lies)
           for (let k = 0; k < n; k++)
-            out[k] = Math.max(-1.5, Math.min(1.5, layer.lies(this.spots[k])));
+            out[k] = this.wet[k] ? -1.5 : Math.max(-1.5, Math.min(1.5, layer.lies(this.spots[k])));
         return out;
       }),
       forms: null,
@@ -576,6 +647,7 @@ export class LandPainter {
       const { planes } = land.forms,
         all = (laid.forms = new Float32Array(n * planes));
       for (let k = 0; k < n; k++) {
+        if (this.wet[k]) continue;
         land.forms.survey(this.spots[k], laid.now);
         all.set(laid.now, k * planes);
       }
@@ -632,6 +704,7 @@ export class LandPainter {
       sy = Math.floor((wx + wy - 2 * this.back) * 32) & (FRAY - 1);
     this.texel = sy * FRAY + sx;
     this.first = -1;
+    this.told = -1;
   }
 
   /**
@@ -639,6 +712,29 @@ export class LandPainter {
    * border that of the country with the stronger claim to it.
    */
   colour(sheet: Uint8ClampedArray, material: number, wx: number, wy: number, out: number[]) {
+    // the four tiles about a point are mostly of one ground, and by a border they share the answer
+    const key = this.claims.has(material) ? -2 : material;
+    if (this.told !== key) {
+      this.told = key;
+      this.mixed(sheet, material, wx, wy, asked);
+      this.toldSandy = this.sandy;
+      this.toldFray = this.fray;
+      this.toldStrong = this.strong;
+    } else {
+      this.sandy = this.toldSandy;
+      this.fray = this.toldFray;
+      this.strong = this.toldStrong;
+    }
+    out[0] = asked[0];
+    out[1] = asked[1];
+    out[2] = asked[2];
+  }
+  /** what was asked last at this point (-1: nothing yet, -2: any ground that has a claim), and the rest of its answer */
+  private told = -1;
+  private toldSandy = 0;
+  private toldFray = 0;
+  private toldStrong = 1;
+  private mixed(sheet: Uint8ClampedArray, material: number, wx: number, wy: number, out: number[]) {
     if (!this.claims.has(material)) {
       this.layers(sheet, material, wx, wy, out);
       this.sandy = SANDY.has(material) ? 1 : 0;
@@ -694,10 +790,11 @@ export class LandPainter {
     wy: number,
     out: number[],
   ) {
-    const { land, lies, forms, now, shows } = this.laidOf(material),
+    const laid = this.last?.material === material ? this.last : this.laidOf(material),
+      { land, lies, forms, now, shows } = laid,
       { layers } = land,
       some = shows[this.k];
-    this.fray = frayOf(land.edge ?? 'tongues')[this.texel] - 0.5;
+    this.fray = laid.fray[this.texel] - 0.5;
     this.strong = land.light ?? 1;
     let left = 1,
       r = 0,
@@ -717,7 +814,10 @@ export class LandPainter {
       if (q === from - 1) {
         top = 1 - left;
         hidden = false;
-        [tr, tg, tb] = this.rimmed(r, g, b, rim);
+        this.rimmed(r, g, b, rim);
+        tr = shaded[0];
+        tg = shaded[1];
+        tb = shaded[2];
         r = g = b = rim = 0;
         left = 1;
       }
@@ -738,7 +838,11 @@ export class LandPainter {
         if (a <= 0) continue;
       }
       sampleSurface(sheet, layer.surface, wx - this.back, wy - this.back, texel);
-      const mean = meanOf(sheet, layer.surface),
+      if (laid.sheet !== sheet) {
+        laid.sheet = sheet;
+        laid.means = layers.map((l) => meanOf(sheet, l.surface));
+      }
+      const mean = laid.means[q],
         grain = layer.grain ?? 1,
         w = left * a;
       r += w * (layer.tone[0] + (texel[0] - mean[0]) * grain);
@@ -746,7 +850,10 @@ export class LandPainter {
       b += w * (layer.tone[2] + (texel[2] - mean[2]) * grain);
       left -= w;
     }
-    [out[0], out[1], out[2]] = this.rimmed(r, g, b, rim);
+    this.rimmed(r, g, b, rim);
+    out[0] = shaded[0];
+    out[1] = shaded[1];
+    out[2] = shaded[2];
     if (!forms || hidden) return;
     const { planes } = land.forms!,
       { u, v } = this,
@@ -992,6 +1099,7 @@ export class LandPainter {
 }
 const texel = [0, 0, 0],
   guest = [0, 0, 0],
+  asked = [0, 0, 0],
   shaded = [0, 0, 0];
 /** The grounds that are sand: snow, light and shade treat them so (landscape.worker.ts). */
 const SANDY: ReadonlySet<number> = new Set([Material.Desert, Material.Mesa]);

@@ -115,6 +115,8 @@ const FINE = 40;
 export class MesaRock {
   /** whether the chunk has raised ground: then its ground is read from `z` */
   steps = false;
+  /** whether no rail bed and no glacier's bank lifts any ground a look from the chunk can meet */
+  private plain = false;
   /** whether any of it is the mesa's */
   red = false;
   /**
@@ -150,16 +152,20 @@ export class MesaRock {
     if (!(mesa || soft) || !tiles) return;
     // a point is seen past ground up to the tallest rock's height nearer the camera
     const far = Math.ceil(this.relief.top / 32) + 1;
+    const { rails, lift } = this.relief;
     let top = 0,
-      red = false;
+      red = false,
+      even = true;
     for (let j = Math.max(0, y - 2); j < Math.min(mh, y + h + far); j++)
       for (let i = Math.max(0, x - 2); i < Math.min(mw, x + w + far); i++) {
         const t = tiles[j * mw + i];
+        if (even && (lift?.[j * mw + i] || rails?.has(j * mw + i))) even = false;
         top = Math.max(top, t);
         if (t && mesa?.[j * mw + i]) red = true;
         // the banks of all other land are read from here too, once a point and not once a look
         if (t && soft) this.steps = true;
       }
+    this.plain = even;
     this.steps ||= red;
     this.red = red;
     if (!this.steps) return;
@@ -176,6 +182,12 @@ export class MesaRock {
       this.heights = new Float32Array(this.cols * this.rows);
       this.shelves = new Float32Array(this.cols * this.rows);
     }
+    this.sx = x - reach - 2;
+    this.sy = y - reach - 2;
+    this.sw = w + reach + 4;
+    const cells = this.sw * (h + reach + 4);
+    if (this.starts.length !== cells) this.starts = new Float32Array(cells);
+    this.starts.fill(-1);
     this.shelves.fill(-1, 0, this.cols * this.rows);
     this.heights.fill(-1, 0, this.cols * this.rows);
     if (this.depth.length < size) {
@@ -222,14 +234,43 @@ export class MesaRock {
     if (p === q && q === r && r === t) return p;
     return (p * (1 - u) + q * u) * (1 - v) + (r * (1 - u) + t * u) * v;
   }
+  /** per cell between tile centres: the highest ground a look at a point of it can meet; below 0 not yet asked */
+  private starts = new Float32Array(0);
+  private start(i: number, j: number) {
+    const { map, relief } = this,
+      { w, h } = map,
+      at = (j - this.sy) * this.sw + i - this.sx;
+    if (i < this.sx || j < this.sy || i - this.sx >= this.sw || at >= this.starts.length)
+      return this.ceiling;
+    if (this.starts[at] >= 0) return this.starts[at];
+    const tiles = relief.tiles!,
+      { step } = relief.style;
+    let most = 0;
+    // toward the camera only what is high enough to stand before the point
+    for (let n = 0; n * 32 <= this.ceiling + 32; n++)
+      for (let q = 0; q < 9; q++) {
+        const dx = q % 3,
+          dy = (q - dx) / 3,
+          x = i + n + dx,
+          y = j + n + dy;
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const z = tiles[y * w + x] * step;
+        if (z > most && z > 32 * (n + Math.max(dx, dy) - 2)) most = z;
+      }
+    return (this.starts[at] = Math.min(this.ceiling, most));
+  }
+  private sx = 0;
+  private sy = 0;
+  private sw = 0;
+
   /** How high the surface is that the camera sees over ground point (bx, by) (`surfaceAlongRay`). */
   seen(bx: number, by: number) {
     const { map, relief } = this,
       { tiles, style } = relief,
       { w, h } = map;
-    const plain = !relief.rails?.size && !relief.lift;
+    const { plain } = this;
     // from a height every chunk's look comes down by the same steps
-    let z = Math.ceil(this.ceiling / 4) * 4;
+    let z = Math.ceil((plain ? this.start(Math.floor(bx), Math.floor(by)) : this.ceiling) / 4) * 4;
     while (z > 0) {
       const x = bx + z / 32,
         y = by + z / 32,

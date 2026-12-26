@@ -378,7 +378,9 @@ self.onmessage = async (event: MessageEvent) => {
               ? (steep ?? (STONES.has(material) ? rockExposure(wx, wy) : 0))
               : 0;
           if (land.has(own)) {
-            land.colour(source, own, wx, wy, part);
+            // in the middle of a river none of its bed's own ground is left
+            if (channel < 1 || paved || blend[m] !== Material.Water)
+              land.colour(source, own, wx, wy, part);
             if (bare > 0) {
               surfaceColor(source, STONES.has(material) ? material : Material.Rock, wx, wy, wet, 1);
               for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * bare;
