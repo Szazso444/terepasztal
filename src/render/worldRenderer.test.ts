@@ -2285,7 +2285,11 @@ describe('a tile of mixed props under track', () => {
       new Map([[ID, { axis: 'y', flat: false, spans: [{ from: 0, to: 5, a: 0, b: 2 }] }]]),
     );
     lay(world, makePiece('straight', 0));
-    const meshes = () => world.track.children.filter((c) => c instanceof Mesh && !c.destroyed);
+    // a line this high over its ground stands among the things on the map
+    const meshes = () =>
+      [...world.track.children, ...world.objects.children].filter(
+        (c) => c instanceof Mesh && !c.destroyed,
+      );
     expect(meshes(), 'the piece is drawn as a mesh').toHaveLength(1);
     expect(fieldsDrawn(world)).toHaveLength(0);
     world.retile(TILE.x, TILE.y);

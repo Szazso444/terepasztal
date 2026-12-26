@@ -13,6 +13,7 @@ import { depthKey, tileToWorld } from '../engine/iso';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import { lineDepth } from './lineDepth';
+import { layerSlices } from './slices';
 
 /** 0 = full day, 1 = deep night, from the fraction of the day (0 = midnight). */
 export function nightness(dayFraction: number): number {
@@ -211,7 +212,8 @@ export class Glows {
     return s;
   }
   update(stations: Station[], trains: Train[], night: number) {
-    const seenS = new Set<number>();
+    const seenS = new Set<number>(),
+      slices = layerSlices.get(this.layer);
     for (const st of stations) {
       // a shed has no lamp: the glow would lie on its roof
       if (st.def?.depot) continue;
@@ -223,10 +225,15 @@ export class Glows {
       }
       const p = this.surface(st.x, st.y);
       s.position.set(p.x + 10, p.y - 6);
-      s.zIndex = depthKey(st.x + st.w - 1, st.y + st.h - 1, LANTERN_LAYER);
       s.alpha = night * 0.6;
       s.visible = night > 0.02;
       s.scale.set(0.95 + st.level * 0.06);
+      if (!s.visible) continue;
+      const z = depthKey(st.x + st.w - 1, st.y + st.h - 1, LANTERN_LAYER),
+        half = (s.texture.orig.width * s.scale.x) / 2;
+      s.zIndex =
+        slices?.overCuts(z, { x0: s.x - half, y0: s.y - half, x1: s.x + half, y1: s.y + half }) ??
+        z;
     }
     for (const [id, s] of this.stationGlows)
       if (!seenS.has(id)) {
