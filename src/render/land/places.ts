@@ -28,6 +28,7 @@ import type { LandscapeMap } from '../landscapeModel';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
+import { bankPlants } from './bankPlants';
 import { rockiness } from './outcrop';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
@@ -504,7 +505,9 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
 function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
   const book = bookAt(map, x, y),
-    green = OPEN_LAND.has(map.terrain[y * map.w + x]) ? cliffPlants(map, x, y) : [];
+    green = OPEN_LAND.has(map.terrain[y * map.w + x])
+      ? [...cliffPlants(map, x, y), ...bankPlants(map, x, y)]
+      : [];
   if (map.terrain[y * map.w + x] !== Terrain.Forest && !thinned(map, x, y))
     for (const p of map.props.get(y * map.w + x) ?? []) {
       const stone = stoneOf(map, x, y, p);
