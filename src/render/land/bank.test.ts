@@ -104,6 +104,39 @@ describe('the light of a one-level bank', () => {
       }
   });
 
+  it('keeps the colour of the ground on its lit side', () => {
+    const luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
+      full = (c: number[]) => 1 - Math.min(...c) / Math.max(...c);
+    for (const ground of [
+      [72, 92, 34],
+      [104, 122, 44],
+      [150, 168, 38],
+      [176, 172, 70],
+      [80, 97, 75],
+    ])
+      for (const crest of [0.3, 0.7, 1.15])
+        for (const on of [0, 0.5, 1]) {
+          const c = [...ground];
+          lightBank(c, { ...noBank(), on, crest, face: 1 }, 1, 0);
+          // no more coloured than it was, and only a little lighter and warmer
+          expect(full(c)).toBeLessThan(full(ground) + 0.01);
+          expect(luma(c) / luma(ground)).toBeLessThan(1.33);
+          expect(c[0] / c[1] / (ground[0] / ground[1])).toBeLessThan(1.09);
+        }
+  });
+
+  it('has no even line of light along its crest', () => {
+    const run = Array.from({ length: 200 }, (_, n) => {
+      let most = 0;
+      for (let d = -0.35; d <= 0.1; d += 0.05)
+        most = Math.max(most, at(15.5 + d, 9 + n * 0.03).crest);
+      return most;
+    });
+    const mean = run.reduce((a, b) => a + b, 0) / run.length,
+      spread = Math.sqrt(run.reduce((a, b) => a + (b - mean) ** 2, 0) / run.length);
+    expect(spread / mean).toBeGreaterThan(0.25);
+  });
+
   it('shows under snow too, blue and not grey', () => {
     const c = [214, 220, 228];
     lightSnow(c, { ...noBank(), on: 1, face: -1, crest: 0, foot: 0 }, 1);
