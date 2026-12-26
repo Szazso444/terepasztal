@@ -1313,6 +1313,23 @@ export class PowerLines {
     }
     return most;
   }
+  /**
+   * The most a line of pylons from `a` to `b` may sag, as a share of its length: where the pylons are
+   * as tall as they get and the span is long, its wires are drawn tauter to stay clear.
+   */
+  tautest(a: PowerNode, b: PowerNode): number {
+    if (!a.pylon && !b.pylon) return SAG;
+    const from = centre(a),
+      to = centre(b),
+      held = this.heldOver(from, to, overRails(from, to, this.onTrack) ?? []);
+    if (!held) return SAG;
+    const p = tileToWorld(to.x - from.x, to.y - from.y),
+      // `heldOver` counts the whole sag in mid-span: what is over is what the wire may still hang by
+      full = (SAG * Math.hypot(p.x, p.y)) / M,
+      arm =
+        PYLON_ARMS[0].h * Math.min(...[a, b].map((n) => this.stretched.get(`${n.x},${n.y}`) ?? 1));
+    return Math.max(0, Math.min(SAG, SAG * (1 - (held - arm) / full)));
+  }
   /** How many times its own height each pylon is drawn that holds a line over such a thing. */
   private stretched = new Map<string, number>();
   private tall = new Set<string>();
@@ -1507,6 +1524,7 @@ export class PowerLines {
     const caps = new Map<string, { at: Point; z: number }>();
     for (const e of edges) {
       const post = e.a.battery || (e.a.plant && !e.b.battery) ? e.b : e.a,
+        sag = this.tautest(e.a, e.b),
         wires = spanWires(
           e.a,
           e.b,
@@ -1515,7 +1533,7 @@ export class PowerLines {
           armOf,
           reached.get(post),
           (n) => reached.get(n) ?? [],
-        ),
+        ).map((w) => (w.kind === 'high' && sag < SAG ? { ...w, sag } : w)),
         tint = !e.live ? WIRE_DEAD : e.a.pylon || e.b.pylon ? WIRE_LIVE : POLE_LIVE,
         // a span hung on one side only, as where a line branches off, is all of that line
         lone = !wires.some((w) => w.kind === 'high' && w.side > 0),
