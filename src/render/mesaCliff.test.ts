@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyMap, generateMap } from '../world/mapgen';
 import { mesaSeed, washAt } from '../world/mesa';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
-import { CLIFF_FORMS, INWARD, MOST, cliffHeight } from './mesaCliff';
+import { FORM, INWARD, MOST, cliffHeight } from './mesaCliff';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
 import { DEFAULT_RELIEF, buildRelief, reliefHeight, surfaceAlongRay } from './terrainRelief';
@@ -34,11 +34,9 @@ describe("the form of the mesa's cliffs", () => {
         expect(reliefHeight(map, relief, x, y)).toBeCloseTo(relief.tiles![y * 24 + x] * step, 4);
   });
 
-  it('never puts the wall over a centre in any of the looks', () => {
-    for (const f of Object.values(CLIFF_FORMS)) {
-      expect(MOST + Math.max(...f.layers) + f.slope / 2).toBeLessThan(0.5);
-      expect(INWARD - Math.min(...f.layers) + f.slope / 2).toBeLessThan(0.5);
-    }
+  it('never puts the wall over a centre', () => {
+    expect(MOST + Math.max(...FORM.layers) + FORM.slope / 2).toBeLessThan(0.5);
+    expect(INWARD - Math.min(...FORM.layers) + FORM.slope / 2).toBeLessThan(0.5);
   });
 
   it('runs a tall rim in bays and noses, and level ground half way to every side', () => {

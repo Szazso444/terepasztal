@@ -10,102 +10,27 @@
  */
 import { hash2 } from '../engine/rng';
 
-/**
- * How the rock looks:
- *  - A: great faceted buttresses of very different width with a few deep clefts between them
- *  - B: hard layers that stand out as ledges over soft ones, few clefts
- *  - C: narrow flutes over a long skirt of rubble, worn slopes
- */
-export type MesaLook = 'A' | 'B' | 'C';
-export const MESA_LOOK: MesaLook = 'A';
-
-export interface CliffForm {
-  /**
-   * Buttresses cut as blocks with flat faces (look A): how many a TILES-wide stretch holds, their
-   * least and most half width in tiles, and how far a face turns from the line of the wall. Without
-   * it the wall is folded into columns.
-   */
-  blocky?: { count: number; least: number; most: number; turn: number };
-  /** what a TILES-wide stretch holds: great buttresses, columns in them, small facets on those */
-  blocks: number;
-  columns: number;
-  facets: number;
-  /** tiles a buttress stands out or back, and the cleft beside it cuts in */
-  bulk: number;
-  /** tiles the wall's line swings, and a column stands out or back, leans, and swells */
-  swing: number;
-  stand: number;
-  lean: number;
-  swell: number;
-  chip: number;
-  /** tiles a cleft cuts in, and how wide it is against its column */
-  cut: number;
-  gap: number;
-  /** the share of the columns whose top has broken off */
-  fallen: number;
+/** The form of the rock: great faceted blocks of very different width. */
+export const FORM = {
+  /** how many blocks a TILES-wide stretch holds, and their least and most half width in tiles */
+  count: 15,
+  least: 0.12,
+  most: 1.25,
+  /** how far a face turns from the line of the wall */
+  turn: 0.72,
+  /** tiles the wall's line swings */
+  swing: 0.27,
+  /** how wide the cleft between two blocks is */
+  gap: 0.1,
+  /** the share of the blocks whose top has broken off */
+  fallen: 0.3,
   /** tiles across the slope of half a level of wall */
-  slope: number;
-  /** how far each half level stands out, in tiles, from the ground up and over again */
-  layers: readonly number[];
+  slope: 0.04,
+  /** how far each half level of a worn step stands out, in tiles, from the ground up and over again */
+  layers: [0.075, 0.04, 0.015, -0.005, -0.015, -0.03] as readonly number[],
   /** how high the skirt climbs against the wall */
-  skirt: number;
-}
-export const CLIFF_FORMS: Readonly<Record<MesaLook, CliffForm>> = {
-  A: {
-    blocky: { count: 15, least: 0.12, most: 1.25, turn: 0.72 },
-    blocks: 15,
-    bulk: 0,
-    columns: 38,
-    facets: 92,
-    swing: 0.27,
-    stand: 0,
-    lean: 0,
-    swell: 0,
-    chip: 0,
-    cut: 0.32,
-    gap: 0.1,
-    fallen: 0.3,
-    slope: 0.04,
-    layers: [0.075, 0.04, 0.015, -0.005, -0.015, -0.03],
-    skirt: 0.3,
-  },
-  B: {
-    blocks: 11,
-    bulk: 0.1,
-    columns: 24,
-    facets: 70,
-    swing: 0.2,
-    stand: 0.05,
-    lean: 0.12,
-    swell: 0.03,
-    chip: 0.03,
-    cut: 0.05,
-    gap: 0.06,
-    fallen: 0.1,
-    slope: 0.03,
-    layers: [0.13, 0.13, 0.05, 0.05, -0.05, -0.05],
-    skirt: 0.3,
-  },
-  C: {
-    blocks: 18,
-    bulk: 0.08,
-    columns: 60,
-    facets: 120,
-    swing: 0.14,
-    stand: 0.07,
-    lean: 0.1,
-    swell: 0.12,
-    chip: 0.02,
-    cut: 0.05,
-    gap: 0.12,
-    fallen: 0.12,
-    slope: 0.12,
-    layers: [0.09, 0.05, 0.02, -0.01, -0.04, -0.06],
-    skirt: 0.85,
-  },
-};
-/** The form in use. */
-export const FORM: CliffForm = CLIFF_FORMS[MESA_LOOK];
+  skirt: 0.3,
+} as const;
 
 /** The sheet of the wall's own shape repeats after this many tiles; texels to a tile (powers of two). */
 const TILES = 16,
@@ -116,8 +41,6 @@ const TILES = 16,
 export const MOST = 0.34;
 /** The most it lies back in a cleft or where its top broke off. */
 export const INWARD = 0.37;
-/** Tiles the upper part of a column that broke off lies behind its foot. */
-const BROKEN = 0.2;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (v: number, n: number) => ((v % n) + n) % n;
@@ -262,19 +185,15 @@ export const CLIFF = {
   Out: 0,
   /** how deep in a cleft */
   Cleft: 1,
-  /** the tone of its column or buttress, one number each */
+  /** the tone of its block, one number each */
   Tone: 2,
-  /** columns: from which half level on one is broken off (0: whole); blocks: tiles its top lies back */
+  /** tiles its top lies back where it has broken off */
   Broken: 3,
-  /** the cleft again, turned by twice the way it runs across: a cleft along a wall cuts nothing */
-  CleftX: 4,
-  CleftY: 5,
 } as const;
-const PER = 6;
+const PER = 4;
 let sheet: Float32Array | null = null;
 /** The sheet is drawn a tile at a time, when something first asks for that tile. */
 const drawn = new Uint8Array(TILES * TILES);
-let points: Record<'blocks' | 'columns' | 'facets', Scatter> | null = null;
 let hewn: Record<'rock' | 'faces', Blocks> | null = null;
 
 /** The net of cracks has a sheet of its own: the whole floor asks for it, and it costs far less. */
@@ -323,7 +242,7 @@ const FACES = 0.24;
 /** A texel of a wall hewn into blocks. */
 function hewnAt(out: Float32Array, k: number, x: number, y: number) {
   const f = FORM,
-    { turn } = f.blocky!,
+    { turn } = f,
     line = f.swing * 2 * (0.95 * swell(x, y, 5, 4001) + 0.75 * swell(x, y, 11, 4003)),
     // the faces on a buttress: some of its joints show as a fine crease
     s = inBlock(x, y, hewn!.faces, 1),
@@ -335,82 +254,29 @@ function hewnAt(out: Float32Array, k: number, x: number, y: number) {
     b = inBlock(x, y, hewn!.rock, 2),
     // a crease between any two, a deep cleft between some
     pair = hash2(Math.min(b.id, b.next), Math.max(b.id, b.next), 4061),
-    cleft = (pair < 0.6 ? 1 : 0.3) * (1 - unit((b.d2 - b.d1) / f.gap)),
-    nx = b.ax - b.bx,
-    ny = b.ay - b.by,
-    l = nx * nx + ny * ny || 1;
+    cleft = (pair < 0.6 ? 1 : 0.3) * (1 - unit((b.d2 - b.d1) / f.gap));
   // rounded off toward the most it may be, so that a great block does not end in the tiles' own line
   const far = (line - turn * (b.d1 - 0.12) - face) / MOST;
   out[k + CLIFF.Out] = (MOST * far) / (1 + far ** 4) ** 0.25;
   out[k + CLIFF.Cleft] = Math.max(cleft, crease);
   out[k + CLIFF.Tone] = hash2(b.id, 2, 4063);
-  out[k + CLIFF.CleftX] = (cleft * (nx * nx - ny * ny)) / l;
-  out[k + CLIFF.CleftY] = (cleft * 2 * nx * ny) / l;
   // the top of some has come down: it lies back in the middle of the block, not at its joints
   out[k + CLIFF.Broken] = hash2(b.id, 3, 4065) < f.fallen ? 0.24 * unit((-b.d1 - 0.04) / 0.36) : 0;
 }
 
 function draw(out: Float32Array, tile: number) {
-  const f = FORM,
-    wide = TILES / f.columns,
-    i0 = (tile % TILES) * FINE,
+  const i0 = (tile % TILES) * FINE,
     j0 = Math.floor(tile / TILES) * FINE;
   hewn ??= {
-    rock: hew(f.blocky?.count ?? 1, f.blocky?.least ?? 0, f.blocky?.most ?? 0, 4071),
+    rock: hew(FORM.count, FORM.least, FORM.most, 4071),
     faces: hew(34, 0.06, 0.5, 4075),
-  };
-  points ??= {
-    blocks: scatter(f.blocks, 4006, 0.9),
-    columns: scatter(f.columns, 4010, 0.96),
-    facets: scatter(f.facets, 4020),
   };
   drawn[tile] = 1;
   for (let j = j0; j < j0 + FINE; j++)
-    for (let i = i0; i < i0 + FINE; i++) {
-      const x = i / FINE,
-        y = j / FINE,
-        k = (j * SIDE + i) * PER;
-      if (f.blocky) {
-        hewnAt(out, k, x, y);
-        continue;
-      }
-      const line = f.swing * 2 * (0.7 * swell(x, y, 6, 4001) + 0.5 * swell(x, y, 13, 4003)),
-        // bent, so that no buttress is a straight-sided block, and squeezed here, stretched there
-        bx = swell(x, y, 24, 4005),
-        by = swell(x, y, 24, 4007),
-        g = cells(x + 0.5 * bx, y + 0.5 * by, points.blocks),
-        great = 1 - unit((g.d2 - g.d1) / (1.1 * f.gap)),
-        bulk = f.bulk * ((hash2(g.id, 7, 4008) - 0.5) * 2 - great),
-        // some buttresses are one smooth face, others all columns
-        broken = 0.12 + 0.88 * unit((hash2(g.id, 8, 4009) - 0.25) / 0.4),
-        // whole stretches of a wall have come down to a lower ledge
-        fallen = hash2(g.id, 9, 4014),
-        c = cells(x + 0.45 * by, y - 0.45 * bx, points.columns),
-        edge = c.d2 - c.d1,
-        small = (1 - unit(edge / (2 * f.gap))) * broken,
-        cleft = Math.max(great, 0.8 * small),
-        turn = hash2(c.id, 5, 4013) * Math.PI * 2,
-        column =
-          f.stand * (hash2(c.id, 1, 4011) - 0.5) * 2 * broken +
-          f.lean * wide * (c.dx * Math.cos(turn) + c.dy * Math.sin(turn)) +
-          f.swell * (unit(edge / 0.7) - 0.6),
-        tone = hash2(c.id, 2, 4012),
-        off = hash2(c.id, 6, 4015),
-        s = cells(x, y, points.facets),
-        chip = f.chip * (hash2(s.id, 3, 4021) - 0.5) * 2;
-      out[k] = Math.max(-MOST, Math.min(MOST, line + bulk + column + chip - f.cut * small));
-      out[k + 1] = cleft;
-      out[k + 2] = tone;
-      out[k + CLIFF.Broken] =
-        off < f.fallen
-          ? 2 + Math.floor((off / f.fallen) * 4)
-          : fallen < f.fallen * 0.8
-            ? 3 + Math.floor((fallen / f.fallen / 0.8) * 3)
-            : 0;
-    }
+    for (let i = i0; i < i0 + FINE; i++) hewnAt(out, (j * SIDE + i) * PER, i / FINE, j / FINE);
 }
 
-/** Reads channel `c` of the wall's shape at world point (wx, wy); the last is read as it stands. */
+/** Reads channel `c` of the wall's shape at world point (wx, wy). */
 export function cliffSheet(wx: number, wy: number, c: number) {
   const at = (sheet ??= new Float32Array(SIDE * SIDE * PER)),
     x = wx * FINE,
@@ -431,7 +297,6 @@ export function cliffSheet(wx: number, wy: number, c: number) {
     need(at, i1, j1);
   }
   const a = (j0 * SIDE + i0) * PER + c;
-  if (c === CLIFF.Broken && !FORM.blocky) return at[a];
   const p = (j1 * SIDE + i0) * PER + c,
     right = (i1 - i0) * PER;
   return (
@@ -551,7 +416,6 @@ export function insideOf(
   // a corner is cut round, and a bay's filled; nothing changes on the sides of the cell
   if (count !== 2) s += (count - 2) * ROUND * 16 * u * (1 - u) * v * (1 - v) * 0.5;
   shareHere = s;
-  if (!FORM.blocky) return s + cliffSheet(wx, wy, CLIFF.Out);
   const x = l > 3 ? wx + ASIDE : wx,
     y = l > 3 ? wy - ASIDE : wy;
   if (!bends)
@@ -565,51 +429,23 @@ export function insideOf(
     tall = (tallHere = bends.tall(k, u, v));
   // a wall runs in lobes, and all of it, ground, rock and rim, along that one line; a low step in
   // shallower ones, and hardly where it is worn down
-  let lobed = 0;
-  const lobes = MESA_LOOK === 'A' ? 1 : tall;
-  if (lobes > 0) {
-    // the way in, from the land some tiles round: the same on both sides of a cell's edge
-    let gx = 0,
-      gy = 0;
-    for (let n = 0; n < 4; n++) {
-      const m = k + (n & 1) + (n & 2 ? w : 0),
-        part = (n & 1 ? u : 1 - u) * (n & 2 ? v : 1 - v);
-      gx += part * ((p[m + 1] ?? 0) - (p[m - 1] ?? 0));
-      gy += part * ((p[m + w] ?? 0) - (p[m - w] ?? 0));
-    }
-    // the lobe is that of the tiles' border straight out from here: so the rock only ever ends once on
-    // the way out, and leaves no hole behind its rim and no stump before it
-    const g = Math.sqrt(gx * gx + gy * gy + 0.004),
-      back = shareHere / g,
-      far =
-        (bend * (1 + 1.1 * tall) + lobeAt(x - gx * back, y - gy * back) - LOBE_MIDDLE) / LOBE_HALF;
-    lobed = LOBE_MIDDLE + (LOBE_HALF * far) / (1 + far ** 4) ** 0.25;
-    if (lobes === 1) return s + lobed * (tall + (1 - tall) * 0.75 * (1 - 0.6 * worn));
+  // the way in, from the land some tiles round: the same on both sides of a cell's edge
+  let gx = 0,
+    gy = 0;
+  for (let n = 0; n < 4; n++) {
+    const m = k + (n & 1) + (n & 2 ? w : 0),
+      part = (n & 1 ? u : 1 - u) * (n & 2 ? v : 1 - v);
+    gx += part * ((p[m + 1] ?? 0) - (p[m - 1] ?? 0));
+    gy += part * ((p[m + w] ?? 0) - (p[m - w] ?? 0));
   }
-  const cleft = cliffSheet(x, y, CLIFF.Cleft);
-  let low = bend + cliffSheet(x, y, CLIFF.Out);
-  if (cleft > 0.02) {
-    // the way the wall runs, from the land some tiles round: the same on both sides of a cell's edge
-    let gx = 0,
-      gy = 0;
-    for (let n = 0; n < 4; n++) {
-      const m = k + (n & 1) + (n & 2 ? w : 0),
-        part = (n & 1 ? u : 1 - u) * (n & 2 ? v : 1 - v);
-      gx += part * ((p[m + 1] ?? 0) - (p[m - 1] ?? 0));
-      gy += part * ((p[m + w] ?? 0) - (p[m - w] ?? 0));
-    }
-    const g = gx * gx + gy * gy || 1;
-    low -=
-      FORM.cut *
-      0.5 *
-      (cleft -
-        (cliffSheet(x, y, CLIFF.CleftX) * (gx * gx - gy * gy) +
-          cliffSheet(x, y, CLIFF.CleftY) * 2 * gx * gy) /
-          g);
-  }
-  low = s - shareHere + low;
-  low = Math.max(-INWARD, Math.min(MOST, low)) * (1 - 0.6 * worn);
-  return shareHere + low * (1 - tall) + (s - shareHere + lobed) * tall;
+  // the lobe is that of the tiles' border straight out from here: so the rock only ever ends once on
+  // the way out, and leaves no hole behind its rim and no stump before it
+  const g = Math.sqrt(gx * gx + gy * gy + 0.004),
+    back = shareHere / g,
+    far =
+      (bend * (1 + 1.1 * tall) + lobeAt(x - gx * back, y - gy * back) - LOBE_MIDDLE) / LOBE_HALF;
+  const lobed = LOBE_MIDDLE + (LOBE_HALF * far) / (1 + far ** 4) ** 0.25;
+  return s + lobed * (tall + (1 - tall) * 0.75 * (1 - 0.6 * worn));
 }
 
 /**
@@ -685,7 +521,7 @@ export function cliffHeight(
   const lo = Math.min(a, b, c, d),
     hi = Math.max(a, b, c, d);
   if (lo === hi) return lo * step;
-  const { layers, skirt, blocky } = FORM,
+  const { layers, skirt } = FORM,
     // a worn step is a slope of rubble, spread over most of the way between the tiles
     slope = FORM.slope + (WORN_SLOPE - FORM.slope) * worn;
   let sum = 0,
@@ -706,20 +542,12 @@ export function cliffHeight(
       back =
         whole === 1
           ? 0
-          : blocky
-            ? cliffSheet(l > 3 ? wx + ASIDE : wx, l > 3 ? wy - ASIDE : wy, CLIFF.Broken)
-            : cliffSheet(wx, wy, CLIFF.Broken);
+          : cliffSheet(l > 3 ? wx + ASIDE : wx, l > 3 ? wy - ASIDE : wy, CLIFF.Broken);
     }
     for (let n = 0; n < 2; n++) {
       const m = ((l - 1) * 2 + n) % layers.length;
       // the upper part of what broke off lies further back, never behind the middle of its tile
-      const off = blocky
-          ? m > 2
-            ? back * (1 - worn) * (1 - whole)
-            : 0
-          : back > 0 && m >= back
-            ? BROKEN
-            : 0,
+      const off = m > 2 ? back * (1 - worn) * (1 - whole) : 0,
         at = off > 0 ? share + Math.max(-INWARD, inside - share - off) : inside,
         t =
           (at + layers[m] * (1 - worn) * (1 - whole)) / (slope * (1 - 0.88 * whole)) + 0.5 + whole;
