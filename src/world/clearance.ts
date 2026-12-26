@@ -70,19 +70,40 @@ export function rampShare(d: number): number {
 export const SHARED_HUMP = 2 * RAMP_TILES + 1;
 
 /**
- * Power wires over a raised guideway. A support beside it stands up to `POLE_STRETCH` as tall; the
- * tall pole's arm is 10.6 m, and a wire keeps `WIRE_ROOM` over the maglev's roof.
+ * Power wires over a raised guideway, as they are drawn (`src/render/powerLines`), in metres. A
+ * wooden pole that carries a line over track stands `TALL_ARM_M` to its arm, and is stretched up
+ * to `HIGHEST_ARM_M` (1.65 times) to clear what is under its wires. A pylon is stretched up to
+ * `PYLON_STRETCH` times, and past that its wires are drawn tauter. A wire keeps `WIRE_ROOM`, tiles,
+ * over the maglev's roof.
  */
-export const TALL_ARM = 1.7;
-export const POLE_STRETCH = 1.3;
+export const TALL_ARM_M = 10.6;
+export const HIGHEST_ARM_M = 17.5;
+/** the pylon's lowest crossarm */
+export const PYLON_ARM_M = 11.0;
+export const PYLON_STRETCH = 1.3;
+/** how far a span hangs below the straight line between its ends, of its length */
+export const WIRE_SAG = 0.04;
 export const WIRE_ROOM = 0.05;
+/** A metre of height in tiles, and the metres a tile is wide. */
+export const M_TILES = 6.28 / UP_TILE_PX;
+export const TILE_METRES = 6.24;
 
 /**
- * The room between a wire hung from two stretched poles standing on levels `a` and `b`, at share
- * `t` of the way from the first, and the roof of a maglev on a bed at level `bed` there. It must
- * not be below 0.
+ * The room between a wire hung between supports standing on levels `a` and `b`, `span` tiles
+ * apart, at share `t` of the way from the first, and the roof of a maglev on a bed at level `bed`
+ * there, the supports as tall as they are drawn at most. It must not be below 0. Wooden poles'
+ * wires sag; a pylon's are drawn taut where they need it.
  */
-export function wireClearance(a: number, b: number, t: number, bed: number): number {
-  const wire = (a + (b - a) * t - bed) * LEVEL_TILES + TALL_ARM * POLE_STRETCH;
+export function wireClearance(
+  a: number,
+  b: number,
+  t: number,
+  bed: number,
+  span: number,
+  pylon = false,
+): number {
+  const arm = pylon ? PYLON_ARM_M * PYLON_STRETCH : HIGHEST_ARM_M,
+    sag = pylon ? 0 : WIRE_SAG * span * TILE_METRES * 4 * t * (1 - t),
+    wire = (a + (b - a) * t - bed) * LEVEL_TILES + (arm - sag) * M_TILES;
   return wire - UPPER.maglev.top - WIRE_ROOM;
 }

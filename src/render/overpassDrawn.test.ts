@@ -7,7 +7,7 @@ import type { PowerGrid, PowerNode } from '../sim/power';
 import {
   LEVEL_TILES,
   OVERPASS_LEVELS,
-  POLE_STRETCH,
+  PYLON_STRETCH,
   RAMP_REACH,
   rampShare,
   UPPER,
@@ -230,7 +230,7 @@ describe('a power line over a raised guideway', () => {
       l.rebuild(grid(a, b));
       const k = l.stretch(a.x, a.y);
       expect(k).toBeGreaterThan(1);
-      expect(k).toBeLessThanOrEqual(POLE_STRETCH);
+      expect(k).toBeLessThanOrEqual(PYLON_STRETCH);
       expect(l.tautest(a, b), `${dx},${dy}`).toBeLessThanOrEqual(0.04);
       const p = tileToWorld(2 * dx, 2 * dy),
         wire = (k * 11) / TILE_M - (l.tautest(a, b) * Math.hypot(p.x, p.y)) / UP_TILE_PX;

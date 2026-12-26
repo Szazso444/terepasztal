@@ -140,13 +140,31 @@ describe('each pair on flat ground', () => {
     }
   });
 
-  it('wires: refused where the ground under the raised guideway stands above the poles', () => {
+  it('wires: wooden poles beside a crossing clear the raised guideway on any slope', () => {
+    // neighbours differ by one level, and a pole's span is two tiles
     const w = world();
-    ground(w, 1, (_x, y) => y >= ROW && y <= ROW);
-    ground(w, 1, (x, y) => x === COL && y > 7 && y < 33);
-    cross('maglev', 'branch', w);
+    for (let y = ROW - 2; y <= ROW + 2; y++) ground(w, 2 - Math.abs(y - ROW), (_x, at) => at === y);
+    expect(cross('maglev', 'branch', w).check.reason).toBeUndefined();
     expect(w.builder.placeDecor(COL + 1, ROW - 1, 'power_line', 0)).toBeTruthy();
-    expect(w.builder.canPlaceDecor(COL + 1, ROW + 1, 'power_line')).toBe(STR.build.wiresTooLow);
+    expect(w.builder.canPlaceDecor(COL + 1, ROW + 1, 'power_line')).toBeNull();
+  });
+
+  it('wires: a long pylon span from low ground is refused across a guideway raised on a hill', () => {
+    const span = (level: number) => {
+      // the guideway runs `level` high, the ground falls a level a tile on both sides
+      const w = world();
+      for (let y = ROW - 4; y <= ROW + 4; y++)
+        ground(
+          w,
+          Math.max(0, Math.min(level, level + 1 - Math.abs(y - ROW))),
+          (_x, at) => at === y,
+        );
+      expect(cross('maglev', 'branch', w).check.reason).toBeUndefined();
+      expect(w.builder.placeDecor(COL + 1, ROW - 4, 'pylon', 0)).toBeTruthy();
+      return w.builder.canPlaceDecor(COL + 1, ROW + 4, 'pylon');
+    };
+    expect(span(0)).toBeNull();
+    expect(span(2)).toBe(STR.build.wiresTooLow);
   });
 });
 
