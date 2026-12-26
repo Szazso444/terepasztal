@@ -48,7 +48,17 @@ export const BUTTRESSES = {
 } as const;
 /** Half the room each takes along the wall, tiles; they overlap a little. */
 const HALF = [0.22, 0.3, 0.56],
-  HALF_CORNER = 0.72;
+  HALF_CORNER = 0.72,
+  /** a great buttress that stands out from the wall, and a notch where the wall falls back */
+  HALF_GREAT = 0.4,
+  HALF_NOTCH = 0.27;
+/** How large each is against the step, from and to: slender ones are slighter, a great one towers. */
+const SIZES = [
+    [0.84, 0.98],
+    [0.95, 1.08],
+    [1, 1.12],
+  ] as const,
+  GREAT = [1.24, 1.4] as const;
 const BOULDERS = ['boulder_a', 'boulder_b', 'boulder_c', 'boulder_d'],
   PEBBLES = ['stone_a', 'stone_b', 'stone_c'];
 
@@ -77,6 +87,10 @@ interface Slot {
   /** how close fillers stand, against a tall step */
   slim: number;
   kind: keyof typeof BUTTRESSES;
+  /** one of the few that stand well out, or that are missing */
+  odd: '' | 'great' | 'notch';
+  /** whether boulders lie heaped at its foot */
+  heap: boolean;
   /** the tiles above and below the step */
   above: number;
   below: number;
@@ -95,6 +109,8 @@ interface Item {
   /** height of the ground its foot stands on, and of the rim, world px */
   lo: number;
   hi: number;
+  /** it lies back in a notch: no cap, and little light comes there */
+  dark?: boolean;
   /** nothing stands before it and it is this chunk's: where it covers, the ground need not be asked */
   sure?: boolean;
   /** the part of its width that is drawn, from its anchor: all of it when left out */
@@ -143,7 +159,7 @@ export class MesaWalls {
     this.slots.clear();
     const items: Item[] = [],
       // a wall stands before what lies up to its own height behind it
-      far = 2,
+      far = 3,
       nearer = 3;
     for (let y = area.y - far; y < area.y + area.h + nearer; y++)
       for (let x = area.x - far; x < area.x + area.w + nearer; x++) this.on(x, y, items);
@@ -206,9 +222,18 @@ export class MesaWalls {
           kind = ny - nx > 0.42 ? 'lit' : ny - nx < -0.42 ? 'shaded' : 'front',
           own = roll(2),
           // along a low step they are small, so they are the broad ones
-          mass = own > (low ? 0.5 : 0.8) ? 2 : low || own > 0.42 ? 1 : 0,
+          mass = own > (low ? 0.5 : 0.78) ? 2 : low || own > 0.5 ? 1 : 0,
+          lot = roll(6),
+          odd = low ? '' : lot < 0.1 ? 'great' : lot > 0.965 ? 'notch' : '',
           // some stand forward, some back
-          out = this.rimAt(mx, my, nx, ny, tiles[k]) - OVER + (roll(4) - 0.6) * 0.1;
+          out =
+            this.rimAt(mx, my, nx, ny, tiles[k]) -
+            OVER +
+            (odd === 'great'
+              ? 0.17 + 0.1 * roll(4)
+              : odd === 'notch'
+                ? -0.2
+                : (roll(4) - 0.6) * 0.12);
         // a low step is a worn slope but for a stretch here and there
         if (low && wornShare(relief, j * w + i, w, u, v, mx + map.originX, my + map.originY) > 0.3)
           continue;
@@ -219,12 +244,19 @@ export class MesaWalls {
           ny,
           kind,
           mass,
-          half: (mass === 2 && kind === 'front' ? HALF_CORNER : HALF[mass]) * (low ? 0.5 : 1),
+          odd,
+          heap: !low && roll(7) < 0.045,
+          half:
+            odd === 'great'
+              ? HALF_GREAT
+              : odd === 'notch'
+                ? HALF_NOTCH
+                : (mass === 2 && kind === 'front' ? HALF_CORNER : HALF[mass]) * (low ? 0.5 : 1),
           slim: low ? 0.55 : 1,
           lo: tiles[n] * step,
           hi: tiles[k] * step,
           // the great ones take their places first
-          rank: mass + roll(3),
+          rank: (odd === 'notch' ? 4 : odd ? 3 : mass) + roll(3),
           above: k,
           below: n,
           stands: [],
@@ -308,7 +340,7 @@ export class MesaWalls {
         if (this.stands(q, qx, qy, REACH)) return false;
         for (const s of this.round(q, qx, qy))
           if (
-            Math.hypot(s.x - q.x, s.y - q.y) < s.half * 0.72 &&
+            Math.hypot(s.x - q.x, s.y - q.y) < s.half * (s.odd === 'notch' ? 1.05 : 0.72) &&
             this.stands(s, s.above % w, Math.floor(s.above / w), REACH)
           )
             return false;
@@ -353,17 +385,21 @@ export class MesaWalls {
       const wx = Math.round((p.x + map.originX) * 64),
         wy = Math.round((p.y + map.originY) * 64),
         roll = (q: number) => hash2(wx + q * 311, wy - q * 173, map.seed + 5503),
-        list = BUTTRESSES[p.kind][stands ? p.mass : p.slim < 1 ? 1 : 0],
+        notch = stands && p.odd === 'notch',
+        great = stands && p.odd === 'great',
+        mass = great ? 1 : notch ? 0 : stands ? p.mass : p.slim < 1 ? 1 : 0,
+        list = BUTTRESSES[p.kind][mass],
         rise = p.hi - p.lo,
-        size = ((rise + LEAN) / TALL) * (0.93 + 0.17 * roll(2)),
+        [least, most] = great ? GREAT : SIZES[mass],
+        size = ((rise + LEAN) / TALL) * (least + (most - least) * roll(2)),
         // the wall's own way across the picture: a broad piece follows it, a slender one keeps its shape
         slope = (0.5 * (p.ny - p.nx)) / Math.max(1, p.ny + p.nx),
         // round a side of the form only the half that looks to the camera is seen
         edgeOn = p.ny + p.nx < 0.6 && p.kind !== 'front',
         // a filler stands behind its neighbours
-        depth = p.x + p.y - (stands ? 0 : 0.2),
+        depth = p.x + p.y - (stands ? 0 : 0.2) + (great ? 0.15 : 0),
         X = (p.x - p.y) * 32,
-        Y = (p.x + p.y) * 16 - p.hi;
+        Y = (p.x + p.y) * 16 - p.hi - (great ? 2 : 0);
       // by turns along the wall, so that no two side by side are the same
       const turn = Math.floor((p.kind === 'shaded' ? wy : wx) / 40) + Math.floor(roll(1) * 2) * 3;
       items.push({
@@ -375,25 +411,32 @@ export class MesaWalls {
           size,
           lo: p.lo,
           hi: p.hi,
-          sure: this.open(p, x, y),
+          sure: !notch && this.open(p, x, y),
           from: edgeOn && p.kind === 'shaded' ? -0.12 : -1,
           to: edgeOn && p.kind === 'lit' ? 0.12 : 1,
-          lean: p.kind === 'front' ? 0 : slope * [0.2, 0.35, 0.72][stands ? p.mass : 0],
+          lean: p.kind === 'front' ? 0 : slope * [0.2, 0.35, 0.72][mass],
+          dark: notch,
         },
         id: list[((turn % list.length) + list.length) % list.length],
       });
-      // what has come down lies before the foot
-      if (stands && roll(3) < 0.4) {
-        const o = 0.42 + 0.2 * roll(4),
-          bx = p.x + p.nx * o + (roll(5) - 0.5) * 0.5 * p.ny,
-          by = p.y + p.ny * o - (roll(5) - 0.5) * 0.5 * p.nx;
+      // what has come down lies heaped in a few places, and the foot between them is bare
+      const lie = p.heap ? 7 : stands && roll(3) < 0.07 ? 1 : 0;
+      for (let q = 0; q < lie; q++) {
+        const at = 10 + q * 5,
+          // the large ones against the wall, the small ones further out
+          big = 1 - q / 7,
+          o = 0.4 + 0.42 * (1 - big) * roll(at) + 0.08 * roll(at + 1),
+          along = (roll(at + 2) - 0.5) * (lie > 1 ? 1.5 : 0.5),
+          bx = p.x + p.nx * o + along * p.ny,
+          by = p.y + p.ny * o - along * p.nx;
         items.push({
           depth: bx + by + 0.2,
           order: 2,
-          id: BOULDERS[Math.floor(roll(6) * BOULDERS.length)],
+          id: BOULDERS[Math.floor(roll(at + 3) * BOULDERS.length)],
           X: (bx - by) * 32,
           Y: (bx + by) * 16 - p.lo,
-          size: (0.5 + 0.55 * roll(7) * roll(7)) * unit(rise / 24),
+          size:
+            (0.45 + (lie > 1 ? 0.85 * big : 0.3) * (0.7 + 0.5 * roll(at + 4))) * unit(rise / 24),
           lo: p.lo,
           hi: p.lo,
           lean: 0,
@@ -435,7 +478,7 @@ export class MesaWalls {
   }
 
   private draw(
-    { id, X, Y, size, depth, lo, hi, lean, from = -1, to = 1, sure }: Item,
+    { id, X, Y, size, depth, lo, hi, lean, from = -1, to = 1, sure, dark }: Item,
     pic: { left: number; top: number; width: number; height: number; scale: number },
   ) {
     const { data, width: wide, resolution, frames } = this.sheet!,
@@ -457,7 +500,7 @@ export class MesaWalls {
         const u0 = Math.max(0, f.ax + from * f.w, (i - x0) * per),
           u1 = Math.min(f.w, f.ax + to * f.w, (i + 1 - x0) * per),
           down = lean * ((i + 0.5 - x0) * per - f.ax),
-          v0 = Math.max(0, (j - y0) * per - down),
+          v0 = Math.max(dark ? f.ay : 0, (j - y0) * per - down),
           v1 = Math.min(f.h, (j + 1 - y0) * per - down);
         if (u1 <= u0 || v1 <= v0) continue;
         let r = 0,
@@ -483,7 +526,7 @@ export class MesaWalls {
           was = px[o + 3] / 255,
           whole = cover + was * (1 - cover);
         for (let c = 0; c < 3; c++) {
-          const own = (c === 0 ? r : c === 1 ? g : b) / a;
+          const own = ((c === 0 ? r : c === 1 ? g : b) / a) * (dark ? DIM[c] : 1);
           px[o + c] = (own * cover + px[o + c] * was * (1 - cover)) / whole;
         }
         px[o + 3] = Math.round(255 * Math.min(1, whole));
@@ -493,7 +536,8 @@ export class MesaWalls {
         if (cover > 0.3 || !near[p]) {
           near[p] = Math.max(near[p], depth);
           this.foot[p] = lo;
-          this.rim[p] = hi;
+          // over a notch the ground of the top goes on: marked by a height below 0
+          this.rim[p] = dark ? -hi : hi;
         }
       }
   }
@@ -519,7 +563,8 @@ export class MesaWalls {
     const a = this.px[p * 4 + 3];
     if (!a || z < this.foot[p] - 2) return 0;
     // it leans out over the ground at its foot, and hides nothing higher that stands before it
-    const before = z < this.foot[p] + 6 ? 1.6 : z > this.rim[p] - 1 ? 0.34 : 1;
+    if (this.rim[p] < 0 && z > -this.rim[p] - 1) return 0;
+    const before = z < this.foot[p] + 6 ? 2.7 : this.rim[p] > 0 && z > this.rim[p] - 1 ? 0.34 : 1;
     if (depth > this.near[p] + before) return 0;
     const k = (a / 255) * share;
     this.shown[p] = k > 0.4 ? 1 : 0;
@@ -527,4 +572,6 @@ export class MesaWalls {
     return k;
   }
 }
-const NONE: readonly Slot[] = [];
+const NONE: readonly Slot[] = [],
+  /** what is left of the light in a notch, per channel */
+  DIM = [0.5, 0.43, 0.44];

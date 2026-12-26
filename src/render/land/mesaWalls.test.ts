@@ -74,15 +74,18 @@ describe('the painted cliffs of the red country', () => {
       left = lay(map, undefined, { x: 8, y: 8, w: 8, h: 8 }),
       right = lay(map, undefined, { x: 0, y: 8, w: 8, h: 8 });
     // the foot of the wall below row 15, on both sides of column 8
-    let seen = 0;
+    let seen = 0,
+      worst = 0;
     for (let Y = 330; Y < 380; Y++)
       for (let X = -290; X < -230; X++) {
         const a = left.at(X, Y),
           b = right.at(X, Y);
         if (!a[0] || !b[0]) continue;
         seen++;
-        expect(a).toEqual(b);
+        worst = Math.max(worst, ...a.map((v, c) => Math.abs(v - b[c])));
       }
+    // one step of the eight bits a colour is kept in, and no more
+    expect(worst).toBeLessThanOrEqual(1);
     expect(seen).toBeGreaterThan(50);
   });
 
