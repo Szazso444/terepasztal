@@ -603,7 +603,7 @@ self.onmessage = async (event: MessageEvent) => {
             sand,
           );
           if (bank.on > 0 && open > 0 && sand < 1)
-            // litter and fern lie over a wood's bank, less bare earth shows
+            // litter and fern lie over a wood's bank: no bare earth shows
             turfBank(
               color,
               bank,
@@ -611,7 +611,7 @@ self.onmessage = async (event: MessageEvent) => {
               (wx - wy) * 32,
               (wx + wy) * 16 - z,
               climateAtIndex(map, tileIndex),
-              climateAtIndex(map, tileIndex) === Biome.Forest ? 0.75 : undefined,
+              climateAtIndex(map, tileIndex) === Biome.Forest ? 0 : undefined,
             );
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
