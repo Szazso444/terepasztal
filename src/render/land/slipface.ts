@@ -310,6 +310,8 @@ export function moundAt(
   wy: number,
   out: Slip,
   look = false,
+  /** the ground about it is level, and there is room for a second one at its side */
+  room = true,
 ) {
   const x = Math.round(wx - du),
     y = Math.round(wy - dv);
@@ -317,13 +319,16 @@ export function moundAt(
   const { half, back } = crescent;
   if (Math.abs(du) < 1 && Math.abs(dv) < 1) out.height += rise * onCrescent(crescent, du, dv, null);
   if (!look) return;
-  // half of them have a small one at their side that has nearly joined them; it is painted only
+  // some have a small one at their side that has nearly joined them; it is painted only
   const lot = hash2(x, y, 5441);
   const own = { ...crescent };
-  if (lot < 0.5) {
-    const way = lot < 0.25 ? 1 : -1,
-      cx = -crescent.sin * way * half * 0.95 - crescent.cos * back * 0.25,
-      cy = crescent.cos * way * half * 0.95 - crescent.sin * back * 0.25;
+  if (room && lot < 0.4) {
+    const way = lot < 0.2 ? 1 : -1,
+      // ahead of it, or behind
+      on = (hash2(x, y, 5447) - 0.6) * 1.5 * back,
+      off = way * half * (0.8 + 0.35 * hash2(x, y, 5448)),
+      cx = -crescent.sin * off + crescent.cos * on,
+      cy = crescent.cos * off + crescent.sin * on;
     crescentOf(x, y, true, crescent);
     onCrescent(crescent, du - cx, dv - cy, out);
   }
@@ -506,14 +511,14 @@ function lightSide(
       color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 14 - color[c]) * glow;
   }
   // it catches the light where it is sharp, and here and there the wind has rounded it
-  const sharp = unit((surfaceNoise(wx * 0.9 + 3, wy * 0.9 + 8, 5437) - 0.25) / 0.3),
-    sunny = s.mound ? 0.75 * s.horn : unit(0.36 + toSun * 0.75);
+  const sharp = unit((surfaceNoise(wx * 0.9 + 3, wy * 0.9 + 8, 5437) - 0.34) / 0.3),
+    sunny = s.mound ? 0.75 * s.horn : unit(0.3 + toSun * 0.6);
   // with its face out of sight it is the end of what is seen: a broad low light, no thread of pixels
   lightCrest(
     color,
     over,
-    share * (0.3 + 0.6 * sharp) * sunny * (1 - 0.4 * behind),
-    soft * (1 + 4 * behind),
+    share * (0.12 + 0.72 * sharp) * sunny * (1 - 0.4 * behind),
+    soft * (0.7 + 0.7 * sharp + 4 * behind),
     cold,
   );
 }

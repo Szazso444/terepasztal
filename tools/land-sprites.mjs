@@ -235,6 +235,59 @@ function sunBaked(f) {
   return { ...f, png };
 }
 
+/**
+ * `"sunk": { id: world px }` in pieces.json: a stone that stands in the sand by that much. Its lower rim, with
+ * the crumbs and the pale dust painted there, goes under a wavy line and thins out over it.
+ */
+function sunk(f, deep) {
+  const { width: w, height: h } = f.png,
+    png = new PNG({ width: w, height: h });
+  f.png.data.copy(png.data);
+  const foot = new Float32Array(w).fill(-1);
+  for (let x = 0; x < w; x++)
+    for (let y = h - 1; y >= 0 && foot[x] < 0; y--)
+      if (png.data[(y * w + x) * 4 + 3] > 128) foot[x] = y;
+  const reach = Math.round(w * 0.07),
+    soft = 1.3 * RESOLUTION;
+  for (let x = 0; x < w; x++) {
+    let sum = 0,
+      n = 0;
+    for (let q = Math.max(0, x - reach); q <= Math.min(w - 1, x + reach); q++)
+      if (foot[q] >= 0) {
+        sum += foot[q];
+        n++;
+      }
+    if (!n) continue;
+    const t = x / RESOLUTION,
+      wave = 0.8 + 0.28 * Math.sin(t * 0.31 + w) + 0.16 * Math.sin(t * 0.83 + h),
+      line = sum / n - deep * RESOLUTION * wave;
+    for (let y = 0; y < h; y++) {
+      const k = (y * w + x) * 4 + 3;
+      png.data[k] = Math.round(png.data[k] * Math.max(0, Math.min(1, (line - y) / soft)));
+    }
+  }
+  return { ...f, png };
+}
+/**
+ * `"bare": [ids]` in pieces.json: stones painted with a round of sand about them, which is left out: what is
+ * light and far from the middle is sand, and the ground has its own.
+ */
+function bared(f) {
+  const { width: w, height: h } = f.png,
+    png = new PNG({ width: w, height: h });
+  f.png.data.copy(png.data);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4,
+        [r, g, b] = png.data.subarray(k, k + 3),
+        light = Math.max(0, Math.min(1, (0.3 * r + 0.59 * g + 0.11 * b - 128) / 50)),
+        far = Math.hypot(x / w - 0.5, (y / h - 0.5) * (y * 2 < h ? 0.7 : 1.05)),
+        keep = 1 - Math.max(0, Math.min(1, (far - (0.34 - 0.1 * light)) / 0.06));
+      png.data[k + 3] = Math.round(png.data[k + 3] * keep);
+    }
+  return { ...f, png };
+}
+
 /** The biomes that have a folder of their own. */
 export const biomes = (source = 'assets/source') =>
   readdirSync(source)
@@ -248,7 +301,13 @@ export function run(
 ) {
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
-    { sheets, shade, sandstone = [] } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
+    {
+      sheets,
+      shade,
+      sandstone = [],
+      sunk: deep = {},
+      bare = [],
+    } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const cut = sheets.flatMap(({ file, cells, rows, pieces }) =>
       framesOf(join(dir, file), cells, pieces, group, biome, rows),
     ),
@@ -262,7 +321,12 @@ export function run(
         : cut
     )
       .map(snug)
-      .map((f) => (sandstone.includes(f.key.split('/')[1]) ? sunBaked(f) : f));
+      .map((f) => {
+        const id = f.key.split('/')[1];
+        if (sandstone.includes(id)) f = sunBaked(f);
+        if (bare.includes(id)) f = bared(f);
+        return deep[id] ? sunk(f, deep[id]) : f;
+      });
   const { sheet, frames } = packFrames(items, 2048);
   for (const { key, png } of items) {
     const cut = cutOf(png);

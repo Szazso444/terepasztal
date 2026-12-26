@@ -55,15 +55,48 @@ type Picture = Record<'left' | 'top' | 'width' | 'height' | 'scale', number>;
 
 const STONES: readonly LaidId[] = ['dark_boulders', 'carved_rock', 'dark_boulders', 'dark_stones'],
   DRY: readonly LaidId[] = ['desert_grass', 'thornbush', 'desert_grass', 'desert_grass_small'];
-/** Those painted with a round of sand about them. */
-const RIMMED: ReadonlySet<LaidId> = new Set(['ledge_mound', 'rubble', 'slabs']);
+
 /** Winter takes the warmth out of them. */
 const COLD = 0xd8d0c8,
   COLD_STONE = 0xbcc8dc,
   /** and the sun bleaches the grass to straw */
   DRIED = 0xffe2ac;
+/** World px a heap of sand is wide at size 1, and its colours to the lee and to the wind. */
+const HEAP = 58,
+  HEAP_SHADE = [214, 164, 106],
+  HEAP_LIT = [252, 220, 156];
 const spot = newSpot();
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
+
+/** Tiles from one low outcrop to the next, at the most one to a square of the land. */
+const OUTCROP = 9;
+/** The rocks of an outcrop: tiles from its middle, which, and how large. */
+const LEDGES: readonly (readonly [number, number, LaidId, number])[] = [
+  [0, 0, 'ledge_mound', 1.25],
+  [1, -1, 'slabs', 0.95],
+  [1, 0, 'rubble', 0.72],
+  [0, 1, 'rubble', 0.55],
+  [-1, 1, 'slabs', 0.7],
+];
+/** What of a low outcrop of the desert's rock lies on world tile (wx, wy): a ledge, and its debris to one side. */
+function outcropAt(wx: number, wy: number, seed: number) {
+  const i = Math.floor(wx / OUTCROP),
+    j = Math.floor(wy / OUTCROP),
+    roll = (n: number) => hash2(i * 3 + n, j * 3 - n * 5, seed + 4621);
+  if (roll(1) > 0.6) return null;
+  const dx = wx - i * OUTCROP - 2 - Math.floor(roll(2) * 5),
+    dy = wy - j * OUTCROP - 2 - Math.floor(roll(3) * 5),
+    n = LEDGES.findIndex((l) => l[0] === dx && l[1] === dy);
+  if (n < 0 || (n > 2 && roll(4 + n) < 0.4)) return null;
+  const [, , id, large] = LEDGES[n];
+  return {
+    id,
+    large: large * (0.9 + 0.2 * roll(10 + n)),
+    px: (roll(20 + n) - 0.5) * 0.3 - dx * 0.12,
+    py: (roll(30 + n) - 0.5) * 0.3 - dy * 0.12,
+    mirror: roll(40 + n) < 0.5,
+  };
+}
 
 /**
  * What lies strewn on tile (x, y) of the desert: a group of stones or of dry plants, a larger one and
@@ -134,16 +167,18 @@ export function strewnOn(
     }
   };
   // a layered rock, blocks that have come down or half-buried slabs: singly, and seldom
-  const single = roll(3) < (below ? 0.06 : edge || d.dunes > 0.8 ? 0 : 0.03);
-  if (single && d.pan < 0) {
-    const [id, large] = below
-        ? (['rubble', 0.72] as const)
-        : ([
-            ['slabs', 0.95],
-            ['slabs', 0.8],
-            ['ledge_mound', 1.05],
-            ['slabs', 0.7],
-          ][Math.floor(roll(4) * 4)] as [LaidId, number]),
+  const outcrop = d.dunes < 0.8 && d.pan < 0 ? outcropAt(wx, wy, map.seed) : null;
+  if (outcrop && !edge) {
+    const { id, large, px, py, mirror } = outcrop;
+    out.push({
+      ...{ id, x: (x + px - y - py) * 32, y: (x + px + y + py) * 16 - (levels?.[k] ?? 0) * step },
+      ...{ sx: mirror ? -large : large, sy: large },
+    });
+    return out;
+  }
+  if (below && roll(3) < 0.06 && d.pan < 0) {
+    const id = 'rubble',
+      large = 0.72,
       free = edge ? 0.1 : 0.3,
       px = x + (roll(5) - 0.5) * 2 * free,
       py = y + (roll(6) - 0.5) * 2 * free,
@@ -152,12 +187,14 @@ export function strewnOn(
       ...{ id, x: (px - py) * 32, y: (px + py) * 16 - (levels?.[k] ?? 0) * step },
       ...{ sx: roll(8) < 0.5 ? -size : size, sy: size },
     });
-    if (id !== 'slabs') return out;
+    return out;
   }
-  const stony = unit(d.stony * 0.8 + 0.25);
-  if (roll(1) < (below ? 0.5 : 0.34 * stony * thick(4611)) * empty)
+  // they come in belts some tiles long, and between them the sand lies empty
+  const stony = unit(d.stony * 0.8 + 0.25),
+    belt = Math.max(banks, unit((surfaceNoise(wx / 5.2 - 3, wy / 5.2 + 6, 4619) - 0.56) / 0.1));
+  if (roll(1) < (below ? 0.32 : 0.42 * stony * unit((thick(4611) - 0.3) * 1.6)) * empty)
     group(40, STONES, 'dark_stones', below ? 0.72 : 0.82);
-  if (roll(2) < (below ? 0.34 : 0.1 + 0.5 * thick(4613) * Math.max(0.5, banks)) * empty)
+  if (roll(2) < (below ? 0.2 : 0.015 + 0.75 * belt) * empty)
     group(90, DRY, 'desert_grass_small', 0.95);
   return out;
 }
@@ -215,7 +252,48 @@ export class LaidPictures {
     else this.px.fill(0, 0, size);
     // the heaps first, then from the back to the front
     items.sort((a, b) => +b.id.startsWith('heap') - +a.id.startsWith('heap') || a.y - b.y);
-    for (const i of items) this.draw(i, picture);
+    for (const i of items)
+      if (i.id.startsWith('heap')) this.bank(i, picture);
+      else this.draw(i, picture);
+  }
+
+  /**
+   * Sand the wind has banked against what stands there: steep and lit on the side it blows from, at the
+   * left, and drawn out into a long low tail to the lee.
+   */
+  private bank(item: Item, { left, top, width, height, scale }: Picture) {
+    const { px } = this,
+      half = HEAP * Math.abs(item.sx) * 0.5,
+      deep = half * 0.42 * (item.sy / Math.abs(item.sx)),
+      own = item.x * 0.13 + item.y * 0.07,
+      x0 = Math.max(0, Math.floor((item.x - half * 1.3 - left) * scale)),
+      x1 = Math.min(width - 1, Math.ceil((item.x + half * 1.9 - left) * scale)),
+      y0 = Math.max(0, Math.floor((item.y - deep * 1.4 - top) * scale)),
+      y1 = Math.min(height - 1, Math.ceil((item.y + deep * 1.5 - top) * scale)),
+      tint = [item.tint >> 16, (item.tint >> 8) & 255, item.tint & 255];
+    for (let j = y0; j <= y1; j++)
+      for (let i = x0; i <= x1; i++) {
+        const u = (i + 0.5) / scale + left - item.x,
+          v = (j + 0.5) / scale + top - item.y,
+          p = u / half,
+          // the tail lies a little toward the viewer
+          q = (v - Math.max(0, u) * 0.12) / deep,
+          far =
+            Math.hypot(p < 0 ? p / 1.1 : p / 1.75, q) +
+            (surfaceNoise(u / 6 + own, v / 3 - own, 4633) - 0.5) * 0.34;
+        if (far >= 1) continue;
+        const thick = unit((1 - far) / 0.55),
+          cover = thick * thick * (3 - 2 * thick) * 0.88,
+          // it climbs from the left into the light, and what looks away lies in a soft shade
+          light = unit(0.62 - p * 0.42 - q * 0.3),
+          k = (j * width + i) * 4;
+        this.any = true;
+        for (let c = 0; c < 3; c++)
+          px[k + c] =
+            ((HEAP_SHADE[c] + (HEAP_LIT[c] - HEAP_SHADE[c]) * light) * tint[c] * cover) / 255 +
+            px[k + c] * (1 - cover);
+        px[k + 3] = cover * 255 + px[k + 3] * (1 - cover);
+      }
   }
 
   private draw(item: Item, { left, top, width, height, scale }: Picture) {
@@ -224,7 +302,6 @@ export class LaidPictures {
     if (!f) return;
     const { px } = this,
       flip = item.sx < 0,
-      rimmed = RIMMED.has(item.id),
       // texels to a pixel of the picture each way, and how many of them are averaged
       pu = resolution / (scale * Math.abs(item.sx)),
       pv = resolution / (scale * item.sy),
@@ -255,17 +332,7 @@ export class LaidPictures {
           }
         if (!a) continue;
         this.any = true;
-        // the sand painted round a rock thins out into the ground's own
-        if (rimmed) {
-          const eu = (i + 0.5 - x0) / (f.w / pu) - 0.5,
-            ev = (j + 0.5 - y0) / (f.h / pv) - 0.55,
-            keep = 1 - unit((Math.hypot(eu, ev) - 0.33) / 0.14);
-          if (keep <= 0) continue;
-          r *= keep;
-          g *= keep;
-          b *= keep;
-          a *= keep;
-        }
+
         const n = mu * mv * 255,
           k = (j * width + i) * 4,
           rest = 1 - a / n;

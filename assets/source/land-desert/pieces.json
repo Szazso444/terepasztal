@@ -120,5 +120,19 @@
     "crag_run_l",
     "crag_leaning",
     "crag_boulders"
-  ]
+  ],
+  "sunk": {
+    "crag_left": 5,
+    "crag_cleft": 5,
+    "crag_run_r": 5,
+    "crag_run_l": 5,
+    "crag_leaning": 5,
+    "crag_boulders": 4,
+    "carved_rock": 3,
+    "dark_boulders": 2.5,
+    "dark_stones": 1,
+    "arch": 2,
+    "columns": 1.5
+  },
+  "bare": ["ledge_mound", "rubble", "slabs"]
 }

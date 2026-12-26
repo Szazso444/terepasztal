@@ -129,6 +129,8 @@ export interface TerrainRelief {
    * highest level about it; 0 where the ground is level.
    */
   uneven?: Uint8Array;
+  /** 1 on a hill one tile large with level ground for two tiles about it. */
+  lone?: Uint8Array;
   /** How each tile holds the crests about it (slipface.ts). */
   hold?: Float32Array;
   /**
@@ -322,8 +324,23 @@ function crests(tiles: Uint8Array, sandy: Uint8Array, w: number, h: number) {
   return {
     moundless,
     hold: holdOf(moundless, w, h),
+    lone: loneMounds(tiles, moundless, w, h),
     uneven: unevenCells(tiles, moundless, sandy, w, h),
   };
+}
+/** `TerrainRelief.lone`. */
+function loneMounds(tiles: Uint8Array, ground: Uint8Array, w: number, h: number) {
+  const out = new Uint8Array(w * h);
+  for (let y = 2; y < h - 2; y++)
+    for (let x = 2; x < w - 2; x++) {
+      const k = y * w + x;
+      if (tiles[k] === ground[k]) continue;
+      let even = 1;
+      for (let b = -2; b <= 2; b++)
+        for (let a = -2; a <= 2; a++) if (ground[k + b * w + a] !== ground[k]) even = 0;
+      out[k] = even;
+    }
+  return out;
 }
 /** `TerrainRelief.uneven`. */
 function unevenCells(
@@ -402,7 +419,7 @@ function sandSlip(
       if (fx + x < 0 || fy + y < 0 || fx + x >= w || fy + y >= h) continue;
       const i = k + x + y * w,
         rise = tiles[i] - ground[i];
-      if (rise > 0) moundAt(u - x, v - y, rise, wx, wy, slip, look);
+      if (rise > 0) moundAt(u - x, v - y, rise, wx, wy, slip, look, !!relief.lone?.[i]);
     }
   return slip;
 }

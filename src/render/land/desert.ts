@@ -259,8 +259,9 @@ function forms(season: Season): Forms {
       out[FACES] = d.faces;
       out[PAN] = Math.min(d.pan, free * 3 - 1.4);
       out[RIPPLES] =
-        step((surfaceNoise(s.wx / 2.6, s.wy / 2.6, 4143) - 0.5) / 0.16) *
-        (0.35 + 1.1 * surfaceNoise(s.wx / 0.9, s.wy / 0.9, 4153)) *
+        // a field of them begins and ends, with smooth sand between
+        step((surfaceNoise(s.wx / 3.8, s.wy / 3.8, 4143) - 0.51) / 0.1) *
+        (0.6 + 0.9 * surfaceNoise(s.wx / 0.9, s.wy / 0.9, 4153)) *
         // they run thin over the stony ground, and do not stop at its edge
         unit(1.1 - d.stony * 0.45) *
         unit(bare(s) * 2);
@@ -317,8 +318,12 @@ function forms(season: Season): Forms {
           // both edges of the cut are soft by a pixel or two, so that neither is a stair
           const far = facing > -0.2,
             inside = unit((off - half) / 0.022) * unit((half + cut - off) / 0.022 + 0.5);
-          toward(color, LIP, 0.55 * beds * unit(1 - Math.abs(off - half - cut) / 0.07));
-          toward(color, far ? CUT : LIP, (far ? 0.75 : 0.35) * inside * beds);
+          // on the side to the sun its rim is a low swell of sand, not a line
+          const swell = step(
+            1 - Math.abs(off - half - cut - (far ? 0.02 : 0.05)) / (far ? 0.09 : 0.2),
+          );
+          toward(color, LIP, (far ? 0.45 : 0.2 + 0.1 * fray) * beds * swell);
+          if (far) toward(color, CUT, 0.75 * inside * beds);
         }
       }
       // blown sand
