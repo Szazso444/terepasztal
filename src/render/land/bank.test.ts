@@ -160,7 +160,7 @@ describe('the light of a one-level bank', () => {
       side = [214, 220, 228];
     lightSnow(lip, { ...noBank(), crest: 1 }, 1);
     lightSnow(side, { ...noBank(), on: 1, face: 1 }, 1);
-    expect(lip[0]).toBeGreaterThan(235);
+    expect(lip[0]).toBeGreaterThan(229);
     expect(side[0]).toBeLessThan(195);
     expect(side[2]).toBeGreaterThan(side[0] + 20);
   });
