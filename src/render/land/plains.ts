@@ -235,6 +235,8 @@ const strayed = (s: Spot, own: number, much: number) =>
  * reaches over three.
  */
 const chill = (s: Spot) => (s.cold < 0.004 ? 0 : Math.sqrt(s.cold));
+/** The same of sand. */
+const dry = (s: Spot) => (s.sand < 0.004 ? 0 : Math.sqrt(s.sand));
 /** Where the cold country is near: `steep` times that less `from`, strayed; nowhere without it. */
 const nearCold = (s: Spot, steep: number, from: number, strayed: number) => {
   const c = chill(s);
@@ -312,10 +314,10 @@ export const plains: LandBook = (season) => {
           strayed(
             s,
             3.7,
-            broad(s) + s.form * 1.9 + s.sand * 2.2 - s.wood * 1.4 - chill(s) * 3.2 - 0.95,
+            broad(s) + s.form * 1.9 + dry(s) * 4.6 - s.wood * 1.4 - chill(s) * 3.2 - 0.95,
           ),
         rim: 0.3,
-        fray: 0.6,
+        fray: 0.35,
         body: [
           { shape: 'turf', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
           { shape: 'stalks', share: 0.12, ramp: STRAW, size: [0.6, 0.9], gather: 1.6 },
@@ -331,7 +333,7 @@ export const plains: LandBook = (season) => {
         surface: Material.Grass,
         tone: autumn ? [100, 112, 48] : [74, 110, 48],
         grain: 0.7,
-        fray: 0.7,
+        fray: 0.45,
         long: 1.4,
         lies: (s) =>
           strayed(
@@ -343,7 +345,7 @@ export const plains: LandBook = (season) => {
               s.marsh * 1.2 +
               s.wood * 1.3 +
               s.cold * 0.3 -
-              s.sand * 2 -
+              dry(s) * 4.2 -
               0.6,
           ),
         body: [
@@ -481,7 +483,14 @@ export const plains: LandBook = (season) => {
               ),
               open(s),
             ),
-            s.small * 0.6 + s.sand * 2.4 - s.wood * 2 - s.water - 1.4 - (1 - s.calm),
+            // sand shows through in tongues, closer and closer toward the desert
+            dry(s) * 5.6 +
+              (surfaceNoise(s.wx / 1.5 + 4.4, s.wy / 1.5 - 2.6, s.seed + 5471) - 0.5) * 3.4 +
+              s.small * 0.3 -
+              s.wood * 2 -
+              s.water * 0.6 -
+              2.7 -
+              (1 - s.calm),
           ),
         body: [
           { shape: 'pebbles', share: 0.06, ramp: STONES, size: [0.4, 0.7] },
