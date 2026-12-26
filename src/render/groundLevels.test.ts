@@ -147,6 +147,13 @@ describe('planLevels', () => {
     }
   });
 
+  it('brings level 0 ahead only from a view one zoom step short of reading it', () => {
+    const all = pictures(160);
+    for (const zoom of [0.263, 0.362])
+      for (const w of planLevels(all, gazeAt(0, 2500, zoom))) expect(w.level).toBe(w.now);
+    expect(planLevels(all, gazeAt(0, 2500, 0.5)).some((w) => w.level < w.now)).toBe(true);
+  });
+
   it('brings nothing ahead of time while the camera moves or zooms', () => {
     const all = pictures(160);
     for (const gaze of [

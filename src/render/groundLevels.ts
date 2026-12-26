@@ -16,12 +16,14 @@ export const BUDGET = 320 * 1024 * 1024;
  * will read. Close-view copies, which only closer zooms make, are not there then, so the most the
  * card holds does not rise.
  */
-export const AHEAD = 96 * 1024 * 1024;
+export const AHEAD = 128 * 1024 * 1024;
 /**
  * The screen pixels a world pixel up to which that may be held: the field step after 0.5 is still
  * one step from the far side, and stepping back and forth keeps what was brought.
  */
 const AHEAD_UP_TO = 0.75;
+/** How much closer the next zoom step in is, at the least (the far view's steps are the closest). */
+const NEXT_STEP_IN = 1.36;
 /** Screen pixels the budget is for; a larger screen gets as much more, so its view stays whole. */
 const SCREEN = 1920 * 1080;
 /**
@@ -199,11 +201,15 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, base = BUDG
   hand(out, (p) => neededLevel(scale / STEP_OUT, p));
   hand(out, rough);
   hand(out, read);
-  // a camera at rest has the view brought one level finer than it reads, for the zoom-in: any
-  // part of it, as the zoom goes toward the pointer
-  if (!target && !panX && !panY && pictures.length && read(pictures[0]) > 0)
-    hand(view, (p) => read(p) - 1, read(pictures[0]) === 1 ? limitFor(gaze, base) : budget);
-  hand(null, () => 1);
+  // a camera at rest, one step from a finer level, has the view brought that level ahead of the
+  // zoom-in: any part of it, as the zoom goes toward the pointer
+  const next = (p: Picture) => neededLevel(scale * NEXT_STEP_IN, p);
+  let most = budget;
+  if (!target && !panX && !panY && pictures.length && next(pictures[0]) < read(pictures[0])) {
+    if (next(pictures[0]) === 0) most = limitFor(gaze, base);
+    hand(view, next, most);
+  }
+  hand(null, () => 1, most);
   // level 0 round a view that reads it, so that a pan finds it there
   if (pictures.length && read(pictures[0]) === 0) hand(null, () => 0);
   // what is on screen, or will be before an unpacked copy could arrive, is restored first
