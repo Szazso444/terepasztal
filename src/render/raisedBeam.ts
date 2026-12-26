@@ -1,9 +1,10 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import { MAGLEV_BEAM, paintRaisedBeam } from '../art/trackIllustrated';
 import { tubePainter, UP, type TubeDir } from '../art/tubeArt';
-import { depthKey } from '../engine/iso';
+import { depthKey, HALF_H, HALF_W } from '../engine/iso';
 import { UPPER } from '../world/clearance';
 import { setOwnTint } from './atmosphere';
+import { snowTint } from './guidewayExtras';
 import { FAR_LAYER, OVER_FAR } from './hyperTube';
 
 /*
@@ -18,7 +19,7 @@ export interface BeamSite {
   dir: TubeDir;
   /** the bed's height at even steps along the tile, from its one end to the other */
   heights: readonly number[];
-  /** the ground its post stands on; undefined where none stands: a line or a road runs below */
+  /** the ground its post stands on; undefined where none can, on a road */
   foot?: number;
   /** the post stands in water */
   wet?: boolean;
@@ -26,6 +27,18 @@ export interface BeamSite {
   ground: number;
   /** a railway crosses below: the beam is over its trains and wires */
   over: boolean;
+  /** the guideway stops at the tile's edge down the line, towards the camera, or up it */
+  ends?: { down?: boolean; up?: boolean };
+}
+/** How far from the middle of its tile the pier under an end stands, and beside a line below. */
+const END_PIER = 0.36,
+  END_BESIDE = 0.45;
+/** Where along the tile its piers stand. */
+function piers({ foot, over, ends }: BeamSite): number[] {
+  if (foot === undefined) return [];
+  const at = over ? END_BESIDE : END_PIER,
+    out = [...(ends?.up ? [-at] : []), ...(ends?.down ? [at] : [])];
+  return out.length || over ? out : [0];
 }
 
 const W = 72,
@@ -36,11 +49,19 @@ const UNDER = MAGLEV_BEAM.top - MAGLEV_BEAM.flange - MAGLEV_BEAM.web - MAGLEV_BE
 
 const textures = new Map<string, { texture: Texture; oy: number; h: number }>();
 /** The picture of a site, whose lowest point is at `base`; the shapes repeat along every overpass. */
-function picture(site: BeamSite, base: number) {
+function picture(site: BeamSite, base: number, snow = false) {
   if (typeof document === 'undefined') return null;
   const lifts = site.heights.map((h) => h - base),
     foot = site.foot === undefined ? undefined : site.foot - base,
-    key = [site.dir, site.wet, foot?.toFixed(1), ...lifts.map((l) => l.toFixed(1))].join();
+    key = [
+      snow,
+      site.dir,
+      site.wet,
+      ...piers(site),
+      site.ends?.down,
+      foot?.toFixed(1),
+      ...lifts.map((l) => l.toFixed(1)),
+    ].join();
   let made = textures.get(key);
   if (made) return made;
   const top = Math.max(...lifts) + (MAGLEV_BEAM.top + MAGLEV_BEAM.kerbUp) * UP,
@@ -57,13 +78,15 @@ function picture(site: BeamSite, base: number) {
         i = Math.min(n - 1, Math.floor(u));
       return lifts[i] + (lifts[i + 1] - lifts[i]) * (u - i);
     };
-  if (foot !== undefined)
-    tubePainter(c, site.dir, W / 2, oy - foot).post(
-      !!site.wet,
-      UNDER + (lift(0) - foot) / UP,
-      [0.085, 0.17],
-    );
-  paintRaisedBeam(c, site.dir, W / 2, oy, lift);
+  if (foot !== undefined && !snow)
+    for (const t of piers(site))
+      tubePainter(
+        c,
+        site.dir,
+        W / 2 + t * (site.dir ? HALF_W : -HALF_W),
+        oy - foot + t * HALF_H,
+      ).post(!!site.wet, UNDER + (lift(t) - foot) / UP, [0.085, 0.17]);
+  paintRaisedBeam(c, site.dir, W / 2, oy, lift, snow ? 'snow' : site.ends?.down ? 'end' : 'whole');
   made = { texture: Texture.from({ resource: cv, autoGenerateMipmaps: true }), oy, h };
   textures.set(key, made);
   return made;
@@ -72,6 +95,10 @@ function picture(site: BeamSite, base: number) {
 interface Piece {
   site: BeamSite;
   sprite: Sprite;
+  /** the snow on it, once any lay */
+  snow: Sprite | null;
+  at: { x: number; y: number };
+  tint: number;
   z: number;
 }
 const tileKey = (x: number, y: number) => y * 65536 + x;
@@ -80,9 +107,13 @@ const tileKey = (x: number, y: number) => y * 65536 + x;
 export const layerBeams = new WeakMap<Container, RaisedBeams>();
 
 /** The beam of a site as a sprite, the tile's middle at world px `p` at sea level. */
-export function beamSprite(site: BeamSite, p: { x: number; y: number }): Sprite | null {
+export function beamSprite(
+  site: BeamSite,
+  p: { x: number; y: number },
+  snow = false,
+): Sprite | null {
   const base = Math.min(...site.heights, site.foot ?? Infinity),
-    art = picture(site, base);
+    art = picture(site, base, snow);
   if (!art) return null;
   const s = new Sprite({ texture: art.texture, cullable: true });
   s.anchor.set(0.5, art.oy / art.h);
@@ -110,9 +141,31 @@ export class RaisedBeams {
     if (!s) return;
     this.layer.addChild(s);
     setOwnTint(s, tint);
-    const piece: Piece = { site, sprite: s, z: NaN };
+    const piece: Piece = { site, sprite: s, snow: null, at: p, tint, z: NaN };
     this.pieces.set(tileKey(x, y), piece);
     this.sort(x, y);
+    this.whiten(piece);
+  }
+  private snowed = 0;
+  /** How much snow lies, 0 to 1. */
+  setSnow(snow: number) {
+    if (snow === this.snowed) return;
+    this.snowed = snow;
+    for (const p of this.pieces.values()) this.whiten(p);
+  }
+  private whiten(p: Piece) {
+    if (this.snowed > 0 && !p.snow) {
+      p.snow = beamSprite(p.site, p.at, true);
+      if (p.snow) {
+        this.layer.addChild(p.snow);
+        p.snow.zIndex = p.z + 0.4;
+        setOwnTint(p.snow, snowTint(p.tint));
+      }
+    }
+    if (p.snow) {
+      p.snow.alpha = this.snowed;
+      p.snow.visible = this.snowed > 0;
+    }
   }
   private next(x: number, y: number, dir: TubeDir): [number, number] {
     return dir ? [x + 1, y] : [x, y + 1];
@@ -133,6 +186,7 @@ export class RaisedBeams {
         );
       if (z === p.z) return;
       p.z = p.sprite.zIndex = z;
+      if (p.snow) p.snow.zIndex = z + 0.4;
       [x, y] = this.next(x, y, dir);
     }
   }
@@ -141,6 +195,7 @@ export class RaisedBeams {
       p = this.pieces.get(key);
     if (!p) return;
     p.sprite.destroy();
+    p.snow?.destroy();
     this.pieces.delete(key);
     this.sort(...this.next(x, y, p.site.dir));
   }
@@ -154,7 +209,11 @@ export class RaisedBeams {
   }
   /** The colour of the guideway's concrete on each tile, as the night has it. */
   tint(of: (x: number, y: number) => number) {
-    for (const [k, p] of this.pieces) setOwnTint(p.sprite, of(k % 65536, Math.floor(k / 65536)));
+    for (const [k, p] of this.pieces) {
+      p.tint = of(k % 65536, Math.floor(k / 65536));
+      setOwnTint(p.sprite, p.tint);
+      if (p.snow) setOwnTint(p.snow, snowTint(p.tint));
+    }
   }
   /**
    * The depth of a car whose middle is at (x, y), `half` long either way along `angle`, `own` its

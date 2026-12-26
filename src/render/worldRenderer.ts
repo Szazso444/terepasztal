@@ -17,6 +17,7 @@ import {
   worldToTileInt,
   depthKey,
   DIRS,
+  Dir,
   DIR_DX,
   DIR_DY,
   ELEV_PX,
@@ -148,6 +149,7 @@ import { layerPortals, TunnelPortals } from './tunnelPortals';
 import { tieOffsets, type Footprint } from './depthTies';
 import { keepOrderIncrementally } from './incrementalSort';
 import { tubeUnheld, underBeam, underTube } from '../art/tubeArt';
+import { GuidewayExtras } from './guidewayExtras';
 import { beamSprite, RaisedBeams, type BeamSite } from './raisedBeam';
 import { bedBelow } from './raisedRail';
 import {
@@ -456,6 +458,17 @@ export class WorldRenderer {
   readonly tubes = new HyperTubes(this.objects);
   /** The guideway's beam where it stands off the ground, in the objects layer. */
   readonly beams = new RaisedBeams(this.objects);
+  /** What lies over the guideway's pictures on the ground: its ends, and snow. */
+  private readonly guideway = new GuidewayExtras(this.track);
+  /**
+   * Where the guideway on tile (x, y) stops: the sides it has a port on with no guideway beyond, a
+   * depot's included. The game says; without it a guideway shows no end.
+   */
+  guidewayEnds: (x: number, y: number) => readonly Dir[] = () => [];
+  private beamEnds(x: number, y: number, along: boolean) {
+    const ends = this.guidewayEnds(x, y);
+    return { down: ends.includes(along ? Dir.E : Dir.S), up: ends.includes(along ? Dir.W : Dir.N) };
+  }
   /** The tube's tiles inside a terminal, and the depth of its hall's picture (`setShedRails`). */
   private readonly tubeHalls = new Map<number, number>();
   /** The tube a terminal shows on tiles without track of the player's: their frames. */
@@ -2268,6 +2281,8 @@ export class WorldRenderer {
     this.refreshSummits();
     this.propTint = props;
     this.tubes.setSnow(Math.min(1, snow * 1.5));
+    this.beams.setSnow(Math.min(1, snow * 1.5));
+    this.guideway.setSnow(Math.min(1, snow * 1.5));
     this.banks.setTint(props);
     this.dressing.setTint(ground, props);
     for (let i = 0; i < this.groundSprites.length; i++) {
@@ -2460,6 +2475,7 @@ export class WorldRenderer {
       for (const [i, s] of pieces) s.tint = this.trackColour(i);
     for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
     this.tubes.setNight(night);
+    this.guideway.tint((i) => this.nightColour(i));
     this.beams.tint((x, y) => this.nightColour(idx(this.map, x, y)));
     // the pylons and poles take the night as steel does
     for (const s of this.structures?.values() ?? [])
@@ -3155,6 +3171,7 @@ export class WorldRenderer {
     this.standTube(x, y);
     if (!frame) {
       this.beams.remove(x, y);
+      this.guideway.remove(i);
       if (s) {
         s.destroy();
         this.trackSprites.delete(i);
@@ -3167,6 +3184,7 @@ export class WorldRenderer {
       this.trackUnderRoad(x, y);
       this.portals.touch(x, y);
       if (beam) this.beamChanged(x, y);
+      if (beam) this.endsChanged(x, y);
       return;
     }
     const f = this.atlas.get(this.wornOr(frame, x, y));
@@ -3187,6 +3205,7 @@ export class WorldRenderer {
     this.trackUnderRoad(x, y);
     this.portals.touch(x, y);
     if (beam) this.beamChanged(x, y);
+    if (beam) this.endsChanged(x, y);
   }
   /**
    * The rails a depot on `tiles` shows on its floor (`shedRails`), in the track layer under its
@@ -3222,7 +3241,10 @@ export class WorldRenderer {
       const hall = first(inHall) + hallLayer(first(inHall) === first(tiles));
       for (const { x, y } of inHall) this.tubeHalls.set(idx(this.map, x, y), hall);
     }
-    for (const { x, y } of tiles) this.standTube(x, y);
+    for (const { x, y } of tiles) {
+      this.standTube(x, y);
+      this.endsChanged(x, y);
+    }
   }
   /** The tube's frame on tile (x, y), the player's or a terminal's; undefined without one. */
   private tubeFrame(x: number, y: number) {
@@ -3256,6 +3278,55 @@ export class WorldRenderer {
       this.railAt(x + dx, y + dy).dz,
     );
   }
+  /** Lay its end and its snow over the guideway on tile (x, y), where it is on the ground. */
+  private dressGuideway(x: number, y: number) {
+    const i = idx(this.map, x, y),
+      frame = this.trackFrames.get(i);
+    if (!frame || !STANDING_TRACK.test(frame) || this.railBeds.get(i)?.raised)
+      return this.guideway.remove(i);
+    const ends = this.guidewayEnds(x, y);
+    this.guideway.set(
+      i,
+      frame,
+      ([1, 0] as const).filter((dir) => ends.includes(dir ? Dir.E : Dir.S)),
+      x + y,
+      this.nightColour(i),
+      (s) => this.seated(s, x, y),
+    );
+  }
+  /**
+   * A picture over the track of tile (x, y) in its place: `s` itself where the line runs level, else
+   * a mesh of it that follows the climbing rail, in place of `s`.
+   */
+  private seated(s: Sprite, x: number, y: number): Container {
+    const p = tileToWorld(x, y),
+      tile = this.railBeds.get(idx(this.map, x, y)),
+      bed = tile && bedBelow(tile);
+    if (!bed || bed.flat || this.landscape.failed) {
+      standOnGround(s, p.x, p.y, { ...LEVEL_GROUND, dz: this.railAt(x, y).dz });
+      return s;
+    }
+    const mesh = new Mesh({ geometry: this.trackGeometry(s, x, y, bed), texture: s.texture });
+    mesh.position.set(p.x, p.y);
+    s.destroy();
+    return mesh;
+  }
+  /** The guideway beside tile (x, y) may end there now, or go on: its tiles are drawn again. */
+  private endsChanged(x: number, y: number) {
+    for (const [dx, dy] of [
+      [0, 0],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const s = this.trackSprites.get((y + dy) * this.map.w + x + dx);
+      if (!s || !STANDING_TRACK.test(this.trackFrames.get((y + dy) * this.map.w + x + dx) ?? ''))
+        continue;
+      this.standBeam(x + dx, y + dy);
+      this.dressGuideway(x + dx, y + dy);
+    }
+  }
   /** Stand the guideway's beam on tile (x, y) where its bed is off the ground, or take it off. */
   private standBeam(x: number, y: number) {
     const i = idx(this.map, x, y),
@@ -3274,7 +3345,8 @@ export class WorldRenderer {
       heights: BEAM_STEPS.map((t) => railLevel(bed, centre + t) * this.levelPx),
       ground,
       over,
-      foot: over || this.hasRoad(x, y) ? undefined : ground,
+      foot: this.hasRoad(x, y) ? undefined : ground,
+      ends: this.beamEnds(x, y, along),
       wet: this.map.terrain[idx(this.map, x, y)] === Terrain.Water,
     };
   }
@@ -3471,6 +3543,7 @@ export class WorldRenderer {
     this.seat(s, x, y, this.trackMeshes, this.track);
     this.seatTube(x, y);
     this.standBeam(x, y);
+    this.dressGuideway(x, y);
     const deck = this.decks.get(idx(this.map, x, y));
     if (deck) this.seat(deck, x, y, this.deckMeshes, this.crossings);
   }
@@ -4186,7 +4259,8 @@ export class WorldRenderer {
       this.structureOvers.set(id, s);
     }
     const f = this.atlas.get(frame);
-    s.texture = f.texture;
+    // a glass roof carries the winter's snow as the building under it does (seasonCoat.ts)
+    s.texture = this.surfaces.picture(frame, f);
     s.anchor.set(f.anchorX, f.anchorY);
     s.scale.copyFrom(under.scale);
     s.position.copyFrom(under.position);

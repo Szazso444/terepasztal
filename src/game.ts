@@ -96,7 +96,7 @@ import { siteWaitsLine } from './ui/upgradeView';
 import { tileTip, type TileSnapshot } from './ui/tileTooltip';
 import { STR, language, setLanguage, retranslate, type Language } from './strings';
 import { content, sourceContent, landmarkDef } from './data/content';
-import { TrackGraph, liftLegacyTrack } from './world/track';
+import { portClass, TrackGraph, liftLegacyTrack } from './world/track';
 import { Builder } from './sim/build';
 import { stateOf, wearsAtAll } from './sim/wear';
 import { Economy } from './sim/economy';
@@ -1904,6 +1904,17 @@ export class Game implements UiHost {
           : null;
       },
     }));
+    // a guideway stops where it has a port and neither guideway nor its depot is beyond
+    this.world.guidewayEnds = (x, y) => {
+      const piece = this.track.get(x, y);
+      if (!carriesBeam(piece)) return [];
+      return [...new Set(piece!.links.flat())].filter(
+        (d) =>
+          portClass(piece!, d) === 'maglev' &&
+          !this.track.connected(x, y, d) &&
+          !this.builder.stationAt(x + DIR_DX[d], y + DIR_DY[d])?.def.depot,
+      );
+    };
     // no telegraph pole stands beside a wired line
     this.world.wired = (x, y) => {
       const kind = this.catenary.supplyAt(x, y);

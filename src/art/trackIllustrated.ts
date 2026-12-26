@@ -477,7 +477,7 @@ function tileCanvas(room = 0, spill: readonly Spill[] = []) {
   };
   // the tile's diamond, and with `room` everything that stands on it up to that height
   clip(room);
-  return { c, polygon, line, clip, image: () => c.getImageData(0, 0, w, h) };
+  return { canvas, c, polygon, line, clip, image: () => c.getImageData(0, 0, w, h) };
 }
 
 /** Half a support's size along the line under the end of a beam that stops at a railway, tiles. */
@@ -605,7 +605,10 @@ function drawBeam(
   c.restore();
   c.save();
   clip((beam.top + beam.kerbUp) * UP * scale);
-  for (const p of parts) p.kerbs();
+  for (const [i, p] of parts.entries()) {
+    p.kerbs();
+    if (lines[i].cut) p.kerbEnds();
+  }
   c.restore();
 }
 
@@ -786,7 +789,43 @@ function beamParts(
       }
     }
   };
-  return { posts, lower, top, kerbs };
+  /** Where the beam ends facing the camera, the small ends of its kerbs over the slab's. */
+  const kerbEnds = () => {
+    if (out.x + out.y <= 0) return;
+    for (const side of [-1, 1]) {
+      const a = offset(end, n, side * inner * scale),
+        b = offset(end, n, side * beam.half * scale);
+      fill(
+        [at(a, beam.top), at(b, beam.top), at(b, zKerb), at(a, zKerb)],
+        between(CONCRETE.shade, CONCRETE.end, faceLight(out)),
+      );
+    }
+  };
+  /** Snow along both kerbs, drifted a little way in over the slab: the middle is swept clear. */
+  const snow = () => {
+    for (const side of [-1, 1]) {
+      const drift = (i: number) => {
+        const p = points[i],
+          k = Math.sin((p.x + p.y) * 21) * 0.5 + Math.sin((p.x - p.y) * 13 + side) * 0.5;
+        return inner - 0.05 - 0.025 * k;
+      };
+      for (let i = 1; i < points.length; i++) {
+        const row = (d: (i: number) => number, z: number) => [
+          at(offset(points[i - 1], normals[i - 1], side * d(i - 1) * scale), z),
+          at(offset(points[i], normals[i], side * d(i) * scale), z),
+        ];
+        const q = [offset(points[i - 1], normals[i - 1], side * beam.half * scale)];
+        if (inside(q[0], q[0], beam.half)) continue;
+        const low = row(drift, beam.top),
+          foot = row(() => inner, beam.top),
+          lip = row(() => inner + 0.004, zKerb),
+          rim = row(() => beam.half - 0.012, zKerb);
+        fill([...low, ...foot.reverse()], '#e3eaf0');
+        fill([...lip, ...rim.reverse()], '#ffffff');
+      }
+    }
+  };
+  return { posts, lower, top, kerbs, kerbEnds, snow };
 }
 
 /**
@@ -800,6 +839,8 @@ export function paintRaisedBeam(
   ox: number,
   oy: number,
   lift: (t: number) => number,
+  /** `end`: the guideway ends at the tile's edge towards the camera; `snow`: its snow alone */
+  what: 'whole' | 'end' | 'snow' = 'whole',
 ) {
   ROOM = 0;
   c.save();
@@ -809,14 +850,85 @@ export function paintRaisedBeam(
       return dir ? { x: t, y: 0 } : { x: 0, y: t };
     }),
     normals = railNormals(points);
-  const parts = beamParts(c, points, normals, MAGLEV_BEAM, 1, [], false, (p) => {
+  const parts = beamParts(c, points, normals, MAGLEV_BEAM, 1, [], what === 'end', (p) => {
     // the far point of a side lies off the line: only how far along it is counts
     return lift(dir ? p.x : p.y);
   });
+  if (what === 'snow') parts.snow();
+  else {
+    parts.lower();
+    parts.top();
+    parts.kerbs();
+    if (what === 'end') parts.kerbEnds();
+  }
+  c.restore();
+}
+
+/** A picture of its own for a tile of guideway on the ground, at `R` texels a world px. */
+interface BeamOverlay {
+  canvas: HTMLCanvasElement;
+  resolution: number;
+  /** the tile's middle in it, as a share of its size */
+  anchor: Vec2;
+}
+/**
+ * The end of a guideway that stops at the edge of its tile towards the camera, along x (`dir` 1) or
+ * y: the face of the beam and the pier under it, laid over the tile's own picture.
+ */
+export function beamEnd(dir: 0 | 1): BeamOverlay {
+  const tile = tileCanvas(BEAM_ROOM),
+    // the last stretch of the beam again, with its end
+    points = [0.4, 0.5].map((t) => (dir ? { x: t, y: 0 } : { x: 0, y: t })),
+    parts = beamParts(tile.c, points, railNormals(points), MAGLEV_BEAM, 1, [], true);
+  parts.posts();
   parts.lower();
   parts.top();
   parts.kerbs();
-  c.restore();
+  parts.kerbEnds();
+  return overlay(tile.canvas);
+}
+const overlay = (canvas: HTMLCanvasElement): BeamOverlay => ({
+  canvas,
+  resolution: R,
+  anchor: { x: OX / W, y: (OY + BEAM_ROOM) / (H + BEAM_ROOM) },
+});
+/** The beam's centre lines on the tile whose track shows `frame`; none for another line's frame. */
+export function beamLines(frame: string): Vec2[][] {
+  const plain = /^track\/(straight|crossing)_maglev_(?:([a-z]+)_)?(\d)$/.exec(frame);
+  if (plain) {
+    const [, kind, second, rot] = plain,
+      cls2 = second as TrackClass | undefined,
+      paths = tilePaths({ kind: kind as TrackItem['kind'], cls: 'maglev', cls2 }, Number(rot));
+    return paths.flatMap(({ points, cls }) =>
+      cls !== 'maglev' ? [] : cls2 && cls2 !== 'maglev' ? stubs(points, beamGap(cls2)) : [points],
+    );
+  }
+  const member = /^track\/(curve|switch3?)_maglev_(\d)(p|j\d+)?_m(\d+)$/.exec(frame);
+  if (!member) return [];
+  const [, kind, rot, tag, i] = member,
+    form: SwitchForm = !tag ? 'turn' : tag === 'p' ? 'parallel' : `join${Number(tag.slice(1))}`,
+    n = CLASS_N.maglev,
+    own = unitDef(kind as UnitKind, n, Number(rot), form).members[Number(i)];
+  return unitRailPaths(kind as UnitKind, n, Number(rot), form).map((pts) =>
+    pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
+  );
+}
+/** The snow on the guideway of the tile whose track shows `frame`; null where it carries none. */
+export function beamSnow(frame: string): BeamOverlay | null {
+  const lines = beamLines(frame);
+  if (!lines.length) return null;
+  const tile = tileCanvas(BEAM_ROOM);
+  tile.clip((MAGLEV_BEAM.top + MAGLEV_BEAM.kerbUp) * UP);
+  for (const [i, points] of lines.entries())
+    beamParts(
+      tile.c,
+      points,
+      railNormals(points),
+      MAGLEV_BEAM,
+      1,
+      lines.filter((_, j) => j !== i),
+    ).snow();
+  return overlay(tile.canvas);
 }
 
 function draw(
