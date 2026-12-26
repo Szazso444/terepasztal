@@ -371,7 +371,13 @@ export function wornBy(map: LandscapeMap, levels?: Uint8Array) {
     ...(levels && { generatedLevel: levels }),
   } as unknown as GameMap;
   return (x: number, y: number) => {
-    if (climateAtIndex(land, y * land.w + x) !== Biome.Forest) return [];
+    const climate = climateAtIndex(land, y * land.w + x);
+    // moss is worn by nothing, but round a hut it lies in the sun (taiga.ts)
+    if (climate === Biome.Taiga)
+      return (placeAt(land, x, y) ?? []).flatMap((p) =>
+        p.id === 'land_taiga/hut' ? [{ x: p.x, y: p.y, r: 3 }] : [],
+      );
+    if (climate !== Biome.Forest) return [];
     return (placeAt(land, x, y) ?? []).flatMap((p) => {
       const r = WORN.find(([of]) => of.test(p.id))?.[1];
       return r ? [{ x: p.x, y: p.y, r }] : [];

@@ -145,7 +145,8 @@ const BURNS: Readonly<
 const GLOW = 0.95,
   POOL = 0.75;
 /** What has a pool of shade in the grass (land/under.ts) in the place of a shadow of its own. */
-const POOLED = /^land_(plains\/lime|forest\/(oak|beech|birch|maple))/;
+const POOLED =
+  /^land_(plains\/lime|forest\/(oak|beech|birch|maple)|taiga\/(spruce|larch|deadtree|scratched|boulders|slab_|root_plate|birch|bilberry|cloudberry|heather|lichen|hummock|cotton|log_))/;
 const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
 /** What takes more room than its foot: a yard keeps well off it. */
 const BULKY = /^isle\/(hut|shelter|wreck|boat|boat_over|nets)$/;

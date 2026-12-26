@@ -28,6 +28,7 @@
  * `_walk3`: per leg where it stands in the picture (from, to across, and where it begins from the top,
  * as shares of the picture), and each leg swings about that height.
  *
+ * `"cuts"` takes one thing out of a painted pair by an outline (`cutOut`),
  * `"variants"` makes more plants out of a painted one (`variantOf`), `"trodden"` bare earth and paths
  * round a place (`troddenOf`).
  *
@@ -191,7 +192,7 @@ export function variantOf(
   items,
   group,
   id,
-  { of, wide = 1, high = 1, tone = [1, 1, 1], lean = 0, sunk = 0 },
+  { of, wide = 1, high = 1, tone = [1, 1, 1], lean = 0, sunk = 0, uneven = 0, full = 0 },
 ) {
   return ['', '_shade'].flatMap((suffix) => {
     const f = items.find((q) => q.key === `${group}/${of}${suffix}`);
@@ -209,6 +210,11 @@ export function variantOf(
       for (let x = 0; x < png.width; x++) {
         // bent more toward its top; four samples a texel
         const up = Math.max(0, (ay - y) / ay),
+          // boughs longer here and shorter there, each side for itself
+          reach =
+            uneven && !suffix
+              ? 1 + uneven * (noise(x < ax ? 40 : 90, y, 24 * high, id.length * 7) - 0.4) * 2
+              : 1,
           sum = [0, 0, 0, 0];
         for (const [i, j] of [
           [0.25, 0.25],
@@ -217,7 +223,10 @@ export function variantOf(
           [0.75, 0.75],
         ]) {
           const u = Math.floor(
-              (x + i - (suffix ? 0 : shift + lean * up * up * height * high)) / wide,
+              (ax +
+                (x + i - ax) / Math.max(0.4, reach) -
+                (suffix ? 0 : shift + lean * up * up * height * high)) /
+                wide,
             ),
             v = Math.floor((y + j) / high);
           if (u < 0 || v < 0 || u >= width || v >= height) continue;
@@ -225,6 +234,19 @@ export function variantOf(
             a = data[k + 3] / 4;
           for (let c = 0; c < 3; c++) sum[c] += data[k + c] * a;
           sum[3] += a;
+        }
+        // the boughs of its far side, in shade behind the near ones: no comb one sees through
+        if (full && !suffix && sum[3] < 200 && y < ay * 0.72) {
+          const u = Math.floor(
+              ax / wide +
+                (x - shift - lean * up * up * height * high - ax + shift) / (0.78 * wide * reach),
+            ),
+            k = (Math.floor(y / high - 13) * width + u) * 4;
+          if (u >= 0 && u < width && data[k + 3] > 100) {
+            const a = ((255 - sum[3]) * data[k + 3]) / 255;
+            for (let c = 0; c < 3; c++) sum[c] += data[k + c] * full * a;
+            sum[3] += a;
+          }
         }
         if (sum[3] < 1) continue;
         // its foot is in the ground: cut off along a ragged line, moss grown up to it
@@ -459,6 +481,25 @@ export const biomes = (source = 'assets/source') =>
     .filter((d) => d.startsWith('land-') && existsSync(join(source, d, 'pieces.json')))
     .map((d) => d.slice(5));
 
+/** One thing out of a painted pair: what of box `box` of sheet `file` lies inside the outline `points`. */
+function cutOut(dir, group, id, { file, box, points, width, foot, kind }) {
+  const painted = PNG.sync.read(readFileSync(join(dir, file))),
+    [x0, y0, x1, y1] = box,
+    own = new PNG({ width: x1 - x0, height: y1 - y0 });
+  PNG.bitblt(painted, own, x0, y0, x1 - x0, y1 - y0, 0, 0);
+  for (let y = 0; y < own.height; y++)
+    for (let x = 0; x < own.width; x++) {
+      let within = false;
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const [ax, ay] = points[i],
+          [bx, by] = points[j];
+        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) within = !within;
+      }
+      if (!within) own.data[(y * own.width + x) * 4 + 3] = 0;
+    }
+  return finishSheet(own, 1, [{ id, width, foot, kind }], group);
+}
+
 /** Builds one biome's atlas; writes it unless `check` is set. */
 export function run(
   biome,
@@ -469,6 +510,7 @@ export function run(
     {
       sheets,
       legs = {},
+      cuts = {},
       variants = {},
       trodden = {},
       mist = {},
@@ -486,6 +528,7 @@ export function run(
       return finishSheet(own, 1, [{ id, width, foot, kind }], group);
     });
   });
+  for (const [id, of] of Object.entries(cuts)) items.push(...cutOut(dir, group, id, of));
   for (const [id, of] of Object.entries(legs))
     items.push(
       ...stepsOf(

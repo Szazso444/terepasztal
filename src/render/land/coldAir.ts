@@ -32,8 +32,9 @@ const STONE: readonly Choice[] = [
     ['larch_slim', 1, 0.75, 0.95],
   ],
   LARCHES: readonly Choice[] = [
-    ['larch_thin', 0.4, 0.75, 1],
-    ['larch_slim', 0.75, 0.75, 1],
+    ['larch_full', 0.3, 0.75, 1],
+    ['larch_old', 0.52, 0.75, 1],
+    ['larch_slim', 0.78, 0.75, 1],
     ['larch_young', 1, 0.8, 1.1],
   ],
   // the broad trees of milder land do not grow here: what is left is stunted, or dead

@@ -446,17 +446,19 @@ self.onmessage = async (event: MessageEvent) => {
             stony += weight;
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
         }
-        // a bank of stony ground where no rock breaks out is a slope of turf, not gravel on edge
+        // a bank of stony ground where no rock breaks out is a slope of turf, not gravel on edge;
+        // where the land's own winter lies, it lies there too
         if (
           slope > 0 &&
           relief.style.crags &&
           stony > 0 &&
           waterWeight < 1 &&
+          snowy < 1 &&
           (relief.tiles?.[tileIndex] ?? 0) < TURF_TILL
         ) {
           land.turf(source, wx, wy, part);
           const n = surfaceNoise(wx * 2.6, wy * 2.6, 619),
-            k = unit((slope - 0.75 * n) / 0.3) * (1 - waterWeight) * stony * 0.95;
+            k = unit((slope - 0.75 * n) / 0.3) * (1 - waterWeight) * (1 - snowy) * stony * 0.95;
           // it has the blades and the light of any turf
           open = Math.max(open, k);
           for (let c = 0; c < 3; c++) color[c] += (part[c] - color[c]) * k;
@@ -475,12 +477,17 @@ self.onmessage = async (event: MessageEvent) => {
         if (!solid && !paved && (beach > 0.004 || shore.beach(tx, ty, 0.5) > 0.01)) {
           const over = shore.green(tx, ty),
             // the land's green here and a step toward the sun; stone and desert have no such rim
-            land = SOFT.has(blend[0]) ? 1 : 0,
+            soft = SOFT.has(blend[0]) ? 1 : 0,
             bare = shore.beach(tx, ty),
             green = 1 - bare * (1 - over),
             sunward = 1 - shore.beach(tx - RIM_STEP, ty) * (1 - shore.green(tx - RIM_STEP, ty));
           // dry grass between the sand and the ground behind it, whatever that is
-          const verge = shore.isle[tileIndex] || !land ? 0 : vergeAt(shore, wx, wy, tx, ty, bare);
+          const cold = climateAtIndex(map, tileIndex) === Biome.Taiga ? 1 : land.chill(),
+            // a cold country has moss up to its sand
+            verge =
+              shore.isle[tileIndex] || !soft
+                ? 0
+                : vergeAt(shore, wx, wy, tx, ty, bare) * (1 - 0.9 * cold);
           if (over > 0 || verge > 0.01) {
             surfaceColor(source, Material.Grass, wx, wy, wet);
             if (verge > 0.01) layGreen(color, wet, verge * (1 - waterWeight), 1, wx, wy);
@@ -490,7 +497,7 @@ self.onmessage = async (event: MessageEvent) => {
             sand *= 1 - over;
             beach *= 1 - over;
           }
-          if (land || over > 0 || sunward > green) paintRim(color, green, sunward);
+          if (soft || over > 0 || sunward > green) paintRim(color, green, sunward);
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
         // not one carpet (render only: the terrain and biome planes are untouched)
@@ -546,10 +553,13 @@ self.onmessage = async (event: MessageEvent) => {
             torn = open > 0 ? land.breaks() * open : 0,
             // and more of it the higher the ground
             deep = Math.min(1, winter * (1 + (0.07 * z) / relief.style.step)),
-            cover = winterSnow(wx, wy, deep, lie, torn),
+            // it closes toward a cold country, whose own snow is whole
+            closed = lie - 3 * land.chill(),
+            cover = winterSnow(wx, wy, deep, closed, torn),
             own = winterRim;
           // it has a thickness: its far edge throws a shade on the ground
-          if (cover < 0.99) edge = Math.max(0, winterSnow(wx - 0.08, wy, deep, lie, torn) - cover);
+          if (cover < 0.99)
+            edge = Math.max(0, winterSnow(wx - 0.08, wy, deep, closed, torn) - cover);
           winterRim = own;
           fallen =
             cover *
@@ -660,7 +670,10 @@ self.onmessage = async (event: MessageEvent) => {
             Math.max(waterWeight, 0.35 * ice, 0.25 * rubble),
             source,
             fallen,
-            -1,
+            // a cold country's banks of turf are white as the ground above them
+            fallen > 0 && (climateAtIndex(map, tileIndex) === Biome.Taiga || land.chill() > 0.5)
+              ? 1 - 0.2 * (steep ?? 0)
+              : -1,
           );
           // the bank's own shade, the slope's and what falls on it from above are one: together they
           // leave the ground readable

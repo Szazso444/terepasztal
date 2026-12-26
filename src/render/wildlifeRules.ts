@@ -37,7 +37,7 @@ export type Member = Painted | GroundSpecies | 'heron' | 'stork' | 'frog' | 'dra
  */
 export const PAINTED: Readonly<Partial<Record<Member, string | null>>> = {
   elk: 'land_taiga/elk',
-  // two of them to a picture
+  // two of them to a picture, once in a herd: the others stand alone (`ALONE`)
   reindeer: 'land_taiga/reindeer',
   bear: 'land_taiga/bear',
   stag: 'land_forest/stag',
@@ -45,6 +45,11 @@ export const PAINTED: Readonly<Partial<Record<Member, string | null>>> = {
   fawn: null,
   boar: 'land_forest/boars',
   piglet: null,
+};
+
+/** The picture of every one but the first, and how much their sizes differ. */
+export const ALONE: Readonly<Partial<Record<Member, string>>> = {
+  reindeer: 'land_taiga/reindeer_one',
 };
 
 /** The generated ground, in the map's own tiles. */
@@ -162,7 +167,7 @@ export function membersOf(kind: GroupKind, seed: number): Member[] {
     many = (who: Member, n: number) => Array.from({ length: n }, () => who);
   switch (kind) {
     case 'reindeer':
-      return many('reindeer', 2 + roll(1, 2));
+      return many('reindeer', 3 + roll(1, 2));
     case 'elk':
       return many('elk', 1 + roll(1, 2));
     case 'bear':

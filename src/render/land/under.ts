@@ -33,10 +33,10 @@ export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
     winter: { pool: 0x93a2bc, cover: 0.34, blades: 0xb7a676 },
   },
   [Biome.Taiga]: {
-    spring: { pool: 0x34402c, cover: 0.55, blades: 0x7d7a50, bare: 0.4 },
-    summer: { pool: 0x26382e, cover: 0.55, blades: 0x617a52, bare: 0.4 },
-    autumn: { pool: 0x3a3626, cover: 0.52, blades: 0x7c6c42, bare: 0.5 },
-    winter: { pool: 0x7f97bd, cover: 0.45, blades: 0xa8a08c, bare: 0.8 },
+    spring: { pool: 0x303c2c, cover: 0.66, blades: 0x7d7a50, bare: 0.4 },
+    summer: { pool: 0x22332c, cover: 0.68, blades: 0x617a52, bare: 0.4 },
+    autumn: { pool: 0x322f26, cover: 0.68, blades: 0x7c6c42, bare: 0.5 },
+    winter: { pool: 0x7f97bd, cover: 0.62, blades: 0xa8a08c, bare: 0.8 },
   },
   // a wood's shade is cool, and what grows over a foot there is dark
   [Biome.Forest]: {
@@ -73,6 +73,12 @@ const ROOTED: readonly Foot[] = [
   { of: /^land_taiga\/(spruce|larch|scratched|deadtree)/, pool: 1.15, blades: 0.5 },
   { of: /^land_taiga\/(hut|cache)/, pool: 1.25, blades: 0 },
   { of: /^land_taiga\/(boulders|slab_|root_plate)/, pool: 1.2, blades: 0.95, skirt: true },
+  {
+    of: /^land_taiga\/(birch|bilberry|cloudberry|heather|lichen|hummock|cotton|log_)/,
+    pool: 1.2,
+    blades: 0,
+    skirt: true,
+  },
   // of the wood
   { of: /^land_forest\/(oak_|beech_)/, pool: 1.12, blades: 0.52 },
   { of: /^land_forest\/(birch_|maple_)/, pool: 1.15, blades: 0.44 },

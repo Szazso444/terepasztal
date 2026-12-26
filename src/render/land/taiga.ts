@@ -387,9 +387,9 @@ const MOSS: Ramp = [
     [114, 128, 94],
   ],
   MAT_LIT: Ramp = [
-    [74, 90, 64],
-    [104, 118, 82],
-    [138, 146, 102],
+    [82, 98, 64],
+    [118, 132, 86],
+    [156, 162, 108],
   ],
   MAT_DIM: Ramp = [
     [46, 65, 58],
@@ -449,9 +449,9 @@ const MOSS: Ramp = [
     [186, 60, 50],
   ],
   NEEDLES: Ramp = [
-    [44, 32, 26],
-    [108, 78, 50],
-    [170, 130, 84],
+    [38, 34, 30],
+    [92, 78, 58],
+    [148, 128, 94],
   ],
   DUFF: Ramp = [
     [34, 40, 34],
@@ -525,13 +525,17 @@ const POOL = 2.7;
 const pool = (s: Point, more = 0) => {
   const cx = Math.floor(s.wx / POOL),
     cy = Math.floor(s.wy / POOL),
-    r = 0.4 + 0.52 * hash2(cx, cy, 2917) + more,
+    r = 0.32 + 0.5 * hash2(cx, cy, 2917) + more,
     dx = s.wx / POOL - cx - 0.38 - 0.24 * hash2(cx, cy, 2919),
     dy = s.wy / POOL - cy - 0.38 - 0.24 * hash2(cx, cy, 2921),
     // longer along the screen than up it
     away = Math.hypot((dx - dy) * 0.6, (dx + dy) * 0.95) * POOL;
   return Math.min(
-    (r - away + (surfaceNoise(s.wx / 0.6, s.wy / 0.6, 2923) - 0.5) * 0.9) * 2.4,
+    (r -
+      away +
+      (surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2923) - 0.5) * 1.3 +
+      (surfaceNoise(s.wx / 0.28, s.wy / 0.28, 2925) - 0.5) * 0.4) *
+      2.4,
     (hollow(s) - 0.12) * 4,
     (s.calm - 0.7) * 5,
     // none where the river's own water is near
@@ -562,9 +566,15 @@ const berried = (s: Spot, more: number) =>
   s.grass * 0.4 -
   0.36 +
   more;
-/** The broad light: 1 where a wide stretch lies to the sun, -1 where it lies away, over 8 to 25 tiles. */
+/**
+ * The broad light: 1 where a wide stretch lies to the sun, -1 where it lies away, over 8 to 25 tiles.
+ * People built where the sun comes: it is light round a hut.
+ */
 const sunny = (s: Spot) =>
-  Math.max(-1, Math.min(1, s.mid * 0.85 + s.big * 0.45 + s.small * 0.12 - s.wood * 0.3));
+  Math.max(
+    -1,
+    Math.min(1, s.mid * 0.85 + s.big * 0.45 + s.small * 0.12 - s.wood * 0.3 + s.trod * 1.6),
+  );
 /** 0 in and at a pool, 1 well off it: what has no root there. */
 const ashore = (s: Spot) => inside(-pool(s, 0.35) * 2);
 /** Large mounds stand close in the heart of a mass that `grown` tells of, and none at its rim. */
@@ -630,7 +640,13 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       finds: [
         { shape: 'moss mound', share: heart(0.56, mossy), ramp: own, size: [0.4, 1.15] },
         { shape: 'moss mound', share: heart(0.2, mossy), ramp: other, size: [0.4, 1] },
-        { shape: 'granite', share: (s) => 0.012 + 0.07 * s.slope, ramp: STONES, size: [0.45, 1] },
+        {
+          shape: 'granite',
+          front: 8,
+          share: (s) => 0.012 + 0.07 * s.slope,
+          ramp: STONES,
+          size: [0.45, 1],
+        },
         {
           shape: 'mat',
           share: (s) => 0.55 * inside(0.75 - mossy(s)),
@@ -640,6 +656,13 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         { shape: 'leaf pad', share: 0.05, ramp: autumn ? RED : LEAF, size: [0.9, 1.5], gather: 4 },
       ],
     });
+  /** the moss of a stretch in the sun */
+  const lit = moss(
+    autumn ? [118, 100, 60] : spring ? [116, 110, 68] : [126, 134, 86],
+    SUNNY,
+    MOSS,
+    autumn ? MAT_RUST : MAT_LIT,
+  );
   return [
     moss(
       autumn ? [92, 82, 54] : spring ? [94, 94, 64] : [80, 97, 75],
@@ -649,17 +672,16 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     ),
     // wide stretches that lie to the sun, and others that lie away from it
     {
-      ...moss(
-        autumn ? [118, 100, 60] : spring ? [116, 110, 68] : [108, 118, 82],
-        SUNNY,
-        MOSS,
-        autumn ? MAT_RUST : MAT_LIT,
-      ),
+      ...lit,
       rim: 0,
       lies: (s) => sunny(s) * 1.1 - 0.42,
+      finds: [
+        { shape: 'moss mound', share: 0.13, ramp: SUNNY, size: [0.4, 1.1], gather: 1.9 },
+        ...lit.finds!,
+      ],
     },
     {
-      ...moss(autumn ? [68, 66, 50] : [59, 79, 68], DEEP, MOSS, MAT_DIM),
+      ...moss(autumn ? [68, 66, 50] : [54, 75, 68], DEEP, MOSS, MAT_DIM),
       rim: 0,
       lies: (s) => -sunny(s) * 1.1 - 0.42,
     },
@@ -678,7 +700,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         litter,
       ],
       finds: [
-        { shape: 'granite', share: 0.13, ramp: STONES, size: [0.7, 1.25], gather: 2 },
+        { shape: 'granite', front: 8, share: 0.13, ramp: STONES, size: [0.7, 1.25], gather: 2 },
         { shape: 'lichen mound', share: heart(0.4, lichened), ramp: LICHEN, size: [0.35, 1] },
         { shape: 'mat', share: 0.3, ramp: MAT, size: [0.7, 1.1], gather: 3 },
         { shape: 'leaf mound', share: 0.07, ramp: red, size: [0.4, 0.7], gather: 2.6 },
@@ -714,7 +736,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
               size: [0.4, 1.05],
             },
             { shape: 'leaf mound', share: heart(0.34, berries), ramp: WINE, size: [0.4, 1] },
-            { shape: 'granite', share: 0.05, ramp: STONES, size: [0.6, 1.1], gather: 2 },
+            { shape: 'granite', front: 8, share: 0.05, ramp: STONES, size: [0.6, 1.1], gather: 2 },
           ],
         },
     {
@@ -753,7 +775,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       tone: [54, 74, 78],
       grain: 0.4,
       rim: 0,
-      fray: 0.25,
+      fray: 0.8,
       lies: (s) => pool(s, swell),
       body: [
         {
@@ -774,7 +796,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // the needles under the spruces
       surface: Material.Forest,
-      tone: [82, 68, 48],
+      tone: [70, 66, 54],
       grain: 0.7,
       rim: 0,
       lies: (s) => s.wood * 2.6 + s.small * 0.5 - 0.95,
@@ -807,7 +829,7 @@ const WHITE: readonly Layer[] = [
       { shape: 'stalks', share: 0.022, ramp: STRAW, size: [0.6, 0.9], gather: 1.8 },
     ],
     finds: [
-      { shape: 'granite', share: (s) => 0.09 * s.slope, ramp: STONES, size: [0.5, 0.9] },
+      { shape: 'granite', front: 8, share: (s) => 0.09 * s.slope, ramp: STONES, size: [0.5, 0.9] },
       {
         shape: 'snowdrift',
         share: (s) => 0.42 * inside(0.7 + s.small * 0.8),
@@ -871,7 +893,7 @@ const WHITE: readonly Layer[] = [
       { shape: 'thin snow', share: 0.12, ramp: SNOW, size: [0.6, 1], cover: 0.8 },
     ],
     finds: [
-      { shape: 'granite', share: 0.16, ramp: STONES, size: [0.7, 1.1], gather: 2.4 },
+      { shape: 'granite', front: 8, share: 0.16, ramp: STONES, size: [0.7, 1.1], gather: 2.4 },
       { shape: 'lichen mound', share: heart(0.3, blown), ramp: LICHEN, size: [0.4, 0.8] },
     ],
   },

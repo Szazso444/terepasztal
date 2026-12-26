@@ -392,7 +392,7 @@ export const plains: LandBook = (season) => {
         body: [
           { shape: 'sward', share: 0.4, ramp: COOL, size: [0.8, 1.2] },
           { shape: 'sward', share: 0.16, ramp: MEADOW, size: [0.8, 1.1], gather: 1.2, cover: 0.8 },
-          { shape: 'moss', share: 0.12, ramp: PAD, size: [0.5, 0.8], gather: 1.8 },
+          { shape: 'moss pad', share: 0.12, ramp: PAD, size: [0.5, 0.8], gather: 1.8 },
         ],
         finds: [{ shape: 'tuft', share: 0.2, ramp: COOL, size: [0.8, 1.1], gather: 2 }],
       },
@@ -405,12 +405,12 @@ export const plains: LandBook = (season) => {
         rim: 0.5,
         lies: (s) => nearCold(s, 4.2, 2, wander(s, 12.7) * 2),
         body: [
-          { shape: 'moss', share: 0.34, ramp: PAD, size: [0.6, 1] },
-          { shape: 'leaves', share: 0.34, ramp: autumn ? HEATH_RED : HEATH, size: [0.6, 0.95] },
+          { shape: 'moss pad', share: 0.3, ramp: PAD, size: [0.6, 1.2] },
+          { shape: 'leaf pad', share: 0.26, ramp: autumn ? HEATH_RED : HEATH, size: [0.6, 0.95] },
           { shape: 'sward', share: 0.14, ramp: COOL, size: [0.7, 1] },
         ],
         finds: [
-          { shape: 'moss', share: 0.2, ramp: PAD, size: [1, 1.5], gather: 1.6 },
+          { shape: 'moss mound', share: 0.24, ramp: PAD, size: [0.4, 1], gather: 1.6 },
           { shape: 'blossom', share: 0.05, ramp: HEATHER, size: [0.8, 1.1], gather: 2.2 },
         ],
       },

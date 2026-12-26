@@ -9,9 +9,10 @@ const SPRUCE = own('spruce_tall'),
   YOUNG = own('spruce_young'),
   OLD = own('spruce_old'),
   BENT = own('spruce_bent'),
-  LARCH = own('larch_thin'),
+  LARCH = own('larch_full'),
   LARCH_SLIM = own('larch_slim'),
   LARCH_YOUNG = own('larch_young'),
+  LARCH_OLD = own('larch_old'),
   RED = own('bilberry_red'),
   LICHEN = own('lichen'),
   DEAD = own('deadtree');
@@ -60,7 +61,7 @@ export const TAIGA_PLACES: PlaceBook = {
       weight: 1.6,
       fits: (s) => s.form > -0.3,
       pieces: [
-        { id: LARCH, x: 0, y: 0, scale: 1.2 },
+        { id: LARCH_OLD, x: 0, y: 0, scale: 1.05 },
         { id: own('birch_dwarf'), x: -0.5, y: 0.2, scale: 1.1 },
         { id: own('birch_dwarf'), x: 0.42, y: 0.35 },
         { id: own('birch_dwarf'), x: 0.6, y: -0.35, scale: 0.85, odds: 0.6 },
@@ -201,7 +202,7 @@ export const TAIGA_PLACES: PlaceBook = {
   drifts: [
     // groves: dark spruces close together, a larch among them, thinning out at the rim
     {
-      of: [SLIM, OLD, SPRUCE, YOUNG, SPRUCES, BENT, YOUNG, SLIM, OLD, LARCH, YOUNG, LARCH_SLIM],
+      of: [SLIM, OLD, SPRUCE, YOUNG, SPRUCES, BENT, YOUNG, SLIM, OLD, LARCH, YOUNG, LARCH_OLD],
       mixed: true,
       across: 7,
       land: 0.2,
@@ -215,7 +216,7 @@ export const TAIGA_PLACES: PlaceBook = {
       mixed: true,
       across: 6,
       land: 0.12,
-      thick: 3,
+      thick: 1.6,
       where: (s) =>
         s.mid * 0.9 + s.small * 0.5 - s.big * 0.5 - Math.abs(s.form - 0.1) * 0.7 > 0.3 ? 0.8 : 0,
       size: [0.45, 1.25],
@@ -224,7 +225,7 @@ export const TAIGA_PLACES: PlaceBook = {
       of: [LICHEN],
       across: 5,
       land: 0.08,
-      thick: 2,
+      thick: 1.4,
       where: (s) => s.form * 1.8,
       size: [0.5, 1.1],
     },

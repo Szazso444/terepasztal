@@ -74,6 +74,8 @@ export interface StrokeUse {
   ramp: Ramp;
   /** its size against the shape's; two numbers: from, to */
   size?: number | readonly [number, number];
+  /** how far (world px) before its foot it counts as standing: what grows this near does not cover it */
+  front?: number;
   /** how much of it covers; 1 when left out */
   cover?: number;
   /** tiles across one gathering of them, with quiet ground between; evenly spread when left out */
@@ -158,7 +160,7 @@ export function swells(wx: number, wy: number) {
 const NODES = 6,
   MARGIN = 1.5;
 /** Tiles out that a cold country dulls the ground beside it. */
-const CHILL = 6;
+const CHILL = 8;
 /** The light of the heath, how much of what is brighter stays, and the hue of what has sunk. */
 const HEATH_LUMA = 84,
   STAYS = 0.3,
@@ -290,6 +292,9 @@ export class LandPainter {
   /** per lattice point, how far the colours have sunk (`Land.sinks`), and whether any have */
   private sunk = new Float32Array(0);
   private sinking = false;
+  /** per lattice point, how near a cold country is, and whether one is */
+  private frost = new Float32Array(0);
+  private frosty = false;
   private readonly laid = new Map<number, Laid>();
   /**
    * Where two countries meet: how strong each one's claim to a lattice point is, by material. The
@@ -361,6 +366,7 @@ export class LandPainter {
       this.light = new Float32Array(n);
       this.owner = new Uint8Array(n);
       this.sunk = new Float32Array(n);
+      this.frost = new Float32Array(n);
       this.spots = Array.from({ length: n }, () => ({
         ...{ seed: 0, wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
         ...{ trod: 0, crown: 0, shed: 0, high: 0, glade: 0 },
@@ -368,7 +374,7 @@ export class LandPainter {
       }));
     }
     // the kinds of land by tile, wide enough for the borders' wander and the look around
-    const pad = AROUND + 5,
+    const pad = Math.max(AROUND + 5, CHILL + 2),
       tx0 = Math.floor(this.i0 / NODES) - ox - pad,
       ty0 = Math.floor(this.j0 / NODES) - oy - pad,
       tw = Math.ceil(cols / NODES) + 2 * pad + 1,
@@ -483,13 +489,15 @@ export class LandPainter {
     const chill =
       frost.includes(1) && frost.includes(0) ? around(frost, tw, th, 2, CHILL)[1] : null;
     this.sinking = false;
-    for (let j = 0, k = 0; j < rows; j++)
-      for (let i = 0; i < cols; i++, k++) {
-        const sinks = chill ? (this.lands.get(this.owner[k])?.sinks ?? 0) : 0,
-          near = sinks ? read(chill!, (this.i0 + i) / NODES - ox, (this.j0 + j) / NODES - oy) : 0;
-        this.sunk[k] = near > 0 ? sinks * Math.min(1, Math.sqrt(near * 3.6)) : 0;
-        this.sinking ||= near > 0;
-      }
+    this.frosty = !!chill;
+    if (chill)
+      for (let j = 0, k = 0; j < rows; j++)
+        for (let i = 0; i < cols; i++, k++) {
+          const near = read(chill, (this.i0 + i) / NODES - ox, (this.j0 + j) / NODES - oy);
+          this.frost[k] = Math.min(1, Math.sqrt(near * 4.5));
+          this.sunk[k] = (this.lands.get(this.owner[k])?.sinks ?? 0) * this.frost[k];
+          this.sinking ||= this.sunk[k] > 0;
+        }
     // lit from the left and a little from above: a slope that climbs to the right faces the light
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
@@ -760,13 +768,24 @@ export class LandPainter {
     if (sunk > 0) {
       const grey = 0.36 * color[0] + 0.56 * color[1] + 0.08 * color[2];
       if (grey > HEATH_LUMA) {
+        // a grey stone keeps its light
+        const high = Math.max(color[0], color[1], color[2]),
+          hued = Math.min(
+            1,
+            Math.max(0, (2.6 * (high - Math.min(color[0], color[1], color[2]))) / high - 0.35),
+          );
         const to = HEATH_LUMA + (grey - HEATH_LUMA) * STAYS;
         // most of its own hue is kept
         for (let c = 0; c < 3; c++)
-          color[c] += ((0.5 * color[c] * to) / grey + 0.5 * to * SUNK[c] - color[c]) * sunk;
+          color[c] += ((0.5 * color[c] * to) / grey + 0.5 * to * SUNK[c] - color[c]) * sunk * hued;
       }
     }
     return t;
+  }
+
+  /** How near a cold country is, 0 to 1, from the ground of any other. */
+  chill() {
+    return this.frosty ? this.read(this.frost) : 0;
   }
 
   /** How a broad light breaks up over the ground last coloured, -0.5 to 0.5. */
@@ -882,7 +901,7 @@ export class LandPainter {
           }
         }
     }
-    list.sort((a, b) => a.Y - b.Y || a.X - b.X);
+    list.sort((a, b) => a.Y + (a.use.front ?? 0) - b.Y - (b.use.front ?? 0) || a.X - b.X);
     for (const s of list) {
       const { i, j, seed, use } = s,
         span = use.size ?? 1,

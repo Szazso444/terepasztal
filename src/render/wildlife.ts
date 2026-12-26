@@ -11,6 +11,7 @@ import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdF
 import {
   FRIGHT_RADIUS,
   HOME_CELL,
+  ALONE,
   PAINTED,
   WALK_SLOPE,
   apart,
@@ -739,8 +740,16 @@ export class Wildlife {
       a.s.visible = false;
       return;
     }
-    if (painted) this.showPainted(g, a, painted);
-    else if (wings) {
+    if (painted) {
+      const alone = ALONE[a.who],
+        other = !!alone && a !== g.animals[0] && this.atlas.has(alone);
+      this.showPainted(g, a, other ? alone : painted);
+      // young and old
+      if (other) {
+        const k = 0.8 + 0.28 * hash2(Math.round(a.hx * 64), Math.round(a.hy * 64), 5);
+        a.s.scale.set(Math.sign(a.s.scale.x) * k, k);
+      }
+    } else if (wings) {
       let dx = a.tx - a.x,
         dy = a.ty - a.y;
       if (a.hop >= 0) {
