@@ -107,6 +107,35 @@ describe('the landscape and its ground detail', () => {
     expect(landscape.ready).toBe(true);
   });
 
+  it('asks for no copy where the browser cannot pack one, and paints again instead', () => {
+    vi.stubGlobal('CompressionStream', undefined);
+    const { landscape, worker, frame } = setup();
+    landscape.focus(HERE, 1);
+    for (let i = 0; i < 4; i++) worker.paint();
+    frame();
+    for (const job of worker.sent.filter((m) => typeof m.id === 'string'))
+      expect(job.keep).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('holds both pictures of each chunk through a season’s fade, then the new one', () => {
+    const { landscape, worker, frame } = setup();
+    landscape.focus(HERE, 1);
+    for (let i = 0; i < 4; i++) worker.paint();
+    frame();
+    const one = landscape.detail.held;
+    landscape.setTint(0xd8c8a0, 0.5);
+    frame();
+    for (let i = 0; i < 4; i++) {
+      worker.paint();
+      frame();
+    }
+    expect(landscape.detail.held).toBe(2 * one);
+    // the fade runs out, and the old pictures with it
+    for (let f = 0; f < 4; f++) frame(1000);
+    expect(landscape.detail.held).toBe(one);
+  });
+
   it('asks for copies of base pictures only, and forgets all with the context or itself', () => {
     const { landscape, worker, frame, gpu } = setup();
     landscape.focus(HERE, 2);

@@ -536,6 +536,44 @@ describe('ground detail', () => {
     expect(w.detail.held).toBe(onCard(w));
   });
 
+  it('paints again what could not be unpacked, and keeps the slot free for the rest', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const card = fakeCard();
+    let asked = 0;
+    const detail = new GroundDetail(
+      () => source(0) as unknown as TextureSource,
+      {
+        unpack: () => {
+          asked++;
+          return Promise.reject(new Error('the copy is gone'));
+        },
+        destroy() {},
+      },
+      BUDGET,
+      () => 0,
+    );
+    detail.attach({ type: 1, texture: { initSource() {} }, ground: card.card });
+    detail.step(viewAt(90000, 90000, 0.1), 0.1, 0);
+    const places = pictures(160);
+    places.forEach((p, i) => {
+      const texture = { source: source(i), destroyed: false };
+      card.card.upload(texture.source as unknown as TextureSource);
+      detail.track(`${i}`, texture as unknown as Texture, p.left, p.top, {} as Blob);
+    });
+    let time = 0;
+    detail.step(viewAt(90000, 90000, 1), 1, (time += 16));
+    for (let frame = 0; frame < 100; frame++) {
+      detail.step(viewAt(0, 2500, 1), 1, (time += 16));
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    // each copy asked for once, more than fit the slots, and each now wants a paint
+    expect(asked).toBeGreaterThan(12);
+    const view = viewAt(0, 2500, 1);
+    for (const [i, p] of places.entries())
+      if (overlaps(p, view)) expect([...detail.repaints.values()]).toContain(`${i}`);
+  });
+
   it('releases everything with its pictures and itself', async () => {
     const w = world(160);
     w.detail.step(viewAt(0, 2500, 1), 1, 0);
