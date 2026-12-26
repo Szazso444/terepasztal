@@ -148,15 +148,17 @@ export class Verdure {
         });
       }
     }
-    for (let q = 0; q < 4; q++) {
-      if (own(q) > (thick - 0.3) * (near ? 1.9 : 2.6)) continue;
-      const t = (q + own(4 + q)) / 4 - 0.5,
+    // the line of a far crest is the straightest thing in the land: more of them stand along it
+    const tufts = near ? 4 : 9;
+    for (let q = 0; q < tufts; q++) {
+      if (own(q * 20) > (thick - 0.3) * (near ? 1.9 : 2.6)) continue;
+      const t = (q + own(4 + q * 20)) / tufts - 0.5,
         // of a near bank most stand at the foot, of a far one all on the crest
-        up = near && own(8 + q) < 0.4,
-        o = near ? (up ? -0.2 + 0.3 * own(12 + q) : 0.24 + 0.12 * own(12 + q)) : 0.3,
+        up = near && own(8 + q * 20) < 0.4,
+        o = near ? (up ? -0.2 + 0.3 * own(12 + q * 20) : 0.24 + 0.12 * own(12 + q * 20)) : 0.3,
         p = at(t, o),
         [X, Y] = this.on(p, near ? (up ? lo + (hi - lo) * (0.32 - o) * 1.5 : lo) : hi),
-        high = (near && !up ? 5 : near ? 3.4 : 4.4) + 3.5 * own(16 + q);
+        high = (near && !up ? 5 : near ? 3.4 : 4.4) + 3.5 * own(16 + q * 20);
       this.items.push({
         depth: p[0] + p[1] + 0.1,
         order: 4,
