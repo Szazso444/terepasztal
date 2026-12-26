@@ -92,7 +92,7 @@ const SHARE: Readonly<Record<Drawn, number>> = {
 const WISP_CELL = 6;
 const DRAWN = ['mist', 'rings', 'flies', 'wisps', 'glints'] as const;
 /** A ring's picture against its size on the water at its widest, 10 px either side. */
-const RING = 20 / 128;
+const RING = 20 / 56;
 /** Seconds between two looks at what is in view. */
 const LOOK = 0.6;
 /** A wisp's colours: its heart, its halo and the light it throws on the water. */
@@ -119,9 +119,8 @@ const soft: Partial<Record<Soft, Texture>> = {};
 function softPicture(kind: Soft) {
   if (soft[kind]) return soft[kind];
   if (typeof document === 'undefined') return Texture.EMPTY;
-  const w =
-      kind === 'bank' || kind === 'ring' ? 128 : kind === 'streak' ? 24 : kind === 'dash' ? 44 : 64,
-    h = kind === 'streak' || kind === 'ring' ? 64 : kind === 'dash' ? 12 : 32,
+  const w = { bank: 128, ring: 56, streak: 24, dash: 44, light: 64 }[kind],
+    h = { bank: 32, ring: 28, streak: 64, dash: 12, light: 32 }[kind],
     canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -157,7 +156,7 @@ function softPicture(kind: Soft) {
       if (kind === 'ring') {
         // thinner at its sides, as a ring looks that lies flat
         const d = Math.hypot((x + 0.5) / w - 0.5, (y + 0.5) / h - 0.5) * 2;
-        a = ease(1 - Math.abs(d - 0.9) / 0.09) * (0.6 + 0.4 * Math.abs((y + 0.5) / h - 0.5) * 2);
+        a = ease(1 - Math.abs(d - 0.88) / 0.1) * (0.6 + 0.4 * Math.abs((y + 0.5) / h - 0.5) * 2);
       }
       if (kind === 'dash') {
         // three flat streaks of sky
@@ -408,7 +407,7 @@ export class MarshAir {
         p.visible = s.key >= 0 && calls > 0 && f > 0 && f < 1;
         if (!p.visible) return;
         p.position.set(s.x, s.y);
-        p.scale.set((0.12 + 0.95 * f) * RING);
+        p.scale.set((0.34 + 0.73 * f) * RING);
         p.alpha = 0.75 * calls * (1 - f) ** 1.4 * (1 - 0.6 * night);
       });
     }

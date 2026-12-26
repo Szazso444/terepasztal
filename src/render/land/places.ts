@@ -589,6 +589,50 @@ function cliffPlants(map: GameMap, x: number, y: number): IslePiece[] {
   return out;
 }
 
+/** Sparse sedge where the marsh ends on sand by tile (x, y), smaller the farther out on it. */
+function strandAt(map: GameMap, x: number, y: number): IslePiece[] {
+  const out: IslePiece[] = [],
+    wx = x + map.originX,
+    wy = y + map.originY;
+  if (map.terrain[y * map.w + x] !== Terrain.Grass || !marshNear(map, x, y)) return out;
+  [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ].forEach(([dx, dy], side) => {
+    if (!inside(map, x + dx, y + dy)) return;
+    if (map.terrain[(y + dy) * map.w + x + dx] !== Terrain.Sand) return;
+    const roll = (k: number) => hash2(wx * 5 + k, wy * 5 - k, map.seed + 3097 + side);
+    for (let k = 0; k < 4; k++) {
+      if (roll(k) < 0.3) continue;
+      const off = 0.2 + 0.4 * roll(4 + k),
+        along = (k - 1.5) * 0.25 + (roll(8 + k) - 0.5) * 0.2;
+      out.push({
+        id: STRAND[Math.floor(roll(12 + k) * STRAND.length)],
+        x: x + dx * off + (dx ? 0 : along),
+        y: y + dy * off + (dy ? 0 : along),
+        foam: false,
+        scale: (0.95 - 0.8 * (off - 0.2)) * (0.75 + 0.4 * roll(16 + k)),
+        ...(roll(20 + k) < 0.5 && { flip: true }),
+      });
+    }
+  });
+  return out;
+}
+/** Whether the marsh's ground may reach tile (x, y): some of it lies beside it. */
+function marshNear(map: GameMap, x: number, y: number) {
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++)
+      if (
+        inside(map, x + dx, y + dy) &&
+        climateAtIndex(map, (y + dy) * map.w + x + dx) === Biome.Swamp
+      )
+        return true;
+  return false;
+}
+const STRAND = ['sedge_small', 'sedge', 'sedge_small', 'cattail'].map((id) => `land_swamp/${id}`);
+
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   return setOn(map, x, y, ctx).map(twinned);
@@ -610,6 +654,7 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       const stone = stoneOf(map, x, y, p);
       if (stone) green.push({ ...stone, x: x + p.ox, y: y + p.oy, foam: false });
     }
+  green.push(...strandAt(map, x, y));
   if (!book) return green;
   const i = y * map.w + x,
     level = levelAt(map, x, y),

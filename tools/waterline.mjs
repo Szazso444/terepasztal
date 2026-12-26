@@ -1,7 +1,8 @@
 /**
  * What stands in the marsh's water (tools/land-sprites.mjs): its foot sunk to the waterline, with
  * what the water shows of it as a picture of its own, `<id>_wet`, that lies on the ground under it:
- * a dark contact, a broken reflection and a ripple or two. And clumps cut out of a painted belt of
+ * a dark contact and a broken reflection. The ripple round it is one picture for all (`ripple`), as it
+ * lies only where water is on every side. And clumps cut out of a painted belt of
  * reeds, so that a stand of them is no row of one picture.
  */
 import { PNG } from 'pngjs';
@@ -57,6 +58,28 @@ export function sunk(f, [rx, ry]) {
   ];
 }
 
+/** Two rings on still water round a foot, `half` texels to a side, fainter behind and thinner at their ends. */
+export function ripple(key, half) {
+  const width = 2 * half,
+    height = half + 4,
+    png = new PNG({ width, height });
+  png.data.fill(0);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const dx = (x + 0.5 - half) / half,
+        dy = (y + 0.5 - height / 2) / (height / 2),
+        d = Math.hypot(dx, dy);
+      let a = 0;
+      for (const [at, strong] of [
+        [0.72, 0.4],
+        [0.95, 0.2],
+      ])
+        a += strong * unit(1 - Math.abs(d - at) / 0.045) * (0.45 + 0.55 * unit(dy + 0.5));
+      if (a > 0.07) png.data.set([...RIPPLE, Math.round(255 * a)], (y * width + x) * 4);
+    }
+  return { key, png: capPng(png).png, ax: half, ay: height / 2 };
+}
+
 /** How far down the water shows it, texels. */
 const SHOWS = 58;
 function wetOf(f, rx, ry) {
@@ -105,17 +128,6 @@ function wetOf(f, rx, ry) {
               0.8 * there * whole * (1 - far),
             );
         }
-      }
-      // ripples round it, broken, before it more than behind
-      for (const [ring, strong] of [
-        [1.3, 0.42],
-        [1.62, 0.2],
-      ]) {
-        const wide = Math.hypot((x - ax) / (rx * ring), (y - ay) / (Math.max(7, ry * 1.5) * ring)),
-          thick = 1.3 / (rx * ring) + 0.9 / Math.max(7, ry * 1.5) / ring / 2,
-          a = Math.atan2(y - ay, x - ax);
-        if (Math.abs(wide - 1) < thick && wave(a * 3.2 + ring * 9, 17) > (y > ay ? 0.4 : 0.62))
-          lay(k, RIPPLE, strong);
       }
     }
   // only what is drawn is kept: the card fills every clear texel too

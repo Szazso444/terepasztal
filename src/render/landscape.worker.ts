@@ -496,7 +496,10 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // The green of an island comes over its sand, and any green ground ends on the sand in a rim.
         const shore = shoreOf(map);
+        const near = open > 0 ? land.marsh() : 0;
         if (!solid && !paved && (beach > 0.004 || shore.beach(tx, ty, 0.5) > 0.01)) {
+          // near a marsh its own ground runs down to the sand, whatever land the tile between them is
+          const boggy = blend[0] === Material.Swamp || near > 0.05;
           const over = shore.green(tx, ty),
             // the land's green here and a step toward the sun; stone and desert have no such rim
             land = SOFT.has(blend[0]) ? 1 : 0,
@@ -504,7 +507,8 @@ self.onmessage = async (event: MessageEvent) => {
             green = 1 - bare * (1 - over),
             sunward = 1 - shore.beach(tx - RIM_STEP, ty) * (1 - shore.green(tx - RIM_STEP, ty));
           // dry grass between the sand and the ground behind it, whatever that is
-          const verge = shore.isle[tileIndex] || !land ? 0 : vergeAt(shore, wx, wy, tx, ty, bare);
+          const verge =
+            shore.isle[tileIndex] || !land || boggy ? 0 : vergeAt(shore, wx, wy, tx, ty, bare);
           if (over > 0 || verge > 0.01) {
             surfaceColor(source, Material.Grass, wx, wy, wet);
             if (verge > 0.01) layGreen(color, wet, verge * (1 - waterWeight), 1, wx, wy);
@@ -515,8 +519,17 @@ self.onmessage = async (event: MessageEvent) => {
             beach *= 1 - over;
           }
           // the marsh's own tussocks end in blades there: a rim under them is a stain on the sand
-          if ((land || over > 0 || sunward > green) && blend[0] !== Material.Swamp)
-            paintRim(color, green, sunward);
+          if (boggy) {
+            // the sand is wet and dark where it begins, drier in a broken line farther out
+            const damp =
+              0.3 *
+              unit(1 - Math.abs(bare - 0.55) * 2.2) *
+              unit(0.4 + (surfaceNoise(wx * 5, wy * 5, 1649) - 0.4) * 3) *
+              (1 - waterWeight);
+            color[0] *= 1 - damp;
+            color[1] *= 1 - damp * 0.96;
+            color[2] *= 1 - damp * 0.8;
+          } else if (land || over > 0 || sunward > green) paintRim(color, green, sunward);
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
         // not one carpet (render only: the terrain and biome planes are untouched)
@@ -629,7 +642,9 @@ self.onmessage = async (event: MessageEvent) => {
           // the shade at the foot of the rock
           if (veg > 0) {
             const own = verdure.matter(py * width + px);
-            for (let c = 0; c < 3; c++) color[c] = own ? own[c] : color[c] * veg;
+            // under the marsh's own snow it does not show
+            for (let c = 0; c < 3; c++)
+              color[c] += ((own ? own[c] : color[c] * veg) - color[c]) * (1 - snowy);
           }
         }
         let rock = 0;

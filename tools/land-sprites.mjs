@@ -30,7 +30,7 @@
  * lower right, by so much; `[strength, height]` for a crown that ends at that share of the picture.
  *
  * `"sunk": { "alder": [0.3, 0.04] }` sinks a foot, half so wide and deep (shares of the picture's width), to
- * the waterline and adds `<id>_wet`; `"clumps"` cuts a clump out of a painted belt (waterline.mjs).
+ * the waterline and adds `<id>_wet`, and one `ripple` for them all; `"clumps"` cuts a clump out of a painted belt (waterline.mjs).
  *
  * `"mirrored": ["walk_x"]` adds `<id>_wet` to what stands over the water on posts: its shade and reflection.
  *
@@ -50,7 +50,7 @@ import { packFrames } from './illustrated-sprites.mjs';
 import { cell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
-import { clumpOf, mirroredOf, sunk } from './waterline.mjs';
+import { clumpOf, mirroredOf, ripple, sunk } from './waterline.mjs';
 
 const KINDS = ['small', 'tall', 'trunk', 'tree', 'part'];
 
@@ -312,6 +312,7 @@ export function run(
     const i = whole.findIndex((f) => f.key === `${group}/${id}`);
     whole.splice(i, 1, ...sunk(whole[i], foot));
   }
+  if (Object.keys(feet).length) whole.push(ripple(`${group}/ripple`, 80));
   for (const id of mirrored) whole.push(mirroredOf(whole.find((f) => f.key === `${group}/${id}`)));
   for (const [id, of] of Object.entries(legs))
     whole.push(

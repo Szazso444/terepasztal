@@ -78,6 +78,18 @@ export function marshDepth(map: GameMap, x: number, y: number) {
 }
 /** Whether map point (x, y) lies in it. */
 export const wetAt = (map: GameMap, x: number, y: number) => marshDepth(map, x, y) > 0.04;
+/** Whether there is water on every side of map point (x, y) too, `r` tiles out: what lies on it has room. */
+export function wetRound(map: GameMap, x: number, y: number, r: number) {
+  if (!wetAt(map, x, y)) return false;
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4;
+    if (!wetAt(map, x + Math.cos(a) * r, y + Math.sin(a) * r)) return false;
+  }
+  return true;
+}
+
+/** Whether what has its foot at map point (x, y) stands in it, and not on a bank beside it. */
+export const wetFooted = (map: GameMap, x: number, y: number) => wetRound(map, x, y, 0.12);
 
 const at = (id: string) => `land_swamp/${id}`;
 const TALL = /^land_swamp\/(hut|alder|cypress|nest)/;

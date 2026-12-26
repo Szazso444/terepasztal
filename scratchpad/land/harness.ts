@@ -507,7 +507,10 @@ async function picture(args: string[]) {
     things.push(...grown.map((t) => ({ ...t, x: t.x + 1e-4 })));
     for (const q of things) {
       if (q.key.startsWith('land_under')) continue;
-      const wet = (wells as Any).wetAt?.(map, q.x, q.y) && frame(`${q.key}_wet`);
+      const wet =
+        (/hut|walk|boat/.test(q.key) || !(wells as Any).wetFooted
+          ? (wells as Any).wetAt
+          : (wells as Any).wetFooted)?.(map, q.x, q.y) && frame(`${q.key}_wet`);
       if (!/lime|_forest.(oak|beech|birch|maple)/.test(q.key))
         draw(`${q.key}${wet ? '_wet' : '_shade'}`, q);
       if (q.key.startsWith('dressing/') && frame(q.key))

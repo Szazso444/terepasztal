@@ -23,7 +23,7 @@ import {
   type IslePiece,
 } from './isle';
 import { FAR_LAND, LOW_LAND, bookAt, placesFor } from './land/places';
-import { wetAt } from './land/wells';
+import { wetAt, wetFooted, wetRound } from './land/wells';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
@@ -100,6 +100,11 @@ const UNDER = 0.5,
 const footAt = (foot: readonly number[], scale: number, turned: boolean) =>
   // turned about on the screen, x and y change places
   foot.map((_, k) => foot[turned ? k ^ 1 : k] * scale);
+
+/** What stands over still water on posts or lies in it: its reflection is there wherever its middle is wet. */
+const AFLOAT_ON = /^land_swamp\/(hut|walk|boat)/,
+  /** and what has a ripple round it, where the water goes on round it */
+  RINGED = /^land_swamp\/(alder|cypress|deadtree|stump|boat)/;
 
 /** Half the footing of a stone at the waterline, in tiles, by picture; the others are small ones. */
 const STONE_FOOT: Readonly<Record<string, number>> = {
@@ -388,7 +393,10 @@ export class RiverBanks {
       at0 = piece.foam ? FEET[wet ? `wet_${id}` : id] : undefined,
       foot = at0 && footAt(at0, scale, piece.flip === true);
     // an island's stone goes on under water only where there is water before it
-    const wetFoot = atlas.has(`${key}_wet`) && wetAt(host.map, piece.x, piece.y),
+    const wetFoot =
+        atlas.has(`${key}_wet`) &&
+        (AFLOAT_ON.test(key) ? wetAt : wetFooted)(host.map, piece.x, piece.y),
+      ringed = wetFoot && RINGED.test(key) && wetRound(host.map, piece.x, piece.y, 0.45),
       under = wetFoot
         ? this.sprite(`${key}_wet`, at, ground, scale)
         : isle && !piece.foam
@@ -404,7 +412,9 @@ export class RiverBanks {
       piece.foam && !(foot && host.foams())
         ? (this.sprite(`${key}_foam`, at, ground, scale) ??
           this.sprite(`banks/${id}_foam`, at, ground, scale))
-        : null;
+        : ringed
+          ? this.sprite('land_swamp/ripple', at, ground, scale)
+          : null;
     // a low plant behind the rails lies on the ground: a long wagon is sorted by its middle, and the
     // plants beside its front half would be drawn over it
     const low =

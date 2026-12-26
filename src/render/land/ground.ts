@@ -542,6 +542,8 @@ export class LandPainter {
             share < 0.02
               ? -1
               : share +
+                // between the marsh and a beach no sliver of a third country shows
+                (m === Material.Swamp ? s.sand * 1.2 : 0) +
                 (surfaceNoise(wx / 2.3 + m * 7.1, wy / 2.3 - m * 3.3, 2993) - 0.5) * TANGLE +
                 (surfaceNoise(wx / 0.8 + m * 2.9, wy / 0.8 + m * 5.7, 2999) - 0.5) * TANGLE * 0.5;
           if (plane[k] > best) {
