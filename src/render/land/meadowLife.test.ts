@@ -69,6 +69,29 @@ describe('the life of the grassland', () => {
     expect(layer.children.filter((s) => s.visible).length).toBe(herd(layer).length);
   });
 
+  it('keeps its herds out from behind the trees of the map', () => {
+    const map = emptyMap(SEED, 96, 96, Terrain.Grass),
+      layer = new Container();
+    for (const p of parcelsIn(SEED, 0, 0, 95, 95)) {
+      const x = (p.x0 + p.x1) >> 1,
+        y = (p.y0 + p.y1) >> 1;
+      map.props.set(y * 96 + x, [{ kind: 'oak', variant: 0, ox: 0, oy: 0 }]);
+    }
+    const meadow = new MeadowLife(atlas, layer, map, {
+      clear: (x, y) => x >= 0 && y >= 0 && x < 96 && y < 96,
+      elevation: () => 0,
+    });
+    run(meadow, 2);
+    expect(herd(layer).length).toBeGreaterThan(4);
+    for (const s of herd(layer))
+      for (const i of map.props.keys()) {
+        const x = i % 96,
+          y = Math.floor(i / 96),
+          low = (x + y) * 16 - s.y;
+        expect(Math.abs((x - y) * 32 - s.x) < 34 && low > 0 && low < 60).toBe(false);
+      }
+  });
+
   it('leaves a tile that is built on', () => {
     let built = false;
     const { layer, meadow } = life(() => built);

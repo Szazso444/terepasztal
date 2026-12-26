@@ -1,9 +1,9 @@
 # Makes two sheets out of the painted ones: assets/source/land-plains/horses-a1.png, the two painted
-# horses in three coats and a mare with her foal, each with the shade it stands in; and birds-a1.png, the
+# horses in three coats and a mare with her foal; and birds-a1.png, the
 # birds of assets/source/land-birds/air-a1.png without loose texels and lighter, as they are seen from
 # above against the ground. python3 scratchpad/land/beasts.py
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image
 
 SRC = 'assets/source/land-plains/'
 
@@ -54,15 +54,10 @@ def coat(a, tone, grey=0.0):
 
 
 def stand(cell, at, a, scale=1.0):
-    """`a` on the cell with its feet's middle at `at`, its shade under it to the lower right."""
+    """`a` on the cell with its feet's middle at `at`; tools/land-sprites.mjs lays its shade (`beast`)."""
     im = Image.fromarray(a)
     im = im.resize((round(im.width * scale), round(im.height * scale)), Image.LANCZOS)
     x, y = at[0] - im.width // 2, at[1] - im.height
-    s = Image.new('RGBA', cell.size)
-    d = ImageDraw.Draw(s)
-    w = im.width
-    d.ellipse([at[0] - w * 0.4, at[1] - w * 0.17, at[0] + w * 0.56, at[1] + w * 0.09], fill=(44, 58, 26, 150))
-    cell.alpha_composite(s.filter(ImageFilter.GaussianBlur(w * 0.025)))
     cell.alpha_composite(im, (x, y))
 
 
@@ -78,7 +73,7 @@ one[~first] = 0
 two = yard.copy()
 two[first] = 0
 graze, up = cut(parts(one, 2000)), cut(parts(two, 2000))
-C = 256
+C = 384
 sheet = Image.new('RGBA', (4 * C, 4 * C))
 DARK, GREY, FOX = (74, 50, 38), (178, 168, 150), (186, 118, 66)
 foal = coat(up, FOX)
@@ -89,18 +84,19 @@ cells = [
 ]
 for i, ((a, tone, k),) in enumerate(cells):
     c = Image.new('RGBA', (C, C))
-    stand(c, (128, 214), coat(a, tone) if tone else a, k * 1.25)
+    stand(c, (180, 320), coat(a, tone) if tone else a, k * 1.7)
     sheet.paste(c, (i % 4 * C, i // 4 * C))
 # the mare and her foal, which looks up at her from the other side
 c = Image.new('RGBA', (C, C))
-stand(c, (142, 196), graze, 1.2)
-stand(c, (62, 224), foal[:, ::-1], 0.72)
+stand(c, (252, 276), graze, 1.7)
+stand(c, (80, 338), foal[:, ::-1], 1.02)
 sheet.paste(c, (2 * C, C))
 c = Image.new('RGBA', (C, C))
-stand(c, (128, 214), coat(graze, FOX), 0.8)
+stand(c, (180, 320), coat(graze, FOX), 1.1)
 sheet.paste(c, (3 * C, C))
 sheet.save(SRC + 'horses-a1.png')
 
+C = 256
 birds = np.array(Image.open('assets/source/land-birds/air-a1.png').convert('RGBA'))
 out = np.zeros_like(birds)
 for i in range(16):
@@ -108,7 +104,7 @@ for i in range(16):
     a = parts(birds[b:b + C, q:q + C], 300)
     c = a[..., :3].astype(float) / 255
     # lighter, most of all what was dark: from so high the air lies between. Crows stay black
-    lift = 0.86 if i in (4, 5) else 0.66
-    a[..., :3] = np.clip(c ** lift * 255 + (0 if i in (4, 5) else 8), 0, 250)
+    lift = 0.86 if i in (4, 5) else 0.8
+    a[..., :3] = np.clip(c ** lift * 255, 0, 250)
     out[b:b + C, q:q + C] = a
 Image.fromarray(out).save(SRC + 'birds-a1.png')

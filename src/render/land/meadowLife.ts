@@ -129,19 +129,25 @@ export class MeadowLife {
       this.ground.clear(tx, ty)
     );
   }
-  /** A tree on the tile of world point (x, y) or just before it, toward the camera, would hide it. */
+  /** A tree of the map's stands before world point (x, y) on the screen and would hide a beast there. */
   private hidden(x: number, y: number) {
     const { props, w, originX, originY } = this.land,
-      tx = Math.round(x) - originX,
-      ty = Math.round(y) - originY;
-    for (let dy = 0; dy <= 2; dy++)
-      for (let dx = 0; dx <= 2; dx++)
-        if (
-          Math.abs(dx - dy) < 2 &&
-          tx + dx < w &&
-          props?.get((ty + dy) * w + tx + dx)?.some((p) => isTree(p.kind))
-        )
-          return true;
+      px = x - originX,
+      py = y - originY,
+      tx = Math.round(px),
+      ty = Math.round(py);
+    for (let dy = -1; dy <= 4; dy++)
+      for (let dx = -1; dx <= 4; dx++) {
+        if (tx + dx < 0 || tx + dx >= w) continue;
+        for (const p of props?.get((ty + dy) * w + tx + dx) ?? []) {
+          if (!isTree(p.kind)) continue;
+          const ax = tx + dx + p.ox - px,
+            ay = ty + dy + p.oy - py,
+            low = (ax + ay) * (TILE_H / 2);
+          // the crown and half a beast to either side, from the trunk's foot to the crown's top
+          if (Math.abs(ax - ay) * (TILE_W / 2) < 40 && low > -8 && low < 64) return true;
+        }
+      }
     return false;
   }
   private at(x: number, y: number) {
@@ -301,8 +307,11 @@ export class MeadowLife {
         if (!b.s.visible) continue;
         const id = b.only ?? (b.kind === 'horse' ? b.coat : '') + STANCES[b.kind][b.stance],
           at = this.at(b.x, b.y);
-        this.wear(b.s, id);
-        b.s.scale.x = LOOKS_RIGHT.test(id) === b.right ? 1 : -1;
+        // turned about it is a picture of its own, as the shade falls the same way
+        const turned = LOOKS_RIGHT.test(id) !== b.right,
+          other = turned && this.atlas.has(`land_plains/${id}_m`);
+        this.wear(b.s, other ? `${id}_m` : id);
+        b.s.scale.x = turned && !other ? -1 : 1;
         // a step lifts it by half a pixel
         const lift = d > step ? Math.abs(Math.sin((b.x + b.y) * 24)) * 0.5 : 0;
         b.s.position.set(Math.round(at.x * 4) / 4, Math.round((at.y - lift) * 4) / 4);

@@ -661,14 +661,17 @@ export class Wildlife {
    * An animal painted in one stance: it stands in it, rises and falls a little as it goes, and is
    * mirrored to look the other way (the picture looks left).
    */
-  private showPainted(a: Animal, key: string) {
+  private showPainted(a: Animal, one: string) {
+    // the other way round it has a picture of its own, as its shade falls the same way
+    const turned = a.facing === 'r' && this.atlas.has(`${one}_m`),
+      key = turned ? `${one}_m` : one;
     if (key !== a.shown) {
       const f = this.atlas.get(key);
       a.s.texture = f.texture;
       a.s.anchor.set(f.anchorX, f.anchorY);
       a.shown = key;
     }
-    a.s.scale.x = Math.abs(a.s.scale.x) * (a.facing === 'r' ? -1 : 1);
+    a.s.scale.x = Math.abs(a.s.scale.x) * (a.facing === 'r' && !turned ? -1 : 1);
     return a.x !== a.tx || a.y !== a.ty ? Math.abs(Math.sin(a.age * 9)) * 0.9 : 0;
   }
 

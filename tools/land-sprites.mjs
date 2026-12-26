@@ -29,11 +29,11 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { packFrames } from './illustrated-sprites.mjs';
-import { cell } from './interface-icons.mjs';
+import { cell, mirror } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
 
-const KINDS = ['small', 'tall', 'trunk', 'tree', 'part'];
+const KINDS = ['small', 'tall', 'trunk', 'tree', 'part', 'beast'];
 
 /** The frame without its clear margin but for a texel: what is clear is drawn and paid for all the same. */
 export function snug(f) {
@@ -168,6 +168,85 @@ export function withoutScraps(png) {
   return result;
 }
 
+/** How far the shade of a beast falls to the right and down for its height, and how dark it is at the hooves. */
+const FALL_X = 0.5,
+  FALL_Y = 0.12,
+  DARK = 0.62;
+/**
+ * A beast with its shade on the ground: its own outline laid down to the lower right, darkest at the
+ * hooves and gone at the height of its back. Each of several in one picture stands on its own feet.
+ */
+export function withShade(png) {
+  // room for it on the right
+  const out = new PNG({ width: png.width + Math.ceil(png.height * FALL_X), height: png.height });
+  out.data.fill(0);
+  PNG.bitblt(png, out, 0, 0, png.width, png.height, 0, 0);
+  const { width: w, height: h } = out,
+    data = Uint8Array.from(out.data),
+    solid = (p) => data[p * 4 + 3] > 127,
+    seen = new Uint8Array(w * h);
+  let shade = new Float32Array(w * h);
+  for (let s = 0; s < w * h; s++) {
+    if (seen[s] || !solid(s)) continue;
+    const part = [s];
+    seen[s] = 1;
+    let foot = 0,
+      back = h;
+    for (const p of part) {
+      foot = Math.max(foot, Math.floor(p / w));
+      back = Math.min(back, Math.floor(p / w));
+      for (const n of [p % w ? p - 1 : -1, p % w < w - 1 ? p + 1 : -1, p - w, p + w])
+        if (n >= 0 && n < w * h && !seen[n] && solid(n)) {
+          seen[n] = 1;
+          part.push(n);
+        }
+    }
+    if (part.length < 200) {
+      // a crumb of the one beside it on the sheet
+      for (const p of part) data[p * 4 + 3] = out.data[p * 4 + 3] = 0;
+      continue;
+    }
+    const high = foot - back,
+      // the far feet stand higher on the picture than the near ones
+      ground = foot - 0.09 * high;
+    for (const p of part) {
+      const up = Math.max(0, ground - Math.floor(p / w)),
+        x = Math.round((p % w) + up * FALL_X),
+        y = Math.round(ground + up * FALL_Y),
+        a = DARK * (1 - 0.8 * Math.min(1, up / high)) ** 1.4;
+      for (let v = -2; v <= 2; v++)
+        if (x < w && y + v < h && y + v >= 0) {
+          const k = (y + v) * w + x;
+          shade[k] = Math.max(shade[k], a);
+        }
+    }
+  }
+  // soft at its edge
+  const r = 2;
+  for (const step of [1, w, 1, w]) {
+    const next = new Float32Array(w * h);
+    for (let k = 0; k < w * h; k++) {
+      let sum = 0;
+      for (let d = -r; d <= r; d++)
+        if (step > 1 || ((k % w) + d >= 0 && (k % w) + d < w)) sum += shade[k + d * step] ?? 0;
+      next[k] = sum / (2 * r + 1);
+    }
+    shade = next;
+  }
+  for (let k = 0; k < w * h; k++) {
+    const a = data[k * 4 + 3] / 255,
+      under = shade[k] * (1 - a),
+      whole = a + under;
+    if (whole < 0.02) continue;
+    SHADE.forEach((c, i) => {
+      out.data[k * 4 + i] = Math.round((data[k * 4 + i] * a + c * under) / whole);
+    });
+    out.data[k * 4 + 3] = Math.round(whole * 255);
+  }
+  return out;
+}
+/** The colour of that shade: grass that gets no sun. */
+const SHADE = [38, 50, 24];
 /** The part [x0, y0, x1, y1] (shares of a cell) of cell `i` without [a0, b0, a1, b1], the rest of it cleared. */
 function trim(png, cells, i, [x0, y0, x1, y1, a0 = 2, b0 = 2, a1 = 2, b1 = 2]) {
   const side = png.width / cells,
@@ -196,11 +275,17 @@ function framesOf(path, cells, pieces, group, biome) {
     }
     // finishSheet reads the cell of a piece's place in the list
     const held = kind === 'part',
-      as = held ? 'tall' : kind === 'tree' ? 'trunk' : kind,
-      list = [{ id, width, foot: held ? 0.2 : foot, kind: as }],
+      as = held ? 'tall' : kind === 'tree' ? 'trunk' : kind === 'beast' ? 'tall' : kind,
       own = cell(from, cells, cells, i),
+      list = [{ id, width, foot: held ? 0.2 : foot, kind: as }],
       frames = finishSheet(/^birch/.test(id) ? withoutScraps(own) : own, 1, list, group);
     if (kind === 'tree') return [frames[0]];
+    if (kind === 'beast') {
+      // both ways round, as the light does not turn with the beast
+      const [f] = frames,
+        turned = { key: `${f.key}_m`, png: mirror(f.png), ax: f.png.width - f.ax, ay: f.ay };
+      return [f, turned].map((one) => ({ ...one, png: withShade(one.png) }));
+    }
     return held
       ? [{ ...frames[0], ax: frames[0].png.width / 2, ay: frames[0].png.height / 2 }]
       : frames;
