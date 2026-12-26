@@ -3,7 +3,8 @@ import { emptyMap } from './mapgen';
 import { Terrain } from './tiles';
 import { NO_LEVEL } from './elevation';
 import { TrackGraph, TRACK_CLASSES } from './track';
-import { railLevel, railProfile, type RailBed } from './railProfile';
+import { railGrade, railLevel, railProfile, type RailBed } from './railProfile';
+import { Dir } from '../engine/iso';
 import { planOverpasses } from './overpass';
 import {
   clearance,
@@ -110,5 +111,14 @@ describe('the profile of a guideway over a railway', () => {
     const { map, track } = lines([20]);
     for (let x = 22; x < 38; x++) track.removeAt(x, ROW);
     expect(planOverpasses(map, track).decks.size).toBe(1);
+  });
+});
+
+describe('a maglev on its ramps', () => {
+  it('keeps its speed, up and down', () => {
+    const { map, track } = lines([20]);
+    const beds = railProfile(map, track);
+    for (let x = 14; x <= 26; x++)
+      expect(railGrade(beds, SIZE, x, ROW, Dir.W, Dir.E), `${x}`).toBe(1);
   });
 });

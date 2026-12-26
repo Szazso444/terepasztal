@@ -562,13 +562,13 @@ export class Builder {
     if (split || reach.blocked.length) return no(why.ramp);
     // a raised deck under a tube, or in the ramps of a guideway, would take the room between lines
     const lifted = [...span, ...reach.climbs];
+    if (lifted.some((t) => this.raisedAt(t.x, t.y))) return no(STR.build.intoRamp);
     if (
-      lifted.some((t) => this.raisedAt(t.x, t.y)) ||
       span.some(
         (p) => this.track.get(p.x, p.y)?.cls === 'hyperloop' && this.track.overpass(p.x, p.y),
       )
     )
-      return no(STR.build.intoRamp);
+      return no(STR.build.tubeTooLow);
     if ([...span, ...reach.climbs].some((t) => this.busy?.(t.x, t.y))) return no(why.train);
     const cost: Cost = {};
     for (const p of span)
