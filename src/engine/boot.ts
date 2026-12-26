@@ -26,6 +26,23 @@ export const STAGE_WEIGHTS: Readonly<Record<BootStage, number>> = {
 export const GROUND_WAIT_MS = 10_000;
 
 /**
+ * The longest the loading screen waits for the vehicles in view once the ground is painted, in ms.
+ */
+export const VEHICLE_WAIT_MS = 10_000;
+
+/** Frame by frame until nothing is `pending` or the time is up. */
+export async function waitWhile(
+  pending: () => boolean,
+  timeoutMs: number,
+  frame: () => Promise<void>,
+  now: () => number = () => performance.now(),
+) {
+  const until = now() + timeoutMs;
+  do await frame();
+  while (pending() && now() < until);
+}
+
+/**
  * Hears how far a stage of `Game.init` has got (0..1). A promise it returns is awaited before
  * init goes on, so the boot can paint its bar between stages.
  */

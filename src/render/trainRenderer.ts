@@ -4,6 +4,7 @@ import { SurfaceAssets, windowSprite } from './surfaceAssets';
 import { setOwnTint } from './atmosphere';
 import { SwingSprite } from './swingSprite';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
+import type { VehicleTextures } from '../engine/vehicleTextures';
 import { tileToWorld, depthKey } from '../engine/iso';
 import type { Train } from '../sim/trains';
 import type { TrackClass } from '../world/track';
@@ -136,6 +137,18 @@ export class TrainRenderer {
   /** train under the cursor (bright outline pulse) and the selected one (steady tint) */
   hoverId: number | null = null;
   selectedId: number | null = null;
+  /** told where each model stands, to keep its pictures on the card; none when absent */
+  textures: VehicleTextures | null = null;
+  /**
+   * The trains out of view, by id, and since when (`clock`). Their sprites are kept as last drawn
+   * and not rendered, with all that moves of them: wheels, rolls, pantographs.
+   */
+  private readonly offView = new Map<
+    number,
+    { train: Train; since: number; tube: boolean; guideway: boolean }
+  >();
+  /** seconds the train being drawn has been out of view; 0 for one that was not */
+  private away = 0;
   /** the shadow the trains lay on the ground (trainShadow.ts); none when absent */
   shadows: TrainShadows | null = null;
   /** whether a place is under the ground, where no light throws one */
@@ -237,8 +250,64 @@ export class TrainRenderer {
 
   /** Where each car stands in the layer (world px), for what must not hide a train. */
   *positions(): Iterable<{ x: number; y: number }> {
-    for (const cars of this.cars.values())
-      for (const c of cars) if (c.parts[0]?.visible) yield c.parts[0];
+    for (const [id, cars] of this.cars)
+      if (!this.offView.has(id)) for (const c of cars) if (c.parts[0]?.visible) yield c.parts[0];
+    // a train out of view still stands among its trees: they are as they should be when it is seen
+    const drawing = this.onGuideway;
+    for (const { train, tube, guideway } of this.offView.values()) {
+      // `rail` goes by the train it is asked about
+      this.onGuideway = guideway;
+      for (const { x, y } of train.poses) {
+        if (this.hideAt?.(Math.floor(x + 0.5), Math.floor(y + 0.5))) continue;
+        if (this.trackAt && !this.trackAt(Math.round(x), Math.round(y))) continue;
+        if (this.portals?.inside(x, y)) continue;
+        const at = tileToWorld(x, y);
+        // a pod out of view is as high in its tube as one that is drawn
+        yield { x: at.x, y: at.y + this.rail(x, y).dz - (tube ? TUBE_FLOOR_PX : 0) };
+      }
+    }
+    this.onGuideway = drawing;
+  }
+
+  /** Stop rendering a train that has left the view; it stays as it is until it is back. */
+  private hide(t: Train) {
+    if (this.offView.has(t.id)) return;
+    const since = this.clock - this.dt;
+    this.offView.set(t.id, { train: t, since, tube: this.onTube, guideway: this.onGuideway });
+    this.setRendered(t.id, false);
+  }
+
+  /** A train is drawn: the seconds it was out of view, 0 when it was not. */
+  private reveal(id: number): number {
+    const gone = this.offView.get(id);
+    if (!gone) return 0;
+    this.offView.delete(id);
+    this.setRendered(id, true);
+    // the track run meanwhile is not rolled through in one frame
+    this.glide.drop(id);
+    return this.clock - this.dt - gone.since;
+  }
+
+  /** Show or keep from the screen all a train has in the layer; what is `visible` stays so. */
+  private setRendered(id: number, on: boolean) {
+    const set = (s: Container | null | undefined) => {
+      if (s) s.renderable = on;
+    };
+    for (const c of this.cars.get(id) ?? []) {
+      for (const s of c.parts) {
+        set(s);
+        set(this.windowLights.get(s));
+        set(this.modelLights.get(s));
+        set(this.wheelLayers.get(s));
+        this.pantographs?.setRendered(s, on);
+        // under a portal it comes and goes softly: out of view it is simply as it should be
+        this.shade.delete(s);
+      }
+      set(c.undercarriage);
+      set(c.load);
+      for (const s of c.loadMore) set(s);
+    }
+    for (const g of this.links.get(id) ?? []) set(g);
   }
 
   private ensure(train: Train): VehicleSprites[] {
@@ -298,6 +367,7 @@ export class TrainRenderer {
   }
 
   remove(trainId: number) {
+    this.offView.delete(trainId);
     for (const c of this.cars.get(trainId) ?? []) this.destroyCar(c);
     this.cars.delete(trainId);
     this.rolls.drop(trainId);
@@ -503,20 +573,33 @@ export class TrainRenderer {
   }
 
   /**
-   * Whether a train's rendered models can be drawn. Their pages load on demand: this asks for
-   * them, and a train whose models are not all in yet is not drawn (its sprites, if any, go) until
-   * they are, a frame or a few later. A model train not on the map yet asks for nothing.
+   * What to do with a train. Its rendered models' pages load on demand: this asks for them, and a
+   * train whose models are not all in yet is 'gone' (its sprites, if any, go) until they are, a
+   * frame or a few later. A model train not on the map yet asks for nothing.
+   *
+   * With `textures`, a train with no vehicle in or near the view is 'off': only its vehicles'
+   * centres are read, and the bodies (`vehiclePoses`) are worked out for drawn trains alone.
    */
-  private modelsIn(t: Train) {
-    const placed = t.vehiclePoses.some(Boolean);
+  private standing(t: Train): 'draw' | 'off' | 'gone' {
+    const textures = this.textures;
+    const placed = textures ? t.poses.length > 0 : t.vehiclePoses.some(Boolean);
     let ready = true;
+    let inView = !textures;
+    // a model still of the season the screen has left is not shown: it is off until it is made
+    let held = false;
+    // one that is drawn stays so a little further out, or it would come and go at the edge
+    const shown = this.cars.has(t.id) && !this.offView.has(t.id);
     for (let i = 0; i < t.vehicleSpecs.length; i++) {
       const stem = modelStem(t, i);
+      const at = textures && t.poses[i];
+      if (at && textures.see(at.x, at.y, t.speed, stem, shown)) inView = true;
       if (!stem) continue;
       this.pagesAsked = true;
+      if (textures && !textures.usable(stem)) held = true;
       ready = placed && this.atlas.want(stem) && ready;
     }
-    return ready;
+    if (!ready || !placed) return 'gone';
+    return inView && !held ? 'draw' : 'off';
   }
 
   /** Update sprites; alpha interpolates between the last two sim poses. */
@@ -528,12 +611,19 @@ export class TrainRenderer {
     this.bodies.length = 0;
     const seen = new Set<number>();
     this.shadows?.begin();
+    this.textures?.begin();
     this.tubes?.begin();
     for (const t of trains) {
       this.onTube = CLASS_LINE[classOf(vehicleDef(t, 0))] === 'hyperloop';
       this.onGuideway = t.locoDef?.gauge === 'maglev';
-      if (!this.modelsIn(t)) continue;
+      const standing = this.standing(t);
+      if (standing === 'gone') continue;
       seen.add(t.id);
+      if (standing === 'off') {
+        this.hide(t);
+        continue;
+      }
+      this.away = this.reveal(t.id);
       const list = this.ensure(t);
       // a hovered train flashes bright for a moment; the selected one stays lit
       let tint = 0xffffff;
@@ -559,13 +649,15 @@ export class TrainRenderer {
       this.coverOverhead(t, list, alpha);
       this.throwShadow(t, list, alpha, dt);
     }
+    this.textures?.end();
     this.shadows?.end();
     this.tubes?.end();
     this.onTube = false;
     this.lines?.end();
     this.lines?.glint(this.bodies);
     this.pantographs?.settle();
-    for (const id of [...this.cars.keys()]) if (!seen.has(id)) this.remove(id);
+    for (const id of [...this.cars.keys(), ...this.offView.keys()])
+      if (!seen.has(id)) this.remove(id);
     // vehicles no longer shown give their pages back after a while
     if (this.pagesAsked) this.atlas.sweep();
   }
@@ -642,6 +734,7 @@ export class TrainRenderer {
         night: this.night,
       },
       this.dt,
+      this.away,
     );
   }
 

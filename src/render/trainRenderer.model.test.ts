@@ -4,6 +4,8 @@ import { CouplingSprites } from './couplingSprites';
 import { ENGINE_NIGHT_SHARE, NIGHT_SHARE, CAB_LIGHT, TrainRenderer } from './trainRenderer';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
+import { HyperTubes } from './hyperTube';
+import { TUBE_FLOOR_PX } from '../art/tubeArt';
 import { spriteFacing } from './spriteFacing';
 import { facingOf, residualRotation } from '../sim/body';
 import { AtmosphereTint, shareOf } from './atmosphere';
@@ -12,6 +14,7 @@ import { tileToWorld } from '../engine/iso';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
 import type { LocoDef, WagonDef } from '../data/content';
 import type { Train } from '../sim/trains';
+import type { VehicleTextures } from '../engine/vehicleTextures';
 import { Polyline, poseVehicle, vehicleSpec, type BodyFields, type VehiclePose } from '../sim/body';
 
 /** A diesel on two trucks of its own, whose frames turn its wheels. */
@@ -142,6 +145,140 @@ function trainOf(defs: (BodyFields & { id: string })[], locos: number, theta = 0
 
 /** The undercarriage of the first vehicle: its bogies are the sprites in it. */
 const trucksOf = (layer: Container) => layer.children.find((c) => c.sortableChildren)!;
+
+describe('TrainRenderer told where the view is', () => {
+  /** A train with its vehicles' centres, whose bodies must not be read unless `posed`. */
+  const unposed = () => {
+    const train = trainOf([DIESEL], 1) as unknown as Record<string, unknown>;
+    train.poses = [{ x: 3, y: 4, heading: 0 }];
+    for (const key of ['vehiclePoses', 'prevVehiclePoses'])
+      Object.defineProperty(train, key, {
+        get: () => {
+          throw new Error(`${key} read`);
+        },
+      });
+    return train as unknown as Train;
+  };
+
+  it('neither draws nor poses a train out of view, and still asks for its pages', () => {
+    const { atlas } = modelAtlas(),
+      layer = new Container(),
+      wanted: string[] = [],
+      seen: unknown[] = [],
+      renderer = new TrainRenderer(atlas, layer);
+    atlas.want = (stem) => wanted.push(stem!) > 0;
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: (...at: unknown[]) => (seen.push(at), false),
+    } as unknown as VehicleTextures;
+    renderer.update([unposed()], 1);
+    expect(layer.children).toHaveLength(0);
+    expect(wanted).toEqual(['rolling/loco_dsl']);
+    expect(seen).toEqual([[3, 4, undefined, 'rolling/loco_dsl', false]]);
+  });
+
+  it('takes a train with a vehicle in view as it takes any train', () => {
+    const { atlas } = modelAtlas(),
+      renderer = new TrainRenderer(atlas, new Container());
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: () => true,
+    } as unknown as VehicleTextures;
+    expect(() => renderer.update([unposed()], 1)).toThrow(/vehiclePoses read/i);
+  });
+});
+
+describe('a train that leaves the view and comes back', () => {
+  function world() {
+    const train = trainOf([DIESEL], 1) as Train & { distance: number };
+    (train as unknown as Record<string, unknown>).poses = [{ x: 0, y: 0, heading: 0 }];
+    const { atlas, keyOf } = modelAtlas(),
+      layer = new Container(),
+      renderer = new TrainRenderer(atlas, layer),
+      view = { inView: true, asked: [] as boolean[] };
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: (_x: number, _y: number, _v: number, _stem: string, shown: boolean) => {
+        view.asked.push(shown);
+        return view.inView;
+      },
+    } as unknown as VehicleTextures;
+    const phase = () => /_w(\d)_/.exec(keyOf(trucksOf(layer).children[0]))![1];
+    return { train, layer, renderer, view, phase };
+  }
+  const drawn = (layer: Container) => layer.children.filter((c) => c.renderable).length;
+
+  it('keeps its sprites and its wheels’ turn, only not rendered meanwhile', () => {
+    const { train, layer, renderer, view, phase } = world();
+    renderer.update([train], 1);
+    for (let i = 0; i < 3; i++) {
+      train.distance += 0.02;
+      renderer.update([train], 1);
+    }
+    const sprites = [...layer.children],
+      turned = phase();
+    expect(turned).not.toBe('0');
+    view.inView = false;
+    renderer.update([train], 1);
+    expect(drawn(layer)).toBe(0);
+    view.inView = true;
+    train.distance += 50;
+    renderer.update([train], 1);
+    expect(layer.children).toEqual(sprites);
+    expect(drawn(layer)).toBe(sprites.length);
+    // no rush of turning for the track run meanwhile
+    expect(phase()).toBe(turned);
+    // a train that is drawn is asked about as such, one out of view is not
+    expect(view.asked.slice(-3)).toEqual([true, true, false]);
+  });
+
+  it('still counts for the trees while out of view, and not once it is gone', () => {
+    const { train, renderer, view } = world();
+    view.inView = false;
+    renderer.update([train], 1);
+    const at = tileToWorld(0, 0);
+    expect([...renderer.positions()]).toEqual([{ x: at.x, y: at.y }]);
+    renderer.hideAt = () => true;
+    expect([...renderer.positions()]).toEqual([]);
+    renderer.hideAt = null;
+    renderer.update([], 1);
+    expect([...renderer.positions()]).toEqual([]);
+  });
+
+  it('keeps a pod out of view at its height in the tube, and asks the tube nothing of it', () => {
+    const train = trainOf([{ ...DIESEL, class: 'submarine' } as LocoDef], 1),
+      layer = new Container(),
+      tubes = new HyperTubes(layer),
+      ridden: number[] = [],
+      view = { inView: true };
+    tubes.ride = (_x, _y, _angle, _half, own) => (ridden.push(own), own);
+    const renderer = new TrainRenderer(modelAtlas().atlas, layer);
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: () => view.inView,
+    } as unknown as VehicleTextures;
+    (train as unknown as Record<string, unknown>).poses = [{ x: 0, y: 0, heading: 0 }];
+    renderer.update([train], 1);
+    const rides = ridden.length;
+    expect(rides).toBeGreaterThan(0);
+    view.inView = false;
+    renderer.update([train], 1);
+    expect(ridden).toHaveLength(rides);
+    const at = tileToWorld(0, 0);
+    expect([...renderer.positions()]).toEqual([{ x: at.x, y: at.y - TUBE_FLOOR_PX }]);
+    view.inView = true;
+    renderer.update([train], 1);
+    expect(ridden.length).toBeGreaterThan(rides);
+  });
+});
 
 describe('TrainRenderer with a rendered model', () => {
   it('shows its own frames at its own number of headings, trucks and wheels included', () => {

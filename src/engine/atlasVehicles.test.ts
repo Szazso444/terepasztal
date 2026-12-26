@@ -129,3 +129,46 @@ it('loads a page as WebP when its frames file says so', async () => {
   expect(sources).toEqual(['/assets/rolling.webp']);
   expect(atlas.has('rolling/a')).toBe(true);
 });
+
+it('leaves the loading of vehicle pages to a pager when it has one, and tells it of a release', async () => {
+  vi.stubGlobal(
+    'Image',
+    class {
+      onload?: () => void;
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    },
+  );
+  vi.stubGlobal('fetch', async () => ({
+    ok: true,
+    headers: { get: () => 'application/json' },
+    json: async () => ({ frames: {}, vehicles: { loco_m62: ['rolling-loco_m62-1'] } }),
+  }));
+  const atlas = new AtlasRegistry();
+  await atlas.load([
+    { name: 'rolling', generate: () => ({ image: {} as HTMLImageElement, frames: {} }) },
+  ]);
+  const frame = { x: 0, y: 0, w: 8, h: 8, ax: 4, ay: 4 };
+  const drop = vi.fn();
+  const load = vi.fn(async () => [
+    {
+      page: { image: {} as HTMLImageElement, frames: { 'rolling/loco_m62_body_f1': frame } },
+      source: { destroy() {} } as never,
+    },
+  ]);
+  const registered = vi.fn();
+  atlas.pager = { load, drop, registered };
+  atlas.want('rolling/loco_m62');
+  await atlas.idle();
+  expect(load).toHaveBeenCalledWith(
+    'rolling/loco_m62',
+    ['rolling-loco_m62-1'],
+    expect.any(Function),
+    expect.any(Function),
+  );
+  expect(atlas.has('rolling/loco_m62_body_f1')).toBe(true);
+  expect(registered).toHaveBeenCalledWith('rolling/loco_m62');
+  atlas.release('rolling/loco_m62');
+  expect(drop).toHaveBeenCalledWith('rolling/loco_m62');
+});
