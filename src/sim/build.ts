@@ -447,7 +447,7 @@ export class Builder {
     return this.plan;
   }
   /** What keeps the guideway on the level: see `OverpassGround`. */
-  private overpassGround(): OverpassGround {
+  overpassGround(): OverpassGround {
     const tunnel = (x: number, y: number) =>
       this.underground.isDug(x, y) || this.underground.isCut(x, y);
     return {

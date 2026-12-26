@@ -1,3 +1,4 @@
+import { overpassAhead } from '../render/overpassGhost';
 import type { ReclassDir } from '../world/reclass';
 import { sfx } from '../engine/audio';
 import { ReclassStroke } from './reclassStroke';
@@ -390,6 +391,7 @@ export class BuildController {
     this.lineGhosts = [];
     this.ghostDiamond.visible = false;
     this.world.wireGhost?.([], 'catenary');
+    this.world.setOverpassGhost?.('', [], [], () => new Map());
     this.dropBridgeGhost();
   }
 
@@ -489,6 +491,7 @@ export class BuildController {
       return;
     }
     this.clearGhostVisibility(true);
+    this.overpassSeen = false;
     // a route waiting for its second click shows where it starts: a marked tile, the route's own
     if (this.routeStart && this.tool.kind === 'track')
       this.marks.push({
@@ -557,6 +560,7 @@ export class BuildController {
       default:
         this.updateSelectTool(t, inMap);
     }
+    if (!this.overpassSeen) this.world.setOverpassGhost?.('', [], [], () => new Map());
   }
 
   private clearGhostVisibility(v: boolean) {
@@ -567,6 +571,7 @@ export class BuildController {
       for (const g of this.reachGhosts) g.visible = false;
       for (const g of this.doorMarks) g.visible = false;
       this.world.wireGhost?.([], 'catenary');
+      this.world.setOverpassGhost?.('', [], [], () => new Map());
       this.dropBridgeGhost();
     }
   }
@@ -761,6 +766,7 @@ export class BuildController {
       if (item.kind !== 'straight' && item.kind !== 'bridge') this.showOpenEnds(t, item);
       const existing = this.builder.track.get(t.x, t.y);
       if (check.ok && existing && !step?.stands) g.tint = REPLACE_TINT;
+      this.showOverpass([{ x: t.x, y: t.y, frame: `track/${key}_${rot}` }], [g]);
     }
     this.world.setSpriteFrame(
       this.ghostDiamond,
@@ -1351,6 +1357,18 @@ export class BuildController {
       this.placeGhostAt(g, l.x, l.y, l.ok ?? ok);
       if (l.tint !== undefined && (l.ok ?? ok)) g.tint = l.tint;
     }
+    this.showOverpass(list, this.lineGhosts);
+  }
+  private overpassSeen = false;
+  /** Over the ghosts `sprites` of `list`: the guideway that would rise, the tube's own pylons. */
+  private showOverpass(
+    list: readonly { x: number; y: number; frame: string }[],
+    sprites: readonly Sprite[],
+  ) {
+    if (!list.some((l) => /_(maglev|hyperloop)_/.test(l.frame))) return;
+    this.overpassSeen = true;
+    const key = JSON.stringify([this.builder.track.version, list.map((l) => [l.x, l.y, l.frame])]);
+    this.world.setOverpassGhost?.(key, list, sprites, () => overpassAhead(this.builder, list));
   }
 
   private lineTiles(a: { x: number; y: number }, b: { x: number; y: number }) {
