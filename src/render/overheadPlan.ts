@@ -65,7 +65,7 @@ const RAMP = 2.5;
  */
 export const CARRIER_LOW_M = 0.3;
 const BROUGHT = 0.6,
-  LET_UP = 2.4;
+  LET_UP = 1.5;
 /** A stay's block: how far out from the mast, away from the track, and past the end, tiles. */
 const STAY_OUT = 0.22,
   STAY_PAST = 0.3,

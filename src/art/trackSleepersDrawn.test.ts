@@ -206,7 +206,7 @@ function frameSpecs(): FrameSpec[] {
 }
 /** The frames of the tube itself: its whole picture, and its shadow alone. */
 const tubeFrame = (key: string) =>
-  /^track\/((straight|crossing)|under_straight)_hyperloop_/.test(key);
+  /^track\/((straight|crossing)|under_straight|unheld_straight)_hyperloop_/.test(key);
 /** The fill of the tube's shadow, a shape of four corners as a sleeper is. */
 const SHADOW = '#1c2a16';
 

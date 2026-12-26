@@ -3256,9 +3256,14 @@ export class Game implements UiHost {
     return rows;
   }
   private trackTilesForOverview() {
-    const out: { x: number; y: number; links: [number, number][] }[] = [];
+    const out: { x: number; y: number; links: [number, number][]; over: boolean }[] = [];
     for (const t of this.track.tiles())
-      out.push({ x: t.x, y: t.y, links: t.piece.links as [number, number][] });
+      out.push({
+        x: t.x,
+        y: t.y,
+        links: t.piece.links as [number, number][],
+        over: this.track.overpass(t.x, t.y),
+      });
     return out;
   }
 
