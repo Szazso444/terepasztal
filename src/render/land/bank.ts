@@ -163,15 +163,15 @@ export const bankShade = (share: number) =>
 
 /** The earth under the turf, by climate: peat under moss and litter, loam under a meadow. */
 const EARTH: Readonly<Partial<Record<number, readonly [number, number, number]>>> = {
-    [Biome.Taiga]: [82, 66, 50],
+    [Biome.Taiga]: [66, 58, 46],
     [Biome.Forest]: [98, 74, 50],
     [Biome.Swamp]: [78, 66, 46],
   },
   LOAM = [116, 99, 62] as const;
 /** The least levels a face must have to show any, and where on the face it begins and ends. */
 const TALL = 0.8,
-  FROM = 0.16,
-  TILL = 0.72;
+  FROM = 0.2,
+  TILL = 0.66;
 /**
  * How much bare earth shows on `bank` at world pixel (X, Y) of the picture, 0 to 1: a stretch of its
  * face in one piece, now and then along a tall bank that is seen, under a lip of turf that hangs over
@@ -182,11 +182,11 @@ export function earthAt(bank: Bank, share: number, X: number, Y: number) {
   // along the bank, by the picture's x alone, so that a face is open from its lip to its foot
   const reach = (surfaceNoise(X / 52, Y / 110, 5215) - 0.79 + 0.12 * share) / 0.05;
   if (reach <= 0) return 0;
-  const ragged = surfaceNoise(X / 2.6, Y / 9, 5217) - 0.5,
+  const ragged = surfaceNoise(X / 5, Y / 9, 5217) + 0.5 * surfaceNoise(X / 1.8, Y / 7, 5221) - 0.75,
     open = Math.min(1, reach),
     middle = (FROM + TILL) / 2,
     half = ((TILL - FROM) / 2) * Math.sqrt(open);
-  return unit((half - Math.abs(bank.up - middle) + ragged * 0.12) / 0.07 + 0.5);
+  return unit((half - Math.abs(bank.up - middle) + ragged * 0.2) / 0.07 + 0.5);
 }
 /**
  * What a slope of turf is made of, as much as `share` says, at world pixel (X, Y) of the picture:
@@ -209,8 +209,10 @@ export function turfBank(
   if (earth <= 0) return;
   const own = EARTH[climate] ?? LOAM,
     // clods and small stones; the turf throws a shade on it, and what fell lies lighter below
-    clod = surfaceNoise(X / 1.7, Y / 1.3, 5219) - 0.5,
-    light = (1 + 0.42 * clod) * (bank.up > 0.5 ? 1 - 0.34 * unit((bank.up - 0.5) / 0.2) : 1.04);
+    clod = surfaceNoise(X / 2.4, Y / 1.6, 5219) - 0.5,
+    light =
+      (1 + (clod > 0.12 ? 0.22 : clod < -0.14 ? -0.2 : 0)) *
+      (bank.up > 0.5 ? 1 - 0.34 * unit((bank.up - 0.5) / 0.2) : 1.04);
   for (let c = 0; c < 3; c++) color[c] += (own[c] * light - color[c]) * earth;
 }
 
@@ -230,6 +232,6 @@ export function lightSnow(color: number[], bank: Bank, share: number) {
     turned = on * (face < 0 ? 0.6 + 0.4 * Math.min(1, -face * 1.4) : 0.6) * (1 - lip);
   for (let c = 0; c < 3; c++) {
     color[c] *= 1 + share * (SNOW_TURNED[c] * turned + SNOW_FOOT[c] * foot * (1 - turned));
-    color[c] += (SNOW_LIP[c] - color[c]) * 0.6 * lip * share;
+    color[c] += (SNOW_LIP[c] - color[c]) * 0.4 * lip * share;
   }
 }
