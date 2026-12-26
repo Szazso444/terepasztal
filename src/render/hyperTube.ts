@@ -17,12 +17,12 @@ export type { TubeDir } from '../art/tubeArt';
 
 /** The far half lies over what stands on the tile behind it (layers to 20), the near half under
  * what stands on the tile in front. */
-const FAR_LAYER = -72,
-  NEAR_LAYER = 112;
+export const FAR_LAYER = -72;
+const NEAR_LAYER = 112;
 /** Over a line that crosses below: both halves over its trains and wires, up to what stands on the
  * tile diagonally in front. */
-const OVER_FAR = 196,
-  OVER_NEAR = 212;
+export const OVER_FAR = 196;
+const OVER_NEAR = 212;
 /** Within this many tiles of the selected pod the near half is gone; it is whole again by FADE_TO. */
 export const OPEN_FROM = 1.6,
   FADE_TO = 2.6;

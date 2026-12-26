@@ -617,6 +617,8 @@ function beamParts(
   scale: number,
   others: Vec2[][],
   cut = false,
+  /** how much higher than on the ground the beam stands at a point of it, in world px */
+  lift?: (p: Vec2) => number,
 ) {
   /** Inside another beam of the frame, nearer than `lim` to its middle. */
   const inside = (a: Vec2, b: Vec2, lim: number) => {
@@ -625,7 +627,7 @@ function beamParts(
   };
   const at = (p: Vec2, z: number) => {
     const q = project(p);
-    return { x: q.x, y: q.y - z * UP * scale };
+    return { x: q.x, y: q.y - z * UP * scale - (lift ? lift(p) : 0) };
   };
   type P = { x: number; y: number };
   const fill = (pts: P[], color: string) => {
@@ -781,6 +783,36 @@ function beamParts(
     }
   };
   return { posts, lower, top, kerbs };
+}
+
+/**
+ * The Maglev Guideway's beam over one tile, held off the ground on its way over a railway: along x
+ * (`dir` 1) or y, with the tile's middle on the ground at (ox, oy) of `c`, and `lift` how much
+ * higher than on the ground it stands at `t`, -0.5 to 0.5 along the tile, in world px.
+ */
+export function paintRaisedBeam(
+  c: CanvasRenderingContext2D,
+  dir: 0 | 1,
+  ox: number,
+  oy: number,
+  lift: (t: number) => number,
+) {
+  ROOM = 0;
+  c.save();
+  c.translate(ox - OX, oy - OY);
+  const points = Array.from({ length: 25 }, (_, i) => {
+      const t = i / 24 - 0.5;
+      return dir ? { x: t, y: 0 } : { x: 0, y: t };
+    }),
+    normals = railNormals(points);
+  const parts = beamParts(c, points, normals, MAGLEV_BEAM, 1, [], false, (p) => {
+    // the far point of a side lies off the line: only how far along it is counts
+    return lift(dir ? p.x : p.y);
+  });
+  parts.lower();
+  parts.top();
+  parts.kerbs();
+  c.restore();
 }
 
 function draw(
