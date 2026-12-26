@@ -129,6 +129,8 @@ const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
 const BARE_BANK: Readonly<Partial<Record<number, number>>> = {
   [Biome.Forest]: 0.75,
   [Biome.Taiga]: 0.3,
+  // peat under moss: no dry earth
+  [Biome.Swamp]: 0,
 };
 /** The level from which no turf grows on the banks of stony ground. */
 const TURF_TILL = 12;

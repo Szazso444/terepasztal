@@ -606,14 +606,14 @@ function strandAt(map: GameMap, x: number, y: number): IslePiece[] {
     const roll = (k: number) => hash2(wx * 5 + k, wy * 5 - k, map.seed + 3097 + side);
     for (let k = 0; k < 4; k++) {
       if (roll(k) < 0.3) continue;
-      const off = 0.2 + 0.4 * roll(4 + k),
-        along = (k - 1.5) * 0.25 + (roll(8 + k) - 0.5) * 0.2;
+      const off = 0.1 + 0.38 * roll(4 + k),
+        along = (k - 1.5) * 0.25 + (roll(8 + k) - 0.5) * 0.18;
       out.push({
         id: STRAND[Math.floor(roll(12 + k) * STRAND.length)],
         x: x + dx * off + (dx ? 0 : along),
         y: y + dy * off + (dy ? 0 : along),
         foam: false,
-        scale: (0.95 - 0.8 * (off - 0.2)) * (0.75 + 0.4 * roll(16 + k)),
+        scale: (0.95 - 0.8 * (off - 0.1)) * (0.75 + 0.4 * roll(16 + k)),
         ...(roll(20 + k) < 0.5 && { flip: true }),
       });
     }
@@ -631,13 +631,6 @@ function marshNear(map: GameMap, x: number, y: number) {
         return true;
   return false;
 }
-const STRAND_FROM = [
-  [0, 0],
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-] as const;
 const STRAND = ['sedge_small', 'sedge', 'sedge_small', 'cattail'].map((id) => `land_swamp/${id}`);
 
 /** What the drifts and places set on tile (x, y). */
@@ -661,12 +654,7 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       const stone = stoneOf(map, x, y, p);
       if (stone) green.push({ ...stone, x: x + p.ox, y: y + p.oy, foam: false });
     }
-  // what a tile of marsh sends out on the sand beside it is that tile's to set
-  if (map.terrain[y * map.w + x] === Terrain.Sand || map.terrain[y * map.w + x] === Terrain.Grass)
-    for (const [dx, dy] of STRAND_FROM)
-      if (inside(map, x + dx, y + dy))
-        for (const p of strandAt(map, x + dx, y + dy))
-          if (Math.round(p.x) === x && Math.round(p.y) === y) green.push(p);
+  green.push(...strandAt(map, x, y));
   if (!book) return green;
   const i = y * map.w + x,
     level = levelAt(map, x, y),
