@@ -82,7 +82,8 @@ export type AtlasGenerator = () => AtlasImage | Promise<AtlasImage>;
 /** A short wait for the next animation frame; a hidden page has none, so it does not wait long. */
 export const nextFrame = () =>
   new Promise<void>((resume) => {
-    requestAnimationFrame(() => resume());
+    // none where there is no page to draw, as under test
+    globalThis.requestAnimationFrame?.(() => resume());
     setTimeout(resume, 100);
   });
 
@@ -439,18 +440,20 @@ export class AtlasRegistry {
     if (v.state === 'ready' || v.state === 'failed') return Promise.resolve();
     if (v.loading) return v.loading;
     v.state = 'loading';
-    v.loading = this.vehiclePages(stem, v).then((pages) => {
-      v.loading = undefined;
+    v.loading = this.vehiclePages(stem, v).then(async (pages) => {
       if (typeof pages === 'string') {
         console.warn(`Atlas: pages of ${stem} missing: ${pages}`);
         v.state = 'failed';
-        return;
+      } else {
+        for (const [i, { page, source }] of pages.entries()) {
+          // a page's frames are thousands: with a pager, which spreads the rest too, one a frame
+          if (i && this.pager) await nextFrame();
+          this.register(page, v, v.pages[i], source);
+          v.images.push(page.image);
+        }
+        v.state = 'ready';
       }
-      pages.forEach(({ page, source }, i) => {
-        this.register(page, v, v.pages[i], source);
-        v.images.push(page.image);
-      });
-      v.state = 'ready';
+      v.loading = undefined;
     });
     return v.loading;
   }

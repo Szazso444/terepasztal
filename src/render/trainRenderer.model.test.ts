@@ -170,6 +170,7 @@ describe('TrainRenderer told where the view is', () => {
     renderer.textures = {
       begin: () => {},
       end: () => {},
+      usable: () => true,
       see: (...at: unknown[]) => (seen.push(at), false),
     } as unknown as VehicleTextures;
     renderer.update([unposed()], 1);
@@ -184,6 +185,7 @@ describe('TrainRenderer told where the view is', () => {
     renderer.textures = {
       begin: () => {},
       end: () => {},
+      usable: () => true,
       see: () => true,
     } as unknown as VehicleTextures;
     expect(() => renderer.update([unposed()], 1)).toThrow(/vehiclePoses read/i);
@@ -201,6 +203,7 @@ describe('a train that leaves the view and comes back', () => {
     renderer.textures = {
       begin: () => {},
       end: () => {},
+      usable: () => true,
       see: (_x: number, _y: number, _v: number, _stem: string, shown: boolean) => {
         view.asked.push(shown);
         return view.inView;
@@ -259,6 +262,7 @@ describe('a train that leaves the view and comes back', () => {
     renderer.textures = {
       begin: () => {},
       end: () => {},
+      usable: () => true,
       see: () => view.inView,
     } as unknown as VehicleTextures;
     (train as unknown as Record<string, unknown>).poses = [{ x: 0, y: 0, heading: 0 }];

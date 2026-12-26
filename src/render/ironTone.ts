@@ -140,6 +140,12 @@ export function isStockPage(page: string) {
   return /^rolling(-|$)/.test(page) && !page.includes('-lit-');
 }
 
+/**
+ * Draws a sheet again from its image: into itself, or with `aside` into a new one, which is
+ * returned for the caller to put in its place.
+ */
+export type Redraw = (aside?: boolean) => TextureSource;
+
 export class IronTone {
   /** What each toned sheet was made from, to make it again when the graphics context is lost. */
   private readonly made = new Map<RenderTexture, TextureSource>();
@@ -148,7 +154,7 @@ export class IronTone {
    * Takes over a sheet that is to be drawn again, to do it in its turn; false leaves it to be done
    * now. `lost` says the graphics context is new, so the sheet holds nothing until it is drawn.
    */
-  defer: ((target: TextureSource, draw: () => void, lost: boolean) => boolean) | null = null;
+  defer: ((target: TextureSource, draw: Redraw, lost: boolean) => boolean) | null = null;
 
   constructor(private readonly renderer: Renderer) {
     renderer.runners.contextChange.add(this);
@@ -194,11 +200,28 @@ export class IronTone {
 
   private redrawAll(lost: boolean) {
     for (const [target, source] of this.made) {
-      const draw = () => {
-        if (this.made.has(target)) this.draw(target, source);
+      const draw: Redraw = (aside = false) => {
+        if (!this.made.has(target)) return target.source;
+        const into = aside ? this.blank(target.source) : target;
+        this.draw(into, source);
+        return into.source;
       };
       if (!this.defer?.(target.source, draw, lost)) draw();
     }
+  }
+
+  /** A sheet like `of` to draw into aside, to be put in its place later. */
+  private blank(of: TextureSource) {
+    const next = RenderTexture.create({
+      width: of.pixelWidth,
+      height: of.pixelHeight,
+      resolution: 1,
+      scaleMode: of.scaleMode,
+      autoGenerateMipmaps: of.autoGenerateMipmaps,
+    });
+    next.source.autoGarbageCollect = false;
+    next.source.style.mipmapFilter = 'nearest';
+    return next;
   }
 
   private draw(target: RenderTexture, source: TextureSource) {

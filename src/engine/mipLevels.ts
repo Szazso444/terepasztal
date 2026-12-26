@@ -138,3 +138,25 @@ export function installLevels(
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, count - 1 - level);
 }
+
+/**
+ * Hand `into` the texture of `from`, a source of one size with it, in one exchange: `from` is left
+ * with an empty one, to be destroyed. A framebuffer on `into` still holds its old texture, so it is
+ * let go of (`releaseRenderTarget`).
+ */
+export function moveLevels(renderer: WebGLRenderer, into: TextureSource, from: TextureSource) {
+  const gl = renderer.gl as WebGL2RenderingContext,
+    textures = renderer.texture;
+  textures.unbind(into);
+  textures.unbind(from);
+  const held = textures.getGlSource(into) as unknown as Held;
+  const given = textures.getGlSource(from) as unknown as Held;
+  const level = residentLevel(renderer, from);
+  if (level < 0 || !held.texture) return;
+  releaseRenderTarget(renderer, into);
+  gl.deleteTexture(held.texture);
+  held.texture = given.texture;
+  held.width = held.height = -1;
+  held.level = level;
+  given.texture = gl.createTexture()!;
+}

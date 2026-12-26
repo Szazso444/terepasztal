@@ -585,6 +585,8 @@ export class TrainRenderer {
     const placed = textures ? t.poses.length > 0 : t.vehiclePoses.some(Boolean);
     let ready = true;
     let inView = !textures;
+    // a model still of the season the screen has left is not shown: it is off until it is made
+    let held = false;
     // one that is drawn stays so a little further out, or it would come and go at the edge
     const shown = this.cars.has(t.id) && !this.offView.has(t.id);
     for (let i = 0; i < t.vehicleSpecs.length; i++) {
@@ -593,10 +595,11 @@ export class TrainRenderer {
       if (at && textures.see(at.x, at.y, t.speed, stem, shown)) inView = true;
       if (!stem) continue;
       this.pagesAsked = true;
+      if (textures && !textures.usable(stem)) held = true;
       ready = placed && this.atlas.want(stem) && ready;
     }
     if (!ready || !placed) return 'gone';
-    return inView ? 'draw' : 'off';
+    return inView && !held ? 'draw' : 'off';
   }
 
   /** Update sprites; alpha interpolates between the last two sim poses. */

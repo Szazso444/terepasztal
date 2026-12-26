@@ -2,7 +2,7 @@ import type { TextureSource, WebGLRenderer } from 'pixi.js';
 import type { AtlasImage, MakePicture, PagePager, PageSource } from './atlas';
 import type { BitmapSheets, SheetUpload } from './bitmapSheets';
 import { tileToWorld } from './iso';
-import { installLevels, releaseRenderTarget, residentLevel } from './mipLevels';
+import { installLevels, moveLevels, releaseRenderTarget, residentLevel } from './mipLevels';
 import {
   STANDIN_LEVEL,
   exactLevel,
@@ -38,6 +38,13 @@ export const APPLY_BUDGET_MS = 8;
  * game is over sooner, at fewer frames a second meanwhile (ms).
  */
 export const LOAD_BUDGET_MS = 32;
+/**
+ * A season's turn: the sheets in view are drawn aside and put in their places in one frame, where
+ * the memory for that is within `TURN_BYTES` and it is done within `TURN_WAIT_MS`, which is within
+ * the time the ground takes to turn.
+ */
+export const TURN_BYTES = 256 << 20;
+export const TURN_WAIT_MS = 5000;
 /** Cuts of sheets that are finer than needed done in one frame; a cut is a copy on the card. */
 const CUTS_A_FRAME = 4;
 
@@ -54,6 +61,8 @@ interface Page {
   stale: boolean;
   /** when its vehicle was last in view */
   usedAt: number;
+  /** of another season than what is on the screen: its vehicle is not drawn until it is made again */
+  held: boolean;
   /** its texels went with the graphics context: nothing of it is drawn until it is made again */
   lost: boolean;
   /** it is taken up and waits to be applied */
@@ -90,6 +99,20 @@ interface Item {
   upload?: SheetUpload;
 }
 
+/** Draws a resident sheet again, into itself or `aside` (`IronTone`). */
+type Redraw = (aside?: boolean) => TextureSource;
+
+/** A turn of the season under way. */
+interface Turn {
+  since: number;
+  /** whether it is known that the sheets drawn aside fit */
+  fits: boolean;
+  /** resident sheets still to be drawn aside */
+  residents: Map<TextureSource, Redraw>;
+  /** what has been drawn aside, by what it is to take the place of */
+  drawn: Map<TextureSource, TextureSource>;
+}
+
 /** Where the camera is, as the game tells it each frame. */
 export interface Eye {
   view: Rect;
@@ -114,8 +137,11 @@ export interface Eye {
 export class VehicleTextures implements PagePager {
   private readonly pages = new Set<Page>();
   private readonly loads = new Set<Load>();
-  /** sheets of the resident pictures waiting to be drawn again for the season */
-  private readonly redraws = new Map<TextureSource, () => void>();
+  /** sheets of the resident pictures waiting to be drawn again, one a frame */
+  private readonly redraws = new Map<TextureSource, Redraw>();
+  private turn: Turn | null = null;
+  /** until when what is in view takes the longer budget: a season is turning */
+  private hastenUntil = 0;
   /** where each model was seen, by stem: in the last whole drawing of the trains, and in this one */
   private seen = new Map<string, Sighting>();
   private seeing = new Map<string, Sighting>();
@@ -154,13 +180,14 @@ export class VehicleTextures implements PagePager {
     this.uploading?.upload?.destroy();
     if (this.uploading) this.uploading.upload = undefined;
     this.uploading = null;
+    this.abandon();
     for (const p of this.pages) p.lost = true;
     for (const load of this.loads) for (const p of load.pages) if (p) p.lost = true;
   }
 
   /** Whether a vehicle in view is still to come, soft or lost, or the trains not yet drawn. */
   pendingInView(): boolean {
-    if (!this.drawings) return true;
+    if (!this.drawings || this.turn) return true;
     const inView = (stem: string) => !!this.seen.get(stem)?.inView;
     for (const load of this.loads) if (inView(load.stem)) return true;
     for (const p of this.pages) if (inView(p.stem) && this.standing({ page: p })) return true;
@@ -228,39 +255,104 @@ export class VehicleTextures implements PagePager {
   }
 
   drop(stem: string) {
-    for (const p of this.pages) if (p.stem === stem) this.pages.delete(p);
+    for (const p of this.pages)
+      if (p.stem === stem) {
+        this.turn?.drawn.get(p.source)?.destroy();
+        this.turn?.drawn.delete(p.source);
+        this.pages.delete(p);
+      }
+  }
+
+  /** Whether a model's sheets may be shown: none of them is of a season the screen has left. */
+  usable(stem: string): boolean {
+    for (const p of this.pages) if (p.stem === stem && p.held) return false;
+    return true;
   }
 
   /**
    * A sheet drawn by `IronTone` is to be drawn again, for the season or after a lost context.
    * Returns false when the caller is to do it now.
    */
-  defer(target: TextureSource, draw: () => void, lost: boolean): boolean {
-    for (const p of this.pages)
-      if (p.source === target) {
-        p.stale = true;
-        return true;
-      }
-    for (const load of this.loads)
-      for (const p of load.pages)
-        if (p?.source === target) {
-          p.stale = true;
-          return true;
-        }
-    if (lost) return false;
-    this.redraws.set(target, draw);
+  defer(target: TextureSource, draw: Redraw, lost: boolean): boolean {
+    let page: Page | undefined;
+    for (const p of this.pages) if (p.source === target) page = p;
+    for (const load of this.loads) for (const p of load.pages) if (p?.source === target) page = p;
+    // a lost context's sheets are made again as loads are (`contextChange`)
+    if (lost) return !!page;
+    // all of one turn come before any is drawn: one that comes later starts the turn over
+    if (this.turn?.drawn.size) this.abandon();
+    this.turn ??= { since: this.now(), fits: false, residents: new Map(), drawn: new Map() };
+    this.hastenUntil = this.now() + TURN_WAIT_MS;
+    if (page) page.stale = true;
+    else this.turn.residents.set(target, draw);
     return true;
+  }
+
+  /** Give up what has been drawn aside for a turn. */
+  private abandon() {
+    for (const drawn of this.turn?.drawn.values() ?? []) drawn.destroy();
+    this.turn = null;
+  }
+
+  /**
+   * Whether the sheets to be drawn aside fit. Where they do not, each sheet takes its place as it is
+   * drawn, those in view first, and the ones out of view are not shown before they are.
+   */
+  private checkFit(turn: Turn) {
+    let bytes = 0;
+    for (const target of turn.residents.keys())
+      bytes += sheetBytes(target.pixelWidth, target.pixelHeight, 0);
+    for (const p of this.pages)
+      if (p.stale && this.seen.get(p.stem)?.inView) {
+        const { pixelWidth: w, pixelHeight: h } = p.source;
+        bytes += sheetBytes(w, h, this.wanted(p.stem, p.source, p.picture));
+      }
+    turn.fits = bytes <= TURN_BYTES;
+    if (turn.fits) return;
+    for (const [target, draw] of turn.residents) this.redraws.set(target, draw);
+    for (const p of this.pages) if (p.stale && !this.seen.get(p.stem)?.inView) p.held = true;
+    this.turn = null;
+  }
+
+  /** Once all that is in view is drawn, or the time is up: put everything in its place at once. */
+  private commit() {
+    const turn = this.turn;
+    if (!turn) return;
+    if (this.now() - turn.since < TURN_WAIT_MS) {
+      if (turn.residents.size) return;
+      for (const p of this.pages)
+        if (p.stale && !turn.drawn.has(p.source) && this.seen.get(p.stem)?.inView) return;
+    }
+    for (const p of this.pages) {
+      const drawn = turn.drawn.get(p.source);
+      if (drawn) {
+        moveLevels(this.renderer, p.source, drawn);
+        p.stale = p.held = false;
+      } else if (p.stale) p.held = true;
+      turn.drawn.delete(p.source);
+      drawn?.destroy();
+    }
+    // what is left are resident sheets; those not drawn in time follow one a frame
+    for (const [target, drawn] of turn.drawn) {
+      if (!target.destroyed) moveLevels(this.renderer, target, drawn);
+      drawn.destroy();
+    }
+    for (const [target, draw] of turn.residents) this.redraws.set(target, draw);
+    this.turn = null;
   }
 
   /** One frame's work. */
   step() {
+    if (this.turn && !this.turn.fits) this.checkFit(this.turn);
     this.cut();
     const start = this.now();
     for (let work = this.applyNext(); work !== null; work = this.applyNext()) {
       if (this.hurry && work.inView) continue;
-      const budget = work.kind === 'load' ? LOAD_BUDGET_MS : APPLY_BUDGET_MS;
+      const hasty = work.kind === 'load' || (work.inView && this.now() < this.hastenUntil);
+      const budget = hasty ? LOAD_BUDGET_MS : APPLY_BUDGET_MS;
       if (this.now() - start >= budget) break;
     }
+    this.commit();
     this.fetchAhead();
   }
 
@@ -270,6 +362,12 @@ export class VehicleTextures implements PagePager {
    */
   private applyNext(): { kind: Candidate['work']; inView: boolean } | null {
     const redrawn = { kind: 'redraw' as const, inView: false };
+    for (const [target, draw] of this.turn?.residents ?? []) {
+      this.turn!.residents.delete(target);
+      if (target.destroyed) continue;
+      this.turn!.drawn.set(target, draw(true));
+      return { kind: 'redraw', inView: true };
+    }
     for (const [target, draw] of this.redraws) {
       this.redraws.delete(target);
       if (target.destroyed) continue;
@@ -334,6 +432,10 @@ export class VehicleTextures implements PagePager {
     if (!this.pages.has(page) || page.source.destroyed || page.broken) return null;
     // a sheet the context took is as good as one not loaded
     if (page.lost) return this.candidate(page.stem, 'load');
+    // one in view that is not shown for its old season is as good as missing
+    if (page.held)
+      return this.candidate(page.stem, this.seen.get(page.stem)?.inView ? 'load' : 'redraw');
+    if (this.turn?.drawn.has(page.source)) return null;
     const have = residentLevel(this.renderer, page.source);
     const soft = have > this.wanted(page.stem, page.source, page.picture);
     if (!soft && !page.stale) return null;
@@ -476,6 +578,7 @@ export class VehicleTextures implements PagePager {
       make,
       stale: false,
       usedAt: this.now(),
+      held: false,
       lost: false,
       preparing: false,
       broken: false,
@@ -511,8 +614,16 @@ export class VehicleTextures implements PagePager {
   private renew(p: Page, upload?: SheetUpload) {
     const whole = this.whole(p.picture, p.make, upload);
     this.renderer.texture.initSource(whole);
-    installLevels(this.renderer, p.source, whole, this.wanted(p.stem, p.source, p.picture));
+    const level = this.wanted(p.stem, p.source, p.picture);
+    if (this.turn && p.stale && !p.lost && !p.held) {
+      // kept aside, cut to the level, until the whole turn is ready
+      releaseRenderTarget(this.renderer, whole);
+      installLevels(this.renderer, whole, whole, level);
+      this.turn.drawn.set(p.source, whole);
+      return;
+    }
+    installLevels(this.renderer, p.source, whole, level);
     whole.destroy();
-    p.stale = p.lost = false;
+    p.stale = p.held = p.lost = false;
   }
 }

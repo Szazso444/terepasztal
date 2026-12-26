@@ -20,6 +20,8 @@ vi.mock('./mipLevels', () => ({
     if (levels.get(from)! <= level) levels.set(into, level);
   },
   releaseRenderTarget: () => {},
+  moveLevels: (_: unknown, into: TextureSource, from: TextureSource) =>
+    levels.set(into, levels.get(from)!),
 }));
 
 beforeEach(() => levels.clear());
@@ -139,11 +141,11 @@ describe('the loading of vehicle sheets', () => {
     expect(made).toHaveLength(3);
   });
 
-  it('gives a sheet that is only drawn again less of a frame than one that is missing', async () => {
-    const { textures, made, frame, load } = setup({ cost: APPLY_BUDGET_MS + 1 });
-    const pages = load('a', files('a', 3));
-    for (let i = 0; i < 3; i++) await frame({ a: 0 });
-    for (const p of (await pages) as PageSource[]) textures.defer(p.source, () => {}, false);
+  it('gives a sheet that is only made fine again less of a frame than one missing', async () => {
+    const { made, frame, load } = setup({ cost: APPLY_BUDGET_MS + 1 });
+    void load('a', files('a', 3));
+    for (let i = 0; i < 5; i++) await frame({ a: 0 });
+    for (let i = 0; i < 3; i++) await frame({ a: 0 }, 5000);
     await frame({ a: 0 });
     await frame({ a: 0 });
     expect(made).toHaveLength(4);
@@ -255,7 +257,7 @@ describe('sheets that go up from bitmaps', () => {
     const pages = load('a', ['a-1']);
     for (let i = 0; i < 6; i++) await frame({ a: 0 });
     const source = ((await pages) as PageSource[])[0].source;
-    textures.defer(source, () => {}, false);
+    textures.defer(source, () => source, false);
     for (let i = 0; i < 2; i++) await frame({ a: 0 });
     textures.drop('a');
     for (let i = 0; i < 3; i++) await frame({ a: 0 });
@@ -278,7 +280,7 @@ describe('sheets that go up from bitmaps', () => {
     const pages = load('a', ['a-1']);
     for (let i = 0; i < 3; i++) await frame({ a: 0 });
     const source = ((await pages) as PageSource[])[0].source;
-    textures.defer(source, () => {}, false);
+    textures.defer(source, () => source, false);
     await frame({ a: 0 });
     textures.drop('a');
     await frame({ a: 0 });
@@ -336,6 +338,68 @@ describe('sheets the graphics context took', () => {
     textures.contextChange();
     for (let i = 0; i < 4; i++) await frame({ a: 0 });
     expect(made).toHaveLength(16);
+  });
+});
+
+describe('a turn of the season', () => {
+  /** A resident sheet as `IronTone` offers one to be drawn again. */
+  function resident() {
+    const target = { destroyed: false, pixelWidth: 1024, pixelHeight: 1024 } as TextureSource;
+    const drawn = { destroy: vi.fn() } as unknown as TextureSource;
+    levels.set(drawn, 0);
+    return { target, drawn, draw: vi.fn(() => drawn) };
+  }
+
+  /** Two vehicles loaded, `a` in view and `far` out of it. */
+  async function world(sheets?: Sheets) {
+    const it = setup(sheets);
+    const pages = [it.load('a', files('a', 2)), it.load('far', ['far-1'])];
+    for (let i = 0; i < 8; i++) await it.frame({ a: 0, far: 500 });
+    const sources: TextureSource[] = [];
+    for (const p of pages) for (const q of (await p) as PageSource[]) sources.push(q.source);
+    const turn = (also: ReturnType<typeof resident>[] = []) => {
+      for (const s of sources) it.textures.defer(s, () => s, false);
+      for (const r of also) it.textures.defer(r.target, r.draw, false);
+    };
+    return { ...it, sources, turn };
+  }
+
+  it('changes what is in view and the resident sheets in one frame', async () => {
+    const { textures, frame, turn, made } = await world();
+    const sheet = resident();
+    turn([sheet]);
+    const changed: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      await frame({ a: 0, far: 500 });
+      changed.push(levels.has(sheet.target) ? 1 : 0);
+      // nothing has taken its place before the resident sheet has
+      if (!levels.has(sheet.target)) expect(textures.pendingInView()).toBe(true);
+    }
+    expect(sheet.draw).toHaveBeenCalledWith(true);
+    expect(changed.at(-1)).toBe(1);
+    expect(sheet.drawn.destroy).toHaveBeenCalled();
+    expect(textures.pendingInView()).toBe(false);
+    expect(made.filter((f) => f.startsWith('a'))).toHaveLength(4);
+  });
+
+  it('keeps a vehicle out of view from the screen until its sheets are of the season', async () => {
+    const { textures, frame, turn, made } = await world();
+    turn();
+    for (let i = 0; i < 3; i++) await frame({ a: 0, far: 500 });
+    expect([textures.usable('a'), textures.usable('far')]).toEqual([true, false]);
+    for (let i = 0; i < 6; i++) await frame({ a: 0, far: 500 });
+    expect(textures.usable('far')).toBe(true);
+    expect(made.filter((f) => f === 'far-1')).toHaveLength(2);
+  });
+
+  it('turns sheet by sheet where drawing them aside would not fit', async () => {
+    const { textures, frame, turn } = await world();
+    const big = resident();
+    (big.target as { pixelWidth: number }).pixelWidth = 1 << 20;
+    turn([big]);
+    await frame({ a: 0, far: 500 });
+    expect(big.draw).toHaveBeenCalledWith();
+    expect([textures.usable('a'), textures.usable('far')]).toEqual([true, false]);
   });
 });
 
@@ -426,27 +490,12 @@ describe('the vehicle sheets on the card', () => {
 
   it('are drawn once, in the new season, when it turns while they are prepared', async () => {
     const { textures, made, frame, source } = await loaded();
-    const draw = vi.fn();
-    expect(textures.defer(source, draw, false)).toBe(true);
+    textures.defer(source, () => source, false);
     await frame({ a: 0 });
-    expect(textures.defer(source, draw, false)).toBe(true);
+    textures.defer(source, () => source, false);
     for (let i = 0; i < 4; i++) await frame({ a: 0 });
     expect(made).toEqual(['a-1', 'a-1']);
-    expect(draw).not.toHaveBeenCalled();
-  });
-
-  it('draw the resident sheets again one a frame', async () => {
-    const { textures, frame, wait } = await loaded();
-    const resident = () => ({ destroyed: false }) as TextureSource;
-    const draw = vi.fn(() => void wait(APPLY_BUDGET_MS + 1));
-    // a lost context's resident sheets are drawn at once by the caller
-    expect(textures.defer(resident(), draw, true)).toBe(false);
-    textures.defer(resident(), draw, false);
-    textures.defer(resident(), draw, false);
-    await frame({ a: 0 });
-    expect(draw).toHaveBeenCalledTimes(1);
-    await frame({ a: 0 });
-    expect(draw).toHaveBeenCalledTimes(2);
+    expect(textures.usable('a')).toBe(true);
   });
 
   it('keep a blended sheet in view at a level that divides its size', async () => {
