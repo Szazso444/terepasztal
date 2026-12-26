@@ -91,6 +91,83 @@ export function withoutSpecks(png) {
   return out;
 }
 
+/** How far (texels) from the outside a scrap may lie, and the most texels of one. */
+const RIM = 7,
+  SCRAP = 1100;
+/**
+ * A crown without the scraps of bark at its rim: a painted birch has bits of its white trunk there,
+ * which look like holes in the leaves. They take the colour of the leaves beside them.
+ */
+export function withoutScraps(png) {
+  const { width: w, height: h, data } = png,
+    solid = (p) => data[p * 4 + 3] >= SPECK_ALPHA,
+    bark = (p) => {
+      const [r, g, b] = data.subarray(p * 4, p * 4 + 3),
+        most = Math.max(r, g, b);
+      // a leaf is green even in its shade; bark, its outline and its half tones are not
+      return solid(p) && (most - Math.min(r, g, b) < most * 0.36 || g < r * 0.9);
+    },
+    // how far each texel is from the clear ground round the picture, in steps up to RIM
+    out = new Uint8Array(w * h).fill(255);
+  let edge = [],
+    top = h,
+    low = 0;
+  for (let p = 0; p < w * h; p++) {
+    if (solid(p)) {
+      top = Math.min(top, Math.floor(p / w));
+      low = Math.floor(p / w);
+    }
+    const x = p % w;
+    if (!solid(p) && (x === 0 || x === w - 1 || p < w || p >= w * (h - 1))) {
+      out[p] = 0;
+      edge.push(p);
+    }
+  }
+  const beside = (p) => [p % w ? p - 1 : -1, p % w < w - 1 ? p + 1 : -1, p - w, p + w];
+  for (const stack = [...edge]; stack.length;)
+    for (const n of beside(stack.pop()))
+      if (n >= 0 && n < w * h && out[n] && !solid(n)) {
+        out[n] = 0;
+        edge.push(n);
+        stack.push(n);
+      }
+  for (let step = 1; step <= RIM; step++)
+    edge = edge.flatMap((p) =>
+      beside(p).filter((n) => n >= 0 && n < w * h && out[n] === 255 && ((out[n] = step), true)),
+    );
+  const crown = (top + (low - top) * 0.62) * w,
+    seen = new Uint8Array(w * h),
+    result = new PNG({ width: w, height: h });
+  data.copy(result.data);
+  for (let s = 0; s < crown; s++) {
+    if (seen[s] || !bark(s)) continue;
+    const part = [s];
+    seen[s] = 1;
+    for (const p of part)
+      for (const n of beside(p))
+        if (n >= 0 && n < w * h && !seen[n] && bark(n)) {
+          seen[n] = 1;
+          part.push(n);
+        }
+    if (part.length > SCRAP || !part.some((p) => out[p] <= RIM)) continue;
+    for (const p of part) {
+      // the nearest leaf along either axis, and how light the scrap itself was there
+      let leaf = -1;
+      for (let d = 1; d < 40 && leaf < 0; d++)
+        for (const n of [p + d * w, p + d, p - d, p - d * w])
+          if (leaf < 0 && n >= 0 && n < w * h && solid(n) && !bark(n)) leaf = n;
+      if (leaf < 0) {
+        result.data[p * 4 + 3] = 0;
+        continue;
+      }
+      const light = 0.78 + (0.34 * (data[p * 4] + data[p * 4 + 1] + data[p * 4 + 2])) / 765;
+      for (let c = 0; c < 3; c++)
+        result.data[p * 4 + c] = Math.min(255, Math.round(data[leaf * 4 + c] * light));
+    }
+  }
+  return result;
+}
+
 /** The part [x0, y0, x1, y1] (shares of a cell) of cell `i` without [a0, b0, a1, b1], the rest of it cleared. */
 function trim(png, cells, i, [x0, y0, x1, y1, a0 = 2, b0 = 2, a1 = 2, b1 = 2]) {
   const side = png.width / cells,
@@ -121,7 +198,8 @@ function framesOf(path, cells, pieces, group, biome) {
     const held = kind === 'part',
       as = held ? 'tall' : kind === 'tree' ? 'trunk' : kind,
       list = [{ id, width, foot: held ? 0.2 : foot, kind: as }],
-      frames = finishSheet(cell(from, cells, cells, i), 1, list, group);
+      own = cell(from, cells, cells, i),
+      frames = finishSheet(/^birch/.test(id) ? withoutScraps(own) : own, 1, list, group);
     if (kind === 'tree') return [frames[0]];
     return held
       ? [{ ...frames[0], ax: frames[0].png.width / 2, ay: frames[0].png.height / 2 }]
