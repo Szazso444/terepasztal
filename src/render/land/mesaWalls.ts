@@ -14,11 +14,12 @@
  * Everything is a function of the seed, the position and the levels a few tiles round.
  */
 import { hash2 } from '../../engine/rng';
+import { surfaceNoise } from '../terrainMaterials';
 import { Terrain } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { insideOf } from '../mesaCliff';
 import { redShare } from '../mesaRock';
-import { bendsOf, wornShare, type TerrainRelief } from '../terrainRelief';
+import { bendsOf, reliefHeight, wornShare, type TerrainRelief } from '../terrainRelief';
 
 /** A painted picture and where each piece is in it, as an atlas has it. */
 export interface PieceSheet {
@@ -59,8 +60,8 @@ const BOULDERS = ['boulder_a', 'boulder_b', 'boulder_c', 'boulder_d'],
 
 /** World px from the rim to the foot of a buttress of size 1. */
 const TALL = 39;
-/** World px its foot reaches below the foot of the step, for it leans out and spreads. */
-const LEAN = 7.5;
+/** World px the foot of a wall reaches below the foot of the step, for it leans out and spreads. */
+const leanOf = (rise: number) => 7.5 * Math.min(1, rise / 24);
 /** Places a buttress may have along the side of a tile. */
 const SLOTS = 5;
 /** Turns of the ranking looked ahead. */
@@ -129,11 +130,12 @@ class Rims {
   private readonly heads = new Map<number, number>();
   /**
    * Next in the column, Y in world px, the way it faces (nx + ny), its light (ny - nx), height, lower
-   * ground, depth, strength, and how much taller a column of a line is than the line is thick.
+   * ground, depth, strength, how much taller a column of a line is than the line is thick, whether the
+   * step is a wall (1) or a single low one (0), and how much of the step's height is left there.
    */
   readonly at: number[] = [];
-  static readonly PER = 9;
-  add(c: number, ...of: [number, number, number, number, number, number, number, number]) {
+  static readonly PER = 11;
+  add(c: number, ...of: Line) {
     this.at.push(this.heads.get(c) ?? -1, ...of);
     this.heads.set(c, this.at.length - Rims.PER);
   }
@@ -155,6 +157,11 @@ class Rims {
     return best;
   }
 }
+/** What `Rims` keeps of one column of a line. */
+type Line = [
+  ...[number, number, number, number, number],
+  ...[number, number, number, number, number],
+];
 interface Picture {
   left: number;
   top: number;
@@ -183,6 +190,8 @@ export class MesaWalls {
   private cast = new Float32Array(0);
   private readonly slots = new Map<number, Slot[]>();
   private rims = new Rims();
+  /** where a block of the ledge has fallen: place on the picture and half its width, world px */
+  private readonly gaps: { X: number; Y: number; hi: number; half: number }[] = [];
   /** the rims' lines by cells, as `Rims.add` takes them: they stay as long as the land does */
   private readonly lines = new Map<number, number[]>();
   private drawn: number[] = NOTHING;
@@ -210,6 +219,7 @@ export class MesaWalls {
     this.free = free;
     this.area = area;
     this.slots.clear();
+    this.gaps.length = 0;
     this.rims = new Rims();
     const items: Item[] = [],
       // a wall stands before what lies up to its own height behind it
@@ -286,7 +296,7 @@ export class MesaWalls {
     for (let n = 0; n < own.length; n += Rims.PER)
       this.rims.add(
         ...([own[n], own[n + 1], own[n + 2], own[n + 3], own[n + 4]] as const),
-        ...([own[n + 5], own[n + 6], own[n + 7], own[n + 8]] as const),
+        ...([own[n + 5], own[n + 6], own[n + 7], own[n + 8], own[n + 9], own[n + 10]] as const),
       );
   }
   private trace(i: number, j: number) {
@@ -303,6 +313,7 @@ export class MesaWalls {
       // where another land begins the rim runs out
       own = m[k] && m[k + 1] && m[k + w] && m[k + w + 1] ? 1 : 0,
       levels = [...new Set(four)].sort((a, b) => a - b),
+      bends = bendsOf(relief, w, h),
       N = GRID + 1;
     for (let n = 1; n < levels.length; n++) {
       const l = levels[n],
@@ -344,13 +355,36 @@ export class MesaWalls {
             const gx = c[1] + c[2] - c[0] - c[3],
               gy = c[3] + c[2] - c[0] - c[1],
               g = Math.hypot(gx, gy) || 1;
-            const red = own || unit((redShare(relief, w, h, ends[0], ends[1]) - 0.45) / 0.4);
-            if (red > 0) this.enter(ends, -gx / g, -gy / g, hi, lo, strong * red);
+            const nx = -gx / g,
+              ny = -gy / g,
+              mx = (ends[0] + ends[2]) / 2,
+              my = (ends[1] + ends[3]) / 2;
+            let red = 1,
+              top = hi,
+              left = 1;
+            if (!own) {
+              // it sinks into the other land's ground, whose bank is no wall
+              red = unit((redShare(relief, w, h, mx, my) - 0.3) / 0.5);
+              if (red <= 0) continue;
+              top = reliefHeight(map, relief, mx - nx * 0.06, my - ny * 0.06);
+              left = (top - reliefHeight(map, relief, mx + nx * 0.1, my + ny * 0.1)) / (hi - lo);
+              left = Math.min(1, Math.max(0, left));
+              red *= unit((left - 0.15) / 0.3);
+              if (red <= 0) continue;
+            }
+            const wall = bends.tall(k, mx - i, my - j);
+            this.enter(ends, nx, ny, [hi, lo, strong * red, wall, left], top);
           }
         }
     }
   }
-  private enter(e: number[], nx: number, ny: number, hi: number, lo: number, a: number) {
+  private enter(
+    e: number[],
+    nx: number,
+    ny: number,
+    [hi, lo, a, wall, left]: [number, number, number, number, number],
+    top: number,
+  ) {
     let X0 = (e[0] - e[1]) * 32 * FINE,
       Y0 = (e[0] + e[1]) * 16,
       X1 = (e[2] - e[3]) * 32 * FINE,
@@ -363,7 +397,7 @@ export class MesaWalls {
     // columns by their middle: each belongs to one stretch of the line alone
     for (let c = Math.ceil(X0 - 0.5); c + 0.5 < X1; c++) {
       const Y = Y0 + ((Y1 - Y0) * (c + 0.5 - X0)) / (X1 - X0);
-      this.drawn.push(c, Y - hi, nx + ny, ny - nx, hi, lo, Y / 16, a, steep);
+      this.drawn.push(c, Y - top, nx + ny, ny - nx, hi, lo, Y / 16, a, steep, wall, left);
     }
   }
 
@@ -515,7 +549,7 @@ export class MesaWalls {
         mass = stands ? p.mass : p.slim < 1 ? 1 : 0,
         list = BUTTRESSES[p.kind][mass],
         rise = p.hi - p.lo,
-        tall = (rise + LEAN) / TALL,
+        tall = (rise + leanOf(rise)) / TALL,
         depth = p.x + p.y - (stands ? 0 : 0.35),
         X = (p.x - p.y) * 32,
         Y = (p.x + p.y) * 16 - p.hi,
@@ -528,31 +562,48 @@ export class MesaWalls {
         sure: this.open(p, x, y),
         id: list[((turn % list.length) + list.length) % list.length],
       });
-      if (rise > 24 && stands && roll(8) < 0.2)
+      // a low step has no more than that
+      if (rise < 15) continue;
+      const lay = (q: number, id: string, o: number, along: number, size: number) => {
+        const bx = p.x + p.nx * o + along * p.ny,
+          by = p.y + p.ny * o - along * p.nx;
         items.push({
-          ...{ depth: depth + 0.4, order: 2, X: X + (roll(9) - 0.5) * 8, Y, tall, wide: 1 },
-          ...{ lo: p.lo, hi: p.hi, id: '', cleft: (roll(10) - 0.5) * 12 },
+          ...{ depth: bx + by + 0.2, order: 3, id, X: (bx - by) * 32, Y: (bx + by) * 16 - p.lo },
+          ...{ wide: size * (roll(q) < 0.5 ? 1 : 0.88), tall: size, lo: p.lo, hi: p.lo },
         });
-      // what has come down lies along the foot, the large ones against the wall
-      if (rise > 24)
-        for (let q = 0; q < 2; q++) {
-          if (roll(20 + q) > (q ? 0.42 : 0.3)) continue;
-          const o = 0.34 + 0.34 * roll(22 + q) + 0.1 * q,
-            along = (roll(24 + q) - 0.5) * 0.3,
-            bx = p.x + p.nx * o + along * p.ny,
-            by = p.y + p.ny * o - along * p.nx,
-            size = q ? 0.7 + 0.5 * roll(26) : 0.4 + 0.75 * roll(27) ** 2;
-          items.push({
-            depth: bx + by + 0.2,
-            order: 3,
-            id: q
-              ? PEBBLES[Math.floor(roll(28) * PEBBLES.length)]
-              : BOULDERS[Math.floor(roll(29) * BOULDERS.length)],
-            X: (bx - by) * 32,
-            Y: (bx + by) * 16 - p.lo,
-            ...{ wide: size, tall: size, lo: p.lo, hi: p.lo },
-          });
+      };
+      const boulder = (q: number) => BOULDERS[Math.floor(roll(q) * BOULDERS.length)],
+        pebble = (q: number) => PEBBLES[Math.floor(roll(q) * PEBBLES.length)];
+      if (stands && roll(8) < 0.3) {
+        // one in two is a wide one with rubble in its mouth
+        const broad = roll(11) < 0.5 && rise > 24;
+        items.push({
+          ...{ depth: depth + 0.4, order: 2, X: X + (roll(9) - 0.5) * 8, Y, tall },
+          ...{ wide: broad ? 2.6 + 1.6 * roll(12) : 0.9 + 0.7 * roll(12), id: '' },
+          ...{ lo: p.lo, hi: p.hi, cleft: (roll(10) - 0.5) * (broad ? 7 : 11) },
+        });
+        if (broad) {
+          lay(13, boulder(14), 0.2, 0.02, 0.42 + 0.2 * roll(15));
+          lay(16, pebble(17), 0.3, -0.08, 0.9);
         }
+      } else if (stands && p.nx + p.ny > 0.7 && roll(18) < 0.16) {
+        const half = 2.6 + 2.6 * roll(19);
+        this.gaps.push({ X, Y, hi: p.hi, half });
+        lay(32, boulder(33), 0.34 + 0.12 * roll(34), 0, 0.5 + 0.35 * roll(35));
+      }
+      // what has come down lies as a slope along most of the foot, the large ones against the wall
+      if (roll(20) < 0.4)
+        lay(
+          21,
+          boulder(22),
+          0.24 + 0.14 * roll(23),
+          0.3 * roll(24) - 0.15,
+          0.4 + 0.8 * roll(25) ** 2,
+        );
+      if (roll(26) < 0.55)
+        lay(27, boulder(28), 0.34 + 0.16 * roll(29), 0.3 * roll(30) - 0.15, 0.2 + 0.22 * roll(31));
+      if (roll(36) < 0.6)
+        lay(37, pebble(38), 0.4 + 0.24 * roll(39), 0.3 * roll(40) - 0.15, 0.6 + 0.5 * roll(41));
     }
     // on a worn step of one level a stone or two
     if (x < 1 || y < 1 || x >= w - 1 || y >= map.h - 1) return;
@@ -605,7 +656,7 @@ export class MesaWalls {
           f = frames[id];
         if (!f) continue;
         const [hi, lo] = [at[k + 4], at[k + 5]],
-          tall = (hi - lo + LEAN) / TALL,
+          tall = (hi - lo + leanOf(hi - lo)) / TALL,
           span = ((f.w - 8) / resolution) * tall,
           // in step with the map, whatever the picture's corner is
           run = X + (this.map.originX - this.map.originY) * 32,
@@ -648,7 +699,9 @@ export class MesaWalls {
       let top = Y,
         d = depth,
         // where the wall ends its rubble thins out beside it
-        thin = 1;
+        thin = 1,
+        show = 1,
+        deep = down;
       if (hung) {
         // it hangs from the rim in this very column; past the end of the line there is no wall
         const c = Math.floor((pic.left + (i + 0.5) / pic.scale) * FINE),
@@ -656,20 +709,26 @@ export class MesaWalls {
         if (k < 0) continue;
         top = rims.at[k + 1];
         d = rims.at[k + 6];
+        const wall = rims.at[k + 9];
+        // a low step's rock is gone before its rim turns away, and where the red country ends
+        show =
+          (wall + (1 - wall) * unit((rims.at[k + 2] - 0.1) / 0.45)) * unit(rims.at[k + 7] / 0.6);
+        if (show < 0.02) continue;
+        deep = down / Math.max(0.3, rims.at[k + 10]);
         for (let n = 1; n < 4 && thin === 1; n++)
           if (rims.near(c - n * 6, top, hi, 17) < 0 || rims.near(c + n * 6, top, hi, 17) < 0)
             thin = (n - 1) / 3;
       }
       const u0 = Math.max(0, (i - x0) * across),
         u1 = Math.min(f.w, (i + 1 - x0) * across),
-        y0 = (top - pic.top) * pic.scale - f.ay / down,
+        y0 = (top - pic.top) * pic.scale - f.ay / deep,
         j0 = Math.max(0, Math.floor(y0)),
-        j1 = Math.min(pic.height - 1, Math.ceil(y0 + f.h / down));
+        j1 = Math.min(pic.height - 1, Math.ceil(y0 + f.h / deep));
       if (u1 <= u0) continue;
       for (let j = j0; j <= j1; j++) {
         // the texels under the pixel, each for as much of it as it fills; the ledge closes the top
-        const v0 = Math.max(0, (j - y0) * down),
-          v1 = Math.min(f.h, (j + 1 - y0) * down);
+        const v0 = Math.max(0, (j - y0) * deep),
+          v1 = Math.min(f.h, (j + 1 - y0) * deep);
         if (v1 <= v0) continue;
         let r = 0,
           g = 0,
@@ -692,8 +751,9 @@ export class MesaWalls {
           o = p * 4,
           foot = hung && thin < 1 ? unit((v0 / resolution) * tall - (hi - lo) + 1) : 0,
           cover =
-            Math.min(1, a / (across * (hung && j === j0 ? v1 - v0 : down) * 255)) *
-            (1 - foot * (1 - thin)),
+            Math.min(1, a / (across * (hung && j === j0 ? v1 - v0 : deep) * 255)) *
+            (1 - foot * (1 - thin)) *
+            show,
           was = px[o + 3] / 255,
           whole = cover + was * (1 - cover);
         px[o] = ((r / a) * cover + px[o] * was * (1 - cover)) / whole;
@@ -719,27 +779,33 @@ export class MesaWalls {
     }
   }
 
-  /** Opens a cleft: a dark wedge that closes under the ledge, widens to the foot and leans to one side. */
-  private split({ X, Y, hi, lo, cleft }: Item, pic: Picture) {
+  /**
+   * Opens a cleft: it closes under the ledge, widens to the foot and leans to one side. Its sunny side is
+   * dark, the other takes some light, and a wide one is the shade of rock more than a black line.
+   */
+  private split({ X, Y, hi, lo, cleft, wide }: Item, pic: Picture) {
     const { px, rims } = this,
       k = rims.near(Math.floor(X * FINE), Y, hi, 11);
     if (k < 0) return;
-    const top = rims.at[k + 1] + FACE,
-      long = hi - lo + LEAN * 0.55 - FACE;
-    for (let y = 0; y < long; y += 1 / pic.scale) {
-      const t = y / long,
-        middle = X + cleft! * t + 0.8 * Math.sin(t * 9 + X),
-        half = 0.3 + 1.9 * t * (0.8 + 0.2 * Math.sin(t * 13 + X * 3)) * Math.min(1, (1 - t) * 6),
-        j = Math.round((top + y - pic.top) * pic.scale);
-      if (j < 0 || j >= pic.height) continue;
-      const a = (middle - half - pic.left) * pic.scale,
-        b = (middle + half - pic.left) * pic.scale;
+    const top = rims.at[k + 1] + FACE * 0.6,
+      long = hi - lo + 3 - FACE * 0.6;
+    for (let j = Math.max(0, Math.round((top - pic.top) * pic.scale)); j < pic.height; j++) {
+      const y = (j + 0.5) / pic.scale + pic.top - top,
+        t = y / long;
+      if (t >= 1) break;
+      const middle = X + cleft! * t + 1.1 * Math.sin(t * 7 + X) + 0.6 * Math.sin(t * 17 + X * 3),
+        half = (0.4 + wide * t ** 0.8) * (0.85 + 0.25 * Math.sin(t * 11 + X * 5)),
+        a = (middle - half - pic.left) * pic.scale,
+        b = (middle + half - pic.left) * pic.scale,
+        // rubble and sand fill its lower end
+        end = 1 - unit((t - 0.72) / 0.28);
       for (let i = Math.max(0, Math.floor(a)); i < Math.min(pic.width, b); i++) {
         const cover = Math.min(1, Math.min(i + 1, b) - Math.max(i, a)),
           o = (j * pic.width + i) * 4;
         if (cover <= 0 || !px[o + 3]) continue;
-        // the side away from the sun keeps a little light
-        const deep = cover * (0.88 - 0.25 * Math.max(0, (i - a) / (b - a) - 0.6));
+        const across = (i + 0.5 - a) / (b - a),
+          deep =
+            cover * end * (0.86 - 0.42 * unit((across - 0.35) / 0.65) * Math.min(1, wide / 2.4));
         for (let c = 0; c < 3; c++) px[o + c] += (INK[c] - px[o + c]) * deep;
       }
     }
@@ -759,14 +825,27 @@ export class MesaWalls {
       for (let k = head; k >= 0; k = at[k]) {
         const f = unit((at[k + 2] + 0.3) / 0.6),
           side = at[k + 3],
-          strong = at[k + 7] * part,
           d = at[k + 6],
           hi = at[k + 4],
+          wall = at[k + 9],
+          left = at[k + 10],
+          // a low step has a thin soft ledge, and none where it turns away
+          strong = at[k + 7] * part * (wall + (1 - wall) * unit((at[k + 2] - 0.1) / 0.45)),
+          away = at[k + 7] * part * (1 - f) * (0.55 + 0.45 * wall),
           steep = at[k + 8],
+          mx = d / 2 + X / 64 + this.map.originX,
+          my = d / 2 - X / 64 + this.map.originY,
+          // it is thick here and thin there, and the light catches it by stretches
+          thick =
+            (0.5 + unit((surfaceNoise(mx * 1.9, my * 1.9, 5521) - 0.28) / 0.44)) *
+            (0.5 + 0.5 * wall) *
+            (0.4 + 0.6 * left),
+          bright = 0.3 + 0.7 * unit((surfaceNoise(mx * 1.3 + 7, my * 1.3, 5523) - 0.36) / 0.2),
+          gap = this.gapAt(X, at[k + 1], hi),
           // chipped: a block missing here, one standing out there
-          chip = this.chip(X, d, hi),
+          chip = this.chip(mx, my, hi) * wall,
           Y = at[k + 1] + chip * (0.9 - 0.4 * f),
-          face = LIP * steep * (1 - f) + FACE * f - 0.5 * chip,
+          face = (LIP * steep * (1 - f) + FACE * f) * thick - 0.4 * chip,
           y0 = (Y - pic.top) * scale,
           lit = 0.5 + 0.5 * Math.max(-1, Math.min(1, side)),
           put = (from: number, to: number, r: number, g: number, b: number, a: number, end = a) => {
@@ -791,32 +870,54 @@ export class MesaWalls {
           };
         if (f < 1) {
           // turned away: its shadow on the lower ground, a drawn line, the lip in the light
-          const far = CAST * (1 - f) * (0.3 + 0.7 * unit(0.5 - 0.7 * side)),
-            edge = EDGE * steep;
-          const v0 = y0 - (edge + far) * scale,
+          const far = CAST * (1 - f) * (0.3 + 0.7 * unit(0.5 - 0.7 * side)) * (0.4 + 0.6 * wall),
+            edge = EDGE * steep,
+            v0 = y0 - (edge + far) * scale,
             v1 = y0 - edge * 0.5 * scale;
           for (let j = Math.max(0, Math.floor(v0)); j < Math.min(pic.height, v1); j++) {
             const p = j * pic.width + i;
-            this.cast[p * 2] += (Math.min(j + 1, v1) - Math.max(j, v0)) * strong * 0.42 * (1 - f);
+            this.cast[p * 2] += (Math.min(j + 1, v1) - Math.max(j, v0)) * away * 0.42;
             this.cast[p * 2 + 1] = Math.max(this.cast[p * 2 + 1], hi);
           }
-          put(-edge * 0.8, 0, INK[0], INK[1], INK[2], 0.95 * (1 - f));
+          put(
+            -edge * 0.8,
+            0,
+            INK[0],
+            INK[1],
+            INK[2],
+            (0.35 + 0.45 * unit(-at[k + 2] / 0.5)) * (1 - f) * wall,
+          );
         }
-        if (f > 0) put(-EDGE * steep * f, 0, EDGE_LIT[0], EDGE_LIT[1], EDGE_LIT[2], 0.92 * f);
+        if (strong <= 0) continue;
+        if (gap > 0) {
+          // a block has gone: the dark of its bed, and no lit line
+          put(0, FACE * 1.7 * gap, INK[0], INK[1], INK[2], 0.62, 0.2);
+          continue;
+        }
+        const edgeOf = (n: number) => FACE_LIT[n] + 14 + (EDGE_LIT[n] - FACE_LIT[n] - 14) * bright;
+        if (f > 0) put(-EDGE * steep * f, 0, edgeOf(0), edgeOf(1), edgeOf(2), 0.92 * f);
         const m = f * (1 - lit),
           tone = (n: number) =>
             f * (FACE_LIT[n] + (FACE_DARK[n] - FACE_LIT[n]) * (1 - lit)) + (1 - f) * EDGE_LIT[n];
         put(0, face, tone(0), tone(1), tone(2), 0.96 - 0.1 * m);
-        put(face, face + 0.7, INK[0], INK[1], INK[2], 0.25 + 0.6 * f);
-        if (f > 0) put(face + 0.7, face + 0.7 + SHADE, INK[0], INK[1], INK[2], 0.62 * f, 0);
+        put(face, face + 0.7, INK[0], INK[1], INK[2], (0.25 + 0.5 * f) * (0.35 + 0.65 * wall));
+        if (f > 0) {
+          const under = face + 0.7;
+          put(under, under + SHADE * (0.6 + 0.4 * thick), INK[0], INK[1], INK[2], 0.6 * f, 0);
+        }
       }
     }
   }
+  /** How much of the ledge is missing in column `X` of the rim at `Y`, 0 to 1. */
+  private gapAt(X: number, Y: number, hi: number) {
+    for (const g of this.gaps)
+      if (g.hi === hi && Math.abs(X - g.X) < g.half && Math.abs(Y - g.Y) < g.half + 4)
+        return Math.min(1, (g.half - Math.abs(X - g.X)) / 1.2);
+    return 0;
+  }
   /** How far a block of the ledge has come down (above 0) or stands up, by its place on the map. */
-  private chip(X: number, d: number, hi: number) {
-    const x = d / 2 + X / 64 + this.map.originX,
-      y = d / 2 - X / 64 + this.map.originY,
-      i = Math.floor(x * 3.1),
+  private chip(x: number, y: number, hi: number) {
+    const i = Math.floor(x * 3.1),
       j = Math.floor(y * 3.1),
       n = hash2(i, j, 5511 + hi);
     return n > 0.82 ? 1 : n < 0.14 ? -0.7 : 0;

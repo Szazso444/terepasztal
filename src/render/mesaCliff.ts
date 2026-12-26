@@ -563,12 +563,28 @@ export function insideOf(
     round = (p[k] * (1 - u) + p[k + 1] * u) * (1 - v) + (p[k + w] * (1 - u) + p[k + w + 1] * u) * v,
     bend = Math.max(-BEND_MOST, Math.min(BEND_MOST, (round - 0.5) * BEND)),
     tall = (tallHere = bends.tall(k, u, v));
-  // a tall wall runs in lobes, and all of it, ground, rock and rim, along that one line
+  // a wall runs in lobes, and all of it, ground, rock and rim, along that one line; a low step in
+  // shallower ones, and hardly where it is worn down
   let lobed = 0;
-  if (tall > 0) {
-    const far = (bend + lobeAt(x, y) - LOBE_MIDDLE) / LOBE_HALF;
+  const lobes = MESA_LOOK === 'A' ? 1 : tall;
+  if (lobes > 0) {
+    // the way in, from the land some tiles round: the same on both sides of a cell's edge
+    let gx = 0,
+      gy = 0;
+    for (let n = 0; n < 4; n++) {
+      const m = k + (n & 1) + (n & 2 ? w : 0),
+        part = (n & 1 ? u : 1 - u) * (n & 2 ? v : 1 - v);
+      gx += part * ((p[m + 1] ?? 0) - (p[m - 1] ?? 0));
+      gy += part * ((p[m + w] ?? 0) - (p[m - w] ?? 0));
+    }
+    // the lobe is that of the tiles' border straight out from here: so the rock only ever ends once on
+    // the way out, and leaves no hole behind its rim and no stump before it
+    const g = Math.sqrt(gx * gx + gy * gy + 0.004),
+      back = shareHere / g,
+      far =
+        (bend * (1 + 0.6 * tall) + lobeAt(x - gx * back, y - gy * back) - LOBE_MIDDLE) / LOBE_HALF;
     lobed = LOBE_MIDDLE + (LOBE_HALF * far) / (1 + far ** 4) ** 0.25;
-    if (tall === 1) return s + lobed;
+    if (lobes === 1) return s + lobed * (tall + (1 - tall) * 0.75 * (1 - 0.6 * worn));
   }
   const cleft = cliffSheet(x, y, CLIFF.Cleft);
   let low = bend + cliffSheet(x, y, CLIFF.Out);
@@ -634,11 +650,11 @@ function lobe(x: number, y: number) {
     by = y + 0.5 * swell(x, y, 9, 4413),
     g = cells(bx, by, noses.great),
     // round in front, a sharp bay between two
-    great = nose((g.d2 - g.d1) / 0.62) * (0.3 + 0.32 * hash2(g.id, 1, 4403)),
+    great = nose((g.d2 - g.d1) / 0.7) * (0.34 + 0.5 * hash2(g.id, 1, 4403)),
     n = cells(bx, by, noses.small),
     small = nose((n.d2 - n.d1) / 0.6) * (0.06 + 0.16 * hash2(n.id, 1, 4407));
   // never 0: that marks a point not yet worked out
-  return -0.44 + great + small || 1e-6;
+  return -0.52 + great + small || 1e-6;
 }
 const nose = (t: number) => (t >= 1 ? 1 : 1 - (1 - t) ** 2);
 

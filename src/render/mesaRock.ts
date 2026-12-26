@@ -5,7 +5,16 @@
  * raised ground of the mesa only; no other land's rock is touched.
  */
 import { surfaceNoise } from './terrainMaterials';
-import { ASIDE, CLIFF, FORM, cliffSheet, crackAt, insideOf, skirtFrom } from './mesaCliff';
+import {
+  ASIDE,
+  CLIFF,
+  FORM,
+  MESA_LOOK,
+  cliffSheet,
+  crackAt,
+  insideOf,
+  skirtFrom,
+} from './mesaCliff';
 import {
   reliefHeight,
   TILE_SIDE_PX,
@@ -16,7 +25,8 @@ import {
 import type { LandscapeMap } from './landscapeModel';
 
 type RGB = readonly [number, number, number];
-const DARK: RGB = [142, 62, 42],
+const SIDE: RGB = [172, 92, 62],
+  DARK: RGB = [142, 62, 42],
   RUST: RGB = [172, 80, 50],
   RED: RGB = [190, 94, 58],
   ORANGE: RGB = [210, 118, 72],
@@ -419,7 +429,8 @@ export class MesaRock {
       const second = z > 3 * style.step,
         sx = second ? wx + ASIDE : wx,
         sy = second ? wy - ASIDE : wy,
-        cleft = cliffSheet(sx, sy, CLIFF.Cleft),
+        // the lobed walls have no clefts but the painted ones
+        cleft = MESA_LOOK === 'A' ? 0 : cliffSheet(sx, sy, CLIFF.Cleft),
         tone = cliffSheet(sx, sy, CLIFF.Tone);
       this.strata(z, wx, wy, tone);
       // a crack runs down a face here and there
@@ -439,6 +450,11 @@ export class MesaRock {
         0.38 *
           tall *
           unit((ry + rx < 0 ? -(rx + ry) / Math.max(0.2, Math.hypot(rx, ry)) : 0) / 0.6);
+      // bare rock beside the painted: a tone darker than its ground, and no black gap
+      if (MESA_LOOK === 'A') {
+        face = 0.9 - 0.1 * side;
+        for (let c = 0; c < 3; c++) bed[c] += (SIDE[c] - bed[c]) * 0.6;
+      }
       for (let c = 0; c < 3; c++) color[c] += (bed[c] - color[c]) * wall;
       shade += (face - shade) * wall;
     }
@@ -632,7 +648,7 @@ export class MesaRock {
           jump(p + n, 0.7);
         }
         if (edge) {
-          lay(p, INK, edge * (scale > 1 ? 1 : 0.75));
+          lay(p, INK, edge * (scale > 1 ? 1 : 0.75) * (MESA_LOOK === 'A' ? 0.22 : 1));
           rims.push(p);
         }
         // the thin line where a top breaks off into its wall
