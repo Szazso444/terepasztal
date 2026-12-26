@@ -3569,8 +3569,11 @@ export class WorldRenderer {
     const marker = layer >= MARKER_LAYER;
     this.structureAnchors.set(id, { x, y, dx, dy, marker });
     let s = this.structures.get(id);
-    // (a pylon seen from far off shows another picture of itself: nothing round it gives way anew)
-    const stood = `${x},${y},${frame.replace('pylon_far_', 'pylon_')}`,
+    // (a pylon seen from far off shows another picture of itself, and a semaphore one for every
+    // step of its arms: the same thing stands there, and nothing round it gives way anew)
+    const stood = `${x},${y},${frame
+        .replace('pylon_far_', 'pylon_')
+        .replace(/semaphore_m\d+_d\d+$/, 'semaphore')}`,
       // stood again as it was, as every post is when one is added: nothing round it gives way anew
       again = !!s && stoodAs.get(s) === stood;
     if (!s) {

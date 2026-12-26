@@ -1,5 +1,5 @@
 import { Container, ImageSource, Sprite, Texture } from 'pixi.js';
-import { depthKey, tileToWorld, worldToTile } from '../engine/iso';
+import { HALF_H, HALF_W, depthKey, tileToWorld, worldToTile } from '../engine/iso';
 import type { WindLevel, WindState } from '../sim/wind';
 import { gustAt, lot } from './lifeMotion';
 
@@ -70,31 +70,41 @@ export function desertLanes(
     cy = (rect.y0 + rect.y1) / 2,
     reach = Math.hypot(rect.x1 - rect.x0, rect.y1 - rect.y0) / 2,
     lanes: Lane[] = [];
+  // (no closure over `start` and `last`: V8 would make a new number on the heap at every write)
   for (let c = -reach; c <= reach; c += LANE_GAP) {
     const ox = cx - wind.y * c,
       oy = cy + wind.x * c;
     let start = NaN,
       last = NaN;
-    const finish = () => {
-      if (last - start >= LANE_MIN)
-        lanes.push({
-          x: ox + wind.x * start,
-          y: oy + wind.y * start,
-          ux: wind.x,
-          uy: wind.y,
-          length: last - start,
-        });
-      start = last = NaN;
-    };
     for (let s = -reach; s <= reach; s += LANE_STEP) {
       if (clear(ox + wind.x * s, oy + wind.y * s)) {
         if (Number.isNaN(start)) start = s;
         last = s;
-      } else if (!Number.isNaN(start)) finish();
+      } else if (!Number.isNaN(start)) {
+        if (last - start >= LANE_MIN) lanes.push(lane(ox, oy, wind, start, last));
+        start = last = NaN;
+      }
     }
-    if (!Number.isNaN(start)) finish();
+    if (last - start >= LANE_MIN) lanes.push(lane(ox, oy, wind, start, last));
   }
   return lanes;
+}
+
+/** The lane from `start` to `last` tiles down the wind from (ox, oy). */
+function lane(
+  ox: number,
+  oy: number,
+  wind: { x: number; y: number },
+  start: number,
+  last: number,
+): Lane {
+  return {
+    x: ox + wind.x * start,
+    y: oy + wind.y * start,
+    ux: wind.x,
+    uy: wind.y,
+    length: last - start,
+  };
 }
 
 /** Where a tumbleweed is on its run. */
@@ -281,6 +291,8 @@ export class DesertWind {
     globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
   private lanes: Lane[] = [];
   private found: { x: number; y: number; from: number } | null = null;
+  /** the view and wind whose lanes are to be searched, once something would roll down them */
+  private owed: { view: View; wind: { x: number; y: number } } | null = null;
   private weeds: Weed[] = [];
   private streaks: Sprite[] = [];
   private pictures: { balls: Texture[]; light: Texture; shadow: Texture; sand: Texture[] } | null =
@@ -309,6 +321,7 @@ export class DesertWind {
     });
   }
 
+  /** Note the view and wind the lanes are for, when they are due again. */
   private findLanes(wind: WindState, view: View) {
     const c = worldToTile(view.x + view.w / 2, view.y + view.h / 2),
       f = this.found;
@@ -318,22 +331,31 @@ export class DesertWind {
       Math.abs(f.from - wind.fromRad) < LANE_TURN
     )
       return;
+    this.found = { x: c.x, y: c.y, from: wind.fromRad };
+    this.owed = { view: { ...view }, wind: { ...wind.tile } };
+  }
+
+  /** Search the lanes noted last, if they have not been. */
+  private searchLanes() {
+    if (!this.owed) return;
+    const { view, wind } = this.owed;
+    this.owed = null;
     const a = worldToTile(view.x, view.y),
       b = worldToTile(view.x + view.w, view.y + view.h),
       r = worldToTile(view.x + view.w, view.y),
       l = worldToTile(view.x, view.y + view.h),
       xs = [a.x, b.x, r.x, l.x],
-      ys = [a.y, b.y, r.y, l.y];
+      ys = [a.y, b.y, r.y, l.y],
+      left = view.x - LANE_REACH_PX,
+      right = view.x + view.w + LANE_REACH_PX,
+      top = view.y - LANE_REACH_PX,
+      bottom = view.y + view.h + LANE_REACH_PX;
     // what the wind does is only ever seen, so the lanes keep to the view and a little round it
+    // (`tileToWorld`, without its object: this is asked of every point of the search)
     const seen = (x: number, y: number) => {
-      const p = tileToWorld(x, y);
-      return (
-        p.x > view.x - LANE_REACH_PX &&
-        p.x < view.x + view.w + LANE_REACH_PX &&
-        p.y > view.y - LANE_REACH_PX &&
-        p.y < view.y + view.h + LANE_REACH_PX &&
-        this.open(x, y)
-      );
+      const px = (x - y) * HALF_W,
+        py = (x + y) * HALF_H;
+      return px > left && px < right && py > top && py < bottom && this.open(x, y);
     };
     this.lanes = desertLanes(
       seen,
@@ -343,9 +365,8 @@ export class DesertWind {
         x1: Math.max(...xs) + LANE_REACH,
         y1: Math.max(...ys) + LANE_REACH,
       },
-      wind.tile,
+      wind,
     );
-    this.found = { x: c.x, y: c.y, from: wind.fromRad };
   }
 
   private weed(j: number, art: NonNullable<DesertWind['pictures']>) {
@@ -373,6 +394,9 @@ export class DesertWind {
       t = this.t;
     if (s <= 0 || view.w > 6000) return this.hide(0, 0);
     this.findLanes(wind, view);
+    // a wind too light to roll or drift anything draws nothing, with lanes or without
+    if (!TUMBLE[level][0] && !SAND[level]) return this.hide(0, 0);
+    this.searchLanes();
     if (!this.lanes.length) return this.hide(0, 0);
     const art = this.art(),
       count = TUMBLE[level][0];
