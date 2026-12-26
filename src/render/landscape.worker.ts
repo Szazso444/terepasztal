@@ -57,7 +57,7 @@ import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
-import { bankAt, lightBank, lightSnow, turfBank, type Bank } from './land/bank';
+import { bankAt, bankShade, lightBank, lightSnow, noBank, turfBank } from './land/bank';
 import { Verdure } from './land/verdure';
 import { Outcrops, type StoneSheet } from './land/outcrop';
 import { MesaRock, redShare } from './mesaRock';
@@ -119,7 +119,7 @@ let wash: MesaWash;
 const readSheet = (material: number, u: number, v: number, out: number[]) =>
   wildTexel(sheet, material, u, v, out);
 /** The bank at the point being painted, the stones of the steps (land/outcrop.ts), and their colour. */
-const bank: Bank = { on: 0, face: 0, crest: 0, foot: 0 },
+const bank = noBank(),
   blockTone = [0, 0, 0],
   outcrops = new Outcrops(),
   verdure = new Verdure();
@@ -584,7 +584,10 @@ self.onmessage = async (event: MessageEvent) => {
         }
         let shade = 1,
           // how much of a slope's shade this ground takes (groundShade)
-          takes = 1;
+          takes = 1,
+          // the light of the ground before a bank's, and what share that left of it
+          unshaded = 0,
+          banked = 1;
         if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
@@ -592,6 +595,7 @@ self.onmessage = async (event: MessageEvent) => {
           if (!block && nearEdge(tileIndex))
             bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
+          unshaded = lumaOf(color);
           lightBank(
             color,
             bank,
@@ -602,18 +606,19 @@ self.onmessage = async (event: MessageEvent) => {
             // litter and fern lie over a wood's bank, less bare earth shows
             turfBank(
               color,
-              bank.on *
-                open *
-                (1 - sand) *
-                (climateAtIndex(map, tileIndex) === Biome.Forest ? 0.75 : 1),
+              bank,
+              bank.on * open * (1 - sand),
               (wx - wy) * 32,
               (wx + wy) * 16 - z,
+              climateAtIndex(map, tileIndex),
+              climateAtIndex(map, tileIndex) === Biome.Forest ? 0.75 : undefined,
             );
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
           // a stone has the light of its sides in its own colour
           if (block) takes = 0;
           else if (blocks) takes *= 1 - 0.5 * (steep ?? 0);
+          banked = bank.on > 0 || bank.foot > 0 ? lumaOf(color) / Math.max(1, unshaded) : 1;
           // the shade at the foot of the rock
           if (veg > 0) {
             const own = verdure.matter(py * width + px);
@@ -633,6 +638,10 @@ self.onmessage = async (event: MessageEvent) => {
           // turf that looks to the sun is little brighter than the meadow it lies in
           if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.1 + 0.9 * sand);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
+          // the bank's own shade and the slope's are one: together they leave the ground readable
+          if (turned && banked < 1 && shade < 1)
+            shade +=
+              (bankShade(banked * shade) / banked - shade) * (1 - Math.max(steep ?? 0, sand));
         } else if (raised) {
           const dx =
             (reliefHeight(map, relief, tx + 0.65, ty) - reliefHeight(map, relief, tx - 0.65, ty)) /
