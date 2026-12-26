@@ -4,7 +4,6 @@ import type { Rng } from '../engine/rng';
 import {
   AHEAD,
   BUDGET,
-  budgetFor,
   limitFor,
   COARSEST,
   levelBytes,
@@ -92,24 +91,31 @@ describe('neededLevel', () => {
 });
 
 describe('planLevels', () => {
-  it('plans no more than the budget, or than the view itself takes, on any path', () => {
+  it('plans no more than the budget, or than the view and its edge take, on any path', () => {
     for (const size of [352, 480]) {
       const all = pictures(size);
       onPaths((gaze) => {
-        // level 2 of every picture, and on top the view and a zoom's end at the level read
-        const must = all.map((p) => ({
-          level: Math.min(
-            overlaps(p, gaze.view) ? neededLevel(gaze.scale, p) : COARSEST,
-            gaze.target && overlaps(p, gaze.target.view)
-              ? neededLevel(gaze.target.scale, p)
-              : COARSEST,
-          ),
-        }));
-        expect(bytes(all, planLevels(all, gaze))).toBeLessThanOrEqual(
-          Math.max(budgetFor(gaze), bytes(all, must)),
-        );
+        const wishes = planLevels(all, gaze),
+          // level 2 of every picture, and on top what a plan with no budget at all would hold
+          must = planLevels(all, gaze, 0);
+        const limit = Math.max(limitFor(gaze), bytes(all, must) + AHEAD);
+        expect(bytes(all, wishes)).toBeLessThanOrEqual(limit);
       });
     }
+  });
+
+  it('gives no more room for more pixels: a sharp screen costs what its view reads', () => {
+    const all = pictures(352),
+      // the same 1920 x 1080 page with two device pixels to one of its own
+      sharp = (zoom: number): Gaze => ({
+        view: viewAt(0, 5600, zoom),
+        scale: 2 * zoom,
+        panX: 0,
+        panY: 0,
+      });
+    for (const zoom of [1, 2, 4])
+      expect(bytes(all, planLevels(all, sharp(zoom)))).toBeLessThanOrEqual(BUDGET);
+    expect(limitFor(sharp(1))).toBe(limitFor(gazeAt(0, 0, 2)));
   });
 
   it('keeps every settled zoom within the budget, but the zoom-in’s level on top', () => {
@@ -118,13 +124,15 @@ describe('planLevels', () => {
       const gaze = gazeAt(0, 5600, zoom),
         wishes = planLevels(all, gaze);
       expect(bytes(all, wishes)).toBeLessThanOrEqual(limitFor(gaze));
-      // without what is brought ahead of time
-      expect(
-        bytes(
-          all,
-          wishes.map((w) => ({ level: w.now })),
-        ),
-      ).toBeLessThanOrEqual(BUDGET);
+      // without what is brought ahead of time: from 0.5 in, the budget does (farther out the view
+      // and its edge alone may pass it by a little)
+      if (zoom >= 0.5)
+        expect(
+          bytes(
+            all,
+            wishes.map((w) => ({ level: w.now })),
+          ),
+        ).toBeLessThanOrEqual(BUDGET);
     }
     expect(limitFor(gazeAt(0, 0, 0.5))).toBe(BUDGET + AHEAD);
     expect(limitFor(gazeAt(0, 0, 1))).toBe(BUDGET);
@@ -197,7 +205,6 @@ describe('planLevels', () => {
               );
           });
         }
-    expect(budgetFor(gazeAt(0, 0, 0.5))).toBe(BUDGET);
   };
 
   it('keeps level 1 for the whole of a map it fits for, so up to zoom 0.5 nothing comes back', () => {
