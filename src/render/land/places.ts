@@ -164,13 +164,10 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 const WIDE =
     /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|derrick|beehives|seat|fire$|sandstone_|hoodoos|rockfall|rock_arch|rock_tower|adit|tilted|camp$|water_tower/,
   roomOf = (id: string) =>
-    WIDE.test(id)
-      ? 0.27
-      : /\/(scrub|straw|cacti|towers|stand|blocks)_/.test(id)
-        ? 0.24
-        : LOW_LAND.has(id)
-          ? 0.1
-          : 0.17;
+    WIDE.test(id) ? 0.27 : ROOMY.test(id) ? 0.3 : LOW_LAND.has(id) ? 0.1 : 0.17;
+/** Plants of the red country that stand each by itself. */
+const ROOMY =
+  /^land_mesa\/(towers|blocks|sage|prickly|yucca|agave|ocotillo|barrel|pear|juniper|twisted|bleached|saguaro)/;
 /** What people made has one way round and one size. */
 const MADE = /^(dressing|structures)\/|isle\/(hut|shelter|fire|signpost|wreck)/;
 
@@ -334,7 +331,7 @@ function hasRoom(map: GameMap, x: number, y: number, p: Place) {
 
 /** What is tall and broad enough to hide a track behind it. */
 const HIDES =
-  /^land_mesa\/(hoodoo|towers|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|adit|rock_tower|stand|blocks|wagon|saguaro_stand|twisted|juniper)/;
+  /^land_mesa\/(hoodoo|towers|rock_arch|rockfall|tilted|red_ledge|water_tower|windpump|adit|rock_tower|blocks|wagon|saguaro_stand|twisted|juniper)/;
 /** What reaches over a second tile as well (worldRenderer.ts looks two tiles on for it: `HIDE_REACH`). */
 const TOWERS = /^land_mesa\/(hoodoo|towers|rock_arch|rock_tower|water_tower|windpump)/;
 const BEHIND = [
@@ -360,15 +357,15 @@ const reach = (p: { x: number; y: number }, a: number, b: number, level: number)
   return [Math.round(p.x + a * far), Math.round(p.y + b * far)] as const;
 };
 const OWN = /^land_mesa\//;
-const LOOSE = /^land_mesa\/(stand|blocks|scrub|straw|cacti)_/;
+const LOOSE = /^land_mesa\/(blocks_|juniper|twisted|tilted)/;
 const builtOn = (i: number, w: number, ctx: BankContext) =>
   ctx.occupied(i % w, Math.floor(i / w)) || ctx.paved(i % w, Math.floor(i / w));
-/** Pictures of a whole thicket, what stands for one beside a track, and grass flat on the ground. */
-const BROAD = /^land_mesa\/(scrub|straw|cacti|mat|tuft|stand|blocks)_/,
-  TUFTS = ['land_mesa/bunchgrass_small', 'land_mesa/sagebrush_small', 'land_mesa/grass_tall'],
-  MAT = /^land_mesa\/(mat|frost)_/,
+/** What is broad, what stands for it beside a track, and snow on the ground. */
+const BROAD = /^land_mesa\/(blocks_|juniper|twisted|bleached|sage|prickly|yucca)/,
+  TUFTS = ['land_mesa/tuft_b', 'land_mesa/agave_small', 'land_mesa/tuft_e'],
+  MAT = /^land_mesa\/snow_/,
   /** What spreads wide over the ground: it keeps off the water with all of itself. */
-  WIDELY = /^land_mesa\/(scrub|straw|cacti|mat|tuft|stand)_/;
+  WIDELY = /^land_mesa\/(tuft|sage|prickly|yucca|agave|ocotillo|barrel|pear)/;
 /** Whether the ground is dry at (x, y) and `r` tiles round it. */
 const dry = (map: GameMap, x: number, y: number, r: number) =>
   [
@@ -390,6 +387,38 @@ const besideWater = (map: GameMap, x: number, y: number) =>
 /** The tiles of the red country whose things are tied to tile (x, y): a wire over it (mesaSites.ts). */
 export const tiedToTile = (map: GameMap, x: number, y: number) =>
   tiedTo(map, MESA_PLACES.sites!, x, y);
+
+/** What snow keeps behind, on its right. */
+const LEE =
+  /^land_mesa\/(blocks|tilted|juniper|twisted|sage|prickly|yucca|hoodoo|towers|rock_|red_ledge|wagon|water)/;
+/**
+ * The snow of tile (x, y), seen in winter alone (seasonCoat.ts): in the shade at the foot of a wall and
+ * in the lee of stones and shrubs. Open ground has none.
+ */
+function snowOn(map: GameMap, x: number, y: number, out: IslePiece[], foot: boolean) {
+  const roll = (a: number, b: number, k: number) =>
+      hash2(Math.round((a + map.originX) * 16), Math.round((b + map.originY) * 16), map.seed + k),
+    lay = (id: string, px: number, py: number, scale: number) =>
+      out.push({ id: `land_mesa/${id}`, x: px, y: py, foam: false, flat: true, scale });
+  for (const p of [...out]) {
+    if (p.flat || !LEE.test(p.id) || roll(p.x, p.y, 3401) < 0.25) continue;
+    const big = /blocks|tilted|hoodoo|towers|rock_|ledge|wagon|water/.test(p.id) ? 1.35 : 0.85,
+      off = 0.13 * big;
+    lay(
+      roll(p.x, p.y, 3403) < 0.6 ? 'snow_lee_a' : 'snow_lee_b',
+      Math.min(x + 0.49, p.x + off),
+      Math.max(y - 0.49, p.y - off),
+      big * (p.scale ?? 1),
+    );
+  }
+  if (foot && wallsBehind(map, x, y).x && !washBeside(map, x, y) && roll(x, y, 3407) < 0.72)
+    lay(
+      roll(x, y, 3409) < 0.6 ? 'snow_foot_a' : 'snow_foot_b',
+      x - 0.02,
+      y + (roll(x, y, 3411) - 0.5) * 0.5,
+      0.85 + 0.3 * roll(x, y, 3413),
+    );
+}
 
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
@@ -470,6 +499,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
   }
   // a broad thicket would lie over what is built beside it: a tuft stands there instead
   const crowded = N8.some(([dx, dy]) => ctx.occupied(x + dx, y + dy));
+  if (book === MESA_PLACES) snowOn(map, x, y, out, foot);
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
@@ -574,6 +604,7 @@ export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
       (STREWN.has(p.kind) || RED.has(p.kind)) &&
       map.terrain[y * map.w + x] !== Terrain.Forest &&
       (lushAt(map, x, y) < (p.kind === 'boulder' ? 0.12 : 0.3) ||
+        (p.kind === 'cactus' && besideWater(map, x, y)) ||
         inWash(map, x, y) ||
         washBeside(map, x, y))
     );

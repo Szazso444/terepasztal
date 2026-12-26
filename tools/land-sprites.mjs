@@ -33,9 +33,9 @@
  *
  * `"cast": true` has one rule for every piece but a `part`: a contact shadow in the picture and a thrown
  * one (`_shade`) as long as it is high. `"groups"` sets pieces together as one picture (`groupOf`),
- * `"tones"` times a piece's colours, `"mats"` lays tufts of dry grass on the ground (`matOf`), `"frost"` thin snow
- * (`frostOf`), `"rails"` a mine's track (`railsOf`), `"wires"` hangs lines from pole to pole (`wireOf`),
- * `"parts"` names pieces that only stand in groups and are not packed, `"mirrors"` turns a piece about and gives it its own shadow (`mirrorOf`).
+ * `"tones"` times a piece's colours, `"tufts"` draws dry grass (`tuftOf`), `"frost"` drifts of snow
+ * (`driftOf`), `"rails"` a mine's track (`railsOf`), `"wires"` hangs lines from pole to pole (`wireOf`),
+ * `"hand"` evens out speckle and contour (`oneHand`), `"parts"` names pieces that only stand in groups and are not packed, `"mirrors"` turns a piece about and gives it its own shadow (`mirrorOf`).
  * `"sun"` lights plants from the upper left (`sunOn`), `"snow"` makes heaps of old snow (`snowOf`),
  * `"mist"` a wisp of it (`mistOf`).
  *
@@ -477,82 +477,200 @@ function dab(png, x, y, tone, a) {
 }
 
 /**
- * Dry grass on the ground, `wide` x `high` world px: tufts of a dozen blades that fan out of one foot,
- * each on its own shade, close together in the middle and fewer to the rim. A tuft has one colour of
- * `tones`, its foot darker and its tips lighter.
+ * Dry grass: `fans`, each a tuft of broad blades that spread out of one foot at (x, y) world px from the
+ * middle, `size` px high, `tone` its colour; darker at the foot and on the far side, light at the tips.
  */
-export function matOf(group, id, { wide, high, seed, tones, thick = 1 }) {
+export function tuftOf(group, id, { fans, seed }) {
+  const side = 64 * RESOLUTION,
+    mid = side / 2,
+    png = new PNG({ width: side, height: side });
+  png.data.fill(0);
+  for (const [n, [fx, fy, size, tone]] of [...fans].sort((a, b) => a[1] - b[1]).entries()) {
+    const x = mid + fx * RESOLUTION,
+      y = mid + fy * RESOLUTION,
+      high = size * RESOLUTION,
+      blades = Math.round(11 + size * 0.7);
+    // from the outer ones to the middle, which stands before them
+    const order = Array.from({ length: blades }, (_, b) => (b + 0.5) / blades - 0.5).sort(
+      (a, b) => Math.abs(b) - Math.abs(a),
+    );
+    order.forEach((side0, b) => {
+      const s0 = side0 + (lot(n, b, seed) - 0.5) * 0.12,
+        long = high * (1.02 - 0.85 * Math.abs(s0)) * (0.74 + 0.34 * lot(b, n, seed + 1)),
+        broad = 3.4 + 1.6 * lot(b, 5, seed + n),
+        own = 0.84 + 0.26 * lot(b, 7, seed + n) - 0.2 * Math.max(0, s0);
+      for (let q = 0; q < long; q++) {
+        const t = q / long,
+          px = x + s0 * high * (0.16 + 1.35 * t * t),
+          py = y - q * (1 - 0.42 * Math.abs(s0) * t),
+          half = (broad * (1 - t * t)) / 2 + 0.5,
+          light = own * (0.52 + 0.58 * Math.min(1, t * 1.5));
+        for (let k = -half; k <= half; k++) {
+          // each blade has a dark side to its right
+          const c = light * (k > half * 0.35 ? 0.74 : 1);
+          dab(
+            png,
+            Math.round(px + k),
+            Math.round(py),
+            tone.map((v) => Math.round(v * c)),
+            1,
+          );
+        }
+      }
+    });
+  }
+  const f = { key: `${group}/${id}`, png, ax: mid, ay: mid },
+    cast = castOf(png, mid, mid);
+  return [
+    { ...f, png: capPng(png).png },
+    { ...cast, key: `${f.key}_shade`, png: capPng(cast.png).png },
+  ];
+}
+
+/**
+ * A drift of snow on the ground, `wide` x `high` world px: rounded, thick in its middle with a shaded
+ * lower edge, thin and soft where it ends. `along` lays it along the map's y axis (down to the left), as
+ * snow lies at the foot of a wall; else it is a tail in the lee of something to its left.
+ */
+export function driftOf(group, id, { wide, high, seed, along = false }) {
   const w = wide * RESOLUTION,
     h = high * RESOLUTION,
     png = new PNG({ width: w, height: h }),
-    tufts = [];
-  png.data.fill(0);
-  for (let n = 0; n < (wide * high * thick) / 6; n++) {
-    const u = lot(n, 1, seed) - 0.5,
-      v = lot(n, 2, seed) - 0.5,
-      rim = 1 - 5.4 * (u * u + v * v);
-    if (rim <= 0 || lot(n, 3, seed) > rim * (0.55 + noise(u * w, v * h * 2, 40, seed))) continue;
-    const x = w / 2 + u * w,
-      y = h / 2 + v * h + 8,
-      size = (4.4 + 4.6 * lot(n, 4, seed) * (0.5 + 0.5 * rim)) * RESOLUTION;
-    // no foot stands in another's
-    if (tufts.some((t) => Math.hypot(t.x - x, (t.y - y) * 2) < 11)) continue;
-    tufts.push({ x, y, size, n });
-  }
-  tufts.sort((a, b) => a.y - b.y);
-  for (const { x, y, size } of tufts)
-    for (let dy = -7; dy <= 7; dy++)
-      for (let dx = -16; dx <= 20; dx++) {
-        const d = Math.hypot((dx - 2) / (size * 0.62), dy / (size * 0.24));
-        if (d < 1)
-          dab(png, Math.round(x + dx), Math.round(y + dy), [92, 50, 34], 0.42 * (1 - d * d));
+    // how thick it lies, 0 at its edge
+    thick = (x, y) => {
+      let u = (x / w - 0.5) * 2,
+        v = (y / h - 0.5) * 2;
+      if (along) {
+        // across the diagonal of its frame, long down to the left
+        const a = (u - v) * 0.78,
+          b = (u + v) * 1.75;
+        u = a;
+        v = b;
+      } else {
+        u *= 1.15;
+        v *= 1.1 + 0.55 * (u + 1);
       }
-  for (const { x, y, size, n } of tufts) {
-    const tone = tones[Math.floor(lot(n, 6, seed) * tones.length)],
-      blades = 9 + Math.floor(6 * lot(n, 7, seed));
-    for (let b = 0; b < blades; b++) {
-      const side = (b + 0.5) / blades - 0.5 + (lot(n, b, seed + 7) - 0.5) * 0.16,
-        long = size * (1 - 0.9 * Math.abs(side)) * (0.72 + 0.4 * lot(b, n, seed + 9));
-      for (let q = 0; q < long; q++) {
-        const t = q / long,
-          px = x + side * size * (0.28 + 1.15 * t * t) + 0.12 * size * t * t,
-          py = y - q * (1 - 0.35 * Math.abs(side) * t),
-          light = 0.56 + 0.52 * t + 0.1 * (lot(b, 3, n) - 0.5) - 0.12 * Math.max(0, side),
-          c = tone.map((v) => Math.round(v * light));
-        dab(png, Math.round(px), Math.round(py), c, 0.95);
-        if (t < 0.7) dab(png, Math.round(px) + 1, Math.round(py), c, 0.85);
-      }
-    }
-  }
-  return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
-}
-
-/** Thin old snow or hoarfrost on the ground, `wide` x `high` world px: ragged, the ground shows through. */
-export function frostOf(group, id, { wide, high, seed }) {
-  const w = wide * RESOLUTION,
-    h = high * RESOLUTION,
-    png = new PNG({ width: w, height: h });
+      return (
+        1 -
+        Math.hypot(u, v) +
+        (noise(x, y * 1.8, 38, seed) - 0.5) * 0.5 +
+        (noise(x, y * 1.8, 15, seed + 1) - 0.5) * 0.2
+      );
+    };
   png.data.fill(0);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const u = (x + 0.5) / w - 0.5,
-        v = (y + 0.5) / h - 0.5,
-        rim = 1 - 4.2 * (u * u + v * v),
-        much =
-          rim * 0.9 +
-          (noise(x, y * 2, 44, seed) - 0.5) * 0.9 +
-          (noise(x, y * 2, 13, seed + 1) - 0.5) * 1.1 +
-          (noise(x, y * 2, 5, seed + 2) - 0.5) * 0.7 -
-          0.42;
-      if (rim <= 0 || much <= 0) continue;
-      const a = Math.min(1, much / 0.3),
-        light = 0.93 + 0.12 * (noise(x, y * 2, 9, seed + 3) - 0.5);
+      const t = thick(x, y);
+      if (t <= 0) continue;
+      // its lower right falls away from the light
+      const slope = Math.max(-0.5, Math.min(1, (t - thick(x + 5, y + 5)) * 3.2)),
+        edge = Math.min(1, t / 0.16),
+        light = 1 - 0.22 * Math.max(0, slope) * (1 - 0.5 * Math.min(1, t / 0.5)),
+        cool = Math.max(0, slope) * 0.5;
       png.data.set(
-        [...[214, 222, 232].map((c) => Math.round(c * light)), Math.round(205 * a)],
+        [
+          Math.round((226 - 26 * cool) * light),
+          Math.round((229 - 14 * cool) * light),
+          Math.round((232 - 2 * cool) * light),
+          Math.round(255 * edge * edge * (3 - 2 * edge)),
+        ],
         (y * w + x) * 4,
       );
     }
   return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
+}
+
+/**
+ * One hand for plants and stones out of several sheets: `calm` runs speckle together into clusters of
+ * one tone (texels; edges stay sharp), `rim` (0 to 1) is how dark the thin contour gets on the lower
+ * and side edges of the whole silhouette. A dark line along an upper edge goes: the light falls there.
+ */
+export function oneHand(png, { calm = 0, rim = 0 }) {
+  const { width: w, height: h } = png,
+    from = Buffer.from(png.data),
+    solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && from[(y * w + x) * 4 + 3] > 127,
+    luma = (d, k) => 0.3 * d[k] + 0.59 * d[k + 1] + 0.11 * d[k + 2];
+  if (calm)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        if (!solid(x, y)) continue;
+        // of the four squares that meet here, the evenest one gives the tone
+        let best = null,
+          least = Infinity;
+        for (const [dx, dy] of [
+          [-1, -1],
+          [0, -1],
+          [-1, 0],
+          [0, 0],
+        ]) {
+          let n = 0,
+            l = 0,
+            ll = 0;
+          const c = [0, 0, 0];
+          for (let v = 0; v <= calm; v++)
+            for (let u = 0; u <= calm; u++) {
+              const X = x + dx * calm + u,
+                Y = y + dy * calm + v;
+              if (!solid(X, Y)) continue;
+              const k = (Y * w + X) * 4,
+                q = luma(from, k);
+              n++;
+              l += q;
+              ll += q * q;
+              for (let i = 0; i < 3; i++) c[i] += from[k + i];
+            }
+          if (n < 3) continue;
+          const spread = ll / n - (l / n) ** 2 + 60 / n;
+          if (spread < least) {
+            least = spread;
+            best = c.map((q) => q / n);
+          }
+        }
+        if (best) best.forEach((q, i) => (png.data[(y * w + x) * 4 + i] = Math.round(q)));
+      }
+  if (!rim) return;
+  // the silhouette without its small gaps
+  const sum = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      sum[(y + 1) * (w + 1) + x + 1] =
+        (solid(x, y) ? 1 : 0) +
+        sum[y * (w + 1) + x + 1] +
+        sum[(y + 1) * (w + 1) + x] -
+        sum[y * (w + 1) + x];
+  const out = (x, y) => {
+      if (solid(x, y)) return false;
+      const r = 4,
+        x0 = Math.max(0, x - r),
+        y0 = Math.max(0, y - r),
+        x1 = Math.min(w, x + r + 1),
+        y1 = Math.min(h, y + r + 1);
+      if (x1 <= x0 || y1 <= y0) return true;
+      const at = (a, b) => sum[b * (w + 1) + a];
+      return at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0) < 0.42 * (2 * r + 1) ** 2;
+    },
+    done = Buffer.from(png.data);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (!solid(x, y)) continue;
+      const k = (y * w + x) * 4;
+      let low = 0,
+        top = 0;
+      for (let d = 1; d <= 3; d++) {
+        const near = 1 - (d - 1) / 3;
+        if (out(x, y + d) || out(x + d, y)) low = Math.max(low, near);
+        else if (out(x - d, y)) low = Math.max(low, near * 0.6);
+      }
+      for (let d = 1; d <= 4; d++) if (out(x, y - d)) top = 1;
+      if (top && low < 0.7 && solid(x, y + 7)) {
+        const inner = ((y + 7) * w + x) * 4;
+        if (luma(done, k) < 0.82 * luma(done, inner))
+          for (let c = 0; c < 3; c++)
+            png.data[k + c] = Math.min(235, Math.round(done[inner + c] * 1.04));
+      } else if (low)
+        for (let c = 0; c < 3; c++)
+          png.data[k + c] = Math.round(done[k + c] * (1 - rim * low * [0.86, 0.94, 0.9][c]));
+    }
 }
 
 /** A narrow track on the ground from (0, 0) toward +y (down to the left), `tiles` long, half sunk in dust. */
@@ -799,10 +917,11 @@ export function run(
       cast = false,
       tones = {},
       groups = {},
-      mats = {},
+      tufts = {},
       wires = {},
       mirrors = {},
       frost = {},
+      hand = {},
       parts = [],
       rails = {},
       snow = {},
@@ -833,6 +952,12 @@ export function run(
       for (let c = 0; c < 3; c++)
         png.data[k + c] = Math.min(255, Math.round(png.data[k + c] * tone[c]));
   }
+  // plants and stones of several sheets in one hand
+  for (const [id, how] of Object.entries(hand)) {
+    const f = items.find((q) => q.key === `${group}/${id}`);
+    oneHand(f.png, how);
+    f.png = capPng(f.png).png;
+  }
   for (const [id, much] of Object.entries(sun)) {
     const f = items.find((q) => q.key === `${group}/${id}`);
     sunOn(f, much);
@@ -844,7 +969,8 @@ export function run(
   for (const [id, size] of Object.entries(mist)) items.push(mistOf(group, id, size));
   for (const [id, of] of Object.entries(rails)) items.push(tight(railsOf(group, id, of)));
   for (const [id, of] of Object.entries(mirrors)) items.push(...mirrorOf(items, group, id, of));
-  for (const [id, of] of Object.entries(frost)) items.push(tight(frostOf(group, id, of)));
+  for (const [id, of] of Object.entries(frost)) items.push(tight(driftOf(group, id, of)));
+  for (const [id, of] of Object.entries(tufts)) items.push(...tuftOf(group, id, of));
   if (cast)
     for (const f of items) {
       const own = items.some((q) => q.key === `${f.key}_shade`);
@@ -861,7 +987,6 @@ export function run(
       items.splice(k, 1);
     }
   }
-  for (const [id, of] of Object.entries(mats)) items.push(tight(matOf(group, id, of)));
   for (const [id, of] of Object.entries(wires)) items.push(wireOf(group, id, of));
   const packed = items.filter((f) => !parts.some((id) => shows(f.key, `${group}/${id}`))).map(snug),
     { sheet, frames } = packFrames(packed, 2048);

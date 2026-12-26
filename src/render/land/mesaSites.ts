@@ -38,6 +38,10 @@ export interface Site {
   low?: true;
   /** only up on a table */
   high?: true;
+  /** it looks for the widest open floor of its square and keeps it */
+  open?: true;
+  /** with `open`: some seven tiles from the place of this name, where the square has one */
+  by?: string;
   /** so many of them to a square, each the next of its family */
   many?: number;
   /** it stands against a wall, whose face it is set into */
@@ -136,11 +140,14 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
   const out: Square = { at: new Map(), ties: new Map() },
     x0 = cx * SIDE - map.originX,
     y0 = cy * SIDE - map.originY,
-    chosen: [number, number][] = [],
+    chosen: [number, number, number?][] = [],
     roll = (k: number) => hash2(cx * 7 + k, cy * 7 - k * 3, map.seed + 3331 + k),
     away = (x: number, y: number, r = APART) =>
-      chosen.every(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y)) >= r),
+      chosen.every(
+        ([a, b, room = 0]) => Math.max(Math.abs(a - x), Math.abs(b - y)) >= Math.max(r, room),
+      ),
     turn = (q: number) => ((cx + cy + q) & 1) === 0,
+    named = new Map<string, readonly [number, number]>(),
     tiles: [number, number][] = [];
   for (let y = y0 + RIM; y < y0 + SIDE - RIM; y++)
     for (let x = x0 + RIM; x < x0 + SIDE - RIM; x++) if (inMesa(map, x, y)) tiles.push([x, y]);
@@ -202,6 +209,30 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
     });
     return true;
   };
+  /** How far from (x, y) the bare floor reaches, 0 to 1: to the next wall, growth, water or place. */
+  const openness = (x: number, y: number) => {
+    const level = levelAt(map, x, y);
+    for (let r = 1; r <= 8; r++)
+      for (let d = -r; d <= r; d++)
+        for (const [a, b] of [
+          [d, -r],
+          [d, r],
+          [-r, d],
+          [r, d],
+        ]) {
+          const nx = x + a,
+            ny = y + b;
+          if (
+            !inMesa(map, nx, ny) ||
+            levelAt(map, nx, ny) !== level ||
+            lushAt(map, nx, ny) > 0.3 ||
+            map.terrain[ny * map.w + nx] !== Terrain.Sand ||
+            chosen.some(([p, q]) => p === nx && q === ny)
+          )
+            return (r - 1) / 8;
+        }
+    return 1;
+  };
   const lay = (site: Site, q: number, n: number) => {
     // the line needs the longest stretch: it comes second, after what needs a wall
     if (q === 1 && !n && turn(1) && roll(1) < LINE_ODDS) line();
@@ -218,7 +249,12 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
             family.length
         ];
     for (const [x, y] of tiles) {
-      const r = hash2((x + map.originX) * 3 + q, (y + map.originY) * 3 - q, map.seed + 3347);
+      let r = hash2((x + map.originX) * 3 + q, (y + map.originY) * 3 - q, map.seed + 3347);
+      if (site.open) {
+        const at = site.by && named.get(site.by);
+        r = r * 0.12 + Math.min(0.5, openness(x, y));
+        if (at) r -= 0.05 * Math.abs(Math.max(Math.abs(at[0] - x), Math.abs(at[1] - y)) - 7);
+      }
       if (r <= most || !away(x, y, site.many ? LOOSE : APART)) continue;
       const level = levelAt(map, x, y);
       let turned = false;
@@ -261,7 +297,8 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
     }
     if (!best) return;
     const { x, y, turned } = best;
-    chosen.push([x, y]);
+    chosen.push([x, y, site.open ? 5 : 0]);
+    named.set(site.name, [x, y]);
     pieces.forEach((p, k) => {
       if (roll(100 + q * 20 + k) >= (p.odds ?? 1)) return;
       put(x, y, {

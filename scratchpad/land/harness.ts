@@ -366,7 +366,7 @@ async function picture(args: string[]) {
         ];
         for (const q of laid) {
           // snow that the season lays (seasonCoat.ts)
-          if (/frost_/.test(q.id) && o.season !== 'winter') continue;
+          if (/snow_(foot|lee)/.test(q.id) && o.season !== 'winter') continue;
           const p = (mesaProps as Any).redStone?.(map, q) ?? q;
           if (!p.shadow)
             things.push({

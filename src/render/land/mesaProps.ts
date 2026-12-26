@@ -23,8 +23,8 @@ const OPEN: Readonly<Partial<Record<PropInstance['kind'], readonly Choice[]>>> =
     ['saguaro_bent', 0.5, true, 0.65, 1.1],
     ['saguaro_young', 0.62, false, 0.8, 1.3],
     ['saguaro_grey', 0.76, true, 0.75, 1.1],
-    ['cacti_a', 0.88, true, 0.8, 1],
-    ['cacti_c', 1, true, 0.8, 1],
+    ['prickly_pear', 0.88, false, 0.85, 1.1],
+    ['barrel_cacti', 1, false, 0.85, 1.1],
   ],
   boulder: [
     ['blocks_b', 0.35, false, 0.7, 1],
@@ -44,9 +44,9 @@ const OPEN: Readonly<Partial<Record<PropInstance['kind'], readonly Choice[]>>> =
   oak: [['juniper_tall', 1, true, 0.55, 0.8]],
   bush: [['sage_wide', 1, true, 0.8, 1.1]],
   dryshrub: [
-    ['sage_dry', 0.35, true, 0.8, 1.1],
-    ['straw_d', 0.7, true, 0.75, 1],
-    ['grass_tall', 1, true, 0.85, 1.15],
+    ['sagebrush', 0.35, false, 0.8, 1.05],
+    ['tuft_c', 0.7, false, 0.9, 1.15],
+    ['tuft_a', 1, false, 0.9, 1.15],
   ],
 };
 /**

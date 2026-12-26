@@ -39,8 +39,43 @@ describe('what stands in the red country', () => {
 
   it('takes hoar and no autumn, and the little snow in the shade is there in winter alone', () => {
     for (const key of Object.keys(atlas.frames))
-      expect(['none', 'rime', 'winter'], key).toContain(coatOf(key));
-    expect(coatOf('land_mesa/frost_a')).toBe('winter');
+      expect(['none', 'rime', 'stone', 'winter'], key).toContain(coatOf(key));
+    expect(coatOf('land_mesa/snow_foot_a')).toBe('winter');
+  });
+
+  it('has snow only in the lee of something and at the shaded foot of a wall', () => {
+    let lee = 0,
+      foot = 0;
+    for (const [x, y] of red) {
+      const here = placesFor(map, x, y, open);
+      for (const p of here) {
+        if (!/snow_/.test(p.id)) continue;
+        expect(p.flat).toBe(true);
+        if (/lee/.test(p.id)) {
+          lee++;
+          expect(here.some((q) => !q.flat && Math.hypot(q.x - p.x, q.y - p.y) < 0.4)).toBe(true);
+        } else {
+          foot++;
+          expect(atFoot(map, x, y) && wallsBehind(map, x, y).x).toBe(true);
+        }
+      }
+    }
+    expect(lee).toBeGreaterThan(10);
+    expect(foot).toBeGreaterThan(3);
+  });
+
+  it('keeps every cactus off the water', () => {
+    for (const [x, y] of red) {
+      const wet = [-1, 0, 1].some((a) =>
+        [-1, 0, 1].some((b) => map.terrain[(y + b) * map.w + x + a] === Terrain.Water),
+      );
+      if (!wet) continue;
+      for (const p of placesFor(map, x, y, open))
+        if (near(x, y, p) === 0) expect(p.id).not.toMatch(/saguaro/);
+      for (const p of map.props.get(y * map.w + x) ?? [])
+        if (p.kind === 'cactus' && map.terrain[y * map.w + x] === Terrain.Sand)
+          expect(lonely(map, x, y, p)).toBe(true);
+    }
   });
 
   it('sets its places in its own country alone', () => {
@@ -70,18 +105,20 @@ describe('what stands in the red country', () => {
   });
 
   it('puts nothing tall in front of a track, and no broad thicket beside one', () => {
-    const tall = /hoodoo|tower|arch|rockfall|windpump|adit|wagon|stand_|blocks/;
+    const tall = /hoodoo|tower|arch|rockfall|windpump|adit|wagon|juniper|blocks/;
     let seen = 0;
     for (const [x, y] of red) {
       const here = placesFor(map, x, y, open).filter((p) => !p.shadow);
-      if (!here.some((p) => tall.test(p.id) || /scrub|straw/.test(p.id))) continue;
+      if (!here.some((p) => tall.test(p.id) || /sage|prickly|yucca/.test(p.id))) continue;
       seen++;
       const built = { ...open, occupied: (a: number, b: number) => a === x - 1 && b === y },
         left = placesFor(map, x, y, built).filter((p) => !p.shadow);
       expect(left.some((p) => tall.test(p.id))).toBe(false);
       const own = placeAt(map, x, y) ?? [];
       expect(
-        left.some((p) => /scrub|straw/.test(p.id) && !p.flat && !own.length && near(x, y, p) === 0),
+        left.some(
+          (p) => /sage|prickly|yucca/.test(p.id) && !p.flat && !own.length && near(x, y, p) === 0,
+        ),
       ).toBe(false);
       const far = { ...open, occupied: (a: number, b: number) => a === x - 2 && b === y - 1 };
       expect(placesFor(map, x, y, far).some((p) => /hoodoo|towers|arch|water/.test(p.id))).toBe(
@@ -114,7 +151,7 @@ describe('what stands in the red country', () => {
       else rims++;
       const own = (placeAt(map, x, y) ?? []).length;
       for (const p of placesFor(map, x, y, open)) {
-        if (bed) expect(p.id).toMatch(/isle\/(trunk|sticks)|bunchgrass|sage_|grass_|frost_/);
+        if (bed) expect(p.id).toMatch(/isle\/(trunk|sticks)|tuft_|snow_/);
         else if (!own && near(x, y, p) === 0) expect(p.id).not.toMatch(/saguaro|juniper/);
       }
       if (bed)
@@ -126,8 +163,11 @@ describe('what stands in the red country', () => {
 
   it('grows thick at walls and water and leaves most of the country bare', () => {
     const on = (list: [number, number][]) =>
-      list.filter(([x, y]) => placesFor(map, x, y, open).some((p) => /mat_/.test(p.id))).length /
-      list.length;
+      list.filter(([x, y]) =>
+        placesFor(map, x, y, open).some((p) =>
+          /sage|prickly|yucca|agave|juniper|saguaro/.test(p.id),
+        ),
+      ).length / list.length;
     const sand = red.filter(([x, y]) => map.terrain[y * map.w + x] === Terrain.Sand),
       foot = sand.filter(([x, y]) => atFoot(map, x, y)),
       off = sand.filter(([x, y]) => lushAt(map, x, y) === 0);
@@ -141,7 +181,12 @@ describe('what stands in the red country', () => {
     for (const [x, y] of red) {
       const ids = (a: number, b: number) =>
           placesFor(map, a, b, open)
-            .filter((p) => /scrub|straw|cacti/.test(p.id) && near(a, b, p) === 0 && !p.shadow)
+            .filter(
+              (p) =>
+                /sage|prickly|yucca|agave|barrel|ocotillo/.test(p.id) &&
+                near(a, b, p) === 0 &&
+                !p.shadow,
+            )
             .map((p) => p.id),
         mine = ids(x, y);
       if (!mine.length || map.props.get(y * map.w + x)?.length) continue;
@@ -150,7 +195,8 @@ describe('what stands in the red country', () => {
         [0, 1],
       ]) {
         if (map.props.get((y + dy) * map.w + x + dx)?.length) continue;
-        const scrub = (l: string[]) => l.filter((q) => q.includes('scrub'));
+        const scrub = (l: string[]) =>
+          l.filter((q) => /sage|prickly|yucca|agave|barrel|ocotillo/.test(q));
         for (const id of scrub(ids(x + dx, y + dy))) expect(scrub(mine)).not.toContain(id);
       }
     }

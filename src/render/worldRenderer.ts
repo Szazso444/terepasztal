@@ -380,7 +380,7 @@ const LOW_PROPS: ReadonlySet<PropKind> = new Set([
 const LOW = new WeakSet<Sprite>();
 /** What stands tall among a land's own things: it fades before a train as a tree does. */
 const TALL_LAND =
-  /^land_mesa\/(saguaro|twisted|juniper|bleached|hoodoo|towers|rock_arch|rockfall|tilted|water|windp|rock_tower|stand)/;
+  /^land_mesa\/(saguaro|twisted|juniper|bleached|hoodoo|towers|rock_arch|rockfall|tilted|water|windp|rock_tower)/;
 /** Tree sprites whose base lies on painted water or bare rock (treeGround.ts): never drawn. */
 const OFF_GROUND = new WeakSet<Sprite>();
 
