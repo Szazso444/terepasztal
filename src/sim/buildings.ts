@@ -17,9 +17,10 @@ import type { LevelBuilding } from '../world/level';
 export type { BuildingDef };
 export const BUILDING_DEFS: BuildingDef[] = content.buildings;
 export function buildingDef(id: string): BuildingDef {
-  const d = BUILDING_DEFS.find((b) => b.id === id);
-  if (!d) throw new Error(`unknown building ${id}`);
-  return d;
+  // a plain walk, as `stationDef`: the step asks for every works, and `find` would make a closure
+  for (let i = 0; i < BUILDING_DEFS.length; i++)
+    if (BUILDING_DEFS[i].id === id) return BUILDING_DEFS[i];
+  throw new Error(`unknown building ${id}`);
 }
 /**
  * Width (along x) and depth (along y) of a works turned to `rot`: its span at rotation 0

@@ -11,6 +11,7 @@ import { DIR_DX, DIR_DY } from '../engine/iso';
 import type { RoadDecks } from './bridges';
 import { roadDecks } from './bridges';
 import { shutByWork } from './upgrade';
+import { hypot2 } from './hypot';
 
 /**
  * What a walker does for a living, which follows from where it lives. The ids are what the art
@@ -573,37 +574,71 @@ export class PeopleSim {
   places(): Place[] {
     const out: Place[] = [];
     for (const s of this.builder.stations)
-      if (!s.closed)
-        out.push({
-          x: s.x,
-          y: s.y,
-          key: stationKey(s.id),
-          gathers: this.gatherTerrain[s.def.id] ?? null,
-          profession: stationProfession(s.def),
-          door: streetDoor(s.def, s.x, s.y, s.rot),
-        });
-    for (const b of this.builder.buildings.values())
-      if (!shutByWork(b.work, buildingLevel(b)) && buildingDef(b.id).crew > 0)
-        out.push({
-          x: b.x,
-          y: b.y,
-          key: `b${b.x},${b.y}`,
-          gathers: null,
-          profession: 'railway_worker',
-          door: streetDoor(buildingDef(b.id), b.x, b.y, b.rot ?? 0),
-        });
-    for (const d of this.builder.decor.values())
-      if (decorDef(d.id).crew > 0 || decorDef(d.id).residents)
-        out.push({
-          x: d.x,
-          y: d.y,
-          key: `d${d.x},${d.y}`,
-          gathers: null,
-          // a house is lived in; any other service stop is a railway worker's post
-          profession: decorDef(d.id).residents ? 'passenger' : 'railway_worker',
-          door: streetDoor(decorDef(d.id), d.x, d.y, d.rot),
-        });
+      if (!s.closed) {
+        let p = this.placeOf(s, s.def, s.rot);
+        if (!p)
+          p = this.keepPlace(s, s.def, s.rot, {
+            x: s.x,
+            y: s.y,
+            key: stationKey(s.id),
+            gathers: this.gatherTerrain[s.def.id] ?? null,
+            profession: stationProfession(s.def),
+            door: streetDoor(s.def, s.x, s.y, s.rot),
+          });
+        out.push(p);
+      }
+    this.builder.buildings.forEach((b) => {
+      const def = buildingDef(b.id);
+      if (shutByWork(b.work, buildingLevel(b)) || !(def.crew > 0)) return;
+      const rot = b.rot ?? 0;
+      out.push(
+        this.placeOf(b, def, rot) ??
+          this.keepPlace(b, def, rot, {
+            x: b.x,
+            y: b.y,
+            key: `b${b.x},${b.y}`,
+            gathers: null,
+            profession: 'railway_worker',
+            door: streetDoor(def, b.x, b.y, rot),
+          }),
+      );
+    });
+    this.builder.decor.forEach((d) => {
+      const def = decorDef(d.id);
+      if (!(def.crew > 0 || def.residents)) return;
+      out.push(
+        this.placeOf(d, def, d.rot) ??
+          this.keepPlace(d, def, d.rot, {
+            x: d.x,
+            y: d.y,
+            key: `d${d.x},${d.y}`,
+            gathers: null,
+            // a house is lived in; any other service stop is a railway worker's post
+            profession: def.residents ? 'passenger' : 'railway_worker',
+            door: streetDoor(def, d.x, d.y, d.rot),
+          }),
+      );
+    });
     return out;
+  }
+  /**
+   * The places already made, by what stands there: making every door and key afresh each step was
+   * much of its garbage. They are shared between calls, so read only.
+   */
+  private readonly made = new WeakMap<object, { def: object; rot: number; place: Place }>();
+  private placeOf(of: { x: number; y: number }, def: object, rot: number): Place | undefined {
+    const kept = this.made.get(of);
+    return kept &&
+      kept.def === def &&
+      kept.rot === rot &&
+      kept.place.x === of.x &&
+      kept.place.y === of.y
+      ? kept.place
+      : undefined;
+  }
+  private keepPlace(of: object, def: object, rot: number, place: Place): Place {
+    this.made.set(of, { def, rot, place });
+    return place;
   }
 
   /** People outside right now. */
@@ -761,7 +796,8 @@ export class PeopleSim {
   ) {
     population = Math.min(160, Math.max(0, Math.floor(population)));
     const places = this.places();
-    const byKey = new Map(places.map((p) => [p.key, p]));
+    const byKey = new Map<string, Place>();
+    for (const p of places) byKey.set(p.key, p);
     const regular = this.persons.filter((p) => !p.transient);
     while (regular.length < population && places.length) {
       const home = places[Math.floor(this.rnd() * places.length)];
@@ -988,7 +1024,7 @@ export class PeopleSim {
     const speed = walkSpeed(p, roadStep(this.builder.roads, p.path[p.step], next));
     const dx = next.x - p.x;
     const dy = next.y - p.y;
-    const d = Math.hypot(dx, dy);
+    const d = hypot2(dx, dy);
     let stepLen = speed * gdt;
     // the closed crossings it stops at the edge of in this step, if any
     let held: { x: number; y: number }[] = [];
