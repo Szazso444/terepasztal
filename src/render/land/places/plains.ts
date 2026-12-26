@@ -35,6 +35,11 @@ const BOUND: Readonly<Record<string, string>> = {
   shade: 'land_forest/oak_c',
   trough: 'dressing/log_trough_A',
   rick: 'dressing/hay_rick',
+  stack_pole: 'dressing/haystack_pole',
+  bales: 'dressing/hay_bales',
+  rail_x: 'dressing/fence_A',
+  rail_y: 'dressing/fence_B',
+  shrub_pink: 'banks/shrub_pink',
 };
 /** With the pictures' full names. */
 const named = (b: Bound): PlacePiece => ({

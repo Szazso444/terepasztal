@@ -26,13 +26,14 @@ import type { BankContext } from '../riverBank';
 import type { IslePiece } from '../isle';
 import type { LandscapeMap } from '../landscapeModel';
 import { onWall } from '../scatter';
-import { surfaceNoise } from '../terrainMaterials';
+import { paintedWater, surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
 import { bankPlants } from './bankPlants';
 import { rockiness } from './outcrop';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
+import { parcelAt } from './meadows';
 import { PLAINS_PLACES } from './places/plains';
 import { STONE_PLACES } from './places/stone';
 import { SWAMP_PLACES } from './places/swamp';
@@ -523,6 +524,57 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
   const out = setOn(map, x, y, ctx).map(twinned);
   return out.some((p) => DESERTS.test(p.id)) && dryEdge(map, x, y) ? out.map(edged) : out;
 }
+/** The bushes of a hedge, whose place a fence takes where they cannot grow. */
+const HEDGE = /^land_plains\/hedge_([xy])$/;
+/** Whether a fence of a parcel runs over tile (x, y): dry open land that is not the grassland's own. */
+function fenced(map: GameMap, x: number, y: number) {
+  if (!inside(map, x, y) || onWall(map, x, y)) return false;
+  const t = map.terrain[y * map.w + x];
+  return (t === Terrain.Grass || t === Terrain.Sand) && bookAt(map, x, y) !== PLAINS_PLACES;
+}
+/**
+ * The hedge of a parcel ends at another country or at a bank, but its side does not: a fence of posts
+ * and rails goes on over what dry land there is, down to the water. `free` is setOn's.
+ */
+function fenceOn(
+  map: GameMap,
+  x: number,
+  y: number,
+  free: (px: number, py: number, r: number) => boolean,
+): IslePiece[] {
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    p = parcelAt(map.seed, wx, wy);
+  if (!p || !fenced(map, x, y)) return [];
+  // of a field that lies on grassland, not of one the desert or a lake has swallowed
+  const mx = ((p.x0 + p.x1) >> 1) - map.originX,
+    my = ((p.y0 + p.y1) >> 1) - map.originY;
+  if (!inside(map, mx, my) || bookAt(map, mx, my) !== PLAINS_PLACES) return [];
+  // a bush of the hedge gives way to two lengths of fence, which may fall on the tile beside its own
+  const near = [-1, 0, 1].flatMap((dy) =>
+    [-1, 0, 1].flatMap((dx) => PLAINS_PLACES.plan?.(map.seed, wx + dx, wy + dy) ?? []),
+  );
+  return near.flatMap((b) => {
+    // a gate opens in a hedge; in the fence that side is closed
+    const axis = HEDGE.exec(b.tied ?? b.id)?.[1];
+    if (!axis) return [];
+    return [-0.205, 0.205].flatMap((d) => {
+      const px = b.x - map.originX + (axis === 'x' ? d : 0),
+        py = b.y - map.originY + (axis === 'y' ? d : 0);
+      if (Math.round(px) !== x || Math.round(py) !== y || !free(px, py, 0.04)) return [];
+      if (paintedWater(map, px + 0.12, py + 0.12) > 0.05) return [];
+      return [
+        {
+          id: axis === 'x' ? 'dressing/fence_A' : 'dressing/fence_B',
+          foam: false,
+          x: px,
+          y: py,
+          scale: 0.84,
+        },
+      ];
+    });
+  });
+}
 function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
   const book = bookAt(map, x, y),
@@ -540,7 +592,6 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       const stone = stoneOf(map, x, y, p);
       if (stone) green.push({ ...stone, x: x + p.ox, y: y + p.oy, foam: false });
     }
-  if (!book) return green;
   const i = y * map.w + x,
     level = levelAt(map, x, y),
     out: IslePiece[] = green,
@@ -571,6 +622,9 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
             Math.hypot(x + p.ox - px, y + p.oy - py) >= roomOf(id) + (isTree(p.kind) ? 0.16 : 0.08)
           );
         }));
+
+  if (book !== PLAINS_PLACES) green.push(...fenceOn(map, x, y, free));
+  if (!book) return green;
 
   // whether something is built, laid or paved within the table's clear ground round a tile
   const reach = book.clear ?? 0,
@@ -605,7 +659,7 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
         ty = Math.round(wy - map.originY);
       return (
         !inside(map, tx, ty) ||
-        bookAt(map, tx, ty) !== book ||
+        (bookAt(map, tx, ty) !== book && !fenced(map, tx, ty)) ||
         levelAt(map, tx, ty) !== level ||
         crowded(tx, ty)
       );
@@ -634,7 +688,10 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       if (loose && !p.tied) continue;
       const { flip, flat } = p,
         id = loose ? p.tied! : p.id,
-        scale = loose ? (ends ? 0.66 : 1) : (p.scale ?? 1) * (ends ? 0.66 : 1);
+        scale = loose ? 1 : (p.scale ?? 1);
+      // where the side breaks off, at what is built, at a cliff or at open water, it ends in a bush
+      if (ends && HEDGE.test(id))
+        out.push({ id: 'land_forest/shrub_haw', x: px, y: py, foam: false, scale: 0.85 });
       out.push({
         id,
         x: px,
@@ -690,7 +747,27 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       taken.push(piece);
     }
   });
-  return out;
+  return book === PLAINS_PLACES ? out.filter((p) => !SMALL.test(p.id) || !veiled(map, p)) : out;
+}
+/** What is so low that a crown before it hides all but its tip, which then seems to sit on the leaves. */
+const SMALL =
+  /thistle|yarrow|buttercups|sage$|grass_|poppies|foxgloves|cornflowers|clover|molehills|daisies/;
+/** Whether the crown of a tree of the map's stands before piece `p` on the screen. */
+function veiled(map: GameMap, p: IslePiece) {
+  const x = Math.round(p.x),
+    y = Math.round(p.y);
+  for (let dy = -1; dy <= 3; dy++)
+    for (let dx = -1; dx <= 3; dx++) {
+      if (!inside(map, x + dx, y + dy)) continue;
+      for (const t of map.props.get((y + dy) * map.w + x + dx) ?? []) {
+        if (!isTree(t.kind)) continue;
+        const ax = x + dx + t.ox - p.x,
+          ay = y + dy + t.oy - p.y,
+          up = (ax + ay) * 16;
+        if (Math.abs(ax - ay) * 32 < 33 && up > 12 && up < 58) return true;
+      }
+    }
+  return false;
 }
 /** The value the drifts' noise is above on a share of the land, measured: share, value. */
 const ABOVE = [

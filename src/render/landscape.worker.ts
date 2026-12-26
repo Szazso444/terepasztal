@@ -52,7 +52,7 @@ import { hash2 } from '../engine/rng';
 import { Biome, Terrain, climateAtIndex } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
-import { LUSH_FROM, LUSH_GRASS, TALL_FROM, TALL_GRASS } from './grassTufts';
+import { TALL_FROM, TALL_GRASS } from './grassTufts';
 import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { POOL_SIZE, ShadePainter } from './land/shade';
@@ -567,14 +567,19 @@ self.onmessage = async (event: MessageEvent) => {
             deep = Math.min(1, winter * (1 + (0.07 * z) / relief.style.step)),
             cover = winterSnow(wx, wy, deep, lie, torn),
             own = winterRim;
-          // it has a thickness: its far edge throws a shade on the ground
-          if (cover < 0.99) edge = Math.max(0, winterSnow(wx - 0.08, wy, deep, lie, torn) - cover);
+          // it has a thickness: a cool shade lies on the ground along its lower side
+          if (cover < 0.99)
+            edge = Math.max(0, winterSnow(wx - 0.055, wy - 0.055, deep, lie, torn) - cover);
           winterRim = own;
           fallen =
             cover *
             (1 - sand + dryBeach) *
             (1 - 0.7 * road) *
-            (1 - 0.6 * unit((blade - 0.35) / 0.5));
+            // blades stand through it here and there, in clumps
+            (1 -
+              0.6 *
+                unit((blade - 0.35) / 0.5) *
+                unit((surfaceNoise(wx * 0.9, wy * 0.9, 657) - 0.52) * 7));
           // a stone keeps its cap where the turf beside it has thawed
           if (block && outcrops.flat(py * width + px))
             fallen = Math.max(fallen, 0.92 * unit(winter * 1.7));
@@ -813,14 +818,7 @@ self.onmessage = async (event: MessageEvent) => {
         const long = land.long(tx, ty),
           length = (1.6 + hash2(ix, iy, 17) * 1.5) * long;
         if (tx >= x - 0.5 && ty >= y - 0.5 && tx < x + w - 0.5 && ty < y + h - 0.5)
-          tufts.push(
-            ...[sx, sy, length],
-            long > TALL_FROM
-              ? TALL_GRASS
-              : long > LUSH_FROM && material === Material.Grass
-                ? LUSH_GRASS
-                : material,
-          );
+          tufts.push(sx, sy, length, long > TALL_FROM ? TALL_GRASS : material);
       }
     // Small stones are baked into the same terrain image, never spawned as objects.
     for (let iy = Math.floor((y + oy - 0.7) / 0.4); iy <= Math.ceil((y + h + oy + 0.7) / 0.4); iy++)
@@ -1192,7 +1190,7 @@ let snowed = 0;
 const SNOW_CAP = [220, 225, 228];
 /** How much of red, green and blue the snow's own hollows lose, and the ground at its far edge. */
 const SNOW_SHADE = [0.2, 0.14, 0.05],
-  EDGE_SHADE = [0.2, 0.16, 0.09],
+  EDGE_SHADE = [0.36, 0.26, 0.1],
   SNOW_RIM = [0.2, 0.13, 0.03];
 /**
  * Ice lies high, where the height light lifts it by a quarter: its texture keeps under the cap, a

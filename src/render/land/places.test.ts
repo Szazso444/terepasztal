@@ -13,6 +13,8 @@ import { emptyMap, generateMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
 import type { IslePiece } from '../isle';
 import type { BankContext } from '../riverBank';
+import { paintedWater } from '../terrainMaterials';
+import { edgeOf, parcelAt } from './meadows';
 import { LAND_PICTURES, PLACE_BOOKS, lonely, placeAt, placesFor } from './places';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
@@ -72,7 +74,8 @@ describe('the places and drifts of open land', () => {
       for (const p of set[m]) {
         const i = p.ty * map.w + p.tx;
         expect(OPEN).toContain(map.terrain[i]);
-        expect(map.biome[i], p.id).not.toBe(Biome.Beach);
+        // a fence alone goes on over a beach, down to the water
+        if (!p.id.includes('fence')) expect(map.biome[i], p.id).not.toBe(Biome.Beach);
         // clearing the tile clears the piece
         expect([Math.round(p.x) + 0, Math.round(p.y) + 0]).toEqual([p.tx, p.ty]);
       }
@@ -97,7 +100,7 @@ describe('the places and drifts of open land', () => {
         originY: map.originY - wide,
         props: new Map(),
       };
-    const planes = ['terrain', 'biome', 'climate', 'generatedLevel'] as const;
+    const planes = ['terrain', 'biome', 'climate', 'generatedLevel', 'flowDir'] as const;
     for (const plane of planes) {
       const from = map[plane];
       if (!from) continue;
@@ -116,6 +119,22 @@ describe('the places and drifts of open land', () => {
           was.map((p) => [p.id, +p.x.toFixed(6), +p.y.toFixed(6)]),
         );
       }
+  });
+
+  it('carries the side of a field on as a fence where its hedge cannot grow, on dry land alone', () => {
+    let fences = 0;
+    maps.forEach((map, m) => {
+      for (const p of set[m]) {
+        if (!/dressing\/fence_[AB]$/.test(p.id)) continue;
+        const field = parcelAt(map.seed, p.tx + map.originX, p.ty + map.originY)!;
+        // the rails of a pasture's corner stand inside, on its own grass
+        if (edgeOf(field, p.x + map.originX, p.y + map.originY) > 0.5) continue;
+        fences++;
+        expect(map.terrain[p.ty * map.w + p.tx]).not.toBe(Terrain.Water);
+        expect(paintedWater(map, p.x, p.y)).toBeLessThan(0.3);
+      }
+    });
+    expect(fences).toBeGreaterThan(5);
   });
 
   it('gives way to whatever is built, paved or decked, a place too', () => {

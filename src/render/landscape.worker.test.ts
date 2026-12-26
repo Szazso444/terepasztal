@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Dir } from '../engine/iso';
 import { emptyMap } from '../world/mapgen';
-import { Terrain } from '../world/tiles';
+import { Biome, Terrain } from '../world/tiles';
 import { BIOME_DEFS } from '../sim/biomes';
 import {
   DEFAULT_RELIEF,
@@ -1223,6 +1223,8 @@ describe('the painter on a wall of rock', () => {
       levels = new Uint8Array(map.w * map.h);
     for (let y = 0; y < map.h; y++)
       for (let x = 0; x < map.w; x++) levels[y * map.w + x] = 4 * Math.max(0, Math.min(3, x - 11));
+    // of a swamp: on a short meadow no single tufts stand
+    map.climate = new Uint8Array(map.w * map.h).fill(Biome.Swamp);
     map.generatedLevel = levels;
     return map;
   }
@@ -1247,7 +1249,7 @@ describe('the painter on a wall of rock', () => {
       seen++;
       if (!tuftShows(map, relief, bx + z / 32, by + z / 32)) onWall++;
     }
-    expect(seen).toBeGreaterThan(20);
+    expect(seen).toBeGreaterThan(10);
     expect(onWall).toBe(0);
   }, 30_000);
 });

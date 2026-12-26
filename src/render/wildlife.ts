@@ -711,7 +711,7 @@ export class Wildlife {
         a.s.texture = f.t;
         a.s.anchor.set(f.x, f.y);
         a.s.scale.set(1);
-        a.s.rotation = 0;
+        a.s.skew.set(0);
         a.shown = key;
       }
     }

@@ -23,9 +23,6 @@ export const TUFT_BLADES: readonly (readonly [number, number, number, number])[]
 export const TALL_GRASS = 100;
 /** Blades longer than this against a meadow's are those of tall grass. */
 export const TALL_FROM = 2;
-/** The same for deep green grass, on which the meadow's yellow blades looked like scratches. */
-export const LUSH_GRASS = 101;
-export const LUSH_FROM = 1.15;
 
 /**
  * The colour of the tufts on each ground (`Material`): a lighter tone of that ground. On the cool
@@ -38,7 +35,6 @@ export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number,
   [Material.Swamp, [128, 144, 88]],
   [Material.Rock, [150, 156, 112]],
   [TALL_GRASS, [158, 146, 84]],
-  [LUSH_GRASS, [106, 134, 58]],
 ];
 export const TUFT_ALPHA = 0.66;
 

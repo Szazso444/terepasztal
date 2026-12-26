@@ -210,14 +210,16 @@ function meanOf(sheet: Uint8ClampedArray, surface: number) {
  *
  *  - `tongues`: tufts and leaves, for ground that grows
  *  - `drifts`: long flat streaks, as the wind lays sand and snow
+ *  - `blades`: narrow blades of grass, for a meadow
  *  - `grit`: broken crumbs, for stone and earth
  */
-export type Edge = 'tongues' | 'drifts' | 'grit';
+export type Edge = 'tongues' | 'drifts' | 'blades' | 'grit';
 const FRAY = 512;
 /** Per edge: how many shapes, their half width and how much that varies, their height to it, and their lean. */
 const EDGES: Record<Edge, readonly [number, number, number, number, number]> = {
   tongues: [9000, 3, 5, 1.1, 0.9],
   drifts: [5200, 9, 22, 0.16, -0.22],
+  blades: [22000, 1.1, 1.5, 2.7, 0.9],
   grit: [12000, 2.4, 4.5, 0.62, 0],
 };
 const fraySheets: Partial<Record<Edge, Float32Array>> = {};

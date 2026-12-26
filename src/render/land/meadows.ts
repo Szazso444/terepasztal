@@ -245,6 +245,8 @@ export interface Pasture {
   trough: readonly [number, number];
   tree: readonly [number, number];
   herd: readonly [number, number];
+  /** the middle of the railed corner where the hay is kept, the one nearest the camera */
+  pen: readonly [number, number];
 }
 const pastures = new WeakMap<Parcel, Pasture>();
 export function pastureOf(seed: number, p: Parcel): Pasture | null {
@@ -266,6 +268,7 @@ export function pastureOf(seed: number, p: Parcel): Pasture | null {
       herd,
       trough: main === 1 ? point(0.78, side ? 0.74 : 0.3) : point(side ? 0.74 : 0.3, 0.78),
       tree: side ? point(0.3, 0.26) : point(0.26, 0.32),
+      pen: [p.x1 - 1.55, p.y1 - 1.55],
     };
     pastures.set(p, out);
   }
@@ -407,7 +410,25 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
     put({ id: 'ring', x: tx, y: ty, scale: 0.9, flat: true });
     put({ id: 'shade', x: tx, y: ty, scale: 1.35 });
     put({ id: 'trough', x: ux, y: uy });
-    if (hash2(p.own, 9, 5419) < 0.6) put({ id: 'rick', x: ux - 0.55, y: uy - 0.6 });
+    // a corner railed off for the hay, with a way in at its lower end
+    const [cx, cy] = used.pen;
+    for (const k of [-1, 0, 1]) {
+      const t = k * 0.5;
+      put({ id: 'rail_x', x: cx + t, y: cy - 0.75 });
+      if (k < 1) put({ id: 'rail_y', x: cx - 0.75, y: cy + t });
+    }
+    put({ id: 'rick', x: cx + 0.22, y: cy - 0.12, scale: 1.1 });
+    put({ id: 'bales', x: cx - 0.2, y: cy + 0.35 });
+    // flowering bushes on both sides of the way in
+    const [gx, gy] = used.gate,
+      across = Math.abs(gx - p.x1 + 0.64) < 0.01;
+    for (const [n, d] of [-1.05, 1, 1.45].entries()) {
+      const inward = n === 2 ? 0.95 : 0.62,
+        x = across ? gx - inward : gx + d,
+        y = across ? gy + d : gy - inward;
+      if (edgeOf(p, x, y) > 0.7)
+        put({ id: n ? 'shrub_pink' : 'rose', x, y, scale: 0.8 + 0.12 * n });
+    }
   }
   if (p.use === 'hay')
     // stacks stand between the rows, in one half of the parcel
@@ -416,7 +437,12 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
         v = 1.5 + Math.floor(k / 4) * 1.9 + (hash2(p.own, k, 5413) - 0.5) * 0.3,
         [x, y] = p.along ? [p.x0 + u, p.y0 + v] : [p.x0 + v, p.y0 + u];
       if (edgeOf(p, x, y) > 0.8 && pathAt(seed, x, y) > 0.55 && hash2(p.own, k, 5417) < 0.8)
-        put({ id: 'stack', x, y });
+        put({
+          // some are high, some half used up, one leans on its pole
+          id: k === 2 ? 'stack_pole' : k === 5 ? 'rick' : 'stack',
+          ...{ x, y, flip: hash2(p.own, k, 5427) < 0.5 },
+          scale: [0.78, 1.12, 0.95, 0.9, 1.2, 1.05, 0.72][k],
+        });
     }
   bounds.set(p, out);
   return out;

@@ -43,17 +43,23 @@ type Kind = 'sheep' | 'cow' | 'horse';
 const STANCES: Record<Kind, readonly string[]> = {
   sheep: ['sheep_graze', 'sheep_up'],
   cow: ['cow_graze', 'cow_up', 'cow_lie'],
-  horse: ['horse_graze', 'horse_up'],
+  // (in the coat of the one: COATS)
+  horse: ['graze', 'up'],
 };
 /** Which way the picture looks: grazing sheep and horses to the right, the others to the left. */
-const LOOKS_RIGHT = new Set(['sheep_graze', 'horse_graze']);
+const LOOKS_RIGHT = /^(sheep_graze|horse_(\w+_)?graze|horse_mare|horse_foal)$/;
+/** The coats of horses: bay, dark and grey. */
+const COATS = ['horse_', 'horse_dark_', 'horse_grey_'] as const;
+/** How far one keeps from another, tiles. */
+const APART: Record<Kind, number> = { sheep: 0.55, cow: 0.8, horse: 0.85 };
 const HERD: Record<Kind, readonly [number, number]> = { sheep: [8, 4], cow: [5, 3], horse: [5, 2] };
 
 interface Beast {
   s: Sprite;
   kind: Kind;
-  /** a black sheep stays as it is painted */
-  black: boolean;
+  /** the picture of one that has but one: a black sheep, a mare with her foal */
+  only?: string;
+  coat: string;
   seed: number;
   /** world tiles: where it stands and where it goes */
   x: number;
@@ -221,13 +227,15 @@ export class MeadowLife {
       { x: cx, y: cy } = spots.find((q) => this.room(p, q.x, q.y, [])) ?? spots[0];
     for (let k = 1; k <= count; k++)
       for (let t = 0; t < 14; t++) {
-        const x = cx + (roll(k, 30 + t) - 0.5) * (2 + t * 0.25),
-          y = cy + (roll(k, 60 + t) - 0.5) * (2 + t * 0.25);
+        const x = cx + (roll(k, 30 + t) - 0.5) * (2.6 + t * 0.25),
+          y = cy + (roll(k, 60 + t) - 0.5) * (2.6 + t * 0.25);
         if (!this.room(p, x, y, list)) continue;
         list.push({
           s: this.sprite(),
           kind,
-          black: kind === 'sheep' && k === count && count > 5,
+          ...(kind === 'sheep' && k === count && { only: 'sheep_black' }),
+          ...(kind === 'horse' && k === 1 && { only: 'horse_mare' }),
+          coat: COATS[(k + (p.own % 3)) % 3],
           seed: Math.floor(roll(k, 3) * 1e6),
           ...{ x, y, tx: x, ty: y },
           right: roll(k, 4) < 0.5,
@@ -243,10 +251,11 @@ export class MeadowLife {
     const used = pastureOf(this.land.seed, p);
     return (
       edgeOf(p, x, y) > 0.8 &&
-      !(used && [used.tree, used.trough].some(([a, b]) => Math.hypot(a - x, b - y) < 0.55)) &&
+      !(used && [used.tree, used.trough].some(([a, b]) => Math.hypot(a - x, b - y) < 0.6)) &&
+      !(used && Math.hypot(used.pen[0] - x, used.pen[1] - y) < 1.5) &&
       this.open(x, y) &&
       !this.hidden(x, y) &&
-      herd.every((b) => b === but || Math.hypot(b.tx - x, b.ty - y) > 0.5)
+      herd.every((b) => b === but || Math.hypot(b.tx - x, b.ty - y) > APART[b.kind])
     );
   }
 
@@ -290,10 +299,10 @@ export class MeadowLife {
         );
         b.s.visible = ok && alpha > 0.02;
         if (!b.s.visible) continue;
-        const id = b.black ? 'sheep_black' : STANCES[b.kind][b.stance],
+        const id = b.only ?? (b.kind === 'horse' ? b.coat : '') + STANCES[b.kind][b.stance],
           at = this.at(b.x, b.y);
         this.wear(b.s, id);
-        b.s.scale.x = LOOKS_RIGHT.has(id) === b.right ? 1 : -1;
+        b.s.scale.x = LOOKS_RIGHT.test(id) === b.right ? 1 : -1;
         // a step lifts it by half a pixel
         const lift = d > step ? Math.abs(Math.sin((b.x + b.y) * 24)) * 0.5 : 0;
         b.s.position.set(Math.round(at.x * 4) / 4, Math.round((at.y - lift) * 4) / 4);

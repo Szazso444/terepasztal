@@ -40,11 +40,11 @@ const PLACE_BIRDS = 9;
 export const MAX_FLYERS = 56;
 const BIRD_Z = 1e7;
 /** World px from one bird of a V to the next, along its course and across it: each is seen by itself. */
-const BEHIND = 17,
-  BESIDE = 17;
-/** Where a bird's shadow lies from it, world px: close by, so that each is read with its own. */
-const SHADE_X = 9,
-  SHADE_Y = 15;
+const BEHIND = 20,
+  BESIDE = 20;
+/** Where a bird's shadow lies from it, world px: well apart, as it is up in the air. */
+const SHADE_X = 17,
+  SHADE_Y = 38;
 /** A square of world px that may hold birds of its own. */
 const CELL = 560;
 
@@ -111,6 +111,9 @@ const PAINTED_BIRDS: Readonly<Partial<Record<BirdSpecies, readonly [string, numb
   crow: ['land_plains/fly_raven', 0.9, 'land_plains/fly_raven_beat'],
   buzzard: ['land_plains/fly_hawk', 1.1],
 };
+/** How flat what lies level in the air is seen, and how much longer a body and broader a wing is drawn. */
+const LEVEL = 0.62,
+  LONG = 1.2;
 /** How far the wings come in at the bottom of a beat, a share of their span. */
 const DRAWN_IN = 0.34;
 
@@ -132,11 +135,18 @@ export class BirdArt {
         s.texture = info.texture;
         s.anchor.set(info.anchorX, info.anchorY);
       }
-      s.rotation = Math.atan2(vy, vx) + Math.PI / 2;
-      s.scale.set(size * (1 - DRAWN_IN * (beat && down > 0.6 ? 1 - down : down)), size);
+      // it lies level in the air: turned to its course over the ground, then seen from the side as
+      // the ground is, so that its wings span the flight and are no strokes across it
+      const course = Math.atan2(vy / LEVEL, vx) + Math.PI / 2,
+        c = Math.cos(course),
+        n = Math.sin(course),
+        span = size * (1 - DRAWN_IN * (beat && down > 0.6 ? 1 - down : down));
+      s.rotation = 0;
+      s.skew.set(-Math.atan2(n, LEVEL * c), Math.atan2(LEVEL * n, c));
+      s.scale.set(span * Math.hypot(c, LEVEL * n), size * LONG * Math.hypot(n, LEVEL * c));
       return;
     }
-    s.rotation = 0;
+    s.skew.set(0);
     let t = this.textures.get(species);
     if (!t) {
       t = [];
@@ -375,7 +385,7 @@ export class BirdFlocks {
       b.shadow.position.set(hx, hy);
       b.shadow.scale.set(SHADOW_SIZE[species] * 0.8);
       // (a bird this high up blurs it: darker, a flock looked like soot on a wall)
-      b.shadow.alpha = 0.26 * this.alpha;
+      b.shadow.alpha = 0.2 * this.alpha;
     }
   }
 
