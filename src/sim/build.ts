@@ -472,13 +472,16 @@ export class Builder {
     };
   }
   /**
-   * A station or a works changed. Where that lets a guideway rise or brings it down, the track
-   * counts as changed: its trains meet at different places from now on.
+   * A station is gone: where that may let a guideway rise, the track counts as changed, as its
+   * trains meet at different places from now on. Nothing else built lifts or lowers one: what
+   * would is refused.
    */
-  private replan() {
-    const before = [...this.plan.decks.keys()].join();
-    this.builtStamp++;
-    if ([...this.overpasses().decks.keys()].join() !== before) this.track.version++;
+  private replanWithout() {
+    for (const p of this.track.pieces.values())
+      if (isGuidewayOverRail(p)) {
+        this.track.version++;
+        return;
+      }
   }
   private key(x: number, y: number) {
     return y * this.map.w + x;
@@ -844,14 +847,15 @@ export class Builder {
    * stores are derived again, as they follow the stations (`StoreRegistry.refresh`).
    */
   private stationChanged(s: Station, removed: boolean) {
-    this.replan();
+    this.builtStamp++;
+    if (removed) this.replanWithout();
     this.wear.invalidateGates();
     this.onStationChanged?.(s, removed);
     this.stores.refresh();
   }
   /** A works or a platform changed: it is told; a power plant also changes the grid's cap. */
   private buildingChanged(b: Building, removed: boolean) {
-    this.replan();
+    this.builtStamp++;
     this.onBuildingChanged?.(b, removed);
     if (mayGivePower(b.id)) this.stores.refresh();
   }
@@ -2850,7 +2854,7 @@ export class Builder {
       map.terrain[k] = terrain;
     }
     if (turned) this.refreshHarvest();
-    this.replan();
+    this.builtStamp++;
     this.onGroundChanged?.(changes);
   }
 
