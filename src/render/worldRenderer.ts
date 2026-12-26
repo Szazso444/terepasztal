@@ -296,8 +296,11 @@ interface GroundFitSprites {
   feet: readonly Foot[];
   x: number;
   y: number;
-  /** What the weeds were last drawn for: the feet, and the tile with its ground. */
-  drawn: { feet: readonly Foot[]; on: string } | null;
+  /**
+   * What the weeds were last asked for: the feet, the tile with its ground and the season, and how
+   * many of the feet stood dry.
+   */
+  drawn: { feet: readonly Foot[]; on: string; dry: number } | null;
 }
 
 /**
@@ -359,6 +362,8 @@ function multiplyColour(a: number, b: number): number {
 
 /** The tile and frame each structure's sprite was last stood with. */
 const stoodAs = new WeakMap<Sprite, string>();
+/** By the weeds' sprite of a building: the drawing of them that waits for it to be uncovered. */
+const owedWeeds = new WeakMap<Container, () => void>();
 
 /**
  * Isometric world view. Ground tiles live in chunked static containers (culled per chunk);
@@ -858,8 +863,14 @@ export class WorldRenderer {
       this.overlay,
     ]);
     // a new colour of the hour writes the objects that are shown; the others as they are uncovered
-    const cullOf = (layer: Container) => culls.find((c) => c.layer === layer)!;
-    this.atmosphere.follow(cullOf(this.objects));
+    const cullOf = (layer: Container) => culls.find((c) => c.layer === layer)!,
+      objects = cullOf(this.objects);
+    this.atmosphere.follow(objects);
+    const tint = objects.onShown!;
+    objects.onShown = (child) => {
+      tint(child);
+      this.uncoverWeeds(child);
+    };
     // and so do a step of the night over the track, and a season over the ground
     cullOf(this.track).onShown = cullOf(this.crossings).onShown = (s) => this.uncoverTrack(s);
     cullOf(this.ground).onShown = (block) => this.tintGroundBlock(block);
@@ -3915,9 +3926,9 @@ export class WorldRenderer {
     const { x, y } = fit,
       feet = fit.feet,
       ground = footGround(materialAt(this.map, x, y), this.city.has(idx(this.map, x, y))),
-      on = `${x},${y}|${ground}|${this.footSeason}`;
+      place = `${x},${y}|${ground}`,
+      on = `${place}|${this.footSeason}`;
     if (fit.drawn?.feet === feet && fit.drawn.on === on) return;
-    fit.drawn = { feet, on };
     // none grows along a wall that stands in the water: a harbour's quay
     const dry = feet.filter((f) => {
       const at = worldToTile(f.x, f.y),
@@ -3930,14 +3941,35 @@ export class WorldRenderer {
         ) !== Terrain.Water
       );
     });
-    const art = this.surfaces.weeds(
-      footScatter(dry, x + this.map.originX, y + this.map.originY, ground),
-      ground,
-      this.footSeason,
-    );
-    showWeeds(fit, art?.texture ?? null);
-    fit.weeds.visible = !!art;
-    if (art) fit.weeds.anchor.set(art.anchorX, art.anchorY);
+    // Only the season differs: the same tufts and pebbles in other colours, so the picture keeps
+    // its size and place, and a culled one can be drawn when it is uncovered.
+    const waits =
+      fit.weeds.culled &&
+      !!fit.weedsTexture &&
+      fit.drawn?.feet === feet &&
+      fit.drawn.on.startsWith(`${place}|`) &&
+      fit.drawn.dry === dry.length;
+    fit.drawn = { feet, on, dry: dry.length };
+    const items = footScatter(dry, x + this.map.originX, y + this.map.originY, ground),
+      season = this.footSeason,
+      draw = () => {
+        const art = this.surfaces.weeds(items, ground, season);
+        showWeeds(fit, art?.texture ?? null);
+        fit.weeds.visible = !!art;
+        if (art) fit.weeds.anchor.set(art.anchorX, art.anchorY);
+      };
+    if (waits) owedWeeds.set(fit.weeds, draw);
+    else {
+      owedWeeds.delete(fit.weeds);
+      draw();
+    }
+  }
+  /** Draw the weeds a season change left for when `child` is uncovered, if it has any waiting. */
+  private uncoverWeeds(child: Container) {
+    const draw = owedWeeds.get(child);
+    if (!draw) return;
+    owedWeeds.delete(child);
+    draw();
   }
   /**
    * Draw the landmarks (spec section 7), as the registry holds them now: the game hands them in on

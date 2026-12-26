@@ -352,6 +352,32 @@ describe('a building fitted to the ground', () => {
     }
   });
 
+  it('draws the weeds of a new season when a culled building is uncovered, those of a new ground at once', () => {
+    const { world, weeds } = renderer();
+    world.setStructure('decor:0,0', 0, 0, 'structures/townhouse_s1');
+    const sprite = fitsOf(world).get('decor:0,0')!.weeds,
+      uncover = () =>
+        (world as unknown as { uncoverWeeds(c: Container): void }).uncoverWeeds(sprite);
+    sprite.culled = true;
+    world.setFootSeason('autumn');
+    world.setFootSeason('winter');
+    expect(weeds.length).toBe(1);
+    expect(sprite.texture).toBe(weeds[0].texture);
+    sprite.culled = false;
+    uncover();
+    // one picture, of the season there is by then
+    expect(weeds.length).toBe(2);
+    expect(sprite.texture).toBe(weeds[1].texture);
+    expect(weeds[0].texture.destroyed).toBe(true);
+    uncover();
+    expect(weeds.length).toBe(2);
+    // paving takes them off, culled or not
+    sprite.culled = true;
+    cityOf(world).add(0);
+    world.setFootSeason('spring');
+    expect(sprite.visible).toBe(false);
+  });
+
   it('casts its shadow on the ground and draws its foot and weeds in its own depth', () => {
     const { world, objects, contactGround } = renderer();
     const s = world.setStructure('decor:0,0', 0, 0, 'structures/townhouse_s1', 20, 3, 5),
@@ -1212,6 +1238,22 @@ describe('the objects under the colour of the hour, in a whole world', () => {
     expect([near.tint, far.tint]).toEqual([night, 0xffffff]);
     renderCulls(world, -8900);
     expect(far.tint).toBe(night);
+  });
+
+  it('have their waiting weeds drawn as the culling uncovers them', () => {
+    const uncovered = vi.spyOn(
+        WorldRenderer.prototype as unknown as { uncoverWeeds(c: Container): void },
+        'uncoverWeeds',
+      ),
+      world = wholeWorld(emptyMap(1, 8, 8)),
+      far = world.objects.addChild(
+        new Sprite({ texture: ANY_FRAME.texture, cullable: true, x: 9000 }),
+      );
+    renderCulls(world);
+    uncovered.mockClear();
+    renderCulls(world, -8900);
+    expect(uncovered).toHaveBeenCalledWith(far);
+    uncovered.mockRestore();
   });
 
   it('are written culled or not where `followLines` sets their tint: the lines over a station', () => {
