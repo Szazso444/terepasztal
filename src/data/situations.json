@@ -68,7 +68,7 @@
           "id": "detour",
           "cost": 200,
           "perDay": 34,
-          "effects": [{ "kind": "trainSpeed", "mul": 0.95 }]
+          "effects": [{ "kind": "trainSpeed", "mul": 0.95, "surface": true }]
         }
       ],
       "stages": [
@@ -124,7 +124,7 @@
           "id": "plow",
           "cost": 350,
           "perDay": 45,
-          "effects": [{ "kind": "trainSpeed", "mul": 0.97 }]
+          "effects": [{ "kind": "trainSpeed", "mul": 0.97, "surface": true }]
         }
       ],
       "stages": [
@@ -141,7 +141,7 @@
             {
               "id": "shift_by_hand",
               "effects": [
-                { "kind": "trainSpeed", "mul": 0.97, "days": 1 },
+                { "kind": "trainSpeed", "mul": 0.97, "days": 1, "surface": true },
                 { "kind": "progress", "amount": 6 }
               ]
             }

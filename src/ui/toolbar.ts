@@ -100,6 +100,8 @@ export class Toolbar {
   onFloor: ((dir: 1 | -1) => void) | null = null;
   /** the Drill's mode buttons: true for Ramp, false for Rooms */
   onRampMode: ((on: boolean) => void) | null = null;
+  /** the "Below" switch was clicked */
+  onBelow: ((on: boolean) => void) | null = null;
 
   constructor(
     onSelect: (t: Tool) => void,
@@ -215,7 +217,8 @@ export class Toolbar {
     for (const [id, b] of this.catButtons) b.classList.toggle('active', id === bar.open);
     this.removeBtn.classList.toggle('active', bar.active.kind === 'remove');
     this.repairBtn.classList.toggle('active', bar.active.kind === 'repair');
-    const laid = `${bar.open}|${bar.openGroup()}|${bar.active.kind === 'drill' ? `${bar.drillFloor}${bar.rampMode}` : ''}`;
+    const below = `${bar.offersBelow}${bar.below}`;
+    const laid = `${bar.open}|${bar.openGroup()}|${below}|${bar.active.kind === 'drill' ? `${bar.drillFloor}${bar.rampMode}` : ''}`;
     if (force || laid !== this.laid) {
       this.laid = laid;
       this.renderRows();
@@ -278,6 +281,7 @@ export class Toolbar {
     }
     const drill = this.bar.active.kind === 'drill';
     if (drill) row.append(this.modePicker(), this.floorPicker());
+    if (this.bar.offersBelow) row.append(this.belowSwitch());
     const hint =
       drill && this.bar.rampMode
         ? STR.toolbar.drillRampHint
@@ -285,6 +289,15 @@ export class Toolbar {
           ? STR.toolbar.typeHint
           : STR.toolbar.cycleHint;
     row.append(el('em', { class: 'tb-hint', text: hint }));
+  }
+
+  /** "Below": lines under the ground and under water, with the key B. */
+  private belowSwitch() {
+    const b = btn(STR.toolbar.below, () => this.onBelow?.(!this.bar.below), 'tb-type');
+    b.title = STR.toolbar.belowTip;
+    b.append(el('kbd', { class: 'tb-kbd', text: 'B' }));
+    b.classList.toggle('active', this.bar.below);
+    return el('span', { class: 'tb-floors' }, b);
   }
 
   /** The Drill's mode: rooms or a ramp between floors. */

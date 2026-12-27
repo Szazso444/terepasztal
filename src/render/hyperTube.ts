@@ -2,7 +2,7 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import { depthKey } from '../engine/iso';
 import { UPPER } from '../world/clearance';
 import { setOwnTint, steelNight, steelShare } from './atmosphere';
-import { TUBE_TOP_PX, tubePainter, UP, type TubeDir } from '../art/tubeArt';
+import { TUBE_HEAD, TUBE_TOP_PX, tubePainter, UP, type TubeDir } from '../art/tubeArt';
 
 export type { TubeDir } from '../art/tubeArt';
 
@@ -105,7 +105,7 @@ function picture(part: Part, dir: TubeDir, lifts: readonly number[], more = 0): 
     key = [part, dir, ...(post ? [more.toFixed(1)] : level ? [] : lifts.map((l) => l.toFixed(1)))];
   let made = pictures.get(key.join());
   if (made) return made;
-  const oy = ROOF + Math.ceil(post ? more : Math.max(0, ...lifts)),
+  const oy = ROOF + Math.ceil(Math.max(0, ...(post ? [more] : lifts))),
     h = oy + FOOT,
     cv = document.createElement('canvas');
   cv.width = W * SS;
@@ -136,13 +136,15 @@ function partSprite(site: TubeSite, part: Part, p: { x: number; y: number }): Sp
   const heights = site.heights ?? LEVEL,
     post = part === 'pylon' || part === 'wet',
     middle = heightAt(heights, 0),
-    foot = site.foot ?? middle,
-    base = post ? foot : Math.min(...heights),
+    foot = site.foot ?? middle;
+  // a tube that comes down to the ground needs no pylon
+  if (post && TUBE_HEAD + (middle - foot) / UP < 0.3) return null;
+  const base = post ? foot : Math.min(...heights),
     art = picture(
       part,
       site.dir,
       post ? LEVEL : heights.map((h) => h - base),
-      post ? Math.max(0, middle - foot) : 0,
+      post ? middle - foot : 0,
     );
   if (!art) return null;
   const s = new Sprite({ texture: art.texture, cullable: true });
@@ -288,6 +290,11 @@ export class HyperTubes {
       if (d) this.sort(x + 1, y, d);
       else this.sort(x, y + 1, d);
     }
+  }
+  /** Show the tube along `dir` on tile (x, y) in `mask` alone: a ramp that goes below. */
+  window(x: number, y: number, dir: TubeDir, mask: Container | null) {
+    const p = this.pieces.get(pieceKey(x, y, dir));
+    if (p) for (const s of parts(p)) if (s.mask !== mask) s.mask = mask;
   }
   private on(x: number, y: number): Piece[] {
     return ([0, 1] as const).flatMap((d) => this.pieces.get(pieceKey(x, y, d)) ?? []);

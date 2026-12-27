@@ -1,3 +1,5 @@
+import { planBore, goesBelow, type BorePlan } from './borePlan';
+import { BORE_MIN } from '../world/below';
 import { overpassAhead } from '../render/overpassGhost';
 import type { ReclassDir } from '../world/reclass';
 import { sfx } from '../engine/audio';
@@ -34,6 +36,8 @@ import {
   pieceLinks,
   type TrackClass,
   type TrackItem,
+  boreColumns,
+  type Bore,
 } from '../world/track';
 import { isNear, joinSpans, type SwitchForm } from '../world/trackGeom';
 import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
@@ -102,8 +106,8 @@ import {
 } from './roadStroke';
 import { doorReachTiles } from './roadDoors';
 
-const OK_TINT = 0x9be8ff;
-const BAD_TINT = 0xff6a5a;
+export const OK_TINT = 0x9be8ff;
+export const BAD_TINT = 0xff6a5a;
 /** A bridge keeps its own colours when it can be built: only a trace of the ghost blue. */
 const BRIDGE_OK_TINT = 0xe8f4ff;
 const REPLACE_TINT = 0xffc860;
@@ -281,6 +285,18 @@ export class BuildController {
   /** the Drill digs a ramp instead of rooms: a tool setting, not saved, off when the Drill is chosen */
   rampMode = false;
   onRampMode: ((on: boolean) => void) | null = null;
+  /**
+   * "Below" is on: a drag of the tube or the guideway plans a stretch under the ground, and
+   * Demolish takes a stretch by any tile of it. It goes off with the tools it goes with.
+   */
+  below = false;
+  onBelow: ((on: boolean, offered: boolean) => void) | null = null;
+  /** the stretch a drag is planning, for the status line and the ghost; null with none */
+  borePreview: BorePlan | null = null;
+  /** the stretch Demolish would take, under the pointer */
+  boreTargeted: Bore | null = null;
+  /** the stretch picked by a click on its ramps: it shows under the ground while it is picked */
+  selectedBore: Bore | null = null;
   private digAge = 0;
   private digStatus = '';
   /** the counted tiles of the label's breakdown, kept from frame to frame */
@@ -320,10 +336,48 @@ export class BuildController {
     this.digSeen = '';
     if (t.kind === 'drill' && this.rampMode) this.setRampMode(false);
     this.followDrill(t);
+    this.followBelow();
     this.clearGhost();
     this.dropPlacing();
     if (t.kind !== 'none') this.select(null);
     this.onToolChanged?.(t);
+  }
+
+  /**
+   * Can "Below" be switched with the tool in hand: a tube or guideway straight, or Demolish? Not
+   * in the level editor, whose level file holds no stretch below.
+   */
+  get offersBelow() {
+    if (this.editor) return false;
+    const t = this.tool;
+    return (t.kind === 'track' && goesBelow(t.item)) || t.kind === 'remove';
+  }
+
+  setBelow(on: boolean) {
+    const next = on && this.offersBelow;
+    if (next === this.below) return;
+    this.below = next;
+    this.borePreview = null;
+    this.boreTargeted = null;
+    this.endRoute();
+    this.endLineDrag();
+    this.onBelow?.(next, this.offersBelow);
+  }
+
+  /** The switch goes off with a tool it does not go with. */
+  private followBelow() {
+    if (!this.offersBelow) this.below = false;
+    this.onBelow?.(this.below, this.offersBelow);
+  }
+
+  /** The stretch a use of Demolish on (x, y) would take: by its ramps, with "Below" on by any tile. */
+  private boreTarget(x: number, y: number): Bore | undefined {
+    if (this.outOfReach(x, y)) return undefined;
+    return this.below || this.builder.track.get(x, y)?.bore ? this.builder.boreAt(x, y) : undefined;
+  }
+
+  selectBore(b: Bore | null) {
+    this.selectedBore = b;
   }
 
   /** Move the Drill's floor by `dir`, held to 0..MAX_FLOOR. */
@@ -439,6 +493,8 @@ export class BuildController {
   private frame(active: boolean) {
     this.placement = null;
     this.run = null;
+    this.borePreview = null;
+    this.boreTargeted = null;
     const inp = this.input;
     const t = this.tileUnderMouse();
     const inMap = inBounds(this.builder.map, t.x, t.y);
@@ -469,6 +525,7 @@ export class BuildController {
         this.builder.stationFacingRots(this.tool.defId, t.x, t.y).length > 0);
     if (inp.wasPressed('KeyR') && this.turns() && !turningDrag && !facing)
       this.rot = nextToolRotation(this.tool, this.rot);
+    if (inp.wasPressed('KeyB') && this.offersBelow) this.setBelow(!this.below);
     if (this.tool.kind === 'drill') {
       if (inp.wasPressed('BracketLeft')) this.stepDrillFloor(-1);
       if (inp.wasPressed('BracketRight')) this.stepDrillFloor(1);
@@ -509,6 +566,8 @@ export class BuildController {
         }
         const ct = this.tileUnderMouse();
         if (this.lowerClick(ct)) continue;
+        // a stretch with a train in it stays, and the tool with it
+        if (this.refusedBore(ct)) continue;
         if (!this.removeAt(ct.x, ct.y) && this.tool.kind !== 'none') this.setTool({ kind: 'none' });
         else if (this.tool.kind === 'none') this.select(null);
       }
@@ -672,10 +731,100 @@ export class BuildController {
     return g;
   }
 
+  /** Is (x, y) a stretch Demolish may not take now? It says why. */
+  private refusedBore(t: Tile): boolean {
+    const bore = this.boreTarget(t.x, t.y),
+      why = bore && this.builder.boreHeld(bore);
+    if (!why) return false;
+    this.status(why);
+    this.onTip?.(why);
+    return true;
+  }
+
+  /**
+   * "Below": press and drag, let go to build the whole stretch (`planBore`). The ramps come by
+   * themselves at both ends; the status line has the price and the length, or why it cannot be.
+   */
+  private updateBoreTool(t: Tile, inMap: boolean, item: TrackItem) {
+    const inp = this.input,
+      pt = this.pressTile(t);
+    if (this.ghost) this.ghost.visible = false;
+    if (inp.buttonPressed.has(0) && inBounds(this.builder.map, pt.x, pt.y)) {
+      this.dragStart = { x: pt.x, y: pt.y };
+      this.dragTrail = [{ x: pt.x, y: pt.y }];
+    }
+    const released = inp.buttonReleased.has(0);
+    if (this.dragStart && (inp.buttons.has(0) || released)) {
+      if (inMap) this.dragTrail = extendTrail(this.dragTrail, t);
+      const trail = settleTrail(this.dragTrail),
+        plan = planBore(this.builder, trail, item.cls);
+      this.ghostDiamond.visible = false;
+      if (released) {
+        this.endLineDrag();
+        if (plan.ok) {
+          this.act(() => this.builder.placeBore(plan.path, plan.cls));
+          this.status('');
+        } else {
+          this.status(plan.reason ?? '');
+          if (plan.reason) this.onTip?.(plan.reason);
+        }
+        return;
+      }
+      this.borePreview = plan;
+      this.showBoreGhosts(plan, trail);
+      const text = plan.ok
+        ? STR.build.boreStatus(costRich(plan.cost), plan.tiles, plan.below)
+        : (plan.reason ?? '');
+      this.status([text, STR.build.lineEscape].join('   '));
+      this.note(plan.ok ? lineCost(plan.cost) : plan.reason, !plan.ok);
+      return;
+    }
+    this.dragStart = null;
+    for (const g of this.lineGhosts) g.visible = false;
+    if (!inMap) {
+      this.ghostDiamond.visible = false;
+      this.status('');
+      return;
+    }
+    this.world.setSpriteFrame(this.ghostDiamond, 'terrain/ghost_ok');
+    this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
+    this.ghostDiamond.tint = 0xffffff;
+    this.status(STR.build.boreHover(BORE_MIN));
+  }
+
+  /**
+   * The stretch a drag plans, tile by tile on the ground: green where it can be, red where not. One
+   * long enough for its ramps is drawn as it will stand (`BoreView.ghost`): only the tile that is in
+   * the way is marked then.
+   */
+  private showBoreGhosts(plan: BorePlan, trail: readonly Tile[]) {
+    const columns = boreColumns({ cls: plan.cls, path: plan.path, wet: [] });
+    if (plan.path.length >= BORE_MIN) {
+      const at = plan.ok ? undefined : plan.at;
+      this.showGhosts(at ? [{ x: at.x, y: at.y, frame: 'terrain/ghost_bad' }] : [], plan.ok);
+      if (at) this.lineGhosts[0].tint = 0xffffff;
+      return;
+    }
+    const marks = plan.path.length
+      ? columns.flatMap((tiles, i) =>
+          tiles.map((at, m) => {
+            const [, , rot, kind] = plan.path[i];
+            const frame = `track/${itemKey({ kind, cls: plan.cls })}_${rot}`;
+            return { ...at, frame: tiles.length > 1 ? `${frame}_m${m}` : frame };
+          }),
+        )
+      : trail.map((p, i) => {
+          const n = trail[i + 1] ?? trail[i - 1] ?? p;
+          return { x: p.x, y: p.y, frame: `track/straight_${plan.cls}_${n.x !== p.x ? 1 : 0}` };
+        });
+    this.showGhosts(marks, plan.ok);
+  }
+
   private updateTrackTool(t: { x: number; y: number }, inMap: boolean) {
     const tool = this.tool as { kind: 'track'; item: TrackItem };
     const item = tool.item;
     const inp = this.input;
+    if (this.below && goesBelow(item)) return this.updateBoreTool(t, inMap, item);
     // drag-laying straights
     if (item.kind === 'straight' || item.kind === 'bridge') {
       if (item.kind === 'straight' && this.updateLineDrag(t, inMap, item)) return;
@@ -1981,6 +2130,21 @@ export class BuildController {
       this.status('');
       return;
     }
+    const bore = this.boreTarget(t.x, t.y);
+    if (bore) {
+      this.ghostDiamond.visible = false;
+      this.boreTargeted = bore;
+      const tiles = boreColumns(bore).flat();
+      this.showReclassMarks(tiles.map((at) => ({ ...at, frame: 'terrain/ghost_bad' })));
+      this.status(
+        this.builder.boreHeld(bore) ??
+          STR.build.boreRemove(costRich(this.builder.boreRefund(bore)), tiles.length),
+      );
+      for (const c of this.input.clicks)
+        if (c.button === 0 && !this.refusedBore(t)) this.removeAt(t.x, t.y);
+      return;
+    }
+    for (const g of this.lineGhosts) g.visible = false;
     const piece = this.builder.track.get(t.x, t.y);
     const st = this.builder.stationAt(t.x, t.y);
     this.world.setSpriteFrame(this.ghostDiamond, 'terrain/ghost_bad');
@@ -2574,9 +2738,21 @@ export class BuildController {
   private updateSelectTool(t: { x: number; y: number }, inMap: boolean) {
     if (this.ghost) this.ghost.visible = false;
     this.ghostDiamond.visible = false;
-    this.status('');
+    const picked = this.selectedBore;
+    this.status(
+      picked
+        ? STR.build.boreSelected(
+            STR.toolbar.trackClass[picked.cls],
+            boreColumns(picked).flat().length,
+          )
+        : '',
+    );
     for (const c of this.input.clicks) {
       if (c.button === 0 && inMap) {
+        // a stretch below is picked by its ramps, where nothing else stands
+        this.selectBore(
+          this.builder.track.get(t.x, t.y)?.bore ? (this.builder.boreAt(t.x, t.y) ?? null) : null,
+        );
         const pick = pickAt(this.builder, this.landmarks, t.x, t.y);
         this.select(pick.station);
         this.selectBuilding(pick.building);
@@ -2604,7 +2780,10 @@ export class BuildController {
   removeAt(x: number, y: number): boolean {
     // what the store holds before and after is what came back: the refund share rounds down, so a
     // small piece can give nothing, and the player is told so rather than left to look at the bar
-    const store = this.builder.refundStoreAt(x, y);
+    // a stretch below is refunded where it starts
+    const bore = this.boreTarget(x, y),
+      [bx, by] = bore ? bore.path[0] : [x, y];
+    const store = this.builder.refundStoreAt(bx, by);
     const before = store ? new Map(store.held()) : null;
     const did = this.act(() => this.remove(x, y));
     if (did) {
@@ -2622,6 +2801,11 @@ export class BuildController {
   onRemoved: ((refund: Cost, store: string | null) => void) | null = null;
   private remove(x: number, y: number): boolean {
     if (this.outOfReach(x, y)) return false;
+    const bore = this.boreTarget(x, y);
+    if (bore) {
+      if (this.selectedBore === bore) this.selectBore(null);
+      return this.builder.removeBore(x, y);
+    }
     const st = this.builder.stationAt(x, y);
     if (st) {
       if (this.selected === st) this.select(null);
@@ -2654,6 +2838,7 @@ export class BuildController {
     if (s && !builder.stations.includes(s)) this.select(null);
     if (b && builder.buildingAt(b.x, b.y) !== b) this.selectBuilding(null);
     if (d && builder.decorAt(d.x, d.y) !== d) this.selectDecor(null);
+    if (this.selectedBore && !builder.bores.includes(this.selectedBore)) this.selectBore(null);
   }
 
   private status(s: string) {

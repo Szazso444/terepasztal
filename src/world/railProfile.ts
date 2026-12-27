@@ -2,7 +2,8 @@ import { levelAt, type Elevated } from './elevation';
 import { Terrain } from './tiles';
 import { portClass, type TrackGraph, type TrackPiece } from './track';
 import { humpKey, humpRise, planOverpasses, type Hump, type Overpasses } from './overpass';
-import { rampTiles, type UpperLine } from './clearance';
+import { rampShare, rampTiles, type UpperLine } from './clearance';
+import { BORE_RAMP } from './below';
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
 
 /**
@@ -36,6 +37,11 @@ export interface RailBed {
    * the lower line's is `cross`.
    */
   raised?: UpperLine;
+  /**
+   * A ramp of a line going below, as it is drawn (`src/render/worldRenderer`): from its mouth at
+   * `at`, `out` the way the ramp runs away from it, it lies `levels` deep. The rules' beds have none.
+   */
+  sink?: { at: number; out: 1 | -1; levels: number };
 }
 
 /** What a profile reads levels from: the terrain, and the water levels where the map has them. */
@@ -67,7 +73,10 @@ function railGround(map: Levels, drilled: BedsUnder, x: number, y: number): numb
 
 /** Rail height in levels at position `t` along the bed's axis. */
 export function railLevel(bed: RailBed, t: number): number {
-  return spansLevel(bed.spans, t) + humpRise(bed.hump, t);
+  const level = spansLevel(bed.spans, t) + humpRise(bed.hump, t);
+  if (!bed.sink) return level;
+  const { at, out, levels } = bed.sink;
+  return level - levels * rampShare(Math.max(0, (t - at) * out), BORE_RAMP);
 }
 function spansLevel(spans: RailSpan[], t: number): number {
   if (t <= spans[0].from) return spans[0].a;
@@ -169,13 +178,15 @@ export function railProfile(
 ): Map<number, RailBed> {
   const beds = new Map<number, RailBed>();
   for (const [k, p] of track.pieces) {
+    // the line below has no height of its own, and no bed
+    if (p.bore === 'under') continue;
     const x = k % map.w,
       y = Math.floor(k / map.w);
     for (const axis of p.unit ? [] : climbAxes(p.links)) {
       const dx = axis === 'x' ? 1 : 0,
         dy = 1 - dx;
       // Start of a line: the tile behind carries no rail along the same axis.
-      if (axesAt(track, x - dx, y - dy).includes(axis)) continue;
+      if (axesAt(track, x - dx, y - dy).includes(axis) && !cut(track, x, y, axis)) continue;
       const tiles = lineFrom(track, x, y, axis);
       lineProfile(map, track, tiles, axis, bridgeAt, drilled, deckAt, over, beds);
     }
@@ -183,6 +194,7 @@ export function railProfile(
   // Curves and switches sit at their bed on a tile the Drill made, and at the deck on bridge
   // platforms (supportedDeck).
   for (const [k, p] of track.pieces) {
+    if (p.bore === 'under') continue;
     const x = k % map.w,
       y = Math.floor(k / map.w);
     if (beds.has(k)) continue;
@@ -240,7 +252,9 @@ function lineBed(
     // A curve or switch on a stored deck at an end of the line: the rail ramps up to it too.
     [back, on] = axis === 'x' ? [Dir.W, Dir.E] : [Dir.N, Dir.S],
     beyond = ([x, y]: [number, number], d: Dir) =>
-      track.connected(x, y, d) ? deckAt(x + DIR_DX[d], y + DIR_DY[d]) : undefined;
+      track.get(x, y)?.down !== d && track.connected(x, y, d)
+        ? deckAt(x + DIR_DX[d], y + DIR_DY[d])
+        : undefined;
   return {
     start,
     back,
@@ -257,9 +271,20 @@ function lineFrom(track: TrackGraph, x: number, y: number, axis: 'x' | 'y') {
   const dx = axis === 'x' ? 1 : 0,
     dy = 1 - dx,
     tiles: [number, number][] = [];
-  for (let tx = x, ty = y; axesAt(track, tx, ty).includes(axis); tx += dx, ty += dy)
+  for (let tx = x, ty = y; axesAt(track, tx, ty).includes(axis); tx += dx, ty += dy) {
+    if (tiles.length && cut(track, tx, ty, axis)) break;
     tiles.push([tx, ty]);
+  }
   return tiles;
+}
+/**
+ * Does a mouth part (x, y) from the tile before it along `axis`? What stands on the surface past a
+ * mouth is not joined to the ramp, and a line's profile ends there.
+ */
+function cut(track: TrackGraph, x: number, y: number, axis: 'x' | 'y') {
+  const [back, on] = axis === 'x' ? [Dir.W, Dir.E] : [Dir.N, Dir.S],
+    dx = axis === 'x' ? 1 : 0;
+  return track.get(x - dx, y - (1 - dx))?.down === on || track.get(x, y)?.down === back;
 }
 function axesAt(track: TrackGraph, x: number, y: number) {
   const p = track.get(x, y);
@@ -284,7 +309,11 @@ export function baseLevel(
     dy = 1 - dx;
   if (!axesAt(track, x, y).includes(axis)) return railGround(map, drilled, x, y);
   let back = 0;
-  while (axesAt(track, x - dx * (back + 1), y - dy * (back + 1)).includes(axis)) back++;
+  while (
+    !cut(track, x - dx * back, y - dy * back, axis) &&
+    axesAt(track, x - dx * (back + 1), y - dy * (back + 1)).includes(axis)
+  )
+    back++;
   const tiles = lineFrom(track, x - dx * back, y - dy * back, axis);
   const { spans, start } = lineBed(map, track, tiles, axis, bridgeAt, drilled, deckAt);
   return spansLevel(spans, start + back);

@@ -2,7 +2,7 @@ import type { SituationPlaceKind } from '../data/content';
 import type { Builder } from '../sim/build';
 import { connectedPlatforms } from '../sim/bridges';
 import type { PlaceCandidate, SituationMap, Tile } from '../sim/situations';
-import { DIRS, DIR_DX, DIR_DY } from './iso';
+import { DIRS } from './iso';
 
 /** Tiles of rail a flood reaches past each end of its bridge. */
 export const BRIDGE_APPROACH = 1;
@@ -96,7 +96,8 @@ export class WorldSituationMap implements SituationMap {
         const { x, y } = this.tileOf(b, k);
         for (const d of DIRS) {
           if (!b.track.connected(x, y, d)) continue;
-          const n = b.track.key(x + DIR_DX[d], y + DIR_DY[d]);
+          const to = b.track.next(x, y, d),
+            n = b.track.key(to.x, to.y);
           if (out.has(n)) continue;
           out.add(n);
           next.push(n);

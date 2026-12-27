@@ -35,6 +35,9 @@ import {
   VOICE_SPECS,
   zoomFactor,
   type Streak,
+  underground,
+  BELOW_GAIN,
+  BELOW_CUTOFF,
 } from './soundMath';
 import { Rng } from './rng';
 
@@ -376,5 +379,18 @@ describe('pickStinger', () => {
     expect(pickStinger([])).toBeNull();
     expect(pickStinger([2, 1])).toBe(pickStinger([1, 2]));
     expect(pickStinger([3])).toBeNull();
+  });
+});
+
+describe('a sound from under the ground', () => {
+  it('is quieter and dull, and keeps its side', () => {
+    const near = { pan: 0.3, gain: 0.8, muffle: 0, audible: true };
+    expect(underground(near)).toEqual({
+      pan: 0.3,
+      gain: 0.8 * BELOW_GAIN,
+      muffle: BELOW_CUTOFF,
+      audible: true,
+    });
+    expect(underground({ ...near, muffle: 400 }).muffle).toBe(400);
   });
 });

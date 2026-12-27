@@ -27,6 +27,8 @@ import { PhaseCounter, WheelRolls, phaseIndex, phaseKey } from './runningGear';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { layerTubes, type HyperTubes } from './hyperTube';
 import { layerBeams, type RaisedBeams } from './raisedBeam';
+import { layerBores, type BoreView } from './boreView';
+import { BEAM_RIDE } from '../art/trackIllustrated';
 import { seatRigid } from './rigidSeat';
 import { TUBE_FLOOR_PX } from '../art/tubeArt';
 import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
@@ -182,6 +184,14 @@ export class TrainRenderer {
   private readonly frameKeys: FrameKeys;
   /** The portals in the layer: a car near one is masked, and one inside is hidden. */
   private readonly portals: TunnelPortals | undefined;
+  /** The stretches of line below the ground, where one can be. */
+  private readonly bores: BoreView | undefined;
+  /** The next pictures are of vehicle `i`: it may be in one of those stretches. */
+  private enter(t: Train, i: number) {
+    const p = t.poses?.[i];
+    if (this.bores && p && (this.onTube || this.onGuideway))
+      this.bores.enter(p.x, p.y, t.belowAt(i));
+  }
   /** The tubes in the layer, which the pods ride in. */
   private readonly tubes: HyperTubes | undefined;
   /** The raised guideway in the layer, which the maglevs ride on. */
@@ -209,6 +219,7 @@ export class TrainRenderer {
     this.portals = layerPortals.get(layer);
     this.tubes = layerTubes.get(layer);
     this.beams = layerBeams.get(layer);
+    this.bores = layerBores.get(layer);
     layer.on('destroyed', () => this.surfaces.destroy());
   }
 
@@ -220,7 +231,12 @@ export class TrainRenderer {
   }
   /** What the train being drawn runs on at a tile position: the rail, or the floor of the tube. */
   private ground(x: number, y: number): Ground {
-    const g = this.rail(x, y, this.axis);
+    const below = this.bores?.ground(x, y),
+      g = !below
+        ? this.rail(x, y, this.axis)
+        : this.onGuideway
+          ? { ...below, dz: below.dz - BEAM_RIDE * UP_TILE_PX }
+          : below;
     return this.onTube ? { ...g, dz: g.dz - TUBE_FLOOR_PX } : g;
   }
 
@@ -355,6 +371,7 @@ export class TrainRenderer {
     s.visible =
       !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
     this.portals?.dress(s, x, y, half, angle);
+    this.bores?.dress(s, x, y, half);
     return key;
   }
 
@@ -428,6 +445,7 @@ export class TrainRenderer {
     s.visible =
       !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
     this.portals?.dress(s, x, y, half, angle);
+    this.bores?.dress(s, x, y, half);
     return { key, frame: fr, flip: !drawn };
   }
 
@@ -497,7 +515,10 @@ export class TrainRenderer {
       const angle = prev ? lerpAngle(prev.angle, seg.angle, alpha) : seg.angle;
       this.heads(angle);
       const track = this.trackAt,
-        on = track ? (px: number, py: number) => track(Math.round(px), Math.round(py)) : undefined;
+        on = track
+          ? (px: number, py: number) =>
+              !!this.bores?.on(px, py) || track(Math.round(px), Math.round(py))
+          : undefined;
       return seatRigid(this.ground.bind(this), x, y, angle, seg.L / 2, on);
     }
     if (n < 2) return this.ground(x, y);
@@ -548,6 +569,7 @@ export class TrainRenderer {
     const seen = new Set<number>();
     this.shadows?.begin();
     this.tubes?.begin();
+    this.bores?.begin();
     for (const t of trains) {
       this.onTube = CLASS_LINE[classOf(vehicleDef(t, 0))] === 'hyperloop';
       this.onGuideway = t.locoDef?.gauge === 'maglev';
@@ -570,17 +592,20 @@ export class TrainRenderer {
       /** each rendered model's drawn parts this frame, for the couplings between them */
       const drawn = list.map((c, i): DrawnEnd[] => {
         // at night a wagon's bright paint is taken down further: blue stays vivid under a blue night
+        this.enter(t, i);
         const own = i < t.locos.length ? tint : mix(tint, WAGON_NIGHT, this.night);
         if (c.stem !== null) return this.drawModel(t, i, c, alpha, rolled, own);
         this.drawPlain(t, i, c, alpha, roll, own);
         return [];
       });
+      this.bores?.leave();
       this.couple(t, drawn, tint);
       this.coverOverhead(t, list, alpha);
       this.throwShadow(t, list, alpha, dt);
     }
     this.shadows?.end();
     this.tubes?.end();
+    this.bores?.end();
     this.onTube = false;
     this.lines?.end();
     this.lines?.glint(this.bodies);
@@ -674,6 +699,7 @@ export class TrainRenderer {
       const cur = t.vehiclePoses[i],
         previous = t.prevVehiclePoses[i]?.segments,
         narrow = vehicleDef(t, i).gauge === 'narrow';
+      this.enter(t, i);
       cur?.segments.forEach((seg, k) => {
         const ps = previous?.[k],
           s = c.parts[k],
@@ -697,6 +723,7 @@ export class TrainRenderer {
         lifts.push(this.bodyGround(seg, ps, alpha, x, y).dz);
       });
     });
+    this.bores?.leave();
     this.shadows.add(bodies, lifts);
   }
 

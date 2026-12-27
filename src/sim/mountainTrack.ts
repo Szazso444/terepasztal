@@ -1,6 +1,6 @@
 import { Terrain } from '../world/tiles';
 import type { TrackGraph } from '../world/track';
-import { DIR_DX, DIR_DY, opposite } from '../engine/iso';
+import { opposite } from '../engine/iso';
 import { content } from '../data/content';
 
 /**
@@ -23,15 +23,14 @@ export function stone(t: Terrain): boolean {
  * `piece` holds the piece alone, as `TrackGraph.place` lays it.
  */
 export function continuesLine(
-  track: Pick<TrackGraph, 'opensTo'>,
+  track: Pick<TrackGraph, 'opensTo' | 'next'>,
   piece: Pick<TrackGraph, 'get'>,
   tiles: readonly { x: number; y: number }[],
 ): boolean {
   return tiles.some((t) =>
     (piece.get(t.x, t.y)?.links ?? []).some((link) =>
       link.some((d) => {
-        const nx = t.x + DIR_DX[d],
-          ny = t.y + DIR_DY[d];
+        const { x: nx, y: ny } = track.next(t.x, t.y, d);
         if (tiles.some((q) => q.x === nx && q.y === ny)) return false;
         return track.opensTo(nx, ny, opposite(d));
       }),

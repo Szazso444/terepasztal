@@ -378,6 +378,9 @@ const EN = {
     hint: 'M / scroll in: return to field view',
   },
   tile: {
+    /** a stretch below the ground through this tile: its ramp on it, or the line under it */
+    belowRamp: (line: string) => `${line}: the ramp of a stretch below`,
+    belowLine: (line: string) => `${line} runs below`,
     /** a land terrain's name, the title of its tile, by `TERRAIN_NAMES` */
     terrain: {
       grass: 'Grass',
@@ -773,6 +776,24 @@ const EN = {
     wiresTooLow: 'The wires would not clear what passes overhead here',
     crossStation: 'No line passes over another in a station or on its platform tiles',
     threeLines: 'Two lines cross on a tile, never three: cross them one tile apart',
+    boreStatus: (cost: string, tiles: number, below: number) =>
+      `${cost}   ${tiles} tiles, ${below} of them below`,
+    boreHover: (min: number) =>
+      `Drag to lay a line below the ground: at least ${min} tiles, a ramp at each end`,
+    boreRemove: (refund: string, tiles: number) =>
+      `Remove the whole stretch below (${tiles} tiles): ${refund} back`,
+    boreSelected: (line: string, tiles: number) => `${line} below: a stretch of ${tiles} tiles`,
+    boreLine: 'Only the tube and the guideway go below',
+    boreShort: (n: number) =>
+      `Too short to go below: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
+    boreShape: 'A line below runs from one straight ramp to the other, turning once at most',
+    boreRampWater: 'A ramp starts on dry land',
+    boreRampLevel: 'A ramp needs level ground',
+    boreRamp: 'A ramp of a line going below: nothing else goes here',
+    boreStations: 'Stations and terminals stand on the surface only, away from the ramps',
+    boreCross: 'There is one level below: two lines cannot cross there',
+    boreHere: 'A line runs below this tile',
+    boreTrain: 'A train is in this stretch',
     /** a piece of tube laid over another tube line */
     tubeAcross: 'Cross a tube with a crossing piece, or drag across it',
     tubeNoWire: 'The tube carries its own current: it takes no wire',
@@ -1025,6 +1046,9 @@ const EN = {
     /** Raise and Lower's cost line: the price depends on how far the slope spreads */
     groundCost: 'per tile and level',
     drill: 'Drill',
+    /** the switch beside the tube's and the guideway's straight: build below the ground */
+    below: 'Below',
+    belowTip: 'Below the ground and water: drag to lay a line with a ramp at each end (B)',
     drillHint:
       'Digs rooms into a mountain on the floor chosen with [ and ], and turns every mountain to glass while it is on. Its Ramp mode digs a way between floors. Track tools then lay on dug tiles and in cuttings. Portals make themselves where a line comes out.',
     /** the Drill's cost line: the ghost over the map has the sum */
@@ -1089,8 +1113,9 @@ const EN = {
       `${capacity} t capacity. Carries ${carries}. ${flavor}`,
     place: {
       track: '✓ grass · forest · sand · hill\n✗ rock\nwater → bridge',
-      tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads, wires and tubes\n✗ rock, buildings',
-      guideway: '✓ grass · forest · sand · hill · water\n✓ over track, roads and guideways\n✗ rock',
+      tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads, wires and tubes\n✗ rock, buildings\nB, Below: under the ground and water; 6 flat dry tiles of ramp at each end',
+      guideway:
+        '✓ grass · forest · sand · hill · water\n✓ over track, roads and guideways\n✗ rock\nB, Below: under the ground and water; 6 flat dry tiles of ramp at each end',
       bridge: 'Only on a water tile, joining track on both banks.',
       bridgePlatform:
         'A Bridge over water, a Viaduct on land or once raised. Drag to lay it with its rail; click a bridge to raise it, right-click to lower it.',
@@ -1742,6 +1767,8 @@ const EN = {
     },
   },
   outliner: {
+    /** a train's status while its head is below the ground */
+    below: (status: string) => `${status} · below`,
     tab: { trains: 'Trains', stations: 'Stations', contracts: 'Contracts', works: 'Works' },
     jobNote: (delivered: number, amount: number, left: string) =>
       `Contract: ${delivered} / ${amount} delivered, ${left} left`,
@@ -2537,6 +2564,7 @@ const EN = {
           { keys: ['Q', 'E'], text: 'Previous and next type' },
           { keys: ['Shift+Q', 'Shift+E'], text: 'Previous and next category' },
           { keys: ['R'], text: 'Turn the piece' },
+          { keys: ['B'], text: 'Below: the tube and guideway under the ground and water' },
           { keys: ['U', 'Shift+U'], text: 'Upgrade and downgrade track' },
           { keys: ['X'], text: 'Demolish' },
           { keys: ['Right-click', 'Delete'], text: 'Remove' },
@@ -4009,6 +4037,13 @@ const EN = {
       standard: '{lines} are one network and join each other directly.',
       classes: 'A train runs on the line of its class and on every bigger line of its network.',
       alone: 'A network of its own, joining no other line: {lines}.',
+      belowHead: 'Below the ground',
+      belowDrag:
+        'With a tube or guideway straight in hand, B switches Below on. Drag once: a ramp of six tiles goes down at each end and the line runs under the ground between them, thirteen tiles at least. Start or end the drag on the end of a line of the same kind and the stretch joins it.',
+      belowPass:
+        "Below it passes under buildings, works, stations, rails, roads, rivers, lakes, the sea and mountains. There is one level below: two lines cannot cross there, and the Drill and a line below keep out of each other's tiles. Ramps take free, level, dry ground, and nothing else goes on them. The guideway may turn once below; the tube runs straight.",
+      belowKeep:
+        'A tile under the ground costs twice a piece, under water three times. Demolish takes the whole stretch: by a ramp, or by any tile of it while Below is on. It stays while a train is in it. Stations and terminals stand on the surface.',
       tubeLaid:
         'The tube stands on high pylons and is dragged as one straight line: it has no curves and no switches. Drag it over anything: it passes over railways, roads, wires, water, a guideway and another tube, rising on its own ramps as far as it must, and what runs below never waits for a pod. It does not go through a building, or through any station but a Tube Terminal.',
       tubeTerminal:

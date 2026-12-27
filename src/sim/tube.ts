@@ -3,7 +3,7 @@
  * live while a Tube Terminal standing on it is on the power poles' grid. A live stretch that joins
  * two passenger Stations far apart brings them long-distance travellers.
  */
-import { DIR_DX, DIR_DY, opposite } from '../engine/iso';
+import { opposite } from '../engine/iso';
 import { portClass, type TrackGraph } from '../world/track';
 import { depotTrackTiles, type Station } from './stations';
 import { inGame } from './unlocks';
@@ -25,8 +25,7 @@ function runThrough(track: TrackGraph, x: number, y: number): ReadonlySet<number
     let cx = x,
       cy = y;
     while (track.connected(cx, cy, d)) {
-      cx += DIR_DX[d];
-      cy += DIR_DY[d];
+      ({ x: cx, y: cy } = track.next(cx, cy, d));
       const piece = track.get(cx, cy)!,
         from = opposite(d);
       if (!piece.links.some((l) => l.includes(from)) || portClass(piece, from) !== 'hyperloop')
