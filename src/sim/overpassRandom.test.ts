@@ -31,7 +31,8 @@ type Op =
   | { do: 'road'; x: number; y: number; rot: number; length: number }
   | { do: 'decor'; x: number; y: number; id: string }
   | { do: 'station'; x: number; y: number; id: string; rot: number }
-  | { do: 'works'; x: number; y: number; id: string };
+  | { do: 'works'; x: number; y: number; id: string }
+  | { do: 'raise' };
 
 function generate(rng: Rng) {
   const at = () => ({ x: rng.int(6, 26), y: rng.int(6, 26) });
@@ -51,6 +52,7 @@ function generate(rng: Rng) {
     if (roll < 0.9) return { do: 'decor', ...at(), id: rng.pick(DECOR) };
     if (roll < 0.95)
       return { do: 'station', ...at(), id: rng.pick(['depot', 'maglev_depot', 'warehouse']), rot };
+    if (roll < 0.97) return { do: 'raise' };
     return { do: 'works', ...at(), id: rng.pick(['substation', 'bridge_stone']) };
   };
   return {
@@ -77,6 +79,9 @@ function perform(w: SimWorld, o: Op) {
           b.placeTrack(x, y, over, o.rot);
       }
     }
+  } else if (o.do === 'raise') {
+    // every platform there is, one height
+    for (const d of [...b.buildings.values()]) b.raiseSpan(d.x, d.y);
   } else if (o.do === 'piece') b.placeTrack(o.x, o.y, o.item, o.rot);
   else if (o.do === 'decor') b.placeDecor(o.x, o.y, o.id, 0);
   else if (o.do === 'station') b.placeStation(o.x, o.y, o.id, o.rot);
@@ -154,7 +159,11 @@ it('lets nothing stand without room, bring nothing down and take nothing on the 
           for (let x = g.x; x < SIZE - 2; x++) ground[y * SIZE + x] = 1;
       for (const p of c.water)
         for (let y = p.y; y < p.y + p.size; y++)
-          for (let x = p.x; x < p.x + p.size; x++) w.map.terrain[y * SIZE + x] = Terrain.Water;
+          for (let x = p.x; x < p.x + p.size; x++) {
+            w.map.terrain[y * SIZE + x] = Terrain.Water;
+            // some of the water is bridged before anything is laid over it
+            if ((x + y) % 3 === 0) w.builder.placeBuilding(x, y, 'bridge_stone');
+          }
       const stood = new Set<number>();
       for (const [i, o] of c.ops.entries()) {
         perform(w, o);
