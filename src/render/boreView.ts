@@ -184,6 +184,7 @@ export class BoreView {
       }
       s.water.root.addChild(lit);
       s.water.root.mask = lit;
+      s.water.glow.mask = lit;
     }
     this.stand(s);
     return s;
@@ -218,8 +219,12 @@ export class BoreView {
         new Graphics().rect(-4e4, -4e4, 8e4, 8e4).fill({ color: 0x0a1420, alpha: look.veil }),
       );
     drawBore({ back, front, lamps, glow }, path, look, this.host.levelPx());
+    // among what stands, under all of it: only there a light keeps its own colour by night
     glow.blendMode = 'add';
-    root.addChild(back, lamps, glow, cars, front);
+    glow.label = 'emissive';
+    glow.zIndex = -1e8;
+    this.host.objects.addChild(glow);
+    root.addChild(back, lamps, cars, front);
     (look.over ? this.over : this.under).addChild(root);
     const shown = { root, cars, back, front, lamps, glow, look };
     this.shade(path, shown);
@@ -229,14 +234,14 @@ export class BoreView {
    * The bore takes the night as concrete does, the trains in it a little: its lamps burn then, and
    * light them.
    */
-  private shade(path: BelowPath, { back, front, cars, lamps, glow }: Shown) {
+  private shade(path: BelowPath, { root, back, front, cars, lamps, glow }: Shown) {
     const [m] = path.mouths,
       colour = this.host.tint(Math.round(m.x), Math.round(m.y));
     back.tint = front.tint = colour;
     cars.tint = ((colour >> 2) & 0x3f3f3f) + 0xbfbfbf;
     lamps.alpha = 0.6 + 0.4 * this.night;
     glow.alpha = this.night;
-    glow.visible = this.night > 0.02;
+    glow.visible = root.visible && this.night > 0.02;
   }
   private takeDown(s: Standing) {
     if (this.car === s) this.car = undefined;
@@ -246,7 +251,8 @@ export class BoreView {
   private drop(shown: Shown | null) {
     if (!shown) return;
     for (const [s, { twin }] of this.twins) if (twin.parent === shown.cars) this.twins.delete(s);
-    shown.root.mask = null;
+    shown.root.mask = shown.glow.mask = null;
+    shown.glow.destroy();
     shown.root.destroy({ children: true });
   }
 
@@ -265,7 +271,10 @@ export class BoreView {
         this.drop(s.revealed);
         s.revealed = null;
       }
-      if (s.water) s.water.root.visible = !s.revealed;
+      if (s.water) {
+        s.water.root.visible = !s.revealed;
+        this.shade(s.path, s.water);
+      }
     }
     this.shown = this.standing
       .filter((s) => s.revealed)

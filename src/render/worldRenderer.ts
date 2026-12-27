@@ -3723,7 +3723,7 @@ export class WorldRenderer {
     }
     // the trough's own picture shows the ground of an open ramp
     const mesh = this.trackMeshes.get(idx(this.map, x, y));
-    for (const p of [s, mesh]) if (p) p.renderable = !ramp?.open;
+    if (ramp?.open) for (const p of [s, mesh]) if (p) p.renderable = false;
     const deck = this.decks.get(idx(this.map, x, y));
     if (deck) this.seat(deck, x, y, this.deckMeshes, this.crossings);
   }
