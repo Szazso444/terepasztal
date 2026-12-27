@@ -140,18 +140,19 @@ describe('the painted cliffs of the red country', () => {
     expect(columns).toBe(181);
   });
 
-  it('leave out the stretch of a mine, and close again when its track is built over', () => {
-    const mine = [{ x: 12, y: 16, turned: false }],
-      whole = lay(land()),
-      cut = lay(land(), undefined, undefined, mine),
-      track = 17 * 32 + 12,
-      // half way down the wall over the middle of tile (12, 16)
-      X = (12 - 15.5) * 32,
-      Y = (12 + 15.5) * 16 - 14;
-    expect(whole.at(X, Y)[0]).toBeGreaterThan(0);
-    expect(cut.at(X, Y)[0]).toBe(0);
-    const built = (k: number) => k !== track;
-    expect(lay(land(), built, undefined, mine).at(X, Y)[0]).toBeGreaterThan(0);
+  it('run on behind the opening of a mine, whose foot is clear of what fell', () => {
+    const whole = lay(land());
+    let less = 0;
+    for (let x = 9; x < 14; x++) {
+      const cut = lay(land(), undefined, undefined, [{ x, y: 16, turned: false }]),
+        // half way down the wall over the middle of tile (x, 16)
+        X = (x - 15.5) * 32,
+        Y = (x + 15.5) * 16 - 14;
+      expect(cut.at(X, Y)[0]).toBeGreaterThan(0);
+      expect(cut.sum).toBeLessThanOrEqual(whole.sum);
+      less += whole.sum - cut.sum;
+    }
+    expect(less).toBeGreaterThan(20);
   });
 
   it('give a single low step a ledge toward the eye and none behind', () => {
