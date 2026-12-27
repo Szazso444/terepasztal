@@ -20,6 +20,11 @@ window.__phases = async (ms = 4000, views = ['trains', 'town', 'wide']) => {
     rows = [];
   P.instrument();
   clock.setSpeed(1);
+  // an event of the new day asks its question and stops the clock: it waits until the end
+  const setSpeed = clock.setSpeed;
+  clock.setSpeed = (i) => {
+    if (i) setSpeed.call(clock, i);
+  };
   const measure = async (name) => {
     window.__late.keep();
     await sleep(700);
@@ -36,6 +41,7 @@ window.__phases = async (ms = 4000, views = ['trains', 'town', 'wide']) => {
       draw,
       pixi,
       tick: r.timers['A.1 SimStep.run']?.msPerCall,
+      ticks: Math.round((r.timers['A.1 SimStep.run']?.callsPerSec ?? 0) * (r.wallMs / 1000)),
       worst: r.frameMs.max,
       frames: r.frames,
       allocMBs: r.heap.allocMBperSec,
@@ -61,5 +67,6 @@ window.__phases = async (ms = 4000, views = ['trains', 'town', 'wide']) => {
     await measure(`${hour} ${views[0]} pan`);
     on = false;
   }
+  delete clock.setSpeed;
   return rows;
 };
