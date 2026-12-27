@@ -25,6 +25,7 @@ import { cell, cutCell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { lanczos, sharpen } from './resource-icons.mjs';
 import { feetJson, feetOf } from './searock-sprites.mjs';
+import { readSheet } from './sheet.mjs';
 
 export const SOURCE_DIR = 'assets/source/islands-2026-12-22';
 export const FEET = 'src/render/water/isleFeet.json';
@@ -308,7 +309,7 @@ export function finishSheet(sheet, cells, pieces) {
 }
 
 const samePng = (path, png) => {
-  const shipped = PNG.sync.read(readFileSync(path));
+  const shipped = readSheet(path);
   return shipped.width === png.width && Buffer.compare(shipped.data, png.data) === 0;
 };
 

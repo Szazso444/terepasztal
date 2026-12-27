@@ -25,6 +25,8 @@ import {
   luma,
   toHsv,
 } from './atlas-cap.mjs';
+import { readSheet, sheetFile } from './sheet.mjs';
+import { fileURLToPath } from 'node:url';
 
 const ASSETS = new URL('../public/assets/', import.meta.url);
 
@@ -651,14 +653,16 @@ describe('the cap pass on an image, as a property', () => {
   });
 });
 
-/** Every atlas group shipped in public/assets: a json with a frame table, beside its png. */
+const at = (file) => fileURLToPath(new URL(file, ASSETS));
+
+/** Every atlas group shipped in public/assets: a json with a frame table, beside its picture. */
 function shippedAtlases() {
   return readdirSync(ASSETS)
     .filter((f) => f.endsWith('.json'))
     .map((f) => f.slice(0, -5))
     .filter((name) => {
       const json = JSON.parse(readFileSync(new URL(`${name}.json`, ASSETS), 'utf8'));
-      return json.frames && existsSync(new URL(`${name}.png`, ASSETS));
+      return json.frames && json.format !== 'webp' && existsSync(sheetFile(at(`${name}.png`)));
     });
 }
 
@@ -674,7 +678,7 @@ describe('every packed atlas in public/assets', () => {
   it.each(groups)(
     '%s: no texel at or above the cursor white, none as strong as the amber, no alpha haze',
     (group) => {
-      const png = PNG.sync.read(readFileSync(new URL(`${group}.png`, ASSETS)));
+      const png = readSheet(at(`${group}.png`));
       expect(
         capViolations(png),
         `re-pack ${group} through its packer (tools/atlas-cap.mjs)`,
@@ -688,7 +692,7 @@ describe('every packed atlas in public/assets', () => {
     30_000,
   );
   it.each(groups)('%s: the frames of a lit set stay under the cursor white`s luma', (group) => {
-    const png = PNG.sync.read(readFileSync(new URL(`${group}.png`, ASSETS)));
+    const png = readSheet(at(`${group}.png`));
     const { frames } = JSON.parse(readFileSync(new URL(`${group}.json`, ASSETS), 'utf8'));
     const limit = luma(...CURSOR_WHITE);
     for (const [key, f] of Object.entries(frames)) {

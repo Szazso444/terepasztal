@@ -48,6 +48,7 @@ import { PNG } from 'pngjs';
 import { isMain } from './is-main.mjs';
 import { FIT } from './building-fit.mjs';
 import { writeWhole } from './building-kit.mjs';
+import { readSheet, sheetFile } from './sheet.mjs';
 
 /** Where the data is written. */
 export const GROUND_FILE = 'src/art/buildingGround.json';
@@ -172,14 +173,14 @@ export function generatedFrames(generate) {
 export function shippedFrames(group = GROUP, root = '.') {
   const json = join(root, 'public/assets', `${group}.json`);
   const png = join(root, 'public/assets', `${group}.png`);
-  if (!existsSync(json) || !existsSync(png)) return { frames: new Map(), partial: true };
+  if (!existsSync(json) || !existsSync(sheetFile(png))) return { frames: new Map(), partial: true };
   const atlas = JSON.parse(readFileSync(json, 'utf8'));
   const frames = new Map();
   // the file's further pages (`pages`, src/engine/atlas.ts) lie over it, as the game lays them
   for (let n = 1; n <= (atlas.pages ?? 1); n++) {
     const file = join(root, 'public/assets', n > 1 ? `${group}-${n}` : group);
     const page = n > 1 ? JSON.parse(readFileSync(`${file}.json`, 'utf8')) : atlas;
-    const sheet = PNG.sync.read(readFileSync(`${file}.png`));
+    const sheet = readSheet(`${file}.png`);
     for (const [key, f] of Object.entries(page.frames)) {
       const out = new PNG({ width: f.w, height: f.h });
       PNG.bitblt(sheet, out, f.x, f.y, f.w, f.h, 0, 0);

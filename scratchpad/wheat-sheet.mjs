@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { generatorFrames } from './wheat-gen-frames.mjs';
+import { readSheet } from '../tools/sheet.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const outDir = process.argv[2] ?? `${root}scratchpad/shots/wheat-321`;
@@ -16,7 +17,7 @@ const DENSITY = 4;
 const BG = [86, 94, 78];
 
 function atlas(group) {
-  const sheet = PNG.sync.read(readFileSync(`${root}public/assets/${group}.png`));
+  const sheet = readSheet(`${root}public/assets/${group}.png`);
   const json = JSON.parse(readFileSync(`${root}public/assets/${group}.json`, 'utf8'));
   const take = (key) => {
     const f = json.frames[key];

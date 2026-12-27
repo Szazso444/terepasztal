@@ -322,7 +322,7 @@ Sources: `src/art/rolling.ts`, `src/art/frames.ts`, `src/sim/body.ts`,
 
 ![Current resource icons](images/current-icons.png)
 
-The picture above shows the generators' 16×16 fallbacks. What ships is `public/assets/icons.png`:
+The picture above shows the generators' 16×16 fallbacks. What ships is `public/assets/icons.webp`:
 twelve painted icons (money, wood, stone, iron, coal, water, oil, power, wheat, food, passengers,
 population) cut from one ChatGPT sheet by `tools/resource-icons.mjs`, in square 64×64 texel frames
 because every icon slot in the UI is square, and the six of the full chain still in their older
@@ -446,7 +446,7 @@ feathered interlocks, painted stones and contour-following foundation features. 
 the v4 checkpoint, which had rolled v3's ground and hill relief back to the illustrated atlas
 ([terrain-v4.md](terrain-v4.md), kept as history).
 
-Water and mountain materials are painted swatches in a second sheet, `public/assets/wild-surfaces.png`,
+Water and mountain materials are painted swatches in a second sheet, `public/assets/wild-surfaces.webp`,
 finished and packed by `tools/wild-surfaces.mjs` from `assets/source/water-2026-10-11/` and
 `assets/source/mountain-2026-10-11/`. The per-tile `terrain/river_*`, `beach_*`, `glacier_*` and
 `waterfall_*` frames and `fx/headwater_f*` are the fallback while painting loads. A waterfall is a steep

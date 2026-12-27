@@ -1,12 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import sheet from '../../public/assets/structures-2.json';
 import WINDOWS from './buildingWindows.json';
 import { windowPanes } from './buildingWindows';
+import type { PNG } from 'pngjs';
+// @ts-expect-error untyped node tool
+import { readSheet } from '../../tools/sheet.mjs';
 
 const frames = sheet.frames as Record<string, { x: number; y: number; w: number; h: number }>;
-const image = PNG.sync.read(readFileSync('public/assets/structures-2.png'));
+const image: PNG = readSheet('public/assets/structures-2.png');
 
 /** Is the point (x, y) inside the polygon? */
 function inside(p: readonly number[], x: number, y: number) {

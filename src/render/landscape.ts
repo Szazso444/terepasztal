@@ -41,6 +41,7 @@ import {
   type ViewPaint,
   type ViewProgress,
 } from './viewPainted';
+import { pictureFile } from '../engine/pictureFile';
 
 /** Tiles along a chunk's side: the renderer adds its chunks on this grid (worldRenderer.ts). */
 const CHUNK = 8;
@@ -95,7 +96,8 @@ const BROWSER_PAINTERS: PainterPool = {
   size: WORKERS,
   spawn: () => new Worker(new URL('./landscape.worker.ts', import.meta.url), { type: 'module' }),
   sheet: () =>
-    new URL(`${import.meta.env.BASE_URL}assets/terrain-surfaces.png`, location.href).href,
+    new URL(`${import.meta.env.BASE_URL}assets/${pictureFile('terrain-surfaces')}`, location.href)
+      .href,
 };
 /**
  * What the landscape needs of the renderer that shows it. The root's `onRender` hands over Pixi's

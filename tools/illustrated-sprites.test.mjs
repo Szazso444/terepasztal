@@ -16,6 +16,7 @@ import {
   rectifyProjection,
   sheetsOf,
 } from './illustrated-sprites.mjs';
+import { readSheet } from './sheet.mjs';
 
 describe('illustrated atlas conversion', () => {
   it('rectifies both ground axes to 2:1 without tilting vertical edges', () => {
@@ -364,7 +365,7 @@ describe('the nature set in the props atlas', () => {
   });
   // slow: it decodes and resamples thirty 1254 px paintings, some five seconds alone
   it('are what the packer makes of the paintings and their trees.json entries', () => {
-    const atlas = PNG.sync.read(readFileSync('public/assets/props.png'));
+    const atlas = readSheet('public/assets/props.png');
     for (const e of NATURE_ENTRIES)
       e.generated.forEach((file, v) => {
         const key = `props/${e.id.slice(6)}_${v}`;
@@ -444,7 +445,7 @@ describe('the waterside trees in the props atlas', () => {
   });
   // slow: it decodes and resamples six 1254 px paintings, about a second alone
   it('are what the packer makes of the paintings and their trees.json entries', () => {
-    const atlas = PNG.sync.read(readFileSync('public/assets/props.png'));
+    const atlas = readSheet('public/assets/props.png');
     for (const [key, file] of WATERSIDE_FRAMES) {
       const input = PNG.sync.read(readFileSync(`${WATERSIDE}/${file}`));
       const made = packMeasuredTree(input, trees[file], file);

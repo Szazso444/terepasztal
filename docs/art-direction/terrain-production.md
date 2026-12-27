@@ -99,7 +99,8 @@ when a saved map expands around its origin.
 ## Assets and regeneration
 
 `npm run art:terrain` packages ten source surfaces into
-`public/assets/terrain-surfaces.png` with a provenance manifest. Illustrated tiles
+`public/assets/terrain-surfaces.png` with a provenance manifest
+(shipped as `.webp`, `docs/mcp-setup.md` 6.7). Illustrated tiles
 keep only the opaque centre window the sampler reads (`WINDOW`, matching
 `SURFACE_WINDOW`) at native detail, area-reduced or linearly enlarged into
 512×512 cells; rock keeps the whole image. Original grass,

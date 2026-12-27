@@ -232,8 +232,9 @@ frames, pack them into an atlas the game already knows how to load.
 
 ### 6.1 Where the files go
 
-`src/engine/atlas.ts` loads `/assets/<group>.json` + `/assets/<group>.png` for each group and falls
-back to the procedural generator in `src/art` when the file is missing or unusable. Vite serves
+`src/engine/atlas.ts` loads `/assets/<group>.json` and its picture, `<group>.png` or `<group>.webp`,
+for each group and falls back to the procedural generator in `src/art` when the file is missing or
+unusable. Vite serves
 `public/` at the site root, so the files belong in `public/assets/`. Overriding is per group — one
 real atlas does not disable the others.
 
@@ -352,6 +353,27 @@ trimming cuts away, so you measure it once.
 `tools/asset-pipeline` automates steps 1-4 from a photo: ComfyUI builds the model, Blender aligns
 and scales it and renders the facings with this camera, and its game stage writes `art-src/` with
 `"partial": true` and packs. Its `CLAUDE.md` has the details.
+
+### 6.7 Shipping the pictures as WebP
+
+The tools write PNGs. The pictures in `public/assets` ship as lossless WebP, about a third smaller
+and the same texel for texel:
+
+```bash
+node tools/webp-assets.mjs
+```
+
+Run it after any tool that writes a picture there and commit what it leaves (the WebP, and the PNG
+gone). It needs `cwebp` (package `webp`) or Python with Pillow. Until it has run, the game loads the
+PNG, which wins over a WebP beside it (`src/engine/pictureFile.ts`); `tools/webp-assets.test.mjs`
+fails while a picture has both. A running dev server restarts when a picture appears or goes. Tools
+and tests read a shipped picture with `readSheet` (`tools/sheet.mjs`), whichever file it is. The
+portraits, the track materials and the roof masks (`*-snow.png`) stay PNG.
+
+To merge a branch that changed a PNG which has since become a WebP: git reports the PNG as modified
+and deleted. Keep their PNG (`git checkout --theirs <png>` when merging their branch in, `git add`),
+run the command above, which overwrites the WebP from it, and commit. If both branches changed the
+picture, pack it again from the sources first.
 
 The packer is deterministic: re-packing unchanged art produces byte-identical files, so it is safe
 to run on every build. `tools/pack-atlas.test.mjs` holds it to the atlas contract.

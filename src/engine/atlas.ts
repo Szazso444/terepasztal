@@ -1,5 +1,6 @@
 import { Texture, ImageSource, Rectangle, type TextureSource } from 'pixi.js';
 import type { AtlasCache } from './atlasCache';
+import { pictureFile } from './pictureFile';
 
 /** One frame inside an atlas. Anchor is in pixels from the frame's top-left. */
 export interface FrameDef {
@@ -31,7 +32,7 @@ export interface AtlasImage {
   vehicles?: Record<string, string[]>;
   /** further resident pages of a group with a vehicle index */
   shared?: string[];
-  /** the picture file's format; `.png` unless the frames file says `webp` */
+  /** `webp` where the frames file says so; else whichever file is there (`pictureFile`) */
   format?: 'png' | 'webp';
 }
 
@@ -113,13 +114,13 @@ const SHIPPED_GROUPS: ReadonlySet<string> = new Set(
  * `src/render/landscape.ts` finds its sheet. `base` is Vite's `BASE_URL` (`/`, `/sub/` or `./` in
  * the forms Vite documents), so the default `/` gives `/assets/<group>.<ext>`.
  */
-function atlasFileUrl(base: string, group: string, ext: 'json' | 'png' | 'webp') {
-  return `${base}assets/${group}.${ext}`;
+function atlasFileUrl(base: string, file: string) {
+  return `${base}assets/${file}`;
 }
 
 /**
- * Asset pipeline. Each named atlas group is loaded from `assets/<group>.json` + `.png` under the
- * build's base path when present (exported by any packer that writes
+ * Asset pipeline. Each named atlas group is loaded from `assets/<group>.json` + `.png` or `.webp`
+ * under the build's base path when present (exported by any packer that writes
  * {frames:{name:{x,y,w,h,ax,ay}}}); otherwise the procedural generator supplies it. A file marked
  * `"partial": true` is layered over the generator instead, so a handful of rendered frames can
  * replace their procedural namesakes without the rest of the group going missing. Game code only
@@ -305,7 +306,7 @@ export class AtlasRegistry {
 
   /** The group's file pair, or why it cannot be used. */
   private async tryLoadFile(name: string): Promise<AtlasImage | string> {
-    const json = atlasFileUrl(this.base, name, 'json');
+    const json = atlasFileUrl(this.base, `${name}.json`);
     try {
       const res = await fetch(json, { cache: 'no-cache' });
       if (!res.ok) return `${json} answered ${res.status}`;
@@ -331,7 +332,10 @@ export class AtlasRegistry {
               .filter((e): e is readonly [string, string[]] => !!e[1]),
           )
         : undefined;
-      const picture = atlasFileUrl(this.base, name, data.format === 'webp' ? 'webp' : 'png');
+      const picture = atlasFileUrl(
+        this.base,
+        data.format === 'webp' ? `${name}.webp` : pictureFile(name),
+      );
       const image = new Image();
       const loaded = await new Promise<boolean>((done) => {
         image.onload = () => done(true);

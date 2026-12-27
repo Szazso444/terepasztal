@@ -6,7 +6,9 @@ import fs from 'node:fs';
 import { generateMap } from '../../src/world/mapgen';
 import { buildRelief } from '../../src/render/terrainRelief';
 
-const png = PNG.sync.read(fs.readFileSync('public/assets/terrain-surfaces.png'));
+// @ts-expect-error untyped node tool
+import { readSheet } from '../../tools/sheet.mjs';
+const png = readSheet('public/assets/terrain-surfaces.png');
 class Ctx {
   constructor(
     private w: number,

@@ -338,12 +338,16 @@ export function fieldFrames(frames: readonly (FrameInfo | null)[]) {
     frames.map(async (f): Promise<FieldFrame | null> => {
       if (!f) return null;
       const rect = f.texture.frame,
+        from = await source(f.image),
+        // a file's texels go straight to the canvas, which premultiplies them: Chrome's WebP
+        // decoder rounds that otherwise than a PNG's
         bitmap = await createImageBitmap(
-          await source(f.image),
+          from,
           rect.x,
           rect.y,
           rect.width,
           rect.height,
+          from instanceof Blob ? { premultiplyAlpha: 'none' } : {},
         ),
         canvas = document.createElement('canvas');
       canvas.width = rect.width;

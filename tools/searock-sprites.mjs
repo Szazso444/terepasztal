@@ -32,6 +32,7 @@ import { packFrames } from './illustrated-sprites.mjs';
 import { cell, cutCell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { lanczos, sharpen } from './resource-icons.mjs';
+import { readSheet } from './sheet.mjs';
 
 export const SOURCE = 'assets/source/searocks-2026-12-22/searocks-a1.png';
 export const FEET = 'src/render/water/stoneFeet.json';
@@ -285,7 +286,7 @@ export function run({ check = false } = {}) {
     json = 'public/assets/searocks.json';
   if (check) {
     const same = (path, t) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n') === t,
-      was = read(png);
+      was = readSheet(png);
     return {
       sheet,
       same:

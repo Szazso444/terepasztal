@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { PNG } from 'pngjs';
 import { halfCells, loopStrip, solidRows } from './track-materials.mjs';
+import { readSheet } from './sheet.mjs';
 
 /** A strip whose every texel holds its own column number in red, its row in green. */
 function ramp(width, height) {
@@ -45,7 +46,7 @@ describe('packing the painted track materials', () => {
     expect(index.pxPerTile).toBe(256);
     for (const line of ['narrow', 'branch', 'main', 'trunk'])
       for (const name of ['bed', 'edge', 'sleeper']) {
-        const png = PNG.sync.read(fs.readFileSync(`${dir}/${line}/${name}.png`));
+        const png = readSheet(`${dir}/${line}/${name}.png`);
         expect([png.width, png.height], `${line}/${name}`).toEqual(index.lines[line][name]);
         if (name !== 'sleeper') {
           expect(png.width, `${line}/${name}`).toBe(256);
@@ -71,7 +72,7 @@ describe('packing the painted track materials', () => {
         const sound = index.lines[line],
           set = sound[state];
         for (const name of ['bed', 'edge', 'sleeper', 'tufts']) {
-          const png = PNG.sync.read(fs.readFileSync(`${dir}/${line}/${state}/${name}.png`));
+          const png = readSheet(`${dir}/${line}/${state}/${name}.png`);
           expect([png.width, png.height], `${line}/${state}/${name}`).toEqual(set[name]);
         }
         expect(set.bed, `${line}/${state}`).toEqual(sound.bed);
