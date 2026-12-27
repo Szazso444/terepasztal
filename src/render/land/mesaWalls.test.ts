@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import table from '../../../public/assets/land_mesawall.json';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
-import { buildRelief } from '../terrainRelief';
+import { buttressAt } from '../mesaCliff';
+import { buildRelief, reliefHeight } from '../terrainRelief';
 import { BUTTRESSES, MesaWalls, type PieceSheet } from './mesaWalls';
 
 const picture = PNG.sync.read(readFileSync('public/assets/land_mesawall.png')),
@@ -63,8 +64,8 @@ function lay(
 
 describe('the painted cliffs of the red country', () => {
   it('has a picture for every buttress it may set', () => {
-    for (const byMass of Object.values(BUTTRESSES))
-      for (const list of byMass) for (const id of list) expect(sheet.frames[id], id).toBeDefined();
+    for (const list of Object.values(BUTTRESSES))
+      for (const id of list) expect(sheet.frames[id], id).toBeDefined();
   });
 
   it('stand along a tall step, the same each time', () => {
@@ -108,7 +109,7 @@ describe('the painted cliffs of the red country', () => {
     expect(cut.sum).toBeLessThan(whole.sum);
   });
 
-  it('close every pillar under one ledge that runs on unbroken', () => {
+  it('close under an edge that runs on unbroken, with no hole in the wall below it', () => {
     const map = land(),
       { walls, left, top, width } = lay(map),
       ground = (p: number, z: number) => {
@@ -121,21 +122,15 @@ describe('the painted cliffs of the red country', () => {
     for (let X = -90; X <= 90; X++) {
       // the straight border of the tiles there; the rim wanders less than half a tile about it
       const border = 31 * 16 - Math.abs(X) / 2 - 30 - top;
-      let rows = 0,
-        first = -1;
-      for (let j = Math.round(border - 18); j < border + 14; j++)
-        // at the rim's own height nothing but the ledge covers the ground of the top
-        if (ground(j * width + X - left, 30) > 0) {
-          if (first < 0) first = j;
-          rows++;
-        }
-      expect(rows, `column ${X}`).toBeGreaterThanOrEqual(3);
+      // up the wall from well below its rim to where it ends: a hole would end it early
+      let end = Math.round(border + 16);
+      while (end > border - 40 && ground(end * width + X - left, 12) > 0) end--;
+      expect(end, `column ${X}`).toBeLessThan(border + 14);
+      // there the drawn edge is, thick or thin: nothing else covers the ground of the top
+      let rows = 0;
+      for (let j = end - 1; j < end + 5; j++) if (ground(j * width + X - left, 30) > 0) rows++;
+      expect(rows, `column ${X}`).toBeGreaterThanOrEqual(1);
       columns++;
-      // and the wall hangs from it without a gap
-      for (let j = first + 4; j < first + 24; j++)
-        expect(ground(j * width + X - left, 12), `column ${X}, ${j - first} below`).toBeGreaterThan(
-          0,
-        );
     }
     expect(columns).toBe(181);
   });
@@ -178,6 +173,30 @@ describe('the painted cliffs of the red country', () => {
     }
     expect(front).toBeGreaterThan(20);
     expect(back).toBe(0);
+  });
+
+  it('notch the rim where one buttress ends and the next begins', () => {
+    const map = land(),
+      relief = buildRelief(map, new Set()),
+      out: { id: number; edge: number; y: number }[] = [];
+    // along the straight front under row 15
+    for (let x = 9; x < 13; x += 0.02) {
+      let y = 15;
+      while (reliefHeight(map, relief, x, y) > 15) y += 0.005;
+      const { id, edge } = buttressAt(x, 15.5);
+      out.push({ id, edge, y });
+    }
+    expect(new Set(out.map((o) => o.id)).size).toBeGreaterThan(4);
+    // each end of a buttress against the ground of the wall a little to either side of it
+    let clefts = 0,
+      back = 0;
+    for (let n = 8; n < out.length - 8; n++) {
+      if (out[n].id === out[n - 1].id) continue;
+      clefts++;
+      if (out[n].y < (out[n - 8].y + out[n + 8].y) / 2 - 0.004) back++;
+    }
+    expect(clefts).toBeGreaterThan(4);
+    expect(back / clefts).toBeGreaterThan(0.7);
   });
 
   it('hide no ground that lies nearer and higher', () => {

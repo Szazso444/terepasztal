@@ -185,23 +185,26 @@ function meanOf(sheet: Uint8ClampedArray, surface: number) {
  *
  *  - `tongues`: tufts and leaves, for ground that grows
  *  - `drifts`: long flat streaks, as the wind lays sand and snow
+ *  - `patches`: broad soft shapes that lean either way, as rain and feet leave dry earth
  *  - `grit`: broken crumbs, for stone and earth
  */
-export type Edge = 'tongues' | 'drifts' | 'grit';
+export type Edge = 'tongues' | 'drifts' | 'patches' | 'grit';
 const FRAY = 512;
 /** Per edge: how many shapes, their half width and how much that varies, their height to it, and their lean. */
 const EDGES: Record<Edge, readonly [number, number, number, number, number]> = {
   tongues: [9000, 3, 5, 1.1, 0.9],
   drifts: [5200, 9, 22, 0.16, -0.22],
+  patches: [4600, 7, 18, 0.28, 0.7],
   grit: [12000, 2.4, 4.5, 0.62, 0],
 };
 const fraySheets: Partial<Record<Edge, Float32Array>> = {};
-function frayOf(edge: Edge) {
+export function frayOf(edge: Edge) {
   const known = fraySheets[edge];
   if (known) return known;
   const out = new Float32Array(FRAY * FRAY).fill(0.5),
     [count, least, more, flat, lean] = EDGES[edge],
-    own = 2951 + edge.length;
+    own = 2951 + edge.length,
+    soft = edge === 'drifts' || edge === 'patches';
   // from the back to the front, each shape of one height: they cover each other as brush strokes do
   for (let n = 0; n < count; n++) {
     const cx = Math.floor(hash2(n, 1, own) * FRAY),
@@ -213,10 +216,20 @@ function frayOf(edge: Edge) {
       slant = edge === 'drifts' ? lean : (hash2(n, 5, own) - 0.5) * lean;
     for (let y = -Math.ceil(ry * 1.6); y <= ry * 1.6; y++)
       for (let x = -Math.ceil(rx * 1.6); x <= rx * 1.6; x++) {
-        const a = (edge === 'drifts' ? x : x + slant * y) / rx,
-          b = (edge === 'drifts' ? y - slant * x : y) / ry;
-        if (a * a + b * b > 1) continue;
-        out[((cy + y + 2 * FRAY) % FRAY) * FRAY + ((cx + x + 2 * FRAY) % FRAY)] = v;
+        const a = (soft ? x : x + slant * y) / rx,
+          b = (soft ? y - slant * x : y) / ry;
+        // well outside, whatever its soft rim
+        if (a * a + b * b > 1.75) continue;
+        const k = ((cy + y + 2 * FRAY) % FRAY) * FRAY + ((cx + x + 2 * FRAY) % FRAY),
+          far = Math.hypot(a, b);
+        if (!soft) {
+          if (far <= 1) out[k] = v;
+          continue;
+        }
+        // a flat shape shows its rim as a stair of pixels, so a texel takes as much of it as it covers
+        const steep = Math.hypot(a / rx - (slant * b) / ry, b / ry) / Math.max(1e-6, far),
+          cover = Math.min(1, (1 - far) / steep + 0.5);
+        if (cover > 0) out[k] += (v - out[k]) * cover;
       }
   }
   return (fraySheets[edge] = out);
