@@ -4522,7 +4522,8 @@ export class Game implements UiHost {
     }));
     this.situationBadges.sync(running);
     this.overview.situations = running;
-    this.powerLines.update(dt);
+    // a house's drop wire strung again moves the masts that must not stand under it
+    if (this.powerLines.update(dt)) this.overhead?.refresh();
     this.updateTrainMarks(dt);
     this.minimap.draw(this.minimapMarks());
     if (this.debug.open) this.updateDebug();

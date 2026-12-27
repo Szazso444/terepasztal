@@ -266,6 +266,18 @@ describe('PowerLines', () => {
     lines.rebuild(grid([]));
     expect(layer.children).toHaveLength(0);
   });
+
+  it('says on update whether it strung the wires again, so the masts can follow the drops', () => {
+    const lines = new PowerLines(new Container(), flat);
+    lines.refresh();
+    // nothing to string before the first grid
+    expect(lines.update(1)).toBe(false);
+    lines.rebuild(grid([{ a: pylon(0), b: pylon(8), live: true }]));
+    expect(lines.update(1)).toBe(false);
+    lines.refresh();
+    expect(lines.update(1)).toBe(true);
+    expect(lines.update(1)).toBe(false);
+  });
 });
 
 describe('a line over the rails', () => {
