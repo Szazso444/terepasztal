@@ -62,7 +62,8 @@ defineStroke('bedrock', [15, 8, 15, 6], (pen, roll, s) => {
 });
 
 /** How much of a hill's own top a point is, 0 to 1: the grass there is short and pale, the stone near. */
-const crown = (s: Spot) => Math.max(0, Math.min(1, (s.high - 1) / 1.2));
+const crown = (s: Spot) =>
+  Math.max(0, Math.min(1, (s.high - 1.45 + 0.9 * s.small + 0.6 * s.mid) / 1.5));
 /** How far rock and grit have taken the ground over from the turf: none low down, most by level 11. */
 const bare = (s: Spot) => Math.max(0, Math.min(1, (s.high - 3) / 8));
 

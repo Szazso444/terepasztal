@@ -1,13 +1,13 @@
 /**
- * The great rocks of the hills and mountains: painted crags (`land_stone/crag_*`) that stand on the
- * edge of a level as a tree would, the foot on the lower ground and the back in the bank. They come in
- * groups: on a mountain two to four overlap into one mass with bushes and a tree among them, then the
- * bank is open turf for a stretch; on a green hill one group stands in a wide view. Fallen stones lie at
- * the foot, a stray boulder a little way off.
+ * The great rocks of the hills and mountains: painted crags (`land_stone/crag_*`). On stony land they
+ * stand in the steps themselves (`stepRock`): the foot on the lower tread, the top about level with the
+ * upper one, in a few masses with open treads between, one of them the greatest. On green hills one
+ * group stands at the edge of a level in a wide view, with bushes and a tree among it.
  *
  * Picture only: no level changes and nothing is blocked. They give way to whatever is built, laid or
- * paved where they stand, behind them or right before them. All of it is a function of the seed, the
- * position and the levels, so a map that grows moves nothing.
+ * paved where they stand, behind them or right before them, and leave a stream room for its bed. All of
+ * it is a function of the seed, the position and the levels. A map that grows moves none of them, but for
+ * those within some tiles of its old edge.
  */
 import { hash2 } from '../../engine/rng';
 import { BIOME_DEFS } from '../../sim/biomes';
@@ -39,7 +39,7 @@ const APART = { mountain: 2, stony: 4, green: 8 };
 /** Rock gathers in stretches some tiles wide: where this noise is lower the banks are open turf. */
 const GATHER = { mountain: 0.34, stony: 0.4, green: 0.4 };
 /** How much of the banks of stony land is rock: where `stoniness` is over this. Lower is more. */
-const STONE_FROM = 0.89;
+const STONE_FROM = 0.75;
 /** World px each picture's top stands over its foot, as painted. */
 const HIGH_AS: Readonly<Record<string, number>> = {
   crag_left: 43,
@@ -452,6 +452,73 @@ function heartNear(map: GameMap, s: Step) {
       }
   return Math.max(0, 1 - far / 4.2);
 }
+/** Tiles between the great masses of a mountain, and how far one reaches. */
+const MASSES = 11,
+  MASS_WIDE = 5,
+  /** within this of it there is less rock beyond its rim */
+  QUIET = 13;
+/**
+ * 1 in the heart of a mountain's one great mass, down to 0 at its rim and below 0 just past it, so that
+ * open treads lie between it and the groups beyond. It is by the highest step for some tiles about.
+ */
+function massNear(map: GameMap, s: Step) {
+  let near = 99;
+  for (let y = s.y - QUIET; y <= s.y + QUIET; y++)
+    for (let x = s.x - QUIET; x <= s.x + QUIET; x++)
+      if (massAt(map, x, y)) near = Math.min(near, Math.hypot(x - s.x, y - s.y));
+  return near > QUIET ? 0 : Math.max(-0.24, 1 - near / MASS_WIDE);
+}
+const masses = new WeakMap<Uint8Array, Map<number, boolean>>();
+/** Whether tile (x, y) is the heart of a great mass: none about has a step that ranks higher. */
+function massAt(map: GameMap, x: number, y: number) {
+  if (!inside(map, x, y)) return false;
+  let known = masses.get(map.terrain);
+  if (!known) masses.set(map.terrain, (known = new Map()));
+  const i = y * map.w + x;
+  let is = known.get(i);
+  if (is === undefined) {
+    const mine = massRank(map, x, y);
+    is = mine > 0;
+    for (let dy = -MASSES; dy <= MASSES && is; dy++)
+      for (let dx = -MASSES; dx <= MASSES; dx++)
+        // past the map's edge nothing is known yet: one there would unseat this one later
+        if (!inside(map, x + dx, y + dy)) {
+          is = false;
+          break;
+        } else if ((dx || dy) && massRank(map, x + dx, y + dy) > mine) {
+          is = false;
+          break;
+        }
+    known.set(i, is);
+  }
+  return is;
+}
+/** By height and how much it drops; 0 where the ground could not hold one. */
+function massRank(map: GameMap, x: number, y: number) {
+  const s = inside(map, x, y) ? heartOf(map, x, y) : null;
+  if (!s || landOf(map, s) !== 'mountain') return 0;
+  // it needs room round it: not by the stream
+  if (!offStream(map, x, y, 150)) return 0;
+  return (
+    1 + s.hi + 2 * (s.hi - s.lo) + 3 * hash2(x + map.originX, y + map.originY, map.seed + 5461)
+  );
+}
+/** How far a stream's bed and its banks reach from the middle of its tiles, tiles. */
+const STREAM = 0.83;
+/** Whether a stone `wide` world px across at (px, py) leaves the stream beside it room for its bed. */
+function offStream(map: GameMap, px: number, py: number, wide: number) {
+  const x0 = Math.round(px),
+    y0 = Math.round(py),
+    r = STREAM + (wide / 64) * 0.72;
+  for (let y = y0 - 3; y <= y0 + 3; y++)
+    for (let x = x0 - 3; x <= x0 + 3; x++) {
+      if (!inside(map, x, y)) continue;
+      const t = map.terrain[y * map.w + x];
+      if (t !== Terrain.Water && t !== Terrain.Ice) continue;
+      if (Math.hypot(x - px, y - py) < r) return false;
+    }
+  return true;
+}
 /**
  * How stony the bank at step `s` is, 0 to about 1: in blobs some tiles wide, more of it high up, at the
  * summit of a low hill and beside a stream that falls.
@@ -474,7 +541,8 @@ function stoniness(map: GameMap, s: Step) {
     0.9 * (surfaceNoise(wx / 3.4, wy / 3.4, map.seed + 5451) - 0.5) +
     0.3 * (surfaceNoise(wx / 1.2, wy / 1.2, map.seed + 5453) - 0.5) +
     0.44 +
-    0.16 * Math.min(1, level / 14) +
+    0.1 * Math.min(1, level / 14) +
+    (landOf(map, s) === 'mountain' ? 0.28 + 0.75 * massNear(map, s) : 0) +
     0.2 * near +
     // a low hill has its rock gathered round one place at the front of its top
     (landOf(map, s) === 'stony' ? 0.14 + 0.62 * heartNear(map, s) : 0)
@@ -497,7 +565,16 @@ const FACES = [
  * it. In the heart of a blob they are great and overlap, toward its rim smaller, and round it small
  * stones lie half sunk in the turf. Between two of them the bank is grass.
  */
-function stepRock(map: GameMap, x: number, y: number): IslePiece[] {
+function stepRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
+  let known = rocks.get(map.terrain);
+  if (!known) rocks.set(map.terrain, (known = new Map()));
+  const i = y * map.w + x;
+  let list = known.get(i);
+  if (!list) known.set(i, (list = layRock(map, x, y)));
+  return list;
+}
+const rocks = new WeakMap<Uint8Array, Map<number, readonly IslePiece[]>>();
+function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
   const out: IslePiece[] = [];
   for (const axis of [0, 1] as const) {
     const s = stepAtOf(map)(x, y, axis);
@@ -516,19 +593,21 @@ function stepRock(map: GameMap, x: number, y: number): IslePiece[] {
         if (!inside(map, tx, ty) || !DRY.has(map.terrain[ty * map.w + tx])) return;
         // on the tread right below, not beyond its edge
         if (levelAt(map, tx, ty) !== s.lo) return;
+        if (!offStream(map, px, py, (WIDE[id] ?? 30) * scale)) return;
         out.push({ id: `land_stone/${id}`, x: px, y: py, foam: false, scale });
       },
       // the size at which a picture's top is level with the upper tread, a little back from its edge
       fits = (id: string, o: number) => (rise * STEP + 16 * o + 7) / HIGH_AS[id],
       along = (roll(1) - 0.5) * 0.55;
-    if (over > 0) {
+    // on a low hill the great ones keep to its one group
+    if (over > 0 && (landOf(map, s) !== 'stony' || heartNear(map, s) > 0)) {
       const low = landOf(map, s) === 'stony',
         great = over > (low ? 0.2 : 0.13),
         bare = roll(2) > (great ? 0.86 : 0.7);
       if (!bare) {
         const id = FACES[(((wx * 3 + wy * 5 + axis * 2 + Math.floor(roll(3) * 2)) % 8) + 8) % 8],
           o = great ? (low ? 0.6 : 0.42) + 0.3 * roll(4) : 0.26 + 0.2 * roll(4),
-          swell = great ? (low ? 1.42 : roll(5) < 0.3 ? 1.32 : 1) : 0.86;
+          swell = great ? (low ? 1.42 : massNear(map, s) > 0.45 || roll(5) < 0.2 ? 1.36 : 1) : 0.86;
         put(id, along, o, fits(id, o) * swell * (0.94 + 0.12 * roll(6)));
         // what has come off it lies at its foot
         if (roll(7) < (great ? 0.6 : 0.3))
@@ -571,7 +650,7 @@ function wallsAt(map: GameMap, x: number, y: number): IslePiece[] {
         roll = (n: number) => hash2(wx * 2 + axis + n * 11, wy * 2 + side - n * 7, map.seed + 5431);
       if (roll(0) < 0.5) continue;
       // beside the bed, its foot by the foot of the step
-      const l = side * (0.94 + 0.16 * roll(1)),
+      const l = side * (1.32 + 0.3 * roll(1)),
         o = 0.5 + 0.1 + 0.3 * roll(2),
         px = x + (axis ? l : o),
         py = y + (axis ? o : l),
@@ -581,14 +660,11 @@ function wallsAt(map: GameMap, x: number, y: number): IslePiece[] {
       if (!backed(map, tx, ty)) continue;
       const climate = climateAtIndex(map, ty * map.w + tx);
       if (climate === Biome.Mesa || climate === Biome.Desert) continue;
-      const k = wx + 2 * wy + (side > 0 ? 2 : 0) + axis;
-      out.push({
-        id: `land_stone/${WALLS[((k % WALLS.length) + WALLS.length) % WALLS.length]}`,
-        x: px,
-        y: py,
-        foam: false,
-        scale: (((s.hi - s.lo) * STEP + 16 * (o - 0.5) + 9) / 40) * (0.95 + 0.3 * roll(3)),
-      });
+      const k = wx + 2 * wy + (side > 0 ? 2 : 0) + axis,
+        id = WALLS[((k % WALLS.length) + WALLS.length) % WALLS.length],
+        scale = (((s.hi - s.lo) * STEP + 16 * (o - 0.5) + 9) / 40) * (0.95 + 0.3 * roll(3));
+      if (!offStream(map, px, py, WIDE[id] * scale)) continue;
+      out.push({ id: `land_stone/${id}`, x: px, y: py, foam: false, scale });
     }
   }
   return out;

@@ -14,7 +14,7 @@
  * shadow: it has a pool of shade, src/render/land/under.ts) or `part` (no
  * shadow, held by its middle: a wheel, a bird in the air). A piece of null leaves a cell out. A fifth
  * value `[x0, y0, x1, y1]` takes only that part of the cell (shares of it); four more numbers
- * leave a part of that out again. Sheets are `cells` x
+ * leave a part of that out again. A sheet's `ease` (0 to 1) takes that much of the dark contour off its pieces. Sheets are `cells` x
  * `cells`, row by row, on a flat backdrop, as tools/isle-sprites.mjs takes them; the loose specks a
  * painted sheet has between its pieces are left out.
  *
@@ -105,6 +105,52 @@ function trim(png, cells, i, [x0, y0, x1, y1, a0 = 2, b0 = 2, a1 = 2, b1 = 2]) {
     }
 }
 
+/** How far in from its outline a picture's dark contour reaches, and how dark a texel of it is at most. */
+const CONTOUR = 3,
+  INK = 105;
+/**
+ * The frame with its outer contour eased by `share` (0 to 1): the ink along the outline takes the colour
+ * of what lies a little further in, so a rock stands in the grass and is not cut out of it.
+ */
+export function eased(f, share) {
+  const { width: w, height: h, data } = f.png,
+    from = Buffer.from(data),
+    alpha = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : from[(y * w + x) * 4 + 3]),
+    luma = (k) => 0.3 * from[k] + 0.59 * from[k + 1] + 0.11 * from[k + 2];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4;
+      if (!from[k + 3] || luma(k) >= INK) continue;
+      // the way in: away from the clear texels about
+      let near = 0,
+        dx = 0,
+        dy = 0;
+      for (let q = -CONTOUR; q <= CONTOUR; q++)
+        for (let p = -CONTOUR; p <= CONTOUR; p++)
+          if (alpha(x + p, y + q) < 128) {
+            near++;
+            dx -= p;
+            dy -= q;
+          }
+      const l = Math.hypot(dx, dy);
+      if (!near || !l) continue;
+      const sum = [0, 0, 0];
+      let n = 0;
+      for (let d = 4; d <= 9; d++) {
+        const u = Math.round(x + (dx / l) * d),
+          v = Math.round(y + (dy / l) * d);
+        if (alpha(u, v) < 200) continue;
+        for (let c = 0; c < 3; c++) sum[c] += from[(v * w + u) * 4 + c];
+        n++;
+      }
+      if (!n) continue;
+      const k2 = share * (1 - luma(k) / INK) ** 0.4;
+      for (let c = 0; c < 3; c++)
+        data[k + c] = Math.round(from[k + c] + ((sum[c] / n) * 0.8 - from[k + c]) * k2);
+    }
+  return f;
+}
+
 /** The finished frames of one sheet of a biome. */
 function framesOf(path, cells, pieces, group, biome) {
   const png = withoutSpecks(PNG.sync.read(readFileSync(path)));
@@ -178,8 +224,10 @@ export function run(
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
     { sheets } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const items = sheets.flatMap(({ file, cells, pieces }) =>
-    framesOf(join(dir, file), cells, pieces, group, biome).map(snug),
+  const items = sheets.flatMap(({ file, cells, pieces, ease }) =>
+    framesOf(join(dir, file), cells, pieces, group, biome).map((f) =>
+      snug(ease ? eased(f, ease) : f),
+    ),
   );
   const { sheet, frames } = packFrames(items, 2048);
   for (const { key, png } of items) {
