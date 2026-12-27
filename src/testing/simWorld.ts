@@ -211,6 +211,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
     builder.refreshBridgeCapacity(x, y);
     refreshRails();
   };
+  builder.onRoadChanged = () => refreshRails();
   builder.onStationChanged = (s: Station, removed: boolean) => {
     refreshRails();
     towns.refresh();

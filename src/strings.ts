@@ -1167,12 +1167,13 @@ const EN = {
       switch3_trunk:
         'Seven by four tiles: a Trunk Line splits three ways, a branch to each side of the straight. R rotates.',
       straight_maglev:
-        'Maglev Guideway straight, for maglev sets only. It needs no wire. Over a railway it rises on ramps of six straight tiles; no road can cross it. Drag to lay a stretch of guideway.',
+        'Maglev Guideway straight, for maglev sets only. It needs no wire. It goes over railways, roads and other guideways by itself, and stands in water without a bridge. Drag to lay a stretch of guideway.',
       curve_maglev:
         'Five by five tiles of level ground, radius four and a half: a curve the maglev takes at speed. The inner tiles are blocked. R rotates.',
       switch_maglev:
         'Maglev switch, five by five tiles: the guideway splits into two. R rotates through both handings.',
-      crossing_maglev_maglev: 'Two guideways cross without connecting.',
+      crossing_maglev_maglev:
+        'One guideway rises over another: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which one is above.',
       crossing_maglev_narrow:
         'Maglev Guideway rises over a Narrow Gauge line: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which line runs which way.',
       crossing_maglev_branch:
@@ -1196,6 +1197,8 @@ const EN = {
         'The tube passes over a Trunk Line on its pylons. Neither waits for the other. R swaps which line runs which way.',
       crossing_hyperloop_maglev:
         'The tube passes over a Maglev Guideway on its pylons. Neither waits for the other. R swaps which line runs which way.',
+      crossing_hyperloop_hyperloop:
+        'One tube rises over another: it needs five straight tiles on each side, or its end. Neither pod waits. R swaps which one is above.',
       crossing_branch_trunk:
         'A Branch Line crosses a Trunk Line without connecting. R swaps which line runs which way.',
       crossing_main_trunk:

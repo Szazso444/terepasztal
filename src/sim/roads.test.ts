@@ -1084,7 +1084,9 @@ function deckBroken(w: DeckSite): string {
       const rail = !!track.get(x, y);
       const road = roads.has(x, y);
       const ground = map.terrain[y * SIDE + x];
-      if (deck && rail && road) return `a platform at ${at} carries rail and a road`;
+      // the guideway and the tube pass over a road's bridge; rails never share one with it
+      const overhead = ['maglev', 'hyperloop'].includes(track.get(x, y)?.cls ?? '');
+      if (deck && rail && road && !overhead) return `a platform at ${at} carries rail and a road`;
       if (road && NO_ROAD_GROUND.includes(ground) && !(deck && !rail))
         return `a road at ${at} on ${TERRAIN_NAMES[ground]} with no bare platform under it`;
       if (road && builder.buildingAt(x, y) && !deck) return `a road at ${at} on a works`;

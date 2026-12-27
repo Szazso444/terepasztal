@@ -911,12 +911,13 @@ export const HU: Strings = {
       switch3_trunk:
         '7×4 csempe: a törzsvonal három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       straight_maglev:
-        'Egyenes maglev pálya, csak mágnesvasúti szerelvényeknek. Vezeték nem kell hozzá. A vasút fölött hat-hat egyenes csempés rámpán emelkedik át; út nem keresztezheti. Húzd egy szakasz lefektetéséhez.',
+        'Egyenes maglev pálya, csak mágnesvasúti szerelvényeknek. Vezeték nem kell hozzá. Vasúton, úton és másik maglev pályán magától átmegy fölötte, vízben pedig híd nélkül áll. Húzd egy szakasz lefektetéséhez.',
       curve_maglev:
         'Ötször öt csempe sík talaj, négy és fél sugár: ív, amelyet a mágnesvonat lendületből vesz be. A belső csempék foglaltak. R forgatja.',
       switch_maglev:
         'Maglev váltó, ötször öt csempe: a pályatest kétfelé ágazik. R forgatja mindkét irányba.',
-      crossing_maglev_maglev: 'Két maglev pálya kereszteződik, átjárás nélkül.',
+      crossing_maglev_maglev:
+        'Az egyik maglev pálya átemelkedik a másik fölött: mindkét oldalon hat egyenes csempe kell hozzá, vagy a pálya vége. Egyik vonat sem vár. Az R cseréli meg, melyik van fölül.',
       crossing_maglev_narrow:
         'A maglev pálya átemelkedik egy keskeny nyomtávú vonal fölött: mindkét oldalon hat egyenes csempe kell hozzá, vagy a pálya vége. Egyik vonat sem vár. Az R cseréli meg, melyik vonal merre fut.',
       crossing_maglev_branch:
@@ -940,6 +941,8 @@ export const HU: Strings = {
       crossing_hyperloop_maglev:
         'A cső a pillérein átível egy maglev pálya fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
       crossing_trunk_trunk: 'Két törzsvonal keresztezi egymást, csatlakozás nélkül.',
+      crossing_hyperloop_hyperloop:
+        'Az egyik cső átemelkedik a másik fölött: mindkét oldalon öt egyenes csempe kell hozzá, vagy a cső vége. Egyik kapszula sem vár. Az R cseréli meg, melyik van fölül.',
       crossing_branch_trunk:
         'Mellékvonal keresztez egy törzsvonalat, csatlakozás nélkül. R megcseréli, melyik vonal merre fut.',
       crossing_main_trunk:

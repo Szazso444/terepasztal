@@ -56,10 +56,11 @@ function tube(w: SimWorld, x0 = 4, x1 = 48) {
 }
 
 describe('the tube pieces', () => {
-  it('is a straight and a crossing over each other line, never another tube', () => {
+  it('is a straight and a crossing over every line, another tube among them', () => {
     const mine = TRACK_ITEMS.filter((i) => i.cls === 'hyperloop');
-    expect(mine.map((i) => i.kind)).toEqual(['straight', ...BELOW.map(() => 'crossing')]);
-    expect(mine.slice(1).map((i) => i.cls2)).toEqual(BELOW);
+    const all = [...BELOW, 'hyperloop'];
+    expect(mine.map((i) => i.kind)).toEqual(['straight', ...all.map(() => 'crossing')]);
+    expect(mine.slice(1).map((i) => i.cls2)).toEqual(all);
     expect(TRACK_ITEMS.some((i) => i.cls2 === 'hyperloop' && i.cls !== 'hyperloop')).toBe(false);
   });
 
@@ -114,7 +115,7 @@ describe('the tube pieces', () => {
     for (let x = 6; x <= 16; x++) expect(w.track.get(x, ROW)?.cls, `tile ${x}`).toBe('hyperloop');
   });
 
-  it('refuses curves, buildings, stations, houses and another tube', () => {
+  it('refuses curves, buildings, stations and houses, and crosses another tube', () => {
     const w = world();
     expect(w.builder.checkTrack(10, 10, { kind: 'curve', cls: 'hyperloop' }, 0).ok).toBe(false);
     expect(w.builder.checkTrack(10, 10, { kind: 'switch', cls: 'hyperloop' }, 0).ok).toBe(false);
@@ -134,8 +135,12 @@ describe('the tube pieces', () => {
     for (let y = ROW + 1; y < ROW + 4; y++) expect(w.builder.placeTrack(40, y, TUBE, 0)).toBe(true);
     const plan = planRun(w.builder, lineTiles({ x: 40, y: ROW + 3 }, { x: 40, y: ROW - 3 }), TUBE);
     const across = plan.steps.find((s) => s.y === ROW)!;
-    expect(across.ok).toBe(false);
-    expect(across.reason).toBe(STR.build.tubeAcross);
+    // a drag goes over it, with the crossing piece
+    expect([across.ok, across.item.kind, across.item.cls2]).toEqual([
+      true,
+      'crossing',
+      'hyperloop',
+    ]);
   });
 
   it('runs on through a Tube Terminal, which takes nothing but the tube', () => {
