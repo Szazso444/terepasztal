@@ -3427,12 +3427,24 @@ export class WorldRenderer {
           y = Math.floor(k / this.map.w),
           p = tileToWorld(x, y),
           frame = tiles.find((t) => t.x === x && t.y === y)?.frame ?? this.trackFrames.get(k) ?? '';
-        // the lower of two that are up first
-        for (const one of [bed.cross, bed]) {
-          if (!one?.raised) continue;
+        // the lower of two that are up first, a tube last
+        const isTube = (b: RailBed) =>
+            // a tube is never on the ground, whatever else on its tile is up
+            b.raised === 'hyperloop' ||
+            tubeDir(frame) === (b.axis === 'x' ? 1 : 0) ||
+            TUBE_OVER_TUBE.test(frame),
+          both = [...(bed.cross ? [bed.cross] : []), bed];
+        if (bed.cross && isTube(bed.cross) && !isTube(bed)) both.reverse();
+        for (const one of both) {
           const dir = one.axis === 'x' ? 1 : 0,
-            tube = one.raised === 'hyperloop',
-            site = tube ? this.tubeSite(x, y, frame, dir, bed) : null,
+            tube = isTube(one),
+            now = bedAlong(this.railBeds.get(k), one.axis),
+            centre = dir ? x : y;
+          if (!one.raised && !tube) continue;
+          // what stands there already as it will is to be seen
+          if (one.raised && now?.raised === one.raised)
+            if (Math.abs(railLevel(now, centre) - railLevel(one, centre)) < 0.01) continue;
+          const site = tube ? this.tubeSite(x, y, frame, dir, bed) : null,
             made = site
               ? tubeSprites(site, onPylon(x, y, site), p)
               : [beamSprite(this.beamSite(x, y, bed, one), p)];
