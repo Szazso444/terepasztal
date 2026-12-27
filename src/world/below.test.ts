@@ -3,6 +3,7 @@ import { Dir, DIRS, opposite } from '../engine/iso';
 import { layStraightBore } from '../testing/bores';
 import { BELOW } from './below';
 import { findPath, walkBack } from './pathfinding';
+import { railProfile } from './railProfile';
 import { TrackGraph } from './track';
 
 /** A tube along row 5: surface line, a bore from x 3 to 17, surface line. */
@@ -70,5 +71,17 @@ describe('the level below', () => {
     expect(g.tuples().map((t) => t[0])).toEqual([1, 2, 18, 19]);
     g.liftBore(bore);
     expect([...g.pieces.keys()]).toHaveLength(4);
+  });
+});
+
+describe('the line profile', () => {
+  it('gives the line below no bed, and asks no ground of it', () => {
+    const { g } = world();
+    const asked: number[] = [];
+    const map = { w: 24, h: 12, terrain: new Uint8Array(24 * 12) };
+    const beds = railProfile(map, g, (_x, y) => (asked.push(y), false));
+    expect([...beds.keys()].every((k) => k < 24 * 12)).toBe(true);
+    expect(asked.every((y) => y < 12)).toBe(true);
+    expect(beds.has(g.key(8, 5))).toBe(true);
   });
 });

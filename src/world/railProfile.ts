@@ -177,22 +177,31 @@ export function railProfile(
       return p && !p.unit ? climbAxes(p.links) : [];
     };
   for (const [k, p] of track.pieces) {
+    // the line below has no height of its own, and no bed
+    if (p.bore === 'under') continue;
     const x = k % map.w,
       y = Math.floor(k / map.w);
     for (const axis of p.unit ? [] : climbAxes(p.links)) {
       const dx = axis === 'x' ? 1 : 0,
-        dy = 1 - dx;
+        dy = 1 - dx,
+        [back, on] = axis === 'x' ? [Dir.W, Dir.E] : [Dir.N, Dir.S],
+        // a mouth ends a line: what stands on the surface past it is not joined to the ramp
+        cut = (tx: number, ty: number) =>
+          track.get(tx - dx, ty - dy)?.down === on || track.get(tx, ty)?.down === back;
       // Start of a line: the tile behind carries no rail along the same axis.
-      if (axesAt(x - dx, y - dy).includes(axis)) continue;
+      if (axesAt(x - dx, y - dy).includes(axis) && !cut(x, y)) continue;
       const tiles: [number, number][] = [];
-      for (let tx = x, ty = y; axesAt(tx, ty).includes(axis); tx += dx, ty += dy)
+      for (let tx = x, ty = y; axesAt(tx, ty).includes(axis); tx += dx, ty += dy) {
+        if (tiles.length && cut(tx, ty)) break;
         tiles.push([tx, ty]);
+      }
       lineProfile(map, track, tiles, axis, bridgeAt, drilled, deckAt, over, beds);
     }
   }
   // Curves and switches sit at their bed on a tile the Drill made, and at the deck on bridge
   // platforms (supportedDeck).
   for (const [k, p] of track.pieces) {
+    if (p.bore === 'under') continue;
     const x = k % map.w,
       y = Math.floor(k / map.w);
     if (beds.has(k)) continue;
@@ -251,7 +260,9 @@ function lineProfile(
     // A curve or switch on a stored deck at an end of the line: the rail ramps up to it too.
     [back, on] = axis === 'x' ? [Dir.W, Dir.E] : [Dir.N, Dir.S],
     beyond = ([x, y]: [number, number], d: Dir) =>
-      track.connected(x, y, d) ? deckAt(x + DIR_DX[d], y + DIR_DY[d]) : undefined,
+      track.get(x, y)?.down !== d && track.connected(x, y, d)
+        ? deckAt(x + DIR_DX[d], y + DIR_DY[d])
+        : undefined,
     { spans, levels } = lineSpans(terrain, bridge, start, pinned, under, decks, [
       beyond(tiles[0], back),
       beyond(tiles[tiles.length - 1], on),
