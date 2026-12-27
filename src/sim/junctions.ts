@@ -1,5 +1,5 @@
 import { isSwitch, type TrackGraph } from '../world/track';
-import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
+import { DIRS } from '../engine/iso';
 import type { Train } from './trains';
 import type { NoticeKind } from './notices';
 
@@ -185,7 +185,8 @@ export class Junctions {
         const cy = Math.floor(cur / this.track.w);
         for (const dir of DIRS) {
           if (!this.track.connected(cx, cy, dir)) continue;
-          const nk = this.key(cx + DIR_DX[dir], cy + DIR_DY[dir]);
+          const to = this.track.next(cx, cy, dir);
+          const nk = this.key(to.x, to.y);
           if (dist.has(nk)) continue;
           dist.set(nk, d + 1);
           const s = seedIndex.get(nk);

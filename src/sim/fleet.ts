@@ -616,8 +616,7 @@ export class Fleet {
         tiles++;
         // a consist shorter than half a tile still needs the gate's onward tile checked
         if (run >= need + 0.5 && tiles >= 2) break;
-        const nx = cx + DIR_DX[out2];
-        const ny = cy + DIR_DY[out2];
+        const { x: nx, y: ny } = this.track.next(cx, cy, out2);
         if (!this.track.connected(cx, cy, out2)) break;
         const np = this.track.get(nx, ny)!;
         if (!t.access.classes.has(pieceClassFor(np, (out2 + 2) % 4))) break;
@@ -2195,8 +2194,7 @@ export class Fleet {
       let dir = openA ? a : b;
       let switched = false;
       for (let i = 0; i < w * this.map.h && track.connected(x, y, dir); i++) {
-        x += DIR_DX[dir];
-        y += DIR_DY[dir];
+        ({ x, y } = track.next(x, y, dir));
         const next = track.get(x, y);
         if (!plain(next)) {
           switched = true;

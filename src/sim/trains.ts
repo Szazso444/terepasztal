@@ -1028,8 +1028,7 @@ export class Train {
     for (let i = Math.round(L * (spec?.plan === 'tender' ? 0.8 : 0.5)); i > 0; i--) {
       const last = out[out.length - 1];
       if (!track.connected(last.x, last.y, last.out)) break;
-      const x = last.x + DIR_DX[last.out];
-      const y = last.y + DIR_DY[last.out];
+      const { x, y } = track.next(last.x, last.y, last.out);
       const entry = opposite(last.out);
       if (!this.canUse(track.get(x, y)!, entry)) break;
       const exits = track.exits(x, y, entry);
@@ -1632,8 +1631,7 @@ export class Train {
     let { x, y } = rear;
     let dir = rear.out;
     for (let i = 0; i < max && track.connected(x, y, dir); i++) {
-      x += DIR_DX[dir];
-      y += DIR_DY[dir];
+      ({ x, y } = track.next(x, y, dir));
       const piece = track.get(x, y);
       if (!piece || piece.links.length !== 1 || (piece.unit && piece.kind !== 'curve')) break;
       out.push(y * track.w + x);
@@ -2741,13 +2739,14 @@ export class Train {
       seen.add(stateKey(at));
       const onSound = stateOf(track.get(at.x, at.y)!) !== 'unusable';
       const ways = track.exits(at.x, at.y, at.in).filter((out) => {
-        const next = track.get(at.x + DIR_DX[out], at.y + DIR_DY[out]);
+        const to = track.next(at.x, at.y, out),
+          next = track.get(to.x, to.y);
         return (
           !!next &&
           track.connected(at.x, at.y, out) &&
           this.fits(next, opposite(out)) &&
           !(onSound && stateOf(next) === 'unusable') &&
-          !ctx.occupied(at.x + DIR_DX[out], at.y + DIR_DY[out], this.id)
+          !ctx.occupied(to.x, to.y, this.id)
         );
       });
       const want = planned.get(stateKey(at)) ?? opposite(at.in);
@@ -2760,7 +2759,7 @@ export class Train {
         if (sound - len / 2 >= this.length + 0.5) break;
       }
       if (!ways.length) break;
-      at = { x: at.x + DIR_DX[out], y: at.y + DIR_DY[out], in: opposite(out) };
+      at = { ...track.next(at.x, at.y, out), in: opposite(out) };
     }
     if (sound === null || path.length < 2) return false;
     this.serviceStop = null;
@@ -3013,7 +3012,7 @@ export class Train {
     for (const { x, y } of tiles)
       for (const d of DIRS) {
         if (!ctx.track.connected(x, y, d)) continue;
-        const at = { x: x + DIR_DX[d], y: y + DIR_DY[d] };
+        const at = ctx.track.next(x, y, d);
         const piece = ctx.track.get(at.x, at.y);
         if (!piece || seen.has(piece.wear)) continue;
         seen.add(piece.wear);

@@ -1,6 +1,6 @@
 import { ringsFrom } from './passingPlace';
 import type { TrackGraph, TrackPiece } from '../world/track';
-import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
+import { DIRS } from '../engine/iso';
 import type { Builder } from './build';
 import { aheadRun, type AheadTile, type PathTiles, type Train } from './trains';
 import type { JunctionStats } from './junctions';
@@ -310,8 +310,7 @@ export class Traffic {
         const cy = Math.floor(cur / this.track.w);
         for (const d of DIRS) {
           if (!this.track.connected(cx, cy, d)) continue;
-          const nx = cx + DIR_DX[d];
-          const ny = cy + DIR_DY[d];
+          const { x: nx, y: ny } = this.track.next(cx, cy, d);
           const nk = this.key(nx, ny);
           if (this.sections.has(nk) || isNode(nx, ny)) continue;
           this.sections.set(nk, id);
@@ -348,7 +347,7 @@ export class Traffic {
         if (platform.has(list[i]) && !gates.has(list[i])) stop = true;
         for (const d of DIRS) {
           if (!this.track.connected(x, y, d)) continue;
-          const next = { x: x + DIR_DX[d], y: y + DIR_DY[d] };
+          const next = this.track.next(x, y, d);
           const nk = this.key(next.x, next.y);
           if (this.isJunction(next)) junction = true;
           else if (!seen.has(nk)) {
