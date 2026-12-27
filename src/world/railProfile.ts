@@ -306,7 +306,7 @@ function lineProfile(
     track,
     tiles,
     axis,
-    bridgeAt,
+    (x, y) => bridgeAt(x, y) && !over.passes.has(humpKey(y * map.w + x, axis === 'x')),
     drilled,
     deckAt,
   );
@@ -334,9 +334,11 @@ function lineProfile(
     }
     if (!other) beds.set(k, bed);
     // the raised line leads, the tube before the guideway; what runs under keeps to its own bed
+    // and a platform under it keeps the ground's shape for the tile
     else if (bed.raised && (!other.raised || bed.raised === 'hyperloop'))
-      beds.set(k, { ...bed, cross: other });
-    else if (other.raised) beds.set(k, { ...other, cross: bed });
+      beds.set(k, { ...bed, bridge: bed.bridge || other.bridge, cross: other });
+    else if (other.raised)
+      beds.set(k, { ...other, bridge: other.bridge || bed.bridge, cross: bed });
     // The climbing line leads (its piece bends); the other rides along as the crossing.
     else if (other.flat && !bed.flat) beds.set(k, { ...bed, cross: other });
     else beds.set(k, { ...other, cross: bed, flat: other.flat && bed.flat });

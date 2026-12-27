@@ -31,12 +31,18 @@ export interface Overpasses {
    * tiles their ramps need; 0 where what runs below stands too high for any rise
    */
   short: ReadonlyMap<number, number>;
+  /**
+   * by `humpKey`, the tiles a line passes over another on: no platform there carries it, so its own
+   * bed takes no notice of one
+   */
+  passes: ReadonlySet<number>;
 }
 export const NO_OVERPASSES: Overpasses = {
   decks: new Map(),
   humps: new Map(),
   raised: new Set(),
   short: new Map(),
+  passes: new Set(),
 };
 /** The key of tile `k` for the line that runs along x, or along y. */
 export const humpKey = (k: number, alongX: boolean) => k * 2 + (alongX ? 0 : 1);
@@ -115,7 +121,11 @@ export function planOverpasses(
   }
   if (!candidates.length) return NO_OVERPASSES;
 
-  const levels = new Map<number, number>(),
+  const own = new Set(candidates.map((c) => humpKey(c.k, alongX(c.dir)))),
+    /** a platform under the line along x or y on (bx, by) that carries it */
+    carries = (x: boolean) => (bx: number, by: number) =>
+      !!ground.bridge?.(bx, by) && !own.has(humpKey(by * map.w + bx, x)),
+    levels = new Map<number, number>(),
     /** the bed of the line along x or y through tile `k`, its hump apart */
     base = (k: number, x: boolean) => {
       const key = humpKey(k, x);
@@ -129,7 +139,7 @@ export function planOverpasses(
             k % map.w,
             Math.floor(k / map.w),
             x ? 'x' : 'y',
-            ground.bridge,
+            carries(x),
             ground.drilled,
             ground.deck,
           )),
@@ -150,7 +160,16 @@ export function planOverpasses(
         below =
           c.lower === 'road'
             ? ground.bridge?.(c.x, c.y)
-              ? base(c.k, x)
+              ? baseLevel(
+                  map,
+                  track,
+                  c.x,
+                  c.y,
+                  x ? 'x' : 'y',
+                  ground.bridge,
+                  ground.drilled,
+                  ground.deck,
+                )
               : levelAt(map, c.x, c.y)
             : base(c.k, !x) + humpRise(humps.get(humpKey(c.k, !x)), x ? c.y : c.x),
         rise = riseOver(c.line, base(c.k, x), c.lower, below);
@@ -171,7 +190,10 @@ export function planOverpasses(
     decks = built.decks;
     candidates = built.kept;
   }
-  return { decks, humps, raised, short };
+  const passes = new Set(
+    candidates.filter((c) => decks.has(c.k)).map((c) => humpKey(c.k, alongX(c.dir))),
+  );
+  return { decks, humps, raised, short, passes };
 
   /** Is the line `c` runs on reached on tile `k`, heading `d`? */
   function onward(p: TrackPiece | undefined, d: Dir, line: UpperLine): boolean {
