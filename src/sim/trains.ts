@@ -594,6 +594,8 @@ export interface TickCtx {
   now: number;
   /** weather / season speed multiplier */
   speedFactor: number;
+  /** the same for a train below the ground, which no weather reaches; missing: 1 */
+  belowSpeedFactor?: number;
   /** biome under a tile: speed and water-use multipliers; a dug tile has no speed of its biome */
   biomeAt: (x: number, y: number) => { speedMul: number; waterUseMul: number };
   /** factor on the head's speed from the tile it stands on (situations' `lineSlow`); 1 when absent */
@@ -3236,6 +3238,7 @@ export class Train {
     return {
       pos: p ?? undefined,
       trainId: this.id,
+      below: this.headBelow,
       variant: tractionOf(this.locoDef.type, this.locoDef.gauge === 'maglev' || this.pod),
       mode,
       // a departure toot comes after anything the train says as it leaves a stop
@@ -3521,7 +3524,7 @@ export class Train {
       this.loadFactor *
       bridgeFactor *
       this.factorAt(this.pathPos + 0.3) *
-      ctx.speedFactor *
+      (headT && isBelow(headT.y) ? (ctx.belowSpeedFactor ?? 1) : ctx.speedFactor) *
       bio.speedMul *
       (headT && ctx.tileMul && !isBelow(headT.y) ? ctx.tileMul(headT.x, headT.y) : 1) *
       gradeSpeed(this.headSeg && ctx.gradeAt ? ctx.gradeAt(this.headSeg) : 1) *

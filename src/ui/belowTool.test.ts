@@ -105,6 +105,18 @@ describe('the Below switch', () => {
     expect(h.b.below).toBe(false);
   });
 
+  it('is not offered in the level editor, whose file holds no stretch below', () => {
+    const h = harness();
+    h.b.editor = {} as never;
+    h.b.setTool({ kind: 'track', item: TUBE });
+    h.frame({ x: 5, y: 5 }, { key: 'KeyB' });
+    expect(h.b.offersBelow).toBe(false);
+    expect(h.b.below).toBe(false);
+    h.b.setTool({ kind: 'remove' });
+    h.b.setBelow(true);
+    expect(h.b.below).toBe(false);
+  });
+
   it('shows the planned stretch while dragged and builds it on release', () => {
     const h = harness();
     h.b.setTool({ kind: 'track', item: TUBE });

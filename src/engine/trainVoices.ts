@@ -7,6 +7,7 @@ import {
   renderClack,
   speedShare,
   spatialize,
+  underground,
   TRAIN_VOICE_CAP,
   type ListenerView,
   type Traction,
@@ -18,6 +19,8 @@ export interface VoiceTrain {
   speed: number;
   state: string;
   headPos: { x: number; y: number } | null;
+  /** its head is under the ground: its voice is muffled */
+  headBelow?: boolean;
   locoDef: { type: 'steam' | 'diesel' | 'electric'; gauge?: string };
 }
 
@@ -303,8 +306,9 @@ export class TrainVoices {
         const p = t.headPos;
         if (!p) continue;
         const sc = view.project(p.x, p.y);
-        const sp = spatialize(sc.x, sc.y, view);
-        if (!sp.audible) continue;
+        const heard = spatialize(sc.x, sc.y, view);
+        if (!heard.audible) continue;
+        const sp = t.headBelow ? underground(heard) : heard;
         let c = this.cands[n];
         if (!c) {
           c = { id: 0, d: 0, t, sp, idle };

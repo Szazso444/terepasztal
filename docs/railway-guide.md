@@ -194,6 +194,9 @@ stretch, by one of its ramps, or by any tile of it while Below is on, and gives 
 track gives back. A stretch stays while a train is in it, and undo takes a stretch as one step.
 Stations and terminals stand on the surface only.
 
+The weather does not reach a train below: rain, fog and snow do not slow it, and its sound comes
+muffled from under the ground. The level editor does not offer Below.
+
 ## Bridges
 
 From **Track**, build Wooden Bridge or Stone Bridge platforms on water. Then lay ordinary

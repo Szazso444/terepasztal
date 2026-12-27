@@ -140,6 +140,25 @@ describe('a pod through a stretch below', () => {
     expect(above).toBeGreaterThan(0);
   }, 30_000);
 
+  it('takes no notice of the weather while it is below', () => {
+    const speeds = { above: new Set<number>(), below: new Set<number>() };
+    const w = world();
+    // the surface at half speed, the level below as on a clear day
+    for (let n = 0; n < 4000 && !(w.pod.atStation === w.east && n > 100); n++) {
+      const was = w.pod.headBelow;
+      w.fleet.tick(GDT, (w.clock.time += GDT), 0.5, undefined, 1);
+      // the tick that takes it through a mouth is judged on neither side
+      if (w.pod.state === 'moving' && w.pod.freeSpeed && was === w.pod.headBelow)
+        speeds[w.pod.headBelow ? 'below' : 'above'].add(
+          Math.round((w.pod.freeSpeed / w.pod.maxSpeed) * 100) / 100,
+        );
+    }
+    expect([...speeds.above]).toContain(0.5);
+    expect(Math.max(...speeds.above)).toBe(0.5);
+    expect([...speeds.below]).toContain(1);
+    expect(Math.min(...speeds.below)).toBe(1);
+  }, 30_000);
+
   it('gets current below from a terminal on the line', () => {
     const w = world();
     const on = (x: number) => x < 10;
