@@ -79,4 +79,30 @@ describe('a slip face', () => {
         expect(luma(ground) - least).toBeGreaterThan(18);
       }
     });
+
+  it('tells every step by its tone, a ramp and the rear of a hill too', () => {
+    const { map, relief } = desert(FORMS.plateau),
+      ground = [226, 186, 126],
+      luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+    let least = 999;
+    for (const seed of [5, 71, 9]) {
+      map.seed = seed;
+      for (const at of [12, 27])
+        for (const axis of [0, 1])
+          for (let along = 14; along < 26; along += 0.5) {
+            let low = 999,
+              high = 0;
+            for (let d = at - 1.4; d < at + 1.4; d += 0.02) {
+              const [x, y] = axis ? [along, d] : [d, along],
+                slip = slipOf(relief, 40, 40, x, y),
+                color = ground.slice();
+              if (slip) lightSlip(color, slip, 1, x, y, 0.02, 0, 0);
+              low = Math.min(low, luma(color));
+              high = Math.max(high, luma(color));
+            }
+            least = Math.min(least, high - low);
+          }
+    }
+    expect(least).toBeGreaterThan(9);
+  });
 });

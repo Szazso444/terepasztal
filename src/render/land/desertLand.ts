@@ -4,6 +4,7 @@
  * position, asked by the ground (desert.ts), by what stands on it (places/desert.ts) and by the
  * sand that blows (dunePlumes.ts).
  */
+import { hash2 } from '../../engine/rng';
 import { surfaceNoise } from '../terrainMaterials';
 import { alongWind, duneAt, GREAT, newPoint } from './dunes';
 
@@ -72,6 +73,32 @@ export function desertAt(wx: number, wy: number, way: number, out: DesertSpot): 
     (oasis - 2.4) * 1.2,
   );
   return out;
+}
+/** Tiles from one gravel fan to the next, at the most one to a square of the land. */
+const FAN = 10;
+/** How far inside a fan of gravel world point (wx, wy) lies, below 0 outside: narrow at its head and wide where it ends. */
+export function fanAt(wx: number, wy: number) {
+  const i = Math.floor(wx / FAN),
+    j = Math.floor(wy / FAN),
+    roll = (n: number) => hash2(i * 5 + n, j * 5 - n, 4161);
+  if (roll(1) > 0.65) return -9;
+  const turn = 0.2 + roll(2) * 1.2,
+    dx = wx - (i + 0.3 + 0.2 * roll(3)) * FAN,
+    dy = wy - (j + 0.3 + 0.2 * roll(4)) * FAN,
+    down = (dx * Math.cos(turn) + dy * Math.sin(turn)) / 3.6,
+    side = Math.abs(dy * Math.cos(turn) - dx * Math.sin(turn));
+  if (down <= 0 || down >= 1) return -9;
+  return Math.min((0.25 + 1.1 * down - side) * 1.6, (1 - down) * 3, down * 6);
+}
+/** Tiles from the middle of the nearest shallow wash, where the last rain ran and dry shrubs stand in line; far off: 9. */
+export function rillAt(wx: number, wy: number) {
+  const at = (x: number, y: number) => surfaceNoise(x / 8 - 6.4, y / 8 + 2.7, 4163) - 0.5,
+    here = at(wx, wy);
+  if (Math.abs(here) > 0.07 || surfaceNoise(wx / 6 + 3.9, wy / 6, 4165) < 0.47) return 9;
+  return (
+    Math.abs(here) /
+    Math.max(0.03, Math.hypot(at(wx + 0.3, wy) - here, at(wx, wy + 0.3) - here) / 0.3)
+  );
 }
 export const newSpot = (): DesertSpot => ({
   dunes: 0,

@@ -107,7 +107,7 @@ function knot(x: number, y: number) {
     keptX[k] = x;
     keptY[k] = y;
     kept[k * 3] = swing(wx, wy);
-    kept[k * 3 + 2] = unit((surfaceNoise(wx / 2.3 + 1.9, wy / 2.3 - 8.3, 5429) - 0.63) / 0.12);
+    kept[k * 3 + 2] = unit((surfaceNoise(wx / 2.3 + 1.9, wy / 2.3 - 8.3, 5429) - 0.6) / 0.12);
     kept[k * 3 + 1] =
       NARROW +
       (BROAD - NARROW) * unit((surfaceNoise(wx * 0.6 + 9, wy * 0.6 - 4, 5427) - 0.3) / 0.4);
@@ -564,7 +564,7 @@ function lightSide(
   f.away = s.mound ? 1 : 0.3 + 0.7 * unit(0.5 - toSun * 0.62);
   // of a face behind a hill only the ground beyond it is seen, in a little shade
   const behind = unit((nx + ny - 0.35) / 0.5);
-  f.share = share * (s.mound ? s.horn : 1) * (1 - behind) * (1 - 0.5 * s.ramp);
+  f.share = share * (s.mound ? s.horn : 1) * (1 - behind) * (1 - 0.42 * s.ramp);
   paintFace(color, f, soft, matter, cold);
   if (behind > 0 && over < 0 && t > -0.4) {
     // the rear of a hill has no edge: it goes over into a soft shade and out of it again
@@ -572,7 +572,7 @@ function lightSide(
       dim =
         share *
         behind *
-        0.34 *
+        0.56 *
         unit(q / 0.55) *
         unit((1.4 - q) / 0.8) *
         (1 - 0.45 * unit(0.5 + toSun));

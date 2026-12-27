@@ -8,7 +8,7 @@ import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
-import { BED, desertAt, newSpot, onSlipFace } from './desertLand';
+import { BED, desertAt, newSpot, onSlipFace, rillAt } from './desertLand';
 import { oasesIn, toOasis } from './oases';
 import { POOL_SIZE } from './shade';
 
@@ -182,7 +182,12 @@ export function strewnOn(
   }
   // they come in belts some tiles long, and between them the sand lies empty
   const stony = unit(d.stony * 0.8 + 0.25),
-    belt = Math.max(banks, unit((surfaceNoise(wx / 5.2 - 3, wy / 5.2 + 6, 4619) - 0.56) / 0.1));
+    rill = empty > 0.6 && rillAt(wx, wy) < 0.6 ? 0.9 : 0,
+    belt = Math.max(
+      banks,
+      rill,
+      unit((surfaceNoise(wx / 5.2 - 3, wy / 5.2 + 6, 4619) - 0.56) / 0.1),
+    );
   if (roll(1) < (below ? 0.32 : 0.42 * stony * unit((thick(4611) - 0.3) * 1.6)) * empty)
     group(40, below ? FALLEN : STONES, 'dark_stones', below ? 0.66 : 0.82);
   if (roll(2) < (below ? 0.2 : 0.015 + 0.75 * belt) * empty)

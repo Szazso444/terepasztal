@@ -6,7 +6,7 @@ import type { Season } from '../../sim/weather';
 import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
 import { sampleSurface, surfaceNoise } from '../terrainMaterials';
-import { bendAt, BED, desertAt, newSpot } from './desertLand';
+import { bendAt, BED, desertAt, fanAt, newSpot, rillAt } from './desertLand';
 import { alongWind, duneAt, GREAT, leeWide, LOW, newPoint } from './dunes';
 import { face, lightCrest, paintFace } from './slipface';
 import type { Forms, LandBook, Spot } from './ground';
@@ -227,12 +227,13 @@ const DUNES = 0,
   TONE = 8,
   SWELL = 9,
   LOWS = 10,
-  TRAIL = 11;
+  TRAIL = 11,
+  RILL = 12;
 
 function forms(season: Season): Forms {
   const sand = sandOf(season);
   return {
-    planes: 12,
+    planes: 13,
     under: 3,
     survey(s, out) {
       const d = at(s),
@@ -245,7 +246,7 @@ function forms(season: Season): Forms {
         Math.max(unit(1.2 - s.water * 6), unit(Math.abs(d.wadi) - 4.5));
       // on the wide sand between them low ones stand together here and there
       out[LOWS] =
-        step((surfaceNoise(s.wx / 4.4 + 2.2, s.wy / 4.4 - 6.1, 4151) - 0.45) / 0.1) *
+        step((surfaceNoise(s.wx / 4.4 + 2.2, s.wy / 4.4 - 6.1, 4151) - 0.4) / 0.1) *
         step((s.room - 0.42) / 0.12) *
         step((0.3 - out[DUNES]) / 0.3) *
         unit(1.2 - d.stony * 0.6) *
@@ -254,6 +255,8 @@ function forms(season: Season): Forms {
         free;
       // a trail across the country, and how far it is from it (tiles)
       out[TRAIL] = trailAt(s.wx, s.wy) + (free < 0.6 || d.oasis < 1.5 ? 9 : 0);
+      // a shallow wash runs out where the dunes stand
+      out[RILL] = rillAt(s.wx, s.wy) + (free < 0.6 || d.oasis < 2 ? 9 : 0) + out[DUNES] * 3;
       out[BEND] = bendAt(s.wx, s.wy);
       // it runs out in the green land and before a level
       out[WADI] = d.wadi;
@@ -277,7 +280,7 @@ function forms(season: Season): Forms {
             1.3) *
         unit(free * 1.6);
       out[TONE] = s.mid * 0.75 + s.small * 0.35 + (s.big > 0 ? 0.1 : -0.05);
-      out[SWAY] = (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 4145) - 0.5) * 0.9 + s.high * 0.35;
+      out[SWAY] = (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 4145) - 0.5) * 0.9 + s.high * 0.8;
     },
     paint(v, wx, wy, fray, sheet, color, soft) {
       const [a, b] = alongWind(wx, wy),
@@ -303,6 +306,12 @@ function forms(season: Season): Forms {
         else if (gap < wide * 2.4) toward(color, LIP, k * 0.32);
         else if (small < 0.008) toward(color, CRACK, k * 0.45 * unit(0.5 + fray + v[SWAY]));
       }
+      // a shallow wash: a hollow in soft shade on its near side, silt in its middle
+      if (v[RILL] < 0.6) {
+        const k = unit((0.6 - v[RILL]) / 0.45 + fray * 0.5);
+        toward(color, sand.shade, 0.3 * k * (1 - k) * 4 * (0.7 + fray));
+        toward(color, SILT, 0.42 * k * k);
+      }
       // the wadi: a pale bed of silt in threads, a cut bank on its far side
       const beds = v[BEDS],
         off = Math.abs(v[WADI]) + fray * 0.018,
@@ -318,21 +327,24 @@ function forms(season: Season): Forms {
           if (facing > 0.2) toward(color, CUT, 0.45 * beds * unit(1 - (half - off) / 0.07));
         } else {
           // both edges of the cut are soft by a pixel or two, so that neither is a stair
-          const far = facing > -0.2,
+          const far = step((facing + 0.45) / 0.5),
             inside = unit((off - half) / 0.022) * unit((half + cut - off) / 0.022 + 0.5);
           // on the side to the sun its rim is a low swell of sand, not a line
           const swell = step(
-            1 - Math.abs(off - half - cut - (far ? 0.02 : 0.05)) / (far ? 0.09 : 0.2),
+            1 - Math.abs(off - half - cut - 0.05 + 0.03 * far) / (0.2 - 0.11 * far),
           );
-          toward(color, LIP, (far ? 0.45 : 0.2 + 0.1 * fray) * beds * swell);
-          if (far) toward(color, CUT, 0.75 * inside * beds);
+          toward(color, LIP, (0.2 + 0.1 * fray + 0.25 * far) * beds * swell);
+          // the cut fades in and out with the way the bank looks and never starts at once
+          toward(color, CUT, 0.75 * far * inside * beds);
         }
       }
       // blown sand
       duneAt(GREAT, along, b, v[DUNES], great);
       const lee = great.crest > 0 && great.crest < 9,
         // what a low ridge does to the ground before its crest fades with it
-        tall = step((great.height - 0.15) / 0.5),
+        // and where the field of dunes ends
+        field = step((v[DUNES] - 0.5) / 0.35),
+        tall = step((great.height - 0.15) / 0.5) * field,
         body = Math.max(
           lee ? 0 : great.sand * tall,
           unit(v[DUNES] * 1.6 + fray * 0.7 - 0.1) * 0.85,
@@ -378,7 +390,7 @@ function forms(season: Season): Forms {
         f.tx = 1;
         f.ty = 0;
         f.away = 1;
-        f.share = step((high - 0.15) / 0.45);
+        f.share = step((high - 0.15) / 0.45) * field;
         // a low ridge is round on top
         paintFace(color, f, soft + 0.3 * (1 - f.share) * (1 - f.share), matterAt, sand.frost);
       }
@@ -417,7 +429,13 @@ function forms(season: Season): Forms {
       }
       // the crest itself: a bright edge before the shade
       if (great.crest < 9)
-        lightCrest(color, -great.crest, 0.95 * unit(great.height * 2.2 - 0.75), soft, sand.frost);
+        lightCrest(
+          color,
+          -great.crest,
+          0.95 * unit(great.height * 2.2 - 0.75) * field,
+          soft,
+          sand.frost,
+        );
     },
   };
 }
@@ -479,6 +497,7 @@ export const desert: LandBook = (season) => {
         lies: (s) =>
           Math.max(
             Math.min(at(s).stony, bare(s) * 2 - 0.5) + (1 - s.calm) * 0.6,
+            Math.min(fanAt(s.wx, s.wy), bare(s) * 2 - 0.5, 0.9 - at(s).dunes * 2),
             // and where the grass of the green country gives up
             near(s) * 5 - 0.45 + s.mid * 0.7 * unit(near(s) * 6),
           ) +

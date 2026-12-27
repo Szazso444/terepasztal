@@ -487,9 +487,15 @@ function offRim(map: GameMap, x: number, y: number, p: IslePiece): IslePiece {
     : p;
 }
 
+/** Whether the shade of a tree on tile (x, y) falls on level ground: it would lie across a step like a cloth. */
+const evenBeside = (map: GameMap, x: number, y: number) =>
+  !inside(map, x + 1, y) || levelAt(map, x + 1, y) === levelAt(map, x, y);
+
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
-  return setOn(map, x, y, ctx).map((p) => offRim(map, x, y, twinned(p)));
+  return setOn(map, x, y, ctx)
+    .filter((p) => p.id !== 'land_desert/acacia' || evenBeside(map, x, y))
+    .map((p) => offRim(map, x, y, twinned(p)));
 }
 function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];

@@ -134,5 +134,6 @@
     "arch": 2,
     "columns": 1.5
   },
+  "apart": ["camels", "columns"],
   "bare": ["ledge_mound", "rubble", "slabs"]
 }

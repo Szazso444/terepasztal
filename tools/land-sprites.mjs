@@ -138,18 +138,22 @@ const WHOLE = [0.72, 0.3],
  * `"shade": "whole"` in pieces.json: the shadow of a thing in open country, from its foot to its top. A
  * thin trunk's shade is not lost in it, as it is in the soft one, so the crown's does not lie apart.
  */
-export function wholeShade(f) {
+export function wholeShade(f, apart = false) {
   const { png, ax, ay } = f,
     [across, down] = WHOLE,
-    w = Math.ceil(png.width + ay * across) + 4,
-    h = Math.ceil(png.height - ay + ay * down) + 8,
+    feet = apart ? feetOf(png, ay) : null,
+    // what stands further back throws its shade from further up the picture
+    over = feet ? Math.max(0, ay - feet.reduce((a, b) => (b ? Math.min(a, b) : a), ay)) : 0,
+    w = Math.ceil(png.width + (feet ? png.height : ay) * across) + 4,
+    h = Math.ceil(png.height - ay + ay * down) + 8 + over,
     plane = new Float32Array(w * h);
-  for (let y = 0; y < ay; y++)
+  for (let y = 0; y < (feet ? png.height : ay); y++)
     for (let x = 0; x < png.width; x++) {
       if (png.data[(y * png.width + x) * 4 + 3] < 110) continue;
-      const up = ay - y,
+      const foot = feet ? feet[y * png.width + x] : ay,
+        up = foot - y,
         px = Math.round(x + up * across) + 2,
-        py = Math.round(up * down) + 3;
+        py = Math.round(up * down) + 3 + foot - ay + over;
       for (let v = -1; v <= 1; v++) if (px < w && py + v < h) plane[(py + v) * w + px] = 1;
     }
   const out = new PNG({ width: w, height: h });
@@ -167,7 +171,32 @@ export function wholeShade(f) {
       const a = Math.round(255 * WHOLE_COVER * Math.min(1, (sum / all) * 1.2));
       if (a > 1) out.data.set([...WHOLE_SHADE, a], (y * w + x) * 4);
     }
-  return { key: `${f.key}_shade`, png: capPng(out).png, ax: ax + 2, ay: 3 };
+  return { key: `${f.key}_shade`, png: capPng(out).png, ax: ax + 2, ay: 3 + over };
+}
+/** Per texel the row on which the thing it belongs to stands, for a picture of several that do not touch. */
+function feetOf({ width: w, height: h, data }, ay) {
+  const out = new Int32Array(w * h),
+    solid = (k) => data[k * 4 + 3] >= 110;
+  for (let s = 0; s < w * h; s++) {
+    if (out[s] || !solid(s)) continue;
+    const all = [s];
+    out[s] = 1;
+    let foot = 0;
+    for (let n = 0; n < all.length; n++) {
+      const x = all[n] % w,
+        y = (all[n] - x) / w;
+      foot = Math.max(foot, y);
+      for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++)
+        for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++)
+          if (!out[b * w + a] && solid(b * w + a)) {
+            out[b * w + a] = 1;
+            all.push(b * w + a);
+          }
+    }
+    // between the near feet and the far ones; a crumb belongs to the whole
+    for (const k of all) out[k] = all.length > 400 ? foot - 3 : ay;
+  }
+  return out;
 }
 /** Bands a picture is cut out in, and the share of its frame that has to go for it to be worth it. */
 const BANDS = 7,
@@ -307,6 +336,7 @@ export function run(
       sandstone = [],
       sunk: deep = {},
       bare = [],
+      apart = [],
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const cut = sheets.flatMap(({ file, cells, rows, pieces }) =>
       framesOf(join(dir, file), cells, pieces, group, biome, rows),
@@ -315,7 +345,10 @@ export function run(
       shade === 'whole'
         ? cut.map((f) =>
             f.key.endsWith('_shade')
-              ? wholeShade(cut.find((o) => o.key === f.key.slice(0, -6)))
+              ? wholeShade(
+                  cut.find((o) => o.key === f.key.slice(0, -6)),
+                  apart.includes(f.key.split('/')[1].slice(0, -6)),
+                )
               : f,
           )
         : cut
