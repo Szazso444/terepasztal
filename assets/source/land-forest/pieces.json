@@ -46,11 +46,11 @@
       "file": "cut-trees.png",
       "cells": 4,
       "pieces": [
-        null,
-        null,
+        ["oak_b", 48, 0.06, "tree"],
+        ["oak_c", 53, 0.06, "tree"],
         ["oak_d", 48, 0.06, "tree"],
-        null,
-        null,
+        ["beech_b", 40, 0.04, "tree"],
+        ["beech_c", 48, 0.04, "tree"],
         ["beech_d", 42, 0.04, "tree"],
         ["birch_b", 30, 0.04, "tree"],
         ["birch_c", 37, 0.04, "tree"],
@@ -68,17 +68,22 @@
       "file": "cut-stand.png",
       "cells": 4,
       "pieces": [
-        ["beech_b", 28, 0.05, "tree"],
-        ["beech_c", 56, 0.05, "tree"],
-        ["beech_g", 51, 0.05, "tree"],
+        null,
+        null,
+        null,
         ["beech_h", 28, 0.05, "tree"],
-        ["oak_b", 50, 0.05, "tree"],
-        ["oak_c", 53, 0.05, "tree"],
-        ["oak_g", 58, 0.05, "tree"],
+        null,
+        null,
+        null,
         ["oak_h", 33, 0.05, "tree"],
         ["beech_k", 31, 0.05, "tree"],
         ["oak_k", 45, 0.05, "tree"]
       ]
+    },
+    {
+      "file": "cut-shapes.png",
+      "cells": 2,
+      "pieces": [["oak_g", 58, 0.06, "tree"], ["beech_g", 51, 0.04, "tree"], null, null]
     }
   ]
 }
