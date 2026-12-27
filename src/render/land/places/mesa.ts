@@ -300,14 +300,18 @@ export const MESA_PLACES: PlaceBook = {
       size: [0.85, 1.15],
       where: (s) => unit((s.lush - 0.05) / 0.3),
     }),
-    // the empty stretches: here and there a little dry grass or a stone or two, and long nothing
+    // the empty stretches: here and there a little dry grass or a stone or two, and long nothing; on a
+    // table in its hollows, where the sand gathers
     drift(['tuft_b', 'stones_few', 'tuft_e', 'tuft_d', 'stones_few', 'tuft_a'], {
       clumped: true,
       across: 6,
       land: 0.5,
       thick: 0.8,
       size: [0.55, 0.95],
-      where: (s) => (s.wash || s.bank ? 0 : unit((0.3 - s.lush) / 0.2) * (s.level ? 0.6 : 1)),
+      where: (s) =>
+        s.wash || s.bank
+          ? 0
+          : unit((0.3 - s.lush) / 0.2) * (s.level ? 1.3 * unit((0.15 - s.form) / 0.45) : 1),
     }),
     // the bed of a wash: what the last flood left, and a little that dares to grow
     {
