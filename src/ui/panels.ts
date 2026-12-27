@@ -451,7 +451,7 @@ export function createPlayUi(
   const ages = () => ageStatus(d.economy.tier, host.ageSnapshot(), d.economy.ageReady);
   // the chips in strings (a cost in a toast or the cursor note) and the painted icons draw from it
   bindResAtlas(d.atlas);
-  loadFonts();
+  void loadFonts();
   followWindow();
   const hud = new Hud(d.clock, ages, d.atlas, d.tooltip, audio);
   const depot = new DepotScreen(
