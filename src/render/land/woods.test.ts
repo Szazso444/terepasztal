@@ -4,7 +4,7 @@ import wood from '../../../public/assets/land_forest.json';
 import { emptyMap, generateMap } from '../../world/mapgen';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { isTree } from '../assetScale';
-import { WOOD_TREES, atRim, woodAt, woodland, woodsAt } from './woods';
+import { WOOD_TREES, atRim, crowded, woodAt, woodland, woodsAt } from './woods';
 
 describe('the woods', () => {
   it('stand in stretches: a tile beside one of a wood is nearly always of the same', () => {
@@ -50,6 +50,25 @@ describe('the woods', () => {
       }
     }
     expect(trees).toBeGreaterThan(50);
+  });
+
+  it('leaves one tree to a tile deep within, and gaps down to the floor, but no hole in its rim', () => {
+    const map = emptyMap(3, 24, 24, Terrain.Forest);
+    map.biome.fill(Biome.Forest);
+    for (let y = 0; y < 24; y++) map.terrain[y * 24 + 23] = Terrain.Grass;
+    const three = [0, 0.3, -0.3].map((ox) => ({ kind: 'oak' as const, variant: 0, ox, oy: ox }));
+    for (let i = 0; i < 24 * 24; i++) map.props.set(i, three);
+    const left = (x: number, y: number) => three.filter((p) => !crowded(map, x, y, p)).length;
+    let gaps = 0;
+    for (let y = 2; y < 22; y++) {
+      for (let x = 2; x < 20; x++) {
+        expect(left(x, y)).toBeLessThanOrEqual(1);
+        if (!left(x, y)) gaps++;
+      }
+      expect(left(22, y)).toBe(2);
+    }
+    expect(gaps / (20 * 18)).toBeGreaterThan(0.05);
+    expect(gaps / (20 * 18)).toBeLessThan(0.3);
   });
 
   it('shows no stump where a wood ends, on either side, and those within and far out', () => {

@@ -745,9 +745,6 @@ export class WorldRenderer {
       (x, y) => this.surfacePoint(x, y),
     );
     this.forestLife = new ForestLife({
-      map,
-      clear: (x, y) => this.isBuilt(x, y) && !this.tileTaken(x, y),
-      surface: (x, y) => this.surfacePoint(x, y),
       kilns: () => this.banks.standingOf('land_forest/kiln'),
     });
     this.puddles = new Puddles(
@@ -2383,13 +2380,12 @@ export class WorldRenderer {
     wind: WindState,
     season: Season,
     view: { x: number; y: number; w: number; h: number },
-    hour = 12,
   ) {
     this.treeSway.update(dt, wind, view, this.root.scale.x);
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;
     this.leafFall.update(dt, wind, season, this.treeSway.inView(view));
-    this.forestLife.update(dt, wind, view, hour, this.rain);
+    this.forestLife.update(dt, wind, view);
   }
   /** Seen from far off nothing sways, and no leaf is seen. */
   rest() {

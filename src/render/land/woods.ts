@@ -208,7 +208,7 @@ const deepIn = (map: GameMap, x: number, y: number) => woodRound(map, x, y) >= 8
  * floor. Every square of `GAPS` tiles has one gap, `LONG` tiles toward the camera, as the crowns
  * before a single tile would close over it.
  */
-export function opening(map: GameMap, x: number, y: number) {
+function opening(map: GameMap, x: number, y: number) {
   const wx = x + map.originX,
     wy = y + map.originY,
     cx = Math.floor(wx / GAPS),
