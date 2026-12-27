@@ -144,6 +144,20 @@ describe('each pair on flat ground', () => {
     expect(room(w, beds(w), COL, ROW)).toBeGreaterThan(0);
   });
 
+  it('water: curves and switches of the guideway stand in it too', () => {
+    for (const kind of ['curve', 'switch'] as const)
+      for (let rot = 0; rot < 4; rot++) {
+        const w = world();
+        for (let y = 4; y < 24; y++)
+          for (let x = 4; x < 24; x++) w.map.terrain[y * SIZE + x] = Terrain.Water;
+        const check = w.builder.checkTrack(12, 12, { kind, cls: 'maglev' }, rot);
+        expect(check.reason, `${kind} ${rot}`).toBeUndefined();
+        expect(w.builder.checkTrack(12, 12, { kind, cls: 'branch' }, rot).reason).toBe(
+          STR.build.needBridge,
+        );
+      }
+  });
+
   it('a house: neither line goes through one', () => {
     const w = world();
     expect(w.builder.placeDecor(10, 10, 'townhouse', 0)).toBeTruthy();

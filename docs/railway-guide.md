@@ -165,8 +165,8 @@ together share one hump. No line passes over another inside a station, on its pl
 tunnel or in a cutting, and two lines cross on a tile, never three. A maglev does not slow on its
 ramps.
 
-Over water, river, lake or sea, the guideway's straights and crossings stand on their own piers as
-the tube does, with no bridge; its curves and switches still want a bridge platform. Both may pass
+Over water, river, lake or sea, the guideway stands on its own piers as the tube does, its curves
+and switches too, with no bridge. Both may pass
 over a bridge that carries rails or a road: build the bridge first.
 
 Wires are judged as they hang: a pole or pylon is refused where its wires would not clear a tube or

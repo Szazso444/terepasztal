@@ -835,8 +835,7 @@ export const HU: Strings = {
     place: {
       track: '✓ fű · erdő · homok · domb\n✗ szikla\nvíz → híd',
       tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út, vezeték és cső fölött\n✗ szikla, épület',
-      guideway:
-        '✓ fű · erdő · homok · domb · víz (egyenesen)\n✓ sín, út és maglev pálya fölött\n✗ szikla',
+      guideway: '✓ fű · erdő · homok · domb · víz\n✓ sín, út és maglev pálya fölött\n✗ szikla',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
       bridgePlatform:
         'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd, és sínnel együtt fekszik le; a hídra kattintva megemeled, jobb klikkel leengeded.',
@@ -3653,7 +3652,7 @@ export const HU: Strings = {
       electric:
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',
       maglev:
-        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. Húzd át vasúton, úton vagy másik maglev pályán, és magától átemelkedik fölötte: egyik vonat sem vár. Vasúthoz és maglev pályához mindkét oldalon hat egyenes csempés rámpa kell, úthoz három (vagy a vonal végéig); a rámpába nem kerülhet ív, váltó vagy állomás, a közeli kereszteződések pedig közös púpot kapnak. Vízen híd nélkül, a saját pillérein fut egyenesen. Állomásban és alagútban egyik vonal sem megy át a másik fölött. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
+        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. Húzd át vasúton, úton vagy másik maglev pályán, és magától átemelkedik fölötte: egyik vonat sem vár. Vasúthoz és maglev pályához mindkét oldalon hat egyenes csempés rámpa kell, úthoz három (vagy a vonal végéig); a rámpába nem kerülhet ív, váltó vagy állomás, a közeli kereszteződések pedig közös púpot kapnak. Vízen híd nélkül, a saját pillérein áll, ívei és váltói is. Állomásban és alagútban egyik vonal sem megy át a másik fölött. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
       tube: 'Távolsági utasok: a feszültség alatti cső melletti állomáson hetente háromszor annyi utas van, ha a cső legalább 40 csempére lévő másik ilyen, lakott helyen álló állomással köti össze, de ott sem több, mint amennyit a környék lakói adnak. A kapszulának nem kell vezeték: a hálózatra kötött csőállomás az egész egyenes szakaszt táplálja.',
       highVoltage:
         'Az áramot messzire így viheted: állíts fel oszlopokat ({pylon}) az erőműtől. Egy szakasz {span} mezőt hidal át, erőműnél és akkumulátornál ({battery}) {end} mezőt. A talajon semmit sem táplálnak, és a villanyoszlopokhoz nem csatlakoznak. A vonal végén akkumulátor ({battery}) kell: onnan táplálja a vezetékeket, és a mellette álló villanyoszlopok viszik tovább.',
