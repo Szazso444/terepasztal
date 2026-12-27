@@ -325,7 +325,8 @@ function forms(season: Season): Forms {
             thread = Math.sin(v[WADI] * 34 + v[SWAY] * 9);
           toward(color, SILT, deep * (0.62 + 0.2 * thread * unit(thread + fray)));
           // the shade the near bank throws into it
-          if (facing > 0.2) toward(color, sand.frost ? COLD_CUT : CUT, 0.45 * beds * unit(1 - (half - off) / 0.07));
+          if (facing > 0.2)
+            toward(color, sand.frost ? COLD_CUT : CUT, 0.45 * beds * unit(1 - (half - off) / 0.07));
         } else {
           // both edges of the cut are soft by a pixel or two, so that neither is a stair
           const far = step((facing + 0.45) / 0.5),
