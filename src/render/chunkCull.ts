@@ -3,6 +3,7 @@ import { worldToTile } from '../engine/iso';
 import { CHUNK_TILES } from '../world/chunks';
 import { ALL_FLAGS, canSkipPass, revive, skip, skipTick, type Passed } from './passSkip';
 import { ShownWalk } from './shownWalk';
+import { canSignal, hook, listen, unheard } from './cullSignals';
 
 /** Pixi's change counters: a transform, tint or visibility change bumps one, a texture the other. */
 type Counted = Passed & { _didContainerChangeTick: number; _didViewChangeTick: number };
@@ -76,6 +77,13 @@ const bounds = new Bounds(),
  *
  * A hidden layer is not culled, and its transform pass is left out as one (`passOver`).
  *
+ * Reading every child's counters each frame was most of the update's time. While nothing above the
+ * layer moves, only the children Pixi told of since the last update are looked at, with those whose
+ * changes it does not tell of (`cullSignals`). They are looked at as the scan of all would look at
+ * them, in its order, so the two do the same: the scan passes over every other child without doing
+ * anything. A child stays among them while its `didChange` is set, as Pixi tells of a container
+ * only the first time until a transform pass has taken it.
+ *
  * Pixi's walk that builds the draw list leaves the culled children out (`ShownWalk`), and so does
  * its transform pass when the camera or anything else above the layer has changed (`passSkip`).
  */
@@ -106,6 +114,16 @@ export class ChunkCull {
   private readonly skips = canSkipPass();
   /** whether the hidden layer as a whole was left out of a transform pass since it was last shown */
   private leftAll = false;
+  /** whether Pixi tells of changes; without it every child is read every frame */
+  private signals = canSignal();
+  /** children told of since they were last looked at, or still with a change waiting */
+  private touched = new Set<Container>();
+  /** children whose changes are not all told: looked at every frame */
+  private always = new Set<Container>();
+  /** whether `touched` and `always` hold all there is to look at */
+  private heard = false;
+  /** the render group the children were in at the last update */
+  private group: object | null = null;
 
   constructor(readonly layer: Container) {
     layer.cullableChildren = false;
@@ -113,6 +131,12 @@ export class ChunkCull {
     for (const child of layer.children) this.join(child);
     layer.on('childAdded', (child: Container) => this.join(child));
     layer.on('childRemoved', (child: Container) => this.forget(child));
+    if (this.signals) listen(layer, this);
+  }
+
+  /** `child` of the layer changed, or something in it did. */
+  touch(child: Container) {
+    this.touched.add(child);
   }
 
   /**
@@ -132,48 +156,23 @@ export class ChunkCull {
       revive(layer);
     }
     this.look(toScreen ?? layer.getGlobalTransform(matrix, false), width, height);
-    const kids = this.kids,
-      seen = this.seen;
     this.measured = 0;
-    const tick = this.skips ? skipTick(layer) : -1;
-    for (let i = 0, k = 0; i < kids.length; i++, k += STRIDE) {
-      const child = kids[i];
-      if (
-        seen[k] === child._didContainerChangeTick &&
-        seen[k + 1] === child._didViewChangeTick &&
-        !seen[k + DEEP]
-      ) {
-        // shown after all by the chunk loop below, it is revived there
-        if (tick >= 0 && seen[k + CULL] && skip(child, tick)) seen[k + CULL] = LEFT;
-        continue;
-      }
-      const m = this.members[i];
-      // one that changed after a pass was told to leave it out may have been passed over with that
-      // change, and Pixi does not queue a child twice: it is queued again here, culled or not
-      if (
-        seen[k + CULL] === LEFT &&
-        (seen[k] !== child._didContainerChangeTick || seen[k + 1] !== child._didViewChangeTick)
-      ) {
-        revive(child);
-        seen[k + CULL] = CULLED;
-      }
-      seen[k] = child._didContainerChangeTick;
-      seen[k + 1] = child._didViewChangeTick;
-      this.measured++;
-      if (!child.cullable || !child.measurable || !child.includeInBuild) {
-        if (m.chunk) this.leave(m, m.chunk);
-        m.deep = false;
-        seen[k + DEEP] = 0;
-        this.setCulled(m, false);
-        continue;
-      }
-      this.measure(m);
-      seen[k + DEEP] = m.deep ? 1 : 0;
-      this.file(m);
-      const chunk = m.chunk!;
-      if (chunk.shown !== null && !this.dirty.has(chunk))
-        this.setCulled(m, this.hides(chunk.shown, m));
-      if (tick >= 0 && seen[k + CULL] && skip(child, tick)) seen[k + CULL] = LEFT;
+    const tick = this.skips ? skipTick(layer) : -1,
+      group = this.childGroup();
+    // a layer that has come into another render group, or to be one, was not heard meanwhile
+    if (group !== this.group) {
+      this.group = group;
+      this.heard = false;
+      if (group && this.signals) hook(group);
+    }
+    if (tick < 0 && this.heard) this.visitTold();
+    else {
+      for (let i = 0; i < this.kids.length; i++) this.visit(i, tick);
+      // while a move leaves children out every child is read anyway: what is told is taken up
+      // afresh by the first scan after it
+      this.heard = tick < 0 && !!group && this.signals;
+      if (this.heard) this.takeStock();
+      else this.touched.clear();
     }
     const v = this.view;
     for (const chunk of this.looked ? this.chunks.values() : this.dirty) {
@@ -189,6 +188,89 @@ export class ChunkCull {
       for (const m of chunk.members) this.setCulled(m, this.hides(shown, m));
     }
     this.dirty.clear();
+  }
+
+  /** The render group the layer's children are drawn by, and tell of their changes. */
+  private childGroup() {
+    return this.layer.renderGroup ?? this.layer.parentRenderGroup ?? null;
+  }
+
+  /** Note, after a scan of all, which children there are to look at from here on. */
+  private takeStock() {
+    this.touched.clear();
+    this.always.clear();
+    for (const child of this.kids) {
+      if (child.didChange) this.touched.add(child);
+      if (unheard(child)) this.always.add(child);
+    }
+  }
+
+  /** The scan over the children told of and those never told of, in the order of the whole scan. */
+  private visitTold() {
+    const told = this.touched,
+      order: number[] = [];
+    this.touched = new Set();
+    for (const child of told) {
+      const m = this.byChild.get(child);
+      if (!m) continue;
+      order.push(m.index);
+      if (unheard(m.child)) this.always.add(child);
+      else this.always.delete(child);
+    }
+    for (const child of this.always)
+      if (!told.has(child)) order.push(this.byChild.get(child)!.index);
+    order.sort((a, b) => a - b);
+    for (const i of order) {
+      this.visit(i, -1);
+      const child = this.kids[i];
+      if (child.didChange) this.touched.add(child);
+    }
+  }
+
+  /**
+   * Look at the child at `i`: measure and file it if it changed, and leave it out of the transform
+   * pass of `tick` (none when -1) if it is culled.
+   */
+  private visit(i: number, tick: number) {
+    const child = this.kids[i],
+      seen = this.seen,
+      k = STRIDE * i;
+    if (
+      seen[k] === child._didContainerChangeTick &&
+      seen[k + 1] === child._didViewChangeTick &&
+      !seen[k + DEEP]
+    ) {
+      // shown after all by the chunk loop, it is revived there
+      if (tick >= 0 && seen[k + CULL] && skip(child, tick)) seen[k + CULL] = LEFT;
+      return;
+    }
+    const m = this.members[i];
+    // one that changed after a pass was told to leave it out may have been passed over with that
+    // change, and Pixi does not queue a child twice: it is queued again here, culled or not
+    if (
+      seen[k + CULL] === LEFT &&
+      (seen[k] !== child._didContainerChangeTick || seen[k + 1] !== child._didViewChangeTick)
+    ) {
+      revive(child);
+      seen[k + CULL] = CULLED;
+    }
+    seen[k] = child._didContainerChangeTick;
+    seen[k + 1] = child._didViewChangeTick;
+    this.measured++;
+    if (!child.cullable || !child.measurable || !child.includeInBuild) {
+      if (m.chunk) this.leave(m, m.chunk);
+      m.deep = false;
+      seen[k + DEEP] = 0;
+      this.setCulled(m, false);
+      return;
+    }
+    this.measure(m);
+    seen[k + DEEP] = m.deep ? 1 : 0;
+    this.file(m);
+    const chunk = m.chunk!;
+    if (chunk.shown !== null && !this.dirty.has(chunk))
+      this.setCulled(m, this.hides(chunk.shown, m));
+    if (tick >= 0 && seen[k + CULL] && skip(child, tick)) seen[k + CULL] = LEFT;
   }
 
   /** Is the layer, or anything it stands in, switched off with `visible`? */
@@ -277,6 +359,7 @@ export class ChunkCull {
       chunk: null,
     };
     this.byChild.set(child, m);
+    this.touched.add(child);
     this.members.push(m);
     this.kids.push(m.child);
     if (this.seen.length < STRIDE * this.kids.length) {
@@ -372,6 +455,8 @@ export class ChunkCull {
       this.seen.copyWithin(STRIDE * to, from, from + STRIDE);
     }
     this.byChild.delete(child);
+    this.touched.delete(child);
+    this.always.delete(child);
     this.walk?.leave(child);
     if (!child.destroyed && child.culled) child.culled = false;
   }
