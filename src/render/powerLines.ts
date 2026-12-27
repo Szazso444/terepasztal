@@ -1743,9 +1743,11 @@ export class PowerLines {
     );
   }
 
-  /** The wires hang still: they are strung again only when the houses changed. */
-  update(_dt: number) {
-    if (this.stale && this.grid) this.rebuild(this.grid);
+  /** The wires hang still: they are strung again only when the houses changed. Says whether they were. */
+  update(_dt: number): boolean {
+    if (!this.stale || !this.grid) return false;
+    this.rebuild(this.grid);
+    return true;
   }
 
   /** The pictures strung now; for tests. */
