@@ -414,7 +414,7 @@ export class RiverBanks {
       ((LOW_LAND.has(key) || LOW_ISLE.has(key)) && host.behindRails(piece.x, piece.y));
     // one at a stream stands out of the water: the painted ground is under that
     const inWater =
-        this.map.terrain[Math.round(piece.y) * this.map.w + Math.round(piece.x)] === Terrain.Water,
+        host.map.terrain[Math.round(piece.y) * host.map.w + Math.round(piece.x)] === Terrain.Water,
       litter = piece.foam || piece.flip || inWater ? -1 : litterOf(key, scale),
       lying =
         (litter >= 0 &&
