@@ -11,6 +11,8 @@ in the game. Nothing here is part of `npm test` or the build.
 | `page/harness.mjs`      | the in-page harness: method timers on `window.game`, frame recording, the boot probe, the scene census, the S3 network builder      |
 | `page/gpu.mjs`          | counts textures, render targets, uploads and draw calls at the WebGL calls themselves (`ready --gpu`, `--gpu-off`)                  |
 | `page/late.mjs`         | builds the scripted late game: every shown age, about 43 trains of 40 engine models, 286 houses, a harbour, a winter night          |
+| `page/phases.mjs`       | a frame's cost at noon, dusk and midnight, standing still and moving the camera, on the built late game                             |
+| `page/laptop.html`      | the late game and its phases on one's own machine, in any browser, with a table and the result as text to copy                      |
 | `page/soak.mjs`         | runs the game sped up and reports heap, save size, texture memory and the worst step for each game day                              |
 | `ground.perf.mjs`       | how many characters the stored ground of a map takes, by map size                                                                   |
 | `cdp.mjs`               | drives a headless Chrome over the DevTools protocol: navigate, boot probe, record, CPU profile, GC trace, screenshot, eval          |
@@ -23,6 +25,20 @@ in the game. Nothing here is part of `npm test` or the build.
 
 Commands run from the repository root. Keep outputs (profiles, recordings, flame graphs) outside
 the repository or under `dist/`; they are not committed.
+
+## On a real machine
+
+Frame rates need a real graphics card, and any browser will do:
+
+```
+npx vite build
+npx vite preview --config tools/perf/vite.perf.config.ts --port 4173
+```
+
+Then open `http://localhost:4173/__perf/laptop.html` in the browser to be measured and leave its
+window in front for about three minutes. It builds the late game on the 352 map (`?size=160` for the
+default one), measures it by the hour of the day, and shows a table and the result as text. The game
+it plays is its own: port 4173 shares no save with the dev server's 5173.
 
 ## The headless scale benchmark
 

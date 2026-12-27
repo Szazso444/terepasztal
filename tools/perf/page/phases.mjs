@@ -9,7 +9,7 @@
 
 /* global window, requestAnimationFrame */
 
-window.__phases = async (ms = 4000, views = ['trains', 'town', 'wide']) => {
+window.__phases = async (ms = 4000, views = ['trains', 'town', 'wide'], onRow) => {
   const g = window.game,
     P = window.__perf,
     clock = g.clock,
@@ -42,10 +42,13 @@ window.__phases = async (ms = 4000, views = ['trains', 'town', 'wide']) => {
       pixi,
       tick: r.timers['A.1 SimStep.run']?.msPerCall,
       ticks: Math.round((r.timers['A.1 SimStep.run']?.callsPerSec ?? 0) * (r.wallMs / 1000)),
+      p50: r.frameMs.p50,
+      p95: r.frameMs.p95,
       worst: r.frameMs.max,
       frames: r.frames,
       allocMBs: r.heap.allocMBperSec,
     });
+    onRow?.(rows.at(-1));
   };
   const start = Math.floor(clock.days);
   let at = 0;
