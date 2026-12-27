@@ -458,7 +458,8 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonSite[] {
       const x = wx - originX;
       const y = wy - originY;
       if (x >= k.x0 && y >= k.y0 && x < k.x1 && y < k.y1) return 0;
-      if (!mesaNoise(wx, wy, seed) || !g.hot(wx, wy)) return 0;
+      // the desert's noise first: it turns most of the world away at once
+      if (!g.hot(wx, wy) || !mesaNoise(wx, wy, seed)) return 0;
       if (massifAt(wx, wy, g.massifSeed) > MASSIF_LINE) return 0;
       return g.planWet(wx, wy) ? 0.6 : 1;
     },

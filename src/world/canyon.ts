@@ -30,6 +30,8 @@ export const SMALL_RADIUS = 14;
 /** Water tiles this near a small canyon's centre, and this many, make it a river's place. */
 const SMALL_NEAR = 7;
 const SMALL_WATER = 14;
+/** The most water tiles a small canyon's disk holds. */
+const SMALL_MOST = 110;
 
 export interface CanyonSite {
   /** world tile of the centre */
@@ -82,8 +84,15 @@ export function canyonSites(
         const k = LATTICE / SAMPLE;
         let n = 0;
         // the middle must be open: no system round a hole
-        if (isOpen(a * k, b * k) && may(a * LATTICE, b * LATTICE))
-          for (const [i, j] of around) n += isOpen(a * k + i, b * k + j);
+        if (isOpen(a * k, b * k) && may(a * LATTICE, b * LATTICE)) {
+          // until more is missing than a system can do without
+          let spare = (1 - ROOM) * around.length;
+          for (let t = 0; t < around.length && spare >= 0; t++) {
+            const v = isOpen(a * k + around[t][0], b * k + around[t][1]);
+            n += v;
+            spare -= 1 - v;
+          }
+        }
         const room = n / around.length;
         v = room < ROOM ? 0 : room + 1e-3 * hash2(a, b, seed + 31);
         scored.set(key, v);
@@ -115,13 +124,15 @@ export function canyonSites(
   // a small canyon stands clear of every big one, so those are looked for further out
   const gap = CANYON_RADIUS + SMALL_RADIUS + 4;
   const big = peaks(CANYON_RADIUS, gap, () => true);
-  const river = (x: number, y: number) => {
+  // a river through the middle, and no lake over the rest of the disk
+  const count = (x: number, y: number, r: number) => {
     let n = 0;
-    for (let j = -SMALL_NEAR; j <= SMALL_NEAR && n < SMALL_WATER; j++)
-      for (let i = -SMALL_NEAR; i <= SMALL_NEAR; i++)
-        if (i * i + j * j <= SMALL_NEAR * SMALL_NEAR && wet(x + i, y + j)) n++;
-    return n >= SMALL_WATER;
+    for (let j = -r; j <= r; j++)
+      for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r && wet(x + i, y + j)) n++;
+    return n;
   };
+  const river = (x: number, y: number) =>
+    count(x, y, SMALL_NEAR) >= SMALL_WATER && count(x, y, SMALL_RADIUS) <= SMALL_MOST;
   const clear = (x: number, y: number) => big.every((s) => Math.hypot(s.x - x, s.y - y) > gap);
   return [...big.filter(inside), ...peaks(SMALL_RADIUS, 0, (x, y) => clear(x, y) && river(x, y))];
 }
@@ -273,7 +284,9 @@ export function buildCanyon(
       const dx = i - R - 1;
       const dy = j - R - 1;
       // a river's floor is its banks, of a width that differs along it and from side to side
-      const bank = kind === 'river' ? 2.2 + 5 * Math.max(0, noise(wx, wy, 9, 5) - 0.3) : BANK;
+      // (a small system's banks are narrow: it has little ground to spare)
+      const wider = R === SMALL_RADIUS ? 2 : 5;
+      const bank = kind === 'river' ? 2.2 + wider * Math.max(0, noise(wx, wy, 9, 5) - 0.3) : BANK;
       if (wet(i, j, bank)) continue;
       // bays in the walls, which only widen a floor
       const rough = 5 * Math.max(0, noise(wx, wy, 3.5, 6) - 0.48);
