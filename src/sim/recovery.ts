@@ -169,6 +169,16 @@ export function stateKey(w: number, x: number, y: number, entry: Dir) {
   return (y * w + x) * 4 + entry;
 }
 
+/** `track.exits(x, y, entry).includes(out)` of the piece there, without the array. */
+function leads(piece: TrackPiece, entry: Dir, out: Dir): boolean {
+  for (let i = 0; i < piece.links.length; i++) {
+    const a = piece.links[i][0];
+    const b = piece.links[i][1];
+    if (a === entry ? b === out : b === entry && a === out) return true;
+  }
+  return false;
+}
+
 /**
  * Every directed track state (`stateKey`) from which a train runs on to one of `targets` without
  * reversing, as `findPath` would find it with the consist's `access`, plus every state on a
@@ -200,7 +210,8 @@ export function statesReaching(
     const y = ny + DIR_DY[entry];
     const out = opposite(entry);
     if (!track.connected(x, y, out) || !access(track.get(nx, ny)!, entry)) continue;
-    for (const d of DIRS) if (track.exits(x, y, d).includes(out)) add(stateKey(w, x, y, d));
+    const from = track.get(x, y)!;
+    for (const d of DIRS) if (leads(from, d, out)) add(stateKey(w, x, y, d));
   }
   return states;
 }

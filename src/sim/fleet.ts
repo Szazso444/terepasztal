@@ -1,3 +1,4 @@
+import { RoundMap } from './roundMap';
 import { pacedStops } from './autoStops';
 import { railGrade, type RailBed } from '../world/railProfile';
 import { blockingGroups, blockingCycles } from './recovery';
@@ -111,7 +112,9 @@ export class Fleet {
    */
   landmarkWants: ((station: Station, cargo: string) => number) | null = null;
   landmarkCredit: ((e: DeliveryEvent) => number) | null = null;
-  private occ = new Map<number, number[]>();
+  private occ = new RoundMap<readonly number[]>();
+  /** the list of one train alone, by its id: what nearly every occupied tile holds */
+  private readonly alone = new Map<number, readonly number[]>();
   /** set by the game each tick: is a tile inside a live power network? */
   powered: (x: number, y: number) => boolean = () => false;
   /** the power poles' grid at a tile, which a Tube Terminal draws on */
@@ -1458,15 +1461,20 @@ export class Fleet {
     if (t) return t.pod ? (this.occ.get(above) ?? NOBODY) : below;
     return [...below, ...(this.occ.get(above) ?? NOBODY)];
   }
+  private listOf(id: number) {
+    let list = this.alone.get(id);
+    if (!list) this.alone.set(id, (list = [id]));
+    return list;
+  }
   private rebuildOccupancy() {
     this.occ.clear();
     for (const t of this.trains) {
       t.layOn(this.track);
       for (const k of t.occupancyKeys(this.map.w)) {
         const l = this.occ.get(k);
-        if (l) {
-          if (!l.includes(t.id)) l.push(t.id);
-        } else this.occ.set(k, [t.id]);
+        // the lists are shared and never written to: a second train on a tile makes a new one
+        if (!l) this.occ.set(k, this.listOf(t.id));
+        else if (!l.includes(t.id)) this.occ.set(k, [...l, t.id]);
       }
     }
   }
@@ -1537,7 +1545,7 @@ export class Fleet {
     };
   }
   /** tile key -> train id for the next stretch of every moving train's path */
-  private reserved = new Map<number, number>();
+  private reserved = new RoundMap<number>();
   private rebuildReservations() {
     this.reserved.clear();
     for (const t of this.trains) {

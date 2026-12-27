@@ -178,7 +178,9 @@ export function eaters(houses: HouseRegistry, builder: Builder): Map<ResourceSto
   const stores = builder.stores;
   for (const h of houses.houses.values())
     eat(stores.drawsFrom(stores.townStore(h.x, h.y)), h.residents);
-  for (const c of builder.crewSites()) eat(stores.drawsFrom(stores.supplierFor(c.x, c.y)), c.crew);
+  builder.eachCrew((x, y, crew) => {
+    if (crew > 0) eat(stores.drawsFrom(stores.supplierFor(x, y)), crew);
+  });
   return out;
 }
 

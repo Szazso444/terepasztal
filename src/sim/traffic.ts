@@ -8,6 +8,7 @@ import type { PathSegment } from '../world/pathfinding';
 import { blockingGroups, RecoveryReservations, turnIndex } from './recovery';
 import { STR } from '../strings';
 import { trafficRank } from './compat';
+import { hypot2 } from './hypot';
 
 /** How far ahead (tiles) a moving train claims track beyond the section it is entering. */
 const HORIZON = 6;
@@ -881,7 +882,7 @@ export class Traffic {
       const p = t.poses[0];
       if (!p) continue;
       if (t.blocked) s.blocked += gdt;
-      const moved = Math.hypot(p.x - s.lastX, p.y - s.lastY);
+      const moved = hypot2(p.x - s.lastX, p.y - s.lastY);
       const wants = t.state === 'moving' || t.state === 'yielding' || t.state === 'waiting';
       if (moved > PROGRESS_EPS) {
         s.lastX = p.x;
