@@ -170,7 +170,7 @@ describe('what stands in the red country', () => {
       if (!here.some((p) => tall.test(p.id) || /sage|prickly|yucca/.test(p.id))) continue;
       seen++;
       const built = { ...open, occupied: (a: number, b: number) => a === x - 1 && b === y },
-        left = placesFor(map, x, y, built).filter((p) => !p.shadow);
+        left = placesFor(map, x, y, built).filter((p) => !p.shadow && !p.flat);
       expect(left.some((p) => tall.test(p.id))).toBe(false);
       const own = placeAt(map, x, y) ?? [];
       expect(

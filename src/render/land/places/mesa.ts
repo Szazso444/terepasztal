@@ -307,7 +307,7 @@ export const MESA_PLACES: PlaceBook = {
       land: 0.5,
       thick: 0.8,
       size: [0.55, 0.95],
-      where: (s) => (s.wash ? 0 : unit((0.3 - s.lush) / 0.2) * (s.level ? 0.6 : 1)),
+      where: (s) => (s.wash || s.bank ? 0 : unit((0.3 - s.lush) / 0.2) * (s.level ? 0.6 : 1)),
     }),
     // the bed of a wash: what the last flood left, and a little that dares to grow
     {
