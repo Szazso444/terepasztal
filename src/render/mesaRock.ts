@@ -5,7 +5,17 @@
  * raised ground of the mesa only; no other land's rock is touched.
  */
 import { surfaceNoise } from './terrainMaterials';
-import { ASIDE, CLIFF, FORM, cliffSheet, crackAt, insideOf, skirtFrom } from './mesaCliff';
+import {
+  borderAt,
+  ASIDE,
+  CLIFF,
+  FORM,
+  cliffSheet,
+  crackAt,
+  insideOf,
+  inward,
+  skirtFrom,
+} from './mesaCliff';
 import {
   reliefHeight,
   TILE_SIDE_PX,
@@ -396,9 +406,9 @@ export class MesaRock {
       tall = bends.tall(q, u, v),
       sharp = Math.max(tall, (1 - worn) ** 2),
       // before the foot of the lowest wall it is ground, however steep a stone on it is
+      far = insideOf(low + 1, a, b, c0, d0, u, v, wx, wy, worn, bends, q),
       ground =
-        insideOf(low + 1, a, b, c0, d0, u, v, wx, wy, worn, bends, q) +
-          FORM.layers[0] * (1 - sharp) <
+        far + FORM.layers[0] * (1 - sharp) <
         (-FORM.slope / 2 - 0.02 * (1 - worn)) * (1 - sharp) - 0.2 * FORM.slope * sharp,
       m = relief.mesa!,
       // between two lands a bank is earth more than rock, and never dark
@@ -419,14 +429,29 @@ export class MesaRock {
       const near = unit((foot - 0.5) / 14);
       // the wall's own shade on its foot, deeper where the wall looks away from the sun
       shade *= 1 - near * (0.3 + 0.16 * Math.max(0, broadSide));
+      // behind a wall that turns away lies its shadow, longest to the right, softer the further off
+      const back = unit((inward.x + inward.y + 0.05) / 0.7),
+        { share } = borderAt;
+      if (back > 0) {
+        const right = 0.5 + 0.35 * (inward.y - inward.x);
+        shade *=
+          1 -
+          (0.24 + 0.26 * right) *
+            back *
+            (0.45 + 0.55 * tall) *
+            (1 - unit((-far - 0.03) / (0.12 + 0.2 * right))) *
+            // gone before the bank between the tiles is, or it would end in their line
+            unit((share + 0.5) / 0.22) *
+            (1 - worn);
+      }
     } else if (wall < 1) {
       this.pale(x, y, z, color, red * high);
       // a soft lighter lip, worn round: widest where the sun meets it
       const level = Math.max(1, Math.round(z / style.step)),
-        far =
+        deep =
           insideOf(level, a, b, c0, d0, u, v, wx, wy, worn, bends, q) +
           FORM.layers[5] * (1 - sharp),
-        lip = 1 - unit((far - 0.02) / 0.17);
+        lip = 1 - unit((deep - 0.02) / 0.17);
       for (let c = 0; c < 3; c++)
         color[c] += (LIP[c] - color[c]) * 0.55 * lip * high * (1 - 0.6 * worn);
       shade *= 1 - 0.1 * unit(foot / 8);

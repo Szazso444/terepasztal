@@ -74,7 +74,7 @@ function scatter(n: number, seed: number, stray = 0.7): Scatter {
   return { n, at };
 }
 /** The two nearest of a scatter's points: distances in cells, and the nearest one. */
-const near = { d1: 0, d2: 0, dx: 0, dy: 0, id: 0 };
+const near = { d1: 0, d2: 0, id: 0, next: 0 };
 function cells(x: number, y: number, { n, at }: Scatter) {
   const a = (x / TILES) * n,
     b = (y / TILES) * n,
@@ -89,11 +89,13 @@ function cells(x: number, y: number, { n, at }: Scatter) {
         d = dx * dx + dy * dy;
       if (d < near.d1) {
         near.d2 = near.d1;
+        near.next = near.id;
         near.d1 = d;
-        near.dx = dx;
-        near.dy = dy;
         near.id = id;
-      } else if (d < near.d2) near.d2 = d;
+      } else if (d < near.d2) {
+        near.d2 = d;
+        near.next = id;
+      }
     }
   near.d1 = Math.sqrt(near.d1);
   near.d2 = Math.sqrt(near.d2);
@@ -444,7 +446,18 @@ export function insideOf(
     back = shareHere / g,
     far =
       (bend * (1 + 1.1 * tall) + lobeAt(x - gx * back, y - gy * back) - LOBE_MIDDLE) / LOBE_HALF;
-  const lobed = LOBE_MIDDLE + (LOBE_HALF * far) / (1 + far ** 4) ** 0.25;
+  let lobed = LOBE_MIDDLE + (LOBE_HALF * far) / (1 + far ** 4) ** 0.25;
+  // each buttress pushes the edge out and each cleft notches it, where it is seen from the front; from
+  // behind the edge is one smooth line
+  borderAt.share = shareHere;
+  borderAt.x = x - gx * back;
+  borderAt.y = y - gy * back;
+  inward.x = gx / g;
+  inward.y = gy / g;
+  const front = unit((-0.1 - (gx + gy) / g) / 0.6);
+  lobed += ribAt(borderAt.x, borderAt.y) * (0.12 + 0.88 * front) * (0.45 + 0.55 * tall);
+  // however they add up, the middle of a tile keeps its level
+  if (lobed < DEEP) lobed = DEEP - DEEP_ROOM * (1 - Math.exp((lobed - DEEP) / DEEP_ROOM));
   return s + lobed * (tall + (1 - tall) * 0.75 * (1 - 0.6 * worn));
 }
 
@@ -473,9 +486,81 @@ export function lobeAt(x: number, y: number) {
     (of(i, j + 1) * (1 - u) + of(i + 1, j + 1) * u) * v
   );
 }
+/** From here on a line that goes back is held up, and how much further it may go, tiles. */
+const DEEP = -0.33,
+  DEEP_ROOM = 0.11;
+/** Where on the tiles' border the point lies that `insideOf` last asked for, for `buttressAt`. */
+export const borderAt = {
+  x: 0,
+  y: 0,
+  /** the bank there, 0.5 to -0.5 at the lower tiles */ share: 0,
+};
+/** and the way into the rock there, from the land some tiles round */
+export const inward = { x: 0, y: 0 };
+
+/** The buttresses a wall is made of: which one, and how far from the cleft beside it, tiles. */
+let ribs: { great: Scatter; small: Scatter } | null = null;
+const rib = { id: 0, edge: 0, pair: 0, broad: false };
+export function buttressAt(x: number, y: number) {
+  ribs ??= { great: scatter(9, 4421, 0.9), small: scatter(31, 4423, 0.96) };
+  const broad = (id: number) => hash2(id, 5, 4425) < 0.5,
+    g = cells(x, y, ribs.great),
+    { id, next } = g,
+    side = ((g.d2 - g.d1) * TILES) / 9 / 2;
+  if (broad(id)) {
+    rib.id = 1000 + id;
+    rib.edge = side;
+    rib.pair = hash2(Math.min(id, next), Math.max(id, next), 4427);
+    rib.broad = true;
+    return rib;
+  }
+  const n = cells(x, y, ribs.small),
+    own = ((n.d2 - n.d1) * TILES) / 31 / 2;
+  rib.id = n.id;
+  rib.broad = false;
+  // a great one beside it ends it as well
+  if (broad(next) && side < own) {
+    rib.edge = side;
+    rib.pair = hash2(Math.min(id, next), Math.max(id, next), 4427);
+  } else {
+    rib.edge = own;
+    rib.pair = hash2(Math.min(n.id, n.next), Math.max(n.id, n.next), 4429);
+  }
+  return rib;
+}
+/** How far the edge of a wall stands out for its buttress, or back in a cleft, tiles. */
+function ribOf(x: number, y: number) {
+  const b = buttressAt(x, y),
+    out = nose(b.edge / (b.broad ? 0.26 : 0.17)),
+    stand = b.broad ? 0.06 + 0.05 * hash2(b.id, 6, 4431) : 0.1 * hash2(b.id, 6, 4431) - 0.02;
+  return out * stand - (1 - out) * (0.015 + 0.17 * b.pair ** 1.6) || 1e-6;
+}
+const RIB_FINE = 32,
+  RIB_SIDE = TILES * RIB_FINE;
+let ribbed: Float32Array | null = null;
+function ribAt(x: number, y: number) {
+  const at = (ribbed ??= new Float32Array(RIB_SIDE * RIB_SIDE)),
+    a = x * RIB_FINE,
+    b = y * RIB_FINE,
+    i = Math.floor(a),
+    j = Math.floor(b),
+    u = a - i,
+    v = b - j,
+    of = (p: number, q: number) => {
+      const m = p & (RIB_SIDE - 1),
+        n = q & (RIB_SIDE - 1),
+        c = n * RIB_SIDE + m;
+      if (!at[c]) at[c] = ribOf(m / RIB_FINE, n / RIB_FINE);
+      return at[c];
+    };
+  return (
+    (of(i, j) * (1 - u) + of(i + 1, j) * u) * (1 - v) +
+    (of(i, j + 1) * (1 - u) + of(i + 1, j + 1) * u) * v
+  );
+}
 /** The middle of a lobed line against the line between two tiles, and the most it leaves that, tiles. */
 export const LOBE_MIDDLE = -0.08,
-  LOBE_HALF = 0.34;
+  LOBE_HALF = 0.32;
 const LOBE_FINE = 16,
   LOBE_SIDE = TILES * LOBE_FINE;
 let lobes: Float32Array | null = null,

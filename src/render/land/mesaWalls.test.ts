@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import table from '../../../public/assets/land_mesawall.json';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
-import { buildRelief } from '../terrainRelief';
+import { buttressAt } from '../mesaCliff';
+import { buildRelief, reliefHeight } from '../terrainRelief';
 import { BUTTRESSES, MesaWalls, type PieceSheet } from './mesaWalls';
 
 const picture = PNG.sync.read(readFileSync('public/assets/land_mesawall.png')),
@@ -63,8 +64,8 @@ function lay(
 
 describe('the painted cliffs of the red country', () => {
   it('has a picture for every buttress it may set', () => {
-    for (const byMass of Object.values(BUTTRESSES))
-      for (const list of byMass) for (const id of list) expect(sheet.frames[id], id).toBeDefined();
+    for (const list of Object.values(BUTTRESSES))
+      for (const id of list) expect(sheet.frames[id], id).toBeDefined();
   });
 
   it('stand along a tall step, the same each time', () => {
@@ -178,6 +179,24 @@ describe('the painted cliffs of the red country', () => {
     }
     expect(front).toBeGreaterThan(20);
     expect(back).toBe(0);
+  });
+
+  it('notch the rim where one buttress ends and the next begins', () => {
+    const map = land(),
+      relief = buildRelief(map, new Set()),
+      out: { id: number; edge: number; y: number }[] = [];
+    // along the straight front under row 15
+    for (let x = 9; x < 13; x += 0.02) {
+      let y = 15;
+      while (reliefHeight(map, relief, x, y) > 15) y += 0.005;
+      const { id, edge } = buttressAt(x, 15.5);
+      out.push({ id, edge, y });
+    }
+    const mean = (list: typeof out) => list.reduce((n, o) => n + o.y, 0) / list.length;
+    expect(new Set(out.map((o) => o.id)).size).toBeGreaterThan(4);
+    expect(mean(out.filter((o) => o.edge > 0.12))).toBeGreaterThan(
+      mean(out.filter((o) => o.edge < 0.03)) + 0.06,
+    );
   });
 
   it('hide no ground that lies nearer and higher', () => {
