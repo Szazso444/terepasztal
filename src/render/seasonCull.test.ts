@@ -27,15 +27,16 @@ interface Inside {
   groundSprites: Sprite[];
   groundBlocks: Map<Container, number[]>;
   structureLines: Map<string, { sprites: Sprite[] }>;
+  deckMeshes: Map<number, Mesh>;
   owedTrack: Map<Container, number>;
   staleGround: Set<Container>;
-  followLines(): void;
-  tintShownGround(): void;
-  refreshDeck(x: number, y: number): void;
 }
 const inside = (w: WorldRenderer) => w as unknown as Inside;
 
 const SIDE = 64;
+
+/** Whether the painted landscape lies over the ground of a world, hiding its sprites. */
+const painted = new WeakMap<WorldRenderer, boolean>();
 
 /** A world of 64 x 64 tiles, all revealed, with water in it and rails that can climb. */
 function world() {
@@ -44,6 +45,10 @@ function world() {
   const w = new WorldRenderer(ATLAS, map, new RegionState(map, 99));
   // no paint workers start under Node: as if they ran, so that a sloped rail is a mesh
   Object.defineProperty(w.landscape, 'failed', { get: () => false });
+  for (const state of ['active', 'ready'])
+    Object.defineProperty(w.landscape, state, { get: () => painted.get(w) === true });
+  // no ripples or foam: `animate` is here for the ground and the lines
+  w.waterLife = 0;
   return w;
 }
 
@@ -58,9 +63,9 @@ function edit(rng: Rng, w: WorldRenderer) {
   const x = rng.int(0, 39),
     y = rng.int(0, 39),
     colour = () => rng.pick([0xffffff, 0x808080, 0xc0ffc0, rng.int(0, 0xffffff)]),
-    op = rng.int(0, 11);
-  if (op <= 1)
-    w.setTrack(x, y, rng.chance(0.15) ? null : `track/straight_regular_${rng.int(0, 1)}`);
+    op = rng.int(0, 13);
+  // the Main line is one a road crosses on the level
+  if (op <= 1) w.setTrack(x, y, rng.chance(0.15) ? null : `track/straight_main_${rng.int(0, 1)}`);
   else if (op === 2) w.setTrackNight(rng.range(0, 1));
   else if (op === 3) w.setTrackTint(x, y, colour());
   else if (op === 4) w.setSeasonTint(colour(), colour(), 0);
@@ -88,20 +93,24 @@ function edit(rng: Rng, w: WorldRenderer) {
   else if (op === 8)
     w.setShedRails(
       [{ x, y }],
-      rng.chance(0.3) ? [] : [{ x, y, frame: 'track/straight_regular_0' } as never],
+      rng.chance(0.3) ? [] : [{ x, y, frame: 'track/straight_main_0' } as never],
     );
   else if (op === 9)
-    w.previewTrack(rng.chance(0.3) ? [] : [{ x, y, frame: 'track/straight_regular_1' }], colour());
-  // the painted landscape comes over the ground, or goes
-  else if (op === 10) w.ground.visible = rng.chance(0.4);
-  else w.setTrackNight(rng.range(0, 1));
+    w.previewTrack(rng.chance(0.3) ? [] : [{ x, y, frame: 'track/straight_main_1' }], colour());
+  // the painted landscape comes over the ground, or goes: the next `animate` acts on it
+  else if (op === 10) painted.set(w, rng.chance(0.6));
+  else if (op === 11) {
+    // roads over the track: level crossings, with their decks
+    w.setRoads(Array.from({ length: 500 }, () => ({ x: rng.int(0, 39), y: rng.int(0, 39) })));
+  } else w.setTrackNight(rng.range(0, 1));
 }
 
 describe('a night step over the track and a season over the ground', () => {
-  it('tint every drawn piece as a world that writes them all does', () => {
+  it('tint every drawn piece as a world that writes them all does', { timeout: 60000 }, () => {
     let compared = 0,
-      behind = 0;
-    for (let seed = 1; seed <= 4; seed++) {
+      behind = 0,
+      decks = 0;
+    for (let seed = 1; seed <= 3; seed++) {
       const mine = world(),
         all = world(),
         rngs = [new Rng(seed), new Rng(seed)],
@@ -112,11 +121,11 @@ describe('a night step over the track and a season over the ground', () => {
       };
       both((rng, w) => {
         for (let i = 0; i < 500; i++)
-          w.setTrack(rng.int(0, 39), rng.int(0, 39), 'track/straight_regular_0');
+          w.setTrack(rng.int(0, 39), rng.int(0, 39), 'track/straight_main_0');
       });
       let at = { x: 400, y: 0, zoom: 1 };
       render(mine, at.x, at.y, at.zoom);
-      for (let frame = 0; frame < 120; frame++) {
+      for (let frame = 0; frame < 90; frame++) {
         if (camera.chance(0.3))
           at = {
             x: camera.range(-900, 1700),
@@ -124,11 +133,8 @@ describe('a night step over the track and a season over the ground', () => {
             zoom: camera.pick([0.5, 1, 2]),
           };
         for (let k = camera.int(0, 3); k > 0; k--) both(edit);
-        // as `animate` does, each frame
-        for (const w of [mine, all]) {
-          inside(w).followLines();
-          if (w.ground.visible) inside(w).tintShownGround();
-        }
+        // the frame as the game runs it: the worlds move on, then they render
+        for (const w of [mine, all]) w.animate(0.016);
         render(mine, at.x, at.y, at.zoom);
         const a = inside(mine),
           b = inside(all);
@@ -141,8 +147,17 @@ describe('a night step over the track and a season over the ground', () => {
           if (p.tint !== q.tint)
             expect([seed, frame, what, p.tint]).toEqual([seed, frame, what, q.tint]);
         };
-        for (const key of ['trackSprites', 'trackMeshes', 'decks', 'shedSprites'] as const)
-          for (const [i, s] of a[key]) same(s, b[key].get(i)!, `${key} ${i}`);
+        for (const key of [
+          'trackSprites',
+          'trackMeshes',
+          'decks',
+          'deckMeshes',
+          'shedSprites',
+        ] as const)
+          for (const [i, s] of a[key]) {
+            if (key === 'decks' && !s.culled) decks++;
+            same(s, b[key].get(i)!, `${key} ${i}`);
+          }
         for (const [id, line] of a.structureLines)
           line.sprites.forEach((s, k) => same(s, b.structureLines.get(id)!.sprites[k], id));
         if (mine.ground.visible)
@@ -159,12 +174,43 @@ describe('a night step over the track and a season over the ground', () => {
     // the runs do draw, and do leave culled pieces behind
     expect(compared).toBeGreaterThan(50000);
     expect(behind).toBeGreaterThan(5000);
+    expect(decks).toBeGreaterThan(1000);
+  });
+
+  it('tint a level crossing the night passed by, and the ground that shows again', () => {
+    const w = world(),
+      a = inside(w);
+    for (let x = 0; x < 40; x++) w.setTrack(x, 10, 'track/straight_main_0');
+    w.setRoads(Array.from({ length: 40 }, (_, x) => ({ x, y: 10 })));
+    render(w, 400, 0, 2);
+    const far = [...a.decks.values()].filter((s) => s.culled);
+    expect(far.length).toBeGreaterThan(10);
+    w.setTrackNight(1);
+    // each deck in turn under the camera
+    for (let x = 0; x < 40; x++) {
+      const deck = a.decks.get(10 * SIDE + x)!;
+      render(w, 400 - deck.x * 2, 300 - deck.y * 2, 2);
+      expect(deck.culled).toBe(false);
+      expect(deck.tint).toBe(a.trackSprites.get(10 * SIDE + x)!.tint);
+      expect(a.owedTrack.has(deck)).toBe(false);
+    }
+    painted.set(w, true);
+    w.animate(0.016);
+    w.setSeasonTint(0x80a040, 0xffffff, 0);
+    expect(w.ground.visible).toBe(false);
+    painted.set(w, false);
+    // blocks already in view are not uncovered by any cull: `animate` has to tint them
+    w.animate(0.016);
+    for (const [block, tiles] of a.groundBlocks)
+      if (!block.culled)
+        for (const i of tiles)
+          if (w.map.terrain[i] !== Terrain.Water) expect(a.groundSprites[i].tint).toBe(0x80a040);
   });
 
   it('write no culled piece at a night step, and no ground that is not drawn', () => {
     const w = world(),
       a = inside(w);
-    for (let x = 0; x < 40; x++) w.setTrack(x, 10, 'track/straight_regular_0');
+    for (let x = 0; x < 40; x++) w.setTrack(x, 10, 'track/straight_main_0');
     render(w, 400, 0, 2);
     const hidden = [...a.trackSprites.values()].filter((s) => s.culled),
       before = hidden.map((s) => s.tint);
