@@ -62,6 +62,7 @@ import { wornBy } from './land/places';
 import { bankAt, bankShade, lightBank, lightSnow, noBank, turfBank } from './land/bank';
 import { LaidPictures, type StoneSheet } from './land/laid';
 import { Rims } from './land/rims';
+import { SandWalls } from './land/sandWalls';
 import { lightSlip } from './land/slipface';
 import { Verdure } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
@@ -107,6 +108,8 @@ const bank = noBank(),
 const rims = new Rims();
 /** The small pictures laid into the ground of the desert. */
 const laid = new LaidPictures();
+/** The stone in the desert's steps. */
+const sandWalls = new SandWalls();
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
 /** How much of a turf bank's bare earth shows, by climate: all of it where none is given. */
@@ -143,6 +146,7 @@ self.onmessage = async (event: MessageEvent) => {
       shareSurfaceDetail(samples, reduced);
       await loadWild(data.url);
       laid.sheet = await loadPieces(data.url, 'land_desert');
+      sandWalls.sheet = laid.sheet;
       self.postMessage({ loaded: true });
       return;
     }
@@ -251,6 +255,8 @@ self.onmessage = async (event: MessageEvent) => {
       bareTile,
       winter > 0.3,
     );
+    if (hilly) sandWalls.begin(map, relief, { x, y, w, h }, picture, bareTile, winter > 0.3);
+    else sandWalls.any = false;
     rims.begin(width, height);
     let sandy = false;
     for (let py = 0; py < height; py += 1)
@@ -769,6 +775,7 @@ self.onmessage = async (event: MessageEvent) => {
         }
         if (laid.any && open > 0) laid.lay(py * width + px, color, Math.min(1, open));
         if (pooled.any && open > 0) pooled.lay(py * width + px, color, open, land.breaks());
+        if (sandWalls.any) sandWalls.over(py * width + px, tx + ty, z, color, solid ? 0 : 1);
         rims.see(px, py, z, sandy, 1.7 / scale);
         sandy = false;
         const k = (py * width + px) * 4;

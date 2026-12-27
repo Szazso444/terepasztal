@@ -17,7 +17,7 @@ import type { IslePiece } from '../isle';
 import { surfaceNoise } from '../terrainMaterials';
 import { DEFAULT_RELIEF } from '../terrainRelief';
 import type { BankContext } from '../riverBank';
-import { crestOut } from './slipface';
+import { crestOut, stoneAt } from './slipface';
 import { neighbour, stepsOf, type Step, type StepAt } from './contour';
 
 /** The width of each as painted, world px. */
@@ -112,7 +112,11 @@ function heartOf(map: GameMap, x: number, y: number): Step | null {
       .map((axis) => at(x, y, axis))
       .filter((s): s is Step => !!s && holds(map, s))
       .sort((p, q) => q.hi - q.lo - (p.hi - p.lo));
-  return list[0] ?? null;
+  // a step of the sand that runs through stone has its rock painted into it (sandWalls.ts)
+  const s = list[0];
+  if (s && landOf(map, s) === 'sand' && stoneAt(s.x + map.originX, s.y + map.originY) > 0)
+    return null;
+  return s ?? null;
 }
 
 /** Whether rock breaks out in the stretch round the step. */

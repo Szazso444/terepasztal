@@ -39,6 +39,9 @@ export interface Side {
   mound: boolean;
   /** how much of a ramp it is, where the crest has given way, 0 to 1 */
   ramp: number;
+  /** the level it leads up to, and how much of it is a wall of stone (sandWalls.ts) */
+  level: number;
+  stone: number;
   /** how near the middle of its tile the point is, 0 to 1: a crest that must pass there is no edge */
   held: number;
   /** of a mound: how much of its steep side there is (it runs out in horns), and how high its back is */
@@ -56,7 +59,19 @@ const MANY = 8;
 export const newSlip = (): Slip => ({
   height: 0,
   sides: Array.from({ length: MANY }, () => ({
-    ...{ t: -9, wide: NARROW, nx: 0, ny: 0, mound: false, ramp: 0, held: 0, horn: 0, body: 0 },
+    ...{
+      t: -9,
+      wide: NARROW,
+      nx: 0,
+      ny: 0,
+      mound: false,
+      ramp: 0,
+      level: 0,
+      stone: 0,
+      held: 0,
+      horn: 0,
+      body: 0,
+    },
   })),
   count: 0,
 });
@@ -93,12 +108,20 @@ function swing(wx: number, wy: number) {
 /** How far out over the lower ground the crest stands at world point (wx, wy) of a step, below 0 how far back. */
 export const crestOut = swing;
 
+/** How much of a step at world point (wx, wy) is a wall of the desert's own rock, 0 to 1: it lasts for some tiles. */
+export const stoneAt = (wx: number, wy: number) =>
+  unit(
+    (surfaceNoise(wx / 5.2 + 2.6, wy / 5.2 - 7.4, 5441) * 0.8 +
+      surfaceNoise(wx / 1.6, wy / 1.6, 5447) * 0.2 -
+      0.47) /
+      0.05,
+  );
 /** Points a tile at which how the crests swing and how wide the faces are is worked out; between them it runs on. */
 const FINE = 4,
   KEPT = 8192,
   keptX = new Int32Array(KEPT).fill(0x7fffffff),
   keptY = new Int32Array(KEPT),
-  kept = new Float64Array(KEPT * 3);
+  kept = new Float64Array(KEPT * 4);
 function knot(x: number, y: number) {
   const k = (Math.imul(x, 73) ^ Math.imul(y, 1259)) & (KEPT - 1);
   if (keptX[k] !== x || keptY[k] !== y) {
@@ -106,24 +129,26 @@ function knot(x: number, y: number) {
       wy = y / FINE;
     keptX[k] = x;
     keptY[k] = y;
-    kept[k * 3] = swing(wx, wy);
-    kept[k * 3 + 2] = unit((surfaceNoise(wx / 2.3 + 3.85, wy / 2.3 + 24.9, 5429) - 0.6) / 0.12);
-    kept[k * 3 + 1] =
+    kept[k * 4] = swing(wx, wy);
+    kept[k * 4 + 2] = unit((surfaceNoise(wx / 2.3 + 3.85, wy / 2.3 + 24.9, 5429) - 0.6) / 0.12);
+    kept[k * 4 + 3] = stoneAt(wx, wy);
+    kept[k * 4 + 1] =
       NARROW +
       (BROAD - NARROW) * unit((surfaceNoise(wx * 0.6 + 9, wy * 0.6 - 4, 5427) - 0.3) / 0.4);
   }
-  return k * 3;
+  return k * 4;
 }
 let swung = 0,
   broad = 0,
-  slid = 0;
+  slid = 0,
+  firm = 0;
 /** `swing`, how wide a face is and how much of a ramp at world point (wx, wy), into `swung`, `broad` and `slid`. */
 function courseAt(wx: number, wy: number) {
   const x = Math.floor(wx * FINE),
     y = Math.floor(wy * FINE),
     u = wx * FINE - x,
     v = wy * FINE - y;
-  swung = broad = slid = 0;
+  swung = broad = slid = firm = 0;
   for (let q = 0; q < 4; q++) {
     const share = (q & 1 ? u : 1 - u) * (q > 1 ? v : 1 - v);
     if (!share) continue;
@@ -131,6 +156,7 @@ function courseAt(wx: number, wy: number) {
     swung += kept[k] * share;
     broad += kept[k + 1] * share;
     slid += kept[k + 2] * share;
+    firm += kept[k + 3] * share;
   }
 }
 
@@ -179,7 +205,8 @@ export function slipAt(
     dShared = r > 1e-6 ? (6 * q * (1 - q)) / (SHARED - OWN) / r : 0;
   courseAt(wx, wy);
   const stray = swung,
-    ramp = slid,
+    stone = firm,
+    ramp = slid * (1 - stone),
     face = broad + (RAMP - broad) * ramp;
   weights(u, across, dAcross);
   weights(v, along, dAlong);
@@ -228,7 +255,7 @@ export function slipAt(
       gy = (my * turn * gain + bent * gainY) * shared + off * dShared * dv,
       g = Math.hypot(gx, gy),
       // behind a hill, seen from the camera, it is long and round
-      behind = unit(((gx + gy) / Math.max(1e-6, g) - 0.1) / 0.6),
+      behind = (1 - stone) * unit(((gx + gy) / Math.max(1e-6, g) - 0.1) / 0.6),
       wide = face + (Math.max(face, REAR) - face) * behind,
       // it is as wide wherever the ground about lets it
       t =
@@ -246,6 +273,8 @@ export function slipAt(
       s.ny = g > 1e-6 ? gy / g : 0;
       s.mound = false;
       s.ramp = ramp;
+      s.level = l;
+      s.stone = stone;
       s.held = middle;
       s.horn = s.body = 0;
     }
@@ -348,7 +377,7 @@ function onCrescent(c: Crescent, du: number, dv: number, out: Slip | null) {
   if (out && Math.abs(q) < c.half && p > -c.back && down < 2.4 * c.lee && out.count < MANY) {
     const s = out.sides[out.count++];
     s.mound = true;
-    s.ramp = s.held = 0;
+    s.ramp = s.held = s.stone = 0;
     s.t = 1 - down / c.lee;
     s.wide = c.lee;
     // it runs out into its horns
