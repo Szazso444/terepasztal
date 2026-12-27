@@ -167,7 +167,7 @@ export class ChunkCull {
     }
     if (tick < 0 && this.heard) this.visitTold();
     else {
-      for (let i = 0; i < this.kids.length; i++) this.visit(i, tick);
+      this.scan(tick);
       // what is told goes on being kept up through a scan, so that the frame a camera stops in
       // costs no more than the next; only where telling starts are all children taken stock of
       if (this.heard) this.settle();
@@ -190,6 +190,23 @@ export class ChunkCull {
       for (const m of chunk.members) this.setCulled(m, this.hides(shown, m));
     }
     this.dirty.clear();
+  }
+
+  /** `visit` every child. One that has not changed is dealt with here: most are, and a call each. */
+  private scan(tick: number) {
+    const kids = this.kids,
+      seen = this.seen;
+    for (let i = 0, k = 0; i < kids.length; i++, k += STRIDE) {
+      const child = kids[i];
+      if (
+        seen[k] === child._didContainerChangeTick &&
+        seen[k + 1] === child._didViewChangeTick &&
+        !seen[k + DEEP]
+      ) {
+        // shown after all by the chunk loop, it is revived there
+        if (tick >= 0 && seen[k + CULL] && skip(child, tick)) seen[k + CULL] = LEFT;
+      } else this.visit(i, tick);
+    }
   }
 
   /** The render group the layer's children are drawn by, and tell of their changes. */
