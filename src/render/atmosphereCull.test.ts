@@ -240,6 +240,31 @@ describe('the atmosphere over a culled layer', () => {
     expect(far.tint).toBe(0x00ff00);
   });
 
+  it('still measures a child that moves in the frame of a colour step', () => {
+    const { all, atmosphere, cull } = row(),
+      [near] = all;
+    near.x = 9000;
+    atmosphere.apply(0x804020);
+    cull.update(SCREEN.width, SCREEN.height);
+    expect(near.culled).toBe(true);
+    // and one that hides as it goes, which the step must not count as measured either
+    all[10].visible = false;
+    all[10].x = 9000;
+    atmosphere.apply(0x808080);
+    cull.update(SCREEN.width, SCREEN.height);
+    expect(all[10].culled).toBe(true);
+  });
+
+  it('uncovers a culled child that moves into view in the frame of a colour step', () => {
+    const { all, atmosphere, cull } = row(),
+      far = all[1];
+    far.x = 100;
+    atmosphere.apply(0x804020);
+    cull.update(SCREEN.width, SCREEN.height);
+    expect(far.culled).toBe(false);
+    expect(far.tint).toBe(0x804020);
+  });
+
   it('writes an object whose owner sets its tint straight at every step, culled or not', () => {
     const { all, atmosphere } = row(),
       line = all[1];

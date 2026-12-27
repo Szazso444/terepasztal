@@ -128,7 +128,7 @@ function edit(rng: Rng, w: World) {
  */
 function meddle(rng: Rng, w: World) {
   const layer = rng.pick(w.layers);
-  if (!layer.visible || !layer.children.length) return;
+  if (!layer.visible || !w.root.visible || !layer.children.length) return;
   const one = rng.pick(layer.children);
   one.culled = !one.culled;
 }
@@ -164,7 +164,8 @@ function sameShown(mine: Container, plain: Container, path: string): number {
 describe('leaving culled children out of the transform pass', () => {
   it('computes every shown object as plain Pixi does, to the bit', () => {
     let shown = 0,
-      stale = 0;
+      stale = 0,
+      whole = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const mine = world(true),
         plain = world(false),
@@ -185,6 +186,11 @@ describe('leaving culled children out of the transform pass', () => {
             w.root.scale.set(rng.pick([0.5, 1, 1.5, 3]));
           });
         const culling = pick.chance(0.9);
+        // layers, and all of them by the root, are switched off and on, for stretches
+        for (const i of [0, 1])
+          if (pick.chance(0.12)) both((_, w) => (w.layers[i].visible = !w.layers[i].visible));
+        if (pick.chance(0.05)) both((_, w) => (w.root.visible = !w.root.visible));
+        else if (pick.chance(0.3)) both((_, w) => (w.root.visible = true));
         for (let k = pick.int(0, 14); k > 0; k--) both(edit);
         if (culling) for (let k = 0; k < 3; k++) both(meddle);
         // the second layer comes to be a render group, as the track does for the x-ray
@@ -199,6 +205,7 @@ describe('leaving culled children out of the transform pass', () => {
         }
         pass(mine);
         pass(plain);
+        whole += mine.culls.filter((c) => (c as unknown as { leftAll: boolean }).leftAll).length;
         shown += sameShown(mine.stage, plain.stage, `seed ${seed} frame ${frame}`);
         mine.layers.forEach((layer, i) =>
           layer.children.forEach((c, j) => {
@@ -211,6 +218,8 @@ describe('leaving culled children out of the transform pass', () => {
     // the runs do show things, and do leave culled ones behind
     expect(shown).toBeGreaterThan(20000);
     expect(stale).toBeGreaterThan(20000);
+    // and do leave whole hidden layers behind
+    expect(whole).toBeGreaterThan(200);
   });
 
   /** One layer with a child on the screen and one far to its right. */

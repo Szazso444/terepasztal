@@ -1,7 +1,7 @@
 import { Bounds, Matrix, type Container, type Renderer } from 'pixi.js';
 import { worldToTile } from '../engine/iso';
 import { CHUNK_TILES } from '../world/chunks';
-import { canSkipPass, revive, skip, skipTick, type Passed } from './passSkip';
+import { ALL_FLAGS, canSkipPass, revive, skip, skipTick, type Passed } from './passSkip';
 import { ShownWalk } from './shownWalk';
 
 /** Pixi's change counters: a transform, tint or visibility change bumps one, a texture the other. */
@@ -74,6 +74,8 @@ const bounds = new Bounds(),
  * ever too much is drawn, never too little: a chunk's area grows with what is filed in it and
  * starts afresh only when it empties.
  *
+ * A hidden layer is not culled, and its transform pass is left out as one (`passOver`).
+ *
  * Pixi's walk that builds the draw list leaves the culled children out (`ShownWalk`), and so does
  * its transform pass when the camera or anything else above the layer has changed (`passSkip`).
  */
@@ -102,6 +104,8 @@ export class ChunkCull {
   onShown?: (child: Container) => void;
   /** whether culled children are left out of Pixi's transform pass */
   private readonly skips = canSkipPass();
+  /** whether the hidden layer as a whole was left out of a transform pass since it was last shown */
+  private leftAll = false;
 
   constructor(readonly layer: Container) {
     layer.cullableChildren = false;
@@ -117,8 +121,16 @@ export class ChunkCull {
    * by default worked out from its parents now.
    */
   update(width: number, height: number, toScreen?: Matrix) {
-    const layer = this.layer;
-    if (!layer.visible) return;
+    const layer = this.layer as Passed;
+    if (this.hidden()) {
+      this.passOver();
+      return;
+    }
+    if (this.leftAll) {
+      // all under it is computed anew, from the layer and what is above it as they are now
+      this.leftAll = false;
+      revive(layer);
+    }
     this.look(toScreen ?? layer.getGlobalTransform(matrix, false), width, height);
     const kids = this.kids,
       seen = this.seen;
@@ -177,6 +189,29 @@ export class ChunkCull {
       for (const m of chunk.members) this.setCulled(m, this.hides(shown, m));
     }
     this.dirty.clear();
+  }
+
+  /** Is the layer, or anything it stands in, switched off with `visible`? */
+  private hidden() {
+    for (let c: Container | null = this.layer; c; c = c.parent) if (!c.visible) return true;
+    return false;
+  }
+
+  /**
+   * A hidden layer is not culled. Where something above it has changed, the transform pass would
+   * compute all it holds for nothing: the layer itself is left out instead, with all under it. Only
+   * once a pass has taken it for hidden, as what changes under it takes its visibility from it. It
+   * is left with every flag set, so that whatever takes it through a pass again computes all of it,
+   * and revived when it is shown, for a change Pixi may not have queued.
+   */
+  private passOver() {
+    if (!this.skips) return;
+    const layer = this.layer as Passed,
+      tick = skipTick(layer);
+    if (tick >= 0 && layer.globalDisplayStatus < 7 && skip(layer, tick)) {
+      this.leftAll = true;
+      layer._updateFlags = ALL_FLAGS;
+    }
   }
 
   /**
@@ -420,7 +455,6 @@ export function cullByChunk(root: Container, layers: Container[]) {
   const previous = root.onRender;
   root.onRender = (renderer: Renderer) => {
     previous?.(renderer);
-    if (!root.visible) return;
     const { width, height } = renderer.screen;
     for (const cull of culls) cull.update(width, height);
   };

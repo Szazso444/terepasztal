@@ -469,6 +469,9 @@ export class WorldRenderer {
   private deckMeshes = new Map<number, Mesh>();
   private structures = new Map<string, Sprite>();
   private groundSprites: Sprite[] = [];
+  /** the tiles of each block of ground, and the blocks a season change has not yet tinted */
+  private readonly groundBlocks = new Map<Container, number[]>();
+  private readonly staleGround = new Set<Container>();
   private fogShapes = new Map<number, Graphics>();
   /**
    * The veil over what stands up past a chunk's upper edges where nothing beyond them is known. It
@@ -855,7 +858,11 @@ export class WorldRenderer {
       this.overlay,
     ]);
     // a new colour of the hour writes the objects that are shown; the others as they are uncovered
-    this.atmosphere.follow(culls.find((c) => c.layer === this.objects)!);
+    const cullOf = (layer: Container) => culls.find((c) => c.layer === layer)!;
+    this.atmosphere.follow(cullOf(this.objects));
+    // and so do a step of the night over the track, and a season over the ground
+    cullOf(this.track).onShown = cullOf(this.crossings).onShown = (s) => this.uncoverTrack(s);
+    cullOf(this.ground).onShown = (block) => this.tintGroundBlock(block);
     this.banks = new RiverBanks({
       atlas,
       map,
@@ -1209,6 +1216,10 @@ export class WorldRenderer {
         // draw order: blocks with smaller (x+y) first so hill faces layer correctly
         chunk.zIndex = Math.floor(cx0 / CHUNK) + Math.floor(cy0 / CHUNK);
         this.ground.addChild(chunk);
+        this.groundBlocks.set(
+          chunk,
+          tiles.map((t) => idx(this.map, t.x, t.y)),
+        );
         this.landscape.add(cx0, cy0, Math.min(CHUNK, x1 - cx0), Math.min(CHUNK, y1 - cy0));
       }
     this.ground.sortChildren();
@@ -1848,6 +1859,7 @@ export class WorldRenderer {
       this.setTexturedBridges(this.texturedTiles);
     this.landscape.root.visible = this.landscape.active;
     this.ground.visible = !this.landscape.active || !this.landscape.ready;
+    if (this.ground.visible) this.tintShownGround();
     if (
       this.landscape.active &&
       this.terrainVisibilityVersion !== this.landscape.visibilityVersion
@@ -2273,15 +2285,27 @@ export class WorldRenderer {
     this.tubes.setSnow(Math.min(1, snow * 1.5));
     this.banks.setTint(props);
     this.dressing.setTint(ground, props);
-    for (let i = 0; i < this.groundSprites.length; i++) {
-      const s = this.groundSprites[i];
-      if (!s) continue;
-      if (this.map.terrain[i] === Terrain.Water) continue;
-      s.tint = this.city.has(i) ? 0xffffff : ground;
-    }
+    for (const block of this.groundBlocks.keys()) this.staleGround.add(block);
+    this.tintShownGround();
     for (const list of this.propSprites.values()) for (const s of list) setOwnTint(s, props);
     for (const list of this.scatterSprites.values()) for (const { s } of list) setOwnTint(s, props);
     for (const fit of this.groundFits.values()) setOwnTint(fit.weeds, props);
+  }
+  /** Tint the blocks of ground that are drawn and still wear the season before. */
+  private tintShownGround() {
+    for (const block of this.staleGround) if (!block.culled) this.tintGroundBlock(block);
+  }
+  /**
+   * The season's tint over the ground sprites of `block`, if it waits for it and the ground is
+   * drawn: under the painted landscape it is not, and nothing is written until it is again.
+   */
+  private tintGroundBlock(block: Container) {
+    if (!this.ground.visible || !this.staleGround.delete(block)) return;
+    for (const i of this.groundBlocks.get(block)!) {
+      const s = this.groundSprites[i];
+      if (s && this.map.terrain[i] !== Terrain.Water)
+        s.tint = this.city.has(i) ? 0xffffff : this.groundTint;
+    }
   }
   /** Apply the current season tint to a freshly built region. */
   private applyTintTo(x0: number, y0: number, x1: number, y1: number) {
@@ -2355,7 +2379,7 @@ export class WorldRenderer {
     const f = this.atlas.get(this.wornOr(frame, x, y));
     s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);
-    s.tint = this.trackColour(i);
+    this.paintTrack(s, this.trackColour(i));
     this.placeTrackSprite(s, x, y);
     this.refreshDeck(x, y);
   }
@@ -2426,7 +2450,30 @@ export class WorldRenderer {
       this.decks.get(i),
       this.deckMeshes.get(i),
     ])
-      if (s) s.tint = this.trackColour(i);
+      if (s) this.paintTrack(s, this.trackColour(i));
+  }
+  /**
+   * The colours a night step owes to culled pieces of track and crossings: each is what the step
+   * would have written, and is written as the piece is uncovered.
+   */
+  private readonly owedTrack = new Map<Container, number>();
+  /** Give a track piece the tint `colour` now; nothing older is owed to it then. */
+  private paintTrack(s: Sprite | Mesh, colour: number) {
+    if (this.owedTrack.size) this.owedTrack.delete(s);
+    s.tint = colour;
+  }
+  /** The tint a track piece has, or is owed. */
+  private trackTintOf(s: Sprite | Mesh) {
+    return this.owedTrack.get(s) ?? (s.tint as number);
+  }
+  /** `paintTrack` for a night step, which a culled piece does not have to take yet. */
+  private nightTrack(s: Sprite | Mesh, colour: number) {
+    if (s.culled && s.tint !== colour) this.owedTrack.set(s, colour);
+    else this.paintTrack(s, colour);
+  }
+  private uncoverTrack(s: Container) {
+    const colour = this.owedTrack.get(s);
+    if (colour !== undefined) this.paintTrack(s as Sprite, colour);
   }
   private trackColour(i: number) {
     const hl = this.trackHighlight.get(i);
@@ -2456,9 +2503,11 @@ export class WorldRenderer {
   setTrackNight(night: number) {
     if (Math.abs(night - this.trackNight) < 0.04) return;
     this.trackNight = night;
+    // every piece is told anew what it is owed; pieces gone since the last step are forgotten
+    this.owedTrack.clear();
     for (const pieces of [this.trackSprites, this.trackMeshes, this.decks, this.deckMeshes])
-      for (const [i, s] of pieces) s.tint = this.trackColour(i);
-    for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
+      for (const [i, s] of pieces) this.nightTrack(s, this.trackColour(i));
+    for (const [i, s] of this.shedSprites) this.nightTrack(s, this.nightColour(i));
     this.tubes.setNight(night);
     // the pylons and poles take the night as steel does
     for (const s of this.structures?.values() ?? [])
@@ -3177,7 +3226,7 @@ export class WorldRenderer {
     s.anchor.set(f.anchorX, f.anchorY);
     // nearer tiles later: a guideway beam stands over the tile behind it
     s.zIndex = x + y;
-    s.tint = this.trackColour(i);
+    this.paintTrack(s, this.trackColour(i));
     this.placeTrackSprite(s, x, y);
     this.showProps(i);
     this.refreshScatter(x, y, 0);
@@ -3208,7 +3257,7 @@ export class WorldRenderer {
       if (tubeDir(frame) !== undefined) this.shedTubes.set(i, frame);
       s.anchor.set(f.anchorX, f.anchorY);
       s.zIndex = x + y;
-      s.tint = this.nightColour(i);
+      this.paintTrack(s, this.nightColour(i));
       this.placeShedRail(s, x, y);
     }
     // the tube through a terminal, laid by the player or not, stands over the hall's picture, which
@@ -3322,7 +3371,7 @@ export class WorldRenderer {
       this.decks.set(i, s);
     } else s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);
-    s.tint = this.trackColour(i);
+    this.paintTrack(s, this.trackColour(i));
     this.seat(s, x, y, this.deckMeshes, this.crossings);
   }
   /**
@@ -3419,7 +3468,8 @@ export class WorldRenderer {
       mesh.geometry = geometry;
       mesh.texture = s.texture;
     }
-    mesh.tint = s.tint;
+    // the sprite may be culled and owed a colour the mesh, which may be drawn, has to take
+    this.paintTrack(mesh, this.trackTintOf(s));
     mesh.zIndex = s.zIndex;
     mesh.position.set(p.x, p.y);
     mesh.renderable = !this.railUnder(i);
@@ -4148,7 +4198,7 @@ export class WorldRenderer {
         s.anchor.copyFrom(from.anchor);
         s.position.copyFrom(from.position);
         s.scale.copyFrom(from.scale);
-        s.tint = from.tint;
+        s.tint = this.trackTintOf(from);
       }
   }
   removeStructure(id: string) {
