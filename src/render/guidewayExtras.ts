@@ -1,5 +1,5 @@
 import { Container, Sprite, Texture } from 'pixi.js';
-import { beamEnd, beamSnow } from '../art/trackIllustrated';
+import { beamEnd, beamInWater, beamSnow } from '../art/trackIllustrated';
 
 type Overlay = NonNullable<ReturnType<typeof beamSnow>>;
 const textures = new Map<string, { texture: Texture; anchor: Overlay['anchor'] } | null>();
@@ -27,6 +27,7 @@ interface Tile {
   frame: string;
   depth: number;
   tint: number;
+  /** the beam in the water, then its ends */
   ends: Container[];
   snow: Container | null;
   /** puts a picture in its place, and gives what is shown for it */
@@ -35,7 +36,7 @@ interface Tile {
 
 /**
  * What lies over the guideway's own pictures while it runs on the ground: the face where it stops,
- * towards the camera, and the snow along its kerbs. In `layer`, the tracks', over the piece of its
+ * towards the camera, its posts where they stand in water, and the snow along its kerbs. In `layer`, the tracks', over the piece of its
  * tile. A raised guideway has both in its own pictures (`raisedBeam.ts`).
  */
 export class GuidewayExtras {
@@ -45,20 +46,25 @@ export class GuidewayExtras {
 
   /**
    * Dress tile `i`, whose track shows `frame` at `depth`: with an end for each axis of `ends` (1: x,
-   * 0: y), each picture put in its place by `seat`.
+   * 0: y), `wet` where it stands in water, each picture put in its place by `seat`.
    */
   set(
     i: number,
     frame: string,
     ends: readonly (0 | 1)[],
+    wet: boolean,
     depth: number,
     tint: number,
     seat: (s: Sprite) => Container,
   ) {
     this.remove(i);
     const tile: Tile = { frame, depth, tint, ends: [], snow: null, seat };
+    if (wet) {
+      const s = this.sprite(tile, `wet ${frame}`, 0.1, () => beamInWater(frame));
+      if (s) tile.ends.push(s);
+    }
     for (const dir of ends) {
-      const s = this.sprite(tile, `end${dir}`, 0.2, () => beamEnd(dir));
+      const s = this.sprite(tile, `end${dir}${wet}`, 0.2, () => beamEnd(dir, wet));
       if (s) tile.ends.push(s);
     }
     this.tiles.set(i, tile);

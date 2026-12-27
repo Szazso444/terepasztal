@@ -7,7 +7,7 @@ import { decorOffset } from '../sim/build';
 import { depotTrackTiles, stationSpan } from '../sim/stations';
 import type { SupplyKind } from '../sim/catenary';
 import type { Builder, LinePiece } from '../sim/build';
-import { bridgeSpan } from '../sim/bridges';
+import { bridgeSpan, onDeck } from '../sim/bridges';
 import { Terrain, terrainAt } from '../world/tiles';
 import { levelAt } from '../world/elevation';
 import { climbAxes } from '../world/railProfile';
@@ -283,7 +283,7 @@ export function texturedBridge(
   track?: { links: [number, number][]; cls: TrackClass },
 ): TexturedBridge {
   const s = bridgeSpan(builder, b as Building),
-    real = builder.track.get(b.x, b.y),
+    real = onDeck(builder, b.x, b.y),
     piece = real ?? track,
     water = terrainAt(builder.map, b.x, b.y) === Terrain.Water,
     raised = b.deck !== undefined && b.deck > levelAt(builder.map, b.x, b.y),

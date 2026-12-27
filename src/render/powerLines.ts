@@ -17,7 +17,6 @@ import {
   PYLON_ARM_M,
   PYLON_STRETCH,
   TALL_ARM_M,
-  UPPER,
   WIRE_ROOM,
   WIRE_SAG as SAG,
 } from '../world/clearance';
@@ -1310,7 +1309,11 @@ export class PowerLines {
    */
   private topOver(x: number, y: number): number {
     const roof = layerBeams.get(this.layer)?.roof(x, y) ?? 0,
-      tube = layerTubes.get(this.layer)?.has(x, y) ? UPPER.hyperloop.top : 0;
+      top = layerTubes.get(this.layer)?.topAt(x, y),
+      tube =
+        top === undefined
+          ? 0
+          : (top - this.level({ x, y, plant: false, pylon: true })) / UP_TILE_PX;
     return Math.max(roof, tube) * TILE_M;
   }
   /** How high over the sea the ground under a node is, world px. */
@@ -1319,12 +1322,8 @@ export class PowerLines {
   }
   /** The height over the sea, world px, a wire over (x, y) keeps off what stands high there; null: nothing. */
   private keepOver(x: number, y: number): number | null {
-    const tx = Math.round(x),
-      ty = Math.round(y),
-      roof = layerBeams.get(this.layer)?.roofAt(x, y),
-      tube = layerTubes.get(this.layer)?.has(tx, ty)
-        ? this.level({ x: tx, y: ty, plant: false, pylon: true }) + UPPER.hyperloop.top * UP_TILE_PX
-        : undefined;
+    const roof = layerBeams.get(this.layer)?.roofAt(x, y),
+      tube = layerTubes.get(this.layer)?.topAt(x, y);
     if (roof === undefined && tube === undefined) return null;
     // and a little for what a wire falls between two steps along it
     return Math.max(roof ?? -Infinity, tube ?? -Infinity) + (WIRE_ROOM + 0.015) * UP_TILE_PX;

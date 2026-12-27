@@ -1364,11 +1364,20 @@ export class BuildController {
   private showOverpass(
     list: readonly { x: number; y: number; frame: string }[],
     sprites: readonly Sprite[],
+    /** the tiles of a road in hand, which a guideway there would rise over */
+    roads: readonly { x: number; y: number }[] = [],
   ) {
-    if (!list.some((l) => /_(maglev|hyperloop)_/.test(l.frame))) return;
+    const under = roads.filter((r) => this.builder.track.get(r.x, r.y)?.cls === 'maglev');
+    if (!under.length && !list.some((l) => /_(maglev|hyperloop)_/.test(l.frame))) return;
     this.overpassSeen = true;
-    const key = JSON.stringify([this.builder.track.version, list.map((l) => [l.x, l.y, l.frame])]);
-    this.world.setOverpassGhost?.(key, list, sprites, () => overpassAhead(this.builder, list));
+    const key = JSON.stringify([
+      this.builder.track.version,
+      list.map((l) => [l.x, l.y, l.frame]),
+      under.map((r) => [r.x, r.y]),
+    ]);
+    this.world.setOverpassGhost?.(key, list, sprites, () =>
+      overpassAhead(this.builder, list, under),
+    );
   }
 
   private lineTiles(a: { x: number; y: number }, b: { x: number; y: number }) {
@@ -2394,6 +2403,11 @@ export class BuildController {
     );
     // the frame carries the colour, as the one-tile diamond's does
     for (let i = 0; i < steps.length; i++) this.lineGhosts[i].tint = 0xffffff;
+    this.showOverpass(
+      [],
+      [],
+      steps.filter((s) => s.state !== 'refused'),
+    );
   }
 
   /**

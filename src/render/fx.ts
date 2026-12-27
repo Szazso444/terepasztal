@@ -164,15 +164,19 @@ export class Glows {
     private readonly layer: Container,
     private readonly surface: (x: number, y: number) => { x: number; y: number },
     /**
-     * Screen offset of the rail under a tile position (negative is up), with `upper` that of a
-     * guideway where it stands over a railway; level when absent.
+     * Screen offset of the rail under a tile position (negative is up), with `axis` that of the
+     * line along it, wherever it stands over another; level when absent.
      */
-    private readonly rail: (x: number, y: number, upper: boolean) => number = () => 0,
+    private readonly rail: (x: number, y: number, axis?: 'x' | 'y') => number = () => 0,
   ) {}
   /** The train whose lamps are being lit rides a guideway's beam. */
   private onBeam = false;
+  /** and runs along this axis */
+  private axis: 'x' | 'y' = 'x';
   private railDz(x: number, y: number) {
-    return this.rail(x, y, this.onBeam) - (this.onBeam ? BEAM_RIDE * UP : 0);
+    return (
+      this.rail(x, y, this.onBeam ? this.axis : undefined) - (this.onBeam ? BEAM_RIDE * UP : 0)
+    );
   }
   private lamp() {
     const s = new Sprite(softDisc());
@@ -230,6 +234,7 @@ export class Glows {
       for (const lamp of t.locos[0]?.def.lamps ?? []) {
         const seg = t.vehiclePoses[lead]?.segments.find((g) => g.part === lamp.part);
         if (!seg) continue;
+        this.axis = Math.abs(Math.cos(seg.angle)) > 0.7 ? 'x' : 'y';
         const nose = seg.angle + (t.reversed ? Math.PI : 0) + (seg.mirror ? Math.PI : 0);
         const c = Math.cos(nose);
         const sn = Math.sin(nose);
