@@ -1,4 +1,5 @@
-import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
+import { Dir, opposite } from '../engine/iso';
+import { BELOW, isBelow, surfaceY } from './below';
 import { isSwitch, type TrackGraph, type TrackPiece } from './track';
 import { isCurveLink } from './trackGeom';
 
@@ -36,8 +37,17 @@ export function findPath(
   access?: (piece: TrackPiece, entry: Dir) => boolean,
   tollOf?: (piece: TrackPiece, entry: Dir) => number,
 ): PathSegment[] | null {
-  const w = track.w;
-  const states = w * track.h * 4;
+  const w = track.w,
+    h = track.h;
+  // the arrays are dense: the rows of the level below follow the map's own
+  const states = w * h * 8;
+  const stateOf = (x: number, y: number, dir: Dir) =>
+    ((isBelow(y) ? h + surfaceY(y) : y) * w + x) * 4 + dir;
+  const tileOf = (k: number) => {
+    const tile = k >> 2,
+      row = Math.floor(tile / w);
+    return { x: tile - row * w, y: row < h ? row : row - h + BELOW };
+  };
   const sc = acquireScratch(states);
   const { stamp, dist, prev, gen } = sc;
   // dist of a state is only valid when its stamp is this search's generation
@@ -45,7 +55,7 @@ export function findPath(
   heap.clear();
   const starts = new Set<number>();
   for (const s of 'x' in start ? [start] : start) {
-    const sk = (s.y * w + s.x) * 4 + s.in;
+    const sk = stateOf(s.x, s.y, s.in);
     starts.add(sk);
     stamp[sk] = gen;
     dist[sk] = 0;
@@ -58,9 +68,7 @@ export function findPath(
       const k = heap.pop();
       if (d > (stamp[k] === gen ? dist[k] : Infinity)) continue;
       const dir = (k & 3) as Dir;
-      const tile = k >> 2;
-      const y = Math.floor(tile / w);
-      const x = tile - y * w;
+      const { x, y } = tileOf(k);
       // target test: the tile itself is a target (train stops at its centre); but not the start tile unless moved
       if (isTarget(x, y) && !starts.has(k)) {
         found = k;
@@ -70,8 +78,7 @@ export function findPath(
       const piece = track.get(x, y);
       if (!piece) continue;
       for (const out of track.exits(x, y, dir)) {
-        const nx = x + DIR_DX[out];
-        const ny = y + DIR_DY[out];
+        const { x: nx, y: ny } = track.next(x, y, out);
         const nin = opposite(out);
         // the neighbour must open back and its class must join ours (no gauge or class break)
         if (!track.connected(x, y, out)) continue;
@@ -80,7 +87,7 @@ export function findPath(
         let cost = track.segLength(x, y, dir, out);
         if (tollOf) cost *= tollOf(piece, dir);
         if (isSwitch(piece) && isCurveLink(dir, out)) cost += 0.2;
-        const nk = (ny * w + nx) * 4 + nin;
+        const nk = stateOf(nx, ny, nin);
         const nd = d + cost;
         if (nd < (stamp[nk] === gen ? dist[nk] : Infinity)) {
           stamp[nk] = gen;
@@ -107,9 +114,7 @@ export function findPath(
   for (let i = 0; i < chain.length; i++) {
     const k = chain[i];
     const dir = (k % 4) as Dir;
-    const tile = Math.floor(k / 4);
-    const x = tile % track.w;
-    const y = Math.floor(tile / track.w);
+    const { x, y } = tileOf(k);
     let out: Dir;
     if (i + 1 < chain.length) {
       const nk = chain[i + 1];
@@ -142,8 +147,7 @@ export function walkBack(
   let cin = entry;
   for (let i = 0; i < tiles; i++) {
     // go through the edge we entered from to the previous tile
-    const px = cx + DIR_DX[cin];
-    const py = cy + DIR_DY[cin];
+    const { x: px, y: py } = track.next(cx, cy, cin);
     const pOut = opposite(cin);
     if (!track.connected(cx, cy, cin)) break;
     const exits = track.exits(px, py, pOut);

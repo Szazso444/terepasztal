@@ -20,6 +20,7 @@ import { tubeLive } from './tube';
 import { BRIDGE_SLOW_FACTOR, slowsOnBridge } from './bridges';
 import type { Signals } from './signals';
 import { Terrain, terrainAt, type GameMap } from '../world/tiles';
+import { BELOW, isBelow, surfaceY } from '../world/below';
 import { locoDef, wagonDef, levelMul, type LocoDef, type WagonDef } from '../gacha/items';
 import type { LocoType, MendSkill, TrainClass } from '../data/content';
 import type { ResourceStore, StoreRegistry } from './stores';
@@ -879,7 +880,7 @@ export class Train {
       const head = this.trail[this.trail.length - 1]?.seg;
       const from = head ? this.path.findIndex((s) => s.x === head.x && s.y === head.y) : 0;
       const seg = this.path.slice(Math.max(0, from));
-      out.push(seg.map((s) => ({ x: s.x, y: s.y })));
+      out.push(seg.map((s) => ({ x: s.x, y: surfaceY(s.y) })));
       cursor = seg[seg.length - 1] ?? null;
     } else if (this.trail.length) cursor = this.trail[this.trail.length - 1].seg;
     if (!cursor || !this.route.length || this.maintaining) return out;
@@ -896,7 +897,7 @@ export class Train {
         4000,
       );
       if (!p) break;
-      out.push(p.map((s) => ({ x: s.x, y: s.y })));
+      out.push(p.map((s) => ({ x: s.x, y: surfaceY(s.y) })));
       cursor = p[p.length - 1];
     }
     return out;
@@ -1032,8 +1033,7 @@ export class Train {
     for (let i = Math.round(L * (spec?.plan === 'tender' ? 0.8 : 0.5)); i > 0; i--) {
       const last = out[out.length - 1];
       if (!track.connected(last.x, last.y, last.out)) break;
-      const x = last.x + DIR_DX[last.out];
-      const y = last.y + DIR_DY[last.out];
+      const { x, y } = track.next(last.x, last.y, last.out);
       const entry = opposite(last.out);
       if (!this.canUse(track.get(x, y)!, entry)) break;
       const exits = track.exits(x, y, entry);
@@ -1636,8 +1636,7 @@ export class Train {
     let { x, y } = rear;
     let dir = rear.out;
     for (let i = 0; i < max && track.connected(x, y, dir); i++) {
-      x += DIR_DX[dir];
-      y += DIR_DY[dir];
+      ({ x, y } = track.next(x, y, dir));
       const piece = track.get(x, y);
       if (!piece || piece.links.length !== 1 || (piece.unit && piece.kind !== 'curve')) break;
       out.push(y * track.w + x);
@@ -1699,6 +1698,39 @@ export class Train {
     }
     return undefined;
   }
+  /** The row, on its own level, of the tile the trail holds in column (x, y). */
+  private rowOf(x: number, y: number) {
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      const s = this.trail[i].seg;
+      if (s.x === x && surfaceY(s.y) === y) return s.y;
+    }
+    return y;
+  }
+  /** `tileKey` of the tile under a pose, on the level the train is on there. */
+  private poseKey(p: Vec2 & { heading: number }, w: number) {
+    const x = Math.floor(p.x + 0.5);
+    return this.tileKey(x, this.rowOf(x, Math.floor(p.y + 0.5)), w, headsX(p.heading));
+  }
+  /** `tileKey` under the point `p`, `arc` along the trail: its level is the trail's there. */
+  private keyAt(p: Vec2 & { heading: number }, arc: number, w: number) {
+    const x = Math.floor(p.x + 0.5),
+      y = Math.floor(p.y + 0.5),
+      i = Math.min(reach(this.trailCum, arc), this.trail.length - 1),
+      a = this.trail[Math.max(0, i - 1)].seg,
+      b = this.trail[i].seg,
+      at = [a, b].find((s) => s.x === x && surfaceY(s.y) === y);
+    return this.tileKey(x, at ? at.y : isBelow(b.y) ? y + BELOW : y, w, headsX(p.heading));
+  }
+  /** Is vehicle `i` of the consist (as `poses` lists them) below the ground? */
+  belowAt(i: number): boolean {
+    const p = this.poses[i];
+    return !!p && isBelow(this.rowOf(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5)));
+  }
+  /** Is its head below the ground? What it sounds like and whether it is seen go by this. */
+  get headBelow(): boolean {
+    const head = this.headSeg;
+    return !!head && isBelow(head.y);
+  }
   /** Tile keys (`tileKey`) under the consist. Shared until the train moves: read only. */
   occupancyKeys(w: number): readonly number[] {
     const trail = this.trail;
@@ -1720,12 +1752,13 @@ export class Train {
     if (trail.length) {
       const p = OCCUPANCY_POINT;
       for (let s = 0; s <= len + 1e-6; s += 0.5) {
-        this.sampleTrailInto(total - Math.min(s, len), p);
-        const k = this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w, headsX(p.heading));
+        const arc = total - Math.min(s, len);
+        this.sampleTrailInto(arc, p);
+        const k = this.keyAt(p, arc, w);
         if (!keys.includes(k)) keys.push(k);
       }
       this.sampleTrailInto(total - len, p);
-      const k = this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w, headsX(p.heading));
+      const k = this.keyAt(p, total - len, w);
       if (!keys.includes(k)) keys.push(k);
     }
     this.occupiedKept = {
@@ -2206,7 +2239,8 @@ export class Train {
     // virtual run carries the rest of the cars, hidden under the shed until they roll out
     const first = back[0] ?? seg;
     const firstPts = track.segGeom(first.x, first.y, first.in, first.out, first.route).pts;
-    const p0 = { x: first.x + firstPts[0].x, y: first.y + firstPts[0].y };
+    // the trail lies at real positions; its segments say which level they are on
+    const p0 = { x: first.x + firstPts[0].x, y: surfaceY(first.y) + firstPts[0].y };
     const behind = need - laid;
     const dx = DIR_DX[first.in];
     const dy = DIR_DY[first.in];
@@ -2216,7 +2250,7 @@ export class Train {
       const pts = track.segGeom(s.x, s.y, s.in, s.out, s.route).pts;
       const upto = s === seg ? Math.floor(pts.length / 2) + 1 : pts.length;
       for (let i = 0; i < upto; i++)
-        this.pushTrail({ x: s.x + pts[i].x, y: s.y + pts[i].y, seg: s });
+        this.pushTrail({ x: s.x + pts[i].x, y: surfaceY(s.y) + pts[i].y, seg: s });
     }
     this.reversed = false;
     this.speed = 0;
@@ -2541,7 +2575,7 @@ export class Train {
       if (cum[i] < end) beyond = i;
       const s = pts[i].seg;
       const d = Math.abs(cum[i] - at);
-      if (s.x === x && s.y === y && d < near) {
+      if (s.x === x && surfaceY(s.y) === y && d < near) {
         found = s;
         near = d;
       }
@@ -2588,7 +2622,8 @@ export class Train {
       const upto = last ? Math.floor(pts.length / 2) + 1 : pts.length;
       let factor = curveFactor(geom.radius, trackData.curveSpeed);
       // a pod runs in its tube, over the water and the hill
-      if (seg.x !== undefined && !this.pod) {
+      // below there is no ground to ask: the line runs level
+      if (seg.x !== undefined && !this.pod && !isBelow(seg.y)) {
         const t = terrainAt(map, seg.x, seg.y);
         if (t === Terrain.Water && !track.get(seg.x, seg.y)?.bridgeCapacity)
           factor = Math.min(factor, trackData.bridgeSpeed);
@@ -2598,7 +2633,7 @@ export class Train {
       }
       for (let i = 0; i < upto; i++) {
         const px = seg.x + pts[i].x;
-        const py = seg.y + pts[i].y;
+        const py = surfaceY(seg.y) + pts[i].y;
         if (n > 0) {
           const gap = Math.hypot(lastX - px, lastY - py);
           if (gap < 1e-6) continue;
@@ -2762,13 +2797,14 @@ export class Train {
       seen.add(stateKey(at));
       const onSound = stateOf(track.get(at.x, at.y)!) !== 'unusable';
       const ways = track.exits(at.x, at.y, at.in).filter((out) => {
-        const next = track.get(at.x + DIR_DX[out], at.y + DIR_DY[out]);
+        const to = track.next(at.x, at.y, out),
+          next = track.get(to.x, to.y);
         return (
           !!next &&
           track.connected(at.x, at.y, out) &&
           this.fits(next, opposite(out)) &&
           !(onSound && stateOf(next) === 'unusable') &&
-          !ctx.occupied(at.x + DIR_DX[out], at.y + DIR_DY[out], this.id)
+          !ctx.occupied(to.x, to.y, this.id)
         );
       });
       const want = planned.get(stateKey(at)) ?? opposite(at.in);
@@ -2781,7 +2817,7 @@ export class Train {
         if (sound - len / 2 >= this.length + 0.5) break;
       }
       if (!ways.length) break;
-      at = { x: at.x + DIR_DX[out], y: at.y + DIR_DY[out], in: opposite(out) };
+      at = { ...track.next(at.x, at.y, out), in: opposite(out) };
     }
     if (sound === null || path.length < 2) return false;
     this.serviceStop = null;
@@ -3034,7 +3070,7 @@ export class Train {
     for (const { x, y } of tiles)
       for (const d of DIRS) {
         if (!ctx.track.connected(x, y, d)) continue;
-        const at = { x: x + DIR_DX[d], y: y + DIR_DY[d] };
+        const at = ctx.track.next(x, y, d);
         const piece = ctx.track.get(at.x, at.y);
         if (!piece || seen.has(piece.wear)) continue;
         seen.add(piece.wear);
@@ -3049,7 +3085,8 @@ export class Train {
    */
   private payCrew(ctx: TickCtx) {
     const head = this.headTile;
-    const store = head && ctx.stores.drawsFrom(ctx.stores.nearest(head.x, head.y, Infinity)[0]);
+    const store =
+      head && ctx.stores.drawsFrom(ctx.stores.nearest(head.x, surfaceY(head.y), Infinity)[0]);
     if (store) this.settle(store);
   }
   /**
@@ -3069,7 +3106,7 @@ export class Train {
     }
     if (Object.keys(whole).length) {
       const head = this.headTile!;
-      const payer = ctx.stores.payerAnywhere(whole, head.x, head.y);
+      const payer = ctx.stores.payerAnywhere(whole, head.x, surfaceY(head.y));
       if (!payer) return false;
       payer.spend(whole);
     }
@@ -3369,15 +3406,7 @@ export class Train {
       // tiles under this train's own cars never block it (two trains that already overlap
       // must be allowed to separate)
       const own = new Set<number>();
-      for (const p of this.poses)
-        own.add(
-          this.tileKey(
-            Math.floor(p.x + 0.5),
-            Math.floor(p.y + 0.5),
-            ctx.track.w,
-            headsX(p.heading),
-          ),
-        );
+      for (const p of this.poses) own.add(this.poseKey(p, ctx.track.w));
       for (let i = this.firstPointFrom(from); i < this.pathPts.length; i++) {
         const arc = this.pathCum[i];
         if (arc > to) break;
@@ -3484,7 +3513,8 @@ export class Train {
     }
     const ecoMul = this.eco ? ECO_MUL : 1;
     const headT = this.headTile;
-    const bio = headT ? ctx.biomeAt(headT.x, headT.y) : { speedMul: 1, waterUseMul: 1 };
+    const bio =
+      headT && !isBelow(headT.y) ? ctx.biomeAt(headT.x, headT.y) : { speedMul: 1, waterUseMul: 1 };
     const bridgeFactor = this.bridgeSpeed(ctx.track);
     const vmax =
       this.maxSpeed *
@@ -3493,7 +3523,7 @@ export class Train {
       this.factorAt(this.pathPos + 0.3) *
       ctx.speedFactor *
       bio.speedMul *
-      (headT && ctx.tileMul ? ctx.tileMul(headT.x, headT.y) : 1) *
+      (headT && ctx.tileMul && !isBelow(headT.y) ? ctx.tileMul(headT.x, headT.y) : 1) *
       gradeSpeed(this.headSeg && ctx.gradeAt ? ctx.gradeAt(this.headSeg) : 1) *
       ecoMul *
       (this.hungry ? FAMINE_SPEED_MUL : 1) *
@@ -3732,7 +3762,8 @@ export class Train {
     const b = pts[i];
     const x = a.x + (b.x - a.x) * t;
     const y = a.y + (b.y - a.y) * t;
-    const leaving = Math.max(Math.abs(x - a.seg.x), Math.abs(y - a.seg.y)) <= 0.5 + EDGE_SLACK;
+    const leaving =
+      Math.max(Math.abs(x - a.seg.x), Math.abs(y - surfaceY(a.seg.y))) <= 0.5 + EDGE_SLACK;
     return { x, y, seg: leaving ? a.seg : b.seg };
   }
 
@@ -4396,8 +4427,7 @@ export class Train {
 
   /** The tile keys `pathTileKeys` holds, in its order, each handed to `visit` (repeats included). */
   private visitPathTiles(w: number, ahead: number, visit: (key: number) => void) {
-    for (const p of this.poses)
-      visit(this.tileKey(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5), w, headsX(p.heading)));
+    for (const p of this.poses) visit(this.poseKey(p, w));
     if ((this.state === 'yielding' || this.state === 'idle') && this.wantTiles)
       for (const s of this.wantTiles) visit(this.tileKey(s.x, s.y, w));
     for (const s of this.shunt ?? []) visit(this.tileKey(s.x, s.y, w, runsAlongX(s.in)));

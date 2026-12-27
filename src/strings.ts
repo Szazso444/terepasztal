@@ -771,6 +771,17 @@ const EN = {
     wiresTooLow: 'The wires would not clear what passes overhead here',
     crossStation: 'No line passes over another in a station or on its platform tiles',
     threeLines: 'Two lines cross on a tile, never three: cross them one tile apart',
+    boreLine: 'Only the tube and the guideway go below',
+    boreShort: (n: number) =>
+      `Too short to go below: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
+    boreShape: 'A line below runs from one straight ramp to the other, turning once at most',
+    boreRampWater: 'A ramp starts on dry land',
+    boreRampLevel: 'A ramp needs level ground',
+    boreRamp: 'A ramp of a line going below: nothing else goes here',
+    boreStations: 'Stations and terminals stand on the surface only, away from the ramps',
+    boreCross: 'There is one level below: two lines cannot cross there',
+    boreHere: 'A line runs below this tile',
+    boreTrain: 'A train is in this stretch',
     /** a piece of tube laid over another tube line */
     tubeAcross: 'Cross a tube with a crossing piece, or drag across it',
     tubeNoWire: 'The tube carries its own current: it takes no wire',

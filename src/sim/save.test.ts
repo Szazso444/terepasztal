@@ -307,6 +307,7 @@ type Declared<T> = {
  * SaveGame does not declare, fails the typecheck; the test above holds KNOWN_SAVE_KEYS to it.
  */
 const DECLARED: Record<keyof Declared<SaveGame>, true> = {
+  bores: true,
   version: true,
   savedAt: true,
   seed: true,

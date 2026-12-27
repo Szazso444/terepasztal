@@ -601,6 +601,17 @@ export const HU: Strings = {
     crossStation: 'Állomásban és a peroncsempéin egyik vonal sem megy át a másik fölött',
     threeLines:
       'Egy csempén két vonal keresztezheti egymást, három nem: keresztezd őket egy csempével arrébb',
+    boreLine: 'Csak a cső és a maglev pálya mehet a föld alá',
+    boreShort: (n: number) => `Túl rövid a föld alá menéshez: még ${n} csempe kell`,
+    boreShape:
+      'A föld alatti vonal egyik egyenes rámpától a másikig fut, és legfeljebb egyszer fordul',
+    boreRampWater: 'A rámpa szárazföldön kezdődik',
+    boreRampLevel: 'A rámpához sík terep kell',
+    boreRamp: 'Ez egy föld alá vezető vonal rámpája: ide semmi más nem kerülhet',
+    boreStations: 'Állomás és terminál csak a felszínen állhat, a rámpáktól távol',
+    boreCross: 'A föld alatt egy szint van: ott két vonal nem keresztezheti egymást',
+    boreHere: 'E csempe alatt vonal fut',
+    boreTrain: 'Vonat van ezen a szakaszon',
     tubeAcross: 'Csövön keresztező elemmel menj át, vagy húzd át rajta',
     tubeNoWire: 'A cső maga viszi az áramot: nem kell rá felsővezeték',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
