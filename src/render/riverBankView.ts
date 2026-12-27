@@ -153,7 +153,7 @@ const FLICKER = 0.24;
 const GLOW = 0.95,
   POOL = 0.75;
 /** The desert's rocks, and what winter makes of their colour. */
-const SUNNY_ROCK = /^land_desert\/(crag_|dark_|carved_)/,
+const SUNNY_ROCK = /^land_desert\/(crag_|dark_|carved_|ledge_|rubble|slabs)/,
   COLD_ROCK = 0xd0def4;
 /** What has a pool of shade in the grass (land/under.ts) in the place of a shadow of its own. */
 const POOLED = /^land_(plains\/lime|forest\/(oak|beech|birch|maple))/;

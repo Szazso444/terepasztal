@@ -211,6 +211,7 @@ const toward = (out: number[], to: RGB, k: number) => {
 const PACKED: RGB = [0.06, 0.1, 0.16];
 const SILT: RGB = [240, 220, 180],
   CUT: RGB = [166, 116, 74],
+  COLD_CUT: RGB = [148, 122, 98],
   LIP: RGB = [255, 238, 194],
   CRACK: RGB = [138, 98, 66],
   FROST: RGB = [222, 224, 220];
@@ -324,7 +325,7 @@ function forms(season: Season): Forms {
             thread = Math.sin(v[WADI] * 34 + v[SWAY] * 9);
           toward(color, SILT, deep * (0.62 + 0.2 * thread * unit(thread + fray)));
           // the shade the near bank throws into it
-          if (facing > 0.2) toward(color, CUT, 0.45 * beds * unit(1 - (half - off) / 0.07));
+          if (facing > 0.2) toward(color, sand.frost ? COLD_CUT : CUT, 0.45 * beds * unit(1 - (half - off) / 0.07));
         } else {
           // both edges of the cut are soft by a pixel or two, so that neither is a stair
           const far = step((facing + 0.45) / 0.5),
@@ -335,7 +336,7 @@ function forms(season: Season): Forms {
           );
           toward(color, LIP, (0.2 + 0.1 * fray + 0.25 * far) * beds * swell);
           // the cut fades in and out with the way the bank looks and never starts at once
-          toward(color, CUT, 0.75 * far * inside * beds);
+          toward(color, sand.frost ? COLD_CUT : CUT, 0.75 * far * inside * beds);
         }
       }
       // blown sand
