@@ -1,5 +1,5 @@
 /**
- * The stones of a stream in high ground, and the gap the trees leave along it: at each step one or two on either side of its lip and at its
+ * The stones of a stream in high ground, and the young trees along it: at each step one or two on either side of its lip and at its
  * foot, so the water goes over between them, and small ones that break the edge of a level reach.
  * They stand on the stream's own tile, beside its water, where nothing can be built. Picture only, a
  * function of the seed and the position.
@@ -111,10 +111,23 @@ const BEHIND = [
   [-2, -1],
   [-1, -2],
 ] as const;
-/** Whether a tree on tile (x, y) would hide a stream that comes down a hill behind it. */
-export function hidesStream(map: GameMap, x: number, y: number) {
+/** How high the young trees before a stream are, world px: a small one and a tall one. */
+export const YOUNG = [20, 28] as const;
+/**
+ * The most a tree with its foot at (`ox`, `oy`) of tile (x, y) may rise, world px: a tree that would
+ * hide a stream coming down a hill behind it is drawn as a young one, so the water shows and so does what
+ * stands on the tile. Infinity anywhere else.
+ */
+export function treeHeight(map: GameMap, x: number, y: number, ox: number, oy: number) {
   const { high } = channelsOf(map, 1).course;
-  return BEHIND.some(
-    ([dx, dy]) => x + dx >= 0 && y + dy >= 0 && high[(y + dy) * map.w + x + dx] > 0.1,
+  if (
+    !BEHIND.some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && high[(y + dy) * map.w + x + dx] > 0.1)
+  )
+    return Infinity;
+  const r = hash2(
+    Math.round((x + map.originX + ox) * 16),
+    Math.round((y + map.originY + oy) * 16),
+    map.seed + 5557,
   );
+  return YOUNG[0] + (YOUNG[1] - YOUNG[0]) * r;
 }

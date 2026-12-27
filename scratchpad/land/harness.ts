@@ -224,6 +224,7 @@ function frame(key: string) {
   return a.frames[key] ? { ...a.frames[key], png: a.png, res: a.res } : null;
 }
 
+const TREES = /(oak|beech|birch|maple|tree|poplar|pine|lime|spruce|fir|larch)/;
 const TUFT: Record<number, number[]> = {
   0: [172, 175, 84],
   1: [131, 145, 70],
@@ -359,7 +360,6 @@ async function picture(args: string[]) {
         const grownAt = (p: Any) => (woods as Any).woodlandAt?.(map, x, y, p) ?? null;
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
-          if (isTree(p.kind) && (stream as Any)?.hidesStream?.(map, x, y)) continue;
           const palm = p.kind === 'palm',
             wood = palm ? null : grownAt(p),
             field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
@@ -376,7 +376,6 @@ async function picture(args: string[]) {
         }
         for (const p of scatterFor(map, x, y, ctx)) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
-          if (isTree(p.kind) && (stream as Any)?.hidesStream?.(map, x, y)) continue;
           const wood = grownAt(p),
             field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           things.push({
@@ -386,6 +385,13 @@ async function picture(args: string[]) {
             s: field?.sy ?? (isTree(p.kind) ? TREE_SCALE : 1) * (wood?.size ?? 1),
             flip: wood?.flip,
           });
+        }
+        for (const t of things) {
+          if (Math.round(t.x) !== x || Math.round(t.y) !== y) continue;
+          const f = frame(t.key);
+          if (!f || !TREES.test(t.key)) continue;
+          const most = (stream as Any)?.treeHeight?.(map, x, y, t.x - x, t.y - y) ?? Infinity;
+          t.s = Math.min(t.s, most / (f.h / f.res));
         }
         const laid: Any[] = [
           ...(onIsle(map, x, y)

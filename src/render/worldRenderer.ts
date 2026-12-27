@@ -139,7 +139,7 @@ import { Puddles } from './puddles';
 import { standing } from './cutout';
 import { TreeSway } from './treeSway';
 import { LeafFall } from './leafFall';
-import { hidesStream } from './streamStones';
+import { treeHeight } from './streamStones';
 import { ForestLife } from './forestLife';
 import { AmbientLife } from './ambientLife';
 import { Wildlife } from './wildlife';
@@ -1604,6 +1604,11 @@ export class WorldRenderer {
     if (field) s.scale.set(field.sx, field.sy);
     else if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
     if (wood) s.scale.set(s.scale.x * wood.size * (wood.flip ? -1 : 1), s.scale.y * wood.size);
+    // before a stream that comes down a hill the trees are young ones
+    if (isTree(p.kind)) {
+      const k = treeHeight(this.map, x, y, p.ox, p.oy) / Math.abs(s.height);
+      if (k < 1) s.scale.set(s.scale.x * k, s.scale.y * k);
+    }
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
     if (p.kind === 'oil') {
       const q = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1409);
@@ -1616,8 +1621,6 @@ export class WorldRenderer {
     PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
     // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
     if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
-    // a wood leaves a narrow gap before a stream that comes down a hill
-    if (isTree(p.kind) && hidesStream(this.map, x, y)) OFF_GROUND.add(s);
     if (this.banks?.ready && (lonely(this.map, x, y, p) || atRim(this.map, x, y, p)))
       OFF_GROUND.add(s);
     s.cullable = true;
