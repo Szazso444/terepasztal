@@ -289,10 +289,6 @@ defineStroke('glint', [12, 4, 12, 4], (pen, roll, s) => {
       0.75,
     );
 });
-/** Wet dark peat under the edge of a pool. */
-defineStroke('dip', [9, 5, 9, 5], (pen, roll, s) =>
-  pen.shade(0, 0, (6 + 2 * roll()) * s, (3 + roll()) * s, 0.4),
-);
 /** Thin snow with the ground showing through: small ragged flecks along the wind. */
 defineStroke('thin snow', [10, 5, 10, 5], (pen, roll, s) => {
   for (let i = 0; i < 12; i++)
@@ -423,6 +419,13 @@ const MOSS: Ramp = [
     [184, 84, 60],
     [214, 72, 54],
   ],
+  // small dark leaves of crowberry and heath
+  CROWBERRY: Ramp = [
+    [30, 42, 32],
+    [72, 88, 52],
+    [140, 146, 84],
+    [132, 78, 62],
+  ],
   WINE: Ramp = [
     [40, 20, 32],
     [96, 40, 50],
@@ -455,11 +458,6 @@ const MOSS: Ramp = [
     [40, 54, 58],
     [92, 120, 126],
     [178, 200, 200],
-  ],
-  WET: Ramp = [
-    [18, 24, 24],
-    [26, 32, 30],
-    [40, 46, 40],
   ],
   STRAW: Ramp = [
     [66, 58, 36],
@@ -534,14 +532,14 @@ const pool = (s: Point, more = 0) => {
     dy = s.wy / POOL - cy - 0.38 - 0.24 * hash2(cx, cy, 2921),
     // longer along the screen than up it
     away = Math.hypot((dx - dy) * 0.6, (dx + dy) * 0.95) * POOL;
+  // every edge of it is ragged: where the hollow or the level ends it, it would run straight
+  const ragged =
+    (surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2923) - 0.5) * 1.3 +
+    (surfaceNoise(s.wx / 0.28, s.wy / 0.28, 2925) - 0.5) * 0.4;
   return Math.min(
-    (r -
-      away +
-      (surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2923) - 0.5) * 1.3 +
-      (surfaceNoise(s.wx / 0.28, s.wy / 0.28, 2925) - 0.5) * 0.4) *
-      2.4,
-    (hollow(s) - 0.12) * 4,
-    (s.calm - 0.7) * 5,
+    (r - away + ragged) * 2.4,
+    (hollow(s) - 0.22 + 0.3 * ragged) * 4,
+    (s.calm - 0.86 + 0.16 * ragged) * 5,
     // none where the river's own water is near
     0.6 - s.water * 6,
   );
@@ -559,6 +557,13 @@ const mossy = (s: Spot) =>
   s.small * 0.75 +
   (surfaceNoise(s.wx / 1.3, s.wy / 1.3, 2927) - 0.5) * 1.6 -
   s.grass * 0.8;
+/** Above 0 where the moss stays open and low heath grows, most round where people live. */
+const heathy = (s: Spot) =>
+  0.24 -
+  mossy(s) * 0.75 +
+  (surfaceNoise(s.wx / 2.6, s.wy / 2.6, 2941) - 0.5) * 1.5 +
+  s.grass * 0.9 -
+  s.wood * 0.5;
 const lichened = (s: Spot) =>
   s.form * 1.3 + s.small * 0.75 + s.mid * 0.3 + s.stone * 0.7 - s.wood * 1.4 - s.grass * 0.6 - 0.82;
 const berried = (s: Spot, more: number) =>
@@ -640,7 +645,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         { shape: 'moss pad', share: edge(0.09, mossy), ramp: other, size: [0.7, 1.2] },
         { shape: 'sprig', share: 0.03, ramp: TWIGS, size: [0.7, 1.15], gather: 2.8 },
         { shape: 'tuft', share: 0.02, ramp: sward, size: [0.5, 0.8], gather: 3.4 },
-        { shape: 'cushion', share: 0.6, ramp: mat, size: [0.7, 1.15] },
+        { shape: 'cushion', share: 0.5, ramp: mat, size: [0.5, 1.4] },
       ],
       finds: [
         { shape: 'moss mound', share: heart(0.56, mossy), ramp: own, size: [0.4, 1.15] },
@@ -669,7 +674,36 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       DEEP,
       autumn ? MAT_RUST : MAT,
     ),
-    // wide stretches that lie to the sun, and others that lie away from it
+    // stretches that lie away from the sun
+    {
+      ...moss(autumn ? [68, 66, 50] : [54, 75, 68], DEEP, MOSS, MAT_DIM),
+      rim: 0,
+      lies: (s) => -sunny(s) * 1.1 - 0.42,
+    },
+    {
+      // low heath where the moss has not closed: twigs, small leaves, lichen, and the soil between
+      surface: Material.Bank,
+      tone: autumn ? [98, 82, 56] : spring ? [98, 92, 68] : [80, 90, 64],
+      grain: 0.35,
+      rim: 0,
+      fray: 1.4,
+      lies: heathy,
+      body: [
+        verge,
+        { shape: 'cushion', share: 0.3, ramp: autumn ? MAT_RUST : MAT, size: [0.5, 1.3] },
+        { shape: 'leaf pad', share: 0.16, ramp: CROWBERRY, size: [0.5, 1.15], gather: 1.5 },
+        { shape: 'sprig', share: 0.16, ramp: TWIGS, size: [0.7, 1.1] },
+        { shape: 'lichen pad', share: 0.05, ramp: LICHEN, size: [0.45, 0.9], gather: 2 },
+        litter,
+      ],
+      finds: [
+        { shape: 'leaf mound', share: 0.12, ramp: CROWBERRY, size: [0.35, 0.7], gather: 2 },
+        { shape: 'lichen mound', share: 0.06, ramp: LICHEN, size: [0.3, 0.55], gather: 3 },
+        { shape: 'granite', front: 8, share: 0.05, ramp: STONES, size: [0.4, 0.8], gather: 2.4 },
+        { shape: 'twig', share: 0.05, ramp: NEEDLES, size: [0.8, 1.2] },
+      ],
+    },
+    // and wide ones that lie to it
     {
       ...lit,
       rim: 0,
@@ -678,11 +712,6 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         { shape: 'moss mound', share: 0.13, ramp: SUNNY, size: [0.4, 1.1], gather: 1.9 },
         ...lit.finds!,
       ],
-    },
-    {
-      ...moss(autumn ? [68, 66, 50] : [54, 75, 68], DEEP, MOSS, MAT_DIM),
-      rim: 0,
-      lies: (s) => -sunny(s) * 1.1 - 0.42,
     },
     {
       // lichen in cushions, and bare stone, on the dry backs
@@ -767,7 +796,25 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       ],
     },
     {
-      // the pools: black still water in the peat, a wet dark margin, the sky further in
+      // the wet black peat round a pool, moss over its outer edge
+      surface: Material.Forest,
+      tone: autumn ? [48, 38, 28] : [44, 42, 32],
+      grain: 0.5,
+      rim: 0.5,
+      lies: (s) => pool(s, swell + 0.17),
+      body: [
+        {
+          shape: 'moss pad',
+          share: (s) => (pool(s, swell) < -0.12 ? 0.5 : 0),
+          ramp: GOLD,
+          size: [0.7, 1.2],
+        },
+        { shape: 'stalks', share: 0.22, ramp: STRAW, size: [0.8, 1.3], gather: 1.1 },
+        { shape: 'moss pad', share: 0.1, ramp: RUST, size: [0.6, 1] },
+      ],
+    },
+    {
+      // the pools: black still water in the peat, sedge in the shallows, the sky further in
       surface: Material.River,
       tone: [54, 74, 78],
       grain: 0.4,
@@ -783,10 +830,11 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           cover: 0.6,
         },
         {
-          shape: 'dip',
-          share: (s) => (pool(s, swell) < 0.22 ? 0.6 : 0),
-          ramp: WET,
-          size: [0.8, 1.2],
+          shape: 'stalks',
+          share: (s) => (pool(s, swell) < 0.4 ? 0.3 : 0),
+          ramp: STRAW,
+          size: [0.7, 1.2],
+          gather: 0.9,
         },
       ],
     },

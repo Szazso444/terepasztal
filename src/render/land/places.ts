@@ -375,7 +375,7 @@ export function wornBy(map: LandscapeMap, levels?: Uint8Array) {
     // moss is worn by nothing, but round a hut it lies in the sun (taiga.ts)
     if (climate === Biome.Taiga)
       return (placeAt(land, x, y) ?? []).flatMap((p) =>
-        p.id === 'land_taiga/hut' ? [{ x: p.x, y: p.y, r: 3 }] : [],
+        p.id === 'land_taiga/hut' ? [{ x: p.x, y: p.y, r: 4 }] : [],
       );
     if (climate !== Biome.Forest) return [];
     return (placeAt(land, x, y) ?? []).flatMap((p) => {

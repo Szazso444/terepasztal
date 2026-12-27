@@ -38,7 +38,7 @@ export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
   [Biome.Taiga]: {
     spring: { pool: 0x303c2c, cover: 0.58, blades: 0x7d7a50, bare: 0.4 },
     summer: { pool: 0x22332c, cover: 0.58, blades: 0x617a52, bare: 0.4 },
-    autumn: { pool: 0x322f26, cover: 0.6, blades: 0x7c6c42, bare: 0.5 },
+    autumn: { pool: 0x322f26, cover: 0.6, blades: 0x66643e, bare: 0.1 },
     winter: { pool: 0x7f97bd, cover: 0.4, blades: 0xa8a08c, drifted: true },
   },
   // a wood's shade is cool, and what grows over a foot there is dark
@@ -57,6 +57,8 @@ interface Foot {
   /** a collar for a trunk, a skirt for what is as wide at its foot as above */
   blades: number;
   skirt?: true;
+  /** how high its pool is against another's of that width, 1 when left out */
+  low?: number;
 }
 const ROOTED: readonly Foot[] = [
   { of: /^props\/poplar/, pool: 1.5, blades: 0.95 },
@@ -74,9 +76,11 @@ const ROOTED: readonly Foot[] = [
     skirt: true,
   },
   { of: /^land_taiga\/(spruce|larch|scratched|deadtree)/, pool: 1.15, blades: 0.5 },
-  { of: /^land_taiga\/(boulders|slab_|root_plate)/, pool: 1.2, blades: 0.95, skirt: true },
+  { of: /^land_taiga\/(boulders|slab_)/, pool: 1.2, blades: 0.95, skirt: true },
+  // what lies along the ground shades a narrow strip
+  { of: /^land_taiga\/(root_plate|log_)/, pool: 0.95, blades: 0.9, skirt: true, low: 0.5 },
   {
-    of: /^land_taiga\/(birch|bilberry|cloudberry|heather|lichen|hummock|cotton|log_)/,
+    of: /^land_taiga\/(birch|bilberry|cloudberry|heather|lichen|hummock|cotton)/,
     pool: 1.2,
     blades: 0,
     skirt: true,
@@ -205,7 +209,7 @@ export function underOf(
       tint: tone.pool,
       alpha: tone.cover,
       flat: true,
-      pool: [k * POOL * 0.5, k * POOL * 0.29],
+      pool: [k * POOL * 0.5, k * POOL * 0.29 * (foot.low ?? 1)],
     });
   }
   if (ring) {
