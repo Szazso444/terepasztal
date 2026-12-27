@@ -120,7 +120,7 @@ export class ChunkCull {
   private touched = new Set<Container>();
   /** children whose changes are not all told: looked at every frame */
   private always = new Set<Container>();
-  /** whether `touched` and `always` hold all there is to look at */
+  /** whether `touched` and `always` have been kept up since all children were taken stock of */
   private heard = false;
   /** the render group the children were in at the last update */
   private group: object | null = null;
@@ -168,11 +168,13 @@ export class ChunkCull {
     if (tick < 0 && this.heard) this.visitTold();
     else {
       for (let i = 0; i < this.kids.length; i++) this.visit(i, tick);
-      // while a move leaves children out every child is read anyway: what is told is taken up
-      // afresh by the first scan after it
-      this.heard = tick < 0 && !!group && this.signals;
-      if (this.heard) this.takeStock();
-      else this.touched.clear();
+      // what is told goes on being kept up through a scan, so that the frame a camera stops in
+      // costs no more than the next; only where telling starts are all children taken stock of
+      if (this.heard) this.settle();
+      else if (group && this.signals) {
+        this.takeStock();
+        this.heard = true;
+      } else this.touched.clear();
     }
     const v = this.view;
     for (const chunk of this.looked ? this.chunks.values() : this.dirty) {
@@ -195,13 +197,21 @@ export class ChunkCull {
     return this.layer.renderGroup ?? this.layer.parentRenderGroup ?? null;
   }
 
-  /** Note, after a scan of all, which children there are to look at from here on. */
+  /** Note, after a scan of all, which children there are to look at from here on: all are read. */
   private takeStock() {
     this.touched.clear();
     this.always.clear();
     for (const child of this.kids) {
       if (child.didChange) this.touched.add(child);
       if (unheard(child)) this.always.add(child);
+    }
+  }
+
+  /** After a scan of all: of the children told of, those that still have to be looked at. */
+  private settle() {
+    for (const child of this.touched) {
+      if (unheard(child)) this.always.add(child);
+      if (!(child as Passed).didChange) this.touched.delete(child);
     }
   }
 
