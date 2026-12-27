@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { generateMap } from '../world/mapgen';
 import type { GameMap } from '../world/tiles';
+import { waterfallAt } from '../world/waterfalls';
 import { viewTileRows } from './worldRenderer';
 import { WaterMotion, type WaterWind } from './waterMotion';
+import { channelsOf } from './waterPaint';
 
 /**
  * #559: drawStreaks must keep drawing the same streaks. The test records every command still sent
@@ -107,8 +109,13 @@ type Case = {
 const elevation = (x: number, y: number) =>
   3 * Math.sin(x * 0.31) + 2 * Math.cos(y * 0.17 + x * 0.05);
 
-function run(c: Case, map: GameMap) {
+/** `rest`: without the falls and the streams on hills, whose streaks run another way (runStreaks). */
+function run(c: Case, map: GameMap, rest = false) {
   const motion = new WaterMotion(map, elevation, () => true);
+  if (rest) {
+    const { course } = channelsOf(map, 1);
+    motion.iced = (x, y) => !!waterfallAt(map, x, y) || course.high[y * map.w + x] > 0.02;
+  }
   const rec = new Recorder();
   spy(motion, rec);
   // the foam of the waves and the white caps are quads of a mesh of their own
@@ -189,8 +196,13 @@ const CASES: Case[] = [
 /**
  * Hashes of the mesh implementation, the numbers rounded to `STEPS`. They are taken again when the shore
  * the streaks lie along moves (water/shore.ts, `waterline`): then the implementation is not what changed.
+ * Cases 0, 1 and 3 were taken again when the streaks of falls and of streams on hills were made to follow
+ * the course of the water over its steps and round its bends (hillStream.ts). `REST` is the same with
+ * those tiles left out: the code before that change and the code after it both gave these numbers, so
+ * nothing else moved.
  */
-const GOLDEN: number[] = [3777145914, 1590636959, 3634779968, 3753030416, 1486999712];
+const GOLDEN: number[] = [47797661, 79857536, 3634779968, 942571627, 1486999712];
+const REST: number[] = [3571815414, 2332020419, 3634779968, 3650919766, 1486999712];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
   CASES.forEach((c, i) => {
@@ -200,6 +212,7 @@ describe('drawStreaks draws what it always drew (#559)', () => {
       for (const [k, n] of Object.entries(c.min))
         expect(rec.counts[k] ?? 0).toBeGreaterThanOrEqual(n);
       expect(rec.hash).toBe(GOLDEN[i]);
+      expect(run(c, map, true).hash, 'beside falls and hill streams').toBe(REST[i]);
     });
   });
 

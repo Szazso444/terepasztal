@@ -17,6 +17,7 @@ import * as places from '@src/render/land/places';
 import * as woods from '@src/render/land/woods';
 import * as under from '@src/render/land/under';
 import * as litter from '@src/render/land/litter';
+import * as stream from '@src/render/streamStones';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
@@ -371,6 +372,7 @@ async function picture(args: string[]) {
         const grownAt = (p: Any) => (woods as Any).woodlandAt?.(map, x, y, p) ?? null;
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
+          if (isTree(p.kind) && (stream as Any)?.hidesStream?.(map, x, y)) continue;
           const palm = p.kind === 'palm',
             wood = palm ? null : grownAt(p),
             field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
@@ -387,6 +389,7 @@ async function picture(args: string[]) {
         }
         for (const p of scatterFor(map, x, y, ctx)) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
+          if (isTree(p.kind) && (stream as Any)?.hidesStream?.(map, x, y)) continue;
           const wood = grownAt(p),
             field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           things.push({
@@ -459,11 +462,13 @@ async function picture(args: string[]) {
         }
     };
     // the small stones go to the painter
+    // a stone in a stream stands out of the water
+    const lies = (q: Thing) =>
+      !q.flip &&
+      map.terrain[Math.round(q.y) * map.w + Math.round(q.x)] !== Terrain.Water &&
+      ((litter as Any).litterOf?.(q.key, q.s) ?? -1) >= 0;
     const stones = things
-      .filter(
-        (q) =>
-          !process.env.SPRITES && !q.flip && ((litter as Any).litterOf?.(q.key, q.s) ?? -1) >= 0,
-      )
+      .filter((q) => !process.env.SPRITES && lies(q))
       .map((q) => [
         (litter as Any).litterOf(q.key, q.s),
         Math.round((q.x - q.y) * 32),
@@ -473,9 +478,7 @@ async function picture(args: string[]) {
       .sort((p, q) => p[2] - q[2]);
     lying = stones.flat();
     if (stones.length)
-      for (let n = things.length - 1; n >= 0; n--)
-        if (!things[n].flip && (litter as Any).litterOf(things[n].key, things[n].s) >= 0)
-          things.splice(n, 1);
+      for (let n = things.length - 1; n >= 0; n--) if (lies(things[n])) things.splice(n, 1);
     const pools: number[] = [],
       rooted = (q: Thing): Any[] => {
         const f = frame(q.key);

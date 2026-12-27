@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import banks from '../../public/assets/banks.json';
+import stone from '../../public/assets/land_stone.json';
 import { generateMap } from '../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { LOW_ISLE } from './isle';
@@ -91,7 +92,10 @@ describe('river banks', () => {
   it('has a picture for every piece, uses most of them, and mixes the stones of a river', () => {
     const used = new Set<string>();
     for (const m of maps) for (const p of m === map ? pieces : all(m, open)) used.add(p.id);
-    for (const id of used) expect(banks.frames).toHaveProperty([`banks/${id}`]);
+    // a hill's stream has the hills' stones, which are named with their group (streamStones.ts)
+    for (const id of used)
+      if (id.startsWith('land_stone/')) expect(stone.frames).toHaveProperty([id]);
+      else expect(banks.frames).toHaveProperty([id.startsWith('banks/') ? id : `banks/${id}`]);
     // the wild plants, those of the beaches and the life on the water are in the same atlas, with tests of their own
     const shipped = Object.keys(banks.frames).filter(
       (k) =>

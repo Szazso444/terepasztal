@@ -4,7 +4,9 @@ import { hash2 } from '../engine/rng';
 import type { GameMap } from '../world/tiles';
 import { Terrain } from '../world/tiles';
 import { headwaterAt, waterfallAt } from '../world/waterfalls';
+import { coursePoint, plumb } from './hillStream';
 import { landscapeNoise } from './landscapeModel';
+import { channelsOf } from './waterPaint';
 import { StreakBatch } from './streakMesh';
 import { paintedWater } from './terrainMaterials';
 import { BANDS, FoamMesh, paintedTexture } from './waterFoam';
@@ -425,7 +427,8 @@ export class WaterMotion {
   private ribbonK = new Float64Array(6);
   /** The river tile being laid: clock, elevation, then its x, y, world x, y, inflow, outflow. */
   private tile = new Float64Array(8);
-  private tileFall = false;
+  /** The two ends of a streak of a hill's stream: world x, y on the level, and height. */
+  private runs = [0, 0, 0, 0, 0, 0];
   private plainStroke = { color: 0, width: 0, alpha: 0 };
   private plainFill = { color: 0, alpha: 0 };
   /** The ground plane the wind's layers lie on, and those layers. */
@@ -1051,7 +1054,6 @@ export class WaterMotion {
       const i = y * w + x;
       const to = flowDir![i] - 1;
       const from = inflow(map, x, y);
-      const fall = waterfallAt(map, x, y);
       const z = this.elevation(x, y);
       const wx = x + map.originX;
       const wy = y + map.originY;
@@ -1065,10 +1067,12 @@ export class WaterMotion {
       t[5] = wy;
       t[6] = from;
       t[7] = to;
-      this.tileFall = !!fall;
-      for (let s = 0; s < (busy ? 1 : 2); s++) this.lay(broad, 96 + s * 5, true);
-      for (let s = 0; s < count; s++) this.lay(fine, 131 + s * 5, false);
-      if (fall) this.fallStreaks(x, y, to, wx, wy, clock);
+      if (waterfallAt(map, x, y) || channelsOf(map, 1).course.high[i] > 0.02)
+        this.runStreaks(x, y, clock, busy ? 4 : 10);
+      else {
+        for (let s = 0; s < (busy ? 1 : 2); s++) this.lay(broad, 96 + s * 5, true);
+        for (let s = 0; s < count; s++) this.lay(fine, 131 + s * 5, false);
+      }
       if (headwaterAt(map, x, y)) this.spring(cx, cy + z, clock, hash2(wx, wy, 94));
     }
     this.fill(0, wet);
@@ -1093,15 +1097,12 @@ export class WaterMotion {
     const wy = t[5];
     const from = t[6];
     const to = t[7];
-    const fall = this.tileFall;
     const half = broad ? 0.08 : 0.135;
     const base = broad ? 0.1 : 0.3;
     const len = broad ? 0.28 : 0.14;
     const pace = 0.7 + 0.6 * hash2(wx, wy, seed);
     const r = (clock * FLOW * pace + hash2(wx, wy, seed + 1)) % 1;
     const u = r * (1 - len);
-    // a fall's own streaks take over on its slope
-    if (fall && u + len > 0.5) return;
     const fade = Math.sin(r * Math.PI);
     const a = Math.min(BUCKETS - 1, Math.floor((base * fade * BUCKETS) / 0.4));
     if (a < 1) return;
@@ -1223,28 +1224,68 @@ export class WaterMotion {
     }
   }
 
-  /** The white water running down a fall's slope, and its flecks at the foot. */
-  private fallStreaks(x: number, y: number, to: number, wx: number, wy: number, clock: number) {
-    const dx = DIR_DX[to as Dir];
-    const dy = DIR_DY[to as Dir];
-    for (let k = 0; k < 12; k++) {
-      const seed = hash2(wx + k, wy, 97);
-      const t = (clock * (0.9 + seed * 0.5) + seed * 9) % 1;
-      const across = (hash2(wx, wy + k, 98) - 0.5) * 0.6;
-      const along = 0.22 + t * 0.62;
-      const ex = x + dx * along - dy * across;
-      const ey = y + dy * along + dx * across;
-      const fx = ex + dx * 0.11;
-      const fy = ey + dy * 0.11;
-      const bucket = Math.min(BUCKETS - 1, Math.floor(Math.sin(t * Math.PI) * BUCKETS));
+  /**
+   * The streaks of a hill's stream or a fall from tile (x, y): each runs a whole tile's way down the
+   * course from its own place on this tile on into the next, over the step between them and round the
+   * bend, so nothing begins or ends at an edge (hillStream.ts). They are white where it falls.
+   */
+  private runStreaks(x: number, y: number, clock: number, count: number) {
+    const { map, point, runs } = this,
+      { course } = channelsOf(map, 1),
+      i = y * map.w + x,
+      wx = x + map.originX,
+      wy = y + map.originY,
+      to = map.flowDir![i] - 1,
+      nx = x + DIR_DX[to as Dir],
+      ny = y + DIR_DY[to as Dir],
+      n = ny * map.w + nx,
+      on =
+        nx >= 0 && ny >= 0 && nx < map.w && ny < map.h && map.terrain[n] === Terrain.Water
+          ? (map.flowDir![n] ?? 0) - 1
+          : -1,
+      wide = course.half[i],
+      then = on < 0 ? wide : course.half[n],
+      from = course.from[i],
+      // the steps on its way: before this tile, after it, and after the next
+      before = from >= 0 && !!waterfallAt(map, x - DIR_DX[from as Dir], y - DIR_DY[from as Dir]),
+      after = !!waterfallAt(map, x, y),
+      next = on >= 0 && !!waterfallAt(map, nx, ny),
+      /** How far a step over side `d` turns what falls over it, `far` tiles past its middle. */
+      turned = (d: number, far: number) =>
+        d === 1 || d === 2 ? plumb(far, DIR_DX[d as Dir], DIR_DY[d as Dir]) : 0;
+    for (let k = 0; k < count; k++) {
+      const seed = hash2(wx * 5 + k, wy, 97),
+        r = (clock * (0.6 + 0.3 * seed) + seed * 9) % 1,
+        s = hash2(wx, wy * 5 + k, 99) + r,
+        side = (hash2(wx + k, wy - k, 98) - 0.5) * 2;
+      for (let e = 0; e < 2; e++) {
+        const at = s + e * 0.13,
+          room = wide + (then - wide) * Math.min(1, at / 2) - 0.05,
+          aside =
+            (before ? turned(from, at) : 0) +
+            (after ? turned(to, at - 1) : 0) +
+            (next ? turned(on, at - 2) : 0),
+          q = Math.max(-room, Math.min(room, side * room + aside));
+        if (at < 1 || on < 0) coursePoint(at < 1 ? from : to, to, at, q, point);
+        else {
+          coursePoint(to, on, Math.min(1, at - 1), q, point);
+          point[0] += nx - x;
+          point[1] += ny - y;
+        }
+        const ex = x + point[0],
+          ey = y + point[1];
+        // tileToWorld, without the object
+        runs[e * 3] = (ex - ey) * HALF_W;
+        runs[e * 3 + 1] = (ex + ey) * HALF_H;
+        runs[e * 3 + 2] = this.elevation(ex, ey);
+      }
+      const mid = s + 0.065,
+        falls = mid < 0.34 ? before : mid > 1.66 ? next : mid > 0.66 && mid < 1.34 ? after : false,
+        fade = Math.sin(r * Math.PI),
+        out = falls ? this.falling : this.fine,
+        bucket = Math.min(BUCKETS - 1, Math.floor(fade * (falls ? 0.75 : 0.8) * BUCKETS));
       if (bucket < 1) continue;
-      // tileToWorld of each end, without the objects
-      this.falling[bucket].push4(
-        (ex - ey) * HALF_W,
-        (ex + ey) * HALF_H + this.elevation(ex, ey),
-        (fx - fy) * HALF_W,
-        (fx + fy) * HALF_H + this.elevation(fx, fy),
-      );
+      out[bucket].push4(runs[0], runs[1] + runs[2], runs[3], runs[4] + runs[5]);
     }
   }
 
