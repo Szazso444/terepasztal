@@ -17,6 +17,7 @@ import { setOwnTint } from '../atmosphere';
 import {
   bloomAt,
   edgeOf,
+  onLand,
   parcelAt,
   parcelsIn,
   pastureOf,
@@ -24,6 +25,7 @@ import {
   rangesIn,
   type Parcel,
 } from './meadows';
+import { placesFor } from './places';
 
 export const MAX_BEASTS = 32;
 export const MAX_FLIERS = 14;
@@ -64,6 +66,10 @@ const COATS = ['horse_', 'horse_dark_', 'horse_grey_'] as const;
 /** How far one keeps from another, tiles. */
 const APART: Record<Kind, number> = { sheep: 0.55, cow: 0.8, horse: 0.85 };
 const HERD: Record<Kind, readonly [number, number]> = { sheep: [8, 4], cow: [5, 3], horse: [5, 2] };
+
+/** How much of the evening's colour a beast takes: a white patch on it stays white. */
+const DUSKED = 0.6;
+const NOTHING = { occupied: () => false, paved: () => false, deck: () => false };
 
 interface Beast {
   s: Sprite;
@@ -179,6 +185,37 @@ export class MeadowLife {
       }
     return false;
   }
+  /** What stands low on a tile, a tuft or a stone, by tile. */
+  private readonly low = new Map<number, readonly { x: number; y: number }[]>();
+  private lowOn(tx: number, ty: number) {
+    const key = ty * this.land.w + tx;
+    let list = this.low.get(key);
+    if (!list)
+      this.low.set(
+        key,
+        (list =
+          this.land.biome && this.land.props
+            ? placesFor(this.land as GameMap, tx, ty, NOTHING).filter((p) => !p.flat)
+            : []),
+      );
+    return list;
+  }
+  /** A tuft or a stone stands right before a beast at world point (x, y), or it would stand on one. */
+  private screened(x: number, y: number) {
+    const px = x - this.land.originX,
+      py = y - this.land.originY;
+    for (let ty = Math.round(py) - 1; ty <= Math.round(py) + 1; ty++)
+      for (let tx = Math.round(px) - 1; tx <= Math.round(px) + 1; tx++) {
+        if (tx < 0 || ty < 0 || tx >= this.land.w || ty >= this.land.h) continue;
+        for (const p of this.lowOn(tx, ty)) {
+          const ax = p.x - px,
+            ay = p.y - py,
+            down = (ax + ay) * (TILE_H / 2);
+          if (Math.abs(ax - ay) * (TILE_W / 2) < 24 && down > -4 && down < 20) return true;
+        }
+      }
+    return false;
+  }
   private at(x: number, y: number) {
     const tx = x - this.land.originX,
       ty = y - this.land.originY;
@@ -193,7 +230,7 @@ export class MeadowLife {
     s.eventMode = 'none';
     s.visible = false;
     this.layer.addChild(s);
-    setOwnTint(s, this.tint);
+    setOwnTint(s, this.tint, DUSKED);
     return s;
   }
   private wear(s: Sprite, id: string) {
@@ -292,10 +329,10 @@ export class MeadowLife {
     if (p.use === 'range' && parcelAt(this.land.seed, x, y, 0.9)) return false;
     return (
       edgeOf(p, x, y) > 0.8 &&
-      !(used && [used.tree, used.trough].some(([a, b]) => Math.hypot(a - x, b - y) < 0.6)) &&
-      !(used && Math.hypot(used.pen[0] - x, used.pen[1] - y) < 1.5) &&
+      !(used && [used.tree, used.trough].some(([a, b]) => Math.hypot(a - x, b - y) < 1)) &&
       this.open(x, y) &&
       !this.hidden(x, y) &&
+      !this.screened(x, y) &&
       herd.every((b) => b === but || Math.hypot(b.tx - x, b.ty - y) > APART[b.kind])
     );
   }
@@ -430,6 +467,7 @@ export class MeadowLife {
   /** A frame: `dt` is 0 while the game is paused; `alpha` how much of it shows (0 in the far view). */
   update(dt: number, view: View, alpha: number, night: number, wind: number, still = false) {
     if (!this.atlas.has('land_plains/sheep_up')) return;
+    if (this.land.biome) onLand(this.land as GameMap);
     const step = Math.round(Math.max(0, Math.min(1, night)) * 32);
     if (step !== this.night) {
       this.night = step;

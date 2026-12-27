@@ -1,5 +1,5 @@
 /** What gathers on the grassland. */
-import { bloomAt, boundsOf, parcelAt, pathAt, tileKey, type Bound } from '../meadows';
+import { bloomAt, boundsOf, hoovesAt, parcelAt, pathAt, tileKey, type Bound } from '../meadows';
 import type { PlaceBook, PlacePiece, PlaceSpot } from '../places';
 import { WOOD_MANTLE } from './forest';
 
@@ -37,10 +37,7 @@ const BOUND: Readonly<Record<string, string>> = {
   rick: 'dressing/hay_rick',
   stack_pole: 'dressing/haystack_pole',
   bales: 'dressing/hay_bales',
-  rail_x: 'land_plains/rail_x',
-  gate_open: 'land_plains/gate_open',
   post: 'land_plains/post',
-  rail_y: 'land_plains/rail_y',
   shrub_pink: 'banks/shrub_pink',
 };
 /** With the pictures' full names. */
@@ -258,6 +255,19 @@ export const PLAINS_PLACES: PlaceBook = {
       thick: 3,
       size: [0.6, 1.05],
       where: (s) => (parcelAt(s.seed, s.wx, s.wy, -0.6)?.use === 'pasture' ? 1 : 0),
+    },
+    // and clumps of them round a herd in the open, which leaves them standing
+    {
+      of: ['land_plains/thistle'],
+      across: 1.6,
+      land: 0.22,
+      thick: 3.4,
+      size: [0.6, 1.1],
+      where: (s) => {
+        if (parcelAt(s.seed, s.wx, s.wy)) return 0;
+        const { cropped, bare } = hoovesAt(s.seed, s.wx, s.wy);
+        return bare < 0 && cropped > -0.45 && cropped < 0.75 ? 1 : 0;
+      },
     },
     {
       of: ['land_plains/molehills'],

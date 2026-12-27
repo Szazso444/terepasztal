@@ -26,13 +26,14 @@ const STRETCHES = [
   ['birch_group', 'maple_b', 'birch_c', 'oak_c'],
 ] as const;
 const SWAPPED = new Set(['poplar', 'oak', 'tree', 'beech', 'maple', 'birch', 'apple']);
+const DESERT_OWN = new Set(['cactus', 'acacia', 'deadtree']);
 const SHRUBS = ['shrub_haw', 'shrub_hazel_b', 'shrub_hazel', 'shrub_bramble'] as const;
 
 /** The picture of prop `p` on tile (x, y), or null where the map's own stays. */
 export function fieldTree(map: GameMap, x: number, y: number, p: PropInstance): TreePicture | null {
-  // where the desert meets green land only a dry bush stands: a cactus or an acacia beside a wet
-  // meadow has no place there
-  if ((p.kind === 'cactus' || p.kind === 'acacia') && dryEdge(map, x, y)) {
+  // where the desert meets green land only a dry bush stands: a cactus, an acacia or a dead tree
+  // beside a wet meadow has no place there
+  if (DESERT_OWN.has(p.kind) && dryEdge(map, x, y)) {
     const size = 0.8 + 0.4 * hash2(x + map.originX, y + map.originY, map.seed + 5721);
     return { key: 'props/dryshrub_1', kind: 'dryshrub', sx: size, sy: size };
   }

@@ -576,8 +576,9 @@ self.onmessage = async (event: MessageEvent) => {
           const dryBeach = beach > 0 ? Math.min(beach, sand) * beachSnow(shore, tx, ty, wx, wy) : 0;
           // it lies in the hollows first, and long blades stand out of it
           const lie = open > 0 ? land.form() * open : 0,
-            // its edge breaks up over the grass as every edge of the land does
-            torn = open > 0 ? land.breaks() * open : 0,
+            // its edge follows the blades a little; broken as far as an edge of grass is, it fell apart
+            // into crumbs of a pixel
+            torn = open > 0 ? land.breaks() * open * 0.3 : 0,
             // and more of it the higher the ground
             deep = Math.min(1, winter * (1 + (0.07 * z) / relief.style.step)),
             cover = winterSnow(wx, wy, deep, lie, torn),
@@ -1234,13 +1235,14 @@ let winterRim = 0;
 function winterSnow(wx: number, wy: number, cover: number, form = 0, torn = 0) {
   const n =
     surfaceNoise(wx * 0.42, wy * 0.42, 651) * 0.5 +
-    surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.32 +
-    surfaceNoise(wx * 7, wy * 7, 655) * 0.18;
+    surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.36 +
+    surfaceNoise(wx * 5, wy * 5, 655) * 0.14;
   // the noise gathers round its middle
   const deep =
     (cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form - 0.075 * torn) / (torn ? 0.062 : 0.07);
   winterRim = cover < 0.99 ? 1 - unit(deep - 0.75) : 0;
-  return unit((deep - 0.3) / 0.4);
+  // it thins out over a few pixels, so no step of them shows
+  return unit((deep - 0.1) / 0.8);
 }
 /** How much of the snow stays on a beach at (tx, ty): none where the water reaches, all inland. */
 function beachSnow(shore: Shore, tx: number, ty: number, wx: number, wy: number) {

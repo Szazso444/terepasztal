@@ -11,7 +11,8 @@ import { hash2 } from '../../engine/rng';
 import type { Season } from '../../sim/weather';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
-import { parcelAt } from './meadows';
+import { onLand, parcelAt } from './meadows';
+import { CAST_FOOT } from './shade';
 
 export interface UnderTone {
   /** the grass in the shade, and how much of it covers */
@@ -106,6 +107,9 @@ const POOL = 60,
   SKIRT = 50,
   UNCUT = 46;
 
+/** Bushes: their own leaves come down to the ground, and a tone's `cast` lies close under them. */
+const BUSH = /shrub_|bush|rose|broom|raspberry|thornbush|willow/;
+
 /** One of its pictures: where from the foot it lies, world px, and how. */
 export interface UnderPiece {
   key: string;
@@ -117,7 +121,7 @@ export interface UnderPiece {
   alpha: number;
   /** it lies on the ground; else it stands just before what it belongs to */
   flat: boolean;
-  /** a pool of shade, which the ground's painter lays down (shade.ts): half its width and height, world px */
+  /** a pool of shade, which the ground's painter lays down (shade.ts): half its width and height, world px; the height below 0 is the shade of a trunk and a crown */
   pool?: readonly [number, number];
 }
 
@@ -161,22 +165,38 @@ export function underOf(
     wy = Math.round((y + map.originY) * 16),
     roll = (k: number) => hash2(wx + k, wy - k * 3, map.seed + 5601),
     out: UnderPiece[] = [];
+  onLand(map);
   // a tree in a meadow under the scythe keeps the grass at its foot
   const tree = TREE.test(key),
     ring = tree && !!parcelAt(map.seed, x + map.originX, y + map.originY, -0.4);
   if (even && foot.pool) {
-    const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1));
-    out.push({
-      key: `land_under/pool_${Math.floor(roll(2) * 3)}`,
-      dx: width * (tone.cast ? (foot.skirt ? 0.26 : 0.3) : foot.skirt ? 0.12 : 0.2),
-      dy: width * (tone.cast ? 0.06 : foot.skirt ? 0.02 : 0.05),
-      sx: roll(3) < 0.5 ? -k : k,
-      sy: k,
-      tint: tone.pool,
-      alpha: tone.cover,
-      flat: true,
-      pool: tone.cast ? [width * 0.6, width * 0.17 + 2] : [k * POOL * 0.5, k * POOL * 0.29],
-    });
+    const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1)),
+      one = {
+        key: `land_under/pool_${Math.floor(roll(2) * 3)}`,
+        sx: roll(3) < 0.5 ? -k : k,
+        sy: k,
+        tint: tone.pool,
+        alpha: tone.cover,
+        flat: true,
+      };
+    // of a tree it begins at the foot of the trunk; a bush's own leaves come down to the ground
+    const wide = foot.skirt ? 0.5 : 0.48,
+      high = width * 0.19 + 2;
+    out.push(
+      tone.cast
+        ? {
+            ...one,
+            dx: width * (foot.skirt ? 0.22 : wide - 0.04),
+            dy: high * -CAST_FOOT[1],
+            pool: [width * wide, -high],
+          }
+        : {
+            ...one,
+            dx: width * (foot.skirt ? 0.12 : 0.2),
+            dy: width * (foot.skirt ? 0.02 : 0.05),
+            pool: [k * POOL * 0.5, k * POOL * 0.29],
+          },
+    );
   }
   if (ring) {
     const k = (Math.max(26, width * 0.62) / UNCUT) * (0.92 + 0.16 * roll(4));
@@ -185,7 +205,8 @@ export function underOf(
       ...{ sx: roll(5) < 0.5 ? -k : k, sy: k },
     });
   }
-  if (foot.blades) {
+  // (blades before a bush were a pale skirt round it)
+  if (foot.blades && !(tone.cast && BUSH.test(key))) {
     const [name, wide] = foot.skirt ? ['skirt', SKIRT] : ['collar', COLLAR],
       k = (width * foot.blades) / wide,
       // small ones are not flattened to a line

@@ -182,6 +182,17 @@ const MEADOW: Ramp = [
     [170, 164, 70],
     [226, 216, 124],
   ],
+  /** single tufts the beasts leave: a dark root, a lit tip, so that each is seen from afar */
+  STANDING: Ramp = [
+    [44, 74, 30],
+    [118, 142, 48],
+    [222, 218, 112],
+  ],
+  STANDING_DRY: Ramp = [
+    [82, 90, 34],
+    [164, 158, 62],
+    [242, 230, 142],
+  ],
   CLODS: Ramp = [
     [112, 84, 48],
     [150, 118, 72],
@@ -263,7 +274,9 @@ const uncut = (s: Spot) =>
 /** How far inside a parcel mown or grazed short the point lies, below 0 elsewhere. */
 function shortAt(s: Spot) {
   const p = parcelAt(s.seed, s.wx, s.wy);
-  if (!p || p.use === 'flowers') return -1;
+  // a herd in the open has a lawn about it
+  if (!p) return hoovesAt(s.seed, s.wx, s.wy).cropped * 1.5;
+  if (p.use === 'flowers') return -1;
   // the scythe goes round a tree: what stands at its foot stays
   return p.use === 'hay' ? Math.min(edgeOf(p, s.wx, s.wy), uncut(s)) : edgeOf(p, s.wx, s.wy);
 }
@@ -280,7 +293,10 @@ function rowAt(s: Spot) {
     Math.cos(v * Math.PI * 2) * 0.7 - 0.12 + (surfaceNoise(s.wx * 0.9, s.wy * 0.9, 5449) - 0.5),
   );
 }
-const grazed = (s: Spot) => parcelAt(s.seed, s.wx, s.wy)?.use === 'pasture';
+const grazed = (s: Spot) => {
+  const p = parcelAt(s.seed, s.wx, s.wy);
+  return p ? p.use === 'pasture' : hoovesAt(s.seed, s.wx, s.wy).cropped > -0.4;
+};
 /**
  * How far the edge of a broad ground strays from the form's own lines, which run straight for tiles on
  * end: bays and headlands of two sizes.
@@ -374,6 +390,7 @@ export const plains: LandBook = (season) => {
         ],
         finds: [
           { shape: 'tuft', share: 0.12, ramp: LUSH, size: [0.7, 1], gather: 3.4 },
+          { shape: 'nibbled', share: 0.2, ramp: STANDING, size: [1, 1.5], gather: 1.9 },
           { shape: 'daisies', share: stray, ramp: heads([240, 236, 216]), gather: 4.5 },
         ],
       },
@@ -398,6 +415,8 @@ export const plains: LandBook = (season) => {
         ],
         finds: [
           { shape: 'stalks', share: 0.18, ramp: STRAW, size: [0.9, 1.2], gather: 2.4 },
+          { shape: 'nibbled', share: 0.3, ramp: STANDING_DRY, size: [1, 1.5], gather: 2.1 },
+          { shape: 'nibbled', share: 0.12, ramp: STANDING, size: [1, 1.4], gather: 2.7 },
           { shape: 'stone', share: 0.025, ramp: STONES, size: [0.6, 1.1], gather: 4 },
         ],
       },
@@ -463,6 +482,7 @@ export const plains: LandBook = (season) => {
         ],
         finds: [
           { shape: 'tuft', share: 0.05, ramp: LUSH, size: [0.6, 0.85], gather: 4 },
+          { shape: 'nibbled', share: 0.3, ramp: STANDING, size: [1.05, 1.6], gather: 1.7 },
           { shape: 'daisies', share: stray, ramp: heads([238, 232, 214]), gather: 4.5 },
         ],
       },
@@ -496,6 +516,12 @@ export const plains: LandBook = (season) => {
               },
             ]
           : [{ shape: 'turf', share: 0.4, ramp: SHORT, size: [0.5, 0.7] }],
+        finds: [
+          {
+            ...{ shape: 'nibbled', ramp: STANDING, size: [1.05, 1.6], gather: 1.7 },
+            share: (s) => (grazed(s) ? 0.34 : 0),
+          },
+        ],
       },
       {
         // toward the cold country the green goes dull and dark, two tiles and more before it begins

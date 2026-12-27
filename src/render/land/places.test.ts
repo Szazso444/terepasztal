@@ -10,12 +10,13 @@ import props from '../../../public/assets/props.json';
 import { ATLAS_GROUPS } from '../../art';
 import { levelAt } from '../../world/elevation';
 import { emptyMap, generateMap } from '../../world/mapgen';
-import { Biome, Terrain, type GameMap } from '../../world/tiles';
+import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import type { IslePiece } from '../isle';
 import type { BankContext } from '../riverBank';
 import { paintedWater } from '../terrainMaterials';
-import { edgeOf, parcelAt } from './meadows';
-import { LAND_PICTURES, PLACE_BOOKS, lonely, placeAt, placesFor } from './places';
+import { fieldTree } from './fieldTrees';
+import { DRY_BELT, edgeOf, onLand, parcelAt, parcelsIn, rangesIn } from './meadows';
+import { LAND_PICTURES, PLACE_BOOKS, dryEdge, lonely, placeAt, placesFor } from './places';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
 const OPEN: number[] = [Terrain.Grass, Terrain.Hill, Terrain.Sand, Terrain.Rock, Terrain.Mountain];
@@ -125,17 +126,52 @@ describe('the places and drifts of open land', () => {
   it('carries the side of a field on as a fence where its hedge cannot grow, on dry land alone', () => {
     let fences = 0;
     maps.forEach((map, m) => {
+      onLand(map);
       for (const p of set[m]) {
         if (!/land_plains\/rail_[xy]$/.test(p.id)) continue;
         const field = parcelAt(map.seed, p.tx + map.originX, p.ty + map.originY)!;
-        // the rails of a pasture's corner stand inside, on its own grass
-        if (edgeOf(field, p.x + map.originX, p.y + map.originY) > 0.5) continue;
+        expect(edgeOf(field, p.x + map.originX, p.y + map.originY)).toBeLessThan(0.5);
         fences++;
         expect(map.terrain[p.ty * map.w + p.tx]).not.toBe(Terrain.Water);
         expect(paintedWater(map, p.x, p.y)).toBeLessThan(0.3);
       }
     });
     expect(fences).toBeGreaterThan(5);
+  });
+
+  it('keeps every field off the strip where the grass dries out, and the desert off the fields', () => {
+    let fields = 0;
+    for (const seed of [4242, 7, 777, 31337, 90210, 5]) {
+      const map = generateMap(seed, { w: 96, h: 96 }),
+        dry = (x: number, y: number) => {
+          const i = y * map.w + x;
+          return (
+            map.terrain[i] !== Terrain.Water &&
+            [Biome.Desert, Biome.Mesa].includes(climateAtIndex(map, i))
+          );
+        };
+      onLand(map);
+      const from = [map.originX, map.originY] as const,
+        ends = [map.originX + map.w - 1, map.originY + map.h - 1] as const;
+      for (const p of [...parcelsIn(seed, ...from, ...ends), ...rangesIn(seed, ...from, ...ends)]) {
+        fields++;
+        for (let y = p.y0 - DRY_BELT; y < p.y1 + DRY_BELT; y++)
+          for (let x = p.x0 - DRY_BELT; x < p.x1 + DRY_BELT; x++) {
+            const tx = x - map.originX,
+              ty = y - map.originY,
+              // tiles beside the field's own nearest one
+              dx = Math.max(p.x0 - x, 0, x - p.x1 + 1),
+              dy = Math.max(p.y0 - y, 0, y - p.y1 + 1);
+            if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) continue;
+            if (Math.hypot(dx, dy) < DRY_BELT)
+              expect(dry(tx, ty), `${seed}: ${x},${y}`).toBe(false);
+            for (const q of map.props.get(ty * map.w + tx) ?? [])
+              if (/cactus|acacia|deadtree/.test(q.kind) && dryEdge(map, tx, ty))
+                expect(fieldTree(map, tx, ty, q)?.kind).toBe('dryshrub');
+          }
+      }
+    }
+    expect(fields).toBeGreaterThan(20);
   });
 
   it('gives way to whatever is built, paved or decked, a place too', () => {

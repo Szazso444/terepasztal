@@ -33,7 +33,7 @@ import { rockiness } from './outcrop';
 import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
-import { edgeOf, parcelAt } from './meadows';
+import { edgeOf, onLand, parcelAt } from './meadows';
 import { PLAINS_PLACES } from './places/plains';
 import { STONE_PLACES } from './places/stone';
 import { SWAMP_PLACES } from './places/swamp';
@@ -201,6 +201,7 @@ const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** The table of tile (x, y), or none: only open land has one, dry, below the snow and off a wall. */
 export function bookAt(map: GameMap, x: number, y: number): PlaceBook | undefined {
   if (!inside(map, x, y)) return;
+  onLand(map);
   const i = y * map.w + x,
     t = map.terrain[i] as Terrain,
     climate: number = climateAtIndex(map, i);
@@ -372,7 +373,7 @@ export function dryEdge(map: GameMap, x: number, y: number) {
   return false;
 }
 /** What belongs to the open desert, and what stands on that strip in its place. */
-const DESERTS = /cactus|acacia|agave/;
+const DESERTS = /cactus|acacia|agave|deadtree|dead_|snag/;
 const edged = (p: IslePiece): IslePiece =>
   DESERTS.test(p.id) ? { ...p, id: 'isle/dunegrass_tuft', scale: 0.8 } : p;
 
@@ -886,6 +887,7 @@ const KEPT = 0.3;
 export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
   // what the beasts eat or the scythe takes
   if (p.kind === 'flowers' && plainsAt(map, x, y)) {
+    onLand(map);
     const field = parcelAt(map.seed, x + map.originX, y + map.originY);
     if (field && field.use !== 'flowers') return true;
   }

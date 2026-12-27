@@ -19,7 +19,8 @@ describe('what ties a tree to its ground', () => {
       for (const key of ['props/oak_1', 'props/bush_0', 'land_plains/rose', 'props/poplar_1']) {
         const parts = underOf(field(), season, key, 9.2, 8.7, 40);
         expect(parts.some((p) => p.flat)).toBe(true);
-        expect(parts.some((p) => !p.flat)).toBe(true);
+        // a bush's own leaves come down to the ground
+        expect(parts.some((p) => !p.flat)).toBe(!/bush|rose/.test(key));
         for (const p of parts) expect(atlasFile.frames).toHaveProperty([p.key]);
       }
     expect(underOf(field(), 'summer', 'props/coal_0', 9, 9, 40)).toEqual([]);

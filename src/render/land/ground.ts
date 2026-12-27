@@ -25,6 +25,7 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { Material, materialAt, stoneFill, type LandscapeMap } from '../landscapeModel';
 import { sampleSurface, surfaceLocation, surfaceMaterial, surfaceNoise } from '../terrainMaterials';
 import { bankMaterial, isRiver } from '../waterPaint';
+import { onLand } from './meadows';
 import { stampsOf, VARIANTS, type Ramp, type RGB } from './strokes';
 
 /** What a biome's rules are told of a point. */
@@ -347,6 +348,7 @@ export class LandPainter {
 
   /** Works out the form, the surroundings and the ground of every lattice point. */
   private survey() {
+    onLand(this.map);
     const { map, cols, rows, levels } = this,
       { w: mw, h: mh, originX: ox, originY: oy } = map,
       n = cols * rows;
