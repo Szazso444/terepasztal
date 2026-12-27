@@ -84,6 +84,7 @@ import {
   bridgeGhostRails,
   bridgeGhostTiles,
   bridgeLinePieces,
+  bridgeRailPieces,
   type Picture,
 } from './placedPicture';
 import { pieceName } from './trackGroups';
@@ -1890,7 +1891,10 @@ export class BuildController {
       return;
     }
     if (line && line.length > 1) {
-      const check = this.builder.checkLine(bridgeLinePieces(this.builder, line, defId)),
+      const { check, pieces } = checkCrossed(
+          this.builder,
+          bridgeRailPieces(this.builder, line, defId),
+        ),
         frame = structureFrame(this.world.atlas, `structures/${defId}`, 0),
         oks = line.map((_, i) => check.steps[2 * i].ok && check.steps[2 * i + 1].ok);
       this.placement = { check, at: t };
@@ -1904,6 +1908,15 @@ export class BuildController {
         for (const g of this.lineGhosts) g.visible = false;
         this.ghostDiamond.visible = false;
       }
+      // what the drag lays over a line that passes over rises with it
+      this.showOverpass(
+        pieces.flatMap((p) =>
+          p.kind === 'track' && p.over
+            ? [{ x: p.x, y: p.y, frame: `track/${itemKey(p.item)}_${p.rot}` }]
+            : [],
+        ),
+        [],
+      );
       this.status(check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''));
       return;
     }

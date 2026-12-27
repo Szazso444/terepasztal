@@ -2409,6 +2409,15 @@ export class Builder {
       lay: (x: number, y: number, item: TrackItem, rot: number) => p.layTrack(x, y, item, rot),
     };
   }
+  /**
+   * A copy of this builder's world with the pieces of a line down, no rule asked: how the line
+   * will stand, for a ghost to be drawn from.
+   */
+  previewLine(pieces: readonly LinePiece[]): Builder {
+    const after = this.probe();
+    for (const p of pieces) if (p.kind === 'track' || !after.buildingAt(p.x, p.y)) after.lay(p);
+    return after;
+  }
   /** One piece of a line against this builder's world as it stands, without the stock. */
   private judge(p: LinePiece): LineStep {
     if (p.kind === 'track') {
