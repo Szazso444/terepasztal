@@ -35,7 +35,8 @@ type Op =
   | { do: 'station'; x: number; y: number; id: string; rot: number }
   | { do: 'works'; x: number; y: number; id: string }
   | { do: 'raise' }
-  | { do: 'lift'; x: number; y: number };
+  | { do: 'lift'; x: number; y: number }
+  | { do: 'takeAway'; x: number; y: number };
 
 function generate(rng: Rng) {
   const at = () => ({ x: rng.int(6, 26), y: rng.int(6, 26) });
@@ -61,7 +62,8 @@ function generate(rng: Rng) {
         rot,
       };
     if (roll < 0.96) return { do: 'raise' };
-    if (roll < 0.985) return { do: 'lift', ...at() };
+    if (roll < 0.975) return { do: 'lift', ...at() };
+    if (roll < 0.99) return { do: 'takeAway', ...at() };
     return { do: 'works', ...at(), id: rng.pick(['substation', 'bridge_stone']) };
   };
   return {
@@ -94,6 +96,17 @@ function perform(w: SimWorld, o: Op) {
   } else if (o.do === 'lift') {
     // the player lifts a short stretch of whatever lies there
     for (let i = 0; i < 4; i++) b.demolishTrack(o.x + i, o.y);
+  } else if (o.do === 'takeAway') {
+    // whatever of the other kinds stands near: a station, decor, a road, a platform, a deck's height
+    const near = (t: { x: number; y: number }) => Math.abs(t.x - o.x) + Math.abs(t.y - o.y) < 8;
+    const station = b.stations.find(near);
+    if (station) b.removeStation(station);
+    for (const d of [...b.decor.values()].filter(near).slice(0, 2)) b.removeDecor(d.x, d.y);
+    for (const r of b.roads.list().filter(near).slice(0, 2)) b.removeRoad(r.x, r.y);
+    for (const d of [...b.buildings.values()].filter(near)) {
+      b.lowerSpan(d.x, d.y);
+      b.removeBuilding(d.x, d.y);
+    }
   } else if (o.do === 'piece') b.placeTrack(o.x, o.y, o.item, o.rot);
   else if (o.do === 'decor') b.placeDecor(o.x, o.y, o.id, 0);
   else if (o.do === 'station') b.placeStation(o.x, o.y, o.id, o.rot);

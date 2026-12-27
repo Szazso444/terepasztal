@@ -493,20 +493,49 @@ export class Builder {
         this.underground.version,
         this.roads.version,
       ];
-      this.plan = planOverpasses(this.map, this.track, this.overpassGround());
+      this.plan = this.clearOfWires();
     }
     return this.plan;
   }
+  /**
+   * The plan for the track as it stands, every line it lifts clear of the wires: where one would
+   * run into a span (a blocker taken away beside an old crossing can let it rise), it stays down.
+   */
+  private clearOfWires(): Overpasses {
+    const hit = new Set<number>(),
+      links = powerLinksOf(this.decor.values(), this.buildings.values());
+    let plan = planOverpasses(this.map, this.track, this.overpassGround());
+    for (let round = 0; round < 8 && links.length && plan.raised.size; round++) {
+      this.bedsFrom = null;
+      const k = this.wiresHit(this.track, plan, links);
+      if (k === null || !plan.raised.has(k)) break;
+      hit.add(k);
+      plan = planOverpasses(this.map, this.track, this.overpassGround(this.track, hit));
+    }
+    this.bedsFrom = null;
+    return plan;
+  }
   /** What keeps the guideway on the level: see `OverpassGround`. */
-  overpassGround(track = this.track): OverpassGround {
+  overpassGround(track = this.track, blocked: ReadonlySet<number> = new Set()): OverpassGround {
     const tunnel = (x: number, y: number) =>
         this.underground.isDug(x, y) || this.underground.isCut(x, y),
       station = (x: number, y: number) =>
         !!this.stationAt(x, y) || !!this.stationForTrackTile(x, y);
+    // a pole with wires on it holds its tile down, as does a wire a line would run into
+    let wired: Set<number> | null = null;
+    const held = (x: number, y: number) => {
+      wired ??= this.wiredPoles();
+      const k = this.key(x, y);
+      return wired.has(k) || blocked.has(k);
+    };
     return {
       stays: (x, y) =>
-        station(x, y) || this.deckAt(x, y) !== undefined || tunnel(x, y) || !!track.get(x, y)?.bore,
-      flat: (x, y) => station(x, y) || tunnel(x, y),
+        station(x, y) ||
+        this.deckAt(x, y) !== undefined ||
+        tunnel(x, y) ||
+        held(x, y) ||
+        !!track.get(x, y)?.bore,
+      flat: (x, y) => station(x, y) || tunnel(x, y) || held(x, y),
       road: (x, y) => this.roads.has(x, y),
       bridge: (x, y) => !!this.bridgeAt(x, y),
       drilled: this.underground,
@@ -633,6 +662,9 @@ export class Builder {
    * ramp up by themselves (railProfile); capacity levels stay as they are.
    */
   raiseSpan(x: number, y: number): boolean {
+    return this.sweeping(() => this.raiseSpanNow(x, y));
+  }
+  private raiseSpanNow(x: number, y: number): boolean {
     const c = this.checkRaise(x, y);
     if (!c.ok || !this.pay(c, x, y)) {
       sfx('build.invalid');
@@ -669,6 +701,9 @@ export class Builder {
   }
   /** Bring the whole bridge at (x, y) down one height; at its lowest it is automatic again. */
   lowerSpan(x: number, y: number): boolean {
+    return this.sweeping(() => this.lowerSpanNow(x, y));
+  }
+  private lowerSpanNow(x: number, y: number): boolean {
     if (!this.checkLower(x, y).ok) {
       sfx('build.invalid');
       return false;
@@ -1427,12 +1462,19 @@ export class Builder {
           y = Math.floor(k / this.map.w);
         return this.underground.isDug(x, y) || this.underground.isCut(x, y);
       },
+      wired = this.wiredPoles(),
+      pole = (k: number | undefined) =>
+        k !== undefined && wired.has(k)
+          ? STR.build.atTile(STR.build.poleInWay, k % this.map.w, Math.floor(k / this.map.w))
+          : null,
       why = (k: number) => {
         const x = k % this.map.w,
           y = Math.floor(k / this.map.w);
         if (this.stationAt(x, y) || this.stationForTrackTile(x, y)) return STR.build.crossStation;
         if (tunnel(k)) return STR.build.crossTunnel;
-        const inWay = plan.stopped.get(k);
+        const inWay = plan.stopped.get(k),
+          named = pole(k) ?? pole(inWay);
+        if (named) return named;
         if (inWay !== undefined && tunnel(inWay)) return STR.build.rampIntoCutting;
         const missing = plan.short.get(k);
         return missing ? STR.build.noRampRoom(missing) : STR.build.tooHigh;
@@ -1446,15 +1488,28 @@ export class Builder {
       const x = k % this.map.w,
         y = Math.floor(k / this.map.w);
       if (!plan.decks.has(k) && !fresh.has(k) && passingOver(after.pieces.get(k), road(x, y)))
-        return [...fresh].some(tunnel) ? STR.build.rampIntoCutting : STR.build.intoRamp;
+        return (
+          pole(k) ??
+          pole(plan.stopped.get(k)) ??
+          ([...fresh].some(tunnel) ? STR.build.rampIntoCutting : STR.build.intoRamp)
+        );
     }
     // a pole the line would pass over is taken away, unless wires hang on it
     const under = new Set(this.polesUnder(this.track, this.overpasses())),
       doomed = this.polesUnder(after, plan).filter((d) => !under.has(d)),
       links = powerLinksOf(this.decor.values(), this.buildings.values());
-    if (doomed.some((d) => links.some((l) => l.some((n) => n.x === d.x && n.y === d.y))))
-      return STR.build.poleInWay;
+    for (const d of doomed) {
+      const named = pole(this.key(d.x, d.y));
+      if (named) return named;
+    }
     return this.wiresRefusal(after, plan, links);
+  }
+  /** The tiles of the power poles that have wires on them. */
+  private wiredPoles(): Set<number> {
+    const out = new Set<number>();
+    for (const link of powerLinksOf(this.decor.values(), this.buildings.values()))
+      for (const n of link) if (!n.plant && !n.battery && !n.pylon) out.add(this.key(n.x, n.y));
+    return out;
   }
   /** The power poles on tiles where a line stands overhead, as `track` and `plan` have them. */
   private polesUnder(track: TrackGraph, plan: Overpasses): Decor[] {
@@ -1464,12 +1519,18 @@ export class Builder {
         out.push(d);
     return out;
   }
-  /** Lay something: a pole it puts under a line goes, as a tree does. */
-  private sweeping(lay: () => void) {
-    const under = new Set(this.polesUnder(this.track, this.overpasses()));
-    lay();
+  /**
+   * Change the world: a pole it puts under a line goes, as a tree does. Every change that can lift
+   * a line or lay one runs through here; one with wires on it holds the line off instead.
+   */
+  private sweeping<T>(change: () => T): T {
+    const poles = [...this.decor.values()].some((d) => decorDef(d.id).power);
+    if (!poles) return change();
+    const under = new Set(this.polesUnder(this.track, this.overpasses())),
+      out = change();
     for (const d of this.polesUnder(this.track, this.overpasses()))
       if (!under.has(d)) this.removeDecor(d.x, d.y);
+    return out;
   }
   /**
    * Why a platform may not be put under the guideway or the tube that stands over (x, y), or null:
@@ -1533,6 +1594,14 @@ export class Builder {
     plan: Overpasses,
     links: readonly [PowerNode, PowerNode][],
   ): string | null {
+    return this.wiresHit(track, plan, links) === null ? null : STR.build.wiresTooLow;
+  }
+  /** The first tile a wire of `links` would run into, or null. */
+  private wiresHit(
+    track: TrackGraph,
+    plan: Overpasses,
+    links: readonly [PowerNode, PowerNode][],
+  ): number | null {
     let beds = track === this.track && this.bedsFrom === this.planFrom ? this.beds : null;
     /** the upper line over (x, y) and the level of its bed right there, or null */
     const overhead = (x: number, y: number) => {
@@ -1561,7 +1630,11 @@ export class Builder {
       const alongX = piece.links[0][0] === Dir.E || piece.links[0][0] === Dir.W,
         bed = beds.get(k),
         one = bed && ((bed.axis === 'x') === alongX ? bed : bed.cross);
-      return { line, bed: one ? railLevel(one, alongX ? x : y) : levelAt(this.map, tx, ty) };
+      return {
+        k,
+        line,
+        bed: one ? railLevel(one, alongX ? x : y) : levelAt(this.map, tx, ty),
+      };
     };
     for (const [a, b] of links) {
       const works = [a, b].some((n) => n.plant || n.battery),
@@ -1594,7 +1667,7 @@ export class Builder {
           for (const sy of [-half, 0, half]) {
             const over = overhead(p.x + dx * t + sx, p.y + dy * t + sy);
             if (over && (works || wireClearance(p, q, t, over.line, over.bed, length) < 0))
-              return STR.build.wiresTooLow;
+              return over.k;
           }
       }
     }
@@ -2082,6 +2155,9 @@ export class Builder {
     return this.placeTrack(x, y, { kind, cls: 'branch', cls2: 'branch' }, rot);
   }
   removeTrack(x: number, y: number): boolean {
+    return this.sweeping(() => this.removeTrackNow(x, y));
+  }
+  private removeTrackNow(x: number, y: number): boolean {
     const p = this.track.get(x, y);
     if (!p) return false;
     // a ramp or the line below goes with its whole stretch
@@ -2102,6 +2178,9 @@ export class Builder {
    * top. So lifting along a line takes that line out of the crossing, and leaves the other.
    */
   demolishTrack(x: number, y: number): boolean {
+    return this.sweeping(() => this.demolishTrackNow(x, y));
+  }
+  private demolishTrackNow(x: number, y: number): boolean {
     const p = this.track.get(x, y);
     if (p?.kind !== 'crossing') return this.removeTrack(x, y);
     const joined = p.links.map(
@@ -2345,6 +2424,15 @@ export class Builder {
       lay: (x: number, y: number, item: TrackItem, rot: number) => p.layTrack(x, y, item, rot),
     };
   }
+  /**
+   * A copy of this builder's world with the pieces of a line down, no rule asked: how the line
+   * will stand, for a ghost to be drawn from.
+   */
+  previewLine(pieces: readonly LinePiece[]): Builder {
+    const after = this.probe();
+    for (const p of pieces) if (p.kind === 'track' || !after.buildingAt(p.x, p.y)) after.lay(p);
+    return after;
+  }
   /** One piece of a line against this builder's world as it stands, without the stock. */
   private judge(p: LinePiece): LineStep {
     if (p.kind === 'track') {
@@ -2583,6 +2671,9 @@ export class Builder {
    */
   openingHarvest = 0;
   placeStation(x: number, y: number, defId: string, rot = 0): Station | null {
+    return this.sweeping(() => this.placeStationNow(x, y, defId, rot));
+  }
+  private placeStationNow(x: number, y: number, defId: string, rot: number): Station | null {
     const turn = wrapRotation(rot);
     const c = this.checkStation(x, y, defId, turn);
     if (!c.ok || !this.pay(c, x, y)) return null;
@@ -2610,6 +2701,9 @@ export class Builder {
     return s;
   }
   removeStation(s: Station): boolean {
+    return this.sweeping(() => this.removeStationNow(s));
+  }
+  private removeStationNow(s: Station): boolean {
     const i = this.stations.indexOf(s);
     if (i < 0) return false;
     this.log?.station(s, false);
@@ -2819,6 +2913,9 @@ export class Builder {
     return this.free ? {} : scaleCost(decorDef(d.id).cost, rules.buildCostMul * rules.refundRate);
   }
   removeDecor(x: number, y: number): boolean {
+    return this.sweeping(() => this.removeDecorNow(x, y));
+  }
+  private removeDecorNow(x: number, y: number): boolean {
     const d = this.decorAt(x, y);
     if (!d) return false;
     this.log?.decor(d, false);
@@ -3267,7 +3364,7 @@ export class Builder {
       };
     });
     this.log?.dig(c, changes, paid);
-    this.setDug(c, changes, true);
+    this.sweeping(() => this.setDug(c, changes, true));
     if (c.stone > 0) this.stoneStore(c)?.add('stone', c.stone, false, true);
     sfx('build.place');
     return true;
@@ -3279,6 +3376,9 @@ export class Builder {
    * other tile.
    */
   fillDug(x: number, y: number): boolean {
+    return this.sweeping(() => this.fillDugNow(x, y));
+  }
+  private fillDugNow(x: number, y: number): boolean {
     const back = this.fillRefund(x, y);
     if (back === null) return false;
     const { underground: under } = this,
@@ -3392,6 +3492,9 @@ export class Builder {
    * a crew gets its spur to the roads, free (`connectPlace`); a bridge platform has no door.
    */
   placeBuilding(x: number, y: number, defId: string, rot = 0): Building | null {
+    return this.sweeping(() => this.placeBuildingNow(x, y, defId, rot));
+  }
+  private placeBuildingNow(x: number, y: number, defId: string, rot: number): Building | null {
     const turn = wrapRotation(rot);
     const c = this.checkBuilding(x, y, defId, turn);
     if (!c.ok || !this.pay(c, x, y)) return null;
@@ -3423,6 +3526,9 @@ export class Builder {
   }
   /** Take down the works that covers (x, y), whichever tile of its footprint that is: all of it goes. */
   removeBuilding(x: number, y: number): boolean {
+    return this.sweeping(() => this.removeBuildingNow(x, y));
+  }
+  private removeBuildingNow(x: number, y: number): boolean {
     const b = this.buildingAt(x, y);
     // a platform goes only with nothing on it: its rail or its road comes off first
     if (!b || (buildingDef(b.id).bridge && (this.track.has(x, y) || this.roads.has(x, y))))
@@ -3527,6 +3633,9 @@ export class Builder {
    * like any other: it comes up the same way, for the same refund.
    */
   removeRoad(x: number, y: number): boolean {
+    return this.sweeping(() => this.removeRoadNow(x, y));
+  }
+  private removeRoadNow(x: number, y: number): boolean {
     if (!this.roads.has(x, y)) return false;
     this.log?.road(x, y, false);
     this.roads.remove(x, y);
@@ -3725,11 +3834,13 @@ export class Builder {
     this.stationChanged(s, true);
   }
   standDecor(d: Decor) {
+    this.builtStamp++;
     this.decor.set(this.key(d.x, d.y), d);
     this.onDecorChanged?.(d, false);
     this.refreshStationBoosts();
   }
   dropDecor(d: Decor) {
+    this.builtStamp++;
     this.decor.delete(this.key(d.x, d.y));
     this.onDecorChanged?.(d, true);
     this.refreshStationBoosts();
