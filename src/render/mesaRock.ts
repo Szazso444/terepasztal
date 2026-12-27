@@ -69,10 +69,6 @@ const DUST: RGB = [208, 126, 82],
 /** What the strokes of the open floor add to its colour and take from it. */
 const FLOOR_HIGH: RGB = [0.06, 0.08, 0.08],
   FLOOR_LOW: RGB = [0.07, 0.1, 0.11];
-/** Tiles toward the camera at which something is looked for that stands before a point, and how far its shade reaches. */
-const STEP = 0.068,
-  STEPS = Array.from({ length: 17 }, (_, n) => 0.08 + n * STEP),
-  SHADE_PX = 15;
 /** Toward the sun: from the left, a little behind the viewer's shoulder, and high. */
 const SUN = (() => {
   const v = [-0.42, 0.5, 0.76],
@@ -373,7 +369,7 @@ export class MesaRock {
     if (this.level(x, y)) {
       this.walls[p] = 0;
       this.pale(x, y, z, color, red * high);
-      const shade = LEVEL * this.behind(x, y, z);
+      const shade = LEVEL;
       for (let c = 0; c < 3; c++) color[c] *= 1 + (LIT[c] - 1) * WARM_LEVEL;
       return shade;
     }
@@ -469,7 +465,6 @@ export class MesaRock {
       for (let c = 0; c < 3; c++) color[c] += (bed[c] - color[c]) * wall;
       shade += (face - shade) * wall;
     }
-    shade *= this.behind(x, y, z);
     if (mixed) shade = Math.max(shade, 0.84);
     const warm = warmth(shade);
     for (let c = 0; c < 3; c++)
@@ -507,47 +502,6 @@ export class MesaRock {
         const there = 0.3 * unit((surfaceNoise(wx * 2.6, wy * 2.6, joint) - 0.45) / 0.15);
         for (let c = 0; c < 3; c++) bed[c] *= 1 - there;
       }
-  }
-
-  /**
-   * The soft shade on ground that a higher rim hides the foot of: that nearer the camera something
-   * stands up just below this point on the picture. 1 where nothing does.
-   */
-  private behind(x: number, y: number, z: number) {
-    const { w, h } = this.map,
-      t = this.relief.tiles!,
-      own = z / this.relief.style.step + 0.5,
-      i = Math.round(x),
-      j = Math.round(y);
-    if (i < 0 || j < 0 || i + 1 >= w || j + 1 >= h) return 1;
-    const q = j * w + i;
-    // a tall rim throws a shadow of its own (land/mesaWalls.ts)
-    if (bendsOf(this.relief, w, h).tall(q, 0.5, 0.5) > 0.5) return 1;
-    if (t[q] <= own && t[q + 1] <= own && t[q + w] <= own && t[q + w + 1] <= own) return 1;
-    const over = (a: number) => {
-      const up = this.height(x + a, y + a) - z;
-      return up < 6 ? 0 : (up - 32 * a + SHADE_PX) / SHADE_PX / 1.15;
-    };
-    let most = 0,
-      at = 0;
-    for (const a of STEPS) {
-      const n = over(a);
-      if (n > most) {
-        most = n;
-        at = a;
-      }
-    }
-    if (!most) return 1;
-    // the edge itself lies between two steps: closer and closer to it, or the shade shows them
-    for (let d = STEP / 2; d > 0.004; d /= 2)
-      for (const a of [at - d, at + d]) {
-        const n = over(a);
-        if (n > most) {
-          most = n;
-          at = a;
-        }
-      }
-    return 1 - 0.32 * unit(most);
   }
 
   /**

@@ -109,7 +109,7 @@ describe('the painted cliffs of the red country', () => {
     expect(cut.sum).toBeLessThan(whole.sum);
   });
 
-  it('close every pillar under one ledge that runs on unbroken', () => {
+  it('close under an edge that runs on unbroken, with no hole in the wall below it', () => {
     const map = land(),
       { walls, left, top, width } = lay(map),
       ground = (p: number, z: number) => {
@@ -130,7 +130,8 @@ describe('the painted cliffs of the red country', () => {
           if (first < 0) first = j;
           rows++;
         }
-      expect(rows, `column ${X}`).toBeGreaterThanOrEqual(3);
+      // the ledge may be thin or gone on a buttress, the drawn edge never is
+      expect(rows, `column ${X}`).toBeGreaterThanOrEqual(1);
       columns++;
       // and the wall hangs from it without a gap
       for (let j = first + 4; j < first + 24; j++)
@@ -192,11 +193,17 @@ describe('the painted cliffs of the red country', () => {
       const { id, edge } = buttressAt(x, 15.5);
       out.push({ id, edge, y });
     }
-    const mean = (list: typeof out) => list.reduce((n, o) => n + o.y, 0) / list.length;
     expect(new Set(out.map((o) => o.id)).size).toBeGreaterThan(4);
-    expect(mean(out.filter((o) => o.edge > 0.12))).toBeGreaterThan(
-      mean(out.filter((o) => o.edge < 0.03)) + 0.06,
-    );
+    // each end of a buttress against the ground of the wall a little to either side of it
+    let clefts = 0,
+      back = 0;
+    for (let n = 8; n < out.length - 8; n++) {
+      if (out[n].id === out[n - 1].id) continue;
+      clefts++;
+      if (out[n].y < (out[n - 8].y + out[n + 8].y) / 2 - 0.004) back++;
+    }
+    expect(clefts).toBeGreaterThan(4);
+    expect(back / clefts).toBeGreaterThan(0.7);
   });
 
   it('hide no ground that lies nearer and higher', () => {

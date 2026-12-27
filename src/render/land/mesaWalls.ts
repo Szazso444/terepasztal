@@ -89,6 +89,8 @@ interface Item {
   left?: number;
   right?: number;
   under?: number;
+  /** it is the plain face behind the others: only right under its rim, and darker */
+  face?: boolean;
   /** how much of it is sunk in the ground */
   sunk?: number;
   /** nothing stands before it and it is this chunk's: where it covers, the ground need not be asked */
@@ -513,6 +515,21 @@ export class MesaWalls {
       ...{ left: left.deep, right: right.deep, under: left.over },
       sure: this.open(lo, Math.round(mx - nx * 0.3), Math.round(my - ny * 0.3)),
     });
+    // pieces lean, and leave bare wedges beside them: an unbroken face stands behind them all
+    const behind = kind === 'shaded' ? 's_wide_a' : 'l_wide_a',
+      g = this.sheet!.frames[behind],
+      [from, to] = this.rimWidth(behind),
+      room = to - from - 70,
+      size = Math.max(tall, (wide * resolution) / room);
+    items.push({
+      ...{
+        depth: d - 0.6,
+        order: 0,
+        id: behind,
+        X: X - (((from + to) / 2 - g.ax) / resolution) * size,
+      },
+      ...{ Y: 0, wide: size, tall, lo, hi, rim: list, first, face: true },
+    });
     if (at[k + 7] < 0.6) return;
     // what has come down: a skirt of rubble all along, and blocks half sunk in it here and there
     const lay = (q: number, name: string, down: number, size: number, sunk: number) => {
@@ -571,6 +588,7 @@ export class MesaWalls {
           wall = at[k + 9];
         fromLeft = X / FINE;
         fromRight = (rim.length - X) / FINE;
+        if (item.face && (fromLeft < 0 || fromRight < 0)) continue;
         top = at[k + 1];
         d = at[k + 6];
         // a low step's rock is gone before its rim turns away, and where the red country ends
@@ -612,7 +630,8 @@ export class MesaWalls {
             Math.min(1, a / (across * (rim && j === j0 ? v1 - v0 : deep) * 255)) *
             show *
             (sunk ? 1 - unit((v0 / f.h - 1 + sunk + 0.05) / 0.05) : 1),
-          light = rim ? this.lightOf(item, fromLeft, fromRight, v0 / f.h) / a : 1 / a,
+          light =
+            (item.face ? 0.66 : rim ? this.lightOf(item, fromLeft, fromRight, v0 / f.h) : 1) / a,
           was = px[o + 3] / 255,
           whole = cover + was * (1 - cover);
         px[o] = (r * light * cover + px[o] * was * (1 - cover)) / whole;
@@ -785,7 +804,8 @@ export class MesaWalls {
       z >= this.foot[p] - 2 &&
       // the ground of the top ends at the rim, and nothing of the wall stands up before it
       (z < this.rim[p] - 1 || this.rim[p] === this.foot[p]) &&
-      depth <= this.near[p] + (z < this.foot[p] + 6 ? 2.7 : 1)
+      // a block on the ground is hidden by any higher ground before it
+      depth <= this.near[p] + (z < this.foot[p] + 6 ? 2.7 : this.rim[p] === this.foot[p] ? 0.1 : 1)
     ) {
       all = (a / 255) * share;
       for (let c = 0; c < 3; c++) color[c] += (this.px[p * 4 + c] - color[c]) * all;
