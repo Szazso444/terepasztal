@@ -536,6 +536,12 @@ function fenced(map: GameMap, x: number, y: number) {
  * The hedge of a parcel ends at another country or at a bank, but its side does not: a fence of posts
  * and rails goes on over what dry land there is, down to the water. `free` is setOn's.
  */
+/** What stands where a fence ends at the water: how far on and to the side, tiles, and its size. */
+const ENDS = [
+  ['banks/thornbush', 0.1, 0.05, 1.05],
+  ['banks/reed_grass', 0.26, -0.12, 1],
+  ['banks/reed_cattail', 0.36, 0.1, 0.95],
+] as const;
 function fenceOn(
   map: GameMap,
   x: number,
@@ -569,8 +575,7 @@ function fenceOn(
         return (
           fenced(map, Math.round(px), Math.round(py)) &&
           free(px, py, 0.04) &&
-          // it ends before the reach of the surf
-          ![-1.1, -0.6, -0.2, 0, 0.2, 0.6, 1.1].some((d) => paintedWater(map, ...at(t + d)) > 0.05)
+          ![-0.3, -0.1, 0.1, 0.3].some((d) => paintedWater(map, ...at(t + d)) > 0.05)
         );
       };
     return [-0.205, 0.205].flatMap((t) => {
@@ -602,6 +607,14 @@ function fenceOn(
         });
         if (joins && map.biome[y * map.w + x] !== Biome.Beach)
           out.push({ id: 'land_forest/shrub_haw', x: ex, y: ey - 0.02, foam: false, scale: 0.7 });
+        if (joins) continue;
+        // and there a thorn bush and reeds close the rest of the way down to the water
+        for (const [id, on, aside, scale] of ENDS) {
+          const [bx, by] = at(t + side * (0.2 + on)),
+            cx = Math.max(x - 0.48, Math.min(x + 0.48, bx + (axis === 'y' ? aside : 0))),
+            cy = Math.max(y - 0.48, Math.min(y + 0.48, by + (axis === 'x' ? aside : 0)));
+          out.push({ id, x: cx, y: cy, foam: false, scale });
+        }
       }
       return out;
     });
@@ -772,6 +785,8 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       if (surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46)
         continue;
       if (!clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
+      // no bush before a hut or a fold
+      if (book === PLAINS_PLACES && TALL.test(id) && hidesPlace(map, x, y)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };
       if (!MADE.test(id) && !STONY.test(id) && roll(at + 5) < 0.5) piece.flip = true;
@@ -781,9 +796,10 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
   });
   return book === PLAINS_PLACES ? out.filter((p) => !SMALL.test(p.id) || !veiled(map, p)) : out;
 }
+const TALL = /shrub|tree|maple|birch|rose|broom/;
 /** What is so low that a crown before it hides all but its tip, which then seems to sit on the leaves. */
 const SMALL =
-  /thistle|yarrow|buttercups|sage$|grass_|poppies|foxgloves|cornflowers|clover|molehills|daisies/;
+  /haystack|hay_rick|thistle|yarrow|buttercups|sage$|grass_|poppies|foxgloves|cornflowers|clover|molehills|daisies/;
 /** Whether the crown of a tree of the map's stands before piece `p` on the screen. */
 function veiled(map: GameMap, p: IslePiece) {
   const x = Math.round(p.x),
@@ -796,7 +812,7 @@ function veiled(map: GameMap, p: IslePiece) {
         const ax = x + dx + t.ox - p.x,
           ay = y + dy + t.oy - p.y,
           up = (ax + ay) * 16;
-        if (Math.abs(ax - ay) * 32 < 33 && up > 12 && up < 58) return true;
+        if (Math.abs(ax - ay) * 32 < 40 && up > 12 && up < 66) return true;
       }
     }
   return false;
@@ -868,6 +884,11 @@ const KEPT = 0.3;
  * country, so only those in some stretches show. The prop itself stays as it is.
  */
 export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
+  // what the beasts eat or the scythe takes
+  if (p.kind === 'flowers' && plainsAt(map, x, y)) {
+    const field = parcelAt(map.seed, x + map.originX, y + map.originY);
+    if (field && field.use !== 'flowers') return true;
+  }
   if (!STREWN.has(p.kind) || map.terrain[y * map.w + x] === Terrain.Forest) return false;
   if (stoneOf(map, x, y, p)) return true;
   return thinned(map, x, y);

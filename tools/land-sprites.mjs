@@ -172,7 +172,7 @@ export function withoutScraps(png) {
 /** How far the shade of a beast falls to the right and down for its height, and how dark it is at the hooves. */
 const FALL_X = 0.5,
   FALL_Y = 0.12,
-  DARK = 0.62;
+  DARK = 0.66;
 /**
  * A beast with its shade on the ground: its own outline laid down to the lower right, darkest at the
  * hooves and gone at the height of its back. Each of several in one picture stands on its own feet.
@@ -214,7 +214,7 @@ export function withShade(png) {
       const up = Math.max(0, ground - Math.floor(p / w)),
         x = Math.round((p % w) + up * FALL_X),
         y = Math.round(ground + up * FALL_Y),
-        a = DARK * (1 - 0.8 * Math.min(1, up / high)) ** 1.4;
+        a = DARK * (1 - 0.7 * Math.min(1, up / high));
       for (let v = -2; v <= 2; v++)
         if (x < w && y + v < h && y + v >= 0) {
           const k = (y + v) * w + x;

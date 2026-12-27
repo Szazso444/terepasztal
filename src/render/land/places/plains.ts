@@ -151,7 +151,7 @@ export const PLAINS_PLACES: PlaceBook = {
     {
       name: 'beehives',
       weight: 1.1,
-      fits: (s) => s.wood < 5 && s.form < 0.4 && !parcelAt(s.seed, s.wx, s.wy, 1.6),
+      fits: (s) => s.open && s.wood < 5 && s.form < 0.4 && !parcelAt(s.seed, s.wx, s.wy, 1.6),
       pieces: [
         { id: 'land_plains/worn_spot', x: 0.1, y: 0.15, scale: 1.25, flat: true },
         { id: 'dressing/beehives_A', x: 0, y: 0 },
@@ -227,10 +227,11 @@ export const PLAINS_PLACES: PlaceBook = {
         ],
       ],
       mixed: true,
+      // few, and those close about their tree
       across: 9,
-      land: 0.6,
-      thick: 1.6,
-      size: [0.9, 1.35],
+      land: 0.28,
+      thick: 2.6,
+      size: [1.05, 1.5],
       where: (s) => (s.trees && !parcelAt(s.seed, s.wx, s.wy) ? 0.9 : 0),
     },
     {

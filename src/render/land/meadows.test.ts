@@ -8,11 +8,13 @@ import {
   parcelsIn,
   pastureOf,
   pathAt,
+  rangesIn,
   tallAt,
   tileKey,
   type Parcel,
 } from './meadows';
 import { swells } from './ground';
+import { herdOf } from './meadowLife';
 
 const SEEDS = [4242, 7, 31337];
 /** Steps of the hedge of `p` a trodden path takes out. */
@@ -90,6 +92,22 @@ describe('the plan of the grassland', () => {
             if (bloomAt(seed, x, y).deep > 0.1) on++;
           }
     expect(on / n).toBeLessThan(0.02);
+  });
+
+  it('lets a small herd graze in the open, off fields, flowers and paths', () => {
+    let herds = 0;
+    for (const seed of SEEDS)
+      for (const p of rangesIn(seed, -200, -200, 200, 200)) {
+        const x = (p.x0 + p.x1 - 1) / 2,
+          y = (p.y0 + p.y1 - 1) / 2,
+          { count } = herdOf(p)!;
+        herds++;
+        expect(count).toBeGreaterThanOrEqual(4);
+        expect(count).toBeLessThanOrEqual(7);
+        expect(parcelAt(seed, x, y, 2)).toBeNull();
+        expect(bloomAt(seed, x, y).deep).toBeLessThan(0);
+      }
+    expect(herds).toBeGreaterThan(30);
   });
 
   it('gives a pasture its trough, its tree and the way to them from the gate, all inside', () => {

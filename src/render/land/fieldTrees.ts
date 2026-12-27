@@ -36,6 +36,15 @@ export function fieldTree(map: GameMap, x: number, y: number, p: PropInstance): 
     const size = 0.8 + 0.4 * hash2(x + map.originX, y + map.originY, map.seed + 5721);
     return { key: 'props/dryshrub_1', kind: 'dryshrub', sx: size, sy: size };
   }
+  // the map's small discs of flowers are tufts of the meadow's own
+  if (p.kind === 'flowers' && climateAtIndex(map, y * map.w + x) === Biome.Plains) {
+    const r = hash2(x + map.originX, y + map.originY, map.seed + 5723),
+      size = 0.62 + 0.3 * ((r * 7) % 1);
+    return {
+      key: r < 0.5 ? 'land_plains/buttercups' : 'land_plains/yarrow',
+      ...{ kind: 'flowers', sx: (r * 13) % 1 < 0.5 ? -size : size, sy: size },
+    };
+  }
   const stone = p.kind === 'rock' || p.kind === 'boulder';
   if (!stone && p.kind !== 'bush' && !SWAPPED.has(p.kind)) return null;
   const i = y * map.w + x;
@@ -62,7 +71,7 @@ export function fieldTree(map: GameMap, x: number, y: number, p: PropInstance): 
   const id = r < 0.42 ? own[0] : r < 0.68 ? own[1] : r < 0.88 ? own[2] : own[3],
     kind = id.split('_')[0],
     // a wide spread of ages, more young than old ones, and none quite the shape of the next
-    size = TREE_SCALE * (0.5 + 0.52 * roll(3) ** 0.85),
+    size = TREE_SCALE * (0.62 + 0.46 * roll(3) ** 0.85),
     wide = 0.92 + 0.17 * roll(4);
   // a birch's light is even: it may stand the other way about
   const turned = kind === 'birch' && roll(5) < 0.5 ? -1 : 1;

@@ -103,6 +103,23 @@ defineStroke('nibbled', [7, 7, 7, 3], (pen, roll, s) => {
     );
   }
 });
+/** Grass a herd keeps short: a close lawn of thin blades, each to be seen, that leaves no wash between. */
+defineStroke('lawn', [8, 5, 8, 3], (pen, roll, s) => {
+  for (let i = 0; i < 15; i++) {
+    const x = (roll() - 0.5) * 12 * s,
+      y = (i / 15 - 0.5) * 4.4 * s,
+      high = (1.5 + roll() * 1.5) * s;
+    pen.blade(
+      x,
+      y,
+      x + (roll() - 0.45) * 1.8 * s,
+      y - high,
+      0.85 * s,
+      0.12 * roll(),
+      0.6 + 0.4 * roll(),
+    );
+  }
+});
 /** A clod or the print of a hoof in bare earth: a dark hollow with a lit lip. */
 defineStroke('clod', [4, 3, 4, 3], (pen, roll, s) => {
   const r = (1 + roll() * 1.1) * s;
@@ -143,11 +160,16 @@ const MEADOW: Ramp = [
     [146, 160, 62],
     [188, 190, 86],
   ],
-  /** the same where a herd has cropped it down */
-  CROPPED: Ramp = [
-    [150, 156, 66],
-    [172, 170, 76],
-    [192, 186, 92],
+  /** its lawn, in two near tones */
+  LAWN: Ramp = [
+    [116, 126, 42],
+    [152, 156, 58],
+    [186, 184, 78],
+  ],
+  LAWN_DRY: Ramp = [
+    [138, 136, 48],
+    [174, 168, 66],
+    [208, 198, 92],
   ],
   /** the tufts on it, in two tones */
   NIBBLED: Ramp = [
@@ -265,7 +287,15 @@ const grazed = (s: Spot) => parcelAt(s.seed, s.wx, s.wy)?.use === 'pasture';
  */
 const wander = (s: Spot, own: number) =>
   (surfaceNoise(s.wx / 2.1 + own, s.wy / 2.1 - own, s.seed + 5461) - 0.5) * 1.15 +
-  (surfaceNoise(s.wx / 0.8 - own, s.wy / 0.8 + own, s.seed + 5463) - 0.5) * 0.6;
+  (surfaceNoise(s.wx / 0.8 - own, s.wy / 0.8 + own, s.seed + 5463) - 0.5) * 0.6 +
+  // long tongues that lie across the view, so that no edge stands upright in it
+  (surfaceNoise(
+    (s.wx - s.wy) / 2.3 + own,
+    (s.wx + s.wy) / 0.8 + (s.wx - s.wy) / 7 - own,
+    s.seed + 5465,
+  ) -
+    0.5) *
+    1.6;
 /** What bends the long edge of a broad ground once more, in bays some four tiles across. */
 const broad = (s: Spot) =>
   (surfaceNoise(s.wx / 4.3 + 3.1, s.wy / 4.3 - 8.7, s.seed + 5469) - 0.5) * 2.9;
@@ -421,8 +451,12 @@ export const plains: LandBook = (season) => {
             share: (s) => (grazed(s) ? 0.26 : 0),
           },
           {
+            ...{ shape: 'lawn', ramp: SHORT, size: [0.8, 1.15] },
+            share: (s) => (grazed(s) ? 0.5 : 0),
+          },
+          {
             ...{ shape: 'turf', ramp: SHORT, size: [0.55, 0.8], cover: 0.9 },
-            share: (s) => (grazed(s) ? 0.26 : 0.5),
+            share: (s) => (grazed(s) ? 0 : 0.5),
           },
           { shape: 'turf', share: 0.16, ramp: MEADOW, size: [0.6, 0.9], gather: 1.2, cover: 0.8 },
           { shape: 'leaves', share: 0.07, ramp: DOCK, size: [0.4, 0.6], gather: 1.6, cover: 0.7 },
@@ -443,18 +477,22 @@ export const plains: LandBook = (season) => {
         body: summer
           ? [
               { shape: 'hay', share: (s) => (grazed(s) ? 0 : 0.8), ramp: STRAW, size: [0.7, 0.9] },
-              // cropped to the ground: broad quiet grass, a few clumps they leave
-              {
-                ...{ shape: 'turf', ramp: CROPPED, size: [0.5, 0.75], cover: 0.8 },
-                share: (s) => (grazed(s) ? 0.24 : 0),
-              },
+              // cropped to the ground: a lawn, and tufts on it with calm ground between
               {
                 ...{ shape: 'nibbled', ramp: NIBBLED, size: [0.7, 1.15], gather: 1.9 },
-                share: (s) => (grazed(s) ? 0.2 : 0),
+                share: (s) => (grazed(s) ? 0.26 : 0),
               },
               {
                 ...{ shape: 'nibbled', ramp: NIBBLED_DRY, size: [0.7, 1.1], gather: 0.9 },
-                share: (s) => (grazed(s) ? 0.2 : 0),
+                share: (s) => (grazed(s) ? 0.16 : 0),
+              },
+              {
+                ...{ shape: 'lawn', ramp: LAWN, size: [0.8, 1.1] },
+                share: (s) => (grazed(s) ? 0.24 : 0),
+              },
+              {
+                ...{ shape: 'lawn', ramp: LAWN_DRY, size: [0.8, 1.1] },
+                share: (s) => (grazed(s) ? 0.34 : 0),
               },
             ]
           : [{ shape: 'turf', share: 0.4, ramp: SHORT, size: [0.5, 0.7] }],

@@ -14,7 +14,16 @@ import { climateAtIndex, Biome, Terrain, type GameMap } from '../../world/tiles'
 import { animalTint } from '../ambientLife';
 import { isTree } from '../assetScale';
 import { setOwnTint } from '../atmosphere';
-import { bloomAt, edgeOf, parcelsIn, pastureOf, pathAt, type Parcel } from './meadows';
+import {
+  bloomAt,
+  edgeOf,
+  parcelAt,
+  parcelsIn,
+  pastureOf,
+  pathAt,
+  rangesIn,
+  type Parcel,
+} from './meadows';
 
 export const MAX_BEASTS = 32;
 export const MAX_FLIERS = 14;
@@ -89,6 +98,11 @@ interface Flier {
 
 /** The beasts of parcel `p`: which kind, and how many. */
 export function herdOf(p: Parcel): { kind: Kind; count: number } | null {
+  if (p.use === 'range')
+    return {
+      kind: hash2(p.own, 1, 5501) < 0.5 ? 'cow' : 'sheep',
+      count: 4 + Math.floor(hash2(p.own, 2, 5501) * 4),
+    };
   if (p.use !== 'pasture') return null;
   const r = hash2(p.own, 1, 5501),
     kind: Kind = r < 0.5 ? 'sheep' : r < 0.8 ? 'cow' : 'horse',
@@ -141,8 +155,11 @@ export class MeadowLife {
         if (land.terrain[v * land.w + u] === Terrain.Forest) return true;
     return false;
   }
-  /** A tree stands before world point (x, y) on the screen and would hide a beast there. */
-  private hidden(x: number, y: number) {
+  /**
+   * A tree stands before world point (x, y) on the screen and would hide a beast there, or, with
+   * `behind` below 0 px, so near behind it that the beast would stand against its trunk.
+   */
+  hidden(x: number, y: number, behind = -8) {
     const { props, w, originX, originY } = this.land,
       px = x - originX,
       py = y - originY,
@@ -157,7 +174,7 @@ export class MeadowLife {
             ay = ty + dy + p.oy - py,
             low = (ax + ay) * (TILE_H / 2);
           // the crown and half a beast to either side, from the trunk's foot to the crown's top
-          if (Math.abs(ax - ay) * (TILE_W / 2) < 40 && low > -8 && low < 64) return true;
+          if (Math.abs(ax - ay) * (TILE_W / 2) < 40 && low > behind && low < 64) return true;
         }
       }
     return false;
@@ -223,7 +240,9 @@ export class MeadowLife {
       this.herds.delete(p);
     }
     if (this.season === 'winter') return;
-    for (const p of parcelsIn(this.land.seed, ...this.span(view))) {
+    const { seed } = this.land,
+      span = this.span(view);
+    for (const p of [...parcelsIn(seed, ...span), ...rangesIn(seed, ...span)]) {
       const herd = herdOf(p);
       if (!herd || this.herds.has(p) || beasts + herd.count > MAX_BEASTS) continue;
       if (!this.inView(view, (p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, 400)) continue;
@@ -236,7 +255,7 @@ export class MeadowLife {
     const list: Beast[] = [],
       roll = (k: number, n: number) => hash2(p.own + k, n, 5503),
       // they keep together, as near the middle as the trees leave them in sight
-      [hx, hy] = pastureOf(this.land.seed, p)!.herd,
+      [hx, hy] = pastureOf(this.land.seed, p)?.herd ?? [(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2],
       spots = Array.from({ length: 40 }, (_, n) => {
         const r = Math.sqrt(n) * 0.45,
           a = n * 2.39996 + p.own;
@@ -269,6 +288,8 @@ export class MeadowLife {
     const used = pastureOf(this.land.seed, p);
     // at the edge of a wood it would stand in the ferns
     if (this.wooded(x, y)) return false;
+    // those in the open keep out of the fields and off their hedges
+    if (p.use === 'range' && parcelAt(this.land.seed, x, y, 0.9)) return false;
     return (
       edgeOf(p, x, y) > 0.8 &&
       !(used && [used.tree, used.trough].some(([a, b]) => Math.hypot(a - x, b - y) < 0.6)) &&

@@ -11,7 +11,7 @@ import { surfaceNoise } from '../terrainMaterials';
 export const BLOOMS = ['buttercup', 'oxeye', 'sage', 'poppy', 'cornflower'] as const;
 
 /** What an old parcel is used for. */
-export type Use = 'hay' | 'pasture' | 'flowers';
+export type Use = 'hay' | 'pasture' | 'flowers' | 'range';
 export interface Parcel {
   /** its first tile and the one past its last, in world tiles */
   x0: number;
@@ -86,6 +86,36 @@ export function parcelAt(seed: number, wx: number, wy: number, margin = 0): Parc
 /** How far world point (wx, wy) is inside parcel `p`, tiles; below 0 outside. */
 export const edgeOf = (p: Parcel, wx: number, wy: number) =>
   Math.min(wx - p.x0 + 0.5, p.x1 - 0.5 - wx, wy - p.y0 + 0.5, p.y1 - 0.5 - wy);
+/** Open grazing: one square of this many tiles has a small herd on its plain, or none. */
+const RANGES = 17,
+  RANGE_SHARE = 0.55;
+const ranges = new Known<Parcel | null>();
+/** Where a herd grazes with no hedge about it, as a parcel that no one bounds, or null. */
+export const rangeIn = (seed: number, cx: number, cy: number) =>
+  ranges.of(seed, cx, cy, () => {
+    const roll = (k: number) => hash2(cx * 11 + k, cy * 11 - k, seed + 5499 + k);
+    if (roll(0) >= RANGE_SHARE) return null;
+    const x0 = cx * RANGES + 1 + Math.floor(roll(1) * (RANGES - 9)),
+      y0 = cy * RANGES + 1 + Math.floor(roll(2) * (RANGES - 9)),
+      p: Parcel = {
+        ...{ x0, y0, x1: x0 + 7, y1: y0 + 7, use: 'range', bloom: 0, along: true },
+        own: Math.floor(roll(3) * 1e6),
+      };
+    // on open grass, not in a field, a meadow in flower or on a path
+    const x = x0 + 3,
+      y = y0 + 3;
+    return parcelAt(seed, x, y, 3) || bloomAt(seed, x, y).deep > -0.2 || pathAt(seed, x, y) < 0.8
+      ? null
+      : p;
+  });
+/** Those of the squares that reach into a rectangle of world tiles. */
+export function* rangesIn(seed: number, x0: number, y0: number, x1: number, y1: number) {
+  for (let cy = Math.floor(y0 / RANGES); cy <= Math.floor(y1 / RANGES); cy++)
+    for (let cx = Math.floor(x0 / RANGES); cx <= Math.floor(x1 / RANGES); cx++) {
+      const p = rangeIn(seed, cx, cy);
+      if (p) yield p;
+    }
+}
 /** The parcels of the squares that reach into a rectangle of world tiles. */
 export function* parcelsIn(seed: number, x0: number, y0: number, x1: number, y1: number) {
   for (let cy = Math.floor(y0 / PARCELS); cy <= Math.floor(y1 / PARCELS); cy++)
@@ -182,7 +212,9 @@ function flowersAt(seed: number, wx: number, wy: number): InBloom {
   if (deep < -1) return { deep, bloom: m.bloom };
   const torn =
     (surfaceNoise(wx / 1.5, wy / 1.5, seed + 5315) - 0.5) * 2.6 +
-    (surfaceNoise(wx / 0.6, wy / 0.6, seed + 5319) - 0.5) * 0.9;
+    (surfaceNoise(wx / 0.6, wy / 0.6, seed + 5319) - 0.5) * 0.9 +
+    // and long ones that lie across the view
+    (surfaceNoise((wx - wy) / 2.4, (wx + wy) / 0.8, seed + 5321) - 0.5) * 2.6;
   // tongues along its edge, its heart as it is
   return {
     deep: Math.min(
@@ -318,7 +350,7 @@ export function hoovesAt(seed: number, wx: number, wy: number) {
   const n = surfaceNoise(wx / 1.3, wy / 1.3, seed + 5421) - 0.5,
     x = wx + n * 0.9,
     y = wy - n * 0.7,
-    door = [q.pen[0] - 0.78, q.pen[1] - 0.3] as const,
+    door = [q.pen[0] - 0.78, q.pen[1] - 0.5] as const,
     way = Math.min(
       fromLine(x, y, q.gate, q.trough),
       fromLine(x, y, q.trough, q.tree) + 0.06,
@@ -449,11 +481,12 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
     const [cx, cy] = used.pen;
     for (const t of [-0.5, 0, 0.5]) put({ id: 'rail_x', x: cx + t, y: cy - 0.75 });
     // the way in: a gate that stands half open, swung out about the corner's post
-    put({ id: 'rail_y', x: cx - 0.75, y: cy + 0.44 });
+    for (const t of [0.02, 0.52]) put({ id: 'rail_y', x: cx - 0.75, y: cy + t });
     put({ id: 'gate_open', x: cx - 0.75 - 0.15, y: cy - 0.77 + 0.16 });
     for (const [x, y] of [
       [cx - 0.75, cy - 0.77],
-      [cx - 0.75, cy + 0.14],
+      [cx - 0.75, cy - 0.24],
+      [cx - 0.75, cy + 0.27],
       [cx - 0.75, cy + 0.76],
       [cx + 0.76, cy - 0.75],
     ])

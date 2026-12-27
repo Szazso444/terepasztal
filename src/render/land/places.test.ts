@@ -74,8 +74,9 @@ describe('the places and drifts of open land', () => {
       for (const p of set[m]) {
         const i = p.ty * map.w + p.tx;
         expect(OPEN).toContain(map.terrain[i]);
-        // a fence alone goes on over a beach, down to the water
-        if (!/rail_|post/.test(p.id)) expect(map.biome[i], p.id).not.toBe(Biome.Beach);
+        // a fence alone goes on over a beach, with thorn and reeds at its end by the water
+        if (!/rail_|post|thornbush|reed_/.test(p.id))
+          expect(map.biome[i], p.id).not.toBe(Biome.Beach);
         // clearing the tile clears the piece
         expect([Math.round(p.x) + 0, Math.round(p.y) + 0]).toEqual([p.tx, p.ty]);
       }

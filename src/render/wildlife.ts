@@ -242,15 +242,18 @@ export class Wildlife {
     but?: Animal,
     going = false,
   ) {
+    let near: { x: number; y: number } | null = null;
     for (let i = 0; i < 80; i++) {
       // the golden angle: every step looks a new way
       const r = Math.sqrt(i) * 0.4,
         px = x + Math.cos(i * 2.39996) * r,
         py = y + Math.sin(i * 2.39996) * r;
-      if (this.open(kind, px, py) && this.free(who, px, py, mates, but, going))
-        return { x: px, y: py };
+      if (!this.open(kind, px, py) || !this.free(who, px, py, mates, but, going)) continue;
+      // a stag against a trunk grows branches: the first place clear of trees, if there is one
+      if (kind !== 'deer' || !this.meadow.hidden(px, py, -40)) return { x: px, y: py };
+      near ??= { x: px, y: py };
     }
-    return null;
+    return near;
   }
 
   private create(key: number, home: Home): Group {

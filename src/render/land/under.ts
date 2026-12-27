@@ -19,16 +19,18 @@ export interface UnderTone {
   cover: number;
   /** the blades round a foot */
   blades: number;
+  /** it falls to the lower right as one long shade, as that of the beasts does (tools/land-sprites.mjs) */
+  cast?: true;
 }
 export type UnderBook = Readonly<Record<Season, UnderTone>>;
 
 /** The green biomes that have it, by the tile's climate. */
 export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
   [Biome.Plains]: {
-    spring: { pool: 0x587a36, cover: 0.54, blades: 0x93b04a },
-    summer: { pool: 0x567434, cover: 0.54, blades: 0x96a548 },
-    autumn: { pool: 0x6a6a32, cover: 0.5, blades: 0xb09a4c },
-    winter: { pool: 0x93a2bc, cover: 0.34, blades: 0xb7a676 },
+    spring: { pool: 0x4a6a30, cover: 0.8, blades: 0x93b04a, cast: true },
+    summer: { pool: 0x48642e, cover: 0.8, blades: 0x96a548, cast: true },
+    autumn: { pool: 0x5a5a2c, cover: 0.76, blades: 0xb09a4c, cast: true },
+    winter: { pool: 0x8c9cb8, cover: 0.46, blades: 0xb7a676, cast: true },
   },
   // a wood's shade is cool, and what grows over a foot there is dark
   [Biome.Forest]: {
@@ -166,14 +168,14 @@ export function underOf(
     const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1));
     out.push({
       key: `land_under/pool_${Math.floor(roll(2) * 3)}`,
-      dx: width * (foot.skirt ? 0.12 : 0.2),
-      dy: width * (foot.skirt ? 0.02 : 0.05),
+      dx: width * (tone.cast ? (foot.skirt ? 0.26 : 0.3) : foot.skirt ? 0.12 : 0.2),
+      dy: width * (tone.cast ? 0.06 : foot.skirt ? 0.02 : 0.05),
       sx: roll(3) < 0.5 ? -k : k,
       sy: k,
       tint: tone.pool,
       alpha: tone.cover,
       flat: true,
-      pool: [k * POOL * 0.5, k * POOL * 0.29],
+      pool: tone.cast ? [width * 0.6, width * 0.17 + 2] : [k * POOL * 0.5, k * POOL * 0.29],
     });
   }
   if (ring) {
