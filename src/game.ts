@@ -9,6 +9,7 @@ import { Input } from './engine/input';
 import { GameLoop, type LoopPhase } from './engine/loop';
 import { AutosavePause } from './engine/autosavePause';
 import { bridgeTilesTouched } from './engine/bridgeRefresh';
+import { isBelow, surfaceY } from './world/below';
 import { applyTileRepairs, repairBuiltRoads, repairBuiltTiles } from './engine/loadRepair';
 import {
   BrokenNumberWarning,
@@ -97,7 +98,7 @@ import { tileTip, type TileSnapshot } from './ui/tileTooltip';
 import { STR, language, setLanguage, retranslate, type Language } from './strings';
 import { content, sourceContent, landmarkDef } from './data/content';
 import { portClass, TrackGraph, liftLegacyTrack } from './world/track';
-import { Builder } from './sim/build';
+import { Builder, boreRampTuples } from './sim/build';
 import { stateOf, wearsAtAll } from './sim/wear';
 import { Economy } from './sim/economy';
 import { BuildController } from './ui/buildController';
@@ -2208,6 +2209,7 @@ export class Game implements UiHost {
         research: this.research.toJSON(),
         people: this.people.toJSON(),
         roads: this.builder.roads.toJSON(),
+        bores: this.builder.boresToJSON(),
         landmarks: this.landmarks.toJSON(),
         underground: this.builder.underground.toJSON(),
         groundLevel: groundLevelToJSON(this.map.groundLevel, this.map.w),
@@ -2273,7 +2275,11 @@ export class Game implements UiHost {
    * repair is `repairBuiltTiles`; it changes the map in memory and never a stored chunk's text.
    */
   private fixBuiltTiles(j: SaveGame) {
-    const repairs = repairBuiltTiles(this.map, j);
+    // the ramps of the stretches below are track too, and need ground that takes it
+    const repairs = repairBuiltTiles(this.map, {
+      ...j,
+      track: [...j.track, ...boreRampTuples(j.bores)],
+    });
     applyTileRepairs(this.map, repairs);
     for (const r of repairs) this.world.retile(r.x, r.y);
   }
@@ -2325,6 +2331,7 @@ export class Game implements UiHost {
     );
     for (const b of works) this.builder.buildings.set(b.y * this.map.w + b.x, b);
     for (const t of this.track.refreshSwitchForms()) this.onTrackChanged(t.x, t.y);
+    this.builder.loadBores(j.bores);
     this.builder.wear.fromJSON(j.wear);
     if (j.wires) {
       for (const [x, y, kind] of j.wires) {
@@ -3270,13 +3277,16 @@ export class Game implements UiHost {
   }
   private trackTilesForOverview() {
     const out: { x: number; y: number; links: [number, number][]; over: boolean }[] = [];
-    for (const t of this.track.tiles())
+    for (const t of this.track.tiles()) {
+      // the maps show the surface alone
+      if (isBelow(t.y)) continue;
       out.push({
         x: t.x,
         y: t.y,
         links: t.piece.links as [number, number][],
         over: this.track.overpass(t.x, t.y),
       });
+    }
     return out;
   }
 
@@ -3589,7 +3599,7 @@ export class Game implements UiHost {
     let far = 0;
     for (const k of net) {
       const x = k % this.map.w;
-      const y = Math.floor(k / this.map.w);
+      const y = surfaceY(Math.floor(k / this.map.w));
       const d = Math.min(...gates.map((g) => Math.abs(g.x - x) + Math.abs(g.y - y)));
       if (d > far) {
         far = d;
@@ -4507,7 +4517,7 @@ export class Game implements UiHost {
     let kept = this.minimapTrack;
     if (kept?.track !== this.track || kept.version !== this.track.version) {
       const tiles: { x: number; y: number }[] = [];
-      for (const t of this.track.tiles()) tiles.push({ x: t.x, y: t.y });
+      for (const t of this.track.tiles()) if (!isBelow(t.y)) tiles.push({ x: t.x, y: t.y });
       const broken = [...this.builder.wear.unusable].map((k) => ({
         x: k % this.map.w,
         y: Math.floor(k / this.map.w),
