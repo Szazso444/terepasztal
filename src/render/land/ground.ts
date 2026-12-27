@@ -688,6 +688,33 @@ export class LandPainter {
     return this.up[p] * share;
   }
 
+  /**
+   * The mean colour of the strokes round pixel (px, py) of a picture `width` x `height`, some four world
+   * px about, into `out`: what grows there. False where little does.
+   */
+  grown(px: number, py: number, width: number, height: number, step: number, out: number[]) {
+    for (const wide of [step, 2 * step]) {
+      let cover = 0,
+        all = 0;
+      out[0] = out[1] = out[2] = 0;
+      for (let j = -3; j <= 3; j++)
+        for (let i = -3; i <= 3; i++) {
+          const x = px + i * wide,
+            y = py + j * wide;
+          if (x < 0 || y < 0 || x >= width || y >= height) continue;
+          const k = (y * width + x) * 4;
+          all++;
+          cover += this.paint[k + 3];
+          for (let c = 0; c < 3; c++) out[c] += this.paint[k + c];
+        }
+      // too little here: a wider look
+      if (cover < 0.25 * all || !all) continue;
+      for (let c = 0; c < 3; c++) out[c] /= cover;
+      return true;
+    }
+    return false;
+  }
+
   /** The light of the form over `color`, as much as `share` says; the light itself, -1 to 1. */
   lit(color: number[], share: number) {
     // the light breaks along the same tongues as the edges, so it lies on the ground and is no haze

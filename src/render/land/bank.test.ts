@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
 import { buildRelief, reliefHeight } from '../terrainRelief';
 import { bankAt, bankShade, bladeOf, lightBank, lightSnow, noBank, type Bank } from './bank';
-import { Verdure } from './verdure';
+import { bladeAt, grassOf, Verdure } from './verdure';
 
 /** Level ground with a plateau one level up in the middle of it. */
 function plateau() {
@@ -81,7 +81,11 @@ describe('the light of a one-level bank', () => {
     () => true,
   );
   const luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
-  const across = (meadow: number[], point: (t: number, d: number) => [number, number]) =>
+  const across = (
+    meadow: number[],
+    point: (t: number, d: number) => [number, number],
+    green = verdure,
+  ) =>
     Array.from({ length: 200 }, (_, n) => {
       let high = 0,
         low = 255;
@@ -92,7 +96,7 @@ describe('the light of a one-level bank', () => {
             Math.floor((x - y) * 32 - LEFT),
           c = [...meadow];
         lightBank(c, at(x, y), 1, 0);
-        if (verdure.turf(p) > 0) verdure.lay(p, c, meadow, 1);
+        if (green.turf(p) > 0) green.lay(p, c, meadow, 1);
         high = Math.max(high, luma(c));
         low = Math.min(low, luma(c));
       }
@@ -155,6 +159,98 @@ describe('the light of a one-level bank', () => {
         if (luma(c) > 0.95 * luma([104, 122, 44])) open++;
       }
       expect(open / all).toBeLessThan(0.15);
+    }
+  });
+
+  it('has blades that stand on their foot and end in a point', () => {
+    for (const lean of [-4, -1, 0, 2.5])
+      for (const high of [1, 3, 8])
+        for (const wide of [0.8, 1]) {
+          const at = bladeAt(10, 20, high, lean, wide),
+            // how wide it is a share `up` of the way from its foot to its tip
+            across = (up: number) => {
+              const y = 20 - up * high,
+                xs: number[] = [];
+              at.forEach(([ax, ay], i) => {
+                const [bx, by] = at[(i + 1) % at.length];
+                if (ay > y !== by > y) xs.push(ax + ((bx - ax) * (y - ay)) / (by - ay));
+              });
+              return Math.max(...xs) - Math.min(...xs);
+            };
+          let below = Infinity;
+          for (let up = 0.02; up < 1; up += 0.06) {
+            expect(across(up)).toBeLessThanOrEqual(below + 1e-9);
+            below = across(up);
+          }
+          expect(across(0.98)).toBeLessThan(0.1 * wide);
+          // two texels of a sharp chunk at the most
+          expect(across(0.02) * 2).toBeLessThanOrEqual(2);
+        }
+  });
+
+  it('paints no dark stroke with a broad flat top', () => {
+    const sharp = new Verdure(),
+      width = 3200,
+      dark = (p: number) => {
+        const c = [100, 120, 50];
+        if (sharp.turf(p) < 0.5) return false;
+        sharp.lay(p, c, [100, 120, 50], 1);
+        return c[1] < 85;
+      };
+    sharp.begin(
+      map,
+      relief,
+      { x: 0, y: 0, w: 24, h: 24 },
+      { left: LEFT, top: TOP, width, height: 1800, scale: 2 },
+      () => true,
+    );
+    let tops = 0,
+      flat = 0;
+    for (let y = 1; y < 1800; y++)
+      for (let x = 0, run = 0; x < width; x++)
+        if (dark(y * width + x) && !(sharp.turf((y - 1) * width + x) > 0.1)) run++;
+        else if (run) {
+          tops++;
+          if (run > 3) flat++;
+          run = 0;
+        }
+    expect(tops).toBeGreaterThan(30);
+    expect(flat / tops).toBeLessThan(0.02);
+  });
+
+  it('leaves ground without grass as it is, but tells the step there too', () => {
+    const litter = [96, 66, 42],
+      wood = new Verdure();
+    expect(grassOf(litter)).toBe(0);
+    expect(grassOf([150, 148, 142])).toBe(0);
+    for (const c of [
+      [80, 97, 75],
+      [104, 122, 44],
+      [168, 160, 74],
+    ])
+      expect(grassOf(c)).toBe(1);
+    wood.begin(
+      map,
+      relief,
+      { x: 0, y: 0, w: 24, h: 24 },
+      { left: LEFT, top: TOP, width: 1600, height: 900, scale: 1 },
+      () => true,
+      (_x, _y, out) => {
+        for (let c = 0; c < 3; c++) out[c] = litter[c];
+        return true;
+      },
+    );
+    let covered = 0,
+      grass = 0;
+    for (let p = 0; p < 1600 * 900; p++) {
+      covered += wood.turf(p);
+      grass += verdure.turf(p);
+    }
+    expect(covered).toBeGreaterThan(0);
+    expect(covered).toBeLessThan(0.5 * grass);
+    for (const side of SIDES) {
+      const run = across(litter, side, wood);
+      expect(mean(run.map((r) => r[0])) / mean(run.map((r) => r[1]))).toBeGreaterThan(1.3);
     }
   });
 
