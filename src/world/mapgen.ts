@@ -564,6 +564,20 @@ export interface MapPlanes {
   massifSeed: number;
 }
 
+/**
+ * Whether the climate noise makes world tile (`wx`, `wy`) desert: genRaw's rule for one tile,
+ * away from the start chunk and before the biomes are smoothed.
+ */
+function hotDry(wx: number, wy: number, seeds: FieldSeeds) {
+  const at = (scale: number, offset: number, seed: number, octaves: number) =>
+    fbm(wx / scale + offset, wy / scale + offset, seed, octaves);
+  return (
+    at(60, 300, seeds.temp, 3) > 0.6 &&
+    at(14, 100, seeds.moist, 4) * 0.55 + at(44, 500, seeds.biome, 3) * 0.45 < 0.5 &&
+    at(70, 1200, seeds.biome + 11, 3) >= 0.34
+  );
+}
+
 /** generateMap, with the planes of MapPlanes. */
 export function generateMapPlanes(
   seed: number,
@@ -692,7 +706,19 @@ export function generateMapPlanes(
       seed,
       style: mesa,
       keepOut: grow(start, rs),
-      desert: (x, y) => f.biome[y * w + x] === Biome.Desert,
+      hot: (wx, wy) => hotDry(wx, wy, seeds),
+      planWet: (wx, wy) => {
+        const x = wx - plan.x0;
+        const y = wy - plan.y0;
+        if (x < 0 || y < 0 || x >= plan.size || y >= plan.size) return false;
+        const k = plan.kind[y * plan.size + x];
+        return k === WaterKind.River || k === WaterKind.Lake || k === WaterKind.Sea;
+      },
+      desert: (x, y) => {
+        // a canyon system reads further out than the passes above generated
+        f.need(x, y, GROUND);
+        return f.biome[y * w + x] === Biome.Desert;
+      },
       rocky: (x, y) => {
         f.need(x, y, ELEV);
         return f.elev[y * w + x] > params.rockLevel;
