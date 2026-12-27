@@ -732,7 +732,9 @@ export class Fleet {
   /**
    * Find a home for every train without one: after a load, and when a depot is removed or stands
    * again. It goes to the first depot of its gauge on its rails, else to the first of its gauge.
-   * Each depot's rails are walked once, and only for such a train. Nothing here moves a train.
+   * Each depot's rails are walked once, and only for such a train. Nothing here moves a train. The
+   * tiles under every train are noted too: a loaded game that stands paused must not let the player
+   * take up track with a train on it.
    */
   settleHomes() {
     const rails = new Map<Station, Set<number>>();
@@ -748,6 +750,7 @@ export class Fleet {
       const key = head ? head.y * this.map.w + head.x : -1;
       t.depotId = (depots.find((d) => reaches(d, key)) ?? depots[0])?.id ?? null;
     }
+    this.rebuildOccupancy();
   }
   /** A stand-in engine of a gauge for previews: one the player owns, else a starter. */
   probeLoco(gauge: Gauge): LocoSlotInit {
