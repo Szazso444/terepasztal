@@ -1,0 +1,69 @@
+<title>Kitérő villamosított vonalon: a felsővezeték megmarad</title>
+<meta name="claude:search" content="A Hungarian note: a passing loop laid on an electrified line keeps the wire and wires the siding.">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+<header>
+<span class="stamp">#990 · 2026-12-27 · felhős futás</span>
+<h1>Kitérő villamosított vonalon: a felsővezeték megmarad</h1>
+<p class="lead">Ha egy villamosított vonalra „Kitérő lerakása” gombbal kerül kitérő, a vezeték eddig eltűnt a váltók alól. Most megmarad, és a kitérő vágány is megkapja.</p>
+</header>
+<section>
+<h2>Mi változik a játékosnak</h2>
+<ul>
+<li>Eddig: a két váltó helyéről a felsővezeték (vagy harmadik sín) eltűnt, visszatérítéssel. A villanymozdony akkumulátor nélkül „Nincs áram” állapotba került ezen a résen.</li>
+<li>Most: a vonal mezőin a vezeték marad. A kitérő új mezői ugyanazt a fajtát kapják, mint a mellettük futó vonal: felsővezetéket vagy harmadik sínt.</li>
+<li>A kitérő ára tartalmazza az új vezetéket. Ha nincs rá pénz, semmi nem épül, ahogy a sínnél is.</li>
+<li>Visszavonásnál a vezeték is eltűnik a kitérővel együtt.</li>
+<li>Vezeték nélküli vonalon semmi nem változik.</li>
+</ul>
+</section>
+<section>
+<h2>Amit én döntöttem</h2>
+<ul>
+<li>Részben villamosított vonalon a kitérő mezőnként követi a vonalat, vagyis ugyanott marad hézag, ahol a vonalon is van.</li>
+</ul>
+</section>
+<section>
+<h2>Állapot</h2>
+<p>A tesztek a régi kóddal elbuknak (6 új teszt). Nincs új mentési formátum.</p>
+</section>
+</main>
