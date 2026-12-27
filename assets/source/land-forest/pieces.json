@@ -21,7 +21,7 @@
       "pieces": [
         ["oak_old", 52, 0.06, "tree"],
         ["birch_group", 35, 0.04, "tree"],
-        ["beech_tall", 45, 0.04, "tree"],
+        null,
         ["maple_young", 34, 0.03, "tree"],
         ["shrub_hazel", 28, 0.08, "small"],
         ["shrub_haw", 29, 0.08, "small"],
@@ -49,9 +49,9 @@
         ["oak_b", 48, 0.06, "tree"],
         ["oak_c", 53, 0.06, "tree"],
         ["oak_d", 48, 0.06, "tree"],
-        ["beech_b", 40, 0.04, "tree"],
-        ["beech_c", 48, 0.04, "tree"],
-        ["beech_d", 42, 0.04, "tree"],
+        null,
+        null,
+        null,
         ["birch_b", 30, 0.04, "tree"],
         ["birch_c", 37, 0.04, "tree"],
         ["birch_d", 33, 0.04, "tree"],
@@ -82,8 +82,18 @@
     },
     {
       "file": "cut-shapes.png",
-      "cells": 2,
-      "pieces": [["oak_g", 58, 0.06, "tree"], ["beech_g", 51, 0.04, "tree"], null, null]
+      "cells": 3,
+      "pieces": [
+        ["oak_g", 58, 0.06, "tree"],
+        ["beech_g", 51, 0.04, "tree"],
+        ["beech_tall", 45, 0.04, "tree"],
+        ["beech_b", 40, 0.04, "tree"],
+        ["beech_c", 48, 0.04, "tree"],
+        ["beech_d", 42, 0.04, "tree"],
+        null,
+        null,
+        null
+      ]
     }
   ]
 }
