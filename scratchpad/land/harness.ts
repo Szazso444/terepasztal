@@ -18,6 +18,7 @@ import * as woods from '@src/render/land/woods';
 import * as under from '@src/render/land/under';
 import * as litter from '@src/render/land/litter';
 import * as stream from '@src/render/streamStones';
+import { Terrain } from '@src/world/tiles';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
