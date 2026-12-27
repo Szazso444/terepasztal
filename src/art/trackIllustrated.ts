@@ -1758,6 +1758,7 @@ export const TUBE_OVER = [
   'main',
   'trunk',
   'maglev',
+  'hyperloop',
 ] as const satisfies readonly TrackClass[];
 /** The tube's frames: a straight and a crossing over each line, whole and without the tube. */
 function tubeJobs(): TrackJob[] {
