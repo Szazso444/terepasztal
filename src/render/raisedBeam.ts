@@ -74,7 +74,7 @@ function picture(site: BeamSite, base: number, snow = false) {
   c.scale(SS, SS);
   const lift = (t: number) => heightAt(lifts, t);
   if (foot !== undefined && !snow)
-    for (const t of piers(site))
+    for (const t of piers(site).filter((t) => UNDER + (lift(t) - foot) / UP > 0.04))
       tubePainter(
         c,
         site.dir,
