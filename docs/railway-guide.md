@@ -167,7 +167,12 @@ ramps.
 
 Over water, river, lake or sea, the guideway stands on its own piers as the tube does, its curves
 and switches too, with no bridge. Both may pass
-over a bridge that carries rails or a road: build the bridge first.
+over a bridge that carries rails or a road. The order does not matter: a bridge with its rail or
+road, or a bare platform, goes in under a standing guideway or tube where there is room, and raising
+it takes the line up with it. A power pole with no wires on it is taken away where a line comes to
+stand overhead; one with wires keeps its place, and the line is refused. Lifting track along one
+line of a crossing takes that line out and leaves the other: a single click on a crossing whose two
+lines both run on takes the one on top.
 
 Wires are judged as they hang: a pole or pylon is refused where its wires would not clear a tube or
 a raised guideway, and a Power Plant's or a Battery's wires pass over neither. A crossing of an

@@ -1585,7 +1585,7 @@ export class Train {
   private fits(p: TrackPiece, entry: Dir) {
     return (
       this.access.classes.has(pieceClassFor(p, entry)) &&
-      this.mass <= (p.bridgeCapacity ?? Infinity)
+      (!!this.upperLine || this.mass <= (p.bridgeCapacity ?? Infinity))
     );
   }
   /** `pathTo` as if every piece were sound: where the way would run but for failed track. */
@@ -1875,6 +1875,8 @@ export class Train {
   /** The whole consist is on the bridge until its rear leaves it. */
   bridgeSpeed(track: TrackGraph) {
     let factor = 1;
+    // the guideway and the tube stand on piers: no platform under them carries their trains
+    if (this.upperLine) return factor;
     for (const k of this.occupancyKeys(track.w)) {
       const cap = track.get(k % track.w, Math.floor(k / track.w))?.bridgeCapacity;
       if (cap && slowsOnBridge(this.mass, cap)) factor = Math.min(factor, BRIDGE_SLOW_FACTOR);
@@ -2590,7 +2592,7 @@ export class Train {
       // a pod runs in its tube, over the water and the hill
       if (seg.x !== undefined && !this.pod) {
         const t = terrainAt(map, seg.x, seg.y);
-        if (t === Terrain.Water && !track.get(seg.x, seg.y)?.bridgeCapacity)
+        if (t === Terrain.Water && !this.upperLine && !track.get(seg.x, seg.y)?.bridgeCapacity)
           factor = Math.min(factor, trackData.bridgeSpeed);
         // inside, a train runs as on flat ground: the hill is over it
         if (t === Terrain.Hill && !builder.underground.isDug(seg.x, seg.y))

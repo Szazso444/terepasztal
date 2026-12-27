@@ -766,7 +766,9 @@ const EN = {
     /** anything that would take the room of a line that passes over another */
     intoRamp: 'A line passes over another here: keep this stretch as it is',
     crossTunnel: 'No line passes over another in a tunnel or a cutting',
-    guidewayOnBridge: 'The guideway needs no bridge: it stands in the water on its own piers',
+    rampIntoCutting: 'The ramps would run into a tunnel cutting: cross farther from it',
+    poleInWay:
+      'A power pole with wires on it stands where the line passes overhead: remove it first',
     poleUnder: 'No pole fits here: a line passes overhead',
     wiresTooLow: 'The wires would not clear what passes overhead here',
     crossStation: 'No line passes over another in a station or on its platform tiles',

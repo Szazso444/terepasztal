@@ -136,9 +136,7 @@ describe('each pair on flat ground', () => {
       expect(w.builder.checkTrack(10, 10, straight(upper), 1).reason, upper).toBeUndefined();
     w.map.terrain[ROW * SIZE + COL] = Terrain.Water;
     expect(w.builder.placeBuilding(COL, ROW, 'bridge_stone')).not.toBeNull();
-    expect(w.builder.checkTrack(COL, ROW, straight('maglev'), 1).reason).toBe(
-      STR.build.guidewayOnBridge,
-    );
+    expect(w.builder.checkTrack(COL, ROW, straight('maglev'), 1).reason).toBeUndefined();
     const { check } = cross('maglev', 'branch', w);
     expect(check.reason).toBeUndefined();
     expect(room(w, beds(w), COL, ROW)).toBeGreaterThan(0);
@@ -218,13 +216,14 @@ describe('on a slope, a bridge, beside a tunnel', () => {
     }
   });
 
-  it('a bridge is not raised where its rails would take the room of a line over them', () => {
+  it('a bridge raised under a line that passes over it takes the line up with it', () => {
     for (const upper of UPPERS) {
       const w = world();
       w.map.terrain[ROW * SIZE + COL] = Terrain.Water;
       expect(w.builder.placeBuilding(COL, ROW, 'bridge_stone')).not.toBeNull();
       expect(cross(upper, 'branch', w).check.reason).toBeUndefined();
-      expect(w.builder.checkRaise(COL, ROW).reason, upper).toBe(STR.build.intoRamp);
+      expect(w.builder.raiseSpan(COL, ROW), upper).toBe(true);
+      expect(room(w, beds(w), COL, ROW), upper).toBeGreaterThan(0);
     }
   });
 
@@ -274,7 +273,7 @@ describe('on a slope, a bridge, beside a tunnel', () => {
       along(w, upper, ROW, 8, 32);
       const check = w.builder.checkTrack(COL, ROW, crossing(upper, 'branch'), 1);
       expect(check.ok, `${upper} ${check.reason}`).toBe(upper === 'hyperloop');
-      if (upper === 'maglev') expect(check.reason).toBe(STR.build.noRampRoom(4));
+      if (upper === 'maglev') expect(check.reason).toBe(STR.build.rampIntoCutting);
     }
   });
 });
