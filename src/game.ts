@@ -4702,7 +4702,8 @@ export class Game implements UiHost {
     return { percent, state: stateOf(p), bedding };
   }
   private tileSnap(x: number, y: number): TileSnapshot {
-    const dec = this.builder.decorAt(x, y);
+    const dec = this.builder.decorAt(x, y),
+      bore = this.builder.boreAt(x, y);
     return {
       map: this.map,
       x,
@@ -4711,6 +4712,10 @@ export class Game implements UiHost {
       underSea: tileUnderSea(x, y, this.map.w, this.map.h),
       track: this.trackName(x, y),
       wear: this.wearAt(x, y),
+      below: bore && {
+        line: STR.toolbar.trackClass[bore.cls],
+        ramp: !!this.track.get(x, y)?.bore,
+      },
       decor: dec
         ? {
             name: decorDefOf(dec.id).name,

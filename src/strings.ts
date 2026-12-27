@@ -378,6 +378,9 @@ const EN = {
     hint: 'M / scroll in: return to field view',
   },
   tile: {
+    /** a stretch below the ground through this tile: its ramp on it, or the line under it */
+    belowRamp: (line: string) => `${line}: the ramp of a stretch below`,
+    belowLine: (line: string) => `${line} runs below`,
     /** a land terrain's name, the title of its tile, by `TERRAIN_NAMES` */
     terrain: {
       grass: 'Grass',
@@ -1108,9 +1111,9 @@ const EN = {
       `${capacity} t capacity. Carries ${carries}. ${flavor}`,
     place: {
       track: '✓ grass · forest · sand · hill\n✗ rock\nwater → bridge',
-      tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads, wires and tubes\n✗ rock, buildings',
+      tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads, wires and tubes\n✗ rock, buildings\nB, Below: under the ground and water; 6 flat dry tiles of ramp at each end',
       guideway:
-        '✓ grass · forest · sand · hill · water (straight)\n✓ over track, roads and guideways\n✗ rock',
+        '✓ grass · forest · sand · hill · water (straight)\n✓ over track, roads and guideways\n✗ rock\nB, Below: under the ground and water; 6 flat dry tiles of ramp at each end',
       bridge: 'Only on a water tile, joining track on both banks.',
       bridgePlatform:
         'A Bridge over water, a Viaduct on land or once raised. Drag to lay it with its rail; click a bridge to raise it, right-click to lower it.',
@@ -1762,6 +1765,8 @@ const EN = {
     },
   },
   outliner: {
+    /** a train's status while its head is below the ground */
+    below: (status: string) => `${status} · below`,
     tab: { trains: 'Trains', stations: 'Stations', contracts: 'Contracts', works: 'Works' },
     jobNote: (delivered: number, amount: number, left: string) =>
       `Contract: ${delivered} / ${amount} delivered, ${left} left`,
@@ -2557,6 +2562,7 @@ const EN = {
           { keys: ['Q', 'E'], text: 'Previous and next type' },
           { keys: ['Shift+Q', 'Shift+E'], text: 'Previous and next category' },
           { keys: ['R'], text: 'Turn the piece' },
+          { keys: ['B'], text: 'Below: the tube and guideway under the ground and water' },
           { keys: ['U', 'Shift+U'], text: 'Upgrade and downgrade track' },
           { keys: ['X'], text: 'Demolish' },
           { keys: ['Right-click', 'Delete'], text: 'Remove' },
@@ -4029,6 +4035,13 @@ const EN = {
       standard: '{lines} are one network and join each other directly.',
       classes: 'A train runs on the line of its class and on every bigger line of its network.',
       alone: 'A network of its own, joining no other line: {lines}.',
+      belowHead: 'Below the ground',
+      belowDrag:
+        'With a tube or guideway straight in hand, B switches Below on. Drag once: a ramp of six tiles goes down at each end and the line runs under the ground between them, thirteen tiles at least. Start or end the drag on the end of a line of the same kind and the stretch joins it.',
+      belowPass:
+        "Below it passes under buildings, works, stations, rails, roads, rivers, lakes, the sea and mountains. There is one level below: two lines cannot cross there, and the Drill and a line below keep out of each other's tiles. Ramps take free, level, dry ground, and nothing else goes on them. The guideway may turn once below; the tube runs straight.",
+      belowKeep:
+        'A tile under the ground costs twice a piece, under water three times. Demolish takes the whole stretch: by a ramp, or by any tile of it while Below is on. It stays while a train is in it. Stations and terminals stand on the surface.',
       tubeLaid:
         'The tube stands on high pylons and is dragged as one straight line: it has no curves and no switches. Drag it over anything: it passes over railways, roads, wires, water, a guideway and another tube, rising on its own ramps as far as it must, and what runs below never waits for a pod. It does not go through a building, or through any station but a Tube Terminal.',
       tubeTerminal:

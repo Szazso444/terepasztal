@@ -62,6 +62,8 @@ export interface TileSnapshot {
   /** the kind of each prop on it */
   props: readonly string[];
   powered: boolean;
+  /** the stretch below through this tile: its line, and whether a ramp of it stands here */
+  below?: { line: string; ramp: boolean } | null;
   /** the rare landmark whose footprint covers it; the game gives `landmarks.at(x, y)` as it is */
   landmark?: { def: string; stage: string } | null;
   /** what the ground does to the cost of track here (`Builder.terrainMul`): 0 none can be laid */
@@ -185,6 +187,7 @@ export function tileTip(s: TileSnapshot): TipDoc {
   if (s.track) out.push(line(T.track(s.track)));
   if (s.wear) out.push(line(T.wear(s.wear.percent, STR.wear.state[s.wear.state])));
   if (s.wear?.bedding) out.push(line(STR.wear.bedding(s.wear.bedding)));
+  if (s.below) out.push(line((s.below.ramp ? T.belowRamp : T.belowLine)(s.below.line)));
   if (s.decor) {
     out.push(text(s.decor.name));
     for (const l of s.decor.lines) out.push(line(l));

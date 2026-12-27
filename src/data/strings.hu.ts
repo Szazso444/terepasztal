@@ -303,6 +303,8 @@ export const HU: Strings = {
     hint: 'M / nagyítás: vissza a terepre',
   },
   tile: {
+    belowRamp: (line: string) => `${line}: egy föld alatti szakasz rámpája`,
+    belowLine: (line: string) => `${line} fut alatta`,
     terrain: {
       grass: 'Fű',
       forest: 'Erdő',
@@ -854,9 +856,9 @@ export const HU: Strings = {
       `${capacity} t teherbírás. Elbírja: ${carries}. ${flavor}`,
     place: {
       track: '✓ fű · erdő · homok · domb\n✗ szikla\nvíz → híd',
-      tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út, vezeték és cső fölött\n✗ szikla, épület',
+      tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út, vezeték és cső fölött\n✗ szikla, épület\nB, Alatta: a föld és a víz alatt; mindkét végén 6 sík, száraz csempe rámpának',
       guideway:
-        '✓ fű · erdő · homok · domb · víz (egyenesen)\n✓ sín, út és maglev pálya fölött\n✗ szikla',
+        '✓ fű · erdő · homok · domb · víz (egyenesen)\n✓ sín, út és maglev pálya fölött\n✗ szikla\nB, Alatta: a föld és a víz alatt; mindkét végén 6 sík, száraz csempe rámpának',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
       bridgePlatform:
         'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd, és sínnel együtt fekszik le; a hídra kattintva megemeled, jobb klikkel leengeded.',
@@ -1451,6 +1453,7 @@ export const HU: Strings = {
     },
   },
   outliner: {
+    below: (status: string) => `${status} · alatta`,
     tab: { trains: 'Vonatok', stations: 'Állomások', contracts: 'Szerződések', works: 'Üzemek' },
     jobNote: (delivered: number, amount: number, left: string) =>
       `Szerződés: ${delivered} / ${amount} megérkezett, hátra: ${left}`,
@@ -2202,6 +2205,7 @@ export const HU: Strings = {
           { keys: ['Q', 'E'], text: 'Előző és következő típus' },
           { keys: ['Shift+Q', 'Shift+E'], text: 'Előző és következő kategória' },
           { keys: ['R'], text: 'Az elem forgatása' },
+          { keys: ['B'], text: 'Alatta: cső és maglev pálya a föld és a víz alatt' },
           { keys: ['U', 'Shift+U'], text: 'Sín fejlesztése és visszaminősítése' },
           { keys: ['X'], text: 'Bontás' },
           { keys: ['Jobb klikk', 'Delete'], text: 'Eltávolítás' },
@@ -3538,6 +3542,13 @@ export const HU: Strings = {
       standard: 'Egy hálózat, és közvetlenül csatlakoznak egymáshoz: {lines}.',
       classes: 'A vonat az osztályának megfelelő vonalon és a hálózat minden nagyobb vonalán jár.',
       alone: 'Külön hálózat, amely nem kapcsolódik más vonalhoz: {lines}.',
+      belowHead: 'A föld alatt',
+      belowDrag:
+        'Ha egyenes cső vagy maglev pálya van a kezedben, a B bekapcsolja az Alatta kapcsolót. Húzz egyet: mindkét végén hatcsempés rámpa visz le, közöttük a vonal a föld alatt fut, összesen legalább tizenhárom csempén. Ha a húzás egy ugyanilyen vonal végén indul vagy ér véget, a szakasz hozzácsatlakozik.',
+      belowPass:
+        'A föld alatt elmegy épületek, üzemek, állomások, sínek, utak, folyók, tavak, a tenger és a hegyek alatt. Alul egyetlen szint van: ott két vonal nem keresztezheti egymást, a Fúró és a föld alatti vonal pedig nem megy egymás csempéibe. A rámpának szabad, sík, száraz talaj kell, és semmi más nem kerülhet rá. A maglev pálya alul egyszer fordulhat, a cső egyenesen fut.',
+      belowKeep:
+        'A föld alatt egy csempe kétszer annyiba kerül, víz alatt háromszor. A Bontás a teljes szakaszt viszi: a rámpájánál fogva, vagy bekapcsolt Alatta mellett bármelyik csempéjénél. Amíg vonat van benne, marad. Állomás és terminál a felszínen áll.',
       tubeLaid:
         'A cső magas pilléreken áll, és egyetlen egyenes húzással rakható le: nincs íve és nincs váltója. Bármin áthúzhatod: vasúton, úton, vezetéken, vízen, maglev pályán és másik csövön is átmegy, a saját rámpáin annyira emelkedve, amennyire kell, és ami alatta jár, sosem vár a kapszulára. Épületen nem megy át, állomáson pedig csak a csőállomáson.',
       tubeTerminal:

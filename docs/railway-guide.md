@@ -173,6 +173,27 @@ Wires are judged as they hang: a pole or pylon is refused where its wires would 
 a raised guideway, and a Power Plant's or a Battery's wires pass over neither. A crossing of an
 older save with no room for its ramps stays on the level, and there the trains take their turn.
 
+## Below the ground
+
+With a tube or guideway straight in hand, **B** switches **Below** on, and one drag builds a whole
+stretch: a ramp of six tiles down at each end and the line under the ground between them. Thirteen
+tiles is the least. A drag that starts or ends on the end of a standing line of the same kind joins
+it.
+
+Below, the line passes under buildings, works, stations, rails, roads, rivers, lakes, the sea and
+mountains. It has no height of its own and always runs level. There is one level below:
+
+- two lines cannot cross there, and two stretches never share a tile;
+- the Drill and a stretch keep out of each other's tiles;
+- a ramp takes free, level, dry ground, and nothing else goes on it: no road, pole, signal or
+  station platform;
+- the guideway may turn once below, with its own curve; the tube runs straight.
+
+A tile costs twice a piece under the ground and three times under water. Demolish takes the whole
+stretch, by one of its ramps, or by any tile of it while Below is on, and gives back the share
+track gives back. A stretch stays while a train is in it, and undo takes a stretch as one step.
+Stations and terminals stand on the surface only.
+
 ## Bridges
 
 From **Track**, build Wooden Bridge or Stone Bridge platforms on water. Then lay ordinary

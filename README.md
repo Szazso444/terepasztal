@@ -122,6 +122,9 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   grid; pods take no wire, carry people and light goods, and passengers board at Stations beside
   the tube. Two such Stations at least 40 tiles apart get long-distance travellers, three times
   their passengers, as far as the people living around them go.
+- **Below:** with a tube or guideway straight in hand, `B` builds under the ground and water. One
+  drag makes a stretch with a ramp at each end, 13 tiles at least; it passes under anything but
+  another line below and the Drill's work (`docs/railway-guide.md`).
 - **Luxury** (Hyper Age): the Luxury Works makes luxury goods of electronics and plastics, which
   the people of a level 6 House ask for.
 - **Track planner**: drag lays straights; clicking the Track tool on one tile and then another

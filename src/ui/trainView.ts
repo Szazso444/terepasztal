@@ -28,6 +28,8 @@ export interface Chip {
 export interface TrainFacts {
   state: TrainState;
   blocked: boolean;
+  /** its head is under the ground (`Train.headBelow`) */
+  headBelow?: boolean;
   route: readonly number[];
   routeIndex: number;
   detour: number | null;
@@ -95,7 +97,14 @@ const CHIP: Record<TrainState, Pick<Chip, 'sev' | 'icon'>> = {
  * A train's status in a word. A train that stands for good (`stuck`, its seconds, null if it does
  * not) says so over what holds it, but not over the state that stopped it.
  */
-export function trainChip(t: Pick<TrainFacts, 'state' | 'blocked'>, stuck: number | null): Chip {
+export function trainChip(
+  t: Pick<TrainFacts, 'state' | 'blocked' | 'headBelow'>,
+  stuck: number | null,
+): Chip {
+  const chip = surfaceChip(t, stuck);
+  return t.headBelow ? { ...chip, text: STR.outliner.below(chip.text) } : chip;
+}
+function surfaceChip(t: Pick<TrainFacts, 'state' | 'blocked'>, stuck: number | null): Chip {
   const held = t.blocked && t.state === 'moving';
   const plain = t.state === 'moving' || t.state === 'waiting' || t.state === 'yielding';
   if (stuck !== null && plain) return { sev: 'critical', icon: 'alert', text: STR.outliner.stuck };
