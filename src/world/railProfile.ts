@@ -186,7 +186,7 @@ export function railProfile(
       const dx = axis === 'x' ? 1 : 0,
         dy = 1 - dx;
       // Start of a line: the tile behind carries no rail along the same axis.
-      if (axesAt(track, x - dx, y - dy).includes(axis) && !cutAt(track, x, y, axis)) continue;
+      if (axesAt(track, x - dx, y - dy).includes(axis) && !cut(track, x, y, axis)) continue;
       const tiles = lineFrom(track, x, y, axis);
       lineProfile(map, track, tiles, axis, bridgeAt, drilled, deckAt, over, beds);
     }
@@ -272,16 +272,19 @@ function lineFrom(track: TrackGraph, x: number, y: number, axis: 'x' | 'y') {
     dy = 1 - dx,
     tiles: [number, number][] = [];
   for (let tx = x, ty = y; axesAt(track, tx, ty).includes(axis); tx += dx, ty += dy) {
-    if (tiles.length && cutAt(track, tx, ty, axis)) break;
+    if (tiles.length && cut(track, tx, ty, axis)) break;
     tiles.push([tx, ty]);
   }
   return tiles;
 }
-/** Is there a mouth between (x, y) and the tile behind it? It ends a line: what stands on the surface
- * past it is not joined to the ramp. */
-function cutAt(track: TrackGraph, x: number, y: number, axis: 'x' | 'y') {
-  const [dx, back, on] = axis === 'x' ? [1, Dir.W, Dir.E] : [0, Dir.N, Dir.S];
-  return track.get(x - dx, y - 1 + dx)?.down === on || track.get(x, y)?.down === back;
+/**
+ * Does a mouth part (x, y) from the tile before it along `axis`? What stands on the surface past a
+ * mouth is not joined to the ramp, and a line's profile ends there.
+ */
+function cut(track: TrackGraph, x: number, y: number, axis: 'x' | 'y') {
+  const [back, on] = axis === 'x' ? [Dir.W, Dir.E] : [Dir.N, Dir.S],
+    dx = axis === 'x' ? 1 : 0;
+  return track.get(x - dx, y - (1 - dx))?.down === on || track.get(x, y)?.down === back;
 }
 function axesAt(track: TrackGraph, x: number, y: number) {
   const p = track.get(x, y);
@@ -307,8 +310,8 @@ export function baseLevel(
   if (!axesAt(track, x, y).includes(axis)) return railGround(map, drilled, x, y);
   let back = 0;
   while (
-    axesAt(track, x - dx * (back + 1), y - dy * (back + 1)).includes(axis) &&
-    !cutAt(track, x - dx * back, y - dy * back, axis)
+    !cut(track, x - dx * back, y - dy * back, axis) &&
+    axesAt(track, x - dx * (back + 1), y - dy * (back + 1)).includes(axis)
   )
     back++;
   const tiles = lineFrom(track, x - dx * back, y - dy * back, axis);

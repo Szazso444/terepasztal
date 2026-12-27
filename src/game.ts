@@ -9,6 +9,7 @@ import { Input } from './engine/input';
 import { GameLoop, type LoopPhase } from './engine/loop';
 import { AutosavePause } from './engine/autosavePause';
 import { bridgeTilesTouched } from './engine/bridgeRefresh';
+import { BORE_MIN, isBelow, surfaceY } from './world/below';
 import { applyTileRepairs, repairBuiltRoads, repairBuiltTiles } from './engine/loadRepair';
 import {
   BrokenNumberWarning,
@@ -96,12 +97,11 @@ import { siteWaitsLine } from './ui/upgradeView';
 import { tileTip, type TileSnapshot } from './ui/tileTooltip';
 import { STR, language, setLanguage, retranslate, type Language } from './strings';
 import { content, sourceContent, landmarkDef } from './data/content';
-import type { Bore } from './world/below';
-import { isBelow, portClass, surfaceY, TrackGraph, liftLegacyTrack } from './world/track';
-import { Builder } from './sim/build';
+import { portClass, TrackGraph, liftLegacyTrack } from './world/track';
+import { Builder, boreRampTuples } from './sim/build';
 import { stateOf, wearsAtAll } from './sim/wear';
 import { Economy } from './sim/economy';
-import { BuildController } from './ui/buildController';
+import { BAD_TINT, BuildController, OK_TINT } from './ui/buildController';
 import { buildIconSvg } from './ui/buildIcons';
 import { Toasts } from './ui/toast';
 import { Inventory } from './gacha/inventory';
@@ -2209,6 +2209,7 @@ export class Game implements UiHost {
         research: this.research.toJSON(),
         people: this.people.toJSON(),
         roads: this.builder.roads.toJSON(),
+        bores: this.builder.boresToJSON(),
         landmarks: this.landmarks.toJSON(),
         underground: this.builder.underground.toJSON(),
         groundLevel: groundLevelToJSON(this.map.groundLevel, this.map.w),
@@ -2274,7 +2275,11 @@ export class Game implements UiHost {
    * repair is `repairBuiltTiles`; it changes the map in memory and never a stored chunk's text.
    */
   private fixBuiltTiles(j: SaveGame) {
-    const repairs = repairBuiltTiles(this.map, j);
+    // the ramps of the stretches below are track too, and need ground that takes it
+    const repairs = repairBuiltTiles(this.map, {
+      ...j,
+      track: [...j.track, ...boreRampTuples(j.bores)],
+    });
     applyTileRepairs(this.map, repairs);
     for (const r of repairs) this.world.retile(r.x, r.y);
   }
@@ -2326,6 +2331,7 @@ export class Game implements UiHost {
     );
     for (const b of works) this.builder.buildings.set(b.y * this.map.w + b.x, b);
     for (const t of this.track.refreshSwitchForms()) this.onTrackChanged(t.x, t.y);
+    this.builder.loadBores(j.bores);
     this.builder.wear.fromJSON(j.wear);
     if (j.wires) {
       for (const [x, y, kind] of j.wires) {
@@ -3598,7 +3604,7 @@ export class Game implements UiHost {
     let far = 0;
     for (const k of net) {
       const x = k % this.map.w;
-      const y = Math.floor(k / this.map.w);
+      const y = surfaceY(Math.floor(k / this.map.w));
       const d = Math.min(...gates.map((g) => Math.abs(g.x - x) + Math.abs(g.y - y)));
       if (d > far) {
         far = d;
@@ -4209,12 +4215,14 @@ export class Game implements UiHost {
       this.input.endFrame();
     }
   }
-  /** Every line below the ground shows: while lines are built there. */
-  boresOpen = false;
-  /** The one that shows because it is picked, by one of its mouths or, with them open, any tile. */
-  pickedBore: Bore | null = null;
-  /** The lines below that show through the ground: the open or picked one, and a picked train's. */
+  /**
+   * The lines below that show through the ground: all of them while "Below" is on, else the one
+   * picked or about to be taken up and that of the picked train. The stretch a drag plans shows too.
+   */
   private showBores() {
+    const { below, borePreview: plan, boreTargeted, selectedBore } = this.build,
+      { bores } = this.world;
+    bores.ghost(plan && plan.path.length >= BORE_MIN ? plan : null, plan?.ok ? OK_TINT : BAD_TINT);
     if (!this.builder.bores.length) return;
     const t = this.fieldSelected,
       round = (v: number) => Math.floor(v + 0.5),
@@ -4223,7 +4231,10 @@ export class Game implements UiHost {
           t!.belowAt(i) ? [this.builder.boreAt(round(p.x), round(p.y))] : [],
         ),
       );
-    this.world.revealBores((b) => this.boresOpen || b === this.pickedBore || ridden.has(b));
+    this.world.revealBores(
+      (b) => below || b === selectedBore || b === boreTargeted || ridden.has(b),
+    );
+    bores.mark(boreTargeted, BAD_TINT);
   }
   private drawFrame(alpha: number, dt: number) {
     this.camera.viewW = this.app.screen.width;
@@ -4718,7 +4729,8 @@ export class Game implements UiHost {
     return { percent, state: stateOf(p), bedding };
   }
   private tileSnap(x: number, y: number): TileSnapshot {
-    const dec = this.builder.decorAt(x, y);
+    const dec = this.builder.decorAt(x, y),
+      bore = this.builder.boreAt(x, y);
     return {
       map: this.map,
       x,
@@ -4727,6 +4739,10 @@ export class Game implements UiHost {
       underSea: tileUnderSea(x, y, this.map.w, this.map.h),
       track: this.trackName(x, y),
       wear: this.wearAt(x, y),
+      below: bore && {
+        line: STR.toolbar.trackClass[bore.cls],
+        ramp: !!this.track.get(x, y)?.bore,
+      },
       decor: dec
         ? {
             name: decorDefOf(dec.id).name,

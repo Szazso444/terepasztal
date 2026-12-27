@@ -191,9 +191,9 @@ export interface SaveParts {
   research: ResearchJSON;
   /**
    * v39: the stretches below, whole (`Builder.boresToJSON`); `track` holds none of their pieces.
-   * Optional until the game writes it. The step from v38 leaves it empty.
+   * The step from v38 leaves it empty.
    */
-  bores?: Bore[];
+  bores: Bore[];
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =

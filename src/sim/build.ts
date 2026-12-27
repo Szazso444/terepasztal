@@ -1439,7 +1439,7 @@ export class Builder {
     );
   }
   /** Why a road on (x, y) would not fit under the guideway or the tube that runs there, or null. */
-  private roadUnderRefusal(x: number, y: number, roads: Roads): string | null {
+  private underRefusal(x: number, y: number, roads: Roads): string | null {
     const cls = this.track.get(x, y)?.cls;
     if (cls !== 'maglev' && cls !== 'hyperloop') return null;
     const road = (rx: number, ry: number) => (rx === x && ry === y) || roads.has(rx, ry),
@@ -3385,7 +3385,7 @@ export class Builder {
       (dec && !decorDef(dec.id).onTrack)
     )
       return STR.build.roadOnBuilding;
-    return roads.trackRefusal(x, y) ?? this.roadUnderRefusal(x, y, roads);
+    return roads.trackRefusal(x, y) ?? this.underRefusal(x, y, roads);
   }
   /**
    * Lay a road on (x, y) and pay for it; false, with nothing paid, when `checkRoad` refuses. A
@@ -3677,7 +3677,13 @@ export class Builder {
    */
   checkBore(path: readonly BorePiece[], cls: TrackClass): BoreCheck {
     const wet = path.map(() => false);
-    const no = (reason: string): BoreCheck => ({ ok: false, cost: {}, reason, wet });
+    const no = (reason: string, at?: { x: number; y: number }): BoreCheck => ({
+      ok: false,
+      cost: {},
+      reason,
+      wet,
+      at,
+    });
     if (cls !== 'hyperloop' && cls !== 'maglev') return no(STR.build.boreLine);
     const shut = this.shut(trackKey({ cls }));
     if (shut) return no(shut);
@@ -3692,8 +3698,8 @@ export class Builder {
       const ramp = onRampOf(i, n),
         kind = path[i][3];
       for (const t of columns[i]) {
-        const why = ramp ? this.rampRefusal(t.x, t.y) : this.underRefusal(t.x, t.y);
-        if (why) return no(why);
+        const why = ramp ? this.rampRefusal(t.x, t.y) : this.belowRefusal(t.x, t.y);
+        if (why) return no(why, { x: t.x, y: t.y });
         if (this.wetAt(t.x, t.y)) wet[i] = true;
       }
       const mul =
@@ -3775,7 +3781,7 @@ export class Builder {
     return null;
   }
   /** Why the line below may not run under (x, y), or null. */
-  private underRefusal(x: number, y: number): string | null {
+  private belowRefusal(x: number, y: number): string | null {
     // the sea may lie over it, unlike anything built on the surface
     if (!this.free && !this.regions.isTileUnlocked(x, y)) return STR.build.locked;
     const drilled = this.drilled(x, y);
@@ -3810,14 +3816,18 @@ export class Builder {
       .filter((_, i) => onRampOf(i, n))
       .flat();
     if (this.onRamp(ramps, probe)) return STR.build.onRamp;
-    const standing = this.overpasses();
-    if (!standing.decks.size) return null;
     const after = new TrackGraph(this.map.w, this.map.h);
     for (const [k, p] of this.track.pieces) after.pieces.set(k, p);
     after.layBore(bore);
     const plan = planOverpasses(this.map, after, this.overpassGround(after));
-    for (const k of standing.decks.keys()) if (!plan.decks.has(k)) return STR.build.intoRamp;
-    return null;
+    for (const k of this.overpasses().decks.keys())
+      if (!plan.decks.has(k)) return STR.build.intoRamp;
+    // the tube's ramp comes up to the tube's own height: wires have to clear it
+    return this.wiresRefusal(
+      after,
+      plan,
+      powerLinksOf(this.decor.values(), this.buildings.values()),
+    );
   }
   /** Build a stretch below and pay for it; false, with nothing done, when `checkBore` refuses. */
   placeBore(path: readonly BorePiece[], cls: TrackClass): boolean {
@@ -3850,17 +3860,31 @@ export class Builder {
     this.log?.bore(bore, false);
     this.dropBore(bore);
     if (!this.free) {
-      let paid: Cost = {};
-      bore.path.forEach(([, , , kind], i) => {
-        const factor = bore.wet[i] ? BORE_PRICE.water : BORE_PRICE.ground;
-        paid = addCost(paid, pieceCost(kind, bore.cls), factor);
-      });
       const [px, py] = bore.path[0];
-      const rate = this.trackRefundRate(makePiece('straight', 0, bore.cls));
-      this.intakeAt(px, py)?.refund(scaleCost(paid, 1), rate, true);
+      this.intakeAt(px, py)?.refund(this.borePaid(bore), this.boreRefundRate(bore), true);
     }
     sfx('build.remove');
     return true;
+  }
+  /** The list price of a stretch as it was built: twice a piece's, three times under water. */
+  private borePaid(bore: Bore): Cost {
+    let paid: Cost = {};
+    bore.path.forEach(([, , , kind], i) => {
+      const factor = bore.wet[i] ? BORE_PRICE.water : BORE_PRICE.ground;
+      paid = addCost(paid, pieceCost(kind, bore.cls), factor);
+    });
+    return scaleCost(paid, 1);
+  }
+  private boreRefundRate(bore: Bore) {
+    return this.trackRefundRate(makePiece('straight', 0, bore.cls));
+  }
+  /** What taking up the whole stretch gives back, as the store takes it. */
+  boreRefund(bore: Bore): Cost {
+    if (this.free) return {};
+    const rate = this.boreRefundRate(bore);
+    return Object.fromEntries(
+      Object.entries(this.borePaid(bore)).map(([k, v]) => [k, Math.floor(v * rate)]),
+    );
   }
   boresToJSON(): Bore[] {
     return this.bores.map(copyBore);
@@ -3941,6 +3965,8 @@ export const BORE_PRICE = { ground: 2, water: 3 };
 export interface BoreCheck extends PlacementCheck {
   /** per piece of the path, whether it goes under water */
   wet: boolean[];
+  /** the tile that refused, where one did */
+  at?: { x: number; y: number };
 }
 
 /** A cost asks for something: any good above zero. */

@@ -148,5 +148,4 @@ never wait for each other. A stretch is one thing, six straight ramp tiles, a mo
 below, a mouth and six ramp tiles, built, taken up, undone and saved whole (`Builder.checkBore`,
 `placeBore`, `removeBore`). `TrackGraph.next` is the neighbour through a mouth; every walk of the
 track uses it. A train's trail and poses lie at their real place; `Train.belowAt` and
-`Train.headBelow` say which of it is below. No stretch is taken up while a train is in it. The
-game has no tool that builds one.
+`Train.headBelow` say which of it is below. No stretch is taken up while a train is in it.

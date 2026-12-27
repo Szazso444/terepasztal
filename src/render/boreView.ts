@@ -286,6 +286,20 @@ export class BoreView {
         }
     }
   }
+  private marked: Bore | null = null;
+  /** Show the stretch `bore` in `tint`: it would be taken up. */
+  mark(bore: Bore | null, tint: number) {
+    if (bore === this.marked) return;
+    this.marked = bore;
+    for (const s of this.standing) {
+      const own = s.bore === bore ? tint : 0xffffff;
+      if (s.revealed) s.revealed.root.tint = own;
+      s.ramps.forEach((r, i) => {
+        const m = s.path.mouths[i];
+        r.tint = s.bore === bore ? tint : this.host.tint(Math.round(m.x), Math.round(m.y));
+      });
+    }
+  }
   /** Snow lies on the kerbs of the ramps, or none. */
   setSnow(snow: boolean) {
     if (snow === this.snow) return;

@@ -133,6 +133,7 @@ function fullParts(): SaveParts {
     supply: 'simple',
     mode: 'normal',
     people: { rng: 31337 },
+    bores: [],
     roads: [
       [4, 7],
       [4, 8],

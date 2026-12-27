@@ -1707,12 +1707,12 @@ export class Train {
     return y;
   }
   /** `tileKey` of the tile under a pose, on the level the train is on there. */
-  private poseKey(p: Vec2 & { heading: number }, w: number) {
+  private poseKey(p: CarPose, w: number) {
     const x = Math.floor(p.x + 0.5);
     return this.tileKey(x, this.rowOf(x, Math.floor(p.y + 0.5)), w, headsX(p.heading));
   }
   /** `tileKey` under the point `p`, `arc` along the trail: its level is the trail's there. */
-  private keyAt(p: Vec2 & { heading: number }, arc: number, w: number) {
+  private keyAt(p: CarPose, arc: number, w: number) {
     const x = Math.floor(p.x + 0.5),
       y = Math.floor(p.y + 0.5),
       i = Math.min(reach(this.trailCum, arc), this.trail.length - 1),

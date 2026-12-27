@@ -798,6 +798,9 @@ export class BuildBar {
   drillFloor = 0;
   /** the Drill digs a ramp (`BuildController.rampMode`) */
   rampMode = false;
+  /** "Below" is on (`BuildController.below`), and may be switched with the tool in hand */
+  below = false;
+  offersBelow = false;
   /** the build controller's line (`setStatus`) */
   status = '';
   editor = false;

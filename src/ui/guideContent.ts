@@ -438,6 +438,9 @@ function trackPage(): GuidePage {
             ),
           ]
         : []),
+      ...(lines.includes('maglev') || lines.includes('hyperloop')
+        ? [head(S.belowHead), list(said(S.belowDrag), said(S.belowPass), said(S.belowKeep))]
+        : []),
       ...(lines.includes('hyperloop')
         ? [
             head(lineName('hyperloop')),
