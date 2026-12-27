@@ -99,7 +99,7 @@ export type DeskDeps = Omit<LoopDeps, 'fleet' | 'builder'> &
   SupplyDeps & {
     fleet: SendingFleet & Pick<Fleet, 'consistLength' | 'reachableTiles' | 'occupied' | 'autoStop'>;
     builder: LoopDeps['builder'] &
-      Pick<Builder, 'track' | 'checkLine' | 'placeLine' | 'buildingAt' | 'decorAt'>;
+      Pick<Builder, 'track' | 'checkLine' | 'placeLine' | 'buildingAt' | 'decorAt' | 'catenary'>;
   };
 
 /** The passing loop a goal's line would take, or why there is none. */

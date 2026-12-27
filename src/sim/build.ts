@@ -253,7 +253,8 @@ export const ROUTE_BRIDGES = ['bridge_wood', 'bridge_stone'];
  */
 export type LinePiece =
   /**
-   * `replaces`: the track on the tiles the piece covers is lifted for it, and refunded.
+   * `replaces`: the track on the tiles the piece covers is lifted for it, and refunded; the wire
+   * or third rail on those tiles stays.
    * `over`: a one-tile piece goes over the one-tile piece there as `placeTrack` lays it: the old
    * one is refunded, its wire and signals stay.
    */
@@ -265,6 +266,8 @@ export type LinePiece =
       rot: number;
       replaces?: boolean;
       over?: boolean;
+      /** electric supply strung on tiles the piece covers, priced and paid with it */
+      wires?: readonly { x: number; y: number; supply: SupplyKind }[];
     }
   | { kind: 'platform'; x: number; y: number; defId: string };
 
@@ -1763,11 +1766,12 @@ export class Builder {
   placeTrackKind(x: number, y: number, kind: TrackKind, rot: number) {
     return this.placeTrack(x, y, { kind, cls: 'branch', cls2: 'branch' }, rot);
   }
-  removeTrack(x: number, y: number): boolean {
+  /** `keepWire`: tiles whose electric supply stays, as rail goes straight back on them. */
+  removeTrack(x: number, y: number, keepWire: readonly { x: number; y: number }[] = []): boolean {
     const p = this.track.get(x, y);
     if (!p) return false;
     const tiles = this.track.unitTiles(x, y);
-    this.clearRailside(tiles);
+    this.clearRailside(tiles, keepWire);
     const anchor = this.track.anchorOf(x, y);
     this.log?.track(anchor.x, anchor.y, null);
     this.track.removeAt(x, y);
@@ -1777,12 +1781,18 @@ export class Builder {
     return true;
   }
   /** Take what stands only where there is rail off `tiles`, whose rail goes: signals, poles, wires. */
-  private clearRailside(tiles: readonly { x: number; y: number }[]) {
+  private clearRailside(
+    tiles: readonly { x: number; y: number }[],
+    keepWire: readonly { x: number; y: number }[] = [],
+  ) {
     for (const t of tiles) {
       const dec = this.decorAt(t.x, t.y);
       if (dec && decorDef(dec.id).onTrack && !decorDef(dec.id).anyTile) this.removeDecor(t.x, t.y);
     }
-    for (const t of tiles) if (this.catenary?.supplyAt(t.x, t.y)) this.removeSupply(t.x, t.y);
+    for (const t of tiles) {
+      if (keepWire.some((k) => k.x === t.x && k.y === t.y)) continue;
+      if (this.catenary?.supplyAt(t.x, t.y)) this.removeSupply(t.x, t.y);
+    }
   }
   /** Re-evaluate platform access of the stations around a changed track tile. */
   private checkOrphans(x: number, y: number) {
@@ -1983,8 +1993,10 @@ export class Builder {
       // a bridge rebuilt gives back what its removal would
       const deck = p.kind === 'platform' ? this.platformAt(p.x, p.y) : undefined;
       if (deck) this.refund(buildingDef(deck.id).cost, deck.x, deck.y);
-      if (p.kind === 'track' && p.replaces)
-        for (const t of this.under(p)) if (this.track.has(t.x, t.y)) this.removeTrack(t.x, t.y);
+      if (p.kind === 'track' && p.replaces) {
+        const under = this.under(p);
+        for (const t of under) if (this.track.has(t.x, t.y)) this.removeTrack(t.x, t.y, under);
+      }
       const old = p.kind === 'track' && p.over ? this.track.get(p.x, p.y) : undefined;
       if (old) this.refund(pieceCost(old.kind, old.cls, old.cls2), p.x, p.y);
       this.lay(p);
@@ -2013,7 +2025,13 @@ export class Builder {
       if (this.standing(p.x, p.y, p.item, p.rot)) return { ok: true, cost: {}, skip: true };
       // on a probe only: what the piece replaces is off before it is judged
       if (p.replaces) for (const t of this.under(p)) this.track.removeAt(t.x, t.y);
-      return this.trackRules(p.x, p.y, p.item, p.rot, !!p.over);
+      const step = this.trackRules(p.x, p.y, p.item, p.rot, !!p.over);
+      if (!step.ok || !p.wires?.length) return step;
+      const cost: Cost = { ...step.cost };
+      for (const w of p.wires)
+        for (const [k, v] of Object.entries(this.priced(SUPPLY_DEFS[w.supply].cost, 1)))
+          cost[k] = (cost[k] ?? 0) + v;
+      return { ...step, cost };
     }
     if (!buildingDef(p.defId).bridge) throw new Error(`not a bridge platform: ${p.defId}`);
     const old = this.platformAt(p.x, p.y);
@@ -2027,7 +2045,11 @@ export class Builder {
     );
   }
   private lay(p: LinePiece) {
-    if (p.kind === 'track') return void this.layTrack(p.x, p.y, p.item, p.rot);
+    if (p.kind === 'track') {
+      this.layTrack(p.x, p.y, p.item, p.rot);
+      for (const w of p.wires ?? []) this.setSupplyLogged(w.x, w.y, w.supply);
+      return;
+    }
     const old = this.platformAt(p.x, p.y);
     if (old) this.relayPlatform(old, p.defId);
     else this.layBuilding(p.x, p.y, p.defId, 0);
@@ -3028,11 +3050,13 @@ export class Builder {
     if (!c.ok || !this.pay(c, x, y)) return false;
     const old = this.catenary.supplyAt(x, y);
     if (old) this.refund(SUPPLY_DEFS[old].cost, x, y);
-    this.log?.supply(x, y, kind);
-    this.catenary.set(x, y, kind);
-    this.onSupplyChanged?.(x, y);
+    this.setSupplyLogged(x, y, kind);
     sfx('build.place');
     return true;
+  }
+  private setSupplyLogged(x: number, y: number, kind: SupplyKind) {
+    this.log?.supply(x, y, kind);
+    this.setSupply(x, y, kind);
   }
   removeSupply(x: number, y: number): boolean {
     const old = this.catenary?.supplyAt(x, y);

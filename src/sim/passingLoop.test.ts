@@ -8,6 +8,8 @@ import { SimStep } from './step';
 import { SIM_STEP } from './time';
 import { TrainLoop } from './trainLoop';
 import { Commands, type CommandDeps } from './commands';
+import { SUPPLY_DEFS, type SupplyKind } from './catenary';
+import { Dir } from '../engine/iso';
 import type { Train } from './trains';
 import type { Station } from './stations';
 
@@ -144,6 +146,93 @@ describe('a passing loop', () => {
       track,
     );
     expect(w.stores.global.get('iron')).toBeCloseTo(iron);
+  });
+
+  describe.each(['narrow', 'branch'] as const)('on a wired %s line', (cls) => {
+    /** `line`, a train on it and every line tile past the gate supplied with `kind`. */
+    function wired(kind: SupplyKind) {
+      const f = line(cls, 26);
+      send(f.w, f.depot, f.goal);
+      run(f.w, 0.3);
+      const tiles: [number, number][] = [];
+      for (let x = f.gate.x + 1; x <= f.gate.x + 29; x++) tiles.push([x, f.gate.y]);
+      f.w.builder.free = true;
+      for (const [x, y] of tiles) expect(f.w.builder.placeSupply(x, y, kind)).toBe(true);
+      f.w.builder.free = false;
+      return { ...f, tiles };
+    }
+    const supplies = (w: SimWorld) =>
+      [...w.track.pieces.keys()]
+        .map((k) => {
+          const t = { x: k % w.track.w, y: Math.floor(k / w.track.w) };
+          return { ...t, supply: w.catenary.supplyAt(t.x, t.y) };
+        })
+        .filter((t) => t.supply)
+        .sort((a, b) => a.y - b.y || a.x - b.x);
+
+    it.each(['catenary', 'third_rail'] as const)(
+      'keeps the %s of the line, wires the siding and charges for it',
+      (kind) => {
+        const { w, gate, loop, goal, tiles } = wired(kind);
+        const laid = new Set(w.track.pieces.keys());
+        const offer = loop.passingLoop(goal);
+        if ('reason' in offer) throw new Error(offer.reason);
+        const before = w.stores.global.get('iron');
+        expect(loop.layLoop(goal)).toMatchObject({ affordable: true });
+        for (const [x, y] of tiles) expect(w.catenary.supplyAt(x, y)).toBe(kind);
+        const added = [...w.track.pieces.keys()].filter((k) => !laid.has(k));
+        expect(added.length).toBeGreaterThan(0);
+        // the new rail, all of it beside the line, carries the line's kind
+        for (const k of added) {
+          expect(Math.floor(k / w.track.w)).not.toBe(gate.y);
+          expect(w.catenary.supplyAt(k % w.track.w, Math.floor(k / w.track.w))).toBe(kind);
+        }
+        expect(before - w.stores.global.get('iron')).toBeCloseTo(offer.cost.iron!);
+        const price = added.length * SUPPLY_DEFS[kind].cost.iron! * rules.buildCostMul;
+        expect(offer.cost.iron!).toBeGreaterThan(price);
+      },
+    );
+
+    it('lays nothing when the track is affordable and the wire is not', () => {
+      const { w, loop, goal } = wired('catenary');
+      const offer = loop.passingLoop(goal);
+      if ('reason' in offer) throw new Error(offer.reason);
+      w.stores.global.take('iron', w.stores.global.get('iron') - offer.cost.iron! + 1);
+      const pieces = w.track.pieces.size;
+      const wires = supplies(w);
+      expect(loop.layLoop(goal)).toMatchObject({ affordable: false });
+      expect(w.track.pieces.size).toBe(pieces);
+      expect(supplies(w)).toEqual(wires);
+    });
+
+    it('is undone with the wire as it was', () => {
+      const { w, loop, goal } = wired('catenary');
+      const commands = new Commands(w as unknown as CommandDeps);
+      const wires = supplies(w);
+      const iron = w.stores.global.get('iron');
+      commands.act(() => loop.layLoop(goal));
+      expect(commands.history.undo().ok).toBe(true);
+      expect(supplies(w)).toEqual(wires);
+      expect(w.stores.global.get('iron')).toBeCloseTo(iron);
+      expect(commands.history.redo().ok).toBe(true);
+      expect(supplies(w).length).toBeGreaterThan(wires.length);
+    });
+
+    it('leaves an unwired line unwired, and a signal where it stands', () => {
+      const { w, depot, gate, loop, goal } = line(cls, 26);
+      send(w, depot, goal);
+      run(w, 0.3);
+      const at = loop.passingLoop(goal);
+      if ('reason' in at) throw new Error(at.reason);
+      // a signal where the loop would start: the loop goes where there is none
+      w.builder.free = true;
+      expect(w.builder.placeDecor(at.at.x, gate.y, 'signal', Dir.E)).toBeTruthy();
+      w.builder.free = false;
+      expect(loop.layLoop(goal)).toMatchObject({ affordable: true });
+      expect(w.builder.decorAt(at.at.x, gate.y)).toMatchObject({ id: 'signal', rot: Dir.E });
+      expect(w.track.get(at.at.x, gate.y)!.kind).toBe('straight');
+      expect(supplies(w)).toEqual([]);
+    });
   });
 
   it('says why where none fits', () => {
