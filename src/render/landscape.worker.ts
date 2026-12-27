@@ -104,9 +104,13 @@ const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
 /** How much lighter a tread of stony ground is than its turf, its lip more, and how much
  * darker a face. */
-const TREAD = 0.05,
+const TREAD = 0.08,
   LIP = 0.2,
-  FACE = 0.36;
+  FACE = 0.42;
+/** What shows in a face where the turf has slipped, and what a face makes of snow. */
+const FACE_SOIL = [146, 116, 78],
+  FACE_STONE = [186, 177, 156],
+  FACE_SNOW = [0.3, 0.2, 0.08];
 /** What short grass by a summit is against the turf below it: straw. */
 const PALE_GRASS = [0.3, 0.17, 0.42];
 /** The level from which no turf grows on the banks of stony ground. */
@@ -555,7 +559,9 @@ self.onmessage = async (event: MessageEvent) => {
           unshaded = 0,
           banked = 1,
           // how much of its light stony ground has from the order of its steps
-          ordered = 0;
+          ordered = 0,
+          // and how much of a step's face it is
+          stepSeen = 0;
         if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
@@ -565,17 +571,23 @@ self.onmessage = async (event: MessageEvent) => {
           unshaded = lumaOf(color);
           if (veg > 0) for (let c = 0; c < 3; c++) turf[c] = color[c];
           // Stony ground goes up in many steps close together: there a step that is seen is one dark
-          // face from end to end, whichever way its zigzag turns, and the treads lie calm and light.
-          ordered = stony * (relief.style.crags ? 1 : 0) * Math.max(0, bank.near);
-          if (stony > 0 && relief.style.crags) {
+          // face under a light lip from end to end, whichever way its zigzag turns, and the treads lie
+          // calm and light. Here and there soil or stone shows in the face.
+          const seen = stony > 0 && relief.style.crags ? unit((bank.near + 0.04) / 0.3) : 0;
+          ordered = stony * seen;
+          if (seen > 0) {
             stepLight(tx, ty, z, wx, wy, land.breaks());
-            const seen = Math.max(0, bank.near),
+            stepSeen = onStep.face * ordered;
+            if (onStep.bare > 0)
+              for (let c = 0; c < 3; c++)
+                color[c] +=
+                  ((onStep.stone ? FACE_STONE : FACE_SOIL)[c] - color[c]) * onStep.bare * ordered;
+          }
+          if (stony > 0 && relief.style.crags) {
+            const face = seen > 0 ? onStep.face * seen : 0,
+              lip = seen > 0 ? onStep.lip * seen : 0,
               k =
-                1 +
-                stony *
-                  (TREAD * (1 - onStep.face * seen) +
-                    LIP * onStep.lip * seen -
-                    FACE * onStep.face * seen * (1 - 0.18 * bank.face));
+                1 + stony * (TREAD * (1 - face) + LIP * lip - FACE * face * (1 - 0.18 * bank.face));
             for (let c = 0; c < 3; c++) color[c] *= k;
           }
           lightBank(
@@ -706,8 +718,14 @@ self.onmessage = async (event: MessageEvent) => {
           if (form < 0) for (let c = 0; c < 3; c++) color[c] *= 1 + SNOW_SHADE[c] * form * snowed;
         }
         // (what is left in summer lies level, clean and white)
-        if (turned && snowed > 0)
-          lightSnow(color, bank, snowed * (1 - (steep ?? 0)) * (winter > 0 ? 1 : 0.3));
+        if (turned && snowed > 0) {
+          lightSnow(
+            color,
+            bank,
+            snowed * (1 - (steep ?? 0)) * (winter > 0 ? 1 : 0.3) * (1 - ordered),
+          );
+          for (let c = 0; c < 3; c++) color[c] *= 1 - FACE_SNOW[c] * stepSeen * snowed;
+        }
         if (edge > 0 && sand < 0.5)
           for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
         // A fall's cascade and an ice front go over the lit ground: they are water and ice, the
@@ -1081,15 +1099,16 @@ function withinStep(x: number, y: number, z: number) {
   }
   return low < 0 || high > 98 || high <= low ? 0 : (level - low) / (high - low);
 }
-/** How dark the face of a step is at the point last asked for, and how much of its lip it is. */
-const onStep = { face: 0, lip: 0 };
+/** How dark the face of a step is at the point last asked for, how much of its
+ * lip it is, and what bare soil or stone shows in it. */
+const onStep = { face: 0, lip: 0, bare: 0, stone: false };
 /**
  * Sets `onStep` for map point (x, y), `z` high, at (wx, wy) in the world. The lower part of a face is
  * dark; the upper belongs to the tread above, so that a tread keeps its width. How high the dark goes
  * and how deep it is changes along the step, and its edge frays with the grass.
  */
 function stepLight(x: number, y: number, z: number, wx: number, wy: number, fray: number) {
-  // over some four tiles it goes from a full face to a faint one, never to none
+  // over some four tiles its height and depth change a little: it is never gone
   const broad = unit((surfaceNoise(wx * 0.27 + 17, wy * 0.27, 623) - 0.3) / 0.36),
     along = 0.75 * broad + 0.25 * surfaceNoise(wx * 0.9 + 3, wy * 0.9, 625),
     // the turf hangs over it in blades: a crisp edge, by the picture's own upright
@@ -1098,17 +1117,30 @@ function stepLight(x: number, y: number, z: number, wx: number, wy: number, fray
       surfaceNoise(X * 0.62, z * 0.09, 627) -
       0.5 +
       0.6 * (surfaceNoise(X * 1.5, z * 0.2, 629) - 0.5),
-    till = 0.3 + 0.44 * along + 0.12 * fray + 0.5 * blade,
-    deep = 0.52 + 0.72 * along;
-  onStep.face = onStep.lip = 0;
+    till = 0.46 + 0.22 * along + 0.08 * fray + 0.42 * blade,
+    deep = 0.76 + 0.36 * along;
+  let up = 0,
+    all = 0;
+  onStep.face = onStep.lip = onStep.bare = 0;
   // read from the groups of tiles about, as each knows other levels: so nothing jumps between two
   for (let q = 0; q < 4; q++) {
-    const up = withinStep(x + (q & 1 ? 0.24 : -0.24), y + (q & 2 ? 0.24 : -0.24), z);
-    if (up <= 0) continue;
-    onStep.face += 0.25 * deep * unit(up / 0.12) * (1 - unit((up - till) / 0.06));
-    onStep.lip += 0.25 * unit((up - till - 0.03) / 0.05) * (1 - unit((up - till - 0.3) / 0.2));
+    const own = withinStep(x + (q & 1 ? 0.24 : -0.24), y + (q & 2 ? 0.24 : -0.24), z);
+    if (own <= 0) continue;
+    up += own;
+    all++;
+    onStep.face += 0.25 * deep * unit(own / 0.1) * (1 - unit((own - till) / 0.06));
+    onStep.lip += 0.25 * unit((own - till - 0.02) / 0.05);
   }
-  onStep.face = Math.min(1, onStep.face);
+  onStep.face = Math.min(1, onStep.face * 1.25);
+  onStep.lip = Math.min(1, onStep.lip * 1.3);
+  if (!all) return;
+  // soil in short stretches under the lip, and single stones set in the face
+  up /= all;
+  const slip = unit((surfaceNoise(X / 46, (wx + wy) * 0.8, 631) - 0.66) / 0.05),
+    within = unit((up - 0.14) / 0.1) * (1 - unit((up - till + 0.1) / 0.08)),
+    grain = surfaceNoise(X * 0.34, z * 0.42 + (wx + wy) * 5, 633);
+  onStep.stone = grain > 0.68;
+  onStep.bare = within * (onStep.stone ? unit((grain - 0.68) / 0.03) * 0.95 : slip * 0.8);
 }
 /** The most of a slope's shade that open ground takes, and a forest's floor. */
 const OPEN_SHADE = 0.62,
