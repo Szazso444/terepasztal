@@ -589,7 +589,9 @@ self.onmessage = async (event: MessageEvent) => {
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
-          if (nearEdge(tileIndex)) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
+          // no grass stands in the snow's edge: it runs on, and is little broken
+          if (nearEdge(tileIndex))
+            bankAt(map, relief, heightAt, tx, ty, land.breaks() * (1 - 0.7 * snowy), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           unshaded = lumaOf(color);
           if (veg > 0) {
