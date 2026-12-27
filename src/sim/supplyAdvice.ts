@@ -403,11 +403,16 @@ const MONEY_KEPT = 500;
 /** What is sold last: what is built with and what trains and crews live on. */
 const KEPT = ['food', 'water', 'coal', 'iron', 'wood', 'stone'];
 
-/** A sale that pays for `short` of `good`: the spare good worth the most. */
+/**
+ * A sale that pays for `short` of `good`: the spare good worth the most. Null when the desk
+ * already takes the purchase, which never takes the last of the money.
+ */
 function sale(good: string, short: number, deps: SupplyDeps, kept: string[]): Fix | null {
   const store = deps.stores.selected;
   if (!store || !traded(good)) return null;
   const { buy } = deps.trade.spotQuote(good);
+  // with no room for any of it there is nothing to buy, and the sale stands
+  if (Math.ceil(short) * buy < deps.economy.money && buyable(good, short, deps)) return null;
   let best: { good: string; units: number; money: number; worth: number } | null = null;
   for (const [id, n] of store.held()) {
     if (id === good || kept.includes(id) || !traded(id) || n < 1) continue;
