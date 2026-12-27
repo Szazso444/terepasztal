@@ -204,7 +204,7 @@ import { Crafting } from './gacha/crafting';
 import { StoreRegistry, RESOURCE_IDS } from './sim/stores';
 import { cityTiles } from './sim/city';
 import { hallSquare } from './sim/townPlots';
-import { bridgeSpan } from './sim/bridges';
+import { bridgeSpan, onDeck } from './sim/bridges';
 import {
   buildingDef,
   buildingFootprint,
@@ -2567,7 +2567,7 @@ export class Game implements UiHost {
                 : -this.world.railAt(b.x, b.y).dz,
           dy = -deck - this.world.elevationOf(b.x, b.y),
           open = water && !raised,
-          piece = this.track.get(b.x, b.y),
+          piece = onDeck(this.builder, b.x, b.y),
           straight = !piece || climbAxes(piece.links).length > 0,
           // a bridge is as wide as its track: narrow gauge alone pulls it in, a crossing of two
           // lines stays wide
