@@ -769,7 +769,9 @@ const EN = {
     /** anything that would take the room of a line that passes over another */
     intoRamp: 'A line passes over another here: keep this stretch as it is',
     crossTunnel: 'No line passes over another in a tunnel or a cutting',
-    guidewayOnBridge: 'The guideway needs no bridge: it stands in the water on its own piers',
+    rampIntoCutting: 'The ramps would run into a tunnel cutting: cross farther from it',
+    poleInWay:
+      'A power pole with wires on it stands where the line passes overhead: remove it first',
     poleUnder: 'No pole fits here: a line passes overhead',
     wiresTooLow: 'The wires would not clear what passes overhead here',
     crossStation: 'No line passes over another in a station or on its platform tiles',
@@ -1113,7 +1115,7 @@ const EN = {
       track: '✓ grass · forest · sand · hill\n✗ rock\nwater → bridge',
       tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads, wires and tubes\n✗ rock, buildings\nB, Below: under the ground and water; 6 flat dry tiles of ramp at each end',
       guideway:
-        '✓ grass · forest · sand · hill · water (straight)\n✓ over track, roads and guideways\n✗ rock\nB, Below: under the ground and water; 6 flat dry tiles of ramp at each end',
+        '✓ grass · forest · sand · hill · water\n✓ over track, roads and guideways\n✗ rock\nB, Below: under the ground and water; 6 flat dry tiles of ramp at each end',
       bridge: 'Only on a water tile, joining track on both banks.',
       bridgePlatform:
         'A Bridge over water, a Viaduct on land or once raised. Drag to lay it with its rail; click a bridge to raise it, right-click to lower it.',
@@ -4175,7 +4177,7 @@ const EN = {
         'The {loco} carries its own reactor: it needs no wire, coal, oil or water. Each one uses {n} {rod} a week from the store of its depot (the stock on Easy and Normal). With none left it stands until some arrive.',
       electricHead: 'Electric running',
       maglev:
-        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. Drag it over a railway, a road or another guideway and it rises over it by itself: no train waits. A railway or a guideway takes a ramp of six straight tiles on each side, a road three (or up to where the line ends); no curve, switch or station goes into a ramp, and crossings close by share one hump. Over water it runs straight on its own piers, with no bridge. No line passes over another in a station or in a tunnel. Stations, Warehouses and Town Halls are served from it like from any line.',
+        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. Drag it over a railway, a road or another guideway and it rises over it by itself: no train waits. A railway or a guideway takes a ramp of six straight tiles on each side, a road three (or up to where the line ends); no curve, switch or station goes into a ramp, and crossings close by share one hump. Over water it stands on its own piers, curves and switches too, with no bridge. No line passes over another in a station or in a tunnel. Stations, Warehouses and Town Halls are served from it like from any line.',
       tube: 'Long-distance travellers: a Station beside a live tube that joins it to another such Station at least 40 tiles away, with people living round it, has three times the passengers a week, though still no more than the people around it give. Pods need no wire: a Tube Terminal on the power grid feeds its whole straight stretch.',
       highVoltage:
         'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',

@@ -35,8 +35,7 @@ export interface TileRepair {
  *   track);
  * - `rails`: a track piece, and a signal on it: any land, rock and mountain included, since a line
  *   may run on across both (`src/sim/mountainTrack.ts`) and a mountain under it keeps its levels;
- *   water needs a platform, but for a straight or a crossing of the guideway and the tube,
- *   which stand in it on piers. The rule a line is drawn by onto rock or a mountain, that it continue
+ *   water needs a platform, but for the guideway and the tube, which stand in it on piers. The rule a line is drawn by onto rock or a mountain, that it continue
  *   a line, is not the ground's, and a piece stays where it stands when the track around it goes;
  * - `platform`: a bridge platform stands on water or carries a rail across a dip in the land
  *   (`checkBuilding` in `src/sim/build.ts`), so anything but rock and mountain; a platform on land
@@ -63,10 +62,12 @@ function groundFor(standing: Standing, t: Terrain): Terrain {
   }
 }
 
-/** Does this piece stand on piers of its own: a guideway or a tube, straight, no rails under it? */
+/** Does this piece stand on piers of its own: a guideway or a tube with no rails under it? */
 function onPiers(kind: string, cls: string | undefined, cls2: string | null | undefined): boolean {
   const own = (c: string | null | undefined) => c === 'maglev' || c === 'hyperloop';
-  return own(cls) && (kind === 'straight' || (kind === 'crossing' && own(cls2 ?? cls)));
+  if (kind === 'crossing') return own(cls) && own(cls2 ?? cls);
+  // every guideway piece, its curves and switches too; the tube has straights alone
+  return (cls === 'maglev' && kind !== 'bridge') || (cls === 'hyperloop' && kind === 'straight');
 }
 
 /** The keys (`y * w + x`) of the tiles a bridge platform stands on. */

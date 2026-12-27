@@ -2814,7 +2814,7 @@ export class BuildController {
     const bld = this.builder.buildingAt(x, y);
     // a platform comes down only bare: its rail or its road comes off first, the next use takes it
     if (bld && buildingDef(bld.id).bridge && this.builder.track.has(x, y))
-      return this.builder.removeTrack(x, y);
+      return this.builder.demolishTrack(x, y);
     if (bld && buildingDef(bld.id).bridge && this.builder.roads.has(x, y))
       return this.builder.removeRoad(x, y);
     if (bld) {
@@ -2829,7 +2829,7 @@ export class BuildController {
     // a level crossing loses its road first, and stays plain track
     if (this.builder.roads.has(x, y)) return this.builder.removeRoad(x, y);
     // a tile stays dug when its track goes: the next use fills it
-    return this.builder.removeTrack(x, y) || this.builder.fillDug(x, y);
+    return this.builder.demolishTrack(x, y) || this.builder.fillDug(x, y);
   }
 
   /** An undo or a redo changed the world: what was picked may no longer stand. */

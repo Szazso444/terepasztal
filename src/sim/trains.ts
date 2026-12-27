@@ -1587,7 +1587,9 @@ export class Train {
   private fits(p: TrackPiece, entry: Dir) {
     return (
       this.access.classes.has(pieceClassFor(p, entry)) &&
-      this.mass <= (p.bridgeCapacity ?? Infinity)
+      // a platform under a line that passes over carries the lower line alone
+      (this.mass <= (p.bridgeCapacity ?? Infinity) ||
+        (!!this.upperLine && passingOver(p)?.line === this.upperLine))
     );
   }
   /** `pathTo` as if every piece were sound: where the way would run but for failed track. */
@@ -1911,6 +1913,8 @@ export class Train {
   bridgeSpeed(track: TrackGraph) {
     let factor = 1;
     for (const k of this.occupancyKeys(track.w)) {
+      // a train passing over is carried by nothing under it
+      if (k >= track.w * track.h) continue;
       const cap = track.get(k % track.w, Math.floor(k / track.w))?.bridgeCapacity;
       if (cap && slowsOnBridge(this.mass, cap)) factor = Math.min(factor, BRIDGE_SLOW_FACTOR);
     }
@@ -2627,7 +2631,7 @@ export class Train {
       // below there is no ground to ask: the line runs level
       if (seg.x !== undefined && !this.pod && !isBelow(seg.y)) {
         const t = terrainAt(map, seg.x, seg.y);
-        if (t === Terrain.Water && !track.get(seg.x, seg.y)?.bridgeCapacity)
+        if (t === Terrain.Water && !this.upperLine && !track.get(seg.x, seg.y)?.bridgeCapacity)
           factor = Math.min(factor, trackData.bridgeSpeed);
         // inside, a train runs as on flat ground: the hill is over it
         if (t === Terrain.Hill && !builder.underground.isDug(seg.x, seg.y))

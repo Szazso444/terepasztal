@@ -31,6 +31,8 @@ export interface Overpasses {
    * tiles their ramps need; 0 where what runs below stands too high for any rise
    */
   short: ReadonlyMap<number, number>;
+  /** by tile key of a passage short of room, the first tile in the way of its ramps */
+  stopped: ReadonlyMap<number, number>;
   /**
    * by `humpKey`, the tiles a line passes over another on: no platform there carries it, so its own
    * bed takes no notice of one
@@ -42,6 +44,7 @@ export const NO_OVERPASSES: Overpasses = {
   humps: new Map(),
   raised: new Set(),
   short: new Map(),
+  stopped: new Map(),
   passes: new Set(),
 };
 /** The key of tile `k` for the line that runs along x, or along y. */
@@ -151,7 +154,8 @@ export function planOverpasses(
   let humps = new Map<number, Hump>(),
     raised = new Set<number>(),
     decks = new Map<number, number>();
-  const short = new Map<number, number>();
+  const short = new Map<number, number>(),
+    stopped = new Map<number, number>();
   // a line's rise depends on the humps of what runs below it: worked out until nothing changes.
   // Rises only grow and candidates only drop out, so it ends
   for (let round = 0; round <= MAX_RISE * 2; round++) {
@@ -195,7 +199,7 @@ export function planOverpasses(
   const passes = new Set(
     candidates.filter((c) => decks.has(c.k)).map((c) => humpKey(c.k, alongX(c.dir))),
   );
-  return { decks, humps, raised, short, passes };
+  return { decks, humps, raised, short, stopped, passes };
 
   /** Is the line `c` runs on reached on tile `k`, heading `d`? */
   function onward(p: TrackPiece | undefined, d: Dir, line: UpperLine): boolean {
@@ -271,17 +275,23 @@ export function planOverpasses(
             for (const k of walk(c, d, hump.to - hump.from + n + 1))
               if (off(along(k)) <= n + 1 && !members.has(k)) tiles.set(k, d);
       // the tiles the ramps want and cannot have, the first in the way counted with all beyond it
-      let missing = 0;
+      let missing = 0,
+        inWay: number | undefined;
       for (const c of group)
         for (const d of axis) {
           const line = walk(c, d, hump.to - hump.from + n),
             stop = line.findIndex(
               (k) => !members.has(k) && off(along(k)) <= n && !takes(k, d, first.line),
             );
-          if (stop >= 0) missing = Math.max(missing, n + 1 - off(along(line[stop])));
+          if (stop < 0) continue;
+          inWay ??= line[stop];
+          missing = Math.max(missing, n + 1 - off(along(line[stop])));
         }
       if (missing) {
-        for (const c of group) short.set(c.k, missing);
+        for (const c of group) {
+          short.set(c.k, missing);
+          stopped.set(c.k, inWay!);
+        }
         continue;
       }
       for (const c of group) {
