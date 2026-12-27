@@ -193,7 +193,10 @@ function frameSpecs(): FrameSpec[] {
       });
     }
   // the line under a tube, whole: the crossing's second road alone (its frame holds a shadow besides)
-  for (const it of TRACK_ITEMS.filter((i) => i.cls === 'hyperloop' && i.cls2))
+  // (under a tube crossing a tube lies a tube: no sleepers there either)
+  for (const it of TRACK_ITEMS.filter(
+    (i) => i.cls === 'hyperloop' && i.cls2 && i.cls2 !== 'hyperloop',
+  ))
     for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
       const [from, to] = pieceLinks(it.kind, rotation)[1];
       specs.push({
@@ -206,7 +209,8 @@ function frameSpecs(): FrameSpec[] {
 }
 /** The frames of the tube itself: its whole picture, and its shadow alone. */
 const tubeFrame = (key: string) =>
-  /^track\/((straight|crossing)|under_straight|unheld_straight)_hyperloop_/.test(key);
+  /^track\/((straight|crossing)|under_straight|unheld_straight)_hyperloop_/.test(key) ||
+  key.startsWith('track/under_crossing_hyperloop_hyperloop_');
 /** The fill of the tube's shadow, a shape of four corners as a sleeper is. */
 const SHADOW = '#1c2a16';
 

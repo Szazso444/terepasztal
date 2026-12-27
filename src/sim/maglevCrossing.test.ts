@@ -186,7 +186,8 @@ const loco = (id: string) => content.locomotives.find((d) => d.id === id)!;
 
 /**
  * A rail train and a maglev set making for the crossing at (20,20) from `a` and `b` tiles off.
- * With `level`, a second guideway across the line two tiles short of it leaves no room to rise.
+ * With `level`, a cutting two tiles short of it leaves the guideway no room to rise. A `rail` of
+ * 'maglev' is a second guideway, which the first passes over.
  */
 function meet(rail: TrackClass, a: number, b: number, level = false) {
   const { map, track, builder } = builderWorld();
@@ -196,7 +197,7 @@ function meet(rail: TrackClass, a: number, b: number, level = false) {
     track.place(20, i, 'straight', 0, 'maglev');
   }
   track.place(20, 20, 'crossing', 0, 'maglev', rail);
-  if (level) track.place(20, 18, 'crossing', 0, 'maglev', 'maglev');
+  if (level) builder.underground.cut(20, 18, 0);
   const fleet = new Fleet(track, builder, map, new Inventory(), new Economy());
   const make = (def: string, uid: number, x: number, y: number, entry: Dir) => {
     const t = new Train([{ uid, def: loco(def), level: 0 }], def, uid);
@@ -217,16 +218,19 @@ function meet(rail: TrackClass, a: number, b: number, level = false) {
   return {
     track,
     fleet,
-    trains: [make('f7', 1, 20 - a, 20, Dir.W), make('transrapid', 2, 20, 20 - b, Dir.N)],
+    trains: [
+      make(rail === 'maglev' ? 'transrapid' : 'f7', 1, 20 - a, 20, Dir.W),
+      make('transrapid', 2, 20, 20 - b, Dir.N),
+    ],
   };
 }
 
 describe('two trains at the crossing', () => {
-  const trial = (level: boolean) => {
+  const trial = (level: boolean, lines: readonly TrackClass[] = RAILS) => {
     let waited = 0;
     forAll(
       (rng: Rng) => ({
-        rail: RAILS[rng.int(0, RAILS.length - 1)],
+        rail: lines[rng.int(0, lines.length - 1)],
         a: rng.int(2, 14),
         // on the level the set starts short of the second guideway as well
         b: rng.int(level ? 5 : 2, 14),
@@ -259,6 +263,10 @@ describe('two trains at the crossing', () => {
   // each case drives two trains for up to 90 game seconds
   it('never wait where the guideway has risen over the railway', () => {
     expect(trial(false)).toBe(0);
+  }, 70_000);
+
+  it('never wait where one guideway has risen over another', () => {
+    expect(trial(false, ['maglev'])).toBe(0);
   }, 70_000);
 
   it('never have both on it where it stays on the level, and both get over', () => {

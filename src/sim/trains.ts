@@ -1,4 +1,5 @@
 import { type Vec2, Dir, DIR_DX, DIR_DY, opposite, DIRS } from '../engine/iso';
+import { passingOver } from '../world/overpass';
 import type { TrackGraph, TrackPiece } from '../world/track';
 import { curveFactor } from '../world/trackGeom';
 import { findPath, walkBack, type PathSegment, type PathStart } from '../world/pathfinding';
@@ -342,7 +343,7 @@ export interface PathTiles {
   /** tile key of every run */
   keys: Int32Array;
   /** the key the train on the path holds a tile by (`Train.tileKey`) */
-  key: (x: number, y: number, w: number) => number;
+  key: (x: number, y: number, w: number, alongX?: boolean) => number;
 }
 
 /** The run each list `pathAhead` built starts at, in the grouping it came from. */
@@ -362,7 +363,7 @@ export function aheadRun(
   const tiles = run.tiles;
   if (tiles.w !== w) {
     tiles.w = w;
-    tiles.keys = Int32Array.from(tiles.tiles, (t) => tiles.key(t.x, t.y, w));
+    tiles.keys = Int32Array.from(tiles.tiles, (t) => tiles.key(t.x, t.y, w, runsAlongX(t.in)));
   }
   return { keys: tiles.keys, from: run.from, tiles };
 }
@@ -794,6 +795,9 @@ export function engineAsRun(l: LocoDef): LocoDef {
 
 /** the point `Train.occupancyKeys` samples into, kept rather than made afresh */
 const OCCUPANCY_POINT: CarPose = { x: 0, y: 0, heading: 0 };
+/** Does a train that came in by edge `d`, or heads `heading`, run along x? */
+const runsAlongX = (d: Dir) => d === Dir.E || d === Dir.W;
+const headsX = (heading: number) => Math.abs(Math.cos(heading)) > Math.abs(Math.sin(heading));
 
 export class Train {
   readonly id: number;
@@ -1669,13 +1673,30 @@ export class Train {
   /**
    * The key this train holds tile (x, y) by, `y * w + x` but where its line passes over another
    * there (`TrackGraph.overpass`): then it is on a level of its own (`y` past the map), and meets
-   * nothing on the line below.
+   * nothing on the line below. `alongX` says which way it runs there, which tells the two apart
+   * where a line passes over its own kind; without it the train's own way over the tile does.
    */
-  tileKey(x: number, y: number, w: number): number {
+  tileKey(x: number, y: number, w: number, alongX?: boolean): number {
     const key = y * w + x;
-    const above =
-      this.graph && this.graph.overpass(x, y) && this.graph.get(x, y)!.cls === this.upperLine;
-    return above ? key + w * this.graph!.h : key;
+    if (!this.graph || !this.graph.overpass(x, y)) return key;
+    const piece = this.graph.get(x, y)!,
+      pass = passingOver(piece);
+    if (!pass || pass.line !== this.upperLine) return key;
+    if (pass.lower === pass.line) {
+      const way = alongX ?? this.wayOver(x, y);
+      if (way === undefined || way !== runsAlongX(piece.links[pass.link][0])) return key;
+    }
+    return key + w * this.graph.h;
+  }
+  /** Does the train run along x over tile (x, y)? From its path, then the trail behind it. */
+  private wayOver(x: number, y: number): boolean | undefined {
+    for (const p of this.pathPts) if (p.seg.x === x && p.seg.y === y) return runsAlongX(p.seg.in);
+    for (const s of this.shunt ?? []) if (s.x === x && s.y === y) return runsAlongX(s.in);
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      const s = this.trail[i].seg;
+      if (s.x === x && s.y === y) return runsAlongX(s.in);
+    }
+    return undefined;
   }
   /** The row, on its own level, of the tile the trail holds in column (x, y). */
   private rowOf(x: number, y: number) {
@@ -1686,19 +1707,19 @@ export class Train {
     return y;
   }
   /** `tileKey` of the tile under a pose, on the level the train is on there. */
-  private poseKey(p: Vec2, w: number) {
+  private poseKey(p: CarPose, w: number) {
     const x = Math.floor(p.x + 0.5);
-    return this.tileKey(x, this.rowOf(x, Math.floor(p.y + 0.5)), w);
+    return this.tileKey(x, this.rowOf(x, Math.floor(p.y + 0.5)), w, headsX(p.heading));
   }
   /** `tileKey` under the point `p`, `arc` along the trail: its level is the trail's there. */
-  private keyAt(p: Vec2, arc: number, w: number) {
+  private keyAt(p: CarPose, arc: number, w: number) {
     const x = Math.floor(p.x + 0.5),
       y = Math.floor(p.y + 0.5),
       i = Math.min(reach(this.trailCum, arc), this.trail.length - 1),
       a = this.trail[Math.max(0, i - 1)].seg,
       b = this.trail[i].seg,
       at = [a, b].find((s) => s.x === x && surfaceY(s.y) === y);
-    return this.tileKey(x, at ? at.y : isBelow(b.y) ? y + BELOW : y, w);
+    return this.tileKey(x, at ? at.y : isBelow(b.y) ? y + BELOW : y, w, headsX(p.heading));
   }
   /** Is vehicle `i` of the consist (as `poses` lists them) below the ground? */
   belowAt(i: number): boolean {
@@ -2714,7 +2735,7 @@ export class Train {
       run,
       w: -1,
       keys: new Int32Array(0),
-      key: (x, y, w) => this.tileKey(x, y, w),
+      key: (x, y, w, alongX) => this.tileKey(x, y, w, alongX),
     };
     this.tilesOfPath = built;
     return built;
@@ -3390,7 +3411,7 @@ export class Train {
         const arc = this.pathCum[i];
         if (arc > to) break;
         const p = this.pathPts[i];
-        if (own.has(this.tileKey(p.seg.x, p.seg.y, ctx.track.w))) continue;
+        if (own.has(this.tileKey(p.seg.x, p.seg.y, ctx.track.w, runsAlongX(p.seg.in)))) continue;
         if (
           ctx.occupied(p.seg.x, p.seg.y, this.id) ||
           ctx.tokenBlocked(p.seg.x, p.seg.y, this.id)
@@ -4409,12 +4430,12 @@ export class Train {
     for (const p of this.poses) visit(this.poseKey(p, w));
     if ((this.state === 'yielding' || this.state === 'idle') && this.wantTiles)
       for (const s of this.wantTiles) visit(this.tileKey(s.x, s.y, w));
-    for (const s of this.shunt ?? []) visit(this.tileKey(s.x, s.y, w));
+    for (const s of this.shunt ?? []) visit(this.tileKey(s.x, s.y, w, runsAlongX(s.in)));
     if (this.path)
       for (let i = this.firstPointFrom(this.pathPos - 0.5); i < this.pathPts.length; i++) {
         if (this.pathCum[i] > this.pathPos + ahead) break;
         const s = this.pathPts[i].seg;
-        visit(this.tileKey(s.x, s.y, w));
+        visit(this.tileKey(s.x, s.y, w, runsAlongX(s.in)));
       }
   }
 

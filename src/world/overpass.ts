@@ -1,56 +1,100 @@
 /**
- * Where the Maglev Guideway rises over a railway. Derived from the pieces and the ground, never
- * saved: at their crossing the guideway stands `OVERPASS_LEVELS` over its own ground and ramps
- * down over `RAMP_TILES` straight tiles each side; crossings close together share one hump. A
- * crossing with no room for its ramps stays on the level, where the trains of the two lines wait
- * for each other.
+ * Where one line passes over another. Derived from the pieces, the roads and the ground, never
+ * saved: at their crossing the upper line stands the least whole number of levels over its own bed
+ * that clears what runs below at its own height (`riseOver`), and ramps down over plain straight
+ * tiles each side (`rampTiles`); crossings close together share one hump. The tube is above the
+ * guideway, the guideway above rails and roads, and of two of a kind the piece's first line is
+ * above. A crossing with no room for its ramps stays on the level, where the trains of the two
+ * lines wait for each other.
  */
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
 import { levelAt, type Elevated } from './elevation';
-import { OVERPASS_LEVELS, RAMP_TILES, rampShare, SHARED_HUMP } from './clearance';
-import { portClass, type TrackGraph, type TrackPiece } from './track';
+import { MAX_RISE, rampShare, rampTiles, riseOver, type Lower, type UpperLine } from './clearance';
+import { baseLevel, type BedsUnder, type DeckAt } from './railProfile';
+import { portClass, type TrackClass, type TrackGraph, type TrackPiece } from './track';
 
-export interface Overpasses {
-  /** by tile key, the crossings the guideway passes over and the level its bed stands at there */
-  decks: ReadonlyMap<number, number>;
-  /**
-   * by tile key, every tile whose bed a hump shapes: the first and last crossing it carries, along
-   * the guideway's axis
-   */
-  humps: ReadonlyMap<number, { from: number; to: number }>;
-  /** the tiles the bed stands off the ground on: the crossings, between them and the ramps */
-  raised: ReadonlySet<number>;
+/** The stretch of one line a hump carries at its full height, along its axis, and that height. */
+export interface Hump {
+  from: number;
+  to: number;
+  rise: number;
 }
-export const NO_OVERPASSES: Overpasses = { decks: new Map(), humps: new Map(), raised: new Set() };
+export interface Overpasses {
+  /** by tile key, where a line passes over another, the level its bed stands at there */
+  decks: ReadonlyMap<number, number>;
+  /** by `humpKey`, every tile whose bed a hump shapes along that axis */
+  humps: ReadonlyMap<number, Hump>;
+  /** the tiles a line stands off its own bed on: crossings, between them and the ramps */
+  raised: ReadonlySet<number>;
+  /**
+   * by tile key, the passages that stay on the level for want of room, and how many more straight
+   * tiles their ramps need; 0 where what runs below stands too high for any rise
+   */
+  short: ReadonlyMap<number, number>;
+  /**
+   * by `humpKey`, the tiles a line passes over another on: no platform there carries it, so its own
+   * bed takes no notice of one
+   */
+  passes: ReadonlySet<number>;
+}
+export const NO_OVERPASSES: Overpasses = {
+  decks: new Map(),
+  humps: new Map(),
+  raised: new Set(),
+  short: new Map(),
+  passes: new Set(),
+};
+/** The key of tile `k` for the line that runs along x, or along y. */
+export const humpKey = (k: number, alongX: boolean) => k * 2 + (alongX ? 0 : 1);
 
 /** What the plan asks of everything that is not track or ground. */
 export interface OverpassGround {
-  /** the guideway cannot be lifted here: a station, a raised platform, a tunnel or a cut */
+  /** no ramp may stand here: a station or its platform tiles, a raised platform, a tunnel or a cut */
   stays?: (x: number, y: number) => boolean;
-  /** no overpass stands on this crossing: a bridge platform or a tunnel */
+  /** no line passes over another here: a station or its platform tiles, or a tunnel */
   flat?: (x: number, y: number) => boolean;
+  /** a road crosses the tile */
+  road?: (x: number, y: number) => boolean;
+  /** what the beds are read from, as `railProfile` reads it */
+  bridge?: (x: number, y: number) => boolean;
+  drilled?: BedsUnder;
+  deck?: DeckAt;
 }
 
-/** A crossing piece of the guideway and a rail line: the one that rises where it has room. */
-export function isGuidewayOverRail(p: TrackPiece | undefined): boolean {
-  return (
-    p?.kind === 'crossing' &&
-    p.cls === 'maglev' &&
-    !!p.cls2 &&
-    p.cls2 !== 'maglev' &&
-    p.cls2 !== 'hyperloop'
-  );
+const alongX = (d: Dir) => d === Dir.E || d === Dir.W;
+const isUpper = (c: TrackClass | undefined): c is UpperLine => c === 'maglev' || c === 'hyperloop';
+
+/** Which line passes over what on a piece: the upper one, its link and what runs below. */
+export interface Passage {
+  line: UpperLine;
+  /** the index of the upper line's link in the piece */
+  link: 0 | 1;
+  lower: Lower;
+}
+/** The passage a piece asks for, `road` saying whether a road crosses its tile; null for none. */
+export function passingOver(p: TrackPiece | undefined, road = false): Passage | null {
+  if (!p || p.unit) return null;
+  if (p.kind === 'straight')
+    return road && isUpper(p.cls) && p.links.length === 1
+      ? { line: p.cls, link: 0, lower: 'road' }
+      : null;
+  if (p.kind !== 'crossing' || !p.cls2 || p.links.length < 2) return null;
+  const [a, b] = [p.cls, p.cls2];
+  if (a === 'hyperloop') return { line: a, link: 0, lower: b };
+  if (b === 'hyperloop') return { line: b, link: 1, lower: a };
+  if (a === 'maglev') return { line: a, link: 0, lower: b };
+  if (b === 'maglev') return { line: b, link: 1, lower: a };
+  return null;
 }
 
-/** Does the guideway run on into `p`, reached heading `d`? */
-function onward(p: TrackPiece | undefined, d: Dir): boolean {
-  const back = opposite(d);
-  return !!p && p.links.some((l) => l.includes(back)) && portClass(p, back) === 'maglev';
-}
-
-/** A straight of guideway a ramp or a hump may stand on. */
-function plain(p: TrackPiece | undefined, d: Dir): boolean {
-  return !!p && !p.unit && p.cls === 'maglev' && p.links.length === 1 && p.links[0].includes(d);
+interface Candidate extends Omit<Passage, 'link'> {
+  k: number;
+  x: number;
+  y: number;
+  /** the way the upper line runs */
+  dir: Dir;
+  /** the levels it must rise, as last worked out */
+  rise: number;
 }
 
 export function planOverpasses(
@@ -58,95 +102,208 @@ export function planOverpasses(
   track: TrackGraph,
   ground: OverpassGround = {},
 ): Overpasses {
-  const { stays = () => false, flat = () => false } = ground;
-  const candidates = new Set<number>();
-  for (const [k, p] of track.pieces)
-    if (isGuidewayOverRail(p) && !flat(k % map.w, Math.floor(k / map.w))) candidates.add(k);
-  if (!candidates.size) return NO_OVERPASSES;
-  const decks = new Map<number, number>(),
-    humps = new Map<number, { from: number; to: number }>(),
-    raised = new Set<number>(),
-    done = new Set<number>();
-  for (const first of candidates) {
-    if (done.has(first)) continue;
-    // the crossings one hump carries, found outwards from the first along the guideway's axis
-    const axis = track.pieces.get(first)!.links[0],
-      group = [first];
-    let room = true;
-    for (let i = 0; i < group.length; i++)
-      for (const d of axis) {
-        const walked: number[] = [];
-        let x = group[i] % map.w,
-          y = Math.floor(group[i] / map.w);
-        for (let step = 1; step < SHARED_HUMP; step++) {
-          x += DIR_DX[d];
-          y += DIR_DY[d];
-          const k = track.key(x, y),
-            q = track.get(x, y);
-          if (candidates.has(k) && q?.links[0].includes(d)) {
-            if (!group.includes(k)) {
-              // the tiles between the two carry the hump as a ramp does
-              if (walked.some((w) => !takes(w, d))) room = false;
-              group.push(k);
-            }
-            break;
-          }
-          // the guideway ends here
-          if (!onward(q, d)) break;
-          if (step <= RAMP_TILES && !takes(k, d)) room = false;
-          walked.push(k);
-        }
-      }
-    for (const k of group) done.add(k);
-    if (!room) continue;
-    const alongX = axis[0] === Dir.E || axis[0] === Dir.W,
-      at = group.map((k) => (alongX ? k % map.w : Math.floor(k / map.w))),
-      hump = { from: Math.min(...at), to: Math.max(...at) };
-    for (const k of group)
-      decks.set(k, levelAt(map, k % map.w, Math.floor(k / map.w)) + OVERPASS_LEVELS);
-    // along the guideway itself, and one tile past the ramp's foot as well, so that the bed reads
-    // the same from both sides of it
-    const mark = (k: number) => {
-      const t = alongX ? k % map.w : Math.floor(k / map.w),
-        off = Math.max(hump.from - t, 0, t - hump.to);
-      if (off > RAMP_TILES && humps.has(k)) return;
-      humps.set(k, hump);
-      if (off <= RAMP_TILES) raised.add(k);
+  const { stays = () => false, flat = () => false, road = () => false } = ground;
+  let candidates: Candidate[] = [];
+  for (const [k, p] of track.pieces) {
+    // what runs below the ground passes over nothing
+    if (p.bore === 'under') continue;
+    const x = k % map.w,
+      y = Math.floor(k / map.w),
+      pass = passingOver(p, p.kind === 'straight' && isUpper(p.cls) && road(x, y));
+    if (pass && !flat(x, y))
+      candidates.push({
+        k,
+        x,
+        y,
+        line: pass.line,
+        lower: pass.lower,
+        dir: p.links[pass.link][0],
+        rise: 0,
+      });
+  }
+  if (!candidates.length) return NO_OVERPASSES;
+
+  const own = new Set(candidates.map((c) => humpKey(c.k, alongX(c.dir)))),
+    /** a platform under the line along x or y on (bx, by) that carries it */
+    carries = (x: boolean) => (bx: number, by: number) =>
+      !!ground.bridge?.(bx, by) && !own.has(humpKey(by * map.w + bx, x)),
+    levels = new Map<number, number>(),
+    /** the bed of the line along x or y through tile `k`, its hump apart */
+    base = (k: number, x: boolean) => {
+      const key = humpKey(k, x);
+      let level = levels.get(key);
+      if (level === undefined)
+        levels.set(
+          key,
+          (level = baseLevel(
+            map,
+            track,
+            k % map.w,
+            Math.floor(k / map.w),
+            x ? 'x' : 'y',
+            carries(x),
+            ground.drilled,
+            ground.deck,
+          )),
+        );
+      return level;
     };
-    for (const from of group) {
-      mark(from);
-      for (const d of axis) {
-        let x = from % map.w,
-          y = Math.floor(from / map.w);
-        for (;;) {
-          x += DIR_DX[d];
-          y += DIR_DY[d];
-          const t = alongX ? x : y;
-          if (t < hump.from - RAMP_TILES - 1 || t > hump.to + RAMP_TILES + 1) break;
-          if (!onward(track.get(x, y), d)) break;
-          mark(track.key(x, y));
+  let humps = new Map<number, Hump>(),
+    raised = new Set<number>(),
+    decks = new Map<number, number>();
+  const short = new Map<number, number>();
+  // a line's rise depends on the humps of what runs below it: worked out until nothing changes.
+  // Rises only grow and candidates only drop out, so it ends
+  for (let round = 0; round <= MAX_RISE * 2; round++) {
+    let changed = false;
+    candidates = candidates.filter((c) => {
+      const x = alongX(c.dir),
+        // a road lies on the ground, or on the deck of its bridge with the line over it
+        below =
+          c.lower === 'road'
+            ? ground.bridge?.(c.x, c.y)
+              ? baseLevel(
+                  map,
+                  track,
+                  c.x,
+                  c.y,
+                  x ? 'x' : 'y',
+                  ground.bridge,
+                  ground.drilled,
+                  ground.deck,
+                )
+              : levelAt(map, c.x, c.y)
+            : base(c.k, !x) + humpRise(humps.get(humpKey(c.k, !x)), x ? c.y : c.x),
+        rise = riseOver(c.line, base(c.k, x), c.lower, below);
+      if (rise === null) {
+        short.set(c.k, 0);
+        return !(changed = true);
+      }
+      if (rise > c.rise) {
+        c.rise = rise;
+        changed = true;
+      }
+      return true;
+    });
+    if (!changed && round) break;
+    const built = build(candidates);
+    humps = built.humps;
+    raised = built.raised;
+    decks = built.decks;
+    candidates = built.kept;
+  }
+  const passes = new Set(
+    candidates.filter((c) => decks.has(c.k)).map((c) => humpKey(c.k, alongX(c.dir))),
+  );
+  return { decks, humps, raised, short, passes };
+
+  /** Is the line `c` runs on reached on tile `k`, heading `d`? */
+  function onward(p: TrackPiece | undefined, d: Dir, line: UpperLine): boolean {
+    const back = opposite(d);
+    return !!p && p.links.some((l) => l.includes(back)) && portClass(p, back) === line;
+  }
+  /** May a hump of `line` stand on the tile: a plain straight, or a crossing it runs under? */
+  function takes(k: number, d: Dir, line: UpperLine): boolean {
+    const x = k % map.w,
+      y = Math.floor(k / map.w),
+      p = track.get(x, y);
+    if (!p || p.unit || stays(x, y)) return false;
+    if (p.kind === 'straight') return p.links.length === 1 && p.links[0].includes(d);
+    const pass = passingOver(p);
+    return !!pass && !p.links[pass.link].includes(d) && onward(p, d, line);
+  }
+  /** The tiles of `c`'s line outwards heading `d`, at most `n` of them, while the line runs on. */
+  function walk(c: Candidate, d: Dir, n: number): number[] {
+    const out: number[] = [];
+    let x = c.x,
+      y = c.y;
+    for (let i = 0; i < n; i++) {
+      x += DIR_DX[d];
+      y += DIR_DY[d];
+      if (!onward(track.get(x, y), d, c.line)) break;
+      out.push(track.key(x, y));
+    }
+    return out;
+  }
+  /** The humps the candidates ask for, those without room left out. */
+  function build(all: Candidate[]) {
+    const out = {
+      humps: new Map<number, Hump>(),
+      raised: new Set<number>(),
+      decks: new Map<number, number>(),
+      kept: [] as Candidate[],
+    };
+    const at = new Map(all.map((c) => [humpKey(c.k, alongX(c.dir)), c])),
+      done = new Set<Candidate>();
+    for (const first of all) {
+      if (done.has(first)) continue;
+      const x = alongX(first.dir),
+        axis: Dir[] = x ? [Dir.W, Dir.E] : [Dir.N, Dir.S],
+        group = [first];
+      done.add(first);
+      let rise = first.rise;
+      // every crossing whose ramps would run into these shares their hump, at the highest rise
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const c of group)
+          for (const d of axis)
+            for (const [i, k] of walk(c, d, rampTiles(rise) + rampTiles(MAX_RISE)).entries()) {
+              const other = at.get(humpKey(k, x));
+              if (!other || done.has(other)) continue;
+              if (i >= rampTiles(rise) + rampTiles(other.rise)) continue;
+              group.push(other);
+              done.add(other);
+              rise = Math.max(rise, other.rise);
+              grew = true;
+            }
+      }
+      const where = group.map((c) => (x ? c.x : c.y)),
+        hump = { from: Math.min(...where), to: Math.max(...where), rise },
+        n = rampTiles(rise),
+        /** how far past the hump's full height tile `t` of the line lies */
+        off = (t: number) => Math.max(hump.from - t, 0, t - hump.to),
+        along = (k: number) => (x ? k % map.w : Math.floor(k / map.w)),
+        members = new Set(group.map((c) => c.k)),
+        tiles = new Map<number, Dir>();
+      if (rise)
+        for (const c of group)
+          for (const d of axis)
+            for (const k of walk(c, d, hump.to - hump.from + n + 1))
+              if (off(along(k)) <= n + 1 && !members.has(k)) tiles.set(k, d);
+      // the tiles the ramps want and cannot have, the first in the way counted with all beyond it
+      let missing = 0;
+      for (const c of group)
+        for (const d of axis) {
+          const line = walk(c, d, hump.to - hump.from + n),
+            stop = line.findIndex(
+              (k) => !members.has(k) && off(along(k)) <= n && !takes(k, d, first.line),
+            );
+          if (stop >= 0) missing = Math.max(missing, n + 1 - off(along(line[stop])));
         }
+      if (missing) {
+        for (const c of group) short.set(c.k, missing);
+        continue;
+      }
+      for (const c of group) {
+        out.kept.push(c);
+        out.decks.set(c.k, base(c.k, x) + rise);
+      }
+      if (!rise) continue;
+      for (const k of [...members, ...tiles.keys()]) {
+        const key = humpKey(k, x),
+          d = off(along(k));
+        if (d > n && out.humps.has(key)) continue;
+        out.humps.set(key, hump);
+        if (d <= n) out.raised.add(k);
       }
     }
-  }
-  return { decks, humps, raised };
-
-  /** May a hump stand on the tile: a plain straight of the guideway with nothing in its way? */
-  function takes(k: number, d: Dir) {
-    const x = k % map.w,
-      y = Math.floor(k / map.w);
-    return plain(track.get(x, y), d) && !stays(x, y);
+    return out;
   }
 }
 
-/** The level the guideway's bed stands at on the middle of tile `k`: its ground and the hump. */
-export function bedOnHump(map: Elevated, track: TrackGraph, plan: Overpasses, k: number): number {
-  const x = k % map.w,
-    y = Math.floor(k / map.w),
-    hump = plan.humps.get(k);
-  if (!hump) return levelAt(map, x, y);
-  const [d] = track.pieces.get(k)!.links[0],
-    t = d === Dir.E || d === Dir.W ? x : y,
-    off = Math.max(hump.from - t, 0, t - hump.to);
-  return levelAt(map, x, y) + OVERPASS_LEVELS * rampShare(off);
+/** The levels a hump lifts its line over its own bed at `t` along the axis. */
+export function humpRise(hump: Hump | undefined, t: number): number {
+  if (!hump) return 0;
+  const off = Math.max(hump.from - t, 0, t - hump.to);
+  return hump.rise * rampShare(off, rampTiles(hump.rise) + 0.5);
 }

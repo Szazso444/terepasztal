@@ -99,10 +99,10 @@ describe('what lies under a raised guideway', () => {
     beds = railProfile(map, track);
   it('is the railway at the crossing and level ground on the ramps', () => {
     const at = (x: number) => beds.get(ROW * SIZE + x)!;
-    expect(at(AT).raised).toBe(true);
+    expect(at(AT).raised).toBe('maglev');
     expect(bedBelow(at(AT)).axis).toBe('y');
     for (const x of [AT - 3, AT + 5]) {
-      expect(at(x).raised).toBe(true);
+      expect(at(x).raised).toBe('maglev');
       expect(bedBelow(at(x))).toMatchObject({ axis: 'x', flat: true });
       expect(bedBelow(at(x)).hump).toBeUndefined();
     }

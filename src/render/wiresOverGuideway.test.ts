@@ -9,7 +9,7 @@ import { UP_TILE_PX } from '../sim/body';
 import type { PowerGrid, PowerNode } from '../sim/power';
 import { forAll } from '../testing/property';
 import { simWorld, type SimWorld } from '../testing/simWorld';
-import { LEVEL_TILES, PYLON_STRETCH, UPPER, WIRE_ROOM } from '../world/clearance';
+import { LEVEL_TILES, UPPER, WIRE_ROOM } from '../world/clearance';
 import { levelAt, NO_LEVEL } from '../world/elevation';
 import type { Overpasses } from '../world/overpass';
 import type { TrackGraph } from '../world/track';
@@ -101,7 +101,7 @@ function rooms({ ground: [px, py], alongX, pylon, spans }: Case) {
       over: !!bed.cross,
     });
   }
-  const out: { room: number; stretch: number; sag?: number; span: string }[] = [];
+  const out: { room: number; span: string }[] = [];
   for (const [u, v, u2, v2] of spans) {
     const a: PowerNode = { ...turned(AT + u, AT + v), plant: false, pylon },
       b: PowerNode = { ...turned(AT + u2, AT + v2), plant: false, pylon };
@@ -114,7 +114,7 @@ function rooms({ ground: [px, py], alongX, pylon, spans }: Case) {
     });
     lines.onTrack = (x, y) => !!w.track.get(x, y);
     lines.rebuild({ edges: () => [{ a, b, hv: pylon, live: true }] } as unknown as PowerGrid);
-    let least = { room: Infinity, sag: undefined as number | undefined };
+    let least = Infinity;
     for (const wire of lines.strung)
       for (let i = 0; i <= 64; i++) {
         const t = i / 64,
@@ -124,10 +124,10 @@ function rooms({ ground: [px, py], alongX, pylon, spans }: Case) {
         if (!plan.raised.has(k)) continue;
         const up = (tileToWorld(x, y).y - wireAt(wire, t).y) / UP_TILE_PX,
           roof = railLevel(beds.get(k)!, alongX ? x : y) * LEVEL_TILES + UPPER.maglev.top;
-        if (up - roof < least.room) least = { room: up - roof, sag: wire.sag };
+        least = Math.min(least, up - roof);
       }
     const span = `${a.x},${a.y} to ${b.x},${b.y}`;
-    out.push({ ...least, stretch: lines.stretch(a.x, a.y), span });
+    out.push({ room: least, span });
   }
   return out;
 }
@@ -150,20 +150,13 @@ it('between wooden poles on any ground, a wire the rule allows clears the roof',
   expect(seen).toBeGreaterThan(300);
 });
 
-it('between pylons on any ground too, or they are as tall and the wires as taut as they get', () => {
-  let seen = 0,
-    short = 0;
+it('between pylons on any ground too', () => {
+  let seen = 0;
   forAll(generate(true), (c) => {
-    for (const { room, stretch, sag, span } of rooms(c)) {
+    for (const { room, span } of rooms(c)) {
       seen++;
-      if (room >= WIRE_ROOM) continue;
-      // the rule reads the bed in whole tiles: where it climbs there may be this much less
-      short++;
-      expect(stretch, span).toBeCloseTo(PYLON_STRETCH, 6);
-      expect(sag, span).toBe(0);
-      expect(room, span).toBeGreaterThan(WIRE_ROOM - 0.12);
+      expect(room, span).toBeGreaterThanOrEqual(WIRE_ROOM - 1e-9);
     }
   });
   expect(seen).toBeGreaterThan(300);
-  expect(short / seen).toBeLessThan(0.03);
 });

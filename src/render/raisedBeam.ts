@@ -5,7 +5,7 @@ import { depthKey, HALF_H, HALF_W } from '../engine/iso';
 import { UPPER } from '../world/clearance';
 import { setOwnTint } from './atmosphere';
 import { snowTint } from './guidewayExtras';
-import { FAR_LAYER, OVER_FAR } from './hyperTube';
+import { FAR_LAYER, heightAt, OVER_FAR, OVER_RAISED } from './hyperTube';
 
 /*
  * The Maglev Guideway where it stands off the ground: on its ramps and over the railway it crosses.
@@ -25,8 +25,8 @@ export interface BeamSite {
   wet?: boolean;
   /** the height of what lies under it: the ground, or the railway's bed */
   ground: number;
-  /** a railway crosses below: the beam is over its trains and wires */
-  over: boolean;
+  /** a line crosses below: the beam is over its trains and wires; `raised`: that one is up too */
+  over: boolean | 'raised';
   /** the guideway stops at the tile's edge down the line, towards the camera, or up it */
   ends?: { down?: boolean; up?: boolean };
 }
@@ -72,12 +72,7 @@ function picture(site: BeamSite, base: number, snow = false) {
   cv.height = h * SS;
   const c = cv.getContext('2d')!;
   c.scale(SS, SS);
-  const n = lifts.length - 1,
-    lift = (t: number) => {
-      const u = Math.min(n, Math.max(0, (t + 0.5) * n)),
-        i = Math.min(n - 1, Math.floor(u));
-      return lifts[i] + (lifts[i + 1] - lifts[i]) * (u - i);
-    };
+  const lift = (t: number) => heightAt(lifts, t);
   if (foot !== undefined && !snow)
     for (const t of piers(site))
       tubePainter(
@@ -101,7 +96,8 @@ interface Piece {
   tint: number;
   z: number;
 }
-const tileKey = (x: number, y: number) => y * 65536 + x;
+/** Two guideways may cross on a tile, one over the other: a piece is known by its direction too. */
+const pieceKey = (x: number, y: number, dir: TubeDir) => (y * 65536 + x) * 2 + dir;
 
 /** The raised guideways in each objects layer, for the trains that ride them. */
 export const layerBeams = new WeakMap<Container, RaisedBeams>();
@@ -127,23 +123,19 @@ export class RaisedBeams {
   constructor(private readonly layer: Container) {
     layerBeams.set(layer, this);
   }
-  /** Stand the beam of tile (x, y), whose middle is at world px `p` at sea level; undefined: none. */
-  set(
-    x: number,
-    y: number,
-    p: { x: number; y: number },
-    site: BeamSite | undefined,
-    tint = 0xffffff,
-  ) {
-    this.remove(x, y);
-    if (!site) return;
+  /**
+   * Stand the beam of `site` on tile (x, y), whose middle is at world px `p` at sea level, in place
+   * of the one that ran the same way.
+   */
+  set(x: number, y: number, p: { x: number; y: number }, site: BeamSite, tint = 0xffffff) {
+    this.remove(x, y, site.dir);
     const s = beamSprite(site, p);
     if (!s) return;
     this.layer.addChild(s);
     setOwnTint(s, tint);
     const piece: Piece = { site, sprite: s, snow: null, at: p, tint, z: NaN };
-    this.pieces.set(tileKey(x, y), piece);
-    this.sort(x, y);
+    this.pieces.set(pieceKey(x, y, site.dir), piece);
+    this.sort(x, y, site.dir);
     this.whiten(piece);
   }
   private snowed = 0;
@@ -167,45 +159,52 @@ export class RaisedBeams {
       p.snow.visible = this.snowed > 0;
     }
   }
-  private next(x: number, y: number, dir: TubeDir): [number, number] {
-    return dir ? [x + 1, y] : [x, y + 1];
-  }
   /**
    * Over a railway the beam lies over trains that reach far in front of it, and each tile of it lies
    * over the one before it down the line, whose end it covers.
    */
-  private sort(x: number, y: number) {
+  private sort(x: number, y: number, dir: TubeDir) {
     for (;;) {
-      const p = this.pieces.get(tileKey(x, y));
+      const p = this.pieces.get(pieceKey(x, y, dir));
       if (!p) return;
-      const { dir, over } = p.site,
-        before = this.pieces.get(dir ? tileKey(x - 1, y) : tileKey(x, y - 1)),
-        z = Math.max(
-          depthKey(x, y) + (over ? OVER_FAR : FAR_LAYER),
-          before?.site.dir === dir ? before.z + 1 : -Infinity,
-        );
+      const { over } = p.site,
+        before = this.pieces.get(dir ? pieceKey(x - 1, y, dir) : pieceKey(x, y - 1, dir)),
+        layer = !over ? FAR_LAYER : OVER_FAR + (over === 'raised' ? OVER_RAISED : 0),
+        z = Math.max(depthKey(x, y) + layer, before ? before.z + 1 : -Infinity);
       if (z === p.z) return;
       p.z = p.sprite.zIndex = z;
       if (p.snow) p.snow.zIndex = z + 0.4;
-      [x, y] = this.next(x, y, dir);
+      if (dir) x++;
+      else y++;
     }
   }
-  remove(x: number, y: number) {
-    const key = tileKey(x, y),
-      p = this.pieces.get(key);
-    if (!p) return;
-    p.sprite.destroy();
-    p.snow?.destroy();
-    this.pieces.delete(key);
-    this.sort(...this.next(x, y, p.site.dir));
+  /** Take off the beams on tile (x, y), or the one that runs along `dir`. */
+  remove(x: number, y: number, dir?: TubeDir) {
+    for (const d of dir === undefined ? ([0, 1] as const) : [dir]) {
+      const key = pieceKey(x, y, d),
+        p = this.pieces.get(key);
+      if (!p) continue;
+      p.sprite.destroy();
+      p.snow?.destroy();
+      this.pieces.delete(key);
+      if (d) this.sort(x + 1, y, d);
+      else this.sort(x, y + 1, d);
+    }
+  }
+  private on(x: number, y: number): Piece[] {
+    return ([0, 1] as const).flatMap((d) => this.pieces.get(pieceKey(x, y, d)) ?? []);
   }
   has(x: number, y: number) {
-    return this.pieces.has(tileKey(x, y));
+    return this.on(x, y).length > 0;
   }
   /** How high over the ground the roof of a maglev on the beam of tile (x, y) is, tiles; 0: none. */
   roof(x: number, y: number) {
-    const site = this.pieces.get(tileKey(x, y))?.site;
-    return site ? (Math.max(...site.heights) - site.ground) / UP + UPPER.maglev.top : 0;
+    return Math.max(
+      0,
+      ...this.on(x, y).map(
+        ({ site }) => (Math.max(...site.heights) - site.ground) / UP + UPPER.maglev.top,
+      ),
+    );
   }
   /**
    * How high over the sea the roof of a maglev passing (x, y) is, world px: on its place on the
@@ -214,20 +213,17 @@ export class RaisedBeams {
   roofAt(x: number, y: number): number | undefined {
     const tx = Math.round(x),
       ty = Math.round(y),
-      site = this.pieces.get(tileKey(tx, ty))?.site;
-    if (!site) return undefined;
-    const n = site.heights.length - 1,
-      height = (t: number) => {
-        const u = (t + 0.5) * n,
-          i = Math.min(n - 1, Math.floor(u));
-        return site.heights[i] + (site.heights[i + 1] - site.heights[i]) * (u - i);
-      };
-    return Math.max(height(site.dir ? x - tx : y - ty), height(0)) + UPPER.maglev.top * UP;
+      roofs = this.on(tx, ty).map(
+        ({ site }) =>
+          Math.max(heightAt(site.heights, site.dir ? x - tx : y - ty), heightAt(site.heights, 0)) +
+          UPPER.maglev.top * UP,
+      );
+    return roofs.length ? Math.max(...roofs) : undefined;
   }
   /** The colour of the guideway's concrete on each tile, as the night has it. */
   tint(of: (x: number, y: number) => number) {
     for (const [k, p] of this.pieces) {
-      p.tint = of(k % 65536, Math.floor(k / 65536));
+      p.tint = of((k >> 1) % 65536, Math.floor((k >> 1) / 65536));
       setOwnTint(p.sprite, p.tint);
       if (p.snow) setOwnTint(p.snow, snowTint(p.tint));
     }
@@ -240,12 +236,13 @@ export class RaisedBeams {
     if (!this.pieces.size) return own;
     const cos = Math.cos(angle),
       sin = Math.sin(angle),
+      dir = Math.abs(cos) > 0.7 ? 1 : 0,
       steps = Math.ceil(half * 2 + 1);
     let z = own;
     for (let i = -steps; i <= steps; i++) {
       const d = (i / steps) * (half + 0.45),
-        p = this.pieces.get(tileKey(Math.round(x + cos * d), Math.round(y + sin * d)));
-      if (p && (Math.abs(cos) > 0.7 ? 1 : 0) === p.site.dir) z = Math.max(z, p.z + 1);
+        p = this.pieces.get(pieceKey(Math.round(x + cos * d), Math.round(y + sin * d), dir));
+      if (p) z = Math.max(z, p.z + 1);
     }
     return z;
   }

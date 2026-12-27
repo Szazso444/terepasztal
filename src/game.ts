@@ -204,7 +204,7 @@ import { Crafting } from './gacha/crafting';
 import { StoreRegistry, RESOURCE_IDS } from './sim/stores';
 import { cityTiles } from './sim/city';
 import { hallSquare } from './sim/townPlots';
-import { bridgeSpan } from './sim/bridges';
+import { bridgeSpan, onDeck } from './sim/bridges';
 import {
   buildingDef,
   buildingFootprint,
@@ -1751,6 +1751,8 @@ export class Game implements UiHost {
       if (!this.world.occupied(x, y)) this.world.rebuildProps(x, y);
     };
     this.builder.onRoadChanged = (x, y) => {
+      // the guideway rises over a road that crosses it
+      if (this.track.get(x, y)?.cls === 'maglev') this.railsDirty = true;
       this.world.roadChanged(x, y);
       this.overhead?.refresh();
       // a road on a platform changes its span, and its neighbours' (#496); refreshed once a frame
@@ -1806,7 +1808,7 @@ export class Game implements UiHost {
       this.atlas,
       this.world.overlay,
       (x, y) => this.world.surfacePoint(x, y),
-      (x, y, upper) => this.world.railAt(x, y, upper).dz,
+      (x, y, axis) => this.world.railAt(x, y, axis).dz,
     );
     this.groundLights = new GroundLights(
       this.atlas,
@@ -1923,8 +1925,8 @@ export class Game implements UiHost {
     this.world.wireGhost = (tiles, kind) =>
       this.overhead.ghost(this.world.overlay, kind === 'third_rail' ? [] : tiles, kind);
     // a train on a beam line rides the beam's top, its skirts down the sides
-    this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
-      const rail = this.world.railAt(x, y, this.trainRenderer?.onGuideway);
+    this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y, axis) => {
+      const rail = this.world.railAt(x, y, axis);
       return this.trainRenderer?.onGuideway &&
         carriesBeam(this.track.get(Math.round(x), Math.round(y)))
         ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX }
@@ -2567,7 +2569,7 @@ export class Game implements UiHost {
                 : -this.world.railAt(b.x, b.y).dz,
           dy = -deck - this.world.elevationOf(b.x, b.y),
           open = water && !raised,
-          piece = this.track.get(b.x, b.y),
+          piece = onDeck(this.builder, b.x, b.y),
           straight = !piece || climbAxes(piece.links).length > 0,
           // a bridge is as wide as its track: narrow gauge alone pulls it in, a crossing of two
           // lines stays wide

@@ -19,6 +19,8 @@ export const TUBE_AXIS = 1.28;
 export const TUBE_FLOOR = TUBE_AXIS - 0.18;
 /** The same in world px: how much higher than the ground a pod is drawn. */
 export const TUBE_FLOOR_PX = TUBE_FLOOR * UP;
+/** How high a pylon's cradle holds the tube, in tiles. */
+export const TUBE_HEAD = TUBE_AXIS - TUBE_R * 0.55;
 /** How high over the ground the tube's picture reaches, in world px. */
 export const TUBE_TOP_PX = (TUBE_AXIS + TUBE_R * 1.1) * UP;
 
@@ -35,9 +37,16 @@ export const underTube = (frame: string) =>
 /** A straight of tube between two pylons, for the ghost; a crossing has none anyway. */
 export const tubeUnheld = (frame: string) =>
   frame.replace(/^track\/(?=straight_hyperloop_)/, 'track/unheld_');
-/** The same under a guideway held off the ground: the line it passes over, whole, and a shadow. */
-export const underBeam = (frame: string) =>
-  underTube(frame.replace(/^(track\/(?:straight|crossing)_)maglev_/, '$1hyperloop_'));
+/**
+ * The same under a guideway held off the ground: the line it passes over, whole, and a shadow; two
+ * shadows where what it passes over is off the ground too (`both`).
+ */
+export const underBeam = (frame: string, both = false) =>
+  underTube(
+    both
+      ? frame.replace(/^(track\/crossing)_[a-z]+_[a-z]+_/, '$1_hyperloop_hyperloop_')
+      : frame.replace(/^(track\/(?:straight|crossing)_)maglev_/, '$1hyperloop_'),
+  );
 
 /** The near half shows from this angle to its opposite: the camera looks down from +x, +y. */
 const SEEN = Math.atan2(0.8165, 1);
@@ -45,8 +54,24 @@ const FAR = [SEEN + Math.PI / 2, SEEN + (Math.PI * 3) / 2] as const,
   NEAR = [SEEN - Math.PI / 2, SEEN + Math.PI / 2] as const;
 const CONCRETE = { lit: '#cbc7bc', shade: '#959289', cap: '#dcd8cd', wet: '#6f7470' };
 
-/** The painter of one tile of tube along `dir`, its ground's middle at (ox, oy) of canvas `c`. */
-export function tubePainter(c: CanvasRenderingContext2D, dir: TubeDir, ox: number, oy: number) {
+/**
+ * How many times as thick a post `head` tiles high is as one that holds the tube over level ground:
+ * a tall one is stouter, so that it does not look like a pole.
+ */
+export const postGirth = (head: number) => Math.min(1.6, Math.max(1, 1 + (head - 1.3) * 0.32));
+
+/**
+ * The painter of one tile of tube along `dir`, its ground's middle at (ox, oy) of canvas `c`. The
+ * tube is `lift` world px higher than over level ground at `t`, -0.5 to 0.5 along the tile, where
+ * it climbs or stands over another line; the posts stand on (ox, oy) as they are.
+ */
+export function tubePainter(
+  c: CanvasRenderingContext2D,
+  dir: TubeDir,
+  ox: number,
+  oy: number,
+  lift?: (t: number) => number,
+) {
   // along the line and across it (toward the camera), in world px per tile
   const a = dir ? { x: HALF_W, y: HALF_H } : { x: -HALF_W, y: HALF_H },
     b = dir ? { x: -HALF_W, y: HALF_H } : { x: HALF_W, y: HALF_H };
@@ -55,8 +80,11 @@ export function tubePainter(c: CanvasRenderingContext2D, dir: TubeDir, ox: numbe
     x: ox + a.x * t + b.x * across,
     y: oy + a.y * t + b.y * across - z * UP,
   });
-  const ring = (t: number, th: number, r = TUBE_R) =>
-    at(t, r * Math.cos(th), TUBE_AXIS + r * Math.sin(th));
+  const ring = (t: number, th: number, r = TUBE_R) => {
+    const p = at(t, r * Math.cos(th), TUBE_AXIS + r * Math.sin(th));
+    if (lift) p.y -= lift(t);
+    return p;
+  };
   const path = (pts: P[]) => {
     c.beginPath();
     pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
@@ -75,6 +103,8 @@ export function tubePainter(c: CanvasRenderingContext2D, dir: TubeDir, ox: numbe
   };
   const steps = (from: number, to: number, n = 16) =>
     Array.from({ length: n + 1 }, (_, k) => from + ((to - from) * k) / n);
+  /** The places along the line a run is drawn through: its ends, and between them where it bends. */
+  const run = (from: number, to: number) => steps(from, to, lift ? 12 : 1);
   const arc = (t: number, from: number, to: number, colour: string, width: number, r = TUBE_R) =>
     stroke(
       steps(from, to).map((th) => ring(t, th, r)),
@@ -82,10 +112,16 @@ export function tubePainter(c: CanvasRenderingContext2D, dir: TubeDir, ox: numbe
       width,
     );
   const along = (th: number, colour: string, width: number, r = TUBE_R) =>
-    stroke([ring(-0.5, th, r), ring(0.5, th, r)], colour, width);
+    stroke(
+      run(-0.5, 0.5).map((t) => ring(t, th, r)),
+      colour,
+      width,
+    );
   const shell = (from: number, to: number, t0 = -0.5, t1 = 0.5) => [
     ...steps(from, to).map((th) => ring(t0, th)),
+    ...run(t0, t1).map((t) => ring(t, to)),
     ...steps(to, from).map((th) => ring(t1, th)),
+    ...run(t1, t0).map((t) => ring(t, from)),
   ];
   const start = () => {
     c.globalAlpha = 1;
@@ -104,20 +140,25 @@ export function tubePainter(c: CanvasRenderingContext2D, dir: TubeDir, ox: numbe
     poly([at(-w1, -d1, z1), at(w1, -d1, z1), at(w1, d1, z1), at(-w1, d1, z1)], CONCRETE.cap);
   };
   return {
-    /** The pylon under the middle of the tile: a slim tapering post that opens into a cradle. */
-    pylon(wet: boolean) {
-      this.post(wet, TUBE_AXIS - TUBE_R * 0.55, [0.07, 0.19]);
+    /**
+     * The pylon under the middle of the tile, a slim tapering post that opens into a cradle, for a
+     * tube `more` tiles higher over its foot than over level ground.
+     */
+    pylon(wet: boolean, more = 0) {
+      this.post(wet, TUBE_HEAD + more, [0.07, 0.19]);
     },
     /** A post of the same family, `head` tiles high, that opens out to `cap` along and across. */
     post(wet: boolean, head: number, cap: [number, number]) {
       start();
       // a low one is all foot and head
-      const neck = Math.max(head * 0.45, head - 0.265);
+      const neck = Math.max(head * 0.45, head - 0.265),
+        k = postGirth(head),
+        wide = k * (0.8 + 0.2 * k);
       const base = at(0, 0, 0);
       const oval = (rx: number, colour: string, alpha: number, dx = 0) => {
         c.globalAlpha = alpha;
         c.beginPath();
-        c.ellipse(base.x + dx, base.y, rx, rx / 2, 0, 0, Math.PI * 2);
+        c.ellipse(base.x + dx, base.y, rx * k, (rx * k) / 2, 0, 0, Math.PI * 2);
         c.fillStyle = colour;
         c.fill();
         c.globalAlpha = 1;
@@ -129,22 +170,22 @@ export function tubePainter(c: CanvasRenderingContext2D, dir: TubeDir, ox: numbe
       } else {
         oval(7.5, '#1c2a16', 0.12, 2);
         oval(5.4, '#1c2a16', 0.18, 1);
-        block(0, 0.05, [0.115, 0.135]);
+        block(0, 0.05 * k, [0.115 * k, 0.135 * k]);
       }
-      block(wet ? -0.03 : 0.05, neck, [0.062, 0.085], [0.048, 0.062]);
+      block(wet ? -0.03 : 0.05 * k, neck, [0.062 * wide, 0.085 * wide], [0.048 * k, 0.062 * k]);
       if (wet) {
         c.globalAlpha = 0.55;
         for (const [a0, b0, a1, b1] of [
           [-0.062, 0.085, 0.062, 0.085],
           [0.062, -0.085, 0.062, 0.085],
-        ])
+        ].map((p) => p.map((v) => v * wide)))
           poly(
             [at(a0, b0, -0.03), at(a1, b1, -0.03), at(a1, b1, 0.06), at(a0, b0, 0.06)],
             CONCRETE.wet,
           );
         c.globalAlpha = 1;
       }
-      block(neck, head, [0.048, 0.062], cap);
+      block(neck, head, [0.048 * k, 0.062 * k], [Math.max(cap[0], 0.055 * k), cap[1]]);
     },
     /** The far half: the dark inside, the strip the pods ride over, far hoops; a collar on a pylon. */
     far(collar: boolean) {

@@ -11,10 +11,12 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import {
   HIGHEST_ARM_M,
+  M_PX,
+  POLE_AT,
+  TILE_METRES,
   PYLON_ARM_M,
   PYLON_STRETCH,
   TALL_ARM_M,
-  UPPER,
   WIRE_ROOM,
   WIRE_SAG as SAG,
 } from '../world/clearance';
@@ -65,8 +67,8 @@ import { signature } from './signature';
 
 export { WIRE_DEAD, WIRE_LIVE };
 /** metres a tile is wide, and world pixels a metre of height takes */
-const TILE_M = 6.24;
-const M = 6.28;
+const TILE_M = TILE_METRES;
+const M = M_PX;
 /** the pylon's three crossarms: height and half width in metres; the earth wire runs over them */
 const PYLON_ARMS = [
   { h: PYLON_ARM_M, half: 2.6 },
@@ -81,7 +83,6 @@ export { TALL_ARM_M };
 const CARRIER_M = MAST.carrier,
   CLEAR_PX = 11;
 /** where the pole stands beside its tile, in tiles (`decorOffset`) */
-const POLE_AT = { x: 0.3, y: -0.3 };
 /**
  * How far outside a plant's footprint its take-off stands, tiles: clear of the front and its doors
  * where the line leaves room, and at least `TAKEOFF_NEAR`.
@@ -1308,7 +1309,11 @@ export class PowerLines {
    */
   private topOver(x: number, y: number): number {
     const roof = layerBeams.get(this.layer)?.roof(x, y) ?? 0,
-      tube = layerTubes.get(this.layer)?.has(x, y) ? UPPER.hyperloop.top : 0;
+      top = layerTubes.get(this.layer)?.topAt(x, y),
+      tube =
+        top === undefined
+          ? 0
+          : (top - this.level({ x, y, plant: false, pylon: true })) / UP_TILE_PX;
     return Math.max(roof, tube) * TILE_M;
   }
   /** How high over the sea the ground under a node is, world px. */
@@ -1317,12 +1322,8 @@ export class PowerLines {
   }
   /** The height over the sea, world px, a wire over (x, y) keeps off what stands high there; null: nothing. */
   private keepOver(x: number, y: number): number | null {
-    const tx = Math.round(x),
-      ty = Math.round(y),
-      roof = layerBeams.get(this.layer)?.roofAt(x, y),
-      tube = layerTubes.get(this.layer)?.has(tx, ty)
-        ? this.level({ x: tx, y: ty, plant: false, pylon: true }) + UPPER.hyperloop.top * UP_TILE_PX
-        : undefined;
+    const roof = layerBeams.get(this.layer)?.roofAt(x, y),
+      tube = layerTubes.get(this.layer)?.topAt(x, y);
     if (roof === undefined && tube === undefined) return null;
     // and a little for what a wire falls between two steps along it
     return Math.max(roof ?? -Infinity, tube ?? -Infinity) + (WIRE_ROOM + 0.015) * UP_TILE_PX;

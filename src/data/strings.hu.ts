@@ -590,12 +590,25 @@ export const HU: Strings = {
       'Bekapcsolt Fúróval az üzem kifúrt terembe kerül: fúrj egyet a Termekkel, vagy kapcsold ki a Fúrót',
     tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
     roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
-    noRampRoom:
-      'A maglev pálya a vasút fölé emelkedik: mindkét oldalon 6 csempe egyenes pálya kell hozzá, amin nincs semmi, vagy a pálya vége',
-    intoRamp: 'A maglev pálya itt a vasút fölé emelkedik: ez a szakasz maradjon sima egyenes',
-    tubeTooLow: 'Nincs hely a cső alatt: amit keresztez, annak a talajon kell futnia',
+    noRampRoom: (n: number) =>
+      `Nincs hely a rámpáknak: még ${n} egyenes csempe kell, amin nincs semmi, vagy a vonal vége`,
+    tooHigh: 'Ami alatta halad, túl magasan van: egy vonal legfeljebb nyolc szintet emelkedik',
+    intoRamp: 'Itt egy vonal átmegy egy másik fölött: ez a szakasz maradjon így',
+    crossTunnel: 'Alagútban és bevágásban egyik vonal sem megy át a másik fölött',
+    guidewayOnBridge: 'A maglev pályának nem kell híd: a saját pillérein áll a vízben',
     poleUnder: 'Ide nem fér oszlop: fölötte vonal megy el',
-    wiresTooLow: 'A vezetékek nem férnének el az emelt pályán járó maglev fölött',
+    wiresTooLow: 'A vezetékek itt nem férnének el a fejük fölött haladó vonal fölött',
+    crossStation: 'Állomásban és a peroncsempéin egyik vonal sem megy át a másik fölött',
+    threeLines:
+      'Egy csempén két vonal keresztezheti egymást, három nem: keresztezd őket egy csempével arrébb',
+    tubeAcross: 'Csövön keresztező elemmel menj át, vagy húzd át rajta',
+    boreStatus: (cost: string, tiles: number, below: number) =>
+      `${cost}   ${tiles} csempe, ebből ${below} a föld alatt`,
+    boreHover: (min: number) =>
+      `Húzva rakj vonalat a föld alá: legalább ${min} csempe, mindkét végén rámpával`,
+    boreRemove: (refund: string, tiles: number) =>
+      `A teljes föld alatti szakasz bontása (${tiles} csempe): ${refund} jár vissza`,
+    boreSelected: (line: string, tiles: number) => `${line} a föld alatt: ${tiles} csempés szakasz`,
     boreLine: 'Csak a cső és a maglev pálya mehet a föld alá',
     boreShort: (n: number) => `Túl rövid a föld alá menéshez: még ${n} csempe kell`,
     boreShape:
@@ -607,7 +620,6 @@ export const HU: Strings = {
     boreCross: 'A föld alatt egy szint van: ott két vonal nem keresztezheti egymást',
     boreHere: 'E csempe alatt vonal fut',
     boreTrain: 'Vonat van ezen a szakaszon',
-    tubeAcross: 'Cső nem keresztez csövet',
     tubeNoWire: 'A cső maga viszi az áramot: nem kell rá felsővezeték',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
     groundStays: 'Itt nem mozdul semmi',
@@ -783,6 +795,8 @@ export const HU: Strings = {
       'Egy vonallal lejjebb teszi a sínt: Törzsvonalból Fővonal, Fővonalból Mellékvonal. Ingyenes.',
     upgradeCost: 'a különbözet',
     drill: 'Fúró',
+    below: 'Alatta',
+    belowTip: 'A föld és a víz alatt: húzva rakj vonalat, mindkét végén rámpával (B)',
     drillHint:
       'Termeket vájt a hegybe a [ és ] billentyűvel választott szinten, és amíg be van kapcsolva, minden hegy üveggé válik. Rámpa módja utat vág a szintek között. A sínes eszközök ilyenkor a kiásott csempékre és a bevágásokba fektetnek. A kapuk maguktól készülnek ott, ahol a vonal kibukkan.',
     drillCost: 'csempénként',
@@ -840,7 +854,9 @@ export const HU: Strings = {
       `${capacity} t teherbírás. Elbírja: ${carries}. ${flavor}`,
     place: {
       track: '✓ fű · erdő · homok · domb\n✗ szikla\nvíz → híd',
-      tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út és vezeték fölött\n✗ szikla, épület, másik cső',
+      tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út, vezeték és cső fölött\n✗ szikla, épület',
+      guideway:
+        '✓ fű · erdő · homok · domb · víz (egyenesen)\n✓ sín, út és maglev pálya fölött\n✗ szikla',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
       bridgePlatform:
         'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd, és sínnel együtt fekszik le; a hídra kattintva megemeled, jobb klikkel leengeded.',
@@ -917,12 +933,13 @@ export const HU: Strings = {
       switch3_trunk:
         '7×4 csempe: a törzsvonal három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       straight_maglev:
-        'Egyenes maglev pálya, csak mágnesvasúti szerelvényeknek. Vezeték nem kell hozzá. A vasút fölött hat-hat egyenes csempés rámpán emelkedik át; út nem keresztezheti. Húzd egy szakasz lefektetéséhez.',
+        'Egyenes maglev pálya, csak mágnesvasúti szerelvényeknek. Vezeték nem kell hozzá. Vasúton, úton és másik maglev pályán magától átmegy fölötte, vízben pedig híd nélkül áll. Húzd egy szakasz lefektetéséhez.',
       curve_maglev:
         'Ötször öt csempe sík talaj, négy és fél sugár: ív, amelyet a mágnesvonat lendületből vesz be. A belső csempék foglaltak. R forgatja.',
       switch_maglev:
         'Maglev váltó, ötször öt csempe: a pályatest kétfelé ágazik. R forgatja mindkét irányba.',
-      crossing_maglev_maglev: 'Két maglev pálya kereszteződik, átjárás nélkül.',
+      crossing_maglev_maglev:
+        'Az egyik maglev pálya átemelkedik a másik fölött: mindkét oldalon hat egyenes csempe kell hozzá, vagy a pálya vége. Egyik vonat sem vár. Az R cseréli meg, melyik van fölül.',
       crossing_maglev_narrow:
         'A maglev pálya átemelkedik egy keskeny nyomtávú vonal fölött: mindkét oldalon hat egyenes csempe kell hozzá, vagy a pálya vége. Egyik vonat sem vár. Az R cseréli meg, melyik vonal merre fut.',
       crossing_maglev_branch:
@@ -946,6 +963,8 @@ export const HU: Strings = {
       crossing_hyperloop_maglev:
         'A cső a pillérein átível egy maglev pálya fölött. Egyik sem vár a másikra. R megcseréli, melyik vonal merre fut.',
       crossing_trunk_trunk: 'Két törzsvonal keresztezi egymást, csatlakozás nélkül.',
+      crossing_hyperloop_hyperloop:
+        'Az egyik cső átemelkedik a másik fölött: mindkét oldalon öt egyenes csempe kell hozzá, vagy a cső vége. Egyik kapszula sem vár. Az R cseréli meg, melyik van fölül.',
       crossing_branch_trunk:
         'Mellékvonal keresztez egy törzsvonalat, csatlakozás nélkül. R megcseréli, melyik vonal merre fut.',
       crossing_main_trunk:
@@ -3520,7 +3539,7 @@ export const HU: Strings = {
       classes: 'A vonat az osztályának megfelelő vonalon és a hálózat minden nagyobb vonalán jár.',
       alone: 'Külön hálózat, amely nem kapcsolódik más vonalhoz: {lines}.',
       tubeLaid:
-        'A cső magas pilléreken áll, és egyetlen egyenes húzással rakható le: nincs íve és nincs váltója. Híd nélkül megy át más vonalak, utak, vezetékek és víz fölött, és ami alatta jár, sosem vár a kapszulára. Ami alatta halad el, annak a talajon kell futnia: nem lehet megemelt maglev pálya vagy annak rámpája, sem megemelt híd. Másik csövet, épületet és a csőállomáson kívül más állomást nem keresztez.',
+        'A cső magas pilléreken áll, és egyetlen egyenes húzással rakható le: nincs íve és nincs váltója. Bármin áthúzhatod: vasúton, úton, vezetéken, vízen, maglev pályán és másik csövön is átmegy, a saját rámpáin annyira emelkedve, amennyire kell, és ami alatta jár, sosem vár a kapszulára. Épületen nem megy át, állomáson pedig csak a csőállomáson.',
       tubeTerminal:
         'A csőállomás a vonalon áll, a végein vagy bárhol közben. Itt lehet kapszulát venni és tartani, és külön raktára van. Egy egyenes szakasz addig van feszültség alatt, amíg valamelyik állomása az elektromos hálózatra van kötve.',
       tubeRiders:
@@ -3654,7 +3673,7 @@ export const HU: Strings = {
       electric:
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',
       maglev:
-        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. Ahol átjárás elemmel keresztez egy vasutat, fölé emelkedik, mindkét oldalon hat egyenes csempés rámpán (vagy a vonal végéig): egyik vonat sem vár, a rámpákba pedig nem kerülhet ív, váltó, állomás vagy újabb kereszteződés. A közeli kereszteződések közös púpot kapnak. A pályát út nem keresztezheti. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
+        'A mágnesvasúti szerelvénynek nem kell sem vezeték, sem akkumulátor ({battery}): a pálya a hálózatból táplálja, így elég neki egy erőmű. A pályája külön hálózat. Húzd át vasúton, úton vagy másik maglev pályán, és magától átemelkedik fölötte: egyik vonat sem vár. Vasúthoz és maglev pályához mindkét oldalon hat egyenes csempés rámpa kell, úthoz három (vagy a vonal végéig); a rámpába nem kerülhet ív, váltó vagy állomás, a közeli kereszteződések pedig közös púpot kapnak. Vízen híd nélkül, a saját pillérein fut egyenesen. Állomásban és alagútban egyik vonal sem megy át a másik fölött. Az állomások, raktárak és városházák ugyanúgy kiszolgálhatók róla, mint bármelyik vonalról.',
       tube: 'Távolsági utasok: a feszültség alatti cső melletti állomáson hetente háromszor annyi utas van, ha a cső legalább 40 csempére lévő másik ilyen, lakott helyen álló állomással köti össze, de ott sem több, mint amennyit a környék lakói adnak. A kapszulának nem kell vezeték: a hálózatra kötött csőállomás az egész egyenes szakaszt táplálja.',
       highVoltage:
         'Az áramot messzire így viheted: állíts fel oszlopokat ({pylon}) az erőműtől. Egy szakasz {span} mezőt hidal át, erőműnél és akkumulátornál ({battery}) {end} mezőt. A talajon semmit sem táplálnak, és a villanyoszlopokhoz nem csatlakoznak. A vonal végén akkumulátor ({battery}) kell: onnan táplálja a vezetékeket, és a mellette álló villanyoszlopok viszik tovább.',
