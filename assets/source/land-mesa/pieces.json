@@ -330,31 +330,29 @@
   "mirrors": {
     "ore_cart_turned": "ore_cart",
     "saguaro_arm_m": "saguaro_arm",
-    "portal_m": "portal",
+    "portal_m": "portal_x",
     "rails_m": "rails"
   },
   "frost": {
-    "snow_foot_a": {
-      "wide": 58,
-      "high": 32,
-      "seed": 5,
-      "along": true
-    },
-    "snow_foot_b": {
-      "wide": 44,
-      "high": 25,
-      "seed": 12,
-      "along": true
-    },
     "snow_lee_a": {
-      "wide": 26,
-      "high": 10,
+      "wide": 30,
+      "high": 13,
       "seed": 31
     },
     "snow_lee_b": {
-      "wide": 18,
-      "high": 8,
+      "wide": 22,
+      "high": 10,
       "seed": 44
+    },
+    "snow_lee_c": {
+      "wide": 26,
+      "high": 10,
+      "seed": 57
+    },
+    "snow_lee_d": {
+      "wide": 18,
+      "high": 9,
+      "seed": 63
     }
   },
   "hand": {
@@ -575,6 +573,106 @@
       "high": 0.97,
       "tone": [0.93, 0.93, 0.95],
       "lean": -0.07
+    },
+    "portal_x": {
+      "of": "portal",
+      "wide": 1.1,
+      "high": 1.1,
+      "tone": [1, 0.97, 0.94],
+      "slant": 0.26
+    },
+    "saguaro_lean": {
+      "of": "saguaro_arm",
+      "wide": 1,
+      "high": 1.12,
+      "tone": [0.98, 1, 0.92],
+      "lean": 0.34
+    },
+    "saguaro_dead": {
+      "of": "saguaro_old",
+      "wide": 0.86,
+      "high": 0.98,
+      "tone": [1.5, 1.26, 1.0],
+      "lean": -0.16,
+      "grey": 0.92
+    },
+    "young_a": {
+      "of": "saguaro_young",
+      "wide": 1.1,
+      "high": 1.0,
+      "tone": [0.98, 1, 0.94],
+      "lean": 0.12
+    },
+    "young_b": {
+      "of": "saguaro_young",
+      "wide": 1.0,
+      "high": 0.72,
+      "tone": [1.06, 1.03, 0.9],
+      "lean": -0.2
+    },
+    "young_c": {
+      "of": "saguaro_young",
+      "wide": 0.9,
+      "high": 1.2,
+      "tone": [0.92, 0.98, 0.95],
+      "lean": -0.1
+    },
+    "young_d": {
+      "of": "saguaro_young",
+      "wide": 0.8,
+      "high": 0.5,
+      "tone": [1.1, 1.05, 0.88],
+      "lean": 0.26
+    }
+  },
+  "trodden": {
+    "trodden_stop": {
+      "size": 3.2,
+      "earth": [104, 52, 36],
+      "cover": 0.62,
+      "soft": 0.1,
+      "paths": [
+        [[-0.55, 0.12, 0.5]],
+        [[0.55, -0.13, 0.42]],
+        [
+          [-0.5, 0.25, 0.24],
+          [-0.1, 0.42, 0.2],
+          [0.35, 0.3, 0.19],
+          [0.6, 0.05, 0.24]
+        ],
+        [
+          [-0.1, 0.4, 0.2],
+          [0.1, 0.9, 0.17],
+          [0.12, 1.5, 0.07]
+        ]
+      ],
+      "dark": [
+        [-0.5, 0.08, 0.3],
+        [0.58, -0.15, 0.22]
+      ]
+    },
+    "trodden_wagon": {
+      "size": 4,
+      "earth": [104, 52, 36],
+      "cover": 0.6,
+      "soft": 0.07,
+      "rough": 0.4,
+      "paths": [
+        [[0, 0.1, 0.42]],
+        [
+          [-0.17, 0.1, 0.09],
+          [-0.2, -0.8, 0.075],
+          [-0.1, -1.5, 0.06],
+          [0.1, -1.95, 0.01]
+        ],
+        [
+          [0.19, 0.1, 0.09],
+          [0.16, -0.8, 0.075],
+          [0.26, -1.5, 0.06],
+          [0.46, -1.95, 0.01]
+        ]
+      ],
+      "dark": [[0.05, 0.0, 0.24]]
     }
   },
   "groups": {
@@ -591,18 +689,33 @@
       ["red_stones", 18, 10]
     ],
     "adit_x": [
-      ["wall_x", 4, -25, false, 0],
-      ["portal", 1, -16, false, 1],
-      ["rails", 0, -4, false, 2],
-      ["block_small", 21, -2, false, 3],
-      ["block_low", -19, -14, false, 3]
+      ["portal_x", 0, -13, false, 1],
+      ["rails", 0, -3, false, 2],
+      ["block_small", 15, 5, false, 3],
+      ["block_low", -17, -9, false, 3]
     ],
     "adit_y": [
-      ["wall_y", -4, -25, false, 0],
-      ["portal_m", -1, -16, false, 1],
-      ["rails_m", 0, -4, false, 2],
-      ["block_small", -20, -2, false, 3],
-      ["block_flat", 20, -13, false, 3]
+      ["portal_m", 0, -13, false, 1],
+      ["rails_m", 0, -3, false, 2],
+      ["block_small", -15, 5, false, 3],
+      ["block_flat", 17, -9, false, 3]
+    ],
+    "saguaro_clump": [
+      ["young_c", -3, -3],
+      ["young_a", 5, -2],
+      ["young_b", -9, 1],
+      ["young_d", 1, 3],
+      ["young_b", 10, 3, true]
+    ],
+    "saguaro_low": [
+      ["young_c", 0, -2],
+      ["young_b", -5, 0],
+      ["young_a", 6, 0, false],
+      ["pear_small", -1, 4]
+    ],
+    "stones_few": [
+      ["block_small", -5, 0],
+      ["block_small", 6, 3, true]
     ],
     "blocks_a": [
       ["block_big", -4, -3],
@@ -690,7 +803,12 @@
     "wall_y",
     "mine",
     "portal",
+    "portal_x",
     "portal_m",
+    "young_a",
+    "young_b",
+    "young_c",
+    "young_d",
     "rails",
     "rails_m",
     "block_heap",

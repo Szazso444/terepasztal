@@ -146,6 +146,11 @@ const HIGH = 4;
 
 /** What stands tall in a drift. */
 const UPRIGHT = /saguaro|juniper|rockfall|red_boulders/;
+/** What the map sets there that is as tall. */
+const TALL: ReadonlySet<PropKind> = new Set<PropKind>(['cactus', 'deadtree']);
+/** Whether something tall at (x, y) stands before or behind `o` in the picture, so that one covers the other. */
+const crosses = (o: { x: number; y: number }, x: number, y: number) =>
+  Math.abs(o.x - o.y - x + y) < 0.6 && Math.abs(o.x + o.y - x - y) < 3;
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
 export const LOW_LAND: ReadonlySet<string> = new Set(
   Object.values(PLACE_BOOKS)
@@ -363,7 +368,7 @@ const builtOn = (i: number, w: number, ctx: BankContext) =>
 /** What is broad, what stands for it beside a track, and snow on the ground. */
 const BROAD = /^land_mesa\/(blocks_|juniper|twisted|bleached|sage|prickly|yucca)/,
   TUFTS = ['land_mesa/tuft_b', 'land_mesa/agave_small', 'land_mesa/tuft_e'],
-  MAT = /^land_mesa\/snow_/,
+  MAT = /^land_mesa\/(snow|trodden)_/,
   /** What spreads wide over the ground: it keeps off the water with all of itself. */
   WIDELY = /^land_mesa\/(tuft|sage|prickly|yucca|agave|ocotillo|barrel|pear)/;
 /** Whether the ground is dry at (x, y) and `r` tiles round it. */
@@ -392,10 +397,10 @@ export const tiedToTile = (map: GameMap, x: number, y: number) =>
 const LEE =
   /^land_mesa\/(blocks|tilted|juniper|twisted|sage|prickly|yucca|hoodoo|towers|rock_|red_ledge|wagon|water)/;
 /**
- * The snow of tile (x, y), seen in winter alone (seasonCoat.ts): in the shade at the foot of a wall and
- * in the lee of stones and shrubs. Open ground has none.
+ * The snow in the lee of what stands on tile (x, y), seen in winter alone (seasonCoat.ts). What lies at
+ * the walls and on the terraces is in the ground (mesaSnow.ts).
  */
-function snowOn(map: GameMap, x: number, y: number, out: IslePiece[], foot: boolean) {
+function snowOn(map: GameMap, x: number, y: number, out: IslePiece[]) {
   const roll = (a: number, b: number, k: number) =>
       hash2(Math.round((a + map.originX) * 16), Math.round((b + map.originY) * 16), map.seed + k),
     lay = (id: string, px: number, py: number, scale: number) =>
@@ -405,19 +410,12 @@ function snowOn(map: GameMap, x: number, y: number, out: IslePiece[], foot: bool
     const big = /blocks|tilted|hoodoo|towers|rock_|ledge|wagon|water/.test(p.id) ? 1.35 : 0.85,
       off = 0.13 * big;
     lay(
-      roll(p.x, p.y, 3403) < 0.6 ? 'snow_lee_a' : 'snow_lee_b',
+      `snow_lee_${'abcd'[Math.floor(roll(p.x, p.y, 3403) * 4)]}`,
       Math.min(x + 0.49, p.x + off),
       Math.max(y - 0.49, p.y - off),
       big * (p.scale ?? 1),
     );
   }
-  if (foot && wallsBehind(map, x, y).x && !washBeside(map, x, y) && roll(x, y, 3407) < 0.72)
-    lay(
-      roll(x, y, 3409) < 0.6 ? 'snow_foot_a' : 'snow_foot_b',
-      x - 0.02,
-      y + (roll(x, y, 3411) - 0.5) * 0.5,
-      0.85 + 0.3 * roll(x, y, 3413),
-    );
 }
 
 /** What the drifts and places set on tile (x, y). */
@@ -450,6 +448,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       list.every(
         (o) => o === undefined || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
       ) &&
+      !(UPRIGHT.test(id) && list.some((o) => UPRIGHT.test(o.id) && crosses(o, px, py))) &&
       props.every((p) => {
         if (lonely(map, x, y, p)) return true;
         return (
@@ -458,10 +457,17 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       });
 
   // the places first: the drifts keep clear of them
-  const near: IslePiece[] = [];
+  const near: IslePiece[] = [],
+    // and nothing tall of theirs covers a cactus of the map's own
+    tall: { x: number; y: number }[] = [];
   for (let dy = -REACH; dy <= REACH; dy++)
     for (let dx = -REACH; dx <= REACH; dx++)
-      if (inside(map, x + dx, y + dy)) near.push(...(placeAt(map, x + dx, y + dy) ?? []));
+      if (inside(map, x + dx, y + dy)) {
+        near.push(...(placeAt(map, x + dx, y + dy) ?? []));
+        for (const p of inMesa(map, x, y) ? (map.props.get((y + dy) * map.w + x + dx) ?? []) : [])
+          if (TALL.has(p.kind) && !lonely(map, x + dx, y + dy, p))
+            tall.push({ x: x + dx + p.ox, y: y + dy + p.oy });
+      }
   const s = spotOf(map, x, y);
   // what is built or laid on a tile just behind would be hidden by something tall here
   const built = (list: readonly (readonly [number, number])[]) =>
@@ -499,7 +505,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
   }
   // a broad thicket would lie over what is built beside it: a tuft stands there instead
   const crowded = N8.some(([dx, dy]) => ctx.occupied(x + dx, y + dy));
-  if (book === MESA_PLACES) snowOn(map, x, y, out, foot);
+  if (book === MESA_PLACES) snowOn(map, x, y, out);
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
@@ -544,6 +550,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
         continue;
       if (hides(id) || (!flat && !clear(id, px, py, taken)) || !free(px, py, foot ? 0.02 : 0.08))
         continue;
+      if (UPRIGHT.test(id) && tall.some((o) => crosses(o, px, py))) continue;
       if (shore && !dry(map, px, py, WIDELY.test(id) ? 0.36 : 0.06)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };

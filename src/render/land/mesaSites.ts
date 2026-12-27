@@ -25,6 +25,8 @@ export interface SitePiece {
   scale?: number;
   flip?: boolean;
   odds?: number;
+  /** tiles it lies over besides its own, from the middle: built on one of them, it goes */
+  over?: readonly (readonly [number, number])[];
 }
 export interface Site {
   name: string;
@@ -87,8 +89,8 @@ export function siteAt(map: GameMap, sites: readonly Site[], x: number, y: numbe
 /**
  * The mines on the map's tiles from (x0, y0) up to (x1, y1), for whoever draws the cliffs: tile (x, y)
  * lies at the foot of the wall the mine is cut into, on its side toward -y, or toward -x if `turned`. The
- * mine's picture (`land_mesa/adit_x`, `adit_y`) brings its own stretch of wall, 54 world px wide, middle
- * on that tile: nothing of the wall's need stand there.
+ * mine's picture (`land_mesa/adit_x`, `adit_y`) is the opening alone, a timber frame 23 world px wide and
+ * as high with its dark mouth: the wall runs on behind it, and no rubble lies on its tile.
  */
 export function minesIn(
   map: GameMap,
@@ -307,6 +309,7 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
         ...(site.wall && {
           needs: [1, 2].map((d) => (turned ? y * map.w + x + d : (y + d) * map.w + x)),
         }),
+        ...(p.over && { needs: p.over.map(([a, b]) => (y + b) * map.w + x + a) }),
       });
     });
   };
