@@ -28,8 +28,8 @@ const TURFED: ReadonlySet<number> = new Set([
 const STONE_DARK = 253,
   STONE = 254;
 const MATTER: Readonly<Record<number, readonly [number, number, number]>> = {
-  [STONE_DARK]: [92, 90, 84],
-  [STONE]: [150, 148, 138],
+  [STONE_DARK]: [74, 74, 70],
+  [STONE]: [128, 127, 118],
 };
 
 /** What is drawn at one depth: how near the camera its foot is. */
@@ -255,15 +255,15 @@ export class Verdure {
       [0, 1, 2, 3, 4, 5, 6].map((k): Point => {
         const a = (k / 7) * Math.PI * 2,
           l = r * (0.65 + 0.6 * roll(q + k));
-        return [x + Math.cos(a) * l, y + Math.sin(a) * l * 0.42];
+        return [x + Math.cos(a) * l, y + Math.sin(a) * l * 0.62];
       });
     for (let k = 0; k < 3; k++) {
       if (roll(12 + k) > 0.6) continue;
       const x = X + (roll(15 + k) - 0.5) * wide * 1.6,
         y = Y + wide * 0.3 * roll(18 + k),
-        r = 0.9 + 1.1 * roll(21 + k);
+        r = 1.7 + 1.5 * roll(21 + k);
       this.blade(ring(x + 0.3, y + 0.5, r * 1.15, 24), STONE_DARK);
-      this.blade(ring(x - 0.1, y - 0.1, r * 0.85, 24), STONE);
+      this.blade(ring(x - 0.35, y - 0.4, r * 0.8, 24), STONE);
     }
   }
 
