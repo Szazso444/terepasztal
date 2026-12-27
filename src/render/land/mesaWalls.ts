@@ -67,7 +67,8 @@ type RGB = readonly [number, number, number];
 const EDGE_LIT: RGB = [255, 206, 154],
   FACE_LIT: RGB = [222, 132, 84],
   FACE_DARK: RGB = [168, 86, 58],
-  INK: RGB = [66, 28, 24];
+  INK: RGB = [66, 28, 24],
+  CRACK: RGB = [122, 58, 38];
 
 /** One piece in the picture. */
 interface Item {
@@ -120,6 +121,17 @@ type Line = [
   ...[number, number, number, number, number, number],
   ...[number, number, number, number, number, number],
 ];
+interface Crack {
+  X: number;
+  Y: number;
+  hi: number;
+  depth: number;
+  /** the way in on the map, and its length in tiles */
+  nx: number;
+  ny: number;
+  long: number;
+  seed: number;
+}
 interface Picture {
   left: number;
   top: number;
@@ -148,6 +160,8 @@ export class MesaWalls {
   private ledge = new Float32Array(0);
   private ledgeAt = new Float32Array(0);
   private rims = new Rims();
+  /** cracks that run from a cleft into the top: from where on the picture, which way, how far */
+  private readonly cracks: Crack[] = [];
   /** the rims' lines by cells, as `Rims.add` takes them: they stay as long as the land does */
   private readonly lines = new Map<number, number[]>();
   private drawn: number[] = NOTHING;
@@ -194,6 +208,7 @@ export class MesaWalls {
     for (let y = area.y - far - 2; y < area.y + area.h + nearer + 2; y++)
       for (let x = area.x - far - 2; x < area.x + area.w + nearer + 2; x++) this.line(x, y);
     if (!this.rims.at.length) return;
+    this.cracks.length = 0;
     this.pieces(items);
     this.any = true;
     const size = picture.width * picture.height;
@@ -215,6 +230,7 @@ export class MesaWalls {
     items.sort((a, b) => a.depth - b.depth || a.order - b.order || a.X - b.X);
     for (const i of items) this.draw(i, picture);
     this.lay(picture);
+    for (const c of this.cracks) this.crack(c, picture);
   }
 
   /** How far inside the rock of level `l` map point (x, y) lies. */
@@ -356,7 +372,7 @@ export class MesaWalls {
             }
             const wall = bends.tall(k, mx - i, my - j);
             this.inside(l, mx, my);
-            const { id, edge } = buttressAt(borderAt.x, borderAt.y);
+            const { id, edge } = buttressAt(borderAt.x, borderAt.y, borderAt.round);
             this.enter(ends, nx, ny, [hi, lo, strong * red, wall, left, id, edge], top);
           }
         }
@@ -449,12 +465,28 @@ export class MesaWalls {
           done.push({ first: c, list: [k] });
         } else done[run].list.push(k);
       }
-    for (const { first, list } of done) this.hang(first, list, items);
+    for (const { first, list } of done) {
+      // the great nose of a corner is wider than any one piece
+      const rise = at[list[0] + 4] - at[list[0] + 5],
+        most = ((54 * (rise + leanOf(rise))) / TALL) * FINE,
+        parts = Math.ceil(list.length / most);
+      for (let n = 0; n < parts; n++) {
+        const from = Math.round((n * list.length) / parts),
+          to = Math.round(((n + 1) * list.length) / parts);
+        this.hang(first + from, list.slice(from, to), items, n > 0, n < parts - 1);
+      }
+    }
   }
-  private hang(first: number, list: number[], items: Item[]) {
+  private hang(
+    first: number,
+    list: number[],
+    items: Item[],
+    /** whether the same buttress goes on to its left and right: no cleft lies there */
+    onLeft: boolean,
+    onRight: boolean,
+  ) {
     const { at } = this.rims,
       wide = list.length / FINE;
-    if (wide < 0.3) return;
     let side = 0,
       d = 0;
     for (const k of list) {
@@ -512,9 +544,18 @@ export class MesaWalls {
     items.push({
       ...{ depth: d, order: 1, id, X: X - (((a + b) / 2 - f.ax) / resolution) * across },
       ...{ Y: 0, wide: across, tall, lo, hi, rim: list, first },
-      ...{ left: left.deep, right: right.deep, under: left.over },
+      ...{ left: onLeft ? 0.12 : left.deep, right: onRight ? 0.12 : right.deep, under: left.over },
       sure: this.open(lo, Math.round(mx - nx * 0.3), Math.round(my - ny * 0.3)),
     });
+    // one deep cleft in a few goes on as a crack in the top
+    if (wall > 0.5 && !onRight && right.deep > 0.4 && roll(90) < 0.3 && nx + ny > 0.3) {
+      const m = list[list.length - 1],
+        l = Math.hypot(nx, ny) || 1;
+      this.cracks.push({
+        ...{ X: (first + list.length) / FINE, Y: at[m + 1], hi, depth: at[m + 6] },
+        ...{ nx: -nx / l, ny: -ny / l, long: 0.45 + 0.75 * roll(91), seed: wx * 7 + wy },
+      });
+    }
     // pieces lean, and leave bare wedges beside them: an unbroken face stands behind them all
     const behind = kind === 'shaded' ? 's_wide_a' : 'l_wide_a',
       g = this.sheet!.frames[behind],
@@ -678,6 +719,62 @@ export class MesaWalls {
     return (1 + round) * (1 - 0.72 * dark) * (1 - cast);
   }
 
+  /** Draws a crack from a cleft into the top: it bends in short straight runs, tapers and may fork once. */
+  private crack({ X, Y, hi, depth, nx, ny, long, seed }: Crack, pic: Picture, fork = true) {
+    let x = X,
+      y = Y,
+      turn = 0,
+      gone = 0;
+    for (let n = 0; gone < long; n++) {
+      const run = 0.1 + 0.14 * hash2(seed, n, 5531);
+      turn += (hash2(seed, n, 5533) - 0.5) * 1.5 - turn * 0.5;
+      const a = nx * Math.cos(turn) - ny * Math.sin(turn),
+        b = nx * Math.sin(turn) + ny * Math.cos(turn),
+        dx = (a - b) * 32 * run,
+        dy = (a + b) * 16 * run,
+        steps = Math.ceil(Math.hypot(dx, dy) * pic.scale * 2);
+      for (let s = 0; s < steps; s++) {
+        const t = s / steps,
+          thin = 1 - (gone + run * t) / long;
+        this.dot(x + dx * t, y + dy * t, 0.25 + 0.75 * thin, hi, depth, pic);
+      }
+      x += dx;
+      y += dy;
+      gone += run;
+      if (fork && n === 1 && hash2(seed, 9, 5535) < 0.5)
+        this.crack(
+          {
+            ...{ X: x, Y: y, hi, depth, seed: seed + 31, long: (long - gone) * 0.6 },
+            ...{ nx: a * 0.6 - b * 0.8, ny: a * 0.8 + b * 0.6 },
+          },
+          pic,
+          false,
+        );
+    }
+  }
+  /** A dot of a crack, `wide` world px across, soft by coverage, with a lit side below it. */
+  private dot(X: number, Y: number, wide: number, hi: number, depth: number, pic: Picture) {
+    const { ledge, ledgeAt } = this,
+      x = (X - pic.left) * pic.scale - 0.5,
+      y = (Y - pic.top) * pic.scale - 0.5,
+      i = Math.floor(x),
+      j = Math.floor(y);
+    for (let q = 0; q < 2; q++)
+      for (let p = 0; p < 2; p++) {
+        const c = i + p,
+          r = j + q;
+        if (c < 0 || r < 0 || c >= pic.width || r >= pic.height) continue;
+        const o = (r * pic.width + c) * 4,
+          near = (p ? x - i : 1 - x + i) * (q ? y - j : 1 - y + j),
+          cover = Math.max(0, Math.min(0.75, near * wide * 1.2) - ledge[o + 3]);
+        if (cover <= 0) continue;
+        for (let n = 0; n < 3; n++) ledge[o + n] += CRACK[n] * cover;
+        ledge[o + 3] += cover;
+        ledgeAt[o / 2] = Math.max(ledgeAt[o / 2], depth);
+        ledgeAt[o / 2 + 1] = hi;
+      }
+  }
+
   /** Lays the ledge of every rim into the picture, by its columns. */
   private lay(pic: Picture) {
     const { ledge, ledgeAt } = this,
@@ -754,7 +851,11 @@ export class MesaWalls {
             INK[0],
             INK[1],
             INK[2],
-            (0.35 + 0.45 * unit(-at[k + 2] / 0.5)) * (1 - f) * wall,
+            // as a pen that is pressed and let go
+            (0.35 + 0.45 * unit(-at[k + 2] / 0.5)) *
+              (1 - f) *
+              wall *
+              (0.12 + 0.88 * unit((surfaceNoise(mx * 0.9, my * 0.9 + 3, 5529) - 0.34) / 0.26)),
           );
         }
         if (strong <= 0) continue;

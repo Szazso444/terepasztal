@@ -137,10 +137,12 @@ export class MesaWash {
   paint(x: number, y: number, color: number[], share: number) {
     const wx = x + this.map.originX,
       wy = y + this.map.originY,
-      // the banks are chipped as the rock is
-      chip = cliffSheet(wx, wy, 0) * CHIP,
-      here = this.at(x, y) + chip;
-    if (here < -0.16 || share <= 0) return;
+      bed = this.at(x, y);
+    // no chip reaches this far
+    if (share <= 0 || bed < -0.16 - CHIP * 0.5) return;
+    // the banks are chipped as the rock is
+    const here = bed + cliffSheet(wx, wy, 0) * CHIP;
+    if (here < -0.16) return;
     // it thins out in streaks where it ends
     const stays = this.at(x, y, this.stays);
     if (stays < 1)
