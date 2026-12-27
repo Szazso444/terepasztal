@@ -199,7 +199,7 @@ describe('a pole where a line comes to stand overhead', () => {
       expect(lay(w, 'branch', 0)).toEqual([]);
       expect(poleAt(w, AT + 1, AT)).toBeTruthy();
       expect(poleAt(w, AT + 1, AT + 1)).toBeTruthy();
-      expect(lay(w, top, 1), top).toContain(STR.build.poleInWay);
+      expect(lay(w, top, 1), top).toContain(STR.build.atTile(STR.build.poleInWay, AT + 1, AT));
       expect(w.builder.decorAt(AT + 1, AT), top).toBeTruthy();
     }
   });

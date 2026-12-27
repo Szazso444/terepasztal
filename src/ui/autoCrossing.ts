@@ -161,7 +161,9 @@ export function checkCrossed(
     const why = crossed.refused.get(i) ?? (crossed.crossing.has(i) && !s.ok ? s.reason : undefined);
     if (!why) return s;
     const { x, y } = crossed.pieces[i];
-    return { ...s, ok: false, cost: {}, reason: STR.build.atTile(why, x, y) };
+    // a pole in the way is named with its own tile already
+    const reason = why.startsWith(STR.build.poleInWay) ? why : STR.build.atTile(why, x, y);
+    return { ...s, ok: false, cost: {}, reason };
   });
   const reason = check.at === undefined ? check.reason : steps[check.at].reason;
   return { ...crossed, check: { ...check, steps, reason } };
