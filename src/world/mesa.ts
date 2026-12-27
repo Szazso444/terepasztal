@@ -434,8 +434,10 @@ export const MESA_DRY = 2;
  *
  * Tiles outside the region are not touched. The planes must be true FORM_CELL + MESA_DRY tiles
  * around `span`, and `desert` REGION_REACH tiles further.
+ *
+ * Returns the canyon systems that reach the span.
  */
-export function layMesa(f: MesaField, span: Span, g: MesaGround) {
+export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonSite[] {
   const { w, h, originX, originY, terrain, biome, climate, levels } = f;
   const seed = mesaSeed(g.seed);
   const eligible = (x: number, y: number) => {
@@ -469,7 +471,7 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround) {
   let any = false;
   for (let y = span.y0; y < span.y1 && !any; y++)
     for (let x = span.x0; x < span.x1 && !any; x++) any = region[y * w + x] === 1;
-  if (!any) return;
+  if (!any) return [];
   const wet = (x: number, y: number) => {
     for (let dy = -MESA_DRY; dy <= MESA_DRY; dy++)
       for (let dx = -MESA_DRY; dx <= MESA_DRY; dx++)
@@ -546,6 +548,7 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround) {
       terrain[i] = Terrain.Sand;
       levels[i] = 0;
     }
+  return built;
 }
 
 /** How far from a canyon system's disk the other forms stand. */

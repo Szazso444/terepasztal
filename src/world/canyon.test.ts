@@ -7,8 +7,10 @@ import {
   canyonSites,
   type Canyon,
   type CanyonGround,
+  type CanyonSite,
 } from './canyon';
-import { generateMap } from './mapgen';
+import { tileLevels } from './elevation';
+import { generateMap, generateMapPlanes } from './mapgen';
 import { Biome, Terrain, type GameMap } from './tiles';
 
 const R = CANYON_RADIUS;
@@ -241,6 +243,75 @@ describe('the canyons of a generated world', () => {
       expect(moved, `seed ${seed}`).toBe(0);
     }
   }, 60_000);
+
+  it('keep two dry tiles beside water and every step at four levels or fewer', () => {
+    for (const seed of SEEDS) {
+      const [before, after] = world(seed);
+      const { w, h } = after;
+      const lv = tileLevels(after);
+      let steep = 0;
+      let wet = 0;
+      for (let i = 0; i < w * h; i++) {
+        if ((i + 1) % w && Math.abs(lv[i] - lv[i + 1]) > 4) steep++;
+        if (i + w < w * h && Math.abs(lv[i] - lv[i + w]) > 4) steep++;
+        if (after.climate![i] !== Biome.Mesa) continue;
+        if (after.generatedLevel![i] <= before.generatedLevel![i]) continue;
+        const x = i % w;
+        const y = (i - x) / w;
+        for (let b = Math.max(0, y - 2); b <= Math.min(h - 1, y + 2); b++)
+          for (let a = Math.max(0, x - 2); a <= Math.min(w - 1, x + 2); a++)
+            if (after.terrain[b * w + a] === Terrain.Water) wet++;
+      }
+      expect([steep, wet], `seed ${seed}`).toEqual([0, 0]);
+    }
+  }, 60_000);
+
+  it('are in some of the broad mesas, not in all', () => {
+    let broad = 0;
+    let canyons = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const { map: m, canyons: found } = generateMapPlanes(seed, SIZE);
+      // the systems with walls to speak of: the mesa's other forms keep off their disks
+      const sites = found.filter((s) => {
+        let walls = 0;
+        for (let y = -s.r; y <= s.r; y++)
+          for (let x = -s.r; x <= s.r; x++) {
+            const a = s.x - m.originX + x;
+            const b = s.y - m.originY + y;
+            if (a < 0 || b < 0 || a >= m.w || b >= m.h || x * x + y * y > s.r * s.r) continue;
+            const i = b * m.w + a;
+            if (m.climate![i] === Biome.Mesa && m.generatedLevel![i] >= 3) walls++;
+          }
+        return walls >= 80;
+      });
+      const seen = new Uint8Array(m.w * m.h);
+      for (let i = 0; i < seen.length; i++) {
+        if (seen[i] || m.climate![i] !== Biome.Mesa) continue;
+        const queue = [i];
+        seen[i] = 1;
+        let [x0, y0, x1, y1] = [m.w, m.h, 0, 0];
+        for (let head = 0; head < queue.length; head++) {
+          const k = queue[head];
+          const x = k % m.w;
+          const y = (k - x) / m.w;
+          [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+          for (const n of [x ? k - 1 : -1, x < m.w - 1 ? k + 1 : -1, k - m.w, k + m.w])
+            if (n >= 0 && n < seen.length && !seen[n] && m.climate![n] === Biome.Mesa) {
+              seen[n] = 1;
+              queue.push(n);
+            }
+        }
+        if (Math.max(x1 - x0, y1 - y0) < 39) continue;
+        broad++;
+        const area = new Set(queue);
+        const centre = (s: CanyonSite) => (s.y - m.originY) * m.w + s.x - m.originX;
+        if (sites.some((s) => area.has(centre(s)))) canyons++;
+      }
+    }
+    expect(broad).toBeGreaterThan(10);
+    expect(canyons / broad).toBeGreaterThan(0.2);
+    expect(canyons / broad).toBeLessThan(0.65);
+  }, 120_000);
 
   it('shut no floor of the mesa in', () => {
     for (const seed of SEEDS) {

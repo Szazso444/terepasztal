@@ -24,6 +24,7 @@ import {
   massifWander,
   sculptMountains,
 } from './mountains';
+import type { CanyonSite } from './canyon';
 import { MESA_STYLE, layMesa, type MesaStyle } from './mesa';
 
 export interface MapGenParams {
@@ -562,6 +563,8 @@ export interface MapPlanes {
   shore: Uint8Array;
   /** the seed of the world's massifs and shapes (massifAt, shapeAt) */
   massifSeed: number;
+  /** the canyon systems of the mesa that reach the map, in world tiles (canyon.ts) */
+  canyons: CanyonSite[];
 }
 
 /**
@@ -701,8 +704,9 @@ export function generateMapPlanes(
   field.biome = biomeRules(field, river, sea, inMap);
   // the ground before the mesa, which the oil below is laid on
   const before = mesa ? terrain.slice() : terrain;
+  let canyons: CanyonSite[] = [];
   if (mesa)
-    layMesa({ ...field, climate, levels }, inMap, {
+    canyons = layMesa({ ...field, climate, levels }, inMap, {
       seed,
       style: mesa,
       keepOut: grow(start, rs),
@@ -777,6 +781,7 @@ export function generateMapPlanes(
     lake: cropPlane(lake, w, mw, mh),
     shore,
     massifSeed: seeds.massif,
+    canyons,
   };
 }
 
