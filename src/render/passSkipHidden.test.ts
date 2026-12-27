@@ -78,8 +78,7 @@ describe('a hidden layer while the camera moves', () => {
   });
 
   it('is computed where something above it hid it, and left out from then on', () => {
-    const { root, near, frame } = world(),
-      outer = root.parent!;
+    const { root, near, frame } = world();
     root.visible = false;
     frame();
     expect(near.globalDisplayStatus).toBeLessThan(7);
@@ -90,7 +89,6 @@ describe('a hidden layer while the camera moves', () => {
     root.visible = true;
     frame();
     expect([at(near), near.globalDisplayStatus]).toEqual([90, 7]);
-    expect(outer).toBeDefined();
   });
 
   it('is still computed while it is only clear to the eye', () => {
