@@ -201,6 +201,8 @@ function meet({ rail, a, b }: Meet) {
   const w = world();
   w.builder.free = true;
   station(w, 'tube_terminal', 19, 2, 1);
+  // a tube below wants a terminal of its own, to carry the current
+  if (rail === 'hyperloop') station(w, 'tube_terminal', 38, ROW, 0);
   for (let i = 2; i <= 40; i++) {
     if (i === ROW) continue;
     w.track.place(i, ROW, 'straight', 1, rail);
@@ -225,7 +227,14 @@ function meet({ rail, a, b }: Meet) {
     w.fleet.trains.push(t);
     return t;
   };
-  const railway = rail === 'maglev' ? 'transrapid' : rail === 'narrow' ? 'mav490' : 'f7';
+  const railway =
+    rail === 'hyperloop'
+      ? 'hyperloop_pod'
+      : rail === 'maglev'
+        ? 'transrapid'
+        : rail === 'narrow'
+          ? 'mav490'
+          : 'f7';
   return {
     w,
     trains: [
@@ -239,7 +248,8 @@ describe('a train below and a pod above', () => {
   // two trains are driven for up to 60 game seconds in each case
   it('never wait for each other, though they stand on one tile at once', () => {
     let together = 0;
-    for (const rail of BELOW)
+    // a second pod below among them: two of a kind tell their levels apart by the way they run
+    for (const rail of [...BELOW, 'hyperloop'] as const)
       for (const [a, b] of [
         [3, 3],
         [4, 8],
@@ -265,7 +275,10 @@ describe('a train below and a pod above', () => {
             if (h && (h.x > 24 || h.y > 24)) through.add(t.id);
           }
         }
-        expect(through.size, `${rail} ${a} ${b}`).toBe(2);
+        expect(
+          through.size,
+          `${rail} ${a} ${b} ${trains.map((t) => `${JSON.stringify(t.headTile)} ${t.state} ${t.lastMessage}`)}`,
+        ).toBe(2);
       }
     expect(together).toBeGreaterThan(0);
   }, 70_000);
