@@ -57,7 +57,7 @@ import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
-import { bankAt, bankShade, lightBank, lightSnow, noBank } from './land/bank';
+import { bankAt, bankShade, lightBank, lightSnow, noBank, SOFT_BANKS } from './land/bank';
 import { Verdure } from './land/verdure';
 import { Outcrops, type StoneSheet } from './land/outcrop';
 import { MesaRock, redShare } from './mesaRock';
@@ -610,8 +610,8 @@ self.onmessage = async (event: MessageEvent) => {
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
           if (!block && nearEdge(tileIndex))
-            bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
-          else bank.on = bank.face = bank.crest = bank.foot = 0;
+            bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank, softAt(tx, ty));
+          else bank.on = bank.face = bank.crest = bank.foot = bank.soft = 0;
           unshaded = lumaOf(color);
           if (grown > 0) {
             for (let c = 0; c < 3; c++) turf[c] = color[c];
@@ -635,7 +635,10 @@ self.onmessage = async (event: MessageEvent) => {
           // a stone has the light of its sides in its own colour
           if (block) takes = 0;
           else if (blocks) takes *= 1 - 0.5 * (steep ?? 0);
-          banked = bank.on > 0 || bank.foot > 0 ? lumaOf(color) / Math.max(1, unshaded) : 1;
+          banked =
+            bank.on > 0 || bank.foot > 0 || bank.soft > 0
+              ? lumaOf(color) / Math.max(1, unshaded)
+              : 1;
           // the shade at the foot of the rock
           if (veg > 0) for (let c = 0; c < 3; c++) color[c] *= veg;
           if (grown > 0) verdure.lay(py * width + px, color, turf, 1);
@@ -707,6 +710,9 @@ self.onmessage = async (event: MessageEvent) => {
               ? 1 - steep * (outcrops.flat(py * width + px) ? 0.06 : block ? 0.93 : 0.8)
               : -1,
           );
+          // the shade of a soft bank is broad: the slope's own, a narrow dark line, is little of it
+          if (turned && bank.soft > 0 && shade < 1)
+            shade += (1 - shade) * 0.7 * bank.soft * (1 - Math.max(steep ?? 0, sand));
           // the bank's own shade, the slope's and what falls on it from above are one: together they
           // leave the ground readable
           if (turned && !block && banked * shade < 1)
@@ -1175,6 +1181,21 @@ function nearEdge(k: number) {
   for (let row = k - w; row <= k + w; row += w)
     if (tiles[row - 1] !== here || tiles[row] !== here || tiles[row + 1] !== here) return true;
   return !!relief.rails?.size || !!relief.lift;
+}
+/** How much of the ground at map point (x, y) has soft banks (land/bank.ts), by the four tiles round it. */
+function softAt(x: number, y: number) {
+  const x0 = Math.max(0, Math.min(map.w - 2, Math.floor(x))),
+    y0 = Math.max(0, Math.min(map.h - 2, Math.floor(y))),
+    k = y0 * map.w + x0,
+    is = (i: number) => (SOFT_BANKS.has(climateAtIndex(map, i)) ? 1 : 0),
+    a = is(k),
+    b = is(k + 1),
+    c = is(k + map.w),
+    d = is(k + map.w + 1);
+  if (a === b && b === c && c === d) return a;
+  const u = Math.max(0, Math.min(1, x - x0)),
+    v = Math.max(0, Math.min(1, y - y0));
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
 /** Whether the steps of tile `k` may carry stones: not under a rail, a road or a town. */
 const bareTile = (k: number) =>

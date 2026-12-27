@@ -13,7 +13,7 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import { reliefHeight, type TerrainRelief } from '../terrainRelief';
-import { bladeOf, strayAt } from './bank';
+import { bladeOf, SOFT_BANKS, strayAt } from './bank';
 
 type Point = [number, number];
 
@@ -41,8 +41,11 @@ const FACE = 20,
   LIT = [148, 134, 156, 122, 140],
   FAR = [144, 130, 116, 138, 98],
   SIDE = [92, 80, 72, 86, 66],
+  LOW = [118, 108, 124, 96],
   // and those in the gaps between them
-  GAP = 54;
+  GAP = 54,
+  // and the most cushions along a side of a soft bank
+  CUSHIONS = 6;
 /**
  * The outline of a blade that stands at (X, Y), `high` world px high and `wide` at its foot: it
  * narrows all the way up to its point, which leans out by `lean`.
@@ -146,7 +149,11 @@ export class Verdure {
     }
     this.items.push({
       depth: x + y,
-      draw: () => this.bank(map, relief, x, y, axis, levels[k], levels[n]),
+      draw: () =>
+        this.bank(
+          ...([map, relief, x, y, axis, levels[k], levels[n]] as const),
+          SOFT_BANKS.has(climateAtIndex(map, k)) || SOFT_BANKS.has(climateAtIndex(map, n)),
+        ),
     });
   }
 
@@ -158,6 +165,8 @@ export class Verdure {
     axis: 0 | 1,
     here: number,
     next: number,
+    /** a bank of low dark ground: cushions here and there on its edge, no fringe of grass */
+    soft: boolean,
   ) {
     const { step } = relief.style,
       wx = x + map.originX,
@@ -196,7 +205,7 @@ export class Verdure {
           while (i <= ACROSS && z[i] > want) i++;
           if (i > ACROSS || z[i - 1] < want) return null;
           const p = at(t, (i - (want - z[i]) / Math.max(1e-6, z[i - 1] - z[i])) / ACROSS - 0.5);
-          strayAt(p[0] + map.originX, p[1] + map.originY, 0.7, stray);
+          strayAt(p[0] + map.originX, p[1] + map.originY, 0.7, stray, soft ? 1 : 0);
           out.push(this.on([p[0] - stray[0], p[1] - stray[1]], want));
         }
         return out;
@@ -209,6 +218,27 @@ export class Verdure {
           u = f * (ALONG - 1) - a;
         return p && q ? [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u] : null;
       };
+    if (soft) {
+      for (let q = 0; q < CUSHIONS; q++) {
+        const f = (q + roll(100 + q)) / CUSHIONS,
+          p = point(0, f);
+        if (!p) continue;
+        const [ex, ey] = at(f - 0.5, 0),
+          // they lie in groups, and for long stretches there is none
+          thick =
+            surfaceNoise((ex + map.originX) / 1.7, (ey + map.originY) / 1.7, 5331) -
+            0.5 +
+            0.22 * (roll(200 + q) - 0.5);
+        if (thick < 0.03) continue;
+        const X = p[0] + (roll(300 + q) - 0.5) * 8,
+          Y = p[1] + (roll(400 + q) - (near ? 0.35 : 0.1)) * 9;
+        if (this.look(X, Y) < 0) continue;
+        const own = (i: number) => roll(1000 + q * 60 + i);
+        if (roll(500 + q) < 0.2) this.tuft(X, Y + 1, 2.5 + 2 * own(38), 4, LOW, 1, own);
+        else this.cushion(X, Y, (2 + 5 * own(50) ** 1.6) * (0.7 + 1.6 * thick), own);
+      }
+      return;
+    }
     // the face: tufts all over it, the farther first, and never at one spacing
     const face: { X: number; Y: number; q: number }[] = [];
     for (let q = 0; near && q < FACE; q++) {
@@ -297,6 +327,27 @@ export class Verdure {
             dark ? 0.8 : 1,
           ),
           dark ? GAP : tone > 100 ? Math.round(100 + (tone - 100) * much) : tone,
+        );
+      }
+  }
+
+  /** A low cushion of what grows at (X, Y), `wide` world px to each side: short stems, lit above, dark at its foot. */
+  private cushion(X: number, Y: number, wide: number, roll: (n: number) => number) {
+    const n = Math.round(5 + wide * 5);
+    for (const dark of [true, false])
+      for (let i = 0; i < n; i++) {
+        const a = 6.283 * ((i * 0.618 + 0.3 * roll(i % 40)) % 1),
+          d = Math.sqrt((i + 0.5) / n),
+          x = X + Math.cos(a) * d * wide,
+          up = 1 - d * d,
+          y = Y + Math.sin(a) * d * wide * 0.42 + (dark ? 0.9 : -0.34 * wide * up);
+        this.blade(
+          bladeAt(x, y + 0.8, 1.9 + 0.8 * roll((i * 7) % 40), Math.cos(a) * d * 0.9, 1),
+          dark
+            ? 72
+            : Math.round(
+                104 + 14 * up - 13 * Math.cos(a - 0.7) * d + 12 * (roll((i * 3 + 5) % 40) - 0.5),
+              ),
         );
       }
   }
