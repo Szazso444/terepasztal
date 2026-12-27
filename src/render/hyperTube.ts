@@ -291,6 +291,11 @@ export class HyperTubes {
       else this.sort(x, y + 1, d);
     }
   }
+  /** Show the tube along `dir` on tile (x, y) in `mask` alone: a ramp that goes below. */
+  window(x: number, y: number, dir: TubeDir, mask: Container | null) {
+    const p = this.pieces.get(pieceKey(x, y, dir));
+    if (p) for (const s of parts(p)) if (s.mask !== mask) s.mask = mask;
+  }
   private on(x: number, y: number): Piece[] {
     return ([0, 1] as const).flatMap((d) => this.pieces.get(pieceKey(x, y, d)) ?? []);
   }

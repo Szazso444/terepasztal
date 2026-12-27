@@ -1,40 +1,33 @@
 import { UP } from '../art/tubeArt';
 import { HALF_H, HALF_W } from '../engine/iso';
+import { BORE_DROP, BORE_RAMP } from '../world/below';
 import { rampShare } from '../world/clearance';
+import type { BelowLine } from './belowPath';
 
 /*
- * The guideway and the tube where they run below: the sunk ramp that leads down to a portal, and
- * the closed bore the line runs in, seen through what lies over it. Pictures only; `layer` and
- * order are the caller's.
+ * The sunk ramp of a line going below: a trough with walls that leads down to a portal. The line
+ * in it is the guideway's or the tube's own picture (`raisedBeam.ts`, `hyperTube.ts`) and shows in
+ * the ramp's window (`rampWindow`).
  */
 
 type Pt = { x: number; y: number };
-export type BelowLine = 'maglev' | 'hyperloop';
 /** 1: the line runs along x; 0: along y. */
 type Dir = 0 | 1;
 
-/** The straight tiles a ramp takes. */
-export const RAMP = 6;
 /**
- * How far the bed of each line comes down, tiles of height, so that what runs on it is under the
- * ground with a roof over it; how far over that bed the floor of the trough lies; and half the
- * trough's width.
+ * How far over the bed of a line the floor of its trough lies, and half the trough's width, tiles.
  */
 const TROUGH = {
-  maglev: { drop: 1.2, floor: 0.08, half: 0.4 },
-  hyperloop: { drop: 1.7, floor: 1.0, half: 0.33 },
+  maglev: { floor: 0.08, half: 0.4 },
+  hyperloop: { floor: 1.0, half: 0.33 },
 } as const;
 /** How high the kerb round the trough stands, and the wall over its portal. */
 const KERB = 0.07,
   PARAPET = 0.2,
   KERB_W = 0.07;
-/** How high over the ground the middle of the bore lies, and its radius. */
-export const BORE_AXIS = -0.42;
-export const BORE_R = 0.36;
-
 /** The bed of `line` over the ground, tiles, `a` tiles out from the portal. */
 export function rampBed(line: BelowLine, a: number): number {
-  return -TROUGH[line].drop * rampShare(Math.max(0, a), RAMP);
+  return -BORE_DROP[line] * rampShare(Math.max(0, a), BORE_RAMP);
 }
 
 const mix = (a: string, b: string, t: number) => {
@@ -69,8 +62,9 @@ export function rampPoint(dir: Dir, away: boolean, a: number, v: number, z: numb
 
 /** Where the trough begins, tiles out from the portal. */
 export function troughLength(line: BelowLine): number {
-  for (let a = 0; a < RAMP; a += 0.02) if (rampBed(line, a) + TROUGH[line].floor >= 0) return a;
-  return RAMP;
+  for (let a = 0; a < BORE_RAMP; a += 0.02)
+    if (rampBed(line, a) + TROUGH[line].floor >= 0) return a;
+  return BORE_RAMP;
 }
 
 /** The trough of a ramp with its walls and portal, the portal's middle at the origin of `c`. */
@@ -226,105 +220,13 @@ export function rampWindow(dir: Dir, away: boolean, kind: BelowLine): Pt[] {
   ];
 }
 
-/** How a bore is shown: through water, or through what stands over it in one of three ways. */
-export type BoreLook = 'water' | 'glass' | 'band' | 'lines' | 'sunk';
-const SEEN = Math.atan2(0.8165, 1);
-
-/** One tile of bore along `dir`, the middle of its tile on the ground at the origin of `c`. */
-export function paintBore(c: CanvasRenderingContext2D, dir: Dir, look: BoreLook, near = false) {
-  const s = dir ? 1 : -1,
-    at = (t: number, v: number, z: number): Pt => ({
-      x: s * HALF_W * (t - v),
-      y: HALF_H * (t + v) - z * UP,
-    }),
-    ring = (t: number, th: number, r = BORE_R) =>
-      at(t, r * Math.cos(th), BORE_AXIS + r * Math.sin(th)),
-    arc = (t: number, from: number, to: number, r = BORE_R) =>
-      Array.from({ length: 21 }, (_, i) => ring(t, from + ((to - from) * i) / 20, r)),
-    stroke = (pts: Pt[], colour: string, width: number, alpha = 1) => {
-      c.globalAlpha = alpha;
-      line(c, pts);
-      c.strokeStyle = colour;
-      c.lineWidth = width;
-      c.stroke();
-      c.globalAlpha = 1;
-    },
-    [low, high] = [SEEN - Math.PI / 2, SEEN + Math.PI / 2],
-    shell = [ring(-0.5, low), ring(0.5, low), ring(0.5, high), ring(-0.5, high)],
-    along = (th: number, r = BORE_R) => [ring(-0.5, th, r), ring(0.5, th, r)];
-  c.lineCap = 'butt';
-  const T = {
-    water: { body: '#0b3444', alpha: 0.5, rim: '#b9eef0', rimA: 0.6, hoop: 0.42, lamp: '#ffe2a0' },
-    glass: {
-      body: '#101b2b',
-      alpha: 0.74,
-      rim: '#cfe6ff',
-      rimA: 0.95,
-      hoop: 0.55,
-      lamp: '#ffd98a',
-    },
-    sunk: { body: '#1f3a56', alpha: 0.6, rim: '#e6f3ff', rimA: 0.95, hoop: 0.4, lamp: '#ffd98a' },
-    band: { body: '#1a1f29', alpha: 0.92, rim: '#d9dfe6', rimA: 0.9, hoop: 0.4, lamp: '#ffd98a' },
-    lines: { body: '#0e1826', alpha: 0.18, rim: '#ffffff', rimA: 0.95, hoop: 0, lamp: '#8fe3ff' },
-  }[look];
-  if (near) {
-    // over the train: the glints of the wall between it and the eye
-    stroke(along(SEEN + 0.9), '#ffffff', 1.6, 0.35 * T.rimA);
-    if (T.hoop) for (const t of [-0.5, 0]) stroke(arc(t, low, high), T.rim, 0.7, T.hoop * 0.7);
-    return;
-  }
-  if (look === 'band')
-    // the earth cut open round it, soft at its edges
-    for (const [w, alpha] of [
-      [0.85, 0.1],
-      [0.75, 0.12],
-      [0.66, 0.16],
-      [0.57, 0.22],
-    ]) {
-      c.globalAlpha = alpha;
-      fill(
-        c,
-        [
-          at(-0.5, -w, BORE_AXIS),
-          at(0.5, -w, BORE_AXIS),
-          at(0.5, w, BORE_AXIS),
-          at(-0.5, w, BORE_AXIS),
-        ],
-        '#2a2119',
-      );
-    }
-  c.globalAlpha = T.alpha;
-  fill(c, shell, T.body);
-  c.globalAlpha = 1;
-  // the floor it runs on, and the lamps along the far wall
-  if (look !== 'lines') {
-    c.globalAlpha = T.alpha * 0.8;
-    fill(
-      c,
-      [
-        at(-0.5, -0.2, BORE_AXIS - 0.26),
-        at(0.5, -0.2, BORE_AXIS - 0.26),
-        at(0.5, 0.2, BORE_AXIS - 0.26),
-        at(-0.5, 0.2, BORE_AXIS - 0.26),
-      ],
-      '#5d6a75',
-    );
-    c.globalAlpha = 1;
-  }
-  if (T.hoop)
-    for (const t of [-0.5, 0]) stroke(arc(t, high, high + Math.PI), T.rim, 0.6, T.hoop * 0.6);
-  for (const th of [low, high]) stroke(along(th), T.rim, look === 'lines' ? 1.3 : 1.1, T.rimA);
-  const lamp = ring(-0.25, high + 0.5, BORE_R * 0.96);
-  for (const [r, a] of [
-    [5, 0.12],
-    [2.6, 0.3],
-    [1, 0.95],
-  ]) {
-    c.globalAlpha = a;
-    c.beginPath();
-    c.arc(lamp.x, lamp.y, r, 0, Math.PI * 2);
-    c.fillStyle = T.lamp;
-    c.fill();
-  }
-  c.globalAlpha = 1;
+/** What of the same lies past the portal's line: the part of a car that has gone in. */
+export function pastWindow(dir: Dir, away: boolean): Pt[] {
+  const a0 = away ? 0 : -0.1,
+    z = away ? -0.07 : PARAPET,
+    far = 14,
+    up = rampPoint(dir, away, a0, -far, z),
+    down = rampPoint(dir, away, a0, far, z),
+    side = rampPoint(dir, away, -far, 0, 0).x > 0 ? 600 : -600;
+  return [up, { x: up.x + side, y: up.y - 400 }, { x: down.x + side, y: down.y + 400 }, down];
 }

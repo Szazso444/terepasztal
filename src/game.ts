@@ -96,7 +96,8 @@ import { siteWaitsLine } from './ui/upgradeView';
 import { tileTip, type TileSnapshot } from './ui/tileTooltip';
 import { STR, language, setLanguage, retranslate, type Language } from './strings';
 import { content, sourceContent, landmarkDef } from './data/content';
-import { portClass, TrackGraph, liftLegacyTrack } from './world/track';
+import type { Bore } from './world/below';
+import { isBelow, portClass, surfaceY, TrackGraph, liftLegacyTrack } from './world/track';
 import { Builder } from './sim/build';
 import { stateOf, wearsAtAll } from './sim/wear';
 import { Economy } from './sim/economy';
@@ -2434,6 +2435,7 @@ export class Game implements UiHost {
     );
     this.fleet.railBeds = beds;
     this.overhead?.refresh();
+    this.world.setBores(this.builder.bores);
     if (this.world.setRailBeds(beds)) {
       this.refreshBridges();
       // the wires over a guideway hang by how high it stands
@@ -3269,13 +3271,20 @@ export class Game implements UiHost {
     return rows;
   }
   private trackTilesForOverview() {
-    const out: { x: number; y: number; links: [number, number][]; over: boolean }[] = [];
+    const out: {
+      x: number;
+      y: number;
+      links: [number, number][];
+      over: boolean;
+      below: boolean;
+    }[] = [];
     for (const t of this.track.tiles())
       out.push({
         x: t.x,
-        y: t.y,
+        y: surfaceY(t.y),
         links: t.piece.links as [number, number][],
         over: this.track.overpass(t.x, t.y),
+        below: isBelow(t.y),
       });
     return out;
   }
@@ -4200,6 +4209,22 @@ export class Game implements UiHost {
       this.input.endFrame();
     }
   }
+  /** Every line below the ground shows: while lines are built there. */
+  boresOpen = false;
+  /** The one that shows because it is picked, by one of its mouths or, with them open, any tile. */
+  pickedBore: Bore | null = null;
+  /** The lines below that show through the ground: the open or picked one, and a picked train's. */
+  private showBores() {
+    if (!this.builder.bores.length) return;
+    const t = this.fieldSelected,
+      round = (v: number) => Math.floor(v + 0.5),
+      ridden = new Set(
+        (t?.poses ?? []).flatMap((p, i) =>
+          t!.belowAt(i) ? [this.builder.boreAt(round(p.x), round(p.y))] : [],
+        ),
+      );
+    this.world.revealBores((b) => this.boresOpen || b === this.pickedBore || ridden.has(b));
+  }
   private drawFrame(alpha: number, dt: number) {
     this.camera.viewW = this.app.screen.width;
     this.camera.viewH = this.app.screen.height;
@@ -4219,6 +4244,7 @@ export class Game implements UiHost {
       this.railsDirty = true;
     }
     if (this.railsDirty) this.refreshRails();
+    this.showBores();
     if (this.bridgesDirty) this.refreshBridges();
     this.world.waterLife = 1 - ramp(this.camera.farness, 0, 0.4);
     this.world.paused = !this.clock.speed;
@@ -4507,7 +4533,7 @@ export class Game implements UiHost {
     let kept = this.minimapTrack;
     if (kept?.track !== this.track || kept.version !== this.track.version) {
       const tiles: { x: number; y: number }[] = [];
-      for (const t of this.track.tiles()) tiles.push({ x: t.x, y: t.y });
+      for (const t of this.track.tiles()) tiles.push({ x: t.x, y: surfaceY(t.y) });
       const broken = [...this.builder.wear.unusable].map((k) => ({
         x: k % this.map.w,
         y: Math.floor(k / this.map.w),

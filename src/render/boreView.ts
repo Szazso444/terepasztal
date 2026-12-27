@@ -1,0 +1,479 @@
+import { Container, Graphics, Mesh, Sprite, Texture } from 'pixi.js';
+import { tileToWorld, type Vec2 } from '../engine/iso';
+import type { Bore } from '../world/below';
+import { setOwnTint } from './atmosphere';
+import { paintTrough, pastWindow, rampWindow, troughLength } from './belowArt';
+import { drawBore, LOOKS, REVEALED, type BoreLayers, type BoreLook } from './belowLook';
+import {
+  bedLevel,
+  belowPath,
+  nearerMouth,
+  outside,
+  placeOn,
+  type BelowPath,
+  type Mouth,
+} from './belowPath';
+import type { Ground } from './slope';
+
+/*
+ * The stretches of line below the ground: the sunk ramps, the bore seen through the water and, while
+ * it is revealed, through what stands over it, and the trains in it. A car on a ramp stays among the
+ * things that stand on the map and is cut by the ramp's window; what of it has gone in shows, where
+ * the bore does, as a twin of its picture in the bore. Everything here lies under what stands.
+ */
+
+/** What the view reads of the world. */
+export interface BoreHost {
+  /** the layer the trains stand in: the masks need a place in the scene */
+  readonly objects: Container;
+  /** the ground's level under a tile, and the world px a level is high */
+  levelAt(x: number, y: number): number;
+  levelPx(): number;
+  water(x: number, y: number): boolean;
+  /** the night's colour of the concrete on a tile */
+  tint(x: number, y: number): number;
+}
+
+/** The tiles round a wet column whose water the bore may show through. */
+const ROUND = 2;
+/** How far past a car's own end its picture may reach, tiles. */
+const SPARE = 0.3;
+const SS = 4;
+
+/** The picture of a trough, its portal in the middle, made once for each kind there is. */
+const troughs = new Map<string, Texture>();
+const TROUGH_BOX = { w: 480, h: 280 };
+function trough(m: Mouth, cls: BelowPath['cls'], snow: boolean): Texture | null {
+  if (typeof document === 'undefined') return null;
+  const key = `${m.dir}${m.away}${cls}${snow}`;
+  let t = troughs.get(key);
+  if (!t) {
+    const cv = document.createElement('canvas');
+    cv.width = TROUGH_BOX.w * SS;
+    cv.height = TROUGH_BOX.h * SS;
+    const c = cv.getContext('2d')!;
+    c.scale(SS, SS);
+    c.translate(TROUGH_BOX.w / 2, TROUGH_BOX.h / 2);
+    paintTrough(c, m.dir, m.away, cls, snow);
+    t = Texture.from({ resource: cv, autoGenerateMipmaps: true });
+    troughs.set(key, t);
+  }
+  return t;
+}
+
+/** One way a bore shows, with the trains in it. */
+interface Shown extends BoreLayers {
+  root: Container;
+  cars: Container;
+  look: BoreLook;
+}
+interface Standing {
+  bore: Bore;
+  /** what it was made from */
+  made: string;
+  path: BelowPath;
+  /** through the water; null where none lies over it */
+  water: Shown | null;
+  revealed: Shown | null;
+  /** the troughs of its ramps, and what shows on a ramp and past its portal */
+  ramps: Sprite[];
+  windows: [Graphics, Graphics];
+  past: [Graphics, Graphics];
+}
+type Picture = Container & Partial<Pick<Mesh, 'geometry' | 'texture'>>;
+
+/** The stretches below by the layer the trains stand in, so that they find them. */
+export const layerBores = new WeakMap<Container, BoreView>();
+
+export class BoreView {
+  /** under all that stands, and over it */
+  readonly under = new Container({ label: 'below' });
+  readonly over = new Container({ label: 'below over' });
+  private standing: Standing[] = [];
+  private shownOf: (bore: Bore) => boolean = () => false;
+  private night = 0;
+  private snow = false;
+  /** the masks stand among the objects, for their transforms, and are never drawn themselves */
+  private readonly masks = new Container();
+  private readonly twins = new Map<Picture, { twin: Picture; seen: number }>();
+  private frame = 0;
+  /** the stretch the car being drawn is in, and whether it is below the ground there */
+  private car: Standing | undefined;
+  /** the look of a revealed line; `REVEALED` but for tests and pictures */
+  look: BoreLook = REVEALED;
+
+  constructor(private readonly host: BoreHost) {
+    this.masks.includeInBuild = false;
+    this.masks.measurable = false;
+    this.masks.zIndex = -1e9;
+    host.objects.addChild(this.masks);
+    layerBores.set(host.objects, this);
+  }
+
+  /** Stand what `bores` has now; a stretch nothing changed about keeps its pictures. */
+  sync(bores: readonly Bore[]) {
+    const old = this.standing;
+    this.standing = bores.map((bore) => {
+      const path = belowPath(bore, (x, y) => this.host.levelAt(x, y)),
+        wet = [...path.columns.keys()].filter((k) => {
+          const [x, y] = k.split(',').map(Number);
+          return this.host.water(x, y);
+        }),
+        made = JSON.stringify([bore.path, path.mouths, wet, this.host.levelPx()]),
+        same = old.find((s) => s.made === made && s.bore.cls === bore.cls);
+      if (same) {
+        old.splice(old.indexOf(same), 1);
+        same.bore = bore;
+        return same;
+      }
+      return this.put(bore, made, path, wet.length > 0);
+    });
+    for (const s of old) this.takeDown(s);
+    this.showAll();
+  }
+  /** The stretches there are, for what else follows them. */
+  get paths(): readonly { bore: Bore; path: BelowPath; revealed: boolean }[] {
+    return this.standing.map((s) => ({
+      bore: s.bore,
+      path: s.path,
+      revealed: this.shownOf(s.bore),
+    }));
+  }
+
+  private put(bore: Bore, made: string, path: BelowPath, wet: boolean): Standing {
+    const mask = (m: Mouth, pts: { x: number; y: number }[]) => {
+      const g = new Graphics().poly(pts).fill(0xffffff);
+      const at = this.placeOf(m);
+      g.position.set(at.x, at.y);
+      return this.masks.addChild(g);
+    };
+    const [a, b] = path.mouths,
+      both = (of: (m: Mouth) => Graphics): [Graphics, Graphics] => [of(a), of(b)];
+    const s: Standing = {
+      bore,
+      made,
+      path,
+      water: wet ? this.show(path, LOOKS.water) : null,
+      revealed: null,
+      ramps: [],
+      windows: both((m) => mask(m, rampWindow(m.dir, m.away, path.cls))),
+      past: both((m) => mask(m, pastWindow(m.dir, m.away))),
+    };
+    if (s.water) {
+      // it shows through the water alone, to the shore
+      const lit = new Graphics(),
+        done = new Set<string>();
+      for (const k of path.columns.keys()) {
+        const [cx, cy] = k.split(',').map(Number);
+        for (let y = cy - ROUND; y <= cy + ROUND; y++)
+          for (let x = cx - ROUND; x <= cx + ROUND; x++) {
+            if (done.has(`${x},${y}`) || !this.host.water(x, y)) continue;
+            done.add(`${x},${y}`);
+            const p = tileToWorld(x, y),
+              up = this.host.levelAt(x, y) * this.host.levelPx();
+            lit
+              .poly([
+                { x: p.x, y: p.y - up - 16.5 },
+                { x: p.x + 32.5, y: p.y - up },
+                { x: p.x, y: p.y - up + 16.5 },
+                { x: p.x - 32.5, y: p.y - up },
+              ])
+              .fill(0xffffff);
+          }
+      }
+      s.water.root.addChild(lit);
+      s.water.root.mask = lit;
+    }
+    this.stand(s);
+    return s;
+  }
+  private stand(s: Standing) {
+    for (const r of s.ramps) r.destroy();
+    s.ramps = s.path.mouths.flatMap((m) => {
+      const t = trough(m, s.path.cls, this.snow);
+      if (!t) return [];
+      const r = new Sprite({ texture: t, cullable: true });
+      const at = this.placeOf(m);
+      r.anchor.set(0.5);
+      r.scale.set(1 / SS);
+      r.position.set(at.x, at.y);
+      r.tint = this.host.tint(Math.round(m.x), Math.round(m.y));
+      return [this.under.addChild(r)];
+    });
+  }
+  private placeOf(m: Mouth) {
+    const p = tileToWorld(m.x, m.y);
+    return { x: p.x, y: p.y - m.level * this.host.levelPx() };
+  }
+  private show(path: BelowPath, look: BoreLook): Shown {
+    const root = new Container(),
+      cars = new Container({ sortableChildren: true }),
+      back = new Graphics(),
+      front = new Graphics(),
+      lamps = new Graphics();
+    if (look.veil)
+      root.addChild(
+        new Graphics().rect(-4e4, -4e4, 8e4, 8e4).fill({ color: 0x0a1420, alpha: look.veil }),
+      );
+    drawBore({ back, front, lamps }, path, look, this.host.levelPx());
+    // the lamps burn at night, as the windows of the houses do
+    lamps.label = 'emissive';
+    root.addChild(back, lamps, cars, front);
+    (look.over ? this.over : this.under).addChild(root);
+    const shown = { root, cars, back, front, lamps, look };
+    this.glow(lamps);
+    this.darken(path, shown);
+    return shown;
+  }
+  private glow(lamps: Graphics) {
+    lamps.alpha = 0.6 + 0.4 * this.night;
+    lamps.blendMode = this.night > 0.3 ? 'add' : 'normal';
+  }
+  /** The bore takes the night as concrete does, the trains in it half: they are lit from within. */
+  private darken(path: BelowPath, { back, front, cars }: Shown) {
+    const [m] = path.mouths,
+      colour = this.host.tint(Math.round(m.x), Math.round(m.y));
+    back.tint = front.tint = colour;
+    cars.tint = ((colour >> 1) & 0x7f7f7f) + 0x7f7f7f;
+  }
+  private takeDown(s: Standing) {
+    if (this.car === s) this.car = undefined;
+    for (const shown of [s.water, s.revealed]) this.drop(shown);
+    for (const g of [...s.ramps, ...s.windows, ...s.past]) g.destroy();
+  }
+  private drop(shown: Shown | null) {
+    if (!shown) return;
+    for (const [s, { twin }] of this.twins) if (twin.parent === shown.cars) this.twins.delete(s);
+    shown.root.mask = null;
+    shown.root.destroy({ children: true });
+  }
+
+  /** Which stretches are revealed: while one is built or it or a train in it is selected. */
+  reveal(of: (bore: Bore) => boolean) {
+    this.shownOf = of;
+    this.showAll();
+  }
+  /** The revealed stretches as last shown; moves when they do. */
+  shown = '';
+  private showAll() {
+    for (const s of this.standing) {
+      const on = this.shownOf(s.bore);
+      if (on && !s.revealed) s.revealed = this.show(s.path, this.look);
+      else if (!on && s.revealed) {
+        this.drop(s.revealed);
+        s.revealed = null;
+      }
+      if (s.water) s.water.root.visible = !s.revealed;
+    }
+    this.shown = this.standing
+      .filter((s) => s.revealed)
+      .map((s) => s.made)
+      .join();
+  }
+
+  setNight(night: number) {
+    this.night = night;
+    for (const s of this.standing) {
+      s.ramps.forEach((r, i) => {
+        const m = s.path.mouths[i];
+        r.tint = this.host.tint(Math.round(m.x), Math.round(m.y));
+      });
+      for (const shown of [s.water, s.revealed])
+        if (shown) {
+          this.glow(shown.lamps);
+          this.darken(s.path, shown);
+        }
+    }
+  }
+  /** Snow lies on the kerbs of the ramps, or none. */
+  setSnow(snow: boolean) {
+    if (snow === this.snow) return;
+    this.snow = snow;
+    for (const s of this.standing) this.stand(s);
+  }
+
+  private find(x: number, y: number) {
+    const k = `${Math.round(x)},${Math.round(y)}`;
+    return this.standing.find((s) => s.path.columns.has(k));
+  }
+  /** What a line's own picture on ramp tile (x, y) shows in; null off the ramps. */
+  windowAt(x: number, y: number): Graphics | null {
+    const s = this.standing.length ? this.find(x, y) : undefined,
+      end = s?.path.ramps.get(`${x},${y}`);
+    return end === undefined ? null : s!.windows[end];
+  }
+  /** The ramp on (x, y): where its bed lies at a place along its axis, for `RailBed.sink`. */
+  rampAt(x: number, y: number) {
+    const s = this.standing.length ? this.find(x, y) : undefined,
+      end = s?.path.ramps.get(`${x},${y}`);
+    if (!s || end === undefined) return null;
+    const m = s.path.mouths[end],
+      along = m.dir ? x - m.x : y - m.y;
+    return {
+      cls: s.path.cls,
+      axis: m.dir ? ('x' as const) : ('y' as const),
+      at: m.dir ? m.x : m.y,
+      out: along > 0 ? (1 as const) : (-1 as const),
+      /** is the ground open on this tile */
+      open: Math.abs(along) - 0.5 < troughLength(s.path.cls),
+    };
+  }
+
+  // ------------------------------------------------------------------ the trains
+
+  /** A frame's cars come next. */
+  begin() {
+    this.frame++;
+  }
+  /** The next car drawn has its middle over (x, y); `below` says on which level (`Train.belowAt`). */
+  enter(x: number, y: number, below: boolean) {
+    this.car = undefined;
+    if (!this.standing.length) return;
+    const s = this.find(x, y);
+    if (s && (below || s.path.ramps.has(`${Math.round(x)},${Math.round(y)}`))) this.car = s;
+  }
+  leave() {
+    this.car = undefined;
+  }
+  /** The line of the stretch the car is in under (x, y); null where that is not on it. */
+  ground(x: number, y: number): Ground | null {
+    const path = this.car?.path,
+      s = path && placeOn(path, x, y);
+    if (!path || s === undefined) return null;
+    const px = this.host.levelPx(),
+      d = 0.05,
+      a = Math.max(0, s - d),
+      b = Math.min(path.length, s + d),
+      grade = (-(bedLevel(path, b) - bedLevel(path, a)) / (b - a)) * px;
+    // the way the line runs there
+    let i = 1;
+    while (i < path.along.length - 1 && path.along[i] < s) i++;
+    const p = path.points[i - 1],
+      q = path.points[i],
+      l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+    return {
+      dz: -bedLevel(path, s) * px,
+      sgx: (grade * (q.x - p.x)) / l,
+      sgy: (grade * (q.y - p.y)) / l,
+    };
+  }
+  /** Is there track of the car's stretch under (x, y)? */
+  on(x: number, y: number) {
+    return !!this.car?.path.columns.has(`${Math.round(x)},${Math.round(y)}`);
+  }
+  /**
+   * The last word on the picture `s` of a car part, `half` long either way of (x, y): cut by its
+   * ramp's window, put away once it is below, and with a twin in the bore where that shows.
+   */
+  dress(s: Picture, x: number, y: number, half = 0) {
+    const car = this.car,
+      at = car && placeOn(car.path, x, y);
+    if (!car || at === undefined) return;
+    const { path } = car,
+      out = outside(path, at),
+      end = nearerMouth(path, at),
+      reach = half + SPARE;
+    if (out < -reach) {
+      s.visible = false;
+      if (s.mask) s.mask = null;
+    } else {
+      s.visible = true;
+      if (s.mask !== car.windows[end]) s.mask = car.windows[end];
+    }
+    const shown = car.revealed ?? car.water;
+    if (!shown || out > reach) return;
+    this.twin(s, shown, car.revealed && out > -reach ? car.past[end] : null);
+  }
+  private twin(s: Picture, { cars, look }: Shown, mask: Graphics | null) {
+    if (!s.texture) return;
+    let kept = this.twins.get(s);
+    if (kept && kept.twin.parent !== cars) {
+      kept.twin.destroy();
+      kept = undefined;
+    }
+    if (!kept) {
+      const twin: Picture = s.geometry
+        ? new Mesh({ geometry: s.geometry, texture: s.texture })
+        : new Sprite(s.texture);
+      cars.addChild(twin);
+      this.twins.set(s, (kept = { twin, seen: 0 }));
+    }
+    const { twin } = kept;
+    kept.seen = this.frame;
+    twin.texture = s.texture;
+    if (s.geometry) twin.geometry = s.geometry;
+    else (twin as Sprite).anchor.copyFrom((s as Sprite).anchor);
+    twin.position.copyFrom(s.position);
+    twin.scale.copyFrom(s.scale);
+    twin.skew.copyFrom(s.skew);
+    twin.rotation = s.rotation;
+    if (twin.zIndex !== s.zIndex) twin.zIndex = s.zIndex;
+    twin.alpha = look.car.alpha;
+    setOwnTint(twin, look.car.tint);
+    if (twin.mask !== mask) twin.mask = mask;
+  }
+  /** The frame's cars are in: the twins of those that came out, or went, go. */
+  end() {
+    this.car = undefined;
+    for (const [s, { twin, seen }] of this.twins)
+      if (seen !== this.frame || s.destroyed) {
+        twin.mask = null;
+        twin.destroy();
+        this.twins.delete(s);
+      }
+  }
+
+  /**
+   * How much of the light of an engine's lamps falls on what is ahead of it, 0 to 1: its middle at
+   * `at`, `below` the ground there or not, its nose at `nose`, heading along `dir`. None past a
+   * portal.
+   */
+  light(at: Vec2, nose: Vec2, dir: number, below: boolean): number {
+    if (!this.standing.length) return 1;
+    this.enter(at.x, at.y, below);
+    const path = this.car?.path,
+      s = path && placeOn(path, nose.x, nose.y);
+    this.car = undefined;
+    if (!path || s === undefined) return 1;
+    const out = outside(path, s);
+    if (below || out <= 0) return 0;
+    const m = path.mouths[nearerMouth(path, s)],
+      // towards the portal, or out of it
+      inward = Math.cos(dir) * (m.x - at.x) + Math.sin(dir) * (m.y - at.y) > 0;
+    return Math.min(1, Math.max(0, inward ? (out - 3.5) / 2 : out / 2));
+  }
+
+  // ------------------------------------------------------------------ the stretch in hand
+
+  private ghostRoot: Container | null = null;
+  private ghostKey = '';
+  /** The stretch a drag would build, in `tint`; null for none. */
+  ghost(bore: Bore | null, tint = 0xffffff) {
+    const key = bore ? JSON.stringify([bore.cls, bore.path]) : '';
+    if (key !== this.ghostKey) {
+      this.ghostRoot?.destroy({ children: true });
+      this.ghostRoot = null;
+      this.ghostKey = key;
+      if (bore) {
+        const path = belowPath(bore, (x, y) => this.host.levelAt(x, y)),
+          root = new Container(),
+          layers = { back: new Graphics(), front: new Graphics(), lamps: new Graphics() };
+        drawBore(layers, path, { ...LOOKS.glass, earth: false }, this.host.levelPx());
+        root.addChild(layers.back, layers.lamps, layers.front);
+        for (const m of path.mouths) {
+          const t = trough(m, path.cls, false);
+          if (!t) continue;
+          const r = new Sprite(t),
+            at = this.placeOf(m);
+          r.anchor.set(0.5);
+          r.scale.set(1 / SS);
+          r.position.set(at.x, at.y);
+          root.addChild(r);
+        }
+        root.alpha = 0.8;
+        this.ghostRoot = this.over.addChild(root);
+      }
+    }
+    if (this.ghostRoot) this.ghostRoot.tint = tint;
+  }
+}

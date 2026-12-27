@@ -95,6 +95,8 @@ interface Piece {
   at: { x: number; y: number };
   tint: number;
   z: number;
+  /** what it shows in on a ramp that goes below */
+  mask: Container | null;
 }
 /** Two guideways may cross on a tile, one over the other: a piece is known by its direction too. */
 const pieceKey = (x: number, y: number, dir: TubeDir) => (y * 65536 + x) * 2 + dir;
@@ -133,7 +135,7 @@ export class RaisedBeams {
     if (!s) return;
     this.layer.addChild(s);
     setOwnTint(s, tint);
-    const piece: Piece = { site, sprite: s, snow: null, at: p, tint, z: NaN };
+    const piece: Piece = { site, sprite: s, snow: null, at: p, tint, z: NaN, mask: null };
     this.pieces.set(pieceKey(x, y, site.dir), piece);
     this.sort(x, y, site.dir);
     this.whiten(piece);
@@ -150,6 +152,7 @@ export class RaisedBeams {
       p.snow = beamSprite(p.site, p.at, true);
       if (p.snow) {
         this.layer.addChild(p.snow);
+        p.snow.mask = p.mask;
         p.snow.zIndex = p.z + 0.4;
         setOwnTint(p.snow, snowTint(p.tint));
       }
@@ -177,6 +180,13 @@ export class RaisedBeams {
       if (dir) x++;
       else y++;
     }
+  }
+  /** Show the beam along `dir` on tile (x, y) in `mask` alone: a ramp that goes below. */
+  window(x: number, y: number, dir: TubeDir, mask: Container | null) {
+    const p = this.pieces.get(pieceKey(x, y, dir));
+    if (!p) return;
+    p.mask = mask;
+    for (const s of [p.sprite, p.snow]) if (s && s.mask !== mask) s.mask = mask;
   }
   /** Take off the beams on tile (x, y), or the one that runs along `dir`. */
   remove(x: number, y: number, dir?: TubeDir) {

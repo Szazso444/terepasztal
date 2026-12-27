@@ -140,8 +140,17 @@ export interface OverviewLandmark {
   y: number;
 }
 export interface OverviewSource {
-  /** the track; `over`: its first line passes over the second */
-  trackTiles(): Iterable<{ x: number; y: number; links: [number, number][]; over?: boolean }>;
+  /**
+   * the track; `over`: its first line passes over the second; `below`: it runs below the ground
+   * under the tile
+   */
+  trackTiles(): Iterable<{
+    x: number;
+    y: number;
+    links: [number, number][];
+    over?: boolean;
+    below?: boolean;
+  }>;
   /** a number that moves when the track does, so the lines are drawn again only then */
   trackVersion(): number;
   stations(): OverviewStation[];
@@ -195,6 +204,8 @@ const SIDES = [
   [0, 1, 1, 1, 0, 1],
   [-1, 0, 0, 1, 0, 0],
 ] as const;
+/** How much of its tile a dash of a line below the ground takes. */
+const DASH = 0.6;
 /** Half a step along each of the four links of a track piece. */
 const EDGE = [
   [0, -0.5],
@@ -435,6 +446,7 @@ export class OverviewRenderer {
     ] as const) {
       g.clear();
       for (const t of tiles) {
+        if (t.below) continue;
         const c = this.places.rail(t.x, t.y);
         for (const [a, b] of t.links) {
           const pa = this.places.rail(t.x + EDGE[a][0], t.y + EDGE[a][1]);
@@ -443,6 +455,24 @@ export class OverviewRenderer {
         }
       }
       if (tiles.length) g.stroke({ color, width, alpha, cap: 'round', join: 'round' });
+    }
+    // a line below the ground is dashed
+    const below = tiles.filter((t) => t.below);
+    for (const [color, width] of [
+      [SKIN.dark, this.wide(RAIL_LINE.casing)],
+      [SKIN.paper, this.wide(RAIL_LINE.core)],
+    ] as const) {
+      for (const t of below)
+        for (const [a, b] of t.links) {
+          const c = this.places.rail(t.x, t.y),
+            [pa, pb] = [a, b].map((d) => {
+              const p = this.places.rail(t.x + EDGE[d][0], t.y + EDGE[d][1]);
+              // short of the edge: the gap between two dashes
+              return { x: c.x + (p.x - c.x) * DASH, y: c.y + (p.y - c.y) * DASH };
+            });
+          this.trackCore.moveTo(pa.x, pa.y).quadraticCurveTo(c.x, c.y, pb.x, pb.y);
+        }
+      if (below.length) this.trackCore.stroke({ color, width, cap: 'butt' });
     }
     // where one line passes over another the map breaks the lower one
     const over = tiles.filter((t) => t.over && t.links.length > 1);

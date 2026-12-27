@@ -219,7 +219,8 @@ export class Glows {
         this.stationGlows.delete(id);
       }
     const seenT = new Set<number>(),
-      inside = insideAt.get(this.layer);
+      inside = insideAt.get(this.layer),
+      lampLight = lampLightAt.get(this.layer);
     for (const t of trains) {
       // a push-pull set lights the end that leads, whichever way it runs
       const lead = t.leadIndex ?? 0;
@@ -261,7 +262,8 @@ export class Glows {
       // the beam starts at the nose of the head, where a rendered model's length puts it
       const reach = t.locos[0]?.def.spriteGear ? (t.vehicleSpecs[lead]?.L ?? 1) / 2 : 0.5,
         nose = { x: pose.x + Math.cos(dir) * reach, y: pose.y + Math.sin(dir) * reach };
-      this.beam(t.id, nose, dir, night, inside);
+      const lit = night * (lampLight?.(pose, nose, dir, !!t.belowAt?.(lead)) ?? 1);
+      this.beam(t.id, nose, dir, lit, inside);
       // where the lamps that are seen shine from, on the screen
       let sx = 0,
         sy = 0,
@@ -276,13 +278,13 @@ export class Glows {
         s.position.set(Math.round(w.x), Math.round(w.y - spot.up + this.railDz(spot.x, spot.y)));
         // 6 world px across at size 1
         s.scale.set((spot.size * 6) / DISC);
-        s.alpha = night * 0.95 * spot.front;
-        s.visible = night > 0.02 && spot.front > 0 && !inside?.(spot.x, spot.y);
+        s.alpha = Math.min(night, lit * 3) * 0.95 * spot.front;
+        s.visible = lit > 0.02 && spot.front > 0 && !inside?.(spot.x, spot.y);
         sx += s.x * spot.front;
         sy += s.y * spot.front;
         seen += spot.front;
       });
-      this.cone(t.id, nose, dir, night, seen ? { x: sx / seen, y: sy / seen } : null, seen, inside);
+      this.cone(t.id, nose, dir, lit, seen ? { x: sx / seen, y: sy / seen } : null, seen, inside);
     }
     for (const [id, glows] of this.trainGlows)
       if (!seenT.has(id)) {
@@ -379,6 +381,18 @@ export class Glows {
  * on the surface of its tile, and stays where it is until this changes.
  */
 export const surfaceVersions = new WeakMap<Container, () => number>();
+/**
+ * How much of the light of an engine's lamps falls on what is ahead, 0 to 1, by the layer the glows
+ * are in: its middle, its nose, the way it heads and whether it is below the ground.
+ */
+export const lampLightAt = new WeakMap<
+  Container,
+  (at: Spot, nose: Spot, dir: number, below: boolean) => number
+>();
+interface Spot {
+  x: number;
+  y: number;
+}
 /**
  * Is a point of a train under a mountain, where nothing of it shows, by the layer its smoke, its
  * glow or its light would stand in (`TunnelPortals.inside`)? A layer without one has no tunnels.

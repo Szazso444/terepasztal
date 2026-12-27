@@ -140,7 +140,7 @@ import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
 import { CALM_TILES, COAST_TILES, paintCoast, seaCovers } from './edgeCoast';
 import { treeStands } from './treeGround';
-import { insideAt, surfaceVersions, type TileRect } from './fx';
+import { insideAt, lampLightAt, surfaceVersions, type TileRect } from './fx';
 import { isPost } from './seasonCoat';
 import type { SupplyKind } from '../sim/catenary';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
@@ -151,6 +151,9 @@ import { keepOrderIncrementally } from './incrementalSort';
 import { tubeUnheld, underBeam, underTube } from '../art/tubeArt';
 import { GuidewayExtras } from './guidewayExtras';
 import { beamSprite, RaisedBeams, type BeamSite } from './raisedBeam';
+import { BoreView } from './boreView';
+import { BORE_DROP, type Bore } from '../world/below';
+import { LEVEL_TILES } from '../world/clearance';
 import { bedAlong, bedBelow } from './raisedRail';
 import {
   HyperTubes,
@@ -366,6 +369,8 @@ const stoodAs = new WeakMap<Sprite, string>();
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
 const STANDING_TRACK = /_maglev(_|$)/;
+/** How many tiles toward the camera a house or a tree reaches up over a line on the ground. */
+const FAINT_TILES = 1;
 /** Two tubes on a tile. */
 const TUBE_OVER_TUBE = /^track\/crossing_hyperloop_hyperloop_/;
 /**
@@ -813,6 +818,14 @@ export class WorldRenderer {
     // the ground lights stand on the surface, and move only when it does
     surfaceVersions.set(this.lights, () => this.landscape.surfaceVersion);
     this.objects.sortableChildren = true;
+    this.bores = new BoreView({
+      objects: this.objects,
+      levelAt: (x, y) => levelAt(map, x, y),
+      levelPx: () => this.levelPx,
+      water: (x, y) =>
+        x >= 0 && y >= 0 && x < map.w && y < map.h && map.terrain[idx(map, x, y)] === Terrain.Water,
+      tint: (x, y) => this.nightColour(idx(map, x, y)),
+    });
     keepOrderIncrementally(this.objects);
     this.piers.sortableChildren = true;
     this.track.sortableChildren = true;
@@ -831,6 +844,7 @@ export class WorldRenderer {
     layerPortals.set(this.objects, this.portals);
     const inside = (x: number, y: number) => this.portals.inside(x, y);
     insideAt.set(this.overlay, inside);
+    lampLightAt.set(this.overlay, (at, nose, dir, below) => this.bores.light(at, nose, dir, below));
     insideAt.set(this.lights, inside);
     this.root.addChild(
       this.border,
@@ -849,12 +863,14 @@ export class WorldRenderer {
       this.platforms,
       this.track,
       this.crossings,
+      this.bores.under,
       this.trainShade,
       this.glassOver,
       this.lights,
       this.harvest.layer,
       this.objects,
       this.leafFall.root,
+      this.bores.over,
       this.fog,
       this.fogHem,
       this.stripFront,
@@ -2300,6 +2316,7 @@ export class WorldRenderer {
     this.tubes.setSnow(Math.min(1, snow * 1.5));
     this.beams.setSnow(Math.min(1, snow * 1.5));
     this.guideway.setSnow(Math.min(1, snow * 1.5));
+    this.bores.setSnow(snow > 0.3);
     this.banks.setTint(props);
     this.dressing.setTint(ground, props);
     for (let i = 0; i < this.groundSprites.length; i++) {
@@ -2491,6 +2508,7 @@ export class WorldRenderer {
       for (const [i, s] of pieces) s.tint = this.trackColour(i);
     for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
     this.tubes.setNight(night);
+    this.bores.setNight(night);
     this.guideway.tint((i) => this.nightColour(i));
     this.beams.tint((x, y) => this.nightColour(idx(this.map, x, y)));
     // the pylons and poles take the night as steel does
@@ -3548,11 +3566,87 @@ export class WorldRenderer {
     s.tint = this.trackColour(i);
     this.seat(s, x, y, this.deckMeshes, this.crossings);
   }
+  /** The lines below the ground (`boreView.ts`). */
+  readonly bores: BoreView;
+  /** What the stretches below are now; `setRailBeds` after it lays their ramps. */
+  setBores(bores: readonly Bore[]) {
+    this.bores.sync(bores);
+    this.fadeAbove(true);
+  }
+  /** Which stretches show through what stands over them. */
+  revealBores(of: (bore: Bore) => boolean) {
+    this.bores.reveal(of);
+    this.fadeAbove();
+  }
+  /** `beds` with the ramps that go below sunk into the ground: the rules know no height there. */
+  private withRamps(beds: ReadonlyMap<number, RailBed>): ReadonlyMap<number, RailBed> {
+    if (!this.bores.paths.length) return beds;
+    const out = new Map(beds);
+    for (const { path } of this.bores.paths)
+      for (const k of path.ramps.keys()) {
+        const [x, y] = k.split(',').map(Number),
+          bed = out.get(idx(this.map, x, y)),
+          ramp = this.bores.rampAt(x, y);
+        if (!bed || !ramp) continue;
+        out.set(idx(this.map, x, y), {
+          ...bed,
+          flat: false,
+          raised: ramp.cls,
+          sink: { at: ramp.at, out: ramp.out, levels: BORE_DROP[ramp.cls] / LEVEL_TILES },
+        });
+      }
+    return out;
+  }
+  /** What stands over a revealed line is faint: each such picture and its own alpha. */
+  private readonly faint = new Map<Sprite, number>();
+  private fadedFor = '';
+  private fadeAbove(again = false) {
+    const shown = this.bores.shown;
+    if (shown === this.fadedFor && !again) return;
+    this.fadedFor = shown;
+    for (const [s, alpha] of this.faint) if (!s.destroyed) s.alpha = alpha;
+    this.faint.clear();
+    const above = this.bores.look.above;
+    if (!shown || above === 1) return;
+    // the tiles whose pictures reach up over the line: its own, and those before it
+    const over = new Set<number>();
+    for (const { path, revealed } of this.bores.paths) {
+      if (!revealed) continue;
+      for (const k of path.columns.keys()) {
+        if (path.ramps.has(k)) continue;
+        const [x, y] = k.split(',').map(Number);
+        for (let d = 0; d <= FAINT_TILES; d++)
+          for (const [dx, dy] of [
+            [d, d],
+            [d + 1, d],
+            [d, d + 1],
+          ])
+            over.add((y + dy) * this.map.w + x + dx);
+      }
+    }
+    const fade = (s: Sprite) => {
+      this.faint.set(s, s.alpha);
+      s.alpha *= above;
+    };
+    for (const k of over) for (const s of this.propSprites.get(k) ?? []) fade(s);
+    for (const [id, s] of this.structures) {
+      const at = /:(\d+),(\d+)$/.exec(id),
+        // what takes more than a tile stands where its picture does
+        px = Math.round((s.x / HALF_W + s.y / HALF_H) / 2),
+        py = Math.round((s.y / HALF_H - s.x / HALF_W) / 2);
+      if (
+        (at && over.has(Number(at[2]) * this.map.w + Number(at[1]))) ||
+        over.has(py * this.map.w + px)
+      )
+        fade(s);
+    }
+  }
   /**
    * New rail profile after a track or bridge change. Tiles whose bed changed repaint their ground
    * and re-seat their track piece, so a line conforms as its neighbours are laid.
    */
-  setRailBeds(beds: ReadonlyMap<number, RailBed>) {
+  setRailBeds(rules: ReadonlyMap<number, RailBed>) {
+    const beds = this.withRamps(rules);
     const changed: number[] = [];
     for (const [k, bed] of beds)
       if (JSON.stringify(this.railBeds.get(k)) !== JSON.stringify(bed)) changed.push(k);
@@ -3619,6 +3713,16 @@ export class WorldRenderer {
     this.standTube(x, y);
     this.standBeam(x, y);
     this.dressGuideway(x, y);
+    const ramp = this.bores.rampAt(x, y);
+    if (ramp) {
+      const dir = ramp.axis === 'x' ? 1 : 0,
+        mask = this.bores.windowAt(x, y);
+      this.tubes.window(x, y, dir, mask);
+      this.beams.window(x, y, dir, mask);
+    }
+    // the trough's own picture shows the ground of an open ramp
+    const mesh = this.trackMeshes.get(idx(this.map, x, y));
+    for (const p of [s, mesh]) if (p) p.renderable = !ramp?.open;
     const deck = this.decks.get(idx(this.map, x, y));
     if (deck) this.seat(deck, x, y, this.deckMeshes, this.crossings);
   }
