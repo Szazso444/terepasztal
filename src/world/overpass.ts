@@ -26,8 +26,18 @@ export interface Overpasses {
   humps: ReadonlyMap<number, Hump>;
   /** the tiles a line stands off its own bed on: crossings, between them and the ramps */
   raised: ReadonlySet<number>;
+  /**
+   * by tile key, the passages that stay on the level for want of room, and how many more straight
+   * tiles their ramps need; 0 where what runs below stands too high for any rise
+   */
+  short: ReadonlyMap<number, number>;
 }
-export const NO_OVERPASSES: Overpasses = { decks: new Map(), humps: new Map(), raised: new Set() };
+export const NO_OVERPASSES: Overpasses = {
+  decks: new Map(),
+  humps: new Map(),
+  raised: new Set(),
+  short: new Map(),
+};
 /** The key of tile `k` for the line that runs along x, or along y. */
 export const humpKey = (k: number, alongX: boolean) => k * 2 + (alongX ? 0 : 1);
 
@@ -129,6 +139,7 @@ export function planOverpasses(
   let humps = new Map<number, Hump>(),
     raised = new Set<number>(),
     decks = new Map<number, number>();
+  const short = new Map<number, number>();
   // a line's rise depends on the humps of what runs below it: worked out until nothing changes.
   // Rises only grow and candidates only drop out, so it ends
   for (let round = 0; round <= MAX_RISE * 2; round++) {
@@ -140,7 +151,10 @@ export function planOverpasses(
             ? base(c.k, x)
             : base(c.k, !x) + humpRise(humps.get(humpKey(c.k, !x)), x ? c.y : c.x),
         rise = riseOver(c.line, base(c.k, x), c.lower, below);
-      if (rise === null) return !(changed = true);
+      if (rise === null) {
+        short.set(c.k, 0);
+        return !(changed = true);
+      }
       if (rise > c.rise) {
         c.rise = rise;
         changed = true;
@@ -154,7 +168,7 @@ export function planOverpasses(
     decks = built.decks;
     candidates = built.kept;
   }
-  return { decks, humps, raised };
+  return { decks, humps, raised, short };
 
   /** Is the line `c` runs on reached on tile `k`, heading `d`? */
   function onward(p: TrackPiece | undefined, d: Dir, line: UpperLine): boolean {
@@ -229,7 +243,20 @@ export function planOverpasses(
           for (const d of axis)
             for (const k of walk(c, d, hump.to - hump.from + n + 1))
               if (off(along(k)) <= n + 1 && !members.has(k)) tiles.set(k, d);
-      if ([...tiles].some(([k, d]) => off(along(k)) <= n && !takes(k, d, first.line))) continue;
+      // the tiles the ramps want and cannot have, the first in the way counted with all beyond it
+      let missing = 0;
+      for (const c of group)
+        for (const d of axis) {
+          const line = walk(c, d, hump.to - hump.from + n),
+            stop = line.findIndex(
+              (k) => !members.has(k) && off(along(k)) <= n && !takes(k, d, first.line),
+            );
+          if (stop >= 0) missing = Math.max(missing, n + 1 - off(along(line[stop])));
+        }
+      if (missing) {
+        for (const c of group) short.set(c.k, missing);
+        continue;
+      }
       for (const c of group) {
         out.kept.push(c);
         out.decks.set(c.k, base(c.k, x) + rise);

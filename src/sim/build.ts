@@ -474,7 +474,8 @@ export class Builder {
       from[1] !== this.builtStamp ||
       from[2] !== this.stations.length ||
       from[3] !== this.buildings.size ||
-      from[4] !== this.underground.version
+      from[4] !== this.underground.version ||
+      from[5] !== this.roads.version
     ) {
       this.planFrom = [
         this.track.version,
@@ -482,6 +483,7 @@ export class Builder {
         this.stations.length,
         this.buildings.size,
         this.underground.version,
+        this.roads.version,
       ];
       this.plan = planOverpasses(this.map, this.track, this.overpassGround());
     }
@@ -509,7 +511,7 @@ export class Builder {
    */
   private replanWithout() {
     for (const p of this.track.pieces.values())
-      if (passingOver(p)) {
+      if (p.cls === 'maglev' || p.cls === 'hyperloop' || p.cls2 === 'maglev') {
         this.track.version++;
         return;
       }
@@ -594,15 +596,11 @@ export class Builder {
         (tx, ty) => this.deckAt(tx, ty) !== undefined,
       );
     if (split || reach.blocked.length) return no(why.ramp);
-    // a raised deck under a tube, or in the ramps of a guideway, would take the room between lines
-    const lifted = [...span, ...reach.climbs];
-    if (lifted.some((t) => this.raisedAt(t.x, t.y))) return no(STR.build.intoRamp);
-    if (
-      span.some(
-        (p) => this.track.get(p.x, p.y)?.cls === 'hyperloop' && this.track.overpass(p.x, p.y),
-      )
-    )
-      return no(STR.build.tubeTooLow);
+    // a deck raised where one line passes over another would take the room between them
+    const lifted = [...span, ...reach.climbs],
+      decks = this.overpasses().decks;
+    if (lifted.some((t) => this.raisedAt(t.x, t.y) || decks.has(this.key(t.x, t.y))))
+      return no(STR.build.intoRamp);
     if ([...span, ...reach.climbs].some((t) => this.busy?.(t.x, t.y))) return no(why.train);
     const cost: Cost = {};
     for (const p of span)
@@ -1289,6 +1287,8 @@ export class Builder {
     clear = false,
     freed = false,
     tube = false,
+    /** the piece stands on piers of its own: a guideway or a tube with no rails under it */
+    piers = false,
   ): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
@@ -1297,11 +1297,14 @@ export class Builder {
     const t = terrainAt(this.map, x, y);
     // no track on a glacier, of any kind: the one ground it never crosses
     if (t === Terrain.Ice) return STR.build.nothingOn.ice;
-    // a straight of the tube stands on its pylons in the water; a crossing has a line under it
+    // the guideway and the tube stand in the water on their own piers; rails want a bridge
     if (t === Terrain.Water && kind !== 'bridge' && !this.bridgeAt(x, y)) {
-      if (!(tube && kind === 'straight')) return STR.build.needBridge;
+      if (!piers) return STR.build.needBridge;
       if (this.jettyAt(x, y)) return STR.build.occupied;
     }
+    // and need none: they go on a platform only to pass over what it carries
+    if (piers && !tube && !clear && this.bridgeAt(x, y) && !this.roads.has(x, y))
+      return STR.build.guidewayOnBridge;
     if (t !== Terrain.Water && kind === 'bridge') return STR.build.bridgeOnWater;
     const st = this.stationAt(x, y);
     // a depot is a through-station: plain pieces may run through the shed, on the rows that carry
@@ -1316,8 +1319,10 @@ export class Builder {
       return STR.build.occupied;
     if (!clear && st && (st.def.gauge === 'hyperloop') !== (tube && kind === 'straight'))
       return STR.build.occupied;
-    // a platform carries rail or a road, never both: no level crossing on a bridge (#493)
-    if (this.bridgeAt(x, y) && this.roads.has(x, y)) return STR.build.bridgeCarriesRoad;
+    // a platform carries rail or a road, never both: no level crossing on a bridge (#493). What
+    // stands on its own piers passes over a road's bridge
+    if (this.bridgeAt(x, y) && this.roads.has(x, y) && !(piers && kind === 'straight'))
+      return STR.build.bridgeCarriesRoad;
     const dec = this.decorAt(x, y);
     if (dec && !clear && !decorDef(dec.id).onTrack) return STR.build.occupied;
     const existing = this.track.get(x, y);
@@ -1370,11 +1375,8 @@ export class Builder {
     return after;
   }
   /**
-   * Why a piece would leave no room where one line passes over another, or null. The tube takes
-   * only what runs on the ground under it. A guideway crossing a rail line must have room to rise
-   * over it, and nothing may go into the ramps of one that has risen. No line passes over another
-   * in a station or on its platform tiles, and the wires clear what passes overhead. (x, y) is
-   * where the piece is held.
+   * Why a piece would leave no room where one line passes over another, or null (`planRefusal`).
+   * (x, y) is where the piece is held, `tiles` its footprint.
    */
   private overpassRefusal(
     x: number,
@@ -1383,30 +1385,56 @@ export class Builder {
     rot: number,
     tiles: readonly { x: number; y: number }[],
   ): string | null {
-    const standing = this.overpasses(),
-      tube = item.cls === 'hyperloop',
-      piece = makePiece(item.kind, rot, item.cls, item.cls2),
-      fresh = passingOver(piece)?.line === 'maglev';
-    if (fresh || (tube && item.kind === 'crossing')) {
-      if (tiles.some((t) => this.stationAt(t.x, t.y) || this.stationForTrackTile(t.x, t.y)))
-        return STR.build.crossStation;
+    const passes = (c: TrackClass | undefined) => c === 'maglev' || c === 'hyperloop';
+    if (!passes(item.cls) && !passes(item.cls2) && !this.overpasses().decks.size) return null;
+    const after = this.trackWith(x, y, item, rot),
+      plan = planOverpasses(this.map, after, this.overpassGround());
+    return this.planRefusal(after, plan, tiles, (tx, ty) => this.roads.has(tx, ty));
+  }
+  /**
+   * Why the track and the roads may not stand as `after`, `plan` and `road` have them with `tiles`
+   * newly built on, or null: whatever is built there passes over what it meets with room to, no
+   * passage that stands comes down, and the wires clear what passes overhead.
+   */
+  private planRefusal(
+    after: TrackGraph,
+    plan: Overpasses,
+    tiles: readonly { x: number; y: number }[],
+    road: (x: number, y: number) => boolean,
+  ): string | null {
+    const why = (k: number) => {
+      const x = k % this.map.w,
+        y = Math.floor(k / this.map.w);
+      if (this.stationAt(x, y) || this.stationForTrackTile(x, y)) return STR.build.crossStation;
+      if (this.underground.isDug(x, y) || this.underground.isCut(x, y))
+        return STR.build.crossTunnel;
+      const missing = plan.short.get(k);
+      return missing ? STR.build.noRampRoom(missing) : STR.build.tooHigh;
+    };
+    const fresh = new Set(tiles.map((t) => this.key(t.x, t.y)));
+    for (const t of tiles) {
+      const k = this.key(t.x, t.y);
+      if (passingOver(after.get(t.x, t.y), road(t.x, t.y)) && !plan.decks.has(k)) return why(k);
     }
-    if (tube && item.kind === 'crossing')
-      if (tiles.some((t) => this.deckAt(t.x, t.y) !== undefined || this.raisedAt(t.x, t.y)))
-        return STR.build.tubeTooLow;
-    if (!fresh && !tube && !standing.decks.size) return null;
-    const after = this.trackWith(x, y, item, rot);
-    const plan = planOverpasses(this.map, after, this.overpassGround());
-    for (const k of standing.decks.keys())
-      if (!plan.decks.has(k) && passingOver(after.pieces.get(k)))
-        return fresh ? STR.build.noRampRoom : STR.build.intoRamp;
-    if (fresh && !plan.decks.has(this.key(x, y)))
-      return this.bridgeAt(x, y) ? STR.build.crossBridge : STR.build.noRampRoom;
+    for (const k of this.overpasses().decks.keys()) {
+      const x = k % this.map.w,
+        y = Math.floor(k / this.map.w);
+      if (!plan.decks.has(k) && !fresh.has(k) && passingOver(after.pieces.get(k), road(x, y)))
+        return STR.build.intoRamp;
+    }
     return this.wiresRefusal(
       after,
       plan,
       powerLinksOf(this.decor.values(), this.buildings.values()),
     );
+  }
+  /** Why a road on (x, y) would not fit under the guideway or the tube that runs there, or null. */
+  private underRefusal(x: number, y: number, roads: Roads): string | null {
+    const cls = this.track.get(x, y)?.cls;
+    if (cls !== 'maglev' && cls !== 'hyperloop') return null;
+    const road = (rx: number, ry: number) => (rx === x && ry === y) || roads.has(rx, ry),
+      plan = planOverpasses(this.map, this.track, { ...this.overpassGround(), road });
+    return this.planRefusal(this.track, plan, [{ x, y }], road);
   }
   /** Why no pole or pylon may stand on (x, y) for the lines that pass over others, or null. */
   private poleRefusal(x: number, y: number, defId: string): string | null {
@@ -1549,12 +1577,14 @@ export class Builder {
     // the switch it faces gives up what its narrow block does not need
     const freed = new Set(this.freedBy(x, y, item, rot).map((t) => this.key(t.x, t.y)));
     const tube = item.cls === 'hyperloop';
-    if (tube && tiles.some((t) => this.tubeAcross(t.x, t.y, rot)))
+    const above = (c: TrackClass) => c === 'maglev' || c === 'hyperloop',
+      piers = above(item.cls) && (kind !== 'crossing' || above(item.cls2 ?? item.cls));
+    if (tube && kind === 'straight' && tiles.some((t) => this.tubeAcross(t.x, t.y, rot)))
       return { ok: false, cost: {}, reason: STR.build.tubeAcross };
     for (const [i, t] of tiles.entries()) {
       const clear = wide && memberClear(kind, item.cls, rot, i, form);
       const free = freed.has(this.key(t.x, t.y));
-      const why = this.checkTrackTile(t.x, t.y, kind, !wide, replace, clear, free, tube);
+      const why = this.checkTrackTile(t.x, t.y, kind, !wide, replace, clear, free, tube, piers);
       if (why) return { ok: false, cost: {}, reason: why };
     }
     const inside = this.insideRefusal(tiles);
@@ -1566,7 +1596,12 @@ export class Builder {
     if (kind !== 'straight' && tiles.some((t) => this.underground.rampAt(t.x, t.y)))
       return { ok: false, cost: {}, reason: STR.build.rampStraightOnly };
     // a platform carries only the lines its bridge does: a Trunk Line wants a stone bridge
-    const heavy = this.deckRefusal(tiles, item.cls, item.cls2);
+    // what passes over a platform is not carried by it
+    const carried = [item.cls, ...(kind === 'crossing' ? [item.cls2 ?? item.cls] : [])].filter(
+      (c) =>
+        !(c === 'maglev' && (kind === 'crossing' || tiles.every((t) => this.roads.has(t.x, t.y)))),
+    );
+    const heavy = carried.length ? this.deckRefusal(tiles, carried[0], carried[1]) : null;
     if (heavy) return { ok: false, cost: {}, reason: heavy };
     // class compatibility with the neighbours the new piece would open onto
     const probe = new TrackGraph(this.map.w, this.map.h);
@@ -2054,8 +2089,13 @@ export class Builder {
     axis: 0 | 1,
   ): 'land' | 'water' | 'tunnel' | null {
     if (!inBounds(this.map, x, y) || this.track.has(x, y)) return null;
-    // the tube takes no bridge
-    if (cls !== 'hyperloop' && terrainAt(this.map, x, y) === Terrain.Water && !this.bridgeAt(x, y))
+    // the guideway and the tube take no bridge
+    if (
+      cls !== 'maglev' &&
+      cls !== 'hyperloop' &&
+      terrainAt(this.map, x, y) === Terrain.Water &&
+      !this.bridgeAt(x, y)
+    )
       return this.routeBridge(x, y) ? 'water' : null;
     if (this.trackRules(x, y, { kind: 'straight', cls }, axis, false).ok) return 'land';
     // ground that stands over the rail and takes none on top: the Drill's, once its age is here
@@ -2313,7 +2353,7 @@ export class Builder {
       this.jettyRefusal(def, x, y, rot);
     if (own) return { ok: false, cost: {}, reason: own };
     const taken = [...stationFootprint(defId, x, y, rot), ...stationGates(defId, x, y, rot)];
-    if (taken.some((t) => this.track.overpass(t.x, t.y)))
+    if (taken.some((t) => this.overpasses().decks.has(this.key(t.x, t.y))))
       return { ok: false, cost: {}, reason: STR.build.crossStation };
     if (this.inRamps(taken)) return { ok: false, cost: {}, reason: STR.build.intoRamp };
     return this.siteCheck(
@@ -3314,7 +3354,7 @@ export class Builder {
       (dec && !decorDef(dec.id).onTrack)
     )
       return STR.build.roadOnBuilding;
-    return roads.trackRefusal(x, y);
+    return roads.trackRefusal(x, y) ?? this.underRefusal(x, y, roads);
   }
   /**
    * Lay a road on (x, y) and pay for it; false, with nothing paid, when `checkRoad` refuses. A

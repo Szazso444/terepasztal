@@ -217,13 +217,14 @@ export const TRACK_ITEMS: TrackItem[] = [
   { kind: 'crossing', cls: 'maglev', cls2: 'main' },
   { kind: 'crossing', cls: 'maglev', cls2: 'trunk' },
   // the tube on its pylons, straight only: over every other line it is a crossing piece whose two
-  // levels never meet (`TrackGraph.overpass`). It crosses no tube
+  // levels never meet (`TrackGraph.overpass`)
   { kind: 'straight', cls: 'hyperloop' },
   { kind: 'crossing', cls: 'hyperloop', cls2: 'narrow' },
   { kind: 'crossing', cls: 'hyperloop', cls2: 'branch' },
   { kind: 'crossing', cls: 'hyperloop', cls2: 'main' },
   { kind: 'crossing', cls: 'hyperloop', cls2: 'trunk' },
   { kind: 'crossing', cls: 'hyperloop', cls2: 'maglev' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'hyperloop' },
 ];
 /**
  * The three-way switch of every line that has curves. Not in `TRACK_ITEMS` yet: that list feeds
