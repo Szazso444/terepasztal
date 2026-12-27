@@ -610,7 +610,7 @@ export const HU: Strings = {
     boreHover: (min: number) =>
       `Húzva rakj vonalat a föld alá: legalább ${min} csempe, mindkét végén rámpával`,
     boreRemove: (refund: string, tiles: number) =>
-      `A teljes föld alatti szakasz bontása (${tiles} csempe): ${refund} jár vissza`,
+      `A teljes alsó szakasz bontása (${tiles} csempe): ${refund} jár vissza`,
     boreSelected: (line: string, tiles: number) => `${line} a föld alatt: ${tiles} csempés szakasz`,
     boreLine: 'Csak a cső és a maglev pálya mehet a föld alá',
     boreShort: (n: number) => `Túl rövid a föld alá menéshez: még ${n} csempe kell`,
@@ -618,6 +618,7 @@ export const HU: Strings = {
       'A föld alatti vonal egyik egyenes rámpától a másikig fut, és legfeljebb egyszer fordul',
     boreRampWater: 'A rámpa szárazföldön kezdődik',
     boreRampLevel: 'A rámpához sík terep kell',
+    boreRampInWay: (why: string) => `A rámpa itt jön fel. ${why}`,
     boreRamp: 'Ez egy föld alá vezető vonal rámpája: ide semmi más nem kerülhet',
     boreStations: 'Állomás és terminál csak a felszínen állhat, a rámpáktól távol',
     boreCross: 'A föld alatt egy szint van: ott két vonal nem keresztezheti egymást',

@@ -3860,7 +3860,9 @@ export class Builder {
   /** Why no ramp may stand on (x, y), or null: it takes free, level, dry ground. */
   private rampRefusal(x: number, y: number): string | null {
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
-    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
+    // the line itself passes under all of these: only its ramp cannot
+    const inWay = STR.build.boreRampInWay;
+    if (this.landmarks?.occupies(x, y)) return inWay(STR.build.landmark);
     const t = terrainAt(this.map, x, y);
     if (t === Terrain.Ice) return STR.build.nothingOn.ice;
     if (this.wetAt(x, y)) return STR.build.boreRampWater;
@@ -3869,10 +3871,10 @@ export class Builder {
     const p = this.track.get(x, y);
     if (p?.bore || this.track.has(x, y + BELOW)) return STR.build.boreCross;
     if (this.stationAt(x, y) || this.stationForTrackTile(x, y)) return STR.build.boreStations;
-    if (p) return STR.build.trackInWay;
-    if (this.roads.has(x, y)) return STR.build.roadInWay;
+    if (p) return inWay(STR.build.trackInWay);
+    if (this.roads.has(x, y)) return inWay(STR.build.roadInWay);
     if (this.decorAt(x, y) || this.buildingAt(x, y) || this.catenary?.supplyAt(x, y))
-      return STR.build.occupied;
+      return inWay(STR.build.occupied);
     if (this.groundCheck && !this.groundCheck(x, y, 'level')) return STR.build.boreRampLevel;
     return null;
   }

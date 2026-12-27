@@ -789,6 +789,7 @@ const EN = {
     boreShape: 'A line below runs from one straight ramp to the other, turning once at most',
     boreRampWater: 'A ramp starts on dry land',
     boreRampLevel: 'A ramp needs level ground',
+    boreRampInWay: (why: string) => `The ramp comes up here. ${why}`,
     boreRamp: 'A ramp of a line going below: nothing else goes here',
     boreStations: 'Stations and terminals stand on the surface only, away from the ramps',
     boreCross: 'There is one level below: two lines cannot cross there',
