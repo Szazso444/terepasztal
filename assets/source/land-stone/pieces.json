@@ -18,6 +18,11 @@
     {
       "file": "plants-a1.png",
       "cells": 4,
+      "sunk": {
+        "of": ["crag", "blocks", "mossy", "slab"],
+        "below": 0.8,
+        "tone": [0.88, 0.87, 0.85]
+      },
       "pieces": [
         ["crag", 27, 0.26, "small"],
         ["blocks", 27, 0.24, "small"],

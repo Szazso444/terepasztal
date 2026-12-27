@@ -555,7 +555,7 @@ function above(land: number) {
 }
 /** Its light shows which way round it is. */
 const STONY =
-  /rock|crag|blocks|scree|snow|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
+  /rock|crag|sunk_|blocks|scree|snow|boulder|stone|cairn|slab|pair|trio|cluster|outcrop|split|cactus_\d|props\//;
 
 /** The land's own stones in place of the map's rocks and boulders, whose stone is another. */
 const STONES: Partial<Record<PropKind, readonly string[]>> = {

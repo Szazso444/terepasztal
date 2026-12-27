@@ -466,7 +466,7 @@ function massNear(map: GameMap, s: Step) {
   for (let y = s.y - QUIET; y <= s.y + QUIET; y++)
     for (let x = s.x - QUIET; x <= s.x + QUIET; x++)
       if (massAt(map, x, y)) near = Math.min(near, Math.hypot(x - s.x, y - s.y));
-  return near > QUIET ? 0 : Math.max(-0.24, 1 - near / MASS_WIDE);
+  return near > QUIET ? 0 : Math.max(-0.6, 1 - near / MASS_WIDE);
 }
 const masses = new WeakMap<Uint8Array, Map<number, boolean>>();
 /** Whether tile (x, y) is the heart of a great mass: none about has a step that ranks higher. */
@@ -538,16 +538,18 @@ function stoniness(map: GameMap, s: Step) {
         near = Math.max(near, 1 - Math.hypot(dx, dy) / 3);
     }
   return (
-    0.9 * (surfaceNoise(wx / 3.4, wy / 3.4, map.seed + 5451) - 0.5) +
-    0.3 * (surfaceNoise(wx / 1.2, wy / 1.2, map.seed + 5453) - 0.5) +
+    1.05 * (surfaceNoise(wx / 4.2, wy / 4.2, map.seed + 5451) - 0.5) +
+    0.1 * (surfaceNoise(wx / 1.2, wy / 1.2, map.seed + 5453) - 0.5) +
     0.44 +
     0.1 * Math.min(1, level / 14) +
-    (landOf(map, s) === 'mountain' ? 0.28 + 0.75 * massNear(map, s) : 0) +
+    (landOf(map, s) === 'mountain' ? 0.13 + 0.75 * massNear(map, s) : 0) +
     0.2 * near +
     // a low hill has its rock gathered round one place at the front of its top
-    (landOf(map, s) === 'stony' ? 0.14 + 0.62 * heartNear(map, s) : 0)
+    (landOf(map, s) === 'stony' ? -0.04 + 0.62 * heartNear(map, s) : 0)
   );
 }
+/** Small stones whose foot is under the turf. */
+const SUNK = ['sunk_crag', 'sunk_blocks', 'sunk_mossy', 'sunk_slab'];
 /** The great pictures in the order two steps side by side take them. */
 const FACES = [
   'crag_left',
@@ -580,7 +582,7 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
     const s = stepAtOf(map)(x, y, axis);
     if (!s || !holds(map, s) || landOf(map, s) === 'green') continue;
     const over = stoniness(map, s) - STONE_FROM;
-    if (over < -0.1) continue;
+    if (over < -0.2) continue;
     const wx = x + map.originX,
       wy = y + map.originY,
       roll = (n: number) => hash2(wx * 2 + axis + n * 13, wy * 2 - n * 9, map.seed + 5457 + n),
@@ -599,18 +601,29 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
       // the size at which a picture's top is level with the upper tread, a little back from its edge
       fits = (id: string, o: number) => (rise * STEP + 16 * o + 7) / HIGH_AS[id],
       along = (roll(1) - 0.5) * 0.55;
+    // neighbours in one step join into an outcrop; by itself no crag stands, only small stones
+    const joins = ([-1, 1] as const).some((way) => {
+      const to = neighbour(s, way, stepAtOf(map));
+      return !!to && holds(map, to) && stoniness(map, to) > STONE_FROM;
+    });
     // on a low hill the great ones keep to its one group
-    if (over > 0 && (landOf(map, s) !== 'stony' || heartNear(map, s) > 0)) {
+    if (over > 0 && joins && (landOf(map, s) !== 'stony' || heartNear(map, s) > 0)) {
       const low = landOf(map, s) === 'stony',
         great = over > (low ? 0.2 : 0.13),
-        bare = roll(2) > (great ? 0.86 : 0.7);
+        bare = roll(2) > (great ? 0.95 : 0.84);
       if (!bare) {
         const id = FACES[(((wx * 3 + wy * 5 + axis * 2 + Math.floor(roll(3) * 2)) % 8) + 8) % 8],
           o = great ? (low ? 0.6 : 0.42) + 0.3 * roll(4) : 0.26 + 0.2 * roll(4),
-          swell = great ? (low ? 1.42 : massNear(map, s) > 0.45 || roll(5) < 0.2 ? 1.36 : 1) : 0.86;
+          swell = great
+            ? low
+              ? 1.42
+              : massNear(map, s) > 0.4
+                ? 1.24 + 0.24 * roll(5)
+                : 0.94
+            : 0.86;
         put(id, along, o, fits(id, o) * swell * (0.94 + 0.12 * roll(6)));
         // what has come off it lies at its foot
-        if (roll(7) < (great ? 0.6 : 0.3))
+        if (roll(7) < (rise > 1 ? 0.8 : great ? 0.45 : 0.2))
           put(
             roll(8) < 0.6 ? 'scree' : 'blocks',
             along + (roll(9) - 0.5) * 0.7,
@@ -619,17 +632,18 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
           );
       }
     }
-    // small stones half sunk in the grass, most right round the masses
-    if (roll(11) < 0.62)
-      for (let n = 0; n < 2; n++) {
-        if (roll(12 + n) > 0.62) continue;
-        put(
-          ['blocks', 'mossy', 'stones', 'slab'][Math.floor(4 * roll(14 + n))],
-          (roll(16 + n) - 0.5) * 0.95,
-          0.12 + 0.55 * roll(18 + n),
-          0.24 + 0.24 * roll(20 + n) ** 2,
-        );
-      }
+    // small stones half sunk in the grass below the banks, of three sizes, most right by the masses
+    const many = over > -0.02 ? 3 : over > -0.09 ? 2 : 1;
+    for (let n = 0; n < many; n++) {
+      if (roll(12 + n) > 0.66) continue;
+      const size = roll(20 + n);
+      put(
+        SUNK[Math.floor(SUNK.length * roll(14 + n))],
+        (roll(16 + n) - 0.5) * 1.05,
+        0.34 + 0.42 * roll(18 + n),
+        size < 0.5 ? 0.24 : size < 0.82 ? 0.38 : 0.56,
+      );
+    }
   }
   return out;
 }
