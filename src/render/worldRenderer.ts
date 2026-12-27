@@ -208,6 +208,11 @@ const MARKER_LAYER = 45;
 /** How far (world px) past the view's edge a water ripple is still drawn. */
 const RIPPLE_MARGIN = 20;
 
+/** Do two lists hold the same numbers in the same order? */
+function sameNumbers(a: readonly number[], b: readonly number[]) {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
 /**
  * The tiles of a `w` x `h` map whose centres can lie in `view` grown by `margin` world px on
  * every side, as rows: `y0` to `y1`, and in row y from `x0(y)` to `x1(y)` (an empty row has
@@ -311,6 +316,15 @@ function showWeeds(fit: GroundFitSprites, texture: Texture | null) {
   old?.destroy(true);
 }
 
+/** What a building's yard was worked out from, besides its footing's own site. */
+interface YardRead {
+  sandy: boolean;
+  /** the street doors of the places in its footprint */
+  doors: readonly PavingDoor[];
+  /** the tiles asked whether a path can run on to them, and the answers */
+  probes: { x: number; y: number; open: boolean }[];
+}
+
 /**
  * What fits one building to the ground under it beyond its ground fit (#436): its yard, which the
  * painter wears into the ground, and the plinth under its picture where the ground drops away.
@@ -326,6 +340,8 @@ interface Footing {
   tx: number;
   ty: number;
   yard: Yard;
+  /** what `yard` read of the world (`yardStands`) */
+  read?: YardRead;
   /** the colour of its walls' base (`baseColour`), which its plinth is built in */
   wall: RGB | null;
   /** how far (world px) its picture is lifted onto the highest ground under its foot */
@@ -950,18 +966,23 @@ export class WorldRenderer {
   private city = new Set<number>();
   /** The doorsteps the painter lays (`pavingDoorsteps`), four numbers each. */
   private doorsteps: readonly number[] = [];
+  /** The doors of the last `setCity`, three numbers each: the tile and the side. */
+  private doorList: readonly number[] | undefined;
   /**
    * The towns' paved tiles (`cityTiles`, src/sim/city.ts) and the street doors of the places that
    * stand among them (src/sim/doors.ts): the painter paves the tiles and lays a doorstep in front
-   * of each door on a paved tile.
+   * of each door on a paved tile. The game calls this on a timer, so what a call does is bounded
+   * by what changed since the last one.
    */
   setCity(tiles: Set<number>, doors: Iterable<PavingDoor> = []) {
     const { w, h } = this.map;
-    const changed = new Set([...this.city, ...tiles]);
-    const old = this.city;
-    const list = [...doors];
-    const oldSteps = this.doorsteps,
+    const old = this.city,
+      list = [...doors],
+      oldSteps = this.doorsteps,
       steps = pavingDoorsteps(list, (k) => tiles.has(k), w, h);
+    let paved = old.size !== tiles.size;
+    if (!paved) for (const k of old) if (!tiles.has(k)) paved = true;
+    const changed = paved ? new Set([...old, ...tiles]) : [];
     this.city = tiles;
     this.doorsteps = steps;
     this.landscape.setCity(tiles, steps);
@@ -976,11 +997,31 @@ export class WorldRenderer {
         this.wheat.near(k % w, Math.floor(k / w));
       }
     // a doorstep laid or taken up is painted again where it reaches
-    for (const k of doorstepChanges(oldSteps, steps, w, h))
-      this.refreshGround(k % w, Math.floor(k / w));
-    // nothing grows at a building's foot on paving
+    if (!sameNumbers(oldSteps, steps))
+      for (const k of doorstepChanges(oldSteps, steps, w, h))
+        this.refreshGround(k % w, Math.floor(k / w));
+    // nothing grows at a building's foot on paving; a building whose ground (paving, material,
+    // season) is what its weeds were drawn for keeps them
     for (const fit of this.groundFits.values()) this.growWeeds(fit);
-    // a door's path follows the doors the places have now
+    const moved = this.setDoors(list);
+    // a building's yard also follows the ground, the roads and the rails at its paths' ends, which
+    // not every change reports: only the yards whose readings changed are worked out again
+    this.refreshYards(() => true);
+    // and a road on a door's reach runs an arm to it
+    this.updateRoads(moved);
+  }
+  /**
+   * A door's path follows the doors the places have now. Returns the tiles whose doors changed on
+   * their reach, the only road codes a new list of doors can change.
+   */
+  private setDoors(list: readonly PavingDoor[]): number[] {
+    const { w, h } = this.map,
+      flat: number[] = [];
+    for (const d of list) flat.push(d.tile.x, d.tile.y, d.side);
+    const before = this.doorList;
+    if (before && sameNumbers(before, flat)) return [];
+    this.doorList = flat;
+    const was = this.doorsByReach;
     this.doorsByTile = new Map();
     this.doorsByReach = new Map();
     for (const d of list) {
@@ -995,9 +1036,13 @@ export class WorldRenderer {
       if (to) to.push(d);
       else this.doorsByReach.set(ry * w + rx, [d]);
     }
-    this.refreshYards(() => true);
-    // and a road on a door's reach runs an arm to it
-    this.updateRoads(this.roads);
+    // the sides the doors come from are all a road reads of them
+    const sides = (doors: readonly PavingDoor[] = []) =>
+      doors.reduce((bits, d) => bits | (1 << d.side), 0);
+    const moved: number[] = [];
+    for (const k of new Set([...was.keys(), ...this.doorsByReach.keys()]))
+      if (sides(was.get(k)) !== sides(this.doorsByReach.get(k))) moved.push(k);
+    return moved;
   }
   /**
    * A road was laid on tile (x, y) or taken off it (`roadAt` says which): the yards of the
@@ -3801,38 +3846,69 @@ export class WorldRenderer {
     const fit = this.groundFits.get(id);
     if (fit) placeGroundFit(fit, s);
   }
-  /** A building's yard as its footing, the doors and the roads round it stand now. */
+  /**
+   * A building's yard as its footing, the doors and the roads round it stand now; what it read of
+   * the world is kept on the footing (`yardStands`).
+   */
   private yardOf(f: Footing): Yard {
+    const read: YardRead = { ...this.yardSite(f), probes: [] };
+    f.read = read;
+    return buildingYard(
+      f.frame,
+      f.ground,
+      { x: f.x, y: f.y, scale: f.scale, sandy: read.sandy },
+      read.doors,
+      (rx, ry) => {
+        const open = this.yardRoad(rx, ry);
+        read.probes.push({ x: rx, y: ry, open });
+        return open;
+      },
+    );
+  }
+  /** What a yard reads of the ground and the doors under its footprint. */
+  private yardSite(f: Footing) {
     const { w, h } = this.map,
       material = materialAt(this.map, f.tx, f.ty),
       doors: PavingDoor[] = [];
     for (const t of footprintTiles(f.ground, f.x, f.y))
       if (t.x >= 0 && t.y >= 0 && t.x < w && t.y < h)
         doors.push(...(this.doorsByTile.get(t.y * w + t.x) ?? []));
-    return buildingYard(
-      f.frame,
-      f.ground,
-      {
-        x: f.x,
-        y: f.y,
-        scale: f.scale,
-        sandy: material === Material.Sand || material === Material.Desert,
-      },
-      doors,
-      // a path runs on to a road next door, not on to the rails of a level crossing
-      (rx, ry) =>
-        rx >= 0 &&
-        ry >= 0 &&
-        rx < w &&
-        ry < h &&
-        this.roadAt(rx, ry) &&
-        !this.trackSprites.has(idx(this.map, rx, ry)),
+    return { sandy: material === Material.Sand || material === Material.Desert, doors };
+  }
+  /** A path runs on to a road next door, not on to the rails of a level crossing. */
+  private yardRoad(x: number, y: number) {
+    const { w, h } = this.map;
+    return (
+      x >= 0 &&
+      y >= 0 &&
+      x < w &&
+      y < h &&
+      this.roadAt(x, y) &&
+      !this.trackSprites.has(idx(this.map, x, y))
+    );
+  }
+  /**
+   * Is everything `yardOf` read for the footing's yard the same now? The rest it reads is the
+   * footing's site, which changes only in `setFooting`, where the yard is worked out anyway.
+   */
+  private yardStands(f: Footing) {
+    const was = f.read;
+    if (!was) return false;
+    const now = this.yardSite(f);
+    return (
+      now.sandy === was.sandy &&
+      now.doors.length === was.doors.length &&
+      now.doors.every((d, i) => {
+        const o = was.doors[i];
+        return d.tile.x === o.tile.x && d.tile.y === o.tile.y && d.side === o.side;
+      }) &&
+      was.probes.every((p) => this.yardRoad(p.x, p.y) === p.open)
     );
   }
   /** Work out again the yards of the footings `which` picks; repaint those that changed. */
   private refreshYards(which: (f: Footing) => boolean) {
     for (const f of this.footings.values()) {
-      if (!which(f)) continue;
+      if (!which(f) || this.yardStands(f)) continue;
       const yard = this.yardOf(f);
       if (sameYard(f.yard, yard)) continue;
       const was = f.yard;

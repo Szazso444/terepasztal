@@ -29,29 +29,26 @@ export function cityTiles(
   ground: CityGround = {},
 ): Set<number> {
   const { w, h } = map,
-    stride = w + 1,
-    sums = new Float64Array(stride * (h + 1)),
+    // the residents in the neighbourhood with each corner, added house by house: the houses are a
+    // small share of the map's tiles, so this is far less than a sum over all of them
+    counts = new Float64Array(w * h),
+    crowded = new Uint8Array(w * h),
     tall: House[] = [];
   for (const house of houses)
     if (house.progress >= 1 && inTown(house.x, house.y)) {
-      sums[(house.y + 1) * stride + house.x + 1] += house.residents;
       if (house.level !== 1) tall.push(house);
-    }
-  for (let y = 1; y <= h; y++)
-    for (let x = 1; x <= w; x++)
-      sums[y * stride + x] +=
-        sums[y * stride + x - 1] + sums[(y - 1) * stride + x] - sums[(y - 1) * stride + x - 1];
-  const crowded = new Uint8Array(w * h);
-  for (let y = 0; y + WINDOW <= h; y++)
-    for (let x = 0; x + WINDOW <= w; x++) {
-      const n =
-        sums[(y + WINDOW) * stride + x + WINDOW] -
-        sums[y * stride + x + WINDOW] -
-        sums[(y + WINDOW) * stride + x] +
-        sums[y * stride + x];
-      if (n < CROWD) continue;
-      for (let dy = 0; dy < WINDOW; dy++)
-        crowded.fill(1, (y + dy) * w + x, (y + dy) * w + x + WINDOW);
+      if (!house.residents) continue;
+      const x1 = Math.min(house.x, w - WINDOW),
+        y1 = Math.min(house.y, h - WINDOW);
+      for (let y = Math.max(0, house.y - WINDOW + 1); y <= y1; y++)
+        for (let x = Math.max(0, house.x - WINDOW + 1); x <= x1; x++) {
+          const k = y * w + x;
+          if (counts[k] >= CROWD) continue;
+          counts[k] += house.residents;
+          if (counts[k] < CROWD) continue;
+          for (let dy = 0; dy < WINDOW; dy++)
+            crowded.fill(1, (y + dy) * w + x, (y + dy) * w + x + WINDOW);
+        }
     }
 
   const out = new Set<number>();
@@ -67,7 +64,9 @@ export function cityTiles(
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) act(x + dx, y + dy);
   };
   for (const house of tall) ring(house.x, house.y, pave);
-  for (const t of ground.streets ?? []) if (inTown(t.x, t.y)) pave(t.x, t.y);
+  // only a crowded tile can be paved, so only there is the town asked for
+  for (const t of ground.streets ?? [])
+    if (crowded[t.y * w + t.x] && inTown(t.x, t.y)) pave(t.x, t.y);
   for (const t of ground.squares ?? []) pave(t.x, t.y);
 
   // once over what the first pass laid, so the paving never creeps on by itself
