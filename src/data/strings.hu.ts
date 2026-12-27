@@ -590,16 +590,18 @@ export const HU: Strings = {
       'Bekapcsolt Fúróval az üzem kifúrt terembe kerül: fúrj egyet a Termekkel, vagy kapcsold ki a Fúrót',
     tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
     roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
-    noRampRoom:
-      'A maglev pálya a vasút fölé emelkedik: mindkét oldalon 6 csempe egyenes pálya kell hozzá, amin nincs semmi, vagy a pálya vége',
-    intoRamp: 'A maglev pálya itt a vasút fölé emelkedik: ez a szakasz maradjon sima egyenes',
-    tubeTooLow: 'Nincs hely a cső alatt: amit keresztez, annak a talajon kell futnia',
+    noRampRoom: (n: number) =>
+      `Nincs hely a rámpáknak: még ${n} egyenes csempe kell, amin nincs semmi, vagy a vonal vége`,
+    tooHigh: 'Ami alatta halad, túl magasan van: egy vonal legfeljebb nyolc szintet emelkedik',
+    intoRamp: 'Itt egy vonal átmegy egy másik fölött: ez a szakasz maradjon így',
+    crossTunnel: 'Alagútban és bevágásban egyik vonal sem megy át a másik fölött',
+    guidewayOnBridge: 'A maglev pályának nem kell híd: a saját pillérein áll a vízben',
     poleUnder: 'Ide nem fér oszlop: fölötte vonal megy el',
     wiresTooLow: 'A vezetékek itt nem férnének el a fejük fölött haladó vonal fölött',
     crossStation: 'Állomásban és a peroncsempéin egyik vonal sem megy át a másik fölött',
     threeLines:
       'Egy csempén két vonal keresztezheti egymást, három nem: keresztezd őket egy csempével arrébb',
-    tubeAcross: 'Cső nem keresztez csövet',
+    tubeAcross: 'Csövön keresztező elemmel menj át, vagy húzd át rajta',
     tubeNoWire: 'A cső maga viszi az áramot: nem kell rá felsővezeték',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
     groundStays: 'Itt nem mozdul semmi',

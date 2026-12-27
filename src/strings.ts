@@ -759,18 +759,20 @@ const EN = {
     tooTallInside: 'Too tall to stand inside a mountain',
     /** a works over two floors of a mountain, or on a ramp */
     roomLevel: 'A works inside stands on one floor, off the ramps',
-    /** a guideway crossing a railway with no room for its ramps */
-    noRampRoom:
-      'The guideway rises over the railway: it needs 6 straight tiles of guideway with nothing on them on each side, or its end',
-    /** anything laid into the ramps of a guideway that has risen */
-    intoRamp: 'The guideway rises over a railway here: keep this stretch a plain straight',
-    tubeTooLow: 'No room under the tube: what it crosses must run on the ground',
+    /** one line passing over another with no room for its ramps: how many tiles are wanting */
+    noRampRoom: (n: number) =>
+      `No room for the ramps: ${n} more straight ${n === 1 ? 'tile' : 'tiles'} with nothing on them, or the end of the line, needed`,
+    tooHigh: 'What runs below stands too high: a line rises eight levels at most',
+    /** anything that would take the room of a line that passes over another */
+    intoRamp: 'A line passes over another here: keep this stretch as it is',
+    crossTunnel: 'No line passes over another in a tunnel or a cutting',
+    guidewayOnBridge: 'The guideway needs no bridge: it stands in the water on its own piers',
     poleUnder: 'No pole fits here: a line passes overhead',
     wiresTooLow: 'The wires would not clear what passes overhead here',
     crossStation: 'No line passes over another in a station or on its platform tiles',
     threeLines: 'Two lines cross on a tile, never three: cross them one tile apart',
     /** a piece of tube laid over another tube line */
-    tubeAcross: 'A tube does not cross a tube',
+    tubeAcross: 'Cross a tube with a crossing piece, or drag across it',
     tubeNoWire: 'The tube carries its own current: it takes no wire',
     /** Maglev or Hyperloop track tried with the Drill on */
     drillLine: 'The Drill lays Narrow Gauge, Branch, Main and Trunk Line',
