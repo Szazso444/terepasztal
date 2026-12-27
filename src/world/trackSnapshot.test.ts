@@ -24,6 +24,7 @@ function take(): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const it of TRACK_ITEMS) {
     if (!SNAPSHOT_KINDS.has(it.kind) || it.cls === 'maglev' || it.cls2 === 'maglev') continue;
+    if (it.cls2 === 'hyperloop') continue;
     const rots = rotationCount(it.kind);
     for (let rot = 0; rot < rots; rot++) {
       const key = `${itemKey(it)}:${rot}`;
