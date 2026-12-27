@@ -365,8 +365,9 @@ describe('the ground under everything else a load repairs', () => {
           expect(tiles.length, where).toBe(CLASS_N[cls] ** 2);
           const m = flat(Terrain.Water);
           const repairs = repaired(m, only({ track: [[3, 3, kind, rot, cls, cls]] }));
+          // the guideway stands in the water on piers, so the water stays under all of it
           expect(repairs.map((r) => `${r.x},${r.y}`).sort(), where).toEqual(
-            tiles.map((t) => `${t.x},${t.y}`).sort(),
+            cls === 'maglev' ? [] : tiles.map((t) => `${t.x},${t.y}`).sort(),
           );
           // and keeps rock and a mountain under all of it
           for (const t of STONE)
@@ -723,7 +724,10 @@ function sequential(m: GameMap, built: BuiltObjects, decide: Decisions) {
     for (const f of footprintOf(x, y, kind, rot, cls ?? 'branch')) {
       const i = f.y * m.w + f.x;
       const standing = kind === 'bridge' ? 'water' : platforms.has(i) ? 'platform' : 'rails';
-      const piers = own(cls) && (kind === 'straight' || (kind === 'crossing' && own(cls2 ?? cls)));
+      const piers =
+        kind === 'crossing'
+          ? own(cls) && own(cls2 ?? cls)
+          : (cls === 'maglev' && kind !== 'bridge') || (cls === 'hyperloop' && kind === 'straight');
       if (standing === 'rails' && piers && m.terrain[i] === Terrain.Water) {
         rails.add(i);
         stilts.add(i);

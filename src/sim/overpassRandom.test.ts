@@ -2,7 +2,7 @@
 // builder lets stand has room, nothing that has risen comes down, nothing accepted takes turns, and
 // the wires clear what is overhead.
 import { beforeEach, expect, it, vi } from 'vitest';
-import { Dir } from '../engine/iso';
+import { Dir, DIR_DX, DIR_DY } from '../engine/iso';
 import type { Rng } from '../engine/rng';
 import { forAll, shrinkArray } from '../testing/property';
 import { simWorld, type SimWorld } from '../testing/simWorld';
@@ -14,6 +14,8 @@ import { Terrain } from '../world/tiles';
 import { TRACK_ITEMS, type TrackGraph, type TrackItem } from '../world/track';
 import { powerLinks, powerNodes, type PowerNode } from './power';
 import { DEFAULT_RULES, rules } from './rules';
+import { depotTrackTiles } from './stations';
+import { tubeLive } from './tube';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 beforeEach(() => Object.assign(rules, DEFAULT_RULES));
@@ -32,7 +34,8 @@ type Op =
   | { do: 'decor'; x: number; y: number; id: string }
   | { do: 'station'; x: number; y: number; id: string; rot: number }
   | { do: 'works'; x: number; y: number; id: string }
-  | { do: 'raise' };
+  | { do: 'raise' }
+  | { do: 'lift'; x: number; y: number };
 
 function generate(rng: Rng) {
   const at = () => ({ x: rng.int(6, 26), y: rng.int(6, 26) });
@@ -51,8 +54,14 @@ function generate(rng: Rng) {
     if (roll < 0.82) return { do: 'road', ...at(), rot: rot % 2, length: rng.int(1, 8) };
     if (roll < 0.9) return { do: 'decor', ...at(), id: rng.pick(DECOR) };
     if (roll < 0.95)
-      return { do: 'station', ...at(), id: rng.pick(['depot', 'maglev_depot', 'warehouse']), rot };
-    if (roll < 0.97) return { do: 'raise' };
+      return {
+        do: 'station',
+        ...at(),
+        id: rng.pick(['depot', 'maglev_depot', 'tube_terminal']),
+        rot,
+      };
+    if (roll < 0.96) return { do: 'raise' };
+    if (roll < 0.985) return { do: 'lift', ...at() };
     return { do: 'works', ...at(), id: rng.pick(['substation', 'bridge_stone']) };
   };
   return {
@@ -82,6 +91,9 @@ function perform(w: SimWorld, o: Op) {
   } else if (o.do === 'raise') {
     // every platform there is, one height
     for (const d of [...b.buildings.values()]) b.raiseSpan(d.x, d.y);
+  } else if (o.do === 'lift') {
+    // the player lifts a short stretch of whatever lies there
+    for (let i = 0; i < 4; i++) b.demolishTrack(o.x + i, o.y);
   } else if (o.do === 'piece') b.placeTrack(o.x, o.y, o.item, o.rot);
   else if (o.do === 'decor') b.placeDecor(o.x, o.y, o.id, 0);
   else if (o.do === 'station') b.placeStation(o.x, o.y, o.id, o.rot);
@@ -98,6 +110,24 @@ function broken(w: SimWorld, stood: Set<number>): string {
     if (!passingOver(w.track.pieces.get(k), road(k % SIZE, Math.floor(k / SIZE)))) stood.delete(k);
     else if (!plan.decks.has(k)) return `the passage at ${k} came down`;
   }
+  // no pole stands up through a tube or a raised guideway
+  for (const [k, d] of w.builder.decor)
+    if (d.id === 'power_line' && (w.track.pieces.get(k)?.cls === 'hyperloop' || plan.raised.has(k)))
+      return `a pole under a line at ${d.x},${d.y}`;
+  // every tube a terminal stands on carries its current, the whole straight stretch
+  for (const s of w.builder.stations)
+    if (s.def.gauge === 'hyperloop')
+      for (const t of depotTrackTiles(s.def, s.x, s.y, s.rot))
+        for (const d of s.rot % 2 ? [Dir.N, Dir.S] : [Dir.W, Dir.E]) {
+          let { x, y } = t;
+          while (w.track.get(x, y)?.cls === 'hyperloop' && w.track.opensTo(x, y, d)) {
+            if (!tubeLive(w.track, w.builder.stations, x, y, () => true))
+              return `no current in the tube at ${x},${y}`;
+            if (!w.track.connected(x, y, d)) break;
+            x += DIR_DX[d];
+            y += DIR_DY[d];
+          }
+        }
   let beds: ReturnType<typeof railProfile> | undefined;
   for (const [k, p] of w.track.pieces) {
     const x = k % SIZE,
