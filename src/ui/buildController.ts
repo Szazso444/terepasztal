@@ -1,4 +1,4 @@
-import { planBore, goesBelow, type BorePlan } from './borePlan';
+import { planBore, goesBelow, wayTiles, type BorePlan } from './borePlan';
 import { BORE_MIN } from '../world/below';
 import { overpassAhead } from '../render/overpassGhost';
 import type { ReclassDir } from '../world/reclass';
@@ -2138,7 +2138,10 @@ export class BuildController {
       this.showReclassMarks(tiles.map((at) => ({ ...at, frame: 'terrain/ghost_bad' })));
       this.status(
         this.builder.boreHeld(bore) ??
-          STR.build.boreRemove(costRich(this.builder.boreRefund(bore)), tiles.length),
+          STR.build.boreRemove(
+            costRich(this.builder.boreRefund(bore)),
+            wayTiles(bore.cls, bore.path),
+          ),
       );
       for (const c of this.input.clicks)
         if (c.button === 0 && !this.refusedBore(t)) this.removeAt(t.x, t.y);
@@ -2743,7 +2746,7 @@ export class BuildController {
       picked
         ? STR.build.boreSelected(
             STR.toolbar.trackClass[picked.cls],
-            boreColumns(picked).flat().length,
+            wayTiles(picked.cls, picked.path),
           )
         : '',
     );

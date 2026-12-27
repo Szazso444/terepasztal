@@ -7,8 +7,8 @@ import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
 import type { Cost } from '../data/content';
 import { STR } from '../strings';
 import type { Builder } from '../sim/build';
-import { onRampOf, type BorePiece } from '../world/below';
-import { boreColumns, type TrackClass, type TrackItem } from '../world/track';
+import { BORE_RAMP, type BorePiece } from '../world/below';
+import { CLASS_N, type TrackClass, type TrackItem } from '../world/track';
 import { planLine } from '../world/trackPlanner';
 
 type Tile = { x: number; y: number };
@@ -25,7 +25,7 @@ export interface BorePlan {
   cost: Cost;
   /** per piece of `path`, whether it goes under water */
   wet: boolean[];
-  /** tiles it takes, and how many of them lie below */
+  /** tiles along the way it takes, and how many of those lie below (`wayTiles`) */
   tiles: number;
   below: number;
 }
@@ -41,6 +41,14 @@ function lineEnd(builder: Builder, at: Tile, to: Tile, cls: TrackClass): boolean
   if (!p || (p.cls !== cls && p.cls2 !== cls)) return false;
   const d = DIRS.find((d) => at.x + DIR_DX[d] === to.x && at.y + DIR_DY[d] === to.y);
   return d !== undefined && builder.track.opensTo(at.x, at.y, d) && p.down !== d;
+}
+
+/**
+ * The tiles a line takes along its way, which is what a stretch is counted in: one a straight, and
+ * of a curve's block the two legs that meet at its corner, not the whole footprint.
+ */
+export function wayTiles(cls: TrackClass, path: readonly BorePiece[]): number {
+  return path.reduce((n, [, , , kind]) => n + (kind === 'curve' ? 2 * CLASS_N[cls] - 1 : 1), 0);
 }
 
 /**
@@ -66,7 +74,6 @@ export function planBore(builder: Builder, trail: readonly Tile[], cls: TrackCla
     };
   const path = plan.pieces.map((p): BorePiece => [p.x, p.y, p.rot, p.kind]);
   const c = builder.checkBore(path, cls);
-  const columns = boreColumns({ cls, path, wet: [] });
   return {
     cls,
     path,
@@ -76,6 +83,7 @@ export function planBore(builder: Builder, trail: readonly Tile[], cls: TrackCla
     cost: c.cost,
     wet: c.wet,
     tiles: way.length,
-    below: columns.reduce((n, tiles, i) => n + (onRampOf(i, path.length) ? 0 : tiles.length), 0),
+    // a stretch too short for its ramps has nothing below
+    below: Math.max(0, wayTiles(cls, path) - 2 * BORE_RAMP),
   };
 }
