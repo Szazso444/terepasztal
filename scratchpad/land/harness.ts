@@ -16,6 +16,7 @@ import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
 import * as woods from '@src/render/land/woods';
 import * as under from '@src/render/land/under';
+import * as stream from '@src/render/streamStones';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
@@ -358,6 +359,7 @@ async function picture(args: string[]) {
         const grownAt = (p: Any) => (woods as Any).woodlandAt?.(map, x, y, p) ?? null;
         for (const p of map.props.get(y * map.w + x) ?? []) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
+          if (isTree(p.kind) && (stream as Any)?.hidesStream?.(map, x, y)) continue;
           const palm = p.kind === 'palm',
             wood = palm ? null : grownAt(p),
             field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
@@ -374,6 +376,7 @@ async function picture(args: string[]) {
         }
         for (const p of scatterFor(map, x, y, ctx)) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
+          if (isTree(p.kind) && (stream as Any)?.hidesStream?.(map, x, y)) continue;
           const wood = grownAt(p),
             field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           things.push({

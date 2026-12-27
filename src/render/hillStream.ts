@@ -204,9 +204,15 @@ const lay = (o: Lay, c: RGB, a: number, k = 1) => over(o, c[0] * k, c[1] * k, c[
 
 /** The foam, the stone of a lip under thin water, a shoal, and the milk of a glacier. */
 const FOAM: RGB = [221, 230, 227],
-  LIP: RGB = [40, 66, 72],
+  AIRY: RGB = [104, 168, 180],
+  LIP: RGB = [26, 60, 70],
+  SHADE: RGB = [16, 44, 54],
   SHOAL: RGB = [122, 166, 156],
-  MILKY: RGB = [150, 200, 202];
+  MILKY: RGB = [150, 200, 202],
+  // winter: snow, the edge of ice, and the water between
+  SNOW: RGB = [214, 224, 233],
+  ICE: RGB = [122, 170, 200],
+  COLD: RGB = [18, 66, 92];
 /** How the picture of running water lies on the stream: its share of the picture across, and along. */
 const ACROSS = 0.8,
   DOWN = 0.62;
@@ -223,6 +229,23 @@ export interface Step {
 }
 /** Half the length of a bank's slope, tiles (the relief's `bank`). */
 const SLOPE = 0.34;
+/** Where on the slope, 0 at its top and 1 at its foot, the water goes over and where it lands. */
+const OVER = 0.3,
+  LANDS = 0.8;
+/** How far from the way of the bed toward straight down on the screen it falls, 0 to 1. */
+const PLUMB = 0.7;
+/**
+ * How far across its bed water has gone `along` tiles past the middle of a step that faces the view:
+ * from the lip it falls straight down on the screen while its bed runs on aslant, and below it runs
+ * back to its place. For what is painted and what moves alike.
+ */
+export function plumb(along: number, dx: number, dy: number) {
+  const past = along - (OVER - 0.5) * 2 * SLOPE;
+  if (past <= 0) return 0;
+  const face = (LANDS - OVER) * 2 * SLOPE,
+    way = (PLUMB * (dx - dy)) / (dx + dy);
+  return way * (past < face ? past : face * (1 - smooth((past - face) / 0.45)));
+}
 
 const at: CoursePoint = { s: 0, q: 0 };
 const rock = [0, 0, 0],
@@ -241,6 +264,8 @@ export interface StreamSite {
   water: number;
   line: number;
   steps: readonly Step[] | undefined;
+  /** how much snow and frost lie there, 0 to 1: none in the desert */
+  winter: number;
   /** the picture of small stones and of the ice's rubble at the point */
   stone(out: number[]): void;
   gravel(out: number[]): void;
@@ -264,35 +289,37 @@ export function streamAt(p: StreamSite, o: Lay) {
   const q = at.q,
     run = runAt(from, to, tx + map.originX, ty + map.originY, at.s),
     inside = p.water;
-  // how steep the water runs here, where its lip is and where it lands
+  // how much of a fall's face is here, where its lip is and where it lands
   let slope = 0,
     lip = 0,
     foam = 0,
-    tall = 0;
+    tall = 0,
+    // where on the lip the water at the point went over, and how far down the face it is
+    from0 = q,
+    down = 0;
   for (const f of p.steps ?? []) {
     const rx = x - f.mx,
       ry = y - f.my,
-      far = Math.abs(ry * f.dx - rx * f.dy);
+      across = ry * f.dx - rx * f.dy;
     // (a tile lists the steps of the tiles beside it too)
-    if (far > 0.5) continue;
-    const t = (rx * f.dx + ry * f.dy) / (2 * SLOPE) + 0.5,
+    if (Math.abs(across) > 0.5) continue;
+    const go = rx * f.dx + ry * f.dy,
       // neither lip nor foot is ruled across the stream
-      ragged = (n2(q * 9 + f.mx * 3, f.my * 5) - 0.5) * 0.2;
+      ragged = (n2(q * 9 + f.mx * 3, f.my * 5) - 0.5) * 0.16,
+      t = go / (2 * SLOPE) + 0.5 + ragged;
     if (t < -0.5 || t > 2) continue;
-    const drop = (f.zHi - f.zLo) / 11;
-    slope = Math.max(
-      slope,
-      smooth((t - 0.02 + ragged) / 0.2) * (1 - smooth((t - 0.92 - ragged) / 0.18)),
-    );
-    lip = Math.max(
-      lip,
-      smooth((t + 0.16 + ragged) / 0.14) * (1 - smooth((t - 0.1 + ragged) / 0.12)),
-    );
+    const face = smooth((t - OVER) / 0.06) * (1 - smooth((t - LANDS) / 0.1));
+    if (face > slope) {
+      slope = face;
+      down = (t - OVER) / (LANDS - OVER);
+      if (f.near) from0 = across - plumb(go, f.dx, f.dy);
+    }
+    lip = Math.max(lip, smooth((t - OVER + 0.2) / 0.16) * (1 - smooth((t - OVER - 0.02) / 0.05)));
     foam = Math.max(
       foam,
-      smooth((t - 0.8 - ragged) / 0.16) * (1 - smooth((t - 1.12 - 0.5 * ragged) / 0.42)),
+      smooth((t - LANDS + 0.1) / 0.12) * (1 - smooth((t - LANDS - 0.14) / 0.5)),
     );
-    tall = Math.max(tall, Math.min(1, drop / 2));
+    tall = Math.max(tall, Math.min(1, (f.zHi - f.zLo) / 22));
   }
 
   // the banks: wet rock in the notch of a step, stones and grit along a level reach
@@ -300,24 +327,34 @@ export function streamAt(p: StreamSite, o: Lay) {
     const dry = -line,
       ground = 1 - inside,
       lump = n2(x * 13 + 5, y * 13 + 2),
-      notch = Math.max(slope, 0.8 * lip) * (0.45 + 0.55 * high),
-      wide = 0.02 + 0.13 * n2(run * 4 + 3, q > 0 ? 7 : 2) + 0.03 * tall,
+      notch = Math.max(slope, 0.6 * lip) * (0.45 + 0.55 * high),
+      wide = 0.015 + 0.07 * n2(run * 4 + 3, q > 0 ? 7 : 2),
       k = notch * (1 - smooth((dry - wide - 0.06 * (lump - 0.5)) / 0.035));
     // grey gravel round the mouth of the glacier
-    const grit = milk * (1 - smooth((dry - 0.1 - 0.16 * n2(x * 5, y * 5 + 9)) / 0.08));
+    const grit =
+      smooth((milk - 0.6) / 0.2) * (1 - smooth((dry - 0.1 - 0.16 * n2(x * 5, y * 5 + 9)) / 0.08));
     if (grit > 0.01) {
       p.gravel(rock);
-      over(o, rock[0], rock[1], rock[2], grit * ground * 0.9);
+      over(o, rock[0], rock[1], rock[2], grit * ground);
     }
     if (k > 0.01) {
       p.stone(rock);
-      const wet = 0.62 + 0.3 * smooth(dry / 0.12) + 0.2 * (lump - 0.5);
+      const wet = 0.5 + 0.35 * smooth(dry / 0.07) + 0.2 * (lump - 0.5);
       over(o, rock[0] * wet, rock[1] * wet, rock[2] * wet * 1.02, k * ground);
+    }
+    // snow lies on the stones down to the water, in places
+    if (p.winter > 0 && Math.max(k, grit) > 0.01) {
+      const lies = smooth((n2(x * 6 + 1, y * 6 + 8) + 0.2 * lump - 0.5) / 0.1);
+      lay(o, SNOW, lies * Math.max(k, grit) * p.winter * ground * 0.95);
     }
     // the shade between the bank and the water, deepest in the notch
     o.dark = Math.max(
       o.dark,
-      ground * (1 - smooth(dry / (0.035 + 0.03 * notch))) * high * (0.3 + 0.25 * notch),
+      ground *
+        (1 - smooth(dry / (0.035 + 0.03 * notch))) *
+        high *
+        (0.3 + 0.25 * notch) *
+        (1 - 0.6 * p.winter),
     );
   }
   if (inside <= 0) return;
@@ -328,13 +365,16 @@ export function streamAt(p: StreamSite, o: Lay) {
     const rim = (1 - smooth((line - 0.01) / 0.06)) * smooth((n2(run * 6, q * 4) - 0.25) / 0.3);
     lay(o, SHOAL, rim * 0.5 * high * (1 - slope) * inside);
   }
-  const runs = Math.max(slope, lip, foam, 0.55 * high);
-  if (runs <= 0) return;
+  if (p.winter > 0) lay(o, COLD, 0.4 * Math.max(high, milk) * p.winter * inside);
+  if (Math.max(slope, lip, foam, high) <= 0) {
+    frostAt(p, o, high, 0, 0, q, run);
+    return;
+  }
   // the painted water, three looks side by side as it is finer than the ground
   let r = 0,
     g = 0,
     b1 = 0;
-  const u = q * ACROSS + 0.31 * (n2(run * 0.8, 3.3) - 0.5) + 0.37,
+  const u = from0 * ACROSS + 0.31 * (n2(run * 0.8, 3.3) - 0.5) + 0.37,
     v = run * DOWN;
   for (let k = -1; k <= 1; k++) {
     p.fall(u + k * 0.006, v + k * 0.004, white);
@@ -344,20 +384,82 @@ export function streamAt(p: StreamSite, o: Lay) {
   }
   // how white the picture is there: red tells it, as its water has little
   const w = smooth((r - 84) / 120),
-    clot = 0.55 * n2(x * 10 + 7, y * 10 + 3) + 0.45 * n2(x * 23 + 2, y * 23 + 11),
-    body = Math.max(slope, 0.6 * lip);
-  over(o, r * 0.9, g * 0.93, b1 * 0.94, body * 0.78 * (1 - 0.35 * w) * inside);
+    mid = smooth(line / 0.1);
   // threads of it on a level reach
-  lay(o, FOAM, (1 - body) * high * smooth((w - 0.35) / 0.5) * 0.36 * smooth(line / 0.1) * inside);
-  // dark stone shows through where it goes over, between tongues of white
+  lay(o, FOAM, (1 - slope) * high * smooth((w - 0.35) / 0.5) * 0.34 * mid * inside);
   if (lip > 0) {
-    lay(o, LIP, lip * (1 - w) * 0.6 * inside);
-    lay(o, FOAM, lip * smooth((w + 0.5 * clot - 0.42) / 0.3) * 0.7 * inside);
+    // it runs smooth and dark over the stone, a bright line where it bends
+    lay(o, LIP, lip * (0.5 + 0.3 * (1 - w)) * inside);
   }
-  if (foam > 0)
-    lay(
-      o,
-      FOAM,
-      smooth((foam * 0.62 + 0.42 * w + 0.8 * (clot - 0.5) - 0.42) / 0.22) * 0.9 * inside,
-    );
+  if (slope > 0) {
+    // the face: deep shade behind the water under the lip, tongues of it falling clear
+    over(o, r * 0.84, g * 0.9, b1 * 0.92, slope * 0.8 * inside);
+    const thread = 0.68 * n2(from0 * 34 + 3, run * 1.6) + 0.32 * n2(from0 * 71 + 9, run * 2.6 + 5),
+      behind = (1 - smooth((down - 0.05) / 0.6)) * smooth((0.62 - thread) / 0.2);
+    lay(o, SHADE, slope * (0.3 + 0.5 * behind) * (1 - 0.6 * smooth((down - 0.3) / 0.6)) * inside);
+    const falls = smooth((thread + 0.22 * w + 0.1 * down - 0.54) / 0.22);
+    lay(o, FOAM, slope * falls * (0.5 + 0.28 * tall + 0.12 * down) * inside);
+    lay(o, FOAM, slope * (1 - smooth(Math.abs(down - 0.06) / 0.09)) * (0.3 + 0.5 * w) * inside);
+  }
+  if (foam > 0) {
+    // broken water where it lands: a pale bed, clots of three sizes on it, thinning down the stream
+    const clot =
+        0.42 * n2(x * 9 + 7, y * 9 + 3) +
+        0.34 * n2(x * 21 + 2, y * 21 + 11) +
+        0.24 * n2(x * 47 + 5, y * 47 + 1),
+      much = clot + 0.3 * (foam - 0.62) + 0.1 * (w - 0.5);
+    lay(o, AIRY, foam * (0.25 + 0.3 * smooth((much - 0.3) / 0.3)) * inside);
+    lay(o, FOAM, smooth((much - 0.44) / 0.2) * (0.35 + 0.6 * foam) * inside);
+  }
+  if (p.winter > 0) frostAt(p, o, high, slope, down, q, run);
+  // turf hangs over the edge of the bank behind it, blade by blade
+  else if (high > 0 && line < 0.09 && q * (DIR_DY[to as Dir] - DIR_DX[to as Dir]) > 0) {
+    const across = (x - y) * 32,
+      hangs = 0.085 * n2(across * 0.62, 4) * smooth((n2(across * 0.09 + 8, y * 2) - 0.36) / 0.2),
+      k = smooth((hangs - line) / 0.014) * high * (1 - slope) * (1 - smooth((milk - 0.6) / 0.2));
+    if (k > 0) {
+      const l = 0.72 + 0.6 * n2(across * 1.3 + 5, line * 40);
+      over(o, 88 * l, 104 * l, 46 * l, k * inside);
+    }
+  }
+}
+
+/**
+ * Winter on the water: a shelf of white ice along both banks with a blue edge, wide on a hill's stream
+ * and a thin rim on a river, so the open water between is a dark thread; beside a fall it hangs down
+ * as icicles.
+ */
+function frostAt(
+  p: StreamSite,
+  o: Lay,
+  high: number,
+  slope: number,
+  down: number,
+  q: number,
+  run: number,
+) {
+  if (p.winter <= 0) return;
+  const { x, y, line, water } = p,
+    side = q > 0 ? 7 : 2,
+    // it grows out in tongues, and leaves the bank bare here and there
+    grows = 0.6 * n2(run * 3.3, side) + 0.4 * n2(x * 9 + 3, y * 9 + side),
+    shelf =
+      (0.01 + 0.035 * grows + high * (0.2 * smooth((grows - 0.34) / 0.4))) *
+      smooth((grows - 0.27) / 0.1);
+  let k = 1 - smooth((line - shelf) / 0.012),
+    edge = smooth((line - shelf + 0.022) / 0.014);
+  if (slope > 0) {
+    // columns of ice side by side, each of its own length
+    const col = Math.floor((x - y) * 32 * 0.7),
+      long = 0.35 + 0.65 * n2(col * 7.7, side + 3),
+      hangs =
+        (1 - smooth((line - 0.05 - 0.05 * n2(col * 3.3, side)) / 0.015)) *
+        (1 - smooth((down - long) / 0.12)),
+      round = Math.abs((x - y) * 32 * 0.7 - col - 0.5) * 2;
+    k += (hangs - k) * slope;
+    edge += (0.75 * round - edge) * slope;
+  }
+  k *= p.winter * water;
+  lay(o, SNOW, k * 0.94);
+  lay(o, ICE, k * edge * 0.8);
 }

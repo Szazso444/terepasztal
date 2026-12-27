@@ -6,6 +6,7 @@ import {
   HILL_HALF,
   courseAt,
   coursePoint,
+  plumb,
   runAt,
   streamAt,
   type CoursePoint,
@@ -55,6 +56,26 @@ describe('the course of a stream through a tile', () => {
   });
 });
 
+describe('what falls over a step', () => {
+  it('leaves its bed at the lip and comes back to it below, with no jump on the way', () => {
+    for (const [dx, dy] of [
+      [1, 0],
+      [0, 1],
+    ]) {
+      expect(plumb(-0.3, dx, dy)).toBe(0);
+      expect(Math.abs(plumb(0.75, dx, dy))).toBe(0);
+      let most = 0;
+      for (let at = -0.3; at < 0.8; at += 0.01) {
+        most = Math.max(most, Math.abs(plumb(at, dx, dy)));
+        expect(Math.abs(plumb(at + 0.01, dx, dy) - plumb(at, dx, dy))).toBeLessThan(0.012);
+      }
+      expect(most).toBeGreaterThan(0.1);
+      // never as far as the stream is wide
+      expect(most).toBeLessThan(2 * HILL_HALF);
+    }
+  });
+});
+
 describe('the falls of a world', () => {
   let map: GameMap, c: Channels;
   const falls: number[] = [];
@@ -78,6 +99,7 @@ describe('the falls of a world', () => {
         water: river.water,
         line: river.line!,
         steps: c.falls.get(tile),
+        winter: 0,
         stone: flat(100),
         gravel: flat(100),
         fall: (_u, _v, out) => {

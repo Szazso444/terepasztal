@@ -4,7 +4,7 @@ import { hash2 } from '../engine/rng';
 import type { GameMap } from '../world/tiles';
 import { Terrain } from '../world/tiles';
 import { headwaterAt, waterfallAt } from '../world/waterfalls';
-import { coursePoint } from './hillStream';
+import { coursePoint, plumb } from './hillStream';
 import { landscapeNoise } from './landscapeModel';
 import { channelsOf } from './waterPaint';
 import { StreakBatch } from './streakMesh';
@@ -1244,7 +1244,15 @@ export class WaterMotion {
           ? (map.flowDir![n] ?? 0) - 1
           : -1,
       wide = course.half[i],
-      then = on < 0 ? wide : course.half[n];
+      then = on < 0 ? wide : course.half[n],
+      from = course.from[i],
+      // the steps on its way: before this tile, after it, and after the next
+      before = from >= 0 && !!waterfallAt(map, x - DIR_DX[from as Dir], y - DIR_DY[from as Dir]),
+      after = !!waterfallAt(map, x, y),
+      next = on >= 0 && !!waterfallAt(map, nx, ny),
+      /** How far a step over side `d` turns what falls over it, `far` tiles past its middle. */
+      turned = (d: number, far: number) =>
+        d === 1 || d === 2 ? plumb(far, DIR_DX[d as Dir], DIR_DY[d as Dir]) : 0;
     for (let k = 0; k < count; k++) {
       const seed = hash2(wx * 5 + k, wy, 97),
         r = (clock * (0.6 + 0.3 * seed) + seed * 9) % 1,
@@ -1252,8 +1260,13 @@ export class WaterMotion {
         side = (hash2(wx + k, wy - k, 98) - 0.5) * 2;
       for (let e = 0; e < 2; e++) {
         const at = s + e * 0.13,
-          q = side * (wide + (then - wide) * Math.min(1, at / 2) - 0.06);
-        if (at < 1 || on < 0) coursePoint(at < 1 ? course.from[i] : to, to, at, q, point);
+          room = wide + (then - wide) * Math.min(1, at / 2) - 0.05,
+          aside =
+            (before ? turned(from, at) : 0) +
+            (after ? turned(to, at - 1) : 0) +
+            (next ? turned(on, at - 2) : 0),
+          q = Math.max(-room, Math.min(room, side * room + aside));
+        if (at < 1 || on < 0) coursePoint(at < 1 ? from : to, to, at, q, point);
         else {
           coursePoint(to, on, Math.min(1, at - 1), q, point);
           point[0] += nx - x;
@@ -1266,10 +1279,11 @@ export class WaterMotion {
         runs[e * 3 + 1] = (ex + ey) * HALF_H;
         runs[e * 3 + 2] = this.elevation(ex, ey);
       }
-      const steep = Math.min(1, Math.abs(runs[5] - runs[2]) / 1.2),
+      const mid = s + 0.065,
+        falls = mid < 0.34 ? before : mid > 1.66 ? next : mid > 0.66 && mid < 1.34 ? after : false,
         fade = Math.sin(r * Math.PI),
-        out = steep > 0.4 ? this.falling : this.fine,
-        bucket = Math.min(BUCKETS - 1, Math.floor(fade * (steep > 0.4 ? 0.75 : 0.8) * BUCKETS));
+        out = falls ? this.falling : this.fine,
+        bucket = Math.min(BUCKETS - 1, Math.floor(fade * (falls ? 0.75 : 0.8) * BUCKETS));
       if (bucket < 1) continue;
       out[bucket].push4(runs[0], runs[1] + runs[2], runs[3], runs[4] + runs[5]);
     }

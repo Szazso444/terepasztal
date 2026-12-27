@@ -50,7 +50,7 @@ import { pavingFade, RoadPaint } from './roadPaint';
 import { TUFT_HIDDEN, baseShows, ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
-import { Biome, Terrain } from '../world/tiles';
+import { Biome, Terrain, isArid } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { TALL_FROM, TALL_GRASS } from './grassTufts';
@@ -743,7 +743,7 @@ self.onmessage = async (event: MessageEvent) => {
             terrain === Terrain.Water &&
             !paved &&
             isRiver(map, tileIndex) &&
-            (falls || channels.course.high[tileIndex] > 0);
+            (falls || winter > 0 || channels.course.high[tileIndex] > 0);
           const icy = terrain === Terrain.Ice || channels.iced[tileIndex] > 0;
           if (flows || fronts || icy) {
             lay.a = lay.dark = 0;
@@ -757,6 +757,7 @@ self.onmessage = async (event: MessageEvent) => {
                 tx,
                 ty,
                 unit((levels - 1.4) / 1.2),
+                winter,
                 rubbleAt,
                 lay,
               );
@@ -770,6 +771,9 @@ self.onmessage = async (event: MessageEvent) => {
               s.water = river.water;
               s.line = river.line!;
               s.steps = falls;
+              s.winter = isArid(map.climate?.[tileIndex] ?? map.biome[tileIndex])
+                ? 0
+                : Math.min(1, winter * 1.6);
               streamAt(s, lay);
             }
             if (fronts) for (const f of fronts) frontAt(f, tx, ty, z, ice, rubbleAt, lay);

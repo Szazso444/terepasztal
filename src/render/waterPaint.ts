@@ -451,6 +451,7 @@ export function iceSideAt(
   x: number,
   y: number,
   steep: number,
+  winter: number,
   gravel: (out: number[]) => void,
   o: Lay,
 ) {
@@ -491,6 +492,12 @@ export function iceSideAt(
     deep = 0.05 + 0.05 * faces + 0.03 * (lump - 0.5),
     side = 1 - smooth((-d - deep) / 0.02),
     crest = smooth((-d - deep) / 0.02) * (1 - smooth((-d - deep - 0.05) / 0.05));
+  if (winter > 0) {
+    // between the snows the ice is blue glass: deep, with a few bright bands of sky across it
+    const band = smooth((n2((wx - wy) * 2.2 + 3, (wx + wy) * 0.7) - 0.58) / 0.12);
+    over(o, 128, 180, 222, 0.5 * winter * on);
+    over(o, 226, 240, 250, 0.4 * band * winter * on);
+  }
   const shade = 1 - smooth(-d / (deep + 0.01));
   over(o, 150 - 62 * shade, 186 - 54 * shade, 212 - 44 * shade, side * on * (0.4 + 0.5 * faces));
   over(o, 226, 236, 242, crest * on * 0.6);
@@ -509,14 +516,16 @@ export function iceSideAt(
     bow = iced.s * 3.1 + 1.5 * iced.q * iced.q + 0.5 * (n2(wx * 5 + 7, wy * 5) - 0.5) + 0.2,
     nth = Math.floor(bow),
     off = bow - nth - 0.5,
-    long = smooth((0.36 - Math.abs(iced.q + 0.3 * (n2(nth * 7.3 + tx, ty * 3.1) - 0.5))) / 0.12),
-    wide = 0.05 * long;
+    // it opens at one side of the ice and closes on the way over
+    side0 = hash2(nth + 3 * wxTile, wyTile, 1201) < 0.5 ? -1 : 1,
+    way = (0.4 + side0 * iced.q) / (0.45 + 0.35 * hash2(nth, wxTile + wyTile, 1203));
   // here and there one, not a row of them
-  if (long <= 0 || hash2(nth + 5 * wxTile, wyTile, 1193) < 0.4) return;
-  const crack = 1 - smooth((Math.abs(off) - wide * 0.5) / 0.05),
-    lit = (1 - smooth(Math.abs(off - wide - 0.07) / 0.07)) * 0.6;
-  over(o, 232, 240, 245, lit * long * on * 0.7);
-  over(o, 82, 130, 164, crack * long * on * 0.7);
+  if (way >= 1 || hash2(nth + 5 * wxTile, wyTile, 1193) < 0.55) return;
+  const open = 0.075 * (1 - Math.max(0, way)) ** 0.8,
+    crack = 1 - smooth((Math.abs(off) - open * 0.35) / (0.012 + open * 0.8)),
+    core = 1 - smooth(Math.abs(off - open * 0.15) / (0.01 + open * 0.55));
+  over(o, 132, 176, 206, crack * on * 0.75 * smooth((1 - way) / 0.3));
+  over(o, 66, 112, 150, core * on * 0.75 * smooth((1 - way) / 0.4));
 }
 
 /** Old snow on the ice, and the deep blue of a crevasse, before the height light. */
