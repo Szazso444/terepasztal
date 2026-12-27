@@ -306,11 +306,11 @@ function forms(season: Season): Forms {
         else if (gap < wide * 2.4) toward(color, LIP, k * 0.32);
         else if (small < 0.008) toward(color, CRACK, k * 0.45 * unit(0.5 + fray + v[SWAY]));
       }
-      // a shallow wash: a hollow in soft shade on its near side, silt in its middle
+      // a shallow wash: a hollow of packed sand between two pale lips
       if (v[RILL] < 0.6) {
         const k = unit((0.6 - v[RILL]) / 0.45 + fray * 0.5);
-        toward(color, sand.shade, 0.3 * k * (1 - k) * 4 * (0.7 + fray));
-        toward(color, SILT, 0.42 * k * k);
+        toward(color, sand.crest, 0.35 * k * (1 - k) * 4 * (0.7 + fray));
+        toward(color, sand.shade, 0.5 * k * k * (0.8 + fray));
       }
       // the wadi: a pale bed of silt in threads, a cut bank on its far side
       const beds = v[BEDS],

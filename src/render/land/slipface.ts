@@ -107,7 +107,7 @@ function knot(x: number, y: number) {
     keptX[k] = x;
     keptY[k] = y;
     kept[k * 3] = swing(wx, wy);
-    kept[k * 3 + 2] = unit((surfaceNoise(wx / 2.3 + 1.9, wy / 2.3 - 8.3, 5429) - 0.6) / 0.12);
+    kept[k * 3 + 2] = unit((surfaceNoise(wx / 2.3 + 3.85, wy / 2.3 + 24.9, 5429) - 0.6) / 0.12);
     kept[k * 3 + 1] =
       NARROW +
       (BROAD - NARROW) * unit((surfaceNoise(wx * 0.6 + 9, wy * 0.6 - 4, 5427) - 0.3) / 0.4);

@@ -38,7 +38,7 @@ const HEARTS = ['crag_right', 'crag_cleft', 'crag_left', 'crag_pine', 'crag_tabl
   SAND_HEARTS = ['crag_left', 'crag_cleft', 'crag_leaning'];
 
 /** Tiles between the hearts of two groups: among mountains, on low stony ground, on green hills. */
-const APART = { mountain: 2, stony: 4, green: 8, sand: 4 };
+const APART = { mountain: 2, stony: 4, green: 8, sand: 3 };
 /** Rock gathers in stretches some tiles wide: where this noise is lower the banks are open turf. */
 const GATHER = { mountain: 0.34, stony: 0.4, green: 0.4, sand: 0.36 };
 /** How far from its heart a piece of a group may stand, tiles. */
@@ -124,6 +124,19 @@ const gathers = (map: GameMap, s: Step) =>
     crestOut(s.x + map.originX + (s.axis ? 0 : 0.5), s.y + map.originY + (s.axis ? 0.5 : 0)) >
       -0.12);
 
+/** Whether a step of the sand runs dead straight for some tiles to both sides: rock has to break it there. */
+function ruled(map: GameMap, s: Step) {
+  if (landOf(map, s) !== 'sand') return false;
+  const at = stepAtOf(map);
+  for (const k of [-3, -2, -1, 1, 2, 3]) {
+    const x = s.x + (s.axis ? k : 0),
+      y = s.y + (s.axis ? 0 : k),
+      q = inside(map, x, y) ? at(x, y, s.axis) : null;
+    if (!q || q.hi !== s.hi || q.lo !== s.lo) return false;
+  }
+  return true;
+}
+
 const ranks = new WeakMap<Uint8Array, Float32Array>();
 /** The rank of tile (x, y) among those that could be the heart of a group; below 0 it cannot. */
 function rankOf(map: GameMap, x: number, y: number) {
@@ -131,11 +144,13 @@ function rankOf(map: GameMap, x: number, y: number) {
   if (!list) ranks.set(map.terrain, (list = new Float32Array(map.w * map.h).fill(NaN)));
   const i = y * map.w + x;
   if (Number.isNaN(list[i])) {
-    const s = heartOf(map, x, y);
+    const s = heartOf(map, x, y),
+      long = s && ruled(map, s);
     list[i] =
-      !s || !gathers(map, s)
+      !s || !(long || gathers(map, s))
         ? -1
-        : hash2(x + map.originX, y + map.originY, map.seed + 5411) +
+        : (long ? 1 : 0) +
+          hash2(x + map.originX, y + map.originY, map.seed + 5411) +
           // the tall steps come first
           0.25 * Math.min(3, s.hi - s.lo);
   }
@@ -223,16 +238,16 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   if (sand) {
     // broken layers of the desert's own rock come out of the face, as high as the step or a little more,
     // seldom with a taller block behind them; what has broken off lies at the foot, larger ones first
-    const many = 3 + Math.floor(2.4 * roll(4)),
+    const many = 2 + Math.floor(2 * roll(4)),
       way = roll(5) < 0.5 ? -1 : 1;
-    if (roll(6) < 0.5) stand(choose(0, 0), 0.1 * way, 0.04, size * 0.78);
+    if (roll(6) < 0.5) stand(choose(0, 0), 0.1 * way, 0.1, size * 0.78);
     let far = 0;
     for (let k = 0; k < many; k++) {
       const scale =
           (rise > 1 ? 1.2 : 1) * (k ? 0.95 - 0.1 * k : 1.15) * (0.9 + 0.25 * roll(10 + k)),
         side = k % 2 ? way : -way,
         t = k ? side * (0.62 + 0.24 * roll(20 + k) + (k > 2 ? 0.55 : 0)) : 0;
-      if (stand('ledge_mound', t, 0.06 + 0.12 * roll(30 + k), scale))
+      if (stand('ledge_mound', t, 0.06 + (k ? 0.3 : 0.12) * roll(30 + k), scale))
         far = Math.max(far, Math.abs(t));
     }
     if (!out.length) return null;

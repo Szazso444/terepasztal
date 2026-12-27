@@ -56,6 +56,7 @@ type Picture = Record<'left' | 'top' | 'width' | 'height' | 'scale', number>;
 /** Under a step only what has fallen: the rock itself comes out of it (crags.ts). */
 const FALLEN: readonly LaidId[] = ['dark_boulders', 'dark_stones'];
 const STONES: readonly LaidId[] = ['dark_boulders', 'carved_rock', 'dark_boulders', 'dark_stones'],
+  SHRUBS: readonly LaidId[] = ['thornbush', 'thornbush', 'desert_grass'],
   DRY: readonly LaidId[] = ['desert_grass', 'thornbush', 'desert_grass', 'desert_grass_small'];
 
 /** Winter takes the warmth out of them. */
@@ -182,7 +183,7 @@ export function strewnOn(
   }
   // they come in belts some tiles long, and between them the sand lies empty
   const stony = unit(d.stony * 0.8 + 0.25),
-    rill = empty > 0.6 && rillAt(wx, wy) < 0.6 ? 0.9 : 0,
+    rill = !edge && d.dunes < 0.95 && rillAt(wx, wy) < 0.55 ? 1 : 0,
     belt = Math.max(
       banks,
       rill,
@@ -190,8 +191,8 @@ export function strewnOn(
     );
   if (roll(1) < (below ? 0.32 : 0.42 * stony * unit((thick(4611) - 0.3) * 1.6)) * empty)
     group(40, below ? FALLEN : STONES, 'dark_stones', below ? 0.66 : 0.82);
-  if (roll(2) < (below ? 0.2 : 0.015 + 0.75 * belt) * empty)
-    group(90, DRY, 'desert_grass_small', 0.95);
+  if (roll(2) < (below ? 0.2 : 0.015 + 0.75 * belt) * (rill ? 1 : empty))
+    group(90, rill ? SHRUBS : DRY, 'desert_grass_small', rill ? 1.15 : 0.95);
   return out;
 }
 
