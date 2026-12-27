@@ -1,5 +1,7 @@
 // The towns' paving (src/sim/city.ts): where it lies, and that it stays by what is built.
 import { describe, expect, it } from 'vitest';
+import { Rng } from '../engine/rng';
+import { Terrain, type GameMap } from '../world/tiles';
 import { simWorld } from '../testing/simWorld';
 import { cityTiles } from './city';
 import type { House } from './houses';
@@ -37,5 +39,40 @@ describe('town paving', () => {
     // two houses with one free column between their rings
     const paved = cityTiles(map(), [house(20, 20, 140, 3), house(24, 20, 140, 3)]);
     for (const y of [19, 20, 21]) expect(paved.has(y * SIZE + 22), String(y)).toBe(true);
+  });
+});
+
+/** The crowded tiles by their definition: every 6 x 6 neighbourhood summed house by house. */
+function crowdedTiles(w: number, h: number, houses: House[]) {
+  const out = new Set<number>();
+  for (let y = 0; y + 6 <= h; y++)
+    for (let x = 0; x + 6 <= w; x++) {
+      let n = 0;
+      for (const o of houses)
+        if (o.x >= x && o.x < x + 6 && o.y >= y && o.y < y + 6) n += o.residents;
+      if (n < 200) continue;
+      for (let dy = 0; dy < 6; dy++) for (let dx = 0; dx < 6; dx++) out.add((y + dy) * w + x + dx);
+    }
+  return out;
+}
+
+describe('where a town is crowded', () => {
+  it('is wherever a neighbourhood holds the residents, at the edges of the map too', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const rng = new Rng(seed),
+        w = rng.int(4, 20),
+        h = rng.int(4, 20),
+        ground = { w, h, terrain: new Array(w * h).fill(Terrain.Grass) } as unknown as GameMap;
+      const houses: House[] = [];
+      for (let i = rng.int(0, 25); i > 0; i--)
+        houses.push(house(rng.int(0, w - 1), rng.int(0, h - 1), rng.int(0, 90), 1));
+      // every tile as a street: what gets paved is what is crowded
+      const streets = Array.from({ length: w * h }, (_, k) => ({ x: k % w, y: Math.floor(k / w) }));
+      const paved = cityTiles(ground, houses, all, { streets });
+      expect(
+        [...paved].sort((a, b) => a - b),
+        `seed ${seed}`,
+      ).toEqual([...crowdedTiles(w, h, houses)].sort((a, b) => a - b));
+    }
   });
 });
