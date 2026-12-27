@@ -368,10 +368,18 @@ const stoodAs = new WeakMap<Sprite, string>();
 const STANDING_TRACK = /_maglev(_|$)/;
 /** Two tubes on a tile. */
 const TUBE_OVER_TUBE = /^track\/crossing_hyperloop_hyperloop_/;
-/** The line that runs along `dir` (1: x, 0: y) on a tile whose straight track shows `frame`. */
-function lineAlong(frame: string | undefined, dir: 0 | 1): string | undefined {
-  const m = /^track\/(?:straight|crossing)_([a-z]+)_(?:([a-z]+)_)?(\d)/.exec(frame ?? '');
-  return m ? (Number(m[3]) % 2 === dir ? m[1] : m[2]) : undefined;
+/**
+ * What lies on the ground of a tile whose sound track shows `frame` and whose beds are `tile`: the
+ * lines that stand off it are drawn on their own, and leave their shadows.
+ */
+export function onGround(frame: string, tile: RailBed | undefined): string {
+  const m = /^track\/crossing_([a-z]+)_([a-z]+)_(\d)$/.exec(frame);
+  if (!m) return tile?.raised ? underBeam(frame) : underTube(frame);
+  const [, upper, lower, rot] = m,
+    up = (cls: string, alongX: boolean) =>
+      cls === 'hyperloop' || !!bedAlong(tile, alongX ? 'x' : 'y')?.raised,
+    x = Number(rot) % 2 === 1;
+  return up(upper, x) ? underBeam(frame, up(lower, !x)) : frame;
 }
 /** Where along its tile the height of a line off the ground is read. */
 const BEAM_STEPS = Array.from({ length: 9 }, (_, i) => i / 8 - 0.5);
@@ -2391,10 +2399,7 @@ export class WorldRenderer {
   private wornOr(frame: string, x: number, y: number) {
     const state = this.trackWearAt(idx(this.map, x, y));
     if (state === 'healthy') {
-      const bed = this.railBeds.get(idx(this.map, x, y));
-      return bed?.raised
-        ? underBeam(this.drawnTrack(frame), bed.cross?.raised)
-        : underTube(this.drawnTrack(frame));
+      return onGround(this.drawnTrack(frame), this.railBeds.get(idx(this.map, x, y)));
     }
     const worn = this.wornName(frame, state, x, y);
     if (this.atlas.has(worn)) return worn;
@@ -3359,12 +3364,10 @@ export class WorldRenderer {
   /** Stand each guideway on tile (x, y) whose bed is off the ground, and take off any other. */
   private standBeam(x: number, y: number) {
     const i = idx(this.map, x, y),
-      frame = this.trackFrames.get(i),
       tile = this.railBeds.get(i);
     for (const dir of [0, 1] as const) {
       const bed = bedAlong(tile, dir ? 'x' : 'y');
-      if (!bed?.raised || this.landscape.failed || lineAlong(frame, dir) !== 'maglev')
-        this.beams.remove(x, y, dir);
+      if (bed?.raised !== 'maglev' || this.landscape.failed) this.beams.remove(x, y, dir);
       else
         this.beams.set(
           x,
@@ -3428,7 +3431,7 @@ export class WorldRenderer {
         for (const one of [bed.cross, bed]) {
           if (!one?.raised) continue;
           const dir = one.axis === 'x' ? 1 : 0,
-            tube = lineAlong(frame, dir) === 'hyperloop',
+            tube = one.raised === 'hyperloop',
             site = tube ? this.tubeSite(x, y, frame, dir, bed) : null,
             made = site
               ? tubeSprites(site, onPylon(x, y, site), p)
@@ -3447,7 +3450,7 @@ export class WorldRenderer {
         dir = tubeDir(frame);
       if (!sprite) return;
       const bed = this.ghostBeds.get(idx(this.map, x, y));
-      if (bed) this.setSpriteFrame(sprite, underBeam(frame, bed.cross?.raised));
+      if (bed) this.setSpriteFrame(sprite, onGround(frame, bed));
       else if (
         dir !== undefined &&
         !onPylon(x, y, {
