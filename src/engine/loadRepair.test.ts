@@ -716,16 +716,26 @@ function sequential(m: GameMap, built: BuiltObjects, decide: Decisions) {
     m.terrain[i] = to;
     return to === t && STONE.includes(t);
   };
-  for (const [x, y, kind, rot, cls] of built.track)
+  // the water a straight or a crossing of the guideway and the tube stands in on piers
+  const stilts = new Set<number>();
+  const own = (c?: string | null) => c === 'maglev' || c === 'hyperloop';
+  for (const [x, y, kind, rot, cls, cls2] of built.track)
     for (const f of footprintOf(x, y, kind, rot, cls ?? 'branch')) {
       const i = f.y * m.w + f.x;
       const standing = kind === 'bridge' ? 'water' : platforms.has(i) ? 'platform' : 'rails';
+      const piers = own(cls) && (kind === 'straight' || (kind === 'crossing' && own(cls2 ?? cls)));
+      if (standing === 'rails' && piers && m.terrain[i] === Terrain.Water) {
+        rails.add(i);
+        stilts.add(i);
+        continue;
+      }
       if (standing === 'rails' && inBounds(m, f.x, f.y)) rails.add(i);
       fix(f.x, f.y, standing);
     }
   for (const s of built.stations)
     for (const f of stationFootprint(s.defId, s.x, s.y, s.rot ?? 0)) fix(f.x, f.y, 'land');
   for (const [x, y, id] of built.decor ?? []) {
+    if (railDecor(id) && stilts.has(y * m.w + x)) continue;
     const onRails =
       decide.signalOnRails && railDecor(id) && inBounds(m, x, y) && rails.has(y * m.w + x);
     if (fix(x, y, onRails ? 'rails' : 'land') && onRails) stats.signalKeptOnStone++;

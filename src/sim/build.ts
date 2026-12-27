@@ -1578,7 +1578,9 @@ export class Builder {
     const freed = new Set(this.freedBy(x, y, item, rot).map((t) => this.key(t.x, t.y)));
     const tube = item.cls === 'hyperloop';
     const above = (c: TrackClass) => c === 'maglev' || c === 'hyperloop',
-      piers = above(item.cls) && (kind !== 'crossing' || above(item.cls2 ?? item.cls));
+      piers =
+        above(item.cls) &&
+        (kind === 'straight' || (kind === 'crossing' && above(item.cls2 ?? item.cls)));
     if (tube && kind === 'straight' && tiles.some((t) => this.tubeAcross(t.x, t.y, rot)))
       return { ok: false, cost: {}, reason: STR.build.tubeAcross };
     for (const [i, t] of tiles.entries()) {

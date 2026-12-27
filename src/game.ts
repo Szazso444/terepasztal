@@ -1751,6 +1751,8 @@ export class Game implements UiHost {
       if (!this.world.occupied(x, y)) this.world.rebuildProps(x, y);
     };
     this.builder.onRoadChanged = (x, y) => {
+      // the guideway rises over a road that crosses it
+      if (this.track.get(x, y)?.cls === 'maglev') this.railsDirty = true;
       this.world.roadChanged(x, y);
       this.overhead?.refresh();
       // a road on a platform changes its span, and its neighbours' (#496); refreshed once a frame
