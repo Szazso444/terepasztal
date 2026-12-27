@@ -176,7 +176,7 @@ export class MesaWalls {
   /** whether any stands on the chunk */
   any = false;
   sheet: PieceSheet | null = null;
-  /** the mines (`minesIn`, mesaSites.ts), each with a stretch of wall of its own */
+  /** the mines (`minesIn`, mesaSites.ts), whose opening is set before the wall */
   mines: readonly { x: number; y: number; turned: boolean }[] = [];
   private worked: { X: number; Y: number }[] = [];
   /** per pixel: colour, and how much of it covers */
@@ -416,9 +416,9 @@ export class MesaWalls {
     }
   }
 
-  /** Whether a mine's own wall stands at `X` of the picture, over ground line `Y` (without its height). */
+  /** Whether a mine opens in the wall at `X` of the picture, over ground line `Y` (without its height). */
   private mined(X: number, Y: number) {
-    return this.worked.some((m) => Math.abs(m.X - X) < 27 && Math.abs(m.Y - Y) < 30);
+    return this.worked.some((m) => Math.abs(m.X - X) < 20 && Math.abs(m.Y - Y) < 30);
   }
   /** The places along the two sides of tile (x, y) that look to the camera. */
   private slotsOf(x: number, y: number): readonly Slot[] {
@@ -558,7 +558,6 @@ export class MesaWalls {
     const { map, relief } = this,
       { w } = map;
     for (const p of this.slotsOf(x, y)) {
-      if (this.mined((p.x - p.y) * 32, (p.x + p.y) * 16)) continue;
       // one that turns away is only the ledge
       if (p.nx + p.ny < 0.12) continue;
       const stands = this.stands(p, x, y, REACH),
@@ -583,7 +582,8 @@ export class MesaWalls {
         id: list[((turn % list.length) + list.length) % list.length],
       });
       // a low step has no more than that
-      if (rise < 15) continue;
+      // nor has the wall over a mine's opening: what fell there was cleared away
+      if (rise < 15 || this.mined((p.x - p.y) * 32, (p.x + p.y) * 16)) continue;
       const lay = (q: number, id: string, o: number, along: number, size: number) => {
         const bx = p.x + p.nx * o + along * p.ny,
           by = p.y + p.ny * o - along * p.nx;
@@ -672,7 +672,6 @@ export class MesaWalls {
       some.sort((a, b) => at[a + 6] - at[b + 6]);
       for (const k of some) {
         const d = at[k + 6];
-        if (this.mined(X, d * 16)) continue;
         const id = at[k + 3] < -0.3 ? 's_wide_a' : 'l_wide_a',
           f = frames[id];
         if (!f) continue;
