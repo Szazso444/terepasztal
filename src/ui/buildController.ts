@@ -343,8 +343,12 @@ export class BuildController {
     this.onToolChanged?.(t);
   }
 
-  /** Can "Below" be switched with the tool in hand: a tube or guideway straight, or Demolish? */
+  /**
+   * Can "Below" be switched with the tool in hand: a tube or guideway straight, or Demolish? Not
+   * in the level editor, whose level file holds no stretch below.
+   */
   get offersBelow() {
+    if (this.editor) return false;
     const t = this.tool;
     return (t.kind === 'track' && goesBelow(t.item)) || t.kind === 'remove';
   }

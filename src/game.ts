@@ -366,7 +366,7 @@ export class Game implements UiHost {
     refreshCity: () => this.refreshCity(),
     season: () => this.applySeason(),
     eventHour: () => this.eventHour(),
-    trainSpeedMul: () => this.events.speedMul(this.clock.days),
+    trainSpeedMul: (below) => this.events.speedMul(this.clock.days, below),
     situationHour: () => this.situationHour(),
     tileMul: (x, y) => this.situations.tileMul(x, y, this.clock.days),
     stationOutputMul: (s) =>

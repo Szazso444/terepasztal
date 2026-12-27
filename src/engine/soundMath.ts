@@ -11,6 +11,8 @@ export interface SfxOpts {
   pos?: { x: number; y: number };
   /** the train it belongs to */
   trainId?: number;
+  /** it comes from under the ground (`underground`) */
+  below?: boolean;
   /** the locomotive's traction, for its voice */
   variant?: Traction;
   /** money, for the size of a payout */
@@ -320,6 +322,19 @@ export interface Spatial {
   /** a lowpass cutoff in Hz for a sound beyond the screen's edge, or 0 for none */
   muffle: number;
   audible: boolean;
+}
+
+/** What is left of a sound from under the ground, and the lowpass it comes through, Hz. */
+export const BELOW_GAIN = 0.4;
+export const BELOW_CUTOFF = 700;
+
+/** A sound from under the ground: quieter, and dull. */
+export function underground(sp: Spatial): Spatial {
+  return {
+    ...sp,
+    gain: sp.gain * BELOW_GAIN,
+    muffle: Math.min(sp.muffle || BELOW_CUTOFF, BELOW_CUTOFF),
+  };
 }
 
 /** The stereo position of a screen x. */
