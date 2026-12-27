@@ -1,10 +1,12 @@
 /**
- * The grass of the turf banks between two levels, as strokes. A bank that is seen has a lip of lit
- * blades that stand up and hang over its face, a face closed with darker ones, and tall grass and now and
- * then a stone at its foot; of a bank that falls away from the camera one sees the crest, a row of
- * blades before the ground behind it. They are laid into the plane of the picture before the chunk's
- * pixels are painted, in the colour of the ground itself, so they cost a frame nothing. The light
- * under them is bank.ts, the rock that stands on the banks outcrop.ts.
+ * What grows on the turf banks between two levels, as strokes. A bank that is seen has tufts of lit
+ * grass along its lip, darker tufts all over its face, and taller ones at its
+ * foot; of a bank that falls away from the camera one sees the crest, tufts before the ground behind
+ * it. Every blade stands on its foot and ends in a point. Where the ground is no grass (litter, heath,
+ * gravel) the bank stays that ground: a few leaves or crumbs of it catch the light on the lip. They
+ * are laid into the plane of the picture before the chunk's pixels are painted, in the colour of what
+ * grows there, so they cost a frame nothing. The light under them is bank.ts, the rock that stands on
+ * the banks outcrop.ts.
  */
 import { hash2 } from '../../engine/rng';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
@@ -24,14 +26,6 @@ const TURFED: ReadonlySet<number> = new Set([
   Terrain.Forest,
 ]);
 
-/** From here on a pixel is a thing of its own: a small stone's dark and light side. */
-const STONE_DARK = 253,
-  STONE = 254;
-const MATTER: Readonly<Record<number, readonly [number, number, number]>> = {
-  [STONE_DARK]: [74, 74, 70],
-  [STONE]: [128, 127, 118],
-};
-
 /** What is drawn at one depth: how near the camera its foot is. */
 interface Item {
   depth: number;
@@ -40,14 +34,37 @@ interface Item {
 /** Points along a tile's side at which the bank's surface is read, and across it. */
 const ALONG = 7,
   ACROSS = 14;
-/** World px of a tile's side along the picture, between two rows of turf on a face, and between two blades of a row and of a lip. */
-const SIDE = 32,
-  ROW = 4,
-  FACE = 2.4,
-  LIP = 1,
-  // how light the blades of a lip are, hundredths of the ground; a far one stands before lit ground
-  LIT = [142, 130, 150, 116, 100, 82],
-  FAR = [136, 122, 108, 92, 78, 70];
+/** Tufts along a tile's side: on the face, on a lip and on a far crest. */
+const FACE = 20,
+  LIP = 10,
+  // how light the blades are, hundredths of the ground: of a lip, of a far crest and of a face
+  LIT = [148, 134, 156, 122, 140],
+  FAR = [144, 130, 116, 138, 98],
+  SIDE = [92, 80, 72, 86, 66],
+  // and those in the gaps between them
+  GAP = 54;
+/**
+ * The outline of a blade that stands at (X, Y), `high` world px high and `wide` at its foot: it
+ * narrows all the way up to its point, which leans out by `lean`.
+ */
+export function bladeAt(X: number, Y: number, high: number, lean: number, wide: number): Point[] {
+  return [
+    [X - wide / 2, Y],
+    [X + wide / 2, Y],
+    [X + lean * 0.36 + wide * 0.34, Y - high * 0.55],
+    [X + lean, Y - high],
+    [X + lean * 0.36 - wide * 0.34, Y - high * 0.55],
+  ];
+}
+/** What grows at a point of the picture, by its pixel: the mean colour of it, false where nothing is known. */
+export type Grown = (px: number, py: number, out: number[]) => boolean;
+const mean = [0, 0, 0];
+/** How much of a colour is grass, 0 to 1: litter, heath and gravel are none. */
+export function grassOf([r, g, b]: readonly number[]) {
+  const high = Math.max(r, g, b, 1),
+    unit = (t: number) => Math.max(0, Math.min(1, t));
+  return unit((g - r) / high / 0.1 + 2) * unit(((high - Math.min(r, g, b)) / high - 0.1) / 0.1);
+}
 const stray: [number, number] = [0, 0],
   own = [0, 0, 0];
 /** The banks' green on one chunk. */
@@ -57,6 +74,10 @@ export class Verdure {
   /** per pixel: how light the blade there is, in hundredths of the ground, and how much it covers */
   private shade = new Uint8Array(0);
   private cover = new Uint8Array(0);
+  /** and its colour before that light, three numbers a pixel; all 0 where it is the ground's */
+  private hue = new Uint8Array(0);
+  private grown: Grown | null = null;
+  private readonly ink: [number, number, number] = [0, 0, 0];
   private width = 0;
   private height = 0;
   private scale = 1;
@@ -68,7 +89,7 @@ export class Verdure {
   /**
    * Lays the green of map rectangle (x, y, w, h) into a picture `width` x `height` with (left, top) at
    * its corner and `scale` pixels to a world pixel. `free` says whether a tile may carry any:
-   * nothing is laid where something is built.
+   * nothing is laid where something is built. `grown` tells what grows at a pixel.
    */
   begin(
     map: LandscapeMap,
@@ -76,8 +97,10 @@ export class Verdure {
     area: { x: number; y: number; w: number; h: number },
     picture: { left: number; top: number; width: number; height: number; scale: number },
     free: (tile: number) => boolean,
+    grown: Grown | null = null,
   ) {
     this.any = false;
+    this.grown = grown;
     const levels = relief.tiles;
     if (!levels) return;
     this.width = picture.width;
@@ -97,6 +120,7 @@ export class Verdure {
     if (this.shade.length < size) {
       this.shade = new Uint8Array(size);
       this.cover = new Uint8Array(size);
+      this.hue = new Uint8Array(size * 3);
     } else this.cover.fill(0, 0, size);
     this.items.sort((a, b) => a.depth - b.depth);
     for (const i of this.items) i.draw();
@@ -142,10 +166,8 @@ export class Verdure {
       high = Math.abs(here - next) * step,
       near = here > next,
       at = (t: number, o: number): Point => (axis ? [x + t, y + 0.5 + o] : [x + 0.5 + o, y + t]),
-      // the lines along the bank: its lip and its foot, then the rows of its face
-      rows = near ? Math.max(2, Math.round((high + 7) / ROW)) : 0,
-      parts = near ? [0.93, 0.05] : [0];
-    for (let q = 0; q < rows; q++) parts.push(0.84 - (0.7 * q) / (rows - 1));
+      // the lines along the bank: its lip, its foot, and those its face is read by
+      parts = near ? [0.93, 0.05, 0.86, 0.66, 0.46, 0.26, 0.06] : [0];
     const z: number[] = [],
       lines = Array.from({ length: ALONG }, (_, a) => {
         const t = a / (ALONG - 1) - 0.5;
@@ -187,47 +209,113 @@ export class Verdure {
           u = f * (ALONG - 1) - a;
         return p && q ? [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u] : null;
       };
-    // turf hangs down the face, darker the lower
-    for (let q = 0, no = 0; q < rows; q++)
-      for (let i = 0, n = Math.round(SIDE / FACE); i < n; i++, no++) {
-        const p = point(2 + q, (i + roll(no)) / n);
-        if (p)
-          this.hang(
-            p[0],
-            p[1] + (roll(no + 1000) - 0.5) * ROW,
-            3.4 + 3 * roll(no + 4000),
-            (roll(no + 2000) - 0.5) * 2.4,
-            [54, 62, 70, 82][Math.floor(4 * roll(no + 3000))] - (8 * q) / rows,
-            2,
+    // the face: tufts all over it, the farther first, and never at one spacing
+    const face: { X: number; Y: number; q: number }[] = [];
+    for (let q = 0; near && q < FACE; q++) {
+      const down = ((q * 0.618 + 0.4 * roll(q)) % 1) * 4,
+        k = Math.min(3, Math.floor(down)),
+        f = (q + roll(100 + q)) / FACE,
+        a = point(2 + k, f),
+        b = point(3 + k, f);
+      if (a && b)
+        face.push({
+          X: a[0] + (b[0] - a[0]) * (down - k),
+          Y: a[1] + (b[1] - a[1]) * (down - k),
+          q,
+        });
+    }
+    face.sort((a, b) => a.Y - b.Y);
+    for (const { X, Y, q } of face)
+      if (this.look(X, Y) > 0.5)
+        this.tuft(X, Y + 1.5, 2.6 + 3 * roll(200 + q) ** 2, 5, SIDE, 1, (i) =>
+          roll(300 + q * 40 + i),
+        );
+    if (near) {
+      for (let q = 0; q < 3; q++) {
+        const p = roll(q * 20 + 7) < 0.55 && point(1, (q + roll(4 + q * 20)) / 3);
+        if (p && this.look(p[0], p[1]) > 0.5)
+          this.tuft(p[0], p[1] + 2, 5 + 3 * roll(16 + q * 20), 8, FAR, 1, (i) =>
+            roll(1200 + q * 40 + i),
           );
       }
-    if (near) {
-      const p = roll(70) < 0.34 && point(1, 0.15 + 0.7 * roll(74));
-      if (p) this.slip(p[0], p[1] + 1, 3.5 + 3 * roll(76), (i) => roll(900 + i));
-      for (let q = 0; q < 3; q++) {
-        const p = roll(q * 20) < 0.55 && point(1, (q + roll(4 + q * 20)) / 3);
-        if (p)
-          this.grass(p[0], p[1] + 1.5, 4 + 3 * roll(16 + q * 20), (i) => roll(400 + q * 20 + i));
-      }
     }
-    // the lip: blades that stand on it and, of a bank that is seen, hang over the face
-    for (let i = 0, n = Math.round(SIDE / LIP); i < n; i++) {
-      const f = (i + roll(6000 + i)) / n,
+    // the lip
+    for (let q = 0; q < LIP; q++) {
+      const f = (q + 0.1 + 0.8 * roll(6000 + q)) / LIP,
         p = point(0, f);
       if (!p) continue;
       const [ex, ey] = at(f - 0.5, 0),
         // more of it here and less there, and never none
         thick = surfaceNoise((ex + map.originX) * 1.5, (ey + map.originY) * 1.5, 5321),
-        much = 0.62 + 0.5 * Math.max(0, Math.min(1, (thick - 0.25) * 2)),
-        tone = (near ? LIT : FAR)[Math.floor(6 * roll(7000 + i))],
-        lit = tone > 100 ? 100 + (tone - 100) * much : tone,
-        // they stand in tufts, each leaning its own way and longest in its middle
-        tuft = Math.floor(i / 6 + roll(12000)),
-        lean = (roll(8000 + tuft) - 0.5) * 3.4 + (roll(8100 + i) - 0.5) * 2.4,
-        long = (2.4 + 2.2 * roll(9000 + i) + 2.4 * roll(9500 + tuft)) * (0.55 + 0.5 * much);
-      if (near && roll(11000 + i) < 0.5)
-        this.hang(p[0], p[1] - 1, 0.8 * long, lean * 0.7, lit, 1.9);
-      else this.hang(p[0], p[1] + 1.2, -long - 0.8, lean, lit, 1.9);
+        much = 0.66 + 0.46 * Math.max(0, Math.min(1, (thick - 0.25) * 2)),
+        own = (i: number) => roll(7000 + q * 40 + i);
+      const grass = this.look(p[0], p[1] - 1);
+      if (grass > 0.5) {
+        const high = (3 + 4.5 * own(38) ** 1.6) * (0.7 + 0.4 * much);
+        this.tuft(p[0], p[1] + 1.4, high, 5 + Math.floor(5 * own(39)), near ? LIT : FAR, much, own);
+      } else if (grass >= 0) this.crumbs(p[0], p[1], much, own);
+    }
+  }
+
+  /**
+   * Takes the colour of what grows at (X, Y) for the strokes to come; how much of it is grass, below 0
+   * where nothing is known and so nothing is drawn.
+   */
+  private look(X: number, Y: number) {
+    const px = Math.floor((X - this.left) * this.scale),
+      py = Math.floor((Y - this.top) * this.scale),
+      known = !!this.grown?.(px, py, mean);
+    for (let c = 0; c < 3; c++) this.ink[c] = known ? Math.max(1, Math.round(mean[c])) : 0;
+    return known ? grassOf(mean) : this.grown ? -1 : 1;
+  }
+
+  /**
+   * `n` blades round (X, Y) that fan out of one foot, the middle ones up to `high` world px: dark ones
+   * first, which show in the gaps, then those of `tones`, `much` as strong.
+   */
+  private tuft(
+    X: number,
+    Y: number,
+    high: number,
+    n: number,
+    tones: readonly number[],
+    much: number,
+    roll: (n: number) => number,
+  ) {
+    const lean = (roll(0) - 0.5) * 2.4,
+      wide = 0.62 * n;
+    for (const dark of [true, false])
+      for (let i = dark ? 1 : 0; i < n; i++) {
+        const f = (i + (dark ? 0 : 0.5) + 0.5 * (roll(1 + i) - 0.5)) / n - 0.5,
+          tone = tones[Math.floor(tones.length * roll(12 + i))];
+        this.blade(
+          bladeAt(
+            X + f * wide,
+            Y + 1.6 * (0.25 - f * f) + 1.3 * (roll(24 + (i % 10)) - 0.5),
+            high * (1 - 1.5 * f * f) * (0.6 + 0.55 * roll(23 - i)) * (dark ? 0.8 : 1),
+            lean + f * 0.7 * high + (roll(34 - i) - 0.5) * 1.4,
+            dark ? 0.8 : 1,
+          ),
+          dark ? GAP : tone > 100 ? Math.round(100 + (tone - 100) * much) : tone,
+        );
+      }
+  }
+
+  /** A few leaves or crumbs of the ground itself on the lip at (X, Y), each with its shade below. */
+  private crumbs(X: number, Y: number, much: number, roll: (n: number) => number) {
+    for (let i = 0; i < 4; i++) {
+      const x = X + (roll(i) - 0.5) * 5,
+        y = Y + (roll(5 + i) - 0.5) * 2.6,
+        a = 1 + 1.1 * roll(10 + i),
+        turn = (roll(15 + i) - 0.5) * 1.6,
+        leaf = (dx: number, dy: number): Point[] => [
+          [x + dx - a, y + dy - 0.5 * turn * a],
+          [x + dx, y + dy - 0.62],
+          [x + dx + a, y + dy + 0.5 * turn * a],
+          [x + dx, y + dy + 0.62],
+        ];
+      this.blade(leaf(0.4, 0.9), GAP);
+      this.blade(leaf(0, 0), Math.round(100 + (18 + 26 * roll(20 + i)) * much));
     }
   }
 
@@ -236,67 +324,17 @@ export class Verdure {
     return [(x - y) * 32, (x + y) * 16 - z];
   }
 
-  /** One blade from (X, Y) down `long` world px, up where that is below 0. */
-  private hang(X: number, Y: number, long: number, lean: number, tone: number, wide: number) {
-    this.blade(
-      [
-        [X - wide / 2, Y],
-        [X + wide / 2, Y],
-        [X + wide * 0.3 + lean * 0.6, Y + long * 0.6],
-        [X + lean, Y + long],
-      ],
-      tone,
-    );
-  }
-
-  /** A few small stones round (X, Y). */
-  private slip(X: number, Y: number, wide: number, roll: (n: number) => number) {
-    const ring = (x: number, y: number, r: number, q: number): Point[] =>
-      [0, 1, 2, 3, 4, 5, 6].map((k): Point => {
-        const a = (k / 7) * Math.PI * 2,
-          l = r * (0.65 + 0.6 * roll(q + k));
-        return [x + Math.cos(a) * l, y + Math.sin(a) * l * 0.62];
-      });
-    for (let k = 0; k < 3; k++) {
-      if (roll(12 + k) > 0.6) continue;
-      const x = X + (roll(15 + k) - 0.5) * wide * 1.6,
-        y = Y + wide * 0.3 * roll(18 + k),
-        r = 1.7 + 1.5 * roll(21 + k);
-      this.blade(ring(x + 0.3, y + 0.5, r * 1.15, 24), STONE_DARK);
-      this.blade(ring(x - 0.35, y - 0.4, r * 0.8, 24), STONE);
-    }
-  }
-
   /** Lays a blade `k` hundredths as light as the ground over pixel `p`, as far as `much` of it is covered. */
   private ground(p: number, k: number, much: number) {
-    if (k >= STONE_DARK) {
-      if (much <= 0.5) return;
-      this.shade[p] = k;
-      this.cover[p] = 255;
-      return;
-    }
     const was = (this.cover[p] / 255) * (1 - much),
       now = much + was,
-      under = this.shade[p] >= STONE_DARK ? 100 : this.shade[p];
+      under = this.shade[p];
     this.shade[p] = Math.round((k * much + under * was) / now);
     this.cover[p] = Math.round(now * 255);
-  }
-
-  /** A tuft of tall grass. */
-  private grass(X: number, Y: number, high: number, roll: (n: number) => number) {
-    const n = 7 + Math.floor(roll(0) * 5);
-    for (let i = 0; i < n; i++) {
-      const f = (i + 0.5) / n - 0.5,
-        x = X + f * 6.5,
-        h = high * (1 - 1.1 * f * f) * (0.7 + 0.5 * roll(1 + i));
-      this.blade(
-        [
-          [x - 0.75, Y + 0.6],
-          [x + 0.75, Y + 0.6],
-          [x + f * 9 + (roll(12 + (i % 12)) - 0.5) * 2, Y - h],
-        ],
-        [80, 94, 112, 102][i % 4],
-      );
+    for (let c = 0; c < 3; c++) {
+      const q = p * 3 + c;
+      this.hue[q] =
+        was > 0 ? Math.round((this.ink[c] * much + this.hue[q] * was) / now) : this.ink[c];
     }
   }
 
@@ -351,7 +389,13 @@ export class Verdure {
     }
   }
 
-  /** How much of pixel `p` blades or a stone cover, 0 to 1. */
+  /** The colour of what stands at pixel `p` before any light, into `out`; false where it is the ground's own. */
+  colour(p: number, out: number[]) {
+    if (!this.hue[p * 3 + 1]) return false;
+    for (let c = 0; c < 3; c++) out[c] = this.hue[p * 3 + c];
+    return true;
+  }
+  /** How much of pixel `p` blades cover, 0 to 1. */
   turf(p: number) {
     return this.any ? this.cover[p] / 255 : 0;
   }
@@ -360,10 +404,8 @@ export class Verdure {
    * the turf there before a bank's light.
    */
   lay(p: number, color: number[], ground: readonly number[], share: number) {
-    const k = this.shade[p],
-      a = (this.cover[p] / 255) * share,
-      stone = MATTER[k];
-    if (!stone) bladeOf(ground, k / 100, own);
-    for (let c = 0; c < 3; c++) color[c] += ((stone ? stone[c] : own[c]) - color[c]) * a;
+    const a = (this.cover[p] / 255) * share;
+    bladeOf(ground, this.shade[p] / 100, own);
+    for (let c = 0; c < 3; c++) color[c] += (own[c] - color[c]) * a;
   }
 }

@@ -250,8 +250,12 @@ self.onmessage = async (event: MessageEvent) => {
       }
     outcrops.any = verdure.any = false;
     if (hilly && relief.style.crags && relief.style.rockFaces !== false) {
-      outcrops.begin(map, relief, { x, y, w, h }, { left, top, width, height, scale }, bareTile);
-      verdure.begin(map, relief, { x, y, w, h }, { left, top, width, height, scale }, bareTile);
+      const area = { x, y, w, h },
+        picture = { left, top, width, height, scale };
+      outcrops.begin(map, relief, area, picture, bareTile);
+      verdure.begin(map, relief, area, picture, bareTile, (px, py, out) =>
+        land.grown(px, py, width, height, Math.max(1, Math.round(1.3 * scale)), out),
+      );
     }
     wash.begin(x, y, w, h);
     for (let py = 0; py < height; py += 1)
@@ -598,7 +602,17 @@ self.onmessage = async (event: MessageEvent) => {
             bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           unshaded = lumaOf(color);
-          if (veg > 0) for (let c = 0; c < 3; c++) turf[c] = color[c];
+          if (veg > 0) {
+            for (let c = 0; c < 3; c++) turf[c] = color[c];
+            // the blades have one colour each, under the light and the season of the ground they stand on
+            if (verdure.colour(py * width + px, turf)) {
+              land.lit(turf, open);
+              if (winter > 0) {
+                const luma = lumaOf(turf);
+                for (let c = 0; c < 3; c++) turf[c] += (luma * WINTER_GRASS[c] - turf[c]) * 0.5;
+              }
+            }
+          }
           lightBank(
             color,
             bank,
