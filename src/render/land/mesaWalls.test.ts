@@ -144,17 +144,23 @@ describe('the painted cliffs of the red country', () => {
 
   it('run on behind the opening of a mine, whose foot is clear of what fell', () => {
     const whole = lay(land());
-    let less = 0;
+    let cleared = 0;
     for (let x = 9; x < 14; x++) {
       const cut = lay(land(), undefined, undefined, [{ x, y: 16, turned: false }]),
         // half way down the wall over the middle of tile (x, 16)
         X = (x - 15.5) * 32,
         Y = (x + 15.5) * 16 - 14;
       expect(cut.at(X, Y)[0]).toBeGreaterThan(0);
-      expect(cut.sum).toBeLessThanOrEqual(whole.sum);
-      less += whole.sum - cut.sum;
+      for (let v = whole.top; v < whole.top + whole.height; v++)
+        for (let u = whole.left; u < whole.left + whole.width; u++) {
+          if (`${cut.at(u, v)}` === `${whole.at(u, v)}`) continue;
+          cleared++;
+          // a block that lay before the opening: nothing further along changes, nor the rim
+          expect(Math.abs(u - X)).toBeLessThan(60);
+          expect(v).toBeGreaterThan(Y - 30);
+        }
     }
-    expect(less).toBeGreaterThan(20);
+    expect(cleared).toBeGreaterThan(20);
   });
 
   it('give a single low step a ledge toward the eye and none behind', () => {
