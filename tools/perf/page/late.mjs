@@ -19,14 +19,17 @@
     destroyer: 'main',
     cruiser: 'trunk',
     hydrofoil: 'maglev',
+    carrier: 'trunk',
+    submarine: 'hyperloop',
   };
-  const DEPOT = { narrow: 'narrow_depot', maglev: 'maglev_depot' };
+  const DEPOT = { narrow: 'narrow_depot', maglev: 'maglev_depot', hyperloop: 'tube_terminal' };
   const WAGONS = {
     narrow: ['mine_tub', 'narrow_hopper', 'mine_tub', 'narrow_hopper'],
     branch: ['wood_hopper', 'steel_hopper', 'bathtub', 'dump_hopper', 'cement_silo', 'coil_wagon'],
     main: ['steel_hopper', 'dump_hopper', 'cement_silo', 'coil_wagon', 'bathtub'],
     trunk: ['steel_hopper', 'dump_hopper', 'cement_silo', 'coil_wagon', 'bathtub'],
     maglev: ['transrapid_car', 'transrapid_car'],
+    hyperloop: [],
   };
   const COACHES = {
     branch: ['wooden_coach', 'wooden_coach'],
@@ -84,6 +87,9 @@
     ['nklj_aeg', 'corvette', 'electric'],
     ['transrapid', 'hydrofoil', 'electric'],
     ['little_joe', 'cruiser', 'electric'],
+    ['atomic_loco', 'carrier', 'nuclear'],
+    ['scmaglev', 'hydrofoil', 'electric'],
+    ['hyperloop_pod', 'submarine', 'electric'],
   ];
   const made = {
     lines: 0,
@@ -105,7 +111,7 @@
     const b = g.builder;
     g.settings.autosave = false;
     g.economy.money = 1e7;
-    g.economy.tier = 4;
+    g.economy.tier = 5;
     for (let i = 0; i < g.regions.unlocked.length; i++) g.regions.own(i);
     g.world.rebuildFog();
     const was = b.free;
@@ -166,7 +172,10 @@
     function layLine(g, b, p) {
       const { y, line } = p;
       const item = { kind: 'straight', cls: line, cls2: line };
-      const depot = b.placeStation(p.x, y, DEPOT[line] ?? 'depot', 0);
+      // the first level site at the start of the run
+      let depot = null;
+      for (let dx = 0; dx < 12 && !depot; dx++)
+        depot = b.placeStation(p.x + dx, y, DEPOT[line] ?? 'depot', 0);
       if (!depot) {
         fail(`${p.x},${y}: no depot`);
         return;
@@ -189,23 +198,37 @@
         }
         return null;
       };
-      const s1 = stop(x0 + 7, x0 + 12, people ? 'station' : 'quarry');
+      // a pod runs from terminal to terminal, each standing on the line's end
+      const tube = line === 'hyperloop';
+      const s1 = tube ? depot : stop(x0 + 7, x0 + 12, people ? 'station' : 'quarry');
       const town = made.lines % 3 === 1 ? stop((x0 + x1) >> 1, x1 - 6, 'town') : null;
-      const s2 = stop(x1 - 3, x1 - 9, people ? 'station' : 'warehouse');
+      let s2 = tube ? null : stop(x1 - 3, x1 - 9, people ? 'station' : 'warehouse');
+      if (tube) {
+        // the far terminal stands on the line's own last tiles, which give way to it
+        for (let sx = x1; sx > x1 - 14 && !s2; sx--) {
+          b.removeTrack(sx, y);
+          s2 = b.placeStation(sx, y, 'tube_terminal', 0);
+        }
+      }
       if (!s1 || !s2) {
         fail(`${p.x},${y}: stops ${!!s1} ${!!s2}`);
         return;
       }
-      for (let sx = x0 + 6; sx < x1 - 2; sx += 10) b.placeDecor(sx, y, 'signal', 1);
+      if (!tube) for (let sx = x0 + 6; sx < x1 - 2; sx += 10) b.placeDecor(sx, y, 'signal', 1);
       if (p.electric) {
         for (let tx = x0 + 2; tx <= x1; tx++) b.placeSupply(tx, y, 'catenary');
         for (let tx = x0 + 3; tx < x1; tx += 3) b.placeDecor(tx, y + 1, 'power_line', 0);
       }
       if (town) buildTown(b, town);
       works(b, x0 + 24, y + 3, p.row);
-      const wagons = people && COACHES[line] ? COACHES[line] : WAGONS[line];
+      const wagons =
+        p.id === 'scmaglev'
+          ? ['scmaglev_car']
+          : people && COACHES[line]
+            ? COACHES[line]
+            : WAGONS[line];
       const uid = (def) => g.inventory.add(def, 0).uid;
-      const n = Math.min(5, Math.floor(p.len / 9) + 1);
+      const n = tube ? 0 : Math.min(5, Math.floor(p.len / 9) + 1);
       const cars = Array.from({ length: n }, (_, i) => wagons[(i + made.trains) % wagons.length]);
       const tr = g.fleet.create(
         [uid(p.id)],
@@ -269,8 +292,9 @@
     }
   };
 
-  /** Fill every tank and battery. */
+  /** Fill every tank and battery, and the depots' stores with fuel rods. */
   L.keep = () => {
+    for (const s of window.game.builder.stations) if (s.def.depot) s.store?.('fuel_rod', 50);
     for (const t of window.game.fleet.trains) t.coal = t.water = t.oil = t.battery = 1e6;
   };
   L.states = () => {
