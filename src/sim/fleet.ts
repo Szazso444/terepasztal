@@ -1,4 +1,5 @@
 import { pacedStops } from './autoStops';
+import { BELOW, surfaceY } from '../world/below';
 import { railGrade, type RailBed } from '../world/railProfile';
 import { blockingGroups, blockingCycles } from './recovery';
 import {
@@ -168,7 +169,7 @@ export class Fleet {
   supplierOf(t: Train): ResourceStore | null {
     const stores = this.builder.stores;
     const head = t.headTile;
-    const own = stores.drawsFrom(head && stores.supplierFor(head.x, head.y));
+    const own = stores.drawsFrom(head && stores.supplierFor(head.x, surfaceY(head.y)));
     return own ?? (hasGlobalStock() ? stores.global : null);
   }
   /**
@@ -1400,7 +1401,8 @@ export class Fleet {
    */
   private drainStore(t: Train): ResourceStore | null {
     const stores = this.builder.stores;
-    const at = t.headTile ?? t.atStation;
+    const head = t.headTile;
+    const at = head ? { x: head.x, y: surfaceY(head.y) } : t.atStation;
     if (hasGlobalStock()) return (at ? stores.supplierFor(at.x, at.y) : null) ?? stores.global;
     if (at)
       return stores.supplierFor(at.x, at.y) ?? stores.nearest(at.x, at.y, Infinity)[0] ?? null;
@@ -1432,7 +1434,9 @@ export class Fleet {
     const keys = new Set(tiles.map((t) => t.y * this.map.w + t.x));
     // a train on the upper level of an overpass counts as on the tile too (`Train.tileKey`)
     const area = this.map.w * this.track.h;
-    return this.trains.find((t) => t.occupancyKeys(this.map.w).some((k) => keys.has(k % area)));
+    return this.trains.find((t) =>
+      t.occupancyKeys(this.map.w).some((k) => keys.has(k >= BELOW * this.map.w ? k : k % area)),
+    );
   }
   /** The train standing at a station's platform now. A stop or a job there still to come is not. */
   trainAt(s: Station): Train | undefined {
@@ -1955,7 +1959,7 @@ export class Fleet {
     const ids = group.map((t) => t.id).sort((a, b) => a - b);
     const head = group[0]?.headTile;
     if (!head) return;
-    this.jamLog.set(ids.join(','), { ids, x: head.x, y: head.y, seen: now });
+    this.jamLog.set(ids.join(','), { ids, x: head.x, y: surfaceY(head.y), seen: now });
   }
   /**
    * The jams in force now, for the player to be told of: the trains in each (still in the fleet

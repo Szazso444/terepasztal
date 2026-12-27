@@ -1,4 +1,5 @@
 import { ringsFrom } from './passingPlace';
+import { surfaceY } from '../world/below';
 import type { TrackGraph, TrackPiece } from '../world/track';
 import { DIRS } from '../engine/iso';
 import type { Builder } from './build';
@@ -67,7 +68,8 @@ export class ClaimMap extends Map<number, number> {
   private keptOther = new Set<number>();
 
   private dense(key: number) {
-    return (key | 0) === key && key >= 0 && key < 1 << 26;
+    // past it, as for most keys of the level below, the map alone answers
+    return (key | 0) === key && key >= 0 && key < 1 << 22;
   }
   private grow(key: number) {
     if (key < this.owners.length) return;
@@ -821,17 +823,18 @@ export class Traffic {
     if (now - last < 5) return;
     this.overlapSeen.set(id, now);
     this.counters.overlaps++;
-    // a key past the map is the level over an overpass
-    k %= this.track.w * this.track.h;
+    // a key past the map is the level over an overpass, or the one below
+    const x = k % this.track.w,
+      y = surfaceY(Math.floor(k / this.track.w)) % this.track.h;
     this.log({
       t: now,
       kind: 'overlap',
       train: a.id,
       name: a.name,
       other: b.id,
-      x: k % this.track.w,
-      y: Math.floor(k / this.track.w),
-      text: `${a.name} and ${b.name} share tile ${k % this.track.w},${Math.floor(k / this.track.w)}`,
+      x,
+      y,
+      text: `${a.name} and ${b.name} share tile ${x},${y}`,
     });
   }
   /** Called by the fleet when a train pulled aside for another. */
