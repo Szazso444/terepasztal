@@ -267,8 +267,8 @@ function axesAt(track: TrackGraph, x: number, y: number) {
 }
 
 /**
- * The level of the line along `axis` on the middle of tile (x, y), no hump counted; the ground's
- * where no straight line runs that way.
+ * The level of the line along `axis` on the middle of tile (x, y), eased as `railLevel` has it and
+ * no hump counted; the ground's where no straight line runs that way.
  */
 export function baseLevel(
   map: Levels,
@@ -286,7 +286,8 @@ export function baseLevel(
   let back = 0;
   while (axesAt(track, x - dx * (back + 1), y - dy * (back + 1)).includes(axis)) back++;
   const tiles = lineFrom(track, x - dx * back, y - dy * back, axis);
-  return lineBed(map, track, tiles, axis, bridgeAt, drilled, deckAt).levels[back];
+  const { spans, start } = lineBed(map, track, tiles, axis, bridgeAt, drilled, deckAt);
+  return spansLevel(spans, start + back);
 }
 
 function lineProfile(

@@ -8,7 +8,7 @@
  * lines wait for each other.
  */
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
-import type { Elevated } from './elevation';
+import { levelAt, type Elevated } from './elevation';
 import { MAX_RISE, rampShare, rampTiles, riseOver, type Lower, type UpperLine } from './clearance';
 import { baseLevel, type BedsUnder, type DeckAt } from './railProfile';
 import { portClass, type TrackClass, type TrackGraph, type TrackPiece } from './track';
@@ -146,9 +146,12 @@ export function planOverpasses(
     let changed = false;
     candidates = candidates.filter((c) => {
       const x = alongX(c.dir),
+        // a road lies on the ground, or on the deck of its bridge with the line over it
         below =
           c.lower === 'road'
-            ? base(c.k, x)
+            ? ground.bridge?.(c.x, c.y)
+              ? base(c.k, x)
+              : levelAt(map, c.x, c.y)
             : base(c.k, !x) + humpRise(humps.get(humpKey(c.k, !x)), x ? c.y : c.x),
         rise = riseOver(c.line, base(c.k, x), c.lower, below);
       if (rise === null) {
