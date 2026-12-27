@@ -834,7 +834,9 @@ export const HU: Strings = {
       `${capacity} t teherbírás. Elbírja: ${carries}. ${flavor}`,
     place: {
       track: '✓ fű · erdő · homok · domb\n✗ szikla\nvíz → híd',
-      tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út és vezeték fölött\n✗ szikla, épület, másik cső',
+      tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út, vezeték és cső fölött\n✗ szikla, épület',
+      guideway:
+        '✓ fű · erdő · homok · domb · víz (egyenesen)\n✓ sín, út és maglev pálya fölött\n✗ szikla',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
       bridgePlatform:
         'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd, és sínnel együtt fekszik le; a hídra kattintva megemeled, jobb klikkel leengeded.',

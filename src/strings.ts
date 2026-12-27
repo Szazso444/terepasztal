@@ -1087,7 +1087,9 @@ const EN = {
       `${capacity} t capacity. Carries ${carries}. ${flavor}`,
     place: {
       track: '✓ grass · forest · sand · hill\n✗ rock\nwater → bridge',
-      tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads and wires\n✗ rock, buildings, another tube',
+      tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads, wires and tubes\n✗ rock, buildings',
+      guideway:
+        '✓ grass · forest · sand · hill · water (straight)\n✓ over track, roads and guideways\n✗ rock',
       bridge: 'Only on a water tile, joining track on both banks.',
       bridgePlatform:
         'A Bridge over water, a Viaduct on land or once raised. Drag to lay it with its rail; click a bridge to raise it, right-click to lower it.',
