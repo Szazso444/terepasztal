@@ -21,6 +21,10 @@ import { Container, updateRenderGroupTransforms } from 'pixi.js';
  * children of its layers. A child something else uncovered would be revived only by the next update
  * that looks at its layer, and drawn stale by any pass before that.
  *
+ * A layer that is hidden is stamped as one, with all under it (`ChunkCull.passOver`): there what
+ * changes under it is still computed, from the layer as it was, and computed again with it when it
+ * is revived.
+ *
  * Nothing may read the transform of a culled child without computing it. Pixi's own draw, bounds
  * and hit paths do not for these layers (nothing in them is interactive), and `ChunkCull` measures
  * by local transforms.
@@ -31,11 +35,12 @@ export type Passed = Container & {
   updateTick: number;
   didChange: boolean;
   _updateFlags: number;
+  globalDisplayStatus: number;
   _onUpdate(): void;
 };
 
 /** Every flag of `_updateFlags`: colour, blend mode, visibility and transform. */
-const ALL = 15;
+export const ALL_FLAGS = 15;
 
 /**
  * The tick of the pass to come over the children of `layer`, when something above them has changed
@@ -59,7 +64,7 @@ export function skip(child: Passed, tick: number): boolean {
 
 /** Ready a child that was left out to be shown: the next pass computes it anew. */
 export function revive(child: Passed) {
-  child._updateFlags = ALL;
+  child._updateFlags = ALL_FLAGS;
   child.updateTick = -1;
   // `_onUpdate` queues a child only when it has no change waiting already
   child.didChange = false;
