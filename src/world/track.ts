@@ -468,6 +468,11 @@ export function pieceFrame(p: TrackPiece, state: WearState = 'healthy', variant 
   return wornFrame(p.unit ? `${base}_m${p.unit.member}` : base, state, variant);
 }
 
+/** The columns each piece of a bore covers on the map, in the order of its path. */
+export function boreColumns({ cls, path }: Bore): { x: number; y: number }[][] {
+  return path.map(([x, y, rot, kind]) => footprintOf(x, y, kind, rot, cls));
+}
+
 type SegGeom = { pts: Vec2[]; len: number; radius: number | null; route: number | null };
 /** Frozen `segGeom` results for plain tiles, by (in, out, samples). */
 const PLAIN_GEOM = new Map<number, SegGeom>();

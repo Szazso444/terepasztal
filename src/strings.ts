@@ -767,6 +767,17 @@ const EN = {
     tubeTooLow: 'No room under the tube: what it crosses must run on the ground',
     poleUnder: 'No pole fits here: a line passes overhead',
     wiresTooLow: 'The wires would not clear the maglev on the raised guideway',
+    boreLine: 'Only the tube and the guideway go below',
+    boreShort: (n: number) =>
+      `Too short to go below: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
+    boreShape: 'A line below runs from one straight ramp to the other, turning once at most',
+    boreRampWater: 'A ramp starts on dry land',
+    boreRampLevel: 'A ramp needs level ground',
+    boreRamp: 'A ramp of a line going below: nothing else goes here',
+    boreStations: 'Stations and terminals stand on the surface only, away from the ramps',
+    boreCross: 'There is one level below: two lines cannot cross there',
+    boreHere: 'A line runs below this tile',
+    boreTrain: 'A train is in this stretch',
     /** a piece of tube laid over another tube line */
     tubeAcross: 'A tube does not cross a tube',
     tubeNoWire: 'The tube carries its own current: it takes no wire',
