@@ -198,7 +198,9 @@ describe('the crags of the hills', () => {
             [0, 1],
           ])
             if (levelAt(map, x, y) > levelAt(map, x + a, y + b)) steps++;
-          for (const p of cragsFor(map, x, y, open).filter(great))
+          for (const p of cragsFor(map, x, y, open).filter(
+            (q) => great(q) || /sunk_crag_|fall_/.test(q.id),
+          ))
             wide += (frames[p.id].w / resolution) * (p.scale ?? 1) * 0.8;
         }
     expect(steps).toBeGreaterThan(100);
@@ -233,6 +235,25 @@ describe('the crags of the hills', () => {
         }
     }
     expect(pairs).toBeGreaterThan(0);
+  });
+
+  it('run out along their step in low outcrops, never far from the crag they belong to', () => {
+    let low = 0;
+    for (const map of maps) {
+      const list = all(map),
+        crags = list.filter(great);
+      for (const p of list) {
+        if (!/sunk_crag_|fall_/.test(p.id)) continue;
+        const k = Math.round(p.y) * map.w + Math.round(p.x);
+        if (![Terrain.Rock, Terrain.Mountain].includes(map.terrain[k])) continue;
+        const f = frames[p.id];
+        low++;
+        expect((f.ay / resolution) * (p.scale ?? 1)).toBeLessThan(24);
+        // (a crag that would stand on another's head is gone, what lay beside it stays)
+        expect(Math.min(...crags.map((q) => Math.hypot(q.x - p.x, q.y - p.y)))).toBeLessThan(7);
+      }
+    }
+    expect(low).toBeGreaterThan(10);
   });
 
   it('leave a stream half a tile of bank on stony land', () => {

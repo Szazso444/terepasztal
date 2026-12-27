@@ -62,6 +62,32 @@ defineStroke('bedrock', [15, 8, 15, 6], (pen, roll, s) => {
   }
 });
 
+/** A bare plate of the hill's rock, level with the turf: broad, cracked, its far rim lit. */
+defineStroke('plate', [24, 11, 24, 10], (pen, roll, s) => {
+  const n = 9,
+    turn = roll() * 6.283,
+    rim = Array.from({ length: n }, (_, i): [number, number] => {
+      const a = turn + ((i + 0.5 * (roll() - 0.5)) / n) * 6.283,
+        r = 0.72 + 0.36 * roll();
+      return [Math.cos(a) * 21 * r * s, Math.sin(a) * 8.6 * r * s];
+    }),
+    lower = rim.map(([x, y]): [number, number] => [x + 0.5 * s, y + 1.1 * s]);
+  pen.poly(lower, 0.16);
+  pen.poly(rim, 0.7);
+  // the slabs it is broken into, each a tone apart, with the crack between them
+  const m: [number, number] = [(roll() - 0.5) * 9 * s, (roll() - 0.5) * 3 * s];
+  for (let i = 0; i < n; i += 3) {
+    const part = [m, rim[i], rim[(i + 1) % n], rim[(i + 2) % n], rim[(i + 3) % n]],
+      cx = part.reduce((t, q) => t + q[0], 0) / 5,
+      cy = part.reduce((t, q) => t + q[1], 0) / 5;
+    pen.poly(part, 0.56);
+    pen.poly(
+      part.map(([x, y]): [number, number] => [cx + (x - cx) * 0.94, cy + (y - cy) * 0.9 - 0.2 * s]),
+      0.7 + 0.2 * roll(),
+    );
+  }
+});
+
 /** How much of a hill's own top a point is, 0 to 1: the grass there is short and pale, the stone near. */
 const crown = (s: Spot) =>
   Math.max(0, Math.min(1, (s.high - 1.45 + 0.9 * s.small + 0.6 * s.mid) / 1.5));
@@ -96,21 +122,21 @@ export const stone: LandBook = (season) => {
         finds: [
           {
             shape: 'blossom',
-            share: flowers,
+            share: (s) => flowers * (1 - 0.8 * bare(s)),
             ramp: heads([112, 128, 214]),
             size: [0.6, 0.9],
             gather: 2.6,
           },
           {
             shape: 'blossom',
-            share: flowers,
+            share: (s) => flowers * (1 - 0.8 * bare(s)),
             ramp: heads([238, 150, 180]),
             size: [0.6, 0.9],
             gather: 3,
           },
           {
             shape: 'blossom',
-            share: flowers,
+            share: (s) => flowers * (1 - 0.8 * bare(s)),
             ramp: heads([244, 240, 222]),
             size: [0.6, 0.9],
             gather: 2.3,
@@ -160,7 +186,7 @@ export const stone: LandBook = (season) => {
           s.mid * 0.35 +
           bare(s) * 0.9 +
           s.cold * 0.4 -
-          1.5 +
+          1.32 +
           0.95 * crown(s) * (1 - bare(s)),
         body: [
           { shape: 'pebbles', share: 0.1, ramp: SCREE, size: [0.5, 1.1], gather: 1.6 },
@@ -174,7 +200,8 @@ export const stone: LandBook = (season) => {
           },
         ],
         finds: [
-          { shape: 'bedrock', share: 0.3, ramp: SCREE, size: [0.6, 1.15], gather: 1.7 },
+          { shape: 'plate', share: 0.34, ramp: SCREE, size: [0.55, 1.1], gather: 1.9 },
+          { shape: 'bedrock', share: 0.2, ramp: SCREE, size: [0.6, 1.15], gather: 1.7 },
           { shape: 'stone', share: 0.14, ramp: SCREE, size: [0.6, 1.1], gather: 2 },
         ],
       },

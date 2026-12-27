@@ -11,6 +11,8 @@ export const LITTER = [
   'scree',
   'mossy',
   'slab',
+  'fall_r',
+  'fall_l',
   'sunk_crag',
   'sunk_blocks',
   'sunk_mossy',

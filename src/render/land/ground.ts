@@ -505,11 +505,13 @@ export class LandPainter {
   private ownerAt(x: number, y: number) {
     const { map } = this;
     if (x < -0.5 || y < -0.5 || x >= map.w - 0.5 || y >= map.h - 0.5) return Material.Water;
-    const m = surfaceMaterial(map, x, y),
-      tile = Math.round(y) * map.w + Math.round(x),
+    let m = surfaceMaterial(map, x, y);
+    const tile = Math.round(y) * map.w + Math.round(x),
       level = this.levels?.[tile] ?? 0;
-    if (m === Material.Water)
-      return isRiver(map, tile) ? highGround(bankMaterial(map, tile, x, y), level) : m;
+    if (m === Material.Water) {
+      if (!isRiver(map, tile)) return m;
+      m = bankMaterial(map, tile, x, y);
+    }
     if (m === Material.Rock || m === Material.Mountain || m === Material.HighRock)
       return highGround(stoneFill(map, tile), level);
     return highGround(m, level);
