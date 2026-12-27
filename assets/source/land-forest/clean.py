@@ -106,7 +106,7 @@ def grown(cell, seed, lean=0.0, wide=1.0, high=1.0, tone=(1, 1, 1), bend=9, thin
     return out.round().astype(np.uint8)
 
 
-def leaves_of(cell):
+def leaves_of(cell, small=70):
     """The texels of a crown: green, and not the trunk, a bough or a root."""
     c = cell[..., :3].astype(float)
     leaf = (cell[..., 3] > 0) & (c[..., 1] > c[..., 0] * 0.98) & (c[..., 1] > c[..., 2] * 1.1)
@@ -118,7 +118,8 @@ def leaves_of(cell):
     rest = (cell[..., 3] > 0) & ~leaf
     label, k = ndimage.label(rest, np.ones((3, 3)))
     size = ndimage.sum(rest, label, range(1, k + 1))
-    return leaf | np.isin(label, 1 + np.flatnonzero(size < 70)) & rest
+    foot = np.unique(label[np.nonzero(cell[..., 3])[0].max() - 6:])
+    return leaf | np.isin(label, np.setdiff1d(1 + np.flatnonzero(size < small), foot)) & rest
 
 
 # a crown's colours from its deep shade to its lit cap
@@ -126,7 +127,7 @@ RAMPS = {
     'beech': [(22, 38, 28), (48, 74, 36), (100, 128, 50), (158, 170, 72), (204, 204, 106)],
     'beech_cool': [(18, 36, 28), (38, 66, 38), (78, 112, 50), (130, 154, 68), (182, 190, 98)],
     'oak': [(16, 32, 26), (32, 58, 34), (68, 98, 42), (118, 138, 56), (168, 176, 84)],
-    'oak_warm': [(22, 34, 24), (46, 64, 32), (88, 106, 42), (140, 148, 58), (188, 186, 90)],
+    'oak_warm': [(20, 34, 25), (42, 64, 32), (86, 108, 42), (138, 152, 58), (188, 190, 92)],
     'birch': [(32, 50, 30), (68, 94, 42), (116, 138, 56), (168, 178, 76), (208, 208, 112)],
     'maple': [(24, 42, 28), (56, 86, 38), (108, 136, 52), (162, 174, 72), (206, 206, 106)],
 }
@@ -140,7 +141,7 @@ def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0, stand=False):
     With `stand` the light belongs to the crown alone: its boughs and leaves hardly break it, and its
     lower right lies in deep shade. Those are the trees that stand crown to crown.
     """
-    leaf = leaves_of(cell)
+    leaf = leaves_of(cell, 260 if stand else 70)
     out = cell.astype(float)
     n = cell.shape[0]
     y, x = np.mgrid[0:n, 0:n].astype(float)
@@ -162,8 +163,12 @@ def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0, stand=False):
     bend = ndimage.gaussian_filter(r.standard_normal((n, n)), 9)
     bend = bend / np.abs(bend).max() * 0.3
     if stand:
-        ball = -(0.5 * u + 0.86 * v) - 0.17 + 0.8 * bend + 0.15 * mass
-        light = 0.47 + 0.42 * np.tanh(ball * 2.1)
+        ball = -(0.5 * u + 0.86 * v) - 0.12 + 0.8 * bend
+        light = 0.45 + 0.42 * np.tanh(ball * 2.3)
+        # each clump of leaves has an edge of light on the lit side, and a dark line under it
+        clump = blur(lum, 1.3) - blur(lum, 9)
+        clump = np.tanh(clump / max(1e-3, np.percentile(np.abs(clump[leaf]), 80)) * 1.5)
+        light += clump * np.where(clump > 0, 0.17, 0.2) * np.clip(light * 1.5, 0.3, 1)
     else:
         ball = -(0.5 * u + 0.72 * v) + bend + 0.34 * mass
         light = 0.45 + 0.4 * np.tanh(ball * 1.6)
@@ -176,7 +181,7 @@ def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0, stand=False):
     steps = light + 0.08 * fine
     flat = np.select([steps < 0.3, steps < 0.53, steps < 0.74], [0.2, 0.42, 0.64], 0.86)
     # leaves show in the light and are lost in the shade
-    leaves = fine * (0.035 + 0.17 * light) if stand else 0.15 * marks * fine * (0.55 + 0.9 * light)
+    leaves = fine * (0.03 + 0.12 * light) if stand else 0.15 * marks * fine * (0.55 + 0.9 * light)
     t = np.clip(0.55 * flat + 0.45 * light + leaves + 0.03 * mass, 0.02, 0.98) * cap
     stops = np.array(RAMPS[ramp], float)
     at_ = t * (len(stops) - 1)
@@ -304,7 +309,9 @@ def stood(cell, spec, seed):
         k = size * (0.85 + 0.3 * r.random())
         im = Image.fromarray(img).resize((max(2, round(img.shape[1] * k)), max(2, round(img.shape[0] * k))), Image.LANCZOS)
         q = np.array(im).astype(float)
-        q[..., :3] = q[..., :3] * shade * tone
+        # each bough has a lit back and a dark belly
+        rise = np.arange(q.shape[0])[:, None] / q.shape[0] + 0.35 * np.arange(q.shape[1])[None] / q.shape[1]
+        q[..., :3] = q[..., :3] * shade * tone * np.clip(1.62 - 0.95 * rise, 0.55, 1.4)[..., None]
         # the palest leaves of the painting, laid side by side, are too much: they are drawn in
         lum = (q[..., :3] @ [0.299, 0.587, 0.114])[..., None]
         q[..., :3] = np.clip(q[..., :3] * np.where(lum > 118, (118 + (lum - 118) * 0.55) / np.maximum(lum, 1), 1), 0, 250)
@@ -326,12 +333,17 @@ def stood(cell, spec, seed):
     big.alpha_composite(limbs)
     marks = []
     for x, y, rx, ry in lobes:
-        count = max(3, round(rx * ry / spec.get('thin', 210)))
+        count = max(3, round(rx * ry / spec.get('thin', 300)))
         for k in range(count):
             a, m = (k + r.random()) / count * 6.28, 0.45 + 0.5 * r.random()
             if k % 3 == 0:
                 m *= 0.35
             marks.append((x + np.cos(a) * m * rx, y + np.sin(a) * m * ry))
+    # and some hang from its underside, so that no crown ends in a straight line
+    for x, y, rx, ry in lobes:
+        if y + ry > y_hi - 24:
+            for _ in range(2):
+                marks.append((x + (r.random() - 0.5) * 1.7 * rx, y + ry * (0.7 + 0.6 * r.random())))
     # from the top down and the back to the front: a bough lies over the one above it
     for x, y in sorted(marks, key=lambda p: p[1] + r.random() * 6):
         hang(x, y, light(x, y, 0.97 + 0.12 * r.random()), spec.get('size', 1))
@@ -341,6 +353,18 @@ def stood(cell, spec, seed):
     label, k = ndimage.label(solid, np.ones((3, 3)))
     size = ndimage.sum(solid, label, range(1, k + 1))
     out[~np.isin(label, 1 + np.flatnonzero(size > 200))] = 0
+    # no window in the crown: through it one would see a trunk that stands behind
+    solid = out[..., 3] > 0
+    whole = ndimage.binary_fill_holes(ndimage.binary_closing(np.pad(solid, 12), iterations=7))[12:-12, 12:-12]
+    window = whole & ~solid & (yy < neck[1] - 16)
+    label, k = ndimage.label(window)
+    size = ndimage.sum(window, label, range(1, k + 1))
+    window = np.isin(label, 1 + np.flatnonzero(size > 40))
+    c = out[..., :3].astype(int)
+    green = solid & (c[..., 1] > c[..., 0]) & (c[..., 1] > c[..., 2] * 1.12)
+    near = ndimage.distance_transform_edt(~green, return_distances=False, return_indices=True)
+    out[window, :3] = out[near[0][window], near[1][window], :3] * 0.6
+    out[window, 3] = 255
     # the dark line at the lower right rim that the painted ones have
     solid = out[..., 3] > 0
     rim = solid & ~ndimage.shift(solid, (-2, -2), order=0)
@@ -360,13 +384,13 @@ _ = None  # where the painted stem ends
 STAND = [
     # beech: tall and narrow, its first boughs high up
     ('beech', dict(stem=0.95, limbs=[(_, (126, 150), (125, 60), 5), ((126, 140), (152, 112), 3), ((126, 128), (98, 104), 3)],
-                   crown=[(126, 34, 26, 18), (112, 62, 32, 18), (144, 66, 32, 18), (106, 94, 34, 17), (148, 100, 34, 17), (126, 124, 36, 13)])),
+                   crown=[(126, 34, 26, 18), (112, 62, 32, 18), (144, 66, 32, 18), (100, 94, 38, 17), (154, 100, 38, 17), (112, 126, 42, 15), (150, 134, 36, 14), (126, 158, 34, 11)])),
     # beech: low and wide, one-sided to the right
     ('beech', dict(foot=(108, 236), stem=1.15, limbs=[(_, (114, 178), (132, 110), 7), ((112, 182), (72, 142), 4), ((116, 176), (190, 134), 4)],
                    crown=[(130, 92, 42, 20), (76, 116, 40, 19), (176, 110, 42, 20), (46, 146, 28, 13), (196, 138, 24, 14), (100, 142, 34, 13), (160, 142, 40, 13)])),
     # beech: two stems from one foot, a gap between their crowns
     ('beech', dict(stem=1.1, limbs=[(_, (120, 176), (88, 84), 6), (_, (138, 176), (172, 100), 6), ((104, 138), (70, 124), 3), ((156, 136), (190, 126), 3)],
-                   crown=[(84, 52, 34, 18), (68, 82, 38, 18), (98, 98, 34, 17), (72, 126, 38, 15), (176, 80, 34, 17), (188, 110, 36, 17), (164, 134, 34, 14)])),
+                   crown=[(84, 52, 34, 18), (68, 82, 38, 18), (98, 98, 34, 17), (72, 126, 38, 15), (130, 70, 28, 15), (134, 98, 26, 14), (176, 80, 34, 17), (188, 110, 36, 17), (164, 134, 34, 14)])),
     # beech: young, a pointed cone low to the ground
     ('beech', dict(stem=0.55, size=0.82, limbs=[(_, (128, 150), (128, 76), 2)],
                    crown=[(128, 74, 13, 13), (125, 96, 22, 14), (131, 120, 31, 15), (123, 146, 40, 16), (133, 172, 46, 15), (128, 192, 36, 9)])),
@@ -374,7 +398,7 @@ STAND = [
     ('oak', dict(stem=0.85, limbs=[(_, (126, 160), (122, 80), 7), ((125, 158), (84, 118), 5), ((126, 150), (170, 110), 5)],
                  crown=[(124, 38, 36, 20), (92, 70, 38, 21), (160, 66, 36, 20), (74, 112, 36, 18), (178, 108, 36, 19), (126, 100, 36, 18), (112, 136, 36, 14), (156, 138, 30, 13)])),
     # oak: leaning, open, its weight on the right
-    ('oak', dict(foot=(104, 236), stem=0.95, thin=230, limbs=[(_, (116, 176), (150, 96), 8), ((114, 174), (70, 140), 5), ((124, 160), (192, 132), 5)],
+    ('oak', dict(foot=(104, 236), stem=0.95, limbs=[(_, (116, 176), (150, 96), 8), ((114, 174), (70, 140), 5), ((124, 160), (192, 132), 5)],
                  crown=[(144, 60, 38, 21), (106, 86, 34, 19), (184, 88, 36, 21), (196, 124, 24, 16), (150, 114, 42, 18), (64, 134, 28, 16), (178, 142, 34, 13)])),
     # oak: old and broad, a flat top broken by a gap
     ('oak', dict(stem=1.2, limbs=[(_, (118, 180), (66, 116), 7), (_, (136, 180), (182, 110), 7), ((126, 184), (120, 120), 6)],

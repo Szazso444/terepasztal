@@ -200,13 +200,14 @@ export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
 }
 /** Of the tiles deep in a wood, the share with one tree at most; and tiles from one gap to the next. */
 const SPARSE = 0.6,
-  GAPS = 4;
+  GAPS = 4,
+  LONG = 3;
 /** With wood on every side of it, or on all but one. */
 const deepIn = (map: GameMap, x: number, y: number) => woodRound(map, x, y) >= 8;
 const lotAt = (map: GameMap, x: number, y: number) => hash2(x + map.originX, y + map.originY, 3329);
 /**
  * Whether tile (x, y), deep in a wood, is one of those left open: there the light comes down to the
- * floor. Every square of `GAPS` tiles has one gap, two tiles long toward the camera, as the crowns
+ * floor. Every square of `GAPS` tiles has one gap, `LONG` tiles toward the camera, as the crowns
  * before a single tile would close over it.
  */
 export function opening(map: GameMap, x: number, y: number) {
@@ -214,9 +215,9 @@ export function opening(map: GameMap, x: number, y: number) {
     wy = y + map.originY,
     cx = Math.floor(wx / GAPS),
     cy = Math.floor(wy / GAPS),
-    at = (k: number) => Math.floor(hash2(cx * 3 + k, cy * 3 - k, 3331) * (GAPS - 1)),
+    at = (k: number) => Math.floor(hash2(cx * 3 + k, cy * 3 - k, 3331) * (GAPS - LONG + 1)),
     along = wx - cx * GAPS - at(0);
-  return (along === 0 || along === 1) && wy - cy * GAPS - at(1) === along && deepIn(map, x, y);
+  return along >= 0 && along < LONG && wy - cy * GAPS - at(1) === along && deepIn(map, x, y);
 }
 /** How many of the nine tiles round tile (x, y), its own with them, are wood. */
 function woodRound(map: GameMap, x: number, y: number) {

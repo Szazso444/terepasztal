@@ -37,6 +37,8 @@ export type Coat =
   | 'flower'
   /** on the water or in the leaves' litter: gone in winter */
   | 'gone'
+  /** flowers of the open ground: gone with the summer, from autumn on */
+  | 'summer'
   /** rock, walls and logs */
   | 'stone'
   /** what people built: snow on its roof and its upper rim */
@@ -56,6 +58,7 @@ const COATS: readonly Coat[] = [
   'built',
   'bloom',
   'track',
+  'summer',
 ];
 
 /** The kinds by name, the first that fits: `props/oak_1` is asked as `oak`. */
@@ -71,6 +74,8 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ['grass', /^(worn|uncut)/],
   ['flower', /^thistle/],
   // under the snow, not domes of dry stalks on it
+  // what flowers in the open is over by autumn
+  ['summer', /^oxeyes/],
   ['gone', /^(picnic|buttercups|yarrow|sage)/],
   ['built', /^(fold|stile|plough)/],
   ['stone', /^fieldstones/],
@@ -92,7 +97,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
 const WOOD: readonly [Coat, RegExp][] = [
   ['bloom', /^shrub_haw/],
   ['grass', /^bracken/],
-  ['flower', /^garlic/],
+  ['summer', /^garlic/],
   ['gone', /^leaf_drift/],
   ['stone', /^(kiln|spring|woodcutter|fallen_giant|hollow_oak|hut|moss_stones|roots)/],
 ];
@@ -231,6 +236,10 @@ void main() {
   int kind = int(vCoat.x + 0.5);
   float autumn = uLook.x, winter = uLook.y, bloom = uLook.z;
   if (kind == 0 || p.a < 0.004 || autumn + winter + bloom <= 0.0) return;
+  if (${is('summer')}) {
+    finalColor = p * (1.0 - max(autumn, winter));
+    return;
+  }
   if (${is('gone')}) {
     finalColor = p * (1.0 - winter);
     return;
@@ -265,7 +274,7 @@ void main() {
     if (${is('leaf', 'bloom')}) {
       int hue = int(vCoat.y + 0.5);
       paint = hue == 0 ? vec3(0.98, 0.72, 0.22) : hue == 1 ? vec3(0.93, 0.52, 0.16)
-        : hue == 2 ? vec3(0.78, 0.34, 0.16) : hue == 3 ? vec3(0.80, 0.66, 0.20) : vec3(0.76, 0.68, 0.24);
+        : hue == 2 ? vec3(0.78, 0.34, 0.16) : hue == 3 ? vec3(0.80, 0.66, 0.20) : vec3(0.60, 0.62, 0.24);
       // the crown turns in patches
       float patchy = 0.5 + 0.5 * sin(q.x * 0.045 + 2.0 * sin(q.y * 0.031 + vCoat.y))
         * sin(q.y * 0.05 + 1.7 * sin(q.x * 0.027));
@@ -274,7 +283,7 @@ void main() {
       paint = mix(mix(paint, vec3(0.52, 0.44, 0.46), 0.42), paint, smoothstep(0.12, 0.46, light));
     }
     float amount = ${is('flower')} ? 0.55 : green;
-    if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) + 0.1, 0.6, 0.92);
+    if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) - 0.05, 0.42, 0.8);
     c = mix(c, clamp(toned(paint, light) * 1.12, 0.0, 1.0), amount * 0.92 * autumn);
   }
   if (bloom > 0.0 && ${is('bloom')}) {
@@ -331,10 +340,20 @@ export interface CoatFrame {
   mask: readonly [x0: number, y0: number, x1: number, y1: number] | null;
 }
 
+/**
+ * The trees of a wood by their autumn: gold, copper, rust, olive, and some oaks that are still dark
+ * green, in shares. A pale beech half green would stand in summer.
+ */
+const WOOD_HUES: Readonly<Record<string, number>> = {
+  ...{ beech_tall: 1, beech_b: 0, beech_c: 1, beech_d: 1, beech_g: 0, beech_h: 1, beech_k: 2 },
+  ...{ beech_l: 1, beech_m: 2, beech_n: 0, birch_group: 0, birch_b: 0, birch_c: 0, birch_d: 0 },
+  ...{ oak_old: 3, oak_b: 3, oak_c: LATE, oak_d: LATE, oak_g: LATE, oak_h: 2, oak_k: LATE },
+  ...{ oak_l: 3, oak_m: LATE, oak_n: 2, maple_young: 2, maple_b: 1 },
+};
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {
-  // some of a wood's oaks and maples turn late; a pale beech half green would stand in summer
-  if (/^land_forest\/(oak|maple)_[cg]$/.test(key)) return LATE;
+  const own = WOOD_HUES[key.slice('land_forest/'.length)];
+  if (own !== undefined && key.startsWith('land_forest/')) return own;
   let n = 7;
   for (let i = 0; i < key.length; i++) n = (n * 31 + key.charCodeAt(i)) >>> 0;
   return (n >>> 3) % 4;

@@ -273,11 +273,14 @@ const trail = (s: Spot) => {
 };
 /** How far out in the open it lies, 0 at the foot of a wood to 1 three tiles from it. */
 const out = (s: Spot) => Math.max(0, 1 - s.wood * 5);
+/** In a wood all lies in the crowns' shade; a lone tree has its leaves round its foot, and not where its shade falls. */
+const within = (s: Spot) => Math.min(1, s.wood * 4);
 /**
  * How near a tree stands: 1 under it and at its foot, 0 a tile and a half out. Leaves lie there and
  * nowhere else; the open ground is grass.
  */
-const near = (s: Spot) => unit(Math.max(s.crown * 2.6 - 0.12, s.shed * 1.7));
+const near = (s: Spot) =>
+  unit(Math.max(s.crown * 2.6 * within(s) - 0.12, (s.shed + s.small * 0.16 * (1 - s.shed)) * 1.7));
 /** Where they lie thick enough to be a carpet: a single mat out on the grass looks like torn bark. */
 const thick = (s: Spot) => unit(near(s) * 2 - 0.7);
 /** 1 in the ring round a tree where its carpet of leaves breaks up into single ones, 0 under it and beyond. */
@@ -481,7 +484,7 @@ export const forest: LandBook = (season) => {
           { shape: 'tuft', share: 0.24, ramp: turf, size: [0.7, 1.2], gather: 1.8 },
           {
             shape: 'flowers',
-            share: (q) => (spring ? 0.7 : autumn || winter ? 0.12 : 0.5) * drift(q),
+            share: (q) => (spring ? 0.7 : autumn || winter ? 0 : 0.5) * drift(q),
             ramp: heads([244, 236, 206]),
             size: [0.8, 1.2],
           },
@@ -494,7 +497,7 @@ export const forest: LandBook = (season) => {
         grain: 0.9,
         rim: -0.4,
         fray: 1.6,
-        lies: (s) => Math.max(s.crown * 2.3 - 0.86, s.shed * 1.9 - 1.5) + s.small * 0.22,
+        lies: (s) => Math.max(s.crown * 2.3 * within(s) - 0.86, s.shed * 1.9 - 1.1) + s.small * 0.3,
         body: [
           { shape: 'leafmat', share: (q) => 0.5 * thick(q), ramp: dusk, size: [0.75, 1.15] },
           {

@@ -63,6 +63,8 @@ const ROOTED: readonly Foot[] = [
     skirt: true,
   },
   // of the wood
+  // an old oak's roots lie in its own leaves, and no grass comes up there
+  { of: /^land_forest\/oak_old/, pool: 1.12, blades: 0 },
   { of: /^land_forest\/(oak_|beech_)/, pool: 1.12, blades: 0.52 },
   { of: /^land_forest\/(birch_|maple_)/, pool: 1.15, blades: 0.44 },
   { of: /^land_forest\/shrub_/, pool: 1.3, blades: 0.92, skirt: true },

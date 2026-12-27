@@ -52,6 +52,15 @@ describe('what a season does to a picture', () => {
     expect(hueOf('props/oak_1')).toBe(hueOf('props/oak_1'));
   });
 
+  it('leaves no flower patch of a clearing in autumn or winter, and a wood in all its colours', () => {
+    for (const key of ['banks/oxeyes', 'land_forest/garlic', 'land_forest/garlic_c'])
+      expect(coatOf(key)).toBe('summer');
+    const hues = Object.keys(page('land_forest'))
+      .filter((key) => /\/(oak|beech|maple)_[a-z]+$/.test(key))
+      .map(hueOf);
+    for (const hue of [0, 1, 2, 3, 4]) expect(hues).toContain(hue);
+  });
+
   it('has a look for every season, and summer is as painted', () => {
     for (const season of SEASONS) expect(SEASON_LOOK[season]).toHaveLength(3);
     expect(SEASON_LOOK.summer).toEqual([0, 0, 0]);

@@ -130,7 +130,6 @@ export const FOREST_PLACES: PlaceBook = {
       pieces: [
         { id: own('oak_old'), x: 0, y: 0, scale: 1.6 },
         { id: 'dressing/bench_A', x: 0.1, y: 0.65, odds: 0.6 },
-        { id: own('leaf_drift'), x: -0.42, y: 0.3, scale: 0.7 },
         { id: own('mushrooms'), x: -0.15, y: 0.55 },
         { id: own('shrub_haw'), x: -0.75, y: -0.35, scale: 0.9 },
         { id: own('shrub_hazel_b'), x: -0.95, y: 0, scale: 0.7 },
