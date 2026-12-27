@@ -1,8 +1,8 @@
 import { levelAt, type Elevated } from './elevation';
 import { Terrain } from './tiles';
 import { portClass, type TrackGraph, type TrackPiece } from './track';
-import { planOverpasses, type Overpasses } from './overpass';
-import { OVERPASS_LEVELS, RAMP_TILES, rampShare } from './clearance';
+import { humpKey, humpRise, planOverpasses, type Hump, type Overpasses } from './overpass';
+import { rampTiles, type UpperLine } from './clearance';
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
 
 /**
@@ -27,15 +27,15 @@ export interface RailBed {
   /** A crossing: the profile of the line along the other axis. */
   cross?: RailBed;
   /**
-   * The guideway's rise over a railway (`planOverpasses`), on top of `spans`: the first and last
-   * crossing the hump carries, along the axis. `railLevel` adds it.
+   * The line's rise to pass over another (`planOverpasses`), on top of `spans`. `railLevel` adds
+   * it.
    */
-  hump?: { from: number; to: number };
+  hump?: Hump;
   /**
-   * The guideway stands off the ground here: this bed is its own, and at the crossing the rail's
-   * is `cross`.
+   * The guideway or the tube stands off its own bed here: this bed is its own, and at a crossing
+   * the lower line's is `cross`.
    */
-  raised?: boolean;
+  raised?: UpperLine;
 }
 
 /** What a profile reads levels from: the terrain, and the water levels where the map has them. */
@@ -67,11 +67,7 @@ function railGround(map: Levels, drilled: BedsUnder, x: number, y: number): numb
 
 /** Rail height in levels at position `t` along the bed's axis. */
 export function railLevel(bed: RailBed, t: number): number {
-  return spansLevel(bed.spans, t) + (bed.hump ? humpRise(bed.hump, t) : 0);
-}
-/** The levels the guideway stands over its own ground at `t`. */
-function humpRise({ from, to }: { from: number; to: number }, t: number): number {
-  return OVERPASS_LEVELS * rampShare(Math.max(from - t, 0, t - to));
+  return spansLevel(bed.spans, t) + humpRise(bed.hump, t);
 }
 function spansLevel(spans: RailSpan[], t: number): number {
   if (t <= spans[0].from) return spans[0].a;
@@ -156,8 +152,8 @@ export function bedFor(bed: RailBed, x: number, y: number): RailBed {
  * or dip inside a run levels out at the tile that turns. Recomputed whole on every track change,
  * so pieces conform to their neighbours as the line is extended.
  *
- * The Maglev Guideway rises over the railways it crosses (`over`, by `planOverpasses`): the tiles
- * it stands off the ground on are marked `raised`.
+ * The guideway and the tube rise over what they cross (`over`, by `planOverpasses`): the tiles
+ * they stand off their own bed on are marked `raised`.
  *
  * A tile the Drill made (`drilled`) stands at its bed, whatever the ground over it does. A dug tile
  * is flagged `bridge`, the inverse of a deck: the rail runs under the ground, which keeps its shape.
@@ -169,13 +165,9 @@ export function railProfile(
   bridgeAt: (x: number, y: number) => boolean = () => false,
   drilled: BedsUnder = NOTHING_UNDER,
   deckAt: DeckAt = () => undefined,
-  over: Overpasses = planOverpasses(map, track, { flat: bridgeAt }),
+  over: Overpasses = planOverpasses(map, track, { bridge: bridgeAt, drilled, deck: deckAt }),
 ): Map<number, RailBed> {
-  const beds = new Map<number, RailBed>(),
-    axesAt = (x: number, y: number) => {
-      const p = track.get(x, y);
-      return p && !p.unit ? climbAxes(p.links) : [];
-    };
+  const beds = new Map<number, RailBed>();
   for (const [k, p] of track.pieces) {
     const x = k % map.w,
       y = Math.floor(k / map.w);
@@ -183,10 +175,8 @@ export function railProfile(
       const dx = axis === 'x' ? 1 : 0,
         dy = 1 - dx;
       // Start of a line: the tile behind carries no rail along the same axis.
-      if (axesAt(x - dx, y - dy).includes(axis)) continue;
-      const tiles: [number, number][] = [];
-      for (let tx = x, ty = y; axesAt(tx, ty).includes(axis); tx += dx, ty += dy)
-        tiles.push([tx, ty]);
+      if (axesAt(track, x - dx, y - dy).includes(axis)) continue;
+      const tiles = lineFrom(track, x, y, axis);
       lineProfile(map, track, tiles, axis, bridgeAt, drilled, deckAt, over, beds);
     }
   }
@@ -226,7 +216,8 @@ export function railProfile(
   return beds;
 }
 
-function lineProfile(
+/** The bed of one straight line along its tiles, humps apart (`lineSpans`). */
+function lineBed(
   map: Levels,
   track: TrackGraph,
   tiles: [number, number][],
@@ -234,8 +225,6 @@ function lineProfile(
   bridgeAt: (x: number, y: number) => boolean,
   drilled: BedsUnder,
   deckAt: DeckAt,
-  over: Overpasses,
-  beds: Map<number, RailBed>,
 ) {
   const start = axis === 'x' ? tiles[0][0] : tiles[0][1],
     bridge = tiles.map(([x, y]) => bridgeAt(x, y)),
@@ -251,11 +240,76 @@ function lineProfile(
     // A curve or switch on a stored deck at an end of the line: the rail ramps up to it too.
     [back, on] = axis === 'x' ? [Dir.W, Dir.E] : [Dir.N, Dir.S],
     beyond = ([x, y]: [number, number], d: Dir) =>
-      track.connected(x, y, d) ? deckAt(x + DIR_DX[d], y + DIR_DY[d]) : undefined,
-    { spans, levels } = lineSpans(terrain, bridge, start, pinned, under, decks, [
+      track.connected(x, y, d) ? deckAt(x + DIR_DX[d], y + DIR_DY[d]) : undefined;
+  return {
+    start,
+    back,
+    bridge,
+    ...lineSpans(terrain, bridge, start, pinned, under, decks, [
       beyond(tiles[0], back),
       beyond(tiles[tiles.length - 1], on),
-    ]);
+    ]),
+  };
+}
+
+/** The tiles with a straight line along `axis` from (x, y) on, the way the axis counts. */
+function lineFrom(track: TrackGraph, x: number, y: number, axis: 'x' | 'y') {
+  const dx = axis === 'x' ? 1 : 0,
+    dy = 1 - dx,
+    tiles: [number, number][] = [];
+  for (let tx = x, ty = y; axesAt(track, tx, ty).includes(axis); tx += dx, ty += dy)
+    tiles.push([tx, ty]);
+  return tiles;
+}
+function axesAt(track: TrackGraph, x: number, y: number) {
+  const p = track.get(x, y);
+  return p && !p.unit ? climbAxes(p.links) : [];
+}
+
+/**
+ * The level of the line along `axis` on the middle of tile (x, y), eased as `railLevel` has it and
+ * no hump counted; the ground's where no straight line runs that way.
+ */
+export function baseLevel(
+  map: Levels,
+  track: TrackGraph,
+  x: number,
+  y: number,
+  axis: 'x' | 'y',
+  bridgeAt: (x: number, y: number) => boolean = () => false,
+  drilled: BedsUnder = NOTHING_UNDER,
+  deckAt: DeckAt = () => undefined,
+): number {
+  const dx = axis === 'x' ? 1 : 0,
+    dy = 1 - dx;
+  if (!axesAt(track, x, y).includes(axis)) return railGround(map, drilled, x, y);
+  let back = 0;
+  while (axesAt(track, x - dx * (back + 1), y - dy * (back + 1)).includes(axis)) back++;
+  const tiles = lineFrom(track, x - dx * back, y - dy * back, axis);
+  const { spans, start } = lineBed(map, track, tiles, axis, bridgeAt, drilled, deckAt);
+  return spansLevel(spans, start + back);
+}
+
+function lineProfile(
+  map: Levels,
+  track: TrackGraph,
+  tiles: [number, number][],
+  axis: 'x' | 'y',
+  bridgeAt: (x: number, y: number) => boolean,
+  drilled: BedsUnder,
+  deckAt: DeckAt,
+  over: Overpasses,
+  beds: Map<number, RailBed>,
+) {
+  const { start, back, bridge, spans, levels } = lineBed(
+    map,
+    track,
+    tiles,
+    axis,
+    (x, y) => bridgeAt(x, y) && !over.passes.has(humpKey(y * map.w + x, axis === 'x')),
+    drilled,
+    deckAt,
+  );
   tiles.forEach(([x, y], i) => {
     const c = start + i,
       k = y * map.w + x,
@@ -268,20 +322,23 @@ function lineProfile(
         flat: close.every((s) => s.a === s.b && s.a === levels[i]),
       },
       other = beds.get(k),
-      hump = over.humps.get(k);
-    if (hump && portClass(track.get(x, y)!, back) === 'maglev') {
+      hump = over.humps.get(humpKey(k, axis === 'x'));
+    if (hump) {
       bed.hump = hump;
       const rise = [c - 0.5, c, c + 0.5].map((t) => humpRise(hump, t));
       if (rise.some((r) => r > 0)) {
         if (Math.max(...rise) - Math.min(...rise) > 1e-9) bed.flat = false;
-        if (Math.abs(c - Math.min(hump.to, Math.max(hump.from, c))) <= RAMP_TILES)
-          bed.raised = true;
+        if (Math.max(hump.from - c, 0, c - hump.to) <= rampTiles(hump.rise))
+          bed.raised = portClass(track.get(x, y)!, back) as UpperLine;
       }
     }
     if (!other) beds.set(k, bed);
-    // the raised guideway leads; the rail under it keeps to its bed
-    else if (bed.raised) beds.set(k, { ...bed, cross: other });
-    else if (other.raised) beds.set(k, { ...other, cross: bed });
+    // the raised line leads, the tube before the guideway; what runs under keeps to its own bed
+    // and a platform under it keeps the ground's shape for the tile
+    else if (bed.raised && (!other.raised || bed.raised === 'hyperloop'))
+      beds.set(k, { ...bed, bridge: bed.bridge || other.bridge, cross: other });
+    else if (other.raised)
+      beds.set(k, { ...other, bridge: other.bridge || bed.bridge, cross: bed });
     // The climbing line leads (its piece bends); the other rides along as the crossing.
     else if (other.flat && !bed.flat) beds.set(k, { ...bed, cross: other });
     else beds.set(k, { ...other, cross: bed, flat: other.flat && bed.flat });

@@ -587,6 +587,8 @@ function drawBeam(
   beam: Beam,
   scale: number,
   clip: (up: number) => void,
+  /** its posts stand in water */
+  wet = false,
 ) {
   const parts = lines.map(({ points, normals, cut }, i) =>
     beamParts(
@@ -601,7 +603,10 @@ function drawBeam(
   );
   c.save();
   clip(beam.top * UP * scale);
-  for (const part of ['posts', 'lower', 'top'] as const) for (const p of parts) p[part]();
+  if (wet) for (const p of parts) p.rings();
+  for (const p of parts) p.posts();
+  if (wet) for (const p of parts) p.waterline();
+  for (const part of ['lower', 'top'] as const) for (const p of parts) p[part]();
   c.restore();
   c.save();
   clip((beam.top + beam.kerbUp) * UP * scale);
@@ -664,7 +669,15 @@ function beamParts(
     walked += len;
   }
   /** A block round `p`: half sizes across and along the line, from z0 up to z1, its seen faces. */
-  const block = (p: Vec2, n: Vec2, across: number, along: number, z0: number, z1: number) => {
+  const block = (
+    p: Vec2,
+    n: Vec2,
+    across: number,
+    along: number,
+    z0: number,
+    z1: number,
+    colour?: string,
+  ) => {
     const t = { x: n.y, y: -n.x };
     const corner = (u: number, v: number) =>
       offset(offset(p, n, u * across * scale), t, v * along * scale);
@@ -680,7 +693,7 @@ function beamParts(
         p1 = corner(...b);
       fill(
         [at(p0, z0), at(p1, z0), at(p1, z1), at(p0, z1)],
-        between(CONCRETE.postShade, CONCRETE.postLit, faceLight(o)),
+        colour ?? between(CONCRETE.postShade, CONCRETE.postLit, faceLight(o)),
       );
     }
   };
@@ -699,6 +712,34 @@ function beamParts(
       block(p, n, beam.post, beam.post, 0, zPost);
       block(p, n, beam.cap, beam.post, zPost - beam.capDepth, zPost);
     }
+  };
+  /** Where the posts come out of the water, and half their size across and along the line. */
+  const feet = (): [Vec2, Vec2, number, number][] =>
+    cut
+      ? [[offset(end, out, -END_PIER * scale), n, beam.cap, END_PIER]]
+      : marks.map(({ p, n }) => [p, n, beam.post, beam.post]);
+  /** The ring of light water round each post. */
+  const rings = () => {
+    for (const [p] of feet()) {
+      const q = at(p, 0);
+      for (const [rx, colour, alpha] of [
+        [8.6, '#cfe9e6', 0.35],
+        [6.6, '#2f5f66', 0.45],
+      ] as const) {
+        c.globalAlpha = alpha;
+        c.beginPath();
+        c.ellipse(q.x, q.y, rx * scale, (rx * scale) / 2, 0, 0, Math.PI * 2);
+        c.fillStyle = colour;
+        c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+  };
+  /** The dark wet foot of each post. */
+  const waterline = () => {
+    c.globalAlpha = 0.55;
+    for (const foot of feet()) block(...foot, 0, 0.07, '#6f7470');
+    c.globalAlpha = 1;
   };
   /** The seen side of a strip `half` wide from z0 to z1 along the whole line. */
   const sides = (half: number, z0: number, z1: number, dark: string, light: string) => {
@@ -825,7 +866,7 @@ function beamParts(
       }
     }
   };
-  return { posts, lower, top, kerbs, kerbEnds, snow };
+  return { posts, rings, waterline, lower, top, kerbs, kerbEnds, snow };
 }
 
 /**
@@ -902,12 +943,14 @@ interface BeamOverlay {
  * The end of a guideway that stops at the edge of its tile towards the camera, along x (`dir` 1) or
  * y: the face of the beam and the pier under it, laid over the tile's own picture.
  */
-export function beamEnd(dir: 0 | 1): BeamOverlay {
+export function beamEnd(dir: 0 | 1, wet = false): BeamOverlay {
   const tile = tileCanvas(BEAM_ROOM),
     // the last stretch of the beam again, with its end
     points = [0.4, 0.5].map((t) => (dir ? { x: t, y: 0 } : { x: 0, y: t })),
     parts = beamParts(tile.c, points, railNormals(points), MAGLEV_BEAM, 1, [], true);
+  if (wet) parts.rings();
   parts.posts();
+  if (wet) parts.waterline();
   parts.lower();
   parts.top();
   parts.kerbs();
@@ -939,6 +982,24 @@ export function beamLines(frame: string): Vec2[][] {
   return unitRailPaths(kind as UnitKind, n, Number(rot), form).map((pts) =>
     pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
   );
+}
+/**
+ * The guideway of the tile whose track shows `frame` where it stands in water, laid over that: each
+ * post with its waterline.
+ */
+export function beamInWater(frame: string): BeamOverlay | null {
+  const lines = beamLines(frame);
+  if (!lines.length) return null;
+  const tile = tileCanvas(BEAM_ROOM);
+  drawBeam(
+    tile.c,
+    lines.map((points) => ({ points, normals: railNormals(points) })),
+    MAGLEV_BEAM,
+    1,
+    tile.clip,
+    true,
+  );
+  return overlay(tile.canvas);
 }
 /** The snow on the guideway of the tile whose track shows `frame`; null where it carries none. */
 export function beamSnow(frame: string): BeamOverlay | null {
@@ -1758,6 +1819,7 @@ export const TUBE_OVER = [
   'main',
   'trunk',
   'maglev',
+  'hyperloop',
 ] as const satisfies readonly TrackClass[];
 /** The tube's frames: a straight and a crossing over each line, whole and without the tube. */
 function tubeJobs(): TrackJob[] {

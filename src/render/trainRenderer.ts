@@ -202,7 +202,7 @@ export class TrainRenderer {
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
     /** The rail at a tile position; trains climb hills on it. Level when absent. */
-    private readonly rail: (x: number, y: number) => Ground = () => LEVEL_GROUND,
+    private readonly rail: (x: number, y: number, axis?: 'x' | 'y') => Ground = () => LEVEL_GROUND,
   ) {
     this.frameKeys = new FrameKeys(atlas);
     this.phases = new PhaseCounter(atlas);
@@ -212,9 +212,15 @@ export class TrainRenderer {
     layer.on('destroyed', () => this.surfaces.destroy());
   }
 
+  /** The axis a maglev or a pod runs along, whose line may pass over another there. */
+  private axis: 'x' | 'y' | undefined;
+  private heads(angle: number) {
+    this.axis =
+      this.onTube || this.onGuideway ? (Math.abs(Math.cos(angle)) > 0.7 ? 'x' : 'y') : undefined;
+  }
   /** What the train being drawn runs on at a tile position: the rail, or the floor of the tube. */
   private ground(x: number, y: number): Ground {
-    const g = this.rail(x, y);
+    const g = this.rail(x, y, this.axis);
     return this.onTube ? { ...g, dz: g.dz - TUBE_FLOOR_PX } : g;
   }
 
@@ -489,6 +495,7 @@ export class TrainRenderer {
     // one that floats stands on no bogies: it lies along what it rides as well as a rigid body can
     if (this.onGuideway || this.onTube) {
       const angle = prev ? lerpAngle(prev.angle, seg.angle, alpha) : seg.angle;
+      this.heads(angle);
       const track = this.trackAt,
         on = track ? (px: number, py: number) => track(Math.round(px), Math.round(py)) : undefined;
       return seatRigid(this.ground.bind(this), x, y, angle, seg.L / 2, on);
@@ -544,6 +551,7 @@ export class TrainRenderer {
     for (const t of trains) {
       this.onTube = CLASS_LINE[classOf(vehicleDef(t, 0))] === 'hyperloop';
       this.onGuideway = t.locoDef?.gauge === 'maglev';
+      this.axis = undefined;
       if (!this.modelsIn(t)) continue;
       seen.add(t.id);
       const list = this.ensure(t);
@@ -694,6 +702,7 @@ export class TrainRenderer {
 
   /** The depth of a body inside its tube or on its beam (`ride`); null for any other vehicle. */
   private rideDepth(x: number, y: number, angle: number, half: number) {
+    this.heads(angle);
     const under = this.onTube ? this.tubes : this.onGuideway ? this.beams : undefined;
     return under?.ride(x, y, angle, half, depthKey(x, y, 15)) ?? null;
   }

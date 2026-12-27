@@ -12,8 +12,10 @@ import {
   lowerTop,
   OVERPASS_LEVELS,
   RAMP_TILES,
+  MAX_RISE,
+  rampTiles,
+  riseOver,
   rampShare,
-  SHARED_HUMP,
   UPPER,
 } from './clearance';
 
@@ -60,7 +62,7 @@ describe('the profile of a guideway over a railway', () => {
     for (const [d, want] of share.entries())
       for (const x of [20 - d, 20 + d]) {
         expect(height(beds, x) / OVERPASS_LEVELS, `at ${x}`).toBeCloseTo(want, 2);
-        expect(bedOf(beds, x).raised, `at ${x}`).toBe(d <= RAMP_TILES ? true : undefined);
+        expect(bedOf(beds, x).raised, `at ${x}`).toBe(d <= RAMP_TILES ? 'maglev' : undefined);
       }
     expect(height(beds, 13)).toBe(0);
     expect(height(beds, 27)).toBe(0);
@@ -82,12 +84,12 @@ describe('the profile of a guideway over a railway', () => {
   });
 
   it('stays up between two crossings with fewer than thirteen tiles between them', () => {
-    for (let gap = 1; gap < SHARED_HUMP; gap++) {
+    for (let gap = 1; gap < 2 * RAMP_TILES + 1; gap++) {
       const { map, track } = lines([10, 10 + gap]);
       const beds = railProfile(map, track);
       for (let x = 10; x <= 10 + gap; x++) expect(height(beds, x), `gap ${gap} at ${x}`).toBe(4);
     }
-    const { map, track } = lines([10, 10 + SHARED_HUMP]);
+    const { map, track } = lines([10, 10 + (2 * RAMP_TILES + 1)]);
     const beds = railProfile(map, track);
     expect(height(beds, 16)).toBeLessThan(0.1);
   });
@@ -95,12 +97,13 @@ describe('the profile of a guideway over a railway', () => {
   it('stays on the level without six plain straights a side', () => {
     for (let d = 1; d <= RAMP_TILES + 1; d++) {
       const { map, track } = lines([20]);
-      // another guideway across it: a crossing no hump stands on
-      track.place(20 - d, ROW, 'crossing', 1, 'maglev', 'maglev');
-      const raised = planOverpasses(map, track).decks.size === 1;
+      // a tile of the guideway no ramp may stand on
+      const stays = (x: number, y: number) => x === 20 - d && y === ROW;
+      const raised = planOverpasses(map, track, { stays }).decks.size === 1;
       expect(raised, `${d} off`).toBe(d > RAMP_TILES);
       if (!raised) {
-        const beds = railProfile(map, track);
+        const over = planOverpasses(map, track, { stays }),
+          beds = railProfile(map, track, undefined, undefined, undefined, over);
         expect(height(beds, 20)).toBe(0);
         expect(bedOf(beds, 20).raised).toBeUndefined();
       }
@@ -120,5 +123,26 @@ describe('a maglev on its ramps', () => {
     const beds = railProfile(map, track);
     for (let x = 14; x <= 26; x++)
       expect(railGrade(beds, SIZE, x, ROW, Dir.W, Dir.E), `${x}`).toBe(1);
+  });
+});
+
+describe('the one rule', () => {
+  it('asks the least rise that clears what runs below', () => {
+    expect(riseOver('maglev', 0, 'branch', 0)).toBe(4);
+    expect(riseOver('maglev', 0, 'road', 0)).toBe(1);
+    expect(riseOver('maglev', 0, 'maglev', 0)).toBe(4);
+    for (const lower of ['branch', 'road'] as const)
+      expect(riseOver('hyperloop', 0, lower, 0)).toBe(0);
+    expect(riseOver('hyperloop', 0, 'maglev', 0)).toBe(0);
+    expect(riseOver('hyperloop', 0, 'hyperloop', 0)).toBe(2);
+    expect(riseOver('hyperloop', 0, 'maglev', 4)).toBe(4);
+    expect(riseOver('maglev', 0, 'branch', MAX_RISE)).toBeNull();
+  });
+
+  it('gives a ramp as long as keeps it no more sharply bent than a rise of four levels', () => {
+    expect([1, 2, 3, 4, 8].map(rampTiles)).toEqual([3, 5, 6, 6, 9]);
+    const bend = (rise: number) => rise / (rampTiles(rise) + 0.5) ** 2;
+    for (let rise = 1; rise <= MAX_RISE; rise++)
+      expect(bend(rise), `${rise}`).toBeLessThanOrEqual(bend(OVERPASS_LEVELS));
   });
 });
