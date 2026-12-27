@@ -18,6 +18,8 @@ export interface BoreLook {
   /** the hoops of its wall; 0: none */
   hoop: number;
   lamp: number;
+  /** how strongly the lamps shine by night */
+  shine: number;
   /** how strongly the floor the line runs on shows */
   floor: number;
   /** the earth cut open round it */
@@ -40,6 +42,7 @@ export const LOOKS = {
     rimWidth: 1.1,
     hoop: 0.42,
     lamp: 0xffe2a0,
+    shine: 0.4,
     floor: 0.4,
     above: 1,
     veil: 0,
@@ -54,6 +57,7 @@ export const LOOKS = {
     rimWidth: 1.1,
     hoop: 0.4,
     lamp: 0xffd98a,
+    shine: 0.8,
     floor: 0.48,
     above: 0.35,
     veil: 0,
@@ -68,6 +72,7 @@ export const LOOKS = {
     rimWidth: 1.1,
     hoop: 0.4,
     lamp: 0xffd98a,
+    shine: 0.8,
     floor: 0.7,
     earth: true,
     over: true,
@@ -84,6 +89,7 @@ export const LOOKS = {
     rimWidth: 1.3,
     hoop: 0,
     lamp: 0x8fe3ff,
+    shine: 0.6,
     floor: 0,
     over: true,
     above: 1,

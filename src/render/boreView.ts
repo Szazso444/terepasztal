@@ -234,13 +234,13 @@ export class BoreView {
    * The bore takes the night as concrete does, the trains in it a little: its lamps burn then, and
    * light them.
    */
-  private shade(path: BelowPath, { root, back, front, cars, lamps, glow }: Shown) {
+  private shade(path: BelowPath, { root, back, front, cars, lamps, glow, look }: Shown) {
     const [m] = path.mouths,
       colour = this.host.tint(Math.round(m.x), Math.round(m.y));
     back.tint = front.tint = colour;
     cars.tint = ((colour >> 2) & 0x3f3f3f) + 0xbfbfbf;
     lamps.alpha = 0.6 + 0.4 * this.night;
-    glow.alpha = this.night;
+    glow.alpha = this.night * look.shine;
     glow.visible = root.visible && this.night > 0.02;
   }
   private takeDown(s: Standing) {
