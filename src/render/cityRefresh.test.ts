@@ -290,3 +290,30 @@ describe('a refresh of the paving and the doors that skips what did not change',
     expect(codes.mock.calls.length).toBeLessThanOrEqual(2);
   });
 });
+
+describe('what a refresh still finds changed', () => {
+  it('repaints where the doorstep was and is, when a door turns on paving', () => {
+    const { w, r } = world();
+    const city = new Set([6 * SIDE + 6]);
+    w.setCity(new Set(city), [{ tile: { x: 6, y: 6 }, side: Dir.S }]);
+    const ground = vi.spyOn(r, 'refreshGround');
+    w.setCity(new Set(city), [{ tile: { x: 6, y: 6 }, side: Dir.N }]);
+    expect(ground).toHaveBeenCalled();
+  });
+
+  it('stops a door path short of a road next door that rails were laid across', () => {
+    const { w, r, roads } = world();
+    const doors = [{ tile: { x: 6, y: 6 }, side: Dir.S }];
+    const openPaths = () =>
+      (r.footings.get('b').yard.paths as { open: boolean }[]).filter((p) => p.open).length;
+    w.setStructure('b', 6, 6, 'structures/townhouse_s1');
+    roads.add(7 * SIDE + 6);
+    w.roadChanged(6, 7);
+    w.setCity(new Set(), doors);
+    expect(openPaths()).toBeGreaterThan(0);
+    // laying rails tells no yard: the refresh is what finds the level crossing
+    w.setTrack(6, 7, 'track/straight_main_1');
+    w.setCity(new Set(), doors);
+    expect(openPaths()).toBe(0);
+  });
+});
