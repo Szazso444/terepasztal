@@ -146,17 +146,32 @@ never more than the people living around it give.
 
 ## Overpasses
 
-Lines of different kinds never meet on one level. The **Maglev Guideway** rises over a railway at
-their crossing piece: its bed stands four levels up, over the contact wire, and comes down on a
-ramp of six straight tiles on each side, or ends in the ramp. Crossings fewer than thirteen tiles
-apart share one hump. No curve, switch, station, depot or platform tile goes into a ramp, a
-second crossing close by shares the hump, no
-pole stands under the raised beam, and no overpass stands on a bridge or beside a tunnel mouth
-within its ramps. A maglev does not slow on the ramps. The **Hyperloop Tube** passes over
-whatever runs on the ground under it, a guideway included, and never over a raised one, its
-ramps or a raised bridge. Neither train waits for the other. A crossing of an older save with no
-room for its ramps stays on the level, and there the trains take their turn. Two guideways cross
-on the level.
+Drag the **Maglev Guideway** or the **Hyperloop Tube** over anything and it goes over by itself,
+rising exactly as far as it must. The tube is above the guideway, the guideway above railways and
+roads; of two guideways or two tubes the one laid later goes over. Neither train waits.
+
+| What passes over what                          | Levels it rises | Straight tiles each side |
+| ---------------------------------------------- | --------------- | ------------------------ |
+| Guideway over a railway or a guideway          | 4               | 6                        |
+| Guideway over a road                           | 1               | 3                        |
+| Tube over a railway, a road, a ground guideway | 0               | none                     |
+| Tube over a tube                               | 2               | 5                        |
+| Tube over a raised guideway                    | 4               | 6                        |
+
+A raised bridge or a slope under the crossing adds to the rise, up to eight levels; past that the
+crossing is refused. The ramps are plain straight tiles, or end with the line: no curve, switch,
+station or platform goes into one, no pole stands under the raised beam, and crossings close
+together share one hump. No line passes over another inside a station, on its platform tiles, in a
+tunnel or in a cutting, and two lines cross on a tile, never three. A maglev does not slow on its
+ramps.
+
+Over water, river, lake or sea, the guideway's straights and crossings stand on their own piers as
+the tube does, with no bridge; its curves and switches still want a bridge platform. Both may pass
+over a bridge that carries rails or a road: build the bridge first.
+
+Wires are judged as they hang: a pole or pylon is refused where its wires would not clear a tube or
+a raised guideway, and a Power Plant's or a Battery's wires pass over neither. A crossing of an
+older save with no room for its ramps stays on the level, and there the trains take their turn.
 
 ## Bridges
 

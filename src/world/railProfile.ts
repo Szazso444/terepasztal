@@ -267,8 +267,8 @@ function axesAt(track: TrackGraph, x: number, y: number) {
 }
 
 /**
- * The level of the line along `axis` on the middle of tile (x, y), no hump counted; the ground's
- * where no straight line runs that way.
+ * The level of the line along `axis` on the middle of tile (x, y), eased as `railLevel` has it and
+ * no hump counted; the ground's where no straight line runs that way.
  */
 export function baseLevel(
   map: Levels,
@@ -286,7 +286,8 @@ export function baseLevel(
   let back = 0;
   while (axesAt(track, x - dx * (back + 1), y - dy * (back + 1)).includes(axis)) back++;
   const tiles = lineFrom(track, x - dx * back, y - dy * back, axis);
-  return lineBed(map, track, tiles, axis, bridgeAt, drilled, deckAt).levels[back];
+  const { spans, start } = lineBed(map, track, tiles, axis, bridgeAt, drilled, deckAt);
+  return spansLevel(spans, start + back);
 }
 
 function lineProfile(
@@ -305,7 +306,7 @@ function lineProfile(
     track,
     tiles,
     axis,
-    bridgeAt,
+    (x, y) => bridgeAt(x, y) && !over.passes.has(humpKey(y * map.w + x, axis === 'x')),
     drilled,
     deckAt,
   );
@@ -333,9 +334,11 @@ function lineProfile(
     }
     if (!other) beds.set(k, bed);
     // the raised line leads, the tube before the guideway; what runs under keeps to its own bed
+    // and a platform under it keeps the ground's shape for the tile
     else if (bed.raised && (!other.raised || bed.raised === 'hyperloop'))
-      beds.set(k, { ...bed, cross: other });
-    else if (other.raised) beds.set(k, { ...other, cross: bed });
+      beds.set(k, { ...bed, bridge: bed.bridge || other.bridge, cross: other });
+    else if (other.raised)
+      beds.set(k, { ...other, bridge: other.bridge || bed.bridge, cross: bed });
     // The climbing line leads (its piece bends); the other rides along as the crossing.
     else if (other.flat && !bed.flat) beds.set(k, { ...bed, cross: other });
     else beds.set(k, { ...other, cross: bed, flat: other.flat && bed.flat });

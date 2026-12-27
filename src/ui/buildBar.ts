@@ -267,7 +267,9 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
           ? STR.toolbar.place.bridge
           : it.cls === 'hyperloop'
             ? STR.toolbar.place.tube
-            : STR.toolbar.place.track,
+            : it.cls === 'maglev'
+              ? STR.toolbar.place.guideway
+              : STR.toolbar.place.track,
       group: trackGroupOf(it),
       slot: trackSlot(it),
       label: shortName(it, base),

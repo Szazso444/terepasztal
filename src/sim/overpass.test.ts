@@ -214,6 +214,31 @@ describe('on a slope, a bridge, beside a tunnel', () => {
     }
   });
 
+  it('over a raised bridge the line rises by its hump alone, up to the middle and down', () => {
+    for (const upper of UPPERS) {
+      const w = world();
+      w.map.terrain[ROW * SIZE + COL] = Terrain.Water;
+      expect(w.builder.placeBuilding(COL, ROW, 'bridge_stone')).not.toBeNull();
+      run(w, 'branch', COL, 8, 32);
+      expect(w.builder.raiseSpan(COL, ROW)).toBe(true);
+      expect(w.builder.raiseSpan(COL, ROW)).toBe(true);
+      // the guideway and the tube stand in the water themselves
+      along(w, upper, ROW, 8, 32);
+      put(w, COL, ROW, crossing(upper, 'branch'), 1);
+      const all = beds(w),
+        heights = Array.from({ length: 2 * 12 * 8 + 1 }, (_, i) => {
+          const x = COL - 12 + i / 8;
+          return railLevel(all.get(ROW * SIZE + Math.round(x))!, x);
+        });
+      for (let i = 1; i < heights.length; i++)
+        if (i <= 96) expect(heights[i], `${upper} up ${i}`).toBeGreaterThanOrEqual(heights[i - 1]);
+        else expect(heights[i], `${upper} down ${i}`).toBeLessThanOrEqual(heights[i - 1]);
+      expect(room(w, all, COL, ROW), upper).toBeGreaterThan(0);
+      // the platform still keeps the ground's shape, for the rails it carries
+      expect(all.get(ROW * SIZE + COL)!.bridge, upper).toBe(true);
+    }
+  });
+
   it('over a rail line that climbs to a raised bridge nothing passes', () => {
     for (const upper of UPPERS) {
       const w = world();

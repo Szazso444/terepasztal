@@ -60,17 +60,19 @@ crossing or station must stay level, so `rampReach` reports it and the raise is 
 laying such a piece where a ramp climbs. A road on a bridge has no ramps and keeps the bridge at
 its banks' height, and no road goes on a raised deck.
 
-## The guideway's hump
+## Humps
 
-Where the Maglev Guideway crosses a rail line, its bed rises over it (`src/world/overpass.ts`,
-derived from the pieces and the ground, never saved). The rise is added to the line's own
-profile: `OVERPASS_LEVELS` at the crossing and one smooth S to the ground each side, six tiles
-long (`rampShare` in `src/world/clearance.ts`), so that a long rigid car neither sinks into the
-beam nor floats over it. Crossings with fewer than thirteen tiles between their middles share a
-hump. The bed of a tile the rise is on carries `hump`, which `railLevel` reads, and `raised`; the
-rail line under the crossing keeps its own bed as `cross`. Without six plain straights a side (or
-the line's end) the crossing stays on the level. The heights every pass-over is judged by stand
-in `clearance.ts`.
+Where the guideway or the tube passes over another line or a road (`src/world/overpass.ts`, derived
+from the pieces, the roads and the ground, never saved), its bed rises by the least whole number of
+levels that clears what runs below at its own height (`riseOver` in `src/world/clearance.ts`), at
+most `MAX_RISE`. The rise is added to the line's own profile as one smooth S to each side
+(`rampShare`), over `rampTiles(rise)` plain straights: as long as keeps it no more sharply bent than
+the ramp of four levels, so that a long rigid car neither sinks into the beam nor floats over it.
+Crossings whose ramps would run into each other share one hump at the highest rise. A platform
+under a passage does not carry the upper line, whose own bed takes no notice of it. The bed of a
+tile the rise is on carries `hump`, which `railLevel` reads, and `raised`; the line underneath keeps
+its own bed as `cross`. Without room for its ramps a crossing stays on the level. The heights every
+pass-over is judged by stand in `clearance.ts`.
 
 ## Tile types along a line
 
