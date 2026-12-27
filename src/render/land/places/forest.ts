@@ -256,10 +256,10 @@ export const FOREST_PLACES: PlaceBook = {
       // young trees where a wood seeds itself out
       of: [
         own('maple_young'),
-        own('oak_h'),
+        own('beech_h'),
         own('maple_b'),
         own('birch_b'),
-        own('oak_h'),
+        own('beech_h'),
         own('beech_b'),
       ],
       mixed: true,
@@ -309,7 +309,7 @@ export const FOREST_PLACES: PlaceBook = {
       // a stand of young trees,
       of: [
         own('maple_young'),
-        own('oak_h'),
+        own('beech_h'),
         own('shrub_hazel'),
         own('maple_b'),
         own('shrub_elder'),
@@ -345,7 +345,7 @@ export const FOREST_PLACES: PlaceBook = {
         own('shrub_elder'),
         own('maple_young'),
         own('shrub_haw'),
-        own('oak_h'),
+        own('beech_h'),
         own('shrub_bramble'),
         own('shrub_haw_b'),
       ],

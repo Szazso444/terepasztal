@@ -186,9 +186,9 @@ export function atRim(map: GameMap, x: number, y: number, p: PropInstance) {
   return false;
 }
 /**
- * Whether tree `p` on tile (x, y) is left out of the picture: the third of three in a wood, and with
- * wood all round it the second of some. Its crown would only fill the gap between the others, where
- * the dark of the floor parts them. Here and there a tile stays open, down to the trunks behind it.
+ * Whether tree `p` on tile (x, y) is left out of the picture: the third of three in a wood, and deep
+ * in it the second too. Its crown would only fill the gap between the others, where the dark of the
+ * floor parts them. Here and there a tile stays open, down to the trunks behind it.
  */
 export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
   const i = y * map.w + x,
@@ -196,15 +196,13 @@ export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
   if (map.terrain[i] !== Terrain.Forest || !TREES.has(p.kind) || !list) return false;
   if (!woodlandAt(map, x, y, p)) return false;
   const at = list.filter((q) => TREES.has(q.kind)).indexOf(p);
-  return at > 1 || opening(map, x, y) || (at > 0 && deepIn(map, x, y) && lotAt(map, x, y) < SPARSE);
+  return at > 1 || opening(map, x, y) || (at > 0 && deepIn(map, x, y));
 }
-/** Of the tiles deep in a wood, the share with one tree at most; and tiles from one gap to the next. */
-const SPARSE = 0.6,
-  GAPS = 4,
+/** Tiles from one gap to the next, and how long each is. */
+const GAPS = 4,
   LONG = 3;
 /** With wood on every side of it, or on all but one. */
 const deepIn = (map: GameMap, x: number, y: number) => woodRound(map, x, y) >= 8;
-const lotAt = (map: GameMap, x: number, y: number) => hash2(x + map.originX, y + map.originY, 3329);
 /**
  * Whether tile (x, y), deep in a wood, is one of those left open: there the light comes down to the
  * floor. Every square of `GAPS` tiles has one gap, `LONG` tiles toward the camera, as the crowns

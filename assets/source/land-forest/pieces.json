@@ -10,9 +10,9 @@
         ["fallen_giant", 60, 0.3, "small"],
         ["hollow_oak", 34, 0.14, "tall"],
         ["hut", 46, 0.28, "tall"],
-        ["stag", 21, 0.1, "beast"],
-        ["doe", 21, 0.12, "beast"],
-        ["boars", 25, 0.2, "beast"]
+        ["stag", 21, 0.1, "small"],
+        ["doe", 21, 0.12, "small"],
+        ["boars", 25, 0.2, "small"]
       ]
     },
     {
@@ -37,11 +37,7 @@
         ["roots", 30, 0.26, "small"]
       ]
     },
-    {
-      "file": "cut-more.png",
-      "cells": 1,
-      "pieces": [["bracken", 29, 0.24, "small"]]
-    },
+    { "file": "cut-more.png", "cells": 1, "pieces": [["bracken", 29, 0.24, "small"]] },
     {
       "file": "cut-trees.png",
       "cells": 4,
@@ -68,16 +64,16 @@
       "file": "cut-stand.png",
       "cells": 4,
       "pieces": [
-        null,
-        null,
-        null,
-        ["beech_h", 28, 0.05, "tree"],
-        null,
-        null,
-        null,
-        ["oak_h", 33, 0.05, "tree"],
-        ["beech_k", 31, 0.05, "tree"],
-        ["oak_k", 45, 0.05, "tree"]
+        ["beech_h", 44, 0.05, "tree"],
+        ["oak_h", 48, 0.05, "tree"],
+        ["beech_k", 43, 0.05, "tree"],
+        ["oak_k", 50, 0.05, "tree"],
+        ["beech_l", 46, 0.05, "tree"],
+        ["oak_l", 55, 0.05, "tree"],
+        ["beech_m", 48, 0.05, "tree"],
+        ["oak_m", 56, 0.05, "tree"],
+        ["beech_n", 43, 0.05, "tree"],
+        ["oak_n", 48, 0.05, "tree"]
       ]
     },
     {
