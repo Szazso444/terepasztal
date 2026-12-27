@@ -369,8 +369,8 @@ const stoodAs = new WeakMap<Sprite, string>();
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
 const STANDING_TRACK = /_maglev(_|$)/;
-/** How many tiles toward the camera a house or a tree reaches up over a line on the ground. */
-const FAINT_TILES = 1;
+/** How many tiles toward the camera a tree, and a house, reaches up over a line on the ground. */
+const FAINT_TILES = { tree: 2, house: 1 };
 /** Two tubes on a tile. */
 const TUBE_OVER_TUBE = /^track\/crossing_hyperloop_hyperloop_/;
 /**
@@ -3609,34 +3609,35 @@ export class WorldRenderer {
     const above = this.bores.look.above;
     if (!shown || above === 1) return;
     // the tiles whose pictures reach up over the line: its own, and those before it
-    const over = new Set<number>();
+    const over = { tree: new Set<number>(), house: new Set<number>() };
     for (const { path, revealed } of this.bores.paths) {
       if (!revealed) continue;
       for (const k of path.columns.keys()) {
         if (path.ramps.has(k)) continue;
         const [x, y] = k.split(',').map(Number);
-        for (let d = 0; d <= FAINT_TILES; d++)
-          for (const [dx, dy] of [
-            [d, d],
-            [d + 1, d],
-            [d, d + 1],
-          ])
-            over.add((y + dy) * this.map.w + x + dx);
+        for (const kind of ['tree', 'house'] as const)
+          for (let d = 0; d <= FAINT_TILES[kind]; d++)
+            for (const [dx, dy] of [
+              [d, d],
+              [d + 1, d],
+              [d, d + 1],
+            ])
+              over[kind].add((y + dy) * this.map.w + x + dx);
       }
     }
     const fade = (s: Sprite) => {
       this.faint.set(s, s.alpha);
       s.alpha *= above;
     };
-    for (const k of over) for (const s of this.propSprites.get(k) ?? []) fade(s);
+    for (const k of over.tree) for (const s of this.propSprites.get(k) ?? []) fade(s);
     for (const [id, s] of this.structures) {
       const at = /:(\d+),(\d+)$/.exec(id),
         // what takes more than a tile stands where its picture does
         px = Math.round((s.x / HALF_W + s.y / HALF_H) / 2),
         py = Math.round((s.y / HALF_H - s.x / HALF_W) / 2);
       if (
-        (at && over.has(Number(at[2]) * this.map.w + Number(at[1]))) ||
-        over.has(py * this.map.w + px)
+        (at && over.house.has(Number(at[2]) * this.map.w + Number(at[1]))) ||
+        over.house.has(py * this.map.w + px)
       )
         fade(s);
     }

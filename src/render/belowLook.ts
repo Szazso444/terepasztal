@@ -161,11 +161,13 @@ export interface BoreLayers {
   back: Graphics;
   front: Graphics;
   lamps: Graphics;
+  /** their light, by night */
+  glow?: Graphics;
 }
 
 /** Draw the bore of `path` between its mouths in `look`. */
 export function drawBore(
-  { back, front, lamps }: BoreLayers,
+  { back, front, lamps, glow }: BoreLayers,
   path: BelowPath,
   look: BoreLook,
   levelPx: number,
@@ -205,6 +207,10 @@ export function drawBore(
   const upper = line[0].x < line[line.length - 1].x ? -1 : 1;
   trace(front, beside(line, upper * HALF * 0.55));
   front.stroke({ color: 0xffffff, width: 1.6, alpha: 0.3 * look.rimAlpha, join: 'round' });
+  if (glow) {
+    trace(glow, line, 0.2 * UP);
+    glow.stroke({ color: look.lamp, width: HALF * 0.9, alpha: 0.16, join: 'round' });
+  }
   for (const c of spots(LAMPS, 0.25)) {
     const [p] = beside(
       [c, { ...c, x: c.x + c.way.x - c.way.y, y: c.y + (c.way.x + c.way.y) / 2 }],
@@ -216,6 +222,12 @@ export function drawBore(
       [1, 0.95],
     ])
       lamps.circle(p.x, p.y, r).fill({ color: look.lamp, alpha });
+    for (const [r, alpha] of [
+      [13, 0.1],
+      [7, 0.2],
+      [3, 0.45],
+    ])
+      glow?.circle(p.x, p.y, r).fill({ color: look.lamp, alpha });
   }
 }
 /** Places `step` apart along a line, the first `from` after its start. */

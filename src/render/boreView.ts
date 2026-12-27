@@ -65,6 +65,7 @@ function trough(m: Mouth, cls: BelowPath['cls'], snow: boolean): Texture | null 
 interface Shown extends BoreLayers {
   root: Container;
   cars: Container;
+  glow: Graphics;
   look: BoreLook;
 }
 interface Standing {
@@ -210,31 +211,32 @@ export class BoreView {
       cars = new Container({ sortableChildren: true }),
       back = new Graphics(),
       front = new Graphics(),
-      lamps = new Graphics();
+      lamps = new Graphics(),
+      glow = new Graphics();
     if (look.veil)
       root.addChild(
         new Graphics().rect(-4e4, -4e4, 8e4, 8e4).fill({ color: 0x0a1420, alpha: look.veil }),
       );
-    drawBore({ back, front, lamps }, path, look, this.host.levelPx());
-    // the lamps burn at night, as the windows of the houses do
-    lamps.label = 'emissive';
-    root.addChild(back, lamps, cars, front);
+    drawBore({ back, front, lamps, glow }, path, look, this.host.levelPx());
+    glow.blendMode = 'add';
+    root.addChild(back, lamps, glow, cars, front);
     (look.over ? this.over : this.under).addChild(root);
-    const shown = { root, cars, back, front, lamps, look };
-    this.glow(lamps);
-    this.darken(path, shown);
+    const shown = { root, cars, back, front, lamps, glow, look };
+    this.shade(path, shown);
     return shown;
   }
-  private glow(lamps: Graphics) {
-    lamps.alpha = 0.6 + 0.4 * this.night;
-    lamps.blendMode = this.night > 0.3 ? 'add' : 'normal';
-  }
-  /** The bore takes the night as concrete does, the trains in it half: they are lit from within. */
-  private darken(path: BelowPath, { back, front, cars }: Shown) {
+  /**
+   * The bore takes the night as concrete does, the trains in it a little: its lamps burn then, and
+   * light them.
+   */
+  private shade(path: BelowPath, { back, front, cars, lamps, glow }: Shown) {
     const [m] = path.mouths,
       colour = this.host.tint(Math.round(m.x), Math.round(m.y));
     back.tint = front.tint = colour;
-    cars.tint = ((colour >> 1) & 0x7f7f7f) + 0x7f7f7f;
+    cars.tint = ((colour >> 2) & 0x3f3f3f) + 0xbfbfbf;
+    lamps.alpha = 0.6 + 0.4 * this.night;
+    glow.alpha = this.night;
+    glow.visible = this.night > 0.02;
   }
   private takeDown(s: Standing) {
     if (this.car === s) this.car = undefined;
@@ -280,8 +282,7 @@ export class BoreView {
       });
       for (const shown of [s.water, s.revealed])
         if (shown) {
-          this.glow(shown.lamps);
-          this.darken(s.path, shown);
+          this.shade(s.path, shown);
         }
     }
   }
