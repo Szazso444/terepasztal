@@ -460,6 +460,7 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround) {
       if (massifAt(wx, wy, g.massifSeed) > MASSIF_LINE) return 0;
       return g.planWet(wx, wy) ? 0.6 : 1;
     },
+    g.planWet,
   );
   // the ones that reach the span are built, which reads the region over their whole disk
   const built = sites.filter((s) => reaches(s, span, originX, originY));
@@ -506,7 +507,7 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround) {
   const fx = span.x0 - 1;
   const fy = span.y0 - 1;
   const taken = (wx: number, wy: number) =>
-    sites.some((s) => Math.hypot(wx - s.x, wy - s.y) <= CANYON_RADIUS + SHUT_GAP);
+    sites.some((s) => Math.hypot(wx - s.x, wy - s.y) <= s.r + SHUT_GAP);
   const forms = mesaForms(fx + originX, fy + originY, fw, fh, seed, g.style, free, taken);
   const water = (wx: number, wy: number) =>
     terrain[(wy - originY) * w + wx - originX] === Terrain.Water;
@@ -554,7 +555,7 @@ const SHUT_GAP = 4;
 function reaches(s: CanyonSite, span: Span, originX: number, originY: number) {
   const x = s.x - originX;
   const y = s.y - originY;
-  const r = CANYON_RADIUS + 1;
+  const r = s.r + 1;
   return x + r >= span.x0 && x - r < span.x1 && y + r >= span.y0 && y - r < span.y1;
 }
 

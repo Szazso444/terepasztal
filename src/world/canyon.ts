@@ -25,21 +25,29 @@ const ROOM = 0.52;
 const LATTICE = 8;
 const SAMPLE = 4;
 
+/** A small river canyon reaches this far: it takes a narrower mesa that a river crosses. */
+export const SMALL_RADIUS = 14;
+/** Water tiles this near a small canyon's centre, and this many, make it a river's place. */
+const SMALL_NEAR = 7;
+const SMALL_WATER = 14;
+
 export interface CanyonSite {
   /** world tile of the centre */
   x: number;
   y: number;
   /** what the system's shapes are drawn from */
   id: number;
+  /** how far it reaches from the centre: CANYON_RADIUS, or SMALL_RADIUS for a small river canyon */
+  r: number;
 }
 
 /**
- * The canyon systems whose centre lies on the world tiles `x0`..`x1`, `y0`..`y1`.
+ * The canyon systems whose centre lies on the world tiles `x0`..`x1`, `y0`..`y1`: the big ones,
+ * and, where `wet` says a river runs, the small river canyons on narrower mesa between them.
  *
- * A centre is a place with more room around it than any other within CANYON_APART, so a system
- * stands in the heart of a broad mesa and none comes near another. Room is what `open` says of a
- * tile, from 0 to 1, which
- * must depend on the world tile alone: it is asked up to CANYON_APART + CANYON_RADIUS tiles
+ * A centre is a place with more room around it than any other near by, so a system stands in the
+ * heart of its mesa and none comes near another. Room is what `open` says of a tile, from 0 to 1.
+ * `open` and `wet` must depend on the world tile alone: they are asked up to about 100 tiles
  * outside the rectangle.
  */
 export function canyonSites(
@@ -49,6 +57,7 @@ export function canyonSites(
   y1: number,
   seed: number,
   open: (wx: number, wy: number) => number,
+  wet?: (wx: number, wy: number) => boolean,
 ): CanyonSite[] {
   const sampled = new Map<number, number>();
   const isOpen = (i: number, j: number) => {
@@ -57,46 +66,64 @@ export function canyonSites(
     if (v === undefined) sampled.set(key, (v = open(i * SAMPLE, j * SAMPLE)));
     return v;
   };
-  const DISK = Math.floor(CANYON_RADIUS / SAMPLE);
-  const around: [number, number][] = [];
-  for (let j = -DISK; j <= DISK; j++)
-    for (let i = -DISK; i <= DISK; i++)
-      if (Math.hypot(i, j) * SAMPLE <= CANYON_RADIUS) around.push([i, j]);
-  const scored = new Map<number, number>();
-  /** The room round lattice point (a, b), 0 to 1, and a hash that breaks ties. */
-  const score = (a: number, b: number) => {
-    const key = a * 65536 + b;
-    let v = scored.get(key);
-    if (v === undefined) {
-      const k = LATTICE / SAMPLE;
-      let n = 0;
-      // the middle must be open: no system round a hole
-      if (isOpen(a * k, b * k)) for (const [i, j] of around) n += isOpen(a * k + i, b * k + j);
-      const room = n / around.length;
-      v = room < ROOM ? 0 : room + 1e-3 * hash2(a, b, seed + 31);
-      scored.set(key, v);
-    }
-    return v;
+  /** The centres of radius `r` in the rectangle grown by `d` that `may` allows. */
+  const peaks = (r: number, d: number, may: (x: number, y: number) => boolean) => {
+    const apart = 2 * r + 4;
+    const disk = Math.floor(r / SAMPLE);
+    const around: [number, number][] = [];
+    for (let j = -disk; j <= disk; j++)
+      for (let i = -disk; i <= disk; i++) if (Math.hypot(i, j) * SAMPLE <= r) around.push([i, j]);
+    const scored = new Map<number, number>();
+    /** The room round lattice point (a, b), 0 to 1, and a hash that breaks ties. */
+    const score = (a: number, b: number) => {
+      const key = a * 65536 + b;
+      let v = scored.get(key);
+      if (v === undefined) {
+        const k = LATTICE / SAMPLE;
+        let n = 0;
+        // the middle must be open: no system round a hole
+        if (isOpen(a * k, b * k) && may(a * LATTICE, b * LATTICE))
+          for (const [i, j] of around) n += isOpen(a * k + i, b * k + j);
+        const room = n / around.length;
+        v = room < ROOM ? 0 : room + 1e-3 * hash2(a, b, seed + 31);
+        scored.set(key, v);
+      }
+      return v;
+    };
+    const out: CanyonSite[] = [];
+    const reach = Math.floor(apart / LATTICE);
+    for (let b = Math.ceil((y0 - d) / LATTICE); b * LATTICE <= y1 + d; b++)
+      for (let a = Math.ceil((x0 - d) / LATTICE); a * LATTICE <= x1 + d; a++) {
+        const mine = score(a, b);
+        if (!mine) continue;
+        let best = true;
+        for (let v = -reach; best && v <= reach; v++)
+          for (let u = -reach; best && u <= reach; u++)
+            if ((u || v) && Math.hypot(u, v) * LATTICE <= apart) best = score(a + u, b + v) < mine;
+        if (best)
+          out.push({
+            x: a * LATTICE,
+            y: b * LATTICE,
+            id: 1 + Math.floor(hash2(a, b, seed + 33) * 1e6),
+            r,
+          });
+      }
+    return out;
   };
-  const out: CanyonSite[] = [];
-  const reach = Math.floor(CANYON_APART / LATTICE);
-  for (let b = Math.ceil(y0 / LATTICE); b * LATTICE <= y1; b++)
-    for (let a = Math.ceil(x0 / LATTICE); a * LATTICE <= x1; a++) {
-      const mine = score(a, b);
-      if (!mine) continue;
-      let best = true;
-      for (let v = -reach; best && v <= reach; v++)
-        for (let u = -reach; best && u <= reach; u++)
-          if ((u || v) && Math.hypot(u, v) * LATTICE <= CANYON_APART)
-            best = score(a + u, b + v) < mine;
-      if (best)
-        out.push({
-          x: a * LATTICE,
-          y: b * LATTICE,
-          id: 1 + Math.floor(hash2(a, b, seed + 33) * 1e6),
-        });
-    }
-  return out;
+  const inside = (s: CanyonSite) => s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1;
+  if (!wet) return peaks(CANYON_RADIUS, 0, () => true);
+  // a small canyon stands clear of every big one, so those are looked for further out
+  const gap = CANYON_RADIUS + SMALL_RADIUS + 4;
+  const big = peaks(CANYON_RADIUS, gap, () => true);
+  const river = (x: number, y: number) => {
+    let n = 0;
+    for (let j = -SMALL_NEAR; j <= SMALL_NEAR && n < SMALL_WATER; j++)
+      for (let i = -SMALL_NEAR; i <= SMALL_NEAR; i++)
+        if (i * i + j * j <= SMALL_NEAR * SMALL_NEAR && wet(x + i, y + j)) n++;
+    return n >= SMALL_WATER;
+  };
+  const clear = (x: number, y: number) => big.every((s) => Math.hypot(s.x - x, s.y - y) > gap);
+  return [...big.filter(inside), ...peaks(SMALL_RADIUS, 0, (x, y) => clear(x, y) && river(x, y))];
 }
 
 /** What a system asks of the world's tiles; all of it within CANYON_RADIUS of its centre. */
@@ -136,7 +163,7 @@ export function buildCanyon(
   walls: readonly [number, number],
   g: CanyonGround,
 ): Canyon {
-  const R = CANYON_RADIUS;
+  const R = site.r;
   // a tile of nothing around the disk, so the floor is one piece around it
   const size = 2 * R + 3;
   const x0 = site.x - R - 1;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CANYON_APART,
   CANYON_RADIUS,
+  SMALL_RADIUS,
   buildCanyon,
   canyonSites,
   type Canyon,
@@ -20,7 +21,8 @@ const riverGround: CanyonGround = {
   free: () => true,
   water: (x, y) => river(x, y) || river(x, y - 1),
 };
-const build = (id: number, g: CanyonGround = open) => buildCanyon({ x: 0, y: 0, id }, WALLS, g);
+const build = (id: number, g: CanyonGround = open) =>
+  buildCanyon({ x: 0, y: 0, id, r: R }, WALLS, g);
 
 /** The tiles of `c` reached from its border over tiles that are `is`. */
 function flood(c: Canyon, is: (n: number) => boolean) {
@@ -73,16 +75,18 @@ describe('a canyon system', () => {
     expect(country).toBeGreaterThan(gorge);
   });
 
-  it('has a floor six tiles wide from one side through to the other', () => {
+  it('has a broad floor from one side through to the other', () => {
     for (const id of IDS) {
       const c = build(id);
       const mid = (c.size - 1) / 2;
-      // the middles of the 6 x 6 squares of floor
+      // the middles of the floor's rounds: five across in a gorge, three in country
       const wide = (n: number) => {
         const x = n % c.size;
         const y = (n - x) / c.size;
-        for (let dy = -2; dy <= 3; dy++)
-          for (let dx = -2; dx <= 3; dx++) {
+        for (let dy = -2; dy <= 2; dy++)
+          for (let dx = -2; dx <= 2; dx++) {
+            // past a butte of canyon country a narrower way is left
+            if (dx * dx + dy * dy > (c.kind === 'gorge' ? 6 : 2)) continue;
             const a = x + dx;
             const b = y + dy;
             if (a >= 0 && b >= 0 && a < c.size && b < c.size && c.levels[b * c.size + a])
@@ -100,15 +104,14 @@ describe('a canyon system', () => {
         const queue = [i];
         seen[i] = 1;
         for (let head = 0; head < queue.length; head++)
-          for (const n of [
-            queue[head] - 1,
-            queue[head] + 1,
-            queue[head] - c.size,
-            queue[head] + c.size,
-          ])
-            if (!seen[n] && inner(n) && wide(n)) {
-              seen[n] = 1;
-              queue.push(n);
+          // to the eight tiles round it: a slanting floor steps from corner to corner
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++) {
+              const n = queue[head] + dy * c.size + dx;
+              if (!seen[n] && inner(n) && wide(n)) {
+                seen[n] = 1;
+                queue.push(n);
+              }
             }
         const xs = queue.map((n) => n % c.size);
         const ys = queue.map((n) => Math.floor(n / c.size));
@@ -154,6 +157,40 @@ describe('a canyon system', () => {
       expect(north, `id ${id}`).toBeGreaterThan(100);
       expect(south, `id ${id}`).toBeGreaterThan(100);
     }
+  });
+});
+
+describe('a small river canyon', () => {
+  it('is a river canyon with high ground on both banks', () => {
+    for (const id of IDS.slice(0, 12)) {
+      const c = buildCanyon({ x: 0, y: 0, id, r: SMALL_RADIUS }, WALLS, riverGround);
+      expect(c.kind).toBe('river');
+      expect(c.size).toBe(2 * SMALL_RADIUS + 3);
+      let north = 0;
+      let south = 0;
+      for (let k = 0; k < c.levels.length; k++) {
+        if (!c.levels[k]) continue;
+        const wy = c.y + Math.floor(k / c.size);
+        if (wy < -5) north++;
+        if (wy > 5) south++;
+      }
+      expect(north, `id ${id}`).toBeGreaterThan(25);
+      expect(south, `id ${id}`).toBeGreaterThan(25);
+    }
+  });
+
+  it('lies only where a river runs, clear of the big systems', () => {
+    const wet = (_: number, y: number) => ((y % 90) + 90) % 90 < 2;
+    const narrow = (x: number, y: number) => (Math.sin(x / 23) + Math.cos(y / 19) > 0.4 ? 1 : 0);
+    const sites = canyonSites(-500, -500, 500, 500, 5, narrow, wet);
+    const small = sites.filter((s) => s.r === SMALL_RADIUS);
+    expect(small.length).toBeGreaterThan(5);
+    for (const a of small) {
+      expect(Math.abs(((((a.y + 45) % 90) + 90) % 90) - 46)).toBeLessThanOrEqual(10);
+      for (const b of sites)
+        if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r + 2);
+    }
+    expect(canyonSites(-200, -200, 200, 200, 5, narrow).every((s) => s.r === R)).toBe(true);
   });
 });
 
