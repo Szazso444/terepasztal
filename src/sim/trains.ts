@@ -1585,7 +1585,9 @@ export class Train {
   private fits(p: TrackPiece, entry: Dir) {
     return (
       this.access.classes.has(pieceClassFor(p, entry)) &&
-      (!!this.upperLine || this.mass <= (p.bridgeCapacity ?? Infinity))
+      // a platform under a line that passes over carries the lower line alone
+      (this.mass <= (p.bridgeCapacity ?? Infinity) ||
+        (!!this.upperLine && passingOver(p)?.line === this.upperLine))
     );
   }
   /** `pathTo` as if every piece were sound: where the way would run but for failed track. */
@@ -1875,9 +1877,9 @@ export class Train {
   /** The whole consist is on the bridge until its rear leaves it. */
   bridgeSpeed(track: TrackGraph) {
     let factor = 1;
-    // the guideway and the tube stand on piers: no platform under them carries their trains
-    if (this.upperLine) return factor;
     for (const k of this.occupancyKeys(track.w)) {
+      // a train passing over is carried by nothing under it
+      if (k >= track.w * track.h) continue;
       const cap = track.get(k % track.w, Math.floor(k / track.w))?.bridgeCapacity;
       if (cap && slowsOnBridge(this.mass, cap)) factor = Math.min(factor, BRIDGE_SLOW_FACTOR);
     }

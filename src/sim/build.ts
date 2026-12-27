@@ -698,10 +698,12 @@ export class Builder {
   }
   refreshBridgeCapacity(x: number, y: number) {
     const p = this.track.get(x, y);
+    // a platform under piers carries nothing
     if (p)
-      p.bridgeCapacity = this.bridgeAt(x, y)
-        ? (bridgeCapacity(this.bridgeAt(x, y)!) ?? undefined)
-        : undefined;
+      p.bridgeCapacity =
+        this.bridgeAt(x, y) && !this.onPiersAt(x, y)
+          ? (bridgeCapacity(this.bridgeAt(x, y)!) ?? undefined)
+          : undefined;
   }
   /**
    * Derive again what the builder keeps of finished research: the capacity on the track of every
@@ -3435,7 +3437,9 @@ export class Builder {
     const bad = unbuildable(terrainAt(this.map, x, y));
     // a platform stands on water or on land, never on rock or a mountain (`buildingRules`)
     if (bad && !deck) return bad;
-    if (deck && this.track.has(x, y) && !this.onPiersAt(x, y)) return STR.build.bridgeCarriesRail;
+    // a road goes under a straight that stands on piers, which the platform does not carry
+    const overhead = this.track.get(x, y)?.kind === 'straight' && this.onPiersAt(x, y);
+    if (deck && this.track.has(x, y) && !overhead) return STR.build.bridgeCarriesRail;
     if (deck?.deck !== undefined) return STR.build.raise.roadOnRaised;
     const dec = this.decorAt(x, y);
     if (

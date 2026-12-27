@@ -1124,7 +1124,15 @@ describe('roads and bridge platforms, whatever is built in whatever order (#493)
                   expect(w.builder.checkTrack(x, y, item, rot).reason, at).toBe(
                     STR.build.bridgeCarriesRoad,
                   );
-            } else if (deck && rail) {
+              // (a road goes under a guideway or a tube that stands over the platform on piers)
+            } else if (
+              deck &&
+              rail &&
+              !(
+                w.track.get(x, y)!.kind === 'straight' &&
+                ['maglev', 'hyperloop'].includes(w.track.get(x, y)!.cls)
+              )
+            ) {
               seen.railDecks++;
               expect(w.builder.checkRoad(x, y).reason, at).toBe(STR.build.bridgeCarriesRail);
             }
