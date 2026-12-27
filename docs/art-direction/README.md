@@ -102,7 +102,11 @@ and three hill/mountain/void variants present in the catalog.
   land about a third of the banks is rock: a crag stands where the ground drops, its foot on the
   lower tread and its top about level with the upper one, great in the heart of a mass, smaller at
   its rim, with small stones in the turf round it. One mass dominates a mountain, clear treads lie
-  between the groups, and a stream keeps half a tile of bank. On green hills one group stands in a
+  between the groups, no crag stands on the head of another, and a stream keeps half a tile of bank.
+  The banks between are grass with a quiet light of their own (`land/steps.ts`): a light lip along
+  the whole step, and under it a dark foot in the turf's hue, broken here and there by a slope of
+  grass. Small stones are painted into the ground with their chunk (`land/litter.ts`), as they never
+  move. On green hills one group stands in a
   wide view. Crags give way to what is built where they stand, behind and right before them, and
   leave most of every ledge in sight. Off the desert and the mesa the map's own rocks and boulders
   are drawn with stones of the same sheets. No height changes. A

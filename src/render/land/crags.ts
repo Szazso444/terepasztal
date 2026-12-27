@@ -17,6 +17,7 @@ import type { IslePiece } from '../isle';
 import { surfaceNoise } from '../terrainMaterials';
 import { DEFAULT_RELIEF } from '../terrainRelief';
 import type { BankContext } from '../riverBank';
+import { stepGap } from './steps';
 import { neighbour, stepsOf, type Step, type StepAt } from './contour';
 
 /** The width of each as painted, world px. */
@@ -39,7 +40,9 @@ const APART = { mountain: 2, stony: 4, green: 8 };
 /** Rock gathers in stretches some tiles wide: where this noise is lower the banks are open turf. */
 const GATHER = { mountain: 0.34, stony: 0.4, green: 0.4 };
 /** How much of the banks of stony land is rock: where `stoniness` is over this. Lower is more. */
-const STONE_FROM = 0.75;
+const STONE_FROM = 0.75,
+  /** what stoniness begins at on a mountain */
+  BASE = 0.6;
 /** World px each picture's top stands over its foot, as painted. */
 const HIGH_AS: Readonly<Record<string, number>> = {
   crag_left: 43,
@@ -537,15 +540,25 @@ function stoniness(map: GameMap, s: Step) {
       if (t === Terrain.Water || t === Terrain.Ice)
         near = Math.max(near, 1 - Math.hypot(dx, dy) / 3);
     }
+  const noise = (across: number, n: number) =>
+    surfaceNoise(wx / across, wy / across, map.seed + n) - 0.5;
+  // a low hill has its rock gathered round one place at the front of its top
+  if (landOf(map, s) === 'stony')
+    return (
+      0.9 * noise(3.4, 5451) +
+      0.3 * noise(1.2, 5453) +
+      0.58 +
+      0.1 * Math.min(1, level / 14) +
+      0.2 * near +
+      0.62 * heartNear(map, s)
+    );
   return (
-    1.05 * (surfaceNoise(wx / 4.2, wy / 4.2, map.seed + 5451) - 0.5) +
-    0.1 * (surfaceNoise(wx / 1.2, wy / 1.2, map.seed + 5453) - 0.5) +
-    0.44 +
+    1.05 * noise(4.2, 5451) +
+    0.1 * noise(1.2, 5453) +
+    BASE +
     0.1 * Math.min(1, level / 14) +
-    (landOf(map, s) === 'mountain' ? 0.13 + 0.75 * massNear(map, s) : 0) +
     0.2 * near +
-    // a low hill has its rock gathered round one place at the front of its top
-    (landOf(map, s) === 'stony' ? -0.04 + 0.62 * heartNear(map, s) : 0)
+    0.75 * massNear(map, s)
   );
 }
 /** Small stones whose foot is under the turf. */
@@ -572,8 +585,61 @@ function stepRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
   if (!known) rocks.set(map.terrain, (known = new Map()));
   const i = y * map.w + x;
   let list = known.get(i);
+  if (!list)
+    known.set(i, (list = layRock(map, x, y).filter((p) => lowHill(map, x, y) || !stacked(map, p))));
+  return list;
+}
+const raws = new WeakMap<Uint8Array, Map<number, readonly IslePiece[]>>();
+/** The rock of tile (x, y) before what would stand on another is taken away. */
+function rawRock(map: GameMap, x: number, y: number) {
+  let known = raws.get(map.terrain);
+  if (!known) raws.set(map.terrain, (known = new Map()));
+  const i = y * map.w + x;
+  let list = known.get(i);
   if (!list) known.set(i, (list = layRock(map, x, y)));
   return list;
+}
+/** Whether tile (x, y) is of a low stony hill, whose rock is one small group about its top. */
+function lowHill(map: GameMap, x: number, y: number) {
+  const s = heartOf(map, x, y);
+  return !!s && landOf(map, s) === 'stony';
+}
+/** The bare name of a piece's picture. */
+const nameOf = (p: IslePiece) => p.id.slice(p.id.indexOf('/') + 1);
+/** How near one line two crags stand that are one above the other, of the sum of their widths. */
+const LINE = 0.12;
+/**
+ * Whether crag `p` would stand on the head of one before it, or have one on its own, with no tread
+ * between: three of them one on another are a tower and no hillside. The smaller of two goes.
+ */
+function stacked(map: GameMap, p: IslePiece) {
+  const high = HIGH_AS[nameOf(p)];
+  if (!high) return false;
+  const at = (q: IslePiece) => ({
+      X: (q.x - q.y) * 32,
+      Y: (q.x + q.y) * 16 - levelAt(map, Math.round(q.x), Math.round(q.y)) * STEP,
+      wide: WIDE[nameOf(q)] * (q.scale ?? 1),
+      high: HIGH_AS[nameOf(q)] * (q.scale ?? 1),
+    }),
+    own = at(p),
+    x0 = Math.round(p.x),
+    y0 = Math.round(p.y),
+    level = levelAt(map, x0, y0);
+  for (let y = y0 - 4; y <= y0 + 4; y++)
+    for (let x = x0 - 4; x <= x0 + 4; x++) {
+      if (!inside(map, x, y)) continue;
+      for (const q of rawRock(map, x, y)) {
+        if (!HIGH_AS[nameOf(q)] || (q.x === p.x && q.y === p.y)) continue;
+        if (levelAt(map, Math.round(q.x), Math.round(q.y)) === level) continue;
+        const other = at(q);
+        if (Math.abs(other.X - own.X) > LINE * (own.wide + other.wide)) continue;
+        const [back, front] = other.Y < own.Y ? [other, own] : [own, other];
+        // the front one's top against the back one's foot, with a strip of the tread to be seen
+        if (front.Y - front.high > back.Y + 12) continue;
+        if (own.wide < other.wide || (own.wide === other.wide && own.X < other.X)) return true;
+      }
+    }
+  return false;
 }
 const rocks = new WeakMap<Uint8Array, Map<number, readonly IslePiece[]>>();
 function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
@@ -607,10 +673,10 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
       return !!to && holds(map, to) && stoniness(map, to) > STONE_FROM;
     });
     // on a low hill the great ones keep to its one group
-    if (over > 0 && joins && (landOf(map, s) !== 'stony' || heartNear(map, s) > 0)) {
-      const low = landOf(map, s) === 'stony',
-        great = over > (low ? 0.2 : 0.13),
-        bare = roll(2) > (great ? 0.95 : 0.84);
+    const low = landOf(map, s) === 'stony';
+    if (over > 0 && (low ? heartNear(map, s) > 0 : joins)) {
+      const great = over > (low ? 0.2 : 0.13),
+        bare = roll(2) > (low ? (great ? 0.86 : 0.7) : great ? 0.95 : 0.84);
       if (!bare) {
         const id = FACES[(((wx * 3 + wy * 5 + axis * 2 + Math.floor(roll(3) * 2)) % 8) + 8) % 8],
           o = great ? (low ? 0.6 : 0.42) + 0.3 * roll(4) : 0.26 + 0.2 * roll(4),
@@ -627,13 +693,16 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
           put(
             roll(8) < 0.6 ? 'scree' : 'blocks',
             along + (roll(9) - 0.5) * 0.7,
-            o + 0.18,
+            o + 0.34,
             0.34 + 0.22 * roll(10),
           );
       }
     }
     // small stones half sunk in the grass below the banks, of three sizes, most right by the masses
-    const many = over > -0.02 ? 3 : over > -0.09 ? 2 : 1;
+    const gap = stepGap(wx + (axis ? 0 : 0.5), wy + (axis ? 0.5 : 0)) > 0.5,
+      many = gap || over > -0.02 ? 3 : over > -0.09 ? 2 : 1;
+    // where a slope of grass interrupts the step's face a stone marks its edge
+    if (gap && over < 0) put('sunk_crag', (roll(30) - 0.5) * 0.4, 0.1, 0.62 + 0.2 * roll(31));
     for (let n = 0; n < many; n++) {
       if (roll(12 + n) > 0.66) continue;
       const size = roll(20 + n);

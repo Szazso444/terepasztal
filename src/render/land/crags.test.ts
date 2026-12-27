@@ -206,6 +206,35 @@ describe('the crags of the hills', () => {
     expect(wide / 32 / steps).toBeLessThan(0.45);
   });
 
+  it('never stand one on the head of another on a mountain: a strip of tread shows between', () => {
+    let pairs = 0;
+    for (const map of maps) {
+      const rock = all(map)
+        .filter((p) => great(p) && !/boulders|leaning/.test(p.id))
+        .filter((p) => map.terrain[Math.round(p.y) * map.w + Math.round(p.x)] === Terrain.Mountain)
+        .map((p) => {
+          const level = levelAt(map, Math.round(p.x), Math.round(p.y)),
+            size = (p.scale ?? 1) / resolution;
+          return {
+            level,
+            X: (p.x - p.y) * 32,
+            Y: (p.x + p.y) * 16 - level * 9.8,
+            wide: frames[p.id].w * size,
+            high: frames[p.id].ay * size,
+          };
+        });
+      for (const back of rock)
+        for (const front of rock) {
+          if (front.level >= back.level || front.Y <= back.Y || front.Y - back.Y > 90) continue;
+          if (Math.abs(front.X - back.X) > 0.08 * (front.wide + back.wide)) continue;
+          pairs++;
+          // the front one's top does not reach over the back one's foot
+          expect(front.Y - front.high).toBeGreaterThan(back.Y - 4);
+        }
+    }
+    expect(pairs).toBeGreaterThan(0);
+  });
+
   it('leave a stream half a tile of bank on stony land', () => {
     // a mountain with a glacier's stream down its side
     let near = 0;

@@ -14,7 +14,8 @@
  * shadow: it has a pool of shade, src/render/land/under.ts) or `part` (no
  * shadow, held by its middle: a wheel, a bird in the air). A piece of null leaves a cell out. A fifth
  * value `[x0, y0, x1, y1]` takes only that part of the cell (shares of it); four more numbers
- * leave a part of that out again. A sheet's `ease` (0 to 1) takes that much of the dark contour off its pieces; its
+ * leave a part of that out again. A sheet's `ease` (0 to 1) takes that much of the dark contour off its pieces;
+ * its `root` cuts their feet to blades that many texels high; its
  * `sunk` (`{ of, below, tone }`) names those that are there a second time as `sunk_<id>`, half under the turf. Sheets are `cells` x
  * `cells`, row by row, on a flat backdrop, as tools/isle-sprites.mjs takes them; the loose specks a
  * painted sheet has between its pieces are left out.
@@ -186,6 +187,24 @@ export function sunk(f, key, below, tone) {
   return { key, png, ax: f.ax, ay: Math.min(f.ay, line - 4) };
 }
 
+/** The frame with its foot cut to blades up to `depth` texels high, which the ground's turf shows through. */
+export function rooted(f, depth) {
+  const { width: w, height: h, data } = f.png,
+    foot = Array.from({ length: w }, (_, x) => {
+      let y = h - 1;
+      while (y >= 0 && data[(y * w + x) * 4 + 3] < 128) y--;
+      return y;
+    });
+  for (let x = 0; x < w; x++) {
+    if (foot[x] < h * 0.5) continue;
+    const blade = 1 - Math.abs(((((x * 0.9 + 3 * Math.sin(x * 0.23)) % 8) + 8) % 8) - 4) / 4,
+      high = depth * blade * (0.55 + 0.45 * Math.sin(x * 0.11 + 1));
+    for (let y = Math.ceil(foot[x] - high); y < h; y++)
+      if (y > foot[x] - high) data[(y * w + x) * 4 + 3] = 0;
+  }
+  return f;
+}
+
 /** The finished frames of one sheet of a biome. */
 function framesOf(path, cells, pieces, group, biome) {
   const png = withoutSpecks(PNG.sync.read(readFileSync(path)));
@@ -259,7 +278,7 @@ export function run(
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
     { sheets } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const items = sheets.flatMap(({ file, cells, pieces, ease, sunk: half }) => {
+  const items = sheets.flatMap(({ file, cells, pieces, ease, root, sunk: half }) => {
     const frames = framesOf(join(dir, file), cells, pieces, group, biome);
     return [
       ...frames,
@@ -271,7 +290,10 @@ export function run(
           half.tone,
         ),
       ),
-    ].map((f) => snug(ease ? eased(f, ease) : f));
+    ].map((f) => {
+      const e = ease ? eased(f, ease) : f;
+      return snug(root ? rooted(e, root) : e);
+    });
   });
   const { sheet, frames } = packFrames(items, 2048);
   for (const { key, png } of items) {

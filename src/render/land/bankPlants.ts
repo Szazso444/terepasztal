@@ -8,6 +8,7 @@ import { hash2 } from '../../engine/rng';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import type { IslePiece } from '../isle';
+import { stepGap } from './steps';
 import { surfaceNoise } from '../terrainMaterials';
 
 /** The plants of a land's banks, the commonest first. */
@@ -72,7 +73,10 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
     for (let n = 0; n < 2; n++) {
       // high up every tile is a bank: few of them have any at the foot, but the far crests, straight
       // lines one behind the other, are broken by clumps
-      if (roll(n) > thick * (list === HIGH ? (foot ? 1.3 : 3.4) : foot ? 3 : 4)) continue;
+      // where the dark face of a step gives way to grass a shrub marks its edge
+      const gap = list === HIGH && foot && n === 0 && stepGap(wx + dx * 0.5, wy + dy * 0.5) > 0.5;
+      if (roll(n) > (gap ? 0.55 : 0) + thick * (list === HIGH ? (foot ? 1.3 : 3.4) : foot ? 3 : 4))
+        continue;
       const t = (n - 0.5) * 0.5 + (roll(2 + n) - 0.5) * 0.5,
         o = foot ? 0.1 + 0.14 * roll(4 + n) : 0.2 + 0.14 * roll(4 + n);
       out.push({

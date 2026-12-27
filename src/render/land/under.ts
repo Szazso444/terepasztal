@@ -50,7 +50,7 @@ interface Foot {
   skirt?: true;
 }
 const ROOTED: readonly Foot[] = [
-  { of: /^land_stone\/crag_/, pool: 1.12, blades: 0.86, skirt: true, close: true },
+  { of: /^land_stone\/crag_/, pool: 1.12, blades: 0, close: true },
   { of: /^props\/poplar/, pool: 1.5, blades: 0.95 },
   { of: /^props\/(birch|deadtree)/, pool: 1.05, blades: 0.4 },
   { of: /^props\/(pine|spruce|larch)/, pool: 1.1, blades: 0.45 },

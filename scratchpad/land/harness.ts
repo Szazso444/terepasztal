@@ -16,6 +16,7 @@ import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
 import * as woods from '@src/render/land/woods';
 import * as under from '@src/render/land/under';
+import * as litter from '@src/render/land/litter';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
@@ -199,12 +200,24 @@ async function world(seed: number, season: keyof typeof SEASON_FX, flat: number[
   return { map: m, relief };
 }
 const chunks = new Map<string, Any>();
+/** The small stones the painter lays down. */
+let lying: number[] = [];
 async function chunk(x: number, y: number, scale: number, pools: number[] = []) {
-  const key = `${shown} ${x} ${y} ${scale} ${pools.length}`;
+  const key = `${shown} ${x} ${y} ${scale} ${pools.length} ${lying.length}`;
   let r = chunks.get(key);
   if (r) return r;
   replies.length = 0;
-  await send({ id: 'c', x, y, w: 8, h: 8, version, scale, pools: new Float32Array(pools) });
+  await send({
+    id: 'c',
+    x,
+    y,
+    w: 8,
+    h: 8,
+    version,
+    scale,
+    pools: new Float32Array(pools),
+    litter: new Float32Array(lying),
+  });
   r = replies[0];
   if (r.error) throw Error(r.error + '\n' + r.stack);
   chunks.set(key, r);
@@ -445,6 +458,24 @@ async function picture(args: string[]) {
             );
         }
     };
+    // the small stones go to the painter
+    const stones = things
+      .filter(
+        (q) =>
+          !process.env.SPRITES && !q.flip && ((litter as Any).litterOf?.(q.key, q.s) ?? -1) >= 0,
+      )
+      .map((q) => [
+        (litter as Any).litterOf(q.key, q.s),
+        Math.round((q.x - q.y) * 32),
+        Math.round((q.x + q.y) * 16 - up(q.x, q.y)),
+        q.s,
+      ])
+      .sort((p, q) => p[2] - q[2]);
+    lying = stones.flat();
+    if (stones.length)
+      for (let n = things.length - 1; n >= 0; n--)
+        if (!things[n].flip && (litter as Any).litterOf(things[n].key, things[n].s) >= 0)
+          things.splice(n, 1);
     const pools: number[] = [],
       rooted = (q: Thing): Any[] => {
         const f = frame(q.key);

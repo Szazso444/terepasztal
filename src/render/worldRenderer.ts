@@ -63,6 +63,7 @@ import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
 import { fieldTree } from './land/fieldTrees';
 import { lonely, placeNear } from './land/places';
+import { LitterList } from './land/litterList';
 import { Undergrowth } from './land/undergrowth';
 import { WOOD_TREES, atRim, woodlandAt } from './land/woods';
 import type { Harbour } from '../sim/harbour';
@@ -426,6 +427,8 @@ export class WorldRenderer {
   readonly treeSway = new TreeSway();
   /** the shade and the long grass at the foot of what grows */
   private readonly undergrowth?: Undergrowth;
+  /** the small stones painted into the ground */
+  private readonly litter?: LitterList;
   /** leaves, blossom and powder snow on the wind */
   readonly leafFall = new LeafFall();
   /** the smoke of the kilns and the light in the clearings of a wood */
@@ -701,6 +704,8 @@ export class WorldRenderer {
       this.landscape.shadeChanged(x, y),
     );
     this.landscape.shade = (...at) => this.undergrowth!.pools(...at);
+    this.litter = new LitterList((x, y) => this.landscape.shadeChanged(x, y));
+    this.landscape.litter = (...at) => this.litter!.on(...at);
     this.wildlife = new Wildlife(this.atlas, this.objects, map, {
       clear: (x, y) => {
         if (x < 0 || y < 0 || x >= map.w || y >= map.h) return false;
@@ -883,6 +888,7 @@ export class WorldRenderer {
       surface: (x, y) => this.surfacePoint(x, y),
       tint: () => this.propTint,
       under: (s, key, x, y) => this.undergrowth?.add(s, key, x, y),
+      litter: () => (this.landscape.failed ? null : (this.litter ?? null)),
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       foams: () => this.water?.drawn === true,
       hidden: (x, y) => this.beamOver(x, y),
@@ -1889,6 +1895,7 @@ export class WorldRenderer {
     this.dressing.update(this.view, dt);
     if (this.wind) surge.blow(this.view, this.wind, this.movingWater ? dt : 0);
     this.undergrowth?.update();
+    this.litter?.update();
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
     this.banks.floaters.update(
       this.paused ? 0 : dt,

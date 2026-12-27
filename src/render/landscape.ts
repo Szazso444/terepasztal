@@ -180,11 +180,15 @@ type PaintReply = {
   tint: number;
   ms: number;
 };
-/** Tells one list of pools from another. */
-function shadeKey(pools: Float32Array | undefined) {
-  let n = pools?.length ?? 0;
-  if (pools) for (const v of pools) n = (Math.imul(n, 31) + Math.round(v * 16)) | 0;
-  return `${pools?.length ?? 0}:${n}`;
+/** Tells one chunk's pools of shade and small stones from another's. */
+function shadeKey(...lists: (Float32Array | undefined)[]) {
+  return lists
+    .map((list) => {
+      let n = list?.length ?? 0;
+      if (list) for (const v of list) n = (Math.imul(n, 31) + Math.round(v * 16)) | 0;
+      return `${list?.length ?? 0}:${n}`;
+    })
+    .join();
 }
 type Chunk = {
   /** what shade its pictures were painted with (`shadeKey`), plain and sharp */
@@ -843,12 +847,14 @@ export class Landscape {
   }
   /** Gives the pools of shade that lie on a chunk (land/undergrowth.ts), read as it is handed out. */
   shade: ((x: number, y: number, w: number, h: number) => Float32Array | undefined) | null = null;
+  /** The same for the small stones that lie on it (land/litterList.ts). */
+  litter: ((x: number, y: number, w: number, h: number) => Float32Array | undefined) | null = null;
   /** The shade on the chunk at tile (x, y) may have changed: it is painted again if it has. */
   shadeChanged(x: number, y: number) {
     const id = `${x},${y}`,
       c = this.chunks.get(id);
-    if (!c || !this.shade || this.failed) return;
-    const key = shadeKey(this.shade(c.x, c.y, c.w, c.h));
+    if (!c || (!this.shade && !this.litter) || this.failed) return;
+    const key = shadeKey(this.shade?.(c.x, c.y, c.w, c.h), this.litter?.(c.x, c.y, c.w, c.h));
     if (c.shade !== undefined && c.shade !== key) {
       // one on its way back has the old shade: it is asked for again when it is there
       if (this.flying(id, 1)) this.again.add(id);
@@ -867,14 +873,16 @@ export class Landscape {
       if (!next) return;
       const c = this.chunks.get(next.id)!;
       try {
-        const pools = this.shade?.(c.x, c.y, c.w, c.h);
-        if (next.scale === 1) c.shade = shadeKey(pools);
-        else c.sharpShade = shadeKey(pools);
+        const pools = this.shade?.(c.x, c.y, c.w, c.h),
+          litter = this.litter?.(c.x, c.y, c.w, c.h);
+        if (next.scale === 1) c.shade = shadeKey(pools, litter);
+        else c.sharpShade = shadeKey(pools, litter);
         slot.worker.postMessage({
           ...next,
           ...{ x: c.x, y: c.y, w: c.w, h: c.h },
           version: this.version,
           pools,
+          litter,
         });
       } catch (error) {
         // With no job out, no answer would come back to hand the chunk out again.
