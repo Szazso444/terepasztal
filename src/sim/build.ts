@@ -111,7 +111,7 @@ import {
 import {
   NO_OVERPASSES,
   planOverpasses,
-  isGuidewayOverRail,
+  passingOver,
   type OverpassGround,
   type Overpasses,
 } from '../world/overpass';
@@ -490,18 +490,16 @@ export class Builder {
   /** What keeps the guideway on the level: see `OverpassGround`. */
   overpassGround(): OverpassGround {
     const tunnel = (x: number, y: number) =>
-      this.underground.isDug(x, y) || this.underground.isCut(x, y);
+        this.underground.isDug(x, y) || this.underground.isCut(x, y),
+      station = (x: number, y: number) =>
+        !!this.stationAt(x, y) || !!this.stationForTrackTile(x, y);
     return {
-      stays: (x, y) =>
-        !!this.stationAt(x, y) ||
-        !!this.stationForTrackTile(x, y) ||
-        this.deckAt(x, y) !== undefined ||
-        tunnel(x, y),
-      flat: (x, y) =>
-        !!this.stationAt(x, y) ||
-        !!this.stationForTrackTile(x, y) ||
-        !!this.bridgeAt(x, y) ||
-        tunnel(x, y),
+      stays: (x, y) => station(x, y) || this.deckAt(x, y) !== undefined || tunnel(x, y),
+      flat: (x, y) => station(x, y) || tunnel(x, y),
+      road: (x, y) => this.roads.has(x, y),
+      bridge: (x, y) => !!this.bridgeAt(x, y),
+      drilled: this.underground,
+      deck: this.deckAt,
     };
   }
   /**
@@ -511,7 +509,7 @@ export class Builder {
    */
   private replanWithout() {
     for (const p of this.track.pieces.values())
-      if (isGuidewayOverRail(p)) {
+      if (passingOver(p)) {
         this.track.version++;
         return;
       }
@@ -1388,7 +1386,7 @@ export class Builder {
     const standing = this.overpasses(),
       tube = item.cls === 'hyperloop',
       piece = makePiece(item.kind, rot, item.cls, item.cls2),
-      fresh = isGuidewayOverRail(piece);
+      fresh = passingOver(piece)?.line === 'maglev';
     if (fresh || (tube && item.kind === 'crossing')) {
       if (tiles.some((t) => this.stationAt(t.x, t.y) || this.stationForTrackTile(t.x, t.y)))
         return STR.build.crossStation;
@@ -1400,7 +1398,7 @@ export class Builder {
     const after = this.trackWith(x, y, item, rot);
     const plan = planOverpasses(this.map, after, this.overpassGround());
     for (const k of standing.decks.keys())
-      if (!plan.decks.has(k) && isGuidewayOverRail(after.pieces.get(k)))
+      if (!plan.decks.has(k) && passingOver(after.pieces.get(k)))
         return fresh ? STR.build.noRampRoom : STR.build.intoRamp;
     if (fresh && !plan.decks.has(this.key(x, y)))
       return this.bridgeAt(x, y) ? STR.build.crossBridge : STR.build.noRampRoom;

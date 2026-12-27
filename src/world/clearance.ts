@@ -10,12 +10,14 @@ import type { TrackClass } from './track';
 /** One terrain level, in tiles of height. */
 export const LEVEL_TILES = ELEV_PX / UP_TILE_PX;
 
-/** The highest thing that runs or hangs over each lower line's bed. */
+/** The highest thing that runs or hangs over the bed of what can pass underneath. */
 export const LOWER_TOPS = {
   /** the contact wire: every rail line can have one, so it is always counted (a train roof: 0.7) */
   rail: 0.98,
   /** the roof of a maglev riding its beam */
   maglev: 1.03,
+  /** the glass tube itself, under another tube */
+  hyperloop: 1.51,
   /** a walker or a cart on a road */
   road: 0.45,
 } as const;
@@ -28,46 +30,73 @@ export const UPPER = {
   hyperloop: { under: 1.07, top: 1.51 },
 } as const;
 export type UpperLine = keyof typeof UPPER;
+/** What can run underneath: a line of rails or a road. */
+export type Lower = TrackClass | 'road';
 
-/** The highest point of what runs on a lower line. */
-export function lowerTop(line: TrackClass): number {
-  return line === 'maglev' ? LOWER_TOPS.maglev : LOWER_TOPS.rail;
+/** The highest point of what runs on `line`. */
+export function lowerTop(line: Lower): number {
+  return line === 'maglev' || line === 'hyperloop' || line === 'road'
+    ? LOWER_TOPS[line]
+    : LOWER_TOPS.rail;
 }
 
 /**
  * The room, in tiles of height, between the underside of the upper line with its bed at level
- * `upperBed` and the top of the lower line with its bed at `lowerBed`. It must be above 0.
+ * `upperBed` and the top of what runs on the lower one, its bed at `lowerBed`. It must be above 0.
  */
 export function clearance(
   upper: UpperLine,
   upperBed: number,
-  lower: TrackClass,
+  lower: Lower,
   lowerBed: number,
 ): number {
   return (upperBed - lowerBed) * LEVEL_TILES + UPPER[upper].under - lowerTop(lower);
 }
 
-/** How many levels a guideway stands over the rail line it crosses: the least that clears it. */
-export const OVERPASS_LEVELS = Math.floor((LOWER_TOPS.rail - UPPER.maglev.under) / LEVEL_TILES) + 1;
+/** The most levels a line rises over its own ground to pass over another. */
+export const MAX_RISE = 8;
 
 /**
- * The guideway's ramps: plain straight tiles each side of a crossing, and how far from the
- * crossing's middle the foot of one lies. Long, as the rigid cars of a maglev would sink into a
- * shorter one.
+ * The one rule: the least whole number of levels, from 0, that `upper` must rise over its own bed
+ * at `upperBed` to clear `lower` at `lowerBed`; null where more than `MAX_RISE` would be needed.
+ */
+export function riseOver(
+  upper: UpperLine,
+  upperBed: number,
+  lower: Lower,
+  lowerBed: number,
+): number | null {
+  for (let rise = 0; rise <= MAX_RISE; rise++)
+    if (clearance(upper, upperBed + rise, lower, lowerBed) > 0) return rise;
+  return null;
+}
+
+/** What a guideway rises over a railway on level ground. */
+export const OVERPASS_LEVELS = riseOver('maglev', 0, 'branch', 0)!;
+
+/**
+ * The ramps of a rise of `OVERPASS_LEVELS`: plain straight tiles each side of a crossing, and how
+ * far from the crossing's middle the foot of one lies. Long, as the rigid cars of a maglev would
+ * sink into a shorter one.
  */
 export const RAMP_TILES = 6;
 export const RAMP_REACH = RAMP_TILES + 0.5;
 /**
- * The share of the full rise the bed stands at, `d` tiles from the middle of the crossing: one
- * smooth S from the foot to the middle, a half parabola up and a half parabola over.
+ * The plain straight tiles each side that a rise of `rise` levels takes: as many as keep the ramp
+ * no more sharply bent than the one of `OVERPASS_LEVELS`.
  */
-export function rampShare(d: number): number {
-  const u = Math.abs(d) / RAMP_REACH;
+export function rampTiles(rise: number): number {
+  return rise > 0 ? Math.ceil(RAMP_REACH * Math.sqrt(rise / OVERPASS_LEVELS) - 0.5 - 1e-9) : 0;
+}
+/**
+ * The share of the full rise the bed stands at, `d` tiles from the middle of the crossing, the
+ * foot lying `reach` from it: one smooth S, a half parabola up and a half parabola over.
+ */
+export function rampShare(d: number, reach = RAMP_REACH): number {
+  const u = Math.abs(d) / reach;
   if (u >= 1) return 0;
   return u <= 0.5 ? 1 - 2 * u * u : 2 * (1 - u) * (1 - u);
 }
-/** Crossings with fewer tiles than this between their middles share a hump. */
-export const SHARED_HUMP = 2 * RAMP_TILES + 1;
 
 /**
  * Power wires over a raised guideway, as they are drawn (`src/render/powerLines`), in metres. A
