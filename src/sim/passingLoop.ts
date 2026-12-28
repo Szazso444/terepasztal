@@ -1,13 +1,15 @@
 /**
  * A passing loop laid in one step: two switches on a straight stretch of a line and a siding beside
  * it. A Narrow Gauge switch is one tile and the siding meets it by a curve; a Branch Line switch is a
- * 2 × 2 block whose lane runs on beside the line. `planPassingLoop` finds where a loop fits, and
- * what it costs; `layPassingLoop` lays it through the builder's own `placeLine`, so it is judged,
- * paid and undone like a dragged run. The wider lines are not planned.
+ * 2 × 2 block whose lane runs on beside the line. On an electrified line the siding is wired like
+ * the line. `planPassingLoop` finds where a loop fits, and what it costs; `layPassingLoop` lays it
+ * through the builder's own `placeLine`, so it is judged, paid and undone like a dragged run. The
+ * wider lines are not planned.
  */
 import type { Cost } from '../data/content';
 import {
   CLASS_N,
+  footprintOf,
   pieceLinks,
   rotationCount,
   type TrackClass,
@@ -23,7 +25,14 @@ import { ringsFrom } from './passingPlace';
 export interface LoopBuildDeps {
   builder: Pick<
     Builder,
-    'track' | 'stations' | 'platformTiles' | 'checkLine' | 'placeLine' | 'buildingAt' | 'decorAt'
+    | 'track'
+    | 'stations'
+    | 'platformTiles'
+    | 'checkLine'
+    | 'placeLine'
+    | 'catenary'
+    | 'buildingAt'
+    | 'decorAt'
   >;
   fleet: Pick<Fleet, 'trains' | 'reachableTiles' | 'occupied'>;
 }
@@ -161,6 +170,28 @@ function loopPieces(run: Tile[], fwd: Dir, side: Dir, cls: TrackClass): LinePiec
   return out.every((p) => p.kind === 'track' && p.rot >= 0) ? out : null;
 }
 
+/**
+ * Wire a loop's new tiles: each takes the kind of the line's tile beside it, so the siding is wired
+ * where the line is. The line's own tiles keep theirs (`LinePiece.replaces`).
+ */
+function withSupply(
+  builder: LoopBuildDeps['builder'],
+  pieces: LinePiece[],
+  run: Tile[],
+  side: Dir,
+): LinePiece[] {
+  const main = new Set(run.map((t) => `${t.x},${t.y}`));
+  return pieces.map((p) => {
+    if (p.kind !== 'track') return p;
+    const wires = footprintOf(p.x, p.y, p.item.kind, p.rot, p.item.cls).flatMap((t) => {
+      if (main.has(`${t.x},${t.y}`)) return [];
+      const supply = builder.catenary?.supplyAt(t.x - DIR_DX[side], t.y - DIR_DY[side]);
+      return supply ? [{ ...t, supply }] : [];
+    });
+    return wires.length ? { ...p, wires } : p;
+  });
+}
+
 /** Steps from the gate along the rails to each tile of the line, by tile key. */
 function distances(deps: LoopBuildDeps, gate: Tile): Map<number, number> {
   const track = deps.builder.track;
@@ -267,8 +298,9 @@ export function planPassingLoop(
     for (const side of DIRS) {
       if (side === fwd || side === opposite(fwd)) continue;
       if (run.some((t) => track.has(t.x + DIR_DX[side], t.y + DIR_DY[side]))) continue;
-      const pieces = loopPieces(run, fwd, side, lineCls);
-      if (!pieces) continue;
+      const bare = loopPieces(run, fwd, side, lineCls);
+      if (!bare) continue;
+      const pieces = withSupply(builder, bare, run, side);
       const check = builder.checkLine(pieces);
       // a refused piece is ground that will not do; an unpaid total is still a place
       if (check.at !== undefined) continue;
