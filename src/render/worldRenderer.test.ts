@@ -210,6 +210,7 @@ function renderer() {
     propTint: 0xffffff,
     behindDecks: new Set(),
     spanTiles: [new Set(), new Set()],
+    spansOf: [],
     structures: new Map(),
     structureAnchors: new Map(),
     structureOvers: new Map(),

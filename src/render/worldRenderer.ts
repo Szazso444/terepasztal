@@ -1905,7 +1905,7 @@ export class WorldRenderer {
   }
 
   animate(dt: number) {
-    if (this.spansStale) {
+    if (this.spansStale && this.spansOf.length) {
       this.bores.sync(this.spansOf);
       this.setSpans(this.spansOf);
     }
@@ -3655,7 +3655,7 @@ export class WorldRenderer {
   network: TrackGraph | null = null;
   /** Something was built or taken down: it may stand under a bridge. */
   builtChanged() {
-    this.spansStale = this.spansOf.length > 0;
+    this.spansStale = true;
   }
   private setSpans(bores: readonly Bore[]) {
     this.spansOf = bores;
