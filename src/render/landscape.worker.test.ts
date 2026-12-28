@@ -1252,6 +1252,60 @@ describe('the painter on a wall of rock', () => {
   }, 30_000);
 });
 
+describe('the painter on banks of turf', () => {
+  it('paints the pixels two neighbouring chunks share alike, the tufts on a bank too', async () => {
+    const map = emptyMap(5, 32, 32, Terrain.Grass, 40, 60);
+    map.generatedLevel = new Uint8Array(32 * 32);
+    // steps across and along the edges of the chunks, and a wood whose litter meets the grass
+    for (let y = 0; y < 32; y++)
+      for (let x = 0; x < 32; x++) {
+        if (x > 5 && x < 17 && y > 6 && y < 16) map.generatedLevel[y * 32 + x] = 1;
+        if (x > 11 && y > 11) map.terrain[y * 32 + x] = Terrain.Forest;
+      }
+    for (const biome of [Biome.Plains, Biome.Forest, Biome.Taiga]) {
+      map.biome!.fill(biome);
+      const at: [number, number][] = [
+        [0, 0],
+        [8, 0],
+        [0, 8],
+        [8, 8],
+        [16, 8],
+        [8, 16],
+      ];
+      await send({
+        map: { ...map },
+        relief: buildRelief(map, new Set()),
+        version: 1,
+        tint: 0xffffff,
+        city: [],
+        snowLevels: BIOME_DEFS.map((def) => def.snowLevel),
+      });
+      const seen = new Map<number, number>();
+      let shared = 0;
+      for (const [x, y] of at) {
+        replies = [];
+        await send({ id: `${x},${y}`, x, y, w: 8, h: 8, version: 1, scale: 1 });
+        const r = replies[0];
+        expect(r.error).toBeUndefined();
+        for (let py = 0; py < r.height; py++)
+          for (let px = 0; px < r.width; px++) {
+            const k = (py * r.width + px) * 4;
+            if (r.pixels[k + 3] !== 255) continue;
+            const p = (py + r.top + 500) * 4096 + px + r.left + 2048,
+              own = (r.pixels[k] << 16) | (r.pixels[k + 1] << 8) | r.pixels[k + 2],
+              was = seen.get(p);
+            seen.set(p, own);
+            if (was === undefined) continue;
+            shared++;
+            if (was !== own)
+              expect.fail(`biome ${biome}, chunk ${x},${y}, pixel ${px},${py}: ${own} was ${was}`);
+          }
+      }
+      expect(shared).toBeGreaterThan(1000);
+    }
+  }, 120_000);
+});
+
 describe('the painter on the steps of the cold country', () => {
   it('tells a step at the zoom of play from what grows on level ground', async () => {
     const map = emptyMap(5, 32, 32, Terrain.Grass, 40, 60);
