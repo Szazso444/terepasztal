@@ -258,18 +258,11 @@ self.onmessage = async (event: MessageEvent) => {
         { x, y, w, h },
         { left, top, width, height, scale },
         bareTile,
-        (px, py, out) => {
-          const known = land.grown(
-            px,
-            py,
-            width,
-            height,
-            Math.max(1, Math.round(1.3 * scale)),
-            out,
-          );
+        (x, y, out) => {
+          const known = land.grown(x, y, out);
           // the banks of stony ground are turf, whatever lies on the treads between them
           if (known && grassOf(out) > 0.5) return true;
-          if (!stonyAt(left + (px + 0.5) / scale, top + (py + 0.5) / scale)) return known;
+          if (!STONY.has(map.terrain[Math.round(y) * map.w + Math.round(x)])) return known;
           for (let c = 0; c < 3; c++) out[c] = BANK_GRASS[c];
           return true;
         },
@@ -1218,19 +1211,7 @@ function wallness(x: number, y: number, levels: number, terrain: number) {
       : Math.max(terrain === Terrain.Rock ? 0.42 : 0, unit((levelSpan(x, y) - 1.8) / 0.2));
   return unit((Math.max(bank, ledge) * stacked - 0.2) / 0.5);
 }
-/** Whether the ground seen at world px (X, Y) of the picture is a tile of the stony country. */
-function stonyAt(X: number, Y: number) {
-  const { tiles, style } = relief;
-  for (let level = Math.ceil(relief.top / style.step); level >= 0; level--) {
-    const b = (Y + level * style.step) / 32,
-      x = Math.round(b + X / 64),
-      y = Math.round(b - X / 64),
-      k = y * map.w + x;
-    if (x < 0 || y < 0 || x >= map.w || y >= map.h || tiles![k] < level) continue;
-    return STONY.has(map.terrain[k]);
-  }
-  return false;
-}
+/** The stony country. */
 const STONY: ReadonlySet<number> = new Set([Terrain.Rock, Terrain.Mountain]);
 /** The grass of its banks, short and going to straw. */
 const BANK_GRASS = [140, 144, 76];

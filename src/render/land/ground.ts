@@ -699,30 +699,30 @@ export class LandPainter {
   }
 
   /**
-   * The mean colour of the strokes round pixel (px, py) of a picture `width` x `height`, some four world
-   * px about, into `out`: what grows there. False where little does.
+   * The mean colour of what grows at map point (x, y), into `out`; false where little does. By the
+   * ground's own rule and not by the strokes laid so far: every chunk that shows the point says the same.
    */
-  grown(px: number, py: number, width: number, height: number, step: number, out: number[]) {
-    for (const wide of [step, 2 * step]) {
-      let cover = 0,
-        all = 0;
-      out[0] = out[1] = out[2] = 0;
-      for (let j = -3; j <= 3; j++)
-        for (let i = -3; i <= 3; i++) {
-          const x = px + i * wide,
-            y = py + j * wide;
-          if (x < 0 || y < 0 || x >= width || y >= height) continue;
-          const k = (y * width + x) * 4;
-          all++;
-          cover += this.paint[k + 3];
-          for (let c = 0; c < 3; c++) out[c] += this.paint[k + c];
-        }
-      // too little here: a wider look
-      if (cover < 0.25 * all || !all) continue;
-      for (let c = 0; c < 3; c++) out[c] /= cover;
-      return true;
+  grown(x: number, y: number, out: number[]) {
+    const k = this.node(x + this.map.originX, y + this.map.originY),
+      m = this.owner[k];
+    if (!this.lands.has(m)) return false;
+    const uses = this.layerAt(this.laidOf(m), k, 0.5).body ?? [];
+    let left = 1,
+      all = 0;
+    out[0] = out[1] = out[2] = 0;
+    for (let q = 0; q < uses.length && left > 0; q++) {
+      const { ramp, size = 1, cover = 1 } = uses[q],
+        share = Math.min(left, Math.max(0, this.shareOf(uses[q], q, this.spots[k]))),
+        // a large one covers more
+        wide = typeof size === 'number' ? size : (size[0] + size[1]) / 2,
+        much = share * cover * wide * wide;
+      left -= share;
+      all += much;
+      for (let c = 0; c < 3; c++) out[c] += ramp[1][c] * much;
     }
-    return false;
+    if (all < 0.1) return false;
+    for (let c = 0; c < 3; c++) out[c] /= all;
+    return true;
   }
 
   /** The light of the form over `color`, as much as `share` says; the light itself, -1 to 1. */
@@ -883,16 +883,18 @@ export class LandPainter {
   /** The stroke of `uses` that draw `r` (0 to 1) falls to at this spot, or none. */
   private choose(uses: readonly StrokeUse[], s: Spot, r: number) {
     for (let q = 0; q < uses.length; q++) {
-      const use = uses[q];
-      let share = typeof use.share === 'number' ? use.share : use.share(s);
-      if (use.gather) {
-        const n = surfaceNoise(s.wx / use.gather + q * 5.3, s.wy / use.gather - q * 3.7, 2981 + q);
-        share *= 2.2 * unit((n - 0.42) / 0.24);
-      }
-      if (r < share) return use;
+      const share = this.shareOf(uses[q], q, s);
+      if (r < share) return uses[q];
       r -= Math.max(0, share);
     }
     return null;
+  }
+  /** The share of the places at `s` that stroke `use`, the `q`th of its list, has. */
+  private shareOf(use: StrokeUse, q: number, s: Spot) {
+    const share = typeof use.share === 'number' ? use.share : use.share(s);
+    if (!use.gather) return share;
+    const n = surfaceNoise(s.wx / use.gather + q * 5.3, s.wy / use.gather - q * 3.7, 2981 + q);
+    return share * 2.2 * unit((n - 0.42) / 0.24);
   }
 
   /** Lays one stroke with its foot at pixel (fx, fy). */
