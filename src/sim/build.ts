@@ -1943,17 +1943,15 @@ export class Builder {
     let at: number | undefined;
     for (const p of pieces) {
       let step: LineStep;
-      if (p.kind === 'track' && p.item.kind === 'straight' && written.has(this.key(p.x, p.y)))
+      if (p.kind === 'track' && p.item.kind === 'straight' && written.has(this.key(p.x, p.y))) {
+        const mul = this.terrainMul(p.x, p.y, p.item);
         step = drillLine(p.item)
-          ? {
+          ? this.wiredStep(p, {
               ok: true,
-              cost: this.priced(
-                pieceCost('straight', p.item.cls),
-                this.terrainMul(p.x, p.y, p.item),
-              ),
-            }
+              cost: this.priced(pieceCost('straight', p.item.cls), mul),
+            })
           : { ok: false, cost: {}, reason: STR.build.drillLine };
-      else {
+      } else {
         step = probe.judge(p);
         if (step.ok && !step.skip) probe.lay(p);
       }
@@ -2025,17 +2023,28 @@ export class Builder {
       if (this.standing(p.x, p.y, p.item, p.rot)) return { ok: true, cost: {}, skip: true };
       // on a probe only: what the piece replaces is off before it is judged
       if (p.replaces) for (const t of this.under(p)) this.track.removeAt(t.x, t.y);
-      const step = this.trackRules(p.x, p.y, p.item, p.rot, !!p.over);
-      if (!step.ok || !p.wires?.length) return step;
-      const cost: Cost = { ...step.cost };
-      for (const w of p.wires)
-        for (const [k, v] of Object.entries(this.priced(SUPPLY_DEFS[w.supply].cost, 1)))
-          cost[k] = (cost[k] ?? 0) + v;
-      return { ...step, cost };
+      return this.wiredStep(p, this.trackRules(p.x, p.y, p.item, p.rot, !!p.over));
     }
     if (!buildingDef(p.defId).bridge) throw new Error(`not a bridge platform: ${p.defId}`);
     const old = this.platformAt(p.x, p.y);
     return old ? this.rebuildRules(old, p.defId) : this.buildingRules(p.x, p.y, p.defId);
+  }
+  /**
+   * `step`, the judgement of a track piece's rail, with the piece's wires: refused for a supply
+   * the age has not opened or for wire in the tube, else their price added.
+   */
+  private wiredStep(p: Extract<LinePiece, { kind: 'track' }>, step: LineStep): LineStep {
+    if (!step.ok || !p.wires?.length) return step;
+    const cost: Cost = { ...step.cost };
+    for (const w of p.wires) {
+      const shut = this.shut(`supply:${w.supply}`);
+      if (shut) return { ok: false, cost: {}, reason: shut };
+      if (p.item.cls === 'hyperloop' && p.item.kind !== 'crossing')
+        return { ok: false, cost: {}, reason: STR.build.tubeNoWire };
+      for (const [k, v] of Object.entries(this.priced(SUPPLY_DEFS[w.supply].cost, 1)))
+        cost[k] = (cost[k] ?? 0) + v;
+    }
+    return { ...step, cost };
   }
   /** The tiles with track that a track piece of a line would cover. */
   private under(p: Extract<LinePiece, { kind: 'track' }>): { x: number; y: number }[] {
