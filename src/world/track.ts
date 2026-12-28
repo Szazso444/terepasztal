@@ -19,7 +19,17 @@ import {
   type SwitchForm,
   type UnitKind,
 } from './trackGeom';
-import { BELOW, isBelow, surfaceY, onRampOf, BORE_RAMP, type Bore } from './below';
+import {
+  BELOW,
+  isBelow,
+  surfaceY,
+  onRampOf,
+  rampOf,
+  levelOf,
+  levelOfStretch,
+  offsetOf,
+  type Bore,
+} from './below';
 
 export type { SwitchForm };
 export { BELOW, isBelow, surfaceY, type Bore };
@@ -271,10 +281,12 @@ export interface TrackPiece {
   /** wide switches: which diverging lane is laid (absent: turn); chosen by the track around it */
   form?: SwitchForm;
   wear: PieceWear;
-  /** part of a stretch below (src/world/below.ts): a ramp on the surface, or the line under it */
-  bore?: 'ramp' | 'under';
-  /** a mouth: the edge of this ramp tile that leads below */
-  down?: Dir;
+  /** part of a stretch (src/world/below.ts): a ramp on the ground, or a piece under or over it */
+  bore?: 'ramp' | 'under' | 'over';
+  /** a mouth: the edge of this ramp tile that leads off the ground */
+  mouth?: Dir;
+  /** what is added to the row past a mouth (`offsetOf`) */
+  leads?: number;
 }
 
 const BASE: Record<TrackKind, Link[][]> = {
@@ -475,8 +487,11 @@ export function pieceFrame(p: TrackPiece, state: WearState = 'healthy', variant 
   return wornFrame(p.unit ? `${base}_m${p.unit.member}` : base, state, variant);
 }
 
-/** The columns each piece of a bore covers on the map, in the order of its path. */
-export function boreColumns({ cls, path }: Bore): { x: number; y: number }[][] {
+/** The columns each piece of a stretch covers on the map, in the order of its path. */
+export function boreColumns({
+  cls,
+  path,
+}: Pick<Bore, 'cls' | 'path'>): { x: number; y: number }[][] {
   return path.map(([x, y, rot, kind]) => footprintOf(x, y, kind, rot, cls));
 }
 
@@ -490,6 +505,8 @@ const REVERSED = new WeakMap<object, Vec2[]>();
 export class TrackGraph {
   readonly pieces = new Map<number, TrackPiece>();
   version = 0;
+  /** a piece was ever written on a bridge tier's rows */
+  tiered = false;
   /**
    * May the lanes of two facing switches run into each other over the edge between these tiles?
    * The builder answers from the ground: both must lie at one height.
@@ -509,32 +526,45 @@ export class TrackGraph {
   }
   get(x: number, y: number): TrackPiece | undefined {
     if (x < 0 || y < 0 || x >= this.w) return undefined;
-    // the map's own rows, or the rows under them (src/world/below.ts)
-    if (y >= this.h && !(isBelow(y) && y >= BELOW && y - BELOW < this.h)) return undefined;
+    // the map's own rows, or those of a level off the ground (src/world/below.ts)
+    if (y >= this.h) {
+      const row = surfaceY(y);
+      if (row < 0 || row >= this.h) return undefined;
+    }
     return this.pieces.get(this.key(x, y));
   }
   /**
-   * The tile that lies over edge `d` of (x, y), on the level the line goes on at: below past a
-   * mouth, up again where the line below comes to one. It works both ways: the neighbour of the
-   * neighbour back over the same edge is (x, y). A surface tile beside the edge of a mouth that
-   * leads below gets the (empty) tile under it: nothing on the surface joins that edge.
+   * The tile that lies over edge `d` of (x, y), on the level the line goes on at: off the ground
+   * past a mouth, on it again where a level comes to one. It works both ways: the neighbour of the
+   * neighbour back over the same edge is (x, y). A tile on the ground beside the edge of a mouth
+   * that leads off it gets the (empty) tile past it: nothing on the ground joins that edge.
    */
   next(x: number, y: number, d: Dir): Vec2 {
     const nx = x + DIR_DX[d];
     const ny = y + DIR_DY[d];
-    if (isBelow(y)) {
-      if (this.get(nx, ny) || this.get(nx, ny - BELOW)?.down !== opposite(d))
-        return { x: nx, y: ny };
-      return { x: nx, y: ny - BELOW };
+    const off = y - surfaceY(y);
+    if (off) {
+      if (this.get(nx, ny)) return { x: nx, y: ny };
+      const foot = this.get(nx, ny - off);
+      if (foot?.mouth !== opposite(d) || foot.leads !== off) return { x: nx, y: ny };
+      return { x: nx, y: ny - off };
     }
-    if (this.get(x, y)?.down === d || this.get(nx, ny)?.down === opposite(d))
-      return { x: nx, y: ny + BELOW };
+    const here = this.get(x, y);
+    if (here?.mouth === d) return { x: nx, y: ny + here.leads! };
+    const there = this.get(nx, ny);
+    if (there?.mouth === opposite(d)) return { x: nx, y: ny + there.leads! };
     return { x: nx, y: ny };
   }
   /** Low-level: write one tile (1×1 pieces). Prefer `place`. */
   set(x: number, y: number, p: TrackPiece) {
+    if (levelOf(y) > 0) this.tiered = true;
     this.pieces.set(this.key(x, y), p);
     this.version++;
+  }
+  /** Take over every piece of `other`, as a copy of it to try things on. */
+  copyFrom(other: TrackGraph) {
+    for (const [k, p] of other.pieces) this.pieces.set(k, p);
+    this.tiered = other.tiered;
   }
   /** Low-level: clear one tile. Prefer `removeAt`. */
   remove(x: number, y: number) {
@@ -591,6 +621,7 @@ export class TrackGraph {
           links.push([l.in, l.out]);
       const piece: TrackPiece = { kind, rot, cls, links, unit: { ax: x, ay: y, member: i }, wear };
       if (kind === 'switch' && form !== 'turn') piece.form = form;
+      if (levelOf(my) > 0) this.tiered = true;
       this.pieces.set(this.key(mx, my), piece);
       out.push({ x: mx, y: my });
     });
@@ -1094,42 +1125,48 @@ export class TrackGraph {
     return tiles;
   }
 
-  // ------------------------------------------------------------------ bores
-  /** Write a bore's pieces, on both levels, with its two mouths. No rule is asked. */
+  // ------------------------------------------------------------------ stretches
+  /** Write a stretch's pieces, on the ground and off it, with its two mouths. No rule is asked. */
   layBore(bore: Bore): { x: number; y: number }[] {
-    const { cls, path } = bore,
+    const { cls, path, way } = bore,
       n = path.length,
+      ramp = rampOf(bore),
+      off = offsetOf(levelOfStretch(bore)),
       out: { x: number; y: number }[] = [];
     path.forEach(([x, y, rot, kind], i) => {
-      if (onRampOf(i, n)) {
+      if (onRampOf(i, n, ramp)) {
         const piece = makePiece('straight', rot, cls);
         piece.bore = 'ramp';
         this.set(x, y, piece);
         out.push({ x, y });
         return;
       }
-      for (const t of this.place(x, y + BELOW, kind, rot, cls)) {
-        this.get(t.x, t.y)!.bore = 'under';
+      for (const t of this.place(x, y + off, kind, rot, cls)) {
+        this.get(t.x, t.y)!.bore = way;
         out.push(t);
       }
     });
     // each mouth is the edge of a ramp's inner tile that faces on along the ramp
     for (const [from, to, at] of [
-      [0, 1, BORE_RAMP - 1],
-      [n - 1, n - 2, n - BORE_RAMP],
+      [0, 1, ramp - 1],
+      [n - 1, n - 2, n - ramp],
     ]) {
       const d = DIRS.find(
         (d) =>
           path[from][0] + DIR_DX[d] === path[to][0] && path[from][1] + DIR_DY[d] === path[to][1],
       )!;
-      this.get(path[at][0], path[at][1])!.down = d;
+      const foot = this.get(path[at][0], path[at][1])!;
+      foot.mouth = d;
+      foot.leads = off;
     }
     this.version++;
     return out;
   }
-  /** Take a bore's pieces off both levels. Returns the tiles cleared. */
-  liftBore({ path }: Bore): { x: number; y: number }[] {
-    const n = path.length;
-    return path.flatMap(([x, y], i) => this.removeAt(x, onRampOf(i, n) ? y : y + BELOW));
+  /** Take a stretch's pieces off. Returns the tiles cleared. */
+  liftBore(bore: Bore): { x: number; y: number }[] {
+    const n = bore.path.length,
+      ramp = rampOf(bore),
+      off = offsetOf(levelOfStretch(bore));
+    return bore.path.flatMap(([x, y], i) => this.removeAt(x, onRampOf(i, n, ramp) ? y : y + off));
   }
 }

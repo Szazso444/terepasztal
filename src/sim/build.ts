@@ -1416,7 +1416,7 @@ export class Builder {
   private trackWith(x: number, y: number, item: TrackItem, rot: number): TrackGraph {
     const after = new TrackGraph(this.map.w, this.map.h);
     after.mayJoin = this.track.mayJoin;
-    for (const [k, p] of this.track.pieces) after.pieces.set(k, p);
+    after.copyFrom(this.track);
     const site = this.switchSite(x, y, item, rot),
       partner = item.kind === 'switch' ? this.track.nearPartner(x, y, rot, item.cls) : null,
       tiles: { x: number; y: number }[] = [];
@@ -2464,7 +2464,7 @@ export class Builder {
    */
   private probe(): Builder {
     const track = new TrackGraph(this.track.w, this.track.h);
-    for (const [k, p] of this.track.pieces) track.pieces.set(k, p);
+    track.copyFrom(this.track);
     const b = new Builder(
       this.map,
       this.regions,
@@ -3896,7 +3896,7 @@ export class Builder {
     if (shut) return no(shut);
     const n = path.length;
     if (n < BORE_MIN) return no(STR.build.boreShort(BORE_MIN - n));
-    const bore: Bore = { cls, path: path.map((p): BorePiece => [...p]), wet };
+    const bore: Bore = { cls, way: 'under', path: path.map((p): BorePiece => [...p]), wet };
     const columns = boreColumns(bore);
     const probe = this.boreProbe(bore, columns);
     if (!probe) return no(STR.build.boreShape);
@@ -4017,7 +4017,7 @@ export class Builder {
         ny = y + DIR_DY[out],
         q = this.track.get(nx, ny),
         back = opposite(out);
-      if (!q || q.down === back || !this.track.opensTo(nx, ny, back)) continue;
+      if (!q || q.mouth === back || !this.track.opensTo(nx, ny, back)) continue;
       if (!classesJoin(cls, portClass(q, back))) return STR.build.gaugeBreak;
       if (this.groundCheck && this.cliffAt({ x, y }, nx, ny)) return STR.build.tooSteep;
     }
@@ -4026,7 +4026,7 @@ export class Builder {
       .flat();
     if (this.onRamp(ramps, probe)) return STR.build.onRamp;
     const after = new TrackGraph(this.map.w, this.map.h);
-    for (const [k, p] of this.track.pieces) after.pieces.set(k, p);
+    after.copyFrom(this.track);
     after.layBore(bore);
     const plan = planOverpasses(this.map, after, this.overpassGround(after));
     for (const k of this.overpasses().decks.keys())
@@ -4042,7 +4042,12 @@ export class Builder {
   placeBore(path: readonly BorePiece[], cls: TrackClass): boolean {
     const c = this.checkBore(path, cls);
     if (!c.ok || !this.pay(c, path[0][0], path[0][1])) return false;
-    const bore: Bore = { cls, path: path.map((p): BorePiece => [...p]), wet: c.wet };
+    const bore: Bore = {
+      cls,
+      way: 'under',
+      path: path.map((p): BorePiece => [...p]),
+      wet: c.wet,
+    };
     this.log?.bore(bore, true);
     this.standBore(bore);
     sfx('build.place');
@@ -4130,8 +4135,17 @@ export class Builder {
   }
 }
 
-function copyBore({ cls, path, wet }: Bore): Bore {
-  return { cls, path: path.map((p): BorePiece => [...p]), wet: path.map((_, i) => !!wet?.[i]) };
+function copyBore({ cls, path, wet, way, rise, tier, ramp }: Bore): Bore {
+  return {
+    cls,
+    // one saved before there were bridges says no way: it runs below
+    way: way ?? 'under',
+    path: path.map((p): BorePiece => [...p]),
+    wet: path.map((_, i) => !!wet?.[i]),
+    ...(rise !== undefined && { rise }),
+    ...(tier !== undefined && { tier }),
+    ...(ramp !== undefined && { ramp }),
+  };
 }
 /** Is `v`, read from a file, a stretch below in shape? Its pieces are judged by `boreProbe`. */
 function isBore(v: unknown): v is Bore {

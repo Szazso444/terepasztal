@@ -20,7 +20,7 @@ import { tubeLive } from './tube';
 import { BRIDGE_SLOW_FACTOR, slowsOnBridge } from './bridges';
 import type { Signals } from './signals';
 import { Terrain, terrainAt, type GameMap } from '../world/tiles';
-import { BELOW, isBelow, surfaceY } from '../world/below';
+import { isBelow, isOff, levelOf, surfaceY } from '../world/below';
 import { locoDef, wagonDef, levelMul, type LocoDef, type WagonDef } from '../gacha/items';
 import type { LocoType, MendSkill, TrainClass } from '../data/content';
 import type { ResourceStore, StoreRegistry } from './stores';
@@ -1723,12 +1723,19 @@ export class Train {
       a = this.trail[Math.max(0, i - 1)].seg,
       b = this.trail[i].seg,
       at = [a, b].find((s) => s.x === x && surfaceY(s.y) === y);
-    return this.tileKey(x, at ? at.y : isBelow(b.y) ? y + BELOW : y, w, headsX(p.heading));
+    return this.tileKey(x, at ? at.y : y + b.y - surfaceY(b.y), w, headsX(p.heading));
   }
-  /** Is vehicle `i` of the consist (as `poses` lists them) below the ground? */
-  belowAt(i: number): boolean {
+  /**
+   * The level vehicle `i` of the consist (as `poses` lists them) is on: 0 the ground and the ramps,
+   * -1 below, 1 and 2 the bridge tiers (`levelOf`).
+   */
+  levelAt(i: number): number {
     const p = this.poses[i];
-    return !!p && isBelow(this.rowOf(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5)));
+    return p ? levelOf(this.rowOf(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5))) : 0;
+  }
+  /** Is vehicle `i` below the ground? */
+  belowAt(i: number): boolean {
+    return this.levelAt(i) < 0;
   }
   /** Is its head below the ground? What it sounds like and whether it is seen go by this. */
   get headBelow(): boolean {
@@ -2629,7 +2636,7 @@ export class Train {
       let factor = curveFactor(geom.radius, trackData.curveSpeed);
       // a pod runs in its tube, over the water and the hill
       // below there is no ground to ask: the line runs level
-      if (seg.x !== undefined && !this.pod && !isBelow(seg.y)) {
+      if (seg.x !== undefined && !this.pod && !isOff(seg.y)) {
         const t = terrainAt(map, seg.x, seg.y);
         if (t === Terrain.Water && !this.upperLine && !track.get(seg.x, seg.y)?.bridgeCapacity)
           factor = Math.min(factor, trackData.bridgeSpeed);
@@ -3521,7 +3528,9 @@ export class Train {
     const ecoMul = this.eco ? ECO_MUL : 1;
     const headT = this.headTile;
     const bio =
-      headT && !isBelow(headT.y) ? ctx.biomeAt(headT.x, headT.y) : { speedMul: 1, waterUseMul: 1 };
+      headT && !isBelow(headT.y)
+        ? ctx.biomeAt(headT.x, surfaceY(headT.y))
+        : { speedMul: 1, waterUseMul: 1 };
     const bridgeFactor = this.bridgeSpeed(ctx.track);
     const vmax =
       this.maxSpeed *
@@ -3530,7 +3539,7 @@ export class Train {
       this.factorAt(this.pathPos + 0.3) *
       (headT && isBelow(headT.y) ? (ctx.belowSpeedFactor ?? 1) : ctx.speedFactor) *
       bio.speedMul *
-      (headT && ctx.tileMul && !isBelow(headT.y) ? ctx.tileMul(headT.x, headT.y) : 1) *
+      (headT && ctx.tileMul && !isOff(headT.y) ? ctx.tileMul(headT.x, headT.y) : 1) *
       gradeSpeed(this.headSeg && ctx.gradeAt ? ctx.gradeAt(this.headSeg) : 1) *
       ecoMul *
       (this.hungry ? FAMINE_SPEED_MUL : 1) *

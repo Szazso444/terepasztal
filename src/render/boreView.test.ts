@@ -13,7 +13,7 @@ function straight(cls: Bore['cls'], n = 20, alongX = true): Bore {
   const path = Array.from({ length: n }, (_, i): BorePiece =>
     alongX ? [5 + i, 8, 1, 'straight'] : [8, 5 + i, 0, 'straight'],
   );
-  return { cls, path, wet: path.map(() => false) };
+  return { cls, path, way: 'under', wet: path.map(() => false) };
 }
 /** One that turns once below. */
 const turning: Bore = {
@@ -23,6 +23,7 @@ const turning: Bore = {
     [16, 8, 2, 'curve'],
     ...Array.from({ length: 8 }, (_, i): BorePiece => [20, 13 + i, 0, 'straight']),
   ],
+  way: 'under',
   wet: Array.from({ length: 16 }, () => false),
 };
 const flat = () => 0;

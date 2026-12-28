@@ -191,7 +191,7 @@ describe('building a line below', () => {
     const w = world();
     const commands = new Commands(w);
     const state = () => ({
-      pieces: [...w.track.pieces].map(([k, p]) => [k, p.cls, p.bore, p.down]).sort(),
+      pieces: [...w.track.pieces].map(([k, p]) => [k, p.cls, p.bore, p.mouth]).sort(),
       bores: w.builder.boresToJSON(),
       goods: held(w),
       money: w.economy.money,

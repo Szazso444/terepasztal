@@ -15,6 +15,7 @@ type Tile = { x: number; y: number };
 
 export interface BorePlan {
   cls: TrackClass;
+  way: 'under';
   /** the pieces of the stretch from the drag's start on: [x, y, rot, kind] on the map */
   path: BorePiece[];
   /** may it be built as it is? */
@@ -40,7 +41,7 @@ function lineEnd(builder: Builder, at: Tile, to: Tile, cls: TrackClass): boolean
   const p = builder.track.get(at.x, at.y);
   if (!p || (p.cls !== cls && p.cls2 !== cls)) return false;
   const d = DIRS.find((d) => at.x + DIR_DX[d] === to.x && at.y + DIR_DY[d] === to.y);
-  return d !== undefined && builder.track.opensTo(at.x, at.y, d) && p.down !== d;
+  return d !== undefined && builder.track.opensTo(at.x, at.y, d) && p.mouth !== d;
 }
 
 /**
@@ -62,7 +63,7 @@ export function planBore(builder: Builder, trail: readonly Tile[], cls: TrackCla
   const last = way.length - 1;
   if (way.length > 1 && lineEnd(builder, way[last], way[last - 1], cls)) way = way.slice(0, -1);
   const plan = planLine(way, cls);
-  const nothing = { cls, cost: {}, tiles: way.length, below: 0 };
+  const nothing = { cls, way: 'under' as const, cost: {}, tiles: way.length, below: 0 };
   if (!plan.ok)
     return {
       ...nothing,
@@ -76,6 +77,7 @@ export function planBore(builder: Builder, trail: readonly Tile[], cls: TrackCla
   const c = builder.checkBore(path, cls);
   return {
     cls,
+    way: 'under',
     path,
     ok: c.ok,
     reason: c.reason,

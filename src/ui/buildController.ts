@@ -799,7 +799,7 @@ export class BuildController {
    * the way is marked then.
    */
   private showBoreGhosts(plan: BorePlan, trail: readonly Tile[]) {
-    const columns = boreColumns({ cls: plan.cls, path: plan.path, wet: [] });
+    const columns = boreColumns({ cls: plan.cls, path: plan.path });
     if (plan.path.length >= BORE_MIN) {
       const at = plan.ok ? undefined : plan.at;
       this.showGhosts(at ? [{ x: at.x, y: at.y, frame: 'terrain/ghost_bad' }] : [], plan.ok);

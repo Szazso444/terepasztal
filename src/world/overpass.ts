@@ -109,7 +109,7 @@ export function planOverpasses(
   let candidates: Candidate[] = [];
   for (const [k, p] of track.pieces) {
     // what runs below the ground passes over nothing
-    if (p.bore === 'under') continue;
+    if (p.bore && p.bore !== 'ramp') continue;
     const x = k % map.w,
       y = Math.floor(k / map.w),
       pass = passingOver(p, p.kind === 'straight' && isUpper(p.cls) && road(x, y));

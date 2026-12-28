@@ -5,7 +5,7 @@
  */
 import { ELEV_PX } from '../engine/iso';
 import { UP_TILE_PX } from '../sim/body';
-import type { TrackClass } from './track';
+import { CLASS_N, type TrackClass } from './track';
 
 /** One terrain level, in tiles of height. */
 export const LEVEL_TILES = ELEV_PX / UP_TILE_PX;
@@ -69,6 +69,20 @@ export function riseOver(
   for (let rise = 0; rise <= MAX_RISE; rise++)
     if (clearance(upper, upperBed + rise, lower, lowerBed) > 0) return rise;
   return null;
+}
+
+/** The levels a stretch of bridge or tunnel takes where nothing asks more: what clears a train. */
+export const STANDARD_RISE = 4;
+/** Tiles of a tube's ramp at the standard rise: it has no curve to take its measure from. */
+const TUBE_RAMP = 6;
+/**
+ * The one law of a stretch's ramps: how many tiles a ramp of line `cls` takes to rise `rise`
+ * levels. At the standard rise two more than the tiles of its curve (`CLASS_N`); any other rise is
+ * as sharply bent, its ramp longer by the square root.
+ */
+export function rampLength(cls: TrackClass, rise = STANDARD_RISE): number {
+  const standard = cls === 'hyperloop' ? TUBE_RAMP : CLASS_N[cls] + 2;
+  return rise > 0 ? Math.ceil(standard * Math.sqrt(rise / STANDARD_RISE) - 1e-9) : 0;
 }
 
 /** What a guideway rises over a railway on level ground. */
