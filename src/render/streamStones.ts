@@ -1,5 +1,5 @@
 /**
- * The stones of a stream in high ground, and the gap the trees leave along it: at each step one or two on either side of its lip and at its
+ * The stones of a stream in high ground, and the young trees along it: at each step one or two on either side of its lip and at its
  * foot, so the water goes over between them, and small ones that break the edge of a level reach.
  * They stand on the stream's own tile, beside its water, where nothing can be built. Picture only, a
  * function of the seed and the position.
@@ -9,7 +9,7 @@ import { Biome, climateAtIndex, type GameMap } from '../world/tiles';
 import { fallDrop } from '../world/waterfalls';
 import { coursePoint } from './hillStream';
 import type { BankPiece } from './riverBank';
-import { channelsOf, isRiver, riverAt, type RiverPoint } from './waterPaint';
+import { channelsOf, iceAt, isRiver, riverAt, type RiverPoint } from './waterPaint';
 
 /** The hills' own rock, and the pale stone of dry country, with the size each is used at. */
 const GREY: readonly (readonly [string, number])[] = [
@@ -35,6 +35,41 @@ const GREY: readonly (readonly [string, number])[] = [
   ];
 
 const river: RiverPoint = { water: 0, still: 0, bank: 0 };
+/** The rubble along the ice of tile (x, y): the hills' rock, broken small, where it borders on land. */
+export function iceStones(map: GameMap, x: number, y: number): BankPiece[] {
+  const i = y * map.w + x,
+    channels = channelsOf(map, 1),
+    wx = x + map.originX,
+    wy = y + map.originY,
+    out: BankPiece[] = [];
+  for (let d = 0; d < 4; d++) {
+    const nx = x + dirX(d),
+      ny = y + dirY(d);
+    if (channels.legs[i] & (1 << d) || nx < 0 || ny < 0 || nx >= map.w || ny >= map.h) continue;
+    for (let n = 0; n < 4; n++) {
+      const roll = (k: number) => hash2(wx * 5 + d + k * 11, wy * 5 + n - k * 7, map.seed + 5563);
+      if (roll(0) < 0.36) continue;
+      const t = (n - 1.5) * 0.25 + 0.14 * (roll(1) - 0.5),
+        put = (o: number) =>
+          [x + dirX(d) * o - dirY(d) * t, y + dirY(d) * o + dirX(d) * t] as const;
+      // right against the ice, whose edge wanders
+      let o = 0.46;
+      while (o > 0.2 && iceAt(channels, map, i, ...put(o)) < 0.3) o -= 0.03;
+      const [px, py] = put(Math.min(0.47, o + 0.06)),
+        [id, size] = RIM[Math.floor(roll(2) * RIM.length)];
+      out.push({ id, x: px, y: py, foam: false, scale: size * (0.7 + 0.6 * roll(3)) });
+    }
+  }
+  return out;
+}
+const RIM: readonly (readonly [string, number])[] = [
+  ['land_stone/crag', 0.34],
+  ['land_stone/slab', 0.32],
+  ['land_stone/stones', 0.4],
+  ['land_stone/crag', 0.24],
+  ['land_stone/blocks', 0.36],
+];
+
 /** The stones on tile (x, y); null where no hill stream and no fall is on it. */
 export function streamStones(map: GameMap, x: number, y: number): BankPiece[] | null {
   const i = y * map.w + x;
@@ -111,10 +146,23 @@ const BEHIND = [
   [-2, -1],
   [-1, -2],
 ] as const;
-/** Whether a tree on tile (x, y) would hide a stream that comes down a hill behind it. */
-export function hidesStream(map: GameMap, x: number, y: number) {
+/** How high the young trees before a stream are, world px: a small one and a tall one. */
+export const YOUNG = [20, 28] as const;
+/**
+ * The most a tree with its foot at (`ox`, `oy`) of tile (x, y) may rise, world px: a tree that would
+ * hide a stream coming down a hill behind it is drawn as a young one, so the water shows and so does what
+ * stands on the tile. Infinity anywhere else.
+ */
+export function treeHeight(map: GameMap, x: number, y: number, ox: number, oy: number) {
   const { high } = channelsOf(map, 1).course;
-  return BEHIND.some(
-    ([dx, dy]) => x + dx >= 0 && y + dy >= 0 && high[(y + dy) * map.w + x + dx] > 0.1,
+  if (
+    !BEHIND.some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && high[(y + dy) * map.w + x + dx] > 0.1)
+  )
+    return Infinity;
+  const r = hash2(
+    Math.round((x + map.originX + ox) * 16),
+    Math.round((y + map.originY + oy) * 16),
+    map.seed + 5557,
   );
+  return YOUNG[0] + (YOUNG[1] - YOUNG[0]) * r;
 }

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { generateMap } from '../world/mapgen';
 import type { GameMap } from '../world/tiles';
+import { isTree } from './assetScale';
 import { fallDrop } from '../world/waterfalls';
 import {
   HILL_HALF,
@@ -13,7 +14,7 @@ import {
   type Lay,
   type StreamSite,
 } from './hillStream';
-import { streamStones } from './streamStones';
+import { YOUNG, streamStones, treeHeight } from './streamStones';
 import { channelsOf, isRiver, riverAt, type Channels, type RiverPoint } from './waterPaint';
 
 const DX = [0, 1, 0, -1],
@@ -159,5 +160,19 @@ describe('the falls of a world', () => {
       }
     }
     expect(n).toBeGreaterThan(20);
+  });
+
+  it('shows the trees before them as young ones: every tree of the map still stands there', () => {
+    let young = 0;
+    for (const [i, list] of map.props)
+      for (const p of list) {
+        if (!isTree(p.kind)) continue;
+        const high = treeHeight(map, i % map.w, Math.floor(i / map.w), p.ox, p.oy);
+        // never nothing: high enough to be seen on its tile
+        expect(high).toBeGreaterThanOrEqual(YOUNG[0]);
+        if (high < Infinity) young++;
+      }
+    expect(YOUNG[0]).toBeGreaterThan(16);
+    expect(young).toBeGreaterThan(3);
   });
 });

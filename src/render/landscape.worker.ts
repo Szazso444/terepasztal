@@ -132,7 +132,7 @@ const streamSite = {
       y = (this.y + map.originY) * 1.7;
     surfaceColor(sheet, Material.Moraine, x, y, out);
     const l = lumaOf(out);
-    for (let c = 0; c < 3; c++) out[c] += (l * STREAM_STONE[c] - out[c]) * 0.6;
+    for (let c = 0; c < 3; c++) out[c] += (l * STREAM_STONE[c] * 1.12 - out[c]) * 0.9;
   },
   fall(u: number, v: number, out: number[]) {
     wildTexel(sheet, Material.FallLit, u, v, out);
@@ -1313,7 +1313,7 @@ const SNOW_SHADE = [0.2, 0.14, 0.05],
  */
 const ICE_TONE = [0.76, 0.82, 0.78];
 /** The moraine's rubble: grey, under the same light. */
-const STREAM_STONE = [1.06, 1, 0.92];
+const STREAM_STONE = [1.1, 1, 0.83];
 const RUBBLE_TONE = [0.72, 0.76, 0.74];
 /** What the grass between patches of snow keeps of its light in red, green and blue: straw. */
 const WINTER_GRASS = [1.1, 1.0, 0.72];

@@ -475,7 +475,7 @@ export function iceSideAt(
     lump = n2(wx * 6.1 + 3, wy * 6.1 + 5);
   if (d > -0.02) {
     const lies =
-      smooth((d + 0.02) / 0.03) * (1 - smooth((d - 0.03 - 0.24 * lump * (1 - steep)) / 0.05));
+      smooth((d + 0.02) / 0.03) * (1 - smooth((d - 0.03 - 0.15 * lump * (1 - steep)) / 0.05));
     if (lies > 0) {
       gravel(stones);
       // dark where it lies against the ice
@@ -602,7 +602,13 @@ export function frontAt(
 ) {
   const e = (x - f.mx) * f.dx + (y - f.my) * f.dy;
   const al = (x - f.mx) * f.dy - (y - f.my) * f.dx;
-  if (e < -0.3 || e > 0.3 || Math.abs(al) > 0.6) return;
+  if (e < -0.3 || Math.abs(al) > 0.6) return;
+  if (!f.near && !f.end && e > 0) {
+    // a plate that lies behind a higher one is as white as its edge where it comes out from under it
+    const white = 1 - smooth((e - 0.38 - 0.2 * (n2(al * 6 + 1, 8.3) - 0.5)) / 0.4);
+    over(o, 210, 225, 237, 0.8 * white * ice);
+  }
+  if (e > 0.3) return;
   const face = f.zHi - f.zLo;
   const hF = z - f.zLo;
   const depth = f.zHi - z;
@@ -610,13 +616,19 @@ export function frontAt(
     const half = 0.42 + 0.07 * (1 - hF / face) + 0.16 * (n2(depth * 0.3 + al * 3, 17.3) - 0.5);
     // the glacier's end is a snout, rounded off at its sides
     const top = f.end ? face * (snout(al) + 0.02) : face;
-    const iw = f.end ? smooth((half - Math.abs(al)) / 0.04) * smooth((top - hF) / 0.9 + 0.5) : ice;
-    if (f.end && iw < 1) {
+    // its snowy edge fades back into the ice behind it, with no line between the two
+    const back = smooth((e + 0.29 + 0.16 * (n2(al * 6 + 3, 5.7) - 0.5) - 0.03) / 0.2);
+    const own = f.end
+      ? smooth((half - Math.abs(al)) / 0.04) * smooth((top - hF) / 0.9 + 0.5)
+      : // the plate below runs up to the curtain's foot in drifts, not along a line
+        ice * smooth((hF - 2.6 * n2(al * 8 + 5, f.mx + f.my) + 0.2) / 1.6);
+    const iw = back * own;
+    if (f.end && own < 1) {
       // the rubble the ice has pushed up at its shoulders
       const a = smooth((0.56 - Math.abs(al)) / 0.1) * smooth(hF / 1.5);
       if (a > 0) {
         gravel(stones);
-        over(o, stones[0] * 0.9, stones[1] * 0.9, stones[2] * 0.9, a * (1 - iw));
+        over(o, stones[0] * 0.9, stones[1] * 0.9, stones[2] * 0.9, a * back * (1 - own));
       }
     }
     if (iw > 0) {

@@ -10,7 +10,7 @@ import { Biome, isArid, Terrain, type GameMap } from '../world/tiles';
 import { onWall } from './scatter';
 import { onSea } from './seaRocks';
 import { paintedWater, surfaceNoise } from './terrainMaterials';
-import { streamStones } from './streamStones';
+import { iceStones, streamStones } from './streamStones';
 import { channelsOf, isRiver } from './waterPaint';
 
 export interface BankContext {
@@ -176,6 +176,7 @@ export function bridgeFeet(x: number, y: number, ctx: Pick<BankContext, 'deck' |
 
 /** The pieces standing on tile (x, y). */
 export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): BankPiece[] {
+  if (terrainOf(map, x, y) === Terrain.Ice) return iceStones(map, x, y);
   if (!inside(map, x, y) || !byWater(map, x, y)) return [];
   const i = y * map.w + x,
     terrain = map.terrain[i] as Terrain;
