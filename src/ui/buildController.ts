@@ -1799,8 +1799,11 @@ export class BuildController {
     /** the tiles of a standing bridge about to be raised */
     raise: readonly { x: number; y: number }[] = [],
   ) {
-    const guideway = (t: { x: number; y: number }) =>
-        this.builder.track.get(t.x, t.y)?.cls === 'maglev',
+    // what building under would lift: a guideway or a tube
+    const guideway = (t: { x: number; y: number }) => {
+        const cls = this.builder.track.get(t.x, t.y)?.cls;
+        return cls === 'maglev' || cls === 'hyperloop';
+      },
       under = roads.filter(guideway),
       decks = platforms.filter(guideway),
       lifted = raise.some(guideway) ? raise : [];

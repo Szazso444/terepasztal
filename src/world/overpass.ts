@@ -86,6 +86,19 @@ export interface Passage {
   link: 0 | 1;
   lower: Lower;
 }
+/**
+ * What a guideway or a tube passes over: a line, a road, or a `deck`, a bare platform raised under
+ * it since it was built, whose height it takes on ramps of its own.
+ */
+type Below = Lower | 'deck';
+/**
+ * The passage over a platform of a straight guideway or tube built under since (`eased`), where the
+ * platform has a height stored and no road on it; null elsewhere.
+ */
+function onDeck(p: TrackPiece, deck: number | undefined): Omit<Passage, 'lower'> | null {
+  if (!p.eased || deck === undefined || p.kind !== 'straight' || !isUpper(p.cls)) return null;
+  return p.links.length === 1 ? { line: p.cls, link: 0 } : null;
+}
 /** The passage a piece asks for, `road` saying whether a road crosses its tile; null for none. */
 export function passingOver(p: TrackPiece | undefined, road = false): Passage | null {
   if (!p || p.unit) return null;
@@ -102,7 +115,8 @@ export function passingOver(p: TrackPiece | undefined, road = false): Passage | 
   return null;
 }
 
-interface Candidate extends Omit<Passage, 'link'> {
+interface Candidate extends Omit<Passage, 'link' | 'lower'> {
+  lower: Below;
   k: number;
   x: number;
   y: number;
@@ -129,7 +143,9 @@ export function planOverpasses(
     if (p.bore && p.bore !== 'ramp') continue;
     const x = k % map.w,
       y = Math.floor(k / map.w),
-      pass = passingOver(p, p.kind === 'straight' && isUpper(p.cls) && road(x, y));
+      over = passingOver(p, p.kind === 'straight' && isUpper(p.cls) && road(x, y)),
+      decked = over ? null : onDeck(p, ground.deck?.(x, y)),
+      pass = over ?? (decked && { ...decked, lower: 'deck' as const });
     if (pass && !flat(x, y))
       candidates.push({
         k,
@@ -178,6 +194,15 @@ export function planOverpasses(
   for (let round = 0; round <= MAX_RISE * 2; round++) {
     let changed = false;
     candidates = candidates.filter((c) => {
+      if (c.lower === 'deck') {
+        // the line stands on the deck, as much over its own bed as the deck was raised
+        const rise = Math.min(MAX_RISE, ground.deck!(c.x, c.y)! - base(c.k, alongX(c.dir)));
+        if (rise > c.rise) {
+          c.rise = rise;
+          changed = true;
+        }
+        return rise > 0;
+      }
       const x = alongX(c.dir),
         // a road lies on the ground, or on the deck of its bridge with the line over it
         below =

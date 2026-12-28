@@ -220,6 +220,11 @@ export interface PlacementCheck {
   site?: boolean;
   /** refused for want of goods: what the store looked at lacks of them (the reason names it in words) */
   missing?: Cost;
+  /**
+   * goods given back when it is built, past what `cost` took off: the standing track it goes over
+   * gives more of them than it takes (`Builder.netted`)
+   */
+  back?: Cost;
 }
 
 /** Where the houses keep their works, which the builder cannot reach: set by `HouseRegistry`. */
@@ -1427,7 +1432,46 @@ export class Builder {
    */
   checkTrack(x: number, y: number, item: TrackItem, rot = 0): PlacementCheck {
     const c = this.trackRules(x, y, item, rot, true);
-    return c.ok ? this.affordable(c.cost, x, y) : c;
+    if (!c.ok) return c;
+    // a one-tile piece goes over the one there, as `placeTrack` lays it
+    const old = isUnitKind(item.kind, item.cls) ? undefined : this.track.get(x, y),
+      n =
+        old && !this.standing(x, y, item, rot)
+          ? this.netted(c.cost, this.givenBack(old, this.trackRefundRate(old), x, y))
+          : { cost: c.cost };
+    return { ...this.affordable(n.cost, x, y), ...(n.back && { back: n.back }) };
+  }
+  /**
+   * What the track `p` on (x, y) gives back at `rate`, good by good, as taking it in would
+   * (`intakeAt`): nothing where no store takes it.
+   */
+  private givenBack(p: TrackPiece, rate: number, x: number, y: number): Cost {
+    const out: Cost = {};
+    if (this.free || !this.intakeAt(x, y)) return out;
+    for (const [k, v] of Object.entries(pieceCost(p.kind, p.cls, p.cls2))) {
+      const n = Math.floor(v * rate);
+      if (n > 0) out[k] = n;
+    }
+    return out;
+  }
+  /**
+   * The one place a price meets what is given back for it: `cost` less `back`, which is what the
+   * stores are asked for and what every preview shows, and what is left of `back` over that.
+   */
+  netted(cost: Cost, back: Cost): { cost: Cost; back?: Cost } {
+    const net: Cost = { ...cost },
+      over: Cost = {};
+    for (const [k, v] of Object.entries(back)) {
+      const d = (net[k] ?? 0) - v;
+      if (d > 0) net[k] = d;
+      else delete net[k];
+      if (d < 0) over[k] = -d;
+    }
+    return { cost: net, ...(Object.keys(over).length && { back: over }) };
+  }
+  /** Take in what a build gives back past its price. */
+  private giveBack(back: Cost | undefined, x: number, y: number) {
+    if (back) this.intakeAt(x, y)?.refund(back, 1, true);
   }
   /**
    * Why a piece of line `cls` (and `cls2`, for a crossing) may not stand on `tiles`: one of them
@@ -1956,7 +2000,7 @@ export class Builder {
     )
       return false;
     if (!this.pay(c, x, y)) return false;
-    if (existing) this.refundTrack(existing, x, y);
+    this.giveBack(c.back, x, y);
     this.sweeping(() => this.layTrack(x, y, item, rot));
     sfx('build.place');
     return true;
@@ -2228,7 +2272,7 @@ export class Builder {
   removeTrack(x: number, y: number): boolean {
     return this.sweeping(() => this.removeTrackNow(x, y));
   }
-  private removeTrackNow(x: number, y: number): boolean {
+  private removeTrackNow(x: number, y: number, refunded = true): boolean {
     const p = this.track.get(x, y);
     if (!p) return false;
     // a ramp or the line below goes with its whole stretch
@@ -2238,7 +2282,7 @@ export class Builder {
     const anchor = this.track.anchorOf(x, y);
     this.log?.track(anchor.x, anchor.y, null);
     this.track.removeAt(x, y);
-    this.refundTrack(p, x, y);
+    if (refunded) this.refundTrack(p, x, y);
     this.trackChanged(tiles);
     sfx('build.remove');
     return true;
@@ -2308,7 +2352,8 @@ export class Builder {
   checkLine(pieces: readonly LinePiece[]): LineCheck {
     const probe = this.probe();
     const steps: LineStep[] = [];
-    const cost: Cost = {};
+    const cost: Cost = {},
+      back: Cost = {};
     let at: number | undefined;
     for (const p of pieces) {
       const step = probe.judge(p);
@@ -2316,12 +2361,14 @@ export class Builder {
       if (!step.ok) at ??= steps.length - 1;
       if (!step.ok || step.skip) continue;
       for (const [k, v] of Object.entries(step.cost)) cost[k] = (cost[k] ?? 0) + v;
+      for (const [k, v] of Object.entries(step.back ?? {})) back[k] = (back[k] ?? 0) + v;
       probe.lay(p);
     }
-    if (at !== undefined) return { ok: false, cost, reason: steps[at].reason, at, steps };
+    const n = this.netted(cost, back);
+    if (at !== undefined) return { ok: false, ...n, reason: steps[at].reason, at, steps };
     // a line pays from its first tile
     const first = pieces[0] ?? { x: 0, y: 0 };
-    return { ...this.affordable(cost, first.x, first.y), steps };
+    return { ...this.affordable(n.cost, first.x, first.y), ...(n.back && { back: n.back }), steps };
   }
   /**
    * What tile (x, y) is to a route of `cls` running along `axis` (0 north to south, 1 east to
@@ -2470,15 +2517,18 @@ export class Builder {
     this.sweeping(() =>
       pieces.forEach((p, i) => {
         if (c.steps[i].skip) return;
+        // what stood there is in the line's price already (`judge`)
         if (p.kind === 'track' && p.replaces)
-          for (const t of this.under(p)) if (this.track.has(t.x, t.y)) this.removeTrack(t.x, t.y);
-        const old = p.kind === 'track' && p.over ? this.track.get(p.x, p.y) : undefined;
-        if (old) this.refund(pieceCost(old.kind, old.cls, old.cls2), p.x, p.y);
+          for (const t of this.under(p))
+            if (this.track.has(t.x, t.y)) this.sweeping(() => this.removeTrackNow(t.x, t.y, false));
         this.lay(p);
         laid = true;
       }),
     );
-    if (laid) sfx('build.place');
+    if (laid) {
+      this.giveBack(c.back, first.x, first.y);
+      sfx('build.place');
+    }
     return true;
   }
   /**
@@ -2509,8 +2559,22 @@ export class Builder {
     if (p.kind === 'track') {
       if (this.standing(p.x, p.y, p.item, p.rot)) return { ok: true, cost: {}, skip: true };
       // on a probe only: what the piece replaces is off before it is judged
-      if (p.replaces) for (const t of this.under(p)) this.track.removeAt(t.x, t.y);
-      return this.trackRules(p.x, p.y, p.item, p.rot, !!p.over);
+      let back: Cost = {};
+      if (p.replaces) {
+        const seen = new Set<object>();
+        for (const t of this.under(p)) {
+          const old = this.track.get(t.x, t.y);
+          if (!old || seen.has(old.wear)) continue;
+          seen.add(old.wear);
+          back = addCost(back, this.givenBack(old, this.trackRefundRate(old), t.x, t.y), 1);
+        }
+        for (const t of this.under(p)) this.track.removeAt(t.x, t.y);
+      }
+      const old = p.over ? this.track.get(p.x, p.y) : undefined,
+        c = this.trackRules(p.x, p.y, p.item, p.rot, !!p.over);
+      if (!c.ok) return c;
+      if (old) back = addCost(back, this.givenBack(old, rules.refundRate, p.x, p.y), 1);
+      return { ...c, ...this.netted(c.cost, back) };
     }
     if (!buildingDef(p.defId).bridge) throw new Error(`not a bridge platform: ${p.defId}`);
     if (inBounds(this.map, p.x, p.y) && this.buildingAt(p.x, p.y)?.id === p.defId)
@@ -3925,23 +3989,6 @@ export class Builder {
     after.liftSpan(x, y);
     return after;
   }
-  /**
-   * What laying these pieces gives back for the one-tile track they go over: the straight under a
-   * crossing piece. A line's price less this is what it takes from the stores.
-   */
-  overRefund(pieces: readonly LinePiece[]): Cost {
-    const back: Cost = {};
-    if (this.free) return back;
-    for (const p of pieces) {
-      const old = p.kind === 'track' && p.over ? this.track.get(p.x, p.y) : undefined;
-      if (!old) continue;
-      for (const [k, v] of Object.entries(pieceCost(old.kind, old.cls, old.cls2))) {
-        const n = Math.floor(v * rules.refundRate);
-        if (n > 0) back[k] = (back[k] ?? 0) + n;
-      }
-    }
-    return back;
-  }
   /** One tile of road goes down, with all that follows from it for what passes over. */
   private layRoad(x: number, y: number) {
     this.log?.road(x, y, true);
@@ -3971,7 +4018,8 @@ export class Builder {
    */
   private builtUnder(x: number, y: number) {
     const p = this.track.get(x, y);
-    if (!p || p.eased || p.bore || p.unit || (p.cls !== 'maglev' && p.cls2 !== 'maglev')) return;
+    const lifts = (c: TrackClass | undefined) => c === 'maglev' || c === 'hyperloop';
+    if (!p || p.eased || p.bore || p.unit || !(lifts(p.cls) || lifts(p.cls2))) return;
     const { health, salvage } = p.wear,
       was = {
         kind: p.kind,
