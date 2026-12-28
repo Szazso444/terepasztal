@@ -214,3 +214,33 @@ describe('a bridge of every line', () => {
     expect(w.builder.bores.map((b) => b.way)).toEqual(['under']);
   });
 });
+
+describe('a house under a bridge', () => {
+  it('grows no storey the bridge has no room for, and one that stands taller lifts the bridge', () => {
+    const w = world(),
+      { houses } = w;
+    const path = along('branch', 9, 4, 10),
+      x = middle(path);
+    expect(w.builder.placeBore(path, 'branch', 'over')).toBe(true);
+    expect(w.builder.placeDecor(x, ROW, 'townhouse', 0)).toBeTruthy();
+    const h = houses.at(x, ROW)!;
+    h.progress = 1e9;
+    let grown = 1;
+    while (houses.upgrade(h)) grown++;
+    expect(grown).toBeLessThan(houses.maxLevel);
+    expect(houses.canUpgrade(h).reason).toBe(STR.build.underBridge);
+    expect(structureTop('townhouse', grown)).toBeLessThan(structureTop('townhouse', grown + 1));
+    // the same house over open ground may go on, and the next bridge over it stands higher
+    w.builder.removeBore(x, ROW + ABOVE);
+    while (houses.upgrade(h)) grown++;
+    expect(grown).toBe(houses.maxLevel);
+    const r = rampLength('branch', 8);
+    const c = w.builder.checkBore(
+      straightBore(x - r - 4, ROW, Dir.E, r * 2 + 9, 'branch').path,
+      'branch',
+      'over',
+    );
+    expect(c.reason).toBeUndefined();
+    expect(c.rise).toBeGreaterThan(4);
+  });
+});

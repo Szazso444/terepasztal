@@ -90,40 +90,49 @@ export function minRise(cls: TrackClass): number {
 }
 
 /**
- * How high each kind of thing that stands on a tile reaches, in pixels over its anchor: the tallest
- * of its frames at any level (`src/art/atlasFrames.golden.json`).
+ * How high each kind of thing that stands on a tile reaches, in pixels over the middle of its
+ * footprint: the highest painted pixel of the pictures the game shows of it (`structureFrame`), at
+ * any level and turn, a windmill's sails too.
  */
 const STRUCTURE_PX: Record<string, number> = {
   signal: 44,
-  water_tower: 53,
-  fuel_stop: 39,
-  fuel_pump: 39,
-  townhouse: 35,
+  water_tower: 86,
+  fuel_stop: 69,
+  fuel_pump: 55,
   windmill: 78,
-  kiln: 39,
-  grinder: 57,
-  refinery: 58,
-  power_plant: 62,
-  substation: 39,
-  hydro_plant: 39,
+  kiln: 41,
+  grinder: 42,
+  refinery: 79,
+  power_plant: 83,
+  substation: 38,
+  hydro_plant: 43,
   laboratory: 91,
-  workshop: 91,
-  electronics_works: 100,
-  fuel_works: 35,
-  reactor: 61,
-  plastics_works: 105,
-  luxury_works: 94,
-  colliery: 47,
-  ironworks: 49,
-  oil_derrick: 56,
-  diesel_refinery: 58,
-  wire_mill: 39,
+  workshop: 81,
+  electronics_works: 76,
+  fuel_works: 68,
+  reactor: 90,
+  plastics_works: 100,
+  luxury_works: 61,
+  colliery: 46,
+  ironworks: 34,
+  oil_derrick: 54,
+  diesel_refinery: 89,
+  wire_mill: 83,
 };
+/** The same of a house, by its level: it grows. */
+const HOUSE_PX = [50, 51, 54, 62, 65, 72];
 /** A thing no table names is taken for this high. */
-const STRUCTURE_PX_ELSE = 64;
-/** The top of a thing of kind `id` over its ground, tiles: what stands above its tile's middle. */
-export function structureTop(id: string): number {
-  return ((STRUCTURE_PX[id] ?? STRUCTURE_PX_ELSE) - ELEV_PX * 1.6) / UP_TILE_PX;
+const STRUCTURE_PX_ELSE = 100;
+/**
+ * The top of a thing of kind `id` over its ground, tiles, a house at `level`. The highest pixel of a
+ * picture is the far corner of its roof, half a tile back, not what stands over the middle.
+ */
+export function structureTop(id: string, level = 1): number {
+  const px =
+    id === 'townhouse'
+      ? HOUSE_PX[Math.min(HOUSE_PX.length, Math.max(1, level)) - 1]
+      : (STRUCTURE_PX[id] ?? STRUCTURE_PX_ELSE);
+  return (px - ELEV_PX * 1.6) / UP_TILE_PX;
 }
 
 /** The most levels a line rises over its own ground to pass over another. */

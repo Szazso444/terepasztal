@@ -224,6 +224,8 @@ export interface PlacementCheck {
 
 /** Where the houses keep their works, which the builder cannot reach: set by `HouseRegistry`. */
 export interface HouseWorks {
+  /** the level of the house at the tile, which is how high it stands */
+  level(x: number, y: number): number;
   /** the town council put the house up (it does not raise the player's repeat price) */
   byCouncil(x: number, y: number): boolean;
   /** the work on the house at the tile, if any */
@@ -4219,7 +4221,7 @@ export class Builder {
       // no mast stands under a line that passes overhead: one with no wire on it goes, as a tree
       if (def.power || def.highVoltage) {
         if (def.highVoltage || this.wiredPoles().has(this.key(x, y))) return STR.build.poleUnder;
-      } else tops.push([structureTop(decor.id), ground]);
+      } else tops.push([structureTop(decor.id, this.houseWorks?.level(x, y)), ground]);
     }
     const works = this.buildingAt(x, y);
     if (works && !buildingDef(works.id).bridge) tops.push([structureTop(works.id), ground]);
