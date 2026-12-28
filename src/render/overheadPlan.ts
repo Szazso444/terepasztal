@@ -1032,6 +1032,8 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
     const hold = source.stretch?.(p.x, p.y, edge.level);
     if ((hold?.sunk ?? 0) > SUNK) return null;
     if (hold?.deck !== undefined) {
+      // it would stand up through a bridge over this one
+      if (source.under?.(Math.round(p.x), Math.round(p.y), edge.level)) return null;
       // on a bridge its masts stand within the parapets, on the side away from the camera
       const side = ty - tx > 0 ? 1 : -1,
         out = hold.deck - DECK_IN;

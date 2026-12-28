@@ -2,7 +2,8 @@ import { Container, Graphics, Mesh, Sprite, Texture } from 'pixi.js';
 import { tileToWorld, type Vec2 } from '../engine/iso';
 import type { Bore } from '../world/below';
 import type { TrackClass } from '../world/track';
-import { setOwnTint } from './atmosphere';
+import { ownTint, setOwnTint } from './atmosphere';
+import { multiplyTint } from './ghostTint';
 import { UP_TILE_PX } from '../sim/body';
 import { paintTrough, pastWindow, rampBed, rampWindow, troughLength } from './belowArt';
 import { drawBore, LOOKS, REVEALED, type BoreLayers, type BoreLook } from './belowLook';
@@ -126,7 +127,7 @@ export class BoreView {
   private snow = false;
   /** the masks stand among the objects, for their transforms, and are never drawn themselves */
   private readonly masks = new Container();
-  private readonly twins = new Map<Picture, { twin: Picture; seen: number }>();
+  private readonly twins = new Map<Picture, { twin: Picture; seen: number; tint: number }>();
   private frame = 0;
   /** the stretch the car being drawn is in, and whether it is below the ground there */
   private car: Standing | undefined;
@@ -485,10 +486,11 @@ export class BoreView {
         ? new Mesh({ geometry: s.geometry, texture: s.texture })
         : new Sprite(s.texture);
       cars.addChild(twin);
-      this.twins.set(s, (kept = { twin, seen: 0 }));
+      this.twins.set(s, (kept = { twin, seen: 0, tint: 0xffffff }));
     }
     const { twin } = kept;
     kept.seen = this.frame;
+    kept.tint = look.car.tint;
     twin.texture = s.texture;
     if (s.geometry) twin.geometry = s.geometry;
     else (twin as Sprite).anchor.copyFrom((s as Sprite).anchor);
@@ -496,19 +498,21 @@ export class BoreView {
     twin.scale.copyFrom(s.scale);
     twin.skew.copyFrom(s.skew);
     twin.rotation = s.rotation;
-    if (twin.zIndex !== s.zIndex) twin.zIndex = s.zIndex;
     twin.alpha = look.car.alpha;
-    setOwnTint(twin, look.car.tint);
     if (twin.mask !== mask) twin.mask = mask;
   }
   /** The frame's cars are in: the twins of those that came out, or went, go. */
   end() {
     this.car = undefined;
-    for (const [s, { twin, seen }] of this.twins)
+    for (const [s, { twin, seen, tint }] of this.twins)
       if (seen !== this.frame || s.destroyed) {
         twin.mask = null;
         twin.destroy();
         this.twins.delete(s);
+      } else {
+        // a part is sorted among the others and tinted only once it is posed
+        if (twin.zIndex !== s.zIndex) twin.zIndex = s.zIndex;
+        setOwnTint(twin, multiplyTint(tint, ownTint(s)));
       }
   }
 

@@ -3844,6 +3844,8 @@ export class WorldRenderer {
       if (s && was !== bed?.raised) this.showWear(x, y);
       else if (s) this.placeTrackSprite(s, x, y);
     }
+    // a guideway that rose or came down may do so under a bridge
+    if (changed.length) this.builtChanged();
     return changed.length;
   }
   /** World pixels one level rises. */
