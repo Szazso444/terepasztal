@@ -595,8 +595,8 @@ function ribOf(x: number, y: number) {
   const out = b.broad ? Math.min(1, b.edge / 0.62) : nose(b.edge / 0.15),
     stand = b.broad ? 0.2 : 0.07 * hash2(b.id, 6, 4431) - 0.02,
     // a deep cleft bites a notch, a shallow one only a crease
-    notch = 1 - nose(b.edge / 0.13);
-  return out * stand - notch * (0.02 + 0.25 * b.pair ** 1.5) || 1e-6;
+    notch = 1 - nose(b.edge / (b.pair > 0.4 ? 0.2 : 0.12));
+  return out * stand - notch * (b.pair > 0.4 ? 0.2 + 0.28 * b.pair : 0.03) || 1e-6;
 }
 const RIB_FINE = 32,
   RIB_SIDE = TILES * RIB_FINE;
@@ -623,7 +623,7 @@ function ribAt(x: number, y: number) {
 }
 /** The middle of a lobed line against the line between two tiles, and the most it leaves that, tiles. */
 export const LOBE_MIDDLE = -0.08,
-  LOBE_HALF = 0.27;
+  LOBE_HALF = 0.23;
 const LOBE_FINE = 16,
   LOBE_SIDE = TILES * LOBE_FINE;
 let lobes: Float32Array | null = null,

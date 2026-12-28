@@ -6,7 +6,7 @@ import { emptyMap, generateMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
 import { buttressAt } from '../mesaCliff';
 import { buildRelief, reliefHeight } from '../terrainRelief';
-import { BUTTRESSES, LEAST, MesaWalls, type PieceSheet } from './mesaWalls';
+import { BUTTRESSES, LEAST, MesaWalls, SPREAD, type PieceSheet } from './mesaWalls';
 
 const picture = PNG.sync.read(readFileSync('public/assets/land_mesawall.png')),
   sheet: PieceSheet = {
@@ -32,6 +32,8 @@ function land(climate: Biome = Biome.Mesa, rise = 3, originX = 0): GameMap {
   map.generatedLevel = levels;
   return map;
 }
+/** Columns looked at beyond either side of a picture. */
+const PAD = 20;
 const AREA = { x: 8, y: 8, w: 8, h: 8 };
 /** Lays the walls of a chunk and gives what covers each world px, by its place in the world. */
 function lay(
@@ -112,11 +114,9 @@ describe('the painted cliffs of the red country', () => {
   it('close under an edge that runs on unbroken, with no hole in the wall below it', () => {
     const map = land(),
       { walls, left, top, width } = lay(map),
-      ground = (p: number, z: number) => {
-        const color = [0, 0, 0];
-        walls.over(p, 0, z, color, 1);
-        return color[0];
-      };
+      rims = walls.rims(map, buildRelief(map, new Set()), AREA, () => true),
+      // the wall alone: a crack drawn in the top is none
+      { px } = walls as unknown as { px: Uint8Array };
     let columns = 0;
     // the front below the corner of tile (15, 15), across several pillars either way
     for (let X = -90; X <= 90; X++) {
@@ -124,12 +124,21 @@ describe('the painted cliffs of the red country', () => {
       const border = 31 * 16 - Math.abs(X) / 2 - 30 - top;
       // up the wall from well below its rim to where it ends: a hole would end it early
       let end = Math.round(border + 8);
-      while (end > border - 40 && ground(end * width + X - left, 12) > 0) end--;
+      while (end > border - 40 && px[(end * width + X - left) * 4 + 3] > 0) end--;
       expect(end, `column ${X}`).toBeLessThan(border + 8);
-      // there the drawn edge is, thick or thin: nothing else covers the ground of the top
-      let rows = 0;
-      for (let j = end - 1; j < end + 5; j++) if (ground(j * width + X - left, 30) > 0) rows++;
-      expect(rows, `column ${X}`).toBeGreaterThanOrEqual(1);
+      // and there the rim runs: nothing is left open between the top and its wall
+      let least = Infinity;
+      for (const { points } of rims)
+        for (let n = 0; n + 1 < points.length; n++) {
+          const [a, b] = [points[n], points[n + 1]],
+            [from, to] = [(a.x - a.y) * 32, (b.x - b.y) * 32];
+          if (from > X + 1 || to < X) continue;
+          const [low, high] = [a, b]
+            .map((p) => (p.x + p.y) * 16 - p.top - top)
+            .sort((p, q) => p - q);
+          least = Math.min(least, Math.max(low - end, end - high, 0));
+        }
+      expect(least, `column ${X}`).toBeLessThan(4);
       columns++;
     }
     expect(columns).toBe(181);
@@ -215,15 +224,16 @@ describe('the painted cliffs of the red country', () => {
           for (const { points } of walls.rims(map, relief, area, () => true)) {
             parts++;
             const line =
-              high.get(Math.round(points[0].hi)) ?? new Float32Array(width).fill(Infinity);
+              high.get(Math.round(points[0].hi)) ??
+              new Float32Array(width + 2 * PAD).fill(Infinity);
             high.set(Math.round(points[0].hi), line);
             for (let n = 0; n + 1 < points.length; n++)
               for (let t = 0; t <= 1; t += 0.1) {
                 const px = points[n].x + (points[n + 1].x - points[n].x) * t,
                   py = points[n].y + (points[n + 1].y - points[n].y) * t,
-                  c = Math.floor((px - py) * 32 - left);
+                  c = Math.floor((px - py) * 32 - left) + PAD;
                 for (const q of [c - 1, c, c + 1])
-                  if (q >= 0 && q < width)
+                  if (q >= 0 && q < line.length)
                     line[q] = Math.min(line[q], (px + py) * 16 - points[n].top);
               }
           }
@@ -232,11 +242,14 @@ describe('the painted cliffs of the red country', () => {
             seen++;
             const c = o % width,
               Y = top + Math.floor(o / width) + 0.5,
-              line = high.get(Math.round(rim[o]))?.[c] ?? NaN;
-            // none beyond the rim's outermost point, none above its line but the hair that lies under
-            // the top's own edge
-            if (!(Y > line - 2.2))
-              expect.fail(`${seed}: wall over the rim at ${x},${y} column ${c}`);
+              rims = high.get(Math.round(rim[o])),
+              near = (n: number) => rims?.[n + PAD] ?? Infinity;
+            // under a rim, or past the end of one where its foot spreads: that not in its upper third
+            const third = (rim[o] - foot[o]) / 3;
+            let held = false;
+            for (let q = -SPREAD - 1; q <= SPREAD + 1 && !held; q++)
+              held = Y > near(c + q) + (Math.abs(q) > 1 ? third : 0) - 2.2;
+            if (!held) expect.fail(`${seed}: wall over the rim at ${x},${y} column ${c}`);
           }
         }
     }
