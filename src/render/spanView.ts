@@ -12,11 +12,13 @@ import { snowTint } from './guidewayExtras';
 import { nearAlpha, tubePart, type TubePart, type TubeSite } from './hyperTube';
 import { BEAM_UNDER } from './raisedBeam';
 import type { Ground } from './slope';
+import { bothBelow } from './rideDepth';
 import {
   depthsOf,
   outerOf,
   placeAt,
   planSpan,
+  spanBelow,
   type SpanGround,
   type SpanPiece,
   type SpanPlan,
@@ -145,28 +147,32 @@ export class SpanView {
   sync(bores: readonly Bore[]) {
     const old = this.standing,
       stone = !!this.host.stone();
-    this.standing = bores
-      .filter((b) => b.way === 'over')
-      .map((bore) => {
-        const plan = planSpan(bore, this.host),
-          made = JSON.stringify([
-            stone,
-            bore.cls,
-            bore.path,
-            plan.path.rise,
-            plan.path.mouths[0].level,
-            plan.tier,
-            plan.joints.map((j) => [j.held, j.foot, j.wet]),
-            plan.pieces.map((p) => [p.body, p.under]),
-            this.host.levelPx(),
-            stretchFrames(bore).map((f) => this.host.track(f.frame, f.x, f.y, f.level)?.frame),
-          ]),
-          same = old.findIndex((s) => s.made === made);
-        if (same < 0) return this.put(bore, made, plan);
-        const [s] = old.splice(same, 1);
-        s.bore = bore;
-        return s;
-      });
+    const over = bores.filter((b) => b.way === 'over'),
+      plans = new Map<Bore, SpanPlan>();
+    // the lower ones first: how deep they are drawn is what the others go over
+    for (const tier of [1, 2])
+      for (const b of over)
+        if ((b.tier ?? 1) === tier) plans.set(b, planSpan(b, this.site([...plans.values()])));
+    this.standing = over.map((bore) => {
+      const plan = plans.get(bore)!,
+        made = JSON.stringify([
+          stone,
+          bore.cls,
+          bore.path,
+          plan.path.rise,
+          plan.path.mouths[0].level,
+          plan.tier,
+          plan.joints.map((j) => [j.held, j.foot, j.wet]),
+          plan.pieces.map((p) => [p.body, p.under, p.below]),
+          this.host.levelPx(),
+          stretchFrames(bore).map((f) => this.host.track(f.frame, f.x, f.y, f.level)?.frame),
+        ]),
+        same = old.findIndex((s) => s.made === made);
+      if (same < 0) return this.put(bore, made, plan);
+      const [s] = old.splice(same, 1);
+      s.bore = bore;
+      return s;
+    });
     for (const s of old) this.takeDown(s);
     this.high.clear();
     this.low.clear();
@@ -184,6 +190,22 @@ export class SpanView {
       }
     }
     this.tidy();
+  }
+  /** The ground a bridge is planned over, with `plans` standing on it. */
+  private site(plans: readonly SpanPlan[]): SpanGround {
+    const { host } = this;
+    return {
+      levelAt: (x, y) => host.levelAt(x, y),
+      levelPx: () => host.levelPx(),
+      water: (x, y) => host.water(x, y),
+      under: (x, y, tier) => host.under(x, y, tier),
+      lines: (x, y, tier) => host.lines(x, y, tier),
+      below: (x, y, tier) =>
+        plans
+          .filter((p) => p.tier < tier)
+          .map((p) => spanBelow(p, x, y, host.levelPx()))
+          .reduce(bothBelow, host.below?.(x, y, tier)),
+    };
   }
   /** Give back the pictures no piece shows any more. */
   private tidy() {
@@ -260,7 +282,23 @@ export class SpanView {
       rail = cls !== 'maglev' && cls !== 'hyperloop' ? cls : null,
       /** does piece `q` go over open ground, and those beside it: nothing comes between its parts */
       whole = (q: number) =>
-        [q - 1, q, q + 1].every((k) => !pieces[k] || pieces[k].under === 'open');
+        !depths[q]?.raised &&
+        [q - 1, q, q + 1].every((k) => !pieces[k] || pieces[k].under === 'open'),
+      /**
+       * how deep what stands towards the camera from a line below has to be to stand before its
+       * trains: what holds up piece `q`, `beside` it, under a deck; none where nothing runs there
+       */
+      before = (q: number, beside: readonly number[]) => {
+        if (pieces[q].under !== 'open') return -Infinity;
+        const own = depthKey(pieces[q].mid.x, pieces[q].mid.y);
+        return Math.max(
+          -Infinity,
+          ...beside.flatMap((k) => {
+            const p = pieces[k];
+            return p?.below && depthKey(p.mid.x, p.mid.y) < own ? [p.below.z + 0.5] : [];
+          }),
+        );
+      };
     return pieces.map((piece, i): Stood => {
       const own = depthKey(piece.mid.x, piece.mid.y),
         { body: bodyZ, front: frontZ } = depths[i],
@@ -303,7 +341,10 @@ export class SpanView {
             return sprite && { sprite };
           };
         if (footed) {
-          const post = add(part(site.wet ? 'wet' : 'pylon'), own + PIER_LAYER - 80);
+          const post = add(
+            part(site.wet ? 'wet' : 'pylon'),
+            Math.max(own + PIER_LAYER - 80, before(i, [i - 1, i + 1])),
+          );
           if (post) out.posts.push(post);
         }
         out.body = add(part(footed ? 'farCollar' : 'far'), bodyZ);
@@ -381,47 +422,58 @@ export class SpanView {
           half = (rail ? PIER + 0.06 : 0.2) + (j.wet ? 0.12 : 0),
           w = (rail ? wide : 0.2) + (j.wet ? 0.12 : 0),
           e = p.way,
-          m = tileToWorld(p.x - piece.mid.x, p.y - piece.mid.y);
-        return [
-          {
-            s: j.s,
-            outline: [-half, half].flatMap((a) =>
-              [-w, w].flatMap((v) => {
-                const q = tileToWorld(e.x * a - e.y * v, e.y * a + e.x * v);
-                return [j.foot - 1, top + 1].map((z) => ({
-                  x: m.x + q.x,
-                  y: m.y + q.y - (z - base),
-                }));
-              }),
-            ),
-            key: [
-              held,
-              j.wet,
-              round(j.s - piece.from),
-              (j.foot - base).toFixed(1),
-              (top - base).toFixed(1),
-            ].join(),
-            /**
-             * all that stands on it goes over open ground: it may be one picture with its piece. The
-             * slim posts of a beam have only air between them: they stay their own
-             */
-            joined: !!rail && beside.every((q) => whole(q)),
-            // among what stands beside it, and under what it carries
-            z: Math.min(
-              depthKey(p.x, p.y) + PIER_LAYER,
-              ...beside.map((q) => depths[q].body - 0.5),
-            ),
-            paint: (c: CanvasRenderingContext2D) => {
-              if (rail) painter(c).pier(j.s, held, j.foot - base, top - base, j.wet);
-              else
-                tubePainter(c, Math.abs(e.x) > 0.7 ? 1 : 0, m.x, m.y - (j.foot - base)).post(
-                  j.wet,
-                  (top - j.foot) / UP,
-                  [0.085, 0.17],
-                );
-            },
+          m = tileToWorld(p.x - piece.mid.x, p.y - piece.mid.y),
+          deck = Math.min(...beside.map((q) => depths[q].body - 0.5)),
+          own = Math.min(depthKey(p.x, p.y) + PIER_LAYER, deck),
+          over = Math.min(deck, Math.max(own, ...beside.map((q) => before(q, beside)))),
+          line = beside.find((q) => pieces[q].below),
+          // before a line that is itself up it is in two: the upper part before that line's trains,
+          // the foot under what stands on the ground before it
+          split = (line === undefined ? j.foot : pieces[line].below!.bed) - 0.3 * UP,
+          cuts =
+            over > own && split > j.foot + 4 && split < top
+              ? [
+                  { from: j.foot - 1, to: split, z: own },
+                  { from: split, to: top + 1, z: over },
+                ]
+              : [{ from: j.foot - 1, to: top + 1, z: over }];
+        return cuts.map(({ from, to, z }) => ({
+          s: j.s,
+          outline: [-half, half].flatMap((a) =>
+            [-w, w].flatMap((v) => {
+              const q = tileToWorld(e.x * a - e.y * v, e.y * a + e.x * v);
+              return [from, to].map((z) => ({
+                x: m.x + q.x,
+                y: m.y + q.y - (z - base),
+              }));
+            }),
+          ),
+          key: [
+            (from - base).toFixed(1),
+            (to - base).toFixed(1),
+            held,
+            j.wet,
+            round(j.s - piece.from),
+            (j.foot - base).toFixed(1),
+            (top - base).toFixed(1),
+          ].join(),
+          /**
+           * all that stands on it goes over open ground: it may be one picture with its piece. The
+           * slim posts of a beam have only air between them: they stay their own
+           */
+          joined: !!rail && beside.every((q) => whole(q)),
+          // among what stands beside it, before what runs behind it, and under what it carries
+          z,
+          paint: (c: CanvasRenderingContext2D) => {
+            if (rail) painter(c).pier(j.s, held, j.foot - base, top - base, j.wet);
+            else
+              tubePainter(c, Math.abs(e.x) > 0.7 ? 1 : 0, m.x, m.y - (j.foot - base)).post(
+                j.wet,
+                (top - j.foot) / UP,
+                [0.085, 0.17],
+              );
           },
-        ];
+        }));
       });
 
       // ---------------------------------------------------------------- the bed and its parapets
@@ -836,8 +888,10 @@ export class SpanView {
       this.tidy();
       if (bores.length) {
         const root = new Container({ sortableChildren: true });
+        const low: SpanPlan[] = [];
         for (const bore of bores) {
-          const plan = planSpan(bore, this.host);
+          const plan = planSpan(bore, this.site([...this.standing.map((s) => s.plan), ...low]));
+          low.push(plan);
           root.addChild(this.shadow(plan)).zIndex = -1e9;
           this.ghostPieces.push(...this.stand(bore, plan, root));
         }

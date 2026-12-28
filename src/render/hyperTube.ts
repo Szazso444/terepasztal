@@ -1,5 +1,6 @@
 import { Texture, type MeshGeometry, Container, type Mesh } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
+import { bothBelow, CAR_OVER, RIDE_OVER, RIDE_REACH, type Below } from './rideDepth';
 import { cutAgain, cutGeometry, cutMesh, hullOf } from './cutPicture';
 import { UPPER } from '../world/clearance';
 import { setOwnTint, steelNight, steelShare } from './atmosphere';
@@ -343,6 +344,20 @@ export class HyperTubes {
         ({ site }) => heightAt(site.heights ?? LEVEL, site.dir ? x - tx : y - ty) + TOP_PX,
       );
     return tops.length ? Math.max(...tops) : undefined;
+  }
+
+  /** The greatest depth the tubes over tile (x, y), and pods in them, are drawn at, and their bed. */
+  below(x: number, y: number): Below | undefined {
+    return this.on(x, y)
+      .map(({ site }) => {
+        let z = depthKey(x, y) + CAR_OVER;
+        for (let d = -Math.ceil(RIDE_REACH); d <= RIDE_REACH; d++) {
+          const p = this.pieces.get(site.dir ? pieceKey(x + d, y, 1) : pieceKey(x, y + d, 0));
+          if (p) z = Math.max(z, p.nearZ + 0.5, p.farZ + RIDE_OVER);
+        }
+        return { z, bed: Math.min(...(site.heights ?? LEVEL)) };
+      })
+      .reduce<Below | undefined>(bothBelow, undefined);
   }
 
   /** A frame's pods come next (`ride`), until `end`. */

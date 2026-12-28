@@ -1,8 +1,9 @@
 import { depthKey, type Vec2 } from '../engine/iso';
 import { rampOf, onRampOf, type Bore } from '../world/below';
 import { boreColumns, type TrackClass } from '../world/track';
-import { bedLevel, belowPath, type BelowPath } from './belowPath';
+import { bedLevel, belowPath, placeOn, type BelowPath } from './belowPath';
 import { FAR_LAYER, OVER_FAR, OVER_RAISED } from './hyperTube';
+import { bothBelow, CAR_OVER, RIDE_OVER, RIDE_REACH, type Below } from './rideDepth';
 import { PIER, roomForArch, VIADUCT, type RailLine } from './viaductArt';
 
 /*
@@ -21,6 +22,8 @@ export interface SpanGround {
   under(x: number, y: number, tier: number): Under;
   /** the middle lines of rails and roads below a bridge of tier `tier` on the tile, tiles */
   lines(x: number, y: number, tier: number): readonly (readonly Vec2[])[];
+  /** what runs below a bridge of tier `tier` on the tile, its cars with it */
+  below?(x: number, y: number, tier: number): Below | undefined;
 }
 /** Nothing that stands up, a house or a works, a line or a road, a line that is itself up. */
 export type Under = 'open' | 'built' | 'line' | 'raised';
@@ -49,6 +52,8 @@ export interface SpanPiece {
   /** a bank with walls, an arch, or a flat slab */
   body: 'bank' | 'arch' | 'slab';
   under: Under;
+  /** what runs under it: how deep that is drawn at most, and its bed */
+  below?: Below;
   /** the tiles it lies on, `x,y` */
   tiles: string[];
   ramp: boolean;
@@ -170,7 +175,10 @@ export function planSpan(bore: Bore, g: SpanGround): SpanPlan {
       under = m.ramp
         ? 'open'
         : UNDERS[Math.max(...over.map((t) => UNDERS.indexOf(g.under(t.x, t.y, tier))))],
-      arch = roomForArch(from, to, bed, ground);
+      arch = roomForArch(from, to, bed, ground),
+      runs = m.ramp
+        ? undefined
+        : over.map((t) => g.below?.(t.x, t.y, tier)).reduce(bothBelow, undefined);
     return {
       from,
       to,
@@ -178,6 +186,7 @@ export function planSpan(bore: Bore, g: SpanGround): SpanPlan {
       joints: [i, i + 1],
       body: !arch && m.ramp ? 'bank' : arch ? 'arch' : 'slab',
       under,
+      ...(runs && { below: runs }),
       tiles,
       ramp: m.ramp,
     };
@@ -204,19 +213,53 @@ const BODY: Record<Under, number> = {
 const FRONT = 60,
   FRONT_OVER = 16;
 
+/** The depths of a piece: of its body and its front, and whether it is raised over its own place. */
+export interface SpanDepth {
+  body: number;
+  front: number;
+  raised: boolean;
+}
 /**
- * The depths of the pieces of a bridge, of the body of each and of its front. What runs under a
- * bridge is lower than it, and so lies on the screen behind the next piece towards the camera too:
- * that one is over it as well.
+ * The depths of the pieces of a bridge. What runs under a bridge is lower than it, and so lies on
+ * the screen behind the pieces towards the camera too: they are over it as well, and over all that a
+ * train on it raises, each over the one behind it, until they are by their own place.
  */
-export function depthsOf(pieces: readonly SpanPiece[]): { body: number; front: number }[] {
+export function depthsOf(pieces: readonly SpanPiece[]): SpanDepth[] {
   const own = pieces.map((p) => depthKey(p.mid.x, p.mid.y)),
-    body = pieces.map((p, i) => own[i] + BODY[p.under]),
-    lifted = body.map((z, i) => {
-      for (const k of [i - 1, i + 1])
-        if (pieces[k] && pieces[k].under !== 'open' && own[k] < own[i])
-          z = Math.max(z, body[k] + 0.5);
-      return z;
-    });
-  return lifted.map((z, i) => ({ body: z, front: Math.max(own[i] + FRONT, z + FRONT_OVER) }));
+    body = pieces.map((p, i) => Math.max(own[i] + BODY[p.under], p.below ? p.below.z + 1 : -1e9)),
+    lifted = [...body];
+  pieces.forEach((p, i) => {
+    if (p.under === 'open') return;
+    for (const way of [-1, 1])
+      for (let k = i + way, z = body[i] + 0.5; pieces[k]; k += way, z += 0.5) {
+        if (own[k] <= own[k - way] || body[k] >= z) break;
+        lifted[k] = Math.max(lifted[k], z);
+      }
+  });
+  return lifted.map((z, i) => ({
+    body: z,
+    front: Math.max(own[i] + FRONT, z + FRONT_OVER),
+    raised: z > own[i] + BODY.open,
+  }));
+}
+
+/** What a bridge is to one that passes over its tile (x, y); undefined where it does not run high. */
+export function spanBelow(
+  { path, pieces }: SpanPlan,
+  x: number,
+  y: number,
+  levelPx: number,
+): Below | undefined {
+  const s = path.ramps.has(`${x},${y}`) ? undefined : placeOn(path, x, y);
+  if (s === undefined) return undefined;
+  const z = depthsOf(pieces);
+  return {
+    z: Math.max(
+      depthKey(x, y) + CAR_OVER,
+      ...pieces.flatMap((p, i) =>
+        p.to > s - RIDE_REACH && p.from < s + RIDE_REACH ? [z[i].front, z[i].body + RIDE_OVER] : [],
+      ),
+    ),
+    bed: bedLevel(path, s) * levelPx,
+  };
 }

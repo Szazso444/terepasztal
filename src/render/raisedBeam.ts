@@ -6,6 +6,7 @@ import { UPPER } from '../world/clearance';
 import { setOwnTint } from './atmosphere';
 import { cutSprite } from './cutPicture';
 import { snowTint } from './guidewayExtras';
+import { bothBelow, CAR_OVER, RIDE_OVER, RIDE_REACH, type Below } from './rideDepth';
 import { FAR_LAYER, heightAt, OVER_FAR, OVER_RAISED } from './hyperTube';
 
 /*
@@ -234,6 +235,19 @@ export class RaisedBeams {
           UPPER.maglev.top * UP,
       );
     return roofs.length ? Math.max(...roofs) : undefined;
+  }
+  /** The greatest depth the beams over tile (x, y), and cars on them, are drawn at, and their bed. */
+  below(x: number, y: number): Below | undefined {
+    return this.on(x, y)
+      .map(({ site }) => {
+        let z = depthKey(x, y) + CAR_OVER;
+        for (let d = -Math.ceil(RIDE_REACH); d <= RIDE_REACH; d++) {
+          const p = this.pieces.get(site.dir ? pieceKey(x + d, y, 1) : pieceKey(x, y + d, 0));
+          if (p) z = Math.max(z, p.z + RIDE_OVER);
+        }
+        return { z, bed: Math.min(...site.heights) };
+      })
+      .reduce<Below | undefined>(bothBelow, undefined);
   }
   /** The colour of the guideway's concrete on each tile, as the night has it. */
   tint(of: (x: number, y: number) => number) {

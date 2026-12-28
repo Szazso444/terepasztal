@@ -169,6 +169,7 @@ import { GuidewayExtras } from './guidewayExtras';
 import { beamSprite, RaisedBeams, type BeamSite } from './raisedBeam';
 import { BoreView } from './boreView';
 import { UP_TILE_PX } from '../sim/body';
+import { bothBelow, CAR_OVER } from './rideDepth';
 import { SpanView } from './spanView';
 import { trackTile, type TrackTile } from './trackLay';
 import { dropOf } from './belowPath';
@@ -875,6 +876,11 @@ export class WorldRenderer {
         return this.builtOn(x, y) ? 'built' : 'open';
       },
       lines: (x, y, tier) => this.linesUnder(x, y, tier),
+      below: (x, y) => {
+        const raised = bothBelow(this.tubes.below(x, y), this.beams.below(x, y));
+        if (raised || !(this.trackFrames.has(idx(map, x, y)) || this.hasRoad(x, y))) return raised;
+        return { z: depthKey(x, y) + CAR_OVER, bed: levelAt(map, x, y) * this.levelPx };
+      },
     });
     this.bores.bridges = this.spans;
     keepOrderIncrementally(this.objects);
