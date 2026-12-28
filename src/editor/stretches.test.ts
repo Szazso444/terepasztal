@@ -12,7 +12,13 @@ import { STR } from '../strings';
 import { simWorld, type SimWorld } from '../testing/simWorld';
 import { planBore } from '../ui/borePlan';
 import type { WorldRenderer } from '../render/worldRenderer';
-import { EDITOR_DRAFT_KEY, isLevel, levelFromMap, type LevelData } from '../world/level';
+import {
+  EDITOR_DRAFT_KEY,
+  isLevel,
+  levelFromMap,
+  loadLevelStretches,
+  type LevelData,
+} from '../world/level';
 import { NO_LEVEL } from '../world/elevation';
 import { Terrain } from '../world/tiles';
 import { boreColumns, TRACK_CLASSES, type TrackClass } from '../world/track';
@@ -33,9 +39,8 @@ function editorWorld() {
   w.regions.unlocked.forEach((_, i) => w.regions.own(i));
   rules.narrowUnlocked = 1;
   const commands = new Commands(w);
-  commands.recordsFree = true;
   const editor = new Editor(w.map, w.builder, drawn, levelFromMap(w.map, 'test'));
-  editor.onTerrain = () => commands.history.clear();
+  editor.follow(commands);
   return { ...w, editor, commands };
 }
 /** A drag as the editor's Bridge or Tunnel lays it: straight along ROW, or with one turn. */
@@ -48,10 +53,10 @@ function lay(w: SimWorld, cls: TrackClass, way: 'over' | 'under', turn = false) 
   const plan = planBore(w.builder, trail, cls, way);
   return { plan, built: () => w.builder.placeBore(plan.path, plan.cls, plan.way) };
 }
-/** A level's stretches laid into a fresh world, as `Game.placeLevelContent` lays them. */
+/** A level's stretches laid into a fresh world, as the game lays them. */
 function load(level: LevelData) {
   const w = editorWorld();
-  w.builder.loadBores(level.bores);
+  loadLevelStretches(w, level);
   return w;
 }
 const overFile = (e: Editor): LevelData => JSON.parse(JSON.stringify(e.collect())) as LevelData;
@@ -127,6 +132,32 @@ describe('a stretch in a level', () => {
     }
     const mixed = load({ ...overFile(w.editor), bores: [bad[0], good] as LevelData['bores'] });
     expect(mixed.builder.bores).toHaveLength(1);
+  });
+});
+
+describe('unsaved work', () => {
+  it('is marked by building, demolishing, undo and redo, and by nothing else', () => {
+    const w = editorWorld(),
+      { editor, commands, builder } = w;
+    expect(editor.dirty).toBe(false);
+    const marks = (what: string, act: () => unknown) => {
+      editor.dirty = false;
+      act();
+      expect(editor.dirty, what).toBe(true);
+    };
+    const rail = () => builder.placeTrack(10, 40, { kind: 'straight', cls: 'branch' }, 1);
+    marks('building', () => commands.act(rail));
+    marks('undo', () => commands.history.undo());
+    marks('redo', () => commands.history.redo());
+    marks('demolishing', () => commands.act(() => builder.removeTrack(10, 40)));
+    marks('a stretch', () => commands.act(lay(w, 'branch', 'over').built));
+    // a refused piece and an undo with nothing left change nothing
+    editor.dirty = false;
+    commands.act(() => builder.removeTrack(2, 2));
+    while (commands.history.canUndo) commands.history.undo();
+    editor.dirty = false;
+    expect(commands.history.undo().ok).toBe(false);
+    expect(editor.dirty).toBe(false);
   });
 });
 

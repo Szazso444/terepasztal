@@ -8,6 +8,7 @@ import { hash2 } from '../engine/rng';
 import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
 import { type LevelData, packBytes, saveLevel, EDITOR_DRAFT_KEY, newLevelId } from '../world/level';
 import type { Builder } from '../sim/build';
+import type { Commands } from '../sim/commands';
 import type { WorldRenderer } from '../render/worldRenderer';
 import { rules } from '../sim/rules';
 import { buildingToLevel } from '../sim/buildings';
@@ -19,14 +20,26 @@ import { buildingToLevel } from '../sim/buildings';
 export class Editor {
   brushSize = 1;
   dirty = false;
-  /** fired when the ground itself changed, which no undo takes back */
-  onTerrain: (() => void) | null = null;
   constructor(
     readonly map: GameMap,
     readonly builder: Builder,
     readonly world: WorldRenderer,
     public level: LevelData,
   ) {}
+
+  /** fired when the ground itself changed, which no undo takes back */
+  private onTerrain: (() => void) | null = null;
+
+  /**
+   * Record the editor's building, so it is undone as in play: every step, undone or redone too,
+   * leaves the level unsaved. Painted ground is not undone, and ends the history.
+   */
+  follow(commands: Pick<Commands, 'recordsFree' | 'history'>) {
+    commands.history.clear();
+    commands.recordsFree = true;
+    commands.history.onStep = () => (this.dirty = true);
+    this.onTerrain = () => commands.history.clear();
+  }
 
   /** Tiles covered by the brush around (x, y). */
   footprint(x: number, y: number): { x: number; y: number }[] {

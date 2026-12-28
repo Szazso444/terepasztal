@@ -91,6 +91,14 @@ export function mapFromLevel(level: LevelData, supply: SupplyMode = DEFAULT_SUPP
   return map;
 }
 
+/** A level's stretches, laid into a world whose track is down, as a save's are. */
+export function loadLevelStretches(
+  world: { builder: { loadBores(saved: unknown): void } },
+  level: Pick<LevelData, 'bores'>,
+) {
+  world.builder.loadBores(level.bores);
+}
+
 /** A level without the tickets an older file's start block holds. */
 function withoutTickets(level: LevelData): LevelData {
   const start = { ...level.start };
