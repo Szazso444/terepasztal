@@ -99,6 +99,8 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
           y: py,
           foam: false,
           scale: 0.45 + 0.55 * roll(16 + n),
+          // two of three lie under the snow in winter
+          ...(roll(24 + n) < 0.67 && { buried: true as const }),
           ...(roll(20 + n) < 0.5 && { flip: true }),
         });
       }
@@ -124,6 +126,8 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
         y: y + dy * o + (dy ? 0 : t),
         foam: false,
         scale: 0.65 + 0.4 * roll(8 + n),
+        ...(SOFT_BANKS.has(climateAtIndex(map, i)) &&
+          roll(12 + n) < 0.67 && { buried: true as const }),
         ...(roll(10 + n) < 0.5 && { flip: true }),
       });
     }

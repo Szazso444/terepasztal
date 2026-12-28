@@ -57,7 +57,7 @@ import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
-import { bankAt, bankShade, lightBank, lightSnow, noBank, SOFT_BANKS } from './land/bank';
+import { bankAt, bankShade, lightBank, lightSnow, noBank, SOFT_BANKS, softTone } from './land/bank';
 import { Verdure } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
@@ -164,6 +164,10 @@ self.onmessage = async (event: MessageEvent) => {
       winter = data.snow ?? 0;
       land = new LandPainter(map, relief.tiles, LANDS, data.season ?? 'summer');
       land.trodden = wornBy(map, relief.tiles);
+      land.step = (x, y) => {
+        const soft = softAt(x, y);
+        return soft > 0 ? softTone(map, relief, heightAt, x, y, soft) * soft : 0;
+      };
       cliffs = new MesaRock(map, relief);
       wash = new MesaWash(map, relief.tiles);
       paving = new TownPaving(

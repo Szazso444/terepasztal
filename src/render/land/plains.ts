@@ -403,7 +403,17 @@ export const plains: LandBook = (season) => {
         grain: 0.7,
         fray: 1.5,
         rim: 0.5,
-        lies: (s) => nearCold(s, 4.2, 2, wander(s, 12.7) * 2),
+        // close at the border, and in ever smaller islands four tiles out
+        lies: (s) =>
+          Math.max(
+            nearCold(s, 4.2, 2, wander(s, 12.7) * 2),
+            s.frost > 0.1
+              ? s.frost * 2.3 -
+                  2 +
+                  (surfaceNoise(s.wx / 1.2, s.wy / 1.2, s.seed + 5471) - 0.5) * 2.6 +
+                  (surfaceNoise(s.wx / 0.45, s.wy / 0.45, s.seed + 5473) - 0.5) * 1.1
+              : -1.5,
+          ),
         body: [
           { shape: 'moss pad', share: 0.3, ramp: PAD, size: [0.6, 1.2] },
           { shape: 'leaf pad', share: 0.26, ramp: autumn ? HEATH_RED : HEATH, size: [0.6, 0.95] },

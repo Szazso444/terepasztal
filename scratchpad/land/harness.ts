@@ -403,7 +403,7 @@ async function picture(args: string[]) {
           ...isleFor(map, x, y, ctx),
           ...((places as Any).placesFor?.(map, x, y, ctx) ?? []),
         ];
-        for (const p of laid)
+        for (const p of laid.filter((q: Any) => !(q.buried && o.season === 'winter')))
           if (!p.shadow)
             things.push({
               key: p.id.includes('/') ? p.id : `banks/${p.id}`,

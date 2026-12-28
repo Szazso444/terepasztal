@@ -63,6 +63,10 @@ export interface Spot {
   slope: number;
   /** levels it lies above the lowland */
   high: number;
+  /** on a soft bank (bank.ts): 1 at the foot of the step, -1 on the edge above, 0 elsewhere */
+  step: number;
+  /** how near a cold country is, 0 to 1, over some six tiles */
+  frost: number;
 }
 
 /** Strokes of one kind on a layer. */
@@ -161,9 +165,9 @@ const NODES = 6,
   MARGIN = 1.5;
 /** Tiles out that a cold country dulls the ground beside it. */
 const CHILL = 8;
-/** The light of the heath, how much of what is brighter stays, and the hue of what has sunk. */
-const HEATH_LUMA = 84,
-  STAYS = 0.3,
+/** The darkest that sinks, how much of the light above it stays, and the hue of what has sunk. */
+const HEATH_LUMA = 66,
+  STAYS = 0.45,
   SUNK = [0.96, 1.08, 0.72];
 /** Tiles out that the land round a point is looked at. */
 const AROUND = 3;
@@ -383,7 +387,7 @@ export class LandPainter {
       this.frost = new Float32Array(n);
       this.spots = Array.from({ length: n }, () => ({
         ...{ seed: 0, wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
-        ...{ trod: 0, crown: 0, shed: 0, high: 0, glade: 0 },
+        ...{ trod: 0, crown: 0, shed: 0, high: 0, glade: 0, step: 0, frost: 0 },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
       }));
     }
@@ -471,6 +475,8 @@ export class LandPainter {
               )
             : 0;
         s.high = read(high, x, y);
+        s.step = lift && s.calm < 0.999 && this.step ? this.step(x, y) : 0;
+        s.frost = 0;
         // the land around, read where the borders' wander leads to, so it follows the painted border
         const location = surfaceLocation(map, x, y),
           [bx, by] = location;
@@ -514,7 +520,7 @@ export class LandPainter {
       for (let j = 0, k = 0; j < rows; j++)
         for (let i = 0; i < cols; i++, k++) {
           const near = read(chill, (this.i0 + i) / NODES - ox, (this.j0 + j) / NODES - oy);
-          this.frost[k] = Math.min(1, Math.sqrt(near * 4.5));
+          this.frost[k] = this.spots[k].frost = Math.min(1, Math.sqrt(near * 4.5));
           this.sunk[k] = (this.lands.get(this.owner[k])?.sinks ?? 0) * this.frost[k];
           this.sinking ||= this.sunk[k] > 0;
         }
@@ -533,6 +539,8 @@ export class LandPainter {
       }
   }
 
+  /** The tone of a soft bank at a map point (`Spot.step`). */
+  step: ((x: number, y: number) => number) | null = null;
   /** What stands about map tile (x, y) that has worn the ground: its foot in map tiles, and how far out. */
   trodden: ((x: number, y: number) => readonly { x: number; y: number; r: number }[]) | null = null;
   /** The trees whose shade falls here (land/shade.ts): their feet in map tiles, and how wide they stand. */

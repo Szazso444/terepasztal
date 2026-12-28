@@ -26,6 +26,8 @@ export interface IslePiece extends BankPiece {
   flip?: boolean;
   /** the shadow alone, of a palm the map itself has here */
   shadow?: boolean;
+  /** snow buries it: it is not there while it lies */
+  buried?: true;
 }
 
 /** Half the footing of a piece in tiles, for its distance from others. */

@@ -2429,6 +2429,7 @@ export class WorldRenderer {
     this.refreshSummits();
     this.propTint = props;
     this.banks.setTint(props);
+    this.banks.setSnow(snow > 0);
     this.dressing.setTint(ground, props);
     this.snowy = snow > 0;
     if (this.snowy && !this.trackTurns) {

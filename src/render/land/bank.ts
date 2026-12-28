@@ -7,7 +7,8 @@
  *
  * On low dark ground, the moss and heath of the cold country, a fringe of grass and a dark line below it
  * read as a ditch. There a bank is `soft`: the edge above it is sunlit half a tile wide, fading inward, and
- * right below it a cool shade begins, which runs out softly. Its line wanders in wide waves.
+ * right below it a faint cool shade begins, which runs out softly. Most of its dark is what grows in the wet
+ * at its foot (taiga.ts). Its line wanders in wide waves.
  */
 import type { LandscapeMap } from '../landscapeModel';
 import type { TerrainRelief } from '../terrainRelief';
@@ -90,7 +91,7 @@ export function strayAt(wx: number, wy: number, near: number, out: [number, numb
 const stray: [number, number] = [0, 0];
 
 /** The tone of a soft bank: how much higher (1) or lower (-1) than the point the ground round it lies. */
-function softTone(
+export function softTone(
   map: LandscapeMap,
   relief: TerrainRelief,
   height: (x: number, y: number) => number,
@@ -105,9 +106,10 @@ function softTone(
   let sum = 0;
   for (const r of RINGS) for (const [a, b] of ROUND8) sum += height(px + a * r, py + b * r) - here;
   const v = sum / (RINGS.length * 8) / relief.style.step,
-    // it begins at the line itself, at once, and runs out as the rings leave the step
-    begun = Math.min(1, Math.abs(v) / 0.07);
-  return Math.sign(v) * Math.min(1, 0.5 * unit(begun) + 2.1 * Math.abs(v));
+    // the light ends at the line itself, the shade comes on more softly, and runs out as the rings leave the step
+    begun = Math.min(1, Math.abs(v) / (v > 0 ? 0.22 : 0.07));
+  // a corner lies no deeper than a side: it would be a tongue
+  return Math.sign(v) * Math.min(v > 0 ? 0.8 : 1, 0.5 * unit(begun) + 2.1 * Math.abs(v));
 }
 const ROUND8 = Array.from({ length: 8 }, (_, k) => [
   Math.cos((k * Math.PI) / 4),
@@ -223,7 +225,7 @@ const PALE = 226,
  */
 const RIM = [2, 2, 1.5];
 /** What a soft bank takes from its foot, and adds to the edge above as shares of the ground's brightness. */
-const SOFT_FOOT = [-0.5, -0.41, -0.27],
+const SOFT_FOOT = [-0.24, -0.2, -0.13],
   SOFT_LIP = [0.33, 0.31, 0.17];
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {

@@ -315,6 +315,17 @@ export class RiverBanks {
     this.crowded.clear();
   }
 
+  /** Whether snow lies: what it buries goes, and comes back with the thaw. */
+  setSnow(lies: boolean) {
+    if (lies === this.snowy) return;
+    this.snowy = lies;
+    const { w } = this.host.map;
+    for (const [i, land] of [...this.buried]) this.build(i % w, Math.floor(i / w), land);
+  }
+  private snowy = false;
+  /** the tiles with something snow buries, and how each was built */
+  private readonly buried = new Map<number, boolean>();
+
   /** `land`: only what the open land has there, on a tile the map itself has something on. */
   build(x: number, y: number, land = false) {
     const { map } = this.host;
@@ -323,6 +334,7 @@ export class RiverBanks {
     this.drop(i);
     if (!this.ready) return;
     if (map.terrain[i] === Terrain.Water) this.floaters.invalidate();
+    this.buried.delete(i);
     const placed: Placed[] = [];
     const { context } = this.host;
     // an island's stones are its own (isle.ts), where its pictures are there
@@ -339,6 +351,10 @@ export class RiverBanks {
           // one family of rock to a shore: an island and the spots on a beach have their own
           ...seaRocksFor(map, x, y, context).filter((p) => !isle || !hasOwnRocks(map, p)),
         ]) {
+      if ('buried' in piece) {
+        this.buried.set(i, land);
+        if (this.snowy) continue;
+      }
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
       if (floats(piece.id)) this.floaters.add(i, piece);
       else if (!this.floaters.held.holds(piece.x, piece.y)) placed.push(this.place(piece));

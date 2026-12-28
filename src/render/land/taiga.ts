@@ -407,6 +407,32 @@ const MOSS: Ramp = [
     [214, 194, 104],
     [160, 88, 46],
   ],
+  // the same mosses on the shaded side of a hummock, and on its side to the light
+  RUST_DIM: Ramp = [
+    [30, 22, 24],
+    [66, 44, 34],
+    [104, 72, 46],
+  ],
+  GOLD_DIM: Ramp = [
+    [32, 30, 22],
+    [72, 62, 32],
+    [114, 98, 50],
+  ],
+  RUST_LIT: Ramp = [
+    [88, 58, 34],
+    [172, 120, 64],
+    [236, 190, 114],
+  ],
+  GOLD_LIT: Ramp = [
+    [90, 76, 36],
+    [182, 158, 72],
+    [242, 222, 138],
+  ],
+  PEAT: Ramp = [
+    [56, 48, 30],
+    [98, 86, 50],
+    [138, 124, 76],
+  ],
   LICHEN: Ramp = [
     [54, 70, 68],
     [136, 148, 134],
@@ -418,6 +444,12 @@ const MOSS: Ramp = [
     [116, 40, 40],
     [184, 84, 60],
     [214, 72, 54],
+  ],
+  // what grows in the wet and the shade of a step
+  SHADED: Ramp = [
+    [30, 50, 42],
+    [66, 89, 68],
+    [110, 131, 92],
   ],
   // small dark leaves of crowberry and heath
   CROWBERRY: Ramp = [
@@ -550,6 +582,40 @@ export function wetAt(wx: number, wy: number) {
   return pool(s, 0.35) > 0;
 }
 
+/**
+ * The hummocks of the bog, one to two tiles across: how far inside one the point lies (tiles, below 0 on
+ * the low ground between), and which side of it, 1 toward the light in the upper left to -1 away from it.
+ */
+const hump = { x: NaN, y: NaN, deep: 0, side: 0, own: 0 };
+const HUMP = 1.75;
+function humpAt(s: Point) {
+  if (s.wx === hump.x && s.wy === hump.y) return hump;
+  const cx = Math.floor(s.wx / HUMP),
+    cy = Math.floor(s.wy / HUMP),
+    ragged =
+      (surfaceNoise(s.wx / 0.6, s.wy / 0.6, 2955) - 0.5) * 0.5 +
+      (surfaceNoise(s.wx / 0.25, s.wy / 0.25, 2957) - 0.5) * 0.25;
+  hump.x = s.wx;
+  hump.y = s.wy;
+  hump.deep = -9;
+  for (let j = -1; j <= 1; j++)
+    for (let i = -1; i <= 1; i++) {
+      const a = cx + i,
+        b = cy + j,
+        r = 0.5 + 0.55 * hash2(a, b, 2959),
+        dx = s.wx - (a + 0.2 + 0.6 * hash2(a, b, 2961)) * HUMP,
+        dy = s.wy - (b + 0.2 + 0.6 * hash2(a, b, 2963)) * HUMP,
+        // along the screen and down it; they lie wider than they are deep
+        u = (dx - dy) * 0.62,
+        v = (dx + dy) * 0.86,
+        deep = r - Math.hypot(u, v) + ragged;
+      if (deep <= hump.deep) continue;
+      hump.deep = deep;
+      hump.side = Math.max(-1, Math.min(1, (-0.6 * u - 0.8 * v) / r));
+      hump.own = hash2(a, b, 2965);
+    }
+  return hump;
+}
 /** Above 0 where moss has grown together, about 1 in the heart of a mass. */
 const mossy = (s: Spot) =>
   0.28 +
@@ -574,6 +640,9 @@ const berried = (s: Spot, more: number) =>
   s.slope * 0.4 -
   s.grass * 0.4 -
   0.36 +
+  // a ragged end, single plants before it
+  (surfaceNoise(s.wx / 0.8, s.wy / 0.8, 2947) - 0.5) * 0.7 +
+  (surfaceNoise(s.wx / 0.33, s.wy / 0.33, 2949) - 0.5) * 0.4 +
   more;
 /**
  * The broad light: 1 where a wide stretch lies to the sun, -1 where it lies away, over 8 to 25 tiles.
@@ -625,6 +694,24 @@ const OLD_SNOW: Layer = {
     { shape: 'sprig', share: 0.09, ramp: TWIGS, size: [0.7, 1.1] },
     { shape: 'moss pad', share: 0.05, ramp: DEEP, size: [0.6, 1] },
   ],
+};
+/** What a hummock is of: rust-red moss, golden, or green. */
+const kindOf = (own: number) => (own < 0.52 ? 0 : own < 0.82 ? 1 : 2);
+/** The mosses by the side of a hummock (0 away from the light, 1 its back, 2 toward it) and its kind. */
+const HUMPS: readonly (readonly [side: number, kind: number, Ramp])[] = [
+  [0, 0, RUST_DIM],
+  [0, 1, GOLD_DIM],
+  [0, 2, DEEP],
+  [1, 0, RUST],
+  [1, 1, GOLD],
+  [1, 2, MOSS],
+  [2, 0, RUST_LIT],
+  [2, 1, GOLD_LIT],
+  [2, 2, SUNNY],
+];
+const isHump = (s: Spot, side: number, kind: number) => {
+  const h = humpAt(s);
+  return kindOf(h.own) === kind && (h.side < -0.32 ? 0 : h.side < 0.1 ? 1 : 2) === side;
 };
 /** The ground without snow. */
 function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
@@ -749,11 +836,12 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
             verge,
             {
               shape: 'leaf pad',
-              share: edge(autumn ? 0.42 : 0.28, berries),
+              // brightest in its heart, dull at its end
+              share: (s) => (autumn ? 0.42 : 0.26) * inside(berries(s) * 2.4 + 0.1),
               ramp: RED,
               size: [0.7, 1.4],
             },
-            { shape: 'leaf pad', share: edge(0.18, berries), ramp: WINE, size: [0.7, 1.2] },
+            { shape: 'leaf pad', share: edge(0.24, berries), ramp: WINE, size: [0.7, 1.2] },
             { shape: 'moss pad', share: 0.1, ramp: MOSS, size: [0.7, 1.2], gather: 1.4 },
             { shape: 'sprig', share: 0.12, ramp: TWIGS, size: [0.8, 1.2] },
             litter,
@@ -770,32 +858,83 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           ],
         },
     {
-      // peat, bog moss and pools in the hollows
+      // the wet at the foot of a step: dark moss and small dark leaves, in tufts that thin out from it
+      surface: Material.Grass,
+      tone: autumn ? [72, 64, 48] : [68, 85, 66],
+      grain: 0.25,
+      rim: 0,
+      fray: 1.5,
+      lies: (s) =>
+        s.step < 0.05
+          ? -1.5
+          : s.step * 1.7 -
+            0.8 +
+            // in groups along it, so that it is no band
+            (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 2967) - 0.5) * 1.5 +
+            (surfaceNoise(s.wx / 0.62, s.wy / 0.62, 2951) - 0.5) * 1.3 +
+            (surfaceNoise(s.wx / 0.26, s.wy / 0.26, 2953) - 0.5) * 1.3,
+      body: [
+        {
+          shape: 'leaf pad',
+          share: (s) => (autumn && berries(s) > 0 ? 0.5 : 0.16),
+          ramp: autumn ? WINE : SHADED,
+          size: [0.6, 1.1],
+        },
+        { shape: 'moss pad', share: 0.17, ramp: SHADED, size: [0.6, 1.2] },
+        { shape: 'cushion', share: 0.34, ramp: SHADED, size: [0.6, 1.1] },
+        { shape: 'sprig', share: 0.06, ramp: TWIGS, size: [0.7, 1.1] },
+      ],
+      finds: [{ shape: 'tuft', share: 0.12, ramp: SHADED, size: [0.7, 1] }],
+    },
+    {
+      // peat in the hollows, low and calm between its hummocks
       surface: Material.Forest,
-      tone: autumn ? [90, 70, 42] : [74, 70, 44],
-      grain: 0.7,
+      tone: autumn ? [82, 64, 38] : [82, 76, 46],
+      grain: 0.4,
       rim: 0,
       lies: hollow,
       body: [
-        { shape: 'moss pad', share: (s) => 0.55 * lip(s, swell), ramp: GOLD, size: [0.8, 1.3] },
-        { shape: 'stalks', share: (s) => 0.4 * lip(s, swell), ramp: STRAW, size: [0.9, 1.4] },
         verge,
-        { shape: 'moss pad', share: 0.17, ramp: RUST, size: [0.6, 1.4], gather: 2.4 },
-        { shape: 'moss pad', share: 0.16, ramp: MOSS, size: [0.6, 1.2], gather: 2 },
-        { shape: 'stalks', share: 0.16, ramp: STRAW, size: [0.7, 1.2], gather: 1.6 },
-        { shape: 'sprig', share: 0.08, ramp: TWIGS, size: [0.7, 1.1] },
-        { shape: 'cushion', share: 0.34, ramp: MAT_RUST, size: [0.7, 1.1] },
+        { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.7, 1.1], gather: 1.6 },
+        { shape: 'moss pad', share: 0.1, ramp: MOSS, size: [0.6, 1.1], gather: 2 },
+        { shape: 'sprig', share: 0.05, ramp: TWIGS, size: [0.7, 1.1] },
+        { shape: 'cushion', share: 0.62, ramp: PEAT, size: [0.6, 1.1] },
       ],
       finds: [
-        { shape: 'moss mound', share: 0.17, ramp: RUST, size: [0.4, 1.1], gather: 2.8 },
-        { shape: 'moss mound', share: 0.1, ramp: GOLD, size: [0.4, 0.9], gather: 2.4 },
-        { shape: 'tuft', share: 0.14, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
         {
           shape: 'leaf pad',
           share: (s) => 0.12 * ashore(s) * inside(s.small * 3),
           ramp: red,
           size: [0.9, 1.5],
         },
+      ],
+    },
+    {
+      // and the hummocks, each of one kind of moss: light on the side to the sun, dark on the other
+      surface: Material.Forest,
+      tone: [90, 66, 38],
+      grain: 0.3,
+      rim: 0,
+      fray: 1.2,
+      lies: (s) => Math.min(hollow(s) * 2 - 0.1, humpAt(s).deep * 3.4),
+      body: [
+        verge,
+        ...HUMPS.map(([side, kind, ramp]): StrokeUse => ({
+          shape: 'moss pad',
+          share: (s) => (isHump(s, side, kind) ? 0.82 : 0),
+          ramp,
+          size: [0.6, 1.3],
+        })),
+        { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.8, 1.3] },
+      ],
+      finds: [
+        ...HUMPS.map(([side, kind, ramp]): StrokeUse => ({
+          shape: 'moss mound',
+          share: (s) => (humpAt(s).deep > 0.15 && isHump(s, side, kind) ? 0.5 : 0),
+          ramp,
+          size: [0.5, 1],
+        })),
+        { shape: 'tuft', share: 0.08, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
       ],
     },
     {

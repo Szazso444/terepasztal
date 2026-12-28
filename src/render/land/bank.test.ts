@@ -204,7 +204,8 @@ describe('the light of a one-level bank', () => {
         const rim = mean(run.map((r) => r[0])),
           foot = mean(run.map((r) => r[1]));
         expect(rim).toBeGreaterThan(1.12);
-        expect(foot).toBeLessThan(0.82);
+        // the rest of its dark is what grows there, which the painter's test sees
+        expect(foot).toBeLessThan(0.86);
         expect(rim / foot).toBeGreaterThan(1.45);
         expect(foot).toBeGreaterThan(0.45);
         for (const [high, low] of run) expect(high / low).toBeGreaterThan(1.35);
