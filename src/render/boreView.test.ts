@@ -38,7 +38,8 @@ describe('the line of a stretch below', () => {
         expect(p.mouths.map((m) => m.away)).toEqual([false, true]);
         expect(bedLevel(p, 0)).toBeCloseTo(0);
         expect(bedLevel(p, p.length)).toBeCloseTo(0);
-        for (let s = BORE_RAMP; s <= 14; s++)
+        // from half a tile past a mouth on (`stretchShare`)
+        for (let s = BORE_RAMP + 0.5; s <= 13.5; s++)
           expect(bedLevel(p, s) * LEVEL_TILES).toBeCloseTo(-BORE_DROP[cls]);
         // down all the way, and no steps
         for (let s = 0.1; s <= BORE_RAMP; s += 0.1) {

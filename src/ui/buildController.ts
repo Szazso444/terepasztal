@@ -197,6 +197,7 @@ export interface WayChoice {
   offered: 'line' | 'demolish' | null;
   way: Way;
 }
+const NO_STRETCH = { of: [], ok: false } as const;
 /** One ghost of a drag: its tile and picture, `lift` px over the ground. */
 type GhostTile = {
   x: number;
@@ -325,6 +326,8 @@ export class BuildController {
   onWays: ((ways: WayChoice) => void) | null = null;
   /** the stretch a drag is planning, for the status line and the ghost; null with none */
   borePreview: BorePlan | null = null;
+  /** The whole stretches of the drag, for their pictures, and whether it may be built. */
+  stretchPreviews: { of: readonly Bore[]; ok: boolean } = NO_STRETCH;
   /** the stretch Demolish would take, under the pointer */
   boreTargeted: Bore | null = null;
   /** the stretch picked by a click on it: a tunnel shows under the ground while it is picked */
@@ -421,6 +424,7 @@ export class BuildController {
     this.groundCross = 'over';
     this.groundAuto = null;
     this.borePreview = null;
+    this.stretchPreviews = NO_STRETCH;
     this.boreTargeted = null;
     this.onWays?.(this.wayChoice);
   }
@@ -615,6 +619,7 @@ export class BuildController {
     this.placement = null;
     this.run = null;
     this.borePreview = null;
+    this.stretchPreviews = NO_STRETCH;
     this.boreTargeted = null;
     const inp = this.input;
     const t = this.tileUnderMouse();
@@ -941,14 +946,14 @@ export class BuildController {
   }
 
   /**
-   * The stretch a drag plans: green where it can be, red where not. A tunnel long enough for its
-   * ramps is drawn as it will stand (`BoreView.ghost`): only the tile that is in the way is marked
-   * then. A bridge stands as its pieces at their heights, the tile in the way marked on the ground.
+   * The stretch a drag plans: green where it can be, red where not. One long enough for its ramps is
+   * drawn as it will stand (`BoreView.ghost`): only the tile that is in the way is marked then.
    */
   private showBoreGhosts(plan: BorePlan, trail: readonly Tile[]) {
     const bad = plan.ok || !plan.at ? [] : [{ ...plan.at, frame: 'terrain/ghost_bad' }],
       whole = plan.path.length >= rampOf(plan) * 2 + 1;
-    if (plan.way === 'under' && whole) {
+    if (whole) {
+      this.stretchPreviews = { of: [plan], ok: plan.ok };
       this.showGhosts(bad, plan.ok);
       if (bad.length) this.lineGhosts[0].tint = 0xffffff;
       return;
@@ -998,7 +1003,11 @@ export class BuildController {
       this.note(plan.reason, true);
       return;
     }
-    // a tunnel is drawn by the renderer, one at a time: the others show as their pieces
+    // the stretches are drawn as they will stand (`BoreView.ghost`)
+    this.stretchPreviews = {
+      of: plan.stretches.map((s) => ({ ...s, cls, wet: [] })),
+      ok: plan.ok,
+    };
     if (cross === 'under')
       this.borePreview = {
         cls,
@@ -1014,10 +1023,7 @@ export class BuildController {
     const ground = plan.ground.flatMap((p) =>
       p.kind === 'track' ? [{ x: p.x, y: p.y, frame: `track/${itemKey(p.item)}_${p.rot}` }] : [],
     );
-    const stretches = plan.stretches
-      .slice(cross === 'under' ? 1 : 0)
-      .flatMap((s) => this.stretchGhosts({ ...s, cls }));
-    this.showGhosts([...ground, ...stretches], plan.ok, false);
+    this.showGhosts(ground, plan.ok, false);
     this.note(plan.ok ? lineCost(plan.cost) : plan.reason, !plan.ok);
     this.status(
       [

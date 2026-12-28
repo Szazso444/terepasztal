@@ -943,7 +943,10 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
    * contact wire comes down for it, metres.
    */
   const bridged = (p: Vec2, level: number) => {
-    const sunk = source.stretch?.(p.x, p.y, level)?.sunk;
+    const hold = source.stretch?.(p.x, p.y, level),
+      sunk = hold?.sunk;
+    // a ramp has nothing over it: what is near is the high part of its own bridge
+    if (!level && hold?.deck !== undefined) return OPEN_LINE;
     if (sunk !== undefined) return { share: ease(sunk / SUNK_LOW), low: 0 };
     if (!source.under) return OPEN_LINE;
     const reach = Math.ceil(LET_UP),

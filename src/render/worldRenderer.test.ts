@@ -209,6 +209,7 @@ function renderer() {
     doorsteps: [],
     propTint: 0xffffff,
     behindDecks: new Set(),
+    spanTiles: [new Set(), new Set()],
     structures: new Map(),
     structureAnchors: new Map(),
     structureOvers: new Map(),

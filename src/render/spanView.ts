@@ -170,6 +170,10 @@ export class SpanView {
         }
       }
     }
+    this.tidy();
+  }
+  /** Give back the pictures no piece shows any more. */
+  private tidy() {
     for (const [k, p] of this.pictures)
       if (p.used <= 0) {
         p.texture.destroy(true);
@@ -666,20 +670,25 @@ export class SpanView {
   private ghostRoot: Container | null = null;
   private ghostPieces: Stood[] = [];
   private ghostKey = '';
-  /** The bridge a drag would build, in `tint`; null for none. It stands in `layer`. */
-  ghost(layer: Container, bore: Bore | null, tint = 0xffffff) {
-    const key = bore ? JSON.stringify([bore.cls, bore.path, bore.rise, bore.tier]) : '';
+  /** The bridges a drag would build, in `tint`, standing in `layer`; none for an empty list. */
+  ghost(layer: Container, bores: readonly Bore[], tint = 0xffffff) {
+    const key = bores.length
+      ? JSON.stringify(bores.map((b) => [b.cls, b.path, b.ramp, b.rise, b.tier]))
+      : '';
     if (key !== this.ghostKey) {
       this.drop(this.ghostPieces);
       this.ghostPieces = [];
       this.ghostRoot?.destroy({ children: true });
       this.ghostRoot = null;
       this.ghostKey = key;
-      if (bore) {
-        const plan = planSpan(bore, this.host),
-          root = new Container({ sortableChildren: true });
-        root.addChild(this.shadow(plan)).zIndex = -1e9;
-        this.ghostPieces = this.stand(bore, plan, root);
+      this.tidy();
+      if (bores.length) {
+        const root = new Container({ sortableChildren: true });
+        for (const bore of bores) {
+          const plan = planSpan(bore, this.host);
+          root.addChild(this.shadow(plan)).zIndex = -1e9;
+          this.ghostPieces.push(...this.stand(bore, plan, root));
+        }
         for (const p of this.ghostPieces)
           for (const part of [...p.snow, p.glow]) if (part) part.sprite.visible = false;
         root.alpha = 0.8;

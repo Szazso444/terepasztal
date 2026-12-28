@@ -536,36 +536,43 @@ export class BoreView {
 
   private ghostRoot: Container | null = null;
   private ghostKey = '';
-  /** The stretch a drag would build, a tunnel or a bridge, in `tint`; null for none. */
-  ghost(stretch: Bore | null, tint = 0xffffff) {
-    const over = stretch?.way === 'over',
-      bore = over ? null : stretch;
-    this.bridges?.ghost(this.over, over ? stretch : null, tint);
-    const key = bore ? JSON.stringify([bore.cls, bore.path]) : '';
+  /** The stretches a drag would build, tunnels and bridges, in `tint`; none for an empty list. */
+  ghost(stretches: Bore | readonly Bore[] | null, tint = 0xffffff) {
+    const all = stretches === null ? [] : 'path' in stretches ? [stretches] : stretches,
+      under = all.filter((b) => b.way !== 'over');
+    this.bridges?.ghost(
+      this.over,
+      all.filter((b) => b.way === 'over'),
+      tint,
+    );
+    const key = under.length ? JSON.stringify(under.map((b) => [b.cls, b.path, b.ramp])) : '';
     if (key !== this.ghostKey) {
       this.ghostRoot?.destroy({ children: true });
       this.ghostRoot = null;
       this.ghostKey = key;
-      if (bore) {
-        const path = belowPath(bore, (x, y) => this.host.levelAt(x, y)),
-          root = new Container(),
-          layers = { back: new Graphics(), front: new Graphics(), lamps: new Graphics() };
-        drawBore(layers, path, { ...LOOKS.glass, earth: false }, this.host.levelPx());
-        root.addChild(layers.back, layers.lamps, layers.front);
-        for (const [i, m] of path.mouths.entries()) {
-          const t = trough(m, path.cls, path.ramp, false, this.track(bore, path, i ? 1 : 0));
-          if (!t) continue;
-          const r = new Sprite(t),
-            at = this.placeOf(m);
-          r.anchor.set(0.5);
-          r.scale.set(1 / SS);
-          r.position.set(at.x, at.y);
-          root.addChild(r);
-        }
-        root.alpha = 0.8;
-        this.ghostRoot = this.over.addChild(root);
+      if (under.length) {
+        this.ghostRoot = this.over.addChild(new Container({ alpha: 0.8 }));
+        for (const bore of under) this.ghostRoot.addChild(this.ghostOf(bore));
       }
     }
     if (this.ghostRoot) this.ghostRoot.tint = tint;
+  }
+  private ghostOf(bore: Bore): Container {
+    const path = belowPath(bore, (x, y) => this.host.levelAt(x, y)),
+      root = new Container(),
+      layers = { back: new Graphics(), front: new Graphics(), lamps: new Graphics() };
+    drawBore(layers, path, { ...LOOKS.glass, earth: false }, this.host.levelPx());
+    root.addChild(layers.back, layers.lamps, layers.front);
+    for (const [i, m] of path.mouths.entries()) {
+      const t = trough(m, path.cls, path.ramp, false, this.track(bore, path, i ? 1 : 0));
+      if (!t) continue;
+      const r = new Sprite(t),
+        at = this.placeOf(m);
+      r.anchor.set(0.5);
+      r.scale.set(1 / SS);
+      r.position.set(at.x, at.y);
+      root.addChild(r);
+    }
+    return root;
   }
 }
