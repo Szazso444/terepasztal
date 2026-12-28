@@ -486,8 +486,9 @@ export class WorldRenderer {
   private structures = new Map<string, Sprite>();
   /**
    * The tile ground under the painted landscape. A built tile is its frame (`groundFrames`) and
-   * whether it shows (`groundShown`); it has a sprite only while it shows and its block is not
-   * culled (`showTile`). Under the painted landscape none shows, so none is held.
+   * whether it shows (`groundShown`); it has a sprite only while it shows, made when its block is
+   * in view (`showTile`) and kept, in view or not, until the paint covers the tile. Under the
+   * painted landscape none shows, so none is held.
    */
   private groundSprites: (Sprite | undefined)[] = [];
   private groundFrames: (FrameInfo | undefined)[] = [];

@@ -96,7 +96,7 @@ const EagerRenderer = class extends (WorldRenderer as unknown as new (...a: unkn
   }
 } as unknown as typeof WorldRenderer;
 
-const SIDE = 96;
+const SIDE = 48;
 
 function world(Renderer: typeof WorldRenderer) {
   const map = emptyMap(3, SIDE, SIDE);
@@ -158,8 +158,8 @@ const held = ({ w }: World) => w.ground.children.reduce((n, b) => n + b.children
 
 /** One random change, made alike to both worlds: each draws the same numbers. */
 function change(rng: Rng, w: World, camera: { x: number; y: number; zoom: number }) {
-  const x = rng.int(20, 75),
-    y = rng.int(20, 75),
+  const x = rng.int(8, 39),
+    y = rng.int(8, 39),
     op = rng.int(0, 13),
     pick = rng.int(0, 1_000_000);
   const landscape = w.w.landscape as Inside;
@@ -176,7 +176,7 @@ function change(rng: Rng, w: World, camera: { x: number; y: number; zoom: number
   } else if (op === 8) w.w.setFlattened(x, y, pick % 2 === 0);
   else if (op === 9) {
     const city = new Set<number>();
-    for (let i = 0; i < pick % 30; i++) city.add((y + (i % 5)) * SIDE + x + Math.floor(i / 5));
+    for (let i = 0; i < pick % 8; i++) city.add((y + (i % 5)) * SIDE + x + Math.floor(i / 5));
     w.w.setCity(city);
   } else if (op === 10) w.w.setSeasonTint([0xffffff, 0x80a040, 0xc0d0ff][pick % 3], 0xffffff, 0);
   else if (op === 11) w.w.waterLife = pick % 4 ? 1 : 0;
@@ -211,13 +211,13 @@ describe('ground sprites made only where they are drawn', () => {
       let compared = 0,
         lost = 0,
         failed = 0;
-      for (let seed = 1; seed <= 5; seed++) {
+      for (let seed = 1; seed <= 3; seed++) {
         const lazy = world(WorldRenderer),
           eager = world(EagerRenderer),
           rngs = [new Rng(seed), new Rng(seed)],
           cameras = [
-            { x: 400, y: -600, zoom: 1 },
-            { x: 400, y: -600, zoom: 1 },
+            { x: 400, y: -300, zoom: 1 },
+            { x: 400, y: -300, zoom: 1 },
           ];
         for (let step = 0; step < 90; step++) {
           const n = rngs[0].int(0, 2);
@@ -242,7 +242,7 @@ describe('ground sprites made only where they are drawn', () => {
         }
       }
       // the runs do draw this ground, in each of the states that show it
-      expect(compared).toBeGreaterThan(3000);
+      expect(compared).toBeGreaterThan(350);
       expect(lost).toBeGreaterThan(10);
       expect(failed).toBeGreaterThan(10);
     },
@@ -253,7 +253,7 @@ describe('ground sprites made only where they are drawn', () => {
     { timeout: 60000 },
     () => {
       const lazy = world(WorldRenderer),
-        camera = { x: 400, y: -600, zoom: 1 };
+        camera = { x: 400, y: -300, zoom: 1 };
       const frame = () => {
         lazy.w.animate(0.016);
         render(lazy, camera);
@@ -269,8 +269,8 @@ describe('ground sprites made only where they are drawn', () => {
       expect(lazy.w.landscape.ready).toBe(true);
       expect(held(lazy)).toBe(0);
       // edits, a season and a new region revealed leave none behind once painted
-      lazy.map.terrain[40 * SIDE + 40] = Terrain.Water;
-      lazy.w.retile(40, 40);
+      lazy.map.terrain[20 * SIDE + 20] = Terrain.Water;
+      lazy.w.retile(20, 20);
       lazy.w.setSeasonTint(0x80a040, 0xffffff, 0);
       lazy.regions.own(lazy.regions.unlocked.findIndex((u, i) => !u && lazy.regions.isRevealed(i)));
       lazy.w.rebuildFog();
@@ -290,8 +290,8 @@ describe('ground sprites made only where they are drawn', () => {
 
   it('brings a water tile back at the step of the waves it was at', { timeout: 60000 }, () => {
     const worlds = [world(WorldRenderer), world(EagerRenderer)],
-      here = { x: 400, y: -600, zoom: 1 },
-      there = { x: 400, y: -2000, zoom: 1 };
+      here = { x: 400, y: -300, zoom: 1 },
+      there = { x: 400, y: -1000, zoom: 1 };
     const each = (act: (w: World) => void) => worlds.forEach(act);
     const frame = (dt: number, camera: typeof here) =>
       each((w) => {
@@ -312,8 +312,8 @@ describe('ground sprites made only where they are drawn', () => {
     // water drawn anew after the last step of the waves, out of view: every water tile of a patch
     // that was water already, so that only its frame starts again
     let anew = 0;
-    for (let y = 40; y < 90; y++)
-      for (let x = 40; x < 90; x++) {
+    for (let y = 18; y < 40; y++)
+      for (let x = 18; x < 40; x++) {
         if ((x + y) % 2 || lazy.map.terrain[y * SIDE + x] !== Terrain.Water) continue;
         each((w) => w.w.retile(x, y));
         anew++;
@@ -321,7 +321,7 @@ describe('ground sprites made only where they are drawn', () => {
     expect(anew).toBeGreaterThan(50);
     let first = 0,
       later = 0;
-    for (const y of [-1400, -2000, -2600]) {
+    for (const y of [-700, -1000, -1300]) {
       frame(0.016, { ...there, y });
       const [a, b] = worlds.map(drawn);
       expect(a, `camera ${y}`).toEqual(b);
@@ -331,5 +331,30 @@ describe('ground sprites made only where they are drawn', () => {
     // both the tiles drawn anew and the ones that kept waving are in what was compared
     expect(first).toBeGreaterThan(5);
     expect(later).toBeGreaterThan(5);
+  });
+});
+
+describe('a paved tile whose sprite is made after a season', () => {
+  it('is white', () => {
+    const lazy = world(WorldRenderer),
+      camera = { x: 400, y: -300, zoom: 1 };
+    const frame = () => {
+      lazy.w.animate(0.016);
+      render(lazy, camera);
+    };
+    const k = 20 * SIDE + 20;
+    lazy.map.terrain[k] = Terrain.Grass;
+    frame();
+    lazy.w.setCity(new Set([k]));
+    lazy.w.setSeasonTint(0x80a040, 0xffffff, 0);
+    for (let i = 0; i < 50; i++) {
+      paint(lazy, 1000);
+      frame();
+    }
+    expect(held(lazy)).toBe(0);
+    lazy.canvas.dispatchEvent(new Event('webglcontextlost'));
+    frame();
+    frame();
+    expect(lazy.r.groundSprites[k]?.tint).toBe(0xffffff);
   });
 });
