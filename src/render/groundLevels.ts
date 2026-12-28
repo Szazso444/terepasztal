@@ -16,8 +16,7 @@
 export const BUDGET = 320 * 1024 * 1024;
 /**
  * What may be held on top of the budget while the camera is zoomed out, for the level a zoom-in
- * will read. Close-view copies, which only closer zooms make, are not there then, so the most the
- * card holds does not rise.
+ * will read. Close-view copies kept from a closer view come out of it like out of the rest.
  */
 export const AHEAD = 128 * 1024 * 1024;
 /**
@@ -42,6 +41,8 @@ const SOON_S = 0.1;
 const FIRST = 1e9;
 /** How much wider the view of the next zoom step out is. */
 const STEP_OUT = 1.5;
+/** How much of the ground about the view that step may show: it goes out about the pointer. */
+const STEP_OUT_REACH = 2;
 
 export interface Rect {
   x: number;
@@ -68,6 +69,8 @@ export interface Gaze {
   panY: number;
   /** where a zoom under way ends */
   target?: { view: Rect; scale: number };
+  /** bytes the close-view copies hold beside these pictures (landscape.ts) */
+  sharp?: number;
 }
 
 /** Bytes of a picture's levels from `level` to the last, four a texel. */
@@ -110,6 +113,14 @@ const scaled = ({ x, y, w, h }: Rect, by: number): Rect => ({
  */
 export function limitFor(gaze: Gaze, budget = BUDGET): number {
   return budget + (gaze.scale <= AHEAD_UP_TO ? AHEAD : 0);
+}
+
+/**
+ * What the card may go on holding, pictures no longer wanted included. Close-view copies take
+ * their bytes from it, but not zoomed out, where what is spare is what a zoom-in comes back to.
+ */
+export function keepFor(gaze: Gaze, budget = BUDGET): number {
+  return limitFor(gaze, budget) - (gaze.scale <= AHEAD_UP_TO ? 0 : (gaze.sharp ?? 0));
 }
 
 /** A picture's level to be held from, and how soon it is to get there (smaller is sooner). */
@@ -192,6 +203,14 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BU
   hand(edge, rough, coming);
   hand(edge, read, coming);
   for (const wish of wishes) wish.now = wish.level;
+  // What the close-view copies hold comes out of the room past the view and its edge. A level
+  // short of read for what a step out about the pointer may show stays all the same: it is small,
+  // and without it that step would show the coarsest level.
+  const sharp = gaze.sharp ?? 0;
+  if (sharp) {
+    hand(scaled(way, STEP_OUT_REACH), rough, Infinity);
+    spent += sharp;
+  }
   hand(out, (p) => neededLevel(scale / STEP_OUT, p));
   hand(out, rough);
   hand(out, read);
@@ -201,7 +220,8 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BU
   let most = budget;
   if (!target && !panX && !panY && pictures.length && next(pictures[0]) < read(pictures[0])) {
     if (next(pictures[0]) === 0) most = limitFor(gaze, budget);
-    hand(view, next, most);
+    // (this is the view itself, so the close-view copies take nothing from it)
+    hand(view, next, most + sharp);
   }
   hand(null, () => 1, most);
   // level 0 round a view that reads it, so that a pan finds it there

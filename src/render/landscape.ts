@@ -16,6 +16,7 @@ import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
 import { canCopy } from './groundCopy';
 import { GroundDetail, type GroundCard } from './groundDetail';
+import { levelBytes } from './groundLevels';
 import {
   buildRelief,
   updateRelief,
@@ -628,6 +629,21 @@ export class Landscape {
       else c.before.sprite.alpha = 1 - c.faded / SEASON_FADE_MS;
     }
   }
+  /**
+   * Bytes the close-view copies hold on the card, shown or not: they stay when the view draws
+   * back. The ground's budget gives up as much of what it holds past the view (groundLevels.ts).
+   */
+  private sharpBytes() {
+    let bytes = 0;
+    const add = ({ pixelWidth, pixelHeight }: TextureSource) =>
+      (bytes += levelBytes(pixelWidth, pixelHeight, 0));
+    for (const c of this.chunks.values()) {
+      if (c.sharp) add(c.sharp.source);
+      // a copy fading out under the next season's picture is no base picture of the ground's
+      if (c.before && !this.detail.has(c.before.texture)) add(c.before.texture.source);
+    }
+    return bytes;
+  }
   private show(c: Chunk) {
     const sharp = this.sharpShown && c.sharp;
     c.sprite.texture = sharp || c.base;
@@ -964,7 +980,8 @@ export class Landscape {
       changed = true;
     }
     if (this.view && !this.contextLost) {
-      this.detail.step(this.view, this.pixelScale, this.lastFlush, this.aimScale);
+      const { view, pixelScale, lastFlush, aimScale } = this;
+      this.detail.step(view, pixelScale, lastFlush, aimScale, this.sharpBytes());
       if (this.detail.repaints.size) this.pump();
     }
     this.settleWaiters();

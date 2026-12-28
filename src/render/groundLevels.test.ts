@@ -138,6 +138,31 @@ describe('planLevels', () => {
     expect(limitFor(gazeAt(0, 0, 1))).toBe(BUDGET);
   });
 
+  it('takes what the close-view copies hold from the room past the view, not from the view', () => {
+    // 48 copies of a chunk at twice the size
+    const held = 48 * levelBytes(1040, 936, 0);
+    for (const size of [160, 352]) {
+      const all = pictures(size),
+        floor = size === 160 ? 1 : COARSEST;
+      for (const zoom of [0.5, 1, 1.5, 2, 4]) {
+        const gaze = gazeAt(0, size * 16, zoom),
+          without = planLevels(all, gaze),
+          wishes = planLevels(all, { ...gaze, sharp: held });
+        expect(bytes(all, wishes)).toBeLessThanOrEqual(bytes(all, without));
+        wishes.forEach((w, i) => {
+          // what is wanted of the view and its edge is what it was, and nothing passes the floor
+          expect(w.now).toBe(without[i].now);
+          expect(w.level).toBeLessThanOrEqual(floor);
+          if (overlaps(all[i], gaze.view))
+            expect(w.level).toBeLessThanOrEqual(neededLevel(zoom, all[i]));
+          // a step out starts a level short of what it reads, at most
+          if (overlaps(all[i], viewAt(0, size * 16, zoom / 1.4)))
+            expect(w.level).toBeLessThanOrEqual(neededLevel(zoom / 1.4, all[i]) + 1);
+        });
+      }
+    }
+  });
+
   it('brings the whole of a resting view a level finer than it reads, for the zoom-in', () => {
     for (const size of [160, 352]) {
       const all = pictures(size);

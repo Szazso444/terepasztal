@@ -434,6 +434,30 @@ describe('ground detail', () => {
     }
   }, 60_000);
 
+  it('gives up spare pictures to the close-view copies up close, and keeps them zoomed out', async () => {
+    const copies = 48 * levelBytes(1040, 936, 0),
+      w = world(352);
+    let time = 0;
+    const rest = async (zoom: number, sharp: number) => {
+      for (let f = 0; f < 600; f++) {
+        w.detail.step(viewAt(0, 5600, zoom), zoom, (time += 16), zoom, sharp);
+        await w.slow.answer();
+      }
+      return w.detail.held;
+    };
+    w.detail.step(viewAt(0, 5600, 1), 1, 0);
+    w.places.forEach((_, i) => w.paint(i));
+    const without = await rest(2, 0),
+      beside = await rest(2, copies);
+    expect(beside).toBeLessThan(without - copies / 2);
+    // zoomed out what was brought for the zoom-in is there all the same
+    const out = await rest(0.5, copies);
+    expect(await rest(0.75, copies)).toBeGreaterThanOrEqual(out);
+    const restores = w.detail.restores;
+    await rest(0.5, copies);
+    expect(w.detail.restores).toBe(restores);
+  }, 60_000);
+
   it('knows where a zoom about a point of the screen ends', () => {
     // about the point (300, 200), from 1000 wide to 800 wide, ending 500 wide
     const about = (w: number) => ({

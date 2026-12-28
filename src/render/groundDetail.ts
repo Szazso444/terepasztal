@@ -5,7 +5,7 @@ import { putTopLevel } from './groundGl';
 import {
   BUDGET,
   levelBytes,
-  limitFor,
+  keepFor,
   overlaps,
   planLevels,
   type Gaze,
@@ -120,6 +120,8 @@ export class GroundDetail {
   private ready: { entry: Entry; pixels: ArrayBuffer }[] = [];
   private flying = 0;
   private gaze: (Gaze & { time: number; aim: number }) | null = null;
+  /** bytes the close-view copies held at the last `step` */
+  private sharp = 0;
   /** when this frame's work began, moved back by what it took before `step` */
   private began = 0;
   /** milliseconds pictures arriving since the last `step` have taken of the frame's time */
@@ -230,8 +232,10 @@ export class GroundDetail {
    * One frame's work, for the camera's view at `scale` screen pixels a world pixel, zooming to
    * `aim` of them.
    */
-  step(view: Rect, scale: number, time: number, aim = scale) {
+  step(view: Rect, scale: number, time: number, aim = scale, sharp = 0) {
     if (this.off || !this.card) return;
+    if (sharp !== this.sharp) this.planned = false;
+    this.sharp = sharp;
     this.look(view, scale, time, aim);
     this.sweep();
     this.plan();
@@ -267,9 +271,15 @@ export class GroundDetail {
       aim,
       panX,
       panY,
+      sharp: this.sharp,
       target:
         aim === scale ? undefined : { view: ending(view, last?.view, scale / aim), scale: aim },
     };
+  }
+
+  /** Whether this picture is one of those kept here. */
+  has(texture: Texture) {
+    return this.entries.has(texture);
   }
 
   /** Forget the pictures whose textures were destroyed. */
@@ -294,7 +304,7 @@ export class GroundDetail {
       wished += levelBytes(e.width, e.height, e.wish.level);
     });
     // a view that does not fit the budget is held whole all the same
-    this.limit = Math.max(limitFor(this.gaze, this.budget), wished);
+    this.limit = Math.max(keepFor(this.gaze, this.budget), wished);
   }
 
   private cut(e: Entry, level: number) {

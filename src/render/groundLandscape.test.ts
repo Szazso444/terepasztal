@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RendererType, type TextureSource } from 'pixi.js';
 import { emptyMap } from '../world/mapgen';
+import { levelBytes } from './groundLevels';
 import { Landscape, type LandscapeGpu, type PainterPool } from './landscape';
 
 afterEach(() => vi.restoreAllMocks());
@@ -134,6 +135,22 @@ describe('the landscape and its ground detail', () => {
     // the fade runs out, and the old pictures with it
     for (let f = 0; f < 4; f++) frame(1000);
     expect(landscape.detail.held).toBe(one);
+  });
+
+  it('counts the close-view copies against the ground’s room, and base pictures stay', () => {
+    const { landscape, worker, frame } = setup();
+    const step = vi.spyOn(landscape.detail, 'step');
+    landscape.focus(HERE, 2);
+    for (let i = 0; i < 9; i++) worker.paint();
+    frame();
+    const sharp = worker.sent.filter((m) => m.scale === 2).length;
+    expect(sharp).toBeGreaterThan(0);
+    // the stub's pictures are 16 x 16 whatever their scale
+    expect(step.mock.lastCall![4]).toBe(sharp * levelBytes(16, 16, 0));
+    // drawn back, the copies are still on the card
+    landscape.focus(HERE, 1);
+    frame();
+    expect(step.mock.lastCall![4]).toBe(sharp * levelBytes(16, 16, 0));
   });
 
   it('asks for copies of base pictures only, and forgets all with the context or itself', () => {
