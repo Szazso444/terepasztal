@@ -79,14 +79,19 @@ def uncut():
     im = Image.new('RGBA', (C, C))
     dr = ImageDraw.Draw(im)
     green = [(54, 84, 38), (84, 112, 46), (118, 138, 54), (156, 162, 74)]
+    # tufts of uneven size round a trunk, thick behind it and to one side, open to the other
     feet = []
-    for _ in range(620):
-        a, r = random.uniform(0, 6.283), random.uniform(0, 1) ** 0.5
-        feet.append((262 + np.sin(a) * r * 84 * random.uniform(0.85, 1.1), 256 + np.cos(a) * r * 186 * random.uniform(0.88, 1.1)))
+    for a, r, big in [(2.7, 0.62, 1.1), (3.5, 0.95, 0.7), (4.3, 0.55, 1.0), (1.75, 0.45, 0.6)]:
+        for _ in range(int(58 * big)):
+            feet.append((262 + np.cos(a) * r * 82 + random.gauss(0, 7 * big), 256 + np.sin(a) * r * 168 + random.gauss(0, 17 * big)))
+    # single ones stray out over the ground, none on the open side
+    for _ in range(26):
+        a, r = random.uniform(1.6, 5.2), random.uniform(0.5, 1.35)
+        feet.append((262 + np.cos(a) * r * 84, 256 + np.sin(a) * r * 170))
     for b, a in sorted(feet):
         h = K * random.uniform(2.8, 5.4)
         tuft(dr, a, b, h, green, 3, 1.3)
-        if random.random() < 0.2:
+        if random.random() < 0.09:
             x, r = a + K * random.uniform(-1, 1.6), K * 0.42
             dr.ellipse([x - r, b - h - r * 1.6, x + r, b - h + r * 1.6], fill=(222, 202, 134, 255))
     return im

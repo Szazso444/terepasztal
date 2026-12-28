@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { biomes, run } from './land-sprites.mjs';
+import { biomes, run, withShade } from './land-sprites.mjs';
 
 describe("a biome's own atlas", () => {
   it('is what its painted sheets give', () => {
@@ -43,5 +43,37 @@ describe("a biome's own atlas", () => {
     expect(frames['land_test/tower'].w).toBeGreaterThanOrEqual(12 * resolution);
     expect(run('test', { source, assets, check: true }).same).toBe(true);
     rmSync(dir, { recursive: true });
+  });
+});
+
+describe('the shade of a beast', () => {
+  /** A body 40 wide and 20 high on two legs 10 high, and a crumb beside it. */
+  function beast() {
+    const png = new PNG({ width: 90, height: 60 });
+    png.data.fill(0);
+    const box = (x0, y0, w, h) => {
+      for (let y = y0; y < y0 + h; y++)
+        for (let x = x0; x < x0 + w; x++) png.data.set([200, 120, 60, 255], (y * 90 + x) * 4);
+    };
+    box(20, 15, 40, 20);
+    box(22, 35, 4, 10);
+    box(54, 35, 4, 10);
+    box(4, 44, 2, 2);
+    return png;
+  }
+  const at = (png, x, y) => png.data[(y * png.width + x) * 4 + 3];
+
+  it('falls to the right of it, darkest at its hooves, and leaves the beast as it is', () => {
+    const bare = beast(),
+      out = withShade(bare);
+    for (let y = 0; y < 60; y++)
+      for (let x = 10; x < 90; x++) if (at(bare, x, y)) expect(at(out, x, y)).toBe(255);
+    const row = 44;
+    expect(at(out, 30, row)).toBeGreaterThan(at(out, 66, row));
+    expect(at(out, 66, row)).toBeGreaterThan(10);
+    expect(at(out, 12, row)).toBeLessThan(10);
+    // nothing in the air over it, and the crumb is gone
+    for (let x = 0; x < out.width; x++) expect(at(out, x, 8)).toBe(0);
+    expect(at(out, 4, 44)).toBe(0);
   });
 });

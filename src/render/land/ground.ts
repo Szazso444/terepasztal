@@ -25,6 +25,7 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { Material, materialAt, stoneFill, type LandscapeMap } from '../landscapeModel';
 import { sampleSurface, surfaceLocation, surfaceMaterial, surfaceNoise } from '../terrainMaterials';
 import { bankMaterial, isRiver } from '../waterPaint';
+import { onLand } from './meadows';
 import { stampsOf, VARIANTS, type Ramp, type RGB } from './strokes';
 
 /** What a biome's rules are told of a point. */
@@ -210,18 +211,20 @@ function meanOf(sheet: Uint8ClampedArray, surface: number) {
  *
  *  - `tongues`: tufts and leaves, for ground that grows
  *  - `drifts`: long flat streaks, as the wind lays sand and snow
+ *  - `blades`: narrow blades of grass, for a meadow
  *  - `grit`: broken crumbs, for stone and earth
  */
-export type Edge = 'tongues' | 'drifts' | 'grit';
+export type Edge = 'tongues' | 'drifts' | 'blades' | 'grit';
 const FRAY = 512;
 /** Per edge: how many shapes, their half width and how much that varies, their height to it, and their lean. */
 const EDGES: Record<Edge, readonly [number, number, number, number, number]> = {
   tongues: [9000, 3, 5, 1.1, 0.9],
   drifts: [5200, 9, 22, 0.16, -0.22],
+  blades: [22000, 1.1, 1.5, 2.7, 0.9],
   grit: [12000, 2.4, 4.5, 0.62, 0],
 };
 const fraySheets: Partial<Record<Edge, Float32Array>> = {};
-function frayOf(edge: Edge) {
+export function frayOf(edge: Edge) {
   const known = fraySheets[edge];
   if (known) return known;
   const out = new Float32Array(FRAY * FRAY).fill(0.5),
@@ -240,8 +243,16 @@ function frayOf(edge: Edge) {
       for (let x = -Math.ceil(rx * 1.6); x <= rx * 1.6; x++) {
         const a = (edge === 'drifts' ? x : x + slant * y) / rx,
           b = (edge === 'drifts' ? y - slant * x : y) / ry;
-        if (a * a + b * b > 1) continue;
-        out[((cy + y + 2 * FRAY) % FRAY) * FRAY + ((cx + x + 2 * FRAY) % FRAY)] = v;
+        const k = ((cy + y + 2 * FRAY) % FRAY) * FRAY + ((cx + x + 2 * FRAY) % FRAY),
+          far = Math.hypot(a, b);
+        if (edge !== 'drifts') {
+          if (far <= 1) out[k] = v;
+          continue;
+        }
+        // a flat streak shows its rim as a stair of pixels, so a texel takes as much of it as it covers
+        const steep = Math.hypot(a / rx - (slant * b) / ry, b / ry) / Math.max(1e-6, far),
+          cover = Math.min(1, (1 - far) / steep + 0.5);
+        if (cover > 0) out[k] += (v - out[k]) * cover;
       }
   }
   return (fraySheets[edge] = out);
@@ -337,6 +348,7 @@ export class LandPainter {
 
   /** Works out the form, the surroundings and the ground of every lattice point. */
   private survey() {
+    onLand(this.map);
     const { map, cols, rows, levels } = this,
       { w: mw, h: mh, originX: ox, originY: oy } = map,
       n = cols * rows;
@@ -668,7 +680,8 @@ export class LandPainter {
       r = 0,
       g = 0,
       b = 0,
-      rim = 0;
+      rim = 0,
+      read = -1;
     for (let q = layers.length - 1; q >= 0 && left > 0.01; q--) {
       if (!(some & (1 << q))) continue;
       const layer = layers[q];
@@ -686,7 +699,9 @@ export class LandPainter {
         }
         if (a <= 0) continue;
       }
-      sampleSurface(sheet, layer.surface, wx - this.back, wy - this.back, texel);
+      // the layers of one ground mostly share its picture: it is read once a point
+      if (layer.surface !== read)
+        sampleSurface(sheet, (read = layer.surface), wx - this.back, wy - this.back, texel);
       const mean = meanOf(sheet, layer.surface),
         grain = layer.grain ?? 1,
         w = left * a;

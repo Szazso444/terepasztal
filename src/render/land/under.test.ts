@@ -19,7 +19,8 @@ describe('what ties a tree to its ground', () => {
       for (const key of ['props/oak_1', 'props/bush_0', 'land_plains/rose', 'props/poplar_1']) {
         const parts = underOf(field(), season, key, 9.2, 8.7, 40);
         expect(parts.some((p) => p.flat)).toBe(true);
-        expect(parts.some((p) => !p.flat)).toBe(true);
+        // a bush's own leaves come down to the ground
+        expect(parts.some((p) => !p.flat)).toBe(!/bush|rose/.test(key));
         for (const p of parts) expect(atlasFile.frames).toHaveProperty([p.key]);
       }
     expect(underOf(field(), 'summer', 'props/coal_0', 9, 9, 40)).toEqual([]);
@@ -108,6 +109,18 @@ describe('the trees of open grassland', () => {
     expect(seen.size).toBeGreaterThanOrEqual(4);
     for (const n of seen.values()) expect(n).toBeLessThan(900 * 0.6);
     expect(sizes.size).toBeGreaterThan(8);
+  });
+
+  it('have no cactus or acacia of the desert beside them, but far out in it there are', () => {
+    const map = emptyMap(5, 20, 20, Terrain.Grass),
+      at = (x: number, kind: PropKind) => fieldTree(map, x, 10, { kind, variant: 0, ox: 0, oy: 0 });
+    map.climate = Uint8Array.from({ length: 400 }, (_, i) =>
+      i % 20 < 8 ? Biome.Plains : Biome.Desert,
+    );
+    for (const kind of ['cactus', 'acacia'] as const) {
+      for (const x of [6, 8, 10]) expect(at(x, kind)?.key, `${kind} ${x}`).toContain('dryshrub');
+      expect(at(11, kind)).toBeNull();
+    }
   });
 
   it('leaves a wood, other lands and what is no such tree as the map has them', () => {

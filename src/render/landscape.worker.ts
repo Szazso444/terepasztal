@@ -52,7 +52,7 @@ import { hash2 } from '../engine/rng';
 import { Biome, Terrain } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
-import { LUSH_FROM, LUSH_GRASS, TALL_FROM, TALL_GRASS } from './grassTufts';
+import { TALL_FROM, TALL_GRASS } from './grassTufts';
 import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { POOL_SIZE, ShadePainter } from './land/shade';
@@ -315,7 +315,9 @@ self.onmessage = async (event: MessageEvent) => {
           block = false,
           // a wet one, that stands before the water of a fall
           standing = false,
-          veg = 0;
+          veg = 0,
+          // how much of it blades and stones of a bank cover
+          grown = 0;
         let steep: number | undefined =
             red > 0 || (hilly && !raised && relief.style.faces) ? 0 : undefined,
           slope = 0,
@@ -343,7 +345,10 @@ self.onmessage = async (event: MessageEvent) => {
               standing = outcrops.before(p);
               outcrops.colour(p, blockTone);
               steep = 1;
-            } else veg = outcrops.turf(p) || verdure.turf(p);
+            } else {
+              veg = outcrops.turf(p);
+              grown = verdure.turf(p);
+            }
           } else
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
         }
@@ -567,20 +572,26 @@ self.onmessage = async (event: MessageEvent) => {
           const dryBeach = beach > 0 ? Math.min(beach, sand) * beachSnow(shore, tx, ty, wx, wy) : 0;
           // it lies in the hollows first, and long blades stand out of it
           const lie = open > 0 ? land.form() * open : 0,
-            // its edge breaks up over the grass as every edge of the land does
-            torn = open > 0 ? land.breaks() * open : 0,
+            // its edge follows the blades a little; broken as far as an edge of grass is, it fell apart
+            // into crumbs of a pixel
+            torn = open > 0 ? land.breaks() * open * 0.3 : 0,
             // and more of it the higher the ground
             deep = Math.min(1, winter * (1 + (0.07 * z) / relief.style.step)),
             cover = winterSnow(wx, wy, deep, lie, torn),
             own = winterRim;
-          // it has a thickness: its far edge throws a shade on the ground
-          if (cover < 0.99) edge = Math.max(0, winterSnow(wx - 0.08, wy, deep, lie, torn) - cover);
+          // it has a thickness: a cool shade lies on the ground along its lower side
+          if (cover < 0.99)
+            edge = Math.max(0, winterSnow(wx - 0.055, wy - 0.055, deep, lie, torn) - cover);
           winterRim = own;
           fallen =
             cover *
             (1 - sand + dryBeach) *
             (1 - 0.7 * road) *
-            (1 - 0.6 * unit((blade - 0.35) / 0.5));
+            // blades stand through it here and there, in clumps
+            (1 -
+              0.6 *
+                unit((blade - 0.35) / 0.5) *
+                unit((surfaceNoise(wx * 0.9, wy * 0.9, 657) - 0.52) * 7));
           // a stone keeps its cap where the turf beside it has thawed
           if (block && outcrops.flat(py * width + px))
             fallen = Math.max(fallen, 0.92 * unit(winter * 1.7));
@@ -602,7 +613,7 @@ self.onmessage = async (event: MessageEvent) => {
             bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           unshaded = lumaOf(color);
-          if (veg > 0) {
+          if (grown > 0) {
             for (let c = 0; c < 3; c++) turf[c] = color[c];
             // the blades have one colour each, under the light and the season of the ground they stand on
             if (verdure.colour(py * width + px, turf)) {
@@ -625,12 +636,9 @@ self.onmessage = async (event: MessageEvent) => {
           if (block) takes = 0;
           else if (blocks) takes *= 1 - 0.5 * (steep ?? 0);
           banked = bank.on > 0 || bank.foot > 0 ? lumaOf(color) / Math.max(1, unshaded) : 1;
-          if (veg > 0) {
-            // the shade at the foot of the rock, else the blades and stones of the bank
-            const p = py * width + px;
-            if (outcrops.turf(p) > 0) for (let c = 0; c < 3; c++) color[c] *= veg;
-            else verdure.lay(p, color, turf, 1);
-          }
+          // the shade at the foot of the rock
+          if (veg > 0) for (let c = 0; c < 3; c++) color[c] *= veg;
+          if (grown > 0) verdure.lay(py * width + px, color, turf, 1);
         }
         let rock = 0;
         if (red > 0) {
@@ -831,14 +839,7 @@ self.onmessage = async (event: MessageEvent) => {
         const long = land.long(tx, ty),
           length = (1.6 + hash2(ix, iy, 17) * 1.5) * long;
         if (tx >= x - 0.5 && ty >= y - 0.5 && tx < x + w - 0.5 && ty < y + h - 0.5)
-          tufts.push(
-            ...[sx, sy, length],
-            long > TALL_FROM
-              ? TALL_GRASS
-              : long > LUSH_FROM && material === Material.Grass
-                ? LUSH_GRASS
-                : material,
-          );
+          tufts.push(sx, sy, length, long > TALL_FROM ? TALL_GRASS : material);
       }
     // Small stones are baked into the same terrain image, never spawned as objects.
     for (let iy = Math.floor((y + oy - 0.7) / 0.4); iy <= Math.ceil((y + h + oy + 0.7) / 0.4); iy++)
@@ -1210,7 +1211,7 @@ let snowed = 0;
 const SNOW_CAP = [220, 225, 228];
 /** How much of red, green and blue the snow's own hollows lose, and the ground at its far edge. */
 const SNOW_SHADE = [0.2, 0.14, 0.05],
-  EDGE_SHADE = [0.2, 0.16, 0.09],
+  EDGE_SHADE = [0.36, 0.26, 0.1],
   SNOW_RIM = [0.2, 0.13, 0.03];
 /**
  * Ice lies high, where the height light lifts it by a quarter: its texture keeps under the cap, a
@@ -1230,13 +1231,14 @@ let winterRim = 0;
 function winterSnow(wx: number, wy: number, cover: number, form = 0, torn = 0) {
   const n =
     surfaceNoise(wx * 0.42, wy * 0.42, 651) * 0.5 +
-    surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.32 +
-    surfaceNoise(wx * 7, wy * 7, 655) * 0.18;
+    surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.36 +
+    surfaceNoise(wx * 5, wy * 5, 655) * 0.14;
   // the noise gathers round its middle
   const deep =
     (cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form - 0.075 * torn) / (torn ? 0.062 : 0.07);
   winterRim = cover < 0.99 ? 1 - unit(deep - 0.75) : 0;
-  return unit((deep - 0.3) / 0.4);
+  // it thins out over a few pixels, so no step of them shows
+  return unit((deep - 0.1) / 0.8);
 }
 /** How much of the snow stays on a beach at (tx, ty): none where the water reaches, all inland. */
 function beachSnow(shore: Shore, tx: number, ty: number, wx: number, wy: number) {

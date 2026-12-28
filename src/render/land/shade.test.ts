@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AtlasRegistry } from '../../engine/atlas';
 import { emptyMap } from '../../world/mapgen';
 import { Terrain } from '../../world/tiles';
-import { POOL_SIZE, ShadePainter } from './shade';
+import { CAST_FOOT, POOL_SIZE, ShadePainter } from './shade';
 import { Undergrowth } from './undergrowth';
 
 const POOL = [100, 60, 30, 16, 0.5, 0.6, 0.7, 0.6];
@@ -53,6 +53,27 @@ describe('the pools of shade in the painted ground', () => {
     for (let y = 48; y < 76; y++)
       for (let x = 41; x < 145; x++)
         all(x, y).forEach((v, c) => expect(Math.abs(v - all(x - 1, y)[c])).toBeLessThan(9));
+  });
+
+  it('begin a cast shade at the foot of its trunk and keep it inside its own measure', () => {
+    const [cx, cy, rx, ry] = [100, 60, 40, 18],
+      p = new ShadePainter();
+    p.begin([cx, cy, rx, -ry, 0.5, 0.6, 0.7, 0.8], {
+      ...{ left: 0, top: 0, width: 200, height: 120, scale: 1 },
+    });
+    const at = (x: number, y: number) => {
+      const c = [100, 100, 100];
+      p.lay(Math.round(y) * 200 + Math.round(x), c, 1, 0);
+      return c[0];
+    };
+    const foot = [cx + CAST_FOOT[0] * rx, cy + CAST_FOOT[1] * ry];
+    // dark from the foot to the crown's middle with no gap, nothing on the light's side
+    for (let t = 0.05; t <= 1; t += 0.05)
+      expect(at(foot[0] + (cx - foot[0]) * t, foot[1] + (cy - foot[1]) * t)).toBeLessThan(80);
+    for (let y = 40; y < 80; y++) {
+      expect(at(foot[0] - 5, y)).toBe(100);
+      expect(at(cx + rx, y)).toBeCloseTo(100, 1);
+    }
   });
 
   it('forget the last picture, and cost nothing on one without', () => {

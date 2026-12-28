@@ -72,16 +72,38 @@ const smooth = (x: number) => {
   x = Math.max(0, Math.min(1, x));
   return x * x * (3 - 2 * x);
 };
+/**
+ * The lattice squares last read, by seed: a painter goes from one pixel to the next, and most of its
+ * noise is so slow that many pixels in a row lie in one square. Four numbers of a square each: its
+ * corners' draws a, b - a, c - a and a - b - c + d, and beside them which square it is.
+ */
+const SQUARES = 512,
+  squareOf = new Float64Array(SQUARES * 3).fill(NaN),
+  drawn = new Float64Array(SQUARES * 4);
+/** Smooth value noise, 0 to 1. */
 export function surfaceNoise(x: number, y: number, seed: number) {
   const ix = Math.floor(x),
     iy = Math.floor(y),
-    u = smooth(x - ix),
-    v = smooth(y - iy);
-  const a = hash2(ix, iy, seed),
-    b = hash2(ix + 1, iy, seed),
-    c = hash2(ix, iy + 1, seed),
-    d = hash2(ix + 1, iy + 1, seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    k = (Math.imul(seed, 0x9e3779b1) >>> 23) * 3,
+    j = (k / 3) * 4;
+  if (squareOf[k] !== ix || squareOf[k + 1] !== iy || squareOf[k + 2] !== seed) {
+    const a = hash2(ix, iy, seed),
+      b = hash2(ix + 1, iy, seed),
+      c = hash2(ix, iy + 1, seed),
+      d = hash2(ix + 1, iy + 1, seed);
+    squareOf[k] = ix;
+    squareOf[k + 1] = iy;
+    squareOf[k + 2] = seed;
+    drawn[j] = a;
+    drawn[j + 1] = b - a;
+    drawn[j + 2] = c - a;
+    drawn[j + 3] = a - b - c + d;
+  }
+  const s = x - ix,
+    t = y - iy,
+    u = s * s * (3 - 2 * s),
+    v = t * t * (3 - 2 * t);
+  return drawn[j] + drawn[j + 1] * u + drawn[j + 2] * v + drawn[j + 3] * u * v;
 }
 /**
  * How far, at most, the borders between materials wander off the tiles' own edges, in tiles along
@@ -335,7 +357,9 @@ export function driftShare(map: LandscapeMap, x: number, y: number) {
 }
 /** The drift of the open ground's borders at map point (x, y), tiles, in `out`: none near water, ice or stone. */
 export function openDrift(map: LandscapeMap, x: number, y: number, out: number[]) {
-  const d = openRange(map, x, y);
+  driftAt(map, openRange(map, x, y), x, y, out);
+}
+function driftAt(map: LandscapeMap, d: number, x: number, y: number, out: number[]) {
   if (d > NEAR_FROM)
     borderDrift(x + map.originX, y + map.originY, out, slowShare(d), smallShare(d));
   else out[0] = out[1] = 0;
@@ -343,23 +367,30 @@ export function openDrift(map: LandscapeMap, x: number, y: number, out: number[]
 
 const swell = [0, 0],
   drift = [0, 0];
+/** From this range on (openRange) none of the four tiles round a point can be water. */
+const NO_WATER = 2.5;
 export function surfaceLocation(map: LandscapeMap, x: number, y: number) {
   const wx = x + map.originX,
-    wy = y + map.originY;
+    wy = y + map.originY,
+    range = openRange(map, x, y),
+    dry = range > NO_WATER;
   const coastal =
-    materialAt(map, x, y) === 5 ||
-    materialAt(map, x + 0.4, y) === 5 ||
-    materialAt(map, x - 0.4, y) === 5 ||
-    materialAt(map, x, y + 0.4) === 5 ||
-    materialAt(map, x, y - 0.4) === 5;
+    !dry &&
+    (materialAt(map, x, y) === 5 ||
+      materialAt(map, x + 0.4, y) === 5 ||
+      materialAt(map, x - 0.4, y) === 5 ||
+      materialAt(map, x, y + 0.4) === 5 ||
+      materialAt(map, x, y - 0.4) === 5);
   const width = coastal ? 0.22 : 0.29;
   const q = (surfaceNoise(wx * 10, wy * 10, 65) - 0.5) * (coastal ? 0.11 : 0.22);
   // the borders' slow wander, less beside water and none beside a river, a glacier or stone
   borderWander(wx, wy, swell);
   const calm = calmOf(map),
-    free = (1 - (1 - COAST_WANDER) * shoreShare(map, x, y)) * (calm ? calmAt(calm, map, x, y) : 1);
+    free =
+      (dry ? 1 : 1 - (1 - COAST_WANDER) * shoreShare(map, x, y)) *
+      (calm ? calmAt(calm, map, x, y) : 1);
   // and, away from water and stone, the wide drift that bends a long straight border
-  openDrift(map, x, y, drift);
+  driftAt(map, range, x, y, drift);
   return [
     x + (surfaceNoise(wx * 3.1, wy * 3.1, 5) - 0.5) * width * 2 + q + swell[0] * free + drift[0],
     y +

@@ -11,7 +11,8 @@ import { hash2 } from '../../engine/rng';
 import type { Season } from '../../sim/weather';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
-import { parcelAt } from './meadows';
+import { onLand, parcelAt } from './meadows';
+import { CAST_FOOT } from './shade';
 
 export interface UnderTone {
   /** the grass in the shade, and how much of it covers */
@@ -19,21 +20,23 @@ export interface UnderTone {
   cover: number;
   /** the blades round a foot */
   blades: number;
+  /** it falls to the lower right as one long shade, as that of the beasts does (tools/land-sprites.mjs) */
+  cast?: true;
 }
 export type UnderBook = Readonly<Record<Season, UnderTone>>;
 
 /** The green biomes that have it, by the tile's climate. */
 export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
   [Biome.Plains]: {
-    spring: { pool: 0x587a36, cover: 0.54, blades: 0x93b04a },
-    summer: { pool: 0x567434, cover: 0.54, blades: 0x96a548 },
-    autumn: { pool: 0x6a6a32, cover: 0.5, blades: 0xb09a4c },
-    winter: { pool: 0x93a2bc, cover: 0.34, blades: 0xb7a676 },
+    spring: { pool: 0x4a6a30, cover: 0.8, blades: 0x93b04a, cast: true },
+    summer: { pool: 0x48642e, cover: 0.8, blades: 0x96a548, cast: true },
+    autumn: { pool: 0x5a5a2c, cover: 0.76, blades: 0xb09a4c, cast: true },
+    winter: { pool: 0x8c9cb8, cover: 0.46, blades: 0xb7a676, cast: true },
   },
   // a wood's shade is cool, and what grows over a foot there is dark
   [Biome.Forest]: {
-    spring: { pool: 0x3f5230, cover: 0.66, blades: 0x7c9a46 },
-    summer: { pool: 0x3c4a2c, cover: 0.68, blades: 0x748c40 },
+    spring: { pool: 0x3f5230, cover: 0.66, blades: 0x627238 },
+    summer: { pool: 0x3c4a2c, cover: 0.68, blades: 0x5a6432 },
     autumn: { pool: 0x4c4028, cover: 0.62, blades: 0xa08444 },
     winter: { pool: 0x7d8ca6, cover: 0.4, blades: 0xa89468 },
   },
@@ -106,6 +109,9 @@ const POOL = 60,
   SKIRT = 50,
   UNCUT = 46;
 
+/** Bushes: their own leaves come down to the ground, and a tone's `cast` lies close under them. */
+const BUSH = /shrub_|bush|rose|broom|raspberry|thornbush|willow/;
+
 /** One of its pictures: where from the foot it lies, world px, and how. */
 export interface UnderPiece {
   key: string;
@@ -117,7 +123,7 @@ export interface UnderPiece {
   alpha: number;
   /** it lies on the ground; else it stands just before what it belongs to */
   flat: boolean;
-  /** a pool of shade, which the ground's painter lays down (shade.ts): half its width and height, world px */
+  /** a pool of shade, which the ground's painter lays down (shade.ts): half its width and height, world px; the height below 0 is the shade of a trunk and a crown */
   pool?: readonly [number, number];
 }
 
@@ -161,6 +167,7 @@ export function underOf(
     wy = Math.round((y + map.originY) * 16),
     roll = (k: number) => hash2(wx + k, wy - k * 3, map.seed + 5601),
     out: UnderPiece[] = [];
+  onLand(map);
   // a tree in a meadow under the scythe keeps the grass at its foot; nobody mows in a wood
   const tree = TREE.test(key),
     ring =
@@ -168,18 +175,33 @@ export function underOf(
       map.terrain[i] !== Terrain.Forest &&
       !!parcelAt(map.seed, x + map.originX, y + map.originY, -0.4);
   if (even && foot.pool) {
-    const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1));
-    out.push({
-      key: `land_under/pool_${Math.floor(roll(2) * 3)}`,
-      dx: width * (foot.skirt ? 0.12 : 0.2),
-      dy: width * (foot.skirt ? 0.02 : 0.05),
-      sx: roll(3) < 0.5 ? -k : k,
-      sy: k,
-      tint: tone.pool,
-      alpha: tone.cover,
-      flat: true,
-      pool: [k * POOL * 0.5, k * POOL * 0.29],
-    });
+    const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1)),
+      one = {
+        key: `land_under/pool_${Math.floor(roll(2) * 3)}`,
+        sx: roll(3) < 0.5 ? -k : k,
+        sy: k,
+        tint: tone.pool,
+        alpha: tone.cover,
+        flat: true,
+      };
+    // of a tree it begins at the foot of the trunk; a bush's own leaves come down to the ground
+    const wide = foot.skirt ? 0.5 : 0.48,
+      high = width * 0.19 + 2;
+    out.push(
+      tone.cast
+        ? {
+            ...one,
+            dx: width * (foot.skirt ? 0.22 : wide - 0.04),
+            dy: high * -CAST_FOOT[1],
+            pool: [width * wide, -high],
+          }
+        : {
+            ...one,
+            dx: width * (foot.skirt ? 0.12 : 0.2),
+            dy: width * (foot.skirt ? 0.02 : 0.05),
+            pool: [k * POOL * 0.5, k * POOL * 0.29],
+          },
+    );
   }
   if (ring) {
     const k = (Math.max(26, width * 0.62) / UNCUT) * (0.92 + 0.16 * roll(4));
@@ -194,7 +216,8 @@ export function underOf(
       ty + dy < map.h &&
       map.terrain[(ty + dy) * map.w + tx + dx] === Terrain.Forest,
     covered = wooded(1, 1) && (wooded(1, 0) || wooded(0, 1));
-  if (foot.blades && !covered) {
+  // (blades before a bush were a pale skirt round it)
+  if (foot.blades && !covered && !(tone.cast && BUSH.test(key))) {
     const [name, wide] = foot.skirt ? ['skirt', SKIRT] : ['collar', COLLAR],
       k = (width * foot.blades) / wide,
       // small ones are not flattened to a line

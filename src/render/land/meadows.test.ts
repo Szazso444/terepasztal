@@ -8,11 +8,13 @@ import {
   parcelsIn,
   pastureOf,
   pathAt,
+  rangesIn,
   tallAt,
   tileKey,
   type Parcel,
 } from './meadows';
 import { swells } from './ground';
+import { herdOf } from './meadowLife';
 
 const SEEDS = [4242, 7, 31337];
 /** Steps of the hedge of `p` a trodden path takes out. */
@@ -62,7 +64,7 @@ describe('the plan of the grassland', () => {
             expect(edgeOf(p, b.x, b.y)).toBeGreaterThanOrEqual(0);
             // no hedge on a trodden path
             if (b.id.startsWith('hedge')) expect(pathAt(seed, b.x, b.y)).toBeGreaterThan(0.4);
-            if (!/^gate|stile/.test(b.id)) continue;
+            if (!/^gate_[xy]|stile/.test(b.id)) continue;
             ways++;
             // the hedge comes up to its posts from both sides, or it is no gate
             expect(b.tied).toMatch(/^hedge/);
@@ -73,6 +75,39 @@ describe('the plan of the grassland', () => {
           }
         if (p.use === 'pasture') expect(ways + trodden(seed, p)).toBeGreaterThan(0);
       }
+  });
+
+  it('ends a flower meadow in tongues before the next square, not on its line', () => {
+    let on = 0,
+      n = 0;
+    for (const seed of SEEDS)
+      for (let k = -30; k < 30; k++)
+        for (let t = 0; t < 60; t += 0.37)
+          for (const [x, y] of [
+            [k * 13 + 0.01, t],
+            [t, k * 13 + 0.01],
+          ]) {
+            if (parcelAt(seed, x, y, 0.3)) continue;
+            n++;
+            if (bloomAt(seed, x, y).deep > 0.1) on++;
+          }
+    expect(on / n).toBeLessThan(0.02);
+  });
+
+  it('lets a small herd graze in the open, off fields, flowers and paths', () => {
+    let herds = 0;
+    for (const seed of SEEDS)
+      for (const p of rangesIn(seed, -200, -200, 200, 200)) {
+        const x = (p.x0 + p.x1 - 1) / 2,
+          y = (p.y0 + p.y1 - 1) / 2,
+          { count } = herdOf(p)!;
+        herds++;
+        expect(count).toBeGreaterThanOrEqual(4);
+        expect(count).toBeLessThanOrEqual(7);
+        expect(parcelAt(seed, x, y, 2)).toBeNull();
+        expect(bloomAt(seed, x, y).deep).toBeLessThan(0);
+      }
+    expect(herds).toBeGreaterThan(30);
   });
 
   it('gives a pasture its trough, its tree and the way to them from the gate, all inside', () => {
@@ -86,7 +121,9 @@ describe('the plan of the grassland', () => {
         for (const [x, y] of [gate, trough, tree])
           expect(hoovesAt(seed, x, y).bare).toBeGreaterThan(0);
         expect(hoovesAt(seed, ...herd).cropped).toBeGreaterThan(0);
-        expect(hoovesAt(seed, p.x0 - 3, p.y0).bare).toBeLessThan(0);
+        // (a herd in the open may have a way of its own there)
+        if (![...rangesIn(seed, p.x0 - 3, p.y0, p.x0 - 3, p.y0)].length)
+          expect(hoovesAt(seed, p.x0 - 3, p.y0).bare).toBeLessThan(0);
       }
   });
 

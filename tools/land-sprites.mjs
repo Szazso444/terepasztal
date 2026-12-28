@@ -28,12 +28,13 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
+import { capPng } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
-import { cell } from './interface-icons.mjs';
+import { cell, mirror } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
 
-const KINDS = ['small', 'tall', 'trunk', 'tree', 'part'];
+const KINDS = ['small', 'tall', 'trunk', 'tree', 'part', 'beast', 'post', 'sod'];
 
 /** The frame without its clear margin but for a texel: what is clear is drawn and paid for all the same. */
 export function snug(f) {
@@ -91,6 +92,258 @@ export function withoutSpecks(png) {
   return out;
 }
 
+/** How far (texels) from the outside a scrap may lie, and the most texels of one. */
+const RIM = 7,
+  SCRAP = 1100;
+/**
+ * A crown without the scraps of bark at its rim: a painted birch has bits of its white trunk there,
+ * which look like holes in the leaves. They take the colour of the leaves beside them.
+ */
+export function withoutScraps(png) {
+  const { width: w, height: h, data } = png,
+    solid = (p) => data[p * 4 + 3] >= SPECK_ALPHA,
+    bark = (p) => {
+      const [r, g, b] = data.subarray(p * 4, p * 4 + 3),
+        most = Math.max(r, g, b);
+      // a leaf is green even in its shade; bark, its outline and its half tones are not
+      return solid(p) && (most - Math.min(r, g, b) < most * 0.36 || g < r * 0.9);
+    },
+    // how far each texel is from the clear ground round the picture, in steps up to RIM
+    out = new Uint8Array(w * h).fill(255);
+  let edge = [],
+    top = h,
+    low = 0;
+  for (let p = 0; p < w * h; p++) {
+    if (solid(p)) {
+      top = Math.min(top, Math.floor(p / w));
+      low = Math.floor(p / w);
+    }
+    const x = p % w;
+    if (!solid(p) && (x === 0 || x === w - 1 || p < w || p >= w * (h - 1))) {
+      out[p] = 0;
+      edge.push(p);
+    }
+  }
+  const beside = (p) => [p % w ? p - 1 : -1, p % w < w - 1 ? p + 1 : -1, p - w, p + w];
+  for (const stack = [...edge]; stack.length;)
+    for (const n of beside(stack.pop()))
+      if (n >= 0 && n < w * h && out[n] && !solid(n)) {
+        out[n] = 0;
+        edge.push(n);
+        stack.push(n);
+      }
+  for (let step = 1; step <= RIM; step++)
+    edge = edge.flatMap((p) =>
+      beside(p).filter((n) => n >= 0 && n < w * h && out[n] === 255 && ((out[n] = step), true)),
+    );
+  const crown = (top + (low - top) * 0.62) * w,
+    seen = new Uint8Array(w * h),
+    result = new PNG({ width: w, height: h });
+  data.copy(result.data);
+  for (let s = 0; s < crown; s++) {
+    if (seen[s] || !bark(s)) continue;
+    const part = [s];
+    seen[s] = 1;
+    for (const p of part)
+      for (const n of beside(p))
+        if (n >= 0 && n < w * h && !seen[n] && bark(n)) {
+          seen[n] = 1;
+          part.push(n);
+        }
+    if (part.length > SCRAP || !part.some((p) => out[p] <= RIM)) continue;
+    for (const p of part) {
+      // the nearest leaf along either axis, and how light the scrap itself was there
+      let leaf = -1;
+      for (let d = 1; d < 40 && leaf < 0; d++)
+        for (const n of [p + d * w, p + d, p - d, p - d * w])
+          if (leaf < 0 && n >= 0 && n < w * h && solid(n) && !bark(n)) leaf = n;
+      if (leaf < 0) {
+        result.data[p * 4 + 3] = 0;
+        continue;
+      }
+      const light = 0.78 + (0.34 * (data[p * 4] + data[p * 4 + 1] + data[p * 4 + 2])) / 765;
+      for (let c = 0; c < 3; c++)
+        result.data[p * 4 + c] = Math.min(255, Math.round(data[leaf * 4 + c] * light));
+    }
+  }
+  return result;
+}
+
+/** How far the shade of a beast falls to the right and down for its height, and how dark it is at the hooves. */
+const FALL_X = 0.5,
+  FALL_Y = 0.12,
+  DARK = 0.66;
+/**
+ * A beast with its shade on the ground: its own outline laid down to the lower right, darkest at the
+ * hooves and gone at the height of its back. Each of several in one picture stands on its own feet.
+ */
+export function withShade(png) {
+  // room for it on the right
+  const out = new PNG({ width: png.width + Math.ceil(png.height * FALL_X), height: png.height });
+  out.data.fill(0);
+  PNG.bitblt(png, out, 0, 0, png.width, png.height, 0, 0);
+  const { width: w, height: h } = out,
+    data = Uint8Array.from(out.data),
+    solid = (p) => data[p * 4 + 3] > 127,
+    seen = new Uint8Array(w * h);
+  let shade = new Float32Array(w * h);
+  for (let s = 0; s < w * h; s++) {
+    if (seen[s] || !solid(s)) continue;
+    const part = [s];
+    seen[s] = 1;
+    let foot = 0,
+      back = h;
+    for (const p of part) {
+      foot = Math.max(foot, Math.floor(p / w));
+      back = Math.min(back, Math.floor(p / w));
+      for (const n of [p % w ? p - 1 : -1, p % w < w - 1 ? p + 1 : -1, p - w, p + w])
+        if (n >= 0 && n < w * h && !seen[n] && solid(n)) {
+          seen[n] = 1;
+          part.push(n);
+        }
+    }
+    if (part.length < 200) {
+      // a crumb of the one beside it on the sheet
+      for (const p of part) data[p * 4 + 3] = out.data[p * 4 + 3] = 0;
+      continue;
+    }
+    const high = foot - back,
+      // the far feet stand higher on the picture than the near ones
+      ground = foot - 0.09 * high;
+    for (const p of part) {
+      const up = Math.max(0, ground - Math.floor(p / w)),
+        x = Math.round((p % w) + up * FALL_X),
+        y = Math.round(ground + up * FALL_Y),
+        a = DARK * (1 - 0.7 * Math.min(1, up / high));
+      for (let v = -2; v <= 2; v++)
+        if (x < w && y + v < h && y + v >= 0) {
+          const k = (y + v) * w + x;
+          shade[k] = Math.max(shade[k], a);
+        }
+    }
+  }
+  // soft at its edge
+  const r = 2;
+  for (const step of [1, w, 1, w]) {
+    const next = new Float32Array(w * h);
+    for (let k = 0; k < w * h; k++) {
+      let sum = 0;
+      for (let d = -r; d <= r; d++)
+        if (step > 1 || ((k % w) + d >= 0 && (k % w) + d < w)) sum += shade[k + d * step] ?? 0;
+      next[k] = sum / (2 * r + 1);
+    }
+    shade = next;
+  }
+  for (let k = 0; k < w * h; k++) {
+    const a = data[k * 4 + 3] / 255,
+      under = shade[k] * (1 - a),
+      whole = a + under;
+    if (whole < 0.02) continue;
+    SHADE.forEach((c, i) => {
+      out.data[k * 4 + i] = Math.round((data[k * 4 + i] * a + c * under) / whole);
+    });
+    out.data[k * 4 + 3] = Math.round(whole * 255);
+  }
+  return out;
+}
+/** The colour of that shade: grass that gets no sun. */
+const SHADE = [38, 50, 24];
+/** Grass round a foot, with the soft dark patch under it where that touches the ground. */
+export function trodden(png) {
+  const { width: w, height: h, data } = png,
+    out = new PNG({ width: w, height: h });
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4,
+        d = ((x / w - 0.5) / 0.36) ** 2 + ((y / h - 0.56) / 0.3) ** 2,
+        a = data[k + 3] / 255,
+        under = d < 1 ? 0.62 * (1 - d) ** 0.7 * (1 - a) : 0,
+        whole = a + under;
+      if (whole < 0.02) continue;
+      // in greys, as the rest of these pictures: the land gives them its tone
+      for (let c = 0; c < 3; c++)
+        out.data[k + c] = Math.round((data[k + c] * a + 58 * under) / whole);
+      out.data[k + 3] = Math.round(whole * 255);
+    }
+  return out;
+}
+
+/** Green of the blades before a foot, from the shaded to the lit. */
+const BLADES = [
+  [58, 84, 34],
+  [98, 122, 46],
+  [142, 152, 62],
+];
+/**
+ * The picture with each foot it stands on set into the grass: a small dark patch where it touches the
+ * ground and a few blades before it. A foot is where its lower edge comes down further than beside it.
+ */
+export function rooted(png) {
+  const { width: w, height: h, data } = png,
+    out = new PNG({ width: w, height: h + 4 });
+  out.data.fill(0);
+  PNG.bitblt(png, out, 0, 0, w, h, 0, 0);
+  const low = Array.from({ length: w }, (_, x) => {
+      let y = h - 1;
+      while (y >= 0 && data[(y * w + x) * 4 + 3] < 200) y--;
+      return y;
+    }),
+    feet = [];
+  for (let x = 0; x < w; x++) {
+    if (low[x] < 0) continue;
+    let x1 = x;
+    while (x1 + 1 < w && low[x1 + 1] >= 0 && Math.abs(low[x1 + 1] - low[x1]) <= 2) x1++;
+    // a run of the lower edge that stands out below what is on both sides of it
+    const under = Math.max(...low.slice(x, x1 + 1)),
+      beside = Math.max(low[x - 1] ?? -1, low[x1 + 1] ?? -1);
+    // (a tail hangs higher)
+    if (x1 - x < 34 && under - beside > 5 && under > h * 0.58)
+      feet.push([(x + x1) / 2, under, (x1 - x + 1) / 2]);
+    x = x1;
+  }
+  const mix = (x, y, c, a) => {
+    if (x < 0 || y < 0 || x >= w || y >= h + 4) return;
+    const k = (y * w + x) * 4,
+      was = out.data[k + 3] / 255,
+      whole = a + was * (1 - a);
+    c.forEach((v, i) => {
+      out.data[k + i] = Math.round((v * a + out.data[k + i] * was * (1 - a)) / whole);
+    });
+    out.data[k + 3] = Math.round(whole * 255);
+  };
+  // what lies on the ground with all its length has the patch along its lower edge
+  if (!feet.length)
+    for (let x = 0; x < w; x++)
+      if (low[x] > h * 0.4)
+        for (let y = 1; y <= 4; y++) mix(x + 1, low[x] + y, SHADE, 0.6 * (1 - y / 5));
+  for (const [fx, fy, half] of feet) {
+    const rx = half + 5,
+      ry = 3.4;
+    for (let y = -4; y <= 4; y++)
+      for (let x = -Math.ceil(rx); x <= rx + 2; x++) {
+        const d = ((x - 1.5) / rx) ** 2 + (y / ry) ** 2,
+          px = Math.round(fx + x),
+          py = Math.round(fy + y);
+        // on the ground: behind the foot itself
+        if (d < 1 && !(data[(py * w + px) * 4 + 3] > 200 && py < h))
+          mix(px, py, SHADE, 0.72 * (1 - d) ** 0.6);
+      }
+    const many = 3 + Math.round(half / 2.5);
+    for (let n = 0; n < many; n++) {
+      const roll = (k) =>
+          (((Math.sin((fx + n * 7.3 + k * 31.7) * 12.9898) * 43758.5453) % 1) + 1) % 1,
+        x0 = fx + (n / (many - 1) - 0.5) * 2 * (half + 2.5) + (roll(1) - 0.5) * 2,
+        high = 4 + roll(2) * 5,
+        lean = (roll(3) - 0.45) * 4,
+        tone = BLADES[Math.floor(roll(4) * 3)];
+      for (let t = 0; t <= high; t++)
+        for (const side of t < high * 0.45 ? [0, 1] : [0])
+          mix(Math.round(x0 + (lean * t) / high + side), Math.round(fy + 2 - t), tone, 0.95);
+    }
+  }
+  return out;
+}
+
 /** The part [x0, y0, x1, y1] (shares of a cell) of cell `i` without [a0, b0, a1, b1], the rest of it cleared. */
 function trim(png, cells, i, [x0, y0, x1, y1, a0 = 2, b0 = 2, a1 = 2, b1 = 2]) {
   const side = png.width / cells,
@@ -112,17 +365,35 @@ function framesOf(path, cells, pieces, group, biome) {
     if (!piece) return [];
     const [id, width, foot, kind, part] = piece;
     if (!KINDS.includes(kind)) throw Error(`${biome}/${id}: no kind '${kind}'`);
+    // a width between two texels leaves an empty picture
+    if (!Number.isInteger(width * RESOLUTION))
+      throw Error(`${biome}/${id}: ${width} is no quarter px`);
     const from = part ? new PNG({ width: png.width, height: png.height }) : png;
     if (part) {
       png.data.copy(from.data);
       trim(from, cells, i, part);
     }
     // finishSheet reads the cell of a piece's place in the list
-    const held = kind === 'part',
-      as = held ? 'tall' : kind === 'tree' ? 'trunk' : kind,
+    const held = kind === 'part' || kind === 'sod',
+      as = held
+        ? 'tall'
+        : kind === 'tree'
+          ? 'trunk'
+          : kind === 'beast' || kind === 'post'
+            ? 'tall'
+            : kind,
+      own = cell(from, cells, cells, i),
       list = [{ id, width, foot: held ? 0.2 : foot, kind: as }],
-      frames = finishSheet(cell(from, cells, cells, i), 1, list, group);
+      frames = finishSheet(/^birch/.test(id) ? withoutScraps(own) : own, 1, list, group);
     if (kind === 'tree') return [frames[0]];
+    if (kind === 'post') return [{ ...frames[0], png: capPng(rooted(frames[0].png)).png }];
+    if (kind === 'beast') {
+      // both ways round, as the light does not turn with the beast
+      const [f] = frames,
+        turned = { key: `${f.key}_m`, png: mirror(f.png), ax: f.png.width - f.ax, ay: f.ay };
+      return [f, turned].map((one) => ({ ...one, png: capPng(rooted(withShade(one.png))).png }));
+    }
+    if (kind === 'sod') frames[0] = { ...frames[0], png: capPng(trodden(frames[0].png)).png };
     return held
       ? [{ ...frames[0], ax: frames[0].png.width / 2, ay: frames[0].png.height / 2 }]
       : frames;

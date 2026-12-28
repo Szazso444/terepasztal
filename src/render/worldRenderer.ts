@@ -717,6 +717,9 @@ export class WorldRenderer {
           !map.props.get(i)?.some((p) => p.kind === 'wheat')
         );
       },
+      // the trees the picture strews over open land beside the map's own
+      crowns: (x, y) =>
+        (this.scatterSprites.get(idx(map, x, y)) ?? []).filter((t) => t.s.height > 30),
       people: (x, y) => placeNear(map, x, y),
       trunk: (x, y) => {
         const p = this.surfacePoint(x, y);

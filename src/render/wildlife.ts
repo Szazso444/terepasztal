@@ -44,6 +44,8 @@ export interface WildGround {
   trunk?(x: number, y: number): boolean;
   /** people have set something up close by: a hut, a fold, a fire. No wild animal goes there */
   people?(x: number, y: number): boolean;
+  /** trees on the tile that are not the map's: where each stands from the tile's middle */
+  crowns?(x: number, y: number): readonly { ox: number; oy: number }[];
   /** nothing on the tile: no track, road, building, field or landmark, and the land is known */
   clear(x: number, y: number): boolean;
   /** a town's tile */
@@ -243,15 +245,18 @@ export class Wildlife {
     but?: Animal,
     going = false,
   ) {
+    let near: { x: number; y: number } | null = null;
     for (let i = 0; i < 80; i++) {
       // the golden angle: every step looks a new way
       const r = Math.sqrt(i) * 0.4,
         px = x + Math.cos(i * 2.39996) * r,
         py = y + Math.sin(i * 2.39996) * r;
-      if (this.open(kind, px, py) && this.free(who, px, py, mates, but, going))
-        return { x: px, y: py };
+      if (!this.open(kind, px, py) || !this.free(who, px, py, mates, but, going)) continue;
+      // a stag against a trunk grows branches: the first place clear of trees, if there is one
+      if (kind !== 'deer' || !this.meadow.hidden(px, py, -40)) return { x: px, y: py };
+      near ??= { x: px, y: py };
     }
-    return null;
+    return near;
   }
 
   private create(key: number, home: Home): Group {
@@ -688,14 +693,17 @@ export class Wildlife {
    * An animal painted in one stance: it stands in it, rises and falls a little as it goes, and is
    * mirrored to look the other way (the picture looks left).
    */
-  private showPainted(a: Animal, key: string) {
+  private showPainted(a: Animal, one: string) {
+    // the other way round it has a picture of its own, as its shade falls the same way
+    const turned = a.facing === 'r' && this.atlas.has(`${one}_m`),
+      key = turned ? `${one}_m` : one;
     if (key !== a.shown) {
       const f = this.atlas.get(key);
       a.s.texture = f.texture;
       a.s.anchor.set(f.anchorX, f.anchorY);
       a.shown = key;
     }
-    a.s.scale.x = Math.abs(a.s.scale.x) * (a.facing === 'r' ? -1 : 1);
+    a.s.scale.x = Math.abs(a.s.scale.x) * (a.facing === 'r' && !turned ? -1 : 1);
     return a.x !== a.tx || a.y !== a.ty ? Math.abs(Math.sin(a.age * 9)) * 0.9 : 0;
   }
 
@@ -738,7 +746,7 @@ export class Wildlife {
         a.s.texture = f.t;
         a.s.anchor.set(f.x, f.y);
         a.s.scale.set(1);
-        a.s.rotation = 0;
+        a.s.skew.set(0);
         a.shown = key;
       }
     }

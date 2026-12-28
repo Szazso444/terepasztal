@@ -14,7 +14,18 @@ import { climateAtIndex, Biome, Terrain, type GameMap } from '../../world/tiles'
 import { animalTint } from '../ambientLife';
 import { isTree } from '../assetScale';
 import { setOwnTint } from '../atmosphere';
-import { bloomAt, edgeOf, parcelsIn, pastureOf, pathAt, type Parcel } from './meadows';
+import {
+  bloomAt,
+  edgeOf,
+  onLand,
+  parcelAt,
+  parcelsIn,
+  pastureOf,
+  pathAt,
+  rangesIn,
+  type Parcel,
+} from './meadows';
+import { placesFor } from './places';
 
 export const MAX_BEASTS = 32;
 export const MAX_FLIERS = 14;
@@ -32,6 +43,8 @@ interface View {
 export interface MeadowGround {
   /** nothing built, laid or standing on the tile */
   clear(x: number, y: number): boolean;
+  /** trees on the tile that are not the map's: where each stands from the tile's middle */
+  crowns?(x: number, y: number): readonly { ox: number; oy: number }[];
   /** what is added to a tile point's screen y for the ground's height */
   elevation(x: number, y: number): number;
 }
@@ -43,17 +56,27 @@ type Kind = 'sheep' | 'cow' | 'horse';
 const STANCES: Record<Kind, readonly string[]> = {
   sheep: ['sheep_graze', 'sheep_up'],
   cow: ['cow_graze', 'cow_up', 'cow_lie'],
-  horse: ['horse_graze', 'horse_up'],
+  // (in the coat of the one: COATS)
+  horse: ['graze', 'up'],
 };
 /** Which way the picture looks: grazing sheep and horses to the right, the others to the left. */
-const LOOKS_RIGHT = new Set(['sheep_graze', 'horse_graze']);
-const HERD: Record<Kind, readonly [number, number]> = { sheep: [8, 4], cow: [5, 3], horse: [4, 2] };
+const LOOKS_RIGHT = /^(sheep_graze|horse_(\w+_)?graze|horse_mare|horse_foal)$/;
+/** The coats of horses: bay, dark and grey. */
+const COATS = ['horse_', 'horse_dark_', 'horse_grey_'] as const;
+/** How far one keeps from another, tiles. */
+const APART: Record<Kind, number> = { sheep: 0.55, cow: 0.8, horse: 0.85 };
+const HERD: Record<Kind, readonly [number, number]> = { sheep: [8, 4], cow: [5, 3], horse: [5, 2] };
+
+/** How much of the evening's colour a beast takes: a white patch on it stays white. */
+const DUSKED = 0.6;
+const NOTHING = { occupied: () => false, paved: () => false, deck: () => false };
 
 interface Beast {
   s: Sprite;
   kind: Kind;
-  /** a black sheep stays as it is painted */
-  black: boolean;
+  /** the picture of one that has but one: a black sheep, a mare with her foal */
+  only?: string;
+  coat: string;
   seed: number;
   /** world tiles: where it stands and where it goes */
   x: number;
@@ -81,6 +104,11 @@ interface Flier {
 
 /** The beasts of parcel `p`: which kind, and how many. */
 export function herdOf(p: Parcel): { kind: Kind; count: number } | null {
+  if (p.use === 'range')
+    return {
+      kind: hash2(p.own, 1, 5501) < 0.5 ? 'cow' : 'sheep',
+      count: 4 + Math.floor(hash2(p.own, 2, 5501) * 4),
+    };
   if (p.use !== 'pasture') return null;
   const r = hash2(p.own, 1, 5501),
     kind: Kind = r < 0.5 ? 'sheep' : r < 0.8 ? 'cow' : 'horse',
@@ -123,19 +151,69 @@ export class MeadowLife {
       this.ground.clear(tx, ty)
     );
   }
-  /** A tree on the tile of world point (x, y) or just before it, toward the camera, would hide it. */
-  private hidden(x: number, y: number) {
+  /** Whether a tile beside world point (x, y) is wood. */
+  private wooded(x: number, y: number) {
+    const { land } = this,
+      tx = Math.round(x) - land.originX,
+      ty = Math.round(y) - land.originY;
+    for (let v = Math.max(0, ty - 1); v <= Math.min(land.h - 1, ty + 1); v++)
+      for (let u = Math.max(0, tx - 1); u <= Math.min(land.w - 1, tx + 1); u++)
+        if (land.terrain[v * land.w + u] === Terrain.Forest) return true;
+    return false;
+  }
+  /**
+   * A tree stands before world point (x, y) on the screen and would hide a beast there, or, with
+   * `behind` below 0 px, so near behind it that the beast would stand against its trunk.
+   */
+  hidden(x: number, y: number, behind = -8) {
     const { props, w, originX, originY } = this.land,
-      tx = Math.round(x) - originX,
-      ty = Math.round(y) - originY;
-    for (let dy = 0; dy <= 2; dy++)
-      for (let dx = 0; dx <= 2; dx++)
-        if (
-          Math.abs(dx - dy) < 2 &&
-          tx + dx < w &&
-          props?.get((ty + dy) * w + tx + dx)?.some((p) => isTree(p.kind))
-        )
-          return true;
+      px = x - originX,
+      py = y - originY,
+      tx = Math.round(px),
+      ty = Math.round(py);
+    for (let dy = -1; dy <= 4; dy++)
+      for (let dx = -1; dx <= 4; dx++) {
+        if (tx + dx < 0 || tx + dx >= w) continue;
+        const own = props?.get((ty + dy) * w + tx + dx)?.filter((p) => isTree(p.kind)) ?? [];
+        for (const p of [...own, ...(this.ground.crowns?.(tx + dx, ty + dy) ?? [])]) {
+          const ax = tx + dx + p.ox - px,
+            ay = ty + dy + p.oy - py,
+            low = (ax + ay) * (TILE_H / 2);
+          // the crown and half a beast to either side, from the trunk's foot to the crown's top
+          if (Math.abs(ax - ay) * (TILE_W / 2) < 40 && low > behind && low < 64) return true;
+        }
+      }
+    return false;
+  }
+  /** What stands low on a tile, a tuft or a stone, by tile. */
+  private readonly low = new Map<number, readonly { x: number; y: number }[]>();
+  private lowOn(tx: number, ty: number) {
+    const key = ty * this.land.w + tx;
+    let list = this.low.get(key);
+    if (!list)
+      this.low.set(
+        key,
+        (list =
+          this.land.biome && this.land.props
+            ? placesFor(this.land as GameMap, tx, ty, NOTHING).filter((p) => !p.flat)
+            : []),
+      );
+    return list;
+  }
+  /** A tuft or a stone stands right before a beast at world point (x, y), or it would stand on one. */
+  private screened(x: number, y: number) {
+    const px = x - this.land.originX,
+      py = y - this.land.originY;
+    for (let ty = Math.round(py) - 1; ty <= Math.round(py) + 1; ty++)
+      for (let tx = Math.round(px) - 1; tx <= Math.round(px) + 1; tx++) {
+        if (tx < 0 || ty < 0 || tx >= this.land.w || ty >= this.land.h) continue;
+        for (const p of this.lowOn(tx, ty)) {
+          const ax = p.x - px,
+            ay = p.y - py,
+            down = (ax + ay) * (TILE_H / 2);
+          if (Math.abs(ax - ay) * (TILE_W / 2) < 24 && down > -4 && down < 20) return true;
+        }
+      }
     return false;
   }
   private at(x: number, y: number) {
@@ -152,7 +230,7 @@ export class MeadowLife {
     s.eventMode = 'none';
     s.visible = false;
     this.layer.addChild(s);
-    setOwnTint(s, this.tint);
+    setOwnTint(s, this.tint, DUSKED);
     return s;
   }
   private wear(s: Sprite, id: string) {
@@ -199,7 +277,9 @@ export class MeadowLife {
       this.herds.delete(p);
     }
     if (this.season === 'winter') return;
-    for (const p of parcelsIn(this.land.seed, ...this.span(view))) {
+    const { seed } = this.land,
+      span = this.span(view);
+    for (const p of [...parcelsIn(seed, ...span), ...rangesIn(seed, ...span)]) {
       const herd = herdOf(p);
       if (!herd || this.herds.has(p) || beasts + herd.count > MAX_BEASTS) continue;
       if (!this.inView(view, (p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, 400)) continue;
@@ -211,23 +291,25 @@ export class MeadowLife {
   private gather(p: Parcel, kind: Kind, count: number) {
     const list: Beast[] = [],
       roll = (k: number, n: number) => hash2(p.own + k, n, 5503),
-      // they keep together in one part of the parcel, in the open
-      middle = (n: number) => ({
-        x: p.x0 + 1.6 + roll(n, 1) * (p.x1 - p.x0 - 4.2),
-        y: p.y0 + 1.6 + roll(n, 2) * (p.y1 - p.y0 - 4.2),
+      // they keep together, as near the middle as the trees leave them in sight
+      [hx, hy] = pastureOf(this.land.seed, p)?.herd ?? [(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2],
+      spots = Array.from({ length: 40 }, (_, n) => {
+        const r = Math.sqrt(n) * 0.45,
+          a = n * 2.39996 + p.own;
+        return { x: hx + Math.cos(a) * r, y: hy + Math.sin(a) * r };
       }),
-      [hx, hy] = pastureOf(this.land.seed, p)!.herd,
-      spots = [{ x: hx, y: hy }, ...[900, 901, 902, 903, 904, 905].map(middle)],
       { x: cx, y: cy } = spots.find((q) => this.room(p, q.x, q.y, [])) ?? spots[0];
     for (let k = 1; k <= count; k++)
-      for (let t = 0; t < 8; t++) {
-        const x = cx + (roll(k, 10 + t) - 0.5) * 4,
-          y = cy + (roll(k, 20 + t) - 0.5) * 4;
+      for (let t = 0; t < 14; t++) {
+        const x = cx + (roll(k, 30 + t) - 0.5) * (2.6 + t * 0.25),
+          y = cy + (roll(k, 60 + t) - 0.5) * (2.6 + t * 0.25);
         if (!this.room(p, x, y, list)) continue;
         list.push({
           s: this.sprite(),
           kind,
-          black: kind === 'sheep' && k === count && count > 5,
+          ...(kind === 'sheep' && k === count && { only: 'sheep_black' }),
+          ...(kind === 'horse' && k === 1 && { only: 'horse_mare' }),
+          coat: COATS[(k + (p.own % 3)) % 3],
           seed: Math.floor(roll(k, 3) * 1e6),
           ...{ x, y, tx: x, ty: y },
           right: roll(k, 4) < 0.5,
@@ -241,12 +323,17 @@ export class MeadowLife {
   }
   private room(p: Parcel, x: number, y: number, herd: readonly Beast[], but?: Beast) {
     const used = pastureOf(this.land.seed, p);
+    // at the edge of a wood it would stand in the ferns
+    if (this.wooded(x, y)) return false;
+    // those in the open keep out of the fields and off their hedges
+    if (p.use === 'range' && parcelAt(this.land.seed, x, y, 0.9)) return false;
     return (
       edgeOf(p, x, y) > 0.8 &&
-      !(used && [used.tree, used.trough].some(([a, b]) => Math.hypot(a - x, b - y) < 0.55)) &&
+      !(used && [used.tree, used.trough].some(([a, b]) => Math.hypot(a - x, b - y) < 1)) &&
       this.open(x, y) &&
       !this.hidden(x, y) &&
-      herd.every((b) => b === but || Math.hypot(b.tx - x, b.ty - y) > 0.5)
+      !this.screened(x, y) &&
+      herd.every((b) => b === but || Math.hypot(b.tx - x, b.ty - y) > APART[b.kind])
     );
   }
 
@@ -290,10 +377,13 @@ export class MeadowLife {
         );
         b.s.visible = ok && alpha > 0.02;
         if (!b.s.visible) continue;
-        const id = b.black ? 'sheep_black' : STANCES[b.kind][b.stance],
+        const id = b.only ?? (b.kind === 'horse' ? b.coat : '') + STANCES[b.kind][b.stance],
           at = this.at(b.x, b.y);
-        this.wear(b.s, id);
-        b.s.scale.x = LOOKS_RIGHT.has(id) === b.right ? 1 : -1;
+        // turned about it is a picture of its own, as the shade falls the same way
+        const turned = LOOKS_RIGHT.test(id) !== b.right,
+          other = turned && this.atlas.has(`land_plains/${id}_m`);
+        this.wear(b.s, other ? `${id}_m` : id);
+        b.s.scale.x = turned && !other ? -1 : 1;
         // a step lifts it by half a pixel
         const lift = d > step ? Math.abs(Math.sin((b.x + b.y) * 24)) * 0.5 : 0;
         b.s.position.set(Math.round(at.x * 4) / 4, Math.round((at.y - lift) * 4) / 4);
@@ -377,6 +467,7 @@ export class MeadowLife {
   /** A frame: `dt` is 0 while the game is paused; `alpha` how much of it shows (0 in the far view). */
   update(dt: number, view: View, alpha: number, night: number, wind: number, still = false) {
     if (!this.atlas.has('land_plains/sheep_up')) return;
+    if (this.land.biome) onLand(this.land as GameMap);
     const step = Math.round(Math.max(0, Math.min(1, night)) * 32);
     if (step !== this.night) {
       this.night = step;

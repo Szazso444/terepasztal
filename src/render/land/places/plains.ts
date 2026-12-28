@@ -1,5 +1,5 @@
 /** What gathers on the grassland. */
-import { bloomAt, boundsOf, parcelAt, pathAt, tileKey, type Bound } from '../meadows';
+import { bloomAt, boundsOf, hoovesAt, parcelAt, pathAt, tileKey, type Bound } from '../meadows';
 import type { PlaceBook, PlacePiece, PlaceSpot } from '../places';
 import { WOOD_MANTLE } from './forest';
 
@@ -26,15 +26,19 @@ const BOUND: Readonly<Record<string, string>> = {
   broom: 'land_plains/broom',
   tree_young: 'land_plains/tree_young',
   stile: 'land_plains/stile',
-  gate_x: 'dressing/fence_gate',
-  gate_y: 'dressing/fence_gate_B',
+  gate_x: 'land_plains/gate_x',
+  gate_y: 'land_plains/gate_y',
   worn: 'land_plains/worn_spot',
   stack: 'dressing/haystack_round',
   corner: 'land_forest/shrub_haw',
   ring: 'land_plains/worn_ring',
   shade: 'land_forest/oak_c',
-  trough: 'dressing/log_trough_A',
+  trough: 'land_plains/log_trough',
   rick: 'dressing/hay_rick',
+  stack_pole: 'dressing/haystack_pole',
+  bales: 'dressing/hay_bales',
+  post: 'land_plains/post',
+  shrub_pink: 'banks/shrub_pink',
 };
 /** With the pictures' full names. */
 const named = (b: Bound): PlacePiece => ({
@@ -80,8 +84,8 @@ export const PLAINS_PLACES: PlaceBook = {
         { id: 'land_plains/fold', x: 0, y: 0, scale: 1.12 },
         { id: 'land_plains/sheep_graze', x: -0.55, y: 1.15 },
         { id: 'land_plains/sheep_black', x: 0.2, y: 1.3, odds: 0.8 },
-        { id: 'dressing/log_trough_A', x: 1.25, y: 0.35 },
-        { id: 'land_plains/thistle', x: 1.2, y: -0.55 },
+        { id: 'land_plains/log_trough', x: 1.25, y: 0.35 },
+        { id: 'land_plains/thistle', x: 0.35, y: 1.3 },
         { id: 'land_plains/thistle', x: -1.15, y: 0.1, scale: 0.8 },
       ],
     },
@@ -144,7 +148,7 @@ export const PLAINS_PLACES: PlaceBook = {
     {
       name: 'beehives',
       weight: 1.1,
-      fits: (s) => s.wood < 5 && s.form < 0.4 && !parcelAt(s.seed, s.wx, s.wy, 1.6),
+      fits: (s) => s.open && s.wood < 5 && s.form < 0.4 && !parcelAt(s.seed, s.wx, s.wy, 1.6),
       pieces: [
         { id: 'land_plains/worn_spot', x: 0.1, y: 0.15, scale: 1.25, flat: true },
         { id: 'dressing/beehives_A', x: 0, y: 0 },
@@ -220,10 +224,11 @@ export const PLAINS_PLACES: PlaceBook = {
         ],
       ],
       mixed: true,
+      // few, and those close about their tree
       across: 9,
-      land: 0.6,
-      thick: 1.6,
-      size: [0.9, 1.35],
+      land: 0.28,
+      thick: 2.6,
+      size: [1.05, 1.5],
       where: (s) => (s.trees && !parcelAt(s.seed, s.wx, s.wy) ? 0.9 : 0),
     },
     {
@@ -250,6 +255,19 @@ export const PLAINS_PLACES: PlaceBook = {
       thick: 3,
       size: [0.6, 1.05],
       where: (s) => (parcelAt(s.seed, s.wx, s.wy, -0.6)?.use === 'pasture' ? 1 : 0),
+    },
+    // and clumps of them round a herd in the open, which leaves them standing
+    {
+      of: ['land_plains/thistle'],
+      across: 1.6,
+      land: 0.22,
+      thick: 3.4,
+      size: [0.6, 1.1],
+      where: (s) => {
+        if (parcelAt(s.seed, s.wx, s.wy)) return 0;
+        const { cropped, bare } = hoovesAt(s.seed, s.wx, s.wy);
+        return bare < 0 && cropped > -0.45 && cropped < 0.75 ? 1 : 0;
+      },
     },
     {
       of: ['land_plains/molehills'],

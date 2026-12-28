@@ -10,9 +10,9 @@
         ["fallen_giant", 60, 0.3, "small"],
         ["hollow_oak", 34, 0.14, "tall"],
         ["hut", 46, 0.28, "tall"],
-        ["stag", 21, 0.1, "small"],
-        ["doe", 21, 0.12, "small"],
-        ["boars", 25, 0.2, "small"]
+        ["stag", 21, 0.1, "beast"],
+        ["doe", 21, 0.12, "beast"],
+        ["boars", 25, 0.2, "beast"]
       ]
     },
     {

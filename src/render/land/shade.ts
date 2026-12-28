@@ -5,10 +5,39 @@
  * them. under.ts says where they lie, undergrowth.ts hands them over.
  */
 
+import { surfaceNoise } from '../terrainMaterials';
+
 /** Numbers of one pool in a list: its middle in world px, half its width and height, its colour (three shares of the light left), and how much of it covers. */
 export const POOL_SIZE = 8;
 /** How far (tiles) from its tree a pool may reach: a chunk asks for those of its neighbours this near. */
 export const POOL_REACH = 3;
+
+/**
+ * A pool whose height is below 0 is no oval but what the light draws of a tree: a trunk's stroke from
+ * its foot, which is here in the pool's own measure (-1 to 1 across and down), and the crown's leaves.
+ */
+export const CAST_FOOT = [-0.92, -0.5] as const;
+/** How much of a cast shade covers (u, v) of its measure, at world px (x, y): 0 outside, 1 well inside. */
+function castAt(u: number, v: number, x: number, y: number) {
+  const crown = 1 - Math.hypot((u - 0.06) / 0.62, (v - 0.12) / 0.62);
+  // the trunk's stroke runs into the crown's middle
+  const t = Math.min(1, Math.max(0, (u - CAST_FOOT[0]) / (0.06 - CAST_FOOT[0]))),
+    off = Math.abs(v - (CAST_FOOT[1] + (0.12 - CAST_FOOT[1]) * t)),
+    trunk = u < CAST_FOOT[0] - 0.06 ? -1 : 0.5 - off * 1.3;
+  if (crown < -0.45 && trunk <= 0) return 0;
+  // leaves along the crown's rim, in clusters and single
+  const leaves =
+    (surfaceNoise(x / 6.5, y / 3.6, 2917) - 0.5) * 1.5 +
+    (surfaceNoise(x / 2.3, y / 1.5, 2919) - 0.5) * 0.9;
+  return unit(
+    Math.max(
+      trunk * 2,
+      (crown + leaves * 0.55 * (1 - Math.max(0, crown) * 0.6)) *
+        2.6 *
+        unit((1 - Math.max(Math.abs(u), Math.abs(v))) * 6),
+    ),
+  );
+}
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -64,7 +93,8 @@ export class ShadePainter {
       const cx = (pools[q] - left) * scale,
         cy = (pools[q + 1] - top) * scale,
         rx = pools[q + 2] * scale,
-        ry = pools[q + 3] * scale,
+        cast = pools[q + 3] < 0,
+        ry = Math.abs(pools[q + 3]) * scale,
         most = pools[q + 7],
         x0 = Math.max(0, Math.ceil(cx - rx)),
         x1 = Math.min(width - 1, Math.floor(cx + rx)),
@@ -73,7 +103,9 @@ export class ShadePainter {
         const v = (y - cy) / ry;
         for (let x = x0; x <= x1; x++) {
           const u = (x - cx) / rx,
-            d = u * u + v * v;
+            d = cast
+              ? 1 - castAt(u, v, left + (x + 0.5) / scale, top + (y + 0.5) / scale)
+              : u * u + v * v;
           if (d >= 1) continue;
           this.any = true;
           const k = y * width + x,

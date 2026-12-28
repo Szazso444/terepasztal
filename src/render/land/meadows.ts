@@ -2,16 +2,19 @@
  * The plan of the grassland, that its ground (plains.ts), its things (places/plains.ts) and its life
  * (meadowLife.ts) all read: where a flower meadow lies and in which colour, where an old parcel with
  * its hedges, where the tall grass, and where animals have trodden a path. All of it is a function of
- * the world's seed and position alone and costs a few hashes.
+ * the world's seed and position and costs a few hashes; only where dry country is near does the land
+ * itself have a say (`onLand`): no field, pen or herd lies on the strip where the grass dries out.
  */
 import { hash2 } from '../../engine/rng';
+import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
+import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 
 /** What is in flower on a meadow: one kind to a meadow. */
 export const BLOOMS = ['buttercup', 'oxeye', 'sage', 'poppy', 'cornflower'] as const;
 
 /** What an old parcel is used for. */
-export type Use = 'hay' | 'pasture' | 'flowers';
+export type Use = 'hay' | 'pasture' | 'flowers' | 'range';
 export interface Parcel {
   /** its first tile and the one past its last, in world tiles */
   x0: number;
@@ -34,6 +37,9 @@ const PARCELS = 19,
 class Known<T> {
   private seed = NaN;
   private readonly map = new Map<number, T>();
+  clear() {
+    this.map.clear();
+  }
   of(seed: number, x: number, y: number, make: () => T): T {
     if (seed !== this.seed) {
       this.map.clear();
@@ -44,6 +50,113 @@ class Known<T> {
     if (v === undefined) this.map.set(key, (v = make()));
     return v;
   }
+}
+/** What a plan needs to know of the land. */
+type Ground = Pick<
+  LandscapeMap,
+  'seed' | 'w' | 'h' | 'originX' | 'originY' | 'terrain' | 'biome' | 'climate'
+>;
+let ground: Ground | null = null,
+  climates: Uint8Array | null = null;
+/**
+ * The plan is that of this map from here on. All that read the plan for a map say so first: it costs
+ * a look at two numbers while the map is the same.
+ */
+export function onLand(map: Ground) {
+  const own = map.climate ?? map.biome;
+  if (own === climates && ground?.w === map.w && ground.seed === map.seed) return;
+  climates = own;
+  ground = map;
+  parcels.clear();
+  ranges.clear();
+  last.seed = asked.seed = bloomed.seed = NaN;
+}
+/** Tiles from the desert over which the grass dries out, and how much farther a field keeps. */
+export const DRY_BELT = 4,
+  DRY_CLEAR = DRY_BELT + 1;
+/** Whether world tile (x, y) is dry country; what lies past the map's edge is not known to be. */
+function parched(x: number, y: number) {
+  if (!ground) return false;
+  const tx = x - ground.originX,
+    ty = y - ground.originY;
+  if (tx < 0 || ty < 0 || tx >= ground.w || ty >= ground.h) return false;
+  const i = ty * ground.w + tx,
+    t = ground.terrain[i],
+    c = climateAtIndex(ground, i);
+  return t !== Terrain.Water && (c === Biome.Desert || c === Biome.Mesa);
+}
+/** Whether world tile (x, y) is known to be no open grass. */
+function taken(x: number, y: number) {
+  if (!ground) return false;
+  const tx = x - ground.originX,
+    ty = y - ground.originY;
+  if (tx < 0 || ty < 0 || tx >= ground.w || ty >= ground.h) return false;
+  return ground.terrain[ty * ground.w + tx] !== Terrain.Grass;
+}
+/**
+ * The first tile and the size of a field of `w` by `h` tiles that would lie at (x0, y0) in its square
+ * from (sx, sy): there where the land is green all round it, else the best room the square has left,
+ * smaller if it must be, or null where the dry country has it all.
+ */
+function roomFor(
+  seed: number,
+  sx: number,
+  sy: number,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+) {
+  if (ground?.seed !== seed) return { x0, y0, w, h };
+  const R = DRY_CLEAR,
+    side = PARCELS + 4,
+    // the tiles too near dry country
+    near = new Uint8Array(PARCELS ** 2);
+  let any = false;
+  for (let y = -R; y < PARCELS + R; y++)
+    for (let x = -R; x < PARCELS + R; x++) {
+      if (!parched(sx + x, sy + y)) continue;
+      any = true;
+      for (let v = Math.max(0, y - R); v <= Math.min(PARCELS - 1, y + R); v++)
+        for (let u = Math.max(0, x - R); u <= Math.min(PARCELS - 1, x + R); u++)
+          if ((u - x) ** 2 + (v - y) ** 2 < R * R) near[v * PARCELS + u] = 1;
+    }
+  if (!any) return { x0, y0, w, h };
+  // how many tiles before each are so, and how many are no open grass
+  const dry = new Int32Array((side + 1) ** 2),
+    shut = new Int32Array((side + 1) ** 2),
+    count = (of: Int32Array, k: number, is: boolean | number) => {
+      of[k] = of[k - 1] + of[k - side - 1] - of[k - side - 2] + (is ? 1 : 0);
+    };
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++) {
+      const k = (y + 1) * (side + 1) + x + 1;
+      count(dry, k, x < PARCELS && y < PARCELS && near[y * PARCELS + x]);
+      count(shut, k, taken(sx + x, sy + y));
+    }
+  const sum = (of: Int32Array, ax: number, ay: number, bx: number, by: number) =>
+    of[by * (side + 1) + bx] -
+    of[ay * (side + 1) + bx] -
+    of[by * (side + 1) + ax] +
+    of[ay * (side + 1) + ax];
+  let best = null as { x0: number; y0: number; w: number; h: number } | null,
+    most = -Infinity;
+  for (let b = h; b >= Math.min(h, 5); b--)
+    for (let a = w; a >= Math.min(w, 6); a--)
+      for (let v = 1; v + b < PARCELS; v++)
+        for (let u = 1; u + a < PARCELS; u++) {
+          if (sum(dry, u, v, u + a, v + b)) continue;
+          const worth =
+            a * b * 1.4 -
+            Math.hypot(sx + u - x0, sy + v - y0) * 2 -
+            sum(shut, u, v, u + a, v + b) * 3 -
+            // a wood before it would hide it
+            sum(shut, u, v, u + a + 2, v + b + 2) * 0.5;
+          if (worth <= most) continue;
+          most = worth;
+          best = { x0: sx + u, y0: sy + v, w: a, h: b };
+        }
+  return best;
 }
 /** One number for a world tile. */
 export const tileKey = (x: number, y: number) => (y + 32768) * 65536 + x + 32768;
@@ -56,11 +169,17 @@ function makeParcel(seed: number, cx: number, cy: number): Parcel | null {
   if (roll(0) >= PARCEL_SHARE) return null;
   const w = 6 + Math.floor(roll(1) * 4),
     h = 5 + Math.floor(roll(2) * 4),
-    x0 = cx * PARCELS + 1 + Math.floor(roll(3) * (PARCELS - w - 2)),
-    y0 = cy * PARCELS + 1 + Math.floor(roll(4) * (PARCELS - h - 2)),
+    at = roomFor(
+      ...([seed, cx * PARCELS, cy * PARCELS] as const),
+      cx * PARCELS + 1 + Math.floor(roll(3) * (PARCELS - w - 2)),
+      cy * PARCELS + 1 + Math.floor(roll(4) * (PARCELS - h - 2)),
+      ...([w, h] as const),
+    ),
     r = roll(5);
+  if (!at) return null;
+  const { x0, y0 } = at;
   return {
-    ...{ x0, y0, x1: x0 + w, y1: y0 + h },
+    ...{ x0, y0, x1: x0 + at.w, y1: y0 + at.h },
     use: r < 0.36 ? 'hay' : r < 0.8 ? 'pasture' : 'flowers',
     own: Math.floor(roll(6) * 1e6),
     bloom: Math.floor(roll(7) * BLOOMS.length),
@@ -86,6 +205,40 @@ export function parcelAt(seed: number, wx: number, wy: number, margin = 0): Parc
 /** How far world point (wx, wy) is inside parcel `p`, tiles; below 0 outside. */
 export const edgeOf = (p: Parcel, wx: number, wy: number) =>
   Math.min(wx - p.x0 + 0.5, p.x1 - 0.5 - wx, wy - p.y0 + 0.5, p.y1 - 0.5 - wy);
+/** Open grazing: one square of this many tiles has a small herd on its plain, or none. */
+const RANGES = 17,
+  RANGE_SHARE = 0.55;
+const ranges = new Known<Parcel | null>();
+/** Where a herd grazes with no hedge about it, as a parcel that no one bounds, or null. */
+export const rangeIn = (seed: number, cx: number, cy: number) =>
+  ranges.of(seed, cx, cy, () => {
+    const roll = (k: number) => hash2(cx * 11 + k, cy * 11 - k, seed + 5499 + k);
+    if (roll(0) >= RANGE_SHARE) return null;
+    const x0 = cx * RANGES + 1 + Math.floor(roll(1) * (RANGES - 9)),
+      y0 = cy * RANGES + 1 + Math.floor(roll(2) * (RANGES - 9)),
+      p: Parcel = {
+        ...{ x0, y0, x1: x0 + 7, y1: y0 + 7, use: 'range', bloom: 0, along: true },
+        own: Math.floor(roll(3) * 1e6),
+      };
+    // not where the grass dries out
+    for (let v = y0 - DRY_CLEAR; v < y0 + 7 + DRY_CLEAR; v++)
+      for (let u = x0 - DRY_CLEAR; u < x0 + 7 + DRY_CLEAR; u++)
+        if (ground?.seed === seed && parched(u, v)) return null;
+    // on open grass, not in a field, a meadow in flower or on a path
+    const x = x0 + 3,
+      y = y0 + 3;
+    return parcelAt(seed, x, y, 3) || bloomAt(seed, x, y).deep > -0.2 || pathAt(seed, x, y) < 0.8
+      ? null
+      : p;
+  });
+/** Those of the squares that reach into a rectangle of world tiles. */
+export function* rangesIn(seed: number, x0: number, y0: number, x1: number, y1: number) {
+  for (let cy = Math.floor(y0 / RANGES); cy <= Math.floor(y1 / RANGES); cy++)
+    for (let cx = Math.floor(x0 / RANGES); cx <= Math.floor(x1 / RANGES); cx++) {
+      const p = rangeIn(seed, cx, cy);
+      if (p) yield p;
+    }
+}
 /** The parcels of the squares that reach into a rectangle of world tiles. */
 export function* parcelsIn(seed: number, x0: number, y0: number, x1: number, y1: number) {
   for (let cy = Math.floor(y0 / PARCELS); cy <= Math.floor(y1 / PARCELS); cy++)
@@ -162,14 +315,37 @@ function flowersAt(seed: number, wx: number, wy: number): InBloom {
       bloom: p.bloom,
     };
   }
-  const m = meadowIn(seed, Math.floor(wx / MEADOWS), Math.floor(wy / MEADOWS));
+  const cx = Math.floor(wx / MEADOWS),
+    cy = Math.floor(wy / MEADOWS),
+    m = meadowIn(seed, cx, cy);
   if (!m) return none;
   // bent and torn, so that no meadow is an oval
   const dx = wx - m.x + (surfaceNoise(wx / 2.7, wy / 2.7, seed + 5311) - 0.5) * 3.4,
     dy = wy - m.y + (surfaceNoise(wx / 2.7 + 7.7, wy / 2.7 - 3.1, seed + 5313) - 0.5) * 3.4,
     a = (dx * m.c + dy * m.s) / m.long,
     b = (dy * m.c - dx * m.s) / m.wide;
-  return { deep: 1 - Math.hypot(a, b), bloom: m.bloom };
+  const deep = 1 - Math.hypot(a, b),
+    // a large meadow would end on the line where the next square begins: it frays out before that
+    rest = Math.min(
+      wx - cx * MEADOWS,
+      (cx + 1) * MEADOWS - wx,
+      wy - cy * MEADOWS,
+      (cy + 1) * MEADOWS - wy,
+    );
+  if (deep < -1) return { deep, bloom: m.bloom };
+  const torn =
+    (surfaceNoise(wx / 1.5, wy / 1.5, seed + 5315) - 0.5) * 2.6 +
+    (surfaceNoise(wx / 0.6, wy / 0.6, seed + 5319) - 0.5) * 0.9 +
+    // and long ones that lie across the view
+    (surfaceNoise((wx - wy) / 2.4, (wx + wy) / 0.8, seed + 5321) - 0.5) * 2.6;
+  // tongues along its edge, its heart as it is
+  return {
+    deep: Math.min(
+      deep + torn * Math.max(0, 0.34 - Math.abs(deep) * 0.5),
+      rest * 0.62 - 0.95 + torn,
+    ),
+    bloom: m.bloom,
+  };
 }
 
 /** Tiles across the winding of a path. */
@@ -280,7 +456,8 @@ function fromLine(x: number, y: number, a: readonly number[], b: readonly number
 }
 /**
  * What hooves have done to a pasture at world point (wx, wy): `bare` above 0 on the way from the gate
- * to the trough and on to the tree and round both, `cropped` above 0 where the herd grazes it down.
+ * to the trough and on to the tree and round both, `cropped` above 0 where the herd grazes it down. A
+ * herd in the open has a way and a lawn of its own.
  */
 export function hoovesAt(seed: number, wx: number, wy: number) {
   // the ground's painter asks for one point several times running
@@ -290,7 +467,7 @@ export function hoovesAt(seed: number, wx: number, wy: number) {
   asked.seed = seed;
   const p = parcelAt(seed, wx, wy, 0.6),
     q = p && pastureOf(seed, p);
-  if (!q) return (asked.is = untrodden);
+  if (!q) return (asked.is = p ? untrodden : openHooves(seed, wx, wy));
   const n = surfaceNoise(wx / 1.3, wy / 1.3, seed + 5421) - 0.5,
     x = wx + n * 0.9,
     y = wy - n * 0.7,
@@ -311,6 +488,84 @@ export function hoovesAt(seed: number, wx: number, wy: number) {
         ? surfaceNoise(wx / 0.45, wy / 0.45, seed + 5423) - 0.5
         : 0;
   return (asked.is = { bare: bare + m * 0.22, cropped: cropped + m * 0.3 });
+}
+/** What a herd in the open has trodden: the way it comes by and the spots where it stands. */
+interface Trail {
+  herd: readonly [number, number];
+  /** the way's end, and where it bends */
+  to: readonly [number, number];
+  bend: readonly [number, number];
+  spots: readonly (readonly [number, number])[];
+}
+const trails = new WeakMap<Parcel, Trail>();
+/** Tiles about the middle of an open herd that it keeps short. */
+const GRAZED = 3.3;
+export function trailOf(seed: number, r: Parcel): Trail {
+  let out = trails.get(r);
+  if (!out) {
+    const roll = (k: number) => hash2(r.own, k, 5431),
+      herd = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2] as const,
+      cx = Math.floor((r.x0 + 0.5) / RANGES) * RANGES,
+      cy = Math.floor((r.y0 + 0.5) / RANGES) * RANGES;
+    // it comes from the nearest gate, or from somewhere over the grass
+    let to: readonly [number, number] = [
+        herd[0] + Math.cos(roll(1) * 6.28) * 7,
+        herd[1] + Math.sin(roll(1) * 6.28) * 7,
+      ],
+      near = 15;
+    for (const p of parcelsIn(seed, herd[0] - 15, herd[1] - 15, herd[0] + 15, herd[1] + 15))
+      for (let n = 0; n < 4; n++) {
+        const { at, gate } = stepsOf(seed, p, n);
+        if (gate <= 0) continue;
+        const g = at(gate),
+          d = Math.hypot(g[0] - herd[0], g[1] - herd[1]);
+        if (d >= near) continue;
+        near = d;
+        to = g;
+      }
+    // a point is asked about in its own square alone, so the way loses itself at the square's edge
+    const dx = to[0] - herd[0],
+      dy = to[1] - herd[1],
+      room = (v: number, d: number, from: number) =>
+        d > 0 ? (from + RANGES - 0.7 - v) / d : d < 0 ? (from - 0.3 - v) / d : 1,
+      t = Math.min(1, room(herd[0], dx, cx), room(herd[1], dy, cy));
+    out = {
+      herd,
+      to: [herd[0] + dx * t, herd[1] + dy * t],
+      bend: [herd[0] + dx * t * 0.5 + dy * t * 0.16, herd[1] + dy * t * 0.5 - dx * t * 0.16],
+      // on the way itself: a stain with no way to it tells nothing
+      spots: [
+        herd,
+        [herd[0] + dx * t * 0.24 + dy * t * 0.08, herd[1] + dy * t * 0.24 - dx * t * 0.08],
+      ],
+    };
+    trails.set(r, out);
+  }
+  return out;
+}
+/** What the hooves of a herd in the open have done, as `hoovesAt` says it. */
+function openHooves(seed: number, wx: number, wy: number) {
+  const r = rangeIn(seed, Math.floor((wx + 0.5) / RANGES), Math.floor((wy + 0.5) / RANGES));
+  if (!r) return untrodden;
+  const { herd, to, bend, spots } = trailOf(seed, r),
+    far = Math.hypot(wx - herd[0], wy - herd[1]),
+    way = Math.min(fromLine(wx, wy, herd, bend), fromLine(wx, wy, bend, to));
+  if (far > GRAZED * 1.5 && way > 0.9) return untrodden;
+  const n = surfaceNoise(wx / 1.3, wy / 1.3, seed + 5421) - 0.5,
+    m = surfaceNoise(wx / 0.45, wy / 0.45, seed + 5423) - 0.5,
+    x = wx + n * 0.8,
+    y = wy - n * 0.7,
+    line = Math.min(fromLine(x, y, herd, bend), fromLine(x, y, bend, to)),
+    // it narrows toward its end, and grass has all but closed over parts of it
+    thin =
+      0.16 -
+      0.06 * Math.min(1, far / 9) -
+      0.16 * Math.max(0, surfaceNoise(wx / 1.9, wy / 1.9, seed + 5433) - 0.6),
+    spot = Math.min(...spots.map(([a, b]) => Math.hypot(x - a, (y - b) * 1.2))) - 0.3;
+  return {
+    bare: Math.max(thin - line, -spot * 0.6) + m * 0.1,
+    cropped: 1 - far / GRAZED + n * 0.8 + m * 0.3,
+  };
 }
 const untrodden = { bare: -1, cropped: -1 };
 const asked = { seed: NaN, wx: 0, wy: 0, is: untrodden };
@@ -365,6 +620,12 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
           tied: hedge,
           scale: along && n ? 0.92 : 1.2,
         });
+        // the hedge on both sides ends at a post of its own
+        for (const d of [-0.42, 0.42])
+          put({
+            ...{ id: 'post', x: along ? x + d : x, y: along ? y : y + d },
+            ...{ row, tied: '', scale: 1 },
+          });
         continue;
       }
       if (open(k)) continue;
@@ -407,7 +668,19 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
     put({ id: 'ring', x: tx, y: ty, scale: 0.9, flat: true });
     put({ id: 'shade', x: tx, y: ty, scale: 1.35 });
     put({ id: 'trough', x: ux, y: uy });
-    if (hash2(p.own, 9, 5419) < 0.6) put({ id: 'rick', x: ux - 0.55, y: uy - 0.6 });
+    // the hay stands under the tree, before its trunk, where the beasts come for it
+    put({ id: 'rick', x: tx + 0.62, y: ty + 0.42, scale: 1.15 });
+    put({ id: 'bales', x: tx + 0.1, y: ty + 0.78 });
+    // flowering bushes on both sides of the way in
+    const [gx, gy] = used.gate,
+      across = Math.abs(gx - p.x1 + 0.64) < 0.01;
+    for (const [n, d] of [-1.05, 1, 1.45].entries()) {
+      const inward = n === 2 ? 0.95 : 0.62,
+        x = across ? gx - inward : gx + d,
+        y = across ? gy + d : gy - inward;
+      if (edgeOf(p, x, y) > 0.7)
+        put({ id: n ? 'shrub_pink' : 'rose', x, y, scale: 0.8 + 0.12 * n });
+    }
   }
   if (p.use === 'hay')
     // stacks stand between the rows, in one half of the parcel
@@ -416,7 +689,12 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
         v = 1.5 + Math.floor(k / 4) * 1.9 + (hash2(p.own, k, 5413) - 0.5) * 0.3,
         [x, y] = p.along ? [p.x0 + u, p.y0 + v] : [p.x0 + v, p.y0 + u];
       if (edgeOf(p, x, y) > 0.8 && pathAt(seed, x, y) > 0.55 && hash2(p.own, k, 5417) < 0.8)
-        put({ id: 'stack', x, y });
+        put({
+          // some are high, some half used up, one leans on its pole
+          id: k === 2 ? 'stack_pole' : k === 5 ? 'rick' : 'stack',
+          ...{ x, y, flip: hash2(p.own, k, 5427) < 0.5 },
+          scale: [0.78, 1.12, 0.95, 0.9, 1.2, 1.05, 0.72][k],
+        });
     }
   bounds.set(p, out);
   return out;

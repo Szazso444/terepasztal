@@ -77,7 +77,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   // what flowers in the open is over by autumn
   ['summer', /^oxeyes/],
   ['gone', /^(picnic|buttercups|yarrow|sage)/],
-  ['built', /^(fold|stile|plough)/],
+  ['built', /^(fold|stile|plough|rail_|gate_|post|log_trough)/],
   ['stone', /^fieldstones/],
   ['bloom', /^apple/],
   ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],
