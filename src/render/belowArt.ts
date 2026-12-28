@@ -73,6 +73,15 @@ export function troughLength(line: TrackClass, ramp: number): number {
   return ramp;
 }
 
+/** What all of that lies in, world px from the middle of the portal at the ground. */
+export function troughOutline(dir: Dir, away: boolean, kind: TrackClass, ramp: number): Pt[] {
+  const v = TROUGH[kind].half + 0.24,
+    ends = [-0.24, troughLength(kind, ramp) + 0.24];
+  return ends.flatMap((a) =>
+    [-v, v].flatMap((side) => [0, PARAPET + 0.02].map((z) => rampPoint(dir, away, a, side, z))),
+  );
+}
+
 /** The trough of a ramp with its walls and portal, the portal's middle at the origin of `c`. */
 export function paintTrough(
   c: CanvasRenderingContext2D,

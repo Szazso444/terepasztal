@@ -1,9 +1,10 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import { MAGLEV_BEAM, paintRaisedBeam } from '../art/trackIllustrated';
 import { tubePainter, UP, type TubeDir } from '../art/tubeArt';
-import { depthKey, HALF_H, HALF_W } from '../engine/iso';
+import { depthKey, HALF_H, HALF_W, type Vec2 } from '../engine/iso';
 import { UPPER } from '../world/clearance';
 import { setOwnTint } from './atmosphere';
+import { cutSprite } from './cutPicture';
 import { snowTint } from './guidewayExtras';
 import { FAR_LAYER, heightAt, OVER_FAR, OVER_RAISED } from './hyperTube';
 
@@ -90,14 +91,14 @@ function picture(site: BeamSite, base: number, snow = false) {
 
 interface Piece {
   site: BeamSite;
-  sprite: Sprite;
+  sprite: Container;
   /** the snow on it, once any lay */
-  snow: Sprite | null;
+  snow: Container | null;
   at: { x: number; y: number };
   tint: number;
   z: number;
-  /** what it shows in on a ramp that goes below */
-  mask: Container | null;
+  /** what it shows in on a ramp that goes below, a place in the layer */
+  shape: readonly Vec2[] | null;
 }
 /** Two guideways may cross on a tile, one over the other: a piece is known by its direction too. */
 const pieceKey = (x: number, y: number, dir: TubeDir) => (y * 65536 + x) * 2 + dir;
@@ -136,7 +137,7 @@ export class RaisedBeams {
     if (!s) return;
     this.layer.addChild(s);
     setOwnTint(s, tint);
-    const piece: Piece = { site, sprite: s, snow: null, at: p, tint, z: NaN, mask: null };
+    const piece: Piece = { site, sprite: s, snow: null, at: p, tint, z: NaN, shape: null };
     this.pieces.set(pieceKey(x, y, site.dir), piece);
     this.sort(x, y, site.dir);
     this.whiten(piece);
@@ -150,10 +151,10 @@ export class RaisedBeams {
   }
   private whiten(p: Piece) {
     if (this.snowed > 0 && !p.snow) {
-      p.snow = beamSprite(p.site, p.at, true);
+      const s = beamSprite(p.site, p.at, true);
+      p.snow = s && this.layer.addChild(s);
+      if (s && p.shape) p.snow = cutSprite(s, p.shape);
       if (p.snow) {
-        this.layer.addChild(p.snow);
-        p.snow.mask = p.mask;
         p.snow.zIndex = p.z + 0.4;
         setOwnTint(p.snow, snowTint(p.tint));
       }
@@ -182,12 +183,15 @@ export class RaisedBeams {
       else y++;
     }
   }
-  /** Show the beam along `dir` on tile (x, y) in `mask` alone: a ramp that goes below. */
-  window(x: number, y: number, dir: TubeDir, mask: Container | null) {
+  /** Show the beam along `dir` on tile (x, y) as far as it lies in `shape`, on a ramp that goes below. */
+  window(x: number, y: number, dir: TubeDir, shape: readonly Vec2[]) {
     const p = this.pieces.get(pieceKey(x, y, dir));
-    if (!p) return;
-    p.mask = mask;
-    for (const s of [p.sprite, p.snow]) if (s && s.mask !== mask) s.mask = mask;
+    if (!p || p.shape) return;
+    p.shape = shape;
+    p.sprite = cutSprite(p.sprite as Sprite, shape) ?? this.layer.addChild(new Container());
+    p.snow = p.snow && cutSprite(p.snow as Sprite, shape);
+    setOwnTint(p.sprite, p.tint);
+    if (p.snow) setOwnTint(p.snow, snowTint(p.tint));
   }
   /** Take off the beams on tile (x, y), or the one that runs along `dir`. */
   remove(x: number, y: number, dir?: TubeDir) {

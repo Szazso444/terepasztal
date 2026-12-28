@@ -65,6 +65,8 @@ interface Plume {
 /** What moves on one building. */
 interface Site {
   body: Sprite;
+  /** the tile its name says it was placed on */
+  tile: { x: number; y: number } | null;
   scale: number;
   zIndex: number;
   sails: TurningSails | null;
@@ -114,6 +116,8 @@ function puffCanvas(variant: number) {
  */
 export class BuildingLife {
   enabled = true;
+  /** Does a bridge pass over tile (x, y)? Smoke would rise through its deck: none is drawn there. */
+  roofed: (x: number, y: number) => boolean = () => false;
   private readonly sites = new Map<string, Site>();
   private readonly matrix = new Matrix();
   private puffs: Texture[] | null = null;
@@ -136,7 +140,9 @@ export class BuildingLife {
       pots = potsOf(frame);
     if (!crane && !mill && !pots) return;
     const zIndex = body.zIndex,
-      site: Site = { body, scale, zIndex, sails: null, plumes: [], load: null };
+      at = /:(\d+),(\d+)$/.exec(id),
+      tile = at && { x: Number(at[1]), y: Number(at[2]) },
+      site: Site = { body, tile, scale, zIndex, sails: null, plumes: [], load: null };
     if (mill && this.atlas.has(SAILS_FRAME)) {
       const f = this.atlas.get(SAILS_FRAME),
         sails = new Sprite({ texture: f.texture, cullable: true });
@@ -205,7 +211,12 @@ export class BuildingLife {
           y = body.y + plume.pot.dy * site.scale,
           // a home fire burns in spells, never all at once; a works chimney smokes while it runs
           lit = plume.work || (this.t / HEARTH_SPELL + plume.cycle) % 1 < HEARTH_DUTY,
-          inView = this.enabled && seen && lit && this.potInView(x, y, view);
+          inView =
+            this.enabled &&
+            seen &&
+            lit &&
+            this.potInView(x, y, view) &&
+            !(site.tile && this.roofed(site.tile.x, site.tile.y));
         turn = !turn;
         plume.owed += dt;
         if (!inView) {

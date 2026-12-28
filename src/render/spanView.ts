@@ -1,12 +1,13 @@
-import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Container, Graphics, Texture, type Mesh, type MeshGeometry } from 'pixi.js';
 import { paintBeamRun, MAGLEV_BEAM } from '../art/trackIllustrated';
 import { tubePainter, UP } from '../art/tubeArt';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
-import type { Bore } from '../world/below';
+import { levelOfStretch, onRampOf, rampOf, type Bore } from '../world/below';
 import { lowerTop } from '../world/clearance';
 import { boreColumns, type TrackClass } from '../world/track';
 import { setOwnTint } from './atmosphere';
 import { bedLevel, eitherSide, placeOn, type BelowPath } from './belowPath';
+import { cutGeometry, cutMesh, hullOf } from './cutPicture';
 import { snowTint } from './guidewayExtras';
 import { nearAlpha, tubePart, type TubePart, type TubeSite } from './hyperTube';
 import { BEAM_UNDER } from './raisedBeam';
@@ -24,6 +25,7 @@ import { layTrack, type TrackTile } from './trackLay';
 import {
   archOf,
   LAP,
+  PIER,
   pierTop,
   SLAB,
   VIADUCT,
@@ -48,33 +50,32 @@ export interface SpanHost extends SpanGround {
   tint(x: number, y: number): number;
   /** the stone of the game's bridges; null until it is loaded */
   stone(): Stone | null;
-  /** the picture of a piece of track by its frame's name; null where there is none */
-  track(frame: string, x: number, y: number): TrackTile | null;
+  /** the picture of a piece of track on `level` by its frame's name, as worn as it is; or null */
+  track(frame: string, x: number, y: number, level: number): TrackTile | null;
 }
 
 /** The layer of a pier on its own place. */
 const PIER_LAYER = 6;
 const SS = 4;
+/** How far past a bridge's edge its pictures reach, tiles. */
+const ROOM = 0.05;
 /** How far past its last tile a car on the ground may already reach onto a ramp, tiles. */
 const AHEAD = 2;
 
 interface Picture {
   texture: Texture;
+  geometry: MeshGeometry;
   used: number;
 }
-interface Box {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
 interface Part {
-  sprite: Sprite;
+  sprite: Container;
   /** its picture's name, for what is made here */
   key?: string;
 }
 interface Stood {
   piece: SpanPiece;
+  /** all of it in one picture, while no train is on it: it is drawn once, not part over part */
+  whole: Part | null;
   /** what holds it up, body, front, snow on either, light */
   posts: Part[];
   body: Part | null;
@@ -84,6 +85,12 @@ interface Stood {
   bodyZ: number;
   frontZ: number;
   frontNow: number;
+  /** make its picture as one, where it may be one, or in parts; `loose` are the piers of those */
+  join?: () => void;
+  parts?: () => void;
+  loose?: Part[];
+  /** lay the snow on it */
+  whiten?: () => void;
 }
 interface Standing {
   bore: Bore;
@@ -97,13 +104,15 @@ interface Standing {
 export const layerSpans = new WeakMap<Container, SpanView>();
 
 /** The frames of the track of a stretch, in the order of its columns. */
-export function stretchFrames(bore: Pick<Bore, 'cls' | 'path'>) {
+export function stretchFrames(bore: Bore) {
+  const off = levelOfStretch(bore),
+    ramp = rampOf(bore);
   return boreColumns(bore).flatMap((tiles, i) => {
     const [, , rot, kind] = bore.path[i];
     return tiles.map(({ x, y }, k) => ({
       x,
       y,
-      piece: i,
+      level: onRampOf(i, bore.path.length, ramp) ? 0 : off,
       frame:
         kind === 'straight'
           ? `track/straight_${bore.cls}_${rot % 2}`
@@ -123,6 +132,9 @@ export class SpanView {
   private car: Standing | undefined;
   private readonly wanted = new Map<Stood, number>();
   private readonly moved = new Set<Stood>();
+  /** the pieces trains are on this frame, and those that are in parts for it */
+  private readonly ridden = new Set<Stood>();
+  private readonly apart = new Set<Stood>();
   private opened: Vec2 | null = null;
 
   constructor(private readonly host: SpanHost) {
@@ -147,6 +159,7 @@ export class SpanView {
             plan.joints.map((j) => [j.held, j.foot, j.wet]),
             plan.pieces.map((p) => [p.body, p.under]),
             this.host.levelPx(),
+            stretchFrames(bore).map((f) => this.host.track(f.frame, f.x, f.y, f.level)?.frame),
           ]),
           same = old.findIndex((s) => s.made === made);
         if (same < 0) return this.put(bore, made, plan);
@@ -177,6 +190,7 @@ export class SpanView {
     for (const [k, p] of this.pictures)
       if (p.used <= 0) {
         p.texture.destroy(true);
+        p.geometry.destroy();
         this.pictures.delete(k);
       }
   }
@@ -194,27 +208,35 @@ export class SpanView {
 
   // ------------------------------------------------------------------ the pictures
 
-  private picture(key: string, box: Box, paint: (c: CanvasRenderingContext2D) => void): Sprite {
+  /** The picture `key` of what `paint` draws inside `outline`, world px from its own origin. */
+  private picture(
+    key: string,
+    outline: readonly Vec2[],
+    paint: (c: CanvasRenderingContext2D) => void,
+  ): Mesh {
     let p = this.pictures.get(key);
-    const w = Math.ceil(box.x1 - box.x0),
-      h = Math.ceil(box.y1 - box.y0);
     if (!p) {
-      const cv = document.createElement('canvas');
+      const x = Math.floor(Math.min(...outline.map((q) => q.x))),
+        y = Math.floor(Math.min(...outline.map((q) => q.y))),
+        w = Math.ceil(Math.max(...outline.map((q) => q.x))) - x,
+        h = Math.ceil(Math.max(...outline.map((q) => q.y))) - y,
+        cv = document.createElement('canvas');
       cv.width = w * SS;
       cv.height = h * SS;
       const c = cv.getContext('2d')!;
       c.scale(SS, SS);
-      c.translate(-box.x0, -box.y0);
+      c.translate(-x, -y);
       c.lineJoin = 'round';
       paint(c);
-      p = { texture: Texture.from({ resource: cv, autoGenerateMipmaps: true }), used: 0 };
+      p = {
+        texture: Texture.from({ resource: cv, autoGenerateMipmaps: true }),
+        geometry: cutGeometry({ x, y, w, h }, hullOf(outline))!,
+        used: 0,
+      };
       this.pictures.set(key, p);
     }
     p.used++;
-    const s = new Sprite({ texture: p.texture, cullable: true });
-    s.anchor.set(-box.x0 / w, -box.y0 / h);
-    s.scale.set(1 / SS);
-    return s;
+    return cutMesh(p.texture, p.geometry);
   }
 
   private put(bore: Bore, made: string, plan: SpanPlan): Standing {
@@ -235,13 +257,17 @@ export class SpanView {
       depths = depthsOf(pieces),
       frames = stretchFrames(bore),
       stone = this.host.stone(),
-      rail = cls !== 'maglev' && cls !== 'hyperloop' ? cls : null;
+      rail = cls !== 'maglev' && cls !== 'hyperloop' ? cls : null,
+      /** does piece `q` go over open ground, and those beside it: nothing comes between its parts */
+      whole = (q: number) =>
+        [q - 1, q, q + 1].every((k) => !pieces[k] || pieces[k].under === 'open');
     return pieces.map((piece, i): Stood => {
-      const at = depthKey(piece.mid.x, piece.mid.y),
+      const own = depthKey(piece.mid.x, piece.mid.y),
         { body: bodyZ, front: frontZ } = depths[i],
         out: Stood = {
           piece,
           posts: [],
+          whole: null,
           body: null,
           front: null,
           snow: [null, null],
@@ -277,7 +303,7 @@ export class SpanView {
             return sprite && { sprite };
           };
         if (footed) {
-          const post = add(part(site.wet ? 'wet' : 'pylon'), at + PIER_LAYER - 80);
+          const post = add(part(site.wet ? 'wet' : 'pylon'), own + PIER_LAYER - 80);
           if (post) out.posts.push(post);
         }
         out.body = add(part(footed ? 'farCollar' : 'far'), bodyZ);
@@ -290,47 +316,21 @@ export class SpanView {
         }
         return out;
       }
-      // the joint before it, and the last one's after it too
-      for (const k of i === pieces.length - 1 ? piece.joints : [piece.joints[0]]) {
-        const j = joints[k],
-          p = placeAt(path, j.s),
-          beside = [pieces[k - 1], pieces[k]].filter(Boolean),
-          top = rail ? pierTop(j.s, bed, beside) : bed(j.s) + BEAM_UNDER * UP;
-        if (j.held === 'none' || j.held === 'bank' || top - j.foot < 1.5) continue;
-        if (rail && !stone) continue;
-        const o = tileToWorld(p.x, p.y),
-          high = top - j.foot,
-          w = (outerOf(cls) + 0.15) * 46 + 8,
-          held = j.held,
-          key = `post|${cls}|${held}|${j.wet}|${round(p.way.x)},${round(p.way.y)}|${high.toFixed(1)}`,
-          sprite = this.picture(key, { x0: -w, x1: w, y0: -high - 24, y1: 26 }, (c) => {
-            if (rail)
-              viaductPainter(
-                c,
-                { cls: rail, place: () => p, bed: () => 0, origin: p },
-                stone!,
-              ).pier(j.s, held, 0, high, j.wet);
-            else
-              tubePainter(c, Math.abs(p.way.x) > 0.7 ? 1 : 0, 0, 0).post(
-                j.wet,
-                high / UP,
-                [0.085, 0.17],
-              );
-          });
-        sprite.position.set(o.x, o.y - j.foot);
-        // among what stands beside it, and under what it carries
-        const under = Math.min(
-          depthKey(p.x, p.y) + PIER_LAYER,
-          ...[depths[k - 1], depths[k]].flatMap((d) => (d ? d.body - 0.5 : [])),
-        );
-        out.posts.push(add({ sprite, key }, under)!);
-      }
-      const base = bed((piece.from + piece.to) / 2),
-        o = tileToWorld(piece.mid.x, piece.mid.y),
+      if (rail && !stone) return out;
+      const o = tileToWorld(piece.mid.x, piece.mid.y),
+        base = bed((piece.from + piece.to) / 2),
         looks = [0, 0.25, 0.5, 0.75, 1].map((u) => piece.from + (piece.to - piece.from) * u),
+        outer = outerOf(cls),
+        place = (s: number) => placeAt(path, s),
+        /** `v` tiles beside the line at `s`, `z` world px over the sea, from the picture's origin */
+        at = (s: number, v: number, z: number): Vec2 => {
+          const p = place(s),
+            q = tileToWorld(p.x - piece.mid.x - p.way.y * v, p.y - piece.mid.y + p.way.x * v);
+          return { x: q.x, y: q.y - (z - base) };
+        },
         shape = looks
           .map((s) => {
-            const p = placeAt(path, s);
+            const p = place(s);
             return [
               round(p.x - piece.mid.x),
               round(p.y - piece.mid.y),
@@ -339,103 +339,238 @@ export class SpanView {
             ].join();
           })
           .join(';'),
-        low = bed(looks[2]) - Math.min(...looks.map(bed)),
-        rise = Math.max(...looks.map(bed)) - base,
-        spots = looks.map((s) => {
-          const p = placeAt(path, s);
-          return tileToWorld(p.x - piece.mid.x, p.y - piece.mid.y);
-        }),
-        side = (outerOf(cls) + 0.12) * 46,
-        reach = (down: number, up: number): Box => ({
-          x0: Math.min(...spots.map((p) => p.x)) - side,
-          x1: Math.max(...spots.map((p) => p.x)) + side,
-          y0: Math.min(...spots.map((p) => p.y)) - side / 2 - rise - up,
-          y1: Math.max(...spots.map((p) => p.y)) + side / 2 + low + down,
-        }),
-        put = (name: string, box: Box, z: number, paint: (c: CanvasRenderingContext2D) => void) => {
+        wide = outer + ROOM,
+        up = rail ? 0.2 * UP : (MAGLEV_BEAM.top + MAGLEV_BEAM.kerbUp) * UP + 2,
+        /** the outline of what reaches from `down` under the bed to `up` over it */
+        along = (down: (s: number) => number, sides = [-wide, wide]) =>
+          looks.flatMap((s) => sides.flatMap((v) => [at(s, v, bed(s) + up), at(s, v, down(s))])),
+        put = (
+          name: string,
+          outline: readonly Vec2[],
+          z: number,
+          paint: (c: CanvasRenderingContext2D) => void,
+        ) => {
           const key = [name, cls, piece.body, shape].join('|'),
-            sprite = this.picture(key, box, paint);
+            sprite = this.picture(key, outline, paint);
           sprite.position.set(o.x, o.y - base);
-          return add({ sprite, key }, z);
-        };
-      if (!rail) {
-        const n = Math.max(6, Math.round((piece.to - piece.from) * 16)),
-          run = (what: 'whole' | 'end' | 'snow') => (c: CanvasRenderingContext2D) => {
-            const along = Array.from(
-                { length: n + 1 },
-                (_, k) => piece.from + ((piece.to - piece.from) * k) / n,
-              ),
-              at = along.map((s) => placeAt(path, s));
-            paintBeamRun(
-              c,
-              at.map((p) => ({ x: p.x - piece.mid.x, y: p.y - piece.mid.y })),
-              along.map((s) => bed(s) - base),
-              what,
-            );
-          },
-          box = reach(6, (MAGLEV_BEAM.top + MAGLEV_BEAM.kerbUp) * UP + 6);
-        out.body = put('body', box, bodyZ, run('whole'));
-        out.snow[0] = put('snow', box, bodyZ + 0.4, run('snow'));
-        return out;
-      }
-      if (!stone) return out;
-      const ground = (s: number) =>
-          joints[piece.joints[0]].foot +
-          (joints[piece.joints[1]].foot - joints[piece.joints[0]].foot) *
-            ((s - piece.from) / (piece.to - piece.from)),
+          return add({ sprite, key }, z)!;
+        },
         painter = (c: CanvasRenderingContext2D) =>
           viaductPainter(
             c,
-            {
-              cls: rail,
-              place: (s) => placeAt(path, s),
-              bed: (s) => bed(s) - base,
-              origin: piece.mid,
+            { cls: rail!, place, bed: (s) => bed(s) - base, origin: piece.mid },
+            stone!,
+          );
+
+      // ---------------------------------------------------------------- what holds it up
+      const posts = [...new Set(piece.joints)].flatMap((k) => {
+        const j = joints[k],
+          beside = [k - 1, k].filter((q) => pieces[q]);
+        // of the two pieces on a joint the one behind has its pier, and the other is drawn over it
+        if (i !== beside.reduce((a, b) => (depths[b].body < depths[a].body ? b : a))) return [];
+        const top = rail
+          ? pierTop(
+              j.s,
+              bed,
+              beside.map((q) => pieces[q]),
+            )
+          : bed(j.s) + BEAM_UNDER * UP;
+        if (j.held === 'none' || j.held === 'bank' || top - j.foot < 1.5) return [];
+        const p = place(j.s),
+          held = j.held,
+          half = (rail ? PIER + 0.06 : 0.25) + (j.wet ? 0.12 : 0),
+          w = (rail ? wide : 0.25) + (j.wet ? 0.12 : 0),
+          e = p.way,
+          m = tileToWorld(p.x - piece.mid.x, p.y - piece.mid.y);
+        return [
+          {
+            s: j.s,
+            outline: [-half, half].flatMap((a) =>
+              [-w, w].flatMap((v) => {
+                const q = tileToWorld(e.x * a - e.y * v, e.y * a + e.x * v);
+                return [j.foot - 1, top + 1].map((z) => ({
+                  x: m.x + q.x,
+                  y: m.y + q.y - (z - base),
+                }));
+              }),
+            ),
+            key: [
+              held,
+              j.wet,
+              round(j.s - piece.from),
+              (j.foot - base).toFixed(1),
+              (top - base).toFixed(1),
+            ].join(),
+            /** all that stands on it goes over open ground: it may be one picture with its piece */
+            joined: beside.every((q) => whole(q)),
+            // among what stands beside it, and under what it carries
+            z: Math.min(
+              depthKey(p.x, p.y) + PIER_LAYER,
+              ...beside.map((q) => depths[q].body - 0.5),
+            ),
+            paint: (c: CanvasRenderingContext2D) => {
+              if (rail) painter(c).pier(j.s, held, j.foot - base, top - base, j.wet);
+              else
+                tubePainter(c, Math.abs(e.x) > 0.7 ? 1 : 0, m.x, m.y - (j.foot - base)).post(
+                  j.wet,
+                  (top - j.foot) / UP,
+                  [0.085, 0.17],
+                );
             },
-            stone,
-          ),
-        near = new Set(piece.tiles),
+          },
+        ];
+      });
+
+      // ---------------------------------------------------------------- the bed and its parapets
+      const near = new Set(piece.tiles),
         // on a curve a piece may lie on a tile its middle line only touches
-        tiles = frames.flatMap((f) =>
-          near.has(`${f.x},${f.y}`) || Math.hypot(f.x - piece.mid.x, f.y - piece.mid.y) < 1.3
-            ? (this.host.track(f.frame, f.x, f.y) ?? [])
-            : [],
-        ),
-        lay = (c: CanvasRenderingContext2D) => () =>
-          layTrack(
+        tiles = !rail
+          ? []
+          : frames.flatMap((f) =>
+              near.has(`${f.x},${f.y}`) || Math.hypot(f.x - piece.mid.x, f.y - piece.mid.y) < 1.3
+                ? (this.host.track(f.frame, f.x, f.y, f.level) ?? [])
+                : [],
+            ),
+        feet = piece.joints.map((k) => joints[k].foot),
+        ground = (s: number) =>
+          feet[0] + (feet[1] - feet[0]) * ((s - piece.from) / (piece.to - piece.from)),
+        spring = piece.body === 'arch' ? archOf(piece.from, piece.to, bed).spring : 0,
+        low = (s: number) =>
+          !rail
+            ? bed(s) - 2
+            : piece.body === 'bank'
+              ? ground(s) - 1
+              : piece.body === 'arch'
+                ? spring - 2
+                : bed(s) - (SLAB + 0.1) * UP,
+        beam = (what: 'whole' | 'snow') => (c: CanvasRenderingContext2D) => {
+          const n = Math.max(6, Math.round((piece.to - piece.from) * 16)),
+            run = Array.from(
+              { length: n + 1 },
+              (_, k) => piece.from + ((piece.to - piece.from) * k) / n,
+            );
+          paintBeamRun(
             c,
-            tiles,
-            piece.from - LAP,
-            piece.to + LAP,
-            VIADUCT[rail].inner,
-            piece.mid,
-            (s, v) => {
-              const p = placeAt(path, s);
-              return { x: p.x - p.way.y * v, y: p.y + p.way.x * v };
+            run.map(place).map((p) => ({ x: p.x - piece.mid.x, y: p.y - piece.mid.y })),
+            run.map((s) => bed(s) - base),
+            what,
+          );
+        },
+        body = (c: CanvasRenderingContext2D) => {
+          if (!rail) return beam('whole')(c);
+          painter(c).body(
+            piece.from,
+            piece.to,
+            piece.body,
+            (s) => ground(s) - base,
+            () =>
+              layTrack(
+                c,
+                tiles,
+                piece.from - LAP,
+                piece.to + LAP,
+                VIADUCT[rail].inner,
+                piece.mid,
+                (s, v) => {
+                  const p = place(s);
+                  return { x: p.x - p.way.y * v, y: p.y + p.way.x * v };
+                },
+                (s) => bed(s) - base,
+              ),
+          );
+        },
+        front = (c: CanvasRenderingContext2D) => painter(c).front(piece.from, piece.to),
+        looksTo = looks.map((s) => place(s).way).map((w) => w.x - w.y),
+        // the side the front is on; on a bend towards the camera it is on both
+        nearSides = looksTo.every((v) => v > 0.2)
+          ? [outer - 0.12, wide]
+          : looksTo.every((v) => v < -0.2)
+            ? [-wide, 0.12 - outer]
+            : [-wide, wide],
+        named = `${piece.body === 'bank' ? feet.map((f) => (f - base).toFixed(1)).join() : ''}|${tiles.map((t) => t.frame).join()}`,
+        separate = posts.filter((q) => !q.joined),
+        joined = posts.filter((q) => q.joined);
+      for (const q of separate) out.posts.push(put(`post${q.key}`, q.outline, q.z, q.paint));
+      out.parts = () => {
+        for (const q of joined) out.posts.push(put(`post${q.key}`, q.outline, q.z, q.paint));
+        out.body = put(`body${named}`, along(low), bodyZ, body);
+        if (rail)
+          out.front = put(
+            'front',
+            along((s) => bed(s) - SLAB * UP - 1, nearSides),
+            out.frontNow,
+            front,
+          );
+      };
+      if (whole(i))
+        out.join = () => {
+          out.whole = put(
+            `whole${joined.map((q) => q.key).join(';')}${named}`,
+            [...along(low), ...joined.flatMap((q) => q.outline)],
+            bodyZ,
+            (c) => {
+              for (const q of joined) q.paint(c);
+              body(c);
+              if (rail) front(c);
             },
-            (s) => bed(s) - base,
-          ),
-        feet = piece.joints.map((j) => joints[j].foot - base),
-        down =
-          piece.body === 'bank'
-            ? base - Math.min(...piece.joints.map((j) => joints[j].foot))
-            : piece.body === 'arch'
-              ? base - archOf(piece.from, piece.to, bed).spring
-              : (SLAB + 0.1) * UP;
-      out.body = put(
-        `body${piece.body === 'bank' ? feet.map((f) => f.toFixed(1)).join() : ''}|${tiles.map((t) => t.frame).join()}`,
-        reach(Math.max(0, down - low) + 4, 0.2 * UP + 4),
-        bodyZ,
-        (c) => painter(c).body(piece.from, piece.to, piece.body, (s) => ground(s) - base, lay(c)),
-      );
-      const box = reach(SLAB * UP + 4, 0.2 * UP + 4);
-      out.front = put('front', box, frontZ, (c) => painter(c).front(piece.from, piece.to));
-      out.snow = [
-        put('snow', box, bodyZ + 0.4, (c) => painter(c).snow(piece.from, piece.to, false)),
-        put('snowFront', box, frontZ + 0.2, (c) => painter(c).snow(piece.from, piece.to, true)),
-      ];
+          );
+        };
+      const cover = along((s) => bed(s) - 1);
+      out.whiten = () => {
+        if (out.whole)
+          out.snow = [
+            put('snowWhole', cover, bodyZ + 0.4, (c) => {
+              if (!rail) return beam('snow')(c);
+              painter(c).snow(piece.from, piece.to, false);
+              painter(c).snow(piece.from, piece.to, true);
+            }),
+            null,
+          ];
+        else
+          out.snow = [
+            put('snow', cover, bodyZ + 0.4, (c) =>
+              rail ? painter(c).snow(piece.from, piece.to, false) : beam('snow')(c),
+            ),
+            rail
+              ? put('snowFront', cover, out.frontNow + 0.2, (c) =>
+                  painter(c).snow(piece.from, piece.to, true),
+                )
+              : null,
+          ];
+      };
+      if (out.join) out.join();
+      else out.parts();
       return out;
     });
+  }
+
+  /** Take piece `p` apart, for a train to stand between its bed and its front; or join it again. */
+  private split(p: Stood, apart: boolean) {
+    if (!p.join || apart === !p.whole) return;
+    const kept = p.posts.filter((q) => !p.loose?.includes(q)),
+      { whole, body, front, snow } = p;
+    this.discard([whole, body, front, ...snow, ...(p.loose ?? [])]);
+    p.whole = p.body = p.front = null;
+    p.snow = [null, null];
+    p.posts = kept;
+    p.loose = undefined;
+    if (apart) {
+      p.parts!();
+      p.loose = p.posts.filter((q) => !kept.includes(q));
+    } else {
+      p.frontNow = p.frontZ;
+      p.join();
+    }
+    const of = this.standing.find((s) => s.pieces.includes(p));
+    if (of) this.dressPiece(of, p);
+  }
+  private discard(parts: readonly (Part | null)[]) {
+    for (const part of parts) {
+      if (!part) continue;
+      const made = part.key !== undefined && this.pictures.get(part.key);
+      if (made) made.used--;
+      part.sprite.destroy();
+    }
   }
 
   /** The soft shadow on the ground, thrown further the higher the bed is. */
@@ -444,26 +579,28 @@ export class SpanView {
       { path, pieces, joints } = plan,
       px = this.host.levelPx(),
       outer = outerOf(path.cls);
-    for (const [more, alpha] of [
-      [0.16, 0.08],
-      [0.05, 0.12],
-    ]) {
-      const sides: Vec2[][] = [[], []];
-      for (const p of pieces)
-        for (let k = 0; k <= 4; k++) {
+    /** the line at `v` tiles beside the middle one, as its shadow falls */
+    const edge = (v: number) =>
+      pieces.flatMap((p) =>
+        [0, 1, 2, 3, 4].map((k) => {
           const s = p.from + ((p.to - p.from) * k) / 4,
             at = placeAt(path, s),
             foot =
               joints[p.joints[0]].foot +
               ((joints[p.joints[1]].foot - joints[p.joints[0]].foot) * k) / 4,
-            high = Math.max(0, bedLevel(path, s) * px - foot) / UP;
-          for (const [i, v] of [-outer - more, outer + more].entries()) {
-            const q = tileToWorld(at.x - at.way.y * v, at.y + at.way.x * v);
-            sides[i].push({ x: q.x + 9 * high, y: q.y + 1.5 * high - foot });
-          }
-        }
-      g.poly([...sides[0], ...sides[1].reverse()]).fill({ color: 0x1c2a16, alpha });
-    }
+            high = Math.max(0, bedLevel(path, s) * px - foot) / UP,
+            q = tileToWorld(at.x - at.way.y * v, at.y + at.way.x * v);
+          return { x: q.x + 9 * high, y: q.y + 1.5 * high - foot };
+        }),
+      );
+    // the dark of it, and its soft edge to either side
+    const [a, b, c, d] = [-outer - 0.16, -outer - 0.05, outer + 0.05, outer + 0.16].map(edge);
+    for (const [from, to, alpha] of [
+      [b, c, 0.19],
+      [a, b, 0.08],
+      [c, d, 0.08],
+    ] as const)
+      g.poly([...from, ...[...to].reverse()]).fill({ color: 0x1c2a16, alpha });
     return g;
   }
 
@@ -474,11 +611,8 @@ export class SpanView {
   }
   private drop(pieces: readonly Stood[]) {
     for (const p of pieces) {
-      for (const part of partsOf(p)) {
-        const made = part.key !== undefined && this.pictures.get(part.key);
-        if (made) made.used--;
-        part.sprite.destroy();
-      }
+      this.discard(partsOf(p));
+      this.apart.delete(p);
       this.moved.delete(p);
       this.wanted.delete(p);
     }
@@ -497,7 +631,9 @@ export class SpanView {
         this.opened && s.bore.cls === 'hyperloop'
           ? nearAlpha(Math.hypot(p.piece.mid.x - this.opened.x, p.piece.mid.y - this.opened.y))
           : 1;
-    for (const part of [...p.posts, p.body, p.front]) if (part) setOwnTint(part.sprite, tint);
+    if (this.snowed > 0 && !p.snow[0] && p.whiten) p.whiten();
+    for (const part of [...p.posts, p.whole, p.body, p.front])
+      if (part) setOwnTint(part.sprite, tint);
     if (p.front) p.front.sprite.alpha = open;
     for (const [i, part] of p.snow.entries()) {
       if (!part) continue;
@@ -600,6 +736,7 @@ export class SpanView {
   /** A frame's cars come next. */
   begin() {
     this.wanted.clear();
+    this.ridden.clear();
   }
   /** The next car drawn has its middle over (x, y) on `level` (`Train.levelAt`). */
   enter(x: number, y: number, level: number) {
@@ -641,6 +778,7 @@ export class SpanView {
       reach = half + 0.45,
       touched = s.pieces.filter((p) => p.piece.to > at - reach && p.piece.from < at + reach);
     let z = own;
+    for (const p of touched) this.ridden.add(p);
     for (const p of touched) z = Math.max(z, p.bodyZ + 1);
     for (const p of touched)
       if (p.frontZ < z + 2) this.wanted.set(p, Math.max(z + 2, this.wanted.get(p) ?? 0));
@@ -648,6 +786,17 @@ export class SpanView {
   }
   end() {
     this.car = undefined;
+    for (const p of this.apart)
+      if (!this.ridden.has(p)) {
+        this.moved.delete(p);
+        this.split(p, false);
+        this.apart.delete(p);
+      }
+    for (const p of this.ridden)
+      if (p.join && !this.apart.has(p)) {
+        this.split(p, true);
+        this.apart.add(p);
+      }
     for (const p of this.moved)
       if (!this.wanted.has(p)) {
         this.raise(p, p.frontZ);
@@ -689,8 +838,7 @@ export class SpanView {
           root.addChild(this.shadow(plan)).zIndex = -1e9;
           this.ghostPieces.push(...this.stand(bore, plan, root));
         }
-        for (const p of this.ghostPieces)
-          for (const part of [...p.snow, p.glow]) if (part) part.sprite.visible = false;
+        for (const p of this.ghostPieces) if (p.glow) p.glow.sprite.visible = false;
         root.alpha = 0.8;
         this.ghostRoot = layer.addChild(root);
       }
@@ -701,7 +849,7 @@ export class SpanView {
 
 const round = (v: number) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
 const partsOf = (p: Stood) =>
-  [...p.posts, p.body, p.front, ...p.snow, p.glow].filter((q) => q !== null);
+  [...p.posts, p.whole, p.body, p.front, ...p.snow, p.glow].filter((q) => q !== null);
 /** How far along the line a place before its first tile, or past its last, is. */
 function before(path: BelowPath, x: number, y: number): number {
   const at = (s: number) => {

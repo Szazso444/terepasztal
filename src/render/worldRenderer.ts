@@ -166,7 +166,7 @@ import { SpanView } from './spanView';
 import { trackTile, type TrackTile } from './trackLay';
 import { dropOf } from './belowPath';
 import { tileLines, type StretchHold } from './overheadPlan';
-import { ABOVE, onRampOf, rampOf, type Bore } from '../world/below';
+import { ABOVE, isOff, offsetOf, onRampOf, rampOf, type Bore } from '../world/below';
 import { deckUnder, LEVEL_TILES } from '../world/clearance';
 import { bedAlong, bedBelow } from './raisedRail';
 import {
@@ -750,6 +750,7 @@ export class WorldRenderer {
     );
     this.harvest = new HarvestHighlight(map, (x, y) => this.surfacePoint(x, y));
     this.buildingLife = new BuildingLife(this.atlas, this.objects, this.surfaces);
+    this.buildingLife.roofed = (x, y) => this.spans.covers(x, y);
     this.ambient = new AmbientLife(this.atlas, this.objects, map, (x, y) => {
       const i = y * map.w + x;
       return this.trackFrames.has(i) || this.roads.has(i);
@@ -839,7 +840,7 @@ export class WorldRenderer {
       water: (x, y) =>
         x >= 0 && y >= 0 && x < map.w && y < map.h && map.terrain[idx(map, x, y)] === Terrain.Water,
       tint: (x, y) => this.nightColour(idx(map, x, y)),
-      track: (frame, x, y) => this.stretchTrack(frame, x, y),
+      track: (frame, x, y, level) => this.stretchTrack(frame, x, y, level),
     });
     this.spans = new SpanView({
       objects: this.objects,
@@ -848,7 +849,7 @@ export class WorldRenderer {
       levelPx: () => this.levelPx,
       water: (x, y) => inBounds(map, x, y) && map.terrain[idx(map, x, y)] === Terrain.Water,
       tint: (x, y) => this.nightColour(idx(map, x, y)),
-      track: (frame, x, y) => this.stretchTrack(frame, x, y),
+      track: (frame, x, y, level) => this.stretchTrack(frame, x, y, level),
       stone: () => {
         const s = this.bridgeSurfaces;
         if (!s) return null;
@@ -1900,7 +1901,10 @@ export class WorldRenderer {
   }
 
   animate(dt: number) {
-    if (this.spansStale) this.setSpans(this.spansOf);
+    if (this.spansStale) {
+      this.bores.sync(this.spansOf);
+      this.setSpans(this.spansOf);
+    }
     this.strip.update(dt);
     this.reefs?.update(dt, this.waterClock, this.movingWater);
     this.dressing.update(this.view, dt);
@@ -2429,6 +2433,8 @@ export class WorldRenderer {
   /** The wear of the pieces on these tiles changed. */
   wearChanged(tiles: readonly { x: number; y: number }[]) {
     for (const t of tiles) this.showWear(t.x, t.y);
+    if (tiles.some((t) => isOff(t.y) || this.spanRamps.has(idx(this.map, t.x, t.y))))
+      this.builtChanged();
   }
   /** Tile (x, y) as its wear says: the track piece, the deck over it, and how they are tinted. */
   private showWear(x: number, y: number) {
@@ -2463,15 +2469,18 @@ export class WorldRenderer {
     }
     const worn = this.wornName(frame, state, x, y);
     if (this.atlas.has(worn)) return worn;
-    const line = frameLine(frame);
     const joined = joinedFrame(frame);
     if (joined) this.askJoin(joined, state);
-    else if (this.wornTrackGroups && !this.wornAsked.has(`${line}_${state}`)) {
+    else this.askWorn(frameLine(frame), state);
+    return this.drawnTrack(frame);
+  }
+  /** Have the track of `line` drawn worn to `state`, once. */
+  private askWorn(line: TrackClass, state: WornState) {
+    if (this.wornTrackGroups && !this.wornAsked.has(`${line}_${state}`)) {
       this.wornAsked.add(`${line}_${state}`);
       for (const group of this.wornTrackGroups(line, state))
         void this.atlas.drawLate(group, () => this.wornCameIn(line, state));
     }
-    return this.drawnTrack(frame);
   }
   /**
    * The sound track frame to show for `frame`: a joined switch's is drawn when one is first asked
@@ -2497,6 +2506,7 @@ export class WorldRenderer {
   }
   /** A page of late frames is in: the tiles it has a frame for and that show another turn to it. */
   private wornCameIn(line: TrackClass, state: WearState) {
+    this.builtChanged();
     for (const [i, own] of this.trackFrames) {
       const frame = this.trackPreview.get(i) ?? own;
       if (this.trackWearAt(i) !== state || frameLine(frame) !== line) continue;
@@ -3338,6 +3348,8 @@ export class WorldRenderer {
       tile = this.railBeds.get(idx(this.map, x, y)),
       across = (1 - dir) as TubeDir;
     this.tubes.set(x, y, tileToWorld(x, y), this.tubeSite(x, y, frame, dir, tile));
+    const shape = this.bores.shapeAt(x, y);
+    if (shape) this.tubes.window(x, y, dir, shape);
     if (TUBE_OVER_TUBE.test(frame))
       this.tubes.set(x, y, tileToWorld(x, y), this.tubeSite(x, y, frame, across, tile));
     else this.tubes.remove(x, y, across);
@@ -3438,6 +3450,8 @@ export class WorldRenderer {
           this.beamSite(x, y, tile!, bed),
           this.nightColour(i),
         );
+      const shape = bed && this.bores.shapeAt(x, y);
+      if (shape) this.beams.window(x, y, dir, shape);
     }
   }
   /** What the beam on bed `bed` of tile (x, y), whose beds are `tile`, is drawn from. */
@@ -3459,7 +3473,7 @@ export class WorldRenderer {
       wet: this.map.terrain[idx(this.map, x, y)] === Terrain.Water,
     };
   }
-  private readonly overpassGhosts: Sprite[] = [];
+  private readonly overpassGhosts: (Sprite | Mesh)[] = [];
   private overpassGhostKey = '';
   /**
    * The ghost of what the pieces in hand would raise or hold up: under `sprites`, the ghosts of
@@ -3634,7 +3648,7 @@ export class WorldRenderer {
   network: TrackGraph | null = null;
   /** Something was built or taken down: it may stand under a bridge. */
   builtChanged() {
-    this.spansStale = this.spans.paths.length > 0;
+    this.spansStale = this.spansOf.length > 0;
   }
   private setSpans(bores: readonly Bore[]) {
     this.spansOf = bores;
@@ -3673,8 +3687,14 @@ export class WorldRenderer {
   private overgrown(i: number) {
     return this.behindDecks.has(i) || this.spanTiles.some((t) => t.has(i));
   }
-  /** The track `frame` of a stretch as it lies in the atlas. */
-  private stretchTrack(frame: string, x: number, y: number): TrackTile | null {
+  /** The track `frame` of a stretch on `level` as it lies in the atlas, worn as its piece is. */
+  private stretchTrack(frame: string, x: number, y: number, level: number): TrackTile | null {
+    const state = this.trackWearAt(idx(this.map, x, y + offsetOf(level)));
+    if (state !== 'healthy') {
+      const worn = this.wornName(frame, state, x, y);
+      if (this.atlas.has(worn)) return trackTile(worn, x, y, this.atlas.get(worn));
+      this.askWorn(frameLine(frame), state);
+    }
     return this.atlas.has(frame) ? trackTile(frame, x, y, this.atlas.get(frame)) : null;
   }
   /** The middle lines of what runs along tile (x, y) under a bridge of `tier`. */
@@ -3903,12 +3923,6 @@ export class WorldRenderer {
     this.standBeam(x, y);
     this.dressGuideway(x, y);
     const ramp = this.bores.rampAt(x, y);
-    if (ramp) {
-      const dir = ramp.axis === 'x' ? 1 : 0,
-        mask = this.bores.windowAt(x, y);
-      this.tubes.window(x, y, dir, mask);
-      this.beams.window(x, y, dir, mask);
-    }
     // the trough's own picture shows the ground of an open ramp
     const mesh = this.trackMeshes.get(idx(this.map, x, y));
     if (ramp?.open) for (const p of [s, mesh]) if (p) p.renderable = false;

@@ -17,7 +17,7 @@ const PX = LEVEL_TILES * UP_TILE_PX,
   AT = 25;
 
 /** A wired main line along ROW on a stretch about AT, over or under a wired one along y at AT. */
-function world(o: StretchOptions) {
+function world(o: StretchOptions, from = 5) {
   const track = new TrackGraph(64, 64),
     probe = straightStretch(0, ROW, Dir.E, { cls: 'main', high: 5, ...o }),
     first = AT - (probe.path.length >> 1),
@@ -25,7 +25,7 @@ function world(o: StretchOptions) {
     last = bore.path.at(-1)![0];
   for (let x = first - 6; x < first; x++) track.place(x, ROW, 'straight', 1, 'main');
   for (let x = last + 1; x <= last + 6; x++) track.place(x, ROW, 'straight', 1, 'main');
-  for (let y = 5; y < 36; y++) track.place(AT, y, 'straight', 0, 'main');
+  for (let y = from; y < 36; y++) track.place(AT, y, 'straight', 0, 'main');
   track.layBore(bore);
   const objects = new Container(),
     host = {
@@ -112,6 +112,22 @@ describe('the wires of a line on a stretch', () => {
     // no mast of the lower line stands under the deck
     for (const m of plan.masts)
       if (!m.held) expect(Math.hypot(m.foot.x - AT, m.foot.y - ROW)).toBeGreaterThan(0.6);
+  });
+
+  it('have no mast that runs up into the deck, wherever along the line the bridge passes', () => {
+    for (let from = 5; from < 11; from++) {
+      const { plan } = world({ way: 'over' }, from),
+        near = plan.masts.filter(
+          (m) => !m.held && Math.abs(m.over.x - AT) < 0.1 && Math.abs(m.over.y - ROW) < 4,
+        );
+      for (const m of near) {
+        const before = m.foot.y - ROW;
+        expect(before < -0.5 || before > 1.1, `from ${from}: ${before}`).toBe(true);
+      }
+      // the line is held close enough on either side all the same
+      expect(near.some((m) => m.foot.y < ROW)).toBe(true);
+      expect(near.some((m) => m.foot.y > ROW)).toBe(true);
+    }
   });
 
   it('hang on open line again under a high one', () => {

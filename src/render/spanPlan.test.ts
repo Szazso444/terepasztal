@@ -7,7 +7,8 @@ import { LEVEL_TILES, minRise, rampLength, WIRE_UNDER_DECK } from '../world/clea
 import { emptyMap } from '../world/mapgen';
 import { bridgeLevel } from '../world/railProfile';
 import { Terrain } from '../world/tiles';
-import { boreColumns, TRACK_CLASSES, type TrackClass } from '../world/track';
+import { boreColumns, CLASS_N, TRACK_CLASSES, TrackGraph, type TrackClass } from '../world/track';
+import { tileLines } from './overheadPlan';
 import { bedLevel, placeOn } from './belowPath';
 import { depthsOf, outerOf, placeAt, planSpan, type SpanGround, type Under } from './spanPlan';
 import { archOf, SLAB } from './viaductArt';
@@ -135,6 +136,32 @@ describe('the plan of a bridge', () => {
         y === 10 ? [[-0.5, -0.25, 0, 0.25, 0.5].map((d) => ({ x: x + d, y: y + d * 0.9 }))] : [],
     };
     for (const p of planSpan(b, askew).pieces) if (!p.ramp) expect(p.body).not.toBe('arch');
+  });
+
+  it('stands on no track below that turns under it, at any place along it', () => {
+    for (const cls of ['narrow', 'branch', 'main', 'trunk'] as const)
+      for (const rot of [0, 1, 2, 3])
+        for (let row = 0; row < CLASS_N[cls]; row++) {
+          const track = new TrackGraph(64, 64);
+          track.place(20, 20, 'curve', rot, cls);
+          const b = straightStretch(4, 20 + row, Dir.E, { cls: 'trunk', high: 22 }),
+            { path, joints } = planSpan(b, { ...open, lines: (x, y) => tileLines(track, x, y) }),
+            rails = [...track.tiles()].flatMap((t) => tileLines(track, t.x, t.y).flat());
+          for (const j of joints) {
+            if (j.held !== 'pier' && j.held !== 'posts') continue;
+            const p = placeAt(path, j.s),
+              feet =
+                j.held === 'pier'
+                  ? [[0, outerOf('trunk'), 0.11]]
+                  : [-1, 1].map((k) => [k * (outerOf('trunk') - 0.055), 0.055, 0.055]);
+            for (const [v, wide, long] of feet)
+              for (const r of rails) {
+                const along = Math.max(0, Math.abs(r.x - p.x) - long),
+                  across = Math.max(0, Math.abs(r.y - p.y - v) - wide);
+                expect(Math.hypot(along, across), `${cls} ${rot} ${row}`).toBeGreaterThan(0.26);
+              }
+          }
+        }
   });
 
   it('keeps its own ramps out of the way of its piers', () => {

@@ -129,6 +129,8 @@ export interface OverheadSource {
   tunnel(x: number, y: number): boolean;
   /** what holds a tile against a mast: 'hard' is a station, a works, a house, decor or a road */
   ground(tx: number, ty: number): 'hard' | 'water' | null;
+  /** may a mast's foot stand just there; anywhere, when it is not told */
+  stands?(foot: Vec2): boolean;
   /** an engine shed stands over the tile (true: `SHED_WALL`): the wire ends on its wall */
   shed?(x: number, y: number): boolean | typeof SHED_WALL;
   /** tall poles of the power network that cross the railway, tiles: masts keep off them */
@@ -756,6 +758,8 @@ const OPEN_LINE = { share: 0, low: 0 };
 const UNDER_GAP = 0.08;
 /** A bridge this high over the rail, tiles, leaves the wires as they hang on open line. */
 const ROOM_ENOUGH = 1.35;
+/** A mast this near the middle of a bridge before it, towards the camera, tiles, runs into it. */
+const BEFORE_DECK = 1.15;
 /** How deep a ramp lies where no mast stands beside it any more, and where its carrier is low. */
 const SUNK = 0.3,
   SUNK_LOW = 0.8;
@@ -802,6 +806,21 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
     return out;
   };
 
+  /**
+   * Would a mast at `foot`, on the ground, stand up into the picture of a bridge: under it, or so
+   * close before it that its head lies over the deck?
+   */
+  const beforeDeck = (foot: Vec2) => {
+    if (!source.under) return false;
+    for (let y = Math.round(foot.y) - 1; y <= Math.round(foot.y); y++)
+      for (let x = Math.round(foot.x) - 1; x <= Math.round(foot.x); x++) {
+        const dx = foot.x - x,
+          dy = foot.y - y;
+        if (Math.max(dx, dy) < BEFORE_DECK && Math.min(dx, dy) < 0.6)
+          if ((source.under(x, y, 0)?.room ?? Infinity) < ROOM_ENOUGH) return true;
+      }
+    return false;
+  };
   /** does the wire of an edge hang under the ground, where no mast holds it */
   const within = (edge: Edge) => edge.level < 0 || (!edge.level && source.tunnel(edge.x, edge.y));
 
@@ -816,7 +835,12 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
   const free = (foot: Vec2) => {
     const tx = Math.round(foot.x),
       ty = Math.round(foot.y);
-    return !onRails(foot) && source.ground(tx, ty) !== 'hard' && !source.shed?.(tx, ty);
+    return (
+      !onRails(foot) &&
+      source.ground(tx, ty) !== 'hard' &&
+      !source.shed?.(tx, ty) &&
+      !beforeDeck(foot)
+    );
   };
   /**
    * The end mast of a dead end: past the end of the track on its line, else close behind it, else
@@ -971,6 +995,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
   /** what holds a tile, for a mast: nothing stands under a tube or a guideway, nor beside it there */
   const clearOf: OverheadSource = {
     ...source,
+    stands: (foot) => !beforeDeck(foot),
     ground: (x, y) => {
       const cls = source.track.get(x, y)?.cls;
       return cls === 'hyperloop' || cls === 'maglev' || source.under?.(x, y, 0) !== undefined
@@ -1542,7 +1567,7 @@ function mastFoot(
         const on = [foot, { x: foot.x + nx * BEHIND, y: foot.y + ny * BEHIND }].map((q) =>
           source.ground(Math.round(q.x), Math.round(q.y)),
         );
-        if (on.includes('hard')) continue;
+        if (on.includes('hard') || source.stands?.(foot) === false) continue;
         // no bracket over a shed's roof
         if (
           [0.2, 0.4, 0.6, 0.8].some((u) =>

@@ -1,8 +1,9 @@
-import { Container, Sprite, Texture } from 'pixi.js';
-import { depthKey } from '../engine/iso';
+import { Texture, type MeshGeometry, Container, type Mesh } from 'pixi.js';
+import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
+import { cutAgain, cutGeometry, cutMesh, hullOf } from './cutPicture';
 import { UPPER } from '../world/clearance';
 import { setOwnTint, steelNight, steelShare } from './atmosphere';
-import { TUBE_HEAD, TUBE_TOP_PX, tubePainter, UP, type TubeDir } from '../art/tubeArt';
+import { TUBE_AXIS, TUBE_HEAD, TUBE_TOP_PX, tubePainter, UP, type TubeDir } from '../art/tubeArt';
 
 export type { TubeDir } from '../art/tubeArt';
 
@@ -93,9 +94,8 @@ export type TubePart =
   'pylon' | 'wet' | 'far' | 'farCollar' | 'near' | 'nearCollar' | 'snow' | 'glow';
 interface Picture {
   texture: Texture;
-  /** where the lowest of the bed is in it, and its height, world px */
-  oy: number;
-  h: number;
+  /** the part of it that anything is painted in, from the lowest of the bed */
+  geometry: MeshGeometry;
 }
 const pictures = new Map<string, Picture>();
 /** `part` over a bed `lifts` high at even steps, world px over the lowest of them. */
@@ -118,10 +118,39 @@ function picture(part: TubePart, dir: TubeDir, lifts: readonly number[], more = 
   else if (part === 'far' || part === 'farCollar') paint.far(part === 'farCollar');
   else if (part === 'near' || part === 'nearCollar') paint.near(part === 'nearCollar');
   else paint[part]();
-  made = { texture: Texture.from({ resource: cv, autoGenerateMipmaps: true }), oy, h };
+  made = {
+    texture: Texture.from({ resource: cv, autoGenerateMipmaps: true }),
+    geometry: cutGeometry(
+      { x: -W / 2, y: -oy, w: W, h },
+      hullOf(post ? postOutline(dir, more) : tubeOutline(dir, level ? LEVEL : lifts)),
+    )!,
+  };
   pictures.set(key.join(), made);
   return made;
 }
+/** `t` tiles along the line, `v` beside it and `z` up, on the screen from its tile's middle. */
+const spot = (dir: TubeDir, t: number, v: number, z: number): Vec2 => {
+  const p = dir ? tileToWorld(t, v) : tileToWorld(v, t);
+  return { x: p.x, y: p.y - z * UP };
+};
+/** What the glass over a tile, its hoops and its snow lie in, over a bed `lifts` high. */
+const tubeOutline = (dir: TubeDir, lifts: readonly number[]) =>
+  [-0.53, -0.25, 0, 0.25, 0.53].flatMap((t) =>
+    [-TUBE_REACH, TUBE_REACH].flatMap((v) =>
+      [-TUBE_REACH, TUBE_REACH].map((z) =>
+        spot(dir, t, v, TUBE_AXIS + z + heightAt(lifts, t) / UP),
+      ),
+    ),
+  );
+/** What a pylon and the water or the shade round its foot lie in. */
+const postOutline = (dir: TubeDir, more: number) => [
+  ...[-0.4, 0.4].flatMap((t) => [-0.4, 0.4].map((v) => spot(dir, t, v, -0.04))),
+  ...[-0.14, 0.14].flatMap((t) =>
+    [-0.26, 0.26].map((v) => spot(dir, t, v, TUBE_HEAD + more / UP + 0.04)),
+  ),
+];
+/** How far from its axis the tube's picture reaches, tiles. */
+const TUBE_REACH = 0.25;
 /** The height at `t`, -0.5 to 0.5 along a tile, of what is `heights` high at even steps along it. */
 export function heightAt(heights: readonly number[], t: number): number {
   const n = heights.length - 1;
@@ -133,11 +162,7 @@ export function heightAt(heights: readonly number[], t: number): number {
 const LEVEL = [0],
   TOP_PX = UPPER.hyperloop.top * UP;
 /** A part of the tube of `site` as a sprite, the tile's middle at world px `p` at sea level. */
-export function tubePart(
-  site: TubeSite,
-  part: TubePart,
-  p: { x: number; y: number },
-): Sprite | null {
+export function tubePart(site: TubeSite, part: TubePart, p: { x: number; y: number }): Mesh | null {
   const heights = site.heights ?? LEVEL,
     post = part === 'pylon' || part === 'wet',
     middle = heightAt(heights, 0),
@@ -152,18 +177,12 @@ export function tubePart(
       post ? middle - foot : 0,
     );
   if (!art) return null;
-  const s = new Sprite({ texture: art.texture, cullable: true });
-  s.anchor.set(0.5, art.oy / art.h);
-  s.scale.set(1 / SS);
+  const s = cutMesh(art.texture, art.geometry);
   s.position.set(p.x, p.y - base);
   return s;
 }
 /** The whole tube of a site, back to front: its ghost. */
-export function tubeSprites(
-  site: TubeSite,
-  footed: boolean,
-  p: { x: number; y: number },
-): Sprite[] {
+export function tubeSprites(site: TubeSite, footed: boolean, p: { x: number; y: number }): Mesh[] {
   return (
     footed
       ? ([site.wet ? 'wet' : 'pylon', 'farCollar', 'nearCollar'] as const)
@@ -179,11 +198,13 @@ interface Piece {
   site: TubeSite;
   /** what it was made from */
   made: string;
-  pylon: Sprite | null;
-  far: Sprite;
-  near: Sprite;
-  snow: Sprite;
-  glow: Sprite;
+  pylon: Container | null;
+  far: Container;
+  near: Container;
+  snow: Container;
+  glow: Container;
+  /** it is cut to a ramp's window */
+  shaped?: boolean;
   /** the halves' own depths; `nearNow` is where the near half is while a pod is in it */
   farZ: number;
   nearZ: number;
@@ -296,10 +317,17 @@ export class HyperTubes {
       else this.sort(x, y + 1, d);
     }
   }
-  /** Show the tube along `dir` on tile (x, y) in `mask` alone: a ramp that goes below. */
-  window(x: number, y: number, dir: TubeDir, mask: Container | null) {
+  /** Show the tube along `dir` on tile (x, y) as far as it lies in `shape`, on a ramp that goes below. */
+  window(x: number, y: number, dir: TubeDir, shape: readonly Vec2[]) {
     const p = this.pieces.get(pieceKey(x, y, dir));
-    if (p) for (const s of parts(p)) if (s.mask !== mask) s.mask = mask;
+    if (!p || p.shaped) return;
+    p.shaped = true;
+    for (const part of ['pylon', 'far', 'near', 'snow', 'glow'] as const) {
+      const s = p[part];
+      if (s) p[part] = cutAgain(s as Mesh, shape) ?? this.layer.addChild(new Container());
+    }
+    this.fade(p);
+    this.dim(p);
   }
   private on(x: number, y: number): Piece[] {
     return ([0, 1] as const).flatMap((d) => this.pieces.get(pieceKey(x, y, d)) ?? []);
