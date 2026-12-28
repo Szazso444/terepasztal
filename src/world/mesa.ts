@@ -549,11 +549,11 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
     plans,
     MESA_STYLES[g.style].butte,
     {
-      // the plateau stands back from the plain by 2 tiles or 3
+      // the plateau stands back from the plain by 1 tile or 2
       free: (wx, wy) => {
         const x = wx - originX;
         const y = wy - originY;
-        const back = valueNoise(wx / 7, wy / 7, seed + 21) > 0.5 ? 3 : 2;
+        const back = valueNoise(wx / 7, wy / 7, seed + 21) > 0.5 ? 2 : 1;
         for (let dy = -back; dy <= back; dy++)
           for (let dx = -back; dx <= back; dx++) if (!region[(y + dy) * w + x + dx]) return false;
         // the plateau goes round what the massifs raised, and stands on their flat ground

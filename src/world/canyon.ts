@@ -3,11 +3,11 @@ import { fbm, valueNoise } from './noise';
 
 /**
  * The canyons of the mesa. A broad mesa region that has one is a plateau over nearly all of it,
- * standing in two steps back from the region's edge, and the canyon is cut into it:
+ * standing in two steps back from the region's edge, and the canyon is in it:
  *
- * - canyon country: a broad winding floor with side gorges and a butte or two where it widens;
- * - a dry gorge: one narrower floor;
- * - a river canyon: where a river runs through the plateau with high ground on both banks.
+ * - a river canyon, the main kind: the floor is a river and its dry banks, high ground on both
+ *   sides; a broad plateau also gets side gorges opening into it, and a butte where two cuts meet;
+ * - a dry gorge, where there is no such river: a narrow winding floor cut through the plateau.
  *
  * Every river through a plateau keeps its banks dry and open, whatever the kind. A region whose cut
  * would not have high ground on both sides for a long enough way keeps its table mountains.
@@ -33,7 +33,7 @@ export interface CanyonWorld {
   region(w: number, h: number, eligible: (x: number, y: number) => boolean): Uint8Array;
 }
 
-export type CanyonKind = 'country' | 'gorge' | 'river';
+export type CanyonKind = 'gorge' | 'river';
 
 /** A region's canyon, as planes over a rectangle of world tiles. */
 export interface CanyonPlan {
@@ -67,15 +67,21 @@ const SHARE = 1;
 const AROUND = 16;
 /** The fewest tiles of plateau a canyon is cut into. */
 const PLATEAU = 250;
-/** How far past a floor's edge a wall may begin and still be the canyon's. */
-const REACH = 2.5;
-/** A plateau of this many tiles has room for a dry cut beside a river. */
-const BROAD = 1100;
-/** The tiles of length with walls on both sides a canyon needs, and how deep a wall is. */
+/** The tiles of length, in one piece, a canyon's main floor has walls on both sides for. */
 export const BOTH_BANKS = 14;
 export const WALL_DEPTH = 4;
+/** The widest floor between two walls that is a canyon's, the river in it included. */
+export const FLOOR_MOST = 14;
+/** How wide a dry gorge's floor is, wall to wall. */
+const GORGE = [5, 9] as const;
+/** A plateau this wide, floor and walls, gets side gorges beside its river. */
+const BROAD = 25;
+/** Good water tiles this near each other are one stretch of river. */
+const PIECE = 4;
 /** The dry tiles kept beside water, along either axis. */
 export const BANK = 2;
+/** And towards the camera, where high ground hides what lies behind it. */
+export const BANK_NEAR = 3;
 
 /**
  * The plans of the worlds met, by the region's grid points: a plan is costly and a map that grows
@@ -191,6 +197,16 @@ function smoothed(x0: number, y0: number, w: number, h: number, g: CanyonWorld) 
   return plane;
 }
 
+/**
+ * Whether the plateau may not stand on a tile for water beside it: BANK tiles along either axis,
+ * BANK_NEAR where the tile would stand between the water and the camera (towards +x, +y).
+ */
+function banked(tx: number, ty: number, wet: (x: number, y: number) => boolean) {
+  for (let y = ty - BANK_NEAR; y <= ty + BANK; y++)
+    for (let x = tx - BANK_NEAR; x <= tx + BANK; x++) if (wet(x, y)) return true;
+  return false;
+}
+
 /** A plane's tiles within `r` of a marked one, along either axis. */
 function grown(mask: Uint8Array, w: number, h: number, r: number) {
   let plane = mask;
@@ -221,13 +237,12 @@ function grown(mask: Uint8Array, w: number, h: number, r: number) {
   return plane;
 }
 
-/** A point of a floor's course, the way it runs there and how far the floor reaches from it. */
+/** A point of a floor's course and the way it runs there. */
 interface Point {
   x: number;
   y: number;
   dx: number;
   dy: number;
-  half: number;
 }
 
 /** The planes a plan is made on. */
@@ -247,26 +262,39 @@ function disc(s: Sheet, plane: Uint8Array, px: number, py: number, r: number) {
     }
 }
 
-/** Whether a wall WALL_DEPTH deep stands across the floor from `p`, to the side `side`. */
-function walled(s: Sheet, p: Point, side: number) {
-  const nx = -p.dy * side;
-  const ny = p.dx * side;
-  const at = (d: number) => {
-    const i = Math.round(p.x + nx * d) - s.x;
-    const j = Math.round(p.y + ny * d) - s.y;
-    return i >= 0 && j >= 0 && i < s.w && j < s.h && high(s, j * s.w + i);
-  };
-  // the wall starts near where the floor ends, not across a plain
-  let run = 0;
-  for (let d = 0; d <= p.half + REACH + WALL_DEPTH; d++) {
-    run = at(d) ? run + 1 : 0;
-    if (run === WALL_DEPTH) return true;
-    if (!run && d > p.half + REACH) break;
-  }
-  return false;
+/** A rectangle of world tiles that says where high ground stands. */
+export interface Walls {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** whether tile `i` (`y * w + x` of the rectangle) is high ground */
+  up(i: number): boolean;
 }
 
-const bothBanks = (s: Sheet, p: Point) => walled(s, p, 1) && walled(s, p, -1);
+const walls = (s: Sheet): Walls => ({ x: s.x, y: s.y, w: s.w, h: s.h, up: (i) => high(s, i) });
+
+/** How far to the side of `p` a wall WALL_DEPTH deep begins, FLOOR_MOST at most; -1 for none. */
+function wallAt(s: Walls, p: Point, side: number) {
+  const nx = -p.dy * side;
+  const ny = p.dx * side;
+  let run = 0;
+  for (let d = 0; d < FLOOR_MOST + WALL_DEPTH; d++) {
+    const i = Math.round(p.x + nx * d) - s.x;
+    const j = Math.round(p.y + ny * d) - s.y;
+    const up = i >= 0 && j >= 0 && i < s.w && j < s.h && s.up(j * s.w + i);
+    run = up ? run + 1 : 0;
+    if (run === WALL_DEPTH) return d - WALL_DEPTH + 1;
+  }
+  return -1;
+}
+
+/** The floor across at `p`, wall to wall, where there are walls on both sides; else 0. */
+function across(s: Walls, p: Point) {
+  const a = wallAt(s, p, 1);
+  const b = wallAt(s, p, -1);
+  return a > 0 && b > 0 ? a + b - 1 : 0;
+}
 
 function planCanyon(
   points: readonly (readonly [number, number])[],
@@ -297,9 +325,10 @@ function planCanyon(
       if (g.wet(x + i, y + j)) water[n] = 1;
       if (!region[n]) outside[n] = 1;
     }
-  // the plain at the foot of the plateau, BANK tiles from water, and clear of hills and washes
-  const fringe = grown(outside, w, h, 2);
-  const banks = grown(water, w, h, BANK);
+  // a tile of plain at the foot of the region's edge, the banks, and clear of hills and washes
+  const fringe = grown(outside, w, h, 1);
+  const wet = (a: number, b: number) =>
+    a >= 0 && b >= 0 && a < w && b < h && water[b * w + a] === 1;
   const ground = new Uint8Array(w * h);
   let tiles = 0;
   for (let j = 0; j < h; j++)
@@ -308,7 +337,7 @@ function planCanyon(
       const wx = x + i;
       const wy = y + j;
       // (of a massif only the heart counts against the plan: its rim is mostly flat)
-      if (fringe[n] || banks[n] || !near[n] || g.massif(wx, wy)) continue;
+      if (fringe[n] || !near[n] || banked(i, j, wet) || g.massif(wx, wy)) continue;
       if (g.wash(wx, wy) || g.wash(wx, wy - 1) || g.wash(wx, wy + 1)) continue;
       ground[n] = 1;
       tiles++;
@@ -323,48 +352,77 @@ function planCanyon(
     cut: new Uint8Array(w * h),
     butte: new Uint8Array(w * h),
   };
-  const roll = (k: number) => hash2(id, k, 4111);
 
-  // a river through the plateau with walls on both its banks makes the canyon
-  const banked = riverBanks(s, water, region);
-  const river = banked && banked.length >= BOTH_BANKS ? banked : null;
-  // canyon country is the base form: a broad plateau takes a dry cut beside its river as often as
-  // not, a narrow one is the river's
-  let found: [CanyonKind, readonly [number, number]] | null = null;
-  if (!river || (tiles >= BROAD && roll(6) < 0.6)) {
-    const tries: CanyonKind[] = roll(0) < 0.3 ? ['gorge'] : ['country', 'gorge'];
-    for (const t of tries) {
-      s.cut.fill(0);
-      s.butte.fill(0);
-      const good = dryCourse(s, t, id)?.filter((p) => bothBanks(s, p)) ?? [];
-      // the course's points are half a tile apart
-      if (good.length / 2 < BOTH_BANKS) continue;
-      // and does not take the walls of the river's canyon
-      if (river && (riverBanks(s, water, region)?.length ?? 0) < BOTH_BANKS) continue;
-      const middle = good[Math.floor(good.length / 2)];
-      found = [t, [Math.round(middle.x), Math.round(middle.y)]];
-      break;
-    }
-  }
-  if (!found && river) {
-    s.cut.fill(0);
-    s.butte.fill(0);
-    found = ['river', river.at];
-  }
-  if (!found) return null;
-  const [kind, at] = found;
+  // a river through the plateau with walls on both its banks makes the canyon; a gorge is cut
+  // where there is none
+  let kind: CanyonKind;
+  let at: readonly [number, number];
+  // the plateau as it will stand, before the banks are asked
   noPockets(s, water, outside);
+  // (only the region's own water)
+  const own = water.map((v, i) => v & region[i]);
+  const river = riverFloor(walls(s), own);
+  if (river) {
+    kind = 'river';
+    at = river.at;
+    sideGorges(s, water, own, outside, river, id);
+  } else {
+    const course = dryCourse(s, id);
+    if (course) noPockets(s, water, outside);
+    const floor = course && longest(course.map((p) => gorgeWide(s, water, p)));
+    // the course's points are half a tile apart
+    if (!floor || floor.length < 2 * BOTH_BANKS) return null;
+    const middle = course[floor.from + (floor.length >> 1)];
+    kind = 'gorge';
+    at = [Math.round(middle.x), Math.round(middle.y)];
+  }
   return { kind, at, id, ...s };
 }
 
-/** The length of river with walls on both banks, in tiles, and a tile of it. */
-function riverBanks(s: Sheet, water: Uint8Array, region: Uint8Array) {
+/** Whether the floor at `p` is a dry gorge's: walls on both sides, narrow, and no water in it. */
+function gorgeWide(sheet: Sheet, water: Uint8Array, p: Point) {
+  const s = walls(sheet);
+  const a = wallAt(s, p, 1);
+  const b = wallAt(s, p, -1);
+  if (a <= 0 || b <= 0 || a + b - 1 < GORGE[0] || a + b - 1 > GORGE[1]) return false;
+  for (let d = -(b - 1); d < a; d++) {
+    const i = Math.round(p.x - p.dy * d) - s.x;
+    const j = Math.round(p.y + p.dx * d) - s.y;
+    if (water[j * s.w + i]) return false;
+  }
+  return true;
+}
+
+/** The longest run of true in `is`. */
+function longest(is: readonly boolean[]) {
+  let from = 0;
+  let length = 0;
+  for (let i = 0, start = 0; i <= is.length; i++) {
+    if (is[i]) continue;
+    if (i - start > length) [from, length] = [start, i - start];
+    start = i + 1;
+  }
+  return { from, length };
+}
+
+/** A river's floor between walls: its points, its length and a tile of its middle. */
+export interface River {
+  points: Point[];
+  length: number;
+  at: readonly [number, number];
+}
+
+/**
+ * The longest stretch of river with walls on both banks and a floor FLOOR_MOST across at most, or
+ * null where none is BOTH_BANKS tiles long. Good water tiles PIECE or fewer apart are one stretch.
+ */
+export function riverFloor(s: Walls, water: Uint8Array): River | null {
   const { w, h } = s;
-  const good: [number, number][] = [];
+  const good = new Map<number, Point>();
   for (let j = 5; j < h - 5; j++)
     for (let i = 5; i < w - 5; i++) {
       const n = j * w + i;
-      if (!water[n] || !region[n]) continue;
+      if (!water[n]) continue;
       // the way the water round the tile spreads
       let xx = 0;
       let yy = 0;
@@ -381,12 +439,118 @@ function riverBanks(s: Sheet, water: Uint8Array, region: Uint8Array) {
       // a lake is no river
       if (count > 45) continue;
       const turn = 0.5 * Math.atan2(2 * xy, xx - yy);
-      const p = { x: s.x + i, y: s.y + j, dx: Math.cos(turn), dy: Math.sin(turn), half: 4 };
-      if (bothBanks(s, p)) good.push([p.x, p.y]);
+      // the normal of so crooked a line is rough: a little to either side of it will do
+      for (const lean of [0, 0.5, -0.5]) {
+        const p = { x: s.x + i, y: s.y + j, dx: Math.cos(turn + lean), dy: Math.sin(turn + lean) };
+        const wide = across(s, p);
+        if (!wide || wide > FLOOR_MOST) continue;
+        good.set(n, p);
+        break;
+      }
     }
-  if (!good.length) return null;
-  // a river is about two tiles wide
-  return { length: good.length / 2, at: good[Math.floor(good.length / 2)] };
+  let best: Point[] = [];
+  let length = 0;
+  const seen = new Set<number>();
+  for (const start of good.keys()) {
+    if (seen.has(start)) continue;
+    const piece = [start];
+    seen.add(start);
+    for (let head = 0; head < piece.length; head++)
+      for (let b = -PIECE; b <= PIECE; b++)
+        for (let a = -PIECE; a <= PIECE; a++) {
+          const n = piece[head] + b * w + a;
+          if (good.has(n) && !seen.has(n)) {
+            seen.add(n);
+            piece.push(n);
+          }
+        }
+    const points = piece.map((n) => good.get(n)!);
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    const span = Math.hypot(
+      Math.max(...xs) - Math.min(...xs) + 1,
+      Math.max(...ys) - Math.min(...ys) + 1,
+    );
+    if (span > length) [best, length] = [points, span];
+  }
+  if (length < BOTH_BANKS) return null;
+  const middle = best[best.length >> 1];
+  return { points: best, length, at: [middle.x, middle.y] };
+}
+
+/**
+ * The side gorges of a broad plateau beside its river, 4 to 5 tiles wide and 5 to 14 long, one to
+ * three of them, and a butte where the first meets the floor. A cut stays only if the river keeps
+ * its walls.
+ */
+function sideGorges(
+  s: Sheet,
+  water: Uint8Array,
+  own: Uint8Array,
+  outside: Uint8Array,
+  river: River,
+  id: number,
+) {
+  const roll = (k: number) => hash2(id, k, 4113);
+  /** The plateau from `from` tiles to the side of `p` on, without a break. */
+  const depth = (p: Point, side: number, from: number) => {
+    let d = 0;
+    for (; d < 40; d++) {
+      const i = Math.round(p.x - p.dy * side * (from + d)) - s.x;
+      const j = Math.round(p.y + p.dx * side * (from + d)) - s.y;
+      if (!(i >= 0 && j >= 0 && i < s.w && j < s.h && high(s, j * s.w + i))) break;
+    }
+    return d;
+  };
+  const keep = (draw: () => void) => {
+    const cut = s.cut.slice();
+    const butte = s.butte.slice();
+    const ground = s.ground.slice();
+    draw();
+    noPockets(s, water, outside);
+    if (riverFloor(walls(s), own)) return true;
+    s.ground.set(ground);
+    s.cut.set(cut);
+    s.butte.set(butte);
+    return false;
+  };
+  const many = 1 + Math.floor(roll(0) * 3);
+  const mouths: Point[] = [];
+  let side = roll(1) < 0.5 ? -1 : 1;
+  let butte = false;
+  for (let k = 0; k < 40 && mouths.length < many; k++) {
+    const p = river.points[Math.floor(roll(10 + k) * river.points.length)];
+    if (mouths.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 11)) continue;
+    const a = wallAt(walls(s), p, side);
+    const b = wallAt(walls(s), p, -side);
+    if (a <= 0 || b <= 0) continue;
+    const deep = depth(p, side, a);
+    if (a + b - 1 + deep + depth(p, -side, b) < BROAD || deep < 9) continue;
+    const length = Math.min(5 + 9 * roll(60 + k), deep - 4);
+    const wide = 2 + 0.5 * roll(110 + k);
+    const lean = 0.7 * (roll(160 + k) - 0.5);
+    const at = (t: number, along: number) => [
+      p.x - p.dy * side * t + p.dx * along,
+      p.y + p.dx * side * t + p.dy * along,
+    ];
+    const made = keep(() => {
+      for (let t = 0; t <= a + length; t += 0.5) {
+        const bend = lean * t + 3.5 * (valueNoise(t / 5, k + 0.5, id + 3) - 0.5);
+        const [px, py] = at(t, bend);
+        disc(s, s.cut, px, py, wide);
+      }
+    });
+    if (!made) continue;
+    mouths.push(p);
+    const r = 1.6 + 0.6 * roll(210 + k);
+    if (!butte && deep >= 2 * r + 11)
+      butte = keep(() => {
+        const [px, py] = at(a + r + 2, 0);
+        disc(s, s.cut, px, py, r + 5);
+        disc(s, s.butte, px, py, r);
+      });
+    side = -side;
+  }
 }
 
 /** A way for a floor through the plateau: `v` across at each tile `u` along from `u0`. */
@@ -472,11 +636,11 @@ function wayAlong(s: Sheet, turn: number, half: number, mx: number, my: number):
 }
 
 /**
- * Cuts a winding floor through the plateau where it has the most ground on both sides, from the
- * plain on one side to the plain on the other, with the side gorges and buttes of canyon country.
- * Returns the main floor's course, or null where no way has walls for long enough.
+ * Cuts a narrow winding floor through the plateau where it has the most ground on both sides, from
+ * the plain on one side to the plain on the other. Returns its course, or null where no way has
+ * walls for long enough.
  */
-function dryCourse(s: Sheet, kind: CanyonKind, id: number): Point[] | null {
+function dryCourse(s: Sheet, id: number): Point[] | null {
   const { w, h, ground } = s;
   const roll = (k: number) => hash2(id, k, 4112);
   let n = 0;
@@ -491,7 +655,7 @@ function dryCourse(s: Sheet, kind: CanyonKind, id: number): Point[] | null {
       }
   mx /= n;
   my /= n;
-  const about = kind === 'gorge' ? 3.2 : 3.8;
+  const about = 3.2;
   let way: Way | null = null;
   for (let k = 0; k < 8; k++) {
     const next = wayAlong(s, ((k + roll(1)) / 8) * Math.PI, about, mx, my);
@@ -514,83 +678,18 @@ function dryCourse(s: Sheet, kind: CanyonKind, id: number): Point[] | null {
     );
   };
   const at = (u: number, t: number) => [s.x + mx + u * ax - t * ay, s.y + my + u * ay + t * ax];
-  const plateau = (u: number, t: number) => {
-    const [px, py] = at(u, t);
-    const i = Math.round(px) - s.x;
-    const j = Math.round(py) - s.y;
-    return i >= 0 && j >= 0 && i < w && j < h && ground[j * w + i] === 1;
-  };
-
-  const half = (u: number) => {
-    const t = valueNoise(u / 7, 0.5, id + 2);
-    return kind === 'gorge' ? 2.7 + 0.8 * t : 3.5 + 1.2 * t;
-  };
-  const point = (u: number, r = half(u)): Point => {
+  const course: Point[] = [];
+  for (let u = low - 8; u <= up + 8; u += 0.5) {
     const [px, py] = at(u, across(u));
     const [qx, qy] = at(u + 1, across(u + 1));
     const len = Math.hypot(qx - px, qy - py);
     const dx = (qx - px) / len;
     const dy = (qy - py) / len;
     // a wall on the camera's side hides floor: a tile more where the floor runs across the screen
-    return { x: px, y: py, dx, dy, half: r + 0.5 * Math.abs(dx - dy) * Math.SQRT1_2 };
-  };
-  const course: Point[] = [];
-  for (let u = low - 8; u <= up + 8; u += 0.5) {
-    const p = point(u);
-    disc(s, s.cut, p.x, p.y, p.half);
-    if (u >= low && u <= up) course.push(p);
-  }
-  if (kind !== 'country') return course;
-
-  /** Keeps what `draw` cuts only if the floor still has its walls for long enough. */
-  const keep = (draw: () => void) => {
-    const cut = s.cut.slice();
-    const butte = s.butte.slice();
-    draw();
-    // the course's points are half a tile apart
-    if (course.filter((p) => bothBanks(s, p)).length >= 2 * BOTH_BANKS) return true;
-    s.cut.set(cut);
-    s.butte.set(butte);
-    return false;
-  };
-  // buttes stand where the floor can widen round them: a pass 5 or more on either side
-  const most = 1 + Math.floor(roll(4) * 3);
-  const buttes: number[] = [];
-  for (let k = 0; k < 16 && buttes.length < most; k++) {
-    const u = low + (up - low) * (0.1 + 0.8 * roll(10 + k));
-    const r = 1.6 + 0.7 * roll(40 + k);
-    if (buttes.some((b) => Math.abs(b - u) < 16)) continue;
-    const wide = keep(() => {
-      for (let t = -10; t <= 10; t += 0.5) {
-        const p = point(u + t, (r + 5) * Math.exp(-((t / 7) ** 4)));
-        disc(s, s.cut, p.x, p.y, p.half);
-      }
-      const p = point(u);
-      disc(s, s.butte, p.x, p.y, r);
-    });
-    if (wide) buttes.push(u);
-  }
-  // side gorges from either side in turn, where there is plateau for them to reach into
-  let side = roll(5) < 0.5 ? -1 : 1;
-  let last = low - 100;
-  for (let k = 0; k < 24; k++) {
-    const u = low + (up - low) * roll(60 + k);
-    const length = 5 + 7 * roll(90 + k);
-    const mid = across(u);
-    const start = half(u);
-    if (Math.abs(u - last) < 12 || !plateau(u, mid + side * (start + length + 2))) continue;
-    const lean = 0.8 * (roll(120 + k) - 0.5);
-    const wide = 2.1 + 0.4 * roll(150 + k);
-    const made = keep(() => {
-      for (let t = 0; t <= start + length; t += 0.5) {
-        const bend = 3.5 * (valueNoise(t / 5, k + 0.5, id + 3) - 0.5);
-        const [px, py] = at(u + lean * t + bend, mid + side * t);
-        disc(s, s.cut, px, py, wide);
-      }
-    });
-    if (!made) continue;
-    last = u;
-    side = -side;
+    const half =
+      2.7 + 0.6 * valueNoise(u / 7, 0.5, id + 2) + 0.5 * Math.abs(dx - dy) * Math.SQRT1_2;
+    disc(s, s.cut, px, py, half);
+    if (u >= low && u <= up) course.push({ x: px, y: py, dx, dy });
   }
   return course;
 }
@@ -681,7 +780,7 @@ export interface CanyonTiles {
 /** How far round a tile its level reads the floor. */
 const RIM = 5;
 /** How far canyonLevels reads `free` and `water` round the window it answers for. */
-export const CANYON_READ = RIM + 1 + BANK + 1;
+export const CANYON_READ = RIM + 1 + BANK_NEAR + 1;
 
 /**
  * The plateaus' levels on the world tiles of the `w` x `h` window from (`x0`, `y0`): 0 where the
@@ -733,16 +832,7 @@ export function canyonLevels(
         if (p.cut[n]) cut = true;
         if (p.butte[n]) on = true;
       }
-      if (!ground || (cut && !on) || !g.free(wx, wy)) continue;
-      // a river canyon's banks are 2 dry tiles or 3, the breadth changing along it
-      const bank =
-        ground.kind === 'river' && valueNoise(wx / 6, wy / 6, ground.id + 5) > 0.5
-          ? BANK + 1
-          : BANK;
-      let dry = true;
-      for (let b = -bank; dry && b <= bank; b++)
-        for (let a = -bank; dry && a <= bank; a++) if (water(wx + a, wy + b)) dry = false;
-      if (!dry) continue;
+      if (!ground || (cut && !on) || !g.free(wx, wy) || banked(wx, wy, water)) continue;
       const n = j * bw + i;
       up[n] = 1;
       owner[n] = ground.id;
