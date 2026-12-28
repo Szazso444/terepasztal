@@ -613,6 +613,8 @@ export const HU: Strings = {
       `A teljes alsó szakasz bontása (${tiles} csempe): ${refund} jár vissza`,
     boreSelected: (line: string, tiles: number) => `${line} a föld alatt: ${tiles} csempés szakasz`,
     boreShort: (n: number) => `Túl rövid a föld alá menéshez: még ${n} csempe kell`,
+    bridgeShort: (n: number) => `Túl rövid a hídhoz: még ${n} csempe kell`,
+    rampRoom: (n: number) => `Nincs hely a rámpának: még ${n} csempe kell`,
     boreShape: 'Az alagút egyik egyenes rámpától a másikig fut, és nem keresztezi önmagát',
     boreRampRock: 'Rámpa sziklába nem vágható',
     underBridge: 'Nincs elég hely a híd alatt',

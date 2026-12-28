@@ -3,10 +3,10 @@
  * and the line under the ground between them. Pure: it asks the builder and changes nothing. The
  * build controller keeps the plan it shows as `borePreview`, which the ghost is drawn from.
  */
-import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
 import type { Cost } from '../data/content';
 import { STR } from '../strings';
 import type { Builder } from '../sim/build';
+import { lineEnd } from '../sim/groundPlan';
 import type { BorePiece } from '../world/below';
 import { rampLength } from '../world/clearance';
 import { CLASS_N, type TrackClass, type TrackItem } from '../world/track';
@@ -37,14 +37,6 @@ export interface BorePlan {
 /** The pieces in hand that "Below" goes with: the straights of the tube and the guideway. */
 export function goesBelow(item: TrackItem): boolean {
   return item.kind === 'straight' && (item.cls === 'maglev' || item.cls === 'hyperloop');
-}
-
-/** Is (x, y) the end of a standing line of `cls` that a stretch setting off towards `to` carries on? */
-function lineEnd(builder: Builder, at: Tile, to: Tile, cls: TrackClass): boolean {
-  const p = builder.track.get(at.x, at.y);
-  if (!p || (p.cls !== cls && p.cls2 !== cls)) return false;
-  const d = DIRS.find((d) => at.x + DIR_DX[d] === to.x && at.y + DIR_DY[d] === to.y);
-  return d !== undefined && builder.track.opensTo(at.x, at.y, d) && p.mouth !== d;
 }
 
 /**
