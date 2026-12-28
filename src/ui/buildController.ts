@@ -81,7 +81,13 @@ import { pickAt } from './selectPick';
 import { rules } from '../sim/rules';
 import { HarvestCells, harvestBreakdown, weeklyOutput } from '../sim/stations';
 import type { Season } from '../sim/weather';
-import { facingRotation, nextToolRotation, toolRotations, turnsStation } from './toolRotation';
+import {
+  facingRotation,
+  nextToolRotation,
+  toolRotations,
+  turnsFrom,
+  turnsStation,
+} from './toolRotation';
 import {
   buildingPicture,
   decorPicture,
@@ -343,6 +349,7 @@ export class BuildController {
     private readonly world: WorldRenderer,
     private readonly tileUnderMouse: (at?: { x: number; y: number }) => { x: number; y: number },
   ) {
+    turnsFrom(world.atlas);
     this.ghostDiamond = world.makeOverlaySprite('terrain/ghost_ok');
     this.ghostDiamond.visible = false;
     this.selectSprite = world.makeOverlaySprite('terrain/select');
