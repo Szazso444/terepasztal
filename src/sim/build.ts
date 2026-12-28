@@ -2539,7 +2539,7 @@ export class Builder {
    * the track, stations, decor and buildings and no callbacks. Laying on it changes none of this
    * builder's state, and it lays exactly as this builder would.
    */
-  private probe(): Builder {
+  private probe(roads = this.roads): Builder {
     const track = new TrackGraph(this.track.w, this.track.h);
     track.copyFrom(this.track);
     const b = new Builder(
@@ -2548,7 +2548,7 @@ export class Builder {
       track,
       this.economy,
       this.stores,
-      this.roads,
+      roads,
       this.underground,
     );
     b.free = this.free;
@@ -3708,12 +3708,7 @@ export class Builder {
       for (const [k, v] of Object.entries(this.priced(roadCost(), 1))) more[k] = (more[k] ?? 0) + v;
       if (!this.affordable(more, from.x, from.y).ok) continue;
       cost = more;
-      this.sweeping(() => {
-        this.log?.road(t.x, t.y, true);
-        this.roads.add(t.x, t.y);
-        this.onRoadChanged?.(t.x, t.y);
-        this.builtUnder(t.x, t.y);
-      });
+      this.sweeping(() => this.layRoad(t.x, t.y));
       this.connectNear(t.x, t.y);
       sfx('build.place');
       laid.push(t);
@@ -3917,6 +3912,27 @@ export class Builder {
     if (kind) this.catenary?.set(x, y, kind);
     else this.catenary?.remove(x, y);
     this.onSupplyChanged?.(x, y);
+  }
+  /** One tile of road goes down, with all that follows from it for what passes over. */
+  private layRoad(x: number, y: number) {
+    this.log?.road(x, y, true);
+    this.roads.add(x, y);
+    this.onRoadChanged?.(x, y);
+    this.builtUnder(x, y);
+  }
+  /**
+   * A copy of this world with these roads and platforms in hand built, as building them would leave
+   * it: what a ghost shows of the lines that would rise over them is read from it.
+   */
+  previewBuiltUnder(
+    roads: readonly { x: number; y: number }[],
+    platforms: readonly { x: number; y: number; defId: string }[] = [],
+  ): Builder {
+    const after = this.probe(this.roads.copy());
+    for (const p of platforms)
+      if (!after.buildingAt(p.x, p.y)) after.layBuilding(p.x, p.y, p.defId, 0);
+    for (const t of roads) after.layRoad(t.x, t.y);
+    return after;
   }
   /**
    * The player has built under the guideway on (x, y): a hump it rises by there takes the ramps of
@@ -4214,7 +4230,12 @@ export class Builder {
           if (found.tier) tier = 2;
           // what no rise clears is named at once, at its own tile
           const never = found.tops.find((o) => !fitsUnder(cls, foot + MAX_RISE, o.top, o.base));
-          if (never) return no(never.why ?? STR.build.tooHigh, t);
+          if (never) {
+            let need = MAX_RISE + 1;
+            while (need < 4 * MAX_RISE && !fitsUnder(cls, foot + need, never.top, never.base))
+              need++;
+            return no(never.why ?? STR.build.levelsNeeded(need, MAX_RISE), t);
+          }
           if (found.tops.some((o) => !fitsUnder(cls, foot + rise, o.top, o.base))) {
             low = true;
             blocker ??= { x: t.x, y: t.y };

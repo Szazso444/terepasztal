@@ -807,6 +807,7 @@ const EN = {
     boreRampRock: 'No ramp stands on rock',
     underBridge: 'No room under the bridge here',
     boreThird: 'At most two bridges go above each other',
+    levelsNeeded: (need: number, most: number) => `${need} levels needed, ${most} is the most`,
     tooTall: (name: string) => `${name} is too tall for a bridge to pass over`,
     bridgeStation: 'A bridge cannot pass over a station or its platform tiles',
     bridgeCutting: 'A bridge cannot pass over a tunnel cutting',

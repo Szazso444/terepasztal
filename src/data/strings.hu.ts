@@ -634,6 +634,7 @@ export const HU: Strings = {
     boreRampRock: 'Sziklán nem állhat rámpa',
     underBridge: 'Nincs elég hely a híd alatt',
     boreThird: 'Legfeljebb két híd lehet egymás fölött',
+    levelsNeeded: (need: number, most: number) => `${need} szint kellene, legfeljebb ${most} lehet`,
     tooTall: (name: string) => `Híd nem mehet át fölötte, túl magas: ${name}`,
     bridgeStation: 'Híd nem mehet át állomás vagy peroncsempéi fölött',
     bridgeCutting: 'Híd nem mehet át alagútbevágás fölött',

@@ -4,7 +4,9 @@ import { straightBore } from '../testing/bores';
 import { simWorld, type SimWorld } from '../testing/simWorld';
 import { STR } from '../strings';
 import { rampLength, rampTiles } from '../world/clearance';
+import { overpassAhead } from '../render/overpassGhost';
 import { humpTiles } from '../world/overpass';
+import { railLevel, railProfile, type RailBed } from '../world/railProfile';
 import { Terrain } from '../world/tiles';
 import { TrackGraph } from '../world/track';
 import { Commands } from './commands';
@@ -124,6 +126,20 @@ describe('what stands in a bridge’s way', () => {
     expect(c.at).toEqual({ x: middle, y: ROW });
   });
 
+  it('says how high a second bridge would have to go', () => {
+    const w = world();
+    // a first bridge over a guideway stands five levels up
+    for (let y = ROW - 8; y <= ROW + 8; y++)
+      expect(w.builder.placeTrack(middle, y, { kind: 'straight', cls: 'maglev' }, 0)).toBe(true);
+    const first = straightBore(14 - 4, ROW, Dir.E, 2 * rampLength('branch', 5) + 17, 'branch').path;
+    expect(w.builder.checkBore(first, 'branch', 'over').rise).toBe(5);
+    expect(w.builder.placeBore(first, 'branch', 'over')).toBe(true);
+    const cross = straightBore(middle - 1, ROW - 14, Dir.S, 29, 'branch').path;
+    const c = w.builder.checkBore(cross, 'branch', 'over');
+    expect(c.reason).toBe(STR.build.levelsNeeded(9, 8));
+    expect(c.at).toEqual({ x: middle - 1, y: ROW });
+  });
+
   it('says a station is under a bridge, and a ramp is where a station stands', () => {
     const w = world();
     expect(w.builder.placeBore(bridge(), 'branch', 'over')).toBe(true);
@@ -148,4 +164,52 @@ describe('what stands in a bridge’s way', () => {
       expect(c.at, `${y}`).toEqual({ x: middle, y });
     }
   });
+});
+
+describe('the ghost of what is drawn under a guideway', () => {
+  const levels = (beds: ReadonlyMap<number, RailBed>, w: SimWorld) =>
+    Array.from({ length: 41 }, (_, i) => {
+      const bed = beds.get(ROW * w.map.w + 10 + i);
+      return bed ? Math.round(railLevel(bed, 10 + i) * 1e6) / 1e6 : 0;
+    });
+  const standing = (w: SimWorld) =>
+    railProfile(
+      w.map,
+      w.track,
+      (x, y) => !!w.builder.bridgeAt(x, y),
+      w.builder.underground,
+      (x, y) => w.builder.bridgeAt(x, y)?.deck,
+      w.builder.overpasses(),
+    );
+
+  for (const [name, short] of [
+    ['long ramps', false],
+    ['the old hump', true],
+  ] as const)
+    for (const what of ['road', 'platform'] as const)
+      it(`is what gets built: a ${what}, ${name}`, () => {
+        const w = world(),
+          n = rampTiles(1);
+        if (what === 'platform') w.map.terrain[ROW * w.map.w + AT] = Terrain.Water;
+        guideway(w, short ? AT - n : 10, short ? AT + n : 50);
+        if (short)
+          expect(w.builder.placeTrack(AT + n + 1, ROW, { kind: 'curve', cls: 'maglev' }, 2)).toBe(
+            true,
+          );
+        // a platform alone lifts nothing: the road on it does
+        if (what === 'platform')
+          expect(w.builder.placeBuilding(AT, ROW, 'bridge_wood', 0)).toBeTruthy();
+        const tile = [{ x: AT, y: ROW }],
+          ghost =
+            what === 'road'
+              ? overpassAhead(w.builder, [], tile)
+              : overpassAhead(w.builder, [], tile, [{ ...tile[0], defId: 'bridge_wood' }]);
+        // the ghost changed nothing
+        expect(w.builder.roads.has(AT, ROW)).toBe(false);
+        expect(w.builder.placeRoad(AT, ROW)).toBe(true);
+        const built = standing(w);
+        expect(ramps(w)).toBe(short ? n : rampLength('maglev', 1));
+        expect(levels(ghost, w)).toEqual(levels(built, w));
+        expect(Math.max(...levels(ghost, w))).toBeGreaterThan(0);
+      });
 });
