@@ -378,8 +378,8 @@ export class SpanView {
         if (j.held === 'none' || j.held === 'bank' || top - j.foot < 1.5) return [];
         const p = place(j.s),
           held = j.held,
-          half = (rail ? PIER + 0.06 : 0.25) + (j.wet ? 0.12 : 0),
-          w = (rail ? wide : 0.25) + (j.wet ? 0.12 : 0),
+          half = (rail ? PIER + 0.06 : 0.2) + (j.wet ? 0.12 : 0),
+          w = (rail ? wide : 0.2) + (j.wet ? 0.12 : 0),
           e = p.way,
           m = tileToWorld(p.x - piece.mid.x, p.y - piece.mid.y);
         return [
@@ -401,8 +401,11 @@ export class SpanView {
               (j.foot - base).toFixed(1),
               (top - base).toFixed(1),
             ].join(),
-            /** all that stands on it goes over open ground: it may be one picture with its piece */
-            joined: beside.every((q) => whole(q)),
+            /**
+             * all that stands on it goes over open ground: it may be one picture with its piece. The
+             * slim posts of a beam have only air between them: they stay their own
+             */
+            joined: !!rail && beside.every((q) => whole(q)),
             // among what stands beside it, and under what it carries
             z: Math.min(
               depthKey(p.x, p.y) + PIER_LAYER,
@@ -437,7 +440,7 @@ export class SpanView {
         spring = piece.body === 'arch' ? archOf(piece.from, piece.to, bed).spring : 0,
         low = (s: number) =>
           !rail
-            ? bed(s) - 2
+            ? bed(s) + BEAM_UNDER * UP - 2
             : piece.body === 'bank'
               ? ground(s) - 1
               : piece.body === 'arch'
