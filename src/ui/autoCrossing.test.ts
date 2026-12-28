@@ -233,11 +233,14 @@ describe('a run laid across lines', () => {
     expect(plan.crossings).toBe(1);
     // the status counts the crossing once, apart from the straights
     expect(plan.straights).toBe(10);
-    // ten straights and the crossing in place of the eleventh
+    // ten straights and the crossing in place of the eleventh, less what the straight there gives
     const crossing = pieceCost('crossing', 'branch', 'main'),
-      one = pieceCost('straight', 'main');
+      one = pieceCost('straight', 'main'),
+      back = pieceCost('straight', 'branch');
     for (const [k, v] of Object.entries(one))
-      expect(plan.cost[k]).toBe(v * 10 + (crossing[k] ?? 0));
+      expect(plan.cost[k]).toBe(
+        v * 10 + (crossing[k] ?? 0) - Math.floor((back[k] ?? 0) * rules.refundRate),
+      );
     layRun(builder, plan);
     const p = track.get(9, 10)!;
     expect(p.kind).toBe('crossing');
@@ -455,11 +458,9 @@ describe('the crossing a dragged line lays (`checkCrossed`)', () => {
         expect(along(g.track.get(l.x, ROW)!, 0)).toBe(l.cls);
         expect(g.catenary.supplyAt(l.x, ROW) ?? null).toBe(l.wired ? 'catenary' : null);
       }
-      // the price shown is the price paid, and each straight taken up is given back
+      // the price shown is the price paid: what the straights taken up give is off it already
       expect(spend.mock.calls.map((c) => c[0])).toEqual([check.cost]);
-      expect(refund.mock.calls.map((c) => c[0])).toEqual(
-        foreign.map((l) => pieceCost('straight', l.cls)),
-      );
+      expect(refund.mock.calls).toEqual([]);
       const after = tracks(g.track);
       expect(commands.history.undo()).toEqual({ ok: true });
       expect(tracks(g.track)).toEqual(before);
