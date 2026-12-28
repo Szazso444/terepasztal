@@ -43,6 +43,21 @@ describe('long-distance travellers', () => {
     }
   });
 
+  it('ride on past where another tube crosses over theirs', () => {
+    const { w, a, b, work } = halts(50);
+    // a second tube across the line between the two, rising over it or under it
+    for (const y of [ROW - 1, ROW + 1, ROW - 2, ROW + 2])
+      w.track.place(30, y, 'straight', 0, 'hyperloop');
+    for (const [cls, rot] of [
+      [0, 'the new one on top'],
+      [1, 'the old one on top'],
+    ] as const) {
+      w.track.place(30, ROW, 'crossing', cls, 'hyperloop', 'hyperloop');
+      work();
+      expect([a.travellerMul, b.travellerMul], rot).toEqual([TRAVELLER_MUL, TRAVELLER_MUL]);
+    }
+  });
+
   it('come from no place where nobody lives', () => {
     const { a, b, work } = halts(50);
     b.passengerPopulation = 0;

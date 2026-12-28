@@ -73,7 +73,7 @@ export interface ModifierSource {
 }
 export interface Modifier {
   kind: ModifierKind;
-  /** town or station id; 0 for trainSpeed */
+  /** town or station id; for trainSpeed 0, or `SURFACE_ONLY` */
   target: number;
   mul: number;
   /** game day it ends */
@@ -83,6 +83,9 @@ export interface Modifier {
 }
 const sameSource = (a?: ModifierSource, b?: ModifierSource) =>
   a === b || (!!a && !!b && a.uid === b.uid && a.list === b.list);
+
+/** The target of a trainSpeed modifier of the weather's, which holds on the surface alone. */
+export const SURFACE_ONLY = 1;
 
 export interface EventEconomy {
   money: number;
@@ -175,7 +178,8 @@ function modifierOf(e: EventEffect, t: EventTargets, now: number): Modifier | nu
   const L = EVENT_LIMITS;
   if (e.kind !== 'townPassengers' && e.kind !== 'stationRate' && e.kind !== 'trainSpeed')
     return null;
-  const target = e.kind === 'townPassengers' ? t.town : e.kind === 'stationRate' ? t.station : 0;
+  const speed = e.surface ? SURFACE_ONLY : 0,
+    target = e.kind === 'townPassengers' ? t.town : e.kind === 'stationRate' ? t.station : speed;
   if (target === undefined) return null;
   const days = clamp(e.days ?? 0, 0, L.maxDays);
   if (days <= 0) return null;
@@ -401,10 +405,14 @@ export class EventSystem {
       if (m.kind === kind && m.target === target && m.until > days) mul *= m.mul;
     return mul;
   }
-  /** Factor on every train's speed, beside the weather's; the product stays within the limits. */
-  speedMul(days: number): number {
-    const L = SITUATION_LIMITS;
-    return clamp(this.mulOf('trainSpeed', 0, days), L.speedMin, L.speedMax);
+  /**
+   * Factor on every train's speed, beside the weather's; the product stays within the limits. A
+   * train `below` the ground is spared what is the weather's doing.
+   */
+  speedMul(days: number, below = false): number {
+    const L = SITUATION_LIMITS,
+      surface = below ? 1 : this.mulOf('trainSpeed', SURFACE_ONLY, days);
+    return clamp(this.mulOf('trainSpeed', 0, days) * surface, L.speedMin, L.speedMax);
   }
   /** Factor on a station's output; `townId` is the town it belongs to, when it does. */
   outputMul(days: number, stationId: number, townId?: number): number {

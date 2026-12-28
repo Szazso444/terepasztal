@@ -133,6 +133,7 @@ function fullParts(): SaveParts {
     supply: 'simple',
     mode: 'normal',
     people: { rng: 31337 },
+    bores: [],
     roads: [
       [4, 7],
       [4, 8],
@@ -307,6 +308,7 @@ type Declared<T> = {
  * SaveGame does not declare, fails the typecheck; the test above holds KNOWN_SAVE_KEYS to it.
  */
 const DECLARED: Record<keyof Declared<SaveGame>, true> = {
+  bores: true,
   version: true,
   savedAt: true,
   seed: true,

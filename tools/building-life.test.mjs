@@ -27,7 +27,8 @@ import {
 
 /** Making the atlas takes seconds, more on a busy machine. */
 const SLOW = 120_000;
-const WORKS = 'harbour|quarry|grinder|refinery|kiln|power_plant|ironworks|diesel_refinery|workshop';
+const WORKS =
+  'harbour|quarry|grinder|refinery|kiln|power_plant|ironworks|diesel_refinery|workshop|plastics_works';
 const PICTURE = new RegExp(
   `^structures/(town|townhouse|station|warehouse|lumber|farm|pump|depot|${WORKS})`,
 );

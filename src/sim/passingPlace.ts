@@ -7,7 +7,7 @@
 // this answers beforehand.
 
 import type { TrackGraph } from '../world/track';
-import { DIRS, DIR_DX, DIR_DY, opposite } from '../engine/iso';
+import { DIRS, opposite } from '../engine/iso';
 
 /** A tile of track, as a train's head or a depot's gate stands on it. */
 export interface TilePoint {
@@ -40,7 +40,8 @@ function portGraph(track: TrackGraph): Map<number, [number, number][]> {
     for (const [a, b] of piece.links) link(k * 4 + a, k * 4 + b);
     for (const d of DIRS) {
       if (!track.connected(x, y, d)) continue;
-      const nk = (y + DIR_DY[d]) * track.w + (x + DIR_DX[d]);
+      const to = track.next(x, y, d),
+        nk = track.key(to.x, to.y);
       // each join once, from its lower port
       if (k * 4 + d < nk * 4 + opposite(d)) link(k * 4 + d, nk * 4 + opposite(d));
     }

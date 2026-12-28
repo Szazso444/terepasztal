@@ -8,6 +8,7 @@
 import { Dir, DIR_DX, DIR_DY } from '../engine/iso';
 import type { Cost } from '../data/content';
 import type { Builder, LineCheck, LinePiece } from '../sim/build';
+import { layGround, type GroundPlan } from '../sim/groundPlan';
 import { STR } from '../strings';
 import { findRoute } from '../world/routeFinder';
 import { CLASS_N, LINES, footprintOf, isUnitKind, type TrackClass } from '../world/track';
@@ -32,6 +33,8 @@ export interface RoutePlan {
    * the Drill's dig is a work of its own, done before the rail (`layRoute`).
    */
   tunnels: { tiles: Tile[]; rail: Extract<LinePiece, { kind: 'track' }>[] }[];
+  /** where the line may not cross another on the level: what `planGround` lays in its place */
+  auto?: GroundPlan;
 }
 
 /**
@@ -41,6 +44,7 @@ export interface RoutePlan {
  */
 export function layRoute(builder: Builder, route: RoutePlan): 'laid' | 'none' | 'noRail' {
   if (!route.check.ok) return 'none';
+  if (route.auto) return layGround(builder, route.auto) ? 'laid' : 'none';
   let dug = false;
   for (const t of route.tunnels) {
     if (!builder.dig(t.tiles, 0)) return dug ? 'noRail' : 'none';

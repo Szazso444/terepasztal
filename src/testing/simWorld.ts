@@ -191,6 +191,8 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
       track,
       (x, y) => !!builder.bridgeAt(x, y),
       builder.underground,
+      (x, y) => builder.bridgeAt(x, y)?.deck,
+      builder.overpasses(),
     );
   };
   builder.onSupplyChanged = () => catenary.rebuild(builder.buildings.values(), power);
@@ -209,7 +211,9 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
     builder.refreshBridgeCapacity(x, y);
     refreshRails();
   };
+  builder.onRoadChanged = () => refreshRails();
   builder.onStationChanged = (s: Station, removed: boolean) => {
+    refreshRails();
     towns.refresh();
     if (removed) return;
     const biome = biomeDef(biomeAt(map, s.x, s.y)).production[s.def.id] ?? 1;

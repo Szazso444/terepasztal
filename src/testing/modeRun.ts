@@ -216,7 +216,7 @@ export function newGame(
     });
   const step = new SimStep(w, {
     season,
-    trainSpeedMul: () => events.speedMul(w.clock.days),
+    trainSpeedMul: (below) => events.speedMul(w.clock.days, below),
     tileMul: (x, y) => situations.tileMul(x, y, w.clock.days),
     stationOutputMul: (s) => events.outputMul(w.clock.days, s.id, w.towns.townOfStation(s)?.id),
     eventHour: () => {

@@ -26,6 +26,7 @@ import {
   type EventWorld,
   type Modifier,
   type ModifierList,
+  SURFACE_ONLY,
 } from './events';
 
 /** Seed constant of the situations RNG, apart from `EVENTS_SEED` 0x3e7e and the weather's 0x77ea. */
@@ -596,7 +597,8 @@ export class SituationSystem {
         break;
       case 'townPassengers':
       case 'trainSpeed': {
-        const target = e.kind === 'townPassengers' ? run.targets.town : 0;
+        const speed = e.surface ? SURFACE_ONLY : 0,
+          target = e.kind === 'townPassengers' ? run.targets.town : speed;
         const until = untilOf();
         if (target === undefined || until <= env.world.days) break;
         // what the situation does by itself (while it runs, when it fails) is the difficulty's to scale

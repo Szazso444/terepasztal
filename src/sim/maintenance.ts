@@ -5,7 +5,7 @@
  * target, gives the nearest it can reach. The claims are the jobs the trains hold (`Train.maint`),
  * so they come back with a save and end with the train.
  */
-import { DIR_DX, DIR_DY, DIRS, opposite } from '../engine/iso';
+import { DIRS, opposite } from '../engine/iso';
 import type { PathSegment, PathStart } from '../world/pathfinding';
 import type { TrackGraph, TrackPiece } from '../world/track';
 import type { Builder } from './build';
@@ -206,7 +206,7 @@ export class MaintenanceBoard {
       const exits = track.exits(at.x, at.y, entry);
       const leave = exits.find((e) => e === opposite(entry!)) ?? exits[0];
       if (leave === undefined || !track.connected(at.x, at.y, leave)) break;
-      const next = { x: at.x + DIR_DX[leave], y: at.y + DIR_DY[leave] };
+      const next = track.next(at.x, at.y, leave);
       entry = opposite(leave);
       if (!t.canUse(track.get(next.x, next.y)!, entry)) break;
       tiles.push(next);
@@ -239,8 +239,7 @@ export class MaintenanceBoard {
     const out: Tile[] = [];
     for (const { x, y } of tiles)
       for (const d of DIRS) {
-        const nx = x + DIR_DX[d];
-        const ny = y + DIR_DY[d];
+        const { x: nx, y: ny } = track.next(x, y, d);
         const next = track.connected(x, y, d) ? track.get(nx, ny) : undefined;
         if (next && next.wear.health > 0) out.push({ x: nx, y: ny });
       }

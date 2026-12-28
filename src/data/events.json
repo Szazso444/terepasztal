@@ -25,7 +25,7 @@
         {
           "id": "slow",
           "effects": [
-            { "kind": "trainSpeed", "mul": 0.85, "days": 1 },
+            { "kind": "trainSpeed", "mul": 0.85, "days": 1, "surface": true },
             { "kind": "offerContract", "payoutMul": 1.2 }
           ]
         },
@@ -70,7 +70,7 @@
         {
           "id": "wait",
           "effects": [
-            { "kind": "trainSpeed", "mul": 0.9, "days": 1 },
+            { "kind": "trainSpeed", "mul": 0.9, "days": 1, "surface": true },
             { "kind": "money", "amount": 150 }
           ]
         },
@@ -146,7 +146,7 @@
         {
           "id": "close",
           "effects": [
-            { "kind": "trainSpeed", "mul": 0.9, "days": 1 },
+            { "kind": "trainSpeed", "mul": 0.9, "days": 1, "surface": true },
             { "kind": "money", "amount": 150 }
           ]
         }

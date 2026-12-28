@@ -16,6 +16,7 @@ import {
   plumeLife,
   plumePuff,
 } from './lifeMotion';
+import type { Footprint } from './depthTies';
 import type { SurfaceAssets } from './surfaceAssets';
 
 /** The sail cross's frame: one picture, face-on, that every windmill lays into its own plane. */
@@ -65,6 +66,8 @@ interface Plume {
 /** What moves on one building. */
 interface Site {
   body: Sprite;
+  /** the tiles it stands on, from corner to corner */
+  foot: Footprint | null;
   scale: number;
   zIndex: number;
   sails: TurningSails | null;
@@ -114,6 +117,8 @@ function puffCanvas(variant: number) {
  */
 export class BuildingLife {
   enabled = true;
+  /** Does a bridge pass over tile (x, y)? What stands under one draws no smoke: it would lie on the deck. */
+  roofed: (x: number, y: number) => boolean = () => false;
   private readonly sites = new Map<string, Site>();
   private readonly matrix = new Matrix();
   private puffs: Texture[] | null = null;
@@ -129,14 +134,14 @@ export class BuildingLife {
   ) {}
 
   /** Building `id` shows `frame` on `body`, drawn at `scale`: give it what moves in that frame. */
-  place(id: string, body: Sprite, frame: string, scale: number) {
+  place(id: string, body: Sprite, frame: string, scale: number, foot: Footprint | null = null) {
     this.remove(id);
     const crane = craneOf(frame),
       mill = millOf(frame),
       pots = potsOf(frame);
     if (!crane && !mill && !pots) return;
     const zIndex = body.zIndex,
-      site: Site = { body, scale, zIndex, sails: null, plumes: [], load: null };
+      site: Site = { body, foot, scale, zIndex, sails: null, plumes: [], load: null };
     if (mill && this.atlas.has(SAILS_FRAME)) {
       const f = this.atlas.get(SAILS_FRAME),
         sails = new Sprite({ texture: f.texture, cullable: true });
@@ -205,7 +210,8 @@ export class BuildingLife {
           y = body.y + plume.pot.dy * site.scale,
           // a home fire burns in spells, never all at once; a works chimney smokes while it runs
           lit = plume.work || (this.t / HEARTH_SPELL + plume.cycle) % 1 < HEARTH_DUTY,
-          inView = this.enabled && seen && lit && this.potInView(x, y, view);
+          inView =
+            this.enabled && seen && lit && this.potInView(x, y, view) && !this.under(site.foot);
         turn = !turn;
         plume.owed += dt;
         if (!inView) {
@@ -217,6 +223,13 @@ export class BuildingLife {
         }
       }
     }
+  }
+
+  private under(foot: Footprint | null): boolean {
+    if (!foot) return false;
+    for (let y = foot.y0; y < foot.y1; y++)
+      for (let x = foot.x0; x < foot.x1; x++) if (this.roofed(x, y)) return true;
+    return false;
   }
 
   private potInView(x: number, y: number, v: View) {

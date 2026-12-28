@@ -83,6 +83,7 @@ function forkedRoutes() {
       return l ? ({ kind: 'straight', cls: l.cls, links: [] } as unknown as TrackPiece) : undefined;
     },
     exits: (x: number, y: number, d: Dir) => lines.get(`${x},${y}`)?.exits[d] ?? [],
+    next: (x: number, y: number, d: Dir) => ({ x: x + DIR_DX[d], y: y + DIR_DY[d] }),
     connected: (x: number, y: number, out: Dir) =>
       !!lines.get(`${x + DIR_DX[out]},${y + DIR_DY[out]}`)?.exits[opposite(out)],
     segLength: (x: number, y: number) => lines.get(`${x},${y}`)!.len,

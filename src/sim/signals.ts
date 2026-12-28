@@ -9,7 +9,7 @@
  * Track with no signals behaves as before: the claims in `traffic.ts` remain the fallback. Levels
  * beyond absolute block (CTC, in-cab) shorten the headway a following train keeps.
  */
-import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
+import { Dir, opposite } from '../engine/iso';
 import type { TrackGraph } from '../world/track';
 import type { Decor } from './build';
 
@@ -126,8 +126,7 @@ export class Signals {
       if (seen.has(key)) break;
       seen.add(key);
       if (!this.track.connected(x, y, out)) break;
-      x += DIR_DX[out];
-      y += DIR_DY[out];
+      ({ x, y } = this.track.next(x, y, out));
       entry = opposite(out);
       tiles.push({ x, y });
       const exits = this.track.exits(x, y, entry);

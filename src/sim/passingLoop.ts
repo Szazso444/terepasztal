@@ -173,7 +173,8 @@ function distances(deps: LoopBuildDeps, gate: Tile): Map<number, number> {
     const y = Math.floor(k / track.w);
     for (const d of DIRS) {
       if (!track.connected(x, y, d)) continue;
-      const n = (y + DIR_DY[d]) * track.w + (x + DIR_DX[d]);
+      const to = track.next(x, y, d),
+        n = track.key(to.x, to.y);
       if (out.has(n)) continue;
       out.set(n, out.get(k)! + 1);
       queue.push(n);

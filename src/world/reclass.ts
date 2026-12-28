@@ -41,9 +41,10 @@ export interface ReclassPlan {
   left: PieceLeft[];
   /**
    * why nothing changes: track off the standard network, a curve or switch of the wrong size for
-   * the next line, no buildable line that way, or nothing there
+   * the next line, no buildable line that way, a piece of a bridge or a tunnel (it keeps its line,
+   * whole), or nothing there
    */
-  reason?: 'separate' | 'size' | 'noLine' | 'nothing';
+  reason?: 'separate' | 'size' | 'noLine' | 'nothing' | 'stretch';
 }
 type Tile = { x: number; y: number };
 
@@ -89,7 +90,7 @@ export function planReclass(
   const changes: PieceChange[] = [];
   const left: PieceLeft[] = [];
   const seen = new Set<number>();
-  const why = { separate: false, size: false, noLine: false };
+  const why = { separate: false, size: false, noLine: false, stretch: false };
   const step = (cls: TrackClass): TrackClass | null => {
     if (LINES[cls].network !== 'standard') {
       why.separate = true;
@@ -102,6 +103,11 @@ export function planReclass(
   for (const t of seeds) {
     const p = track.get(t.x, t.y);
     if (!p) continue;
+    // the ramps' length goes by the line: a stretch is not converted piece by piece
+    if (p.bore) {
+      why.stretch = true;
+      continue;
+    }
     const a = track.anchorOf(t.x, t.y);
     const k = a.y * track.w + a.x;
     if (seen.has(k)) continue;
@@ -145,7 +151,15 @@ export function planReclass(
     changes.sort((p, q) => p.y - q.y || p.x - q.x);
     return { changes, left };
   }
-  const reason = why.size ? 'size' : why.separate ? 'separate' : why.noLine ? 'noLine' : 'nothing';
+  const reason = why.size
+    ? 'size'
+    : why.separate
+      ? 'separate'
+      : why.noLine
+        ? 'noLine'
+        : why.stretch
+          ? 'stretch'
+          : 'nothing';
   return { changes, left, reason };
 }
 

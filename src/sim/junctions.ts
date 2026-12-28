@@ -1,5 +1,6 @@
 import { isSwitch, type TrackGraph } from '../world/track';
-import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
+import { surfaceY } from '../world/below';
+import { DIRS } from '../engine/iso';
 import type { Train } from './trains';
 import type { NoticeKind } from './notices';
 
@@ -185,7 +186,8 @@ export class Junctions {
         const cy = Math.floor(cur / this.track.w);
         for (const dir of DIRS) {
           if (!this.track.connected(cx, cy, dir)) continue;
-          const nk = this.key(cx + DIR_DX[dir], cy + DIR_DY[dir]);
+          const to = this.track.next(cx, cy, dir);
+          const nk = this.key(to.x, to.y);
           if (dist.has(nk)) continue;
           dist.set(nk, d + 1);
           const s = seedIndex.get(nk);
@@ -392,7 +394,10 @@ export class Junctions {
     const keys = new Set<number>();
     for (const m of j.members) keys.add(this.key(m.x, m.y));
     for (const k of j.queue.keys()) keys.add(k);
-    return [...keys].map((k) => ({ x: k % this.track.w, y: Math.floor(k / this.track.w) }));
+    return [...keys].map((k) => ({
+      x: k % this.track.w,
+      y: surfaceY(Math.floor(k / this.track.w)),
+    }));
   }
   /** Current statistics of every junction. */
   report(): JunctionStats[] {
