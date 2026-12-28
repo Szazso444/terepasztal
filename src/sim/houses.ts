@@ -1,5 +1,6 @@
 import type { Builder, Decor, PlacementCheck } from './build';
 import { decorDef } from './build';
+import { structureTop } from '../world/clearance';
 import { levelKey, lockReason } from './unlocks';
 import type { Town, TownRegistry } from './towns';
 import { scaleCost, type ResourceStore } from './stores';
@@ -136,6 +137,7 @@ export class HouseRegistry {
     builder.houseWorks = {
       byCouncil: (x, y) => !!this.at(x, y)?.council,
       at: (x, y) => this.at(x, y)?.work,
+      level: (x, y) => this.at(x, y)?.level ?? 1,
       set: (x, y, work) => this.setWork(x, y, work),
     };
     this.needs = new Needs({
@@ -268,6 +270,8 @@ export class HouseRegistry {
     const cost = this.upgradeCost(h);
     if (!cost) return { ok: false, cost: {}, reason: STR.house.maxed };
     if (!this.finished(h)) return { ok: false, cost, reason: STR.house.building };
+    const low = this.underBridge(h);
+    if (low) return { ok: false, cost, reason: low };
     if (this.builder.free) return { ok: true, cost };
     const locked = lockReason(levelKey('house', h.level + 1), this.builder.economy);
     if (locked) return { ok: false, cost, reason: locked };
@@ -299,11 +303,15 @@ export class HouseRegistry {
     this.onChanged?.(h);
     return true;
   }
+  /** Why a house may not grow a storey for the bridge over it, or null. */
+  private underBridge(h: House): string | null {
+    return this.builder.underDeck(h.x, h.y, structureTop(HOUSE_ID, h.level + 1));
+  }
   /** Start the next storey for the town council, which has chosen the house and pays for it. */
   councilUpgrade(h: House) {
     if (this.at(h.x, h.y) !== h || !this.finished(h) || h.work || h.level >= this.maxLevel)
       return false;
-    if (!this.needs.ready(h)) return false;
+    if (this.underBridge(h) || !this.needs.ready(h)) return false;
     const work = startWork(h.level + 1);
     if (!work) {
       this.levelUp(h, true);

@@ -105,10 +105,9 @@ export interface CrossedLine {
 }
 
 /**
- * A planned line with the crossing put in wherever one of its straights runs over a straight of
- * another network; over a standing crossing of the same two lines it runs on through. A meeting
- * with a line of its own network is left as it is, for the ordinary rules: a junction may be what
- * is wanted there.
+ * A planned line with the crossing put in wherever one of its straights runs across a straight;
+ * over a standing crossing of the same two lines it runs on through. A curve or a switch of its own
+ * network is left to the ordinary rules, which refuse it.
  */
 export function crossLine(
   track: RunWorld['track'],
@@ -134,7 +133,10 @@ export function crossLine(
     const pick = crossingFor(cls, p.rot, existing, items);
     if (!existing || !pick) continue;
     const other = pick.ok ? axisClass(existing, (p.rot + 1) % 2) : pick.other;
-    if (classesJoin(cls, other)) continue;
+    const across = existing.kind === 'straight' && existing.rot % 2 !== p.rot % 2;
+    // two railways lie across one another on the level; a guideway or a tube does not cross its own
+    const rail = cls !== 'maglev' && cls !== 'hyperloop';
+    if (classesJoin(cls, other) && !(rail && pick.ok && across)) continue;
     if (!pick.ok) {
       refused.set(i, crossingRefusal(cls, pick));
       continue;
@@ -161,7 +163,9 @@ export function checkCrossed(
     const why = crossed.refused.get(i) ?? (crossed.crossing.has(i) && !s.ok ? s.reason : undefined);
     if (!why) return s;
     const { x, y } = crossed.pieces[i];
-    return { ...s, ok: false, cost: {}, reason: STR.build.atTile(why, x, y) };
+    // a pole in the way is named with its own tile already
+    const reason = why.startsWith(STR.build.poleInWay) ? why : STR.build.atTile(why, x, y);
+    return { ...s, ok: false, cost: {}, reason };
   });
   const reason = check.at === undefined ? check.reason : steps[check.at].reason;
   return { ...crossed, check: { ...check, steps, reason } };

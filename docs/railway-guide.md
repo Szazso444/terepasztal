@@ -131,8 +131,8 @@ other on single track; that still needs a passing loop.
 
 The tube belongs to the Hyper Age. It is laid by dragging one straight line: it has no curves and
 no switches. It stands on pylons and passes over every other line, roads, wires and water without
-a bridge; a train below and a pod above never wait for each other. It does not cross another tube,
-a building or a station other than a Tube Terminal.
+a bridge; a train below and a pod above never wait for each other. It does not cross another tube
+on the level, a building or a station other than a Tube Terminal.
 
 A **Tube Terminal** stands on the tube, at the ends of a line or anywhere along it. Pods are
 bought and kept there, and it is a store of its own. A straight stretch is live while one of its
@@ -143,6 +143,87 @@ waits 20 seconds at most for its cars to fill.
 Passengers board at a **Station** beside the tube. When a live stretch joins two such Stations at
 least 40 tiles apart, each gets long-distance travellers: three times its passengers a week,
 never more than the people living around it give.
+
+## Ground, bridge and tunnel
+
+With a straight of any of the six lines in hand, three buttons choose the way, and **B** goes round
+them, also in the middle of a drag. The choice is kept for each line until the game is closed.
+
+**Ground** lays the line as before. Where a drag would meet a line it may not cross on the level (a
+guideway meeting a railway, a road or a guideway; a tube meeting a tube; a railway meeting a
+guideway), a bridge goes in by itself, ramp, crossing and ramp, with one stretch for crossings close
+together. A railway dragged straight across a railway's straight lays their crossing piece on the
+level. Before letting go, **B** makes those tunnels. The tube stands over railways, roads and
+ground guideways as it is. Where there is no room for a bridge's ramps, nothing is laid and the
+drag says how many tiles it is short, and where. A route laid by two clicks does the same as a drag
+along its path, and goes another way where there is no room.
+
+With **Bridge** or **Tunnel** the whole drag is one stretch: a ramp at each end and the line over or
+under everything between. A drag that starts or ends on the end of a standing line of the same kind
+joins it.
+
+| Line     | Tiles of each ramp at the standard rise |
+| -------- | --------------------------------------- |
+| Narrow   | 4                                       |
+| Branch   | 5                                       |
+| Main     | 6                                       |
+| Trunk    | 7                                       |
+| Guideway | 8                                       |
+| Tube     | 6                                       |
+
+The standard rise is four levels; the tube's least is two. A bridge rises as far as what it passes
+needs, up to eight, with longer ramps the higher it goes, and both its ends stand on the same level.
+A railway over a guideway rises five levels and over a tube seven. Ramps are straight and take free,
+level, dry ground; between them a line curves as it does on the ground, and the tube runs straight.
+
+- A bridge passes over lines, roads, water, houses and low works, and a second bridge over the
+  first. Nothing passes over a station, and a building too tall for eight levels refuses it. What is
+  built under a bridge later has to fit under it.
+- A tunnel passes under everything but the Drill's work. There is one level below: two lines cannot
+  cross there. The weather does not reach a train in it, and its sound comes muffled.
+- A tile off the ground costs twice a piece, a tunnel under water three times. Demolish takes the
+  whole stretch, by a ramp or by the bridge itself; a tunnel also by any of its tiles while
+  Demolish has **Tunnel** on. It gives back the share track gives back, stays while a train is on
+  it, and undo takes it as one step. A stretch keeps its line: Upgrade leaves it as it is.
+- Stations and terminals stand on the surface only. The level editor offers neither way off it.
+
+## Crossing pieces that lift
+
+Older saves hold crossing pieces between a guideway or a tube and what it crosses, and the tube's
+piece is still laid over a railway, a road or a ground guideway. The upper line then rises over it on its own ramps: the tube is above
+the guideway, the guideway above railways and roads; of two guideways or two tubes the one laid
+later goes over. Neither train waits.
+
+| What passes over what                          | Levels it rises | Straight tiles each side |
+| ---------------------------------------------- | --------------- | ------------------------ |
+| Guideway over a railway or a guideway          | 4               | 6                        |
+| Guideway over a road                           | 1               | 3                        |
+| Tube over a railway, a road, a ground guideway | 0               | none                     |
+| Tube over a tube                               | 2               | 5                        |
+| Tube over a raised guideway                    | 4               | 6                        |
+
+A raised platform or a slope under the crossing adds to the rise, up to eight levels; past that the
+crossing is refused. The ramps are plain straight tiles, or end with the line: no curve, switch,
+station or platform goes into one, no pole stands under the raised beam, and crossings close
+together share one hump. No line passes over another inside a station, on its platform tiles, in a
+tunnel or in a cutting, and two lines cross on a tile, never three. A maglev does not slow on its
+ramps.
+
+A road or a platform built under a standing guideway lifts it on ramps as long as a bridge's for
+that rise, where the line has room for them, and on the ramps of the table where it has not. Humps of
+an older save stay as they are until something is built under them.
+
+Over water the guideway stands on its own piers as the tube does, its curves and switches too. Both
+may pass over a platform that carries rails or a road. The order does not matter: a platform with
+its rail or road, or a bare one, goes in under a standing guideway or tube where there is room, and
+raising it takes the line up with it. A power pole with no wires on it is taken away where a line
+comes to stand overhead; one with wires keeps its place, and the line is refused. Lifting track
+along one line of a crossing takes that line out and leaves the other: a single click on a crossing
+whose two lines both run on takes the one on top.
+
+Wires are judged as they hang: a pole or pylon is refused where its wires would not clear a tube or
+a raised guideway, and a Power Plant's or a Battery's wires pass over neither. A crossing of an
+older save with no room for its ramps stays on the level, and there the trains take their turn.
 
 ## Bridges
 

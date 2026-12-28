@@ -161,6 +161,11 @@ export class AtmosphereTint {
     if (!waits) writeTint(object, applied);
   }
 
+  /** What `tint` last gave `object`; undefined for one it never did. */
+  own(object: Container): number | undefined {
+    return this.tints.get(object)?.base;
+  }
+
   /** Tint the layer's objects by `color` (0xRRGGBB); white leaves their own tints. */
   apply(color: number) {
     if (color !== this.color) {
@@ -214,6 +219,12 @@ export class AtmosphereTint {
 
 /** The atmosphere over each layer that has one, so the renderers drawing into it can find it. */
 const atmospheres = new WeakMap<Container, AtmosphereTint>();
+
+/** The tint `object` has of its own, without the colour of its layer's atmosphere. */
+export function ownTint(object: Container): number {
+  const atmosphere = object.parent ? atmospheres.get(object.parent) : undefined;
+  return atmosphere?.own(object) ?? object.tint;
+}
 
 /**
  * Give `object` the tint `base` of its own: under the atmosphere of the layer it is in, multiplied

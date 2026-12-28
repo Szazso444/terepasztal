@@ -19,8 +19,20 @@ import {
   type SwitchForm,
   type UnitKind,
 } from './trackGeom';
+import {
+  BELOW,
+  isBelow,
+  surfaceY,
+  onRampOf,
+  rampOf,
+  levelOf,
+  levelOfStretch,
+  offsetOf,
+  type Bore,
+} from './below';
 
 export type { SwitchForm };
+export { BELOW, isBelow, surfaceY, type Bore };
 
 const trackData = content.track;
 
@@ -159,7 +171,8 @@ export type TrackTuple = [
   (TrackClass | null)?,
   number?,
   (number | null)?,
-  number?,
+  (number | null)?,
+  1?,
 ];
 /**
  * Stored track from before the six lines, in today's terms: every piece gets its line
@@ -167,10 +180,11 @@ export type TrackTuple = [
  * Line straight on its axis. Track already in today's terms comes back as it was.
  */
 export function liftLegacyTrack(track: TrackTuple[]): TrackTuple[] {
-  return track.map(([x, y, kind, rot, cls, cls2, health, near, salvage]): TrackTuple => {
+  return track.map(([x, y, kind, rot, cls, cls2, health, near, salvage, eased]): TrackTuple => {
     const line = legacyClass(cls);
     if ((kind as string) === 'transition') return [x, y, 'straight', rot % 2, line];
     const second = cls2 == null ? null : legacyClass(cls2);
+    if (eased) return [x, y, kind, rot, line, second, health, near, salvage, eased];
     if (salvage !== undefined) return [x, y, kind, rot, line, second, health, near, salvage];
     if (near !== undefined) return [x, y, kind, rot, line, second, health, near];
     if (health !== undefined) return [x, y, kind, rot, line, second, health];
@@ -217,13 +231,14 @@ export const TRACK_ITEMS: TrackItem[] = [
   { kind: 'crossing', cls: 'maglev', cls2: 'main' },
   { kind: 'crossing', cls: 'maglev', cls2: 'trunk' },
   // the tube on its pylons, straight only: over every other line it is a crossing piece whose two
-  // levels never meet (`TrackGraph.overpass`). It crosses no tube
+  // levels never meet (`TrackGraph.overpass`)
   { kind: 'straight', cls: 'hyperloop' },
   { kind: 'crossing', cls: 'hyperloop', cls2: 'narrow' },
   { kind: 'crossing', cls: 'hyperloop', cls2: 'branch' },
   { kind: 'crossing', cls: 'hyperloop', cls2: 'main' },
   { kind: 'crossing', cls: 'hyperloop', cls2: 'trunk' },
   { kind: 'crossing', cls: 'hyperloop', cls2: 'maglev' },
+  { kind: 'crossing', cls: 'hyperloop', cls2: 'hyperloop' },
 ];
 /**
  * The three-way switch of every line that has curves. Not in `TRACK_ITEMS` yet: that list feeds
@@ -265,9 +280,20 @@ export interface TrackPiece {
   links: Link[];
   /** part of a multi-tile piece: anchor tile and member index */
   unit?: { ax: number; ay: number; member: number };
+  /**
+   * A guideway the player has built under since the ramps of its humps are as long as a bridge's:
+   * one that rises here takes that length where there is room (`planOverpasses`).
+   */
+  eased?: true;
   /** wide switches: which diverging lane is laid (absent: turn); chosen by the track around it */
   form?: SwitchForm;
   wear: PieceWear;
+  /** part of a stretch (src/world/below.ts): a ramp on the ground, or a piece under or over it */
+  bore?: 'ramp' | 'under' | 'over';
+  /** a mouth: the edge of this ramp tile that leads off the ground */
+  mouth?: Dir;
+  /** what is added to the row past a mouth (`offsetOf`) */
+  leads?: number;
 }
 
 const BASE: Record<TrackKind, Link[][]> = {
@@ -332,7 +358,9 @@ export function makePiece(
 
 /**
  * Ratio matrix from track.json, scaled by class and the global track cost scale. A line with a
- * matrix of its own (`lineCost`) pays in its goods.
+ * matrix of its own (`lineCost`) pays in its goods. A crossing costs of every good at least what a
+ * straight of either of its lines does: a line can be laid across a standing one and either be taken
+ * up again (`Builder.demolishTrack`), and no good may be won by going round and round.
  */
 export function pieceCost(kind: TrackKind, cls: TrackClass = 'branch', cls2?: TrackClass): Cost {
   const top = cls2 && classCostMul(cls2) > classCostMul(cls) ? cls2 : cls;
@@ -342,6 +370,10 @@ export function pieceCost(kind: TrackKind, cls: TrackClass = 'branch', cls2?: Tr
   const mul = classCostMul(top) * rules.trackCostScale;
   const out: Cost = {};
   for (const [k, v] of Object.entries(base)) out[k] = Math.max(1, Math.round(v * mul));
+  if (kind === 'crossing')
+    for (const c of new Set([cls, cls2 ?? cls]))
+      for (const [k, v] of Object.entries(pieceCost('straight', c)))
+        out[k] = Math.max(out[k] ?? 0, v);
   return out;
 }
 
@@ -462,6 +494,14 @@ export function pieceFrame(p: TrackPiece, state: WearState = 'healthy', variant 
   return wornFrame(p.unit ? `${base}_m${p.unit.member}` : base, state, variant);
 }
 
+/** The columns each piece of a stretch covers on the map, in the order of its path. */
+export function boreColumns({
+  cls,
+  path,
+}: Pick<Bore, 'cls' | 'path'>): { x: number; y: number }[][] {
+  return path.map(([x, y, rot, kind]) => footprintOf(x, y, kind, rot, cls));
+}
+
 type SegGeom = { pts: Vec2[]; len: number; radius: number | null; route: number | null };
 /** Frozen `segGeom` results for plain tiles, by (in, out, samples). */
 const PLAIN_GEOM = new Map<number, SegGeom>();
@@ -472,11 +512,18 @@ const REVERSED = new WeakMap<object, Vec2[]>();
 export class TrackGraph {
   readonly pieces = new Map<number, TrackPiece>();
   version = 0;
+  /** a piece was ever written on a bridge tier's rows */
+  tiered = false;
   /**
    * May the lanes of two facing switches run into each other over the edge between these tiles?
    * The builder answers from the ground: both must lie at one height.
    */
   mayJoin: (a: { x: number; y: number }, b: { x: number; y: number }) => boolean = () => true;
+  /**
+   * Does one line pass over the other at this crossing? The builder answers from its plan; a graph
+   * on its own knows only that the tube stands over what it crosses.
+   */
+  lifts: (x: number, y: number) => boolean = (x, y) => this.get(x, y)?.cls === 'hyperloop';
   constructor(
     readonly w: number,
     readonly h: number,
@@ -485,12 +532,58 @@ export class TrackGraph {
     return y * this.w + x;
   }
   get(x: number, y: number): TrackPiece | undefined {
-    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return undefined;
+    if (x < 0 || y < 0 || x >= this.w) return undefined;
+    // the map's own rows, or those of a level off the ground (src/world/below.ts)
+    if (y >= this.h) {
+      const row = surfaceY(y);
+      if (row < 0 || row >= this.h) return undefined;
+    }
     return this.pieces.get(this.key(x, y));
+  }
+  /**
+   * The tile that lies over edge `d` of (x, y), on the level the line goes on at: off the ground
+   * past a mouth, on it again where a level comes to one. It works both ways: the neighbour of the
+   * neighbour back over the same edge is (x, y). A tile on the ground beside the edge of a mouth
+   * that leads off it gets the (empty) tile past it: nothing on the ground joins that edge.
+   */
+  next(x: number, y: number, d: Dir): Vec2 {
+    const nx = x + DIR_DX[d];
+    const ny = y + DIR_DY[d];
+    const off = y - surfaceY(y);
+    if (off) {
+      if (this.get(nx, ny)) return { x: nx, y: ny };
+      const foot = this.get(nx, ny - off);
+      if (foot?.mouth !== opposite(d) || foot.leads !== off) return { x: nx, y: ny };
+      return { x: nx, y: ny - off };
+    }
+    const here = this.get(x, y);
+    if (here?.mouth === d) return { x: nx, y: ny + here.leads! };
+    const there = this.get(nx, ny);
+    if (there?.mouth === opposite(d)) return { x: nx, y: ny + there.leads! };
+    return { x: nx, y: ny };
   }
   /** Low-level: write one tile (1×1 pieces). Prefer `place`. */
   set(x: number, y: number, p: TrackPiece) {
+    if (levelOf(y) > 0) this.tiered = true;
     this.pieces.set(this.key(x, y), p);
+    this.version++;
+  }
+  /** Take over every piece of `other`, as a copy of it to try things on. */
+  copyFrom(other: TrackGraph) {
+    for (const [k, p] of other.pieces) this.pieces.set(k, p);
+    this.tiered = other.tiered;
+  }
+  /**
+   * Mark the one-tile piece on (x, y) `eased`, or take the mark off. A piece object of its own:
+   * copies of the graph share the objects.
+   */
+  ease(x: number, y: number, on = true) {
+    const p = this.get(x, y);
+    if (!p) return;
+    const next = { ...p };
+    if (on) next.eased = true;
+    else delete next.eased;
+    this.set(x, y, next);
     this.version++;
   }
   /** Low-level: clear one tile. Prefer `removeAt`. */
@@ -507,15 +600,16 @@ export class TrackGraph {
     return !!p && !(p.unit && memberClear(p.kind, p.cls, p.rot, p.unit.member, p.form));
   }
   inBounds(x: number, y: number) {
-    return x >= 0 && y >= 0 && x < this.w && y < this.h;
+    const row = surfaceY(y);
+    return x >= 0 && row >= 0 && x < this.w && row < this.h;
   }
   /**
-   * Does the tube pass over another line on this tile? The two are on levels of their own: what
+   * Does one line pass over the other on this tile? The two are on levels of their own: what
    * runs on the one never meets what runs on the other.
    */
   overpass(x: number, y: number) {
     const p = this.get(x, y);
-    return p?.kind === 'crossing' && p.cls === 'hyperloop';
+    return p?.kind === 'crossing' && this.lifts(x, y);
   }
   /**
    * Place a piece with its anchor at (x,y). Multi-tile pieces write every member tile; the
@@ -547,6 +641,7 @@ export class TrackGraph {
           links.push([l.in, l.out]);
       const piece: TrackPiece = { kind, rot, cls, links, unit: { ax: x, ay: y, member: i }, wear };
       if (kind === 'switch' && form !== 'turn') piece.form = form;
+      if (levelOf(my) > 0) this.tiered = true;
       this.pieces.set(this.key(mx, my), piece);
       out.push({ x: mx, y: my });
     });
@@ -825,8 +920,7 @@ export class TrackGraph {
   /** Is the edge d of tile (x,y) connected to matching track of a compatible class on the neighbour? */
   connected(x: number, y: number, d: Dir): boolean {
     if (!this.opensTo(x, y, d)) return false;
-    const nx = x + DIR_DX[d];
-    const ny = y + DIR_DY[d];
+    const { x: nx, y: ny } = this.next(x, y, d);
     if (!this.opensTo(nx, ny, opposite(d))) return false;
     const p = this.get(x, y)!;
     const q = this.get(nx, ny)!;
@@ -860,7 +954,10 @@ export class TrackGraph {
       const y = Math.floor(k / this.w);
       const p = this.get(x, y);
       if (!p || !p.links.some(([a, b]) => a === d || b === d)) continue;
-      if (this.connected(x, y, d)) visit((y + DIR_DY[d]) * this.w + (x + DIR_DX[d]), opposite(d));
+      if (this.connected(x, y, d)) {
+        const n = this.next(x, y, d);
+        visit(this.key(n.x, n.y), opposite(d));
+      }
       for (const [a, b] of p.links) if (a === d || b === d) visit(k, a === d ? b : a);
     }
     return out;
@@ -1000,7 +1097,7 @@ export class TrackGraph {
   *tiles(): IterableIterator<{ x: number; y: number; piece: TrackPiece }> {
     for (const [k, piece] of this.pieces) yield { x: k % this.w, y: Math.floor(k / this.w), piece };
   }
-  /** Anchor tiles only: what a save stores. */
+  /** Anchor tiles only: every piece once, those of the stretches on every level included. */
   *anchors(): IterableIterator<{ x: number; y: number; piece: TrackPiece }> {
     for (const t of this.tiles()) if (!t.piece.unit || t.piece.unit.member === 0) yield t;
   }
@@ -1011,10 +1108,14 @@ export class TrackGraph {
   tuples(): TrackTuple[] {
     const out: TrackTuple[] = [];
     for (const { x, y, piece: p } of this.anchors()) {
+      // a stretch is saved whole (`Stretch`), not piece by piece
+      if (p.bore) continue;
       const health = Math.round(p.wear.health * 1e4) / 1e4;
       const near = p.kind === 'switch' && isNear(CLASS_N[p.cls], p.form) ? joinSpan(p.form) : null;
       const salvage = p.wear.salvage;
-      if (salvage !== undefined)
+      if (p.eased)
+        out.push([x, y, p.kind, p.rot, p.cls, p.cls2 ?? null, health, near, salvage ?? null, 1]);
+      else if (salvage !== undefined)
         out.push([x, y, p.kind, p.rot, p.cls, p.cls2 ?? null, health, near, salvage]);
       else if (near) out.push([x, y, p.kind, p.rot, p.cls, null, health, near]);
       else if (health < 1) out.push([x, y, p.kind, p.rot, p.cls, p.cls2 ?? null, health]);
@@ -1023,7 +1124,7 @@ export class TrackGraph {
     return out;
   }
   /** Place a stored piece with the health it was saved with. Returns the tiles written. */
-  placeTuple([x, y, kind, rot, cls, cls2, health, near, salvage]: TrackTuple): {
+  placeTuple([x, y, kind, rot, cls, cls2, health, near, salvage, eased]: TrackTuple): {
     x: number;
     y: number;
   }[] {
@@ -1041,6 +1142,52 @@ export class TrackGraph {
       this.get(tiles[0].x, tiles[0].y)!.wear.health = Math.min(1, Math.max(0, health));
     if (typeof salvage === 'number' && salvage >= 0 && salvage < 1 && tiles.length)
       this.get(tiles[0].x, tiles[0].y)!.wear.salvage = salvage;
+    if (eased && tiles.length) this.get(tiles[0].x, tiles[0].y)!.eased = true;
     return tiles;
+  }
+
+  // ------------------------------------------------------------------ stretches
+  /** Write a stretch's pieces, on the ground and off it, with its two mouths. No rule is asked. */
+  layBore(bore: Bore): { x: number; y: number }[] {
+    const { cls, path, way } = bore,
+      n = path.length,
+      ramp = rampOf(bore),
+      off = offsetOf(levelOfStretch(bore)),
+      out: { x: number; y: number }[] = [];
+    path.forEach(([x, y, rot, kind], i) => {
+      if (onRampOf(i, n, ramp)) {
+        const piece = makePiece('straight', rot, cls);
+        piece.bore = 'ramp';
+        this.set(x, y, piece);
+        out.push({ x, y });
+        return;
+      }
+      for (const t of this.place(x, y + off, kind, rot, cls)) {
+        this.get(t.x, t.y)!.bore = way;
+        out.push(t);
+      }
+    });
+    // each mouth is the edge of a ramp's inner tile that faces on along the ramp
+    for (const [from, to, at] of [
+      [0, 1, ramp - 1],
+      [n - 1, n - 2, n - ramp],
+    ]) {
+      const d = DIRS.find(
+        (d) =>
+          path[from][0] + DIR_DX[d] === path[to][0] && path[from][1] + DIR_DY[d] === path[to][1],
+      )!;
+      const foot = this.get(path[at][0], path[at][1])!;
+      foot.mouth = d;
+      foot.leads = off;
+    }
+    this.version++;
+    return out;
+  }
+  /** Take a stretch's pieces off. Returns the tiles cleared. */
+  liftBore(bore: Bore): { x: number; y: number }[] {
+    const n = bore.path.length,
+      ramp = rampOf(bore),
+      off = offsetOf(levelOfStretch(bore));
+    return bore.path.flatMap(([x, y], i) => this.removeAt(x, onRampOf(i, n, ramp) ? y : y + off));
   }
 }

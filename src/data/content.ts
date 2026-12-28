@@ -510,6 +510,8 @@ export interface EventEffect {
   days?: number;
   /** offerContract: the bonus offer's payout over the usual */
   payoutMul?: number;
+  /** trainSpeed: the weather's doing, so a train below the ground does not feel it */
+  surface?: boolean;
 }
 export interface EventChoiceDef {
   id: string;
@@ -594,6 +596,8 @@ export interface SituationEffect {
   /** setWeather: only rain and fog can be held, and its strength from 0 to 1 */
   weather?: 'rain' | 'fog';
   intensity?: number;
+  /** trainSpeed: the weather's doing, so a train below the ground does not feel it */
+  surface?: boolean;
 }
 export interface SituationChoiceDef {
   id: string;

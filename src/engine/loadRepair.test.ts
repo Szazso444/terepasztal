@@ -365,8 +365,9 @@ describe('the ground under everything else a load repairs', () => {
           expect(tiles.length, where).toBe(CLASS_N[cls] ** 2);
           const m = flat(Terrain.Water);
           const repairs = repaired(m, only({ track: [[3, 3, kind, rot, cls, cls]] }));
+          // the guideway stands in the water on piers, so the water stays under all of it
           expect(repairs.map((r) => `${r.x},${r.y}`).sort(), where).toEqual(
-            tiles.map((t) => `${t.x},${t.y}`).sort(),
+            cls === 'maglev' ? [] : tiles.map((t) => `${t.x},${t.y}`).sort(),
           );
           // and keeps rock and a mountain under all of it
           for (const t of STONE)
@@ -716,16 +717,29 @@ function sequential(m: GameMap, built: BuiltObjects, decide: Decisions) {
     m.terrain[i] = to;
     return to === t && STONE.includes(t);
   };
-  for (const [x, y, kind, rot, cls] of built.track)
+  // the water a straight or a crossing of the guideway and the tube stands in on piers
+  const stilts = new Set<number>();
+  const own = (c?: string | null) => c === 'maglev' || c === 'hyperloop';
+  for (const [x, y, kind, rot, cls, cls2] of built.track)
     for (const f of footprintOf(x, y, kind, rot, cls ?? 'branch')) {
       const i = f.y * m.w + f.x;
       const standing = kind === 'bridge' ? 'water' : platforms.has(i) ? 'platform' : 'rails';
+      const piers =
+        kind === 'crossing'
+          ? own(cls) && own(cls2 ?? cls)
+          : (cls === 'maglev' && kind !== 'bridge') || (cls === 'hyperloop' && kind === 'straight');
+      if (standing === 'rails' && piers && m.terrain[i] === Terrain.Water) {
+        rails.add(i);
+        stilts.add(i);
+        continue;
+      }
       if (standing === 'rails' && inBounds(m, f.x, f.y)) rails.add(i);
       fix(f.x, f.y, standing);
     }
   for (const s of built.stations)
     for (const f of stationFootprint(s.defId, s.x, s.y, s.rot ?? 0)) fix(f.x, f.y, 'land');
   for (const [x, y, id] of built.decor ?? []) {
+    if (railDecor(id) && stilts.has(y * m.w + x)) continue;
     const onRails =
       decide.signalOnRails && railDecor(id) && inBounds(m, x, y) && rails.has(y * m.w + x);
     if (fix(x, y, onRails ? 'rails' : 'land') && onRails) stats.signalKeptOnStone++;

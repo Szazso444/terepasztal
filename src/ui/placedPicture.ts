@@ -1,3 +1,4 @@
+import { crossLine } from './autoCrossing';
 import type { StationDef } from '../data/content';
 import { structureFrame } from '../art/frames';
 import { semaphoreFrame } from '../art/structures';
@@ -7,7 +8,7 @@ import { decorOffset } from '../sim/build';
 import { depotTrackTiles, stationSpan } from '../sim/stations';
 import type { SupplyKind } from '../sim/catenary';
 import type { Builder, LinePiece } from '../sim/build';
-import { bridgeSpan } from '../sim/bridges';
+import { bridgeSpan, onDeck } from '../sim/bridges';
 import { Terrain, terrainAt } from '../world/tiles';
 import { levelAt } from '../world/elevation';
 import { climbAxes } from '../world/railProfile';
@@ -217,6 +218,16 @@ export function bridgeLinePieces(
   line: readonly { x: number; y: number; rot: number }[],
   defId: string,
 ): LinePiece[] {
+  // over another network's line the rail goes in as the crossing piece, as a rail drag lays it
+  return crossLine(builder.track, bridgeRailPieces(builder, line, defId)).pieces;
+}
+
+/** A Bridge tool drag before its crossings are put in: a platform and a straight on each tile. */
+export function bridgeRailPieces(
+  builder: Builder,
+  line: readonly { x: number; y: number; rot: number }[],
+  defId: string,
+): LinePiece[] {
   const [a, b] = [line[0], line[line.length - 1]],
     step = line[0].rot === 1 ? { x: 1, y: 0 } : { x: 0, y: 1 },
     way = Math.sign(b.x - a.x + b.y - a.y),
@@ -241,7 +252,7 @@ export function bridgeGhostRails(
   laying: boolean,
 ): ({ cls: TrackClass; rot: number } | null)[] {
   if (!laying) return tiles.map(() => null);
-  return bridgeLinePieces(builder, tiles, defId)
+  return bridgeRailPieces(builder, tiles, defId)
     .filter((p): p is Extract<LinePiece, { kind: 'track' }> => p.kind === 'track')
     .map((p) => ({ cls: p.item.cls, rot: p.rot }));
 }
@@ -259,6 +270,12 @@ export function bridgeGhostTiles(
   laying: boolean,
 ): TexturedBridge[] {
   const rails = bridgeGhostRails(builder, tiles, defId, laying);
+  // where the drag crosses a line, the deck is told by the world as the release will leave it
+  const pieces = laying ? bridgeLinePieces(builder, tiles, defId) : [];
+  if (pieces.some((p) => p.kind === 'track' && p.over)) {
+    const after = builder.previewLine(pieces);
+    return tiles.map((l) => texturedBridge(after, after.buildingAt(l.x, l.y)!));
+  }
   return tiles.map((l, i) =>
     texturedBridge(
       builder,
@@ -283,7 +300,7 @@ export function texturedBridge(
   track?: { links: [number, number][]; cls: TrackClass },
 ): TexturedBridge {
   const s = bridgeSpan(builder, b as Building),
-    real = builder.track.get(b.x, b.y),
+    real = onDeck(builder, b.x, b.y),
     piece = real ?? track,
     water = terrainAt(builder.map, b.x, b.y) === Terrain.Water,
     raised = b.deck !== undefined && b.deck > levelAt(builder.map, b.x, b.y),

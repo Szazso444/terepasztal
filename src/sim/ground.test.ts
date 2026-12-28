@@ -172,6 +172,7 @@ function partsOf(world: SaveParts['world'], supply: SupplyMode = 'simple'): Save
     supply,
     mode: 'normal',
     people: { rng: 7 },
+    bores: [],
     roads: [],
     underground: { dug: [], cuts: [], portals: [] },
     groundLevel: [],
