@@ -73,32 +73,51 @@ const HEAP = 58,
 const spot = newSpot();
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
 
-/** Tiles from one low outcrop to the next, at the most one to a square of the land. */
-const OUTCROP = 9;
-/** The rocks of an outcrop: tiles from its middle, which, and how large. */
-const LEDGES: readonly (readonly [number, number, LaidId, number])[] = [
-  [0, 0, 'ledge_mound', 1.25],
-  [1, -1, 'slabs', 0.95],
-  [1, 0, 'rubble', 0.72],
-  [0, 1, 'rubble', 0.55],
-  [-1, 1, 'slabs', 0.7],
+/** Tiles from one group to the next, at the most one to a square of the land. */
+const OUTCROP = 7;
+/** Groups of the open sand: tiles from the middle, which, and how large. What grows stands in the lee, at the right. */
+const GROUPS: readonly (readonly (readonly [number, number, LaidId, number])[])[] = [
+  // a low outcrop and its debris
+  [
+    [0, 0, 'ledge_mound', 1.25],
+    [1, -1, 'desert_grass', 0.95],
+    [1, 0, 'rubble', 0.72],
+    [0, 1, 'dark_stones', 0.8],
+    [-1, 1, 'slabs', 0.7],
+  ],
+  // a dead trunk that has gathered thorn
+  [
+    [0, 0, 'branch', 1.15],
+    [1, 0, 'thornbush', 1],
+    [1, -1, 'desert_grass_small', 1.1],
+    [0, 1, 'dark_stones', 0.7],
+  ],
+  // slabs of a bed laid bare
+  [
+    [0, 0, 'slabs', 1.15],
+    [1, 0, 'slabs', 0.7],
+    [1, -1, 'carved_rock', 0.8],
+    [0, -1, 'desert_grass', 0.85],
+    [-1, 0, 'dark_stones', 0.7],
+  ],
 ];
-/** What of a low outcrop of the desert's rock lies on world tile (wx, wy): a ledge, and its debris to one side. */
+/** What of a group lies on world tile (wx, wy). */
 function outcropAt(wx: number, wy: number, seed: number) {
   const i = Math.floor(wx / OUTCROP),
     j = Math.floor(wy / OUTCROP),
-    roll = (n: number) => hash2(i * 3 + n, j * 3 - n * 5, seed + 4621);
-  if (roll(1) > 0.6) return null;
-  const dx = wx - i * OUTCROP - 2 - Math.floor(roll(2) * 5),
-    dy = wy - j * OUTCROP - 2 - Math.floor(roll(3) * 5),
-    n = LEDGES.findIndex((l) => l[0] === dx && l[1] === dy);
-  if (n < 0 || (n > 2 && roll(4 + n) < 0.4)) return null;
-  const [, , id, large] = LEDGES[n];
+    roll = (n: number) => hash2(i * 3 + n, j * 3 - n * 5, seed + 4640);
+  if (roll(1) > 0.72) return null;
+  const list = GROUPS[(((i + 2 * j) % 3) + 3) % 3],
+    dx = wx - i * OUTCROP - 1 - Math.floor(roll(2) * 5),
+    dy = wy - j * OUTCROP - 1 - Math.floor(roll(3) * 5),
+    n = list.findIndex((l) => l[0] === dx && l[1] === dy);
+  if (n < 0) return null;
+  const [, , id, large] = list[n];
   return {
     id,
     large: large * (0.9 + 0.2 * roll(10 + n)),
-    px: (roll(20 + n) - 0.5) * 0.3 - dx * 0.12,
-    py: (roll(30 + n) - 0.5) * 0.3 - dy * 0.12,
+    px: (roll(20 + n) - 0.5) * 0.24 - dx * 0.3,
+    py: (roll(30 + n) - 0.5) * 0.24 - dy * 0.3,
     mirror: roll(40 + n) < 0.5,
   };
 }
@@ -172,7 +191,7 @@ export function strewnOn(
     }
   };
   // a layered rock, blocks that have come down or half-buried slabs: singly, and seldom
-  const outcrop = d.dunes < 0.8 && d.pan < 0 ? outcropAt(wx, wy, map.seed) : null;
+  const outcrop = d.pan < 0 && !onSlipFace(wx, wy, way) ? outcropAt(wx, wy, map.seed) : null;
   if (outcrop && !edge) {
     const { id, large, px, py, mirror } = outcrop;
     out.push({

@@ -136,7 +136,17 @@ const bare = (s: Spot) =>
   unit(1.3 - (s.grass + s.wood + s.marsh + s.cold) * 2.2 - s.water * 2.4 - s.stone * 1.4);
 /** The same, and off the edge of a level: where there is room for the wide forms. */
 const open = (s: Spot) => bare(s) * unit(s.calm * 1.3 - 0.15);
-const at = (s: Spot) => desertAt(s.wx, s.wy, s.oasis, lies);
+let askedX = NaN,
+  askedY = NaN,
+  askedWay = NaN;
+/** How the desert lies at a spot: every layer asks it of the same one. */
+function at(s: Spot) {
+  if (s.wx === askedX && s.wy === askedY && s.oasis === askedWay) return lies;
+  askedX = s.wx;
+  askedY = s.wy;
+  askedWay = s.oasis;
+  return desertAt(s.wx, s.wy, s.oasis, lies);
+}
 
 /** Cracks: tiles across a plate of clay, across the small ones it breaks into, and how wide a gap is. */
 const PLATE = 0.4,
@@ -230,6 +240,28 @@ const DUNES = 0,
   LOWS = 10,
   TRAIL = 11,
   RILL = 12;
+
+/** Grains and pebbles on the sand at world point (wx, wy): each pebble lit from the left and with its shade at its right. */
+function grit(wx: number, wy: number, share: number, color: number[]) {
+  const n = (hash2(Math.floor(wx * 88), Math.floor(wy * 88), 4175) - 0.5) * 13 * share;
+  for (let c = 0; c < 3; c++) color[c] += n;
+  const x = wx * 11,
+    y = wy * 11,
+    i = Math.floor(x),
+    j = Math.floor(y);
+  if (hash2(i, j, 4177) > 0.16 * share) return;
+  const dx = x - i - 0.35 - 0.3 * hash2(i, j, 4179),
+    dy = y - j - 0.35 - 0.3 * hash2(i, j, 4181),
+    r = 0.13 + 0.16 * hash2(i, j, 4183) ** 2,
+    // across the picture, and down it
+    u = (dx - dy) / r / 1.3,
+    v = (dx + dy) / r / 1.3;
+  if (u * u + v * v < 1) {
+    const lit = 0.5 - 0.35 * u - 0.45 * v;
+    toward(color, lit > 0.5 ? LIP : CUT, 0.55);
+    for (let c = 0; c < 3; c++) color[c] *= 0.8 + 0.3 * lit;
+  } else if ((u - 0.8) ** 2 + (v - 0.5) ** 2 < 1) for (let c = 0; c < 3; c++) color[c] *= 0.84;
+}
 
 function forms(season: Season): Forms {
   const sand = sandOf(season);
@@ -337,7 +369,7 @@ function forms(season: Season): Forms {
           );
           toward(color, LIP, (0.2 + 0.1 * fray + 0.25 * far) * beds * swell);
           // the cut fades in and out with the way the bank looks and never starts at once
-          toward(color, sand.frost ? COLD_CUT : CUT, 0.75 * far * inside * beds);
+          toward(color, sand.frost ? COLD_CUT : CUT, 0.45 * far * inside * beds);
         }
       }
       // blown sand
@@ -376,9 +408,21 @@ function forms(season: Season): Forms {
       // ripples across the wind, under what slides down over them
       if (v[RIPPLES] > 0.02) {
         // all across one wind: they waver, and do not turn
-        const r = Math.sin((a + 0.1 * v[BEND] + v[SWAY] * 0.32) * 34),
-          k = v[RIPPLES] * (0.75 + fray);
-        toward(color, r > 0 ? sand.crest : sand.shade, k * (r > 0 ? 0.26 * r * r : 0.2 * r * r));
+        const p = (a + 0.1 * v[BEND] + v[SWAY] * 0.32) * 5.4,
+          t = p - Math.floor(p),
+          // a line of them is strong here and lost there
+          k =
+            v[RIPPLES] *
+            (0.75 + fray) *
+            (0.35 + 1.1 * surfaceNoise(wx * 1.3 + Math.floor(p) * 3.7, wy * 1.3, 4185));
+        // each climbs slowly into the light and falls off at once, with a thin shade behind it
+        if (t < 0.72) toward(color, sand.crest, 0.36 * k * (t / 0.72) ** 2);
+        else
+          toward(
+            color,
+            sand.shade,
+            0.34 * k * Math.min(1, (t - 0.72) / 0.06) * (1 - (t - 0.72) / 0.28),
+          );
       }
       // its steep side, on over the ground before it; it fades where the ridge runs out
       const high = lee ? great.height : great.above,
@@ -404,7 +448,7 @@ function forms(season: Season): Forms {
         behind = low.crest > 0 && low.crest < 9;
         if (low.crest <= 0) {
           toward(color, sand.lit, 0.4 * unit(low.light));
-          lightCrest(color, -low.crest, 0.6 * step(low.height * 2.5 - 0.3), soft, sand.frost);
+          lightCrest(color, -low.crest, 0.3 * step(low.height * 2.5 - 0.3), soft, sand.frost);
         }
         if (behind || low.foot < 0.4) {
           const f = face;
@@ -415,10 +459,15 @@ function forms(season: Season): Forms {
           f.tx = 1;
           f.ty = 0;
           f.away = 0.9;
-          f.share = 0.9 * step((tall - 0.06) / 0.4);
+          f.share = 0.38 * step((tall - 0.06) / 0.4);
           paintFace(color, f, soft, matterAt, sand.frost);
         }
       }
+      // grain and small stones, as sharp as what stands there, in places; between them the sand is calm
+      const rough = step(
+        (surfaceNoise(wx / 1.7 + 3.1, wy / 1.7 - 5.2, 4173) - 0.55 + fray * 0.12) / 0.12,
+      );
+      if (rough > 0.02 && !lee) grit(wx, wy, rough * (1 - 0.6 * v[RIPPLES]), color);
       // the prints of those who came this way, left and right by turns
       const aside = Math.abs(v[TRAIL]);
       if (aside < 0.12 && !lee && !behind) {

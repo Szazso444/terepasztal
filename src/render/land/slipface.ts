@@ -42,6 +42,8 @@ export interface Side {
   /** the level it leads up to, and how much of it is a wall of stone (sandWalls.ts) */
   level: number;
   stone: number;
+  /** how much of it is left so far from the step: it is gone where the tiles about no longer tell of it */
+  left: number;
   /** how near the middle of its tile the point is, 0 to 1: a crest that must pass there is no edge */
   held: number;
   /** of a mound: how much of its steep side there is (it runs out in horns), and how high its back is */
@@ -68,6 +70,7 @@ export const newSlip = (): Slip => ({
       ramp: 0,
       level: 0,
       stone: 0,
+      left: 1,
       held: 0,
       horn: 0,
       body: 0,
@@ -105,17 +108,16 @@ function swing(wx: number, wy: number) {
   return Math.max(-MOST, Math.min(MOST, bow - slump));
 }
 
-/** How far out over the lower ground the crest stands at world point (wx, wy) of a step, below 0 how far back. */
-export const crestOut = swing;
-
-/** How much of a step at world point (wx, wy) is a wall of the desert's own rock, 0 to 1: it lasts for some tiles. */
-export const stoneAt = (wx: number, wy: number) =>
-  unit(
-    (surfaceNoise(wx / 5.2 + 2.6, wy / 5.2 - 7.4, 5441) * 0.8 +
-      surfaceNoise(wx / 1.6, wy / 1.6, 5447) * 0.2 -
-      0.47) /
-      0.05,
-  );
+/** Tiles a face of stone is wide. */
+const STONE = 0.26;
+/** Where the desert's own rock is near: it lasts for some tiles. */
+const rockNear = (wx: number, wy: number) =>
+  surfaceNoise(wx / 5.2 + 2.6, wy / 5.2 - 7.4, 5441) * 0.8 +
+  surfaceNoise(wx / 1.6, wy / 1.6, 5447) * 0.2;
+/** One bed of the rock is harder than the next, so of two steps close by one is stone and one sand. */
+const firmAt = (near: number, level: number) => unit((near - (level & 1 ? 0.57 : 0.5)) / 0.06);
+/** How much of the step up to `level` at world point (wx, wy) is a wall of the desert's own rock, 0 to 1. */
+export const stoneAt = (wx: number, wy: number, level: number) => firmAt(rockNear(wx, wy), level);
 /** Points a tile at which how the crests swing and how wide the faces are is worked out; between them it runs on. */
 const FINE = 4,
   KEPT = 8192,
@@ -130,8 +132,8 @@ function knot(x: number, y: number) {
     keptX[k] = x;
     keptY[k] = y;
     kept[k * 4] = swing(wx, wy);
-    kept[k * 4 + 2] = unit((surfaceNoise(wx / 2.3 + 3.85, wy / 2.3 + 24.9, 5429) - 0.6) / 0.12);
-    kept[k * 4 + 3] = stoneAt(wx, wy);
+    kept[k * 4 + 2] = unit((surfaceNoise(wx / 2.3 + 3.85, wy / 2.3 + 24.9, 5429) - 0.52) / 0.14);
+    kept[k * 4 + 3] = rockNear(wx, wy);
     kept[k * 4 + 1] =
       NARROW +
       (BROAD - NARROW) * unit((surfaceNoise(wx * 0.6 + 9, wy * 0.6 - 4, 5427) - 0.3) / 0.4);
@@ -205,9 +207,9 @@ export function slipAt(
     dShared = r > 1e-6 ? (6 * q * (1 - q)) / (SHARED - OWN) / r : 0;
   courseAt(wx, wy);
   const stray = swung,
-    stone = firm,
-    ramp = slid * (1 - stone),
-    face = broad + (RAMP - broad) * ramp;
+    near = firm,
+    loose = broad,
+    given = slid;
   weights(u, across, dAcross);
   weights(v, along, dAlong);
 
@@ -255,6 +257,9 @@ export function slipAt(
       gy = (my * turn * gain + bent * gainY) * shared + off * dShared * dv,
       g = Math.hypot(gx, gy),
       // behind a hill, seen from the camera, it is long and round
+      stone = firmAt(near, l),
+      ramp = given * (1 - stone),
+      face = (loose + (RAMP - loose) * ramp) * (1 - stone) + STONE * stone,
       behind = (1 - stone) * unit(((gx + gy) / Math.max(1e-6, g) - 0.1) / 0.6),
       wide = face + (Math.max(face, REAR) - face) * behind,
       // it is as wide wherever the ground about lets it
@@ -265,16 +270,27 @@ export function slipAt(
         (mine - 0.5) * middle;
     // a face lies at one angle, and only at its foot a little less
     sum += t <= 0 ? 0 : t >= 1 ? 1 : t * (0.78 + 0.22 * t);
-    if (look && t > -1.6 && t < 3 && out.count < MANY) {
+    if (look && t > -4 && t < 3 && out.count < MANY) {
       const s = out.sides[out.count++];
-      s.t = t;
-      s.wide = wide;
+      // what holds the tile's own level bends the slope alone: what has slid runs straight on over it
+      const plain = Math.hypot(mx, my),
+        down = 1 - unit(t),
+        px = plain > 1e-6 ? mx / plain : 0,
+        py = plain > 1e-6 ? my / plain : 0,
+        back = (1 - stone) * unit((px + py - 0.1) / 0.6),
+        own = face + (Math.max(face, REAR) - face) * back,
+        far = bent / (Math.max(0.6, Math.min(1.5, plain * turn)) * own) + 0.5;
+      s.wide = wide + (own - wide) * down;
+      s.t = t + (Math.min(far, 1) - t) * down;
       s.nx = g > 1e-6 ? gx / g : 0;
       s.ny = g > 1e-6 ? gy / g : 0;
+      s.nx += (px - s.nx) * down;
+      s.ny += (py - s.ny) * down;
       s.mound = false;
       s.ramp = ramp;
       s.level = l;
       s.stone = stone;
+      s.left = unit((Math.min(mask, 1 - mask) - 0.03) / 0.2);
       s.held = middle;
       s.horn = s.body = 0;
     }
@@ -378,6 +394,7 @@ function onCrescent(c: Crescent, du: number, dv: number, out: Slip | null) {
     const s = out.sides[out.count++];
     s.mound = true;
     s.ramp = s.held = s.stone = 0;
+    s.left = 1;
     s.t = 1 - down / c.lee;
     s.wide = c.lee;
     // it runs out into its horns
@@ -581,19 +598,32 @@ function lightSide(
           (WARM.fan[c] + (COLD.fan[c] - WARM.fan[c]) * cold + 6 - color[c]) * s.body * 0.42 * share;
     if (s.horn <= 0) return;
   }
-  if (over < -2.2 * wide) return;
+  share *= s.left;
+  if (share <= 0) return;
   const crest = Math.min(0, over),
     f = face;
   f.down = -over;
-  f.wide = wide;
   f.cx = wx - nx * crest;
   f.cy = wy - ny * crest;
+  // no two stretches of a crest have a face of one length or one depth of shade
+  const long = s.mound ? 0.7 : surfaceNoise(f.cx / 1.9 - 4, f.cy / 1.9 + 9, 5451),
+    deep = s.mound
+      ? 0.72
+      : 0.6 + 0.55 * unit((surfaceNoise(f.cx / 2.7 + 5, f.cy / 2.7, 5453) - 0.3) / 0.4);
+  // (the slope itself is short, as every tile's middle lies level; the sand that has slid runs on)
+  f.wide = s.mound ? wide * 1.6 : wide * 0.7 + 0.3 + 0.6 * long;
   f.tx = -ny;
   f.ty = nx;
   f.away = s.mound ? 1 : 0.3 + 0.7 * unit(0.5 - toSun * 0.62);
   // of a face behind a hill only the ground beyond it is seen, in a little shade
   const behind = unit((nx + ny - 0.35) / 0.5);
-  f.share = share * (s.mound ? s.horn : 1) * (1 - behind) * (1 - 0.42 * s.ramp);
+  f.share =
+    share *
+    (s.mound ? s.horn : 1) *
+    (1 - behind) *
+    (1 - 0.42 * s.ramp) *
+    deep *
+    (1 - 0.45 * s.stone);
   paintFace(color, f, soft, matter, cold);
   if (behind > 0 && over < 0 && t > -0.4) {
     // the rear of a hill has no edge: it goes over into a soft shade and out of it again

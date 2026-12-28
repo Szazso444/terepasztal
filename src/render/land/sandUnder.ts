@@ -133,13 +133,12 @@ export function sandUnder(
   // on stony ground the sand it gathers is that ground's, and under a tree there often is none
   const stony = Math.max(0, Math.min(1, desertAt(x + map.originX, y + map.originY, 9, spot).stony)),
     out: UnderPiece[] = [];
-  if (!/acacia/.test(key) || roll(6) > 0.3 + 0.4 * stony)
-    out.push({
-      ...{ key: 'land_desert/heap', dx: width * 0.02, dy: heap[2] },
-      laid: (['heap_0', 'heap_1', 'heap_2'] as const)[Math.floor(roll(2) * 3)],
-      ...{ sx: roll(8) < 0.5 ? -k : k, sy: k * (0.7 + 0.3 * roll(9)), alpha: 1, flat: true },
-      tint: stony > 0.4 ? STONY[season] : TINT[season],
-    });
+  out.push({
+    ...{ key: 'land_desert/heap', dx: width * 0.02, dy: heap[2] },
+    laid: (['heap_0', 'heap_1', 'heap_2'] as const)[Math.floor(roll(2) * 3)],
+    ...{ sx: roll(8) < 0.5 ? -k : k, sy: k * (0.7 + 0.3 * roll(9)), alpha: 1, flat: true },
+    tint: stony > 0.4 ? STONY[season] : TINT[season],
+  });
   // it is seldom alone: a middling one beside it and a few small ones, to its lee
   const group = GROUPS.find((g) => g[0].test(key));
   if (group && roll(7) < 0.55)

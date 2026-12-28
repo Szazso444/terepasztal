@@ -17,7 +17,6 @@ import type { IslePiece } from '../isle';
 import { surfaceNoise } from '../terrainMaterials';
 import { DEFAULT_RELIEF } from '../terrainRelief';
 import type { BankContext } from '../riverBank';
-import { crestOut, stoneAt } from './slipface';
 import { neighbour, stepsOf, type Step, type StepAt } from './contour';
 
 /** The width of each as painted, world px. */
@@ -33,14 +32,12 @@ const WIDE: Readonly<Record<string, number>> = {
   crag_boulders: 50,
 };
 /** What can be the heart of a group; two groups side by side begin at different ones. */
-const HEARTS = ['crag_right', 'crag_cleft', 'crag_left', 'crag_pine', 'crag_table'],
-  /** the same of sandstone, in the sand desert (assets/source/land-desert) */
-  SAND_HEARTS = ['crag_left', 'crag_cleft', 'crag_leaning'];
+const HEARTS = ['crag_right', 'crag_cleft', 'crag_left', 'crag_pine', 'crag_table'];
 
 /** Tiles between the hearts of two groups: among mountains, on low stony ground, on green hills. */
-const APART = { mountain: 2, stony: 4, green: 8, sand: 3 };
+const APART = { mountain: 2, stony: 4, green: 8 };
 /** Rock gathers in stretches some tiles wide: where this noise is lower the banks are open turf. */
-const GATHER = { mountain: 0.34, stony: 0.4, green: 0.4, sand: 0.36 };
+const GATHER = { mountain: 0.34, stony: 0.4, green: 0.4 };
 /** How far from its heart a piece of a group may stand, tiles. */
 export const CRAG_REACH = 5;
 /** How far from what is built a crag may have to give way, tiles. */
@@ -69,14 +66,9 @@ function stepAtOf(map: GameMap) {
   return at;
 }
 
-const arid = (map: GameMap, i: number) =>
-  climateAtIndex(map, i) === Biome.Desert &&
-  (map.terrain[i] === Terrain.Sand || DRY.has(map.terrain[i]));
-/** Whether a crag may stand on the step: dry ground on both sides, no red country, and sand only in the desert. */
+/** Whether a crag may stand on the step: dry ground on both sides, and no red country and no sand. */
 function holds(map: GameMap, s: Step) {
-  const both = [s.y * map.w + s.x, (s.y + s.axis) * map.w + s.x + 1 - s.axis];
-  if (both.every((i) => arid(map, i))) return true;
-  for (const i of both) {
+  for (const i of [s.y * map.w + s.x, (s.y + s.axis) * map.w + s.x + 1 - s.axis]) {
     const climate = climateAtIndex(map, i);
     if (!DRY.has(map.terrain[i]) || climate === Biome.Mesa || climate === Biome.Desert)
       return false;
@@ -95,9 +87,8 @@ const backed = (map: GameMap, x: number, y: number) => {
 };
 type Land = keyof typeof APART;
 function landOf(map: GameMap, s: Step): Land {
-  const i = s.y * map.w + s.x;
-  if (climateAtIndex(map, i) === Biome.Desert) return 'sand';
-  const stony =
+  const i = s.y * map.w + s.x,
+    stony =
       map.terrain[i] === Terrain.Mountain ||
       map.terrain[i] === Terrain.Rock ||
       map.biome[i] === Biome.Mountain,
@@ -112,34 +103,13 @@ function heartOf(map: GameMap, x: number, y: number): Step | null {
       .map((axis) => at(x, y, axis))
       .filter((s): s is Step => !!s && holds(map, s))
       .sort((p, q) => q.hi - q.lo - (p.hi - p.lo));
-  // a step of the sand that runs through stone has its rock painted into it (sandWalls.ts)
-  const s = list[0];
-  if (s && landOf(map, s) === 'sand' && stoneAt(s.x + map.originX, s.y + map.originY) > 0)
-    return null;
-  return s ?? null;
+  return list[0] ?? null;
 }
 
 /** Whether rock breaks out in the stretch round the step. */
 const gathers = (map: GameMap, s: Step) =>
   surfaceNoise((s.x + map.originX) / 5.5, (s.y + map.originY) / 5.5, map.seed + 5417) >
-    GATHER[landOf(map, s)] &&
-  // in the sand it comes out where the crest stands forward: the face lies about it
-  (landOf(map, s) !== 'sand' ||
-    crestOut(s.x + map.originX + (s.axis ? 0 : 0.5), s.y + map.originY + (s.axis ? 0.5 : 0)) >
-      -0.12);
-
-/** Whether a step of the sand runs dead straight for some tiles to both sides: rock has to break it there. */
-function ruled(map: GameMap, s: Step) {
-  if (landOf(map, s) !== 'sand') return false;
-  const at = stepAtOf(map);
-  for (const k of [-3, -2, -1, 1, 2, 3]) {
-    const x = s.x + (s.axis ? k : 0),
-      y = s.y + (s.axis ? 0 : k),
-      q = inside(map, x, y) ? at(x, y, s.axis) : null;
-    if (!q || q.hi !== s.hi || q.lo !== s.lo) return false;
-  }
-  return true;
-}
+  GATHER[landOf(map, s)];
 
 const ranks = new WeakMap<Uint8Array, Float32Array>();
 /** The rank of tile (x, y) among those that could be the heart of a group; below 0 it cannot. */
@@ -148,13 +118,11 @@ function rankOf(map: GameMap, x: number, y: number) {
   if (!list) ranks.set(map.terrain, (list = new Float32Array(map.w * map.h).fill(NaN)));
   const i = y * map.w + x;
   if (Number.isNaN(list[i])) {
-    const s = heartOf(map, x, y),
-      long = s && ruled(map, s);
+    const s = heartOf(map, x, y);
     list[i] =
-      !s || !(long || gathers(map, s))
+      !s || !gathers(map, s)
         ? -1
-        : (long ? 1 : 0) +
-          hash2(x + map.originX, y + map.originY, map.seed + 5411) +
+        : hash2(x + map.originX, y + map.originY, map.seed + 5411) +
           // the tall steps come first
           0.25 * Math.min(3, s.hi - s.lo);
   }
@@ -194,11 +162,11 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     out: IslePiece[] = [],
     used = new Set<string>(),
     rise = heart.hi - heart.lo,
-    sand = land === 'sand',
-    from = sand ? SAND_HEARTS : HEARTS,
-    size = (sand ? 0.9 : 1) * (rise > 2 ? 1.12 : rise > 1 ? 1.02 : 0.82) * (0.94 + 0.14 * roll(2)),
+    size = (rise > 2 ? 1.12 : rise > 1 ? 1.02 : 0.82) * (0.94 + 0.14 * roll(2)),
     first = Math.floor(wx / apart) + 2 * Math.floor(wy / apart) + Math.floor(roll(3) * 2),
-    hearts = from.map((_, k) => from[(((first + k) % from.length) + from.length) % from.length]),
+    hearts = HEARTS.map(
+      (_, k) => HEARTS[(((first + k) % HEARTS.length) + HEARTS.length) % HEARTS.length],
+    ),
     /** the next picture for a rock at the path's place `t`, at the left (-1) or right end or within */
     choose = (t: number, end: number) => {
       const p = path(t);
@@ -219,13 +187,11 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
         tx = Math.round(px),
         ty = Math.round(py);
       // its foot is on the ground below the step
-      if (!inside(map, tx, ty)) return false;
-      const foot = ty * map.w + tx;
-      if (sand ? !arid(map, foot) : !DRY.has(map.terrain[foot])) return false;
+      if (!inside(map, tx, ty) || !DRY.has(map.terrain[ty * map.w + tx])) return false;
       if (levelAt(map, tx, ty) > p.step.lo + (p.nx === 0.5 ? 2 : 0)) return false;
       if (id.startsWith('crag_') && !/boulders/.test(id) && !backed(map, tx, ty)) return false;
       out.push({
-        id: id.includes('/') ? id : `land_${sand ? 'desert' : 'stone'}/${id}`,
+        id: id.includes('/') ? id : `land_stone/${id}`,
         x: px,
         y: py,
         foam: false,
@@ -239,39 +205,6 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
         : land === 'stony'
           ? 1 + Math.floor(2.6 * roll(4))
           : 1 + Math.floor(2.3 * roll(4));
-  if (sand) {
-    // broken layers of the desert's own rock come out of the face, as high as the step or a little more,
-    // seldom with a taller block behind them; what has broken off lies at the foot, larger ones first
-    const many = 2 + Math.floor(2 * roll(4)),
-      way = roll(5) < 0.5 ? -1 : 1;
-    if (roll(6) < 0.5) stand(choose(0, 0), 0.1 * way, 0.1, size * 0.78);
-    let far = 0;
-    for (let k = 0; k < many; k++) {
-      const scale =
-          (rise > 1 ? 1.2 : 1) * (k ? 0.95 - 0.1 * k : 1.15) * (0.9 + 0.25 * roll(10 + k)),
-        side = k % 2 ? way : -way,
-        t = k ? side * (0.62 + 0.24 * roll(20 + k) + (k > 2 ? 0.55 : 0)) : 0;
-      if (stand('ledge_mound', t, 0.06 + (k ? 0.3 : 0.12) * roll(30 + k), scale))
-        far = Math.max(far, Math.abs(t));
-    }
-    if (!out.length) return null;
-    for (let k = 0; k < 2; k++)
-      stand(
-        k ? 'dark_boulders' : 'rubble',
-        (k ? -way : way) * (0.15 + 0.5 * roll(61 + k)),
-        0.62 + 0.14 * roll(69 + k),
-        k ? 0.45 + 0.2 * roll(73) : 0.72 + 0.2 * roll(74),
-      );
-    for (let k = 0; k < 2; k++)
-      if (roll(80 + k) < 0.7)
-        stand(
-          GREEN_SAND.low[Math.floor(roll(100 + k) * GREEN_SAND.low.length)],
-          (k ? 1 : -1) * (far + 0.5),
-          0.5,
-          0.75 + 0.35 * roll(120 + k),
-        );
-    return out;
-  }
   // the heart, then the others to its sides by turns, each lower than the one before it
   const first0 = choose(0, 0);
   used.add(first0);
@@ -310,7 +243,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
     span = reach[1] + reach[-1];
   for (let k = 0; k < fallen; k++)
     stand(
-      (sand ? SAND_FALLEN : FALLEN)[Math.floor(4 * roll(61 + k))],
+      ['stones', 'blocks', 'scree', 'mossy'][Math.floor(4 * roll(61 + k))],
       -reach[-1] + span * (0.15 + 0.7 * roll(65 + k)),
       0.62 + 0.24 * roll(69 + k),
       0.42 + 0.2 * roll(73 + k),
@@ -318,8 +251,8 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   // and what grows among them: bushes in the gaps and at the ends, a tree behind a shoulder
   const climate = climateAtIndex(map, y * map.w + x),
     high = heart.hi >= HIGH + 1,
-    bare = !sand && heart.hi >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 0.5,
-    green = sand ? GREEN_SAND : high ? GREEN_HIGH : (GREEN[climate] ?? GREEN_PLAIN);
+    bare = heart.hi >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 0.5,
+    green = high ? GREEN_HIGH : (GREEN[climate] ?? GREEN_PLAIN);
   if (bare) {
     // old snow lies in the lee of them
     for (let k = 0; k < 2; k++)
@@ -345,7 +278,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       0.75 + 0.35 * roll(120 + k),
     );
   }
-  if (roll(130) < (sand ? 0.3 : 0.75)) {
+  if (roll(130) < 0.75) {
     const way = roll(131) < 0.5 ? -1 : 1;
     stand(
       green.tall[Math.floor(roll(132) * green.tall.length)],
@@ -357,9 +290,6 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   return out;
 }
 
-const FALLEN = ['stones', 'blocks', 'scree', 'mossy'],
-  SAND_FALLEN = ['dark_stones', 'dark_boulders', 'dark_stones', 'carved_rock'];
-
 interface Greens {
   low: readonly string[];
   tall: readonly string[];
@@ -370,11 +300,6 @@ const GREEN_HIGH: Greens = {
     low: ['land_stone/dwarf_pine', 'land_stone/alpine_rose', 'land_stone/pale_grass', 'banks/fern'],
     tall: ['land_stone/stone_pine', 'land_stone/stone_pine', 'land_stone/dead_pine'],
     size: 1.1,
-  },
-  GREEN_SAND: Greens = {
-    low: ['land_desert/thornbush', 'land_desert/desert_grass', 'land_desert/desert_grass_small'],
-    tall: ['land_desert/acacia'],
-    size: 0.75,
   },
   GREEN_PLAIN: Greens = {
     low: [
@@ -517,7 +442,7 @@ function onTile(map: GameMap, x: number, y: number): readonly IslePiece[] {
     take = (list: readonly IslePiece[] | null) => {
       for (const p of list ?? NONE) if (Math.round(p.x) === x && Math.round(p.y) === y) out.push(p);
     };
-  if (DEFAULT_RELIEF.crags && (DRY.has(map.terrain[i]) || arid(map, i)))
+  if (DEFAULT_RELIEF.crags && DRY.has(map.terrain[i]))
     for (let dy = -CRAG_REACH; dy <= CRAG_REACH; dy++)
       for (let dx = -CRAG_REACH; dx <= CRAG_REACH; dx++) {
         if (!inside(map, x + dx, y + dy)) continue;
