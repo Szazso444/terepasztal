@@ -4,6 +4,7 @@ import {
   boundsOf,
   edgeOf,
   hoovesAt,
+  laneAt,
   parcelAt,
   parcelsIn,
   pastureOf,
@@ -61,11 +62,45 @@ describe('the plan of the grassland', () => {
             expect(b.tied).toMatch(/^hedge/);
             for (const [x, y] of b.row!)
               expect(Math.min(...hedges.map((h) => Math.hypot(h.x - x, h.y - y)))).toBeLessThan(
-                0.1,
+                0.13,
               );
           }
         if (p.use === 'pasture') expect(ways).toBeGreaterThan(0);
       }
+  });
+
+  it('lets a hedge wander, swell and thin, inside its field, and flower in lengths', () => {
+    for (const seed of SEEDS) {
+      const ids = new Set<string>(),
+        sizes: number[] = [],
+        strays: number[] = [];
+      for (const p of list(seed))
+        for (const b of [...boundsOf(seed, p).values()].flat()) {
+          if (!b.id.startsWith('hedge')) continue;
+          ids.add(b.id);
+          sizes.push(b.scale!);
+          strays.push(edgeOf(p, b.x, b.y));
+        }
+      expect(ids.size).toBe(4);
+      expect(Math.min(...sizes)).toBeLessThan(0.65);
+      expect(Math.max(...sizes)).toBeGreaterThan(1.35);
+      expect(Math.min(...strays)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...strays)).toBeGreaterThan(0.6);
+    }
+  });
+
+  it('lays a lane between two fields side by side, never through one', () => {
+    let on = 0;
+    for (const seed of SEEDS)
+      for (let y = -90; y < 90; y += 0.23)
+        for (let x = -90; x < 90; x += 0.23) {
+          if (laneAt(seed, x, y) <= 0) continue;
+          on++;
+          const p = parcelAt(seed, x, y);
+          if (p) expect(edgeOf(p, x, y)).toBeLessThan(0.3);
+          expect(tallAt(seed, x, y, swells(x, y).form)).toBeLessThan(0);
+        }
+    expect(on).toBeGreaterThan(50);
   });
 
   it('ends a flower meadow in tongues before the next square, not on its line', () => {

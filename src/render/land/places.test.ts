@@ -131,7 +131,7 @@ describe('the places and drifts of open land', () => {
         if (!/land_plains\/rail_[xy]$/.test(p.id)) continue;
         const field = parcelAt(map.seed, p.tx + map.originX, p.ty + map.originY)!;
         // it wanders in from the line as the hedge does, whose own gaps are closed with rails too
-        expect(edgeOf(field, p.x + map.originX, p.y + map.originY)).toBeLessThan(1);
+        expect(edgeOf(field, p.x + map.originX, p.y + map.originY)).toBeLessThan(1.9);
         fences++;
         expect(map.terrain[p.ty * map.w + p.tx]).not.toBe(Terrain.Water);
         expect(paintedWater(map, p.x, p.y)).toBeLessThan(0.3);

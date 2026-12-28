@@ -607,7 +607,7 @@ function stepsOf(seed: number, p: Parcel, n: number) {
       ways && kept
         ? clear(way + (ways >> 1))
         : ways
-          ? ways === 1 && way > 1 && way < count - 1 && mine(way)
+          ? ways === 1 && way >= least && way <= most
             ? way
             : -1
           : has
@@ -916,7 +916,10 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
       // the hedge comes right up to the posts
       if (Math.abs(k - gate) === 1 && gate > 0) {
         const [gx, gy] = at(gate);
-        put({ id: hedge, x: x + (gx - x) * 0.1, y: y + (gy - y) * 0.1, row, scale: 1.02 });
+        const px = x + (gx - x) * 0.1,
+          py = y + (gy - y) * 0.1,
+          fits = kept || pathAt(seed, px, py) > 0.45;
+        put({ id: hedge, x: fits ? px : x, y: fits ? py : y, row, scale: 1.02 });
         continue;
       }
       if (free && r < 0.075) {

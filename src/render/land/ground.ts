@@ -297,9 +297,8 @@ export class LandPainter {
   private lead = 1;
   /** the strokes: colour times cover, and cover, four numbers a pixel; and how high up a blade it is */
   private paint = new Float32Array(0);
-  /** numbers in a row of it, and in all of the picture */
-  private row = 0;
-  private all = 0;
+  /** texels in a row of it: the picture's, and one more on each side, as a texel looks at those beside it */
+  private wide = 2;
   private up = new Float32Array(0);
   /** where the pixel being painted lies on the lattice */
   private k = 0;
@@ -725,9 +724,11 @@ export class LandPainter {
    * close copies are shown larger than they are painted, and there grass and flowers keep their edges.
    */
   strokes(p: number, color: number[], share: number, crisp = 0) {
-    const { paint, row } = this,
-      o = p * 4;
-    if (crisp > 0 && o >= row && o + row < this.all && o % row && (o + 4) % row) {
+    const { paint, wide } = this,
+      q = p + wide + 1 + 2 * Math.floor(p / (wide - 2)),
+      o = q * 4,
+      row = wide * 4;
+    if (crisp > 0) {
       const sharp = (k: number) =>
           paint[k] +
           crisp *
@@ -736,12 +737,12 @@ export class LandPainter {
       if (own <= 0) return 0;
       for (let c = 0; c < 3; c++)
         color[c] = color[c] * (1 - own) + Math.max(0, Math.min(255 * own, sharp(o + c) * share));
-      return this.up[p] * share;
+      return this.up[q] * share;
     }
-    const a = this.paint[p * 4 + 3] * share;
+    const a = paint[o + 3] * share;
     if (a <= 0) return 0;
-    for (let c = 0; c < 3; c++) color[c] = color[c] * (1 - a) + this.paint[p * 4 + c] * share;
-    return this.up[p] * share;
+    for (let c = 0; c < 3; c++) color[c] = color[c] * (1 - a) + paint[o + c] * share;
+    return this.up[q] * share;
   }
 
   /**
@@ -758,7 +759,7 @@ export class LandPainter {
           const x = px + i * wide,
             y = py + j * wide;
           if (x < 0 || y < 0 || x >= width || y >= height) continue;
-          const k = (y * width + x) * 4;
+          const k = ((y + 1) * (width + 2) + x + 1) * 4;
           all++;
           cover += this.paint[k + 3];
           for (let c = 0; c < 3; c++) out[c] += this.paint[k + c];
@@ -833,9 +834,8 @@ export class LandPainter {
     const { left, top, width, height, scale } = picture,
       { originX: ox, originY: oy } = this.map;
     // the buffers stay as large as the largest picture so far: sharp and plain chunks take turns
-    const size = width * height;
-    this.row = width * 4;
-    this.all = size * 4;
+    const size = (width + 2) * (height + 2);
+    this.wide = width + 2;
     if (this.up.length < size) {
       this.paint = new Float32Array(size * 4);
       this.up = new Float32Array(size);
@@ -909,12 +909,12 @@ export class LandPainter {
         stamp = stampsOf(use.shape, size, scale)[Math.floor(hash2(i, j, seed + 7) * VARIANTS)];
       this.lay(
         stamp,
-        Math.round((s.X - shiftX - left) * scale),
-        Math.round((s.Y - shiftY - s.z - top) * scale),
+        Math.round((s.X - shiftX - left) * scale) + 1,
+        Math.round((s.Y - shiftY - s.z - top) * scale) + 1,
         use,
         0.93 + 0.14 * hash2(i, j, seed + 8),
-        width,
-        height,
+        width + 2,
+        height + 2,
       );
     }
   }
