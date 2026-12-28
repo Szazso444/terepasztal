@@ -85,6 +85,8 @@ interface Load {
   make: MakePicture;
   /** by the place of their file; null until it is applied */
   pages: (Page | null)[];
+  /** what was read of each file, kept so that a sheet made again is not read again */
+  pictures: (AtlasImage | undefined)[];
   /** the places of the files not taken up, in their order */
   todo: number[];
   done: (result: PageSource[] | string) => void;
@@ -276,7 +278,8 @@ export class VehicleTextures implements PagePager {
   ): Promise<PageSource[] | string> {
     return new Promise((done) => {
       const pages = files.map(() => null);
-      this.loads.add({ stem, files, read, make, pages, todo: [...files.keys()], done });
+      const todo = [...files.keys()];
+      this.loads.add({ stem, files, read, make, pages, pictures: [], todo, done });
     });
   }
 
@@ -562,7 +565,9 @@ export class VehicleTextures implements PagePager {
 
   private async fetch(item: Item) {
     const { job } = item;
-    if (job.load) item.picture = await job.load.read(job.load.files[job.index]);
+    if (job.load)
+      item.picture =
+        job.load.pictures[job.index] ?? (await job.load.read(job.load.files[job.index]));
     const picture = job.page ? job.page.picture : item.picture;
     if (!this.bitmaps || item.rushed || typeof picture !== 'object') return;
     // a file that will not decode this way is left to its element
@@ -628,6 +633,7 @@ export class VehicleTextures implements PagePager {
   private add(load: Load, index: number, picture: AtlasImage | string, upload?: SheetUpload) {
     if (typeof picture === 'string') return this.fail(load, picture);
     const file = load.files[index];
+    load.pictures[index] = picture;
     const make = (from?: TextureSource) => load.make(picture, file, from);
     const source = this.whole(picture, make, upload);
     source.autoGarbageCollect = false;

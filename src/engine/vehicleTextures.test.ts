@@ -460,6 +460,36 @@ describe('a load that a turn overtakes', () => {
   });
 });
 
+describe('a sheet of a load made again for a turn', () => {
+  it('is made from what was read, with nothing asked of the network', async () => {
+    const { textures, frame } = setup();
+    const asked: string[] = [];
+    let online = true,
+      release = () => {};
+    const read = (file: string) =>
+      new Promise<AtlasImage | string>((done) => {
+        asked.push(file);
+        const picture = { image: {}, frames: {} } as unknown as AtlasImage;
+        if (file === 'b-2') release = () => done(picture);
+        else done(online ? picture : 'offline');
+      });
+    const make = () => ({ style: {}, pixelWidth: 4096, pixelHeight: 4096, destroy() {} }) as never;
+    const result = textures.load('b', ['b-1', 'b-2'], read, make);
+    for (let i = 0; i < 4; i++) await frame({ b: 0 });
+    const source = [
+      ...(textures as unknown as { loads: Set<{ pages: { source: never }[] }> }).loads,
+    ]
+      .flatMap((l) => l.pages)
+      .find(Boolean)!.source;
+    online = false;
+    textures.defer(source, () => source, false);
+    release();
+    for (let i = 0; i < 8; i++) await frame({ b: 0 });
+    expect(await result).toHaveLength(2);
+    expect(asked).toEqual(['b-1', 'b-2']);
+  });
+});
+
 describe('what stands decoded', () => {
   it('is within 512 MiB, behind the loading screen too', () => {
     expect(DECODED_BYTES_IN_VIEW).toBeLessThanOrEqual(512 << 20);

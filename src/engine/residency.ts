@@ -1,4 +1,5 @@
 import { TUBE_FLOOR_PX } from '../art/tubeArt';
+import { MAX_RISE } from '../world/clearance';
 import { MAX_LEVEL } from '../world/elevation';
 import { ELEV_PX } from './iso';
 
@@ -37,13 +38,17 @@ export function sheetBytes(width: number, height: number, level: number): number
 }
 /** How far ahead of the camera's and a train's movement detail is asked for (seconds). */
 export const LOOKAHEAD_S = 0.75;
-/** World pixels a vehicle's picture reaches from the tile under its middle, at most. */
-const VEHICLE_REACH = 96;
 /**
- * World pixels round the view a train counts as in it: the rise of the highest ground, the height a
- * pod rides at in its tube, its own picture, and some to spare.
+ * World pixels a vehicle's picture, its pantograph with it, reaches from the rail under its middle,
+ * at most.
  */
-export const VIEW_MARGIN = MAX_LEVEL * ELEV_PX + TUBE_FLOOR_PX + VEHICLE_REACH + 32;
+export const VEHICLE_REACH = 96;
+/**
+ * World pixels round the view a train counts as in it: the rise of the highest ground and of the
+ * highest line raised over it, the height a pod rides at in its tube, its own picture, and some to
+ * spare.
+ */
+export const VIEW_MARGIN = (MAX_LEVEL + MAX_RISE) * ELEV_PX + TUBE_FLOOR_PX + VEHICLE_REACH + 32;
 /** How much further out a train already drawn goes before it counts as out of view. */
 export const EDGE_HYSTERESIS = 96;
 /** World pixels a train covers on a tile, at most. */

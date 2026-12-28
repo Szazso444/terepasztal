@@ -5,6 +5,8 @@ import { ENGINE_NIGHT_SHARE, NIGHT_SHARE, CAB_LIGHT, TrainRenderer } from './tra
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
 import { HyperTubes } from './hyperTube';
+import { layerSpans, type SpanView } from './spanView';
+import { layerBores, type BoreView } from './boreView';
 import { TUBE_FLOOR_PX } from '../art/tubeArt';
 import { spriteFacing } from './spriteFacing';
 import { facingOf, residualRotation } from '../sim/body';
@@ -743,5 +745,100 @@ describe('TrainRenderer with a rendered model', () => {
       renderer.update([train], 1);
       expect(layer.children[0].visible).toBe(true);
     });
+  });
+});
+
+describe('where a train out of view stands among the trees', () => {
+  /** A layer with a bridge (levels 1 and up) and a bore (below the ground), as the views give them. */
+  function stretches() {
+    const layer = new Container();
+    const lift = (level: number) => ({ dz: -30 * level, sgx: 0, sgy: 0 });
+    let on = 0,
+      under = false;
+    layerSpans.set(layer, {
+      begin: () => {},
+      end: () => {},
+      enter: (_x: number, _y: number, level: number) => (on = Math.max(0, level)),
+      leave: () => (on = 0),
+      ground: () => (on ? lift(on) : null),
+      get riding() {
+        return on > 0;
+      },
+      ride: () => null,
+      under: () => true,
+    } as unknown as SpanView);
+    layerBores.set(layer, {
+      begin: () => {},
+      end: () => {},
+      enter: (_x: number, _y: number, level: number) => (under = level < 0),
+      leave: () => (under = false),
+      ground: () => (under ? lift(-1) : null),
+      get within() {
+        return under;
+      },
+      on: () => undefined,
+      dress: (s: Sprite) => {
+        if (under) s.visible = false;
+      },
+    } as unknown as BoreView);
+    return layer;
+  }
+
+  /** The same one-car train drawn, then left out of view: what it yields either way. */
+  function both({ level = 0, pod = false, maglev = false, noGroundTrack = false }) {
+    const def = { ...DIESEL, ...(pod && { class: 'submarine' }) } as LocoDef;
+    const train = trainOf([def], 1, 0) as unknown as Train;
+    const seg = train.vehiclePoses[0].segments[0];
+    Object.assign(train, {
+      poses: [{ x: seg.x, y: seg.y, heading: 0 }],
+      levelAt: () => level,
+      locoDef: maglev ? { gauge: 'maglev' } : undefined,
+    });
+    const view = { inView: true };
+    const renderer: TrainRenderer = new TrainRenderer(
+      modelAtlas().atlas,
+      stretches(),
+      (_x, _y, axis) => ({ dz: renderer.onGuideway && axis ? -17 : -4, sgx: 0, sgy: 0 }),
+    );
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: () => view.inView,
+    } as unknown as VehicleTextures;
+    if (noGroundTrack) renderer.trackAt = () => false;
+    const stand = () => [...renderer.positions()].map(({ x, y }) => [x, y]);
+    renderer.update([train], 1);
+    const drawn = stand();
+    view.inView = false;
+    renderer.update([train], 1);
+    return { drawn, off: stand(), guideway: renderer.onGuideway, ground: seg };
+  }
+
+  it.each([
+    ['on the ground', {}, -4],
+    ['on a bridge', { level: 1 }, -30],
+    [
+      'on a bridge over a bridge, its column without ground track',
+      { level: 2, noGroundTrack: true },
+      -60,
+    ],
+    ['on a guideway', { maglev: true }, -17],
+    ['in a tube', { pod: true }, -4 - TUBE_FLOOR_PX],
+  ] as const)('is where it is drawn %s', (_, how, dz) => {
+    const { drawn, off, ground } = both(how);
+    expect(drawn).toHaveLength(1);
+    expect(off).toHaveLength(1);
+    expect(off[0][0]).toBeCloseTo(drawn[0][0], 6);
+    expect(off[0][1]).toBeCloseTo(drawn[0][1], 6);
+    expect(off[0][1]).toBeCloseTo(tileToWorld(ground.x, ground.y).y + dz, 0);
+  });
+
+  it.each([
+    ['in a bore', { level: -1 }],
+    ['off the track on the ground', { noGroundTrack: true }],
+  ] as const)('is nowhere %s, drawn or not', (_, how) => {
+    const { drawn, off } = both(how);
+    expect([drawn, off]).toEqual([[], []]);
   });
 });
