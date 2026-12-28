@@ -9,7 +9,7 @@ import { Biome, climateAtIndex, type GameMap } from '../world/tiles';
 import { fallDrop } from '../world/waterfalls';
 import { coursePoint } from './hillStream';
 import type { BankPiece } from './riverBank';
-import { channelsOf, isRiver, riverAt, type RiverPoint } from './waterPaint';
+import { channelsOf, iceAt, isRiver, riverAt, type RiverPoint } from './waterPaint';
 
 /** The hills' own rock, and the pale stone of dry country, with the size each is used at. */
 const GREY: readonly (readonly [string, number])[] = [
@@ -35,6 +35,41 @@ const GREY: readonly (readonly [string, number])[] = [
   ];
 
 const river: RiverPoint = { water: 0, still: 0, bank: 0 };
+/** The rubble along the ice of tile (x, y): the hills' rock, broken small, where it borders on land. */
+export function iceStones(map: GameMap, x: number, y: number): BankPiece[] {
+  const i = y * map.w + x,
+    channels = channelsOf(map, 1),
+    wx = x + map.originX,
+    wy = y + map.originY,
+    out: BankPiece[] = [];
+  for (let d = 0; d < 4; d++) {
+    const nx = x + dirX(d),
+      ny = y + dirY(d);
+    if (channels.legs[i] & (1 << d) || nx < 0 || ny < 0 || nx >= map.w || ny >= map.h) continue;
+    for (let n = 0; n < 4; n++) {
+      const roll = (k: number) => hash2(wx * 5 + d + k * 11, wy * 5 + n - k * 7, map.seed + 5563);
+      if (roll(0) < 0.36) continue;
+      const t = (n - 1.5) * 0.25 + 0.14 * (roll(1) - 0.5),
+        put = (o: number) =>
+          [x + dirX(d) * o - dirY(d) * t, y + dirY(d) * o + dirX(d) * t] as const;
+      // right against the ice, whose edge wanders
+      let o = 0.46;
+      while (o > 0.2 && iceAt(channels, map, i, ...put(o)) < 0.3) o -= 0.03;
+      const [px, py] = put(Math.min(0.47, o + 0.06)),
+        [id, size] = RIM[Math.floor(roll(2) * RIM.length)];
+      out.push({ id, x: px, y: py, foam: false, scale: size * (0.7 + 0.6 * roll(3)) });
+    }
+  }
+  return out;
+}
+const RIM: readonly (readonly [string, number])[] = [
+  ['land_stone/crag', 0.34],
+  ['land_stone/slab', 0.32],
+  ['land_stone/stones', 0.4],
+  ['land_stone/crag', 0.24],
+  ['land_stone/blocks', 0.36],
+];
+
 /** The stones on tile (x, y); null where no hill stream and no fall is on it. */
 export function streamStones(map: GameMap, x: number, y: number): BankPiece[] | null {
   const i = y * map.w + x;

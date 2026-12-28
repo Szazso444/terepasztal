@@ -443,8 +443,10 @@ function frostAt(
     side = q > 0 ? 7 : 2,
     // it grows out in tongues, and leaves the bank bare here and there
     grows = 0.6 * n2(run * 3.3, side) + 0.4 * n2(x * 9 + 3, y * 9 + side),
+    ragged = 0.03 * (n2(x * 19 + 2, y * 19 + 5) - 0.5),
+    // never to the middle, so no two shelves meet in a line there
     shelf =
-      (0.01 + 0.035 * grows + high * (0.2 * smooth((grows - 0.34) / 0.4))) *
+      (0.01 + 0.035 * grows + high * (0.1 * smooth((grows - 0.34) / 0.4) + ragged)) *
       smooth((grows - 0.27) / 0.1);
   let k = 1 - smooth((line - shelf) / 0.012),
     edge = smooth((line - shelf + 0.022) / 0.014);
