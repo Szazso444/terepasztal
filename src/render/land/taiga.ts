@@ -589,6 +589,8 @@ const ashore = (s: Spot) => inside(-pool(s, 0.35) * 2);
 /** Large mounds stand close in the heart of a mass that `grown` tells of, and none at its rim. */
 const heart = (most: number, grown: (s: Spot) => number) => (s: Spot) =>
   most * inside(grown(s) * 2 - 0.2) * (1 - 0.7 * s.slope);
+/** None of it beside a step: what is dark there is the step's own shade. */
+const level = (share: (s: Spot) => number) => (s: Spot) => share(s) * inside(s.calm * 1.6 - 0.4);
 /** The pads of it: everywhere in it, thinning out over its edge. */
 const edge = (most: number, grown: (s: Spot) => number) => (s: Spot) =>
   most * inside(grown(s) * 2 + 0.45);
@@ -642,14 +644,14 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       body: [
         verge,
         { shape: 'moss pad', share: edge(0.24, mossy), ramp: own, size: [0.6, 1.35] },
-        { shape: 'moss pad', share: edge(0.09, mossy), ramp: other, size: [0.7, 1.2] },
+        { shape: 'moss pad', share: level(edge(0.09, mossy)), ramp: other, size: [0.7, 1.2] },
         { shape: 'sprig', share: 0.03, ramp: TWIGS, size: [0.7, 1.15], gather: 2.8 },
         { shape: 'tuft', share: 0.02, ramp: sward, size: [0.5, 0.8], gather: 3.4 },
         { shape: 'cushion', share: 0.5, ramp: mat, size: [0.5, 1.4] },
       ],
       finds: [
         { shape: 'moss mound', share: heart(0.56, mossy), ramp: own, size: [0.4, 1.15] },
-        { shape: 'moss mound', share: heart(0.2, mossy), ramp: other, size: [0.4, 1] },
+        { shape: 'moss mound', share: level(heart(0.2, mossy)), ramp: other, size: [0.4, 1] },
         {
           shape: 'granite',
           front: 8,
@@ -678,7 +680,8 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       ...moss(autumn ? [68, 66, 50] : [54, 75, 68], DEEP, MOSS, MAT_DIM),
       rim: 0,
-      lies: (s) => -sunny(s) * 1.1 - 0.42,
+      // no dark ground of its own beside a step: it would be taken for the step's shade
+      lies: (s) => -sunny(s) * 1.1 - 0.42 - (1 - s.calm) * 1.3,
     },
     {
       // low heath where the moss has not closed: twigs, small leaves, lichen, and the soil between
