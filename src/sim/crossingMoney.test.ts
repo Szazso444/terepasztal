@@ -87,5 +87,6 @@ describe('the goods of a crossing', () => {
                 `${g}: ${first} first, ${way}, the ${goes} one goes`,
               ).toBeLessThanOrEqual(start[g]);
           }
+      expect(rounds).toBe(8);
     });
 });
