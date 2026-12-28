@@ -1,7 +1,11 @@
 import { NO_LEVEL } from '../world/elevation';
 import { Terrain, inBounds, type GameMap } from '../world/tiles';
+import { levelAt } from '../world/elevation';
+import { boreColumns } from '../world/track';
+import { STR } from '../strings';
 import { decorateProps } from '../world/mapgen';
 import { hash2 } from '../engine/rng';
+import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
 import { type LevelData, packBytes, saveLevel, EDITOR_DRAFT_KEY, newLevelId } from '../world/level';
 import type { Builder } from '../sim/build';
 import type { WorldRenderer } from '../render/worldRenderer';
@@ -15,6 +19,8 @@ import { buildingToLevel } from '../sim/buildings';
 export class Editor {
   brushSize = 1;
   dirty = false;
+  /** fired when the ground itself changed, which no undo takes back */
+  onTerrain: (() => void) | null = null;
   constructor(
     readonly map: GameMap,
     readonly builder: Builder,
@@ -47,10 +53,51 @@ export class Editor {
   }
 
   /**
+   * Why the brush may not paint `terrain` around (x, y), or null. A bridge or a tunnel is left as
+   * it was built: no tile of one changes, and none of its levels may move with the ground beside
+   * it, as Raise and Lower leave them.
+   */
+  paintRefusal(x: number, y: number, terrain: Terrain): string | null {
+    const under = this.builder.bores.flatMap((b) => boreColumns(b).flat());
+    if (!under.length) return null;
+    const { w } = this.map,
+      tiles = this.footprint(x, y),
+      brushed = new Set(tiles.map((t) => t.y * w + t.x)),
+      plane = this.map.groundLevel,
+      // a painted tile is as the terrain makes it, so both planes change
+      was = tiles.map((t) => {
+        const i = t.y * w + t.x;
+        return { i, terrain: this.map.terrain[i], level: plane?.[i] };
+      }),
+      changes = was.some((t) => t.terrain !== terrain || (plane && t.level !== NO_LEVEL));
+    if (!changes) return null;
+    if (under.some((t) => brushed.has(t.y * w + t.x))) return STR.editor.stretchHolds;
+    const before = under.map((t) => levelAt(this.map, t.x, t.y)),
+      // a ramp wants level ground beside it, as Raise and Lower leave it
+      beside = tiles.filter((t) =>
+        DIRS.some((d) => this.builder.track.get(t.x + DIR_DX[d], t.y + DIR_DY[d])?.bore === 'ramp'),
+      ),
+      stood = beside.map((t) => levelAt(this.map, t.x, t.y));
+    for (const t of was) {
+      this.map.terrain[t.i] = terrain;
+      if (plane) plane[t.i] = NO_LEVEL;
+    }
+    const moved =
+      under.some((t, n) => levelAt(this.map, t.x, t.y) !== before[n]) ||
+      beside.some((t, n) => levelAt(this.map, t.x, t.y) !== stood[n]);
+    for (const t of was) {
+      this.map.terrain[t.i] = t.terrain;
+      if (plane) plane[t.i] = t.level!;
+    }
+    return moved ? STR.editor.stretchHolds : null;
+  }
+
+  /**
    * Paint terrain under the brush; anything built on those tiles is removed first, and the stored
-   * level and the dug state go with them.
+   * level and the dug state go with them. Nothing is done where `paintRefusal` refuses.
    */
   paint(x: number, y: number, terrain: Terrain) {
+    if (this.paintRefusal(x, y, terrain)) return;
     const tiles = this.footprint(x, y);
     let changed = false;
     for (const t of tiles) {
@@ -85,6 +132,7 @@ export class Editor {
     for (let ty = rect.y0; ty <= rect.y1; ty++)
       for (let tx = rect.x0; tx <= rect.x1; tx++) this.world.retile(tx, ty);
     this.dirty = true;
+    this.onTerrain?.();
   }
 
   /** Fill the whole map with one terrain (clearing everything built). */
@@ -93,6 +141,8 @@ export class Editor {
     for (const d of [...this.builder.decor.values()]) this.builder.removeDecor(d.x, d.y);
     // a bridge platform stands only bare: its road and its track come off before it
     for (const r of this.builder.roads.list()) this.builder.removeRoad(r.x, r.y);
+    // a stretch comes down whole, before the track under and beside it
+    for (const b of [...this.builder.bores]) this.builder.removeBore(b.path[0][0], b.path[0][1]);
     for (const t of [...this.builder.track.tiles()]) this.builder.removeTrack(t.x, t.y);
     for (const b of [...this.builder.buildings.values()]) this.builder.removeBuilding(b.x, b.y);
     const { dug, cuts } = this.builder.underground.toJSON();
@@ -112,6 +162,7 @@ export class Editor {
         this.world.retile(x, y);
       }
     this.dirty = true;
+    this.onTerrain?.();
   }
 
   /** Snapshot the live world into the level record. */
@@ -124,14 +175,11 @@ export class Editor {
     l.variant = packBytes(this.map.variant);
     l.biome = packBytes(this.map.biome);
     l.trackFormat = 2;
-    l.track = [...this.builder.track.anchors()].map((t) => [
-      t.x,
-      t.y,
-      t.piece.kind,
-      t.piece.rot,
-      t.piece.cls,
-      t.piece.cls2,
-    ]);
+    // a stretch is saved whole, not piece by piece
+    l.track = [...this.builder.track.anchors()]
+      .filter((t) => !t.piece.bore)
+      .map((t) => [t.x, t.y, t.piece.kind, t.piece.rot, t.piece.cls, t.piece.cls2]);
+    l.bores = this.builder.boresToJSON();
     l.stations = this.builder.stations.map((s) => s.toLevel());
     l.decor = [...this.builder.decor.values()].map((d) => [d.x, d.y, d.id, d.rot]);
     l.buildings = [...this.builder.buildings.values()].map(buildingToLevel);

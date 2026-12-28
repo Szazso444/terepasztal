@@ -4593,8 +4593,12 @@ function copyBore({ cls, path, wet, way, rise, tier, ramp }: Bore): Bore {
 /** Is `v`, read from a file, a stretch in shape? Its pieces are judged by `boreProbe`. */
 function isBore(v: unknown): v is Bore {
   if (typeof v !== 'object' || v === null) return false;
-  const { cls, path, ramp } = v as Partial<Bore>;
+  const { cls, path, ramp, way, rise, tier } = v as Partial<Bore>;
   if (ramp !== undefined && !(Number.isInteger(ramp) && ramp > 0)) return false;
+  // one saved before there were bridges says no way
+  if (way !== undefined && way !== 'over' && way !== 'under') return false;
+  if (rise !== undefined && !(Number.isInteger(rise) && rise > 0 && rise <= MAX_RISE)) return false;
+  if (tier !== undefined && tier !== 1 && tier !== 2) return false;
   return (
     cls !== undefined &&
     cls in LINES &&

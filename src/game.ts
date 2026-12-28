@@ -856,6 +856,7 @@ export class Game implements UiHost {
     const works = buildings.map(buildingFromLevel).filter((b) => inBounds(this.map, b.x, b.y));
     for (const b of works) this.builder.buildings.set(b.y * this.map.w + b.x, b);
     for (const t of this.track.refreshSwitchForms()) this.onTrackChanged(t.x, t.y);
+    this.builder.loadBores(level.bores);
     resetStationIds(1);
     for (const sj of level.stations) {
       if (!inBounds(this.map, sj.x, sj.y)) continue;
@@ -1295,6 +1296,10 @@ export class Game implements UiHost {
     this.toolbar.refresh();
     this.placeLevelContent(level);
     const editor = new Editor(this.map, this.builder, this.world, level);
+    // building in the editor is undone as in play; painted ground is not, and ends the history
+    this.commands.history.clear();
+    this.commands.recordsFree = true;
+    editor.onTerrain = () => this.commands.history.clear();
     this.editor = editor;
     this.build.editor = editor;
     this.editorPanel = this.makeEditorPanel(editor);

@@ -2645,6 +2645,7 @@ export const HU: Strings = {
     clear: 'Törlés',
   },
   editor: {
+    stretchHolds: 'Híd vagy alagút áll itt: bontsd el, mielőtt a terep változik',
     terrainDesc: 'Ezt a terepet festi. A csempére épített minden eltűnik.',
     title: 'Pályaszerkesztő',
     name: 'Név',

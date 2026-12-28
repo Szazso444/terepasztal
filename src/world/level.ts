@@ -1,3 +1,4 @@
+import type { Bore } from './below';
 import type { GameMap } from './tiles';
 import { TRACK_ITEMS, nearForm, type TrackTuple } from './track';
 import { DEFAULT_SUPPLY, type SupplyMode } from '../sim/supply';
@@ -34,6 +35,8 @@ export interface LevelData {
   /** 2: wide curves and switches are 2×2 (missing: an older level with one-tile ones) */
   trackFormat?: 2;
   stations: LevelStation[];
+  /** the bridges and tunnels, whole, as a save holds them (`Builder.boresToJSON`) */
+  bores?: Bore[];
   decor: [number, number, string, number][];
   /** processing buildings */
   buildings?: LevelBuilding[];

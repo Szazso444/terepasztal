@@ -382,16 +382,16 @@ export class BuildController {
 
   /**
    * Does the tool in hand go three ways: a line's straight? Not with the Drill, which digs its own
-   * way, and not in the level editor, whose level file holds no stretch.
+   * way.
    */
   get offersWays() {
     const t = this.tool;
-    return !this.editor && !this.drilling && t.kind === 'track' && hasWays(t.item);
+    return !this.drilling && t.kind === 'track' && hasWays(t.item);
   }
 
   /** Can Demolish be told to take what runs below? */
   private get offersBelow() {
-    return !this.editor && this.tool.kind === 'remove';
+    return this.tool.kind === 'remove';
   }
 
   /** The way the line in hand is laid. */
@@ -3016,7 +3016,8 @@ export class BuildController {
       for (const g of this.lineGhosts) g.visible = false;
       return;
     }
-    const tiles = this.editor.footprint(t.x, t.y);
+    const tiles = this.editor.footprint(t.x, t.y),
+      held = this.editor.paintRefusal(t.x, t.y, tool.terrain);
     while (this.lineGhosts.length < tiles.length) {
       const g = this.world.makeOverlaySprite('terrain/ghost_ok');
       g.alpha = 0.8;
@@ -3029,10 +3030,10 @@ export class BuildController {
         continue;
       }
       this.world.setSpriteFrame(g, 'terrain/ghost_ok');
-      this.placeGhostAt(g, tiles[i].x, tiles[i].y, true);
-      g.tint = 0xffffff;
+      this.placeGhostAt(g, tiles[i].x, tiles[i].y, !held);
+      g.tint = held ? BAD_TINT : 0xffffff;
     }
-    this.status(STR.editor.brushHint);
+    this.status(held ?? STR.editor.brushHint);
     if (this.input.buttons.has(0)) {
       const key = `${t.x},${t.y},${tool.terrain},${this.editor.brushSize}`;
       if (key !== this.lastPaint) {
