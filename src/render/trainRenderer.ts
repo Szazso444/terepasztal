@@ -297,20 +297,43 @@ export class TrainRenderer {
     for (const [id, cars] of this.cars)
       if (!this.offView.has(id)) for (const c of cars) if (c.parts[0]?.visible) yield c.parts[0];
     // a train out of view still stands among its trees: they are as they should be when it is seen
-    const drawing = this.onGuideway;
-    for (const { train, tube, guideway } of this.offView.values()) {
-      // `rail` goes by the train it is asked about
-      this.onGuideway = guideway;
-      for (const { x, y } of train.poses) {
-        if (this.hideAt?.(Math.floor(x + 0.5), Math.floor(y + 0.5))) continue;
-        if (this.trackAt && !this.trackAt(Math.round(x), Math.round(y))) continue;
-        if (this.portals?.inside(x, y)) continue;
-        const at = tileToWorld(x, y);
-        // a pod out of view is as high in its tube as one that is drawn
-        yield { x: at.x, y: at.y + this.rail(x, y).dz - (tube ? TUBE_FLOOR_PX : 0) };
+    for (const { train, tube, guideway } of this.offView.values())
+      for (let i = 0; i < train.poses.length; i++) {
+        const at = this.standsAt(train, i, tube, guideway);
+        if (at) yield at;
       }
+  }
+
+  /**
+   * Where car `i` of a train that is not drawn stands in the layer, as it would be drawn: on the
+   * ground, a bridge, a guideway or in its tube; null where nothing of it would show (below the
+   * ground, in a shed or a mountain, off the track).
+   */
+  private standsAt(t: Train, i: number, tube: boolean, guideway: boolean) {
+    const { x, y, heading } = t.poses[i];
+    // `ground` goes by the train it is asked about, here as while it draws
+    const was = { tube: this.onTube, guideway: this.onGuideway, axis: this.axis };
+    this.onTube = tube;
+    this.onGuideway = guideway;
+    this.heads(heading);
+    this.enter(t, i);
+    let at: { x: number; y: number } | null = null;
+    const level = this.level;
+    if (
+      level >= 0 &&
+      !this.hideAt?.(Math.floor(x + 0.5), Math.floor(y + 0.5)) &&
+      // a stretch has its track there, over the ground
+      !(!level && this.trackAt && !this.trackAt(Math.round(x), Math.round(y))) &&
+      (this.spans?.riding || !this.portals?.inside(x, y))
+    ) {
+      const w = tileToWorld(x, y);
+      at = { x: snapTrainPixel(w.x), y: snapTrainPixel(w.y) + this.ground(x, y).dz };
     }
-    this.onGuideway = drawing;
+    this.leave();
+    this.onTube = was.tube;
+    this.onGuideway = was.guideway;
+    this.axis = was.axis;
+    return at;
   }
 
   /** Stop rendering a train that has left the view; it stays as it is until it is back. */
