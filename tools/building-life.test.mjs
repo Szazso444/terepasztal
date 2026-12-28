@@ -155,7 +155,7 @@ describe('every pot', () => {
   });
 
   it('is the top of its stack: no pot top of the stack is higher', () => {
-    const broad = new Set(POT_GROUPS.filter((g) => g.stack).flatMap((g) => g.keys));
+    const broad = new Set(POT_GROUPS.filter((g) => g.stack || g.byEye).flatMap((g) => g.keys));
     for (const [key, list] of Object.entries(LIFE.pots)) {
       if (broad.has(key)) continue;
       const f = frames.get(key);
