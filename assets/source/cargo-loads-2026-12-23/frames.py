@@ -11,7 +11,7 @@ out,rend,atlas=sys.argv[1:4]; shutil.rmtree(out,ignore_errors=True); os.makedirs
 done=set()
 for p in glob.glob(rend+'/load_*.png'):
     n=os.path.basename(p)[:-4]; im=Image.fromarray(crisp(np.asarray(Image.open(p).convert('RGBA')))); bb=im.getbbox(); c=im.crop(bb); c.save(f'{out}/{n}.png'); meta['frames']['rolling/'+n]={'ax':im.width/2-bb[0],'ay':im.height/2-bb[1]}; done.add(n)
-j=json.load(open(atlas+'.json')); sheet=Image.open(atlas+'.png').convert('RGBA')
+j=json.load(open(atlas+'.json')); sheet=Image.open(atlas+('.png' if os.path.exists(atlas+'.png') else '.webp')).convert('RGBA')
 for k,r in j['frames'].items():
     n=k.split('/')[1]
     if n in done: continue

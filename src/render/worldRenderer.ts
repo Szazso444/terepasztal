@@ -98,6 +98,7 @@ import {
   WATER_TILES,
   WATERLINE,
   type BridgeSurfaces,
+  BRIDGE_SURFACE_FILES,
 } from './bridgeMeshes';
 import {
   bridgeJoins,
@@ -190,6 +191,7 @@ import {
   type TubeSite,
 } from './hyperTube';
 import type { ShedRail } from './shedRails';
+import { pictureFile } from '../engine/pictureFile';
 
 /** The alpha of the veil over an uncharted chunk beside the land: the usual, and the see-through one. */
 const VEIL_DARK = 0.62;
@@ -2884,17 +2886,19 @@ export class WorldRenderer {
     return 'procedural';
   }
   private bridgeSurfaces: BridgeSurfaces | null = null;
-  /** Loads the kit's repeating surfaces (public/assets/bridge-surface-*.png). */
+  /** Loads the kit's repeating surfaces (public/assets/bridge-surface-*). */
   async loadBridgeSurfaces() {
     if (this.bridgeSurfaces) return true;
-    const base = `${import.meta.env.BASE_URL}assets/bridge-surface-`;
+    const base = `${import.meta.env.BASE_URL}assets/`;
     try {
-      const [stoneTop, stoneWall, woodTop, woodGrain, stoneTrim] = await Promise.all(
-        ['stone-top', 'stone-wall', 'wood-top', 'wood-grain', 'stone-trim'].map((n) =>
-          Assets.load<Texture>(`${base}${n}.png`),
+      const surfaces = Object.fromEntries(
+        await Promise.all(
+          Object.entries(BRIDGE_SURFACE_FILES).map(async ([key, n]) => [
+            key,
+            await Assets.load<Texture>(`${base}${pictureFile(`bridge-surface-${n}`)}`),
+          ]),
         ),
-      );
-      const surfaces = { stoneTop, stoneWall, woodTop, woodGrain, stoneTrim };
+      ) as unknown as BridgeSurfaces;
       for (const t of Object.values(surfaces)) prepareSurface(t.source);
       this.bridgeSurfaces = surfaces;
       return true;

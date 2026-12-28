@@ -33,6 +33,14 @@ export interface BridgeSurfaces {
   /** Dressed light stones in a row: voussoirs, the string course, copings and caps. */
   stoneTrim: Texture;
 }
+/** The file of each surface, `public/assets/bridge-surface-<name>` (tools/bridge-surfaces.mjs). */
+export const BRIDGE_SURFACE_FILES: Readonly<Record<keyof BridgeSurfaces, string>> = {
+  stoneTop: 'stone-top',
+  stoneWall: 'stone-wall',
+  woodTop: 'wood-top',
+  woodGrain: 'wood-grain',
+  stoneTrim: 'stone-trim',
+};
 export interface BridgeTile extends BridgeSite {
   water: boolean;
   /** World px up of the water's surface where it stands above level 0; else `WATERLINE`. */

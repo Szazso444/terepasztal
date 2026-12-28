@@ -24,6 +24,7 @@ import {
   sharpen,
   wholeIcon,
 } from './resource-icons.mjs';
+import { readSheet } from './sheet.mjs';
 
 /** A `w` x `h` image with every texel transparent. */
 function blank(w, h) {
@@ -54,7 +55,7 @@ const PAINTED = [...SHEET, ...FILES, ...AGE_FILES, ...NUCLEAR_FILES];
 
 describe('the shipped icons atlas', () => {
   const atlas = JSON.parse(readFileSync('public/assets/icons.json', 'utf8'));
-  const sheet = PNG.sync.read(readFileSync('public/assets/icons.png'));
+  const sheet = readSheet('public/assets/icons.png');
   const frame = (id) => atlas.frames[`icons/${id}`];
   const texels = (f, each) => {
     for (let y = 0; y < f.h; y++)

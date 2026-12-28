@@ -53,6 +53,7 @@ import { PNG } from 'pngjs';
 import { isMain } from './is-main.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { capFrame } from './atlas-cap.mjs';
+import { readSheet } from './sheet.mjs';
 
 /** Texels per world pixel: the props atlas's `resolution`. */
 export const DENSITY = 4;
@@ -568,12 +569,12 @@ export function run({
   grade = GRADE,
 } = {}) {
   const frames = finishAll({ dir, paintings, raise, grade });
-  const sheet = PNG.sync.read(readFileSync(join(assets, 'props.png')));
+  const sheet = readSheet(join(assets, 'props.png'));
   const json = JSON.parse(readFileSync(join(assets, 'props.json'), 'utf8'));
   const merged = mergeFrames(sheet, json, frames);
   const text = JSON.stringify(merged.json, null, 2) + '\n';
   if (check) {
-    const shippedSheet = PNG.sync.read(readFileSync(join(assets, 'props.png')));
+    const shippedSheet = readSheet(join(assets, 'props.png'));
     const same =
       readFileSync(join(assets, 'props.json'), 'utf8') === text &&
       shippedSheet.width === merged.sheet.width &&

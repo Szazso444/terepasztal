@@ -15,6 +15,7 @@ import {
   quantise,
   toRgb,
 } from './loading-pictures.mjs';
+import { readSheet, sheetFile, webpSize } from './sheet.mjs';
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 const SOURCE_DIR = here('../assets/source/loading-2026-10-11');
@@ -49,34 +50,37 @@ const chunkTypes = (buf) => {
 
 describe('loading pictures: what ships', () => {
   for (const { name } of PICTURES) {
-    const path = shippedPath(name);
+    const png = shippedPath(name);
+    const path = sheetFile(png);
 
-    it(`${name}.png is an indexed 1536x864 PNG of at most 1.5 MB, without alpha or text`, () => {
+    it(`${name} ships 1536x864, at most 1.5 MB, opaque and of at most 256 colours`, () => {
       expect(existsSync(path)).toBe(true);
       expect(statSync(path).size).toBeLessThanOrEqual(1.5 * 1024 * 1024);
       const buf = readFileSync(path);
-      expect(buf.subarray(1, 4).toString('latin1')).toBe('PNG');
-      expect(buf.readUInt32BE(16)).toBe(1536);
-      expect(buf.readUInt32BE(20)).toBe(CROP.height);
-      expect(buf[24]).toBe(8); // bit depth
-      expect(buf[25]).toBe(3); // colour type 3: indexed
-      const types = chunkTypes(buf);
-      expect(types).toContain('PLTE');
-      expect(types).not.toContain('tRNS');
-      expect(types.filter((t) => t === 'tEXt' || t === 'iTXt' || t === 'zTXt')).toEqual([]);
-      const png = PNG.sync.read(buf);
+      // as the tool writes it, an indexed PNG without alpha or text; or the WebP made of that
+      if (path.endsWith('.png')) {
+        expect(buf[24]).toBe(8); // bit depth
+        expect(buf[25]).toBe(3); // colour type 3: indexed
+        const types = chunkTypes(buf);
+        expect(types).toContain('PLTE');
+        expect(types).not.toContain('tRNS');
+        expect(types.filter((t) => t === 'tEXt' || t === 'iTXt' || t === 'zTXt')).toEqual([]);
+      } else expect(webpSize(buf)).toEqual({ width: 1536, height: CROP.height });
+      const shipped = readSheet(png);
+      expect([shipped.width, shipped.height]).toEqual([1536, CROP.height]);
       const colours = new Set();
       let translucent = 0;
-      for (let i = 0; i < png.data.length; i += 4) {
-        if (png.data[i + 3] !== 255) translucent++;
-        colours.add((png.data[i] << 16) | (png.data[i + 1] << 8) | png.data[i + 2]);
+      for (let i = 0; i < shipped.data.length; i += 4) {
+        const d = shipped.data;
+        if (d[i + 3] !== 255) translucent++;
+        colours.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
       }
       expect(translucent).toBe(0);
       expect(colours.size).toBeLessThanOrEqual(256);
     });
 
     it(`${name}.png keeps every pixel under the highlight cap and the amber cap`, () => {
-      const rgb = toRgb(PNG.sync.read(readFileSync(path)));
+      const rgb = toRgb(readSheet(png));
       let atOrAboveWhite = 0;
       let strongWarm = 0;
       for (let i = 0; i < rgb.length; i += 3) {
@@ -91,7 +95,7 @@ describe('loading pictures: what ships', () => {
     it(`${name}.png is what tools/loading-pictures.mjs builds from the sources`, () => {
       const picture = PICTURES.find((p) => p.name === name);
       const built = buildPicture(picture, SOURCE_DIR);
-      const shipped = PNG.sync.read(readFileSync(path));
+      const shipped = readSheet(png);
       expect(shipped.width).toBe(built.width);
       expect(shipped.height).toBe(built.height);
       expect(Buffer.compare(Buffer.from(toRgb(shipped)), Buffer.from(indexedToRgb(built)))).toBe(0);
@@ -113,7 +117,7 @@ describe('loading pictures: what ships', () => {
       const onDisk = image.file.startsWith('public/')
         ? here(`../${image.file}`)
         : `${SOURCE_DIR}/${image.file}`;
-      expect(existsSync(onDisk), image.file).toBe(true);
+      expect(existsSync(sheetFile(onDisk)), image.file).toBe(true);
     }
     for (const attempt of [COMPOSITE.above, COMPOSITE.below])
       expect(doc.images.some((i) => i.file === attempt)).toBe(true);

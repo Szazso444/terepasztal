@@ -7,7 +7,7 @@ try {
  for(const fallback of [false,true]){
   const context=await b.newContext({viewport:{width:1440,height:900}}),p=await context.newPage(),errors=[];
   p.on('pageerror',e=>errors.push(e.message));
-  if(fallback)await p.route('**/assets/terrain-surfaces.png',route=>route.abort());
+  if(fallback)await p.route('**/assets/terrain-surfaces.{png,webp}',route=>route.abort());
   await p.goto('http://127.0.0.1:5291/#seed=7412&new');
   await p.waitForFunction(f=>!!window.game?.world?.landscape&&(f?game.world.landscape.failed:game.world.landscape.ready&&game.world.landscape.active),fallback,{timeout:120000});
   const state=await p.evaluate(()=>({size:[game.map.w,game.map.h],active:game.world.landscape.active,failed:game.world.landscape.failed,nativeVisible:game.world.ground.visible,chunks:game.world.landscape.chunkCount}));

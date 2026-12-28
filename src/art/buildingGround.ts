@@ -30,7 +30,7 @@ export interface GroundDoor {
 }
 
 export interface FrameGround {
-  /** `generated` by src/art, or `illustrated` from public/assets/structures.png */
+  /** `generated` by src/art, or `illustrated` from public/assets/structures.webp */
   source: 'generated' | 'illustrated';
   /** the rotation the frame shows, 0 to 3 */
   rot: 0 | 1 | 2 | 3;

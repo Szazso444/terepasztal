@@ -33,6 +33,7 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { PNG } from 'pngjs';
 import { isMain } from './is-main.mjs';
+import { readSheet } from './sheet.mjs';
 
 export const SOURCE_DIR = 'assets/source/loading-2026-10-11';
 export const OUTPUT_DIR = 'public/assets';
@@ -493,7 +494,7 @@ function main(argv) {
         `${after.strongWarm}`,
     );
     if (check) {
-      const shipped = toRgb(readPng(file));
+      const shipped = toRgb(readSheet(file));
       const same = Buffer.compare(Buffer.from(shipped), Buffer.from(indexedToRgb(built))) === 0;
       if (!same) {
         console.error(`${file} differs from what ${SOURCE_DIR} builds`);
