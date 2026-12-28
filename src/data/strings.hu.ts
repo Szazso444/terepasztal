@@ -879,9 +879,9 @@ export const HU: Strings = {
       turn: 'R: forgatás',
       cancel: 'Jobb klikk: bontás vagy mégse',
     },
-    bridges: 'Hidak',
+    bridges: 'Vízi hidak',
     bridgeDesc: (capacity: number, carries: string, flavor: string) =>
-      `${capacity} t teherbírás. Elbírja: ${carries}. ${flavor}`,
+      `${capacity} t teherbírás. Elbírja: ${carries}. A sínje egy szintben fut a víz fölött. ${flavor}`,
     place: {
       track: '✓ fű · erdő · homok · domb\n✗ szikla\nvíz → híd',
       tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út, vezeték és cső fölött\n✗ szikla, épület\nB: Híd vagy Alagút, mindkét végén 6 sík, száraz csempe rámpával',
@@ -3600,7 +3600,7 @@ export const HU: Strings = {
       ground:
         'A terep szorozza a sín árát. Vízre híd kell. Sziklára és hegyre csak meglévő vonal folytatásaként kerülhet sín.',
       colGround: 'Terep',
-      bridgesHead: 'Hidak',
+      bridgesHead: 'Vízi hidak',
       bridges:
         'A hídpálya egyenes sínt visz át vízen vagy mélyedésen. A teherbírás {share}-a fölött a vonat a sebessége {speed}-ával megy át, a túl nehéz vonat pedig más útvonalat keres.',
       bridgesBraced:

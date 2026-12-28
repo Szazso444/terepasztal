@@ -9,7 +9,13 @@ import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
 import { STR } from '../strings';
 import type { BorePiece } from '../world/below';
 import { minRise, MAX_RISE, rampLength, STANDARD_RISE } from '../world/clearance';
-import { TrackGraph, type TrackClass, type TrackItem, type TrackKind } from '../world/track';
+import {
+  classesJoin,
+  TrackGraph,
+  type TrackClass,
+  type TrackItem,
+  type TrackKind,
+} from '../world/track';
 import { planLine } from '../world/trackPlanner';
 import type { Builder, LinePiece } from './build';
 
@@ -44,7 +50,7 @@ export interface GroundPlan {
 /** Is (x, y) the end of a standing line of `cls` that a line setting off towards `to` carries on? */
 export function lineEnd(builder: Builder, at: Tile, to: Tile, cls: TrackClass): boolean {
   const p = builder.track.get(at.x, at.y);
-  if (!p || (p.cls !== cls && p.cls2 !== cls)) return false;
+  if (!p || (!classesJoin(cls, p.cls) && !classesJoin(cls, p.cls2 ?? p.cls))) return false;
   const d = DIRS.find((d) => at.x + DIR_DX[d] === to.x && at.y + DIR_DY[d] === to.y);
   return d !== undefined && builder.track.opensTo(at.x, at.y, d) && p.mouth !== d;
 }
@@ -86,13 +92,15 @@ const add = (a: Cost, b: Cost): Cost => {
 
 /**
  * The line a drag along `trail` (tiles that touch by their sides) plans for `cls`, with a stretch
- * of `cross` wherever it has to pass another line.
+ * of `cross` wherever it has to pass another line. `platforms` names the bridge platform to lay
+ * under the ground track of a tile, by its key, where the drag's maker has one (a route over water).
  */
 export function planGround(
   builder: Builder,
   trail: readonly Tile[],
   cls: TrackClass,
   cross: 'over' | 'under' = 'over',
+  platforms?: ReadonlyMap<number, string>,
 ): GroundPlan {
   let crosses = false;
   const no = (reason: string, at?: Tile, missing?: number): GroundPlan => ({
@@ -212,7 +220,16 @@ export function planGround(
         if (((rot & 1) === (lies.rot & 1) ? lies.cls : lies.cls2) === cls) return [];
       const put = item(x, y, rot, kind);
       // the crossing goes over the straight that lies there, which is given back
-      return [{ kind: 'track', x, y, item: put, rot, over: put.kind === 'crossing' }];
+      const laid: LinePiece = {
+          kind: 'track',
+          x,
+          y,
+          item: put,
+          rot,
+          over: put.kind === 'crossing',
+        },
+        defId = platforms?.get(y * builder.map.w + x);
+      return defId ? [{ kind: 'platform', x, y, defId }, laid] : [laid];
     }),
     line = builder.checkLine(ground);
   if (ground.length && !line.ok && !line.missing) {

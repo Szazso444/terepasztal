@@ -431,7 +431,11 @@ export class BuildController {
    */
   private pressWays() {
     if (this.offersBelow) this.setWay(this.demolishBelow ? 'ground' : 'under');
-    else if (this.way === 'ground' && this.dragStart && this.groundAuto === 'over')
+    else if (
+      this.way === 'ground' &&
+      (this.dragStart || this.routeStart) &&
+      this.groundAuto === 'over'
+    )
       this.groundCross = 'under';
     else if (this.offersWays) this.setWay(WAYS[(WAYS.indexOf(this.way) + 1) % WAYS.length]);
   }
@@ -957,36 +961,26 @@ export class BuildController {
     this.showGhosts([...marks, ...bad], plan.ok, false);
   }
 
-  /** Laid as they are, do these pieces lift their line over everything they cross? */
-  private liftsOver(pieces: readonly LinePiece[]): boolean {
-    const { w } = this.builder.map,
-      raised = this.builder.previewLine(pieces).overpasses().raised;
-    return pieces.every(
-      (p) =>
-        p.kind !== 'track' ||
-        (p.item.kind !== 'crossing' && !this.builder.roads.has(p.x, p.y)) ||
-        raised.has(p.y * w + p.x),
-    );
-  }
-
   /**
-   * A ground drag that puts stretches in by itself (`planGround`), or has no room for them: ghosts,
-   * price and words, and on release the whole drag built as one step, or nothing.
+   * A ground drag that puts stretches in by itself (`planGround`), or has no room for them: shown
+   * while dragged, and on release the whole drag built as one step, or nothing.
    */
   private updateAutoStretch(plan: GroundPlan, trail: readonly Tile[], released: boolean) {
+    if (!released) return this.showAuto(plan, trail, STR.build.lineEscape);
+    this.endLineDrag();
+    if (plan.ok) {
+      this.act(() => layGround(this.builder, plan));
+      this.status('');
+    } else {
+      this.status(plan.reason ?? '');
+      if (plan.reason) this.onTip?.(plan.reason);
+    }
+  }
+
+  /** The ghosts, price and words of such a drag, or of a route that lays the same. */
+  private showAuto(plan: GroundPlan, trail: readonly Tile[], escape: string) {
     const cls = plan.cls,
       cross = this.groundCross;
-    if (released) {
-      this.endLineDrag();
-      if (plan.ok) {
-        this.act(() => layGround(this.builder, plan));
-        this.status('');
-      } else {
-        this.status(plan.reason ?? '');
-        if (plan.reason) this.onTip?.(plan.reason);
-      }
-      return;
-    }
     if (this.ghost) this.ghost.visible = false;
     this.groundAuto = plan.stretches.length ? cross : null;
     const n = plan.stretches.length,
@@ -994,7 +988,8 @@ export class BuildController {
     if (!n) {
       const bad = plan.at ? [{ ...plan.at, frame: 'terrain/ghost_bad' }] : [];
       this.showGhosts([...this.trailGhosts(trail, cls), ...bad], false, false);
-      this.status([plan.reason, STR.build.lineEscape].join('   '));
+      const why = plan.at ? STR.build.atTile(plan.reason ?? '', plan.at.x, plan.at.y) : plan.reason;
+      this.status([why, escape].join('   '));
       this.note(plan.reason, true);
       return;
     }
@@ -1025,7 +1020,7 @@ export class BuildController {
         cross === 'over' ? STR.build.autoBridges(n) : STR.build.autoTunnels(n),
         cross === 'over' ? STR.build.tunnelInstead : STR.build.bridgeWhole,
         plan.ok ? '' : plan.reason,
-        STR.build.lineEscape,
+        escape,
       ]
         .filter(Boolean)
         .join('   '),
@@ -1311,6 +1306,15 @@ export class BuildController {
         lies = this.builder.track.get(x, y);
       // a rail of another line keeps the way it runs; one of the same line turns to the tool's
       const rot = lies && lies.kind === 'straight' && lies.cls !== item.cls ? lies.rot : this.rot;
+      // a guideway lies on no road: one piece has no room for a bridge's ramps
+      const alone =
+        this.offersWays && this.builder.roads.has(x, y)
+          ? planGround(this.builder, [trail[0]], item.cls)
+          : null;
+      if (alone?.crosses) {
+        this.status(alone.reason ?? '');
+        return true;
+      }
       const check = this.builder.checkTrack(x, y, item, rot);
       if (check.ok) this.act(() => this.builder.placeTrack(x, y, item, rot));
       else this.status(placementReason(check) ?? '');
@@ -1382,11 +1386,11 @@ export class BuildController {
       : this.drilling
         ? this.builder.checkDrillLine(pieces, this.drillFloor)
         : (crossed?.check ?? this.builder.checkLine(pieces));
-    // where the line may not cross another on the level, the game puts a stretch in; where it
-    // cannot, a line that the pieces themselves lift over is laid as it always was
+    // where the line may not cross another on the level, the game puts a stretch in, or says why
+    // it cannot
     if (this.offersWays && trail.length > 1) {
       const auto = planGround(this.builder, trail, item.cls, this.groundCross);
-      if (auto.crosses && (auto.stretches.length || !(check?.ok && this.liftsOver(pieces)))) {
+      if (auto.crosses) {
         this.updateAutoStretch(auto, trail, released);
         return true;
       }
@@ -1496,6 +1500,8 @@ export class BuildController {
     this.routeStart = null;
     this.routeSeen = null;
     this.drillSeen = null;
+    this.groundCross = 'over';
+    this.groundAuto = null;
     for (const g of this.lineGhosts) g.destroy();
     this.lineGhosts = [];
   }
@@ -1569,21 +1575,46 @@ export class BuildController {
   private routeTo(t: Tile, item: TrackItem): RoutePlan | null {
     const a = this.routeStart!,
       cls = a.cls ?? item.cls;
-    const key = `${a.x},${a.y}|${t.x},${t.y}|${cls}|${this.rot}`;
+    const key = `${a.x},${a.y}|${t.x},${t.y}|${cls}|${this.rot}|${this.groundCross}`;
     if (this.routeSeen?.key !== key) this.routeSeen = { key, plan: this.planBetween(a, t, cls) };
     return this.routeSeen.plan;
   }
 
   /**
-   * The route between two clicks. In one row or column with another network's line between them it
-   * crosses that line (`crossingRoute`); where it may not, a way round is taken if there is one,
-   * and else the straight one stays to say why.
+   * The route between two clicks. In one row or column with another line between them it crosses
+   * that line (`crossingRoute`); where it may not, or has no room for a bridge's ramps there, a way
+   * round is taken if there is one, and else the straight one stays to say why.
    */
   private planBetween(a: Tile, b: Tile, cls: TrackClass): RoutePlan | null {
-    const across = crossingRoute(this.builder, a, b, cls);
-    if (across?.check.ok) return across;
-    const around = planRoute(this.builder, a, b, cls, this.rot);
-    return around?.check.ok ? around : (across ?? around);
+    const across = crossingRoute(this.builder, a, b, cls),
+      passed = across && this.viaPlanner(across, cls);
+    if (passed?.check.ok) return passed;
+    const around = planRoute(this.builder, a, b, cls, this.rot),
+      other = around && this.viaPlanner(around, cls);
+    return other?.check.ok ? other : (passed ?? other);
+  }
+
+  /**
+   * A route that meets a line it may not cross on the level is laid as a drag along the same path
+   * lays it (`planGround`), its platforms under the track that stays on the ground.
+   */
+  private viaPlanner(route: RoutePlan, cls: TrackClass): RoutePlan {
+    if (!this.offersWays) return route;
+    const { w } = this.builder.map,
+      platforms = new Map(
+        route.pieces.flatMap((p) =>
+          p.kind === 'platform' ? [[p.y * w + p.x, p.defId] as const] : [],
+        ),
+      ),
+      auto = planGround(this.builder, route.path, cls, this.groundCross, platforms);
+    if (!auto.crosses) return route;
+    // the Drill's digs are not the planner's to lay
+    const ok = auto.ok && !route.tunnels.length;
+    return {
+      ...route,
+      auto,
+      check: { ok, cost: auto.cost, reason: ok ? undefined : auto.reason, steps: [] },
+    };
   }
 
   /**
@@ -1607,6 +1638,10 @@ export class BuildController {
       );
       this.status([STR.build.routeNone, STR.build.routeEscape].join('   '));
       this.note(STR.build.routeNone, true);
+      return;
+    }
+    if (route.auto) {
+      this.showAuto(route.auto, route.path, STR.build.routeEscape);
       return;
     }
     const { pieces, check } = route;

@@ -1137,10 +1137,10 @@ const EN = {
       turn: 'R: turn',
       cancel: 'Right-click: remove or cancel',
     },
-    bridges: 'Bridges',
+    bridges: 'Bridges over water',
     /** `carries` is `bridgeCarried` (src/ui/ruleText.ts) */
     bridgeDesc: (capacity: number, carries: string, flavor: string) =>
-      `${capacity} t capacity. Carries ${carries}. ${flavor}`,
+      `${capacity} t capacity. Carries ${carries}. Its track lies on the level over the water. ${flavor}`,
     place: {
       track: '✓ grass · forest · sand · hill\n✗ rock\nwater → bridge',
       tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads, wires and tubes\n✗ rock, buildings\nB: Bridge or Tunnel, with 6 flat dry tiles of ramp at each end',
@@ -4097,7 +4097,7 @@ const EN = {
       ground:
         'The ground multiplies what track costs. Water needs a bridge. Rock and mountain take track only where it continues a line already there.',
       colGround: 'Ground',
-      bridgesHead: 'Bridges',
+      bridgesHead: 'Bridges over water',
       bridges:
         'Bridge platforms carry straight rails over water or a dip. Above {share} of its capacity a train crosses at {speed} of its speed, and a train too heavy finds another route.',
       bridgesBraced:
