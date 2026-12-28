@@ -183,7 +183,19 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
   if (terrain === Terrain.Ice || map.biome[i] === Biome.Ocean) return [];
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
   // a stream on a hill and every fall has stones of its own
-  const falling = streamStones(map, x, y);
+  const falling = streamStones(map, x, y)?.filter((p) =>
+    // clear of a bridge, a line or a building beside it
+    [-0.24, 0.24].every((d) =>
+      [
+        [d, 0],
+        [0, d],
+      ].every(([a, b]) => {
+        const tx = Math.round(p.x + a),
+          ty = Math.round(p.y + b);
+        return !ctx.deck(tx, ty) && !ctx.occupied(tx, ty);
+      }),
+    ),
+  );
   if (falling || onWall(map, x, y)) return falling ?? [];
   if (map.props.get(i)?.some((p) => p.kind === 'wheat' || p.kind === 'coal' || p.kind === 'oil'))
     return [];
