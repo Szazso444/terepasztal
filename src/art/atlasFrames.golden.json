@@ -4178,6 +4178,8 @@
     "track/crossing_branch_trunk_1",
     "track/crossing_hyperloop_branch_0",
     "track/crossing_hyperloop_branch_1",
+    "track/crossing_hyperloop_hyperloop_0",
+    "track/crossing_hyperloop_hyperloop_1",
     "track/crossing_hyperloop_maglev_0",
     "track/crossing_hyperloop_maglev_1",
     "track/crossing_hyperloop_main_0",
@@ -5058,6 +5060,8 @@
     "track/switch_trunk_7p_m9",
     "track/under_crossing_hyperloop_branch_0",
     "track/under_crossing_hyperloop_branch_1",
+    "track/under_crossing_hyperloop_hyperloop_0",
+    "track/under_crossing_hyperloop_hyperloop_1",
     "track/under_crossing_hyperloop_maglev_0",
     "track/under_crossing_hyperloop_maglev_1",
     "track/under_crossing_hyperloop_main_0",
@@ -5067,7 +5071,9 @@
     "track/under_crossing_hyperloop_trunk_0",
     "track/under_crossing_hyperloop_trunk_1",
     "track/under_straight_hyperloop_0",
-    "track/under_straight_hyperloop_1"
+    "track/under_straight_hyperloop_1",
+    "track/unheld_straight_hyperloop_0",
+    "track/unheld_straight_hyperloop_1"
   ],
   "tunnel": [
     "tunnel/brick_0",

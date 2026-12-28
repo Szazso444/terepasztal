@@ -13,6 +13,7 @@ import type { GameMode } from './gameMode';
 import type { SignalLevel } from './signals';
 import type { PeopleJSON } from './people';
 import type { RoadJSON } from './roads';
+import type { Bore } from '../world/below';
 import type { GroundLevelJSON, GroundTerrainJSON, UndergroundJSON } from './underground';
 import type { StoreJSON } from './stores';
 import type { WearJSON } from './wear';
@@ -45,7 +46,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 38;
+export const SAVE_VERSION = 39;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -189,6 +190,11 @@ export interface SaveParts {
    * finished. The step from v37 leaves it out: the first cards are dealt at the load.
    */
   research: ResearchJSON;
+  /**
+   * v39: the stretches below, whole (`Builder.boresToJSON`); `track` holds none of their pieces.
+   * The step from v38 leaves it empty.
+   */
+  bores: Bore[];
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =
@@ -925,6 +931,12 @@ export const MIGRATIONS: Migration[] = [
     note: 'research arrived: build a Laboratory beside a station and pick what it works on',
     run: (j) => (j.research = j.research ?? { fields: {}, done: [], passed: {} }),
   },
+  {
+    from: 38,
+    note: 'lines can run below the ground: an older save has none',
+    quiet: true,
+    run: (j) => (j.bores = j.bores ?? []),
+  },
 ];
 /**
  * The oldest format that loads without a word: only quiet steps (`Migration.quiet`) stand between
@@ -972,6 +984,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   situations: true,
   council: true,
   research: true,
+  bores: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
 type DeclaredKey<T> = keyof {

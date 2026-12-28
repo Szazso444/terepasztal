@@ -407,8 +407,9 @@ describe('the crossing a dragged line lays (`checkCrossed`)', () => {
       const { g, stock, lines, cls } = crossed(seed);
       const before = tracks(g.track),
         wood = RES.map((k) => stock.amounts.get(k));
-      const own = lines.filter((l) => classesJoin(cls, l.cls)),
-        foreign = lines.filter((l) => !classesJoin(cls, l.cls)),
+      // two railways cross whatever they are; a guideway keeps to the ordinary rules on its own line
+      const own = lines.filter((l) => classesJoin(cls, l.cls) && cls === 'maglev'),
+        foreign = lines.filter((l) => !own.includes(l)),
         uncrossable = foreign.filter((l) => !crossable(cls, l.cls));
       const { pieces, check, crossing } = checkCrossed(g.builder, drag(cls));
       // the price is that of every piece the line lays, the crossings among them
@@ -429,7 +430,7 @@ describe('the crossing a dragged line lays (`checkCrossed`)', () => {
             ROW,
           ),
         );
-      // a line of the run's own network is left for the ordinary rules
+      // a guideway across a guideway is left for the ordinary rules (the drag bridges it)
       for (const l of own) {
         sameNetwork++;
         expect(check.steps[l.x - 7].reason).toBe(STR.build.trackInWay);
@@ -471,7 +472,7 @@ describe('the crossing a dragged line lays (`checkCrossed`)', () => {
     // the layouts reach every case
     expect(laid).toBeGreaterThan(10);
     expect(refusals).toBeGreaterThan(10);
-    expect(sameNetwork).toBeGreaterThan(10);
+    expect(sameNetwork).toBeGreaterThan(0);
   });
 
   it('runs on through a standing crossing of the same two lines, at no cost', () => {
@@ -532,10 +533,11 @@ describe('the crossing a dragged line lays (`checkCrossed`)', () => {
     expect(route.pieces.filter((p) => p.kind === 'track' && p.item.kind === 'crossing')).toEqual([
       expect.objectContaining({ x: 8, y: 8 }),
     ]);
-    // the other way round too; nothing to cross, an own line or a diagonal pair is the search's
+    // the other way round too; nothing to cross or a diagonal pair is the search's
     expect(crossingRoute(builder, { x: 12, y: 8 }, { x: 4, y: 8 }, 'branch')!.check.ok).toBe(true);
     expect(crossingRoute(builder, { x: 4, y: 18 }, { x: 12, y: 18 }, 'branch')).toBeNull();
-    expect(crossingRoute(builder, { x: 4, y: 8 }, { x: 12, y: 8 }, 'narrow')).toBeNull();
+    // two railways of one network cross on the level as well
+    expect(crossingRoute(builder, { x: 4, y: 8 }, { x: 12, y: 8 }, 'narrow')!.check.ok).toBe(true);
     expect(crossingRoute(builder, { x: 4, y: 8 }, { x: 12, y: 9 }, 'branch')).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { Terrain } from '../world/tiles';
 import { hash2 } from '../engine/rng';
 import { MAX_LEVEL, levelTarget, maxStep, tileLevels } from '../world/elevation';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
+import { bedBelow } from './raisedRail';
 import type { LandscapeMap } from './landscapeModel';
 
 export const RELIEF_STEP = 10;
@@ -256,9 +257,10 @@ function terraces(
     centres[k] = tiles[k] * style.step;
     top = Math.max(top, centres[k]);
   }
-  // Bridges carry their rail over the ground, which keeps its own shape.
+  // Bridges carry their rail over the ground, which keeps its own shape, and so does a guideway
+  // that stands off it.
   const beds = new Map<number, RailBed>();
-  for (const [k, bed] of rails) if (!bed.bridge) beds.set(k, bed);
+  for (const [k, bed] of rails) if (!bed.bridge) beds.set(k, bedBelow(bed));
   const peaks = style.paintedPeaks ? summitTiles(map, corners) : undefined;
   if (peaks?.size) top += style.paintedPeaks! * style.step * PEAK_RIDGE;
   const softFrom = map.generatedLevel ? style.softFrom : undefined;

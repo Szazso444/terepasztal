@@ -15,6 +15,7 @@ import {
   type EventContract,
   type EventEnv,
   type EventWorld,
+  SURFACE_ONLY,
 } from './events';
 import { DEFAULT_RULES, RULE_META } from './rules';
 
@@ -290,6 +291,25 @@ describe('effects', () => {
       'trainSpeed',
       'note',
     ]);
+  });
+});
+
+describe('the weather and a train below the ground', () => {
+  it("spares it the weather events' slowing, and no other", () => {
+    const sys = new EventSystem(1);
+    sys.setModifier({ kind: 'trainSpeed', target: SURFACE_ONLY, mul: 0.85, until: 9 });
+    expect(sys.speedMul(1)).toBeCloseTo(0.85);
+    expect(sys.speedMul(1, true)).toBe(1);
+    sys.setModifier({ kind: 'trainSpeed', target: 0, mul: 0.95, until: 9 });
+    expect(sys.speedMul(1)).toBeCloseTo(0.85 * 0.95);
+    expect(sys.speedMul(1, true)).toBeCloseTo(0.95);
+  });
+
+  it('marks what is the weather in the shipped events', () => {
+    const marked = cfg.events.filter((e) =>
+      e.choices.some((c) => c.effects.some((x) => x.surface)),
+    );
+    expect(marked.map((e) => e.id).sort()).toEqual(['fog_morning', 'snow_day', 'storm_line']);
   });
 });
 

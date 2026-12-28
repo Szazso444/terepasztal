@@ -27,7 +27,7 @@ import {
   type TrackItem,
 } from '../world/track';
 import type { WearState } from '../sim/wear';
-import { TUBE_AXIS, TUBE_R, tubePainter, underTube } from './tubeArt';
+import { TUBE_AXIS, TUBE_R, tubePainter, tubeUnheld, underTube } from './tubeArt';
 import { PAL, css, mix, shade, type RGB } from './palette';
 import {
   NO_MATERIALS,
@@ -477,7 +477,7 @@ function tileCanvas(room = 0, spill: readonly Spill[] = []) {
   };
   // the tile's diamond, and with `room` everything that stands on it up to that height
   clip(room);
-  return { c, polygon, line, clip, image: () => c.getImageData(0, 0, w, h) };
+  return { canvas, c, polygon, line, clip, image: () => c.getImageData(0, 0, w, h) };
 }
 
 /** Half a support's size along the line under the end of a beam that stops at a railway, tiles. */
@@ -587,6 +587,8 @@ function drawBeam(
   beam: Beam,
   scale: number,
   clip: (up: number) => void,
+  /** its posts stand in water */
+  wet = false,
 ) {
   const parts = lines.map(({ points, normals, cut }, i) =>
     beamParts(
@@ -601,11 +603,17 @@ function drawBeam(
   );
   c.save();
   clip(beam.top * UP * scale);
-  for (const part of ['posts', 'lower', 'top'] as const) for (const p of parts) p[part]();
+  if (wet) for (const p of parts) p.rings();
+  for (const p of parts) p.posts();
+  if (wet) for (const p of parts) p.waterline();
+  for (const part of ['lower', 'top'] as const) for (const p of parts) p[part]();
   c.restore();
   c.save();
   clip((beam.top + beam.kerbUp) * UP * scale);
-  for (const p of parts) p.kerbs();
+  for (const [i, p] of parts.entries()) {
+    p.kerbs();
+    if (lines[i].cut) p.kerbEnds();
+  }
   c.restore();
 }
 
@@ -617,6 +625,8 @@ function beamParts(
   scale: number,
   others: Vec2[][],
   cut = false,
+  /** how much higher than on the ground the beam stands at a point of it, in world px */
+  lift?: (p: Vec2) => number,
 ) {
   /** Inside another beam of the frame, nearer than `lim` to its middle. */
   const inside = (a: Vec2, b: Vec2, lim: number) => {
@@ -625,7 +635,7 @@ function beamParts(
   };
   const at = (p: Vec2, z: number) => {
     const q = project(p);
-    return { x: q.x, y: q.y - z * UP * scale };
+    return { x: q.x, y: q.y - z * UP * scale - (lift ? lift(p) : 0) };
   };
   type P = { x: number; y: number };
   const fill = (pts: P[], color: string) => {
@@ -659,7 +669,15 @@ function beamParts(
     walked += len;
   }
   /** A block round `p`: half sizes across and along the line, from z0 up to z1, its seen faces. */
-  const block = (p: Vec2, n: Vec2, across: number, along: number, z0: number, z1: number) => {
+  const block = (
+    p: Vec2,
+    n: Vec2,
+    across: number,
+    along: number,
+    z0: number,
+    z1: number,
+    colour?: string,
+  ) => {
     const t = { x: n.y, y: -n.x };
     const corner = (u: number, v: number) =>
       offset(offset(p, n, u * across * scale), t, v * along * scale);
@@ -675,7 +693,7 @@ function beamParts(
         p1 = corner(...b);
       fill(
         [at(p0, z0), at(p1, z0), at(p1, z1), at(p0, z1)],
-        between(CONCRETE.postShade, CONCRETE.postLit, faceLight(o)),
+        colour ?? between(CONCRETE.postShade, CONCRETE.postLit, faceLight(o)),
       );
     }
   };
@@ -695,6 +713,34 @@ function beamParts(
       block(p, n, beam.cap, beam.post, zPost - beam.capDepth, zPost);
     }
   };
+  /** Where the posts come out of the water, and half their size across and along the line. */
+  const feet = (): [Vec2, Vec2, number, number][] =>
+    cut
+      ? [[offset(end, out, -END_PIER * scale), n, beam.cap, END_PIER]]
+      : marks.map(({ p, n }) => [p, n, beam.post, beam.post]);
+  /** The ring of light water round each post. */
+  const rings = () => {
+    for (const [p] of feet()) {
+      const q = at(p, 0);
+      for (const [rx, colour, alpha] of [
+        [8.6, '#cfe9e6', 0.35],
+        [6.6, '#2f5f66', 0.45],
+      ] as const) {
+        c.globalAlpha = alpha;
+        c.beginPath();
+        c.ellipse(q.x, q.y, rx * scale, (rx * scale) / 2, 0, 0, Math.PI * 2);
+        c.fillStyle = colour;
+        c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+  };
+  /** The dark wet foot of each post. */
+  const waterline = () => {
+    c.globalAlpha = 0.55;
+    for (const foot of feet()) block(...foot, 0, 0.07, '#6f7470');
+    c.globalAlpha = 1;
+  };
   /** The seen side of a strip `half` wide from z0 to z1 along the whole line. */
   const sides = (half: number, z0: number, z1: number, dark: string, light: string) => {
     for (const side of [-1, 1])
@@ -709,6 +755,10 @@ function beamParts(
   };
   const lower = () => {
     sides(beam.ledgeHalf, zPost, zWeb, CONCRETE.webShade, CONCRETE.ledgeLit);
+    // the ledge's narrow top, so that nothing shows between it and the web
+    for (const side of [-1, 1])
+      if ((normals[0].x + normals[0].y) * side > 0)
+        strip(side * beam.webHalf, side * beam.ledgeHalf, zWeb, CONCRETE.ledgeLit);
     sides(beam.webHalf, zWeb, zFlange, CONCRETE.webShade, CONCRETE.webLit);
     sides(beam.half, zFlange, beam.top, CONCRETE.shade, CONCRETE.lit);
     if (!cut || out.x + out.y <= 0) return;
@@ -780,7 +830,231 @@ function beamParts(
       }
     }
   };
-  return { posts, lower, top, kerbs };
+  /** Where the beam ends facing the camera, the small ends of its kerbs over the slab's. */
+  const kerbEnds = () => {
+    if (out.x + out.y <= 0) return;
+    for (const side of [-1, 1]) {
+      const a = offset(end, n, side * inner * scale),
+        b = offset(end, n, side * beam.half * scale);
+      fill(
+        [at(a, beam.top), at(b, beam.top), at(b, zKerb), at(a, zKerb)],
+        between(CONCRETE.shade, CONCRETE.end, faceLight(out)),
+      );
+    }
+  };
+  /** Snow along both kerbs, drifted a little way in over the slab: the middle is swept clear. */
+  const snow = () => {
+    for (const side of [-1, 1]) {
+      const drift = (i: number) => {
+        const p = points[i],
+          k = Math.sin((p.x + p.y) * 21) * 0.5 + Math.sin((p.x - p.y) * 13 + side) * 0.5;
+        return inner - 0.05 - 0.025 * k;
+      };
+      for (let i = 1; i < points.length; i++) {
+        const row = (d: (i: number) => number, z: number) => [
+          at(offset(points[i - 1], normals[i - 1], side * d(i - 1) * scale), z),
+          at(offset(points[i], normals[i], side * d(i) * scale), z),
+        ];
+        const q = [offset(points[i - 1], normals[i - 1], side * beam.half * scale)];
+        if (inside(q[0], q[0], beam.half)) continue;
+        const low = row(drift, beam.top),
+          foot = row(() => inner, beam.top),
+          lip = row(() => inner + 0.004, zKerb),
+          rim = row(() => beam.half - 0.012, zKerb);
+        fill([...low, ...foot.reverse()], '#e3eaf0');
+        fill([...lip, ...rim.reverse()], '#ffffff');
+      }
+    }
+  };
+  return { posts, rings, waterline, lower, top, kerbs, kerbEnds, snow };
+}
+
+/**
+ * The Maglev Guideway's beam over one tile, held off the ground on its way over a railway: along x
+ * (`dir` 1) or y, with the tile's middle on the ground at (ox, oy) of `c`, and `lift` how much
+ * higher than on the ground it stands at `t`, -0.5 to 0.5 along the tile, in world px.
+ */
+export function paintRaisedBeam(
+  c: CanvasRenderingContext2D,
+  dir: 0 | 1,
+  ox: number,
+  oy: number,
+  lift: (t: number) => number,
+  /** `end`: the guideway ends at the tile's edge towards the camera; `snow`: its snow alone */
+  what: 'whole' | 'end' | 'snow' = 'whole',
+) {
+  ROOM = 0;
+  c.save();
+  c.translate(ox - OX, oy - OY);
+  const points = Array.from({ length: 25 }, (_, i) => {
+      const t = i / 24 - 0.5;
+      return dir ? { x: t, y: 0 } : { x: 0, y: t };
+    }),
+    normals = railNormals(points);
+  const parts = beamParts(c, points, normals, MAGLEV_BEAM, 1, [], what === 'end', (p) => {
+    // the far point of a side lies off the line: only how far along it is counts
+    return lift(dir ? p.x : p.y);
+  });
+  if (what === 'snow') parts.snow();
+  else {
+    if (what === 'whole') {
+      // the piece past its nearer end may lie under this one: what that one stands before is left out
+      const { half, kerb, top, kerbUp, flange, web, ledge, ledgeHalf } = MAGLEV_BEAM,
+        inner = half - kerb,
+        rim = top + kerbUp,
+        grade = (lift(0.5) - lift(0.46)) / 0.04,
+        at = (t: number, across: number, z: number) => {
+          const q = project(dir ? { x: t, y: across } : { x: across, y: t });
+          return [q.x, q.y - z * UP - lift(0.5) - grade * (t - 0.5)] as const;
+        };
+      for (const [a, za, b, zb] of [
+        // its side and kerb, the far kerb's inner face and the ledge, each from edge to edge
+        [half, top - flange, half, rim],
+        [half, rim, inner, rim],
+        [-inner, top, -inner, rim],
+        [ledgeHalf, top - flange - web - ledge, ledgeHalf, top - flange - web],
+      ]) {
+        c.beginPath();
+        c.rect(-W, -4 * H, 3 * W, 8 * H);
+        c.moveTo(...at(0.505, a, za));
+        c.lineTo(...at(0.8, a, za));
+        c.lineTo(...at(0.8, b, zb));
+        c.lineTo(...at(0.505, b, zb));
+        c.closePath();
+        c.clip('evenodd');
+      }
+    }
+    parts.lower();
+    parts.top();
+    parts.kerbs();
+    if (what === 'end') parts.kerbEnds();
+  }
+  c.restore();
+}
+
+/**
+ * The beam of a guideway along `points`, tiles from the origin of `c`, that stands `lifts` world px
+ * higher at each than on the ground: a piece of a bridge, which may turn. `end`: the line stops at
+ * the last of them; `snow`: its snow alone.
+ */
+export function paintBeamRun(
+  c: CanvasRenderingContext2D,
+  points: readonly Vec2[],
+  lifts: readonly number[],
+  what: 'whole' | 'end' | 'snow' = 'whole',
+) {
+  ROOM = 0;
+  c.save();
+  c.translate(-OX, -OY);
+  const line = [...points],
+    lift = (p: Vec2) => {
+      let near = 0,
+        best = Infinity;
+      line.forEach((q, i) => {
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < best) {
+          best = d;
+          near = i;
+        }
+      });
+      return lifts[near];
+    },
+    parts = beamParts(c, line, railNormals(line), MAGLEV_BEAM, 1, [], what === 'end', lift);
+  if (what === 'snow') parts.snow();
+  else {
+    parts.lower();
+    parts.top();
+    parts.kerbs();
+    if (what === 'end') parts.kerbEnds();
+  }
+  c.restore();
+}
+
+/** A picture of its own for a tile of guideway on the ground, at `R` texels a world px. */
+interface BeamOverlay {
+  canvas: HTMLCanvasElement;
+  resolution: number;
+  /** the tile's middle in it, as a share of its size */
+  anchor: Vec2;
+}
+/**
+ * The end of a guideway that stops at the edge of its tile towards the camera, along x (`dir` 1) or
+ * y: the face of the beam and the pier under it, laid over the tile's own picture.
+ */
+export function beamEnd(dir: 0 | 1, wet = false): BeamOverlay {
+  const tile = tileCanvas(BEAM_ROOM),
+    // the last stretch of the beam again, with its end
+    points = [0.4, 0.5].map((t) => (dir ? { x: t, y: 0 } : { x: 0, y: t })),
+    parts = beamParts(tile.c, points, railNormals(points), MAGLEV_BEAM, 1, [], true);
+  if (wet) parts.rings();
+  parts.posts();
+  if (wet) parts.waterline();
+  parts.lower();
+  parts.top();
+  parts.kerbs();
+  parts.kerbEnds();
+  return overlay(tile.canvas);
+}
+const overlay = (canvas: HTMLCanvasElement): BeamOverlay => ({
+  canvas,
+  resolution: R,
+  anchor: { x: OX / W, y: (OY + BEAM_ROOM) / (H + BEAM_ROOM) },
+});
+/** The beam's centre lines on the tile whose track shows `frame`; none for another line's frame. */
+export function beamLines(frame: string): Vec2[][] {
+  const plain = /^track\/(straight|crossing)_maglev_(?:([a-z]+)_)?(\d)$/.exec(frame);
+  if (plain) {
+    const [, kind, second, rot] = plain,
+      cls2 = second as TrackClass | undefined,
+      paths = tilePaths({ kind: kind as TrackItem['kind'], cls: 'maglev', cls2 }, Number(rot));
+    return paths.flatMap(({ points, cls }) =>
+      cls !== 'maglev' ? [] : cls2 && cls2 !== 'maglev' ? stubs(points, beamGap(cls2)) : [points],
+    );
+  }
+  const member = /^track\/(curve|switch3?)_maglev_(\d)(p|j\d+)?_m(\d+)$/.exec(frame);
+  if (!member) return [];
+  const [, kind, rot, tag, i] = member,
+    form: SwitchForm = !tag ? 'turn' : tag === 'p' ? 'parallel' : `join${Number(tag.slice(1))}`,
+    n = CLASS_N.maglev,
+    own = unitDef(kind as UnitKind, n, Number(rot), form).members[Number(i)];
+  return unitRailPaths(kind as UnitKind, n, Number(rot), form).map((pts) =>
+    pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
+  );
+}
+/**
+ * The guideway of the tile whose track shows `frame` where it stands in water, laid over that: each
+ * post with its waterline.
+ */
+export function beamInWater(frame: string): BeamOverlay | null {
+  const lines = beamLines(frame);
+  if (!lines.length) return null;
+  const tile = tileCanvas(BEAM_ROOM);
+  drawBeam(
+    tile.c,
+    lines.map((points) => ({ points, normals: railNormals(points) })),
+    MAGLEV_BEAM,
+    1,
+    tile.clip,
+    true,
+  );
+  return overlay(tile.canvas);
+}
+/** The snow on the guideway of the tile whose track shows `frame`; null where it carries none. */
+export function beamSnow(frame: string): BeamOverlay | null {
+  const lines = beamLines(frame);
+  if (!lines.length) return null;
+  const tile = tileCanvas(BEAM_ROOM);
+  tile.clip((MAGLEV_BEAM.top + MAGLEV_BEAM.kerbUp) * UP);
+  for (const [i, points] of lines.entries())
+    beamParts(
+      tile.c,
+      points,
+      railNormals(points),
+      MAGLEV_BEAM,
+      1,
+      lines.filter((_, j) => j !== i),
+    ).snow();
+  return overlay(tile.canvas);
 }
 
 function draw(
@@ -791,6 +1065,8 @@ function draw(
   spill: readonly Spill[] = [],
   /** the direction of a tube to draw over it all, whole */
   tube?: 0 | 1,
+  /** its tile has a pylon */
+  held = true,
 ) {
   const standing = paths.some(({ cls }) => STYLE[cls].beam);
   const { c, polygon, line, clip, image } = tileCanvas(
@@ -995,7 +1271,7 @@ function draw(
   }
   if (tube !== undefined) {
     const over = tubePainter(c, tube, OX, OY + ROOM),
-      alone = !rows.length && !standingLines.length;
+      alone = held && !rows.length && !standingLines.length;
     if (alone) over.pylon(false);
     over.far(alone);
     over.near(alone);
@@ -1581,6 +1857,7 @@ export const TUBE_OVER = [
   'main',
   'trunk',
   'maglev',
+  'hyperloop',
 ] as const satisfies readonly TrackClass[];
 /** The tube's frames: a straight and a crossing over each line, whole and without the tube. */
 function tubeJobs(): TrackJob[] {
@@ -1598,6 +1875,14 @@ function tubeJobs(): TrackJob[] {
       jobs.push(
         { key, paint: () => draw(paths, seed, false, 1, [], rotation) },
         { key: underTube(key), paint: () => draw(paths, seed) },
+        ...(below
+          ? []
+          : [
+              {
+                key: tubeUnheld(key),
+                paint: () => draw(paths, seed, false, 1, [], rotation, false),
+              },
+            ]),
       );
     }
   return jobs;

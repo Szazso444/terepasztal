@@ -216,6 +216,7 @@ function partsOf(w: SimWorld, step: SimStep, camera: SaveParts['camera']): SaveP
     research: { fields: {}, done: [], passed: {} },
     council: w.council.toJSON(),
     people: w.people.toJSON(),
+    bores: [],
     roads: w.builder.roads.toJSON(),
     underground: { dug: [], cuts: [], portals: [] },
     groundLevel: [],

@@ -18,6 +18,7 @@ import { Input } from './engine/input';
 import { GameLoop, type LoopPhase } from './engine/loop';
 import { AutosavePause } from './engine/autosavePause';
 import { bridgeTilesTouched } from './engine/bridgeRefresh';
+import { BELOW, isBelow, surfaceY } from './world/below';
 import { applyTileRepairs, repairBuiltRoads, repairBuiltTiles } from './engine/loadRepair';
 import {
   BrokenNumberWarning,
@@ -105,11 +106,11 @@ import { siteWaitsLine } from './ui/upgradeView';
 import { tileTip, type TileSnapshot } from './ui/tileTooltip';
 import { STR, language, setLanguage, retranslate, type Language } from './strings';
 import { content, sourceContent, landmarkDef } from './data/content';
-import { TrackGraph, liftLegacyTrack } from './world/track';
-import { Builder } from './sim/build';
+import { portClass, TrackGraph, liftLegacyTrack } from './world/track';
+import { Builder, boreRampTuples } from './sim/build';
 import { stateOf, wearsAtAll } from './sim/wear';
 import { Economy } from './sim/economy';
-import { BuildController } from './ui/buildController';
+import { BAD_TINT, BuildController, OK_TINT } from './ui/buildController';
 import { buildIconSvg } from './ui/buildIcons';
 import { Toasts } from './ui/toast';
 import { Inventory } from './gacha/inventory';
@@ -216,7 +217,7 @@ import { Crafting } from './gacha/crafting';
 import { StoreRegistry, RESOURCE_IDS } from './sim/stores';
 import { cityTiles } from './sim/city';
 import { hallSquare } from './sim/townPlots';
-import { bridgeSpan } from './sim/bridges';
+import { bridgeSpan, onDeck } from './sim/bridges';
 import {
   buildingDef,
   buildingFootprint,
@@ -377,7 +378,7 @@ export class Game implements UiHost {
     refreshCity: () => this.refreshCity(),
     season: () => this.applySeason(),
     eventHour: () => this.eventHour(),
-    trainSpeedMul: () => this.events.speedMul(this.clock.days),
+    trainSpeedMul: (below) => this.events.speedMul(this.clock.days, below),
     situationHour: () => this.situationHour(),
     tileMul: (x, y) => this.situations.tileMul(x, y, this.clock.days),
     stationOutputMul: (s) =>
@@ -1749,6 +1750,11 @@ export class Game implements UiHost {
     await this.world.loadBridgeSurfaces();
     this.world.onBridgeStyle = () => this.refreshBridges();
     // worn track shows its wear as it is drawn, and again when its state changes
+    this.world.network = this.track;
+    this.world.builtOn = (x, y) =>
+      !!this.builder.buildingAt(x, y) ||
+      !!this.builder.decorAt(x, y) ||
+      !!this.builder.stationAt(x, y);
     this.world.trackWearAt = (i) => {
       const p = this.track.get(i % this.map.w, Math.floor(i / this.map.w));
       return p ? stateOf(p) : 'healthy';
@@ -1784,6 +1790,8 @@ export class Game implements UiHost {
       if (!this.world.occupied(x, y)) this.world.rebuildProps(x, y);
     };
     this.builder.onRoadChanged = (x, y) => {
+      // the guideway rises over a road that crosses it
+      if (this.track.get(x, y)?.cls === 'maglev') this.railsDirty = true;
       this.world.roadChanged(x, y);
       this.overhead?.refresh();
       // a road on a platform changes its span, and its neighbours' (#496); refreshed once a frame
@@ -1811,16 +1819,7 @@ export class Game implements UiHost {
     this.rain = new Skyfall();
     this.storm = new Storm();
     this.fog = new Fog(this.atlas);
-    this.world.root.addChildAt(
-      this.dayNight.overlay,
-      this.world.root.getChildIndex(this.world.harvest.layer),
-    );
-    // the water's light lies over the night and under what stands
-    if (this.world.water)
-      this.world.root.addChildAt(
-        this.world.water.light,
-        this.world.root.getChildIndex(this.world.harvest.layer),
-      );
+    this.world.layNight(this.dayNight.overlay);
     this.dayNight.setWorld(this.map.w, this.map.h, WorldRenderer.BORDER);
     this.fog.setWorld(this.map.w, this.map.h, WorldRenderer.BORDER);
     this.rain.setWorld(this.map.w, this.map.h);
@@ -1839,7 +1838,8 @@ export class Game implements UiHost {
       this.atlas,
       this.world.overlay,
       (x, y) => this.world.surfacePoint(x, y),
-      (x, y) => this.world.railAt(x, y).dz,
+      (x, y, axis, of) =>
+        of ? this.world.railFrom(of, x, y, axis) : this.world.railAt(x, y, axis).dz,
     );
     this.groundLights = new GroundLights(
       this.atlas,
@@ -1847,7 +1847,9 @@ export class Game implements UiHost {
       (x, y) => this.world.surfacePoint(x, y),
       (x, y) => inBounds(this.map, x, y),
     );
-    this.smoke = new Smoke(this.atlas, this.world.overlay, (x, y) => this.world.railAt(x, y).dz);
+    this.smoke = new Smoke(this.atlas, this.world.overlay, (x, y, of) =>
+      of ? this.world.railFrom(of, x, y) : this.world.railAt(x, y).dz,
+    );
     this.floaters = new Floaters(this.atlas, this.world.overlay, (x, y) =>
       this.world.surfacePoint(x, y),
     );
@@ -1921,7 +1923,9 @@ export class Game implements UiHost {
       },
       cap: (x, y) => this.builtBefore(x, y),
       floor: (x, y) => this.builtBehind(x, y),
-      rail: (x, y) => this.world.railAt(x, y).dz,
+      rail: (x, y, level = 0) => this.world.railOn(x, y, level),
+      stretch: (x, y, level) => this.world.stretchHold(x, y, level),
+      under: (x, y, level) => this.world.bridgeOver(x, y, level),
       tunnel: (x, y) => this.world.underHill(x, y),
       poles: this.powerLines.crossings(),
       wires: this.powerLines.wireLines(),
@@ -1937,6 +1941,17 @@ export class Game implements UiHost {
           : null;
       },
     }));
+    // a guideway stops where it has a port and neither guideway nor its depot is beyond
+    this.world.guidewayEnds = (x, y) => {
+      const piece = this.track.get(x, y);
+      if (!carriesBeam(piece)) return [];
+      return [...new Set(piece!.links.flat())].filter(
+        (d) =>
+          portClass(piece!, d) === 'maglev' &&
+          !this.track.connected(x, y, d) &&
+          !this.builder.stationAt(x + DIR_DX[d], y + DIR_DY[d])?.def.depot,
+      );
+    };
     // no telegraph pole stands beside a wired line
     this.world.wired = (x, y) => {
       const kind = this.catenary.supplyAt(x, y);
@@ -1945,8 +1960,8 @@ export class Game implements UiHost {
     this.world.wireGhost = (tiles, kind) =>
       this.overhead.ghost(this.world.overlay, kind === 'third_rail' ? [] : tiles, kind);
     // a train on a beam line rides the beam's top, its skirts down the sides
-    this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
-      const rail = this.world.railAt(x, y);
+    this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y, axis) => {
+      const rail = this.world.railAt(x, y, axis);
       return this.trainRenderer?.onGuideway &&
         carriesBeam(this.track.get(Math.round(x), Math.round(y)))
         ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX }
@@ -2229,6 +2244,7 @@ export class Game implements UiHost {
         research: this.research.toJSON(),
         people: this.people.toJSON(),
         roads: this.builder.roads.toJSON(),
+        bores: this.builder.boresToJSON(),
         landmarks: this.landmarks.toJSON(),
         underground: this.builder.underground.toJSON(),
         groundLevel: groundLevelToJSON(this.map.groundLevel, this.map.w),
@@ -2294,7 +2310,11 @@ export class Game implements UiHost {
    * repair is `repairBuiltTiles`; it changes the map in memory and never a stored chunk's text.
    */
   private fixBuiltTiles(j: SaveGame) {
-    const repairs = repairBuiltTiles(this.map, j);
+    // the ramps of the stretches below are track too, and need ground that takes it
+    const repairs = repairBuiltTiles(this.map, {
+      ...j,
+      track: [...j.track, ...boreRampTuples(j.bores)],
+    });
     applyTileRepairs(this.map, repairs);
     for (const r of repairs) this.world.retile(r.x, r.y);
   }
@@ -2346,6 +2366,7 @@ export class Game implements UiHost {
     );
     for (const b of works) this.builder.buildings.set(b.y * this.map.w + b.x, b);
     for (const t of this.track.refreshSwitchForms()) this.onTrackChanged(t.x, t.y);
+    this.builder.loadBores(j.bores);
     this.builder.wear.fromJSON(j.wear);
     if (j.wires) {
       for (const [x, y, kind] of j.wires) {
@@ -2451,10 +2472,16 @@ export class Game implements UiHost {
       (x, y) => !!this.builder.bridgeAt(x, y),
       this.builder.underground,
       (x, y) => this.builder.bridgeAt(x, y)?.deck,
+      this.builder.overpasses(),
     );
     this.fleet.railBeds = beds;
     this.overhead?.refresh();
-    if (this.world.setRailBeds(beds)) this.refreshBridges();
+    this.world.setBores(this.builder.bores);
+    if (this.world.setRailBeds(beds)) {
+      this.refreshBridges();
+      // the wires over a guideway hang by how high it stands
+      this.postsStale = true;
+    }
   }
   /**
    * A raise or lower, or the undo or redo of one: the ground is painted again where it moved and on
@@ -2504,6 +2531,7 @@ export class Game implements UiHost {
     }
   }
   private onDecorChanged(d: Decor, removed: boolean) {
+    this.world.builtChanged();
     this.overhead?.refresh();
     const id = `decor:${d.x},${d.y}`;
     if (d.id === 'signal') this.fleet.signals.rebuild(this.builder.decor.values());
@@ -2585,7 +2613,7 @@ export class Game implements UiHost {
                 : -this.world.railAt(b.x, b.y).dz,
           dy = -deck - this.world.elevationOf(b.x, b.y),
           open = water && !raised,
-          piece = this.track.get(b.x, b.y),
+          piece = onDeck(this.builder, b.x, b.y),
           straight = !piece || climbAxes(piece.links).length > 0,
           // a bridge is as wide as its track: narrow gauge alone pulls it in, a crossing of two
           // lines stays wide
@@ -2779,7 +2807,7 @@ export class Game implements UiHost {
         pic.dy + off.y,
         dx,
       );
-      this.world.stretchStructure(id, pole ? this.powerLines.stretch(d.x, d.y) : 1);
+      this.world.stretchStructure(id, this.powerLines.stretch(d.x, d.y));
     }
     this.overhead?.refresh();
   }
@@ -2936,6 +2964,8 @@ export class Game implements UiHost {
       if (this.stationPanel.station === s) this.stationPanel.render();
     }
     if (s.def.jetty) this.world.setHarbours(harboursOf(this.builder.stations));
+    // a station gone may leave a guideway room to rise
+    this.railsDirty = true;
     this.towns?.refresh();
   }
   /** A save from another format version was loaded: say which and what was defaulted. */
@@ -3283,9 +3313,21 @@ export class Game implements UiHost {
     return rows;
   }
   private trackTilesForOverview() {
-    const out: { x: number; y: number; links: [number, number][] }[] = [];
+    const out: {
+      x: number;
+      y: number;
+      links: [number, number][];
+      over: boolean;
+      below: boolean;
+    }[] = [];
     for (const t of this.track.tiles())
-      out.push({ x: t.x, y: t.y, links: t.piece.links as [number, number][] });
+      out.push({
+        x: t.x,
+        y: surfaceY(t.y),
+        links: t.piece.links as [number, number][],
+        over: this.track.overpass(t.x, t.y),
+        below: isBelow(t.y),
+      });
     return out;
   }
 
@@ -3598,7 +3640,7 @@ export class Game implements UiHost {
     let far = 0;
     for (const k of net) {
       const x = k % this.map.w;
-      const y = Math.floor(k / this.map.w);
+      const y = surfaceY(Math.floor(k / this.map.w));
       const d = Math.min(...gates.map((g) => Math.abs(g.x - x) + Math.abs(g.y - y)));
       if (d > far) {
         far = d;
@@ -3940,8 +3982,8 @@ export class Game implements UiHost {
     let best: Train | null = null;
     let bd = Infinity;
     for (const t of this.fleet.trains)
-      for (const p of t.poses) {
-        const w = this.tilePoint(p.x, p.y);
+      for (const [i, p] of t.poses.entries()) {
+        const w = this.tilePoint(p.x, p.y, t.levelAt(i));
         const wy = w.y;
         const dx = Math.abs(w.x - m.x);
         const dy = Math.abs(wy - 10 - m.y);
@@ -4040,14 +4082,16 @@ export class Game implements UiHost {
    * Where a tile point is drawn, its ground's height included, in world pixels; in a tunnel or a
    * cutting that is the bed, where a train inside is drawn, and not the hill over it.
    */
-  tilePoint(x: number, y: number) {
+  tilePoint(x: number, y: number, level = 0) {
     const w = tileToWorld(x, y),
       tx = Math.floor(x + 0.5),
       ty = Math.floor(y + 0.5);
     const lift =
-      this.builder.underground.bedAt(tx, ty) === undefined
-        ? this.world.elevationOf(tx, ty)
-        : this.world.railAt(x, y).dz;
+      level || this.track.get(tx, ty)?.bore
+        ? this.world.railOn(x, y, level)
+        : this.builder.underground.bedAt(tx, ty) === undefined
+          ? this.world.elevationOf(tx, ty)
+          : this.world.railAt(x, y).dz;
     return { x: w.x, y: w.y + lift };
   }
   stuckFor(id: number) {
@@ -4092,7 +4136,7 @@ export class Game implements UiHost {
       const t = this.fleet.byId(id);
       if (!t) return undefined;
       const p = t.poses[0];
-      return p ? this.tilePoint(p.x, p.y) : null;
+      return p ? this.tilePoint(p.x, p.y, t.levelAt(0)) : null;
     };
     const to = this.follow.step(this.camera, find, dt);
     if (to) this.camera.centerOn(to.x, to.y);
@@ -4129,7 +4173,7 @@ export class Game implements UiHost {
     if (this.camera.farLevel === 0) {
       this.camera.zoomIndex = WATCH_ZOOM;
       this.camera.zoom = ZOOM_STEPS[WATCH_ZOOM];
-      const at = this.tilePoint(p.x, p.y);
+      const at = this.tilePoint(p.x, p.y, t.levelAt(0));
       this.camera.centerOn(at.x, at.y);
     }
     this.follow.start(t.id);
@@ -4209,6 +4253,28 @@ export class Game implements UiHost {
       this.input.endFrame();
     }
   }
+  /**
+   * The lines below that show through the ground: all of them while tunnels are being laid or
+   * taken, else the one picked or about to be taken up and that of the picked train. The tunnel a
+   * drag plans shows too.
+   */
+  private showBores() {
+    const { below, stretchPreviews, boreTargeted, selectedBore } = this.build,
+      { bores } = this.world;
+    bores.ghost(stretchPreviews.of, stretchPreviews.ok ? OK_TINT : BAD_TINT);
+    if (!this.builder.bores.length) return;
+    const t = this.fieldSelected,
+      round = (v: number) => Math.floor(v + 0.5),
+      ridden = new Set(
+        (t?.poses ?? []).flatMap((p, i) =>
+          t!.belowAt(i) ? [this.builder.boreAt(round(p.x), round(p.y) + BELOW)] : [],
+        ),
+      );
+    this.world.revealBores(
+      (b) => below || b === selectedBore || b === boreTargeted || ridden.has(b),
+    );
+    bores.mark(boreTargeted, BAD_TINT);
+  }
   private drawFrame(alpha: number, dt: number) {
     this.camera.viewW = this.app.screen.width;
     this.camera.viewH = this.app.screen.height;
@@ -4228,6 +4294,7 @@ export class Game implements UiHost {
       this.railsDirty = true;
     }
     if (this.railsDirty) this.refreshRails();
+    this.showBores();
     if (this.bridgesDirty) this.refreshBridges();
     this.world.waterLife = 1 - ramp(this.camera.farness, 0, 0.4);
     this.world.paused = !this.clock.speed;
@@ -4278,6 +4345,7 @@ export class Game implements UiHost {
     this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);
     // the tube opens round the selected pod, so it is seen where it runs
     this.world.tubes.open(this.fieldSelected?.headPos ?? null);
+    this.world.spans.open(this.fieldSelected?.headPos ?? null);
     const night = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
     // the day breaks: a chime as the night falls below half, while the clock runs
     if (this.settings.dayNight && this.clock.speedIndex > 0 && this.lastNight > 0.5 && night <= 0.5)
@@ -4397,6 +4465,7 @@ export class Game implements UiHost {
       trains: () => this.trainRenderer.positions(),
     });
     this.world.setAtmosphereTint(this.dayNight.color);
+    this.world.tintDecks(this.dayNight.color, this.dayNight.overlay.alpha);
     const fieldActive =
       this.viewTarget === 0 &&
       this.viewBlend === 0 &&
@@ -4524,7 +4593,7 @@ export class Game implements UiHost {
     let kept = this.minimapTrack;
     if (kept?.track !== this.track || kept.version !== this.track.version) {
       const tiles: { x: number; y: number }[] = [];
-      for (const t of this.track.tiles()) tiles.push({ x: t.x, y: t.y });
+      for (const t of this.track.tiles()) tiles.push({ x: t.x, y: surfaceY(t.y) });
       const broken = [...this.builder.wear.unusable].map((k) => ({
         x: k % this.map.w,
         y: Math.floor(k / this.map.w),
@@ -4709,7 +4778,11 @@ export class Game implements UiHost {
     return { percent, state: stateOf(p), bedding };
   }
   private tileSnap(x: number, y: number): TileSnapshot {
-    const dec = this.builder.decorAt(x, y);
+    const dec = this.builder.decorAt(x, y),
+      // what runs under this column, and a bridge whose ramp stands on the tile
+      bore = this.builder.boreAt(x, y + BELOW),
+      stands = this.track.get(x, y)?.bore ? this.builder.boreAt(x, y) : undefined,
+      ramped = stands?.way === 'over' ? stands : undefined;
     return {
       map: this.map,
       x,
@@ -4718,6 +4791,12 @@ export class Game implements UiHost {
       underSea: tileUnderSea(x, y, this.map.w, this.map.h),
       track: this.trackName(x, y),
       wear: this.wearAt(x, y),
+      below: bore && {
+        line: STR.toolbar.trackClass[bore.cls],
+        ramp: stands?.way === 'under',
+      },
+      above: this.builder.decksOver(x, y).map((d) => STR.toolbar.trackClass[d.bore.cls]),
+      bridgeRamp: ramped && STR.toolbar.trackClass[ramped.cls],
       decor: dec
         ? {
             name: decorDefOf(dec.id).name,

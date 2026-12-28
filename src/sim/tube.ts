@@ -3,8 +3,8 @@
  * live while a Tube Terminal standing on it is on the power poles' grid. A live stretch that joins
  * two passenger Stations far apart brings them long-distance travellers.
  */
-import { DIR_DX, DIR_DY, opposite } from '../engine/iso';
-import type { TrackGraph } from '../world/track';
+import { opposite } from '../engine/iso';
+import { portClass, type TrackGraph } from '../world/track';
 import { depotTrackTiles, type Station } from './stations';
 import { inGame } from './unlocks';
 
@@ -17,20 +17,28 @@ function runThrough(track: TrackGraph, x: number, y: number): ReadonlySet<number
     RUNS.set(track, (kept = { version: track.version, runs: new Map() }));
   const found = kept.runs.get(track.key(x, y));
   if (found) return found;
-  const run = new Set<number>([track.key(x, y)]);
-  // a tube is straight, its own axis the first of its piece's links
-  for (const d of track.get(x, y)!.links[0]) {
+  const run = new Set<number>([track.key(x, y)]),
+    start = track.get(x, y)!;
+  // every side of the tile a tube leaves by: two where one tube runs, both where two cross
+  for (const d of start.links.flat()) {
+    if (portClass(start, d) !== 'hyperloop') continue;
     let cx = x,
       cy = y;
     while (track.connected(cx, cy, d)) {
-      cx += DIR_DX[d];
-      cy += DIR_DY[d];
-      const piece = track.get(cx, cy)!;
-      if (piece.cls !== 'hyperloop' || !piece.links[0].includes(opposite(d))) break;
+      ({ x: cx, y: cy } = track.next(cx, cy, d));
+      const piece = track.get(cx, cy)!,
+        from = opposite(d);
+      if (!piece.links.some((l) => l.includes(from)) || portClass(piece, from) !== 'hyperloop')
+        break;
       run.add(track.key(cx, cy));
     }
   }
-  for (const k of run) kept.runs.set(k, run);
+  // the tile where two tubes cross lies on both: it keeps a run of its own
+  for (const k of run) {
+    const p = track.pieces.get(k)!;
+    if (p.cls !== 'hyperloop' || p.cls2 !== 'hyperloop' || k === track.key(x, y))
+      kept.runs.set(k, run);
+  }
   return run;
 }
 

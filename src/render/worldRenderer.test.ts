@@ -209,6 +209,8 @@ function renderer() {
     doorsteps: [],
     propTint: 0xffffff,
     behindDecks: new Set(),
+    spanTiles: [new Set(), new Set()],
+    spansOf: [],
     structures: new Map(),
     structureAnchors: new Map(),
     structureOvers: new Map(),
@@ -1504,6 +1506,28 @@ describe('the edge strip', () => {
     expect(world.stripBack.tint).toBe(0xffffff);
     world.setAtmosphereTint(0xffffff);
     expect(world.stripFront.tint).toBe(0xffffff);
+  });
+
+  it('lays the night and the light of the water under all that stands in it or crosses it', () => {
+    const world = wholeWorld(emptyMap(1, 6, 6)),
+      light = new Container(),
+      night = new Container();
+    Object.assign(world, { water: { light } });
+    world.layNight(night);
+    const at = (c: Container) => world.root.getChildIndex(c),
+      { piers, spanShade, trainShade } = world as unknown as Record<string, Container>,
+      over = [piers, world.platforms, world.track, world.crossings, spanShade, trainShade];
+    expect(at(light)).toBe(at(night) + 1);
+    for (const c of [world.landscape.root, world.ground, world.bores.wet])
+      expect(at(c)).toBeLessThan(at(night));
+    for (const c of [...over, world.lights, world.objects])
+      expect(at(c)).toBeGreaterThan(at(light));
+    // every flat layer between the night and what takes the night by itself is dyed with it
+    const flat = world.root.children.slice(at(light) + 1, at(world.harvest.layer));
+    world.tintDecks(0x6e80bf, 1);
+    for (const c of flat) expect(c.tint, c.label).toBe(0x6e80bf);
+    world.tintDecks(0x6e80bf, 0);
+    for (const c of flat) expect(c.tint, c.label).toBe(0xffffff);
   });
 });
 

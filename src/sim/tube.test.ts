@@ -56,17 +56,18 @@ function tube(w: SimWorld, x0 = 4, x1 = 48) {
 }
 
 describe('the tube pieces', () => {
-  it('is a straight and a crossing over each other line, never another tube', () => {
+  it('is a straight and a crossing over every line, another tube among them', () => {
     const mine = TRACK_ITEMS.filter((i) => i.cls === 'hyperloop');
-    expect(mine.map((i) => i.kind)).toEqual(['straight', ...BELOW.map(() => 'crossing')]);
-    expect(mine.slice(1).map((i) => i.cls2)).toEqual(BELOW);
+    const all = [...BELOW, 'hyperloop'];
+    expect(mine.map((i) => i.kind)).toEqual(['straight', ...all.map(() => 'crossing')]);
+    expect(mine.slice(1).map((i) => i.cls2)).toEqual(all);
     expect(TRACK_ITEMS.some((i) => i.cls2 === 'hyperloop' && i.cls !== 'hyperloop')).toBe(false);
   });
 
   it('costs iron and electronics, one electronics a tile', () => {
     expect(pieceCost('straight', 'hyperloop')).toEqual({ iron: 8, electronics: 1 });
     for (const c of BELOW)
-      expect(Object.keys(pieceCost('crossing', 'hyperloop', c))).toEqual(['iron', 'electronics']);
+      expect(pieceCost('crossing', 'hyperloop', c)).toMatchObject({ iron: 12, electronics: 1 });
   });
 
   it('passes over every line, a road and water, and water takes no bridge', () => {
@@ -114,7 +115,7 @@ describe('the tube pieces', () => {
     for (let x = 6; x <= 16; x++) expect(w.track.get(x, ROW)?.cls, `tile ${x}`).toBe('hyperloop');
   });
 
-  it('refuses curves, buildings, stations, houses and another tube', () => {
+  it('refuses curves, buildings, stations and houses, and crosses another tube', () => {
     const w = world();
     expect(w.builder.checkTrack(10, 10, { kind: 'curve', cls: 'hyperloop' }, 0).ok).toBe(false);
     expect(w.builder.checkTrack(10, 10, { kind: 'switch', cls: 'hyperloop' }, 0).ok).toBe(false);
@@ -134,8 +135,12 @@ describe('the tube pieces', () => {
     for (let y = ROW + 1; y < ROW + 4; y++) expect(w.builder.placeTrack(40, y, TUBE, 0)).toBe(true);
     const plan = planRun(w.builder, lineTiles({ x: 40, y: ROW + 3 }, { x: 40, y: ROW - 3 }), TUBE);
     const across = plan.steps.find((s) => s.y === ROW)!;
-    expect(across.ok).toBe(false);
-    expect(across.reason).toBe(STR.build.tubeAcross);
+    // a drag goes over it, with the crossing piece
+    expect([across.ok, across.item.kind, across.item.cls2]).toEqual([
+      true,
+      'crossing',
+      'hyperloop',
+    ]);
   });
 
   it('runs on through a Tube Terminal, which takes nothing but the tube', () => {
@@ -196,6 +201,8 @@ function meet({ rail, a, b }: Meet) {
   const w = world();
   w.builder.free = true;
   station(w, 'tube_terminal', 19, 2, 1);
+  // a tube below wants a terminal of its own, to carry the current
+  if (rail === 'hyperloop') station(w, 'tube_terminal', 38, ROW, 0);
   for (let i = 2; i <= 40; i++) {
     if (i === ROW) continue;
     w.track.place(i, ROW, 'straight', 1, rail);
@@ -220,7 +227,14 @@ function meet({ rail, a, b }: Meet) {
     w.fleet.trains.push(t);
     return t;
   };
-  const railway = rail === 'maglev' ? 'transrapid' : rail === 'narrow' ? 'mav490' : 'f7';
+  const railway =
+    rail === 'hyperloop'
+      ? 'hyperloop_pod'
+      : rail === 'maglev'
+        ? 'transrapid'
+        : rail === 'narrow'
+          ? 'mav490'
+          : 'f7';
   return {
     w,
     trains: [
@@ -234,7 +248,8 @@ describe('a train below and a pod above', () => {
   // two trains are driven for up to 60 game seconds in each case
   it('never wait for each other, though they stand on one tile at once', () => {
     let together = 0;
-    for (const rail of BELOW)
+    // a second pod below among them: two of a kind tell their levels apart by the way they run
+    for (const rail of [...BELOW, 'hyperloop'] as const)
       for (const [a, b] of [
         [3, 3],
         [4, 8],
@@ -260,7 +275,10 @@ describe('a train below and a pod above', () => {
             if (h && (h.x > 24 || h.y > 24)) through.add(t.id);
           }
         }
-        expect(through.size, `${rail} ${a} ${b}`).toBe(2);
+        expect(
+          through.size,
+          `${rail} ${a} ${b} ${trains.map((t) => `${JSON.stringify(t.headTile)} ${t.state} ${t.lastMessage}`)}`,
+        ).toBe(2);
       }
     expect(together).toBeGreaterThan(0);
   }, 70_000);

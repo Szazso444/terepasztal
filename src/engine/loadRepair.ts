@@ -35,7 +35,7 @@ export interface TileRepair {
  *   track);
  * - `rails`: a track piece, and a signal on it: any land, rock and mountain included, since a line
  *   may run on across both (`src/sim/mountainTrack.ts`) and a mountain under it keeps its levels;
- *   water needs a platform, but for a straight of the Hyperloop Tube, which stands in it. The rule a line is drawn by onto rock or a mountain, that it continue
+ *   water needs a platform, but for the guideway and the tube, which stand in it on piers. The rule a line is drawn by onto rock or a mountain, that it continue
  *   a line, is not the ground's, and a piece stays where it stands when the track around it goes;
  * - `platform`: a bridge platform stands on water or carries a rail across a dip in the land
  *   (`checkBuilding` in `src/sim/build.ts`), so anything but rock and mountain; a platform on land
@@ -60,6 +60,14 @@ function groundFor(standing: Standing, t: Terrain): Terrain {
     case 'water':
       return Terrain.Water;
   }
+}
+
+/** Does this piece stand on piers of its own: a guideway or a tube with no rails under it? */
+function onPiers(kind: string, cls: string | undefined, cls2: string | null | undefined): boolean {
+  const own = (c: string | null | undefined) => c === 'maglev' || c === 'hyperloop';
+  if (kind === 'crossing') return own(cls) && own(cls2 ?? cls);
+  // every guideway piece, its curves and switches too; the tube has straights alone
+  return (cls === 'maglev' && kind !== 'bridge') || (cls === 'hyperloop' && kind === 'straight');
 }
 
 /** The keys (`y * w + x`) of the tiles a bridge platform stands on. */
@@ -92,17 +100,17 @@ function repairedGround(map: GameMap, built: BuiltObjects): Map<number, Terrain>
   };
   // the tiles track stands on as rails, where a signal stands as its track does
   const rails = new Set<number>();
-  // those in water, under the tube's pylons: what stands on the tube there stands clear of it too
+  // those in water, under piers: what stands on the line there stands clear of it too
   const stilts = new Set<number>();
-  for (const [x, y, kind, rot, cls, , , near] of built.track)
+  for (const [x, y, kind, rot, cls, cls2, , near] of built.track)
     for (const f of footprintOf(x, y, kind, rot, cls ?? 'branch', nearForm(kind, cls, near))) {
       const i = f.y * map.w + f.x;
       const standing: Standing =
         kind === 'bridge' ? 'water' : platforms.has(i) ? 'platform' : 'rails';
       if (standing === 'rails' && inBounds(map, f.x, f.y)) rails.add(i);
-      // the tube's pylons stand in water as they were built to
-      const pylons = kind === 'straight' && cls === 'hyperloop' && map.terrain[i] === Terrain.Water;
-      if (pylons && standing === 'rails') stilts.add(i);
+      // piers stand in water as they were built to
+      const piers = onPiers(kind, cls, cls2) && map.terrain[i] === Terrain.Water;
+      if (piers && standing === 'rails') stilts.add(i);
       else stand(f.x, f.y, standing);
     }
   for (const s of built.stations)
@@ -148,8 +156,9 @@ export function applyTileRepairs(map: GameMap, repairs: readonly TileRepair[]): 
  * stands on. The ground is judged as the repair leaves it (`repairBuiltTiles`), so a level
  * crossing whose tile came back water stays, the track having made it land, while one whose tile
  * came back rock or a mountain goes. A bridge platform carries a road where it carries no rail
- * (#493): a road on a platform with no track on its tile stays, whatever the ground, and one on a
- * platform with track goes, no level crossing standing on a bridge. Every other road is left, and
+ * (#493): a road on a platform with no rails on its tile stays, whatever the ground, and one on a
+ * platform with rails goes, no level crossing standing on a bridge. The guideway and the tube pass
+ * over a road's bridge and take nothing off it. Every other road is left, and
  * so is an entry `Roads.load` would skip (not a whole [x, y] on the map). A road taken off this
  * way is not refunded: the answer names tiles, and `Roads.remove` pays nothing, as
  * `Builder.removeRoad` does. Pure, and the same asked of the map before the repair is applied or
@@ -160,9 +169,11 @@ export function repairBuiltRoads(map: GameMap, built: BuiltObjects): { x: number
   const after = repairedGround(map, built);
   const decks = platformKeys(map, built);
   const railed = new Set<number>();
-  for (const [x, y, kind, rot, cls, , , near] of built.track)
+  for (const [x, y, kind, rot, cls, , , near] of built.track) {
+    if (kind === 'straight' && (cls === 'maglev' || cls === 'hyperloop')) continue;
     for (const f of footprintOf(x, y, kind, rot, cls ?? 'branch', nearForm(kind, cls, near)))
       if (inBounds(map, f.x, f.y)) railed.add(f.y * map.w + f.x);
+  }
   const out: { x: number; y: number }[] = [];
   const met = new Set<number>();
   for (const t of built.roads as unknown[]) {

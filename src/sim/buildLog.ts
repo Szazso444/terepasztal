@@ -1,5 +1,12 @@
 import { STR } from '../strings';
-import { footprintOf, type TrackClass, type TrackGraph, type TrackPiece } from '../world/track';
+import {
+  footprintOf,
+  boreColumns,
+  type TrackClass,
+  type TrackGraph,
+  type TrackPiece,
+} from '../world/track';
+import { BELOW, isBelow, onRampOf, type Bore } from '../world/below';
 import type { ReclassDir } from '../world/reclass';
 import { decorDef, type Builder, type Decor, type FilledTile, type GroundChange } from './build';
 import { buildingDef, buildingFootprint, buildingLevel, type Building } from './buildings';
@@ -60,6 +67,8 @@ export type PieceSpec = Pick<TrackPiece, 'kind' | 'rot' | 'cls' | 'cls2' | 'form
   health?: number;
   /** `PieceWear.salvage`, of a piece an upgrade or a downgrade left with less than its price */
   salvage?: number;
+  /** `TrackPiece.eased`: the guideway was built under */
+  eased?: true;
 };
 
 /** A station's level and the upgrade under way. */
@@ -139,6 +148,8 @@ export type BuildOp =
   | { op: 'dig'; work: DigWork; changes: readonly GroundChange[]; money: number }
   /** a back-fill; `money` is what it cost, so a refund stands below zero */
   | { op: 'fill'; tile: FilledTile; money: number }
+  /** a stretch below, built or taken up whole */
+  | { op: 'bore'; bore: Bore; built: boolean }
   /** `spur`: a road the game laid to a door by itself */
   | { op: 'road'; x: number; y: number; laid: boolean; spur: boolean }
   | { op: 'stationLevel'; station: Station; was: StationLevel; now: StationLevel }
@@ -162,6 +173,8 @@ interface PeopleMove {
  */
 function tileState(b: Builder, x: number, y: number): string {
   const p = b.track.get(x, y);
+  // below there is the line alone: what stands over it does not hold it
+  if (isBelow(y)) return p ? `${p.kind} ${p.rot} ${p.cls}` : '';
   return [
     [
       levelAt(b.map, x, y),
@@ -181,8 +194,16 @@ function tileState(b: Builder, x: number, y: number): string {
 }
 
 function pieceSpec(p: PieceSpec): PieceSpec {
-  const { kind, rot, cls, cls2, form, salvage } = p;
-  return { kind, rot, cls, cls2, form, ...(salvage !== undefined && { salvage }) };
+  const { kind, rot, cls, cls2, form, salvage, eased } = p;
+  return {
+    kind,
+    rot,
+    cls,
+    cls2,
+    form,
+    ...(salvage !== undefined && { salvage }),
+    ...(eased && { eased }),
+  };
 }
 function pieceAt(track: TrackGraph, x: number, y: number): PieceSpec | null {
   const p = track.get(x, y);
@@ -194,6 +215,14 @@ const stationLevelOf = (s: Station): StationLevel => ({ level: s.level, work: s.
 /** The level a station or works has, or is on its way to. */
 const reaches = (x: { level?: number; work?: Work | null }) => x.work?.to ?? x.level ?? 1;
 const worksLevelOf = (b: Building): WorksLevel => ({ level: b.level, work: b.work });
+
+/** Every tile a stretch below stands on, on both levels. */
+function boreTiles(bore: Bore): Tile[] {
+  const n = bore.path.length;
+  return boreColumns(bore).flatMap((tiles, i) =>
+    onRampOf(i, n) ? tiles : tiles.map((t) => ({ x: t.x, y: t.y + BELOW })),
+  );
+}
 
 /** The money an operation cost: only those that move ground or dig carry any. */
 function moneyOf(op: BuildOp): number {
@@ -239,10 +268,12 @@ export class BuildLog {
       const k = t.y * b.map.w + t.x;
       if (this.before.has(k)) continue;
       this.before.set(k, tileState(b, t.x, t.y));
-      this.props.set(
-        k,
-        b.map.props.get(k)?.map((p) => ({ ...p })),
-      );
+      // the line below takes nothing off the map
+      if (!isBelow(t.y))
+        this.props.set(
+          k,
+          b.map.props.get(k)?.map((p) => ({ ...p })),
+        );
     }
   }
 
@@ -278,6 +309,10 @@ export class BuildLog {
   fill(tile: FilledTile, money: number) {
     this.touch([tile]);
     this.ops.push({ op: 'fill', tile, money });
+  }
+  bore(bore: Bore, built: boolean) {
+    this.touch(boreTiles(bore));
+    this.ops.push({ op: 'bore', bore, built });
   }
   road(x: number, y: number, laid: boolean, spur = false) {
     this.touch([{ x, y }]);
@@ -527,6 +562,7 @@ export class BuildStep implements HistoryStep {
     const rails: Tile[] = [];
     for (const op of this.ops) {
       if (op.op === 'track' && (forward ? op.was : op.now)) rails.push(...op.tiles);
+      if (op.op === 'bore' && op.built !== forward) rails.push(...boreTiles(op.bore));
       if (op.op !== 'station' || op.built === forward) continue;
       // a train at its platform stands in the way; a stop or a job on a route does not
       const at = fleet.trainAt(op.station);
@@ -577,6 +613,10 @@ export class BuildStep implements HistoryStep {
       case 'fill':
         this.settle(op.money, forward);
         b.setFilled(op.tile, forward);
+        break;
+      case 'bore':
+        if (op.built === forward) b.standBore(op.bore);
+        else b.dropBore(op.bore);
         break;
       case 'road':
         b.setRoad(op.x, op.y, op.laid === forward);
@@ -688,7 +728,7 @@ export function stepLabel(ops: readonly BuildOp[]): string {
   const tracks = ops.filter((op): op is TrackOp => op.op === 'track' && !op.aside);
   if (tracks.length) return trackLabel(tracks);
   const main = ops.filter((op) => op.op !== 'road' || !op.spur);
-  const first = main[0] ?? ops[0];
+  const first = main.find((op) => op.op === 'bore') ?? main[0] ?? ops[0];
   const done = (built: boolean, what: string) => (built ? H.built(what) : H.demolished(what));
   switch (first.op) {
     case 'station':
@@ -706,6 +746,11 @@ export function stepLabel(ops: readonly BuildOp[]): string {
       // the spurs a stroke brought are tiles of road it built
       const n = ops.filter((op) => op.op === 'road').length;
       return first.laid ? H.builtTiles(n, H.road) : H.demolishedTiles(n, H.road);
+    }
+    case 'bore': {
+      const n = boreTiles(first.bore).length,
+        name = (first.bore.way === 'over' ? H.bridgeOf : H.tunnelOf)(lineName(first.bore.cls));
+      return first.built ? H.builtTiles(n, name) : H.demolishedTiles(n, name);
     }
     case 'stationLevel': {
       const { was, now } = first;

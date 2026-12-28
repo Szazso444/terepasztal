@@ -1,5 +1,6 @@
 import { RoundMap } from './roundMap';
 import { pacedStops } from './autoStops';
+import { BELOW, surfaceY } from '../world/below';
 import { railGrade, type RailBed } from '../world/railProfile';
 import { blockingGroups, blockingCycles } from './recovery';
 import {
@@ -171,7 +172,7 @@ export class Fleet {
   supplierOf(t: Train): ResourceStore | null {
     const stores = this.builder.stores;
     const head = t.headTile;
-    const own = stores.drawsFrom(head && stores.supplierFor(head.x, head.y));
+    const own = stores.drawsFrom(head && stores.supplierFor(head.x, surfaceY(head.y)));
     return own ?? (hasGlobalStock() ? stores.global : null);
   }
   /**
@@ -619,8 +620,7 @@ export class Fleet {
         tiles++;
         // a consist shorter than half a tile still needs the gate's onward tile checked
         if (run >= need + 0.5 && tiles >= 2) break;
-        const nx = cx + DIR_DX[out2];
-        const ny = cy + DIR_DY[out2];
+        const { x: nx, y: ny } = this.track.next(cx, cy, out2);
         if (!this.track.connected(cx, cy, out2)) break;
         const np = this.track.get(nx, ny)!;
         if (!t.access.classes.has(pieceClassFor(np, (out2 + 2) % 4))) break;
@@ -735,7 +735,9 @@ export class Fleet {
   /**
    * Find a home for every train without one: after a load, and when a depot is removed or stands
    * again. It goes to the first depot of its gauge on its rails, else to the first of its gauge.
-   * Each depot's rails are walked once, and only for such a train. Nothing here moves a train.
+   * Each depot's rails are walked once, and only for such a train. Nothing here moves a train. The
+   * tiles under every train are noted too: a loaded game that stands paused must not let the player
+   * take up track with a train on it.
    */
   settleHomes() {
     const rails = new Map<Station, Set<number>>();
@@ -751,6 +753,7 @@ export class Fleet {
       const key = head ? head.y * this.map.w + head.x : -1;
       t.depotId = (depots.find((d) => reaches(d, key)) ?? depots[0])?.id ?? null;
     }
+    this.rebuildOccupancy();
   }
   /** A stand-in engine of a gauge for previews: one the player owns, else a starter. */
   probeLoco(gauge: Gauge): LocoSlotInit {
@@ -1404,7 +1407,8 @@ export class Fleet {
    */
   private drainStore(t: Train): ResourceStore | null {
     const stores = this.builder.stores;
-    const at = t.headTile ?? t.atStation;
+    const head = t.headTile;
+    const at = head ? { x: head.x, y: surfaceY(head.y) } : t.atStation;
     if (hasGlobalStock()) return (at ? stores.supplierFor(at.x, at.y) : null) ?? stores.global;
     if (at)
       return stores.supplierFor(at.x, at.y) ?? stores.nearest(at.x, at.y, Infinity)[0] ?? null;
@@ -1434,9 +1438,11 @@ export class Fleet {
   /** The train standing on one of `tiles`, read from the cars as they stand now. */
   trainOn(tiles: readonly { x: number; y: number }[]): Train | undefined {
     const keys = new Set(tiles.map((t) => t.y * this.map.w + t.x));
-    // a pod over an overpass counts as on the tile too (`Train.tileKey`)
+    // a train on the upper level of an overpass counts as on the tile too (`Train.tileKey`)
     const area = this.map.w * this.track.h;
-    return this.trains.find((t) => t.occupancyKeys(this.map.w).some((k) => keys.has(k % area)));
+    return this.trains.find((t) =>
+      t.occupancyKeys(this.map.w).some((k) => keys.has(k >= BELOW * this.map.w ? k : k % area)),
+    );
   }
   /** The train standing at a station's platform now. A stop or a job there still to come is not. */
   trainAt(s: Station): Train | undefined {
@@ -1457,9 +1463,8 @@ export class Fleet {
     const below = this.occ.get(key) ?? NOBODY;
     if (!this.track.overpass(x, y)) return below;
     const t = self < 0 ? undefined : this.byId(self);
-    const above = key + this.map.w * this.track.h;
-    if (t) return t.pod ? (this.occ.get(above) ?? NOBODY) : below;
-    return [...below, ...(this.occ.get(above) ?? NOBODY)];
+    if (t) return this.occ.get(t.tileKey(x, y, this.map.w)) ?? NOBODY;
+    return [...below, ...(this.occ.get(key + this.map.w * this.track.h) ?? NOBODY)];
   }
   private listOf(id: number) {
     let list = this.alone.get(id);
@@ -1482,6 +1487,7 @@ export class Fleet {
     now: number,
     speedFactor: number,
     tileMul?: (x: number, y: number) => number,
+    belowSpeedFactor = 1,
   ): TickCtx {
     return {
       track: this.track,
@@ -1502,13 +1508,27 @@ export class Fleet {
       occupants: (x, y, self = -1) => this.idsOn(x, y, self),
       now,
       speedFactor,
+      belowSpeedFactor,
       tileMul,
       stores: this.builder.stores,
-      powered: (x, y) => this.powered(x, y),
+      // off the ground, wire and current are asked at the stretch's mouth (`Builder.feedTile`)
+      powered: (x, y) => {
+        const at = this.builder.feedTile(x, y);
+        return this.powered(at.x, at.y);
+      },
       onGrid: (x, y) => this.onGrid(x, y),
-      supplyAt: (x, y) => this.supplyAt(x, y),
-      gridFactor: (x, y) => this.gridFactor(x, y),
-      gridDraw: (x, y, u) => this.gridDraw(x, y, u),
+      supplyAt: (x, y) => {
+        const at = this.builder.feedTile(x, y);
+        return this.supplyAt(at.x, at.y);
+      },
+      gridFactor: (x, y) => {
+        const at = this.builder.feedTile(x, y);
+        return this.gridFactor(at.x, at.y);
+      },
+      gridDraw: (x, y, u) => {
+        const at = this.builder.feedTile(x, y);
+        this.gridDraw(at.x, at.y, u);
+      },
       signals: this.signals.count === 0 || this.signals.level === 'token' ? null : this.signals,
       tokenBlocked: (x, y, self) => this.tokenBlocked(x, y, self),
       headway: (t) => {
@@ -1840,7 +1860,13 @@ export class Fleet {
     for (const t of this.trains) t.capturePoses();
   }
 
-  tick(gdt: number, now: number, speedFactor = 1, tileMul?: (x: number, y: number) => number) {
+  tick(
+    gdt: number,
+    now: number,
+    speedFactor = 1,
+    tileMul?: (x: number, y: number) => number,
+    belowSpeedFactor = 1,
+  ) {
     this.followLines();
     this.skipLostStops(now);
     this.clockTime = now;
@@ -1848,7 +1874,7 @@ export class Fleet {
     this.rebuildReservations();
     this.gridBegin();
     this.traffic.assign(this.trains, now);
-    const ctx = this.ctx(now, speedFactor, tileMul);
+    const ctx = this.ctx(now, speedFactor, tileMul, belowSpeedFactor);
     for (const t of this.trains)
       if (t.mode === 'maintenance' && !t.hasMaintenanceWagon) this.leaveMaintenance(t);
     for (const t of this.trains) {
@@ -1965,7 +1991,7 @@ export class Fleet {
     const ids = group.map((t) => t.id).sort((a, b) => a - b);
     const head = group[0]?.headTile;
     if (!head) return;
-    this.jamLog.set(ids.join(','), { ids, x: head.x, y: head.y, seen: now });
+    this.jamLog.set(ids.join(','), { ids, x: head.x, y: surfaceY(head.y), seen: now });
   }
   /**
    * The jams in force now, for the player to be told of: the trains in each (still in the fleet
@@ -2204,8 +2230,7 @@ export class Fleet {
       let dir = openA ? a : b;
       let switched = false;
       for (let i = 0; i < w * this.map.h && track.connected(x, y, dir); i++) {
-        x += DIR_DX[dir];
-        y += DIR_DY[dir];
+        ({ x, y } = track.next(x, y, dir));
         const next = track.get(x, y);
         if (!plain(next)) {
           switched = true;

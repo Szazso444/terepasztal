@@ -1,5 +1,6 @@
 import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
 import type { TrackGraph, TrackPiece } from '../world/track';
+import { surfaceY } from '../world/below';
 import type { PathSegment } from '../world/pathfinding';
 
 export interface WaitingTrain {
@@ -132,8 +133,7 @@ export function findRefugePath(
         track.resolveRoutes(path);
         if (!accept || accept(path)) return path;
       }
-      const x = s.x + DIR_DX[out];
-      const y = s.y + DIR_DY[out];
+      const { x, y } = track.next(s.x, s.y, out);
       const entry = opposite(out);
       if (!track.opensTo(x, y, entry) || blocked(x, y)) continue;
       if (!access(track.get(x, y)!, entry)) continue;
@@ -158,7 +158,12 @@ export function turnIndex(path: readonly PathSegment[]) {
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1];
     const b = path[i];
-    if (b.x !== a.x + DIR_DX[a.out] || b.y !== a.y + DIR_DY[a.out] || b.in !== opposite(a.out))
+    // through a mouth the line goes on a level lower or higher: only the column is compared
+    if (
+      b.x !== a.x + DIR_DX[a.out] ||
+      surfaceY(b.y) !== surfaceY(a.y) + DIR_DY[a.out] ||
+      b.in !== opposite(a.out)
+    )
       return i;
   }
   return path.length;
@@ -206,8 +211,7 @@ export function statesReaching(
     const nx = tile % w;
     const ny = (tile - nx) / w;
     // the train came onto (nx, ny) through `entry`, from the neighbour on that side
-    const x = nx + DIR_DX[entry];
-    const y = ny + DIR_DY[entry];
+    const { x, y } = track.next(nx, ny, entry);
     const out = opposite(entry);
     if (!track.connected(x, y, out) || !access(track.get(nx, ny)!, entry)) continue;
     const from = track.get(x, y)!;

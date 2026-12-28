@@ -73,6 +73,11 @@ export function expandSave(save: SaveGame, ring = 1): SaveGame {
   ]);
   save.wires = (save.wires ?? []).map(([x, y, k]) => [x + d, y + d, k]);
   save.roads = (save.roads ?? []).map(([x, y]) => [x + d, y + d]);
+  if (save.bores)
+    save.bores = save.bores.map((b) => ({
+      ...b,
+      path: b.path.map(([x, y, ...rest]): (typeof b.path)[number] => [x + d, y + d, ...rest]),
+    }));
   if (save.underground) save.underground = shiftUnderground(save.underground, d);
   if (save.groundLevel) save.groundLevel = shiftGroundLevel(save.groundLevel, d);
   if (save.groundTerrain) save.groundTerrain = shiftGroundLevel(save.groundTerrain, d);
