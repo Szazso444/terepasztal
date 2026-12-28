@@ -399,7 +399,7 @@ export interface GroundFitArt {
 }
 /**
  * Colour statistics measured from the atlases (terrain/mountain_* frames, and the rock material
- * of assets/terrain-surfaces.png); re-measure if either is regenerated.
+ * of assets/terrain-surfaces.webp); re-measure if either is regenerated.
  */
 const SPRITE_ROCK = { mean: [118, 116, 109], std: [47.1, 37, 26] };
 const TERRAIN_ROCK = { mean: [138, 133, 119], std: [45.6, 36.5, 26.7] };

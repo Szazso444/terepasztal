@@ -18,7 +18,7 @@ async function open(smoothGround) {
   const page = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   if (smoothGround)
-    await page.route('**/assets/terrain-surfaces.png', (route) =>
+    await page.route('**/assets/terrain-surfaces.{png,webp}', (route) =>
       route.fulfill({ path: 'scratchpad/style-options/terrain-surfaces-smooth.png', contentType: 'image/png' }),
     );
   await page.goto('http://127.0.0.1:5190/scratchpad/terrain-production/');

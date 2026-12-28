@@ -1,7 +1,7 @@
 /**
  * What stands along rivers and lake shores: rocks on the waterline and in the shallows, reeds and
  * ferns between them, flowering shrubs a little up the bank, and gaps where the grass runs down to
- * the water (public/assets/loading-1.png). Picture only: decided from the world seed and position,
+ * the water (public/assets/loading-1.webp). Picture only: decided from the world seed and position,
  * so a map that grows moves nothing, and read off the painter's own waterline (`paintedWater`).
  */
 import { hash2 } from '../engine/rng';

@@ -23,25 +23,35 @@ export function readSheet(pngPath) {
   return Object.assign(png, { width, height, data });
 }
 
-/** Where the lossless stream starts in a WebP file; throws on any other kind of file. */
-function losslessStart(bytes) {
+const cut = () => new Error('the WebP is truncated');
+
+/**
+ * Where the lossless stream lies in a WebP file: its first byte after the signature, and the end of
+ * its chunk. Throws on any other kind of file, and on one shorter than its sizes say.
+ */
+function losslessChunk(bytes) {
   if (bytes.toString('latin1', 0, 4) !== 'RIFF' || bytes.toString('latin1', 8, 12) !== 'WEBP')
     throw new Error('not a WebP file');
-  for (let at = 12; at + 8 <= bytes.length;) {
-    const kind = bytes.toString('latin1', at, at + 4);
+  const riffEnd = 8 + bytes.readUInt32LE(4);
+  if (riffEnd > bytes.length) throw cut();
+  for (let at = 12; at + 8 <= riffEnd;) {
+    const kind = bytes.toString('latin1', at, at + 4),
+      size = bytes.readUInt32LE(at + 4);
+    if (at + 8 + size > riffEnd) throw cut();
     if (kind === 'VP8L') {
-      if (bytes[at + 8] !== 0x2f) throw new Error('not a lossless stream');
-      return at + 9;
+      // the signature and the four bytes of the image's size
+      if (size < 5 || bytes[at + 8] !== 0x2f) throw new Error('not a lossless stream');
+      return { start: at + 9, end: at + 8 + size };
     }
     if (kind === 'VP8 ' || kind === 'ANIM') break;
-    at += 8 + bytes.readUInt32LE(at + 4) + (bytes.readUInt32LE(at + 4) & 1);
+    at += 8 + size + (size & 1);
   }
   throw new Error('not a lossless WebP');
 }
 
-/** The size of a lossless WebP, from its header. Throws when the file is lossy. */
+/** The size of a lossless WebP, from its header. Throws when the file is lossy or cut short. */
 export function webpSize(bytes) {
-  const bits = bytes.readUInt32LE(losslessStart(bytes));
+  const bits = bytes.readUInt32LE(losslessChunk(bytes).start);
   return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
 }
 
@@ -62,18 +72,22 @@ const NEAR = (
   .map((p) => p.split(',').map(Number));
 
 /** Bits of the stream, lowest first. */
-function bitReader(bytes, start) {
+function bitReader(bytes, start, end) {
   let pos = start,
     held = 0,
-    count = 0;
+    count = 0,
+    left = (end - start) * 8;
   const fill = () => {
     while (count <= 24) {
-      held |= (pos < bytes.length ? bytes[pos] : 0) << count;
+      held |= (pos < end ? bytes[pos] : 0) << count;
       pos++;
       count += 8;
     }
   };
+  // a look past the end sees zeros; taking a bit from there is a stream cut short
   const drop = (n) => {
+    left -= n;
+    if (left < 0) throw cut();
     held >>>= n;
     count -= n;
   };
@@ -96,12 +110,18 @@ function bitReader(bytes, start) {
 function prefixCode(lengths) {
   const used = [];
   for (let s = 0; s < lengths.length; s++) if (lengths[s]) used.push(s);
+  if (!used.length) throw new Error('damaged WebP: a code with no symbol');
   if (used.length < 2) {
-    const only = used[0] ?? 0;
+    const only = used[0];
     return () => only;
   }
   const count = new Array(16).fill(0);
-  for (const s of used) count[lengths[s]]++;
+  let room = 1 << 15;
+  for (const s of used) {
+    count[lengths[s]]++;
+    room -= 1 << (15 - lengths[s]);
+  }
+  if (room !== 0) throw new Error('damaged WebP: the code lengths make no prefix code');
   const first = new Array(16).fill(0),
     offset = new Array(16).fill(0);
   for (let n = 1, code = 0, at = 0; n < 16; n++) {
@@ -148,6 +168,7 @@ function readCode(bits, alphabet) {
   for (let i = 0; i < n; i++) short[LENGTH_ORDER[i]] = bits.read(3);
   const lengthOf = prefixCode(short);
   let left = bits.read(1) ? 2 + bits.read(2 + 2 * bits.read(3)) : alphabet;
+  if (left > alphabet) throw new Error('damaged WebP: more code lengths than symbols');
   for (let s = 0, last = 8; s < alphabet && left > 0; left--) {
     const c = lengthOf(bits);
     if (c < 16) {
@@ -156,6 +177,7 @@ function readCode(bits, alphabet) {
     } else {
       const fill = c === 16 ? last : 0;
       let run = c === 16 ? 3 + bits.read(2) : c === 17 ? 3 + bits.read(3) : 11 + bits.read(7);
+      if (s + run > alphabet) throw new Error('damaged WebP: more code lengths than symbols');
       while (run--) lengths[s++] = fill;
     }
   }
@@ -173,7 +195,11 @@ const sizeIn = (n, b) => (n + (1 << b) - 1) >> b;
 
 /** One entropy coded picture of ARGB words. */
 function readImage(bits, width, height, top) {
-  const cacheBits = bits.read(1) ? bits.read(4) : 0;
+  let cacheBits = 0;
+  if (bits.read(1)) {
+    cacheBits = bits.read(4);
+    if (cacheBits < 1 || cacheBits > 11) throw new Error('damaged WebP: a colour cache size');
+  }
   let meta = null,
     metaBits = 0,
     groups = 1;
@@ -215,6 +241,8 @@ function readImage(bits, width, height, top) {
         const [dx, dy] = NEAR[code - 1];
         back = Math.max(1, dx + dy * width);
       }
+      if (back > at || at + length > out.length)
+        throw new Error('damaged WebP: a copy from outside the picture');
       for (let i = 0; i < length; i++) {
         out[at] = out[at - back];
         keep(out[at++]);
@@ -276,12 +304,16 @@ const signed = (v) => (v << 24) >> 24;
 
 /** RGBA bytes of a lossless WebP. */
 export function decodeWebp(bytes) {
-  const { width, height } = webpSize(bytes);
-  const bits = bitReader(bytes, losslessStart(bytes) + 4);
+  const { width, height } = webpSize(bytes),
+    { start, end } = losslessChunk(bytes);
+  const bits = bitReader(bytes, start + 4, end);
+  const seen = new Set();
   const undo = [];
   let across = width;
   while (bits.read(1)) {
     const kind = bits.read(2);
+    if (seen.has(kind)) throw new Error('damaged WebP: a transform twice');
+    seen.add(kind);
     const wide = across;
     if (kind === 0 || kind === 1) {
       const block = bits.read(3) + 2,
