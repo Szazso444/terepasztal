@@ -36,6 +36,8 @@ export interface GroundPlan {
   at?: Tile;
   /** tiles the drag is short of, where a ramp has no room in it */
   missing?: number;
+  /** does the drag meet a line it may not meet on the level? */
+  crosses: boolean;
   cost: Cost;
 }
 
@@ -62,6 +64,13 @@ function meets(
   // the same line along the same way is no crossing: the drag runs on over it
   if (kind === 'straight' && p.kind === 'straight' && p.cls === cls && (p.rot & 1) === (rot & 1))
     return false;
+  // nor is a crossing that carries the line along this way already
+  if (
+    kind === 'straight' &&
+    p.kind === 'crossing' &&
+    ((rot & 1) === (p.rot & 1) ? p.cls : p.cls2) === cls
+  )
+    return false;
   const lies = [p.cls, p.cls2 ?? p.cls];
   // the tube stands over a railway, a road and a guideway on the ground as it is
   if (cls === 'hyperloop') return lies.includes('hyperloop');
@@ -85,7 +94,9 @@ export function planGround(
   cls: TrackClass,
   cross: 'over' | 'under' = 'over',
 ): GroundPlan {
+  let crosses = false;
   const no = (reason: string, at?: Tile, missing?: number): GroundPlan => ({
+    crosses,
     cls,
     ground: [],
     stretches: [],
@@ -111,6 +122,8 @@ export function planGround(
         ? [i]
         : [],
     );
+
+  crosses = crossings.length > 0;
 
   /** A run of the path one stretch takes: the crossings from `a` to `b`, the ramps at `rise`. */
   interface Run {
@@ -193,6 +206,10 @@ export function planGround(
     },
     ground: LinePiece[] = path.flatMap(([x, y, rot, kind], i): LinePiece[] => {
       if (taken(i)) return [];
+      // a crossing that carries the line this way stands as it is
+      const lies = builder.track.get(x, y);
+      if (kind === 'straight' && lies?.kind === 'crossing')
+        if (((rot & 1) === (lies.rot & 1) ? lies.cls : lies.cls2) === cls) return [];
       const put = item(x, y, rot, kind);
       // the crossing goes over the straight that lies there, which is given back
       return [{ kind: 'track', x, y, item: put, rot, over: put.kind === 'crossing' }];
@@ -203,11 +220,15 @@ export function planGround(
     return no(line.reason ?? STR.build.boreShape, p && { x: p.x, y: p.y });
   }
   const cost = runs.reduce((c, r) => add(c, r.stretch.cost), ground.length ? line.cost : {}),
-    pays = builder.affordable(cost, path[0][0], path[0][1]);
+    // with no stretch the line's own check has asked the stock
+    pays = runs.length
+      ? builder.affordable(cost, path[0][0], path[0][1])
+      : { ok: !ground.length || line.ok, reason: line.reason };
   return {
     cls,
     ground,
     stretches: runs.map((r) => r.stretch),
+    crosses,
     ok: pays.ok,
     reason: pays.reason,
     cost,

@@ -60,6 +60,15 @@ crossing or station must stay level, so `rampReach` reports it and the raise is 
 laying such a piece where a ramp climbs. A road on a bridge has no ramps and keeps the bridge at
 its banks' height, and no road goes on a raised deck.
 
+## Bridges and tunnels
+
+A stretch (`src/world/below.ts`) stands on rows of its own off the ground, between a ramp at each
+end. A ramp is `rampLength(cls, rise)` tiles (`src/world/clearance.ts`): the line's curve and
+`RAMP_BEYOND_CURVE` at four levels, the tube six, and longer by the square root of any other rise.
+Its bed is the S of `stretchShare`, begun half a tile inside the high part; `bridgeLevel`
+(`src/world/railProfile.ts`) gives a bridge's bed at a tile position. The beds of `railProfile` are
+of the ground and do not count it, so no terrain rises under a ramp and no train slows on one.
+
 ## Humps
 
 Where the guideway or the tube passes over another line or a road (`src/world/overpass.ts`, derived

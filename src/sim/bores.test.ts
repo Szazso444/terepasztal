@@ -203,7 +203,7 @@ describe('building a line below', () => {
     commands.act(() => w.builder.placeBore(path(10, ROW, 15), 'hyperloop'));
     const built = state();
     expect(commands.history.undoLabel).toBe(
-      STR.history.builtTiles(15, STR.toolbar.trackClass.hyperloop),
+      STR.history.builtTiles(15, STR.history.tunnelOf(STR.toolbar.trackClass.hyperloop)),
     );
     expect(commands.history.undo()).toEqual({ ok: true });
     expect(state()).toEqual(empty);

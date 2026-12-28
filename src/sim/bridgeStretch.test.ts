@@ -3,7 +3,7 @@ import { Dir } from '../engine/iso';
 import { straightBore } from '../testing/bores';
 import { simWorld, type SimWorld } from '../testing/simWorld';
 import { STR } from '../strings';
-import { ABOVE, type BorePiece } from '../world/below';
+import { ABOVE, BELOW, type BorePiece } from '../world/below';
 import { minRise, rampLength, structureTop } from '../world/clearance';
 import { findPath } from '../world/pathfinding';
 import { Terrain } from '../world/tiles';
@@ -187,5 +187,30 @@ describe('a bridge of every line', () => {
     expect(state()).toEqual(before);
     expect(commands.history.redo()).toEqual({ ok: true });
     expect(w.builder.boresToJSON()).toEqual(saved);
+  });
+
+  it('keeps its line, is named for what it is, and is told from a tunnel under it', () => {
+    const w = world();
+    const commands = new Commands(w);
+    const path = along('branch', 9);
+    expect(w.builder.placeBore(path, 'branch', 'over')).toBe(true);
+    const x = middle(path),
+      under = straightBore(x, ROW - 10, Dir.S, 2 * rampLength('branch') + 9, 'main').path;
+    expect(w.builder.placeBore(under, 'main', 'under')).toBe(true);
+    expect(w.builder.boreAt(x, ROW + ABOVE)?.way).toBe('over');
+    expect(w.builder.boreAt(x, ROW + BELOW)?.way).toBe('under');
+    expect(w.builder.boreAt(path[0][0], ROW)?.way).toBe('over');
+    for (const dir of ['up', 'down'] as const)
+      expect(w.builder.checkReclass([{ x: path[0][0], y: ROW }], dir)).toMatchObject({
+        ok: false,
+        reason: STR.build.reclass.stretch,
+      });
+    w.builder.free = false;
+    commands.act(() => w.builder.removeBore(x, ROW + ABOVE));
+    const tiles = path.length;
+    expect(commands.history.undoLabel).toBe(
+      STR.history.demolishedTiles(tiles, STR.history.bridgeOf(STR.toolbar.trackClass.branch)),
+    );
+    expect(w.builder.bores.map((b) => b.way)).toEqual(['under']);
   });
 });

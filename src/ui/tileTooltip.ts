@@ -64,6 +64,10 @@ export interface TileSnapshot {
   powered: boolean;
   /** the stretch below through this tile: its line, and whether a ramp of it stands here */
   below?: { line: string; ramp: boolean } | null;
+  /** the lines of the bridges whose deck passes over this tile, the lowest first */
+  above?: readonly string[];
+  /** the line of the bridge whose ramp stands on this tile */
+  bridgeRamp?: string;
   /** the rare landmark whose footprint covers it; the game gives `landmarks.at(x, y)` as it is */
   landmark?: { def: string; stage: string } | null;
   /** what the ground does to the cost of track here (`Builder.terrainMul`): 0 none can be laid */
@@ -188,6 +192,8 @@ export function tileTip(s: TileSnapshot): TipDoc {
   if (s.wear) out.push(line(T.wear(s.wear.percent, STR.wear.state[s.wear.state])));
   if (s.wear?.bedding) out.push(line(STR.wear.bedding(s.wear.bedding)));
   if (s.below) out.push(line((s.below.ramp ? T.belowRamp : T.belowLine)(s.below.line)));
+  if (s.bridgeRamp) out.push(line(T.aboveRamp(s.bridgeRamp)));
+  for (const l of s.above ?? []) out.push(line(T.aboveLine(l)));
   if (s.decor) {
     out.push(text(s.decor.name));
     for (const l of s.decor.lines) out.push(line(l));
