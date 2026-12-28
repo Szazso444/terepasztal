@@ -112,19 +112,19 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   narrow. **Branch**, **Main** and **Trunk Line** make up the standard network (curve and switch
   footprints 2×2, 3×3, 4×4) and are built from the Steam, Diesel and Electric Age; track upgrades
   one line at a time (`U`, `Shift+U`). **Maglev Guideway** (Magnetic Age) and **Hyperloop Tube**
-  (Hyper Age) are networks of their own. Drag either over anything and it goes over by itself, rising as far as
-  it must, so no train of theirs waits at a crossing; both stand in water without a bridge. Cost multipliers run 0.6, 1, 1.5, 2.5, 4
-  and 4 (`LINES` in `src/world/track.ts`). Every footprint, radius and cost derives from the
-  line's number `n`.
+  (Hyper Age) are networks of their own, and neither crosses another line of its kind on the level.
+  Cost multipliers run 0.6, 1, 1.5, 2.5, 4 and 4 (`LINES` in `src/world/track.ts`). Every footprint,
+  radius and cost derives from the line's number `n`.
 - **Hyperloop** (Hyper Age): the tube stands on high pylons and runs straight only. It passes over
   other lines, roads and water without a bridge, and what runs below never waits for a pod. Pods
   are bought and kept in **Tube Terminals**, which also feed their straight stretch from the power
   grid; pods take no wire, carry people and light goods, and passengers board at Stations beside
   the tube. Two such Stations at least 40 tiles apart get long-distance travellers, three times
   their passengers, as far as the people living around them go.
-- **Below:** with a tube or guideway straight in hand, `B` builds under the ground and water. One
-  drag makes a stretch with a ramp at each end, 13 tiles at least; it passes under anything but
-  another line below and the Drill's work (`docs/railway-guide.md`).
+- **Ground, bridge and tunnel:** with a straight of any line in hand, the buttons or `B` choose the
+  way. A bridge passes over everything, a tunnel under it, each one drag with a ramp at each end; on
+  the ground the game puts a bridge in by itself where the line may not cross another
+  (`docs/railway-guide.md`).
 - **Luxury** (Hyper Age): the Luxury Works makes luxury goods of electronics and plastics, which
   the people of a level 6 House ask for.
 - **Track planner**: drag lays straights; clicking the Track tool on one tile and then another

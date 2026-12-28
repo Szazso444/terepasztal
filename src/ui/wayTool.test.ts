@@ -167,7 +167,7 @@ describe('Ground, Bridge and Tunnel', () => {
     expect(h.builder.track.pieces.size).toBe(0);
   });
 
-  it('lays ordinary track with Below off', () => {
+  it('lays ordinary track on the ground', () => {
     const h = harness();
     h.b.setTool({ kind: 'track', item: TUBE });
     h.drag(10, 22);
