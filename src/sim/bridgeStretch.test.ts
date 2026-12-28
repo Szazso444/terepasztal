@@ -139,7 +139,7 @@ describe('a bridge of every line', () => {
     expect(w.builder.checkTrack(x, ROW, { kind: 'straight', cls: 'main' }, 0).ok).toBe(true);
     expect(w.builder.checkRoad(x, ROW).ok).toBe(true);
     expect(w.builder.checkBuilding(x, ROW, 'plastics_works').reason).toBe(STR.build.underBridge);
-    expect(w.builder.checkStation(x, ROW, 'station').reason).toBe(STR.build.crossStation);
+    expect(w.builder.checkStation(x, ROW, 'station').reason).toBe(STR.build.underBridge);
     expect(w.builder.checkGround([{ x, y: ROW }], 1).ok).toBe(false);
     // a mouth of a tunnel fits, and the tunnel itself is out of its way
     const tunnel = straightBore(x, ROW - 10, Dir.S, 21, 'branch').path;

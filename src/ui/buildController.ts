@@ -1786,17 +1786,24 @@ export class BuildController {
     sprites: readonly Sprite[],
     /** the tiles of a road in hand, which a guideway there would rise over */
     roads: readonly { x: number; y: number }[] = [],
+    /** the platforms in hand, which a guideway over them would be built under by */
+    platforms: readonly { x: number; y: number; defId: string }[] = [],
   ) {
-    const under = roads.filter((r) => this.builder.track.get(r.x, r.y)?.cls === 'maglev');
-    if (!under.length && !list.some((l) => /_(maglev|hyperloop)_/.test(l.frame))) return;
+    const guideway = (t: { x: number; y: number }) =>
+        this.builder.track.get(t.x, t.y)?.cls === 'maglev',
+      under = roads.filter(guideway),
+      decks = platforms.filter(guideway);
+    if (!under.length && !decks.length && !list.some((l) => /_(maglev|hyperloop)_/.test(l.frame)))
+      return;
     this.overpassSeen = true;
     const key = JSON.stringify([
       this.builder.track.version,
       list.map((l) => [l.x, l.y, l.frame]),
       under.map((r) => [r.x, r.y]),
+      decks.map((p) => [p.x, p.y, p.defId]),
     ]);
     this.world.setOverpassGhost?.(key, list, sprites, () =>
-      overpassAhead(this.builder, list, under),
+      overpassAhead(this.builder, list, under, decks),
     );
   }
 
@@ -2335,6 +2342,8 @@ export class BuildController {
             : [],
         ),
         [],
+        [],
+        pieces.flatMap((p) => (p.kind === 'platform' ? [p] : [])),
       );
       this.status(check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''));
       return;
@@ -2349,6 +2358,8 @@ export class BuildController {
     // the platform drawn as it will stand on this tile: over its track, its water, its neighbours.
     // The model is its own footprint, so no diamond is laid over it.
     const meshed = !raising && this.showBridgeGhost([{ ...t, rot: 0 }], defId, [check.ok], false);
+    // a guideway over the platform is built under by it: how it would rise
+    if (!raising && check.ok) this.showOverpass([], [], [], [{ x: t.x, y: t.y, defId }]);
     if (raising) this.dropBridgeGhost();
     else if (!meshed)
       this.placeGhostAt(

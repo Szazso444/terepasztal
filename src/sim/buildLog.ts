@@ -67,6 +67,8 @@ export type PieceSpec = Pick<TrackPiece, 'kind' | 'rot' | 'cls' | 'cls2' | 'form
   health?: number;
   /** `PieceWear.salvage`, of a piece an upgrade or a downgrade left with less than its price */
   salvage?: number;
+  /** `TrackPiece.eased`: the guideway was built under */
+  eased?: true;
 };
 
 /** A station's level and the upgrade under way. */
@@ -192,8 +194,16 @@ function tileState(b: Builder, x: number, y: number): string {
 }
 
 function pieceSpec(p: PieceSpec): PieceSpec {
-  const { kind, rot, cls, cls2, form, salvage } = p;
-  return { kind, rot, cls, cls2, form, ...(salvage !== undefined && { salvage }) };
+  const { kind, rot, cls, cls2, form, salvage, eased } = p;
+  return {
+    kind,
+    rot,
+    cls,
+    cls2,
+    form,
+    ...(salvage !== undefined && { salvage }),
+    ...(eased && { eased }),
+  };
 }
 function pieceAt(track: TrackGraph, x: number, y: number): PieceSpec | null {
   const p = track.get(x, y);

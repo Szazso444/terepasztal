@@ -9,7 +9,15 @@
  */
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
 import { levelAt, type Elevated } from './elevation';
-import { MAX_RISE, rampShare, rampTiles, riseOver, type Lower, type UpperLine } from './clearance';
+import {
+  MAX_RISE,
+  rampLength,
+  rampShare,
+  rampTiles,
+  riseOver,
+  type Lower,
+  type UpperLine,
+} from './clearance';
 import { baseLevel, type BedsUnder, type DeckAt } from './railProfile';
 import { portClass, type TrackClass, type TrackGraph, type TrackPiece } from './track';
 
@@ -18,6 +26,8 @@ export interface Hump {
   from: number;
   to: number;
   rise: number;
+  /** tiles of each ramp where it is longer than `rampTiles` gives: a guideway built under since */
+  ramp?: number;
 }
 export interface Overpasses {
   /** by tile key, where a line passes over another, the level its bed stands at there */
@@ -56,6 +66,8 @@ export interface OverpassGround {
   stays?: (x: number, y: number) => boolean;
   /** no line passes over another here: a station or its platform tiles, or a tunnel */
   flat?: (x: number, y: number) => boolean;
+  /** no longer ramp than `rampTiles` may stand here: what is on the tile stands as high already */
+  cramped?: (x: number, y: number) => boolean;
   /** a road crosses the tile */
   road?: (x: number, y: number) => boolean;
   /** what the beds are read from, as `railProfile` reads it */
@@ -105,7 +117,12 @@ export function planOverpasses(
   track: TrackGraph,
   ground: OverpassGround = {},
 ): Overpasses {
-  const { stays = () => false, flat = () => false, road = () => false } = ground;
+  const {
+    stays = () => false,
+    flat = () => false,
+    road = () => false,
+    cramped = () => false,
+  } = ground;
   let candidates: Candidate[] = [];
   for (const [k, p] of track.pieces) {
     // what runs below the ground passes over nothing
@@ -207,11 +224,11 @@ export function planOverpasses(
     return !!p && p.links.some((l) => l.includes(back)) && portClass(p, back) === line;
   }
   /** May a hump of `line` stand on the tile: a plain straight, or a crossing it runs under? */
-  function takes(k: number, d: Dir, line: UpperLine): boolean {
+  function takes(k: number, d: Dir, line: UpperLine, long: boolean): boolean {
     const x = k % map.w,
       y = Math.floor(k / map.w),
       p = track.get(x, y);
-    if (!p || p.unit || stays(x, y)) return false;
+    if (!p || p.unit || stays(x, y) || (long && cramped(x, y))) return false;
     if (p.kind === 'straight') return p.links.length === 1 && p.links[0].includes(d);
     const pass = passingOver(p);
     return !!pass && !p.links[pass.link].includes(d) && onward(p, d, line);
@@ -239,31 +256,36 @@ export function planOverpasses(
     };
     const at = new Map(all.map((c) => [humpKey(c.k, alongX(c.dir)), c])),
       done = new Set<Candidate>();
-    for (const first of all) {
-      if (done.has(first)) continue;
-      const x = alongX(first.dir),
+    /** The crossings that share a hump with `first`, its ramps the longer ones or not. */
+    function shape(first: Candidate, long: boolean) {
+      const ramps = (rise: number) =>
+          long && rise ? rampLength(first.line, rise) : rampTiles(rise),
+        x = alongX(first.dir),
         axis: Dir[] = x ? [Dir.W, Dir.E] : [Dir.N, Dir.S],
         group = [first];
-      done.add(first);
       let rise = first.rise;
       // every crossing whose ramps would run into these shares their hump, at the highest rise
       for (let grew = true; grew;) {
         grew = false;
         for (const c of group)
           for (const d of axis)
-            for (const [i, k] of walk(c, d, rampTiles(rise) + rampTiles(MAX_RISE)).entries()) {
+            for (const [i, k] of walk(c, d, ramps(rise) + ramps(MAX_RISE)).entries()) {
               const other = at.get(humpKey(k, x));
-              if (!other || done.has(other)) continue;
-              if (i >= rampTiles(rise) + rampTiles(other.rise)) continue;
+              if (!other || done.has(other) || group.includes(other)) continue;
+              if (i >= ramps(rise) + ramps(other.rise)) continue;
               group.push(other);
-              done.add(other);
               rise = Math.max(rise, other.rise);
               grew = true;
             }
       }
       const where = group.map((c) => (x ? c.x : c.y)),
-        hump = { from: Math.min(...where), to: Math.max(...where), rise },
-        n = rampTiles(rise),
+        n = ramps(rise),
+        hump: Hump = {
+          from: Math.min(...where),
+          to: Math.max(...where),
+          rise,
+          ...(long && rise && { ramp: n }),
+        },
         /** how far past the hump's full height tile `t` of the line lies */
         off = (t: number) => Math.max(hump.from - t, 0, t - hump.to),
         along = (k: number) => (x ? k % map.w : Math.floor(k / map.w)),
@@ -281,12 +303,24 @@ export function planOverpasses(
         for (const d of axis) {
           const line = walk(c, d, hump.to - hump.from + n),
             stop = line.findIndex(
-              (k) => !members.has(k) && off(along(k)) <= n && !takes(k, d, first.line),
+              (k) => !members.has(k) && off(along(k)) <= n && !takes(k, d, first.line, long),
             );
           if (stop < 0) continue;
           inWay ??= line[stop];
           missing = Math.max(missing, n + 1 - off(along(line[stop])));
         }
+      return { group, x, hump, n, off, along, members, tiles, missing, inWay };
+    }
+    for (const first of all) {
+      if (done.has(first)) continue;
+      // built under since: the longer ramps of a bridge where there is room for them
+      let plan = shape(first, false);
+      if (plan.group.some((c) => track.get(c.x, c.y)?.eased)) {
+        const long = shape(first, true);
+        if (!long.missing) plan = long;
+      }
+      const { group, x, hump, n, off, along, members, tiles, missing, inWay } = plan;
+      for (const c of group) done.add(c);
       if (missing) {
         for (const c of group) {
           short.set(c.k, missing);
@@ -294,6 +328,7 @@ export function planOverpasses(
         }
         continue;
       }
+      const rise = hump.rise;
       for (const c of group) {
         out.kept.push(c);
         out.decks.set(c.k, base(c.k, x) + rise);
@@ -311,9 +346,12 @@ export function planOverpasses(
   }
 }
 
+/** Tiles of each ramp of a hump. */
+export const humpTiles = (hump: Hump) => hump.ramp ?? rampTiles(hump.rise);
+
 /** The levels a hump lifts its line over its own bed at `t` along the axis. */
 export function humpRise(hump: Hump | undefined, t: number): number {
   if (!hump) return 0;
   const off = Math.max(hump.from - t, 0, t - hump.to);
-  return hump.rise * rampShare(off, rampTiles(hump.rise) + 0.5);
+  return hump.rise * rampShare(off, humpTiles(hump) + 0.5);
 }

@@ -1,8 +1,15 @@
 import { levelAt, type Elevated } from './elevation';
 import { Terrain } from './tiles';
 import { portClass, type TrackGraph, type TrackPiece } from './track';
-import { humpKey, humpRise, planOverpasses, type Hump, type Overpasses } from './overpass';
-import { rampTiles, STANDARD_RISE, stretchShare, type UpperLine } from './clearance';
+import {
+  humpKey,
+  humpRise,
+  humpTiles,
+  planOverpasses,
+  type Hump,
+  type Overpasses,
+} from './overpass';
+import { STANDARD_RISE, stretchShare, type UpperLine } from './clearance';
 import { rampOf, type Stretch } from './below';
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
 
@@ -383,7 +390,7 @@ function lineProfile(
       const rise = [c - 0.5, c, c + 0.5].map((t) => humpRise(hump, t));
       if (rise.some((r) => r > 0)) {
         if (Math.max(...rise) - Math.min(...rise) > 1e-9) bed.flat = false;
-        if (Math.max(hump.from - c, 0, c - hump.to) <= rampTiles(hump.rise))
+        if (Math.max(hump.from - c, 0, c - hump.to) <= humpTiles(hump))
           bed.raised = portClass(track.get(x, y)!, back) as UpperLine;
       }
     }

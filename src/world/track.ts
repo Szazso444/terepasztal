@@ -171,7 +171,8 @@ export type TrackTuple = [
   (TrackClass | null)?,
   number?,
   (number | null)?,
-  number?,
+  (number | null)?,
+  1?,
 ];
 /**
  * Stored track from before the six lines, in today's terms: every piece gets its line
@@ -179,10 +180,11 @@ export type TrackTuple = [
  * Line straight on its axis. Track already in today's terms comes back as it was.
  */
 export function liftLegacyTrack(track: TrackTuple[]): TrackTuple[] {
-  return track.map(([x, y, kind, rot, cls, cls2, health, near, salvage]): TrackTuple => {
+  return track.map(([x, y, kind, rot, cls, cls2, health, near, salvage, eased]): TrackTuple => {
     const line = legacyClass(cls);
     if ((kind as string) === 'transition') return [x, y, 'straight', rot % 2, line];
     const second = cls2 == null ? null : legacyClass(cls2);
+    if (eased) return [x, y, kind, rot, line, second, health, near, salvage, eased];
     if (salvage !== undefined) return [x, y, kind, rot, line, second, health, near, salvage];
     if (near !== undefined) return [x, y, kind, rot, line, second, health, near];
     if (health !== undefined) return [x, y, kind, rot, line, second, health];
@@ -278,6 +280,11 @@ export interface TrackPiece {
   links: Link[];
   /** part of a multi-tile piece: anchor tile and member index */
   unit?: { ax: number; ay: number; member: number };
+  /**
+   * A guideway the player has built under since the ramps of its humps are as long as a bridge's:
+   * one that rises here takes that length where there is room (`planOverpasses`).
+   */
+  eased?: true;
   /** wide switches: which diverging lane is laid (absent: turn); chosen by the track around it */
   form?: SwitchForm;
   wear: PieceWear;
@@ -565,6 +572,19 @@ export class TrackGraph {
   copyFrom(other: TrackGraph) {
     for (const [k, p] of other.pieces) this.pieces.set(k, p);
     this.tiered = other.tiered;
+  }
+  /**
+   * Mark the one-tile piece on (x, y) `eased`, or take the mark off. A piece object of its own:
+   * copies of the graph share the objects.
+   */
+  ease(x: number, y: number, on = true) {
+    const p = this.get(x, y);
+    if (!p) return;
+    const next = { ...p };
+    if (on) next.eased = true;
+    else delete next.eased;
+    this.set(x, y, next);
+    this.version++;
   }
   /** Low-level: clear one tile. Prefer `removeAt`. */
   remove(x: number, y: number) {
@@ -1093,7 +1113,9 @@ export class TrackGraph {
       const health = Math.round(p.wear.health * 1e4) / 1e4;
       const near = p.kind === 'switch' && isNear(CLASS_N[p.cls], p.form) ? joinSpan(p.form) : null;
       const salvage = p.wear.salvage;
-      if (salvage !== undefined)
+      if (p.eased)
+        out.push([x, y, p.kind, p.rot, p.cls, p.cls2 ?? null, health, near, salvage ?? null, 1]);
+      else if (salvage !== undefined)
         out.push([x, y, p.kind, p.rot, p.cls, p.cls2 ?? null, health, near, salvage]);
       else if (near) out.push([x, y, p.kind, p.rot, p.cls, null, health, near]);
       else if (health < 1) out.push([x, y, p.kind, p.rot, p.cls, p.cls2 ?? null, health]);
@@ -1102,7 +1124,7 @@ export class TrackGraph {
     return out;
   }
   /** Place a stored piece with the health it was saved with. Returns the tiles written. */
-  placeTuple([x, y, kind, rot, cls, cls2, health, near, salvage]: TrackTuple): {
+  placeTuple([x, y, kind, rot, cls, cls2, health, near, salvage, eased]: TrackTuple): {
     x: number;
     y: number;
   }[] {
@@ -1120,6 +1142,7 @@ export class TrackGraph {
       this.get(tiles[0].x, tiles[0].y)!.wear.health = Math.min(1, Math.max(0, health));
     if (typeof salvage === 'number' && salvage >= 0 && salvage < 1 && tiles.length)
       this.get(tiles[0].x, tiles[0].y)!.wear.salvage = salvage;
+    if (eased && tiles.length) this.get(tiles[0].x, tiles[0].y)!.eased = true;
     return tiles;
   }
 

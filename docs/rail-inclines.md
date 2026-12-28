@@ -77,6 +77,8 @@ levels that clears what runs below at its own height (`riseOver` in `src/world/c
 most `MAX_RISE`. The rise is added to the line's own profile as one smooth S to each side
 (`rampShare`), over `rampTiles(rise)` plain straights: as long as keeps it no more sharply bent than
 the ramp of four levels, so that a long rigid car neither sinks into the beam nor floats over it.
+Where the guideway has been built under since (`TrackPiece.eased`, stored with the piece) its ramps
+are `rampLength` tiles, if the line has room for them and no pole or bridge deck stands there.
 Crossings whose ramps would run into each other share one hump at the highest rise. A platform
 under a passage does not carry the upper line, whose own bed takes no notice of it. The bed of a
 tile the rise is on carries `hump`, which `railLevel` reads, and `raised`; the line underneath keeps
