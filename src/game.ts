@@ -9,7 +9,7 @@ import { Input } from './engine/input';
 import { GameLoop, type LoopPhase } from './engine/loop';
 import { AutosavePause } from './engine/autosavePause';
 import { bridgeTilesTouched } from './engine/bridgeRefresh';
-import { isBelow, rampOf, surfaceY } from './world/below';
+import { BELOW, isBelow, rampOf, surfaceY } from './world/below';
 import { applyTileRepairs, repairBuiltRoads, repairBuiltTiles } from './engine/loadRepair';
 import {
   BrokenNumberWarning,
@@ -4216,14 +4216,15 @@ export class Game implements UiHost {
     }
   }
   /**
-   * The lines below that show through the ground: all of them while "Below" is on, else the one
-   * picked or about to be taken up and that of the picked train. The stretch a drag plans shows too.
+   * The lines below that show through the ground: all of them while tunnels are being laid or
+   * taken, else the one picked or about to be taken up and that of the picked train. The tunnel a
+   * drag plans shows too.
    */
   private showBores() {
     const { below, borePreview: plan, boreTargeted, selectedBore } = this.build,
       { bores } = this.world;
     bores.ghost(
-      plan && plan.path.length >= rampOf(plan) * 2 + 1 ? plan : null,
+      plan && plan.way === 'under' && plan.path.length >= rampOf(plan) * 2 + 1 ? plan : null,
       plan?.ok ? OK_TINT : BAD_TINT,
     );
     if (!this.builder.bores.length) return;
@@ -4231,7 +4232,7 @@ export class Game implements UiHost {
       round = (v: number) => Math.floor(v + 0.5),
       ridden = new Set(
         (t?.poses ?? []).flatMap((p, i) =>
-          t!.belowAt(i) ? [this.builder.boreAt(round(p.x), round(p.y))] : [],
+          t!.belowAt(i) ? [this.builder.boreAt(round(p.x), round(p.y) + BELOW)] : [],
         ),
       );
     this.world.revealBores(
@@ -4733,7 +4734,10 @@ export class Game implements UiHost {
   }
   private tileSnap(x: number, y: number): TileSnapshot {
     const dec = this.builder.decorAt(x, y),
-      bore = this.builder.boreAt(x, y);
+      // what runs under this column, and a bridge whose ramp stands on the tile
+      bore = this.builder.boreAt(x, y + BELOW),
+      stands = this.track.get(x, y)?.bore ? this.builder.boreAt(x, y) : undefined,
+      ramped = stands?.way === 'over' ? stands : undefined;
     return {
       map: this.map,
       x,
@@ -4744,8 +4748,10 @@ export class Game implements UiHost {
       wear: this.wearAt(x, y),
       below: bore && {
         line: STR.toolbar.trackClass[bore.cls],
-        ramp: !!this.track.get(x, y)?.bore,
+        ramp: stands?.way === 'under',
       },
+      above: this.builder.decksOver(x, y).map((d) => STR.toolbar.trackClass[d.bore.cls]),
+      bridgeRamp: ramped && STR.toolbar.trackClass[ramped.cls],
       decor: dec
         ? {
             name: decorDefOf(dec.id).name,

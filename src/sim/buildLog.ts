@@ -739,7 +739,7 @@ export function stepLabel(ops: readonly BuildOp[]): string {
     }
     case 'bore': {
       const n = boreTiles(first.bore).length,
-        name = lineName(first.bore.cls);
+        name = (first.bore.way === 'over' ? H.bridgeOf : H.tunnelOf)(lineName(first.bore.cls));
       return first.built ? H.builtTiles(n, name) : H.demolishedTiles(n, name);
     }
     case 'stationLevel': {

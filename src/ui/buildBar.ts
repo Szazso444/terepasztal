@@ -3,6 +3,7 @@
  * the number keys, the stepping, and what the tooltips say. `BuildBar` holds the state; toolbar.ts
  * draws it. DOM-free, so Node tests read every rule.
  */
+import type { WayChoice } from './buildController';
 import { LAB_REACH } from './researchView';
 import type { BuildingDef, Cost, DecorDef, StationDef, SupplyMode } from '../data/content';
 import type { AgeStatus } from '../sim/ages';
@@ -798,9 +799,8 @@ export class BuildBar {
   drillFloor = 0;
   /** the Drill digs a ramp (`BuildController.rampMode`) */
   rampMode = false;
-  /** "Below" is on (`BuildController.below`), and may be switched with the tool in hand */
-  below = false;
-  offersBelow = false;
+  /** what the tool in hand offers of Ground, Bridge and Tunnel (`BuildController.wayChoice`) */
+  ways: WayChoice = { offered: null, way: 'ground' };
   /** the build controller's line (`setStatus`) */
   status = '';
   editor = false;

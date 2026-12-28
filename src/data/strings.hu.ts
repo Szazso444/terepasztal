@@ -138,6 +138,8 @@ export const HU: Strings = {
     renamed: (was: string, now: string) => `Átnevezve: ${was} → ${now}`,
     recoloured: (train: string, colour: string) => `${train} színkódja: ${colour}`,
     groundMoved: 'Föld átalakítva',
+    bridgeOf: (line: string) => `${line} híd`,
+    tunnelOf: (line: string) => `${line} alagút`,
     tunnelDug: 'Alagút fúrva',
     tunnelFilled: 'Ásott csempe betöltve',
     builtOver: 'Azóta más épült oda.',
@@ -305,6 +307,8 @@ export const HU: Strings = {
   tile: {
     belowRamp: (line: string) => `${line}: egy föld alatti szakasz rámpája`,
     belowLine: (line: string) => `${line} fut alatta`,
+    aboveRamp: (line: string) => `${line}: egy híd rámpája`,
+    aboveLine: (line: string) => `${line}: híd megy át fölötte`,
     terrain: {
       grass: 'Fű',
       forest: 'Erdő',
@@ -605,17 +609,28 @@ export const HU: Strings = {
     threeLines:
       'Egy csempén két vonal keresztezheti egymást, három nem: keresztezd őket egy csempével arrébb',
     tubeAcross: 'Csövön keresztező elemmel menj át, vagy húzd át rajta',
-    boreStatus: (cost: string, tiles: number, below: number) =>
+    bridgeStatus: (cost: string, tiles: number, above: number) =>
+      `${cost}   ${tiles} csempe, ebből ${above} a magasban`,
+    tunnelStatus: (cost: string, tiles: number, below: number) =>
       `${cost}   ${tiles} csempe, ebből ${below} a föld alatt`,
-    boreHover: (min: number) =>
-      `Húzva rakj vonalat a föld alá: legalább ${min} csempe, mindkét végén rámpával`,
-    boreRemove: (refund: string, tiles: number) =>
-      `A teljes alsó szakasz bontása (${tiles} csempe): ${refund} jár vissza`,
-    boreSelected: (line: string, tiles: number) => `${line} a föld alatt: ${tiles} csempés szakasz`,
+    bridgeHover: (min: number) =>
+      `Húzz a hídhoz: legalább ${min} csempe, mindkét végén rámpa (B: alagút)`,
+    tunnelHover: (min: number) =>
+      `Húzz az alagúthoz: legalább ${min} csempe, mindkét végén rámpa (B: föld)`,
+    bridgeRemove: (refund: string, tiles: number) =>
+      `Az egész híd elbontása (${tiles} csempe): ${refund} jár vissza`,
+    tunnelRemove: (refund: string, tiles: number) =>
+      `Az egész alagút elbontása (${tiles} csempe): ${refund} jár vissza`,
+    bridgeSelected: (line: string, tiles: number) => `${line} híd, ${tiles} csempe`,
+    tunnelSelected: (line: string, tiles: number) => `${line} alagút, ${tiles} csempe`,
+    autoBridges: (n: number) => (n === 1 ? 'Híd kerül be' : `${n} híd kerül be`),
+    autoTunnels: (n: number) => (n === 1 ? 'Alagút kerül be' : `${n} alagút kerül be`),
+    tunnelInstead: 'B: inkább alagút',
+    bridgeWhole: 'B: az egész híd legyen',
     boreShort: (n: number) => `Túl rövid a föld alá menéshez: még ${n} csempe kell`,
     bridgeShort: (n: number) => `Túl rövid a hídhoz: még ${n} csempe kell`,
     rampRoom: (n: number) => `Nincs hely a rámpának: még ${n} csempe kell`,
-    boreShape: 'Az alagút egyik egyenes rámpától a másikig fut, és nem keresztezi önmagát',
+    boreShape: 'A szakasz egyik egyenes rámpától a másikig fut, és nem keresztezi önmagát',
     boreRampRock: 'Rámpa sziklába nem vágható',
     underBridge: 'Nincs elég hely a híd alatt',
     boreThird: 'Harmadik híd nem fér: e csempe fölött már kettő áll',
@@ -624,7 +639,7 @@ export const HU: Strings = {
     boreRampWater: 'A rámpa szárazföldön kezdődik',
     boreRampLevel: 'A rámpához sík terep kell',
     boreRampInWay: (why: string) => `A rámpa itt jön fel. ${why}`,
-    boreRamp: 'Ez egy föld alá vezető vonal rámpája: ide semmi más nem kerülhet',
+    boreRamp: 'Ez egy híd vagy alagút rámpája: ide semmi más nem kerülhet',
     boreStations: 'Állomás és terminál csak a felszínen állhat, a rámpáktól távol',
     boreCross: 'A föld alatt egy szint van: ott két vonal nem keresztezheti egymást',
     boreHere: 'E csempe alatt vonal fut',
@@ -670,6 +685,7 @@ export const HU: Strings = {
       size: 'Ez az ív vagy váltó túl kicsi vagy túl nagy ehhez a vonalhoz: fektesd le újra',
       noLine: 'Arra nincs vonal, amivé átalakítható lenne',
       nothing: 'Itt nincs mit átalakítani',
+      stretch: 'A híd és az alagút megtartja a vonalát: bontsd le és építsd újra',
     },
     repairCost: (cost: string) => `Javítás: ${cost}`,
     repairIdle: 'Javítás: kattints egy elemre, vagy húzd végig a vonalon',
@@ -804,8 +820,13 @@ export const HU: Strings = {
       'Egy vonallal lejjebb teszi a sínt: Törzsvonalból Fővonal, Fővonalból Mellékvonal. Ingyenes.',
     upgradeCost: 'a különbözet',
     drill: 'Fúró',
-    below: 'Alatta',
-    belowTip: 'A föld és a víz alatt: húzva rakj vonalat, mindkét végén rámpával (B)',
+    wayGround: 'Föld',
+    wayBridge: 'Híd',
+    wayTunnel: 'Alagút',
+    wayGroundTip: 'A talajon; ahol a vonal nem keresztezhet mást, oda híd kerül (B)',
+    wayBridgeTip: 'Minden fölött: húzva rakj hidat, mindkét végén rámpával (B)',
+    wayTunnelTip: 'A föld és a víz alatt: húzva rakj vonalat, mindkét végén rámpával (B)',
+    wayDemolishTip: 'Az alagút bármelyik csempéjénél bontható (B)',
     drillHint:
       'Termeket vájt a hegybe a [ és ] billentyűvel választott szinten, és amíg be van kapcsolva, minden hegy üveggé válik. Rámpa módja utat vág a szintek között. A sínes eszközök ilyenkor a kiásott csempékre és a bevágásokba fektetnek. A kapuk maguktól készülnek ott, ahol a vonal kibukkan.',
     drillCost: 'csempénként',
@@ -863,9 +884,9 @@ export const HU: Strings = {
       `${capacity} t teherbírás. Elbírja: ${carries}. ${flavor}`,
     place: {
       track: '✓ fű · erdő · homok · domb\n✗ szikla\nvíz → híd',
-      tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út, vezeték és cső fölött\n✗ szikla, épület\nB, Alatta: a föld és a víz alatt; mindkét végén 6 sík, száraz csempe rámpának',
+      tube: '✓ fű · erdő · homok · domb · víz\n✓ sín, út, vezeték és cső fölött\n✗ szikla, épület\nB: Híd vagy Alagút, mindkét végén 6 sík, száraz csempe rámpával',
       guideway:
-        '✓ fű · erdő · homok · domb · víz\n✓ sín, út és maglev pálya fölött\n✗ szikla\nB, Alatta: a föld és a víz alatt; mindkét végén 6 sík, száraz csempe rámpának',
+        '✓ fű · erdő · homok · domb · víz\n✓ sín, út és maglev pálya fölött\n✗ szikla\nB: Híd vagy Alagút, mindkét végén 8 sík, száraz csempe rámpával',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
       bridgePlatform:
         'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd, és sínnel együtt fekszik le; a hídra kattintva megemeled, jobb klikkel leengeded.',
@@ -2212,7 +2233,7 @@ export const HU: Strings = {
           { keys: ['Q', 'E'], text: 'Előző és következő típus' },
           { keys: ['Shift+Q', 'Shift+E'], text: 'Előző és következő kategória' },
           { keys: ['R'], text: 'Az elem forgatása' },
-          { keys: ['B'], text: 'Alatta: cső és maglev pálya a föld és a víz alatt' },
+          { keys: ['B'], text: 'Vonallal a kézben: föld, híd, alagút' },
           { keys: ['U', 'Shift+U'], text: 'Sín fejlesztése és visszaminősítése' },
           { keys: ['X'], text: 'Bontás' },
           { keys: ['Jobb klikk', 'Delete'], text: 'Eltávolítás' },
@@ -3551,11 +3572,11 @@ export const HU: Strings = {
       alone: 'Külön hálózat, amely nem kapcsolódik más vonalhoz: {lines}.',
       belowHead: 'A föld alatt',
       belowDrag:
-        'Ha egyenes cső vagy maglev pálya van a kezedben, a B bekapcsolja az Alatta kapcsolót. Húzz egyet: mindkét végén hatcsempés rámpa visz le, közöttük a vonal a föld alatt fut, összesen legalább tizenhárom csempén. Ha a húzás egy ugyanilyen vonal végén indul vagy ér véget, a szakasz hozzácsatlakozik.',
+        'Bármelyik vonal egyenesével a kezedben három mód van: Föld, Híd és Alagút; a gombokkal vagy a B billentyűvel válthatsz, húzás közben is. Hídnál és alagútnál egy húzás egy szakasz: mindkét végén rámpa, közte a vonal minden fölött vagy alatt halad. Föld módban a vonal a talajon fekszik; ahol nem keresztezhet mást egy szintben (a maglev pálya vasutat, utat vagy maglevet; a cső másik csövet; a vasút maglevet), oda magától híd kerül, a B pedig alagútra cseréli. Ha a húzás egy ugyanilyen vonal végén indul vagy ér véget, a szakasz hozzácsatlakozik.',
       belowPass:
-        'A föld alatt elmegy épületek, üzemek, állomások, sínek, utak, folyók, tavak, a tenger és a hegyek alatt. Alul egyetlen szint van: ott két vonal nem keresztezheti egymást, a Fúró és a föld alatti vonal pedig nem megy egymás csempéibe. A rámpának szabad, sík, száraz talaj kell, és semmi más nem kerülhet rá. A maglev pálya alul egyszer fordulhat, a cső egyenesen fut.',
+        'A híd átmegy vonalak, utak, víz, házak és alacsony üzemek fölött, és egy második híd az első fölött; állomás fölött nem. Az alagút minden alatt átmegy, kivéve a fúró vájatait, és a föld alatt egy szint van. A rámpa szabad, sík, száraz talajt kér, és semmi más nem kerülhet rá; minél tágabb a vonal íve, annál hosszabb a rámpa, a magasabb hídé még hosszabb. A rámpák között a vonal úgy kanyarodik, mint a földön; a cső egyenesen fut.',
       belowKeep:
-        'A föld alatt egy csempe kétszer annyiba kerül, víz alatt háromszor. A Bontás a teljes szakaszt viszi: a rámpájánál fogva, vagy bekapcsolt Alatta mellett bármelyik csempéjénél. Amíg vonat van benne, marad. Állomás és terminál a felszínen áll.',
+        'A híd vagy alagút egy csempéje egy elem árának kétszerese, víz alatti alagútnál háromszorosa. A bontás az egész szakaszt viszi: a rámpájánál vagy magánál a hídnál fogva, az alagutat bármelyik csempéjénél, ha a bontásnál az Alagút be van kapcsolva. Amíg vonat van rajta, nem bontható. Az állomások és terminálok a felszínen állnak.',
       tubeLaid:
         'A cső magas pilléreken áll, és egyetlen egyenes húzással rakható le: nincs íve és nincs váltója. Bármin áthúzhatod: vasúton, úton, vezetéken, vízen, maglev pályán és másik csövön is átmegy, a saját rámpáin annyira emelkedve, amennyire kell, és ami alatta jár, sosem vár a kapszulára. Épületen nem megy át, állomáson pedig csak a csőállomáson.',
       tubeTerminal:

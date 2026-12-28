@@ -4,8 +4,9 @@ import { STR } from '../strings';
 import { DEFAULT_RULES, rules } from '../sim/rules';
 import { buildSave, migrate } from '../sim/save';
 import { Terrain } from '../world/tiles';
-import { goesBelow, planBore, wayTiles } from './borePlan';
+import { hasWays, planBore, wayTiles } from './borePlan';
 import { rampLength } from '../world/clearance';
+import { TRACK_CLASSES } from '../world/track';
 import { extendTrail, settleTrail } from './dragPath';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -29,18 +30,18 @@ function drag(...stops: Tile[]) {
 }
 const row = (x0: number, x1: number, y = ROW) => drag({ x: x0, y }, { x: x1, y });
 
-describe('the drag with Below on', () => {
-  it('goes with the straights of the tube and the guideway alone', () => {
-    expect(goesBelow({ kind: 'straight', cls: 'hyperloop' })).toBe(true);
-    expect(goesBelow({ kind: 'straight', cls: 'maglev' })).toBe(true);
-    expect(goesBelow({ kind: 'curve', cls: 'maglev' })).toBe(false);
-    expect(goesBelow({ kind: 'straight', cls: 'branch' })).toBe(false);
+describe('a drag with Bridge or Tunnel in hand', () => {
+  it('goes with every straight, and with no other piece', () => {
+    for (const cls of TRACK_CLASSES) {
+      expect(hasWays({ kind: 'straight', cls })).toBe(true);
+      expect(hasWays({ kind: 'curve', cls })).toBe(false);
+    }
   });
 
   it('plans ramps at both ends and the rest below', () => {
     const w = world();
     const plan = planBore(w.builder, row(10, 29), 'hyperloop');
-    expect(plan).toMatchObject({ ok: true, tiles: 20, below: 8 });
+    expect(plan).toMatchObject({ ok: true, tiles: 20, off: 8 });
     expect(plan.path[0]).toEqual([10, ROW, 1, 'straight']);
     expect(w.track.pieces.size).toBe(0);
     expect(w.builder.placeBore(plan.path, plan.cls)).toBe(true);
@@ -57,13 +58,13 @@ describe('the drag with Below on', () => {
       const plan = planBore(world().builder, way, cls);
       expect(plan.reason).toBeUndefined();
       expect(plan.tiles).toBe(way.length);
-      expect(plan.below).toBeLessThanOrEqual(plan.tiles);
-      expect(plan.tiles - plan.below).toBe(2 * rampLength(cls));
+      expect(plan.off).toBeLessThanOrEqual(plan.tiles);
+      expect(plan.tiles - plan.off).toBe(2 * rampLength(cls));
       expect(wayTiles(cls, plan.path)).toBe(plan.tiles);
     }
     // the tube takes no turn, and a stretch too short has nothing below
-    expect(planBore(world().builder, turned(), 'hyperloop').below).toBe(0);
-    expect(planBore(world().builder, row(10, 17), 'maglev').below).toBe(0);
+    expect(planBore(world().builder, turned(), 'hyperloop').off).toBe(0);
+    expect(planBore(world().builder, row(10, 17), 'maglev').off).toBe(0);
   });
 
   it('says how many tiles are missing', () => {

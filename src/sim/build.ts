@@ -3948,9 +3948,18 @@ export class Builder {
 
   /** The stretch that covers the column of (x, y), on either level of it. */
   boreAt(x: number, y: number): Bore | undefined {
-    const row = surfaceY(y);
-    return this.bores.find((b) =>
-      boreColumns(b).some((tiles) => tiles.some((t) => t.x === x && t.y === row)),
+    const row = surfaceY(y),
+      here = this.bores.filter((b) =>
+        boreColumns(b).some((tiles) => tiles.some((t) => t.x === x && t.y === row)),
+      );
+    // off the ground the level tells them apart; on it, the one whose ramp stands there
+    if (isOff(y)) return here.find((b) => levelOfStretch(b) === levelOf(y));
+    return (
+      here.find((b) =>
+        b.path.some(
+          ([px, py], i) => px === x && py === row && onRampOf(i, b.path.length, rampOf(b)),
+        ),
+      ) ?? here[0]
     );
   }
   /**
