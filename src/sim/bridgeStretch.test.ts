@@ -117,7 +117,7 @@ describe('a bridge of every line', () => {
     const w = world();
     across(w, 30, 'branch');
     const short = along('branch', 1, 4, 24).slice(0, 2 * rampLength('branch') - 1);
-    expect(w.builder.checkBore(short, 'branch', 'over').reason).toBe(STR.build.boreShort(2));
+    expect(w.builder.checkBore(short, 'branch', 'over').reason).toBe(STR.build.bridgeShort(2));
     // the ramp would lie on the line it has to pass over
     const late = straightBore(28, ROW, Dir.E, 2 * rampLength('branch') + 9, 'branch').path;
     expect(w.builder.checkBore(late, 'branch', 'over')).toMatchObject({

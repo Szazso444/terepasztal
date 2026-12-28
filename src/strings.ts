@@ -785,6 +785,9 @@ const EN = {
     boreSelected: (line: string, tiles: number) => `${line} below: a stretch of ${tiles} tiles`,
     boreShort: (n: number) =>
       `Too short to go below: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
+    bridgeShort: (n: number) =>
+      `Too short for a bridge: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
+    rampRoom: (n: number) => `No room for the ramp: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
     boreShape: 'A tunnel runs from one straight ramp to the other, without crossing itself',
     boreRampRock: 'A ramp cannot be cut into rock',
     underBridge: 'No room under the bridge here',

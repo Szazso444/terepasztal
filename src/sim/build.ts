@@ -4117,7 +4117,7 @@ export class Builder {
     let under: { x: number; y: number } | undefined;
     for (let rise = minRise(cls); rise <= MAX_RISE; rise++) {
       const ramp = rampLength(cls, rise);
-      if (n < ramp * 2 + 1) return no(STR.build.boreShort(ramp * 2 + 1 - n), under);
+      if (n < ramp * 2 + 1) return no(STR.build.bridgeShort(ramp * 2 + 1 - n), under);
       const bore: Bore = {
         cls,
         way: 'over',
