@@ -1,5 +1,5 @@
 import { hash2 } from '../engine/rng';
-import { CANYON_RADIUS, buildCanyon, canyonSites, trim, type CanyonSite } from './canyon';
+import { CANYON_READ, canyonLevels, canyonPlans, onCanyon, type CanyonPlan } from './canyon';
 import { MASSIF_LINE, massifAt } from './mountains';
 import { fbm, valueNoise } from './noise';
 import type { Rect as Span } from './rivers';
@@ -198,6 +198,27 @@ interface Form {
   y: number;
   size: number;
   levels: Uint8Array;
+}
+
+/**
+ * Lowers what is thinner than two tiles: each tile stands no higher than the highest 2 x 2 block
+ * of the form that holds it stands all through.
+ */
+function trim(levels: Uint8Array, size: number) {
+  const low = new Uint8Array(size * size);
+  for (let y = 0; y < size - 1; y++)
+    for (let x = 0, i = y * size; x < size - 1; x++, i++)
+      low[i] = Math.min(levels[i], levels[i + 1], levels[i + size], levels[i + size + 1]);
+  for (let y = 0; y < size; y++)
+    for (let x = 0, i = y * size; x < size; x++, i++) {
+      const block = Math.max(
+        low[i],
+        x > 0 ? low[i - 1] : 0,
+        y > 0 ? low[i - size] : 0,
+        x > 0 && y > 0 ? low[i - size - 1] : 0,
+      );
+      levels[i] = Math.min(levels[i], block);
+    }
 }
 
 /** No tile more than `step` above a side of it, the outside of the form being 0. */
@@ -412,6 +433,10 @@ export interface MesaGround {
   hot: (wx: number, wy: number) => boolean;
   /** whether world tile (`wx`, `wy`) is water of the world's river plan, anywhere */
   planWet: (wx: number, wy: number) => boolean;
+  /** names the world whose answers `hot` and `planWet` give */
+  key: string;
+  /** false for the mesa with no canyons, as worlds were made before them */
+  canyons: boolean;
   /** the ground's height noise against the Rock line: above it no form stands */
   rocky: (x: number, y: number) => boolean;
   /** the seed of the world's massifs, whose ground keeps its shape */
@@ -435,40 +460,19 @@ export const MESA_DRY = 2;
  * Tiles outside the region are not touched. The planes must be true FORM_CELL + MESA_DRY tiles
  * around `span`, and `desert` REGION_REACH tiles further.
  *
- * Returns the canyon systems that reach the span.
+ * A broad region may be a plateau with a canyon cut into it instead (canyon.ts); returns the plans
+ * of those near the span.
  */
-export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonSite[] {
+export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
   const { w, h, originX, originY, terrain, biome, climate, levels } = f;
   const seed = mesaSeed(g.seed);
   const eligible = (x: number, y: number) => {
     const k = g.keepOut;
     if (x >= k.x0 && y >= k.y0 && x < k.x1 && y < k.y1) return false;
-    return mesaNoise(x + originX, y + originY, seed) && g.desert(x, y);
+    return g.desert(x, y) && mesaNoise(x + originX, y + originY, seed);
   };
-  // the canyon systems near enough to shape a tile of the span or to keep a form off a tile of it
-  const d = FORM_CELL + CANYON_RADIUS + SHUT_GAP + 2;
-  const sites = canyonSites(
-    span.x0 + originX - d,
-    span.y0 + originY - d,
-    span.x1 + originX + d,
-    span.y1 + originY + d,
-    seed,
-    (wx, wy) => {
-      const k = g.keepOut;
-      const x = wx - originX;
-      const y = wy - originY;
-      if (x >= k.x0 && y >= k.y0 && x < k.x1 && y < k.y1) return 0;
-      // the desert's noise first: it turns most of the world away at once
-      if (!g.hot(wx, wy) || !mesaNoise(wx, wy, seed)) return 0;
-      if (massifAt(wx, wy, g.massifSeed) > MASSIF_LINE) return 0;
-      return g.planWet(wx, wy) ? 0.6 : 1;
-    },
-    g.planWet,
-  );
-  // the ones that reach the span are built, which reads the region over their whole disk
-  const built = sites.filter((s) => reaches(s, span, originX, originY));
-  const reach = grow(span, built.length ? 2 * CANYON_RADIUS + 3 : FORM_CELL + MESA_DRY);
-  const region = mesaRegion(w, h, reach, eligible);
+  const reach = grow(span, FORM_CELL);
+  const region = mesaRegion(w, h, grow(reach, MESA_DRY), eligible);
   let any = false;
   for (let y = span.y0; y < span.y1 && !any; y++)
     for (let x = span.x0; x < span.x1 && !any; x++) any = region[y * w + x] === 1;
@@ -504,29 +508,69 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonSite[] {
       massif(wx, wy + 2)
     );
   };
+  // the canyon regions near enough to shape a tile of the span or to keep a form off one
+  const near = grow(span, FORM_CELL + CANYON_READ);
+  const plans = g.canyons
+    ? canyonPlans(
+        near.x0 + originX,
+        near.y0 + originY,
+        near.x1 + originX,
+        near.y1 + originY,
+        seed,
+        g.key,
+        {
+          hot: g.hot,
+          mesa: (wx, wy) => mesaNoise(wx, wy, seed),
+          keepOut: (wx, wy) => {
+            const k = g.keepOut;
+            const x = wx - originX;
+            const y = wy - originY;
+            return x >= k.x0 && y >= k.y0 && x < k.x1 && y < k.y1;
+          },
+          massif: (wx, wy) => massifAt(wx, wy, g.massifSeed) > MASSIF_LINE + MASSIF_HEART,
+          wash: (wx, wy) => washAt(wx, wy, seed),
+          wet: g.planWet,
+          region: (pw, ph, ok) => mesaRegion(pw, ph, { x0: 0, y0: 0, x1: pw, y1: ph }, ok),
+        },
+      )
+    : [];
   // the forms on the span and one tile around it, which the rims read
   const fw = span.x1 - span.x0 + 2;
   const fh = span.y1 - span.y0 + 2;
   const fx = span.x0 - 1;
   const fy = span.y0 - 1;
-  const taken = (wx: number, wy: number) =>
-    sites.some((s) => Math.hypot(wx - s.x, wy - s.y) <= s.r + SHUT_GAP);
+  const taken = (wx: number, wy: number) => plans.some((p) => onCanyon(p, wx, wy, SHUT_GAP));
   const forms = mesaForms(fx + originX, fy + originY, fw, fh, seed, g.style, free, taken);
-  const water = (wx: number, wy: number) =>
-    terrain[(wy - originY) * w + wx - originX] === Terrain.Water;
-  for (const site of built) {
-    const canyon = buildCanyon(site, MESA_STYLES[g.style].butte, {
-      free: (wx, wy) => clear(wx, wy) && !massif(wx, wy),
-      water,
-    });
-    for (let j = 0; j < canyon.size; j++)
-      for (let i = 0; i < canyon.size; i++) {
-        const v = canyon.levels[j * canyon.size + i];
-        const x = canyon.x + i - originX - fx;
-        const y = canyon.y + j - originY - fy;
-        if (v && x >= 0 && y >= 0 && x < fw && y < fh) forms[y * fw + x] = v;
-      }
-  }
+  const plateaus = canyonLevels(
+    fx + originX,
+    fy + originY,
+    fw,
+    fh,
+    plans,
+    MESA_STYLES[g.style].butte,
+    {
+      // the plateau stands back from the plain by 2 tiles or 3
+      free: (wx, wy) => {
+        const x = wx - originX;
+        const y = wy - originY;
+        const back = valueNoise(wx / 7, wy / 7, seed + 21) > 0.5 ? 3 : 2;
+        for (let dy = -back; dy <= back; dy++)
+          for (let dx = -back; dx <= back; dx++)
+            if (!region[(y + dy) * w + x + dx]) return false;
+        // the plateau goes round what the massifs raised, and stands on their flat ground
+        const i = y * w + x;
+        return !(
+          g.raised[i] ||
+          terrain[i] === Terrain.Mountain ||
+          washAt(wx, wy, seed) ||
+          washAt(wx, wy - 1, seed) ||
+          washAt(wx, wy + 1, seed)
+        );
+      },
+      water: (wx, wy) => terrain[(wy - originY) * w + wx - originX] === Terrain.Water,
+    },
+  );
+  for (let i = 0; i < forms.length; i++) if (plateaus[i]) forms[i] = plateaus[i];
   for (let y = span.y0; y < span.y1; y++)
     for (let x = span.x0; x < span.x1; x++) {
       const i = y * w + x;
@@ -549,19 +593,14 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonSite[] {
       terrain[i] = Terrain.Sand;
       levels[i] = 0;
     }
-  return built;
+  return plans;
 }
 
-/** How far from a canyon system's disk the other forms stand. */
+/** How far above MASSIF_LINE a massif counts as raised in a canyon's plan. */
+const MASSIF_HEART = 0.05;
+
+/** How far from a canyon's plateau the other forms stand. */
 const SHUT_GAP = 4;
-
-/** Whether a system's disk comes within a tile of `span`. */
-function reaches(s: CanyonSite, span: Span, originX: number, originY: number) {
-  const x = s.x - originX;
-  const y = s.y - originY;
-  const r = s.r + 1;
-  return x + r >= span.x0 && x - r < span.x1 && y + r >= span.y0 && y - r < span.y1;
-}
 
 /** `s` grown by `d` tiles on every side. */
 const grow = (s: Span, d: number): Span => ({

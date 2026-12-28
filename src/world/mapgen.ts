@@ -24,7 +24,7 @@ import {
   massifWander,
   sculptMountains,
 } from './mountains';
-import type { CanyonSite } from './canyon';
+import type { CanyonPlan } from './canyon';
 import { MESA_STYLE, layMesa, type MesaStyle } from './mesa';
 
 export interface MapGenParams {
@@ -563,8 +563,8 @@ export interface MapPlanes {
   shore: Uint8Array;
   /** the seed of the world's massifs and shapes (massifAt, shapeAt) */
   massifSeed: number;
-  /** the canyon systems of the mesa that reach the map, in world tiles (canyon.ts) */
-  canyons: CanyonSite[];
+  /** the plans of the mesa's canyons near the map (canyon.ts) */
+  canyons: CanyonPlan[];
 }
 
 /**
@@ -587,6 +587,7 @@ export function generateMapPlanes(
   p: Partial<MapGenParams> = {},
   supply: SupplyMode = DEFAULT_SUPPLY,
   mesa: MesaStyle | null = MESA_STYLE,
+  cut = true,
 ): MapPlanes {
   const params = { ...DEFAULT_MAP_PARAMS, ...p };
   const map = emptyMap(seed, params.w, params.h, Terrain.Grass, params.originX, params.originY);
@@ -704,13 +705,21 @@ export function generateMapPlanes(
   field.biome = biomeRules(field, river, sea, inMap);
   // the ground before the mesa, which the oil below is laid on
   const before = mesa ? terrain.slice() : terrain;
-  let canyons: CanyonSite[] = [];
+  let canyons: CanyonPlan[] = [];
   if (mesa)
     canyons = layMesa({ ...field, climate, levels }, inMap, {
       seed,
       style: mesa,
       keepOut: grow(start, rs),
       hot: (wx, wy) => hotDry(wx, wy, seeds),
+      canyons: cut,
+      // the river plan hangs on the sliders and on where the start is
+      key: JSON.stringify([
+        seed,
+        { ...params, w: 0, h: 0, originX: 0, originY: 0 },
+        start.x0 + ox,
+        start.y0 + oy,
+      ]),
       planWet: (wx, wy) => {
         const x = wx - plan.x0;
         const y = wy - plan.y0;
@@ -718,11 +727,7 @@ export function generateMapPlanes(
         const k = plan.kind[y * plan.size + x];
         return k === WaterKind.River || k === WaterKind.Lake || k === WaterKind.Sea;
       },
-      desert: (x, y) => {
-        // a canyon system reads further out than the passes above generated
-        f.need(x, y, GROUND);
-        return f.biome[y * w + x] === Biome.Desert;
-      },
+      desert: (x, y) => f.biome[y * w + x] === Biome.Desert,
       rocky: (x, y) => {
         f.need(x, y, ELEV);
         return f.elev[y * w + x] > params.rockLevel;
