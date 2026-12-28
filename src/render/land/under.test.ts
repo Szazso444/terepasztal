@@ -51,6 +51,15 @@ describe('what ties a tree to its ground', () => {
     }
   });
 
+  it('leaves no shade where a flower stood that is gone with the summer', () => {
+    const map = field();
+    map.biome.fill(Biome.Forest);
+    const parts = (season: 'summer' | 'autumn' | 'winter') =>
+      underOf(map, season, 'land_forest/garlic', 9, 9, 30).length;
+    expect(parts('summer')).toBeGreaterThan(0);
+    expect(parts('autumn') + parts('winter')).toBe(0);
+  });
+
   it('goes wherever its tree goes: hidden, moved and dropped with it', () => {
     const atlas = {
         has: () => true,

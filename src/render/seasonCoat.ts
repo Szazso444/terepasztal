@@ -75,7 +75,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ['flower', /^thistle/],
   // under the snow, not domes of dry stalks on it
   // what flowers in the open is over by autumn
-  ['summer', /^oxeyes/],
+  ['summer', /^(oxeyes|anemones|bluebells)/],
   ['gone', /^(picnic|buttercups|yarrow|sage)/],
   ['built', /^(fold|stile|plough|rail_|gate_|post|log_trough)/],
   ['stone', /^fieldstones/],
@@ -86,7 +86,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ['grass', /^(fern|pale_grass|reeds?|grass|wheat|cotton)/],
   [
     'flower',
-    /^(flowers|heather|alpine|gentian|moss_flowers|anemones|bluebells|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|oxeyes|poppies)/,
+    /^(flowers|heather|alpine|gentian|moss_flowers|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|poppies)/,
   ],
   [
     'stone',

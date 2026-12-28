@@ -12,6 +12,7 @@ import type { Season } from '../../sim/weather';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import { onLand, parcelAt } from './meadows';
+import { coatOf } from '../seasonCoat';
 import { CAST_FOOT } from './shade';
 
 export interface UnderTone {
@@ -144,7 +145,9 @@ export function underOf(
   if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return [];
   const i = ty * map.w + tx,
     tone = UNDER[climateAtIndex(map, i)]?.[season],
-    foot = tone && ROOTED.find((f) => f.of.test(key));
+    // what is gone with the summer leaves no shade behind
+    gone = (season === 'autumn' || season === 'winter') && coatOf(key) === 'summer',
+    foot = tone && !gone && ROOTED.find((f) => f.of.test(key));
   if (!tone || !foot) return [];
   let wood = 0,
     even = true;

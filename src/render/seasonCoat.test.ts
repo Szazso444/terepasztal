@@ -53,7 +53,13 @@ describe('what a season does to a picture', () => {
   });
 
   it('leaves no flower patch of a clearing in autumn or winter, and a wood in all its colours', () => {
-    for (const key of ['banks/oxeyes', 'land_forest/garlic', 'land_forest/garlic_c'])
+    for (const key of [
+      'banks/oxeyes',
+      'banks/anemones',
+      'banks/bluebells',
+      'land_forest/garlic',
+      'land_forest/garlic_c',
+    ])
       expect(coatOf(key)).toBe('summer');
     const hues = Object.keys(page('land_forest'))
       .filter((key) => /\/(oak|beech|maple)_[a-z]+$/.test(key))
