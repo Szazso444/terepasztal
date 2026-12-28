@@ -140,7 +140,14 @@ import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
 import { straightOf, type RailTile } from './linesideRules';
-import { AtmosphereTint, setOwnTint, steelNight, steelShare, writeTint } from './atmosphere';
+import {
+  AtmosphereTint,
+  setOwnTint,
+  shareOf,
+  steelNight,
+  steelShare,
+  writeTint,
+} from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { Dressing } from './dressing';
@@ -449,8 +456,8 @@ export class WorldRenderer {
   /** additive ground lights (per-tile lighting), drawn over track and under objects */
   readonly lights = new Container();
   /**
-   * The tiles a harvest station counts, lit over the ground and its lights and under objects; the
-   * game puts the night overlay under it, so the night does not darken it.
+   * The tiles a harvest station counts, lit over the ground and its lights and under objects; no
+   * night darkens it.
    */
   readonly harvest: HarvestHighlight;
   /** chimney smoke, the crane's load and the windmills' sails */
@@ -4593,6 +4600,33 @@ export class WorldRenderer {
    * its own tint times `color`. Only a new colour walks the whole layer; otherwise just the
    * objects added since the last call are tinted (atmosphere.ts).
    */
+  /**
+   * Puts the night overlay over the ground and the water, and the water's own light on that. What
+   * stands in the water or lies over it comes after, so the moon's glitter lies on the water alone.
+   */
+  layNight(overlay: Container) {
+    this.root.addChildAt(overlay, this.root.getChildIndex(this.piers));
+    if (this.water) this.root.addChildAt(this.water.light, this.root.getChildIndex(this.piers));
+  }
+  /**
+   * What lies flat over the night overlay takes the overlay's colour, as much of it as shows: the
+   * same picture as under it, for multiplying a blend is blending what is multiplied.
+   */
+  tintDecks(color: number, alpha: number) {
+    const night = shareOf(color, alpha);
+    for (const layer of [
+      this.piers,
+      this.platforms,
+      this.track,
+      this.crossings,
+      this.bores.under,
+      this.spanShade,
+      this.trainShade,
+      this.glassOver,
+      this.lights,
+    ])
+      writeTint(layer, night);
+  }
   setAtmosphereTint(color: number) {
     for (let c = 0; c < 3; c++) this.forWater.tint[c] = ((color >> (16 - c * 8)) & 255) / 255;
     this.atmosphere.apply(color);
