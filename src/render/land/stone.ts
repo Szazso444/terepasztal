@@ -27,6 +27,12 @@ const TURF: Ramp = [
     [150, 143, 128],
     [204, 196, 178],
   ],
+  // of a bare plate and the ground round it: near the turf in light, so that no patch looks like a step
+  PLATE: Ramp = [
+    [92, 88, 74],
+    [140, 136, 112],
+    [172, 168, 144],
+  ],
   LICHEN: Ramp = [
     [116, 118, 92],
     [168, 168, 128],
@@ -80,10 +86,10 @@ defineStroke('plate', [24, 11, 24, 10], (pen, roll, s) => {
     const part = [m, rim[i], rim[(i + 1) % n], rim[(i + 2) % n], rim[(i + 3) % n]],
       cx = part.reduce((t, q) => t + q[0], 0) / 5,
       cy = part.reduce((t, q) => t + q[1], 0) / 5;
-    pen.poly(part, 0.56);
+    pen.poly(part, 0.3);
     pen.poly(
-      part.map(([x, y]): [number, number] => [cx + (x - cx) * 0.94, cy + (y - cy) * 0.9 - 0.2 * s]),
-      0.7 + 0.2 * roll(),
+      part.map(([x, y]): [number, number] => [cx + (x - cx) * 0.95, cy + (y - cy) * 0.9 - 0.2 * s]),
+      0.76 + 0.2 * roll(),
     );
   }
 });
@@ -150,12 +156,16 @@ export const stone: LandBook = (season) => {
         tone: autumn ? [106, 118, 56] : [92, 118, 56],
         grain: 0.85,
         blades: 0.6,
-        lies: (s) => -s.form * 1.8 + s.small * 0.35 + s.water * 1.2 + s.cold * 0.4 - 0.7 - bare(s),
+        lies: (s) => -s.form * 1.8 + s.small * 0.35 + s.water * 0.7 + s.cold * 0.4 - 0.7 - bare(s),
         body: [
-          { shape: 'sward', share: 0.4, ramp: DEEP, size: [0.8, 1.1] },
-          { shape: 'moss', share: 0.12, ramp: DEEP, size: [0.6, 0.9], gather: 1.5 },
+          { shape: 'sward', share: 0.34, ramp: DEEP, size: [0.8, 1.1] },
+          { shape: 'sward', share: 0.2, ramp: TURF, size: [0.7, 1] },
+          { shape: 'moss', share: 0.06, ramp: DEEP, size: [0.6, 0.9], gather: 1.5 },
         ],
-        finds: [{ shape: 'tuft', share: 0.2, ramp: DEEP, size: [0.6, 0.9], gather: 2 }],
+        finds: [
+          { shape: 'tuft', share: 0.24, ramp: TURF, size: [0.6, 1], gather: 1.6 },
+          { shape: 'tuft', share: 0.12, ramp: STRAW, size: [0.6, 0.9], gather: 2 },
+        ],
       },
       {
         // pale mats of dry grass on the rises
@@ -176,7 +186,7 @@ export const stone: LandBook = (season) => {
       {
         // bare rock and grit: in patches low down, most of the ground up high
         surface: Material.HighRock,
-        tone: [160, 153, 143],
+        tone: [146, 142, 120],
         grain: 0.6,
         rim: 0.7,
         // (small and broken low down, where a broad bare patch is a stain on a green hill)
@@ -193,14 +203,21 @@ export const stone: LandBook = (season) => {
           { shape: 'moss', share: 0.05, ramp: LICHEN, size: [0.4, 0.7], gather: 1.4 },
           {
             shape: 'sward',
-            share: (s) => 0.22 * (1 - 0.6 * bare(s)),
+            // (its banks are turf however bare the treads are)
+            share: (s) => 0.4 * (1 - 0.4 * bare(s)),
             ramp: TURF,
+            size: [0.6, 0.95],
+          },
+          {
+            shape: 'sward',
+            share: 0.14,
+            ramp: STRAW,
             size: [0.6, 0.9],
             gather: 1.3,
           },
         ],
         finds: [
-          { shape: 'plate', share: 0.34, ramp: SCREE, size: [0.55, 1.1], gather: 1.9 },
+          { shape: 'plate', share: 0.34, ramp: PLATE, flat: true, size: [0.55, 1.1], gather: 1.9 },
           { shape: 'bedrock', share: 0.2, ramp: SCREE, size: [0.6, 1.15], gather: 1.7 },
           { shape: 'stone', share: 0.14, ramp: SCREE, size: [0.6, 1.1], gather: 2 },
         ],

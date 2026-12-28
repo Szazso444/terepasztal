@@ -68,6 +68,8 @@ export interface StrokeUse {
   /** the share of the places for a stroke that take this one, 0 to 1, or a rule for it */
   share: number | ((s: Spot) => number);
   ramp: Ramp;
+  /** it lies level: none on a bank */
+  flat?: true;
   /** its size against the shape's; two numbers: from, to */
   size?: number | readonly [number, number];
   /** how much of it covers; 1 when left out */
@@ -831,6 +833,8 @@ export class LandPainter {
           const use = this.choose(uses, this.spots[k], r);
           if (!use || !shows(x, y)) continue;
           const z = lift ? lift(x, y) : 0;
+          if (use.flat && lift && Math.abs(lift(x + 0.24, y + 0.24) - lift(x - 0.24, y - 0.24)) > 3)
+            continue;
           list.push({ X, Y, i, j, seed, use, z });
           if (!lift || find) continue;
           // a bank that falls toward the viewer shows more ground than the places on it: fill it

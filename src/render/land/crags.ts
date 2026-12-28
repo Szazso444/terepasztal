@@ -644,6 +644,8 @@ function stacked(map: GameMap, p: IslePiece) {
     }
   return false;
 }
+/** What grows on the edge of a step. */
+const GROWN = ['pale_grass', 'dwarf_pine', 'alpine_rose', 'pale_grass'];
 /** Low rocks with their feet deep in the turf: long ones that slant both ways, a flat one and a broken one. */
 const OUTCROPS = ['sunk_crag_run_l', 'sunk_crag_run_r', 'sunk_crag_table', 'sunk_crag_left'];
 /** Whether a crag stands in step `s` of stony land: 0 none, 1 a lesser, 2 a great one. */
@@ -701,14 +703,14 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
       wy = y + map.originY,
       roll = (n: number) => hash2(wx * 2 + axis + n * 13, wy * 2 - n * 9, map.seed + 5457 + n),
       rise = s.hi - s.lo,
-      put = (id: string, along: number, o: number, scale: number) => {
+      put = (id: string, along: number, o: number, scale: number, on = s.lo) => {
         const px = axis ? x + along : x + 0.5 + o,
           py = axis ? y + 0.5 + o : y + along,
           tx = Math.round(px),
           ty = Math.round(py);
         if (!inside(map, tx, ty) || !DRY.has(map.terrain[ty * map.w + tx])) return;
-        // on the tread right below, not beyond its edge
-        if (levelAt(map, tx, ty) !== s.lo) return;
+        // on the tread right below (or `on` the one above), not beyond its edge
+        if (levelAt(map, tx, ty) !== on) return;
         if (!offStream(map, px, py, (WIDE[id] ?? 30) * scale)) return;
         out.push({ id: `land_stone/${id}`, x: px, y: py, foam: false, scale });
       },
@@ -776,6 +778,21 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
               scale: 0.36 + 0.34 * roll(81 + n),
             });
       }
+    // stones and low growth sit on its edge, more of them on some steps than on others
+    const lined = surfaceNoise(wx / 2.1 + s.hi * 3.1, wy / 2.1, map.seed + 5463) - 0.36;
+    for (let n = 0; n < 3; n++)
+      if (!stands && roll(90 + n) < 1.5 * lined)
+        put(
+          roll(93 + n) < 0.12 * (s.hi < 12 ? 1 : 0.4)
+            ? GROWN[Math.floor(roll(96 + n) * GROWN.length)]
+            : n % 2
+              ? 'sunk_blocks'
+              : 'stones',
+          (n - 1) * 0.33 + 0.24 * (roll(99 + n) - 0.5),
+          -0.34 - 0.08 * roll(102 + n),
+          0.4 + 0.3 * roll(105 + n),
+          s.hi,
+        );
     // small stones half sunk in the grass below the banks, of three sizes, most right by the masses
     const many = over > -0.02 ? 3 : over > -0.09 ? 2 : 1;
     for (let n = 0; n < many; n++) {

@@ -105,9 +105,10 @@ and three hill/mountain/void variants present in the catalog.
   between the groups, no crag stands on the head of another, and a stream keeps half a tile of bank.
   Beside a crag the step goes on for up to three tiles in low outcrops of the same stone, smaller and
   smaller, and ends in the turf; here and there a fan of stones has run down over a step. The banks
-  between are those of any turf (`land/bank.ts`, `land/verdure.ts`) under a broad soft light that comes
-  from the level alone (`land/treads.ts`): a shade low in the face, light on the grass of its edge,
-  stronger here and weaker there and never alike on two steps. The treads are short turf, straw, gravel
+  between are those of any turf (`land/bank.ts`, `land/verdure.ts`) under a light that follows the level alone along
+  all of a step (`land/treads.ts`): its edge is lit and fades inward over a third of a tile, a soft shade
+  begins right under it, and `land/hillSteps.test.ts` measures that a player can tell it. How strong it
+  is wanders and differs from step to step. Stones and low growth sit on the edge. The treads are short turf, straw, gravel
   and bare plates of rock, with less grass and fewer flowers the higher they lie (`land/stone.ts`).
   Small stones are painted into the ground with their chunk (`land/litter.ts`), as they never
   move. On green hills one group stands in a

@@ -60,7 +60,7 @@ import { LitterPainter } from './land/litter';
 import { ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
 import { bankAt, bankShade, lightBank, lightSnow, noBank, SOFT_BANKS } from './land/bank';
-import { stepLight, withinStep } from './land/treads';
+import { between, edgeAt, stepLight, withinStep } from './land/treads';
 import { Verdure, grassOf } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
@@ -617,12 +617,16 @@ self.onmessage = async (event: MessageEvent) => {
             const much = Math.min(1, stony);
             // the next step begins where the shade of this one would still lie
             bank.foot *= 1 - 0.55 * much;
-            if (up > 0 && winter === 0) {
-              const k =
-                1 +
-                (stepLight(up, Math.ceil(z / relief.style.step), wx, wy) - 1) *
-                  much *
-                  (1 - Math.max(waterWeight, ice, rubble));
+            if (winter === 0 && nearEdge(tileIndex)) {
+              const { step } = relief.style,
+                here = z / step,
+                face = withinStep(relief.tiles!, map.w, map.h, tx, ty, here),
+                edge = face > 0 ? 0 : edgeAt((px, py) => heightAt(px, py) / step, tx, ty, here),
+                k =
+                  1 +
+                  (stepLight(face, edge, Math.ceil(here - 0.01), wx, wy, between.rise) - 1) *
+                    much *
+                    (1 - Math.max(waterWeight, ice, rubble));
               for (let c = 0; c < 3; c++) color[c] *= k;
             }
           }
