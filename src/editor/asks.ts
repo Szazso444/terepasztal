@@ -15,7 +15,7 @@ export async function mayDiscard(editor: Pick<Editor, 'dirty'>, prompt: Ask) {
   return (
     !editor.dirty ||
     prompt.confirm(STR.editor.unsavedTitle, STR.editor.unsaved, {
-      yes: STR.prompt.leave,
+      yes: STR.prompt.import,
       danger: true,
     })
   );

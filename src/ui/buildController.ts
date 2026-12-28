@@ -184,6 +184,19 @@ export interface Placement {
   at: Tile;
 }
 
+/** What a line lays, in words: its straights and curves, and neither where it has none. */
+export function laidText(straights: number, kind: TrackItem['kind'], curves: number) {
+  return [
+    straights ? STR.build.runPieces(straights, pieceName(kind)) : '',
+    curves ? STR.build.runCurves(curves) : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+/** What is laid and its price; the price alone where only a crossing is. */
+export const totalText = (what: string, price: string) =>
+  what ? STR.build.lineTotal(what, price) : STR.build.cost(price);
+
 /** Interactive placement: ghost previews, rotation, drag-laying, removal, selection. */
 /** The Drill's two-click line: its straights, and `Builder.checkDrillLine`'s verdict on them. */
 interface DrillRoute {
@@ -1495,10 +1508,10 @@ export class BuildController {
       };
     if (pieces.length > 1)
       this.note(check.ok ? lineCost(check.cost) : placementReason(check), !check.ok);
-    const what = `${STR.build.runPieces(straights, pieceName('straight'))}${curves ? ` ${STR.build.runCurves(curves)}` : ''}`;
+    const what = laidText(straights, 'straight', curves);
     this.status(
       [
-        STR.build.lineTotal(what, lineCost(check.cost)),
+        totalText(what, lineCost(check.cost)),
         check.ok ? '' : (placementReason(check) ?? ''),
         check.ok && crossings ? STR.build.autoCrossings(crossings) : '',
         STR.build.lineEscape,
@@ -1573,7 +1586,7 @@ export class BuildController {
     this.note(check.ok ? lineCost(check.cost) : placementReason(check), !check.ok);
     this.status(
       [
-        STR.build.lineTotal(what, lineCost(check.cost)),
+        totalText(what, lineCost(check.cost)),
         check.ok ? STR.build.routeGoal : (placementReason(check) ?? ''),
         STR.build.routeEscape,
       ]
@@ -1729,8 +1742,7 @@ export class BuildController {
         reason: check.ok ? undefined : check.reason,
       };
     const what = [
-      STR.build.runPieces(straights, pieceName('straight')),
-      curves ? STR.build.runCurves(curves) : '',
+      laidText(straights, 'straight', curves),
       route.bridges ? STR.build.routeBridges(route.bridges) : '',
       dug ? STR.build.routeTunnels(dug) : '',
       climbs ? STR.build.routeClimbs(climbs) : '',
@@ -1740,7 +1752,7 @@ export class BuildController {
     this.note(check.ok ? costRich(check.cost) : placementReason(check), !check.ok);
     this.status(
       [
-        STR.build.lineTotal(what, costRich(check.cost)),
+        totalText(what, costRich(check.cost)),
         check.ok ? STR.build.routeGoal : (placementReason(check) ?? ''),
         check.ok && crossings ? STR.build.autoCrossings(crossings) : '',
         STR.build.routeEscape,
@@ -1842,7 +1854,7 @@ export class BuildController {
   /** A run's status: its pieces and price, the crossings it lays by itself, and where it stops. */
   private runStatus(plan: RunPlan, item: TrackItem) {
     const parts = [
-      `${STR.build.runPieces(plan.straights, pieceName(item.kind))}${plan.curves ? ` ${STR.build.runCurves(plan.curves)}` : ''}: ${costRich(plan.cost)}`,
+      totalText(laidText(plan.straights, item.kind, plan.curves), costRich(plan.cost)),
     ];
     if (plan.crossings) parts.push(STR.build.autoCrossings(plan.crossings));
     if (plan.reason) parts.push(plan.reason);
