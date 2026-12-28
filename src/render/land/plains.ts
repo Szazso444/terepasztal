@@ -6,7 +6,7 @@
 import { Material } from '../landscapeModel';
 import type { LandBook, Spot, StrokeUse } from './ground';
 import { surfaceNoise } from '../terrainMaterials';
-import { bloomAt, edgeOf, hoovesAt, parcelAt, pathAt, tallAt } from './meadows';
+import { bloomAt, dryFar, hedgedOf, hoovesAt, laneAt, parcelAt, pathAt, tallAt } from './meadows';
 import { defineStroke, type Ramp, type RGB } from './strokes';
 
 /** Tall grass gone to seed: a stand of long blades with pale heads, bent a little to the right. */
@@ -278,14 +278,14 @@ function shortAt(s: Spot) {
   if (!p) return hoovesAt(s.seed, s.wx, s.wy).cropped * 1.5;
   if (p.use === 'flowers') return -1;
   // the scythe goes round a tree: what stands at its foot stays
-  return p.use === 'hay' ? Math.min(edgeOf(p, s.wx, s.wy), uncut(s)) : edgeOf(p, s.wx, s.wy);
+  return p.use === 'hay' ? Math.min(hedgedOf(p, s.wx, s.wy), uncut(s)) : hedgedOf(p, s.wx, s.wy);
 }
 /** Above 0 on the rows of a hay parcel, where the hay lies, and where a herd has cropped its pasture. */
 function rowAt(s: Spot) {
   const p = parcelAt(s.seed, s.wx, s.wy);
   if (p?.use === 'pasture') return hoovesAt(s.seed, s.wx, s.wy).cropped * 1.6;
   if (!p || p.use !== 'hay') return -1;
-  const in1 = edgeOf(p, s.wx, s.wy) - 0.35;
+  const in1 = hedgedOf(p, s.wx, s.wy) - 0.35;
   // a row to a tile, a little out of line
   const v = (p.along ? s.wy : s.wx) + 0.06 * Math.sin((p.along ? s.wx : s.wy) * 1.3);
   return Math.min(
@@ -405,8 +405,9 @@ export const plains: LandBook = (season) => {
             3.7,
             broad(s) + s.form * 1.9 + dry(s) * 4.6 - s.wood * 1.4 - chill(s) * 3.2 - 0.95,
           ),
-        rim: 0.3,
-        fray: 0.35,
+        // (with a rim its edge was that of a slab)
+        rim: 0,
+        fray: 1.1,
         body: [
           ...strays,
           { shape: 'turf', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
@@ -598,6 +599,7 @@ export const plains: LandBook = (season) => {
               Math.max(
                 (0.17 - pathAt(s.seed, s.wx, s.wy)) * 5,
                 hoovesAt(s.seed, s.wx, s.wy).bare * 13,
+                laneAt(s.seed, s.wx, s.wy) * 11,
               ),
               open(s),
             ),
@@ -616,6 +618,15 @@ export const plains: LandBook = (season) => {
             share: (s) => (hoovesAt(s.seed, s.wx, s.wy).bare > 0 ? 0.3 : 0.04),
           },
           { shape: 'pebbles', share: 0.06, ramp: STONES, size: [0.4, 0.7] },
+          // the meadow goes on in tufts, fewer and fewer over three tiles
+          {
+            ...{ shape: 'nibbled', ramp: STANDING_DRY, size: [1, 1.7], gather: 0.9 },
+            share: (s) => (s.sand > 0.004 ? 0.12 * unit(dryFar(s.seed, s.wx, s.wy) - 0.6) : 0),
+          },
+          {
+            ...{ shape: 'tuft', ramp: STRAW, size: [0.7, 1.1], gather: 1.3 },
+            share: (s) => (s.sand > 0.004 ? 0.08 * unit(dryFar(s.seed, s.wx, s.wy) - 1) : 0),
+          },
           { shape: 'turf', share: 0.16, ramp: MEADOW, size: [0.5, 0.8] },
         ],
       },

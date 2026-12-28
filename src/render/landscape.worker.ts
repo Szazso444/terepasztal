@@ -49,7 +49,7 @@ import { pavingFade, RoadPaint } from './roadPaint';
 import { TUFT_HIDDEN, baseShows, ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
-import { Biome, Terrain } from '../world/tiles';
+import { Biome, Terrain, climateAtIndex } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { TALL_FROM, TALL_GRASS } from './grassTufts';
@@ -500,7 +500,12 @@ self.onmessage = async (event: MessageEvent) => {
           form = 0;
         open = Math.min(1, open) * (1 - waterWeight);
         if (open > 0) {
-          blade = land.strokes(py * width + px, color, open);
+          blade = land.strokes(
+            py * width + px,
+            color,
+            open,
+            scale > 1 && climateAtIndex(map, tileIndex) === Biome.Plains ? CRISP : 0,
+          );
           form = land.lit(color, open);
           if (wash.any && z < 1.5) wash.paint(tx, ty, color, open);
         }
@@ -594,7 +599,7 @@ self.onmessage = async (event: MessageEvent) => {
             // blades stand through it here and there, in clumps
             (1 -
               0.6 *
-                unit((blade - 0.35) / 0.5) *
+                unit((blade - 0.55) / 0.35) *
                 unit((surfaceNoise(wx * 0.9, wy * 0.9, 657) - 0.52) * 7));
           // a stone keeps its cap where the turf beside it has thawed
           if (block && outcrops.flat(py * width + px))
@@ -830,6 +835,14 @@ self.onmessage = async (event: MessageEvent) => {
         if (material === Material.Beach && shoreOf(map).green(tx, ty) > 0.7) material = 0;
         if (![0, 1, 3, 4, 7].includes(material)) continue;
         if (land.has(material) && hash2(ix, iy, 241) > land.blades(tx, ty)) continue;
+        // short ones on open grass are marks laid over its own blades
+        if (
+          land.has(material) &&
+          map.terrain[Math.round(ty) * map.w + Math.round(tx)] === Terrain.Grass &&
+          climateAtIndex(map, Math.round(ty) * map.w + Math.round(tx)) === Biome.Plains &&
+          land.long(tx, ty) <= TALL_FROM
+        )
+          continue;
         if (material === 7 && rockExposure(tx + ox, ty + oy) > 0.45) continue;
         // no grass grows through snow
         const tile = Math.round(ty) * map.w + Math.round(tx);
@@ -1230,13 +1243,15 @@ const WINTER_GRASS = [1.1, 1.0, 0.72];
  * How much of the ground at world point (wx, wy) winter's snow covers when it covers the share
  * `cover` of all ground: drifts some two tiles wide with ragged, soft edges.
  */
+/** How much sharper than painted the strokes of the open land are in the close copies. */
+const CRISP = 0.9;
 /** How near its edge the snow is that `winterSnow` last looked at, 0 to 1. */
 let winterRim = 0;
 function winterSnow(wx: number, wy: number, cover: number, form = 0, torn = 0) {
   const n =
     surfaceNoise(wx * 0.42, wy * 0.42, 651) * 0.5 +
-    surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.36 +
-    surfaceNoise(wx * 5, wy * 5, 655) * 0.14;
+    surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.4 +
+    surfaceNoise(wx * 4, wy * 4, 655) * 0.1;
   // the noise gathers round its middle
   const deep =
     (cover - 0.5) * 1.4 + (0.56 - n - 0.13 * form - 0.075 * torn) / (torn ? 0.062 : 0.07);

@@ -83,6 +83,11 @@
       ]
     },
     {
+      "file": "hedges-a1.png",
+      "cells": 2,
+      "pieces": [["hedge_y_green", 37, 0.3, "small"], ["hedge_x_green", 37, 0.3, "small"]]
+    },
+    {
       "file": "plants-a1.png",
       "cells": 4,
       "pieces": [

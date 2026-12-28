@@ -28,10 +28,10 @@ export type UnderBook = Readonly<Record<Season, UnderTone>>;
 /** The green biomes that have it, by the tile's climate. */
 export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
   [Biome.Plains]: {
-    spring: { pool: 0x4a6a30, cover: 0.8, blades: 0x93b04a, cast: true },
-    summer: { pool: 0x48642e, cover: 0.8, blades: 0x96a548, cast: true },
-    autumn: { pool: 0x5a5a2c, cover: 0.76, blades: 0xb09a4c, cast: true },
-    winter: { pool: 0x8c9cb8, cover: 0.46, blades: 0xb7a676, cast: true },
+    spring: { pool: 0x4a6a30, cover: 0.8, blades: 0xc4dc6c, cast: true },
+    summer: { pool: 0x48642e, cover: 0.8, blades: 0xccd268, cast: true },
+    autumn: { pool: 0x5a5a2c, cover: 0.76, blades: 0xdcc068, cast: true },
+    winter: { pool: 0x8c9cb8, cover: 0.46, blades: 0xd2c490, cast: true },
   },
   // a wood's shade is cool, and what grows over a foot there is dark
   [Biome.Forest]: {
@@ -49,6 +49,8 @@ interface Foot {
   /** a collar for a trunk, a skirt for what is as wide at its foot as above */
   blades: number;
   skirt?: true;
+  /** one of a row: its shade is a length of a band along the foot of all of them */
+  band?: true;
 }
 const ROOTED: readonly Foot[] = [
   { of: /^props\/poplar/, pool: 1.5, blades: 0.95 },
@@ -77,7 +79,7 @@ const ROOTED: readonly Foot[] = [
   },
   { of: /^land_forest\/(fallen_giant|kiln|hut|spring|woodcutter)/, pool: 1.12, blades: 0 },
   { of: /^land_forest\/(bracken|garlic)/, pool: 1.12, blades: 0 },
-  { of: /^land_plains\/hedge/, pool: 1.05, blades: 0 },
+  { of: /^land_plains\/hedge/, pool: 1.05, blades: 0, band: true },
   { of: /^dressing\/hay(stack|_rick)/, pool: 1.5, blades: 1, skirt: true },
   { of: /^dressing\/(shepherd_hut|beehives)/, pool: 1.2, blades: 0 },
   {
@@ -183,19 +185,21 @@ export function underOf(
     const wide = foot.skirt ? 0.5 : 0.48,
       high = width * 0.19 + 2;
     out.push(
-      tone.cast
-        ? {
-            ...one,
-            dx: width * (foot.skirt ? 0.22 : wide - 0.04),
-            dy: high * -CAST_FOOT[1],
-            pool: [width * wide, -high],
-          }
-        : {
-            ...one,
-            dx: width * (foot.skirt ? 0.12 : 0.2),
-            dy: width * (foot.skirt ? 0.02 : 0.05),
-            pool: [k * POOL * 0.5, k * POOL * 0.29],
-          },
+      tone.cast && foot.band
+        ? { ...one, dx: width * 0.12, dy: width * 0.07, pool: [width * 0.64, width * 0.27 + 1.5] }
+        : tone.cast
+          ? {
+              ...one,
+              dx: width * (foot.skirt ? 0.22 : wide - 0.04),
+              dy: high * -CAST_FOOT[1],
+              pool: [width * wide, -high],
+            }
+          : {
+              ...one,
+              dx: width * (foot.skirt ? 0.12 : 0.2),
+              dy: width * (foot.skirt ? 0.02 : 0.05),
+              pool: [k * POOL * 0.5, k * POOL * 0.29],
+            },
     );
   }
   if (ring) {
@@ -208,7 +212,8 @@ export function underOf(
   // (blades before a bush were a pale skirt round it)
   if (foot.blades && !(tone.cast && BUSH.test(key))) {
     const [name, wide] = foot.skirt ? ['skirt', SKIRT] : ['collar', COLLAR],
-      k = (width * foot.blades) / wide,
+      // (in the open a few blades at the trunk: a whole ring of them looked like a mat)
+      k = (width * foot.blades * (tone.cast && tree ? 0.6 : 1)) / wide,
       // small ones are not flattened to a line
       high = Math.max(0.5, Math.min(0.85, k));
     out.push({

@@ -528,7 +528,7 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
   return out.some((p) => DESERTS.test(p.id)) && dryEdge(map, x, y) ? out.map(edged) : out;
 }
 /** The bushes of a hedge, whose place a fence takes where they cannot grow. */
-const HEDGE = /^land_plains\/hedge_([xy])$/;
+const HEDGE = /^land_plains\/hedge_([xy])(_green)?$/;
 /** Whether a fence of a parcel runs over tile (x, y): dry open land that is not the grassland's own. */
 function fenced(map: GameMap, x: number, y: number) {
   if (!inside(map, x, y) || onWall(map, x, y)) return false;

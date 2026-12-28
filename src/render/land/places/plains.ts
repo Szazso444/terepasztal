@@ -1,5 +1,15 @@
 /** What gathers on the grassland. */
-import { bloomAt, boundsOf, hoovesAt, parcelAt, pathAt, tileKey, type Bound } from '../meadows';
+import {
+  bloomAt,
+  boundsOf,
+  dryFar,
+  hoovesAt,
+  laneAt,
+  parcelAt,
+  pathAt,
+  tileKey,
+  type Bound,
+} from '../meadows';
 import type { PlaceBook, PlacePiece, PlaceSpot } from '../places';
 import { WOOD_MANTLE } from './forest';
 
@@ -11,7 +21,9 @@ const roomy = (s: PlaceSpot) =>
   pathAt(s.seed, s.wx, s.wy) > 1.1;
 /** Neither in a parcel nor among flowers. */
 const quiet = (s: PlaceSpot) =>
-  !parcelAt(s.seed, s.wx, s.wy, 0.5) && bloomAt(s.seed, s.wx, s.wy).deep < 0;
+  !parcelAt(s.seed, s.wx, s.wy, 0.5) &&
+  laneAt(s.seed, s.wx, s.wy) < -1 &&
+  bloomAt(s.seed, s.wx, s.wy).deep < 0;
 /** Beside a path, not on it. */
 const wayside = (s: PlaceSpot) => {
   const d = pathAt(s.seed, s.wx, s.wy);
@@ -22,6 +34,12 @@ const wayside = (s: PlaceSpot) => {
 const BOUND: Readonly<Record<string, string>> = {
   hedge_x: 'land_plains/hedge_x',
   hedge_y: 'land_plains/hedge_y',
+  hedge_x_green: 'land_plains/hedge_x_green',
+  hedge_y_green: 'land_plains/hedge_y_green',
+  rail_x: 'land_plains/rail_x',
+  rail_y: 'land_plains/rail_y',
+  stones: 'land_plains/fieldstones',
+  ash: 'land_forest/maple_young',
   rose: 'land_plains/rose',
   broom: 'land_plains/broom',
   tree_young: 'land_plains/tree_young',
@@ -246,6 +264,36 @@ export const PLAINS_PLACES: PlaceBook = {
       thick: 6,
       size: [0.8, 1.2],
       where: (s) => (quiet(s) ? 1 - s.wood * 0.25 : 0),
+    },
+    // the last of the meadow toward dry country: thistle and pale grass, and thorn in clumps
+    {
+      of: ['land_plains/thistle', 'land_plains/grass_silver', 'banks/grass_feather'],
+      mixed: true,
+      across: 2.6,
+      land: 0.3,
+      thick: 2.6,
+      size: [0.6, 1.15],
+      where: (s) => {
+        const d = dryFar(s.seed, s.wx, s.wy);
+        return quiet(s) && d > 1.8 && d < 7 ? 1 - Math.abs(d - 4.2) * 0.22 : 0;
+      },
+    },
+    {
+      of: [
+        'land_forest/shrub_haw',
+        'banks/thornbush',
+        'land_plains/broom',
+        'land_forest/shrub_haw',
+      ],
+      mixed: true,
+      across: 3.4,
+      land: 0.22,
+      thick: 1.5,
+      size: [0.9, 1.55],
+      where: (s) => {
+        const d = dryFar(s.seed, s.wx, s.wy);
+        return quiet(s) && d > 2.6 && d < 8 ? 1 : 0;
+      },
     },
     // thistles and molehills on what is grazed
     {

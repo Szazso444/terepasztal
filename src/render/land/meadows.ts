@@ -67,7 +67,8 @@ export function onLand(map: Ground) {
   if (own === climates && ground?.w === map.w && ground.seed === map.seed) return;
   climates = own;
   ground = map;
-  for (const known of [parcels, firsts, moved, held]) known.clear();
+  for (const known of [parcels, firsts, moved, held, lanes]) known.clear();
+  far = null;
   ranges.clear();
   last.seed = asked.seed = bloomed.seed = NaN;
 }
@@ -84,6 +85,46 @@ function parched(x: number, y: number) {
     t = ground.terrain[i],
     c = climateAtIndex(ground, i);
   return t !== Terrain.Water && (c === Biome.Desert || c === Biome.Mesa);
+}
+/** Tiles from each tile of the map to dry country, up to `FAR`. */
+let far: Float32Array | null = null;
+const FAR = 12;
+function measured({ w, h, originX, originY }: Ground) {
+  const out = new Float32Array(w * h),
+    step = (i: number, j: number, d: number) => {
+      if (out[j] + d < out[i]) out[i] = out[j] + d;
+    };
+  for (let i = 0; i < w * h; i++)
+    out[i] = parched((i % w) + originX, Math.floor(i / w) + originY) ? 0 : FAR;
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0; x < w; x++, i++) {
+      if (x) step(i, i - 1, 1);
+      if (y) step(i, i - w, 1);
+      if (x && y) step(i, i - w - 1, 1.41);
+      if (y && x < w - 1) step(i, i - w + 1, 1.41);
+    }
+  for (let y = h - 1, i = w * h - 1; y >= 0; y--)
+    for (let x = w - 1; x >= 0; x--, i--) {
+      if (x < w - 1) step(i, i + 1, 1);
+      if (y < h - 1) step(i, i + w, 1);
+      if (y < h - 1 && x < w - 1) step(i, i + w + 1, 1.41);
+      if (y < h - 1 && x) step(i, i + w - 1, 1.41);
+    }
+  return out;
+}
+/** Tiles from world point (wx, wy) to dry country, 12 where it is far or not known. */
+export function dryFar(seed: number, wx: number, wy: number) {
+  if (ground?.seed !== seed) return FAR;
+  far ??= measured(ground);
+  const { w, h } = ground,
+    x = Math.max(0, Math.min(w - 1.001, wx - ground.originX)),
+    y = Math.max(0, Math.min(h - 1.001, wy - ground.originY)),
+    i = Math.floor(y) * w + Math.floor(x),
+    u = x % 1,
+    v = y % 1;
+  return (
+    (far[i] * (1 - u) + far[i + 1] * u) * (1 - v) + (far[i + w] * (1 - u) + far[i + w + 1] * u) * v
+  );
 }
 /** Whether world tile (x, y) is known to be no open grass. */
 function taken(x: number, y: number) {
@@ -386,16 +427,19 @@ function flowersAt(seed: number, wx: number, wy: number): InBloom {
   const p = parcelAt(seed, wx, wy, 0.3);
   if (p) {
     if (p.use === 'flowers')
-      return { deep: Math.min(1, edgeOf(p, wx, wy) * 0.9 - 0.12), bloom: p.bloom };
+      return { deep: Math.min(1, hedgedOf(p, wx, wy) * 0.9 - 0.12), bloom: p.bloom };
     if (p.use !== 'pasture') return none;
     // what the beasts leave along the foot of the two far hedges, in lengths
     const foot = Math.min(wx - p.x0, wy - p.y0) + 0.36;
     if (foot > 1.9) return none;
     return {
-      deep:
+      deep: Math.min(
+        // none outside the hedge where it strays in from the line
+        hedgedOf(p, wx, wy) * 1.4 - 0.3,
         0.62 -
-        Math.abs(foot - 0.75) * 0.95 +
-        (surfaceNoise(wx / 1.9, wy / 1.9, seed + 5317) - 0.56) * 1.9,
+          Math.abs(foot - 0.75) * 0.95 +
+          (surfaceNoise(wx / 1.9, wy / 1.9, seed + 5317) - 0.56) * 1.9,
+      ),
       bloom: p.bloom,
     };
   }
@@ -461,10 +505,20 @@ export function pathAt(seed: number, wx: number, wy: number) {
 export function tallAt(seed: number, wx: number, wy: number, form: number) {
   const p = parcelAt(seed, wx, wy, 1.6),
     off = p ? -edgeOf(p, wx, wy) - 0.45 : 1;
-  if (off <= 0) return -1;
+  if (off <= 0 || laneAt(seed, wx, wy) > -1) return -1;
   const belt = 0.115 - Math.abs(form - 0.13),
     there = surfaceNoise(wx / 9 + 4.9, wy / 9 + 1.3, seed + 5371) - 0.47;
-  return Math.max(-1, Math.min(belt * 8, there * 7, off * 1.6 - 0.2));
+  // and where the grass begins to dry out, along the desert, a belt that is broken here and there
+  const dry = dryFar(seed, wx, wy),
+    rim =
+      dry > 9
+        ? -1
+        : Math.min(
+            1.15 -
+              Math.abs(dry - 5.1 - (surfaceNoise(wx / 2.6, wy / 2.6, seed + 5377) - 0.5) * 3.4),
+            (surfaceNoise(wx / 3.7 - 2.2, wy / 3.7 + 6.1, seed + 5379) - 0.4) * 7,
+          );
+  return Math.max(-1, Math.min(Math.max(Math.min(belt * 8, there * 7), rim), off * 1.6 - 0.2));
 }
 
 /** The four sides of a parcel: along x or not, where the line is, from, to. A side meets the next. */
@@ -474,34 +528,156 @@ const sidesOf = (p: Parcel): readonly (readonly [boolean, number, number, number
   [true, p.y1 - 0.64, p.x0 - 0.4, p.x1 - 0.6],
   [false, p.x0 - 0.36, p.y0 - 0.4, p.y1 - 0.6],
 ];
+/** The corners a side runs from and to: corner `n` is where side `n` meets the next one, 3 the first tile's. */
+const ENDS = [
+  [3, 0],
+  [0, 1],
+  [2, 1],
+  [3, 2],
+] as const;
+/** Which way is in from each side, along the axis it does not run on. */
+const INWARD = [1, -1, -1, 1] as const;
+/** The side with the gate of parcel `p`: one of the two toward the camera. */
+const mainOf = (p: Parcel) => 1 + (p.own % 2);
+/** Tiles from a corner over which the hedge rounds it; one corner is cut off, away from the gate. */
+const ROUND = 1.25,
+  CUT = 2.5;
+const cutOff = (p: Parcel, corner: number) => corner === (mainOf(p) === 1 ? 2 : 0);
+/** How far in from its line side `n` of a parcel runs at `t` along it: in waves, and round the corners. */
+function insetOf(p: Parcel, n: number, from: number, to: number, t: number) {
+  let wave = Math.max(
+      0,
+      Math.min(0.55, (surfaceNoise(t / 2.3 + n * 17.3, p.own % 997, 5441) - 0.22) * 1.05),
+    ),
+    round = 0;
+  for (const [d, corner] of [
+    [t - from, ENDS[n][0]],
+    [to - t, ENDS[n][1]],
+  ] as const) {
+    const cut = cutOff(p, corner),
+      r = cut ? CUT : ROUND;
+    if (d >= r) continue;
+    const e = r - Math.max(0, d);
+    round = Math.max(round, cut ? e : r - Math.sqrt(r * r - e * e));
+    wave *= Math.max(0, d) / r;
+  }
+  return wave + round;
+}
+/** How far world point (wx, wy) is inside the hedge of parcel `p` as it grows, tiles; below 0 outside. */
+export function hedgedOf(p: Parcel, wx: number, wy: number) {
+  const e = edgeOf(p, wx, wy);
+  // the hedge strays no farther in than this but at a corner
+  if (e < -0.6 || e > CUT) return e;
+  let out = e;
+  sidesOf(p).forEach(([along, line, from, to], n) => {
+    const d = ((along ? wy : wx) - line) * INWARD[n] + 0.14;
+    if (d < CUT + 0.2) out = Math.min(out, d - insetOf(p, n, from, to, along ? wx : wy));
+  });
+  return out;
+}
 /** The steps of side `n`'s hedge: how many, where each stands, and which one is a gate (-1: none). */
 function stepsOf(seed: number, p: Parcel, n: number) {
   const [along, line, from, to] = sidesOf(p)[n],
     count = Math.round((to - from) / HEDGE_STEP),
+    along_ = (k: number) => from + ((to - from) * k) / count,
     at = (k: number): readonly [number, number] => {
-      const t = from + ((to - from) * k) / count;
-      return along ? [t, line] : [line, t];
+      const t = along_(k),
+        v = line + INWARD[n] * insetOf(p, n, from, to, t);
+      return along ? [t, v] : [v, t];
     },
+    // round a corner this side goes half the way
+    mine = (k: number) =>
+      [along_(k) - from, to - along_(k)].every(
+        (d, q) => d > (cutOff(p, ENDS[n][q]) ? CUT * 0.42 : ROUND * 0.2),
+      ),
     trod = Array.from({ length: count + 1 }, (_, k) => pathAt(seed, ...at(k)) < 0.55),
     ways = trod.filter(Boolean).length,
     way = trod.indexOf(true),
     // one gate on a side toward the camera, and one or none across from it; a trodden path that
     // comes through square has the gate itself
-    main = 1 + (p.own % 2),
+    main = mainOf(p),
     has = n === main || (n === (main + 2) % 4 && p.own % 5 < 3),
     kept = p.use === 'pasture',
+    // clear of the corners
+    least = cutOff(p, ENDS[n][0]) ? 4 : 2,
+    most = count - (cutOff(p, ENDS[n][1]) ? 4 : 2),
+    clear = (k: number) => Math.max(least, Math.min(most, k)),
     // beasts are kept in: a path that comes through has a gate, however it crosses the hedge
     gate =
       ways && kept
-        ? Math.max(1, Math.min(count - 1, way + (ways >> 1)))
+        ? clear(way + (ways >> 1))
         : ways
-          ? ways === 1 && way > 0 && way < count
+          ? ways === 1 && way > 1 && way < count - 1 && mine(way)
             ? way
             : -1
           : has
-            ? 2 + Math.floor(hash2(p.own + n * 31, 1, 5407) * Math.max(1, count - 3))
+            ? clear(2 + Math.floor(hash2(p.own + n * 31, 1, 5407) * Math.max(1, count - 3)))
             : -1;
-  return { along, count, at, gate, open: (k: number) => k === gate || (!kept && trod[k]) };
+  return {
+    ...{ along, count, at, gate, mine },
+    open: (k: number) => k === gate || (!kept && trod[k]),
+  };
+}
+
+/** A way between two fields that lie side by side: along x or not, its middle, from and to. */
+interface Lane {
+  along: boolean;
+  line: number;
+  from: number;
+  to: number;
+}
+const lanes = new Known<readonly Lane[]>();
+/** Tiles between two fields at most for the strip to be a lane, and side by side at least. */
+const LANE = 3,
+  BESIDE = 4;
+const lanesBy = (seed: number, cx: number, cy: number) =>
+  lanes.of(seed, cx, cy, () => {
+    const out: Lane[] = [],
+      x0 = cx * PARCELS,
+      y0 = cy * PARCELS,
+      all = [
+        ...parcelsIn(seed, x0 - PARCELS, y0 - PARCELS, x0 + 2 * PARCELS - 1, y0 + 2 * PARCELS - 1),
+      ];
+    all.forEach((p, i) => {
+      for (const q of all.slice(i + 1))
+        for (const along of [true, false]) {
+          const [a0, a1, b0, b1, c0, c1, d0, d1] = along
+              ? [p.x0, p.x1, q.x0, q.x1, p.y0, p.y1, q.y0, q.y1]
+              : [p.y0, p.y1, q.y0, q.y1, p.x0, p.x1, q.x0, q.x1],
+            from = Math.max(a0, b0),
+            to = Math.min(a1, b1),
+            gap = Math.max(c0, d0) - Math.min(c1, d1);
+          if (to - from < BESIDE || gap < 1 || gap > LANE) continue;
+          out.push({
+            along,
+            line: (Math.max(c0, d0) + Math.min(c1, d1)) / 2 - 0.5,
+            // it goes on a little past both
+            from: from - 2.5,
+            to: to + 1.5,
+          });
+        }
+    });
+    return out;
+  });
+/**
+ * How deep in the tracks of a lane world point (wx, wy) lies: above 0 in one of its two ruts, -1 to 0
+ * between and beside them, and -9 where there is no lane.
+ */
+export function laneAt(seed: number, wx: number, wy: number) {
+  const list = lanesBy(seed, Math.floor((wx + 0.5) / PARCELS), Math.floor((wy + 0.5) / PARCELS));
+  let best = -9;
+  for (const { along, line, from, to } of list) {
+    const t = along ? wx : wy,
+      end = Math.min(t - from, to - t);
+    if (end <= 0) continue;
+    const d = Math.abs(
+      (along ? wy : wx) - line - (surfaceNoise(t / 3.1, line, seed + 5447) - 0.5) * 0.5,
+    );
+    if (d > 0.9) continue;
+    // the two wheels of a cart, and the ruts give out toward the ends
+    best = Math.max(best, 0.12 * Math.min(1, end / 2) - Math.abs(d - 0.3));
+  }
+  return best;
 }
 
 /** How a grazed parcel is used: its gate, the trough, the tree the beasts lie under, their middle. */
@@ -520,7 +696,7 @@ export function pastureOf(seed: number, p: Parcel): Pasture | null {
       w = p.x1 - p.x0,
       h = p.y1 - p.y0,
       point = (u: number, v: number) => [p.x0 - 0.5 + u * w, p.y0 - 0.5 + v * h] as const,
-      main = 1 + (p.own % 2),
+      main = mainOf(p),
       { at, gate, count } = stepsOf(seed, p, main),
       g = at(gate > 0 ? gate : count >> 1),
       herd = point(0.5 + roll(1) * 0.08, 0.5 + roll(2) * 0.08),
@@ -656,6 +832,7 @@ function openHooves(seed: number, wx: number, wy: number) {
     cropped: 1 - far / GRAZED + n * 0.8 + m * 0.3,
   };
 }
+const unit = (t: number) => Math.max(0, Math.min(1, t));
 const untrodden = { bare: -1, cropped: -1 };
 const asked = { seed: NaN, wx: 0, wy: 0, is: untrodden };
 
@@ -691,15 +868,23 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
     };
   // one side of a hay or flower parcel may have fallen: open ground goes on there. Beasts are kept in
   const fallen = p.use === 'pasture' ? -1 : Math.floor(hash2(p.own, 3, 5405) * 7);
+  const kept = p.use === 'pasture';
   for (let n = 0; n < 4; n++) {
     if (n === fallen) continue;
     const roll = (k: number) => hash2(p.own + n * 31, k, 5407),
-      { along, count, at, gate, open } = stepsOf(seed, p, n),
+      { along, count, at, gate, open, mine } = stepsOf(seed, p, n),
       hedge = along ? 'hedge_x' : 'hedge_y',
       // the ends of the side meet the next ones, unless that one has fallen
       first = along ? 3 : 0,
       last = along ? 1 : 2;
+    const size = (t: number) =>
+        0.58 + 0.9 * unit((surfaceNoise(t / 2.1, n * 9.1 + (p.own % 991), 5443) - 0.24) / 0.52),
+      // the thorn flowers in lengths, with green ones between
+      leaf = (t: number) =>
+        surfaceNoise(t / 2.7, n * 5.3 - (p.own % 983), 5445) > 0.53 ? hedge : `${hedge}_green`,
+      rail = along ? 'rail_x' : 'rail_y';
     for (let k = 0; k <= count; k++) {
+      if (!mine(k)) continue;
       const [x, y] = at(k),
         r = roll(5 + k);
       if (k === gate) {
@@ -723,33 +908,55 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
       const end =
           (k > 0 && k - 1 !== gate && open(k - 1)) ||
           (k < count && k + 1 !== gate && open(k + 1)) ||
-          (k === 0 && fallen === first) ||
-          (k === count && fallen === last),
+          (!mine(k - 1) && fallen === first) ||
+          (!mine(k + 1) && fallen === last),
         row = [k - 1, k + 1].filter((q) => q >= 0 && q <= count && !open(q)).map(at),
-        size = end ? THIN : 1,
-        post = Math.abs(k - gate) === 1 && gate > 0;
+        s = Math.max(end ? 0.5 : 0, size(k) * (end ? THIN : 1)),
+        free = !end && mine(k - 1) && mine(k + 1) && Math.abs(k - gate) > 1;
       // the hedge comes right up to the posts
-      if (post) {
+      if (Math.abs(k - gate) === 1 && gate > 0) {
         const [gx, gy] = at(gate);
         put({ id: hedge, x: x + (gx - x) * 0.1, y: y + (gy - y) * 0.1, row, scale: 1.02 });
-      } else if (r < 0.1) {
-        put({ id: hedge, x, y, row, scale: 0.8 * size });
-        put({ id: 'rose', x, y, scale: 0.9 * size, row });
-      } else if (r < 0.15 && !end && k && k < count) {
-        // a young tree in the hedge, not in its place
-        put({ id: hedge, x, y, row, scale: 0.9 });
-        put({ id: 'tree_young', x, y, scale: 1.15 });
-      } else if (r < 0.19) {
-        put({ id: hedge, x, y, row, scale: 0.8 * size });
-        put({ id: 'broom', x, y, scale: 0.85 * size, row });
-      } else put({ id: hedge, ...{ x, y, row }, scale: (0.9 + 0.2 * roll(40 + k)) * size });
+        continue;
+      }
+      if (free && r < 0.075) {
+        // a bush has died: two lengths of rail close the gap, or stones off the field lie in it
+        for (const d of [-0.2, 0.2])
+          put({ id: rail, x: along ? x + d : x, y: along ? y : y + d, row, tied: '' });
+        if (roll(60 + k) < 0.6)
+          put({ id: 'stones', x: x + 0.1, y: y + 0.12, scale: 0.6 + 0.3 * roll(61 + k) });
+        continue;
+      }
+      put({ id: leaf(k), ...{ x, y, row }, scale: s });
+      // thin ones stand closer, and round a corner the steps are longer
+      const nx = k < count && mine(k + 1) && !open(k + 1) && k + 1 !== gate ? at(k + 1) : null;
+      if (nx && (s < 0.95 || Math.hypot(nx[0] - x, nx[1] - y) > HEDGE_STEP * 1.12)) {
+        const mx = (x + nx[0]) / 2,
+          my = (y + nx[1]) / 2;
+        // a path may lie just between the two
+        if (kept || pathAt(seed, mx, my) > 0.45)
+          put({
+            ...{ id: leaf(k + 0.5), x: mx, y: my, row: [at(k), nx] },
+            scale: Math.max(0.52, Math.min(1, size(k + 0.5) * 0.9)),
+          });
+      }
+      if (!free) continue;
+      // what has grown out of it: a hawthorn, an ash, a rose, broom
+      if (r < 0.2) put({ id: 'corner', x, y, scale: 1.25 + 0.5 * roll(70 + k), row });
+      else if (r < 0.27) put({ id: 'tree_young', x, y, scale: 1.1 + 0.35 * roll(70 + k) });
+      else if (r < 0.31) put({ id: 'ash', x, y, scale: 0.85 + 0.25 * roll(70 + k) });
+      else if (r < 0.38) put({ id: 'rose', x, y, scale: 0.8 + 0.4 * roll(70 + k), row });
+      else if (r < 0.41) put({ id: 'broom', x, y, scale: 0.85, row });
     }
-    // a bush closes the corner this side shares with the one after it
-    const next = (n + 1) % 4,
-      end = n === 0 || n === 1 ? count : 0;
-    if (next !== fallen && !open(end)) {
-      const [x, y] = at(end);
-      put({ id: 'corner', x, y, scale: 0.95 + 0.25 * roll(3), row: [at(end ? end - 1 : 1)] });
+    // a bush where this side meets the one after it, in the middle of the bend
+    const next = (n + 1) % 4;
+    if (next !== fallen) {
+      const cut = cutOff(p, n),
+        d = cut ? CUT / 2 : ROUND * 0.29,
+        x = n < 2 ? p.x1 - 0.62 - d : p.x0 - 0.38 + d,
+        y = n === 0 || n === 3 ? p.y0 - 0.38 + d : p.y1 - 0.62 - d,
+        k = n < 2 ? count : 0;
+      if (!open(k)) put({ id: 'corner', x, y, scale: 0.85 + 0.35 * roll(3), row: [] });
     }
   }
   const used = pastureOf(seed, p);
@@ -775,7 +982,7 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
     put({ id: 'bales', x: tx + 0.1, y: ty + 0.78 });
     // flowering bushes on both sides of the way in
     const [gx, gy] = used.gate,
-      across = Math.abs(gx - p.x1 + 0.64) < 0.01;
+      across = mainOf(p) === 1;
     for (const [n, d] of [-1.05, 1, 1.45].entries()) {
       const inward = n === 2 ? 0.95 : 0.62,
         x = across ? gx - inward : gx + d,

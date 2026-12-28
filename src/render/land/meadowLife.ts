@@ -180,7 +180,7 @@ export class MeadowLife {
             ay = ty + dy + p.oy - py,
             low = (ax + ay) * (TILE_H / 2);
           // the crown and half a beast to either side, from the trunk's foot to the crown's top
-          if (Math.abs(ax - ay) * (TILE_W / 2) < 40 && low > behind && low < 64) return true;
+          if (Math.abs(ax - ay) * (TILE_W / 2) < 50 && low > behind && low < 80) return true;
         }
       }
     return false;

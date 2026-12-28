@@ -297,6 +297,9 @@ export class LandPainter {
   private lead = 1;
   /** the strokes: colour times cover, and cover, four numbers a pixel; and how high up a blade it is */
   private paint = new Float32Array(0);
+  /** numbers in a row of it, and in all of the picture */
+  private row = 0;
+  private all = 0;
   private up = new Float32Array(0);
   /** where the pixel being painted lies on the lattice */
   private k = 0;
@@ -716,8 +719,25 @@ export class LandPainter {
     out[2] = b * (1 + rim * tones[2]);
   }
 
-  /** Lays the strokes at pixel `p` over `color`, as much as `share` says. Returns how far up a blade it is. */
-  strokes(p: number, color: number[], share: number) {
+  /**
+   * Lays the strokes at pixel `p` over `color`, as much as `share` says. Returns how far up a blade it
+   * is. With `crisp` above 0 each texel is that much farther from the mean of those beside it: the
+   * close copies are shown larger than they are painted, and there grass and flowers keep their edges.
+   */
+  strokes(p: number, color: number[], share: number, crisp = 0) {
+    const { paint, row } = this,
+      o = p * 4;
+    if (crisp > 0 && o >= row && o + row < this.all && o % row && (o + 4) % row) {
+      const sharp = (k: number) =>
+          paint[k] +
+          crisp *
+            (paint[k] - (paint[k - 4] + paint[k + 4] + paint[k - row] + paint[k + row]) * 0.25),
+        own = Math.min(1, sharp(o + 3)) * share;
+      if (own <= 0) return 0;
+      for (let c = 0; c < 3; c++)
+        color[c] = color[c] * (1 - own) + Math.max(0, Math.min(255 * own, sharp(o + c) * share));
+      return this.up[p] * share;
+    }
     const a = this.paint[p * 4 + 3] * share;
     if (a <= 0) return 0;
     for (let c = 0; c < 3; c++) color[c] = color[c] * (1 - a) + this.paint[p * 4 + c] * share;
@@ -814,6 +834,8 @@ export class LandPainter {
       { originX: ox, originY: oy } = this.map;
     // the buffers stay as large as the largest picture so far: sharp and plain chunks take turns
     const size = width * height;
+    this.row = width * 4;
+    this.all = size * 4;
     if (this.up.length < size) {
       this.paint = new Float32Array(size * 4);
       this.up = new Float32Array(size);
