@@ -22,6 +22,11 @@ export const LOWER_TOPS = {
   road: 0.45,
 } as const;
 
+/** How far the underside of a rail bridge's slab lies below its bed, as it is drawn, tiles. */
+export const RAIL_DECK_DEPTH = 0.1;
+/** The height a contact wire comes down to under a rail bridge or a guideway bridge, tiles. */
+export const WIRE_UNDER_DECK = 0.82;
+
 /** The lines that pass over others: their underside and their highest point over their own bed. */
 export const UPPER = {
   /** the underside of the beam; `top` is a maglev's roof on it */
@@ -55,10 +60,19 @@ export function clearance(
 
 /**
  * How far the underside of a bridge of `cls` lies over its bed, tiles: the tube rides high on its
- * piers, a beam and a viaduct's deck a little over theirs.
+ * piers and a beam a little over its bed, a viaduct's slab reaches down below it.
  */
 export function deckUnder(cls: TrackClass): number {
-  return cls === 'hyperloop' ? UPPER.hyperloop.under : UPPER.maglev.under;
+  if (cls === 'hyperloop') return UPPER.hyperloop.under;
+  return cls === 'maglev' ? UPPER.maglev.under : -RAIL_DECK_DEPTH;
+}
+/**
+ * The highest point of what runs on `line` where a bridge of `over` passes above it: under all but
+ * a tube the contact wire of a railway comes down to `WIRE_UNDER_DECK`.
+ */
+export function topUnderDeck(over: TrackClass, line: Lower): number {
+  const top = lowerTop(line);
+  return top === LOWER_TOPS.rail && over !== 'hyperloop' ? WIRE_UNDER_DECK : top;
 }
 /**
  * Is there room under a bridge of `cls` whose bed stands at level `deck` for something `top` tiles
@@ -134,14 +148,25 @@ export function riseOver(
 export const STANDARD_RISE = 4;
 /** Tiles of a tube's ramp at the standard rise: it has no curve to take its measure from. */
 const TUBE_RAMP = 6;
+/** The straight tiles a ramp of the standard rise takes over the tiles of its line's curve. */
+export const RAMP_BEYOND_CURVE = 3;
 /**
  * The one law of a stretch's ramps: how many tiles a ramp of line `cls` takes to rise `rise`
- * levels. At the standard rise two more than the tiles of its curve (`CLASS_N`); any other rise is
+ * levels. At the standard rise `RAMP_BEYOND_CURVE` more than the tiles of its curve (`CLASS_N`); any other rise is
  * as sharply bent, its ramp longer by the square root.
  */
 export function rampLength(cls: TrackClass, rise = STANDARD_RISE): number {
-  const standard = cls === 'hyperloop' ? TUBE_RAMP : CLASS_N[cls] + 2;
+  const standard = cls === 'hyperloop' ? TUBE_RAMP : CLASS_N[cls] + RAMP_BEYOND_CURVE;
   return rise > 0 ? Math.ceil(standard * Math.sqrt(rise / STANDARD_RISE) - 1e-9) : 0;
+}
+
+/**
+ * The share of its rise the bed of a stretch stands at, `outside` tiles from the high part's end of
+ * a ramp of `ramp` tiles towards its foot (negative inside the high part): the S of `rampShare`,
+ * begun half a tile inside the high part, which seats long cars better.
+ */
+export function stretchShare(outside: number, ramp: number): number {
+  return rampShare(Math.max(0, outside + 0.5), ramp + 0.5);
 }
 
 /** What a guideway rises over a railway on level ground. */

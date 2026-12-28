@@ -8,6 +8,7 @@ import { findPath } from '../world/pathfinding';
 import { Terrain } from '../world/tiles';
 import { pieceCost, type TrackClass, type TrackItem } from '../world/track';
 import { boreRampTuples } from './build';
+import { rampLength } from '../world/clearance';
 import { Commands } from './commands';
 import { expandSave } from './expand';
 import { DEFAULT_RULES, rules } from './rules';
@@ -140,7 +141,9 @@ describe('building a line below', () => {
   it('joins the surface line at its end, and no other gauge', () => {
     const w = world();
     expect(w.builder.placeTrack(9, ROW, TUBE, 1)).toBe(true);
-    expect(w.builder.checkBore(path(10, ROW, 15), 'maglev').reason).toBe(STR.build.gaugeBreak);
+    expect(w.builder.checkBore(path(10, ROW, 2 * rampLength('maglev') + 1), 'maglev').reason).toBe(
+      STR.build.gaugeBreak,
+    );
     expect(w.builder.placeBore(path(10, ROW, 13), 'hyperloop')).toBe(true);
     expect(w.track.connected(9, ROW, Dir.E)).toBe(true);
     expect(w.builder.placeTrack(23, ROW, TUBE, 1)).toBe(true);
@@ -149,22 +152,22 @@ describe('building a line below', () => {
 
   it('lets the guideway turn once below, never the tube', () => {
     const w = world();
-    const turning: BorePiece[] = [
-      ...path(10, ROW, 6),
-      [16, ROW, 2, 'curve'],
-      [20, ROW + 5, 0, 'straight'],
-      ...straightBore(20, ROW + 6, Dir.S, 6).path,
+    const r = rampLength('maglev'),
+      /** the column the curve starts on */
+      c = 9 + r + 1;
+    const long: BorePiece[] = [
+      ...path(9, ROW, r + 1),
+      [c, ROW, 2, 'curve'],
+      [c + 4, ROW + 5, 0, 'straight'],
+      ...straightBore(c + 4, ROW + 6, Dir.S, r).path,
     ];
-    // two ramps and one curve are too few pieces: a straight on either side of the curve
-    turning.splice(6, 0);
-    const long: BorePiece[] = [...path(9, ROW, 7), ...turning.slice(6, 8), ...turning.slice(8)];
     expect(w.builder.checkBore(long, 'hyperloop').reason).toBe(STR.build.boreShape);
     expect(w.builder.checkBore(long, 'maglev').reason).toBeUndefined();
     guard(w);
     expect(w.builder.placeBore(long, 'maglev')).toBe(true);
-    const through = findPath(w.track, { x: 9, y: ROW, in: Dir.W }, (x, y) => y === ROW + 11);
-    expect(through?.at(-1)).toMatchObject({ x: 20, y: ROW + 11 });
-    expect(w.builder.removeBore(18, ROW + 2)).toBe(true);
+    const through = findPath(w.track, { x: 9, y: ROW, in: Dir.W }, (x, y) => y === ROW + 5 + r);
+    expect(through?.at(-1)).toMatchObject({ x: c + 4, y: ROW + 5 + r });
+    expect(w.builder.removeBore(c + 2, ROW + 2)).toBe(true);
     expect([...w.track.pieces.values()].some((p) => p.cls === 'maglev')).toBe(false);
   });
 

@@ -2,20 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { Dir, DIRS, opposite } from '../engine/iso';
 import { straightStretch } from '../testing/bores';
 import { ABOVE, BELOW, isAbove, isBelow, isOff, levelOf, offsetOf, surfaceY } from './below';
-import { rampLength } from './clearance';
+import { RAMP_BEYOND_CURVE, rampLength } from './clearance';
 import { findPath, walkBack } from './pathfinding';
-import { TRACK_CLASSES, TrackGraph } from './track';
+import { CLASS_N, TRACK_CLASSES, TrackGraph } from './track';
 
 describe('the law of the ramps', () => {
-  it('is two tiles more than the curve at the standard rise, and six for the tube', () => {
-    expect(TRACK_CLASSES.map((c) => [c, rampLength(c)])).toEqual([
-      ['narrow', 3],
-      ['branch', 4],
-      ['main', 5],
-      ['trunk', 6],
-      ['maglev', 7],
-      ['hyperloop', 6],
-    ]);
+  it('is RAMP_BEYOND_CURVE tiles more than the curve at the standard rise, six for the tube', () => {
+    for (const cls of TRACK_CLASSES)
+      expect(rampLength(cls), cls).toBe(cls === 'hyperloop' ? 6 : CLASS_N[cls] + RAMP_BEYOND_CURVE);
   });
 
   it('keeps the same sharpness at any other rise', () => {
