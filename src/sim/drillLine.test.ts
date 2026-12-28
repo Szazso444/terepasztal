@@ -5,8 +5,10 @@ import { RegionState } from '../world/regions';
 import { Terrain } from '../world/tiles';
 import { TrackGraph } from '../world/track';
 import { Builder, type LinePiece } from './build';
+import { SUPPLY_DEFS } from './catenary';
 import { Economy } from './economy';
 import { DEFAULT_RULES, rules } from './rules';
+import { STR } from '../strings';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
@@ -29,10 +31,13 @@ function world(money = 1_000_000) {
   map.groundLevel = undefined;
   const economy = new Economy();
   economy.money = money;
-  const { stores } = storeWith({ wood: 500, stone: 500, iron: 500 }, { x: SIZE - 1, y: SIZE - 1 });
+  const { stores, depot } = storeWith(
+    { wood: 500, stone: 500, iron: 500, electronics: 500 },
+    { x: SIZE - 1, y: SIZE - 1 },
+  );
   const builder = new Builder(map, regions, new TrackGraph(SIZE, SIZE), economy, stores);
   builder.insideMode = true;
-  return { economy, builder, under: builder.underground };
+  return { economy, builder, depot, under: builder.underground };
 }
 const line = (x0: number, x1: number, y = Y): LinePiece[] =>
   Array.from({ length: x1 - x0 + 1 }, (_, i) => ({
@@ -93,5 +98,59 @@ describe('a line laid with the Drill on', () => {
     builder.insideMode = false;
     expect(builder.placeLine(line(4, 18))).toBe(true);
     expect(under.isDug(11, Y)).toBe(false);
+  });
+
+  /** `pieces` with catenary strung on the tile at `x`. */
+  const wiredAt = (pieces: LinePiece[], x: number): LinePiece[] =>
+    pieces.map((p) =>
+      p.kind === 'track' && p.x === x
+        ? { ...p, wires: [{ x, y: p.y, supply: 'catenary' as const }] }
+        : p,
+    );
+  const wireCost = () => SUPPLY_DEFS.catenary.cost;
+
+  it('prices the wire of a dug straight with its rail, and pays it', () => {
+    const bare = world();
+    bare.economy.tier = 2;
+    const without = bare.builder.checkDrillLine(line(4, 18));
+
+    const { builder, economy, depot } = world();
+    economy.tier = 2;
+    const pieces = wiredAt(line(4, 18), 11);
+    const check = builder.checkDrillLine(pieces);
+    expect(check.ok).toBe(true);
+    for (const [k, v] of Object.entries(wireCost()))
+      expect((check.cost[k] ?? 0) - (without.cost[k] ?? 0)).toBeCloseTo(v * rules.buildCostMul);
+    const iron = depot.amounts.get('iron')!;
+    expect(builder.placeDrillLine(pieces)).toBe('laid');
+    expect(iron - depot.amounts.get('iron')!).toBeCloseTo(check.cost.iron!);
+  });
+
+  it('refuses a wire whose supply its age has not opened, dug straight or not', () => {
+    const { builder } = world();
+    for (const x of [11, 5]) {
+      const check = builder.checkDrillLine(wiredAt(line(4, 18), x));
+      expect(check).toMatchObject({ ok: false, reason: STR.build.tierLocked(2), at: x - 4 });
+    }
+    expect(builder.checkLine(wiredAt(line(2, 6), 4))).toMatchObject({
+      ok: false,
+      reason: STR.build.tierLocked(2),
+      at: 2,
+    });
+  });
+
+  it('refuses a wire in the tube', () => {
+    const { builder, economy } = world();
+    economy.tier = 5;
+    builder.insideMode = false;
+    const tube = line(2, 6).map((p): LinePiece =>
+      p.kind === 'track' ? { ...p, item: { kind: 'straight', cls: 'hyperloop' } } : p,
+    );
+    expect(builder.checkLine(tube).ok).toBe(true);
+    expect(builder.checkLine(wiredAt(tube, 4))).toMatchObject({
+      ok: false,
+      reason: STR.build.tubeNoWire,
+      at: 2,
+    });
   });
 });

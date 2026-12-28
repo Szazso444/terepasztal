@@ -156,6 +156,8 @@ describe('a passing loop', () => {
       run(f.w, 0.3);
       const tiles: [number, number][] = [];
       for (let x = f.gate.x + 1; x <= f.gate.x + 29; x++) tiles.push([x, f.gate.y]);
+      // wire is strung from the Electric Age
+      f.w.economy.tier = 2;
       f.w.builder.free = true;
       for (const [x, y] of tiles) expect(f.w.builder.placeSupply(x, y, kind)).toBe(true);
       f.w.builder.free = false;
