@@ -253,9 +253,7 @@ self.onmessage = async (event: MessageEvent) => {
       const area = { x, y, w, h },
         picture = { left, top, width, height, scale };
       outcrops.begin(map, relief, area, picture, bareTile);
-      verdure.begin(map, relief, area, picture, bareTile, (px, py, out) =>
-        land.grown(px, py, width, height, Math.max(1, Math.round(1.3 * scale)), out),
-      );
+      verdure.begin(map, relief, area, picture, bareTile, (tx, ty, out) => land.grown(tx, ty, out));
     }
     wash.begin(x, y, w, h);
     for (let py = 0; py < height; py += 1)

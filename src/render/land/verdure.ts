@@ -59,8 +59,10 @@ export function bladeAt(X: number, Y: number, high: number, lean: number, wide: 
     [X + lean * 0.36 - wide * 0.34, Y - high * 0.55],
   ];
 }
-/** What grows at a point of the picture, by its pixel: the mean colour of it, false where nothing is known. */
-export type Grown = (px: number, py: number, out: number[]) => boolean;
+/** What grows at a map point: the mean colour of it, false where nothing is known. */
+export type Grown = (x: number, y: number, out: number[]) => boolean;
+/** A point of a bank: where in the picture, world px, and on the map. */
+type Place = [X: number, Y: number, x: number, y: number];
 const mean = [0, 0, 0];
 /** How much of a colour is grass, 0 to 1: litter, heath and gravel are none. */
 export function grassOf([r, g, b]: readonly number[]) {
@@ -70,6 +72,8 @@ export function grassOf([r, g, b]: readonly number[]) {
 }
 const stray: [number, number] = [0, 0],
   own = [0, 0, 0];
+const between = (p: Place, q: Place, u: number) =>
+  p.map((v, i) => v + (q[i] - v) * u) as unknown as Place;
 /** The banks' green on one chunk. */
 export class Verdure {
   /** whether any is on the chunk */
@@ -92,7 +96,7 @@ export class Verdure {
   /**
    * Lays the green of map rectangle (x, y, w, h) into a picture `width` x `height` with (left, top) at
    * its corner and `scale` pixels to a world pixel. `free` says whether a tile may carry any:
-   * nothing is laid where something is built. `grown` tells what grows at a pixel.
+   * nothing is laid where something is built. `grown` tells what grows at a map point.
    */
   begin(
     map: LandscapeMap,
@@ -192,10 +196,10 @@ export class Verdure {
             if (z[i] < z[0] + 0.5 * high && up(i) < up(foot)) foot = i;
           let best = foot;
           for (let i = foot + 1; i <= ACROSS; i++) if (up(i) > up(best)) best = i;
-          return best > foot ? [this.on(at(t, best / ACROSS - 0.5), z[best])] : null;
+          return best > foot ? [this.place(at(t, best / ACROSS - 0.5), z[best])] : null;
         }
         // toward a corner the bank has not all of its height on this line
-        const out: Point[] = [],
+        const out: Place[] = [],
           low = z[ACROSS],
           has = z[0] - low;
         if (has < 0.3 * high) return null;
@@ -206,17 +210,17 @@ export class Verdure {
           if (i > ACROSS || z[i - 1] < want) return null;
           const p = at(t, (i - (want - z[i]) / Math.max(1e-6, z[i - 1] - z[i])) / ACROSS - 0.5);
           strayAt(p[0] + map.originX, p[1] + map.originY, 0.7, stray, soft ? 1 : 0);
-          out.push(this.on([p[0] - stray[0], p[1] - stray[1]], want));
+          out.push(this.place([p[0] - stray[0], p[1] - stray[1]], want));
         }
         return out;
       }),
       /** The point `f` of the way along line `part`; none where the bank turns a corner before it. */
-      point = (part: number, f: number): Point | null => {
+      point = (part: number, f: number): Place | null => {
         const a = Math.min(ALONG - 2, Math.floor(f * (ALONG - 1))),
           p = lines[a]?.[part],
           q = lines[a + 1]?.[part],
           u = f * (ALONG - 1) - a;
-        return p && q ? [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u] : null;
+        return p && q ? between(p, q, u) : null;
       };
     if (soft) {
       for (let q = 0; q < CUSHIONS; q++) {
@@ -233,7 +237,7 @@ export class Verdure {
         const X = p[0] + (roll(300 + q) - 0.5) * 8,
           Y = p[1] + (roll(400 + q) - (near ? 0.35 : 0.1)) * 9;
         // nor over a stone
-        if (this.look(X, Y) < 0 || Math.max(...mean) - Math.min(...mean) < 0.12 * Math.max(...mean))
+        if (this.look(p) < 0 || Math.max(...mean) - Math.min(...mean) < 0.12 * Math.max(...mean))
           continue;
         const own = (i: number) => roll(1000 + q * 60 + i);
         if (roll(500 + q) < 0.2) this.tuft(X, Y + 1, 2.5 + 2 * own(38), 4, LOW, 1, own);
@@ -242,30 +246,25 @@ export class Verdure {
       return;
     }
     // the face: tufts all over it, the farther first, and never at one spacing
-    const face: { X: number; Y: number; q: number }[] = [];
+    const face: { p: Place; q: number }[] = [];
     for (let q = 0; near && q < FACE; q++) {
       const down = ((q * 0.618 + 0.4 * roll(q)) % 1) * 4,
         k = Math.min(3, Math.floor(down)),
         f = (q + roll(100 + q)) / FACE,
         a = point(2 + k, f),
         b = point(3 + k, f);
-      if (a && b)
-        face.push({
-          X: a[0] + (b[0] - a[0]) * (down - k),
-          Y: a[1] + (b[1] - a[1]) * (down - k),
-          q,
-        });
+      if (a && b) face.push({ p: between(a, b, down - k), q });
     }
-    face.sort((a, b) => a.Y - b.Y);
-    for (const { X, Y, q } of face)
-      if (this.look(X, Y) > 0.5)
-        this.tuft(X, Y + 1.5, 2.6 + 3 * roll(200 + q) ** 2, 5, SIDE, 1, (i) =>
+    face.sort((a, b) => a.p[1] - b.p[1]);
+    for (const { p, q } of face)
+      if (this.look(p) > 0.5)
+        this.tuft(p[0], p[1] + 1.5, 2.6 + 3 * roll(200 + q) ** 2, 5, SIDE, 1, (i) =>
           roll(300 + q * 40 + i),
         );
     if (near) {
       for (let q = 0; q < 3; q++) {
         const p = roll(q * 20 + 7) < 0.55 && point(1, (q + roll(4 + q * 20)) / 3);
-        if (p && this.look(p[0], p[1]) > 0.5)
+        if (p && this.look(p) > 0.5)
           this.tuft(p[0], p[1] + 2, 5 + 3 * roll(16 + q * 20), 8, FAR, 1, (i) =>
             roll(1200 + q * 40 + i),
           );
@@ -281,7 +280,7 @@ export class Verdure {
         thick = surfaceNoise((ex + map.originX) * 1.5, (ey + map.originY) * 1.5, 5321),
         much = 0.66 + 0.46 * Math.max(0, Math.min(1, (thick - 0.25) * 2)),
         own = (i: number) => roll(7000 + q * 40 + i);
-      const grass = this.look(p[0], p[1] - 1);
+      const grass = this.look(p);
       if (grass > 0.5) {
         const high = (3 + 4.5 * own(38) ** 1.6) * (0.7 + 0.4 * much);
         this.tuft(p[0], p[1] + 1.4, high, 5 + Math.floor(5 * own(39)), near ? LIT : FAR, much, own);
@@ -290,13 +289,11 @@ export class Verdure {
   }
 
   /**
-   * Takes the colour of what grows at (X, Y) for the strokes to come; how much of it is grass, below 0
+   * Takes the colour of what grows at a place for the strokes to come; how much of it is grass, below 0
    * where nothing is known and so nothing is drawn.
    */
-  private look(X: number, Y: number) {
-    const px = Math.floor((X - this.left) * this.scale),
-      py = Math.floor((Y - this.top) * this.scale),
-      known = !!this.grown?.(px, py, mean);
+  private look([, , x, y]: Place) {
+    const known = !!this.grown?.(x, y, mean);
     for (let c = 0; c < 3; c++) this.ink[c] = known ? Math.max(1, Math.round(mean[c])) : 0;
     return known ? grassOf(mean) : this.grown ? -1 : 1;
   }
@@ -372,9 +369,9 @@ export class Verdure {
     }
   }
 
-  /** The picture's world px of map point (x, y) at height `z`. */
-  private on([x, y]: Point, z: number): Point {
-    return [(x - y) * 32, (x + y) * 16 - z];
+  /** Map point (x, y) at height `z`. */
+  private place([x, y]: Point, z: number): Place {
+    return [(x - y) * 32, (x + y) * 16 - z, x, y];
   }
 
   /** Lays a blade `k` hundredths as light as the ground over pixel `p`, as far as `much` of it is covered. */
