@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Dir, DIRS, opposite } from '../engine/iso';
+import { Dir, DIR_DX, DIR_DY, DIRS, opposite } from '../engine/iso';
 import { straightStretch } from '../testing/bores';
 import { ABOVE, BELOW, isAbove, isBelow, isOff, levelOf, offsetOf, surfaceY } from './below';
 import { RAMP_BEYOND_CURVE, rampLength } from './clearance';
 import { findPath, walkBack } from './pathfinding';
+import { emptyMap } from './mapgen';
+import { bridgeLevel } from './railProfile';
+import { Terrain } from './tiles';
 import { CLASS_N, TRACK_CLASSES, TrackGraph } from './track';
 
 describe('the law of the ramps', () => {
@@ -79,6 +82,26 @@ describe('a stretch of every line, both ways and on both tiers', () => {
         ).toBe(true);
         g.liftBore(s);
         expect(g.pieces.size, why).toBe(7);
+      }
+  });
+});
+
+describe('the bed of a bridge', () => {
+  it('runs from the feet to the deck down each ramp, and lies on the deck between', () => {
+    const map = emptyMap(1, 64, 64, Terrain.Grass);
+    for (const cls of TRACK_CLASSES)
+      for (const d of DIRS) {
+        const b = straightStretch(30, 30, d, { cls }),
+          n = b.path.length;
+        const at = (i: number) => bridgeLevel(map, b, 30 + DIR_DX[d] * i, 30 + DIR_DY[d] * i);
+        // the outer edges of the two end tiles are the feet
+        expect(at(-0.5)).toBeCloseTo(0);
+        expect(at(n - 0.5)).toBeCloseTo(0);
+        expect(at((n - 1) / 2)).toBeCloseTo(4);
+        for (let i = 0; i < n / 2 - 1; i += 0.5) {
+          expect(at(i)).toBeGreaterThanOrEqual(at(i - 0.5));
+          expect(at(n - 1 - i)).toBeCloseTo(at(i));
+        }
       }
   });
 });
