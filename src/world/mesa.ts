@@ -16,8 +16,11 @@ import { Biome, Terrain } from './tiles';
  * Only tiles of the mesa region change: nothing else of a world moves.
  */
 
-/** How tall the rock stands: calm (A), middle (B) or bold (C). A choice of the code, not saved. */
-export type MesaStyle = 'calm' | 'middle' | 'bold';
+/**
+ * How the rock stands: calm (A), middle (B) or bold (C), or tiers: the middle's height as smaller
+ * stepped tables, more of them. A choice of the code, not saved.
+ */
+export type MesaStyle = 'calm' | 'middle' | 'bold' | 'tiers';
 export const MESA_STYLE: MesaStyle = 'middle';
 
 interface Style {
@@ -27,6 +30,8 @@ interface Style {
   butte: readonly [number, number];
   /** the most two neighbouring tiles of a form differ */
   step: number;
+  /** small tables of lobes in two or three steps, filling what ground there is */
+  lobed?: boolean;
 }
 export const MESA_STYLES: Readonly<Record<MesaStyle, Style>> = {
   calm: {
@@ -52,6 +57,15 @@ export const MESA_STYLES: Readonly<Record<MesaStyle, Style>> = {
     ],
     butte: [4, 4],
     step: 4,
+  },
+  tiers: {
+    table: [
+      [3, 3],
+      [2, 2, 2],
+    ],
+    butte: [3, 3],
+    step: 3,
+    lobed: true,
   },
 };
 
@@ -189,6 +203,8 @@ export function washAt(wx: number, wy: number, seed: number): boolean {
 export const FORM_CELL = 22;
 /** A form keeps this far inside its cell, so the floor between two is twice this wide or more. */
 export const FORM_INSET = 2;
+/** The clear tiles between two forms of a lobed style. */
+const LOBED_GAP = 5;
 /** The fewest tiles a form stands on. */
 const FORM_LEAST = 4;
 
@@ -219,6 +235,31 @@ function trim(levels: Uint8Array, size: number) {
       );
       levels[i] = Math.min(levels[i], block);
     }
+}
+
+/** Keeps the largest piece of a form, its tiles joined by sides or corners. */
+function largest(levels: Uint8Array, size: number) {
+  const seen = new Uint8Array(levels.length);
+  let best: number[] = [];
+  for (let i = 0; i < levels.length; i++) {
+    if (!levels[i] || seen[i]) continue;
+    const piece = [i];
+    seen[i] = 1;
+    for (let head = 0; head < piece.length; head++) {
+      const x = piece[head] % size;
+      for (let dy = -size; dy <= size; dy += size)
+        for (let dx = x > 0 ? -1 : 0; dx <= (x < size - 1 ? 1 : 0); dx++) {
+          const n = piece[head] + dy + dx;
+          if (n >= 0 && n < levels.length && levels[n] && !seen[n]) {
+            seen[n] = 1;
+            piece.push(n);
+          }
+        }
+    }
+    if (piece.length > best.length) best = piece;
+  }
+  const keep = new Set(best);
+  for (let i = 0; i < levels.length; i++) if (!keep.has(i)) levels[i] = 0;
 }
 
 /** No tile more than `step` above a side of it, the outside of the form being 0. */
@@ -255,12 +296,16 @@ function terraces(
   ledge: number,
   rough: number,
   seed: number,
+  lobes = 0,
 ): Form {
   const x = Math.floor(cx - rx - 1);
   const y = Math.floor(cy - ry - 1);
   const size = Math.ceil(2 * Math.max(rx, ry)) + 3;
   const levels = new Uint8Array(size * size);
   const radius = Math.min(rx, ry);
+  // where the lobes of an outline point, and how many there are
+  const turn = 6.28 * hash2(x, y, seed + 7);
+  const many = 3 + Math.floor(2 * hash2(x, y, seed + 8));
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
       const wx = x + i;
@@ -269,7 +314,11 @@ function terraces(
       const dy = Math.abs(wy + 0.5 - cy) / ry;
       const d = (dx ** 3 + dy ** 3) ** (1 / 3);
       // tiles inside the outline
-      const depth = (1 - d) * radius + rough * (fbm(wx / 3.3, wy / 3.3, seed, 2) - 0.5);
+      let depth = (1 - d) * radius + rough * (fbm(wx / 3.3, wy / 3.3, seed, 2) - 0.5);
+      if (lobes) {
+        const a = Math.atan2(wy + 0.5 - cy, wx + 0.5 - cx);
+        depth += lobes * radius * (Math.sin(many * a + turn) - 0.4);
+      }
       let level = 0;
       for (let k = 0; k < steps.length; k++) if (depth >= k * ledge) level += steps[k];
       levels[j * size + i] = level;
@@ -346,6 +395,50 @@ function cellForms(
 }
 
 /**
+ * What a cell of a lobed style holds: `main`, of which the first that fits stands, at the place the
+ * cell's form has in any style, and `more`, slim buttes that stand wherever room is left.
+ */
+function lobedForms(
+  cx: number,
+  cy: number,
+  x0: number,
+  y0: number,
+  style: Style,
+  seed: number,
+): { main: (() => Form)[]; more: (() => Form)[] } {
+  const roll = (k: number) => hash2(cx * 16 + k, cy, seed + 11);
+  const form = (
+    r: number,
+    steps: readonly number[],
+    ledge: number,
+    tx: number,
+    ty: number,
+    lobes: number,
+  ): Form => {
+    const low = FORM_INSET + r + 0.5;
+    const along = (t: number) => low + t * Math.max(0, FORM_CELL - 2 * low);
+    return terraces(x0 + along(tx), y0 + along(ty), r, r, steps, ledge, 1, seed + 12, lobes);
+  };
+  const slim = (k: number, tx: number, ty: number) => () =>
+    form(2.4 + 0.8 * hash2(cx * 16 + k, cy, seed + 13), style.butte, 1, tx, ty, 0.05);
+  const table = (r: number) => () => {
+    // two steps of three where a third terrace would leave no top
+    const two = r <= 5.2 || roll(6) < 0.3;
+    const ledge = two ? 1.5 + 0.5 * roll(7) : Math.min(2, 0.28 * r);
+    return form(r, style.table[two ? 0 : 1], ledge, roll(1), roll(2), 0.13);
+  };
+  // tried all over the cell, corners first
+  const more = [0, 1, 0.5, 0.25, 0.75].flatMap((ty, b) =>
+    [0, 1, 0.5, 0.25, 0.75].map((tx, a) => slim(5 * b + a, tx, ty)),
+  );
+  if (roll(0) >= TABLES) return { main: [], more };
+  // now and then a broad one, of the other styles' kind
+  const broad = () => form(7.5, style.table[0], 2, roll(1), roll(2), 0.04);
+  const main = [table(4.8 + 2.2 * roll(3)), table(4.8)];
+  return { main: roll(5) < 0.12 ? [broad, ...main] : main, more };
+}
+
+/**
  * The levels of the mesa forms on the world tiles of the `w` x `h` rectangle from (`x0`, `y0`):
  * 0 where the floor is. A form is cut to the tiles `free` allows, so a canyon wall runs along a
  * river or the mesa's edge, and stands where FORM_LEAST tiles of it are left; `free` is asked of
@@ -368,27 +461,38 @@ export function mesaForms(
     for (let cx = Math.floor((x0 - shift) / FORM_CELL); cx * FORM_CELL + shift < x0 + w; cx++) {
       const left = cx * FORM_CELL + shift;
       const top = cy * FORM_CELL;
+      // a lobed style's forms stand LOBED_GAP apart, also from those of the cells beside
+      const near = s.lobed ? LOBED_GAP - FORM_INSET : FORM_INSET;
       // whether world tile (wx, wy) may rise, for this cell
       const inside = (wx: number, wy: number) =>
-        wx >= left + FORM_INSET &&
-        wy >= top + FORM_INSET &&
+        wx >= left + near &&
+        wy >= top + near &&
         wx < left + FORM_CELL - FORM_INSET &&
         wy < top + FORM_CELL - FORM_INSET;
-      for (const make of cellForms(cx, cy, left, top, s, seed)) {
-        const form = make();
-        const { x, y, size, levels } = form;
+      /** The cell's tiles that have a form, in world tiles. */
+      const stood: (readonly [number, number])[] = [];
+      /** Stands the form `make` gives where it fits, `gap` clear of the rest; says whether it did. */
+      const stand = (make: () => Form, gap: number) => {
+        const { x, y, size, levels } = make();
         for (let j = 0; j < size; j++)
           for (let i = 0; i < size; i++) {
             const k = j * size + i;
             if (levels[k] && !(inside(x + i, y + j) && free(x + i, y + j))) levels[k] = 0;
           }
         trim(levels, size);
+        // a lobe cut off from its form would stand as a crumb beside it
+        if (s.lobed) largest(levels, size);
         relax(levels, size, s.step);
-        let tiles = 0;
-        for (let k = 0; k < levels.length; k++) if (levels[k]) tiles++;
-        if (tiles < FORM_LEAST) continue;
-        // a form keeps off a canyon system, whole: a smaller one may fit beside it
-        if (levels.some((v, k) => v && taken(x + (k % size), y + Math.floor(k / size)))) continue;
+        const tiles: (readonly [number, number])[] = [];
+        for (let k = 0; k < levels.length; k++)
+          if (levels[k]) tiles.push([x + (k % size), y + Math.floor(k / size)]);
+        if (tiles.length < FORM_LEAST) return false;
+        // a form keeps off a canyon's plateau, whole: a smaller one may fit beside it
+        if (tiles.some(([wx, wy]) => taken(wx, wy))) return false;
+        const close = ([wx, wy]: readonly [number, number]) =>
+          stood.some(([a, b]) => Math.abs(a - wx) <= gap && Math.abs(b - wy) <= gap);
+        if (gap && tiles.some(close)) return false;
+        stood.push(...tiles);
         for (let j = 0; j < size; j++)
           for (let i = 0; i < size; i++) {
             const v = levels[j * size + i];
@@ -396,8 +500,13 @@ export function mesaForms(
             const oy = y + j - y0;
             if (v && ox >= 0 && oy >= 0 && ox < w && oy < h) out[oy * w + ox] = v;
           }
-        break;
-      }
+        return true;
+      };
+      if (s.lobed) {
+        const { main, more } = lobedForms(cx, cy, left, top, s, seed);
+        main.some((make) => stand(make, 0));
+        for (const make of more) stand(make, LOBED_GAP);
+      } else cellForms(cx, cy, left, top, s, seed).some((make) => stand(make, 0));
     }
   }
   return out;
