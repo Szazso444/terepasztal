@@ -4018,7 +4018,8 @@ export class Builder {
    */
   private builtUnder(x: number, y: number) {
     const p = this.track.get(x, y);
-    if (!p || p.eased || p.bore || p.unit || (p.cls !== 'maglev' && p.cls2 !== 'maglev')) return;
+    const lifts = (c: TrackClass | undefined) => c === 'maglev' || c === 'hyperloop';
+    if (!p || p.eased || p.bore || p.unit || !(lifts(p.cls) || lifts(p.cls2))) return;
     const { health, salvage } = p.wear,
       was = {
         kind: p.kind,

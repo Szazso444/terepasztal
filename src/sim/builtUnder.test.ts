@@ -285,3 +285,42 @@ describe('the ghost of a bridge raised under a guideway', () => {
     expect(risen).toBeGreaterThan(0);
   });
 });
+
+describe('raising a bare platform under a standing line', () => {
+  const beds = (w: SimWorld) =>
+    railProfile(
+      w.map,
+      w.track,
+      (x, y) => !!w.builder.bridgeAt(x, y),
+      w.builder.underground,
+      (x, y) => w.builder.bridgeAt(x, y)?.deck,
+      w.builder.overpasses(),
+    );
+  const level = (b: ReadonlyMap<number, RailBed>, w: SimWorld, x: number) => {
+    const bed = b.get(ROW * w.map.w + x);
+    return bed ? Math.round(railLevel(bed, x) * 1e6) / 1e6 : 0;
+  };
+  for (const cls of ['maglev', 'hyperloop'] as const)
+    it(`lifts the ${cls} on the ramps of a bridge, shows it before, and lets it down again`, () => {
+      const w = world();
+      w.map.terrain[ROW * w.map.w + AT] = Terrain.Water;
+      for (let x = 10; x <= 50; x++)
+        expect(w.builder.placeTrack(x, ROW, { kind: 'straight', cls }, 1)).toBe(true);
+      expect(w.builder.placeBuilding(AT, ROW, 'bridge_stone', 0)).toBeTruthy();
+      const flat = Array.from({ length: 41 }, (_, i) => level(beds(w), w, 10 + i));
+      expect(w.builder.checkRaise(AT, ROW).reason).toBeUndefined();
+      const ghost = overpassAhead(w.builder, [], [], [], [{ x: AT, y: ROW }]);
+      expect(w.builder.raiseSpan(AT, ROW)).toBe(true);
+      expect(w.builder.platformAt(AT, ROW)!.deck).toBe(1);
+      expect(ramps(w)).toBe(rampLength(cls, 1));
+      const up = beds(w);
+      for (let x = 10; x <= 50; x++)
+        expect(level(ghost, w, x) || level(up, w, x)).toBe(level(up, w, x));
+      expect(level(ghost, w, AT)).toBe(1);
+      expect(level(ghost, w, AT - 2)).toBeGreaterThan(0);
+      expect(level(up, w, AT)).toBe(1);
+      expect(w.builder.checkLower(AT, ROW).reason).toBeUndefined();
+      expect(w.builder.lowerSpan(AT, ROW)).toBe(true);
+      expect(Array.from({ length: 41 }, (_, i) => level(beds(w), w, 10 + i))).toEqual(flat);
+    });
+});
