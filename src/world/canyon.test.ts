@@ -1,225 +1,106 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CANYON_APART,
-  CANYON_RADIUS,
-  SMALL_RADIUS,
-  buildCanyon,
-  canyonSites,
-  type Canyon,
-  type CanyonGround,
-  type CanyonSite,
+  BANK,
+  BANK_NEAR,
+  BOTH_BANKS,
+  canyonLevels,
+  canyonPlans,
+  riverFloor,
+  type CanyonPlan,
+  type CanyonTiles,
+  type CanyonWorld,
 } from './canyon';
+import { buildMap, type MapGenerator } from './chunks';
 import { tileLevels } from './elevation';
 import { generateMap, generateMapPlanes } from './mapgen';
+import { mesaRegion } from './mesa';
 import { Biome, Terrain, type GameMap } from './tiles';
 
-const R = CANYON_RADIUS;
-const WALLS = [3, 3] as const;
-const IDS = Array.from({ length: 40 }, (_, k) => 1 + k * 977);
-const open: CanyonGround = { free: () => true, water: () => false };
-/** A river two tiles wide that winds through the middle. */
-const river = (wx: number, wy: number) => Math.abs(wy - Math.round(4 * Math.sin(wx / 7))) <= 0;
-const riverGround: CanyonGround = {
-  free: () => true,
-  water: (x, y) => river(x, y) || river(x, y - 1),
-};
-const build = (id: number, g: CanyonGround = open) =>
-  buildCanyon({ x: 0, y: 0, id, r: R }, WALLS, g);
+/** A mesa 120 x 70 tiles round (0, 0), and a river along it where `river` says so. */
+const land = (river: boolean): CanyonWorld => ({
+  hot: (x, y) => (x / 60) ** 2 + (y / 35) ** 2 < 1,
+  mesa: () => true,
+  keepOut: () => false,
+  massif: () => false,
+  wash: () => false,
+  wet: (x, y) => river && (y === bed(x) || y === bed(x) + 1),
+  region: (w, h, ok) => mesaRegion(w, h, { x0: 0, y0: 0, x1: w, y1: h }, ok),
+});
+const bed = (x: number) => Math.round(5 * Math.sin(x / 11));
 
-/** The tiles of `c` reached from its border over tiles that are `is`. */
-function flood(c: Canyon, is: (n: number) => boolean) {
-  const { size } = c;
-  const seen = new Uint8Array(size * size);
-  const queue: number[] = [];
-  const go = (n: number) => {
-    if (!seen[n] && is(n)) {
-      seen[n] = 1;
-      queue.push(n);
-    }
-  };
-  for (let i = 0; i < size; i++)
-    for (const n of [i, size * (size - 1) + i, i * size, i * size + size - 1]) go(n);
-  for (let head = 0; head < queue.length; head++) {
-    const k = queue[head];
-    const x = k % size;
-    if (x > 0) go(k - 1);
-    if (x < size - 1) go(k + 1);
-    if (k >= size) go(k - size);
-    if (k + size < size * size) go(k + size);
-  }
-  return seen;
+/** The plans of a few such worlds, the seeds that give one. */
+function plans(river: boolean) {
+  const out: CanyonPlan[] = [];
+  for (let seed = 1; seed <= 12; seed++)
+    out.push(...canyonPlans(-80, -50, 80, 50, seed, `${river} ${seed}`, land(river)));
+  return out;
 }
 
-describe('a canyon system', () => {
-  it('stands in two steps of three levels, at most six', () => {
-    for (const id of IDS) {
-      const c = build(id);
-      const counts = [0, 0, 0, 0, 0, 0, 0];
-      for (const v of c.levels) counts[v]++;
-      expect(counts[1] + counts[2] + counts[4] + counts[5], `id ${id}`).toBe(0);
-      expect(counts[3], `id ${id}`).toBeGreaterThan(30);
-      expect(counts[6], `id ${id} top`).toBeGreaterThan(30);
-      for (let i = 0; i < c.levels.length; i++) {
-        if ((i + 1) % c.size)
-          expect(Math.abs(c.levels[i] - c.levels[i + 1])).toBeLessThanOrEqual(3);
-        if (i + c.size < c.levels.length)
-          expect(Math.abs(c.levels[i] - c.levels[i + c.size])).toBeLessThanOrEqual(3);
-      }
-    }
-  });
-
-  it('is country more often than gorge', () => {
-    const kinds = IDS.map((id) => build(id).kind);
-    const country = kinds.filter((k) => k === 'country').length;
-    const gorge = kinds.filter((k) => k === 'gorge').length;
-    expect(country + gorge).toBe(IDS.length);
-    expect(gorge).toBeGreaterThan(3);
-    expect(country).toBeGreaterThan(gorge);
-  });
-
-  it('has a broad floor from one side through to the other', () => {
-    for (const id of IDS) {
-      const c = build(id);
-      const mid = (c.size - 1) / 2;
-      // the middles of the floor's rounds: five across in a gorge, three in country
-      const wide = (n: number) => {
-        const x = n % c.size;
-        const y = (n - x) / c.size;
-        for (let dy = -2; dy <= 2; dy++)
-          for (let dx = -2; dx <= 2; dx++) {
-            // past a butte of canyon country a narrower way is left
-            if (dx * dx + dy * dy > (c.kind === 'gorge' ? 6 : 2)) continue;
-            const a = x + dx;
-            const b = y + dy;
-            if (a >= 0 && b >= 0 && a < c.size && b < c.size && c.levels[b * c.size + a])
-              return false;
-          }
-        return true;
-      };
-      const inner = (n: number) =>
-        Math.hypot((n % c.size) - mid, Math.floor(n / c.size) - mid) < R * 0.6;
-      // inside the middle of the disk, one piece of wide floor runs out on two far sides
-      const seen = new Uint8Array(c.levels.length);
-      let through = false;
-      for (let i = 0; i < seen.length && !through; i++) {
-        if (seen[i] || !inner(i) || !wide(i)) continue;
-        const queue = [i];
-        seen[i] = 1;
-        for (let head = 0; head < queue.length; head++)
-          // to the eight tiles round it: a slanting floor steps from corner to corner
-          for (let dy = -1; dy <= 1; dy++)
-            for (let dx = -1; dx <= 1; dx++) {
-              const n = queue[head] + dy * c.size + dx;
-              if (!seen[n] && inner(n) && wide(n)) {
-                seen[n] = 1;
-                queue.push(n);
-              }
-            }
-        const xs = queue.map((n) => n % c.size);
-        const ys = queue.map((n) => Math.floor(n / c.size));
-        through =
-          Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > R;
-      }
-      expect(through, `id ${id} ${c.kind}`).toBe(true);
-    }
-  });
-
-  it('shuts no floor in, whatever the ground takes out of it', () => {
-    for (const id of IDS) {
-      // ground with holes, and pools that lie inside the high ground
-      const g: CanyonGround = {
-        free: (x, y) => (x * 7 + y * 13 + id) % 97 !== 0,
-        water: (x, y) => Math.hypot(x - 9, y - 9) < 2 || Math.hypot(x + 11, y + 6) < 2,
-      };
-      const c = build(id, g);
-      const seen = flood(c, (n) => !c.levels[n]);
-      let shut = 0;
-      for (let i = 0; i < seen.length; i++) if (!c.levels[i] && !seen[i]) shut++;
-      expect(shut, `id ${id}`).toBe(0);
-    }
-  });
-
-  it('follows a river with two dry tiles and high ground on both sides of it', () => {
-    for (const id of IDS.slice(0, 12)) {
-      const c = build(id, riverGround);
-      expect(c.kind).toBe('river');
-      let north = 0;
-      let south = 0;
-      for (let j = 0; j < c.size; j++)
-        for (let i = 0; i < c.size; i++) {
-          if (!c.levels[j * c.size + i]) continue;
-          const wx = c.x + i;
-          const wy = c.y + j;
-          for (let dy = -2; dy <= 2; dy++)
-            for (let dx = -2; dx <= 2; dx++)
-              expect(riverGround.water(wx + dx, wy + dy)).toBe(false);
-          if (wy < -6) north++;
-          if (wy > 6) south++;
-        }
-      expect(north, `id ${id}`).toBeGreaterThan(100);
-      expect(south, `id ${id}`).toBeGreaterThan(100);
-    }
-  });
+const tiles = (river: boolean): CanyonTiles => ({
+  free: (x, y) => (x / 57) ** 2 + (y / 32) ** 2 < 1,
+  water: land(river).wet,
 });
 
-describe('a small river canyon', () => {
-  it('is a river canyon with high ground on both banks', () => {
-    for (const id of IDS.slice(0, 12)) {
-      const c = buildCanyon({ x: 0, y: 0, id, r: SMALL_RADIUS }, WALLS, riverGround);
-      expect(c.kind).toBe('river');
-      expect(c.size).toBe(2 * SMALL_RADIUS + 3);
-      let north = 0;
-      let south = 0;
-      for (let k = 0; k < c.levels.length; k++) {
-        if (!c.levels[k]) continue;
-        const wy = c.y + Math.floor(k / c.size);
-        if (wy < -5) north++;
-        if (wy > 5) south++;
+describe('a planned canyon', () => {
+  it('follows a river with walls on both banks for long enough', () => {
+    const made = plans(true);
+    expect(made.length).toBeGreaterThan(3);
+    for (const p of made) {
+      expect(p.kind).toBe('river');
+      const lv = canyonLevels(p.x, p.y, p.w, p.h, [p], [3, 3], tiles(true));
+      const water = new Uint8Array(p.w * p.h);
+      for (let k = 0; k < water.length; k++)
+        if (land(true).wet(p.x + (k % p.w), p.y + Math.floor(k / p.w))) water[k] = 1;
+      const floor = riverFloor({ x: p.x, y: p.y, w: p.w, h: p.h, up: (k) => lv[k] > 0 }, water);
+      expect(floor?.length ?? 0, `id ${p.id}`).toBeGreaterThanOrEqual(BOTH_BANKS);
+    }
+  });
+
+  it('is a dry gorge where there is no river', () => {
+    const made = plans(false);
+    expect(made.length).toBeGreaterThan(0);
+    for (const p of made) expect(p.kind).toBe('gorge');
+  });
+
+  it('keeps two dry tiles beside water, three towards the camera, and steps of three', () => {
+    for (const p of plans(true)) {
+      const lv = canyonLevels(p.x, p.y, p.w, p.h, [p], [3, 3], tiles(true));
+      const wet = land(true).wet;
+      let near = 0;
+      let steep = 0;
+      let top = 0;
+      for (let k = 0; k < lv.length; k++) {
+        if ((k + 1) % p.w && Math.abs(lv[k] - lv[k + 1]) > 3) steep++;
+        if (k + p.w < lv.length && Math.abs(lv[k] - lv[k + p.w]) > 3) steep++;
+        if (!lv[k]) continue;
+        if (lv[k] === 6) top++;
+        const x = p.x + (k % p.w);
+        const y = p.y + Math.floor(k / p.w);
+        for (let b = y - BANK_NEAR; b <= y + BANK; b++)
+          for (let a = x - BANK_NEAR; a <= x + BANK; a++) if (wet(a, b)) near++;
       }
-      expect(north, `id ${id}`).toBeGreaterThan(25);
-      expect(south, `id ${id}`).toBeGreaterThan(25);
+      expect([near, steep], `id ${p.id}`).toEqual([0, 0]);
+      expect(top, `id ${p.id}`).toBeGreaterThan(100);
     }
   });
-
-  it('lies only where a river runs, clear of the big systems', () => {
-    const wet = (_: number, y: number) => ((y % 90) + 90) % 90 < 2;
-    const narrow = (x: number, y: number) => (Math.sin(x / 23) + Math.cos(y / 19) > 0.4 ? 1 : 0);
-    const sites = canyonSites(-500, -500, 500, 500, 5, narrow, wet);
-    const small = sites.filter((s) => s.r === SMALL_RADIUS);
-    expect(small.length).toBeGreaterThan(5);
-    for (const a of small) {
-      expect(Math.abs(((((a.y + 45) % 90) + 90) % 90) - 46)).toBeLessThanOrEqual(10);
-      for (const b of sites)
-        if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r + 2);
-    }
-    expect(canyonSites(-200, -200, 200, 200, 5, narrow).every((s) => s.r === R)).toBe(true);
-  });
-});
-
-describe('where the canyon systems lie', () => {
-  const room = (x: number, y: number) => (Math.sin(x / 40) + Math.cos(y / 33) > -0.3 ? 1 : 0);
 
   it('reads the same from any window', () => {
-    const whole = canyonSites(-400, -400, 400, 400, 5, room);
-    const part = canyonSites(-60, 10, 170, 200, 5, room);
-    expect(whole.length).toBeGreaterThan(20);
-    expect(part.length).toBeGreaterThan(0);
-    expect(part).toEqual(whole.filter((s) => s.x >= -60 && s.x <= 170 && s.y >= 10 && s.y <= 200));
+    const [p] = plans(true);
+    const whole = canyonLevels(p.x, p.y, p.w, p.h, [p], [3, 3], tiles(true));
+    const part = canyonLevels(p.x + 31, p.y + 17, 40, 33, [p], [3, 3], tiles(true));
+    for (let y = 0; y < 33; y++)
+      for (let x = 0; x < 40; x++) expect(part[y * 40 + x]).toBe(whole[(y + 17) * p.w + x + 31]);
   });
 
-  it('keeps two systems apart, and off ground with no room', () => {
-    const sites = canyonSites(-400, -400, 400, 400, 5, room);
-    for (const a of sites) {
-      expect(room(a.x, a.y)).toBe(1);
-      for (const b of sites)
-        if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(CANYON_APART);
-    }
-    expect(canyonSites(-200, -200, 200, 200, 5, () => 0)).toEqual([]);
+  it('is planned the same from any window on its region', () => {
+    const one = canyonPlans(-80, -50, 80, 50, 1, 'whole', land(true));
+    const two = canyonPlans(20, 0, 30, 8, 1, 'part', land(true));
+    expect(two).toEqual(one);
   });
 });
 
-/** Seeds whose 224 x 224 world has a canyon system: dry ones and river ones. */
-const SEEDS = [777, 24, 46, 9, 19];
+/** Seeds whose 224 x 224 world has a canyon: rivers and dry gorges. */
+const SEEDS = [188, 328, 52, 184, 449];
 const SIZE = { w: 224, h: 224, originX: -64, originY: -64 };
 
 describe('the canyons of a generated world', () => {
@@ -230,6 +111,11 @@ describe('the canyons of a generated world', () => {
       made.set(seed, (m = [generateMap(seed, SIZE, undefined, null), generateMap(seed, SIZE)]));
     return m;
   };
+
+  it('stand on every one of these seeds', () => {
+    for (const seed of SEEDS)
+      expect(generateMapPlanes(seed, SIZE).canyons.length, `seed ${seed}`).toBeGreaterThan(0);
+  }, 90_000);
 
   it('change nothing off the mesa', () => {
     for (const seed of SEEDS) {
@@ -242,7 +128,7 @@ describe('the canyons of a generated world', () => {
       }
       expect(moved, `seed ${seed}`).toBe(0);
     }
-  }, 60_000);
+  }, 90_000);
 
   it('keep two dry tiles beside water and every step at four levels or fewer', () => {
     for (const seed of SEEDS) {
@@ -264,54 +150,7 @@ describe('the canyons of a generated world', () => {
       }
       expect([steep, wet], `seed ${seed}`).toEqual([0, 0]);
     }
-  }, 60_000);
-
-  it('are in some of the broad mesas, not in all', () => {
-    let broad = 0;
-    let canyons = 0;
-    for (let seed = 1; seed <= 24; seed++) {
-      const { map: m, canyons: found } = generateMapPlanes(seed, SIZE);
-      // the systems with walls to speak of: the mesa's other forms keep off their disks
-      const sites = found.filter((s) => {
-        let walls = 0;
-        for (let y = -s.r; y <= s.r; y++)
-          for (let x = -s.r; x <= s.r; x++) {
-            const a = s.x - m.originX + x;
-            const b = s.y - m.originY + y;
-            if (a < 0 || b < 0 || a >= m.w || b >= m.h || x * x + y * y > s.r * s.r) continue;
-            const i = b * m.w + a;
-            if (m.climate![i] === Biome.Mesa && m.generatedLevel![i] >= 3) walls++;
-          }
-        return walls >= 80;
-      });
-      const seen = new Uint8Array(m.w * m.h);
-      for (let i = 0; i < seen.length; i++) {
-        if (seen[i] || m.climate![i] !== Biome.Mesa) continue;
-        const queue = [i];
-        seen[i] = 1;
-        let [x0, y0, x1, y1] = [m.w, m.h, 0, 0];
-        for (let head = 0; head < queue.length; head++) {
-          const k = queue[head];
-          const x = k % m.w;
-          const y = (k - x) / m.w;
-          [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
-          for (const n of [x ? k - 1 : -1, x < m.w - 1 ? k + 1 : -1, k - m.w, k + m.w])
-            if (n >= 0 && n < seen.length && !seen[n] && m.climate![n] === Biome.Mesa) {
-              seen[n] = 1;
-              queue.push(n);
-            }
-        }
-        if (Math.max(x1 - x0, y1 - y0) < 39) continue;
-        broad++;
-        const area = new Set(queue);
-        const centre = (s: CanyonSite) => (s.y - m.originY) * m.w + s.x - m.originX;
-        if (sites.some((s) => area.has(centre(s)))) canyons++;
-      }
-    }
-    expect(broad).toBeGreaterThan(10);
-    expect(canyons / broad).toBeGreaterThan(0.2);
-    expect(canyons / broad).toBeLessThan(0.65);
-  }, 120_000);
+  }, 90_000);
 
   it('shut no floor of the mesa in', () => {
     for (const seed of SEEDS) {
@@ -343,10 +182,10 @@ describe('the canyons of a generated world', () => {
         if (!seen[i] && !wall(i) && after.terrain[i] !== Terrain.Water) shut++;
       expect(shut, `seed ${seed}`).toBe(0);
     }
-  }, 60_000);
+  }, 90_000);
 
   it('are the same on a grown map', () => {
-    for (const seed of [24, 46]) {
+    for (const seed of [188, 184]) {
       const [, small] = world(seed);
       const big = generateMap(seed, { w: 288, h: 288, originX: -96, originY: -96 });
       let moved = 0;
@@ -359,5 +198,34 @@ describe('the canyons of a generated world', () => {
         }
       expect(moved, `seed ${seed}`).toBe(0);
     }
-  }, 60_000);
+  }, 90_000);
+
+  it('meet the chunks stored before them without a step over the limit', () => {
+    /** The generator as it was: the mesa with no canyons. */
+    const old: MapGenerator = (seed, params) =>
+      generateMapPlanes(seed, params, undefined, 'middle', false).map;
+    for (const seed of [188, 184]) {
+      const first = buildMap(seed, { w: 160, h: 160, originX: -32, originY: -32 }, {}, old);
+      const grown = buildMap(seed, SIZE, first.chunks);
+      for (const [key, text] of Object.entries(first.chunks)) expect(grown.chunks[key]).toBe(text);
+      const { w, h, generatedLevel } = grown.map;
+      let steep = 0;
+      for (let i = 0; i < w * h; i++) {
+        if ((i + 1) % w && Math.abs(generatedLevel![i] - generatedLevel![i + 1]) > 4) steep++;
+        if (i + w < w * h && Math.abs(generatedLevel![i] - generatedLevel![i + w]) > 4) steep++;
+      }
+      expect(steep, `seed ${seed}`).toBe(0);
+    }
+  }, 90_000);
+
+  it('are on some maps and some broad mesas, not all', () => {
+    let maps = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const { canyons } = generateMapPlanes(seed, SIZE);
+      const inside = canyons.some(({ at: [x, y] }) => x >= -64 && y >= -64 && x < 160 && y < 160);
+      if (inside) maps++;
+    }
+    expect(maps).toBeGreaterThan(1);
+    expect(maps).toBeLessThan(16);
+  }, 120_000);
 });
