@@ -47,6 +47,8 @@ export interface BoreHost {
   levelAt(x: number, y: number): number;
   levelPx(): number;
   water(x: number, y: number): boolean;
+  /** does a platform, or a track, lie over the water of the tile */
+  decked?(x: number, y: number): boolean;
   /** the night's colour of the concrete on a tile */
   tint(x: number, y: number): number;
 }
@@ -135,6 +137,8 @@ export const layerBores = new WeakMap<Container, BoreView>();
 export class BoreView {
   /** under all that stands, and over it */
   readonly under = new Container({ label: 'below' });
+  /** what shows through the water: under whatever stands or lies over that */
+  readonly wet = new Container({ label: 'below water' });
   readonly over = new Container({ label: 'below over' });
   private standing: Standing[] = [];
   private shownOf: (bore: Bore) => boolean = () => false;
@@ -176,6 +180,10 @@ export class BoreView {
             path.mouths,
             wet,
             this.host.levelPx(),
+            wet.filter((k) => {
+              const [x, y] = k.split(',').map(Number);
+              return this.host.decked?.(x, y);
+            }),
             [0, 1].map((end) => this.track(bore, path, end as 0 | 1).map((t) => t.frame)),
           ]),
           same = old.find((s) => s.made === made && s.bore.cls === bore.cls);
@@ -220,6 +228,10 @@ export class BoreView {
     if (s.water) {
       // it shows through the water alone, to the shore
       const lit = new Graphics(),
+        // its light is drawn over the tracks, and so keeps off what lies over the water there
+        shine = new Graphics(),
+        roofed = (x: number, y: number) =>
+          [0, 1].some((a) => [0, 1].some((b) => this.host.decked?.(x + a, y + b))),
         done = new Set<string>();
       for (const k of path.columns.keys()) {
         const [cx, cy] = k.split(',').map(Number);
@@ -229,19 +241,18 @@ export class BoreView {
             done.add(`${x},${y}`);
             const p = tileToWorld(x, y),
               up = this.host.levelAt(x, y) * this.host.levelPx();
-            lit
-              .poly([
+            for (const g of roofed(x, y) ? [lit] : [lit, shine])
+              g.poly([
                 { x: p.x, y: p.y - up - 16.5 },
                 { x: p.x + 32.5, y: p.y - up },
                 { x: p.x, y: p.y - up + 16.5 },
                 { x: p.x - 32.5, y: p.y - up },
-              ])
-              .fill(0xffffff);
+              ]).fill(0xffffff);
           }
       }
-      s.water.root.addChild(lit);
+      s.water.root.addChild(lit, shine);
       s.water.root.mask = lit;
-      s.water.glow.mask = lit;
+      s.water.glow.mask = shine;
     }
     this.stand(s);
     return s;
@@ -294,7 +305,7 @@ export class BoreView {
     glow.zIndex = -1e8;
     this.host.objects.addChild(glow);
     root.addChild(back, lamps, cars, front);
-    (look.over ? this.over : this.under).addChild(root);
+    (look === LOOKS.water ? this.wet : look.over ? this.over : this.under).addChild(root);
     const shown = { root, cars, back, front, lamps, glow, look };
     this.shade(path, shown);
     return shown;

@@ -175,6 +175,26 @@ describe('the smoke of a chimney', () => {
     expect(plume.visible).toBe(false);
   });
 
+  it('is not drawn while a bridge passes over any tile of its building', () => {
+    const { layer, life } = setup();
+    let deck = [0, 0];
+    life.roofed = (x, y) => x === deck[0] && y === deck[1];
+    life.place('l', building(), FRAME_KEY, 1, { x0: 4, y0: 6, x1: 6, y1: 8 });
+    life.update(1 / 60, wind(0.3), VIEW);
+    const [plume] = parts(layer);
+    for (const [at, shown] of [
+      [[3, 7], true],
+      [[4, 6], false],
+      [[5, 7], false],
+      [[6, 7], true],
+      [[5, 8], true],
+    ] as const) {
+      deck = [...at];
+      life.update(1 / 60, wind(0.3), VIEW);
+      expect(plume.visible, String(at)).toBe(shown);
+    }
+  });
+
   it('lights about two in three of the house chimneys, the same ones every time', () => {
     const { life } = setup();
     let lit = 0;

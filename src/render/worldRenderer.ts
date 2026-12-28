@@ -841,6 +841,9 @@ export class WorldRenderer {
         x >= 0 && y >= 0 && x < map.w && y < map.h && map.terrain[idx(map, x, y)] === Terrain.Water,
       tint: (x, y) => this.nightColour(idx(map, x, y)),
       track: (frame, x, y, level) => this.stretchTrack(frame, x, y, level),
+      decked: (x, y) =>
+        inBounds(map, x, y) &&
+        (this.trackFrames.has(idx(map, x, y)) || this.builtOn(x, y) || this.hasRoad(x, y)),
     });
     this.spans = new SpanView({
       objects: this.objects,
@@ -898,6 +901,7 @@ export class WorldRenderer {
       this.waterMotion!.root,
       this.dressingGround,
       this.paintCoast(),
+      this.bores.wet,
       this.contactGround,
       this.glassLayer,
       this.piers,
@@ -3249,7 +3253,10 @@ export class WorldRenderer {
 
   setTrack(x: number, y: number, frame: string | null) {
     const i = idx(this.map, x, y);
-    if (this.trackFrames.get(i) !== (frame ?? undefined)) this.lineVersion++;
+    if (this.trackFrames.get(i) !== (frame ?? undefined)) {
+      this.lineVersion++;
+      this.builtChanged();
+    }
     let s = this.trackSprites.get(i);
     const beam =
       STANDING_TRACK.test(this.trackFrames.get(i) ?? '') || STANDING_TRACK.test(frame ?? '');
@@ -4113,6 +4120,7 @@ export class WorldRenderer {
     const stood = `${x},${y},${frame.replace('pylon_far_', 'pylon_')}`,
       // stood again as it was, as every post is when one is added: nothing round it gives way anew
       again = !!s && stoodAs.get(s) === stood;
+    if (!again && !marker) this.builtChanged();
     if (!s) {
       s = new Sprite();
       s.cullable = true;
@@ -4147,7 +4155,13 @@ export class WorldRenderer {
     } else {
       // a copy of its atlas frame, texel for texel, sampled without mipmaps (surfaceAssets.ts)
       s.texture = this.surfaces.picture(frame, f);
-      this.buildingLife.place(id, s, frame, building.scale);
+      this.buildingLife.place(
+        id,
+        s,
+        frame,
+        building.scale,
+        foot ?? { x0: x, y0: y, x1: x + 1, y1: y + 1 },
+      );
       const art = this.fitToGround(id, s, frame, f, building.scale, x, y, dx, dy);
       this.setFooting(id, s, frame, building.scale, x, y, dx, dy, art.base ?? null);
       this.lightWindows(id, s, frame, f, building.family);
@@ -4699,6 +4713,7 @@ export class WorldRenderer {
       this.structures.delete(id);
     }
     if (anchor && !anchor.marker) {
+      this.builtChanged();
       this.refreshScatter(anchor.x, anchor.y, 2);
       this.fieldRuns = null;
       this.wheat.near(anchor.x - 2, anchor.y - 2, anchor.x + 2, anchor.y + 2);

@@ -94,6 +94,7 @@ describe('the view of the stretches below', () => {
         for (const k of c.children) walk(k as Container);
       };
     walk(view.under);
+    walk(view.wet);
     return out;
   };
 
@@ -163,6 +164,16 @@ describe('the view of the stretches below', () => {
     view.dress(s, 15, 8, 1.5);
     view.end();
     expect(twins(view)).toHaveLength(1);
+  });
+
+  it('shows what is in the water under all that stands over it, what is revealed over the ground', () => {
+    const { view } = setup(straight('maglev'), (x) => x >= 13 && x <= 16);
+    expect(view.wet.children.length).toBeGreaterThan(0);
+    const dry = view.under.children.length + view.over.children.length,
+      wet = view.wet.children.length;
+    view.reveal(() => true);
+    expect(view.wet.children).toHaveLength(wet);
+    expect(view.under.children.length + view.over.children.length).toBeGreaterThan(dry);
   });
 
   it('lets no lamp shine past a portal', () => {
