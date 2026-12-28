@@ -1,5 +1,5 @@
 import { Dir, opposite } from '../engine/iso';
-import { BELOW, isBelow, surfaceY } from './below';
+import { ABOVE, BELOW, surfaceY } from './below';
 import { isSwitch, type TrackGraph, type TrackPiece } from './track';
 import { isCurveLink } from './trackGeom';
 
@@ -11,6 +11,9 @@ export interface PathSegment {
   /** which route of a multi-tile piece this crossing follows (set by TrackGraph.resolveRoutes) */
   route?: number;
 }
+
+/** The row offsets of the levels, in the order a search lays them out. */
+const BANDS = [0, BELOW, ABOVE, 2 * ABOVE];
 
 /** Where a search starts: inside a tile, having entered it through `in`. */
 export interface PathStart {
@@ -39,14 +42,17 @@ export function findPath(
 ): PathSegment[] | null {
   const w = track.w,
     h = track.h;
-  // the arrays are dense: the rows of the level below follow the map's own
-  const states = w * h * 8;
-  const stateOf = (x: number, y: number, dir: Dir) =>
-    ((isBelow(y) ? h + surfaceY(y) : y) * w + x) * 4 + dir;
+  // the arrays are dense: the rows of the level below follow the map's own, then the two tiers
+  const bands = track.tiered ? BANDS.length : 2;
+  const states = w * h * bands * 4;
+  const stateOf = (x: number, y: number, dir: Dir) => {
+    const band = BANDS.indexOf(y - surfaceY(y));
+    return ((band * h + surfaceY(y)) * w + x) * 4 + dir;
+  };
   const tileOf = (k: number) => {
     const tile = k >> 2,
       row = Math.floor(tile / w);
-    return { x: tile - row * w, y: row < h ? row : row - h + BELOW };
+    return { x: tile - row * w, y: (row % h) + BANDS[Math.floor(row / h)] };
   };
   const sc = acquireScratch(states);
   const { stamp, dist, prev, gen } = sc;

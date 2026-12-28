@@ -1503,11 +1503,24 @@ export class Fleet {
       belowSpeedFactor,
       tileMul,
       stores: this.builder.stores,
-      powered: (x, y) => this.powered(x, y),
+      // off the ground, wire and current are asked at the stretch's mouth (`Builder.feedTile`)
+      powered: (x, y) => {
+        const at = this.builder.feedTile(x, y);
+        return this.powered(at.x, at.y);
+      },
       onGrid: (x, y) => this.onGrid(x, y),
-      supplyAt: (x, y) => this.supplyAt(x, y),
-      gridFactor: (x, y) => this.gridFactor(x, y),
-      gridDraw: (x, y, u) => this.gridDraw(x, y, u),
+      supplyAt: (x, y) => {
+        const at = this.builder.feedTile(x, y);
+        return this.supplyAt(at.x, at.y);
+      },
+      gridFactor: (x, y) => {
+        const at = this.builder.feedTile(x, y);
+        return this.gridFactor(at.x, at.y);
+      },
+      gridDraw: (x, y, u) => {
+        const at = this.builder.feedTile(x, y);
+        this.gridDraw(at.x, at.y, u);
+      },
       signals: this.signals.count === 0 || this.signals.level === 'token' ? null : this.signals,
       tokenBlocked: (x, y, self) => this.tokenBlocked(x, y, self),
       headway: (t) => {

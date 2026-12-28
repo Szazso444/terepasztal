@@ -783,10 +783,15 @@ const EN = {
     boreRemove: (refund: string, tiles: number) =>
       `Remove the whole stretch below (${tiles} tiles): ${refund} back`,
     boreSelected: (line: string, tiles: number) => `${line} below: a stretch of ${tiles} tiles`,
-    boreLine: 'Only the tube and the guideway go below',
     boreShort: (n: number) =>
       `Too short to go below: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
-    boreShape: 'A line below runs from one straight ramp to the other, turning once at most',
+    boreShape: 'A tunnel runs from one straight ramp to the other, without crossing itself',
+    boreRampRock: 'A ramp cannot be cut into rock',
+    underBridge: 'No room under the bridge here',
+    boreThird: 'No third bridge: two stand over this tile already',
+    boreEnds: 'Both ends of a bridge stand on the same level',
+    boreRampNeeds: (why: string, n: number) =>
+      `${why} (${n} more ${n === 1 ? 'tile' : 'tiles'} of ramp needed)`,
     boreRampWater: 'A ramp starts on dry land',
     boreRampLevel: 'A ramp needs level ground',
     boreRampInWay: (why: string) => `The ramp comes up here. ${why}`,

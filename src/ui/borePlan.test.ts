@@ -5,7 +5,7 @@ import { DEFAULT_RULES, rules } from '../sim/rules';
 import { buildSave, migrate } from '../sim/save';
 import { Terrain } from '../world/tiles';
 import { goesBelow, planBore, wayTiles } from './borePlan';
-import { BORE_RAMP } from '../world/below';
+import { rampLength } from '../world/clearance';
 import { extendTrail, settleTrail } from './dragPath';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -47,7 +47,6 @@ describe('the drag with Below on', () => {
   });
 
   it('counts the tiles along the way, the same for all of it and for what is below', () => {
-    const ramps = 2 * BORE_RAMP;
     const straight = () => row(10, 40);
     const turned = () => drag({ x: 8, y: 30 }, { x: 24, y: 30 }, { x: 24, y: 46 });
     for (const [cls, way] of [
@@ -59,7 +58,7 @@ describe('the drag with Below on', () => {
       expect(plan.reason).toBeUndefined();
       expect(plan.tiles).toBe(way.length);
       expect(plan.below).toBeLessThanOrEqual(plan.tiles);
-      expect(plan.tiles - plan.below).toBe(ramps);
+      expect(plan.tiles - plan.below).toBe(2 * rampLength(cls));
       expect(wayTiles(cls, plan.path)).toBe(plan.tiles);
     }
     // the tube takes no turn, and a stretch too short has nothing below

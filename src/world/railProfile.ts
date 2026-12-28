@@ -179,7 +179,7 @@ export function railProfile(
   const beds = new Map<number, RailBed>();
   for (const [k, p] of track.pieces) {
     // the line below has no height of its own, and no bed
-    if (p.bore === 'under') continue;
+    if (p.bore && p.bore !== 'ramp') continue;
     const x = k % map.w,
       y = Math.floor(k / map.w);
     for (const axis of p.unit ? [] : climbAxes(p.links)) {
@@ -194,7 +194,7 @@ export function railProfile(
   // Curves and switches sit at their bed on a tile the Drill made, and at the deck on bridge
   // platforms (supportedDeck).
   for (const [k, p] of track.pieces) {
-    if (p.bore === 'under') continue;
+    if (p.bore && p.bore !== 'ramp') continue;
     const x = k % map.w,
       y = Math.floor(k / map.w);
     if (beds.has(k)) continue;
@@ -252,7 +252,7 @@ function lineBed(
     // A curve or switch on a stored deck at an end of the line: the rail ramps up to it too.
     [back, on] = axis === 'x' ? [Dir.W, Dir.E] : [Dir.N, Dir.S],
     beyond = ([x, y]: [number, number], d: Dir) =>
-      track.get(x, y)?.down !== d && track.connected(x, y, d)
+      track.get(x, y)?.mouth !== d && track.connected(x, y, d)
         ? deckAt(x + DIR_DX[d], y + DIR_DY[d])
         : undefined;
   return {
@@ -284,7 +284,7 @@ function lineFrom(track: TrackGraph, x: number, y: number, axis: 'x' | 'y') {
 function cut(track: TrackGraph, x: number, y: number, axis: 'x' | 'y') {
   const [back, on] = axis === 'x' ? [Dir.W, Dir.E] : [Dir.N, Dir.S],
     dx = axis === 'x' ? 1 : 0;
-  return track.get(x - dx, y - (1 - dx))?.down === on || track.get(x, y)?.down === back;
+  return track.get(x - dx, y - (1 - dx))?.mouth === on || track.get(x, y)?.mouth === back;
 }
 function axesAt(track: TrackGraph, x: number, y: number) {
   const p = track.get(x, y);

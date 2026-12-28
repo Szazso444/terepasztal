@@ -1,5 +1,6 @@
 import { planBore, goesBelow, wayTiles, type BorePlan } from './borePlan';
-import { BORE_MIN } from '../world/below';
+import { rampOf } from '../world/below';
+import { rampLength } from '../world/clearance';
 import { overpassAhead } from '../render/overpassGhost';
 import type { ReclassDir } from '../world/reclass';
 import { sfx } from '../engine/audio';
@@ -790,7 +791,7 @@ export class BuildController {
     this.world.setSpriteFrame(this.ghostDiamond, 'terrain/ghost_ok');
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
-    this.status(STR.build.boreHover(BORE_MIN));
+    this.status(STR.build.boreHover(rampLength(item.cls) * 2 + 1));
   }
 
   /**
@@ -799,8 +800,8 @@ export class BuildController {
    * the way is marked then.
    */
   private showBoreGhosts(plan: BorePlan, trail: readonly Tile[]) {
-    const columns = boreColumns({ cls: plan.cls, path: plan.path, wet: [] });
-    if (plan.path.length >= BORE_MIN) {
+    const columns = boreColumns({ cls: plan.cls, path: plan.path });
+    if (plan.path.length >= rampOf(plan) * 2 + 1) {
       const at = plan.ok ? undefined : plan.at;
       this.showGhosts(at ? [{ x: at.x, y: at.y, frame: 'terrain/ghost_bad' }] : [], plan.ok);
       if (at) this.lineGhosts[0].tint = 0xffffff;

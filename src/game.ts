@@ -9,7 +9,7 @@ import { Input } from './engine/input';
 import { GameLoop, type LoopPhase } from './engine/loop';
 import { AutosavePause } from './engine/autosavePause';
 import { bridgeTilesTouched } from './engine/bridgeRefresh';
-import { BORE_MIN, isBelow, surfaceY } from './world/below';
+import { isBelow, rampOf, surfaceY } from './world/below';
 import { applyTileRepairs, repairBuiltRoads, repairBuiltTiles } from './engine/loadRepair';
 import {
   BrokenNumberWarning,
@@ -4222,7 +4222,10 @@ export class Game implements UiHost {
   private showBores() {
     const { below, borePreview: plan, boreTargeted, selectedBore } = this.build,
       { bores } = this.world;
-    bores.ghost(plan && plan.path.length >= BORE_MIN ? plan : null, plan?.ok ? OK_TINT : BAD_TINT);
+    bores.ghost(
+      plan && plan.path.length >= rampOf(plan) * 2 + 1 ? plan : null,
+      plan?.ok ? OK_TINT : BAD_TINT,
+    );
     if (!this.builder.bores.length) return;
     const t = this.fieldSelected,
       round = (v: number) => Math.floor(v + 0.5),
