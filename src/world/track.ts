@@ -339,7 +339,9 @@ export function makePiece(
 
 /**
  * Ratio matrix from track.json, scaled by class and the global track cost scale. A line with a
- * matrix of its own (`lineCost`) pays in its goods.
+ * matrix of its own (`lineCost`) pays in its goods. A crossing costs of every good at least what a
+ * straight of either of its lines does: a line can be laid across a standing one and either be taken
+ * up again (`Builder.demolishTrack`), and no good may be won by going round and round.
  */
 export function pieceCost(kind: TrackKind, cls: TrackClass = 'branch', cls2?: TrackClass): Cost {
   const top = cls2 && classCostMul(cls2) > classCostMul(cls) ? cls2 : cls;
@@ -349,6 +351,10 @@ export function pieceCost(kind: TrackKind, cls: TrackClass = 'branch', cls2?: Tr
   const mul = classCostMul(top) * rules.trackCostScale;
   const out: Cost = {};
   for (const [k, v] of Object.entries(base)) out[k] = Math.max(1, Math.round(v * mul));
+  if (kind === 'crossing')
+    for (const c of new Set([cls, cls2 ?? cls]))
+      for (const [k, v] of Object.entries(pieceCost('straight', c)))
+        out[k] = Math.max(out[k] ?? 0, v);
   return out;
 }
 

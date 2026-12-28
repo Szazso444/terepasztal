@@ -2193,16 +2193,16 @@ export class Builder {
       // an even edge (N, S) lies on the axis of rotation 0
       rot = p.links[stays][0] % 2,
       wear = p.wear,
-      back = this.refundFor(p),
-      kept = this.refundFor(makePiece('straight', rot, cls));
+      back = pieceCost(p.kind, p.cls, p.cls2),
+      kept = pieceCost('straight', cls) as Record<string, number>,
+      rate = this.trackRefundRate(p);
     this.log?.track(x, y, { kind: 'straight', rot, cls, ...wear });
     this.track.place(x, y, 'straight', rot, cls);
     this.track.get(x, y)!.wear = wear;
     // what the straight left standing does not hold comes back
     const spare: Record<string, number> = {};
-    for (const [k, v] of Object.entries(back))
-      spare[k] = Math.max(0, v - ((kept as Record<string, number>)[k] ?? 0));
-    this.refund(spare as Cost, x, y);
+    for (const [k, v] of Object.entries(back)) spare[k] = Math.max(0, v - (kept[k] ?? 0));
+    if (!this.free) this.intakeAt(x, y)?.refund(spare as Cost, rate, true);
     if (cls === 'maglev' || cls === 'hyperloop')
       if (this.catenary?.supplyAt(x, y)) this.removeSupply(x, y);
     this.trackChanged([{ x, y }]);
