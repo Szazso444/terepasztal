@@ -621,9 +621,9 @@ function lightSide(
     share *
     (s.mound ? s.horn : 1) *
     (1 - behind) *
-    (1 - 0.42 * s.ramp) *
+    (1 - 0.34 * s.ramp) *
     deep *
-    (1 - 0.45 * s.stone);
+    (1 - 0.3 * s.stone);
   paintFace(color, f, soft, matter, cold);
   if (behind > 0 && over < 0 && t > -0.4) {
     // the rear of a hill has no edge: it goes over into a soft shade and out of it again
