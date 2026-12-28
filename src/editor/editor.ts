@@ -9,6 +9,7 @@ import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
 import { type LevelData, packBytes, saveLevel, EDITOR_DRAFT_KEY, newLevelId } from '../world/level';
 import type { Builder } from '../sim/build';
 import type { Commands } from '../sim/commands';
+import { GroundStep } from './groundStep';
 import type { WorldRenderer } from '../render/worldRenderer';
 import { rules } from '../sim/rules';
 import { buildingToLevel } from '../sim/buildings';
@@ -27,18 +28,50 @@ export class Editor {
     public level: LevelData,
   ) {}
 
-  /** fired when the ground itself changed, which no undo takes back */
-  private onTerrain: (() => void) | null = null;
+  private commands: Pick<Commands, 'act' | 'recordsFree' | 'history'> | null = null;
+  /** the brush stroke under way, or the change of the whole map */
+  private step: GroundStep | null = null;
 
   /**
-   * Record the editor's building, so it is undone as in play: every step, undone or redone too,
-   * leaves the level unsaved. Painted ground is not undone, and ends the history.
+   * Record the editor's work, so it is undone as in play, painted ground too: every step, undone
+   * or redone too, leaves the level unsaved.
    */
-  follow(commands: Pick<Commands, 'recordsFree' | 'history'>) {
+  follow(commands: Pick<Commands, 'act' | 'recordsFree' | 'history'>) {
     commands.history.clear();
     commands.recordsFree = true;
     commands.history.onStep = () => (this.dirty = true);
-    this.onTerrain = () => commands.history.clear();
+    this.commands = commands;
+  }
+
+  /** The button is up: the next paint is a stroke of its own. */
+  endStroke() {
+    if (this.step) this.step.open = false;
+    this.step = null;
+  }
+
+  /** Every tile of the map. */
+  all(): { x: number; y: number }[] {
+    const out: { x: number; y: number }[] = [];
+    for (let y = 0; y < this.map.h; y++) for (let x = 0; x < this.map.w; x++) out.push({ x, y });
+    return out;
+  }
+
+  /**
+   * Run `change`, which changes the ground of `tiles`, as part of a step named `label`: of the one
+   * under way where it has that name, else of a new one. A change of the whole map is a step of its
+   * own; one inside another belongs to it.
+   */
+  asStep(label: string, tiles: readonly { x: number; y: number }[], change: () => void) {
+    const commands = this.commands;
+    if (!commands || this.builder.log) return change();
+    let step = this.step;
+    if (!step?.open || step.label !== label || commands.history.undoLabel !== label) {
+      this.endStroke();
+      step = this.step = new GroundStep(this, label);
+      commands.history.push(step);
+    }
+    step.part(tiles, (f) => commands.act(f), change);
+    this.dirty = true;
   }
 
   /** Tiles covered by the brush around (x, y). */
@@ -63,6 +96,19 @@ export class Editor {
     if (plane) plane[i] = NO_LEVEL;
     this.builder.terrainEdits.delete(i);
     return this.builder.underground.fill(x, y) !== null || held;
+  }
+
+  /** Would painting `terrain` on (x, y) change anything of it? */
+  private paints(x: number, y: number, terrain: Terrain) {
+    const i = y * this.map.w + x,
+      under = this.builder.underground;
+    return (
+      this.map.terrain[i] !== terrain ||
+      (this.map.groundLevel?.[i] ?? NO_LEVEL) !== NO_LEVEL ||
+      this.builder.terrainEdits.has(i) ||
+      under.isDug(x, y) ||
+      under.isCut(x, y)
+    );
   }
 
   /**
@@ -112,13 +158,14 @@ export class Editor {
   paint(x: number, y: number, terrain: Terrain) {
     if (this.paintRefusal(x, y, terrain)) return;
     const tiles = this.footprint(x, y);
-    let changed = false;
-    for (const t of tiles) {
-      const i = t.y * this.map.w + t.x;
-      if (this.map.terrain[i] === terrain) {
-        if (this.clearGround(t.x, t.y)) changed = true;
-        continue;
-      }
+    if (!tiles.some((t) => this.paints(t.x, t.y, terrain))) return;
+    this.asStep(STR.history.painted, tiles, () => this.brush(tiles, terrain));
+  }
+
+  private brush(tiles: readonly { x: number; y: number }[], terrain: Terrain) {
+    const turned = tiles.filter((t) => this.map.terrain[t.y * this.map.w + t.x] !== terrain);
+    // what stands comes off first, all of it, before any ground changes under it
+    for (const t of turned) {
       const st = this.builder.stationAt(t.x, t.y);
       if (st) this.builder.removeStation(st);
       if (this.builder.decorAt(t.x, t.y)) this.builder.removeDecor(t.x, t.y);
@@ -126,13 +173,14 @@ export class Editor {
       this.builder.removeRoad(t.x, t.y);
       if (this.builder.track.has(t.x, t.y)) this.builder.removeTrack(t.x, t.y);
       if (this.builder.buildingAt(t.x, t.y)) this.builder.removeBuilding(t.x, t.y);
-      this.clearGround(t.x, t.y);
+    }
+    for (const t of tiles) this.clearGround(t.x, t.y);
+    for (const t of turned) {
+      const i = t.y * this.map.w + t.x;
       this.map.terrain[i] = terrain;
       this.map.variant[i] = Math.floor(hash2(t.x, t.y, this.map.seed + terrain) * 4);
       this.world.setFlattened(t.x, t.y, false);
-      changed = true;
     }
-    if (!changed) return;
     const xs = tiles.map((t) => t.x);
     const ys = tiles.map((t) => t.y);
     const rect = {
@@ -141,15 +189,45 @@ export class Editor {
       x1: Math.max(...xs),
       y1: Math.max(...ys),
     };
+    // the props of the brushed tiles alone are chosen anew, so that the step holds all it changed
+    const around = new Map(this.map.props);
     decorateProps(this.map, this.map.seed, rect);
+    const brushed = new Set(tiles.map((t) => t.y * this.map.w + t.x));
     for (let ty = rect.y0; ty <= rect.y1; ty++)
-      for (let tx = rect.x0; tx <= rect.x1; tx++) this.world.retile(tx, ty);
+      for (let tx = rect.x0; tx <= rect.x1; tx++) {
+        const i = ty * this.map.w + tx;
+        if (!brushed.has(i)) {
+          const was = around.get(i);
+          if (was) this.map.props.set(i, was);
+          else this.map.props.delete(i);
+        }
+        this.world.retile(tx, ty);
+      }
     this.dirty = true;
-    this.onTerrain?.();
+  }
+
+  /** Is anything built or painted on the map, which filling it would take? */
+  holdsWork() {
+    const { builder, map } = this,
+      { dug, cuts } = builder.underground.toJSON();
+    return (
+      this.dirty ||
+      builder.stations.length > 0 ||
+      builder.decor.size > 0 ||
+      builder.buildings.size > 0 ||
+      builder.roads.size > 0 ||
+      !builder.track.tiles().next().done ||
+      dug.length + cuts.length > 0 ||
+      map.terrain.some((t) => t !== map.terrain[0])
+    );
   }
 
   /** Fill the whole map with one terrain (clearing everything built). */
   fillAll(terrain: Terrain) {
+    this.asStep(STR.history.filled, this.all(), () => this.clearAll(terrain));
+  }
+
+  private clearAll(terrain: Terrain) {
     for (const s of [...this.builder.stations]) this.builder.removeStation(s);
     for (const d of [...this.builder.decor.values()]) this.builder.removeDecor(d.x, d.y);
     // a bridge platform stands only bare: its road and its track come off before it
@@ -175,7 +253,6 @@ export class Editor {
         this.world.retile(x, y);
       }
     this.dirty = true;
-    this.onTerrain?.();
   }
 
   /** Snapshot the live world into the level record. */
