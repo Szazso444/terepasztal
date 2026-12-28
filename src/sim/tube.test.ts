@@ -67,7 +67,7 @@ describe('the tube pieces', () => {
   it('costs iron and electronics, one electronics a tile', () => {
     expect(pieceCost('straight', 'hyperloop')).toEqual({ iron: 8, electronics: 1 });
     for (const c of BELOW)
-      expect(Object.keys(pieceCost('crossing', 'hyperloop', c))).toEqual(['iron', 'electronics']);
+      expect(pieceCost('crossing', 'hyperloop', c)).toMatchObject({ iron: 12, electronics: 1 });
   });
 
   it('passes over every line, a road and water, and water takes no bridge', () => {
