@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Dir } from '../engine/iso';
+import { straightBore } from '../testing/bores';
+import { simWorld, type SimWorld } from '../testing/simWorld';
+import { STR } from '../strings';
+import { rampLength, rampTiles } from '../world/clearance';
+import { humpTiles } from '../world/overpass';
+import { Terrain } from '../world/tiles';
+import { TrackGraph } from '../world/track';
+import { Commands } from './commands';
+import { DEFAULT_RULES, rules } from './rules';
+
+vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
+
+beforeEach(() => {
+  Object.assign(rules, DEFAULT_RULES);
+});
+
+const ROW = 20,
+  AT = 30;
+function world() {
+  const w = simWorld({ terrain: 'grass', size: 64 });
+  for (let i = 0; i < w.regions.unlocked.length; i++) w.regions.own(i);
+  w.economy.tier = 5;
+  w.builder.free = true;
+  return w;
+}
+const guideway = (w: SimWorld, from = 10, to = 50) => {
+  for (let x = from; x <= to; x++)
+    expect(w.builder.placeTrack(x, ROW, { kind: 'straight', cls: 'maglev' }, 1)).toBe(true);
+};
+/** The tiles of each ramp of the hump over (AT, ROW). */
+const ramps = (w: SimWorld) => {
+  for (const [k, hump] of w.builder.overpasses().humps)
+    if (Math.floor(k / 2) === ROW * w.map.w + AT) return humpTiles(hump);
+};
+const road = (w: SimWorld) => {
+  for (let y = ROW - 5; y <= ROW + 5; y++) if (y !== ROW) w.builder.placeRoad(AT, y);
+  expect(w.builder.placeRoad(AT, ROW)).toBe(true);
+};
+
+describe('a road built under a standing guideway', () => {
+  it('lifts it on the ramps of a bridge, and keeps them in a save and through undo', () => {
+    const w = world();
+    guideway(w);
+    road(w);
+    expect(ramps(w)).toBe(rampLength('maglev', 1));
+    const copy = new TrackGraph(w.map.w, w.map.h);
+    for (const t of JSON.parse(JSON.stringify(w.track.tuples()))) copy.placeTuple(t);
+    expect(copy.get(AT, ROW)?.eased).toBe(true);
+    w.builder.removeRoad(AT, ROW);
+    w.builder.free = false;
+    const commands = new Commands(w);
+    const stations = w.builder.stations.length;
+    w.builder.free = true;
+    w.builder.placeStation(12, ROW - 6, 'depot', 0);
+    w.builder.free = false;
+    const stock = w.stores.byKey(`st:${w.builder.stations[stations].id}`)!;
+    for (const id of ['wood', 'stone', 'iron']) stock.amounts.set(id, 500);
+    w.track.ease(AT, ROW, false);
+    commands.act(() => w.builder.placeRoad(AT, ROW));
+    expect(w.track.get(AT, ROW)?.eased).toBe(true);
+    expect(commands.history.undo()).toEqual({ ok: true });
+    expect(w.track.get(AT, ROW)?.eased).toBeUndefined();
+  });
+
+  it('does the same for a platform over water and the road on it', () => {
+    const w = world();
+    w.map.terrain[ROW * w.map.w + AT] = Terrain.Water;
+    guideway(w);
+    expect(w.builder.placeBuilding(AT, ROW, 'bridge_wood', 0)).toBeTruthy();
+    expect(w.track.get(AT, ROW)?.eased).toBe(true);
+    road(w);
+    expect(ramps(w)).toBe(rampLength('maglev', 1));
+  });
+
+  it('keeps the short hump where the longer ramps have no room', () => {
+    const w = world(),
+      short = rampTiles(1);
+    guideway(w, AT - short, AT + short);
+    // the line turns right where the longer ramp would go on
+    expect(w.builder.placeTrack(AT + short + 1, ROW, { kind: 'curve', cls: 'maglev' }, 2)).toBe(
+      true,
+    );
+    road(w);
+    expect(ramps(w)).toBe(short);
+    expect(w.builder.overpasses().decks.size).toBe(1);
+  });
+
+  it('leaves a hump of an older save as it was', () => {
+    const w = world();
+    guideway(w);
+    // as a save from before has it: the road stands under an unmarked piece
+    w.builder.setRoad(AT, ROW, true);
+    expect(ramps(w)).toBe(rampTiles(1));
+  });
+});
+
+/** A Branch Line bridge along ROW with nine tiles off the ground from x `from`. */
+const bridge = (from = 14) =>
+  straightBore(from, ROW, Dir.E, 2 * rampLength('branch') + 9, 'branch').path;
+const middle = 14 + rampLength('branch') + 4;
+
+describe('what stands in a bridge’s way', () => {
+  it('counts a house at the storey that is being built', () => {
+    const w = world();
+    expect(w.builder.placeDecor(middle, ROW, 'townhouse', 0)).toBeTruthy();
+    const house = w.houses.at(middle, ROW)!;
+    house.level = 1;
+    expect(w.builder.checkBore(bridge(), 'branch', 'over').rise).toBe(4);
+    house.work = { to: 6, done: 0, total: 10, need: {}, got: {} } as never;
+    const rise = w.builder.checkBore(bridge(), 'branch', 'over').rise;
+    house.level = 6;
+    delete house.work;
+    expect(rise).toBe(w.builder.checkBore(bridge(), 'branch', 'over').rise);
+    expect(rise).toBeGreaterThan(4);
+  });
+
+  it('names a building too tall for any bridge, at its own tile', () => {
+    const w = world();
+    expect(w.builder.placeBuilding(middle, ROW, 'plastics_works', 0)).toBeTruthy();
+    const c = w.builder.checkBore(bridge(), 'branch', 'over');
+    expect(c.reason).toBe(STR.build.tooTall('Plastics Works'));
+    expect(c.at).toEqual({ x: middle, y: ROW });
+  });
+
+  it('says a station is under a bridge, and a ramp is where a station stands', () => {
+    const w = world();
+    expect(w.builder.placeBore(bridge(), 'branch', 'over')).toBe(true);
+    expect(w.builder.checkStation(middle, ROW, 'depot', 0).reason).toBe(STR.build.underBridge);
+    const other = world();
+    expect(other.builder.placeStation(15, ROW, 'depot', 0)).toBeTruthy();
+    const c = other.builder.checkBore(bridge(), 'branch', 'over');
+    expect(c.reason).toContain(STR.build.boreRampInWay(STR.build.stationThere));
+  });
+
+  it('says at most two bridges go above each other', () => {
+    const w = world();
+    expect(w.builder.placeBore(bridge(), 'branch', 'over')).toBe(true);
+    const cross = straightBore(middle, ROW - 12, Dir.S, 25, 'branch').path;
+    expect(w.builder.placeBore(cross, 'branch', 'over')).toBe(true);
+    // a third over the second one's foot, and over the place where both stand
+    for (const y of [ROW - 11, ROW]) {
+      const third = straightBore(middle - 16, y, Dir.E, 33, 'branch').path;
+      const c = w.builder.checkBore(third, 'branch', 'over');
+      expect(c.ok, `${y}`).toBe(false);
+      expect(c.reason, `${y}`).toBe(STR.build.boreThird);
+      expect(c.at, `${y}`).toEqual({ x: middle, y });
+    }
+  });
+});

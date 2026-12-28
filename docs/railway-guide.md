@@ -209,6 +209,10 @@ together share one hump. No line passes over another inside a station, on its pl
 tunnel or in a cutting, and two lines cross on a tile, never three. A maglev does not slow on its
 ramps.
 
+A road or a platform built under a standing guideway lifts it on ramps as long as a bridge's for
+that rise, where the line has room for them, and on the ramps of the table where it has not. Humps of
+an older save stay as they are until something is built under them.
+
 Over water the guideway stands on its own piers as the tube does, its curves and switches too. Both
 may pass over a platform that carries rails or a road. The order does not matter: a platform with
 its rail or road, or a bare one, goes in under a standing guideway or tube where there is room, and

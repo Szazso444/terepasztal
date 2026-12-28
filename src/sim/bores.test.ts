@@ -115,7 +115,7 @@ describe('building a line below', () => {
     expect(w.builder.checkRoad(11, ROW).reason).toBe(STR.build.boreRamp);
     expect(w.builder.canPlaceDecor(11, ROW, 'signal')).toBe(STR.build.boreRamp);
     expect(w.builder.checkSupply(11, ROW, 'catenary').reason).toBe(STR.build.tubeNoWire);
-    expect(w.builder.checkStation(11, ROW + 1, 'station', 0).reason).toBe(STR.build.boreStations);
+    expect(w.builder.checkStation(11, ROW + 1, 'station', 0).reason).toBe(STR.build.boreRamp);
     expect(w.builder.holdsLevel(11, ROW + 1)).toBe(true);
     // over the line below the ground is as free as ever
     expect(w.builder.checkTrack(17, ROW, RAIL, 0).ok).toBe(true);
@@ -124,7 +124,9 @@ describe('building a line below', () => {
     expect(w.builder.checkBore(path(17, ROW - 8, 17, Dir.S), 'maglev').reason).toBe(
       STR.build.boreCross,
     );
-    expect(w.builder.checkBore(path(17, ROW, 13), 'hyperloop').reason).toBe(STR.build.boreCross);
+    expect(w.builder.checkBore(path(17, ROW, 13), 'hyperloop').reason).toBe(
+      STR.build.boreRampInWay(STR.build.boreHere),
+    );
     // and the Drill
     expect(w.builder.reshapeGround([{ x: 17, y: ROW }], 1)).toBe(true);
     const dig = w.builder.checkDig([ROW - 1, ROW, ROW + 1].map((y) => ({ x: 17, y })));
