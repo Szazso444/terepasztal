@@ -73,7 +73,9 @@
         ["beech_m", 48, 0.05, "tree"],
         ["oak_m", 56, 0.05, "tree"],
         ["beech_n", 43, 0.05, "tree"],
-        ["oak_n", 48, 0.05, "tree"]
+        ["oak_n", 48, 0.05, "tree"],
+        ["beech_o", 40, 0.05, "tree"],
+        ["beech_p", 48, 0.05, "tree"]
       ]
     },
     {

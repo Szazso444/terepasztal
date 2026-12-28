@@ -196,6 +196,13 @@ def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0, stand=False):
     else:
         out[bark, 1] = np.minimum(out[bark, 1], out[bark, 0] * 0.8)
         out[bark, 2] = np.minimum(out[bark, 2], out[bark, 0] * 0.66)
+    if stand:
+        # deep in a wood a trunk is in shade, most of all where its boughs go up into the leaves
+        high = np.clip((np.nonzero(solid)[0].max() - y) / (3.2 * ry), 0, 1)
+        dim = (0.6 if ramp.startswith('beech') else 0.8) * (1 - 0.42 * high)
+        out[bark, :3] = (out[..., :3] * dim[..., None] * (0.97, 1, 1.02))[bark]
+        if not ramp.startswith('beech'):
+            out[bark, 1:3] = np.minimum(out[bark, 1:3], out[bark, :1] * (0.8, 0.66))
     return np.clip(out, 0, 250).round().astype(np.uint8)
 
 
@@ -232,7 +239,7 @@ Image.fromarray(trees).save(HERE / 'cut-trees.png', optimize=True)
 
 
 # --- the trees of a stand ------------------------------------------------------------------------------
-# Ten more, each a painted tree bent as one piece, so that its limbs run up into its leaves. Some are turned
+# Twelve more, each a painted tree bent as one piece, so that its limbs run up into its leaves. Some are turned
 # about before they are lit: the light of a wood falls from one side on all of them. `cut-stand.png` holds them.
 
 
@@ -277,6 +284,8 @@ STAND = [
     ('oak', True, dict(seed=114, lean=0.06, wide=1.06, high=1.0, bend=15, thin=0.14), 'oak', 1.0),
     ('beech', True, dict(seed=115, lean=0.0, wide=0.8, high=1.0, bend=13, thin=0.14), 'beech_cool', 1.06),
     ('oak', False, dict(seed=116, lean=0.07, wide=0.84, high=1.06, bend=14, thin=0.16), 'oak_warm', 0.9),
+    ('beech', False, dict(seed=117, lean=-0.1, wide=0.74, high=1.1, bend=17, thin=0.22), 'beech', 0.88),
+    ('beech', True, dict(seed=118, lean=0.09, wide=1.0, high=0.98, bend=18, thin=0.24), 'beech_cool', 0.94),
 ]
 stand = np.zeros((4 * s, 4 * s, 4), np.uint8)
 for i, (kind, about, how, ramp, bright) in enumerate(STAND):

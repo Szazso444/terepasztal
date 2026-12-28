@@ -280,7 +280,12 @@ const within = (s: Spot) => Math.min(1, s.wood * 4);
  * nowhere else; the open ground is grass.
  */
 const near = (s: Spot) =>
-  unit(Math.max(s.crown * 2.6 * within(s) - 0.12, (s.shed + s.small * 0.16 * (1 - s.shed)) * 1.7));
+  unit(
+    Math.max(
+      s.crown * 2.6 * within(s) - 0.85 + s.small * 0.4,
+      (s.shed + s.small * 0.16 * (1 - s.shed)) * 1.7,
+    ),
+  );
 /** Where they lie thick enough to be a carpet: a single mat out on the grass looks like torn bark. */
 const thick = (s: Spot) => unit(near(s) * 2 - 0.7);
 /** 1 in the ring round a tree where its carpet of leaves breaks up into single ones, 0 under it and beyond. */
@@ -318,9 +323,9 @@ export const forest: LandBook = (season) => {
       : GOLD,
     dusk: Ramp = autumn
       ? [
-          [66, 46, 30],
-          [128, 92, 50],
-          [178, 138, 76],
+          [82, 68, 52],
+          [134, 114, 84],
+          [174, 152, 114],
         ]
       : DUSK,
     more = autumn ? 1.4 : 1,
@@ -339,7 +344,9 @@ export const forest: LandBook = (season) => {
         ],
     early = spring ? 0.42 : 0,
     // what green is left between autumn's leaves
-    herbs = autumn ? 0.35 : 1,
+    herbs = autumn ? 0.45 : 1,
+    // and moss, which autumn's rain wakes: it parts the brown of the floor from the crowns
+    mossy = autumn ? 0.15 : 0.05,
     // the grass of the clearings goes to straw with the trees
     turf: Ramp = autumn ? STRAW : GLADE,
     pale: Ramp = autumn ? HAY : LIGHT;
@@ -349,7 +356,7 @@ export const forest: LandBook = (season) => {
       {
         // brown leaves under oaks, with green coming through
         surface: Material.Grass,
-        tone: autumn ? [132, 114, 60] : spring ? [106, 112, 56] : [102, 106, 54],
+        tone: autumn ? [132, 118, 72] : spring ? [106, 112, 56] : [102, 106, 54],
         grain: 0.9,
         body: [
           {
@@ -362,7 +369,7 @@ export const forest: LandBook = (season) => {
           { shape: 'sward', share: (q) => 0.42 * (1 - thick(q)), ramp: GREEN, size: [0.7, 1.15] },
           { shape: 'strayleaves', share: (q) => 0.4 * ring(q), ramp: oak, size: [0.8, 1.1] },
           { shape: 'herb', share: 0.14 * herbs, ramp: GREEN, size: [0.6, 1.1], gather: 1.3 },
-          { shape: 'velvet', share: 0.05, ramp: MOSS, size: [0.6, 1], gather: 1.9 },
+          { shape: 'velvet', share: mossy, ramp: MOSS, size: [0.6, 1], gather: 1.9 },
         ],
         finds: [
           { shape: 'fern', share: 0.13, ramp: FERN, size: [0.7, 1.05], gather: 2.6 },
@@ -413,7 +420,7 @@ export const forest: LandBook = (season) => {
           },
           { shape: 'strayleaves', share: (q) => 0.45 * ring(q), ramp: beech, size: [0.8, 1.1] },
           { shape: 'sward', share: (q) => 0.3 * (1 - thick(q)), ramp: GREEN, size: [0.7, 1.1] },
-          { shape: 'velvet', share: 0.05, ramp: MOSS, size: [0.6, 1], gather: 2.2 },
+          { shape: 'velvet', share: mossy, ramp: MOSS, size: [0.6, 1], gather: 2.2 },
           { shape: 'herb', share: 0.07, ramp: GREEN, size: [0.6, 0.9], gather: 1.7 },
         ],
         finds: [
@@ -493,11 +500,11 @@ export const forest: LandBook = (season) => {
       {
         // dark cool litter right under the crowns, with fern and roots
         surface: Material.Grass,
-        tone: autumn ? [106, 84, 54] : [88, 82, 56],
+        tone: autumn ? [112, 98, 72] : [88, 82, 56],
         grain: 0.9,
         rim: -0.4,
         fray: 1.6,
-        lies: (s) => Math.max(s.crown * 2.3 * within(s) - 0.86, s.shed * 1.9 - 1.1) + s.small * 0.3,
+        lies: (s) => Math.max(s.crown * 2.4 * within(s) - 1.3, s.shed * 1.9 - 1.1) + s.small * 0.3,
         body: [
           { shape: 'leafmat', share: (q) => 0.5 * thick(q), ramp: dusk, size: [0.75, 1.15] },
           {
@@ -508,12 +515,12 @@ export const forest: LandBook = (season) => {
           },
           { shape: 'herb', share: 0.13 * herbs, ramp: DEEP, size: [0.6, 1.1], gather: 1.5 },
           { shape: 'sward', share: 0.12 * herbs, ramp: DEEP, size: [0.7, 1.05], gather: 1.8 },
-          { shape: 'velvet', share: 0.05, ramp: DEEP, size: [0.6, 1], gather: 2 },
+          { shape: 'velvet', share: mossy, ramp: autumn ? MOSS : DEEP, size: [0.6, 1], gather: 2 },
         ],
         finds: [
           {
             shape: 'fern',
-            share: 0.3 * (autumn ? 0.5 : 1),
+            share: 0.3,
             ramp: SHADY,
             size: [0.7, 1.2],
             gather: 1.8,

@@ -60,13 +60,17 @@ export function woodAt(wx: number, wy: number): Wood {
 }
 
 const own = (...names: string[]) => names.map((name) => `land_forest/${name}`);
-// the first of the oaks and of the beeches are for a wood's rim (`LONE`)
+// the first of the oaks and five of the beeches are for a wood's rim (`LONE`)
 const OAK = own('oak_old', 'oak_b', 'oak_c', 'oak_g', 'oak_h', 'oak_l', 'oak_m', 'oak_n'),
   BEECH = own(
-    ...['beech_tall', 'beech_b', 'beech_c', 'beech_g', 'beech_h', 'beech_l', 'beech_m', 'beech_n'],
+    ...['beech_tall', 'beech_b', 'beech_c', 'beech_g', 'beech_d'],
+    ...['beech_h', 'beech_l', 'beech_m', 'beech_n', 'beech_o', 'beech_p'],
   ),
-  /** Trees painted in the light of an open field: crown to crown their many bright leaves run together. */
-  LONE: ReadonlySet<string> = new Set([OAK[0], BEECH[0]]),
+  /**
+   * Trees in the light of an open field: deep in a wood their many bright leaves run together, and their
+   * pale trunks shine through the crowns before them.
+   */
+  LONE: ReadonlySet<string> = new Set([OAK[0], ...BEECH.slice(0, 5)]),
   BIRCH = own('birch_group', 'birch_b', 'birch_c'),
   MAPLE = own('maple_young', 'maple_b');
 /** What each wood grows, by its share: all of it painted by one hand, each tree in several shapes. */
@@ -96,7 +100,7 @@ const GROWS: Record<Wood, readonly [number, readonly string[]][]> = {
 /** The same trees as they stand behind others, in their shade. */
 const SHADED: Readonly<Record<string, readonly string[]>> = {
   oak: own('oak_d', 'oak_k'),
-  beech: own('beech_d', 'beech_k'),
+  beech: own('beech_k'),
   birch: own('birch_d'),
 };
 const SHRUBS = own('shrub_hazel', 'shrub_haw', 'shrub_hazel_b', 'shrub_bramble');
@@ -144,18 +148,18 @@ export function woodland(
   if (TREES.has(p.kind)) {
     const r = roll(0),
       all = GROWS[woodAt(wx, wy)].find(([share]) => r < share)![1],
-      names = deep > 0.6 ? all.filter((n) => !LONE.has(n)) : all,
+      names = deep > 0.7 ? all.filter((n) => !LONE.has(n)) : all,
       name = names[shapeOf(names.length)],
       kind = name.slice(12).split('_')[0],
       dark = behind && SHADED[kind] && roll(2) < 0.36;
     return {
       kind,
       key: dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name,
-      size: 0.62 + 0.3 * roll(3) + 0.12 * deep + (deep > 0.7 && roll(6) < 0.16 ? 0.3 : 0),
+      size: 0.62 + 0.3 * roll(3) + 0.12 * deep + (deep > 0.7 && roll(6) < 0.12 ? 0.5 : 0),
       // the light falls on all from one side: only a birch, which is lit through, may stand the other way
       flip: kind === 'birch' && roll(4) < 0.5,
       // two alike that stand a tile or two apart are never of one build
-      wide: ((wx + wy) & 1 ? 0.9 : 1.08) + 0.08 * (roll(7) - 0.5),
+      wide: ((wx + wy) & 1 ? 0.87 : 1.08) + 0.12 * (roll(7) - 0.5),
     };
   }
   const plain = { size: 1, flip: false, wide: 1 };

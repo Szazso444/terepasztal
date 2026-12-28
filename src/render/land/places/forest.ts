@@ -390,5 +390,33 @@ export const FOREST_PLACES: PlaceBook = {
       size: [0.6, 1.1],
       where: (s) => (s.stone ? 1 : 0.1 + 0.8 * edge(s)),
     },
+    // (each draws its places by its row in this table: a new one goes to the end)
+    {
+      // the hem of a wood: fern, small bushes and saplings over the last of its leaves
+      of: [
+        own('bracken'),
+        own('maple_b'),
+        own('shrub_bramble_b'),
+        'banks/ferns',
+        own('shrub_hazel_b'),
+        own('bracken_b'),
+      ],
+      mixed: true,
+      across: 2.2,
+      land: 0.6,
+      thick: 4,
+      size: [0.5, 1],
+      where: (s) => (!s.bank && s.wood && s.wood < 6 && s.open ? 0.8 : s.wood && s.bank ? 0.7 : 0),
+    },
+    {
+      // over a step of the ground, here and there: roots, fern and bushes, and the step goes on between
+      of: [own('shrub_haw'), own('roots'), own('bracken'), own('shrub_hazel'), own('bracken_b')],
+      mixed: true,
+      across: 2.6,
+      land: 0.26,
+      thick: 5,
+      size: [0.6, 1.1],
+      where: (s) => (s.bank && !s.wood ? 1 : 0),
+    },
   ],
 };

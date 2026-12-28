@@ -279,8 +279,10 @@ void main() {
       float patchy = 0.5 + 0.5 * sin(q.x * 0.045 + 2.0 * sin(q.y * 0.031 + vCoat.y))
         * sin(q.y * 0.05 + 1.7 * sin(q.x * 0.027));
       paint = mix(paint, vec3(0.90, 0.70, 0.24), 0.35 * patchy);
-      // its shaded side has the sky's light: the same leaves, cooler and duller
-      paint = mix(mix(paint, vec3(0.52, 0.44, 0.46), 0.42), paint, smoothstep(0.12, 0.46, light));
+      // its shaded side has the sky's light: the same leaves, plum and umber, and darker
+      float sunlit = smoothstep(0.14, 0.42, light);
+      paint = mix(mix(paint, vec3(0.42, 0.31, 0.40), 0.6), paint, sunlit);
+      light *= mix(0.74, 1.0, sunlit);
     }
     float amount = ${is('flower')} ? 0.55 : green;
     if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) - 0.05, 0.42, 0.8);
@@ -341,14 +343,15 @@ export interface CoatFrame {
 }
 
 /**
- * The trees of a wood by their autumn: gold, copper, rust, olive, and some oaks that are still dark
- * green, in shares. A pale beech half green would stand in summer.
+ * The trees of a wood by their autumn: gold, copper, rust, olive, and some that are still dark green.
+ * Shapes that come to stand side by side (`shapeOf` in land/woods.ts) are never of one colour.
  */
 const WOOD_HUES: Readonly<Record<string, number>> = {
-  ...{ beech_tall: 1, beech_b: 0, beech_c: 1, beech_d: 1, beech_g: 0, beech_h: 1, beech_k: 2 },
-  ...{ beech_l: 1, beech_m: 2, beech_n: 0, birch_group: 0, birch_b: 0, birch_c: 0, birch_d: 0 },
-  ...{ oak_old: 3, oak_b: 3, oak_c: LATE, oak_d: LATE, oak_g: LATE, oak_h: 2, oak_k: LATE },
-  ...{ oak_l: 3, oak_m: LATE, oak_n: 2, maple_young: 2, maple_b: 1 },
+  ...{ beech_tall: 1, beech_b: 0, beech_c: 2, beech_g: 3, beech_d: 1 },
+  ...{ beech_h: 3, beech_l: LATE, beech_m: 0, beech_n: 1, beech_o: 2, beech_p: 1, beech_k: 2 },
+  ...{ birch_group: 0, birch_b: 0, birch_c: 0, birch_d: 0, maple_young: 2, maple_b: 1 },
+  ...{ oak_old: 3, oak_b: 3, oak_c: 2, oak_g: 0, oak_h: LATE, oak_l: 1, oak_m: 3, oak_n: 2 },
+  ...{ oak_d: LATE, oak_k: LATE },
 };
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {
