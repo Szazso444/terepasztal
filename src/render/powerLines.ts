@@ -524,6 +524,12 @@ const STEPS_OUT = [0, 0.5, 1, 1.5, 2],
   FAR_POST = 2.5,
   TOWER_PX = 60;
 
+/** Is a gantry at `at` beside its wall, where it may stand whatever is on the tile? */
+function besideWall(at: Vec2, stood: { at: Vec2; axis: 'x' | 'y' }): boolean {
+  const along = stood.axis === 'x' ? 'y' : 'x';
+  return at[along] === stood.at[along] && Math.abs(at[stood.axis] - stood.at[stood.axis]) <= 1;
+}
+
 /**
  * The gantry of `plant` for the line to `post`: by `takeoffAt`, its beam square across the way to
  * the post. For a pylon's line, where its three phases would then cross each other or run over one
@@ -539,12 +545,7 @@ export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantr
   const along = stood.axis === 'x' ? 'y' : 'x';
   let best = chosen.get(key);
   // one chosen before stands as long as its place does: looking for it again is dear
-  if (
-    best &&
-    ((best.at[along] === stood.at[along] &&
-      Math.abs(best.at[stood.axis] - stood.at[stood.axis]) <= 1) ||
-      freeAt(Math.round(best.at.x), Math.round(best.at.y)))
-  )
+  if (best && (besideWall(best.at, stood) || freeAt(Math.round(best.at.x), Math.round(best.at.y))))
     return best;
   best = undefined;
   let least = Infinity;
@@ -1093,6 +1094,13 @@ export class PowerLines {
   ) {}
   /** the take-offs and Battery insulators of this build, by where they stand */
   private takeoffs = new Set<string>();
+  /** the tiles of this build's gantries that stand off their walls, where only free ground will do */
+  private readonly offWall = new Set<string>();
+
+  /** Does a gantry stand off its wall on tile (x, y)? Building there calls for a `rebuild`. */
+  gantryOn(x: number, y: number): boolean {
+    return this.offWall.has(`${x},${y}`);
+  }
 
   /** The wires take a faint moonlight, as the overhead line's do. */
   setNight(night: number) {
@@ -1343,6 +1351,7 @@ export class PowerLines {
     this.drawn = [];
     this.poleLine = [];
     this.takeoffs.clear();
+    this.offWall.clear();
     const edges = withoutSecondFeeds(grid.edges());
     // one walk of the spans for all the posts' axes
     const reached = new Map<PowerNode, PowerNode[]>();
@@ -1638,6 +1647,8 @@ export class PowerLines {
       z = front ? Math.max(house + 0.5, own) : Math.min(house - 0.5, own);
     const g = gantry(n, other, axisOf),
       key = `${g.at.x},${g.at.y},${g.line}`;
+    if (!besideWall(g.at, takeoffAt(n, centre(other))))
+      this.offWall.add(`${Math.round(g.at.x)},${Math.round(g.at.y)}`);
     if (!this.takeoffs.has(key)) {
       this.takeoffs.add(key);
       this.takeoff(n, g, z);

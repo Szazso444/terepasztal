@@ -520,6 +520,48 @@ describe('a plant’s gantry', () => {
   });
 });
 
+describe('a gantry off its wall', () => {
+  const home = plant(20, 20),
+    post = pylon(27, 25),
+    of = () => lineAxis(post, [home]),
+    grid = {
+      edges: () => [{ a: home, b: post, live: true, hv: true }],
+    } as unknown as PowerGrid;
+  /** the tiles around the plant that the strung lines say hold a gantry */
+  const told = (lines: PowerLines) => {
+    const out: string[] = [];
+    for (let x = 12; x <= 30; x++)
+      for (let y = 12; y <= 30; y++) if (lines.gantryOn(x, y)) out.push(`${x},${y}`);
+    return out;
+  };
+
+  it('tells its tile, and leaves it once something is built there', () => {
+    const lines = new PowerLines(new Container(), flat);
+    lines.rebuild(grid);
+    expect(gantry(home, post, of).at).toEqual({ x: 19, y: 24 });
+    expect(told(lines)).toEqual(['19,24']);
+    lines.free = (x, y) => x !== 19 || y !== 24;
+    lines.rebuild(grid);
+    const { at } = gantry(home, post, of),
+      tile = `${Math.round(at.x)},${Math.round(at.y)}`;
+    expect(tile).not.toBe('19,24');
+    expect(lines.gantryOn(19, 24)).toBe(false);
+    // where it went is off the wall or beside it: only the first is told
+    for (const t of told(lines)) expect(t).toBe(tile);
+    lines.rebuild({ edges: () => [] } as unknown as PowerGrid);
+    expect(told(lines)).toEqual([]);
+  });
+
+  it('tells no tile for a gantry beside its wall', () => {
+    const lines = new PowerLines(new Container(), flat),
+      near = pylon(20, 12);
+    lines.rebuild({
+      edges: () => [{ a: home, b: near, live: true, hv: true }],
+    } as unknown as PowerGrid);
+    expect(told(lines)).toEqual([]);
+  });
+});
+
 describe('from far off', () => {
   it('keeps at least one side of every span, a line that branches off among them', () => {
     const at = (x: number, y: number) => pylon(x, y),
