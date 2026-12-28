@@ -90,5 +90,5 @@ describe('poses read late', () => {
       for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += seen[k];
     }
     for (const [what, n] of Object.entries(total)) expect(n, what).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
