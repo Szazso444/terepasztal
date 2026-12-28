@@ -441,14 +441,17 @@ export class MesaRock {
       m = relief.mesa!,
       // between two lands a bank is earth more than rock, and never dark
       mixed = !(m[q] && m[q + 1] && m[q + map.w] && m[q + map.w + 1]),
-      wall = ground
-        ? 0
-        : unit((steep / TILE_SIDE_PX - 0.7) / 0.6) *
-          (mixed ? 0.25 : 1) *
-          // a low step worn down is a bank of earth, dark by its slope alone
-          (1 - 0.85 * Math.min(1, 2 * worn) * (1 - tall));
+      // the last of a flat top is no rock face, though the fall is measured across its edge
+      flat = low > Math.min(a, b, c0, d0) && z - low * style.step < 0.6,
+      wall =
+        ground || flat
+          ? 0
+          : unit((steep / TILE_SIDE_PX - 0.7) / 0.6) *
+            (mixed ? 0.25 : 1) *
+            // a low step worn down is a bank of earth, dark by its slope alone
+            (1 - 0.85 * Math.min(1, 2 * worn) * (1 - tall));
     this.walls[p] = wall;
-    let shade = levelLight(sun);
+    let shade = flat ? LEVEL : levelLight(sun);
     if (ground) {
       const lies = unit((foot - 0.8 - 0.7 * skirtFrom(wx, wy)) / 8);
       this.pale(x, y, z, color, red * high * (1 - lies));
