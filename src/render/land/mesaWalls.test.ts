@@ -122,22 +122,15 @@ describe('the painted cliffs of the red country', () => {
     for (let X = -90; X <= 90; X++) {
       // the straight border of the tiles there; the rim wanders less than half a tile about it
       const border = 31 * 16 - Math.abs(X) / 2 - 30 - top;
-      let rows = 0,
-        first = -1;
-      for (let j = Math.round(border - 18); j < border + 14; j++)
-        // at the rim's own height nothing but the ledge covers the ground of the top
-        if (ground(j * width + X - left, 30) > 0) {
-          if (first < 0) first = j;
-          rows++;
-        }
-      // the ledge may be thin or gone on a buttress, the drawn edge never is
+      // up the wall from well below its rim to where it ends: a hole would end it early
+      let end = Math.round(border + 16);
+      while (end > border - 40 && ground(end * width + X - left, 12) > 0) end--;
+      expect(end, `column ${X}`).toBeLessThan(border + 14);
+      // there the drawn edge is, thick or thin: nothing else covers the ground of the top
+      let rows = 0;
+      for (let j = end - 1; j < end + 5; j++) if (ground(j * width + X - left, 30) > 0) rows++;
       expect(rows, `column ${X}`).toBeGreaterThanOrEqual(1);
       columns++;
-      // and the wall hangs from it without a gap
-      for (let j = first + 4; j < first + 24; j++)
-        expect(ground(j * width + X - left, 12), `column ${X}, ${j - first} below`).toBeGreaterThan(
-          0,
-        );
     }
     expect(columns).toBe(181);
   });

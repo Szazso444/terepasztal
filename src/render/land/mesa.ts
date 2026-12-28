@@ -16,7 +16,7 @@ const SAND: Ramp = [
 
 export const mesa: LandBook = () => ({
   light: 1.3,
-  edge: 'drifts',
+  edge: 'patches',
   layers: [
     {
       surface: Material.Desert,

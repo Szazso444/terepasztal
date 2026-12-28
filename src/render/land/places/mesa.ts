@@ -192,6 +192,38 @@ export const MESA_SITES: readonly Site[] = [
     whole: 1,
     pieces: [m('red_ledge', 0, 0), m('barrel_cacti', 0.95, 0.35), m('tuft_a', -0.7, 0.6)],
   },
+  // low company for the wagon and the water stop, on the bare floor between them
+  ...(['the wagon that stayed', 'water stop'] as const).map((by, k): Site => ({
+    name: `grass by ${by}`,
+    low: true,
+    odds: 1,
+    lush: [0, 0.12],
+    whole: 1,
+    by,
+    toward: k ? 'the wagon that stayed' : 'water stop',
+    many: k ? 1 : 2,
+    pieces: [
+      m('tuft_c', 0, 0, { scale: 1.1 }),
+      m('red_stones', 0.6, -0.25),
+      m('tuft_d', -0.45, 0.5),
+      m('tuft_e', 0.55, 0.45, { scale: 0.8 }),
+      m('stones_few', -0.75, -0.2, { scale: 0.85 }),
+    ],
+    or: [
+      [
+        m('blocks_c', 0, 0),
+        m('tuft_a', 0.65, 0.35),
+        m('tuft_f', -0.55, 0.45),
+        m('stones_few', 0.15, 0.85, { scale: 0.8 }),
+      ],
+      [
+        m('sage_dry', 0, 0),
+        m('tuft_b', 0.6, -0.2),
+        m('tuft_c', 0.15, 0.7),
+        m('stones_few', -0.7, 0.3),
+      ],
+    ],
+  })),
   // the tables have life of their own, a few things each, bare rock between
   {
     name: 'on the table',
@@ -301,7 +333,7 @@ export const MESA_PLACES: PlaceBook = {
       where: (s) => unit((s.lush - 0.05) / 0.3),
     }),
     // the empty stretches: here and there a little dry grass or a stone or two, and long nothing; on a
-    // table in its hollows, where the sand gathers
+    // table a little in its hollows, where the sand gathers
     drift(['tuft_b', 'stones_few', 'tuft_e', 'tuft_d', 'stones_few', 'tuft_a'], {
       clumped: true,
       across: 6,
@@ -309,9 +341,7 @@ export const MESA_PLACES: PlaceBook = {
       thick: 0.8,
       size: [0.55, 0.95],
       where: (s) =>
-        s.wash || s.bank
-          ? 0
-          : unit((0.3 - s.lush) / 0.2) * (s.level ? 1.3 * unit((0.15 - s.form) / 0.45) : 1),
+        s.wash || s.bank ? 0 : unit((0.3 - s.lush) / 0.2) * (s.level ? 2.5 * s.hollow : 1),
     }),
     // the bed of a wash: what the last flood left, and a little that dares to grow
     {

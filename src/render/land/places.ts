@@ -25,6 +25,7 @@ import { isTree } from '../assetScale';
 import type { LandscapeMap } from '../landscapeModel';
 import type { BankContext } from '../riverBank';
 import type { IslePiece } from '../isle';
+import { hollowAt } from '../mesaRock';
 import { onWall } from '../scatter';
 import { surfaceNoise } from '../terrainMaterials';
 import { treeStands } from '../treeGround';
@@ -62,6 +63,8 @@ export interface PlaceSpot {
   rim: boolean;
   /** how much grows there in the red country, 0 to 1 (mesaLush.ts); 0 elsewhere */
   lush: number;
+  /** how deep it lies in a sandy hollow of one of its tables, 0 to 1 (mesaRock.ts) */
+  hollow: number;
 }
 
 /** Plants (or stones) of a few kinds that stand together. */
@@ -222,6 +225,7 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
   return {
     ...{ ...s, level, bank, wallX: wall(-2, 0), wallY: wall(0, -2) },
     ...{ wash: inWash(map, x, y), rim: washBeside(map, x, y), lush: lushAt(map, x, y) },
+    hollow: level > 0 && inMesa(map, x, y) ? hollowAt(x + map.originX, y + map.originY) : 0,
   };
 }
 

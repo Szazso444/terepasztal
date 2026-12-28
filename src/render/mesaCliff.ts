@@ -22,8 +22,6 @@ export const FORM = {
   swing: 0.27,
   /** how wide the cleft between two blocks is */
   gap: 0.1,
-  /** the share of the blocks whose top has broken off */
-  fallen: 0.3,
   /** tiles across the slope of half a level of wall */
   slope: 0.04,
   /** how far each half level of a worn step stands out, in tiles, from the ground up and over again */
@@ -187,12 +185,8 @@ export const CLIFF = {
   Out: 0,
   /** how deep in a cleft */
   Cleft: 1,
-  /** the tone of its block, one number each */
-  Tone: 2,
-  /** tiles its top lies back where it has broken off */
-  Broken: 3,
 } as const;
-const PER = 4;
+const PER = 2;
 let sheet: Float32Array | null = null;
 /** The sheet is drawn a tile at a time, when something first asks for that tile. */
 const drawn = new Uint8Array(TILES * TILES);
@@ -261,9 +255,6 @@ function hewnAt(out: Float32Array, k: number, x: number, y: number) {
   const far = (line - turn * (b.d1 - 0.12) - face) / MOST;
   out[k + CLIFF.Out] = (MOST * far) / (1 + far ** 4) ** 0.25;
   out[k + CLIFF.Cleft] = Math.max(cleft, crease);
-  out[k + CLIFF.Tone] = hash2(b.id, 2, 4063);
-  // the top of some has come down: it lies back in the middle of the block, not at its joints
-  out[k + CLIFF.Broken] = hash2(b.id, 3, 4065) < f.fallen ? 0.24 * unit((-b.d1 - 0.04) / 0.36) : 0;
 }
 
 function draw(out: Float32Array, tile: number) {
@@ -311,8 +302,7 @@ function need(at: Float32Array, i: number, j: number) {
 }
 
 /** World px an even ramp has to stand over the ground before fallen stone lies there: its skirt frays. */
-export const skirtFrom = (wx: number, wy: number) =>
-  Math.max(0, 2 + 10 * cliffSheet(wx * 0.45 + 3.3, wy * 0.45 + 8.1, 0));
+export const skirtFrom = (wx: number, wy: number) => Math.max(0, 2 + 6 * swell(wx, wy, 34, 4305));
 
 /** How far a wall is moved aside for the levels above the first step, so that no step copies the one below. */
 export const ASIDE = 5.37;
@@ -455,7 +445,14 @@ export function insideOf(
   inward.x = gx / g;
   inward.y = gy / g;
   const front = unit((-0.1 - (gx + gy) / g) / 0.6);
-  lobed += ribAt(borderAt.x, borderAt.y) * (0.12 + 0.88 * front) * (0.45 + 0.55 * tall);
+  borderAt.round = round;
+  let stands = ribAt(borderAt.x, borderAt.y);
+  const corner = Math.abs(round - CORNER) / 0.12;
+  if (corner < 0.4 || round < CORNER) {
+    const out = nose(corner / 0.26);
+    stands = (round < CORNER ? 0.1 : stands) * out - 0.1 * (1 - out);
+  }
+  lobed += stands * (0.12 + 0.88 * front) * (0.45 + 0.55 * tall);
   // however they add up, the middle of a tile keeps its level
   if (lobed < DEEP) lobed = DEEP - DEEP_ROOM * (1 - Math.exp((lobed - DEEP) / DEEP_ROOM));
   return s + lobed * (tall + (1 - tall) * 0.75 * (1 - 0.6 * worn));
@@ -486,6 +483,54 @@ export function lobeAt(x: number, y: number) {
     (of(i, j + 1) * (1 - u) + of(i + 1, j + 1) * u) * v
   );
 }
+/** Plates that bare rock breaks into: the one a point lies on and the next one, by their middles. */
+let slabs: Scatter | null = null;
+export const plate = {
+  x: 0,
+  y: 0,
+  id: 0,
+  nextX: 0,
+  nextY: 0,
+  next: 0,
+  /** tiles to the border */ edge: 0,
+};
+const PLATES = 27;
+export function plateAt(x: number, y: number) {
+  slabs ??= scatter(PLATES, 4433, 0.95);
+  const size = TILES / PLATES,
+    { at } = slabs,
+    a = x / size,
+    b = y / size,
+    i = Math.floor(a),
+    j = Math.floor(b);
+  let one = 99,
+    two = 99;
+  for (let q = -1; q <= 1; q++)
+    for (let p = -1; p <= 1; p++) {
+      const id = wrap(j + q, PLATES) * PLATES + wrap(i + p, PLATES),
+        mx = i + p + at[id * 2],
+        my = j + q + at[id * 2 + 1],
+        d = Math.hypot(a - mx, b - my);
+      if (d < one) {
+        two = one;
+        plate.nextX = plate.x;
+        plate.nextY = plate.y;
+        plate.next = plate.id;
+        one = d;
+        plate.x = mx * size;
+        plate.y = my * size;
+        plate.id = id;
+      } else if (d < two) {
+        two = d;
+        plate.nextX = mx * size;
+        plate.nextY = my * size;
+        plate.next = id;
+      }
+    }
+  plate.edge = ((two - one) / 2) * size;
+  return plate;
+}
+
 /** From here on a line that goes back is held up, and how much further it may go, tiles. */
 const DEEP = -0.33,
   DEEP_ROOM = 0.11;
@@ -494,6 +539,8 @@ export const borderAt = {
   x: 0,
   y: 0,
   /** the bank there, 0.5 to -0.5 at the lower tiles */ share: 0,
+  /** and how much of the land about is rock, for `buttressAt` */
+  round: 0.5,
 };
 /** and the way into the rock there, from the land some tiles round */
 export const inward = { x: 0, y: 0 };
@@ -501,12 +548,25 @@ export const inward = { x: 0, y: 0 };
 /** The buttresses a wall is made of: which one, and how far from the cleft beside it, tiles. */
 let ribs: { great: Scatter; small: Scatter } | null = null;
 const rib = { id: 0, edge: 0, pair: 0, broad: false };
-export function buttressAt(x: number, y: number) {
-  ribs ??= { great: scatter(9, 4421, 0.9), small: scatter(31, 4423, 0.96) };
-  const broad = (id: number) => hash2(id, 5, 4425) < 0.5,
+export function buttressAt(x: number, y: number, round = 0.5) {
+  const own = partAt(x, y),
+    off = (round - CORNER) / 0.12;
+  // a corner that stands out is one great nose
+  if (off < 0) {
+    rib.id = 3000;
+    rib.edge = -off;
+    rib.broad = true;
+  } else if (off < own.edge) rib.edge = off;
+  return rib;
+}
+/** How much of the land about is rock where the nose of a corner ends; half of it is on a straight wall. */
+const CORNER = 0.37;
+function partAt(x: number, y: number) {
+  ribs ??= { great: scatter(8, 4421, 0.9), small: scatter(28, 4423, 0.96) };
+  const broad = (id: number) => hash2(id, 5, 4425) < 0.38,
     g = cells(x, y, ribs.great),
     { id, next } = g,
-    side = ((g.d2 - g.d1) * TILES) / 9 / 2;
+    side = ((g.d2 - g.d1) * TILES) / 8 / 2;
   if (broad(id)) {
     rib.id = 1000 + id;
     rib.edge = side;
@@ -515,7 +575,7 @@ export function buttressAt(x: number, y: number) {
     return rib;
   }
   const n = cells(x, y, ribs.small),
-    own = ((n.d2 - n.d1) * TILES) / 31 / 2;
+    own = ((n.d2 - n.d1) * TILES) / 28 / 2;
   rib.id = n.id;
   rib.broad = false;
   // a great one beside it ends it as well
@@ -530,9 +590,9 @@ export function buttressAt(x: number, y: number) {
 }
 /** How far the edge of a wall stands out for its buttress, or back in a cleft, tiles. */
 function ribOf(x: number, y: number) {
-  const b = buttressAt(x, y),
+  const b = partAt(x, y),
     out = nose(b.edge / (b.broad ? 0.26 : 0.17)),
-    stand = b.broad ? 0.06 + 0.05 * hash2(b.id, 6, 4431) : 0.1 * hash2(b.id, 6, 4431) - 0.02;
+    stand = b.broad ? 0.09 + 0.05 * hash2(b.id, 6, 4431) : 0.1 * hash2(b.id, 6, 4431) - 0.02;
   return out * stand - (1 - out) * (0.015 + 0.17 * b.pair ** 1.6) || 1e-6;
 }
 const RIB_FINE = 32,
@@ -611,9 +671,7 @@ export function cliffHeight(
     slope = FORM.slope + (WORN_SLOPE - FORM.slope) * worn;
   let sum = 0,
     inside = 0,
-    share = 0,
     whole = 0,
-    back = 0,
     last = -1;
   for (let l = Math.floor(lo) + 1; l < hi + 1; l++) {
     const mask = (a >= l ? 1 : 0) | (b >= l ? 2 : 0) | (c >= l ? 4 : 0) | (d >= l ? 8 : 0),
@@ -621,21 +679,15 @@ export function cliffHeight(
     if (key !== last) {
       last = key;
       inside = insideOf(l, a, b, c, d, u, v, wx, wy, worn, bends, k);
-      share = shareHere;
       // what is not worn down falls straight from its rim
       whole = Math.max(tallHere, (1 - worn) ** 2);
-      back =
-        whole === 1
-          ? 0
-          : cliffSheet(l > 3 ? wx + ASIDE : wx, l > 3 ? wy - ASIDE : wy, CLIFF.Broken);
     }
     for (let n = 0; n < 2; n++) {
-      const m = ((l - 1) * 2 + n) % layers.length;
-      // the upper part of what broke off lies further back, never behind the middle of its tile
-      const off = m > 2 ? back * (1 - worn) * (1 - whole) : 0,
-        at = off > 0 ? share + Math.max(-INWARD, inside - share - off) : inside,
+      const m = ((l - 1) * 2 + n) % layers.length,
         t =
-          (at + layers[m] * (1 - worn) * (1 - whole)) / (slope * (1 - 0.88 * whole)) + 0.5 + whole;
+          (inside + layers[m] * (1 - worn) * (1 - whole)) / (slope * (1 - 0.88 * whole)) +
+          0.5 +
+          whole;
       if (t >= 1) sum += 0.5;
       else if (t > 0) sum += 0.5 * t;
     }
@@ -646,7 +698,5 @@ export function cliffHeight(
   if (ramp <= 0) return wall;
   const short = ramp - skirtFrom(wx, wy);
   if (short <= 0) return wall;
-  return (
-    wall + short * skirt * (0.75 + 0.5 * cliffSheet(wx * 0.37 + 3.3, wy * 0.37 + 8.1, CLIFF.Tone))
-  );
+  return wall + short * skirt * (0.75 + 0.5 * (0.5 + swell(wx, wy, 27, 4307)));
 }

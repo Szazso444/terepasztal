@@ -3,6 +3,7 @@
  * the foot of the walls that turn from the light, along the rims of the terraces and in the hollows of
  * their tops. The open floor has next to none. It melts away at its edges, without a line.
  */
+import { hollowAt } from '../mesaRock';
 import { surfaceNoise } from '../terrainMaterials';
 import type { LandscapeMap } from '../landscapeModel';
 import { reliefHeight, type TerrainRelief } from '../terrainRelief';
@@ -64,7 +65,7 @@ export function mesaSnow(
   const steep = Math.abs(z / relief.style.step - own);
   if (steep > 0.3) return 0;
   // on the open floor a trace, on a table a little more, both in the hollows
-  let lies = (own > 0 ? 0.12 : 0) - 0.2 * form;
+  let lies = own > 0 ? 0.04 + 0.22 * hollowAt(wx, wy) - 0.12 * form : -0.2 * form;
   if ([-w, 0, w].some((r) => t[k + r - 1] > own || (i > 1 && t[k + r - 2] > own))) {
     // looked for along a fan, so that the shade has no edge where the wall ends
     let sum = 0;
