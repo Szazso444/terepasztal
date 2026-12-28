@@ -480,9 +480,9 @@ export class MesaRock {
       // a soft lighter lip, worn round: widest where the sun meets it
       const deep =
           insideOf(low, a, b, c0, d0, u, v, wx, wy, worn, bends, q) + FORM.layers[5] * (1 - sharp),
-        lip = 1 - unit((deep - 0.02) / 0.17);
+        lip = 1 - unit((deep - 0.02) / 0.09);
       for (let c = 0; c < 3; c++)
-        color[c] += (LIP[c] - color[c]) * 0.55 * lip * high * (1 - 0.6 * worn);
+        color[c] += (LIP[c] - color[c]) * 0.16 * lip * high * (1 - 0.6 * worn);
     }
     if (wall > 0) {
       const tone = surfaceNoise(wx * 1.4, wy * 1.4, 4141);

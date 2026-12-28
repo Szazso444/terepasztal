@@ -128,6 +128,7 @@ self.onmessage = async (event: MessageEvent) => {
       winter = data.snow ?? 0;
       land = new LandPainter(map, relief.tiles, LANDS, data.season ?? 'summer');
       walls.mines = data.mines ?? [];
+      walls.snow = Math.min(1, winter);
       cliffs = new MesaRock(map, relief);
       wash = new MesaWash(map, relief.tiles);
       paving = new TownPaving(

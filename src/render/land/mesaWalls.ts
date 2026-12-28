@@ -1,14 +1,13 @@
 /**
  * The cliffs of the red country as they are seen. Every step of the mesa ends in one line, lobed as the
- * ground is (`insideOf`, mesaCliff.ts), and all there is hangs on that line: painted rock
- * (`public/assets/land_mesawall.png`, tools/mesa-walls.mjs), each piece of it straightened to a level
- * rim, is let down from it column by column, so that the pieces bend with the bays and noses and their
- * pale bands run on from one to the next. One ledge lies over all of them, lit along its edge, with its
- * shade below; where the line turns away from the camera the ledge thins to a lip and throws its shadow on
- * the lower ground. Clefts open between some, and rubble lies at the foot.
+ * ground is (`insideOf`, mesaCliff.ts). Here that line is followed along its length and parted into
+ * buttresses (`buttressAt`), and painted rock (`public/assets/land_mesawall.png`, tools/mesa-walls.mjs) is
+ * laid on the standing face below it as cloth on a body: measured along the line and down from it. So
+ * where the wall turns from the camera it grows narrow and its bands and its cap run round with it, and
+ * nothing of it is painted over the top or beyond the line's last point. Rubble lies at the foot.
  *
  * They are laid into the plane of the picture before the chunk's pixels are painted, so a frame costs
- * nothing more, and building there paints the chunk anew. The wall of mesaCliff.ts stays behind them, and
+ * nothing more, and building there paints the chunk anew. The wall of mesaRock.ts stays behind them, and
  * shows where something is built at the step.
  *
  * Everything is a function of the seed, the position and the levels a few tiles round.
@@ -32,95 +31,94 @@ export interface PieceSheet {
   >;
 }
 
-/** The buttresses by the way they look: to the lower left, to the front, to the lower right. */
+/** The painted rock by the way it looks: to the lower left, in the light, and to the lower right. */
 export const BUTTRESSES = {
-  lit: [
-    ...['l_a', 'l_b', 'l_e', 'l_f', 'l_c', 'l_h', 'l_g', 'l_d'],
-    ...['l_wide_a', 'l_wide_c', 'l_wide_b'],
-  ],
-  front: ['f_a', 'f_e', 'f_c', 'l_h', 's_h', 'l_d', 's_wide_a', 'l_wide_b'],
-  shaded: [
-    ...['s_d', 's_c', 's_f', 'f_e', 's_b', 's_g', 's_e', 's_h'],
-    ...['s_wide_a', 's_wide_c', 's_wide_b'],
-  ],
+  lit: ['l_a', 'l_b', 'l_c', 'l_d', 'l_e', 'l_f', 'l_g', 'l_h', 'f_c'],
+  shaded: ['s_a', 's_b', 's_c', 's_d', 's_e', 's_f', 's_g', 's_h', 'f_e'],
+  /** two and more in one */
+  wideLit: ['l_wide_a', 'l_wide_b', 'l_wide_c'],
+  wideShaded: ['s_wide_a', 's_wide_b', 's_wide_c'],
 };
 const BOULDERS = ['boulder_a', 'boulder_b', 'boulder_c', 'boulder_d'],
   PEBBLES = ['stone_a', 'stone_b', 'stone_c'];
 
-/** World px from the rim to the foot of a buttress of size 1. */
+/** World px from the rim to the foot of a piece of size 1. */
 const TALL = 39;
-/** World px the foot of a wall reaches below the foot of the step, for it leans out and spreads. */
-const leanOf = (rise: number) => 7.5 * Math.min(1, rise / 24);
-/** Steps the line of a rim is worked out in across a tile, and columns of it to a world px. */
+/** Tiles the foot of a wall stands out before its rim. */
+const LEAN = 0.32;
+/** Steps the line of a rim is worked out in across a tile. */
 const GRID = 20,
   /** steps of it to a block that is passed over if no rim can run through */
-  COARSE = 4,
-  FINE = 4;
+  COARSE = 4;
+/** No buttress is narrower than this along its rim, tiles. */
+export const LEAST = 1 / 3;
+/** Bands a stretch of wall is drawn in from its rim to its foot. */
+const BANDS = 6,
+  /** and how far under the top's edge it begins, world px */
+  UNDER = 1.6;
 
-/** The rim's own ledge: world px of the lit edge over the line, of its face, and of the shade under it. */
-const EDGE = 1.1,
-  FACE = 3.1,
-  SHADE = 4.2,
-  /** the lip of a rim that turns away */
-  LIP = 1.6;
 type RGB = readonly [number, number, number];
-const EDGE_LIT: RGB = [255, 206, 154],
-  FACE_LIT: RGB = [222, 132, 84],
-  FACE_DARK: RGB = [168, 86, 58],
+const EDGE_LIT: RGB = [250, 198, 146],
+  FACE_LIT: RGB = [230, 148, 98],
+  FACE_DARK: RGB = [180, 98, 68],
   INK: RGB = [66, 28, 24],
-  CRACK: RGB = [122, 58, 38];
+  CRACK: RGB = [140, 72, 48],
+  SNOW: RGB = [226, 230, 238];
 
-/** One piece in the picture. */
-interface Item {
+/** A stretch of a rim within a cell, from left to right as the wall is seen from below. */
+interface Stretch {
+  from: number;
+  to: number;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  hi: number;
+  lo: number;
+  /** height of the ground of the top at it, and the share of the step that is left there */
+  top: number;
+  left: number;
+  strong: number;
+  /** a wall (1) or a single low step (0) */
+  wall: number;
+  id: number;
+  broad: boolean;
+  edge: number;
+}
+/** A point of a rim. */
+export interface RimPoint extends Omit<Stretch, 'from' | 'to' | 'ax' | 'ay' | 'bx' | 'by'> {
+  x: number;
+  y: number;
+  /** the way out, looked at over a little of the line */
+  nx: number;
+  ny: number;
+  /** tiles along the line from the beginning of its buttress */
+  s: number;
+}
+/** A buttress: the points of its rim and its length in tiles. */
+export interface Buttress {
+  points: RimPoint[];
+  long: number;
+  broad: boolean;
+  id: number;
+  /** how deep the cleft at its end is, 0 to 1; the next begins there */
+  deep: number;
+  /** and at its beginning */
+  before: number;
+}
+/** A block on the ground. */
+interface Block {
   depth: number;
-  order: number;
   id: string;
-  /** world px of the anchor on the picture, and the size across and down */
   X: number;
   Y: number;
   wide: number;
   tall: number;
-  /** height of the ground its foot stands on, and of the rim, world px */
   lo: number;
-  hi: number;
-  /** the columns of the rim it hangs from, from `first` on; none: it lies on the ground as it is */
-  rim?: readonly number[];
-  first?: number;
-  /** how deep the clefts to its left and right are, 0 to 1, and how much the one on its left stands before it */
-  left?: number;
-  right?: number;
-  under?: number;
-  /** it is the plain face behind the others: only right under its rim, and darker */
-  face?: boolean;
   /** how much of it is sunk in the ground */
-  sunk?: number;
-  /** nothing stands before it and it is this chunk's: where it covers, the ground need not be asked */
-  sure?: boolean;
+  sunk: number;
+  flip: boolean;
 }
-/** The rims' lines by columns of the picture, `FINE` to a world px: for each what lies there. */
-class Rims {
-  private readonly heads = new Map<number, number>();
-  /**
-   * Next in the column, Y in world px, the way it faces (nx + ny), its light (ny - nx), height, lower
-   * ground, depth, strength, how much taller a column of a line is than the line is thick, whether the
-   * step is a wall (1) or a single low one (0), how much of the step's height is left there, which
-   * buttress it is, and how far from the cleft beside that one, tiles.
-   */
-  readonly at: number[] = [];
-  static readonly PER = 13;
-  add(c: number, ...of: Line) {
-    this.at.push(this.heads.get(c) ?? -1, ...of);
-    this.heads.set(c, this.at.length - Rims.PER);
-  }
-  columns() {
-    return this.heads;
-  }
-}
-/** What `Rims` keeps of one column of a line. */
-type Line = [
-  ...[number, number, number, number, number, number],
-  ...[number, number, number, number, number, number],
-];
 interface Crack {
   X: number;
   Y: number;
@@ -139,6 +137,36 @@ interface Picture {
   height: number;
   scale: number;
 }
+/** What a stretch of wall is painted with. */
+interface Cloth {
+  id: string;
+  /** size of the picture down the wall */
+  tall: number;
+  /** its light */
+  light: number;
+  /** where on a great buttress its ridge is, 0 to 1, and which part of that this is */
+  turn?: number;
+  from?: number;
+  part?: number;
+  /** how dark its two ends are */
+  left: number;
+  right: number;
+  hi: number;
+  lo: number;
+  sure: boolean;
+}
+/** A corner of what is drawn: place in pixels, along and down the cloth, depth, cap in world px, cover. */
+type Knot = [
+  x: number,
+  y: number,
+  u: number,
+  v: number,
+  depth: number,
+  cap: number,
+  drop: number,
+  cover: number,
+  wx: number,
+];
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -146,25 +174,25 @@ export class MesaWalls {
   /** whether any stands on the chunk */
   any = false;
   sheet: PieceSheet | null = null;
-  /** the mines (`minesIn`, mesaSites.ts), whose opening is set before the wall */
+  /** how much snow the season lays, 0 to 1 */
+  snow = 0;
+  /** the mines (`minesIn`, mesaSites.ts), each with an opening before the wall: nothing that fell lies there */
   mines: readonly { x: number; y: number; turned: boolean }[] = [];
   private worked: { X: number; Y: number }[] = [];
   /** per pixel: colour, and how much of it covers */
   private px = new Uint8Array(0);
-  /** per pixel: the depth (map x + y) of its rim, and the heights its foot and its rim stand at */
+  /** per pixel: the depth (map x + y) of the wall there, and the heights its foot and its rim stand at */
   private near = new Float32Array(0);
   private foot = new Float32Array(0);
   private rim = new Float32Array(0);
   private certain = new Uint8Array(0);
-  /** per pixel: the rim's ledge, colour times cover and cover, its depth and its height */
+  /** per pixel: the lines along the rims, colour times cover and cover, their depth and their height */
   private ledge = new Float32Array(0);
   private ledgeAt = new Float32Array(0);
-  private rims = new Rims();
-  /** cracks that run from a cleft into the top: from where on the picture, which way, how far */
+  /** cracks that run from a cleft into the top */
   private readonly cracks: Crack[] = [];
-  /** the rims' lines by cells, as `Rims.add` takes them: they stay as long as the land does */
-  private readonly lines = new Map<number, number[]>();
-  private drawn: number[] = NOTHING;
+  /** the rims' lines by cells: they stay as long as the land does */
+  private readonly lines = new Map<number, Stretch[]>();
   private map!: LandscapeMap;
   private relief!: TerrainRelief;
   private free!: (tile: number) => boolean;
@@ -183,33 +211,8 @@ export class MesaWalls {
   ) {
     this.any = false;
     if (!relief.mesa || !relief.tiles || !this.sheet) return;
-    if (this.relief !== relief) this.lines.clear();
-    this.map = map;
-    this.relief = relief;
-    this.free = free;
-    this.area = area;
-    // a mine built over is gone, and the wall closes again
-    this.worked = this.mines
-      .filter(({ x, y, turned }) => {
-        if (x < area.x - 8 || y < area.y - 8 || x > area.x + area.w + 8 || y > area.y + area.h + 8)
-          return false;
-        const [dx, dy] = turned ? [1, 0] : [0, 1];
-        return [0, 1, 2].every((n) => free((y + dy * n) * map.w + x + dx * n));
-      })
-      .map(({ x, y, turned }) => ({
-        X: (x - y + (turned ? -0.5 : 0.5)) * 32,
-        Y: (x + y - 0.5) * 16,
-      }));
-    this.rims = new Rims();
-    const items: Item[] = [],
-      // a wall stands before what lies up to its own height behind it
-      far = 3,
-      nearer = 3;
-    for (let y = area.y - far - 2; y < area.y + area.h + nearer + 2; y++)
-      for (let x = area.x - far - 2; x < area.x + area.w + nearer + 2; x++) this.line(x, y);
-    if (!this.rims.at.length) return;
-    this.cracks.length = 0;
-    this.pieces(items);
+    const rims = this.rims(map, relief, area, free);
+    if (!rims.length) return;
     this.any = true;
     const size = picture.width * picture.height;
     if (this.near.length < size) {
@@ -227,10 +230,54 @@ export class MesaWalls {
       this.ledge.fill(0, 0, size * 4);
       this.ledgeAt.fill(0, 0, size * 2);
     }
-    items.sort((a, b) => a.depth - b.depth || a.order - b.order || a.X - b.X);
-    for (const i of items) this.draw(i, picture);
-    this.lay(picture);
+    this.cracks.length = 0;
+    const blocks: Block[] = [];
+    for (const b of rims) {
+      this.now = b;
+      this.wall(b, picture);
+      this.rubble(b, blocks);
+    }
+    blocks.sort((a, b) => a.depth - b.depth || a.X - b.X);
+    for (const b of blocks) this.block(b, picture);
+    for (const b of rims) this.edges(b, picture);
     for (const c of this.cracks) this.crack(c, picture);
+  }
+
+  /** The buttresses along every rim of map rectangle `area` and what may stand before or behind it. */
+  rims(
+    map: LandscapeMap,
+    relief: TerrainRelief,
+    area: { x: number; y: number; w: number; h: number },
+    free: (tile: number) => boolean,
+  ) {
+    if (this.relief !== relief) this.lines.clear();
+    this.map = map;
+    this.relief = relief;
+    this.free = free;
+    this.area = area;
+    // a mine built over is gone, and rubble may lie there again
+    this.worked = this.mines
+      .filter(({ x, y, turned }) => {
+        if (x < area.x - 8 || y < area.y - 8 || x > area.x + area.w + 8 || y > area.y + area.h + 8)
+          return false;
+        const [dx, dy] = turned ? [1, 0] : [0, 1];
+        return [0, 1, 2].every((n) => free((y + dy * n) * map.w + x + dx * n));
+      })
+      .map(({ x, y, turned }) => ({
+        X: (x - y + (turned ? -0.5 : 0.5)) * 32,
+        Y: (x + y - 0.5) * 16,
+      }));
+    // a wall stands before what lies up to its own height behind it; the longest buttress is to be whole
+    const beyond = 6,
+      levels = new Map<number, Stretch[]>(),
+      out: Buttress[] = [];
+    for (let y = area.y - beyond; y < area.y + area.h + beyond; y++)
+      for (let x = area.x - beyond; x < area.x + area.w + beyond; x++)
+        for (const s of this.line(x, y))
+          (levels.get(s.hi) ?? levels.set(s.hi, []).get(s.hi)!).push(s);
+    for (const list of levels.values())
+      for (const chain of this.chains(list)) this.part(chain.list, chain.closed, out);
+    return out;
   }
 
   /** How far inside the rock of level `l` map point (x, y) lies. */
@@ -257,35 +304,28 @@ export class MesaWalls {
   }
 
   private readonly field = new Float32Array((GRID + 1) ** 2);
-  /** Enters the lines of the rims between the four tiles from (i, j) by columns. */
-  private line(i: number, j: number) {
-    const { w } = this.map,
+  /** The stretches of rims between the four tiles from (i, j). */
+  private line(i: number, j: number): readonly Stretch[] {
+    const { w, h } = this.map,
       k = j * w + i;
+    if (i < 1 || j < 1 || i >= w - 2 || j >= h - 2) return NOTHING;
     // where something is built the step is the plain one
-    if (!(this.free(k) && this.free(k + 1) && this.free(k + w) && this.free(k + w + 1))) return;
+    if (!(this.free(k) && this.free(k + 1) && this.free(k + w) && this.free(k + w + 1)))
+      return NOTHING;
     let own = this.lines.get(k);
-    if (!own) {
-      this.drawn = [];
-      this.trace(i, j);
-      this.lines.set(k, (own = this.drawn));
-    }
-    for (let n = 0; n < own.length; n += Rims.PER)
-      this.rims.add(
-        ...([own[n], own[n + 1], own[n + 2], own[n + 3], own[n + 4]] as const),
-        ...([own[n + 5], own[n + 6], own[n + 7], own[n + 8], own[n + 9], own[n + 10]] as const),
-        ...([own[n + 11], own[n + 12]] as const),
-      );
+    if (!own) this.lines.set(k, (own = this.trace(i, j)));
+    return own;
   }
   private trace(i: number, j: number) {
+    const out: Stretch[] = [];
     const { map, relief, field } = this,
       { w, h } = map;
-    if (i < 1 || j < 1 || i >= w - 2 || j >= h - 2) return;
     const t = relief.tiles!,
       m = relief.mesa!,
       k = j * w + i,
       four = [t[k], t[k + 1], t[k + w], t[k + w + 1]],
       low = Math.min(...four);
-    if (Math.max(...four) === low || !(m[k] || m[k + 1] || m[k + w] || m[k + w + 1])) return;
+    if (Math.max(...four) === low || !(m[k] || m[k + 1] || m[k + w] || m[k + w + 1])) return out;
     const { step } = relief.style,
       // where another land begins the rim runs out
       own = m[k] && m[k + 1] && m[k + w] && m[k + w + 1] ? 1 : 0,
@@ -337,15 +377,22 @@ export class MesaWalls {
           )
             continue;
           for (const tri of TRIANGLES) {
-            const ends: number[] = [];
+            const ends: number[] = [],
+              names: number[] = [];
             for (let e = 0; e < 3; e++) {
-              const p = tri[e],
-                q = tri[(e + 1) % 3];
+              // each side is read from its first corner, so that its two triangles find one point
+              const [p, q] = SIDES[tri[e] * 4 + tri[(e + 1) % 3]];
               if (c[p] > 0 === c[q] > 0) continue;
-              const f = c[p] / (c[p] - c[q]);
+              const f = c[p] / (c[p] - c[q]),
+                dx = CORNER[q][0] - CORNER[p][0],
+                dy = CORNER[q][1] - CORNER[p][1];
               ends.push(
-                i + (a + CORNER[p][0] + (CORNER[q][0] - CORNER[p][0]) * f) / GRID,
-                j + (b + CORNER[p][1] + (CORNER[q][1] - CORNER[p][1]) * f) / GRID,
+                i + (a + CORNER[p][0] + dx * f) / GRID,
+                j + (b + CORNER[p][1] + dy * f) / GRID,
+              );
+              names.push(
+                ((j * GRID + b + CORNER[p][1]) * (w * GRID + 1) + i * GRID + a + CORNER[p][0]) * 3 +
+                  (dx && dy ? 2 : dy ? 1 : 0),
               );
             }
             if (ends.length < 4) continue;
@@ -370,41 +417,154 @@ export class MesaWalls {
               red *= unit((left - 0.15) / 0.3);
               if (red <= 0) continue;
             }
-            const wall = bends.tall(k, mx - i, my - j);
             this.inside(l, mx, my);
-            const { id, edge } = buttressAt(borderAt.x, borderAt.y, borderAt.round);
-            this.enter(ends, nx, ny, [hi, lo, strong * red, wall, left, id, edge], top);
+            const { id, edge, broad } = buttressAt(borderAt.x, borderAt.y, borderAt.round),
+              // a corner of the triangle that is rock
+              rock = tri.find((q) => c[q] > 0)!,
+              outX = mx - i - (a + CORNER[rock][0]) / GRID,
+              outY = my - j - (b + CORNER[rock][1]) / GRID,
+              // from left to right as it is seen from below: the way out lies to its right hand
+              turn = (ends[2] - ends[0]) * outY - (ends[3] - ends[1]) * outX > 0;
+            out.push({
+              from: names[turn ? 0 : 1],
+              to: names[turn ? 1 : 0],
+              ...(turn
+                ? { ax: ends[0], ay: ends[1], bx: ends[2], by: ends[3] }
+                : { ax: ends[2], ay: ends[3], bx: ends[0], by: ends[1] }),
+              ...{ hi, lo, top, left, strong: strong * red, id, broad, edge },
+              wall: bends.tall(k, mx - i, my - j),
+            });
           }
         }
     }
+    return out;
   }
-  private enter(
-    e: number[],
-    nx: number,
-    ny: number,
-    [hi, lo, a, wall, left, id, edge]: number[],
-    top: number,
-  ) {
-    let X0 = (e[0] - e[1]) * 32 * FINE,
-      Y0 = (e[0] + e[1]) * 16,
-      X1 = (e[2] - e[3]) * 32 * FINE,
-      Y1 = (e[2] + e[3]) * 16;
-    if (X0 > X1) [X0, Y0, X1, Y1] = [X1, Y1, X0, Y0];
-    const steep = Math.min(
-      1 + Math.abs(Y1 - Y0) / EDGE,
-      Math.hypot(1, ((Y1 - Y0) * FINE) / (X1 - X0 || 1)),
-    );
-    // columns by their middle: each belongs to one stretch of the line alone
-    for (let c = Math.ceil(X0 - 0.5); c + 0.5 < X1; c++) {
-      const Y = Y0 + ((Y1 - Y0) * (c + 0.5 - X0)) / (X1 - X0);
-      this.drawn.push(c, Y - top, nx + ny, ny - nx, hi, lo, Y / 16, a, steep, wall, left, id, edge);
+
+  /** Joins stretches end to end. */
+  private chains(list: Stretch[]) {
+    const from = new Map<number, Stretch>(),
+      ends = new Set<number>(),
+      used = new Set<Stretch>(),
+      out: { list: Stretch[]; closed: boolean }[] = [];
+    for (const s of list) {
+      from.set(s.from, s);
+      ends.add(s.to);
     }
+    const follow = (first: Stretch) => {
+      const chain: Stretch[] = [];
+      let s: Stretch | undefined = first;
+      while (s && !used.has(s)) {
+        used.add(s);
+        chain.push(s);
+        s = from.get(s.to);
+      }
+      out.push({ list: chain, closed: s === first && chain.length > 2 });
+    };
+    for (const s of list) if (!ends.has(s.from)) follow(s);
+    for (const s of list) if (!used.has(s)) follow(s);
+    return out;
+  }
+
+  /** Parts a rim into its buttresses. */
+  private part(chain: Stretch[], closed: boolean, out: Buttress[]) {
+    const n = chain.length;
+    if (closed) {
+      // a ring begins where its longest buttress does, whatever cell it was found from
+      let k = 0,
+        most = -1;
+      for (let i = 0; i < n; i++) {
+        if (chain[i].id === chain[(i + n - 1) % n].id) continue;
+        let q = 0;
+        while (q < n && chain[(i + q) % n].id === chain[i].id) q++;
+        if (q > most || (q === most && chain[i].from < chain[k].from)) {
+          most = q;
+          k = i;
+        }
+      }
+      if (most < 0) k = chain.reduce((b, s, i) => (s.from < chain[b].from ? i : b), 0);
+      chain = [...chain.slice(k), ...chain.slice(0, k)];
+    }
+    const size = (s: Stretch) => Math.hypot(s.bx - s.ax, s.by - s.ay);
+    const runs: { from: number; to: number; long: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const last = runs[runs.length - 1];
+      if (last && chain[last.from].id === chain[i].id) {
+        last.to = i + 1;
+        last.long += size(chain[i]);
+      } else runs.push({ from: i, to: i + 1, long: size(chain[i]) });
+    }
+    // what is too narrow goes to the longer of its neighbours, the narrowest first
+    while (runs.length > 1) {
+      const k = runs.reduce((a, r, i) => (r.long < runs[a].long ? i : a), 0);
+      if (runs[k].long >= LEAST) break;
+      const before = k ? runs[k - 1].long : -1,
+        after = k + 1 < runs.length ? runs[k + 1].long : -1,
+        first = before >= after ? k - 1 : k;
+      runs.splice(first, 2, {
+        from: runs[first].from,
+        to: runs[first + 1].to,
+        long: runs[first].long + runs[first + 1].long,
+      });
+    }
+    // the way out, over a stretch of the line to either side
+    const nx = new Float64Array(n),
+      ny = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      let x = 0,
+        y = 0;
+      for (const way of [-1, 1]) {
+        let far = 0;
+        for (let q = way < 0 ? i : i + 1; far < 0.1; q += way) {
+          const at = closed ? (q + n) % n : q;
+          if (at < 0 || at >= n) break;
+          x += -(chain[at].by - chain[at].ay);
+          y += chain[at].bx - chain[at].ax;
+          far += size(chain[at]) + 1e-6;
+        }
+      }
+      const g = Math.hypot(x, y) || 1;
+      nx[i] = x / g;
+      ny[i] = y / g;
+    }
+    const depthOf = (r?: { from: number }) => {
+      if (!r || (r.from === 0 && !closed)) return 0;
+      const a = chain[(r.from + n - 1) % n],
+        b = chain[r.from],
+        // the same whichever part of the world the map holds
+        x = Math.round((b.ax + this.map.originX) * 32),
+        y = Math.round((b.ay + this.map.originY) * 32);
+      return a.id === b.id ? 0 : 0.12 + 0.88 * hash2(x, y, 5541) ** 1.3;
+    };
+    runs.forEach((r, q) => {
+      const points: RimPoint[] = [];
+      let s = 0;
+      const put = (st: Stretch, x: number, y: number, i: number) => {
+        const { hi, lo, top, left, strong, wall, id, broad, edge } = st;
+        points.push({
+          ...{ x, y, nx: nx[i], ny: ny[i], s, hi, lo, top, left, strong, wall, id, broad, edge },
+        });
+      };
+      for (let i = r.from; i < r.to; i++) {
+        put(chain[i], chain[i].ax, chain[i].ay, i);
+        s += size(chain[i]);
+      }
+      const end = chain[r.to - 1],
+        next = r.to < n ? r.to : closed ? 0 : n - 1;
+      put(end, end.bx, end.by, next);
+      const middle = chain[(r.from + r.to) >> 1];
+      out.push({
+        ...{ points, long: s, broad: s > 0.95, id: middle.id },
+        before: depthOf(r),
+        deep: depthOf(runs[q + 1] ?? (closed ? runs[0] : undefined)),
+      });
+    });
   }
 
   /** Whether a mine opens in the wall at `X` of the picture, over ground line `Y` (without its height). */
   private mined(X: number, Y: number) {
     return this.worked.some((m) => Math.abs(m.X - X) < 22 && Math.abs(m.Y - Y) < 30);
   }
+
   /** Whether tile (x, y) is of the chunk, and no higher ground, water or edge of the map lies before it. */
   private open(low: number, x: number, y: number) {
     const { area, map, relief } = this,
@@ -422,233 +582,424 @@ export class MesaWalls {
     return true;
   }
 
-  /** How wide each piece is at its rim, texels: from, to. */
-  private readonly rimOf = new Map<string, readonly [number, number]>();
-  private rimWidth(id: string) {
-    let own = this.rimOf.get(id);
+  /**
+   * Per piece and row, from where to where it is painted, texels: a stretch of wall takes the whole of it,
+   * so that the piece's own leaning sides close into the clefts.
+   */
+  private readonly spans = new Map<string, Int16Array>();
+  private spanOf(id: string) {
+    let own = this.spans.get(id);
     if (own) return own;
     const { data, width, frames } = this.sheet!,
       f = frames[id];
-    let from = f.w,
-      to = 0;
-    for (let y = 6; y < 14; y++)
+    own = new Int16Array(f.h * 2);
+    for (let y = 0; y < f.h; y++) {
+      let from = f.w,
+        to = 0;
       for (let x = 0; x < f.w; x++)
-        if (data[((f.y + y) * width + f.x + x) * 4 + 3] > 128) {
+        if (data[((f.y + y) * width + f.x + x) * 4 + 3] > 200) {
           from = Math.min(from, x);
-          to = Math.max(to, x + 1);
+          to = Math.max(to, x);
         }
-    this.rimOf.set(id, (own = [from, to]));
+      // below its foot a piece ends unevenly: the wall goes on as wide as it was
+      if (to - from < 12) {
+        from = y ? own[y * 2 - 2] : 0;
+        to = y ? own[y * 2 - 1] : f.w - 1;
+      }
+      own[y * 2] = from;
+      own[y * 2 + 1] = to;
+    }
+    this.spans.set(id, own);
     return own;
   }
 
-  /** Finds the buttresses along the rims, and hangs a piece on each and rubble before it. */
-  private pieces(items: Item[]) {
-    const { at } = this.rims,
-      open = new Map<string, number[]>(),
-      columns = [...this.rims.columns().keys()].sort((a, b) => a - b),
-      done: { first: number; list: number[] }[] = [];
-    // a buttress is a run of columns of one name whose line does not leap
-    for (const c of columns)
-      for (let k = this.rims.columns().get(c)!; k >= 0; k = at[k]) {
-        if (at[k + 2] <= 0 || at[k + 7] < 0.3) continue;
-        const name = `${at[k + 11]} ${at[k + 4]}`,
-          runs = open.get(name) ?? open.set(name, []).get(name)!;
-        let run = -1;
-        for (const n of runs) {
-          const { first, list } = done[n],
-            last = list[list.length - 1];
-          if (first + list.length === c && Math.abs(at[last + 1] - at[k + 1]) < 3) run = n;
-        }
-        if (run < 0) {
-          runs.push(done.length);
-          done.push({ first: c, list: [k] });
-        } else done[run].list.push(k);
+  /** The picture that is about as wide as `long` tiles of wall, of those in `list`. */
+  private pick(list: readonly string[], long: number, tall: number, roll: number) {
+    let best = list[0],
+      least = Infinity;
+    list.forEach((id, n) => {
+      const span = this.spanOf(id),
+        wide = ((span[41] - span[40]) / this.sheet!.resolution) * tall,
+        // half the length of the wall lies across the picture
+        off =
+          Math.abs(Math.log(wide / (long * 34))) + 0.7 * hash2(Math.floor(roll * 4096), n, 5543);
+      if (off < least) {
+        least = off;
+        best = id;
       }
-    for (const { first, list } of done) {
-      // the great nose of a corner is wider than any one piece
-      const rise = at[list[0] + 4] - at[list[0] + 5],
-        most = ((54 * (rise + leanOf(rise))) / TALL) * FINE,
-        parts = Math.ceil(list.length / most);
-      for (let n = 0; n < parts; n++) {
-        const from = Math.round((n * list.length) / parts),
-          to = Math.round(((n + 1) * list.length) / parts);
-        this.hang(first + from, list.slice(from, to), items, n > 0, n < parts - 1);
+    });
+    return best;
+  }
+  private rollOf(p: RimPoint) {
+    const { map } = this,
+      wx = Math.round((p.x + map.originX) * 24),
+      wy = Math.round((p.y + map.originY) * 24);
+    return (q: number) => hash2(wx + q * 311, wy - q * 173, map.seed + 5503);
+  }
+
+  /** Lays the painted rock on the wall below a buttress's rim. */
+  private wall(b: Buttress, pic: Picture) {
+    const { points, long } = b,
+      mid = points[points.length >> 1];
+    if (!points.some((p) => p.nx + p.ny > 0)) return;
+    const { hi, lo } = mid,
+      rise = hi - lo,
+      tall = (rise + 1) / TALL,
+      roll = this.rollOf(mid),
+      side = mid.ny - mid.nx,
+      sure = this.open(lo, Math.round(mid.x - mid.nx * 0.3), Math.round(mid.y - mid.ny * 0.3)),
+      base = { tall, hi, lo, sure },
+      low = 1 - mid.wall;
+    if (!b.broad || low > 0.5) {
+      const lit = side > -0.1 + 0.3 * (roll(1) - 0.5);
+      this.stretch(points, 0, long, pic, {
+        ...base,
+        id: this.pick(lit ? BUTTRESSES.lit : BUTTRESSES.shaded, long, tall, roll(2)),
+        light: (lit ? 1 : 0.94) * (0.94 + 0.1 * roll(3)),
+        left: b.before,
+        right: b.deep,
+      });
+      return;
+    }
+    // a great one is two broad planes that meet in a ridge, one to the sun and one from it: each piece is
+    // painted so, and the light on it follows; a very great one takes two under one light
+    const parts = long > 2 ? 2 : 1,
+      lit = side > 0;
+    for (let n = 0; n < parts; n++)
+      this.stretch(points, (n * long) / parts, ((n + 1) * long) / parts, pic, {
+        ...base,
+        id: this.pick(BUTTRESSES[lit ? 'wideLit' : 'wideShaded'], long / parts, tall, roll(4 + n)),
+        light: 1.03 - 0.06 * roll(6),
+        turn: 0.45 + 0.1 * roll(7),
+        from: n / parts,
+        part: 1 / parts,
+        left: n ? 0 : b.before,
+        right: n < parts - 1 ? 0 : b.deep,
+      });
+  }
+
+  /** How thick the cap of a buttress is at `p`, world px: it is lost in the clefts. */
+  private capAt(b: Buttress, p: RimPoint) {
+    const own = hash2(b.id, 3, 5521),
+      ends = Math.min(p.s / (0.03 + 0.1 * b.before), (b.long - p.s) / (0.03 + 0.1 * b.deep)),
+      wx = p.x + this.map.originX,
+      wy = p.y + this.map.originY;
+    return (
+      (own < 0.34 ? 0 : 0.6 + 3.4 * own) *
+      unit(ends) *
+      (0.5 + 0.5 * p.wall) *
+      (0.75 + 0.5 * surfaceNoise(wx * 2.3, wy * 2.3, 5525))
+    );
+  }
+  /** World px the top of a buttress has broken off at `p`: a corner of one here and there. */
+  private dropAt(b: Buttress, p: RimPoint) {
+    const own = hash2(b.id, 9, 5545);
+    if (own > 0.2 || b.long < 0.55 || p.wall < 0.5) return 0;
+    const from = own < 0.1 ? p.s : b.long - p.s,
+      far = Math.min(0.5, 0.42 * b.long);
+    return from < far ? 3 + 14 * own : 0;
+  }
+
+  /** Draws a buttress from `from` to `to` tiles along its rim, painted with one cloth. */
+  private stretch(points: RimPoint[], from: number, to: number, pic: Picture, cloth: Cloth) {
+    const { scale } = pic,
+      f = this.sheet!.frames[cloth.id];
+    if (!f || to - from < 1e-6) return;
+    const b = this.now!,
+      rise = cloth.hi - cloth.lo,
+      end = rise + 2.5,
+      column = (p: RimPoint): Knot[] => {
+        const u = Math.max(0, Math.min(1, (p.s - from) / (to - from))),
+          face = p.nx + p.ny,
+          cover = (p.wall + (1 - p.wall) * unit((face - 0.1) / 0.45)) * unit(p.strong / 0.6),
+          cap = this.capAt(b, p),
+          drop = this.dropAt(b, p),
+          // it leans out toward the eye alone, so that nothing stands beyond the rim's last point
+          lean = LEAN * unit(face / 0.9) * Math.min(1, rise / 24);
+        return Array.from({ length: BANDS + 1 }, (_, n) => {
+          // it begins under the edge of the top, which hides what is too much
+          const v = -UNDER + ((end + UNDER) * n) / BANDS,
+            o = lean * Math.max(0, Math.min(1, v / rise)) ** 1.7,
+            // straight at the eye
+            x = p.x + o * 0.71,
+            y = p.y + o * 0.71;
+          return [
+            ((x - y) * 32 - pic.left) * scale,
+            ((x + y) * 16 - p.top + v * p.left - pic.top) * scale,
+            u,
+            v,
+            x + y,
+            cap,
+            drop,
+            cover,
+            (p.x - p.y + this.map.originX - this.map.originY) * 32 + p.s,
+          ];
+        });
+      };
+    let was: Knot[] | null = null,
+      seen = false;
+    for (let i = 0; i + 1 < points.length; i++) {
+      let a = points[i],
+        c = points[i + 1];
+      if (c.s <= from || a.s >= to) continue;
+      // cut at the ends of the cloth
+      if (a.s < from) a = between(a, c, (from - a.s) / (c.s - a.s));
+      if (c.s > to) c = between(a, c, (to - a.s) / (c.s - a.s));
+      // what looks away is behind the top
+      const shows = (a.x - a.y - c.x + c.y) * -1 > 0;
+      if (!shows) {
+        seen = false;
+        continue;
       }
+      const one = seen && was ? was : column(a),
+        two = column(c);
+      for (let n = 0; n < BANDS; n++) {
+        this.facet(one[n], two[n], two[n + 1], cloth, pic);
+        this.facet(one[n], two[n + 1], one[n + 1], cloth, pic);
+      }
+      was = two;
+      seen = true;
     }
   }
-  private hang(
-    first: number,
-    list: number[],
-    items: Item[],
-    /** whether the same buttress goes on to its left and right: no cleft lies there */
-    onLeft: boolean,
-    onRight: boolean,
-  ) {
-    const { at } = this.rims,
-      wide = list.length / FINE;
-    let side = 0,
-      d = 0;
-    for (const k of list) {
-      side += at[k + 3];
-      d += at[k + 6];
-    }
-    side /= list.length;
-    d /= list.length;
-    const k = list[list.length >> 1],
-      { map } = this,
-      [hi, lo, wall] = [at[k + 4], at[k + 5], at[k + 9]],
-      rise = hi - lo,
-      tall = (rise + leanOf(rise)) / TALL,
-      // the same whatever part of the world is in the map
-      X = (first + list.length / 2) / FINE,
-      wx = Math.round((d / 2 + X / 64 + map.originX) * 24),
-      wy = Math.round((d / 2 - X / 64 + map.originY) * 24),
-      roll = (q: number) => hash2(wx + q * 311, wy - q * 173, map.seed + 5503),
-      kind = side > 0.42 ? 'lit' : side < -0.42 ? 'shaded' : 'front';
-    // the piece that is as wide as the buttress, or nearly
-    let id = '',
-      least = Infinity;
-    BUTTRESSES[kind].forEach((name, n) => {
-      const [a, b] = this.rimWidth(name),
-        off = Math.abs(Math.log((((b - a) / this.sheet!.resolution) * tall) / wide));
-      if (off + 0.5 * roll(40 + n) < least) {
-        least = off + 0.5 * roll(40 + n);
-        id = name;
-      }
-    });
-    const [a, b] = this.rimWidth(id),
-      f = this.sheet!.frames[id],
-      { resolution } = this.sheet!,
-      // its rim fills the buttress and closes into the clefts
-      across = Math.max(0.62 * tall, Math.min(1.5 * tall, ((wide + 2) * resolution) / (b - a))),
-      end = (n: number) => {
-        const m = n < 0 ? list[0] : list[list.length - 1],
-          c = n < 0 ? first - 1 : first + list.length;
-        let next = -1;
-        for (let q = this.rims.columns().get(c) ?? -1; q >= 0; q = at[q])
-          if (at[q + 4] === hi && Math.abs(at[q + 1] - at[m + 1]) < 9) next = q;
-        const pair = hash2(
-          Math.min(at[m + 11], next < 0 ? 0 : at[next + 11]),
-          Math.max(at[m + 11], next < 0 ? 0 : at[next + 11]),
-          5505,
+  /** the buttress that is being drawn */
+  private now: Buttress | null = null;
+
+  /** Fills a triangle with cloth. */
+  private facet(a: Knot, b: Knot, c: Knot, cloth: Cloth, pic: Picture) {
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) < 1e-9 || a[7] + b[7] + c[7] <= 0) return;
+    const y0 = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]) - 0.5)),
+      y1 = Math.min(pic.height - 1, Math.ceil(Math.max(a[1], b[1], c[1]) - 0.5) - 1),
+      x0 = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]) - 0.5)),
+      x1 = Math.min(pic.width - 1, Math.ceil(Math.max(a[0], b[0], c[0]) - 0.5) - 1);
+    if (x1 < x0 || y1 < y0) return;
+    const bx = (c[1] - a[1]) / area,
+      by = -(c[0] - a[0]) / area,
+      cx = -(b[1] - a[1]) / area,
+      cy = (b[0] - a[0]) / area,
+      EPS = -1e-7;
+    for (let j = y0; j <= y1; j++)
+      for (let i = x0; i <= x1; i++) {
+        const dx = i + 0.5 - a[0],
+          dy = j + 0.5 - a[1],
+          q = dx * bx + dy * by,
+          r = dx * cx + dy * cy,
+          p = 1 - q - r;
+        if (p < EPS || q < EPS || r < EPS) continue;
+        const o = j * pic.width + i,
+          depth = a[4] * p + b[4] * q + c[4] * r;
+        if (this.near[o] > depth && this.px[o * 4 + 3] > 200) continue;
+        const cover = a[7] * p + b[7] * q + c[7] * r;
+        if (cover < 0.02) continue;
+        this.paint(
+          o,
+          a[2] * p + b[2] * q + c[2] * r,
+          a[3] * p + b[3] * q + c[3] * r,
+          a[5] * p + b[5] * q + c[5] * r,
+          Math.max(a[6], b[6], c[6]),
+          a[8] * p + b[8] * q + c[8] * r,
+          depth,
+          cover,
+          cloth,
+          pic,
         );
-        return next < 0
-          ? { deep: 0.35, over: 0 }
-          : { deep: 0.08 + 0.92 * pair ** 1.4, over: unit((at[next + 6] - at[m + 6]) / 0.12) };
-      },
-      [left, right] = [end(-1), end(1)],
-      mx = d / 2 + X / 64,
-      my = d / 2 - X / 64,
-      [nx, ny] = [at[k + 2] - side, at[k + 2] + side].map((v) => v / 2);
-    items.push({
-      ...{ depth: d, order: 1, id, X: X - (((a + b) / 2 - f.ax) / resolution) * across },
-      ...{ Y: 0, wide: across, tall, lo, hi, rim: list, first },
-      ...{ left: onLeft ? 0.12 : left.deep, right: onRight ? 0.12 : right.deep, under: left.over },
-      sure: this.open(lo, Math.round(mx - nx * 0.3), Math.round(my - ny * 0.3)),
-    });
-    // one deep cleft in a few goes on as a crack in the top
-    if (wall > 0.5 && !onRight && right.deep > 0.4 && roll(90) < 0.3 && nx + ny > 0.3) {
-      const m = list[list.length - 1],
-        l = Math.hypot(nx, ny) || 1;
-      this.cracks.push({
-        ...{ X: (first + list.length) / FINE, Y: at[m + 1], hi, depth: at[m + 6] },
-        ...{ nx: -nx / l, ny: -ny / l, long: 0.45 + 0.75 * roll(91), seed: wx * 7 + wy },
-      });
+      }
+  }
+  /** Whether ground as high as `hi` may show at pixel `o`: then the top it is the rim of hides the wall. */
+  private topped(o: number, hi: number, { left, top, width, scale }: Picture) {
+    const X = left + ((o % width) + 0.5) / scale,
+      Y = top + (Math.floor(o / width) + 0.5) / scale + hi,
+      i = Math.floor(Y / 32 + X / 64),
+      j = Math.floor(Y / 32 - X / 64),
+      { w, h } = this.map,
+      { tiles, style } = this.relief,
+      k = j * w + i;
+    if (i < 0 || j < 0 || i + 1 >= w || j + 1 >= h) return true;
+    const l = Math.max(tiles![k], tiles![k + 1], tiles![k + w], tiles![k + w + 1]);
+    return l * style.step >= hi - 0.5;
+  }
+  /** One pixel of wall: `u` along the cloth, `v` world px below the rim. */
+  private paint(
+    o: number,
+    u: number,
+    v: number,
+    cap: number,
+    drop: number,
+    along: number,
+    depth: number,
+    cover: number,
+    cloth: Cloth,
+    pic: Picture,
+  ) {
+    const { scale } = pic;
+    const { data, width, resolution, frames } = this.sheet!,
+      f = frames[cloth.id],
+      span = this.spanOf(cloth.id),
+      rise = cloth.hi - cloth.lo,
+      row = Math.min(f.h - 2, Math.max(1, (v / cloth.tall) * resolution + f.ay)),
+      y = Math.floor(row),
+      l = span[y * 2] + 1.5,
+      x = l + u * (span[y * 2 + 1] - 1.5 - l),
+      // the texels under the pixel
+      wide = resolution / (scale * cloth.tall),
+      n = wide > 1.6 ? 3 : 2,
+      gap = (wide > 1.6 ? wide / 3 : wide / 2) || 1;
+    let red = 0,
+      green = 0,
+      blue = 0,
+      sum = 0;
+    for (let q = 0; q < n; q++)
+      for (let p = 0; p < n; p++) {
+        const tx = Math.max(0, Math.min(f.w - 1, Math.floor(x + (p - (n - 1) / 2) * gap))),
+          ty = Math.max(0, Math.min(f.h - 1, Math.floor(row + (q - (n - 1) / 2) * gap))),
+          k = ((f.y + ty) * width + f.x + tx) * 4,
+          a = data[k + 3];
+        red += data[k] * a;
+        green += data[k + 1] * a;
+        blue += data[k + 2] * a;
+        sum += a;
+      }
+    if (!sum) return;
+    const t = v / rise,
+      // the cleft at either end: dark, closing under the cap, lost in the rubble
+      open = (0.25 + 0.9 * t) * (1 - unit((t - 0.5) / 0.4)) + 0.12,
+      dark = Math.max(
+        cloth.left * (1 - unit(u / (0.02 + 0.2 * cloth.left * open))),
+        cloth.right * (1 - unit((1 - u) / (0.02 + 0.2 * cloth.right * open))),
+      );
+    let light = cloth.light * (1 - 0.72 * dark);
+    if (cloth.turn !== undefined)
+      light *= 1.12 - 0.34 * unit((cloth.from! + u * cloth.part! - cloth.turn) / 0.12);
+    // under the cap lies its shade
+    const under = v - drop - cap;
+    if (under > 0) light *= 1 - 0.42 * (1 - unit(under / 4)) * Math.min(1, cap / 1.5);
+    let r = (red / sum) * light,
+      g = (green / sum) * light,
+      b = (blue / sum) * light;
+    const mix = (c: RGB, a: number) => {
+      r += (c[0] - r) * a;
+      g += (c[1] - g) * a;
+      b += (c[2] - b) * a;
+    };
+    if (v < drop) {
+      // the block that lay here has gone: a rough bed in the light, dark where it broke off
+      mix(EDGE_LIT, 0.55);
+      if (v > drop - 1.2) mix(INK, 0.4);
+    } else if (under < 0) {
+      const shaded = Math.min(1, Math.max(0, (1.02 - light / (1 - 0.72 * dark)) / 0.16));
+      mix(
+        FACE_LIT.map((n, i) => n + (FACE_DARK[i] - n) * shaded) as unknown as RGB,
+        0.92 * (1 - 0.6 * dark),
+      );
+      if (under > -0.7) mix(INK, 0.4);
     }
-    // pieces lean, and leave bare wedges beside them: an unbroken face stands behind them all
-    const behind = kind === 'shaded' ? 's_wide_a' : 'l_wide_a',
-      g = this.sheet!.frames[behind],
-      [from, to] = this.rimWidth(behind),
-      room = to - from - 70,
-      size = Math.max(tall, (wide * resolution) / room);
-    items.push({
-      ...{
-        depth: d - 0.6,
-        order: 0,
-        id: behind,
-        X: X - (((from + to) / 2 - g.ax) / resolution) * size,
-      },
-      ...{ Y: 0, wide: size, tall, lo, hi, rim: list, first, face: true },
-    });
-    if (at[k + 7] < 0.6) return;
-    // what has come down: a skirt of rubble all along, and blocks half sunk in it here and there
-    const lay = (q: number, name: string, down: number, size: number, sunk: number) => {
-        const c = Math.min(list.length - 1, Math.floor(roll(q) * list.length)),
-          m = list[c],
-          X = (first + c + 0.5) / FINE;
-        // before a mine's opening it was cleared away
-        if (this.mined(X, at[m + 6] * 16)) return;
-        items.push({
-          ...{ depth: at[m + 6] + down / 16 + 0.15, order: 3, id: name, X },
-          Y: at[m + 1] + rise * at[m + 10] + down,
-          ...{ wide: size * (roll(q + 1) < 0.5 ? 1 : 0.86), tall: size, lo, hi: lo, sunk },
+    if (this.snow > 0) {
+      // thin, on the cap and on what stands out below it
+      const lies =
+        surfaceNoise(along * 0.11, v * 0.5, 5551) +
+        (v - drop < 1.6 ? 0.22 : t > 0.6 && t < 0.72 ? 0.02 : -0.4);
+      mix(SNOW, 0.8 * this.snow * unit((lies - 0.52) / 0.1));
+    }
+    const k = o * 4,
+      was = (this.px[k + 3] / 255) * (1 - cover),
+      whole = cover + was;
+    this.px[k] = (Math.min(255, r) * cover + this.px[k] * was) / whole;
+    this.px[k + 1] = (Math.min(255, g) * cover + this.px[k + 1] * was) / whole;
+    this.px[k + 2] = (Math.min(255, b) * cover + this.px[k + 2] * was) / whole;
+    this.px[k + 3] = 255 * Math.min(1, whole);
+    this.near[o] = depth;
+    this.foot[o] = cloth.lo;
+    this.rim[o] = cloth.hi;
+    this.certain[o] =
+      cloth.sure && v > 1.5 && v < rise - 1 && cover > 0.98 && !this.topped(o, cloth.hi, pic)
+        ? 1
+        : 0;
+  }
+
+  /** What has come down from a buttress: bare ground here, a few stones there, a great fan now and then. */
+  private rubble({ points, long, deep }: Buttress, blocks: Block[]) {
+    const mid = points[points.length >> 1],
+      rise = mid.hi - mid.lo;
+    if (rise < 15 || mid.strong < 0.6) return;
+    const roll = this.rollOf(mid),
+      wx = mid.x + this.map.originX,
+      wy = mid.y + this.map.originY,
+      much = surfaceNoise(wx * 0.42 + 3, wy * 0.42, 5553),
+      lay = (q: number, s: number, down: number, size: number, sunk: number, id: string) => {
+        const p = points.reduce((a, b) => (Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a)),
+          face = p.nx + p.ny,
+          X = (p.x - p.y) * 32;
+        if (face < 0.12 || this.mined(X, (p.x + p.y) * 16)) return;
+        // straight out from the wall
+        const o = (LEAN * unit(face / 0.9) * 32 + down) / 32,
+          x = p.x + p.nx * o,
+          y = p.y + p.ny * o;
+        blocks.push({
+          ...{ depth: x + y + 0.12, id, X: (x - y) * 32, Y: (x + y) * 16 - p.lo, lo: p.lo, sunk },
+          ...{ wide: size * (0.84 + 0.36 * roll(q + 1)), tall: size * (0.8 + 0.32 * roll(q + 2)) },
+          flip: roll(q + 3) < 0.5,
         });
       },
       boulder = (q: number) => BOULDERS[Math.floor(roll(q) * BOULDERS.length)],
       pebble = (q: number) => PEBBLES[Math.floor(roll(q) * PEBBLES.length)],
-      much = wall > 0.5 ? 1 : 0.35;
-    // a third to a half as high as the wall
-    if (rise > 15 && roll(1) < Math.min(0.34, wide / 60))
-      lay(2, 'boulder_a', 4.5 + 3 * roll(4), (rise / 30) * (0.95 + 0.5 * roll(5)), 0.24);
-    const many = Math.max(1, Math.round(wide / 9));
-    for (let n = 0; n < many; n++) {
-      const q = 50 + n * 20;
-      if (roll(q) < 0.6 * much)
-        lay(q + 1, boulder(q + 3), 3 + 3 * roll(q + 4), 0.45 + 0.4 * roll(q + 5), 0.22);
-      if (roll(q + 6) < 0.8 * much)
-        lay(q + 7, boulder(q + 9), 5 + 4 * roll(q + 10), 0.22 + 0.22 * roll(q + 11), 0.12);
-      if (roll(q + 12) < 0.85 * much)
-        lay(q + 13, pebble(q + 15), 7 + 6 * roll(q + 16), 0.55 + 0.45 * roll(q + 17), 0);
-    }
+      scale = Math.min(1.3, rise / 30);
+    // a deep cleft goes on as a crack in the top now and then
+    const end = points[points.length - 1];
+    if (deep > 0.5 && end.wall > 0.5 && end.nx + end.ny > 0.3 && roll(90) < 0.35)
+      this.cracks.push({
+        ...{ X: (end.x - end.y) * 32, Y: (end.x + end.y) * 16 - end.top, hi: end.hi },
+        ...{ depth: end.x + end.y, nx: -end.nx, ny: -end.ny },
+        ...{ long: 0.4 + 0.7 * roll(91), seed: Math.round(roll(92) * 65536) },
+      });
+    if (much > 0.5 && long > 0.5 && roll(1) < 0.8) {
+      // a fan: great blocks against the wall, smaller ones further out
+      const heart = long * (0.3 + 0.4 * roll(2)),
+        many = 7 + Math.floor(7 * roll(3));
+      for (let n = 0; n < many; n++) {
+        const q = 100 + n * 10,
+          t = n / many,
+          down = 1 + 13 * t * (0.6 + 0.6 * roll(q)),
+          s = heart + (roll(q + 4) - 0.5) * (0.35 + 0.75 * t) * Math.min(1.4, long + 0.4);
+        if (s < 0 || s > long) continue;
+        const size = scale * (1.55 * (1 - t) ** 1.5 + 0.26) * (0.7 + 0.5 * roll(q + 5));
+        lay(q + 6, s, down, size, 0.26 * (1 - t), t > 0.6 ? pebble(q + 9) : boulder(q + 9));
+      }
+    } else if (much > 0.36) {
+      const many = Math.round(long * (2 + 2 * roll(4)));
+      for (let n = 0; n < many; n++) {
+        const q = 300 + n * 10,
+          big = roll(q) < 0.3;
+        lay(
+          q + 1,
+          long * roll(q + 5),
+          1 + 7 * roll(q + 6),
+          big ? scale * (0.8 + 0.7 * roll(q + 7)) : 0.25 + 0.3 * roll(q + 7),
+          0.2,
+          big || roll(q + 8) < 0.5 ? boulder(q + 9) : pebble(q + 9),
+        );
+      }
+    } else if (roll(5) < 0.3)
+      lay(400, long * roll(6), 2 + 5 * roll(7), 0.3 + 0.3 * roll(8), 0.15, boulder(9));
   }
-
-  private draw(item: Item, pic: Picture) {
-    const { id, X, Y, wide, tall, depth, lo, hi, rim, first = 0, sure, sunk = 0 } = item;
+  private block({ depth, id, X, Y, wide, tall, lo, sunk, flip }: Block, pic: Picture) {
     const { data, width: sheetWide, resolution, frames } = this.sheet!,
       f = frames[id];
     if (!f) return;
     const { px, near } = this,
-      { at } = this.rims,
-      // texels to a pixel of the picture
       across = resolution / (pic.scale * wide),
       down = resolution / (pic.scale * tall),
-      x0 = (X - pic.left) * pic.scale - f.ax / across,
-      i0 = Math.max(0, Math.floor(x0)),
-      i1 = Math.min(pic.width - 1, Math.ceil(x0 + f.w / across));
-    for (let i = i0; i <= i1; i++) {
-      let top = Y,
-        d = depth,
-        show = 1,
-        deep = down,
-        // px from the clefts at either side of it
-        fromLeft = 99,
-        fromRight = 99;
-      if (rim) {
-        // it hangs from its rim column by column, and what its foot spreads beyond that from its ends
-        const X = (pic.left + (i + 0.5) / pic.scale) * FINE - first,
-          k = rim[Math.max(0, Math.min(rim.length - 1, Math.floor(X)))],
-          wall = at[k + 9];
-        fromLeft = X / FINE;
-        fromRight = (rim.length - X) / FINE;
-        if (item.face && (fromLeft < 0 || fromRight < 0)) continue;
-        top = at[k + 1];
-        d = at[k + 6];
-        // a low step's rock is gone before its rim turns away, and where the red country ends
-        show = (wall + (1 - wall) * unit((at[k + 2] - 0.1) / 0.45)) * unit(at[k + 7] / 0.6);
-        if (show < 0.02) continue;
-        deep = down / Math.max(0.3, at[k + 10]);
-      } else if (sunk) top += (f.ay - f.h * (1 - sunk)) / deep / pic.scale;
-      const u0 = Math.max(0, (i - x0) * across),
-        u1 = Math.min(f.w, (i + 1 - x0) * across),
-        y0 = (top - pic.top) * pic.scale - f.ay / deep,
-        j0 = Math.max(0, Math.floor(y0)),
-        j1 = Math.min(pic.height - 1, Math.ceil(y0 + f.h / deep));
-      if (u1 <= u0) continue;
-      for (let j = j0; j <= j1; j++) {
-        // the texels under the pixel, each for as much of it as it fills; the ledge closes the top
-        const v0 = Math.max(0, (j - y0) * deep),
-          v1 = Math.min(f.h, (j + 1 - y0) * deep);
-        if (v1 <= v0) continue;
+      x0 = (X - pic.left) * pic.scale - f.w / 2 / across,
+      y0 = (Y - pic.top) * pic.scale - (f.h * (1 - sunk)) / down;
+    for (let j = Math.max(0, Math.floor(y0)); j < Math.min(pic.height, y0 + f.h / down); j++) {
+      const v0 = Math.max(0, (j - y0) * down),
+        v1 = Math.min(f.h, (j + 1 - y0) * down),
+        // it goes into the sand along an uneven line
+        kept = 1 - unit((v0 / f.h - 1 + sunk + 0.1) / 0.1);
+      if (v1 <= v0 || kept <= 0) continue;
+      for (let i = Math.max(0, Math.floor(x0)); i < Math.min(pic.width, x0 + f.w / across); i++) {
+        const u0 = Math.max(0, (i - x0) * across),
+          u1 = Math.min(f.w, (i + 1 - x0) * across);
+        if (u1 <= u0) continue;
         let r = 0,
           g = 0,
           b = 0,
@@ -656,9 +1007,8 @@ export class MesaWalls {
         for (let v = Math.floor(v0); v < v1; v++) {
           const part = Math.min(v1, v + 1) - Math.max(v0, v);
           for (let u = Math.floor(u0); u < u1; u++) {
-            const k = ((f.y + v) * sheetWide + f.x + u) * 4,
+            const k = ((f.y + v) * sheetWide + f.x + (flip ? f.w - 1 - u : u)) * 4,
               o = data[k + 3] * part * (Math.min(u1, u + 1) - Math.max(u0, u));
-            if (!o) continue;
             r += data[k] * o;
             g += data[k + 1] * o;
             b += data[k + 2] * o;
@@ -668,56 +1018,106 @@ export class MesaWalls {
         if (!a) continue;
         const p = j * pic.width + i,
           o = p * 4,
-          cover =
-            Math.min(1, a / (across * (rim && j === j0 ? v1 - v0 : deep) * 255)) *
-            show *
-            (sunk ? 1 - unit((v0 / f.h - 1 + sunk + 0.05) / 0.05) : 1),
-          light =
-            (item.face ? 0.66 : rim ? this.lightOf(item, fromLeft, fromRight, v0 / f.h) : 1) / a,
-          was = px[o + 3] / 255,
-          whole = cover + was * (1 - cover);
-        px[o] = (r * light * cover + px[o] * was * (1 - cover)) / whole;
-        px[o + 1] = (g * light * cover + px[o + 1] * was * (1 - cover)) / whole;
-        px[o + 2] = (b * light * cover + px[o + 2] * was * (1 - cover)) / whole;
+          cover = Math.min(1, a / (across * down * 255)) * kept;
+        if (near[p] > depth + 0.05 && px[o + 3] > 200) continue;
+        const was = (px[o + 3] / 255) * (1 - cover),
+          whole = cover + was;
+        px[o] = ((r / a) * cover + px[o] * was) / whole;
+        px[o + 1] = ((g / a) * cover + px[o + 1] * was) / whole;
+        px[o + 2] = ((b / a) * cover + px[o + 2] * was) / whole;
         px[o + 3] = Math.round(255 * Math.min(1, whole));
-        this.certain[p] =
-          px[o + 3] < 255 || j <= y0 + 1
-            ? 0
-            : cover > 0.98
-              ? sure
-                ? 1
-                : 0
-              : this.certain[p] && sure
-                ? 1
-                : 0;
         if (cover > 0.3 || !near[p]) {
-          near[p] = Math.max(near[p], d);
-          this.foot[p] = lo;
-          this.rim[p] = hi;
+          // over a wall it is part of what stands there
+          if (near[p]) near[p] = Math.max(near[p], depth);
+          else {
+            near[p] = depth;
+            this.foot[p] = this.rim[p] = lo;
+          }
+          this.certain[p] = this.certain[p] && cover > 0.98 ? 1 : 0;
         }
       }
     }
   }
 
-  /**
-   * The light on a buttress `left` and `right` px from the clefts beside it, `t` of the way down: round,
-   * with the sun at its left, dark into the clefts, and in the shade of one that stands before it.
-   */
-  private lightOf(i: Item, left: number, right: number, t: number) {
-    // the cleft follows the leaning side of the rock and is lost in the rubble at its foot
-    const lean = 5 * t * t + 0.7 * Math.sin(t * 14 + i.X);
-    left += lean;
-    right += lean;
-    if (left < 0 || right < 0) return 1;
-    const wide = left + right,
-      open = (0.5 + 1.3 * t) * (1 - unit((t - 0.4) / 0.34)),
-      dark = Math.max(
-        i.left! * (1 - unit(left / (0.7 + 2.4 * i.left! * open))),
-        i.right! * (1 - unit(right / (0.7 + 2 * i.right! * open))),
-      ),
-      cast = 0.4 * i.under! * (1 - unit(left / 7)) * (1 - unit((t - 0.55) / 0.25)),
-      round = 0.05 - 0.2 * unit((left / wide - 0.55) / 0.45) * Math.min(1, wide / 12);
-    return (1 + round) * (1 - 0.72 * dark) * (1 - cast);
+  /** Draws the line where a top ends: lit where it meets the light, a pen's line where it turns away. */
+  private edges(b: Buttress, pic: Picture) {
+    const { points } = b,
+      own = hash2(b.id, 4, 5523);
+    for (let i = 0; i + 1 < points.length; i++) {
+      const a = points[i],
+        c = points[i + 1],
+        X = (a.x - a.y) * 32;
+      const face = a.nx + a.ny,
+        side = a.ny - a.nx,
+        wx = a.x + this.map.originX,
+        wy = a.y + this.map.originY,
+        strong = a.strong * (a.wall + (1 - a.wall) * unit((face - 0.1) / 0.45)),
+        away = unit((-face + 0.15) / 0.5),
+        // the light comes from the upper left, and catches the edge by stretches
+        meets = unit((side * 0.7 - face * 0.7 + 0.25) / 0.9),
+        lit = meets * unit((surfaceNoise(wx * 1.5 + 7, wy * 1.5, 5523) - 0.42 + 0.12 * own) / 0.12),
+        from: [number, number] = [X, (a.x + a.y) * 16 - a.top],
+        to: [number, number] = [(c.x - c.y) * 32, (c.x + c.y) * 16 - c.top],
+        press = 0.25 + 0.75 * unit((surfaceNoise(wx * 0.9, wy * 0.9 + 3, 5529) - 0.34) / 0.26),
+        at = [a.hi, a.x + a.y] as const;
+      if (strong <= 0.02) continue;
+      this.stroke(from, to, 0.9, INK, strong * (0.1 + 0.6 * away * press) * a.wall, -0.5, at, pic);
+      if (lit > 0.05)
+        this.stroke(from, to, 0.7 + 0.5 * own, EDGE_LIT, strong * 0.8 * lit, 0.5, at, pic);
+    }
+  }
+  /** A line from `a` to `b`, `wide` world px, moved `off` px into the top, soft by coverage. */
+  private stroke(
+    [ax, ay]: readonly [number, number],
+    [bx, by]: readonly [number, number],
+    wide: number,
+    tone: RGB,
+    strong: number,
+    off: number,
+    [hi, depth]: readonly [number, number],
+    pic: Picture,
+  ) {
+    const { ledge, ledgeAt } = this,
+      { scale } = pic,
+      // into the top is to the left of the way along
+      long = Math.hypot(bx - ax, by - ay) || 1,
+      ox = ((by - ay) / long) * off,
+      oy = (-(bx - ax) / long) * off,
+      x0 = (ax + ox - pic.left) * scale,
+      y0 = (ay + oy - pic.top) * scale,
+      dx = (bx - ax) * scale,
+      dy = (by - ay) * scale,
+      l = dx * dx + dy * dy || 1,
+      half = (wide * scale) / 2,
+      reach = half + 1;
+    for (
+      let j = Math.max(0, Math.floor(Math.min(y0, y0 + dy) - reach));
+      j <= Math.min(pic.height - 1, Math.max(y0, y0 + dy) + reach);
+      j++
+    )
+      for (
+        let i = Math.max(0, Math.floor(Math.min(x0, x0 + dx) - reach));
+        i <= Math.min(pic.width - 1, Math.max(x0, x0 + dx) + reach);
+        i++
+      ) {
+        const x = i + 0.5 - x0,
+          y = j + 0.5 - y0,
+          t = Math.max(0, Math.min(1, (x * dx + y * dy) / l)),
+          cover =
+            strong *
+            Math.min(1, half * 2) *
+            Math.max(0, Math.min(1, half + 0.5 - Math.hypot(x - dx * t, y - dy * t))),
+          p = j * pic.width + i,
+          o = p * 4;
+        // the strongest of what crosses a pixel, so that joints and turns leave no knots
+        if (cover <= ledge[o + 3] || (ledgeAt[p * 2] > depth + 0.4 && ledge[o + 3] > 0.2)) continue;
+        ledge[o] = tone[0] * cover;
+        ledge[o + 1] = tone[1] * cover;
+        ledge[o + 2] = tone[2] * cover;
+        ledge[o + 3] = cover;
+        ledgeAt[p * 2] = depth;
+        ledgeAt[p * 2 + 1] = hi;
+      }
   }
 
   /** Draws a crack from a cleft into the top: it bends in short straight runs, tapers and may fork once. */
@@ -776,109 +1176,6 @@ export class MesaWalls {
       }
   }
 
-  /** Lays the ledge of every rim into the picture, by its columns. */
-  private lay(pic: Picture) {
-    const { ledge, ledgeAt } = this,
-      { at } = this.rims,
-      { scale } = pic;
-    for (const [c, head] of this.rims.columns()) {
-      const X = (c + 0.5) / FINE,
-        i = Math.floor((X - pic.left) * scale);
-      if (i < 0 || i >= pic.width) continue;
-      // how much of the pixel this column is
-      const part = scale / FINE;
-      for (let k = head; k >= 0; k = at[k]) {
-        const f = unit((at[k + 2] + 0.3) / 0.6),
-          side = at[k + 3],
-          d = at[k + 6],
-          hi = at[k + 4],
-          wall = at[k + 9],
-          left = at[k + 10],
-          // a low step has a thin soft ledge, and none where it turns away
-          strong = at[k + 7] * part * (wall + (1 - wall) * unit((at[k + 2] - 0.1) / 0.45)),
-          steep = at[k + 8],
-          mx = d / 2 + X / 64 + this.map.originX,
-          my = d / 2 - X / 64 + this.map.originY,
-          edge = at[k + 12],
-          own = hash2(at[k + 11], 3, 5521),
-          // thick on one buttress and thin on the next, gone in the clefts and here and there altogether
-          thick =
-            (f * (own < 0.16 ? 0 : 0.25 + 1.25 * own) * unit((edge - 0.015) / 0.09) +
-              (1 - f) * (0.7 + 0.5 * surfaceNoise(mx * 1.9, my * 1.9, 5525))) *
-            (0.5 + 0.5 * wall) *
-            (0.4 + 0.6 * left),
-          bright =
-            0.15 +
-            0.85 *
-              hash2(at[k + 11], 4, 5523) *
-              unit((surfaceNoise(mx * 1.3 + 7, my * 1.3, 5523) - 0.3) / 0.25),
-          // a corner has come off beside a cleft
-          chip =
-            f *
-            wall *
-            (hash2(at[k + 11], side > 0 ? 7 : 8, 5527) < 0.4 ? 1 : 0) *
-            unit((edge - 0.03) / 0.02) *
-            (1 - unit((edge - 0.1) / 0.03)),
-          cleft = f * wall * (1 - unit(edge / 0.07)),
-          Y = at[k + 1],
-          face = LIP * Math.min(4, steep) * (1 - f) * thick + FACE * f * thick,
-          y0 = (Y - pic.top) * scale,
-          lit = 0.5 + 0.5 * Math.max(-1, Math.min(1, side)),
-          put = (from: number, to: number, r: number, g: number, b: number, a: number, end = a) => {
-            const v0 = y0 + from * scale,
-              v1 = y0 + to * scale;
-            for (let j = Math.max(0, Math.floor(v0)); j < Math.min(pic.height, v1); j++) {
-              const t = (j + 0.5 - v0) / (v1 - v0),
-                cover =
-                  (Math.min(j + 1, v1) - Math.max(j, v0)) * strong * (a + (end - a) * unit(t)),
-                p = j * pic.width + i,
-                o = p * 4;
-              if (cover <= 0) continue;
-              ledge[o] += r * cover;
-              ledge[o + 1] += g * cover;
-              ledge[o + 2] += b * cover;
-              ledge[o + 3] += cover;
-              if (!ledgeAt[p * 2] || ledgeAt[p * 2] < d) {
-                ledgeAt[p * 2] = d;
-                ledgeAt[p * 2 + 1] = hi;
-              }
-            }
-          };
-        if (f < 1) {
-          // turned away: a drawn line, and the lip in the light
-          put(
-            -EDGE * steep * 0.8,
-            0,
-            INK[0],
-            INK[1],
-            INK[2],
-            // as a pen that is pressed and let go
-            (0.35 + 0.45 * unit(-at[k + 2] / 0.5)) *
-              (1 - f) *
-              wall *
-              (0.12 + 0.88 * unit((surfaceNoise(mx * 0.9, my * 0.9 + 3, 5529) - 0.34) / 0.26)),
-          );
-        }
-        if (strong <= 0) continue;
-        // neither on a rim that runs straight up the picture
-        if (chip > 0.05 && steep < 2.2) put(0, FACE * 1.5, INK[0], INK[1], INK[2], 0.5 * chip, 0.1);
-        if (cleft > 0.05 && steep < 3.5) put(0, 6, INK[0], INK[1], INK[2], 0.6 * cleft, 0);
-        const edgeOf = (n: number) => FACE_LIT[n] + 14 + (EDGE_LIT[n] - FACE_LIT[n] - 14) * bright;
-        if (f > 0)
-          put(-EDGE * steep * f, 0, edgeOf(0), edgeOf(1), edgeOf(2), 0.9 * f * (1 - 0.8 * cleft));
-        const m = f * (1 - lit),
-          tone = (n: number) =>
-            f * (FACE_LIT[n] + (FACE_DARK[n] - FACE_LIT[n]) * (1 - lit)) + (1 - f) * EDGE_LIT[n];
-        if (face < 0.15) continue;
-        put(0, face, tone(0), tone(1), tone(2), 0.96 - 0.1 * m);
-        put(face, face + 0.7, INK[0], INK[1], INK[2], (0.25 + 0.5 * f) * (0.35 + 0.65 * wall));
-        if (f > 0) {
-          const under = face + 0.7;
-          put(under, under + SHADE * (0.6 + 0.4 * thick), INK[0], INK[1], INK[2], 0.6 * f, 0);
-        }
-      }
-    }
-  }
   /** Gives the colour at pixel `p` where only the wall can show there, whatever ground is behind it. */
   only(p: number, color: number[]) {
     if (!this.any || !this.certain[p]) return false;
@@ -935,7 +1232,21 @@ export class MesaWalls {
     );
   }
 }
-const NOTHING: number[] = [],
+/** The point `t` of the way from `a` to `b`. */
+function between(a: RimPoint, b: RimPoint, t: number): RimPoint {
+  const mix = (p: number, q: number) => p + (q - p) * t;
+  return {
+    ...a,
+    ...{ x: mix(a.x, b.x), y: mix(a.y, b.y), s: mix(a.s, b.s) },
+    ...{ nx: mix(a.nx, b.nx), ny: mix(a.ny, b.ny), top: mix(a.top, b.top) },
+  };
+}
+const NOTHING: Stretch[] = [],
+  /** the sides of a square and its diagonal, each always from the same end */
+  SIDES: Readonly<Record<number, readonly [number, number]>> = {
+    ...{ 1: [0, 1], 4: [0, 1], 6: [1, 2], 9: [1, 2], 11: [3, 2], 14: [3, 2] },
+    ...{ 3: [0, 3], 12: [0, 3], 2: [0, 2], 8: [0, 2] },
+  },
   CORNER = [
     [0, 0],
     [1, 0],

@@ -563,7 +563,7 @@ export function buttressAt(x: number, y: number, round = 0.5) {
 const CORNER = 0.37;
 function partAt(x: number, y: number) {
   ribs ??= { great: scatter(8, 4421, 0.9), small: scatter(28, 4423, 0.96) };
-  const broad = (id: number) => hash2(id, 5, 4425) < 0.38,
+  const broad = (id: number) => hash2(id, 5, 4425) < 0.62,
     g = cells(x, y, ribs.great),
     { id, next } = g,
     side = ((g.d2 - g.d1) * TILES) / 8 / 2;
@@ -590,10 +590,13 @@ function partAt(x: number, y: number) {
 }
 /** How far the edge of a wall stands out for its buttress, or back in a cleft, tiles. */
 function ribOf(x: number, y: number) {
-  const b = partAt(x, y),
-    out = nose(b.edge / (b.broad ? 0.26 : 0.17)),
-    stand = b.broad ? 0.09 + 0.05 * hash2(b.id, 6, 4431) : 0.1 * hash2(b.id, 6, 4431) - 0.02;
-  return out * stand - (1 - out) * (0.015 + 0.17 * b.pair ** 1.6) || 1e-6;
+  const b = partAt(x, y);
+  // a great one runs out to a ridge between two planes, a narrow one is a fold
+  const out = b.broad ? Math.min(1, b.edge / 0.62) : nose(b.edge / 0.15),
+    stand = b.broad ? 0.2 : 0.07 * hash2(b.id, 6, 4431) - 0.02,
+    // a deep cleft bites a notch, a shallow one only a crease
+    notch = 1 - nose(b.edge / 0.13);
+  return out * stand - notch * (0.02 + 0.25 * b.pair ** 1.5) || 1e-6;
 }
 const RIB_FINE = 32,
   RIB_SIDE = TILES * RIB_FINE;
@@ -620,7 +623,7 @@ function ribAt(x: number, y: number) {
 }
 /** The middle of a lobed line against the line between two tiles, and the most it leaves that, tiles. */
 export const LOBE_MIDDLE = -0.08,
-  LOBE_HALF = 0.32;
+  LOBE_HALF = 0.27;
 const LOBE_FINE = 16,
   LOBE_SIDE = TILES * LOBE_FINE;
 let lobes: Float32Array | null = null,
