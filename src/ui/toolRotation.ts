@@ -3,7 +3,8 @@ import type { StationDef } from '../data/content';
 import { stationPicture } from './placedPicture';
 import { BUILDING_ROTATIONS, nextRotation } from '../sim/rotation';
 import { chooseFacing } from '../sim/facing';
-import { stationDef } from '../sim/stations';
+import { MAX_LEVEL, stationDef } from '../sim/stations';
+import { WORKS_TOP_PICTURE } from '../sim/buildings';
 import { decorDef } from '../sim/build';
 import { rotationCount } from '../world/track';
 
@@ -16,12 +17,32 @@ export function turnsStation(def: StationDef) {
   return hasAxisPictures(def) || !!def.jetty;
 }
 
+/** Which pictures are painted ones, not a generator's stand-in (`AtlasRegistry.painted`). */
+export interface PaintedPictures {
+  painted?(key: string): boolean;
+}
+let pictures: PaintedPictures | null = null;
+/** Take the pictures the turns are told by: the game's atlas. */
+export function turnsFrom(atlas: PaintedPictures) {
+  pictures = atlas;
+}
+
+/**
+ * Are all three turns painted of every painted picture among `families`, of which there is one?
+ * A turned footprint under an unturned picture would stand it wrong.
+ */
+function paintedTurns(families: readonly string[]) {
+  const painted = (key: string) => !!pictures?.painted?.(key),
+    shown = families.filter(painted);
+  return shown.length > 0 && shown.every((f) => [1, 2, 3].every((r) => painted(`${f}_r${r}`)));
+}
+
 /**
  * How many rotations R steps the tool in hand through: a track piece and a decor as many as they
- * have, a station that turns (`turnsStation`) the four building rotations. Any
- * other station and every works do not turn for now (the author, 2026-10-27): each has one
- * picture, and a turned footprint under an unturned picture stood it wrong. A bridge platform
- * does not turn, nor does any other tool; 1 means R keeps the tool at rotation 0.
+ * have, a station that turns (`turnsStation`) the four building rotations. Any other station, and
+ * a works, takes the four where its pictures are painted at all of them, at every level, and else
+ * stays at one: later pictures turn it on by themselves. A bridge platform does not turn, nor does
+ * any other tool; 1 means R keeps the tool at rotation 0.
  */
 export function toolRotations(tool: Tool): number {
   switch (tool.kind) {
@@ -29,8 +50,16 @@ export function toolRotations(tool: Tool): number {
       return rotationCount(tool.item.kind);
     case 'decor':
       return decorDef(tool.defId).rotations;
-    case 'station':
-      return turnsStation(stationDef(tool.defId)) ? BUILDING_ROTATIONS : 1;
+    case 'station': {
+      const def = stationDef(tool.defId);
+      const levels = Array.from({ length: MAX_LEVEL }, (_, i) => `structures/${def.art}_${i + 1}`);
+      return turnsStation(def) || paintedTurns(levels) ? BUILDING_ROTATIONS : 1;
+    }
+    case 'building': {
+      const own = `structures/${tool.defId}`;
+      const levels = Array.from({ length: WORKS_TOP_PICTURE - 1 }, (_, i) => `${own}_lv${i + 2}`);
+      return paintedTurns([own, ...levels]) ? BUILDING_ROTATIONS : 1;
+    }
     default:
       return 1;
   }

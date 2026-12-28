@@ -708,13 +708,7 @@ export class Builder {
       sfx('build.invalid');
       return false;
     }
-    const span = connectedPlatforms(this, this.platformAt(x, y)!),
-      deck = spanLevel(this, span) + 1;
-    for (const p of span) {
-      this.log?.deck(p);
-      this.setDeck(p, deck);
-      this.builtUnder(p.x, p.y);
-    }
+    this.liftSpan(x, y);
     sfx('build.place');
     return true;
   }
@@ -3912,6 +3906,41 @@ export class Builder {
     if (kind) this.catenary?.set(x, y, kind);
     else this.catenary?.remove(x, y);
     this.onSupplyChanged?.(x, y);
+  }
+  /** The bridge of the platform on (x, y) stands one height higher, with what follows from it. */
+  private liftSpan(x: number, y: number) {
+    const span = connectedPlatforms(this, this.platformAt(x, y)!),
+      deck = spanLevel(this, span) + 1;
+    for (const p of span) {
+      this.log?.deck(p);
+      this.setDeck(p, deck);
+      this.builtUnder(p.x, p.y);
+    }
+  }
+  /** A copy of this world with the bridge on (x, y) raised, as `raiseSpan` would leave it. */
+  previewRaised(x: number, y: number): Builder {
+    const after = this.probe();
+    // platforms of its own: raising one of the copy's must not touch this world's
+    for (const [k, w] of after.buildings) after.buildings.set(k, { ...w });
+    after.liftSpan(x, y);
+    return after;
+  }
+  /**
+   * What laying these pieces gives back for the one-tile track they go over: the straight under a
+   * crossing piece. A line's price less this is what it takes from the stores.
+   */
+  overRefund(pieces: readonly LinePiece[]): Cost {
+    const back: Cost = {};
+    if (this.free) return back;
+    for (const p of pieces) {
+      const old = p.kind === 'track' && p.over ? this.track.get(p.x, p.y) : undefined;
+      if (!old) continue;
+      for (const [k, v] of Object.entries(pieceCost(old.kind, old.cls, old.cls2))) {
+        const n = Math.floor(v * rules.refundRate);
+        if (n > 0) back[k] = (back[k] ?? 0) + n;
+      }
+    }
+    return back;
   }
   /** One tile of road goes down, with all that follows from it for what passes over. */
   private layRoad(x: number, y: number) {
