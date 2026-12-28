@@ -1,8 +1,10 @@
 import { Container, Graphics, Mesh, Sprite, Texture } from 'pixi.js';
 import { tileToWorld, type Vec2 } from '../engine/iso';
 import type { Bore } from '../world/below';
+import type { TrackClass } from '../world/track';
 import { setOwnTint } from './atmosphere';
-import { paintTrough, pastWindow, rampWindow, troughLength } from './belowArt';
+import { UP_TILE_PX } from '../sim/body';
+import { paintTrough, pastWindow, rampBed, rampWindow, troughLength } from './belowArt';
 import { drawBore, LOOKS, REVEALED, type BoreLayers, type BoreLook } from './belowLook';
 import {
   bedLevel,
@@ -14,6 +16,9 @@ import {
   type Mouth,
 } from './belowPath';
 import type { Ground } from './slope';
+import { stretchFrames, type SpanView } from './spanView';
+import { layTrack, type TrackTile } from './trackLay';
+import { VIADUCT } from './viaductArt';
 
 /*
  * The stretches of line below the ground: the sunk ramps, the bore seen through the water and, while
@@ -24,6 +29,8 @@ import type { Ground } from './slope';
 
 /** What the view reads of the world. */
 export interface BoreHost {
+  /** the picture of a piece of track by its frame's name; null where there is none */
+  track?(frame: string, x: number, y: number): TrackTile | null;
   /** the layer the trains stand in: the masks need a place in the scene */
   readonly objects: Container;
   /** the ground's level under a tile, and the world px a level is high */
@@ -42,10 +49,17 @@ const SS = 4;
 
 /** The picture of a trough, its portal in the middle, made once for each kind there is. */
 const troughs = new Map<string, Texture>();
-const TROUGH_BOX = { w: 480, h: 280 };
-function trough(m: Mouth, cls: BelowPath['cls'], snow: boolean): Texture | null {
+const TROUGH_BOX = { w: 640, h: 360 };
+/** The trough at mouth `m` of a line whose ramps take `ramp` tiles, with the track it holds. */
+function trough(
+  m: Mouth,
+  cls: TrackClass,
+  ramp: number,
+  snow: boolean,
+  tiles: readonly TrackTile[],
+): Texture | null {
   if (typeof document === 'undefined') return null;
-  const key = `${m.dir}${m.away}${cls}${snow}`;
+  const key = [m.dir, m.away, cls, ramp, snow, ...tiles.map((t) => t.frame)].join();
   let t = troughs.get(key);
   if (!t) {
     const cv = document.createElement('canvas');
@@ -54,7 +68,21 @@ function trough(m: Mouth, cls: BelowPath['cls'], snow: boolean): Texture | null 
     const c = cv.getContext('2d')!;
     c.scale(SS, SS);
     c.translate(TROUGH_BOX.w / 2, TROUGH_BOX.h / 2);
-    paintTrough(c, m.dir, m.away, cls, snow);
+    const out = m.away ? 1 : -1,
+      half = cls === 'maglev' || cls === 'hyperloop' ? 0 : VIADUCT[cls].inner;
+    paintTrough(c, m.dir, m.away, cls, ramp, snow, () => {
+      if (!tiles.length) return;
+      layTrack(
+        c,
+        tiles,
+        0,
+        ramp,
+        half,
+        m,
+        (s, v) => (m.dir ? { x: m.x + out * s, y: m.y + v } : { x: m.x + v, y: m.y + out * s }),
+        (s) => rampBed(cls, ramp, s) * UP_TILE_PX,
+      );
+    });
     t = Texture.from({ resource: cv, autoGenerateMipmaps: true });
     troughs.set(key, t);
   }
@@ -81,6 +109,7 @@ interface Standing {
   windows: [Graphics, Graphics];
   past: [Graphics, Graphics];
 }
+const key = (x: number, y: number) => `${x},${y}`;
 type Picture = Container & Partial<Pick<Mesh, 'geometry' | 'texture'>>;
 
 /** The stretches below by the layer the trains stand in, so that they find them. */
@@ -103,6 +132,9 @@ export class BoreView {
   /** the look of a revealed line; `REVEALED` but for tests and pictures */
   look: BoreLook = REVEALED;
 
+  /** The bridges, which `ghost` and `mark` pass on what is theirs to. */
+  bridges: SpanView | null = null;
+
   constructor(private readonly host: BoreHost) {
     this.masks.includeInBuild = false;
     this.masks.measurable = false;
@@ -114,21 +146,23 @@ export class BoreView {
   /** Stand what `bores` has now; a stretch nothing changed about keeps its pictures. */
   sync(bores: readonly Bore[]) {
     const old = this.standing;
-    this.standing = bores.map((bore) => {
-      const path = belowPath(bore, (x, y) => this.host.levelAt(x, y)),
-        wet = [...path.columns.keys()].filter((k) => {
-          const [x, y] = k.split(',').map(Number);
-          return this.host.water(x, y);
-        }),
-        made = JSON.stringify([bore.path, path.mouths, wet, this.host.levelPx()]),
-        same = old.find((s) => s.made === made && s.bore.cls === bore.cls);
-      if (same) {
-        old.splice(old.indexOf(same), 1);
-        same.bore = bore;
-        return same;
-      }
-      return this.put(bore, made, path, wet.length > 0);
-    });
+    this.standing = bores
+      .filter((b) => b.way !== 'over')
+      .map((bore) => {
+        const path = belowPath(bore, (x, y) => this.host.levelAt(x, y)),
+          wet = [...path.columns.keys()].filter((k) => {
+            const [x, y] = k.split(',').map(Number);
+            return this.host.water(x, y);
+          }),
+          made = JSON.stringify([bore.path, path.mouths, wet, this.host.levelPx()]),
+          same = old.find((s) => s.made === made && s.bore.cls === bore.cls);
+        if (same) {
+          old.splice(old.indexOf(same), 1);
+          same.bore = bore;
+          return same;
+        }
+        return this.put(bore, made, path, wet.length > 0);
+      });
     for (const s of old) this.takeDown(s);
     this.showAll();
   }
@@ -189,10 +223,23 @@ export class BoreView {
     this.stand(s);
     return s;
   }
+  /** The track in the trough at a mouth, of a railway: a beam or a tube has its own pictures. */
+  private track(bore: Bore, path: BelowPath, end: 0 | 1): TrackTile[] {
+    if (path.cls === 'maglev' || path.cls === 'hyperloop') return [];
+    return stretchFrames(bore).flatMap((f) =>
+      path.ramps.get(key(f.x, f.y)) === end ? (this.host.track?.(f.frame, f.x, f.y) ?? []) : [],
+    );
+  }
   private stand(s: Standing) {
     for (const r of s.ramps) r.destroy();
-    s.ramps = s.path.mouths.flatMap((m) => {
-      const t = trough(m, s.path.cls, this.snow);
+    s.ramps = s.path.mouths.flatMap((m, i) => {
+      const t = trough(
+        m,
+        s.path.cls,
+        s.path.ramp,
+        this.snow,
+        this.track(s.bore, s.path, i ? 1 : 0),
+      );
       if (!t) return [];
       const r = new Sprite({ texture: t, cullable: true });
       const at = this.placeOf(m);
@@ -298,6 +345,7 @@ export class BoreView {
   private marked: Bore | null = null;
   /** Show the stretch `bore` in `tint`: it would be taken up. */
   mark(bore: Bore | null, tint: number) {
+    this.bridges?.mark(bore, tint);
     if (bore === this.marked) return;
     this.marked = bore;
     for (const s of this.standing) {
@@ -320,6 +368,14 @@ export class BoreView {
     const k = `${Math.round(x)},${Math.round(y)}`;
     return this.standing.find((s) => s.path.columns.has(k));
   }
+  /** The bed on `level` at (x, y), 0 a ramp, world px over the sea; undefined where there is none. */
+  bedAt(x: number, y: number, level: number): number | undefined {
+    const s = this.standing.length && level <= 0 ? this.find(x, y) : undefined;
+    if (!s || (level === 0 && !s.path.ramps.has(key(Math.round(x), Math.round(y)))))
+      return undefined;
+    const at = placeOn(s.path, x, y);
+    return at === undefined ? undefined : bedLevel(s.path, at) * this.host.levelPx();
+  }
   /** What a line's own picture on ramp tile (x, y) shows in; null off the ramps. */
   windowAt(x: number, y: number): Graphics | null {
     const s = this.standing.length ? this.find(x, y) : undefined,
@@ -339,7 +395,8 @@ export class BoreView {
       at: m.dir ? m.x : m.y,
       out: along > 0 ? (1 as const) : (-1 as const),
       /** is the ground open on this tile */
-      open: Math.abs(along) - 0.5 < troughLength(s.path.cls),
+      open: Math.abs(along) - 0.5 < troughLength(s.path.cls, s.path.ramp),
+      ramp: s.path.ramp,
     };
   }
 
@@ -349,15 +406,19 @@ export class BoreView {
   begin() {
     this.frame++;
   }
-  /** The next car drawn has its middle over (x, y); `below` says on which level (`Train.belowAt`). */
-  enter(x: number, y: number, below: boolean) {
+  /** The next car drawn has its middle over (x, y) on `level` (`Train.levelAt`). */
+  enter(x: number, y: number, level: number) {
     this.car = undefined;
-    if (!this.standing.length) return;
+    if (!this.standing.length || level > 0) return;
     const s = this.find(x, y);
-    if (s && (below || s.path.ramps.has(`${Math.round(x)},${Math.round(y)}`))) this.car = s;
+    if (s && (level < 0 || s.path.ramps.has(`${Math.round(x)},${Math.round(y)}`))) this.car = s;
   }
   leave() {
     this.car = undefined;
+  }
+  /** Is the car being drawn on a stretch? */
+  get within() {
+    return !!this.car;
   }
   /** The line of the stretch the car is in under (x, y); null where that is not on it. */
   ground(x: number, y: number): Ground | null {
@@ -454,7 +515,7 @@ export class BoreView {
    */
   light(at: Vec2, nose: Vec2, dir: number, below: boolean): number {
     if (!this.standing.length) return 1;
-    this.enter(at.x, at.y, below);
+    this.enter(at.x, at.y, below ? -1 : 0);
     const path = this.car?.path,
       s = path && placeOn(path, nose.x, nose.y);
     this.car = undefined;
@@ -471,8 +532,11 @@ export class BoreView {
 
   private ghostRoot: Container | null = null;
   private ghostKey = '';
-  /** The stretch a drag would build, in `tint`; null for none. */
-  ghost(bore: Bore | null, tint = 0xffffff) {
+  /** The stretch a drag would build, a tunnel or a bridge, in `tint`; null for none. */
+  ghost(stretch: Bore | null, tint = 0xffffff) {
+    const over = stretch?.way === 'over',
+      bore = over ? null : stretch;
+    this.bridges?.ghost(this.over, over ? stretch : null, tint);
     const key = bore ? JSON.stringify([bore.cls, bore.path]) : '';
     if (key !== this.ghostKey) {
       this.ghostRoot?.destroy({ children: true });
@@ -484,8 +548,8 @@ export class BoreView {
           layers = { back: new Graphics(), front: new Graphics(), lamps: new Graphics() };
         drawBore(layers, path, { ...LOOKS.glass, earth: false }, this.host.levelPx());
         root.addChild(layers.back, layers.lamps, layers.front);
-        for (const m of path.mouths) {
-          const t = trough(m, path.cls, false);
+        for (const [i, m] of path.mouths.entries()) {
+          const t = trough(m, path.cls, path.ramp, false, this.track(bore, path, i ? 1 : 0));
           if (!t) continue;
           const r = new Sprite(t),
             at = this.placeOf(m);

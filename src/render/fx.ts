@@ -167,15 +167,19 @@ export class Glows {
      * Screen offset of the rail under a tile position (negative is up), with `axis` that of the
      * line along it, wherever it stands over another; level when absent.
      */
-    private readonly rail: (x: number, y: number, axis?: 'x' | 'y') => number = () => 0,
+    private readonly rail: (x: number, y: number, axis?: 'x' | 'y', of?: PartAt) => number = () =>
+      0,
   ) {}
+  /** The engine whose lamps are being lit. */
+  private of: PartAt | undefined;
   /** The train whose lamps are being lit rides a guideway's beam. */
   private onBeam = false;
   /** and runs along this axis */
   private axis: 'x' | 'y' = 'x';
   private railDz(x: number, y: number) {
     return (
-      this.rail(x, y, this.onBeam ? this.axis : undefined) - (this.onBeam ? BEAM_RIDE * UP : 0)
+      this.rail(x, y, this.onBeam ? this.axis : undefined, this.of) -
+      (this.onBeam ? BEAM_RIDE * UP : 0)
     );
   }
   private lamp() {
@@ -228,6 +232,7 @@ export class Glows {
       // a pod shines into its tube, high over the ground: no beam lies under it
       if (!pose || t.pod) continue;
       this.onBeam = t.locos[0]?.def.gauge === 'maglev';
+      this.of = { x: pose.x, y: pose.y, level: t.levelAt?.(lead) ?? 0 };
       seenT.add(t.id);
       const dir = pose.heading + (t.reversed && !lead ? Math.PI : 0);
       // a rendered model says where its lamps are; any other engine glows ahead of its middle
@@ -389,6 +394,12 @@ export const lampLightAt = new WeakMap<
   Container,
   (at: Spot, nose: Spot, dir: number, below: boolean) => number
 >();
+/** Where a part of a train is and the level it is on (`Train.levelAt`). */
+export interface PartAt {
+  x: number;
+  y: number;
+  level: number;
+}
 interface Spot {
   x: number;
   y: number;
@@ -760,7 +771,7 @@ export class Smoke {
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
     /** screen offset of the rail under a tile position (negative is up); level when absent */
-    private readonly railDz: (x: number, y: number) => number = () => 0,
+    private readonly railDz: (x: number, y: number, of?: PartAt) => number = () => 0,
   ) {}
   /**
    * `wind` carries the puffs downwind. A steam engine's smoke comes thicker and in faster puffs as
@@ -807,16 +818,17 @@ export class Smoke {
         out = EXHAUST[kind](t.speed, run),
         at = chimney(t),
         dir = pose.heading + (t.reversed ? Math.PI : 0),
+        of = { x: pose.x, y: pose.y, level: t.levelAt?.(0) ?? 0 },
         w = tileToWorld(at.x, at.y),
         x = w.x,
-        y = w.y - at.up + this.railDz(at.x, at.y);
+        y = w.y - at.up + this.railDz(at.x, at.y, of);
       let stack = this.stacks.get(t.id);
       if (!stack) this.stacks.set(t.id, (stack = { owed: 1, drain: 0, n: t.id, x, y }));
       if (Math.hypot(x - stack.x, y - stack.y) > LEAP) Object.assign(stack, { x, y });
       stack.owed = Math.min(stack.owed + dt * out.rate * thin, 12);
       const count = Math.floor(stack.owed);
       stack.owed -= count;
-      const hidden = inside?.(at.x, at.y);
+      const hidden = of.level < 0 || (!of.level && inside?.(at.x, at.y));
       for (let k = 1; k <= count && !hidden && this.puffs.length < MAX_PUFFS; k++) {
         // a frame that owes several lays them along the way the chimney went in it
         const f = k / count,
@@ -844,7 +856,7 @@ export class Smoke {
         oy = Math.cos(dir) * side,
         q = tileToWorld(at.x + ox * 0.13, at.y + oy * 0.13),
         away = tileToWorld(ox, oy);
-      this.puff(stack.n++, q.x, q.y - 3 + this.railDz(at.x, at.y), {
+      this.puff(stack.n++, q.x, q.y - 3 + this.railDz(at.x, at.y, of), {
         vx: away.x * 0.55,
         vy: away.y * 0.55 - 2,
         max: 0.7 + 0.3 * Math.random(),

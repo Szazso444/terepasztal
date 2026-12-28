@@ -102,6 +102,9 @@ interface Item {
   cap?: number;
   /** the depth it stays over, for a building behind it */
   floor?: number;
+  /** the level of its line, and whether that is a stretch's, a ramp too */
+  level?: number;
+  held?: boolean;
   /** it hangs over its own line only (a post), or also before the lines behind */
   wide: boolean;
   /** the last body it was measured against (`cover`) */
@@ -587,6 +590,8 @@ export class OverheadLines {
       tunnel: w.tunnel,
       cap: w.cap,
       floor: w.floor,
+      level: w.level,
+      held: w.held,
       wide: true,
     };
   }
@@ -653,6 +658,9 @@ export class OverheadLines {
       want: NaN,
       tunnel: false,
       cap: m.cap,
+      floor: m.floor,
+      level: m.level,
+      held: m.held,
       wide: false,
     };
   }
@@ -672,6 +680,9 @@ export class OverheadLines {
       want: NaN,
       tunnel: false,
       cap: m.cap,
+      floor: m.floor,
+      level: m.level,
+      held: m.held,
       wide: true,
     };
   }
@@ -812,7 +823,7 @@ export class OverheadLines {
   }
 
   /** A vehicle body at (x, y), heading `angle`, `half` long either way, drawn at depth `z`. */
-  cover(x: number, y: number, angle: number, half: number, z: number) {
+  cover(x: number, y: number, angle: number, half: number, z: number, level = 0) {
     if (!this.items.size || !this.seen(x, y)) return;
     const cos = Math.cos(angle),
       sin = Math.sin(angle),
@@ -830,7 +841,7 @@ export class OverheadLines {
         for (const item of items) {
           if (item.asked === body) continue;
           item.asked = body;
-          if (!reaches(item, x, y, cos, sin, reach)) continue;
+          if (!sameLine(item, level) || !reaches(item, x, y, cos, sin, reach)) continue;
           const to = item.way === 'over' ? z + OVER_VEHICLE : z - 1.5;
           if (!this.wanted.has(item)) item.want = to;
           else item.want = item.way === 'over' ? Math.max(item.want, to) : Math.min(item.want, to);
@@ -882,14 +893,15 @@ export class OverheadLines {
    * Where the contact wire crosses the collector of a vehicle heading (cos, sin) whose roof stands
    * at (x, y): the nearest point of wire on the line across the vehicle there. Null without wire.
    */
-  wireAt(x: number, y: number, cos: number, sin: number): Contact | null {
+  wireAt(x: number, y: number, cos: number, sin: number, level = 0): Contact | null {
     const tx = Math.round(x),
       ty = Math.round(y);
     let best: Contact | null = null,
       least = BESIDE;
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++)
-        for (const w of this.wireByTile.get(tileKey(tx + dx, ty + dy)) ?? [])
+        for (const w of this.wireByTile.get(tileKey(tx + dx, ty + dy)) ?? []) {
+          if (!sameLine(w, level)) continue;
           for (let i = 1; i < w.contact.length; i++) {
             const a = w.contact[i - 1],
               b = w.contact[i],
@@ -905,6 +917,7 @@ export class OverheadLines {
               live: w.live,
             };
           }
+        }
     return best;
   }
 
@@ -963,7 +976,7 @@ function together(wires: readonly WirePiece[]): WirePiece[][] {
         : level('x')
           ? `x${a.x.toFixed(2)},${Math.floor(w.y / ALONG)}`
           : w.key,
-      key = `${line},${w.kind},${w.live},${w.tunnel},${w.cap},${w.floor}`;
+      key = `${line},${w.kind},${w.live},${w.tunnel},${w.cap},${w.floor},${w.level}`;
     const list = groups.get(key);
     if (list) list.push(w);
     else groups.set(key, [w]);
@@ -971,10 +984,27 @@ function together(wires: readonly WirePiece[]): WirePiece[][] {
   return [...groups.values()];
 }
 
+/**
+ * May a vehicle on `level` be under what hangs over a line? On its own level, and where it is on a
+ * stretch and has come over its mouth: a ramp is on the ground's level.
+ */
+const sameLine = (of: { level?: number; held?: boolean }, level: number) =>
+  (of.level ?? 0) === level || !!of.held;
+
 /** What the picture of a group of wire pieces is built from, and a mast's. */
 const ofWires = (pieces: readonly WirePiece[]) =>
-    pieces.map((w) => [w.kind, w.live, w.tunnel, w.contact, w.carrier, w.droppers, w.cap, w.floor]),
-  ofMast = (m: MastPlan) => [m.base, m.arm, m.live, m.stay, m.cap];
+    pieces.map((w) => [
+      w.kind,
+      w.live,
+      w.tunnel,
+      w.contact,
+      w.carrier,
+      w.droppers,
+      w.cap,
+      w.floor,
+      w.level,
+    ]),
+  ofMast = (m: MastPlan) => [m.base, m.arm, m.live, m.stay, m.cap, m.floor];
 
 /**
  * The outline of a building's picture on the screen, as such a building stands: its frame with the

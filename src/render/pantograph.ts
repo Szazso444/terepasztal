@@ -200,6 +200,8 @@ interface Spark {
 
 /** What one engine's pantograph is asked to do this frame. */
 export interface PantographState {
+  /** the level its line is on (`Train.levelAt`) */
+  level?: number;
   collector: Collector | undefined;
   visible: boolean;
   /** tiles per second */
@@ -274,6 +276,7 @@ export class Pantographs {
         foot.y,
         Math.cos(carrier.angle),
         Math.sin(carrier.angle),
+        state.level,
       );
       const usable = !!wire && wire.live && collectorCeiling(state.collector, wire.kind) !== null;
       d.lift = Math.min(1, Math.max(0, d.lift + (usable ? dt : -dt) / RISE_S));

@@ -22,6 +22,7 @@ import {
 } from '../world/clearance';
 import { UP_TILE_PX } from '../sim/body';
 import { layerTubes } from './hyperTube';
+import { layerSpans } from './spanView';
 import { layerBeams } from './raisedBeam';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import type { AtlasRegistry } from '../engine/atlas';
@@ -150,6 +151,10 @@ const BELLY = 0.06;
 const PIECE = 4;
 /** Segments of a whole span's curve. */
 const SEGMENTS = 16;
+
+/** The higher of two tops, where there is one. */
+const highest = (a: number | undefined, b: number | undefined) =>
+  a === undefined ? b : b === undefined ? a : Math.max(a, b);
 
 export type Point = Vec2;
 /** A vehicle on the screen: its middle line from end to end in world px, and its depth. */
@@ -1309,7 +1314,10 @@ export class PowerLines {
    */
   private topOver(x: number, y: number): number {
     const roof = layerBeams.get(this.layer)?.roof(x, y) ?? 0,
-      top = layerTubes.get(this.layer)?.topAt(x, y),
+      top = highest(
+        layerTubes.get(this.layer)?.topAt(x, y),
+        layerSpans.get(this.layer)?.topAt(x, y),
+      ),
       tube =
         top === undefined
           ? 0
@@ -1323,7 +1331,10 @@ export class PowerLines {
   /** The height over the sea, world px, a wire over (x, y) keeps off what stands high there; null: nothing. */
   private keepOver(x: number, y: number): number | null {
     const roof = layerBeams.get(this.layer)?.roofAt(x, y),
-      tube = layerTubes.get(this.layer)?.topAt(x, y);
+      tube = highest(
+        layerTubes.get(this.layer)?.topAt(x, y),
+        layerSpans.get(this.layer)?.topAt(x, y),
+      );
     if (roof === undefined && tube === undefined) return null;
     // and a little for what a wire falls between two steps along it
     return Math.max(roof ?? -Infinity, tube ?? -Infinity) + (WIRE_ROOM + 0.015) * UP_TILE_PX;

@@ -2,8 +2,8 @@ import { levelAt, type Elevated } from './elevation';
 import { Terrain } from './tiles';
 import { portClass, type TrackGraph, type TrackPiece } from './track';
 import { humpKey, humpRise, planOverpasses, type Hump, type Overpasses } from './overpass';
-import { rampShare, rampTiles, STANDARD_RISE, stretchShare, type UpperLine } from './clearance';
-import { BORE_RAMP, rampOf, type Stretch } from './below';
+import { rampTiles, STANDARD_RISE, stretchShare, type UpperLine } from './clearance';
+import { rampOf, type Stretch } from './below';
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
 
 /**
@@ -41,7 +41,7 @@ export interface RailBed {
    * A ramp of a line going below, as it is drawn (`src/render/worldRenderer`): from its mouth at
    * `at`, `out` the way the ramp runs away from it, it lies `levels` deep. The rules' beds have none.
    */
-  sink?: { at: number; out: 1 | -1; levels: number };
+  sink?: { at: number; out: 1 | -1; levels: number; ramp: number };
 }
 
 /** What a profile reads levels from: the terrain, and the water levels where the map has them. */
@@ -101,8 +101,8 @@ export function bridgeLevel(map: Levels, bridge: Stretch, x: number, y: number):
 export function railLevel(bed: RailBed, t: number): number {
   const level = spansLevel(bed.spans, t) + humpRise(bed.hump, t);
   if (!bed.sink) return level;
-  const { at, out, levels } = bed.sink;
-  return level - levels * rampShare(Math.max(0, (t - at) * out), BORE_RAMP);
+  const { at, out, levels, ramp } = bed.sink;
+  return level - levels * stretchShare((t - at) * out, ramp);
 }
 function spansLevel(spans: RailSpan[], t: number): number {
   if (t <= spans[0].from) return spans[0].a;

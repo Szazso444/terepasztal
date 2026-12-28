@@ -45,7 +45,8 @@ const W = 72,
   DOWN = 26,
   SS = 4;
 /** How far under its running surface the beam's underside is, tiles. */
-const UNDER = MAGLEV_BEAM.top - MAGLEV_BEAM.flange - MAGLEV_BEAM.web - MAGLEV_BEAM.ledge;
+export const BEAM_UNDER =
+  MAGLEV_BEAM.top - MAGLEV_BEAM.flange - MAGLEV_BEAM.web - MAGLEV_BEAM.ledge;
 
 const textures = new Map<string, { texture: Texture; oy: number; h: number }>();
 /** The picture of a site, whose lowest point is at `base`; the shapes repeat along every overpass. */
@@ -74,13 +75,13 @@ function picture(site: BeamSite, base: number, snow = false) {
   c.scale(SS, SS);
   const lift = (t: number) => heightAt(lifts, t);
   if (foot !== undefined && !snow)
-    for (const t of piers(site).filter((t) => UNDER + (lift(t) - foot) / UP > 0.04))
+    for (const t of piers(site).filter((t) => BEAM_UNDER + (lift(t) - foot) / UP > 0.04))
       tubePainter(
         c,
         site.dir,
         W / 2 + t * (site.dir ? HALF_W : -HALF_W),
         oy - foot + t * HALF_H,
-      ).post(!!site.wet, UNDER + (lift(t) - foot) / UP, [0.085, 0.17]);
+      ).post(!!site.wet, BEAM_UNDER + (lift(t) - foot) / UP, [0.085, 0.17]);
   paintRaisedBeam(c, site.dir, W / 2, oy, lift, snow ? 'snow' : site.ends?.down ? 'end' : 'whole');
   made = { texture: Texture.from({ resource: cv, autoGenerateMipmaps: true }), oy, h };
   textures.set(key, made);

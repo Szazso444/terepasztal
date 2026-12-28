@@ -24,6 +24,7 @@ import {
   HALF_W,
   HALF_H,
   TILE_H,
+  type Vec2,
 } from '../engine/iso';
 import {
   Terrain,
@@ -79,7 +80,15 @@ import type { WearState } from '../sim/wear';
 import type { Season } from '../sim/weather';
 import type { WindState } from '../sim/wind';
 import type { JoinSet, WornState } from '../art/trackIllustrated';
-import { frameLine, tileVariant, joinedFrame, wornFrame, type TrackClass } from '../world/track';
+import {
+  boreColumns,
+  frameLine,
+  tileVariant,
+  joinedFrame,
+  wornFrame,
+  type TrackClass,
+  type TrackGraph,
+} from '../world/track';
 import BRIDGE_KIT_JSON from './bridgeKit.json';
 import {
   bridgeTileMeshes,
@@ -152,8 +161,13 @@ import { tubeUnheld, underBeam, underTube } from '../art/tubeArt';
 import { GuidewayExtras } from './guidewayExtras';
 import { beamSprite, RaisedBeams, type BeamSite } from './raisedBeam';
 import { BoreView } from './boreView';
-import { BORE_DROP, type Bore } from '../world/below';
-import { LEVEL_TILES } from '../world/clearance';
+import { UP_TILE_PX } from '../sim/body';
+import { SpanView } from './spanView';
+import { trackTile, type TrackTile } from './trackLay';
+import { dropOf } from './belowPath';
+import { tileLines, type StretchHold } from './overheadPlan';
+import { ABOVE, onRampOf, rampOf, type Bore } from '../world/below';
+import { deckUnder, LEVEL_TILES } from '../world/clearance';
 import { bedAlong, bedBelow } from './raisedRail';
 import {
   HyperTubes,
@@ -825,7 +839,33 @@ export class WorldRenderer {
       water: (x, y) =>
         x >= 0 && y >= 0 && x < map.w && y < map.h && map.terrain[idx(map, x, y)] === Terrain.Water,
       tint: (x, y) => this.nightColour(idx(map, x, y)),
+      track: (frame, x, y) => this.stretchTrack(frame, x, y),
     });
+    this.spans = new SpanView({
+      objects: this.objects,
+      shade: this.spanShade,
+      levelAt: (x, y) => (inBounds(map, x, y) ? levelAt(map, x, y) : 0),
+      levelPx: () => this.levelPx,
+      water: (x, y) => inBounds(map, x, y) && map.terrain[idx(map, x, y)] === Terrain.Water,
+      tint: (x, y) => this.nightColour(idx(map, x, y)),
+      track: (frame, x, y) => this.stretchTrack(frame, x, y),
+      stone: () => {
+        const s = this.bridgeSurfaces;
+        if (!s) return null;
+        const image = (t: Texture) => t.source.resource as CanvasImageSource;
+        return { top: image(s.stoneTop), wall: image(s.stoneWall), trim: image(s.stoneTrim) };
+      },
+      under: (x, y, tier) => {
+        const i = idx(map, x, y),
+          bed = this.railBeds.get(i);
+        if (tier > 1 && this.spanTiles[0].has(i)) return 'raised';
+        if (bed?.raised || this.tubes.has(x, y) || bed?.bridge) return 'raised';
+        if (this.trackFrames.has(i) || this.hasRoad(x, y)) return 'line';
+        return this.builtOn(x, y) ? 'built' : 'open';
+      },
+      lines: (x, y, tier) => this.linesUnder(x, y, tier),
+    });
+    this.bores.bridges = this.spans;
     keepOrderIncrementally(this.objects);
     this.piers.sortableChildren = true;
     this.track.sortableChildren = true;
@@ -864,6 +904,7 @@ export class WorldRenderer {
       this.track,
       this.crossings,
       this.bores.under,
+      this.spanShade,
       this.trainShade,
       this.glassOver,
       this.lights,
@@ -944,7 +985,7 @@ export class WorldRenderer {
       },
       env: () => ({
         revealed: (x, y) => this.isBuilt(x, y),
-        track: (x, y) => this.trackSprites.has(idx(map, x, y)),
+        track: (x, y) => this.trackSprites.has(idx(map, x, y)) || this.spans.covers(x, y),
         road: (x, y) => this.roads.has(idx(map, x, y)),
         occupied: (x, y) => this.occupied(x, y),
         landmark: (x, y) => this.landmarkCover.has(idx(map, x, y)),
@@ -968,7 +1009,7 @@ export class WorldRenderer {
       lines: {
         version: () => this.lineVersion,
         rails: () => this.groundRails(),
-        wired: (x, y) => this.wired(x, y),
+        wired: (x, y) => this.wired(x, y) || this.spans.covers(x, y),
       },
     });
     if (
@@ -1417,7 +1458,7 @@ export class WorldRenderer {
       if (this.isBuilt(i % this.map.w, Math.floor(i / this.map.w))) this.buildPropsAt(i, list);
   }
   private buildPropsAt(i: number, list: PropInstance[]) {
-    if (this.propSprites.has(i) || this.behindDecks.has(i)) return;
+    if (this.propSprites.has(i) || this.overgrown(i)) return;
     {
       const x = i % this.map.w;
       const y = Math.floor(i / this.map.w);
@@ -1624,7 +1665,7 @@ export class WorldRenderer {
     for (const { s } of this.scatterSprites.get(i) ?? []) s.destroy();
     this.scatterSprites.delete(i);
     this.banks.drop(i);
-    if (this.behindDecks.has(i)) return;
+    if (this.overgrown(i)) return;
     if (!this.isBuilt(x, y)) return;
     this.banks.build(x, y);
     const list = scatterFor(this.map, x, y, {
@@ -1859,6 +1900,7 @@ export class WorldRenderer {
   }
 
   animate(dt: number) {
+    if (this.spansStale) this.setSpans(this.spansOf);
     this.strip.update(dt);
     this.reefs?.update(dt, this.waterClock, this.movingWater);
     this.dressing.update(this.view, dt);
@@ -2317,6 +2359,7 @@ export class WorldRenderer {
     this.beams.setSnow(Math.min(1, snow * 1.5));
     this.guideway.setSnow(Math.min(1, snow * 1.5));
     this.bores.setSnow(snow > 0.3);
+    this.spans.setSnow(Math.min(1, snow * 1.5));
     this.banks.setTint(props);
     this.dressing.setTint(ground, props);
     for (let i = 0; i < this.groundSprites.length; i++) {
@@ -2509,6 +2552,7 @@ export class WorldRenderer {
     for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
     this.tubes.setNight(night);
     this.bores.setNight(night);
+    this.spans.setNight(night);
     this.guideway.tint((i) => this.nightColour(i));
     this.beams.tint((x, y) => this.nightColour(idx(this.map, x, y)));
     // the pylons and poles take the night as steel does
@@ -3188,7 +3232,7 @@ export class WorldRenderer {
       if (!s) continue;
       const x = i % this.map.w,
         y = Math.floor(i / this.map.w);
-      if (this.deckTops?.has(i)) continue;
+      if (this.deckTops?.has(i) || this.spanRamps.has(i)) continue;
       if (Math.abs(this.railAt(x, y).dz - this.elevationOf(x, y)) < 1) yield { x, y, ...s };
     }
   }
@@ -3289,7 +3333,7 @@ export class WorldRenderer {
   /** Stand the tube on tile (x, y) as its frame, the road and the water there ask, or take it off. */
   private standTube(x: number, y: number) {
     const frame = this.tubeFrame(x, y);
-    if (frame === undefined) return this.tubes.remove(x, y);
+    if (frame === undefined || this.spans.ramp(x, y)) return this.tubes.remove(x, y);
     const dir = tubeDir(frame)!,
       tile = this.railBeds.get(idx(this.map, x, y)),
       across = (1 - dir) as TubeDir;
@@ -3572,6 +3616,128 @@ export class WorldRenderer {
   setBores(bores: readonly Bore[]) {
     this.bores.sync(bores);
     this.fadeAbove(true);
+    this.setSpans(bores);
+  }
+  /** The bridges of the lines (`spanView.ts`), and their shadows on the ground. */
+  readonly spans: SpanView;
+  private readonly spanShade = new Container({ label: 'span shade' });
+  /** The columns under the bridges of each tier. */
+  private spanTiles: [ReadonlySet<number>, ReadonlySet<number>] = [new Set(), new Set()];
+  /** The ramps of every stretch, whose track lies in the stretch's own picture. */
+  private spanRamps: ReadonlySet<number> = new Set();
+  private spansOf: readonly Bore[] = [];
+  /** Something was built or taken down under a bridge: its pieces are asked again. */
+  private spansStale = false;
+  /** Does a house, a works or a thing the player put stand on the tile? */
+  builtOn: (x: number, y: number) => boolean = () => false;
+  /** The network, for what runs along under a bridge. */
+  network: TrackGraph | null = null;
+  /** Something was built or taken down: it may stand under a bridge. */
+  builtChanged() {
+    this.spansStale = this.spans.paths.length > 0;
+  }
+  private setSpans(bores: readonly Bore[]) {
+    this.spansOf = bores;
+    this.spansStale = false;
+    const tiers: [Set<number>, Set<number>] = [new Set(), new Set()],
+      ramps = new Set<number>(),
+      was = new Set([...this.spanTiles[0], ...this.spanTiles[1]]),
+      had = this.spanRamps;
+    for (const b of bores)
+      boreColumns(b).forEach((tiles, i) => {
+        const ramp = onRampOf(i, b.path.length, rampOf(b));
+        for (const t of tiles)
+          if (ramp) ramps.add(idx(this.map, t.x, t.y));
+          else if (b.way === 'over') tiers[(b.tier ?? 1) - 1].add(idx(this.map, t.x, t.y));
+      });
+    this.spanTiles = tiers;
+    this.spanRamps = ramps;
+    this.spans.sync(bores);
+    const { w } = this.map,
+      now = new Set([...tiers[0], ...tiers[1]]);
+    // nothing that grows stands through a bridge
+    for (const k of now)
+      if (!was.has(k)) {
+        this.removeProps(k % w, Math.floor(k / w));
+        this.buildScatterAt(k % w, Math.floor(k / w));
+      }
+    for (const k of was) if (!now.has(k)) this.rebuildProps(k % w, Math.floor(k / w));
+    for (const k of new Set([...ramps, ...had])) {
+      if (ramps.has(k) === had.has(k)) continue;
+      const s = this.trackSprites.get(k);
+      if (s) this.placeTrackSprite(s, k % w, Math.floor(k / w));
+      this.lineVersion++;
+    }
+    if (was.size !== now.size) this.lineVersion++;
+  }
+  private overgrown(i: number) {
+    return this.behindDecks.has(i) || this.spanTiles.some((t) => t.has(i));
+  }
+  /** The track `frame` of a stretch as it lies in the atlas. */
+  private stretchTrack(frame: string, x: number, y: number): TrackTile | null {
+    return this.atlas.has(frame) ? trackTile(frame, x, y, this.atlas.get(frame)) : null;
+  }
+  /** The middle lines of what runs along tile (x, y) under a bridge of `tier`. */
+  private linesUnder(x: number, y: number, tier: number): readonly (readonly Vec2[])[] {
+    const track = this.network;
+    if (!inBounds(this.map, x, y)) return [];
+    const out: (readonly Vec2[])[] = track ? [...tileLines(track, x, y)] : [];
+    if (track && tier > 1)
+      for (const line of tileLines(track, x, y + ABOVE))
+        out.push(line.map((p) => ({ x: p.x, y: p.y - ABOVE })));
+    if (this.hasRoad(x, y))
+      for (const d of DIRS)
+        if (this.hasRoad(x + DIR_DX[d], y + DIR_DY[d]))
+          out.push(
+            [0, 0.17, 0.34, 0.5].map((k) => ({ x: x + DIR_DX[d] * k, y: y + DIR_DY[d] * k })),
+          );
+    return out;
+  }
+  /** How a stretch holds the line of `level` at (x, y), for its wire (`OverheadSource.stretch`). */
+  stretchHold(x: number, y: number, level: number): StretchHold | undefined {
+    const deck = this.spans.deckAt(x, y, level);
+    if (deck !== undefined) return { deck, ...this.spans.depthsAt(x, y, level) };
+    if (level) return undefined;
+    const bed = this.bores.bedAt(x, y, 0);
+    return bed === undefined
+      ? undefined
+      : {
+          sunk: Math.max(
+            0,
+            (levelAt(this.map, Math.round(x), Math.round(y)) * this.levelPx - bed) / UP_TILE_PX,
+          ),
+        };
+  }
+  /** The lowest bridge over the line of `level` on tile (x, y) (`OverheadSource.under`). */
+  bridgeOver(x: number, y: number, level: number) {
+    const low = this.spans
+      .over(x, y)
+      .filter((b) => b.tier > level)
+      .sort((a, b) => a.tier - b.tier)[0];
+    if (!low || level < 0) return undefined;
+    const rail = -this.railOn(x, y, level);
+    return {
+      room: (low.bed - rail) / UP_TILE_PX + deckUnder(low.cls),
+      body: this.spans.depthsAt(x, y, low.tier)?.body ?? Infinity,
+    };
+  }
+  /**
+   * The rail of `level` at (x, y): 0 the ground and the ramps, -1 below it, 1 and 2 the bridges
+   * (`levelOf`). Heights as `railAt` has them.
+   */
+  railOn(x: number, y: number, level: number, axis?: 'x' | 'y'): number {
+    const bed = this.spans.bedAt(x, y, level) ?? this.bores.bedAt(x, y, level);
+    return bed === undefined ? this.railAt(x, y, axis).dz : -bed;
+  }
+  /** The rail at (x, y) as it runs on from the train part at `of`, over the mouth of a stretch too. */
+  railFrom(of: { x: number; y: number; level: number }, x: number, y: number, axis?: 'x' | 'y') {
+    let dz: number | undefined;
+    for (const view of [this.spans, this.bores]) {
+      view.enter(of.x, of.y, of.level);
+      dz ??= view.ground(x, y)?.dz;
+      view.leave();
+    }
+    return dz ?? this.railAt(x, y, axis).dz;
   }
   /** Which stretches show through what stands over them. */
   revealBores(of: (bore: Bore) => boolean) {
@@ -3582,7 +3748,10 @@ export class WorldRenderer {
   private withRamps(beds: ReadonlyMap<number, RailBed>): ReadonlyMap<number, RailBed> {
     if (!this.bores.paths.length) return beds;
     const out = new Map(beds);
-    for (const { path } of this.bores.paths)
+    for (const { path } of this.bores.paths) {
+      const { cls } = path;
+      // a railway's track lies in the trough's own picture
+      if (cls !== 'maglev' && cls !== 'hyperloop') continue;
       for (const k of path.ramps.keys()) {
         const [x, y] = k.split(',').map(Number),
           bed = out.get(idx(this.map, x, y)),
@@ -3591,10 +3760,16 @@ export class WorldRenderer {
         out.set(idx(this.map, x, y), {
           ...bed,
           flat: false,
-          raised: ramp.cls,
-          sink: { at: ramp.at, out: ramp.out, levels: BORE_DROP[ramp.cls] / LEVEL_TILES },
+          raised: cls,
+          sink: {
+            at: ramp.at,
+            out: ramp.out,
+            levels: dropOf(cls) / LEVEL_TILES,
+            ramp: ramp.ramp,
+          },
         });
       }
+    }
     return out;
   }
   /** What stands over a revealed line is faint: each such picture and its own alpha. */
@@ -3710,6 +3885,17 @@ export class WorldRenderer {
    * crossing's deck over it goes with it.
    */
   private placeTrackSprite(s: Sprite, x: number, y: number) {
+    if (this.spans.ramp(x, y)) {
+      // the bridge has its own picture of it
+      s.renderable = false;
+      const i = idx(this.map, x, y);
+      this.trackMeshes.get(i)?.destroy();
+      this.trackMeshes.delete(i);
+      this.tubes.remove(x, y);
+      this.beams.remove(x, y);
+      this.guideway.remove(i);
+      return;
+    }
     this.seat(s, x, y, this.trackMeshes, this.track);
     this.standTube(x, y);
     this.standBeam(x, y);

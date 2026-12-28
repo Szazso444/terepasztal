@@ -1,7 +1,8 @@
 import type { Graphics } from 'pixi.js';
 import { UP } from '../art/tubeArt';
 import { tileToWorld, type Vec2 } from '../engine/iso';
-import { groundLevel, stretchOf, type BelowPath } from './belowPath';
+import type { TrackClass } from '../world/track';
+import { dropOf, groundLevel, stretchOf, type BelowPath } from './belowPath';
 
 /*
  * How a line below shows: through the water it runs under, always, and through whatever stands over
@@ -102,7 +103,11 @@ export const LOOKS = {
 export const REVEALED: BoreLook = LOOKS.glass;
 
 /** The middle of the bore over the ground of its line, and its radius, tiles. */
-export const BORE_AXIS = -0.42;
+const AXIS = -0.42,
+  /** a railway's bed lies lower under its wire, and its cars with it */
+  RAIL_AXIS = -0.72;
+export const axisOf = (cls: TrackClass) =>
+  cls === 'maglev' || cls === 'hyperloop' ? AXIS : RAIL_AXIS;
 export const BORE_R = 0.36;
 /** The bore's half width on the screen, world px: a round pipe is as wide whichever way it runs. */
 const HALF = BORE_R * 32 * Math.SQRT2;
@@ -129,7 +134,7 @@ function middle(path: BelowPath, from: number, to: number, levelPx: number): Spo
       w = tileToWorld(p.x, p.y);
     return {
       x: w.x,
-      y: w.y - groundLevel(path, s) * levelPx - BORE_AXIS * UP,
+      y: w.y - groundLevel(path, s) * levelPx - axisOf(path.cls) * UP,
       s,
       way: { x: (b.x - a.x) / d, y: (b.y - a.y) / d },
     };
@@ -196,6 +201,16 @@ export function drawBore(
     trace(back, line, 0.24 * UP);
     back.stroke({ color: 0x5d6a75, width: HALF * 0.72, alpha: look.floor, join: 'round' });
   }
+  if (look.floor && path.cls !== 'maglev' && path.cls !== 'hyperloop')
+    // the two rails of a railway on its floor
+    for (const side of [-1, 1]) {
+      const rails = line.map((p) => {
+        const off = tileToWorld(-p.way.y * side * 0.11, p.way.x * side * 0.11);
+        return { x: p.x + off.x, y: p.y + off.y };
+      });
+      trace(back, rails, (axisOf(path.cls) + dropOf(path.cls)) * UP);
+      back.stroke({ color: 0xc3ccd2, width: 0.9, alpha: look.floor, join: 'round' });
+    }
   const spots = (step: number, from: number) =>
     stepsAlong(line, step, from).map((s) => middle(path, s - 0.02, s + 0.02, levelPx)[0]);
   if (look.hoop) {

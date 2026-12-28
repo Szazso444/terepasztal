@@ -1,13 +1,13 @@
 import { UP } from '../art/tubeArt';
 import { HALF_H, HALF_W } from '../engine/iso';
-import { BORE_DROP, BORE_RAMP } from '../world/below';
-import { rampShare } from '../world/clearance';
-import type { BelowLine } from './belowPath';
+import { stretchShare } from '../world/clearance';
+import type { TrackClass } from '../world/track';
+import { dropOf } from './belowPath';
 
 /*
  * The sunk ramp of a line going below: a trough with walls that leads down to a portal. The line
  * in it is the guideway's or the tube's own picture (`raisedBeam.ts`, `hyperTube.ts`) and shows in
- * the ramp's window (`rampWindow`).
+ * the ramp's window (`rampWindow`); a railway's track is painted into the trough itself.
  */
 
 type Pt = { x: number; y: number };
@@ -20,14 +20,18 @@ type Dir = 0 | 1;
 const TROUGH = {
   maglev: { floor: 0.08, half: 0.4 },
   hyperloop: { floor: 1.0, half: 0.33 },
-} as const;
+  narrow: { floor: 0, half: 0.27 },
+  branch: { floor: 0, half: 0.34 },
+  main: { floor: 0, half: 0.38 },
+  trunk: { floor: 0, half: 0.41 },
+} as const satisfies Record<TrackClass, { floor: number; half: number }>;
 /** How high the kerb round the trough stands, and the wall over its portal. */
 const KERB = 0.07,
   PARAPET = 0.2,
   KERB_W = 0.07;
-/** The bed of `line` over the ground, tiles, `a` tiles out from the portal. */
-export function rampBed(line: BelowLine, a: number): number {
-  return -BORE_DROP[line] * rampShare(Math.max(0, a), BORE_RAMP);
+/** The bed of `line` over the ground, tiles, `a` tiles out from the portal of a ramp of `ramp`. */
+export function rampBed(line: TrackClass, ramp: number, a: number): number {
+  return -dropOf(line) * stretchShare(Math.max(0, a), ramp);
 }
 
 const mix = (a: string, b: string, t: number) => {
@@ -61,10 +65,10 @@ export function rampPoint(dir: Dir, away: boolean, a: number, v: number, z: numb
 }
 
 /** Where the trough begins, tiles out from the portal. */
-export function troughLength(line: BelowLine): number {
-  for (let a = 0; a < BORE_RAMP; a += 0.02)
-    if (rampBed(line, a) + TROUGH[line].floor >= 0) return a;
-  return BORE_RAMP;
+export function troughLength(line: TrackClass, ramp: number): number {
+  for (let a = 0; a < ramp; a += 0.02)
+    if (rampBed(line, ramp, a) + TROUGH[line].floor >= -0.004) return a;
+  return ramp;
 }
 
 /** The trough of a ramp with its walls and portal, the portal's middle at the origin of `c`. */
@@ -72,13 +76,16 @@ export function paintTrough(
   c: CanvasRenderingContext2D,
   dir: Dir,
   away: boolean,
-  kind: BelowLine,
+  kind: TrackClass,
+  ramp: number,
   snow = false,
+  /** lays the line's own track on the floor, where it is painted here */
+  track?: () => void,
 ) {
   const { half, floor } = TROUGH[kind],
-    end = troughLength(kind),
+    end = troughLength(kind, ramp),
     at = (a: number, v: number, z: number) => rampPoint(dir, away, a, v, z),
-    deep = (a: number) => Math.min(0, rampBed(kind, a) + floor),
+    deep = (a: number) => Math.min(0, rampBed(kind, ramp, a) + floor),
     n = 36,
     steps = Array.from({ length: n + 1 }, (_, i) => (end * i) / n),
     // the wall of a trough along x looks to the left, into the light
@@ -138,13 +145,14 @@ export function paintTrough(
   );
   c.stroke();
   c.globalAlpha = 1;
+  track?.();
   if (away) {
     const f = deep(0);
     fill(c, [at(0, -half, f), at(0, half, f), at(0, half, 0), at(0, -half, 0)], head);
-    fill(c, opening(dir, kind), '#0c1118');
+    fill(c, opening(dir, kind, ramp), '#0c1118');
     c.strokeStyle = '#e2ded2';
     c.lineWidth = 0.9;
-    line(c, opening(dir, kind));
+    line(c, opening(dir, kind, ramp));
     c.stroke();
   }
   c.restore();
@@ -180,9 +188,9 @@ export function paintTrough(
 }
 
 /** The opening of a portal that faces the camera, world px from its middle at the ground. */
-export function opening(dir: Dir, kind: BelowLine): Pt[] {
+export function opening(dir: Dir, kind: TrackClass, ramp: number): Pt[] {
   const { half, floor } = TROUGH[kind],
-    f = rampBed(kind, 0) + floor,
+    f = rampBed(kind, ramp, 0) + floor,
     w = half - 0.05,
     top = -0.07,
     round = 0.16;
@@ -199,7 +207,7 @@ export function opening(dir: Dir, kind: BelowLine): Pt[] {
  * What a line on a ramp and its trains show in, world px from the portal's middle: all over the near
  * kerb, on the open side of the portal.
  */
-export function rampWindow(dir: Dir, away: boolean, kind: BelowLine): Pt[] {
+export function rampWindow(dir: Dir, away: boolean, kind: TrackClass): Pt[] {
   const { half } = TROUGH[kind],
     v = half + KERB_W,
     far = 14,

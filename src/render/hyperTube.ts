@@ -89,7 +89,8 @@ const W = 72,
   FOOT = 24,
   ROOF = Math.ceil(TUBE_TOP_PX) + 20,
   SS = 4;
-type Part = 'pylon' | 'wet' | 'far' | 'farCollar' | 'near' | 'nearCollar' | 'snow' | 'glow';
+export type TubePart =
+  'pylon' | 'wet' | 'far' | 'farCollar' | 'near' | 'nearCollar' | 'snow' | 'glow';
 interface Picture {
   texture: Texture;
   /** where the lowest of the bed is in it, and its height, world px */
@@ -98,7 +99,7 @@ interface Picture {
 }
 const pictures = new Map<string, Picture>();
 /** `part` over a bed `lifts` high at even steps, world px over the lowest of them. */
-function picture(part: Part, dir: TubeDir, lifts: readonly number[], more = 0): Picture | null {
+function picture(part: TubePart, dir: TubeDir, lifts: readonly number[], more = 0): Picture | null {
   if (typeof document === 'undefined') return null;
   const post = part === 'pylon' || part === 'wet',
     level = post || lifts.every((l) => l < 0.05),
@@ -132,7 +133,11 @@ export function heightAt(heights: readonly number[], t: number): number {
 const LEVEL = [0],
   TOP_PX = UPPER.hyperloop.top * UP;
 /** A part of the tube of `site` as a sprite, the tile's middle at world px `p` at sea level. */
-function partSprite(site: TubeSite, part: Part, p: { x: number; y: number }): Sprite | null {
+export function tubePart(
+  site: TubeSite,
+  part: TubePart,
+  p: { x: number; y: number },
+): Sprite | null {
   const heights = site.heights ?? LEVEL,
     post = part === 'pylon' || part === 'wet',
     middle = heightAt(heights, 0),
@@ -164,7 +169,7 @@ export function tubeSprites(
       ? ([site.wet ? 'wet' : 'pylon', 'farCollar', 'nearCollar'] as const)
       : (['far', 'near'] as const)
   )
-    .map((part) => partSprite(site, part, p))
+    .map((part) => tubePart(site, part, p))
     .filter((s) => s !== null);
 }
 
@@ -214,8 +219,8 @@ export class HyperTubes {
     if (this.pieces.get(key)?.made === made) return;
     this.remove(x, y, site.dir);
     const footed = onPylon(x, y, site),
-      sprite = (part: Part) => {
-        const s = partSprite(site, part, p);
+      sprite = (part: TubePart) => {
+        const s = tubePart(site, part, p);
         return s && this.layer.addChild(s);
       };
     const pylon = footed ? sprite(site.wet ? 'wet' : 'pylon') : null,

@@ -1,14 +1,15 @@
 import { DIR_DX, DIR_DY, DIRS, type Vec2 } from '../engine/iso';
-import { BORE_DROP, BORE_RAMP, type Bore } from '../world/below';
-import { rampShare, LEVEL_TILES } from '../world/clearance';
-import { boreColumns, CLASS_N } from '../world/track';
+import { BORE_DROP, rampOf, type Bore } from '../world/below';
+import { LEVEL_TILES, STANDARD_RISE, stretchShare } from '../world/clearance';
+import { boreColumns, CLASS_N, type TrackClass } from '../world/track';
 import { unitRailPaths } from '../world/trackGeom';
 
 /*
- * A stretch below (`Bore`) as a line in the world, for the pictures of it and the trains in it: its
- * middle line from end to end, and how high its bed lies along it. The rules know no height below:
- * the line starts and ends on the ground of its ramps, goes down on them, and between the mouths
- * runs evenly from the one's depth to the other's.
+ * A stretch off the ground (`Stretch`) as a line in the world, for the pictures of it and the trains
+ * on it: its middle line from end to end, and how high its bed lies along it. It starts and ends on
+ * the ground of its ramps. A bridge's bed is the rules' own: its feet's level and its rise. The rules
+ * know no height below: a tunnel goes down on its ramps, and between the mouths runs evenly from the
+ * one's depth to the other's.
  */
 
 /** Points of the middle line a tile. */
@@ -29,10 +30,18 @@ export interface Mouth {
   at: number;
 }
 
-/** The lines that go below. */
-export type BelowLine = keyof typeof BORE_DROP;
+/** How far the bed of a railway comes down over a ramp: its wire is under the portal's edge then. */
+const RAIL_DROP = 1.1;
+/** How far the bed of each line comes down over a ramp of a tunnel, tiles of height. */
+export const dropOf = (cls: TrackClass) =>
+  cls === 'maglev' || cls === 'hyperloop' ? BORE_DROP[cls] : RAIL_DROP;
+
 export interface BelowPath {
-  cls: BelowLine;
+  cls: TrackClass;
+  /** levels its high part stands over its feet, or under them where it is less than 0 */
+  rise: number;
+  /** tiles of each ramp */
+  ramp: number;
   /** the middle line, tiles, `FINE` points a tile or more, and how far along it each lies */
   points: Vec2[];
   along: number[];
@@ -48,8 +57,9 @@ const key = (x: number, y: number) => `${x},${y}`;
 
 export function belowPath(bore: Bore, levelAt: (x: number, y: number) => number): BelowPath {
   const { path } = bore,
-    cls = bore.cls as BelowLine,
+    { cls } = bore,
     n = path.length,
+    ramp = rampOf(bore),
     tiles = boreColumns(bore),
     points: Vec2[] = [],
     columns = new Map<string, [number, number]>(),
@@ -80,8 +90,8 @@ export function belowPath(bore: Bore, levelAt: (x: number, y: number) => number)
     }
     end = points[points.length - 1];
     for (const t of tiles[i]) columns.set(key(t.x, t.y), [from, points.length - 1]);
-    if (i < BORE_RAMP) ramps.set(key(x, y), 0);
-    else if (i >= n - BORE_RAMP) ramps.set(key(x, y), 1);
+    if (i < ramp) ramps.set(key(x, y), 0);
+    else if (i >= n - ramp) ramps.set(key(x, y), 1);
   });
   const along = [0];
   for (let i = 1; i < points.length; i++)
@@ -106,19 +116,18 @@ export function belowPath(bore: Bore, levelAt: (x: number, y: number) => number)
     };
   return {
     cls,
+    rise: bore.way === 'over' ? (bore.rise ?? STANDARD_RISE) : -dropOf(cls) / LEVEL_TILES,
+    ramp,
     points,
     along,
     length,
-    mouths: [
-      mouth(BORE_RAMP - 1, BORE_RAMP, BORE_RAMP),
-      mouth(n - BORE_RAMP, n - BORE_RAMP - 1, length - BORE_RAMP),
-    ],
+    mouths: [mouth(ramp - 1, ramp, ramp), mouth(n - ramp, n - ramp - 1, length - ramp)],
     ramps,
     columns,
   };
 }
 
-/** How many tiles outside its nearer mouth a place `s` along the line is; less than 0 below. */
+/** How many tiles outside its nearer mouth a place `s` along the line is; less than 0 past it. */
 export function outside(p: BelowPath, s: number): number {
   return Math.max(p.mouths[0].at - s, s - p.mouths[1].at);
 }
@@ -133,10 +142,7 @@ export function groundLevel(p: BelowPath, s: number): number {
 }
 /** The level of the bed at `s` along the line. */
 export function bedLevel(p: BelowPath, s: number): number {
-  return (
-    groundLevel(p, s) -
-    (BORE_DROP[p.cls] / LEVEL_TILES) * rampShare(Math.max(0, outside(p, s)), BORE_RAMP)
-  );
+  return groundLevel(p, s) + p.rise * stretchShare(outside(p, s), p.ramp);
 }
 
 /** How far along the line the place (x, y) is, by its column; undefined off the stretch. */

@@ -932,6 +932,44 @@ export function paintRaisedBeam(
   c.restore();
 }
 
+/**
+ * The beam of a guideway along `points`, tiles from the origin of `c`, that stands `lifts` world px
+ * higher at each than on the ground: a piece of a bridge, which may turn. `end`: the line stops at
+ * the last of them; `snow`: its snow alone.
+ */
+export function paintBeamRun(
+  c: CanvasRenderingContext2D,
+  points: readonly Vec2[],
+  lifts: readonly number[],
+  what: 'whole' | 'end' | 'snow' = 'whole',
+) {
+  ROOM = 0;
+  c.save();
+  c.translate(-OX, -OY);
+  const line = [...points],
+    lift = (p: Vec2) => {
+      let near = 0,
+        best = Infinity;
+      line.forEach((q, i) => {
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < best) {
+          best = d;
+          near = i;
+        }
+      });
+      return lifts[near];
+    },
+    parts = beamParts(c, line, railNormals(line), MAGLEV_BEAM, 1, [], what === 'end', lift);
+  if (what === 'snow') parts.snow();
+  else {
+    parts.lower();
+    parts.top();
+    parts.kerbs();
+    if (what === 'end') parts.kerbEnds();
+  }
+  c.restore();
+}
+
 /** A picture of its own for a tile of guideway on the ground, at `R` texels a world px. */
 interface BeamOverlay {
   canvas: HTMLCanvasElement;
