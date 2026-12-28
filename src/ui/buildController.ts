@@ -15,6 +15,7 @@ import {
   type RunStep,
 } from './autoCrossing';
 import { snapSwitch, type SwitchSnap } from '../sim/switchSnap';
+import { connectedPlatforms } from '../sim/bridges';
 import {
   elbowPath,
   extendTrail,
@@ -1795,22 +1796,26 @@ export class BuildController {
     roads: readonly { x: number; y: number }[] = [],
     /** the platforms in hand, which a guideway over them would be built under by */
     platforms: readonly { x: number; y: number; defId: string }[] = [],
+    /** the tiles of a standing bridge about to be raised */
+    raise: readonly { x: number; y: number }[] = [],
   ) {
     const guideway = (t: { x: number; y: number }) =>
         this.builder.track.get(t.x, t.y)?.cls === 'maglev',
       under = roads.filter(guideway),
-      decks = platforms.filter(guideway);
-    if (!under.length && !decks.length && !list.some((l) => /_(maglev|hyperloop)_/.test(l.frame)))
-      return;
+      decks = platforms.filter(guideway),
+      lifted = raise.some(guideway) ? raise : [];
+    const lines = list.some((l) => /_(maglev|hyperloop)_/.test(l.frame));
+    if (!under.length && !decks.length && !lifted.length && !lines) return;
     this.overpassSeen = true;
     const key = JSON.stringify([
       this.builder.track.version,
       list.map((l) => [l.x, l.y, l.frame]),
       under.map((r) => [r.x, r.y]),
       decks.map((p) => [p.x, p.y, p.defId]),
+      lifted.map((p) => [p.x, p.y]),
     ]);
     this.world.setOverpassGhost?.(key, list, sprites, () =>
-      overpassAhead(this.builder, list, under, decks),
+      overpassAhead(this.builder, list, under, decks, lifted),
     );
   }
 
@@ -2367,8 +2372,11 @@ export class BuildController {
     const meshed = !raising && this.showBridgeGhost([{ ...t, rot: 0 }], defId, [check.ok], false);
     // a guideway over the platform is built under by it: how it would rise
     if (!raising && check.ok) this.showOverpass([], [], [], [{ x: t.x, y: t.y, defId }]);
-    if (raising) this.dropBridgeGhost();
-    else if (!meshed)
+    if (raising) {
+      this.dropBridgeGhost();
+      // a guideway over it rises with the deck
+      if (check.ok) this.showOverpass([], [], [], [], connectedPlatforms(this.builder, raising));
+    } else if (!meshed)
       this.placeGhostAt(
         this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
         t.x,
