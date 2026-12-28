@@ -555,8 +555,7 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
         const y = wy - originY;
         const back = valueNoise(wx / 7, wy / 7, seed + 21) > 0.5 ? 3 : 2;
         for (let dy = -back; dy <= back; dy++)
-          for (let dx = -back; dx <= back; dx++)
-            if (!region[(y + dy) * w + x + dx]) return false;
+          for (let dx = -back; dx <= back; dx++) if (!region[(y + dy) * w + x + dx]) return false;
         // the plateau goes round what the massifs raised, and stands on their flat ground
         const i = y * w + x;
         return !(

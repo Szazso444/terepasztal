@@ -67,6 +67,10 @@ const SHARE = 1;
 const AROUND = 16;
 /** The fewest tiles of plateau a canyon is cut into. */
 const PLATEAU = 250;
+/** How far past a floor's edge a wall may begin and still be the canyon's. */
+const REACH = 2.5;
+/** A plateau of this many tiles has room for a dry cut beside a river. */
+const BROAD = 1100;
 /** The tiles of length with walls on both sides a canyon needs, and how deep a wall is. */
 export const BOTH_BANKS = 14;
 export const WALL_DEPTH = 4;
@@ -254,10 +258,10 @@ function walled(s: Sheet, p: Point, side: number) {
   };
   // the wall starts near where the floor ends, not across a plain
   let run = 0;
-  for (let d = 0; d <= p.half + 5 + WALL_DEPTH; d++) {
+  for (let d = 0; d <= p.half + REACH + WALL_DEPTH; d++) {
     run = at(d) ? run + 1 : 0;
     if (run === WALL_DEPTH) return true;
-    if (!run && d > p.half + 5) break;
+    if (!run && d > p.half + REACH) break;
   }
   return false;
 }
@@ -323,28 +327,32 @@ function planCanyon(
 
   // a river through the plateau with walls on both its banks makes the canyon
   const banked = riverBanks(s, water, region);
-  let kind: CanyonKind;
-  let at: readonly [number, number];
-  if (banked && banked.length >= BOTH_BANKS) {
-    kind = 'river';
-    at = banked.at;
-  } else {
-    // canyon country needs the broader plateau: where it has no walls, a gorge may still
+  const river = banked && banked.length >= BOTH_BANKS ? banked : null;
+  // canyon country is the base form: a broad plateau takes a dry cut beside its river as often as
+  // not, a narrow one is the river's
+  let found: [CanyonKind, readonly [number, number]] | null = null;
+  if (!river || (tiles >= BROAD && roll(6) < 0.6)) {
     const tries: CanyonKind[] = roll(0) < 0.3 ? ['gorge'] : ['country', 'gorge'];
-    let found: [CanyonKind, Point] | null = null;
     for (const t of tries) {
       s.cut.fill(0);
       s.butte.fill(0);
       const good = dryCourse(s, t, id)?.filter((p) => bothBanks(s, p)) ?? [];
       // the course's points are half a tile apart
       if (good.length / 2 < BOTH_BANKS) continue;
-      found = [t, good[Math.floor(good.length / 2)]];
+      // and does not take the walls of the river's canyon
+      if (river && (riverBanks(s, water, region)?.length ?? 0) < BOTH_BANKS) continue;
+      const middle = good[Math.floor(good.length / 2)];
+      found = [t, [Math.round(middle.x), Math.round(middle.y)]];
       break;
     }
-    if (!found) return null;
-    kind = found[0];
-    at = [Math.round(found[1].x), Math.round(found[1].y)];
   }
+  if (!found && river) {
+    s.cut.fill(0);
+    s.butte.fill(0);
+    found = ['river', river.at];
+  }
+  if (!found) return null;
+  const [kind, at] = found;
   noPockets(s, water, outside);
   return { kind, at, id, ...s };
 }
@@ -483,13 +491,14 @@ function dryCourse(s: Sheet, kind: CanyonKind, id: number): Point[] | null {
       }
   mx /= n;
   my /= n;
-  const about = kind === 'gorge' ? 3.2 : 4.3;
+  const about = kind === 'gorge' ? 3.2 : 3.8;
   let way: Way | null = null;
   for (let k = 0; k < 8; k++) {
     const next = wayAlong(s, ((k + roll(1)) / 8) * Math.PI, about, mx, my);
     if (next && (!way || next.good > way.good)) way = next;
   }
-  if (!way || way.good < BOTH_BANKS) return null;
+  // the floor as it is cut is asked again: the count here is a first sieve
+  if (!way || way.good < BOTH_BANKS - 2) return null;
   const { ax, ay, u0, v } = way;
   const low = u0;
   const up = u0 + v.length - 1;
@@ -512,36 +521,18 @@ function dryCourse(s: Sheet, kind: CanyonKind, id: number): Point[] | null {
     return i >= 0 && j >= 0 && i < w && j < h && ground[j * w + i] === 1;
   };
 
-  // buttes stand where the plateau is broad enough for the floor to widen round them
-  const buttes: { u: number; r: number }[] = [];
-  if (kind === 'country') {
-    const most = 1 + Math.floor(roll(4) * 3);
-    for (let k = 0; k < 24 && buttes.length < most; k++) {
-      const u = low + (up - low) * (0.1 + 0.8 * roll(10 + k));
-      const r = 1.6 + 0.7 * roll(40 + k);
-      const half = r + 5;
-      if (buttes.some((b) => Math.abs(b.u - u) < 16)) continue;
-      const mid = across(u);
-      let room = true;
-      for (let d = half; d < half + WALL_DEPTH; d++)
-        room &&= plateau(u, mid + d) && plateau(u, mid - d);
-      if (room) buttes.push({ u, r });
-    }
-  }
   const half = (u: number) => {
     const t = valueNoise(u / 7, 0.5, id + 2);
-    let r = kind === 'gorge' ? 2.7 + 0.8 * t : 3.5 + 1.4 * t;
-    for (const b of buttes) r = Math.max(r, (b.r + 5) * Math.exp(-(((u - b.u) / 7) ** 4)));
-    return r;
+    return kind === 'gorge' ? 2.7 + 0.8 * t : 3.5 + 1.2 * t;
   };
-  const point = (u: number): Point => {
+  const point = (u: number, r = half(u)): Point => {
     const [px, py] = at(u, across(u));
     const [qx, qy] = at(u + 1, across(u + 1));
     const len = Math.hypot(qx - px, qy - py);
     const dx = (qx - px) / len;
     const dy = (qy - py) / len;
     // a wall on the camera's side hides floor: a tile more where the floor runs across the screen
-    return { x: px, y: py, dx, dy, half: half(u) + 0.5 * Math.abs(dx - dy) * Math.SQRT1_2 };
+    return { x: px, y: py, dx, dy, half: r + 0.5 * Math.abs(dx - dy) * Math.SQRT1_2 };
   };
   const course: Point[] = [];
   for (let u = low - 8; u <= up + 8; u += 0.5) {
@@ -549,30 +540,57 @@ function dryCourse(s: Sheet, kind: CanyonKind, id: number): Point[] | null {
     disc(s, s.cut, p.x, p.y, p.half);
     if (u >= low && u <= up) course.push(p);
   }
-  for (const b of buttes) {
-    const p = point(b.u);
-    disc(s, s.butte, p.x, p.y, b.r);
+  if (kind !== 'country') return course;
+
+  /** Keeps what `draw` cuts only if the floor still has its walls for long enough. */
+  const keep = (draw: () => void) => {
+    const cut = s.cut.slice();
+    const butte = s.butte.slice();
+    draw();
+    // the course's points are half a tile apart
+    if (course.filter((p) => bothBanks(s, p)).length >= 2 * BOTH_BANKS) return true;
+    s.cut.set(cut);
+    s.butte.set(butte);
+    return false;
+  };
+  // buttes stand where the floor can widen round them: a pass 5 or more on either side
+  const most = 1 + Math.floor(roll(4) * 3);
+  const buttes: number[] = [];
+  for (let k = 0; k < 16 && buttes.length < most; k++) {
+    const u = low + (up - low) * (0.1 + 0.8 * roll(10 + k));
+    const r = 1.6 + 0.7 * roll(40 + k);
+    if (buttes.some((b) => Math.abs(b - u) < 16)) continue;
+    const wide = keep(() => {
+      for (let t = -10; t <= 10; t += 0.5) {
+        const p = point(u + t, (r + 5) * Math.exp(-((t / 7) ** 4)));
+        disc(s, s.cut, p.x, p.y, p.half);
+      }
+      const p = point(u);
+      disc(s, s.butte, p.x, p.y, r);
+    });
+    if (wide) buttes.push(u);
   }
-  if (kind === 'country') {
-    // side gorges from either side in turn, where there is plateau for them to reach into
-    let side = roll(5) < 0.5 ? -1 : 1;
-    let last = low - 100;
-    for (let k = 0; k < 24; k++) {
-      const u = low + (up - low) * roll(60 + k);
-      const length = 5 + 7 * roll(90 + k);
-      const mid = across(u);
-      const start = half(u);
-      if (Math.abs(u - last) < 12 || !plateau(u, mid + side * (start + length + 2))) continue;
-      const lean = 0.8 * (roll(120 + k) - 0.5);
-      const wide = 2.1 + 0.4 * roll(150 + k);
+  // side gorges from either side in turn, where there is plateau for them to reach into
+  let side = roll(5) < 0.5 ? -1 : 1;
+  let last = low - 100;
+  for (let k = 0; k < 24; k++) {
+    const u = low + (up - low) * roll(60 + k);
+    const length = 5 + 7 * roll(90 + k);
+    const mid = across(u);
+    const start = half(u);
+    if (Math.abs(u - last) < 12 || !plateau(u, mid + side * (start + length + 2))) continue;
+    const lean = 0.8 * (roll(120 + k) - 0.5);
+    const wide = 2.1 + 0.4 * roll(150 + k);
+    const made = keep(() => {
       for (let t = 0; t <= start + length; t += 0.5) {
         const bend = 3.5 * (valueNoise(t / 5, k + 0.5, id + 3) - 0.5);
         const [px, py] = at(u + lean * t + bend, mid + side * t);
         disc(s, s.cut, px, py, wide);
       }
-      last = u;
-      side = -side;
-    }
+    });
+    if (!made) continue;
+    last = u;
+    side = -side;
   }
   return course;
 }
