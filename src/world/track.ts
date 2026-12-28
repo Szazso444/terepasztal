@@ -1077,13 +1077,9 @@ export class TrackGraph {
   *tiles(): IterableIterator<{ x: number; y: number; piece: TrackPiece }> {
     for (const [k, piece] of this.pieces) yield { x: k % this.w, y: Math.floor(k / this.w), piece };
   }
-  /**
-   * Anchor tiles only: what a save stores as plain track. A bore's pieces are not among them; it
-   * is saved whole (`Bore`).
-   */
+  /** Anchor tiles only: every piece once, those of the stretches on every level included. */
   *anchors(): IterableIterator<{ x: number; y: number; piece: TrackPiece }> {
-    for (const t of this.tiles())
-      if (!t.piece.bore && (!t.piece.unit || t.piece.unit.member === 0)) yield t;
+    for (const t of this.tiles()) if (!t.piece.unit || t.piece.unit.member === 0) yield t;
   }
   /**
    * The stored form of every piece (`TrackTuple`): health is written only when it is below 1, and
@@ -1092,6 +1088,8 @@ export class TrackGraph {
   tuples(): TrackTuple[] {
     const out: TrackTuple[] = [];
     for (const { x, y, piece: p } of this.anchors()) {
+      // a stretch is saved whole (`Stretch`), not piece by piece
+      if (p.bore) continue;
       const health = Math.round(p.wear.health * 1e4) / 1e4;
       const near = p.kind === 'switch' && isNear(CLASS_N[p.cls], p.form) ? joinSpan(p.form) : null;
       const salvage = p.wear.salvage;

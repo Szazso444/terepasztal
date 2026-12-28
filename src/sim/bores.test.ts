@@ -68,7 +68,7 @@ describe('building a line below', () => {
     const w = world();
     expect(w.builder.checkBore(path(10, ROW, 9), 'hyperloop').reason).toBe(STR.build.boreShort(4));
     expect(w.builder.checkBore(path(10, ROW, 13), 'hyperloop').ok).toBe(true);
-    expect(w.builder.checkBore(path(10, ROW, 13), 'branch').reason).toBe(STR.build.boreLine);
+    expect(w.builder.checkBore(path(10, ROW, 13), 'branch').reason).toBeUndefined();
   });
 
   it('costs twice a tile under the ground, three times under water', () => {
@@ -113,7 +113,7 @@ describe('building a line below', () => {
     expect(w.builder.checkTrack(11, ROW, TUBE, 1).reason).toBe(STR.build.boreRamp);
     expect(w.builder.checkRoad(11, ROW).reason).toBe(STR.build.boreRamp);
     expect(w.builder.canPlaceDecor(11, ROW, 'signal')).toBe(STR.build.boreRamp);
-    expect(w.builder.checkSupply(11, ROW, 'catenary').reason).toBe(STR.build.boreRamp);
+    expect(w.builder.checkSupply(11, ROW, 'catenary').reason).toBe(STR.build.tubeNoWire);
     expect(w.builder.checkStation(11, ROW + 1, 'station', 0).reason).toBe(STR.build.boreStations);
     expect(w.builder.holdsLevel(11, ROW + 1)).toBe(true);
     // over the line below the ground is as free as ever
@@ -140,7 +140,7 @@ describe('building a line below', () => {
   it('joins the surface line at its end, and no other gauge', () => {
     const w = world();
     expect(w.builder.placeTrack(9, ROW, TUBE, 1)).toBe(true);
-    expect(w.builder.checkBore(path(10, ROW, 13), 'maglev').reason).toBe(STR.build.gaugeBreak);
+    expect(w.builder.checkBore(path(10, ROW, 15), 'maglev').reason).toBe(STR.build.gaugeBreak);
     expect(w.builder.placeBore(path(10, ROW, 13), 'hyperloop')).toBe(true);
     expect(w.track.connected(9, ROW, Dir.E)).toBe(true);
     expect(w.builder.placeTrack(23, ROW, TUBE, 1)).toBe(true);

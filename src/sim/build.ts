@@ -27,7 +27,16 @@ import {
   type TrackTuple,
 } from '../world/track';
 import { nearAnchor, type SwitchForm } from '../world/trackGeom';
-import { BORE_MIN, BORE_RAMP, onRampOf, type BorePiece } from '../world/below';
+import {
+  BORE_RAMP,
+  isOff,
+  levelOf,
+  levelOfStretch,
+  offsetOf,
+  onRampOf,
+  rampOf,
+  type BorePiece,
+} from '../world/below';
 import { DIR_DX as DDX, DIR_DY as DDY, opposite } from '../engine/iso';
 import { SUPPLY_DEFS, type Catenary, type SupplyKind } from './catenary';
 import { TrackWear } from './wear';
@@ -99,6 +108,7 @@ import {
 } from './bridges';
 import { PYLON_GAP, powerLinks, powerNodes, type PowerNode } from './power';
 import {
+  rampLength,
   M_PX,
   POLE_AT,
   SUPPORTS,
@@ -2120,7 +2130,12 @@ export class Builder {
     const pieces: { x: number; y: number }[] = [];
     const cost: Cost = {};
     const seen = new Set<object>();
-    for (const t of tiles) {
+    // a stretch is mended whole, what of it cannot be pointed at with it
+    const asked = tiles.flatMap((t) => {
+      const bore = this.track.get(t.x, t.y)?.bore && this.boreAt(t.x, t.y);
+      return bore ? this.stretchTiles(bore) : [t];
+    });
+    for (const t of asked) {
       const p = this.track.get(t.x, t.y);
       if (!p || seen.has(p.wear)) continue;
       seen.add(p.wear);
@@ -3453,7 +3468,6 @@ export class Builder {
     const shut = this.shut(`supply:${kind}`);
     if (shut) return { ok: false, cost: {}, reason: shut };
     if (!this.track.has(x, y)) return { ok: false, cost: {}, reason: STR.build.needTrackHere };
-    if (this.track.get(x, y)!.bore) return { ok: false, cost: {}, reason: STR.build.boreRamp };
     // the tube carries its pods: no wire is strung in it
     const piece = this.track.get(x, y)!;
     if (piece.cls === 'hyperloop' && piece.kind !== 'crossing')
@@ -3878,9 +3892,10 @@ export class Builder {
     );
   }
   /**
-   * Can the stretch `path` of line `cls` be built: `BORE_RAMP` straight pieces down, at least one
-   * below, `BORE_RAMP` up, with at most one turn of the guideway below? Its ramps take free, level,
-   * dry ground; the line below passes under anything but the Drill's work and another line below.
+   * Can the stretch `path` of line `cls` be built: a ramp of straight pieces down (`rampLength`),
+   * at least one piece below, turning as its line's curves do, and a ramp up? Its ramps take free,
+   * level, dry ground; the line below passes under anything but the Drill's work and another line
+   * below.
    */
   checkBore(path: readonly BorePiece[], cls: TrackClass): BoreCheck {
     const wet = path.map(() => false);
@@ -3891,32 +3906,39 @@ export class Builder {
       wet,
       at,
     });
-    if (cls !== 'hyperloop' && cls !== 'maglev') return no(STR.build.boreLine);
+    if (cls === 'narrow' && !rules.narrowUnlocked) return no(STR.build.narrowLocked);
     const shut = this.shut(trackKey({ cls }));
     if (shut) return no(shut);
-    const n = path.length;
-    if (n < BORE_MIN) return no(STR.build.boreShort(BORE_MIN - n));
-    const bore: Bore = { cls, way: 'under', path: path.map((p): BorePiece => [...p]), wet };
+    const n = path.length,
+      ramp = rampLength(cls);
+    if (n < ramp * 2 + 1) return no(STR.build.boreShort(ramp * 2 + 1 - n));
+    const bore: Bore = {
+      cls,
+      way: 'under',
+      path: path.map((p): BorePiece => [...p]),
+      wet,
+      ramp,
+    };
     const columns = boreColumns(bore);
     const probe = this.boreProbe(bore, columns);
     if (!probe) return no(STR.build.boreShape);
     let total: Cost = {};
     for (let i = 0; i < n; i++) {
-      const ramp = onRampOf(i, n),
+      const onRamp = onRampOf(i, n, ramp),
         kind = path[i][3];
       for (const t of columns[i]) {
-        const why = ramp ? this.rampRefusal(t.x, t.y) : this.belowRefusal(t.x, t.y);
+        const why = onRamp ? this.rampRefusal(t.x, t.y) : this.belowRefusal(t.x, t.y);
         if (why) return no(why, { x: t.x, y: t.y });
         if (this.wetAt(t.x, t.y)) wet[i] = true;
       }
       const mul =
         (wet[i] ? BORE_PRICE.water : BORE_PRICE.ground) *
-        (ramp ? this.terrainMul(path[i][0], path[i][1], { cls }) : 1);
+        (onRamp ? this.terrainMul(path[i][0], path[i][1], { cls }) : 1);
       total = addCost(total, pieceCost(kind, cls), mul);
     }
     // a ramp runs on one level
-    for (const from of [0, n - BORE_RAMP]) {
-      const levels = path.slice(from, from + BORE_RAMP).map(([x, y]) => levelAt(this.map, x, y));
+    for (const from of [0, n - ramp]) {
+      const levels = path.slice(from, from + ramp).map(([x, y]) => levelAt(this.map, x, y));
       if (new Set(levels).size > 1) return no(STR.build.boreRampLevel);
     }
     const end = this.boreEndRefusal(bore, probe);
@@ -3927,24 +3949,23 @@ export class Builder {
   /** The stretch alone on a graph of its own, or null where it is no one line from end to end. */
   private boreProbe(bore: Bore, columns: { x: number; y: number }[][]): TrackGraph | null {
     const { path, cls } = bore,
-      n = path.length;
+      n = path.length,
+      ramp = rampOf(bore);
     const flat = columns.flat();
     if (flat.some((t) => !inBounds(this.map, t.x, t.y))) return null;
     if (new Set(flat.map((t) => this.key(t.x, t.y))).size !== flat.length) return null;
-    let turns = 0;
     for (let i = 0; i < n; i++) {
       const kind = path[i][3];
-      if (kind === 'curve' && !onRampOf(i, n) && LINES[cls].curves) turns++;
-      else if (kind !== 'straight') return null;
+      if (kind === 'curve' && !onRampOf(i, n, ramp) && LINES[cls].curves) continue;
+      if (kind !== 'straight') return null;
     }
-    if (turns > 1) return null;
-    // the ramps: six straights in one row, turned along it
-    for (const from of [0, n - BORE_RAMP]) {
+    // the ramps: straights in one row, turned along it
+    for (const from of [0, n - ramp]) {
       const [x, y] = path[from],
         dx = path[from + 1][0] - x,
         dy = path[from + 1][1] - y;
       if (Math.abs(dx) + Math.abs(dy) !== 1) return null;
-      for (let i = 0; i < BORE_RAMP; i++) {
+      for (let i = 0; i < ramp; i++) {
         const p = path[from + i];
         if (p[0] !== x + dx * i || p[1] !== y + dy * i || p[2] % 2 !== (dx ? 1 : 0)) return null;
       }
@@ -3976,6 +3997,7 @@ export class Builder {
     if (this.landmarks?.occupies(x, y)) return inWay(STR.build.landmark);
     const t = terrainAt(this.map, x, y);
     if (t === Terrain.Ice) return STR.build.nothingOn.ice;
+    if (stone(t)) return STR.build.boreRampRock;
     if (this.wetAt(x, y)) return STR.build.boreRampWater;
     const drilled = this.railsOnly(x, y);
     if (drilled) return drilled;
@@ -4022,7 +4044,7 @@ export class Builder {
       if (this.groundCheck && this.cliffAt({ x, y }, nx, ny)) return STR.build.tooSteep;
     }
     const ramps = boreColumns(bore)
-      .filter((_, i) => onRampOf(i, n))
+      .filter((_, i) => onRampOf(i, n, rampOf(bore)))
       .flat();
     if (this.onRamp(ramps, probe)) return STR.build.onRamp;
     const after = new TrackGraph(this.map.w, this.map.h);
@@ -4047,6 +4069,7 @@ export class Builder {
       way: 'under',
       path: path.map((p): BorePiece => [...p]),
       wet: c.wet,
+      ramp: rampLength(cls),
     };
     this.log?.bore(bore, true);
     this.standBore(bore);
@@ -4055,10 +4078,7 @@ export class Builder {
   }
   /** Why the stretch cannot be taken up now, or null. */
   boreHeld(bore: Bore): string | null {
-    const n = bore.path.length;
-    const held = boreColumns(bore).some((tiles, i) =>
-      tiles.some((t) => this.busy?.(t.x, onRampOf(i, n) ? t.y : t.y + BELOW)),
-    );
+    const held = this.stretchTiles(bore).some((t) => this.busy?.(t.x, t.y));
     return held ? STR.build.boreTrain : null;
   }
   /**
@@ -4068,40 +4088,85 @@ export class Builder {
   removeBore(x: number, y: number): boolean {
     const bore = this.boreAt(x, y);
     if (!bore || this.boreHeld(bore)) return false;
-    const n = bore.path.length;
-    for (const [i, tiles] of boreColumns(bore).entries())
-      if (onRampOf(i, n)) this.clearRailside(tiles);
+    const back = this.boreRefund(bore);
+    this.clearRailside(this.stretchTiles(bore).filter((t) => !isOff(t.y)));
     this.log?.bore(bore, false);
     this.dropBore(bore);
-    if (!this.free) {
-      const [px, py] = bore.path[0];
-      this.intakeAt(px, py)?.refund(this.borePaid(bore), this.boreRefundRate(bore), true);
-    }
+    const [px, py] = bore.path[0];
+    this.intakeAt(px, py)?.refund(back, 1, true);
     sfx('build.remove');
     return true;
   }
-  /** The list price of a stretch as it was built: twice a piece's, three times under water. */
-  private borePaid(bore: Bore): Cost {
-    let paid: Cost = {};
-    bore.path.forEach(([, , , kind], i) => {
-      const factor = bore.wet[i] ? BORE_PRICE.water : BORE_PRICE.ground;
-      paid = addCost(paid, pieceCost(kind, bore.cls), factor);
-    });
-    return scaleCost(paid, 1);
-  }
-  private boreRefundRate(bore: Bore) {
-    return this.trackRefundRate(makePiece('straight', 0, bore.cls));
-  }
-  /** What taking up the whole stretch gives back, as the store takes it. */
-  boreRefund(bore: Bore): Cost {
-    if (this.free) return {};
-    const rate = this.boreRefundRate(bore);
-    return Object.fromEntries(
-      Object.entries(this.borePaid(bore)).map(([k, v]) => [k, Math.floor(v * rate)]),
+  /** Every tile a stretch stands on, on the level it stands on there. */
+  stretchTiles(bore: Bore): { x: number; y: number }[] {
+    const n = bore.path.length,
+      off = offsetOf(levelOfStretch(bore));
+    return boreColumns(bore).flatMap((tiles, i) =>
+      onRampOf(i, n, rampOf(bore)) ? tiles : tiles.map((t) => ({ x: t.x, y: t.y + off })),
     );
   }
+  /**
+   * What taking up the whole stretch gives back: of each piece's list price, twice it or three
+   * times under water, the share a piece of track gives back, and never more than was paid.
+   */
+  boreRefund(bore: Bore): Cost {
+    if (this.free) return {};
+    const n = bore.path.length,
+      off = offsetOf(levelOfStretch(bore)),
+      most = Math.min(1, rules.buildCostMul);
+    let back: Cost = {};
+    bore.path.forEach(([x, y, , kind], i) => {
+      const piece = this.track.get(x, onRampOf(i, n, rampOf(bore)) ? y : y + off);
+      if (!piece) return;
+      const factor = bore.wet[i] ? BORE_PRICE.water : BORE_PRICE.ground;
+      back = addCost(
+        back,
+        pieceCost(kind, bore.cls),
+        factor * Math.min(this.trackRefundRate(piece), most),
+      );
+    });
+    return Object.fromEntries(Object.entries(back).map(([k, v]) => [k, Math.floor(v + 1e-9)]));
+  }
+  /** The health of each piece of a standing stretch, or nothing where all are whole. */
+  private healthOf(bore: Bore): number[] | undefined {
+    const n = bore.path.length,
+      off = offsetOf(levelOfStretch(bore)),
+      health = bore.path.map(([x, y], i) => {
+        const p = this.track.get(x, onRampOf(i, n, rampOf(bore)) ? y : y + off);
+        return Math.round((p?.wear.health ?? 1) * 1e4) / 1e4;
+      });
+    return health.some((h) => h < 1) ? health : undefined;
+  }
+  /**
+   * The tile a tile's wire and current are asked of: itself on the ground. Off it, the ramp's tile
+   * at a mouth of the stretch, the wired one if only one is: the supply goes along a stretch as
+   * along track.
+   */
+  feedTile(x: number, y: number): { x: number; y: number } {
+    const piece = isOff(y) ? this.track.get(x, y) : undefined;
+    if (!piece?.bore) return { x, y };
+    const row = surfaceY(y),
+      level = levelOf(y),
+      bore = this.bores.find(
+        (b) =>
+          levelOfStretch(b) === level &&
+          boreColumns(b).some(
+            (tiles, i) =>
+              !onRampOf(i, b.path.length, rampOf(b)) && tiles.some((t) => t.x === x && t.y === row),
+          ),
+      );
+    if (!bore) return { x, y };
+    const mouths = [rampOf(bore) - 1, bore.path.length - rampOf(bore)].map((i) => ({
+      x: bore.path[i][0],
+      y: bore.path[i][1],
+    }));
+    return mouths.find((m) => this.catenary?.supplyAt(m.x, m.y)) ?? mouths[0];
+  }
   boresToJSON(): Bore[] {
-    return this.bores.map(copyBore);
+    return this.bores.map((b) => {
+      const health = this.healthOf(b);
+      return { ...copyBore(b), ...(health && { health }) };
+    });
   }
   /**
    * The stretches of a save, after its track is laid. An entry that is no stretch, or whose
@@ -4110,12 +4175,15 @@ export class Builder {
   loadBores(saved: unknown) {
     for (const entry of Array.isArray(saved) ? (saved as unknown[]) : []) {
       if (!isBore(entry)) continue;
-      const bore = copyBore(entry),
+      const bore = { ...copyBore(entry), health: entry.health },
         n = bore.path.length,
         columns = boreColumns(bore);
       if (!this.boreProbe(bore, columns)) continue;
       const taken = columns.some((tiles, i) =>
-        tiles.some((t) => this.boreOn(t.x, t.y) || (onRampOf(i, n) && this.track.has(t.x, t.y))),
+        tiles.some(
+          (t) =>
+            this.boreOn(t.x, t.y) || (onRampOf(i, n, rampOf(bore)) && this.track.has(t.x, t.y)),
+        ),
       );
       if (!taken) this.standBore(bore);
     }
@@ -4123,9 +4191,21 @@ export class Builder {
   /** Lay a stretch with no rule asked and nothing paid: a redo, an undone removal, a load. */
   standBore(bore: Bore) {
     this.bores.push(bore);
-    this.boreChanged(this.track.layBore(bore));
+    const tiles = this.track.layBore(bore),
+      n = bore.path.length,
+      off = offsetOf(levelOfStretch(bore));
+    // it comes back as worn as it was
+    const health = bore.health;
+    delete bore.health;
+    bore.path.forEach(([x, y], i) => {
+      const h = health?.[i];
+      if (h !== undefined && h < 1)
+        this.wear.setHealth(x, onRampOf(i, n, rampOf(bore)) ? y : y + off, h);
+    });
+    this.boreChanged(tiles);
   }
   dropBore(bore: Bore) {
+    bore.health = this.healthOf(bore);
     this.bores.splice(this.bores.indexOf(bore), 1);
     this.boreChanged(this.track.liftBore(bore));
   }
@@ -4147,14 +4227,16 @@ function copyBore({ cls, path, wet, way, rise, tier, ramp }: Bore): Bore {
     ...(ramp !== undefined && { ramp }),
   };
 }
-/** Is `v`, read from a file, a stretch below in shape? Its pieces are judged by `boreProbe`. */
+/** Is `v`, read from a file, a stretch in shape? Its pieces are judged by `boreProbe`. */
 function isBore(v: unknown): v is Bore {
   if (typeof v !== 'object' || v === null) return false;
-  const { cls, path } = v as Partial<Bore>;
+  const { cls, path, ramp } = v as Partial<Bore>;
+  if (ramp !== undefined && !(Number.isInteger(ramp) && ramp > 0)) return false;
   return (
-    (cls === 'hyperloop' || cls === 'maglev') &&
+    cls !== undefined &&
+    cls in LINES &&
     Array.isArray(path) &&
-    path.length >= BORE_MIN &&
+    path.length >= (ramp ?? BORE_RAMP) * 2 + 1 &&
     path.every(
       (p) =>
         Array.isArray(p) &&
@@ -4167,9 +4249,9 @@ function isBore(v: unknown): v is Bore {
 export function boreRampTuples(bores: unknown): TrackTuple[] {
   return (Array.isArray(bores) ? (bores as unknown[]) : [])
     .filter(isBore)
-    .flatMap(({ cls, path }) =>
+    .flatMap(({ cls, path, ramp }) =>
       path
-        .filter((_, i) => onRampOf(i, path.length))
+        .filter((_, i) => onRampOf(i, path.length, ramp ?? BORE_RAMP))
         .map(([x, y, rot]): TrackTuple => [x, y, 'straight', rot, cls]),
     );
 }

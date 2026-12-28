@@ -612,10 +612,9 @@ export const HU: Strings = {
     boreRemove: (refund: string, tiles: number) =>
       `A teljes alsó szakasz bontása (${tiles} csempe): ${refund} jár vissza`,
     boreSelected: (line: string, tiles: number) => `${line} a föld alatt: ${tiles} csempés szakasz`,
-    boreLine: 'Csak a cső és a maglev pálya mehet a föld alá',
     boreShort: (n: number) => `Túl rövid a föld alá menéshez: még ${n} csempe kell`,
-    boreShape:
-      'A föld alatti vonal egyik egyenes rámpától a másikig fut, és legfeljebb egyszer fordul',
+    boreShape: 'Az alagút egyik egyenes rámpától a másikig fut, és nem keresztezi önmagát',
+    boreRampRock: 'Rámpa sziklába nem vágható',
     boreRampWater: 'A rámpa szárazföldön kezdődik',
     boreRampLevel: 'A rámpához sík terep kell',
     boreRampInWay: (why: string) => `A rámpa itt jön fel. ${why}`,

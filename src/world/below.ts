@@ -41,8 +41,6 @@ export const BORE_RAMP = 6;
  * height below.
  */
 export const BORE_DROP = { maglev: 1.2, hyperloop: 1.7 } as const;
-/** The fewest pieces a bore has: two ramps and one tile below. */
-export const BORE_MIN = BORE_RAMP * 2 + 1;
 
 /** One piece of a stretch: its anchor on the map (the column, never a row off it), turn, kind. */
 export type BorePiece = [x: number, y: number, rot: number, kind: TrackKind];
@@ -62,6 +60,8 @@ export interface Stretch {
   tier?: 1 | 2;
   /** tiles of each ramp; missing: `BORE_RAMP` */
   ramp?: number;
+  /** per piece of `path`, what is left of its health; written where one has lost any */
+  health?: number[];
 }
 export type Bore = Stretch;
 
