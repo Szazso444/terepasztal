@@ -96,12 +96,15 @@ describe('a tunnel for every line', () => {
   it('turns below as its line does, as often as asked', () => {
     const w = world();
     // east, a turn to the south, a turn back to the east
+    const before = rampLength('branch') + 1,
+      /** the column the first curve starts on */
+      c = 8 + before;
     const path: BorePiece[] = [
-      ...straightBore(8, 10, Dir.E, rampLength('branch') + 1, 'branch').path,
-      [13, 10, 2, 'curve'],
-      [14, 12, 0, 'straight'],
-      [14, 13, 0, 'curve'],
-      ...straightBore(16, 14, Dir.E, rampLength('branch') + 1, 'branch').path,
+      ...straightBore(8, 10, Dir.E, before, 'branch').path,
+      [c, 10, 2, 'curve'],
+      [c + 1, 12, 0, 'straight'],
+      [c + 1, 13, 0, 'curve'],
+      ...straightBore(c + 3, 14, Dir.E, before, 'branch').path,
     ];
     expect(w.builder.checkBore(path, 'branch').reason).toBeUndefined();
     expect(w.builder.placeBore(path, 'branch')).toBe(true);

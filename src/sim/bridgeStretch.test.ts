@@ -57,9 +57,22 @@ describe('a bridge of every line', () => {
         for (let rise = minRise(cls) + 1; !c.ok && rise <= 8; rise++)
           c = w.builder.checkBore(along(cls, 9, rise, 30 - rampLength(cls, rise) - 4), cls, 'over');
         expect(c.reason, why).toBeUndefined();
-        const tube = cls === 'hyperloop';
-        if (!tube) expect(c.rise, why).toBe(under === 'hyperloop' ? 6 : 4);
-        else expect(c.rise, why).toBe(under === 'hyperloop' || under === 'maglev' ? c.rise : 2);
+        // a rail bridge's slab hangs under its bed: over a guideway it rises 5, over a tube 7
+        const least =
+          cls === 'hyperloop'
+            ? under === 'hyperloop' || under === 'maglev'
+              ? c.rise
+              : 2
+            : cls === 'maglev'
+              ? under === 'hyperloop'
+                ? 6
+                : 4
+              : under === 'hyperloop'
+                ? 7
+                : under === 'maglev'
+                  ? 5
+                  : 4;
+        expect(c.rise, why).toBe(least);
         const path = along(cls, 9, c.rise!, 30 - rampLength(cls, c.rise) - 4);
         expect(w.builder.placeBore(path, cls, 'over'), why).toBe(true);
         expect(w.track.get(x, ROW + ABOVE)?.bore, why).toBe('over');
@@ -103,12 +116,15 @@ describe('a bridge of every line', () => {
   it('says what is missing, and where', () => {
     const w = world();
     across(w, 30, 'branch');
-    const short = along('branch', 1, 4, 26).slice(0, 7);
+    const short = along('branch', 1, 4, 24).slice(0, 2 * rampLength('branch') - 1);
     expect(w.builder.checkBore(short, 'branch', 'over').reason).toBe(STR.build.boreShort(2));
     // the ramp would lie on the line it has to pass over
-    const late = straightBore(28, ROW, Dir.E, 17, 'branch').path;
+    const late = straightBore(28, ROW, Dir.E, 2 * rampLength('branch') + 9, 'branch').path;
     expect(w.builder.checkBore(late, 'branch', 'over')).toMatchObject({
-      reason: STR.build.boreRampNeeds(STR.build.boreRampInWay(STR.build.trackInWay), 2),
+      reason: STR.build.boreRampNeeds(
+        STR.build.boreRampInWay(STR.build.trackInWay),
+        rampLength('branch') - 2,
+      ),
       at: { x: 30, y: ROW },
     });
   });
@@ -158,7 +174,7 @@ describe('a bridge of every line', () => {
     commands.act(() => w.builder.placeBore(path, 'trunk', 'over'));
     w.builder.free = true;
     const saved = w.builder.boresToJSON();
-    expect(saved[0]).toMatchObject({ way: 'over', rise: 4, tier: 1, ramp: 6 });
+    expect(saved[0]).toMatchObject({ way: 'over', rise: 4, tier: 1, ramp: rampLength('trunk') });
     w.builder.free = false;
     for (const [id, n] of Object.entries(w.builder.boreRefund(w.builder.bores[0])))
       expect(n).toBeLessThanOrEqual(cost[id]);

@@ -111,9 +111,10 @@ import { PYLON_GAP, powerLinks, powerNodes, type PowerNode } from './power';
 import {
   rampLength,
   fitsUnder,
+  topUnderDeck,
+  type Lower,
   minRise,
   structureTop,
-  lowerTop,
   LOWER_TOPS,
   MAX_RISE,
   STANDARD_RISE,
@@ -1773,9 +1774,9 @@ export class Builder {
     }
     const inside = this.insideRefusal(tiles);
     if (inside) return { ok: false, cost: {}, reason: inside };
-    const top = Math.max(lowerTop(item.cls), lowerTop(item.cls2 ?? item.cls));
+    const lines = [item.cls, item.cls2 ?? item.cls];
     for (const t of tiles) {
-      const low = this.underDeck(t.x, t.y, top);
+      const low = this.underDeck(t.x, t.y, lines);
       if (low) return { ok: false, cost: {}, reason: low };
     }
     // the relief carves a cut along one axis, so nothing but a straight runs through one
@@ -3994,7 +3995,7 @@ export class Builder {
         kind = path[i][3];
       for (const t of columns[i]) {
         const why = onRamp
-          ? (this.rampRefusal(t.x, t.y) ?? this.underDeck(t.x, t.y, lowerTop(cls)))
+          ? (this.rampRefusal(t.x, t.y) ?? this.underDeck(t.x, t.y, [cls]))
           : this.belowRefusal(t.x, t.y);
         if (why) return no(why, { x: t.x, y: t.y });
         if (this.wetAt(t.x, t.y)) wet[i] = true;
@@ -4083,9 +4084,11 @@ export class Builder {
     return out;
   }
   /** Why something `top` tiles high may not stand on (x, y) for the bridges over it, or null. */
-  underDeck(x: number, y: number, top: number): string | null {
+  underDeck(x: number, y: number, what: number | readonly Lower[]): string | null {
     const base = levelAt(this.map, x, y);
-    return this.decksOver(x, y).some((d) => !fitsUnder(d.bore.cls, d.level, top, base))
+    const top = (over: TrackClass) =>
+      typeof what === 'number' ? what : Math.max(...what.map((l) => topUnderDeck(over, l)));
+    return this.decksOver(x, y).some((d) => !fitsUnder(d.bore.cls, d.level, top(d.bore.cls), base))
       ? STR.build.underBridge
       : null;
   }
@@ -4139,7 +4142,7 @@ export class Builder {
             if (why) return no(STR.build.boreRampNeeds(why, missing), t);
             continue;
           }
-          const found = this.deckObstacle(t.x, t.y);
+          const found = this.deckObstacle(t.x, t.y, cls);
           if (typeof found === 'string') return no(found, t);
           if (this.wetAt(t.x, t.y)) wet[i] = true;
           if (found.tier) tier = 2;
@@ -4177,7 +4180,11 @@ export class Builder {
    * What a bridge's deck over (x, y) has to clear, each thing as its top and the level it stands
    * on, and whether a bridge runs there already; or why none may pass over the tile at all.
    */
-  private deckObstacle(x: number, y: number): { tops: [number, number][]; tier: boolean } | string {
+  private deckObstacle(
+    x: number,
+    y: number,
+    cls: TrackClass,
+  ): { tops: [number, number][]; tier: boolean } | string {
     if (!this.free && !this.regions.isTileUnlocked(x, y)) return STR.build.locked;
     if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     if (this.stationAt(x, y) || this.stationForTrackTile(x, y)) return STR.build.crossStation;
@@ -4186,7 +4193,10 @@ export class Builder {
       tops: [number, number][] = [[0, ground]];
     const piece = this.track.get(x, y);
     if (piece) {
-      const top = Math.max(lowerTop(piece.cls), lowerTop(piece.cls2 ?? piece.cls));
+      const top = Math.max(
+        topUnderDeck(cls, piece.cls),
+        topUnderDeck(cls, piece.cls2 ?? piece.cls),
+      );
       let base = this.deckAt(x, y) ?? this.overpasses().decks.get(this.key(x, y)) ?? ground;
       // over another bridge's ramp: as high as that bridge
       const bridge = piece.bore && this.boreAt(x, y);
@@ -4206,7 +4216,7 @@ export class Builder {
     if (works && !buildingDef(works.id).bridge) tops.push([structureTop(works.id), ground]);
     const decks = this.decksOver(x, y);
     if (decks.some((d) => d.tier > 1)) return STR.build.boreThird;
-    for (const d of decks) tops.push([lowerTop(d.bore.cls), d.level]);
+    for (const d of decks) tops.push([topUnderDeck(cls, d.bore.cls), d.level]);
     return { tops, tier: decks.length > 0 };
   }
 

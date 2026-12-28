@@ -2,8 +2,8 @@ import { levelAt, type Elevated } from './elevation';
 import { Terrain } from './tiles';
 import { portClass, type TrackGraph, type TrackPiece } from './track';
 import { humpKey, humpRise, planOverpasses, type Hump, type Overpasses } from './overpass';
-import { rampShare, rampTiles, type UpperLine } from './clearance';
-import { BORE_RAMP } from './below';
+import { rampShare, rampTiles, STANDARD_RISE, stretchShare, type UpperLine } from './clearance';
+import { BORE_RAMP, rampOf, type Stretch } from './below';
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
 
 /**
@@ -69,6 +69,32 @@ function drilledLevel(drilled: BedsUnder, x: number, y: number): number | undefi
 /** The level rail stands at on (x, y): the bed the Drill made there, else the ground. */
 function railGround(map: Levels, drilled: BedsUnder, x: number, y: number): number {
   return drilledLevel(drilled, x, y) ?? levelAt(map, x, y);
+}
+
+/**
+ * The level of a bridge's bed at (x, y) of it, tile coordinates: the deck's (its feet's level and
+ * its rise) over the high part, and down each ramp by `stretchShare` to the foot. What runs on the
+ * bridge stands on this; `railProfile`'s beds are of the ground and do not count it.
+ */
+export function bridgeLevel(map: Levels, bridge: Stretch, x: number, y: number): number {
+  const { path } = bridge,
+    n = path.length,
+    ramp = rampOf(bridge),
+    rise = bridge.rise ?? STANDARD_RISE,
+    base = levelAt(map, path[0][0], path[0][1]);
+  for (const [inner, foot] of [
+    [ramp - 1, 0],
+    [n - ramp, n - 1],
+  ]) {
+    const [ix, iy] = path[inner],
+      dx = Math.sign(path[foot][0] - ix),
+      dy = Math.sign(path[foot][1] - iy),
+      // tiles from the ramp's inner edge towards its foot, and off its line
+      out = (x - ix) * dx + (y - iy) * dy + 0.5,
+      off = Math.abs((x - ix) * dy - (y - iy) * dx);
+    if (off <= 0.5 && out >= -0.5 && out <= ramp) return base + rise * stretchShare(out, ramp);
+  }
+  return base + rise;
 }
 
 /** Rail height in levels at position `t` along the bed's axis. */
