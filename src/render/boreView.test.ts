@@ -106,7 +106,12 @@ describe('the view of the stretches below', () => {
         axis: 'x' as const,
         spans: [{ from: x - 2, to: x + 2, a: 0, b: 0 }],
         flat: false,
-        sink: { at: ramp.at, out: ramp.out, levels: BORE_DROP.maglev / LEVEL_TILES },
+        sink: {
+          at: ramp.at,
+          out: ramp.out,
+          levels: BORE_DROP.maglev / LEVEL_TILES,
+          ramp: ramp.ramp,
+        },
       };
       for (const t of [x - 0.5, x, x + 0.4])
         expect(railLevel(bed, t), `${x} ${t}`).toBeCloseTo(
@@ -122,7 +127,7 @@ describe('the view of the stretches below', () => {
     const pass = (x: number, below: boolean) => {
       const s = car(objects, x, 8);
       view.begin();
-      view.enter(x, 8, below);
+      view.enter(x, 8, below ? -1 : 0);
       view.dress(s, x, 8, 0.9);
       view.end();
       return s;
@@ -153,7 +158,7 @@ describe('the view of the stretches below', () => {
       { objects, view } = setup(bore, (x) => x >= 13 && x <= 16),
       s = car(objects, 15, 8);
     view.begin();
-    view.enter(15, 8, true);
+    view.enter(15, 8, -1);
     view.dress(s, 15, 8, 1.5);
     view.end();
     expect(twins(view)).toHaveLength(1);

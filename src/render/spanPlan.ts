@@ -1,8 +1,8 @@
-import { tileToWorld, type Vec2 } from '../engine/iso';
-import { UP_TILE_PX } from '../sim/body';
+import { depthKey, type Vec2 } from '../engine/iso';
 import { rampOf, onRampOf, type Bore } from '../world/below';
 import { boreColumns, type TrackClass } from '../world/track';
 import { bedLevel, belowPath, type BelowPath } from './belowPath';
+import { FAR_LAYER, OVER_FAR, OVER_RAISED } from './hyperTube';
 import { PIER, roomForArch, VIADUCT, type RailLine } from './viaductArt';
 
 /*
@@ -192,9 +192,31 @@ export function planSpan(bore: Bore, g: SpanGround): SpanPlan {
   return { path, tier, pieces, joints };
 }
 
-/** The height of the bed over the sea at `s` along a plan's line, world px. */
-export const bedPx = (p: SpanPlan, s: number, levelPx: number) => bedLevel(p.path, s) * levelPx;
-/** World px over the sea in tiles of height. */
-export const tilesHigh = (px: number) => px / UP_TILE_PX;
-/** The place of a piece's own picture on the screen at sea level: its middle. */
-export const pieceOrigin = (p: SpanPiece) => tileToWorld(p.mid.x, p.mid.y);
+/** How far over the things of its own tile each piece's body is drawn, by what is under it. */
+const BODY: Record<Under, number> = {
+  open: FAR_LAYER,
+  // over a house of its own tile, and under the next one's
+  built: 40,
+  line: OVER_FAR,
+  raised: OVER_FAR + OVER_RAISED,
+};
+/** The front over that: past what stands on the tile, and under what stands before it. */
+const FRONT = 60,
+  FRONT_OVER = 16;
+
+/**
+ * The depths of the pieces of a bridge, of the body of each and of its front. What runs under a
+ * bridge is lower than it, and so lies on the screen behind the next piece towards the camera too:
+ * that one is over it as well.
+ */
+export function depthsOf(pieces: readonly SpanPiece[]): { body: number; front: number }[] {
+  const own = pieces.map((p) => depthKey(p.mid.x, p.mid.y)),
+    body = pieces.map((p, i) => own[i] + BODY[p.under]),
+    lifted = body.map((z, i) => {
+      for (const k of [i - 1, i + 1])
+        if (pieces[k] && pieces[k].under !== 'open' && own[k] < own[i])
+          z = Math.max(z, body[k] + 0.5);
+      return z;
+    });
+  return lifted.map((z, i) => ({ body: z, front: Math.max(own[i] + FRONT, z + FRONT_OVER) }));
+}

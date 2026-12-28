@@ -145,6 +145,26 @@ export function bedLevel(p: BelowPath, s: number): number {
   return groundLevel(p, s) + p.rise * stretchShare(outside(p, s), p.ramp);
 }
 
+const HAIR = 0.02;
+/** `at` of (x, y), or, on the edge between two tiles, of a place a hair to one side of it. */
+export function eitherSide<T>(
+  x: number,
+  y: number,
+  at: (x: number, y: number) => T | undefined,
+): T | undefined {
+  for (const [dx, dy] of [
+    [0, 0],
+    [HAIR, 0],
+    [-HAIR, 0],
+    [0, HAIR],
+    [0, -HAIR],
+  ]) {
+    const found = at(x + dx, y + dy);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 /** How far along the line the place (x, y) is, by its column; undefined off the stretch. */
 export function placeOn(p: BelowPath, x: number, y: number): number | undefined {
   const span = p.columns.get(key(Math.round(x), Math.round(y)));

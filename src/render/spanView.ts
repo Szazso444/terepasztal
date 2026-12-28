@@ -6,31 +6,24 @@ import type { Bore } from '../world/below';
 import { lowerTop } from '../world/clearance';
 import { boreColumns, type TrackClass } from '../world/track';
 import { setOwnTint } from './atmosphere';
-import { bedLevel, placeOn, type BelowPath } from './belowPath';
+import { bedLevel, eitherSide, placeOn, type BelowPath } from './belowPath';
 import { snowTint } from './guidewayExtras';
-import {
-  FAR_LAYER,
-  nearAlpha,
-  OVER_FAR,
-  OVER_RAISED,
-  tubePart,
-  type TubePart,
-  type TubeSite,
-} from './hyperTube';
+import { nearAlpha, tubePart, type TubePart, type TubeSite } from './hyperTube';
 import { BEAM_UNDER } from './raisedBeam';
 import type { Ground } from './slope';
 import {
+  depthsOf,
   outerOf,
   placeAt,
   planSpan,
   type SpanGround,
   type SpanPiece,
   type SpanPlan,
-  type Under,
 } from './spanPlan';
 import { layTrack, type TrackTile } from './trackLay';
 import {
   archOf,
+  LAP,
   pierTop,
   SLAB,
   VIADUCT,
@@ -59,17 +52,6 @@ export interface SpanHost extends SpanGround {
   track(frame: string, x: number, y: number): TrackTile | null;
 }
 
-/** How far over the things of its own tile each piece's body is drawn, by what is under it. */
-const BODY: Record<Under, number> = {
-  open: FAR_LAYER,
-  // over a house of its own tile, and under the next one's
-  built: 40,
-  line: OVER_FAR,
-  raised: OVER_FAR + OVER_RAISED,
-};
-/** The front over the body: past what stands on the tile, and under what stands before it. */
-const FRONT = 60,
-  FRONT_OVER = 16;
 /** The layer of a pier on its own place. */
 const PIER_LAYER = 6;
 const SS = 4;
@@ -246,16 +228,13 @@ export class SpanView {
       { cls } = path,
       px = this.host.levelPx(),
       bed = (s: number) => bedLevel(path, s) * px,
+      depths = depthsOf(pieces),
       frames = stretchFrames(bore),
       stone = this.host.stone(),
       rail = cls !== 'maglev' && cls !== 'hyperloop' ? cls : null;
     return pieces.map((piece, i): Stood => {
       const at = depthKey(piece.mid.x, piece.mid.y),
-        bodyZ = at + BODY[piece.under],
-        frontZ = Math.max(
-          bodyZ + 1,
-          at + (piece.under === 'open' ? FRONT : BODY[piece.under] + FRONT_OVER),
-        ),
+        { body: bodyZ, front: frontZ } = depths[i],
         out: Stood = {
           piece,
           posts: [],
@@ -338,7 +317,7 @@ export class SpanView {
         // among what stands beside it, and under what it carries
         const under = Math.min(
           depthKey(p.x, p.y) + PIER_LAYER,
-          ...beside.map((q) => depthKey(q.mid.x, q.mid.y) + BODY[q.under] - 0.5),
+          ...[depths[k - 1], depths[k]].flatMap((d) => (d ? d.body - 0.5 : [])),
         );
         out.posts.push(add({ sprite, key }, under)!);
       }
@@ -422,8 +401,8 @@ export class SpanView {
           layTrack(
             c,
             tiles,
-            piece.from,
-            piece.to,
+            piece.from - LAP,
+            piece.to + LAP,
             VIADUCT[rail].inner,
             piece.mid,
             (s, v) => {
@@ -567,9 +546,18 @@ export class SpanView {
   }
   /** The bed of the bridge on `level` at (x, y), 0 its ramps, world px over the sea. */
   bedAt(x: number, y: number, level: number): number | undefined {
-    const s = this.on(x, y, level),
-      at = s && placeOn(s.plan.path, x, y);
-    return at === undefined ? undefined : bedLevel(s!.plan.path, at) * this.host.levelPx();
+    const at = this.spot(x, y, level);
+    return at && bedLevel(at.of.plan.path, at.s) * this.host.levelPx();
+  }
+  /** The bridge of `level` at (x, y), 0 a ramp, and how far along it that is. */
+  private spot(x: number, y: number, level: number): { of: Standing; s: number } | undefined {
+    if (!this.standing.length) return undefined;
+    return eitherSide(x, y, (x, y) => {
+      if (level === 0 && !this.ramp(Math.round(x), Math.round(y))) return undefined;
+      const of = this.on(x, y, level),
+        s = of && placeOn(of.plan.path, x, y);
+      return s === undefined ? undefined : { of: of!, s };
+    });
   }
   /** The bridges over the column of (x, y), as what each is, its bed, world px, and its tier. */
   over(x: number, y: number): { cls: TrackClass; bed: number; tier: number }[] {
@@ -591,16 +579,15 @@ export class SpanView {
   }
   /** The half width between the parapets of the bridge of `level` on tile (x, y); undefined: none. */
   deckAt(x: number, y: number, level: number): number | undefined {
-    const s = this.on(x, y, level);
-    if (!s || (level === 0 && !this.ramp(Math.round(x), Math.round(y)))) return undefined;
-    const { cls } = s.bore;
+    const at = this.spot(x, y, level);
+    if (!at) return undefined;
+    const { cls } = at.of.bore;
     return cls === 'maglev' || cls === 'hyperloop' ? undefined : VIADUCT[cls as RailLine].inner;
   }
   /** The depths of the bridge of `level` at (x, y): of its body and of its front. */
   depthsAt(x: number, y: number, level: number): { body: number; front: number } | undefined {
-    const s = this.on(x, y, level),
-      at = s && placeOn(s.plan.path, x, y),
-      p = at === undefined ? undefined : s!.pieces.find((q) => at <= q.piece.to + 1e-6);
+    const at = this.spot(x, y, level),
+      p = at?.of.pieces.find((q) => at.s <= q.piece.to + 1e-6);
     return p && { body: p.bodyZ, front: p.frontZ };
   }
 

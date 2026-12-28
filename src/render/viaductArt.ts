@@ -1,5 +1,5 @@
 import { UP } from '../art/tubeArt';
-import { HALF_H, HALF_W, type Vec2 } from '../engine/iso';
+import { HALF_H, HALF_W, tileToWorld, type Vec2 } from '../engine/iso';
 import { RAIL_DECK_DEPTH } from '../world/clearance';
 import type { TrackClass } from '../world/track';
 
@@ -36,6 +36,8 @@ const HEAD = 0.03,
   COPING = 0.03;
 /** Half a pier along the line. */
 export const PIER = 0.11;
+/** How far a piece's bed runs on under the next one's, tiles, so that no seam shows. */
+export const LAP = 0.015;
 /** Half a pilaster of a parapet, over a joint. */
 const PILASTER = 0.07;
 /** How much lower than its crown an arch springs from the piers, at most. */
@@ -297,18 +299,29 @@ export function viaductPainter(c: CanvasRenderingContext2D, line: ViaductLine, s
       if (top - foot < 1) return;
       const base = Math.min(4.5, (top - foot) / 3);
       if (wet) {
-        // the ring of light water round what stands in it
-        const o = at(s, 0, foot);
-        for (const [more, colour, alpha] of [
-          [7, '#cfe9e6', 0.3],
-          [4, '#2f5f66', 0.4],
-        ] as const) {
-          c.globalAlpha = alpha;
-          c.beginPath();
-          c.ellipse(o.x, o.y, outer * 45 * 0.8 + more, outer * 22 + more * 0.6, 0, 0, Math.PI * 2);
-          c.fillStyle = colour;
-          c.fill();
-        }
+        // the light water round what stands in it
+        const { way } = place(s),
+          m = at(s, 0, foot),
+          wash = (more: number, colour: string, alpha: number) => {
+            const h = PIER + 0.035 + more,
+              w = outer + 0.03 + more;
+            trace(
+              [
+                [-h, -w],
+                [h, -w],
+                [h, w],
+                [-h, w],
+              ].map(([e, v]) => {
+                const p = tileToWorld(way.x * e - way.y * v, way.y * e + way.x * v);
+                return { x: m.x + p.x, y: m.y + p.y };
+              }),
+            );
+            c.globalAlpha = alpha;
+            c.fillStyle = colour;
+            c.fill();
+          };
+        wash(0.09, '#cfe9e6', 0.22);
+        wash(0.045, '#cfe9e6', 0.3);
         c.globalAlpha = 1;
       }
       if (held === 'posts') {
@@ -368,9 +381,10 @@ export function viaductPainter(c: CanvasRenderingContext2D, line: ViaductLine, s
         wall(from, to, side * (outer + 0.022), side, under, (s) => under(s) + 2.6, 'trim');
         wall(from, to, side * outer, side, (s) => under(s) + 2.6, bed, 'wall');
       }
-      strip(from, to, -outer, outer, bed, 'top');
+      const [a, b] = [from - LAP, to + LAP];
+      strip(a, b, -outer, outer, bed, 'top');
       // the bed of ballast lies on it, wall to wall; the line's own picture is laid over that
-      if (cls !== 'narrow') strip(from, to, -inner, inner, bed, 'top', BALLAST);
+      if (cls !== 'narrow') strip(a, b, -inner, inner, bed, 'top', BALLAST);
       track?.();
       for (const side of SIDES) parapet(from, to, side, true);
     },

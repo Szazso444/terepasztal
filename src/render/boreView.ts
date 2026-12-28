@@ -8,6 +8,7 @@ import { paintTrough, pastWindow, rampBed, rampWindow, troughLength } from './be
 import { drawBore, LOOKS, REVEALED, type BoreLayers, type BoreLook } from './belowLook';
 import {
   bedLevel,
+  eitherSide,
   belowPath,
   nearerMouth,
   outside,
@@ -370,11 +371,14 @@ export class BoreView {
   }
   /** The bed on `level` at (x, y), 0 a ramp, world px over the sea; undefined where there is none. */
   bedAt(x: number, y: number, level: number): number | undefined {
-    const s = this.standing.length && level <= 0 ? this.find(x, y) : undefined;
-    if (!s || (level === 0 && !s.path.ramps.has(key(Math.round(x), Math.round(y)))))
-      return undefined;
-    const at = placeOn(s.path, x, y);
-    return at === undefined ? undefined : bedLevel(s.path, at) * this.host.levelPx();
+    if (!this.standing.length || level > 0) return undefined;
+    return eitherSide(x, y, (x, y) => {
+      const s = this.find(x, y);
+      if (!s || s.path.ramps.has(key(Math.round(x), Math.round(y))) !== (level === 0))
+        return undefined;
+      const at = placeOn(s.path, x, y);
+      return at === undefined ? undefined : bedLevel(s.path, at) * this.host.levelPx();
+    });
   }
   /** What a line's own picture on ramp tile (x, y) shows in; null off the ramps. */
   windowAt(x: number, y: number): Graphics | null {

@@ -775,7 +775,9 @@ export class TrainRenderer {
     const cur: VehiclePose | undefined = t.vehiclePoses[i];
     if (!cur) return;
     const prev = t.prevVehiclePoses[i];
-    this.offTrack = !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
+    // one on a stretch has its track there, over or under the ground
+    this.offTrack =
+      !this.level && !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
     this.share = nightShare(t, i);
     const flip = t.reversed ? Math.PI : 0;
     const engine = engineAt(t, i);
@@ -914,7 +916,9 @@ export class TrainRenderer {
     const cur: VehiclePose | undefined = t.vehiclePoses[i];
     if (!cur) return ends;
     const prev = t.prevVehiclePoses[i];
-    this.offTrack = !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
+    // one on a stretch has its track there, over or under the ground
+    this.offTrack =
+      !this.level && !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
     this.share = nightShare(t, i);
     const flip = t.reversed ? Math.PI : 0;
     const engine = engineAt(t, i);

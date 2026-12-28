@@ -66,8 +66,10 @@ export function rampPoint(dir: Dir, away: boolean, a: number, v: number, z: numb
 
 /** Where the trough begins, tiles out from the portal. */
 export function troughLength(line: TrackClass, ramp: number): number {
-  for (let a = 0; a < ramp; a += 0.02)
-    if (rampBed(line, ramp, a) + TROUGH[line].floor >= -0.004) return a;
+  // a railway's lies in it to the foot of the ramp
+  if (TROUGH[line].floor)
+    for (let a = 0; a < ramp; a += 0.02)
+      if (rampBed(line, ramp, a) + TROUGH[line].floor >= 0) return a;
   return ramp;
 }
 
