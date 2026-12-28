@@ -9,8 +9,7 @@ import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import type { IslePiece } from '../isle';
 import { surfaceNoise } from '../terrainMaterials';
-import { SOFT_BANKS } from './bank';
-import { wetAt } from './taiga';
+import { SOFT_BANKS, strayAt } from './bank';
 
 /** The plants of a land's banks, the commonest first. */
 const PLANTS: Readonly<Record<number, readonly string[]>> = {
@@ -40,8 +39,11 @@ const EDGE = [
   'land_taiga/lichen',
   'land_taiga/heather_low',
   'land_taiga/birch_dwarf',
+  'banks/heather',
   'land_taiga/boulders_sunk',
+  'land_taiga/heather_low',
 ];
+const stray: [number, number] = [0, 0];
 /** Those of the high country. */
 const HIGH = ['land_stone/dwarf_pine', 'land_stone/pale_grass', 'land_stone/alpine_rose'];
 /** The level from which it is high, and from which nothing of the kind grows. */
@@ -69,26 +71,32 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
     for (const [k, [dx, dy]] of [
       [1, 0],
       [0, 1],
+      [-1, 0],
+      [0, -1],
     ].entries()) {
       const nx = x + dx,
         ny = y + dy;
-      if (nx >= map.w || ny >= map.h || levelAt(map, nx, ny) >= level) continue;
-      if (!TURF.has(map.terrain[ny * map.w + nx])) continue;
+      if (nx < 0 || ny < 0 || nx >= map.w || ny >= map.h) continue;
+      if (levelAt(map, nx, ny) >= level || !TURF.has(map.terrain[ny * map.w + nx])) continue;
       const roll = (n: number) => hash2(wx * 5 + k + n * 11, wy * 5 - k - n * 17, map.seed + 5449),
-        group = surfaceNoise(wx / 1.9 - 13, wy / 1.9 + 5, map.seed + 5451) - 0.5;
-      for (let n = 0; n < 3; n++) {
-        if (roll(n) > group * 3.4) continue;
-        const t = (n - 1) * 0.3 + (roll(3 + n) - 0.5) * 0.3,
-          o = 0.12 + 0.3 * roll(6 + n);
-        // nothing stands in a pool of the bog
-        if (wetAt(wx + (dx ? o : t), wy + (dy ? o : t))) continue;
+        group = surfaceNoise(wx / 1.9 - 13, wy / 1.9 + 5, map.seed + 5451) - 0.48;
+      for (let n = 0; n < 4; n++) {
+        if (roll(n) > group * 3.6) continue;
+        const t = (n - 1.5) * 0.25 + (roll(4 + n) - 0.5) * 0.2,
+          // on the line itself, a little to its upper side, wherever the line has strayed to
+          o = 0.34 + 0.14 * roll(8 + n);
+        strayAt(wx + dx * 0.5 + (dx ? 0 : t), wy + dy * 0.5 + (dy ? 0 : t), 0, stray, 1);
+        // but on its own tile, which it gives up where something is built
+        const own = (v: number) => Math.max(-0.48, Math.min(0.48, v)),
+          px = x + own(dx * o + (dx ? -stray[0] : t)),
+          py = y + own(dy * o + (dy ? -stray[1] : t));
         out.push({
-          id: EDGE[Math.floor(roll(9 + n) * EDGE.length)],
-          x: x + (dx ? o : t),
-          y: y + (dy ? o : t),
+          id: EDGE[Math.floor(roll(12 + n) * EDGE.length)],
+          x: px,
+          y: py,
           foam: false,
-          scale: 0.5 + 0.55 * roll(12 + n),
-          ...(roll(15 + n) < 0.5 && { flip: true }),
+          scale: 0.45 + 0.55 * roll(16 + n),
+          ...(roll(20 + n) < 0.5 && { flip: true }),
         });
       }
     }

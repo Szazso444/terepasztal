@@ -207,7 +207,7 @@ describe('the light of a one-level bank', () => {
         expect(foot).toBeLessThan(0.82);
         expect(rim / foot).toBeGreaterThan(1.45);
         expect(foot).toBeGreaterThan(0.45);
-        for (const [high, low] of run) expect(high / low).toBeGreaterThan(1.25);
+        for (const [high, low] of run) expect(high / low).toBeGreaterThan(1.35);
       }
     });
 

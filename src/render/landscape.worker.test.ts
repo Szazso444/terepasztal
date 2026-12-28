@@ -1253,3 +1253,82 @@ describe('the painter on a wall of rock', () => {
     expect(onWall).toBe(0);
   }, 30_000);
 });
+
+describe('the painter on the steps of the cold country', () => {
+  it('tells a step at the zoom of play from what grows on level ground', async () => {
+    const map = emptyMap(5, 32, 32, Terrain.Grass, 40, 60);
+    map.biome!.fill(Biome.Taiga);
+    map.generatedLevel = new Uint8Array(32 * 32);
+    for (let y = 8; y < 24; y++) for (let x = 8; x < 24; x++) map.generatedLevel[y * 32 + x] = 1;
+    const relief = buildRelief(map, new Set());
+    replies = [];
+    await send({
+      map: { ...map },
+      relief,
+      version: 1,
+      tint: 0xffffff,
+      city: [],
+      snowLevels: BIOME_DEFS.map((def) => def.snowLevel),
+    });
+    replies = [];
+    // luma by quarter world pixels of the whole map's picture
+    const at = new Map<number, number>();
+    for (let y = 0; y < 32; y += 8)
+      for (let x = 0; x < 32; x += 8) {
+        await send({ id: `${x},${y}`, x, y, w: 8, h: 8, version: 1, scale: 1 });
+        const r = replies.pop()!;
+        expect(r.error).toBeUndefined();
+        for (let py = 0; py < r.height; py++)
+          for (let px = 0; px < r.width; px++) {
+            const k = (py * r.width + px) * 4;
+            if (r.pixels[k + 3] === 255)
+              at.set(
+                (py + Math.round(r.top) + 500) * 4096 + px + Math.round(r.left) + 2048,
+                0.3 * r.pixels[k] + 0.59 * r.pixels[k + 1] + 0.11 * r.pixels[k + 2],
+              );
+          }
+      }
+    /** The mean over a third of a tile round map point (x, y). */
+    const patch = (x: number, y: number) => {
+      let sum = 0,
+        n = 0;
+      for (let a = -0.15; a <= 0.16; a += 0.05)
+        for (let b = -0.15; b <= 0.16; b += 0.05) {
+          const p = x + a,
+            q = y + b,
+            v = at.get(
+              Math.floor((p + q) * 16 - reliefHeight(map, relief, p, q) + 500) * 4096 +
+                Math.floor((p - q) * 32 + 2048),
+            );
+          if (v !== undefined) {
+            sum += v;
+            n++;
+          }
+        }
+      return sum / n;
+    };
+    const level: number[] = [];
+    for (let y = 10; y <= 21; y += 0.4) for (let x = 10; x <= 21; x += 0.4) level.push(patch(x, y));
+    const mean = level.reduce((a, b) => a + b, 0) / level.length,
+      spread = Math.sqrt(level.reduce((a, b) => a + (b - mean) ** 2, 0) / level.length);
+    const stand: number[] = [];
+    for (const side of [
+      (t: number, d: number) => [23.5 + d, t],
+      (t: number, d: number) => [t, 23.5 + d],
+      (t: number, d: number) => [7.5 - d, t],
+      (t: number, d: number) => [t, 7.5 - d],
+    ])
+      for (let t = 9; t <= 22; t += 0.33) {
+        const across = [-0.8, -0.65, -0.5, -0.35, -0.2, 0.2, 0.35, 0.5, 0.65, 0.8].map((d) => {
+          const [x, y] = side(t, d);
+          return patch(x, y);
+        });
+        stand.push(Math.max(...across.slice(0, 6)) - Math.min(...across.slice(4)));
+      }
+    const told = stand.filter((v) => v > 2 * spread).length / stand.length;
+    expect(
+      told,
+      `spread ${spread.toFixed(1)}, ${stand.map((v) => v.toFixed(0)).join()}`,
+    ).toBeGreaterThan(0.8);
+  }, 120_000);
+});
