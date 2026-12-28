@@ -68,8 +68,11 @@ describe('a slip face', () => {
         luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
       for (const axis of [0, 1]) {
         let least = 999;
-        for (let d = 26.6; d < 28.4; d += 0.01) {
-          const [x, y] = axis ? [20.3, d] : [d, 20.3],
+        // somewhere along the side: a stretch of it may be a ramp (below)
+        for (let n = 0; n < 9 * 90; n++) {
+          const d = 26.6 + (n % 90) * 0.02,
+            along = 15.3 + Math.floor(n / 90) * 1.1,
+            [x, y] = axis ? [along, d] : [d, along],
             slip = slipOf(relief, 40, 40, x, y),
             color = ground.slice();
           if (slip) lightSlip(color, slip, 1, x, y, 0.02, 0, cold);

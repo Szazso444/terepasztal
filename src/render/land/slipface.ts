@@ -270,7 +270,7 @@ export function slipAt(
         (mine - 0.5) * middle;
     // a face lies at one angle, and only at its foot a little less
     sum += t <= 0 ? 0 : t >= 1 ? 1 : t * (0.78 + 0.22 * t);
-    if (look && t > -4 && t < 3 && out.count < MANY) {
+    if (look && t < 3 && out.count < MANY) {
       const s = out.sides[out.count++];
       // what holds the tile's own level bends the slope alone: what has slid runs straight on over it
       const plain = Math.hypot(mx, my),
@@ -609,9 +609,9 @@ function lightSide(
   const long = s.mound ? 0.7 : surfaceNoise(f.cx / 1.9 - 4, f.cy / 1.9 + 9, 5451),
     deep = s.mound
       ? 0.72
-      : 0.6 + 0.55 * unit((surfaceNoise(f.cx / 2.7 + 5, f.cy / 2.7, 5453) - 0.3) / 0.4);
+      : 0.34 + 0.84 * unit((surfaceNoise(f.cx / 1.5 + 5, f.cy / 1.5, 5453) - 0.3) / 0.4);
   // (the slope itself is short, as every tile's middle lies level; the sand that has slid runs on)
-  f.wide = s.mound ? wide * 1.6 : wide * 0.7 + 0.3 + 0.6 * long;
+  f.wide = s.mound ? wide * 1.6 : wide * 0.7 + 0.12 + 1.1 * long;
   f.tx = -ny;
   f.ty = nx;
   f.away = s.mound ? 1 : 0.3 + 0.7 * unit(0.5 - toSun * 0.62);

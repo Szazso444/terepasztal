@@ -17,7 +17,7 @@ import type { StoneSheet } from './laid';
 import { stoneAt } from './slipface';
 
 type RGB = readonly [number, number, number];
-const COLD: RGB = [0.82, 0.87, 0.96],
+const COLD: RGB = [0.76, 0.86, 1.06],
   LIP: RGB = [255, 238, 200],
   LIP_COLD: RGB = [246, 238, 222],
   SHADE: RGB = [112, 72, 44];

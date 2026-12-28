@@ -101,6 +101,27 @@ const GROUPS: readonly (readonly (readonly [number, number, LaidId, number])[])[
     [-1, 0, 'dark_stones', 0.7],
   ],
 ];
+/** Whether the ground about tile (x, y) is wide and level enough for a dune to be painted there (desert.ts). */
+function roomy(levels: Uint8Array | undefined, w: number, h: number, x: number, y: number) {
+  if (!levels) return true;
+  let same = 0,
+    all = 0;
+  for (let b = Math.max(0, y - 4); b <= Math.min(h - 1, y + 4); b++)
+    for (let a = Math.max(0, x - 4); a <= Math.min(w - 1, x + 4); a++) {
+      all++;
+      if (levels[b * w + a] === levels[y * w + x]) same++;
+    }
+  return same > all * 0.85;
+}
+/** Whether no steep side of a dune, nor the sand that has slid from it, is near: they stay clean. */
+function offDunes(wx: number, wy: number, way: number) {
+  for (let q = 0; q < 24; q++) {
+    const far = 0.6 * (1 + Math.floor(q / 8));
+    if (onSlipFace(wx + far * Math.cos(q * 0.785), wy + far * Math.sin(q * 0.785), way))
+      return false;
+  }
+  return !onSlipFace(wx, wy, way);
+}
 /** What of a group lies on world tile (wx, wy). */
 function outcropAt(wx: number, wy: number, seed: number) {
   const i = Math.floor(wx / OUTCROP),
@@ -114,7 +135,7 @@ function outcropAt(wx: number, wy: number, seed: number) {
   if (n < 0) return null;
   const [, , id, large] = list[n];
   return {
-    id,
+    ...{ id, dx, dy },
     large: large * (0.9 + 0.2 * roll(10 + n)),
     px: (roll(20 + n) - 0.5) * 0.24 - dx * 0.3,
     py: (roll(30 + n) - 0.5) * 0.24 - dy * 0.3,
@@ -191,7 +212,14 @@ export function strewnOn(
     }
   };
   // a layered rock, blocks that have come down or half-buried slabs: singly, and seldom
-  const outcrop = d.pan < 0 && !onSlipFace(wx, wy, way) ? outcropAt(wx, wy, map.seed) : null;
+  const found = d.pan < 0 ? outcropAt(wx, wy, map.seed) : null,
+    // the whole group stands or none of it, as its middle says
+    outcrop =
+      found &&
+      (offDunes(wx - found.dx, wy - found.dy, way) ||
+        !roomy(levels, w, h, x - found.dx, y - found.dy))
+        ? found
+        : null;
   if (outcrop && !edge) {
     const { id, large, px, py, mirror } = outcrop;
     out.push({
