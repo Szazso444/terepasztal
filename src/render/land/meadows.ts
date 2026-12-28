@@ -67,7 +67,7 @@ export function onLand(map: Ground) {
   if (own === climates && ground?.w === map.w && ground.seed === map.seed) return;
   climates = own;
   ground = map;
-  parcels.clear();
+  for (const known of [parcels, firsts, moved, held]) known.clear();
   ranges.clear();
   last.seed = asked.seed = bloomed.seed = NaN;
 }
@@ -93,114 +93,195 @@ function taken(x: number, y: number) {
   if (tx < 0 || ty < 0 || tx >= ground.w || ty >= ground.h) return false;
   return ground.terrain[ty * ground.w + tx] !== Terrain.Grass;
 }
+/** Where a field lies: its first tile and its size. */
+interface Site {
+  x0: number;
+  y0: number;
+  w: number;
+  h: number;
+}
+/** The least tiles across a field that had to move, and what it takes where there is room. */
+const LEAST = 6,
+  AMPLE = 8;
+/** Tiles past its own square that a field may go where its square has no room, and what it keeps from another. */
+const ASTRAY = 12,
+  APART = 2;
+/** Whether dry country lies nearer than a field may be to one of its tiles. */
+function dryNear({ x0, y0, w, h }: Site) {
+  for (let y = y0 - DRY_CLEAR; y < y0 + h + DRY_CLEAR; y++)
+    for (let x = x0 - DRY_CLEAR; x < x0 + w + DRY_CLEAR; x++)
+      if (parched(x, y)) {
+        const dx = Math.max(x0 - x, 0, x - x0 - w + 1),
+          dy = Math.max(y0 - y, 0, y - y0 - h + 1);
+        if (dx * dx + dy * dy < DRY_CLEAR ** 2) return true;
+      }
+  return false;
+}
 /**
- * The first tile and the size of a field of `w` by `h` tiles that would lie at (x0, y0) in its square
- * from (sx, sy): there where the land is green all round it, else the best room the square has left,
- * smaller if it must be, or null where the dry country has it all.
+ * The best place for a field that cannot lie at `was`, within the `side` tiles from (sx, sy): open
+ * meadow with nothing else a tile round it, as large as can be and near its first one; null where
+ * there is none large enough. It grows to `ample` tiles across and keeps clear of `others`.
  */
 function roomFor(
-  seed: number,
   sx: number,
   sy: number,
-  x0: number,
-  y0: number,
-  w: number,
-  h: number,
+  side: number,
+  was: Site,
+  ample: number,
+  others: readonly Site[],
 ) {
-  if (ground?.seed !== seed) return { x0, y0, w, h };
   const R = DRY_CLEAR,
-    side = PARCELS + 4,
-    // the tiles too near dry country
-    near = new Uint8Array(PARCELS ** 2);
-  let any = false;
-  for (let y = -R; y < PARCELS + R; y++)
-    for (let x = -R; x < PARCELS + R; x++) {
-      if (!parched(sx + x, sy + y)) continue;
-      any = true;
-      for (let v = Math.max(0, y - R); v <= Math.min(PARCELS - 1, y + R); v++)
-        for (let u = Math.max(0, x - R); u <= Math.min(PARCELS - 1, x + R); u++)
-          if ((u - x) ** 2 + (v - y) ** 2 < R * R) near[v * PARCELS + u] = 1;
-    }
-  if (!any) return { x0, y0, w, h };
-  // how many tiles before each are so, and how many are no open grass
-  const dry = new Int32Array((side + 1) ** 2),
-    shut = new Int32Array((side + 1) ** 2),
-    count = (of: Int32Array, k: number, is: boolean | number) => {
-      of[k] = of[k - 1] + of[k - side - 1] - of[k - side - 2] + (is ? 1 : 0);
+    // the tiles it cannot have
+    shut = new Uint8Array(side * side),
+    bar = (x: number, y: number, r: number, round = false) => {
+      for (let v = Math.max(0, y - r); v <= Math.min(side - 1, y + r); v++)
+        for (let u = Math.max(0, x - r); u <= Math.min(side - 1, x + r); u++)
+          if (!round || (u - x) ** 2 + (v - y) ** 2 < r * r) shut[v * side + u] = 1;
     };
+  for (let y = -R; y < side + R; y++)
+    for (let x = -R; x < side + R; x++) {
+      if (parched(sx + x, sy + y)) bar(x, y, R, true);
+      else if (taken(sx + x, sy + y)) bar(x, y, 1);
+    }
+  for (const o of others)
+    for (let y = o.y0; y < o.y0 + o.h; y++)
+      for (let x = o.x0; x < o.x0 + o.w; x++) bar(x - sx, y - sy, APART);
+  // how many tiles before each are shut
+  const sum = new Int32Array((side + 1) ** 2);
   for (let y = 0; y < side; y++)
     for (let x = 0; x < side; x++) {
       const k = (y + 1) * (side + 1) + x + 1;
-      count(dry, k, x < PARCELS && y < PARCELS && near[y * PARCELS + x]);
-      count(shut, k, taken(sx + x, sy + y));
+      sum[k] = sum[k - 1] + sum[k - side - 1] - sum[k - side - 2] + shut[y * side + x];
     }
-  const sum = (of: Int32Array, ax: number, ay: number, bx: number, by: number) =>
-    of[by * (side + 1) + bx] -
-    of[ay * (side + 1) + bx] -
-    of[by * (side + 1) + ax] +
-    of[ay * (side + 1) + ax];
-  let best = null as { x0: number; y0: number; w: number; h: number } | null,
+  let best: Site | null = null,
     most = -Infinity;
-  for (let b = h; b >= Math.min(h, 5); b--)
-    for (let a = w; a >= Math.min(w, 6); a--)
-      for (let v = 1; v + b < PARCELS; v++)
-        for (let u = 1; u + a < PARCELS; u++) {
-          if (sum(dry, u, v, u + a, v + b)) continue;
-          const worth =
-            a * b * 1.4 -
-            Math.hypot(sx + u - x0, sy + v - y0) * 2 -
-            sum(shut, u, v, u + a, v + b) * 3 -
-            // a wood before it would hide it
-            sum(shut, u, v, u + a + 2, v + b + 2) * 0.5;
+  for (let h = Math.max(was.h, ample); h >= LEAST; h--)
+    for (let w = Math.max(was.w, ample); w >= LEAST; w--)
+      for (let v = 1; v + h < side; v++)
+        for (let u = 1; u + w < side; u++) {
+          const top = v * (side + 1) + u,
+            low = top + h * (side + 1);
+          if (sum[low + w] - sum[top + w] - sum[low] + sum[top]) continue;
+          const worth = w * h * 1.4 - Math.hypot(sx + u - was.x0, sy + v - was.y0) * 2;
           if (worth <= most) continue;
           most = worth;
-          best = { x0: sx + u, y0: sy + v, w: a, h: b };
+          best = { x0: sx + u, y0: sy + v, w, h };
         }
   return best;
 }
 /** One number for a world tile. */
 export const tileKey = (x: number, y: number) => (y + 32768) * 65536 + x + 32768;
-const parcels = new Known<Parcel | null>();
-/** The parcel of square (cx, cy) of `PARCELS` tiles, or null. */
-export const parcelIn = (seed: number, cx: number, cy: number) =>
-  parcels.of(seed, cx, cy, () => makeParcel(seed, cx, cy));
-function makeParcel(seed: number, cx: number, cy: number): Parcel | null {
-  const roll = (k: number) => hash2(cx * 5 + k, cy * 5 - k, seed + 5201 + k);
-  if (roll(0) >= PARCEL_SHARE) return null;
-  const w = 6 + Math.floor(roll(1) * 4),
-    h = 5 + Math.floor(roll(2) * 4),
-    at = roomFor(
-      ...([seed, cx * PARCELS, cy * PARCELS] as const),
-      cx * PARCELS + 1 + Math.floor(roll(3) * (PARCELS - w - 2)),
-      cy * PARCELS + 1 + Math.floor(roll(4) * (PARCELS - h - 2)),
-      ...([w, h] as const),
-    ),
+const parcels = new Known<Parcel | null>(),
+  firsts = new Known<Settled>(),
+  moved = new Known<Parcel | null>(),
+  held = new Known<readonly Parcel[]>();
+/** What square (cx, cy) of `PARCELS` tiles has of its own: a parcel, or one that finds no room in it. */
+interface Settled {
+  p: Parcel | null;
+  /** where it would have lain, had the square room for it */
+  out: Site | null;
+}
+const rollAt = (seed: number, cx: number, cy: number) => (k: number) =>
+  hash2(cx * 5 + k, cy * 5 - k, seed + 5201 + k);
+const firstIn = (seed: number, cx: number, cy: number) =>
+  firsts.of(seed, cx, cy, () => {
+    const roll = rollAt(seed, cx, cy);
+    if (roll(0) >= PARCEL_SHARE) return { p: null, out: null };
+    const w = 6 + Math.floor(roll(1) * 4),
+      h = 5 + Math.floor(roll(2) * 4),
+      was = {
+        x0: cx * PARCELS + 1 + Math.floor(roll(3) * (PARCELS - w - 2)),
+        y0: cy * PARCELS + 1 + Math.floor(roll(4) * (PARCELS - h - 2)),
+        ...{ w, h },
+      };
+    if (ground?.seed !== seed || !dryNear(was))
+      return { p: parcelOf(seed, cx, cy, was), out: null };
+    const at = roomFor(cx * PARCELS, cy * PARCELS, PARCELS, was, LEAST, []);
+    return at ? { p: parcelOf(seed, cx, cy, at), out: null } : { p: null, out: was };
+  });
+function parcelOf(seed: number, cx: number, cy: number, { x0, y0, w, h }: Site): Parcel {
+  const roll = rollAt(seed, cx, cy),
     r = roll(5);
-  if (!at) return null;
-  const { x0, y0 } = at;
   return {
-    ...{ x0, y0, x1: x0 + at.w, y1: y0 + at.h },
+    ...{ x0, y0, x1: x0 + w, y1: y0 + h },
     use: r < 0.36 ? 'hay' : r < 0.8 ? 'pasture' : 'flowers',
     own: Math.floor(roll(6) * 1e6),
     bloom: Math.floor(roll(7) * BLOOMS.length),
     along: roll(8) < 0.5,
   };
 }
-/** The square last asked for, and its parcel: the next point asked about is nearly always in it. */
-const last = { seed: NaN, cx: 0, cy: 0, p: null as Parcel | null };
+const siteOf = (p: Parcel): Site => ({ x0: p.x0, y0: p.y0, w: p.x1 - p.x0, h: p.y1 - p.y0 });
+/** Every square within `r` of (cx, cy), without it. */
+function* about(cx: number, cy: number, r: number) {
+  for (let y = cy - r; y <= cy + r; y++)
+    for (let x = cx - r; x <= cx + r; x++) if (x !== cx || y !== cy) yield [x, y] as const;
+}
+/** Where the parcel of a square without room for it goes: over the square's edge, clear of the settled ones. */
+const movedIn = (seed: number, cx: number, cy: number) =>
+  moved.of(seed, cx, cy, () => {
+    const { out } = firstIn(seed, cx, cy);
+    if (!out) return null;
+    const others = [...about(cx, cy, 1)].flatMap(([x, y]) => {
+        const { p } = firstIn(seed, x, y);
+        return p ? [siteOf(p)] : [];
+      }),
+      at = roomFor(
+        ...([cx * PARCELS - ASTRAY, cy * PARCELS - ASTRAY, PARCELS + 2 * ASTRAY] as const),
+        ...([out, AMPLE, others] as const),
+      );
+    return at && parcelOf(seed, cx, cy, at);
+  });
+/** The parcel that belongs to square (cx, cy) of `PARCELS` tiles, wherever it lies, or null. */
+export const parcelIn = (seed: number, cx: number, cy: number) =>
+  parcels.of(seed, cx, cy, () => {
+    const { p, out } = firstIn(seed, cx, cy);
+    if (!out) return p;
+    const at = movedIn(seed, cx, cy);
+    if (!at) return null;
+    // of two that would go to one place the one of the square before has it
+    for (const [x, y] of about(cx, cy, 2)) {
+      if (y > cy || (y === cy && x > cx)) continue;
+      const q = movedIn(seed, x, y);
+      if (q && Math.max(q.x0 - at.x1, at.x0 - q.x1, q.y0 - at.y1, at.y0 - q.y1) < APART)
+        return null;
+    }
+    return at;
+  });
+/** The parcels that lie in a square or within `APART` tiles of it: its own, and one gone astray. */
+const heldBy = (seed: number, cx: number, cy: number) =>
+  held.of(seed, cx, cy, () => {
+    const own = parcelIn(seed, cx, cy),
+      out = own ? [own] : [];
+    if (ground?.seed !== seed) return out;
+    for (const [x, y] of about(cx, cy, 1)) {
+      if (!firstIn(seed, x, y).out) continue;
+      const q = parcelIn(seed, x, y);
+      if (
+        q &&
+        q.x1 + APART > cx * PARCELS &&
+        q.x0 - APART < (cx + 1) * PARCELS &&
+        q.y1 + APART > cy * PARCELS &&
+        q.y0 - APART < (cy + 1) * PARCELS
+      )
+        out.push(q);
+    }
+    return out;
+  });
+/** The square last asked for, and its parcels: the next point asked about is nearly always in it. */
+const last = { seed: NaN, cx: 0, cy: 0, of: [] as readonly Parcel[] };
 /** The parcel world point (wx, wy) lies in, or within `margin` tiles of, or null. */
 export function parcelAt(seed: number, wx: number, wy: number, margin = 0): Parcel | null {
-  // a parcel keeps a tile off the edge of its square, so a point's own square is all it can be in
+  // a parcel keeps a tile off the edge of its square, so what its square holds is all it can be in
   const cx = Math.floor((wx + 0.5) / PARCELS),
     cy = Math.floor((wy + 0.5) / PARCELS);
   if (cx !== last.cx || cy !== last.cy || seed !== last.seed) {
-    last.p = parcelIn(seed, cx, cy);
+    last.of = heldBy(seed, cx, cy);
     last.seed = seed;
     last.cx = cx;
     last.cy = cy;
   }
-  const { p } = last;
-  return p && edgeOf(p, wx, wy) > -margin ? p : null;
+  for (const p of last.of) if (edgeOf(p, wx, wy) > -margin) return p;
+  return null;
 }
 /** How far world point (wx, wy) is inside parcel `p`, tiles; below 0 outside. */
 export const edgeOf = (p: Parcel, wx: number, wy: number) =>
@@ -239,13 +320,16 @@ export function* rangesIn(seed: number, x0: number, y0: number, x1: number, y1: 
       if (p) yield p;
     }
 }
-/** The parcels of the squares that reach into a rectangle of world tiles. */
+/** The parcels of the squares that reach into a rectangle of world tiles, and those gone astray into it. */
 export function* parcelsIn(seed: number, x0: number, y0: number, x1: number, y1: number) {
+  const seen = new Set<Parcel>();
   for (let cy = Math.floor(y0 / PARCELS); cy <= Math.floor(y1 / PARCELS); cy++)
-    for (let cx = Math.floor(x0 / PARCELS); cx <= Math.floor(x1 / PARCELS); cx++) {
-      const p = parcelIn(seed, cx, cy);
-      if (p) yield p;
-    }
+    for (let cx = Math.floor(x0 / PARCELS); cx <= Math.floor(x1 / PARCELS); cx++)
+      for (const p of heldBy(seed, cx, cy))
+        if (!seen.has(p)) {
+          seen.add(p);
+          yield p;
+        }
 }
 
 /** Wild flower meadows: one square of this many tiles holds one or none. */
@@ -405,14 +489,19 @@ function stepsOf(seed: number, p: Parcel, n: number) {
     // comes through square has the gate itself
     main = 1 + (p.own % 2),
     has = n === main || (n === (main + 2) % 4 && p.own % 5 < 3),
-    gate = ways
-      ? ways === 1 && way > 0 && way < count
-        ? way
-        : -1
-      : has
-        ? 2 + Math.floor(hash2(p.own + n * 31, 1, 5407) * Math.max(1, count - 3))
-        : -1;
-  return { along, count, at, gate, open: (k: number) => k === gate || trod[k] };
+    kept = p.use === 'pasture',
+    // beasts are kept in: a path that comes through has a gate, however it crosses the hedge
+    gate =
+      ways && kept
+        ? Math.max(1, Math.min(count - 1, way + (ways >> 1)))
+        : ways
+          ? ways === 1 && way > 0 && way < count
+            ? way
+            : -1
+          : has
+            ? 2 + Math.floor(hash2(p.own + n * 31, 1, 5407) * Math.max(1, count - 3))
+            : -1;
+  return { along, count, at, gate, open: (k: number) => k === gate || (!kept && trod[k]) };
 }
 
 /** How a grazed parcel is used: its gate, the trough, the tree the beasts lie under, their middle. */
@@ -582,6 +671,8 @@ export interface Bound {
   row?: readonly (readonly [number, number])[];
   /** it stands only between its neighbours: with one of them gone this is put there instead, or nothing */
   tied?: string;
+  /** it stands only where a tree of the map's has the place of each of these */
+  unless?: readonly (readonly [number, number])[];
 }
 /** Tiles from one bush of a hedge to the next, and how small the last one before a gap is. */
 const HEDGE_STEP = 0.82,
@@ -667,7 +758,18 @@ export function boundsOf(seed: number, p: Parcel): ReadonlyMap<number, readonly 
       [ux, uy] = used.trough;
     put({ id: 'ring', x: tx, y: ty, scale: 0.9, flat: true });
     put({ id: 'shade', x: tx, y: ty, scale: 1.35 });
-    put({ id: 'trough', x: ux, y: uy });
+    // where a tree of the map's stands in its place it moves on along the way to the tree
+    const spots = [0, 0.34, 0.62].map((t, n) => {
+      const d = Math.hypot(tx - ux, ty - uy) || 1,
+        aside = n ? 0.5 : 0;
+      return [
+        ux + (tx - ux) * t - ((ty - uy) / d) * aside,
+        uy + (ty - uy) * t + ((tx - ux) / d) * aside,
+      ] as const;
+    });
+    spots.forEach(([x, y], n) =>
+      put({ id: 'trough', x, y, scale: 1.1, ...(n && { unless: spots.slice(0, n) }) }),
+    );
     // the hay stands under the tree, before its trunk, where the beasts come for it
     put({ id: 'rick', x: tx + 0.62, y: ty + 0.42, scale: 1.15 });
     put({ id: 'bales', x: tx + 0.1, y: ty + 0.78 });

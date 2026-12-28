@@ -11,21 +11,11 @@ import {
   rangesIn,
   tallAt,
   tileKey,
-  type Parcel,
 } from './meadows';
 import { swells } from './ground';
 import { herdOf } from './meadowLife';
 
 const SEEDS = [4242, 7, 31337];
-/** Steps of the hedge of `p` a trodden path takes out. */
-const trodden = (seed: number, p: Parcel) => {
-  let n = 0;
-  for (let x = p.x0; x < p.x1; x += 0.2)
-    for (const y of [p.y0 - 0.36, p.y1 - 0.64]) if (pathAt(seed, x, y) < 0.55) n++;
-  for (let y = p.y0; y < p.y1; y += 0.2)
-    for (const x of [p.x0 - 0.36, p.x1 - 0.64]) if (pathAt(seed, x, y) < 0.55) n++;
-  return n;
-};
 const list = (seed: number) => [...parcelsIn(seed, -200, -200, 200, 200)];
 
 describe('the plan of the grassland', () => {
@@ -62,8 +52,9 @@ describe('the plan of the grassland', () => {
           for (const b of things) {
             expect(tileKey(Math.round(b.x), Math.round(b.y))).toBe(key);
             expect(edgeOf(p, b.x, b.y)).toBeGreaterThanOrEqual(0);
-            // no hedge on a trodden path
-            if (b.id.startsWith('hedge')) expect(pathAt(seed, b.x, b.y)).toBeGreaterThan(0.4);
+            // no hedge on a trodden path, but round beasts, who are kept in: there the path has a gate
+            if (b.id.startsWith('hedge') && p.use !== 'pasture')
+              expect(pathAt(seed, b.x, b.y)).toBeGreaterThan(0.4);
             if (!/^gate_[xy]|stile/.test(b.id)) continue;
             ways++;
             // the hedge comes up to its posts from both sides, or it is no gate
@@ -73,7 +64,7 @@ describe('the plan of the grassland', () => {
                 0.1,
               );
           }
-        if (p.use === 'pasture') expect(ways + trodden(seed, p)).toBeGreaterThan(0);
+        if (p.use === 'pasture') expect(ways).toBeGreaterThan(0);
       }
   });
 

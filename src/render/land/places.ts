@@ -101,6 +101,8 @@ export interface PlacePiece {
   row?: readonly (readonly [number, number])[];
   /** it stands only between its neighbours: with one of them gone this is put there instead, or nothing */
   tied?: string;
+  /** of a `plan`: it stands only where the map's own things have the place of each of these */
+  unless?: readonly (readonly [number, number])[];
   /** how often it is there, 1 when left out */
   odds?: number;
 }
@@ -718,11 +720,26 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
               return true;
         return false;
       };
+    // a thing of the map's stands where (wx, wy) is, by the rule `clear` has for a tile's own
+    const barred = ([wx, wy]: readonly [number, number]) => {
+      const px = wx - map.originX,
+        py = wy - map.originY,
+        tx = Math.round(px),
+        ty = Math.round(py);
+      return !!map.props
+        .get(ty * map.w + tx)
+        ?.some(
+          (q) =>
+            !lonely(map, tx, ty, q) &&
+            Math.hypot(tx + q.ox - px, ty + q.oy - py) < 0.17 + (isTree(q.kind) ? 0.16 : 0.08),
+        );
+    };
     for (const p of plan) {
       const px = p.x - map.originX,
         py = p.y - map.originY;
       // a hedge grows on under a tree of the map's; the rest gives way to it
       if (!free(px, py, 0.05) || (!p.flat && !clear(p.id, px, py, near, !!p.row))) continue;
+      if (p.unless && !p.unless.every(barred)) continue;
       const ends = !!p.row?.some(broken),
         loose = p.tied !== undefined && (ends || !!p.row?.some(gone) || underTree(px, py));
       if (loose && !p.tied) continue;

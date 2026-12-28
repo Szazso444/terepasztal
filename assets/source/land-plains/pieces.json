@@ -100,8 +100,8 @@
         ["thistle", 11, 0.12, "small"],
         ["fieldstones", 18, 0.22, "small"],
         ["molehills", 14, 0.3, "small"],
-        ["willow", 27, 0.08, "small"],
-        ["tree_young", 27, 0.03, "small"]
+        ["willow", 27, 0.08, "tree"],
+        ["tree_young", 27, 0.03, "tree"]
       ]
     },
     {

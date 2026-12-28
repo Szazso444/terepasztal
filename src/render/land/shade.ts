@@ -20,22 +20,22 @@ export const CAST_FOOT = [-0.92, -0.5] as const;
 /** How much of a cast shade covers (u, v) of its measure, at world px (x, y): 0 outside, 1 well inside. */
 function castAt(u: number, v: number, x: number, y: number) {
   const crown = 1 - Math.hypot((u - 0.06) / 0.62, (v - 0.12) / 0.62);
-  // the trunk's stroke runs into the crown's middle
+  // the trunk's stroke runs into the crown's middle and ends there
   const t = Math.min(1, Math.max(0, (u - CAST_FOOT[0]) / (0.06 - CAST_FOOT[0]))),
     off = Math.abs(v - (CAST_FOOT[1] + (0.12 - CAST_FOOT[1]) * t)),
-    trunk = u < CAST_FOOT[0] - 0.06 ? -1 : 0.5 - off * 1.3;
+    trunk = u < CAST_FOOT[0] - 0.06 ? -1 : 0.5 - off * 1.3 - Math.max(0, u - 0.06) * 3;
   if (crown < -0.45 && trunk <= 0) return 0;
-  // leaves along the crown's rim, in clusters and single
-  const leaves =
-    (surfaceNoise(x / 6.5, y / 3.6, 2917) - 0.5) * 1.5 +
-    (surfaceNoise(x / 2.3, y / 1.5, 2919) - 0.5) * 0.9;
+  // leaves along the crown's rim, in clusters and single; the noise is turned out of the picture's own
+  // lines, along which its cells would show as steps
+  const a = x * 0.83 + y * 1.1,
+    b = y * 1.55 - x * 0.62,
+    leaves =
+      (surfaceNoise(a / 6.1, b / 5.3, 2917) - 0.5) * 0.9 +
+      (surfaceNoise(b / 2.9 + 3.1, a / 2.7, 2919) - 0.5) * 0.8 +
+      (surfaceNoise((a + b) / 1.7, (a - b) / 1.5, 2923) - 0.5) * 0.5,
+    rim = unit((1 - Math.max(Math.abs(u), Math.abs(v))) * 5);
   return unit(
-    Math.max(
-      trunk * 2,
-      (crown + leaves * 0.55 * (1 - Math.max(0, crown) * 0.6)) *
-        2.6 *
-        unit((1 - Math.max(Math.abs(u), Math.abs(v))) * 6),
-    ),
+    Math.max(trunk * 2, (crown + 0.08 + leaves * 0.6 * (1 - Math.max(0, crown) * 0.6)) * 2.1 * rim),
   );
 }
 

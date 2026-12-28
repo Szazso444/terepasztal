@@ -70,6 +70,8 @@ describe('the pools of shade in the painted ground', () => {
     // dark from the foot to the crown's middle with no gap, nothing on the light's side
     for (let t = 0.05; t <= 1; t += 0.05)
       expect(at(foot[0] + (cx - foot[0]) * t, foot[1] + (cy - foot[1]) * t)).toBeLessThan(80);
+    // no edge of the pool's own square is seen: toward it the shade is gone
+    for (let y = 40; y < 80; y++) expect(at(cx + rx - 2, y)).toBeGreaterThan(97);
     for (let y = 40; y < 80; y++) {
       expect(at(foot[0] - 5, y)).toBe(100);
       expect(at(cx + rx, y)).toBeCloseTo(100, 1);
