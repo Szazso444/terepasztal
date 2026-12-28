@@ -240,6 +240,18 @@ function worksRecipe(d: BuildingDef): ToolItem['recipe'] {
 }
 
 /**
+ * A crossing piece that would lay a guideway level across a line, or a tube across a tube: not
+ * offered, as a drag puts a bridge or a tunnel there. One that stands in a save stays.
+ */
+function levelCrossingOfAirs(it: TrackItem): boolean {
+  if (it.kind !== 'crossing') return false;
+  const lines = [it.cls, it.cls2 ?? it.cls];
+  return lines.includes('hyperloop')
+    ? lines.every((c) => c === 'hyperloop')
+    : lines.includes('maglev');
+}
+
+/**
  * Every item the bar can offer, by category. `hasFrame` asks the atlas for a station's sprite.
  */
 export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
@@ -281,6 +293,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
   // the three-way switch of the lines the bar lists (Maglev has no type here yet)
   const switch3 = SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls));
   const track = [...TRACK_ITEMS, ...switch3]
+    .filter((i) => !levelCrossingOfAirs(i))
     .map(trackItem)
     .sort((a, b) => typeAt(a) - typeAt(b) || a.slot! - b.slot!);
   const stationItem = (d: StationDef): ToolItem => ({

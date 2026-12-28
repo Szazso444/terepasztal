@@ -89,7 +89,12 @@ function harness() {
     frame({ x: x1, y: ROW });
     frame({ x: x1, y: ROW }, { release: true });
   };
-  return { b, builder, frame, drag, status, tips };
+  /** A press and a release on one tile. */
+  const click = (x: number, y: number) => {
+    frame({ x, y }, { press: true });
+    frame({ x, y }, { release: true });
+  };
+  return { b, builder, frame, drag, click, status, tips };
 }
 
 const straight = (cls: TrackClass): TrackItem => ({ kind: 'straight', cls });
@@ -313,27 +318,50 @@ describe('a drag along the ground', () => {
     expect(h.builder.roads.has(22, ROW)).toBe(true);
   });
 
-  it('lays the piece that lifts a line over, where there is no room for a bridge', () => {
+  it('refuses a guideway with no room for a bridge, naming the tiles: none is laid level', () => {
     const h = harness();
     across(h, 22);
     h.b.setTool({ kind: 'track', item: straight('maglev') });
-    h.drag(15, 29);
-    expect(h.builder.bores).toHaveLength(0);
-    expect(h.builder.track.get(22, ROW)?.kind).toBe('crossing');
+    const before = h.builder.track.pieces.size;
+    h.frame({ x: 18, y: ROW }, { press: true });
+    h.frame({ x: 26, y: ROW });
+    expect(h.status.at(-1)).toContain(STR.build.atTile(STR.build.rampRoom(8), 22, ROW));
+    h.frame({ x: 26, y: ROW }, { release: true });
+    expect(h.tips.at(-1)).toBe(STR.build.rampRoom(8));
+    expect(h.builder.track.pieces.size).toBe(before);
   });
 
-  it('never lays a guideway on the level across a line', () => {
-    const h = harness();
-    across(h, 22);
-    h.b.setTool({ kind: 'track', item: straight('maglev') });
-    // a drag too short for any bridge: what is built, if anything, stands off the ground there
-    for (const [from, to] of [
-      [20, 24],
-      [21, 23],
-    ]) {
-      h.drag(from, to);
-      const laid = h.builder.track.get(22, ROW)?.kind === 'crossing';
-      expect(!laid || h.builder.overpasses().raised.has(ROW * W + 22), `${from}`).toBe(true);
+  it('lays the crossing of two railways, priced, shown and undone with the drag', () => {
+    for (const [mine, theirs] of [
+      ['branch', 'branch'],
+      ['narrow', 'narrow'],
+      ['main', 'branch'],
+      ['branch', 'narrow'],
+    ] as const) {
+      const h = harness();
+      across(h, 22, theirs);
+      h.b.setTool({ kind: 'track', item: straight(mine) });
+      h.frame({ x: 18, y: ROW }, { press: true });
+      h.frame({ x: 26, y: ROW });
+      expect(h.status.at(-1), `${mine} ${theirs}`).toContain(STR.build.autoCrossings(1));
+      h.frame({ x: 26, y: ROW }, { release: true });
+      expect(h.builder.track.get(22, ROW)?.kind, `${mine} ${theirs}`).toBe('crossing');
+      expect(h.builder.bores).toHaveLength(0);
     }
+  });
+
+  it('lays by two clicks what a drag along the same path lays', () => {
+    const lay = (clicks: boolean) => {
+      const h = harness();
+      across(h, 22);
+      h.b.setTool({ kind: 'track', item: straight('maglev') });
+      if (clicks) {
+        h.click(8, ROW);
+        h.click(36, ROW);
+      } else h.drag(8, 36);
+      return [h.builder.boresToJSON(), [...h.builder.track.pieces.keys()].sort()];
+    };
+    expect(lay(true)).toEqual(lay(false));
+    expect(lay(true)[0]).toHaveLength(1);
   });
 });

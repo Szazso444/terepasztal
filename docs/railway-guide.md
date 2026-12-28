@@ -152,10 +152,11 @@ them, also in the middle of a drag. The choice is kept for each line until the g
 **Ground** lays the line as before. Where a drag would meet a line it may not cross on the level (a
 guideway meeting a railway, a road or a guideway; a tube meeting a tube; a railway meeting a
 guideway), a bridge goes in by itself, ramp, crossing and ramp, with one stretch for crossings close
-together. Before letting go, **B** makes those tunnels. The tube stands over railways, roads and
-ground guideways as it is. Where there is no room for a bridge's ramps and the crossing piece still
-lifts the line over (next section), that is laid; where neither will do, the drag says how many
-tiles it is short.
+together. A railway dragged straight across a railway's straight lays their crossing piece on the
+level. Before letting go, **B** makes those tunnels. The tube stands over railways, roads and
+ground guideways as it is. Where there is no room for a bridge's ramps, nothing is laid and the
+drag says how many tiles it is short, and where. A route laid by two clicks does the same as a drag
+along its path, and goes another way where there is no room.
 
 With **Bridge** or **Tunnel** the whole drag is one stretch: a ramp at each end and the line over or
 under everything between. A drag that starts or ends on the end of a standing line of the same kind
@@ -188,8 +189,8 @@ level, dry ground; between them a line curves as it does on the ground, and the 
 
 ## Crossing pieces that lift
 
-The two-click route, a short Ground drag and older saves can lay a crossing piece between a guideway
-or a tube and what it crosses. The upper line then rises over it on its own ramps: the tube is above
+Older saves hold crossing pieces between a guideway or a tube and what it crosses, and the tube's
+piece is still laid over a railway, a road or a ground guideway. The upper line then rises over it on its own ramps: the tube is above
 the guideway, the guideway above railways and roads; of two guideways or two tubes the one laid
 later goes over. Neither train waits.
 

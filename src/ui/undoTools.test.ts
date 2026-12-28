@@ -113,12 +113,15 @@ describe('one action of the tools, one step', () => {
     expect(h.track.has(14, 36)).toBe(false);
   });
 
-  it('a run over a line is refused, laying nothing to take back', () => {
+  it('a run over a curve is refused, laying nothing to take back', () => {
     const h = harness();
+    h.builder.free = true;
+    expect(h.builder.placeTrack(8, 40, { kind: 'curve', cls: 'branch' }, 0)).toBe(true);
+    h.builder.free = false;
     h.tool({ kind: 'track', item: { kind: 'straight', cls: 'branch' } });
-    h.drag(tile(15, ROW - 2), tile(15, ROW + 2), [tile(15, ROW)]);
-    expect(h.track.get(15, ROW)?.kind).toBe('straight');
-    expect(h.track.has(15, ROW - 2)).toBe(false);
+    h.drag(tile(8, 37), tile(8, 43), [tile(8, 40)]);
+    expect(h.track.get(8, 40)?.kind).toBe('curve');
+    expect(h.track.has(8, 37)).toBe(false);
     expect(h.stepsBack()).toBe(0);
   });
 
