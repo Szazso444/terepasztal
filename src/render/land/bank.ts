@@ -6,8 +6,8 @@
  * on the ground, so every edge one sees is of blades.
  *
  * On low dark ground, the moss and heath of the cold country, a fringe of grass and a dark line below it
- * read as a ditch. There a bank is `soft`: a broad shade that comes on over half a tile and goes again,
- * and its line wanders in wide waves.
+ * read as a ditch. There a bank is `soft`: the edge above it is sunlit half a tile wide, fading inward, and
+ * right below it a cool shade begins, which runs out softly. Its line wanders in wide waves.
  */
 import type { LandscapeMap } from '../landscapeModel';
 import type { TerrainRelief } from '../terrainRelief';
@@ -104,7 +104,10 @@ function softTone(
     here = height(px, py);
   let sum = 0;
   for (const r of RINGS) for (const [a, b] of ROUND8) sum += height(px + a * r, py + b * r) - here;
-  return Math.max(-1, Math.min(1, (sum / (RINGS.length * 8) / relief.style.step) * 2.8));
+  const v = sum / (RINGS.length * 8) / relief.style.step,
+    // it begins at the line itself, at once, and runs out as the rings leave the step
+    begun = Math.min(1, Math.abs(v) / 0.07);
+  return Math.sign(v) * Math.min(1, 0.5 * unit(begun) + 2.1 * Math.abs(v));
 }
 const ROUND8 = Array.from({ length: 8 }, (_, k) => [
   Math.cos((k * Math.PI) / 4),
@@ -220,15 +223,19 @@ const PALE = 226,
  */
 const RIM = [2, 2, 1.5];
 /** What a soft bank takes from its foot, and adds to the edge above as shares of the ground's brightness. */
-const SOFT_FOOT = [-0.42, -0.36, -0.29],
-  SOFT_LIP = [0.26, 0.245, 0.17];
+const SOFT_FOOT = [-0.5, -0.41, -0.27],
+  SOFT_LIP = [0.33, 0.31, 0.17];
 /** Lays the light of `bank` over `color`, as much of it as `share` says; `sand` of the ground is sand. */
 export function lightBank(color: number[], bank: Bank, share: number, sand: number) {
   const { soft, tone } = bank;
   if (soft > 0) {
     const luma = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2],
       // a side turned from the light lies a little deeper
-      k = tone > 0 ? tone * (0.92 - 0.12 * bank.face) : -tone;
+      // and a pale stone or lichen on the edge is not lit to white
+      k =
+        tone > 0
+          ? tone * (0.92 - 0.12 * bank.face)
+          : -tone * Math.max(0, Math.min(1, (200 - luma) / 60));
     for (let c = 0; c < 3; c++)
       color[c] += share * soft * k * (tone > 0 ? SOFT_FOOT[c] * color[c] : SOFT_LIP[c] * luma);
   }
@@ -314,7 +321,8 @@ export function lightSnow(color: number[], bank: Bank, share: number) {
   const { soft, tone } = bank;
   if (soft > 0)
     for (let c = 0; c < 3; c++)
-      if (tone > 0) color[c] *= 1 + share * soft * tone * SNOW_SOFT[c];
+      // (snow has no edge as sharp as moss has)
+      if (tone > 0) color[c] *= 1 + share * soft * tone * tone * SNOW_SOFT[c];
       else color[c] += (SNOW_LIP[c] - color[c]) * 0.5 * -tone * soft * share;
   if (soft >= 1) return;
   share *= 1 - soft;

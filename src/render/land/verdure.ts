@@ -232,7 +232,9 @@ export class Verdure {
         if (thick < 0.03) continue;
         const X = p[0] + (roll(300 + q) - 0.5) * 8,
           Y = p[1] + (roll(400 + q) - (near ? 0.35 : 0.1)) * 9;
-        if (this.look(X, Y) < 0) continue;
+        // nor over a stone
+        if (this.look(X, Y) < 0 || Math.max(...mean) - Math.min(...mean) < 0.12 * Math.max(...mean))
+          continue;
         const own = (i: number) => roll(1000 + q * 60 + i);
         if (roll(500 + q) < 0.2) this.tuft(X, Y + 1, 2.5 + 2 * own(38), 4, LOW, 1, own);
         else this.cushion(X, Y, (2 + 5 * own(50) ** 1.6) * (0.7 + 1.6 * thick), own);
