@@ -3050,6 +3050,7 @@ const EN = {
     clear: 'Clear',
   },
   editor: {
+    stretchHolds: 'A bridge or a tunnel stands here: take it down before the ground changes',
     terrainDesc: 'Paint this terrain. Anything built on the tile is cleared.',
     title: 'Level editor',
     name: 'Name',

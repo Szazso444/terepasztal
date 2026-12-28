@@ -34,6 +34,8 @@ export class History {
   private readonly undone: HistoryStep[] = [];
   /** fired when what can be undone or redone changed */
   onChange: (() => void) | null = null;
+  /** fired when the world changed by a step: a new one, an undo or a redo */
+  onStep: (() => void) | null = null;
 
   /** The step on top of `stack`, past those whose subject is gone. */
   private top(stack: HistoryStep[]): HistoryStep | undefined {
@@ -62,6 +64,7 @@ export class History {
       this.done.push(step);
       if (this.done.length > HISTORY_CAP) this.done.shift();
     }
+    this.onStep?.();
     this.onChange?.();
   }
 
@@ -83,6 +86,7 @@ export class History {
 
   private move(from: HistoryStep[], to: HistoryStep[]) {
     to.push(from.pop()!);
+    this.onStep?.();
     this.onChange?.();
   }
 

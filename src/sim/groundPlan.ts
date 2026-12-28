@@ -241,6 +241,13 @@ export function planGround(
     pays = runs.length
       ? builder.affordable(cost, path[0][0], path[0][1])
       : { ok: !ground.length || line.ok, reason: line.reason };
+  // the price shown is what the stores end up giving: the straights crossed come back to them
+  const net = { ...cost };
+  const back = ground.some((p) => p.kind === 'track' && p.over) ? builder.overRefund(ground) : {};
+  for (const [k, v] of Object.entries(back)) {
+    net[k] = (net[k] ?? 0) - v;
+    if (net[k] <= 0) delete net[k];
+  }
   return {
     cls,
     ground,
@@ -248,7 +255,7 @@ export function planGround(
     crosses,
     ok: pays.ok,
     reason: pays.reason,
-    cost,
+    cost: net,
   };
 }
 
