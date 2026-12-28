@@ -4279,7 +4279,7 @@ export class Game implements UiHost {
     }
     this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);
     // the tube opens round the selected pod, so it is seen where it runs
-    this.world.tubes.open(this.fieldSelected?.headPos ?? null);
+    this.world.tubes.open(this.fieldSelected?.pod ? this.fieldSelected.headPos : null);
     const night = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
     // the day breaks: a chime as the night falls below half, while the clock runs
     if (this.settings.dayNight && this.clock.speedIndex > 0 && this.lastNight > 0.5 && night <= 0.5)

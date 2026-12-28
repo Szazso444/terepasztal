@@ -128,6 +128,29 @@ describe('the depth of the tube', () => {
     expect(half(8, 'far')).toBeGreaterThan(depthKey(8, 19, 20));
     expect(half(8, 'near')).toBeLessThan(depthKey(8, 21, 20));
   });
+  it('fades nothing again while the selected pod stands where it was', () => {
+    const layer = new Container(),
+      tubes = new HyperTubes(layer);
+    tubes.set(10, 20, { x: 0, y: 0 }, { dir: 1 });
+    // pylon (or none), far, near, snow, glow: the near half is third from the end
+    const near = layer.children.at(-3)!;
+    const at = { x: 10, y: 20 };
+    tubes.open(at);
+    const opened = near.alpha;
+    expect(opened).toBeLessThan(1);
+    near.alpha = 0.123;
+    // the same place again, in a new object as `headPos` gives it, and the caller's moved later
+    tubes.open({ x: 10, y: 20 });
+    at.x = 40;
+    tubes.open({ x: 10, y: 20 });
+    expect(near.alpha).toBe(0.123);
+    tubes.open(null);
+    expect(near.alpha).toBe(1);
+    tubes.open(null);
+    near.alpha = 0.5;
+    tubes.open(null);
+    expect(near.alpha).toBe(0.5);
+  });
   it('holds a pod between its halves wherever it is, a crossing included, and closes after it', () => {
     const { tubes, half } = line();
     const rest = [6, 7, 8, 9, 10, 11, 12, 13].map((k) => half(k, 'near'));
