@@ -1763,6 +1763,7 @@ export class Game implements UiHost {
     };
     this.builder.onRoadChanged = (x, y) => {
       this.world.roadChanged(x, y);
+      this.restringIfUnderGantry([{ x, y }]);
       this.overhead?.refresh();
       // a road on a platform changes its span, and its neighbours' (#496); refreshed once a frame
       if (bridgeTilesTouched((nx, ny) => !!this.builder.bridgeAt(nx, ny), x, y))
@@ -2482,6 +2483,7 @@ export class Game implements UiHost {
   }
   private onDecorChanged(d: Decor, removed: boolean) {
     this.overhead?.refresh();
+    if (!removed) this.restringIfUnderGantry([d]);
     const id = `decor:${d.x},${d.y}`;
     if (d.id === 'signal') this.fleet.signals.rebuild(this.builder.decor.values());
     this.houses?.sync(d, removed);
@@ -2661,6 +2663,7 @@ export class Game implements UiHost {
   }
   private onBuildingChanged(b: Building, removed: boolean) {
     this.overhead?.refresh();
+    if (!removed) this.restringIfUnderGantry(buildingFootprint(b.id, b.x, b.y, b.rot ?? 0));
     const id = `building:${b.x},${b.y}`;
     if (buildingDef(b.id).bridge) {
       this.railsDirty = true;
@@ -2728,6 +2731,10 @@ export class Game implements UiHost {
   private postsStale = false;
   /** are the pylons shown as they are seen from far off? */
   private farPosts = false;
+  /** Something now stands on `tiles`: a gantry that stood off its wall there must move. */
+  private restringIfUnderGantry(tiles: readonly { x: number; y: number }[]) {
+    if (tiles.some((t) => this.powerLines?.gantryOn(t.x, t.y))) this.postsStale = true;
+  }
   private stringPower() {
     this.postsStale = false;
     this.powerLines.rebuild(this.power);
@@ -2915,6 +2922,7 @@ export class Game implements UiHost {
   }
   private onStationChanged(s: Station, removed: boolean) {
     this.overhead?.refresh();
+    if (!removed) this.restringIfUnderGantry(s.footprint());
     if (s.def.depot) this.fleet.settleHomes();
     const id = `station:${s.id}`;
     if (removed) {
