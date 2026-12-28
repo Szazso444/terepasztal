@@ -881,7 +881,7 @@ export class MesaWalls {
       g += (c[1] - g) * a;
       b += (c[2] - b) * a;
     };
-    if (v < drop) {
+    if (drop > 0 && v < drop) {
       // the block that lay here has gone: a rough bed in the light, dark where it broke off
       mix(EDGE_LIT, 0.55);
       if (v > drop - 1.2) mix(INK, 0.4);
