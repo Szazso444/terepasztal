@@ -390,7 +390,7 @@ export const plains: LandBook = (season) => {
         ],
         finds: [
           { shape: 'tuft', share: 0.12, ramp: LUSH, size: [0.7, 1], gather: 3.4 },
-          { shape: 'nibbled', share: 0.2, ramp: STANDING, size: [1, 1.5], gather: 1.9 },
+          { shape: 'nibbled', share: 0.13, ramp: STANDING, size: [1, 1.5], gather: 1.9 },
           { shape: 'daisies', share: stray, ramp: heads([240, 236, 216]), gather: 4.5 },
         ],
       },
@@ -415,8 +415,8 @@ export const plains: LandBook = (season) => {
         ],
         finds: [
           { shape: 'stalks', share: 0.18, ramp: STRAW, size: [0.9, 1.2], gather: 2.4 },
-          { shape: 'nibbled', share: 0.3, ramp: STANDING_DRY, size: [1, 1.5], gather: 2.1 },
-          { shape: 'nibbled', share: 0.12, ramp: STANDING, size: [1, 1.4], gather: 2.7 },
+          { shape: 'nibbled', share: 0.21, ramp: STANDING_DRY, size: [1, 1.5], gather: 2.1 },
+          { shape: 'nibbled', share: 0.08, ramp: STANDING, size: [1, 1.4], gather: 2.7 },
           { shape: 'stone', share: 0.025, ramp: STONES, size: [0.6, 1.1], gather: 4 },
         ],
       },
