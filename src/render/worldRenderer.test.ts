@@ -263,6 +263,7 @@ function renderer() {
     roadAt: () => false,
     texturedParts: new Map(),
     groundSprites: [],
+    groundFrames: [],
     elevationOf: () => 0,
     refreshScatter: () => {},
     wheat: new WheatFields(1, 1),
@@ -2684,6 +2685,7 @@ describe('the town paving handed to the painter', () => {
       groundFits: new Map(),
       footings: new Map(),
       groundSprites: [],
+      groundFrames: [],
       texturedParts: new Map(),
       landscape: {
         setCity: (_tiles: Set<number>, steps: readonly number[]) => handed.push(steps),
@@ -2821,6 +2823,7 @@ describe('the paving of a town the simulation raises, as the game hands it over'
       groundFits: new Map(),
       footings: new Map(),
       groundSprites: [],
+      groundFrames: [],
       texturedParts: new Map(),
       landscape: {
         setCity: (tiles: ReadonlySet<number>, steps: readonly number[]) =>

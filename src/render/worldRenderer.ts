@@ -484,7 +484,16 @@ export class WorldRenderer {
   private decks = new Map<number, Sprite>();
   private deckMeshes = new Map<number, Mesh>();
   private structures = new Map<string, Sprite>();
-  private groundSprites: Sprite[] = [];
+  /**
+   * The tile ground under the painted landscape. A built tile is its frame (`groundFrames`) and
+   * whether it shows (`groundShown`); it has a sprite only while it shows and its block is not
+   * culled (`showTile`). Under the painted landscape none shows, so none is held.
+   */
+  private groundSprites: (Sprite | undefined)[] = [];
+  private groundFrames: (FrameInfo | undefined)[] = [];
+  private groundShown = new Uint8Array(0);
+  /** The block each built tile's sprite goes in. */
+  private groundBlockOf: Container[] = [];
   /** the tiles of each block of ground, and the blocks a season change has not yet tinted */
   private readonly groundBlocks = new Map<Container, number[]>();
   private readonly staleGround = new Set<Container>();
@@ -496,7 +505,10 @@ export class WorldRenderer {
   readonly fogHem = new Graphics({ visible: false });
   /** regions whose ground and props have been built */
   private builtRegions = new Set<number>();
-  private waterSprites: { s: Sprite; base: string }[] = [];
+  /** The built water tiles: the frame name each one's animation goes by. */
+  private readonly groundWater = new Map<number, string>();
+  /** The water tiles drawn anew since the last step of the animation: they show its first frame. */
+  private readonly freshWater = new Set<number>();
   private waterPhase = 0;
   private waterFrame = 0;
   /** number of void tiles drawn around the playable map */
@@ -878,7 +890,10 @@ export class WorldRenderer {
     this.atmosphere.follow(cullOf(this.objects));
     // and so do a step of the night over the track, and a season over the ground
     cullOf(this.track).onShown = cullOf(this.crossings).onShown = (s) => this.uncoverTrack(s);
-    cullOf(this.ground).onShown = (block) => this.tintGroundBlock(block);
+    cullOf(this.ground).onShown = (block) => {
+      for (const i of this.groundBlocks.get(block) ?? []) this.showTile(i);
+      this.tintGroundBlock(block);
+    };
     this.banks = new RiverBanks({
       atlas,
       map,
@@ -1221,6 +1236,9 @@ export class WorldRenderer {
   private buildGround() {
     const { w, h } = this.map;
     this.groundSprites = new Array(w * h);
+    this.groundFrames = new Array(w * h);
+    this.groundShown = new Uint8Array(w * h);
+    this.groundBlockOf = new Array(w * h);
     this.ground.sortableChildren = true;
     for (let i = 0; i < this.regions.unlocked.length; i++)
       if (this.regions.isRevealed(i)) this.buildRegion(i);
@@ -1248,23 +1266,23 @@ export class WorldRenderer {
           minY = Infinity,
           maxX = -Infinity,
           maxY = -Infinity;
+        this.groundBlocks.set(
+          chunk,
+          tiles.map((t) => idx(this.map, t.x, t.y)),
+        );
         for (const t of tiles) {
-          const s = this.makeGroundSprite(t.x, t.y);
-          chunk.addChild(s);
-          this.groundSprites[idx(this.map, t.x, t.y)] = s;
-          minX = Math.min(minX, s.x - HALF_W);
-          maxX = Math.max(maxX, s.x + HALF_W);
-          minY = Math.min(minY, s.y - HALF_H - 2 * ELEV_PX);
-          maxY = Math.max(maxY, s.y + HALF_H);
+          this.groundBlockOf[idx(this.map, t.x, t.y)] = chunk;
+          this.makeGroundTile(t.x, t.y);
+          const p = tileToWorld(t.x, t.y);
+          minX = Math.min(minX, p.x - HALF_W);
+          maxX = Math.max(maxX, p.x + HALF_W);
+          minY = Math.min(minY, p.y - HALF_H - 2 * ELEV_PX);
+          maxY = Math.max(maxY, p.y + HALF_H);
         }
         chunk.cullArea = new Rectangle(minX, minY, maxX - minX, maxY - minY);
         // draw order: blocks with smaller (x+y) first so hill faces layer correctly
         chunk.zIndex = Math.floor(cx0 / CHUNK) + Math.floor(cy0 / CHUNK);
         this.ground.addChild(chunk);
-        this.groundBlocks.set(
-          chunk,
-          tiles.map((t) => idx(this.map, t.x, t.y)),
-        );
         this.landscape.add(cx0, cy0, Math.min(CHUNK, x1 - cx0), Math.min(CHUNK, y1 - cy0));
       }
     this.ground.sortChildren();
@@ -1283,18 +1301,63 @@ export class WorldRenderer {
     return this.builtRegions.has(this.regions.regionIndex(x, y));
   }
 
-  private makeGroundSprite(x: number, y: number): Sprite {
-    const frame = this.groundFrame(x, y);
-    const f = this.atlas.get(frame);
-    const s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
-    const p = tileToWorld(x, y);
-    s.position.set(p.x, p.y);
-    s.visible = !this.landscape.active || !this.landscape.covers(x, y);
-    if (this.map.terrain[idx(this.map, x, y)] === Terrain.Water) {
-      this.waterSprites.push({ s, base: frame.slice(0, -3) });
+  private makeGroundTile(x: number, y: number) {
+    const i = idx(this.map, x, y);
+    this.setGroundFrame(x, y);
+    this.groundShown[i] = !this.landscape.active || !this.landscape.covers(x, y) ? 1 : 0;
+    this.showTile(i);
+  }
+  /** What tile (x, y) shows now, on its sprite too where it has one. */
+  private setGroundFrame(x: number, y: number) {
+    const i = idx(this.map, x, y),
+      frame = this.groundFrame(x, y),
+      f = this.atlas.get(frame);
+    this.groundFrames[i] = f;
+    if (this.map.terrain[i] === Terrain.Water) {
+      this.groundWater.set(i, frame.slice(0, -3));
+      this.freshWater.add(i);
+    } else {
+      this.groundWater.delete(i);
+      this.freshWater.delete(i);
     }
-    return s;
+    const s = this.groundSprites[i];
+    if (!s) return;
+    s.texture = f.texture;
+    s.anchor.set(f.anchorX, f.anchorY);
+  }
+  /**
+   * Give built tile `i` the sprite it is to be drawn with, or drop the one it is not. A tile of a
+   * culled block gets its sprite when the block is uncovered (`onShown`), before it is drawn.
+   */
+  private showTile(i: number) {
+    let s = this.groundSprites[i];
+    if (!this.groundShown[i]) {
+      if (!s) return;
+      s.destroy();
+      this.groundSprites[i] = undefined;
+      return;
+    }
+    const block = this.groundBlockOf[i];
+    if (s || block.culled) return;
+    const f = this.groundFrames[i]!,
+      water = this.groundWater.get(i);
+    s = new Sprite(
+      water === undefined || this.freshWater.has(i)
+        ? f.texture
+        : this.atlas.get(`${water}_f${this.waterFrame}`).texture,
+    );
+    s.anchor.set(f.anchorX, f.anchorY);
+    const p = tileToWorld(i % this.map.w, Math.floor(i / this.map.w));
+    s.position.set(p.x, p.y);
+    s.tint = water !== undefined || this.city.has(i) ? 0xffffff : this.groundTint;
+    // in the block's draw order, among the tiles of it that have a sprite
+    let at = 0;
+    for (const k of this.groundBlocks.get(block)!) {
+      if (k === i) break;
+      if (this.groundSprites[k]) at++;
+    }
+    block.addChildAt(s, at);
+    this.groundSprites[i] = s;
   }
 
   /** Re-texture a ground tile (after flattening a hill, etc). */
@@ -1311,18 +1374,10 @@ export class WorldRenderer {
     // the water painted there may have moved under a bridge: it is drawn again (animate)
     if (!this.bridgeWaterChanged && this.nearTexturedBridge(x, y)) this.bridgeWaterChanged = true;
     const i = idx(this.map, x, y);
+    if (!this.groundFrames[i]) return;
+    this.makeGroundTile(x, y);
     const s = this.groundSprites[i];
-    if (!s) return;
-    const frame = this.groundFrame(x, y);
-    const f = this.atlas.get(frame);
-    s.texture = f.texture;
-    s.anchor.set(f.anchorX, f.anchorY);
-    s.visible = !this.landscape.active || !this.landscape.covers(x, y);
-    const isWater = this.map.terrain[i] === Terrain.Water;
-    const wi = this.waterSprites.findIndex((w) => w.s === s);
-    if (isWater && wi < 0) this.waterSprites.push({ s, base: frame.slice(0, -3) });
-    else if (!isWater && wi >= 0) this.waterSprites.splice(wi, 1);
-    s.tint = isWater || this.city.has(i) ? 0xffffff : this.groundTint;
+    if (s) s.tint = this.groundWater.has(i) || this.city.has(i) ? 0xffffff : this.groundTint;
   }
 
   /**
@@ -1800,9 +1855,11 @@ export class WorldRenderer {
    */
   private showGround(tiles: ReadonlySet<number> | null) {
     const { w } = this.map;
-    for (const i of tiles ?? this.groundSprites.keys()) {
-      const s = this.groundSprites[i];
-      if (s) s.visible = !this.landscape.active || !this.landscape.covers(i % w, Math.floor(i / w));
+    for (const i of tiles ?? this.groundFrames.keys()) {
+      if (!this.groundFrames[i]) continue;
+      this.groundShown[i] =
+        !this.landscape.active || !this.landscape.covers(i % w, Math.floor(i / w)) ? 1 : 0;
+      this.showTile(i);
     }
     if (tiles) for (const i of tiles) this.refreshSummit(i % w, Math.floor(i / w));
     else this.refreshSummits();
@@ -1960,9 +2017,11 @@ export class WorldRenderer {
     if (this.waterPhase > 0.28 && this.waterLife > 0) {
       this.waterPhase = 0;
       this.waterFrame = (this.waterFrame + 1) % 4;
-      for (const w of this.waterSprites) {
-        w.s.texture = this.atlas.get(`${w.base}_f${this.waterFrame}`).texture;
+      for (const [i, base] of this.groundWater) {
+        const s = this.groundSprites[i];
+        if (s) s.texture = this.atlas.get(`${base}_f${this.waterFrame}`).texture;
       }
+      this.freshWater.clear();
     }
     this.updateFields();
   }

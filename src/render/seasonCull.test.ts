@@ -47,6 +47,8 @@ function world() {
   Object.defineProperty(w.landscape, 'failed', { get: () => false });
   for (const state of ['active', 'ready'])
     Object.defineProperty(w.landscape, state, { get: () => painted.get(w) === true });
+  // no chunk is ever painted, so the ground under the landscape keeps showing where it is looked at
+  w.landscape.covers = () => false;
   // no ripples or foam: `animate` is here for the ground and the lines
   w.waterLife = 0;
   return w;
