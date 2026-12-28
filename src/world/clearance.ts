@@ -53,6 +53,65 @@ export function clearance(
   return (upperBed - lowerBed) * LEVEL_TILES + UPPER[upper].under - lowerTop(lower);
 }
 
+/**
+ * How far the underside of a bridge of `cls` lies over its bed, tiles: the tube rides high on its
+ * piers, a beam and a viaduct's deck a little over theirs.
+ */
+export function deckUnder(cls: TrackClass): number {
+  return cls === 'hyperloop' ? UPPER.hyperloop.under : UPPER.maglev.under;
+}
+/**
+ * Is there room under a bridge of `cls` whose bed stands at level `deck` for something `top` tiles
+ * high that stands on level `base`?
+ */
+export function fitsUnder(cls: TrackClass, deck: number, top: number, base: number): boolean {
+  return deck > base && (deck - base) * LEVEL_TILES + deckUnder(cls) - top > 0;
+}
+/**
+ * The least a bridge of `cls` rises, over empty ground too: what clears a train, so that a line can
+ * be laid under it afterwards. The tube stands over a train already, and rises what clears a tube.
+ */
+export function minRise(cls: TrackClass): number {
+  return cls === 'hyperloop' ? 2 : STANDARD_RISE;
+}
+
+/**
+ * How high each kind of thing that stands on a tile reaches, in pixels over its anchor: the tallest
+ * of its frames at any level (`src/art/atlasFrames.golden.json`).
+ */
+const STRUCTURE_PX: Record<string, number> = {
+  signal: 44,
+  water_tower: 53,
+  fuel_stop: 39,
+  fuel_pump: 39,
+  townhouse: 35,
+  windmill: 78,
+  kiln: 39,
+  grinder: 57,
+  refinery: 58,
+  power_plant: 62,
+  substation: 39,
+  hydro_plant: 39,
+  laboratory: 91,
+  workshop: 91,
+  electronics_works: 100,
+  fuel_works: 35,
+  reactor: 61,
+  plastics_works: 105,
+  luxury_works: 94,
+  colliery: 47,
+  ironworks: 49,
+  oil_derrick: 56,
+  diesel_refinery: 58,
+  wire_mill: 39,
+};
+/** A thing no table names is taken for this high. */
+const STRUCTURE_PX_ELSE = 64;
+/** The top of a thing of kind `id` over its ground, tiles: what stands above its tile's middle. */
+export function structureTop(id: string): number {
+  return ((STRUCTURE_PX[id] ?? STRUCTURE_PX_ELSE) - ELEV_PX * 1.6) / UP_TILE_PX;
+}
+
 /** The most levels a line rises over its own ground to pass over another. */
 export const MAX_RISE = 8;
 
@@ -158,7 +217,7 @@ export function wireClearance(
   a: WireEnd,
   b: WireEnd,
   t: number,
-  line: UpperLine,
+  line: TrackClass,
   bed: number,
   length: number,
 ): number {
@@ -166,5 +225,5 @@ export function wireClearance(
     taut = a.support === 'pylon' || b.support === 'pylon',
     sag = taut ? 0 : WIRE_SAG * length * 4 * t * (1 - t),
     wire = arm(a) + (arm(b) - arm(a)) * t - sag * M_TILES;
-  return wire - (bed * LEVEL_TILES + UPPER[line].top) - WIRE_ROOM;
+  return wire - (bed * LEVEL_TILES + lowerTop(line)) - WIRE_ROOM;
 }

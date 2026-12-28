@@ -787,6 +787,11 @@ const EN = {
       `Too short to go below: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
     boreShape: 'A tunnel runs from one straight ramp to the other, without crossing itself',
     boreRampRock: 'A ramp cannot be cut into rock',
+    underBridge: 'No room under the bridge here',
+    boreThird: 'No third bridge: two stand over this tile already',
+    boreEnds: 'Both ends of a bridge stand on the same level',
+    boreRampNeeds: (why: string, n: number) =>
+      `${why} (${n} more ${n === 1 ? 'tile' : 'tiles'} of ramp needed)`,
     boreRampWater: 'A ramp starts on dry land',
     boreRampLevel: 'A ramp needs level ground',
     boreRampInWay: (why: string) => `The ramp comes up here. ${why}`,
