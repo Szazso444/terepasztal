@@ -370,10 +370,18 @@ fails while a picture has both. A running dev server restarts when a picture app
 and tests read a shipped picture with `readSheet` (`tools/sheet.mjs`), whichever file it is. The
 portraits, the track materials and the roof masks (`*-snow.png`) stay PNG.
 
-To merge a branch that changed a PNG which has since become a WebP: git reports the PNG as modified
-and deleted. Keep their PNG (`git checkout --theirs <png>` when merging their branch in, `git add`),
-run the command above, which overwrites the WebP from it, and commit. If both branches changed the
-picture, pack it again from the sources first.
+To merge a branch that changed a PNG which has since become a WebP, merge (or rebase) with
+`git merge -X find-renames=90% <branch>`. Without it git can take a removed PNG and an unrelated new
+WebP for a rename (`structures-2.png` for `structures.webp`) and put the change into the wrong
+picture. With it each such picture is a modify/delete conflict, in either direction, with the changed
+PNG left in the tree: `git add` it, run `node tools/webp-assets.mjs` once, which overwrites the WebP
+from it, then `git add -A public/assets` and commit. A roof mask both sides changed comes from the
+branch that changed its sheet. A picture both branches changed is packed again from the sources.
+
+A new picture needs no list here: the command converts every PNG of the folders above. The code that
+loads it asks `pictureFile` for the name (a test fails on an address ending in `.png`), and a new
+bridge surface is one line of `BRIDGE_SURFACE_FILES` (`src/render/bridgeMeshes.ts`), which the type
+check asks for.
 
 The packer is deterministic: re-packing unchanged art produces byte-identical files, so it is safe
 to run on every build. `tools/pack-atlas.test.mjs` holds it to the atlas contract.
