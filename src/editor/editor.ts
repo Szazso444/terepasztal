@@ -192,7 +192,10 @@ export class Editor {
     l.track = [...this.builder.track.anchors()]
       .filter((t) => !t.piece.bore)
       .map((t) => [t.x, t.y, t.piece.kind, t.piece.rot, t.piece.cls, t.piece.cls2]);
-    l.bores = this.builder.boresToJSON();
+    // a level without a bridge or a tunnel keeps the shape it had before there were any
+    const bores = this.builder.boresToJSON();
+    if (bores.length) l.bores = bores;
+    else delete l.bores;
     l.stations = this.builder.stations.map((s) => s.toLevel());
     l.decor = [...this.builder.decor.values()].map((d) => [d.x, d.y, d.id, d.rot]);
     l.buildings = [...this.builder.buildings.values()].map(buildingToLevel);
