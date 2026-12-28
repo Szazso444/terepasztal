@@ -4,7 +4,7 @@ Last updated: 2026-12-27 (cloud run, evening).
 
 ## Lock
 
-none (cloud run 12-27 evening ended 23:40 UTC)
+cloud run 12-28 midday, started 13:30 UTC
 
 ## Links
 
