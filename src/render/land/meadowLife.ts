@@ -331,6 +331,8 @@ export class MeadowLife {
       edgeOf(p, x, y) > 0.8 &&
       !(used && [used.tree, used.trough].some(([a, b]) => Math.hypot(a - x, b - y) < 1)) &&
       this.open(x, y) &&
+      // it would hide the flowers, and they its legs
+      bloomAt(this.land.seed, x, y).deep < 0 &&
       !this.hidden(x, y) &&
       !this.screened(x, y) &&
       herd.every((b) => b === but || Math.hypot(b.tx - x, b.ty - y) > APART[b.kind])
