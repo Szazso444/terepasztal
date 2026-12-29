@@ -181,7 +181,9 @@ interface Home {
 interface Census {
   /** the needs that have a good to ask for */
   asked: NeedDef[];
+  /** `homes` is a pool kept from step to step: only its first `nHomes` are this step's */
   homes: Home[];
+  nHomes: number;
   groups: Group[];
 }
 
@@ -196,6 +198,19 @@ export class Needs {
   /** where the calendar day is read from; the sim step sets it */
   dayOf: () => number = () => 1;
   private shares = new Map<string, number>();
+  /** last step's `shares`, cleared and filled as the next one so that a step builds no map */
+  private spare = new Map<string, number>();
+  /** `store key|need id` and `town id|need id`, built once rather than every step */
+  private keys = new Map<string, Map<string, string>>();
+  private townKeys = new Map<number, Map<string, string>>();
+  /** what one step works with, kept so that a step makes no object per house */
+  private homes: Home[] = [];
+  private groups = new Map<ResourceStore, Group>();
+  private groupList: Group[] = [];
+  private seen = new Set<Group>();
+  private draws = new Map<string, Draw>();
+  private lacking = new Map<number, { town: Town; need: NeedDef }>();
+  private unmetTowns = new Set<number>();
   private short = new Map<string, { town: number; need: string; days: number }>();
   private left = new Set<number>();
   private owed = 0;
@@ -252,7 +267,19 @@ export class Needs {
     return n.good === 'power' ? this.d.stores().grid : store;
   }
   private shareKey(n: NeedDef, store: ResourceStore) {
-    return `${this.drawn(n, store).key}|${n.id}`;
+    const at = this.drawn(n, store).key;
+    let byNeed = this.keys.get(at);
+    if (!byNeed) this.keys.set(at, (byNeed = new Map()));
+    let key = byNeed.get(n.id);
+    if (key === undefined) byNeed.set(n.id, (key = `${at}|${n.id}`));
+    return key;
+  }
+  private townKey(town: number, need: string) {
+    let byNeed = this.townKeys.get(town);
+    if (!byNeed) this.townKeys.set(town, (byNeed = new Map()));
+    let key = byNeed.get(need);
+    if (key === undefined) byNeed.set(need, (key = `${town}|${need}`));
+    return key;
   }
   private shareOf(n: NeedDef, store: ResourceStore) {
     return this.shares.get(this.shareKey(n, store)) ?? 1;
@@ -275,8 +302,10 @@ export class Needs {
   }
 
   private census(): Census {
-    const groups = new Map<ResourceStore, Group>();
-    const homes: Home[] = [];
+    const { groups, groupList, homes, seen } = this;
+    groupList.length = 0;
+    seen.clear();
+    let nHomes = 0;
     for (const h of this.d.houses.houses.values()) {
       if (!this.d.houses.finished(h)) continue;
       const store = this.d.houses.store(h);
@@ -284,16 +313,34 @@ export class Needs {
       if (!store) continue;
       let group = groups.get(store);
       if (!group) groups.set(store, (group = { store, all: [], lit: [], fed: [] }));
+      if (!seen.has(group)) {
+        seen.add(group);
+        group.all.length = 0;
+        group.lit.length = 0;
+        groupList.push(group);
+      }
       const current = this.current(h);
       group.all[h.level] = (group.all[h.level] ?? 0) + h.residents;
       group.lit[h.level] = (group.lit[h.level] ?? 0) + (current ? h.residents : 0);
-      homes.push({ h, group, current });
+      const home = homes[nHomes];
+      if (home) {
+        home.h = h;
+        home.group = group;
+        home.current = current;
+      } else homes.push({ h, group, current });
+      nHomes++;
     }
-    return { asked: NEEDS.filter(asked), homes, groups: [...groups.values()] };
+    // houses that are gone are not held on to
+    if (homes.length > nHomes) homes.length = nHomes;
+    // a store no house draws on any more is let go
+    if (groups.size > groupList.length)
+      for (const store of groups.keys()) if (!seen.has(groups.get(store)!)) groups.delete(store);
+    return { asked: NEEDS.filter(asked), homes, nHomes, groups: groupList };
   }
   /** What each store's houses use: residents by the need and the store it is drawn from. */
   private demand(c: Census) {
-    const out = new Map<string, Draw>();
+    const out = this.draws;
+    out.clear();
     for (const group of c.groups)
       for (const need of c.asked) {
         if (need.fromLevel >= group.all.length) continue;
@@ -323,7 +370,8 @@ export class Needs {
     }
     const census = this.census();
     const alpha = 1 - Math.exp(-gdt / (daySeconds() * SMOOTH_DAYS));
-    const shares = new Map<string, number>();
+    const shares = this.spare;
+    shares.clear();
     for (const [key, { need, store, residents }] of this.demand(census)) {
       const units = (residents * this.rate(need) * gdt) / weekSeconds();
       let sample = 1;
@@ -342,20 +390,26 @@ export class Needs {
       const was = this.shares.get(key) ?? 1;
       shares.set(key, was + (sample - was) * alpha);
     }
+    this.spare = this.shares;
     this.shares = shares;
-    for (const g of census.groups)
-      g.fed = census.asked.map((n) => this.shareOf(n, g.store) >= MET_SHARE);
+    for (const g of census.groups) {
+      g.fed.length = census.asked.length;
+      for (let i = 0; i < census.asked.length; i++)
+        g.fed[i] = this.shareOf(census.asked[i], g.store) >= MET_SHARE;
+    }
     this.count(census, gdt / daySeconds());
     this.pay(now, economy);
   }
 
   /** Each house's days with and without, the residents that leave, and the warnings. */
-  private count({ asked: needs, homes }: Census, days: number) {
+  private count({ asked: needs, homes, nHomes }: Census, days: number) {
     // by town and need, one number so that no house builds a string for it
-    const lacking = new Map<number, { town: Town; need: NeedDef }>();
-    const unmetTowns = new Set<number>();
+    const { lacking, unmetTowns } = this;
+    lacking.clear();
+    unmetTowns.clear();
     const stores = this.d.stores();
-    for (const { h, group, current } of homes) {
+    for (let k = 0; k < nHomes; k++) {
+      const { h, group, current } = homes[k];
       let first: NeedDef | undefined;
       let town: Town | null = null;
       for (let i = 0; i < needs.length; i++) {
@@ -385,14 +439,18 @@ export class Needs {
         this.d.say(STR.needs.leaving(town.name, cargoName(first.good)));
       }
     }
-    const short = new Map<string, { town: Town; need: NeedDef }>(
-      [...lacking.values()].map((l) => [`${l.town.id}|${l.need.id}`, l] as const),
-    );
-    for (const key of this.short.keys()) if (!short.has(key)) this.short.delete(key);
+    // a town and need no house lacks now is no longer short
+    for (const [key, s] of this.short) {
+      let i = needs.length;
+      while (i-- > 0 && needs[i].id !== s.need);
+      if (i < 0 || !lacking.has(s.town * needs.length + i)) this.short.delete(key);
+    }
     for (const id of this.left) if (!unmetTowns.has(id)) this.left.delete(id);
-    for (const [key, { town, need }] of short) {
-      const was = this.short.get(key)?.days ?? 0;
-      this.short.set(key, { town: town.id, need: need.id, days: was + days });
+    for (const { town, need } of lacking.values()) {
+      const key = this.townKey(town.id, need.id);
+      const was = this.short.get(key);
+      if (was) was.days += days;
+      else this.short.set(key, { town: town.id, need: need.id, days });
     }
   }
   /** Residents move out down to what the level below holds; true when one did. */
