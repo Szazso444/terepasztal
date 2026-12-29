@@ -179,9 +179,14 @@ interface Drawn {
   shadow: StrokeMesh;
   /** the signature of the strokes `shadow` holds */
   cast: string;
-  /** the light edge of the head, and the signature of its line */
+  /** the heading and paint `cast` was built from */
+  castX?: number;
+  castY?: number;
+  castPainted?: boolean;
+  /** the light edge of the head, the signature of its line and the heading it was built for */
   glint?: StrokeMesh;
   glinted?: string;
+  glintAngle?: number;
   /** the frame on its insulators, for a roof with none painted */
   stand: Sprite | null;
   arms: Sprite;
@@ -286,12 +291,18 @@ export class Pantographs {
       const picture = pantographPicture(fit.kind, carrier.angle, pose, fit.kneeForward);
       d.shadow.position.set(pose.base.x, pose.base.y);
       d.shadow.rescale(this.lines.screenScale);
-      // the shadow is told from the pose's own middle: it mostly stands as it did
-      const cast = shadowStrokes(pose, fit.painted),
-        told = signature(cast);
-      if (told !== d.cast) {
-        d.cast = told;
-        d.shadow.set(cast);
+      // the shadow is told from the pose's own middle: it mostly stands as it did. Its strokes
+      // follow from the pose's heading and the paint alone, so they are built only when those move
+      if (pose.along.x !== d.castX || pose.along.y !== d.castY || fit.painted !== d.castPainted) {
+        d.castX = pose.along.x;
+        d.castY = pose.along.y;
+        d.castPainted = fit.painted;
+        const cast = shadowStrokes(pose, fit.painted),
+          told = signature(cast);
+        if (told !== d.cast) {
+          d.cast = told;
+          d.shadow.set(cast);
+        }
       }
       if (d.stand) this.show(d.stand, pantographBaseFrame(carrier.angle), pose.base.x, pose.base.y);
       this.show(d.arms, picture.frame, picture.x, picture.y);
@@ -308,8 +319,13 @@ export class Pantographs {
       if (d.glint) {
         d.glint.visible = backed;
         if (backed) {
-          const bow = tileToWorld(-Math.sin(carrier.angle) * BOW, Math.cos(carrier.angle) * BOW);
           d.glint.position.set(pose.head.x, pose.head.y);
+          d.glint.rescale(this.lines.screenScale);
+        }
+        // the bow's line follows from the heading alone, so it is built only when that turns
+        if (backed && carrier.angle !== d.glintAngle) {
+          d.glintAngle = carrier.angle;
+          const bow = tileToWorld(-Math.sin(carrier.angle) * BOW, Math.cos(carrier.angle) * BOW);
           const lines = [
             glintStroke([
               { x: -bow.x, y: -bow.y },
@@ -317,7 +333,6 @@ export class Pantographs {
             ]),
           ];
           const told = signature(lines);
-          d.glint.rescale(this.lines.screenScale);
           if (told !== d.glinted) {
             d.glinted = told;
             d.glint.set(lines);

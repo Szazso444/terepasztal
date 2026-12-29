@@ -16,6 +16,9 @@ import type { Train } from '../sim/trains';
 import { lineDepth } from './lineDepth';
 import { layerSlices } from './slices';
 
+/** One matrix for every lamp's placing: `setFromMatrix` reads it into the sprite and keeps none. */
+const SCRATCH = new Matrix();
+
 /** 0 = full day, 1 = deep night, from the fraction of the day (0 = midnight). */
 export function nightness(dayFraction: number): number {
   const h = dayFraction * 24;
@@ -370,7 +373,7 @@ export class Glows {
       across = tileToWorld(-Math.sin(dir), Math.cos(dir)),
       wide = CONE.wide / BEAM_TEXELS.wide;
     s.setFromMatrix(
-      new Matrix(
+      SCRATCH.set(
         (to.x - from!.x) / BEAM_TEXELS.long,
         (to.y + this.railDz(x, y, t) - from!.y) / BEAM_TEXELS.long,
         across.x * wide,
@@ -412,7 +415,7 @@ export class Glows {
       near = cos + sin > 0 ? 1 : 0;
     parts.forEach((s, k) => {
       s.setFromMatrix(
-        new Matrix(
+        SCRATCH.set(
           right,
           down,
           across.x * wide,
