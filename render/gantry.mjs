@@ -1,8 +1,9 @@
-// #1005 (#1004): a Power Plant with one pylon down and to the side on flat free ground of seed 4242, so its gantry stands
-// off its wall; then a road laid on the gantry's tile. Develop leaves the gantry on the road; the branch restrings and
-// moves it. The log lists the take-offs (gantry places) before and after.
-// Run: SCRIPT=render/gantry.mjs bash render/check.sh <game> <out> rendering/gantry-restring
+// 12-30: a plant's gantry on the edge of tiles (#1008). A Power Plant, a pylon to its west-north-west (the layout
+// of powerLines.test's 'on the edge of tiles' case), then a road on the tile only the branch counts as under the gantry.
+// Develop: the gantry stays over the road. Branch: it moves off. Run: SCRIPT=render/gantry.mjs bash render/check.sh ...
+// Run: SCRIPT=render/panto.mjs bash render/check.sh <game> <out> <branch>
 const tag='x';
+const NARROW=false;
 export default async (a)=>{
   // no sound: the synth draws from Math.random at moments set by the wall clock (effect throttling, the music timer),
   // which would shift the seeded stream
@@ -13,7 +14,7 @@ export default async (a)=>{
       window.__tick=(n)=>{for(let i=0;i<n;i++){v.loop.last=window.__T;window.__T+=1000/60;v.loop.tick(window.__T)}return v.clock.time}}});`});
   await a.nav('#seed=4242&new');await a.ev('__seed(1);1');
   // the music title and CSS transitions run on wall time: they differ between two runs of the same build
-  await a.ev(`(()=>{const s=document.createElement('style');s.textContent='*,*::before,*::after{animation:none!important;transition:none!important}.now-playing,.toast,[stroke-dashoffset]{visibility:hidden!important}.sit-ring{--done:0%!important}';document.head.append(s);
+  await a.ev(`(()=>{const s=document.createElement('style');s.textContent='*,*::before,*::after{animation:none!important;transition:none!important}.now-playing,.toast,[stroke-dashoffset],#reward-card{visibility:hidden!important}.sit-ring{--done:0%!important}';document.head.append(s);
     // draws a frame without advancing anything (the same time stamp, so dt is 0). The swaying things and the smoke step
     // once per call whatever dt is, and how many of these draws a wait takes differs from run to run: held for them
     // (the rain is held with them; a draw has no time to move it anyway)
@@ -36,36 +37,29 @@ export default async (a)=>{
     // zero before the ticks that lead to the picture
     await a.ev(`game.trainRenderer.spin.clear();__seed(${n.length*97+11});__tick(${ticks})`);await settle(n);await a.ev('__seed(13);__draw();1');await a.sleep(200);
     await a.shot(n+'-'+tag);a.log('shot',n,((Date.now()-t0)/1000).toFixed(1)+' s')};
-
-
-  // the plant on flat free ground, then a pylon tried round it (within the plant's reach) until its gantry stands two
-  // or more tiles off the plant's footprint: off its wall, where only free ground will do
   a.log('scene',await a.ev(`(()=>{const b=game.builder;b.free=true;game.regions.unlocked.fill(true);
-    const it={kind:'straight',cls:'branch',cls2:'branch'};
-    const free=(x,y)=>!b.track.has(x,y)&&!b.buildingAt(x,y)&&!b.decorAt(x,y)&&b.checkLine([{kind:'track',x,y,item:it,rot:1}]).ok;
-    let found=null;
-    for(let d=0;d<60&&!found;d++)for(const y of d?[61-d,61+d]:[61]){for(let x=20;x<b.track.w-20&&!found;x++){let all=true;for(let dy=-2;dy<=8&&all;dy++)for(let dx=-3;dx<=10;dx++)if(!free(x+dx,y+dy)){all=false;break}if(all)found={x,y}}if(found)break}
-    if(!found)return 'NO GROUND';
-    const pl=b.placeBuilding(found.x,found.y,'power_plant',0);if(!pl)return 'NO PLANT';
-    const foot=[];for(let dy=-2;dy<=8;dy++)for(let dx=-2;dx<=8;dx++)if(b.buildingAt(found.x+dx,found.y+dy)===b.buildingAt(found.x,found.y))foot.push([found.x+dx,found.y+dy]);
-    const off=(gx,gy)=>Math.min(...foot.map(([x,y])=>Math.max(Math.abs(x-gx),Math.abs(y-gy))));
-    const tried=[];window.__WANT=${process.env.WANT||'null'};
-    for(let dy=-7;dy<=11;dy++)for(let dx=-7;dx<=11;dx++){const x=found.x+dx,y=found.y+dy;if(off(x,y)<2||!free(x,y))continue;
-      if(!b.placeDecor(x,y,'pylon',0))continue;game.rebuildPower();
-      const g=[...game.powerLines.takeoffs].map(k=>k.split(',')).find(p=>p.length===3);
-      if(g){const gx=Math.round(+g[0]),gy=Math.round(+g[1]);tried.push([dx,dy,gx-found.x,gy-found.y,off(gx,gy)]);
-        if(window.__WANT?(dx===window.__WANT[0]&&dy===window.__WANT[1]):(game.powerLines.gantryOn&&game.powerLines.gantryOn(gx,gy))){window.__S={x:found.x+2,y:found.y+2,gx,gy};return JSON.stringify({found,pylon:[x,y],gantry:[+g[0],+g[1]],off:off(gx,gy),foot:foot.length,tried:tried.length})}}
-      b.removeDecor(x,y);game.rebuildPower()}
-    return 'NONE OFF WALL '+JSON.stringify({found,foot:foot.length,tried:tried.slice(0,40)})})()`));
-  await a.ev('__tick(30)');
+    const free=(x,y)=>!b.track.has(x,y)&&!b.buildingAt(x,y)&&!b.decorAt(x,y)&&!b.roads.has(x,y)&&b.checkLine([{kind:'track',x,y,item:{kind:'straight',cls:'branch',cls2:'branch'},rot:1}]).ok;
+    let f=null;for(let d=0;d<60&&!f;d++)for(const y of d?[61-d,61+d]:[61]){for(let x=30;x<b.track.w-20&&!f;x++){let all=true;for(let dy=-6;dy<=6&&all;dy++)for(let dx=-12;dx<=6;dx++)if(!free(x+dx,y+dy)){all=false;break}if(all)f={x,y}}if(f)break}
+    if(!f)return 'NO GROUND';
+    const p=b.placeBuilding(f.x,f.y,'power_plant',0);if(!p)return 'NO PLANT';
+    const L=game.powerLines,c=[];for(let dx=-9;dx<=-2;dx++)for(let dy=-6;dy<=6;dy++)c.push([dx,dy]);for(let dy=-6;dy<=-2;dy++)for(let dx=-1;dx<=6;dx++)c.push([dx,dy]);
+    let hit=null,tried=0;
+    for(const [dx,dy] of c){if(!b.placeDecor(f.x+dx,f.y+dy,'pylon',0))continue;tried++;game.stringPower();
+      const half=[...L.takeoffs].map(k=>k.split(',').slice(0,2).map(Number)).find(k=>Math.abs(Math.abs(k[0]%1)-0.5)<1e-6||Math.abs(Math.abs(k[1]%1)-0.5)<1e-6);
+      if(L.offWall.size&&half){hit={dx,dy,at:half};break}
+      b.removeDecor(f.x+dx,f.y+dy)}
+    if(!hit)return 'NO HALF GANTRY after '+tried;
+    // the tile rounding never picks: the lower of the two along each half coordinate
+    const t=hit.at.map(v=>Math.abs(Math.abs(v%1)-0.5)<1e-6?Math.floor(v):Math.round(v));
+    window.__S={x:f.x,y:f.y,ax:hit.at[0],ay:hit.at[1],rx:t[0],ry:t[1]};
+    return JSON.stringify({f,w:p.w,h:p.h,tried,hit,road:t})})()`));
   const S=await a.ev('window.__S');
-  if(!S){a.log('NO GANTRY');return}
-  const gant=()=>a.ev(`JSON.stringify([...game.powerLines.takeoffs])`);
-  a.log('takeoffs before',await gant());
-  await go('gantry-before',S.x,S.y,5,10);
-  const gx=S.gx,gy=S.gy;
-  a.log('road',gx,gy,await a.ev(`game.builder.placeRoad(${gx},${gy})`));
-  await a.ev('__tick(30)');
-  a.log('takeoffs after',await gant());
-  await go('gantry-after',S.x,S.y,5,10);
+  const wall=async(n)=>a.log(n,await a.ev(`JSON.stringify([[...game.powerLines.offWall],[...game.powerLines.takeoffs]])`));
+  await a.ev('__tick(30)');await wall('gantry before');
+  await go('gantry-before',S.ax,S.ay,5,2);
+  await go('gantry-before-z4',S.ax,S.ay,4,2);
+  a.log('road',await a.ev(`game.builder.placeRoad(${S.rx},${S.ry})`));
+  await a.ev('__tick(30)');await wall('gantry after road');
+  await go('gantry-road',S.ax,S.ay,5,2);
+  await go('gantry-road-z4',S.ax,S.ay,4,2);
 };
