@@ -5,6 +5,7 @@ import type { FootSpec } from './kit';
 import type { Screen } from './modal';
 import {
   CREDITS,
+  licenceLink,
   licenceOf,
   requiredCredits,
   thanksByKind,
@@ -34,6 +35,7 @@ function nameOf(id: string) {
 /** One credit in full: title, author, the vehicles it became, source and licence. */
 function fullEntry(data: CreditsData, c: Credit) {
   const lic = licenceOf(data, c);
+  const licUrl = licenceLink(data, c);
   const names = vehicleNames(c, nameOf);
   return el(
     'div',
@@ -47,7 +49,7 @@ function fullEntry(data: CreditsData, c: Credit) {
       'div',
       { class: 'credit-links' },
       `${STR.credits.licence}: `,
-      lic.url ? link(lic.url, lic.name) : lic.name,
+      licUrl ? link(licUrl, lic.name) : lic.name,
     ),
   );
 }
