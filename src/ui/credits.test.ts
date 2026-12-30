@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CREDITS,
   creditProblems,
+  FONT_KIND,
+  LICENCE_FILES,
+  licenceLink,
   requiredCredits,
   thanksByKind,
   vehicleNames,
@@ -25,6 +28,22 @@ describe('credits', () => {
   it('the shipped credits file is sound', () => {
     expect(creditProblems(CREDITS)).toEqual([]);
     expect(CREDITS.credits.length).toBeGreaterThan(0);
+  });
+
+  it('every font ships its licence text, and its credit links to it', () => {
+    const fonts = CREDITS.credits.filter((c) => c.kind === FONT_KIND);
+    expect(fonts.length).toBeGreaterThan(0);
+    for (const c of fonts) {
+      expect(LICENCE_FILES[c.title], c.title).toBeTruthy();
+      expect(licenceLink(CREDITS, c)).toBe(LICENCE_FILES[c.title]);
+    }
+    // a file named for a credit the game no longer has would ship for nothing
+    const titles = new Set(CREDITS.credits.map((c) => c.title));
+    for (const t of Object.keys(LICENCE_FILES)) expect(titles.has(t), t).toBe(true);
+  });
+
+  it('a credit with no shipped text links its licence page', () => {
+    expect(licenceLink(sample, sample.credits[1])).toBe(sample.licences.by.url);
   });
 
   it('every licence that asks for credit is shown with its own entry', () => {

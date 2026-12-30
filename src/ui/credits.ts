@@ -1,4 +1,6 @@
 import creditsJson from '../data/credits.json';
+import pagellaLicence from './fonts/Pagella-LICENSE.txt?url&no-inline';
+import ptSansLicence from './fonts/PT-Sans-LICENSE.txt?url&no-inline';
 
 /** A licence a credited asset is used under; `required` means the licence asks for the credit. */
 export interface CreditLicence {
@@ -32,6 +34,25 @@ export interface AuthorGroup {
 }
 
 export const CREDITS: CreditsData = creditsJson;
+
+/**
+ * Licence texts that ship with the game, by the title of the credit they belong to. The fonts'
+ * licences ask that their text travels with the font files, and the files carry no licence of
+ * their own, so the build copies these beside them and the credit links its licence here rather
+ * than to the licence's web page. Every `Fonts` credit needs an entry (`credits.test.ts`).
+ */
+export const LICENCE_FILES: Record<string, string> = {
+  'PT Sans': ptSansLicence,
+  'TeX Gyre Pagella (subset)': pagellaLicence,
+};
+
+/** The kind every entry of which must ship its licence text (`LICENCE_FILES`). */
+export const FONT_KIND = 'Fonts';
+
+/** Where a credit's licence is read: the shipped text when there is one, else the licence's page. */
+export function licenceLink(data: CreditsData, c: Credit): string {
+  return LICENCE_FILES[c.title] ?? licenceOf(data, c).url;
+}
 
 /** The kind every entry of which must name its game vehicles. */
 const MODEL_KIND = '3D model';
