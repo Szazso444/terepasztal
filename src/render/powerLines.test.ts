@@ -17,6 +17,7 @@ import {
   TALL_ARM_M,
   poleShift,
   gantry,
+  gantryTiles,
   takeoffFaults,
   spanWires,
   veiled,
@@ -542,14 +543,43 @@ describe('a gantry off its wall', () => {
     expect(told(lines)).toEqual(['19,24']);
     lines.free = (x, y) => x !== 19 || y !== 24;
     lines.rebuild(grid);
-    const { at } = gantry(home, post, of),
-      tile = `${Math.round(at.x)},${Math.round(at.y)}`;
-    expect(tile).not.toBe('19,24');
+    const tiles = gantryTiles(gantry(home, post, of).at).map((t) => `${t.x},${t.y}`);
+    expect(tiles).not.toContain('19,24');
     expect(lines.gantryOn(19, 24)).toBe(false);
-    // where it went is off the wall or beside it: only the first is told
-    for (const t of told(lines)) expect(t).toBe(tile);
+    // where it went is off the wall or beside it: only the first is told, every tile it stands on
+    for (const t of told(lines)) expect(tiles).toContain(t);
     lines.rebuild({ edges: () => [] } as unknown as PowerGrid);
     expect(told(lines)).toEqual([]);
+  });
+
+  it('on the edge of tiles, needs each of them free and tells each', () => {
+    const lines = new PowerLines(new Container(), flat),
+      far = pylon(14, 18),
+      line = { edges: () => [{ a: home, b: far, live: true, hv: true }] } as unknown as PowerGrid,
+      at = () => gantry(home, far, () => lineAxis(far, [home])).at;
+    lines.rebuild(line);
+    // half a tile along its wall: it stands where four tiles meet
+    expect(at()).toEqual({ x: 18.5, y: 19.5 });
+    expect(gantryTiles(at())).toHaveLength(4);
+    expect(told(lines).sort()).toEqual(['18,19', '18,20', '19,19', '19,20']);
+    // the one rounding would not pick: something built there moves it all the same
+    lines.free = (x, y) => x !== 18 || y !== 19;
+    lines.rebuild(line);
+    expect(gantryTiles(at())).not.toContainEqual({ x: 18, y: 19 });
+    expect(lines.gantryOn(18, 19)).toBe(false);
+  });
+
+  it('stands on one tile at a whole position and on two at a half', () => {
+    expect(gantryTiles({ x: 19, y: 24 })).toEqual([{ x: 19, y: 24 }]);
+    expect(gantryTiles({ x: 20, y: 18.6 })).toEqual([{ x: 20, y: 19 }]);
+    expect(gantryTiles({ x: 18.5, y: 21 })).toEqual([
+      { x: 18, y: 21 },
+      { x: 19, y: 21 },
+    ]);
+    expect(gantryTiles({ x: -0.5, y: 3 })).toEqual([
+      { x: -1, y: 3 },
+      { x: 0, y: 3 },
+    ]);
   });
 
   it('tells no tile for a gantry beside its wall', () => {
