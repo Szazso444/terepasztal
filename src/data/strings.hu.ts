@@ -1333,6 +1333,10 @@ export const HU: Strings = {
     town: (key: string, cat: string, name: string) =>
       `${key} ${cat} → ${name} a sín mellé → szerződések`,
     contractWait: 'Szerződésajánlat · egy napon belül',
+    townHouse: (town: string, founded: boolean) =>
+      founded ? `${town}: minden ház tele → még egy` : `${town}: a városhoz ház kell a közelben`,
+    townWarehouse: (town: string) => `${town}: a városhoz raktár kell a közelben`,
+    townLacks: (town: string, goods: string) => `${town}: a lakóknak hiányzik: ${goods}`,
     contractOffer: (key: string, contracts: string) =>
       `${key} ${contracts} → fogadd el a szerződést`,
     grow: (key: string, price: string) => `${key} → több föld · ${price}`,

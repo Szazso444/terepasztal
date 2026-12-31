@@ -13,6 +13,7 @@ import { stationDef } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import { cargoName } from '../sim/cargo';
 import { sendDepot, type GoalPlan, type TrainGoal } from '../sim/trainGoal';
+import { daySeconds } from '../sim/rules';
 import { depotSpot, goalStop } from '../sim/stopSpots';
 import type { TrainLoop } from '../sim/trainLoop';
 import { nextGoals } from '../sim/suggestTrain';
@@ -30,6 +31,7 @@ import {
   deliveries,
   figures,
   goalKey,
+  putAway,
   materials,
   stepBlocker,
   swapGain,
@@ -290,8 +292,8 @@ export class GoalCard {
   private wasReady: boolean | null = null;
   /** the goal "ready" has been told for */
   private told = '';
-  /** the player put the proposals away, for this page */
-  private dismissed = false;
+  /** when the player put the proposals away, game time (`putAway`); null while they did not */
+  private dismissedAt: number | null = null;
   /** the fuel trouble put away while there is no goal, until it changes */
   private quietFuel = '';
 
@@ -321,7 +323,7 @@ export class GoalCard {
   private drop() {
     if (this.h.loop.goal) this.h.loop.setGoal(null);
     else if (this.fuelCache?.value) this.quietFuel = fuelKey(this.fuelCache.value);
-    else this.dismissed = true;
+    else this.dismissedAt = this.h.loop.now();
     this.update(true);
   }
 
@@ -466,7 +468,7 @@ export class GoalCard {
       trouble = visible && trains ? this.fuelNow() : null;
       if (trouble && fuelKey(trouble) === this.quietFuel) trouble = null;
     }
-    const offering = !goal && !this.dismissed && trains;
+    const offering = !goal && !this.isPutAway() && trains;
     if (!offering) this.since = null;
     else this.since ??= this.h.loop.now();
     const proposals = offering && this.h.loop.now() - this.since! >= OFFER_AFTER;
@@ -484,6 +486,12 @@ export class GoalCard {
     this.root.classList.toggle('proposals', !goal && !trouble);
     this.root.classList.toggle('trouble', !!trouble);
     this.root.style.display = visible && (goal || trouble || offered.length) ? '' : 'none';
+  }
+
+  private isPutAway(): boolean {
+    const away = putAway(this.dismissedAt, this.h.loop.now(), daySeconds());
+    if (!away) this.dismissedAt = null;
+    return away;
   }
 
   private forget() {

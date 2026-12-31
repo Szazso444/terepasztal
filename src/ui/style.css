@@ -3245,6 +3245,18 @@ input[type='range'] {
 #goal-line .goal-text {
   min-width: 0;
 }
+/* what to do next, under a running contract */
+#goal-line .goal-next {
+  min-width: 0;
+}
+/* what the town asks for, with the tool that does it */
+#goal-line .goal-town {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
 /* the next age, compact, under the sentence: it stays while a contract runs */
 #goal-line .goal-age {
   min-width: 0;

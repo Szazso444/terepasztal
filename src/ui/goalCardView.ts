@@ -104,6 +104,15 @@ export function goalShare(
   });
 }
 
+/**
+ * Whether the proposed trains are still put away: "not now" lasts one game day, then they come back.
+ * `at` is the game time they were put away at, null when they were not.
+ */
+export function putAway(at: number | null, now: number, day: number): boolean {
+  // a clock behind the mark is another game's
+  return at !== null && now >= at && now - at < day;
+}
+
 /** The key a goal is remembered by: the vehicles, whatever their order, and whose place it takes. */
 export function goalKey(goal: TrainGoal): string {
   const key = [...goal.locos].sort().join() + '|' + [...goal.wagons].sort().join();

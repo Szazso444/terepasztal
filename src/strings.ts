@@ -1640,6 +1640,13 @@ const EN = {
     town: (key: string, cat: string, name: string) =>
       `${key} ${cat} → ${name} beside the track → contracts`,
     contractWait: 'Contract offer · within a day',
+    /** the town's own step, beside the train: `founded` false while it is not a town yet */
+    townHouse: (town: string, founded: boolean) =>
+      founded
+        ? `${town}: every House is full → one more`
+        : `${town}: a House in reach founds the town`,
+    townWarehouse: (town: string) => `${town}: a Warehouse in reach founds the town`,
+    townLacks: (town: string, goods: string) => `${town}: people go without ${goods}`,
     contractOffer: (key: string, contracts: string) => `${key} ${contracts} → accept the contract`,
     /** after the first contract: the money has a use. what to buy, where, why */
     grow: (key: string, price: string) => `${key} → more land · ${price}`,

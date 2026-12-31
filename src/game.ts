@@ -194,6 +194,7 @@ import {
   firstTrainClock,
   holdsEvents,
   goalView,
+  type GoalTown,
   offersSale,
   trackBeyondGates,
   type GoalContract,
@@ -201,6 +202,8 @@ import {
   type GoalWords,
 } from './ui/goalLine';
 import { goalKeys } from './ui/guideContent';
+import { townStep, WAREHOUSE_ID } from './sim/townStep';
+import { HOUSE_ID } from './sim/houses';
 import { ageName, eraView, needText } from './ui/ageTooltip';
 import { el, fmtMoney } from './ui/dom';
 import { Crafting } from './gacha/crafting';
@@ -3834,9 +3837,31 @@ export class Game implements UiHost {
         : null;
     const grow = this.growLine(words);
     line.update(
-      goalView(state, words, { grow, tip: tips[0]?.text ?? null, nextAge: nextOne }),
+      goalView(state, words, {
+        grow,
+        tip: tips[0]?.text ?? null,
+        nextAge: nextOne,
+        town: this.goalTown(),
+      }),
       performance.now(),
     );
+  }
+
+  /** The town's step in words, with the tool that does it. */
+  private goalTown(): GoalTown | null {
+    const s = townStep(this);
+    if (!s) return null;
+    const G = STR.goal;
+    if (s.kind === 'supply') return { text: G.townLacks(s.town, namesRich(s.goods.slice(0, 3))) };
+    const home = s.kind === 'house';
+    const defId = home ? HOUSE_ID : WAREHOUSE_ID;
+    return {
+      text: home ? G.townHouse(s.town, s.founded) : G.townWarehouse(s.town),
+      button: {
+        label: STR.sendStep.place((home ? decorDefOf : stationDef)(defId).name),
+        tool: { kind: home ? 'decor' : 'station', defId },
+      },
+    };
   }
 
   /**
