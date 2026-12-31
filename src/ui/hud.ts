@@ -61,7 +61,7 @@ export class Hud {
   readonly menuBar: MenuBar;
   private undoBtn = this.historyBtn('undo');
   private redoBtn = this.historyBtn('redo');
-  /** undo and redo right of the menus; the level editor records nothing and hides them */
+  /** undo and redo right of the menus */
   private historyCell = el('div', { class: 'stat history' });
   /** what the history can do now; its tooltips read it when they open */
   private history: HistoryView | null = null;
@@ -258,7 +258,6 @@ export class Hud {
   /** Editor: hide the game screens and freeze the clock controls. */
   setEditor(on: boolean) {
     this.menuBar.setMode(on ? 'editor' : 'play');
-    this.historyCell.style.display = on ? 'none' : '';
     this.locked = on;
     for (const b of this.speedBtns) b.disabled = on;
   }

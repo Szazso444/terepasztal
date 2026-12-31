@@ -1,12 +1,15 @@
 import { Container, Texture } from 'pixi.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { depthKey, Dir, ELEV_PX, type Vec2 } from '../engine/iso';
+import GEAR from '../data/gear.json';
+import FIT from '../data/locoFit.json';
 import { straightStretch } from '../testing/bores';
 import type { Bore } from '../world/below';
 import type { TrackClass } from '../world/track';
 import { bedLevel, placeOn } from './belowPath';
 import { HyperTubes } from './hyperTube';
 import { RaisedBeams } from './raisedBeam';
+import { LONGEST_BODY } from './rideDepth';
 import { outerOf, placeAt, type SpanPiece, type SpanPlan } from './spanPlan';
 import { SpanView, type SpanHost } from './spanView';
 
@@ -33,7 +36,7 @@ const HIGH = [
   ['hyperloop', 5],
   ['hyperloop', 8],
 ] as const;
-const HALVES = [0.5, 1, 1.5];
+const HALVES = [0.5, 1, 1.5, LONGEST_BODY / 2];
 
 describe('a bridge over another line, with trains on either', () => {
   beforeAll(() => {
@@ -163,7 +166,7 @@ describe('a bridge over another line, with trains on either', () => {
           ride(v, []);
           check('no train');
           for (const half of HALVES)
-            for (let d = -4; d <= 4; d += 0.25) {
+            for (let d = -5; d <= 5; d += 0.25) {
               const [z] = ride(v, [{ d, half, level: 1, x: lowX }]);
               check(`a car ${half * 2} long, ${d} past`, [{ d, z, half }]);
               // on both: the upper one's car over all of its bridge, under its front, whatever runs below
@@ -210,8 +213,8 @@ describe('a bridge over another line, with trains on either', () => {
           near = high.pieces[i].posts.map((p) => p.sprite.zIndex),
           far = high.pieces[i - 1].posts.map((p) => p.sprite.zIndex);
         let front = -Infinity;
-        for (let d = -4; d <= 4; d += 0.25) {
-          ride(v, [{ d, half: 1.5, level: 1, x: lowX }]);
+        for (let d = -5; d <= 5; d += 0.25) {
+          ride(v, [{ d, half: LONGEST_BODY / 2, level: 1, x: lowX }]);
           front = Math.max(
             front,
             ...low.pieces
@@ -223,6 +226,12 @@ describe('a bridge over another line, with trains on either', () => {
         const under = low.pieces.find((p) => p.piece.mid.x === AT && p.piece.mid.y === AT)!;
         for (const z of far) expect(z).toBeLessThan(under.bodyZ);
       }
+  });
+
+  it('reckons with the longest body there is', () => {
+    for (const [id, { tiles }] of Object.entries(FIT))
+      for (const p of (GEAR as Record<string, { parts: { from: number; to: number }[] }>)[id].parts)
+        expect(tiles * (p.to - p.from), id).toBeLessThanOrEqual(LONGEST_BODY);
   });
 
   it('goes over all that a train raises of a tube or guideway that stands on the ground', () => {
@@ -247,12 +256,18 @@ describe('a bridge over another line, with trains on either', () => {
             below: (x, y) => tubes.below(x, y) ?? beams.below(x, y),
           }),
           body = v.of(b).pieces.find((p) => p.piece.under === 'raised')!.bodyZ;
-        for (let d = -4; d <= 4; d += 0.25) {
+        for (let d = -5; d <= 5; d += 0.25) {
           const { x, y } = place(lowX, d),
             angle = lowX ? 0 : Math.PI / 2;
-          if (Math.abs(d) > 1.5 + outerOf('main')) continue;
+          if (Math.abs(d) > LONGEST_BODY / 2 + outerOf('main')) continue;
           tubes.begin();
-          const z = (kind === 'tube' ? tubes : beams).ride(x, y, angle, 1.5, depthKey(x, y, 15));
+          const z = (kind === 'tube' ? tubes : beams).ride(
+            x,
+            y,
+            angle,
+            LONGEST_BODY / 2,
+            depthKey(x, y, 15),
+          );
           tubes.end();
           expect(body, `${kind} ${d}`).toBeGreaterThan(z + 1);
         }

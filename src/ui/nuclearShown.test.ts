@@ -32,6 +32,8 @@ const KEYS = [
   'loco:atomic_loco',
   'wagon:flask_wagon',
   'wagon:reactor_cask_wagon',
+  'wagon:heavy_water_tanker',
+  'wagon:panorama_coach',
   'cargo:uranium',
   'cargo:fuel_rod',
 ] as const;

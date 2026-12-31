@@ -236,7 +236,10 @@ export function planGround(
     const p = line.at === undefined ? undefined : ground[line.at];
     return no(line.reason ?? STR.build.boreShape, p && { x: p.x, y: p.y });
   }
-  const cost = runs.reduce((c, r) => add(c, r.stretch.cost), ground.length ? line.cost : {}),
+  // the straights the ground part goes over are off its price; what they give past it comes off
+  // the stretches' (`Builder.netted`)
+  const gross = runs.reduce((c, r) => add(c, r.stretch.cost), ground.length ? line.cost : {}),
+    cost = ground.length && line.back ? builder.netted(gross, line.back).cost : gross,
     // with no stretch the line's own check has asked the stock
     pays = runs.length
       ? builder.affordable(cost, path[0][0], path[0][1])
@@ -256,6 +259,8 @@ export function planGround(
 export function layGround(builder: Builder, plan: GroundPlan): boolean {
   const first = plan.ground[0] ?? plan.stretches[0]?.path[0];
   if (!plan.ok || !first) return false;
+  // nothing is started that any part of could not be paid for
+  if (plan.stretches.some((r) => !builder.checkBore(r.path, plan.cls, r.way).ok)) return false;
   if (plan.ground.length && !builder.placeLine(plan.ground)) return false;
   for (const s of plan.stretches) builder.placeBore(s.path, plan.cls, s.way);
   return true;

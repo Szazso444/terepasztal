@@ -136,16 +136,21 @@ describe('Ground, Bridge and Tunnel', () => {
     expect(h.b.below).toBe(false);
   });
 
-  it('is not offered in the level editor, whose file holds no stretch', () => {
+  it('goes the same three ways in the level editor, and Demolish takes what runs below', () => {
     const h = harness();
     h.b.editor = {} as never;
     h.b.setTool({ kind: 'track', item: TUBE });
     h.frame({ x: 5, y: 5 }, { key: 'KeyB' });
-    expect(h.b.wayChoice.offered).toBeNull();
-    expect(h.b.way).toBe('ground');
+    expect(h.b.wayChoice).toEqual({ offered: 'line', way: 'over' });
+    h.b.setWay('under');
+    h.frame({ x: 10, y: ROW }, { press: true });
+    h.frame({ x: 29, y: ROW });
+    expect(h.b.borePreview).toMatchObject({ ok: true });
+    h.frame({ x: 29, y: ROW }, { release: true });
+    expect(h.builder.bores).toHaveLength(1);
     h.b.setTool({ kind: 'remove' });
     h.b.setWay('under');
-    expect(h.b.below).toBe(false);
+    expect(h.b.below).toBe(true);
   });
 
   it('shows the planned stretch while dragged and builds it on release', () => {

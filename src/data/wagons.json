@@ -782,6 +782,20 @@
     "size": "medium"
   },
   {
+    "id": "heavy_water_tanker",
+    "class": "carrier",
+    "name": "Heavy Water Tanker",
+    "rarity": "SR",
+    "era": "Water that weighs more than water, in a double-walled barrel under seal.",
+    "body": "tank",
+    "paint": "silver",
+    "carries": "liquid",
+    "capacity": 108,
+    "weight": 18,
+    "tier": 3,
+    "size": "medium"
+  },
+  {
     "id": "sleeping_car",
     "class": "destroyer",
     "name": "Sleeping Car",
@@ -809,6 +823,21 @@
     "capacity": 110,
     "weight": 16,
     "tier": 2,
+    "size": "medium",
+    "bogieStyle": "coach"
+  },
+  {
+    "id": "panorama_coach",
+    "class": "carrier",
+    "name": "Panorama Coach",
+    "rarity": "SSR",
+    "era": "Windows that run up into the roof, and a seat facing every one.",
+    "body": "coach",
+    "paint": "white",
+    "carries": "people",
+    "capacity": 132,
+    "weight": 17,
+    "tier": 3,
     "size": "medium",
     "bogieStyle": "coach"
   },

@@ -190,6 +190,10 @@ const EN = {
           ? `Refund ${refund}${store ? ` to ${store}` : ''}.`
           : 'No refund: the share is under one unit.'
       } Ctrl+Z brings it back.`,
+    removedFree: (what: string) => `${what}. Ctrl+Z brings it back.`,
+    painted: 'Painted the ground',
+    filled: 'Filled the map',
+    regenerated: 'Regenerated the map',
     removedThing: 'Removed a piece',
   },
   ages: {
@@ -3050,6 +3054,9 @@ const EN = {
     clear: 'Clear',
   },
   editor: {
+    fillAsk: 'Everything built and painted on the map is cleared. Fill it?',
+    fillYes: 'Fill',
+    stretchHolds: 'A bridge or a tunnel stands here: take it down before the ground changes',
     terrainDesc: 'Paint this terrain. Anything built on the tile is cleared.',
     title: 'Level editor',
     name: 'Name',

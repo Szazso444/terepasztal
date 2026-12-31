@@ -188,6 +188,10 @@ export const HU_NAMES = {
       name: 'Fűtőelem-szállító kocsi',
       era: 'Egyetlen vastag acéltartály a fűtőrudaknak. A súlya nagy része a fal.',
     },
+    heavy_water_tanker: {
+      name: 'Nehézvíz-tartálykocsi',
+      era: 'A víznél nehezebb víz, leplombált, dupla falú tartályban.',
+    },
     sleeping_car: {
       name: 'Hálókocsi',
       era: 'Ággyá hajtható fülkék. Este felszállsz, reggelre megérkezel.',
@@ -195,6 +199,10 @@ export const HU_NAMES = {
     double_deck_coach: {
       name: 'Emeletes személykocsi',
       era: 'Két szintnyi ülés egy kocsi hosszában.',
+    },
+    panorama_coach: {
+      name: 'Panorámakocsi',
+      era: 'A tetőbe felfutó ablakok, és mindegyikkel szemben egy ülés.',
     },
     mail_van: {
       name: 'Postakocsi',

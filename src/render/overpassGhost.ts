@@ -16,6 +16,8 @@ export function overpassAhead(
   ghosts: readonly { x: number; y: number; frame: string }[],
   roads: readonly { x: number; y: number }[] = [],
   platforms: readonly { x: number; y: number; defId: string }[] = [],
+  /** the tiles of a standing bridge about to be raised */
+  raise: readonly { x: number; y: number }[] = [],
 ): Map<number, RailBed> {
   const out = new Map<number, RailBed>(),
     laid = ghosts.flatMap((g) => {
@@ -23,14 +25,18 @@ export function overpassAhead(
       return m ? [{ ...g, kind: m[1] as TrackKind, cls: m[2], cls2: m[3], rot: Number(m[4]) }] : [];
     });
   const over = (c: string | undefined) => c === 'maglev' || c === 'hyperloop',
-    under = [...roads, ...platforms];
+    under = [...roads, ...platforms, ...raise];
   if (
     !laid.some((p) => over(p.cls) || over(p.cls2)) &&
     !under.some((r) => over(builder.track.get(r.x, r.y)?.cls))
   )
     return out;
   // what is built under a line is judged in a world that has it built (`previewBuiltUnder`)
-  const after = under.length ? builder.previewBuiltUnder(roads, platforms) : builder,
+  const after = raise.length
+      ? builder.previewRaised(raise[0].x, raise[0].y)
+      : under.length
+        ? builder.previewBuiltUnder(roads, platforms)
+        : builder,
     { map, track } = after,
     near = new TrackGraph(map.w, map.h),
     xs = [...laid, ...under].map((p) => p.x),

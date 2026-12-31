@@ -88,15 +88,17 @@ export class Commands {
   }
 
   // ------------------------------------------------------------ undo
+  /** free building is recorded too: the level editor sets it, and takes its steps back */
+  recordsFree = false;
   /**
    * One player action: all `fn` does through the builder is recorded (`BuildLog`) and, when it did
    * anything, becomes one step of the history, named after what was done. An action already open
-   * takes it in. The level editor records nothing. An action that runs over many frames (an Upgrade
+   * takes it in. Free building records nothing but in the level editor (`recordsFree`). An action that runs over many frames (an Upgrade
    * drag) calls this frame by frame with one `stroke` number, and its parts make one step.
    */
   act<T>(fn: () => T, stroke?: number): T {
     const b = this.builder;
-    if (b.free || b.log) return fn();
+    if ((b.free && !this.recordsFree) || b.log) return fn();
     const log = new BuildLog(this.buildWorld);
     b.log = log;
     try {
@@ -138,7 +140,7 @@ export class Commands {
   }
   /**
    * Set something the player named or marked on a train: a step of its own in the history, named
-   * `label`, unless it changes nothing. The level editor records nothing, as `act` has it. A train
+   * `label`, unless it changes nothing. Free building records nothing outside the level editor, as `act` has it. A train
    * recalled since is gone for good, and its steps with it (`HistoryStep.gone`).
    */
   private editTrain<T>(
@@ -150,7 +152,7 @@ export class Commands {
   ): CommandResult {
     if (was === now) return done();
     set(now);
-    if (this.builder.free) return done();
+    if (this.builder.free && !this.recordsFree) return done();
     const apply = (v: T): CommandResult => {
       set(v);
       return done();
@@ -188,7 +190,7 @@ export class Commands {
   }
   /**
    * Rename a town, and with it the stations that carry its name: a step of its own in the history,
-   * as a station's. The level editor records nothing, as `act` has it.
+   * as a station's. Free building records nothing outside the level editor, as `act` has it.
    */
   renameTown(t: Town, name: string): CommandResult {
     const towns = this.buildWorld.towns;
@@ -197,7 +199,7 @@ export class Commands {
     const was = { name: t.name, custom: t.custom };
     towns.rename(t, name);
     if (t.name === was.name) return done();
-    if (this.builder.free) return done();
+    if (this.builder.free && !this.recordsFree) return done();
     const now = { name: t.name, custom: t.custom };
     const set = (v: typeof was): CommandResult => {
       t.name = v.name;

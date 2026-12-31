@@ -162,7 +162,7 @@ export class SpanView {
           plan.path.rise,
           plan.path.mouths[0].level,
           plan.tier,
-          plan.joints.map((j) => [j.held, j.foot, j.wet]),
+          plan.joints.map((j) => [j.held, j.foot, j.wet, j.housed]),
           plan.pieces.map((p) => [p.body, p.under, p.below]),
           this.host.levelPx(),
           stretchFrames(bore).map((f) => this.host.track(f.frame, f.x, f.y, f.level)?.frame),
@@ -425,13 +425,18 @@ export class SpanView {
           m = tileToWorld(p.x - piece.mid.x, p.y - piece.mid.y),
           deck = Math.min(...beside.map((q) => depths[q].body - 0.5)),
           own = Math.min(depthKey(p.x, p.y) + PIER_LAYER, deck),
-          over = Math.min(deck, Math.max(own, ...beside.map((q) => before(q, beside)))),
           line = beside.find((q) => pieces[q].below),
           // before a line that is itself up it is in two: the upper part before that line's trains,
           // the foot under what stands on the ground before it
           split = (line === undefined ? j.foot : pieces[line].below!.bed) - 0.3 * UP,
+          apart = split > j.foot + 4 && split < top,
+          over =
+            // in one piece it stays under a house that stands before it
+            j.housed && !apart
+              ? own
+              : Math.min(deck, Math.max(own, ...beside.map((q) => before(q, beside)))),
           cuts =
-            over > own && split > j.foot + 4 && split < top
+            over > own && apart
               ? [
                   { from: j.foot - 1, to: split, z: own },
                   { from: split, to: top + 1, z: over },

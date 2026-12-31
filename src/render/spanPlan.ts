@@ -40,6 +40,8 @@ export interface Joint {
   /** the ground's height there, world px, and whether it is water */
   foot: number;
   wet: boolean;
+  /** does a house stand on the tile before it, towards the camera */
+  housed: boolean;
 }
 export interface SpanPiece {
   /** along the line, tiles */
@@ -160,7 +162,8 @@ export function planSpan(bore: Bore, g: SpanGround): SpanPlan {
             [-1, 1].every((k) => clears(p, p.way, k * (outer - POST), { x: POST, y: POST }, near))
           ? 'posts'
           : 'none';
-    return { s, held, foot, wet };
+    const housed = g.under(Math.floor(p.x + 1), Math.floor(p.y + 1), tier) === 'built';
+    return { s, held, foot, wet, housed };
   });
   const pieces = marks.map((m, i): SpanPiece => {
     const from = m.s,

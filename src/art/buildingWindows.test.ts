@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import sheet from '../../public/assets/structures-2.json';
+import first from '../../public/assets/structures.json';
+import second from '../../public/assets/structures-2.json';
 import WINDOWS from './buildingWindows.json';
 import { windowPanes } from './buildingWindows';
 
-const frames = sheet.frames as Record<string, { x: number; y: number; w: number; h: number }>;
-const image = PNG.sync.read(readFileSync('public/assets/structures-2.png'));
+type Frames = Record<string, { x: number; y: number; w: number; h: number }>;
+const sheets = [
+  { frames: first.frames as Frames, png: 'public/assets/structures.png' },
+  { frames: second.frames as Frames, png: 'public/assets/structures-2.png' },
+].map(({ frames, png }) => ({ frames, image: PNG.sync.read(readFileSync(png)) }));
 
 /** Is the point (x, y) inside the polygon? */
 function inside(p: readonly number[], x: number, y: number) {
@@ -17,10 +21,12 @@ function inside(p: readonly number[], x: number, y: number) {
   return hit;
 }
 
-describe('the panes of the pictures drawn from our own models', () => {
+describe('the panes of the pictures of works', () => {
   it('lie in the picture, on glass: a new picture needs new panes', () => {
     const seen = new Set<string>();
-    for (const [key, f] of Object.entries(frames)) {
+    for (const { image, key, f } of sheets.flatMap(({ frames, image }) =>
+      Object.entries(frames).map(([key, f]) => ({ image, key, f })),
+    )) {
       const panes = windowPanes(key);
       if (!panes) continue;
       seen.add(key.replace(/(_lv\d+|_\d+)(?=(_r[1-3])?$)/, ''));
@@ -49,6 +55,15 @@ describe('the panes of the pictures drawn from our own models', () => {
       expect(glass / all, key).toBeGreaterThan(0.75);
     }
     expect([...seen].sort()).toEqual(Object.keys(WINDOWS).sort());
+  });
+
+  it('are known at every turn of a works that shows a window there', () => {
+    for (const id of ['reactor', 'fuel_works', 'workshop', 'electronics_works', 'laboratory'])
+      for (const turn of ['', '_r1', '_r2', '_r3'])
+        expect(windowPanes(`structures/${id}${turn}`)?.lit?.length, id + turn).toBeGreaterThan(5);
+    // the winding house of the mine has none in its back and its far side
+    for (const turn of ['_r2', '_r3'])
+      expect(windowPanes(`structures/uranium_mine_1${turn}`)).toBeUndefined();
   });
 
   it('are the same at every level, and none are known for another picture', () => {
