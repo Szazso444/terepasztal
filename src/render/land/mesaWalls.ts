@@ -69,7 +69,7 @@ const EDGE_LIT: RGB = [250, 198, 146],
   /** the plain rock of a wall that turns from the eye */
   TURN: RGB = [168, 88, 58],
   CRACK: RGB = [140, 72, 48],
-  SNOW: RGB = [226, 230, 238];
+  SNOW: RGB = [232, 233, 236];
 
 /** A stretch of a rim within a cell, from left to right as the wall is seen from below. */
 interface Stretch {
@@ -241,6 +241,8 @@ export class MesaWalls {
   /** per pixel: the lines along the rims, colour times cover and cover, their depth and their height */
   private ledge = new Float32Array(0);
   private ledgeAt = new Float32Array(0);
+  /** the plain rock of each buttress, laid when all that hangs before it is */
+  private readonly cloths: [RimPoint[], number, Cloth, Buttress][] = [];
   /** cracks that run from a cleft into the top */
   private readonly cracks: Crack[] = [];
   /** the rims' lines by cells: they stay as long as the land does */
@@ -283,11 +285,16 @@ export class MesaWalls {
       this.ledgeAt.fill(0, 0, size * 2);
     }
     this.cracks.length = 0;
+    this.cloths.length = 0;
     const blocks: Block[] = [];
     for (const b of rims) {
-      this.now = b;
       this.wall(b, picture);
       this.rubble(b, blocks);
+    }
+    // the plain rock behind them is worked out only where they left it to be seen
+    for (const [points, long, cloth, b] of this.cloths) {
+      this.now = b;
+      this.stretch(points, 0, long, picture, cloth);
     }
     blocks.sort((a, b) => a.depth - b.depth || a.X - b.X);
     for (const b of blocks) this.block(b, picture);
@@ -708,15 +715,20 @@ export class MesaWalls {
       hangs = !!columns && wide > 2.5,
       // how much of it is a turn: there the pieces are slender, darker, and their bands are lost in part
       turn = Math.max(1 - unit((looks - 0.3) / 0.4), 1 - unit((wide / (long * 32) - 0.25) / 0.25));
-    this.stretch(points, 0, long, pic, {
-      ...{ tall: (rise + 1) / TALL, hi, lo, sure },
-      id: this.pick(side > 0 ? BUTTRESSES.lit : BUTTRESSES.shaded, long, rise / TALL, roll(2)),
-      light: hangs ? 0.62 : side > 0 ? 0.8 : 0.66,
-      plain: hangs ? 0.3 : 0.6,
-      back: hangs ? 0.4 : 0.02,
-      left: b.before,
-      right: b.deep,
-    });
+    this.cloths.push([
+      points,
+      long,
+      {
+        ...{ tall: (rise + 1) / TALL, hi, lo, sure },
+        id: this.pick(side > 0 ? BUTTRESSES.lit : BUTTRESSES.shaded, long, rise / TALL, roll(2)),
+        light: hangs ? 0.62 : side > 0 ? 0.8 : 0.66,
+        plain: hangs ? 0.3 : 0.6,
+        back: hangs ? 0.4 : 0.02,
+        left: b.before,
+        right: b.deep,
+      },
+      b,
+    ]);
     if (hangs) this.hang(b, columns, side, turn, roll, sure, pic);
   }
 
@@ -746,8 +758,13 @@ export class MesaWalls {
         if (!was || was.depth < depth) list[c - first] = { p, depth, Y: depth * 16 - p.top };
       }
     }
-    // a column in which the wall does not look at the eye stays empty
-    return list.some((q) => q) ? { first, list } : null;
+    // a column in which the wall does not look at the eye stays empty; none is kept at either end, for the
+    // foot spreads from the last one seen
+    const from = list.findIndex((q) => q);
+    if (from < 0) return null;
+    let to = list.length;
+    while (!list[to - 1]) to--;
+    return { first: first + from, list: list.slice(from, to) };
   }
 
   /** Hangs painted buttresses from the rim, as many as it is wide. */
@@ -768,11 +785,28 @@ export class MesaWalls {
       wide = list.length / FINE,
       all = [...BUTTRESSES[kind], ...BUTTRESSES[kind === 'lit' ? 'wideLit' : 'wideShaded']],
       // no piece is made wider than 1.15 times itself: a very great buttress takes several
-      parts = Math.max(1, Math.ceil(wide / (56 * tall)));
+      most = 56 * tall,
+      cuts = [0];
+    // about one in six of all is a great one that fills most of its place, with a slender one beside it
+    const great = turn < 0.4 && wide > 36 * tall && roll(8) < 0.55;
+    if (great) {
+      const own = Math.min(wide, most * 1.04),
+        rest = wide - own,
+        // what is left beside it is a slender one, or it is spread to both sides if there is much
+        before =
+          rest < 9 ? 0 : rest > 34 ? rest * (0.35 + 0.3 * roll(9)) : roll(9) < 0.5 ? rest : 0;
+      if (before) cuts.push(Math.round(before * FINE));
+      if (rest >= 9 && rest - before > 1) cuts.push(Math.round((before + own) * FINE));
+    } else
+      for (let n = 1, parts = Math.ceil(wide / most); n < parts; n++)
+        cuts.push(Math.round((n * list.length) / parts));
+    cuts.push(list.length);
+    const parts = cuts.length - 1;
     for (let n = 0; n < parts; n++) {
-      const from = Math.round((n * list.length) / parts),
-        to = Math.round(((n + 1) * list.length) / parts),
-        own = (to - from) / FINE;
+      const from = cuts[n],
+        to = cuts[n + 1],
+        own = (to - from) / FINE,
+        chief = great && own > 34 * tall;
       let id = all[0],
         least = Infinity;
       all.forEach((name, q) => {
@@ -789,10 +823,12 @@ export class MesaWalls {
         cut = (n: number) => (n === 0 ? b.before : n === parts ? b.deep : 0.15);
       this.piece(
         {
-          ...{ id, hi, lo, sure, tall, b, first, list, from, to },
+          ...{ id, hi, lo, sure, b, first, list, from, to },
+          // a great one comes forward: its foot stands lower on the picture and further out
+          tall: chief ? tall * 1.14 : tall,
           across: tall * Math.max(0.85 - 0.3 * turn, Math.min(1.15, (own + 1.2) / natural)),
           plain: 0.3 * turn,
-          before: 0.05 * roll(60 + n),
+          before: (chief ? 0.1 : 0) + 0.05 * roll(60 + n),
           // its bands lie a little higher or lower than the next one's
           shift: (roll(5 + n) - 0.5) * 9,
           light: (0.94 + 0.12 * roll(12 + n)) * (1 - 0.14 * turn),
@@ -844,8 +880,9 @@ export class MesaWalls {
       for (let j = j0; j <= j1; j++) {
         const v = ((j + 0.5) / scale + pic.top - at.Y) / Math.max(0.3, p.left),
           t = v / rise;
-        // what spreads past the rim's last point does so below its upper third, widest at the foot
-        if (beyond > 0 && beyond > SPREAD * unit((t - 0.33) / 0.67)) continue;
+        // what spreads past the rim's last point does so below its upper third, widest at the foot,
+        // and hardly where the wall runs out
+        if (beyond > 0 && beyond > SPREAD * p.left * unit((t - 0.33) / 0.67)) continue;
         // rows: its bands moved a little, its rim and its foot not
         const row =
             (v / tall) * resolution + f.ay + h.shift * unit(t / 0.35) * unit((0.95 - t) / 0.35),
@@ -910,7 +947,8 @@ export class MesaWalls {
         h.right * (1 - unit(right / (0.7 + 2.2 * h.right * open))),
       ),
       round = 0.05 - 0.2 * unit((left / wide - 0.55) / 0.45) * Math.min(1, wide / 12);
-    return (1 + round) * (1 - 0.76 * dark);
+    // where the wall turns away the clefts close up, and a dark one is but a thread
+    return (1 + round) * (1 - 0.76 * dark * (1 - 2.8 * h.plain));
   }
 
   /** How thick the cap of a buttress is at `p`, world px: it is lost in the clefts. */
@@ -1101,7 +1139,7 @@ export class MesaWalls {
         cloth.left * (1 - unit(u / (0.02 + 0.2 * cloth.left * open))),
         cloth.right * (1 - unit((1 - u) / (0.02 + 0.2 * cloth.right * open))),
       ),
-      light = cloth.light * (1 - 0.7 * dark),
+      light = cloth.light * (1 - (cloth.plain < 0.5 ? 0.35 : 0.7) * dark),
       own = (n: number, c: number) =>
         ((n / sum) * (1 - cloth.plain) + TURN[c] * cloth.plain) * light;
     this.lay(o, own(red, 0), own(green, 1), own(blue, 2), {
@@ -1112,37 +1150,43 @@ export class MesaWalls {
   }
   /** Lays a pixel of rock down, with its cap, the shade under that, and the season's snow. */
   private lay(o: number, r: number, g: number, b: number, q: Spot) {
+    rock[0] = r;
+    rock[1] = g;
+    rock[2] = b;
     const { v, t, cap, drop, cover, depth } = q,
-      mix = (c: RGB, a: number) => {
-        r += (c[0] - r) * a;
-        g += (c[1] - g) * a;
-        b += (c[2] - b) * a;
-      },
       under = v - drop - cap;
     if (drop > 0 && v < drop) {
       // the block that lay here has gone: a rough bed in the light, dark where it broke off
-      mix(EDGE_LIT, 0.55);
-      if (v > drop - 1.2) mix(INK, 0.4);
+      tint(EDGE_LIT, 0.55);
+      if (v > drop - 1.2) tint(INK, 0.4);
     } else if (under < 0) {
-      mix(q.shaded ? FACE_DARK : FACE_LIT, 0.9);
-      if (under > -0.7) mix(INK, 0.35);
-    } else mix(INK, (0.2 + 0.4 * Math.min(1, cap / 1.5)) * (1 - unit(under / 4.4)));
+      tint(q.shaded ? FACE_DARK : FACE_LIT, 0.9);
+      if (under > -0.7) tint(INK, 0.35);
+    } else tint(INK, (0.2 + 0.4 * Math.min(1, cap / 1.5)) * (1 - unit(under / 4.4)));
     if (this.snow > 0) {
-      // thin, on the cap and on what stands out below it
-      const lies =
-        surfaceNoise(q.along * 0.11, v * 0.5, 5551) +
-        (v - drop < 1.6 ? 0.22 : t > 0.6 && t < 0.72 ? 0.02 : -0.4);
-      mix(SNOW, 0.8 * this.snow * unit((lies - 0.52) / 0.1));
+      // thin and in short pieces, on the cap and on the shoulders over the foot
+      const top = v - drop,
+        lies =
+          surfaceNoise(q.along * 0.2, v * 0.35, 5551) +
+          (top < 2.4
+            ? 0.2 - 0.05 * Math.max(0, top)
+            : t > 0.6
+              ? 0.1 * unit((0.8 - t) / 0.1) - 0.17
+              : -1);
+      tint(SNOW, 0.75 * this.snow * unit((lies - 0.5) / 0.12));
     }
     const k = o * 4,
-      was = (this.px[k + 3] / 255) * (1 - cover),
-      whole = cover + was;
-    this.px[k] = (Math.min(255, r) * cover + this.px[k] * was) / whole;
-    this.px[k + 1] = (Math.min(255, g) * cover + this.px[k + 1] * was) / whole;
-    this.px[k + 2] = (Math.min(255, b) * cover + this.px[k + 2] * was) / whole;
+      had = this.px[k + 3] / 255,
+      // what lies further back goes under the soft edge that is there already
+      under2 = this.near[o] > depth && had > 0,
+      share = under2 ? cover * (1 - had) : cover,
+      was = under2 ? had : had * (1 - cover),
+      whole = share + was;
+    for (let n = 0; n < 3; n++)
+      this.px[k + n] = (Math.min(255, rock[n]) * share + this.px[k + n] * was) / whole;
     this.px[k + 3] = 255 * Math.min(1, whole);
-    // a soft edge leaves what it is laid on where it is
-    if (cover > 0.5 || !this.near[o]) {
+    // the pixel stands where that stands which covers most of it
+    if (under2 ? had < 0.5 && share > had : cover > 0.5 || !this.near[o]) {
       this.near[o] = depth;
       this.foot[o] = q.lo;
       this.rim[o] = q.hi;
@@ -1160,7 +1204,9 @@ export class MesaWalls {
       wy = mid.y + this.map.originY,
       much = surfaceNoise(wx * 0.42 + 3, wy * 0.42, 5553),
       wide = long * 24,
-      size0 = rise / 30,
+      // the skirt is low before a great buttress, so that it stands clear
+      great = long > 1.4 ? 0.6 : 1,
+      size0 = (rise / 30) * great,
       lay = (q: number, s: number, down: number, size: number, sunk: number, id: string) => {
         const p = points.reduce((a, b) => (Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a)),
           face = p.nx + p.ny,
@@ -1185,12 +1231,12 @@ export class MesaWalls {
     // a short stretch lies bare here and there
     if (much < 0.33) return;
     // a skirt of rubble all along, blocks half sunk in it, some of them half as high as the wall
-    if (roll(1) < Math.min(0.6, wide / 50))
+    if (roll(1) < Math.min(0.6, (wide / 50) * great))
       lay(2, long * roll(3), 4.5 + 3 * roll(4), size0 * (0.95 + 0.5 * roll(5)), 0.24, 'boulder_a');
     const many = Math.max(1, Math.round(wide / 8));
     for (let n = 0; n < many; n++) {
       const q = 50 + n * 20;
-      if (roll(q) < 0.6)
+      if (roll(q) < 0.6 * great)
         lay(
           q + 1,
           long * roll(q + 2),
@@ -1270,6 +1316,25 @@ export class MesaWalls {
           }
         }
         if (!a) continue;
+        if (this.snow > 0) {
+          // on the faces of a stone that look up, which the light picks out
+          const lies =
+            surfaceNoise(
+              (X + (i - x0) / pic.scale) * 0.16,
+              (Y + (j - y0) / pic.scale) * 0.24,
+              5553,
+            ) +
+            0.12 * (1 - v0 / f.h);
+          const white =
+            0.7 *
+            this.snow *
+            unit((r / a - 205) / 25) *
+            unit((g / a - 120) / 20) *
+            unit((lies - 0.42) / 0.14);
+          r += (SNOW[0] * a - r) * white;
+          g += (SNOW[1] * a - g) * white;
+          b += (SNOW[2] * a - b) * white;
+        }
         const p = j * pic.width + i,
           o = p * 4,
           cover = Math.min(1, a / (across * down * 255)) * kept;
@@ -1485,6 +1550,11 @@ export class MesaWalls {
       ledge[p * 4 - 5] > 0
     );
   }
+}
+/** The colour of the pixel that is being laid down. */
+const rock = [0, 0, 0];
+function tint(c: RGB, a: number) {
+  for (let n = 0; n < 3; n++) rock[n] += (c[n] - rock[n]) * a;
 }
 const kindOf = (id: string) => (id[0] === 's' ? 1 : 0);
 /** The point `t` of the way from `a` to `b`. */

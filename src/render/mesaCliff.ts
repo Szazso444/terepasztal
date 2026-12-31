@@ -192,47 +192,6 @@ let sheet: Float32Array | null = null;
 const drawn = new Uint8Array(TILES * TILES);
 let hewn: Record<'rock' | 'faces', Blocks> | null = null;
 
-/** The net of cracks has a sheet of its own: the whole floor asks for it, and it costs far less. */
-let net: Float32Array | null = null;
-const netted = new Uint8Array(TILES * TILES);
-let knots: Scatter | null = null;
-function weave(out: Float32Array, tile: number) {
-  const i0 = (tile % TILES) * FINE,
-    j0 = Math.floor(tile / TILES) * FINE;
-  knots ??= scatter(30, 4030, 0.9);
-  netted[tile] = 1;
-  for (let j = j0; j < j0 + FINE; j++)
-    for (let i = i0; i < i0 + FINE; i++) {
-      const x = i / FINE,
-        y = j / FINE,
-        c = cells(x + 0.16 * swell(x, y, 48, 4051), y + 0.16 * swell(x, y, 48, 4053), knots),
-        wide = 0.12;
-      out[j * SIDE + i] = 1 - unit((c.d2 - c.d1) / wide);
-    }
-}
-/** A net of thin cracks in one skin at world point (wx, wy): 1 on one, 0 beside it. */
-export function crackAt(wx: number, wy: number) {
-  const at = (net ??= new Float32Array(SIDE * SIDE)),
-    x = wx * FINE,
-    y = wy * FINE,
-    i = Math.floor(x),
-    j = Math.floor(y),
-    u = x - i,
-    v = y - j,
-    i0 = i & MASK,
-    j0 = j & MASK,
-    i1 = (i + 1) & MASK,
-    j1 = (j + 1) & MASK,
-    of = (p: number, q: number) => {
-      const tile = ((q / FINE) | 0) * TILES + ((p / FINE) | 0);
-      if (!netted[tile]) weave(at, tile);
-      return at[q * SIDE + p];
-    };
-  return (
-    (of(i0, j0) * (1 - u) + of(i1, j0) * u) * (1 - v) + (of(i0, j1) * (1 - u) + of(i1, j1) * u) * v
-  );
-}
-
 /** How far the smaller faces turn the wall, against `turn` of the buttresses. */
 const FACES = 0.24;
 /** A texel of a wall hewn into blocks. */
@@ -448,6 +407,8 @@ export function insideOf(
   borderAt.round = round;
   let stands = ribAt(borderAt.x, borderAt.y);
   const corner = Math.abs(round - CORNER) / 0.12;
+  // beside the great nose of a corner a deep cleft would cut the rock to a splinter
+  if (stands < 0) stands *= unit((corner - 0.5) / 1.2);
   if (corner < 0.4 || round < CORNER) {
     const out = nose(corner / 0.26);
     stands = (round < CORNER ? 0.1 : stands) * out - 0.1 * (1 - out);
@@ -510,7 +471,7 @@ export function plateAt(x: number, y: number) {
       const id = wrap(j + q, PLATES) * PLATES + wrap(i + p, PLATES),
         mx = i + p + at[id * 2],
         my = j + q + at[id * 2 + 1],
-        d = Math.hypot(a - mx, b - my);
+        d = (a - mx) ** 2 + (b - my) ** 2;
       if (d < one) {
         two = one;
         plate.nextX = plate.x;
@@ -527,7 +488,7 @@ export function plateAt(x: number, y: number) {
         plate.next = id;
       }
     }
-  plate.edge = ((two - one) / 2) * size;
+  plate.edge = ((Math.sqrt(two) - Math.sqrt(one)) / 2) * size;
   return plate;
 }
 

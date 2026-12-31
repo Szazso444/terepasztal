@@ -15,7 +15,7 @@ const SAND: Ramp = [
   ];
 
 export const mesa: LandBook = () => ({
-  light: 1.3,
+  light: 1.05,
   edge: 'patches',
   layers: [
     {
@@ -29,9 +29,9 @@ export const mesa: LandBook = () => ({
     },
     {
       surface: Material.Sand,
-      tone: [228, 162, 110],
-      grain: 1.1,
-      rim: 0.5,
+      tone: [214, 143, 96],
+      grain: 0.7,
+      rim: 0.3,
       lies: (s) => s.form * 1.8 + s.small * 0.3 - 0.7,
       finds: [{ shape: 'ripple', share: 0.1, ramp: SAND, size: [1, 2.2], cover: 0.5, gather: 6 }],
     },
