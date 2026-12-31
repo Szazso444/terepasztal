@@ -58,7 +58,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   name, the overview colours its reach and the left-hand panel lists population, output and use.
 - **Ages**: every game starts in the **Steam Age**. The next age is ready once its goals are met
   (in `src/data/ages.json`, checked every in-game hour). Every goal counts residents whose needs are
-  met, in houses of a level or above: the **Diesel Age** 330 at level 1, the **Electric Age** 700 at
+  met, in houses of a level or above: the **Diesel Age** 330 at level 1, the **Electric Age** 300 at
   level 2, the **Nuclear Age** 1,300 at level 3, the **Magnetic Age** 600 at level 4 and the
   **Hyper Age** 400 at level 5, on Normal. The Hyper Age is the last one, and the game goes on in
   it: there is no final goal and no end screen. A
