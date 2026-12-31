@@ -368,6 +368,10 @@ describe('storing late saves', () => {
     expect(text.length).toBeGreaterThan(900_000);
     expect(trail / text.length).toBeGreaterThan(0.5);
     expect(packed.length).toBeLessThan(text.length / 4);
+    // The budget: this save packs to 103 128 characters of its 1 050 803, and the quota of about
+    // 5 million counts characters. Past it, look at `packText` (saveText.ts: the window, the chain
+    // depth) or at what a train's trail has come to store.
+    expect(packed.length).toBeLessThan(130_000);
     // the worst a late save could be: no trail number like another
     const rng = new Rng(3);
     const noisy = JSON.stringify({
