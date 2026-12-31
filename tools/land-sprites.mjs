@@ -9,7 +9,8 @@
  *                    "pieces": [["skull", 9, 0.24, "small"], ["windpump", 34, 0.05, "tall"]] }] }
  *
  * A piece is its id, its width in world px (whole quarters), how far above its lowest point the middle of its footing
- * lies (a share of the width), and its kind: `small` (its contact shadow is in the picture), `tall`
+ * lies (a share of the width), and its kind: `small` (its contact shadow is in the picture), `bush` (the
+ * same, but none clings to the leaves that hang over the ground at its sides), `tall`
  * (it throws a shadow, `_shade`), `trunk` (tall, standing on the foot of its trunk), `tree` (the same without a
  * shadow: it has a pool of shade, src/render/land/under.ts) or `part` (no
  * shadow, held by its middle: a wheel, a bird in the air). A piece of null leaves a cell out. A fifth
@@ -34,7 +35,7 @@ import { cell, mirror } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
 
-const KINDS = ['small', 'tall', 'trunk', 'tree', 'part', 'beast', 'post', 'sod'];
+const KINDS = ['small', 'bush', 'tall', 'trunk', 'tree', 'part', 'beast', 'post', 'sod'];
 
 /** The frame without its clear margin but for a texel: what is clear is drawn and paid for all the same. */
 export function snug(f) {

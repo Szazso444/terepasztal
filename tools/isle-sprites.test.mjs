@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
-import { castOf, run, SHEETS, underOf } from './isle-sprites.mjs';
+import { castOf, grounded, run, SHEETS, underOf } from './isle-sprites.mjs';
 
 const blank = (width, height) => {
   const png = new PNG({ width, height });
@@ -52,5 +52,25 @@ describe('what is drawn round a piece', () => {
       }
     expect(low).toBeGreaterThan(0);
     expect(high).toBe(0);
+  });
+});
+
+describe('a bush', () => {
+  it('has shade at its foot and none clinging to the leaves at its sides', () => {
+    // a stem with a wide crown that hangs over the ground
+    const png = new PNG({ width: 80, height: 60 }),
+      foot = 50,
+      alphaAt = (p, x, y) => p.data[(y * p.width + x) * 4 + 3];
+    png.data.fill(0);
+    for (let y = 10; y <= foot; y++)
+      for (let x = 0; x < 80; x++)
+        if (Math.abs(x - 40) <= (y < 30 ? 25 : 3))
+          png.data.set([60, 90, 40, 255], (y * 80 + x) * 4);
+    const bush = grounded(png, foot),
+      flat = grounded(png);
+    expect(alphaAt(flat, 67, 28)).toBeGreaterThan(0);
+    expect(alphaAt(bush, 67, 28)).toBe(0);
+    expect(alphaAt(bush, 40, foot + 2)).toBe(alphaAt(flat, 40, foot + 2));
+    expect(alphaAt(bush, 40, foot + 2)).toBeGreaterThan(0);
   });
 });

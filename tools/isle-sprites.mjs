@@ -249,13 +249,20 @@ function softFoam(png) {
 
 /** The contact shadow's colour on sand. */
 const CONTACT = [62, 50, 48];
-/** The picture with its soft shade under it, for a piece that is one sprite. */
-function grounded(png) {
+/** Over this many texels above its foot the shade of a bush runs out. */
+const BUSH_RISE = 14;
+/**
+ * The picture with its soft shade under it, for a piece that is one sprite. The leaves at the sides
+ * of a bush hang over the ground: given its `foot` (a row), no shade clings to them.
+ */
+export function grounded(png, foot = 0) {
   const out = shadeOf(png);
   for (let i = 0; i < png.data.length; i += 4) {
     out.data.set(CONTACT, i);
     const a = png.data[i + 3] / 255,
-      under = (out.data[i + 3] / 255) * 0.85 * (1 - a),
+      rise = foot - Math.floor(i / 4 / png.width),
+      lies = foot ? Math.min(1, Math.max(0, 1 - rise / BUSH_RISE)) : 1,
+      under = (out.data[i + 3] / 255) * 0.85 * lies * (1 - a),
       whole = a + under;
     for (let c = 0; c < 3; c++)
       out.data[i + c] = whole
@@ -301,7 +308,8 @@ export function finishSheet(sheet, cells, pieces, group = 'isle') {
         ...f,
         png: capPng(f.png).png,
       });
-    if (piece.kind === 'small') return [frame('', { png: capPng(grounded(png)).png, ax, ay })];
+    if (piece.kind === 'small' || piece.kind === 'bush')
+      return [frame('', { png: grounded(png, piece.kind === 'bush' ? ay : 0), ax, ay })];
     const cast = frame('_shade', castOf(png, ax, ay));
     if (piece.kind !== 'rock') return [frame('', { png, ax, ay }), cast];
     return [
