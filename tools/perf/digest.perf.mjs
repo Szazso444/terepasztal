@@ -1,25 +1,25 @@
-// The per-tick and per-frame garbage of a busy world was cut without changing a result. This pins
-// the results: forty trains on eight rings with houses, works, water towers and semaphores, plus
-// the refuge scenario with its yields, from several seeds; every pose (segments and bogies
-// included), walker, place, claim and store as exact bits. The goldens were taken on b6b86d2,
-// before the cut. A change to what the simulation computes fails it.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { createHash, type Hash } from 'node:crypto';
-import { Dir } from '../engine/iso';
-import { content } from '../data/content';
-import { makePiece, pieceLinks, type TrackKind } from '../world/track';
-import { simWorld, type SimWorld } from '../testing/simWorld';
-import { buildTrafficScenario, SCENARIO_GDT } from '../testing/trafficScenario';
-import { rules, DEFAULT_RULES } from './rules';
-import { setSupplyMode, DEFAULT_SUPPLY } from './supply';
-import { setSeasonOffset } from './weather';
-import { SimStep } from './step';
-import { Train, defaultStop, resetTrainIds, type StopPlan } from './trains';
-import { Station, resetStationIds } from './stations';
-import { poseConsist, vehicleSpec, type BodyFields } from './body';
+// A digest of everything a busy world computes, to compare two commits: forty trains on eight rings
+// and the refuge scenario, every pose, walker, place, claim and store as exact bits, printed. It
+// asserts nothing: content and rules change the numbers, so only two runs over the same content
+// compare. Run it on both commits and compare the lines:
+//
+//   npx vitest run --config tools/perf/vitest.perf.config.ts digest
 
-vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
-
+import { describe, it, beforeEach, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { Dir } from '../../src/engine/iso';
+import { content } from '../../src/data/content';
+import { makePiece, pieceLinks } from '../../src/world/track';
+import { simWorld } from '../../src/testing/simWorld';
+import { buildTrafficScenario, SCENARIO_GDT } from '../../src/testing/trafficScenario';
+import { rules, DEFAULT_RULES } from '../../src/sim/rules';
+import { setSupplyMode, DEFAULT_SUPPLY } from '../../src/sim/supply';
+import { setSeasonOffset } from '../../src/sim/weather';
+import { SimStep } from '../../src/sim/step';
+import { Train, defaultStop, resetTrainIds } from '../../src/sim/trains';
+import { Station, resetStationIds } from '../../src/sim/stations';
+import { poseConsist, vehicleSpec } from '../../src/sim/body';
+vi.mock('../../src/engine/audio', () => ({ sfx: vi.fn() }));
 beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
   rules.runningCostMul = 1;
@@ -28,23 +28,19 @@ beforeEach(() => {
   resetTrainIds();
   resetStationIds();
 });
-
 const SIZE = 160;
 const WEST = 10;
 const EAST = 140;
 const RINGS = 8;
 const PER_RING = 5;
-
-function piece(w: SimWorld, x: number, y: number, kind: TrackKind, a: Dir, b: Dir) {
+function piece(w, x, y, kind, a, b) {
   const rot = [...Array(8).keys()].find((r) =>
     pieceLinks(kind, r).some(([m, n]) => (m === a && n === b) || (m === b && n === a)),
-  )!;
+  );
   w.track.set(x, y, makePiece(kind, rot, 'narrow'));
 }
-
-const call = (s: Station): StopPlan => ({ ...defaultStop(s.id), waitFull: false });
-
-function busyWorld(seed: number) {
+const call = (s) => ({ ...defaultStop(s.id), waitFull: false });
+function busyWorld(seed) {
   resetTrainIds();
   resetStationIds();
   const w = simWorld({ seed, terrain: 'grass', size: SIZE });
@@ -107,13 +103,11 @@ function busyWorld(seed: number) {
   }
   return w;
 }
-
-/** A running hash over values: numbers as their bits, objects key by key in their own order. */
 class Digest {
-  private readonly h: Hash = createHash('sha256');
-  private readonly f = new Float64Array(1);
-  private readonly bytes = new Uint8Array(this.f.buffer);
-  add(v: unknown): this {
+  h = createHash('sha256');
+  f = new Float64Array(1);
+  bytes = new Uint8Array(this.f.buffer);
+  add(v) {
     if (typeof v === 'number') {
       this.f[0] = v;
       this.h.update(this.bytes);
@@ -136,30 +130,17 @@ class Digest {
     return this.h.digest('hex').slice(0, 24);
   }
 }
-
-/** standard stock with tenders and jointed bodies, posed along the narrow trains' trails */
 const BIG = (() => {
-  const of = (list: readonly { gauge?: string }[]) =>
-    list.filter((d) => d.gauge !== 'narrow' && d.gauge !== 'hyperloop') as unknown as BodyFields[];
+  const of = (list) => list.filter((d) => d.gauge !== 'narrow' && d.gauge !== 'hyperloop');
   const locos = of(content.locomotives).map(vehicleSpec);
   const cars = of(content.wagons).map(vehicleSpec);
   return locos.map((l, i) => [l, cars[i % cars.length], cars[(i + 1) % cars.length]]);
 })();
-
-interface Posing {
-  trail: { x: number; y: number }[];
-  trailLen: number[];
-}
-
-/**
- * Runs the rings for `ticks` steps as Game does: a new span captured every third step, the drawn
- * poses read after most spans but not all, so that unread ones are dropped too.
- */
-function run(seed: number, ticks: number): string[] {
+function run(seed, ticks) {
   const w = busyWorld(seed);
   const step = new SimStep(w);
-  const ctx = { mode: 'play', weather: false } as const;
-  const sums: string[] = [];
+  const ctx = { mode: 'play', weather: false };
+  const sums = [];
   let d = new Digest();
   const mw = w.map.w;
   for (let i = 0; i < ticks; i++) {
@@ -174,7 +155,7 @@ function run(seed: number, ticks: number): string[] {
     if (i % 7 === 0) for (const t of w.fleet.trains) d.add(t.prevVehiclePoses);
     if (i % 25 === 0) {
       for (const t of w.fleet.trains) {
-        const trail = t as unknown as Posing;
+        const trail = t;
         d.add(t.oil).add(t.coal).add(t.water).add(t.mass).add(t.effort).add(t.acceleration);
         d.add(t.maxSpeed).add(t.power).add(t.physics).add(t.occupancyKeys(mw));
         d.add(t.pathAhead().map((a) => [a.x, a.y, a.in, a.out, a.arc]));
@@ -193,21 +174,19 @@ function run(seed: number, ticks: number): string[] {
       }
       d.add(w.fleet.postAspects());
       d.add(w.people.places().map((p) => [p.x, p.y, p.key, p.gathers, p.profession, p.door]));
-      d.add((w.people as unknown as { persons: unknown[] }).persons);
+      d.add(w.people.persons);
       d.add(w.builder.crewSites()).add(w.builder.crewTotal());
       d.add(w.builder.stations.map((s) => [s.storage, s.passengerPopulation, s.dock?.key]));
       d.add(w.economy.money).add(w.economy.earned);
     }
-    if (i % 1000 === 999) {
+    if (i % 1e3 === 999) {
       sums.push(d.hex);
       d = new Digest();
     }
   }
   return sums;
 }
-
-/** The refuge scenario, where trains yield and back off: every train after every tick. */
-function refuge(count: number, pinned: boolean): string {
+function refuge(count, pinned) {
   resetTrainIds();
   const s = buildTrafficScenario(count, pinned);
   const d = new Digest();
@@ -221,26 +200,7 @@ function refuge(count: number, pinned: boolean): string {
   }
   return d.add(s.result()).hex;
 }
-
-const RING_GOLDEN: Record<number, string[]> = {
-  4242: ['afb030b8b32286d113443e17', '88592c632df12578b6ce0124', '0e9c031847bc5e8ba5a836b1'],
-  7: ['dc18adb4ea3da6afaef552ef', '139733518ffd144ed46b655d', '504d74df5a6f161a8e8453e3'],
-  99: ['2b0b5d774051285a99f96403', '33adca16ede92021ce2e2cc2', '247259458bd365769cf5968b'],
-};
-const REFUGE_GOLDEN = [
-  'afbdc36cd678132cb7954e12',
-  '4f4508fbab56fc0c4ac50d16',
-  '4d48318afca4afc79acd7c46',
-];
-
-describe('a busy world', () => {
-  it.each([4242, 7, 99])(
-    'runs bit for bit as it did (seed %i)',
-    (seed) => expect(run(seed, 3000)).toEqual(RING_GOLDEN[seed]),
-    60_000,
-  );
-
-  it('yields and backs off bit for bit as it did', () => {
-    expect([refuge(3, false), refuge(5, false), refuge(4, true)]).toEqual(REFUGE_GOLDEN);
-  });
+describe('digest', () => {
+  it.each([4242, 7, 99])('rings, seed %i', (seed) => console.log(`rings ${seed}`, run(seed, 3e3)));
+  it('refuge', () => console.log('refuge', [refuge(3, false), refuge(5, false), refuge(4, true)]));
 });

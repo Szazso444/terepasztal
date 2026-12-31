@@ -5,23 +5,24 @@ The tools behind the 2026-10-27 measurement
 each performance task measures its before and after the same way. They measure; they change nothing
 in the game. Nothing here is part of `npm test` or the build.
 
-| File                    | What it is                                                                                                                          |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `vite.perf.config.ts`   | the base vite config plus `/__perf/*.mjs` (served from `page/`) and the `Document-Policy: js-profiling` header, for dev and preview |
-| `page/harness.mjs`      | the in-page harness: method timers on `window.game`, frame recording, the boot probe, the scene census, the S3 network builder      |
-| `page/gpu.mjs`          | counts textures, render targets, uploads and draw calls at the WebGL calls themselves (`ready --gpu`, `--gpu-off`)                  |
-| `page/late.mjs`         | builds the scripted late game: every shown age, about 43 trains of 40 engine models, 286 houses, a harbour, a winter night          |
-| `page/phases.mjs`       | a frame's cost at noon, dusk and midnight, standing still and moving the camera, on the built late game                             |
-| `page/laptop.html`      | the late game and its phases on one's own machine, in any browser, with a table and the result as text to copy                      |
-| `page/soak.mjs`         | runs the game sped up and reports heap, save size, texture memory and the worst step for each game day                              |
-| `ground.perf.mjs`       | how many characters the stored ground of a map takes, by map size                                                                   |
-| `cdp.mjs`               | drives a headless Chrome over the DevTools protocol: navigate, boot probe, record, CPU profile, GC trace, screenshot, eval          |
-| `brief.mjs`             | the headline numbers of a saved recording                                                                                           |
-| `summarize.mjs`         | a CPU profile's self/total time per function, minified frames resolved through `dist/*.js.map`; writes a `.folded` file             |
-| `flame.mjs`             | a `.folded` file as an icicle flame graph (static HTML/SVG)                                                                         |
-| `mapsize.mjs`           | a bundle's bytes by source area, through its source map                                                                             |
-| `scale.perf.mjs`        | the headless scale benchmark (vitest): `Signals.ahead`, `findPath` and `SimStep.run` against size                                   |
-| `vitest.perf.config.ts` | the benchmark's own vitest config, so `npm test` never runs it                                                                      |
+| File                    | What it is                                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `vite.perf.config.ts`   | the base vite config plus `/__perf/*.mjs` (served from `page/`) and the `Document-Policy: js-profiling` header, for dev and preview  |
+| `page/harness.mjs`      | the in-page harness: method timers on `window.game`, frame recording, the boot probe, the scene census, the S3 network builder       |
+| `page/gpu.mjs`          | counts textures, render targets, uploads and draw calls at the WebGL calls themselves (`ready --gpu`, `--gpu-off`)                   |
+| `page/late.mjs`         | builds the scripted late game: every shown age, about 43 trains of 40 engine models, 286 houses, a harbour, a winter night           |
+| `page/phases.mjs`       | a frame's cost at noon, dusk and midnight, standing still and moving the camera, on the built late game                              |
+| `page/laptop.html`      | the late game and its phases on one's own machine, in any browser, with a table and the result as text to copy                       |
+| `page/soak.mjs`         | runs the game sped up and reports heap, save size, texture memory and the worst step for each game day                               |
+| `ground.perf.mjs`       | how many characters the stored ground of a map takes, by map size                                                                    |
+| `cdp.mjs`               | drives a headless Chrome over the DevTools protocol: navigate, boot probe, record, CPU profile, GC trace, screenshot, eval           |
+| `brief.mjs`             | the headline numbers of a saved recording                                                                                            |
+| `summarize.mjs`         | a CPU profile's self/total time per function, minified frames resolved through `dist/*.js.map`; writes a `.folded` file              |
+| `flame.mjs`             | a `.folded` file as an icicle flame graph (static HTML/SVG)                                                                          |
+| `mapsize.mjs`           | a bundle's bytes by source area, through its source map                                                                              |
+| `scale.perf.mjs`        | the headless scale benchmark (vitest): `Signals.ahead`, `findPath` and `SimStep.run` against size                                    |
+| `digest.perf.mjs`       | prints a digest of everything a busy world computes, to compare two commits over the same content (`… vitest.perf.config.ts digest`) |
+| `vitest.perf.config.ts` | the benchmark's own vitest config, so `npm test` never runs it                                                                       |
 
 Commands run from the repository root. Keep outputs (profiles, recordings, flame graphs) outside
 the repository or under `dist/`; they are not committed.
