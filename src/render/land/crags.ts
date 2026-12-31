@@ -600,9 +600,79 @@ function stepRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
   if (!known) rocks.set(map.terrain, (known = new Map()));
   const i = y * map.w + x;
   let list = known.get(i);
-  if (!list)
-    known.set(i, (list = layRock(map, x, y).filter((p) => lowHill(map, x, y) || !stacked(map, p))));
+  if (!list) {
+    const stands = standing(map, x, y);
+    known.set(i, (list = [...stands, ...jointsOf(map, x, y, stands)]));
+  }
   return list;
+}
+const stood = new WeakMap<Uint8Array, Map<number, readonly IslePiece[]>>();
+/** The rock of tile (x, y) that has its place: none on another's head, and no two on one spot. */
+function standing(map: GameMap, x: number, y: number) {
+  let known = stood.get(map.terrain);
+  if (!known) stood.set(map.terrain, (known = new Map()));
+  const i = y * map.w + x;
+  let list = known.get(i);
+  if (!list)
+    known.set(
+      i,
+      (list = rawRock(map, x, y).filter(
+        (p) => (lowHill(map, x, y) || !stacked(map, p)) && !doubled(map, x, y, p),
+      )),
+    );
+  return list;
+}
+/** Whether a greater crag stands on the spot of crag `p` of tile (x, y): where a step turns, two do. */
+function doubled(map: GameMap, x: number, y: number, p: IslePiece) {
+  if (!HIGH_AS[nameOf(p)]) return false;
+  const size = (q: IslePiece) => HIGH_AS[nameOf(q)] * (q.scale ?? 1) + q.x * 1e-4;
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!inside(map, x + dx, y + dy)) continue;
+      for (const q of rawRock(map, x + dx, y + dy))
+        if (HIGH_AS[nameOf(q)] && q !== p && Math.hypot(q.x - p.x, q.y - p.y) < 0.42)
+          if (size(q) > size(p)) return true;
+    }
+  return false;
+}
+/**
+ * What joins the crags of tile (x, y) to those that stand a step on, across the slope to the right and
+ * up it: a lower rock between the two, so that they are one outcrop and no row of blocks.
+ */
+function jointsOf(map: GameMap, x: number, y: number, stands: readonly IslePiece[]): IslePiece[] {
+  const out: IslePiece[] = [];
+  for (const p of stands) {
+    if (!HIGH_AS[nameOf(p)]) continue;
+    let best: IslePiece | null = null,
+      near = 1.75;
+    for (let dy = -2; dy <= 1; dy++)
+      for (let dx = -1; dx <= 2; dx++) {
+        if (!inside(map, x + dx, y + dy)) continue;
+        for (const q of standing(map, x + dx, y + dy)) {
+          const far = Math.hypot(q.x - p.x, q.y - p.y);
+          // to the right of it in the picture
+          if (!HIGH_AS[nameOf(q)] || q.x - q.y < p.x - p.y + 0.5 || far >= near) continue;
+          best = q;
+          near = far;
+        }
+      }
+    if (!best || near < 0.8) continue;
+    const px = (p.x + best.x) / 2 + 0.06,
+      py = (p.y + best.y) / 2 + 0.06,
+      tx = Math.round(px),
+      ty = Math.round(py),
+      scale = 0.72 * Math.min(p.scale ?? 1, best.scale ?? 1);
+    if (!inside(map, tx, ty) || !DRY.has(map.terrain[ty * map.w + tx])) continue;
+    if (!offStream(map, px, py, 70 * scale)) continue;
+    // where the ground is as high as at the upper one it would stand on the tread before that
+    const own = levelAt(map, tx, ty);
+    if (own > levelAt(map, Math.round(best.x), Math.round(best.y))) continue;
+    out.push({
+      id: `land_stone/sunk_${best.y < p.y - 0.3 && best.x < p.x + 0.5 ? 'crag_run_l' : 'crag_table'}`,
+      ...{ x: px, y: py, foam: false, scale },
+    });
+  }
+  return out;
 }
 const raws = new WeakMap<Uint8Array, Map<number, readonly IslePiece[]>>();
 /** The rock of tile (x, y) before what would stand on another is taken away. */
@@ -794,6 +864,25 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
               scale: 0.36 + 0.34 * roll(81 + n),
             });
       }
+    // here and there a run of stones or a clump of low pines covers a stretch of two or three steps
+    const cover = stands || far ? 1 : roll(110);
+    if (cover < 0.15) {
+      const pines = cover < 0.05;
+      for (let n = 0; n < (pines ? 4 : 13); n++) {
+        const down = -0.3 + (pines ? 1.5 : 2.6) * ((n + roll(111 + n)) / (pines ? 4 : 13)),
+          t = (roll(125 + n) - 0.5) * (pines ? 0.7 : 0.5 + 0.35 * down),
+          px = axis ? x + t : x + 0.5 + down,
+          py = axis ? y + 0.5 + down : y + t,
+          k = Math.round(py) * map.w + Math.round(px);
+        if (!inside(map, Math.round(px), Math.round(py)) || !DRY.has(map.terrain[k])) continue;
+        if (!offStream(map, px, py, 14)) continue;
+        out.push({
+          id: `land_stone/${pines ? 'dwarf_pine' : n % 4 ? 'stones' : 'blocks'}`,
+          ...{ x: px, y: py, foam: false },
+          scale: pines ? 0.75 + 0.35 * roll(140 + n) : 0.34 + 0.36 * roll(140 + n),
+        });
+      }
+    }
     // stones and low growth sit on its edge, more of them on some steps than on others
     const lined = surfaceNoise(wx / 2.1 + s.hi * 3.1, wy / 2.1, map.seed + 5463) - 0.36;
     for (let n = 0; n < 3; n++)

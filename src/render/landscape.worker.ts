@@ -105,7 +105,7 @@ const pooled = new ShadePainter();
 const litter = new LitterPainter();
 /** The hill through the steps of stony ground, and its light at the point being painted (land/treads.ts). */
 const hill = new HillForm(),
-  onSlope: SlopeLight = { light: 1, shade: 0 };
+  onSlope: SlopeLight = { light: 1, shade: 0, bare: 0, patch: 0 };
 /** The mesa's cliffs (mesaRock.ts). */
 let cliffs: MesaRock;
 /** Its dry washes (mesaWash.ts). */
@@ -121,6 +121,8 @@ const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
 const CALM = [128, 134, 72],
   EARTH = [150, 126, 86],
   EARTH_STONE = [176, 168, 146];
+/** What a dry patch of the treads has more than a fresh one of red, green and blue. */
+const TREAD_PATCH = [0.15, 0.09, 0.07];
 /** What short grass by a summit is against the turf below it: straw. */
 const PALE_GRASS = [0.3, 0.17, 0.42];
 /** The level from which no turf grows on the banks of stony ground. */
@@ -617,6 +619,8 @@ self.onmessage = async (event: MessageEvent) => {
             2 *
             dry *
             0.6 *
+            // (on stony ground alone: other lands have a winter of their own)
+            Math.min(1, stony) *
             frost *
             unit((luma - 70) / 80 + 0.7 * (surfaceNoise(wx * 21, wy * 21, 667) - 0.5));
           for (let c = 0; c < 3; c++) color[c] += (RIME[c] - color[c]) * rime;
@@ -666,12 +670,15 @@ self.onmessage = async (event: MessageEvent) => {
                   top = Math.ceil(here - 0.01);
                 k = stepLight(face, edge, top, wx, wy, between.rise);
                 if (face > 0 && bank.near > 0)
-                  bare = earthAt(top, unit(face / 0.2) * (1 - unit((face - 0.5) / 0.2)), wx, wy);
+                  bare = face < 0.7 ? earthAt(top, face / 0.68, wx, wy) : 0;
               }
               if (close > 0) {
                 slopeLight(hill, wx, wy, X, Y, onSlope);
                 k += (onSlope.light - k) * close;
-                bare += (earthAt(Math.floor(hill.h), onSlope.shade, wx, wy) - bare) * close;
+                bare += (onSlope.bare - bare) * close;
+                // the treads are of drier and of fresher ground, in patches larger than a step
+                for (let c = 0; c < 3; c++)
+                  color[c] *= 1 + TREAD_PATCH[c] * onSlope.patch * close * dry;
                 // no pale tuft stands in the shade of a bank, and none of the tiles' own light is left
                 const calm = 0.62 * onSlope.shade * close * dry;
                 for (let c = 0; c < 3; c++) color[c] += (CALM[c] - color[c]) * calm;

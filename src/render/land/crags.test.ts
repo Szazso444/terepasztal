@@ -35,6 +35,24 @@ const all = (map: GameMap, ctx = open) => {
     for (let x = 0; x < map.w; x++) out.push(...cragsFor(map, x, y, ctx));
   return out;
 };
+/** Whether tile (x, y) is of a level of at most four tiles that stands up by itself. */
+function knoll(map: GameMap, x: number, y: number) {
+  const level = levelAt(map, x, y),
+    all = [[x, y]];
+  for (let n = 0; n < all.length && all.length < 6; n++)
+    for (const [a, b] of [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ]) {
+      const p = all[n][0] + a,
+        q = all[n][1] + b;
+      if (levelAt(map, p, q) >= level && !all.some(([c, d]) => c === p && d === q))
+        all.push([p, q]);
+    }
+  return level > 0 && all.length <= 4;
+}
 const great = (p: IslePiece) => p.id.startsWith('land_stone/crag_');
 const maps = [777, 4242].map((seed) => generateMap(seed, { w: 128, h: 128 }));
 
@@ -246,21 +264,38 @@ describe('the crags of the hills', () => {
         if (!/sunk_crag_|fall_/.test(p.id)) continue;
         const k = Math.round(p.y) * map.w + Math.round(p.x);
         if (![Terrain.Rock, Terrain.Mountain].includes(map.terrain[k])) continue;
-        const f = frames[p.id],
-          level = levelAt(map, Math.round(p.x), Math.round(p.y));
-        // (a knoll of a few tiles has a rock of its own)
-        let same = 0;
-        for (let dy = -2; dy <= 2; dy++)
-          for (let dx = -2; dx <= 2; dx++)
-            if (levelAt(map, Math.round(p.x) + dx, Math.round(p.y) + dy) >= level) same++;
-        if (same <= 6 && level > 0) continue;
+        // the rock of a knoll stands there because the knoll does, wherever the crags are; the next
+        // test has those
+        if (knoll(map, Math.round(p.x), Math.round(p.y))) continue;
         low++;
-        expect((f.ay / resolution) * (p.scale ?? 1)).toBeLessThan(24);
+        // lower than the crag it belongs to; what joins two of them may be as high as the lesser
+        const tall = (q: IslePiece) => (frames[q.id].ay / resolution) * (q.scale ?? 1),
+          by = crags.filter((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1.75);
+        expect(tall(p)).toBeLessThan(Math.max(24, ...by.map(tall)));
         // (a crag that would stand on another's head is gone, what lay beside it stays)
         expect(Math.min(...crags.map((q) => Math.hypot(q.x - p.x, q.y - p.y)))).toBeLessThan(7);
       }
     }
     expect(low).toBeGreaterThan(10);
+  });
+
+  it('stand on every knoll of a few stony tiles, one on each, unless it is built on', () => {
+    const map = terraces(5, 0, 4);
+    for (const [x, y] of [
+      [20, 20],
+      [21, 20],
+      [30, 12],
+    ])
+      map.generatedLevel![y * 48 + x] = 1;
+    // six tiles are a tread and no knoll
+    for (let k = 0; k < 6; k++) map.generatedLevel![(36 + (k >> 1)) * 48 + 12 + (k & 1)] = 1;
+    const rocks = all(map).filter((p) => /sunk_crag_/.test(p.id));
+    expect(rocks.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).sort()).toEqual([
+      '21,20',
+      '30,12',
+    ]);
+    const built = { ...open, occupied: (x: number, y: number) => x === 30 && y === 12 };
+    expect(all(map, built).filter((p) => /sunk_crag_/.test(p.id))).toHaveLength(1);
   });
 
   it('leave a stream half a tile of bank on stony land', () => {

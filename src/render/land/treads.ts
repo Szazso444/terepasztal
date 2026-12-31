@@ -6,7 +6,9 @@
  *
  * Where level follows level within a tile or two, the sides of the tiles are a zigzag of short pieces
  * that add up to no form. There the light goes by the smooth hill that runs through them (`HillForm`):
- * every level is one long line across the slope, with one lit edge, one shade and a calm tread.
+ * every level is one long line across the slope, with one lit edge and a calm tread. The lines are not
+ * equal, or they would be a comb: every third or fourth is the brow of a shoulder, strong and with a broad
+ * shade, and gives its strength over to the next one along the slope; the others show little but their edge.
  */
 import { surfaceNoise } from '../terrainMaterials';
 
@@ -107,6 +109,12 @@ const ofX = new Float64Array(4),
   inX = new Float64Array(4),
   inY = new Float64Array(4);
 
+/** How far (levels) the hill may lie off a tile's own level at the tile's middle: under a half, so the line of a level passes between the two tiles it parts. */
+const OFF = 0.4;
+/** How often the hill is drawn back to its tiles, and how many tiles about a chunk that needs. */
+const PULLS = 8,
+  ABOUT = PULLS + 5;
+
 /** The hill that runs smoothly through the levels of a chunk's tiles. */
 export class HillForm {
   /** at the point last read: its height in levels, and how much that climbs per tile along x and y */
@@ -114,6 +122,7 @@ export class HillForm {
   gx = 0;
   gy = 0;
   private plane = new Float32Array(0);
+  private off = new Float32Array(0);
   private x0 = 0;
   private y0 = 0;
   private cols = 0;
@@ -121,21 +130,47 @@ export class HillForm {
 
   /** Lays out the hill of tiles (x, y, w, h) of a map `mw` by `mh` whose levels are `tiles`. */
   begin(tiles: Uint8Array, mw: number, mh: number, x: number, y: number, w: number, h: number) {
-    this.x0 = x - 6;
-    this.y0 = y - 6;
-    const cols = (this.cols = w + 14),
-      rows = (this.rows = h + 14);
-    if (this.plane.length < cols * rows) this.plane = new Float32Array(cols * rows);
-    const at = (i: number, j: number) =>
-      tiles[Math.max(0, Math.min(mh - 1, j)) * mw + Math.max(0, Math.min(mw - 1, i))];
+    this.x0 = x - ABOUT;
+    this.y0 = y - ABOUT;
+    const cols = (this.cols = w + 2 * ABOUT + 2),
+      rows = (this.rows = h + 2 * ABOUT + 2);
+    if (this.plane.length < cols * rows) {
+      this.plane = new Float32Array(cols * rows);
+      this.off = new Float32Array(cols * rows);
+    }
+    const { plane, off } = this,
+      at = (i: number, j: number) =>
+        tiles[
+          Math.max(0, Math.min(mh - 1, this.y0 + j)) * mw +
+            Math.max(0, Math.min(mw - 1, this.x0 + i))
+        ];
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
         let sum = 0;
         for (let b = -1; b <= 1; b++)
           for (let a = -1; a <= 1; a++)
-            sum += at(this.x0 + i + a, this.y0 + j + b) * (2 - Math.abs(a)) * (2 - Math.abs(b));
-        this.plane[j * cols + i] = sum / 16;
+            sum += at(i + a, j + b) * (2 - Math.abs(a)) * (2 - Math.abs(b));
+        plane[j * cols + i] = sum / 16;
       }
+    // each pull reaches one tile further, and the edge of the plane is that many off: all chunks agree
+    for (let n = 0; n < PULLS; n++) {
+      for (let j = 1; j < rows - 1; j++)
+        for (let i = 1; i < cols - 1; i++) {
+          const k = j * cols + i,
+            here =
+              (16 * plane[k] +
+                4 * (plane[k - 1] + plane[k + 1] + plane[k - cols] + plane[k + cols]) +
+                plane[k - cols - 1] +
+                plane[k - cols + 1] +
+                plane[k + cols - 1] +
+                plane[k + cols + 1]) /
+              36,
+            far = at(i, j) - here;
+          off[k] = Math.sign(far) * Math.max(0, Math.abs(far) - OFF);
+        }
+      for (let j = 1; j < rows - 1; j++)
+        for (let i = 1; i < cols - 1; i++) plane[j * cols + i] += 1.5 * off[j * cols + i];
+    }
   }
 
   /** Reads the hill at map point (x, y). */
@@ -179,9 +214,33 @@ export interface SlopeLight {
   light: number;
   /** how much of the point is a bank's shade, 0 to 1 */
   shade: number;
+  /** how much of it is bare earth, 0 to 1 */
+  bare: number;
+  /** the ground of the tread, in large slow patches: 1 dry and pale, -1 fresh and dark */
+  patch: number;
 }
-const LIP = [0.24, 0.35],
-  DEEP = [0.31, 0.41];
+/** What the edge of a quiet line and of a brow add, and what the shade under them takes. */
+const LIP = [0.26, 0.37],
+  DEEP = [0.22, 0.46],
+  /** levels from brow to brow, and the light of the broad shoulders between them */
+  SHOULDER = 4,
+  BROAD = 0.12;
+/** How far (levels) the line of a level at world point (wx, wy) wanders off the hill. */
+export const waveAt = (wx: number, wy: number) =>
+  (surfaceNoise(wx * 0.7, wy * 0.7, 655) - 0.5) * 0.12;
+/** Where from brow (0) to brow (1) height `h` lies at a point: it drifts, so a brow moves on to the next line. */
+const shoulderAt = (h: number, wx: number, wy: number) =>
+  h / SHOULDER +
+  2.2 * (surfaceNoise(wx * 0.1, wy * 0.1, 681) - 0.5) +
+  0.5 * (surfaceNoise(wx * 0.31, wy * 0.31, 683) - 0.5);
+/** How much the line of `level` is a brow at a world point, 0 to 1; it swells and dies away along the line. */
+export function browAt(level: number, wx: number, wy: number) {
+  const on = 0.5 + 0.5 * Math.cos(6.2832 * shoulderAt(level, wx, wy)),
+    swell = unit(
+      (surfaceNoise(wx * 0.24 + level * 5.3, wy * 0.24 - level * 3.7, 641) - 0.22) / 0.3,
+    );
+  return unit((on - 0.52) / 0.36) * (0.25 + 0.75 * swell);
+}
 /**
  * The light of the hill at the point `form` has read, (wx, wy) in the world and (X, Y) world px in its
  * picture. The line of a level is where the hill passes the middle between two: above it the grass is
@@ -201,30 +260,34 @@ export function slopeLight(
     hangs = Math.max(0, surfaceNoise(X * 0.8, Y * 0.34, 651) - 0.5) * 0.13,
     tufts =
       uneven + hangs * (0.4 + 1.2 * unit((surfaceNoise(X * 0.07, Y * 0.07, 669) - 0.35) / 0.3)),
-    wave = (surfaceNoise(wx * 0.7, wy * 0.7, 655) - 0.5) * 0.24,
-    h = form.h + wave + tufts * Math.min(2.4, steep),
+    h = form.h + waveAt(wx, wy) + tufts * Math.min(2.4, steep),
     level = Math.floor(h),
     t = h - level,
-    wander = unit((surfaceNoise(wx * 0.3 + level * 5.3, wy * 0.3 - level * 3.7, 641) - 0.3) / 0.4),
-    // very steep, every second bank is the quieter one, so that the hill is few long forms
-    quiet = level & 1 ? 1 - 0.33 * unit((steep - 1.3) / 0.7) : 1,
+    brow = browAt(level, wx, wy),
     // the side that falls away shows its edge alone
     front = unit(0.7 - ((form.gx + form.gy) / Math.max(0.01, steep)) * 0.9),
-    of = ([least, most]: readonly number[]) => (least + (most - least) * wander) * quiet,
-    lit = unit((t - 0.48) / 0.05) * (1 - unit((t - 0.58) / 0.34)) * (0.3 + 0.7 * front),
-    shade = (1 - unit((t - 0.45) / 0.05)) * unit((t - 0.04) / 0.36) * front;
-  out.shade = shade;
-  out.light = 1 + of(LIP) * lit - of(DEEP) * shade;
+    of = ([quiet, strong]: readonly number[]) => quiet + (strong - quiet) * brow,
+    lit =
+      unit((t - 0.48) / 0.05) * (1 - unit((t - 0.58) / (0.2 + 0.18 * brow))) * (0.3 + 0.7 * front),
+    under = 1 - unit((t - 0.45) / 0.05),
+    // a quiet line has a hairline of shade, a brow a broad one that runs out over the tread
+    shade = under * unit((t - 0.3 + 0.34 * brow) / (0.16 + 0.2 * brow)) * front,
+    // a shoulder is light on its top and dark below its brow
+    broad = Math.sin(6.2832 * (shoulderAt(h - 0.5, wx, wy) + 0.02));
+  out.shade = shade * (0.35 + 0.65 * brow);
+  out.patch = Math.max(-1, Math.min(1, (surfaceNoise(wx * 0.2 + 5, wy * 0.2 - 9, 685) - 0.5) * 5));
+  out.bare = brow > 0.25 && t < 0.47 ? front * earthAt(level, t / 0.45, wx, wy) : 0;
+  out.light = (1 + of(LIP) * lit - of(DEEP) * shade) * (1 - BROAD * broad * front);
 }
 
 /**
- * How much of a bank's face at world point (wx, wy) is bare earth, 0 to 1: short stretches of the step
- * up to `level`, `within` (0 to 1) the face.
+ * How much of a bank's face at world point (wx, wy) is bare earth, 0 to 1: short hollows where the turf
+ * of the step to `level` has slipped. They begin right under its lip, `within` 1, and hang down the
+ * face to its foot, 0, now a little and now nearly all the way.
  */
 export function earthAt(level: number, within: number, wx: number, wy: number) {
-  const along = surfaceNoise(wx * 0.62 + level * 7.3, wy * 0.62 - level * 4.1, 657);
-  return along < 0.66
-    ? 0
-    : unit((along - 0.66) / 0.06) *
-        unit((within - 0.3 + 0.5 * (surfaceNoise(wx * 6, wy * 6, 659) - 0.5)) / 0.3);
+  const along = surfaceNoise(wx * 2.1 + level * 7.3, wy * 2.1 - level * 4.1, 657);
+  if (along < 0.64) return 0;
+  const deep = 0.85 * unit((along - 0.64) / 0.2) + 0.9 * (surfaceNoise(wx * 4, wy * 4, 659) - 0.5);
+  return unit((within - 1 + deep) / 0.16);
 }
