@@ -28,7 +28,7 @@ const PLANTS: Readonly<Record<number, readonly string[]>> = {
     'land_forest/bracken_b',
     'land_forest/shrub_hazel_b',
   ],
-  [Biome.Taiga]: ['banks/juniper', 'props/fern_1', 'banks/heather', 'banks/grass_tall'],
+  [Biome.Taiga]: ['land_taiga/birch_dwarf', 'banks/juniper', 'banks/heather', 'banks/grass_tall'],
   [Biome.Swamp]: ['banks/grass_tall', 'banks/ferns', 'props/bush_2'],
 };
 /**
@@ -36,7 +36,7 @@ const PLANTS: Readonly<Record<number, readonly string[]>> = {
  * the broad shade tells the level.
  */
 const EDGE = [
-  'banks/heather',
+  'land_taiga/heather_low',
   'land_taiga/lichen',
   'land_taiga/heather_low',
   'land_taiga/birch_dwarf',
@@ -106,6 +106,7 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
       }
     }
   if (thick <= 0) return out;
+  const soft = SOFT_BANKS.has(climateAtIndex(map, i));
   // the sides of the tile: [step in x, step in y, whether what is seen there is the foot of the bank]
   for (const [k, [dx, dy, foot]] of SIDES.entries()) {
     const nx = x + dx,
@@ -120,16 +121,31 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
       if (roll(n) > thick * (foot ? 3 : 4)) continue;
       const t = (n - 0.5) * 0.5 + (roll(2 + n) - 0.5) * 0.5,
         o = foot ? 0.1 + 0.14 * roll(4 + n) : 0.2 + 0.14 * roll(4 + n);
-      out.push({
-        id: list[Math.floor(roll(6 + n) ** 1.5 * list.length)],
-        x: x + dx * o + (dx ? 0 : t),
-        y: y + dy * o + (dy ? 0 : t),
-        foam: false,
-        scale: 0.65 + 0.4 * roll(8 + n),
-        ...(SOFT_BANKS.has(climateAtIndex(map, i)) &&
-          roll(12 + n) < 0.67 && { buried: true as const }),
-        ...(roll(10 + n) < 0.5 && { flip: true }),
-      });
+      const id = list[Math.floor(roll(6 + n) ** 1.5 * list.length)],
+        scale = 0.65 + 0.4 * roll(8 + n),
+        buried = soft && roll(12 + n) < 0.67,
+        px = x + dx * o + (dx ? 0 : t),
+        py = y + dy * o + (dy ? 0 : t),
+        // nothing stands in a pool of the bog
+        wet = (a: number, b: number) => soft && wetAt(a + map.originX, b + map.originY),
+        within = (v: number, of: number) => Math.max(of - 0.48, Math.min(of + 0.48, v));
+      // none stands alone: smaller ones of its kind grow about it
+      for (let q = 0; q < 1 + Math.floor(2.4 * roll(14 + n)); q++) {
+        const turn = 6.283 * roll(16 + n + q * 2),
+          far = q ? 0.17 + 0.1 * roll(22 + n + q * 2) : 0;
+        const ax = q ? within(px + Math.cos(turn) * far, x) : px,
+          ay = q ? within(py + Math.sin(turn) * far, y) : py;
+        if (wet(ax, ay)) continue;
+        out.push({
+          id,
+          x: ax,
+          y: ay,
+          foam: false,
+          scale: q ? scale * (0.45 + 0.3 * roll(28 + n + q * 2)) : scale,
+          ...(buried && { buried: true as const }),
+          ...(roll(10 + n) < 0.5 !== (q === 1) && { flip: true }),
+        });
+      }
     }
   }
   return out;

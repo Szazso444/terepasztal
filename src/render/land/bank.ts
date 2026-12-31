@@ -30,11 +30,13 @@ export interface Bank {
   /** how much of it is the broad kind, 0 to 1, and that kind's tone: 1 at the foot, -1 on the edge above */
   soft: number;
   tone: number;
+  /** what the wind has made of the snow on a broad one: 0 where it lies thin to 1 where it is heaped */
+  blown: number;
 }
 /** No bank. */
 export const noBank = (): Bank => ({
   ...{ on: 0, face: 0, crest: 0, foot: 0, near: 0, up: 0 },
-  ...{ soft: 0, tone: 0 },
+  ...{ soft: 0, tone: 0, blown: 0.5 },
 });
 /** The lands whose banks are soft, and how far (tiles) out of the tiles' own line theirs may lie. */
 export const SOFT_BANKS: ReadonlySet<number> = new Set([Biome.Taiga]);
@@ -130,6 +132,18 @@ export function bankAt(
 ) {
   out.soft = soft;
   out.tone = soft > 0 ? softTone(map, relief, height, x, y, soft) : 0;
+  if (out.tone) {
+    // in streaks along the wind, and more of it on some stretches than on others
+    const wx = x + map.originX,
+      wy = y + map.originY,
+      along = wx - wy,
+      down = wx + wy + 0.3 * along;
+    out.blown =
+      0.5 +
+      1.1 * (surfaceNoise(along / 2.6, down / 0.7, 5235) - 0.5) +
+      1.3 * (surfaceNoise(wx / 2.7, wy / 2.7, 5237) - 0.5);
+    out.blown = Math.max(0, Math.min(1, out.blown));
+  }
   // level ground out of reach of every bank, most of what is asked for
   const { step } = relief.style,
     flat = height(x, y);
@@ -210,10 +224,10 @@ const SAND_TURNED = [-0.13, -0.2, -0.27],
 
 /**
  * What the crest adds, as shares of the ground's own brightness and alike to all of it, a trace warm:
- * so it is lighter and no more coloured. On turf it is a breath under the lit blades of the lip, on
+ * so it is lighter and no more coloured. On turf it is a breath under the lit blades of the lip and between their groups, on
  * sand, which has none, the lip itself.
  */
-const CREST = [0.06, 0.055, 0.04],
+const CREST = [0.085, 0.078, 0.057],
   SAND_CREST = [0.19, 0.175, 0.13];
 
 /** No light of a bank lifts a colour past this. */
@@ -320,12 +334,12 @@ const SNOW_TURNED = [-0.25, -0.17, -0.07],
 
 /** Lays the light of `bank` over snow, lit and capped already; `share` of the ground is snow. */
 export function lightSnow(color: number[], bank: Bank, share: number) {
-  const { soft, tone } = bank;
+  const { soft, tone, blown } = bank;
   if (soft > 0)
     for (let c = 0; c < 3; c++)
-      // (snow has no edge as sharp as moss has)
-      if (tone > 0) color[c] *= 1 + share * soft * tone * tone * SNOW_SOFT[c];
-      else color[c] += (SNOW_LIP[c] - color[c]) * 0.5 * -tone * soft * share;
+      // snow has no edge as sharp as moss has, and no even one: the wind heaps it here and thins it there
+      if (tone > 0) color[c] *= 1 + share * soft * tone * tone * (0.5 + blown) * SNOW_SOFT[c];
+      else color[c] += (SNOW_LIP[c] - color[c]) * (0.22 + 0.5 * blown) * -tone * soft * share;
   if (soft >= 1) return;
   share *= 1 - soft;
   const { on, face, crest, foot } = bank,

@@ -1,6 +1,6 @@
 /**
  * What grows on the turf banks between two levels, as strokes. A bank that is seen has tufts of lit
- * grass along its lip, darker tufts all over its face, and taller ones at its
+ * grass on its lip, in groups with bare turf between, darker tufts all over its face, and taller ones at its
  * foot; of a bank that falls away from the camera one sees the crest, tufts before the ground behind
  * it. Every blade stands on its foot and ends in a point. Where the ground is no grass (litter, heath,
  * gravel) the bank stays that ground: a few leaves or crumbs of it catch the light on the lip. They
@@ -38,8 +38,8 @@ const ALONG = 7,
 const FACE = 20,
   LIP = 10,
   // how light the blades are, hundredths of the ground: of a lip, of a far crest and of a face
-  LIT = [148, 134, 156, 122, 140],
-  FAR = [144, 130, 116, 138, 98],
+  LIT = [148, 130, 156, 112, 140],
+  FAR = [144, 128, 112, 138, 98],
   SIDE = [92, 80, 72, 86, 66],
   LOW = [118, 108, 124, 96],
   // and those in the gaps between them
@@ -276,15 +276,24 @@ export class Verdure {
         p = point(0, f);
       if (!p) continue;
       const [ex, ey] = at(f - 0.5, 0),
-        // more of it here and less there, and never none
-        thick = surfaceNoise((ex + map.originX) * 1.5, (ey + map.originY) * 1.5, 5321),
-        much = 0.66 + 0.46 * Math.max(0, Math.min(1, (thick - 0.25) * 2)),
+        // it stands in groups of a few tufts: a row without gaps is a drawn line. Between them the light
+        // on the edge and the shade below it tell the level
+        thick = surfaceNoise((ex + map.originX) * 1.35, (ey + map.originY) * 1.35, 5321),
+        much = Math.max(0, Math.min(1, (thick - 0.32) * 3.2)),
         own = (i: number) => roll(7000 + q * 40 + i);
+      if (own(37) > 0.2 + 0.72 * much) continue;
       const grass = this.look(p);
       if (grass > 0.5) {
-        const high = (3 + 4.5 * own(38) ** 1.6) * (0.7 + 0.4 * much);
-        this.tuft(p[0], p[1] + 1.4, high, 5 + Math.floor(5 * own(39)), near ? LIT : FAR, much, own);
-      } else if (grass >= 0) this.crumbs(p[0], p[1], much, own);
+        // on dark moss a blade as light as on a meadow would be a pale thread
+        const pale = this.ink[1] ? Math.max(0.45, Math.min(1, (this.ink[1] - 40) / 90)) : 1;
+        // low ones among high ones, and some a little off the line
+        const high = 2.2 + 6.2 * own(38) ** 2.2 * (0.45 + 0.55 * much),
+          off = (own(36) - 0.4) * 5;
+        this.tuft(
+          ...([p[0] + (own(35) - 0.5) * 4, p[1] + 1.4 + off, high] as const),
+          ...([4 + Math.floor(5 * own(39)), near ? LIT : FAR, pale, own] as const),
+        );
+      } else if (grass >= 0) this.crumbs(p[0], p[1], 0.66 + 0.46 * much, own);
     }
   }
 
