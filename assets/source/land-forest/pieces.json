@@ -79,15 +79,20 @@
       ]
     },
     {
+      "file": "cut-old.png",
+      "cells": 2,
+      "pieces": [["oak_king", 81, 0.05, "tree"], ["beech_king", 58, 0.05, "tree"], null, null]
+    },
+    {
       "file": "cut-shapes.png",
       "cells": 3,
       "pieces": [
-        ["oak_g", 58, 0.06, "tree"],
-        ["beech_g", 51, 0.04, "tree"],
-        ["beech_tall", 45, 0.04, "tree"],
-        ["beech_b", 40, 0.04, "tree"],
+        ["oak_g", 59, 0.06, "tree"],
+        ["beech_g", 52, 0.04, "tree"],
+        ["beech_tall", 47, 0.04, "tree"],
+        ["beech_b", 42, 0.04, "tree"],
         ["beech_c", 48, 0.04, "tree"],
-        ["beech_d", 42, 0.04, "tree"],
+        ["beech_d", 45, 0.04, "tree"],
         null,
         null,
         null

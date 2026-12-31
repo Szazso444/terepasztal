@@ -106,6 +106,12 @@ const SHADED: Readonly<Record<string, readonly string[]>> = {
   beech: own('beech_k'),
   birch: own('birch_d'),
 };
+/** The old trees that rise over a wood, painted at their full size: so many times that of the others. */
+const OLD: Readonly<Record<string, string>> = {
+    oak: 'land_forest/oak_king',
+    beech: 'land_forest/beech_king',
+  },
+  OLD_SIZE = 1.45;
 const SHRUBS = own('shrub_hazel', 'shrub_haw', 'shrub_hazel_b', 'shrub_bramble');
 const TREES: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['oak', 'tree', 'birch', 'pine', 'beech', 'maple', 'poplar'] as const),
@@ -115,6 +121,7 @@ export const WOOD_TREES = [
   ...new Set([
     ...Object.values(GROWS).flatMap((l) => l.flatMap(([, names]) => names)),
     ...Object.values(SHADED).flat(),
+    ...Object.values(OLD),
     ...SHRUBS,
     ...own('moss_stones'),
   ]),
@@ -159,11 +166,13 @@ export function woodland(
       names = deep > 0.7 ? all.filter((n) => !LONE.has(n)) : all,
       name = names[shapeOf(names.length)],
       kind = name.slice(12).split('_')[0],
-      dark = behind && SHADED[kind] && roll(2) < 0.36;
+      old = deep > 0.7 && roll(6) < 0.12,
+      dark = behind && SHADED[kind] && roll(2) < 0.36,
+      size = 0.62 + 0.3 * roll(3) + 0.12 * deep + (old ? 0.5 : 0);
     return {
       kind,
-      key: dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name,
-      size: 0.62 + 0.3 * roll(3) + 0.12 * deep + (deep > 0.7 && roll(6) < 0.12 ? 0.5 : 0),
+      key: old && OLD[kind] ? OLD[kind] : dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name,
+      size: old && OLD[kind] ? size / OLD_SIZE : size,
       // the light falls on all from one side: only a birch, which is lit through, may stand the other way
       flip: kind === 'birch' && roll(4) < 0.5,
       // two alike that stand a tile or two apart are never of one build
