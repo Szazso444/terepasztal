@@ -44,6 +44,8 @@ export interface Side {
   stone: number;
   /** how much of it is left so far from the step: it is gone where the tiles about no longer tell of it */
   left: number;
+  /** how near the end of a thin spur or in a narrow place it is, 0 to 1: there the slope is long and soft */
+  weak: number;
   /** how near the middle of its tile the point is, 0 to 1: a crest that must pass there is no edge */
   held: number;
   /** of a mound: how much of its steep side there is (it runs out in horns), and how high its back is */
@@ -70,6 +72,7 @@ export const newSlip = (): Slip => ({
       ramp: 0,
       level: 0,
       stone: 0,
+      weak: 0,
       left: 1,
       held: 0,
       horn: 0,
@@ -112,7 +115,7 @@ function swing(wx: number, wy: number) {
 const STONE = 0.26;
 /** Where the desert's own rock is near: it lasts for some tiles. */
 const rockNear = (wx: number, wy: number) =>
-  surfaceNoise(wx / 5.2 + 30.03, wy / 5.2 - 24.07, 5441) * 0.8 +
+  surfaceNoise(wx / 5.2 + 22.33, wy / 5.2 + 12.45, 5441) * 0.8 +
   surfaceNoise(wx / 1.6, wy / 1.6, 5447) * 0.2;
 /** One bed of the rock is harder than the next, so of two steps close by one is stone and one sand. */
 const firmAt = (near: number, level: number) => unit((near - (level & 1 ? 0.57 : 0.5)) / 0.06);
@@ -229,7 +232,8 @@ export function slipAt(
     g11 = hold[k + row + HOLD + 1],
     gainX = 6 * u * (1 - u) * ((g10 - g00) * (1 - sv) + (g11 - g01) * sv),
     gainY = 6 * v * (1 - v) * ((g01 - g00) * (1 - su) + (g11 - g10) * su);
-  const middle = unit((0.44 - r) / 0.4);
+  const middle = unit((0.44 - r) / 0.4),
+    weak = held(3);
   let sum = from;
   for (let l = from + 1; l <= to; l++) {
     let mask = 0,
@@ -258,7 +262,7 @@ export function slipAt(
       g = Math.hypot(gx, gy),
       // behind a hill, seen from the camera, it is long and round
       stone = firmAt(near, l),
-      ramp = given * (1 - stone),
+      ramp = Math.max(given * (1 - stone), weak),
       face = (loose + (RAMP - loose) * ramp) * (1 - stone) + STONE * stone,
       behind = (1 - stone) * unit(((gx + gy) / Math.max(1e-6, g) - 0.1) / 0.6),
       wide = face + (Math.max(face, REAR) - face) * behind,
@@ -290,6 +294,7 @@ export function slipAt(
       s.ramp = ramp;
       s.level = l;
       s.stone = stone;
+      s.weak = weak;
       s.left = unit((Math.min(mask, 1 - mask) - 0.03) / 0.2);
       s.held = middle;
       s.horn = s.body = 0;
@@ -316,15 +321,15 @@ export function withoutMounds(tiles: Uint8Array, sandy: Uint8Array, w: number, h
   return out;
 }
 /** Numbers a tile in `holdOf`'s list. */
-const HOLD = 3;
+const HOLD = 4;
 /**
- * How each tile of `tiles` holds the crests about it, three numbers a tile: how freely they swing there,
- * how much steeper the mask is made, and 1 where the mask alone would lose the tile's own level. A
- * corner, a ridge or a gully one tile wide keeps its form by them.
+ * How each tile of `tiles` holds the crests about it, four numbers a tile: how freely they swing there,
+ * how much steeper the mask is made, 1 where the mask alone would lose the tile's own level, and 1 at the
+ * tip of a spur. A corner, a ridge or a gully one tile wide keeps its form by them.
  */
 export function holdOf(tiles: Uint8Array, w: number, h: number) {
   const out = new Float32Array(w * h * HOLD);
-  for (let k = 0; k < w * h; k++) out.set([1, 1, 0], k * HOLD);
+  for (let k = 0; k < w * h; k++) out.set([1, 1, 0, 0], k * HOLD);
   for (let y = 1; y < h - 1; y++)
     for (let x = 1; x < w - 1; x++) {
       const k = y * w + x,
@@ -347,6 +352,16 @@ export function holdOf(tiles: Uint8Array, w: number, h: number) {
       out[k * HOLD] = swings;
       out[k * HOLD + 1] = Math.max(1, Math.min(7, 0.23 / Math.max(0.01, left)));
       out[k * HOLD + 2] = left < 0.036 ? 1 : 0;
+      // the tip of a spur: it goes on to one side alone, and all else about it is lower
+      const sides = [tiles[k - 1], tiles[k + 1], tiles[k - w], tiles[k + w]],
+        lower = sides.filter((v) => v < own).length;
+      let even = true;
+      for (let b = -w; b <= w; b += w)
+        for (let a = -1; a <= 1; a++) {
+          const v = tiles[k + a + b];
+          if (v !== own && v !== own - 1) even = false;
+        }
+      out[k * HOLD + 3] = lower === 3 && even ? 1 : 0;
     }
   return out;
 }
@@ -393,7 +408,7 @@ function onCrescent(c: Crescent, du: number, dv: number, out: Slip | null) {
   if (out && Math.abs(q) < c.half && p > -c.back && down < 2.4 * c.lee && out.count < MANY) {
     const s = out.sides[out.count++];
     s.mound = true;
-    s.ramp = s.held = s.stone = 0;
+    s.ramp = s.held = s.stone = s.weak = 0;
     s.left = 1;
     s.t = 1 - down / c.lee;
     s.wide = c.lee;
@@ -598,7 +613,7 @@ function lightSide(
           (WARM.fan[c] + (COLD.fan[c] - WARM.fan[c]) * cold + 6 - color[c]) * s.body * 0.42 * share;
     if (s.horn <= 0) return;
   }
-  share *= s.left;
+  share *= s.left * (1 - 0.6 * s.weak);
   if (share <= 0) return;
   const crest = Math.min(0, over),
     f = face;
@@ -653,7 +668,7 @@ function lightSide(
     color,
     over,
     share *
-      (0.12 + 0.72 * sharp) *
+      (s.mound ? 0.12 + 0.72 * sharp : 0.2 + 0.12 * sharp) *
       sunny *
       (1 - behind) *
       (1 - 0.85 * s.ramp) *

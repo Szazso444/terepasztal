@@ -2,9 +2,10 @@
  * The edge of a step of the sand desert as it is seen. All of it hangs on the line of the crest, which is
  * worked out by columns of the picture:
  *
- *  - The slide (`slide`): sand that has run down from the crest and out over the lower ground. It is long
- *    where the crest is clean, a fan where it has given way, and close under it nearly nothing; its foot
- *    wanders. A narrow shade under the crest stays everywhere, so the step can always be told.
+ *  - The slope (`slide`): a face in shade whose foot wanders, darkest right under the crest, so that the
+ *    step can always be told.
+ *  - Tongues of sand (`tongue`) that have run down it and out over the lower ground, in groups: narrow at
+ *    the crest, a fan at the foot, one side in the light and one in shade. None runs under a rock.
  *  - Rock (`body`): where a step runs through stone (`stoneAt`, slipface.ts) the desert's painted sandstone
  *    stands in it, a few pieces of many sizes one over the other, the upper sand over their backs and
  *    their feet in the sand below. A piece stands only where all of it finds room: none is ever cut.
@@ -25,7 +26,8 @@ type RGB = readonly [number, number, number];
 const COLD: RGB = [0.76, 0.86, 1.06],
   LIP: RGB = [255, 238, 200],
   LIP_COLD: RGB = [246, 238, 222],
-  SHADE: RGB = [112, 72, 44];
+  SHADE: RGB = [112, 72, 44],
+  TONGUE_LIT: RGB = [255, 224, 164];
 
 /** What the body of a wall is made of, by the way it looks: to the left, to the front, to the right. */
 const PIECES = {
@@ -41,10 +43,10 @@ const PIECES = {
  */
 const PARTS = [
   [0, 1, 0.12],
-  [25, 0.8, 0.3],
-  [-27, 0.7, 0.26],
-  [47, 0.5, 0.2],
-  [-46, 0.26, 0],
+  [20, 0.74, 0.28],
+  [-22, 0.56, 0.24],
+  [37, 0.44, 0.18],
+  [-37, 0.24, 0],
 ] as const;
 
 /** Points a tile the crest's line is worked out by, and columns of it to a world px. */
@@ -52,6 +54,12 @@ const GRID = 8,
   FINE = 2;
 /** Columns a crest's line may be missing and still go on. */
 const GAP = 26;
+/** What says which stretches of a crest have no rock. */
+const BARE = 5497;
+/** What says where the middles of the rocks lie. */
+const PLACES = 5560;
+/** World px from one place for a tongue of sand to the next. */
+const TONGUES = 13;
 /** Columns to either side over which it is told how a crest looks. */
 const BROAD = 22;
 /** World px from one body of rock to the next, on the average: sand has run down between them. */
@@ -68,6 +76,8 @@ interface Column {
   lo: number;
   /** how much stone there is */
   stone: number;
+  /** how near the end of a thin spur it is, where the ground runs out: 0 to 1 */
+  weak: number;
   /** whether rock may stand there: nothing is built */
   free: boolean;
 }
@@ -172,48 +182,209 @@ export class SandWalls {
     }
     const back = (r: { list: readonly Column[] }) => r.list[r.list.length >> 1].d,
       runs = this.runs(columns, true),
-      lines = this.runs(columns, false);
+      // (a scrap of a line is a dimple where two of them meet)
+      lines = this.runs(columns, false).filter((r) => r.list.length > 16),
+      real = new Map<number, Column[]>(),
+      pieces: Piece[] = [];
+    runs.sort((a, b) => back(a) - back(b) || a.first - b.first);
+    if (this.sheet) {
+      this.data = this.sheet.data;
+      for (const r of runs) this.wall(r.first, r.list, pieces);
+      pieces.sort((a, b) => a.d - b.d || a.X - b.X || a.size - b.size);
+      this.pieces = pieces;
+    }
     // the further ones first: what is nearer lies over them
     lines.sort((a, b) => back(a) - back(b) || a.first - b.first);
-    for (const { first, list } of lines) {
-      // (how a crest looks is told by a stretch of it, and not by one column)
-      let sum = 0,
-        turn = 0,
-        n0 = 0,
-        n1 = 0;
-      for (let n = 0; n < list.length; n++) {
-        for (; n1 < list.length && n1 <= n + BROAD; n1++) {
-          sum += list[n1].front;
-          turn += list[n1].side;
-        }
-        for (; n0 < n - BROAD; n0++) {
-          sum -= list[n0].front;
-          turn -= list[n0].side;
-        }
-        const end = Math.min(n, list.length - 1 - n) + 0.5;
-        // it runs no further than the next crest below
-        let room = Infinity;
-        for (const o of columns.get(first + n) ?? [])
-          if (o.Y > list[n].Y + 1) room = Math.min(room, o.Y - list[n].Y);
-        this.slide(first + n, list[n], sum / (n1 - n0), turn / (n1 - n0), end / FINE, room, pic);
-      }
-    }
-    runs.sort((a, b) => back(a) - back(b) || a.first - b.first);
+    for (const { first, list } of lines)
+      list.forEach((own, n) => {
+        const at = real.get(first + n);
+        if (at) at.push(own);
+        else real.set(first + n, [own]);
+      });
+    const later: (() => void)[] = [];
+    for (const { first, list } of lines) later.push(this.slope(first, list, real, pic));
+    // the tongues lie over every slope, their own and the one that begins beside it
+    for (const draw of later) draw();
     // (a scrap of a line is where two of them meet)
     for (const r of runs) if (r.list.length > 16) this.lip(r.first, r.list, pic);
-    if (!this.sheet) return;
-    this.data = this.sheet.data;
-    const pieces: Piece[] = [];
-    for (const r of runs) this.wall(r.first, r.list, pieces);
-    pieces.sort((a, b) => a.d - b.d || a.X - b.X || a.size - b.size);
-    this.pieces = pieces;
     for (const p of pieces) this.lay(p, pic);
+  }
+  /** The slope under the line of a crest from column `first` on; what it returns lays the tongues of sand on it. */
+  private slope(
+    first: number,
+    list: readonly Column[],
+    columns: ReadonlyMap<number, readonly Column[]>,
+    pic: Picture,
+  ): () => void {
+    const looks: number[] = [],
+      sides: number[] = [],
+      rooms: number[] = [];
+    // (how a crest looks is told by a stretch of it, and not by one column)
+    let sum = 0,
+      turn = 0,
+      thin = 0,
+      n0 = 0,
+      n1 = 0;
+    for (let n = 0; n < list.length; n++) {
+      for (; n1 < list.length && n1 <= n + BROAD; n1++) {
+        sum += list[n1].front;
+        turn += list[n1].side;
+        thin += list[n1].weak;
+      }
+      for (; n0 < n - BROAD; n0++) {
+        sum -= list[n0].front;
+        turn -= list[n0].side;
+        thin -= list[n0].weak;
+      }
+      looks.push(sum / (n1 - n0));
+      sides.push(turn / (n1 - n0));
+      // it runs no further than the next crest below
+      let room = Infinity;
+      for (const o of columns.get(first + n) ?? [])
+        if (o.Y > list[n].Y + 1) room = Math.min(room, o.Y - list[n].Y);
+      rooms.push(room);
+      const end = (Math.min(n, list.length - 1 - n) + 0.5) / FINE;
+      const own = { ...list[n], weak: Math.max(0, thin / (n1 - n0)) };
+      this.slide(first + n, own, looks[n], sides[n], end, room, pic);
+    }
+    return () => this.tongues(first, list, looks, sides, rooms, pic);
+  }
+  private tongues(
+    first: number,
+    list: readonly Column[],
+    looks: readonly number[],
+    sides: readonly number[],
+    rooms: readonly number[],
+    pic: Picture,
+  ) {
+    const from = first / FINE + this.shift,
+      to = (first + list.length) / FINE + this.shift;
+    for (let k = Math.floor(from / TONGUES); k * TONGUES < to; k++) {
+      const high = Math.round(list[0].hi),
+        X = TONGUES * (k + 0.15 + 0.7 * hash2(k, high, this.map.seed + 5481)) - this.shift,
+        n = Math.floor(X * FINE - first),
+        own = list[n];
+      if (!own || own.stone > 0.6 || own.weak > 0.3 || looks[n] < 0.22) continue;
+      if (Math.min(n, list.length - n) < 14 * FINE) continue;
+      const roll = (q: number) => hash2(k * 7 + q, high, this.map.seed + 5483 + q),
+        along = X + this.shift,
+        d = own.d + this.down,
+        // they gather where the crest gives way
+        many = unit((surfaceNoise(along / 47 + own.hi, d * 0.06, 5461) - 0.3) / 0.34);
+      if (roll(0) > 0.05 + 0.85 * many) continue;
+      const size = roll(1) ** 1.6,
+        long = (own.hi - own.lo + 5 + 14 * size) * (0.75 + 0.25 * many),
+        wide = (7 + 9 * size) * (0.8 + 0.4 * roll(2)),
+        lean = Math.max(-1.1, Math.min(1.1, (-0.8 * sides[n]) / (looks[n] + 0.7)));
+      const end = X + lean * long;
+      let room = Infinity;
+      for (
+        let q = Math.max(0, Math.floor((Math.min(X, end) - wide) * FINE - first));
+        q < Math.min(list.length, (Math.max(X, end) + wide) * FINE - first);
+        q++
+      )
+        room = Math.min(room, rooms[q] + list[q].Y - own.Y);
+      if (long > room - 3) continue;
+      if (
+        this.pieces.some(
+          (p) =>
+            Math.min(X, end) - wide - 3 < p.X + this.half(p) &&
+            Math.max(X, end) + wide + 3 > p.X - this.half(p) &&
+            Math.abs(p.Y - own.Y) < 46,
+        )
+      )
+        continue;
+      this.tongue(
+        first,
+        list,
+        own,
+        X,
+        long,
+        wide,
+        lean,
+        0.45 + 0.55 * unit(0.5 - sides[n] * 0.5),
+        pic,
+      );
+    }
+  }
+  private half(p: Piece) {
+    return (this.sheet!.frames[p.id].w * p.size) / this.sheet!.resolution / 2;
+  }
+  /**
+   * One tongue of sand from the crest at `X`, `long` world px down and `wide` to either side at its foot: its left
+   * side is in the light, its right one in shade, and it lies a little over the ground, on which its toe
+   * throws a thin shade.
+   */
+  private tongue(
+    first: number,
+    list: readonly Column[],
+    own: Column,
+    X: number,
+    long: number,
+    wide: number,
+    lean: number,
+    away: number,
+    pic: Picture,
+  ) {
+    const cold = this.cold ? 1 : 0,
+      seed = X + this.shift,
+      px = 1 / pic.scale,
+      x0 = Math.min(X, X + lean * long) - wide - 3,
+      x1 = Math.max(X, X + lean * long) + wide + 3,
+      // half its width `t` of the way down; its foot is round
+      half = (t: number) =>
+        t <= 0 || t >= 1
+          ? 0
+          : (1 + (wide - 1) * t) * (t < 0.8 ? 1 : Math.sqrt(1 - ((t - 0.8) / 0.2) ** 2)),
+      depth = own.d + long / 16 + 0.7;
+    for (
+      let i = Math.max(0, Math.floor((x0 - pic.left) * pic.scale));
+      i < Math.min(pic.width, (x1 - pic.left) * pic.scale);
+      i++
+    ) {
+      const at = pic.left + (i + 0.5) * px,
+        rim = list[Math.floor(at * FINE - first)],
+        top = Math.max(rim ? rim.Y + 1 : own.Y, own.Y);
+      for (
+        let j = Math.max(0, Math.floor((top - pic.top) * pic.scale));
+        j < Math.min(pic.height, (own.Y + long + 3 - pic.top) * pic.scale);
+        j++
+      ) {
+        const y = pic.top + (j + 0.5) * px - own.Y,
+          // the foot is ragged: it runs out in lobes
+          t = y / (long * (0.78 + 0.44 * surfaceNoise((at + this.shift) / 4.2, seed, 5489))),
+          u = at - X - lean * y + 1.6 * (surfaceNoise(seed + y / 6, 3.3, 5485) - 0.5) * t,
+          w = half(t) * (0.72 + 0.56 * surfaceNoise(seed + (u > 0 ? 9 : 0), y / 3.6, 5487)),
+          cover =
+            Math.min(1, Math.max(0, (w - Math.abs(u)) * pic.scale * 0.8 + 0.5)) * (w > 0 ? 1 : 0),
+          p = j * pic.width + i,
+          o = [depth, own.lo, own.hi] as const;
+        // the shade under its toe and its right side
+        const v = half(t - 1.3 / long),
+          under =
+            v > 0 ? Math.min(1, Math.max(0, (v - Math.abs(u - 1.2)) * pic.scale * 0.8 + 0.5)) : 0;
+        if (under > 0 && cover < 1) {
+          faceTone(0.2 + 0.3 * t, away, cold, tone);
+          lay(this.slid, this.slidAt, p, tone, under * 0.4 * unit((t - 0.25) / 0.3), ...o);
+        }
+        if (cover <= 0) continue;
+        const across = u / w,
+          // light, body and shade, each a flat tone
+          lit = Math.min(1, Math.max(0, (-0.42 - across) * w * pic.scale * 0.5 + 0.5)),
+          dim = Math.min(1, Math.max(0, (across - 0.36) * w * pic.scale * 0.5 + 0.5));
+        faceTone(Math.min(1, 0.4 + 0.5 * t - 0.17 * dim), away, cold, tone);
+        for (let n = 0; n < 3; n++)
+          tone[n] += (TONGUE_LIT[n] * (1 - 0.1 * cold) - tone[n]) * (0.34 + 0.2 * t) * lit;
+        lay(this.slid, this.slidAt, p, tone, cover * 0.9 * unit((y - 1) / 6), ...o);
+      }
+    }
   }
 
   private readonly field = new Float32Array((GRID + 1) ** 2);
+  private readonly thin = new Float32Array((GRID + 1) ** 2);
   /** The lines of the crests of stone between the four tiles from (i, j), by columns. */
   private trace(i: number, j: number): [number, Column][] {
-    const { map, field } = this,
+    const { map, field, thin } = this,
       relief = this.relief!,
       { w, h } = map,
       t = relief.moundless ?? relief.tiles!,
@@ -245,13 +416,18 @@ export class SandWalls {
             y = j + Math.min(b / GRID, 0.9999),
             slip = slipOf(relief, w, h, x, y);
           // (where no face of this level is told of, none of its crest is)
-          let own = NaN;
+          let own = NaN,
+            weak = 0;
           if (slip)
             for (let n = 0; n < slip.count; n++) {
               const s = slip.sides[n];
-              if (!s.mound && s.level === l) own = (s.t - 1) * s.wide;
+              if (!s.mound && s.level === l) {
+                own = (s.t - 1) * s.wide;
+                weak = s.weak;
+              }
             }
           field[b * N + a] = own;
+          thin[b * N + a] = weak;
         }
       for (let b = 0; b < GRID; b++)
         for (let a = 0; a < GRID; a++) {
@@ -297,7 +473,7 @@ export class SandWalls {
                 n,
                 {
                   ...{ Y: d * 16 - l * step, d, front: nx + ny, side: ny - nx },
-                  ...{ hi: l * step, lo: (l - 1) * step, stone, free: true },
+                  ...{ hi: l * step, lo: (l - 1) * step, stone, weak: thin[o], free: true },
                 },
               ]);
             }
@@ -363,9 +539,9 @@ export class SandWalls {
   }
 
   /**
-   * The sand that has slid from the crest in column `c` of the picture: how far, how thick and how dark is
-   * read along the crest, so that no stretch of it is like the next. `end` world px from there the line
-   * ends, and the slide has run out; `looks` and `side` are how far it faces the camera and the sun there.
+   * The slope under the crest in column `c` of the picture. `end` world px from there the line ends, and the
+   * slope has run out; `looks` and `side` are how far it faces the camera and the sun there, and `room` is how far
+   * down the next crest lies.
    */
   private slide(
     c: number,
@@ -385,18 +561,14 @@ export class SandWalls {
       along = X + this.shift,
       d = own.d + this.down,
       rise = own.hi - own.lo,
-      // long bows of clean crest and of slumped sand, and the lobes a fan ends in
       bow = unit((surfaceNoise(along / 47 + own.hi, d * 0.06, 5461) - 0.28) / 0.4),
-      lobe = surfaceNoise(along / 12.5, d * 0.05 + own.hi, 5463),
-      fine = surfaceNoise(along / 4.6, d * 0.08 + own.hi, 5465),
-      far = (rise + 5 + 40 * bow * (0.3 + 1.4 * lobe) + 6 * fine) * (0.35 + 0.65 * out),
-      reach = Math.min(far, room + 1),
-      // sand that has given way lies loose and light, a clean slip is deep in shade
+      wave = surfaceNoise(along / 13, d * 0.05 + own.hi, 5463),
+      reach = Math.min((rise + 3 + 9 * bow + 13 * wave) * (0.45 + 0.55 * out), room + 1),
+      // some of it lies loose and light, a clean slip is deep in shade
       steep = unit((surfaceNoise(along / 38 - 7, d * 0.06 + own.hi, 5467) - 0.32) / 0.3),
       away = 0.45 + 0.55 * unit(0.5 - side * 0.5),
-      thick = (0.56 + 0.42 * steep) * (0.7 + 0.3 * away) * (1 - 0.3 * own.stone) * out,
-      // no two slides come down one way
-      lean = 1.5 * (surfaceNoise(along / 26 + 3, d * 0.06, 5473) - 0.5),
+      kept = out * (1 - 0.8 * own.weak),
+      thick = (0.6 + 0.38 * steep) * (0.7 + 0.3 * away) * (1 - 0.3 * own.stone) * kept,
       y0 = own.Y - 0.5 / pic.scale,
       j1 = Math.min(pic.height, Math.ceil((own.Y + reach - pic.top) * pic.scale));
     for (let j = Math.max(0, Math.floor((y0 - pic.top) * pic.scale)); j < j1; j++) {
@@ -404,16 +576,10 @@ export class SandWalls {
         q = Math.max(0, y) / reach,
         // the crest is as sharp as a pixel lets it be, and no stair
         edge = Math.min(1, Math.max(0, y * pic.scale + 0.5)),
-        // it has come down a little aslant, in streaks that end one after the other
-        streak = surfaceNoise((along - y * lean) / 3.3, d * 0.1 + y / 17 + own.hi, 5469),
-        broad = surfaceNoise((along - y * lean) / 10, d * 0.1 + y / 34, 5471),
-        g = q * (0.72 + 0.4 * streak + 0.34 * broad),
-        left = 1 - unit((g - 0.28) / 0.72),
+        left = 1 - unit((q - 0.55) / 0.45),
         // the shade right under the crest is there whatever lies below it
-        contact = 0.72 * (1 - unit((y - 1) / 7));
-      faceTone(Math.min(1, 0.06 + g * 1.05 + 0.24 * (1 - steep)), away, this.cold ? 1 : 0, tone);
-      const light = (streak - 0.5) * 12 * left + (broad - 0.5) * 12 * left;
-      for (let n = 0; n < 3; n++) tone[n] += light;
+        contact = 0.72 * (1 - unit((y - 1) / 7)) * (1 - 0.7 * own.weak);
+      faceTone(Math.min(1, 0.06 + q * 0.9 + 0.22 * (1 - steep)), away, this.cold ? 1 : 0, tone);
       lay(
         ...([this.slid, this.slidAt, j * pic.width + i, tone] as const),
         ...([
@@ -441,11 +607,14 @@ export class SandWalls {
       at = (X: number): Column | undefined => list[Math.floor(X * FINE - first)];
     for (let n = Math.floor(from / PITCH) - 1; n * PITCH < to + PITCH; n++) {
       const roll = (q: number) => this.roll(n, q, list[0]),
-        middle = PITCH * (n + 0.5 + 0.45 * (roll(0) - 0.5)) - this.shift,
+        middle =
+          PITCH * (n + 0.9 * hash2(n, Math.round(list[0].hi), this.map.seed + PLACES)) - this.shift,
         way = roll(1) < 0.5 ? 1 : -1,
         // one in some is a landmark that stands over the rim
         tall = roll(2) < 0.09,
         whole = 0.86 + 0.3 * roll(3);
+      // here and there the crest is bare for a long way
+      if (hash2(n, Math.round(list[0].hi), this.map.seed + BARE) < 0.3) continue;
       PARTS.forEach(([off, part, buried], q) => {
         const X = middle + way * off * whole,
           c = at(X);
@@ -486,11 +655,11 @@ export class SandWalls {
     const f = this.sheet!.frames[id];
     if (!f) return;
     for (const size of [1, 0.78, 0.6])
-      for (const step of [0, 0.2, -0.2, 0.4, -0.4]) {
+      for (const step of [0, 0.2, -0.2, 0.4, -0.4, 0.7, -0.7]) {
         const w = wide * size,
           x = X + step * w,
           c = at(x);
-        if (!c || !c.free || c.front < 0.1 || c.stone < 0.15) continue;
+        if (!c || !c.free || c.front < 0.1 || c.stone < 0.15 || c.weak > 0.75) continue;
         const from = Math.floor(x - w / 2) - 1,
           back: number[] = [];
         let whole = true;
@@ -500,8 +669,10 @@ export class SandWalls {
           if (own) back.push(own.Y);
         }
         if (!whole) continue;
-        const high = (f.h * w) / f.w,
-          l = at(x - w * 0.32)!,
+        const high = (f.h * w) / f.w;
+        // a sliver over the sand is no rock
+        if (high * under < 13) continue;
+        const l = at(x - w * 0.32)!,
           m = at(x + w * 0.32)!,
           lean = Math.max(-0.5, Math.min(0.5, ((m.Y - l.Y) / (w * 0.64)) * 0.4)),
           p: Piece = {
@@ -645,7 +816,15 @@ export class SandWalls {
     if (n) for (let c = 0; c < 4; c++) got[c] /= n;
   }
   private put(p: number, color: readonly number[], a: number, d: number, lo: number, hi: number) {
-    lay(this.px, this.at, p, color, a, d, lo, hi);
+    // where two lie over each other it is seen wherever either of them is
+    const { at } = this,
+      known = at[p * 3] > 0;
+    lay(
+      ...([this.px, at, p, color, a, d] as const),
+      ...(known
+        ? ([Math.min(lo, at[p * 3 + 1]), Math.max(hi, at[p * 3 + 2])] as const)
+        : ([lo, hi] as const)),
+    );
   }
   /** The lit lip of a step that turns away, and the shade it throws on the lower ground beyond. */
   private lip(first: number, list: readonly Column[], pic: Picture) {
@@ -675,8 +854,8 @@ export class SandWalls {
             );
           }
         };
-      band(-6, -0.4, SHADE, 0, 0.12 + 0.14 * worn);
-      band(-0.4, 0.5 + 0.5 * worn, this.cold ? LIP_COLD : LIP, 0.5 * worn);
+      band(-6, -0.4, SHADE, 0, 0.14 + 0.08 * worn);
+      band(-0.3, 0.4, this.cold ? LIP_COLD : LIP, 0.24);
     }
   }
 
