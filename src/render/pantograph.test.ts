@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Container } from 'pixi.js';
+import { Container, Sprite } from 'pixi.js';
 import { tileToWorld, type Vec2 } from '../engine/iso';
 import { OverheadLines } from './overheadLines';
 import { M_PX, WIRE_M, type OverheadPlan, type WirePoint } from './overheadPlan';
@@ -14,6 +14,7 @@ import {
   type PantographFit,
 } from './pantograph';
 import type { Ground } from './slope';
+import { StrokeMesh } from './wireStroke';
 
 const FIT: PantographFit = { at: -0.95, roof: 3.9, kind: 'arm' };
 
@@ -150,6 +151,70 @@ describe('the pantograph', () => {
     run(0.05, { visible: false });
     expect(rigs.lifts(body)[0]).toBe(0);
     rigs.drop(body);
+  });
+
+  it('builds its shadow and glint again when the engine turns, as a new one would have them', () => {
+    // a vehicle behind every point of the field, so the raised head always takes its glint
+    const behind = Array.from({ length: 60 }, (_, i) => ({
+      a: { x: -4000, y: i * 20 },
+      b: { x: 4000, y: i * 20 },
+      z: 0,
+    }));
+    const rig = (angle: number) => {
+      const layer = new Container(),
+        lines = new OverheadLines(layer),
+        rigs = new Pantographs(layer, lines),
+        body = new Container(),
+        carrier = { x: 10, y: 10, angle, ground: { dz: 0, sgx: 0, sgy: 0 } };
+      const under = (a: number) => {
+        carrier.angle = a;
+        lines.set(wireThrough(footOf(carrier, FIT.at), a, () => 0));
+        lines.glint(behind);
+      };
+      under(angle);
+      const run = (frames: number) => {
+        for (let i = 0; i < frames; i++)
+          rigs.draw(
+            body,
+            carrier,
+            [FIT],
+            { collector: 'pantograph', visible: true, speed: 0, z: 2015, tint: 0xffffff },
+            0.05,
+          );
+      };
+      // its own view: the container holding the arms' sprite and its stroke meshes
+      const meshes = () => {
+        const view = layer.children.find(
+          (c) => c.children.some((k) => k instanceof Sprite) && c.children[0] instanceof StrokeMesh,
+        )!;
+        const [shadow, glint] = view.children.filter((k) => k instanceof StrokeMesh);
+        return {
+          shadow: Array.from(shadow.geometry.positions),
+          glint: glint && glint.visible ? Array.from(glint.geometry.positions) : null,
+        };
+      };
+      return { rigs, body, under, run, meshes };
+    };
+    const turned = rig(0);
+    turned.run(30);
+    expect(turned.rigs.lifts(turned.body)[0]).toBe(1);
+    const before = turned.meshes();
+    expect(before.glint).not.toBeNull();
+    for (const angle of [Math.PI / 5, Math.PI / 2 + 0.3, Math.PI]) {
+      turned.under(angle);
+      turned.run(2);
+      const fresh = rig(angle);
+      fresh.run(30);
+      const now = turned.meshes(),
+        want = fresh.meshes();
+      expect(now.shadow).toEqual(want.shadow);
+      expect(now.glint).toEqual(want.glint);
+      // the first turn did change them, so a rig that kept its first strokes fails above
+      if (angle === Math.PI / 5) {
+        expect(now.shadow).not.toEqual(before.shadow);
+        expect(now.glint).not.toEqual(before.glint);
+      }
+    }
   });
 
   it('sparks while running, more in winter, never standing', () => {
