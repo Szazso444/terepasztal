@@ -175,15 +175,13 @@ export class BoreView {
             const [x, y] = k.split(',').map(Number);
             return this.host.water(x, y);
           }),
+          // the water it shows through reaches past its own columns
+          lit = wet.length ? this.lit(path) : [],
           made = JSON.stringify([
             bore.path,
             path.mouths,
-            wet,
+            lit,
             this.host.levelPx(),
-            wet.filter((k) => {
-              const [x, y] = k.split(',').map(Number);
-              return this.host.decked?.(x, y);
-            }),
             [0, 1].map((end) => this.track(bore, path, end as 0 | 1).map((t) => t.frame)),
           ]),
           same = old.find((s) => s.made === made && s.bore.cls === bore.cls);
@@ -192,7 +190,7 @@ export class BoreView {
           same.bore = bore;
           return same;
         }
-        return this.put(bore, made, path, wet.length > 0);
+        return this.put(bore, made, path, lit);
       });
     for (const s of old) this.takeDown(s);
     this.showAll();
@@ -206,7 +204,33 @@ export class BoreView {
     }));
   }
 
-  private put(bore: Bore, made: string, path: BelowPath, wet: boolean): Standing {
+  /**
+   * The water tiles round a line, that it shows through: each with its level, and whether something
+   * lies over it that its light keeps off.
+   */
+  private lit(path: BelowPath) {
+    const roofed = (x: number, y: number) =>
+        [0, 1].some((a) => [0, 1].some((b) => this.host.decked?.(x + a, y + b))),
+      out: { x: number; y: number; level: number; roofed: boolean }[] = [],
+      done = new Set<string>();
+    for (const k of path.columns.keys()) {
+      const [cx, cy] = k.split(',').map(Number);
+      for (let y = cy - ROUND; y <= cy + ROUND; y++)
+        for (let x = cx - ROUND; x <= cx + ROUND; x++) {
+          if (done.has(key(x, y)) || !this.host.water(x, y)) continue;
+          done.add(key(x, y));
+          out.push({ x, y, level: this.host.levelAt(x, y), roofed: roofed(x, y) });
+        }
+    }
+    return out;
+  }
+
+  private put(
+    bore: Bore,
+    made: string,
+    path: BelowPath,
+    water: ReturnType<BoreView['lit']>,
+  ): Standing {
     const mask = (m: Mouth, pts: { x: number; y: number }[]) => {
       const g = new Graphics().poly(pts).fill(0xffffff);
       const at = this.placeOf(m);
@@ -219,7 +243,7 @@ export class BoreView {
       bore,
       made,
       path,
-      water: wet ? this.show(path, LOOKS.water) : null,
+      water: water.length ? this.show(path, LOOKS.water) : null,
       revealed: null,
       ramps: [],
       windows: both((m) => mask(m, rampWindow(m.dir, m.away, path.cls))),
@@ -229,26 +253,17 @@ export class BoreView {
       // it shows through the water alone, to the shore
       const lit = new Graphics(),
         // its light is drawn over the tracks, and so keeps off what lies over the water there
-        shine = new Graphics(),
-        roofed = (x: number, y: number) =>
-          [0, 1].some((a) => [0, 1].some((b) => this.host.decked?.(x + a, y + b))),
-        done = new Set<string>();
-      for (const k of path.columns.keys()) {
-        const [cx, cy] = k.split(',').map(Number);
-        for (let y = cy - ROUND; y <= cy + ROUND; y++)
-          for (let x = cx - ROUND; x <= cx + ROUND; x++) {
-            if (done.has(`${x},${y}`) || !this.host.water(x, y)) continue;
-            done.add(`${x},${y}`);
-            const p = tileToWorld(x, y),
-              up = this.host.levelAt(x, y) * this.host.levelPx();
-            for (const g of roofed(x, y) ? [lit] : [lit, shine])
-              g.poly([
-                { x: p.x, y: p.y - up - 16.5 },
-                { x: p.x + 32.5, y: p.y - up },
-                { x: p.x, y: p.y - up + 16.5 },
-                { x: p.x - 32.5, y: p.y - up },
-              ]).fill(0xffffff);
-          }
+        shine = new Graphics();
+      for (const { x, y, level, roofed } of water) {
+        const p = tileToWorld(x, y),
+          up = level * this.host.levelPx();
+        for (const g of roofed ? [lit] : [lit, shine])
+          g.poly([
+            { x: p.x, y: p.y - up - 16.5 },
+            { x: p.x + 32.5, y: p.y - up },
+            { x: p.x, y: p.y - up + 16.5 },
+            { x: p.x - 32.5, y: p.y - up },
+          ]).fill(0xffffff);
       }
       s.water.root.addChild(lit, shine);
       s.water.root.mask = lit;
