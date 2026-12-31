@@ -626,9 +626,7 @@ export class DepotScreen implements Screen {
     // rails that stop short of the depot are the first thing to mend: a new station would not help
     const step = empty ? null : this.step();
     const gap =
-      way === 'station' || ['jam', 'noStation', 'noWay'].includes(step?.kind ?? '')
-        ? c.gap
-        : null;
+      way === 'station' || ['jam', 'noStation', 'noWay'].includes(step?.kind ?? '') ? c.gap : null;
     // a recipe to draw is one press away: the model's own card is sure to be among the three
     const draw = plan.blockers.find((b) => b.kind === 'recipe');
     const drawOpen =
