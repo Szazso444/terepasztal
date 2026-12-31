@@ -233,6 +233,8 @@ const CHUNK = 8;
  * a notice or a warning: nothing is built under it, so no nature gives way to it.
  */
 const MARKER_LAYER = 45;
+/** How far (tiles) from a stretch's columns a road still changes how it is drawn. */
+const ROAD_REACH = 3;
 /** How far (world px) past the view's edge a water ripple is still drawn. */
 const RIPPLE_MARGIN = 20;
 
@@ -1181,6 +1183,8 @@ export class WorldRenderer {
       const k = y * w + x;
       if (this.roadAt(x, y)) this.roads.add(k);
       else this.roads.delete(k);
+      // a road under a bridge moves its piers, one over the water darkens a line's light
+      if (this.nearStretch.has(k)) this.builtChanged();
       this.roadShown(x, y);
       const around = [k];
       for (const d of DIRS) {
@@ -1208,6 +1212,7 @@ export class WorldRenderer {
         this.roads.add(y * w + x);
     const touched = new Set([...old, ...this.roads]);
     for (const k of touched) {
+      if (this.nearStretch.has(k) && old.has(k) !== this.roads.has(k)) this.builtChanged();
       this.roadShown(k % w, Math.floor(k / w));
       this.wheat.near(k % w, Math.floor(k / w));
     }
@@ -3825,6 +3830,11 @@ export class WorldRenderer {
   private spansOf: readonly Bore[] = [];
   /** Something was built or taken down under a bridge: its pieces are asked again. */
   private spansStale = false;
+  /**
+   * The tiles a stretch reads the roads of: those within ROAD_REACH of its columns. The pieces of a
+   * bridge look a tile or two round their own, the light of a line through water a tile past that.
+   */
+  private nearStretch = new Set<number>();
   /** Does a house, a works or a thing the player put stand on the tile? */
   builtOn: (x: number, y: number) => boolean = () => false;
   /** The network, for what runs along under a bridge. */
@@ -3852,6 +3862,12 @@ export class WorldRenderer {
     this.spans.sync(bores);
     const { w } = this.map,
       now = new Set([...tiers[0], ...tiers[1]]);
+    this.nearStretch = new Set();
+    for (const b of bores)
+      for (const t of boreColumns(b).flat())
+        for (let y = t.y - ROAD_REACH; y <= t.y + ROAD_REACH; y++)
+          for (let x = t.x - ROAD_REACH; x <= t.x + ROAD_REACH; x++)
+            if (inBounds(this.map, x, y)) this.nearStretch.add(y * w + x);
     // nothing that grows stands through a bridge
     for (const k of now)
       if (!was.has(k)) {

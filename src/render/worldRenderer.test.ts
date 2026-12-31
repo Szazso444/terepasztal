@@ -158,6 +158,7 @@ const noRoads = () => ({
   roads: new Set(),
   roadCodes: new Map(),
   pathJoins: new Map(),
+  nearStretch: new Set(),
   bridgeDecks: new Set(),
   doorsByReach: new Map(),
   trackFrames: new Map(),
