@@ -560,19 +560,34 @@ export class LandPainter {
     return highGround(m, level);
   }
 
+  /** The lattice points at or beside which the ground of `material` may show: another country has the rest. */
+  private near(material: number, n: number) {
+    const claim = this.claims.get(material),
+      { cols, owner, spots } = this,
+      out = new Uint8Array(n);
+    if (!claim) return out.fill(1);
+    for (let k = 0; k < n; k++)
+      // (turf grows on bare rock, whose own claim is another's)
+      if (claim[k] > -1 || owner[k] === material || spots[k].stone > 0)
+        for (const d of [0, 1, -1, cols, -cols, cols + 1, cols - 1, 1 - cols, -cols - 1])
+          if (k + d >= 0 && k + d < n) out[k + d] = 1;
+    return out;
+  }
+
   /** The layers of `material` over the lattice, worked out when first asked for. */
   private laidOf(material: number) {
     let laid = this.laid.get(material);
     if (laid) return laid;
     const land = this.lands.get(material)!,
-      n = this.cols * this.rows;
+      n = this.cols * this.rows,
+      wanted = this.near(material, n);
     laid = {
       land,
       lies: land.layers.map((layer, q) => {
         const out = new Float32Array(n);
         if (q && layer.lies)
           for (let k = 0; k < n; k++)
-            out[k] = Math.max(-1.5, Math.min(1.5, layer.lies(this.spots[k])));
+            out[k] = wanted[k] ? Math.max(-1.5, Math.min(1.5, layer.lies(this.spots[k]))) : -1.5;
         return out;
       }),
       shows: new Uint16Array(n).fill(1),
