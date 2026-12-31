@@ -185,7 +185,7 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
   // a stream on a hill and every fall has stones of its own
   const falling = streamStones(map, x, y)?.filter((p) =>
     // clear of a bridge, a line or a building beside it
-    [-0.24, 0.24].every((d) =>
+    [-0.36, 0.36].every((d) =>
       [
         [d, 0],
         [0, d],
