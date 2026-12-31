@@ -6,7 +6,7 @@
  */
 import { Material } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
-import type { LandBook, Spot, StrokeUse } from './ground';
+import type { LandBook, Layer, Spot, StrokeUse } from './ground';
 import { defineStroke, type Ramp, type RGB } from './strokes';
 import { flowersAt, woodsAt } from './woods';
 
@@ -215,14 +215,24 @@ const RUSSET: Ramp = [
     [182, 180, 80],
   ],
   STRAW: Ramp = [
-    [90, 92, 40],
-    [142, 141, 58],
-    [190, 182, 90],
+    [102, 94, 44],
+    [160, 148, 70],
+    [206, 192, 108],
   ],
   HAY: Ramp = [
-    [108, 104, 46],
-    [170, 158, 68],
-    [214, 200, 112],
+    [126, 112, 60],
+    [190, 172, 96],
+    [228, 214, 146],
+  ],
+  DULL: Ramp = [
+    [66, 70, 36],
+    [106, 112, 50],
+    [152, 152, 76],
+  ],
+  BENT: Ramp = [
+    [98, 80, 46],
+    [152, 126, 68],
+    [196, 168, 102],
   ],
   LIGHT: Ramp = [
     [94, 100, 44],
@@ -259,6 +269,34 @@ const RUSSET: Ramp = [
     [44, 48, 36],
     [50, 54, 40],
   ];
+/** What each tree lets fall in autumn, by its colour (`hueOf` in seasonCoat.ts): gold, copper, rust, olive, late green. */
+const FALLEN: readonly Ramp[] = [
+  [
+    [120, 82, 30],
+    [204, 150, 48],
+    [240, 196, 86],
+  ],
+  [
+    [106, 66, 34],
+    [176, 116, 54],
+    [222, 164, 88],
+  ],
+  [
+    [88, 52, 34],
+    [146, 88, 52],
+    [194, 130, 80],
+  ],
+  [
+    [102, 82, 32],
+    [168, 140, 52],
+    [212, 186, 90],
+  ],
+  [
+    [84, 82, 36],
+    [138, 134, 58],
+    [182, 174, 90],
+  ],
+];
 const heads = (bloom: RGB): Ramp => [[34, 60, 34], [76, 106, 48], [136, 154, 70], bloom];
 /** Smoothly from 0 to 1. */
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -347,212 +385,243 @@ export const forest: LandBook = (season) => {
     herbs = autumn ? 0.45 : 1,
     // and moss, which autumn's rain wakes: it parts the brown of the floor from the crowns
     mossy = autumn ? 0.15 : 0.05,
+    // the low green is dull by then, and the fern in the shade brown
+    green: Ramp = autumn ? DULL : GREEN,
+    deep: Ramp = autumn ? DULL : DEEP,
+    shady: Ramp = autumn ? BENT : SHADY,
+    frond: Ramp = autumn ? BENT : FERN,
     // the grass of the clearings goes to straw with the trees
     turf: Ramp = autumn ? STRAW : GLADE,
     pale: Ramp = autumn ? HAY : LIGHT;
-  return {
-    light: 0.95,
-    layers: [
-      {
-        // brown leaves under oaks, with green coming through
-        surface: Material.Grass,
-        tone: autumn ? [132, 118, 72] : spring ? [106, 112, 56] : [102, 106, 54],
-        grain: 0.9,
-        body: [
-          {
-            shape: 'leafmat',
-            share: (q) => 0.4 * more * thick(q),
-            ramp: oak,
-            size: [0.7, 1.15],
-            gather: 2.4,
-          },
-          { shape: 'sward', share: (q) => 0.42 * (1 - thick(q)), ramp: GREEN, size: [0.7, 1.15] },
-          { shape: 'strayleaves', share: (q) => 0.4 * ring(q), ramp: oak, size: [0.8, 1.1] },
-          { shape: 'herb', share: 0.14 * herbs, ramp: GREEN, size: [0.6, 1.1], gather: 1.3 },
-          { shape: 'velvet', share: mossy, ramp: MOSS, size: [0.6, 1], gather: 1.9 },
-        ],
-        finds: [
-          { shape: 'fern', share: 0.13, ramp: FERN, size: [0.7, 1.05], gather: 2.6 },
-          ...sun,
-          { shape: 'flowers', share: early, ramp: heads([246, 242, 234]), gather: 2.4 },
-          { shape: 'twig', share: 0.11, ramp: WOOD, size: [0.8, 1.2] },
-        ],
-      },
-      {
-        // thin gold grass and small leaves under birches
-        surface: Material.Grass,
-        tone: autumn ? [158, 140, 62] : [134, 128, 60],
-        grain: 0.75,
-        rim: 0.4,
-        lies: (s) => woodsAt(s.wx, s.wy).birch * 1.6 + s.small * 0.25 - (1 - near(s)) * 0.4,
-        body: [
-          { shape: 'sward', share: 0.32, ramp: LIGHT, size: [0.7, 1.15], cover: 0.95, gather: 1.6 },
-          {
-            shape: 'leafmat',
-            share: (q) => 0.16 * more * thick(q),
-            ramp: birch,
-            size: [0.5, 0.8],
-            gather: 1.8,
-          },
-          { shape: 'herb', share: 0.09, ramp: GREEN, size: [0.5, 0.9], gather: 1.7 },
-        ],
-        finds: [
-          ...sun,
-          { shape: 'tuft', share: 0.16, ramp: LIGHT, size: [0.7, 1.15], gather: 2 },
-          { shape: 'flowers', share: 0.05 + early, ramp: heads([232, 214, 110]), gather: 2.6 },
-          { shape: 'twig', share: 0.07, ramp: WOOD, size: [0.7, 1] },
-        ],
-      },
-      {
-        // copper under beeches: their shade lets nothing else grow
-        surface: Material.Grass,
-        tone: autumn ? [142, 110, 66] : [118, 104, 66],
-        grain: 0.8,
-        rim: 0.6,
-        lies: (s) => woodsAt(s.wx, s.wy).beech * 1.6 + s.small * 0.25 - (1 - near(s)) * 1.8,
-        body: [
-          {
-            shape: 'leafmat',
-            share: (q) => 0.44 * Math.min(1.4, more) * thick(q),
-            ramp: beech,
-            size: [0.7, 1.1],
-            gather: 2,
-          },
-          { shape: 'strayleaves', share: (q) => 0.45 * ring(q), ramp: beech, size: [0.8, 1.1] },
-          { shape: 'sward', share: (q) => 0.3 * (1 - thick(q)), ramp: GREEN, size: [0.7, 1.1] },
-          { shape: 'velvet', share: mossy, ramp: MOSS, size: [0.6, 1], gather: 2.2 },
-          { shape: 'herb', share: 0.07, ramp: GREEN, size: [0.6, 0.9], gather: 1.7 },
-        ],
-        finds: [
-          ...sun,
-          { shape: 'twig', share: 0.12, ramp: WOOD, size: [0.8, 1.2] },
-          { shape: 'fern', share: 0.05, ramp: FERN, size: [0.6, 0.9], gather: 3 },
-          { shape: 'flowers', share: early * 0.8, ramp: heads([246, 242, 234]), gather: 2.8 },
-        ],
-      },
-      {
-        // moss and fern where it stays damp
-        surface: Material.Grass,
-        tone: autumn ? [104, 102, 48] : [96, 112, 52],
-        grain: 0.85,
-        lies: (s) =>
-          -s.form * 1.7 +
-          s.small * 0.55 +
-          s.water * 1.1 -
-          0.52 +
-          out(s) * 0.2 -
-          trail(s) * 1.3 * near(s),
-        rim: 0.6,
-        fray: 1.7,
-        body: [
-          { shape: 'velvet', share: 0.17, ramp: MOSS, size: [0.6, 1.15], gather: 2.2 },
-          { shape: 'sward', share: 0.16, ramp: GREEN, size: [0.7, 1.1], gather: 1.4 },
-          { shape: 'herb', share: 0.17, ramp: GREEN, size: [0.6, 1.15], gather: 1.7 },
-          {
-            shape: 'leafmat',
-            share: (q) => 0.2 * more * thick(q),
-            ramp: oak,
-            size: [0.7, 1],
-            gather: 2.2,
-          },
-        ],
-        finds: [
-          { shape: 'fern', share: 0.28, ramp: FERN, size: [0.7, 1.25], gather: 2 },
-          ...sun,
-          { shape: 'tuft', share: 0.12, ramp: GREEN, size: [0.7, 1.1], gather: 2 },
-          { shape: 'flowers', share: early * 0.9, ramp: heads([176, 160, 232]), gather: 2.6 },
-        ],
-      },
-      {
-        // grass: in the middle of a clearing, and toward open country
-        surface: Material.Grass,
-        tone: autumn ? [146, 141, 58] : [122, 144, 58],
-        grain: 0.8,
-        blades: 0.45,
-        rim: 0.5,
-        fray: 0.8,
-        lies: (s) => {
-          const open = 1 - s.glade * 1.05 - s.wood * 1.35 - s.stone * 0.5 - s.marsh - s.water,
-            glade = (1 - near(s)) * 1.9 + s.form * 0.35 + s.mid * 0.25 - 0.9;
-          return (
-            Math.max(open * 2.2 - 0.46, abroad(s) * 3.2 - 0.4, glade) +
-            // under a tree its edge is broken, out in the open it has no holes
-            s.small * 0.35 * near(s) -
-            trail(s) * 0.9
-          );
+  /** The leaves under a tree in its own colour: close at the trunk, then single ones, a few far out in the grass. */
+  const own = (s: Spot) => FALLEN[s.fallen] ?? oak,
+    heap = (s: Spot) => 0.85 * unit((s.drift + s.small * 0.12 - 0.58) / 0.22),
+    blown = (s: Spot) => (s.drift > 0 ? 0.75 * unit(s.drift / 0.5) + 0.05 : 0),
+    under = (layer: Layer): Layer => ({
+      ...layer,
+      body: [
+        { shape: 'leafmat', share: heap, ramp: own, size: [0.6, 1] },
+        { shape: 'strayleaves', share: (s) => 0.5 * blown(s), ramp: own, size: [0.75, 1.05] },
+        ...(layer.body ?? []),
+      ],
+      finds: [
+        { shape: 'strayleaves', share: blown, ramp: own, size: [0.9, 1.25] },
+        ...(layer.finds ?? []),
+      ],
+    });
+  const layers: Layer[] = [
+    {
+      // brown leaves under oaks, with green coming through
+      surface: Material.Grass,
+      tone: autumn ? [132, 118, 72] : spring ? [106, 112, 56] : [102, 106, 54],
+      grain: 0.9,
+      body: [
+        {
+          shape: 'leafmat',
+          share: (q) => 0.4 * more * thick(q),
+          ramp: oak,
+          size: [0.7, 1.15],
+          gather: 2.4,
         },
-        body: [
-          { shape: 'sward', share: 0.4, ramp: turf, size: [0.8, 1.25], cover: 0.95 },
-          { shape: 'sward', share: 0.16, ramp: pale, size: [0.8, 1.15], gather: 1.2, cover: 0.9 },
-          { shape: 'herb', share: 0.07 * herbs, ramp: GREEN, size: [0.6, 1], gather: 1.8 },
-        ],
-        finds: [
-          { shape: 'strayleaves', share: (q) => 0.55 * ring(q), ramp: oak, size: [0.8, 1.1] },
-          { shape: 'tuft', share: 0.24, ramp: turf, size: [0.7, 1.2], gather: 1.8 },
-          {
-            shape: 'flowers',
-            share: (q) => (spring ? 0.7 : autumn || winter ? 0 : 0.5) * drift(q),
-            ramp: heads([244, 236, 206]),
-            size: [0.8, 1.2],
-          },
-        ],
+        { shape: 'sward', share: (q) => 0.42 * (1 - thick(q)), ramp: green, size: [0.7, 1.15] },
+        { shape: 'strayleaves', share: (q) => 0.4 * ring(q), ramp: oak, size: [0.8, 1.1] },
+        { shape: 'herb', share: 0.14 * herbs, ramp: green, size: [0.6, 1.1], gather: 1.3 },
+        { shape: 'velvet', share: mossy, ramp: MOSS, size: [0.6, 1], gather: 1.9 },
+      ],
+      finds: [
+        { shape: 'fern', share: 0.13, ramp: frond, size: [0.7, 1.05], gather: 2.6 },
+        ...sun,
+        { shape: 'flowers', share: early, ramp: heads([246, 242, 234]), gather: 2.4 },
+        { shape: 'twig', share: 0.11, ramp: WOOD, size: [0.8, 1.2] },
+      ],
+    },
+    {
+      // thin gold grass and small leaves under birches
+      surface: Material.Grass,
+      tone: autumn ? [158, 140, 62] : [134, 128, 60],
+      grain: 0.75,
+      rim: 0.4,
+      lies: (s) => woodsAt(s.wx, s.wy).birch * 1.6 + s.small * 0.25 - (1 - near(s)) * 0.4,
+      body: [
+        { shape: 'sward', share: 0.32, ramp: LIGHT, size: [0.7, 1.15], cover: 0.95, gather: 1.6 },
+        {
+          shape: 'leafmat',
+          share: (q) => 0.16 * more * thick(q),
+          ramp: birch,
+          size: [0.5, 0.8],
+          gather: 1.8,
+        },
+        { shape: 'herb', share: 0.09, ramp: green, size: [0.5, 0.9], gather: 1.7 },
+      ],
+      finds: [
+        ...sun,
+        { shape: 'tuft', share: 0.16, ramp: LIGHT, size: [0.7, 1.15], gather: 2 },
+        { shape: 'flowers', share: 0.05 + early, ramp: heads([232, 214, 110]), gather: 2.6 },
+        { shape: 'twig', share: 0.07, ramp: WOOD, size: [0.7, 1] },
+      ],
+    },
+    {
+      // copper under beeches: their shade lets nothing else grow
+      surface: Material.Grass,
+      tone: autumn ? [142, 110, 66] : [118, 104, 66],
+      grain: 0.8,
+      rim: 0.6,
+      lies: (s) => woodsAt(s.wx, s.wy).beech * 1.6 + s.small * 0.25 - (1 - near(s)) * 1.8,
+      body: [
+        {
+          shape: 'leafmat',
+          share: (q) => 0.44 * Math.min(1.4, more) * thick(q),
+          ramp: beech,
+          size: [0.7, 1.1],
+          gather: 2,
+        },
+        { shape: 'strayleaves', share: (q) => 0.45 * ring(q), ramp: beech, size: [0.8, 1.1] },
+        { shape: 'sward', share: (q) => 0.3 * (1 - thick(q)), ramp: green, size: [0.7, 1.1] },
+        { shape: 'velvet', share: mossy, ramp: MOSS, size: [0.6, 1], gather: 2.2 },
+        { shape: 'herb', share: 0.07, ramp: green, size: [0.6, 0.9], gather: 1.7 },
+      ],
+      finds: [
+        ...sun,
+        { shape: 'twig', share: 0.12, ramp: WOOD, size: [0.8, 1.2] },
+        { shape: 'fern', share: 0.05, ramp: frond, size: [0.6, 0.9], gather: 3 },
+        { shape: 'flowers', share: early * 0.8, ramp: heads([246, 242, 234]), gather: 2.8 },
+      ],
+    },
+    {
+      // moss and fern where it stays damp
+      surface: Material.Grass,
+      tone: autumn ? [104, 102, 48] : [96, 112, 52],
+      grain: 0.85,
+      lies: (s) =>
+        -s.form * 1.7 +
+        s.small * 0.55 +
+        s.water * 1.1 -
+        0.52 +
+        out(s) * 0.2 -
+        trail(s) * 1.3 * near(s),
+      rim: 0.6,
+      fray: 1.7,
+      body: [
+        { shape: 'velvet', share: 0.17, ramp: MOSS, size: [0.6, 1.15], gather: 2.2 },
+        { shape: 'sward', share: 0.16, ramp: green, size: [0.7, 1.1], gather: 1.4 },
+        { shape: 'herb', share: 0.17, ramp: green, size: [0.6, 1.15], gather: 1.7 },
+        {
+          shape: 'leafmat',
+          share: (q) => 0.2 * more * thick(q),
+          ramp: oak,
+          size: [0.7, 1],
+          gather: 2.2,
+        },
+      ],
+      finds: [
+        { shape: 'fern', share: 0.28, ramp: frond, size: [0.7, 1.25], gather: 2 },
+        ...sun,
+        { shape: 'tuft', share: 0.12, ramp: green, size: [0.7, 1.1], gather: 2 },
+        { shape: 'flowers', share: early * 0.9, ramp: heads([176, 160, 232]), gather: 2.6 },
+      ],
+    },
+    {
+      // grass: in the middle of a clearing, and toward open country
+      surface: Material.Grass,
+      tone: autumn ? [158, 145, 70] : [122, 144, 58],
+      grain: 0.8,
+      blades: 0.45,
+      rim: 0.5,
+      fray: 0.8,
+      lies: (s) => {
+        const open = 1 - s.glade * 1.05 - s.wood * 1.35 - s.stone * 0.5 - s.marsh - s.water,
+          glade = (1 - near(s)) * 1.9 + s.form * 0.35 + s.mid * 0.25 - 0.9;
+        return (
+          Math.max(open * 2.2 - 0.46, abroad(s) * 3.2 - 0.4, glade) +
+          // under a tree its edge is broken, out in the open it has no holes
+          s.small * 0.35 * near(s) -
+          trail(s) * 0.9
+        );
       },
-      {
-        // dark cool litter right under the crowns, with fern and roots
-        surface: Material.Grass,
-        tone: autumn ? [112, 98, 72] : [88, 82, 56],
-        grain: 0.9,
-        rim: -0.4,
-        fray: 1.6,
-        lies: (s) => Math.max(s.crown * 2.4 * within(s) - 1.3, s.shed * 1.9 - 1.1) + s.small * 0.3,
-        body: [
-          { shape: 'leafmat', share: (q) => 0.5 * thick(q), ramp: dusk, size: [0.75, 1.15] },
-          {
-            shape: 'strayleaves',
-            share: (q) => 0.4 * (1 - thick(q)),
-            ramp: dusk,
-            size: [0.8, 1.1],
-          },
-          { shape: 'herb', share: 0.13 * herbs, ramp: DEEP, size: [0.6, 1.1], gather: 1.5 },
-          { shape: 'sward', share: 0.12 * herbs, ramp: DEEP, size: [0.7, 1.05], gather: 1.8 },
-          { shape: 'velvet', share: mossy, ramp: autumn ? MOSS : DEEP, size: [0.6, 1], gather: 2 },
-        ],
-        finds: [
-          {
-            shape: 'fern',
-            share: 0.3,
-            ramp: SHADY,
-            size: [0.7, 1.2],
-            gather: 1.8,
-          },
-          { shape: 'root', share: 0.12, ramp: WOOD, size: [0.8, 1.1] },
-          { shape: 'twig', share: 0.1, ramp: WOOD, size: [0.8, 1.2] },
-          { shape: 'flowers', share: early * 0.5, ramp: heads([236, 234, 232]), gather: 2.4 },
-        ],
-      },
-      {
-        // bare earth: along the deer's paths, and worn wide where people work
-        surface: Material.Grass,
-        tone: autumn ? [136, 110, 72] : [134, 112, 78],
-        grain: 0.7,
-        rim: -0.7,
-        fray: 1.8,
-        lies: (s) =>
-          Math.max(s.trod * 2.2 - 0.62, trail(s) * 0.75 * near(s) - 0.66 - s.crown) +
-          s.small * 0.22,
-        body: [
-          {
-            shape: 'leafmat',
-            share: (q) => 0.26 * more * thick(q),
-            ramp: oak,
-            size: [0.5, 0.9],
-            gather: 1.2,
-          },
-          { shape: 'sward', share: 0.14, ramp: GLADE, size: [0.6, 0.95], gather: 1.1 },
-          { shape: 'herb', share: 0.05, ramp: GREEN, size: [0.5, 0.8], gather: 1.6 },
-        ],
-        finds: [{ shape: 'twig', share: 0.16, ramp: WOOD, size: [0.6, 1] }],
-      },
-    ],
-  };
+      body: [
+        ...(autumn
+          ? ([
+              { shape: 'sward', share: 0.2, ramp: HAY, size: [0.8, 1.2], gather: 3.4 },
+              { shape: 'sward', share: 0.1, ramp: BENT, size: [0.7, 1.1], gather: 2.6 },
+            ] as const)
+          : []),
+        { shape: 'sward', share: 0.4, ramp: turf, size: [0.8, 1.25], cover: 0.95 },
+        { shape: 'sward', share: 0.16, ramp: pale, size: [0.8, 1.15], gather: 1.2, cover: 0.9 },
+        { shape: 'herb', share: 0.07 * herbs, ramp: green, size: [0.6, 1], gather: 1.8 },
+      ],
+      finds: [
+        { shape: 'strayleaves', share: (q) => 0.55 * ring(q), ramp: oak, size: [0.8, 1.1] },
+        // in autumn dry stalks stand in it, and drifts of pale hay and of rust lie over it
+        ...(autumn
+          ? ([
+              { shape: 'stalks', share: 0.2, ramp: HAY, size: [0.8, 1.3], gather: 2.2 },
+              { shape: 'tuft', share: 0.13, ramp: BENT, size: [0.7, 1.2], gather: 3 },
+            ] as const)
+          : []),
+        { shape: 'tuft', share: 0.24, ramp: turf, size: [0.7, 1.2], gather: 1.8 },
+        {
+          shape: 'flowers',
+          share: (q) => (spring ? 0.7 : autumn || winter ? 0 : 0.5) * drift(q),
+          ramp: heads([244, 236, 206]),
+          size: [0.8, 1.2],
+        },
+      ],
+    },
+    {
+      // dark cool litter right under the crowns, with fern and roots
+      surface: Material.Grass,
+      tone: autumn ? [112, 98, 72] : [88, 82, 56],
+      grain: 0.9,
+      rim: -0.4,
+      fray: 1.6,
+      lies: (s) => Math.max(s.crown * 2.4 * within(s) - 1.3, s.shed * 1.9 - 1.1) + s.small * 0.3,
+      body: [
+        { shape: 'leafmat', share: (q) => 0.5 * thick(q), ramp: dusk, size: [0.75, 1.15] },
+        {
+          shape: 'strayleaves',
+          share: (q) => 0.4 * (1 - thick(q)),
+          ramp: dusk,
+          size: [0.8, 1.1],
+        },
+        { shape: 'herb', share: 0.13 * herbs, ramp: deep, size: [0.6, 1.1], gather: 1.5 },
+        { shape: 'sward', share: 0.12 * herbs, ramp: deep, size: [0.7, 1.05], gather: 1.8 },
+        { shape: 'velvet', share: mossy, ramp: autumn ? MOSS : DEEP, size: [0.6, 1], gather: 2 },
+      ],
+      finds: [
+        {
+          shape: 'fern',
+          share: autumn ? 0.16 : 0.3,
+          ramp: shady,
+          size: [0.7, 1.2],
+          gather: 1.8,
+        },
+        { shape: 'root', share: 0.12, ramp: WOOD, size: [0.8, 1.1] },
+        { shape: 'twig', share: 0.1, ramp: WOOD, size: [0.8, 1.2] },
+        { shape: 'flowers', share: early * 0.5, ramp: heads([236, 234, 232]), gather: 2.4 },
+      ],
+    },
+    {
+      // bare earth: along the deer's paths, and worn wide where people work
+      surface: Material.Grass,
+      tone: autumn ? [136, 110, 72] : [134, 112, 78],
+      grain: 0.7,
+      rim: -0.7,
+      fray: 1.8,
+      lies: (s) =>
+        Math.max(s.trod * 2.2 - 0.62, trail(s) * 0.75 * near(s) - 0.66 - s.crown) + s.small * 0.22,
+      body: [
+        {
+          shape: 'leafmat',
+          share: (q) => 0.26 * more * thick(q),
+          ramp: oak,
+          size: [0.5, 0.9],
+          gather: 1.2,
+        },
+        { shape: 'sward', share: 0.14, ramp: GLADE, size: [0.6, 0.95], gather: 1.1 },
+        { shape: 'herb', share: 0.05, ramp: green, size: [0.5, 0.8], gather: 1.6 },
+      ],
+      finds: [{ shape: 'twig', share: 0.16, ramp: WOOD, size: [0.6, 1] }],
+    },
+  ];
+  return { light: 0.95, layers: autumn ? layers.map(under) : layers };
 };

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
 import { Material } from '../landscapeModel';
-import { SEASONS } from '../../sim/weather';
+import { SEASONS, type Season } from '../../sim/weather';
 import { FORMS, frayOf, LandPainter, swells, type Spot } from './ground';
 import { LANDS } from './index';
 import { stampsOf } from './strokes';
@@ -26,12 +26,21 @@ for (let m = 0; m < 10; m++)
     sheet.set([20 * m, 200 - 15 * m, 90, 255], (m * CELL * CELL + k) * 4);
 
 /** Lays out a chunk and gives its strokes and colours at world pixels. */
-function lay(map: GameMap, x: number, y: number, w = 8, h = 8) {
-  const land = new LandPainter(map, undefined, LANDS, 'summer'),
+function lay(
+  map: GameMap,
+  x: number,
+  y: number,
+  w = 8,
+  h = 8,
+  season: Season = 'summer',
+  trees: LandPainter['trees'] = [],
+) {
+  const land = new LandPainter(map, undefined, LANDS, season),
     left = (x - y - h) * 32 - 4,
     top = (x + y - 1) * 16 - 5,
     width = (w + h) * 32 + 8,
     height = (w + h) * 16 + 12;
+  land.trees = trees;
   land.begin({ x, y, w, h }, { left, top, width, height, scale: 1 }, null, () => true);
   return {
     land,
@@ -81,6 +90,8 @@ describe('the ground of the open land', () => {
         trod: 0,
         crown: 0,
         shed: 0,
+        fallen: -1,
+        drift: 0,
         high: 0,
       },
       ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0, glade: 0 },
@@ -139,6 +150,37 @@ describe('the ground of the open land', () => {
       if (here[3] > 0) strokes++;
     }
     expect(strokes).toBeGreaterThan(5);
+  });
+
+  it('lays the autumn leaves of a tree in its colour, and over the border of its chunk alike', () => {
+    const map = emptyMap(5, 40, 40, Terrain.Grass);
+    map.biome.fill(Biome.Forest);
+    const tree = { x: 14.2, y: 12, r: 1.6, hue: 2, carpet: false },
+      side = (x: number, trees: LandPainter['trees']) => lay(map, x, 8, 8, 8, 'autumn', trees),
+      a = side(8, [tree]),
+      b = side(16, [tree]),
+      bare = side(8, []);
+    let changed = 0;
+    for (let y = 9.5; y < 14.5; y += 0.09) {
+      const px = Math.floor((15.5 - y) * 32),
+        py = Math.floor((15.5 + y) * 16),
+        here = a.at(px, py);
+      here.forEach((v, c) => expect(v).toBeCloseTo(b.at(px, py)[c], 3));
+      if (Math.abs(here[0] - bare.at(px, py)[0]) > 4) changed++;
+    }
+    expect(changed).toBeGreaterThan(5);
+    // rust, not the gold of another
+    const gold = side(8, [{ ...tree, hue: 0 }]),
+      green = (of: typeof a) => {
+        let sum = 0;
+        for (let k = 0; k < 40; k++) {
+          const x = 14 + (k % 8) * 0.06,
+            y = 11.9 + (k >> 3) * 0.07;
+          sum += of.at(Math.floor((x - y) * 32), Math.floor((x + y) * 16))[1];
+        }
+        return sum;
+      };
+    expect(green(a)).toBeLessThan(green(gold));
   });
 
   it('paints a place in the world the same whatever the map starts at', () => {

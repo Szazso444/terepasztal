@@ -9,6 +9,7 @@ import type { Season } from '../../sim/weather';
 import type { GameMap } from '../../world/tiles';
 import { setOwnTint } from '../atmosphere';
 import { standing } from '../cutout';
+import { hueOf } from '../seasonCoat';
 import { FAR_SWAY } from '../treeSway';
 import { POOL_REACH } from './shade';
 import { TREE, leftBy, underOf, type UnderPiece } from './under';
@@ -97,10 +98,11 @@ export class Undergrowth {
     const out: number[] = [];
     for (let cy = Math.floor((y - POOL_REACH) / CHUNK); cy * CHUNK < y + h + POOL_REACH; cy++)
       for (let cx = Math.floor((x - POOL_REACH) / CHUNK); cx * CHUNK < x + w + POOL_REACH; cx++)
-        for (const { pool, of, shown } of this.homes.get(cy * 4096 + cx) ?? []) {
+        for (const { pool, of, shown, key } of this.homes.get(cy * 4096 + cx) ?? []) {
           if (!pool?.pool || !shown || of.destroyed) continue;
           const [r, g, b] = leftBy(this.season, pool.tint);
           out.push(of.x + pool.dx, of.y + pool.dy, ...pool.pool, r, g, b, pool.alpha);
+          out.push(TREE.test(key) ? hueOf(key) : -1);
         }
     return out.length ? new Float32Array(out) : undefined;
   }

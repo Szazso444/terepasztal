@@ -7,8 +7,8 @@
 
 import { surfaceNoise } from '../terrainMaterials';
 
-/** Numbers of one pool in a list: its middle in world px, half its width and height, its colour (three shares of the light left), and how much of it covers. */
-export const POOL_SIZE = 8;
+/** Numbers of one pool in a list: its middle in world px, half its width and height, its colour (three shares of the light left), how much of it covers, and the autumn colour of its tree (`hueOf` in seasonCoat.ts, -1 of anything else). */
+export const POOL_SIZE = 9;
 /** How far (tiles) from its tree a pool may reach: a chunk asks for those of its neighbours this near. */
 export const POOL_REACH = 3;
 
@@ -71,13 +71,13 @@ export class ShadePainter {
     const size = width * height;
     if (this.cover.length < size) this.cover = new Float32Array(size);
     else this.cover.fill(0, 0, size);
-    for (let c = 0; c < 3; c++) this.left[c] = pools[4 + c];
     const order: number[] = [];
-    this.mixed = false;
-    for (let q = 0; q + POOL_SIZE <= pools.length; q += POOL_SIZE) {
-      order.push(q);
-      for (let c = 4; c < 7; c++) if (pools[q + c] !== pools[c]) this.mixed = true;
-    }
+    // of a tree deep in a wood only its leaves are told: it lays no shade
+    for (let q = 0; q + POOL_SIZE <= pools.length; q += POOL_SIZE) if (pools[q + 7]) order.push(q);
+    if (!order.length) return;
+    const [first] = order;
+    for (let c = 0; c < 3; c++) this.left[c] = pools[first + 4 + c];
+    this.mixed = order.some((q) => [4, 5, 6].some((c) => pools[q + c] !== pools[first + c]));
     if (this.mixed) {
       if (this.mix.length < size * 4) this.mix = new Float32Array(size * 4);
       else this.mix.fill(0, 0, size * 4);

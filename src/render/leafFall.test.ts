@@ -26,6 +26,9 @@ function fall(s: number, own = 0.5) {
 describe('what the wind takes off a tree', () => {
   it('goes by the season', () => {
     expect(shed('props/oak_1', 'autumn', 0.5)?.kind).toBe('leaf');
+    // bracken turns with the trees and dies where it stands
+    expect(shed('land_forest/bracken', 'autumn', 0.5)).toBeNull();
+    expect(shed('land_forest/oak_k', 'autumn', 0.5)?.colours).toHaveLength(2);
     expect(shed('props/apple_1', 'spring', 0.5)?.kind).toBe('petal');
     expect(shed('props/oak_1', 'spring', 0.5)).toBeNull();
     expect(shed('props/spruce_1', 'winter', 0.7)?.kind).toBe('powder');

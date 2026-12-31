@@ -7,6 +7,7 @@ import { buildRelief, reliefHeight } from '@src/render/terrainRelief';
 import { BIOME_DEFS } from '@src/sim/biomes';
 import { SEASON_FX } from '@src/sim/weather';
 import { levelAt } from '@src/world/elevation';
+import { hueOf } from '@src/render/seasonCoat';
 import { bankFor } from '@src/render/riverBank';
 import * as meadow from '@src/render/meadow';
 import { scatterFor } from '@src/render/scatter';
@@ -482,6 +483,7 @@ async function picture(args: string[]) {
             ...u.pool,
             ...(under as Any).leftBy(o.season ?? 'summer', u.tint),
             u.alpha,
+            (under as Any).TREE.test(q.key) ? hueOf(q.key) : -1,
           );
     await paintGround(pools);
     const grown: Thing[] = [];

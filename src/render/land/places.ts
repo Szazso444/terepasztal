@@ -912,6 +912,8 @@ export function lonely(map: GameMap, x: number, y: number, p: PropInstance) {
   }
   if (!STREWN.has(p.kind) || map.terrain[y * map.w + x] === Terrain.Forest) return false;
   if (stoneOf(map, x, y, p)) return true;
+  // a forest country's bushes stand in its thickets (places/forest.ts)
+  if (p.kind === 'bush' && climateAtIndex(map, y * map.w + x) === Biome.Forest) return true;
   return thinned(map, x, y);
 }
 /** Whether the stretch round tile (x, y) keeps the map's own small things to itself. */

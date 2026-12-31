@@ -6,7 +6,7 @@ import { Terrain } from '../../world/tiles';
 import { CAST_FOOT, POOL_SIZE, ShadePainter } from './shade';
 import { Undergrowth } from './undergrowth';
 
-const POOL = [100, 60, 30, 16, 0.5, 0.6, 0.7, 0.6];
+const POOL = [100, 60, 30, 16, 0.5, 0.6, 0.7, 0.6, -1];
 
 describe('the pools of shade in the painted ground', () => {
   it('darken the ground inside them, nothing outside, and the same from two pictures', () => {
@@ -28,9 +28,9 @@ describe('the pools of shade in the painted ground', () => {
   });
 
   it('keep each its own colour on one chunk, in whatever order they come, and fade into another', () => {
-    const wood = [70, 60, 30, 16, 0.4, 0.45, 0.5, 0.68],
-      meadow = [110, 62, 30, 16, 0.7, 0.8, 0.6, 0.54],
-      far = [160, 30, 20, 10, 0.7, 0.8, 0.6, 0.54],
+    const wood = [70, 60, 30, 16, 0.4, 0.45, 0.5, 0.68, 2],
+      meadow = [110, 62, 30, 16, 0.7, 0.8, 0.6, 0.54, -1],
+      far = [160, 30, 20, 10, 0.7, 0.8, 0.6, 0.54, -1],
       at = { left: 0, top: 0, width: 200, height: 120, scale: 1 },
       paint = (...pools: number[][]) => {
         const p = new ShadePainter();
@@ -58,7 +58,7 @@ describe('the pools of shade in the painted ground', () => {
   it('begin a cast shade at the foot of its trunk and keep it inside its own measure', () => {
     const [cx, cy, rx, ry] = [100, 60, 40, 18],
       p = new ShadePainter();
-    p.begin([cx, cy, rx, -ry, 0.5, 0.6, 0.7, 0.8], {
+    p.begin([cx, cy, rx, -ry, 0.5, 0.6, 0.7, 0.8, -1], {
       ...{ left: 0, top: 0, width: 200, height: 120, scale: 1 },
     });
     const at = (x: number, y: number) => {
@@ -76,6 +76,21 @@ describe('the pools of shade in the painted ground', () => {
       expect(at(foot[0] - 5, y)).toBe(100);
       expect(at(cx + rx, y)).toBeCloseTo(100, 1);
     }
+  });
+
+  it('take no shade from a tree of which only the leaves are told', () => {
+    const p = new ShadePainter(),
+      at = { left: 0, top: 0, width: 200, height: 120, scale: 1 },
+      leaves = [100, 60, 30, 16, 0, 0, 0, 0, 3];
+    p.begin(leaves, at);
+    expect(p.any).toBe(false);
+    p.begin([...leaves, ...POOL], at);
+    const both = [100, 100, 100],
+      alone = [100, 100, 100];
+    p.lay(60 * 200 + 100, both, 1, 0);
+    p.begin(POOL, at);
+    p.lay(60 * 200 + 100, alone, 1, 0);
+    expect(both).toEqual(alone);
   });
 
   it('forget the last picture, and cost nothing on one without', () => {

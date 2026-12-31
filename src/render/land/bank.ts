@@ -5,7 +5,7 @@
  * colour of whatever ground it is, and has no edge of its own: an edge of light alone is a rag that lies
  * on the ground, so every edge one sees is of blades.
  *
- * On low dark ground, the moss and heath of the cold country, a fringe of grass and a dark line below it
+ * On low dark ground, the moss and heath of the cold country, and in the glades of a forest, a fringe of grass and a dark line below it
  * read as a ditch. There a bank is `soft`: the edge above it is sunlit half a tile wide, fading inward, and
  * right below it a cool shade begins, which runs out softly. Its line wanders in wide waves.
  */
@@ -36,7 +36,7 @@ export const noBank = (): Bank => ({
   ...{ soft: 0, tone: 0 },
 });
 /** The lands whose banks are soft, and how far (tiles) out of the tiles' own line theirs may lie. */
-export const SOFT_BANKS: ReadonlySet<number> = new Set([Biome.Taiga]);
+export const SOFT_BANKS: ReadonlySet<number> = new Set([Biome.Taiga, Biome.Forest]);
 const WAVES = 0.8,
   MOST = 0.32;
 /** Tiles over which the slope and the bend of the surface are read. */
@@ -102,8 +102,12 @@ function softTone(
   const px = x + stray[0],
     py = y + stray[1],
     here = height(px, py);
+  // broad here and narrow there along the line
+  const wide =
+    0.72 + 0.6 * surfaceNoise((x + map.originX) / 1.6 - 7, (y + map.originY) / 1.6 + 19, 5235);
   let sum = 0;
-  for (const r of RINGS) for (const [a, b] of ROUND8) sum += height(px + a * r, py + b * r) - here;
+  for (const r of RINGS)
+    for (const [a, b] of ROUND8) sum += height(px + a * r * wide, py + b * r * wide) - here;
   const v = sum / (RINGS.length * 8) / relief.style.step,
     // it begins at the line itself, at once, and runs out as the rings leave the step
     begun = Math.min(1, Math.abs(v) / 0.07);
@@ -230,12 +234,14 @@ export function lightBank(color: number[], bank: Bank, share: number, sand: numb
   const { soft, tone } = bank;
   if (soft > 0) {
     const luma = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2],
+      // a meadow is bright as it is: it takes less of the shade than moss, and half of the light
+      meadow = Math.max(0, Math.min(1, (luma - 86) / 34)),
       // a side turned from the light lies a little deeper
       // and a pale stone or lichen on the edge is not lit to white
       k =
         tone > 0
-          ? tone * (0.92 - 0.12 * bank.face)
-          : -tone * Math.max(0, Math.min(1, (200 - luma) / 60));
+          ? tone * (0.92 - 0.12 * bank.face) * (1 - 0.22 * meadow)
+          : -tone * Math.max(0, Math.min(1, (200 - luma) / 60)) * (1 - 0.52 * meadow);
     for (let c = 0; c < 3; c++)
       color[c] += share * soft * k * (tone > 0 ? SOFT_FOOT[c] * color[c] : SOFT_LIP[c] * luma);
   }

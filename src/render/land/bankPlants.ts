@@ -20,13 +20,8 @@ const PLANTS: Readonly<Record<number, readonly string[]>> = {
     'banks/ferns',
     'banks/shrub_white',
   ],
-  [Biome.Forest]: [
-    'land_forest/bracken',
-    'banks/ferns',
-    'land_forest/shrub_bramble',
-    'land_forest/bracken_b',
-    'land_forest/shrub_hazel_b',
-  ],
+  // (its bushes stand in thickets of their own, places/forest.ts)
+  [Biome.Forest]: ['land_forest/bracken', 'banks/ferns', 'land_forest/bracken_b'],
   [Biome.Taiga]: ['banks/juniper', 'props/fern_1', 'banks/heather', 'banks/grass_tall'],
   [Biome.Swamp]: ['banks/grass_tall', 'banks/ferns', 'props/bush_2'],
 };
@@ -67,7 +62,7 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
   const wx = x + map.originX,
     wy = y + map.originY,
     thick = surfaceNoise(wx / 2.3 + 7, wy / 2.3 - 3, map.seed + 5441) - 0.44;
-  if (SOFT_BANKS.has(climateAtIndex(map, i)))
+  if (climateAtIndex(map, i) !== Biome.Forest && SOFT_BANKS.has(climateAtIndex(map, i)))
     for (const [k, [dx, dy]] of [
       [1, 0],
       [0, 1],

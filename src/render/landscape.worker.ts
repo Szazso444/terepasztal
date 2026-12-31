@@ -55,7 +55,7 @@ import { BED_SINK } from './water/bed';
 import { TALL_FROM, TALL_GRASS } from './grassTufts';
 import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
-import { POOL_SIZE, ShadePainter } from './land/shade';
+import { CAST_FOOT, POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
 import { bankAt, bankShade, lightBank, lightSnow, noBank, SOFT_BANKS } from './land/bank';
 import { Verdure } from './land/verdure';
@@ -94,13 +94,19 @@ const pooled = new ShadePainter();
 const TREE_POOL = 27;
 /** The trees whose pools those are: the foot of each on the map, found under its height, and how far its leaves fall. */
 function treesOf(pools: ArrayLike<number> | undefined) {
-  const out: { x: number; y: number; r: number }[] = [];
+  const out: { x: number; y: number; r: number; hue: number; carpet: boolean }[] = [];
   for (let q = 0; q + POOL_SIZE <= (pools?.length ?? 0); q += POOL_SIZE) {
-    const half = pools![q + 2];
-    if (half < TREE_POOL) continue;
-    // the pool lies a little to the right of the trunk (land/under.ts)
-    const X = pools![q] - half * 0.36,
-      Y = pools![q + 1];
+    const half = pools![q + 2],
+      hue = pools![q + 8],
+      // a small tree, or one that is told for its autumn leaves alone, has no carpet of old ones
+      carpet = half >= TREE_POOL && pools![q + 7] > 0;
+    if (!carpet && hue < 0) continue;
+    // the pool lies a little to the right of the trunk, a cast shade begins at it (land/under.ts); one
+    // that is no shade at all is the foot itself
+    const high = pools![q + 3],
+      cast = high < 0,
+      X = pools![q] + (cast ? CAST_FOOT[0] : pools![q + 7] ? -0.36 : 0) * half,
+      Y = pools![q + 1] - (cast ? CAST_FOOT[1] * high : 0);
     let x = Y / 32 + X / 64,
       y = Y / 32 - X / 64;
     for (let n = 0; n < 4; n++) {
@@ -108,7 +114,7 @@ function treesOf(pools: ArrayLike<number> | undefined) {
       x = (Y + up) / 32 + X / 64;
       y = (Y + up) / 32 - X / 64;
     }
-    out.push({ x, y, r: Math.min(1.7, 0.5 + half / 44) });
+    out.push({ x, y, r: Math.min(1.7, 0.5 + half / 44), hue, carpet });
   }
   return out;
 }

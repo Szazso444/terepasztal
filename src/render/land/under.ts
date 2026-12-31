@@ -71,7 +71,7 @@ const ROOTED: readonly Foot[] = [
   { of: /^land_forest\/oak_old/, pool: 1.12, blades: 0 },
   { of: /^land_forest\/(oak_|beech_)/, pool: 1.12, blades: 0.52 },
   { of: /^land_forest\/(birch_|maple_)/, pool: 1.15, blades: 0.44 },
-  { of: /^land_forest\/shrub_/, pool: 1.3, blades: 0.92, skirt: true },
+  { of: /^land_forest\/shrub_/, pool: 1.3, blades: 0, skirt: true },
   {
     of: /^land_forest\/(moss_stones|stump_moss|hollow_oak|log_ivy)/,
     pool: 1.2,
@@ -164,8 +164,17 @@ export function underOf(
       if (t !== Terrain.Grass && t !== Terrain.Forest && t !== Terrain.Hill) even = false;
       if (levelAt(map, nx, ny) !== level) even = false;
     }
-  // in the heart of a wood no foot is seen
-  if (wood >= 8) return [];
+  // in the heart of a wood no foot is seen, but the leaves its trees shed are
+  const leaves: UnderPiece[] =
+    season === 'autumn' && TREE.test(key)
+      ? [
+          {
+            ...{ key: 'land_under/pool_0', dx: 0, dy: 0, sx: 1, sy: 1, tint: 0, alpha: 0 },
+            ...{ flat: true, pool: [width * 0.56, width * 0.3] },
+          },
+        ]
+      : [];
+  if (wood >= 8) return leaves;
   const wx = Math.round((x + map.originX) * 16),
     wy = Math.round((y + map.originY) * 16),
     roll = (k: number) => hash2(wx + k, wy - k * 3, map.seed + 5601),
@@ -206,6 +215,8 @@ export function underOf(
           },
     );
   }
+  // nor has one on a bank any shade there
+  else out.push(...leaves);
   if (ring) {
     const k = (Math.max(26, width * 0.62) / UNCUT) * (0.92 + 0.16 * roll(4));
     out.push({

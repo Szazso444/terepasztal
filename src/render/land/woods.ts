@@ -17,8 +17,9 @@ import { surfaceNoise } from '../terrainMaterials';
 
 export type Wood = 'oak' | 'birch' | 'beech' | 'mixed';
 
-/** The draw of the flowers' places. */
-const FLOWERS = 3697;
+/** The draws of the places of the flowers and of the thickets. */
+const FLOWERS = 3697,
+  THICKETS = 4308;
 /** Tiles across a stretch of birch and of beech. */
 const BIRCH_ACROSS = 15,
   BEECH_ACROSS = 18;
@@ -32,26 +33,28 @@ export function woodsAt(wx: number, wy: number) {
   // where both would grow the birch has the ground
   return { birch, beech: Math.min(beech, -birch * 1.5) };
 }
-/** Tiles from one drift of white flowers to the next, about. */
-const DRIFTS = 8;
 /**
- * The drifts of white flowers on a forest country's open ground, 1 in the middle of one to 0 at its
- * edge: a patch some four tiles wide somewhere in every square of `DRIFTS` tiles, and grass between.
+ * Patches of something: 1 in the middle of one to 0 at its edge, somewhere in every square of `apart`
+ * tiles, some twice `least` tiles wide and more, and bare ground between.
  */
-export function flowersAt(wx: number, wy: number) {
+function patchAt(wx: number, wy: number, apart: number, least: number, seed: number) {
   let most = 0;
-  const cx = Math.round(wx / DRIFTS),
-    cy = Math.round(wy / DRIFTS);
+  const cx = Math.round(wx / apart),
+    cy = Math.round(wy / apart);
   // the squares that meet at the nearest corner
   for (let y = cy - 1; y <= cy; y++)
     for (let x = cx - 1; x <= cx; x++) {
-      const at = (k: number) => hash2(x * 5 + k, y * 5 - k, FLOWERS),
-        dx = wx - (x + 0.05 + 0.9 * at(0)) * DRIFTS,
-        dy = wy - (y + 0.05 + 0.9 * at(1)) * DRIFTS;
-      most = Math.max(most, 1 - Math.hypot(dx, dy) / (1.7 + 0.8 * at(2)));
+      const at = (k: number) => hash2(x * 5 + k, y * 5 - k, seed),
+        dx = wx - (x + 0.05 + 0.9 * at(0)) * apart,
+        dy = wy - (y + 0.05 + 0.9 * at(1)) * apart;
+      most = Math.max(most, 1 - Math.hypot(dx, dy) / (least + 0.8 * at(2)));
     }
   return Math.min(1, most * 1.7);
 }
+/** The drifts of white flowers on a forest country's open ground. */
+export const flowersAt = (wx: number, wy: number) => patchAt(wx, wy, 8, 1.7, FLOWERS);
+/** The thickets that grow over the steps of its ground: each covers all the lines of one that lie close. */
+export const thicketAt = (wx: number, wy: number) => patchAt(wx, wy, 5, 1.5, THICKETS);
 export function woodAt(wx: number, wy: number): Wood {
   const { birch, beech } = woodsAt(wx, wy);
   if (birch > 0) return 'birch';
@@ -147,7 +150,12 @@ export function woodland(
   };
   if (TREES.has(p.kind)) {
     const r = roll(0),
-      all = GROWS[woodAt(wx, wy)].find(([share]) => r < share)![1],
+      wood = woodAt(wx, wy),
+      // deep among oaks no pale trunk stands between their roots
+      all =
+        wood === 'oak' && deep > 0.7 && r < 0.9
+          ? OAK
+          : GROWS[wood].find(([share]) => r < share)![1],
       names = deep > 0.7 ? all.filter((n) => !LONE.has(n)) : all,
       name = names[shapeOf(names.length)],
       kind = name.slice(12).split('_')[0],
@@ -200,7 +208,7 @@ export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
   if (map.terrain[i] !== Terrain.Forest || !TREES.has(p.kind) || !list) return false;
   if (!woodlandAt(map, x, y, p)) return false;
   const at = list.filter((q) => TREES.has(q.kind)).indexOf(p);
-  return at > 1 || opening(map, x, y) || (at > 0 && deepIn(map, x, y));
+  return at > 1 || opening(map, x, y) || (at > 0 && (deepIn(map, x, y) || woodBefore(map, x, y)));
 }
 /** Tiles from one gap to the next, and how long each is. */
 const GAPS = 4,
@@ -221,6 +229,9 @@ function opening(map: GameMap, x: number, y: number) {
     along = wx - cx * GAPS - at(0);
   return along >= 0 && along < LONG && wy - cy * GAPS - at(1) === along && deepIn(map, x, y);
 }
+/** Whether wood stands right before tile (x, y), toward the camera: its crowns hide most of what is on it. */
+const woodBefore = (map: GameMap, x: number, y: number) =>
+  x + 1 < map.w && map.terrain[(y + 1) * map.w + x + 1] === Terrain.Forest;
 /** How many of the nine tiles round tile (x, y), its own with them, are wood. */
 function woodRound(map: GameMap, x: number, y: number) {
   let wood = 0;

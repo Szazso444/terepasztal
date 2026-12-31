@@ -75,7 +75,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ['flower', /^thistle/],
   // under the snow, not domes of dry stalks on it
   // what flowers in the open is over by autumn
-  ['summer', /^(oxeyes|anemones|bluebells)/],
+  ['summer', /^(oxeyes|anemones|bluebells|foxgloves)/],
   ['gone', /^(picnic|buttercups|yarrow|sage)/],
   ['built', /^(fold|stile|plough|rail_|gate_|post|log_trough)/],
   ['stone', /^fieldstones/],
@@ -86,7 +86,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ['grass', /^(fern|pale_grass|reeds?|grass|wheat|cotton)/],
   [
     'flower',
-    /^(flowers|heather|alpine|gentian|moss_flowers|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|poppies)/,
+    /^(flowers|heather|alpine|gentian|moss_flowers|clover|cluster|cornflowers|edelweiss|lupins|poppies)/,
   ],
   [
     'stone',
@@ -96,7 +96,8 @@ const PLANTS: readonly [Coat, RegExp][] = [
 /** The wood's own things (tools/land-sprites.mjs forest) that no name above fits. */
 const WOOD: readonly [Coat, RegExp][] = [
   ['bloom', /^shrub_haw/],
-  ['grass', /^bracken/],
+  // it turns to copper and rust, and is a bed of it all autumn
+  ['leaf', /^bracken/],
   ['summer', /^garlic/],
   ['gone', /^leaf_drift/],
   ['stone', /^(kiln|spring|woodcutter|fallen_giant|hollow_oak|hut|moss_stones|roots)/],
@@ -162,7 +163,9 @@ const TURN = 6,
   STEPS = 12;
 
 /** The hue of a crown that is still half green in autumn (`hueOf`). */
-const LATE = 4;
+const LATE = 4,
+  /** and that of dead bracken: brown copper, duller than any leaf */
+  BRACKEN = 5;
 
 const VERTEX = `#version 300 es
 in vec2 aPosition;
@@ -274,18 +277,26 @@ void main() {
     if (${is('leaf', 'bloom')}) {
       int hue = int(vCoat.y + 0.5);
       paint = hue == 0 ? vec3(0.98, 0.72, 0.22) : hue == 1 ? vec3(0.93, 0.52, 0.16)
-        : hue == 2 ? vec3(0.78, 0.34, 0.16) : hue == 3 ? vec3(0.80, 0.66, 0.20) : vec3(0.60, 0.62, 0.24);
+        : hue == 2 ? vec3(0.78, 0.36, 0.18) : hue == 3 ? vec3(0.80, 0.66, 0.20)
+        : hue == ${BRACKEN} ? vec3(0.62, 0.42, 0.25) : vec3(0.54, 0.52, 0.22);
       // the crown turns in patches
       float patchy = 0.5 + 0.5 * sin(q.x * 0.045 + 2.0 * sin(q.y * 0.031 + vCoat.y))
         * sin(q.y * 0.05 + 1.7 * sin(q.x * 0.027));
       paint = mix(paint, vec3(0.90, 0.70, 0.24), 0.35 * patchy);
-      // its shaded side has the sky's light: the same leaves, plum and umber, and darker
-      float sunlit = smoothstep(0.14, 0.42, light);
-      paint = mix(mix(paint, vec3(0.42, 0.31, 0.40), 0.6), paint, sunlit);
-      light *= mix(0.74, 1.0, sunlit);
+      // the shaded side is a deep tone of the same leaves and no black: copper under gold, russet under
+      // copper, wine under rust, umber under olive; between them lies a middle one
+      vec3 deep = hue == 0 ? vec3(0.66, 0.42, 0.18) : hue == 1 ? vec3(0.58, 0.31, 0.17)
+        : hue == 2 ? vec3(0.52, 0.24, 0.20) : hue == 3 ? vec3(0.54, 0.43, 0.20)
+        : hue == ${BRACKEN} ? vec3(0.44, 0.29, 0.20) : vec3(0.36, 0.38, 0.20);
+      float sunlit = smoothstep(0.16, 0.5, light), shaded = 1.0 - sunlit;
+      paint = mix(deep, paint, sunlit);
+      // leaves are told apart in it, and a little light comes up from the ground under the crown
+      light += shaded * (0.055 + 2.2 * (light - around(2.5))
+        + 0.05 * (1.0 - at(vec2(2.0, 9.0))));
+      light = max(light, 0.13);
     }
     float amount = ${is('flower')} ? 0.55 : green;
-    if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) - 0.05, 0.42, 0.8);
+    if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) + 0.1, 0.62, 0.9);
     c = mix(c, clamp(toned(paint, light) * 1.12, 0.0, 1.0), amount * 0.92 * autumn);
   }
   if (bloom > 0.0 && ${is('bloom')}) {
@@ -333,7 +344,7 @@ export interface CoatFrame {
   w: number;
   h: number;
   coat: Coat;
-  /** which of the autumn colours it takes, 0..3 */
+  /** which of the autumn colours it takes, 0..5 */
   hue: number;
   /**
    * its box in the mask, 0..1 of the mask's size; null without one. A piece of track: its box in
@@ -350,8 +361,17 @@ const WOOD_HUES: Readonly<Record<string, number>> = {
   ...{ beech_tall: 1, beech_b: 0, beech_c: 2, beech_g: 3, beech_d: 1 },
   ...{ beech_h: 3, beech_l: LATE, beech_m: 0, beech_n: 1, beech_o: 2, beech_p: 1, beech_k: 2 },
   ...{ birch_group: 0, birch_b: 0, birch_c: 0, birch_d: 0, maple_young: 2, maple_b: 1 },
-  ...{ oak_old: 3, oak_b: 3, oak_c: 2, oak_g: 0, oak_h: LATE, oak_l: 1, oak_m: 3, oak_n: 2 },
-  ...{ oak_d: LATE, oak_k: LATE },
+  ...{ oak_old: 3, oak_b: 3, oak_c: 2, oak_g: 0, oak_h: 0, oak_l: 1, oak_m: 3, oak_n: 2 },
+  ...{ oak_d: 1, oak_k: LATE },
+  ...{
+    bracken: BRACKEN,
+    bracken_b: BRACKEN,
+    bracken_rust: BRACKEN,
+    shrub_hazel: 3,
+    shrub_hazel_b: 0,
+    shrub_haw_b: 1,
+  },
+  ...{ shrub_bramble: LATE, shrub_bramble_b: 3, shrub_elder: 3, shrub_haw: 2 },
 };
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {

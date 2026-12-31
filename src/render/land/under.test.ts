@@ -60,6 +60,22 @@ describe('what ties a tree to its ground', () => {
     expect(parts('autumn') + parts('winter')).toBe(0);
   });
 
+  it('tells the leaves of every tree in autumn, with a shade or without, and of no bush', () => {
+    const map = field();
+    map.biome.fill(Biome.Forest);
+    const pools = (season: 'summer' | 'autumn', key: string) =>
+      underOf(map, season, key, 9, 9, 40).filter((p) => p.pool);
+    expect(pools('autumn', 'land_forest/oak_b')).toHaveLength(1);
+    // deep in a wood, and on a tile of its edge where no shade is laid
+    map.terrain.fill(Terrain.Forest);
+    expect(pools('summer', 'land_forest/oak_b')).toHaveLength(0);
+    expect(pools('autumn', 'land_forest/oak_b').map((p) => p.alpha)).toEqual([0]);
+    expect(pools('autumn', 'land_forest/shrub_hazel')).toHaveLength(0);
+    map.terrain.fill(Terrain.Grass);
+    map.terrain[9 * 30 + 10] = Terrain.Water;
+    expect(pools('autumn', 'land_forest/oak_b').map((p) => p.alpha)).toEqual([0]);
+  });
+
   it('goes wherever its tree goes: hidden, moved and dropped with it', () => {
     const atlas = {
         has: () => true,

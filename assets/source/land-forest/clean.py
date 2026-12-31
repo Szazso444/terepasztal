@@ -141,7 +141,7 @@ def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0, stand=False):
     With `stand` the light belongs to the crown alone: its boughs and leaves hardly break it, and its
     lower right lies in deep shade. Those are the trees that stand crown to crown.
     """
-    leaf = leaves_of(cell, 260 if stand else 70)
+    leaf = leaves_of(cell, 1 << 30 if stand else 70)
     out = cell.astype(float)
     n = cell.shape[0]
     y, x = np.mgrid[0:n, 0:n].astype(float)
@@ -168,7 +168,7 @@ def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0, stand=False):
         # each clump of leaves has an edge of light on the lit side, and a dark line under it
         clump = blur(lum, 1.3) - blur(lum, 9)
         clump = np.tanh(clump / max(1e-3, np.percentile(np.abs(clump[leaf]), 80)) * 1.5)
-        light += clump * np.where(clump > 0, 0.17, 0.2) * np.clip(light * 1.5, 0.3, 1)
+        light += clump * np.where(clump > 0, 0.17, 0.2) * np.clip(light * 1.5, 0.55, 1)
     else:
         ball = -(0.5 * u + 0.72 * v) + bend + 0.34 * mass
         light = 0.45 + 0.4 * np.tanh(ball * 1.6)
@@ -176,12 +176,12 @@ def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0, stand=False):
     solid = cell[..., 3] > 0
     inner = ndimage.distance_transform_edt(ndimage.shift(solid, (-5, -4), order=0) & solid)
     light -= 0.17 * deep * np.clip(1 - inner / 6, 0, 1) * (ball < 0.35)
-    light = np.maximum(light, 0.07)
+    light = np.maximum(light, 0.12 if stand else 0.07)
     # three broad steps, their edges broken by leaves, and a little of the slope between them
     steps = light + 0.08 * fine
     flat = np.select([steps < 0.3, steps < 0.53, steps < 0.74], [0.2, 0.42, 0.64], 0.86)
     # leaves show in the light and are lost in the shade
-    leaves = fine * (0.03 + 0.12 * light) if stand else 0.15 * marks * fine * (0.55 + 0.9 * light)
+    leaves = fine * (0.07 + 0.1 * light) if stand else 0.15 * marks * fine * (0.55 + 0.9 * light)
     t = np.clip(0.55 * flat + 0.45 * light + leaves + 0.03 * mass, 0.02, 0.98) * cap
     stops = np.array(RAMPS[ramp], float)
     at_ = t * (len(stops) - 1)

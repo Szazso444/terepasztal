@@ -4,7 +4,7 @@
  * (woods.ts) has plants of its own.
  */
 import type { Drift, PlaceBook, PlaceSpot } from '../places';
-import { flowersAt, woodAt, type Wood } from '../woods';
+import { flowersAt, thicketAt, woodAt, type Wood } from '../woods';
 
 const own = (name: string) => `land_forest/${name}`;
 const inWood = (s: PlaceSpot, ...of: Wood[]) => of.includes(woodAt(s.wx, s.wy));
@@ -221,7 +221,7 @@ export const FOREST_PLACES: PlaceBook = {
       ],
       mixed: true,
       across: 2.7,
-      land: 0.26,
+      land: 0.16,
       thick: 4.6,
       size: [0.5, 1.2],
       where: (s) => (s.wood ? 1 : edge(s) * 0.6),
@@ -239,7 +239,7 @@ export const FOREST_PLACES: PlaceBook = {
       ],
       mixed: true,
       across: 3,
-      land: 0.5,
+      land: 0.3,
       thick: 3.2,
       size: [0.45, 1.05],
       where: (s) => (s.deep || s.water ? 0 : 0.85),
@@ -273,8 +273,8 @@ export const FOREST_PLACES: PlaceBook = {
       // a bed of them: joined in its heart, of three sizes, single plants at its rim
       of: [own('bracken'), own('bracken_b'), own('bracken_rust'), 'banks/ferns'],
       across: 4,
-      land: 0.24,
-      thick: 7,
+      land: 0.17,
+      thick: 6,
       size: [0.45, 1.2],
       where: (s) => (0.15 + edge(s)) * (inWood(s, 'beech') ? 0.4 : 1) - s.form * 0.3,
     },
@@ -351,9 +351,9 @@ export const FOREST_PLACES: PlaceBook = {
       ],
       mixed: true,
       across: 4.5,
-      land: 0.26,
+      land: 0.17,
       thick: 6,
-      size: [0.55, 1.2],
+      size: [0.6, 1.25],
       where: (s) => (!s.open && !s.wood ? 1 : 0),
     },
     {
@@ -392,31 +392,35 @@ export const FOREST_PLACES: PlaceBook = {
     },
     // (each draws its places by its row in this table: a new one goes to the end)
     {
-      // the hem of a wood: fern, small bushes and saplings over the last of its leaves
-      of: [
-        own('bracken'),
-        own('maple_b'),
-        own('shrub_bramble_b'),
-        'banks/ferns',
-        own('shrub_hazel_b'),
-        own('bracken_b'),
-      ],
+      // the hem of a wood: beds of fern and a sapling over the last of its leaves
+      of: [own('bracken'), own('maple_b'), own('bracken_b'), 'banks/ferns', own('bracken_rust')],
       mixed: true,
-      across: 2.2,
-      land: 0.6,
+      across: 3,
+      land: 0.26,
       thick: 4,
       size: [0.5, 1],
       where: (s) => (!s.bank && s.wood && s.wood < 6 && s.open ? 0.8 : s.wood && s.bank ? 0.7 : 0),
     },
     {
-      // over a step of the ground, here and there: roots, fern and bushes, and the step goes on between
-      of: [own('shrub_haw'), own('roots'), own('bracken'), own('shrub_hazel'), own('bracken_b')],
+      // over the steps of the ground a thicket here and there, with roots and a rock; between two of
+      // them the step lies open
+      of: [
+        own('shrub_hazel'),
+        own('bracken'),
+        own('shrub_haw'),
+        own('maple_b'),
+        own('moss_stones'),
+        own('shrub_elder'),
+        own('bracken_b'),
+        own('roots'),
+        own('shrub_bramble'),
+      ],
       mixed: true,
-      across: 2.6,
-      land: 0.26,
+      across: 3,
+      land: 1,
       thick: 5,
-      size: [0.6, 1.1],
-      where: (s) => (s.bank && !s.wood ? 1 : 0),
+      size: [0.7, 1.35],
+      where: (s) => (s.bank && !s.wood ? thicketAt(s.wx, s.wy) : 0),
     },
   ],
 };

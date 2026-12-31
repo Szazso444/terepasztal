@@ -33,7 +33,8 @@ export function shed(
   s: number,
 ): { kind: Drift; rate: number; colours: readonly number[] } | null {
   const coat = coatOf(key),
-    leafy = coat === 'leaf' || coat === 'bloom';
+    // (bracken dies where it stands)
+    leafy = (coat === 'leaf' || coat === 'bloom') && !!AUTUMN[hueOf(key)];
   if (season === 'autumn' && leafy)
     return { kind: 'leaf', rate: 0.09 + 1.5 * s * s, colours: AUTUMN[hueOf(key)] };
   if (season === 'spring' && coat === 'bloom' && s > 0.1)

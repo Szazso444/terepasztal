@@ -56,6 +56,9 @@ export interface Spot {
   crown: number;
   /** how near the foot of a tree is that sheds its leaves here, 1 at it to 0 some 1.5 tiles out */
   shed: number;
+  /** whose leaves lie there, by the autumn colour of the tree (`hueOf` in seasonCoat.ts), -1 of none; and how thick, 1 at its trunk to 0 two crowns out */
+  fallen: number;
+  drift: number;
   /** how trodden the ground is where people have set something up, 1 in the middle of it */
   trod: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
@@ -70,7 +73,8 @@ export interface StrokeUse {
   shape: string;
   /** the share of the places for a stroke that take this one, 0 to 1, or a rule for it */
   share: number | ((s: Spot) => number);
-  ramp: Ramp;
+  /** its colours, or a rule for them where they go by the place */
+  ramp: Ramp | ((s: Spot) => Ramp);
   /** its size against the shape's; two numbers: from, to */
   size?: number | readonly [number, number];
   /** how much of it covers; 1 when left out */
@@ -368,6 +372,8 @@ export class LandPainter {
           trod: 0,
           crown: 0,
           shed: 0,
+          fallen: -1,
+          drift: 0,
           high: 0,
         },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0, glade: 0 },
@@ -451,6 +457,8 @@ export class LandPainter {
         s.grass += s.glade;
         s.trod = 0;
         s.shed = 0;
+        s.fallen = -1;
+        s.drift = 0;
         // of the trees where they stand, not of the border's wander
         s.crown = crowns ? read(crowns, x, y) : 0;
         this.owner[k] = this.ownerAt(x, y);
@@ -492,18 +500,34 @@ export class LandPainter {
   /** What stands about map tile (x, y) that has worn the ground: its foot in map tiles, and how far out. */
   trodden: ((x: number, y: number) => readonly { x: number; y: number; r: number }[]) | null = null;
   /** The trees whose shade falls here (land/shade.ts): their feet in map tiles, and how wide they stand. */
-  trees: readonly { x: number; y: number; r: number }[] = [];
-  /** Leaves lie round a tree as far as its crown reaches. */
+  trees: readonly { x: number; y: number; r: number; hue?: number; carpet?: boolean }[] = [];
+  /** Leaves lie round a tree as far as its crown reaches, and some blow on as far again, down the wind. */
   private strewLeaves() {
     const { cols, rows, spots, map } = this;
     for (const p of this.trees) {
       const ci = (p.x + map.originX) * NODES - this.i0,
         cj = (p.y + map.originY) * NODES - this.j0,
         r = p.r * NODES;
-      for (let j = Math.max(0, Math.ceil(cj - r)); j <= Math.min(rows - 1, cj + r); j++)
-        for (let i = Math.max(0, Math.ceil(ci - r)); i <= Math.min(cols - 1, ci + r); i++) {
-          const s = spots[j * cols + i];
-          s.shed = Math.max(s.shed, 1 - Math.hypot(i - ci, j - cj) / r);
+      // (`carpet` false: its autumn leaves alone)
+      if (p.carpet !== false)
+        for (let j = Math.max(0, Math.ceil(cj - r)); j <= Math.min(rows - 1, cj + r); j++)
+          for (let i = Math.max(0, Math.ceil(ci - r)); i <= Math.min(cols - 1, ci + r); i++) {
+            const s = spots[j * cols + i];
+            s.shed = Math.max(s.shed, 1 - Math.hypot(i - ci, j - cj) / r);
+          }
+      const { hue = -1 } = p,
+        far = 2 * r,
+        // the wind comes from the upper left: they lie a little toward the lower right
+        ni = ci + 0.25 * r,
+        nj = cj + 0.05 * r;
+      if (hue < 0) continue;
+      for (let j = Math.max(0, Math.ceil(nj - far)); j <= Math.min(rows - 1, nj + far); j++)
+        for (let i = Math.max(0, Math.ceil(ni - far)); i <= Math.min(cols - 1, ni + far); i++) {
+          const s = spots[j * cols + i],
+            thick = 1 - Math.hypot(i - ni, j - nj) / far;
+          if (thick <= s.drift) continue;
+          s.drift = thick;
+          s.fallen = hue;
         }
     }
   }
@@ -744,7 +768,8 @@ export class LandPainter {
         much = share * cover * wide * wide;
       left -= share;
       all += much;
-      for (let c = 0; c < 3; c++) out[c] += ramp[1][c] * much;
+      const [, body] = typeof ramp === 'function' ? ramp(this.spots[k]) : ramp;
+      for (let c = 0; c < 3; c++) out[c] += body[c] * much;
     }
     if (all < 0.1) return false;
     for (let c = 0; c < 3; c++) out[c] /= all;
@@ -857,7 +882,9 @@ export class LandPainter {
           const use = this.choose(uses, this.spots[k], r);
           if (!use || !shows(x, y)) continue;
           const z = lift ? lift(x, y) : 0;
-          list.push({ X, Y, i, j, seed, use, z });
+          const inks = (u: StrokeUse) =>
+            typeof u.ramp === 'function' ? u.ramp(this.spots[k]) : u.ramp;
+          list.push({ X, Y, i, j, seed, use, ramp: inks(use), z });
           if (!lift || find) continue;
           // a bank that falls toward the viewer shows more ground than the places on it: fill it
           const fall = z - lift(x + py / 32, y + py / 32),
@@ -869,7 +896,7 @@ export class LandPainter {
               X: X + (hash2(i, j, seed + 31 + n) - 0.5) * px,
               Y: Y + py * f,
               // draws of its own, so that it is no copy of the one above
-              ...{ i: i + 7919 * n, j, seed, use: again },
+              ...{ i: i + 7919 * n, j, seed, use: again, ramp: inks(again) },
               z: lift(x + (py * f) / 32, y + (py * f) / 32),
             });
           }
@@ -890,6 +917,7 @@ export class LandPainter {
         Math.round((s.X - shiftX - left) * scale),
         Math.round((s.Y - shiftY - s.z - top) * scale),
         use,
+        s.ramp,
         0.93 + 0.14 * hash2(i, j, seed + 8),
         width,
         height,
@@ -903,6 +931,7 @@ export class LandPainter {
     j: number;
     seed: number;
     use: StrokeUse;
+    ramp: Ramp;
     z: number;
   }[] = [];
 
@@ -929,6 +958,7 @@ export class LandPainter {
     fx: number,
     fy: number,
     use: StrokeUse,
+    ramp: Ramp,
     tone: number,
     width: number,
     height: number,
@@ -936,7 +966,6 @@ export class LandPainter {
     const { w, h, px } = stamp,
       x0 = fx - stamp.ax,
       y0 = fy - stamp.ay,
-      { ramp } = use,
       cover = (use.cover ?? 1) / 255,
       [dark, body, lit] = ramp,
       bloom = ramp[3] ?? lit,
