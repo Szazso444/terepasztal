@@ -327,7 +327,10 @@ export class Polyline {
       return out;
     }
     const i = this.seg(arc);
-    const t = (arc - this.cum[i - 1]) / Math.max(1e-9, this.cum[i] - this.cum[i - 1]);
+    // `Math.max(1e-9, ...)` written out, as in `tangentInto`
+    let span = this.cum[i] - this.cum[i - 1];
+    if (span < 1e-9) span = 1e-9;
+    const t = (arc - this.cum[i - 1]) / span;
     const a = pts[i - 1];
     const b = pts[i];
     out.x = a.x + (b.x - a.x) * t;
@@ -340,7 +343,9 @@ export class Polyline {
   }
   /** `tangent`, written into `out` (which is returned). */
   tangentInto(arc: number, out: Vec2): Vec2 {
-    const a = this.atInto(Math.max(0, arc - 0.02), TA);
+    // no `Math.max(0, ...)`: `atInto` gives the first point for every arc up to 0 already, and the
+    // call would box its numbers in the middle tier
+    const a = this.atInto(arc - 0.02, TA);
     const b = this.atInto(Math.min(this.cum[this.cum.length - 1] ?? 0, arc + 0.02), TB);
     const l = hypot2(b.x - a.x, b.y - a.y);
     if (l < 1e-9) {
@@ -385,6 +390,11 @@ export class Polyline {
   /**
    * `nearestInto` taking its numbers from `NEAR` and leaving the answer there, so that the posing
    * loops box none: this runs a dozen times for every body segment of every drawn train.
+   *
+   * No fraction is carried from one turn of the loop to the next in a local, only the index of the
+   * closest chord: the middle tier of Chrome's compiler boxes such a number on every change of it
+   * (and a `Math.min` or `Math.sqrt` in the loop its argument and answer), so the running values
+   * live in `NEAR` too.
    */
   nearestInPlace(): void {
     const pts = this.pts;
@@ -394,48 +404,51 @@ export class Polyline {
       NEAR[6] = 0;
       return;
     }
-    const px = NEAR[0];
-    const py = NEAR[1];
     const i0 = Math.max(1, this.seg(NEAR[2] - NEAR[3]));
     const i1 = Math.min(pts.length - 1, this.seg(NEAR[2] + NEAR[3]));
-    // the closest so far, kept in numbers
     const xs = this.xs;
     const ys = this.ys;
-    let bx = 0;
-    let by = 0;
-    let arc = 0;
-    let bd = Infinity;
+    /** the chord the closest point lies on, by its far end; 0 while none is */
+    let best = 0;
+    NEAR[7] = Infinity;
     for (let i = i0; i <= i1; i++) {
       const ax = xs[i - 1];
       const ay = ys[i - 1];
       const dx = xs[i] - ax;
       const dy = ys[i] - ay;
       const l2 = dx * dx + dy * dy;
-      let t = l2 > 1e-12 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
-      t = Math.max(0, Math.min(1, t));
-      const qx = ax + dx * t;
-      const qy = ay + dy * t;
-      const d = (qx - px) ** 2 + (qy - py) ** 2;
-      if (d < bd) {
-        bd = d;
-        bx = qx;
-        by = qy;
-        arc = this.cum[i - 1] + Math.sqrt(l2) * t;
+      NEAR[8] = l2 > 1e-12 ? ((NEAR[0] - ax) * dx + (NEAR[1] - ay) * dy) / l2 : 0;
+      // `Math.max(0, Math.min(1, t))`: -0 comes out 0 and NaN stays
+      if (NEAR[8] > 1) NEAR[8] = 1;
+      else if (NEAR[8] <= 0) NEAR[8] = 0;
+      const qx = ax + dx * NEAR[8];
+      const qy = ay + dy * NEAR[8];
+      const d = (qx - NEAR[0]) ** 2 + (qy - NEAR[1]) ** 2;
+      if (d < NEAR[7]) {
+        best = i;
+        NEAR[4] = qx;
+        NEAR[5] = qy;
+        NEAR[7] = d;
+        NEAR[9] = NEAR[8];
+        NEAR[10] = l2;
       }
     }
-    if (bd === Infinity) {
+    if (best === 0) {
       NEAR[4] = pts[i0 - 1].x;
       NEAR[5] = pts[i0 - 1].y;
       NEAR[6] = this.cum[i0 - 1];
       return;
     }
-    NEAR[4] = bx;
-    NEAR[5] = by;
-    NEAR[6] = arc;
+    // the arc of the closest point alone: one square root instead of one for every closer chord
+    NEAR[6] = this.cum[best - 1] + Math.sqrt(NEAR[10]) * NEAR[9];
   }
 }
-/** `Polyline.nearestInPlace`: in, the point, the arc guess and the window; out, point and arc */
-const NEAR = new Float64Array(7);
+/**
+ * `Polyline.nearestInPlace`: in, the point (0, 1), the arc guess (2) and the window (3); out, the
+ * point (4, 5) and its arc (6); the rest is its own: the closest distance squared so far (7), the
+ * chord's fraction (8), and that of the closest chord (9) with its length squared (10).
+ */
+const NEAR = new Float64Array(11);
 
 // ------------------------------------------------------------------ posing
 
