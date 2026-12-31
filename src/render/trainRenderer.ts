@@ -336,6 +336,22 @@ export class TrainRenderer {
     return at;
   }
 
+  /**
+   * A train that is not drawn still takes the bridges it is on apart (`SpanView.ride`). Pieces of one
+   * shape share a picture, painted by the first of them that wants it, so what a bridge looks like
+   * goes by where its trains have run; that is not to differ with where the camera was, or with how
+   * soon the pictures of the trains were in.
+   */
+  private rideUnseen(t: Train) {
+    if (!this.spans || !t.poses) return;
+    for (let i = 0; i < t.poses.length; i++) {
+      const { x, y } = t.poses[i];
+      this.enter(t, i);
+      if (this.spans.riding) this.spans.ride(x, y, t.vehicleSpecs[i].L / 2, depthKey(x, y, 15));
+    }
+    this.leave();
+  }
+
   /** Stop rendering a train that has left the view; it stays as it is until it is back. */
   private hide(t: Train) {
     if (this.offView.has(t.id)) return;
@@ -704,6 +720,7 @@ export class TrainRenderer {
       this.onGuideway = t.locoDef?.gauge === 'maglev';
       this.axis = undefined;
       const standing = this.standing(t);
+      if (standing !== 'draw') this.rideUnseen(t);
       if (standing === 'gone') continue;
       seen.add(t.id);
       if (standing === 'off') {
