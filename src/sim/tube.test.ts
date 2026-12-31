@@ -21,7 +21,7 @@ import { ENGLISH, STR } from '../strings';
 import { cargoDef } from './cargo';
 import { BUY_MUL, SELL_MUL } from './trade';
 import { rules, DEFAULT_RULES } from './rules';
-import { MAX_DWELL_POD, Train } from './trains';
+import { MAX_DWELL, MAX_DWELL_POD, Train } from './trains';
 import { TrainLoop } from './trainLoop';
 import { tubeLive } from './tube';
 
@@ -405,6 +405,37 @@ describe('a pod on the route the game chose', () => {
     new TrainLoop(w, () => 0).sentOut(t, [], true);
     for (const s of t.schedule) expect(s.maxDwell).toBeLessThanOrEqual(MAX_DWELL_POD);
   });
+});
+
+describe('a pod at a stop', () => {
+  it('never stands loading longer than it would wait for full cars', () => {
+    const l = line();
+    const t = l.send();
+    expect(t.loadingWait).toBeLessThanOrEqual(t.fullWait);
+    expect(t.loadingWait).toBeLessThan(MAX_DWELL);
+  });
+
+  it('leaves a station that keeps handing it passengers by its limit', () => {
+    const l = line();
+    // a slow platform and a crowd: the car would take minutes to fill
+    rules.loadRateMul = 0.01;
+    const halt = l.halts[0];
+    halt.store('passengers', 1000);
+    const t = l.send();
+    const stop = t.schedule.find((s) => s.stationId === halt.id)!;
+    // the player told this stop not to wait for full cars, and set no limit of its own
+    stop.waitFull = false;
+    expect(stop.maxDwell ?? 0).toBe(0);
+    let stood = 0;
+    run(l.w, () => {
+      if (t.atStation === halt) stood = t.stateTime;
+      return stood > 0 && t.atStation !== halt;
+    });
+    expect(t.wagons[0].amount).toBeGreaterThan(0);
+    expect(t.wagons[0].amount).toBeLessThan(t.wagons[0].def.capacity);
+    expect(stood).toBeGreaterThanOrEqual(MAX_DWELL_POD - 1);
+    expect(stood).toBeLessThanOrEqual(MAX_DWELL_POD + 1);
+  }, 30_000);
 });
 
 describe('luxury', () => {
