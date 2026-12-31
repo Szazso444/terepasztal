@@ -369,7 +369,27 @@ const swell = [0, 0],
   drift = [0, 0];
 /** From this range on (openRange) none of the four tiles round a point can be water. */
 const NO_WATER = 2.5;
-export function surfaceLocation(map: LandscapeMap, x: number, y: number) {
+export function surfaceLocation(
+  map: LandscapeMap,
+  x: number,
+  y: number,
+): readonly [number, number] {
+  // the ground's painter and the blend ask for one point one after the other
+  if (x !== placed.x || y !== placed.y || map !== placed.map) {
+    placed.at = locate(map, x, y);
+    placed.map = map;
+    placed.x = x;
+    placed.y = y;
+  }
+  return placed.at;
+}
+const placed = {
+  map: null as LandscapeMap | null,
+  x: NaN,
+  y: NaN,
+  at: [0, 0] as readonly [number, number],
+};
+function locate(map: LandscapeMap, x: number, y: number): readonly [number, number] {
   const wx = x + map.originX,
     wy = y + map.originY,
     range = openRange(map, x, y),

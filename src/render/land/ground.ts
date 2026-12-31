@@ -151,6 +151,9 @@ export function swells(wx: number, wy: number) {
 
 /** Lattice points a tile, and tiles of it round a chunk. */
 const NODES = 6,
+  FINEST = 1 << 20,
+  /** Tiles past a chunk from which a stroke may still reach up into it: tall grass, on a slope. */
+  TALLEST = 0.7,
   MARGIN = 1.5;
 /** Tiles out that the land round a point is looked at. */
 const AROUND = 3;
@@ -414,8 +417,9 @@ export class LandPainter {
           fy = Math.max(0, Math.min(th - 1.001, y - ty0)),
           ix = Math.floor(fx),
           iy = Math.floor(fy),
-          u = fx - ix,
-          v = fy - iy,
+          // in steps: a chunk's own corner is in the last places of fx, and two chunks share pixels
+          u = Math.round((fx - ix) * FINEST) / FINEST,
+          v = Math.round((fy - iy) * FINEST) / FINEST,
           k = iy * tw + ix;
         return (
           (plane[k] * (1 - u) + plane[k + 1] * u) * (1 - v) +
@@ -780,7 +784,8 @@ export class LandPainter {
         }
       // too little here: a wider look
       if (cover < 0.25 * all || !all) continue;
-      for (let c = 0; c < 3; c++) out[c] /= cover;
+      // in steps of eight: the look around ends at the picture's edge, which two chunks have at two places
+      for (let c = 0; c < 3; c++) out[c] = Math.round(out[c] / cover / 8) * 8;
       return true;
     }
     return false;
@@ -877,8 +882,8 @@ export class LandPainter {
             wy = Y / 32 - X / 64,
             x = wx - ox,
             y = wy - oy;
-          if (x < area.x - 1.3 || y < area.y - 1.3 || x > area.x + area.w + 0.3) continue;
-          if (y > area.y + area.h + 0.3) continue;
+          if (x < area.x - 1.3 || y < area.y - 1.3 || x > area.x + area.w + TALLEST) continue;
+          if (y > area.y + area.h + TALLEST) continue;
           const r = hash2(i, j, seed + 2),
             k = this.node(
               wx + (hash2(i, j, seed + 3) - 0.5) * STRAY,
@@ -947,7 +952,7 @@ export class LandPainter {
     for (let q = 0; q < uses.length; q++) {
       const use = uses[q];
       let share = typeof use.share === 'number' ? use.share : use.share(s);
-      if (use.gather) {
+      if (use.gather && share > 0) {
         const n = surfaceNoise(s.wx / use.gather + q * 5.3, s.wy / use.gather - q * 3.7, 2981 + q);
         share *= 2.2 * unit((n - 0.42) / 0.24);
       }

@@ -858,8 +858,10 @@ function openHooves(seed: number, wx: number, wy: number) {
 }
 const trailsBy = new Known<readonly Trail[]>();
 function trodOf(seed: number, { herd, to, bend, spots }: Trail, wx: number, wy: number) {
-  const far = Math.hypot(wx - herd[0], wy - herd[1]),
-    way = Math.min(fromLine(wx, wy, herd, bend), fromLine(wx, wy, bend, to));
+  const far = Math.hypot(wx - herd[0], wy - herd[1]);
+  if (far > GRAZED * 1.5 && far > Math.hypot(to[0] - herd[0], to[1] - herd[1]) + 1.2)
+    return untrodden;
+  const way = Math.min(fromLine(wx, wy, herd, bend), fromLine(wx, wy, bend, to));
   if (far > GRAZED * 1.5 && way > 0.9) return untrodden;
   const n = surfaceNoise(wx / 1.3, wy / 1.3, seed + 5421) - 0.5,
     m = surfaceNoise(wx / 0.45, wy / 0.45, seed + 5423) - 0.5,

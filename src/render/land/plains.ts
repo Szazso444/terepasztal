@@ -385,13 +385,13 @@ export const plains: LandBook = (season) => {
         grain: 0.55,
         body: [
           ...strays,
-          { shape: 'turf', share: 0.42, ramp: MEADOW, size: [0.8, 1.2], cover: 0.85 },
-          { shape: 'turf', share: 0.16, ramp: LUSH, size: [0.8, 1.1], gather: 1.3, cover: 0.7 },
+          { shape: 'turf', share: 0.425, ramp: MEADOW, size: [0.8, 1.2], cover: 0.85 },
+          { shape: 'turf', share: 0.14, ramp: LUSH, size: [0.8, 1.1], gather: 1.3, cover: 0.7 },
           { shape: 'turf', share: 0.12, ramp: STRAW, size: [0.8, 1], gather: 1.1, cover: 0.75 },
         ],
         finds: [
           { shape: 'tuft', share: 0.12, ramp: LUSH, size: [0.7, 1], gather: 3.4 },
-          { shape: 'nibbled', share: 0.13, ramp: STANDING, size: [1, 1.5], gather: 1.9 },
+          { shape: 'nibbled', share: 0.11, ramp: STANDING, size: [1, 1.5], gather: 1.9 },
           { shape: 'daisies', share: stray, ramp: heads([240, 236, 216]), gather: 4.5 },
         ],
       },
@@ -411,7 +411,7 @@ export const plains: LandBook = (season) => {
         fray: 1.1,
         body: [
           ...strays,
-          { shape: 'turf', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
+          { shape: 'turf', share: 0.42, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
           { shape: 'stalks', share: 0.08, ramp: STRAW, size: [0.6, 0.9], gather: 1.6 },
           { shape: 'turf', share: 0.08, ramp: MEADOW, size: [0.7, 1], gather: 1.2 },
         ],

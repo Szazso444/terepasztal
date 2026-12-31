@@ -826,14 +826,16 @@ const STACK = /haystack|hay_rick/,
 /** Whether the crown of a tree of the map's stands before piece `p` on the screen. */
 function veiled(map: GameMap, p: IslePiece) {
   const x = Math.round(p.x),
-    y = Math.round(p.y);
+    y = Math.round(p.y),
+    stack = STACK.test(p.id);
   for (let dy = -1; dy <= 3; dy++)
     for (let dx = -1; dx <= 3; dx++) {
       if (!inside(map, x + dx, y + dy)) continue;
       const own = map.props.get((y + dy) * map.w + x + dx) ?? [];
       // a stack is large enough to be looked for behind the picture's own trees too
-      for (const t of STACK.test(p.id) ? [...own, ...scatterFor(map, x + dx, y + dy, BARE)] : own) {
-        if (!isTree(t.kind)) continue;
+      for (const t of stack ? [...own, ...scatterFor(map, x + dx, y + dy, BARE)] : own) {
+        // near a wood a bush of the picture's is drawn as a tree (woods.ts)
+        if (!isTree(t.kind) && !(stack && t.kind === 'bush')) continue;
         const ax = x + dx + t.ox - p.x,
           ay = y + dy + t.oy - p.y,
           up = (ax + ay) * 16;
