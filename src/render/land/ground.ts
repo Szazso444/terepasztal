@@ -56,6 +56,8 @@ export interface Spot {
   crown: number;
   /** how near the foot of a tree is that sheds its leaves here, 1 at it to 0 some 1.5 tiles out */
   shed: number;
+  /** 1 where the crown of a tree in the open stands before it on the screen */
+  hid: number;
   /** how trodden the ground is where people have set something up, 1 in the middle of it */
   trod: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
@@ -370,6 +372,7 @@ export class LandPainter {
           trod: 0,
           crown: 0,
           shed: 0,
+          hid: 0,
           high: 0,
         },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0, glade: 0 },
@@ -453,6 +456,7 @@ export class LandPainter {
         s.grass += s.glade;
         s.trod = 0;
         s.shed = 0;
+        s.hid = 0;
         // of the trees where they stand, not of the border's wander
         s.crown = crowns ? read(crowns, x, y) : 0;
         this.owner[k] = this.ownerAt(x, y);
@@ -494,7 +498,7 @@ export class LandPainter {
   /** What stands about map tile (x, y) that has worn the ground: its foot in map tiles, and how far out. */
   trodden: ((x: number, y: number) => readonly { x: number; y: number; r: number }[]) | null = null;
   /** The trees whose shade falls here (land/shade.ts): their feet in map tiles, and how wide they stand. */
-  trees: readonly { x: number; y: number; r: number }[] = [];
+  trees: readonly { x: number; y: number; r: number; wide?: number }[] = [];
   /** Leaves lie round a tree as far as its crown reaches. */
   private strewLeaves() {
     const { cols, rows, spots, map } = this;
@@ -506,6 +510,16 @@ export class LandPainter {
         for (let i = Math.max(0, Math.ceil(ci - r)); i <= Math.min(cols - 1, ci + r); i++) {
           const s = spots[j * cols + i];
           s.shed = Math.max(s.shed, 1 - Math.hypot(i - ci, j - cj) / r);
+        }
+      if (!p.wide) continue;
+      // the crown reaches up the screen: what lies behind it is up to three tiles away
+      const back = 3 * NODES;
+      for (let j = Math.max(0, Math.ceil(cj - back)); j <= Math.min(rows - 1, cj + NODES); j++)
+        for (let i = Math.max(0, Math.ceil(ci - back)); i <= Math.min(cols - 1, ci + NODES); i++) {
+          const up = (-(i - ci + j - cj) / NODES) * 16,
+            aside = Math.abs((i - ci - j + cj) / NODES) * 32;
+          if (aside < p.wide * 0.5 && up > p.wide * 0.32 && up < p.wide * 1.15)
+            spots[j * cols + i].hid = 1;
         }
     }
   }

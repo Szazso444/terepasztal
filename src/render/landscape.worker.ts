@@ -55,7 +55,7 @@ import { BED_SINK } from './water/bed';
 import { TALL_FROM, TALL_GRASS } from './grassTufts';
 import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
-import { POOL_SIZE, ShadePainter } from './land/shade';
+import { CAST_FOOT, POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
 import { bankAt, bankShade, lightBank, lightSnow, noBank } from './land/bank';
 import { Verdure } from './land/verdure';
@@ -91,16 +91,19 @@ let land: LandPainter;
 /** the pools of shade under trees, laid into it */
 const pooled = new ShadePainter();
 /** Half a pool's width, world px, from which it is a tree's: a bush sheds nothing that shows. */
-const TREE_POOL = 25;
+const TREE_POOL = 25,
+  CAST_TREE = 20;
 /** The trees whose pools those are: the foot of each on the map, found under its height, and how far its leaves fall. */
 function treesOf(pools: ArrayLike<number> | undefined) {
-  const out: { x: number; y: number; r: number }[] = [];
+  const out: { x: number; y: number; r: number; wide?: number }[] = [];
   for (let q = 0; q + POOL_SIZE <= (pools?.length ?? 0); q += POOL_SIZE) {
-    const half = pools![q + 2];
-    if (half < TREE_POOL) continue;
-    // the pool lies a little to the right of the trunk (land/under.ts)
-    const X = pools![q] - half * 0.36,
-      Y = pools![q + 1];
+    const half = pools![q + 2],
+      high = pools![q + 3],
+      cast = high < 0;
+    if (half < (cast ? CAST_TREE : TREE_POOL)) continue;
+    // the pool lies a little to the right of the trunk (land/under.ts), a cast one begins at it
+    const X = pools![q] + half * (cast ? CAST_FOOT[0] : -0.36),
+      Y = pools![q + 1] - (cast ? high * CAST_FOOT[1] : 0);
     let x = Y / 32 + X / 64,
       y = Y / 32 - X / 64;
     for (let n = 0; n < 4; n++) {
@@ -108,7 +111,7 @@ function treesOf(pools: ArrayLike<number> | undefined) {
       x = (Y + up) / 32 + X / 64;
       y = (Y + up) / 32 - X / 64;
     }
-    out.push({ x, y, r: Math.min(1.7, 0.5 + half / 44) });
+    out.push({ x, y, r: Math.min(1.7, 0.5 + half / 44), ...(cast && { wide: half * 2 }) });
   }
   return out;
 }
@@ -590,13 +593,20 @@ self.onmessage = async (event: MessageEvent) => {
             own = winterRim;
           // it has a thickness: a cool shade lies on the ground along its lower side
           if (cover < 0.99)
-            edge = Math.max(0, winterSnow(wx - 0.055, wy - 0.055, deep, lie, torn) - cover);
+            edge =
+              Math.max(0, winterSnow(wx - 0.055, wy - 0.055, deep, lie, torn) - cover) *
+              // in lengths: an even line all round looked drawn
+              (open > 0 ? 0.55 * unit((surfaceNoise(wx * 2.3, wy * 2.3, 661) - 0.42) * 5) : 1);
           winterRim = own;
           fallen =
             cover *
             (1 - sand + dryBeach) *
             (1 - 0.7 * road) *
             // blades stand through it here and there, in clumps
+            // the grass at its rim stands through it, blade by blade
+            (1 - unit((blade - 0.12) / 0.3) * unit(own * 1.6) * 0.95) *
+            // and tall grass everywhere, from its foot to its head
+            (1 - (blade > 0.03 && tallGrass(tx, ty, wx, wy) ? unit((blade - 0.03) / 0.12) : 0)) *
             (1 -
               0.6 *
                 unit((blade - 0.55) / 0.35) *
@@ -788,7 +798,14 @@ self.onmessage = async (event: MessageEvent) => {
             }
           }
         }
-        if (pooled.any && open > 0) pooled.lay(py * width + px, color, open, land.breaks());
+        if (pooled.any && open > 0)
+          // what stands high in it stands in the light: the heads of tall grass are not greyed
+          pooled.lay(
+            py * width + px,
+            color,
+            open * (1 - 0.75 * unit((blade - 0.45) / 0.4)),
+            land.breaks(),
+          );
         const k = (py * width + px) * 4;
         pixels[k] = color[0];
         pixels[k + 1] = color[1];
@@ -855,6 +872,9 @@ self.onmessage = async (event: MessageEvent) => {
           sy = (tx + ty) * 16 - reliefHeight(map, relief, tx, ty) - top;
         const long = land.long(tx, ty),
           length = (1.6 + hash2(ix, iy, 17) * 1.5) * long;
+        // in the shade of a tree the light ones looked like marks laid over it
+        if (pooled.any && pooled.at(Math.round(sx * scale), Math.round(sy * scale)) > 0.15)
+          continue;
         if (tx >= x - 0.5 && ty >= y - 0.5 && tx < x + w - 0.5 && ty < y + h - 0.5)
           tufts.push(sx, sy, length, long > TALL_FROM ? TALL_GRASS : material);
       }
@@ -1243,6 +1263,12 @@ const WINTER_GRASS = [1.1, 1.0, 0.72];
  * How much of the ground at world point (wx, wy) winter's snow covers when it covers the share
  * `cover` of all ground: drifts some two tiles wide with ragged, soft edges.
  */
+/** Whether map point (tx, ty) lies in tall grass, whose edge is as ragged as the grass itself. */
+const tallGrass = (tx: number, ty: number, wx: number, wy: number) =>
+  land.long(
+    tx + (surfaceNoise(wx * 4.3, wy * 4.3, 663) - 0.5) * 1.1,
+    ty + (surfaceNoise(wx * 4.3, wy * 4.3, 665) - 0.5) * 1.1,
+  ) > TALL_FROM;
 /** How much sharper than painted the strokes of the open land are in the close copies. */
 const CRISP = 0.9;
 /** How near its edge the snow is that `winterSnow` last looked at, 0 to 1. */

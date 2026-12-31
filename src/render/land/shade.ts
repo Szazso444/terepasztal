@@ -19,11 +19,11 @@ export const POOL_REACH = 3;
 export const CAST_FOOT = [-0.92, -0.5] as const;
 /** How much of a cast shade covers (u, v) of its measure, at world px (x, y): 0 outside, 1 well inside. */
 function castAt(u: number, v: number, x: number, y: number) {
-  const crown = 1 - Math.hypot((u - 0.06) / 0.62, (v - 0.12) / 0.62);
+  const crown = 1 - Math.hypot((u + 0.02) / 0.7, (v - 0.12) / 0.64);
   // the trunk's stroke runs into the crown's middle and ends there
-  const t = Math.min(1, Math.max(0, (u - CAST_FOOT[0]) / (0.06 - CAST_FOOT[0]))),
+  const t = Math.min(1, Math.max(0, (u - CAST_FOOT[0]) / (-0.02 - CAST_FOOT[0]))),
     off = Math.abs(v - (CAST_FOOT[1] + (0.12 - CAST_FOOT[1]) * t)),
-    trunk = u < CAST_FOOT[0] - 0.06 ? -1 : 0.5 - off * 1.3 - Math.max(0, u - 0.06) * 3;
+    trunk = u < CAST_FOOT[0] - 0.06 ? -1 : 0.6 - off * 1.3 - Math.max(0, u + 0.02) * 3;
   if (crown < -0.45 && trunk <= 0) return 0;
   // leaves along the crown's rim, in clusters and single; the noise is turned out of the picture's own
   // lines, along which its cells would show as steps
@@ -54,6 +54,7 @@ export class ShadePainter {
    */
   private mix = new Float32Array(0);
   private mixed = false;
+  private width = 0;
 
   /** Lays `pools` out over a picture `width` x `height` with (left, top) at its corner. */
   begin(
@@ -69,6 +70,7 @@ export class ShadePainter {
     this.any = false;
     if (!pools?.length) return;
     const size = width * height;
+    this.width = width;
     if (this.cover.length < size) this.cover = new Float32Array(size);
     else this.cover.fill(0, 0, size);
     for (let c = 0; c < 3; c++) this.left[c] = pools[4 + c];
@@ -119,6 +121,11 @@ export class ShadePainter {
         }
       }
     }
+  }
+
+  /** How much shade covers pixel (x, y) of the picture. */
+  at(x: number, y: number) {
+    return x < 0 || x >= this.width || y < 0 ? 0 : (this.cover[y * this.width + x] ?? 0);
   }
 
   /** Lays the shade at pixel `p` over `color`; `fray` (-0.5 to 0.5) breaks its rim as the ground's edges do. */

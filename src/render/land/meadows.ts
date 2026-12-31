@@ -67,7 +67,7 @@ export function onLand(map: Ground) {
   if (own === climates && ground?.w === map.w && ground.seed === map.seed) return;
   climates = own;
   ground = map;
-  for (const known of [parcels, firsts, moved, held, lanes]) known.clear();
+  for (const known of [parcels, firsts, moved, held, lanes, trailsBy]) known.clear();
   far = null;
   ranges.clear();
   last.seed = asked.seed = bloomed.seed = NaN;
@@ -625,6 +625,8 @@ interface Lane {
   line: number;
   from: number;
   to: number;
+  /** from its end on to the nearest gate of the two, if one is near */
+  gate?: readonly [number, number];
 }
 const lanes = new Known<readonly Lane[]>();
 /** Tiles between two fields at most for the strip to be a lane, and side by side at least. */
@@ -648,12 +650,23 @@ const lanesBy = (seed: number, cx: number, cy: number) =>
             to = Math.min(a1, b1),
             gap = Math.max(c0, d0) - Math.min(c1, d1);
           if (to - from < BESIDE || gap < 1 || gap > LANE) continue;
+          const line = (Math.max(c0, d0) + Math.min(c1, d1)) / 2 - 0.5,
+            // the gates that open past its end, each a step before the hedge
+            end = along ? [to + 0.4, line] : [line, to + 0.4],
+            gates = [p, q].flatMap((f) => {
+              const n = along ? 1 : 2,
+                { at, gate } = stepsOf(seed, f, n);
+              if (gate <= 0) return [];
+              const [x, y] = at(gate);
+              return [along ? ([x + 0.5, y] as const) : ([x, y + 0.5] as const)];
+            }),
+            gate = gates
+              .map((g) => ({ g, d: Math.hypot(g[0] - end[0], g[1] - end[1]) }))
+              .sort((a, b) => a.d - b.d)[0];
           out.push({
-            along,
-            line: (Math.max(c0, d0) + Math.min(c1, d1)) / 2 - 0.5,
             // it goes on a little past both
-            from: from - 2.5,
-            to: to + 1.5,
+            ...{ along, line, from: from - 2.5, to: to + (gate?.d < 6 ? 0.4 : 1.5) },
+            ...(gate?.d < 6 && { gate: gate.g }),
           });
         }
     });
@@ -666,10 +679,18 @@ const lanesBy = (seed: number, cx: number, cy: number) =>
 export function laneAt(seed: number, wx: number, wy: number) {
   const list = lanesBy(seed, Math.floor((wx + 0.5) / PARCELS), Math.floor((wy + 0.5) / PARCELS));
   let best = -9;
-  for (const { along, line, from, to } of list) {
+  for (const { along, line, from, to, gate } of list) {
+    if (gate) {
+      // round the corner of the hedge to the gate
+      const end = along ? ([to, line] as const) : ([line, to] as const);
+      if (fromLine(wx, wy, end, gate) < 1.1) {
+        const n = (surfaceNoise(wx / 1.7, wy / 1.7, seed + 5449) - 0.5) * 0.3;
+        best = Math.max(best, 0.12 - Math.abs(fromLine(wx + n, wy - n, end, gate) - 0.26));
+      }
+    }
     const t = along ? wx : wy,
-      end = Math.min(t - from, to - t);
-    if (end <= 0) continue;
+      end = Math.min(t - from, to - t + (gate ? 2 : 0));
+    if (t > to || end <= 0) continue;
     const d = Math.abs(
       (along ? wy : wx) - line - (surfaceNoise(t / 3.1, line, seed + 5447) - 0.5) * 0.5,
     );
@@ -769,9 +790,7 @@ export function trailOf(seed: number, r: Parcel): Trail {
   let out = trails.get(r);
   if (!out) {
     const roll = (k: number) => hash2(r.own, k, 5431),
-      herd = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2] as const,
-      cx = Math.floor((r.x0 + 0.5) / RANGES) * RANGES,
-      cy = Math.floor((r.y0 + 0.5) / RANGES) * RANGES;
+      herd = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2] as const;
     // it comes from the nearest gate, or from somewhere over the grass
     let to: readonly [number, number] = [
         herd[0] + Math.cos(roll(1) * 6.28) * 7,
@@ -782,18 +801,29 @@ export function trailOf(seed: number, r: Parcel): Trail {
       for (let n = 0; n < 4; n++) {
         const { at, gate } = stepsOf(seed, p, n);
         if (gate <= 0) continue;
-        const g = at(gate),
+        const [x, y] = at(gate),
+          // a step before the gate
+          g = [
+            x + (n === 1 ? 0.45 : n === 3 ? -0.45 : 0),
+            y + (n === 2 ? 0.45 : n === 0 ? -0.45 : 0),
+          ] as const,
           d = Math.hypot(g[0] - herd[0], g[1] - herd[1]);
         if (d >= near) continue;
+        // not to one on the far side of a field, nor through flowers
+        if (
+          [0.15, 0.3, 0.45, 0.6, 0.75, 0.9].some((t) => {
+            const u = herd[0] + (g[0] - herd[0]) * t,
+              v = herd[1] + (g[1] - herd[1]) * t;
+            return !!parcelAt(seed, u, v, 0.1);
+          })
+        )
+          continue;
         near = d;
         to = g;
       }
-    // a point is asked about in its own square alone, so the way loses itself at the square's edge
     const dx = to[0] - herd[0],
       dy = to[1] - herd[1],
-      room = (v: number, d: number, from: number) =>
-        d > 0 ? (from + RANGES - 0.7 - v) / d : d < 0 ? (from - 0.3 - v) / d : 1,
-      t = Math.min(1, room(herd[0], dx, cx), room(herd[1], dy, cy));
+      t = 1;
     out = {
       herd,
       to: [herd[0] + dx * t, herd[1] + dy * t],
@@ -810,10 +840,25 @@ export function trailOf(seed: number, r: Parcel): Trail {
 }
 /** What the hooves of a herd in the open have done, as `hoovesAt` says it. */
 function openHooves(seed: number, wx: number, wy: number) {
-  const r = rangeIn(seed, Math.floor((wx + 0.5) / RANGES), Math.floor((wy + 0.5) / RANGES));
-  if (!r) return untrodden;
-  const { herd, to, bend, spots } = trailOf(seed, r),
-    far = Math.hypot(wx - herd[0], wy - herd[1]),
+  const cx = Math.floor((wx + 0.5) / RANGES),
+    cy = Math.floor((wy + 0.5) / RANGES),
+    near = trailsBy.of(seed, cx, cy, () =>
+      [[cx, cy] as const, ...about(cx, cy, 1)].flatMap(([x, y]) => {
+        const r = rangeIn(seed, x, y);
+        return r ? [trailOf(seed, r)] : [];
+      }),
+    );
+  let is = untrodden;
+  for (const t of near) {
+    const one = trodOf(seed, t, wx, wy);
+    if (one !== untrodden && (is === untrodden || one.bare > is.bare || one.cropped > is.cropped))
+      is = one;
+  }
+  return is;
+}
+const trailsBy = new Known<readonly Trail[]>();
+function trodOf(seed: number, { herd, to, bend, spots }: Trail, wx: number, wy: number) {
+  const far = Math.hypot(wx - herd[0], wy - herd[1]),
     way = Math.min(fromLine(wx, wy, herd, bend), fromLine(wx, wy, bend, to));
   if (far > GRAZED * 1.5 && way > 0.9) return untrodden;
   const n = surfaceNoise(wx / 1.3, wy / 1.3, seed + 5421) - 0.5,

@@ -25,7 +25,7 @@ import { isTree } from '../assetScale';
 import type { BankContext } from '../riverBank';
 import type { IslePiece } from '../isle';
 import type { LandscapeMap } from '../landscapeModel';
-import { onWall } from '../scatter';
+import { onWall, scatterFor } from '../scatter';
 import { paintedWater, surfaceNoise } from '../terrainMaterials';
 import { swells } from './ground';
 import { bankPlants } from './bankPlants';
@@ -768,7 +768,9 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
   }
   for (const p of balkAt(map, x, y)) if (free(p.x, p.y, 0.02)) out.push(p);
   // a tile the map itself has something on takes the pieces of a place, and no drift
-  if (props.some((p) => !lonely(map, x, y, p))) return out;
+  const seen = (list: IslePiece[]) =>
+    book === PLAINS_PLACES ? list.filter((p) => !SMALL.test(p.id) || !veiled(map, p)) : list;
+  if (props.some((p) => !lonely(map, x, y, p))) return seen(out);
 
   const s = spotOf(map, x, y),
     wx = x + map.originX,
@@ -812,12 +814,15 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       taken.push(piece);
     }
   });
-  return book === PLAINS_PLACES ? out.filter((p) => !SMALL.test(p.id) || !veiled(map, p)) : out;
+  return seen(out);
 }
 const TALL = /shrub|tree|maple|birch|rose|broom/;
 /** What is so low that a crown before it hides all but its tip, which then seems to sit on the leaves. */
 const SMALL =
   /haystack|hay_rick|thistle|yarrow|buttercups|sage$|grass_|poppies|foxgloves|cornflowers|clover|molehills|daisies/;
+const STACK = /haystack|hay_rick/,
+  /** as if nothing were built: a stack does not come and go with a line laid by its field */
+  BARE = { occupied: () => false, city: () => false, steep: () => false };
 /** Whether the crown of a tree of the map's stands before piece `p` on the screen. */
 function veiled(map: GameMap, p: IslePiece) {
   const x = Math.round(p.x),
@@ -825,7 +830,9 @@ function veiled(map: GameMap, p: IslePiece) {
   for (let dy = -1; dy <= 3; dy++)
     for (let dx = -1; dx <= 3; dx++) {
       if (!inside(map, x + dx, y + dy)) continue;
-      for (const t of map.props.get((y + dy) * map.w + x + dx) ?? []) {
+      const own = map.props.get((y + dy) * map.w + x + dx) ?? [];
+      // a stack is large enough to be looked for behind the picture's own trees too
+      for (const t of STACK.test(p.id) ? [...own, ...scatterFor(map, x + dx, y + dy, BARE)] : own) {
         if (!isTree(t.kind)) continue;
         const ax = x + dx + t.ox - p.x,
           ay = y + dy + t.oy - p.y,

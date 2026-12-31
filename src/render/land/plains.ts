@@ -151,7 +151,7 @@ const MEADOW: Ramp = [
     [132, 156, 68],
   ],
   STRAW: Ramp = [
-    [128, 126, 52],
+    [110, 112, 42],
     [184, 174, 80],
     [226, 212, 122],
   ],
@@ -355,7 +355,8 @@ export const plains: LandBook = (season) => {
         shape,
         share: (s) => {
           const at = bloomAt(s.seed, s.wx, s.wy);
-          if (at.bloom !== kind) return 0;
+          // through the gaps of a crown flowers were specks on its leaves
+          if (at.bloom !== kind || s.hid) return 0;
           return part * flower * thick * unit(0.02 + at.deep * 1.25 + drift(s));
         },
         ramp: heads(tone ? (colour.map((c) => c * 0.8) as unknown as RGB) : colour),
@@ -367,7 +368,7 @@ export const plains: LandBook = (season) => {
       shape,
       share: (s) => {
         const at = bloomAt(s.seed, s.wx, s.wy);
-        return at.bloom !== kind || at.deep < -0.7
+        return at.bloom !== kind || at.deep < -0.7 || s.hid
           ? 0
           : 0.3 * flower * thick * unit(0.8 + at.deep * 1.4 + drift(s) * 0.7);
       },
@@ -384,7 +385,7 @@ export const plains: LandBook = (season) => {
         grain: 0.55,
         body: [
           ...strays,
-          { shape: 'turf', share: 0.44, ramp: MEADOW, size: [0.8, 1.2], cover: 0.85 },
+          { shape: 'turf', share: 0.42, ramp: MEADOW, size: [0.8, 1.2], cover: 0.85 },
           { shape: 'turf', share: 0.16, ramp: LUSH, size: [0.8, 1.1], gather: 1.3, cover: 0.7 },
           { shape: 'turf', share: 0.12, ramp: STRAW, size: [0.8, 1], gather: 1.1, cover: 0.75 },
         ],
@@ -411,12 +412,12 @@ export const plains: LandBook = (season) => {
         body: [
           ...strays,
           { shape: 'turf', share: 0.46, ramp: STRAW, size: [0.7, 1.05], cover: 0.85 },
-          { shape: 'stalks', share: 0.12, ramp: STRAW, size: [0.6, 0.9], gather: 1.6 },
+          { shape: 'stalks', share: 0.08, ramp: STRAW, size: [0.6, 0.9], gather: 1.6 },
           { shape: 'turf', share: 0.08, ramp: MEADOW, size: [0.7, 1], gather: 1.2 },
         ],
         finds: [
           { shape: 'stalks', share: 0.18, ramp: STRAW, size: [0.9, 1.2], gather: 2.4 },
-          { shape: 'nibbled', share: 0.21, ramp: STANDING_DRY, size: [1, 1.5], gather: 2.1 },
+          { shape: 'nibbled', share: 0.16, ramp: STANDING_DRY, size: [1, 1.5], gather: 2.1 },
           { shape: 'nibbled', share: 0.08, ramp: STANDING, size: [1, 1.4], gather: 2.7 },
           { shape: 'stone', share: 0.025, ramp: STONES, size: [0.6, 1.1], gather: 4 },
         ],
@@ -562,12 +563,17 @@ export const plains: LandBook = (season) => {
         surface: Material.Grass,
         tone: autumn ? [150, 142, 60] : [118, 139, 55],
         grain: 0.6,
-        fray: 0.45,
-        rim: 0.15,
+        fray: 1.1,
+        rim: 0,
         lies: (s) => Math.min(bloomAt(s.seed, s.wx, s.wy).deep * 3, open(s), 1 - s.cold * 7),
         body: [
           ...bloom,
-          { shape: 'turf', share: 0.2, ramp: autumn ? STRAW : LUSH, size: [0.8, 1.1] },
+          { shape: 'turf', share: 0.24, ramp: autumn ? STRAW : LUSH, size: [0.8, 1.1] },
+          // where the flowers thin out the meadow's own grass closes the ground
+          {
+            ...{ shape: 'turf', ramp: autumn ? STRAW : MEADOW, size: [0.8, 1.2] },
+            share: (s) => 0.5 * unit(0.75 - bloomAt(s.seed, s.wx, s.wy).deep * 1.6),
+          },
         ],
       },
       {

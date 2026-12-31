@@ -81,6 +81,7 @@ describe('the ground of the open land', () => {
         trod: 0,
         crown: 0,
         shed: 0,
+        hid: 0,
         high: 0,
       },
       ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0, glade: 0 },
