@@ -612,7 +612,8 @@ export class SpanView {
     this.discard([whole, body, front, ...snow, ...(p.loose ?? [])]);
     p.whole = p.body = p.front = null;
     p.snow = [null, null];
-    p.posts = kept;
+    // its own list: `parts` adds to it, and what it adds is what a joining takes away
+    p.posts = [...kept];
     p.loose = undefined;
     if (apart) {
       p.parts!();

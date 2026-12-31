@@ -876,8 +876,8 @@ describe('a bridge under a train that was out of view', () => {
   });
 
   const ROW = 40;
-  /** What a long viaduct draws, after a train has run along it from tile 34 to tile 45. */
-  function drawnList(away: boolean) {
+  /** A long viaduct stood in a layer of its own, and what it draws there. */
+  function viaduct() {
     // every picture is what was asked of its canvas
     const painted = new Map<Texture, string>();
     vi.spyOn(Texture, 'from').mockImplementation(() => {
@@ -906,6 +906,17 @@ describe('a bridge under a train that was out of view', () => {
     }
     asked = [];
     spans.sync([bore]);
+    const list = () =>
+      layer.children
+        .filter((c) => painted.has((c as Mesh).texture))
+        .map((c) => [c.x, c.y, c.zIndex, c.visible, painted.get((c as Mesh).texture)])
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    return { layer, spans, painted, list };
+  }
+
+  /** What a long viaduct draws, after a train has run along it from tile 34 to tile 45. */
+  function drawnList(away: boolean) {
+    const { layer, list } = viaduct();
     const train = trainOf([DIESEL], 1, 0) as unknown as Train,
       view = { inView: true },
       renderer = new TrainRenderer(modelAtlas().atlas, layer);
@@ -932,11 +943,32 @@ describe('a bridge under a train that was out of view', () => {
     for (let x = 34; x <= 45; x++) move(x);
     view.inView = true;
     move(45);
-    return layer.children
-      .filter((c) => painted.has((c as Mesh).texture))
-      .map((c) => [c.x, c.y, c.zIndex, c.visible, painted.get((c as Mesh).texture)])
-      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    return list();
   }
+
+  it('is left as before the first train after a hundred have crossed', () => {
+    const { layer, spans, painted, list } = viaduct(),
+      before = { children: layer.children.length, list: list() };
+    const cross = () => {
+      for (let x = 30; x <= 56; x++) {
+        spans.begin();
+        spans.enter(x, ROW, 1);
+        spans.ride(x, ROW, 1, 0);
+        spans.leave();
+        spans.end();
+      }
+      // gone: the pieces it was on are joined again
+      spans.begin();
+      spans.end();
+    };
+    cross();
+    const pictures = painted.size;
+    for (let i = 1; i < 100; i++) cross();
+    expect(layer.children.length).toBe(before.children);
+    expect(list()).toEqual(before.list);
+    // the pictures of the pieces taken apart are kept for the next, not painted anew
+    expect(painted.size).toBe(pictures);
+  });
 
   it('is drawn as under a train that was never out of view', () => {
     const never = drawnList(false),
