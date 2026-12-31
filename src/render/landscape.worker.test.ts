@@ -1306,3 +1306,47 @@ describe('the painter on banks of turf', () => {
     }
   }, 120_000);
 });
+
+describe('two chunks at the crest of a step', () => {
+  it('lie over each other by a pixel at least, so no line shows between them', async () => {
+    // a ridge whose top ends on the chunks' border: its far side is hidden behind it
+    const map = emptyMap(5, 24, 24, Terrain.Hill),
+      levels = new Uint8Array(24 * 24);
+    for (let y = 8; y < 11; y++) for (let x = 0; x < 24; x++) levels[y * 24 + x] = 4;
+    map.generatedLevel = levels;
+    const relief = buildRelief(map, new Set());
+    await send({
+      map: { ...map, props: undefined },
+      relief,
+      version: 991,
+      tint: 0xffffff,
+      city: [],
+      snowLevels: BIOME_DEFS.map((d) => d.snowLevel),
+    });
+    const paint = async (y: number) => {
+      replies = [];
+      await send({ id: 'c', x: 8, y, w: 8, h: 8, version: 991, scale: 1 });
+      expect(replies[0].error).toBeUndefined();
+      return replies[0];
+    };
+    const far = await paint(0),
+      near = await paint(8),
+      has = (c: Reply, x: number, y: number) => {
+        const u = x - c.left,
+          v = y - c.top;
+        return (
+          u >= 0 && v >= 0 && u < c.width && v < c.height && c.pixels[(v * c.width + u) * 4 + 3] > 0
+        );
+      };
+    let both = 0;
+    for (let y = near.top; y < near.top + near.height; y++)
+      for (let x = near.left; x < near.left + near.width; x++) {
+        const a = has(far, x, y),
+          b = has(near, x, y);
+        if (a && b) both++;
+        // a pixel of the one alone never touches a pixel of the other alone
+        if (a && !b) expect(has(near, x, y + 1) && !has(far, x, y + 1), `${x}, ${y}`).toBe(false);
+      }
+    expect(both).toBeGreaterThan(50);
+  }, 60_000);
+});

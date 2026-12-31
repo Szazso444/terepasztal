@@ -199,9 +199,9 @@ const CASES: Case[] = [
  * Cases 0, 1 and 3 were taken again when the streaks of falls and of streams on hills were made to follow
  * the course of the water over its steps and round its bends (hillStream.ts). `REST` is the same with
  * those tiles left out: the code before that change and the code after it both gave these numbers, so
- * nothing else moved.
+ * nothing else moved. (And again when the falls' streaks were made fainter.)
  */
-const GOLDEN: number[] = [47797661, 79857536, 3634779968, 942571627, 1486999712];
+const GOLDEN: number[] = [4233783835, 3501099038, 3634779968, 4270620872, 1486999712];
 const REST: number[] = [3571815414, 2332020419, 3634779968, 3650919766, 1486999712];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
