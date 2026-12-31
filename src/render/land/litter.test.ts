@@ -38,6 +38,24 @@ describe('small stones in the painted ground', () => {
     for (let y = 12; y < 26; y++) for (let x = 22; x < 40; x++) expect(a(x, y)).toEqual(b(x, y));
   });
 
+  it('has bare earth at the foot of a rock, the same on two chunks', () => {
+    const of = litterOf('land_stone/apron', 0.2),
+      paint = (left: number) => {
+        const p = painter();
+        p.begin([of, 30, 20, 0.2], { ...at, left });
+        return (x: number, y: number) => {
+          const c = [10, 200, 10];
+          p.lay(y * 60 + x - left, c, 0xffffff, 0);
+          return c;
+        };
+      },
+      a = paint(0),
+      b = paint(16);
+    expect(a(30, 20)[0]).toBeGreaterThan(60);
+    expect(a(30, 34)).toEqual([10, 200, 10]);
+    for (let y = 10; y < 30; y++) for (let x = 16; x < 50; x++) expect(a(x, y)).toEqual(b(x, y));
+  });
+
   it('are none without the sheet, and forget the last picture', () => {
     const bare = new LitterPainter();
     bare.begin([0, 30, 20, 0.8], at);

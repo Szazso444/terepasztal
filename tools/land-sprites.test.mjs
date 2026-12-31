@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { eased, rooted, sunk, biomes, run } from './land-sprites.mjs';
+import { bent, eased, rooted, sunk, biomes, run } from './land-sprites.mjs';
 
 describe("a biome's own atlas", () => {
   it('is what its painted sheets give', () => {
@@ -110,5 +110,27 @@ describe('a crag in the turf', () => {
     expect(Math.max(...feet)).toBeGreaterThanOrEqual(54);
     expect(new Set(feet).size).toBeGreaterThan(5);
     for (let y = 4; y < 43; y++) expect(f.png.data[(y * 60 + 30) * 4 + 3]).toBe(255);
+  });
+});
+
+describe('another rock made of one', () => {
+  it('leans and is of another size, on the same foot', () => {
+    const png = new PNG({ width: 20, height: 40 });
+    png.data.fill(0);
+    for (let y = 0; y < 36; y++)
+      for (let x = 5; x < 15; x++) png.data.set([90, 120, 150, 255], (y * 20 + x) * 4);
+    const f = bent({ key: 'a', png, ax: 10, ay: 36 }, 'b', { lean: 0.5, wide: 2, high: 0.5 }),
+      row = (y) =>
+        Array.from({ length: f.png.width }, (_, x) => x).filter(
+          (x) => f.png.data[(y * f.png.width + x) * 4 + 3] > 128,
+        ),
+      middle = (y) => row(y).reduce((a, b) => a + b, 0) / row(y).length;
+    expect(f.key).toBe('b');
+    expect(f.ay).toBe(18);
+    expect(row(17).length).toBeGreaterThanOrEqual(19);
+    expect(Math.abs(middle(17) - f.ax)).toBeLessThan(1.5);
+    expect(middle(1) - middle(17)).toBeCloseTo(8, 0);
+    const k = (10 * f.png.width + Math.round(middle(10))) * 4;
+    expect([...f.png.data.subarray(k, k + 4)]).toEqual([90, 120, 150, 255]);
   });
 });

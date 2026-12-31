@@ -30,6 +30,10 @@ const WIDE: Readonly<Record<string, number>> = {
   crag_leaning: 58,
   crag_pine: 66,
   crag_boulders: 50,
+  crag_slant: 88,
+  crag_low: 98,
+  crag_long: 106,
+  crag_steep: 70,
   sunk_crag_run_l: 72,
   sunk_crag_run_r: 68,
   sunk_crag_table: 74,
@@ -56,6 +60,10 @@ const HIGH_AS: Readonly<Record<string, number>> = {
   crag_table: 39,
   crag_leaning: 30,
   crag_pine: 37,
+  crag_slant: 34,
+  crag_low: 26,
+  crag_long: 31,
+  crag_steep: 45,
 };
 /** How far from its heart a piece of a group may stand, tiles. */
 export const CRAG_REACH = 5;
@@ -576,6 +584,10 @@ const FACES = [
   'crag_run_r',
   'crag_pine',
   'crag_run_l',
+  'crag_slant',
+  'crag_low',
+  'crag_steep',
+  'crag_long',
 ];
 /**
  * The rock of the steps at tile (x, y), on stony land. A crag stands where the ground drops: its foot
@@ -711,7 +723,7 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
         if (!inside(map, tx, ty) || !DRY.has(map.terrain[ty * map.w + tx])) return;
         // on the tread right below (or `on` the one above), not beyond its edge
         if (levelAt(map, tx, ty) !== on) return;
-        if (!offStream(map, px, py, (WIDE[id] ?? 30) * scale)) return;
+        if (!offStream(map, px, py, (id === 'apron' ? 200 : (WIDE[id] ?? 30)) * scale)) return;
         out.push({ id: `land_stone/${id}`, x: px, y: py, foam: false, scale });
       },
       // the size at which a picture's top is level with the upper tread, a little back from its edge
@@ -722,16 +734,20 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
     if (stands) {
       const great = stands > 1;
       {
-        const id = FACES[(((wx * 3 + wy * 5 + axis * 2 + Math.floor(roll(3) * 2)) % 8) + 8) % 8],
-          o = great ? (low ? 0.6 : 0.42) + 0.3 * roll(4) : 0.26 + 0.2 * roll(4),
+        const id = FACES[(((wx * 5 + wy * 7 + axis * 3 + Math.floor(roll(3) * 2)) % 12) + 12) % 12],
+          // close to the step, which it holds up: its top is the edge of the upper turf
+          o = great ? (low ? 0.4 : 0.32) + 0.16 * roll(4) : 0.24 + 0.14 * roll(4),
           swell = great
             ? low
-              ? 1.42
+              ? 1.5
               : massNear(map, s) > 0.4
-                ? 1.24 + 0.24 * roll(5)
-                : 0.94
-            : 0.86;
-        put(id, along, o, fits(id, o) * swell * (0.94 + 0.12 * roll(6)));
+                ? 1.28 + 0.16 * roll(5)
+                : 1.08
+            : 0.94,
+          size = fits(id, o) * swell * (0.94 + 0.12 * roll(6));
+        // it stands in bare earth and grit, which run out past both its ends
+        put('apron', along, o - 0.04, (WIDE[id] * size * 0.52) / 100);
+        put(id, along, o, size);
         // what has come off it lies at its foot
         if (roll(7) < (rise > 1 ? 0.8 : great ? 0.45 : 0.2))
           put(
@@ -764,7 +780,7 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
       }
     }
     // here and there scree has run down over the step from the rock above, wider the farther it went
-    if (rockAbove(map, s) && roll(50) < 0.3)
+    if (rockAbove(map, s) && roll(50) < 0.14)
       for (let n = 0; n < 9; n++) {
         const down = 0.1 + 2.1 * roll(51 + n) ** 0.8,
           t = (roll(61 + n) - 0.5) * (0.35 + 0.5 * down),
@@ -794,7 +810,7 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
           s.hi,
         );
     // small stones half sunk in the grass below the banks, of three sizes, most right by the masses
-    const many = over > -0.02 ? 3 : over > -0.09 ? 2 : 1;
+    const many = over > -0.02 ? 2 : over > -0.09 ? 1 : 0;
     for (let n = 0; n < many; n++) {
       if (roll(12 + n) > 0.66) continue;
       const size = roll(20 + n);
@@ -809,6 +825,52 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
   return out;
 }
 
+/** The most tiles of a level that stands up by itself and is a knoll. */
+const KNOLL = 4;
+/** A few tiles that stand up by themselves on stony land: low rock and what grows round it, and no wedge of turf. */
+function knollAt(map: GameMap, x: number, y: number): IslePiece[] {
+  const level = levelAt(map, x, y);
+  if (level < 1 || !DRY.has(map.terrain[y * map.w + x])) return [];
+  // on stony land, though its own ground may be the grass of a hill
+  const stony = [-1, 1].some((d) =>
+    [y * map.w + x + d, (y + d) * map.w + x].some((k) =>
+      [Terrain.Rock, Terrain.Mountain].includes(map.terrain[k]),
+    ),
+  );
+  if (!stony) return [];
+  // all of the level that hangs together, given up when it is more than a knoll
+  const all = [[x, y]];
+  for (let n = 0; n < all.length; n++)
+    for (const [a, b] of [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ]) {
+      const nx = all[n][0] + a,
+        ny = all[n][1] + b;
+      if (!inside(map, nx, ny)) return [];
+      if (levelAt(map, nx, ny) < level || all.some(([p, q]) => p === nx && q === ny)) continue;
+      all.push([nx, ny]);
+      if (all.length > KNOLL) return [];
+    }
+  // it is asked at each of them: the nearest to the camera has the rock
+  const front = all.reduce((p, q) => (q[0] + q[1] + q[0] / 99 > p[0] + p[1] + p[0] / 99 ? q : p));
+  if (front[0] !== x || front[1] !== y) return [];
+  const roll = (n: number) =>
+      hash2(x + map.originX + n * 17, y + map.originY - n * 5, map.seed + 5467),
+    at = (id: string, a: number, b: number, scale: number): IslePiece => ({
+      ...{ id: `land_stone/${id}`, x: x + a, y: y + b, foam: false },
+      scale,
+    });
+  return [
+    at('apron', 0.1, 0.1, 0.3),
+    at(roll(1) < 0.5 ? 'sunk_crag_table' : 'sunk_crag_run_l', 0.12, 0.08, 0.56 + 0.1 * roll(2)),
+    at('dwarf_pine', -0.3, 0.12, 0.8),
+    at('blocks', 0.34, 0.3, 0.5),
+    at('stones', 0.05, 0.42, 0.55),
+  ];
+}
 /** How a stream or the ice goes down between rocks: what stands at the sides of its steps. */
 const WALLS = ['crag_cleft', 'crag_left', 'crag_leaning', 'crag_right', 'crag_table'];
 /** The crags at both sides of the step on tile (x, y) that water falls or ice breaks over. */
@@ -868,6 +930,7 @@ function onTile(map: GameMap, x: number, y: number): readonly IslePiece[] {
         }
         take(cragsAt(map, x + dx, y + dy));
       }
+  if (DEFAULT_RELIEF.crags) take(knollAt(map, x, y));
   tiles.set(i, out.length ? out : NONE);
   return out;
 }

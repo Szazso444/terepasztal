@@ -299,6 +299,8 @@ void main() {
         : ${is('stone')} ? vec3(0.02, 0.30, 0.70) : vec3(0.10, 0.50, 0.32);
       float lit = smoothstep(span.x, span.y, (near - wide) / max(wide, 0.12));
       snow = clamp(lit + (1.0 - at(vec2(-5.0, -9.0))) * span.z, 0.0, 1.0);
+      // the moss on a rock lies level and holds it; the rock's faces are too steep for much
+      if (${is('stone')}) snow = max(snow * 0.72, green * 0.96);
       if (${is('leaf', 'bloom', 'evergreen')}) {
         // a trunk stays bare
         float up = (vBox.w - vUV.y) / (vBox.w - vBox.y);

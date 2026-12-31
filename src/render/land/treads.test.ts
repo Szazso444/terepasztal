@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgeAt, stepLight, withinStep } from './treads';
+import { HillForm, earthAt, edgeAt, slopeLight, stepLight, withinStep } from './treads';
 
 const W = 60,
   H = 12;
@@ -51,5 +51,64 @@ describe('the light of a step on stony ground', () => {
       expect(withinStep(tiles, W, H, x, 4.6, 4)).toBe(0);
       expect(withinStep(tiles, W, H, x, 5.5, 3.5)).toBeCloseTo(0.5);
     }
+  });
+});
+
+describe('the light of a slope where level follows level', () => {
+  /** A plane that climbs two levels a tile along x and one along y, cut into whole levels: all zigzag. */
+  const size = 40,
+    levels = new Uint8Array(size * size).map((_, k) => 118 - 2 * (k % size) - Math.floor(k / size)),
+    form = new HillForm();
+  form.begin(levels, size, size, 12, 12, 16, 16);
+
+  it('is told a step by itself from a slope of many', () => {
+    form.read(20, 20);
+    expect(form.close).toBe(1);
+    const one = new Uint8Array(size * size).map((_, k) => (k % size < 20 ? 3 : 2)),
+      by = new HillForm();
+    by.begin(one, size, size, 12, 12, 16, 16);
+    for (let x = 14; x < 26; x += 0.2) {
+      by.read(x, 20);
+      expect(by.close).toBeLessThan(0.05);
+    }
+  });
+
+  it('draws each level as one long line that runs straight on, whatever the tiles do', () => {
+    const out = { light: 1, shade: 0 };
+    // along one level of the plane (2 down along x is 1 up along -y) the edge stays in one place
+    for (const at of [58.8, 61.8, 64.8]) {
+      const places: number[] = [];
+      for (let y = 14; y < 26; y += 0.25) {
+        let best = 0,
+          where = NaN;
+        for (let d = -0.6; d <= 0.6; d += 0.02) {
+          const x = (118 - at - y) / 2 + d / 2;
+          form.read(x, y);
+          slopeLight(form, x, y, (x - y) * 32, (x + y) * 16 - form.h * 10, out);
+          if (out.light > best) {
+            best = out.light;
+            where = d;
+          }
+        }
+        expect(best).toBeGreaterThan(1.08);
+        places.push(where);
+      }
+      for (let n = 1; n < places.length; n++) {
+        const jump = Math.abs(places[n] - places[n - 1]);
+        // (or it is the edge of the next level, a whole one on)
+        expect(Math.min(jump, Math.abs(1 - jump))).toBeLessThan(0.36);
+      }
+    }
+  });
+
+  it('lies bare in short stretches, and grass for the most part', () => {
+    let bare = 0,
+      all = 0;
+    for (let x = 0; x < 300; x += 0.5) {
+      all++;
+      if (earthAt(4, 1, x, 7) > 0.5) bare++;
+    }
+    expect(bare / all).toBeGreaterThan(0.03);
+    expect(bare / all).toBeLessThan(0.3);
   });
 });

@@ -246,7 +246,14 @@ describe('the crags of the hills', () => {
         if (!/sunk_crag_|fall_/.test(p.id)) continue;
         const k = Math.round(p.y) * map.w + Math.round(p.x);
         if (![Terrain.Rock, Terrain.Mountain].includes(map.terrain[k])) continue;
-        const f = frames[p.id];
+        const f = frames[p.id],
+          level = levelAt(map, Math.round(p.x), Math.round(p.y));
+        // (a knoll of a few tiles has a rock of its own)
+        let same = 0;
+        for (let dy = -2; dy <= 2; dy++)
+          for (let dx = -2; dx <= 2; dx++)
+            if (levelAt(map, Math.round(p.x) + dx, Math.round(p.y) + dy) >= level) same++;
+        if (same <= 6 && level > 0) continue;
         low++;
         expect((f.ay / resolution) * (p.scale ?? 1)).toBeLessThan(24);
         // (a crag that would stand on another's head is gone, what lay beside it stays)

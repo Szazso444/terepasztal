@@ -16,7 +16,8 @@
  * value `[x0, y0, x1, y1]` takes only that part of the cell (shares of it); four more numbers
  * leave a part of that out again. A sheet's `ease` (0 to 1) takes that much of the dark contour off its pieces;
  * its `root` cuts their feet to blades that many texels high; its
- * `sunk` (`{ of, below, tone }`) names those that are there a second time as `sunk_<id>`, half under the turf. Sheets are `cells` x
+ * `sunk` (`{ of, below, tone }`) names those that are there a second time as `sunk_<id>`, half under the turf;
+ * its `bent` (`{ <id>: { of, lean, wide, high } }`) makes other rocks of its pieces. Sheets are `cells` x
  * `cells`, row by row, on a flat backdrop, as tools/isle-sprites.mjs takes them; the loose specks a
  * painted sheet has between its pieces are left out.
  *
@@ -187,6 +188,42 @@ export function sunk(f, key, below, tone) {
   return { key, png, ax: f.ax, ay: Math.min(f.ay, line - 4) };
 }
 
+/**
+ * The frame `key` as another rock: `wide` and `high` times its size, and its columns lean `lean` to the
+ * right for every texel up. It stands on the same foot.
+ */
+export function bent(f, key, { lean = 0, wide = 1, high = 1 }) {
+  const { width: w, height: h, data } = f.png,
+    foot = f.ay * high,
+    H = Math.ceil(h * high),
+    left = Math.ceil(Math.max(0, -lean * foot, lean * (H - foot))),
+    W = Math.ceil(w * wide + Math.abs(lean) * H) + 2,
+    png = new PNG({ width: W, height: H });
+  png.data.fill(0);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const u = (x + 0.5 - left - lean * (foot - y)) / wide - 0.5,
+        v = (y + 0.5) / high - 0.5,
+        i = Math.floor(u),
+        j = Math.floor(v),
+        sum = [0, 0, 0, 0];
+      for (let q = 0; q < 4; q++) {
+        const a = i + (q & 1),
+          b = j + (q >> 1);
+        if (a < 0 || b < 0 || a >= w || b >= h) continue;
+        const k = (b * w + a) * 4,
+          much = (q & 1 ? u - i : 1 - u + i) * (q >> 1 ? v - j : 1 - v + j) * data[k + 3];
+        for (let c = 0; c < 3; c++) sum[c] += data[k + c] * much;
+        sum[3] += much;
+      }
+      if (sum[3] < 1) continue;
+      const k = (y * W + x) * 4;
+      for (let c = 0; c < 3; c++) png.data[k + c] = Math.round(sum[c] / sum[3]);
+      png.data[k + 3] = Math.round(sum[3]);
+    }
+  return { ...f, key, png, ax: f.ax * wide + left, ay: foot };
+}
+
 /** The frame with its foot cut to blades up to `depth` texels high, which the ground's turf shows through. */
 export function rooted(f, depth) {
   const { width: w, height: h, data } = f.png,
@@ -278,7 +315,7 @@ export function run(
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
     { sheets } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const items = sheets.flatMap(({ file, cells, pieces, ease, root, sunk: half }) => {
+  const items = sheets.flatMap(({ file, cells, pieces, ease, root, sunk: half, bent: turned }) => {
     const frames = framesOf(join(dir, file), cells, pieces, group, biome);
     return [
       ...frames,
@@ -288,6 +325,13 @@ export function run(
           `${group}/sunk_${id}`,
           half.below,
           half.tone,
+        ),
+      ),
+      ...Object.entries(turned ?? {}).map(([key, { of, ...how }]) =>
+        bent(
+          frames.find((f) => f.key === `${group}/${of}`),
+          `${group}/${key}`,
+          how,
         ),
       ),
     ].map((f) => {

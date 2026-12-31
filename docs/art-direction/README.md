@@ -108,7 +108,10 @@ and three hill/mountain/void variants present in the catalog.
   between are those of any turf (`land/bank.ts`, `land/verdure.ts`) under a light that follows the level alone along
   all of a step (`land/treads.ts`): its edge is lit and fades inward over a third of a tile, a soft shade
   begins right under it, and `land/hillSteps.test.ts` measures that a player can tell it. How strong it
-  is wanders and differs from step to step. Stones and low growth sit on the edge. The treads are short turf, straw, gravel
+  is wanders and differs from step to step. Stones and low growth sit on the edge.
+  Where level follows level within a tile or two the light goes by the smooth hill through them, so that
+  every level is one long line across the slope, and short stretches of a bank lie bare. A crag holds the
+  bank up in its own length: it stands close to the step, in earth and grit that run out past its ends. The treads are short turf, straw, gravel
   and bare plates of rock, with less grass and fewer flowers the higher they lie (`land/stone.ts`).
   Small stones are painted into the ground with their chunk (`land/litter.ts`), as they never
   move. On green hills one group stands in a

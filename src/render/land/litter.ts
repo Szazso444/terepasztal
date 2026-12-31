@@ -3,6 +3,7 @@
  * their own they were hundreds more to sort and draw in every frame; the painter lays them down once,
  * with the chunk they lie on, as it does the pools of shade (shade.ts). litterList.ts hands them over.
  */
+import { surfaceNoise } from '../terrainMaterials';
 
 /** The pictures of `land_stone` that are painted, by the number they go by in a list. */
 export const LITTER = [
@@ -17,7 +18,10 @@ export const LITTER = [
   'sunk_blocks',
   'sunk_mossy',
   'sunk_slab',
+  'apron',
 ] as const;
+/** The last is no picture but the bare earth and grit at a rock's foot; its scale is half its width in hundreds of world px. */
+const APRON = LITTER.length - 1;
 /** The largest that is, against its picture: a greater one stands, and something may go behind it. */
 const MOST = 0.86;
 /** The number of piece `id` drawn `scale` of its picture, or -1 for one that stands by itself. */
@@ -84,6 +88,10 @@ export class LitterPainter {
     else this.px.fill(0, 0, size);
     const { px } = this;
     for (let q = 0; q + LITTER_SIZE <= list.length; q += LITTER_SIZE) {
+      if (list[q] === APRON) {
+        this.apron(list[q + 1], list[q + 2], list[q + 3] * 100, left, top, width, height, scale);
+        continue;
+      }
       const f = this.frames[list[q]];
       if (!f) continue;
       // texels to a pixel of the picture, and how many of them are averaged each way
@@ -125,6 +133,43 @@ export class LitterPainter {
     }
   }
 
+  /** Bare earth with grit round (X, Y), `half` world px to each side, ragged and thin at its rim. */
+  private apron(
+    X: number,
+    Y: number,
+    half: number,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    scale: number,
+  ) {
+    const { px } = this,
+      high = half * 0.34,
+      j0 = Math.max(0, Math.ceil((Y - high - top) * scale)),
+      j1 = Math.min(height - 1, Math.floor((Y + high - top) * scale)),
+      i0 = Math.max(0, Math.ceil((X - half - left) * scale)),
+      i1 = Math.min(width - 1, Math.floor((X + half - left) * scale));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const u = left + (i + 0.5) / scale,
+          v = top + (j + 0.5) / scale,
+          d = Math.hypot((u - X) / half, (v - Y) / high),
+          rag = surfaceNoise(u * 0.13, v * 0.24, 671) - 0.5,
+          grain = surfaceNoise(u * 0.8, v * 1.2, 673),
+          cover = Math.max(0, Math.min(1, (1 - d) * 2.2 + rag * 1.5 + (grain - 0.5) * 0.9)) * 0.72;
+        if (cover <= 0.02) continue;
+        this.any = true;
+        const p = (j * width + i) * 4,
+          own = grain > 0.7 ? GRIT : EARTH,
+          light = 0.82 + 0.36 * surfaceNoise(u * 1.1, v * 1.3, 675),
+          was = (px[p + 3] / 255) * (1 - cover),
+          all = cover + was;
+        for (let c = 0; c < 3; c++) px[p + c] = (own[c] * light * cover + px[p + c] * was) / all;
+        px[p + 3] = all * 255;
+      }
+  }
+
   /** Lays the stones at pixel `p` over `color`, under the season's `tint`; `snow` of it lies on their tops. */
   lay(p: number, color: number[], tint: number, snow: number) {
     const k = p * 4,
@@ -139,5 +184,8 @@ export class LitterPainter {
     }
   }
 }
+/** The earth at a rock's foot, and the grit in it. */
+const EARTH = [138, 124, 80],
+  GRIT = [178, 170, 148];
 /** Snow on a stone. */
 const SNOW = [214, 220, 226];

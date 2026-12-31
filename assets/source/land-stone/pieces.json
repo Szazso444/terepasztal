@@ -52,6 +52,12 @@
         "below": 0.66,
         "tone": [1, 1, 1]
       },
+      "bent": {
+        "crag_slant": { "of": "crag_left", "lean": 0.34, "wide": 1.12, "high": 0.8 },
+        "crag_low": { "of": "crag_table", "lean": -0.16, "wide": 1.3, "high": 0.66 },
+        "crag_long": { "of": "crag_run_r", "lean": -0.3, "wide": 1.3, "high": 0.7 },
+        "crag_steep": { "of": "crag_right", "lean": -0.26, "wide": 0.86, "high": 1.08 }
+      },
       "pieces": [
         ["crag_left", 72, 0.17, "small"],
         ["crag_right", 72, 0.17, "small"],
