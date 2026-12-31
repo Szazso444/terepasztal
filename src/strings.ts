@@ -1332,6 +1332,7 @@ const EN = {
       critical: 'Gridlocked',
     } as Record<string, string>,
     orphaned: (n: string) => `${n}: no platform track`,
+    cutOff: (n: string) => `${n}: its rails do not reach a depot`,
     unwired: (n: string) => `${n}: no power line connected`,
     starved: (n: string, r: string) => `${n}: waiting for ${r}`,
     noStore: (n: string, range: number) => `${n}: no store within ${range} tiles`,
@@ -1709,6 +1710,8 @@ const EN = {
     tips: {
       noPlatform: (n: string) =>
         `${n} has no track next to it. Lay a straight piece touching the station.`,
+      cutOff: (n: string) =>
+        `The rails of ${n} do not reach a depot. Its mark on the map shows where they break: turn or lay the track there.`,
       noTrain:
         'Open the Depot (F), pick the locomotive and wagons and press Send out. The route is automatic.',
       idleStock: (n: number) =>
@@ -4522,6 +4525,9 @@ const EN = {
     firstGoods: (good: string) => `${good} ✓ → sell for money`,
     layLoopFor: (cost: string) => `Lay a passing loop · ${cost}`,
     ownLine: 'Free gate → new station',
+    /** a station has rails, and they do not reach the depot: said in place of "build a station" */
+    railGap: (station: string) => `The rails of ${station} do not reach the depot`,
+    showGap: 'Show the break',
     ownTrack: 'new line',
     /** the line is full and no loop fits: another train is put forward */
     otherTrain: 'Suggest another train',

@@ -235,6 +235,8 @@ export interface UiHost {
   endDepotPeek(): void;
   /** look at what a notice points to */
   focusNotice(n: Notice): void;
+  /** look at a tile of the map */
+  focusTile(at: { x: number; y: number }): void;
   /** back to the field view, the camera over a tile */
   returnToRts(tx: number, ty: number): void;
   /** the camera over a world point */
@@ -487,6 +489,10 @@ export function createPlayUi(
     d.screens.close();
     if (tool === 'track') toolbar.bar.openAt(0);
     else toolbar.select(tool);
+  };
+  depot.onShowTile = (at) => {
+    d.screens.close();
+    host.focusTile(at);
   };
   depot.onWorkshop = () => d.screens.push(craftingScreen);
   depot.onFocusTrain = (t) => host.focusTrain(t);
