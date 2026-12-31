@@ -3,7 +3,7 @@ import { DIR_DX, DIR_DY, HALF_H, HALF_W, tileToWorld, type Dir } from '../engine
 import { hash2 } from '../engine/rng';
 import type { GameMap } from '../world/tiles';
 import { Terrain } from '../world/tiles';
-import { headwaterAt, waterfallAt } from '../world/waterfalls';
+import { Headwater, headwaterAt, waterfallAt } from '../world/waterfalls';
 import { coursePoint, plumb } from './hillStream';
 import { landscapeNoise } from './landscapeModel';
 import { channelsOf } from './waterPaint';
@@ -1073,7 +1073,9 @@ export class WaterMotion {
         for (let s = 0; s < (busy ? 1 : 2); s++) this.lay(broad, 96 + s * 5, true);
         for (let s = 0; s < count; s++) this.lay(fine, 131 + s * 5, false);
       }
-      if (headwaterAt(map, x, y)) this.spring(cx, cy + z, clock, hash2(wx, wy, 94));
+      // (the melt of a glacier comes out of its gate, not up from the ground)
+      if (headwaterAt(map, x, y) === Headwater.Spring)
+        this.spring(cx, cy + z, clock, hash2(wx, wy, 94));
     }
     this.fill(0, wet);
     this.fill(1, film);
@@ -1283,7 +1285,7 @@ export class WaterMotion {
         falls = mid < 0.34 ? before : mid > 1.66 ? next : mid > 0.66 && mid < 1.34 ? after : false,
         fade = Math.sin(r * Math.PI),
         out = falls ? this.falling : this.fine,
-        bucket = Math.min(BUCKETS - 1, Math.floor(fade * (falls ? 0.75 : 0.8) * BUCKETS));
+        bucket = Math.min(BUCKETS - 1, Math.floor(fade * (falls ? 0.5 : 0.7) * BUCKETS));
       if (bucket < 1) continue;
       out[bucket].push4(runs[0], runs[1] + runs[2], runs[3], runs[4] + runs[5]);
     }

@@ -394,10 +394,10 @@ export function streamAt(p: StreamSite, o: Lay) {
   if (slope > 0) {
     // the face: deep shade behind the water under the lip, tongues of it falling clear
     over(o, r * 0.84, g * 0.9, b1 * 0.92, slope * 0.8 * inside);
-    const thread = 0.68 * n2(from0 * 34 + 3, run * 1.6) + 0.32 * n2(from0 * 71 + 9, run * 2.6 + 5),
+    const thread = 0.76 * n2(from0 * 27 + 3, run * 1.6) + 0.24 * n2(from0 * 58 + 9, run * 2.6 + 5),
       behind = (1 - smooth((down - 0.05) / 0.6)) * smooth((0.62 - thread) / 0.2);
     lay(o, SHADE, slope * (0.3 + 0.5 * behind) * (1 - 0.6 * smooth((down - 0.3) / 0.6)) * inside);
-    const falls = smooth((thread + 0.22 * w + 0.1 * down - 0.54) / 0.22);
+    const falls = smooth((thread + 0.22 * w + 0.1 * down - 0.52) / 0.3);
     lay(o, FOAM, slope * falls * (0.5 + 0.28 * tall + 0.12 * down) * inside);
     lay(o, FOAM, slope * (1 - smooth(Math.abs(down - 0.06) / 0.09)) * (0.3 + 0.5 * w) * inside);
   }

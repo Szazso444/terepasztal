@@ -413,8 +413,9 @@ function iceLine(c: Channels, map: LandscapeMap, i: number, x: number, y: number
   // full width: the banks of rubble lie on the tiles beside it, the edge between wandering
   const wander =
     (landscapeNoise(wx * 3.7 + 11, wy * 3.7 + 2, map.seed) - 0.5) * 0.12 +
-    (landscapeNoise(wx * 8.9 + 5, wy * 8.9 + 31, map.seed) - 0.5) * 0.05;
-  let line = 0.42 + wander,
+    (landscapeNoise(wx * 8.9 + 5, wy * 8.9 + 31, map.seed) - 0.5) * 0.07 +
+    (landscapeNoise(wx * 19 + 3, wy * 19 + 17, map.seed) - 0.5) * 0.045;
+  let line = 0.4 + wander,
     past = -9;
   for (const f of c.fronts.get(i) ?? []) {
     if (!f.end) continue;
@@ -473,34 +474,66 @@ export function iceSideAt(
   const wx = x + map.originX,
     wy = y + map.originY,
     lump = n2(wx * 6.1 + 3, wy * 6.1 + 5);
-  if (d > -0.02) {
-    const lies =
-      smooth((d + 0.02) / 0.03) * (1 - smooth((d - 0.03 - 0.15 * lump * (1 - steep)) / 0.05));
-    if (lies > 0) {
-      gravel(stones);
-      // dark where it lies against the ice
-      const k = 0.72 + 0.34 * smooth(d / 0.09);
-      over(o, stones[0] * k, stones[1] * k, stones[2] * k, lies);
+  // the ground it has melted off: wet dark earth, with rubble thick in places and thin in others
+  if (d > -0.03) {
+    const reach = (0.05 + 0.17 * lump) * (1 - 0.8 * steep),
+      out = 1 - smooth((d - reach) / 0.06),
+      heap = n2(wx * 12 + 8, wy * 12 + 1),
+      under = smooth((d + 0.03) / 0.02);
+    if (out > 0) {
+      over(o, 74, 66, 50, under * out * 0.85);
+      const lies = under * out * smooth((heap - 0.4 + 0.25 * lump) / 0.12);
+      if (lies > 0) {
+        gravel(stones);
+        const k = 0.66 + 0.36 * smooth(d / 0.09);
+        over(o, stones[0] * k, stones[1] * k, stones[2] * k, lies);
+      }
     }
   }
   if (d >= 0.02 || !own) return;
   const tx = i % map.w,
     ty = (i - tx) / map.w,
     on = 1 - smooth((d + 0.02) / 0.04),
+    deepIn = -d,
     // its near sides show how thick it is, the far ones only their edge
     faces = smooth((iceLine(c, map, of, x + 0.05, y + 0.05) - d) / 0.05),
-    deep = 0.05 + 0.05 * faces + 0.03 * (lump - 0.5),
-    side = 1 - smooth((-d - deep) / 0.02),
-    crest = smooth((-d - deep) / 0.02) * (1 - smooth((-d - deep - 0.05) / 0.05));
+    deep = 0.03 + 0.085 * faces + 0.03 * (lump - 0.5),
+    side = 1 - smooth((deepIn - deep) / 0.012),
+    crest = smooth((deepIn - deep) / 0.012) * (1 - smooth((deepIn - deep - 0.02) / 0.035));
+  // old ice: greyer than new snow, and in shade on the side away from the light
+  over(o, 158, 180, 190, 0.2 * on);
+  over(o, 108, 144, 170, 0.42 * faces * (1 - smooth((deepIn - 0.1) / 0.2)) * on);
   if (winter > 0) {
     // between the snows the ice is blue glass: deep, with a few bright bands of sky across it
     const band = smooth((n2((wx - wy) * 2.2 + 3, (wx + wy) * 0.7) - 0.58) / 0.12);
     over(o, 128, 180, 222, 0.5 * winter * on);
     over(o, 226, 240, 250, 0.4 * band * winter * on);
   }
-  const shade = 1 - smooth(-d / (deep + 0.01));
-  over(o, 150 - 62 * shade, 186 - 54 * shade, 212 - 44 * shade, side * on * (0.4 + 0.5 * faces));
-  over(o, 226, 236, 242, crest * on * 0.6);
+  // its side: blue where it is cut fresh, dark and wet at the foot, a lit edge along the top
+  const foot = 1 - smooth(deepIn / (deep + 0.005)),
+    cut = 0.86 + 0.28 * n2((wx - wy) * 21, 3.7);
+  over(
+    o,
+    (128 - 62 * foot) * cut,
+    (164 - 74 * foot) * cut,
+    (188 - 82 * foot) * cut,
+    side * on * (0.35 + 0.6 * faces),
+  );
+  over(o, 228, 236, 240, crest * faces * on * 0.75);
+  // toward its rim it is thin and dirty: grit melted out of it, in patches, with stones on it
+  const thin = 1 - smooth((deepIn - 0.05 - 0.15 * lump) / 0.1),
+    grit = n2(wx * 15 + 2, wy * 15 + 13);
+  over(o, 134, 128, 110, thin * (0.22 + 0.5 * smooth((grit - 0.42) / 0.2)) * on);
+  if (thin > 0 && grit > 0.6) {
+    gravel(stones);
+    over(
+      o,
+      stones[0] * 0.85,
+      stones[1] * 0.85,
+      stones[2] * 0.85,
+      thin * smooth((grit - 0.6) / 0.05) * on,
+    );
+  }
   const legs = c.legs[i];
   let from = -1,
     to = -1;
@@ -511,6 +544,11 @@ export function iceSideAt(
     }
   if (from < 0) return;
   courseAt(from, to < 0 ? from : to, x - tx, y - ty, iced);
+  // a line or two of debris it carries down with it
+  const band = 0.13 * (n2((wx + wy) * 0.6, 7.1) - 0.5) + 0.12,
+    carried =
+      (1 - smooth(Math.abs(iced.q - band) / 0.045)) * smooth((n2(wx * 9 + 4, wy * 9) - 0.4) / 0.2);
+  over(o, 128, 122, 108, carried * on * 0.5);
   const wxTile = tx + map.originX,
     wyTile = ty + map.originY,
     bow = iced.s * 3.1 + 1.5 * iced.q * iced.q + 0.5 * (n2(wx * 5 + 7, wy * 5) - 0.5) + 0.2,
@@ -519,11 +557,15 @@ export function iceSideAt(
     // it opens at one side of the ice and closes on the way over
     side0 = hash2(nth + 3 * wxTile, wyTile, 1201) < 0.5 ? -1 : 1,
     way = (0.4 + side0 * iced.q) / (0.45 + 0.35 * hash2(nth, wxTile + wyTile, 1203));
+  // none at a step, whose own edge and foot break the ice there
+  for (const f of c.fronts.get(i) ?? [])
+    if (Math.abs((x - f.mx) * f.dx + (y - f.my) * f.dy) < 0.34) return;
   // here and there one, not a row of them
   if (way >= 1 || hash2(nth + 5 * wxTile, wyTile, 1193) < 0.55) return;
   const open = 0.075 * (1 - Math.max(0, way)) ** 0.8,
     crack = 1 - smooth((Math.abs(off) - open * 0.35) / (0.012 + open * 0.8)),
-    core = 1 - smooth(Math.abs(off - open * 0.15) / (0.01 + open * 0.55));
+    core = 1 - smooth(Math.abs(off - open * 0.15) / (0.02 + open * 0.55));
+  if (open < 0.012) return;
   over(o, 132, 176, 206, crack * on * 0.75 * smooth((1 - way) / 0.3));
   over(o, 66, 112, 150, core * on * 0.75 * smooth((1 - way) / 0.4));
 }
@@ -575,7 +617,7 @@ const texel = [0, 0, 0];
 
 /** Where the cave of an ice front opens along its edge, and how far either way, in tiles. */
 const CAVE_C = 0;
-const CAVE_HW = 0.25;
+const CAVE_HW = 0.23;
 
 /** How high the end of the ice stands `al` tiles off its middle, 0 to 1: a rounded snout, uneven. */
 function snout(al: number) {
@@ -661,26 +703,34 @@ export function frontAt(
       r += (118 - r) * dirt * 0.6;
       g += (112 - g) * dirt * 0.6;
       b += (100 - b) * dirt * 0.6;
+      // its right side is turned from the light, and grit runs down along both its edges
+      const turned = 1 - 0.2 * smooth((al - 0.05) / 0.35),
+        edge =
+          smooth((Math.abs(al) - 0.27) / 0.1) * smooth((n2(al * 24 + 3, hF * 0.12) - 0.4) / 0.2);
+      r = r * turned + (126 - r * turned) * edge * 0.6;
+      g = g * turned + (120 - g * turned) * edge * 0.6;
+      b = b * (0.4 + 0.6 * turned) + (104 - b) * edge * 0.6;
       const cx = (al - CAVE_C) / CAVE_HW;
       if (f.end && Math.abs(cx) < 1) {
-        // a low hollow the melt has eaten out, its roof uneven
-        const H =
-          face * (0.56 + 0.2 * n2(al * 9 + 2, 4.4)) * (1 - cx * cx) ** 0.6 * (1 + 0.16 * cx);
-        if (hF < H) {
-          const q = hF / H;
-          const deep = smooth((0.8 - Math.abs(cx)) / 0.5) * smooth((0.95 - q) / 0.45);
-          let mr = 84 + (14 - 84) * deep;
-          let mg = 148 + (48 - 148) * deep;
-          let mb = 188 + (88 - 188) * deep;
-          const floor = 1 - smooth((hF - 0.2) / 0.7);
-          mr += (84 - mr) * floor;
-          mg += (160 - mg) * floor;
-          mb += (170 - mb) * floor;
-          const k = smooth((H - hF) / 0.8);
-          r += (mr - r) * k;
-          g += (mg - g) * k;
-          b += (mb - b) * k;
-        }
+        // the gate the melt runs out of: a low broken arch in the ice, dark inside, its roof
+        // thick enough to see the blue underside of, with a lit lip round it
+        const lean = cx + 0.12 * (1 - cx * cx),
+          H =
+            face *
+            0.56 *
+            Math.sqrt(1 - lean * lean) *
+            (0.86 + 0.24 * n2(al * 10 + 2, 4.4) + 0.16 * n2(al * 27 + 5, 1.7)),
+          hollow = smooth((H - hF) / 0.4 + 0.5),
+          roof = 1 - smooth((H - hF - 0.5 - 1.1 * n2(al * 21 + 7, 2.6)) / 0.6),
+          lipOf = (1 - smooth((hF - H) / 1.1)) * (1 - hollow) * n2(al * 17 + 1, 6.2) * 1.3;
+        r += (232 - r) * lipOf * 0.85;
+        g += (240 - g) * lipOf * 0.85;
+        b += (245 - b) * lipOf * 0.85;
+        // darkest at the back; the water on its floor takes a little light
+        const floor = 1 - smooth((hF - 0.5) / 0.8);
+        r += (12 + 52 * roof + 22 * floor - r) * hollow;
+        g += (26 + 82 * roof + 62 * floor - g) * hollow;
+        b += (36 + 100 * roof + 70 * floor - b) * hollow;
       }
       over(o, r, g, b, iw);
     }

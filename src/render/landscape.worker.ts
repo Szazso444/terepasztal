@@ -289,7 +289,12 @@ self.onmessage = async (event: MessageEvent) => {
         const tx = bx + z / 32,
           ty = by + z / 32;
         if (tx < -0.5 || ty < -0.5 || tx >= map.w - 0.5 || ty >= map.h - 0.5) continue;
-        if (tx < x - 0.57 || ty < y - 0.57 || tx >= x + w - 0.43 || ty >= y + h - 0.43) continue;
+        if (tx < x - 0.57 || ty < y - 0.57 || tx >= x + w - 0.43 || ty >= y + h - 0.43) {
+          // a neighbour's ground, and not the next step of this chunk's own: past a crest
+          if (Math.max(x - 0.57 - tx, y - 0.57 - ty, tx - x - w + 0.43, ty - y - h + 0.43) > LEAP)
+            pixels[(py * width + px) * 4] = PAST_CREST;
+          continue;
+        }
         const wx = tx + map.originX,
           wy = ty + map.originY;
         const tileIndex = Math.round(ty) * map.w + Math.round(tx),
@@ -842,6 +847,7 @@ self.onmessage = async (event: MessageEvent) => {
         pixels[k + 3] = 255;
       }
     cliffs.outline(pixels, width, height, scale);
+    widen(pixels, width, height);
     ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
     // Identical world-seeded strokes overlap without extending chunk alpha boundaries.
     ctx.globalCompositeOperation = 'source-atop';
@@ -1273,6 +1279,45 @@ const snowColor = [0, 0, 0];
 const stone = [0, 0, 0];
 /** Snow where the snow picture is missing. */
 const PLAIN_SNOW = [234, 239, 246];
+/** How far over its border, in tiles, a point beside a chunk's own ground lies where a crest is between. */
+const LEAP = 0.12;
+/** What marks such a pixel, in its red, until the chunk is done. */
+const PAST_CREST = 1;
+/** The alpha of a pixel carried over a crest: as good as whole, and told from the chunk's own. */
+const CARRIED = 254;
+/**
+ * Carries a chunk's edge two pixels on over a crest. On open ground two chunks lie one over the
+ * other along their border; where a crest hides the ground behind it they only met, pixel to pixel, and
+ * drawn small or off the grid both edges were half clear there: the page showed through as a thin dark
+ * line, ruled along the border over grass and ice.
+ */
+function widen(pixels: Uint8ClampedArray, width: number, height: number) {
+  const at: number[] = [];
+  for (let p = 0; p < width * height; p++)
+    if (!pixels[p * 4 + 3] && pixels[p * 4] === PAST_CREST) {
+      pixels[p * 4] = 0;
+      at.push(p);
+    }
+  if (!at.length) return;
+  const whole = new Uint32Array(pixels.buffer, pixels.byteOffset, width * height),
+    got = new Uint32Array(at.length);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let k = 0; k < at.length; k++) {
+      const p = at[k],
+        x = p % width;
+      got[k] =
+        whole[p] ||
+        (x > 0 && whole[p - 1]) ||
+        (x + 1 < width && whole[p + 1]) ||
+        (p >= width && whole[p - width]) ||
+        (p + width < whole.length && whole[p + width]) ||
+        0;
+    }
+    for (let k = 0; k < at.length; k++) whole[at[k]] = got[k];
+  }
+  // not its own paint: a neighbour that has the point has it right
+  for (const p of at) if (pixels[p * 4 + 3]) pixels[p * 4 + 3] = CARRIED;
+}
 /** How much snow the last point took, and the brightest snow and ice may be: #DCE1E4. */
 let snowed = 0;
 const SNOW_CAP = [220, 225, 228];

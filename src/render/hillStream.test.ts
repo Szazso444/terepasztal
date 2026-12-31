@@ -14,6 +14,7 @@ import {
   type Lay,
   type StreamSite,
 } from './hillStream';
+import { bankFor } from './riverBank';
 import { YOUNG, streamStones, treeHeight } from './streamStones';
 import { channelsOf, isRiver, riverAt, type Channels, type RiverPoint } from './waterPaint';
 
@@ -160,6 +161,14 @@ describe('the falls of a world', () => {
       }
     }
     expect(n).toBeGreaterThan(20);
+  });
+
+  it('keep their stones clear of a bridge on the next tile', () => {
+    // the stream of map 777 falls at (113, 76), beside a bridge on (113, 77)
+    const free = { occupied: () => false, paved: () => false, deck: () => false },
+      beside = { ...free, deck: (x: number, y: number) => x === 113 && y === 77 };
+    expect(bankFor(map, 113, 76, free).length).toBeGreaterThan(0);
+    for (const p of bankFor(map, 113, 76, beside)) expect(p.y).toBeLessThan(76.5 - 0.3);
   });
 
   it('shows the trees before them as young ones: every tree of the map still stands there', () => {
