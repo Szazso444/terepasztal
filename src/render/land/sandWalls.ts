@@ -201,6 +201,17 @@ export class SandWalls {
         if (at) at.push(own);
         else real.set(first + n, [own]);
       });
+    // nor is a fold so thin that its two sides lie on each other
+    for (const [c, all] of real)
+      real.set(
+        c,
+        all.filter(
+          (o) =>
+            !all.some(
+              (q) => q.hi === o.hi && q.front > 0 !== o.front > 0 && Math.abs(q.Y - o.Y) < 9,
+            ),
+        ),
+      );
     const later: (() => void)[] = [];
     for (const { first, list } of lines) later.push(this.slope(first, list, real, pic));
     // the tongues lie over every slope, their own and the one that begins beside it

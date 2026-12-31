@@ -299,7 +299,7 @@ function forms(season: Season): Forms {
       out[PAN] = Math.min(d.pan, free * 3 - 1.4);
       out[RIPPLES] =
         // a field of them begins and ends, with smooth sand between
-        step((surfaceNoise(s.wx / 3.8, s.wy / 3.8, 4143) - 0.51) / 0.1) *
+        step((surfaceNoise(s.wx / 3.8, s.wy / 3.8, 4143) - 0.56) / 0.1) *
         (0.6 + 0.9 * surfaceNoise(s.wx / 0.9, s.wy / 0.9, 4153)) *
         // they run thin over the stony ground, and do not stop at its edge
         unit(1.1 - d.stony * 0.45) *
@@ -425,6 +425,7 @@ function forms(season: Season): Forms {
           // a line of them is strong here and lost there
           k =
             v[RIPPLES] *
+            step((v[RIPPLES] - 0.3) / 0.35) *
             (0.75 + fray) *
             unit(1.7 * surfaceNoise(wx * 0.9 + Math.floor(p) * 3.7, wy * 0.9, 4185) - 0.35) *
             1.25;
