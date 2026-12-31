@@ -193,7 +193,8 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
   const points = at ? { points: at } : {};
   const town = current === null && over.town ? { town: over.town } : {};
   if (s.contract) {
-    const next = over.grow ?? over.tip;
+    // with the town's step there too, land waits: the line stays short enough to read
+    const next = over.town ? over.tip : (over.grow ?? over.tip);
     return {
       ...contractView(done, current, s.contract, w),
       ...(next ? { next } : {}),
