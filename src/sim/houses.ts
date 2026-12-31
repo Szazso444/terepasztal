@@ -1,3 +1,4 @@
+import { hasResearch } from './researchEffects';
 import type { Builder, Decor, PlacementCheck } from './build';
 import { decorDef } from './build';
 import { levelKey, lockReason } from './unlocks';
@@ -246,10 +247,14 @@ export class HouseRegistry {
   open(h: House) {
     return this.finished(h) && !h.work && !this.needs.stalled(h);
   }
+  /** Days a home takes for one more resident. */
+  get growthDays() {
+    return this.cfg.growthDays * (hasResearch('welcome_office') ? 0.5 : 1);
+  }
   /** Days until the next resident arrives in a house (null when nobody is coming). */
   growthDaysLeft(h: House): number | null {
     if (!this.open(h) || h.residents >= this.capacity(h) || !this.foodOk(h)) return null;
-    return Math.max(0, this.cfg.growthDays - h.grow);
+    return Math.max(0, this.growthDays - h.grow);
   }
 
   // ------------------------------------------------------------------ upgrades
@@ -396,7 +401,7 @@ export class HouseRegistry {
       if (this.finished(h)) {
         out.houses++;
         if (this.open(h) && h.residents < this.capacity(h) && this.foodOk(h))
-          out.growthPerDay += 1 / this.cfg.growthDays;
+          out.growthPerDay += 1 / this.growthDays;
       } else out.building++;
     }
     out.spawnAt = Math.ceil(this.cfg.spawnAt * out.capacity);
@@ -441,6 +446,7 @@ export class HouseRegistry {
   /** Advance construction and residents; the legacy spawn argument no longer creates houses. */
   tick(gdt: number, now: number, spawn = true) {
     const cfg = this.cfg;
+    const growthDays = this.growthDays;
     const days = gdt / daySeconds();
     for (const h of this.houses.values()) {
       if (!this.finished(h)) {
@@ -463,8 +469,8 @@ export class HouseRegistry {
         h.full = 0;
         if (!food) continue;
         h.grow += days;
-        while (h.grow >= cfg.growthDays && h.residents < cap) {
-          h.grow -= cfg.growthDays;
+        while (h.grow >= growthDays && h.residents < cap) {
+          h.grow -= growthDays;
           h.residents++;
         }
         if (h.residents >= cap) h.grow = 0;

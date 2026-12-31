@@ -129,6 +129,7 @@ export class TrackWear {
       (tonnes *
         rules.trackWearPerTonne *
         lineWearMul(pieceClassFor(p, entry)) *
+        (hasResearch('rail_grinding') ? 0.5 : 1) *
         rules.trackWearMul) /
       maxHp(p);
     this.lose(x, y, p, share);

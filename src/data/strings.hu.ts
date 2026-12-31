@@ -3113,6 +3113,54 @@ export const HU: Strings = {
         name: 'Távolsági jegy',
         effect: 'A viteldíj kétszer gyorsabban nő a távolsággal.',
       },
+      timetables: {
+        name: 'Menetrend',
+        effect: 'A vonatok legfeljebb feleannyi ideig várnak a teli kocsikra.',
+      },
+      rail_grinding: {
+        name: 'Síncsiszolás',
+        effect: 'A vonatok feleannyira koptatják a sínt.',
+      },
+      regenerative_braking: {
+        name: 'Visszatápláló fék',
+        effect: 'A villanymozdonyok harmadával kevesebb áramot fogyasztanak.',
+      },
+      high_capacity_cells: {
+        name: 'Nagy cellák',
+        effect: 'Az akkumulátoros kocsik kétszer annyi áramot tárolnak.',
+      },
+      prefab_parts: {
+        name: 'Előregyártott elemek',
+        effect: 'Minden bővítés feleannyi ideig tart.',
+      },
+      bulk_buying: {
+        name: 'Nagybani vásárlás',
+        effect: 'A piacon minden vásárlás 20%-kal olcsóbb.',
+      },
+      deep_cuttings: {
+        name: 'Mély bevágások',
+        effect: 'A dombos talaj többé nem lassítja a vonatokat.',
+      },
+      lean_rods: {
+        name: 'Takarékos fűtőelemek',
+        effect: 'Az atommozdonyok feleannyi fűtőelemet fogyasztanak.',
+      },
+      saver_lamps: {
+        name: 'Takarékos lámpák',
+        effect: 'A lakóházak feleannyi áramot fogyasztanak.',
+      },
+      banked_curves: {
+        name: 'Döntött ívek',
+        effect: 'A kanyarok többé nem lassítják a vonatokat.',
+      },
+      quick_start: {
+        name: 'Gyors indulás',
+        effect: 'A vonatok másfélszer olyan gyorsan gyorsulnak.',
+      },
+      welcome_office: {
+        name: 'Fogadóiroda',
+        effect: 'Az új lakók kétszer olyan gyorsan költöznek be.',
+      },
     },
     repeat: {
       track: {

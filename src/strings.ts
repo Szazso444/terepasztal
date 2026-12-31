@@ -3575,6 +3575,54 @@ const EN = {
         name: 'Distance Fares',
         effect: 'Fares grow twice as fast with the distance.',
       },
+      timetables: {
+        name: 'Timetables',
+        effect: 'Trains wait at most half as long for full wagons.',
+      },
+      rail_grinding: {
+        name: 'Rail Grinding',
+        effect: 'Trains wear the track half as much.',
+      },
+      regenerative_braking: {
+        name: 'Regenerative Braking',
+        effect: 'Electric engines use a third less power.',
+      },
+      high_capacity_cells: {
+        name: 'High-Capacity Cells',
+        effect: 'Battery wagons hold twice the power.',
+      },
+      prefab_parts: {
+        name: 'Prefabricated Parts',
+        effect: 'Every upgrade takes half the time.',
+      },
+      bulk_buying: {
+        name: 'Bulk Buying',
+        effect: 'Everything you buy on the market costs 20% less.',
+      },
+      deep_cuttings: {
+        name: 'Deep Cuttings',
+        effect: 'Hilly ground no longer slows your trains.',
+      },
+      lean_rods: {
+        name: 'Lean Rods',
+        effect: 'Atomic engines use half the fuel rods.',
+      },
+      saver_lamps: {
+        name: 'Saver Lamps',
+        effect: 'Homes use half the power.',
+      },
+      banked_curves: {
+        name: 'Banked Curves',
+        effect: 'Curves no longer slow your trains.',
+      },
+      quick_start: {
+        name: 'Quick Start',
+        effect: 'Trains pick up speed half as fast again.',
+      },
+      welcome_office: {
+        name: 'Welcome Office',
+        effect: 'New residents move in twice as fast.',
+      },
     },
     /** the small research a field repeats once its deck is empty */
     repeat: {

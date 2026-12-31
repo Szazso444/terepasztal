@@ -45,7 +45,8 @@ const DONE_EPSILON = 1e-6;
 export function upgradeSeconds(toLevel: number): number {
   if (!(toLevel >= 2)) return 0;
   const hours = UPGRADE_HOURS[Math.min(toLevel - 2, UPGRADE_HOURS.length - 1)];
-  return ((hours * daySeconds()) / 24) * rules.upgradeTimeMul;
+  const fast = hasResearch('prefab_parts') ? 0.5 : 1;
+  return ((hours * daySeconds()) / 24) * rules.upgradeTimeMul * fast;
 }
 
 /** A new work towards `toLevel`, or null when it takes no time and is done at once. */

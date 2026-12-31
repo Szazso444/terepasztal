@@ -95,6 +95,7 @@ export const NEEDS = needsJson as NeedDef[];
 
 /** The factor a season puts on a need; with the card Tiled Stove winter heats like autumn. */
 export function seasonUse(n: NeedDef, season: Season): number {
+  if (n.id === 'power' && hasResearch('saver_lamps')) return (n.season?.[season] ?? 1) / 2;
   const factor = n.season?.[season] ?? 1;
   return n.id === 'heating' && season === 'winter' && hasResearch('tiled_stove')
     ? Math.min(factor, n.season?.autumn ?? 1)

@@ -45,6 +45,30 @@ export const RESEARCH_IDS = [
   'open_during_works',
   /** fares grow twice as fast with the distance */
   'distance_fares',
+  /** trains wait half as long for full wagons */
+  'timetables',
+  /** trains wear the track half as much */
+  'rail_grinding',
+  /** electric engines use a third less power */
+  'regenerative_braking',
+  /** battery carts hold twice the power */
+  'high_capacity_cells',
+  /** upgrades take half the time */
+  'prefab_parts',
+  /** the market sells to the player a fifth cheaper */
+  'bulk_buying',
+  /** hill ground slows no train */
+  'deep_cuttings',
+  /** atomic engines use half the fuel rods */
+  'lean_rods',
+  /** homes use half the power */
+  'saver_lamps',
+  /** curves slow no train */
+  'banked_curves',
+  /** trains pick up speed half as fast again */
+  'quick_start',
+  /** new residents come twice as fast */
+  'welcome_office',
 ] as const;
 export type ResearchId = (typeof RESEARCH_IDS)[number];
 

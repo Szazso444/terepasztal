@@ -146,9 +146,11 @@ export function consistPhysics(
     mass += w.def.weight + (w.cargo ? w.amount * cargoDef(w.cargo).weight : 0);
     vMax = Math.min(vMax, w.def.vmax ?? PHYS.wagonVmax);
   }
-  const ceiling = leader?.accel ?? PHYS.maxAccel;
+  // Quick Start (research) lifts what the engines give and the most a train may pick up alike
+  const quick = hasResearch('quick_start') ? 1.5 : 1;
+  const ceiling = (leader?.accel ?? PHYS.maxAccel) * quick;
   const acceleration =
-    effort > 0 ? Math.min(ceiling, Math.max(0.05, effort / Math.max(1, mass))) : 0;
+    effort > 0 ? Math.min(ceiling, Math.max(0.05, (effort * quick) / Math.max(1, mass))) : 0;
   return {
     effort,
     mass,
@@ -1654,7 +1656,8 @@ export class Train {
   }
   /** The longest this train waits for full wagons where its stop sets no limit, in seconds. */
   get fullWait() {
-    return this.pod ? MAX_DWELL_POD : MAX_DWELL_FULL;
+    // Timetables (research): a train leaves on time, full or not
+    return (this.pod ? MAX_DWELL_POD : MAX_DWELL_FULL) * (hasResearch('timetables') ? 0.5 : 1);
   }
   /**
    * The longest this train stands loading where its stop sets no limit and it does not wait for
@@ -1758,7 +1761,7 @@ export class Train {
   }
   /** Power the battery carts can hold for an electric. */
   get batteryCap() {
-    return this.cartCap('battery');
+    return this.cartCap('battery') * (hasResearch('high_capacity_cells') ? 2 : 1);
   }
   get coalRate() {
     return (
@@ -1790,6 +1793,7 @@ export class Train {
       this.burnBy('electric', powerPerTileOf) *
       rules.runningCostMul *
       this.cartSaving('battery') *
+      (hasResearch('regenerative_braking') ? 2 / 3 : 1) *
       researchMul('machine')
     );
   }
@@ -1826,7 +1830,8 @@ export class Train {
     let perWeek = 0;
     for (const l of this.locos) perWeek += l.def.rodsPerWeek ?? 0;
     // `rodsPerWeek` is what a Normal game uses: the fuel rule scales it from there
-    const mul = rules.runningCostMul / DEFAULT_RULES.runningCostMul;
+    const lean = hasResearch('lean_rods') ? 0.5 : 1;
+    const mul = (lean * rules.runningCostMul) / DEFAULT_RULES.runningCostMul;
     const want = (perWeek * mul * gdt) / weekSeconds();
     if (want <= 0) {
       if (gdt > 0) this.rodsIn = true;
@@ -2599,14 +2604,20 @@ export class Train {
       const pts = geom.pts;
       const last = s === path.length - 1;
       const upto = last ? Math.floor(pts.length / 2) + 1 : pts.length;
-      let factor = curveFactor(geom.radius, trackData.curveSpeed);
+      let factor = hasResearch('banked_curves')
+        ? 1
+        : curveFactor(geom.radius, trackData.curveSpeed);
       // a pod runs in its tube, over the water and the hill
       if (seg.x !== undefined && !this.pod) {
         const t = terrainAt(map, seg.x, seg.y);
         if (t === Terrain.Water && !track.get(seg.x, seg.y)?.bridgeCapacity)
           factor = Math.min(factor, trackData.bridgeSpeed);
         // inside, a train runs as on flat ground: the hill is over it
-        if (t === Terrain.Hill && !builder.underground.isDug(seg.x, seg.y))
+        if (
+          t === Terrain.Hill &&
+          !hasResearch('deep_cuttings') &&
+          !builder.underground.isDug(seg.x, seg.y)
+        )
           factor = Math.min(factor, 0.85);
       }
       for (let i = 0; i < upto; i++) {
