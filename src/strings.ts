@@ -4528,6 +4528,9 @@ const EN = {
     /** a station has rails, and they do not reach the depot: said in place of "build a station" */
     railGap: (station: string) => `The rails of ${station} do not reach the depot`,
     showGap: 'Show the break',
+    /** a line of its own is free, its track too short for the train to stand on */
+    shortTrack: (n: number) =>
+      `The free line's track is ${n} tile${n === 1 ? '' : 's'} too short for this train`,
     ownTrack: 'new line',
     /** the line is full and no loop fits: another train is put forward */
     otherTrain: 'Suggest another train',

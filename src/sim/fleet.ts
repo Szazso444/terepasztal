@@ -809,6 +809,30 @@ export class Fleet {
   }
 
   /**
+   * A line of the depot this consist could have to itself, were the track at its gate long enough to
+   * stand on: the gate, and the tiles missing there. Null when there is none.
+   */
+  shortGate(
+    locoIds: readonly string[],
+    wagonIds: readonly string[],
+    depot: Station,
+  ): { gate: { x: number; y: number }; missing: number } | null {
+    const t = this.standIn(
+      locoIds.map((id) => ({ uid: -1, def: locoDef(id), level: 1 })),
+      wagonIds,
+    );
+    const clear = this.lines(depot, t.access.classes).filter((l) => !l.jams);
+    let best: { gate: { x: number; y: number }; missing: number } | null = null;
+    for (const g of this.gateReport(t, depot)) {
+      if (g.ok || g.byTrain || g.run <= 0 || g.run >= t.length) continue;
+      if (!clear.some((l) => l.gate.x === g.x && l.gate.y === g.y)) continue;
+      const missing = Math.ceil(t.length - g.run - 1e-6);
+      if (!best || missing < best.missing) best = { gate: { x: g.x, y: g.y }, missing };
+    }
+    return best;
+  }
+
+  /**
    * The tiles of straight run this consist needs out of the depot, when no gate with track its
    * vehicles may use has as much; null when one has, or none has such track at all. A train
    * standing in the way does not count: it moves on. For one that takes the place of `old` only

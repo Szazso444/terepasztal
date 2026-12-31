@@ -368,7 +368,7 @@ export class DepotScreen implements Screen {
     this.dockLive.text(this.jamLine, () => {
       const c = this.check();
       // rails that do not reach the depot are said in the footer: mending them comes first
-      return c.noPassing && !c.gap ? STR.sendStep.jam : '';
+      return c.noPassing && !c.gap && this.stepKind !== 'short' ? STR.sendStep.jam : '';
     });
     this.dockLive.add(() => {
       const t = this.dockNotice() ?? '';
@@ -625,6 +625,7 @@ export class DepotScreen implements Screen {
         );
     // rails that stop short of the depot are the first thing to mend: a new station would not help
     const step = empty ? null : this.step();
+    this.stepKind = step?.kind ?? null;
     const gap =
       way === 'station' || ['jam', 'noStation', 'noWay'].includes(step?.kind ?? '') ? c.gap : null;
     // a recipe to draw is one press away: the model's own card is sure to be among the three
@@ -692,6 +693,17 @@ export class DepotScreen implements Screen {
       else actions.push(this.loopAction(this.draft(), depot.id, cls, () => this.draftChanged()));
       return { actions, note: gapNote ?? this.footNote(c, plan, a.kind) ?? undefined };
     }
+    if (step?.kind === 'short' && (a.kind === 'send' || a.kind === 'build')) {
+      // longer track is the way out; onto the taken line it goes only when asked to
+      if (step.short?.jams && !a.disabled)
+        actions.push({ label: STR.sendStep.sendAnyway, onClick: () => void this.press() });
+      actions.push({
+        label: STR.goalCard.trackButton,
+        primary: true,
+        onClick: () => this.onLayTrack?.(step.depot.id, step.cls),
+      });
+      return { actions, note: STR.sendStep.shortTrack(step.short?.missing ?? 1) };
+    }
     const refused = step && step.kind !== 'ready' ? step : null;
     if (!way && (refused?.kind === 'noTrack' || refused?.kind === 'noWay'))
       actions.push({
@@ -714,14 +726,16 @@ export class DepotScreen implements Screen {
     const kind =
       !refused || refused.kind === 'jam'
         ? undefined
-        : (refused.kind as 'noTrack' | 'noStation' | 'busy' | 'noWay');
+        : (refused.kind as 'noTrack' | 'noStation' | 'busy' | 'noWay' | 'short');
     const said = plan.blockers.some((b) => blockerText(b) !== null)
       ? null
       : stop?.kind === 'stop'
         ? STR.sendStep[stop.own ? 'ownLine' : 'noStation']
-        : kind
-          ? STR.sendStep[kind]
-          : null;
+        : kind === 'short'
+          ? STR.sendStep.shortTrack(refused?.short?.missing ?? 1)
+          : kind
+            ? STR.sendStep[kind]
+            : null;
     const change = same ? STR.depot.improveChange : null;
     return {
       actions,
@@ -968,6 +982,9 @@ export class DepotScreen implements Screen {
       },
     };
   }
+
+  /** what the footer last found in the way (`sendStep`) */
+  private stepKind: SendStep['kind'] | null = null;
 
   /** The gate and the line as the new train would find them; null for a draft with no engine. */
   private step(): SendStep | null {

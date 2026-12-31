@@ -26,12 +26,14 @@ export interface SendHow {
 export interface SendStep {
   /**
    * `jam`: it would go, and block or be blocked on a single line. `noTrack`, `noStation`, `busy`,
-   * `noWay`: it would not go.
+   * `noWay`: it would not go. `short`: a line of its own is there, its track too short at the gate.
    */
-  kind: 'ready' | 'jam' | 'noTrack' | 'noStation' | 'busy' | 'noWay';
+  kind: 'ready' | 'jam' | 'short' | 'noTrack' | 'noStation' | 'busy' | 'noWay';
   depot: Station;
   /** ready: the depot it was to leave from, when another one is taken instead */
   insteadOf: Station | null;
+  /** short: the gate, and the tiles of track missing there; `jams` when it would go on a taken line */
+  short?: { gate: { x: number; y: number }; missing: number; jams: boolean } | null;
   /** jam: another depot it can leave from with a clear line */
   other: Station | null;
   /** the track line a way out is laid with */
@@ -108,9 +110,13 @@ export function sendStep(goal: TrainGoal, deps: SendDeps, how: SendHow = {}): Se
       if (!line) return step('noStation', { report });
       if (!line.free) return step('busy', { report });
     }
+    const short = fleet.shortGate(goal.locos, goal.wagons, depot);
+    if (short) return step('short', { report, short: { ...short, jams: false } });
     return step('noWay', { report });
   }
   if (fleet.jamsFrom(out.gate)) {
+    const short = fleet.shortGate(goal.locos, goal.wagons, depot);
+    if (short) return step('short', { short: { ...short, jams: true } });
     const other =
       deps.builder.depotsOf(depot.def.gauge ?? 'regular').find((d) => {
         const line = d !== depot && lineFor(d, models, fleet);

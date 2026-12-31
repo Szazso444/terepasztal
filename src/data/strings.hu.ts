@@ -4019,6 +4019,7 @@ export const HU: Strings = {
     ownLine: 'Szabad kapu → új állomás',
     railGap: (station: string) => `${station}: a sínje nem ér el a pályaudvarig`,
     showGap: 'Mutasd a szakadást',
+    shortTrack: (n: number) => `A szabad vonal sínje ${n} mezővel rövid ehhez a vonathoz`,
     ownTrack: 'új vonal',
     otherTrain: 'Másik vonat javaslata',
     noWarehouse: (range: number) => `Állni fog · Raktár > ${range} csempe`,
