@@ -276,14 +276,18 @@
     "structures/workshop": [{ "dx": -0.28, "dy": -81.41, "work": true }],
     "structures/workshop_lv2": [{ "dx": -0.28, "dy": -81.41, "work": true }],
     "structures/workshop_lv2_r1": [{ "dx": 45.22, "dy": -58.73, "work": true }],
+    "structures/workshop_lv2_r2": [{ "dx": -0.15, "dy": -32.98, "work": true }],
     "structures/workshop_lv2_r3": [{ "dx": -45.14, "dy": -58.66, "work": true }],
     "structures/workshop_lv3": [{ "dx": -0.28, "dy": -81.41, "work": true }],
     "structures/workshop_lv3_r1": [{ "dx": 45.22, "dy": -58.73, "work": true }],
+    "structures/workshop_lv3_r2": [{ "dx": -0.15, "dy": -32.98, "work": true }],
     "structures/workshop_lv3_r3": [{ "dx": -45.14, "dy": -58.66, "work": true }],
     "structures/workshop_lv4": [{ "dx": -0.28, "dy": -81.41, "work": true }],
     "structures/workshop_lv4_r1": [{ "dx": 45.22, "dy": -58.73, "work": true }],
+    "structures/workshop_lv4_r2": [{ "dx": -0.15, "dy": -32.98, "work": true }],
     "structures/workshop_lv4_r3": [{ "dx": -45.14, "dy": -58.66, "work": true }],
     "structures/workshop_r1": [{ "dx": 45.22, "dy": -58.73, "work": true }],
+    "structures/workshop_r2": [{ "dx": -0.15, "dy": -32.98, "work": true }],
     "structures/workshop_r3": [{ "dx": -45.14, "dy": -58.66, "work": true }]
   },
   "cranes": {

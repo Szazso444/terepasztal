@@ -69,9 +69,40 @@ function potProblems(f, pot) {
   return out;
 }
 
+/** The chimneys that stand before a roof higher than they are: the Workshop's, seen from behind. */
+const BEFORE_ROOF = /^structures\/workshop(_lv\d)?_r2$/;
+/** What is wrong with such a pot: it must be the dark mouth of a flue, with its pale rim round it. */
+function mouthProblems(f, pot) {
+  const [px, py] = toTexel(f, pot.dx, pot.dy).map(Math.round),
+    light = (x, y) => {
+      const i = (y * f.w + x) * 4;
+      return visible(f, x, y) ? Math.max(f.data[i], f.data[i + 1], f.data[i + 2]) : 0;
+    },
+    out = [];
+  if (!visible(f, px, py)) return ['not on the picture'];
+  if (light(px, py) > 90) out.push('no dark mouth under it');
+  for (const way of [-1, 1]) {
+    let pale = false;
+    for (let d = 1; d <= 7 * f.resolution; d++) pale ||= light(px + way * d, py) > 190;
+    if (!pale) out.push(`no rim on its ${way < 0 ? 'left' : 'right'}`);
+  }
+  return out;
+}
+
 describe('every pot, judged on the pixels alone', () => {
+  it('is the mouth of its flue where the chimney stands before the roof', () => {
+    const keys = Object.keys(LIFE.pots).filter((key) => BEFORE_ROOF.test(key));
+    expect(keys).toHaveLength(4);
+    for (const key of keys)
+      for (const pot of LIFE.pots[key]) {
+        expect(mouthProblems(frames.get(key), pot), key).toEqual([]);
+        expect(mouthProblems(frames.get(key), { ...pot, dx: pot.dx - 12 })).not.toEqual([]);
+        expect(mouthProblems(frames.get(key), { ...pot, dy: pot.dy + 8 })).not.toEqual([]);
+      }
+  });
+
   it('stands at the top of the picture, on a stack', () => {
-    for (const [key, list] of Object.entries(LIFE.pots))
+    for (const [key, list] of Object.entries(LIFE.pots).filter(([k]) => !BEFORE_ROOF.test(k)))
       for (const pot of list)
         expect(potProblems(frames.get(key), pot), `${key} ${JSON.stringify(pot)}`).toEqual([]);
   });

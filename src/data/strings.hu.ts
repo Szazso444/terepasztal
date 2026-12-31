@@ -153,6 +153,10 @@ export const HU: Strings = {
           ? `Visszatérítés: ${refund}${store ? ` ide: ${store}` : ''}.`
           : 'Nincs visszatérítés: a hányad egy egység alatt van.'
       } Ctrl+Z visszahozza.`,
+    removedFree: (what: string) => `${what}. Ctrl+Z visszahozza.`,
+    painted: 'Terep festése',
+    filled: 'Pálya feltöltése',
+    regenerated: 'Pálya újragenerálása',
     removedThing: 'Egy elem eltávolítva',
   },
   ages: {
@@ -2645,6 +2649,9 @@ export const HU: Strings = {
     clear: 'Törlés',
   },
   editor: {
+    fillAsk: 'A pályán minden megépített és megfestett dolog törlődik. Feltöltöd?',
+    fillYes: 'Feltöltés',
+    stretchHolds: 'Híd vagy alagút áll itt: bontsd el, mielőtt a terep változik',
     terrainDesc: 'Ezt a terepet festi. A csempére épített minden eltűnik.',
     title: 'Pályaszerkesztő',
     name: 'Név',

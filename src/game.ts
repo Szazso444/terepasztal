@@ -36,7 +36,7 @@ import {
 import { worldToTile, worldToTileInt, tileToWorld } from './engine/iso';
 import { ATLAS_GROUPS, joinTrackGroup, wornTrackGroups } from './art/index';
 import { BEAM_RIDE, carriesBeam } from './art/trackIllustrated';
-import { layableTrack, mapFromLevel, type LevelData } from './world/level';
+import { layableTrack, loadLevelStretches, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, applyModeRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
 import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } from './sim/gameMode';
@@ -51,9 +51,11 @@ import {
 } from './sim/ages';
 import { setIntentAndReload, testingLevel, setTestingLevel, type LandBought } from './intent';
 import { Editor } from './editor/editor';
+import { fillAsked, importOver } from './editor/asks';
 import { ageUpText } from './ui/ageUpText';
 import { EditorPanel } from './ui/editorPanel';
-import { costRich, moneyRich, namesRich } from './ui/resTokens';
+import { moneyRich, namesRich } from './ui/resTokens';
+import { removedTip } from './ui/historyControls';
 import {
   deleteLevel as dropLevel,
   saveLevel,
@@ -878,6 +880,7 @@ export class Game implements UiHost {
     const works = buildings.map(buildingFromLevel).filter((b) => inBounds(this.map, b.x, b.y));
     for (const b of works) this.builder.buildings.set(b.y * this.map.w + b.x, b);
     for (const t of this.track.refreshSwitchForms()) this.onTrackChanged(t.x, t.y);
+    loadLevelStretches(this, level);
     resetStationIds(1);
     for (const sj of level.stations) {
       if (!inBounds(this.map, sj.x, sj.y)) continue;
@@ -1317,6 +1320,7 @@ export class Game implements UiHost {
     this.toolbar.refresh();
     this.placeLevelContent(level);
     const editor = new Editor(this.map, this.builder, this.world, level);
+    editor.follow(this.commands);
     this.editor = editor;
     this.build.editor = editor;
     this.editorPanel = this.makeEditorPanel(editor);
@@ -1364,18 +1368,12 @@ export class Game implements UiHost {
         if (leave) setIntentAndReload({ action: 'menu' });
       },
       exportJson: () => JSON.stringify(editor.collect()),
-      importJson: (json) => {
-        try {
-          const l = JSON.parse(json) as LevelRecord;
-          if (!isLevel(l)) return false;
+      importJson: (json) =>
+        importOver(editor, this.namePrompt, json, (l) => {
           saveLevel(l);
           setIntentAndReload({ action: 'edit', levelId: l.id });
-          return true;
-        } catch {
-          return false;
-        }
-      },
-      fill: (t) => editor.fillAll(t),
+        }),
+      fill: (t) => void fillAsked(editor, this.namePrompt, t),
       regenerate: async () => {
         // an empty seed is a random one, so it is an answer here
         const v = await this.namePrompt.ask(
@@ -1399,15 +1397,18 @@ export class Game implements UiHost {
           },
           this.supply,
         );
-        editor.fillAll(TerrainEnum.Grass);
-        this.map.terrain.set(fresh.terrain);
-        this.map.variant.set(fresh.variant);
-        this.map.biome.set(fresh.biome);
-        this.map.seed = seed;
-        decorateProps(this.map, seed);
-        placeOilFields(this.map, seed, this.supply);
-        for (let y = 0; y < this.map.h; y++)
-          for (let x = 0; x < this.map.w; x++) this.world.retile(x, y);
+        // the whole new map is one step, taken back like a filled one
+        editor.asStep(STR.history.regenerated, editor.all(), () => {
+          editor.fillAll(TerrainEnum.Grass);
+          this.map.terrain.set(fresh.terrain);
+          this.map.variant.set(fresh.variant);
+          this.map.biome.set(fresh.biome);
+          this.map.seed = seed;
+          decorateProps(this.map, seed);
+          placeOilFields(this.map, seed, this.supply);
+          for (let y = 0; y < this.map.h; y++)
+            for (let x = 0; x < this.map.w; x++) this.world.retile(x, y);
+        });
         editor.dirty = true;
       },
     });
@@ -2037,8 +2038,7 @@ export class Game implements UiHost {
     this.build.onTip = (text) => this.toasts.push(text, 'info');
     this.build.onRemoved = (refund, store) => {
       const what = this.commands.history.undoLabel ?? STR.history.removedThing;
-      const back = Object.keys(refund).length ? costRich(refund) : '';
-      this.toasts.push(STR.history.removed(what, back, store), 'info');
+      this.toasts.push(removedTip(this.builder.free, what, refund, store), 'info');
     };
     // Start moves a stage without an event, and Cancel goes back to one the world already drew, so
     // the world is redrawn after all three commands
@@ -4475,6 +4475,8 @@ export class Game implements UiHost {
     this.claimBadgeClick(fieldActive);
     this.claimSpotClick(fieldActive);
     this.updateFieldTrains(fieldActive, dt);
+    // a brush stroke of the editor lasts from a press to its release
+    if (!this.input.buttons.has(0) || this.input.buttonPressed.has(0)) this.editor?.endStroke();
     this.build.update(fieldActive);
     this.world.setGlassFloor(this.build.drillFloor);
     this.world.harvest.follow(

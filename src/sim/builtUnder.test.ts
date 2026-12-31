@@ -10,6 +10,7 @@ import { railLevel, railProfile, type RailBed } from '../world/railProfile';
 import { Terrain } from '../world/tiles';
 import { TrackGraph } from '../world/track';
 import { Commands } from './commands';
+import { layGround, planGround } from './groundPlan';
 import { DEFAULT_RULES, rules } from './rules';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -212,4 +213,114 @@ describe('the ghost of what is drawn under a guideway', () => {
         expect(levels(ghost, w)).toEqual(levels(built, w));
         expect(Math.max(...levels(ghost, w))).toBeGreaterThan(0);
       });
+});
+
+describe('the price of a drag that lays over standing track', () => {
+  it('is what the stores end up giving', () => {
+    const w = world();
+    // a guideway to bridge over, and a railway to cross on the level further on
+    for (let y = ROW - 6; y <= ROW + 6; y++) {
+      expect(w.builder.placeTrack(24, y, { kind: 'straight', cls: 'maglev' }, 0)).toBe(true);
+      expect(w.builder.placeTrack(44, y, { kind: 'straight', cls: 'branch' }, 0)).toBe(true);
+    }
+    w.builder.placeStation(30, ROW - 8, 'depot', 0);
+    const stock = w.stores.byKey(`st:${w.builder.stations[0].id}`)!;
+    for (const id of ['wood', 'stone', 'iron', 'electronics']) stock.amounts.set(id, 2000);
+    w.builder.free = false;
+    const drag = Array.from({ length: 41 }, (_, i) => ({ x: 8 + i, y: ROW }));
+    const plan = planGround(w.builder, drag, 'branch');
+    expect(plan.reason).toBeUndefined();
+    expect(plan.ground.filter((p) => p.kind === 'track' && p.over)).toHaveLength(1);
+    const before = new Map(stock.amounts);
+    expect(layGround(w.builder, plan)).toBe(true);
+    const taken = Object.fromEntries(
+      [...before]
+        .map(([id, n]) => [id, n - (stock.amounts.get(id) ?? 0)] as const)
+        .filter(([, n]) => n),
+    );
+    expect(plan.cost).toEqual(taken);
+  });
+});
+
+describe('the ghost of a bridge raised under a guideway', () => {
+  it('is what raising it builds', () => {
+    const w = world();
+    w.map.terrain[ROW * w.map.w + AT] = Terrain.Water;
+    expect(w.builder.placeBuilding(AT, ROW, 'bridge_wood', 0)).toBeTruthy();
+    // a railway north to south on the platform, a guideway over it
+    for (let y = ROW - 8; y <= ROW + 8; y++)
+      if (y !== ROW)
+        expect(w.builder.placeTrack(AT, y, { kind: 'straight', cls: 'branch' }, 0)).toBe(true);
+    expect(
+      w.builder.placeTrack(AT, ROW, { kind: 'crossing', cls: 'maglev', cls2: 'branch' }, 1),
+    ).toBe(true);
+    for (let x = 10; x <= 50; x++)
+      if (x !== AT)
+        expect(w.builder.placeTrack(x, ROW, { kind: 'straight', cls: 'maglev' }, 1)).toBe(true);
+    const c = w.builder.checkRaise(AT, ROW);
+    expect(c.reason).toBeUndefined();
+    const tile = [{ x: AT, y: ROW }],
+      ghost = overpassAhead(w.builder, [], [], [], tile);
+    // looking changed nothing
+    expect(w.builder.platformAt(AT, ROW)!.deck).toBeUndefined();
+    expect(w.builder.raiseSpan(AT, ROW)).toBe(true);
+    const built = railProfile(
+      w.map,
+      w.track,
+      (x, y) => !!w.builder.bridgeAt(x, y),
+      w.builder.underground,
+      (x, y) => w.builder.bridgeAt(x, y)?.deck,
+      w.builder.overpasses(),
+    );
+    const level = (beds: ReadonlyMap<number, RailBed>, x: number) => {
+      const bed = beds.get(ROW * w.map.w + x);
+      return bed ? Math.round(railLevel(bed, x) * 1e6) / 1e6 : 0;
+    };
+    let risen = 0;
+    for (const [k] of ghost) {
+      const x = k % w.map.w;
+      expect(level(ghost, x), `${x}`).toBe(level(built, x));
+      risen = Math.max(risen, level(ghost, x));
+    }
+    expect(risen).toBeGreaterThan(0);
+  });
+});
+
+describe('raising a bare platform under a standing line', () => {
+  const beds = (w: SimWorld) =>
+    railProfile(
+      w.map,
+      w.track,
+      (x, y) => !!w.builder.bridgeAt(x, y),
+      w.builder.underground,
+      (x, y) => w.builder.bridgeAt(x, y)?.deck,
+      w.builder.overpasses(),
+    );
+  const level = (b: ReadonlyMap<number, RailBed>, w: SimWorld, x: number) => {
+    const bed = b.get(ROW * w.map.w + x);
+    return bed ? Math.round(railLevel(bed, x) * 1e6) / 1e6 : 0;
+  };
+  for (const cls of ['maglev', 'hyperloop'] as const)
+    it(`lifts the ${cls} on the ramps of a bridge, shows it before, and lets it down again`, () => {
+      const w = world();
+      w.map.terrain[ROW * w.map.w + AT] = Terrain.Water;
+      for (let x = 10; x <= 50; x++)
+        expect(w.builder.placeTrack(x, ROW, { kind: 'straight', cls }, 1)).toBe(true);
+      expect(w.builder.placeBuilding(AT, ROW, 'bridge_stone', 0)).toBeTruthy();
+      const flat = Array.from({ length: 41 }, (_, i) => level(beds(w), w, 10 + i));
+      expect(w.builder.checkRaise(AT, ROW).reason).toBeUndefined();
+      const ghost = overpassAhead(w.builder, [], [], [], [{ x: AT, y: ROW }]);
+      expect(w.builder.raiseSpan(AT, ROW)).toBe(true);
+      expect(w.builder.platformAt(AT, ROW)!.deck).toBe(1);
+      expect(ramps(w)).toBe(rampLength(cls, 1));
+      const up = beds(w);
+      for (let x = 10; x <= 50; x++)
+        expect(level(ghost, w, x) || level(up, w, x)).toBe(level(up, w, x));
+      expect(level(ghost, w, AT)).toBe(1);
+      expect(level(ghost, w, AT - 2)).toBeGreaterThan(0);
+      expect(level(up, w, AT)).toBe(1);
+      expect(w.builder.checkLower(AT, ROW).reason).toBeUndefined();
+      expect(w.builder.lowerSpan(AT, ROW)).toBe(true);
+      expect(Array.from({ length: 41 }, (_, i) => level(beds(w), w, 10 + i))).toEqual(flat);
+    });
 });

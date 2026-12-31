@@ -65,6 +65,8 @@ function haul(loco: LocoDef, wagon: WagonDef) {
     }
     w.stores.grid.amounts.set('power', 10_000);
   }
+  // passenger stations keep no goods: an atomic engine's rods need a store somewhere
+  if (isAtomic(loco) && good === PEOPLE) station(w, 'warehouse', 32, ROW - 1);
   builder.free = false;
   w.towns.refresh();
   w.stores.refresh();

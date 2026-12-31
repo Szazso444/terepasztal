@@ -251,10 +251,15 @@ export class Toolbar {
     this.tiles.clear();
     this.typeRow.innerHTML = '';
     this.itemRow.innerHTML = '';
-    this.typeRow.style.display = c ? '' : 'none';
+    // Demolish closes the category: its switch has the row to itself
+    const demolish = bar.ways.offered === 'demolish';
+    this.typeRow.style.display = c || demolish ? '' : 'none';
     this.itemRow.style.display = c ? '' : 'none';
     this.panel.classList.toggle('open', !!c);
-    if (!c) return;
+    if (!c) {
+      if (demolish) this.typeRow.append(this.waySwitch());
+      return;
+    }
     this.renderTypes(c);
     this.renderTiles();
     this.tooltip.bindTerms(this.panel);
